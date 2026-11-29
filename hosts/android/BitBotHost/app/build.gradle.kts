@@ -10,8 +10,8 @@ android {
     applicationId = "com.bitbot.host"
     minSdk = 26
     targetSdk = 34
-    versionCode = 1
-    versionName = "0.1.0"
+    versionCode = 6
+    versionName = "0.2.1"
   }
   // Store signing scaffold: release keystore via env (still open until secrets present).
   // BITBOT_ANDROID_STORE_FILE / STORE_PASSWORD / KEY_ALIAS / KEY_PASSWORD
@@ -104,6 +104,10 @@ dependencies {
   // 而服务端验的正是 ed25519（hosts/shared/device_keys.js）。这一条依赖就是「账号=设备」
   // 在手机上的落地前提；包体因此变大约 4–5 MB，代价登记在 §8.64 残留里。
   implementation("org.bouncycastle:bcprov-jdk18on:1.77")
+  // 扫码配对：ZXing Android Embedded（Apache-2.0）自带全屏取景 + 解码，
+  // 不依赖 Google Play Services —— 国内没有 GMS 的机器也能扫。
+  // 只加这一颗，不整包引入 Happy；扫码结果由 PairLink 自己解析。
+  implementation("com.journeyapps:zxing-android-embedded:4.3.0")
   testImplementation("junit:junit:4.13.2")
   // android.jar 里的 org.json 在 JVM 单测中是「未 mock 即抛」的空壳，必须给真实现。
   testImplementation("org.json:json:20240303")

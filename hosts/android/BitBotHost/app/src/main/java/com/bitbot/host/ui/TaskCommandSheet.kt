@@ -48,6 +48,8 @@ fun TaskCommandSheet(
   client: TaskCommandClient?,
   /** 回合结束(turn_ended)时 +1 ⇒ 这一屏据此刷新一次任务清单。 */
   epoch: Int,
+  /** 从任务页点进来时带上 task_sig：把这一条置顶，用户不用在大清单里再找一次。 */
+  focusTaskSig: String? = null,
   onDismiss: () -> Unit,
 ) {
   var tasks by remember { mutableStateOf<List<TaskCommandClient.TaskSummary>>(emptyList()) }
@@ -124,9 +126,13 @@ fun TaskCommandSheet(
           Modifier.padding(horizontal = BitBotSpace.md),
           verticalArrangement = Arrangement.spacedBy(BitBotSpace.md),
         ) {
-          tasks.forEach { task ->
+          val ordered = if (focusTaskSig.isNullOrBlank()) tasks else tasks.sortedBy {
+            if (it.taskSig == focusTaskSig) 0 else 1
+          }
+          ordered.forEach { task ->
             TaskCommandCard(
               task = task,
+              highlighted = task.taskSig == focusTaskSig,
               draft = drafts[task.taskSig].orEmpty(),
               onDraftChange = { drafts[task.taskSig] = it },
               onSteer = { text ->
@@ -175,7 +181,7 @@ fun TaskCommandSheet(
   }
 
   // 打开时读一次;回合结束(epoch +1)再读一次 —— 那一轮跑完了,卡上的状态才变。
-  LaunchedEffect(epoch, client) {
+  LaunchedEffect(epoch, client, focusTaskSig) {
     reload()
   }
 }
@@ -191,6 +197,7 @@ private fun TaskCommandCard(
   onReplan: (String) -> Unit,
   onCancel: () -> Unit,
   onSwap: (String, String) -> Unit,
+  highlighted: Boolean = false,
 ) {
   val scheme = MaterialTheme.colorScheme
   Column(
@@ -199,6 +206,13 @@ private fun TaskCommandCard(
       .padding(vertical = BitBotSpace.xs),
     verticalArrangement = Arrangement.spacedBy(BitBotSpace.xs),
   ) {
+    if (highlighted) {
+      Text(
+        "从任务页打开",
+        style = MaterialTheme.typography.labelSmall,
+        color = scheme.primary,
+      )
+    }
     Text(task.title, style = MaterialTheme.typography.titleSmall)
     Text(
       TaskCommandMessages.bucketLabel(task.bucket) + " · " +

@@ -955,6 +955,7 @@ function createHostFfi(repoRoot, opts = {}) {
   const PLUGIN_SKILLS = {
     "plugin-slides": { display_name: "Slides helper", skills: ["slides-quickstart"] },
     "plugin-calendar": { display_name: "Calendar sync", skills: ["calendar-sync"] },
+    "plugin-github": { display_name: "GitHub", skills: ["github-dev-loop"] },
   };
   const SKILL_SOURCE_PRIORITY = { user: 3, plugin: 2, managed: 1 };
   const JOURNAL_EVENTS_PATH = path.join(
@@ -25461,6 +25462,21 @@ brief 里通常有 3 个题，但这一轮只有 1 个发布位。这一节必�
           skills: ["calendar-sync"],
           tools: ["list_events"],
         },
+        "plugin-github": {
+          id: "plugin-github",
+          display_name: "GitHub",
+          mcp_namespace: "user-GitHub",
+          skills: ["github-dev-loop"],
+          tools: [
+            "list_repositories",
+            "create_issue",
+            "get_issue",
+            "list_issues",
+            "create_pull_request",
+            "get_pull_request",
+            "list_pull_requests",
+          ],
+        },
         /* 2026-11-07 新增三条。工具名对齐 connectors/ 里的契约，不另起名字：
          * X 的六个来自 x_twitter_mcp.mbt 的 user-X 面；邮件与会议没有外部 MCP
          * 进程（走本机 host 效果），故 mcp_namespace 留空 —— 装的是技能，
@@ -25693,6 +25709,21 @@ brief 里通常有 3 个题，但这一轮只有 1 个发布位。这一节必�
               name: "list_events",
               description: "List upcoming calendar events.",
             },
+          ],
+        },
+        {
+          id: "plugin-github",
+          display_name: "GitHub",
+          mcp_namespace: "user-GitHub",
+          skills: ["github-dev-loop"],
+          tools: [
+            { name: "list_repositories", description: "List repositories for the connected GitHub account." },
+            { name: "create_issue", description: "Open an issue in a selected repository." },
+            { name: "get_issue", description: "Read one issue by repository and number." },
+            { name: "list_issues", description: "List issues in a selected repository." },
+            { name: "create_pull_request", description: "Open a pull request from a branch." },
+            { name: "get_pull_request", description: "Read one pull request by number." },
+            { name: "list_pull_requests", description: "List pull requests in a repository." },
           ],
         },
         {
@@ -26001,6 +26032,20 @@ brief 里通常有 3 个题，但这一轮只有 1 个发布位。这一节必�
           display_name: "Calendar sync",
           skills: ["calendar-sync"],
           tools: ["list_events"],
+        },
+        "plugin-github": {
+          namespace: "user-GitHub",
+          display_name: "GitHub",
+          skills: ["github-dev-loop"],
+          tools: [
+            "list_repositories",
+            "create_issue",
+            "get_issue",
+            "list_issues",
+            "create_pull_request",
+            "get_pull_request",
+            "list_pull_requests",
+          ],
         },
         "plugin-x": {
           namespace: "user-X",

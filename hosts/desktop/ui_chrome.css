@@ -4418,7 +4418,7 @@ body.cmd-view #composer { display: none !important; }
      上下都空。收间距这 2px 不是为了抠像素，是为了让"一组"读起来是一组。 */
   gap: var(--space-1);
   /* 顶部安全带：macOS 交通灯（红/黄/绿）浮在这条栏的上方。
-     灯组由 main.js 的 trafficLightPosition {x:20,y:15} 定死 ⇒ 占 y 15..29（钮径 ~14），
+     灯组由 main.js 的 trafficLightPosition {x:8,y:10} 定死 ⇒ 占 y 15..29（钮径 ~14），
      垂直上正好落在 44px 的顶栏带里（灯心 22 = 带心 22）。
      品牌块必须整体落到灯组**下面并留出呼吸**（48 = 29 + 19）。
      第一版只留到 36（= 灯底 + 4），screencapture 抓真窗口一看，品牌块顶边
@@ -4741,4 +4741,25 @@ body.cmd-view #composer { display: none !important; }
      指挥台铺满主列、自己滚动；窄窗下内边距收紧一点。 */
   .cmd-panel { padding: 0; }
   .cmd-shell { padding: 12px; }
+}
+
+/* 2026-11-29: short user turns must size to their text. `.body` is also a
+   global grid class in surface_base.css, so the generic bubble reset above
+   left a one-character message as a tall pill (text top, tick bottom). */
+body.grok-ui #log .msg.user {
+  height: auto !important;
+  min-height: 0 !important;
+  align-self: flex-end !important;
+}
+body.grok-ui #log .msg.user > .body {
+  display: block !important;
+  height: auto !important;
+  min-height: 0 !important;
+  overflow: visible !important;
+  grid-template-columns: none !important;
+}
+body.grok-ui #log .msg.user > .msg-status {
+  position: static !important;
+  height: auto !important;
+  min-height: 0 !important;
 }

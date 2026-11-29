@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <!-- 与桌面图标同色：近黑底 + 白气泡 + 蓝点 -->
+  <color name="ic_launcher_background">#17181C</color>
+</resources>

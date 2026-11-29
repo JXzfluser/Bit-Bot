@@ -91,6 +91,30 @@ pub fn PluginRegistry::seed_demo() -> PluginRegistry {
       { name: "list_events", description: "List upcoming calendar events.", },
     ],
   })
+  // 2026-11-29：GitHub 研发闭环。认证走本机 `gh` 登录态（不把 token 下发到
+  // 渲染层）；工具名对齐 host_ffi 的 user-GitHub 面。
+  reg.available.push({
+    id: "plugin-github",
+    display_name: "GitHub",
+    skills: [
+      {
+        name: "github-dev-loop",
+        description: "Turn a requirement into an issue, group, branch and PR.",
+        skill_md:
+          "# github-dev-loop\n\nFlow: pick repository → create issue with acceptance criteria → create a working group (需求 / 设计 / 开发 / 评审) → implement on a branch → open PR → review and merge. Quote the issue number and PR URL in every hand-off. Never claim a PR exists before `gh pr view` returns it.\n",
+      },
+    ],
+    mcp_namespace: "user-GitHub",
+    mcp_tools: [
+      { name: "list_repositories", description: "List repositories for the connected GitHub account.", },
+      { name: "create_issue", description: "Open an issue in a selected repository.", },
+      { name: "get_issue", description: "Read one issue by repository and number.", },
+      { name: "list_issues", description: "List issues in a selected repository.", },
+      { name: "create_pull_request", description: "Open a pull request from a branch.", },
+      { name: "get_pull_request", description: "Read one pull request by number.", },
+      { name: "list_pull_requests", description: "List pull requests in a repository.", },
+    ],
+  })
   // 2026-11-07：目录里原来只有两条英文样板（Slides / Calendar）。补三条本仓库
   // 里已经有连接面的：
   //   ① X（推特）—— 工具名逐个取自 connectors/x_twitter_mcp.mbt 的 user-X 契约，

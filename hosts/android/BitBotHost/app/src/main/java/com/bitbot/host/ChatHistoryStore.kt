@@ -47,7 +47,8 @@ class ChatHistoryStore(
       val raw =
         if (obj.isNull("raw")) null
         else obj.optString("raw").takeIf { it.isNotEmpty() }
-      out.add(ChatLine(role, body, raw))
+      val at = obj.optString("at").takeIf { it.isNotEmpty() }.orEmpty()
+      out.add(ChatLine(role, body, raw, at))
     }
     return if (out.size > maxLines) out.takeLast(maxLines) else out
   }
@@ -59,6 +60,7 @@ class ChatHistoryStore(
     for (line in keep) {
       val obj = JSONObject().put("role", line.role).put("text", line.text)
       if (line.raw != null) obj.put("raw", line.raw)
+      if (line.at.isNotEmpty()) obj.put("at", line.at)
       arr.put(obj)
     }
     val payload = arr.toString()

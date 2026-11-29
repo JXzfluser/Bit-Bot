@@ -12,6 +12,8 @@ contextBridge.exposeInMainWorld("bitbot", {
     ipcRenderer.invoke("bitbot:openArtifact", artifactPath),
   saveArtifact: (artifactPath) =>
     ipcRenderer.invoke("bitbot:saveArtifact", artifactPath),
+  exportText: (filename, content, mime) =>
+    ipcRenderer.invoke("bitbot:exportText", filename, content, mime),
   // KP-07 · 「整份重画」专用的取数入口：回包带 rev，并把这个窗口的基线换成
   // 它画上去的这一份。普通读（sessions.list / bots.list）口径一字不变。
   surface: {
@@ -99,6 +101,13 @@ contextBridge.exposeInMainWorld("bitbot", {
     op: (payload) => ipcRenderer.invoke("bitbot:plugins:op", payload),
     toolToggle: (payload) => ipcRenderer.invoke("bitbot:plugins:toolToggle", payload),
   },
+  // GitHub 研发闭环：状态 / 仓库 / 提 issue（自动建群在 Host 侧完成）。
+  github: {
+    status: () => ipcRenderer.invoke("bitbot:github:status"),
+    repos: (opts) => ipcRenderer.invoke("bitbot:github:repos", opts || {}),
+    createIssue: (payload) => ipcRenderer.invoke("bitbot:github:createIssue", payload || {}),
+    createPR: (payload) => ipcRenderer.invoke("bitbot:github:createPR", payload || {}),
+  },
   // Wave M14 — Account panel (GP-74, local profile only).
   account: {
     status: () => ipcRenderer.invoke("bitbot:account:status"),
@@ -135,6 +144,7 @@ contextBridge.exposeInMainWorld("bitbot", {
   },
   rooms: {
     list: () => ipcRenderer.invoke("bitbot:rooms:list"),
+    create: (payload) => ipcRenderer.invoke("bitbot:rooms:create", payload || {}),
     // G-28 #4：群成员增删。渲染层只递交「哪个群、哪个 Bot、加还是减」，
     // 2–6 人与成员存在性由 Host engine 验，拒绝码原样回传。
     members: {

@@ -1,0 +1,1525 @@
+/* ui_v16.js — v16 chat surface, first implementation pass.
+ *
+ * Surface-only DOM adaptation:
+ *   · one window-level top bar (reuses the real collapse / new-chat / search /
+ *     bot identity / group-info / more controls, with their existing handlers);
+ *   · Bot / 群组 tabs over the two real lists;
+ *   · the real attachment strip and composer row grouped into one card.
+ *
+ * No data is invented and no control loses its original listener: nodes are
+ * moved, not cloned, so every `getElementById` and event binding stays valid.
+ */
+(function v16Surface() {
+  if (!document.body.classList.contains("grok-ui")) return;
+  if (document.getElementById("v16-topbar")) return;
+
+  const $ = (id) => document.getElementById(id);
+  const toolbar = $("sidebar-toolbar");
+  const botPill = $("bot-pill");
+  const cmdTitle = $("cmd-top-title");
+
+  const top = document.createElement("div");
+  top.id = "v16-topbar";
+  top.innerHTML = `
+    <div class="v16-tb-rail" aria-hidden="true"></div>
+    <div class="v16-tb-object">
+      <span class="v16-ws" id="v16-ws">BitBot</span>
+    </div>
+    <div class="v16-tb-main">
+      <div class="v16-id-block">
+        <div class="v16-id-top"></div>
+        <div class="v16-sub" id="v16-sub">通用助手</div>
+      </div>
+      <div class="v16-actions"></div>
+    </div>`;
+  document.body.appendChild(top);
+
+  // The collapsed-sidebar opener used to sit directly on <body>, over the
+  // top bar's draggable strip. Its no-drag rule cannot carve a hole out of a
+  // non-ancestor drag region, so a real mouse press started a window drag
+  // (while CDP/synthetic clicks still fired). Keep it inside the bar instead.
+  const reopenTab = $("sidebar-reopen-tab");
+  if (reopenTab) top.appendChild(reopenTab);
+
+  const objectBox = top.querySelector(".v16-tb-object");
+  const idTop = top.querySelector(".v16-id-top");
+  const actions = top.querySelector(".v16-actions");
+
+  // 1) Real controls move into the bar. Event listeners follow the nodes.
+  if (toolbar) {
+    const collapse = $("sidebar-toggle-btn");
+    const plus = $("sess-new");
+    if (collapse) {
+      collapse.classList.add("v16-tb-collapse");
+      objectBox.insertBefore(collapse, objectBox.firstChild);
+    }
+    if (plus) objectBox.appendChild(plus);
+  }
+  if (botPill) idTop.appendChild(botPill);
+  const roomTitleEl = document.createElement("span");
+  roomTitleEl.id = "v16-room-title";
+  roomTitleEl.className = "v16-room-title";
+  roomTitleEl.hidden = true;
+  idTop.appendChild(roomTitleEl);
+  if (cmdTitle) idTop.appendChild(cmdTitle);
+
+  // The command view's real title block and actions move into the top bar.
+  const cmdBlock = document.createElement("div");
+  cmdBlock.id = "v16-cmd-block";
+  cmdBlock.hidden = true;
+  const cmdTop = document.querySelector("#command-panel .cmd-top");
+  const cmdRealTitle = cmdTop && cmdTop.querySelector(".cmd-top-title");
+  const cmdSub = document.getElementById("cmd-top-sub");
+  const cmdActions = cmdTop && cmdTop.querySelector(".cmd-top-actions");
+  if (cmdRealTitle) cmdBlock.appendChild(cmdRealTitle);
+  if (cmdSub) cmdBlock.appendChild(cmdSub);
+  idTop.appendChild(cmdBlock);
+  const wsName = ($("sb-ws-name") && $("sb-ws-name").textContent.trim()) || "BitBot";
+  const ws = $("v16-ws");
+  if (ws) ws.textContent = wsName;
+
+  // 2) Search icon in the top bar; clicking always reveals and focuses the
+  //    real sidebar search field (the old button only toggled it).
+  let searchBtn = $("sidebar-search-toggle");
+  if (searchBtn) {
+    searchBtn.classList.add("v16-icbtn");
+    actions.appendChild(searchBtn);
+    searchBtn.addEventListener("click", () => {
+      /* 顶部右侧的放大镜在侧栏收起时也要有可见反馈：先展开侧栏，
+         再露出并聚焦真实的搜索行；不能只切一个隐藏面板的 class。 */
+      if (document.body.dataset.sidebar === "collapsed") {
+        if (typeof window.__bbSetSidebarHidden === "function") {
+          window.__bbSetSidebarHidden(false);
+        }
+      }
+      window.setTimeout(() => {
+        const row = $("sb-search-row");
+        const field = $("sb-search");
+        if (row) row.hidden = false;
+        if (field) field.focus();
+      }, 0);
+    });
+  }
+
+  // 3) Group info: visible only when the real #fn-room control says this chat
+  //    is a group. Clicking delegates to that control, so the panel logic is
+  //    untouched.
+  // Settings belongs at the bottom of the permanent rail. The real settings
+  // entry still lives inside "more"; this button delegates to it.
+  const rail = $("app-rail");
+  const scroll = rail && rail.querySelector(".rail-scroll");
+  if (scroll) {
+    const set = document.createElement("button");
+    set.type = "button";
+    set.id = "v16-rail-settings";
+    set.className = "app-rail-item";
+    set.dataset.appDomain = "settings";
+    set.title = "设置";
+    set.setAttribute("aria-label", "设置");
+    set.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1A1.7 1.7 0 0 0 9 19.4a1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>设置</span>';
+    set.addEventListener("click", () => {
+      const real = document.querySelector('#rail-more-popup .app-rail-item[data-app-domain="settings"]');
+      if (real) real.click();
+    });
+    scroll.appendChild(set);
+  }
+
+  // The account rail is the user, not a second Bot name.
+  const accountLabel = $("account-name-label");
+  if (accountLabel) accountLabel.textContent = "我";
+  const accountCircle = $("account-avatar-circle");
+  if (accountCircle) accountCircle.textContent = "我";
+
+  // The real rail title is the room name; the mockup's context header is the
+  // section name and the room is already in the top bar. Keep the title from
+  // being painted back by the room store.
+  const riTitleEl = $("ri-title");
+  if (riTitleEl) {
+    const keepRiTitle = () => {
+      if (!document.body.classList.contains("v16-room-active")) return;
+      const want = labelFor("群资料", "群資料", "Group info");
+      if (riTitleEl.textContent !== want) riTitleEl.textContent = want;
+    };
+    new MutationObserver(keepRiTitle).observe(riTitleEl, { childList: true, characterData: true, subtree: true });
+  }
+
+  const roomBtn = document.createElement("button");
+  roomBtn.type = "button";
+  roomBtn.className = "v16-room-btn";
+  roomBtn.textContent = "群资料";
+  roomBtn.hidden = true;
+  roomBtn.addEventListener("click", () => {
+    const real = $("fn-room");
+    if (real && !real.hidden) real.click();
+  });
+  actions.appendChild(roomBtn);
+  /* 2026-11-29：群聊内容要能分享。入口跟「群资料」同级，只在群视图出现；
+     点击走 index.html 里唯一的 __bbOpenRoomShare（读当前 transcript）。 */
+  const shareBtn = document.createElement("button");
+  shareBtn.type = "button";
+  shareBtn.className = "v16-room-btn v16-share-btn";
+  shareBtn.textContent = typeof wavegT === "function" ? wavegT("roomShare") : "分享";
+  shareBtn.hidden = true;
+  shareBtn.addEventListener("click", () => {
+    if (typeof window.__bbOpenRoomShare === "function") window.__bbOpenRoomShare();
+  });
+  actions.appendChild(shareBtn);
+  const syncRoom = () => {
+    const real = $("fn-room");
+    roomBtn.hidden = !real || real.hidden || document.body.classList.contains("cmd-view");
+    shareBtn.hidden = roomBtn.hidden;
+  };
+  const roomObserver = new MutationObserver(syncRoom);
+  const fnRoom = $("fn-room");
+  if (fnRoom) roomObserver.observe(fnRoom, { attributes: true, attributeFilter: ["hidden", "style", "class"] });
+  new MutationObserver(syncRoom).observe(document.body, { attributes: true, attributeFilter: ["class"] });
+  syncRoom();
+
+  // 4) More: the real popover lives in the rail. Keep its button (hidden) as
+  //    the state owner, put a top-bar ellipsis trigger in front of the user,
+  //    and move the popover visually under the bar.
+  const moreBtn = document.createElement("button");
+  moreBtn.type = "button";
+  moreBtn.id = "v16-more-btn";
+  moreBtn.className = "v16-icbtn";
+  moreBtn.title = "更多";
+  moreBtn.setAttribute("aria-label", "更多");
+  moreBtn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg>';
+  moreBtn.addEventListener("click", (ev) => {
+    ev.stopPropagation();
+    const activeRow = document.querySelector('#session-list .agent-item.active');
+    if (!activeRow) {
+      /* 没有上下文菜单可开时，不再弹第二套「更多」；统一落到「我」的菜单。 */
+      const acct = $("account-avatar-btn");
+      if (acct) acct.click();
+      return;
+    }
+    const r = moreBtn.getBoundingClientRect();
+    activeRow.dispatchEvent(new MouseEvent("contextmenu", {
+      bubbles: true, cancelable: true, clientX: Math.max(16, r.right - 220), clientY: r.bottom + 6
+    }));
+    const menu = document.querySelector('.composer-menu[data-session-menu]');
+    if (!menu) return;
+    const menuW = 248;
+    menu.style.width = menuW + "px";
+    menu.style.left = Math.max(12, Math.min(r.right - menuW, window.innerWidth - menuW - 12)) + "px";
+    const barBottom = (top.getBoundingClientRect().bottom || 56);
+    menu.style.top = Math.max(r.bottom + 8, barBottom + 8) + "px";
+    menu.style.transform = "none";
+    const add = (label, fn) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = label;
+      b.addEventListener("click", () => { menu.remove(); fn(); });
+      menu.appendChild(b);
+    };
+    const settingsReal = document.querySelector('#rail-more-popup .app-rail-item[data-app-domain="settings"]');
+    const settingsLabel = (settingsReal && settingsReal.textContent.trim()) || "设置";
+    const keysTab = document.querySelector('#settings-tabs [data-stab="keys"]');
+    const keysLabel = (keysTab && keysTab.textContent.trim()) || "快捷键";
+    add(settingsLabel, () => { if (settingsReal) settingsReal.click(); });
+    add(keysLabel, () => {
+      if (settingsReal) settingsReal.click();
+      window.setTimeout(() => document.querySelector('#settings-panel [data-stab="keys"]')?.click(), 180);
+    });
+  });
+  // Settings nav footer: the real product version + the only workspace this
+  // build opens. No invented account or sync state.
+  const settingsTabsEl = $("settings-tabs");
+  if (settingsTabsEl && !$("v16-settings-foot")) {
+    const f = document.createElement("div");
+    f.id = "v16-settings-foot";
+    f.className = "v16-settings-foot";
+    f.textContent = "v0.1.0 · 本地工作区";
+    settingsTabsEl.appendChild(f);
+  }
+  actions.appendChild(moreBtn);
+  const railPopup = $("rail-more-popup");
+  if (railPopup) railPopup.classList.add("v16-rail-pop");
+
+  // 5) Search field placeholder: "Search Bot / group · ⌘K".
+  const searchField = $("sb-search");
+  if (searchField) {
+    const desiredPlaceholder = () => document.body.classList.contains("cmd-view")
+      ? "搜索团队 / 成员 · ⌘K"
+      : "搜索 Bot / 群组 · ⌘K";
+    const ensurePlaceholder = () => {
+      const want = desiredPlaceholder();
+      if (searchField.placeholder !== want) searchField.placeholder = want;
+    };
+    ensurePlaceholder();
+    window.setTimeout(ensurePlaceholder, 900);
+    new MutationObserver(ensurePlaceholder).observe(searchField, { attributes: true, attributeFilter: ["placeholder"] });
+  }
+
+  // 6) Bot / 群组 tabs over the existing lists.
+  const tabs = document.createElement("div");
+  tabs.id = "v16-object-tabs";
+  tabs.innerHTML = `
+    <button type="button" data-view="bots" class="on">Bot <b id="v16-bot-count">0</b></button>
+    <button type="button" data-view="rooms">群组 <b id="v16-room-count">0</b></button>`;
+  const agents = $("agents");
+  const searchRow = $("sb-search-row");
+  if (agents && searchRow) searchRow.insertAdjacentElement("afterend", tabs);
+
+  // 6b) A second row, so the tab strip is only objects: the real filters,
+  //     and one real management entry (no invented commands).
+  const filters = document.createElement("div");
+  filters.id = "v16-object-filters";
+  filters.innerHTML = `
+    <div class="v16-filter-seg">
+      <button type="button" data-filter="bots-common" class="on">常用</button>
+      <button type="button" data-filter="bots-all">全部</button>
+      <button type="button" data-filter="bots-content">内容</button>
+      <button type="button" data-filter="rooms-recent">最近</button>
+      <button type="button" data-filter="rooms-all">全部</button>
+    </div>
+    <button type="button" class="v16-manage" id="v16-manage">管理</button>
+    <button type="button" class="v16-room-new" id="v16-room-new" hidden>新建</button>`;
+  if (agents) tabs.insertAdjacentElement("afterend", filters);
+
+  const botListEl = $("bot-list");
+  const roomListEl = $("room-list");
+  let botFilter = "common";
+  let roomFilter = "recent";
+
+  const langCode = () => String(document.documentElement.lang || "zh-CN").toLowerCase();
+  const labelFor = (zh, tw, en) => {
+    const l = langCode();
+    return l.startsWith("zh-tw") || l.startsWith("zh-hant") ? tw : l.startsWith("en") ? en : zh;
+  };
+  const oneLine = (s, max) => {
+    const text = String(s || "").replace(/\s+/g, " ").trim();
+    return text.length > max ? text.slice(0, max).replace(/[，。,.!?；;：:]+$/, "") + "…" : text;
+  };
+  const rowTime = (iso) => {
+    const d = iso ? new Date(iso) : null;
+    if (!d || Number.isNaN(d.getTime())) return "";
+    const now = new Date();
+    const sameDay = d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
+    if (sameDay) return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+    const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+    if (d >= yesterday && d < new Date(now.getFullYear(), now.getMonth(), now.getDate())) return labelFor("昨天", "昨天", "Yesterday");
+    if (d.getFullYear() === now.getFullYear()) return String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
+  };
+  const isContentBot = (b) => /内容|排版|选题|标题|编辑|写作|文案|情报|复盘|设计/.test(String((b && (b.job || b.description)) || ""));
+  const ensureTime = (row, iso) => {
+    let el = row.querySelector(".v16-row-time");
+    const text = rowTime(iso);
+    if (!text) {
+      if (el) el.remove();
+      return;
+    }
+    if (!el) {
+      el = document.createElement("span");
+      el.className = "v16-row-time";
+      row.appendChild(el);
+    }
+    if (el.textContent !== text) el.textContent = text;
+  };
+
+  const decorateBotRows = () => {
+    if (!botListEl) return;
+    const rows = [...botListEl.querySelectorAll(".sess-row")];
+    const pinned = rows.filter((r) => r.__bot && r.__bot.pinned).length;
+    botListEl.dataset.v16CommonLabel = labelFor(`常用 ${pinned}`, `常用 ${pinned}`, `${pinned} common`);
+    botListEl.dataset.v16CommonHint = labelFor("置顶", "置頂", "Pinned");
+    let firstAll = null;
+    rows.forEach((row) => {
+      const b = row.__bot;
+      row.classList.remove("v16-all-start");
+      if (!b) return;
+      // 真实 job 常是一整段职责说明。能力行只留第一分句，避免把整段话塞进 52 高的行。
+      const rawRole = String(b.job || b.description || labelFor("助手", "助手", "Assistant"))
+        .replace(/^你现在是|^你是|^你负责|^负责|^我负责/, "")
+        .split(/[，,。；;\n（(]/)[0]
+        .trim();
+      const role = oneLine(rawRole, 18) + (b.id === "agent-bit" ? " · " + labelFor("本机运行", "本機執行", "local") : "");
+      // 能力行是独立节点：应用会不停把 `.meta` 重画成最近一句，直接覆盖
+      // 会形成两个 MutationObserver 对打的死循环。这里只写自己的那条。
+      let roleEl = row.querySelector(".v16-row-role");
+      if (!roleEl) {
+        roleEl = document.createElement("div");
+        roleEl.className = "v16-row-role";
+        const main = row.querySelector(".sess-main");
+        if (main) main.appendChild(roleEl);
+      }
+      if (roleEl && roleEl.textContent !== role) roleEl.textContent = role;
+      const nameEl = row.querySelector(".name");
+      if (nameEl) {
+        const cleanName = String(nameEl.textContent || "").replace(/^★\s*/, "");
+        if (nameEl.textContent !== cleanName) nameEl.textContent = cleanName;
+      }
+      row.dataset.v16Content = isContentBot(b) ? "1" : "";
+      ensureTime(row, b.updated_at);
+      if (!b.pinned && !firstAll) firstAll = row;
+    });
+    if (firstAll) {
+      firstAll.classList.add("v16-all-start");
+      firstAll.dataset.v16AllLabel = labelFor(`全部 ${rows.length - pinned}`, `全部 ${rows.length - pinned}`, `All ${rows.length - pinned}`);
+      firstAll.dataset.v16AllHint = labelFor("最近使用", "最近使用", "Recently used");
+    }
+    applyBotFilter();
+  };
+
+  const applyBotFilter = () => {
+    if (!botListEl) return;
+    botListEl.classList.toggle("v16-bots-all", botFilter === "all");
+    botListEl.classList.toggle("v16-bots-common", botFilter === "common");
+    botListEl.classList.toggle("v16-bots-content", botFilter === "content");
+    botListEl.querySelectorAll(".sess-row").forEach((row) => {
+      const b = row.__bot;
+      const hidden = botFilter === "content" ? !(b && isContentBot(b)) : false;
+      row.dataset.v16Hidden = hidden ? "1" : "";
+    });
+  };
+
+  const applyRoomFilter = () => {
+    if (!roomListEl) return;
+    const now = Date.now();
+    roomListEl.querySelectorAll(".sess-row").forEach((row) => {
+      const at = Number(row.dataset.v16LastAt || 0);
+      const hidden = roomFilter === "recent" ? !(at && now - at <= 30 * 864e5) : false;
+      row.dataset.v16Hidden = hidden ? "1" : "";
+    });
+  };
+
+  const syncFilterActive = (view) => {
+    filters.querySelectorAll("button[data-filter]").forEach((b) => {
+      const kind = b.dataset.filter || "";
+      b.classList.toggle("on", view === "rooms" ? kind === `rooms-${roomFilter}` : kind === `bots-${botFilter}`);
+      b.hidden = view === "rooms" ? !kind.startsWith("rooms-") : !kind.startsWith("bots-");
+    });
+    filters.hidden = false;
+    const roomNew = $("v16-room-new");
+    if (roomNew) roomNew.hidden = view !== "rooms";
+  };
+
+  filters.querySelectorAll("button[data-filter]").forEach((b) => {
+    b.addEventListener("click", () => {
+      const kind = String(b.dataset.filter || "");
+      if (kind.startsWith("bots-")) {
+        botFilter = kind.slice(5);
+        applyBotFilter();
+      } else {
+        roomFilter = kind.slice(6);
+        applyRoomFilter();
+      }
+      syncFilterActive(document.body.classList.contains("v16-view-rooms") ? "rooms" : "bots");
+    });
+  });
+
+  // Room rows carry only member count from the list. The durable transcript
+  // has the real last line and time, so read it once and paint those facts.
+  let roomPreviewById = {};
+  const applyRoomPreviews = () => {
+    if (!roomListEl) return;
+    roomListEl.querySelectorAll(".sess-row").forEach((row) => {
+      const id = row.dataset.roomId;
+      const p = roomPreviewById[id];
+      if (!p) return;
+      const main = row.querySelector(".sess-main");
+      if (main && p.text) {
+        let prev = main.querySelector(".v16-room-preview");
+        if (!prev) {
+          prev = document.createElement("div");
+          prev.className = "v16-room-preview";
+          const name = main.querySelector(".name");
+          if (name && name.nextSibling) main.insertBefore(prev, name.nextSibling);
+          else main.appendChild(prev);
+        }
+        if (prev.textContent !== p.text) prev.textContent = p.text;
+        row.dataset.v16Preview = p.text;
+        row.classList.add("v16-has-preview");
+      }
+      ensureTime(row, p.at);
+      row.dataset.v16LastAt = p.at ? String(new Date(p.at).getTime()) : "";
+      if (p.members) row.dataset.v16Members = String(p.members);
+      row.dataset.v16Done = String(p.done || 0);
+      row.dataset.v16Total = String(p.total || 0);
+      row.dataset.v16Waiting = String(p.waiting || 0);
+    });
+    applyRoomFilter();
+  };
+  /* 一个 waiting 任务只要在它 `waiting_since` 之后已经有用户发言，就说明
+     这一问已经被回答过了。Task 实体仍保留（可审计），但侧栏/群资料的
+     「待拍板」计数不能再把它算进去 —— 否则同一屏会出现「角标 1、侧栏 3」。 */
+  const roomTaskAnswered = (task, room) => {
+    if (!task || String(task.state || "") !== "waiting") return false;
+    const since = Date.parse(String(task.waiting_since || task.updated_at || task.created_at || ""));
+    if (!Number.isFinite(since)) return false;
+    const tr = Array.isArray(room && room.transcript) ? room.transcript : [];
+    return tr.some((x) => {
+      if (!x || x.kind !== "user") return false;
+      const at = Date.parse(String(x.at || ""));
+      return Number.isFinite(at) && at > since;
+    });
+  };
+  const hydrateRoomPreviews = async () => {
+    if (!window.bitbot || !window.bitbot.rooms || !roomListEl) return;
+    try {
+      const res = await window.bitbot.rooms.list();
+      const taskRes = await window.bitbot.tasks.list().catch(() => null);
+      const allTasks = (taskRes && taskRes.tasks) || [];
+      const payload = (res && res.rooms) || [];
+      const rows = Array.isArray(payload) ? payload : payload.rooms || [];
+      for (const rm of rows) {
+        const transcript = Array.isArray(rm.transcript) ? rm.transcript : [];
+        const last = [...transcript].reverse().find((it) => it && ["user", "bot_reply", "final_report"].includes(it.kind));
+        const at = (last && last.at) || rm.created_at || "";
+        const text = last ? (last.text || last.task_title || "") : "";
+        const clean = String(text).replace(/[#*_>`]+/g, "").replace(/\s+/g, " ").trim();
+        const ts = allTasks.filter((t) => t && t.room_id === rm.id);
+        const done = ts.filter((t) => t.state === "done").length;
+        const answered = ts.filter((t) => roomTaskAnswered(t, rm)).length;
+        const waiting = Math.max(0, ts.filter((t) => t.state === "waiting").length - answered);
+        const total = ts.length;
+        const settled = done + answered;
+        let preview = "";
+        if (waiting) preview = labelFor(`群协作 · ${waiting} 件等你拍板`, `群協作 · ${waiting} 件等你拍板`, `Group · ${waiting} awaiting you`);
+        else if (total && settled === total) preview = answered
+          ? labelFor(`群协作 · ${total} 件已答完`, `群協作 · ${total} 件已答完`, `Group · ${total} answered`)
+          : labelFor(`群协作已收齐 · ${done} 件完成`, `群協作已收齊 · ${done} 件完成`, `Group · ${done} completed`);
+        else if (total && answered) preview = labelFor(`群协作 · ${answered}/${total} 已答 · ${total - settled} 件在跑`, `群協作 · ${answered}/${total} 已答 · ${total - settled} 件在跑`, `Group · ${answered}/${total} answered · ${total - settled} running`);
+        else if (total) preview = labelFor(`群协作 · ${done}/${total} 收齐`, `群協作 · ${done}/${total} 收齊`, `Group · ${done}/${total} returned`);
+        roomPreviewById[rm.id] = {
+          at,
+          text: oneLine(preview || clean, 34),
+          members: (rm.members || []).length,
+          done: settled,
+          waiting,
+          total,
+        };
+      }
+      applyRoomPreviews();
+    } catch (_) {
+      /* The sidebar still works without a preview. */
+    }
+  };
+  hydrateRoomPreviews();
+  if (roomListEl) {
+    let previewRaf = 0;
+    new MutationObserver(() => {
+      if (previewRaf) return;
+      previewRaf = window.requestAnimationFrame(() => {
+        previewRaf = 0;
+        applyRoomPreviews();
+      });
+    }).observe(roomListEl, { childList: true, subtree: true });
+  }
+
+  const count = (sel) => document.querySelectorAll(sel).length;
+  const updateCounts = () => {
+    const b = $("v16-bot-count");
+    const r = $("v16-room-count");
+    if (b) b.textContent = String(count("#bot-list .sess-row"));
+    if (r) r.textContent = String(count("#room-list .sess-row"));
+  };
+  const observeList = (id) => {
+    const el = $(id);
+    if (!el) return;
+    new MutationObserver(updateCounts).observe(el, { childList: true, subtree: true });
+  };
+  observeList("bot-list");
+  observeList("room-list");
+  updateCounts();
+
+  const setView = (view) => {
+    document.body.classList.toggle("v16-view-rooms", view === "rooms");
+    /* 侧栏底部这个动作跟着当前 tab 走：群组页写「新建 Bot」是错的。 */
+    const nb = document.querySelector("#v16-listfoot .v16-newbot-label");
+    if (nb) nb.textContent = view === "rooms" ? "新建群" : "新建 Bot";
+    tabs.querySelectorAll("button[data-view]").forEach((b) => {
+      b.classList.toggle("on", b.dataset.view === view);
+    });
+    syncFilterActive(view);
+    if (view === "rooms") applyRoomFilter(); else applyBotFilter();
+    // The design's 群组 tab is a room surface, not a filtered inbox above a
+    // private chat. If no room is open yet, open the first real recent room.
+    if (view === "rooms" && !document.body.classList.contains("cmd-view")) {
+      const active = window.__appRailCtx && typeof window.__appRailCtx.room === "function"
+        ? window.__appRailCtx.room() : null;
+      if (!active) {
+        const visible = [...document.querySelectorAll("#room-list .sess-row")]
+          .filter((row) => row.getClientRects().length > 0);
+        /* 先回「最后打开过的群」；没有记录才回今日头条，最后才回第一行。
+           以前永远回今日头条 ⇒ 用户明明在用公众号群，点「群组」却被拽走。 */
+        let lastId = "";
+        try { lastId = localStorage.getItem("bitbot.lastRoom") || ""; } catch (_) { lastId = ""; }
+        const remembered = lastId
+          ? visible.find((row) => row.dataset.roomId === lastId)
+          : null;
+        const preferred = visible.find((row) => {
+          const n = row.querySelector(".name");
+          return n && n.textContent.trim() === "今日头条自媒体团队";
+        });
+        const first = remembered || preferred || visible[0];
+        if (first) first.click();
+      }
+    }
+    if (view === "bots" && !document.body.classList.contains("cmd-view")) {
+      /* 从指挥台「进群」时，cmdClose 会先把视图还原成进入指挥台之前的
+         那个 tab。如果之前恰好在 Bot 列表，这里会去点 Bit Bot，把刚打开的
+         群直接顶掉（实测：banner/群资料全 display:none，用户看到私聊）。
+         「正在进群」的短暂窗口内，把这次还原拦成「群组」视图。 */
+      if (window.__bbKeepRoomViewUntil && Date.now() < Number(window.__bbKeepRoomViewUntil)) {
+        setView("rooms");
+        return;
+      }
+      const active = window.__appRailCtx && typeof window.__appRailCtx.room === "function"
+        ? window.__appRailCtx.room() : null;
+      if (active) {
+        const rows = [...document.querySelectorAll("#bot-list .sess-row")];
+        const target = rows.find((row) => {
+          const n = row.querySelector(".name");
+          return n && n.textContent.replace(/^★\s*/, "").trim() === "Bit Bot";
+        }) || rows.find((row) => row.offsetParent !== null);
+        if (target) target.click();
+      }
+    }
+  };
+  tabs.querySelectorAll("button[data-view]").forEach((b) => {
+    b.addEventListener("click", () => setView(b.dataset.view));
+  });
+  const manage = $("v16-manage");
+  if (manage) manage.addEventListener("click", () => openV16BotManager(manage));
+
+  // 7) Footer: one real "新建 Bot" action, pinned under the object list.
+  const foot = document.createElement("div");
+  foot.id = "v16-listfoot";
+  foot.innerHTML = `
+    <button type="button" class="v16-newbot">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+      <span class="v16-newbot-label">新建 Bot</span>
+    </button>`;
+  const details = $("sb-bots-rooms");
+  if (details && details.parentElement) details.insertAdjacentElement("afterend", foot);
+  foot.querySelector(".v16-newbot").addEventListener("click", () => {
+    /* 群组页的「＋」应该建群，而不是建 Bot。 */
+    if (document.body.classList.contains("v16-view-rooms")) {
+      openGroupCreate();
+      return;
+    }
+    if (typeof window.openBotCreateForm === "function") window.openBotCreateForm();
+  });
+
+  // 8) Composer: one card around the real attachment strip + the real row.
+  const composer = $("composer");
+  const row = composer && composer.querySelector(".row");
+  const strip = $("attachment-strip");
+  if (composer && row && strip && strip.parentElement === composer && row.parentElement === composer) {
+    const card = document.createElement("div");
+    card.className = "v16-composer-card";
+    composer.insertBefore(card, strip);
+    card.appendChild(strip);
+    card.appendChild(row);
+    /* 「＋」菜单原本是 #composer 的绝对定位子项，量出来会落在聊天正文左侧
+       （偏离输入卡 90px）。把它搬进输入卡，菜单就贴着「＋」展开。 */
+    const composerMore = $("composer-more");
+    if (composerMore && composerMore.parentElement === composer) card.appendChild(composerMore);
+
+    const modelChip = document.createElement("button");
+    modelChip.type = "button";
+    modelChip.className = "v16-model-chip";
+    modelChip.title = "切换模型";
+    const label = $("active-model-label");
+    modelChip.textContent = (label && label.textContent.trim()) || "默认";
+    modelChip.addEventListener("click", () => {
+      const real = $("model-switch-chip");
+      if (real) real.click();
+    });
+    card.appendChild(modelChip);
+    if (label) {
+      new MutationObserver(() => { modelChip.textContent = label.textContent.trim() || "默认"; })
+        .observe(label, { childList: true, subtree: true, characterData: true });
+    }
+  }
+
+  // 8b) The current object is the row matching the real header identity.
+  //     No new state: the ring follows the same name the header already shows.
+  const groupGlyph = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.1"/><path d="M3.6 18.6c0-3 2.4-5.3 5.4-5.3s5.4 2.3 5.4 5.3"/><path d="M15.3 5.1a3.1 3.1 0 0 1 0 6.1"/><path d="M16.7 13.3c2.1.4 3.7 2.3 3.7 4.8"/></svg>`;
+  const decorateRoomRows = () => {
+    document.querySelectorAll("#room-list .sess-row .sess-avatar").forEach((av) => {
+      if (av.querySelector("img")) return;
+      if (av.classList.contains("v16-group-avatar") && av.querySelector("svg")) return;
+      av.innerHTML = groupGlyph;
+      av.classList.add("v16-group-avatar");
+    });
+  };
+  const syncActiveRow = () => {
+    const name = (botPill && botPill.querySelector(".bot-pill-name") || {}).textContent || "";
+    const match = (row) => {
+      const rowName = row.querySelector(".name");
+      row.classList.toggle("v16-active", !!name && rowName && rowName.textContent.replace(/^★\s*/, "").trim() === name.trim());
+    };
+    document.querySelectorAll("#bot-list .sess-row").forEach(match);
+    document.querySelectorAll("#room-list .sess-row").forEach(match);
+    decorateBotRows();
+    decorateRoomRows();
+    applyRoomPreviews();
+  };
+  syncActiveRow();
+  if (botPill) new MutationObserver(syncActiveRow).observe(botPill, { childList: true, subtree: true, characterData: true });
+  if (botListEl) new MutationObserver(syncActiveRow).observe(botListEl, { childList: true, subtree: true });
+  if (roomListEl) new MutationObserver(syncActiveRow).observe(roomListEl, { childList: true, subtree: true });
+
+  // 8c) Group info gets the design's read-only "任务" block. It is fed by
+  //     tasks.json through the real IPC; no counts or states are fabricated.
+  //     The global "定时任务" tab stays the editable routine surface.
+  let roomTasksKey = "";
+  let roomTasksTimer = 0;
+  async function hydrateRoomTasks(roomId) {
+    const panel = $("ri-panel-members");
+    const list = $("ri-member-list");
+    if (!panel || !list || !roomId) return;
+    let head = panel.querySelector(".v16-ri-members-head");
+    if (!head) {
+      head = document.createElement("div");
+      head.className = "v16-ri-members-head";
+      const h = document.createElement("span");
+      h.textContent = labelFor("成员", "成員", "Members");
+      const n = document.createElement("span");
+      n.className = "v16-ri-members-count";
+      head.appendChild(h);
+      head.appendChild(n);
+      panel.insertBefore(head, list);
+    }
+    const setCount = () => {
+      const n = head.querySelector(".v16-ri-members-count");
+      if (n) n.textContent = String(document.querySelectorAll("#ri-member-list .ri-member").length);
+    };
+    setCount();
+    window.setTimeout(setCount, 320);
+
+    let taskRes = null;
+    let roomRes = null;
+    try {
+      taskRes = await window.bitbot.tasks.list();
+      roomRes = await window.bitbot.rooms.list().catch(() => null);
+    } catch (_) { return; }
+    const all = (taskRes && taskRes.tasks) || [];
+    const payload = (roomRes && roomRes.rooms) || {};
+    const room = (Array.isArray(payload) ? payload : payload.rooms || []).find((r) => r && r.id === roomId);
+    const tasks = all.filter((t) => t && t.room_id === roomId && String(t.title || t.task || "").trim());
+    const openTasks = tasks.filter((t) => !roomTaskAnswered(t, room));
+    const artifacts = [];
+    for (const e of ((room && room.transcript) || [])) {
+      if (!e || e.kind !== "final_report") continue;
+      if (e.deliverable && e.deliverable.path) artifacts.push(e.deliverable);
+      for (const a of (e.artifacts || [])) if (a && a.path) artifacts.push(a);
+    }
+    const uniqArtifacts = [];
+    const seenPath = new Set();
+    for (const a of artifacts) {
+      const path = String(a.path || "");
+      if (!path || seenPath.has(path)) continue;
+      seenPath.add(path);
+      uniqArtifacts.push(a);
+    }
+
+    const anchor = list.parentElement === panel ? list.nextSibling : panel.firstChild;
+    const key = roomId + "|" + openTasks.length + "|" + openTasks.map((t) => t.id + ":" + t.state).join(",") +
+      "|" + uniqArtifacts.map((a) => a.path).join(",");
+    const oldTasks = panel.querySelector(".v16-ri-tasks");
+    const oldArts = panel.querySelector(".v16-ri-artifacts");
+    if (!openTasks.length && !uniqArtifacts.length) {
+      if (oldTasks) oldTasks.remove();
+      if (oldArts) oldArts.remove();
+      roomTasksKey = key;
+      return;
+    }
+    if ((oldTasks || oldArts) && roomTasksKey === key) return;
+    if (oldTasks) oldTasks.remove();
+    if (oldArts) oldArts.remove();
+
+    const fmtDay = (iso) => {
+      const d = new Date(iso);
+      if (!Number.isFinite(d.getTime())) return "";
+      return String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+    };
+    if (openTasks.length) {
+      const sec = document.createElement("div");
+      sec.className = "v16-ri-tasks";
+      const taskHead = document.createElement("div");
+      taskHead.className = "v16-ri-tasks-head";
+      const th = document.createElement("span");
+      th.textContent = labelFor("任务", "任務", "Tasks");
+      const tn = document.createElement("span");
+      tn.className = "v16-ri-tasks-count";
+      tn.textContent = String(openTasks.length);
+      taskHead.appendChild(th);
+      taskHead.appendChild(tn);
+      sec.appendChild(taskHead);
+      const ordered = openTasks.slice().sort((a, b) =>
+        String(b.created_at || "").localeCompare(String(a.created_at || "")));
+      for (const t of ordered.slice(0, 4)) {
+        const row = document.createElement("div");
+        row.className = "v16-ri-task";
+        const pill = document.createElement("span");
+        const state = String(t.state || "");
+        pill.className = "v16-ri-task-state " + (state === "done" ? "done" : "waiting");
+        pill.textContent = state === "done" ? labelFor("完成", "完成", "Done") : labelFor("待拍板", "待拍板", "Waiting");
+        const main = document.createElement("div");
+        main.className = "v16-ri-task-main";
+        const nm = document.createElement("div");
+        nm.className = "v16-ri-task-name";
+        nm.textContent = oneLine(String(t.question || t.title || t.task || "").replace(/[\r\n]+/g, " "), 30);
+        const dt = document.createElement("div");
+        dt.className = "v16-ri-task-date";
+        dt.textContent = fmtDay(t.created_at || t.updated_at);
+        main.appendChild(nm);
+        main.appendChild(dt);
+        row.appendChild(pill);
+        row.appendChild(main);
+        sec.appendChild(row);
+      }
+      panel.insertBefore(sec, anchor);
+    }
+    if (uniqArtifacts.length) {
+      const sec = document.createElement("div");
+      sec.className = "v16-ri-artifacts";
+      const artHead = document.createElement("div");
+      artHead.className = "v16-ri-tasks-head";
+      const ah = document.createElement("span");
+      ah.textContent = labelFor("产物", "產出", "Deliverables");
+      const an = document.createElement("span");
+      an.className = "v16-ri-tasks-count";
+      an.textContent = String(uniqArtifacts.length);
+      artHead.appendChild(ah);
+      artHead.appendChild(an);
+      sec.appendChild(artHead);
+      for (const a of uniqArtifacts.slice(0, 4)) {
+        const row = document.createElement("button");
+        row.type = "button";
+        row.className = "v16-ri-artifact";
+        const icon = document.createElement("span");
+        icon.className = "v16-ri-artifact-icon";
+        icon.textContent = "▤";
+        const main = document.createElement("div");
+        main.className = "v16-ri-artifact-main";
+        const nm = document.createElement("div");
+        nm.className = "v16-ri-artifact-name";
+        nm.textContent = oneLine(String(a.name || a.path || "").split("/").pop(), 22);
+        const meta = document.createElement("div");
+        meta.className = "v16-ri-task-date";
+        meta.textContent = a.bytes ? String(a.bytes) + " B" : "";
+        main.appendChild(nm);
+        if (meta.textContent) main.appendChild(meta);
+        row.appendChild(icon);
+        row.appendChild(main);
+        row.addEventListener("click", async () => {
+          try {
+            if (window.bitbot && window.bitbot.openArtifact) await window.bitbot.openArtifact(String(a.path));
+          } catch (_) { /* keep the rail read-only when the OS refuses */ }
+        });
+        sec.appendChild(row);
+      }
+      panel.insertBefore(sec, anchor);
+    }
+    roomTasksKey = key;
+  }
+  const scheduleRoomTasks = (roomId) => {
+    if (roomTasksTimer) window.clearTimeout(roomTasksTimer);
+    roomTasksTimer = window.setTimeout(() => { roomTasksTimer = 0; hydrateRoomTasks(roomId).catch(() => {}); }, 80);
+  };
+
+  // 9) Keep the top bar's identity in sync with the real header state.
+  let autoRoomId = null;
+  const syncIdentity = () => {
+    const syncRoomRail = (roomRow, activeRoom, inCmd) => {
+      const rail = $("room-rail");
+      if (!rail) return;
+      /* 指挥台页不叠群资料抽屉：那一栏会把 860 的指挥列挤窄，而且成员/任务
+         会在右侧重复一遍。离开指挥台后再按原来的规则自动打开。 */
+      if (inCmd) {
+        autoRoomId = null;
+        if (getComputedStyle(rail).display !== "none") {
+          const railApi = window.__bitbotRoomRail;
+          if (railApi && typeof railApi.close === "function") railApi.close();
+        }
+        return;
+      }
+      if (!roomRow) {
+        autoRoomId = null;
+        if (getComputedStyle(rail).display !== "none") {
+          const railApi = window.__bitbotRoomRail;
+          if (railApi && typeof railApi.close === "function") railApi.close();
+        }
+        return;
+      }
+      /* 群资料改成按需：进群默认只留「人 + 对话」一条中轴。成员名单和
+         产物列表都在标题栏的「群资料」按钮后面；要用时再开，不让 400px
+         的抽屉一进来就把阅读列挤偏。 */
+      const id = (activeRoom && activeRoom.id) || roomRow.dataset.roomId || roomRow.dataset.botId || "";
+      if (autoRoomId && autoRoomId !== id) autoRoomId = null;
+    };
+    const name = botPill && botPill.querySelector(".bot-pill-name");
+    const sub = $("v16-sub");
+    if (!sub) return;
+    const job = name && name.textContent.trim() ? name.textContent.trim() : "Bit Bot";
+    const model = $("active-model-label");
+    const modelName = model && model.textContent.trim() ? model.textContent.trim() : "默认";
+    const activeRoom = window.__appRailCtx && typeof window.__appRailCtx.room === "function"
+      ? window.__appRailCtx.room() : null;
+    const roomRow = (activeRoom ? [...document.querySelectorAll("#room-list .sess-row")].find((row) => row.dataset.roomId === activeRoom.id) : null)
+      || [...document.querySelectorAll("#room-list .sess-row")].find((row) => {
+        const n = row.querySelector(".name");
+        return n && n.textContent.trim() === job;
+      });
+    const roomMeta = roomRow && roomRow.querySelector(".meta");
+    const inCmd = document.body.classList.contains("cmd-view");
+    syncRoomRail(roomRow, activeRoom, inCmd);
+    if (!inCmd) {
+      if (roomRow) { if (!document.body.classList.contains("v16-view-rooms")) setView("rooms"); }
+      else if (document.body.classList.contains("v16-view-rooms")) setView("bots");
+    }
+    if (roomRow) {
+      document.body.classList.add("v16-room-active");
+      scheduleRoomTasks((activeRoom && activeRoom.id) || roomRow.dataset.roomId || "");
+      const riTitle = $("ri-title");
+      const riLabel = labelFor("群资料", "群資料", "Group info");
+      if (riTitle && riTitle.textContent !== riLabel) riTitle.textContent = riLabel;
+      const roomName = roomRow.querySelector(".name")?.textContent?.trim() || "";
+      if (roomTitleEl) { roomTitleEl.textContent = roomName; roomTitleEl.hidden = false; }
+      const members = (roomRow.dataset.v16Members || "").trim();
+      const done = Number(roomRow.dataset.v16Done || 0);
+      const total = Number(roomRow.dataset.v16Total || 0);
+      const waiting = Number(roomRow.dataset.v16Waiting || 0);
+      let roomSub = labelFor("群聊", "群組", "Group") + " · " +
+        (members ? members + labelFor(" 位成员", " 位成員", " members") : (roomMeta && roomMeta.textContent.trim()) || "");
+      if (waiting) roomSub = (members || "0") + labelFor(" 位成员", " 位成員", " members") + " · " +
+        waiting + labelFor(" 件待拍板", " 件待拍板", " awaiting");
+      else if (total && done === total) roomSub = (members || "0") + labelFor(" 位成员", " 位成員", " members") + " · " +
+        done + labelFor(" 件已完成", " 件已完成", " completed");
+      sub.textContent = roomSub;
+    } else {
+      document.body.classList.remove("v16-room-active");
+      if (roomTitleEl) { roomTitleEl.hidden = true; roomTitleEl.textContent = ""; }
+      const botRow = [...document.querySelectorAll("#bot-list .sess-row")].find((row) => {
+        const n = row.querySelector(".name");
+        return n && n.textContent.replace(/^★\s*/, "").trim() === job;
+      });
+      const role = botRow && botRow.__bot && (botRow.__bot.job || botRow.__bot.description);
+      sub.textContent = oneLine(role || (job === "Bit Bot" ? labelFor("通用助手", "通用助手", "General assistant") : labelFor("当前对话", "目前對話", "Current chat")), 18) +
+        " · " + modelName + " · " + labelFor("本机运行", "本機執行", "local");
+    }
+  };
+  syncIdentity();
+  /* 跨作用域桥：从指挥台「进群」走的是 openRoomChat（index.html 里另一个
+     IIFE）。它关掉指挥台、设好 composerRoom 之后，这里必须再跑一次身份
+     同步，否则 body 还停在对话视图，群 banner/群资料抽屉都 display:none。 */
+  window.__v16SyncIdentity = syncIdentity;
+  if (botPill) new MutationObserver(syncIdentity).observe(botPill, { childList: true, subtree: true, characterData: true });
+  if (botListEl) new MutationObserver(syncIdentity).observe(botListEl, { childList: true, subtree: false });
+  if (roomListEl) new MutationObserver(syncIdentity).observe(roomListEl, { childList: true, subtree: false });
+
+  // 10) Command view: the bar and the object pane follow the task axis.
+  let cmdApplied = false;
+  let railWasOpenOnCmd = false;
+  let priorView = "bots";
+  const setPlaceholder = (text) => {
+    const f = $("sb-search");
+    if (f && f.placeholder !== text) f.placeholder = text;
+  };
+  const syncCommand = () => {
+    const cmd = document.body.classList.contains("cmd-view");
+    if (roomBtn) roomBtn.hidden = cmd || !fnRoom || fnRoom.hidden;
+    if (cmdBlock) cmdBlock.hidden = !cmd;
+    const actionBox = top.querySelector(".v16-actions");
+    if (cmd && cmdActions && actionBox && cmdActions.parentElement !== actionBox) {
+      actionBox.insertBefore(cmdActions, actionBox.firstChild);
+    } else if (!cmd && cmdActions && actionBox && cmdActions.parentElement === actionBox) {
+      cmdActions.remove();
+    }
+    if (cmd && !cmdApplied) {
+      cmdApplied = true;
+      priorView = document.body.classList.contains("v16-view-rooms") ? "rooms" : "bots";
+      /* 指挥台是独立视图：右侧「群资料」在这里既不提供新信息，又会重复
+         一遍成员和任务，还占走 340–400px 的宽度。进指挥台先把它收起。 */
+      railWasOpenOnCmd = !!(window.__bitbotRoomRail && window.__bitbotRoomRail.isOpen && window.__bitbotRoomRail.isOpen());
+      {
+        const railApi = window.__bitbotRoomRail;
+        if (railApi && typeof railApi.close === "function") railApi.close();
+      }
+      autoRoomId = null;
+      setView("rooms");
+      setPlaceholder("搜索团队 / 成员 · ⌘K");
+      // The design's first screen is "要你拍板"; use the real bucket, not a copy.
+      window.setTimeout(() => {
+        const b = document.querySelector('#cmd-buckets [data-cmd-tab="needs_you"]');
+        if (b) b.click();
+      }, 60);
+    } else if (!cmd && cmdApplied) {
+      cmdApplied = false;
+      setView(priorView);
+      setPlaceholder("搜索 Bot / 群组 · ⌘K");
+      if (railWasOpenOnCmd && window.__bitbotRoomRail && typeof window.__bitbotRoomRail.open === "function") {
+        window.__bitbotRoomRail.open().catch(() => {});
+      }
+      railWasOpenOnCmd = false;
+    }
+  };
+  new MutationObserver(syncCommand).observe(document.body, { attributes: true, attributeFilter: ["class"] });
+  syncCommand();
+
+
+  // 11) Bot 管理：760×640 表格，只用真实 bots.json 字段。
+  //     点一行就是打开那个 Bot；启用/停用按隐藏状态如实显示。
+  let bmModal = null;
+  let bmQuery = "";
+  let bmStatus = "all";
+  function openV16BotManager(trigger) {
+    if (!bmModal) {
+      bmModal = document.createElement("div");
+      bmModal.id = "v16-bm-modal";
+      bmModal.className = "v16-bm-modal";
+      bmModal.hidden = true;
+      bmModal.innerHTML = `
+        <div class="v16-bm-sheet" role="dialog" aria-modal="true" aria-labelledby="v16-bm-title">
+          <div class="v16-bm-head">
+            <div>
+              <div class="v16-bm-title" id="v16-bm-title">Bot 管理</div>
+              <div class="v16-bm-sub" id="v16-bm-sub"></div>
+            </div>
+            <button type="button" class="v16-bm-x" aria-label="关闭">×</button>
+          </div>
+          <div class="v16-bm-tools">
+            <input type="search" id="v16-bm-q" placeholder="搜索名字或能力" autocomplete="off" />
+            <div class="v16-bm-seg">
+              <button type="button" data-bm-status="all" class="on">全部</button>
+              <button type="button" data-bm-status="on">启用</button>
+              <button type="button" data-bm-status="off">停用</button>
+            </div>
+          </div>
+          <div class="v16-bm-tablewrap">
+            <table class="v16-bm-table">
+              <thead><tr><th>Bot</th><th>能力</th><th>状态</th><th>最近</th><th>启用</th></tr></thead>
+              <tbody id="v16-bm-body"></tbody>
+            </table>
+          </div>
+          <div class="v16-bm-foot">
+            <span id="v16-bm-stat"></span>
+            <div class="v16-bm-actions">
+              <button type="button" data-bm-action="newgroup">新建群组</button>
+              <button type="button" data-bm-action="templates">模板市场</button>
+              <button type="button" data-bm-action="newbot" class="primary">新建 Bot</button>
+            </div>
+          </div>
+        </div>`;
+      document.body.appendChild(bmModal);
+
+      bmModal.addEventListener("click", (ev) => {
+        if (ev.target === bmModal) closeV16BotManager();
+      });
+      bmModal.querySelector(".v16-bm-x").addEventListener("click", closeV16BotManager);
+      const q = bmModal.querySelector("#v16-bm-q");
+      q.addEventListener("input", () => { bmQuery = q.value; renderV16BotManager(); });
+      bmModal.querySelectorAll("[data-bm-status]").forEach((b) => {
+        b.addEventListener("click", () => { bmStatus = b.dataset.bmStatus; renderV16BotManager(); });
+      });
+      bmModal.querySelector('[data-bm-action="newgroup"]').addEventListener("click", () => {
+        closeV16BotManager();
+        openGroupCreate();
+      });
+      bmModal.querySelector('[data-bm-action="templates"]').addEventListener("click", () => {
+        closeV16BotManager();
+        const real = $("marketplace-btn");
+        if (real) real.click();
+      });
+      bmModal.querySelector('[data-bm-action="newbot"]').addEventListener("click", () => {
+        closeV16BotManager();
+        if (typeof window.openBotCreateForm === "function") window.openBotCreateForm();
+      });
+    }
+    bmQuery = "";
+    bmStatus = "all";
+    const q = bmModal.querySelector("#v16-bm-q");
+    if (q) q.value = "";
+    renderV16BotManager();
+    bmModal.hidden = false;
+    document.body.classList.add("v16-bm-open");
+    window.setTimeout(() => q && q.focus(), 30);
+    if (trigger) bmModal.dataset.trigger = "v16-manage";
+  }
+
+  function closeV16BotManager() {
+    if (!bmModal) return;
+    bmModal.hidden = true;
+    document.body.classList.remove("v16-bm-open");
+  }
+
+  function currentBots() {
+    return [...document.querySelectorAll("#bot-list .sess-row, #hidden-bot-list .sess-row")]
+      .map((r) => r.__bot).filter(Boolean);
+  }
+  function capabilityTags(b) {
+    const raw = Array.isArray(b && b.tags) && b.tags.length
+      ? b.tags
+      : String((b && b.job) || "").split(/[·、,，/]+/);
+    return raw.map((x) => String(x || "").trim()).filter(Boolean).slice(0, 3);
+  }
+
+  function renderV16BotManager() {
+    if (!bmModal) return;
+    const bots = currentBots();
+    const enabled = bots.filter((b) => !b.hidden).length;
+    const pinned = bots.filter((b) => b.pinned).length;
+    const sub = bmModal.querySelector("#v16-bm-sub");
+    if (sub) sub.textContent = `${bots.length} 个 Bot · ${enabled} 启用 · ${bots.length - enabled} 停用 · ${pinned} 置顶`;
+    const stat = bmModal.querySelector("#v16-bm-stat");
+    if (stat) stat.textContent = `已启用 ${enabled} · 停用 ${bots.length - enabled} · 改动即时生效`;
+    const allBtn = bmModal.querySelector('[data-bm-status="all"]');
+    const onBtn = bmModal.querySelector('[data-bm-status="on"]');
+    const offBtn = bmModal.querySelector('[data-bm-status="off"]');
+    if (allBtn) allBtn.textContent = `全部 ${bots.length}`;
+    if (onBtn) onBtn.textContent = `启用 ${enabled}`;
+    if (offBtn) offBtn.textContent = `停用 ${bots.length - enabled}`;
+    bmModal.querySelectorAll("[data-bm-status]").forEach((b) => {
+      b.classList.toggle("on", b.dataset.bmStatus === bmStatus);
+    });
+    const body = bmModal.querySelector("#v16-bm-body");
+    if (!body) return;
+    body.textContent = "";
+    const query = bmQuery.trim().toLowerCase();
+    const rows = bots.filter((b) => {
+      if (bmStatus === "on" && b.hidden) return false;
+      if (bmStatus === "off" && !b.hidden) return false;
+      if (!query) return true;
+      return ((b.name || "") + " " + (b.job || "") + " " + (b.description || "")).toLowerCase().includes(query);
+    });
+    if (!rows.length) {
+      const tr = document.createElement("tr");
+      const td = document.createElement("td");
+      td.colSpan = 5;
+      td.className = "v16-bm-empty";
+      td.textContent = "没有匹配的 Bot";
+      tr.appendChild(td);
+      body.appendChild(tr);
+      return;
+    }
+    rows.forEach((b) => {
+      const tr = document.createElement("tr");
+      tr.dataset.agentId = b.id;
+      tr.tabIndex = 0;
+      const botTd = document.createElement("td");
+      const av = document.createElement("span");
+      av.className = "v16-bm-avatar";
+      av.textContent = String(b.name || "B").trim().slice(0, 1);
+      const nameWrap = document.createElement("span");
+      nameWrap.className = "v16-bm-namewrap";
+      const nm = document.createElement("span");
+      nm.className = "v16-bm-name";
+      nm.textContent = b.name || b.id;
+      if (b.pinned) {
+        const pin = document.createElement("span");
+        pin.className = "v16-bm-pin";
+        pin.textContent = "置顶";
+        nm.appendChild(pin);
+      }
+      const role = document.createElement("span");
+      role.className = "v16-bm-role";
+      role.textContent = oneLine(b.job || b.description || "", 24) || "—";
+      nameWrap.append(nm, role);
+      botTd.append(av, nameWrap);
+      const jobTd = document.createElement("td");
+      jobTd.className = "v16-bm-caps";
+      const tags = capabilityTags(b);
+      if (!tags.length) jobTd.textContent = "—";
+      else tags.forEach((tag) => {
+        const pill = document.createElement("span");
+        pill.className = "v16-bm-tag";
+        pill.textContent = tag;
+        jobTd.appendChild(pill);
+      });
+      const stateTd = document.createElement("td");
+      stateTd.className = "v16-bm-state";
+      const dot = document.createElement("span");
+      dot.className = "v16-bm-dot" + (b.hidden ? " off" : "");
+      const stateText = document.createElement("span");
+      stateText.textContent = b.hidden ? "已停用" : "空闲";
+      const stateWrap = document.createElement("span");
+      stateWrap.className = "v16-bm-statewrap";
+      stateWrap.append(dot, stateText);
+      stateTd.appendChild(stateWrap);
+      const timeTd = document.createElement("td");
+      timeTd.className = "v16-bm-time";
+      timeTd.textContent = rowTime(b.updated_at) || "—";
+      const enabledTd = document.createElement("td");
+      enabledTd.className = "v16-bm-enablecell";
+      const toggle = document.createElement("button");
+      toggle.type = "button";
+      toggle.className = "v16-bm-toggle" + (b.hidden ? "" : " on");
+      toggle.setAttribute("role", "switch");
+      toggle.setAttribute("aria-checked", b.hidden ? "false" : "true");
+      toggle.setAttribute("aria-label", (b.hidden ? "启用 " : "停用 ") + (b.name || b.id));
+      const knob = document.createElement("span");
+      toggle.appendChild(knob);
+      toggle.addEventListener("click", async (ev) => {
+        ev.stopPropagation();
+        if (toggle.disabled) return;
+        toggle.disabled = true;
+        try {
+          const res = await window.bitbot.bots.op({ phrase: (b.hidden ? "unhide bot " : "hide bot ") + b.id });
+          if (!res || !res.ok) {
+            const statEl = bmModal.querySelector("#v16-bm-stat");
+            if (statEl) statEl.textContent = "改动失败 · " + ((res && res.error) || "内核未返回原因");
+            toggle.disabled = false;
+            return;
+          }
+          b.hidden = !b.hidden;
+          window.setTimeout(renderV16BotManager, 250);
+        } catch (err) {
+          toggle.disabled = false;
+        }
+      });
+      enabledTd.appendChild(toggle);
+      tr.append(botTd, jobTd, stateTd, timeTd, enabledTd);
+      const open = () => {
+        closeV16BotManager();
+        const row = document.querySelector(`#bot-list .sess-row[data-agent-id="${b.id}"]`);
+        if (row) row.click();
+      };
+      tr.addEventListener("click", open);
+      tr.addEventListener("keydown", (ev) => { if (ev.key === "Enter") open(); });
+      body.appendChild(tr);
+    });
+  }
+
+  // Real group creation: the kernel already owns "create group chat"; this
+  // sheet only collects a title and 2–6 real bots, then calls the same op.
+  let gcModal = null;
+  const gcSelected = new Set();
+  function ensureGroupCreate() {
+    if (gcModal) return gcModal;
+    gcModal = document.createElement("div");
+    gcModal.id = "v16-gc-modal";
+    gcModal.className = "v16-bm-modal v16-gc-modal";
+    gcModal.hidden = true;
+    gcModal.innerHTML = `
+      <div class="v16-bm-sheet v16-gc-sheet" role="dialog" aria-modal="true" aria-labelledby="v16-gc-title">
+        <div class="v16-bm-head">
+          <div>
+            <div class="v16-bm-title" id="v16-gc-title">新建群组</div>
+            <div class="v16-bm-sub" id="v16-gc-sub">从已建 Bot 里选 2–6 个；群名可留空，创建后出现在「群组」里。</div>
+          </div>
+          <button type="button" class="v16-bm-x" aria-label="关闭">×</button>
+        </div>
+        <div class="v16-gc-body">
+          <div class="v16-gc-field">
+            <span>群名</span>
+            <input id="v16-gc-name" type="text" maxlength="40" placeholder="例如：品牌内容小组" autocomplete="off" />
+            <small>留空按成员自动命名，例如「Group · 情报侦察员 + 内容主笔」。</small>
+          </div>
+          <div class="v16-gc-members-head"><span>成员</span><b id="v16-gc-count">0 / 6</b></div>
+          <div class="v16-gc-chips" id="v16-gc-chips"><span class="v16-gc-empty">还没有成员</span></div>
+          <div class="v16-gc-search"><input id="v16-gc-search" type="search" placeholder="搜索 37 个 Bot" autocomplete="off" /></div>
+          <div class="v16-gc-list" id="v16-gc-list"></div>
+          <div class="v16-gc-status" id="v16-gc-status"></div>
+        </div>
+        <div class="v16-bm-foot">
+          <span>⌘↵ 创建 · Esc 取消</span>
+          <div class="v16-bm-actions">
+            <button type="button" class="v16-gc-cancel">取消</button>
+            <button type="button" class="v16-gc-create" disabled>创建群组</button>
+          </div>
+        </div>
+      </div>`;
+    document.body.appendChild(gcModal);
+    const close = () => { gcModal.hidden = true; document.body.classList.remove("v16-bm-open"); };
+    gcModal.querySelector(".v16-bm-x").addEventListener("click", close);
+    gcModal.querySelector(".v16-gc-cancel").addEventListener("click", close);
+    gcModal.addEventListener("click", (ev) => { if (ev.target === gcModal) close(); });
+    gcModal._close = close;
+    gcModal.querySelector("#v16-gc-list").addEventListener("click", (ev) => {
+      const add = ev.target.closest("[data-gc-add]");
+      if (!add) return;
+      const id = add.dataset.gcAdd;
+      if (!id) return;
+      if (gcSelected.size >= 6) { setGroupCreateStatus("最多选 6 个"); return; }
+      gcSelected.add(id);
+      setGroupCreateStatus("");
+      renderGroupCreateBots();
+      syncGroupCreate();
+    });
+    gcModal.querySelector("#v16-gc-chips").addEventListener("click", (ev) => {
+      const rm = ev.target.closest("[data-gc-remove]");
+      if (!rm) return;
+      gcSelected.delete(rm.dataset.gcRemove);
+      setGroupCreateStatus("");
+      renderGroupCreateBots();
+      syncGroupCreate();
+    });
+    gcModal.querySelector("#v16-gc-search").addEventListener("input", (ev) => {
+      gcQuery = String(ev.target.value || "").trim().toLowerCase();
+      renderGroupCreateBots();
+    });
+    gcModal.querySelector(".v16-gc-create").addEventListener("click", createGroupFromSheet);
+    document.addEventListener("keydown", (ev) => {
+      if (gcModal && !gcModal.hidden && ev.key === "Enter" && (ev.metaKey || ev.ctrlKey)) {
+        ev.preventDefault();
+        if (gcSelected.size >= 2 && gcSelected.size <= 6) createGroupFromSheet();
+      }
+    });
+    return gcModal;
+  }
+  function setGroupCreateStatus(text) {
+    if (!gcModal) return;
+    const status = gcModal.querySelector("#v16-gc-status");
+    if (!status) return;
+    status.textContent = text || "";
+    status.dataset.locked = "";
+  }
+  function syncGroupCreate() {
+    if (!gcModal) return;
+    const n = gcSelected.size;
+    const countEl = gcModal.querySelector("#v16-gc-count");
+    const btn = gcModal.querySelector(".v16-gc-create");
+    if (countEl) countEl.textContent = `${n} / 6`;
+    if (btn) btn.disabled = n < 2 || n > 6;
+    const chips = gcModal.querySelector("#v16-gc-chips");
+    if (chips) {
+      const bots = currentBots();
+      chips.textContent = "";
+      if (!n) {
+        const empty = document.createElement("span");
+        empty.className = "v16-gc-empty";
+        empty.textContent = "还没有成员";
+        chips.appendChild(empty);
+      } else {
+        for (const id of gcSelected) {
+          const b = bots.find((x) => x.id === id);
+          if (!b) continue;
+          const chip = document.createElement("span");
+          chip.className = "v16-gc-chip";
+          chip.textContent = b.name || b.id;
+          const x = document.createElement("button");
+          x.type = "button";
+          x.dataset.gcRemove = id;
+          x.setAttribute("aria-label", "移除 " + (b.name || b.id));
+          x.textContent = "×";
+          chip.appendChild(x);
+          chips.appendChild(chip);
+        }
+      }
+    }
+    const status = gcModal.querySelector("#v16-gc-status");
+    if (status && !status.dataset.locked) status.textContent = n < 2 ? "至少选 2 个" : n > 6 ? "最多选 6 个" : "";
+  }
+  function renderGroupCreateBots() {
+    const list = gcModal && gcModal.querySelector("#v16-gc-list");
+    if (!list) return;
+    const all = currentBots().filter((b) => !b.hidden);
+    const total = all.length;
+    const search = gcModal.querySelector("#v16-gc-search");
+    if (search) search.placeholder = `搜索 ${total} 个 Bot`;
+    list.textContent = "";
+    const rows = all.filter((b) => {
+      if (gcSelected.has(b.id)) return false;
+      if (!gcQuery) return true;
+      return ((b.name || "") + " " + (b.job || "") + " " + (b.description || "")).toLowerCase().includes(gcQuery);
+    });
+    if (!rows.length) {
+      const empty = document.createElement("div");
+      empty.className = "v16-gc-noresult";
+      empty.textContent = gcQuery ? "没有匹配的 Bot" : "已选满 6 个，或没有可用 Bot";
+      list.appendChild(empty);
+      return;
+    }
+    rows.forEach((b) => {
+      const row = document.createElement("div");
+      row.className = "v16-gc-row";
+      const av = document.createElement("span");
+      av.className = "v16-bm-avatar";
+      av.textContent = String(b.name || "B").trim().slice(0, 1);
+      const main = document.createElement("span");
+      main.className = "v16-gc-main";
+      const nm = document.createElement("span");
+      nm.className = "v16-gc-name";
+      nm.textContent = b.name || b.id;
+      const job = document.createElement("span");
+      job.className = "v16-gc-job";
+      job.textContent = oneLine(b.job || b.description || "", 40);
+      main.append(nm, job);
+      const add = document.createElement("button");
+      add.type = "button";
+      add.className = "v16-gc-add";
+      add.dataset.gcAdd = b.id;
+      add.textContent = "+ 加入";
+      add.disabled = gcSelected.size >= 6;
+      row.append(av, main, add);
+      list.appendChild(row);
+    });
+  }
+  function openGroupCreate() {
+    ensureGroupCreate();
+    gcSelected.clear();
+    gcQuery = "";
+    const name = gcModal.querySelector("#v16-gc-name");
+    const search = gcModal.querySelector("#v16-gc-search");
+    if (name) name.value = "";
+    if (search) search.value = "";
+    setGroupCreateStatus("");
+    const status = gcModal.querySelector("#v16-gc-status");
+    if (status) status.dataset.locked = "";
+    renderGroupCreateBots();
+    syncGroupCreate();
+    gcModal.hidden = false;
+    document.body.classList.add("v16-bm-open");
+    gcModal.querySelector("#v16-gc-name")?.focus();
+  }
+  async function createGroupFromSheet() {
+    if (!gcModal || gcSelected.size < 2 || gcSelected.size > 6) return;
+    const btn = gcModal.querySelector(".v16-gc-create");
+    const status = gcModal.querySelector("#v16-gc-status");
+    const nameEl = gcModal.querySelector("#v16-gc-name");
+    const title = (nameEl && nameEl.value.trim()) || "";
+    btn.disabled = true;
+    btn.textContent = "创建中…";
+    status.dataset.locked = "1";
+    status.textContent = "";
+    try {
+      const csv = [...gcSelected].join(",");
+      const res = await window.bitbot.bots.op({ phrase: "create group chat bots=" + csv + " title=" + encodeURIComponent(title) });
+      if (!res || !res.ok) {
+        status.textContent = "创建失败 · " + ((res && res.error) || "内核未返回原因");
+        btn.disabled = false;
+        return;
+      }
+      status.textContent = "已创建";
+      gcModal._close();
+      hydrateRoomPreviews();
+      const roomId = res.room_id || (res.room && res.room.id) || (res.result && res.result.room_id);
+      window.setTimeout(() => {
+        hydrateRoomPreviews();
+        if (!roomId) return;
+        const row = roomListEl && roomListEl.querySelector(`.sess-row[data-room-id="${roomId}"]`);
+        if (row) row.click();
+      }, 900);
+    } catch (err) {
+      status.textContent = "创建失败 · " + String((err && err.message) || err);
+    } finally {
+      if (btn) { btn.textContent = "创建群组"; btn.disabled = gcSelected.size < 2 || gcSelected.size > 6; }
+    }
+  }
+  let gcQuery = "";
+  const roomNewBtn = $("v16-room-new");
+  if (roomNewBtn) roomNewBtn.addEventListener("click", openGroupCreate);
+
+  // Group identity rows: keep the real speaker/time the app rendered, add the
+  // real Bot role and a small avatar so a room reads like the design, not an
+  // anonymous wall of text. Nothing here invents a speaker.
+  const rsPalette = ["#7a5af8", "#0f9b8e", "#b1456b", "#2f7d95", "#9b6b2f", "#5d6b82"];
+  function rsColor(name) {
+    const s = String(name || "");
+    let h = 0;
+    for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+    return rsPalette[h % rsPalette.length];
+  }
+  function decorateRoomSpeakers() {
+    const bots = currentBots();
+    document.querySelectorAll("#log .room-speaker").forEach((head) => {
+      if (head.classList.contains("v16-rs-done")) return;
+      head.classList.add("v16-rs-done");
+      const nameEl = head.querySelector(".rs-name");
+      const name = String((nameEl && nameEl.textContent) || "").trim();
+      if (!name) return;
+      const bot = bots.find((b) => b && String(b.name || b.id) === name);
+      const av = document.createElement("span");
+      av.className = "v16-rs-avatar";
+      av.textContent = name === "系统" ? "系" : name.slice(0, 1);
+      av.style.setProperty("--rs-avatar", rsColor(name));
+      /* 「我」本来就有名字，再挂一个圆角「我」头像会读成「我 我」。 */
+      if (name !== "我") head.insertBefore(av, head.firstChild);
+      if (!bot) return;
+      const roleText = oneLine(bot.job || bot.description || "", 18);
+      if (!roleText) return;
+      /* 「公众号数据复盘」+「公众号数据复盘师」是同一件事，两段名字并排只会让
+         每一行消息头多一块粗体噪音。角色只在真的能补充身份时显示（如 kkk 的头条主编）。 */
+      if (roleText.includes(name) || name.includes(roleText)) return;
+      const role = document.createElement("span");
+      role.className = "v16-rs-role";
+      role.textContent = roleText;
+      if (nameEl && nameEl.nextSibling) head.insertBefore(role, nameEl.nextSibling);
+      else head.appendChild(role);
+    });
+  }
+  function decorateDmHeads() {
+    const bots = currentBots();
+    document.querySelectorAll("#log .msg.assistant .msg-grok-head").forEach((head) => {
+      const nameEl = head.querySelector(".msg-grok-name");
+      if (!nameEl) return;
+      const name = String(nameEl.textContent || "").trim();
+      const bot = bots.find((b) => b && String(b.name || b.id) === name);
+      // The message builder in the app still paints the brand mark directly
+      // (no is-brand class). The design's message face is the initial, so swap
+      // only this real brand glyph; other Bot faces are untouched.
+      if (name === "Bit Bot") {
+        const av = head.querySelector(".msg-grok-avatar");
+        if (av && av.querySelector("svg")) {
+          av.textContent = "B";
+          av.classList.add("v16-letter-avatar");
+        }
+      }
+      const roleText = oneLine((bot && (bot.job || bot.description)) || (name === "Bit Bot" ? labelFor("通用助手", "通用助手", "General assistant") : ""), 16);
+      let role = head.querySelector(".v16-msg-role");
+      if (!roleText) { if (role) role.remove(); return; }
+      if (!role) {
+        role = document.createElement("span");
+        role.className = "v16-msg-role";
+        nameEl.insertAdjacentElement("afterend", role);
+      }
+      if (role.textContent !== roleText) role.textContent = roleText;
+    });
+  }
+  // Real timestamps from sessions.json (never synthesized): the design puts
+  // the clock beside the sender role, and under the black user bubble.
+  const clockOf = (iso) => {
+    if (!iso) return "";
+    const d = new Date(iso);
+    if (!Number.isFinite(d.getTime())) return "";
+    return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+  };
+  const decorateDmTimes = () => {
+    document.querySelectorAll("#log .msg.assistant .msg-grok-head").forEach((head) => {
+      const msg = head.closest(".msg");
+      const at = msg && msg.dataset.v16At;
+      const clock = clockOf(at);
+      let el = head.querySelector(".v16-msg-time");
+      if (!clock) { if (el) el.remove(); return; }
+      if (!el) {
+        el = document.createElement("span");
+        el.className = "v16-msg-time";
+        const role = head.querySelector(".v16-msg-role");
+        const name = head.querySelector(".msg-grok-name");
+        (role || name || head.lastElementChild).insertAdjacentElement("afterend", el);
+      }
+      if (el.textContent !== clock) el.textContent = clock;
+    });
+    document.querySelectorAll("#log .msg.user:not(.room-user)").forEach((msg) => {
+      const clock = clockOf(msg.dataset.v16At);
+      let el = msg.querySelector(".v16-user-time");
+      if (!clock) { if (el) el.remove(); return; }
+      if (!el) {
+        el = document.createElement("span");
+        el.className = "v16-msg-time v16-user-time";
+        msg.appendChild(el);
+      }
+      if (el.textContent !== clock) el.textContent = clock;
+    });
+  };
+  const rsLog = $("log");
+  if (rsLog) {
+    decorateRoomSpeakers();
+    decorateDmHeads();
+    decorateDmTimes();
+    new MutationObserver(() => { decorateRoomSpeakers(); decorateDmHeads(); decorateDmTimes(); }).observe(rsLog, { childList: true, subtree: true });
+  }
+
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key !== "Escape") return;
+    if (gcModal && !gcModal.hidden) { gcModal._close(); return; }
+    if (bmModal && !bmModal.hidden) closeV16BotManager();
+  });
+  document.documentElement.classList.add("v16-ready");
+})();

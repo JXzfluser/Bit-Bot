@@ -40,6 +40,11 @@ function createProductSurface(repoRoot, opts = {}) {
   const COMPUTER_PATH = path.join(DESKTOP_DIR, "computer.json");
   const LLM_USAGE_PATH = path.join(DESKTOP_DIR, "llm-usage.json");
   const ROOMS_PATH = path.join(DESKTOP_DIR, "rooms.json");
+  /* 2026-11-29 建群失败的根因：模型先建的是 **teammate**（data/agents/
+     teammates.json，id 形如 asst-427983），建群却只查 bots.json ⇒
+     成员明明建好了，create_room 仍逐个 names_not_found。建房前把 teammate
+     物化成同 id 的 Bot（名字/职责一起带过来），两边从此同一份成员索引。 */
+  const TEAMMATES_PATH = path.join(DATA_ROOT, "agents", "teammates.json");
   // Task 实体:指挥台**跨会话**记住「哪些任务还在、暂停了没」。
   // 单写者 = 本模块;多进程按 id 三方合并(照抄 bots.json 的写法)。
   const TASKS_PATH = path.join(DESKTOP_DIR, "tasks.json");
@@ -413,8 +418,41 @@ function createProductSurface(repoRoot, opts = {}) {
     return data;
   }
 
-  /* bots.json 不是事件面（docs/events.md §7 只收了 sessions/rooms/approvals），
-     所以它一度是跨进程「最后写者赢」：3 个进程各建 2 个 Bot，盘上只剩 3 个
+  /** 读 teammate 目录（只读；不存在/坏文件按空表，不把「没有」当成错误）。 */
+  function loadTeammates() {
+    try {
+      if (!fs.existsSync(TEAMMATES_PATH)) return [];
+      const parsed = JSON.parse(fs.readFileSync(TEAMMATES_PATH, "utf8"));
+      return Array.isArray(parsed) ? parsed.filter((x) => x && x.id) : [];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  /** teammate → Bot。id 原样保留（会话、建群引用都用同一个 id）。 */
+  function materializeTeammate(teammate, botsList, at) {
+    const id = String(teammate.id || "").trim();
+    if (!id) return null;
+    const name = String(teammate.name || id).trim() || id;
+    // 同 id 或同名都算已经在册：不为了 teammate 再造一个同名 Bot。
+    let bot = botsList.find((b) => b && (b.id === id || String(b.name || "") === name));
+    if (bot) return bot;
+    const role = String(teammate.role || teammate.job || "").trim();
+    bot = {
+      id,
+      name,
+      role: role || null,
+      job: role || "",
+      description: role || "",
+      prompt: role ? `你是「${name}」。${role}` : "",
+      source: "teammate",
+      created_at: at,
+    };
+    botsList.push(bot);
+    return bot;
+  }
+
+  /* bots.json 不是事件面（docs/events.md §7 只收了 sessions/rooms/approvals），     所以它一度是跨进程「最后写者赢」：3 个进程各建 2 个 Bot，盘上只剩 3 个
      （内建 + 最后那个进程的），另外两个进程紧接着用自己的 Bot 建群就被
      roomCreate 点名 names_not_found —— 用户看到的是「Bot 建好了，群建不起来」。
      写侧改成按 id 三方合并：基底 = 本次 loadBots 读到的那份，ours = 调用方这份，
@@ -2537,18 +2575,30 @@ function createProductSurface(repoRoot, opts = {}) {
    *     成员名单），用户在同一次回合里就能看见「群真的建出来了」，侧栏也有成员数。
    * 既有返回形状 {ok,mode,pretend_saved,room} 不变，只新增可选字段。
    */
-  function roomCreate(bots_csv, title) {
+  function roomCreate(bots_csv, title, origin) {
     const data = loadBots();
     const botsList = data.bots;
+    const teammates = loadTeammates();
+    let botsDirty = false;
+    const atBoot = nowIso();
+    const ensureTeammate = (mate) => {
+      const before = botsList.length;
+      const bot = materializeTeammate(mate, botsList, atBoot);
+      if (botsList.length !== before) botsDirty = true;
+      return bot;
+    };
     const nameOf = (id) => {
       const b = botsList.find(x => x && x.id === id);
-      return b ? String(b.name || b.id) : String(id);
+      if (b) return String(b.name || b.id);
+      const t = teammates.find(x => x && x.id === id);
+      return t ? String(t.name || id) : String(id);
     };
 
     // Parse bots_csv
     const memberIds = String(bots_csv || "").split(",").map(s => s.trim()).filter(Boolean);
 
-    // Resolve member IDs/names
+    // Resolve member IDs/names. 先 Bot，再 teammate；teammate 命中就物化成
+    // 同 id 的 Bot，落盘后才建房 —— 解决「成员建好了、建群说找不到」。
     const resolved = [];
     const names_not_found = [];
     for (const idOrName of memberIds) {
@@ -2565,10 +2615,20 @@ function createProductSurface(repoRoot, opts = {}) {
       const bot = botsList.find(b => b.id === idOrName || b.name === idOrName);
       if (bot) {
         if (!resolved.includes(bot.id)) resolved.push(bot.id);
-      } else if (!names_not_found.includes(idOrName)) {
-        names_not_found.push(idOrName);
+        continue;
       }
+      const mate = teammates.find(t => t && (t.id === idOrName || t.name === idOrName));
+      if (mate) {
+        const made = ensureTeammate(mate);
+        if (made && !resolved.includes(made.id)) resolved.push(made.id);
+        continue;
+      }
+      if (!names_not_found.includes(idOrName)) names_not_found.push(idOrName);
     }
+
+    // teammate 一旦被引用就落盘，哪怕这轮最后仍因别人缺失而失败：
+    // 至少下次建群不用再重新物化一遍（失败回执里也能看到已知成员）。
+    if (botsDirty) saveBots(data);
 
     // 负例优先：只要有一个点名说不出来，就不建残群（哪怕剩下的人数已经够 2 个）。
     if (names_not_found.length) {
@@ -2631,6 +2691,7 @@ function createProductSurface(repoRoot, opts = {}) {
       title: finalTitle,
       members: resolved,
       created_at: at,
+      ...(origin && typeof origin === "object" ? { origin } : {}),
       // 确定的建房回执：内核不参与措辞，Host 一次写好，渲染层按 kind 渲染。
       transcript: [{
         kind: "system",
@@ -3561,7 +3622,34 @@ function createProductSurface(repoRoot, opts = {}) {
      * ⇒ 若按并行分工跑，后四棒**拿不到上游成果**（成员的角色 prompt 明写
      *   「不得访问本机文件」⇒ 读不到共享目录里刚落盘的文件）⇒ 只能编。
      * ⇒ 流水线优先于团队模式：按 order 串行跑，每棒把上一棒交的正文递下去。 */
-    const pipelineBots = roomOrchestrator.pickPipelineOrder(candidates);
+    /* 【2026-11-29 体验修】用户在一句话里明确「只做前 N 棒」时，流水线必须
+       真的停在那一棒，而不是把没被要求的写稿/审校/排版也全跑一遍。
+       实测：用户写「先不写稿…选题师只出 3 个选题；这一轮不写正文、不排版、
+       不发布」，6 个成员仍然全部开跑，群里堆了 43 条 —— 用户看到的直接后果
+       就是「内容多到无法集中」。宿主在这里按交付契约的 order 截断，模型
+       没有资格把链路继续往下递。 */
+    function pipelineCeilingFromTask(taskText) {
+      const t = String(taskText || "");
+      let cap = null;
+      if (/不写稿|不写正文|不要写稿|先不写稿|不排版|不要排版|别排版/.test(t)) cap = 3;
+      if (/只做|只要|只出|只给|仅做|仅出/.test(t)) {
+        let want = 0;
+        if (/复盘|数据/.test(t)) want = Math.max(want, 1);
+        if (/情报|线索/.test(t)) want = Math.max(want, 2);
+        if (/选题|Brief/i.test(t)) want = Math.max(want, 3);
+        if (want) cap = cap == null ? want : Math.min(cap, want);
+      }
+      return cap;
+    }
+    const pipelineCap = pipelineCeilingFromTask(task);
+    let pipelineBots = roomOrchestrator.pickPipelineOrder(candidates);
+    if (pipelineCap && pipelineBots.length) {
+      const kept = pipelineBots.filter((b) => {
+        const order = Number(b && b.deliverable && b.deliverable.order);
+        return Number.isFinite(order) && order > 0 && order <= pipelineCap;
+      });
+      if (kept.length) pipelineBots = kept;
+    }
     const isPipeline = pipelineBots.length >= 2;
     const teamMode =
       opts.teamMode === true
@@ -4275,6 +4363,15 @@ function createProductSurface(repoRoot, opts = {}) {
           const resolved = roomOrchestrator.resolveNextPipelineMember(pipelineBots, current.id, picked);
           nextMember = resolved.next;
           handoff_conflict = resolved.conflict || "";
+        }
+        /* 用户明确「不写稿/不排版」时，最后一棒也休想再点名下一位：
+           契约已经截断，模型点名不构成继续往下的理由。 */
+        if (nextMember && pipelineCap) {
+          const nextOrder = Number(nextMember.deliverable && nextMember.deliverable.order);
+          if (Number.isFinite(nextOrder) && nextOrder > pipelineCap) {
+            handoff_conflict = "用户本轮只要求走到第 " + pipelineCap + " 棒；已拦下交给 " + nextMember.name + " 的交接";
+            nextMember = null;
+          }
         }
         if (nextMember) res.handoff_to = nextMember.id;
         else if (handoff_conflict) res.handoff_conflict = handoff_conflict;
@@ -6400,6 +6497,20 @@ function createProductSurface(repoRoot, opts = {}) {
     replanRoomTask,
     latestTaskDirective,
     listTasks,
+    // 手机端工作区：与桌面侧栏同一份 sessions store。手机点一个还没有 DM 的 Bot 时，
+    // 由这里建同名会话，之后 /v1/turn 带着这个 session_id 落进去，桌面侧栏能看见。
+    sessionCreate: (title) =>
+      sessionsStore
+        ? sessionsStore.create(title)
+        : { ok: false, error: "sessions_store_unavailable" },
+    sessionList: () =>
+      sessionsStore
+        ? sessionsStore.list()
+        : { ok: false, error: "sessions_store_unavailable" },
+    sessionGet: (id) =>
+      sessionsStore
+        ? sessionsStore.get(id)
+        : { ok: false, error: "sessions_store_unavailable" },
     upsertTask,
     latestReassignment,
     reassignRoomTask,

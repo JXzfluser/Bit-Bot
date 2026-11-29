@@ -189,9 +189,10 @@
      padding 会被那条 !important 清掉。 */
   #main { transition: margin-right 0.2s ease; }
   body[data-panel="room"] #main { margin-right: var(--room-w, 460px); }
-  @media (max-width: 900px) {
-    /* 窄窗口下 200 侧栏 + 460 抽屉就只剩一条缝：退回「浮层盖住主列」，
-       让主列保住全部宽度（此时抽屉是刻意压在内容上的）。 */
+  @media (max-width: 1100px) {
+    /* 1100 以下：280 侧栏 + 340 抽屉后主列只剩 272px（实测 928 宽窗口），
+       聊天列被挤成一条缝，composer 还会横向溢出。这里让抽屉真正变成浮层，
+       主列保住全部宽度；抽屉仍然从右侧滑出、盖住内容，关掉就恢复。 */
     body[data-panel="room"] #main { margin-right: 0; }
   }
   /* 【布局 v15】Bot 区块默认展开成具名行后，侧栏内容会超过一屏。

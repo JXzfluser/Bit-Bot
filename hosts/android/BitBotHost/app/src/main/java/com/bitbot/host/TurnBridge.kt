@@ -287,7 +287,12 @@ object TurnBridge {
     }
   }
 
-  fun runTurn(text: String, machineKind: String = "android"): String {
+  fun runTurn(
+    text: String,
+    machineKind: String = "android",
+    sessionId: String? = null,
+    botId: String? = null,
+  ): String {
     val hostUrl = hostUrl()
     if (hostUrl != null) {
       // 地址有了但令牌是空的：桌面一定会拒（ADR 0008 无 bearer 直接 401），
@@ -296,12 +301,12 @@ object TurnBridge {
       val missingToken = tokenPrecheck(hostUrl, turnToken())
       val attempted =
         if (missingToken != null) Result.failure<String>(IllegalStateException(missingToken))
-        else runCatching { runTurnHttp(hostUrl, text, machineKind) }
+        else runCatching { runTurnHttp(hostUrl, text, machineKind, sessionId, botId) }
       return attempted.getOrElse { httpErr ->
         // A3-17：先记账再说话 —— 界面上的「凭证被拒」靠这一行，不靠用户猜。
         recordTurnOutcome(httpErr.message)
         // Fall through to local node only if repo is available
-        runCatching { runTurnLocal(text, machineKind) }
+        runCatching { runTurnLocal(text, machineKind, sessionId) }
           .getOrElse { localErr ->
             // A3-17：dev runner 不存在（真机上的常态）时不留任何痕迹 ——
             // 「没这条通道」不是一条失败原因，说出来只会误导。
@@ -436,14 +441,23 @@ object TurnBridge {
     }.getOrNull()
   }
 
-  private fun runTurnHttp(base: String, text: String, machineKind: String): String {
+  private fun runTurnHttp(
+    base: String,
+    text: String,
+    machineKind: String,
+    sessionId: String?,
+    botId: String?,
+  ): String {
     val endpoint = turnEndpoint(base) ?: error("空配对地址")
     val url = URL(endpoint)
     val body =
       JSONObject()
         .put("text", text)
         .put("machine_kind", machineKind)
-        .put("session_id", sessionFor(machineKind))
+        // 手机工作区里点中的 Bot：用它桌面上的 DM session，而不是另开一条
+        // `mobile-android` 会话。没选中时才回落到原来的默认会话。
+        .put("session_id", sessionId?.takeIf { it.isNotBlank() } ?: sessionFor(machineKind))
+        .put("bot_id", botId?.takeIf { it.isNotBlank() } ?: "")
         .toString()
     // 先定字节，再签、再发 —— 顺序很重要：签「将要发的这串」与发「签过的那串」必须是同一份，
     // 差一个换行或一次 charset 改写，真机上就是一条 bad_signature 401（DT-01 钉的就是这件事）。
@@ -565,7 +579,7 @@ object TurnBridge {
     }
   }
 
-  private fun runTurnLocal(text: String, machineKind: String): String {
+  private fun runTurnLocal(text: String, machineKind: String, sessionId: String? = null): String {
     val repoRoot = System.getenv("BITBOT_REPO_ROOT") ?: inferRepoRoot()
     val runner = File(repoRoot, "hosts/mobile_host/run.js")
     // A3-17：不是「找不到就用原来的话术兜底」，而是明确告诉上层「这条通道不存在」。
@@ -577,7 +591,7 @@ object TurnBridge {
         "--machine-kind",
         machineKind,
         "--session-id",
-        sessionFor(machineKind),
+        sessionId?.takeIf { it.isNotBlank() } ?: sessionFor(machineKind),
         text,
       )
     pb.directory(File(repoRoot))

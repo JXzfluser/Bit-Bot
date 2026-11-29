@@ -174,6 +174,10 @@ function aggregateCommandTasks(rooms, taskRecords) {
           question: String(row.question || ""),
           candidates: Array.isArray(row.candidates) ? row.candidates : [],
           at: String(row.at || ""),
+          /* 谁在等：群里真正停下来问人的是这一位。指挥台要用它把「等你拍板」
+             只标在当事人身上，而不是把同一批任务里的 6 个成员全标红。 */
+          bot_id: String(row.bot_id || ""),
+          name: String(row.name || ""),
         };
         cur.task = String(row.task || "");
         // 空号**不许**把已有的号擦掉(批 3.5):擦掉 ⇒ 这张卡与 Task 实体对不上

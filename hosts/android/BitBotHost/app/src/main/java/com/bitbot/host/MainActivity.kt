@@ -1,26 +1,37 @@
 package com.bitbot.host
 
 import android.content.Context
+import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.os.Bundle
+import java.time.Instant
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import com.bitbot.host.ui.ApprovalSheet
 import com.bitbot.host.ui.BitBotTheme
-import com.bitbot.host.ui.CapabilitiesSheet
 import com.bitbot.host.ui.ChatLine
 import com.bitbot.host.ui.CredentialsSheet
 import com.bitbot.host.ui.HomeScreen
@@ -30,8 +41,17 @@ import com.bitbot.host.ui.PairingDesktop
 import com.bitbot.host.ui.PairingRedeemState
 import com.bitbot.host.ui.PairingScanState
 import com.bitbot.host.ui.PairingSheet
+import com.bitbot.host.ui.AppBottomBar
+import com.bitbot.host.ui.AppTab
+import com.bitbot.host.ui.ProfileScreen
+import com.bitbot.host.ui.RoomSheet
 import com.bitbot.host.ui.TaskCommandSheet
+import com.bitbot.host.ui.TasksScreen
+import com.bitbot.host.ui.stateLabel
+import com.bitbot.host.ui.WorkspaceScreen
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -59,189 +79,26 @@ class MainActivity : ComponentActivity() {
   private var startupLines: List<ChatLine> = emptyList()
 
   /**
+   * 系统相机扫到 `bitbot://pair` 时会通过 VIEW intent 打开 App。
+   * 这里只存一段待处理的原文，由配对面板消费；不在 Activity 里解析/联网，
+   * 以免「打开 App 就自动做一次网络请求」这种看不见的副作用。
+   */
+  private val pendingPairLink = mutableStateOf<String?>(null)
+
+  /**
    * 没发出去的那半稿：真机旋转是**新建实例**，所以它必须走盘（chat-draft.txt），
    * 不能只挂在实例字段上 —— 挂字段在 Robolectric 的 recreate() 下也会「过」，那是假绿。
    */
   private var draftNow = ""
 
-  private val productActions =
-    listOf(
-      "ListMachines" to "ListMachines",
-      "钉钉" to "reply via dingtalk:cid-android :: Bit Bot Android 钉钉",
-      "飞书" to "reply via feishu:oc_android :: Bit Bot Android 飞书",
-      "企微" to "reply via wecom:BitBotAndroid :: Bit Bot Android 企微",
-      "List models" to "list models",
-      "Device tools" to "device tools",
-      "Take photo" to "take photo",
-      "Routines" to "list routines",
-      "Tick routines" to "tick routines",
-      "Check updates" to "check updates",
-    )
-
-  /**
-   * 桌面快捷指令的全部词表（与 scripts/verify_native_shells.sh 同源）。
-   * 点一条只是填进输入框：像 "room " / "cold mail to=" 还差参数，不能假装一句话能发。
-   */
-  private val commandTemplates =
-    listOf(
-      "list plugins",
-      "get plugin plugin-slides",
-      "generate image",
-      "structured chart",
-      "voice start",
-      "box doctor",
-      "box chrome probe",
-      "make slides",
-      "draft mail",
-      "schedule meeting",
-      "purchase item",
-      "reply via slack:",
-      "reply via teams:",
-      "finance get_balance",
-      "job search",
-      "x search moonbit",
-      "list workflows",
-      "list credentials",
-      "react message",
-      "screenshot agent=executor",
-      "launch cloud agent",
-      "listdir docs",
-      "webfetch https://example.com",
-      "computer use open",
-      "shell echo",
-      "cold mail to=",
-      "send on behalf to=",
-      "claim inbox",
-      "author skill name=",
-      "export bot template id=",
-      "record video",
-      "create reminder id=desk-rem",
-      "version info",
-      "mute channel",
-      "toggle theme",
-      "open terminal",
-      "share screen",
-      "ping host",
-      "list scheduled",
-      "create canvas page",
-      "do not disturb",
-      "export chat",
-      "open identity",
-      "edit message",
-      "pin message",
-      "clear chat",
-      "journal query hello",
-      "copy to box machine=",
-      "mcp discover",
-      "mcp call user-Gmail.search_threads",
-      "spawn subagent summarize inbox",
-      "travel expedia.com",
-      "order food doordash.com",
-      "package install cowsay",
-      "list agents",
-      "hide agent research",
-      "notify settings assistant=asst-alpha",
-      "update computer",
-      "shared box fs",
-      "section post group=g1",
-      "meeting chat body=stand-up",
-      "learn from demo title=Checkout",
-      "fill credential domain=login.example.test",
-      "read mail t-invoice-1",
-      "pause routine smoke-r",
-      "resume routine smoke-r",
-      "add section group=g1",
-      "connect finance",
-      "book flight google.com/flights",
-      "journal date=2026-10-17",
-      "personal slack dm owner=Uowner",
-      "channel plan body=stay in chat only",
-      "launch bare chrome",
-      "install package npm left-pad@1.3.0",
-      "open members group=group-1",
-      "query journal from=2026-10-01",
-      "connect gmail",
-      "connect outlook",
-      "list connectors",
-      "setup slack",
-      "identity browser",
-      "box clock",
-      "copy from box machine=",
-      "voice relay",
-      "voice end",
-      "generate video",
-      "open webhook panel",
-      "copy webhook url",
-      "auto review settings",
-      "search mail Invoice",
-      "fire routine desk-r",
-      "shared memory put",
-      "shared memory read",
-      "open settings",
-      "source control github",
-      "source control create_pr",
-      "load skill slides presentation",
-      "install plugin plugin-slides",
-      "uninstall plugin plugin-slides",
-      "copy webhook key",
-      "tool-read webhook key",
-      "webhook wake id=",
-      "members panel",
-      "recall",
-      "reset computer",
-      "local execution off",
-      "guide permission kind=needs-auth",
-      "watch video",
-      "shop target.com",
-      "code changes README.mbt.md",
-      "send to agent asst-parity",
-      "set notify assistant=asst-alpha",
-      "[inbound] reaction :+1:",
-      "open agent info agent=agent-bit",
-      "delete agent agent-bit",
-      "confirm delete agent",
-      "create routine id=desk-r",
-      "create teammate id=",
-      "room ",
-      "post to room ",
-      "join room ",
-      "list members",
-      "list channels",
-      "start huddle",
-      "end huddle",
-      "open canvas",
-      "focus mode on",
-      "todo write ",
-      "list todos",
-      "open thread",
-      "start screen share",
-      "list skills",
-      "attach file ",
-      "journal query",
-      "open identity browser",
-      "x post ",
-      "open plugins",
-      "pin agent ",
-      "browser open ",
-      "share bot",
-      "record audio",
-      "scan document",
-      "vault list",
-      "clipboard read",
-      "note create ",
-      "list calendar",
-      "export pdf",
-      "export markdown",
-      "deliver cloud artifact artifact=",
-      "teams send tsmoke",
-      "thread_ts=",
-      "draft outlook mail",
-      "claim rehearsal",
-      "sandbox claim",
-    )
+  /* 2026-11-29：手机端不再内置「能力 / 100 条桌面快捷指令」清单。
+     那是开发期的调试面板，不是日常入口；普通用户只需要对话、指挥、设备设置。
+     Host 能力仍在桌面大脑和连接应用里，手机不为它维护第二套词表。 */
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
+    // 系统相机扫 bitbot://pair 直接拉起 App：先把原文存起来，配对面板会消费。
+    pendingPairLink.value = intent?.dataString?.takeIf { it.startsWith("bitbot://") }
     TurnBridge.bind(this)
     // 回合本身活在进程级的那一层（转屏取消 composition 不该取消已经在路上的这一回合）。
     TurnCoordinator.bind(this)
@@ -274,10 +131,20 @@ class MainActivity : ComponentActivity() {
         if (event == Lifecycle.Event.ON_START) TurnCoordinator.resumeEventStreamSubscription()
         // A3-17：每次回到前台重新探一次活 —— 「已配对」是历史，用户要看的是现在。
         // 只加一个计数器，真正的探活在组合里跑（那里才有 IO 调度器可用）。
-        if (event == Lifecycle.Event.ON_START) linkEpoch++
+        if (event == Lifecycle.Event.ON_START) {
+          linkEpoch++
+          resumeEpoch++
+        }
       }
     )
     setContent { BitBotTheme { HomeShell() } }
+  }
+
+  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    setIntent(intent)
+    val link = intent.dataString?.takeIf { it.startsWith("bitbot://") } ?: return
+    pendingPairLink.value = link
   }
 
   /** 配对状态：只在真的保存/配对成功后刷新，不在 Composable 里现读全局。 */
@@ -310,6 +177,8 @@ class MainActivity : ComponentActivity() {
    * 后台每 30 秒打一次桌面纯属耗电。用户切回来那一刻探一次，既准又省。
    */
   private var linkEpoch by mutableStateOf(0)
+  /** 每次回到前台 +1：工作区与已打开会话据此重读，切回来不会看到过期数字。 */
+  private var resumeEpoch by mutableStateOf(0)
 
   /** 状态点旁边那串字：只显示主机部分，端口在凭证里看。 */
   private fun hostLabelNow(): String? =
@@ -333,15 +202,139 @@ class MainActivity : ComponentActivity() {
     var paired by remember { mutableStateOf(pairedNow()) }
     var hostLabel by remember { mutableStateOf(hostLabelNow()) }
     var showMenu by remember { mutableStateOf(false) }
-    var showCapabilities by remember { mutableStateOf(false) }
     // 手机上也能**批**(B-6):之前手机只能看审批卡,点不动。
     var showApprovals by remember { mutableStateOf(false) }
     // 手机上也能**指挥**(P1 批 5):插话 / 改向 / 刹停 / 换人。
     var showTaskCommand by remember { mutableStateOf(false) }
+    var taskCommandFocus by rememberSaveable { mutableStateOf<String?>(null) }
     var showCredentials by remember { mutableStateOf(false) }
     var showPairing by remember { mutableStateOf(false) }
+    // 一级页：对话 / 工作区 / 任务 / 我的。默认落在工作区 —— 先看见桌面有什么，
+    // 再决定和谁说；不再一打开就是一个没有上下文的空聊天框。
+    // 第一屏永远是工作区：没配对时这里就是「先连上你的桌面」，
+    // 配对后同一位置立刻变成 37 个 Bot —— 不再先给一个没有上下文的空聊天框。
+    var tab by rememberSaveable { mutableStateOf(AppTab.Workspace) }
+    var workspaceEpoch by remember { mutableStateOf(0) }
+    var workspaceSnapshot by remember { mutableStateOf<WorkspaceClient.Snapshot?>(null) }
+    var workspaceLoading by remember { mutableStateOf(pairedNow()) }
+    var workspaceError by remember { mutableStateOf<String?>(null) }
+    var activeBotId by rememberSaveable { mutableStateOf<String?>(null) }
+    var activeBotName by rememberSaveable { mutableStateOf<String?>(null) }
+    var activeSessionId by rememberSaveable { mutableStateOf<String?>(null) }
+    var roomSheet by remember { mutableStateOf<WorkspaceClient.Room?>(null) }
+    // 选中桌面 Bot 后，聊天屏显示的是那条桌面会话的正文，而不是手机本地
+    // 那份 `mobile-android` 历史。新回合仍落回桌面同一条 session。
+    val desktopLines = remember { mutableStateListOf<ChatLine>() }
+    var usingDesktopSession by rememberSaveable { mutableStateOf(false) }
+    var desktopLoading by remember { mutableStateOf(false) }
+    var sessionEpoch by remember { mutableIntStateOf(0) }
+    val workspaceScope = rememberCoroutineScope()
+
+    // 工作区快照是「工作区 / 任务」共用的同一份；不在两个页面各拉一次，
+    // 否则切页时数字会短暂对不上。
+    val resumeTick = this@MainActivity.resumeEpoch
+    LaunchedEffect(workspaceEpoch, paired, resumeTick) {
+      if (!paired) {
+        workspaceSnapshot = null
+        workspaceError = null
+        workspaceLoading = false
+        return@LaunchedEffect
+      }
+      workspaceLoading = true
+      workspaceError = null
+      val got = withContext(Dispatchers.IO) {
+        WorkspaceClient.load(TurnBridge.hostUrl(), this@MainActivity)
+      }
+      // load 内部用 runCatching，会把协程取消也包成 Result.failure；
+      // 这里必须再看一眼自己是否已被新 key 取消，否则旧请求会把错误横幅
+      // 盖到新一次加载上。
+      currentCoroutineContext().ensureActive()
+      got.onSuccess { workspaceSnapshot = it }
+        .onFailure { workspaceError = it.message ?: "读不到桌面工作区" }
+      workspaceLoading = false
+    }
+
+    LaunchedEffect(resumeTick) {
+      if (paired && usingDesktopSession && !activeSessionId.isNullOrBlank()) sessionEpoch++
+    }
+
+    fun refreshWorkspace() {
+      workspaceEpoch++
+    }
+
+    fun openBot(bot: WorkspaceClient.Bot) {
+      activeBotId = bot.id
+      activeBotName = bot.name
+      usingDesktopSession = true
+      desktopLines.clear()
+      tab = AppTab.Chat
+      sessionEpoch++
+      if (bot.sessionId.isBlank()) {
+        // 桌面上还没有这个 Bot 的 DM：先让桌面真的建一条。建好后 activeSessionId
+        // 变化会触发下面的加载；失败时只落一条可读错误，不切回去伪造一个本地会话。
+        activeSessionId = null
+        desktopLoading = true
+        workspaceScope.launch {
+          val made = withContext(Dispatchers.IO) {
+            WorkspaceClient.createSession(TurnBridge.hostUrl(), bot.id, this@MainActivity)
+          }
+          // 建会话期间用户可能又点了另一个 Bot：只有当前选中的还是它才落回，
+          // 否则 A 的返回会把 B 的会话强行换掉。
+          if (activeBotId == bot.id && usingDesktopSession) {
+            made.onSuccess { id ->
+              activeSessionId = id
+              sessionEpoch++
+            }.onFailure { e ->
+              desktopLines.add(
+                ChatLine("assistant", "没能在这台桌面上建「${bot.name}」的 DM：${e.message}"),
+              )
+              desktopLoading = false
+            }
+          }
+        }
+        return
+      }
+      activeSessionId = bot.sessionId
+      desktopLoading = true
+    }
+
+    // 选中的桌面会话：读正文、失败如实说。key 里放 sessionEpoch，
+    // 让「同一个 Bot 再点一次 / 从后台回来 / 从别的页签切回对话」都能重读，
+    // 而普通重组不会重复打请求。切 Bot 时旧协程会被取消，不会把 A 的正文
+    // 追加到 B 的会话里。
+    LaunchedEffect(activeSessionId, usingDesktopSession, sessionEpoch) {
+      if (!usingDesktopSession || activeSessionId.isNullOrBlank()) return@LaunchedEffect
+      val sid = activeSessionId.orEmpty()
+      val name = activeBotName.orEmpty()
+      desktopLoading = true
+      desktopLines.clear()
+      val got = withContext(Dispatchers.IO) {
+        WorkspaceClient.loadSession(TurnBridge.hostUrl(), sid, this@MainActivity)
+      }
+      // 切 Bot 时旧 effect 会被取消；runCatching 会把取消包成 failure，
+      // 若不在这里停住，A 的「读不到」会追加到 B 的正文里。
+      currentCoroutineContext().ensureActive()
+      got.onSuccess { session ->
+        desktopLines.addAll(
+          session.messages
+            .filter { it.role == "user" || it.role == "assistant" }
+            .map { ChatLine(it.role, it.text, at = it.at) },
+        )
+      }.onFailure { e ->
+        desktopLines.add(
+          ChatLine("assistant", "读不到「${name.ifBlank { sid }}」的桌面会话：${e.message}"),
+        )
+      }
+      desktopLoading = false
+    }
+
     var hostDraft by remember { mutableStateOf(TurnBridge.hostUrl().orEmpty()) }
     var tokenDraft by remember { mutableStateOf(TurnBridge.turnToken().orEmpty()) }
+    // 系统相机扫码 / 深链进来：直接把配对面板提到前面，由面板消费那段原文。
+    val pendingPair = pendingPairLink.value
+    LaunchedEffect(pendingPair) {
+      if (!pendingPair.isNullOrBlank()) showPairing = true
+    }
 
     fun refreshPairing() {
       paired = pairedNow()
@@ -401,6 +394,9 @@ class MainActivity : ComponentActivity() {
     /** 「清空对话」：屏幕与盘一起清，只清一个的话转个身旧话又回来了。 */
     fun clearChat() {
       TurnCoordinator.clearAll()
+      // 选中的是桌面会话时，屏幕上的正文来自 desktopLines；只清本地文件
+      // 不会让当前这屏有任何变化，用户会以为按钮坏了。
+      if (usingDesktopSession) desktopLines.clear()
     }
 
     fun openCredentials() {
@@ -413,13 +409,27 @@ class MainActivity : ComponentActivity() {
     fun runProductTurn(text: String) {
       val trimmed = text.trim()
       if (trimmed.isEmpty()) return
+      // 桌面会话还没建好（或建失败）时，绝不把这句话落到 mobile-android：
+      // 那会变成「手机发出去了，桌面另一条会话说没收到」。
+      if (usingDesktopSession && activeSessionId.isNullOrBlank()) return
       input = ""
       // 交出去了就不再是草稿：立刻清盘（等 ON_PAUSE 再清的话，中途被系统回收会把
       // 已发送的这句又摆回输入框，用户会再按一次发送）。
       draftNow = ""
       chatStore.saveDraft("")
       // 回合交出去之后就不再属于这一屏了：谁在不在屏幕上，都不该决定这封回信回不回得来。
-      TurnCoordinator.submitTurn(machineKind = "android", text = trimmed) { body ->
+      // 但要记住「这句是发给哪条桌面会话的」——用户中途切到另一个 Bot 时，
+      // 后一个 Bot 的界面绝不能收前一个 Bot 的回信。
+      val turnSessionId = activeSessionId
+      val turnUsesDesktop = usingDesktopSession
+      val stillOnTurnSession = { turnUsesDesktop && usingDesktopSession && activeSessionId == turnSessionId }
+      if (stillOnTurnSession()) desktopLines.add(ChatLine("user", trimmed, at = Instant.now().toString()))
+      TurnCoordinator.submitTurn(
+        machineKind = "android",
+        text = trimmed,
+        sessionId = turnSessionId,
+        botId = activeBotId,
+      ) { body ->
         val cards = DevicePermissionHost.cardsFromTurnJson(this@MainActivity, body)
         TurnCoordinator.askPermissions(cards.mapNotNull { it.androidPermission }.distinct())
         TurnCoordinator.recordDelivery(SendToUserSurface.extract(body))
@@ -432,7 +442,11 @@ class MainActivity : ComponentActivity() {
             TurnBridge.failureText(body)
               ?: "桌面大脑没有返回可见回复（HTTP 正常，但 assistant 文本为空）"
           )
-        TurnCoordinator.appendLine(ChatLine("assistant", assistant, shown.raw))
+        if (stillOnTurnSession()) {
+          desktopLines.add(ChatLine("assistant", assistant, shown.raw, Instant.now().toString()))
+        } else {
+          TurnCoordinator.appendLine(ChatLine("assistant", assistant, shown.raw))
+        }
       }
     }
 
@@ -442,42 +456,112 @@ class MainActivity : ComponentActivity() {
       if (delivery.labels.isNotEmpty()) delivery.labels
       else delivery.attachments.map { it.path }
 
-    HomeScreen(
-      lines = lines.toList(),
-      busy = busy,
-      input = input,
-      onInputChange = {
-        input = it
-        draftNow = it
-      },
-      onSend = { runProductTurn(input) },
-      onSendSuggestion = { runProductTurn(it) },
-      deliveryLabels = deliveryLabels,
-      paired = paired,
-      hostLabel = hostLabel,
-      onOpenPairing = { showMenu = false; showPairing = true },
-      onOpenCredentials = { openCredentials() },
-      onOpenMenu = { showMenu = true },
-      // A1-4: 传递实时进度与回退提示
-      progressLines = progressLines,
-      fallbackMessage = fallbackMessage,
-      // A3-6：走的是直连还是中转（真实发生过的那条路），未连过为 null
-      transportLabel = TransportStatus.labelOrNull(EventStreamMessages.currentLocale),
-      // A3-17：探活结论压过地址/延迟 —— 「现在通不通」比「上次走的哪条路」要紧
-      linkLabel = linkLabel,
-      dotTone = dotTone,
-    )
+    Column(Modifier.fillMaxSize()) {
+      Box(Modifier.weight(1f)) {
+        when (tab) {
+          AppTab.Chat -> HomeScreen(
+            lines = if (usingDesktopSession) desktopLines.toList() else lines.toList(),
+            busy = busy || desktopLoading,
+            input = input,
+            onInputChange = {
+              input = it
+              draftNow = it
+            },
+            onSend = { runProductTurn(input) },
+            onSendSuggestion = { runProductTurn(it) },
+            deliveryLabels = deliveryLabels,
+            paired = paired,
+            hostLabel = hostLabel,
+            onOpenPairing = { showMenu = false; showPairing = true },
+            onOpenCredentials = { openCredentials() },
+            onOpenMenu = { showMenu = true },
+            onOpenWorkspace = { tab = AppTab.Workspace },
+            workspaceLabel = activeBotName,
+            onBackToWorkspace = { tab = AppTab.Workspace },
+            progressLines = progressLines,
+            fallbackMessage = fallbackMessage,
+            transportLabel = TransportStatus.labelOrNull(EventStreamMessages.currentLocale),
+            linkLabel = linkLabel,
+            dotTone = dotTone,
+            loadingHistory = desktopLoading,
+            sendEnabled = !usingDesktopSession || activeSessionId != null,
+          )
+
+          AppTab.Workspace -> WorkspaceScreen(
+            snapshot = workspaceSnapshot,
+            loading = workspaceLoading,
+            error = workspaceError,
+            paired = paired,
+            onRetry = { refreshWorkspace() },
+            onOpenPairing = { showPairing = true },
+            onPickBot = { openBot(it) },
+            onPickRoom = { roomSheet = it },
+          )
+
+          AppTab.Tasks -> TasksScreen(
+            snapshot = workspaceSnapshot,
+            loading = workspaceLoading,
+            error = workspaceError,
+            onRetry = { refreshWorkspace() },
+            onOpenTaskCommand = { taskSig ->
+              taskCommandFocus = taskSig
+              showTaskCommand = true
+            },
+            onOpenApprovals = { showApprovals = true },
+          )
+
+          AppTab.Profile -> ProfileScreen(
+            paired = paired,
+            hostLabel = hostLabel,
+            linkLabel = linkLabel,
+            transportLabel = TransportStatus.labelOrNull(EventStreamMessages.currentLocale),
+            onOpenPairing = { showPairing = true },
+            onOpenCredentials = { openCredentials() },
+            onOpenApprovals = { showApprovals = true },
+            onClearChat = { clearChat() },
+            onRetryConnection = {
+              linkEpoch++
+              refreshWorkspace()
+            },
+          )
+        }
+      }
+      AppBottomBar(
+        selected = tab,
+        taskBadge = workspaceSnapshot?.tasks?.count { stateLabel(it.state) == "等你拍板" } ?: 0,
+        onSelect = { next ->
+          /* 底栏「对话」同时代表会话列表和聊天：如果桌面上有选中的 Bot，
+             从别的页切回来就回到那条对话，而不是把人扔回列表再点一次。
+             想回列表时，聊天顶栏的返回键或系统返回键会带到列表页。 */
+          if (next == AppTab.Workspace) {
+            tab = if (activeBotId != null && usingDesktopSession) AppTab.Chat else AppTab.Workspace
+            if (tab == AppTab.Chat) sessionEpoch++
+            refreshWorkspace()
+          } else {
+            tab = next
+            if (next == AppTab.Tasks) refreshWorkspace()
+          }
+        },
+      )
+    }
+
+    BackHandler(
+      enabled = tab != AppTab.Workspace &&
+        !showMenu && !showPairing && !showCredentials &&
+        !showApprovals && !showTaskCommand && roomSheet == null,
+    ) {
+      tab = AppTab.Workspace
+    }
 
     if (showMenu) {
       MenuSheet(
         paired = paired,
         hostLabel = hostLabel,
         onCredentials = { openCredentials() },
-        onCapabilities = { showMenu = false; showCapabilities = true },
         onApprovals = { showMenu = false; showApprovals = true },
-        onTaskCommand = { showMenu = false; showTaskCommand = true },
         onPairing = { showMenu = false; showPairing = true },
         onClearChat = { showMenu = false; clearChat() },
+        onWorkspace = { showMenu = false; tab = AppTab.Workspace },
         onDismiss = { showMenu = false },
       )
     }
@@ -527,26 +611,8 @@ class MainActivity : ComponentActivity() {
         client = taskCommandClientNow(),
         // 回合结束(turn_ended)时 +1 ⇒ 这一屏据此刷新一次任务清单。
         epoch = TurnCoordinator.taskEpoch,
-        onDismiss = { showTaskCommand = false },
-      )
-    }
-
-    if (showCapabilities) {
-      CapabilitiesSheet(
-        actions = productActions,
-        templates = commandTemplates,
-        enabled = !busy,
-        onPick = {
-          showCapabilities = false
-          runProductTurn(it)
-        },
-        onPickTemplate = {
-          showCapabilities = false
-          input = it
-          draftNow = it
-          chatStore.saveDraft(it)
-        },
-        onDismiss = { showCapabilities = false },
+        focusTaskSig = taskCommandFocus,
+        onDismiss = { showTaskCommand = false; taskCommandFocus = null },
       )
     }
 
@@ -555,9 +621,30 @@ class MainActivity : ComponentActivity() {
         onPaired = {
           showPairing = false
           refreshPairing()
+          // 刚配对完，直接落在工作区：不让人面对空聊天框猜「是不是没共享」。
+          tab = AppTab.Workspace
+          workspaceEpoch++
         },
         onOpenCredentials = { openCredentials() },
         onDismiss = { showPairing = false },
+        pendingScan = pendingPair,
+        onScanConsumed = { pendingPairLink.value = null },
+      )
+    }
+
+    roomSheet?.let { room ->
+      RoomSheet(
+        room = room,
+        host = TurnBridge.hostUrl(),
+        context = this@MainActivity,
+        tasks = workspaceSnapshot?.tasks?.filter { it.roomId == room.id }.orEmpty(),
+        onOpenTask = { taskSig ->
+          roomSheet = null
+          taskCommandFocus = taskSig
+          tab = AppTab.Tasks
+          showTaskCommand = true
+        },
+        onDismiss = { roomSheet = null },
       )
     }
   }
@@ -571,6 +658,8 @@ class MainActivity : ComponentActivity() {
     onPaired: () -> Unit,
     onOpenCredentials: () -> Unit,
     onDismiss: () -> Unit,
+    pendingScan: String? = null,
+    onScanConsumed: () -> Unit = {},
   ) {
     var scanState by remember { mutableStateOf<PairingScanState>(PairingScanState.Idle) }
     val found = remember { mutableStateListOf<DesktopPairing.DiscoveredDesktop>() }
@@ -582,6 +671,7 @@ class MainActivity : ComponentActivity() {
     // 用户点哪个就走哪个，不必先把另一个清空。
     var bootstrapInput by remember { mutableStateOf("") }
     var bootstrapState by remember { mutableStateOf<PairingRedeemState>(PairingRedeemState.Idle) }
+    var qrNotice by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
     fun startScan() {
@@ -724,6 +814,86 @@ class MainActivity : ComponentActivity() {
       }
     }
 
+    /**
+     * 扫码回来的一条载荷。
+     *
+     * 三种走法对应三种真凭据：
+     *  - App 码：地址 + 6 位码 → 走 `/v1/pair/redeem`，顺带登记这台手机的公钥；
+     *  - 网页链接：只有共享 bearer，能说话但登记不了设备（桌面启用设备签名时会 401）；
+     *  - 跨网串：填入既有输入框，有码就立刻兑换。
+     *
+     * 不在这里「猜」任何字段：解析失败就把 PairLink 的原话显示出来。
+     */
+    fun pairFromScan(text: String) {
+      when (val payload = PairLink.parse(text)) {
+        is PairLink.Code -> {
+          qrNotice = "扫码成功，正在和 ${payload.baseUrl} 配对…"
+          scope.launch {
+            val deviceName = android.os.Build.MODEL ?: "Android Device"
+            val result =
+              withContext(Dispatchers.IO) {
+                DesktopPairing.completePairingAtBase(payload.baseUrl, payload.code, deviceName)
+              }
+            result.fold(
+              onSuccess = { ok ->
+                val warning = ok.scopeWarning
+                val trust = ok.deviceTrustNotice
+                qrNotice =
+                  if (warning != null) "扫码配对成功，但注意：$warning" else "扫码配对成功，已连上桌面"
+                if (trust != null) qrNotice = (qrNotice ?: "") + "\n" + trust
+                delay(900)
+                onPaired()
+              },
+              onFailure = { error ->
+                qrNotice =
+                  if (error is DesktopPairing.RedeemFailure) error.userMessage
+                  else "扫码配对失败：${error.message ?: "未知原因"}"
+              },
+            )
+          }
+        }
+
+        is PairLink.Token -> {
+          TurnBridge.setHostUrl(payload.baseUrl)
+          TurnBridge.setTurnToken(payload.token)
+          qrNotice = "已保存网页版地址和口令。要登记成设备，请再扫桌面 App 码。"
+          onPaired()
+        }
+
+        is PairLink.Relay -> {
+          bootstrapInput = payload.bootstrap
+          codeInput = payload.code
+          if (payload.code.isNotEmpty()) {
+            qrNotice = "扫到跨网配对串，正在经中转配对…"
+            redeemViaRelay()
+          } else {
+            qrNotice = "跨网配对串已填入，还差桌面上的 6 位码"
+          }
+        }
+
+        is PairLink.Invalid -> qrNotice = payload.reason
+      }
+    }
+
+    val qrLauncher =
+      rememberLauncherForActivityResult(ScanContract()) { result ->
+        val contents = result.contents
+        if (contents.isNullOrBlank()) {
+          if (qrNotice == null) qrNotice = "没扫到码"
+        } else {
+          pairFromScan(contents)
+        }
+      }
+
+    // 从系统相机 / 深链进来的是同一段原文；只消费一次，消费完清掉，
+    // 否则用户每次打开配对面板都会重放同一次兑换（配对码是一次性的，第二次必红）。
+    LaunchedEffect(pendingScan) {
+      if (!pendingScan.isNullOrBlank()) {
+        pairFromScan(pendingScan)
+        onScanConsumed()
+      }
+    }
+
     PairingSheet(
       scanState = scanState,
       discovered = found.map { PairingDesktop(it.name, it.ip, it.port, it.codeActive) },
@@ -739,6 +909,17 @@ class MainActivity : ComponentActivity() {
       onPortChange = { portInput = it },
       redeemState = redeemState,
       onScan = { startScan() },
+      onScanQr = {
+        qrNotice = null
+        qrLauncher.launch(
+          ScanOptions()
+            .setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+            .setPrompt("扫 Bit Bot 桌面二维码")
+            .setBeepEnabled(false)
+            .setOrientationLocked(false),
+        )
+      },
+      qrNotice = qrNotice,
       onRedeem = { redeem() },
       onOpenCredentials = onOpenCredentials,
       onDismiss = onDismiss,

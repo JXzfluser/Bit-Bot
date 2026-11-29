@@ -1,0 +1,1322 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>Bit Bot</title>
+<link rel="stylesheet" href="surface_base.css">
+<link rel="stylesheet" href="surface.css">
+</head>
+<body>
+<div class="canvas product" id="canvas">
+<div id="app">
+  <!-- ================= 私聊 ================= -->
+  <section class="screen on" data-screen="dm">
+    <header class="topbar" data-a="head">
+      <div class="tb-rail"><div class="winlights"><span class="tl close"></span><span class="tl min"></span><span class="tl max"></span></div></div>
+      <div class="tb-side">
+        <button class="icon-btn collapse" title="收起侧栏"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg></button>
+        <div class="ws">BitBot <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 10l4 4 4-4"/></svg></div>
+        <button class="icon-btn" title="新建对话"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
+      </div>
+      <div class="tb-main">        <div class="id">
+          <span class="av" style="background:#efe6d8;color:#7a5a2e">B</span>
+          <div class="id-tx">
+            <div class="id-name">Bit Bot <span class="dot"></span></div>
+            <div class="id-sub">通用助手 · DeepSeek · 本机运行</div>
+          </div>
+        </div>
+        <div class="head-actions">
+          <button class="icon-btn" title="在会话内搜索"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.6 15.6L21 21"/></svg></button>
+          <span class="vsep"></span>
+          <button class="icon-btn" title="更多"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></svg></button>
+        </div>
+</div>
+    </header>
+    <nav class="rail" data-a="rail">
+      <button class="rail-item on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 9.9 9.9 0 0 1-3.9-.9L3 21l1.9-4.6A8.4 8.4 0 0 1 12 3.1a8.4 8.4 0 0 1 9 8.4z"/><path d="M8.2 9.8h7.6M8.2 13h4.6"/></svg><span>对话</span></button>
+      <button class="rail-item"><span class="badge">2</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="4.6" r="2.1"/><circle cx="6" cy="19" r="2.1"/><circle cx="18" cy="19" r="2.1"/><path d="M12 6.7v4.3M12 11H6v5.6M12 11h6v5.6"/></svg><span>指挥</span></button>
+      <button class="rail-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>自动化</span></button>
+      <div class="grow"></div>
+      <div class="rail-sep"></div>
+      <button class="rail-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg><span>设置</span></button>
+      <div class="avatar-me">我</div>
+    </nav>
+
+    <aside class="list" data-a="list">
+      <div class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.6 15.6L21 21"/></svg>搜索 Bot / 群组 · ⌘K</div>
+      <div class="switcher" data-a="tabs">
+        <button class="sw on" data-tab="bots">Bot <span>37</span></button>
+        <button class="sw" data-tab="groups">群组 <span>5</span></button>
+      </div>
+      <div class="filters" data-for="bots">
+        <button class="flt on">常用</button><button class="flt">全部</button><button class="flt">内容</button>
+        <button class="mng">管理</button>
+      </div>
+      <div class="filters" data-for="groups" hidden>
+        <button class="flt on">最近</button><button class="flt">全部</button>
+        <button class="mng">新建</button>
+      </div>
+      <div class="list-scroll">
+        <div class="pane on" data-pane="bots">
+        <div class="sect"><b>常用</b><span class="count">4</span><span class="more">置顶</span></div>
+        <div class="row on">
+          <span class="av" style="background:#efe6d8;color:#7a5a2e">B<span class="ldot"></span></span>
+          <div class="rt"><div class="name">Bit Bot</div><div class="sub">通用助手 · 本机运行</div></div>
+          <div class="end"><span class="time">09:53</span></div>
+        </div>
+        <div class="row">
+          <span class="av" style="background:#f6e2ea;color:#8e3f5f">公</span>
+          <div class="rt"><div class="name">公众号资深排版设计师</div><div class="sub">排版 · 标题 · 导语</div></div>
+          <div class="end"><span class="time">昨天</span></div>
+        </div>
+        <div class="row">
+          <span class="av" style="background:#e3efe8;color:#2f6b4f">头<span class="ldot"></span></span>
+          <div class="rt"><div class="name">头条内容主笔</div><div class="sub">内容 · 写作 · 头条<span class="live">2 在跑</span></div></div>
+          <div class="end"><span class="time">昨天</span><span class="unread">3</span></div>
+        </div>
+        <div class="row">
+          <span class="av" style="background:#e8e5f5;color:#5b4b9e">头</span>
+          <div class="rt"><div class="name">头条事实编辑</div><div class="sub">事实核验 · 风格审校</div></div>
+          <div class="end"><span class="time">昨天</span></div>
+        </div>
+        <div class="sect"><b>全部</b><span class="count">33</span><span class="more">最近使用</span></div>
+        <div class="row">
+          <span class="av" style="background:#f3e4e4;color:#8a3f3f">头</span>
+          <div class="rt"><div class="name">头条标题配图</div><div class="sub">标题 · 封面 · 信息流</div></div>
+          <div class="end"><span class="time">昨天</span></div>
+        </div>
+        <div class="row">
+          <span class="av" style="background:#e4edf4;color:#2f5a7a">选</span>
+          <div class="rt"><div class="name">选题策划师</div><div class="sub">选题 · Brief · 排期</div></div>
+          <div class="end"><span class="time">周一</span></div>
+        </div>
+        <div class="row">
+          <span class="av" style="background:#e8e5f5;color:#5b4b9e">情</span>
+          <div class="rt"><div class="name">情报侦察员</div><div class="sub">研究 · 抓取 · 线索</div></div>
+          <div class="end"><span class="time">昨天</span></div>
+        </div>
+        <div class="row">
+          <span class="av" style="background:#f1efe8;color:#6b644c">I</span>
+          <div class="rt"><div class="name">Ivy</div><div class="sub">排版 · 英文 · 校对</div></div>
+          <div class="end"><span class="time">昨天</span></div>
+        </div>
+
+        </div>
+        <div class="pane" data-pane="groups">
+        
+        <div class="row grp">
+          <span class="gav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="9" cy="8" r="2.8"/><path d="M3.8 19v-1a4.2 4.2 0 0 1 4.2-4.2h2a4.2 4.2 0 0 1 4.2 4.2v1"/><circle cx="16.6" cy="9" r="2.2"/><path d="M15.6 14.2h.8a3.6 3.6 0 0 1 3.6 3.6v1"/></svg></span>
+          <div class="rt"><div class="name">abc</div><div class="sub">汇总已生成 · 2 位成员</div></div>
+          <div class="end"><span class="time">11-28</span></div>
+        </div>
+        <div class="row grp">
+          <span class="gav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="9" cy="8" r="2.8"/><path d="M3.8 19v-1a4.2 4.2 0 0 1 4.2-4.2h2a4.2 4.2 0 0 1 4.2 4.2v1"/><circle cx="16.6" cy="9" r="2.2"/><path d="M15.6 14.2h.8a3.6 3.6 0 0 1 3.6 3.6v1"/></svg></span>
+          <div class="rt"><div class="name">今日头条自媒体团队</div><div class="sub">群协作已收齐 · 2 件完成</div></div>
+          <div class="end"><span class="time">14:10</span><span class="unread">1</span></div>
+        </div>
+        <div class="row grp">
+          <span class="gav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="9" cy="8" r="2.8"/><path d="M3.8 19v-1a4.2 4.2 0 0 1 4.2-4.2h2a4.2 4.2 0 0 1 4.2 4.2v1"/><circle cx="16.6" cy="9" r="2.2"/><path d="M15.6 14.2h.8a3.6 3.6 0 0 1 3.6 3.6v1"/></svg></span>
+          <div class="rt"><div class="name">自媒体内容团队</div><div class="sub">3 件等你拍板</div></div>
+          <div class="end"><span class="time">11-26</span></div>
+        </div>
+        <div class="row grp">
+          <span class="gav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="9" cy="8" r="2.8"/><path d="M3.8 19v-1a4.2 4.2 0 0 1 4.2-4.2h2a4.2 4.2 0 0 1 4.2 4.2v1"/><circle cx="16.6" cy="9" r="2.2"/><path d="M15.6 14.2h.8a3.6 3.6 0 0 1 3.6 3.6v1"/></svg></span>
+          <div class="rt"><div class="name">自媒体内容团队（空）</div><div class="sub">还没有对话</div></div>
+          <div class="end"><span class="time">11-25</span></div>
+        </div>
+        <div class="row grp">
+          <span class="gav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="9" cy="8" r="2.8"/><path d="M3.8 19v-1a4.2 4.2 0 0 1 4.2-4.2h2a4.2 4.2 0 0 1 4.2 4.2v1"/><circle cx="16.6" cy="9" r="2.2"/><path d="M15.6 14.2h.8a3.6 3.6 0 0 1 3.6 3.6v1"/></svg></span>
+          <div class="rt"><div class="name">公众号·内容小组</div><div class="sub">排版清单已交付</div></div>
+          <div class="end"><span class="time">11-24</span></div>
+        </div></div>
+        </div>
+      <div class="list-foot">
+        <button class="create"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>新建 Bot</button>
+      </div>
+    </aside>
+
+    <div class="main">
+
+      <div class="body">
+        <div class="thread-wrap">
+          <div class="thread">
+            <div class="date">今天 · 11 月 28 日 星期六</div>
+
+            <div class="msg bot">
+              <div class="av" style="background:#efe6d8;color:#7a5a2e">B</div>
+              <div class="msg-main">
+                <div class="msg-head" data-a="idhead"><span class="msg-name">Bit Bot</span><span class="msg-role">通用助手</span><span class="msg-time">09:41</span></div>
+                <div class="msg-actions">
+                  <button title="复制"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M15 5H6a2 2 0 0 0-2 2v9"/></svg></button>
+                  <button title="重新生成"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3.5 12a8.5 8.5 0 1 0 2.4-6"/><path d="M3.5 4.5V9h4.5"/></svg></button>
+                  <button title="引用"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M9 7 4 12l5 5"/><path d="M4 12h9a5 5 0 0 1 5 5v2"/></svg></button>
+                </div>
+                <button class="steps">
+                  <span class="tick">✓</span>已运行 3 步 <span class="sep">·</span> 8 秒
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>
+                </button>
+                <div class="msg-body" data-a="body">
+                  <p>早上好。我把 <b>37 个 Bot、5 个群</b> 的最近状态过了一遍，今天有三件事值得你看：</p>
+                  <ol>
+                    <li><b>头条选题</b>：本周 24 个选题里有 6 个和上周重复，情报侦察员已标红。</li>
+                    <li><b>群任务</b>：「今日头条自媒体团队」2 件已完成，0 件等你拍板。</li>
+                    <li><b>产物</b>：昨天生成的 4 份清单都在「产物」里，可以直接打开。</li>
+                  </ol>
+                </div>
+              </div>
+            </div>
+
+            <div class="msg user">
+              <div class="msg-main">
+                <div class="bubble" data-a="user">先把 24 个选题按事件合并，重复的 6 个并成一组；再按「政策解读 / 企业回应」各出一条导语。群里汇总结论按人拆开，不要堆成一段。</div>
+                <div class="meta"><span>09:52</span><span class="tick">✓</span></div>
+              </div>
+            </div>
+
+            <div class="msg bot">
+              <div class="av" style="background:#efe6d8;color:#7a5a2e">B</div>
+              <div class="msg-main">
+                <div class="msg-head"><span class="msg-name">Bit Bot</span><span class="msg-role">通用助手</span><span class="msg-time">09:53</span></div>
+                <div class="msg-actions">
+                  <button title="复制"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M15 5H6a2 2 0 0 0-2 2v9"/></svg></button>
+                  <button title="重新生成"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3.5 12a8.5 8.5 0 1 0 2.4-6"/><path d="M3.5 4.5V9h4.5"/></svg></button>
+                </div>
+                <div class="msg-body">
+                  <p>收到。24 个选题按事件合并，重复的 6 个并成 3 组；导语按两个方向各出一版，8 点前给你。群汇总会按「任务 / 成员结论 / 产物」拆开，放进「产物」里。</p>
+                </div>
+
+                <div class="card task" data-a="card">
+                  <div class="card-head"><span class="kicker">任务</span><span class="chip warn">等你拍板</span><span class="at">09:38 起</span></div>
+                  <div class="card-title">11 月第 4 周 · 选题复核</div>
+                  <div class="card-body"><p>三条抓取通道都断了（搜索超时、站点 403、复盘目录读不到）。重试或换一条线索来源，我都能继续。</p></div>
+                  <div class="opts">
+                    <div class="opt sel"><span class="k">A</span>重试抓取（推荐）<span class="tail">约 40 秒</span></div>
+                    <div class="opt"><span class="k">B</span>换一条线索来源<span class="tail">需要你指定</span></div>
+                    <div class="opt"><span class="k">C</span>先暂停，等我回来<span class="tail">随时恢复</span></div>
+                  </div>
+                  <div class="card-foot"><span class="note">已等你 3 分钟</span><button class="btn ghost">先暂停</button><button class="btn primary">确认并继续</button></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="composer-zone">
+        <div class="composer">
+          <div class="pill" data-a="composer">
+            <div class="files">
+              <span class="chipfile"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>选题复核清单.md<span class="x">×</span></span>
+            </div>
+            <div class="editor"><div class="input">给 Bit Bot 发消息…</div></div>
+            <div class="bar">
+              <button class="plus" title="附件 / 联网 / 语音"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
+              <button class="mode">DeepSeek <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></button>
+              <span class="spacer"></span>
+              <span class="tok">1.2k</span>
+              <button class="ic" title="语音输入"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+              <button class="send" title="发送"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 19.5V5"/><path d="M5.8 11.2 12 5l6.2 6.2"/></svg></button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 群聊 ================= -->
+  <section class="screen" data-screen="room" data-team="今日头条自媒体团队">
+    <header class="topbar" data-a="head">
+      <div class="tb-rail"><div class="winlights"><span class="tl close"></span><span class="tl min"></span><span class="tl max"></span></div></div>
+      <div class="tb-side">
+        <button class="icon-btn collapse" title="收起侧栏"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg></button>
+        <div class="ws">BitBot <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 10l4 4 4-4"/></svg></div>
+        <button class="icon-btn" title="新建对话"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
+      </div>
+      <div class="tb-main">        <div class="id">
+          <span class="gav lg"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="9" cy="8" r="2.8"/><path d="M3.8 19v-1a4.2 4.2 0 0 1 4.2-4.2h2a4.2 4.2 0 0 1 4.2 4.2v1"/><circle cx="16.6" cy="9" r="2.2"/><path d="M15.6 14.2h.8a3.6 3.6 0 0 1 3.6 3.6v1"/></svg></span>
+          <div class="id-tx">
+            <div class="id-name">今日头条自媒体团队</div>
+            <div class="id-sub">6 位成员 · 2 件已完成</div>
+          </div>
+        </div>
+        <div class="head-actions">
+          <button class="icon-btn"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.6 15.6L21 21"/></svg></button>
+          <button class="icon-btn on ctx-toggle ctx-label" title="收起群资料" aria-label="收起群资料" data-toggle="ctx"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg><span>群资料</span></button>
+          <span class="vsep"></span>
+          <button class="icon-btn"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></svg></button>
+        </div>
+</div>
+    </header>
+    <nav class="rail" data-a="rail">
+      <button class="rail-item on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 9.9 9.9 0 0 1-3.9-.9L3 21l1.9-4.6A8.4 8.4 0 0 1 12 3.1a8.4 8.4 0 0 1 9 8.4z"/><path d="M8.2 9.8h7.6M8.2 13h4.6"/></svg><span>对话</span></button>
+      <button class="rail-item"><span class="badge">2</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="4.6" r="2.1"/><circle cx="6" cy="19" r="2.1"/><circle cx="18" cy="19" r="2.1"/><path d="M12 6.7v4.3M12 11H6v5.6M12 11h6v5.6"/></svg><span>指挥</span></button>
+      <button class="rail-item" data-open="automation"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>自动化</span></button>
+      <div class="grow"></div>
+      <div class="rail-sep"></div>
+      <button class="rail-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg><span>设置</span></button>
+      <div class="avatar-me">我</div>
+    </nav>
+
+    <aside class="list" data-a="list">
+      <div class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.6 15.6L21 21"/></svg>搜索 Bot / 群组 · ⌘K</div>
+      <div class="switcher" data-a="tabs">
+        <button class="sw" data-tab="bots">Bot <span>37</span></button>
+        <button class="sw on" data-tab="groups">群组 <span>5</span></button>
+      </div>
+      <div class="filters" data-for="bots" hidden>
+        <button class="flt on">常用</button><button class="flt">全部</button><button class="flt">内容</button>
+        <button class="mng">管理</button>
+      </div>
+      <div class="filters" data-for="groups">
+        <button class="flt on">最近</button><button class="flt">全部</button>
+        <button class="mng">新建</button>
+      </div>
+      <div class="list-scroll">
+        <div class="pane" data-pane="bots">
+        <div class="sect"><b>Bot</b><span class="count">37</span><span class="more">管理</span></div>
+        <div class="row">
+          <span class="av" style="background:#efe6d8;color:#7a5a2e">B</span>
+          <div class="rt"><div class="name">Bit Bot</div><div class="sub">通用助手 · 本机运行</div></div>
+          <div class="end"><span class="time">09:53</span></div>
+        </div>
+        <div class="row">
+          <span class="av" style="background:#f6e2ea;color:#8e3f5f">公</span>
+          <div class="rt"><div class="name">公众号资深排版设计师</div><div class="sub">排版 · 标题 · 导语</div></div>
+          <div class="end"><span class="time">昨天</span></div>
+        </div>
+        <div class="row">
+          <span class="av" style="background:#e3efe8;color:#2f6b4f">头</span>
+          <div class="rt"><div class="name">头条内容主笔</div><div class="sub">今日头条线 · 多平台写作</div></div>
+          <div class="end"><span class="time">昨天</span></div>
+        </div>
+        <div class="row">
+          <span class="av" style="background:#e8e5f5;color:#5b4b9e">头</span>
+          <div class="rt"><div class="name">头条事实编辑</div><div class="sub">事实核验 · 风格审校</div></div>
+          <div class="end"><span class="time">昨天</span></div>
+        </div>
+
+        </div>
+        <div class="pane on" data-pane="groups">
+        
+        <div class="row grp">
+          <span class="gav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="9" cy="8" r="2.8"/><path d="M3.8 19v-1a4.2 4.2 0 0 1 4.2-4.2h2a4.2 4.2 0 0 1 4.2 4.2v1"/><circle cx="16.6" cy="9" r="2.2"/><path d="M15.6 14.2h.8a3.6 3.6 0 0 1 3.6 3.6v1"/></svg></span>
+          <div class="rt"><div class="name">abc</div><div class="sub">汇总已生成 · 2 位成员</div></div>
+          <div class="end"><span class="time">11-28</span></div>
+        </div>
+        <div class="row grp on">
+          <span class="gav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="9" cy="8" r="2.8"/><path d="M3.8 19v-1a4.2 4.2 0 0 1 4.2-4.2h2a4.2 4.2 0 0 1 4.2 4.2v1"/><circle cx="16.6" cy="9" r="2.2"/><path d="M15.6 14.2h.8a3.6 3.6 0 0 1 3.6 3.6v1"/></svg></span>
+          <div class="rt"><div class="name">今日头条自媒体团队</div><div class="sub">群协作已收齐 · 2 件完成</div></div>
+          <div class="end"><span class="time">14:10</span><span class="unread">1</span></div>
+        </div>
+        <div class="row grp">
+          <span class="gav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="9" cy="8" r="2.8"/><path d="M3.8 19v-1a4.2 4.2 0 0 1 4.2-4.2h2a4.2 4.2 0 0 1 4.2 4.2v1"/><circle cx="16.6" cy="9" r="2.2"/><path d="M15.6 14.2h.8a3.6 3.6 0 0 1 3.6 3.6v1"/></svg></span>
+          <div class="rt"><div class="name">自媒体内容团队</div><div class="sub">3 件等你拍板</div></div>
+          <div class="end"><span class="time">11-26</span></div>
+        </div>
+        <div class="row grp">
+          <span class="gav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="9" cy="8" r="2.8"/><path d="M3.8 19v-1a4.2 4.2 0 0 1 4.2-4.2h2a4.2 4.2 0 0 1 4.2 4.2v1"/><circle cx="16.6" cy="9" r="2.2"/><path d="M15.6 14.2h.8a3.6 3.6 0 0 1 3.6 3.6v1"/></svg></span>
+          <div class="rt"><div class="name">自媒体内容团队（空）</div><div class="sub">还没有对话</div></div>
+          <div class="end"><span class="time">11-25</span></div>
+        </div>
+        <div class="row grp">
+          <span class="gav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="9" cy="8" r="2.8"/><path d="M3.8 19v-1a4.2 4.2 0 0 1 4.2-4.2h2a4.2 4.2 0 0 1 4.2 4.2v1"/><circle cx="16.6" cy="9" r="2.2"/><path d="M15.6 14.2h.8a3.6 3.6 0 0 1 3.6 3.6v1"/></svg></span>
+          <div class="rt"><div class="name">公众号 · 内容小组</div><div class="sub">排版清单已交付</div></div>
+          <div class="end"><span class="time">11-24</span></div>
+        </div></div>
+        </div>
+      <div class="list-foot">
+        <button class="create"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>新建 Bot</button>
+      </div>
+    </aside>
+
+    <div class="main">
+
+      <div class="body with-ctx">
+        <div class="thread-wrap">
+          <div class="thread">
+            <div class="msg user">
+              <div class="msg-main">
+                <div class="bubble"><span class="at">@情报侦察员</span> 三条路都断了就先停。把已经拿到的线索列出来，不要再重试。</div>
+                <div class="meta"><span>14:03</span><span class="tick">✓</span></div>
+              </div>
+            </div>
+
+            <div class="msg bot">
+              <div class="av" style="background:#e8e5f5;color:#5b4b9e">情</div>
+              <div class="msg-main">
+                <div class="msg-head"><span class="msg-name">情报侦察员</span><span class="msg-role">一手信息研究</span><span class="msg-time">14:05</span></div>
+                <div class="msg-actions">
+                  <button><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M15 5H6a2 2 0 0 0-2 2v9"/></svg></button>
+                </div>
+                <div class="msg-body">
+                  <p>已停。现在能确认的只有 2 条：</p>
+                  <ol>
+                    <li>两个站点直接返回 <b>403</b>，换 UA 也过不去；</li>
+                    <li>复盘目录读不到，<b>原始路径已收进「详情」</b>。</li>
+                  </ol>
+                </div>
+              </div>
+            </div>
+
+            <div class="msg bot">
+              <div class="av" style="background:#f3e4e4;color:#8a3f3f">事</div>
+              <div class="msg-main">
+                <div class="msg-head"><span class="msg-name">事实编辑</span><span class="msg-role">事实核验与风格审校</span><span class="msg-time">14:07</span></div>
+                <div class="msg-body">
+                  <p>重复的 6 个我核对过标题：3 个是同一事件，可并成 1 组。</p>
+                </div>
+              </div>
+            </div>
+
+            <div class="sys"><b>系统</b> · 14:09 · 群协作汇总已生成（3/3 收齐）</div>
+
+            <div class="msg bot">
+              <div class="av" style="background:rgba(28,28,28,.07);color:#4a4a4f">汇</div>
+              <div class="msg-main">
+                <div class="msg-head"><span class="msg-name">群协作汇总</span><span class="msg-role">3 位成员 · 自动汇总</span><span class="msg-time">14:09</span></div>
+                <div class="card summary">
+                  <div class="card-head"><span class="kicker">任务</span><span class="chip ok">3/3 收齐</span><span class="at">14:09</span></div>
+                  <div class="card-title" style="font-size:13px">11 月第 4 周 · 选题复核</div>
+                  <div class="sum-rows">
+                    <div class="sum-row">
+                      <span class="av" style="background:#e8e5f5;color:#5b4b9e">情</span>
+                      <span class="who">情报侦察员</span>
+                      <span class="what">通道全断；确认 2 条线索（403 + 目录）</span>
+                    </div>
+                    <div class="sum-row">
+                      <span class="av" style="background:#f3e4e4;color:#8a3f3f">事</span>
+                      <span class="who">事实编辑</span>
+                      <span class="what">6 个重复里 3 个是同一事件，可并成 3 组</span>
+                    </div>
+                    <div class="sum-row">
+                      <span class="av" style="background:#e3efe8;color:#2f6b4f">内</span>
+                      <span class="who">内容主笔</span>
+                      <span class="what">按 2 条重写导语，8 点前出稿</span>
+                    </div>
+                  </div>
+                  <div class="artifact">
+                    <span class="ic"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg></span>
+                    <div style="min-width:0"><div class="nm">选题复核清单.md</div><div class="mt">Markdown · 6.2 KB · 14:09</div></div>
+                    <span class="open">打开</span>
+                  </div>
+                  <div class="card-foot between"><span class="note">原始转录 25 条</span><button class="btn text">展开全文</button><button class="btn ghost">复制结论</button></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="msg bot">
+              <div class="av" style="background:#e3efe8;color:#2f6b4f">内</div>
+              <div class="msg-main">
+                <div class="msg-head"><span class="msg-name">内容主笔</span><span class="msg-role">多平台写作</span><span class="msg-time">14:10</span></div>
+                <div class="msg-body">
+                  <p>按合并后的两条重写导语：第一条「政策解读」，第二条「企业回应」，8 点前出稿<span class="cursor"></span></p>
+                </div>
+                <div class="progress"><span class="pdot"></span>正在写导语 <span class="sep">·</span> <span class="num">6 秒</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <aside class="context">
+          <div class="ctx-head"><span class="ctx-title">群资料</span><button class="icon-btn"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+          <div class="ctx-scroll">
+            <div class="ctx-sect">
+              <h4>成员 <span>6</span></h4>
+              <div class="mem"><span class="av" style="background:#e8e5f5;color:#5b4b9e">情</span><div><div class="n"><span class="dot" style="background:var(--faint)"></span>情报侦察员</div><div class="s">已停 · 等你给输入</div></div></div>
+              <div class="mem"><span class="av" style="background:#f3e4e4;color:#8a3f3f">事</span><div><div class="n"><span class="dot" style="background:var(--ok)"></span>事实编辑</div><div class="s">在跑 · 标题核对 2/3</div></div></div>
+              <div class="mem"><span class="av" style="background:#e3efe8;color:#2f6b4f">内</span><div><div class="n"><span class="dot" style="background:var(--ok)"></span>内容主笔</div><div class="s">在跑 · 重写导语 1/3</div></div></div>
+              <div class="mem"><span class="av" style="background:#f6e2ea;color:#8e3f5f">I</span><div><div class="n"><span class="dot" style="background:var(--faint)"></span>Ivy</div><div class="s">空闲</div></div></div>
+              <div class="ctx-more">查看全部 6 位 →</div>
+            </div>
+            <div class="ctx-sect">
+              <h4>任务 <span>2</span></h4>
+              <div class="ctx-item">
+                <div class="top"><span class="chip ok">完成</span><span class="ti">这个团队可以做些啥</span></div>
+                <div class="sub"><span>11-22</span><span>已完成</span></div>
+              </div>
+              <div class="ctx-item">
+                <div class="top"><span class="chip ok">完成</span><span class="ti">下面要我怎么回复呢</span></div>
+                <div class="sub"><span>11-22</span><span>已完成</span></div>
+              </div>
+            </div>
+            <div class="ctx-sect">
+              <h4>产物 <span>3</span></h4>
+              <div class="file"><span class="ic"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg></span><div><div class="nm">选题复核清单.md</div><div class="mt">6.2 KB · 今天</div></div></div>
+              <div class="file"><span class="ic"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg></span><div><div class="nm">头条选题-第 4 周.md</div><div class="mt">11 KB · 昨天</div></div></div>
+              <div class="file"><span class="ic"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg></span><div><div class="nm">群汇总-1128.md</div><div class="mt">4.8 KB · 今天</div></div></div>
+            </div>
+          </div>
+          <div class="ctx-foot"><span style="font-size:11px;color:var(--muted)">群设置</span><span class="danger">退出群聊</span></div>
+        </aside>
+      </div>
+
+      <div class="composer-zone">
+        <div class="composer">
+          <div class="pill">
+            <div class="editor"><div class="input">在群里发消息…　@ 提及成员</div></div>
+            <div class="bar">
+              <button class="plus" title="附件 / 联网 / 语音"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
+              <button class="mode">DeepSeek <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></button>
+              <span class="spacer"></span>
+              <span class="stream-note"><i></i>内容主笔正在回复</span>
+              <span class="tok">1.2k</span>
+              <button class="ic" title="语音输入"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+              <button class="send stop" title="停止生成"><svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="2"/></svg></button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 指挥 ================= -->
+  <section class="screen" data-screen="command" data-team="自媒体内容团队">
+    <header class="topbar" data-a="head">
+      <div class="tb-rail"><div class="winlights"><span class="tl close"></span><span class="tl min"></span><span class="tl max"></span></div></div>
+      <div class="tb-side">
+        <button class="icon-btn collapse" title="收起侧栏"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg></button>
+        <div class="ws">BitBot <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 10l4 4 4-4"/></svg></div>
+        <button class="icon-btn" title="新建对话"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
+      </div>
+      <div class="tb-main">        <div class="id">
+          <div class="id-tx">
+            <div class="id-name">团队指挥台</div>
+            <div class="id-sub">自媒体内容团队 · 5 位成员 · 3 件等你拍板</div>
+          </div>
+        </div>
+        <div class="head-actions">
+          <button class="icon-btn" title="刷新"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M20.5 12a8.5 8.5 0 1 1-2.4-6"/><path d="M20.5 4.5V9h-4.5"/></svg></button>
+          <button class="icon-btn" title="右栏"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg></button>
+        </div>
+</div>
+    </header>
+    <nav class="rail" data-a="rail">
+      <button class="rail-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 9.9 9.9 0 0 1-3.9-.9L3 21l1.9-4.6A8.4 8.4 0 0 1 12 3.1a8.4 8.4 0 0 1 9 8.4z"/><path d="M8.2 9.8h7.6M8.2 13h4.6"/></svg><span>对话</span></button>
+      <button class="rail-item on"><span class="badge">3</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="4.6" r="2.1"/><circle cx="6" cy="19" r="2.1"/><circle cx="18" cy="19" r="2.1"/><path d="M12 6.7v4.3M12 11H6v5.6M12 11h6v5.6"/></svg><span>指挥</span></button>
+      <button class="rail-item" data-open="automation"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>自动化</span></button>
+      <div class="grow"></div>
+      <div class="rail-sep"></div>
+      <button class="rail-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg><span>设置</span></button>
+      <div class="avatar-me">我</div>
+    </nav>
+
+    <aside class="list" data-a="list">
+      <div class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.6 15.6L21 21"/></svg>搜索团队 / 成员 · ⌘K</div>
+      <div class="list-scroll">
+        <div class="sect"><b>我的团队</b><span class="more">按最近活动</span></div>
+        <div class="row">
+          <span class="gav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="9" cy="8" r="2.8"/><path d="M3.8 19v-1a4.2 4.2 0 0 1 4.2-4.2h2a4.2 4.2 0 0 1 4.2 4.2v1"/><circle cx="16.6" cy="9" r="2.2"/><path d="M15.6 14.2h.8a3.6 3.6 0 0 1 3.6 3.6v1"/></svg></span>
+          <div class="rt"><div class="name">abc</div><div class="sub">2 位成员 · 0 件任务</div></div>
+          <div class="end"><span class="time">11-28</span></div>
+        </div>
+        <div class="row on">
+          <span class="gav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="9" cy="8" r="2.8"/><path d="M3.8 19v-1a4.2 4.2 0 0 1 4.2-4.2h2a4.2 4.2 0 0 1 4.2 4.2v1"/><circle cx="16.6" cy="9" r="2.2"/><path d="M15.6 14.2h.8a3.6 3.6 0 0 1 3.6 3.6v1"/></svg></span>
+          <div class="rt"><div class="name">自媒体内容团队</div><div class="sub">5 位成员 · 3 件等你拍板</div></div>
+          <div class="end"><span class="unread">3</span></div>
+        </div>
+        <div class="row">
+          <span class="gav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="9" cy="8" r="2.8"/><path d="M3.8 19v-1a4.2 4.2 0 0 1 4.2-4.2h2a4.2 4.2 0 0 1 4.2 4.2v1"/><circle cx="16.6" cy="9" r="2.2"/><path d="M15.6 14.2h.8a3.6 3.6 0 0 1 3.6 3.6v1"/></svg></span>
+          <div class="rt"><div class="name">自媒体内容团队（空）</div><div class="sub">5 位成员 · 没有任务</div></div>
+          <div class="end"><span class="time">11-25</span></div>
+        </div>
+        <div class="row">
+          <span class="gav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="9" cy="8" r="2.8"/><path d="M3.8 19v-1a4.2 4.2 0 0 1 4.2-4.2h2a4.2 4.2 0 0 1 4.2 4.2v1"/><circle cx="16.6" cy="9" r="2.2"/><path d="M15.6 14.2h.8a3.6 3.6 0 0 1 3.6 3.6v1"/></svg></span>
+          <div class="rt"><div class="name">今日头条自媒体团队</div><div class="sub">6 位成员 · 2 件已完成</div></div>
+          <div class="end"><span class="time">11-28</span></div>
+        </div>
+        <div class="row">
+          <span class="gav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="9" cy="8" r="2.8"/><path d="M3.8 19v-1a4.2 4.2 0 0 1 4.2-4.2h2a4.2 4.2 0 0 1 4.2 4.2v1"/><circle cx="16.6" cy="9" r="2.2"/><path d="M15.6 14.2h.8a3.6 3.6 0 0 1 3.6 3.6v1"/></svg></span>
+          <div class="rt"><div class="name">公众号 · 内容小组</div><div class="sub">4 位成员 · 0 件任务</div></div>
+          <div class="end"><span class="time">11-24</span></div>
+        </div>
+      </div>
+    </aside>
+
+    <div class="main">
+
+      <div class="body">
+        <div class="thread-wrap">
+          <div class="cmd-content">
+            <div class="cmd-team">
+              <div class="sec-head"><h2>团队状态</h2><span class="n">5 位成员 · 2 在跑 · 1 等你 · 1 空闲</span><span class="right">当前团队</span></div>
+              <div class="mem-grid">
+                <div class="mem"><span class="av" style="background:#e8e5f5;color:#5b4b9e">情</span><div class="tx"><div class="nm">情报侦察员</div><div class="st">卡在输入 · 已等 6 天</div></div><span class="tag wait">等你</span></div>
+                <div class="mem"><span class="av" style="background:#f6e7e3;color:#8a4b3f">事</span><div class="tx"><div class="nm">事实编辑</div><div class="st">核对重复标题 · 2/3</div></div><span class="tag run">在跑</span></div>
+                <div class="mem"><span class="av" style="background:#e3eee8;color:#2f6b4f">内</span><div class="tx"><div class="nm">内容主笔</div><div class="st">重写导语 · 1/3</div></div><span class="tag run">在跑</span></div>
+                <div class="mem"><span class="av" style="background:#e7eef7;color:#355d8a">选</span><div class="tx"><div class="nm">选题策划</div><div class="st">24 条合并 · 已交付</div></div><span class="tag done">已完成</span></div>
+                <div class="mem"><span class="av" style="background:#efe8dc;color:#7a5a2e">I</span><div class="tx"><div class="nm">Ivy</div><div class="st">可接手</div></div><span class="tag idle">空闲</span></div>
+              </div>
+            </div>
+
+            <div class="sec-head"><h2>要你拍板</h2><span class="n">3 件 · 都在这个团队</span><span class="right">按等待时长排序</span></div>
+            <div class="task-row">
+              <span class="st wait"></span>
+              <div><div class="tt">三条路都断了 · 请选一条继续</div><div class="ts"><span>11-22 08:17</span><span>已等 6 天</span></div></div>
+              <div class="owner"><span class="av" style="background:#e8e5f5;color:#5b4b9e">情</span>情报侦察员</div>
+              <div class="prog">待输入</div>
+              <button class="go">去处理</button>
+            </div>
+            <div class="task-row">
+              <span class="st wait"></span>
+              <div><div class="tt">请给我任意一项输入，我立刻继续</div><div class="ts"><span>11-25 14:34</span><span>已等 3 天</span></div></div>
+              <div class="owner"><span class="av" style="background:#e8e5f5;color:#5b4b9e">情</span>情报侦察员</div>
+              <div class="prog">待输入</div>
+              <button class="go">去处理</button>
+            </div>
+            <div class="cmd-more">另有 1 件同属这个团队 · 在「等待」里查看</div>
+
+            <div class="fold-row">
+              <span class="fold-name">已完成</span><span class="fold-n">1</span><span class="fold-sub">选题复核 · 11-25</span><span class="fold-grow"></span><span class="fold-hint">按需展开</span>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 空态 ================= -->
+  <section class="screen" data-screen="empty">
+    <header class="topbar" data-a="head">
+      <div class="tb-rail"><div class="winlights"><span class="tl close"></span><span class="tl min"></span><span class="tl max"></span></div></div>
+      <div class="tb-side">
+        <button class="icon-btn collapse" title="收起侧栏"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg></button>
+        <div class="ws">BitBot <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 10l4 4 4-4"/></svg></div>
+        <button class="icon-btn" title="新建对话"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
+      </div>
+      <div class="tb-main">        <div class="id">
+          <span class="av" style="background:#efe6d8;color:#7a5a2e">B</span>
+          <div class="id-tx"><div class="id-name">Bit Bot <span class="dot"></span></div><div class="id-sub">通用助手 · DeepSeek · 本机运行</div></div>
+        </div>
+        <div class="head-actions">
+          <button class="icon-btn"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.6 15.6L21 21"/></svg></button>
+          <button class="icon-btn"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg></button>
+          <span class="vsep"></span>
+          <button class="icon-btn"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></svg></button>
+        </div>
+</div>
+    </header>
+    <nav class="rail" data-a="rail">
+      <button class="rail-item on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 9.9 9.9 0 0 1-3.9-.9L3 21l1.9-4.6A8.4 8.4 0 0 1 12 3.1a8.4 8.4 0 0 1 9 8.4z"/><path d="M8.2 9.8h7.6M8.2 13h4.6"/></svg><span>对话</span></button>
+      <button class="rail-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="4.6" r="2.1"/><circle cx="6" cy="19" r="2.1"/><circle cx="18" cy="19" r="2.1"/><path d="M12 6.7v4.3M12 11H6v5.6M12 11h6v5.6"/></svg><span>指挥</span></button>
+      <button class="rail-item" data-open="automation"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>自动化</span></button>
+      <div class="grow"></div>
+      <div class="rail-sep"></div>
+      <button class="rail-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg><span>设置</span></button>
+      <div class="avatar-me">我</div>
+    </nav>
+
+    <aside class="list" data-a="list">
+      <div class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.6 15.6L21 21"/></svg>搜索 Bot / 群组 · ⌘K</div>
+      <div class="switcher" data-a="tabs">
+        <button class="sw on" data-tab="bots">Bot <span>37</span></button>
+        <button class="sw" data-tab="groups">群组 <span>5</span></button>
+      </div>
+      <div class="filters" data-for="bots">
+        <button class="flt on">常用</button><button class="flt">全部</button><button class="flt">内容</button>
+        <button class="mng">管理</button>
+      </div>
+      <div class="filters" data-for="groups" hidden>
+        <button class="flt on">最近</button><button class="flt">全部</button>
+        <button class="mng">新建</button>
+      </div>
+      <div class="list-scroll">
+        <div class="pane on" data-pane="bots">
+        <div class="sect"><b>常用</b><span class="count">4</span><span class="more">置顶</span></div>
+        <div class="row on">
+          <span class="av" style="background:#efe6d8;color:#7a5a2e">B<span class="ldot"></span></span>
+          <div class="rt"><div class="name">Bit Bot</div><div class="sub">通用助手 · 本机运行</div></div>
+          <div class="end"><span class="time">09:53</span></div>
+        </div>
+        <div class="row">
+          <span class="av" style="background:#f6e2ea;color:#8e3f5f">公</span>
+          <div class="rt"><div class="name">公众号资深排版设计师</div><div class="sub">排版 · 标题 · 导语</div></div>
+          <div class="end"><span class="time">昨天</span></div>
+        </div>
+        <div class="row">
+          <span class="av" style="background:#e3efe8;color:#2f6b4f">头<span class="ldot"></span></span>
+          <div class="rt"><div class="name">头条内容主笔</div><div class="sub">内容 · 写作 · 头条<span class="live">2 在跑</span></div></div>
+          <div class="end"><span class="time">昨天</span><span class="unread">3</span></div>
+        </div>
+        <div class="row">
+          <span class="av" style="background:#e8e5f5;color:#5b4b9e">头</span>
+          <div class="rt"><div class="name">头条事实编辑</div><div class="sub">事实核验 · 风格审校</div></div>
+          <div class="end"><span class="time">昨天</span></div>
+        </div>
+        <div class="sect"><b>全部</b><span class="count">33</span><span class="more">最近使用</span></div>
+        <div class="row">
+          <span class="av" style="background:#f3e4e4;color:#8a3f3f">头</span>
+          <div class="rt"><div class="name">头条标题配图</div><div class="sub">标题 · 封面 · 信息流</div></div>
+          <div class="end"><span class="time">昨天</span></div>
+        </div>
+        <div class="row">
+          <span class="av" style="background:#e4edf4;color:#2f5a7a">选</span>
+          <div class="rt"><div class="name">选题策划师</div><div class="sub">选题 · Brief · 排期</div></div>
+          <div class="end"><span class="time">周一</span></div>
+        </div>
+        <div class="row">
+          <span class="av" style="background:#e8e5f5;color:#5b4b9e">情</span>
+          <div class="rt"><div class="name">情报侦察员</div><div class="sub">研究 · 抓取 · 线索</div></div>
+          <div class="end"><span class="time">昨天</span></div>
+        </div>
+        <div class="row">
+          <span class="av" style="background:#f1efe8;color:#6b644c">I</span>
+          <div class="rt"><div class="name">Ivy</div><div class="sub">排版 · 英文 · 校对</div></div>
+          <div class="end"><span class="time">昨天</span></div>
+        </div>
+
+        </div>
+        <div class="pane" data-pane="groups">
+        
+        <div class="row grp">
+          <span class="gav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="9" cy="8" r="2.8"/><path d="M3.8 19v-1a4.2 4.2 0 0 1 4.2-4.2h2a4.2 4.2 0 0 1 4.2 4.2v1"/><circle cx="16.6" cy="9" r="2.2"/><path d="M15.6 14.2h.8a3.6 3.6 0 0 1 3.6 3.6v1"/></svg></span>
+          <div class="rt"><div class="name">abc</div><div class="sub">汇总已生成 · 2 位成员</div></div>
+          <div class="end"><span class="time">11-28</span></div>
+        </div>
+        <div class="row grp">
+          <span class="gav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="9" cy="8" r="2.8"/><path d="M3.8 19v-1a4.2 4.2 0 0 1 4.2-4.2h2a4.2 4.2 0 0 1 4.2 4.2v1"/><circle cx="16.6" cy="9" r="2.2"/><path d="M15.6 14.2h.8a3.6 3.6 0 0 1 3.6 3.6v1"/></svg></span>
+          <div class="rt"><div class="name">今日头条自媒体团队</div><div class="sub">群协作已收齐 · 2 件完成</div></div>
+          <div class="end"><span class="time">14:10</span><span class="unread">1</span></div>
+        </div>
+        <div class="row grp">
+          <span class="gav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="9" cy="8" r="2.8"/><path d="M3.8 19v-1a4.2 4.2 0 0 1 4.2-4.2h2a4.2 4.2 0 0 1 4.2 4.2v1"/><circle cx="16.6" cy="9" r="2.2"/><path d="M15.6 14.2h.8a3.6 3.6 0 0 1 3.6 3.6v1"/></svg></span>
+          <div class="rt"><div class="name">自媒体内容团队</div><div class="sub">3 件等你拍板</div></div>
+          <div class="end"><span class="time">11-26</span></div>
+        </div>
+        <div class="row grp">
+          <span class="gav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="9" cy="8" r="2.8"/><path d="M3.8 19v-1a4.2 4.2 0 0 1 4.2-4.2h2a4.2 4.2 0 0 1 4.2 4.2v1"/><circle cx="16.6" cy="9" r="2.2"/><path d="M15.6 14.2h.8a3.6 3.6 0 0 1 3.6 3.6v1"/></svg></span>
+          <div class="rt"><div class="name">自媒体内容团队（空）</div><div class="sub">还没有对话</div></div>
+          <div class="end"><span class="time">11-25</span></div>
+        </div>
+        <div class="row grp">
+          <span class="gav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="9" cy="8" r="2.8"/><path d="M3.8 19v-1a4.2 4.2 0 0 1 4.2-4.2h2a4.2 4.2 0 0 1 4.2 4.2v1"/><circle cx="16.6" cy="9" r="2.2"/><path d="M15.6 14.2h.8a3.6 3.6 0 0 1 3.6 3.6v1"/></svg></span>
+          <div class="rt"><div class="name">公众号·内容小组</div><div class="sub">排版清单已交付</div></div>
+          <div class="end"><span class="time">11-24</span></div>
+        </div></div>
+        </div>
+      <div class="list-foot">
+        <button class="create"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>新建 Bot</button>
+      </div>
+    </aside>
+
+    <div class="main">
+
+      <div class="body">
+        <div class="thread-wrap">
+          <div class="thread">
+            <div class="empty">
+              <div class="av-big" style="background:#efe6d8;color:#7a5a2e">B</div>
+              <h1>Bit Bot</h1>
+              <div class="sub">通用助手 · 本机运行 · DeepSeek</div>
+              <div class="lead">可以帮你写稿、查资料、跑群任务。直接说事，或者从下面挑一个开始。</div>
+              <div class="sugs">
+                <button class="sug"><div class="t">查一遍本周的重复选题</div><div class="d">拉 24 个选题，按事件合并，标出重复</div></button>
+                <button class="sug"><div class="t">把群里的汇总整理成简报</div><div class="d">按人拆结论，附产物，3 分钟出稿</div></button>
+                <button class="sug"><div class="t">建一个内容团队</div><div class="d">从模板拉 4 个角色，配好职责</div></button>
+                <button class="sug"><div class="t">配一个每天 8 点的选题任务</div><div class="d">定时跑，产物进「自动化」域</div></button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="composer-zone">
+        <div class="composer">
+          <div class="pill">
+            <div class="editor"><div class="input">给 Bit Bot 发消息…</div></div>
+            <div class="bar">
+              <button class="plus" title="附件 / 联网 / 语音"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
+              <button class="mode">DeepSeek <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></button>
+              <span class="spacer"></span>
+              <span class="tok">1.2k</span>
+              <button class="ic" title="语音输入"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+              <button class="send" title="发送"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 19.5V5"/><path d="M5.8 11.2 12 5l6.2 6.2"/></svg></button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="anno-layer" id="anno-layer"></div>
+  <div class="manage-wrap" id="manageWrap">
+    <div class="manage-scrim" data-close="manage"></div>
+    <div class="manage-sheet" role="dialog" aria-label="Bot 管理">
+      <div class="ms-head">
+        <div><h2>Bot 管理</h2><div class="stat">37 个 Bot · 31 个启用 · 4 个在跑 · 6 个停用</div></div>
+        <button class="x" data-close="manage" title="关闭">×</button>
+      </div>
+      <div class="ms-tools">
+        <div class="ms-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.6 15.6L21 21"/></svg>搜索 Bot、能力或标签 · ⌘K</div>
+        <div class="ms-tabs"><button class="ms-tab on">全部 37</button><button class="ms-tab">启用 31</button><button class="ms-tab">停用 6</button></div>
+      </div>
+      <div class="ms-table">
+        <div class="ms-thead"><span>Bot</span><span>能力</span><span>状态</span><span>最近</span><span>启用</span></div>
+        <div class="ms-row">
+          <div class="ms-bot"><span class="av" style="background:#efe6d8;color:#7a5a2e">B</span><div><div class="nm">Bit Bot</div><div class="rl">通用助手 · 本机</div></div></div>
+          <div class="ms-tags"><span class="ms-tag">对话</span><span class="ms-tag">调度</span><span class="ms-tag">产物</span></div>
+          <div class="ms-state run"><span class="d"></span>3 在跑</div><span class="ms-time">09:53</span><span class="ms-toggle on"></span>
+        </div>
+        <div class="ms-row">
+          <div class="ms-bot"><span class="av" style="background:#f6e2ea;color:#8e3f5f">公</span><div><div class="nm">公众号资深排版设计师</div><div class="rl">排版 · 标题 · 导语</div></div></div>
+          <div class="ms-tags"><span class="ms-tag">排版</span><span class="ms-tag">标题</span><span class="ms-tag">导语</span></div>
+          <div class="ms-state"><span class="d"></span>空闲</div><span class="ms-time">昨天</span><span class="ms-toggle on"></span>
+        </div>
+        <div class="ms-row">
+          <div class="ms-bot"><span class="av" style="background:#e3efe8;color:#2f6b4f">头</span><div><div class="nm">头条内容主笔</div><div class="rl">内容 · 写作 · 头条</div></div></div>
+          <div class="ms-tags"><span class="ms-tag">写作</span><span class="ms-tag">头条</span><span class="ms-tag">多平台</span></div>
+          <div class="ms-state run"><span class="d"></span>2 在跑</div><span class="ms-time">昨天</span><span class="ms-toggle on"></span>
+        </div>
+        <div class="ms-row">
+          <div class="ms-bot"><span class="av" style="background:#e8e5f5;color:#5b4b9e">头</span><div><div class="nm">头条事实编辑</div><div class="rl">事实核验 · 风格审校</div></div></div>
+          <div class="ms-tags"><span class="ms-tag">核验</span><span class="ms-tag">审校</span></div>
+          <div class="ms-state"><span class="d"></span>空闲</div><span class="ms-time">昨天</span><span class="ms-toggle on"></span>
+        </div>
+        <div class="ms-row">
+          <div class="ms-bot"><span class="av" style="background:#f3e4e4;color:#8a3f3f">头</span><div><div class="nm">头条标题配图</div><div class="rl">标题 · 封面 · 信息流</div></div></div>
+          <div class="ms-tags"><span class="ms-tag">标题</span><span class="ms-tag">封面</span></div>
+          <div class="ms-state off"><span class="d"></span>已停用</div><span class="ms-time">11-20</span><span class="ms-toggle"></span>
+        </div>
+        <div class="ms-row">
+          <div class="ms-bot"><span class="av" style="background:#e8e5f5;color:#5b4b9e">情</span><div><div class="nm">情报侦察员</div><div class="rl">研究 · 抓取 · 线索</div></div></div>
+          <div class="ms-tags"><span class="ms-tag">研究</span><span class="ms-tag">抓取</span></div>
+          <div class="ms-state run"><span class="d"></span>1 在跑</div><span class="ms-time">昨天</span><span class="ms-toggle on"></span>
+        </div>
+      </div>
+      <div class="ms-foot"><span class="note">已启用 31 / 停用 6 · 改动即时生效</span><button class="ms-btn">新建群组</button><button class="ms-btn">模板市场</button><button class="ms-btn primary">新建 Bot</button></div>
+    </div>
+  </div>
+
+  <!-- ================= 统一弹窗层 ================= -->
+  <div class="overlay-root" id="overlayRoot">
+
+    <!-- 设置 -->
+    <div class="ov" data-ov="settings">
+      <div class="ov-scrim" data-close="all"></div>
+      <div class="ov-sheet xl" role="dialog" aria-label="设置">
+        <div class="ov-head">
+          <div><h2>设置</h2><p>常规、电脑、凭证、用量、快捷键与更新 · 改动即时生效</p></div>
+          <button class="ov-x" data-close="all" title="关闭">×</button>
+        </div>
+        <div class="ov-body set">
+          <nav class="set-nav">
+            <button class="on" data-set="general"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="8" cy="17" r="2"/></svg>常规</button>
+            <button data-set="computer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>电脑与权限</button>
+            <button data-set="creds"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="8" cy="12" r="4"/><path d="M12 12h9M18 12v3M15 12v2"/></svg>模型与凭证</button>
+            <button data-set="usage"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 19V5M4 19h16M8 15v-4M12 15V8M16 15v-6"/></svg>用量与账单</button>
+            <button data-set="keys"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h2M11 10h2M15 10h2M19 10h1M7 14h10"/></svg>快捷键</button>
+            <button data-set="update"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M20 11a8 8 0 1 0-2.4 6"/><path d="M20 4.5V11h-6.5"/></svg>更新</button>
+            <div class="set-nav-foot">BitBot v0.0.20<br>本地工作区</div>
+          </nav>
+
+          <!-- 常规 -->
+          <div class="set-pane on" data-setpane="general">
+            <div class="set-sec">外观与交互</div>
+            <div class="set-row">
+              <div class="sl"><b>主题</b><span>跟随系统，或固定浅色 / 深色</span></div>
+              <div class="seg3"><button>跟随系统</button><button class="on">浅色</button><button>深色</button></div>
+            </div>
+            <div class="set-row">
+              <div class="sl"><b>界面密度</b><span>对话列表与消息间距</span></div>
+              <div class="seg3"><button class="on">舒适</button><button>紧凑</button></div>
+            </div>
+            <div class="set-row">
+              <div class="sl"><b>对象栏</b><span>切换对象时保持展开或自动收起</span></div>
+              <div class="sel">保持展开 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></div>
+            </div>
+            <div class="set-row">
+              <div class="sl"><b>动效</b><span>浮层、消息与运行状态的过渡</span></div>
+              <div class="seg3"><button class="on">完整</button><button>减少</button></div>
+            </div>
+
+            <div class="set-sec">语言与时间</div>
+            <div class="set-row">
+              <div class="sl"><b>界面语言</b><span>菜单和界面文案同步切换</span></div>
+              <select class="set-input mini"><option>简体中文</option><option>繁體中文</option><option>English</option></select>
+            </div>
+            <div class="set-row">
+              <div class="sl"><b>Bot 时区</b><span>定时任务按这个时区计算</span></div>
+              <select class="set-input mini"><option>Asia/Shanghai</option><option>Asia/Hong_Kong</option><option>UTC</option></select>
+            </div>
+
+            <div class="set-sec">高级</div>
+            <div class="set-row">
+              <div class="sl"><b>开发选项</b><span>调试面与工具面板；日常使用保持关闭</span></div>
+              <div class="seg3"><button>开</button><button class="on">关</button></div>
+            </div>
+
+            <div class="set-sec">会话行为</div>
+            <div class="set-row">
+              <div class="sl"><b>Enter 发送</b><span>关闭后用 ⌘↩ 发送</span></div>
+              <div class="seg3"><button class="on">开</button><button>关</button></div>
+            </div>
+            <div class="set-row">
+              <div class="sl"><b>退出群聊前确认</b><span>危险动作始终二次确认</span></div>
+              <div class="seg3"><button class="on">开</button><button>关</button></div>
+            </div>
+            <div class="set-row">
+              <div class="sl"><b>归档会话</b><span>超过以下时间不在列表常驻</span></div>
+              <div class="sel">30 天 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></div>
+            </div>
+
+            <div class="set-sec">账户与数据</div>
+            <div class="set-row">
+              <div class="sl"><b>本地 profile</b><span>账户、登录与隐私由账户侧统一管理</span></div>
+              <div class="set-actions"><input class="set-input mini" placeholder="配置名（如「个人」）"><button class="set-btn">保存</button><button class="set-btn ghost">登录</button><button class="set-btn ghost">退出</button></div>
+            </div>
+            <div class="set-row">
+              <div class="sl"><b>外发邮箱</b><span>定时任务外发时使用</span></div>
+              <div class="set-actions"><input class="set-input" placeholder="我的邮箱（定时任务外发用）" style="width:210px"><button class="set-btn">保存邮箱</button></div>
+            </div>
+            <div class="set-row">
+              <div class="sl"><b>隐私模式</b><span>训练数据默认不用于模型改进</span></div>
+              <span class="set-tag">由账户侧管理</span>
+            </div>
+            <div class="set-row">
+              <div class="sl"><b>数据迁移</b><span>从本机 Grok Bot 搬入 Bot、群与对话</span></div>
+              <div class="set-actions"><button class="set-btn">从 Grok 搬过来…</button></div>
+            </div>
+            <div class="set-note">迁移只读本机已安装的数据，不联网、不登录；搬入后仍可在「群组」里逐项确认。</div>
+          </div>
+
+          <!-- 电脑与权限 -->
+          <div class="set-pane" data-setpane="computer">
+            <div class="set-sec">远程与执行</div>
+            <div class="set-row">
+              <div class="sl"><b>移动端远程控制</b><span>配对手机后，在路上也能发消息、看任务</span></div>
+              <span class="set-tag">未配对</span>
+              <div class="set-actions"><button class="set-btn">打开配对面板</button></div>
+            </div>
+            <div class="set-row">
+              <div class="sl"><b>本地执行</b><span>总开关 · 管「执行命令」和「操作电脑」</span></div>
+              <div class="seg3"><button class="on">每次询问</button><button>总是允许</button><button>从不允许</button></div>
+            </div>
+
+            <div class="set-sec">单项规则</div>
+            <div class="set-rules">
+              <div class="set-rule"><span class="rn">执行命令</span><div class="seg3"><button class="on">跟随</button><button>自动允许</button><button>先询问</button></div></div>
+              <div class="set-rule"><span class="rn">操作电脑</span><div class="seg3"><button class="on">跟随</button><button>自动允许</button><button>先询问</button></div></div>
+            </div>
+            <div class="set-note">单项规则优先于总开关；「禁止」仍是硬闸，规则不会越过它。</div>
+
+            <div class="set-sec">其它动作的审批</div>
+            <div class="set-rules">
+              <div class="set-rule"><span class="rn">发送消息</span><div class="seg3"><button>跟随</button><button>自动允许</button><button class="on">先询问</button></div></div>
+              <div class="set-rule"><span class="rn">发送邮件</span><div class="seg3"><button>跟随</button><button>自动允许</button><button class="on">先询问</button></div></div>
+              <div class="set-rule"><span class="rn">发起购买</span><div class="seg3"><button>跟随</button><button>自动允许</button><button class="on">先询问</button></div></div>
+              <div class="set-rule"><span class="rn">调用工具</span><div class="seg3"><button class="on">跟随</button><button>自动允许</button><button>先询问</button></div></div>
+              <div class="set-rule"><span class="rn">委派任务</span><div class="seg3"><button class="on">跟随</button><button>自动允许</button><button>先询问</button></div></div>
+            </div>
+            <div class="set-note">发送、邮件、购买默认先问；工具与委派跟随总开关。更细的 pattern 规则只在存在时列出，不占位。</div>
+
+            <div class="set-sec">流量与云端</div>
+            <div class="set-row">
+              <div class="sl"><b>云端流量经本机路由</b><span>需要把 Bot 的云端请求接回这台电脑时打开</span></div>
+              <span class="set-tag">已关闭</span>
+              <div class="set-actions"><button class="set-btn">配置路由</button></div>
+            </div>
+            <div class="set-row">
+              <div class="sl"><b>Bot 的云端电脑</b><span>更新镜像不会丢任务；重置会清空云端桌面的临时文件</span></div>
+              <div class="set-actions"><button class="set-btn">更新云端电脑</button><button class="set-btn">重置云端电脑</button></div>
+            </div>
+            <div class="set-note faint">更新与重置都要二次确认；结果写在本页，不往对话里塞协议串。</div>
+          </div>
+
+          <!-- 模型与凭证 -->
+          <div class="set-pane" data-setpane="creds">
+            <div class="set-sec">当前生效连接</div>
+            <div class="set-card">
+              <div class="set-card-head">
+                <div class="set-conn"><span class="set-conn-dot"></span><b>DeepSeek</b><span>deepseek-chat · 官方端点</span></div>
+                <span class="set-tag ok">已连接</span>
+                <div class="set-actions" style="margin-left:auto"><button class="set-btn">换模型</button></div>
+              </div>
+              <div class="set-card-sub">密钥只保存在本机 .env.local，不改仓库、不随安装包分发。</div>
+            </div>
+
+            <div class="set-sec">会话默认</div>
+            <div class="set-row">
+              <div class="sl"><b>默认模型</b><span>新对话默认使用</span></div>
+              <select class="set-input mini"><option>DeepSeek V3.2</option><option>GPT-5.2</option><option>Qwen3 1.7B</option></select>
+            </div>
+            <div class="set-row">
+              <div class="sl"><b>备用模型</b><span>主模型不可用时自动切换</span></div>
+              <div class="sel">自动选择 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></div>
+            </div>
+            <div class="set-row">
+              <div class="sl"><b>运行位置</b><span>本机优先，失败再走云端</span></div>
+              <div class="seg3"><button class="on">本机优先</button><button>云端</button></div>
+            </div>
+
+            <div class="set-sec">本机大脑</div>
+            <div class="set-card">
+              <div class="set-row">
+                <div class="sl"><b>服务商</b><span>决定下面预填的端点和候选模型</span></div>
+                <select class="set-input mini"><option>DeepSeek（官方）</option><option>OpenRouter（聚合）</option><option>自定义 · OpenAI 兼容</option></select>
+              </div>
+              <div class="set-row">
+                <div class="sl"><b>模型</b><span>可直接填写自建端点接受的 model id</span></div>
+                <input class="set-input mono" value="deepseek-chat" style="width:180px">
+              </div>
+              <div class="set-row">
+                <div class="sl"><b>Base URL</b><span>留空走官方端点；企业网关在这里改</span></div>
+                <input class="set-input mono" value="https://api.deepseek.com/v1" style="width:230px">
+              </div>
+              <div class="set-row">
+                <div class="sl"><b>API Key</b><span>写入本机 .env.local，热加载</span></div>
+                <input class="set-input mono" value="sk-••••••••••••3f2a" style="width:180px">
+                <div class="set-actions"><button class="set-btn">更换</button></div>
+              </div>
+              <div class="set-row">
+                <div class="sl"><b>输出内容审核</b><span>模型输出前按本地词表拦截</span></div>
+                <div class="seg3"><button class="on">开</button><button>关</button></div>
+              </div>
+              <div class="set-actions" style="justify-content:flex-end;padding-top:8px"><span class="set-note" style="margin:0;margin-right:auto">上次校验：今天 16:18 · 连接正常</span><button class="set-btn primary">保存并测试</button></div>
+            </div>
+
+            <div class="set-sec">联网搜索</div>
+            <div class="set-card">
+              <div class="set-card-head"><div class="set-card-title">Tavily / Brave</div><span class="set-tag">未配置</span></div>
+              <div class="set-card-sub">没填 Key 时按普通对话处理，不假装查过。</div>
+              <div class="set-row">
+                <div class="sl"><b>搜索密钥</b><span>保存后下一轮联网搜索生效</span></div>
+                <input class="set-input mono" placeholder="tvly-… 或 Brave key" style="width:210px">
+                <div class="set-actions"><button class="set-btn">保存</button></div>
+              </div>
+            </div>
+
+            <div class="set-sec">消息渠道</div>
+            <div class="set-card">
+              <div class="set-row">
+                <div class="sl"><b>飞书</b><span>入站地址与加签密钥</span></div><span class="set-tag">未连接</span><button class="set-btn">去配置</button>
+              </div>
+              <div class="set-row">
+                <div class="sl"><b>企业微信</b><span>Webhook 与回调 Token</span></div><span class="set-tag">未配置</span><button class="set-btn">去配置</button>
+              </div>
+              <div class="set-row">
+                <div class="sl"><b>钉钉</b><span>群机器人 Webhook</span></div><span class="set-tag">未配置</span><button class="set-btn">去配置</button>
+              </div>
+              <div class="set-note">渠道凭证与「国内通信渠道」共用同一份配置；保存后热加载，不用重启。</div>
+            </div>
+          </div>
+
+          <!-- 用量与账单 -->
+          <div class="set-pane" data-setpane="usage">
+            <div class="set-sec">本周用量</div>
+            <div class="set-kpis">
+              <div class="set-kpi"><div class="k">请求</div><div class="v">136</div><div class="s">本周 W48</div></div>
+              <div class="set-kpi"><div class="k">Token</div><div class="v">766K</div><div class="s">输入 757.4K · 输出 8.9K</div></div>
+              <div class="set-kpi"><div class="k">模型</div><div class="v">1</div><div class="s">DeepSeek · deepseek-chat</div></div>
+            </div>
+            <div class="set-note">数字全部来自本机 <span class="mono">llm-usage.json</span>；无数据即空态，不估算费用。</div>
+
+            <div class="set-sec">按模型</div>
+            <table class="set-table">
+              <thead><tr><th>模型</th><th>请求</th><th>输入</th><th>输出</th></tr></thead>
+              <tbody><tr><td>DeepSeek · deepseek-chat</td><td>136</td><td>757,412</td><td>8,864</td></tr></tbody>
+            </table>
+
+            <div class="set-sec">账单</div>
+            <div class="set-row">
+              <div class="sl"><b>结算方式</b><span>本页只统计本机调用，费用由模型服务商结算</span></div>
+              <div class="set-actions"><button class="set-btn">刷新用量</button></div>
+            </div>
+            <div class="set-note faint">最后记录：2026-11-25 14:58 · 时区 Asia/Shanghai；跨设备调用不在本机统计内。</div>
+          </div>
+
+          <!-- 快捷键 -->
+          <div class="set-pane" data-setpane="keys">
+            <div class="set-sec">全局</div>
+            <table class="keys">
+              <tr><td>打开命令面板 / 全局搜索</td><td><span class="kbd">⌘K</span></td></tr>
+              <tr><td>新建对话</td><td><span class="kbd">⌘N</span></td></tr>
+              <tr><td>收起 / 展开对象栏</td><td><span class="kbd">⌘B</span></td></tr>
+              <tr><td>打开设置</td><td><span class="kbd">⌘,</span></td></tr>
+              <tr><td>快捷键说明</td><td><span class="kbd">⌘/</span></td></tr>
+              <tr><td>关闭浮层 / 取消</td><td><span class="kbd">Esc</span></td></tr>
+            </table>
+            <div class="set-sec">对话与输入</div>
+            <table class="keys">
+              <tr><td>发送消息</td><td><span class="kbd">⌘↩</span></td></tr>
+              <tr><td>上传附件</td><td><span class="kbd">⌘U</span></td></tr>
+              <tr><td>截图并送入对话</td><td><span class="kbd">⌘⇧4</span></td></tr>
+              <tr><td>导出当前会话</td><td><span class="kbd">⌘E</span></td></tr>
+              <tr><td>重命名当前会话</td><td><span class="kbd">⌘R</span></td></tr>
+            </table>
+            <div class="set-note">快捷键跟随系统键盘布局；冲突时以「更多 → 快捷键」页为准。</div>
+          </div>
+
+          <!-- 更新 -->
+          <div class="set-pane" data-setpane="update">
+            <div class="set-sec">当前版本</div>
+            <div class="set-card">
+              <div class="set-card-head">
+                <div><div class="set-card-title">BitBot v0.0.20</div><div class="set-card-sub">本地工作区 · macOS · 2026-11-28</div></div>
+                <span class="set-tag">未检查</span>
+              </div>
+              <div class="set-actions" style="margin-top:10px"><button class="set-btn primary">检查更新</button><button class="set-btn" disabled>重启并安装</button></div>
+              <div class="set-note">上次检查：尚未检查；有新版本时按钮才会启用。</div>
+            </div>
+
+            <div class="set-sec">更新源</div>
+            <div class="set-card">
+              <div class="set-card-title">自定义更新源</div>
+              <div class="set-card-sub">留空走默认源；企业内网 / 私有分发填自己的目录。</div>
+              <div class="set-row">
+                <div class="sl"><b>更新源 URL</b><span>目录下需要 latest.yml</span></div>
+                <input class="set-input mono" placeholder="https://…/latest.yml" style="width:230px">
+                <div class="set-actions"><button class="set-btn">保存</button><button class="set-btn primary">查更新</button></div>
+              </div>
+            </div>
+
+            <div class="set-note faint">企业分发可锁定更新源；锁定后「检查更新」只读该目录，不回落到公网。</div>
+          </div>
+        </div>
+        <div class="ov-foot"><span class="note">改动即时生效 · 仅作用于当前工作区</span><button class="b" data-reset="settings">恢复默认</button><button class="b primary" data-submit="settings">完成</button></div>
+      </div>
+    </div>
+
+    <!-- 新建 Bot：字段与产品 bot-edit-modal 的创建态一致（名称 / 职责 / 描述 / 模板） -->
+    <div class="ov" data-ov="newbot">
+      <div class="ov-scrim" data-close="all"></div>
+      <div class="ov-sheet m nb" role="dialog" aria-label="新建 Bot">
+        <div class="ov-head">
+          <div><h2>新建 Bot</h2><p>写清它负责什么、按什么方式做事；创建后可在「编辑资料」补头像与标签。</p></div>
+          <button class="ov-x" data-close="all" title="关闭">×</button>
+        </div>
+        <div class="ov-body form">
+          <div class="field"><label>名称</label><input class="inp" id="nbName" autocomplete="off" maxlength="40" placeholder="Name（如 Piper）"></div>
+          <div class="hint" style="margin-top:-6px">名称留空时会自动命名为「新 Bot」，之后也能改。</div>
+          <div class="field"><label>职责</label><input class="inp" id="nbJob" autocomplete="off" placeholder="职责（如「产品性能」）"></div>
+          <div class="field">
+            <div class="ng-head"><label>描述</label><span class="ng-count" id="nbDescCount">0 字</span></div>
+            <textarea class="inp ta-lg" id="nbDesc" rows="7" placeholder="描述（工作方式 / 工具 / 边界，例如「不得改动生产配置」）"></textarea>
+            <div class="hint" style="margin-top:5px">描述支持多行：工作方式 / 工具 / 输出格式 / 安全边界 / 审批要求。</div>
+          </div>
+          <div class="nb-sect-head"><label>模板</label><button class="txt-link" data-open="templates">模板市场 ›</button></div>
+          <div class="nb-tpl" id="nbTpl">
+            <button data-name="Ivy" data-job="销售外呼" data-desc="调研客户、整理联系人、按我的语气起草外联信息；草稿需经我批准，未经批准绝不发送。">Ivy · 销售外呼</button>
+            <button data-name="Sage" data-job="人才搜寻" data-desc="按岗位要求筛选候选人、保留原文链接、区分证据与推测；绝不直接联系候选人。">Sage · 人才搜寻</button>
+            <button data-name="Ad" data-job="广告投放" data-desc="规划并起草投放调整方案，明确预算上限，素材先送审；未经批准不上线、不改预算。">Ad · 广告投放</button>
+            <button data-name="Ledger" data-job="费用管理" data-desc="收集票据、按制度对账、整理待审批清单；未经明确批准不提交报销。">Ledger · 费用管理</button>
+            <button data-name="Repro" data-job="Bug 复现" data-desc="在 Bot 电脑的浏览器中复现问题、记录步骤与截图、输出复现说明；不改动生产配置。">Repro · Bug 复现</button>
+            <button data-name="Chief" data-job="幕僚长" data-desc="分诊收件箱与日程、按我的语气起草回复、每日简报标注待决策事项；未经批准不代发、不提交。">Chief · 幕僚长</button>
+          </div>
+        </div>
+        <div class="ov-foot">
+          <span class="note">⌘↩ 创建 · Esc 取消</span>
+          <button class="b" data-close="all">取消</button>
+          <button class="b primary" data-submit="newbot">创建</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 新建群组：只做产品现有的「群名 + 2–6 个已建 Bot」，不引入目标 / 值班 / 先开口 -->
+    <div class="ov" data-ov="newgroup">
+      <div class="ov-scrim" data-close="all"></div>
+      <div class="ov-sheet m ng" role="dialog" aria-label="新建群组">
+        <div class="ov-head">
+          <div><h2>新建群组</h2><p>从已建 Bot 里选 2–6 个；群名可留空，创建后出现在「群组」里。</p></div>
+          <button class="ov-x" data-close="all" title="关闭">×</button>
+        </div>
+        <div class="ov-body form">
+          <div class="field"><label>群名</label><input class="inp" id="ngName" maxlength="40" placeholder="群名（可留空自动命名）" value="品牌内容小组"></div>
+          <div class="hint" style="margin-top:-6px">留空时按日期自动命名，例如「群聊 11-28」。</div>
+          <div class="ng-head" style="margin-top:12px"><label>成员</label><span class="ng-count" id="ngCount">3 / 6</span></div>
+          <div class="ng-chips" id="ngChips"></div>
+          <div class="ng-search">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.6 15.6L21 21"/></svg>
+            <input id="ngSearch" placeholder="搜索 37 个 Bot" autocomplete="off">
+          </div>
+          <div class="ng-list" id="ngList"></div>
+          <div class="hint" style="margin-top:7px">至少 2 个、最多 6 个；建群后从群会话里指挥，不会自动派活。</div>
+        </div>
+        <div class="ov-foot">
+          <span class="note">⌘↩ 创建 · Esc 取消</span>
+          <button class="b" data-close="all">取消</button>
+          <button class="b primary" id="ngCreate" data-submit="newgroup">创建群组</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 模板市场：产品 GP-116 的右抽屉形态；目录来自 data/desktop/bot-templates.json 的真实 7 条 -->
+    <div class="ov auto" data-ov="automation">
+      <div class="ov-scrim" data-close="all"></div>
+      <div class="ov-sheet auto" role="dialog" aria-label="自动化">
+        <div class="ov-head">
+          <div><h2>自动化</h2><p><span data-auto-team>今日头条自媒体团队</span> · 定时任务只在这个群生效</p></div>
+          <button class="ov-x" data-close="all" title="关闭">×</button>
+        </div>
+        <div class="auto-tabs"><button class="auto-tab">成员</button><button class="auto-tab on">定时任务</button><button class="auto-tab">资料库</button></div>
+        <div class="auto-body">
+          <div class="auto-empty" id="autoEmpty">
+            <div class="auto-ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div>
+            <h3>这个群还没有定时任务</h3>
+            <p>定时任务按群保存。当前是「<span data-auto-team>今日头条自媒体团队</span>」，换群会换一套；没有排期时，指挥台的「值班」也是空的。</p>
+            <button class="b primary">＋ 添加定时任务</button>
+            <div class="auto-note">到点后先生成草稿；发送、购买、发布这些动作仍然要你确认。</div>
+          </div>
+          <div class="auto-routine" id="autoRoutine" hidden>
+            <div class="auto-routine-top"><b>每天 07:00</b><span class="auto-on">启用</span></div>
+            <div class="auto-routine-name">情报侦察员</div>
+            <div class="auto-routine-meta">下一次 11-29 07:00 · Asia/Shanghai</div>
+            <div class="auto-routine-prompt">指令：情报侦察员</div>
+            <div class="auto-routine-actions"><button class="b">暂停</button><button class="b">编辑</button></div>
+            <div class="auto-note">到点后先生成草稿；发送、购买、发布这些动作仍然要你确认。</div>
+          </div>
+          <div class="auto-sect"><b>最近运行</b><span id="autoRuns">0 次</span></div>
+          <div class="auto-last" id="autoLast">还没有运行记录</div>
+        </div>
+        <div class="auto-foot"><span>时区 Asia/Shanghai</span><span>按本机时间触发</span></div>
+      </div>
+    </div>
+
+    <div class="ov right" data-ov="templates">
+      <div class="ov-scrim" data-close="all"></div>
+      <div class="ov-sheet right" role="dialog" aria-label="模板市场 · Bot 模板">
+        <div class="ov-head">
+          <div><h2>模板市场 · Bot 模板</h2><p>选择一个模板即可快速创建 Bot；角色模板会先预填新建表单。</p></div>
+          <button class="ov-x" data-close="all" title="关闭">×</button>
+        </div>
+        <div class="mkt-body">
+          <div class="mkt-cat">自媒体<span></span>1 个团队</div>
+          <div class="mkt-grid">
+            <div class="mkt-card team" data-name="自媒体内容团队" data-job="选题 → 成稿 → 核验 → 复盘" data-desc="五个岗位一条流水线：情报侦察员找线索、选题策划师定角度、内容主笔写稿、事实编辑核验、数据复盘师复盘；任何外发、发布、点赞、私信都要你先批准。" data-kind="team">
+              <div class="mkt-top">
+                <span class="mkt-av" style="background:#e3efe8;color:#2f6b4f">自</span>
+                <div style="min-width:0"><div class="mkt-name">自媒体内容团队</div><div class="mkt-job">选题 → 成稿 → 核验 → 复盘</div></div>
+              </div>
+              <p class="mkt-desc">五个岗位一条流水线：情报侦察员找线索、选题策划师定角度、内容主笔写稿、事实编辑核验、数据复盘师复盘；任何外发、发布、点赞、私信都要你先批准。</p>
+              <div class="mkt-roles"><span>情报侦察员</span><span>选题策划师</span><span>内容主笔</span><span>事实编辑</span><span>数据复盘师</span></div>
+              <div class="mkt-meta">会一次建 5 个 Bot + 1 个群组；成员按固定顺序接棒</div>
+              <button class="mkt-use primary" data-tpl-use data-kind="team">创建团队</button>
+            </div>
+          </div>
+
+          <div class="mkt-cat">其他<span></span>6 个</div>
+          <div class="mkt-grid">
+            <div class="mkt-card" data-name="Ivy" data-job="销售外呼" data-desc="调研客户、整理联系人、按我的语气起草外联信息；草稿需经我批准，未经批准绝不发送。" data-kind="bot">
+              <div class="mkt-top"><span class="mkt-av" style="background:#efe6d8;color:#7a5a2e">I</span><div style="min-width:0"><div class="mkt-name">Ivy</div><div class="mkt-job">销售外呼</div></div></div>
+              <p class="mkt-desc">调研客户、整理联系人、按我的语气起草外联信息；草稿需经我批准，未经批准绝不发送。</p>
+              <button class="mkt-use" data-tpl-use data-kind="bot">创建</button>
+            </div>
+            <div class="mkt-card" data-name="Sage" data-job="人才搜寻" data-desc="按岗位要求筛选候选人、保留原文链接、区分证据与推测；绝不直接联系候选人。" data-kind="bot">
+              <div class="mkt-top"><span class="mkt-av" style="background:#e8e5f5;color:#5b4b9e">S</span><div style="min-width:0"><div class="mkt-name">Sage</div><div class="mkt-job">人才搜寻</div></div></div>
+              <p class="mkt-desc">按岗位要求筛选候选人、保留原文链接、区分证据与推测；绝不直接联系候选人。</p>
+              <button class="mkt-use" data-tpl-use data-kind="bot">创建</button>
+            </div>
+            <div class="mkt-card" data-name="Ad" data-job="广告投放" data-desc="规划并起草投放调整方案，明确预算上限，素材先送审；未经批准不上线、不改预算。" data-kind="bot">
+              <div class="mkt-top"><span class="mkt-av" style="background:#f6e2ea;color:#8e3f5f">A</span><div style="min-width:0"><div class="mkt-name">Ad</div><div class="mkt-job">广告投放</div></div></div>
+              <p class="mkt-desc">规划并起草投放调整方案，明确预算上限，素材先送审；未经批准不上线、不改预算。</p>
+              <button class="mkt-use" data-tpl-use data-kind="bot">创建</button>
+            </div>
+            <div class="mkt-card" data-name="Ledger" data-job="费用管理" data-desc="收集票据、按制度对账、整理待审批清单；未经明确批准不提交报销。" data-kind="bot">
+              <div class="mkt-top"><span class="mkt-av" style="background:#e4edf4;color:#2f5a7a">L</span><div style="min-width:0"><div class="mkt-name">Ledger</div><div class="mkt-job">费用管理</div></div></div>
+              <p class="mkt-desc">收集票据、按制度对账、整理待审批清单；未经明确批准不提交报销。</p>
+              <button class="mkt-use" data-tpl-use data-kind="bot">创建</button>
+            </div>
+            <div class="mkt-card" data-name="Repro" data-job="Bug 复现" data-desc="在 Bot 电脑的浏览器中复现问题、记录步骤与截图、输出复现说明；不改动生产配置。" data-kind="bot">
+              <div class="mkt-top"><span class="mkt-av" style="background:#e3efe8;color:#2f6b4f">R</span><div style="min-width:0"><div class="mkt-name">Repro</div><div class="mkt-job">Bug 复现</div></div></div>
+              <p class="mkt-desc">在 Bot 电脑的浏览器中复现问题、记录步骤与截图、输出复现说明；不改动生产配置。</p>
+              <button class="mkt-use" data-tpl-use data-kind="bot">创建</button>
+            </div>
+            <div class="mkt-card" data-name="Chief" data-job="幕僚长" data-desc="分诊收件箱与日程、按我的语气起草回复、每日简报标注待决策事项；未经批准不代发、不提交。" data-kind="bot">
+              <div class="mkt-top"><span class="mkt-av" style="background:#f1e9e1;color:#6d513a">C</span><div style="min-width:0"><div class="mkt-name">Chief</div><div class="mkt-job">幕僚长</div></div></div>
+              <p class="mkt-desc">分诊收件箱与日程、按我的语气起草回复、每日简报标注待决策事项；未经批准不代发、不提交。</p>
+              <button class="mkt-use" data-tpl-use data-kind="bot">创建</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 命令面板 -->
+    <div class="ov palette" data-ov="palette">
+      <div class="ov-scrim" data-close="all"></div>
+      <div class="ov-sheet palette" role="dialog" aria-label="命令面板">
+        <div class="pal-input">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.6 15.6L21 21"/></svg>
+          <input id="palInput" placeholder="搜索 Bot、群组、消息或执行命令…">
+          <span class="esc">esc</span>
+        </div>
+        <div class="pal-body">
+          <div class="pal-label">对象</div>
+          <button class="pal-row on" data-pal="dm"><span class="av" style="background:#efe6d8;color:#7a5a2e">B</span><div><div class="nm">Bit Bot</div><div class="mt">通用助手 · DeepSeek · 本机运行</div></div><span class="rt">↵</span></button>
+          <button class="pal-row" data-pal="room"><span class="av" style="background:var(--surface-2);color:var(--muted)">群</span><div><div class="nm">今日头条自媒体团队</div><div class="mt">6 位成员 · 2 件已完成</div></div><span class="rt">↵</span></button>
+          <button class="pal-row" data-pal="dm"><span class="av" style="background:#e3efe8;color:#2f6b4f">头</span><div><div class="nm">头条内容主笔</div><div class="mt">内容 · 写作 · 头条</div></div><span class="rt">↵</span></button>
+          <div class="pal-label">命令</div>
+          <button class="pal-row" data-pal="newbot"><span class="cmd">＋</span><div><div class="nm">新建 Bot</div><div class="mt">创建一个新的 agent</div></div><span class="rt">表单</span></button>
+          <button class="pal-row" data-pal="settings"><span class="cmd">⚙</span><div><div class="nm">打开设置</div><div class="mt">常规、电脑、凭证、用量、快捷键与更新</div></div><span class="rt">⌘,</span></button>
+          <button class="pal-row" data-pal="theme"><span class="cmd">◐</span><div><div class="nm">切换深色</div><div class="mt">当前：浅色</div></div><span class="rt">主题</span></button>
+          <button class="pal-row" data-pal="export"><span class="cmd">↗</span><div><div class="nm">导出当前会话</div><div class="mt">Markdown · 含产物索引</div></div><span class="rt">⌘E</span></button>
+        </div>
+        <div class="pal-foot"><span>↑↓ 选择</span><span>↵ 打开</span><span class="sp"></span><span>esc 关闭</span></div>
+      </div>
+    </div>
+
+    <!-- 退出群聊确认 -->
+    <div class="ov" data-ov="confirm">
+      <div class="ov-scrim" data-close="all"></div>
+      <div class="ov-sheet s" role="dialog" aria-label="退出群聊">
+        <button class="ov-x cf-x" data-close="all" title="关闭">×</button>
+        <div class="cf">
+          <div class="cf-ic" id="cfIcon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M10 5H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h4"/><path d="M14 8l4 4-4 4"/><path d="M8 12h10"/></svg></div>
+          <div><h3 id="cfTitle">退出「今日头条自媒体团队」？</h3><p id="cfBody">退出后不再接收该群消息；已生成的产物仍保留在「产物」里，群任务也不会再派给你。</p></div>
+        </div>
+        <div class="ov-foot"><span class="note" id="cfNote">此操作可以再次加入恢复</span><button class="b" data-close="all">取消</button><button class="b danger" id="cfBtn" data-submit="leave">退出群聊</button></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 锚定浮层 ================= -->
+  <div class="pop-root" id="popRoot">
+    <div class="pop more" data-pop="more">
+      <div class="pop-head" id="moreTitle">当前会话 · <b style="color:var(--ink-2)">Bit Bot</b></div>
+      <button class="pop-row"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 20h4l10-10-4-4L4 16v4z"/></svg>重命名会话<span class="k">⌘R</span></button>
+      <button class="pop-row"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 3v12"/><path d="M7 8l5-5 5 5"/><path d="M5 15v4h14v-4"/></svg>导出 Markdown<span class="k">⌘E</span></button>
+      <button class="pop-row"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="4" y="5" width="16" height="4" rx="1"/><path d="M6 9v10h12V9"/><path d="M10 13h4"/></svg>归档会话</button>
+      <div class="pop-sep"></div>
+      <button class="pop-row" data-open="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8"/></svg>设置<span class="k">⌘,</span></button>
+      <button class="pop-row" data-settings="keys"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="6" width="18" height="11" rx="2"/><path d="M7 20h10"/></svg>快捷键<span class="k">⌘/</span></button>
+      <div class="pop-sep"></div>
+      <button class="pop-row danger" data-del="session"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16"/><path d="M9 7V5h6v2"/><path d="M6 7l1 14h10l1-14"/></svg>删除会话</button>
+      <div class="pop-foot">仅影响当前会话 · 不会删除产物</div>
+    </div>
+
+    <div class="pop account" data-pop="account">
+      <div class="acc-head"><span class="av">我</span><div><b>本地工作区</b><span>37 Bot · 5 群 · 本机</span></div></div>
+      <div class="pop-sep"></div>
+      <button class="pop-row" data-account="history"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>会话历史<span class="k">37</span></button>
+      <button class="pop-row" data-account="archive"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="4" y="5" width="16" height="4" rx="1"/><path d="M6 9v10h12V9"/></svg>已归档<span class="k">12</span></button>
+      <button class="pop-row" data-open="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8"/></svg>设置<span class="k">⌘,</span></button>
+      <button class="pop-row" data-account="update"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 3v12"/><path d="M7 8l5-5 5 5"/></svg>检查更新</button>
+      <div class="pop-foot">v0.0.20 · Asia/Shanghai</div>
+    </div>
+
+    <div class="pop attach" data-pop="attach">
+      <button class="pop-row" data-attach="file"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 16V4"/><path d="M7 9l5-5 5 5"/><path d="M5 15v4h14v-4"/></svg>上传文件<span class="k">⌘U</span></button>
+      <button class="pop-row" data-attach="shot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 8h4l2-2h4l2 2h4v11H4z"/><circle cx="12" cy="13" r="3"/></svg>截图<span class="k">⌘⇧4</span></button>
+      <button class="pop-row" data-attach="voice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>语音输入</button>
+      <div class="pop-sep"></div>
+      <button class="pop-row"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>联网搜索<span class="mini-toggle on"></span></button>
+      <div class="pop-foot">附件会加入当前消息，不单独计费</div>
+    </div>
+
+    <div class="pop model" data-pop="model">
+      <div class="pop-head">模型</div>
+      <button class="pop-row model-row on" data-model="DeepSeek V3.2"><span class="rd on">✓</span>DeepSeek V3.2<span class="k">默认 · 本机</span></button>
+      <button class="pop-row model-row" data-model="GPT-5.2"><span class="rd"></span>GPT-5.2<span class="k">云端</span></button>
+      <button class="pop-row model-row" data-model="Qwen3 1.7B"><span class="rd"></span>Qwen3 1.7B<span class="k">本地 · 离线</span></button>
+      <div class="pop-sep"></div>
+      <button class="pop-row" data-open="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8"/></svg>管理模型与密钥<span class="k">⌘,</span></button>
+      <div class="pop-foot">切换只影响下一条消息</div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"><span class="ti">✓</span><span id="toastText"></span></div>
+
+</div><!-- /app -->
+</div>
+<script src="surface.js"></script>
+</body>
+</html>

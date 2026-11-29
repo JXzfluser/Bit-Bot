@@ -17,14 +17,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.MoreVert
@@ -42,17 +43,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
 import com.bitbot.host.EventStreamMessages
+import com.bitbot.host.R
 
 /**
  * 首屏外壳（顶栏 + 内容 + 输入区）与各组件。
@@ -62,33 +66,18 @@ import com.bitbot.host.EventStreamMessages
  * UI 因此不可验证 —— 这正是「说改了但没人能证明」的来源。
  */
 
-/** 品牌标：一颗四角星，纯 Canvas 画，不引外部图片资源。 */
+/** 品牌标：直接复用桌面版 1024 图标（黑底圆角方 + 白气泡 + 蓝点），不再自造四角星。 */
 @Composable
 fun BitBotMark(
   size: androidx.compose.ui.unit.Dp,
   modifier: Modifier = Modifier,
-  tint: Color = MaterialTheme.colorScheme.primary,
 ) {
-  Box(
+  Image(
+    painter = painterResource(R.drawable.ic_bitbot_mark),
+    contentDescription = "Bit Bot",
     modifier = modifier.size(size),
-    contentAlignment = Alignment.Center,
-  ) {
-    Canvas(modifier = Modifier.size(size)) {
-      val cx = this.size.width / 2f
-      val cy = this.size.height / 2f
-      val outer = this.size.minDimension / 2f
-      val inner = outer * 0.34f
-      val path = Path()
-      // 四角星：上下左右四个外尖 + 四个内收点
-      path.moveTo(cx, cy - outer)
-      path.quadraticBezierTo(cx + inner, cy - inner, cx + outer, cy)
-      path.quadraticBezierTo(cx + inner, cy + inner, cx, cy + outer)
-      path.quadraticBezierTo(cx - inner, cy + inner, cx - outer, cy)
-      path.quadraticBezierTo(cx - inner, cy - inner, cx, cy - outer)
-      path.close()
-      drawPath(path, color = tint)
-    }
-  }
+    contentScale = ContentScale.Fit,
+  )
 }
 
 /** 字标：标 + Bit Bot。顶栏和空屏共用同一颗标，视觉上才是一个产品。 */
@@ -187,7 +176,47 @@ fun AppTopBar(
   transportLabel: String? = null,
   linkLabel: String? = null,
   dotTone: String? = null,
+  onOpenWorkspace: (() -> Unit)? = null,
+  workspaceLabel: String? = null,
+  onBackToWorkspace: (() -> Unit)? = null,
 ) {
+  if (!workspaceLabel.isNullOrBlank()) {
+    Row(
+      Modifier.fillMaxWidth().padding(horizontal = BitBotSpace.sm, vertical = BitBotSpace.xs),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      IconButton(onClick = { onBackToWorkspace?.invoke() }) {
+        Icon(Icons.Filled.ArrowBack, contentDescription = "回到工作区")
+      }
+      BotAvatar(workspaceLabel, 34)
+      Spacer(Modifier.width(BitBotSpace.sm))
+      Column(Modifier.weight(1f)) {
+        Text(
+          workspaceLabel,
+          style = MaterialTheme.typography.titleMedium,
+          maxLines = 1,
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          StatusDot(dotTone ?: if (paired) "active" else "idle")
+          Spacer(Modifier.width(6.dp))
+          Text(
+            linkLabel ?: (if (paired) "桌面在线" else "还没连接"),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+          )
+        }
+      }
+      IconButton(onClick = onOpenMenu) {
+        Icon(
+          Icons.Filled.MoreVert,
+          contentDescription = "更多",
+          tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
+    }
+    return
+  }
   Row(
     Modifier
       .fillMaxWidth()
@@ -206,6 +235,17 @@ fun AppTopBar(
       dotTone = dotTone,
     )
     Spacer(Modifier.weight(1f))
+    // 手机连上以后，顶栏要有一个「桌面工作区」入口；否则用户只能看到一个聊天框，
+    // 会以为桌面的 Bot 根本没共享过来。
+    if (paired && onOpenWorkspace != null) {
+      TextButton(onClick = onOpenWorkspace) {
+        Text(
+          workspaceLabel?.takeIf { it.isNotBlank() }?.let { "桌面 · $it" } ?: "桌面",
+          style = MaterialTheme.typography.labelMedium,
+          maxLines = 1,
+        )
+      }
+    }
     IconButton(onClick = onOpenMenu) {
       Icon(
         Icons.Filled.MoreVert,
@@ -220,8 +260,10 @@ fun AppTopBar(
 @Composable
 fun EmptyHero(
   paired: Boolean,
+  activeBotName: String? = null,
   onConnect: () -> Unit,
   onOpenCredentials: () -> Unit,
+  onOpenWorkspace: (() -> Unit)? = null,
   suggestions: List<String>,
   onPickSuggestion: (String) -> Unit,
 ) {
@@ -252,9 +294,25 @@ fun EmptyHero(
       TextButton(onClick = onOpenCredentials) {
         Text("手动填配对地址", style = MaterialTheme.typography.labelMedium)
       }
+    } else if (activeBotName.isNullOrBlank()) {
+      Text(
+        "先选一个桌面 Bot",
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+      Spacer(Modifier.height(BitBotSpace.sm))
+      Text(
+        "手机不另造 Bot。工作区里列的是这台桌面上真实存在的人和群。",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+      Spacer(Modifier.height(BitBotSpace.lg))
+      if (onOpenWorkspace != null) {
+        PrimaryPillButton(text = "打开工作区", onClick = onOpenWorkspace, fillWidth = true)
+      }
     } else {
       Text(
-        "已经连上了，说一句试试",
+        "和 $activeBotName 说一句",
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
@@ -339,9 +397,17 @@ fun ChatListView(
   fallbackMessage: String? = null,
 ) {
   val listState = rememberLazyListState()
-  androidx.compose.runtime.LaunchedEffect(lines.size, busy, progressLines.size) {
+  androidx.compose.runtime.LaunchedEffect(
+    lines.size,
+    busy,
+    progressLines.size,
+    lines.lastOrNull()?.text?.length,
+  ) {
     val target = if (busy) lines.size else lines.size - 1
-    if (target >= 0 && lines.isNotEmpty()) listState.animateScrollToItem(target.coerceAtMost(lines.size - 1))
+    if (target >= 0 && lines.isNotEmpty()) {
+      // 流式回信时每来一段都跟到底；用 scrollTo 而不是 animate，避免动画被下一段打断。
+      listState.scrollToItem(target.coerceAtMost(lines.size - 1))
+    }
   }
   LazyColumn(
     state = listState,
@@ -352,7 +418,22 @@ fun ChatListView(
     ),
     verticalArrangement = Arrangement.spacedBy(BitBotSpace.lg),
   ) {
-    items(lines) { line -> ChatRow(line) }
+    itemsIndexed(lines) { index, line ->
+      Column(Modifier.fillMaxWidth()) {
+        val day = chatDayLabel(line.at)
+        val prevDay = if (index > 0) chatDayLabel(lines[index - 1].at) else ""
+        if (day.isNotBlank() && (index == 0 || day != prevDay)) {
+          Text(
+            day,
+            Modifier.fillMaxWidth().padding(vertical = BitBotSpace.xs),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 11.sp,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+          )
+        }
+        ChatRow(line)
+      }
+    }
     if (busy) {
       // A1-4: 显示实时进度行
       if (progressLines.isNotEmpty()) {
@@ -376,20 +457,31 @@ fun ChatListView(
 private fun ChatRow(line: ChatLine) {
   val scheme = MaterialTheme.colorScheme
   val extras = LocalBitBotExtras.current
+  val clock = roomMessageTime(line.at)
   if (line.role == "user") {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-      Text(
-        line.text,
-        style = MaterialTheme.typography.bodyLarge,
-        color = extras.onUserBubble,
-        modifier =
-          Modifier
-            // 86% 上限：窄屏不会顶到边，宽屏不会出现一整行只有一句话贴在右边。
-            .fillMaxWidth(0.86f)
-            .clip(RoundedCornerShape(BitBotRadius.bubble))
-            .background(extras.userBubble)
-            .padding(horizontal = BitBotSpace.md, vertical = BitBotSpace.sm + 2.dp),
-      )
+      Column(horizontalAlignment = Alignment.End) {
+        Text(
+          line.text,
+          style = MaterialTheme.typography.bodyLarge,
+          color = extras.onUserBubble,
+          modifier =
+            Modifier
+              // 86% 上限：窄屏不会顶到边，宽屏不会出现一整行只有一句话贴在右边。
+              .fillMaxWidth(0.86f)
+              .clip(RoundedCornerShape(BitBotRadius.bubble))
+              .background(extras.userBubble)
+              .padding(horizontal = BitBotSpace.md, vertical = BitBotSpace.sm + 2.dp),
+        )
+        if (clock.isNotBlank()) {
+          Text(
+            clock,
+            Modifier.padding(top = 3.dp),
+            color = scheme.onSurfaceVariant,
+            fontSize = 9.sp,
+          )
+        }
+      }
     }
   } else {
     Column(Modifier.widthIn(max = 640.dp)) {
@@ -421,6 +513,14 @@ private fun ChatRow(line: ChatLine) {
                 .padding(BitBotSpace.md),
           )
         }
+      }
+      if (clock.isNotBlank()) {
+        Text(
+          clock,
+          Modifier.padding(top = 3.dp),
+          color = scheme.onSurfaceVariant,
+          fontSize = 9.sp,
+        )
       }
     }
   }
@@ -538,6 +638,7 @@ fun ComposerBar(
   onValueChange: (String) -> Unit,
   onSend: () -> Unit,
   enabled: Boolean,
+  hint: String = "给 Bit Bot 发消息…",
 ) {
   val scheme = MaterialTheme.colorScheme
   Row(
@@ -552,7 +653,7 @@ fun ComposerBar(
       value = value,
       onValueChange = onValueChange,
       enabled = enabled,
-      placeholder = { Text("给 Bit Bot 发消息…", style = MaterialTheme.typography.bodyLarge) },
+      placeholder = { Text(hint, style = MaterialTheme.typography.bodyLarge) },
       textStyle = MaterialTheme.typography.bodyLarge,
       maxLines = 5,
       shape = RoundedCornerShape(BitBotRadius.field),

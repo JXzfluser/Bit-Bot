@@ -23,12 +23,16 @@
     /* P1 批 1:桶从「只计数」变成**可点的 tab** ⇒ 渲染层多一个状态:当前选中哪个桶。
        默认落在「在跑」—— 一级信息(要你拍板)由 #cmd-active 单独占首屏,
        二级信息(正在跑的事)才轮到 tab。 */
-    var CMD_STATE = { tasks: [], selected: null, note: "", duty: {}, records: [],
+    var CMD_STATE = { tasks: [], selected: null, note: "", duty: {}, records: [], rooms: [],
       /* 默认桶：**「在跑」**（批次 11 想过改成 needs_you ⇒ 又撤回）。
          像素门 TA-06 结尾「回到默认桶(在跑)」就钉住了这个默认。
          「在跑常常是空的」是真的 —— 但那是**数据状态**，不是 UI 该替用户决定的；
          解决办法是空态说人话（见 cmdEmptyFor），不是偷偷换默认视图。 */
-      tab: "working", activeExpanded: false,
+      tab: "working", tabTouched: false, openedAt: 0, activeExpanded: false,
+      /* 在指挥台里点左侧群 = **换团队**，不是跳去聊天。
+         存一个 pin：刷新时优先用它，否则 cmdRefresh 会按 composerRoom 又弹回
+         原来的群（进指挥台时 composerRoom 已被清空）。关掉指挥台就解除。 */
+      pinScopeId: "",
       /* 【批次 12】指挥台的作用域 = **你当前所在的那个会话**。
          kind: "room"（在群里）/ "dm"（在跟某个 Bot 单聊）/ "none"（没有会话）。
          ⇒ 换群就换一套成员、换一批任务 —— 这是「不同群指挥台成员不一样」的落点。 */
@@ -114,39 +118,124 @@
     function cmdRenderDuty(byRoom) {
       var host = document.getElementById("cmd-duty-list");
       if (!host) return;
-      var rows = [];
-      var scD = CMD_STATE.scope || { kind: "none" };
+      var rooms = CMD_STATE.rooms || [];
+      var byId = {};
+      for (var ri = 0; ri < rooms.length; ri++) {
+        if (rooms[ri] && rooms[ri].id) byId[String(rooms[ri].id)] = rooms[ri];
+      }
+      /* 2026-11-29：自动化已经并进指挥台，**不能再只看当前群**。
+         用户要的是「一屏看到所有定时任务，再选一个群去配置」。
+         这里按群分组；一行都不藏，别的群的任务也照实列出来。 */
+      var groups = [];
+      var groupById = {};
+      var total = 0;
+      function ensureGroup(roomId) {
+        var rid = String(roomId || "");
+        if (!groupById[rid]) {
+          var rm = byId[rid] || {};
+          groupById[rid] = {
+            id: rid,
+            title: String(rm.title || rid || "—"),
+            rows: [],
+          };
+          groups.push(groupById[rid]);
+        }
+        return groupById[rid];
+      }
+      for (var rj = 0; rj < rooms.length; rj++) {
+        var rid2 = String((rooms[rj] && rooms[rj].id) || "");
+        if (!rid2) continue;
+        var list2 = byRoom[rid2] || [];
+        for (var i2 = 0; i2 < list2.length; i2++) {
+          var rr = list2[i2] || {};
+          if (rr.archived === true) continue;
+          ensureGroup(rid2).rows.push(rr);
+          total += 1;
+        }
+      }
+      /* byRoom 里可能有 rooms.list 没读到的房（例如刚删/刚建）；也照实画出来。 */
       for (var roomId in byRoom) {
         if (!Object.prototype.hasOwnProperty.call(byRoom, roomId)) continue;
-        /* 【批次 12】值班只显示**当前群**的排班（值班本来就是逐房的）。 */
-        if (scD.kind === "room" && String(roomId) !== scD.id) continue;
-        var list = byRoom[roomId] || [];
-        for (var i = 0; i < list.length; i++) {
-          var r = list[i] || {};
-          if (r.archived === true) continue;
-          rows.push({ room_id: roomId, r: r });
+        if (groupById[String(roomId)]) continue;
+        var list3 = byRoom[roomId] || [];
+        for (var i3 = 0; i3 < list3.length; i3++) {
+          var rr3 = list3[i3] || {};
+          if (rr3.archived === true) continue;
+          ensureGroup(roomId).rows.push(rr3);
+          total += 1;
         }
       }
       var cnt = document.getElementById("cmd-duty-count");
-      if (cnt) cnt.textContent = String(rows.length);
-      if (!rows.length) {
-        host.innerHTML = '<div class="frame-box" data-i18n="cmdDutyEmpty">' + cmdEsc(cmdT("cmdDutyEmpty")) + "</div>";
-        return;
+      if (cnt) cnt.textContent = String(total);
+
+      /* 当前团队有几条，和「全部」分开说。
+         以前总览卡的「自动化 1」其实是全局数，用户在当前团队点「去配置」
+         却进了一个空排程页 —— 数字和落点对不上。 */
+      var sc = CMD_STATE.scope || {};
+      var scId = String(sc.id || "");
+      var scopeRows = total;
+      if (sc.kind === "room" && scId) {
+        scopeRows = 0;
+        var scList = byRoom[scId] || [];
+        for (var si = 0; si < scList.length; si++) {
+          if (!scList[si] || scList[si].archived === true) continue;
+          scopeRows += 1;
+        }
       }
-      var html = "";
-      for (var j = 0; j < rows.length; j++) {
-        var row = rows[j];
-        var r2 = row.r;
-        var meta = "";
-        if (r2.next_due_label) meta = cmdT("cmdDutyNext") + " " + r2.next_due_label;
-        else if (r2.once_done && r2.last_fired_label) meta = cmdT("cmdDutyDone") + " " + r2.last_fired_label;
-        else if (r2.once_done) meta = cmdT("cmdDutyDone") + " " + cmdT("cmdDutyUnknownTime");
-        else meta = cmdT("cmdDutyNever");
-        html += '<div class="frame-box cmd-duty-row">' +
-          '<div class="cmd-line">' + cmdEsc(String(r2.prompt || r2.id || "").slice(0, 120)) + "</div>" +
-          '<div class="cmd-sub">' + cmdEsc(meta) +
-          (r2.enabled === false ? " · " + cmdT("cmdDutyOff") : "") +
-          (r2.cron ? " · " + cmdEsc(r2.cron) : "") + "</div></div>";
+      CMD_STATE.dutyScopeCount = scopeRows;
+      CMD_STATE.dutyTotal = total;
+
+      /* 当前团队排最前；归档群排最后。其余保持 rooms 的顺序。 */
+      groups.sort(function (a, b) {
+        var aScope = a.id === scId ? 0 : 1;
+        var bScope = b.id === scId ? 0 : 1;
+        if (aScope !== bScope) return aScope - bScope;
+        var aArch = /^\s*归档/.test(String(a.title || "")) ? 1 : 0;
+        var bArch = /^\s*归档/.test(String(b.title || "")) ? 1 : 0;
+        if (aArch !== bArch) return aArch - bArch;
+        return 0;
+      });
+
+      var scopeLine = scId
+        ? cmdTp("cmdDutyScope", { s: String(scopeRows), t: String(total) })
+        : cmdTp("cmdDutyTotal", { t: String(total) });
+      var html = '<div class="cmd-duty-scope">' + cmdEsc(scopeLine) + "</div>";
+      if (!total) {
+        html += '<div class="frame-box cmd-duty-empty">' + cmdEsc(cmdT("cmdDutyEmpty")) + "</div>";
+      }
+      for (var gi = 0; gi < groups.length; gi++) {
+        var g = groups[gi];
+        if (!g.rows.length) continue;
+        var arch = /^\s*归档/.test(String(g.title || ""));
+        html += '<div class="cmd-duty-group' + (arch ? " is-archived" : "") + '">' +
+          '<div class="cmd-duty-group-head">' +
+          '<span class="cmd-duty-group-name">' + cmdEsc(g.title) + '</span>' +
+          (arch ? '<span class="cmd-duty-arch-badge">' + cmdEsc(cmdT("cmdArchivedBadge")) + "</span>" : "") +
+          (g.id ? '<button type="button" class="cmd-duty-config-btn" data-cmd-room-routines="' + cmdEsc(g.id) + '">' + cmdEsc(cmdT("cmdDutyConfig")) + '</button>' : '') +
+          '</div>';
+        for (var j = 0; j < g.rows.length; j++) {
+          var r2 = g.rows[j];
+          var meta = "";
+          if (r2.next_due_label) meta = cmdT("cmdDutyNext") + " " + r2.next_due_label;
+          else if (r2.once_done && r2.last_fired_label) meta = cmdT("cmdDutyDone") + " " + r2.last_fired_label;
+          else if (r2.once_done) meta = cmdT("cmdDutyDone") + " " + cmdT("cmdDutyUnknownTime");
+          else meta = cmdT("cmdDutyNever");
+          html += '<div class="frame-box cmd-duty-row">' +
+            '<div class="cmd-line">' + cmdEsc(String(r2.prompt || r2.id || "").slice(0, 120)) + "</div>" +
+            '<div class="cmd-sub">' + cmdEsc(meta) +
+            (r2.enabled === false ? " · " + cmdT("cmdDutyOff") : "") +
+            (r2.cron ? " · " + cmdEsc(r2.cron) : "") + "</div></div>";
+        }
+        html += "</div>";
+      }
+
+      /* 不再用一个和上方分组无关的「选群 → 去配置」。
+         这里只留一个明确动作：管理**当前团队**的定时任务；
+         别的团队由各自分组头上的「管理」进入。 */
+      if (sc.kind === "room" && scId) {
+        html += '<div class="cmd-duty-config">' +
+          '<button type="button" class="cmd-duty-config-go" data-cmd-room-routines="' + cmdEsc(scId) + '">' +
+          cmdEsc(cmdT("cmdDutyGoConfig")) + "</button></div>";
       }
       host.innerHTML = html;
     }
@@ -181,6 +270,12 @@
       });
       var cnt = document.getElementById("cmd-done-count");
       if (cnt) cnt.textContent = String(list.length);
+      var fold = host.closest ? host.closest("details") : null;
+      if (fold) {
+        fold.hidden = !list.length;
+        /* 已完少于 4 条就直接展开当「最近交付」看；多了先折叠，别把首屏撑长。 */
+        fold.open = list.length > 0 && list.length <= 3;
+      }
       if (!list.length) {
         host.innerHTML = '<div class="frame-box" data-i18n="cmdReviewEmpty">' + cmdEsc(cmdT("cmdReviewEmpty")) + "</div>";
         return;
@@ -295,6 +390,17 @@
     function cmdCardHtml(task) {
       var t = task;
       var title = t.task_title || t.task || (t.steps[0] && t.steps[0].text) || t.room_title || "";
+      var question = String((t.needs_you && t.needs_you.question) || "").trim();
+      var titleIsQuestion = false;
+      /* confirm 的 task_title 经常只是「A」「官方素材裁切」这种上一轮的短标签；
+         卡片标题必须换成真正的问题，否则用户点开前根本不知道在问什么。 */
+      if (t.bucket === "needs_you" && question) {
+        var titleRaw = String(title || "").trim();
+        if (titleRaw.length <= 18 || /^[A-Za-z0-9 _-]+$/.test(titleRaw)) {
+          title = question;
+          titleIsQuestion = true;
+        }
+      }
       var who = cmdTaskWho(t);
       /* 【批次 11 修 bug】line 原来先看 t.needs_you，没有就无条件写「在跑」。
          但 bucket=needs_you 有**两条来源**：state=waiting（显式等用户）或 needs_you 非空。
@@ -303,8 +409,8 @@
       var line = "";
       var showLine = true;
       if (t.bucket === "needs_you") {
-        if (t.needs_you && t.needs_you.question) {
-          line = cmdT("cmdNeedsYou") + "：" + t.needs_you.question;
+        if (question && !titleIsQuestion) {
+          line = cmdT("cmdNeedsYou") + "：" + question;
         } else {
           /* 顶上已经有「需要你拍板」的状态徽标了 ⇒ 这里再写一遍就是重复。
              没有具体问题时**不写这一行**（留着空白更糟）。 */
@@ -336,8 +442,9 @@
         cmdEsc(cmdBucketLabel(t.bucket)) + "</span>" +
         /* 「打开群」放在标题行右端：跟状态徽标并排 ⇒ 不占额外行高，
            也不会把 meta 行挤到换行（meta 行本来要放群 · 成员 · 时间）。 */
-        '<button type="button" class="bb-btn bb-btn-sm cmd-card-open" data-cmd-open-room="' +
-          cmdEsc(t.room_id) + '" data-i18n="cmdOpenRoom">' + cmdEsc(cmdT("cmdOpenRoom")) + "</button>" +
+        '<button type="button" class="bb-btn bb-btn-sm cmd-card-open' + (t.bucket === "needs_you" ? " cmd-card-answer" : "") +
+          '" data-cmd-open-room="' + cmdEsc(t.room_id) + '" data-i18n="' + (t.bucket === "needs_you" ? "cmdAnswerRoom" : "cmdOpenRoom") + '">' +
+          cmdEsc(cmdT(t.bucket === "needs_you" ? "cmdAnswerRoom" : "cmdOpenRoom")) + "</button>" +
         "</div>" +
         '<div class="cmd-card-meta">' +
         '<span class="cmd-card-room">' + cmdEsc(t.room_title || t.room_id) + "</span>" +
@@ -447,8 +554,24 @@
       if (scopeEmpty) {
         var noTasks = !CMD_STATE.tasks.length;
         scopeEmpty.hidden = !noTasks;
-        if (noTasks) scopeEmpty.textContent = cmdT("cmdEmptyScope");
       }
+      var workCount = document.getElementById("cmd-work-count");
+      if (workCount) workCount.textContent = cmdTp("cmdTaskCount", { n: String(CMD_STATE.tasks.length) });
+      var workSec = document.querySelector("#command-panel .cmd-work");
+      if (workSec) {
+        workSec.setAttribute("data-tab", String(CMD_STATE.tab || "working"));
+        var needOnly = 0;
+        for (var wn = 0; wn < CMD_STATE.tasks.length; wn++) {
+          if (CMD_STATE.tasks[wn] && CMD_STATE.tasks[wn].bucket === "needs_you") needOnly += 1;
+        }
+        workSec.setAttribute("data-needs", String(needOnly));
+      }
+      /* 一个任务都没有时，`#cmd-detail` 里那条「还没有任务」和上面的整会话空态
+         是同一句话的两份渲染，屏幕上看像重复报错。把它们合成一条：有 note 时
+         仍保留 detail（note 本身有信息），纯空态只留 #cmd-scope-empty。
+         DOM 不删，门禁读 textContent 仍读得到。 */
+      var noTasksDetail = !CMD_STATE.tasks.length && !CMD_STATE.note;
+      host.hidden = Boolean(noTasksDetail);
       // 提示**不替换**列表 —— 以前 note 一有值就整个 return,
       // 用户看到的是"我的任务全没了",只留一句报错。列表必须在。
       var html = "";
@@ -512,9 +635,25 @@
       var list = document.getElementById("cmd-active-list");
       if (!sec || !list) return;
       var more = document.getElementById("cmd-active-more");
+      var ctx = document.getElementById("cmd-active-context");
       var needs = [];
+      var answered = 0;
       for (var i = 0; i < CMD_STATE.tasks.length; i++) {
         if (CMD_STATE.tasks[i].bucket === "needs_you") needs.push(CMD_STATE.tasks[i]);
+        if (CMD_STATE.tasks[i].user_answered_at) answered += 1;
+      }
+      if (ctx) {
+        ctx.hidden = !needs.length;
+        ctx.textContent = needs.length
+          ? ((answered ? cmdTp("cmdAnsweredBefore", { n: String(answered) }) + " " : "") + cmdT("cmdAfterAnswer"))
+          : "";
+      }
+      var activeCount = document.getElementById("cmd-active-count");
+      if (activeCount) activeCount.textContent = needs.length ? String(needs.length) : "";
+      var standby = document.getElementById("cmd-standby");
+      if (standby) {
+        standby.hidden = needs.length > 0;
+        standby.textContent = needs.length ? "" : cmdT("cmdNoPending");
       }
       if (!needs.length) {
         sec.hidden = true;
@@ -528,7 +667,9 @@
          ⇒ 现在它是一个按钮：点了就在这儿展开全量。
          （不新增数据源 —— 还是同一份 CMD_STATE.tasks，只是多渲染几张卡。） */
       var expanded = !!CMD_STATE.activeExpanded;
-      var shown = (!expanded && needs.length > 3) ? needs.slice(0, 3) : needs;
+      /* 首屏只放**一件**：指挥台不是任务列表，它要回答「现在到底卡在哪」。
+         其余收进「还有 N 件」，点开才铺全量。 */
+      var shown = (!expanded && needs.length > 1) ? needs.slice(0, 1) : needs;
       var html = "";
       for (var j = 0; j < shown.length; j++) html += cmdCardHtml(shown[j]);
       list.innerHTML = html;
@@ -550,7 +691,21 @@
       }
     }
 
+    /** 默认桶：优先落在**真的有内容**的那一桶。
+        「要你拍板」已经在首屏红卡里单独展示，不拿桶再重复一遍；
+        在跑为空时自动落到等待/已完，避免打开指挥台只看到一张空表。 */
+    function cmdPickDefaultTab() {
+      if (CMD_STATE.tabTouched) return;
+      var n = { needs_you: 0, working: 0, waiting: 0, closed: 0 };
+      for (var i = 0; i < CMD_STATE.tasks.length; i++) {
+        var b = String((CMD_STATE.tasks[i] && CMD_STATE.tasks[i].bucket) || "waiting");
+        if (Object.prototype.hasOwnProperty.call(n, b)) n[b] += 1;
+      }
+      CMD_STATE.tab = n.working ? "working" : n.waiting ? "waiting" : n.closed ? "closed" : n.needs_you ? "needs_you" : "working";
+    }
+
     function cmdRender() {
+      cmdPickDefaultTab();
       /* 【批次 12】渲染顺序改了：
            跨群提醒 → 团队成员（人）→ 桶 tab → 一级「要你拍板」→ 按桶分栏 →
            「已完成」折叠 → 「值班」折叠。
@@ -560,11 +715,78 @@
       cmdRenderScopeTitle();
       cmdRenderOtherRooms();
       cmdRenderMembers();
+      cmdRenderSettled();
       cmdRenderBuckets();
       cmdRenderActive();
       cmdRenderList();
       cmdRenderDone(CMD_STATE.records || []);
       cmdRenderDuty(CMD_STATE.duty || {});
+      cmdRenderOverview();
+      cmdMarkScopeMarker();
+    }
+
+    /** 顶部总览：这是谁的团队 / 四张可点的状态卡。
+        原来首屏直接铺成员列表和一段空提醒，用户要读完整页才知道重点；
+        现在先给「待你拍板 / 进行中 / 定时任务 / 团队」四个入口，再往下推进任务。 */
+    function cmdRenderOverview() {
+      var host = document.getElementById("cmd-overview");
+      if (!host) return;
+      var sc = CMD_STATE.scope || { kind: "none" };
+      var tasks = CMD_STATE.tasks || [];
+      var counts = { needs_you: 0, working: 0, waiting: 0, closed: 0 };
+      var answered = 0;
+      for (var i = 0; i < tasks.length; i++) {
+        var b = String((tasks[i] && tasks[i].bucket) || "waiting");
+        if (Object.prototype.hasOwnProperty.call(counts, b)) counts[b] += 1;
+        if (tasks[i] && tasks[i].user_answered_at) answered += 1;
+      }
+      var memberCount = (CMD_STATE.members || []).length;
+      /* 总览卡是**当前团队**的状态：自动化数也必须按当前团队算。
+         侧栏定时任务卡仍列全部团队，并单独写「当前团队 x / 全部 y」，
+         否则会出现「当前团队 0 条，指标却写 1」的错位。 */
+      var dutyCount = Number(
+        (sc.kind === "room" ? CMD_STATE.dutyScopeCount : CMD_STATE.dutyTotal) || 0
+      );
+      var title = sc.kind === "room" ? String(sc.title || sc.id || "") : cmdT("cmdAllTeams");
+      var kicker = sc.kind === "room" ? cmdT("cmdOverviewRoom") : cmdT("cmdTitle");
+      var summary = cmdTp("cmdScope", {
+        r: String(memberCount), t: String(tasks.length),
+        a: String(answered), n: String(counts.needs_you),
+      });
+      /* 顶栏副标题和总览卡必须说同一个团队、同一组数字。
+         左边的群可以切 team，顶部若还写实际聊天群，就会出现「顶栏一个群、
+         卡片另一个群」的分裂。 */
+      try {
+        var topSub = document.getElementById("v16-sub");
+        if (topSub && document.body.classList.contains("cmd-view")) topSub.textContent = summary;
+      } catch (_) { /* 顶栏不在就算了 */ }
+      function metric(key, label, n, tone, jump) {
+        var on = !jump && CMD_STATE.tab === key;
+        /* 0 不染红/蓝：空指标是「没有」，不是「报警」。 */
+        var zero = Number(n) === 0;
+        return '<button type="button" class="cmd-ov-metric' + (on ? " is-on" : "") + (zero ? " is-zero" : "") +
+          '" data-tone="' + tone + '" ' +
+          (jump ? 'data-cmd-jump="' + jump + '"' : 'data-cmd-tab="' + key + '"') +
+          ' aria-pressed="' + (on ? "true" : "false") + '">' +
+          '<span class="cmd-ov-label">' + cmdEsc(label) + '</span>' +
+          '<strong class="cmd-ov-value">' + n + '</strong></button>';
+      }
+      var html = '<div class="cmd-ov-head">' +
+        '<div class="cmd-ov-id"><div class="cmd-ov-kicker">' + cmdEsc(kicker) + '</div>' +
+        '<div class="cmd-ov-title">' + cmdEsc(title) + '</div>' +
+        '<div class="cmd-ov-sub">' + cmdEsc(summary) + '</div></div>' +
+        '<div class="cmd-ov-actions">' +
+        '<button type="button" class="cmd-ov-icon" data-cmd-refresh aria-label="' + cmdEsc(cmdT("cmdRefresh")) + '" title="' + cmdEsc(cmdT("cmdRefresh")) + '">↻</button>' +
+        (sc.kind === "room" ? '<button type="button" class="cmd-ov-ghost" data-cmd-open-room-info data-i18n="roomInfo">' + cmdEsc(cmdT("roomInfo")) + '</button>' : '') +
+        '<button type="button" class="cmd-ov-chat" data-cmd-goto-chat data-i18n="cmdGoChat">' + cmdEsc(cmdT("cmdGoChat")) + '</button>' +
+        '</div></div>' +
+        '<div class="cmd-ov-metrics">' +
+        metric("needs_you", cmdT("cmdNeedsYou"), counts.needs_you, "danger", null) +
+        metric("working", cmdT("cmdWorking"), counts.working, "accent", null) +
+        metric("duty", cmdT("appDomainAutomation"), dutyCount, "muted", "duty") +
+        metric("members", cmdT("cmdMembers"), memberCount, "muted", "members") +
+        '</div>';
+      host.innerHTML = html;
     }
 
     /** 顶栏标题：**谁的指挥台**（批次 12）。 */
@@ -607,7 +829,9 @@
         html += '<button type="button" class="cmd-other-chip" data-cmd-goto-room="' + cmdEsc(shown[j].id) + '" ' +
           'data-i18n-title="cmdGoToRoom">' + cmdEsc(nm) + " · " + Number(shown[j].n || 0) + "</button>";
       }
-      if (others.length > shown.length) {
+      /* 收起态别写「+ 1」：上面已经说「另有 1 件」，再 +1 像是第二遍计数。
+         只有展开后确实被截断（最多列 3 个群）才提示还剩几个群。 */
+      if (shown.length && others.length > shown.length) {
         html += '<span class="cmd-other-more">+ ' + (others.length - shown.length) + "</span>";
       }
       /* data-i18n 必须写**字面量**（copy contract CC-05 扫源码里的字面量，
@@ -641,7 +865,8 @@
       for (var i = 0; i < ms.length; i++) {
         var m = ms[i];
         var st = m.status || "idle";
-        html += '<div class="cmd-member" data-cmd-member="' + cmdEsc(m.id) + '" data-cmd-member-status="' + cmdEsc(st) + '">';
+        html += '<div class="cmd-member" data-cmd-member="' + cmdEsc(m.id) + '" data-cmd-member-status="' + cmdEsc(st) + '" data-order="' + cmdEsc(String(m.order || "")) + '">';
+        if (m.order) html += '<span class="cmd-member-step" aria-hidden="true">' + cmdEsc(String(m.order)) + "</span>";
         html += '<span class="cmd-member-av" aria-hidden="true">' + cmdEsc(String(m.name || "?").slice(0, 1)) + "</span>";
         html += '<span class="cmd-member-main">';
         /* 【批次 15】显示名用统一标签（同名 ⇒ 带消歧后缀），不是裸名字。 */
@@ -656,6 +881,100 @@
       list.innerHTML = html;
     }
 
+    /** 刚答过：只读 CMD_STATE 里已被 cmdSettleAnsweredNeeds 标记的条目，
+        不额外请求后端。显示「时间 · 问的是哪件事 · 用户答了什么」。 */
+    function cmdRenderSettled() {
+      var sec = document.getElementById("cmd-settled");
+      var list = document.getElementById("cmd-settled-list");
+      var count = document.getElementById("cmd-settled-count");
+      if (!sec || !list) return;
+      var tasks = CMD_STATE.tasks || [];
+      var scopeId = String((CMD_STATE.scope && CMD_STATE.scope.id) || "");
+      var rows = [];
+      for (var i = 0; i < tasks.length; i++) {
+        var t = tasks[i] || {};
+        if (!t.user_answered_at) continue;
+        /* 只显示当前群：指挥台顶部写的是这个团队，历史里混进别的群
+           会让人以为那些决定也是在这个群做的。 */
+        if (scopeId && String(t.room_id || "") !== scopeId) continue;
+        /* 历史行必须显示**问题**。t.task 是「产生这一问的那条用户消息」，
+           不是问题本身：07:09 的那问会显示成「官方素材裁切」，跟答案 A 对不上。
+           这里统一取 needs_you.question，CSS 单行省略。 */
+        var label = String((t.needs_you && t.needs_you.question) || t.question || t.task || "").trim()
+          .replace(/\*\*/g, "");
+        rows.push({ at: String(t.user_answered_at), label: label, answer: String(t.user_answer || "") });
+      }
+      rows.sort(function (a, b) { return Date.parse(b.at) - Date.parse(a.at); });
+      if (!rows.length) {
+        sec.hidden = true;
+        list.innerHTML = "";
+        if (count) count.textContent = "";
+        return;
+      }
+      sec.hidden = false;
+      if (count) count.textContent = String(rows.length);
+      var html = "";
+      for (var k = 0; k < rows.length; k++) {
+        var r = rows[k];
+        var hhmm = "";
+        try {
+          var dt = new Date(r.at);
+          hhmm = String(dt.getHours()).padStart(2, "0") + ":" + String(dt.getMinutes()).padStart(2, "0");
+        } catch (e) { hhmm = ""; }
+        html += '<div class="cmd-answered-row">' +
+          '<span class="cmd-answered-time">' + cmdEsc(hhmm) + "</span>" +
+          '<span class="cmd-answered-q" title="' + cmdEsc(r.label) + '">' + cmdEsc(r.label) + "</span>" +
+          '<span class="cmd-answered-a" title="' + cmdEsc(r.answer) + '">' + cmdEsc(r.answer || "—") + "</span>" +
+          "</div>";
+      }
+      list.innerHTML = html;
+    }
+
+    /* 【2026-11-29 体验修】用户已经回答过的 confirm，不该继续挂在「等你拍板」。
+       判断只用真实转录：同一群里，confirm_request.at 之后有 user 行 ⇒ 这一问已经
+       被回答；没有 ⇒ 才仍然是待办。这样既不改 Task 实体，也不把历史卡抹掉
+       （卡会落到「等待」桶，仍然可审计）。 */
+    function cmdSettleAnsweredNeeds(rooms, tasks) {
+      /* 每个群保留**全部** user 行（at + text），因为一个群可能有多问：
+         第一问的答案不是「最后一句」，而是紧跟这一问之后的第一句。
+         原来只记 latest ⇒ 「封面副标 A」会把更早的「官方素材裁切」覆盖掉，
+         指挥台就会出现「答非所问」的历史。 */
+      var userRows = {};
+      var list = Array.isArray(rooms) ? rooms : [];
+      for (var i = 0; i < list.length; i++) {
+        var rm = list[i] || {};
+        var tr = Array.isArray(rm.transcript) ? rm.transcript : [];
+        for (var j = 0; j < tr.length; j++) {
+          var row = tr[j] || {};
+          if (row.kind !== "user") continue;
+          var at = Date.parse(String(row.at || ""));
+          if (!isFinite(at)) continue;
+          var rid = String(row.room_id || rm.id || "");
+          if (!userRows[rid]) userRows[rid] = [];
+          userRows[rid].push({ at: at, text: String(row.text || "") });
+        }
+      }
+      var out = Array.isArray(tasks) ? tasks : [];
+      for (var k = 0; k < out.length; k++) {
+        var t = out[k] || {};
+        if (t.bucket !== "needs_you" || !t.needs_you) continue;
+        var rid2 = String(t.room_id || "");
+        var qAt = Date.parse(String(t.needs_you.at || ""));
+        if (!isFinite(qAt) || !userRows[rid2] || !userRows[rid2].length) continue;
+        /* 找 qAt 之后**最早**的一条 user 行。 */
+        var hit = null;
+        for (var u = 0; u < userRows[rid2].length; u++) {
+          var ur = userRows[rid2][u];
+          if (ur.at > qAt && (!hit || ur.at < hit.at)) hit = ur;
+        }
+        if (!hit) continue;
+        t.bucket = "waiting";
+        t.user_answered_at = new Date(hit.at).toISOString();
+        t.user_answer = hit.text || "";
+      }
+      return out;
+    }
+
     async function cmdRefresh() {
       var api = window.bitbot && window.bitbot.rooms && window.bitbot.rooms.list;
       if (typeof api !== "function") {
@@ -667,6 +986,7 @@
       try {
         var res = await api();
         var rooms = (res && res.rooms && res.rooms.rooms) || res.rooms || [];
+        CMD_STATE.rooms = rooms;
         // Task 实体(批 4):跨会话的任务状态。拿不到就照旧只用转录,
         // **不因此报错** —— 老数据没有 tasks.json 是正常的。
         var records = [];
@@ -677,7 +997,7 @@
             records = (tres && tres.tasks) || [];
           }
         } catch (_) { records = []; }
-        var allTasks = aggregateCommandTasks(rooms, records);
+        var allTasks = cmdSettleAnsweredNeeds(rooms, aggregateCommandTasks(rooms, records));
         CMD_STATE.note = "";
 
         /* 【批次 12】定作用域：**你当前所在的那个会话**。
@@ -686,7 +1006,24 @@
            ⇒ 指挥台服务于这个团队，而不是所有群混在一起。 */
         var scope = { kind: "none", id: "", title: "", memberIds: [] };
         try {
-          if (composerRoom && composerRoom.id) {
+          /* 在指挥台里点左侧群 ⇒ 这里优先用它。
+             否则下面会按 composerRoom / 最后打开的群回弹，点了跟没点一样。 */
+          var pinId = String(CMD_STATE.pinScopeId || "");
+          var pinRm = null;
+          if (pinId) {
+            for (var rp = 0; rp < rooms.length; rp++) {
+              if (rooms[rp] && String(rooms[rp].id || "") === pinId) { pinRm = rooms[rp]; break; }
+            }
+            if (!pinRm) { CMD_STATE.pinScopeId = ""; pinId = ""; }
+          }
+          if (pinRm) {
+            scope = {
+              kind: "room",
+              id: String(pinRm.id),
+              title: String(pinRm.title || pinRm.id),
+              memberIds: Array.isArray(pinRm.members) ? pinRm.members.slice() : [],
+            };
+          } else if (composerRoom && composerRoom.id) {
             var rm = null;
             for (var ri2 = 0; ri2 < rooms.length; ri2++) {
               if (rooms[ri2] && rooms[ri2].id === composerRoom.id) { rm = rooms[ri2]; break; }
@@ -697,6 +1034,32 @@
               title: String((rm && rm.title) || composerRoom.title || composerRoom.id),
               memberIds: Array.isArray(rm && rm.members) ? rm.members.slice() : [],
             };
+          } else {
+            /* 【2026-11-29 真 bug】进指挥台会把 composerRoom 清空，于是 scope
+               变成 none ⇒ 指挥台顶部写着「公众号内容工厂」，任务和历史却混进
+               所有群（实测 11 条「刚答过」里 9 条是归档群的）。
+               这里退到「最后打开的群」：它和用户点「指挥」时所处的群一致。 */
+            var inRoomView = false;
+            try {
+              var bc = document.body.classList;
+              inRoomView = bc.contains("v16-room-active") || bc.contains("v16-view-rooms");
+            } catch (e) { inRoomView = false; }
+            var lastRoom = "";
+            try { lastRoom = localStorage.getItem("bitbot.lastRoom") || ""; } catch (e) { lastRoom = ""; }
+            var rmLast = null;
+            if (inRoomView) {
+              for (var rl = 0; rl < rooms.length; rl++) {
+                if (rooms[rl] && rooms[rl].id === lastRoom) { rmLast = rooms[rl]; break; }
+              }
+            }
+            if (rmLast) {
+              scope = {
+                kind: "room",
+                id: String(rmLast.id),
+                title: String(rmLast.title || rmLast.id),
+                memberIds: Array.isArray(rmLast.members) ? rmLast.members.slice() : [],
+              };
+            }
           }
           /* 【批次 12】**没有在群里**（还在单聊、或还没进任何群）⇒ **不收窄**。
              为什么不在单聊里收窄到那个 Bot：指挥台是**团队**的指挥台 ——
@@ -719,8 +1082,15 @@
            ⇒ 取属性抛错 ⇒ 被外层 catch 吞掉 ⇒ 整个刷新静默失败
            （症状：成员区空、作用域没设对，而页面不报任何错）。 */
         var liveRoomIds = {};
+        /* 归档群仍然存在（可以点进去看历史），但它不该出现在「别的群在等你」
+           的实时提醒里，也不该把侧栏角标顶到 13。判断用群名：改名归档是产品
+           当前唯一可用的「收起来」动作。 */
+        var activeRoomIds = {};
         for (var lri = 0; lri < rooms.length; lri++) {
-          if (rooms[lri] && rooms[lri].id) liveRoomIds[String(rooms[lri].id)] = 1;
+          if (!rooms[lri] || !rooms[lri].id) continue;
+          var lrid = String(rooms[lri].id);
+          liveRoomIds[lrid] = 1;
+          if (!/^\s*归档\s*[·|\-]/.test(String(rooms[lri].title || ""))) activeRoomIds[lrid] = 1;
         }
 
         /* 侧栏角标：**全局**提醒（所有群要你拍板的总和）——
@@ -729,7 +1099,7 @@
         cmdUpdateBadge(allTasks.filter(function (t) {
           /* 角标是「点了就能处理」的数字 ⇒ 已删群的不算（那个群根本进不去）。 */
           var rid = String((t && t.room_id) || "");
-          return !rid || liveRoomIds[rid];
+          return !rid || activeRoomIds[rid];
         }));
 
         /* 其它群的要你拍板（只提醒，不做第二套仪表盘）。
@@ -747,7 +1117,7 @@
           if (!ot || ot.bucket !== "needs_you") continue;
           var oid = String(ot.room_id || "");
           if (!oid || oid === scope.id) continue;
-          if (!liveRoomIds[oid]) { orphanNeeds += 1; continue; }
+          if (!activeRoomIds[oid]) continue;
           if (!seenOther[oid]) {
             seenOther[oid] = { id: oid, title: String(ot.room_title || ""), n: 0 };
             other.push(seenOther[oid]);
@@ -806,7 +1176,11 @@
           if (tt.bucket === "working") {
             for (var wi = 0; wi < msIds.length; wi++) workingIds[msIds[wi]] = 1;
           } else if (tt.bucket === "needs_you") {
-            for (var ni = 0; ni < msIds.length; ni++) needIds[msIds[ni]] = 1;
+            /* 只标真正停下来问人的那一位。因为一张任务会带整组 member_refs，
+               以前把 6 个人全标成「等你拍板」⇒ 成员区看起来像全员罢工。 */
+            var ownerId = String((tt.needs_you && tt.needs_you.bot_id) || "");
+            if (ownerId) needIds[ownerId] = 1;
+            else if (msIds.length) needIds[msIds[0]] = 1;
             /* 等你拍板的人**不一定在 members 里** ——
                confirm_request 把候选人放在 needs_you.candidates（要用户点名谁来做），
                那个人才是真正卡住的人 ⇒ 也要算成「等你拍板」。 */
@@ -850,8 +1224,15 @@
             label: labelMap15[mid] || String(info.name || mid),
             job: String(info.job || info.description || ""),
             status: status,
+            /* 交付顺序来自 bot.deliverable.order（1..6）。成员区用编号把
+             「谁先谁后」画出来，避免六张一样的卡看起来像一排摆设。 */
+            order: Number(info.deliverable && info.deliverable.order) || 0,
           });
         }
+        members.sort(function (a, b) {
+          var ao = a.order || 99, bo = b.order || 99;
+          return ao - bo;
+        });
         CMD_STATE.members = members;
         /* 任务卡与步骤行也查**同一张表** ⇒ 同一个 bot 在任何地方都是同一个名字。 */
         CMD_STATE.memberLabels = labelMap15;
@@ -863,13 +1244,17 @@
           var sub = document.getElementById("cmd-top-sub");
           if (sub) {
             var needN = 0;
+            var answeredN = 0;
             for (var q = 0; q < CMD_STATE.tasks.length; q++) {
-              if (CMD_STATE.tasks[q] && CMD_STATE.tasks[q].bucket === "needs_you") needN += 1;
+              if (!CMD_STATE.tasks[q]) continue;
+              if (CMD_STATE.tasks[q].bucket === "needs_you") needN += 1;
+              if (CMD_STATE.tasks[q].user_answered_at) answeredN += 1;
             }
             if (scope.kind === "room") {
               sub.textContent = cmdTp("cmdScope", {
                 r: members.length,
                 t: CMD_STATE.tasks.length,
+                a: answeredN,
                 n: needN,
               });
             } else {
@@ -882,6 +1267,7 @@
               sub.textContent = cmdTp("cmdScopeAll", {
                 r: roomN2,
                 t: CMD_STATE.tasks.length,
+                a: answeredN,
                 n: needN,
               });
             }
@@ -911,6 +1297,9 @@
         CMD_STATE.tasks = [];
         CMD_STATE.note = String((e && e.message) || e);
       }
+      /* 每次真正拉完数据，重新按「哪一桶有内容」选默认；用户手动点 tab 后
+         只在本次停留期间生效，刷新/重开再回到有内容的那一桶。 */
+      CMD_STATE.tabTouched = false;
       cmdRender();
     }
 
@@ -928,7 +1317,7 @@
      * （第一版把它放在 openRoomChat 附近 ⇒ cmdOpen is not defined ⇒
      *   而且那个大 try/catch 把异常吞了 ⇒ 点「指挥」毫无反应却看不出错。）
      * ⇒ 指挥台一律走 window.__bitbotCommand（那边是公开入口）。 */
-    var APP_RAIL_DOMAINS = ["chat", "command", "automation", "settings"];
+    var APP_RAIL_DOMAINS = ["chat", "command", "settings"];
 
     /** 自动化域能不能去：定时任务是**逐群**的（群资料面板那一段）⇒ 没群就没得看。 */
     function appRailAutomationReady() {
@@ -950,12 +1339,29 @@
         if (d === cur) b.setAttribute("aria-current", "page");
         else b.removeAttribute("aria-current");
         if (d === "automation") {
-          b.disabled = !autoReady;
+          /* Disabled buttons swallow clicks without any feedback. Keep the
+             muted look, but leave it clickable so appRailGo can explain the
+             prerequisite. */
+          b.disabled = false;
+          b.setAttribute("aria-disabled", autoReady ? "false" : "true");
           var k = autoReady ? "appAutoTitle" : "appAutoNeedRoom";
           b.setAttribute("data-i18n-title", k);
           try { b.setAttribute("title", wavegT(k)); } catch (e) { b.setAttribute("title", ""); }
+        } else {
+          b.removeAttribute("aria-disabled");
         }
       }
+    }
+
+    var appRailHintTimer = 0;
+    function appRailHint(message) {
+      var el = document.getElementById("cmd-toast");
+      if (!el) return;
+      el.textContent = String(message || "");
+      el.classList.add("warn");
+      el.hidden = false;
+      clearTimeout(appRailHintTimer);
+      appRailHintTimer = setTimeout(function () { el.hidden = true; }, 3600);
     }
 
     /** 切域。每个域各自处理 —— **不共用一个大 try/catch**：
@@ -975,11 +1381,28 @@
         /* 【批次 15】切去别的域 ⇒ **先把指挥台收起来**。
            指挥台是聊天区上的一个视图，和「群资料/排程」同时开着 = 两个视图叠着。
            keepDomain=true：面板收掉，但当前域留在用户点的这一个上。 */
+        var wasCmd = document.body.classList.contains("cmd-view");
+        var cmdScope = CMD_STATE.scope || {};
         var cmdOff = window.__bitbotCommand;
         if (cmdOff && typeof cmdOff.close === "function") cmdOff.close(true);
+        /* 在指挥台里点「自动化」，落点必须是**当前选中的团队**，
+           不是背后可能还停着的那个群。cmdOpenRoomById 会真正进群、
+           再开抽屉、再切到「定时任务」；从普通群视图进来仍走当前群。 */
+        if (wasCmd && cmdScope.kind === "room" && cmdScope.id) {
+          Promise.resolve(cmdOpenRoomById(String(cmdScope.id), "routines")).catch(function () {
+            /* 进群失败就保持原样，不假装成功 */
+          });
+          return;
+        }
         var ctx = window.__appRailCtx;
-        if (ctx && typeof ctx.setRoomRailTab === "function") ctx.setRoomRailTab("routines");
-        if (ctx && typeof ctx.openRoomRail === "function") ctx.openRoomRail();
+        if (ctx && typeof ctx.openRoomRail === "function") {
+          /* 同上：openRoomRail 会先重置到「成员」，切换页签必须等它落定。 */
+          Promise.resolve(ctx.openRoomRail()).then(function () {
+            if (ctx && typeof ctx.setRoomRailTab === "function") ctx.setRoomRailTab("routines");
+          }).catch(function () { /* 打开失败就保持成员页，不假装成功 */ });
+        } else if (ctx && typeof ctx.setRoomRailTab === "function") {
+          ctx.setRoomRailTab("routines");
+        }
       } else if (d === "settings") {
         var cmdOff2 = window.__bitbotCommand;
         if (cmdOff2 && typeof cmdOff2.close === "function") cmdOff2.close(true);
@@ -1002,7 +1425,12 @@
         if (!t || !t.closest) return;
         var btn = t.closest(".app-rail-item");
         if (!btn || btn.disabled) return;
-        appRailGo(btn.getAttribute("data-app-domain") || "chat");
+        var d = btn.getAttribute("data-app-domain") || "chat";
+        if (btn.getAttribute("aria-disabled") === "true") {
+          if (d === "automation") appRailHint("先进一个群，才能看它的定时任务");
+          return;
+        }
+        appRailGo(d);
       });
       appRailRender();
     }
@@ -1054,6 +1482,105 @@
       } catch (_) { /* ignore */ }
     }
 
+    /** 回到当前指挥台对应的那个群（不是回到默认私聊）。
+        指挥台打开时 composerRoom 会被清掉，直接 cmdClose 会落到 Bit Bot 私聊；
+        所以这里按 scope.id 重新取群、走 openRoomChat，再继续打开群资料/聚焦输入。 */
+    /** 按 roomId 真正进群；railTab 非空时顺手打开群资料的对应页签。
+        用于「群资料 / 去对话」以及定时任务的「选群配置」。
+        注意：openRoomChat 自己会收起指挥台，这里不要再 close 一次。 */
+    async function cmdOpenRoomById(roomId, railTab) {
+      var rid = String(roomId || "").trim();
+      if (!rid) return false;
+      try {
+        var api = window.bitbot && window.bitbot.rooms && window.bitbot.rooms.list;
+        if (typeof api !== "function") return false;
+        var res = await api();
+        var payload = (res && res.rooms) || {};
+        var rooms = Array.isArray(payload) ? payload : (payload.rooms || []);
+        for (var i = 0; i < rooms.length; i++) {
+          if (rooms[i] && String(rooms[i].id || "") === rid) {
+            /* 进群会先关指挥台；如果进指挥台前停在 Bot 列表，ui_v16 的
+               「还原上次 tab」会顺手点 Bit Bot，把群顶掉。给这次进群留一个
+               1.2s 的窗口，让视图还原落到「群组」。 */
+            window.__bbKeepRoomViewUntil = Date.now() + 1200;
+            if (typeof window.__bitbotOpenRoom === "function") await window.__bitbotOpenRoom(rooms[i]);
+            /* openRoomChat 只负责会话内容；把「群视图」这一步显式补上。
+               之前从这里进群，body 仍是对话视图，群 banner / 群资料都是
+               display:none，用户看到的是 Bit Bot 私聊 ——「去配置」像没生效。 */
+            try {
+              if (typeof window.__v16SyncIdentity === "function") window.__v16SyncIdentity();
+            } catch (_) { /* 视图同步失败也别拦页签切换 */ }
+            var ctx = window.__appRailCtx;
+            /* 2026-11-29 真 bug：先 setRoomRailTab 再 openRoomRail，
+               openRoomRail 发现换了群会强制回到「成员」⇒ 定时任务的
+               「去配置」永远落在成员页。顺序必须是：先开抽屉（它会重置），
+               等刷新完再切到目标页签。 */
+            if (railTab && ctx && typeof ctx.openRoomRail === "function") {
+              try { await Promise.resolve(ctx.openRoomRail()); } catch (_) { /* 抽屉失败也不改页签 */ }
+            }
+            if (railTab && ctx && typeof ctx.setRoomRailTab === "function") {
+              ctx.setRoomRailTab(String(railTab));
+            }
+            return true;
+          }
+        }
+      } catch (_) { /* 进群失败就保持原样，不把用户扔到别的会话 */ }
+      return false;
+    }
+
+    /** 回到当前指挥台对应的那个群（不是回到默认私聊）。
+        指挥台打开时 composerRoom 会被清掉，直接 cmdClose 会落到 Bit Bot 私聊；
+        所以这里按 scope.id 重新取群、走 openRoomChat。 */
+    async function cmdOpenScopeRoom() {
+      var sc = CMD_STATE.scope || {};
+      if (sc.kind !== "room" || !sc.id) return false;
+      return cmdOpenRoomById(sc.id, "");
+    }
+
+    /** 在指挥台里，左侧群列表 = **团队切换器**。
+        点一行只换 scope，不离开指挥台；否则用户想换团队看任务，
+        一点就被扔进聊天，指挥台直接消失。 */
+    async function cmdPickScope(roomOrId, title, memberIds) {
+      var id = "";
+      var t = "";
+      var mids = [];
+      if (roomOrId && typeof roomOrId === "object") {
+        id = String(roomOrId.id || "");
+        t = String(roomOrId.title || id);
+        mids = Array.isArray(roomOrId.members) ? roomOrId.members.slice() : [];
+      } else {
+        id = String(roomOrId || "");
+        t = String(title || id);
+        mids = Array.isArray(memberIds) ? memberIds.slice() : [];
+      }
+      if (!id) return false;
+      CMD_STATE.pinScopeId = id;
+      CMD_STATE.scope = { kind: "room", id: id, title: t, memberIds: mids };
+      CMD_STATE.tabTouched = false;
+      CMD_STATE.activeExpanded = false;
+      cmdMarkScopeMarker();
+      await cmdRefresh();
+      return true;
+    }
+
+    /** 让左侧群列表显示「指挥台当前在看的团队」。
+        只在 body.cmd-view 下可见；聊天态不抢任何选中样式。 */
+    function cmdMarkScopeMarker() {
+      try {
+        var box = document.getElementById("room-list");
+        if (!box) return;
+        var scId = String((CMD_STATE.scope && CMD_STATE.scope.id) || "");
+        var rows = box.querySelectorAll(".sess-row");
+        for (var i = 0; i < rows.length; i++) {
+          var rid = String(rows[i].getAttribute("data-room-id") || rows[i].dataset.roomId || "");
+          var on = !!scId && rid === scId;
+          rows[i].classList.toggle("is-cmd-scope", on);
+          if (on) rows[i].setAttribute("aria-current", "true");
+          else rows[i].removeAttribute("aria-current");
+        }
+      } catch (_) { /* 侧栏还没渲染好就下次再标 */ }
+    }
+
     async function cmdOpen() {
       // P1 批 1 D-1:面板的显隐走 **hidden 属性**(不再写行内 style.display)
       // —— ui_chrome.css 里 [hidden]{display:none!important} 是既有兜底(T-1b)。
@@ -1063,6 +1590,8 @@
       var btn = document.getElementById("app-rail-command");
       if (btn) btn.setAttribute("aria-expanded", "true");
       cmdSetView(true);
+      CMD_STATE.pinScopeId = "";
+      CMD_STATE.openedAt = Date.now();
       cmdSyncRailDomain("command");
       await cmdRefresh();
     }
@@ -1073,6 +1602,7 @@
       var btn = document.getElementById("app-rail-command");
       if (btn) btn.setAttribute("aria-expanded", "false");
       cmdSetView(false);
+      CMD_STATE.pinScopeId = "";
       /* 面板关了 ⇒ 回到「对话」域；除非是「切去别的域」顺手收面板（keepDomain）。 */
       if (!keepDomain) cmdSyncRailDomain("chat");
     }
@@ -1103,11 +1633,50 @@
         // t.getAttribute("data-cmd-tab") ⇒ 点「在跑」两个字没反应、
         // 点按钮的空白处才切(批 2 的像素门真点 tab 时当场抓到)。
         // ⇒ 改成 closest() 往上找那个带 data-cmd-tab 的按钮。
+        /* 2026-11-29：刷新不再挂在顶部，收进总览卡；关闭也删了 ——
+           顶部那颗「关闭」和侧栏「对话」是同一个动作，留两个入口只会重复。 */
+        if (t.closest && t.closest("[data-cmd-refresh]")) {
+          await cmdRefresh();
+          return;
+        }
+        /* 定时任务：分组头和底部按钮都走同一条 data-cmd-room-routines，
+           落点是**那个群**的「定时任务」页签，不再经过一个无关的选群框。 */
+        var routinesBtn = t.closest ? t.closest("[data-cmd-room-routines]") : null;
+        if (routinesBtn) {
+          var routinesRoom = routinesBtn.getAttribute("data-cmd-room-routines") || "";
+          if (routinesRoom) await cmdOpenRoomById(routinesRoom, "routines");
+          return;
+        }
         /* 批次 11：「还有 N 件」/「收起」。
            以前「还有 N 件」是纯文本 ⇒ 看不到全量只能去下面按桶分栏找。
            ⇒ 现在点了就展开/收起（全量仍来自同一份 CMD_STATE.tasks）。 */
         /* 批次 12：点「其它群」⇒ 切到那个群。指挥台随即跟着换内容
            （因为它的作用域就是当前会话）。 */
+        if (t.closest && t.closest("[data-cmd-open-room-info]")) {
+          cmdClose();
+          await cmdOpenScopeRoom();
+          var ctxInfo = window.__appRailCtx;
+          if (ctxInfo && typeof ctxInfo.setRoomRailTab === "function") ctxInfo.setRoomRailTab("members");
+          if (ctxInfo && typeof ctxInfo.openRoomRail === "function") ctxInfo.openRoomRail();
+          return;
+        }
+        if (t.closest && t.closest("[data-cmd-goto-chat]")) {
+          cmdClose();
+          await cmdOpenScopeRoom();
+          var input = document.getElementById("text");
+          if (input && typeof input.focus === "function") input.focus();
+          return;
+        }
+        var jumpEl = t.closest ? t.closest("[data-cmd-jump]") : null;
+        if (jumpEl) {
+          var jumpTo = jumpEl.getAttribute("data-cmd-jump");
+          var target = jumpTo === "duty" ? document.getElementById("cmd-duty") : document.getElementById("cmd-members");
+          if (target) {
+            if (jumpTo === "duty") target.open = true;
+            try { target.scrollIntoView({ block: "center", behavior: "smooth" }); } catch (_) {}
+          }
+          return;
+        }
         var gotoEl = t.closest ? t.closest("[data-cmd-goto-room]") : null;
         if (gotoEl) {
           var gotoId = gotoEl.getAttribute("data-cmd-goto-room");
@@ -1146,7 +1715,13 @@
         var tabEl = t.closest ? t.closest("[data-cmd-tab]") : null;
         var tabKey = tabEl ? tabEl.getAttribute("data-cmd-tab") : (t.getAttribute("data-cmd-tab") || null);
         if (tabKey) {
+          /* 打开指挥台的那一次点击会穿透到刚渲染出来的 tab 上（真机指针与
+             自动化点击都复现过）⇒ 400ms 内的切换忽略，避免「点指挥」变成
+             「点了需要你拍板」。用户手点 tab 不会在 400ms 内完成整个打开动作。 */
+          if (Date.now() - Number(CMD_STATE.openedAt || 0) < 400) return;
           CMD_STATE.tab = tabKey;
+          CMD_STATE.tabTouched = true;
+          if (tabKey === "needs_you") CMD_STATE.activeExpanded = true;
           cmdRender();
           return;
         }
@@ -1245,17 +1820,91 @@
         var rid = t.getAttribute("data-cmd-open-room");
         if (!rid) return;
         if (typeof openRoomChat === "function") {
+          /* 【2026-11-29 体验修】「打开群」以前只是把聊天内容画到指挥台底下：
+             面板还盖在上面，用户点完看到的还是同一屏 ⇒ 按钮像摆设。
+             ⇒ 现在先退出指挥视图、再切群，落位到最后一个未答 confirm 并聚焦输入框。
+             这是「去回答」真正该做的事。 */
           var rooms = [];
           try {
             var api = window.bitbot && window.bitbot.rooms && window.bitbot.rooms.list;
             if (typeof api === "function") {
-              api().then(function (res) {
-                var rs = (res && res.rooms && res.rooms.rooms) || res.rooms || [];
-                for (var i = 0; i < rs.length; i++) if (rs[i] && rs[i].id === rid) openRoomChat(rs[i]);
-              });
-              return;
+              var res = await api();
+              var rs = (res && res.rooms && res.rooms.rooms) || res.rooms || [];
+              for (var i = 0; i < rs.length; i++) if (rs[i] && rs[i].id === rid) {
+                var targetRoom = rs[i];
+                /* 不再先 cmdClose 再 open：openRoomChat 自己会收起指挥台，
+                   两次 close 会各自触发一次域导航，第二次可能把刚打开的群
+                   又换回别的会话（“有时回不到对应群”就是这条竞态）。
+                   打开后再校验一次当前群，没落对就补一次。 */
+                /* 「去回答」要落在最后一个未答问题，而不是本轮的人类指令。
+                   但 openRoomChat 内部还有 0/120/420ms 的 landAtRunStart，
+                   它会在 420ms 把滚动位置重新拉回本轮开头 —— 这正是「群对了
+                   却看不到问题」的原因。用一次性旗标让这一轮由下面的 landTick
+                   独占落位，1.6s 后自动失效。 */
+                window.__bbJumpConfirm = true;
+                await openRoomChat(targetRoom);
+                /* 旗标要活过 openRoomChat 自己排的 0/120/420ms 落位 ——
+                   渲染慢时 await 可能已超过 1.6s，提前清旗就会被拉回本轮开头。 */
+                setTimeout(function () { window.__bbJumpConfirm = false; }, 1800);
+                /* 【2026-11-29 三次修】原来只在 260/520ms 各滚一次：换群后
+                   transcript 是异步渲染的，两个定时器可能都跑在卡片出现之前，
+                   于是群对了但停在历史最顶端，看起来像「回错了群」。改成
+                   轮询等 confirm 出现，滚到位后再校准一次才停。 */
+                var landTries = 0;
+                var landDone = false;
+                var landTick = function () {
+                  landTries += 1;
+                  try {
+                    var log = document.getElementById("log");
+                    var cards = log ? log.querySelectorAll(".room-confirm") : [];
+                    var last = cards && cards.length ? cards[cards.length - 1] : null;
+                    if (last && log) {
+                      var lr = log.getBoundingClientRect();
+                      var cr = last.getBoundingClientRect();
+                      var top = log.scrollTop + (cr.top - lr.top) - 72;
+                      log.scrollTo({ top: Math.max(0, top), behavior: "auto" });
+                      last.classList.add("room-confirm-focus");
+                      setTimeout(function () { last.classList.remove("room-confirm-focus"); }, 1600);
+                      if (!landDone) {
+                        landDone = true;
+                        var input = document.getElementById("text");
+                        if (input) input.focus();
+                        /* 校准一次：换群渲染的第二帧可能把卡片高度顶掉。 */
+                        setTimeout(function () {
+                          try {
+                            var lr2 = log.getBoundingClientRect();
+                            var cr2 = last.getBoundingClientRect();
+                            log.scrollTo({ top: Math.max(0, log.scrollTop + (cr2.top - lr2.top) - 72), behavior: "auto" });
+                          } catch (_) {}
+                        }, 180);
+                      }
+                    }
+                  } catch (_) { /* 落位失败不影响已经打开的群 */ }
+                  if (!landDone && landTries < 30) setTimeout(landTick, 150);
+                };
+                landTick();
+                /* 兜底：某些布局回流会让 openRoomChat 的落位/域切换晚一步。
+                   500ms 后如果当前群还不是目标群（或指挥台又浮起来），
+                   就明确补一次，不让用户停在一个不对的群。 */
+                setTimeout(function () {
+                  try {
+                    var cur = window.__appRailCtx && window.__appRailCtx.room
+                      ? window.__appRailCtx.room() : null;
+                    if (document.body.classList.contains("cmd-view")) {
+                      if (window.__bitbotCommand && typeof window.__bitbotCommand.close === "function") {
+                        window.__bitbotCommand.close();
+                      }
+                    }
+                    if ((!cur || String(cur.id) !== String(rid)) && typeof openRoomChat === "function") {
+                      openRoomChat(targetRoom);
+                    }
+                  } catch (_) { /* 校验失败就保持已打开页面，不弹错 */ }
+                }, 700);
+                return;
+              }
             }
           } catch (e) { /* 拿不到就如实不跳 */ }
+          return;
         }
       });
     });
@@ -1263,6 +1912,8 @@
     window.__bitbotCommand = {
       aggregate: aggregateCommandTasks,
       open: cmdOpen, close: cmdClose, refresh: cmdRefresh,
+      pickScope: cmdPickScope,
+      syncScopeMarker: cmdMarkScopeMarker,
       /* 【批次 12】指挥台绑定**当前会话** ⇒ 它需要一个「切到这个群」的入口。
          面板里的跨群提醒条会调它；门禁也靠它模拟「用户切了群」。
          （它做的是真事：openRoomChat + 刷新面板 ⇒ 不是为测试开后门。） */

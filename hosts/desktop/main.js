@@ -15,6 +15,7 @@ const {
   clipboard,
   session,
   systemPreferences,
+  screen,
 } = require("electron");
 const fs = require("fs");
 const path = require("path");
@@ -85,7 +86,8 @@ if (process.env.BITBOT_APP_LOG_FILE) {
   console.warn = __tee(__origWarn);
   console.error = __tee(__origErr);
 }
-const { spawn } = require("child_process");
+const { spawn, execFile } = require("child_process");
+const { startBitBotBridge } = require("./bridge_server");
 
 // A1-2 桥：回合广播 → 持久化事件（docs/events.md §5.2）。布局安全 require：
 // 开发态 ../shared/，Box 平铺包 ./shared/（与 event_mirror_ref 同一条手法）。
@@ -378,6 +380,9 @@ function hasBakedGithubFeed() {
 
 /** CN inbound HTTP server (钉钉/飞书/企微 callbacks). */
 let cnInbound = null;
+/* 手机公网入口：如果本机有具名隧道配置，就在桌面启动后自动拉起
+   cloudflared。否则用户「重启项目」后手机就只剩 Cloudflare 1033。 */
+let mobileTunnelChild = null;
 
 /* Layout contract v1 §6: dev-mode may also be requested at launch. This is
    the ONLY way dev surfaces appear without the Settings switch, and the
@@ -821,6 +826,163 @@ const sessions = getSessionStore(REPO_ROOT, { dataRoot: DATA_ROOT });
 const ffi = createHostFfi(REPO_ROOT, { dataRoot: DATA_ROOT, kernelBin: KERNEL_BIN });
 /** Wave G stores: bots / settings / approvals / computer / rooms / usage (docs/grok-desktop-parity/ipc-contract.md §2). */
 const surface = createProductSurface(REPO_ROOT, { dataRoot: DATA_ROOT, sessions });
+
+/* ===== GitHub · 本机 gh 连接面 ==========================================
+ * 账号认证交给 GitHub CLI 自己（钥匙串里已经有登录态），这里只做三件
+ * 产品动作：读状态 / 列仓库 / 在选中的仓库提 issue。**不读 token、不落 token**，
+ * 也不把 `gh auth token` 的输出带进渲染层。gh 找不到或没登录都如实回错。 */
+const GH_CANDIDATES = [
+  process.env.BITBOT_GH_BIN,
+  "/opt/homebrew/bin/gh",
+  "/usr/local/bin/gh",
+].concat(process.platform === "win32" ? ["gh.exe"] : ["gh"]);
+function resolveGhBin() {
+  for (const c of GH_CANDIDATES) {
+    if (!c) continue;
+    try {
+      if (c === "gh" || c === "gh.exe") return c;
+      if (fs.existsSync(c)) return c;
+    } catch (_) { /* next */ }
+  }
+  return "";
+}
+function ghExec(args, opts) {
+  const bin = resolveGhBin();
+  if (!bin) return Promise.resolve({ ok: false, error: "gh_not_found", hint: "安装 GitHub CLI：brew install gh" });
+  return new Promise((resolve) => {
+    execFile(bin, args, {
+      cwd: REPO_ROOT,
+      timeout: (opts && opts.timeout) || 30000,
+      maxBuffer: 8 * 1024 * 1024,
+      env: { ...process.env, GH_PROMPT_DISABLED: "1", GH_NO_UPDATE_NOTIFIER: "1" },
+    }, (err, stdout, stderr) => {
+      if (err) {
+        const detail = String(stderr || stdout || err.message || "").trim();
+        resolve({ ok: false, error: "gh_failed", detail: detail.slice(0, 1200) });
+        return;
+      }
+      resolve({ ok: true, stdout: String(stdout || ""), stderr: String(stderr || "") });
+    });
+  });
+}
+async function githubStatus() {
+  const bin = resolveGhBin();
+  if (!bin) return { ok: false, error: "gh_not_found", hint: "安装 GitHub CLI：brew install gh" };
+  const r = await ghExec(["auth", "status", "--json", "hosts"], { timeout: 15000 });
+  if (!r.ok) return { ok: false, error: r.error, detail: r.detail || "GitHub 未登录", hint: "在终端运行 gh auth login" };
+  let hosts = {};
+  try { hosts = (JSON.parse(r.stdout || "{}").hosts) || {}; } catch (_) { hosts = {}; }
+  const list = hosts["github.com"] || [];
+  const active = list.find((x) => x && x.active) || list[0] || null;
+  return {
+    ok: true,
+    connected: Boolean(active),
+    login: active ? String(active.login || "") : "",
+    scopes: active ? String(active.scopes || "") : "",
+    account_count: list.length,
+    gh_bin: bin,
+  };
+}
+async function githubRepos(payload) {
+  const limit = Math.max(1, Math.min(200, Number((payload && payload.limit) || 100)));
+  const r = await ghExec([
+    "repo", "list", "--limit", String(limit),
+    "--json", "nameWithOwner,description,visibility,updatedAt,primaryLanguage",
+  ]);
+  if (!r.ok) return { ok: false, error: r.error, detail: r.detail || "" };
+  let repos = [];
+  try { repos = JSON.parse(r.stdout || "[]"); } catch (_) { repos = []; }
+  if (!Array.isArray(repos)) repos = [];
+  return { ok: true, repos };
+}
+
+function devTeamMembers() {
+  // 软件开发模板的默认四人组：需求 / 设计 / 开发 / 评审。
+  // 先找 teammate（同一次会话里刚建的），再找同名 Bot；不再用短名猜人。
+  const wanted = ["需求", "设计", "开发", "评审"];
+  let teammates = [];
+  try {
+    const p = path.join(DATA_ROOT, "agents", "teammates.json");
+    if (fs.existsSync(p)) {
+      const parsed = JSON.parse(fs.readFileSync(p, "utf8"));
+      if (Array.isArray(parsed)) teammates = parsed;
+    }
+  } catch (_) { teammates = []; }
+  let bots = [];
+  try { bots = (surface.loadBots().bots || []); } catch (_) { bots = []; }
+  const out = [];
+  for (const name of wanted) {
+    const t = teammates.find((x) => x && String(x.name || "") === name);
+    if (t && t.id) { out.push(String(t.id)); continue; }
+    const b = bots.find((x) => x && String(x.name || "") === name);
+    if (b && b.id) out.push(String(b.id));
+  }
+  return out;
+}
+
+async function githubCreatePR(payload) {
+  const repo = String((payload && payload.repo) || "").trim();
+  const head = String((payload && payload.head) || "").trim();
+  const base = String((payload && payload.base) || "main").trim();
+  const title = String((payload && payload.title) || "").trim().slice(0, 240);
+  const body = String((payload && payload.body) || "");
+  if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo)) {
+    return { ok: false, error: "bad_repo", detail: "仓库格式应为 owner/name" };
+  }
+  if (!head) return { ok: false, error: "head_required", detail: "请填写已推送到远端的源分支" };
+  if (!title) return { ok: false, error: "title_required" };
+  const r = await ghExec([
+    "pr", "create", "--repo", repo,
+    "--head", head, "--base", base,
+    "--title", title,
+    "--body", body || "（未填写描述）",
+  ], { timeout: 60000 });
+  if (!r.ok) return { ok: false, error: r.error, detail: r.detail || "" };
+  const url = (r.stdout.match(/https:\/\/github\.com\/\S+\/pull\/\d+/) || [""])[0];
+  return { ok: true, url, number: (url.match(/\/pull\/(\d+)/) || [])[1] || "", repo, head, base };
+}
+
+async function githubCreateIssue(payload) {  const repo = String((payload && payload.repo) || "").trim();
+  const title = String((payload && payload.title) || "").trim().slice(0, 240);
+  const body = String((payload && payload.body) || "");
+  if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo)) {
+    return { ok: false, error: "bad_repo", detail: "仓库格式应为 owner/name" };
+  }
+  if (!title) return { ok: false, error: "title_required" };
+  const r = await ghExec([
+    "issue", "create", "--repo", repo,
+    "--title", title,
+    "--body", body || "（未填写描述）",
+  ], { timeout: 45000 });
+  if (!r.ok) return { ok: false, error: r.error, detail: r.detail || "" };
+  const url = (r.stdout.match(/https:\/\/github\.com\/\S+\/issues\/\d+/) || [""])[0];
+  const number = (url.match(/\/issues\/(\d+)/) || [])[1] || "";
+  let group = null;
+  let group_error = "";
+  if (payload && payload.autoGroup !== false) {
+    const members = devTeamMembers();
+    const groupTitle = `${repo}#${number || ""} ${title}`.trim().slice(0, 80);
+    if (members.length >= 2) {
+      try {
+        const created = surface.roomCreate(members.join(","), groupTitle, {
+          origin: { kind: "github_issue", repo, issue: number ? Number(number) : null, url },
+        });
+        if (created && created.ok) {
+          group = created.room || null;
+          broadcastRoomsChanged();
+        } else {
+          group_error = String((created && created.error) || "room_create_failed");
+        }
+      } catch (err) {
+        group_error = String((err && err.message) || err);
+      }
+    } else {
+      group_error = "dev_team_members_not_found";
+    }
+  }
+  return { ok: true, url, number, repo, group, group_error };
+}
+
 /**
  * GP-99/100/101/102 — Host-owned secret vault (§8.3).
  *
@@ -1592,9 +1754,13 @@ ipcMain.handle("bitbot:media:mic", async () => {
 ipcMain.handle("bitbot:media:micSettings", async () => openMicSettingsPane());
 
 function createWindow() {
+  // The v16 design is drawn at 1440×900. Start the real client at that
+  // canvas (clamped to the work area) so the shell is judged at the same
+  // size as the mockup, not at the old 1100×760 narrow breakpoint.
+  const work = screen.getPrimaryDisplay().workAreaSize;
   const win = new BrowserWindow({
-    width: 1100,
-    height: 760,
+    width: Math.min(1440, work.width),
+    height: Math.min(900, work.height),
     minWidth: 480,
     minHeight: 420,
     title: "Bit Bot Desktop",
@@ -1610,11 +1776,15 @@ function createWindow() {
        和侧栏那行标题（也是 44 高）同一条基准线。
        CSS 那边按这里的数值预留 `#app-rail` 的顶部安全带（见 ui_chrome.css），
        两边任一处改了另一个就得跟着改，所以数值只写这里 + 那条 padding。 */
-    /* x=12：用户口径「顶部那三个按钮应该更靠左」。系统默认 inset 是 20，
-       灯组落在 x=20..72，其中 20px 压在 52px 的导航栏上、还越过栏边界 20；
-       收到 12 之后整组左移 8，和窗口圆角的留白只剩 12，视觉上归到左上角，
-       也让侧栏标题（x=88）与最后一颗灯之间留出 24px 的空气。 */
-    trafficLightPosition: { x: 12, y: 15 },
+    /* 用户二次口径：三个窗口按钮还要更靠左、更紧凑，并且和左侧对齐。
+       x 收到 8：灯组左缘贴到左栏图标线；y 保持 15：灯心 22 与 44px 顶栏
+       （侧栏标题 / 会话标题同一行）的垂直中线对齐。灯距是 macOS 固定的，
+       Electron 只能移动整组，不能单独压缩。 */
+    trafficLightPosition: { x: 8, y: 15 },
+    /* macOS：窗口未聚焦时，第一次点击只激活窗口，不会传给页面 ——
+       用户会看到“点了没反应，第二次才行”。侧栏、搜索、加号都受这个影响。
+       打开 acceptFirstMouse 后，第一次点击直接落到按钮上。 */
+    acceptFirstMouse: true,
     show: true,
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
@@ -1623,7 +1793,10 @@ function createWindow() {
       sandbox: true,
     },
   });
-  win.loadFile(path.join(__dirname, "index.html"));
+  /* Product priority: the full-featured desktop page is the default. The
+     v17 design surface is opt-in only, until it catches up on real features. */
+  const surfaceFile = process.env.BITBOT_SURFACE === "1" ? "surface.html" : "index.html";
+  win.loadFile(path.join(__dirname, surfaceFile));
   // The window chrome name is the product name set here — the renderer's
   // <title> ("Bit Bot 桌面版") is a document label, not a title-bar owner.
   // Without this, Chromium's page-title-updated overwrite made win.title()
@@ -4376,6 +4549,24 @@ ipcMain.handle("bitbot:plugins:op", async (_e, opts) => {
   }
 });
 
+/* GitHub 连接面：状态 / 仓库 / 提 issue + 自动建群。
+ * 所有网络动作都走本机 `gh`，渲染层只拿到 login、repo 名和 issue URL。 */
+ipcMain.handle("bitbot:github:status", async () => githubStatus());
+ipcMain.handle("bitbot:github:repos", async (_e, opts) => githubRepos(opts));
+ipcMain.handle("bitbot:github:createIssue", async (_e, payload) => githubCreateIssue(payload));
+ipcMain.handle("bitbot:github:createPR", async (_e, payload) => githubCreatePR(payload));
+ipcMain.handle("bitbot:rooms:create", async (_e, payload) => {
+  try {
+    const members = String((payload && payload.members) || "").trim();
+    const title = String((payload && payload.title) || "").trim();
+    const res = surface.roomCreate(members, title, payload && payload.origin);
+    if (res && res.ok) broadcastRoomsChanged();
+    return res;
+  } catch (err) {
+    return { ok: false, error: String((err && err.message) || err) };
+  }
+});
+
 ipcMain.handle("bitbot:turn:cancel", async () => {
   // KP-02：停止要给回执。had_active_turn 如实说「这一下到底停没停到东西」——
   // 单会话回合看 releaseActiveTurnCancel 在不在，群回合看引擎里登记的取消 scope。
@@ -4907,6 +5098,31 @@ ipcMain.handle("bitbot:readArtifact", async (_event, artifactPath) => {
   };
 });
 
+/** 分享/成稿导出：把渲染好的文本直接落到下载目录，返回真实路径。
+ *  不弹系统保存框：群里点“导出”要的是拿到文件，不是再走一遍选择目录。 */
+ipcMain.handle("bitbot:exportText", async (_event, filename, content, mime) => {
+  const text = typeof content === "string" ? content : "";
+  if (!text) return { ok: false, error: "empty content" };
+  const safe = String(filename || "bitbot-share.txt")
+    .replace(/[\\/:*?"<>|]+/g, "-")
+    .replace(/^[-.]+/, "")
+    .slice(0, 120) || "bitbot-share.txt";
+  try {
+    const dir = String(process.env.BITBOT_SAVE_ARTIFACT_DIR || "").trim() || app.getPath("downloads");
+    fs.mkdirSync(dir, { recursive: true });
+    const target = path.join(dir, safe);
+    fs.writeFileSync(target, text, "utf8");
+    return {
+      ok: true,
+      saved_path: target,
+      bytes: Buffer.byteLength(text, "utf8"),
+      mime: String(mime || ""),
+    };
+  } catch (err) {
+    return { ok: false, error: err && err.message ? err.message : String(err) };
+  }
+});
+
 /** GP-91: Save file… — copy a repo artifact to a user-chosen path. */
 ipcMain.handle("bitbot:saveArtifact", async (_event, artifactPath) => {
   const raw = String(artifactPath || "").trim();
@@ -5213,6 +5429,65 @@ function stopRelayConfigWatch() {
   }
 }
 
+function resolveCloudflaredBin() {
+  const cands = [
+    process.env.BITBOT_CLOUDFLARED,
+    path.join(DATA_ROOT, "desktop", "tools", "cloudflared"),
+    path.join(REPO_ROOT, "tools", "cloudflared"),
+    "/opt/homebrew/bin/cloudflared",
+    "/usr/local/bin/cloudflared",
+    "cloudflared",
+  ];
+  for (const c of cands) {
+    if (!c) continue;
+    try {
+      if (c === "cloudflared") return c;
+      if (fs.existsSync(c)) return c;
+    } catch (_) { /* next */ }
+  }
+  return "";
+}
+
+/** 桌面启动后保证固定域名隧道活着（没配置就安静跳过，不假装成功）。 */
+function ensureMobileTunnel() {
+  const cfg = path.join(DATA_ROOT, "desktop", "cloudflared", "config.yml");
+  if (!fs.existsSync(cfg)) return { ok: false, skipped: true, error: "no_named_tunnel_config" };
+  const outDir = path.join(DATA_ROOT, "routines", "webhooks", "cn-inbound");
+  const pidfile = path.join(outDir, "tunnel.pid");
+  const logfile = path.join(outDir, "tunnel.log");
+  try {
+    const oldPid = Number(fs.readFileSync(pidfile, "utf8")) || 0;
+    if (oldPid) {
+      try { process.kill(oldPid, 0); return { ok: true, existing: true, pid: oldPid }; }
+      catch (_) { /* stale */ }
+    }
+  } catch (_) { /* no pidfile */ }
+  const bin = resolveCloudflaredBin();
+  if (!bin) return { ok: false, error: "cloudflared_not_found" };
+  try {
+    fs.mkdirSync(outDir, { recursive: true });
+    const out = fs.openSync(logfile, "a");
+    const child = spawn(bin, ["tunnel", "--config", cfg, "run", "bitbot-desktop"], {
+      detached: true,
+      stdio: ["ignore", out, out],
+      env: { ...process.env, TUNNEL_LOGLEVEL: process.env.TUNNEL_LOGLEVEL || "info" },
+    });
+    child.unref();
+    try { fs.closeSync(out); } catch (_) { /* child already holds fd */ }
+    fs.writeFileSync(pidfile, String(child.pid));
+    mobileTunnelChild = child;
+    return { ok: true, pid: child.pid, existing: false };
+  } catch (err) {
+    return { ok: false, error: String((err && err.message) || err) };
+  }
+}
+
+function stopMobileTunnel() {
+  if (!mobileTunnelChild) return;
+  try { process.kill(mobileTunnelChild.pid, "SIGTERM"); } catch (_) { /* already gone */ }
+  mobileTunnelChild = null;
+}
+
 async function ensureCnInbound() {
   /* 【P1 批 4 · §3.2.3】入站服务必须拿到**桌面这一份 surface**。
      为什么必须注入:_taskScopes / _activeRoomScopes 是 createProductSurface()
@@ -5273,6 +5548,9 @@ async function ensureCnInbound() {
         });
         const result = await runner.runTurn(String(prompt || ""), {
           sessionId,
+          // 手机工作区里选中的 Bot（若有）：只影响这一轮的会话/人格，
+          // 机器身份仍来自设备凭证。
+          botId: String((meta && meta.bot_id) || "").trim() || undefined,
           machineId: resolveMachineId({ kind: machineKind }),
           machineKind,
           channel: channel === "android" || channel === "ios" ? "" : channel,
@@ -5384,6 +5662,23 @@ function writePairingPrefs(prefs) {
   }
 }
 
+// 手机入口的公网地址：固定域名启动脚本会把它写进 public-url.txt。
+// 二维码优先用这个，而不是局域网 IP —— 手机在蜂窝下扫到 LAN 地址等于扫了个死码。
+function readMobilePublicBase() {
+  const candidates = [
+    path.join(DATA_ROOT, "routines", "webhooks", "cn-inbound", "public-url.txt"),
+    REPO_ROOT ? path.join(REPO_ROOT, "data", "routines", "webhooks", "cn-inbound", "public-url.txt") : "",
+  ].filter(Boolean);
+  for (const file of candidates) {
+    try {
+      const raw = fs.readFileSync(file, "utf8").trim().split("\n")[0].trim().replace(/\/+$/, "");
+      if (!/^https?:\/\/[^\s/]+$/.test(raw)) continue;
+      return raw;
+    } catch (_e) { /* 没配公网入口就继续找下一个候选 */ }
+  }
+  return "";
+}
+
 // 配对地址该给哪一个：共享模块按网段 + 网卡命名排序（docker0 / 169.254 / 公网
 // 地址不能顶在第一位，手机敲那些一定失败）。只做排序，不编地址。
 let lanRank;
@@ -5443,6 +5738,7 @@ function pairingState() {
   const base = ips.length ? `http://${ips[0]}:${port}` : port ? `http://127.0.0.1:${port}` : "";
   // Pairing-v1: optional code fields (only present when a code is active).
   const codeStatus = pairingCodeManager.status();
+  const publicBase = readMobilePublicBase();
   const result = {
     ok: true,
     listening,
@@ -5455,6 +5751,14 @@ function pairingState() {
     // 「复制配对链接」复制出去的东西必须真是一页能打开的纸（G-68）：
     // 裸 base_url 点开是 JSON 404，那不叫链接。可选字段，老客户端忽略即可。
     pair_page_url: base ? base + "/pair" : "",
+    // 手机 App 扫码用：优先固定公网域名，没有公网入口才退回局域网地址。
+    // 只在有有效配对码时给 —— 没有码的二维码是扫了也配不上的假入口。
+    public_base: publicBase,
+    app_pair_base: publicBase || base,
+    app_pair_url:
+      codeStatus.code_active && (publicBase || base)
+        ? `bitbot://pair?v=1&u=${encodeURIComponent(publicBase || base)}&c=${codeStatus.code}`
+        : "",
     pair_scope: detail.length ? String(detail[0].scope || "") : "",
     turn_urls: ips.map((ip) => `http://${ip}:${port}/v1/turn`),
     loopback_url: port ? `http://127.0.0.1:${port}/v1/turn` : "",
@@ -6023,6 +6327,18 @@ app.whenReady().then(async () => {
   // 媒体权限必须在第一个窗口加载页面之前装好，否则首次 getUserMedia 就撞默认拒绝。
   installMediaPermissionPolicy();
   createWindow();
+  if (process.env.BITBOT_BRIDGE === "1") {
+    startBitBotBridge({
+      dataRoot: DATA_ROOT,
+      productVersion: PRODUCT_VERSION,
+      getWindow: () => mainWindow,
+      log: (line) => process.stdout.write(line + "\n"),
+    }).then((bridge) => {
+      process.stdout.write(`[bridge] ready file=${bridge.file} port=${bridge.port}\n`);
+    }).catch((err) => {
+      process.stderr.write(`[bridge] start_failed ${String((err && err.message) || err)}\n`);
+    });
+  }
   createTray();
   registerHotkey();
   const daemon = ensureRoutineDaemon();
@@ -6041,6 +6357,13 @@ app.whenReady().then(async () => {
     process.stdout.write(
       `[desktop] cn-inbound listening=${inbound.listening} port=${inbound.port}\n`,
     );
+    if (inbound.listening) {
+      const mt = ensureMobileTunnel();
+      process.stdout.write(
+        `[desktop] mobile-tunnel ok=${mt.ok} pid=${mt.pid || "n/a"}` +
+        `${mt.existing ? " existing=true" : ""}${mt.error ? ` error=${mt.error}` : ""}\n`,
+      );
+    }
   } catch (err) {
     process.stderr.write(
       `[desktop] cn-inbound failed: ${err && err.message ? err.message : err}\n`,
@@ -6061,6 +6384,9 @@ app.whenReady().then(async () => {
  * createWindow 里面。 */
 app.on("before-quit", () => {
   quitRequested = true;
+  // 手机公网入口跟着桌面一起收；下次启动由 ensureMobileTunnel 自动拉回来。
+  // （不是本进程拉起的隧道（脚本常驻）不动，避免抢用户手上的进程。）
+  stopMobileTunnel();
   // GP-170: 定时器先停，免得退出过程中还在起新回合。
   stopDesktopSweep();
   // 早点发 SIGTERM，给 daemon 收尾的时间；will-quit 里再兜底 SIGKILL。
