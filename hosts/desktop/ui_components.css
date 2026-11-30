@@ -2971,3 +2971,16 @@ body.grok-ui #app-rail #rail-more-popup #model-entry .mp-label { display: inline
   word-break: break-word;
 }
 .br-memory-empty { padding: 6px 0; font-size: 11px; color: var(--muted); }
+
+/* 任务图节点：点开才出现，一行一步；颜色只标状态，不做装饰。 */
+.rr-dag-detail {
+  margin: 4px 0 8px 0;
+  padding: 6px 10px;
+  border-left: 2px solid var(--line);
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--muted);
+  word-break: break-word;
+}
+.rr-dag-node.rr-dag-blocked, .rr-dag-node.rr-dag-failed { color: #c0392b; }
+.rr-dag-node.rr-dag-running { color: var(--ink); }

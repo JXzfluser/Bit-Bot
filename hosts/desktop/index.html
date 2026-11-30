@@ -7568,7 +7568,48 @@
           .replace("{blocked}", String(e.dag.blocked == null ? 0 : e.dag.blocked))
           .replace("{failed}", String(e.dag.failed == null ? 0 : e.dag.failed));
         row.appendChild(meta);
+        /* 任务图不是只给一个总数：谁先做、谁卡住、卡在哪个交付物，
+           这些是审计信息，点开必须能看到节点。 */
+        const dagBtn = document.createElement("button");
+        dagBtn.type = "button";
+        dagBtn.className = "rr-deliverable-open";
+        dagBtn.textContent = wavegT("roomDagShow");
+        const dagDetail = document.createElement("div");
+        dagDetail.className = "rr-dag-detail";
+        dagDetail.style.display = "none";
+        dagBtn.addEventListener("click", async () => {
+          if (dagDetail.style.display !== "none") {
+            dagDetail.style.display = "none";
+            dagBtn.textContent = wavegT("roomDagShow");
+            return;
+          }
+          dagDetail.style.display = "block";
+          dagDetail.textContent = wavegT("roomDagLoading");
+          dagBtn.textContent = wavegT("roomDagHide");
+          try {
+            const r = await window.bitbot.dags.get({
+              room_id: String(e.room_id || (composerRoom && composerRoom.id) || ""),
+              dag_id: String(e.dag.id || ""),
+            });
+            const nodes = (r && r.ok && r.dag && Array.isArray(r.dag.nodes)) ? r.dag.nodes : [];
+            dagDetail.textContent = "";
+            if (!nodes.length) { dagDetail.textContent = wavegT("roomDagFail"); return; }
+            nodes.forEach((n, i) => {
+              const line = document.createElement("div");
+              line.className = "rr-dag-node rr-dag-" + String(n.status || "pending");
+              const art = n.artifact_id ? " · " + String(n.artifact_id) + (n.artifact_review ? " (" + String(n.artifact_review) + ")" : "") : "";
+              line.textContent = String(i + 1) + ". " + String(n.title || n.id || "?")
+                + " · " + String(n.owner_bot || "—")
+                + " · " + String(n.status || "pending") + art;
+              dagDetail.appendChild(line);
+            });
+          } catch (err) {
+            dagDetail.textContent = wavegT("roomDagFail");
+          }
+        });
+        row.appendChild(dagBtn);
         body.appendChild(row);
+        body.appendChild(dagDetail);
       }
       /* 重跑是显式意图：同一个 task_sig、同一个任务，再跑一遍。
          不给按钮的话，用户只能“把同一句话再发一次”，那会变成第二个任务，
@@ -18809,6 +18850,10 @@
         roomArtifactReviewNoReviewer: "这个群里没有可用的评审成员。",
         roomDagLabel: "任务图",
         roomDagProgress: "{done}/{total} 完成 · {blocked} 阻塞 · {failed} 失败",
+        roomDagShow: "查看节点",
+        roomDagHide: "收起节点",
+        roomDagLoading: "读取任务图…",
+        roomDagFail: "任务图读不到",
         roomRerunWorking: "正在重新执行…",
         roomRerunFailed: "重新执行失败",
         roomTranscriptReadFail: "群聊记录暂时读不到（存储不可读）—— 这不代表群里没有消息，恢复后历史仍在。",
@@ -20536,6 +20581,10 @@
         roomArtifactReviewNoReviewer: "這個群裡沒有可用的評審成員。",
         roomDagLabel: "任務圖",
         roomDagProgress: "{done}/{total} 完成 · {blocked} 阻塞 · {failed} 失敗",
+        roomDagShow: "查看節點",
+        roomDagHide: "收起節點",
+        roomDagLoading: "讀取任務圖…",
+        roomDagFail: "任務圖讀不到",
         roomRerunWorking: "正在重新執行…",
         roomRerunFailed: "重新執行失敗",
         roomTranscriptReadFail: "群聊記錄暫時讀不到（儲存不可讀）—— 這不代表群裡沒有訊息，恢復後歷史仍在。",
@@ -22259,6 +22308,10 @@
         roomArtifactReviewNoReviewer: "No reviewer is available in this group.",
         roomDagLabel: "Task graph",
         roomDagProgress: "{done}/{total} done · {blocked} blocked · {failed} failed",
+        roomDagShow: "Show nodes",
+        roomDagHide: "Hide nodes",
+        roomDagLoading: "Loading task graph…",
+        roomDagFail: "Task graph unavailable",
         roomRerunWorking: "Running again…",
         roomRerunFailed: "Run again failed",
         roomTranscriptReadFail: "Room history is unreadable right now (store unavailable) — that does not mean the room is empty; the messages come back when it recovers.",

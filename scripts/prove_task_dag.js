@@ -119,6 +119,11 @@ function main() {
   const relayAgain = dag.recordRelayDag(root, room, { task_sig: "room|relay", relay: [{ bot_id: "b1", name: "Alice", ok: true }] });
   check(relayAgain.ok && relayAgain.existing === true, "T30 relay rerun reuses DAG", JSON.stringify(relayAgain).slice(0, 100));
 
+  // T31-T32：任务图不只是数字；汇报卡要能点开看节点。
+  const idx = fs.readFileSync(path.join(process.cwd(), "hosts/desktop/index.html"), "utf8");
+  check((idx.match(/roomDagShow:/g) || []).length === 3, "T31 DAG labels exist in all 3 locales");
+  check(idx.includes('window.bitbot.dags.get({') && idx.includes('rr-dag-detail'), "T32 report card can open DAG nodes");
+
   console.log("prove_task_dag pass=" + pass + " fail=" + fail);
   try { fs.rmSync(root, { recursive: true, force: true }); } catch (_) {}
   process.exit(fail ? 1 : 0);
