@@ -111,8 +111,13 @@ function main() {
   check(relayed.ok && relayed.dag.nodes.length === 3, "T25 relay creates DAG", JSON.stringify(relayed).slice(0, 200));
   check(relayed.dag.nodes[1].depends_on[0] === relayed.dag.nodes[0].id, "T26 relay nodes are sequential", JSON.stringify(relayed.dag.nodes.map((n) => n.depends_on)));
   check(relayed.dag.nodes[2].status === "blocked" && relayed.dag.nodes[0].status === "done", "T27 last blocked, upstream done", JSON.stringify(relayed.dag.nodes.map((n) => n.status)));
+  const synced = dag.syncArtifactReview(root, room, "art-final", "approved");
+  check(synced.ok && synced.updated >= 1, "T28 review approval writes back to DAG", JSON.stringify(synced));
+  const afterSync = dag.getDag(root, room, relayed.dag.dag_id);
+  check(afterSync.dag.nodes[2].status === "done" && afterSync.dag.nodes[2].artifact_review === "approved", "T29 DAG node follows approved artifact", JSON.stringify(afterSync.dag.nodes[2]));
+
   const relayAgain = dag.recordRelayDag(root, room, { task_sig: "room|relay", relay: [{ bot_id: "b1", name: "Alice", ok: true }] });
-  check(relayAgain.ok && relayAgain.existing === true, "T28 relay rerun reuses DAG", JSON.stringify(relayAgain).slice(0, 100));
+  check(relayAgain.ok && relayAgain.existing === true, "T30 relay rerun reuses DAG", JSON.stringify(relayAgain).slice(0, 100));
 
   console.log("prove_task_dag pass=" + pass + " fail=" + fail);
   try { fs.rmSync(root, { recursive: true, force: true }); } catch (_) {}

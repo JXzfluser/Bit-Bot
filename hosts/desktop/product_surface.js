@@ -2985,6 +2985,12 @@ function createProductSurface(repoRoot, opts = {}) {
     }
     const text = String((reply && (reply.text || reply.assistant)) || "").trim();
     const applied = artifactReview.applyReview(DATA_ROOT, roomId, artifactId, text, botId);
+    if (applied && applied.ok && applied.artifact) {
+      /* 评审结果不是只改 artifact：任务图里挂着这个 artifact 的节点也要一起变，
+         否则会同时出现“评审通过”和“任务图 blocked”。 */
+      const sync = taskDag.syncArtifactReview(DATA_ROOT, roomId, artifactId, applied.artifact.review.state);
+      applied.dag_sync = sync;
+    }
     return Object.assign({ reviewer: botId, reply_text: text.slice(0, 800) }, applied);
   }
 

@@ -7371,10 +7371,14 @@
             if (reviewBtn.disabled) return;
             const members = (composerRoom && Array.isArray(composerRoom.members)) ? composerRoom.members : [];
             const owner = String(e.artifact.owner_bot || "");
-            const pick = members.find((m) => {
+            const candidates = members.filter((m) => {
               const id = String((m && (m.id || m.bot_id)) || "");
               return id && id !== owner && id !== "room";
             });
+            // 优先挑职责里写明评审/QA 的成员；没有才用第一个候选。
+            const pick = candidates.find((m) => /评审|審核|review|qa|check/i.test(
+              String((m && (m.role || m.job || m.description)) || ""),
+            )) || candidates[0];
             const reviewer = pick ? String(pick.id || pick.bot_id) : "";
             if (!reviewer) {
               addMsg("assistant", wavegT("roomArtifactReviewNoReviewer"));

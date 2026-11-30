@@ -302,6 +302,57 @@ function recordRelayDag(dataRoot, roomId, opts) {
   return Object.assign({ ok: true, existing: false }, getDag(dataRoot, roomId, dagId));
 }
 
+/**
+ * 评审结果回写 DAG：final_report 落图时最后一步可能是 blocked；
+ * 之后 reviewer 通过，这一步必须变 done，下游才可能继续。否则界面
+ * 会同时显示“artifact 已通过 / 任务图仍阻塞”，那就是两个真相。
+ */
+function syncArtifactReview(dataRoot, roomId, artifactId, reviewState) {
+  const artifact = String(artifactId || "").trim();
+  const state = String(reviewState || "").trim();
+  if (!artifact) return { ok: false, error: "artifact_id_required" };
+  if (!["approved", "blocked", "pending", "none"].includes(state)) {
+    return { ok: false, error: "unknown_review_state", state };
+  }
+  const dir = dagDir(dataRoot, roomId);
+  if (!fs.existsSync(dir)) return { ok: true, updated: 0 };
+  let updated = 0;
+  const changed = [];
+  for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (!ent.isFile() || !ent.name.endsWith(".json")) continue;
+    const dag = readDag(dataRoot, roomId, ent.name.slice(0, -5));
+    if (!dag) continue;
+    let dirty = false;
+    for (const node of dag.nodes || []) {
+      if (!node || String(node.artifact_id || "") !== artifact) continue;
+      const before = node.status;
+      node.artifact_review = state;
+      if (state === "approved" && before === "blocked") {
+        node.status = "done";
+        node.ended_at = nowIso();
+        dirty = true;
+      } else if (state === "blocked" && (before === "done" || before === "running")) {
+        node.status = "blocked";
+        node.ended_at = nowIso();
+        dirty = true;
+      } else if (before !== "blocked" && before !== "done") {
+        dirty = true;
+      }
+      node.updated_at = nowIso();
+      if (dirty) {
+        updated += 1;
+        changed.push(dag.dag_id + ":" + node.id);
+        appendEvent(dataRoot, roomId, {
+          kind: "node.artifact_review", dag_id: dag.dag_id, node_id: node.id,
+          artifact_id: artifact, review: state, from_status: before, to_status: node.status,
+        });
+      }
+    }
+    if (dirty) writeDag(dataRoot, dag);
+  }
+  return { ok: true, updated, changed };
+}
+
 function readyNodes(dag) {
   const pending = [];
   const blockedByDeps = [];
@@ -355,5 +406,6 @@ module.exports = {
   readEvents,
   appendEvent,
   recordRelayDag,
+  syncArtifactReview,
   validateGraph,
 };

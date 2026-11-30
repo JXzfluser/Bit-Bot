@@ -18,6 +18,7 @@ const path = require("path");
 const ROOT = path.resolve(__dirname, "..");
 const { createProductSurface } = require(path.join(ROOT, "hosts/desktop/product_surface"));
 const graph = require(path.join(ROOT, "hosts/shared/artifact_graph"));
+const dag = require(path.join(ROOT, "hosts/shared/task_dag"));
 
 let pass = 0;
 let fail = 0;
@@ -35,6 +36,13 @@ async function main() {
     text: "# 终稿\n\n这是需要评审的正文。",
   });
   check(created.ok, "T1 准备 artifact");
+  const madeDag = dag.recordRelayDag(path.join(root, "data"), roomId, {
+    task_sig: "room-review-turn|m1",
+    relay: [{ bot_id: "bot-a", name: "Alice", ok: true }, { bot_id: "bot-b", name: "Bob", ok: true }],
+    artifact_id: "post-1",
+    artifact_review: "blocked",
+  });
+  check(madeDag.ok && madeDag.dag.nodes[1].status === "blocked", "T1b 准备一个 blocked 的任务图");
 
   const seen = [];
   const runner = async (botId, prompt) => {
@@ -48,6 +56,8 @@ async function main() {
   check(approved && approved.ok && approved.artifact.review.state === "approved", "T2 reviewer pass → approved", JSON.stringify(approved));
   check(seen.length === 1 && seen[0].botId === "bot-reviewer", "T3 reviewer 真的被调用");
   check(seen[0].prompt.includes("这是需要评审的正文"), "T4 reviewer 拿到正文，不是只拿到 id");
+  const afterApprove = dag.getDag(path.join(root, "data"), roomId, madeDag.dag.dag_id);
+  check(afterApprove.dag.nodes[1].status === "done" && afterApprove.dag.nodes[1].artifact_review === "approved", "T4b 评审通过同步回写任务图", JSON.stringify(afterApprove.dag.nodes[1]));
 
   const blocked = await surface.reviewArtifactByBot(
     { room_id: roomId, artifact_id: "post-1", reviewer_bot_id: "bot-reviewer" },
