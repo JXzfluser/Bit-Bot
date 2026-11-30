@@ -4519,3 +4519,219 @@ body.grok-ui #bot-list.v16-bots-content .bot-group-head {
 body.grok-ui #bot-list .bot-group-head .cnt { display: none !important; }
 body.grok-ui #bot-list.v16-bots-all .bot-group-head[data-v16-hidden="1"],
 body.grok-ui #bot-list.v16-bots-content .bot-group-head[data-v16-hidden="1"] { display: none !important; }
+
+/* ── 21. Grok conversation surface (2026-11-30) ──────────────────────────── */
+/* The chat is the product. This pass removes the two things that made a
+   one-question exchange read like a staff directory: a two-line brand header
+   and a full sender card (26 avatar + name + role + clock) above every reply.
+   The information stays — the header still names the bot and the model, the
+   clock still sits on the reply — it just stops repeating itself. */
+
+/* Header: one 56px line, avatar + name + model status, on the message axis.
+   The old column stack put the status under the name and made the bar feel
+   like a profile page; Grok's bar is a title, not an identity card. */
+body.grok-ui #v16-topbar .v16-id-block {
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  height: 100%;
+}
+body.grok-ui #v16-topbar .v16-sub {
+  padding-left: 0;
+  max-width: min(38vw, 300px);
+  font-size: 11.5px;
+  line-height: 16px;
+  text-align: left;
+}
+body.grok-ui #v16-topbar #bot-pill .bot-pill-avatar {
+  width: 26px; height: 26px; flex-basis: 26px;
+  font-size: 11px;
+}
+body.grok-ui #v16-topbar #bot-pill .bot-pill-name {
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: -.005em;
+}
+
+/* DM reply: a 20px sender dot, a 10.5px clock, then the text. The name and
+   the "通用助手" role are already in the header; per-message they were pure
+   repetition and stole 34px of the 640 text column's left edge. Room replies
+   keep their heads: there the speaker really does change message to message. */
+body.grok-ui #log .msg.assistant:not(.room-report):not(.room-confirm):not(.room-error):not(.media):not(.debug-only):not(:has(.room-speaker)) {
+  grid-template-columns: 20px minmax(0, 640px) !important;
+  column-gap: 10px !important;
+  margin-bottom: 0 !important;
+}
+body.grok-ui #log .msg.assistant:not(.room-report):not(.room-confirm):not(.room-error):not(.media):not(.debug-only):not(:has(.room-speaker)) > .msg-grok-head {
+  grid-column: 1 / -1 !important;
+  min-height: 20px;
+  margin: 0 0 4px;
+  gap: 6px;
+}
+body.grok-ui #log .msg.assistant:not(.room-report):not(.room-confirm):not(.room-error):not(.media):not(.debug-only):not(:has(.room-speaker)) > .msg-grok-head .msg-grok-name,
+body.grok-ui #log .msg.assistant:not(.room-report):not(.room-confirm):not(.room-error):not(.media):not(.debug-only):not(:has(.room-speaker)) > .msg-grok-head .v16-msg-role {
+  display: none !important;
+}
+body.grok-ui #log .msg.assistant:not(.room-report):not(.room-confirm):not(.room-error):not(.media):not(.debug-only):not(:has(.room-speaker)) > .msg-grok-head .msg-grok-avatar {
+  width: 20px; height: 20px; flex-basis: 20px;
+  font-size: 10px;
+}
+body.grok-ui #log .msg.assistant:not(.room-report):not(.room-confirm):not(.room-error):not(.media):not(.debug-only):not(:has(.room-speaker)) > .msg-grok-head .msg-grok-avatar svg {
+  width: 13px; height: 13px;
+}
+body.grok-ui #log .msg.assistant:not(.room-report):not(.room-confirm):not(.room-error):not(.media):not(.debug-only):not(:has(.room-speaker)) > .msg-grok-head .v16-msg-time {
+  margin-left: 1px;
+  font-size: 10.5px;
+  line-height: 20px;
+}
+body.grok-ui #log .msg.assistant:not(.room-report):not(.room-confirm):not(.room-error):not(.media):not(.debug-only):not(:has(.room-speaker)) > .body {
+  grid-column: 2 !important;
+  width: min(640px, 100%) !important;
+  max-width: min(640px, 100%) !important;
+}
+
+/* The answer itself: 15.5 / 1.68, 12px between paragraphs. Grok's replies
+   read as prose, not as a sequence of separated blocks; 1.75 opened a visible
+   gutter between every paragraph and made a short answer look long. */
+body.grok-ui #log .body {
+  font-size: 15.5px;
+  line-height: 1.68;
+  letter-spacing: -.002em;
+  color: var(--ink);
+}
+body.grok-ui #log .body p { margin: 0 0 12px; }
+body.grok-ui #log .body p:last-child { margin-bottom: 0; }
+body.grok-ui #log .body ul,
+body.grok-ui #log .body ol {
+  margin: 4px 0 12px;
+  padding-left: 22px;
+}
+body.grok-ui #log .body li { margin: 0 0 3px; line-height: 1.62; }
+body.grok-ui #log .body li:last-child { margin-bottom: 0; }
+body.grok-ui #log .body strong { font-weight: 600; }
+
+/* User turn: 15 / 1.6 on the same 14px radius, 10/14 padding. The old 12px
+   radius with 9/13 padding was a quarter-step tighter than the reply beside
+   it, which made the question look like a quote rather than a message. */
+body.grok-ui #log .msg.user:not(.room-user) .body {
+  max-width: min(68%, 540px);
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: #f3f4f6 !important;
+  font-size: 15px;
+  line-height: 1.6;
+}
+body.grok-ui #log .msg.user:not(.room-user) .body > p:last-child { margin-bottom: 0; }
+body.grok-ui #log .msg.user:not(.room-user) > .v16-user-time {
+  top: auto;
+  right: 2px;
+  bottom: -17px;
+  font-size: 10.5px;
+}
+
+/* One rhythm for both speakers: 22px between turns, no second margin from
+   the old 18px assistant rule. The previous pair (gap 18 + margin 18) put
+   30px between an answer and the next question, but 18px after it. */
+body.grok-ui #log {
+  padding: 26px 24px 16px !important;
+  gap: 22px !important;
+}
+body.grok-ui #log .msg.assistant {
+  margin: 0 !important;
+}
+body.grok-ui #log .msg.user {
+  margin: 0 0 0 auto !important;
+}
+body.grok-ui #log .msg.user:not(.room-user) {
+  margin-right: 0 !important;
+}
+
+/* Composer: 96px card, not 120. The Doubao-matched shell put 38px of dead
+   padding under the text and then parked the action row 32px above the card
+   edge, so a one-line "Ask anything" box became a 138px panel. Grok's card is
+   text on top, one quiet action row, and nothing else. */
+body.grok-ui #composer .v16-composer-card .row {
+  min-height: 80px !important;
+  padding: 6px 92px 40px 12px !important;
+}
+body.grok-ui #composer .v16-composer-card .row textarea {
+  font-size: 15.5px;
+  line-height: 24px;
+  min-height: 24px;
+}
+body.grok-ui #composer .v16-composer-card #attach-btn { bottom: 8px; }
+body.grok-ui #composer .v16-model-chip { bottom: 18px; }
+body.grok-ui #composer .v16-composer-card #voice-btn { bottom: 10px; }
+body.grok-ui #composer .v16-composer-card #send { bottom: 8px; }
+
+/* Clocks belong to hover, not to the reading surface. Grok's transcript is
+   name + words; a tabular clock after every sender is app chrome. Keep the
+   real time one hover away, including under the user bubble. */
+body.grok-ui #log .v16-msg-time,
+body.grok-ui #log .msg.user > .v16-user-time {
+  opacity: 0;
+  transition: opacity .12s ease;
+}
+body.grok-ui #log .msg:hover .v16-msg-time,
+body.grok-ui #log .msg:focus-within .v16-msg-time,
+body.grok-ui #log .msg.user:hover > .v16-user-time,
+body.grok-ui #log .msg.user:focus-within > .v16-user-time {
+  opacity: 1;
+}
+body.grok-ui #log .msg.user:not(.room-user) > .v16-user-time {
+  bottom: -20px;
+}
+
+/* Put the 20px sender dot on the first text line instead of on a band above
+   it. A head in the grid gave every reply a 24px title strip: the B sat above
+   the sentence, like a label. Taking the head out of flow (and the clock out
+   of the DM head entirely) lets the avatar and the first line share one
+   baseline, which is how Grok's transcript reads. */
+body.grok-ui #log .msg.assistant:not(.room-report):not(.room-confirm):not(.room-error):not(.media):not(.debug-only):not(:has(.room-speaker)) > .msg-grok-head {
+  position: absolute;
+  left: 0;
+  top: 2px;
+  width: 20px;
+  height: 20px;
+  min-height: 0;
+  margin: 0;
+  z-index: 1;
+}
+body.grok-ui #log .msg.assistant:not(.room-report):not(.room-confirm):not(.room-error):not(.media):not(.debug-only):not(:has(.room-speaker)) > .msg-grok-head .v16-msg-time {
+  display: none !important;
+}
+body.grok-ui #log .msg.assistant:not(.room-report):not(.room-confirm):not(.room-error):not(.media):not(.debug-only):not(:has(.room-speaker)) > .body {
+  grid-column: 2 !important;
+  grid-row: 1 !important;
+}
+
+/* Empty attachment strip still carried 6px, and an 80px row left 40px of
+   blank under the text. A 76px row gives text 24 + one 34px action row and
+   nothing more; the card lands at 92px, the whole composer at 110px. */
+body.grok-ui #composer .v16-composer-card #attachment-strip:empty {
+  padding: 0 !important;
+  min-height: 0 !important;
+}
+body.grok-ui #composer .v16-composer-card .row {
+  min-height: 76px !important;
+  padding: 6px 92px 36px 12px !important;
+}
+body.grok-ui #composer .v16-composer-card #attach-btn { bottom: 6px; }
+body.grok-ui #composer .v16-model-chip { bottom: 16px; }
+body.grok-ui #composer .v16-composer-card #voice-btn { bottom: 8px; }
+body.grok-ui #composer .v16-composer-card #send { bottom: 6px; }
+
+/* The model chip is metadata, not a primary button. The soft blue Doubao pill
+   was the only saturated element in an otherwise black/white surface; Grok
+   keeps the model name in a neutral chip and lets the send button carry the
+   accent. */
+body.grok-ui #composer .v16-model-chip {
+  background: #f4f4f5 !important;
+  color: #4a4a4a !important;
+}
+body.grok-ui #composer .v16-model-chip:hover {
+  background: #ececec !important;
+  color: #1f1f1f !important;
+}
+body.grok-ui #composer .v16-model-chip::after { color: #8a8a8a; }
