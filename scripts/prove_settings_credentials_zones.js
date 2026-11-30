@@ -137,7 +137,7 @@ const CN_FIELDS = [
 const MUST_SEE = ["sec-llm-key", "sec-save", "sec-probe-cn", "sec-model-open", "sec-moderation"];
 /* 渲染器路由表与页签条按钮必须说同一件事（PH-07 的继任者）。
    手机页下线后这里是 5 个；再加页签就得两处一起改，否则深链落回常规页。 */
-const TABS_EXPECTED = ["general", "computer", "credentials", "usage", "updates"];
+const TABS_EXPECTED = ["general", "computer", "credentials", "usage", "prompts", "activity", "keys", "updates"];
 const NEW_KEYS = [
   "credLead", "credZoneBrain", "credTagRequired", "credTagOptional",
   "credFieldProvider", "credFieldModel",
