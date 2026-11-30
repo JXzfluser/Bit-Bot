@@ -22745,8 +22745,8 @@
         dagStatusDone: "done",
         dagStatusFailed: "failed",
         dagStatusBlocked: "blocked",
-        brMemoryAddPh: "Remember something…",
-        brMemorySave: "Remember",
+        brMemoryAddPh: "Add memory…",
+        brMemorySave: "Save",
         brMemoryForget: "Forget this",
         brMemorySaved: "Saved.",
         brMemoryForgotten: "Forgotten.",
@@ -24050,6 +24050,10 @@
         if (typeof refreshModelPicker === "function") refreshModelPicker().catch(() => {});
         if (typeof refreshSessions === "function") refreshSessions().catch(() => {});
         if (typeof refreshBots === "function") refreshBots().catch(() => {});
+        // 右栏与账本是「渲染时取词」的：换语言不重画，记忆层/来源、成功/失败
+        // 就会留在上一种语言。重画一次，别让用户看到半中半英。
+        if (typeof refreshBotRail === "function" && botRailId) refreshBotRail().catch(() => {});
+        if (typeof refreshActivity === "function") refreshActivity().catch(() => {});
         const caModal = document.getElementById("connect-apps-modal");
         if (caModal && caModal.style.display !== "none" && typeof renderConnectApps === "function")
           renderConnectApps();

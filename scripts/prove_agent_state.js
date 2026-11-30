@@ -115,6 +115,8 @@ function main() {
   check(idx.includes('br-notify-row') && idx.includes('br-notify-copy'), "S24 long notification copy is not squeezed by the value column");
   check(idx.includes('br-row-wide') && idx.includes('classList.add("br-row-wide")'), "S25 long stat values drop to their own line");
   check(idx.includes('brMemoryLayerLabel(e.layer)') && idx.includes('brMemorySourceLabel(e.source)'), "S26 memory rows speak Chinese, not internal layer/source codes");
+  const langFn = idx.slice(idx.indexOf('function wavegLangApply'), idx.indexOf('function wavegLangApply') + 6000);
+  check(langFn.includes('refreshBotRail') && langFn.includes('refreshActivity'), "S27 switching language redraws rail and action ledger, no half-translated screen");
 
   console.log("prove_agent_state pass=" + pass + " fail=" + fail);
   try { fs.rmSync(root, { recursive: true, force: true }); } catch (_) {}
