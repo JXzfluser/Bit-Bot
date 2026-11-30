@@ -7822,7 +7822,8 @@
         64,
       );
       const members = ((composerRoom && composerRoom.members) || []).length;
-      if (!task && !pending && !artifact && !hops) return null;
+      // 一个还没跑过、也没有产物/审批的空房间，不挂一张只会挡内容的卡。
+      if (!pending && !artifact && !hops) return null;
 
       const card = document.createElement("div");
       card.className = "room-run-card";

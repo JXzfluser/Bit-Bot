@@ -21,6 +21,7 @@ check("C-08 看最新成稿跳到最后一张产物卡", () => has(html, 'roomJu
 check("C-09 卡在群聊顶部粘住", () => /\.room-run-card\s*\{[^}]*position:\s*sticky/.test(css));
 check("C-10 三种语言都有本轮卡文案", () => ["本轮团队", "本輪團隊", "This round"].every((x) => has(html, x)));
 check("C-11 卡内直接写出最新成稿标题，不只藏按钮里", () => has(html, 'wavegT("roomRunArtifactInline") + " · " + roomPlainSummary(artifact.title, 44)'));
+check("C-12 空房间、没跑过、没产物、没审批，不挂卡", () => has(html, "if (!pending && !artifact && !hops) return null;"));
 
 let pass = 0;
 for (const c of checks) {
