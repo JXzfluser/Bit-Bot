@@ -111,6 +111,7 @@ function main() {
   check(idx.includes('brAgentStatus') && idx.includes('brAgentStation') && idx.includes('brAgentInbox'), "S20 Bot rail renders state/inbox/station rows");
   check((idx.match(/brStatusWaiting:/g) || []).length === 3, "S21 status labels exist in all 3 locales");
   check(idx.includes('brAgentLastAction') && idx.includes('window.bitbot.activity.list({ bot_id: botRailId'), "S22 Bot rail shows latest action");
+  check(idx.includes('id="br-memory"') && idx.includes('window.bitbot.memory.list({ bot_id: botRailId })'), "S23 Bot rail shows layered memory");
 
   console.log("prove_agent_state pass=" + pass + " fail=" + fail);
   try { fs.rmSync(root, { recursive: true, force: true }); } catch (_) {}

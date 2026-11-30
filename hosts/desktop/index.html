@@ -1934,6 +1934,8 @@
       <input type="checkbox" id="br-notify" />
     </div>
     <div id="br-stats" class="br-stat" style="padding-top:8px"></div>
+    <div class="panel-title" data-i18n="brMemoryRecent">最近记忆</div>
+    <div id="br-memory" class="br-memory"></div>
     <div class="panel-title" data-i18n="brActions">操作</div>
     <div class="gp-row" id="br-actions"></div>
     <div style="padding:10px 0 4px;color:var(--muted);font-size:11px" data-i18n="brRailNote">设置改动即时写入本地 store，与侧栏同步。</div>
@@ -15760,6 +15762,7 @@
       let st = null;
       let ws = null;
       let act = null;
+      let mem = null;
       try {
         d = await window.bitbot.bots.detail(botRailId);
       } catch (_) {
@@ -15781,7 +15784,11 @@
           const rows = (ar && ar.ok && Array.isArray(ar.actions)) ? ar.actions : [];
           act = rows.length ? rows[rows.length - 1] : null;
         }
-      } catch (_) { st = null; ws = null; act = null; }
+        if (window.bitbot.memory && window.bitbot.memory.list) {
+          const mr = await window.bitbot.memory.list({ bot_id: botRailId });
+          mem = (mr && mr.ok && mr.layers) ? mr : null;
+        }
+      } catch (_) { st = null; ws = null; act = null; mem = null; }
       const av = document.getElementById("br-avatar");
       const nameEl = document.getElementById("br-name");
       const jobEl = document.getElementById("br-job");
@@ -15846,7 +15853,30 @@
       statsEl.appendChild(botRailStat(wavegT("brAgentLastAction"), act
         ? String(act.kind || "action") + " · " + (act.ok ? "ok" : "failed")
         : "—"));
-      statsEl.appendChild(botRailStat(wavegT("brMemories"), d.memory_entries || 0));
+      const memTotal = mem ? Number(mem.total || 0) : (d.memory_entries || 0);
+      statsEl.appendChild(botRailStat(wavegT("brMemories"), memTotal));
+      const memBox = document.getElementById("br-memory");
+      if (memBox) {
+        memBox.textContent = "";
+        const flat = [];
+        for (const layer of ["semantic", "procedural", "episodic"]) {
+          for (const e of ((mem && mem.layers && mem.layers[layer]) || [])) if (e) flat.push(e);
+        }
+        flat.sort((a, b) => String(b.last_seen_at || b.created_at || "").localeCompare(String(a.last_seen_at || a.created_at || "")));
+        if (!flat.length) {
+          const empty = document.createElement("div");
+          empty.className = "br-memory-empty";
+          empty.textContent = wavegT("brMemoryEmpty");
+          memBox.appendChild(empty);
+        } else {
+          for (const e of flat.slice(0, 5)) {
+            const line = document.createElement("div");
+            line.className = "br-memory-item";
+            line.textContent = "[" + String(e.layer || "?") + " · " + Math.round(Number(e.confidence || 0) * 100) + "% · " + String(e.source || "?") + "] " + String(e.text || "");
+            memBox.appendChild(line);
+          }
+        }
+      }
       statsEl.appendChild(botRailStat(wavegT("brRoutines"), (d.routines_active || 0) + " / " + (d.routines_total || 0)));
       statsEl.appendChild(botRailStat(wavegT("brSessions"), d.sessions_total || 0));
       statsEl.appendChild(botRailStat(wavegT("brRooms"), d.rooms_total || 0));
@@ -19026,6 +19056,8 @@
         brStatusError: "出错",
         brStatusOffline: "离线",
         brAgentLastAction: "最近动作",
+        brMemoryRecent: "最近记忆",
+        brMemoryEmpty: "还没有记住任何事",
         brMemories: "记忆",
         brRoutines: "Routines",
         brSessions: "会话",
@@ -20751,6 +20783,8 @@
         brStatusError: "出錯",
         brStatusOffline: "離線",
         brAgentLastAction: "最近動作",
+        brMemoryRecent: "最近記憶",
+        brMemoryEmpty: "還沒有記住任何事",
         brMemories: "記憶",
         brRoutines: "Routines",
         brSessions: "工作階段",
@@ -22471,6 +22505,8 @@
         brStatusError: "Error",
         brStatusOffline: "Offline",
         brAgentLastAction: "Last action",
+        brMemoryRecent: "Recent memory",
+        brMemoryEmpty: "Nothing remembered yet",
         brMemories: "Memories",
         brRoutines: "Routines",
         brSessions: "Chats",
