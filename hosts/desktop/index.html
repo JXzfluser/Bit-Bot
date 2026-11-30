@@ -7109,20 +7109,28 @@
       modal.style.display = "none";
       modal.setAttribute("aria-hidden", "true");
     }
-    /* 长回复默认收成可读高度，按钮展开；不删任何内容（DOM 仍在，复制仍是全文）。 */
+    /* 长回复默认只留一条结论摘录；全文在 DOM 里，点「展开全文」原样出现。
+       成员报告是团队过程，不是对话主线。6 篇完整报告会把 transcript 撑到
+       1.5 万像素，用户要先滚到底才知道结论。 */
     function roomCollapseLongReply(el) {
       const body = el && el.querySelector ? el.querySelector(".body") : null;
       if (!body) return;
       /* 先量当前高度：短回复完全不包一层，别让「统一包裹」改变既有排版。 */
       if (body.scrollHeight <= 520 && body.textContent.length <= 1800) return;
+      const leadText = roomPlainSummary(body.textContent || "", 132);
       const inner = document.createElement("div");
       inner.className = "room-body-inner";
       while (body.firstChild) inner.appendChild(body.firstChild);
+      const lead = document.createElement("div");
+      lead.className = "room-long-lead";
+      lead.textContent = leadText;
+      body.appendChild(lead);
       body.appendChild(inner);
       el.classList.add("room-long");
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "room-long-toggle";
+      btn.setAttribute("aria-expanded", "false");
       const moreLabel = () => {
         const t = wavegT("cmdExpand");
         return /^[\u4e00-\u9fa5]+$/.test(t) ? t + "全文" : t;
@@ -7130,6 +7138,7 @@
       btn.textContent = moreLabel();
       btn.addEventListener("click", () => {
         const on = el.classList.toggle("room-expanded");
+        btn.setAttribute("aria-expanded", on ? "true" : "false");
         btn.textContent = on ? wavegT("cmdCollapse") : moreLabel();
       });
       body.appendChild(btn);

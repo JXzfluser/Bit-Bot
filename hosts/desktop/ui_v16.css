@@ -1921,29 +1921,38 @@ body.grok-ui #log .rr-fold-body {
 /* 长回复折叠：只收高度，不删内容；展开后完整读 */
 body.grok-ui #log .room-body-inner { min-width: 0; }
 body.grok-ui #log .room-long:not(.room-expanded) .room-body-inner {
-  max-height: 420px;
+  max-height: 0;
   overflow: hidden;
-  /* 原来用 mask 把最后 24% 渐隐掉：表格/列表会被切成半行、半句话，看起来
-     像内容坏了。现在改成硬截止 + 下面一条完整的「展开全文」操作条，
-     用户明确知道是被折叠，不会误读成渲染失败。 */
+  /* 默认只露上面那条结论摘录；全文不删，点「展开全文」原样出现。 */
 }
+body.grok-ui #log .room-long .room-long-lead {
+  font-size: var(--text-sm);
+  color: var(--ink);
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+body.grok-ui #log .room-long.room-expanded .room-long-lead { display: none; }
 body.grok-ui #log .room-long-toggle {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   gap: 6px;
-  width: 100%;
-  margin: 8px 0 2px;
-  border: 1px solid color-mix(in srgb, var(--ink) 8%, transparent);
-  background: var(--fill);
-  color: var(--ink-2);
+  width: auto;
+  margin: 4px 0 0;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--muted);
   font: inherit;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 500;
   letter-spacing: .01em;
   cursor: pointer;
-  padding: 9px 12px;
-  border-radius: 8px;
+  padding: 4px 9px;
+  border-radius: 6px;
 }
 body.grok-ui #log .room-long-toggle:hover { color: var(--ink); background: color-mix(in srgb, var(--fill) 78%, var(--ink) 8%); }
 body.grok-ui #log .room-long-toggle::after { content: "↓"; font-size: 11px; color: var(--muted); }
