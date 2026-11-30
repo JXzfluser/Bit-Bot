@@ -3071,7 +3071,13 @@ function createProductSurface(repoRoot, opts = {}) {
       const refs = (Array.isArray(fr.artifacts) ? fr.artifacts : [])
         .map((a) => (typeof a === "string"
           ? { kind: "file", path: a }
-          : { kind: "artifact", id: String((a && (a.id || a.name)) || ""), path: String((a && a.path) || "") }))
+          : {
+              // 代码交付物的来源工位是 `kind:"workspace"`。以前这里一律改写成
+              // `artifact`，评审快照就找不到源工位，只剩正文可读 —— 审计链断在这里。
+              kind: String((a && a.kind) || "") === "workspace" ? "workspace" : "artifact",
+              id: String((a && (a.id || a.name)) || ""),
+              path: String((a && a.path) || ""),
+            }))
         .filter((r) => r.id || r.path);
       const blocking = [];
       if (fr.partial) blocking.push("本轮有成员未成功（partial）");
@@ -4729,12 +4735,7 @@ function createProductSurface(repoRoot, opts = {}) {
       };
       const reportArtifact = ingestFinalReport(final_report);
       if (reportArtifact && reportArtifact.ok && reportArtifact.artifact) {
-        final_report.artifact = {
-          id: reportArtifact.artifact.artifact_id,
-          version: reportArtifact.artifact.current_version,
-          review: reportArtifact.artifact.review.state,
-          owner_bot: reportArtifact.artifact.owner_bot || "",
-        };
+        final_report.artifact = artifactGraph.reportView(reportArtifact.artifact);
         /* 群 relay → 任务 DAG：每个 hop 一个节点，前一个 done 才让后一个开始。
            这不是另存一份进度，而是把“这轮到底走到哪一步”变成可查询的图。 */
         const dag = taskDag.recordRelayDag(DATA_ROOT, room.id, {
@@ -4879,12 +4880,7 @@ function createProductSurface(repoRoot, opts = {}) {
         };
         const reportArtifact = ingestFinalReport(final_report);
       if (reportArtifact && reportArtifact.ok && reportArtifact.artifact) {
-        final_report.artifact = {
-          id: reportArtifact.artifact.artifact_id,
-          version: reportArtifact.artifact.current_version,
-          review: reportArtifact.artifact.review.state,
-          owner_bot: reportArtifact.artifact.owner_bot || "",
-        };
+        final_report.artifact = artifactGraph.reportView(reportArtifact.artifact);
       }
       appendRoomTranscript(room.id, final_report);
         return {
@@ -5569,12 +5565,7 @@ function createProductSurface(repoRoot, opts = {}) {
       };
       const reportArtifact = ingestFinalReport(final_report);
       if (reportArtifact && reportArtifact.ok && reportArtifact.artifact) {
-        final_report.artifact = {
-          id: reportArtifact.artifact.artifact_id,
-          version: reportArtifact.artifact.current_version,
-          review: reportArtifact.artifact.review.state,
-          owner_bot: reportArtifact.artifact.owner_bot || "",
-        };
+        final_report.artifact = artifactGraph.reportView(reportArtifact.artifact);
       }
       appendRoomTranscript(room.id, final_report);
       // 系统行：综合答案与降级说明要**看得见**（渲染层不认新字段，用系统行承载）。

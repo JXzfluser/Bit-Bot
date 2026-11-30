@@ -7595,6 +7595,15 @@
           });
           row.appendChild(reviewBtn);
         }
+        /* 审计来源：代码交付物是在哪个 Bot 的哪个工位做出来的。
+           只在 artifact 真带 workspace ref 时出现，不拿空行占位。 */
+        const sourceWorkspace = String(e.artifact.source_workspace || "");
+        if (sourceWorkspace) {
+          const src = document.createElement("span");
+          src.className = "rr-artifact-source";
+          src.textContent = wavegT("roomArtifactSource").replace("{id}", sourceWorkspace);
+          row.appendChild(src);
+        }
         body.appendChild(row);
       }
       /* 任务图：这轮 relay 走到哪一步、哪一步卡住。没有 DAG 就不画，
@@ -18973,6 +18982,7 @@
         roomArtifactLabel: "交付物",
         roomArtifactVersion: "第 {v} 版",
         roomArtifactReview: "评审：{state}",
+        roomArtifactSource: "来源：{id}",
         roomReviewPending: "待评审",
         roomReviewBlocked: "有阻塞",
         roomReviewApproved: "已通过",
@@ -20738,6 +20748,7 @@
         roomArtifactLabel: "交付物",
         roomArtifactVersion: "第 {v} 版",
         roomArtifactReview: "評審：{state}",
+        roomArtifactSource: "來源：{id}",
         roomReviewPending: "待評審",
         roomReviewBlocked: "有阻塞",
         roomReviewApproved: "已通過",
@@ -22499,6 +22510,7 @@
         roomArtifactLabel: "Artifact",
         roomArtifactVersion: "v{v}",
         roomArtifactReview: "review: {state}",
+        roomArtifactSource: "source: {id}",
         roomReviewPending: "pending",
         roomReviewBlocked: "blocked",
         roomReviewApproved: "approved",

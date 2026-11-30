@@ -38,7 +38,11 @@ function main() {
       { bot_id: "b1", name: "Alice", ok: true, summary: "补了三条数据" },
       { bot_id: "b2", name: "Bob", ok: true, summary: "改了开头和结尾" },
     ],
-    artifacts: [{ path: "data/workspace/post.md" }],
+    artifacts: [
+      { path: "data/workspace/post.md" },
+      // 代码交付物的来源工位必须原样活到 artifact；以前这里被改写成 kind=artifact。
+      { kind: "workspace", id: "bot-e2e/ws-code" },
+    ],
     open_questions: [],
   };
   const a1 = surface.ingestFinalReport(fr1);
@@ -47,6 +51,9 @@ function main() {
   check(got1 && got1.current_version === 1, "F2 artifact 当前 v1", JSON.stringify(got1 && got1.current_version));
   check(got1 && got1.versions[0].text.includes("补了三条数据") && got1.versions[0].text.includes("改了开头"), "F3 成员结果进了正文");
   check(got1 && got1.versions[0].source_refs.some((r) => r.path === "data/workspace/post.md"), "F4 artifact 路径进 source_refs");
+  check(got1 && got1.versions[0].source_refs.some((r) => r.kind === "workspace" && r.id === "bot-e2e/ws-code"), "F4b 来源工位没有被改写成普通 artifact ref", JSON.stringify(got1 && got1.versions[0].source_refs));
+  const view = got1 ? graph.reportView(got1) : null;
+  check(view && view.source_workspace === "bot-e2e/ws-code", "F4c 汇报卡视图带出来源工位", JSON.stringify(view));
   check(got1 && got1.review.state === "pending", "F5 完整汇报进入 pending 评审");
 
   const fr2 = { ...fr1, sections: fr1.sections.map((s) => ({ ...s, summary: s.summary + "（第二版）" })) };
@@ -71,6 +78,14 @@ function main() {
   const list = graph.listArtifacts(path.join(root, "data"), roomId);
   const summary = graph.summarizeArtifacts(list);
   check(list.length === 1 && summary.total === 1, "F12 同一 task_sig 只有一个 artifact 实体", JSON.stringify(summary));
+
+  /* 汇报卡是这条链的最后一公里：数据带出来源工位，渲染层必须真读它；
+     三种语言的标签都齐全，长 id 有独占一行的样式。 */
+  const html = fs.readFileSync(path.join(ROOT, "hosts/desktop/index.html"), "utf8");
+  const css = fs.readFileSync(path.join(ROOT, "hosts/desktop/ui_components.css"), "utf8");
+  check(html.includes("e.artifact.source_workspace"), "F13 汇报卡渲染读来源工位");
+  check((html.match(/roomArtifactSource:/g) || []).length === 3, "F14 来源工位标签三语齐全");
+  check(css.includes(".rr-artifact-source") && css.includes("flex-basis: 100%"), "F15 来源工位独占一行，不挤产物按钮");
 
   console.log("prove_artifact_final_report pass=" + pass + " fail=" + fail);
   try { fs.rmSync(root, { recursive: true, force: true }); } catch (_) {}

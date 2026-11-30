@@ -147,7 +147,27 @@ const FIXTURE_FILES = {
         title: "内容生产战队",
         members: ["bot-e2e-a", "bot-e2e-b"],
         created_at: NOW,
-        transcript: [],
+        transcript: [
+          {
+            kind: "final_report",
+            room_id: "room-e2e",
+            task_sig: "room-e2e|team-ui-source",
+            task: "把改动交付成代码",
+            task_title: "代码交付",
+            returned: 1,
+            total: 1,
+            partial: false,
+            sections: [{ bot_id: "bot-e2e-a", name: "Alice", ok: true, summary: "改了 src/add.js" }],
+            artifact: {
+              id: "report-room-e2e-team-ui-source",
+              version: 1,
+              review: "pending",
+              owner_bot: "room",
+              source_workspace: "bot-e2e-a/ws-code",
+            },
+            at: NOW,
+          },
+        ],
         library: [
           { title: "品牌口径手册 v3", kind: "手册" },
           { title: "竞品拆解表", kind: "表格" },
@@ -197,6 +217,11 @@ async function shutdown(app) {
     await win.waitForSelector("#composer #text", { timeout: 30000 });
     await win.waitForTimeout(800);
 
+    /* v16 把 Bot / 群组拆成两个 tab，#room-list 只在「群组」视图可见。
+       以前这里直接点隐藏行，是门禁自己对布局漂移没跟上的问题。 */
+    await win.click('#v16-object-tabs button[data-view="rooms"]');
+    await win.waitForTimeout(700);
+
     /* T-01 侧栏群组行 */
     await win.evaluate(() => refreshSidebarRooms());
     await win.waitForTimeout(500);
@@ -223,8 +248,42 @@ async function shutdown(app) {
       ? ok("T-02 点群行进入该群（banner = " + banner.title + "）")
       : bad("T-02 没进群", JSON.stringify(banner));
 
-    /* T-03 群资料 rail + 分段 tab + 资料库 */
-    await win.click("#room-banner-info");
+    /* T-11 交付物来源工位：R3 的 workspace ref 必须在汇报卡上看得见。
+       不是新面板，只是产物行底部的一行审计信息；长 id 必须完整换行，
+       不能把整行撑出横向滚动。 */
+    const sourceRow = await win.evaluate(() => {
+      const src = document.querySelector("#log .rr-artifact-source");
+      const row = src && src.closest(".rr-deliverable");
+      if (!src || !row) return null;
+      const sr = src.getBoundingClientRect();
+      const rr = row.getBoundingClientRect();
+      const rowCs = getComputedStyle(row);
+      return {
+        text: src.textContent || "",
+        width: Math.round(sr.width),
+        rowWidth: Math.round(rr.width),
+        overflow: row.scrollWidth > row.clientWidth + 1,
+        wrap: rowCs.flexWrap,
+        font: getComputedStyle(src).fontFamily,
+      };
+    });
+    sourceRow && sourceRow.text.includes("bot-e2e-a/ws-code")
+      ? ok("T-11a 汇报卡显示来源工位（" + sourceRow.text + "）")
+      : bad("T-11a 来源工位没有渲染", JSON.stringify(sourceRow));
+    sourceRow && sourceRow.width >= Math.round(sourceRow.rowWidth * 0.9) && sourceRow.wrap === "wrap"
+      ? ok("T-11b 来源工位独占一行（w=" + sourceRow.width + "/" + sourceRow.rowWidth + "）")
+      : bad("T-11b 来源工位没有占满行", JSON.stringify(sourceRow));
+    sourceRow && !sourceRow.overflow
+      ? ok("T-11c 来源工位没有撑出横向溢出")
+      : bad("T-11c 来源工位横向溢出", JSON.stringify(sourceRow));
+
+    /* T-03 群资料 rail + 分段 tab + 资料库
+       v16 把入口收到右侧功能栏 #fn-room；banner 在群聊里是隐藏的。 */
+    await win.evaluate(() => {
+      const fn = document.getElementById("fn-room");
+      if (fn && !fn.disabled && !fn.hidden) { fn.click(); return; }
+      window.__appRailCtx && window.__appRailCtx.openRoomRail && window.__appRailCtx.openRoomRail();
+    });
     await win.waitForTimeout(1200);
     const rail = await win.evaluate(() => {
       const railEl = document.getElementById("room-rail");
@@ -244,8 +303,9 @@ async function shutdown(app) {
       ? ok("T-03c 打开时默认停在「成员」段")
       : bad("T-03c 默认段不对", JSON.stringify(rail));
 
-    /* T-09 团队详情 = 460 浮层（G-28 #4）
-       它不再占网格第三列：位置是 fixed，宽度 460，主列不缩宽。 */
+    /* T-09 团队详情 = 响应式浮层（G-28 #4 / 2026-11-29 阅读列收窄）
+       它不再占网格第三列：位置 fixed，宽度 clamp(340, 24vw, 400)，
+       在 1440 窗口实测 346；主列不缩宽。 */
     const railBox = await win.evaluate(() => {
       const el = document.getElementById("room-rail");
       const cs = getComputedStyle(el);
@@ -262,8 +322,8 @@ async function shutdown(app) {
         panelW,
       };
     });
-    railBox.position === "fixed" && railBox.width === 460 && railBox.right === 0
-      ? ok("T-09a 团队详情是 460 宽浮层（fixed · w=" + railBox.width + " · right=" + railBox.right + "）")
+    railBox.position === "fixed" && railBox.width >= 340 && railBox.width <= 400 && railBox.right === 0
+      ? ok("T-09a 团队详情是响应式浮层（fixed · w=" + railBox.width + " · right=" + railBox.right + "）")
       : bad("T-09a 浮层定位/宽度不对", JSON.stringify(railBox));
     railBox.top === railBox.headerH && railBox.panelW === "0px"
       ? ok("T-09b 浮层贴着 header 下沿、不占网格列（top=" + railBox.top + " · --panel-w=" + railBox.panelW + "）")

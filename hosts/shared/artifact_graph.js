@@ -248,6 +248,25 @@ function summarizeArtifacts(list) {
   return { total: rows.length, by_review: byReview, usd: Number(totalCost.toFixed(6)) };
 }
 
+/* 汇报卡只拿生成审计所需的字段：版本、评审状态、来源工位。
+   来源工位只认当前版本里的 `workspace` ref（`bot_id/workspace_id`），
+   不从正文猜路径，也不把 dataRoot 带到渲染层。 */
+function reportView(raw) {
+  const a = normalizeArtifact(raw);
+  const current = (Array.isArray(a.versions) ? a.versions : []).find(
+    (v) => Number(v.version) === Number(a.current_version),
+  ) || (Array.isArray(a.versions) ? a.versions[a.versions.length - 1] : null) || {};
+  const refs = Array.isArray(current.source_refs) ? current.source_refs : [];
+  const workspace = refs.find((ref) => ref && String(ref.kind || "") === "workspace" && String(ref.id || "").includes("/"));
+  return {
+    id: a.artifact_id,
+    version: a.current_version,
+    review: a.review.state,
+    owner_bot: a.owner_bot || "",
+    source_workspace: workspace ? String(workspace.id) : "",
+  };
+}
+
 module.exports = {
   VERSION,
   hashContent,
@@ -259,4 +278,5 @@ module.exports = {
   rollbackArtifact,
   listArtifacts,
   summarizeArtifacts,
+  reportView,
 };
