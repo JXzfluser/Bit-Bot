@@ -687,6 +687,27 @@
     opacity: 0.72;
     line-height: 1.55;
   }
+  /* Grok 的首屏不是一句说明书，是几个可以立刻点的问题。点一下只填入输入框，
+     不替用户发出去——避免一个“看看团队”就误触发一整轮。 */
+  #welcome .ws-wrap {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--space-2);
+    margin-top: 22px;
+  }
+  #welcome .ws-btn {
+    background: var(--surface);
+    color: var(--ink);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-pill);
+    padding: var(--space-2) var(--space-4);
+    font-size: var(--text-sm);
+    line-height: 1.35;
+    cursor: pointer;
+  }
+  #welcome .ws-btn:hover { background: var(--accent-soft); border-color: var(--muted); }
+  #welcome .ws-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   /* GP-02: suggested Bot templates in the empty state */
   #welcome .wt-wrap { margin-top: 22px; text-align: center; }
   #welcome .wt-title {
@@ -1609,6 +1630,27 @@
     cursor: pointer; color: var(--muted); font-size: var(--text-xs);
   }
   .stale-receipt .stale-raw .bb-md { margin-top: 6px; opacity: .78; }
+  /* 失败后的下一步：一句话 + 一个按钮。不把「接口返回 500」再抄一遍。 */
+  .turn-recovery {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 8px 0 18px;
+    padding-left: 2px;
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .turn-recovery .tr-btn {
+    background: var(--surface);
+    color: var(--ink);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-pill);
+    padding: 4px 12px;
+    font-size: var(--text-sm);
+    cursor: pointer;
+  }
+  .turn-recovery .tr-btn:hover { background: var(--accent-soft); border-color: var(--muted); }
+  .turn-recovery .tr-btn:disabled { opacity: .55; cursor: default; }
   /* 单人成功：这张卡只剩产物行（正文已经在上面那张成员气泡里）。
      去掉产物行自带的边框/底色与上间距，否则会变成「一张卡里再套一个小卡片」。 */
   .room-report.room-solo .rr-deliverable {

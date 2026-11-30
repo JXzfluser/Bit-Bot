@@ -3785,6 +3785,12 @@
     }
     function renderProgressRow() {
       if (!progressEl || !progressStore) return;
+      // 欢迎页/设置操作没有正在跑的回合。迟到的进度帧只能留在台账里，
+      // 不能在空对话底部画一条“内核继续下一步”。
+      if (coldHome || muteLlmStream) {
+        progressEl.style.display = "none";
+        return;
+      }
       const st = progressStore.state;
       if (!st.active && st.doneCount === 0) {
         progressEl.style.display = "none";
@@ -5163,6 +5169,8 @@
     }
 
     let activeSessionId = null;
+    // 冷启动欢迎页期间不由后台 session 广播把上次会话重新点亮。
+    let coldHome = false;
     let streamEl = null;
     /* 设置面板操作专用的静音开关：为 true 时流式片段不进对话。
        只由 runUserTurn 在 settingsAction 回合里翻转，回合结束即复位。 */
@@ -5359,7 +5367,7 @@
       const box = document.getElementById("session-list");
       if (!box) return;
       const rows = (payload && payload.sessions) || [];
-      activeSessionId = (payload && payload.active_id) || activeSessionId;
+      if (!coldHome) activeSessionId = (payload && payload.active_id) || activeSessionId;
       const q = String((document.getElementById("session-search") || {}).value || "")
         .trim()
         .toLowerCase();
@@ -7879,6 +7887,9 @@
         members: Array.isArray(rm.members) ? rm.members.slice() : [],
         library: Array.isArray(rm.library) ? rm.library.slice() : [],
       };
+      // 进了群就不再是欢迎页：让进度行和流式输出恢复。
+      coldHome = false;
+      muteLlmStream = false;
       setRoomBanner(true, roomBannerBits(rm));
       showRoomInHeader(rm);
       const input2 = document.getElementById("composer") ? document.querySelector("#composer #text") : null;
@@ -8994,6 +9005,20 @@
       bbSheetClosed("marketplace-modal");
     }
 
+    /* 打开会话/冷启动时把“上一轮还在跑”的痕迹全收掉：底部 typing 气泡、
+       进度条、流式占位。它们只属于一个正在进行的回合，不属于历史页。 */
+    function resetTurnIndicators() {
+      streamEl = null;
+      const tp = document.getElementById("turn-progress");
+      if (tp) {
+        tp.style.display = "none";
+        tp.dataset.state = "idle";
+      }
+      const live = document.getElementById("agent-step-live");
+      if (live && live.parentNode) live.parentNode.removeChild(live);
+      document.querySelectorAll('#log .msg.assistant[data-streaming="1"]').forEach((el) => el.remove());
+    }
+
     /* 历史回执核对：群其实已经建成了，聊天里仍留着“建群失败，你去侧栏手动建”。
        这不是视觉问题，是信任问题。只在**当前群列表真的存在同名群**时改写显示，
        原始回执折叠保留；数据一个字都不删。 */
@@ -9020,11 +9045,7 @@
       // 可能仍停在 running 态、streamEl 仍是脱离文档的悬空引用——这些会让
       // "底部常挂 typing 气泡"的假象出现。#log 已被上面的 innerHTML="" 清空，
       // 这里再把散落在 #log 外的指示条复位、并丢弃 streamEl / live 行引用。
-      streamEl = null;
-      const tpEl = document.getElementById("turn-progress");
-      if (tpEl) { tpEl.style.display = "none"; tpEl.dataset.state = "idle"; }
-      const liveEl = document.getElementById("agent-step-live");
-      if (liveEl && liveEl.parentNode) liveEl.parentNode.removeChild(liveEl);
+      resetTurnIndicators();
       const msgs = got.session.messages || [];
       if (!msgs.length) {
         log.innerHTML = welcomeMarkup();
@@ -9687,11 +9708,33 @@
     }
 
     function welcomeMarkup(hintText) {
+      const hour = new Date().getHours();
+      const greet = hour < 12 ? "welcomeMorning" : hour < 18 ? "welcomeAfternoon" : "welcomeEvening";
       const hint = hintText || wavegT("welcomeHint");
+      const starters = [
+        ["welcomeStarterTeam", "welcomeStarterTeamPrompt"],
+        ["welcomeStarterEdit", "welcomeStarterEditPrompt"],
+        ["welcomeStarterTopics", "welcomeStarterTopicsPrompt"],
+        ["welcomeStarterTeamStatus", "welcomeStarterTeamStatusPrompt"],
+      ];
+      const esc = (v) =>
+        String(v || "")
+          .replace(/&/g, "&amp;")
+          .replace(/"/g, "&quot;")
+          .replace(/</g, "&lt;");
+      const starterHtml = starters
+        .map(([label, prompt]) =>
+          '<button type="button" class="ws-btn" data-prompt="' +
+          esc(wavegT(prompt)) +
+          '">' + esc(wavegT(label)) +
+          "</button>",
+        )
+        .join("");
       return (
         '<div id="welcome"><div class="w-brand">Bit Bot</div>' +
-        '<div class="w-line" data-i18n="welcomeLine">' + wavegT("welcomeLine") + '</div>' +
+        '<div class="w-line">' + wavegT(greet) + '</div>' +
         '<div class="w-hint">' + hint + '</div>' +
+        '<div id="welcome-starters" class="ws-wrap">' + starterHtml + '</div>' +
         '<div id="welcome-cfg" style="margin-top:16px;display:none">' +
         '<button type="button" id="welcome-cfg-btn" class="bb-btn bb-btn-primary" data-i18n="welcomeCfg">' + wavegT("welcomeCfg") + '</button>' +
         '<div style="margin-top:8px;color:var(--muted);font-size:12px" data-i18n="welcomeCfgNote">' + wavegT("welcomeCfgNote") + '</div>' +
@@ -10789,6 +10832,50 @@
       setTimeout(() => ta.focus(), 30);
     }
 
+    /* 失败不是一段说明文。Host 已经把错误码归一到闭集，这里只负责给用户
+       一个能点的下一步：按原话重试。点击才发，不自动替用户重放副作用。 */
+    function turnFailureCode(r) {
+      if (!r || r.cancelled === true || r.ok !== false) {
+        if (r && Array.isArray(r.host_results)) {
+          const bad = r.host_results.find(
+            (h) => h && h.ok === false && /group|team|agent|artifact|channel/.test(String(h.kind || "")),
+          );
+          if (bad) return String(bad.kind || "host_failed");
+        }
+        return "";
+      }
+      return String(r.error_code || "turn_failed");
+    }
+
+    function renderTurnRecovery(text, r) {
+      const code = turnFailureCode(r);
+      if (!code) return;
+      const row = document.createElement("div");
+      row.className = "turn-recovery";
+      const line = document.createElement("span");
+      line.className = "tr-line";
+      line.textContent = wavegT("turnRetryTitle");
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "tr-btn";
+      btn.textContent = wavegT("turnRetryAction");
+      btn.addEventListener("click", async () => {
+        if (btn.disabled) return;
+        btn.disabled = true;
+        btn.textContent = wavegT("turnRetrying");
+        try {
+          await runUserTurn(text, { retryOf: code });
+        } finally {
+          btn.disabled = false;
+          btn.textContent = wavegT("turnRetryAction");
+        }
+      });
+      row.appendChild(line);
+      row.appendChild(btn);
+      log.appendChild(row);
+      log.scrollTop = log.scrollHeight;
+    }
+
     async function runUserTurn(text, opts) {
       clearWelcome();
       /* 设置面板发起的操作（更新/重置电脑…）：这一轮的输出去设置面板，
@@ -10796,6 +10883,19 @@
          "awaiting_confirm_1" 这类英文协议字段，直接摊进对话框既看不懂，
          又容易让人以为「已经更新完了」。 */
       const settingsAction = !!(opts && opts.settingsAction);
+      // 冷启动落到干净欢迎页时没有 active session。第一句话才建会话，
+      // 不能把新消息偷偷追加到上次那个旧会话里。
+      if (!settingsAction && !activeSessionId) {
+        const created = await window.bitbot.sessions.create(wavegT("newChat")).catch(() => null);
+        if (created && created.ok && created.session) {
+          coldHome = false;
+          activeSessionId = created.session.id;
+          await refreshSessions().catch(() => {});
+        } else {
+          addMsg("assistant", wavegT("sessionCreateFailed"));
+          return;
+        }
+      }
       // 静音流式输出（见 muteLlmStream）：设置操作不产生对话气泡。
       muteLlmStream = settingsAction;
       const settingsSay = (txt) => {
@@ -10958,6 +11058,7 @@
            「已取消」，三个语言包都有），不再让「回合结束」和「答完了」共用同一个形状。
            这条只活在本次回合的界面上 —— 它不是模型说的话，也不落库，所以不挂 speaker。 */
         if (cancelledTurn) addMsg("assistant", wavegT("failCancelled"));
+        if (!settingsAction && !cancelledTurn) renderTurnRecovery(text, r);
         if (r && Array.isArray(r.effects)) renderEffects(r.effects);
         if (r && r.channel_delivery) {
           const delMeta = document.getElementById("delivery-meta");
@@ -19841,8 +19942,23 @@
         apGroupAccount: "账户",
         railMoreTitle: "更多",
         railMoreHint: "低频功能收在这里",
-        welcomeHint: "输入消息开始 · 左侧管理会话 · 「能力」打开渠道与机器面板 · 说「组建团队：选题、写作、排版」一次拉起一支队伍",
+        welcomeHint: "今天想做什么？写、查、改，或者拉一支团队一起做。",
         welcomeLine: "桌面 AI 助手 · MoonBit 内核 · DeepSeek 大脑",
+        welcomeMorning: "上午好，我是 Bit Bot。",
+        welcomeAfternoon: "下午好，我是 Bit Bot。",
+        welcomeEvening: "晚上好，我是 Bit Bot。",
+        welcomeStarterTeam: "拉一个内容团队",
+        welcomeStarterTeamPrompt: "帮我组建一个内容团队：选题、写作、排版，一起把公众号做起来。",
+        welcomeStarterEdit: "改一篇稿子",
+        welcomeStarterEditPrompt: "帮我改一篇稿子，先把原文贴进来：",
+        welcomeStarterTopics: "查今天的选题",
+        welcomeStarterTopicsPrompt: "帮我查一下今天的选题，结合最近的热点。",
+        welcomeStarterTeamStatus: "看看团队在做什么",
+        welcomeStarterTeamStatusPrompt: "看看我的团队现在在做什么，有没有需要我拍板的。",
+        sessionCreateFailed: "新对话没建成，稍后再试一次。",
+        turnRetryTitle: "这轮没跑完。",
+        turnRetryAction: "重试",
+        turnRetrying: "重试中…",
         hintNoKey: "未配置 BITBOT_LLM_API_KEY — 点「凭证」填写（开放配置，热加载，不写死；默认",
         hintReady: "大脑就绪 · 输入消息开始",
         noKey: "无 key",
@@ -21606,8 +21722,23 @@
         apGroupAccount: "帳戶",
         railMoreTitle: "更多",
         railMoreHint: "低頻功能收在這裡",
-        welcomeHint: "輸入訊息開始 · 左側管理工作 · 「能力」開啟渠道與機器面板 · 說「組建團隊：選題、寫作、排版」一次拉起一支隊伍",
+        welcomeHint: "今天想做什麼？寫、查、改，或者拉一支團隊一起做。",
         welcomeLine: "桌面 AI 助手 · MoonBit 核心 · DeepSeek 大腦",
+        welcomeMorning: "上午好，我是 Bit Bot。",
+        welcomeAfternoon: "下午好，我是 Bit Bot。",
+        welcomeEvening: "晚上好，我是 Bit Bot。",
+        welcomeStarterTeam: "拉一個內容團隊",
+        welcomeStarterTeamPrompt: "幫我組建一個內容團隊：選題、寫作、排版，一起把公眾號做起來。",
+        welcomeStarterEdit: "改一篇稿子",
+        welcomeStarterEditPrompt: "幫我改一篇稿子，先把原文貼進來：",
+        welcomeStarterTopics: "查今天的選題",
+        welcomeStarterTopicsPrompt: "幫我查一下今天的選題，結合最近的熱點。",
+        welcomeStarterTeamStatus: "看看團隊在做什麼",
+        welcomeStarterTeamStatusPrompt: "看看我的團隊現在在做什麼，有沒有需要我拍板的。",
+        sessionCreateFailed: "新對話沒建成，稍後再試一次。",
+        turnRetryTitle: "這輪沒跑完。",
+        turnRetryAction: "重試",
+        turnRetrying: "重試中…",
         hintNoKey: "尚未設定 BITBOT_LLM_API_KEY — 點「憑證」填寫（開放設定，熱載入，不寫死；預設",
         hintReady: "大腦就緒 · 輸入訊息開始",
         noKey: "無 key",
@@ -23370,8 +23501,23 @@
         apGroupAccount: "Account",
         railMoreTitle: "More",
         railMoreHint: "Occasional tools live here",
-        welcomeHint: "Type a message to start · chats on the left · 「Capabilities」 opens channels & machines · say “create team: research, writing, design” to stand one up",
+        welcomeHint: "What do you want to do today? Write, research, edit, or stand up a team.",
         welcomeLine: "Desktop AI assistant · MoonBit kernel · DeepSeek brain",
+        welcomeMorning: "Good morning, I'm Bit Bot.",
+        welcomeAfternoon: "Good afternoon, I'm Bit Bot.",
+        welcomeEvening: "Good evening, I'm Bit Bot.",
+        welcomeStarterTeam: "Start a content team",
+        welcomeStarterTeamPrompt: "Help me set up a content team: research, writing, design — to run my WeChat account together.",
+        welcomeStarterEdit: "Edit a draft",
+        welcomeStarterEditPrompt: "Help me edit a draft. I'll paste the original here:",
+        welcomeStarterTopics: "Find today's topics",
+        welcomeStarterTopicsPrompt: "Find today's topics for me, based on recent news.",
+        welcomeStarterTeamStatus: "See what my team is doing",
+        welcomeStarterTeamStatusPrompt: "Show me what my team is doing now and whether anything needs my call.",
+        sessionCreateFailed: "Couldn't start a new chat. Try again.",
+        turnRetryTitle: "This turn didn't finish.",
+        turnRetryAction: "Retry",
+        turnRetrying: "Retrying…",
         hintNoKey: "BITBOT_LLM_API_KEY not set — open Credentials to configure (hot-reload, never baked in; default",
         hintReady: "Brain ready · type a message to start",
         noKey: "no key",
@@ -25154,6 +25300,7 @@
       if (composerRoom) exitRoomChat();
       const r = await window.bitbot.sessions.setActive(sid);
       if (!r || !r.ok) return;
+      coldHome = false;
       activeSessionId = sid;
       delete unreadBySession[sid];
       const total = Object.values(unreadBySession).reduce((a, b) => a + b, 0);
@@ -25819,6 +25966,8 @@
         const startBlankSession = async () => {
           const created = await window.bitbot.sessions.create(wavegT("newChat"));
           if (created && created.ok) {
+            coldHome = false;
+            muteLlmStream = false;
             activeSessionId = created.session.id;
             log.innerHTML = welcomeMarkup(wavegT("chatCreatedHint"));
             await refreshSessions();
@@ -25838,6 +25987,15 @@
             await startBlankSession();
           });
         }
+        document.addEventListener("click", (ev) => {
+          const btn = ev.target && ev.target.closest && ev.target.closest("#welcome-starters .ws-btn");
+          if (!btn) return;
+          const input = document.getElementById("text");
+          if (!input) return;
+          input.value = String(btn.dataset.prompt || "");
+          input.focus();
+          if (typeof autoGrow === "function") autoGrow();
+        });
         const toolsBtn = document.getElementById("tools-toggle-btn");
         if (toolsBtn) {
           toolsBtn.addEventListener("click", () => {
@@ -25877,8 +26035,26 @@
           });
         }
         await refreshSessions();
-        await loadActiveSessionTranscript();
-        if (log.querySelector(".msg")) clearWelcome();
+        // Grok 的冷启动是「一个新的对话页」，不是上次残局。只在**进程第一次**
+        // 画首页时这样；刷新/热重载还停在用户刚才的会话里。
+        let coldFirstPaint = false;
+        try {
+          coldFirstPaint = sessionStorage.getItem("bb-warm-boot") !== "1";
+          sessionStorage.setItem("bb-warm-boot", "1");
+        } catch (_) { /* 无 sessionStorage 时按热启动处理，不猜 */ }
+        coldHome = coldFirstPaint && document.body.classList.contains("grok-ui") && !composerRoom;
+        if (coldHome) {
+          activeSessionId = null;
+          resetTurnIndicators();
+          // 冷启动页没有回合在跑：任何迟到的 llm-stream 都不该在欢迎页画 typing。
+          muteLlmStream = true;
+          log.innerHTML = welcomeMarkup();
+          document.querySelectorAll("#bot-list .sess-row.active").forEach((row) => row.classList.remove("active"));
+          refreshConfigGate().catch(() => {});
+        } else {
+          await loadActiveSessionTranscript();
+          if (log.querySelector(".msg")) clearWelcome();
+        }
         // Wave G boot: bots sidebar + parity settings + listeners + accelerators.
         try { await refreshBots(); } catch (_) { /* ignore */ }
         try {

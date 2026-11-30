@@ -240,6 +240,17 @@ async function shutdown(app) {
       : bad("T-00b 全部筛选丢失 Bot", JSON.stringify(all));
     await win.click('#v16-object-filters button[data-filter="bots-common"]');
     await win.waitForTimeout(300);
+    const coldWelcome = await win.evaluate(() => {
+      const box = document.querySelector("#welcome-starters");
+      return {
+        welcome: !!document.querySelector("#welcome"),
+        starters: box ? box.querySelectorAll(".ws-btn").length : 0,
+        activeSession: typeof activeSessionId === "undefined" ? "missing" : activeSessionId,
+      };
+    });
+    coldWelcome.welcome && coldWelcome.starters === 4 && coldWelcome.activeSession === null
+      ? ok("T-00c 冷启动落到欢迎页，4 个起步问题，不偷开旧会话")
+      : bad("T-00c 冷启动仍是旧会话/空欢迎页", JSON.stringify(coldWelcome));
 
     /* v16 把 Bot / 群组拆成两个 tab，#room-list 只在「群组」视图可见。
        以前这里直接点隐藏行，是门禁自己对布局漂移没跟上的问题。 */
