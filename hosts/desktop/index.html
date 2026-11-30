@@ -528,13 +528,13 @@
           <button type="button" class="gp-chip" data-devmode="off" data-i18n="devOff">关</button>
         </div>
         <div class="gp-label"><span data-i18n="accountSection">账户（本地 profile）</span></div>
-        <div class="gp-row" style="align-items:center">
+        <div class="gp-row gp-account-row">
           <input class="bb-control" id="gp-account-label" type="text" data-i18n-ph="accountLabelPlaceholder" placeholder="配置名（如「个人」「工作」）" />
           <button type="button" class="bb-btn bb-btn-sm" id="gp-account-signin" data-i18n="accountSignInBtn">登录</button>
           <button type="button" class="bb-btn bb-btn-sm" id="gp-account-signout" data-i18n="accountSignOutBtn">退出登录</button>
-          <select id="gp-account-switch" class="gp-select" style="max-width:180px"></select>
+          <select id="gp-account-switch" class="gp-select gp-account-switch"></select>
         </div>
-        <div class="gp-row" style="align-items:center;margin-top:6px">
+        <div class="gp-row gp-account-email-row">
           <input class="bb-control" id="gp-account-email" type="email" data-i18n-ph="accountEmailPlaceholder" placeholder="我的邮箱（定时任务外发用）" />
           <button type="button" class="bb-btn bb-btn-sm" id="gp-account-email-save" data-i18n="accountEmailSaveBtn">保存邮箱</button>
         </div>
@@ -670,7 +670,7 @@
             <button type="button" id="st-prompt-promote" class="bb-btn bb-btn-sm" data-i18n="promptPromote">晋升为当前</button>
             <button type="button" id="st-prompt-rollback" class="bb-btn bb-btn-sm" data-i18n="promptRollback">回滚到此版本</button>
           </div>
-          <div id="st-prompt-status" class="st-note"></div>
+          <div id="st-prompt-status" class="st-status-note"></div>
         </div>
       </div>
       <div id="st-activity" class="settings-tab st-activity-tab" style="display:none">
@@ -970,6 +970,10 @@
             </details>
           </div>
         </div>
+        <!-- 申请入口必须在吸底保存条之前：放在条后会被 sticky 条永久压住，
+             滚到底也看不见（真机截图扒出来的）。 -->
+        <div class="st-note st-apply-note"><span data-i18n="credApplyLead">申请 DeepSeek</span><span data-i18n="stColon">：</span><a href="https://platform.deepseek.com/api_keys" id="sec-deepseek-link">platform.deepseek.com/api_keys</a></div>
+        <pre id="sec-gate-out" class="bb-meta bb-control" data-lab style="display:none;margin-top:8px;max-height:180px;overflow:auto;white-space:pre-wrap"></pre>
         <!-- 保存条：状态就在按钮左边，点完不用滚到页尾去找「存上了没有」。
              跑验收门禁是开发动作，跟着 data-lab 收起，产品态不占这颗按钮位。 -->
         <div class="st-foot" id="sec-foot">
@@ -979,8 +983,6 @@
           <button data-i18n="secProbeCn" type="button" id="sec-probe-cn" class="bb-btn bb-btn-sm">试连国内渠道</button>
           <button data-i18n="secGate" type="button" id="sec-gate" class="bb-btn bb-btn-sm" data-lab>跑验收门禁</button>
         </div>
-        <pre id="sec-gate-out" class="bb-meta bb-control" data-lab style="display:none;margin-top:8px;max-height:180px;overflow:auto;white-space:pre-wrap"></pre>
-        <div class="st-note"><span data-i18n="credApplyLead">申请 DeepSeek</span><span data-i18n="stColon">：</span><a href="https://platform.deepseek.com/api_keys" id="sec-deepseek-link">platform.deepseek.com/api_keys</a></div>
       </div>
 
       </div>
@@ -20382,6 +20384,7 @@
         ruleSaveFailed: "规则写入失败：{{err}}",
         secretConfiguredMasked: "已配置 {{masked}}",
         secretConfiguredSwap: "已配置 {{masked}} · 要换就粘新的",
+        secretNotConfiguredYet: "尚未配置",
         secretKeyProblem: "密钥栏有 {{n}} 处像是粘错了（该栏下方红字），没有写入",
         secretNotConfigured: "未配置",
         secretSaved: "已保存 {{applied}} → {{path}}",
@@ -20399,6 +20402,7 @@
         taskUnrecognized: "（未识别）",
         teamBuiltFromTutorial: "按教程识别到团队：《{{title}}》\n角色：{{roles}}\n目标：{{task}}",
         teamBuiltToast: "已按教程搭好团队《{{title}}》：{{n}} 个岗位 Bot + 协作群{{dir}}{{files}}",
+        teamSharedDir: "，共享目录 {{path}}",
         teamStartedFirst: "，并已发起第一件事「{{task}}…」（不想它现在跑，群里随时刹停）",
         toastFetchingLink: "正在抓取链接内容…",
         toastInferringFromText: "正在从正文反推团队结构…",
@@ -22141,6 +22145,7 @@
         ruleSaveFailed: "規則寫入失敗：{{err}}",
         secretConfiguredMasked: "已設定 {{masked}}",
         secretConfiguredSwap: "已設定 {{masked}} · 要換就貼新的",
+        secretNotConfiguredYet: "尚未設定",
         secretKeyProblem: "密鑰欄有 {{n}} 處像是貼錯了（該欄下方紅字），沒有寫入",
         secretNotConfigured: "未設定",
         secretSaved: "已儲存 {{applied}} → {{path}}",
@@ -22158,6 +22163,7 @@
         taskUnrecognized: "（未識別）",
         teamBuiltFromTutorial: "按教學識別到團隊：《{{title}}》\n角色：{{roles}}\n目標：{{task}}",
         teamBuiltToast: "已按教學搭好團隊《{{title}}》：{{n}} 個崗位 Bot + 協作群{{dir}}{{files}}",
+        teamSharedDir: "，共享目錄 {{path}}",
         teamStartedFirst: "，並已發起第一件事「{{task}}…」（不想它現在跑，隨時可在群裡煞停）",
         toastFetchingLink: "正在抓取連結內容…",
         toastInferringFromText: "正在從正文反推團隊結構…",
@@ -23899,6 +23905,7 @@
         ruleSaveFailed: "Couldn't save the rule: {{err}}",
         secretConfiguredMasked: "Configured {{masked}}",
         secretConfiguredSwap: "Configured {{masked}} · paste a new one to replace it",
+        secretNotConfiguredYet: "Not configured yet",
         secretKeyProblem: "{{n}} secret field(s) look pasted wrong (red text below); nothing was written",
         secretNotConfigured: "Not configured",
         secretSaved: "Saved {{applied}} → {{path}}",
@@ -23916,6 +23923,7 @@
         taskUnrecognized: "(not recognized)",
         teamBuiltFromTutorial: "Team detected from the guide: 《{{title}}》\nRoles: {{roles}}\nGoal: {{task}}",
         teamBuiltToast: "Team 《{{title}}》 set up: {{n}} role bots + a collaboration group{{dir}}{{files}}",
+        teamSharedDir: ", shared folder {{path}}",
         teamStartedFirst: ", and the first job is already running ({{task}}…) — stop it any time in the group",
         toastFetchingLink: "Fetching the link…",
         toastInferringFromText: "Inferring the team structure from the text…",

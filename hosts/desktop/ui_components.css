@@ -2968,7 +2968,15 @@ body.grok-ui #app-rail #rail-more-popup #model-entry .mp-label { display: inline
   gap: 8px;
   margin-top: 8px;
 }
-#st-prompt-status { margin-top: 8px; word-break: break-word; }
+/* 状态行不是「页首说明」：.st-note 的 -10px 上边距会把第一行压到按钮上
+   （真机截图里「还没有注册版本」被按钮盖掉半行）。单独给状态行自己的节奏。 */
+#st-prompt-status {
+  margin: 8px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--g-sub);
+  word-break: break-word;
+}
 
 /* Bot 详情里的最近记忆：一行一条，别做成第二个聊天流。 */
 .br-memory { padding: 2px 0 8px; }

@@ -43,6 +43,7 @@ console.log("settings credentials zones proof（两张卡：必填 / 选填）")
 
 const html = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
 const css = fs.readFileSync(path.join(REPO, "hosts/desktop/ui_chrome.css"), "utf8");
+const compCss = fs.readFileSync(path.join(REPO, "hosts/desktop/ui_components.css"), "utf8");
 
 /* ---------- 解析助手 ---------- */
 /* 取某一屏：从容器 id 到下一个容器的 id（屏与屏之间不重叠，防止「搬过去了但原件没删」） */
@@ -139,6 +140,21 @@ const MUST_SEE = ["sec-llm-key", "sec-save", "sec-probe-cn", "sec-model-open", "
    手机页下线后这里是 5 个；再加页签就得两处一起改，否则深链落回常规页。 */
 const TABS_EXPECTED = ["general", "computer", "credentials", "usage", "prompts", "activity", "keys", "updates"];
 const ct02 = (cssText) => TABS_EXPECTED.every((k) => cssText.includes(`[data-stab="${k}"]`));
+/* 账户两行不再靠行内 align/margin；输入框要能增宽，否则 placeholder 被切。 */
+const ct03 = (doc) => doc.includes('class="gp-row gp-account-row"')
+  && doc.includes('class="gp-select gp-account-switch"')
+  && !/id="gp-account-switch"[^>]*style=/.test(doc);
+/* 提示词状态行不是页首说明，不能吃 .st-note 的 -10px 上边距。 */
+const ct04 = (doc, style) => doc.includes('id="st-prompt-status" class="st-status-note"')
+  && /#st-prompt-status \{[\s\S]*?margin: 8px 0 0;/.test(style);
+/* 动态 t() 键不在 data-i18n 扫描里，缺一条会直接把 key 印在屏幕上。 */
+const ct05 = (doc) => ["secretNotConfiguredYet", "teamSharedDir"].every(
+  (k) => (doc.match(new RegExp(k + ":", "g")) || []).length >= 3,
+);
+/* 申请入口必须在吸底条之前，且条底不再用负 margin 压住它。 */
+const ct06 = (doc, style) => doc.indexOf("st-apply-note") >= 0
+  && doc.indexOf("st-apply-note") < doc.indexOf('id="sec-foot"')
+  && !/margin:\s*14px -20px -20px -6px/.test(style);
 const NEW_KEYS = [
   "credLead", "credZoneBrain", "credTagRequired", "credTagOptional",
   "credFieldProvider", "credFieldModel",
@@ -182,11 +198,12 @@ const cl04 = (p) => {
 
 const cl05 = (p) => {
   const start = p.indexOf('class="st-foot"');
-  const end = p.indexOf("sec-gate-out");
-  if (start < 0 || end < start) return false;
-  const s = p.indexOf('id="sec-status"');
-  const b = p.indexOf('id="sec-save"');
-  return s > start && s < end && b > start && b < end;
+  if (start < 0) return false;
+  // 状态与保存按钮必须在同一张吸底条里；gate-out 是可选的开发块，位置会动，
+  // 不再拿它当容器右边界（它被搬到条前正是为了让最后一页能滚出来）。
+  const s = p.indexOf('id="sec-status"', start);
+  const b = p.indexOf('id="sec-save"', start);
+  return s > start && b > start;
 };
 
 const cl05b = (c) => {
@@ -361,6 +378,15 @@ if (!panel) {
   if (ct02(css)) ok("CT-02 " + TABS_EXPECTED.length + " 个页签都有图标，不渲染黑方块");
   else bad("CT-02 页签缺图标", TABS_EXPECTED.filter((k) => !css.includes(`[data-stab="${k}"]`)).join(","));
 
+  if (ct03(html)) ok("CT-03 账户两行走 class、输入框可增宽，placeholder 不被切");
+  else bad("CT-03 账户行仍靠行内样式或输入框固定宽度");
+  if (ct04(html, compCss)) ok("CT-04 提示词状态行与按钮保持 8px 间距，不被 -10px 压住");
+  else bad("CT-04 提示词状态行仍复用 .st-note 的负上边距");
+  if (ct05(html)) ok("CT-05 动态 t() 键三语齐全，不把 key 印到屏幕上");
+  else bad("CT-05 动态 t() 键缺词条", ["secretNotConfiguredYet", "teamSharedDir"].filter((k) => (html.match(new RegExp(k + ":", "g")) || []).length < 3).join(","));
+  if (ct06(html, css)) ok("CT-06 申请入口在吸底条之前，滚到底不被压住");
+  else bad("CT-06 申请入口仍被吸底条覆盖");
+
   /* ---------- 负向对照：每条都能被一次真实改动打翻（CL 与 CT 同一张表） ---------- */
   const NEG = [
     ["CL-01", "把能力卡改名成第三张区", cl01, panel.replace('id="sec-zone-capability"', 'id="sec-zone-extra"')],
@@ -371,7 +397,7 @@ if (!panel) {
     ["CL-04", "把 #sec-save 塞进折叠", cl04, panel.replace('<details class="st-adv" id="sec-alt-channels">', '<details open class="st-adv" id="sec-alt-channels"><button id="sec-save">')],
     ["CL-05", "状态行搬出保存条", cl05, panel.replace('<div id="sec-status" class="st-foot-status">…</div>', '')],
     ["CL-05b", "保存条的 sticky 换成 static", cl05b, css.replace(/body\.grok-ui \.st-foot \{([\s\S]*?)\}/, (m0) => m0.replace("position: sticky", "position: static"))],
-    ["CL-06", "data-i18n 挂到含 <a> 的说明行", cl06, panel.replace('<div class="st-note"><span data-i18n="credApplyLead">申请 DeepSeek</span><span data-i18n="stColon">：</span>', '<div class="st-note" data-i18n="credApplyLead">：')],
+    ["CL-06", "data-i18n 挂到含 <a> 的说明行", cl06, panel.replace('<div class="st-note st-apply-note"><span data-i18n="credApplyLead">申请 DeepSeek</span>', '<div class="st-note st-apply-note" data-i18n="credApplyLead"><span data-i18n="credApplyLead">申请 DeepSeek</span>')],
     ["CL-07", "繁体字典删掉分区标题", cl07, html.replace('credZoneBrain: "本機大腦",', '')],
     ["CL-08", "给入站地址写回行内字体", cl08, panel.replace('<div data-i18n="secInboundUrl" id="sec-inbound-url" class="st-readout">', '<div id="sec-inbound-url" class="st-readout" style="font:12px/1.5 ui-monospace,monospace">')],
     ["CL-09", "验收门禁按钮去掉 data-lab", cl09, panel.replace('<button data-i18n="secGate" type="button" id="sec-gate" class="bb-btn bb-btn-sm" data-lab>', '<button type="button" id="sec-gate" class="bb-btn bb-btn-sm">')],
@@ -383,6 +409,10 @@ if (!panel) {
     ["CL-16", "折叠卡里再抄一遍自己的标题", cl16, panel.replace('<span data-i18n="cnCardState" id="cn-card-state" class="ca-cn-state">', '<span class="ca-cn-title">国内通信渠道</span><span id="cn-card-state" class="ca-cn-state">')],
     ["CT-01", "页签条多一个按钮但路由表没加", ct01, html.replace('<button type="button" class="settings-tab-btn" data-stab="updates"', '<button type="button" class="settings-tab-btn" data-stab="phone">手机</button>\n        <button type="button" class="settings-tab-btn" data-stab="updates"')],
     ["CT-02", "删掉提示词页签的图标选择器", ct02, css.replace('body.grok-ui .settings-tab-btn[data-stab="prompts"] {', 'body.grok-ui .settings-tab-btn[data-stab="prompts-x"] {')],
+    ["CT-03", "账户行退回行内排版", ct03, html.replace('class="gp-row gp-account-row"', 'class="gp-row"')],
+    ["CT-04", "提示词状态行退回 .st-note", (x) => ct04(x, compCss), html.replace('id="st-prompt-status" class="st-status-note"', 'id="st-prompt-status" class="st-note"')],
+    ["CT-05", "删掉一个动态键词条", ct05, html.replace('secretNotConfiguredYet: "尚未配置",', '')],
+    ["CT-06", "把申请入口放回吸底条之后", ct06, html.replace('        <div class="st-note st-apply-note">', '        <div class="st-foot" id="sec-foot"></div>' + "\n" + '        <div class="st-note st-apply-note">')],
   ];
   const red = [];
   for (const [key, what, fn, mutated] of NEG) {

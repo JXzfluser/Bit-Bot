@@ -1623,6 +1623,14 @@ body.grok-ui #st-computer > .gp-label {
 }
 body.grok-ui .settings-tab .gp-select { min-width: 220px; }
 body.grok-ui .settings-tab #gp-account-label { min-width: 180px; }
+/* 账户两行：配置名与邮箱都只占 180px，placeholder 被切掉半个字，邮箱输入框
+   右边还空着一大片。给输入框可增宽、给 profile 下拉固定宽度，两行各就各位。 */
+body.grok-ui .settings-tab .gp-account-row #gp-account-label { flex: 1 1 220px; }
+body.grok-ui .settings-tab .gp-account-switch { flex: 0 0 180px; min-width: 180px; max-width: 180px; }
+body.grok-ui .settings-tab .gp-account-email-row { margin-top: 6px; }
+body.grok-ui .settings-tab .gp-account-email-row #gp-account-email { flex: 1 1 320px; }
+/* 申请入口是表单内容的收尾，不是页首说明：别吃 .st-note 的 -10px。 */
+body.grok-ui .settings-tab .st-apply-note { margin: 10px 0 0 !important; }
 /* 状态行不是控制台：去掉等宽字体与键值堆叠感，只留一句话。
    这三行原来带行内 font:12px/1.5 ui-monospace，行内样式只有 !important 能压；
    改成把行内 font 从 DOM 里摘掉（只剩 margin），这里用普通声明就够。 */
@@ -2005,7 +2013,9 @@ body.grok-ui .st-foot {
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
-  margin: 14px -20px -20px -6px;
+  /* 底边不再用负 margin：那 20px 会让 sticky 条上移、把条前最后一行压住
+     （「申请 DeepSeek」在滚到底时被盖掉 6px）。横向仍然拉满。 */
+  margin: 14px -20px 0 -6px;
   padding: 9px 20px 11px 12px;
   background: var(--g-card);
   border-top: 1px solid var(--g-line);
