@@ -96,6 +96,15 @@ contextBridge.exposeInMainWorld("bitbot", {
     list: () => ipcRenderer.invoke("bitbot:skills:list"),
   },
   // Wave M8 — Connect apps / Marketplace panel (GP-A2/A3).
+  dags: {
+    list: (payload) => ipcRenderer.invoke("bitbot:dags", Object.assign({ op: "list" }, payload || {})),
+    get: (payload) => ipcRenderer.invoke("bitbot:dags", Object.assign({ op: "get" }, payload || {})),
+    create: (payload) => ipcRenderer.invoke("bitbot:dags", Object.assign({ op: "create" }, payload || {})),
+    start: (payload) => ipcRenderer.invoke("bitbot:dags", Object.assign({ op: "start" }, payload || {})),
+    complete: (payload) => ipcRenderer.invoke("bitbot:dags", Object.assign({ op: "complete" }, payload || {})),
+    retry: (payload) => ipcRenderer.invoke("bitbot:dags", Object.assign({ op: "retry" }, payload || {})),
+    events: (payload) => ipcRenderer.invoke("bitbot:dags", Object.assign({ op: "events" }, payload || {})),
+  },
   plugins: {
     list: (opts) => ipcRenderer.invoke("bitbot:plugins:list", opts || {}),
     op: (payload) => ipcRenderer.invoke("bitbot:plugins:op", payload),
@@ -161,6 +170,15 @@ contextBridge.exposeInMainWorld("bitbot", {
     review: (payload) => ipcRenderer.invoke("bitbot:artifacts", Object.assign({ op: "review" }, payload || {})),
     rollback: (payload) => ipcRenderer.invoke("bitbot:artifacts", Object.assign({ op: "rollback" }, payload || {})),
     reviewByBot: (payload) => ipcRenderer.invoke("bitbot:artifacts:reviewByBot", payload || {}),
+  },
+  dags: {
+    list: (payload) => ipcRenderer.invoke("bitbot:dags", Object.assign({ op: "list" }, payload || {})),
+    get: (payload) => ipcRenderer.invoke("bitbot:dags", Object.assign({ op: "get" }, payload || {})),
+    create: (payload) => ipcRenderer.invoke("bitbot:dags", Object.assign({ op: "create" }, payload || {})),
+    start: (payload) => ipcRenderer.invoke("bitbot:dags", Object.assign({ op: "start" }, payload || {})),
+    complete: (payload) => ipcRenderer.invoke("bitbot:dags", Object.assign({ op: "complete" }, payload || {})),
+    retry: (payload) => ipcRenderer.invoke("bitbot:dags", Object.assign({ op: "retry" }, payload || {})),
+    events: (payload) => ipcRenderer.invoke("bitbot:dags", Object.assign({ op: "events" }, payload || {})),
   },
   plugins: {
     list: () => ipcRenderer.invoke("bitbot:plugins", { op: "list" }),

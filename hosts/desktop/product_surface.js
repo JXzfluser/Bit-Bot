@@ -22,6 +22,7 @@ function loadShared(name) {
 }
 const artifactGraph = loadShared("artifact_graph");
 const artifactReview = loadShared("artifact_review");
+const taskDag = loadShared("task_dag");
 const eventMirror = require("./event_mirror_ref").loadEventMirror();
 const eventReadModel = require("./event_mirror_ref").loadEventReadModel();
 
@@ -4679,6 +4680,23 @@ function createProductSurface(repoRoot, opts = {}) {
           review: reportArtifact.artifact.review.state,
           owner_bot: reportArtifact.artifact.owner_bot || "",
         };
+        /* 群 relay → 任务 DAG：每个 hop 一个节点，前一个 done 才让后一个开始。
+           这不是另存一份进度，而是把“这轮到底走到哪一步”变成可查询的图。 */
+        const dag = taskDag.recordRelayDag(DATA_ROOT, room.id, {
+          task_sig: String(final_report.task_sig || taskSig || ""),
+          relay: Array.isArray(final_report.relay) ? final_report.relay : [],
+          artifact_id: reportArtifact.artifact.artifact_id,
+          artifact_review: reportArtifact.artifact.review.state,
+        });
+        if (dag.ok && dag.dag) {
+          final_report.dag = {
+            id: dag.dag.dag_id,
+            nodes: dag.dag.nodes.length,
+            done: dag.dag.nodes.filter((n) => n.status === "done").length,
+            failed: dag.dag.nodes.filter((n) => n.status === "failed").length,
+            blocked: dag.dag.nodes.filter((n) => n.status === "blocked").length,
+          };
+        }
       }
       appendRoomTranscript(room.id, final_report);
 

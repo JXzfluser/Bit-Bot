@@ -7356,6 +7356,25 @@
         }
         body.appendChild(row);
       }
+      /* 任务图：这轮 relay 走到哪一步、哪一步卡住。没有 DAG 就不画，
+         不拿“成员们已完成”这种空话补位。 */
+      if (e.dag && Number(e.dag.nodes) > 0) {
+        const row = document.createElement("div");
+        row.className = "rr-deliverable rr-dag";
+        const label = document.createElement("span");
+        label.className = "rr-deliverable-label";
+        label.textContent = wavegT("roomDagLabel");
+        row.appendChild(label);
+        const meta = document.createElement("span");
+        meta.className = "rr-deliverable-meta" + (Number(e.dag.blocked) > 0 ? " rr-artifact-blocked" : "");
+        meta.textContent = String(wavegT("roomDagProgress"))
+          .replace("{done}", String(e.dag.done == null ? 0 : e.dag.done))
+          .replace("{total}", String(e.dag.nodes == null ? 0 : e.dag.nodes))
+          .replace("{blocked}", String(e.dag.blocked == null ? 0 : e.dag.blocked))
+          .replace("{failed}", String(e.dag.failed == null ? 0 : e.dag.failed));
+        row.appendChild(meta);
+        body.appendChild(row);
+      }
       /* 重跑是显式意图：同一个 task_sig、同一个任务，再跑一遍。
          不给按钮的话，用户只能“把同一句话再发一次”，那会变成第二个任务，
          既有汇报不会更新，指挥台也会多一张卡。 */
@@ -18394,6 +18413,8 @@
         roomArtifactReviewWorking: "评审中…",
         roomArtifactReviewFailed: "评审失败",
         roomArtifactReviewNoReviewer: "这个群里没有可用的评审成员。",
+        roomDagLabel: "任务图",
+        roomDagProgress: "{done}/{total} 完成 · {blocked} 阻塞 · {failed} 失败",
         roomRerunWorking: "正在重新执行…",
         roomRerunFailed: "重新执行失败",
         roomTranscriptReadFail: "群聊记录暂时读不到（存储不可读）—— 这不代表群里没有消息，恢复后历史仍在。",
@@ -20061,6 +20082,8 @@
         roomArtifactReviewWorking: "評審中…",
         roomArtifactReviewFailed: "評審失敗",
         roomArtifactReviewNoReviewer: "這個群裡沒有可用的評審成員。",
+        roomDagLabel: "任務圖",
+        roomDagProgress: "{done}/{total} 完成 · {blocked} 阻塞 · {failed} 失敗",
         roomRerunWorking: "正在重新執行…",
         roomRerunFailed: "重新執行失敗",
         roomTranscriptReadFail: "群聊記錄暫時讀不到（儲存不可讀）—— 這不代表群裡沒有訊息，恢復後歷史仍在。",
@@ -21724,6 +21747,8 @@
         roomArtifactReviewWorking: "Reviewing…",
         roomArtifactReviewFailed: "Review failed",
         roomArtifactReviewNoReviewer: "No reviewer is available in this group.",
+        roomDagLabel: "Task graph",
+        roomDagProgress: "{done}/{total} done · {blocked} blocked · {failed} failed",
         roomRerunWorking: "Running again…",
         roomRerunFailed: "Run again failed",
         roomTranscriptReadFail: "Room history is unreadable right now (store unavailable) — that does not mean the room is empty; the messages come back when it recovers.",

@@ -221,6 +221,7 @@ const agentState = require("../shared/agent_state");
 const agentWorkspace = require("../shared/agent_workspace");
 const artifactGraph = require("../shared/artifact_graph");
 const pluginManifest = require("../shared/plugin_manifest");
+const taskDag = require("../shared/task_dag");
 const { resolveMachineId } = require("../shared/machine_identity");
 // KP-04 回合计时：唯一 schema/派生来自 hosts/shared/turn_latency.js；这里只负责
 // 「何时取时间戳」，公式绝不在此重算（与 measure 脚本、验收门同一份模块）。
@@ -3517,6 +3518,25 @@ ipcMain.handle("bitbot:artifacts", async (_e, payload) => {
 ipcMain.handle("bitbot:artifacts:reviewByBot", async (_e, payload) => {
   try {
     return await surface.reviewArtifactByBot(payload || {}, { runResponderTurn: runRoomResponderTurn });
+  } catch (err) {
+    return { ok: false, error: String((err && err.message) || err) };
+  }
+});
+
+/* Task DAG v0：群任务的依赖图与房间事件总线。 */
+ipcMain.handle("bitbot:dags", async (_e, payload) => {
+  try {
+    const p = payload || {};
+    const op = String(p.op || "list");
+    const roomId = String(p.room_id || p.roomId || "");
+    if (op === "list") return taskDag.listDags(DATA_ROOT, roomId);
+    if (op === "get") return taskDag.getDag(DATA_ROOT, roomId, p.dag_id);
+    if (op === "create") return taskDag.createDag(DATA_ROOT, roomId, p);
+    if (op === "start") return taskDag.startNode(DATA_ROOT, roomId, p.dag_id, p.node_id);
+    if (op === "complete") return taskDag.completeNode(DATA_ROOT, roomId, p.dag_id, p.node_id, p);
+    if (op === "retry") return taskDag.retryNode(DATA_ROOT, roomId, p.dag_id, p.node_id);
+    if (op === "events") return taskDag.readEvents(DATA_ROOT, roomId, p);
+    return { ok: false, error: "unknown_dag_op", op };
   } catch (err) {
     return { ok: false, error: String((err && err.message) || err) };
   }
