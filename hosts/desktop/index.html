@@ -7850,6 +7850,12 @@
         line.textContent = task;
         text.appendChild(line);
       }
+      if (artifact && artifact.title) {
+        const line = document.createElement("div");
+        line.className = "rrc-artifact";
+        line.textContent = wavegT("roomRunArtifactInline") + " · " + roomPlainSummary(artifact.title, 44);
+        text.appendChild(line);
+      }
       card.appendChild(text);
 
       const actions = document.createElement("div");
@@ -19213,6 +19219,8 @@
         roomListReadFail: "群组列表暂时读不到（存储不可读）—— 这不是没有群，恢复后列表仍在。",
         roomMembers: "位成员",
         roomRunKicker: "本轮团队",
+        roomRunArtifactInline: "最新成稿",
+
         roomRunHops: "已回 {n} 棒",
         roomRunPending: "{n} 件待拍板",
         roomRunReview: "去拍板",
@@ -21003,6 +21011,8 @@
         roomListReadFail: "群組清單暫時讀不到（儲存不可讀）—— 這不是沒有群，恢復後清單仍在。",
         roomMembers: "位成員",
         roomRunKicker: "本輪團隊",
+        roomRunArtifactInline: "最新成稿",
+
         roomRunHops: "已回 {n} 棒",
         roomRunPending: "{n} 件待拍板",
         roomRunReview: "去拍板",
@@ -22789,6 +22799,8 @@
         roomListReadFail: "Group list is unreadable right now (store unavailable) — these groups are not gone; the list returns when it recovers.",
         roomMembers: "members",
         roomRunKicker: "This round",
+        roomRunArtifactInline: "Latest artifact",
+
         roomRunHops: "{n} hops done",
         roomRunPending: "{n} awaiting you",
         roomRunReview: "Review now",
