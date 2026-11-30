@@ -2994,3 +2994,15 @@ body.grok-ui #app-rail #rail-more-popup #model-entry .mp-label { display: inline
   word-break: break-word;
 }
 .st-action-row.st-action-fail { color: #c0392b; }
+
+/* 记忆可增可忘：输入行不抢正文宽度，遗忘按钮只在悬停/聚焦时显眼。 */
+.br-memory-add { display:flex; gap:4px; align-items:center; margin:6px 0 2px; }
+.br-memory-add select { flex:0 0 auto; max-width:92px; }
+.br-memory-add input { flex:1 1 auto; min-width:0; }
+.br-memory-del {
+  flex:0 0 auto; margin-left:6px; border:0; background:none; color:var(--muted);
+  cursor:pointer; font-size:12px; line-height:1; padding:0 2px;
+}
+.br-memory-del:hover { color:#c0392b; }
+.br-memory-item { display:flex; align-items:flex-start; }
+.br-memory-item span { flex:1 1 auto; min-width:0; }

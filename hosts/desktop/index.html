@@ -1944,6 +1944,16 @@
     <div id="br-stats" class="br-stat" style="padding-top:8px"></div>
     <div class="panel-title" data-i18n="brMemoryRecent">最近记忆</div>
     <div id="br-memory" class="br-memory"></div>
+    <div class="br-memory-add">
+      <select id="br-mem-layer" aria-label="memory layer">
+        <option value="semantic">semantic</option>
+        <option value="procedural">procedural</option>
+        <option value="episodic">episodic</option>
+      </select>
+      <input id="br-mem-text" type="text" maxlength="500" data-i18n-placeholder="brMemoryAddPh" placeholder="记住一件事…" />
+      <button type="button" id="br-mem-save" class="bb-btn bb-btn-sm" data-i18n="brMemorySave">记住</button>
+    </div>
+    <div id="br-mem-status" class="br-memory-empty"></div>
     <div class="panel-title" data-i18n="brActions">操作</div>
     <div class="gp-row" id="br-actions"></div>
     <div style="padding:10px 0 4px;color:var(--muted);font-size:11px" data-i18n="brRailNote">设置改动即时写入本地 store，与侧栏同步。</div>
@@ -15947,9 +15957,58 @@
           for (const e of flat.slice(0, 5)) {
             const line = document.createElement("div");
             line.className = "br-memory-item";
-            line.textContent = "[" + String(e.layer || "?") + " · " + Math.round(Number(e.confidence || 0) * 100) + "% · " + String(e.source || "?") + "] " + String(e.text || "");
+            const text = document.createElement("span");
+            text.textContent = "[" + String(e.layer || "?") + " · " + Math.round(Number(e.confidence || 0) * 100) + "% · " + String(e.source || "?") + "] " + String(e.text || "");
+            line.appendChild(text);
+            if (e.id) {
+              const del = document.createElement("button");
+              del.type = "button";
+              del.className = "br-memory-del";
+              del.title = wavegT("brMemoryForget");
+              del.setAttribute("aria-label", wavegT("brMemoryForget"));
+              del.textContent = "×";
+              del.addEventListener("click", async () => {
+                del.disabled = true;
+                const r = await window.bitbot.memory.forget({ bot_id: botRailId, memory_id: String(e.id) });
+                if (r && r.ok) refreshBotRail().catch(() => {});
+                else { del.disabled = false; document.getElementById("br-mem-status").textContent = wavegT("brMemorySaveFail"); }
+              });
+              line.appendChild(del);
+            }
             memBox.appendChild(line);
           }
+        }
+        const saveBtn = document.getElementById("br-mem-save");
+        if (saveBtn && !saveBtn.dataset.bound) {
+          saveBtn.dataset.bound = "1";
+          saveBtn.addEventListener("click", async () => {
+            const input = document.getElementById("br-mem-text");
+            const layer = document.getElementById("br-mem-layer");
+            const text = String(input && input.value || "").trim();
+            const status = document.getElementById("br-mem-status");
+            if (!text) { if (status) status.textContent = wavegT("brMemoryAddPh"); return; }
+            saveBtn.disabled = true;
+            try {
+              const r = await window.bitbot.memory.add({
+                bot_id: botRailId,
+                layer: String(layer && layer.value || "semantic"),
+                text,
+                source: "user",
+                confidence: 0.9,
+              });
+              if (r && r.ok) {
+                if (input) input.value = "";
+                if (status) status.textContent = wavegT("brMemorySaved");
+                await refreshBotRail();
+              } else if (status) {
+                status.textContent = wavegT("brMemorySaveFail");
+              }
+            } catch (_) {
+              if (status) status.textContent = wavegT("brMemorySaveFail");
+            } finally {
+              saveBtn.disabled = false;
+            }
+          });
         }
       }
       statsEl.appendChild(botRailStat(wavegT("brRoutines"), (d.routines_active || 0) + " / " + (d.routines_total || 0)));
@@ -19137,6 +19196,11 @@
         brAgentLastAction: "最近动作",
         brMemoryRecent: "最近记忆",
         brMemoryEmpty: "还没有记住任何事",
+        brMemoryAddPh: "记住一件事…",
+        brMemorySave: "记住",
+        brMemoryForget: "忘掉这条",
+        brMemorySaved: "已记住。",
+        brMemorySaveFail: "记忆操作失败。",
         brMemories: "记忆",
         brRoutines: "Routines",
         brSessions: "会话",
@@ -20873,6 +20937,11 @@
         brAgentLastAction: "最近動作",
         brMemoryRecent: "最近記憶",
         brMemoryEmpty: "還沒有記住任何事",
+        brMemoryAddPh: "記住一件事…",
+        brMemorySave: "記住",
+        brMemoryForget: "忘掉這條",
+        brMemorySaved: "已記住。",
+        brMemorySaveFail: "記憶操作失敗。",
         brMemories: "記憶",
         brRoutines: "Routines",
         brSessions: "工作階段",
@@ -22604,6 +22673,11 @@
         brAgentLastAction: "Last action",
         brMemoryRecent: "Recent memory",
         brMemoryEmpty: "Nothing remembered yet",
+        brMemoryAddPh: "Remember something…",
+        brMemorySave: "Remember",
+        brMemoryForget: "Forget this",
+        brMemorySaved: "Saved.",
+        brMemorySaveFail: "Memory operation failed.",
         brMemories: "Memories",
         brRoutines: "Routines",
         brSessions: "Chats",

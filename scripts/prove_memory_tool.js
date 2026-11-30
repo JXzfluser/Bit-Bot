@@ -42,6 +42,9 @@ async function main() {
   const badLayer = await execProductTool({ name: "remember", arguments: JSON.stringify({ layer: "nope", text: "x" }) }, state);
   check(JSON.parse(badLayer.output).error === "unknown_layer", "MT6 invalid layer rejected", badLayer.output);
 
+  const idx = fs.readFileSync(path.join(process.cwd(), "hosts/desktop/index.html"), "utf8");
+  check(idx.includes('id="br-mem-save"') && idx.includes('window.bitbot.memory.forget({'), "MT7 Bot rail can add and forget memory");
+
   console.log("prove_memory_tool pass=" + pass + " fail=" + fail);
   try { fs.rmSync(root, { recursive: true, force: true }); } catch (_) {}
   process.exit(fail ? 1 : 0);
