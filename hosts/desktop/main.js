@@ -223,6 +223,7 @@ const artifactGraph = require("../shared/artifact_graph");
 const pluginManifest = require("../shared/plugin_manifest");
 const taskDag = require("../shared/task_dag");
 const agentMemory = require("../shared/agent_memory");
+const llmBudget = require("../shared/llm_budget");
 const { resolveMachineId } = require("../shared/machine_identity");
 // KP-04 回合计时：唯一 schema/派生来自 hosts/shared/turn_latency.js；这里只负责
 // 「何时取时间戳」，公式绝不在此重算（与 measure 脚本、验收门同一份模块）。
@@ -3524,6 +3525,15 @@ ipcMain.handle("bitbot:artifacts:reviewByBot", async (_e, payload) => {
   }
 });
 
+/* LLM 预算快照：账本只读，未知价格不编 USD。 */
+ipcMain.handle("bitbot:llm:budget", async () => {
+  try {
+    return llmBudget.snapshot(DATA_ROOT);
+  } catch (err) {
+    return { ok: false, error: String((err && err.message) || err) };
+  }
+});
+
 /* Agent Memory v0：分层记忆 + 来源/置信度 + 遗忘审计。 */
 ipcMain.handle("bitbot:agents:memory", async (_e, payload) => {
   try {
@@ -3561,6 +3571,20 @@ ipcMain.handle("bitbot:dags", async (_e, payload) => {
 });
 
 /* Plugin manifest v1：安装只复制、启用要授权、卸载可回退。 */
+ipcMain.handle("bitbot:plugins:pick", async () => {
+  try {
+    const win = BrowserWindow.getFocusedWindow() || mainWindow;
+    const r = await dialog.showOpenDialog(win, {
+      title: "选择插件目录",
+      properties: ["openDirectory"],
+    });
+    if (r.canceled || !r.filePaths.length) return { ok: false, canceled: true };
+    return { ok: true, path: r.filePaths[0] };
+  } catch (err) {
+    return { ok: false, error: String((err && err.message) || err) };
+  }
+});
+
 ipcMain.handle("bitbot:plugins", async (_e, payload) => {
   try {
     const p = payload || {};

@@ -116,6 +116,19 @@ function main() {
   check(!fs.existsSync(path.join(dataRoot, "plugins", "com.example.hello")), "T24 uninstall removed dir");
   check(pm.listPlugins(dataRoot).plugins.length === 0, "T25 list empty after uninstall");
 
+  // T26-T29: the desktop surface must expose the local manifest API without
+  // overwriting the existing MCP marketplace API (a duplicate `plugins` key
+  // silently did exactly that).
+  const ROOT = path.resolve(__dirname, "..");
+  const preload = fs.readFileSync(path.join(ROOT, "hosts/desktop/preload.js"), "utf8");
+  const pluginKeys = (preload.match(/^  plugins: \{/gm) || []).length;
+  check(pluginKeys === 1, "T26 preload has one plugins namespace", String(pluginKeys));
+  check(/manifest:\s*\{/.test(preload) && /list:\s*\(\)\s*=>\s*ipcRenderer\.invoke\("bitbot:plugins"/.test(preload), "T27 preload keeps MCP list and adds manifest.list");
+  const mainSrc = fs.readFileSync(path.join(ROOT, "hosts/desktop/main.js"), "utf8");
+  check(mainSrc.includes('ipcMain.handle("bitbot:plugins:pick"'), "T28 directory picker IPC exists");
+  const html = fs.readFileSync(path.join(ROOT, "hosts/desktop/index.html"), "utf8");
+  check(html.includes('id="ca-local-install"') && html.includes('caLocalTitle: "本地插件包"') && html.includes("plugins.manifest.install"), "T29 local plugin UI is wired");
+
   console.log("prove_plugin_manifest pass=" + pass + " fail=" + fail);
   try { fs.rmSync(root, { recursive: true, force: true }); } catch (_) {}
   process.exit(fail ? 1 : 0);

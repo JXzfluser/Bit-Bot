@@ -185,7 +185,7 @@ BitBot 现在强在 “房间、角色、编排、审批卡、分享、成稿预
 
 5. 发布：真实更新源、签名 / 公证真跑、升级 / 回滚 smoke；Android 至少补齐名单 / 单回合 / 审批三条产品门。
 
-**进展（2026-11-30，R4 第一切片）**：预算硬停已落地 `hosts/shared/llm_budget.js`，`executeLlmChat` 在发 HTTP 前按本轮 / 当天 token 或 USD 截停，未知价格不编 USD；真内核门禁 `prove_llm_budget` 12/0，预算超时 provider 请求数为 0。插件 manifest v1 已落地 `hosts/shared/plugin_manifest.js`：id/version/路径校验、hook 必须申请 `shell`、MCP 必须申请 `mcp`、安装只复制不执行、安装≠启用、权限逐项授予、symlink 逃逸拒绝、卸载可回退；门禁 `prove_plugin_manifest` 25/0；桌面新增 `bitbot:plugins` 与 `window.bitbot.plugins.*`。仍未做：provider 429/500 fallback、真实发布签名/公证/升级回滚、移动端推送闭环、prompt registry。
+**进展（2026-11-30，R4 第一切片）**：预算硬停已落地 `hosts/shared/llm_budget.js`，`executeLlmChat` 在发 HTTP 前按本轮 / 当天 token 或 USD 截停，未知价格不编 USD；真内核门禁 `prove_llm_budget` 15/0，预算超时 provider 请求数为 0。设置 → 用量页新增“今日模型预算”卡：调用数 / token / 已定价 USD / 日限额，没价格表时明确写“不编 USD”。插件 manifest v1 已落地 `hosts/shared/plugin_manifest.js`：id/version/路径校验、hook 必须申请 `shell`、MCP 必须申请 `mcp`、安装只复制不执行、安装≠启用、权限逐项授予、symlink 逃逸拒绝、卸载可回退；门禁 `prove_plugin_manifest` 29/0；连接应用弹层的“本地插件包”可 `选择目录安装 / 授权并启用 / 停用 / 卸载`。这里修掉了一个真实冲突：preload 里重复的 `plugins` 键会把原有 MCP 应用市场的 `list` 覆盖成本地 manifest 的 `list`，现在统一为 `plugins.list`（MCP）+ `plugins.manifest.*`（本地包），门禁静态检查只允许一个 `plugins` 命名空间。仍未做：provider 429/500 fallback、真实发布签名/公证/升级回滚、移动端推送闭环、prompt registry。
 
 **验收**
 

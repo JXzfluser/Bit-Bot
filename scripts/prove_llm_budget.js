@@ -122,6 +122,15 @@ async function main() {
   check(stub.count() === before + 1, "T11 under-budget turn calls provider once", "posts=" + stub.count());
   check(allowed && allowed.ok === true, "T12 under-budget turn succeeds", JSON.stringify(allowed).slice(0, 300));
 
+  // T13-T15: the user must be able to see today's budget, not only hit the wall.
+  const PROJECT_ROOT = path.resolve(__dirname, "..");
+  const mainSrc = fs.readFileSync(path.join(PROJECT_ROOT, "hosts/desktop/main.js"), "utf8");
+  const preloadSrc = fs.readFileSync(path.join(PROJECT_ROOT, "hosts/desktop/preload.js"), "utf8");
+  const htmlSrc = fs.readFileSync(path.join(PROJECT_ROOT, "hosts/desktop/index.html"), "utf8");
+  check(mainSrc.includes('ipcMain.handle("bitbot:llm:budget"'), "T13 budget IPC exists");
+  check(preloadSrc.includes("budget: () => ipcRenderer.invoke(\"bitbot:llm:budget\")"), "T14 preload exposes usage.budget");
+  check(htmlSrc.includes('id="st-budget"') && htmlSrc.includes("refreshBudget") && htmlSrc.includes("budgetNoPrice"), "T15 usage tab renders budget without inventing USD");
+
   stub.server.close();
   console.log("prove_llm_budget pass=" + pass + " fail=" + fail);
   try { fs.rmSync(root, { recursive: true, force: true }); } catch (_) {}

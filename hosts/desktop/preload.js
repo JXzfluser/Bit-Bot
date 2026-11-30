@@ -116,6 +116,17 @@ contextBridge.exposeInMainWorld("bitbot", {
     list: (opts) => ipcRenderer.invoke("bitbot:plugins:list", opts || {}),
     op: (payload) => ipcRenderer.invoke("bitbot:plugins:op", payload),
     toolToggle: (payload) => ipcRenderer.invoke("bitbot:plugins:toolToggle", payload),
+    // 本地插件包（manifest v1）与上面的 MCP 应用市场是两套东西：
+    // 一个装本机目录、按权限授权；一个连接远端 MCP。不要共用 list。
+    manifest: {
+      list: () => ipcRenderer.invoke("bitbot:plugins", { op: "list" }),
+      install: (payload) => ipcRenderer.invoke("bitbot:plugins", Object.assign({ op: "install" }, payload || {})),
+      grant: (payload) => ipcRenderer.invoke("bitbot:plugins", Object.assign({ op: "grant" }, payload || {})),
+      enable: (payload) => ipcRenderer.invoke("bitbot:plugins", Object.assign({ op: "enable" }, payload || {})),
+      disable: (payload) => ipcRenderer.invoke("bitbot:plugins", Object.assign({ op: "disable" }, payload || {})),
+      uninstall: (payload) => ipcRenderer.invoke("bitbot:plugins", Object.assign({ op: "uninstall" }, payload || {})),
+      pick: () => ipcRenderer.invoke("bitbot:plugins:pick"),
+    },
   },
   // GitHub 研发闭环：状态 / 仓库 / 提 issue（自动建群在 Host 侧完成）。
   github: {
@@ -193,14 +204,6 @@ contextBridge.exposeInMainWorld("bitbot", {
     complete: (payload) => ipcRenderer.invoke("bitbot:dags", Object.assign({ op: "complete" }, payload || {})),
     retry: (payload) => ipcRenderer.invoke("bitbot:dags", Object.assign({ op: "retry" }, payload || {})),
     events: (payload) => ipcRenderer.invoke("bitbot:dags", Object.assign({ op: "events" }, payload || {})),
-  },
-  plugins: {
-    list: () => ipcRenderer.invoke("bitbot:plugins", { op: "list" }),
-    install: (payload) => ipcRenderer.invoke("bitbot:plugins", Object.assign({ op: "install" }, payload || {})),
-    grant: (payload) => ipcRenderer.invoke("bitbot:plugins", Object.assign({ op: "grant" }, payload || {})),
-    enable: (payload) => ipcRenderer.invoke("bitbot:plugins", Object.assign({ op: "enable" }, payload || {})),
-    disable: (payload) => ipcRenderer.invoke("bitbot:plugins", Object.assign({ op: "disable" }, payload || {})),
-    uninstall: (payload) => ipcRenderer.invoke("bitbot:plugins", Object.assign({ op: "uninstall" }, payload || {})),
   },
   rooms: {
     list: () => ipcRenderer.invoke("bitbot:rooms:list"),
@@ -312,6 +315,7 @@ contextBridge.exposeInMainWorld("bitbot", {
   },
   usage: {
     week: () => ipcRenderer.invoke("bitbot:usage:week"),
+    budget: () => ipcRenderer.invoke("bitbot:llm:budget"),
   },
   voice: {
     ingest: (payload) => ipcRenderer.invoke("bitbot:voice:ingest", payload),

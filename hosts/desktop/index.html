@@ -646,6 +646,10 @@
       <div id="st-usage" class="settings-tab" style="display:none;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)">
         <div class="st-title" data-i18n="tabUsage">用量与账单</div>
         <div data-i18n="stUsageNote" class="st-note">本周真实 LLM 用量；数字全部来自 llm-usage.json，无数据即空态，不造假</div>
+        <div class="st-card" style="margin-bottom:12px">
+          <div class="st-card-title" data-i18n="budgetTitle">今日模型预算</div>
+          <div id="st-budget"></div>
+        </div>
         <div id="gp-usage"><div data-i18n="bmStateIdle" class="usage-skeleton">读取中…</div></div>
       </div>
       <div id="st-keys" class="settings-tab" style="display:none;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)">
@@ -989,6 +993,18 @@
         </div>
         <div class="ca-scroll">
         <div id="ca-sections"></div>
+        <div id="ca-local" style="margin-top:18px;border-top:1px solid var(--line);padding-top:14px">
+          <div style="display:flex;align-items:baseline;justify-content:space-between;gap:10px">
+            <div class="st-card-title" data-i18n="caLocalTitle">本地插件包</div>
+            <div style="display:flex;gap:6px">
+              <button type="button" id="ca-local-refresh" class="bb-btn bb-btn-sm" data-i18n="caLocalRefresh">刷新</button>
+              <button type="button" id="ca-local-install" class="bb-btn bb-btn-sm bb-btn-primary" data-i18n="caLocalInstall">选择目录安装</button>
+            </div>
+          </div>
+          <div class="ca-sub" data-i18n="caLocalSub">装一个带 bitbot.plugin.json 的目录。安装不等于启用，权限逐项授予；不用的随时卸载。</div>
+          <div id="ca-local-list" style="margin-top:10px;display:flex;flex-direction:column;gap:8px"></div>
+          <div id="ca-local-meta" class="ca-meta" role="status" aria-live="polite"></div>
+        </div>
         </div><!-- /.ca-scroll -->
         <div id="ca-meta" class="ca-meta" role="status" aria-live="polite"></div>
       </div>
@@ -2314,7 +2330,7 @@
       document.querySelectorAll("#settings-tabs .settings-tab-btn").forEach((b) => {
         b.classList.toggle("active", b.dataset.stab === key);
       });
-      if (key === "usage") refreshWaveGUsage().catch(() => {});
+      if (key === "usage") { refreshBudget().catch(() => {}); refreshWaveGUsage().catch(() => {}); }
       if (key === "computer") refreshComputerTabState().catch(() => {});
       if (key === "general") refreshAccountPanel().catch(() => {});
       if (key === "credentials") {
@@ -2677,6 +2693,47 @@
       box.appendChild(usageEl("span", null, text));
       return box;
     }
+    async function refreshBudget() {
+      const box = document.getElementById("st-budget");
+      if (!box || !window.bitbot || !window.bitbot.usage || !window.bitbot.usage.budget) return;
+      box.textContent = "";
+      try {
+        const r = await window.bitbot.usage.budget();
+        if (!r || !r.ok) {
+          box.textContent = wavegT("budgetFail");
+          return;
+        }
+        const day = r.day || {};
+        const cfg = r.config || {};
+        const tokens = Number(day.tokens || 0);
+        if (!day.calls) {
+          box.textContent = wavegT("budgetNoCalls");
+          return;
+        }
+        const parts = [String(wavegT("budgetLine"))
+          .replace("{calls}", String(day.calls))
+          .replace("{tokens}", String(tokens))];
+        if (Number(day.priced_calls) > 0) {
+          parts.push("$" + Number(day.usd || 0).toFixed(4));
+        } else {
+          parts.push(wavegT("budgetNoPrice"));
+        }
+        if (Number(cfg.day_tokens) > 0) {
+          parts.push(String(wavegT("budgetTokenLimit"))
+            .replace("{used}", String(tokens))
+            .replace("{limit}", String(cfg.day_tokens)));
+        }
+        if (Number(cfg.day_usd) > 0) {
+          parts.push(String(wavegT("budgetUsdLimit"))
+            .replace("{used}", "$" + Number(day.usd || 0).toFixed(4))
+            .replace("{limit}", "$" + Number(cfg.day_usd).toFixed(2)));
+        }
+        box.textContent = parts.join(" · ");
+      } catch (_) {
+        box.textContent = wavegT("budgetFail");
+      }
+    }
+
     async function refreshWaveGUsage() {
       if (!window.bitbot.usage) return;
       const box = document.getElementById("gp-usage");
@@ -16909,6 +16966,136 @@
       host.appendChild(card);
     }
 
+    /* 本地插件包（manifest v1）：与远端 MCP 应用市场分开。
+       安装只复制目录、不执行 hook；启用前必须逐项授权 manifest 声明的权限。 */
+    let caLocalPlugins = [];
+    function caLocalMsg(text) {
+      const el = document.getElementById("ca-local-meta");
+      if (el) el.textContent = text || "";
+    }
+    function renderLocalPlugins() {
+      const host = document.getElementById("ca-local-list");
+      if (!host) return;
+      host.textContent = "";
+      if (!caLocalPlugins.length) {
+        const empty = document.createElement("div");
+        empty.className = "ca-sub";
+        empty.textContent = wavegT("caLocalEmpty");
+        host.appendChild(empty);
+        return;
+      }
+      for (const p of caLocalPlugins) {
+        const row = document.createElement("div");
+        row.className = "ca-tool";
+        row.style.alignItems = "flex-start";
+        const info = document.createElement("div");
+        info.style.flex = "1";
+        const name = document.createElement("div");
+        name.style.fontWeight = "600";
+        name.textContent = p.name + "  ·  " + p.id + "  " + p.version;
+        const meta = document.createElement("div");
+        meta.className = "ca-sub";
+        meta.style.marginTop = "2px";
+        const perms = (p.permissions || []).join(" / ") || "—";
+        meta.textContent = (p.enabled ? wavegT("caLocalEnabled") : wavegT("caLocalDisabled")) +
+          "  ·  " + wavegT("caLocalPerms") + " " + perms;
+        info.append(name, meta);
+        const actions = document.createElement("div");
+        actions.style.display = "flex";
+        actions.style.gap = "6px";
+        const main = document.createElement("button");
+        main.type = "button";
+        main.className = "bb-btn bb-btn-sm";
+        main.textContent = p.enabled ? wavegT("caLocalDisable") : wavegT("caLocalEnable");
+        main.addEventListener("click", async () => {
+          main.disabled = true;
+          caLocalMsg(wavegT("caLocalWorking"));
+          try {
+            const r = p.enabled
+              ? await window.bitbot.plugins.manifest.disable({ id: p.id })
+              : await (async () => {
+                  const g = await window.bitbot.plugins.manifest.grant({ id: p.id, permissions: p.permissions || [] });
+                  if (!g || !g.ok) return g;
+                  return window.bitbot.plugins.manifest.enable({ id: p.id });
+                })();
+            if (!r || !r.ok) caLocalMsg((r && r.error) || "plugin_failed");
+            await refreshLocalPlugins();
+          } catch (err) {
+            caLocalMsg(String((err && err.message) || err));
+          } finally {
+            main.disabled = false;
+          }
+        });
+        const del = document.createElement("button");
+        del.type = "button";
+        del.className = "bb-btn bb-btn-sm";
+        del.textContent = wavegT("caLocalUninstall");
+        del.addEventListener("click", async () => {
+          del.disabled = true;
+          caLocalMsg(wavegT("caLocalWorking"));
+          try {
+            const r = await window.bitbot.plugins.manifest.uninstall({ id: p.id });
+            if (!r || !r.ok) caLocalMsg((r && r.error) || "plugin_failed");
+            await refreshLocalPlugins();
+          } catch (err) {
+            caLocalMsg(String((err && err.message) || err));
+          } finally {
+            del.disabled = false;
+          }
+        });
+        actions.append(main, del);
+        row.append(info, actions);
+        host.appendChild(row);
+      }
+    }
+    async function refreshLocalPlugins() {
+      const host = document.getElementById("ca-local-list");
+      if (!host) return;
+      if (!window.bitbot || !window.bitbot.plugins || !window.bitbot.plugins.manifest) {
+        caLocalMsg("Host plugins manifest API unavailable");
+        return;
+      }
+      try {
+        const r = await window.bitbot.plugins.manifest.list();
+        if (!r || !r.ok) {
+          caLocalMsg((r && r.error) || "plugin_list_failed");
+          return;
+        }
+        caLocalPlugins = Array.isArray(r.plugins) ? r.plugins : [];
+        caLocalMsg("");
+        renderLocalPlugins();
+      } catch (err) {
+        caLocalMsg(String((err && err.message) || err));
+      }
+    }
+    const caLocalInstallBtn = document.getElementById("ca-local-install");
+    if (caLocalInstallBtn) {
+      caLocalInstallBtn.addEventListener("click", async () => {
+        caLocalInstallBtn.disabled = true;
+        caLocalMsg(wavegT("caLocalWorking"));
+        try {
+          const picked = await window.bitbot.plugins.manifest.pick();
+          if (!picked || !picked.ok) {
+            caLocalMsg(picked && picked.canceled ? "" : ((picked && picked.error) || "pick_failed"));
+            return;
+          }
+          const r = await window.bitbot.plugins.manifest.install({ source_dir: picked.path });
+          if (!r || !r.ok) {
+            caLocalMsg((r && (r.error === "already_installed" ? wavegT("caLocalAlready") : r.error)) || "install_failed");
+          } else {
+            caLocalMsg("");
+          }
+          await refreshLocalPlugins();
+        } catch (err) {
+          caLocalMsg(String((err && err.message) || err));
+        } finally {
+          caLocalInstallBtn.disabled = false;
+        }
+      });
+    }
+    const caLocalRefreshBtn = document.getElementById("ca-local-refresh");
+    if (caLocalRefreshBtn) caLocalRefreshBtn.addEventListener("click", () => refreshLocalPlugins());
+
     async function refreshConnectApps() {
       if (!window.bitbot || !window.bitbot.plugins || !window.bitbot.plugins.list) {
         caMsg("Host plugins API unavailable");
@@ -17404,6 +17591,7 @@
       bbSheetOpened("connect-apps-modal", triggerEl);
       caMsg("");
       refreshConnectApps();
+      refreshLocalPlugins();
       const q = document.getElementById("ca-search");
       if (q) setTimeout(() => q.focus(), 50);
     }
@@ -19339,6 +19527,28 @@
         rResetComputer: "已发起重置 Bot 的 Computer（非首选；会重建云电脑）。",
         caTitle: "连接应用",
         caClose: "关闭",
+        budgetTitle: "今日模型预算",
+        budgetNoCalls: "今天还没有模型调用。",
+        budgetLine: "今日 {calls} 次调用 · {tokens} tokens",
+        budgetNoPrice: "没有价格表，不编 USD",
+        budgetTokenLimit: "token {used}/{limit}",
+        budgetUsdLimit: "USD {used}/{limit}",
+        budgetFail: "预算快照读取失败。",
+
+        caLocalTitle: "本地插件包",
+        caLocalSub: "装一个带 bitbot.plugin.json 的目录。安装不等于启用，权限逐项授予；不用的随时卸载。",
+        caLocalRefresh: "刷新",
+        caLocalInstall: "选择目录安装",
+        caLocalEmpty: "还没有安装本地插件包。",
+        caLocalEnabled: "已启用",
+        caLocalDisabled: "已安装 · 未启用",
+        caLocalPerms: "声明权限",
+        caLocalEnable: "授权并启用",
+        caLocalDisable: "停用",
+        caLocalUninstall: "卸载",
+        caLocalAlready: "这个插件已经装过了；要更新请先卸载。",
+        caLocalWorking: "处理中…",
+
         caSearchPh: "搜索应用",
         caSubtitle: "把 Bit Bot 接到你已经在用的工具上；不用的随时断开。",
         caGroupConnected: "已连接 · {n}",
@@ -21004,6 +21214,28 @@
         rResetComputer: "已發起重設 Bot 的電腦（非首選；會重建雲端電腦）。",
         caTitle: "連接應用",
         caClose: "關閉",
+        budgetTitle: "今日模型預算",
+        budgetNoCalls: "今天還沒有模型呼叫。",
+        budgetLine: "今日 {calls} 次呼叫 · {tokens} tokens",
+        budgetNoPrice: "沒有價格表，不編 USD",
+        budgetTokenLimit: "token {used}/{limit}",
+        budgetUsdLimit: "USD {used}/{limit}",
+        budgetFail: "預算快照讀取失敗。",
+
+        caLocalTitle: "本地外掛包",
+        caLocalSub: "裝一個帶 bitbot.plugin.json 的目錄。安裝不等於啟用，權限逐項授予；不用的隨時卸載。",
+        caLocalRefresh: "重新整理",
+        caLocalInstall: "選擇目錄安裝",
+        caLocalEmpty: "還沒有安裝本地外掛包。",
+        caLocalEnabled: "已啟用",
+        caLocalDisabled: "已安裝 · 未啟用",
+        caLocalPerms: "宣告權限",
+        caLocalEnable: "授權並啟用",
+        caLocalDisable: "停用",
+        caLocalUninstall: "卸載",
+        caLocalAlready: "這個外掛已經裝過了；要更新請先卸載。",
+        caLocalWorking: "處理中…",
+
         caSearchPh: "搜尋應用",
         caSubtitle: "把 Bit Bot 接到你已經在用的工具上；不用的隨時斷開。",
         caGroupConnected: "已連接 · {n}",
@@ -22668,6 +22900,28 @@
         rResetComputer: "Reset Bot's Computer started (not preferred; rebuilds the box).",
         caTitle: "Connect apps",
         caClose: "Close",
+        budgetTitle: "Today's model budget",
+        budgetNoCalls: "No model calls today yet.",
+        budgetLine: "{calls} calls today · {tokens} tokens",
+        budgetNoPrice: "No price table; USD not invented",
+        budgetTokenLimit: "tokens {used}/{limit}",
+        budgetUsdLimit: "USD {used}/{limit}",
+        budgetFail: "Could not read the budget snapshot.",
+
+        caLocalTitle: "Local plugin packs",
+        caLocalSub: "Install a directory with bitbot.plugin.json. Installing is not enabling; grant each permission, uninstall anytime.",
+        caLocalRefresh: "Refresh",
+        caLocalInstall: "Choose folder",
+        caLocalEmpty: "No local plugin packs installed.",
+        caLocalEnabled: "Enabled",
+        caLocalDisabled: "Installed · disabled",
+        caLocalPerms: "Declared permissions",
+        caLocalEnable: "Grant & enable",
+        caLocalDisable: "Disable",
+        caLocalUninstall: "Uninstall",
+        caLocalAlready: "This plugin is already installed; uninstall before updating.",
+        caLocalWorking: "Working…",
+
         caSearchPh: "Search apps",
         caSubtitle: "Connect Bit Bot to the tools you already use — disconnect any time.",
         caGroupConnected: "Connected · {n}",
