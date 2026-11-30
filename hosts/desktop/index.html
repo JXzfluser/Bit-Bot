@@ -8994,6 +8994,22 @@
       bbSheetClosed("marketplace-modal");
     }
 
+    /* 历史回执核对：群其实已经建成了，聊天里仍留着“建群失败，你去侧栏手动建”。
+       这不是视觉问题，是信任问题。只在**当前群列表真的存在同名群**时改写显示，
+       原始回执折叠保留；数据一个字都不删。 */
+    function staleRoomFailure(text, roomByTitle) {
+      const s = String(text || "");
+      if (!/names_not_found|建群(还是|又)?失败|手动建群/.test(s)) return null;
+      const m = s.match(/「([^」]{1,40})」/);
+      if (!m) return null;
+      const room = roomByTitle && roomByTitle[m[1]];
+      if (!room) return null;
+      return {
+        title: m[1],
+        created: String(room.created_at || "").slice(0, 10),
+      };
+    }
+
     async function loadActiveSessionTranscript() {
       const got = await window.bitbot.sessions.get(activeSessionId);
       if (!got || !got.ok || !got.session) return;
@@ -9015,6 +9031,24 @@
         refreshConfigGate().catch(() => {});
         return;
       }
+      let roomByTitle = {};
+      try {
+        const rv = await window.bitbot.rooms.list();
+        const list = rv && rv.ok ? ((rv.rooms && rv.rooms.rooms) || rv.rooms) : null;
+        if (Array.isArray(list)) {
+          for (const r of list) {
+            const title = String((r && r.title) || "").trim();
+            if (title) roomByTitle[title] = r;
+          }
+        }
+      } catch (_) { /* 群列表不可读时保持原文，不猜 */ }
+      const staleCounts = {};
+      for (const m of msgs) {
+        if (!m || m.role === "user") continue;
+        const stale = staleRoomFailure(m.text, roomByTitle);
+        if (stale) staleCounts[stale.title] = (staleCounts[stale.title] || 0) + 1;
+      }
+      const staleSeen = {};
       const byId = {};
       for (const m of msgs) if (m && m.id) byId[m.id] = m;
       // 日期分隔：历史里每一天的第一条消息前插一行居中日期（今天/昨天/…）。
@@ -9022,6 +9056,40 @@
       for (const m of msgs) {
         if (!m || !m.text) continue;
         if (dayKeyOf(m.at) && dayKeyOf(m.at) !== lastDayKey) appendDaySep(m.at);
+        const stale =
+          m.role === "user" ? null : staleRoomFailure(m.text, roomByTitle);
+        if (stale) {
+          // 同一话题的后续补充一并折叠，只留一条“已过期”的核对结论。
+          if (staleSeen[stale.title]) continue;
+          staleSeen[stale.title] = 1;
+          const extra = Math.max(0, (staleCounts[stale.title] || 1) - 1);
+          const note =
+            wavegT("staleRoomBody")
+              .replace("{room}", stale.title)
+              .replace("{date}", stale.created || "-") +
+            (extra ? " " + wavegT("staleRoomMore").replace("{n}", String(extra)) : "");
+          const el = addMsg("assistant", note, {
+            speaker: dmBotInfo(),
+            mid: m.id || "",
+            at: m.at || "",
+            actions: false,
+          });
+          el.classList.add("stale-receipt");
+          const bodyEl = el.querySelector(".body");
+          if (bodyEl) {
+            const d = document.createElement("details");
+            d.className = "stale-raw";
+            const s = document.createElement("summary");
+            s.textContent = wavegT("staleRoomRaw");
+            const raw = document.createElement("div");
+            raw.className = "bb-md";
+            renderMarkdownBody(raw, m.text);
+            d.appendChild(s);
+            d.appendChild(raw);
+            bodyEl.appendChild(d);
+          }
+          continue;
+        }
         if (m.secret_handle) {
           // GP-102: a stored secret placeholder is rebuilt as `[REDACTED]`.
           const row = addMsg("assistant", "", { mid: m.id || "" });
@@ -18983,6 +19051,9 @@
         roomArtifactVersion: "第 {v} 版",
         roomArtifactReview: "评审：{state}",
         roomArtifactSource: "来源：{id}",
+        staleRoomBody: "群「{room}」现在已经在侧栏里（建于 {date}）。不用再手动建群；原始回执折叠在下面，只作记录。",
+        staleRoomMore: "同一话题还有 {n} 条过期补充，已一并折叠。",
+        staleRoomRaw: "查看当时的原始回执",
         roomReviewPending: "待评审",
         roomReviewBlocked: "有阻塞",
         roomReviewApproved: "已通过",
@@ -20749,6 +20820,9 @@
         roomArtifactVersion: "第 {v} 版",
         roomArtifactReview: "評審：{state}",
         roomArtifactSource: "來源：{id}",
+        staleRoomBody: "群「{room}」現在已經在側欄裡（建於 {date}）。不用再手動建群；原始回執摺疊在下面，只作記錄。",
+        staleRoomMore: "同一話題還有 {n} 條過期補充，已一併摺疊。",
+        staleRoomRaw: "查看當時的原始回執",
         roomReviewPending: "待評審",
         roomReviewBlocked: "有阻塞",
         roomReviewApproved: "已通過",
@@ -22511,6 +22585,9 @@
         roomArtifactVersion: "v{v}",
         roomArtifactReview: "review: {state}",
         roomArtifactSource: "source: {id}",
+        staleRoomBody: "The group \"{room}\" already exists in the sidebar (created {date}). You don't need to create it by hand; the original receipt is folded below for the record.",
+        staleRoomMore: "{n} follow-up receipt(s) on the same topic were also out of date and folded.",
+        staleRoomRaw: "View the original receipt",
         roomReviewPending: "pending",
         roomReviewBlocked: "blocked",
         roomReviewApproved: "approved",

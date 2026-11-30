@@ -23,6 +23,7 @@
 - 重启真实 Electron，端口 9333 恢复，最新 UI 已加载。
 - 「常用」只显示置顶 Bot（真实数据 23 → 1），「全部」仍可展开 23；门禁 `e2e_desktop_team_ui` T-00a/T-00b 27/0。
 - 默认系统提示加失败回合协议；门禁 `prove_failure_reply_protocol` 8/0。
+- 历史建群失败回执按当前群列表核对：群已存在时折叠成一句“已过期”，原文收进详情；不删数据。门禁 `prove_stale_room_receipt` 11/0，`e2e_desktop_team_ui` 27/0。
 
 ## 下一步（不新增功能，只收体验）
 

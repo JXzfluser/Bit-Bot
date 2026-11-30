@@ -1602,6 +1602,13 @@
     word-break: break-all;
   }
   .room-report .rr-artifact-blocked { color: var(--danger); font-weight: 600; }
+  /* 过期回执：结论留在正文，原始长文折叠——不再让一句过期失败占满主对话。 */
+  .msg.stale-receipt .body { border-left: 2px solid var(--line); padding-left: 12px; }
+  .stale-receipt .stale-raw { margin-top: 8px; }
+  .stale-receipt .stale-raw summary {
+    cursor: pointer; color: var(--muted); font-size: var(--text-xs);
+  }
+  .stale-receipt .stale-raw .bb-md { margin-top: 6px; opacity: .78; }
   /* 单人成功：这张卡只剩产物行（正文已经在上面那张成员气泡里）。
      去掉产物行自带的边框/底色与上间距，否则会变成「一张卡里再套一个小卡片」。 */
   .room-report.room-solo .rr-deliverable {
