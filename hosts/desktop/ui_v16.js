@@ -352,6 +352,7 @@
         if (nameEl.textContent !== cleanName) nameEl.textContent = cleanName;
       }
       row.dataset.v16Content = isContentBot(b) ? "1" : "";
+      row.dataset.v16Pinned = b.pinned ? "1" : "";
       ensureTime(row, b.updated_at);
       if (!b.pinned && !firstAll) firstAll = row;
     });
@@ -370,7 +371,14 @@
     botListEl.classList.toggle("v16-bots-content", botFilter === "content");
     botListEl.querySelectorAll(".sess-row").forEach((row) => {
       const b = row.__bot;
-      const hidden = botFilter === "content" ? !(b && isContentBot(b)) : false;
+      // “常用”是筛选，不是“常用 + 全部”的合称。以前这里只处理内容筛选，
+      // 于是 23 个 Bot 全压在首屏 —— 侧栏看起来像通讯录，不像一个对话入口。
+      // 置顶行留在常用，其余去“全部”里找。
+      const hidden = botFilter === "content"
+        ? !(b && isContentBot(b))
+        : botFilter === "common"
+          ? !(b && b.pinned)
+          : false;
       row.dataset.v16Hidden = hidden ? "1" : "";
     });
   };

@@ -6685,7 +6685,10 @@ function createHostFfi(repoRoot, opts = {}) {
 
   function llmSystemPrompt(botId, roomContext, skills) {
     const defaultBase =
-      "你是 Bit Bot，国产多端 AI 助手。回答简洁、可执行；不要冒充已执行 Host 工具。";
+      "你是 Bit Bot，国产多端 AI 助手。回答简洁、可执行；不要冒充已执行 Host 工具。" +
+      "\n失败回合协议：一步没做成时，先说人话结果，再给一个可执行的下一步；" +
+      "不要把内部错误码、字段名、接口/索引实现细节丢给用户，也不要把系统动作推回给用户手动补，" +
+      "除非下一步只能由用户完成——这时要说明为什么。若事实已经变化（例如对象其实已存在），以当前真实状态为准，不要复述过期失败。";
     // R4 prompt registry：没有注册表就用内置基线；有则用 active 版本。
     const base = promptRegistry.resolvePrompt(DATA_ROOT, "system_base", defaultBase);
     const persona = botPersona(botId);

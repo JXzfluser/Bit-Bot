@@ -217,6 +217,30 @@ async function shutdown(app) {
     await win.waitForSelector("#composer #text", { timeout: 30000 });
     await win.waitForTimeout(800);
 
+    /* T-00 常用是筛选：默认只留置顶，全部才展开整本通讯录。
+       以前“常用”把 23 个 Bot 全摊在首屏，Grok 的单入口感在第一眼就没了。 */
+    const botFilterCounts = async () => win.evaluate(() => {
+      const rows = [...document.querySelectorAll("#bot-list .sess-row")];
+      return {
+        total: rows.length,
+        visible: rows.filter((r) => r.offsetHeight > 0).length,
+        pinned: rows.filter((r) => r.dataset.v16Pinned === "1").length,
+        active: ([...document.querySelectorAll("#v16-object-filters button")].find((b) => b.classList.contains("on")) || {}).textContent || "",
+      };
+    });
+    const common = await botFilterCounts();
+    common.visible === common.pinned && common.pinned < common.total && common.active.trim() === "常用"
+      ? ok("T-00a 常用只显示置顶 Bot（" + common.visible + "/" + common.total + "）")
+      : bad("T-00a 常用仍摊开全部 Bot", JSON.stringify(common));
+    await win.click('#v16-object-filters button[data-filter="bots-all"]');
+    await win.waitForTimeout(300);
+    const all = await botFilterCounts();
+    all.visible === all.total && all.active.trim().startsWith("全部")
+      ? ok("T-00b 全部仍能看到所有 Bot（" + all.visible + "）")
+      : bad("T-00b 全部筛选丢失 Bot", JSON.stringify(all));
+    await win.click('#v16-object-filters button[data-filter="bots-common"]');
+    await win.waitForTimeout(300);
+
     /* v16 把 Bot / 群组拆成两个 tab，#room-list 只在「群组」视图可见。
        以前这里直接点隐藏行，是门禁自己对布局漂移没跟上的问题。 */
     await win.click('#v16-object-tabs button[data-view="rooms"]');
