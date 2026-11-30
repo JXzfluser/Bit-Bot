@@ -6341,6 +6341,36 @@ function createHostFfi(repoRoot, opts = {}) {
     };
   }
 
+  /**
+   * R4：provider 429/500 fallback。
+   * 只考虑**自己配了 key** 的 provider；绝不把当前 provider 的 key 发给别人。
+   * 返回顺序就是 providers.json 的顺序，稳定可预测。
+   */
+  function llmFallbackConfigs(primary) {
+    const catalog = loadLlmProviders();
+    const current = String((primary && primary.provider_id) || "").toLowerCase();
+    const out = [];
+    for (const p of catalog.providers || []) {
+      if (!p || !p.id || String(p.id).toLowerCase() === current) continue;
+      const envKey = p.env_key ? String(process.env[p.env_key] || "").trim() : "";
+      if (!envKey) continue;
+      out.push({
+        provider_id: p.id,
+        label: p.label || p.id,
+        base_url: String((p.env_base && process.env[p.env_base]) || p.base_url || "").replace(/\/$/, ""),
+        model: String((p.env_model && process.env[p.env_model]) || p.model || ""),
+        api_key: envKey,
+        key_configured: true,
+        key_source: "env",
+      });
+    }
+    return out;
+  }
+
+  function llmShouldFailover(status) {
+    return status === 429 || status === 500 || status === 502 || status === 503 || status === 504;
+  }
+
   function emitLlmStream(chunk) {
     if (typeof sharedLlmStreamHandler === "function") {
       try {
@@ -7139,7 +7169,7 @@ function createHostFfi(repoRoot, opts = {}) {
     const replyToId = String((llmOpts && llmOpts.replyTo) || "").trim();
     const replyQuote = String((llmOpts && llmOpts.replyQuote) || "").trim();
     const replyRole = String((llmOpts && llmOpts.replyRole) || "assistant").trim();
-    const cfg = resolveLlmConfig();
+    let cfg = resolveLlmConfig();
     /* 成员回合的 provider 调用预算（批次 6）：同一成员在滑动窗口里
        调用模型太多次 ⇒ 停下这一棒。实测案例：真网上一个成员一棒里
        web_fetch 调了 111 次 ⇒ 单棒跑满 900 秒 ⇒ 整轮撞闸、零产物。
@@ -7412,7 +7442,7 @@ function createHostFfi(repoRoot, opts = {}) {
       }
       noteProviderHttp(payload);
       const body = JSON.stringify(payload);
-      const res = await httpJsonStream(url, {
+      let res = await httpJsonStream(url, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -7423,6 +7453,30 @@ function createHostFfi(repoRoot, opts = {}) {
         body,
         timeoutMs,
       });
+      if (!res.ok && llmShouldFailover(res.status)) {
+        for (const alt of llmFallbackConfigs(cfg)) {
+          emitLlmStream({ phase: "provider", provider_id: alt.provider_id, model: alt.model, fallback: true });
+          const altPayload = Object.assign({}, payload, { model: alt.model });
+          const altBody = JSON.stringify(altPayload);
+          const altRes = await httpJsonStream(alt.base_url + "/chat/completions", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${alt.api_key}`,
+              Accept: "text/event-stream",
+              "Content-Length": Buffer.byteLength(altBody),
+            },
+            body: altBody,
+            timeoutMs,
+          });
+          if (altRes.ok || !llmShouldFailover(altRes.status)) {
+            res = altRes;
+            cfg = alt;
+            noteProviderHttp(altPayload);
+            break;
+          }
+        }
+      }
       text = String(res.text || "").trim();
       toolCalls = Array.isArray(res.tool_calls) ? res.tool_calls : [];
       httpStatus = res.status || 0;
@@ -7442,7 +7496,7 @@ function createHostFfi(repoRoot, opts = {}) {
       }
       noteProviderHttp(payload);
       const body = JSON.stringify(payload);
-      const res = await httpJson(url, {
+      let res = await httpJson(url, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -7453,6 +7507,29 @@ function createHostFfi(repoRoot, opts = {}) {
         body,
         timeoutMs,
       });
+      if (!res.ok && llmShouldFailover(res.status)) {
+        for (const alt of llmFallbackConfigs(cfg)) {
+          const altPayload = Object.assign({}, payload, { model: alt.model });
+          const altBody = JSON.stringify(altPayload);
+          const altRes = await httpJson(alt.base_url + "/chat/completions", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${alt.api_key}`,
+              Accept: "application/json",
+              "Content-Length": Buffer.byteLength(altBody),
+            },
+            body: altBody,
+            timeoutMs,
+          });
+          if (altRes.ok || !llmShouldFailover(altRes.status)) {
+            res = altRes;
+            cfg = alt;
+            noteProviderHttp(altPayload);
+            break;
+          }
+        }
+      }
       httpStatus = res.status || 0;
       const choices =
         res.json && Array.isArray(res.json.choices) ? res.json.choices : [];
