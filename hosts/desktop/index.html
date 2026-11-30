@@ -15830,6 +15830,9 @@
       setPanel("bot");
       await refreshBotRail();
     }
+    function workspaceModeLabel(mode) {
+      return String(mode || "rw") === "ro" ? wavegT("wsModeRo") : wavegT("wsModeRw");
+    }
     function actionKindLabel(kind) {
       const key = {
         "room.turn.start": "actKindRoomStart",
@@ -15961,7 +15964,7 @@
       const stationId = st && st.station ? String(st.station.workspace_id || "") : "";
       const wsCount = ws ? ws.length : 0;
       statsEl.appendChild(botRailStat(wavegT("brAgentStation"), stationId
-        ? stationId + " · " + String(st.station.mode || "rw") + " · " + wavegT("brAgentWsCount").replace("{n}", String(wsCount))
+        ? stationId + " · " + workspaceModeLabel(st.station.mode) + " · " + wavegT("brAgentWsCount").replace("{n}", String(wsCount))
         : "—"));
       statsEl.appendChild(botRailStat(wavegT("brAgentLastAction"), act
         ? actionKindLabel(act.kind) + " · " + (act.ok ? wavegT("actOk") : wavegT("actFailed"))
@@ -19244,6 +19247,8 @@
         actKindRoomEnd: "群回合结束",
         actKindBotStart: "Bot 开始应答",
         actKindBotEnd: "Bot 结束应答",
+        wsModeRw: "可写",
+        wsModeRo: "只读",
         dagStatusPending: "等待",
         dagStatusRunning: "进行中",
         dagStatusDone: "完成",
@@ -21005,6 +21010,8 @@
         actKindRoomEnd: "群回合結束",
         actKindBotStart: "Bot 開始應答",
         actKindBotEnd: "Bot 結束應答",
+        wsModeRw: "可寫",
+        wsModeRo: "唯讀",
         dagStatusPending: "等待",
         dagStatusRunning: "進行中",
         dagStatusDone: "完成",
@@ -22761,6 +22768,8 @@
         actKindRoomEnd: "Room turn end",
         actKindBotStart: "Bot reply start",
         actKindBotEnd: "Bot reply end",
+        wsModeRw: "read-write",
+        wsModeRo: "read-only",
         dagStatusPending: "pending",
         dagStatusRunning: "running",
         dagStatusDone: "done",

@@ -118,6 +118,7 @@ function main() {
   const langFn = idx.slice(idx.indexOf('function wavegLangApply'), idx.indexOf('function wavegLangApply') + 6000);
   check(langFn.includes('refreshBotRail') && langFn.includes('refreshActivity'), "S27 switching language redraws rail and action ledger, no half-translated screen");
   check(idx.includes('actionKindLabel(a.kind)') && idx.includes('actionKindLabel(act.kind)'), "S28 audit surfaces say what happened, not raw event ids");
+  check(idx.includes('workspaceModeLabel(st.station.mode)'), "S29 station mode reads as 可写/只读, not rw/ro");
 
   console.log("prove_agent_state pass=" + pass + " fail=" + fail);
   try { fs.rmSync(root, { recursive: true, force: true }); } catch (_) {}
