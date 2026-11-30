@@ -4373,3 +4373,149 @@ body.grok-ui .rr-artifact-modal-tools .bb-btn {
   flex: 0 0 auto;
   white-space: nowrap;
 }
+
+/* ── 13. Grok 侧栏：对象名 + 一行状态，不靠计数和描边撑层级 ─────────── */
+body.grok-ui #v16-object-tabs {
+  gap: 2px;
+  margin: 8px 4px 2px;
+  padding: 0;
+}
+body.grok-ui #v16-object-tabs button {
+  flex: 0 0 auto;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font: 500 12.5px/28px var(--font-ui);
+}
+body.grok-ui #v16-object-tabs button.on {
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+  color: var(--ink);
+  font-weight: 600;
+}
+body.grok-ui #v16-object-tabs button:not(.on) { opacity: .62; }
+body.grok-ui #v16-object-tabs button.on::after,
+body.grok-ui #v16-object-tabs button:last-of-type.on::after { display: none !important; }
+
+body.grok-ui #v16-object-filters {
+  height: 30px;
+  margin: 0 4px;
+  padding: 0 4px;
+  gap: 8px;
+  border-bottom: 0;
+}
+body.grok-ui #v16-object-filters .v16-filter-seg { gap: 10px; }
+body.grok-ui #v16-object-filters .v16-filter-seg button {
+  color: var(--faint);
+  font-weight: 500;
+}
+body.grok-ui #v16-object-filters .v16-filter-seg button.on {
+  color: var(--ink);
+  font-weight: 600;
+}
+body.grok-ui #v16-object-filters .v16-filter-seg button:not(.on) { opacity: .56; }
+body.grok-ui #v16-object-filters .v16-manage,
+body.grok-ui #v16-object-filters .v16-room-new {
+  width: 24px;
+  height: 24px;
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font: 600 14px/24px var(--font-ui);
+}
+body.grok-ui #v16-object-filters .v16-manage:hover,
+body.grok-ui #v16-object-filters .v16-room-new:hover {
+  background: var(--nav-row-hover);
+  color: var(--ink);
+}
+
+/* 行：48 高，26 头像，8 圆角；选中只换浅底，不再画左侧竖条。 */
+body.grok-ui #agents .sess-row {
+  min-height: 48px;
+  padding: 6px 8px;
+  margin: 0 4px 1px;
+  border-radius: 8px;
+}
+body.grok-ui:not(.v16-view-rooms) #agents .sess-row { min-height: 48px; }
+body.grok-ui.v16-view-rooms #agents .sess-row { min-height: 50px; padding: 6px 8px; }
+body.grok-ui #agents .sess-avatar,
+body.grok-ui.v16-view-rooms #agents .sess-avatar,
+body.grok-ui:not(.v16-view-rooms) #agents .sess-avatar {
+  width: 26px;
+  height: 26px;
+  flex-basis: 26px;
+  font-size: 11px;
+}
+body.grok-ui #agents .sess-row.active,
+body.grok-ui #agents .sess-row.v16-active {
+  background: color-mix(in srgb, var(--ink) 6.5%, transparent);
+}
+body.grok-ui #agents .sess-row.active::before,
+body.grok-ui #agents .sess-row.v16-active::before { display: none !important; }
+body.grok-ui #agents .sess-main .name { font-size: 13px; line-height: 18px; }
+body.grok-ui #agents .sess-main .v16-row-role,
+body.grok-ui #agents .sess-main .v16-room-preview { font-size: 11px; line-height: 15px; }
+body.grok-ui #agents .sess-row .v16-row-time {
+  padding-top: 2px;
+  font: 10.5px/14px var(--font-ui);
+}
+
+/* 底部「新建」从描边按钮降为一条文字动作。 */
+body.grok-ui #v16-listfoot {
+  border-top: 0;
+  padding: 4px 12px 8px;
+}
+body.grok-ui #v16-listfoot .v16-newbot {
+  height: 30px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  justify-content: flex-start;
+  padding: 0 8px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+body.grok-ui #v16-listfoot .v16-newbot:hover {
+  background: var(--nav-row-hover);
+  color: var(--ink);
+}
+body.grok-ui #v16-listfoot .v16-newbot svg { width: 16px; height: 16px; }
+
+/* 归档是次级入口：30 高、无分隔线、无数量。 */
+body.grok-ui #room-list .v16-archive-fold { margin-top: 2px; padding-top: 0; border-top: 0; }
+body.grok-ui #room-list .v16-archive-sum {
+  min-height: 30px;
+  margin: 0 4px;
+  padding: 0 8px;
+  font-size: 11.5px;
+}
+body.grok-ui #room-list .v16-archive-ic,
+body.grok-ui #room-list .v16-archive-n { display: none; }
+
+/* Bot 列表：去掉「常用 N / 全部 N / 置顶 / 最近使用」四个计数层。
+   全部 / 内容 仍保留 20 高的组名做轻分组；常用只剩置顶，组头跟着隐藏。 */
+body.grok-ui #bot-list::before,
+body.grok-ui #bot-list::after { content: none !important; }
+body.grok-ui #bot-list { padding-top: 2px !important; }
+body.grok-ui #bot-list.v16-bots-common .bot-group-head,
+body.grok-ui #bot-list .bot-group-head[data-v16-hidden="1"] { display: none !important; }
+body.grok-ui #bot-list.v16-bots-all .bot-group-head,
+body.grok-ui #bot-list.v16-bots-content .bot-group-head {
+  display: flex !important;
+  height: 20px;
+  min-height: 20px;
+  padding: 4px 8px 0;
+  margin: 3px 4px 0;
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: .02em;
+  color: var(--faint);
+}
+body.grok-ui #bot-list .bot-group-head .cnt { display: none !important; }
+body.grok-ui #bot-list.v16-bots-all .bot-group-head[data-v16-hidden="1"],
+body.grok-ui #bot-list.v16-bots-content .bot-group-head[data-v16-hidden="1"] { display: none !important; }

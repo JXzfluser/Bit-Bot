@@ -256,8 +256,8 @@
   const tabs = document.createElement("div");
   tabs.id = "v16-object-tabs";
   tabs.innerHTML = `
-    <button type="button" data-view="bots" class="on">Bot <b id="v16-bot-count">0</b></button>
-    <button type="button" data-view="rooms">群组 <b id="v16-room-count">0</b></button>`;
+    <button type="button" data-view="bots" class="on">Bot</button>
+    <button type="button" data-view="rooms">群组</button>`;
   const agents = $("agents");
   const searchRow = $("sb-search-row");
   if (agents && searchRow) searchRow.insertAdjacentElement("afterend", tabs);
@@ -274,8 +274,8 @@
       <button type="button" data-filter="rooms-recent">最近</button>
       <button type="button" data-filter="rooms-all">全部</button>
     </div>
-    <button type="button" class="v16-manage" id="v16-manage">管理</button>
-    <button type="button" class="v16-room-new" id="v16-room-new" hidden>新建</button>`;
+    <button type="button" class="v16-manage" id="v16-manage" title="管理 Bot" aria-label="管理 Bot">···</button>
+    <button type="button" class="v16-room-new" id="v16-room-new" hidden title="新建群组" aria-label="新建群组">+</button>`;
   if (agents) tabs.insertAdjacentElement("afterend", filters);
 
   const botListEl = $("bot-list");
@@ -322,13 +322,8 @@
   const decorateBotRows = () => {
     if (!botListEl) return;
     const rows = [...botListEl.querySelectorAll(".sess-row")];
-    const pinned = rows.filter((r) => r.__bot && r.__bot.pinned).length;
-    botListEl.dataset.v16CommonLabel = labelFor(`常用 ${pinned}`, `常用 ${pinned}`, `${pinned} common`);
-    botListEl.dataset.v16CommonHint = labelFor("置顶", "置頂", "Pinned");
-    let firstAll = null;
     rows.forEach((row) => {
       const b = row.__bot;
-      row.classList.remove("v16-all-start");
       if (!b) return;
       // 真实 job 常是一整段职责说明。能力行只留第一分句，避免把整段话塞进 52 高的行。
       const rawRole = String(b.job || b.description || labelFor("助手", "助手", "Assistant"))
@@ -354,13 +349,7 @@
       row.dataset.v16Content = isContentBot(b) ? "1" : "";
       row.dataset.v16Pinned = b.pinned ? "1" : "";
       ensureTime(row, b.updated_at);
-      if (!b.pinned && !firstAll) firstAll = row;
     });
-    if (firstAll) {
-      firstAll.classList.add("v16-all-start");
-      firstAll.dataset.v16AllLabel = labelFor(`全部 ${rows.length - pinned}`, `全部 ${rows.length - pinned}`, `All ${rows.length - pinned}`);
-      firstAll.dataset.v16AllHint = labelFor("最近使用", "最近使用", "Recently used");
-    }
     applyBotFilter();
   };
 
@@ -380,6 +369,15 @@
           ? !(b && b.pinned)
           : false;
       row.dataset.v16Hidden = hidden ? "1" : "";
+    });
+    /* 分组头跟着孩子走：常用只剩置顶 Bot 时，不能再留四个
+       「公众号内容工厂 6」这种没有成员的裸标题。 */
+    botListEl.querySelectorAll(".bot-group-head").forEach((head) => {
+      let visible = false;
+      for (let n = head.nextElementSibling; n && !n.classList.contains("bot-group-head"); n = n.nextElementSibling) {
+        if (n.classList.contains("sess-row") && n.dataset.v16Hidden !== "1") { visible = true; break; }
+      }
+      head.dataset.v16Hidden = visible ? "" : "1";
     });
   };
 
@@ -518,21 +516,6 @@
   }
 
   const count = (sel) => document.querySelectorAll(sel).length;
-  const updateCounts = () => {
-    const b = $("v16-bot-count");
-    const r = $("v16-room-count");
-    if (b) b.textContent = String(count("#bot-list .sess-row"));
-    if (r) r.textContent = String(count("#room-list .sess-row"));
-  };
-  const observeList = (id) => {
-    const el = $(id);
-    if (!el) return;
-    new MutationObserver(updateCounts).observe(el, { childList: true, subtree: true });
-  };
-  observeList("bot-list");
-  observeList("room-list");
-  updateCounts();
-
   const setView = (view) => {
     document.body.classList.toggle("v16-view-rooms", view === "rooms");
     /* 侧栏底部这个动作跟着当前 tab 走：群组页写「新建 Bot」是错的。 */
