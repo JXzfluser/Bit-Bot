@@ -123,6 +123,7 @@ function main() {
   const idx = fs.readFileSync(path.join(process.cwd(), "hosts/desktop/index.html"), "utf8");
   check((idx.match(/roomDagShow:/g) || []).length === 3, "T31 DAG labels exist in all 3 locales");
   check(idx.includes('window.bitbot.dags.get({') && idx.includes('rr-dag-detail'), "T32 report card can open DAG nodes");
+  check(idx.includes('dagStatusLabel(n.status)') && idx.includes('dagReviewLabel(n.artifact_review)'), "T33 DAG nodes show localized status/review");
 
   console.log("prove_task_dag pass=" + pass + " fail=" + fail);
   try { fs.rmSync(root, { recursive: true, force: true }); } catch (_) {}

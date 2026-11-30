@@ -114,6 +114,7 @@ function main() {
   check(idx.includes('id="br-memory"') && idx.includes('window.bitbot.memory.list({ bot_id: botRailId })'), "S23 Bot rail shows layered memory");
   check(idx.includes('br-notify-row') && idx.includes('br-notify-copy'), "S24 long notification copy is not squeezed by the value column");
   check(idx.includes('br-row-wide') && idx.includes('classList.add("br-row-wide")'), "S25 long stat values drop to their own line");
+  check(idx.includes('brMemoryLayerLabel(e.layer)') && idx.includes('brMemorySourceLabel(e.source)'), "S26 memory rows speak Chinese, not internal layer/source codes");
 
   console.log("prove_agent_state pass=" + pass + " fail=" + fail);
   try { fs.rmSync(root, { recursive: true, force: true }); } catch (_) {}

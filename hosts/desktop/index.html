@@ -675,7 +675,7 @@
       </div>
       <div id="st-activity" class="settings-tab st-activity-tab" style="display:none">
         <div class="st-title" data-i18n="tabActivity">动作账本</div>
-        <div data-i18n="stActivityNote" class="st-note">只读 append-only 账本：谁、在哪个房间、做了什么、花了多久、成功还是失败。最新 100 条。</div>
+        <div data-i18n="stActivityNote" class="st-note">只追加、不可改写的只读账本：谁、在哪个房间、做了什么、花了多久、成功还是失败。最新 100 条。</div>
         <div class="st-card">
           <div id="st-activity-list"><div class="st-note" data-i18n="actLoading">读取中…</div></div>
         </div>
@@ -1946,9 +1946,9 @@
     <div id="br-memory" class="br-memory"></div>
     <div class="br-memory-add">
       <select id="br-mem-layer" class="br-mem-field" aria-label="memory layer">
-        <option value="semantic">semantic</option>
-        <option value="procedural">procedural</option>
-        <option value="episodic">episodic</option>
+        <option value="semantic" data-i18n="brLayerSemantic">事实</option>
+        <option value="procedural" data-i18n="brLayerProcedural">做法</option>
+        <option value="episodic" data-i18n="brLayerEpisodic">经历</option>
       </select>
       <input id="br-mem-text" class="br-mem-field" type="text" maxlength="500" data-i18n-ph="brMemoryAddPh" placeholder="记住一件事…" />
       <button type="button" id="br-mem-save" class="bb-btn bb-btn-sm" data-i18n="brMemorySave">记住</button>
@@ -2902,7 +2902,7 @@
           const when = String(a.at || "").replace("T", " ").slice(5, 19);
           line.textContent = when + "  " + String(a.kind || "action")
             + "  · " + String(a.bot_id || a.principal && a.principal.type || "—")
-            + "  · " + (a.ok ? "ok" : "failed")
+            + "  · " + (a.ok ? wavegT("actOk") : wavegT("actFailed"))
             + (a.duration_ms ? "  · " + String(a.duration_ms) + "ms" : "");
           line.title = [String(a.room_id || ""), String(a.task_sig || ""), String(a.tool || "")].filter(Boolean).join(" · ");
           box.appendChild(line);
@@ -7641,10 +7641,11 @@
             nodes.forEach((n, i) => {
               const line = document.createElement("div");
               line.className = "rr-dag-node rr-dag-" + String(n.status || "pending");
-              const art = n.artifact_id ? " · " + String(n.artifact_id) + (n.artifact_review ? " (" + String(n.artifact_review) + ")" : "") : "";
+              const review = n.artifact_review ? " (" + dagReviewLabel(n.artifact_review) + ")" : "";
+              const art = n.artifact_id ? " · " + String(n.artifact_id) + review : "";
               line.textContent = String(i + 1) + ". " + String(n.title || n.id || "?")
                 + " · " + String(n.owner_bot || "—")
-                + " · " + String(n.status || "pending") + art;
+                + " · " + dagStatusLabel(n.status) + art;
               dagDetail.appendChild(line);
             });
           } catch (err) {
@@ -15829,6 +15830,22 @@
       setPanel("bot");
       await refreshBotRail();
     }
+    function brMemoryLayerLabel(layer) {
+      const key = { semantic: "brLayerSemantic", procedural: "brLayerProcedural", episodic: "brLayerEpisodic" }[String(layer || "")];
+      return key ? wavegT(key) : "—";
+    }
+    function brMemorySourceLabel(source) {
+      const key = { user: "brSourceUser", tool: "brSourceTool", review: "brSourceReview", system: "brSourceSystem", unknown: "brSourceUnknown" }[String(source || "")];
+      return key ? wavegT(key) : wavegT("brSourceUnknown");
+    }
+    function dagStatusLabel(status) {
+      const key = { pending: "dagStatusPending", running: "dagStatusRunning", done: "dagStatusDone", failed: "dagStatusFailed", blocked: "dagStatusBlocked" }[String(status || "")];
+      return key ? wavegT(key) : String(status || "—");
+    }
+    function dagReviewLabel(state) {
+      const key = { pending: "roomReviewPending", blocked: "roomReviewBlocked", approved: "roomReviewApproved" }[String(state || "")];
+      return key ? wavegT(key) : String(state || "");
+    }
     function botRailStat(label, value) {
       const row = document.createElement("div");
       row.className = "br-row";
@@ -15938,7 +15955,7 @@
         ? stationId + " · " + String(st.station.mode || "rw") + " · " + wavegT("brAgentWsCount").replace("{n}", String(wsCount))
         : "—"));
       statsEl.appendChild(botRailStat(wavegT("brAgentLastAction"), act
-        ? String(act.kind || "action") + " · " + (act.ok ? "ok" : "failed")
+        ? String(act.kind || "action") + " · " + (act.ok ? wavegT("actOk") : wavegT("actFailed"))
         : "—"));
       const memTotal = mem ? Number(mem.total || 0) : (d.memory_entries || 0);
       statsEl.appendChild(botRailStat(wavegT("brMemories"), memTotal));
@@ -15960,7 +15977,7 @@
             const line = document.createElement("div");
             line.className = "br-memory-item";
             const text = document.createElement("span");
-            text.textContent = "[" + String(e.layer || "?") + " · " + Math.round(Number(e.confidence || 0) * 100) + "% · " + String(e.source || "?") + "] " + String(e.text || "");
+            text.textContent = "[" + brMemoryLayerLabel(e.layer) + " · " + Math.round(Number(e.confidence || 0) * 100) + "% · " + brMemorySourceLabel(e.source) + "] " + String(e.text || "");
             line.appendChild(text);
             if (e.id) {
               const del = document.createElement("button");
@@ -19204,6 +19221,21 @@
         brAgentLastAction: "最近动作",
         brMemoryRecent: "最近记忆",
         brMemoryEmpty: "还没有记住任何事",
+        brLayerSemantic: "事实",
+        brLayerProcedural: "做法",
+        brLayerEpisodic: "经历",
+        brSourceUser: "用户",
+        brSourceTool: "工具",
+        brSourceReview: "评审",
+        brSourceSystem: "系统",
+        brSourceUnknown: "未知",
+        actOk: "成功",
+        actFailed: "失败",
+        dagStatusPending: "等待",
+        dagStatusRunning: "进行中",
+        dagStatusDone: "完成",
+        dagStatusFailed: "失败",
+        dagStatusBlocked: "阻塞",
         brMemoryAddPh: "记住一件事…",
         brMemorySave: "记住",
         brMemoryForget: "忘掉这条",
@@ -19211,7 +19243,7 @@
         brMemoryForgotten: "已忘掉。",
         brMemorySaveFail: "记忆操作失败。",
         brMemories: "记忆",
-        brRoutines: "Routines",
+        brRoutines: "定时",
         brSessions: "会话",
         brRooms: "群组",
         brPrimary: "主 Bot",
@@ -20946,6 +20978,21 @@
         brAgentLastAction: "最近動作",
         brMemoryRecent: "最近記憶",
         brMemoryEmpty: "還沒有記住任何事",
+        brLayerSemantic: "事實",
+        brLayerProcedural: "做法",
+        brLayerEpisodic: "經歷",
+        brSourceUser: "使用者",
+        brSourceTool: "工具",
+        brSourceReview: "評審",
+        brSourceSystem: "系統",
+        brSourceUnknown: "未知",
+        actOk: "成功",
+        actFailed: "失敗",
+        dagStatusPending: "等待",
+        dagStatusRunning: "進行中",
+        dagStatusDone: "完成",
+        dagStatusFailed: "失敗",
+        dagStatusBlocked: "阻塞",
         brMemoryAddPh: "記住一件事…",
         brMemorySave: "記住",
         brMemoryForget: "忘掉這條",
@@ -20953,7 +21000,7 @@
         brMemoryForgotten: "已忘掉。",
         brMemorySaveFail: "記憶操作失敗。",
         brMemories: "記憶",
-        brRoutines: "Routines",
+        brRoutines: "定時",
         brSessions: "工作階段",
         brRooms: "群組",
         brPrimary: "主 Bot",
@@ -21601,7 +21648,7 @@
         tabUsage: "用量與帳單",
         tabPrompts: "提示詞",
         tabActivity: "動作帳本",
-        stActivityNote: "唯讀 append-only 帳本：誰、在哪個房間、做了什麼、花了多久、成功還是失敗。最新 100 條。",
+        stActivityNote: "只追加、不可改寫的唯讀帳本：誰、在哪個房間、做了什麼、花了多久、成功還是失敗。最新 100 條。",
         actLoading: "讀取中…",
         actEmpty: "還沒有動作記錄",
         actFail: "動作帳本讀不到",
@@ -22683,6 +22730,21 @@
         brAgentLastAction: "Last action",
         brMemoryRecent: "Recent memory",
         brMemoryEmpty: "Nothing remembered yet",
+        brLayerSemantic: "Fact",
+        brLayerProcedural: "Procedure",
+        brLayerEpisodic: "Episode",
+        brSourceUser: "User",
+        brSourceTool: "Tool",
+        brSourceReview: "Review",
+        brSourceSystem: "System",
+        brSourceUnknown: "Unknown",
+        actOk: "ok",
+        actFailed: "failed",
+        dagStatusPending: "pending",
+        dagStatusRunning: "running",
+        dagStatusDone: "done",
+        dagStatusFailed: "failed",
+        dagStatusBlocked: "blocked",
         brMemoryAddPh: "Remember something…",
         brMemorySave: "Remember",
         brMemoryForget: "Forget this",
