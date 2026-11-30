@@ -64,6 +64,30 @@ function main() {
   const fenced = review.applyReview(dataRoot, roomId, "post-1", codeFence, "bot-b");
   check(fenced.ok && fenced.artifact.review.state === "approved", "R10 兼容 ```json 围栏", JSON.stringify(fenced.parsed));
 
+  /* 系统阻塞不是评审意见：partial 不能靠 reviewer 一句 pass 洗白。 */
+  const sys = graph.createArtifact(dataRoot, roomId, {
+    artifact_id: "partial-1",
+    title: "部分失败交付",
+    text: "B 没完成",
+    review: { state: "blocked", reviewer: "system", blocking: ["本轮有成员未成功（partial）"] },
+  });
+  check(sys.ok, "R11 准备系统阻塞 artifact");
+  const sysPrompt = review.buildReviewPrompt(sys.artifact);
+  check(sysPrompt.includes("已有阻塞") && sysPrompt.includes("partial"), "R12 review prompt 带已有系统阻塞");
+  const sysPass = review.applyReview(dataRoot, roomId, "partial-1", '{"pass":true,"blocking":[],"suggestions":[]}', "bot-b");
+  check(sysPass.ok && sysPass.artifact.review.state === "blocked", "R13 reviewer pass 也不能洗掉系统阻塞", JSON.stringify(sysPass.artifact.review));
+  check(sysPass.forced_blocked === true && sysPass.artifact.review.blocking.includes("本轮有成员未成功（partial）"), "R14 forced_blocked 与系统阻塞都保留");
+
+  const codeArt = graph.createArtifact(dataRoot, roomId, {
+    artifact_id: "code-1",
+    title: "代码修复",
+    type: "text/x-diff",
+    text: "diff --git a/x b/x",
+    source_refs: [{ kind: "workspace", id: "bot-a/task-1" }],
+  });
+  const codePrompt = review.buildReviewPrompt(codeArt.artifact);
+  check(review.reviewWorkspaceRef(codeArt.artifact).workspace_id === "task-1" && codePrompt.includes("workspace: bot-a/task-1"), "R15 来源工位能解析并进 prompt");
+
   console.log("prove_artifact_review pass=" + pass + " fail=" + fail);
   try { fs.rmSync(root, { recursive: true, force: true }); } catch (_) {}
   process.exit(fail ? 1 : 0);

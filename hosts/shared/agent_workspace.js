@@ -15,11 +15,14 @@
 
 const fs = require("fs");
 const path = require("path");
+const crypto = require("crypto");
 const state = require("./agent_state");
 
 const VERSION = 1;
 const FILE_MAX = 512 * 1024;
 const LIST_MAX = 200;
+const SNAPSHOT_MAX_FILES = 200;
+const SNAPSHOT_MAX_BYTES = 20 * 1024 * 1024;
 
 function nowIso() { return new Date().toISOString(); }
 
@@ -95,6 +98,14 @@ function ensureWorkspace(dataRoot, botId, opts) {
   const root = workspaceRoot(dataRoot, botId, wsId);
   const existing = readMeta(dataRoot, botId, wsId);
   const mode = normalizeMode(o.mode || (existing && existing.mode) || "rw");
+  const source = o.source && typeof o.source === "object"
+    ? {
+        bot_id: safeId(o.source.bot_id || o.source.botId, ""),
+        workspace_id: safeId(o.source.workspace_id || o.source.workspaceId, ""),
+        manifest_hash: String(o.source.manifest_hash || o.source.manifestHash || "").slice(0, 80),
+        at: String(o.source.at || "").slice(0, 80),
+      }
+    : (existing && existing.source) || null;
   const meta = {
     version: VERSION,
     bot_id: String(botId || ""),
@@ -102,6 +113,7 @@ function ensureWorkspace(dataRoot, botId, opts) {
     root,
     mode,
     task_sig: String(o.task_sig || o.taskSig || (existing && existing.task_sig) || ""),
+    source,
     created_at: (existing && existing.created_at) || nowIso(),
     updated_at: nowIso(),
   };
@@ -196,6 +208,162 @@ function listFiles(dataRoot, botId, workspaceId, opts) {
   return { ok: true, workspace_id: safeId(workspaceId, "default"), root, files: rows };
 }
 
+function sha256File(file) {
+  const buf = fs.readFileSync(file);
+  return crypto.createHash("sha256").update(buf).digest("hex");
+}
+
+/**
+ * 工位指纹：只认普通文件，跳过 meta.json / .git / symlink。
+ * 评审快照靠它证明“复制过来的是同一份内容”，不靠文件名。
+ */
+function manifestWorkspace(dataRoot, botId, workspaceId, opts) {
+  const o = opts || {};
+  const root = workspaceRoot(dataRoot, botId, workspaceId);
+  if (!fs.existsSync(root)) return { ok: false, error: "workspace_not_found" };
+  const maxFiles = Math.max(1, Number(o.max_files || SNAPSHOT_MAX_FILES));
+  const maxBytes = Math.max(1, Number(o.max_bytes || SNAPSHOT_MAX_BYTES));
+  const files = [];
+  let totalBytes = 0;
+  let error = "";
+  function walk(dir, prefix) {
+    if (error) return;
+    let entries;
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch (_) { return; }
+    entries.sort((a, b) => a.name.localeCompare(b.name));
+    for (const entry of entries) {
+      if (error) return;
+      const name = entry.name;
+      if (!prefix && (name === "meta.json" || name === "review-bundle.json")) continue;
+      if (name === ".git") continue;
+      const rel = prefix ? prefix + "/" + name : name;
+      const abs = path.join(dir, name);
+      if (entry.isSymbolicLink()) continue;
+      if (entry.isDirectory()) {
+        walk(abs, rel);
+        continue;
+      }
+      if (!entry.isFile()) continue;
+      try {
+        const st = fs.statSync(abs);
+        if (files.length >= maxFiles) { error = "snapshot_too_many_files"; return; }
+        if (totalBytes + st.size > maxBytes) { error = "snapshot_too_large"; return; }
+        totalBytes += st.size;
+        files.push({
+          rel,
+          bytes: st.size,
+          sha256: sha256File(abs),
+        });
+      } catch (err) {
+        error = String((err && err.message) || err);
+        return;
+      }
+    }
+  }
+  walk(root, "");
+  if (error) return { ok: false, error, root };
+  const canonical = files.map((f) => f.rel + "\0" + f.sha256 + "\0" + f.bytes).join("\n");
+  return {
+    ok: true,
+    root,
+    files,
+    total_bytes: totalBytes,
+    manifest_hash: crypto.createHash("sha256").update(canonical, "utf8").digest("hex"),
+  };
+}
+
+function clearWorkspaceContents(root) {
+  let entries;
+  try { entries = fs.readdirSync(root, { withFileTypes: true }); } catch (_) { return; }
+  for (const entry of entries) {
+    if (entry.name === "meta.json") continue;
+    const abs = path.join(root, entry.name);
+    try { fs.rmSync(abs, { recursive: true, force: true }); } catch (_) {}
+  }
+}
+
+/**
+ * 给评审者做一份只读快照：源工位是作者的，评审工位是另一个物理目录。
+ * 不共享目录、不共享 meta、不共享 git；评审者只能读复制出来的文件。
+ */
+function snapshotWorkspace(dataRoot, sourceBotId, sourceWorkspaceId, reviewerBotId, reviewWorkspaceId, opts) {
+  if (!dataRoot) return { ok: false, error: "data_root_required" };
+  const sourceBot = safeId(sourceBotId, "");
+  const sourceWs = safeId(sourceWorkspaceId, "");
+  const reviewerBot = safeId(reviewerBotId, "");
+  const reviewWs = safeId(reviewWorkspaceId, "review");
+  if (!sourceBot || !sourceWs || !reviewerBot) return { ok: false, error: "snapshot_ids_required" };
+  if (sourceBot === reviewerBot && sourceWs === reviewWs) {
+    return { ok: false, error: "review_workspace_not_isolated" };
+  }
+  const manifest = manifestWorkspace(dataRoot, sourceBot, sourceWs, opts || {});
+  if (!manifest.ok) return manifest;
+  const at = nowIso();
+  const ensured = ensureWorkspace(dataRoot, reviewerBot, {
+    workspace_id: reviewWs,
+    mode: "ro",
+    bind_state: false,
+    source: {
+      bot_id: sourceBot,
+      workspace_id: sourceWs,
+      manifest_hash: manifest.manifest_hash,
+      at,
+    },
+  });
+  if (!ensured.ok) return ensured;
+  clearWorkspaceContents(ensured.root);
+  const copied = [];
+  try {
+    for (const f of manifest.files) {
+      const src = resolveInside(dataRoot, sourceBot, sourceWs, f.rel);
+      if (!src.ok) return { ok: false, error: "source_" + src.error, rel: f.rel };
+      const dst = resolveInside(dataRoot, reviewerBot, reviewWs, f.rel);
+      if (!dst.ok) return { ok: false, error: "review_" + dst.error, rel: f.rel };
+      fs.mkdirSync(path.dirname(dst.path), { recursive: true });
+      const tmp = dst.path + ".snapshot-" + process.pid + "-" + Math.random().toString(36).slice(2, 8);
+      fs.copyFileSync(src.path, tmp);
+      const got = sha256File(tmp);
+      if (got !== f.sha256) {
+        try { fs.unlinkSync(tmp); } catch (_) {}
+        return { ok: false, error: "snapshot_hash_mismatch", rel: f.rel };
+      }
+      fs.renameSync(tmp, dst.path);
+      copied.push({ rel: f.rel, bytes: f.bytes, sha256: f.sha256 });
+    }
+    const bundle = {
+      version: 1,
+      mode: "ro",
+      source: { bot_id: sourceBot, workspace_id: sourceWs, manifest_hash: manifest.manifest_hash },
+      review: { bot_id: reviewerBot, workspace_id: reviewWs },
+      total_bytes: manifest.total_bytes,
+      files: copied,
+      created_at: at,
+    };
+    const bundlePath = path.join(ensured.root, "review-bundle.json");
+    const tmpBundle = bundlePath + ".tmp-" + process.pid;
+    fs.writeFileSync(tmpBundle, JSON.stringify(bundle, null, 2), "utf8");
+    fs.renameSync(tmpBundle, bundlePath);
+    const meta = readMeta(dataRoot, reviewerBot, reviewWs);
+    if (meta) {
+      meta.mode = "ro";
+      meta.source = { bot_id: sourceBot, workspace_id: sourceWs, manifest_hash: manifest.manifest_hash, at };
+      meta.updated_at = nowIso();
+      writeMeta(dataRoot, reviewerBot, reviewWs, meta);
+    }
+    return {
+      ok: true,
+      source: { bot_id: sourceBot, workspace_id: sourceWs },
+      review: { bot_id: reviewerBot, workspace_id: reviewWs, root: ensured.root },
+      manifest_hash: manifest.manifest_hash,
+      files: copied,
+      total_bytes: manifest.total_bytes,
+      mode: "workspace_snapshot_v0",
+    };
+  } catch (err) {
+    return { ok: false, error: String((err && err.message) || err) };
+  }
+}
+
 module.exports = {
   VERSION,
   workspaceRoot,
@@ -208,4 +376,6 @@ module.exports = {
   readFile,
   writeFile,
   listFiles,
+  manifestWorkspace,
+  snapshotWorkspace,
 };

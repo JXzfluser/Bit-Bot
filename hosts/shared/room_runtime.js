@@ -226,7 +226,10 @@ function createRoomRuntime(o) {
         // 代码工位按群回合隔离：同一 task_sig 的成员共享一个工位，
         // 重跑落在同一目录；不同群/不同消息不会互相覆盖。
         taskSig,
-        workspaceId: taskSig ? "task-" + taskSig.replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 80) : "",
+        /* 显式 workspaceId 优先：artifact review 要把 reviewer 放到自己的
+           只读快照工位，不能再落回作者的群任务工位。 */
+        workspaceId: String((ctx && ctx.workspaceId) || "")
+          || (taskSig ? "task-" + taskSig.replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 80) : ""),
         /* 排程要存的是「用户那句话」。传下去的是编排后的 prompt（含【共享任务板】
            和别人的发言），模型会把它整块抄进 routine 的 prompt —— 到点触发时等于
            每天重做一次编排。ctx.userText 是用户原话；调用方没给就从 prompt 的

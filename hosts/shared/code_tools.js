@@ -46,12 +46,15 @@ function resolveWorkspace(ffi, state, opts) {
   const dataRoot = dataRootOf(ffi, s);
   const botId = safeId(s.botId || (ffi && ffi.BOT_ID) || "local", "local");
   const wsId = safeId(s.workspaceId || s.taskSig || "default", "default");
-  if (o.create === false && !workspace.readMeta(dataRoot, botId, wsId)) {
+  const existing = workspace.readMeta(dataRoot, botId, wsId);
+  if (o.create === false && !existing) {
     return { ok: false, error: "workspace_not_found", botId, workspaceId: wsId };
   }
+  /* 工位自己的 mode 是硬约束：评审工位建好是 ro，模型第一次 fs_write
+     也不能把它悄悄改回 rw。调用方要切回 rw 必须显式传 o.mode。 */
   const ensured = workspace.ensureWorkspace(dataRoot, botId, {
     workspace_id: wsId,
-    mode: "rw",
+    mode: o.mode || (existing && existing.mode) || "rw",
     bind_state: false,
   });
   if (!ensured.ok) return ensured;

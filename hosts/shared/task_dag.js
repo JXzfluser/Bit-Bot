@@ -325,26 +325,33 @@ function syncArtifactReview(dataRoot, roomId, artifactId, reviewState) {
     let dirty = false;
     for (const node of dag.nodes || []) {
       if (!node || String(node.artifact_id || "") !== artifact) continue;
-      const before = node.status;
+      const beforeStatus = node.status;
+      const beforeReview = String(node.artifact_review || "none");
+      let statusChanged = false;
       node.artifact_review = state;
-      if (state === "approved" && before === "blocked") {
-        node.status = "done";
-        node.ended_at = nowIso();
-        dirty = true;
-      } else if (state === "blocked" && (before === "done" || before === "running")) {
-        node.status = "blocked";
-        node.ended_at = nowIso();
-        dirty = true;
-      } else if (before !== "blocked" && before !== "done") {
-        dirty = true;
+      /* 评审状态变了就必须落盘 —— 以前 only 在 blocked→done 时写，
+         done 节点从 pending→approved 会永远停在 pending。 */
+      if (state === "approved") {
+        if (beforeStatus !== "done") {
+          node.status = "done";
+          node.ended_at = nowIso();
+          statusChanged = true;
+        }
+      } else if (state === "blocked") {
+        if (beforeStatus !== "failed" && beforeStatus !== "blocked") {
+          node.status = "blocked";
+          node.ended_at = nowIso();
+          statusChanged = true;
+        }
       }
       node.updated_at = nowIso();
-      if (dirty) {
+      if (beforeReview !== state || statusChanged) {
+        dirty = true;
         updated += 1;
         changed.push(dag.dag_id + ":" + node.id);
         appendEvent(dataRoot, roomId, {
           kind: "node.artifact_review", dag_id: dag.dag_id, node_id: node.id,
-          artifact_id: artifact, review: state, from_status: before, to_status: node.status,
+          artifact_id: artifact, review: state, from_status: beforeStatus, to_status: node.status,
         });
       }
     }

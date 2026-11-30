@@ -23,6 +23,7 @@ function loadShared(name) {
 const artifactGraph = loadShared("artifact_graph");
 const artifactReview = loadShared("artifact_review");
 const taskDag = loadShared("task_dag");
+const agentWorkspace = loadShared("agent_workspace");
 const eventMirror = require("./event_mirror_ref").loadEventMirror();
 const eventReadModel = require("./event_mirror_ref").loadEventReadModel();
 
@@ -2967,7 +2968,41 @@ function createProductSurface(repoRoot, opts = {}) {
     if (typeof d.runResponderTurn !== "function") return { ok: false, error: "reviewer_not_configured" };
     const artifact = artifactGraph.getArtifact(DATA_ROOT, roomId, artifactId);
     if (!artifact) return { ok: false, error: "artifact_not_found" };
-    const prompt = artifactReview.buildReviewPrompt(artifact, { extra: p.extra });
+    /* 代码类交付物把实现工位写进 source_refs(kind=workspace,id=bot/ws)。
+       评审前先复制一份只读快照到 reviewer 自己的物理工位：作者目录不动，
+       评审者也拿不到写权限。复制失败就如实失败，不能拿正文旧版糊弄评审。 */
+    const sourceWorkspace = artifactReview.reviewWorkspaceRef(artifact);
+    let reviewWorkspaceId = "";
+    let snapshot = null;
+    if (sourceWorkspace) {
+      const currentHash = String((artifact.versions && artifact.versions[artifact.versions.length - 1] || {}).content_hash || "");
+      reviewWorkspaceId = "review-" + artifactId.replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 40)
+        + "-v" + Number(artifact.current_version || 1) + "-" + currentHash.slice(0, 8);
+      snapshot = agentWorkspace.snapshotWorkspace(
+        DATA_ROOT,
+        sourceWorkspace.bot_id,
+        sourceWorkspace.workspace_id,
+        botId,
+        reviewWorkspaceId,
+      );
+      if (!snapshot || !snapshot.ok) {
+        return {
+          ok: false,
+          error: "review_snapshot_failed",
+          detail: String((snapshot && snapshot.error) || "snapshot_failed"),
+          source_workspace: sourceWorkspace,
+        };
+      }
+    }
+    let extra = String(p.extra || "");
+    if (reviewWorkspaceId) {
+      extra = [
+        extra,
+        "评审工位已复制为只读快照：" + reviewWorkspaceId + "。",
+        '先 Read("review-bundle.json") 核对文件清单与 hash，再按文件内容评审；不要写入工位。',
+      ].filter(Boolean).join("\n");
+    }
+    const prompt = artifactReview.buildReviewPrompt(artifact, { extra });
     let reply;
     try {
       reply = await d.runResponderTurn(botId, prompt, {
@@ -2976,6 +3011,7 @@ function createProductSurface(repoRoot, opts = {}) {
         room_id: roomId,
         task_sig: String(artifact.task_sig || ""),
         trace_id: "artifact-review:" + artifactId,
+        workspaceId: reviewWorkspaceId || String(p.workspace_id || p.workspaceId || ""),
       });
     } catch (err) {
       return { ok: false, error: String((err && err.message) || err) };
@@ -2991,7 +3027,20 @@ function createProductSurface(repoRoot, opts = {}) {
       const sync = taskDag.syncArtifactReview(DATA_ROOT, roomId, artifactId, applied.artifact.review.state);
       applied.dag_sync = sync;
     }
-    return Object.assign({ reviewer: botId, reply_text: text.slice(0, 800) }, applied);
+    return Object.assign({
+      reviewer: botId,
+      reply_text: text.slice(0, 800),
+      review_workspace: reviewWorkspaceId,
+      workspace_snapshot: snapshot
+        ? {
+            source: snapshot.source,
+            review: snapshot.review,
+            manifest_hash: snapshot.manifest_hash,
+            files: (snapshot.files || []).length,
+            bytes: snapshot.total_bytes,
+          }
+        : null,
+    }, applied);
   }
 
   /**
