@@ -15757,11 +15757,25 @@
     async function refreshBotRail() {
       if (!botRailId || !window.bitbot || !window.bitbot.bots || !window.bitbot.bots.detail) return;
       let d = null;
+      let st = null;
+      let ws = null;
       try {
         d = await window.bitbot.bots.detail(botRailId);
       } catch (_) {
         d = null;
       }
+      /* AgentState / 工位不是内部调试数据：用户打开 Bot 详情，第一件事是
+         「它现在在干嘛、有没有等我、文件写在哪」。读不到就显示“—”，不猜。 */
+      try {
+        if (window.bitbot.agents && window.bitbot.agents.state) {
+          const sr = await window.bitbot.agents.state({ bot_id: botRailId });
+          st = (sr && sr.ok && sr.state) ? sr.state : null;
+        }
+        if (window.bitbot.agents && window.bitbot.agents.workspace) {
+          const wr = await window.bitbot.agents.workspace({ bot_id: botRailId });
+          ws = (wr && wr.ok && Array.isArray(wr.workspaces)) ? wr.workspaces : null;
+        }
+      } catch (_) { st = null; ws = null; }
       const av = document.getElementById("br-avatar");
       const nameEl = document.getElementById("br-name");
       const jobEl = document.getElementById("br-job");
@@ -15806,6 +15820,23 @@
         notifyEl.disabled = false;
         notifyEl.checked = d.notifications !== false;
       }
+      const agentStatus = st ? String(st.status || "idle") : "";
+      const statusLabels = {
+        idle: wavegT("brStatusIdle"), working: wavegT("brStatusWorking"),
+        waiting: wavegT("brStatusWaiting"), error: wavegT("brStatusError"),
+        offline: wavegT("brStatusOffline"),
+      };
+      statsEl.appendChild(botRailStat(wavegT("brAgentStatus"), agentStatus ? (statusLabels[agentStatus] || agentStatus) : "—"));
+      const cur = st && st.current ? String(st.current.task_sig || st.current.room_id || "") : "";
+      statsEl.appendChild(botRailStat(wavegT("brAgentTask"), cur || "—"));
+      const unread = st && Array.isArray(st.inbox)
+        ? st.inbox.filter((i) => i && i.state === "unread").length : 0;
+      statsEl.appendChild(botRailStat(wavegT("brAgentInbox"), st ? String(unread) + " / " + String((st.inbox || []).length) : "—"));
+      const stationId = st && st.station ? String(st.station.workspace_id || "") : "";
+      const wsCount = ws ? ws.length : 0;
+      statsEl.appendChild(botRailStat(wavegT("brAgentStation"), stationId
+        ? stationId + " · " + String(st.station.mode || "rw") + " · " + wavegT("brAgentWsCount").replace("{n}", String(wsCount))
+        : "—"));
       statsEl.appendChild(botRailStat(wavegT("brMemories"), d.memory_entries || 0));
       statsEl.appendChild(botRailStat(wavegT("brRoutines"), (d.routines_active || 0) + " / " + (d.routines_total || 0)));
       statsEl.appendChild(botRailStat(wavegT("brSessions"), d.sessions_total || 0));
@@ -18975,6 +19006,16 @@
         brNotifyHint: "Bot 完成或需要输入时提醒（仅此 Bot）",
         brActions: "操作",
         brRailNote: "设置改动即时写入本地 store，与侧栏同步。",
+        brAgentStatus: "状态",
+        brAgentTask: "当前任务",
+        brAgentInbox: "收件箱 未读/全部",
+        brAgentStation: "工位",
+        brAgentWsCount: "{n} 个",
+        brStatusIdle: "空闲",
+        brStatusWorking: "工作中",
+        brStatusWaiting: "等你",
+        brStatusError: "出错",
+        brStatusOffline: "离线",
         brMemories: "记忆",
         brRoutines: "Routines",
         brSessions: "会话",
@@ -20689,6 +20730,16 @@
         brNotifyHint: "Bot 完成或需要輸入時提醒（僅此 Bot）",
         brActions: "操作",
         brRailNote: "設定改動即時寫入本機 store，與側欄同步。",
+        brAgentStatus: "狀態",
+        brAgentTask: "目前任務",
+        brAgentInbox: "收件匣 未讀/全部",
+        brAgentStation: "工位",
+        brAgentWsCount: "{n} 個",
+        brStatusIdle: "空閒",
+        brStatusWorking: "工作中",
+        brStatusWaiting: "等你",
+        brStatusError: "出錯",
+        brStatusOffline: "離線",
         brMemories: "記憶",
         brRoutines: "Routines",
         brSessions: "工作階段",
@@ -22398,6 +22449,16 @@
         brNotifyHint: "Ping me when this Bot finishes or needs input",
         brActions: "Actions",
         brRailNote: "Changes are written to the local store immediately and stay in sync with the sidebar.",
+        brAgentStatus: "State",
+        brAgentTask: "Current task",
+        brAgentInbox: "Inbox unread/all",
+        brAgentStation: "Station",
+        brAgentWsCount: "{n}",
+        brStatusIdle: "Idle",
+        brStatusWorking: "Working",
+        brStatusWaiting: "Waiting on you",
+        brStatusError: "Error",
+        brStatusOffline: "Offline",
         brMemories: "Memories",
         brRoutines: "Routines",
         brSessions: "Chats",

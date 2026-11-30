@@ -105,6 +105,12 @@ function main() {
   check(summary.total === 1 && summary.by_status.error === 1, "S17 团队当前态汇总", JSON.stringify(summary));
   check(summary.unread >= 0, "S18 unread 计数存在");
 
+  // S19-S21：状态不是只躺在 data/agents 里；Bot 详情面板要真的把它读出来。
+  const idx = fs.readFileSync(path.join(process.cwd(), "hosts/desktop/index.html"), "utf8");
+  check(idx.includes('window.bitbot.agents.state({ bot_id: botRailId })'), "S19 Bot rail reads agent state");
+  check(idx.includes('brAgentStatus') && idx.includes('brAgentStation') && idx.includes('brAgentInbox'), "S20 Bot rail renders state/inbox/station rows");
+  check((idx.match(/brStatusWaiting:/g) || []).length === 3, "S21 status labels exist in all 3 locales");
+
   console.log("prove_agent_state pass=" + pass + " fail=" + fail);
   try { fs.rmSync(root, { recursive: true, force: true }); } catch (_) {}
   process.exit(fail ? 1 : 0);
