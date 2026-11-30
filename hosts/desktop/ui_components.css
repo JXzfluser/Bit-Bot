@@ -2982,7 +2982,7 @@ body.grok-ui #app-rail #rail-more-popup #model-entry .mp-label { display: inline
   color: var(--muted);
   word-break: break-word;
 }
-.rr-dag-node.rr-dag-blocked, .rr-dag-node.rr-dag-failed { color: #c0392b; }
+.rr-dag-node.rr-dag-blocked, .rr-dag-node.rr-dag-failed { color: var(--danger); }
 .rr-dag-node.rr-dag-running { color: var(--ink); }
 
 /* 动作账本：一行一条，等宽时间戳，失败整行变红。 */
@@ -2993,7 +2993,7 @@ body.grok-ui #app-rail #rail-more-popup #model-entry .mp-label { display: inline
   color: var(--muted);
   word-break: break-word;
 }
-.st-action-row.st-action-fail { color: #c0392b; }
+.st-action-row.st-action-fail { color: var(--danger); }
 
 /* 记忆可增可忘：输入行不抢正文宽度，遗忘按钮只在悬停/聚焦时显眼。 */
 .br-memory-add { display:flex; gap:4px; align-items:center; margin:6px 0 2px; }
@@ -3003,6 +3003,7 @@ body.grok-ui #app-rail #rail-more-popup #model-entry .mp-label { display: inline
   flex:0 0 auto; margin-left:6px; border:0; background:none; color:var(--muted);
   cursor:pointer; font-size:12px; line-height:1; padding:0 2px;
 }
-.br-memory-del:hover { color:#c0392b; }
+.br-memory-del:hover { color:var(--danger); }
 .br-memory-item { display:flex; align-items:flex-start; }
 .br-memory-item span { flex:1 1 auto; min-width:0; }
+.st-activity-tab { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
