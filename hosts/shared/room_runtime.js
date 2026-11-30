@@ -25,6 +25,8 @@ const {
   parseDiscretionDecision,
 } = require("./room_discretion");
 const { resolveMachineId } = require("./machine_identity");
+const agentState = require("./agent_state");
+const agentActivity = require("./agent_activity");
 
 /** 调试/协议行不进共享转录。与桌面同一条规则。 */
 const ROOM_DEBUG_RE =
@@ -71,6 +73,9 @@ function createRoomRuntime(o) {
   const opts = o || {};
   const runTurn = opts.runTurn;
   const surface = opts.surface;
+  const dataRoot = String(
+    opts.dataRoot || (surface && surface.dataRoot) || process.env.BITBOT_DATA_ROOT || "",
+  ).trim();
   const secretProtocol = opts.secretProtocol || null;
   const onProgress = typeof opts.onProgress === "function" ? opts.onProgress : null;
   // B-2: 机器身份不再写死(默认仍是 desk-1,单机行为不变)。
@@ -81,6 +86,25 @@ function createRoomRuntime(o) {
   );
 
   const safe = (raw) => roomSafeText(raw, secretProtocol);
+
+  /* AgentState/Action Graph 都是诊断与状态，不是业务数据：
+     写不进去不能改变成员回合的结果。 */
+  function setResponderState(botId, status, extra) {
+    if (!dataRoot) return;
+    try {
+      agentState.setStatus(dataRoot, botId, {
+        status,
+        ...(extra || {}),
+      });
+    } catch (_) { /* 状态写失败不影响回合 */ }
+  }
+
+  function recordResponderAction(input) {
+    if (!dataRoot) return;
+    try {
+      agentActivity.appendAction(dataRoot, input);
+    } catch (_) { /* 账本写失败不影响回合 */ }
+  }
 
   function bots() {
     try {
@@ -137,6 +161,57 @@ function createRoomRuntime(o) {
     if (!bot) return { ok: false, error: "bot_not_found", text: "", artifacts: [] };
     const room = String((ctx && ctx.room) || "room");
     const rows = [];
+    const startedAt = Date.now();
+    const startedIso = new Date().toISOString();
+    const taskSig = String((ctx && ctx.task_sig) || "");
+    const traceId = String((ctx && ctx.trace_id) || (taskSig ? taskSig + ":" + id : ""));
+    setResponderState(id, "working", {
+      current: { room_id: room, task_sig: taskSig, since: startedIso },
+      last_active_at: startedIso,
+      last_error: "",
+      ...(bot ? { profile: { name: bot.name || "", role: bot.group || "", job: bot.job || "" } } : {}),
+    });
+    recordResponderAction({
+      kind: "bot.responder.start",
+      principal: { type: "bot", id, name: bot.name || "" },
+      room_id: room,
+      task_sig: taskSig,
+      bot_id: id,
+      tool: "agent_turn",
+      scope: "room",
+      approval: "none",
+      ok: true,
+      trace_id: traceId,
+      detail: { task: String(task || "").slice(0, 300) },
+    });
+    const finish = (out) => {
+      const result = out || {};
+      const ok = Boolean(result.ok);
+      setResponderState(id, ok ? "idle" : "error", {
+        current: null,
+        last_active_at: new Date().toISOString(),
+        last_error: ok ? "" : String(result.error || "turn_failed"),
+      });
+      recordResponderAction({
+        kind: "bot.responder.end",
+        principal: { type: "bot", id, name: bot.name || "" },
+        room_id: room,
+        task_sig: taskSig,
+        bot_id: id,
+        tool: "agent_turn",
+        scope: "room",
+        approval: "none",
+        ok,
+        duration_ms: Date.now() - startedAt,
+        trace_id: traceId,
+        error: ok ? "" : String(result.error || "turn_failed"),
+        detail: {
+          text: String(result.text || "").slice(0, 500),
+          artifacts: Array.isArray(result.artifacts) ? result.artifacts.length : 0,
+        },
+      });
+      return result;
+    };
     try {
       const result = await runTurn(String(task || ""), {
         sessionId: "room-" + room + "-" + id,
@@ -177,7 +252,7 @@ function createRoomRuntime(o) {
         .filter((h) => h && h.ok !== false && h.artifact_path)
         .map((h) => ({ name: path.basename(String(h.artifact_path)), path: String(h.artifact_path) }));
       if (result && result.ok === false) {
-        return {
+        return finish({
           ok: false,
           error: safe((result && result.error) || (failed[0] && failed[0].error) || "turn_failed"),
           /* 批次 6：provider 报错了 ⇒ 带上**人话 + 指路**（余额不足去充值…）。
@@ -189,28 +264,28 @@ function createRoomRuntime(o) {
           ) || undefined,
           text: assistants.join("\n"),
           artifacts,
-        };
+        });
       }
       if (failed.length) {
         const f = failed.find((h) => h.kind === "llm_chat") || failed[0];
-        return {
+        return finish({
           ok: false,
           error: safe(f.error || "host_effect_failed"),
           error_hint: safe((f && f.error_hint && f.error_hint.message) || "") || undefined,
           text: assistants.join("\n"),
           artifacts,
-        };
+        });
       }
-      if (!assistants.length) return { ok: false, error: "no_reply", text: "", artifacts };
+      if (!assistants.length) return finish({ ok: false, error: "no_reply", text: "", artifacts });
       try {
         if (surface && typeof surface.touchBotActivity === "function") surface.touchBotActivity(id);
         if (typeof opts.onBotActivity === "function") opts.onBotActivity(id);
       } catch (_) {
         /* 活跃度戳是尽力而为 */
       }
-      return { ok: true, text: assistants.join("\n"), artifacts, progress: rows.length };
+      return finish({ ok: true, text: assistants.join("\n"), artifacts, progress: rows.length });
     } catch (err) {
-      return { ok: false, error: safe((err && err.message) || String(err)), text: "", artifacts: [] };
+      return finish({ ok: false, error: safe((err && err.message) || String(err)), text: "", artifacts: [] });
     }
   }
 

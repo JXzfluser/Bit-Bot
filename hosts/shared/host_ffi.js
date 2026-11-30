@@ -725,6 +725,7 @@ function createHostFfi(repoRoot, opts = {}) {
     // handler 做这件事,CLI/移动端发的群消息落盘就没人回、也不报错。
     const roomRuntime = createRoomRuntime({
       surface,
+      dataRoot: DATA_ROOT,
       runTurn: async (text, ctx) => {
         if (typeof _turnRunner === "function") return _turnRunner(text, ctx || {});
         // 没注册完整 runner(旧宿主)时的退化路径:仍然真的跑一个内核回合,

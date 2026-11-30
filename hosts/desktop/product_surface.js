@@ -10,6 +10,8 @@ const fs = require("fs");
 const path = require("path");
 const { execFileSync } = require("child_process");
 const roomOrchestrator = require("./room_orchestrator");
+const artifactGraph = require("../shared/artifact_graph");
+const artifactReview = require("../shared/artifact_review");
 const eventMirror = require("./event_mirror_ref").loadEventMirror();
 const eventReadModel = require("./event_mirror_ref").loadEventReadModel();
 
@@ -2939,6 +2941,103 @@ function createProductSurface(repoRoot, opts = {}) {
     }
   }
 
+  /**
+   * Review Gate v0：让一个 Bot 真读 artifact 当前版本，产出结构化评审。
+   * reviewer 的回复不是“意见”，而是门：pass + blocking 决定能不能 approved。
+   */
+  async function reviewArtifactByBot(payload, deps) {
+    const p = payload || {};
+    const d = deps || {};
+    const roomId = String(p.room_id || p.roomId || "").trim();
+    const artifactId = String(p.artifact_id || p.artifactId || "").trim();
+    const botId = String(p.reviewer_bot_id || p.reviewerBotId || "").trim();
+    if (!roomId || !artifactId) return { ok: false, error: "room_and_artifact_required" };
+    if (!botId) return { ok: false, error: "reviewer_bot_required" };
+    if (typeof d.runResponderTurn !== "function") return { ok: false, error: "reviewer_not_configured" };
+    const artifact = artifactGraph.getArtifact(DATA_ROOT, roomId, artifactId);
+    if (!artifact) return { ok: false, error: "artifact_not_found" };
+    const prompt = artifactReview.buildReviewPrompt(artifact, { extra: p.extra });
+    let reply;
+    try {
+      reply = await d.runResponderTurn(botId, prompt, { kind: "artifact_review", room_id: roomId, artifact_id: artifactId });
+    } catch (err) {
+      return { ok: false, error: String((err && err.message) || err) };
+    }
+    if (!reply || reply.ok === false) {
+      return { ok: false, error: (reply && reply.error) || "reviewer_failed" };
+    }
+    const text = String((reply && (reply.text || reply.assistant)) || "").trim();
+    const applied = artifactReview.applyReview(DATA_ROOT, roomId, artifactId, text, botId);
+    return Object.assign({ reviewer: botId, reply_text: text.slice(0, 800) }, applied);
+  }
+
+  /**
+   * Artifact Graph v0：final_report 不是“聊天最后一句”，它是一份交付物。
+   * 同一 task_sig 重跑 ⇒ 追加版本；partial / open_questions ⇒ blocked，不冒充完成。
+   */
+  function ingestFinalReport(fr) {
+    try {
+      if (!fr || fr.kind !== "final_report" || !fr.room_id) return null;
+      if (!Number(fr.returned || 0)) return null;
+      const taskSig = String(fr.task_sig || "");
+      if (!taskSig) return null;
+      const artifactId = "report-" + taskSig.replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 80);
+      const title = String(fr.task_title || fr.task || "群汇报").slice(0, 240);
+      const sections = Array.isArray(fr.sections) ? fr.sections : [];
+      const body = [
+        "# " + title,
+        "",
+        "任务：" + String(fr.task || ""),
+        "",
+        ...sections.map((sec) => {
+          const name = String((sec && sec.name) || (sec && sec.bot_id) || "成员");
+          const head = "## " + name + "（" + (sec && sec.ok ? "完成" : "未完成") + "）";
+          const sum = String((sec && sec.summary) || "").trim();
+          return head + "\n\n" + (sum || "（无内容）");
+        }),
+      ].join("\n");
+      const refs = (Array.isArray(fr.artifacts) ? fr.artifacts : [])
+        .map((a) => (typeof a === "string"
+          ? { kind: "file", path: a }
+          : { kind: "artifact", id: String((a && (a.id || a.name)) || ""), path: String((a && a.path) || "") }))
+        .filter((r) => r.id || r.path);
+      const blocking = [];
+      if (fr.partial) blocking.push("本轮有成员未成功（partial）");
+      for (const q of (Array.isArray(fr.open_questions) ? fr.open_questions : [])) {
+        blocking.push("未解疑问：" + String((q && q.question) || q || "").slice(0, 200));
+      }
+      const existing = artifactGraph.getArtifact(DATA_ROOT, fr.room_id, artifactId);
+      if (!existing) {
+        return artifactGraph.createArtifact(DATA_ROOT, fr.room_id, {
+          artifact_id: artifactId,
+          type: "text/markdown",
+          title,
+          owner_bot: "room",
+          task_sig: taskSig,
+          text: body,
+          source_refs: refs,
+          review: blocking.length
+            ? { state: "blocked", reviewer: "system", blocking, at: new Date().toISOString() }
+            : { state: "pending", at: new Date().toISOString() },
+        });
+      }
+      const added = artifactGraph.addVersion(DATA_ROOT, fr.room_id, artifactId, {
+        by: "room",
+        text: body,
+        source_refs: refs,
+        note: "final_report rerun",
+      });
+      if (added.ok) {
+        artifactGraph.reviewArtifact(DATA_ROOT, fr.room_id, artifactId, blocking.length
+          ? { state: "blocked", reviewer: "system", blocking, at: new Date().toISOString() }
+          : { state: "pending", at: new Date().toISOString() });
+      }
+      return added;
+    } catch (_) {
+      return null;
+    }
+  }
+
   function appendRoomTranscript(room_id, entry) {
     const rooms = requireWritableRooms();
     const room = rooms.rooms.find(r => r.id === room_id);
@@ -3883,6 +3982,7 @@ function createProductSurface(repoRoot, opts = {}) {
         const ctx = {
           room: room.id, bot_id: current.id, name: current.name,
           job: current.job, description: current.description,
+          task_sig: taskSig,
           mentioned_names: [], role: "member", relay: true, hop,
           userText: String(task || ""),
           subtask: null, subtasks: [],
@@ -4555,6 +4655,14 @@ function createProductSurface(repoRoot, opts = {}) {
         duration_ms: Math.max(0, Date.now() - roundStart),
         at,
       };
+      const reportArtifact = ingestFinalReport(final_report);
+      if (reportArtifact && reportArtifact.ok && reportArtifact.artifact) {
+        final_report.artifact = {
+          id: reportArtifact.artifact.artifact_id,
+          version: reportArtifact.artifact.current_version,
+          review: reportArtifact.artifact.review.state,
+        };
+      }
       appendRoomTranscript(room.id, final_report);
 
       const notice = [];
@@ -4679,7 +4787,15 @@ function createProductSurface(repoRoot, opts = {}) {
           budget: budget.snapshot(),
           at,
         };
-        appendRoomTranscript(room.id, final_report);
+        const reportArtifact = ingestFinalReport(final_report);
+      if (reportArtifact && reportArtifact.ok && reportArtifact.artifact) {
+        final_report.artifact = {
+          id: reportArtifact.artifact.artifact_id,
+          version: reportArtifact.artifact.current_version,
+          review: reportArtifact.artifact.review.state,
+        };
+      }
+      appendRoomTranscript(room.id, final_report);
         return {
           ok: true, mode: "host_orchestrate_room", skipped: true,
           returned: 0, total: 0, partial: false, final_report,
@@ -4855,6 +4971,7 @@ function createProductSurface(repoRoot, opts = {}) {
           name: r.name,
           job: r.job,
           description: r.description,
+          task_sig: taskSig,
           mentioned_names: responderPolicy === "bot_discretion"
             ? []
             : selected.map((x) => String((x && x.name) || "")).filter(Boolean),
@@ -5225,6 +5342,7 @@ function createProductSurface(repoRoot, opts = {}) {
           const synthTimeout = Math.max(1, Math.min(timeoutMs, budget.remainingMs() || timeoutMs));
           const ctx = {
             room: room.id, bot_id: lead.id, name: lead.name, job: lead.job, description: lead.description,
+            task_sig: taskSig,
             mentioned_names: [], role: "synthesis", lead: true,
             userText: String(task || ""),
             shared_board: boardText, board_group_id: room.id,
@@ -5358,6 +5476,14 @@ function createProductSurface(repoRoot, opts = {}) {
         duplication,
         at,
       };
+      const reportArtifact = ingestFinalReport(final_report);
+      if (reportArtifact && reportArtifact.ok && reportArtifact.artifact) {
+        final_report.artifact = {
+          id: reportArtifact.artifact.artifact_id,
+          version: reportArtifact.artifact.current_version,
+          review: reportArtifact.artifact.review.state,
+        };
+      }
       appendRoomTranscript(room.id, final_report);
       // 系统行：综合答案与降级说明要**看得见**（渲染层不认新字段，用系统行承载）。
       // 产物不在这里重复：汇报卡上已有「产物」那一行（文件名 + 大小 + 「打开」）。
@@ -5530,6 +5656,7 @@ function createProductSurface(repoRoot, opts = {}) {
       room: prep.room,
       bot_id: prep.to_bot,
       name: prep.to_name,
+      task_sig: prep.task_sig || "",
       mentioned_names: prep.from_bot && prep.from_bot !== "user" ? [prep.from_name] : [],
       role: "handoff_target",
       handoff_from: prep.from_bot,
@@ -6486,6 +6613,7 @@ function createProductSurface(repoRoot, opts = {}) {
     endTakeover: () => takeoverEnd({}),
 
     // Rooms
+    dataRoot: DATA_ROOT,
     roomCreate,
     roomTurn,
     orchestrateRoom,
@@ -6527,6 +6655,8 @@ function createProductSurface(repoRoot, opts = {}) {
     setRoomRuntimeDeps,
     roomBoardSnapshot: (roomId) => roomBoard.snapshot(roomId),
     appendRoomTranscript,
+    ingestFinalReport,
+    reviewArtifactByBot,
     loadRooms,
     roomsStoreStatus,
     roomLatestReport,

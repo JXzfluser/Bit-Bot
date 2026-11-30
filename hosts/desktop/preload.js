@@ -142,6 +142,26 @@ contextBridge.exposeInMainWorld("bitbot", {
   tasks: {
     list: () => ipcRenderer.invoke("bitbot:tasks:list"),
   },
+  // Action Graph v0：只读动作账本（谁、在哪个房间、做了什么、结果如何）。
+  activity: {
+    list: (payload) => ipcRenderer.invoke("bitbot:activity:list", payload || {}),
+  },
+  // AgentState v0：Bot 当前态。单查传 bot_id，批量不传。
+  agents: {
+    state: (payload) => ipcRenderer.invoke("bitbot:agents:state", payload || {}),
+    workspace: (payload) => ipcRenderer.invoke("bitbot:agents:workspace", payload || {}),
+    ensureWorkspace: (payload) => ipcRenderer.invoke("bitbot:agents:workspace:ensure", payload || {}),
+  },
+  // Artifact Graph v0：交付物、版本、评审门。
+  artifacts: {
+    list: (payload) => ipcRenderer.invoke("bitbot:artifacts", Object.assign({ op: "list" }, payload || {})),
+    get: (payload) => ipcRenderer.invoke("bitbot:artifacts", Object.assign({ op: "get" }, payload || {})),
+    create: (payload) => ipcRenderer.invoke("bitbot:artifacts", Object.assign({ op: "create" }, payload || {})),
+    version: (payload) => ipcRenderer.invoke("bitbot:artifacts", Object.assign({ op: "version" }, payload || {})),
+    review: (payload) => ipcRenderer.invoke("bitbot:artifacts", Object.assign({ op: "review" }, payload || {})),
+    rollback: (payload) => ipcRenderer.invoke("bitbot:artifacts", Object.assign({ op: "rollback" }, payload || {})),
+    reviewByBot: (payload) => ipcRenderer.invoke("bitbot:artifacts:reviewByBot", payload || {}),
+  },
   rooms: {
     list: () => ipcRenderer.invoke("bitbot:rooms:list"),
     create: (payload) => ipcRenderer.invoke("bitbot:rooms:create", payload || {}),

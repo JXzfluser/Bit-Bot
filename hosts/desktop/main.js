@@ -216,6 +216,10 @@ const { buildRoomContext: buildRoomContextData } = require("../shared/room_conte
 const { buildDiscretionPrompt, parseDiscretionReply } = require("../shared/room_discretion");
 const { createRoomRuntime, roomSafeText: sharedRoomSafeText } = require("../shared/room_runtime");
 const { dispatchRoomTurn } = require("../shared/room_dispatch");
+const agentActivity = require("../shared/agent_activity");
+const agentState = require("../shared/agent_state");
+const agentWorkspace = require("../shared/agent_workspace");
+const artifactGraph = require("../shared/artifact_graph");
 const { resolveMachineId } = require("../shared/machine_identity");
 // KP-04 回合计时：唯一 schema/派生来自 hosts/shared/turn_latency.js；这里只负责
 // 「何时取时间戳」，公式绝不在此重算（与 measure 脚本、验收门同一份模块）。
@@ -3301,6 +3305,7 @@ async function runRoomDecompositionProposal(input) {
 const roomRuntime = createRoomRuntime({
   runTurn: (text, ctx) => runner.runTurn(text, ctx),
   surface,
+  dataRoot: DATA_ROOT,
   secretProtocol,
   machineId: resolveMachineId({ kind: "desktop" }),
   machineKind: "desktop",
@@ -3409,6 +3414,113 @@ ipcMain.handle("bitbot:rooms:task:steer", async (_e, payload) => {
   return out;
 });
 
+/* Action Graph v0：只读账本。UI/排障/后续成本视图都从这里取，不各自再扫文件。 */
+ipcMain.handle("bitbot:activity:list", async (_e, payload) => {
+  const p = payload || {};
+  try {
+    const actions = agentActivity.readActions(DATA_ROOT, {
+      room_id: p.room_id || p.roomId || "",
+      task_sig: p.task_sig || p.taskSig || "",
+      bot_id: p.bot_id || p.botId || "",
+      kind: p.kind || "",
+      since: p.since || "",
+      limit: p.limit || 200,
+    });
+    return { ok: true, mode: "agent_activity_v0", actions, summary: agentActivity.summarizeActions(actions) };
+  } catch (err) {
+    return { ok: false, error: String((err && err.message) || err) };
+  }
+});
+
+/* AgentState v0：Bot 当前态（身份快照/状态/收件箱/工位绑定）。只读视图。 */
+ipcMain.handle("bitbot:agents:state", async (_e, payload) => {
+  const p = payload || {};
+  try {
+    if (p.bot_id || p.botId) {
+      return { ok: true, mode: "agent_state_v1", state: agentState.loadState(DATA_ROOT, p.bot_id || p.botId) };
+    }
+    const states = agentState.listStates(DATA_ROOT);
+    return { ok: true, mode: "agent_state_v1", states, summary: agentState.summarizeStates(states) };
+  } catch (err) {
+    return { ok: false, error: String((err && err.message) || err) };
+  }
+});
+
+/* AgentWorkspace v0：Bot 工位。只读列表/读文件；建工位是显式写操作。 */
+ipcMain.handle("bitbot:agents:workspace", async (_e, payload) => {
+  const p = payload || {};
+  const botId = String(p.bot_id || p.botId || "").trim();
+  if (!botId) return { ok: false, error: "bot_id_required" };
+  try {
+    if (p.rel || p.path) {
+      return { ok: true, mode: "agent_workspace_v0", result: agentWorkspace.readFile(DATA_ROOT, botId, p.workspace_id || p.workspaceId, p.rel || p.path) };
+    }
+    if (p.files === true) {
+      return { ok: true, mode: "agent_workspace_v0", result: agentWorkspace.listFiles(DATA_ROOT, botId, p.workspace_id || p.workspaceId) };
+    }
+    return { ok: true, mode: "agent_workspace_v0", workspaces: agentWorkspace.listWorkspaces(DATA_ROOT, botId) };
+  } catch (err) {
+    return { ok: false, error: String((err && err.message) || err) };
+  }
+});
+
+ipcMain.handle("bitbot:agents:workspace:ensure", async (_e, payload) => {
+  const p = payload || {};
+  const botId = String(p.bot_id || p.botId || "").trim();
+  if (!botId) return { ok: false, error: "bot_id_required" };
+  try {
+    const out = agentWorkspace.ensureWorkspace(DATA_ROOT, botId, p);
+    return Object.assign({ mode: "agent_workspace_v0" }, out);
+  } catch (err) {
+    return { ok: false, error: String((err && err.message) || err) };
+  }
+});
+
+/* Artifact Graph v0：交付物、版本、评审门。列表/详情只读；写操作显式 op。 */
+ipcMain.handle("bitbot:artifacts", async (_e, payload) => {
+  const p = payload || {};
+  const roomId = String(p.room_id || p.roomId || "").trim();
+  if (!roomId) return { ok: false, error: "room_id_required" };
+  try {
+    const op = String(p.op || "list");
+    if (op === "get") {
+      const artifactId = String(p.artifact_id || p.artifactId || "").trim();
+      if (!artifactId) return { ok: false, error: "artifact_id_required" };
+      const artifact = artifactGraph.getArtifact(DATA_ROOT, roomId, artifactId);
+      return artifact ? { ok: true, mode: "artifact_graph_v0", artifact } : { ok: false, error: "artifact_not_found" };
+    }
+    if (op === "create") return Object.assign({ mode: "artifact_graph_v0" }, artifactGraph.createArtifact(DATA_ROOT, roomId, p));
+    if (op === "version") {
+      const artifactId = String(p.artifact_id || p.artifactId || "").trim();
+      if (!artifactId) return { ok: false, error: "artifact_id_required" };
+      return Object.assign({ mode: "artifact_graph_v0" }, artifactGraph.addVersion(DATA_ROOT, roomId, artifactId, p));
+    }
+    if (op === "review") {
+      const artifactId = String(p.artifact_id || p.artifactId || "").trim();
+      if (!artifactId) return { ok: false, error: "artifact_id_required" };
+      return Object.assign({ mode: "artifact_graph_v0" }, artifactGraph.reviewArtifact(DATA_ROOT, roomId, artifactId, p.review || p));
+    }
+    if (op === "rollback") {
+      const artifactId = String(p.artifact_id || p.artifactId || "").trim();
+      if (!artifactId) return { ok: false, error: "artifact_id_required" };
+      return Object.assign({ mode: "artifact_graph_v0" }, artifactGraph.rollbackArtifact(DATA_ROOT, roomId, artifactId, p.version || p.target_version, p));
+    }
+    const artifacts = artifactGraph.listArtifacts(DATA_ROOT, roomId);
+    return { ok: true, mode: "artifact_graph_v0", artifacts, summary: artifactGraph.summarizeArtifacts(artifacts) };
+  } catch (err) {
+    return { ok: false, error: String((err && err.message) || err) };
+  }
+});
+
+/* Review Gate v0：reviewer Bot 真读 artifact 当前版本，产出结构化评审。 */
+ipcMain.handle("bitbot:artifacts:reviewByBot", async (_e, payload) => {
+  try {
+    return await surface.reviewArtifactByBot(payload || {}, { runResponderTurn: runRoomResponderTurn });
+  } catch (err) {
+    return { ok: false, error: String((err && err.message) || err) };
+  }
+});
+
 /* B-8 批 3 续:改向(replan)—— 换目标并**立刻重跑**同一批任务
    (幂等键沿用 ⇒ 还是同一个任务;force ⇒ 不走幂等短路)。 */
 ipcMain.handle("bitbot:rooms:task:replan", async (_e, payload) => {
@@ -3464,6 +3576,7 @@ ipcMain.handle("bitbot:rooms:orchestrate", async (_e, payload) => {
       roomId,
       text,
       messageId: String((payload && payload.message_id) || ""),
+      force: Boolean(payload && payload.force),
       deps: {
         runResponderTurn: runRoomResponderTurn,
         selectResponders: selectRoomResponders,

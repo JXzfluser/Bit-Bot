@@ -1585,6 +1585,7 @@
   }
   .room-report .rr-deliverable-open:hover { border-color: var(--ink); }
   .room-report .rr-deliverable-meta { font-size: var(--text-xs); color: var(--muted); }
+  .room-report .rr-artifact-blocked { color: var(--danger); font-weight: 600; }
   /* 单人成功：这张卡只剩产物行（正文已经在上面那张成员气泡里）。
      去掉产物行自带的边框/底色与上间距，否则会变成「一张卡里再套一个小卡片」。 */
   .room-report.room-solo .rr-deliverable {

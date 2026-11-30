@@ -7281,6 +7281,72 @@
         miss.textContent = wavegT("roomDeliverableMissing");
         body.appendChild(miss);
       }
+      /* Artifact Graph：汇报卡不只说“谁说了什么”，还要说“交付物是第几版、评审到哪”。
+         这不是装饰 —— 同一 task_sig 重跑会追加版本，用户必须看得见 v1 → v2。 */
+      if (e.artifact && e.artifact.id) {
+        const row = document.createElement("div");
+        row.className = "rr-deliverable rr-artifact";
+        const label = document.createElement("span");
+        label.className = "rr-deliverable-label";
+        label.textContent = wavegT("roomArtifactLabel");
+        row.appendChild(label);
+        const nm = document.createElement("span");
+        nm.className = "rr-deliverable-name";
+        nm.textContent = String(e.artifact.id);
+        row.appendChild(nm);
+        const meta = document.createElement("span");
+        meta.className = "rr-deliverable-meta" + (e.artifact.review === "blocked" ? " rr-artifact-blocked" : "");
+        meta.textContent = String(wavegT("roomArtifactVersion")).replace("{v}", String(e.artifact.version || 1))
+          + " · " + String(wavegT("roomArtifactReview")).replace("{state}", wavegT(
+            e.artifact.review === "approved" ? "roomReviewApproved"
+              : e.artifact.review === "blocked" ? "roomReviewBlocked"
+                : "roomReviewPending"
+          ));
+        row.appendChild(meta);
+        body.appendChild(row);
+      }
+      /* 重跑是显式意图：同一个 task_sig、同一个任务，再跑一遍。
+         不给按钮的话，用户只能“把同一句话再发一次”，那会变成第二个任务，
+         既有汇报不会更新，指挥台也会多一张卡。 */
+      const reportTaskSig = String(e.task_sig || "").trim();
+      const reportTask = String(e.task || e.task_title || "").trim();
+      if (reportTaskSig && reportTask) {
+        const row = document.createElement("div");
+        row.className = "rr-deliverable rr-rerun";
+        const label = document.createElement("span");
+        label.className = "rr-deliverable-label";
+        label.textContent = wavegT("roomRerun");
+        row.appendChild(label);
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "rr-deliverable-open";
+        btn.textContent = wavegT("roomRerun");
+        btn.addEventListener("click", async () => {
+          if (btn.disabled) return;
+          btn.disabled = true;
+          label.textContent = wavegT("roomRerunWorking");
+          const sep = reportTaskSig.indexOf("|");
+          const sigKey = sep >= 0 ? reportTaskSig.slice(sep + 1) : "";
+          try {
+            const res = await window.bitbot.rooms.orchestrate({
+              room_id: String(e.room_id || (composerRoom && composerRoom.id) || ""),
+              text: reportTask,
+              force: true,
+              message_id: sigKey,
+            });
+            if (!res || !res.ok) {
+              addMsg("assistant", wavegT("roomRerunFailed") + " · " + roomOpFailReason(res && res.error));
+            }
+          } catch (err) {
+            addMsg("assistant", wavegT("roomRerunFailed") + " · " + roomOpFailReason(err && err.message));
+          } finally {
+            btn.disabled = false;
+            label.textContent = wavegT("roomRerun");
+          }
+        });
+        row.appendChild(btn);
+        body.appendChild(row);
+      }
       return roomAppend(el);
     }
     function clearRoomWorking() {
@@ -18266,6 +18332,15 @@
         roomUnknownMention: "{n} 不在本群成员里，已按未点名处理（本轮按内容派给一个成员）。",
         roomAmbiguousMention: "{n} 有多个同名成员，没指认成功，已按未点名处理（用带后缀的写法或 id 指名）。",
         roomReportDeduped: "这件事已经汇报过了：同一任务不会重复执行成员回合。",
+        roomRerun: "重新执行",
+        roomArtifactLabel: "交付物",
+        roomArtifactVersion: "第 {v} 版",
+        roomArtifactReview: "评审：{state}",
+        roomReviewPending: "待评审",
+        roomReviewBlocked: "有阻塞",
+        roomReviewApproved: "已通过",
+        roomRerunWorking: "正在重新执行…",
+        roomRerunFailed: "重新执行失败",
         roomTranscriptReadFail: "群聊记录暂时读不到（存储不可读）—— 这不代表群里没有消息，恢复后历史仍在。",
         roomReportHead: "群协作汇总",
         roomReportCount: "收齐 {r}/{t}",
@@ -19920,6 +19995,15 @@
         roomUnknownMention: "{n} 不在本群成員裡，已按未點名處理（本輪依內容派給一位成員）。",
         roomAmbiguousMention: "{n} 有多個同名成員，沒指認成功，已按未點名處理（用帶後綴的寫法或 id 指名）。",
         roomReportDeduped: "這件事已經匯報過了：同一任務不會重複執行成員回合。",
+        roomRerun: "重新執行",
+        roomArtifactLabel: "交付物",
+        roomArtifactVersion: "第 {v} 版",
+        roomArtifactReview: "評審：{state}",
+        roomReviewPending: "待評審",
+        roomReviewBlocked: "有阻塞",
+        roomReviewApproved: "已通過",
+        roomRerunWorking: "正在重新執行…",
+        roomRerunFailed: "重新執行失敗",
         roomTranscriptReadFail: "群聊記錄暫時讀不到（儲存不可讀）—— 這不代表群裡沒有訊息，恢復後歷史仍在。",
         roomReportHead: "群協作彙總",
         roomReportCount: "收齊 {r}/{t}",
@@ -21570,6 +21654,15 @@
         roomUnknownMention: "{n} is not a member of this group, so this was treated as unaddressed (this round routes by content to one member).",
         roomAmbiguousMention: "{n} matches more than one member here, so nobody was picked (this round routes by content to one member).",
         roomReportDeduped: "Already reported: the same task does not run member turns twice.",
+        roomRerun: "Run again",
+        roomArtifactLabel: "Artifact",
+        roomArtifactVersion: "v{v}",
+        roomArtifactReview: "review: {state}",
+        roomReviewPending: "pending",
+        roomReviewBlocked: "blocked",
+        roomReviewApproved: "approved",
+        roomRerunWorking: "Running again…",
+        roomRerunFailed: "Run again failed",
         roomTranscriptReadFail: "Room history is unreadable right now (store unavailable) — that does not mean the room is empty; the messages come back when it recovers.",
         roomReportHead: "Group report",
         roomReportCount: "collected {r}/{t}",
