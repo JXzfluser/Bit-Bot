@@ -91,7 +91,7 @@ BitBot 现在强在 “房间、角色、编排、审批卡、分享、成稿预
 
 **为什么先做**：不先修这两条，后面所有 coding/team 评测测到的都是缓存或静默失败，不是 Agent。
 
-**进展（2026-11-30，R1 收口）**：`AgentState v0` / `Action Graph v0` 已落地，群回合与成员回合会写 `room.turn.start/end`、`bot.responder.start/end`，成员状态在 working/idle/error 之间迁移；A/B 隔离、重启不丢、inbox 去重 / 认领、密钥脱敏都有门禁。10 场景基线评测 `eval_agent_baseline` 已跑通（22/0），覆盖纯文本、单工具、双工具、坏参数、密钥、无工具、无审批 shell、已审批 shell、同 session 连续、trace 回放。P0-3 仍按既有口径是 **U only**：`box_host` 66/66 里有 `acceptance_CM-0702`，入站门 `prove_p0_inbound_security` 8/0 + host-check 11/0；**AR-15 仍未关闭，不宣称 I**。
+**进展（2026-11-30，R1 收口）**：`AgentState v0` / `Action Graph v0` 已落地，群回合与成员回合会写 `room.turn.start/end`、`bot.responder.start/end`，成员状态在 working/idle/error 之间迁移；A/B 隔离、重启不丢、inbox 去重 / 认领、密钥脱敏都有门禁；设置 → 动作账本页显示最新 100 条（时间、kind、bot、ok/failed、耗时，悬停看 room/task/tool）。10 场景基线评测 `eval_agent_baseline` 已跑通（22/0），覆盖纯文本、单工具、双工具、坏参数、密钥、无工具、无审批 shell、已审批 shell、同 session 连续、trace 回放。P0-3 仍按既有口径是 **U only**：`box_host` 66/66 里有 `acceptance_CM-0702`，入站门 `prove_p0_inbound_security` 8/0 + host-check 11/0；**AR-15 仍未关闭，不宣称 I**。
 
 ### R2（第 3–5 周）Bot Station v1：身份、记忆与工位
 
