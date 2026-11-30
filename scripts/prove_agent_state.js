@@ -117,6 +117,7 @@ function main() {
   check(idx.includes('brMemoryLayerLabel(e.layer)') && idx.includes('brMemorySourceLabel(e.source)'), "S26 memory rows speak Chinese, not internal layer/source codes");
   const langFn = idx.slice(idx.indexOf('function wavegLangApply'), idx.indexOf('function wavegLangApply') + 6000);
   check(langFn.includes('refreshBotRail') && langFn.includes('refreshActivity'), "S27 switching language redraws rail and action ledger, no half-translated screen");
+  check(idx.includes('actionKindLabel(a.kind)') && idx.includes('actionKindLabel(act.kind)'), "S28 audit surfaces say what happened, not raw event ids");
 
   console.log("prove_agent_state pass=" + pass + " fail=" + fail);
   try { fs.rmSync(root, { recursive: true, force: true }); } catch (_) {}

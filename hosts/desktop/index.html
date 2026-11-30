@@ -2900,11 +2900,11 @@
           const line = document.createElement("div");
           line.className = "st-action-row" + (a.ok ? "" : " st-action-fail");
           const when = String(a.at || "").replace("T", " ").slice(5, 19);
-          line.textContent = when + "  " + String(a.kind || "action")
+          line.textContent = when + "  " + actionKindLabel(a.kind)
             + "  · " + String(a.bot_id || a.principal && a.principal.type || "—")
             + "  · " + (a.ok ? wavegT("actOk") : wavegT("actFailed"))
             + (a.duration_ms ? "  · " + String(a.duration_ms) + "ms" : "");
-          line.title = [String(a.room_id || ""), String(a.task_sig || ""), String(a.tool || "")].filter(Boolean).join(" · ");
+          line.title = ["原始动作：" + String(a.kind || "action"), String(a.room_id || ""), String(a.task_sig || ""), String(a.tool || "")].filter(Boolean).join(" · ");
           box.appendChild(line);
         }
       } catch (_) {
@@ -15830,6 +15830,15 @@
       setPanel("bot");
       await refreshBotRail();
     }
+    function actionKindLabel(kind) {
+      const key = {
+        "room.turn.start": "actKindRoomStart",
+        "room.turn.end": "actKindRoomEnd",
+        "bot.responder.start": "actKindBotStart",
+        "bot.responder.end": "actKindBotEnd"
+      }[String(kind || "")];
+      return key ? wavegT(key) : String(kind || "action");
+    }
     function brMemoryLayerLabel(layer) {
       const key = { semantic: "brLayerSemantic", procedural: "brLayerProcedural", episodic: "brLayerEpisodic" }[String(layer || "")];
       return key ? wavegT(key) : "—";
@@ -15955,7 +15964,7 @@
         ? stationId + " · " + String(st.station.mode || "rw") + " · " + wavegT("brAgentWsCount").replace("{n}", String(wsCount))
         : "—"));
       statsEl.appendChild(botRailStat(wavegT("brAgentLastAction"), act
-        ? String(act.kind || "action") + " · " + (act.ok ? wavegT("actOk") : wavegT("actFailed"))
+        ? actionKindLabel(act.kind) + " · " + (act.ok ? wavegT("actOk") : wavegT("actFailed"))
         : "—"));
       const memTotal = mem ? Number(mem.total || 0) : (d.memory_entries || 0);
       statsEl.appendChild(botRailStat(wavegT("brMemories"), memTotal));
@@ -19231,6 +19240,10 @@
         brSourceUnknown: "未知",
         actOk: "成功",
         actFailed: "失败",
+        actKindRoomStart: "群回合开始",
+        actKindRoomEnd: "群回合结束",
+        actKindBotStart: "Bot 开始应答",
+        actKindBotEnd: "Bot 结束应答",
         dagStatusPending: "等待",
         dagStatusRunning: "进行中",
         dagStatusDone: "完成",
@@ -19895,7 +19908,7 @@
         tabUsage: "用量与账单",
         tabPrompts: "提示词",
         tabActivity: "动作账本",
-        stActivityNote: "只读 append-only 账本：谁、在哪个房间、做了什么、花了多久、成功还是失败。最新 100 条。",
+        stActivityNote: "只追加、不可改写的只读账本：谁、在哪个房间、做了什么、花了多久、成功还是失败。最新 100 条。",
         actLoading: "读取中…",
         actEmpty: "还没有动作记录",
         actFail: "动作账本读不到",
@@ -20988,6 +21001,10 @@
         brSourceUnknown: "未知",
         actOk: "成功",
         actFailed: "失敗",
+        actKindRoomStart: "群回合開始",
+        actKindRoomEnd: "群回合結束",
+        actKindBotStart: "Bot 開始應答",
+        actKindBotEnd: "Bot 結束應答",
         dagStatusPending: "等待",
         dagStatusRunning: "進行中",
         dagStatusDone: "完成",
@@ -22740,6 +22757,10 @@
         brSourceUnknown: "Unknown",
         actOk: "ok",
         actFailed: "failed",
+        actKindRoomStart: "Room turn start",
+        actKindRoomEnd: "Room turn end",
+        actKindBotStart: "Bot reply start",
+        actKindBotEnd: "Bot reply end",
         dagStatusPending: "pending",
         dagStatusRunning: "running",
         dagStatusDone: "done",
@@ -23400,7 +23421,7 @@
         tabUsage: "Usage & Billing",
         tabPrompts: "Prompts",
         tabActivity: "Action log",
-        stActivityNote: "Read-only append-only ledger: who did what, in which room, how long it took, and whether it worked. Latest 100.",
+        stActivityNote: "A read-only log: who did what, in which room, how long it took, and whether it worked. Latest 100.",
         actLoading: "Loading…",
         actEmpty: "No actions recorded yet",
         actFail: "Action log unavailable",
