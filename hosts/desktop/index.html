@@ -15759,6 +15759,7 @@
       let d = null;
       let st = null;
       let ws = null;
+      let act = null;
       try {
         d = await window.bitbot.bots.detail(botRailId);
       } catch (_) {
@@ -15775,7 +15776,12 @@
           const wr = await window.bitbot.agents.workspace({ bot_id: botRailId });
           ws = (wr && wr.ok && Array.isArray(wr.workspaces)) ? wr.workspaces : null;
         }
-      } catch (_) { st = null; ws = null; }
+        if (window.bitbot.activity && window.bitbot.activity.list) {
+          const ar = await window.bitbot.activity.list({ bot_id: botRailId, limit: 5 });
+          const rows = (ar && ar.ok && Array.isArray(ar.actions)) ? ar.actions : [];
+          act = rows.length ? rows[rows.length - 1] : null;
+        }
+      } catch (_) { st = null; ws = null; act = null; }
       const av = document.getElementById("br-avatar");
       const nameEl = document.getElementById("br-name");
       const jobEl = document.getElementById("br-job");
@@ -15836,6 +15842,9 @@
       const wsCount = ws ? ws.length : 0;
       statsEl.appendChild(botRailStat(wavegT("brAgentStation"), stationId
         ? stationId + " · " + String(st.station.mode || "rw") + " · " + wavegT("brAgentWsCount").replace("{n}", String(wsCount))
+        : "—"));
+      statsEl.appendChild(botRailStat(wavegT("brAgentLastAction"), act
+        ? String(act.kind || "action") + " · " + (act.ok ? "ok" : "failed")
         : "—"));
       statsEl.appendChild(botRailStat(wavegT("brMemories"), d.memory_entries || 0));
       statsEl.appendChild(botRailStat(wavegT("brRoutines"), (d.routines_active || 0) + " / " + (d.routines_total || 0)));
@@ -19016,6 +19025,7 @@
         brStatusWaiting: "等你",
         brStatusError: "出错",
         brStatusOffline: "离线",
+        brAgentLastAction: "最近动作",
         brMemories: "记忆",
         brRoutines: "Routines",
         brSessions: "会话",
@@ -20740,6 +20750,7 @@
         brStatusWaiting: "等你",
         brStatusError: "出錯",
         brStatusOffline: "離線",
+        brAgentLastAction: "最近動作",
         brMemories: "記憶",
         brRoutines: "Routines",
         brSessions: "工作階段",
@@ -22459,6 +22470,7 @@
         brStatusWaiting: "Waiting on you",
         brStatusError: "Error",
         brStatusOffline: "Offline",
+        brAgentLastAction: "Last action",
         brMemories: "Memories",
         brRoutines: "Routines",
         brSessions: "Chats",
