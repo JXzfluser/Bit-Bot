@@ -485,6 +485,7 @@
         <button type="button" class="settings-tab-btn" data-stab="computer" data-i18n="tabComputer">电脑与权限</button>
         <button type="button" class="settings-tab-btn" data-stab="credentials" data-i18n="tabCredentials">凭证</button>
         <button type="button" class="settings-tab-btn" data-stab="usage" data-i18n="tabUsage">用量与账单</button>
+        <button type="button" class="settings-tab-btn" data-stab="prompts" data-i18n="tabPrompts">提示词</button>
         <button type="button" class="settings-tab-btn" data-stab="keys" data-i18n="tabKeys">快捷键</button>
         <button type="button" class="settings-tab-btn" data-stab="updates" data-i18n="tabUpdates">更新</button>
       </div>
@@ -651,6 +652,25 @@
           <div id="st-budget"></div>
         </div>
         <div id="gp-usage"><div data-i18n="bmStateIdle" class="usage-skeleton">读取中…</div></div>
+      </div>
+      <div id="st-prompts" class="settings-tab" style="display:none;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)">
+        <div class="st-title" data-i18n="tabPrompts">提示词</div>
+        <div data-i18n="stPromptsNote" class="st-note">系统提示词按版本追加；没有评估通过不能晋升。改了立刻影响下一回合，历史回合不重写。</div>
+        <div class="st-card">
+          <div class="st-card-title"><span data-i18n="promptCurrent">当前生效</span> <span id="st-prompt-active">—</span></div>
+          <div class="st-prompt-row">
+            <select id="st-prompt-version" class="bb-control" aria-label="prompt version"></select>
+            <button type="button" id="st-prompt-load" class="bb-btn bb-btn-sm" data-i18n="promptLoad">载入正文</button>
+          </div>
+          <textarea id="st-prompt-text" class="bb-control st-prompt-text" rows="10" spellcheck="false" data-i18n-ph="promptTextPh" placeholder="系统提示词正文"></textarea>
+          <div class="st-prompt-actions">
+            <button type="button" id="st-prompt-put" class="bb-btn bb-btn-sm bb-btn-primary" data-i18n="promptSave">保存为新版本</button>
+            <button type="button" id="st-prompt-eval" class="bb-btn bb-btn-sm" data-i18n="promptEvalPass">标记评估通过</button>
+            <button type="button" id="st-prompt-promote" class="bb-btn bb-btn-sm" data-i18n="promptPromote">晋升为当前</button>
+            <button type="button" id="st-prompt-rollback" class="bb-btn bb-btn-sm" data-i18n="promptRollback">回滚到此版本</button>
+          </div>
+          <div id="st-prompt-status" class="st-note"></div>
+        </div>
       </div>
       <div id="st-keys" class="settings-tab" style="display:none;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)">
         <div class="st-title" data-i18n="tabKeys">快捷键</div>
@@ -2297,7 +2317,7 @@
     };
 
     // M7: Grok-spec tabbed settings (General / Computer / Credentials / Phone / Usage & Billing / Updates).
-    const SETTINGS_TAB_KEYS = ["general", "computer", "credentials", "usage", "keys", "updates"];
+    const SETTINGS_TAB_KEYS = ["general", "computer", "credentials", "usage", "prompts", "keys", "updates"];
     // Kernel anchor → UI tab (deep links from any entry land on the right tab).
     const SETTINGS_ANCHOR_TAB = {
       "appearance": "general", "language": "general", "accent": "general",
@@ -2322,7 +2342,7 @@
       // #settings-meta 是开发诊断行：产品态必须留空，否则「tab=凭证」这种内部
       // 字串会直接印在用户看得见的屏幕上（GP-185 真开机截图抓到的）。
       if (metaEl && typeof devModeOn === "function" && devModeOn()) {
-        const label = { general: "常规", computer: "电脑", credentials: "凭证", usage: "用量与账单", updates: "更新" }[key];
+        const label = { general: "常规", computer: "电脑", credentials: "凭证", usage: "用量与账单", prompts: "提示词", updates: "更新" }[key];
         metaEl.textContent = metaEl.textContent.replace(/tab=[^·]*(·|$)/, "tab=" + label + " $1").trim() || "tab=" + label;
       } else if (metaEl) {
         metaEl.textContent = "";
@@ -2331,6 +2351,7 @@
         b.classList.toggle("active", b.dataset.stab === key);
       });
       if (key === "usage") { refreshBudget().catch(() => {}); refreshWaveGUsage().catch(() => {}); }
+      if (key === "prompts") refreshPrompts().catch(() => {});
       if (key === "computer") refreshComputerTabState().catch(() => {});
       if (key === "general") refreshAccountPanel().catch(() => {});
       if (key === "credentials") {
@@ -2733,6 +2754,117 @@
         box.textContent = wavegT("budgetFail");
       }
     }
+
+    let promptVersions = [];
+    function promptStatus(text) {
+      const el = document.getElementById("st-prompt-status");
+      if (el) el.textContent = String(text || "");
+    }
+    function selectedPromptVersion() {
+      const sel = document.getElementById("st-prompt-version");
+      const id = String((sel && sel.value) || "");
+      return promptVersions.find((v) => v && v.id === id) || null;
+    }
+    function renderPromptVersion(id) {
+      const v = promptVersions.find((x) => x && x.id === id) || null;
+      const ta = document.getElementById("st-prompt-text");
+      if (ta) ta.value = v ? String(v.text || "") : "";
+      if (!v) { promptStatus(wavegT("promptNoVersion")); return; }
+      const ev = v.eval || {};
+      promptStatus(String(wavegT("promptVersionMeta"))
+        .replace("{id}", v.id)
+        .replace("{eval}", ev.pass ? wavegT("promptEvalPassed") : wavegT("promptEvalMissing"))
+        .replace("{at}", String(ev.at || v.created_at || "?")));
+    }
+    async function refreshPrompts(keepId) {
+      if (!window.bitbot || !window.bitbot.prompts) return;
+      const active = await window.bitbot.prompts.active({ name: "system_base" });
+      const activeId = String((active && active.active_version) || "");
+      const badge = document.getElementById("st-prompt-active");
+      if (badge) badge.textContent = activeId || "—";
+      const list = await window.bitbot.prompts.list({ name: "system_base" });
+      if (!list || !list.ok) { promptStatus(wavegT("promptFail") + " · " + String((list && list.error) || "")); return; }
+      promptVersions = Array.isArray(list.versions) ? list.versions : [];
+      const sel = document.getElementById("st-prompt-version");
+      if (!sel) return;
+      sel.textContent = "";
+      if (!promptVersions.length) {
+        const opt = document.createElement("option");
+        opt.value = ""; opt.textContent = wavegT("promptNoVersion");
+        sel.appendChild(opt);
+        renderPromptVersion("");
+        return;
+      }
+      for (const v of promptVersions) {
+        const opt = document.createElement("option");
+        opt.value = v.id;
+        opt.textContent = v.id + (v.id === activeId ? " · " + wavegT("promptActiveTag") : "")
+          + " · " + ((v.eval && v.eval.pass) ? wavegT("promptEvalPassed") : wavegT("promptEvalMissing"));
+        sel.appendChild(opt);
+      }
+      const pick = (keepId && promptVersions.some((v) => v.id === keepId)) ? keepId : activeId || promptVersions[promptVersions.length - 1].id;
+      sel.value = pick;
+      renderPromptVersion(pick);
+    }
+    async function promptWrite(op, payload) {
+      if (!window.bitbot || !window.bitbot.prompts) return null;
+      try {
+        const r = await window.bitbot.prompts[op](Object.assign({ name: "system_base" }, payload || {}));
+        if (!r || !r.ok) {
+          promptStatus(wavegT("promptFail") + " · " + String((r && r.error) || "unknown"));
+        }
+        return r;
+      } catch (err) {
+        promptStatus(wavegT("promptFail") + " · " + String((err && err.message) || err));
+        return null;
+      }
+    }
+    document.getElementById("st-prompt-version") && document.getElementById("st-prompt-version").addEventListener("change", (e) => {
+      renderPromptVersion(String((e.target && e.target.value) || ""));
+    });
+    document.getElementById("st-prompt-load") && document.getElementById("st-prompt-load").addEventListener("click", () => {
+      const v = selectedPromptVersion();
+      if (v) renderPromptVersion(v.id);
+    });
+    document.getElementById("st-prompt-put") && document.getElementById("st-prompt-put").addEventListener("click", async () => {
+      const ta = document.getElementById("st-prompt-text");
+      const text = String((ta && ta.value) || "").trim();
+      if (!text) { promptStatus(wavegT("promptTextRequired")); return; }
+      const r = await promptWrite("put", { text, author: "desktop-settings" });
+      if (!r || !r.ok || !r.version) return;
+      promptStatus(r.reused ? wavegT("promptReused") : wavegT("promptSaved"));
+      await refreshPrompts(r.version.id);
+    });
+    document.getElementById("st-prompt-eval") && document.getElementById("st-prompt-eval").addEventListener("click", async () => {
+      const v = selectedPromptVersion();
+      if (!v) { promptStatus(wavegT("promptSelectFirst")); return; }
+      const r = await promptWrite("eval", {
+        version_id: v.id,
+        result: { pass: true, score: 1, cases: ["manual-desktop"], note: "设置页人工确认" },
+      });
+      if (!r || !r.ok) return;
+      promptStatus(wavegT("promptEvaluated"));
+      await refreshPrompts(v.id);
+    });
+    document.getElementById("st-prompt-promote") && document.getElementById("st-prompt-promote").addEventListener("click", async () => {
+      const v = selectedPromptVersion();
+      if (!v) { promptStatus(wavegT("promptSelectFirst")); return; }
+      const r = await promptWrite("promote", { version_id: v.id });
+      if (!r || !r.ok) {
+        if (r && r.error === "eval_required") promptStatus(wavegT("promptEvalRequired"));
+        return;
+      }
+      promptStatus(String(wavegT("promptPromoted")).replace("{id}", v.id));
+      await refreshPrompts(v.id);
+    });
+    document.getElementById("st-prompt-rollback") && document.getElementById("st-prompt-rollback").addEventListener("click", async () => {
+      const v = selectedPromptVersion();
+      if (!v) { promptStatus(wavegT("promptSelectFirst")); return; }
+      const r = await promptWrite("rollback", { version_id: v.id });
+      if (!r || !r.ok) return;
+      promptStatus(String(wavegT("promptRolledBack")).replace("{id}", v.id));
+      await refreshPrompts(v.id);
+    });
 
     async function refreshWaveGUsage() {
       if (!window.bitbot.usage) return;
@@ -19494,6 +19626,29 @@
         tabComputer: "电脑与权限",
         tabCredentials: "模型与凭证",
         tabUsage: "用量与账单",
+        tabPrompts: "提示词",
+        stPromptsNote: "系统提示词按版本追加；没有评估通过不能晋升。改了立刻影响下一回合，历史回合不重写。",
+        promptCurrent: "当前生效",
+        promptLoad: "载入正文",
+        promptTextPh: "系统提示词正文",
+        promptSave: "保存为新版本",
+        promptEvalPass: "标记评估通过",
+        promptPromote: "晋升为当前",
+        promptRollback: "回滚到此版本",
+        promptNoVersion: "还没有注册版本；保存第一版开始",
+        promptVersionMeta: "{id} · {eval} · {at}",
+        promptEvalPassed: "已评估通过",
+        promptEvalMissing: "未评估",
+        promptFail: "提示词操作失败",
+        promptActiveTag: "生效中",
+        promptTextRequired: "正文不能为空",
+        promptReused: "正文与已有版本相同，已复用",
+        promptSaved: "已保存新版本",
+        promptSelectFirst: "先选一个版本",
+        promptEvaluated: "已标记评估通过",
+        promptEvalRequired: "还没评估通过，不能晋升",
+        promptPromoted: "已晋升 {id}",
+        promptRolledBack: "已回滚到 {id}",
         tabKeys: "快捷键",
         tabUpdates: "更新",
         keysIntro: "这些快捷键在任何页面都生效。",
@@ -21181,6 +21336,29 @@
         tabComputer: "電腦與權限",
         tabCredentials: "模型與憑證",
         tabUsage: "用量與帳單",
+        tabPrompts: "提示詞",
+        stPromptsNote: "系統提示詞按版本追加；沒有評估通過不能晉升。改了立刻影響下一回合，歷史回合不重寫。",
+        promptCurrent: "目前生效",
+        promptLoad: "載入正文",
+        promptTextPh: "系統提示詞正文",
+        promptSave: "儲存為新版本",
+        promptEvalPass: "標記評估通過",
+        promptPromote: "晉升為目前",
+        promptRollback: "回滾到此版本",
+        promptNoVersion: "還沒有註冊版本；儲存第一版開始",
+        promptVersionMeta: "{id} · {eval} · {at}",
+        promptEvalPassed: "已評估通過",
+        promptEvalMissing: "未評估",
+        promptFail: "提示詞操作失敗",
+        promptActiveTag: "生效中",
+        promptTextRequired: "正文不能為空",
+        promptReused: "正文與已有版本相同，已重用",
+        promptSaved: "已儲存新版本",
+        promptSelectFirst: "先選一個版本",
+        promptEvaluated: "已標記評估通過",
+        promptEvalRequired: "還沒評估通過，不能晉升",
+        promptPromoted: "已晉升 {id}",
+        promptRolledBack: "已回滾到 {id}",
         tabKeys: "快捷鍵",
         tabUpdates: "更新",
         keysIntro: "這些快捷鍵在任何頁面都生效。",
@@ -22867,6 +23045,29 @@
         tabComputer: "Computer & permissions",
         tabCredentials: "Models & credentials",
         tabUsage: "Usage & Billing",
+        tabPrompts: "Prompts",
+        stPromptsNote: "System prompts are append-only versions; nothing can be promoted without a passing eval. A change affects the next turn immediately; past turns are never rewritten.",
+        promptCurrent: "Active",
+        promptLoad: "Load text",
+        promptTextPh: "System prompt text",
+        promptSave: "Save as new version",
+        promptEvalPass: "Mark eval passed",
+        promptPromote: "Promote to active",
+        promptRollback: "Roll back to this",
+        promptNoVersion: "No versions yet — save the first one",
+        promptVersionMeta: "{id} · {eval} · {at}",
+        promptEvalPassed: "eval passed",
+        promptEvalMissing: "not evaluated",
+        promptFail: "Prompt operation failed",
+        promptActiveTag: "active",
+        promptTextRequired: "Prompt text is required",
+        promptReused: "Identical text already exists — reused",
+        promptSaved: "New version saved",
+        promptSelectFirst: "Pick a version first",
+        promptEvaluated: "Marked as eval passed",
+        promptEvalRequired: "Eval must pass before promotion",
+        promptPromoted: "Promoted {id}",
+        promptRolledBack: "Rolled back to {id}",
         tabKeys: "Keyboard shortcuts",
         tabUpdates: "Updates",
         keysIntro: "These shortcuts work on every screen.",

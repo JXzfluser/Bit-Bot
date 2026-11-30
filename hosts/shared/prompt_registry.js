@@ -102,7 +102,9 @@ function promote(dataRoot, name, versionId, opts) {
   if (!store) return { ok: false, error: "name_required" };
   const v = store.versions.find((x) => x && x.id === String(versionId || ""));
   if (!v) return { ok: false, error: "version_not_found", version_id: versionId };
-  if (!o.rollback && !(v.eval && v.eval.pass === true)) {
+  /* 回滚也不能绕过评估门：能回滚的必须是曾经评估通过的版本。
+     否则“回滚”就变成把未验证的文本直接推上生产提示词。 */
+  if (!(v.eval && v.eval.pass === true)) {
     return { ok: false, error: "eval_required", version_id: v.id };
   }
   const from = store.active_version;

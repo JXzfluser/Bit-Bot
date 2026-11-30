@@ -95,14 +95,6 @@ contextBridge.exposeInMainWorld("bitbot", {
   skills: {
     list: () => ipcRenderer.invoke("bitbot:skills:list"),
   },
-  // Wave M8 — Connect apps / Marketplace panel (GP-A2/A3).
-  prompts: {
-    list: (payload) => ipcRenderer.invoke("bitbot:prompts", Object.assign({ op: "list" }, payload || {})),
-    active: (payload) => ipcRenderer.invoke("bitbot:prompts", Object.assign({ op: "active" }, payload || {})),
-    put: (payload) => ipcRenderer.invoke("bitbot:prompts", Object.assign({ op: "put" }, payload || {})),
-    eval: (payload) => ipcRenderer.invoke("bitbot:prompts", Object.assign({ op: "eval" }, payload || {})),
-    promote: (payload) => ipcRenderer.invoke("bitbot:prompts", Object.assign({ op: "promote" }, payload || {})),
-  },
   memory: {
     list: (payload) => ipcRenderer.invoke("bitbot:agents:memory", Object.assign({ op: "list" }, payload || {})),
     summary: (payload) => ipcRenderer.invoke("bitbot:agents:memory", Object.assign({ op: "summary" }, payload || {})),
@@ -202,6 +194,7 @@ contextBridge.exposeInMainWorld("bitbot", {
     put: (payload) => ipcRenderer.invoke("bitbot:prompts", Object.assign({ op: "put" }, payload || {})),
     eval: (payload) => ipcRenderer.invoke("bitbot:prompts", Object.assign({ op: "eval" }, payload || {})),
     promote: (payload) => ipcRenderer.invoke("bitbot:prompts", Object.assign({ op: "promote" }, payload || {})),
+    rollback: (payload) => ipcRenderer.invoke("bitbot:prompts", Object.assign({ op: "rollback" }, payload || {})),
   },
   memory: {
     list: (payload) => ipcRenderer.invoke("bitbot:agents:memory", Object.assign({ op: "list" }, payload || {})),

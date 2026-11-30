@@ -55,12 +55,16 @@ function main() {
   check(promoted.ok && promoted.active_version === v2.version.id && promoted.previous === v1.version.id, "P11 promoted after eval pass", JSON.stringify(promoted));
   check(pr.resolvePrompt(root, "system_base", "fallback").includes("v2"), "P12 active prompt is v2");
 
+  const unevaluated = pr.putVersion(root, "system_base", { text: "你是 Bit Bot 基线 v3（未评估）", author: "test" });
+  const badRollback = pr.promote(root, "system_base", unevaluated.version.id, { rollback: true });
+  check(badRollback.error === "eval_required", "P12b rollback cannot bypass eval", JSON.stringify(badRollback));
+  pr.recordEval(root, "system_base", v1.version.id, { pass: true, score: 1, cases: ["rollback"], note: "ok" });
   const rollback = pr.promote(root, "system_base", v1.version.id, { rollback: true });
   check(rollback.ok && rollback.active_version === v1.version.id, "P13 rollback to evaluated v1", JSON.stringify(rollback));
   check(pr.resolvePrompt(root, "system_base", "fallback") === "你是 Bit Bot 基线 v1", "P14 rollback changes prompt");
 
   const listed = pr.listVersions(root, "system_base");
-  check(listed.ok && listed.versions.length === 2 && listed.active_version === v1.version.id, "P15 list keeps both versions", JSON.stringify(listed.active_version));
+  check(listed.ok && listed.versions.length === 3 && listed.active_version === v1.version.id, "P15 list keeps all versions", JSON.stringify(listed.active_version));
   check(pr.promote(root, "system_base", "v-nope").error === "version_not_found", "P16 unknown version rejected");
   check(pr.listVersions(root, "").error === "name_required", "P17 invalid registry name rejected");
 
@@ -70,6 +74,15 @@ function main() {
   pr.promote(root, "system_base", v2.version.id);
   const sys = ffi.llmSystemPrompt("bot-p", null, null);
   check(sys.includes("Bit Bot v2") && sys.includes("[redacted]"), "P18 llmSystemPrompt uses active registry version", sys.slice(0, 120));
+
+  // P19-P21：编辑器不是只有 IPC；页面上真的有入口、正文框和四个动作。
+  const idx = fs.readFileSync(path.join(process.cwd(), "hosts/desktop/index.html"), "utf8");
+  const main = fs.readFileSync(path.join(process.cwd(), "hosts/desktop/main.js"), "utf8");
+  const preload = fs.readFileSync(path.join(process.cwd(), "hosts/desktop/preload.js"), "utf8");
+  check(idx.includes('data-stab="prompts"') && idx.includes('id="st-prompt-text"') && idx.includes('id="st-prompt-promote"'), "P19 prompt editor UI exists");
+  check(main.includes('op === "rollback"'), "P20 prompt rollback IPC exists");
+  const promptNamespaces = (preload.match(/\bprompts: \{/g) || []).length;
+  check(promptNamespaces === 1 && preload.includes('op: "rollback"'), "P21 single prompts namespace with rollback", "count=" + promptNamespaces);
 
   console.log("prove_prompt_registry pass=" + pass + " fail=" + fail);
   try { fs.rmSync(root, { recursive: true, force: true }); } catch (_) {}

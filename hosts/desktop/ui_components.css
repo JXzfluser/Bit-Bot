@@ -2935,3 +2935,27 @@ body.grok-ui #app-rail #rail-more-popup[hidden] { display: none; }
 /* 模型格子的文字被左栏那条 `body.grok-ui #app-rail .mp-btn .mp-label{display:none}`
    盖住了（权重比上面那条高）—— 在弹层里得显式解封。 */
 body.grok-ui #app-rail #rail-more-popup #model-entry .mp-label { display: inline; }
+
+/* 提示词编辑器：版本下拉 + 正文 + 四个动作。正文按等宽读，行高别挤。 */
+.st-prompt-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 8px 0;
+}
+.st-prompt-row select { flex: 1 1 auto; min-width: 0; }
+.st-prompt-text {
+  width: 100%;
+  min-height: 180px;
+  resize: vertical;
+  font: 12px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace;
+  box-sizing: border-box;
+  margin-top: 4px;
+}
+.st-prompt-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+#st-prompt-status { margin-top: 8px; word-break: break-word; }

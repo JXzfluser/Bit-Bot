@@ -3536,6 +3536,7 @@ ipcMain.handle("bitbot:prompts", async (_e, payload) => {
     if (op === "put") return promptRegistry.putVersion(DATA_ROOT, p.name, p);
     if (op === "eval") return promptRegistry.recordEval(DATA_ROOT, p.name, p.version_id, p.result || p);
     if (op === "promote") return promptRegistry.promote(DATA_ROOT, p.name, p.version_id, { rollback: p.rollback === true });
+    if (op === "rollback") return promptRegistry.promote(DATA_ROOT, p.name, p.version_id, { rollback: true });
     return { ok: false, error: "unknown_prompt_op", op };
   } catch (err) {
     return { ok: false, error: String((err && err.message) || err) };
