@@ -112,6 +112,8 @@ function main() {
   check((idx.match(/brStatusWaiting:/g) || []).length === 3, "S21 status labels exist in all 3 locales");
   check(idx.includes('brAgentLastAction') && idx.includes('window.bitbot.activity.list({ bot_id: botRailId'), "S22 Bot rail shows latest action");
   check(idx.includes('id="br-memory"') && idx.includes('window.bitbot.memory.list({ bot_id: botRailId })'), "S23 Bot rail shows layered memory");
+  check(idx.includes('br-notify-row') && idx.includes('br-notify-copy'), "S24 long notification copy is not squeezed by the value column");
+  check(idx.includes('br-row-wide') && idx.includes('classList.add("br-row-wide")'), "S25 long stat values drop to their own line");
 
   console.log("prove_agent_state pass=" + pass + " fail=" + fail);
   try { fs.rmSync(root, { recursive: true, force: true }); } catch (_) {}
