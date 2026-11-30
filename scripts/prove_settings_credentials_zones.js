@@ -138,6 +138,7 @@ const MUST_SEE = ["sec-llm-key", "sec-save", "sec-probe-cn", "sec-model-open", "
 /* 渲染器路由表与页签条按钮必须说同一件事（PH-07 的继任者）。
    手机页下线后这里是 5 个；再加页签就得两处一起改，否则深链落回常规页。 */
 const TABS_EXPECTED = ["general", "computer", "credentials", "usage", "prompts", "activity", "keys", "updates"];
+const ct02 = (cssText) => TABS_EXPECTED.every((k) => cssText.includes(`[data-stab="${k}"]`));
 const NEW_KEYS = [
   "credLead", "credZoneBrain", "credTagRequired", "credTagOptional",
   "credFieldProvider", "credFieldModel",
@@ -356,6 +357,10 @@ if (!panel) {
     }));
   }
 
+  /* 每个页签都得有图标；新增页签只加按钮不加图标，会渲染成一个黑方块。 */
+  if (ct02(css)) ok("CT-02 " + TABS_EXPECTED.length + " 个页签都有图标，不渲染黑方块");
+  else bad("CT-02 页签缺图标", TABS_EXPECTED.filter((k) => !css.includes(`[data-stab="${k}"]`)).join(","));
+
   /* ---------- 负向对照：每条都能被一次真实改动打翻（CL 与 CT 同一张表） ---------- */
   const NEG = [
     ["CL-01", "把能力卡改名成第三张区", cl01, panel.replace('id="sec-zone-capability"', 'id="sec-zone-extra"')],
@@ -377,6 +382,7 @@ if (!panel) {
     ["CL-15", "把第二颗「生成配对码」塞回凭证卡", cl15, panel.replace('<div class="st-note" data-i18n="credCapNote">', '<div class="gp-row"><button type="button" id="pairing-gen-btn" class="bb-btn bb-btn-sm">生成配对码</button></div><div class="st-note" data-i18n="credCapNote">')],
     ["CL-16", "折叠卡里再抄一遍自己的标题", cl16, panel.replace('<span data-i18n="cnCardState" id="cn-card-state" class="ca-cn-state">', '<span class="ca-cn-title">国内通信渠道</span><span id="cn-card-state" class="ca-cn-state">')],
     ["CT-01", "页签条多一个按钮但路由表没加", ct01, html.replace('<button type="button" class="settings-tab-btn" data-stab="updates"', '<button type="button" class="settings-tab-btn" data-stab="phone">手机</button>\n        <button type="button" class="settings-tab-btn" data-stab="updates"')],
+    ["CT-02", "删掉提示词页签的图标选择器", ct02, css.replace('body.grok-ui .settings-tab-btn[data-stab="prompts"] {', 'body.grok-ui .settings-tab-btn[data-stab="prompts-x"] {')],
   ];
   const red = [];
   for (const [key, what, fn, mutated] of NEG) {

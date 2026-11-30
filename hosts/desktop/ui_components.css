@@ -494,9 +494,17 @@
     max-height: 180px; overflow: auto;
   }
   .br-row {
-    display: flex; align-items: center; justify-content: space-between;
-    gap: 8px; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: var(--text-sm);
+    display: flex; align-items: flex-start; justify-content: space-between;
+    gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: var(--text-sm);
   }
+  .br-k { flex: 0 0 auto; }
+  .br-stat {
+    flex: 0 1 auto; min-width: 0; max-width: 64%;
+    text-align: right; overflow-wrap: anywhere;
+  }
+  /* 长值不硬挤：标签一行，值另起一行靠左，避免“个”“ok”被甩到第二行。 */
+  .br-row-wide { flex-direction: column; align-items: flex-start; gap: 2px; }
+  .br-row-wide .br-stat { max-width: 100%; text-align: left; }
   .br-row:last-of-type { border-bottom: 0; }
   .br-stat { color: var(--muted); font: var(--text-xs)/1.5 var(--font-mono); }
   header {
@@ -2995,15 +3003,32 @@ body.grok-ui #app-rail #rail-more-popup #model-entry .mp-label { display: inline
 }
 .st-action-row.st-action-fail { color: var(--danger); }
 
-/* 记忆可增可忘：输入行不抢正文宽度，遗忘按钮只在悬停/聚焦时显眼。 */
-.br-memory-add { display:flex; gap:4px; align-items:center; margin:6px 0 2px; }
-.br-memory-add select { flex:0 0 auto; max-width:92px; }
+/* 记忆可增可忘：控件与右栏同一套，别变成浏览器默认样式。 */
+.br-memory-add { display:flex; gap:6px; align-items:center; margin:8px 0 2px; }
+.br-memory-add select { flex:0 0 92px; }
 .br-memory-add input { flex:1 1 auto; min-width:0; }
-.br-memory-del {
-  flex:0 0 auto; margin-left:6px; border:0; background:none; color:var(--muted);
-  cursor:pointer; font-size:12px; line-height:1; padding:0 2px;
+.br-mem-field {
+  height: 28px; padding: 3px 7px; box-sizing: border-box;
+  border: 1px solid var(--line); border-radius: var(--radius-md);
+  background: var(--surface); color: var(--text); font: inherit; font-size: 11px;
 }
-.br-memory-del:hover { color:var(--danger); }
+.br-mem-field:focus { outline: none; border-color: var(--accent); }
+.br-memory-del {
+  flex:0 0 auto; width:20px; height:20px; margin:-2px 0 0 6px; padding:0;
+  border:0; border-radius: var(--radius-sm); background:none; color:var(--muted);
+  cursor:pointer; font-size:14px; line-height:18px; text-align:center;
+}
+.br-memory-del:hover { color:var(--danger); background:var(--danger-bg); }
 .br-memory-item { display:flex; align-items:flex-start; }
 .br-memory-item span { flex:1 1 auto; min-width:0; }
+.settings-tab-pane { margin-top:14px; padding-top:12px; border-top:1px solid var(--line); }
 .st-activity-tab { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.st-budget-card { margin-bottom: 12px; }
+
+/* 本地插件包区块：沿用设置卡的分隔线，不再各写一套行内间距。 */
+.ca-local-block { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 14px; }
+.ca-local-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.ca-local-actions { display: flex; gap: 6px; }
+
+.ca-local-list { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+.rr-modal-spacer { flex: 1; }

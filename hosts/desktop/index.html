@@ -557,7 +557,7 @@
           <span class="st-note" style="margin:0" data-i18n="giOpenHint">读本机已安装的 Grok Bot，把 Bot、群和对话搬进来。不联网、不登录。</span>
         </div>
       </div>
-      <div id="st-computer" class="settings-tab" style="display:none;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)">
+      <div id="st-computer" class="settings-tab settings-tab-pane" style="display:none">
         <div class="st-title" data-i18n="tabComputer">电脑与权限</div>
         <!-- 移动端远程控制 = 这台电脑的配对/被控入口，属于"电脑"这一域。
              原来只在账户弹层里，跟"设置"域和侧栏入口重叠；挪到这里后
@@ -645,16 +645,16 @@
         <div id="st-computer-action" class="st-note" hidden></div>
         <div id="st-computer-state" style="margin-top:8px;color:var(--muted);font:12px/1.5 ui-monospace,monospace"></div>
       </div>
-      <div id="st-usage" class="settings-tab" style="display:none;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)">
+      <div id="st-usage" class="settings-tab settings-tab-pane" style="display:none">
         <div class="st-title" data-i18n="tabUsage">用量与账单</div>
         <div data-i18n="stUsageNote" class="st-note">本周真实 LLM 用量；数字全部来自 llm-usage.json，无数据即空态，不造假</div>
-        <div class="st-card" style="margin-bottom:12px">
+        <div class="st-card st-budget-card">
           <div class="st-card-title" data-i18n="budgetTitle">今日模型预算</div>
           <div id="st-budget"></div>
         </div>
         <div id="gp-usage"><div data-i18n="bmStateIdle" class="usage-skeleton">读取中…</div></div>
       </div>
-      <div id="st-prompts" class="settings-tab" style="display:none;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)">
+      <div id="st-prompts" class="settings-tab settings-tab-pane" style="display:none">
         <div class="st-title" data-i18n="tabPrompts">提示词</div>
         <div data-i18n="stPromptsNote" class="st-note">系统提示词按版本追加；没有评估通过不能晋升。改了立刻影响下一回合，历史回合不重写。</div>
         <div class="st-card">
@@ -680,7 +680,7 @@
           <div id="st-activity-list"><div class="st-note" data-i18n="actLoading">读取中…</div></div>
         </div>
       </div>
-      <div id="st-keys" class="settings-tab" style="display:none;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)">
+      <div id="st-keys" class="settings-tab settings-tab-pane" style="display:none">
         <div class="st-title" data-i18n="tabKeys">快捷键</div>
         <div class="st-note" data-i18n="keysIntro">这些快捷键在任何页面都生效。</div>
         <div class="hk-list">
@@ -696,7 +696,7 @@
           <div class="hk-row"><kbd>Cmd / Ctrl + /</kbd><div class="hk-desc" data-i18n="hkOpenSheet">打开这个快捷键面板</div></div>
         </div>
       </div>
-      <div id="st-updates" class="settings-tab" style="display:none;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)">
+      <div id="st-updates" class="settings-tab settings-tab-pane" style="display:none">
         <div class="st-title" data-i18n="tabUpdates">更新</div>
         <div data-i18n="stUpdatesNote" class="st-note">版本信息、更新源与安装都在这一页；桌面外壳不再另设「更新」入口。</div>
         <div class="st-card">
@@ -1021,16 +1021,16 @@
         </div>
         <div class="ca-scroll">
         <div id="ca-sections"></div>
-        <div id="ca-local" style="margin-top:18px;border-top:1px solid var(--line);padding-top:14px">
-          <div style="display:flex;align-items:baseline;justify-content:space-between;gap:10px">
+        <div id="ca-local" class="ca-local-block">
+          <div class="ca-local-head">
             <div class="st-card-title" data-i18n="caLocalTitle">本地插件包</div>
-            <div style="display:flex;gap:6px">
+            <div class="ca-local-actions">
               <button type="button" id="ca-local-refresh" class="bb-btn bb-btn-sm" data-i18n="caLocalRefresh">刷新</button>
               <button type="button" id="ca-local-install" class="bb-btn bb-btn-sm bb-btn-primary" data-i18n="caLocalInstall">选择目录安装</button>
             </div>
           </div>
           <div class="ca-sub" data-i18n="caLocalSub">装一个带 bitbot.plugin.json 的目录。安装不等于启用，权限逐项授予；不用的随时卸载。</div>
-          <div id="ca-local-list" style="margin-top:10px;display:flex;flex-direction:column;gap:8px"></div>
+          <div id="ca-local-list" class="ca-local-list"></div>
           <div id="ca-local-meta" class="ca-meta" role="status" aria-live="polite"></div>
         </div>
         </div><!-- /.ca-scroll -->
@@ -1542,7 +1542,7 @@
         </div>
         <div class="rr-artifact-modal-tools">
           <span id="rr-artifact-modal-path" class="rr-artifact-modal-path"></span>
-          <span style="flex:1"></span>
+          <span class="rr-modal-spacer"></span>
           <button type="button" id="rr-artifact-modal-copy" class="bb-btn bb-btn-sm" data-i18n="roomArtifactPreviewCopy">复制正文</button>
           <button type="button" id="rr-artifact-modal-export" class="bb-btn bb-btn-sm bb-btn-primary" data-i18n="roomArtifactPreviewExport">导出 HTML</button>
         </div>
@@ -1580,7 +1580,7 @@
         <div id="room-share-preview" class="rr-share-preview"></div>
         <div class="rr-share-footer">
           <div id="room-share-status" class="rr-share-status" role="status"></div>
-          <span style="flex:1"></span>
+          <span class="rr-modal-spacer"></span>
           <button type="button" id="room-share-copy" class="bb-btn bb-btn-primary" data-i18n="roomShareCopy">复制到剪贴板</button>
           <button type="button" id="room-share-export" class="bb-btn" data-i18n="roomShareExport">导出文件</button>
           <button type="button" id="room-share-done" class="bb-btn" data-i18n="roomShareClose">关闭</button>
@@ -1945,12 +1945,12 @@
     <div class="panel-title" data-i18n="brMemoryRecent">最近记忆</div>
     <div id="br-memory" class="br-memory"></div>
     <div class="br-memory-add">
-      <select id="br-mem-layer" aria-label="memory layer">
+      <select id="br-mem-layer" class="br-mem-field" aria-label="memory layer">
         <option value="semantic">semantic</option>
         <option value="procedural">procedural</option>
         <option value="episodic">episodic</option>
       </select>
-      <input id="br-mem-text" type="text" maxlength="500" data-i18n-ph="brMemoryAddPh" placeholder="记住一件事…" />
+      <input id="br-mem-text" class="br-mem-field" type="text" maxlength="500" data-i18n-ph="brMemoryAddPh" placeholder="记住一件事…" />
       <button type="button" id="br-mem-save" class="bb-btn bb-btn-sm" data-i18n="brMemorySave">记住</button>
     </div>
     <div id="br-mem-status" class="br-memory-empty"></div>
@@ -15833,10 +15833,12 @@
       const row = document.createElement("div");
       row.className = "br-row";
       const k = document.createElement("div");
+      k.className = "br-k";
       k.textContent = label;
       const v = document.createElement("div");
       v.className = "br-stat";
       v.textContent = String(value);
+      if (String(value).length > 16) row.classList.add("br-row-wide");
       row.appendChild(k);
       row.appendChild(v);
       return row;
@@ -15970,8 +15972,14 @@
               del.addEventListener("click", async () => {
                 del.disabled = true;
                 const r = await window.bitbot.memory.forget({ bot_id: botRailId, memory_id: String(e.id) });
-                if (r && r.ok) refreshBotRail().catch(() => {});
-                else { del.disabled = false; document.getElementById("br-mem-status").textContent = wavegT("brMemorySaveFail"); }
+                if (r && r.ok) {
+                  const status = document.getElementById("br-mem-status");
+                  if (status) status.textContent = wavegT("brMemoryForgotten");
+                  refreshBotRail().catch(() => {});
+                } else {
+                  del.disabled = false;
+                  document.getElementById("br-mem-status").textContent = wavegT("brMemorySaveFail");
+                }
               });
               line.appendChild(del);
             }
@@ -19200,6 +19208,7 @@
         brMemorySave: "记住",
         brMemoryForget: "忘掉这条",
         brMemorySaved: "已记住。",
+        brMemoryForgotten: "已忘掉。",
         brMemorySaveFail: "记忆操作失败。",
         brMemories: "记忆",
         brRoutines: "Routines",
@@ -20941,6 +20950,7 @@
         brMemorySave: "記住",
         brMemoryForget: "忘掉這條",
         brMemorySaved: "已記住。",
+        brMemoryForgotten: "已忘掉。",
         brMemorySaveFail: "記憶操作失敗。",
         brMemories: "記憶",
         brRoutines: "Routines",
@@ -22677,6 +22687,7 @@
         brMemorySave: "Remember",
         brMemoryForget: "Forget this",
         brMemorySaved: "Saved.",
+        brMemoryForgotten: "Forgotten.",
         brMemorySaveFail: "Memory operation failed.",
         brMemories: "Memories",
         brRoutines: "Routines",
