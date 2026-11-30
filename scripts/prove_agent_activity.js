@@ -121,6 +121,10 @@ function main() {
   const afterBad = ledger.readActions(dataRoot, { limit: 100 });
   check(afterBad.length === 4, "A16 坏行跳过后仍能读", afterBad.length);
 
+  // A17：账本不能只写不读——设置页要能看到真实记录。
+  const idx = fs.readFileSync(path.join(process.cwd(), "hosts/desktop/index.html"), "utf8");
+  check(idx.includes('data-stab="activity"') && idx.includes('window.bitbot.activity.list({ limit: 100 })'), "A17 action ledger UI reads real actions");
+
   console.log("prove_agent_activity pass=" + pass + " fail=" + fail);
   try { fs.rmSync(root, { recursive: true, force: true }); } catch (_) {}
   process.exit(fail ? 1 : 0);

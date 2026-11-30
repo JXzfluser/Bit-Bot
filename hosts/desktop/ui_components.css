@@ -2984,3 +2984,13 @@ body.grok-ui #app-rail #rail-more-popup #model-entry .mp-label { display: inline
 }
 .rr-dag-node.rr-dag-blocked, .rr-dag-node.rr-dag-failed { color: #c0392b; }
 .rr-dag-node.rr-dag-running { color: var(--ink); }
+
+/* 动作账本：一行一条，等宽时间戳，失败整行变红。 */
+.st-action-row {
+  padding: 5px 0;
+  border-top: 1px solid var(--line);
+  font: 11px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--muted);
+  word-break: break-word;
+}
+.st-action-row.st-action-fail { color: #c0392b; }

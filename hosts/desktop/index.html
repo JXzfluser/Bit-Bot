@@ -486,6 +486,7 @@
         <button type="button" class="settings-tab-btn" data-stab="credentials" data-i18n="tabCredentials">凭证</button>
         <button type="button" class="settings-tab-btn" data-stab="usage" data-i18n="tabUsage">用量与账单</button>
         <button type="button" class="settings-tab-btn" data-stab="prompts" data-i18n="tabPrompts">提示词</button>
+        <button type="button" class="settings-tab-btn" data-stab="activity" data-i18n="tabActivity">动作账本</button>
         <button type="button" class="settings-tab-btn" data-stab="keys" data-i18n="tabKeys">快捷键</button>
         <button type="button" class="settings-tab-btn" data-stab="updates" data-i18n="tabUpdates">更新</button>
       </div>
@@ -670,6 +671,13 @@
             <button type="button" id="st-prompt-rollback" class="bb-btn bb-btn-sm" data-i18n="promptRollback">回滚到此版本</button>
           </div>
           <div id="st-prompt-status" class="st-note"></div>
+        </div>
+      </div>
+      <div id="st-activity" class="settings-tab" style="display:none;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)">
+        <div class="st-title" data-i18n="tabActivity">动作账本</div>
+        <div data-i18n="stActivityNote" class="st-note">只读 append-only 账本：谁、在哪个房间、做了什么、花了多久、成功还是失败。最新 100 条。</div>
+        <div class="st-card">
+          <div id="st-activity-list"><div class="st-note" data-i18n="actLoading">读取中…</div></div>
         </div>
       </div>
       <div id="st-keys" class="settings-tab" style="display:none;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)">
@@ -2319,7 +2327,7 @@
     };
 
     // M7: Grok-spec tabbed settings (General / Computer / Credentials / Phone / Usage & Billing / Updates).
-    const SETTINGS_TAB_KEYS = ["general", "computer", "credentials", "usage", "prompts", "keys", "updates"];
+    const SETTINGS_TAB_KEYS = ["general", "computer", "credentials", "usage", "prompts", "activity", "keys", "updates"];
     // Kernel anchor → UI tab (deep links from any entry land on the right tab).
     const SETTINGS_ANCHOR_TAB = {
       "appearance": "general", "language": "general", "accent": "general",
@@ -2344,7 +2352,7 @@
       // #settings-meta 是开发诊断行：产品态必须留空，否则「tab=凭证」这种内部
       // 字串会直接印在用户看得见的屏幕上（GP-185 真开机截图抓到的）。
       if (metaEl && typeof devModeOn === "function" && devModeOn()) {
-        const label = { general: "常规", computer: "电脑", credentials: "凭证", usage: "用量与账单", prompts: "提示词", updates: "更新" }[key];
+        const label = { general: "常规", computer: "电脑", credentials: "凭证", usage: "用量与账单", prompts: "提示词", activity: "动作账本", updates: "更新" }[key];
         metaEl.textContent = metaEl.textContent.replace(/tab=[^·]*(·|$)/, "tab=" + label + " $1").trim() || "tab=" + label;
       } else if (metaEl) {
         metaEl.textContent = "";
@@ -2354,6 +2362,7 @@
       });
       if (key === "usage") { refreshBudget().catch(() => {}); refreshWaveGUsage().catch(() => {}); }
       if (key === "prompts") refreshPrompts().catch(() => {});
+      if (key === "activity") refreshActivity().catch(() => {});
       if (key === "computer") refreshComputerTabState().catch(() => {});
       if (key === "general") refreshAccountPanel().catch(() => {});
       if (key === "credentials") {
@@ -2867,6 +2876,31 @@
       promptStatus(String(wavegT("promptRolledBack")).replace("{id}", v.id));
       await refreshPrompts(v.id);
     });
+
+    async function refreshActivity() {
+      const box = document.getElementById("st-activity-list");
+      if (!box || !window.bitbot || !window.bitbot.activity) return;
+      box.textContent = wavegT("actLoading");
+      try {
+        const r = await window.bitbot.activity.list({ limit: 100 });
+        const rows = (r && r.ok && Array.isArray(r.actions)) ? r.actions : [];
+        box.textContent = "";
+        if (!rows.length) { box.textContent = wavegT("actEmpty"); return; }
+        for (const a of rows.slice().reverse()) {
+          const line = document.createElement("div");
+          line.className = "st-action-row" + (a.ok ? "" : " st-action-fail");
+          const when = String(a.at || "").replace("T", " ").slice(5, 19);
+          line.textContent = when + "  " + String(a.kind || "action")
+            + "  · " + String(a.bot_id || a.principal && a.principal.type || "—")
+            + "  · " + (a.ok ? "ok" : "failed")
+            + (a.duration_ms ? "  · " + String(a.duration_ms) + "ms" : "");
+          line.title = [String(a.room_id || ""), String(a.task_sig || ""), String(a.tool || "")].filter(Boolean).join(" · ");
+          box.appendChild(line);
+        }
+      } catch (_) {
+        box.textContent = wavegT("actFail");
+      }
+    }
 
     async function refreshWaveGUsage() {
       if (!window.bitbot.usage) return;
@@ -19755,6 +19789,11 @@
         tabCredentials: "模型与凭证",
         tabUsage: "用量与账单",
         tabPrompts: "提示词",
+        tabActivity: "动作账本",
+        stActivityNote: "只读 append-only 账本：谁、在哪个房间、做了什么、花了多久、成功还是失败。最新 100 条。",
+        actLoading: "读取中…",
+        actEmpty: "还没有动作记录",
+        actFail: "动作账本读不到",
         stPromptsNote: "系统提示词按版本追加；没有评估通过不能晋升。改了立刻影响下一回合，历史回合不重写。",
         promptCurrent: "当前生效",
         promptLoad: "载入正文",
@@ -21482,6 +21521,11 @@
         tabCredentials: "模型與憑證",
         tabUsage: "用量與帳單",
         tabPrompts: "提示詞",
+        tabActivity: "動作帳本",
+        stActivityNote: "唯讀 append-only 帳本：誰、在哪個房間、做了什麼、花了多久、成功還是失敗。最新 100 條。",
+        actLoading: "讀取中…",
+        actEmpty: "還沒有動作記錄",
+        actFail: "動作帳本讀不到",
         stPromptsNote: "系統提示詞按版本追加；沒有評估通過不能晉升。改了立刻影響下一回合，歷史回合不重寫。",
         promptCurrent: "目前生效",
         promptLoad: "載入正文",
@@ -23208,6 +23252,11 @@
         tabCredentials: "Models & credentials",
         tabUsage: "Usage & Billing",
         tabPrompts: "Prompts",
+        tabActivity: "Action log",
+        stActivityNote: "Read-only append-only ledger: who did what, in which room, how long it took, and whether it worked. Latest 100.",
+        actLoading: "Loading…",
+        actEmpty: "No actions recorded yet",
+        actFail: "Action log unavailable",
         stPromptsNote: "System prompts are append-only versions; nothing can be promoted without a passing eval. A change affects the next turn immediately; past turns are never rewritten.",
         promptCurrent: "Active",
         promptLoad: "Load text",
