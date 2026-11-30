@@ -222,6 +222,7 @@ const agentWorkspace = require("../shared/agent_workspace");
 const artifactGraph = require("../shared/artifact_graph");
 const pluginManifest = require("../shared/plugin_manifest");
 const taskDag = require("../shared/task_dag");
+const agentMemory = require("../shared/agent_memory");
 const { resolveMachineId } = require("../shared/machine_identity");
 // KP-04 回合计时：唯一 schema/派生来自 hosts/shared/turn_latency.js；这里只负责
 // 「何时取时间戳」，公式绝不在此重算（与 measure 脚本、验收门同一份模块）。
@@ -3518,6 +3519,23 @@ ipcMain.handle("bitbot:artifacts", async (_e, payload) => {
 ipcMain.handle("bitbot:artifacts:reviewByBot", async (_e, payload) => {
   try {
     return await surface.reviewArtifactByBot(payload || {}, { runResponderTurn: runRoomResponderTurn });
+  } catch (err) {
+    return { ok: false, error: String((err && err.message) || err) };
+  }
+});
+
+/* Agent Memory v0：分层记忆 + 来源/置信度 + 遗忘审计。 */
+ipcMain.handle("bitbot:agents:memory", async (_e, payload) => {
+  try {
+    const p = payload || {};
+    const op = String(p.op || "list");
+    const botId = String(p.bot_id || p.botId || "");
+    if (op === "list") return agentMemory.listMemory(DATA_ROOT, botId, p);
+    if (op === "summary") return agentMemory.summarizeMemory(DATA_ROOT, botId);
+    if (op === "add") return agentMemory.addMemory(DATA_ROOT, botId, p);
+    if (op === "forget") return agentMemory.forgetMemory(DATA_ROOT, botId, p.memory_id || p.id);
+    if (op === "clear") return agentMemory.clearLayer(DATA_ROOT, botId, p.layer);
+    return { ok: false, error: "unknown_memory_op", op };
   } catch (err) {
     return { ok: false, error: String((err && err.message) || err) };
   }

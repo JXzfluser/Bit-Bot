@@ -96,6 +96,13 @@ contextBridge.exposeInMainWorld("bitbot", {
     list: () => ipcRenderer.invoke("bitbot:skills:list"),
   },
   // Wave M8 — Connect apps / Marketplace panel (GP-A2/A3).
+  memory: {
+    list: (payload) => ipcRenderer.invoke("bitbot:agents:memory", Object.assign({ op: "list" }, payload || {})),
+    summary: (payload) => ipcRenderer.invoke("bitbot:agents:memory", Object.assign({ op: "summary" }, payload || {})),
+    add: (payload) => ipcRenderer.invoke("bitbot:agents:memory", Object.assign({ op: "add" }, payload || {})),
+    forget: (payload) => ipcRenderer.invoke("bitbot:agents:memory", Object.assign({ op: "forget" }, payload || {})),
+    clear: (payload) => ipcRenderer.invoke("bitbot:agents:memory", Object.assign({ op: "clear" }, payload || {})),
+  },
   dags: {
     list: (payload) => ipcRenderer.invoke("bitbot:dags", Object.assign({ op: "list" }, payload || {})),
     get: (payload) => ipcRenderer.invoke("bitbot:dags", Object.assign({ op: "get" }, payload || {})),
@@ -170,6 +177,13 @@ contextBridge.exposeInMainWorld("bitbot", {
     review: (payload) => ipcRenderer.invoke("bitbot:artifacts", Object.assign({ op: "review" }, payload || {})),
     rollback: (payload) => ipcRenderer.invoke("bitbot:artifacts", Object.assign({ op: "rollback" }, payload || {})),
     reviewByBot: (payload) => ipcRenderer.invoke("bitbot:artifacts:reviewByBot", payload || {}),
+  },
+  memory: {
+    list: (payload) => ipcRenderer.invoke("bitbot:agents:memory", Object.assign({ op: "list" }, payload || {})),
+    summary: (payload) => ipcRenderer.invoke("bitbot:agents:memory", Object.assign({ op: "summary" }, payload || {})),
+    add: (payload) => ipcRenderer.invoke("bitbot:agents:memory", Object.assign({ op: "add" }, payload || {})),
+    forget: (payload) => ipcRenderer.invoke("bitbot:agents:memory", Object.assign({ op: "forget" }, payload || {})),
+    clear: (payload) => ipcRenderer.invoke("bitbot:agents:memory", Object.assign({ op: "clear" }, payload || {})),
   },
   dags: {
     list: (payload) => ipcRenderer.invoke("bitbot:dags", Object.assign({ op: "list" }, payload || {})),

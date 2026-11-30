@@ -71,7 +71,8 @@ pub fn is_host_tool(name : String) -> Bool {
   c == "git_status" ||
   c == "git_diff" ||
   c == "run_test" ||
-  c == "code_task"
+  c == "code_task" ||
+  c == "remember"
 }
 
 ///|
@@ -175,6 +176,13 @@ pub fn product_tool_specs() -> Array[@tools.ToolSpec] {
       description: "写代码任务的可审计状态机。action=start 创建任务；action=advance 按 inspect→plan→patch→test→fix→diff_review→done 推进；action=status 查询。测试未过不能进 diff_review；没看 diff 不能 done；fix 最多 3 次。",
       builtin: None,
       input_schema_json: "{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\"},\"task_id\":{\"type\":\"string\"},\"goal\":{\"type\":\"string\"},\"to\":{\"type\":\"string\"},\"note\":{\"type\":\"string\"},\"test_result\":{\"type\":\"object\"}},\"required\":[\"action\"]}",
+      requires_approval: false,
+    },
+    {
+      id: "remember",
+      description: "把一条值得长期记住的事写进分层记忆（episodic=经历 / semantic=事实 / procedural=做法）。text 是你记的内容；confidence 0~1，默认 0.8。不要记密码、密钥或一次性任务状态。",
+      builtin: None,
+      input_schema_json: "{\"type\":\"object\",\"properties\":{\"layer\":{\"type\":\"string\",\"enum\":[\"episodic\",\"semantic\",\"procedural\"]},\"text\":{\"type\":\"string\"},\"confidence\":{\"type\":\"number\"}},\"required\":[\"layer\",\"text\"]}",
       requires_approval: false,
     },
     {

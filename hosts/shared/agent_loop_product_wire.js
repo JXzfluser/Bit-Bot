@@ -6,6 +6,7 @@ const { canonicalAction } = require("./host_approval_gate");
 const { buildToolPolicy } = require("./tool_policy");
 const { DEFAULTS } = require("./machine_identity");
 const codeTools = require("./code_tools");
+const agentMemory = require("./agent_memory");
 const codeTask = require("./code_task");
 const agentWorkspace = require("./agent_workspace");
 
@@ -225,6 +226,7 @@ const TOOL_NAME_ALIAS_ROWS = [
   "git_diff|workspace_git_diff|workspaceGitDiff",
   "run_test|workspace_run_test|workspaceRunTest",
   "code_task|coding_task|codingTask",
+  "remember|remember_fact|rememberFact",
 ];
 
 function canonProductTool(name) {
@@ -249,6 +251,27 @@ function codeResult(obj) {
  * Code tools: the model's hands are scoped to its AgentWorkspace, never the
  * repo root and never an absolute path from the model.
  */
+/**
+ * Memory tool: the Bot writes one layered memory with provenance.
+ * The model chooses the layer, not the storage schema.
+ */
+async function execMemoryTool(name, args, state) {
+  if (canonProductTool(name) !== "remember") return null;
+  const dataRoot = String(state.dataRoot || (state.ffi && state.ffi.DATA_ROOT) || "");
+  const botId = String(state.botId || (state.ffi && state.ffi.BOT_ID) || "");
+  if (!dataRoot || !botId) return codeResult({ ok: false, error: "memory_context_missing" });
+  const layer = String((args && args.layer) || "semantic");
+  const r = agentMemory.addMemory(dataRoot, botId, {
+    layer,
+    text: String((args && (args.text || args.fact)) || ""),
+    source: "tool",
+    confidence: Number(args && args.confidence == null ? 0.8 : args.confidence),
+    room_id: String(state.roomId || ""),
+    task_sig: String(state.taskSig || ""),
+  });
+  return codeResult(r);
+}
+
 async function execCodeTool(name, args, state) {
   const tool = canonProductTool(name);
   if (tool === "fs_list") {
@@ -596,6 +619,8 @@ async function execProductTool(req, state) {
     state.pendingShellAction = "";
     return { output: "[product-shell] " + String(args.command || "") };
   }
+  const memoryHandled = await execMemoryTool(name, args, state);
+  if (memoryHandled) return memoryHandled;
   const codeHandled = await execCodeTool(name, args, state);
   if (codeHandled) return codeHandled;
   if (name === "Read" || name === "read" || name === "fs_read") {
