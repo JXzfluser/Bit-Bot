@@ -7779,6 +7779,101 @@
       const step = st.total > 0 && st.active ? " (" + st.index + "/" + st.total + ")" : "";
       txt.textContent = name + " · " + progressLabel(st) + step;
     }
+    function roomJumpTo(sel) {
+      const box = roomThreadEl ? roomThreadEl() : null;
+      if (!box) return;
+      const hits = [...box.querySelectorAll(sel)];
+      const el = hits[hits.length - 1];
+      if (!el) return;
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+      el.classList.add("is-jump");
+      setTimeout(() => el.classList.remove("is-jump"), 1400);
+    }
+
+    /* 固定的一条「本轮」卡：不新造数据，只把 transcript 里已有的
+       成员 / 棒数 / 最新产物 / 待拍板汇总到视线范围内。 */
+    function roomRunCard(entries, artifacts, lastArtifactIdx) {
+      const list = Array.isArray(entries) ? entries : [];
+      if (!list.length) return null;
+      let lastUserIdx = -1;
+      for (let i = list.length - 1; i >= 0; i--) {
+        const e = list[i];
+        if (e && (String(e.kind || "") === "user" || !e.kind)) { lastUserIdx = i; break; }
+      }
+      const after = lastUserIdx >= 0 ? list.slice(lastUserIdx + 1) : list;
+      const hops = after.filter((e) => e && e.kind === "stage_done" && e.pass !== false).length;
+      let pending = null;
+      for (let i = list.length - 1; i >= 0; i--) {
+        const e = list[i];
+        if (e && e.kind === "confirm_request" && !e.answered_at) { pending = e; break; }
+      }
+      const artifact = lastArtifactIdx >= 0 ? artifacts[lastArtifactIdx] : null;
+      /* 「不能提供」这样的追问回答只有 8 个字，不配当本轮标题。
+         往前找最近一条足够长的用户指令，找不到再退回最后一条。 */
+      let taskEntry = null;
+      for (let i = list.length - 1; i >= 0; i--) {
+        const e = list[i];
+        if (!e || (String(e.kind || "") !== "user" && e.kind)) continue;
+        if (String(e.text || "").trim().length >= 16) { taskEntry = e; break; }
+      }
+      if (!taskEntry && lastUserIdx >= 0) taskEntry = list[lastUserIdx];
+      const task = roomPlainSummary(
+        String((taskEntry && taskEntry.text) || (pending && pending.task) || ""),
+        64,
+      );
+      const members = ((composerRoom && composerRoom.members) || []).length;
+      if (!task && !pending && !artifact && !hops) return null;
+
+      const card = document.createElement("div");
+      card.className = "room-run-card";
+      const text = document.createElement("div");
+      text.className = "rrc-text";
+      const top = document.createElement("div");
+      top.className = "rrc-top";
+      const kicker = document.createElement("span");
+      kicker.className = "rrc-kicker";
+      kicker.textContent = wavegT("roomRunKicker");
+      top.appendChild(kicker);
+      const meta = document.createElement("span");
+      meta.className = "rrc-meta";
+      const bits = [];
+      if (members) bits.push(members + " " + wavegT("roomMembers"));
+      if (hops) bits.push(wavegT("roomRunHops").replace("{n}", String(hops)));
+      if (pending) bits.push(wavegT("roomRunPending").replace("{n}", "1"));
+      meta.textContent = bits.join(" · ");
+      top.appendChild(meta);
+      text.appendChild(top);
+
+      if (task) {
+        const line = document.createElement("div");
+        line.className = "rrc-task";
+        line.textContent = task;
+        text.appendChild(line);
+      }
+      card.appendChild(text);
+
+      const actions = document.createElement("div");
+      actions.className = "rrc-actions";
+      if (pending) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "rrc-btn primary";
+        b.textContent = wavegT("roomRunReview");
+        b.addEventListener("click", () => roomJumpTo(".room-confirm"));
+        actions.appendChild(b);
+      }
+      if (artifact) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "rrc-btn";
+        b.textContent = wavegT("roomRunArtifact");
+        b.addEventListener("click", () => roomJumpTo(".rr-artifact-card"));
+        actions.appendChild(b);
+      }
+      if (actions.children.length) card.appendChild(actions);
+      return card;
+    }
+
     async function renderRoomTranscript(roomId) {
       clearRoomWorking();
       const box = roomThreadEl();
@@ -7828,6 +7923,11 @@
         else if (kind === "system") renderRoomSystem(e); // GP-148：建房回执
         else renderRoomUser(e); // kind:"user" 与旧式无 kind rows 同为「用户行」
       }
+      /* 本轮团队卡：成员、跑到哪、最新产物、待拍板，四个东西挂在同一张
+         粘性卡上。它们本来就在聊天里，只是被 60 条长回复冲到了 1.5 万像素
+         之外；这张卡只负责让用户不用手动翻。 */
+      const runCard = roomRunCard(entries, artifacts, lastArtifactIdx);
+      if (runCard) box.insertBefore(runCard, note.nextSibling);
       return entries;
     }
     async function readRoomTranscript(roomId) {
@@ -19112,6 +19212,12 @@
         roomEmpty: "还没有群组。",
         roomListReadFail: "群组列表暂时读不到（存储不可读）—— 这不是没有群，恢复后列表仍在。",
         roomMembers: "位成员",
+        roomRunKicker: "本轮团队",
+        roomRunHops: "已回 {n} 棒",
+        roomRunPending: "{n} 件待拍板",
+        roomRunReview: "去拍板",
+        roomRunArtifact: "看最新成稿",
+
         roomRenameHint: "双击改名（Enter 保存，Esc 取消）",
         roomExit: "退出群聊",
         roomInfo: "群资料",
@@ -20896,6 +21002,12 @@
         roomEmpty: "還沒有群組。",
         roomListReadFail: "群組清單暫時讀不到（儲存不可讀）—— 這不是沒有群，恢復後清單仍在。",
         roomMembers: "位成員",
+        roomRunKicker: "本輪團隊",
+        roomRunHops: "已回 {n} 棒",
+        roomRunPending: "{n} 件待拍板",
+        roomRunReview: "去拍板",
+        roomRunArtifact: "看最新成稿",
+
         roomRenameHint: "雙擊改名（Enter 儲存，Esc 取消）",
         roomExit: "退出群聊",
         roomInfo: "群資料",
@@ -22676,6 +22788,12 @@
         roomEmpty: "No groups yet.",
         roomListReadFail: "Group list is unreadable right now (store unavailable) — these groups are not gone; the list returns when it recovers.",
         roomMembers: "members",
+        roomRunKicker: "This round",
+        roomRunHops: "{n} hops done",
+        roomRunPending: "{n} awaiting you",
+        roomRunReview: "Review now",
+        roomRunArtifact: "Latest artifact",
+
         roomRenameHint: "double-click to rename (Enter saves, Esc cancels)",
         roomExit: "Leave group",
         roomInfo: "Group info",
