@@ -220,6 +220,7 @@ const agentActivity = require("../shared/agent_activity");
 const agentState = require("../shared/agent_state");
 const agentWorkspace = require("../shared/agent_workspace");
 const artifactGraph = require("../shared/artifact_graph");
+const pluginManifest = require("../shared/plugin_manifest");
 const { resolveMachineId } = require("../shared/machine_identity");
 // KP-04 回合计时：唯一 schema/派生来自 hosts/shared/turn_latency.js；这里只负责
 // 「何时取时间戳」，公式绝不在此重算（与 measure 脚本、验收门同一份模块）。
@@ -3516,6 +3517,23 @@ ipcMain.handle("bitbot:artifacts", async (_e, payload) => {
 ipcMain.handle("bitbot:artifacts:reviewByBot", async (_e, payload) => {
   try {
     return await surface.reviewArtifactByBot(payload || {}, { runResponderTurn: runRoomResponderTurn });
+  } catch (err) {
+    return { ok: false, error: String((err && err.message) || err) };
+  }
+});
+
+/* Plugin manifest v1：安装只复制、启用要授权、卸载可回退。 */
+ipcMain.handle("bitbot:plugins", async (_e, payload) => {
+  try {
+    const p = payload || {};
+    const op = String(p.op || "list");
+    if (op === "list") return pluginManifest.listPlugins(DATA_ROOT);
+    if (op === "install") return pluginManifest.installPlugin(DATA_ROOT, p.source_dir, { force: p.force === true });
+    if (op === "grant") return pluginManifest.grantPermissions(DATA_ROOT, p.id, p.permissions || []);
+    if (op === "enable") return pluginManifest.setEnabled(DATA_ROOT, p.id, true);
+    if (op === "disable") return pluginManifest.setEnabled(DATA_ROOT, p.id, false);
+    if (op === "uninstall") return pluginManifest.uninstallPlugin(DATA_ROOT, p.id);
+    return { ok: false, error: "unknown_plugin_op", op };
   } catch (err) {
     return { ok: false, error: String((err && err.message) || err) };
   }

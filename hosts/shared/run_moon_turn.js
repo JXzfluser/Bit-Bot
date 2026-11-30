@@ -418,6 +418,10 @@ function createTurnRunner(repoRoot, opts = {}) {
     }
     const productWire = createProductSession(ffi, {
       botId: ctx.botId,
+      dataRoot: String(ffi && ffi.DATA_ROOT || ""),
+      roomId: String(ctx.roomId || ""),
+      taskSig: String(ctx.taskSig || ""),
+      workspaceId: String(ctx.workspaceId || ""),
       // B-5: 上下文按机器分槽 —— 机器身份由 Host 提供,内核不参与。
       machineId: String(ctx.machineId || ""),
       // K-2/C-3: the device this turn came from decides how much the model

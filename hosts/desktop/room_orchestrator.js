@@ -1236,7 +1236,13 @@ function looksLikeNarration(text) {
 /* 团队目录名清洗：实现下沉到 hosts/shared/host_ffi.js（唯一一份）。
    批次 10 起 Host 侧（prepareResearchMaterials）也要用同一个名字落材料目录
    ⇒ 两份实现必然漂移，这里改成复用底层那份。 */
-const { sanitizeTeamDir } = require("../shared/team_paths.js");
+let sanitizeTeamDir;
+try {
+  ({ sanitizeTeamDir } = require("../shared/team_paths.js"));
+} catch (_) {
+  // Box 平铺包：shared/ 与 room_orchestrator.js 同目录。
+  ({ sanitizeTeamDir } = require("./shared/team_paths.js"));
+}
 
 /**
  * 交付契约的目标路径解析（唯一一份）。

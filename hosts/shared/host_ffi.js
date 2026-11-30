@@ -15,6 +15,7 @@ const { promisify } = require("util");
 const agentLoopFfi = require("./agent_loop_stream_stub");
 const { createProductSession } = require("./agent_loop_product_wire");
 const p0 = require("./p0_security");
+const llmBudget = require("./llm_budget");
 const { createRoomRuntime } = require("./room_runtime");
 const { dispatchRoomTurn } = require("./room_dispatch");
 const effectKinds = require("./effect_kinds");
@@ -7139,6 +7140,27 @@ function createHostFfi(repoRoot, opts = {}) {
        调用模型太多次 ⇒ 停下这一棒。实测案例：真网上一个成员一棒里
        web_fetch 调了 111 次 ⇒ 单棒跑满 900 秒 ⇒ 整轮撞闸、零产物。
        只限群回合（roomContext 带 room_id 时）。 */
+    /* R4 预算硬停：在真正发出 HTTP 前看本轮/今天的账。
+       超了就返回 budget_exceeded；不回滚已花的钱，也不假装模型答复了。 */
+    const budgetTurnId = String((llmOpts && llmOpts.turnId) || "").trim();
+    const budget = llmBudget.checkBudget(DATA_ROOT, { turnId: budgetTurnId });
+    if (!budget.ok) {
+      return {
+        kind: "llm_chat",
+        ok: false,
+        command: String(command || ""),
+        stdout: "",
+        stderr: budget.message,
+        error: budget.message,
+        error_code: "llm_budget_exceeded",
+        error_hint: { code: "llm_budget_exceeded", message: budget.message, scope: budget.scope, kind: budget.kind, used: budget.used, limit: budget.limit },
+        provider_id: cfg.provider_id,
+        model: cfg.model,
+        turn_id: budgetTurnId || null,
+        pretend_completion: false,
+        localbrain: false,
+      };
+    }
     const guardRoom = (llmOpts && llmOpts.roomContext && llmOpts.roomContext.room_id) || "";
     if (guardRoom) {
       const gk = guardRoom + "|" + String((llmOpts && llmOpts.botId) || "");
@@ -7561,6 +7583,7 @@ function createHostFfi(repoRoot, opts = {}) {
         attempted: false,
         authorization: "Bearer [redacted]",
       },
+      turn_id: String((llmOpts && llmOpts.turnId) || "").trim() || null,
       at,
     };
     writeScrubbedJson(artifactPath, artifact);

@@ -7303,6 +7303,57 @@
                 : "roomReviewPending"
           ));
         row.appendChild(meta);
+        /* 评审不是装饰：用户点一下就让群里另一个 Bot 真读当前版本，
+           它给的 blocking 决定这张卡能不能算“已通过”。 */
+        if (e.artifact.review !== "approved") {
+          const reviewBtn = document.createElement("button");
+          reviewBtn.type = "button";
+          reviewBtn.className = "rr-deliverable-open";
+          reviewBtn.textContent = wavegT("roomArtifactReviewAction");
+          reviewBtn.addEventListener("click", async () => {
+            if (reviewBtn.disabled) return;
+            const members = (composerRoom && Array.isArray(composerRoom.members)) ? composerRoom.members : [];
+            const owner = String(e.artifact.owner_bot || "");
+            const pick = members.find((m) => {
+              const id = String((m && (m.id || m.bot_id)) || "");
+              return id && id !== owner && id !== "room";
+            });
+            const reviewer = pick ? String(pick.id || pick.bot_id) : "";
+            if (!reviewer) {
+              addMsg("assistant", wavegT("roomArtifactReviewNoReviewer"));
+              return;
+            }
+            reviewBtn.disabled = true;
+            const oldText = reviewBtn.textContent;
+            reviewBtn.textContent = wavegT("roomArtifactReviewWorking");
+            try {
+              const res = await window.bitbot.artifacts.reviewByBot({
+                room_id: String(e.room_id || (composerRoom && composerRoom.id) || ""),
+                artifact_id: String(e.artifact.id),
+                reviewer_bot_id: reviewer,
+              });
+              if (!res || !res.ok) {
+                addMsg("assistant", wavegT("roomArtifactReviewFailed") + " · " + roomOpFailReason(res && res.error));
+                reviewBtn.disabled = false;
+                reviewBtn.textContent = oldText;
+                return;
+              }
+              const state = String((res.artifact && res.artifact.review && res.artifact.review.state) || "blocked");
+              meta.textContent = String(wavegT("roomArtifactVersion")).replace("{v}", String(e.artifact.version || 1))
+                + " · " + String(wavegT("roomArtifactReview")).replace("{state}", wavegT(
+                  state === "approved" ? "roomReviewApproved"
+                    : state === "blocked" ? "roomReviewBlocked" : "roomReviewPending"
+                ));
+              meta.classList.toggle("rr-artifact-blocked", state === "blocked");
+              reviewBtn.remove();
+            } catch (err) {
+              addMsg("assistant", wavegT("roomArtifactReviewFailed") + " · " + roomOpFailReason(err && err.message));
+              reviewBtn.disabled = false;
+              reviewBtn.textContent = oldText;
+            }
+          });
+          row.appendChild(reviewBtn);
+        }
         body.appendChild(row);
       }
       /* 重跑是显式意图：同一个 task_sig、同一个任务，再跑一遍。
@@ -18339,6 +18390,10 @@
         roomReviewPending: "待评审",
         roomReviewBlocked: "有阻塞",
         roomReviewApproved: "已通过",
+        roomArtifactReviewAction: "评审",
+        roomArtifactReviewWorking: "评审中…",
+        roomArtifactReviewFailed: "评审失败",
+        roomArtifactReviewNoReviewer: "这个群里没有可用的评审成员。",
         roomRerunWorking: "正在重新执行…",
         roomRerunFailed: "重新执行失败",
         roomTranscriptReadFail: "群聊记录暂时读不到（存储不可读）—— 这不代表群里没有消息，恢复后历史仍在。",
@@ -20002,6 +20057,10 @@
         roomReviewPending: "待評審",
         roomReviewBlocked: "有阻塞",
         roomReviewApproved: "已通過",
+        roomArtifactReviewAction: "評審",
+        roomArtifactReviewWorking: "評審中…",
+        roomArtifactReviewFailed: "評審失敗",
+        roomArtifactReviewNoReviewer: "這個群裡沒有可用的評審成員。",
         roomRerunWorking: "正在重新執行…",
         roomRerunFailed: "重新執行失敗",
         roomTranscriptReadFail: "群聊記錄暫時讀不到（儲存不可讀）—— 這不代表群裡沒有訊息，恢復後歷史仍在。",
@@ -21661,6 +21720,10 @@
         roomReviewPending: "pending",
         roomReviewBlocked: "blocked",
         roomReviewApproved: "approved",
+        roomArtifactReviewAction: "Review",
+        roomArtifactReviewWorking: "Reviewing…",
+        roomArtifactReviewFailed: "Review failed",
+        roomArtifactReviewNoReviewer: "No reviewer is available in this group.",
         roomRerunWorking: "Running again…",
         roomRerunFailed: "Run again failed",
         roomTranscriptReadFail: "Room history is unreadable right now (store unavailable) — that does not mean the room is empty; the messages come back when it recovers.",

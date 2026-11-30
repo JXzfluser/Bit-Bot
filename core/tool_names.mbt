@@ -47,6 +47,10 @@ pub fn tool_alias_rows() -> Array[String] {
     "create_teammate|createTeammate|CreateTeammate", "create_routine|createRoutine|CreateRoutine",
     "web_search|webSearch|WebSearch|search_web", "web_fetch|webFetch|WebFetch|open_url|openUrl",
     "send_mail|sendMail|SendMail|mail_send", "create_room|createRoom|CreateRoom|create_group|createGroup",
+    "fs_list|list_workspace_files|listWorkspaceFiles", "fs_write|write_workspace_file|writeWorkspaceFile",
+    "apply_patch|patch_workspace|patchWorkspace", "git_init|init_workspace_repo|initWorkspaceRepo",
+    "git_status|workspace_git_status|workspaceGitStatus", "git_diff|workspace_git_diff|workspaceGitDiff",
+    "run_test|workspace_run_test|workspaceRunTest", "code_task|coding_task|codingTask",
   ]
 }
 

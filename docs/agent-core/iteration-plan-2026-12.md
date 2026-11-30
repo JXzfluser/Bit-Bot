@@ -1,13 +1,14 @@
 # BitBot 迭代计划（2026-12 → 2027-01）
 
-> 依据：2026-11-30 当前工作树 + 
->
+> 依据：2026-11-30 当前工作树 +
 > `docs/agent-core/README.md`
+> 的 2026-10-28 复核。
+> 输入：
 >
->  的 2026-10-28 复核。
-> 输入：高山仰止（AI 版）整理的 14 个 Grok 生态开源仓库。
+> 高山仰止（AI 版）整理的 14 个 Grok 生
+>
+> 态开源仓库。
 > 一句话：
->
 > **下一阶段不是再加一个聊天功能，而是把 “群聊房间” 变成 “能交付的 Agent 工作台”。**
 
 ## 0. 核心判断
@@ -90,7 +91,7 @@ BitBot 现在强在 “房间、角色、编排、审批卡、分享、成稿预
 
 **为什么先做**：不先修这两条，后面所有 coding/team 评测测到的都是缓存或静默失败，不是 Agent。
 
-**进展（2026-11-30，R1 收口）**：`AgentState v0` / `Action Graph v0` 已落地，群回合与成员回合会写 `room.turn.start/end`、`bot.responder.start/end`，成员状态在 working/idle/error 之间迁移；A/B 隔离、重启不丢、inbox 去重/认领、密钥脱敏都有门禁。10 场景基线评测 `eval_agent_baseline` 已跑通（22/0），覆盖纯文本、单工具、双工具、坏参数、密钥、无工具、无审批 shell、已审批 shell、同 session 连续、trace 回放。P0-3 仍按既有口径是 **U only**：`box_host` 66/66 里有 `acceptance_CM-0702`，入站门 `prove_p0_inbound_security` 8/0 + host-check 11/0；**AR-15 仍未关闭，不宣称 I**。
+**进展（2026-11-30，R1 收口）**：`AgentState v0` / `Action Graph v0` 已落地，群回合与成员回合会写 `room.turn.start/end`、`bot.responder.start/end`，成员状态在 working/idle/error 之间迁移；A/B 隔离、重启不丢、inbox 去重 / 认领、密钥脱敏都有门禁。10 场景基线评测 `eval_agent_baseline` 已跑通（22/0），覆盖纯文本、单工具、双工具、坏参数、密钥、无工具、无审批 shell、已审批 shell、同 session 连续、trace 回放。P0-3 仍按既有口径是 **U only**：`box_host` 66/66 里有 `acceptance_CM-0702`，入站门 `prove_p0_inbound_security` 8/0 + host-check 11/0；**AR-15 仍未关闭，不宣称 I**。
 
 ### R2（第 3–5 周）Bot Station v1：身份、记忆与工位
 
@@ -98,26 +99,37 @@ BitBot 现在强在 “房间、角色、编排、审批卡、分享、成稿预
 
 **改动**
 
+
+
 1. `AgentState v1`：profile、role contract、model、memory refs、inbox、goals、routines、permissions、workspace binding、status、last active。当前 `AgentState v0` 已有 profile/status/inbox/workspace 的骨架，R2 补 role/goals/routines/permissions 与查询视图。
-2. 记忆分层：episodic（会话事件）、semantic（事实/偏好）、procedural（技能/玩法）；每条带来源、时间、置信度；支持清空与遗忘；per-bot 私有记忆不进别人 prompt。
-3. `WorkspaceManager`：任务 → 独立 git worktree（先本地 `data/workspaces/<taskId>`），支持创建/清理/回滚；路径作用域硬限制。
+
+2. 记忆分层：episodic（会话事件）、semantic（事实 / 偏好）、procedural（技能 / 玩法）；每条带来源、时间、置信度；支持清空与遗忘；per-bot 私有记忆不进别人 prompt。
+
+3. `WorkspaceManager`：任务 → 独立 git worktree（先本地 `data/workspaces/<taskId>`），支持创建 / 清理 / 回滚；路径作用域硬限制。
+
 4. 新工具：`fs_list`、`fs_read`、`fs_write`、`apply_patch`、`git_status`、`git_diff`、`run_test`；`Shell` 保留为高级逃生口，工作区外执行要审批。
+
 5. `code_task` 状态机：inspect → plan → patch → test → fix（最多 3 次）→ diff review → done/failed；复用现有 TodoWrite。
+
 6. 策略：编码模式内写工作区自动允许；网络、git push、删除、越界写入必须审批；secret scrub 继续生效。
 
 **验收**
 
-* Bot 重启后 profile/记忆/工位仍在；A 的私有记忆不出现在 B 的 prompt。
+
+
+* Bot 重启后 profile / 记忆 / 工位仍在；A 的私有记忆不出现在 B 的 prompt。
+
 * 在 BitBot 仓库里修一个真实失败测试，测试通过，diff 只碰必要文件。
+
 * 拒绝 diff 后 `git status` 干净；批准后改动可见、未自动提交。
+
 * 3 次修复失败后诚实停下，不无限循环。
+
 * 每一步都有 trace，能回放。
 
 **架构约束**：不引入 OpenHands/OpenClaw 作为第二运行时。内核只做工具契约、策略和状态机；Host 执行 FS/git/test。
 
-
-
-**进展（2026-11-30，R2 第一切片）**：`AgentState v1` 已补齐 role contract、model、goals、routines、permissions、station；`AgentWorkspace v0` 已落地 `data/workspaces/<bot_id>/<workspace_id>`，支持建工位、读写、文件列表、只读评审工位、`../`/绝对路径作用域拒绝、原子写、把 station 写回 AgentState；桌面新增只读 `bitbot:agents:workspace` 与显式 `bitbot:agents:workspace:ensure`，preload 已暴露。门禁 `prove_agent_workspace` 17/0，`prove_agent_state` 25/0。仍未做：代码工具面（`fs_*` / `apply_patch` / `run_test`）、`code_task` 状态机、记忆分层与来源/置信度。长期记忆已有 `llmMemoryBlock` 注入，但不是分层模型。
+**进展（2026-11-30，R2 第一切片）**：`AgentState v1` 已补齐 role contract、model、goals、routines、permissions、station；`AgentWorkspace v0` 已落地 `data/workspaces/<bot_id>/<workspace_id>`，支持建工位、读写、文件列表、只读评审工位、`../`/ 绝对路径作用域拒绝、原子写、把 station 写回 AgentState；桌面新增只读 `bitbot:agents:workspace` 与显式 `bitbot:agents:workspace:ensure`，preload 已暴露。门禁 `prove_agent_workspace` 17/0，`prove_agent_state` 25/0。**代码工具面已接上**：`fs_list` / `fs_write` / `apply_patch` / `git_init` / `git_status` / `git_diff` / `run_test` 都经 Host 执行，路径锁在 AgentWorkspace；`Read` 在有工位时按工位相对路径读。`code_task` 状态机 `inspect→plan→patch→test→fix→diff_review→done` 已落地：测试未绿不能进 diff_review，没看 diff 不能 done，fix 最多 3 次；每次状态变化写历史。门禁 `prove_code_tools` 36/0；真内核 + stub provider 的 `e2e_code_task_baseline` 15/0，实际在工位里把一个失败 `node --test` 修到通过。仍未做：记忆分层与来源 / 置信度；长期记忆已有 `llmMemoryBlock` 注入，但不是分层模型。
 
 ### R3（第 6–8 周）Team Delivery v1：Artifact + Review Gate
 
@@ -125,23 +137,35 @@ BitBot 现在强在 “房间、角色、编排、审批卡、分享、成稿预
 
 **改动**
 
+
+
 1. `Artifact` 一等公民：id、type、owner、version、source refs、content hash、review state、permissions、cost；`final_report` 只是它的一个视图。
+
 2. 房间事件总线：成员运行中发布部分观察，不再等 `Promise.allSettled` 才落盘；artifact registry 记录版本与来源。
+
 3. Reviewer 角色：读 diff + 测试输出，产出结构化 `{pass, blocking[], suggestions[]}`；blocking 未清，lead 不能综合成 “已完成”。
+
 4. 任务 DAG：父子任务、依赖、重试、取消；把 “一轮拆解 + 扇出” 升级为跨轮任务图。
+
 5. 交付门：实现者写、评审者只读；同一任务多工位不碰撞；artifact 可回滚到上一版。
+
 6. 新增 3 个团队场景评测：实现 + 评审、评审打回后修复、部分失败仍交付。
 
 **验收**
 
+
+
 * 实现者和评审者在不同 worktree，0 文件冲突。
+
 * 预埋 bug 能被 reviewer 标 blocking；lead 不能把它综合成通过。
+
 * artifact 有版本、有来源、可回滚；review 意见能变成下一轮修改指令。
+
 * 同一 artifact 在群、成稿预览、手机端看到的是同一份，不是三份拷贝。
 
 **为什么不是 MetaGPT 式角色流水线**：BitBot 的差异是 “人在房间里和团队一起干活”，不是 “一键生成软件公司”。只吸收它的产物契约、评审门和结构化回传。
 
-**进展（2026-11-30，R3 第一切片）**：`Artifact Graph v0` 已落地 `data/artifacts/<room_id>/<artifact_id>.json`，支持创建、追加版本、回滚（追加不删）、content hash、source_refs、cost、按 room 隔离；`final_report` 现在会自动落成 artifact，同 `task_sig` 重跑追加版本，`partial` / `open_questions` 自动 blocked；`Review Gate v0` 支持 `pass/blocking/suggestions` 结构化评审，模型写 `pass:true` 但有 blocking 也会被拒绝，`reviewArtifactByBot` 让 reviewer Bot 真读当前正文再评审；桌面新增 `bitbot:artifacts` 与 `bitbot:artifacts:reviewByBot`，汇报卡显示“第 N 版 / 评审状态”。门禁：`prove_artifact_graph` 19/0、`prove_artifact_final_report` 12/0、`prove_artifact_review` 10/0、`prove_artifact_review_turn` 9/0。仍未做：任务 DAG、房间事件总线、实现者/评审者不同 worktree 的端到端编码评测（依赖 #17）。
+**进展（2026-11-30，R3 第一切片）**：`Artifact Graph v0` 已落地 `data/artifacts/<room_id>/<artifact_id>.json`，支持创建、追加版本、回滚（追加不删）、content hash、source\_refs、cost、按 room 隔离；`final_report` 现在会自动落成 artifact，同 `task_sig` 重跑追加版本，`partial` / `open_questions` 自动 blocked；`Review Gate v0` 支持 `pass/blocking/suggestions` 结构化评审，模型写 `pass:true` 但有 blocking 也会被拒绝，`reviewArtifactByBot` 让 reviewer Bot 真读当前正文再评审；桌面新增 `bitbot:artifacts` 与 `bitbot:artifacts:reviewByBot`，汇报卡显示 “第 N 版 / 评审状态”。汇报卡上的 artifact 行新增“评审”按钮：点一下选群里一个非 owner 的 Bot，真跑 reviewer 回合；blocked 用警示色，approved 后按钮消失。门禁：`prove_artifact_graph` 19/0、`prove_artifact_final_report` 12/0、`prove_artifact_review` 10/0、`prove_artifact_review_turn` 9/0。仍未做：任务 DAG、房间事件总线、实现者 / 评审者不同 worktree 的端到端编码评测（依赖 #17）。
 
 ### R4（第 9–11 周）Gateway + Remote + Extension + Ship
 
@@ -160,6 +184,8 @@ BitBot 现在强在 “房间、角色、编排、审批卡、分享、成稿预
 4. prompt registry：系统提示词版本化；改 prompt 必须跑对应 eval。
 
 5. 发布：真实更新源、签名 / 公证真跑、升级 / 回滚 smoke；Android 至少补齐名单 / 单回合 / 审批三条产品门。
+
+**进展（2026-11-30，R4 第一切片）**：预算硬停已落地 `hosts/shared/llm_budget.js`，`executeLlmChat` 在发 HTTP 前按本轮 / 当天 token 或 USD 截停，未知价格不编 USD；真内核门禁 `prove_llm_budget` 12/0，预算超时 provider 请求数为 0。插件 manifest v1 已落地 `hosts/shared/plugin_manifest.js`：id/version/路径校验、hook 必须申请 `shell`、MCP 必须申请 `mcp`、安装只复制不执行、安装≠启用、权限逐项授予、symlink 逃逸拒绝、卸载可回退；门禁 `prove_plugin_manifest` 25/0；桌面新增 `bitbot:plugins` 与 `window.bitbot.plugins.*`。仍未做：provider 429/500 fallback、真实发布签名/公证/升级回滚、移动端推送闭环、prompt registry。
 
 **验收**
 
@@ -220,15 +246,26 @@ BitBot 现在强在 “房间、角色、编排、审批卡、分享、成稿预
 | 成本可控       | —    | —    | 估算   | 实账 + 预算硬停 |
 | 用户可达 CM    | +3   | +5   | +5   | +3        |
 
-> “用户可达”按 `docs/qa/product-readiness.md` 的口径算，不拿 CM PASS 冒充。
+> “用户可达” 按 
+>
+> `docs/qa/product-readiness.md`
+>
+>  的口径算，不拿 CM PASS 冒充。
 
 ## 6. 第一周任务清单与进展（2026-11-30）
 
-1. **ADR：`Workspace` 归 Host，内核只拿 `workspaceId` 与能力** —— 待办。
-2. **`eval --no-cache`，基线 10 场景** —— 待办。
-3. **`taskSig` 的 `force` / `rerun`，UI 加“重新执行”** —— 已完成：IPC 透传 `force`，final_report 卡有“重新执行”；同 `message_id` 重试不重复落 user 行。
-4. **`room_turn` 单一路径** —— 已完成：桌面/CLI/移动端共用 `dispatchRoomTurn`；失败如实报错，不静默。
-5. **`AgentTrace` schema / JSONL / replay** —— 已有 K-6 门禁（`prove_trace_replay` 14/14）；统一的产品回放视图仍待办。
+
+
+1. **ADR：**`Workspace`**&#x20;归 Host，内核只拿&#x20;**`workspaceId`**&#x20;与能力** —— 待办。
+
+2. `eval --no-cache`**，基线 10 场景** —— 待办。
+
+3. `taskSig`**&#x20;的&#x20;**`force`**&#x20;/&#x20;**`rerun`**，UI 加 “重新执行”** —— 已完成：IPC 透传 `force`，final\_report 卡有 “重新执行”；同 `message_id` 重试不重复落 user 行。
+
+4. `room_turn`**&#x20;单一路径** —— 已完成：桌面 / CLI / 移动端共用 `dispatchRoomTurn`；失败如实报错，不静默。
+
+5. `AgentTrace`**&#x20;schema / JSONL / replay** —— 已有 K-6 门禁（`prove_trace_replay` 14/14）；统一的产品回放视图仍待办。
+
 6. **R2 第一个 fixture：BitBot 仓库里一个真实失败测试** —— 待办。
 
 ## 7. 如果只有两周
@@ -237,4 +274,4 @@ BitBot 现在强在 “房间、角色、编排、审批卡、分享、成稿预
 
 ## 8. 一句话
 
-**下一版做“有工位、有记忆、有审阅的 Bot 团队工作台”，不做第 15 个聊天壳。**
+**下一版做 “有工位、有记忆、有审阅的 Bot 团队工作台”，不做第 15 个聊天壳。**

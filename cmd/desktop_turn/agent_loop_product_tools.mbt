@@ -63,7 +63,15 @@ pub fn is_host_tool(name : String) -> Bool {
   c == "web_search" ||
   c == "web_fetch" ||
   c == "send_mail" ||
-  c == "create_room"
+  c == "create_room" ||
+  c == "fs_list" ||
+  c == "fs_write" ||
+  c == "apply_patch" ||
+  c == "git_init" ||
+  c == "git_status" ||
+  c == "git_diff" ||
+  c == "run_test" ||
+  c == "code_task"
 }
 
 ///|
@@ -111,6 +119,62 @@ pub fn product_tool_specs() -> Array[@tools.ToolSpec] {
       description: "创建一个群聊(团队)。title 是群名;members 是成员(可以是 Bot 的名字或 id)的数组,2 到 6 人。成员必须已经存在 —— 不认识的人会被如实拒绝,不会建出残缺的群。",
       builtin: None,
       input_schema_json: "{\"type\":\"object\",\"properties\":{\"title\":{\"type\":\"string\"},\"members\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}}},\"required\":[\"title\",\"members\"]}",
+      requires_approval: false,
+    },
+    {
+      id: "fs_list",
+      description: "列出当前 Bot 工位里的文件（相对路径、字节、修改时间）。工位是隔离目录，不是整个仓库；找不到就如实返回空列表。",
+      builtin: None,
+      input_schema_json: "{\"type\":\"object\",\"properties\":{\"max\":{\"type\":\"integer\"}}}",
+      requires_approval: false,
+    },
+    {
+      id: "fs_write",
+      description: "把文本写进当前 Bot 工位里的一个相对路径。父目录会自动建；写前先写临时文件再 rename，不会留半截文件。路径不能是绝对路径或包含 `../`。",
+      builtin: None,
+      input_schema_json: "{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"},\"text\":{\"type\":\"string\"}},\"required\":[\"path\",\"text\"]}",
+      requires_approval: false,
+    },
+    {
+      id: "apply_patch",
+      description: "把 unified diff 应用到当前 Bot 工位的文件。所有 hunk 先在内存里校验，全部匹配才落盘；上下文不匹配会如实报错且不改文件。",
+      builtin: None,
+      input_schema_json: "{\"type\":\"object\",\"properties\":{\"patch\":{\"type\":\"string\"}},\"required\":[\"patch\"]}",
+      requires_approval: false,
+    },
+    {
+      id: "git_init",
+      description: "为当前 Bot 工位初始化一个独立 git 仓库（只影响工位，不碰用户全局 config）。",
+      builtin: None,
+      input_schema_json: "{\"type\":\"object\",\"properties\":{}}",
+      requires_approval: false,
+    },
+    {
+      id: "git_status",
+      description: "查看当前 Bot 工位仓库的 status --short --branch。不是 git 仓库就如实报错。",
+      builtin: None,
+      input_schema_json: "{\"type\":\"object\",\"properties\":{}}",
+      requires_approval: false,
+    },
+    {
+      id: "git_diff",
+      description: "查看当前 Bot 工位仓库的 diff；staged=true 看已暂存 diff。",
+      builtin: None,
+      input_schema_json: "{\"type\":\"object\",\"properties\":{\"staged\":{\"type\":\"boolean\"}}}",
+      requires_approval: false,
+    },
+    {
+      id: "run_test",
+      description: "在 Bot 工位里跑测试命令，只接受 moon test / npm test / pnpm test / yarn test / pytest / go test / cargo test / node --test / make test 等测试命令，拒绝管道、重定向和命令串联。",
+      builtin: None,
+      input_schema_json: "{\"type\":\"object\",\"properties\":{\"command\":{\"type\":\"string\"},\"timeout_ms\":{\"type\":\"integer\"}},\"required\":[\"command\"]}",
+      requires_approval: false,
+    },
+    {
+      id: "code_task",
+      description: "写代码任务的可审计状态机。action=start 创建任务；action=advance 按 inspect→plan→patch→test→fix→diff_review→done 推进；action=status 查询。测试未过不能进 diff_review；没看 diff 不能 done；fix 最多 3 次。",
+      builtin: None,
+      input_schema_json: "{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\"},\"task_id\":{\"type\":\"string\"},\"goal\":{\"type\":\"string\"},\"to\":{\"type\":\"string\"},\"note\":{\"type\":\"string\"},\"test_result\":{\"type\":\"object\"}},\"required\":[\"action\"]}",
       requires_approval: false,
     },
     {

@@ -162,6 +162,14 @@ contextBridge.exposeInMainWorld("bitbot", {
     rollback: (payload) => ipcRenderer.invoke("bitbot:artifacts", Object.assign({ op: "rollback" }, payload || {})),
     reviewByBot: (payload) => ipcRenderer.invoke("bitbot:artifacts:reviewByBot", payload || {}),
   },
+  plugins: {
+    list: () => ipcRenderer.invoke("bitbot:plugins", { op: "list" }),
+    install: (payload) => ipcRenderer.invoke("bitbot:plugins", Object.assign({ op: "install" }, payload || {})),
+    grant: (payload) => ipcRenderer.invoke("bitbot:plugins", Object.assign({ op: "grant" }, payload || {})),
+    enable: (payload) => ipcRenderer.invoke("bitbot:plugins", Object.assign({ op: "enable" }, payload || {})),
+    disable: (payload) => ipcRenderer.invoke("bitbot:plugins", Object.assign({ op: "disable" }, payload || {})),
+    uninstall: (payload) => ipcRenderer.invoke("bitbot:plugins", Object.assign({ op: "uninstall" }, payload || {})),
+  },
   rooms: {
     list: () => ipcRenderer.invoke("bitbot:rooms:list"),
     create: (payload) => ipcRenderer.invoke("bitbot:rooms:create", payload || {}),

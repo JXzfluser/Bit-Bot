@@ -5,6 +5,9 @@ const path = require("path");
 const { canonicalAction } = require("./host_approval_gate");
 const { buildToolPolicy } = require("./tool_policy");
 const { DEFAULTS } = require("./machine_identity");
+const codeTools = require("./code_tools");
+const codeTask = require("./code_task");
+const agentWorkspace = require("./agent_workspace");
 
 /* GP-96/97 §5.7 进度：AgentLoop 时代的回合不再走「一次批量 effects」，于是
    executeHostEffects 里那个进度发射器**一次都没被喂到** —— 桌面 UI 的 #turn-progress
@@ -214,6 +217,14 @@ const TOOL_NAME_ALIAS_ROWS = [
   "web_fetch|webFetch|WebFetch|open_url|openUrl",
   "send_mail|sendMail|SendMail|mail_send",
   "create_room|createRoom|CreateRoom|create_group|createGroup",
+  "fs_list|list_workspace_files|listWorkspaceFiles",
+  "fs_write|write_workspace_file|writeWorkspaceFile",
+  "apply_patch|patch_workspace|patchWorkspace",
+  "git_init|init_workspace_repo|initWorkspaceRepo",
+  "git_status|workspace_git_status|workspaceGitStatus",
+  "git_diff|workspace_git_diff|workspaceGitDiff",
+  "run_test|workspace_run_test|workspaceRunTest",
+  "code_task|coding_task|codingTask",
 ];
 
 function canonProductTool(name) {
@@ -224,6 +235,98 @@ function canonProductTool(name) {
     if (parts.indexOf(n) > 0) return parts[0];
   }
   return n;
+}
+
+function codeWorkspace(state, opts) {
+  return codeTools.resolveWorkspace(state.ffi, state, opts || {});
+}
+
+function codeResult(obj) {
+  return { output: JSON.stringify(obj) };
+}
+
+/**
+ * Code tools: the model's hands are scoped to its AgentWorkspace, never the
+ * repo root and never an absolute path from the model.
+ */
+async function execCodeTool(name, args, state) {
+  const tool = canonProductTool(name);
+  if (tool === "fs_list") {
+    const ws = codeWorkspace(state);
+    if (!ws.ok) return codeResult(ws);
+    const listed = codeTools.listFiles(ws, { max: Math.min(400, Number(args.max || 200) || 200) });
+    return codeResult(Object.assign({ workspace_id: ws.workspaceId }, listed));
+  }
+  if (tool === "Read" && args && args._workspace === true) {
+    const ws = codeWorkspace(state, { create: false });
+    if (!ws.ok) return { output: "read: " + ws.error };
+    const r = codeTools.readFile(ws, String(args.path || ""));
+    return { output: r.ok ? r.text : "read: " + r.error };
+  }
+  if (tool === "fs_write") {
+    const ws = codeWorkspace(state);
+    if (!ws.ok) return codeResult(ws);
+    const r = codeTools.writeFile(ws, String(args.path || ""), String(args.text == null ? "" : args.text));
+    return codeResult(Object.assign({ workspace_id: ws.workspaceId }, r));
+  }
+  if (tool === "apply_patch") {
+    const ws = codeWorkspace(state);
+    if (!ws.ok) return codeResult(ws);
+    const r = await codeTools.applyPatch(ws, String(args.patch || args.diff || ""));
+    return codeResult(Object.assign({ workspace_id: ws.workspaceId }, r));
+  }
+  if (tool === "git_init") {
+    const ws = codeWorkspace(state);
+    if (!ws.ok) return codeResult(ws);
+    return codeResult(await codeTools.gitInit(ws));
+  }
+  if (tool === "git_status") {
+    const ws = codeWorkspace(state, { create: false });
+    if (!ws.ok) return codeResult(ws);
+    return codeResult(await codeTools.gitStatus(ws));
+  }
+  if (tool === "git_diff") {
+    const ws = codeWorkspace(state, { create: false });
+    if (!ws.ok) return codeResult(ws);
+    return codeResult(await codeTools.gitDiff(ws, { staged: args.staged === true }));
+  }
+  if (tool === "run_test") {
+    const ws = codeWorkspace(state);
+    if (!ws.ok) return codeResult(ws);
+    return codeResult(await codeTools.runTest(ws, String(args.command || ""), {
+      timeout_ms: Number(args.timeout_ms || args.timeoutMs || 0) || 0,
+    }));
+  }
+  if (tool === "code_task") {
+    const dataRoot = String(state.dataRoot || (state.ffi && state.ffi.DATA_ROOT) || process.env.BITBOT_DATA_ROOT || ".");
+    const action = String(args.action || "status").trim();
+    let taskId = String(args.task_id || args.taskId || "").trim();
+    if (action === "start") {
+      const started = codeTask.startTask(dataRoot, {
+        task_id: taskId || undefined,
+        goal: args.goal,
+        bot_id: state.botId,
+        workspace_id: state.workspaceId,
+        room_id: state.roomId,
+        task_sig: state.taskSig,
+        actor: "bot",
+      });
+      return codeResult(started);
+    }
+    if (!taskId) return codeResult({ ok: false, error: "code_task needs task_id for " + action });
+    if (action === "advance") {
+      return codeResult(codeTask.advanceTask(dataRoot, taskId, {
+        to: args.to,
+        note: args.note,
+        evidence: args.evidence,
+        test_result: args.test_result || args.testResult,
+        actor: "bot",
+      }));
+    }
+    if (action === "status") return codeResult(codeTask.statusTask(dataRoot, taskId));
+    return codeResult({ ok: false, error: "unknown_code_task_action", action });
+  }
+  return null;
 }
 
 /**
@@ -493,10 +596,19 @@ async function execProductTool(req, state) {
     state.pendingShellAction = "";
     return { output: "[product-shell] " + String(args.command || "") };
   }
+  const codeHandled = await execCodeTool(name, args, state);
+  if (codeHandled) return codeHandled;
   if (name === "Read" || name === "read" || name === "fs_read") {
     const rel = String(args.path || "");
     const fixture = readFixtures()[rel];
     if (typeof fixture === "string") return { output: fixture };
+    // If this Bot already has a station, Read is station-relative: the model
+    // must not silently read the repo when the workspace file is absent.
+    const ws = codeWorkspace(state, { create: false });
+    if (ws.ok) {
+      const r = codeTools.readFile(ws, rel);
+      return { output: r.ok ? r.text : "read: " + r.error };
+    }
     return { output: readBounded(state.ffi, rel) };
   }
   if (
@@ -570,6 +682,8 @@ function createProductSession(ffi, llmOpts) {
   const chatOpts = {};
   if (opts.botId) chatOpts.botId = opts.botId;
   if (opts.roomContext) chatOpts.roomContext = opts.roomContext;
+  // R4: per-turn budget/accounting needs the turn id at the provider hop.
+  if (opts.turnId) chatOpts.turnId = String(opts.turnId);
   // GP-14：回合内第一跳就要看见被引用的原文，所以引用在 kernel 启动前解析，
   // 这里原样带给 executeLlmChat（它负责把 [quoted message <id>] 行放进请求体）。
   if (opts.replyTo) {
@@ -591,6 +705,11 @@ function createProductSession(ffi, llmOpts) {
     // GP-165: first failing llm_chat reason for this turn ("" until one fails).
     llmError: "",
     ffi,
+    botId: String((opts && opts.botId) || ""),
+    dataRoot: String((opts && opts.dataRoot) || (ffi && ffi.DATA_ROOT) || ""),
+    workspaceId: String((opts && opts.workspaceId) || ""),
+    taskSig: String((opts && opts.taskSig) || ""),
+    roomId: String((opts && opts.roomId) || ""),
     turnId: String(opts.turnId || ""),
     // §5.7 进度的两半：调用方给的监听器 + 本回合的 llm 跳计数器。
     // sessionId 只用于给进度行打标 —— 没有它，桌面渲染层会按「当前会话」误显示别人的进度。

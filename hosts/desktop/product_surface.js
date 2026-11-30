@@ -10,8 +10,18 @@ const fs = require("fs");
 const path = require("path");
 const { execFileSync } = require("child_process");
 const roomOrchestrator = require("./room_orchestrator");
-const artifactGraph = require("../shared/artifact_graph");
-const artifactReview = require("../shared/artifact_review");
+/* Dev 在 hosts/desktop/ 下用 ../shared；Box 是平铺包，shared/ 就在同目录。
+   只写 ../shared 会让打包后的 Box 找不到模块 —— 这里两种拼法都认。 */
+function loadShared(name) {
+  const candidates = ["./shared/" + name, "../shared/" + name];
+  let lastErr = null;
+  for (const spec of candidates) {
+    try { return require(spec); } catch (err) { lastErr = err; }
+  }
+  throw lastErr || new Error("shared_module_not_found: " + name);
+}
+const artifactGraph = loadShared("artifact_graph");
+const artifactReview = loadShared("artifact_review");
 const eventMirror = require("./event_mirror_ref").loadEventMirror();
 const eventReadModel = require("./event_mirror_ref").loadEventReadModel();
 
@@ -2959,7 +2969,13 @@ function createProductSurface(repoRoot, opts = {}) {
     const prompt = artifactReview.buildReviewPrompt(artifact, { extra: p.extra });
     let reply;
     try {
-      reply = await d.runResponderTurn(botId, prompt, { kind: "artifact_review", room_id: roomId, artifact_id: artifactId });
+      reply = await d.runResponderTurn(botId, prompt, {
+        kind: "artifact_review",
+        room: roomId,
+        room_id: roomId,
+        task_sig: String(artifact.task_sig || ""),
+        trace_id: "artifact-review:" + artifactId,
+      });
     } catch (err) {
       return { ok: false, error: String((err && err.message) || err) };
     }
@@ -4661,6 +4677,7 @@ function createProductSurface(repoRoot, opts = {}) {
           id: reportArtifact.artifact.artifact_id,
           version: reportArtifact.artifact.current_version,
           review: reportArtifact.artifact.review.state,
+          owner_bot: reportArtifact.artifact.owner_bot || "",
         };
       }
       appendRoomTranscript(room.id, final_report);
@@ -4793,6 +4810,7 @@ function createProductSurface(repoRoot, opts = {}) {
           id: reportArtifact.artifact.artifact_id,
           version: reportArtifact.artifact.current_version,
           review: reportArtifact.artifact.review.state,
+          owner_bot: reportArtifact.artifact.owner_bot || "",
         };
       }
       appendRoomTranscript(room.id, final_report);
@@ -5482,6 +5500,7 @@ function createProductSurface(repoRoot, opts = {}) {
           id: reportArtifact.artifact.artifact_id,
           version: reportArtifact.artifact.current_version,
           review: reportArtifact.artifact.review.state,
+          owner_bot: reportArtifact.artifact.owner_bot || "",
         };
       }
       appendRoomTranscript(room.id, final_report);
