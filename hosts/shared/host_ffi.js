@@ -17,6 +17,7 @@ const { createProductSession } = require("./agent_loop_product_wire");
 const p0 = require("./p0_security");
 const llmBudget = require("./llm_budget");
 const agentMemory = require("./agent_memory");
+const promptRegistry = require("./prompt_registry");
 const { createRoomRuntime } = require("./room_runtime");
 const { dispatchRoomTurn } = require("./room_dispatch");
 const effectKinds = require("./effect_kinds");
@@ -6683,8 +6684,10 @@ function createHostFfi(repoRoot, opts = {}) {
   }
 
   function llmSystemPrompt(botId, roomContext, skills) {
-    const base =
+    const defaultBase =
       "你是 Bit Bot，国产多端 AI 助手。回答简洁、可执行；不要冒充已执行 Host 工具。";
+    // R4 prompt registry：没有注册表就用内置基线；有则用 active 版本。
+    const base = promptRegistry.resolvePrompt(DATA_ROOT, "system_base", defaultBase);
     const persona = botPersona(botId);
     const lead = persona
       ? base + "\n你正在以专属 Bot 的身份回答。" + persona + "。请只以该身份作答，不要自称其他 Bot。"

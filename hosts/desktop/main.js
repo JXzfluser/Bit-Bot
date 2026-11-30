@@ -224,6 +224,7 @@ const pluginManifest = require("../shared/plugin_manifest");
 const taskDag = require("../shared/task_dag");
 const agentMemory = require("../shared/agent_memory");
 const llmBudget = require("../shared/llm_budget");
+const promptRegistry = require("../shared/prompt_registry");
 const { resolveMachineId } = require("../shared/machine_identity");
 // KP-04 回合计时：唯一 schema/派生来自 hosts/shared/turn_latency.js；这里只负责
 // 「何时取时间戳」，公式绝不在此重算（与 measure 脚本、验收门同一份模块）。
@@ -3520,6 +3521,22 @@ ipcMain.handle("bitbot:artifacts", async (_e, payload) => {
 ipcMain.handle("bitbot:artifacts:reviewByBot", async (_e, payload) => {
   try {
     return await surface.reviewArtifactByBot(payload || {}, { runResponderTurn: runRoomResponderTurn });
+  } catch (err) {
+    return { ok: false, error: String((err && err.message) || err) };
+  }
+});
+
+/* Prompt Registry v0：版本 / 评估 / 晋升 / 回滚。 */
+ipcMain.handle("bitbot:prompts", async (_e, payload) => {
+  try {
+    const p = payload || {};
+    const op = String(p.op || "list");
+    if (op === "list") return promptRegistry.listVersions(DATA_ROOT, p.name);
+    if (op === "active") return promptRegistry.getActive(DATA_ROOT, p.name);
+    if (op === "put") return promptRegistry.putVersion(DATA_ROOT, p.name, p);
+    if (op === "eval") return promptRegistry.recordEval(DATA_ROOT, p.name, p.version_id, p.result || p);
+    if (op === "promote") return promptRegistry.promote(DATA_ROOT, p.name, p.version_id, { rollback: p.rollback === true });
+    return { ok: false, error: "unknown_prompt_op", op };
   } catch (err) {
     return { ok: false, error: String((err && err.message) || err) };
   }
