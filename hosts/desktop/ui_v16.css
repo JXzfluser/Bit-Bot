@@ -5081,14 +5081,18 @@ body.grok-ui #v16-topbar #sess-new { margin-left: auto; }
 body.grok-ui.v16-room-active #v16-topbar #bot-pill .bot-pill-name { display: inline !important; }
 body.grok-ui.v16-room-active #v16-topbar #v16-room-title { display: none !important; }
 
-/* ── 25. OpenMausBot column frame: contact pane at the window edge, chat
-   column left-anchored ───────────────────────────────────────────────────── */
-/* The reference's single-place home has no places rail: the contact pane starts
-   at x0 and the conversation pane begins at 320. Bit Bot still needs its three
-   real domains, so the rail is not deleted — it moves to a compact dock at the
-   bottom of the contact pane, while the 320/1120 two-column body remains the
-   same as the reference. This block applies only to the chat domain and only
-   while the contact pane is expanded; 指挥 / 应用 keep the existing rail. */
+/* ── 25. OpenMausBot home frame, pass 3 ───────────────────────────────────── */
+/* What the reference's own docs screenshots show (1280×720, 1x):
+   - no places rail on a single-place home; the contact pane starts at x=0;
+   - contact pane ≈320, window strip and search at its top, rows underneath;
+   - chat column 60rem (960px) centred in the pane; header identity at the pane's
+     40px inset, composer at 62rem (992px) centred;
+   - the only navigation is a quiet footer inside the contact pane
+     (Automations / Connected apps / You / settings).
+   The earlier pass read hero.png too literally: it took the 630px question card
+   for the column width, left-anchored the chat, and turned the footer into a
+   horizontal tab bar. That is not the reference. This pass restores the centred
+   960 column, the 992 composer, and a vertical footer. */
 
 body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) {
   grid-template-columns: 0 minmax(0, 320px) minmax(0, 1fr) 0 !important;
@@ -5105,15 +5109,14 @@ body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #v1
 }
 body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #agents {
   width: 320px !important;
-  padding: 60px 12px 60px !important;
+  padding: 60px 12px 130px !important;
 }
 body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #main {
   min-width: 0;
 }
 
-/* The rail becomes a bottom strip inside the contact pane: three domain
-   switches and the account face, all still the real controls (same node,
-   same listeners), so switching to 指挥 / 应用 is unchanged. */
+/* The rail is the contact pane's footer, not a tab bar: same real buttons,
+   stacked as Automations / Connected apps / You in the reference's footer. */
 body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #app-rail {
   position: fixed !important;
   left: 0;
@@ -5121,27 +5124,27 @@ body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #ap
   top: auto;
   bottom: 0;
   width: 320px;
-  height: 52px !important;
-  min-height: 52px !important;
-  padding: 0 8px !important;
+  height: 124px !important;
+  min-height: 124px !important;
+  padding: 4px 10px 4px !important;
   display: flex !important;
-  flex-direction: row !important;
-  align-items: center;
+  flex-direction: column !important;
+  align-items: stretch !important;
   gap: 2px;
-  border-top: .5px solid var(--v16-edge);
-  border-right: .5px solid var(--v16-edge);
+  border: 0 !important;
+  border-right: .5px solid var(--v16-edge) !important;
   background: var(--v16-frame) !important;
   z-index: 55;
   overflow: visible;
 }
 body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #app-rail .rail-scroll {
   flex: 1 1 auto;
-  width: auto;
-  height: 52px;
+  width: 100%;
+  height: auto;
   padding: 0;
   display: flex;
-  flex-direction: row;
-  align-items: center;
+  flex-direction: column;
+  align-items: stretch;
   gap: 2px;
   overflow: visible;
 }
@@ -5150,82 +5153,120 @@ body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #ap
 body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #app-rail .rail-scroll > .fn-item {
   display: none !important;
 }
+body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #app-rail .app-rail-item[data-app-domain="chat"] {
+  display: none !important;
+}
 body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #app-rail .app-rail-item {
-  flex: 1 1 0;
-  width: auto;
-  height: 38px;
-  min-height: 38px;
-  padding: 0 6px;
+  flex: 0 0 36px;
+  width: 100%;
+  height: 36px;
+  min-height: 36px;
+  padding: 0 10px;
   display: flex;
   flex-direction: row;
   align-items: center;
-  justify-content: center;
-  gap: 5px;
-  border-radius: 10px;
-  font-size: 11.5px;
+  justify-content: flex-start;
+  gap: 10px;
+  border-radius: 9px;
+  color: rgba(28, 28, 28, .6);
+  font-size: 12.5px;
+  font-weight: 500;
   line-height: 1;
 }
+body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #app-rail .app-rail-item:hover {
+  background: rgba(28, 28, 28, .055);
+  color: var(--ink);
+}
+body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #app-rail .app-rail-item[aria-current="page"] {
+  background: transparent;
+  color: var(--ink);
+}
 body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #app-rail .app-rail-item svg {
-  width: 15px;
-  height: 15px;
-  flex: 0 0 15px;
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  color: rgba(28, 28, 28, .5);
+}
+body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #app-rail .app-rail-item[aria-current="page"] svg {
+  color: var(--ink);
 }
 body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #app-rail .app-rail-item span:not(.app-rail-badge) {
   display: inline !important;
-  font-size: 11.5px;
+  font-size: 12.5px;
 }
 body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #app-rail .app-rail-item[aria-current="page"]::before,
 body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #app-rail .app-rail-item.active::before {
   display: none;
 }
+body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #app-rail #cmd-nav-badge {
+  position: absolute;
+  top: 9px;
+  left: 22px;
+  min-width: 6px;
+  width: 6px;
+  height: 6px;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 0;
+  line-height: 0;
+}
 body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #app-rail .fn-end {
   position: static;
-  width: 40px;
-  height: 52px;
-  margin: 0 0 0 2px;
+  width: 100%;
+  height: 40px;
+  margin: 0;
   padding: 0;
   display: flex;
-  align-items: center;
-  justify-content: center;
+  align-items: stretch;
   border: 0;
 }
 body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #app-rail .fn-end > *:not(#account-bar) {
   display: none !important;
 }
 body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #app-rail #account-bar {
-  width: 36px;
+  width: 100%;
   margin: 0 !important;
   display: flex;
 }
 body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #app-rail #account-avatar-btn {
-  width: 36px;
-  height: 36px;
-  min-height: 36px;
+  width: 100%;
+  height: 40px;
+  min-height: 40px;
   flex-direction: row;
-  justify-content: center;
-  padding: 0;
-  border-radius: 50%;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 9px;
+}
+body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #app-rail #account-avatar-btn:hover {
+  background: rgba(28, 28, 28, .055);
 }
 body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #app-rail #account-avatar-circle {
-  width: 28px;
-  height: 28px;
-  line-height: 28px;
-  font-size: 12px;
+  width: 24px;
+  height: 24px;
+  line-height: 24px;
+  font-size: 10.5px;
 }
-body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #app-rail #account-name-label,
+body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #app-rail #account-name-label {
+  display: inline !important;
+  font-size: 0 !important;
+  font-weight: 500;
+  color: rgba(28, 28, 28, .6);
+}
+body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #app-rail #account-name-label::after {
+  content: "账户";
+  font-size: 12.5px;
+}
 body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #app-rail #ab-sessions-btn {
   display: none !important;
 }
 body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #v16-listfoot {
-  bottom: 52px !important;
-}
-body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #agents #bot-list,
-body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #agents #room-list {
-  padding-top: 0 !important;
+  bottom: 124px !important;
 }
 
-/* The contact pane is the reference's: search follows the window strip, one
-   compact filter line, then 58px rows. No third chrome row. */
+/* Contact pane: search, one compact filter line, rows. */
 body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #agents #sb-search-row {
   margin: 0 0 6px !important;
   height: 34px !important;
@@ -5242,9 +5283,16 @@ body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #v1
   font-size: 11.5px;
   line-height: 20px;
 }
+body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #v16-object-filters #v16-room-new {
+  display: none !important;
+}
+body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #agents #bot-list,
+body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #agents #room-list {
+  padding-top: 0 !important;
+}
 
-/* Chat head: the reference puts the name at the left edge of the conversation
-   pane, not over the reading column and not inside a bordered chip. */
+/* Chat header: identity at the window's 40px inset, actions at 20px. The
+   reference's name is plain text, not a bordered chip. */
 body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #v16-topbar .v16-tb-main {
   padding: 0 20px 0 40px !important;
 }
@@ -5272,38 +5320,60 @@ body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #v1
   letter-spacing: -.01em;
 }
 
-/* The transcript and composer sit in a 640px column 106px from the left edge
-   of the chat pane; the wide right gutter is the reference's window geometry. */
+/* 960 column, centred. Its 26px inner padding puts the text at x=426 on a
+   1440 window with a 320 pane — the same edge hero.png shows. */
 body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #log {
-  width: min(640px, calc(100vw - 452px)) !important;
-  max-width: 640px !important;
-  margin-left: 106px !important;
+  width: min(960px, 100%) !important;
+  max-width: 960px !important;
+  margin-left: auto !important;
   margin-right: auto !important;
-  padding-left: 0 !important;
-  padding-right: 0 !important;
 }
 body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #composer {
-  width: min(640px, calc(100vw - 452px)) !important;
-  max-width: 640px !important;
-  justify-self: start !important;
-  margin-left: 106px !important;
+  width: min(896px, calc(100% - 32px)) !important;
+  max-width: 896px !important;
+  padding-bottom: 6px !important;
+  justify-self: center !important;
+  margin-left: auto !important;
   margin-right: auto !important;
 }
 
-/* The top + is a new conversation, not a new group, so the list footer stays:
-   it is the real "新建 Bot / 新建群" entry. Only the second + inside the filter
-   row is redundant and is removed. */
-body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #v16-object-filters #v16-room-new {
-  display: none !important;
+/* The object switch is a scope label, not a segmented toolbar: plain text
+   under the window strip, matching the weight of the reference's pane. */
+body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #v16-object-tabs {
+  gap: 10px !important;
+  padding: 0 4px !important;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
 }
-body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #app-rail #cmd-nav-badge {
-  top: 8px;
-  right: 9px;
-  min-width: 6px;
-  width: 6px;
-  height: 6px;
-  padding: 0;
-  border-radius: 50%;
-  font-size: 0;
-  line-height: 0;
+body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #v16-object-tabs button {
+  height: 24px;
+  min-width: 0;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: rgba(28, 28, 28, .45);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 24px;
+}
+body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #v16-object-tabs button.on {
+  color: var(--ink);
+  font-weight: 600;
+  background: transparent !important;
+}
+
+/* The account sheet belongs to the pane footer: open it above the row, inside
+   the pane, where nothing in the chat column can cover its lower actions. */
+body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #app-rail #account-popup {
+  left: 0 !important;
+  right: auto !important;
+  bottom: calc(100% + 4px) !important;
+  width: 300px !important;
+  max-width: 300px !important;
+  max-height: calc(100vh - 170px);
+  overflow: auto;
+  z-index: 90 !important;
 }
