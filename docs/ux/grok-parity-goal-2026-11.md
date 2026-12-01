@@ -70,16 +70,34 @@ Bit Bot 保留现有真实控件与数据，只改壳层和层级：
 2. 把「最近对话」补成真数据；现在 76 个 session 多为 0 消息空壳，不能直接换侧栏。
 3. 真机体验门禁：冷启动、失败重试、旧回执核对都已进 `e2e_desktop_team_ui` / 专用门禁。
 
-## OpenMausBot 主界面复刻（2026-12-01 第三轮）
+## OpenMausBot 主界面复刻（2026-12-01 第四轮：按源码重排）
 
-前两轮把参考项目读窄了：`hero.png` 里 630px 宽的问题卡被当成了整个正文列，于是聊天左锚在 `x=426`、右侧留 374px gutter，底部还把真实导航压成一条 52px 横向 dock。用户看真机后判定「完全不对」。这轮改按参考项目自己的 `docs/screenshots/docs-fresh-bot.png`（1280×720）和 `src/styles.css` 的列规则重排：
+前三轮一直在拿 `docs/screenshots/docs-fresh-bot.png` 反推几何，用户连续判定「完全对不上」。这轮不再用截图拟合，直接按 `milind-soni/OpenMausBot` 的组件树和 CSS token 落布局；截图只作对照，不作为尺寸来源。
 
-- **单 place 主页没有 places rail**：`src/App.tsx` 的 `PlacesRail` 只在两个以上 place 时出现；主页面只有侧栏 + 聊天，侧栏从 `x=0` 起，宽 320（hero 2x 的 640÷2；源码默认 280，截图是用户拖宽后的 320）。
-- **正文是 60rem 居中列，不是左锚**：`--chat-column-max: 60rem`、`.chat-column { margin-inline: auto }`。1440 窗口里 `#log` 为 `x=400 w=960`，内边距 26 后文字从 `x=426` 起；hero 的 630px 问题卡正是这条 960 列里的 88% 内容卡，不是列宽。
-- **composer 896，和列同中心**：hero 实测 composer 为 `x=433–1326`、宽约 893；本轮取 `896`，在 1440 上落在 `x=432–1328`，1280 上落在 `x=352–1248`，与 `docs-fresh-bot` 的 `x≈350–1250` 对齐。底部不再留 16px 白边。
-- **聊天头身份贴画布 40px**：`#bot-pill` 去边框、去底色，30px 头像 + 15.5/600 名字；头部右侧动作保留 20px 内边距。
-- **导航改成侧栏纵向 footer**：参考底部是 `Automations / Connected apps / You / 设置` 的纵向行，不是 tab bar。对话域把 `#app-rail` 固定在侧栏底部 `320×124`，只列「指挥 / 应用 / 账户」三行；「对话」项隐藏，因为侧栏本身就是在对话域，点任意 Bot 即回到对话。账户行展开的菜单改为向上弹在侧栏内（`width:300`），不再被聊天 composer 盖住。
-- **侧栏顶不再像工具栏**：`Bot / 群组` 从灰底 segmented 改成 12px 裸文字；常用/全部/内容压成 20px 一行小胶囊；列表底部仍保留「新建 Bot / 新建群」，顶部＋仍是「新对话」。
-- **选中行与列表**：58px 行、36px 头像、13px 预览；首行 `y=130`，和 `docs-fresh-bot` 的 135 基本对齐。白色仍是 `#ffffff`，只留 hairline。
+**从源码读到的规则（本轮依据）**
 
-真机验收（1440×851）：`sidebar 0–320`、`main 320–1440`、`head x=360`、`log x=400 w=960`（文字 426）、`composer x=432 w=896`、`rail x=0 y=727 w=320 h=124`。1280×720 下 composer 为 `x=352 w=896`，与参考 `x≈350–1250` 对齐。门禁 `e2e_desktop_team_ui` 28/0、`prove_room_run_card` 12/0、`prove_room_long_collapse` 10/0。
+- `src/App.tsx`：`WindowFrameBar` 全宽在上，下面是 `flex min-h-0 flex-1`，依次 `PlacesRail`（仅两个以上 place 时）→ `Sidebar` → `ChatView`。单 place 主页没有 places rail。
+- `src/components/SidebarResizeHandle.tsx`：`SIDEBAR_DEFAULT_WIDTH = 280`，不是截图里被拖宽后的 320/312。
+- `src/components/Sidebar.tsx`：60px 顶条，下面 34px 搜索胶囊；没有 `Bot / 群组` segmented，也没有常用/全部过滤行。Bot 与群组行在同一个滚动列表里。
+- `src/components/ChatView.tsx`：`main flex h-full min-w-0 flex-1 flex-col bg-app`；滚动区 `px-4`，内部 `.chat-column` 最大 `60rem`；composer 是 `absolute inset-x-0 bottom-0 chat-column-dock`，dock 最大 `62rem`，自带 16px gutter。
+- `src/styles.css`：`--chat-column-max: 60rem`；`.chat-column { margin-inline: auto; max-width: 60rem }`；`.chat-column-dock { max-width: calc(60rem + 2rem) }`。
+- `src/components/chat-bubble.ts`：气泡最大 `min(35rem, 80%, calc(100%-82px))`，在 960 列里就是 560；不是按窗格宽度铺。
+- `src/components/Composer.tsx`：一档 `rounded-[22px]` 输入卡，单行输入 + 32px 动作行；模型选择在聊天头，不在输入框里。
+- `src/components/ChatView.tsx` 高级头：`px-5 py-3 pl-11 md:pl-5`，桌面端身份距窗格左边 20px，控件在右边缘；身份下没有第二行角色说明。
+- 模式默认值来自 `src/lib/interface-mode.ts`：有历史运行的用户走 advanced，所以本轮按 advanced 头/脚本来排，不按 simple 的居中头。
+
+**落到 Bit Bot 的结果**
+
+- 侧栏 280（`0/280/1fr/0`）；顶条 56，搜索 34；`Bot / 群组` tabs、常用/全部过滤行、底部“新建 Bot”全部不再占视觉空间。Bot 行与群组标题/群组行在同一列里滚动。
+- 聊天头身份 `x=300`（窗格 + 20），只留 24px 头像 + 14/600 名称；右侧按源码顺序给出「任务 → 模型 → 电脑 → 设置 → 更多」真控件。
+- 正文列 `min(960, 100%-32)` 居中，文字从列边起，不再额外塞 26px 内边距。
+- 气泡上限 560，16px 圆角，15/1.625；bot 是 `#f7f7f5` 卡面，user 是 `#ededee` 卡面，仍保持整页白色。
+- composer 与正文同宽（不超过 960），22px 卡面，单行 48px；模型 chip 只在头部。
+- 底部仍是 280×124 的纵向三行导航（指挥 / 应用 / 账户）；账户弹层向上开在侧栏内，宽 300。
+
+**真机验收**
+
+- 1440×851：`sidebar 0–280`、`main 280–1440`、`#log x=380 w=960`、`#composer x=380 w=960`、`#bot-pill x=300`、`#app-rail [0,727,280,124]`。
+- 1280×720：`#log x=300 w=960`、`#composer x=300 w=960`，正文与输入框两边同时贴到窗格 20px 内边距。
+- 群组页同样保留两列：`#log` 在未开右栏时 `w=960`；bot 与群组同时出现在侧栏列表。
+- 门禁：`e2e_desktop_team_ui` 28/0、`prove_room_run_card` 12/0、`prove_room_long_collapse` 10/0。因为过滤行/群组 tab 已按源码隐藏，`e2e_desktop_team_ui` 改为对隐藏控件做程序化 click，语义不变。

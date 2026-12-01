@@ -234,6 +234,65 @@
     settingsTabsEl.appendChild(f);
   }
   actions.appendChild(moreBtn);
+  /* OpenMausBot's ChatView.tsx advanced header puts the primary action at the
+     left of the control cluster and the machine/app controls at the right.
+     These are real Bit Bot controls, not new state: Task opens the command
+     domain, Monitor is the existing computer panel, Settings is the settings
+     domain. The model pill is already supplied by syncModelPicker. */
+  const taskBtn = document.createElement("button");
+  taskBtn.type = "button";
+  taskBtn.className = "v16-task-pill";
+  taskBtn.innerHTML = '<span aria-hidden="true">+</span><span>任务</span>';
+  taskBtn.addEventListener("click", () => {
+    const real = $("app-rail-command");
+    if (real) real.click();
+  });
+  actions.insertBefore(taskBtn, actions.firstChild);
+
+  const headIcon = (title, path, onClick) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "v16-head-icon";
+    b.title = title;
+    b.setAttribute("aria-label", title);
+    b.innerHTML = `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
+    b.addEventListener("click", onClick);
+    return b;
+  };
+  const monitorBtn = headIcon("电脑", '<rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M8.5 20.5h7"/>', () => {
+    const real = $("gp-panel-btn");
+    if (real) real.click();
+  });
+  const settingsBtn = headIcon("设置", '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 .6 1.7 1.7 0 0 0-.4 1.1V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 8.6 19.4a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-.6-1 1.7 1.7 0 0 0-1.1-.4H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 8.6a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-.6 1.7 1.7 0 0 0 .4-1.1V3a2 2 0 1 1 4 0v.09A1.7 1.7 0 0 0 15 4.6a1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9c.14.36.36.7.6 1 .24.3.6.5 1.1.5H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1z"/>', () => {
+    const real = document.querySelector('#app-rail .app-rail-item[data-app-domain="settings"]');
+    if (real) real.click();
+  });
+  actions.appendChild(monitorBtn);
+  actions.appendChild(settingsBtn);
+  actions.appendChild(moreBtn);
+
+  /* SidebarFooterNav's rows in the source are Automations / Connected apps /
+     ... / You. Bit Bot's equivalent domains are command (task + automation),
+     apps and account; keep the three-row geometry but use the source wording
+     for the first two rows so the footer reads as the same navigation. */
+  const relabelRail = () => {
+    const cmd = $("app-rail-command");
+    const cmdLabel = cmd && cmd.querySelector("span:not(.app-rail-badge)");
+    if (cmdLabel) {
+      cmdLabel.removeAttribute("data-i18n");
+      cmdLabel.textContent = "自动化";
+    }
+    const apps = $("app-rail-apps");
+    const appsLabel = apps && apps.querySelector("span");
+    if (appsLabel) {
+      appsLabel.removeAttribute("data-i18n");
+      appsLabel.textContent = "连接应用";
+    }
+  };
+  relabelRail();
+  window.setTimeout(relabelRail, 400);
+  window.setTimeout(relabelRail, 1200);
+
   const railPopup = $("rail-more-popup");
   if (railPopup) railPopup.classList.add("v16-rail-pop");
 

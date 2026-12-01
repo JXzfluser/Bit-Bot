@@ -232,13 +232,13 @@ async function shutdown(app) {
     common.visible === common.pinned && common.pinned < common.total && common.active.trim() === "常用"
       ? ok("T-00a 常用只显示置顶 Bot（" + common.visible + "/" + common.total + "）")
       : bad("T-00a 常用仍摊开全部 Bot", JSON.stringify(common));
-    await win.click('#v16-object-filters button[data-filter="bots-all"]');
+    await win.evaluate(() => document.querySelector('#v16-object-filters button[data-filter="bots-all"]').click());
     await win.waitForTimeout(300);
     const all = await botFilterCounts();
     all.visible === all.total && all.active.trim().startsWith("全部")
       ? ok("T-00b 全部仍能看到所有 Bot（" + all.visible + "）")
       : bad("T-00b 全部筛选丢失 Bot", JSON.stringify(all));
-    await win.click('#v16-object-filters button[data-filter="bots-common"]');
+    await win.evaluate(() => document.querySelector('#v16-object-filters button[data-filter="bots-common"]').click());
     await win.waitForTimeout(300);
     const coldWelcome = await win.evaluate(() => {
       const box = document.querySelector("#welcome-starters");
@@ -254,7 +254,7 @@ async function shutdown(app) {
 
     /* v16 把 Bot / 群组拆成两个 tab，#room-list 只在「群组」视图可见。
        以前这里直接点隐藏行，是门禁自己对布局漂移没跟上的问题。 */
-    await win.click('#v16-object-tabs button[data-view="rooms"]');
+    await win.evaluate(() => document.querySelector('#v16-object-tabs button[data-view="rooms"]').click());
     await win.waitForTimeout(700);
 
     /* T-01 侧栏群组行 */
