@@ -4741,19 +4741,21 @@ body.grok-ui #composer .v16-model-chip::after { color: #8a8a8a; }
    contact list (search pill, 58px rows, face at 36, one preview line), the
    chat header names the bot once and keeps the model beside its other actions,
    the transcript has no per-message sender badge, and the composer is one
-   floating rounded field. The skin is the reference's Daylight palette, so the
-   light theme stays the product default. */
+   floating rounded field. The layout is the reference's; the skin stays Bit Bot's
+   white palette, so no grey frame or dark bubble is imported. */
 
 body.grok-ui {
-  --v16-frame: #f5f5f5;
-  --v16-page: #fcfcfc;
-  --v16-selected: #e4e4e4;
-  --v16-inset: #e9e9e9;
-  --v16-edge: rgba(28, 28, 28, .12);
+  /* White-only skin: surfaces stay paper, separation comes from hairlines and
+     one soft neutral for selected/hover states. */
+  --v16-frame: #ffffff;
+  --v16-page: #ffffff;
+  --v16-selected: #f0f0f0;
+  --v16-inset: #f2f2f2;
+  --v16-edge: rgba(28, 28, 28, .1);
 }
 
-/* The frame and the conversation are two fields, split exactly on the object
-   column; the top bar joins each field rather than floating as a third strip. */
+/* One white frame. The contact pane and conversation are separated by a single
+   hairline at the object column, not by a second grey field. */
 body.grok-ui #v16-topbar {
   background: var(--v16-page) !important;
   border-bottom: .5px solid var(--v16-edge);
@@ -4866,7 +4868,8 @@ body.grok-ui #v16-object-tabs button { height: 30px; font-size: 12.5px; }
 body.grok-ui #v16-object-filters { margin: 0 4px 4px; }
 
 /* Contact rows: 58 high, 36 face, name at 14/500, one preview line, time on
-   the right. The selected row is a full soft block, the Telegram idiom. */
+   the right. The selected row is a full soft white-grey block, the Telegram
+   idiom without introducing a dark surface. */
 body.grok-ui #agents .sess-row,
 body.grok-ui:not(.v16-view-rooms) #agents .sess-row,
 body.grok-ui.v16-view-rooms #agents .sess-row {
@@ -4934,19 +4937,19 @@ body.grok-ui #log .msg.assistant:not(.room-report):not(.room-confirm):not(.room-
 body.grok-ui #log .body { font-size: 15.5px; line-height: 1.7; }
 body.grok-ui #log { padding: 32px 26px 18px !important; gap: 26px !important; }
 
-/* Your own turn is the one inverted surface in a light skin, as in Daylight:
-   ink block, paper text, 18px radius. */
+/* Your own turn is the only filled neutral in the white skin: a soft paper
+   grey, ink text, 18px radius. The shape is OpenMausBot; the colour stays light. */
 body.grok-ui #log .msg.user:not(.room-user) .body {
   padding: 10px 14px !important;
   border-radius: 18px !important;
-  background: #1c1c1c !important;
-  color: #f5f5f5 !important;
+  background: #f2f3f4 !important;
+  color: #1c1c1c !important;
   font-size: 15px;
   line-height: 1.6;
 }
 body.grok-ui #log .msg.user:not(.room-user) .body code {
-  background: rgba(255, 255, 255, .14);
-  color: #fff;
+  background: rgba(28, 28, 28, .07);
+  color: #1c1c1c;
 }
 body.grok-ui #log .msg.user:not(.room-user) > .v16-user-time { color: rgba(28, 28, 28, .46); }
 
