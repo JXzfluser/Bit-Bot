@@ -5833,3 +5833,10 @@ body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #we
   background: rgba(28, 28, 28, .06);
   color: var(--ink);
 }
+
+/* Keep the fresh-chat block anchored to the 720px reference and let the extra
+   window height distribute above it, instead of leaving one large gap under
+   the card on a 851px window. */
+body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #welcome {
+  padding-top: calc(76px + 50vh - 360px) !important;
+}
