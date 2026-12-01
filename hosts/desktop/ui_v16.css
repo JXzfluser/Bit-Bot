@@ -5400,20 +5400,20 @@ body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #ap
    The colour remains Bit Bot's white; only the source geometry is adopted. */
 
 body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) {
-  grid-template-columns: 0 minmax(0, 280px) minmax(0, 1fr) 0 !important;
+  grid-template-columns: 0 minmax(0, 320px) minmax(0, 1fr) 0 !important;
 }
 body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #v16-topbar {
-  grid-template-columns: 0 minmax(0, 280px) minmax(0, 1fr) !important;
+  grid-template-columns: 0 minmax(0, 320px) minmax(0, 1fr) !important;
 }
 
 /* Sidebar: 280 wide, 60px top strip, 34px search, one list. */
 body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #agents {
-  width: 280px !important;
+  width: 320px !important;
   padding: 56px 12px 124px !important;
 }
 body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #v16-topbar .v16-tb-object {
-  width: 280px;
-  padding: 0 12px 0 16px;
+  width: 320px;
+  padding: 0 14px 0 16px;
 }
 body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #v16-object-tabs,
 body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #v16-object-filters,
@@ -5452,7 +5452,7 @@ body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #ag
 
 /* Chat header: identity 20px from the pane, controls at the right edge. */
 body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #v16-topbar .v16-tb-main {
-  padding: 0 20px !important;
+  padding: 0 20px 0 30px !important;
   gap: 12px;
 }
 body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #v16-topbar .v16-id-block {
@@ -5534,8 +5534,8 @@ body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #lo
   background: transparent !important;
 }
 body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #composer {
-  width: min(960px, calc(100% - 32px)) !important;
-  max-width: 960px !important;
+  width: min(896px, calc(100% - 32px)) !important;
+  max-width: 896px !important;
   margin-inline: auto !important;
   padding-bottom: 20px !important;
 }
@@ -5647,10 +5647,189 @@ body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #bo
 }
 
 body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #app-rail {
-  width: 280px !important;
+  width: 320px !important;
 }
 body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #composer .v16-composer-card .row {
   height: 48px !important;
   min-height: 48px !important;
   box-sizing: border-box;
+}
+
+/* ── 27. Welcome (ChatView empty state) ───────────────────────────────────────
+   The source's fresh-chat surface is a greeting bubble followed by a question
+   card in the same `.chat-column`; the composer stays at the dock. The card
+   uses `--chat-card-pct:88%` of the column, not the bubble width. */
+body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #welcome {
+  width: 100% !important;
+  max-width: 960px !important;
+  margin: 0 auto !important;
+  padding: 8px 0 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: flex-start !important;
+  gap: 12px !important;
+  text-align: left !important;
+}
+body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #welcome .w-greeting {
+  width: auto;
+  max-width: 560px;
+  padding: 10px 16px;
+  border: .5px solid rgba(28, 28, 28, .09);
+  border-radius: 16px;
+  background: #f7f7f5;
+  color: var(--ink);
+  font-size: 15px;
+  line-height: 1.625;
+  text-align: left;
+}
+body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #welcome #welcome-card {
+  width: 88%;
+  max-width: 845px;
+  margin: 0;
+  padding: 18px 0 0;
+  border: .5px solid rgba(28, 28, 28, .11);
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(28, 28, 28, .035);
+  overflow: hidden;
+}
+body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #welcome .wc-head {
+  padding: 0 20px 15px;
+}
+body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #welcome .wc-title {
+  color: var(--ink);
+  font-size: 16.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: -.01em;
+}
+body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #welcome .wc-sub {
+  margin-top: 4px;
+  color: var(--ink-secondary);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #welcome #welcome-starters.wc-options {
+  display: block !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border-top: .5px solid rgba(28, 28, 28, .1);
+}
+body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #welcome .wc-options .ws-btn {
+  width: 100%;
+  height: 44px;
+  min-height: 44px;
+  padding: 0 20px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border: 0;
+  border-bottom: .5px solid rgba(28, 28, 28, .1);
+  border-radius: 0;
+  background: #fff;
+  color: var(--ink);
+  font-size: 14.5px;
+  font-weight: 450;
+  text-align: left;
+}
+body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #welcome .wc-options .ws-btn:hover {
+  background: #f6f6f4;
+}
+body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #welcome .wc-key {
+  width: 20px;
+  height: 20px;
+  flex: 0 0 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  background: #f1f1ef;
+  color: var(--ink-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+}
+body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #welcome .wc-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #welcome .wc-own {
+  display: flex;
+  padding: 0;
+  border: 0;
+  background: #fbfbfa;
+}
+body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #welcome #welcome-own {
+  width: 100%;
+  height: 46px;
+  padding: 0 20px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: 450 14px/46px var(--font-ui);
+  outline: none;
+}
+body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #welcome #welcome-own::placeholder {
+  color: rgba(28, 28, 28, .38);
+}
+body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #welcome #welcome-own:focus {
+  background: #fff;
+}
+
+body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #v16-topbar .v16-ws {
+  display: none !important;
+}
+
+body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #welcome {
+  padding-top: 76px !important;
+}
+body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #welcome #welcome-card {
+  padding-top: 22px;
+}
+body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #welcome .wc-head {
+  padding-bottom: 18px;
+}
+body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #welcome .wc-options .ws-btn {
+  height: 52px;
+  min-height: 52px;
+}
+body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #welcome #welcome-own {
+  height: 44px;
+  line-height: 44px;
+}
+body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #welcome #welcome-templates,
+body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #welcome #welcome-templates.wt-wrap {
+  display: none !important;
+}
+
+body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #welcome .w-greeting {
+  margin-left: 30px;
+}
+body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #welcome #welcome-card {
+  margin-left: 30px;
+  width: 845px;
+  max-width: calc(100% - 30px);
+}
+body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #welcome .wc-head {
+  position: relative;
+}
+body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #welcome .wc-x {
+  position: absolute;
+  top: -4px;
+  right: 16px;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #8e8e8e;
+  font-size: 18px;
+  line-height: 24px;
+  cursor: pointer;
+}
+body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #welcome .wc-x:hover {
+  background: rgba(28, 28, 28, .06);
+  color: var(--ink);
 }

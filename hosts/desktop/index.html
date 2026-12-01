@@ -9846,12 +9846,25 @@
           "</button>",
         )
         .join("");
+      const options = starters.map(([label], index) =>
+        '<button type="button" class="ws-btn" data-prompt="' +
+        esc(wavegT(starters[index][1])) + '">' +
+        '<span class="wc-key" aria-hidden="true">' + "ABCD"[index] + '</span>' +
+        '<span class="wc-label">' + esc(wavegT(label)) + '</span>' +
+        '</button>').join("");
       return (
-        '<div id="welcome"><div class="w-brand">Bit Bot</div>' +
-        '<div class="w-line">' + wavegT(greet) + '</div>' +
-        '<div class="w-hint">' + hint + '</div>' +
-        '<div id="welcome-starters" class="ws-wrap">' + starterHtml + '</div>' +
-        '<div id="welcome-cfg" style="margin-top:16px;display:none">' +
+        '<div id="welcome">' +
+        '<div class="w-greeting" role="status">' + wavegT(greet) + '</div>' +
+        '<section id="welcome-card" aria-label="开始对话">' +
+        '<div class="wc-head">' +
+        '<div class="wc-title">今天想做什么？</div>' +
+        '<div class="wc-sub">选一个最接近的，也可以直接自己说。</div>' +
+        '<button type="button" id="welcome-x" class="wc-x" aria-label="关闭">×</button>' +
+        '</div>' +
+        '<div id="welcome-starters" class="wc-options">' + options + '</div>' +
+        '<div class="wc-own"><input id="welcome-own" type="text" autocomplete="off" placeholder="输入你自己的回答…" /></div>' +
+        '</section>' +
+        '<div id="welcome-cfg" style="display:none">' +
         '<button type="button" id="welcome-cfg-btn" class="bb-btn bb-btn-primary" data-i18n="welcomeCfg">' + wavegT("welcomeCfg") + '</button>' +
         '<div style="margin-top:8px;color:var(--muted);font-size:12px" data-i18n="welcomeCfgNote">' + wavegT("welcomeCfgNote") + '</div>' +
         '</div>' +
