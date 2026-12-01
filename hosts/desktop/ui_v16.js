@@ -612,7 +612,10 @@
 
     const modelChip = document.createElement("button");
     modelChip.type = "button";
-    modelChip.className = "v16-model-chip";
+    /* OpenMausBot keeps the model in the chat header, not inside the composer:
+       the input stays one quiet line, and the current model sits beside the
+       other chat-level actions. The real picker still owns the click. */
+    modelChip.className = "v16-model-chip v16-head-model";
     modelChip.title = "切换模型";
     const label = $("active-model-label");
     modelChip.textContent = (label && label.textContent.trim()) || "默认";
@@ -620,7 +623,7 @@
       const real = $("model-switch-chip");
       if (real) real.click();
     });
-    card.appendChild(modelChip);
+    actions.insertBefore(modelChip, actions.firstChild);
     if (label) {
       new MutationObserver(() => { modelChip.textContent = label.textContent.trim() || "默认"; })
         .observe(label, { childList: true, subtree: true, characterData: true });
@@ -849,8 +852,6 @@
     const sub = $("v16-sub");
     if (!sub) return;
     const job = name && name.textContent.trim() ? name.textContent.trim() : "Bit Bot";
-    const model = $("active-model-label");
-    const modelName = model && model.textContent.trim() ? model.textContent.trim() : "默认";
     const activeRoom = window.__appRailCtx && typeof window.__appRailCtx.room === "function"
       ? window.__appRailCtx.room() : null;
     const roomRow = (activeRoom ? [...document.querySelectorAll("#room-list .sess-row")].find((row) => row.dataset.roomId === activeRoom.id) : null)
@@ -892,8 +893,10 @@
         return n && n.textContent.replace(/^★\s*/, "").trim() === job;
       });
       const role = botRow && botRow.__bot && (botRow.__bot.job || botRow.__bot.description);
+      /* The model now has its own pill in the header; repeating it here made
+         the title line a second status area. Role + where it runs is enough. */
       sub.textContent = oneLine(role || (job === "Bit Bot" ? labelFor("通用助手", "通用助手", "General assistant") : labelFor("当前对话", "目前對話", "Current chat")), 18) +
-        " · " + modelName + " · " + labelFor("本机运行", "本機執行", "local");
+        " · " + labelFor("本机运行", "本機執行", "local");
     }
   };
   syncIdentity();

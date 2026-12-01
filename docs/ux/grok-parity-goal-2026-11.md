@@ -45,6 +45,22 @@
 
 真机验收：1440×851，Bit Bot 私聊与 `公众号内容工厂` 群聊各一张；群聊 `本轮团队` 卡、长报告折叠、@ 浮层未回归。门禁 `e2e_desktop_team_ui` 28/0、`prove_room_run_card` 12/0、`prove_room_long_collapse` 10/0。
 
+## OpenMausBot 壳层（2026-12-01）
+
+参考 `milind-soni/OpenMausBot`：Telegram 形态，每个聊天是联系人，不是仪表盘。它用 60px places rail + 280px sidebar + chat canvas；侧栏是搜索 pill、58px 联系人行、36px 头像、一行预览；对话头部只写一次 Bot 名；消息列表没有逐条发送者徽章；输入区是一枚浮起圆角 field。
+
+Bit Bot 保留现有真实控件与数据，只改壳层和层级：
+
+- **两片底色**：rail + 侧栏 `#f5f5f5`，聊天与顶栏右段 `#fcfcfc`，分隔线在 336px 处；不再是一整块白。
+- **联系人行**：58px 高、36px 头像、14/500 名字、12.5px 最后一句预览、右侧 11.5px 时间；选中是 `#e4e4e4` 整块，不是小胶囊。
+- **搜索**：34px `#e9e9e9` 圆 pill，图标在左，输入框无边框。
+- **头部**：头像 + Bot 名 + 角色/本机状态，和 720 阅读列同一左轴；模型从输入卡搬到头部，成为中性描边 pill，点击仍走真实 `#model-switch-chip`。
+- **正文**：DM 回复去掉 20px 发送者徽章，正文直接铺在 640 列上；群聊仍保留 `room-speaker`，因为发言人逐条变化。
+- **用户消息**：Daylight 的唯一反色面——`#1c1c1c` 底、`#f5f5f5` 字、18px 圆角、最大 540px。
+- **输入卡**：60px 单行 field，`18px` 圆角、`#fff` 底、0.5px 边；＋在左，语音/发送在右，模型已移走。
+
+真机验收：1440×851，Bit Bot 私聊、全部 Bot、群组各一张；模型 pill 打开真实模型面板。门禁 `e2e_desktop_team_ui` 28/0、`prove_room_run_card` 12/0、`prove_room_long_collapse` 10/0。
+
 ## 下一步（不新增功能，只收体验）
 
 1. 群聊一次渲染 60 条、24 张结论卡仍偏长：下一步改成 20 条 + 更早消息折叠，保留现在的时间线和展开能力。
