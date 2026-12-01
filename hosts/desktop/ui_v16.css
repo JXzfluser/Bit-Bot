@@ -4992,3 +4992,91 @@ body.grok-ui #v16-topbar .v16-tb-main {
 }
 body.grok-ui #v16-listfoot { background: transparent !important; }
 body.grok-ui #v16-listfoot { background: var(--v16-frame) !important; }
+
+/* ── 24. OpenMausBot frame: floating chat head, quieter sidebar chrome ───── */
+/* The reference has no full-width bar separating the sidebar from the chat.
+   The conversation header is a floating pill over the canvas; the sidebar
+   keeps its own controls. Everything stays white; hierarchy is carried by
+   one hairline and a little elevation, not a second surface. */
+
+body.grok-ui #v16-topbar {
+  background: transparent !important;
+  border-bottom: 0 !important;
+}
+body.grok-ui #v16-topbar .v16-tb-main { background: transparent; }
+body.grok-ui #v16-topbar .v16-tb-object {
+  border-bottom: 0;
+}
+
+/* Object switch joins the sidebar head, so the list begins right after search
+   instead of after three stacked chrome rows. */
+body.grok-ui #v16-topbar .v16-ws { display: none !important; }
+body.grok-ui #v16-topbar #v16-object-tabs {
+  margin: 0 0 0 8px;
+  flex: 0 1 auto;
+  gap: 2px;
+}
+body.grok-ui #v16-topbar #v16-object-tabs button {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 500;
+}
+body.grok-ui #v16-topbar #v16-object-tabs button.on {
+  background: rgba(28, 28, 28, .065);
+  color: var(--ink);
+}
+body.grok-ui #v16-topbar #v16-object-tabs button.on::after { display: none; }
+body.grok-ui #v16-topbar #v16-object-tabs button:not(.on) { color: rgba(28, 28, 28, .5); }
+
+/* The chat identity is a real floating pill, as in ChatHeadPill: avatar, name,
+   then the role as a quiet trailing label. */
+body.grok-ui #v16-topbar #bot-pill {
+  height: 40px;
+  padding: 3px 14px 3px 4px;
+  border: .5px solid rgba(28, 28, 28, .14);
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(28, 28, 28, .06);
+  transition: background .15s ease, box-shadow .15s ease;
+}
+body.grok-ui #v16-topbar #bot-pill:hover {
+  background: #fafafa;
+  box-shadow: 0 2px 6px rgba(28, 28, 28, .08);
+}
+body.grok-ui #v16-topbar #bot-pill .bot-pill-avatar {
+  width: 30px;
+  height: 30px;
+  flex-basis: 30px;
+  border-radius: 9px;
+}
+body.grok-ui #v16-topbar #bot-pill .bot-pill-name {
+  font-size: 13.5px;
+  font-weight: 600;
+}
+body.grok-ui #v16-topbar .v16-sub { margin-left: 2px; }
+
+/* Header controls float as circles / pills rather than sitting on a toolbar. */
+body.grok-ui #v16-topbar .v16-icbtn {
+  width: 34px;
+  height: 34px;
+  border: .5px solid rgba(28, 28, 28, .12);
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(28, 28, 28, .05);
+}
+body.grok-ui #v16-topbar .v16-icbtn:hover { background: #f7f7f7; }
+
+/* The input is one soft 22px field, closer to the reference composer. */
+body.grok-ui #composer .v16-composer-card { border-radius: 22px !important; }
+
+/* A touch less top inset on the contact pane: search follows the window strip
+   directly, as the reference's search row does. */
+body.grok-ui #agents { padding-top: 60px !important; }
+body.grok-ui #v16-topbar #sess-new { margin-left: auto; }
+
+/* Group identity should read as the same contact pill as a DM, not an icon
+   followed by loose text. */
+body.grok-ui.v16-room-active #v16-topbar #bot-pill .bot-pill-name { display: inline !important; }
+body.grok-ui.v16-room-active #v16-topbar #v16-room-title { display: none !important; }

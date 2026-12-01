@@ -277,6 +277,11 @@
     <button type="button" class="v16-manage" id="v16-manage" title="管理 Bot" aria-label="管理 Bot">···</button>
     <button type="button" class="v16-room-new" id="v16-room-new" hidden title="新建群组" aria-label="新建群组">+</button>`;
   if (agents) tabs.insertAdjacentElement("afterend", filters);
+  /* OpenMausBot keeps object switching in the sidebar head, not as a second
+     full-width row. Move the real tabs beside collapse / new; filters stay
+     above the list. */
+  const newChat = $("sess-new");
+  if (objectBox && newChat) objectBox.insertBefore(tabs, newChat);
 
   const botListEl = $("bot-list");
   const roomListEl = $("room-list");
