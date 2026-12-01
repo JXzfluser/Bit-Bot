@@ -5840,3 +5840,431 @@ body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #we
 body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #welcome {
   padding-top: calc(76px + 50vh - 360px) !important;
 }
+
+/* ── 28. Command view on the OpenMausBot shell ───────────────────────────────
+   The rail disappears in every workspace and becomes the sidebar footer, the
+   object pane starts at x=0, and the command content is one 960 column with
+   845px cards — the same silhouette as ChatView, not a full-width dashboard. */
+body.grok-ui.cmd-view[data-sidebar="expanded"] {
+  grid-template-columns: 0 minmax(0, 320px) minmax(0, 1fr) 0 !important;
+}
+body.grok-ui.cmd-view[data-sidebar="expanded"] #v16-topbar {
+  grid-template-columns: 0 minmax(0, 320px) minmax(0, 1fr) !important;
+}
+body.grok-ui.cmd-view[data-sidebar="expanded"] #agents {
+  width: 320px !important;
+  padding: 56px 12px 124px !important;
+}
+body.grok-ui.cmd-view[data-sidebar="expanded"] #v16-topbar .v16-tb-object {
+  width: 320px;
+  padding: 0 14px 0 16px;
+}
+body.grok-ui.cmd-view[data-sidebar="expanded"] #v16-topbar .v16-tb-main {
+  padding: 0 20px 0 30px !important;
+}
+body.grok-ui.cmd-view[data-sidebar="expanded"] #v16-topbar .v16-id-block {
+  max-width: none;
+  gap: 0;
+}
+body.grok-ui.cmd-view[data-sidebar="expanded"] #v16-cmd-block {
+  align-items: flex-start;
+}
+body.grok-ui.cmd-view[data-sidebar="expanded"] #v16-cmd-block .cmd-top-title {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+/* Rail → footer, same three rows as the ChatView footer. */
+body.grok-ui.cmd-view[data-sidebar="expanded"] #app-rail {
+  position: fixed !important;
+  left: 0;
+  right: auto;
+  top: auto;
+  bottom: 0;
+  width: 320px !important;
+  height: 124px !important;
+  min-height: 124px !important;
+  padding: 4px 10px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  gap: 2px;
+  border: 0 !important;
+  border-right: .5px solid var(--v16-edge) !important;
+  background: var(--v16-frame) !important;
+  z-index: 55;
+  overflow: visible;
+}
+body.grok-ui.cmd-view[data-sidebar="expanded"] #app-rail .rail-scroll {
+  flex: 1 1 auto;
+  width: 100%;
+  height: auto;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  overflow: visible;
+}
+body.grok-ui.cmd-view[data-sidebar="expanded"] #app-rail .app-rail-mark,
+body.grok-ui.cmd-view[data-sidebar="expanded"] #app-rail .app-rail-sep,
+body.grok-ui.cmd-view[data-sidebar="expanded"] #app-rail .rail-scroll > .fn-item,
+body.grok-ui.cmd-view[data-sidebar="expanded"] #app-rail .app-rail-item[data-app-domain="chat"] {
+  display: none !important;
+}
+body.grok-ui.cmd-view[data-sidebar="expanded"] #app-rail .app-rail-item {
+  flex: 0 0 36px;
+  width: 100%;
+  height: 36px;
+  min-height: 36px;
+  padding: 0 10px;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  border-radius: 9px;
+  color: rgba(28, 28, 28, .6);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1;
+}
+body.grok-ui.cmd-view[data-sidebar="expanded"] #app-rail .app-rail-item:hover {
+  background: rgba(28, 28, 28, .055);
+  color: var(--ink);
+}
+body.grok-ui.cmd-view[data-sidebar="expanded"] #app-rail .app-rail-item[aria-current="page"] {
+  background: transparent;
+  color: var(--ink);
+}
+body.grok-ui.cmd-view[data-sidebar="expanded"] #app-rail .app-rail-item svg {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  color: rgba(28, 28, 28, .5);
+}
+body.grok-ui.cmd-view[data-sidebar="expanded"] #app-rail .app-rail-item span:not(.app-rail-badge) {
+  display: inline !important;
+  font-size: 12.5px;
+}
+body.grok-ui.cmd-view[data-sidebar="expanded"] #app-rail #cmd-nav-badge {
+  position: absolute;
+  top: 9px;
+  left: 22px;
+  min-width: 6px;
+}
+body.grok-ui.cmd-view[data-sidebar="expanded"] #account-bar {
+  flex: 0 0 36px;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-top: 0;
+  margin-top: auto;
+}
+body.grok-ui.cmd-view[data-sidebar="expanded"] #account-avatar-btn {
+  flex: 1 1 auto;
+  width: auto;
+  height: 36px;
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 0 10px;
+  border-radius: 9px;
+}
+
+/* One 960 column, 845 cards, exactly like the fresh-chat surface. */
+body.grok-ui.cmd-view #command-panel {
+  overflow-y: auto;
+  background: #fff !important;
+}
+body.grok-ui.cmd-view #command-panel .cmd-shell {
+  width: min(960px, calc(100% - 32px));
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 28px 0 40px !important;
+  gap: 12px;
+}
+body.grok-ui.cmd-view #command-panel #cmd-overview,
+body.grok-ui.cmd-view #command-panel #cmd-other-rooms,
+body.grok-ui.cmd-view #command-panel .cmd-grid {
+  width: 845px;
+  max-width: calc(100% - 30px);
+  margin-left: 30px;
+}
+body.grok-ui.cmd-view #command-panel .cmd-grid {
+  grid-template-columns: minmax(0, 1fr) !important;
+  gap: 12px;
+}
+body.grok-ui.cmd-view #command-panel .cmd-side-col {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+body.grok-ui.cmd-view #command-panel #cmd-overview {
+  border-radius: 18px;
+  background: #fff;
+  border: .5px solid rgba(28, 28, 28, .11);
+  box-shadow: 0 1px 2px rgba(28, 28, 28, .035);
+  padding: 18px 20px 16px;
+}
+body.grok-ui.cmd-view #command-panel .cmd-work,
+body.grok-ui.cmd-view #command-panel .cmd-side-card {
+  border-radius: 16px;
+  background: #fff;
+  border: .5px solid rgba(28, 28, 28, .11);
+}
+
+/* Command dock: one 48px row, pointer only on the card. */
+body.grok-ui.cmd-view #cmd-dock {
+  position: fixed;
+  left: 320px;
+  right: 0;
+  bottom: 0;
+  height: 84px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 40;
+  background: transparent;
+}
+body.grok-ui.cmd-view #cmd-dock .cmd-dock-card {
+  width: min(896px, calc(100% - 32px));
+  height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 10px 0 18px;
+  border: .5px solid rgba(28, 28, 28, .14);
+  border-radius: 22px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(28, 28, 28, .04);
+  pointer-events: auto;
+}
+body.grok-ui.cmd-view #cmd-dock #cmd-dock-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: 15px/48px inherit;
+  outline: none;
+}
+body.grok-ui.cmd-view #cmd-dock #cmd-dock-input::placeholder { color: #9b9b98; }
+body.grok-ui.cmd-view #cmd-dock #cmd-dock-send {
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 50%;
+  background: var(--ink);
+  color: #fff;
+  cursor: pointer;
+}
+body.grok-ui.cmd-view #command-panel .cmd-shell {
+  padding-bottom: 132px !important;
+}
+
+/* Command sidebar: no filter strip; the team rows are one list, like Sidebar.tsx. */
+body.grok-ui.cmd-view[data-sidebar="expanded"] #v16-object-tabs,
+body.grok-ui.cmd-view[data-sidebar="expanded"] #v16-object-filters,
+body.grok-ui.cmd-view[data-sidebar="expanded"] #v16-listfoot {
+  display: none !important;
+}
+body.grok-ui.cmd-view[data-sidebar="expanded"] #agents #sb-search-row {
+  margin-bottom: 8px !important;
+}
+body.grok-ui.cmd-view[data-sidebar="expanded"] #app-rail #cmd-nav-badge {
+  position: static !important;
+  margin-left: auto;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  font-size: 10px;
+  line-height: 16px;
+}
+
+/* Identity follows the 960 column's 30px inset, not the pane edge. */
+body.grok-ui.cmd-view[data-sidebar="expanded"] #v16-topbar .v16-tb-main {
+  padding-left: calc(30px + max(0px, (100vw - 1280px) / 2)) !important;
+}
+/* The account menu is a person menu, not an app launcher grid. */
+body.grok-ui.cmd-view[data-sidebar="expanded"] #account-popup .ap-appgrid,
+body.grok-ui.cmd-view[data-sidebar="expanded"] #account-popup .ap-label[data-i18n="apGroupApps"],
+body.grok-ui.cmd-view[data-sidebar="expanded"] #account-popup .ap-sep {
+  display: none !important;
+}
+
+body.grok-ui.cmd-view #command-panel .cmd-shell {
+  width: min(960px, 100%);
+}
+
+/* Command identity avatar + greeting bubble, same slots as ChatView. */
+body.grok-ui.cmd-view[data-sidebar="expanded"] #v16-cmd-block {
+  flex-direction: row;
+  align-items: center;
+  gap: 9px;
+}
+body.grok-ui.cmd-view[data-sidebar="expanded"] .v16-cmd-avatar {
+  flex: 0 0 24px;
+  width: 24px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 7px;
+  background: #f1f1ef;
+  color: rgba(28, 28, 28, .72);
+}
+body.grok-ui.cmd-view[data-sidebar="expanded"] #command-panel .cmd-greeting {
+  width: auto;
+  max-width: 560px;
+  margin-left: 30px;
+  padding: 10px 16px;
+  border: .5px solid rgba(28, 28, 28, .09);
+  border-radius: 16px;
+  background: #f7f7f5;
+  color: var(--ink);
+  font-size: 15px;
+  line-height: 1.625;
+  align-self: flex-start;
+}
+body.grok-ui.cmd-view #command-panel .cmd-shell {
+  padding-top: calc(112px + 50vh - 360px) !important;
+}
+body.grok-ui.cmd-view #cmd-dock {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0) 0, #fff 36%);
+}
+
+/* Composer dock sits flush with the window bottom, like the reference. */
+body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #composer {
+  padding-bottom: 0 !important;
+}
+body.grok-ui.cmd-view #cmd-dock {
+  height: 48px;
+  align-items: stretch;
+}
+body.grok-ui.cmd-view #cmd-dock .cmd-dock-card {
+  height: 48px;
+}
+
+body.grok-ui.cmd-view[data-sidebar="expanded"] #app-rail #account-popup {
+  left: 0 !important;
+  right: auto !important;
+  bottom: calc(100% + 4px) !important;
+  width: 300px !important;
+  max-width: 300px !important;
+  max-height: calc(100vh - 170px);
+  overflow: auto;
+  z-index: 90 !important;
+}
+
+body.grok-ui.cmd-view[data-sidebar="expanded"] #app-rail .fn-end {
+  width: 100%;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+}
+body.grok-ui.cmd-view[data-sidebar="expanded"] #app-rail #account-bar {
+  width: 100% !important;
+  justify-content: flex-start !important;
+}
+body.grok-ui.cmd-view[data-sidebar="expanded"] #app-rail #account-avatar-btn {
+  flex: 1 1 auto !important;
+  justify-content: flex-start !important;
+}
+
+body.grok-ui.cmd-view[data-sidebar="expanded"] #app-rail #account-avatar-btn {
+  flex-direction: row !important;
+  align-items: center !important;
+}
+
+body.grok-ui.cmd-view[data-sidebar="expanded"] #app-rail #account-bar {
+  flex-direction: row !important;
+  align-items: center !important;
+}
+body.grok-ui.cmd-view[data-sidebar="expanded"] #app-rail #account-avatar-btn {
+  width: 100% !important;
+}
+
+body.grok-ui.cmd-view[data-sidebar="expanded"] #room-list .sess-row,
+body.grok-ui.cmd-view[data-sidebar="expanded"] #room-list .sess-row.is-cmd-scope {
+  box-shadow: none !important;
+}
+
+#cmd-dock { display: none; }
+body.grok-ui.cmd-view #cmd-dock { display: flex; }
+
+/* The overview card reads like AskCard: one title, one line of copy, four
+   full-width rows, and a quiet top-right action. */
+body.grok-ui.cmd-view #cmd-overview .cmd-ov-kicker {
+  display: none !important;
+}
+body.grok-ui.cmd-view #cmd-overview .cmd-ov-title {
+  margin-top: 0;
+  font-size: 17px;
+  line-height: 23px;
+  font-weight: 600;
+}
+body.grok-ui.cmd-view #cmd-overview .cmd-ov-sub {
+  margin-top: 4px;
+  font-size: 13px;
+}
+body.grok-ui.cmd-view #cmd-overview .cmd-ov-chat {
+  height: 24px;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: #8e8e8e;
+  font-size: 12px;
+}
+body.grok-ui.cmd-view #cmd-overview .cmd-ov-chat:hover {
+  background: rgba(28, 28, 28, .055);
+  color: var(--ink);
+}
+body.grok-ui.cmd-view #cmd-overview .cmd-ov-metrics {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  margin-top: 16px;
+  border-top: .5px solid rgba(28, 28, 28, .09);
+}
+body.grok-ui.cmd-view #cmd-overview .cmd-ov-metric {
+  height: 58px;
+  min-height: 58px;
+  padding: 0 4px;
+  border: 0 !important;
+  border-radius: 0;
+  background: #fff;
+}
+body.grok-ui.cmd-view #cmd-overview .cmd-ov-metric + .cmd-ov-metric {
+  border-top: .5px solid rgba(28, 28, 28, .09) !important;
+}
+body.grok-ui.cmd-view #cmd-overview .cmd-ov-metric.is-on {
+  background: #f7f7f5;
+}
+body.grok-ui.cmd-view #cmd-overview .cmd-ov-label {
+  font-size: 14px;
+  color: var(--ink);
+}
+body.grok-ui.cmd-view #cmd-overview .cmd-ov-value {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+body.grok-ui.cmd-view #cmd-overview .cmd-ov-metric {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+}
+body.grok-ui.cmd-view #cmd-overview .cmd-ov-metric.is-on {
+  box-shadow: none;
+  border-color: rgba(28, 28, 28, .09);
+}

@@ -67,6 +67,25 @@
   const cmdBlock = document.createElement("div");
   cmdBlock.id = "v16-cmd-block";
   cmdBlock.hidden = true;
+  const cmdAvatar = document.createElement("span");
+  cmdAvatar.className = "v16-cmd-avatar";
+  cmdAvatar.setAttribute("aria-hidden", "true");
+  cmdAvatar.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="7" height="7" rx="1.4"/><rect x="13" y="4" width="7" height="7" rx="1.4"/><rect x="4" y="13" width="7" height="7" rx="1.4"/><rect x="13" y="13" width="7" height="7" rx="1.4"/></svg>';
+  cmdBlock.appendChild(cmdAvatar);
+  const cmdGreetingEl = document.getElementById("cmd-greeting");
+  const cmdOverviewEl = document.getElementById("cmd-overview");
+  const syncCmdGreeting = () => {
+    if (!cmdGreetingEl || !cmdOverviewEl) return;
+    const title = cmdOverviewEl.querySelector(".cmd-ov-title");
+    const team = title && title.textContent.trim();
+    if (!team) return;
+    const want = "这是「" + team + "」的团队指挥台。";
+    if (cmdGreetingEl.textContent !== want) cmdGreetingEl.textContent = want;
+  };
+  if (cmdOverviewEl) {
+    new MutationObserver(syncCmdGreeting).observe(cmdOverviewEl, { childList: true, subtree: true, characterData: true });
+  }
+  syncCmdGreeting();
   const cmdTop = document.querySelector("#command-panel .cmd-top");
   const cmdRealTitle = cmdTop && cmdTop.querySelector(".cmd-top-title");
   const cmdSub = document.getElementById("cmd-top-sub");
@@ -1582,6 +1601,59 @@
   document.documentElement.classList.add("v16-ready");
 })();
 
+/* Command dock: the command view otherwise has no bottom input, which breaks
+   the ChatView silhouette. Typing here goes through the real "去对话安排"
+   path, then hands the text to the real composer and sends it. */
+(() => {
+  if (document.getElementById("cmd-dock")) return;
+  const dock = document.createElement("div");
+  dock.id = "cmd-dock";
+  dock.innerHTML =
+    '<div class="cmd-dock-card">' +
+    '<input id="cmd-dock-input" type="text" autocomplete="off" placeholder="给团队安排任务…" />' +
+    '<button type="button" id="cmd-dock-send" aria-label="发送">' +
+    '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m6 11 6-6 6 6"/></svg>' +
+    '</button></div>';
+  document.body.appendChild(dock);
+  const input = dock.querySelector("#cmd-dock-input");
+  const send = dock.querySelector("#cmd-dock-send");
+  const fireComposer = (text) => {
+    const real = document.getElementById("text");
+    const go = document.getElementById("send");
+    if (!real) return false;
+    real.value = text;
+    real.dispatchEvent(new Event("input", { bubbles: true }));
+    if (typeof window.autoGrow === "function") window.autoGrow();
+    real.focus();
+    if (go && !go.disabled) go.click();
+    return true;
+  };
+  const submit = () => {
+    const text = String(input.value || "").trim();
+    if (!text) return;
+    const enterChat = document.querySelector("[data-cmd-goto-chat]");
+    if (document.body.classList.contains("cmd-view") && enterChat) {
+      enterChat.click();
+      let tries = 0;
+      const timer = window.setInterval(() => {
+        if (!document.body.classList.contains("cmd-view") || tries++ > 20) {
+          window.clearInterval(timer);
+          fireComposer(text);
+        }
+      }, 50);
+      return;
+    }
+    fireComposer(text);
+  };
+  input.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      submit();
+    }
+  });
+  send.addEventListener("click", submit);
+})();
+
 /* The welcome card's own answer field is the same input path as the composer:
    filling it and pressing Enter sends through the real composer, without
    inventing a second send API. */
@@ -1607,3 +1679,19 @@ document.addEventListener("keydown", (event) => {
   if (typeof window.autoGrow === "function") window.autoGrow();
   if (send && !send.disabled) send.click();
 });
+
+/* While the command centre is open, any real conversation row is an intent to
+   leave it. Without this, clicking the Bit Bot row switched the selected
+   session but left the command surface on screen, which read as "the click did
+   nothing". Close first, then let the row's own handler open the chat. */
+document.addEventListener("click", (event) => {
+  const row = event.target && event.target.closest
+    ? event.target.closest("#room-list .sess-row, #bot-list .sess-row")
+    : null;
+  if (!row || !document.body.classList.contains("cmd-view")) return;
+  try {
+    if (window.__bitbotCommand && typeof window.__bitbotCommand.close === "function") {
+      window.__bitbotCommand.close();
+    }
+  } catch (_) { /* keep the row's own navigation as the fallback */ }
+}, true);
