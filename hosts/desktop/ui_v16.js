@@ -23,24 +23,21 @@
   const botPill = $("bot-pill");
   const cmdTitle = $("cmd-top-title");
 
+  /* 参考工程的树只有两层：36px 窗口栏（品牌 / 地点 / 模型），下面是
+     「46 地点栏 + 圆角应用卡」。卡片里再分三块：268 会话栏、正文列
+     （54 聊天头 → 滚动区 → 输入条）、可选 320 右抽屉。
+     这里按同一棵树搭壳，而不是往旧的两行窗口栏上叠样式。 */
   const top = document.createElement("div");
   top.id = "v16-topbar";
   top.innerHTML = `
     <div class="v16-frame">
       <div class="v16-frame-brand">Bit Bot</div>
-      <div class="v16-frame-crumb">会话 / 当前上下文</div>
-      <div class="v16-frame-actions"></div>
-    </div>
-    <div class="v16-tb-rail" aria-hidden="true"></div>
-    <div class="v16-tb-object">
-      <span class="v16-ws" id="v16-ws">BitBot</span>
-    </div>
-    <div class="v16-tb-main">
-      <div class="v16-id-block">
-        <div class="v16-id-top"></div>
-        <div class="v16-sub" id="v16-sub">通用助手</div>
+      <div class="v16-frame-crumb">
+        <span class="v16-crumb-place" id="v16-crumb-place">会话</span>
+        <span class="v16-crumb-sep" aria-hidden="true">/</span>
+        <span class="v16-crumb-ctx" id="v16-crumb-ctx">当前上下文</span>
       </div>
-      <div class="v16-actions"></div>
+      <div class="v16-frame-actions"></div>
     </div>`;
   document.body.appendChild(top);
   const frameActions = top.querySelector(".v16-frame-actions");
@@ -52,13 +49,37 @@
   const reopenTab = $("sidebar-reopen-tab");
   if (reopenTab) top.appendChild(reopenTab);
 
-  const objectBox = top.querySelector(".v16-tb-object");
-  const idTop = top.querySelector(".v16-id-top");
-  const actions = top.querySelector(".v16-actions");
+  /* 聊天头是正文列自己的 54px 行（参考的 ChatThreadView header），在应用卡
+     里面、正文上方；放到 #main 首位，抽屉才能真正从头下沿开始。 */
+  const head = document.createElement("header");
+  head.id = "v16-chat-head";
+  head.innerHTML = `
+    <div class="v16-id-block">
+      <div class="v16-id-top"></div>
+      <div class="v16-sub" id="v16-sub">通用助手</div>
+    </div>
+    <div class="v16-actions"></div>`;
+  const mainEl = $("main");
+  if (mainEl) mainEl.insertBefore(head, mainEl.firstChild);
+  const idTop = head.querySelector(".v16-id-top");
+  const actions = head.querySelector(".v16-actions");
 
-  // 1) Real controls move into the bar. Event listeners follow the nodes.
-  //    参考壳把「搜索」做成常驻 pill，和＋一起待在会话栏顶行；
-  //    搜索放大镜不再占聊天头右端，侧栏收起按钮改到聊天头最右。
+  /* 输入条在流内：参考的 composer 是正文列底部的一行，不是压住正文的
+     浮层。把它挪进 #main（54 头 → 滚动区 → 输入条），抽屉展开时也不会
+     从输入条上盖过去，而且宽度天然等于正文列。 */
+  const composerEl = $("composer");
+  if (mainEl && composerEl && composerEl.parentElement !== mainEl) {
+    mainEl.appendChild(composerEl);
+  }
+  /* 参考没有拖拽把手；它只是给旧浮层用的，留着会顶出一行空白。
+     输入条每次重渲染都会把它加回来，所以用 observer 持续按住。 */
+  const killGrip = () => {
+    document.querySelectorAll("#composer .composer-grip").forEach((n) => n.remove());
+  };
+  killGrip();
+  if (composerEl) new MutationObserver(killGrip).observe(composerEl, { childList: true, subtree: true });
+
+  // 1) 搜索是会话栏自己的顶行（参考 ConversationSidebar 顶部 pill），不占窗口栏。
   const refSearchRow = $("sb-search-row");
   if (toolbar) {
     const collapse = $("sidebar-toggle-btn");
@@ -67,8 +88,14 @@
       collapse.classList.add("v16-tb-collapse");
       actions.appendChild(collapse);
     }
-    if (refSearchRow) objectBox.appendChild(refSearchRow);
-    if (plus) objectBox.appendChild(plus);
+    const agentsEl = $("agents");
+    if (agentsEl && (refSearchRow || plus)) {
+      const sbTop = document.createElement("div");
+      sbTop.className = "v16-sb-top";
+      if (refSearchRow) sbTop.appendChild(refSearchRow);
+      if (plus) sbTop.appendChild(plus);
+      agentsEl.insertBefore(sbTop, agentsEl.firstChild);
+    }
   }
   if (botPill) idTop.appendChild(botPill);
   const roomAvatarEl = document.createElement("span");
@@ -408,12 +435,13 @@
     </div>
     <button type="button" class="v16-manage" id="v16-manage" title="管理 Bot" aria-label="管理 Bot">···</button>
     <button type="button" class="v16-room-new" id="v16-room-new" hidden title="新建群组" aria-label="新建群组">+</button>`;
-  if (agents) tabs.insertAdjacentElement("afterend", filters);
+  /* 参考壳用「群聊协作 / 专职 Bot」两个分组标题取代了 Bot/群组 分段，
+     所以 tabs 与筛选条不再占位；节点仍保留，事件照旧绑定。 */
+  if (agents && tabs.isConnected) tabs.insertAdjacentElement("afterend", filters);
   /* OpenMausBot keeps object switching in the sidebar head, not as a second
      full-width row. Move the real tabs beside collapse / new; filters stay
      above the list. */
-  const newChat = $("sess-new");
-  if (objectBox && newChat) objectBox.insertBefore(tabs, newChat);
+  /* tabs 不插入 DOM：分组标题已经承担同等作用（见上）。 */
 
   const botListEl = $("bot-list");
   const roomListEl = $("room-list");
@@ -772,11 +800,56 @@
   //     No new state: the ring follows the same name the header already shows.
   const groupGlyph = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.1"/><path d="M3.6 18.6c0-3 2.4-5.3 5.4-5.3s5.4 2.3 5.4 5.3"/><path d="M15.3 5.1a3.1 3.1 0 0 1 0 6.1"/><path d="M16.7 13.3c2.1.4 3.7 2.3 3.7 4.8"/></svg>`;
   const decorateRoomRows = () => {
-    document.querySelectorAll("#room-list .sess-row .sess-avatar").forEach((av) => {
-      if (av.querySelector("img")) return;
-      if (av.classList.contains("v16-group-avatar") && av.querySelector("svg")) return;
-      av.innerHTML = groupGlyph;
-      av.classList.add("v16-group-avatar");
+    document.querySelectorAll("#room-list .sess-row").forEach((row) => {
+      const av = row.querySelector(".sess-avatar");
+      if (!av || av.querySelector("img")) return;
+      /* 参考的群头像是 2×2 成员色块（RoomAvatar），不是一枚通用人群图标。
+         成员 id 就在行自己的 title 里（点击改名提示的前半段），颜色沿用
+         avatarColorFor —— 同一个 Bot 在侧栏和消息头永远是同一色。 */
+      const ids = String(row.title || "")
+        .split("·")[0]
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const sig = ids.join(",");
+      if (av.dataset.v16Mosaic === sig && av.firstElementChild) return;
+      av.dataset.v16Mosaic = sig;
+      av.classList.add("v16-room-mosaic");
+      av.innerHTML = "";
+      if (!ids.length) {
+        av.classList.remove("v16-room-mosaic");
+        av.innerHTML = groupGlyph;
+        av.classList.add("v16-group-avatar");
+        return;
+      }
+      ids.slice(0, 4).forEach((id) => {
+        const cell = document.createElement("span");
+        cell.className = "v16-mosaic-cell";
+        try {
+          if (typeof window.avatarColorFor === "function") {
+            cell.style.background = window.avatarColorFor(id);
+          }
+        } catch (_) { /* 颜色只是装饰，取不到就留中性底 */ }
+        av.appendChild(cell);
+      });
+    });
+  };
+  /* 聊天头的群头像跟侧栏同一张 2×2：直接复制当前群行四格的颜色，
+     不重新算色，保证同一群在两处的色块顺序一致。 */
+  const syncHeadAvatar = () => {
+    if (!roomAvatarEl) return;
+    const active = document.querySelector("#room-list .sess-row.v16-active .sess-avatar");
+    const cells = active ? [...active.querySelectorAll(".v16-mosaic-cell")] : [];
+    if (!cells.length) return;
+    const sig = cells.map((c) => c.style.backgroundColor || getComputedStyle(c).backgroundColor).join("|");
+    if (roomAvatarEl.dataset.v16Sig === sig) return;
+    roomAvatarEl.dataset.v16Sig = sig;
+    roomAvatarEl.innerHTML = "";
+    cells.forEach((c) => {
+      const cell = document.createElement("span");
+      cell.className = "v16-mosaic-cell";
+      cell.style.setProperty("--av", c.style.backgroundColor || getComputedStyle(c).backgroundColor);
+      roomAvatarEl.appendChild(cell);
     });
   };
   const syncActiveRow = () => {
@@ -787,9 +860,11 @@
     };
     document.querySelectorAll("#bot-list .sess-row").forEach(match);
     document.querySelectorAll("#room-list .sess-row").forEach(match);
-    decorateBotRows();
-    decorateRoomRows();
-    applyRoomPreviews();
+    /* 每一块装饰都要独立兜底：任何一块抛错都不该把群头像、预览一起带走。 */
+    try { decorateBotRows(); } catch (_) {}
+    try { decorateRoomRows(); } catch (_) {}
+    try { syncHeadAvatar(); } catch (_) {}
+    try { applyRoomPreviews(); } catch (_) {}
   };
   syncActiveRow();
   if (botPill) new MutationObserver(syncActiveRow).observe(botPill, { childList: true, subtree: true, characterData: true });
