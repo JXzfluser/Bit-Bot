@@ -13,6 +13,11 @@
   if (!document.body.classList.contains("grok-ui")) return;
   if (document.getElementById("v16-topbar")) return;
 
+  /* 2026-12-02：参考 OpenMaus/OpenMausBot 的窗口骨架重构。
+     这个类只打开一版「参考壳」的 CSS 作用域，不改变任何数据路径：
+     36px 窗口栏 + 46px 常驻地点栏 + 268px 会话栏 + 12px 圆角应用卡。 */
+  document.body.classList.add("ref-surface");
+
   const $ = (id) => document.getElementById(id);
   const toolbar = $("sidebar-toolbar");
   const botPill = $("bot-pill");
@@ -21,6 +26,11 @@
   const top = document.createElement("div");
   top.id = "v16-topbar";
   top.innerHTML = `
+    <div class="v16-frame">
+      <div class="v16-frame-brand">Bit Bot</div>
+      <div class="v16-frame-crumb">会话 / 当前上下文</div>
+      <div class="v16-frame-actions"></div>
+    </div>
     <div class="v16-tb-rail" aria-hidden="true"></div>
     <div class="v16-tb-object">
       <span class="v16-ws" id="v16-ws">BitBot</span>
@@ -33,6 +43,7 @@
       <div class="v16-actions"></div>
     </div>`;
   document.body.appendChild(top);
+  const frameActions = top.querySelector(".v16-frame-actions");
 
   // The collapsed-sidebar opener used to sit directly on <body>, over the
   // top bar's draggable strip. Its no-drag rule cannot carve a hole out of a
@@ -46,13 +57,17 @@
   const actions = top.querySelector(".v16-actions");
 
   // 1) Real controls move into the bar. Event listeners follow the nodes.
+  //    参考壳把「搜索」做成常驻 pill，和＋一起待在会话栏顶行；
+  //    搜索放大镜不再占聊天头右端，侧栏收起按钮改到聊天头最右。
+  const refSearchRow = $("sb-search-row");
   if (toolbar) {
     const collapse = $("sidebar-toggle-btn");
     const plus = $("sess-new");
     if (collapse) {
       collapse.classList.add("v16-tb-collapse");
-      objectBox.insertBefore(collapse, objectBox.firstChild);
+      actions.appendChild(collapse);
     }
+    if (refSearchRow) objectBox.appendChild(refSearchRow);
     if (plus) objectBox.appendChild(plus);
   }
   if (botPill) idTop.appendChild(botPill);
@@ -103,27 +118,33 @@
   const ws = $("v16-ws");
   if (ws) ws.textContent = wsName;
 
-  // 2) Search icon in the top bar; clicking always reveals and focuses the
-  //    real sidebar search field (the old button only toggled it).
+  /* 参考侧栏先「群聊协作」、再「专职 Bot」；真实列表原本 Bot 在前、群组在后。
+     这里只调顺序与分组标题，行本身、点击处理和渲染都复用原节点。 */
+  const groups = $("sb-bots-rooms");
+  const botList = $("bot-list");
+  const roomList = $("room-list");
+  if (groups && botList) {
+    const wsLabel = $("sb-ws-name");
+    if (wsLabel) wsLabel.textContent = "群聊协作";
+    /* <details> 在 Chromium 里会把内容包进内部 wrapper，CSS order 不作用于
+       真实列表；这里直接换 DOM 顺序：群聊 → 专职 Bot。节点是搬移不是克隆，
+       原有的点击、过滤、MutationObserver 全部保持。 */
+    if (roomList) groups.insertBefore(roomList, botList);
+    const botGroupTitle = document.createElement("div");
+    botGroupTitle.id = "v16-bot-group-title";
+    botGroupTitle.className = "v16-group-title";
+    botGroupTitle.textContent = "专职 Bot";
+    groups.insertBefore(botGroupTitle, botList);
+    groups.classList.add("v16-grouped-lists");
+  }
+
+  // 2) 参考壳里搜索常驻在会话栏顶行，不再往聊天头右端放第二颗放大镜。
+  //    真实按钮保留，只隐藏；键盘/旧入口仍可触发同一个节点。
   let searchBtn = $("sidebar-search-toggle");
   if (searchBtn) {
     searchBtn.classList.add("v16-icbtn");
-    actions.appendChild(searchBtn);
-    searchBtn.addEventListener("click", () => {
-      /* 顶部右侧的放大镜在侧栏收起时也要有可见反馈：先展开侧栏，
-         再露出并聚焦真实的搜索行；不能只切一个隐藏面板的 class。 */
-      if (document.body.dataset.sidebar === "collapsed") {
-        if (typeof window.__bbSetSidebarHidden === "function") {
-          window.__bbSetSidebarHidden(false);
-        }
-      }
-      window.setTimeout(() => {
-        const row = $("sb-search-row");
-        const field = $("sb-search");
-        if (row) row.hidden = false;
-        if (field) field.focus();
-      }, 0);
-    });
+    searchBtn.hidden = true;
+    searchBtn.setAttribute("aria-hidden", "true");
   }
 
   // 3) Group info: visible only when the real #fn-room control says this chat
@@ -146,7 +167,9 @@
       const real = document.querySelector('#rail-more-popup .app-rail-item[data-app-domain="settings"]');
       if (real) real.click();
     });
-    scroll.appendChild(set);
+    /* 参考底部只有一颗齿轮。真实账户胶囊仍在它上面，设置放在整条 rail
+       的最后一个子节点，才不会被 .rail-scroll 的滚动区吃掉。 */
+    rail.appendChild(set);
   }
 
   // The account rail is the user, not a second Bot name.
@@ -171,7 +194,8 @@
   const roomBtn = document.createElement("button");
   roomBtn.type = "button";
   roomBtn.className = "v16-room-btn";
-  roomBtn.textContent = "群资料";
+  roomBtn.textContent = "协作与产物";
+  roomBtn.setAttribute("aria-label", "协作与产物");
   roomBtn.hidden = true;
   roomBtn.addEventListener("click", () => {
     const real = $("fn-room");
@@ -247,6 +271,15 @@
       if (settingsReal) settingsReal.click();
       window.setTimeout(() => document.querySelector('#settings-panel [data-stab="keys"]')?.click(), 180);
     });
+    /* 2026-12-02：参考壳的聊天头只留一颗主按钮；分享与电脑收进「更多」，
+       入口仍在、行为仍是原来那两个真实按钮。 */
+    const shareReal = document.querySelector('.v16-share-btn');
+    if (shareReal && !shareReal.hidden) add("分享对话", () => shareReal.click());
+    const monitorReal = document.querySelector('#v16-topbar .v16-head-icon[title="电脑"]');
+    if (monitorReal) add("电脑", () => monitorReal.click());
+    if (!document.body.classList.contains("cmd-view")) {
+      add("新建任务", () => document.getElementById("app-rail-command")?.click());
+    }
   });
   // Settings nav footer: the real product version + the only workspace this
   // build opens. No invented account or sync state.
@@ -727,7 +760,8 @@
       const real = $("model-switch-chip");
       if (real) real.click();
     });
-    actions.insertBefore(modelChip, actions.firstChild);
+    /* 参考把当前模型放在 36px 窗口栏右端，而不是聊天头或输入框里。 */
+    frameActions.appendChild(modelChip);
     if (label) {
       new MutationObserver(() => { modelChip.textContent = label.textContent.trim() || "默认"; })
         .observe(label, { childList: true, subtree: true, characterData: true });

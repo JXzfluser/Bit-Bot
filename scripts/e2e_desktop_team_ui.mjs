@@ -217,8 +217,8 @@ async function shutdown(app) {
     await win.waitForSelector("#composer #text", { timeout: 30000 });
     await win.waitForTimeout(800);
 
-    /* T-00 常用是筛选：默认只留置顶，全部才展开整本通讯录。
-       以前“常用”把 23 个 Bot 全摊在首屏，Grok 的单入口感在第一眼就没了。 */
+    /* T-00 参考壳把「常用 / 全部 / 内容」筛选行收进设置，不在侧栏露出；
+       入口不可见时就必须常驻全部 Bot，不能只给用户留置顶那一个。 */
     const botFilterCounts = async () => win.evaluate(() => {
       const rows = [...document.querySelectorAll("#bot-list .sess-row")];
       return {
@@ -229,9 +229,9 @@ async function shutdown(app) {
       };
     });
     const common = await botFilterCounts();
-    common.visible === common.pinned && common.pinned < common.total && common.active.trim() === "常用"
-      ? ok("T-00a 常用只显示置顶 Bot（" + common.visible + "/" + common.total + "）")
-      : bad("T-00a 常用仍摊开全部 Bot", JSON.stringify(common));
+    common.visible === common.total && common.pinned < common.total && common.active.trim() === "常用"
+      ? ok("T-00a 参考壳常驻全部 Bot（" + common.visible + "/" + common.total + "，筛选行已收起）")
+      : bad("T-00a 收起筛选后 Bot 没露全", JSON.stringify(common));
     await win.evaluate(() => document.querySelector('#v16-object-filters button[data-filter="bots-all"]').click());
     await win.waitForTimeout(300);
     const all = await botFilterCounts();
@@ -338,9 +338,9 @@ async function shutdown(app) {
       ? ok("T-03c 打开时默认停在「成员」段")
       : bad("T-03c 默认段不对", JSON.stringify(rail));
 
-    /* T-09 团队详情 = 响应式浮层（G-28 #4 / 2026-11-29 阅读列收窄）
-       它不再占网格第三列：位置 fixed，宽度 clamp(340, 24vw, 400)，
-       在 1440 窗口实测 346；主列不缩宽。 */
+    /* T-09 团队详情是 320 固定右抽屉（参考壳 2026-12-02）
+       它不占网格第三列：position fixed、宽 320、right 0；
+       从 36 帧栏 + 54 聊天头下沿（top 90）起，主列用 padding-right 让位。 */
     const railBox = await win.evaluate(() => {
       const el = document.getElementById("room-rail");
       const cs = getComputedStyle(el);
@@ -357,12 +357,12 @@ async function shutdown(app) {
         panelW,
       };
     });
-    railBox.position === "fixed" && railBox.width >= 340 && railBox.width <= 400 && railBox.right === 0
-      ? ok("T-09a 团队详情是响应式浮层（fixed · w=" + railBox.width + " · right=" + railBox.right + "）")
-      : bad("T-09a 浮层定位/宽度不对", JSON.stringify(railBox));
-    railBox.top === railBox.headerH && railBox.panelW === "0px"
-      ? ok("T-09b 浮层贴着 header 下沿、不占网格列（top=" + railBox.top + " · --panel-w=" + railBox.panelW + "）")
-      : bad("T-09b 浮层位置或列宽不对", JSON.stringify(railBox));
+    railBox.position === "fixed" && railBox.width === 320 && railBox.right === 0
+      ? ok("T-09a 团队详情是 320 固定右抽屉（fixed · w=" + railBox.width + " · right=" + railBox.right + "）")
+      : bad("T-09a 抽屉定位/宽度不对", JSON.stringify(railBox));
+    railBox.top === 90 && railBox.panelW === "0px"
+      ? ok("T-09b 抽屉从聊天头下沿起、不占网格列（top=" + railBox.top + " · --panel-w=" + railBox.panelW + "）")
+      : bad("T-09b 抽屉位置或列宽不对", JSON.stringify(railBox));
 
     /* T-10 成员管理：加人 → 移除 → 下限保护（真写 rooms.json） */
     const members0 = await win.evaluate(() => ({
