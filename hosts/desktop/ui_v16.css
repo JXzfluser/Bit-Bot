@@ -6509,7 +6509,7 @@ body.grok-ui #agents .sess-row .v16-row-time {
    and the topbar rail white. Both are surface tokens, not one-off colors. */
 
 body.grok-ui.cmd-view.sidebar-collapsed #v16-topbar .v16-tb-main {
-  padding-left: max(30px, calc((100% - 960px) / 2 + 30px)) !important;
+  padding-left: max(30px, calc((100% - var(--surface-frame)) / 2 + 30px)) !important;
 }
 body.grok-ui.cmd-view.sidebar-collapsed .cmd-greeting {
   margin-left: 30px !important;
@@ -6568,6 +6568,22 @@ body.grok-ui.force-dark[data-sidebar="expanded"]:has(#app-rail[data-app-domain="
 body.grok-ui.force-dark[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #composer .v16-composer-card {
   background: var(--surface) !important;
   border-color: var(--line) !important;
+}
+body.grok-ui.force-dark #composer .v16-composer-card {
+  background: var(--surface) !important;
+  border-color: var(--line) !important;
+}
+body.grok-ui.force-dark #composer .v16-composer-card .row textarea {
+  color: var(--ink) !important;
+}
+body.grok-ui.force-dark #composer .v16-composer-card .row textarea::placeholder {
+  color: var(--muted) !important;
+}
+/* 顶栏搜索按钮在收起、群聊态仍是白底圆形；深色下会变成一枚刺眼的白色浮钮。 */
+body.grok-ui.force-dark #sidebar-search-toggle.v16-icbtn {
+  background: var(--surface) !important;
+  border-color: var(--line) !important;
+  color: var(--ink-secondary) !important;
 }
 body.grok-ui #app-rail .app-rail-item {
   color: var(--muted) !important;
@@ -7111,4 +7127,47 @@ body.grok-ui.cmd-view #command-panel #cmd-duty {
   max-width: 100% !important;
   margin-left: 0 !important;
   margin-right: 0 !important;
+}
+
+/* ── 2026-12-02 · 收起侧栏只保留一条左栏 ───────────────────────────────────
+   展开态：320 侧栏，导航在底部。
+   收起态：同一条 56 rail，但之前有三处不像「同一条侧栏」：
+     1. 展开/收起按钮被放到 x=66 的空白里，旁边还有一条 rail；
+     2. 导航跑到顶部，和展开态底部的自动化/连接应用不是同一位置；
+     3. 指挥台身份块退化成图标在上、标题在下的两行，和展开态横排不一致。
+   这里把展开按钮收回 rail 顶部，把域导航沉到底部，身份块横排。 */
+body.grok-ui.sidebar-collapsed #app-rail {
+  border-right: 1px solid var(--line) !important;
+  background: var(--surface) !important;
+}
+body.grok-ui.sidebar-collapsed #v16-topbar .v16-tb-rail {
+  border-right: 1px solid var(--line) !important;
+  background: var(--surface) !important;
+}
+body.grok-ui.sidebar-collapsed #app-rail .rail-scroll {
+  justify-content: flex-end !important;
+  padding-bottom: 14px !important;
+}
+body.grok-ui.sidebar-collapsed #sidebar-reopen-tab {
+  position: fixed !important;
+  left: 14px !important;
+  top: calc(var(--v16-topbar-h) + 10px) !important;
+  z-index: 30 !important;
+}
+body.grok-ui.cmd-view.sidebar-collapsed #v16-cmd-block {
+  flex-direction: row !important;
+  align-items: center !important;
+  gap: 9px !important;
+}
+body.grok-ui.cmd-view.sidebar-collapsed #v16-cmd-block .cmd-top-title {
+  line-height: 20px !important;
+}
+
+/* 收起态如果继续沿用 960 中轴，56 rail 与内容之间会留下 242px 空白，看起来
+   像「rail + 一个空侧栏」。收起的是导航，不是阅读列：把这一态的 frame 放到
+   1120（内容列 1005），顶栏身份、命令卡、dock、聊天日志和 composer 都跟同
+   一条中轴走；不铺满窗口，右侧仍留 85px tail。 */
+body.grok-ui.sidebar-collapsed {
+  --surface-frame: 1120px;
+  --surface-col: 1005px;
 }
