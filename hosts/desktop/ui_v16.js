@@ -56,6 +56,12 @@
     if (plus) objectBox.appendChild(plus);
   }
   if (botPill) idTop.appendChild(botPill);
+  const roomAvatarEl = document.createElement("span");
+  roomAvatarEl.id = "v16-room-avatar";
+  roomAvatarEl.className = "v16-room-avatar";
+  roomAvatarEl.setAttribute("aria-hidden", "true");
+  roomAvatarEl.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.1"/><path d="M3.6 18.6c0-3 2.4-5.3 5.4-5.3s5.4 2.3 5.4 5.3"/><path d="M15.3 5.1a3.1 3.1 0 0 1 0 6.1"/><path d="M16.7 13.3c2.1.4 3.7 2.3 3.7 4.8"/></svg>';
+  idTop.appendChild(roomAvatarEl);
   const roomTitleEl = document.createElement("span");
   roomTitleEl.id = "v16-room-title";
   roomTitleEl.className = "v16-room-title";
@@ -267,6 +273,11 @@
     if (real) real.click();
   });
   actions.insertBefore(taskBtn, actions.firstChild);
+  /* +任务 是「去指挥台」的入口；已经站在指挥台上时它没有去处，留着就是一颗
+     点了不动的按钮。只在聊天里出现，指挥台里隐藏。 */
+  const syncTaskEntry = () => { taskBtn.hidden = document.body.classList.contains("cmd-view"); };
+  new MutationObserver(syncTaskEntry).observe(document.body, { attributes: true, attributeFilter: ["class"] });
+  syncTaskEntry();
 
   const headIcon = (title, path, onClick) => {
     const b = document.createElement("button");
@@ -283,11 +294,21 @@
     if (real) real.click();
   });
   const settingsBtn = headIcon("设置", '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 .6 1.7 1.7 0 0 0-.4 1.1V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 8.6 19.4a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-.6-1 1.7 1.7 0 0 0-1.1-.4H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 8.6a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-.6 1.7 1.7 0 0 0 .4-1.1V3a2 2 0 1 1 4 0v.09A1.7 1.7 0 0 0 15 4.6a1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9c.14.36.36.7.6 1 .24.3.6.5 1.1.5H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1z"/>', () => {
+    if (typeof window.__bitbotOpenSettings === "function") {
+      window.__bitbotOpenSettings(settingsBtn);
+      return;
+    }
     const real = document.querySelector('#app-rail .app-rail-item[data-app-domain="settings"]');
     if (real) real.click();
   });
   actions.appendChild(monitorBtn);
+  /* 聊天里设置走「更多」菜单；指挥台没有会话菜单，顶栏保留这一颗，否则设置
+     在指挥台就没有可见入口。 */
+  settingsBtn.id = "v16-settings-head";
   actions.appendChild(settingsBtn);
+  const syncSettingsEntry = () => { settingsBtn.hidden = !document.body.classList.contains("cmd-view"); };
+  new MutationObserver(syncSettingsEntry).observe(document.body, { attributes: true, attributeFilter: ["class"] });
+  syncSettingsEntry();
   actions.appendChild(moreBtn);
 
   /* SidebarFooterNav's rows in the source are Automations / Connected apps /
@@ -1610,7 +1631,7 @@
   dock.id = "cmd-dock";
   dock.innerHTML =
     '<div class="cmd-dock-card">' +
-    '<input id="cmd-dock-input" type="text" autocomplete="off" placeholder="给团队安排任务…" />' +
+    '<input id="cmd-dock-input" type="text" autocomplete="off" aria-label="给团队安排任务" placeholder="给团队安排任务…" />' +
     '<button type="button" id="cmd-dock-send" aria-label="发送">' +
     '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m6 11 6-6 6 6"/></svg>' +
     '</button></div>';
@@ -1694,4 +1715,17 @@ document.addEventListener("click", (event) => {
       window.__bitbotCommand.close();
     }
   } catch (_) { /* keep the row's own navigation as the fallback */ }
+}, true);
+
+/* Settings is an overlay everywhere. The rail item and the overflow menu still
+   go through appRailGo("settings"), which closes the command surface and leaves
+   a 56px rail. Intercept those entries before the rail handler. */
+document.addEventListener("click", function (ev) {
+  var el = ev.target && ev.target.closest
+    ? ev.target.closest('#app-rail .app-rail-item[data-app-domain="settings"], #rail-more-popup .app-rail-item[data-app-domain="settings"]')
+    : null;
+  if (!el || typeof window.__bitbotOpenSettings !== "function") return;
+  ev.preventDefault();
+  ev.stopPropagation();
+  window.__bitbotOpenSettings(el);
 }, true);

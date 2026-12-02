@@ -6268,3 +6268,847 @@ body.grok-ui.cmd-view #cmd-overview .cmd-ov-metric.is-on {
   box-shadow: none;
   border-color: rgba(28, 28, 28, .09);
 }
+
+/* ── 29. Shell state and control pass ───────────────────────────────────────
+   The command surface had its own hardcoded light palette. In dark appearance
+   that produced white cards with near-white labels, and the footer account row
+   kept the 56px-rail min-height so it overlapped the row above. Use the same
+   semantic tokens as the rest of the app, and give every clickable row the
+   same 36px geometry and left edge as Automations / Connected apps. */
+
+body.grok-ui.cmd-view #command-panel {
+  background: var(--bg0) !important;
+}
+body.grok-ui.cmd-view #command-panel #cmd-overview {
+  background: var(--surface) !important;
+  border-color: var(--line) !important;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .06) !important;
+}
+body.grok-ui.cmd-view #command-panel .cmd-work,
+body.grok-ui.cmd-view #command-panel .cmd-side-card {
+  background: var(--surface) !important;
+  border-color: var(--line) !important;
+}
+body.grok-ui.cmd-view #cmd-dock .cmd-dock-card {
+  background: var(--surface) !important;
+  border-color: var(--line) !important;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .06) !important;
+}
+body.grok-ui.cmd-view #cmd-dock #cmd-dock-input::placeholder {
+  color: var(--muted);
+}
+body.grok-ui.cmd-view #cmd-dock #cmd-dock-send {
+  color: var(--bg0);
+}
+body.grok-ui.cmd-view #cmd-dock {
+  background: linear-gradient(180deg, transparent 0, var(--bg0) 36%) !important;
+}
+body.grok-ui.cmd-view #command-panel .cmd-greeting {
+  background: var(--fill) !important;
+  border-color: var(--line) !important;
+}
+body.grok-ui.cmd-view[data-sidebar="expanded"] .v16-cmd-avatar {
+  background: var(--fill) !important;
+  color: var(--muted) !important;
+}
+
+/* Header: one action order and one control height in chat and command. */
+body.grok-ui.cmd-view #v16-topbar .v16-task-pill {
+  order: -100;
+  height: 32px;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink-secondary);
+  font: 500 12.5px/30px var(--font-ui);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+body.grok-ui.cmd-view #v16-topbar .v16-task-pill:hover {
+  background: var(--fill);
+  color: var(--ink);
+}
+body.grok-ui.cmd-view #v16-topbar .v16-head-icon {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+body.grok-ui.cmd-view #v16-topbar .v16-head-icon:hover {
+  background: var(--fill);
+  color: var(--ink);
+}
+body.grok-ui #v16-topbar .v16-model-chip.v16-head-model {
+  background: var(--surface);
+  color: var(--ink);
+}
+
+/* One primary action on the overview card; the refresh and room-info peers stay
+   neutral. A plain text label here did not read as a control. */
+body.grok-ui.cmd-view #cmd-overview .cmd-ov-chat {
+  height: 30px;
+  min-height: 30px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--bg0);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+body.grok-ui.cmd-view #cmd-overview .cmd-ov-chat:hover {
+  background: color-mix(in srgb, var(--ink) 86%, var(--bg0));
+  color: var(--bg0);
+}
+
+/* Footer: same 300px rows, no inherited 56px-rail min-height, no stray active
+   bar. The account row must show its label and stop six pixels inside the row
+   above it. */
+body.grok-ui.cmd-view[data-sidebar="expanded"] #app-rail {
+  background: var(--surface) !important;
+  border-right-color: var(--line) !important;
+}
+body.grok-ui.cmd-view[data-sidebar="expanded"] #app-rail .app-rail-item {
+  color: var(--muted);
+}
+body.grok-ui.cmd-view[data-sidebar="expanded"] #app-rail .app-rail-item:hover {
+  background: var(--nav-row-hover);
+  color: var(--ink);
+}
+body.grok-ui.cmd-view[data-sidebar="expanded"] #app-rail .app-rail-item[aria-current="page"] {
+  color: var(--ink);
+}
+body.grok-ui.cmd-view[data-sidebar="expanded"] #app-rail .app-rail-item svg {
+  color: var(--muted);
+}
+body.grok-ui.cmd-view[data-sidebar="expanded"] #app-rail .app-rail-item[aria-current="page"]::before,
+body.grok-ui.cmd-view[data-sidebar="expanded"] #app-rail .app-rail-item.active::before {
+  display: none !important;
+}
+body.grok-ui.cmd-view[data-sidebar="expanded"] #app-rail #account-bar {
+  flex: 0 0 36px !important;
+  height: 36px !important;
+  min-height: 36px !important;
+  margin-top: 0 !important;
+  padding: 0 !important;
+}
+body.grok-ui.cmd-view[data-sidebar="expanded"] #app-rail #account-avatar-btn {
+  width: 100% !important;
+  height: 36px !important;
+  min-height: 36px !important;
+  flex: 1 1 auto !important;
+  padding: 0 10px !important;
+  gap: 10px !important;
+  justify-content: flex-start !important;
+}
+body.grok-ui.cmd-view[data-sidebar="expanded"] #app-rail #account-avatar-circle {
+  width: 24px !important;
+  height: 24px !important;
+  flex: 0 0 24px !important;
+  line-height: 24px !important;
+  font-size: 10.5px !important;
+}
+body.grok-ui.cmd-view[data-sidebar="expanded"] #app-rail #account-name-label {
+  display: inline !important;
+  font-size: 0 !important;
+  color: var(--muted);
+}
+body.grok-ui.cmd-view[data-sidebar="expanded"] #app-rail #account-name-label::after {
+  content: "账户";
+  font-size: 12.5px;
+}
+
+/* Text links still need a 24px hit target. */
+body.grok-ui.cmd-view #cmd-other-rooms .cmd-link-btn {
+  min-height: 24px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 2px;
+}
+
+/* Shell surfaces shared by every workspace must follow the theme too. These
+   were still pinned to --v16-frame (#fff), which is why dark command kept a
+   white contact pane and white metric rows under near-white labels. */
+body.grok-ui #agents {
+  background: var(--surface) !important;
+}
+body.grok-ui #app-rail {
+  background: var(--surface) !important;
+  border-right-color: var(--line) !important;
+}
+body.grok-ui #v16-listfoot {
+  background: var(--surface) !important;
+  border-top-color: var(--line) !important;
+}
+body.grok-ui.cmd-view #cmd-overview .cmd-ov-metric {
+  background: var(--surface) !important;
+}
+body.grok-ui.cmd-view #cmd-overview .cmd-ov-metric + .cmd-ov-metric {
+  border-top-color: var(--line) !important;
+}
+body.grok-ui.cmd-view #cmd-overview .cmd-ov-metric.is-on {
+  background: var(--fill) !important;
+}
+
+/* The object cell of the header and the contact search row are part of the
+   same sidebar surface; they were still drawing --v16-frame (white). */
+body.grok-ui #v16-topbar .v16-tb-object {
+  background: var(--surface) !important;
+  border-right-color: var(--line) !important;
+}
+body.grok-ui #agents #sidebar-toolbar,
+body.grok-ui #agents #sb-search-row {
+  background: var(--surface) !important;
+}
+body.grok-ui #agents #sb-search-row .bb-field {
+  background: var(--fill) !important;
+  color: var(--ink) !important;
+}
+body.grok-ui #agents #sb-search-row .bb-field input {
+  color: var(--ink) !important;
+}
+body.grok-ui #agents #sb-search-row .bb-field input::placeholder {
+  color: var(--muted) !important;
+}
+
+/* Secondary metadata still used literal ink-alpha values, which vanish on a
+   dark pane, and the contact avatar mixed toward #fff. Mix toward the surface. */
+body.grok-ui #agents .v16-row-time {
+  color: var(--muted) !important;
+}
+body.grok-ui #agents .sess-avatar {
+  background: color-mix(in srgb, var(--av, var(--ink)) 14%, var(--surface)) !important;
+  color: var(--ink) !important;
+}
+body.grok-ui #agents #sb-search-row .bb-field input::placeholder {
+  color: color-mix(in srgb, var(--ink) 62%, var(--surface)) !important;
+}
+body.grok-ui #room-list .sess-avatar.v16-group-avatar {
+  background: color-mix(in srgb, var(--ink) 9%, var(--surface)) !important;
+  color: var(--muted) !important;
+}
+body.grok-ui #agents .sess-row .v16-row-time {
+  color: var(--muted) !important;
+}
+
+/* ── 30. Collapsed command and dark chat surfaces ───────────────────────────
+   Two remaining states fell outside the shell contract: with the sidebar
+   collapsed, command content centered in the free space while the header stayed
+   at x=96; in dark appearance chat kept #main, bubbles, composer, chat footer
+   and the topbar rail white. Both are surface tokens, not one-off colors. */
+
+body.grok-ui.cmd-view.sidebar-collapsed #v16-topbar .v16-tb-main {
+  padding-left: max(30px, calc((100% - 960px) / 2 + 30px)) !important;
+}
+body.grok-ui.cmd-view.sidebar-collapsed .cmd-greeting {
+  margin-left: 30px !important;
+}
+body.grok-ui #v16-topbar .v16-tb-rail {
+  background: var(--surface) !important;
+}
+
+/* Dark chat: the conversation plane, assistant/user bubbles, composer and the
+   chat footer are all part of the same surface stack. */
+body.grok-ui.force-dark #main {
+  background: var(--bg0) !important;
+}
+body.grok-ui.force-dark #main .msg .body.bb-md {
+  background: var(--surface) !important;
+  color: var(--ink) !important;
+}
+body.grok-ui.force-dark #main .msg.user .body.bb-md {
+  background: var(--fill) !important;
+  color: var(--ink) !important;
+}
+body.grok-ui.force-dark #main .msg .body.bb-md pre,
+body.grok-ui.force-dark #main .msg .body.bb-md code {
+  background: var(--fill) !important;
+  color: var(--ink) !important;
+}
+body.grok-ui.force-dark .v16-composer-card {
+  background: var(--surface) !important;
+  border-color: var(--line) !important;
+}
+body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #app-rail {
+  background: var(--surface) !important;
+  border-right-color: var(--line) !important;
+}
+body.grok-ui.force-dark #v16-topbar .v16-task-pill {
+  background: var(--surface) !important;
+  border-color: var(--line) !important;
+  color: var(--ink-secondary) !important;
+}
+body.grok-ui.force-dark #agents .sess-avatar.is-brand {
+  background: var(--fill) !important;
+  color: var(--ink) !important;
+}
+
+/* The chat surface rules above use :has() and long :not() chains; a short
+   dark override loses specificity. Repeat the exact chat selectors with the
+   dark state so the assistant/user bubbles and composer actually take tokens. */
+body.grok-ui.force-dark[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #log .msg.assistant:not(.room-report):not(.room-confirm):not(.room-error):not(.room-reply):not(.media):not(.debug-only):not(:has(.room-speaker)) > .body {
+  background: var(--surface) !important;
+  color: var(--ink) !important;
+}
+body.grok-ui.force-dark[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #log .msg.user:not(.room-user) > .body {
+  background: var(--fill) !important;
+  color: var(--ink) !important;
+}
+body.grok-ui.force-dark[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #composer .v16-composer-card {
+  background: var(--surface) !important;
+  border-color: var(--line) !important;
+}
+body.grok-ui #app-rail .app-rail-item {
+  color: var(--muted) !important;
+}
+body.grok-ui #app-rail .app-rail-item svg {
+  color: var(--muted) !important;
+}
+body.grok-ui #app-rail .app-rail-item[aria-current="page"] {
+  color: var(--ink) !important;
+}
+body.grok-ui #app-rail #account-name-label {
+  color: var(--muted) !important;
+}
+body.grok-ui.force-dark #agents .sess-row.active,
+body.grok-ui.force-dark #agents .sess-row.v16-active {
+  background: var(--fill) !important;
+}
+body.grok-ui.force-dark #agents .sess-row.v16-active .meta {
+  color: var(--muted) !important;
+}
+body.grok-ui.force-dark #v16-more-btn {
+  background: var(--surface) !important;
+  border-color: var(--line) !important;
+  color: var(--ink-secondary) !important;
+}
+body.grok-ui.cmd-view.sidebar-collapsed .cmd-greeting {
+  width: max-content !important;
+  max-width: calc(100% - 30px) !important;
+}
+
+/* ============================================================================
+   2026-12-01 · 单列骨架收口
+   之前的问题是每个分支各自定宽：指挥台 845、聊天日志 960、群线程 720、
+   群报告正文 620、输入框 896。每一层都「居中」，但中轴不同，所以标题贴左、
+   正文缩在中间、输入框又换一条线。这里只保留一套几何：
+     frame 960（30 左内缩 + 85 右内缩）→ 内容列 845
+   标题、问候、指挥台卡片、群线程、报告卡、输入框都落在这条 845 线上。
+   ========================================================================== */
+body.grok-ui {
+  --surface-frame: 960px;
+  --surface-col: 845px;
+  --surface-inset: 30px;
+  --surface-tail: 85px;
+}
+
+/* Identity follows the content column in every state, expanded or collapsed. */
+body.grok-ui #v16-topbar .v16-tb-main {
+  padding-left: max(30px, calc((100% - var(--surface-frame)) / 2 + var(--surface-inset))) !important;
+}
+
+/* Chat log: one 960 frame, 845 content column. */
+body.grok-ui #log {
+  width: 100% !important;
+  max-width: var(--surface-frame) !important;
+  margin-left: auto !important;
+  margin-right: auto !important;
+  padding: 32px var(--surface-tail) 18px var(--surface-inset) !important;
+}
+body.grok-ui #log .room-thread {
+  width: 100% !important;
+  max-width: var(--surface-col) !important;
+  margin-left: 0 !important;
+  margin-right: 0 !important;
+}
+body.grok-ui #log .room-thread .msg {
+  width: 100% !important;
+  max-width: 100% !important;
+}
+body.grok-ui #log .room-thread .msg.assistant > .body {
+  width: 100% !important;
+  max-width: 100% !important;
+}
+
+/* Group report: member name becomes a label above the conclusion, instead of
+   a 90px hanging indent that made every answer look like a table cell. */
+body.grok-ui #log .room-report .rr-sec {
+  display: block !important;
+  padding: 10px 0 !important;
+}
+body.grok-ui #log .room-report .rr-sec-name {
+  display: block !important;
+  margin-bottom: 3px !important;
+  color: var(--muted) !important;
+  font-size: 12px !important;
+}
+body.grok-ui #log .room-report .rr-sec-text {
+  display: block !important;
+  width: 100% !important;
+}
+
+/* Composer uses the same frame and the same 845 card. */
+body.grok-ui:not([data-panel="room"]) #composer {
+  width: 100% !important;
+  max-width: var(--surface-frame) !important;
+  margin-left: auto !important;
+  margin-right: auto !important;
+  padding: 0 var(--surface-tail) 18px var(--surface-inset) !important;
+}
+
+/* Command centre: same frame, same left edge, no extra 30px margin on cards. */
+body.grok-ui.cmd-view #command-panel .cmd-shell {
+  width: 100% !important;
+  max-width: var(--surface-frame) !important;
+  margin-left: auto !important;
+  margin-right: auto !important;
+  padding-left: var(--surface-inset) !important;
+  padding-right: var(--surface-tail) !important;
+}
+body.grok-ui.cmd-view #command-panel #cmd-overview,
+body.grok-ui.cmd-view #command-panel #cmd-greeting {
+  width: 100% !important;
+  max-width: 100% !important;
+  margin-left: 0 !important;
+}
+
+/* The account menu is a person menu, not a second app grid — including when
+   the sidebar is collapsed. */
+body.grok-ui.cmd-view #account-popup .ap-appgrid,
+body.grok-ui.cmd-view #account-popup .ap-label[data-i18n="apGroupApps"],
+body.grok-ui.cmd-view #account-popup .ap-sep {
+  display: none !important;
+}
+
+/* The chat surface has its own high-specificity shell rules from earlier
+   iterations; restate the same geometry with the same specificity so the
+   single-column contract wins in expanded and collapsed states. */
+body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #v16-topbar .v16-tb-main,
+body.grok-ui[data-sidebar="collapsed"]:has(#app-rail[data-app-domain="chat"]) #v16-topbar .v16-tb-main,
+body.grok-ui.sidebar-collapsed:has(#app-rail[data-app-domain="chat"]) #v16-topbar .v16-tb-main {
+  padding-left: max(30px, calc((100% - var(--surface-frame)) / 2 + var(--surface-inset))) !important;
+}
+body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #log,
+body.grok-ui[data-sidebar="collapsed"]:has(#app-rail[data-app-domain="chat"]) #log,
+body.grok-ui.sidebar-collapsed:has(#app-rail[data-app-domain="chat"]) #log {
+  width: 100% !important;
+  max-width: var(--surface-frame) !important;
+  margin-left: auto !important;
+  margin-right: auto !important;
+  padding: 32px var(--surface-tail) 18px var(--surface-inset) !important;
+  gap: 0 !important;
+}
+body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #composer,
+body.grok-ui[data-sidebar="collapsed"]:has(#app-rail[data-app-domain="chat"]) #composer,
+body.grok-ui.sidebar-collapsed:has(#app-rail[data-app-domain="chat"]) #composer {
+  width: 100% !important;
+  max-width: var(--surface-frame) !important;
+  margin-left: auto !important;
+  margin-right: auto !important;
+  padding: 0 var(--surface-tail) 18px var(--surface-inset) !important;
+}
+body.grok-ui.cmd-view #command-panel #cmd-greeting {
+  width: max-content !important;
+  max-width: min(560px, 100%) !important;
+}
+/* Command dock follows the same frame as the cards, including the collapsed rail. */
+body.grok-ui.cmd-view #cmd-dock {
+  left: 320px;
+  justify-content: flex-start !important;
+  padding-left: max(30px, calc((100% - var(--surface-frame)) / 2 + var(--surface-inset))) !important;
+  padding-right: 16px !important;
+}
+body.grok-ui.cmd-view[data-sidebar="collapsed"] #cmd-dock,
+body.grok-ui.cmd-view.sidebar-collapsed #cmd-dock {
+  left: 56px;
+}
+body.grok-ui.cmd-view #cmd-dock .cmd-dock-card {
+  width: min(var(--surface-col), calc(100% - 32px)) !important;
+  max-width: 100% !important;
+}
+body.grok-ui.cmd-view #cmd-dock {
+  padding-left: max(30px, calc((100vw - 320px - var(--surface-frame)) / 2 + var(--surface-inset))) !important;
+}
+body.grok-ui.cmd-view[data-sidebar="collapsed"] #cmd-dock,
+body.grok-ui.cmd-view.sidebar-collapsed #cmd-dock {
+  padding-left: max(30px, calc((100vw - 56px - var(--surface-frame)) / 2 + var(--surface-inset))) !important;
+}
+/* Command first screen was vertically centred with a 50vh term: on an 851px
+   window it left 178px of dead space at the top while the first task card was
+   already sliding under the fixed dock. Use one 112px top inset so the greeting
+   and card sit at the same height as the reference, and the first screen ends
+   above the dock. */
+body.grok-ui.cmd-view #command-panel .cmd-shell {
+  padding-top: 112px !important;
+}
+/* A fixed dock over a long scroll surface needs a soft cut, otherwise the first
+   task card looks sliced by a hard white edge. This only fades the last 32px
+   above the dock; the card remains scrollable underneath. */
+body.grok-ui.cmd-view #cmd-dock::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -32px;
+  height: 32px;
+  background: linear-gradient(180deg, transparent 0, var(--bg0) 78%);
+  pointer-events: none;
+}
+/* The standby card only repeated "0 待拍板" already shown in the overview.
+   One surface, one statement: drop the duplicate card and let the task list
+   move up instead of repeating the same empty state twice. */
+body.grok-ui.cmd-view #command-panel #cmd-standby:not([hidden]) {
+  display: none !important;
+}
+/* 已展开时侧栏里就有搜索框，顶栏的放大镜是第二遍；收起后才需要它。 */
+body.grok-ui[data-sidebar="expanded"] #sidebar-search-toggle {
+  display: none !important;
+}
+/* hidden attr 要能压过 pill 的 inline-flex。 */
+body.grok-ui .v16-task-pill[hidden] {
+  display: none !important;
+}
+body.grok-ui .v16-head-icon[hidden] { display: none !important; }
+/* 左缘已经落到内容列，右缘之前还停在窗口边 20px：顶栏右侧按钮组比卡片多出
+   65–145px。把右内边距改成左内边距的镜像（30 ↔ 85），让按钮组右缘也落在
+   845 内容列的右缘，而不是继续贴窗口。 */
+body.grok-ui .v16-tb-main {
+  padding-right: max(20px, calc((100% - var(--surface-frame)) / 2 + var(--surface-tail))) !important;
+}
+/* 设置和连接应用都是模态，宽度却一个 880、一个 800，左缘相差 40px。
+   统一到 880，两个模态在同一中轴上。 */
+body.grok-ui #connect-apps-modal .bb-sheet {
+  width: 880px;
+  max-width: min(880px, 92vw);
+}
+body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #v16-topbar .v16-tb-main,
+body.grok-ui[data-sidebar="collapsed"]:has(#app-rail[data-app-domain="chat"]) #v16-topbar .v16-tb-main,
+body.grok-ui.sidebar-collapsed:has(#app-rail[data-app-domain="chat"]) #v16-topbar .v16-tb-main {
+  padding-right: max(20px, calc((100% - var(--surface-frame)) / 2 + var(--surface-tail))) !important;
+}
+body.grok-ui.cmd-view[data-sidebar="expanded"] #v16-topbar .v16-tb-main,
+body.grok-ui.cmd-view.sidebar-collapsed #v16-topbar .v16-tb-main {
+  padding-right: max(20px, calc((100% - var(--surface-frame)) / 2 + var(--surface-tail))) !important;
+}
+/* 子 agent 的回报正文还留着上一版的 640px 上限，群汇总却是 845；同一列里
+   一会儿宽一会儿窄，看起来就是“正文缩在中间”。助手消息统一吃满内容列，
+   用户气泡仍保留 520px 的右对齐。 */
+body.grok-ui #log .room-thread .msg.assistant .body {
+  width: 100% !important;
+  max-width: 100% !important;
+}
+body.grok-ui #log .room-thread .msg.assistant:not(.room-report):not(.room-confirm):not(.room-error):not(.media):not(.debug-only) > .body {
+  width: 100% !important;
+  max-width: 100% !important;
+}
+/* 分享对话是第三个模态，仍停在 700px；设置和连接应用已经是 880。
+   三个模态统一同一中轴，避免从分享切到设置时弹层左右跳。 */
+body.grok-ui .rr-share-sheet {
+  width: 880px;
+  max-width: min(880px, 92vw);
+}
+/* 分享弹层变 880 后，关闭按钮仍贴标题右侧，离右缘 520px；模态的关闭
+   应该和设置/连接应用一样落在右上角。 */
+body.grok-ui .rr-share-head .rr-modal-close { margin-left: auto; }
+/* 收起侧栏时，应用会把 Bot pill 写回当前 Bot 身份证；同一个群聊在展开态是
+   群名，收起态却变成「Bit Bot」。群视图不再借 Bot pill 显示身份，直接使用
+   syncIdentity 已经写入的群名 + 群图标，并保留成员/任务摘要。 */
+body.grok-ui #v16-room-avatar {
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9px;
+  background: var(--fill);
+  color: var(--muted);
+}
+body.grok-ui.v16-room-active #v16-topbar #v16-room-avatar { display: inline-flex; }
+body.grok-ui.v16-room-active #v16-topbar #bot-pill { display: none !important; }
+body.grok-ui.v16-room-active #v16-topbar #v16-room-title { display: inline-flex !important; }
+body.grok-ui.v16-room-active #v16-topbar .v16-sub { display: block !important; }
+body.grok-ui.v16-room-active[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #v16-topbar .v16-sub { display: block !important; }
+/* 私聊在收起态能看到「通用助手 · 本机运行」，展开后却把副标题藏了；
+   群聊已经把成员摘要露出来。同一个聊天头不按侧栏状态决定信息量。 */
+body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #v16-topbar .v16-sub {
+  display: block !important;
+}
+
+/* ============================================================================
+   2026-12-02 · Typography pass
+   渲染审查把字号散点收成一条阶梯：12 caption/meta、13 名字、
+   14 区标题、15.5 正文、17 卡片标题、18 h1。UI 文本不再低于 12px；
+   所有会计数/会变化的数字走 tabular-nums；正文行高回到 1.6。
+   ========================================================================== */
+html {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* 正文：群聊和私聊同一档，不再一个 15、一个 15.5。 */
+body.grok-ui #log .body,
+body.grok-ui #log .body.bb-md {
+  font-size: 15.5px;
+  line-height: 1.6;
+  overflow-wrap: break-word;
+}
+body.grok-ui #log .bb-md h1 {
+  font-size: 18px;
+  line-height: 1.25;
+  font-weight: 650;
+  margin: 0 0 12px;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+body.grok-ui #log .bb-md h2 {
+  font-size: 16.5px;
+  line-height: 1.35;
+  font-weight: 620;
+  margin: 22px 0 8px;
+  text-wrap: balance;
+}
+body.grok-ui #log .bb-md h3 {
+  font-size: 15.5px;
+  line-height: 1.45;
+  font-weight: 600;
+  margin: 16px 0 6px;
+  text-wrap: balance;
+}
+body.grok-ui #log .bb-md h1,
+body.grok-ui #log .bb-md h2,
+body.grok-ui #log .bb-md h3 {
+  overflow-wrap: break-word;
+}
+body.grok-ui #log .bb-md table {
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+/* 聊天元信息：时间、日期、发言人、线程数量，统一 12px 并锁数字宽度。 */
+body.grok-ui #log .v16-msg-time,
+body.grok-ui #log .msg-day-sep,
+body.grok-ui #log .rs-time,
+body.grok-ui #log .room-thread-head,
+body.grok-ui .v16-row-time,
+body.grok-ui #v16-sub,
+body.grok-ui #cmd-top-sub {
+  font-size: 12px;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+body.grok-ui #log .rs-name {
+  font-size: 13px;
+  line-height: 1.35;
+  font-weight: 600;
+}
+body.grok-ui #log .room-speaker .rs-name {
+  font-size: 13px;
+  line-height: 1.35;
+  font-weight: 600;
+}
+body.grok-ui #log .room-speaker .rs-time,
+body.grok-ui #log .room-speaker .v16-rs-role,
+body.grok-ui #log .room-speaker .rs-state,
+body.grok-ui #log .room-speaker .rs-policy {
+  font-size: 12px;
+  line-height: 1.45;
+}
+body.grok-ui #log .room-speaker .v16-rs-avatar {
+  font-size: 12px;
+  line-height: 1;
+}
+body.grok-ui #log .room-system .room-system-text {
+  font-size: 12px;
+  line-height: 1.55;
+}
+body.grok-ui #log .rr-fold-sum {
+  font-size: 12px;
+  line-height: 1.45;
+}
+body.grok-ui #log .rr-fold-body {
+  font: 12px/1.55 var(--font-mono);
+}
+body.grok-ui #log .msg.user.room-user .body {
+  font-size: 15.5px;
+  line-height: 1.6;
+}
+/* 展开态曾用 !important 把私聊锁在 15px；同一段正文在收起态却是 15.5，
+   字号随侧栏状态变化。这里按完整选择器覆盖，保持 15.5 / 1.6 一档。 */
+body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #log .msg.assistant:not(.room-report):not(.room-confirm):not(.room-error):not(.room-reply):not(.media):not(.debug-only):not(:has(.room-speaker)) > .body,
+body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #log .msg.user:not(.room-user) > .body {
+  font-size: 15.5px !important;
+  line-height: 1.6 !important;
+}
+body.grok-ui #log .msg.user:not(.room-user) > .v16-user-time {
+  font-size: 12px;
+  line-height: 1.45;
+}
+body.grok-ui #log .msg.user:not(.room-user) > .body {
+  font-size: 15.5px;
+  line-height: 1.6;
+}
+body.grok-ui #log .stale-raw summary {
+  font-size: 12px;
+  line-height: 1.45;
+}
+body.grok-ui #log .stale-raw .bb-md {
+  font-size: 13px;
+  line-height: 1.6;
+}
+/* 收起侧栏只有 48px 宽，4 个中文字的导航标签被压到 10px。
+   收到 11.5px/1.3，仍不换行，但不再是脚注大小。 */
+body.grok-ui #app-rail .app-rail-item > span {
+  font-size: 11.5px;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+body.grok-ui #v16-topbar .v16-sub {
+  font-size: 12px;
+  line-height: 1.45;
+}
+body.grok-ui #room-list .v16-room-preview {
+  font-size: 12px;
+  line-height: 1.45;
+}
+body.grok-ui #room-list .v16-archive-sum {
+  font-size: 12px;
+}
+body.grok-ui #agents .sess-main .v16-room-preview {
+  font-size: 12px !important;
+  line-height: 17px !important;
+}
+body.grok-ui #agents .sess-row .v16-row-time {
+  font: 12px/15px var(--font-ui) !important;
+}
+/* 侧栏预览和时间在深色下仍是浅色主题的 rgba(28,28,28,.52)，等于黑底黑字。 */
+body.grok-ui.force-dark #agents .sess-main .v16-room-preview,
+body.grok-ui.force-dark #agents .sess-row .v16-row-time,
+body.grok-ui.force-dark #v16-topbar .v16-sub {
+  color: var(--muted) !important;
+}
+body.grok-ui #room-list .agent-item .meta,
+body.grok-ui #session-list .agent-item .meta {
+  font-size: 12px;
+  line-height: 1.45;
+}
+body.grok-ui #log .room-long-toggle,
+body.grok-ui #log .msg-expand,
+body.grok-ui .room-report .rr-deliverable-label,
+body.grok-ui .room-report .rr-deliverable-meta,
+body.grok-ui .room-report .rr-deliverable-open {
+  font-size: 12px;
+  line-height: 1.45;
+}
+body.grok-ui .room-report .rr-deliverable-open { font-variant-numeric: tabular-nums; }
+
+/* 指挥台小字：9/10/10.5/11/11.5 的散点全部落到 12px 或 13px。 */
+body.grok-ui.cmd-view #command-panel .cmd-member-name {
+  font-size: 13px;
+  line-height: 1.45;
+}
+body.grok-ui.cmd-view #command-panel #cmd-members-list .cmd-member-job {
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: normal;
+  overflow: hidden;
+  text-overflow: clip;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+body.grok-ui.cmd-view #command-panel #cmd-members-list .cmd-member-state,
+body.grok-ui.cmd-view #command-panel .cmd-member-av {
+  font-size: 12px;
+  line-height: 1.35;
+}
+body.grok-ui.cmd-view #command-panel #cmd-duty-list .cmd-duty-group-name,
+body.grok-ui.cmd-view #command-panel #cmd-duty-list .cmd-duty-config-btn,
+body.grok-ui.cmd-view #command-panel #cmd-duty-list .cmd-duty-config-go,
+body.grok-ui.cmd-view #command-panel #cmd-duty-list .cmd-sub,
+body.grok-ui.cmd-view #command-panel #cmd-duty-list .cmd-duty-scope {
+  font-size: 12px;
+  line-height: 1.45;
+}
+body.grok-ui.cmd-view #command-panel #cmd-duty-list .cmd-duty-arch-badge {
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+}
+body.grok-ui.cmd-view #command-panel .cmd-work-count,
+body.grok-ui.cmd-view #command-panel #cmd-buckets,
+body.grok-ui.cmd-view #command-panel .cmd-sec-count,
+body.grok-ui.cmd-view #command-panel #cmd-duty .cmd-fold-count {
+  font-size: 12px;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+body.grok-ui.cmd-view #command-panel .cmd-card-meta .cmd-card-room,
+body.grok-ui.cmd-view #command-panel .cmd-card-meta .cmd-card-who,
+body.grok-ui.cmd-view #command-panel .cmd-state {
+  font-size: 12px;
+  line-height: 1.45;
+}
+body.grok-ui.cmd-view #command-panel .cmd-link-btn {
+  font-size: 12px;
+  line-height: 1.45;
+}
+body.grok-ui.cmd-view #command-panel .cmd-sec-title,
+body.grok-ui.cmd-view #command-panel .cmd-side-card .cmd-sec-title,
+body.grok-ui.cmd-view #command-panel .cmd-fold-summary {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+/* 标题只做平衡换行；描述用 pretty，避免最后一行剩一两个字。 */
+body.grok-ui .cmd-ov-title,
+body.grok-ui .cmd-work-title,
+body.grok-ui #v16-room-title,
+body.grok-ui .rr-share-title,
+body.grok-ui .bb-sheet-title,
+body.grok-ui .ca-modal-title {
+  text-wrap: balance;
+}
+body.grok-ui .cmd-greeting,
+body.grok-ui .cmd-ov-meta,
+body.grok-ui .rr-share-sub,
+body.grok-ui .bb-sheet-sub,
+body.grok-ui .ca-modal-sub {
+  text-wrap: pretty;
+}
+
+/* 顶栏只留一个身份：指挥台已经让「团队指挥台」当主标题，
+   群名不能再以第二个 pill 并排出现。 */
+body.grok-ui.cmd-view.v16-room-active #v16-topbar #v16-room-title,
+body.grok-ui.cmd-view.v16-room-active #v16-topbar #v16-room-avatar {
+  display: none !important;
+}
+/* 指挥台内容顶端的 112px 是相对 #command-panel 算的，而面板本身已从 y=56
+   开始，于是首屏空了 168px。这里把真正的内容起点拉回 88px，与聊天列一致。 */
+body.grok-ui.cmd-view #command-panel .cmd-shell {
+  padding-top: 32px !important;
+}
+/* Overview had already been pulled to the 845 column, but tasks / cross-room /
+   automation still carried the old 30px inset and rendered 30px narrower.
+   One content column means every top-level card shares the same two edges. */
+body.grok-ui.cmd-view #command-panel #cmd-other-rooms,
+body.grok-ui.cmd-view #command-panel .cmd-grid,
+body.grok-ui.cmd-view #command-panel .cmd-side-col,
+body.grok-ui.cmd-view #command-panel .cmd-work,
+body.grok-ui.cmd-view #command-panel #cmd-duty {
+  width: 100% !important;
+  max-width: 100% !important;
+  margin-left: 0 !important;
+  margin-right: 0 !important;
+}

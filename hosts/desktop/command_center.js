@@ -767,6 +767,7 @@
         return '<button type="button" class="cmd-ov-metric' + (on ? " is-on" : "") + (zero ? " is-zero" : "") +
           '" data-tone="' + tone + '" ' +
           (jump ? 'data-cmd-jump="' + jump + '"' : 'data-cmd-tab="' + key + '"') +
+          ' aria-label="' + cmdEsc(label) + '：' + n + '"' +
           ' aria-pressed="' + (on ? "true" : "false") + '">' +
           '<span class="cmd-ov-label">' + cmdEsc(label) + '</span>' +
           '<strong class="cmd-ov-value">' + n + '</strong></button>';

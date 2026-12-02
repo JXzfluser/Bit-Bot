@@ -8,7 +8,7 @@
 <link rel="stylesheet" href="./ui_chrome.css"/>
 <link rel="stylesheet" href="./vendor/highlight-theme.css"/>
   <link rel="stylesheet" href="./ui_components.css"/>
-  <link rel="stylesheet" href="./ui_v16.css?v=20261129m"/>
+  <link rel="stylesheet" href="./ui_v16.css?v=20261202l"/>
 </head>
 <body class="grok-ui">
   <!-- 【批次 14】域导航栏（最左一条窄栏）。
@@ -3056,6 +3056,15 @@
 
       box.appendChild(panel);
     }
+    /* The header gear and rail settings open the same sheet. It is a modal,
+       not a workspace: opening it must not rebuild the sidebar into the old
+       "settings domain" shell (which left the 56px rail and the old tabs behind
+       after close). Keep the current chat/command domain and overlay it. */
+    window.__bitbotOpenSettings = function (trigger) {
+      window.__bbPendingSettingsTrigger = trigger || document.activeElement || null;
+      renderSettingsPanel({ entry: "account", tab: "general" });
+    };
+
     function renderSettingsPanel(payload) {
       const panel = document.getElementById("settings-panel");
       const meta = document.getElementById("settings-meta");
@@ -7925,7 +7934,7 @@
       roomLastArtifact = null;
       const note = document.createElement("div");
       note.className = "room-thread-head";
-      note.style.cssText = "color:var(--muted);font-size:var(--text-xs);padding:2px 0 4px";
+      note.style.cssText = "color:var(--muted);font-size:var(--text-sm);padding:2px 0 4px";
       note.textContent = wavegT("roomTranscriptHead").replace("{n}", String(shown.length));
       box.appendChild(note);
       for (let i = 0; i < shown.length; i++) {
@@ -18255,6 +18264,14 @@
       const p = document.getElementById("settings-panel");
       if (p) p.style.display = "none";
       bbSheetClosed("settings-panel");
+      /* If a settings deep-link did enter the settings domain, closing it must
+         return to the conversation shell instead of leaving the 56px rail and
+         the old tab strip behind. The gear path no longer changes the domain. */
+      const rail = document.getElementById("app-rail");
+      if (rail && rail.getAttribute("data-app-domain") === "settings") {
+        const api = window.__bitbotCommand;
+        if (api && typeof api.appRailGo === "function") api.appRailGo("chat");
+      }
     }
     document.addEventListener("keydown", (ev) => {
       if (ev.key !== "Escape") return;
@@ -18293,7 +18310,13 @@
     }
     const appRailApps = document.getElementById("app-rail-apps");
     if (appRailApps) {
-      appRailApps.addEventListener("click", (ev) => openConnectApps(ev.currentTarget));
+      appRailApps.addEventListener("click", (ev) => {
+        /* In the command workspace the footer row is an overlay entry, not a
+           workspace switch. Without this the rail handler changed the domain to
+           chat, closed the command surface, and opened the modal over chat. */
+        if (document.body.classList.contains("cmd-view")) ev.stopPropagation();
+        openConnectApps(ev.currentTarget);
+      });
     }
     const marketplaceBtn = document.getElementById("marketplace-btn");
     if (marketplaceBtn) {
@@ -27892,6 +27915,6 @@
 
   <!-- B-8 团队指挥台：脚本已抽到 command_center.js（自包含 IIFE，经 window 通信）。 -->
   <script src="./command_center.js?v=20261129k"></script>
-  <script src="./ui_v16.js?v=20261129m"></script>
+  <script src="./ui_v16.js?v=20261201a"></script>
 </body>
 </html>
