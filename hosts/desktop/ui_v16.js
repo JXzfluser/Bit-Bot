@@ -199,7 +199,16 @@
     rail.appendChild(set);
   }
 
-  // The account rail is the user, not a second Bot name.
+  /* 2026-12-03：底部「我」不再单独占一颗。账户（配置名 / 登录 / 登出 /
+     邮箱）在设置面板的「账户（本地 profile）」里已经有一份完整入口，
+     地点栏再留一个人像，同一件事有两个门。这里只把真实节点藏起来，
+     账户弹层本身、登录态、账号文案全部原样留在 DOM 上，设置里的按钮
+     仍然点得到它们。 */
+  const accountBar = $("account-bar");
+  if (accountBar) {
+    accountBar.hidden = true;
+    accountBar.setAttribute("aria-hidden", "true");
+  }
   const accountLabel = $("account-name-label");
   if (accountLabel) accountLabel.textContent = "我";
   const accountCircle = $("account-avatar-circle");
@@ -1827,3 +1836,50 @@ document.addEventListener("click", function (ev) {
   ev.stopPropagation();
   window.__bitbotOpenSettings(el);
 }, true);
+
+/* ── 首屏回到上次的会话 ────────────────────────────────────────────────
+   参考工程的 ChatView 一进来就落在最近那条会话上；真实 app 之前每次都是
+   DM 欢迎页，等于把「上次聊到哪」丢了。这里只记「用户最后一次点开的那个
+   群 / Bot」，下次启动把它点开；没有记录（新装）或那条会话已经不在了，
+   仍旧回到欢迎页 —— 不造默认会话，也不改欢迎页本身。 */
+(function restoreLastConversation() {
+  var KEY = "bb.lastConv";
+  var readSaved = function () {
+    try {
+      var raw = localStorage.getItem(KEY);
+      if (!raw) return null;
+      var v = JSON.parse(raw);
+      return v && v.id ? v : null;
+    } catch (_) { return null; }
+  };
+  var writeSaved = function (kind, id) {
+    if (!id) return;
+    try { localStorage.setItem(KEY, JSON.stringify({ kind: kind, id: id })); } catch (_) {}
+  };
+  document.addEventListener("click", function (ev) {
+    var row = ev.target && ev.target.closest ? ev.target.closest("#agents .sess-row") : null;
+    if (!row) return;
+    if (row.dataset.roomId) writeSaved("room", row.dataset.roomId);
+    else if (row.dataset.agentId) writeSaved("bot", row.dataset.agentId);
+  }, true);
+
+  var saved = readSaved();
+  if (!saved) return;
+  var tries = 0;
+  var timer = setInterval(function () {
+    tries += 1;
+    var sel = saved.kind === "room"
+      ? '#room-list .sess-row[data-room-id="' + saved.id + '"]'
+      : '#bot-list .sess-row[data-agent-id="' + saved.id + '"]';
+    var row = document.querySelector(sel);
+    /* 等列表渲染：最多 6 秒。找不到就放弃，留在欢迎页。 */
+    if (!row) {
+      if (tries > 30) clearInterval(timer);
+      return;
+    }
+    clearInterval(timer);
+    if (document.body.classList.contains("cmd-view")) return;
+    if (row.classList.contains("v16-active")) return;
+    try { row.click(); } catch (_) {}
+  }, 200);
+})();

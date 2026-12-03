@@ -1484,3 +1484,8 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).cmd-view #v16-chat-
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).cmd-view #v16-chat-head:not(:has(#v16-room-title:not([hidden]))) #v16-sub {
   display: none !important;
 }
+/* 底部「我」并进设置：账户（配置名 / 登录 / 登出 / 邮箱）已经在设置面板里，
+   地点栏不再单留一颗人像。节点仍留在 DOM 上，账户弹层和登录态不受影响。 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #app-rail #account-bar {
+  display: none !important;
+}
