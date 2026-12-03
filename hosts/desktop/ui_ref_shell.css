@@ -1629,3 +1629,137 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #mention-pop .menti
   color: var(--ref-ink-2) !important;
   text-align: center;
 }
+
+/* ── 13. 消息：收到的直接说话，发出的留一个泡 ─────────────────────────────
+   参考里 Bot 的发言没有气泡：一行「头像 + 名字 · 职责 + 时间」压在上面，正文
+   直接落在 44rem 栏里；只有用户的话是那枚实心泡。之前两类都套了 18 圆角的
+   灰/黑卡，一屏里十几个圆角矩形互相抢，读起来先看到盒子再看字。
+   这里只改容器，不动 bb-md 的段落、列表、代码样式。 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg {
+  width: 100% !important;
+  max-width: var(--ref-column) !important;
+  margin: 0 auto !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg + .msg { margin-top: 20px !important; }
+
+/* 发出的：实心 ink 泡，14.5 / 1.6，最多 34rem，右下角回到 18 圆角 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.user,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.user.room-user { gap: 0 !important; }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.user > .body,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.user > .body.bb-md,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.user.room-user > .body.bb-md {
+  max-width: min(80%, 34rem) !important;
+  padding: 9px 14px !important;
+  border-radius: 18px !important;
+  font-size: 14.5px !important;
+  line-height: 1.6 !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.user > .body > :first-child { margin-top: 0 !important; }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.user > .body > :last-child { margin-bottom: 0 !important; }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.user > .body p { margin: 0 0 6px !important; }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.user > .body p:last-child { margin-bottom: 0 !important; }
+
+/* 收到的：没有卡片，只有一段正文；宽度交给栏，不交给气泡 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.assistant,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.assistant.room-reply,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.assistant.room-report,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.assistant.room-confirm { gap: 0 !important; }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.assistant > .body,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.assistant > .body.bb-md,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.assistant.room-reply > .body.bb-md,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.assistant.room-report > .body.bb-md,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.assistant.room-confirm > .body.bb-md {
+  width: 100% !important;
+  /* 44rem 是输入卡宽，正文一屏 90 多字太长；参考正文也就 40rem 上下。 */
+  max-width: 40rem !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--ref-ink) !important;
+  font-size: 14.5px !important;
+  line-height: 1.65 !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.assistant > .body p { margin: 0 0 10px !important; }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.assistant > .body > :first-child { margin-top: 0 !important; }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.assistant > .body > :last-child { margin-bottom: 0 !important; }
+
+/* 发言人：头像 20 · 名字 12.5/600 · 「·」职责 · 时间 11.5 等宽数字 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg-grok-head {
+  margin: 0 0 7px !important;
+  padding: 0 !important;
+  gap: 7px !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .v16-msg-role {
+  margin: 0 !important;
+  color: var(--ref-ink-3) !important;
+  font-size: 11.5px !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .v16-msg-role::before {
+  content: "·";
+  margin: 0 5px 0 1px;
+  color: var(--ref-ink-3);
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .v16-msg-time {
+  margin: 0 0 0 2px !important;
+  color: var(--ref-ink-3) !important;
+  font-size: 11.5px !important;
+  font-variant-numeric: tabular-nums;
+}
+/* 正文里的次要动作（展开全文 / 查看原始回执）不该是第二排按钮：12.5 的
+   文字链接，去掉描边和底色，箭头仍由 ::after 提供。 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log :is(.room-long-toggle, .room-long-more, .room-expand-btn) {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 4px;
+  height: auto !important;
+  margin: 2px 0 0 !important;
+  padding: 2px 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  color: var(--ref-ink-2) !important;
+  font-size: 12.5px !important;
+  font-weight: 500 !important;
+  line-height: 20px !important;
+  box-shadow: none !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log :is(.room-long-toggle, .room-long-more, .room-expand-btn):hover {
+  color: var(--ref-ink) !important;
+  background: transparent !important;
+}
+/* 正文是 markdown 渲染出来的（每个换行已经是 <p>/<br>），再叠一层
+   white-space:pre-wrap 只会把结尾那个 \n 变成一条空行 —— 短消息的泡就是
+   这么被撑高的（一个「1」占了两行）。 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.user > .body {
+  white-space: normal !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg + .msg { margin-top: 22px !important; }
+
+/* 群聊顶部的「本轮团队」卡：底样式是贴着群聊顶部的一条粘条（padding 左右 0、
+   只有下边线），换到参考的卡片语言后左右会顶到描边上，粘住时上边线还被裁掉。
+   补成一张正常的内缩白卡：左右 14、上 10 下 11，粘住时留 8 的缝。 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .room-run-card {
+  top: 8px !important;
+  padding: 10px 14px 11px !important;
+  margin: 0 0 12px !important;
+  border: 0.5px solid var(--ref-border) !important;
+  border-radius: 16px !important;
+  background: var(--ref-surface-strong) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .room-run-card .rrc-kicker { font-size: 12px !important; }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .room-run-card .rrc-meta { font-size: 11.5px !important; color: var(--ref-ink-3) !important; }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .room-run-card .rrc-task { font-size: 13px !important; line-height: 1.5 !important; color: var(--ref-ink-2) !important; }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .room-run-card .rrc-btn {
+  border: 0.5px solid var(--ref-border-strong) !important;
+  border-radius: 999px !important;
+  padding: 4px 11px !important;
+  font-size: 12px !important;
+  color: var(--ref-ink-2) !important;
+  background: transparent !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .room-run-card .rrc-btn:hover { border-color: var(--ref-ink) !important; color: var(--ref-ink) !important; }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .room-run-card .rrc-btn.primary { border-color: var(--ref-ink) !important; color: var(--ref-ink) !important; font-weight: 600 !important; }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).force-dark #log .room-run-card { background: var(--ref-surface-strong) !important; }
