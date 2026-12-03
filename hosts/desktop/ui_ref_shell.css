@@ -2107,3 +2107,181 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #gp-panel .q-empty 
   color: var(--ref-ink-3);
   font-size: 11.5px;
 }
+
+/* ══ 15. 输入卡工具条（G-29） ═══════════════════════════════════════
+   「＋」弹层里原来藏了五件事：上传 / 截图 / 整屏 / 联网 / 语音对话。每件都
+   要点两次，弹层还压住正文。现在全部平铺成输入卡底部的一行图标 —— 点一次
+   直达，状态（联网开/关、通话中）直接长在图标上，不再用文字回显。
+
+   结构： #composer > .row(textarea) + .cm-bar(5 图标 + 发送)
+   .row 不再需要给左下角「＋」留 34px，文字回到 14px 的起始线。 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer .row,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer .v16-composer-card .row {
+  min-height: 34px !important;
+  padding: 0 6px !important;
+}
+/* 单行时代给输入框留的 36/40 边距（让开「＋」和发送键）现在全没用了，
+   留着会把文字推到卡片中间、和工具条首图标错位 37px。 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer textarea,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer #text {
+  width: 100% !important;
+  margin: 0 !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer .cm-bar {
+  position: relative !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 2px !important;
+  height: 28px !important;
+  min-height: 28px !important;
+  margin: 2px 0 0 !important;
+  padding: 0 32px 0 0 !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer .cm-bar > .cm-btn {
+  position: static !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  flex: 0 0 auto !important;
+  width: 28px !important;
+  height: 28px !important;
+  min-width: 28px !important;
+  padding: 0 !important;
+  border: 0.5px solid transparent !important;
+  border-radius: 999px !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--ref-ink-2) !important;
+  font: inherit !important;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer .cm-bar > .cm-btn:hover {
+  background: var(--ref-hover-strong) !important;
+  color: var(--ref-ink) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer .cm-bar > .cm-btn:active { transform: scale(0.94); }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer .cm-bar > .cm-btn:focus-visible {
+  outline: 2px solid var(--ref-ink-3) !important;
+  outline-offset: 1px;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer .cm-bar > .cm-btn svg {
+  width: 17px !important;
+  height: 17px !important;
+}
+/* 联网开关：开着用「浅底 + 图标变实色 + 右下角一个小实心点」表示。
+   直接翻黑底会把 17px 的地球糊成一团、还抢走旁边四个线性图标的平衡。 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer .cm-bar > #web-search-toggle {
+  position: relative !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer .cm-bar > #web-search-toggle[aria-pressed="true"] {
+  background: var(--ref-hover-strong) !important;
+  color: var(--ref-ink) !important;
+}
+/* 这个 .sr-only 不能靠全局类：仓里没有它的定义，文字会直接在胶囊里竖起排。
+   自己压成 1px，读屏照样念得出「已开启 / 关闭」。 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer .cm-bar > #web-search-toggle .cm-state {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+  clip-path: inset(50%);
+  white-space: nowrap !important;
+  border: 0 !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer .cm-bar > #web-search-toggle[aria-pressed="true"]::after {
+  content: "";
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--ref-ink);
+}
+/* 旧层里 #voicechat-btn 被全局 display:none 掉（它那时只活在弹层里），
+   进工具条要放出来；通话中沿用红色。 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer .cm-bar > #voicechat-btn {
+  display: inline-flex !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer .cm-bar > #voicechat-btn.on,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer .cm-bar > #voicechat-btn[data-state="recording"] {
+  background: var(--ref-danger, #e5484d) !important;
+  color: #fff !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer .cm-bar > #voicechat-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+/* 发送键钉在工具条右端，和五个图标同一条基线。 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer .cm-bar > #send {
+  position: absolute !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  left: auto !important;
+  top: auto !important;
+  /* 图标 28、发送也 28：同一条基线，右上角不会顶出工具条 4px。 */
+  width: 28px !important;
+  height: 28px !important;
+  min-width: 28px !important;
+  /* 单行时代那条 `:is(#attach-btn, #send) { translateY(-50%) }` 还在，
+     会把发送键顶到工具条上面 14px。它在行内是按卡片中线居中的，工具条里不需要。 */
+  transform: none !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer .cm-bar > #send:active {
+  transform: scale(0.94) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer .cm-bar > #send svg {
+  width: 15px !important;
+  height: 15px !important;
+}
+/* 取消：跑起来时贴在发送键左边，是个短胶囊。 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer .cm-bar > #turn-cancel {
+  position: static !important;
+  /* 基础规则把这一族按钮都压成 28 方，取消是带字的胶囊，得把宽度还给文字，
+     否则「取消」两个字会在 28px 里竖着摞起来。 */
+  width: auto !important;
+  min-width: 0 !important;
+  white-space: nowrap !important;
+  height: 24px !important;
+  margin: 0 34px 0 auto !important;
+  padding: 0 10px !important;
+  border-radius: 999px !important;
+  font-size: 12px !important;
+}
+
+/* 窄列（右侧面板占掉 320 之后）输入卡只剩 ~174px：五个图标 + 发送挤不下，
+   发送键会压到耳机上。这里按输入卡自己的宽度降级，而不是按窗口 —— 同一个
+   848 窗口，不开抽屉时输入卡有 534，五个都该在。 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer {
+  container-type: inline-size;
+  container-name: bb-composer;
+}
+/* @container 不加特异性：里面必须写成和基础规则同档的选择器，否则那句
+   `display: inline-flex !important` 会把 display:none 反压回去。 */
+@container bb-composer (max-width: 215px) {
+  body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer .cm-bar > #shot-screen-btn { display: none !important; }
+}
+@container bb-composer (max-width: 178px) {
+  body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer .cm-bar > #voicechat-btn { display: none !important; }
+}
+
+/* 「回到底部」原来贴在单行输入卡的右下（right:40 / bottom:8，让开发送键），
+   现在那一行只剩文字，它会浮在 placeholder 右侧。改成输入卡正上方的居中胶囊
+   —— .row 不再当定位祖先，它就挂到 #composer 上。 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer .row,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer .v16-composer-card .row {
+  position: static !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer #to-bottom {
+  left: 50% !important;
+  right: auto !important;
+  bottom: calc(100% + 6px) !important;
+  transform: translateX(-50%) !important;
+  width: 24px !important;
+  height: 24px !important;
+  min-width: 24px !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+}

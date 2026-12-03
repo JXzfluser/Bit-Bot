@@ -91,7 +91,7 @@ function shotTemps() {
 
     // S-01 相机键是真按钮，不是摆设
     const btn = await win.evaluate(() => {
-      const b = document.getElementById("shot-btn");
+      const b = document.getElementById("shot-more-btn");
       if (!b) return null;
       const r = b.getBoundingClientRect();
       return {
@@ -155,10 +155,9 @@ function shotTemps() {
       ? ok("S-06 已有 6 个附件时再截被同一条限额挡住（" + code + "）")
       : bad("S-06 第 7 个附件没被挡住", JSON.stringify(over));
 
-    // S-07 菜单项点下去 → 待发送条多一个带缩略图的 chip
+    // S-07 工具条上的「整屏截图」点下去 → 待发送条多一个带缩略图的 chip
+    // （G-29 之后五件事都平铺在输入卡工具条里，不再先开「＋」菜单）
     const strip = await win.evaluate(async () => {
-      document.getElementById("attach-btn").click();
-      await new Promise((r) => setTimeout(r, 150));
       const item = document.getElementById("shot-screen-btn");
       if (!item) return { missing: true };
       item.click();
@@ -167,7 +166,7 @@ function shotTemps() {
       return {
         chips: box.querySelectorAll(".attach-chip").length,
         thumb: !!box.querySelector("img.attach-thumb"),
-        busy: document.getElementById("shot-btn").classList.contains("is-busy"),
+        busy: document.getElementById("shot-more-btn").classList.contains("is-busy"),
       };
     });
     strip && !strip.missing && strip.chips >= 1 && strip.thumb && !strip.busy
