@@ -13,7 +13,8 @@
  *   S-04 抓完窗口要自己回来（藏起来不回来 = 用户以为应用没了）。
  *   S-05 临时帧不留残留（temp 里没有 bitbot-shot-*）。
  *   S-06 已经有 6 个附件时再截，回的是 too_many_attachments（同一个上限，不放行第 7 个）。
- *   S-07 点「整屏截图」菜单项 → 待发送条上真的多一个带缩略图的 chip。
+ *   S-07 相机键是一枚双用键：⌥/⌘ 点按（或按住 0.5s）走整屏，待发送条上要多一个带缩略图的 chip；
+ *        页面上不能再有第二枚「整屏截图」按钮。
  *   S-08 静态：渲染层不直接碰 ipcRenderer，能力只在 preload 里开口。
  *
  * 说明：默认的「框选」走 macOS 的系统交互（screencapture -i），需要真人框，
@@ -155,23 +156,40 @@ function shotTemps() {
       ? ok("S-06 已有 6 个附件时再截被同一条限额挡住（" + code + "）")
       : bad("S-06 第 7 个附件没被挡住", JSON.stringify(over));
 
-    // S-07 工具条上的「整屏截图」点下去 → 待发送条多一个带缩略图的 chip
-    // （G-29 之后五件事都平铺在输入卡工具条里，不再先开「＋」菜单）
+    // S-07 一枚相机键承担两件事：点一下框选，⌥/⌘ 点按或按住 0.5s 走整屏。
+    // 这里走 ⌥ 点按（长按要真按住 500ms，自动化里用修饰键更稳），验证整屏那条支路还在。
     const strip = await win.evaluate(async () => {
-      const item = document.getElementById("shot-screen-btn");
-      if (!item) return { missing: true };
-      item.click();
+      const btn = document.getElementById("shot-more-btn");
+      if (!btn) return { missing: true };
+      const box0 = document.getElementById("attachment-strip");
+      const before = box0.querySelectorAll(".attach-chip").length;
+      btn.dispatchEvent(new MouseEvent("click", { bubbles: true, altKey: true }));
       await new Promise((r) => setTimeout(r, 2500));
       const box = document.getElementById("attachment-strip");
       return {
+        legacy: !!document.getElementById("shot-screen-btn"),
+        title: btn.title,
+        before,
         chips: box.querySelectorAll(".attach-chip").length,
         thumb: !!box.querySelector("img.attach-thumb"),
         busy: document.getElementById("shot-more-btn").classList.contains("is-busy"),
       };
     });
-    strip && !strip.missing && strip.chips >= 1 && strip.thumb && !strip.busy
-      ? ok("S-07 点「整屏截图」→ 待发送条出现带缩略图的附件（" + strip.chips + " 个）")
-      : bad("S-07 截图没变成待发送附件", JSON.stringify(strip));
+    strip &&
+    !strip.missing &&
+    !strip.legacy &&
+    /整屏/.test(strip.title) &&
+    strip.chips === strip.before + 1 &&
+    strip.thumb &&
+    !strip.busy
+      ? ok(
+          "S-07 ⌥ 点按相机键 → 整屏截图变成待发送附件（" +
+            strip.before +
+            " → " +
+            strip.chips +
+            " 个），单键两用且没有第二枚整屏按钮",
+        )
+      : bad("S-07 单键的整屏支路没走通", JSON.stringify(strip));
 
     // S-08 能力只在 preload 里开口
     const preload = fs.readFileSync(path.join(DESKTOP, "preload.js"), "utf8");

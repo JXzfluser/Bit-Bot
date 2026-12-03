@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="./ui_components.css"/>
   <link rel="stylesheet" href="./fonts/fonts.css"/>
   <link rel="stylesheet" href="./ui_v16.css?v=20261202b1"/>
-  <link rel="stylesheet" href="./ui_ref_shell.css?v=20261204w"/>
+  <link rel="stylesheet" href="./ui_ref_shell.css?v=20261205c"/>
 </head>
 <body class="grok-ui">
   <!-- 【批次 14】域导航栏（最左一条窄栏）。
@@ -2144,14 +2144,18 @@
          每个都要点两次、还盖住正文。现在全部平铺成输入卡底部的一行图标，
          点一次直达；id 一个没改，所有原有 click 处理照旧生效。 -->
     <div class="cm-bar" role="toolbar" aria-label="输入框工具">
+      <!-- 模型选择从聊天头搬进来：它是「这一轮用哪个模型」的上下文，
+           贴着输入框比挂在头右端更近。真入口仍是 #model-switch-chip。 -->
+      <div id="cm-model-slot" class="cm-model-slot"></div>
+      <span class="cm-sep-v" aria-hidden="true"></span>
       <button type="button" id="add-attachment-btn" class="cm-btn" title="上传文件（文档、图片、视频）" aria-label="上传文件">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 11.8 12.9 19.4a4.6 4.6 0 0 1-6.5-6.5l8.4-8.4a3.1 3.1 0 0 1 4.4 4.4l-8.4 8.4a1.6 1.6 0 0 1-2.2-2.2l7.6-7.6"/></svg>
       </button>
-      <button type="button" id="shot-more-btn" class="cm-btn" title="截图（框选区域 · Esc 取消）" aria-label="截图并作为附件" data-i18n-title="composerTitleScreenshot" data-i18n-aria="composerAriaScreenshot">
+      <!-- 一个按钮两种抓法：点一下框选，按住 0.5 秒或 ⌥ 点按直接抓整屏。
+           按住时按钮底下那圈会走满，让「我快抓到整屏了」看得见。 -->
+      <button type="button" id="shot-more-btn" class="cm-btn cm-shot" title="截图：点一下框选；按住 0.5 秒或 ⌥ 点按抓整屏（Esc 取消）" aria-label="截图并作为附件（按住或 ⌥ 点按抓整屏）" data-i18n-title="composerTitleScreenshot" data-i18n-aria="composerAriaScreenshot">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5A2.5 2.5 0 0 1 5.5 6h1.2l1-1.6A1.4 1.4 0 0 1 8.9 3.7h6.2c.5 0 .9.2 1.2.7l1 1.6h1.2A2.5 2.5 0 0 1 21 8.5v8A2.5 2.5 0 0 1 18.5 19h-13A2.5 2.5 0 0 1 3 16.5z"/><circle cx="12" cy="12.5" r="3.4"/></svg>
-      </button>
-      <button type="button" id="shot-screen-btn" class="cm-btn" title="整屏截图（抓取整个屏幕）" aria-label="整屏截图">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+        <span class="cm-hold" aria-hidden="true"></span>
       </button>
       <button type="button" id="web-search-toggle" class="cm-btn cm-toggle" aria-pressed="false" title="联网搜索（本轮是否会真的检索网页）" aria-label="联网搜索" data-i18n-title="composerTitleWebSearch">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3.5 12h17M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/></svg>
@@ -19072,12 +19076,12 @@
         composerAriaMentionMembers: "提及成员",
         composerAriaPendingAttachments: "待发送附件",
         composerAriaResize: "拖拽调整输入框高度：上下拖拽改变高度，双击复位",
-        composerAriaScreenshot: "截图并作为附件",
+        composerAriaScreenshot: "截图并作为附件（按住或 ⌥ 点按抓整屏）",
         composerAriaSwitchModel: "切换模型",
         composerTitleCanvas: "把本对话的产物铺开（只读）",
         composerTitleMore: "更多：附件 / 联网搜索 / 模型 / 语音对话",
         composerTitleResizeHint: "拖拽调整输入框高度（双击复位）",
-        composerTitleScreenshot: "截图（框选区域 · Esc 取消）",
+        composerTitleScreenshot: "截图：点一下框选；按住 0.5 秒或 ⌥ 点按抓整屏（Esc 取消）",
         composerTitleSendHint: "Enter 发送 · Shift+Enter 换行 · ↑ 调出上一条",
         composerTitleSwitchModel: "切换模型",
         composerTitleVoice: "语音输入（Ctrl/Cmd+D）",
@@ -20865,12 +20869,12 @@
         composerAriaMentionMembers: "提及成員",
         composerAriaPendingAttachments: "待送出附件",
         composerAriaResize: "拖曳調整輸入框高度：上下拖曳改變高度，雙擊復位",
-        composerAriaScreenshot: "截圖並作為附件",
+        composerAriaScreenshot: "截圖並作為附件（按住或 ⌥ 點按抓整屏）",
         composerAriaSwitchModel: "切換模型",
         composerTitleCanvas: "把本對話的產物鋪開（唯讀）",
         composerTitleMore: "更多：附件 / 聯網搜尋 / 模型 / 語音對話",
         composerTitleResizeHint: "拖曳調整輸入框高度（雙擊復位）",
-        composerTitleScreenshot: "截圖（框選區域 · Esc 取消）",
+        composerTitleScreenshot: "截圖：點一下框選；按住 0.5 秒或 ⌥ 點按抓整屏（Esc 取消）",
         composerTitleSendHint: "Enter 送出 · Shift+Enter 換行 · ↑ 叫出上一則",
         composerTitleSwitchModel: "切換模型",
         composerTitleVoice: "語音輸入（Ctrl/Cmd+D）",
@@ -22654,12 +22658,12 @@
         composerAriaMentionMembers: "Mentioned members",
         composerAriaPendingAttachments: "Attachments to send",
         composerAriaResize: "Drag to resize the input (drag vertically; double-click to reset)",
-        composerAriaScreenshot: "Screenshot as an attachment",
+        composerAriaScreenshot: "Screenshot as an attachment (hold or ⌥-click for full screen)",
         composerAriaSwitchModel: "Switch model",
         composerTitleCanvas: "Lay out this conversation's artifacts (read-only)",
         composerTitleMore: "More: attachments · web search · model · voice chat",
         composerTitleResizeHint: "Drag to resize the input (double-click to reset)",
-        composerTitleScreenshot: "Screenshot (drag a region · Esc to cancel)",
+        composerTitleScreenshot: "Screenshot: click to drag a region; hold 0.5s or ⌥-click for full screen (Esc cancels)",
         composerTitleSendHint: "Enter to send · Shift+Enter for a new line · ↑ for the previous message",
         composerTitleSwitchModel: "Switch model",
         composerTitleVoice: "Voice input (Ctrl/Cmd+D)",
@@ -26905,7 +26909,18 @@
           chip.appendChild(img);
         }
         const label = document.createElement("span");
-        label.textContent = String(p).split("/").slice(-1)[0];
+        // 截图落盘叫 bitbot-shot-<epoch>.png，直接把文件名摆给用户等于没给名字。
+        const base = String(p).split("/").slice(-1)[0];
+        const shot = /^bitbot-shot-(\d+)\.png$/.exec(base);
+        if (shot) {
+          const at = new Date(Number(shot[1]));
+          const hh = String(at.getHours()).padStart(2, "0");
+          const mm = String(at.getMinutes()).padStart(2, "0");
+          label.textContent =
+            "截图 " + hh + ":" + mm + (info && info.bytes ? " · " + humanBytes(info.bytes) : "");
+        } else {
+          label.textContent = base;
+        }
         chip.appendChild(label);
         if (info && info.kind && info.kind !== "image") {
           const badge = document.createElement("span");
@@ -27036,8 +27051,35 @@
       }
     }
     if (shotBtn) shotBtn.addEventListener("click", () => grabScreenshot("region"));
-    if (shotMoreBtn) shotMoreBtn.addEventListener("click", () => grabScreenshot("region"));
-    if (shotScreenBtn) shotScreenBtn.addEventListener("click", () => grabScreenshot("screen"));
+    /* 一个按钮，两种抓法：点一下框选；按住 0.5 秒（或 ⌥ 点按）抓整屏。
+       按住时 is-arming 让按钮底下走一圈进度，松手前就知道自己在抓整屏。 */
+    if (shotMoreBtn) {
+      const HOLD_MS = 500;
+      let holdTimer = 0;
+      let holdFired = false;
+      const clearHold = () => {
+        if (holdTimer) { clearTimeout(holdTimer); holdTimer = 0; }
+        shotMoreBtn.classList.remove("is-arming");
+      };
+      shotMoreBtn.addEventListener("pointerdown", (ev) => {
+        if (ev.button !== 0 || ev.altKey || ev.metaKey) return;
+        holdFired = false;
+        shotMoreBtn.classList.add("is-arming");
+        holdTimer = setTimeout(() => {
+          holdFired = true;
+          clearHold();
+          grabScreenshot("screen");
+        }, HOLD_MS);
+      });
+      ["pointerup", "pointerleave", "pointercancel"].forEach((type) =>
+        shotMoreBtn.addEventListener(type, clearHold),
+      );
+      shotMoreBtn.addEventListener("click", (ev) => {
+        clearHold();
+        if (holdFired) { holdFired = false; return; } // 长按已经抓过了，别再来一次框选
+        grabScreenshot(ev.altKey || ev.metaKey ? "screen" : "region");
+      });
+    }
 
     // GP-11: paste a file (screenshot) or drag files onto the composer.
     // webUtils.getPathForFile resolves the real disk path; the SAME Host
@@ -27977,6 +28019,6 @@
 
   <!-- B-8 团队指挥台：脚本已抽到 command_center.js（自包含 IIFE，经 window 通信）。 -->
   <script src="./command_center.js?v=20261129k"></script>
-  <script src="./ui_v16.js?v=20261204d"></script>
+  <script src="./ui_v16.js?v=20261204e"></script>
 </body>
 </html>

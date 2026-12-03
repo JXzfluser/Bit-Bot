@@ -753,24 +753,34 @@
 
     const modelChip = document.createElement("button");
     modelChip.type = "button";
-    /* OpenMausBot keeps the model in the chat header, not inside the composer:
-       the input stays one quiet line, and the current model sits beside the
-       other chat-level actions. The real picker still owns the click. */
-    modelChip.className = "v16-model-chip v16-head-model";
+    /* 模型选择的位置：输入卡工具条的最左端。它是「这一轮用哪个模型」的上下文，
+       贴着要发出去的那句话，比挂在聊天头右端更近；头右端留给聊天级动作。
+       真入口仍是 #model-switch-chip，这里只做一枚回显 + 转发。 */
+    modelChip.className = "v16-model-chip cm-model";
     modelChip.title = "切换模型";
     const label = $("active-model-label");
-    modelChip.textContent = (label && label.textContent.trim()) || "默认";
+    const caret =
+      '<svg class="cm-model-caret" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+    modelChip.innerHTML = '<span class="cm-model-name"></span>' + caret;
+    const nameEl = modelChip.querySelector(".cm-model-name");
+    const syncModelName = () => {
+      const name = ((label && label.textContent) || "").trim() || "默认";
+      nameEl.textContent = name;
+      modelChip.title = "当前模型：" + name + "（点击切换）";
+      modelChip.setAttribute("aria-label", "切换模型，当前 " + name);
+    };
+    syncModelName();
     modelChip.addEventListener("click", () => {
       const real = $("model-switch-chip");
       if (real) real.click();
     });
-    /* 2026-12-03：窗口栏整条去掉了（它只有三段恒定文案，白占 36px）。
-       模型选择是「当前上下文」的一部分，跟着聊天头右端走；挂在一条空条
-       的右端反而离它描述的东西最远。点击仍转发给真实的 #model-switch-chip。 */
-    actions.insertBefore(modelChip, actions.firstChild);
+    const modelSlot = $("cm-model-slot");
+    if (modelSlot) modelSlot.appendChild(modelChip);
+    else actions.insertBefore(modelChip, actions.firstChild);
     if (label) {
-      new MutationObserver(() => { modelChip.textContent = label.textContent.trim() || "默认"; })
-        .observe(label, { childList: true, subtree: true, characterData: true });
+      new MutationObserver(syncModelName).observe(label, {
+        childList: true, subtree: true, characterData: true,
+      });
     }
   }
 

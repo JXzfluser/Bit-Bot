@@ -2701,9 +2701,41 @@ ipcMain.handle("bitbot:screenshot:capture", async (_e, payload) => {
 
 // GP-M30 (§5.1 附件在发送前可预览): composer chips show a real thumbnail or
 // kind/bytes from the staged file — read-only over the real bytes.
+// 大图（>2MB）Host 侧只回 kind 不回 data_url —— chip 就只剩一个文件名。
+// 截图动辄 4MB，那是常态不是边界，所以在这里现缩一张小图给缩略图用：
+// 原文件不动，发的还是原图，只是 chip 上能看到内容。
+function scaledPreviewDataUrl(p) {
+  try {
+    const img = nativeImage.createFromPath(String(p || ""));
+    if (img.isEmpty()) return null;
+    const size = img.getSize();
+    const longest = Math.max(size.width, size.height) || 1;
+    const k = Math.min(1, 320 / longest);
+    const small = k < 1
+      ? img.resize({
+          width: Math.max(1, Math.round(size.width * k)),
+          height: Math.max(1, Math.round(size.height * k)),
+          quality: "good",
+        })
+      : img;
+    const jpeg = small.toJPEG(72);
+    if (!jpeg || !jpeg.length) return null;
+    return "data:image/jpeg;base64," + jpeg.toString("base64");
+  } catch (_) {
+    return null;
+  }
+}
+
 ipcMain.handle("bitbot:attachments:preview", async (_e, payload) => {
   try {
-    return surface.attachmentPreview(payload && payload.path);
+    const r = surface.attachmentPreview(payload && payload.path);
+    if (r && r.ok && r.kind === "image" && !r.data_url) {
+      const thumb = scaledPreviewDataUrl(payload && payload.path);
+      if (thumb) {
+        return Object.assign({}, r, { data_url: thumb, residual: null, preview_scaled: true });
+      }
+    }
+    return r;
   } catch (err) {
     return { ok: false, error: String(err && err.message ? err.message : err) };
   }

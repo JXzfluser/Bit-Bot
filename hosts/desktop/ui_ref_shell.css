@@ -1071,7 +1071,8 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer .turn-pro
 
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer #voice-btn,
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer #shot-btn { display: none !important; }
-body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer .v16-model-chip,
+/* 只藏 #composer-more 里那个兼容用的旧 chip；工具条里那枚（.cm-model）要继续显示。 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer .cm-legacy.v16-model-chip,
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer .v16-roombar { display: none !important; }
 
 /* 抽屉展开时正文列让出 320：头、滚动区、输入卡一起收窄，抽屉不会压在
@@ -2284,4 +2285,105 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer #to-botto
   height: 24px !important;
   min-width: 24px !important;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+}
+
+/* ══ 16. 工具条里的模型位 + 单键截图（G-30） ═══════════════════════
+   模型选择从聊天头搬到输入卡工具条最左：它是「这一轮用哪个模型」的上下文，
+   贴着要发出去的那句话；头右端只留聊天级动作（协作与产物、⋯）。 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer .cm-model-slot {
+  display: flex !important;
+  align-items: center !important;
+  flex: 0 1 auto !important;
+  min-width: 0 !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer .cm-bar .cm-model {
+  position: static !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+  flex: 0 1 auto !important;
+  height: 24px !important;
+  min-width: 0 !important;
+  max-width: 132px !important;
+  padding: 0 6px 0 8px !important;
+  border: 0.5px solid var(--ref-border) !important;
+  border-radius: 999px !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--ref-ink-2) !important;
+  font: 500 12px/1 var(--font-ui) !important;
+  letter-spacing: 0.01em;
+  white-space: nowrap !important;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer .cm-bar .cm-model:hover {
+  background: var(--ref-hover-strong) !important;
+  border-color: var(--ref-border-strong) !important;
+  color: var(--ref-ink) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer .cm-bar .cm-model:focus-visible {
+  outline: 2px solid var(--ref-ink-3) !important;
+  outline-offset: 1px;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer .cm-bar .cm-model .cm-model-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* 旧层给这枚 chip 塞过一个 ::after 的「⌄」，箭头我们自己画，别叠两个。 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer .cm-bar .cm-model::after {
+  content: none !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer .cm-bar .cm-model .cm-model-caret {
+  flex: none;
+  opacity: 0.55;
+}
+/* 分组线：左边「用什么模型」，右边「对这条消息做什么」。 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer .cm-bar > .cm-sep-v {
+  flex: none;
+  width: 1px !important;
+  height: 12px !important;
+  margin: 0 4px !important;
+  background: var(--ref-border);
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer .cm-model-slot:empty + .cm-sep-v {
+  display: none !important;
+}
+
+/* 单键截图：按住时按钮底下一圈亮起来，0.5 秒走满就抓整屏。 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer .cm-bar > .cm-shot {
+  position: relative !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer .cm-shot .cm-hold {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  border: 1.5px solid var(--ref-ink);
+  opacity: 0;
+  pointer-events: none;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer .cm-shot.is-arming .cm-hold {
+  animation: cm-hold-charge 500ms linear forwards;
+}
+@keyframes cm-hold-charge {
+  from { transform: scale(0.55); opacity: 0.18; }
+  to { transform: scale(1); opacity: 0.42; }
+}
+
+/* 窄列：整屏已经并入单键，少占一格。模型位先缩成只有箭头的 28px 圆钮。 */
+@container bb-composer (max-width: 240px) {
+  body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer .cm-bar > #voicechat-btn { display: none !important; }
+}
+@container bb-composer (max-width: 200px) {
+  body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer .cm-bar .cm-model {
+    max-width: 28px !important;
+    /* 名字收起来以后只剩一个箭头，不给 min-width 会缩成 13px，点都点不着。 */
+    min-width: 28px !important;
+    padding: 0 !important;
+    justify-content: center !important;
+  }
+  body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer .cm-bar .cm-model .cm-model-name { display: none !important; }
+  body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer .cm-bar > .cm-sep-v { display: none !important; }
 }
