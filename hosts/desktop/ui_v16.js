@@ -27,20 +27,13 @@
      「46 地点栏 + 圆角应用卡」。卡片里再分三块：268 会话栏、正文列
      （54 聊天头 → 滚动区 → 输入条）、可选 320 右抽屉。
      这里按同一棵树搭壳，而不是往旧的两行窗口栏上叠样式。 */
+  /* 2026-12-03：那条 36px 窗口栏整条去掉 —— 它一辈子只写三段不变的字
+     （Bit Bot / 会话 / 当前上下文），却把正文压下去 36px。品牌在地点栏的
+     B 块里，模型挪进聊天头，面包屑没有任何真实来源（从来没人更新过）。
+     节点本身留着：`#sidebar-reopen-tab` 挂在它下面，样式层整条 display:none。 */
   const top = document.createElement("div");
   top.id = "v16-topbar";
-  top.innerHTML = `
-    <div class="v16-frame">
-      <div class="v16-frame-brand">Bit Bot</div>
-      <div class="v16-frame-crumb">
-        <span class="v16-crumb-place" id="v16-crumb-place">会话</span>
-        <span class="v16-crumb-sep" aria-hidden="true">/</span>
-        <span class="v16-crumb-ctx" id="v16-crumb-ctx">当前上下文</span>
-      </div>
-      <div class="v16-frame-actions"></div>
-    </div>`;
   document.body.appendChild(top);
-  const frameActions = top.querySelector(".v16-frame-actions");
 
   // The collapsed-sidebar opener used to sit directly on <body>, over the
   // top bar's draggable strip. Its no-drag rule cannot carve a hole out of a
@@ -771,8 +764,10 @@
       const real = $("model-switch-chip");
       if (real) real.click();
     });
-    /* 参考把当前模型放在 36px 窗口栏右端，而不是聊天头或输入框里。 */
-    frameActions.appendChild(modelChip);
+    /* 2026-12-03：窗口栏整条去掉了（它只有三段恒定文案，白占 36px）。
+       模型选择是「当前上下文」的一部分，跟着聊天头右端走；挂在一条空条
+       的右端反而离它描述的东西最远。点击仍转发给真实的 #model-switch-chip。 */
+    actions.insertBefore(modelChip, actions.firstChild);
     if (label) {
       new MutationObserver(() => { modelChip.textContent = label.textContent.trim() || "默认"; })
         .observe(label, { childList: true, subtree: true, characterData: true });

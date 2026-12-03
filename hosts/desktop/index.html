@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="./ui_components.css"/>
   <link rel="stylesheet" href="./fonts/fonts.css"/>
   <link rel="stylesheet" href="./ui_v16.css?v=20261202b1"/>
-  <link rel="stylesheet" href="./ui_ref_shell.css?v=20261203z"/>
+  <link rel="stylesheet" href="./ui_ref_shell.css?v=20261204h"/>
 </head>
 <body class="grok-ui">
   <!-- 【批次 14】域导航栏（最左一条窄栏）。
@@ -320,49 +320,73 @@
       <span id="pending-bar-text"></span>
       <button data-i18n="pendingBarBtn" type="button" id="pending-bar-btn" class="bb-btn bb-btn-sm" style="margin-left:8px">查看</button>
     </div>
-    <div id="gp-panel" style="display:none;margin:0 16px 8px">
-      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-        <div style="font-weight:700" data-i18n="gpPanel">对齐面板</div>
-        <button data-i18n="gpComputer" type="button" class="gp-chip gp-tab active" data-gptab="computer">电脑</button>
-        <button type="button" class="gp-chip gp-tab" data-gptab="group" data-i18n="gpGroup">群组</button>
-        <button type="button" class="gp-chip gp-tab" data-gptab="approvals" data-i18n="gpApprovals">后台审批</button>
-        <button type="button" id="gp-panel-close" class="bb-btn bb-btn-sm" data-i18n="gpClose">关闭</button>
-      </div>
-      <div id="gp-computer" style="margin-top:8px">
-        <div class="gp-row" id="gp-bot-chips"></div>
-        <div id="computer-panel" class="frame-box" style="margin-top:8px">
-          <div id="gp-frame-meta" style="margin-bottom:6px" data-i18n="gpFramePoll">帧预览：每 3s 轮询 Host 真实截屏（无 DISPLAY 时诚实显示 residual）</div>
-          <div id="gp-frame-box" style="color:var(--muted)" data-i18n="gpNoFrame">（尚无帧）</div>
+    <!-- 对齐面板：压在窗口上的小面板，不再往正文里插一段表单。
+         旧版是 inline block —— 打开就把聊天顶掉一半，Bot 药丸铺满五行、行与行
+         之间没有分组，「电脑」页签还跳去右栏（内容根本不换）。
+         ⇒ 标题一行 + 两个真页签（群组 / 后台审批）+ 三张卡。电脑仍由地点栏
+           「电脑」开右栏，这里不再重复一个假入口。 -->
+    <div id="gp-panel" style="display:none" role="dialog" aria-modal="true" aria-labelledby="gp-panel-title">
+      <div class="gp-sheet">
+        <div class="gp-sheet-head">
+          <div class="gp-sheet-title" id="gp-panel-title" data-i18n="gpPanel">对齐面板</div>
+          <button type="button" id="gp-panel-close" class="gp-x" aria-label="关闭" title="关闭" data-i18n-aria="gpClose">✕</button>
         </div>
-        <div class="gp-row" style="margin-top:8px">
-          <button type="button" class="bb-btn bb-btn-sm" id="gp-takeover-btn" data-i18n="takeover">接管</button>
-          <button type="button" class="bb-btn bb-btn-sm" id="gp-refresh-frame" data-i18n="gpRefreshFrame">刷新帧</button>
-          <button type="button" class="bb-btn bb-btn-sm" id="gp-recover-btn" style="display:none" data-i18n="gpRecover">恢复云端电脑</button>
-          <select id="gp-computer-state" class="gp-select" style="display:none"></select>
+        <div class="gp-tabs" role="tablist">
+          <button type="button" role="tab" class="gp-tab active" data-gptab="group" aria-selected="true" data-i18n="gpGroup">群组</button>
+          <button type="button" role="tab" class="gp-tab" data-gptab="approvals" aria-selected="false" data-i18n="gpApprovals">后台审批</button>
         </div>
-        <div id="gp-computer-status" style="margin-top:6px;color:var(--muted);font:11px/1.4 ui-monospace,monospace"></div>
-      </div>
-      <div id="gp-group" style="display:none;margin-top:8px">
-        <div class="gp-label" data-i18n="gpRoomNew">新建群组（选 2–6 个 Bot，名称可改）</div>
-        <div class="gp-row">
-          <input class="bb-control" id="gp-room-title" type="text" placeholder="群名（可留空自动命名）" data-i18n-ph="gpRoomPh" style="flex:1;min-width:140px" />
-          <button type="button" class="bb-btn bb-btn-sm" id="gp-room-create" data-i18n="gpRoomCreate">创建群组</button>
-        </div>
-        <div id="gp-room-members" class="gp-row" style="margin-top:6px"></div>
-        <div class="gp-label" data-i18n="gpRoomMsg">群内消息（@BotName / @everyone / 无 @ 自行决定）</div>
-        <div class="gp-row">
-          <select id="gp-room-pick" class="gp-select"></select>
-          <input id="gp-room-text" class="bb-control" type="text" placeholder="room <id> :: @Piper 看一下这个" data-i18n-ph="gpRoomPh2" style="flex:2;min-width:180px" />
-          <button type="button" class="bb-btn bb-btn-sm" id="gp-room-send" data-i18n="gpRoomSend">发送</button>
-        </div>
-        <div style="margin-top:4px;color:var(--muted);font-size:11px" data-i18n="gpRoomNote">审批 / Secret 请求永远只进对应 Bot 私聊，不进群 transcript（GP-53）。</div>
-        <div id="gp-group-status" style="margin-top:6px;color:var(--muted);font:11px/1.4 ui-monospace,monospace"></div>
-      </div>
-      <div id="gp-approvals" style="display:none;margin-top:8px">
-        <div class="gp-label" data-i18n="gpQueueNote">后台审批队列（Routine / teammate 来源；~10 分钟过期显示「已过期」，仍可「总是允许」/「拒绝」）</div>
-        <div id="approval-queue"></div>
-        <div class="gp-row" style="margin-top:6px">
-          <button type="button" class="bb-btn bb-btn-sm" id="gp-pending-refresh" data-i18n="gpRefresh">刷新</button>
+        <div class="gp-body">
+          <div id="gp-computer" style="display:none">
+            <div class="gp-row" id="gp-bot-chips"></div>
+            <div id="computer-panel" class="frame-box" style="margin-top:8px">
+              <div id="gp-frame-meta" style="margin-bottom:6px" data-i18n="gpFramePoll">帧预览：每 3s 轮询 Host 真实截屏（无 DISPLAY 时诚实显示 residual）</div>
+              <div id="gp-frame-box" style="color:var(--muted)" data-i18n="gpNoFrame">（尚无帧）</div>
+            </div>
+            <div class="gp-row" style="margin-top:8px">
+              <button type="button" class="bb-btn bb-btn-sm" id="gp-takeover-btn" data-i18n="takeover">接管</button>
+              <button type="button" class="bb-btn bb-btn-sm" id="gp-refresh-frame" data-i18n="gpRefreshFrame">刷新帧</button>
+              <button type="button" class="bb-btn bb-btn-sm" id="gp-recover-btn" style="display:none" data-i18n="gpRecover">恢复云端电脑</button>
+              <select id="gp-computer-state" class="gp-select" style="display:none"></select>
+            </div>
+            <div id="gp-computer-status" style="margin-top:6px;color:var(--muted);font:11px/1.4 ui-monospace,monospace"></div>
+          </div>
+          <div id="gp-group">
+            <section class="gp-card">
+              <div class="gp-card-head">
+                <span class="gp-card-title" data-i18n="gpRoomNew">新建群组（选 2–6 个 Bot，名称可改）</span>
+                <span class="gp-count" id="gp-pick-count">0 / 6</span>
+              </div>
+              <div class="gp-line">
+                <input class="bb-control" id="gp-room-title" type="text" placeholder="群名（可留空自动命名）" data-i18n-ph="gpRoomPh" style="flex:1" />
+                <button type="button" class="bb-btn bb-btn-sm" id="gp-room-create" data-i18n="gpRoomCreate">创建群组</button>
+              </div>
+              <div id="gp-room-members" class="gp-picks"></div>
+            </section>
+            <section class="gp-card" style="margin-top:12px">
+              <div class="gp-card-head">
+                <span class="gp-card-title" data-i18n="gpRoomMsg">群内消息（@BotName / @everyone / 无 @ 自行决定）</span>
+              </div>
+              <div class="gp-line">
+                <select id="gp-room-pick" class="gp-select" style="flex:1"></select>
+              </div>
+              <div class="gp-line">
+                <input id="gp-room-text" class="bb-control" type="text" placeholder="room &lt;id&gt; :: @Piper 看一下这个" data-i18n-ph="gpRoomPh2" style="flex:1" />
+                <button type="button" class="bb-btn bb-btn-sm" id="gp-room-send" data-i18n="gpRoomSend">发送</button>
+              </div>
+              <div class="gp-note" data-i18n="gpRoomNote">审批 / Secret 请求永远只进对应 Bot 私聊，不进群 transcript（GP-53）。</div>
+            </section>
+            <div id="gp-group-status" class="gp-status" style="margin-top:10px"></div>
+          </div>
+          <div id="gp-approvals" style="display:none">
+            <section class="gp-card">
+              <div class="gp-card-head">
+                <span class="gp-card-title" data-i18n="gpApprovals">后台审批</span>
+                <button type="button" class="bb-btn bb-btn-sm" id="gp-pending-refresh" data-i18n="gpRefresh">刷新</button>
+              </div>
+              <div class="gp-note" data-i18n="gpQueueNote">后台审批队列（Routine / teammate 来源；~10 分钟过期显示「已过期」，仍可「总是允许」/「拒绝」）</div>
+              <div id="approval-queue"></div>
+            </section>
+          </div>
         </div>
       </div>
     </div>
@@ -24671,11 +24695,14 @@
     }
 
     // ----- GP panel (Computer / 群组 / 后台审批) -----
-    let gpActiveTab = "computer";
+    let gpActiveTab = "group";
     function openGpPanel(tab) {
       const panel = document.getElementById("gp-panel");
       if (!panel) return;
       panel.style.display = "block";
+      /* 电脑预览是同一颗按钮开的右栏；从「群组 / 后台审批」进来时收起它，
+         否则遮罩后面还挂着一块帧预览，看着像开错了面板。 */
+      if (tab !== "computer" && computerRailOpen()) toggleComputerRail(false);
       gpSwitchTab(tab || gpActiveTab);
     }
     function gpSwitchTab(tab) {
@@ -24686,9 +24713,11 @@
         return;
       }
       gpActiveTab = tab;
-      document.querySelectorAll(".gp-tab").forEach((b) =>
-        b.classList.toggle("active", b.dataset.gptab === tab),
-      );
+      document.querySelectorAll(".gp-tab").forEach((b) => {
+        const on = b.dataset.gptab === tab;
+        b.classList.toggle("active", on);
+        b.setAttribute("aria-selected", on ? "true" : "false");
+      });
       const map = { computer: "gp-computer", group: "gp-group", approvals: "gp-approvals" };
       Object.entries(map).forEach(([k, id]) => {
         const el = document.getElementById(id);
@@ -24733,6 +24762,18 @@
         railTake.addEventListener("click", () => {
           runUserTurn("take over reason=user_request", { skipSession: false }).catch(() => {});
         });
+      /* 覆盖式面板得有三条退路：✕、点遮罩、Esc。以前是 inline 面板，
+         只靠一个「关闭」按钮也不难受；现在压住正文，必须有随手可退。 */
+      const gpOverlay = document.getElementById("gp-panel");
+      if (gpOverlay && !gpOverlay.dataset.wired) {
+        gpOverlay.dataset.wired = "1";
+        gpOverlay.addEventListener("click", (ev) => {
+          if (ev.target === gpOverlay) gpOverlay.style.display = "none";
+        });
+        document.addEventListener("keydown", (ev) => {
+          if (ev.key === "Escape" && gpOverlay.style.display !== "none") gpOverlay.style.display = "none";
+        });
+      }
       const close = document.getElementById("gp-panel-close");
       if (close) close.addEventListener("click", () => {
         const panel = document.getElementById("gp-panel");
@@ -25323,6 +25364,10 @@
         });
         members.appendChild(chip);
       }
+      /* 选了几个一直写在卡右上角：以前只有点满第 7 个才弹一句错误，
+         用户根本不知道「创建」为什么没反应（<2 会静默拒绝）。 */
+      const count = document.getElementById("gp-pick-count");
+      if (count) count.textContent = gpRoomSelected.size + " / 6";
       try {
         const res = await window.bitbot.rooms.list();
         const payload = (res && res.rooms) || {};
@@ -27934,6 +27979,6 @@
 
   <!-- B-8 团队指挥台：脚本已抽到 command_center.js（自包含 IIFE，经 window 通信）。 -->
   <script src="./command_center.js?v=20261129k"></script>
-  <script src="./ui_v16.js?v=20261203p"></script>
+  <script src="./ui_v16.js?v=20261204b"></script>
 </body>
 </html>

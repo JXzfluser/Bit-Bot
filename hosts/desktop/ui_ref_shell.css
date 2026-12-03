@@ -82,7 +82,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) {
   color: var(--ref-ink);
   display: grid !important;
   grid-template-columns: var(--ref-rail-w) var(--ref-sidebar-w) minmax(0, 1fr) !important;
-  grid-template-rows: 36px minmax(0, 1fr) !important;
+  grid-template-rows: minmax(0, 1fr) !important;
   height: 100vh;
   overflow: hidden;
 }
@@ -108,106 +108,22 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) ::-webkit-scrollbar
 }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) ::-webkit-scrollbar-thumb:hover { background: rgba(28, 28, 28, 0.28); }
 
-/* ── 1. 窗口栏 36px（WindowFrameBar）───────────────────────────────────────
-   px-3.5 (14) · 品牌 13/600 tracking-tight · 地点 12 + 上下文 12/500 ink ·
-   右端模型 chip 12 + mono 11。左端让出 macOS 红绿灯（真实窗口控件）。 */
-body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-topbar {
-  position: static !important;
-  grid-column: 1 / -1;
-  grid-row: 1;
-  display: block !important;
-  height: 36px !important;
-  padding: 0 !important;
-  margin: 0 !important;
-  background: var(--ref-frame) !important;
-  border: 0 !important;
-  z-index: 40;
-}
-body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-topbar .v16-frame {
-  display: grid !important;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 32px;
-  height: 36px;
-  padding: 0 14px 0 84px;
-  background: var(--ref-frame) !important;
-  border: 0 !important;
-  user-select: none;
-  -webkit-app-region: drag;
-}
-body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-topbar .v16-frame-brand {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  color: var(--ref-ink);
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 16px;
-  letter-spacing: -0.02em;
-  white-space: nowrap;
-}
-body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-topbar .v16-frame-crumb {
-  position: static !important;
-  transform: none !important;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-width: 0;
-  color: var(--ref-ink-2);
-  font-size: 12px;
-  line-height: 16px;
-  white-space: nowrap;
-}
-body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-topbar .v16-crumb-place { flex: 0 0 auto; }
-body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-topbar .v16-crumb-sep { flex: 0 0 auto; }
-body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-topbar .v16-crumb-ctx {
-  overflow: hidden;
-  max-width: 340px;
-  color: var(--ref-ink);
-  font-weight: 500;
-  text-overflow: ellipsis;
-}
-body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-topbar .v16-frame-actions {
-  display: flex;
-  align-items: center;
-  justify-self: end;
-  grid-column: auto !important;
-  gap: 8px;
-  -webkit-app-region: no-drag;
-}
-body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-topbar .v16-model-chip {
-  display: inline-flex !important;
-  align-items: center;
-  gap: 6px;
-  height: 24px !important;
-  padding: 0 10px !important;
-  border: 0 !important;
-  border-radius: 7px !important;
-  background: transparent !important;
-  color: var(--ref-ink-2) !important;
-  font: 400 11px/1 var(--font-mono) !important;
-  letter-spacing: 0;
-  white-space: nowrap;
-}
-body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-topbar .v16-model-chip:hover {
-  background: var(--ref-raised) !important;
-  color: var(--ref-ink) !important;
-}
-/* 旧壳残留：第二行、假的地点文字、重开条都不要 */
-body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-topbar :is(.v16-tb-rail, .v16-tb-object, .v16-tb-main, .v16-ws) {
-  display: none !important;
-}
+/* ── 1. 窗口栏：不做了 ────────────────────────────────────────────────────
+   参考工程那条 36px WindowFrameBar 是给浏览器版用的：品牌 / 地点·上下文 /
+   模型，三段字说明「你在哪」。搬到桌面端全是噪音 —— 窗口标题已经是 Bit Bot，
+   「会话 / 当前上下文」是恒定的假面包屑，模型选择本来就属于聊天。
+   留着就只有一条 36px 的空条把正文压下去。
+   ⇒ 卡从窗口顶边起算，红绿灯只借走左上一角（地点栏 / 会话栏各自留出
+     30px 空带，见下面两节）。托盘里那颗「B」已经承担品牌，窗口不再重写一遍。
+   拖动改由聊天头承担：它横跨正文列上沿，是这块壳里最稳定的一条空带。 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-topbar { display: none !important; }
 
-/* 收起态的「展开」由聊天头左侧的同一枚按钮承担，窗口栏里不再叠一个浮钮
-   （它会压住地点栏第一格）。 */
-body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #sidebar-reopen-tab { display: none !important; }
 /* ── 2. 地点栏 46px（PlacesRail）───────────────────────────────────────────
    28×28 / 圆角 8 / 图标 15 stroke 1.85；未选中是白底 75% + 0.5px 描边，
    选中是 ink 底 + app 色图标；设置沉底。 */
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #app-rail {
   grid-column: 1;
-  grid-row: 2;
+  grid-row: 1;
   position: static !important;
   inset: auto !important;
   align-self: stretch !important;
@@ -219,7 +135,9 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #app-rail {
   justify-content: space-between !important;
   width: var(--ref-rail-w) !important;
   min-width: var(--ref-rail-w) !important;
-  padding: 6px 0 12px !important;
+  /* 顶上 38 留给 macOS 红绿灯（main.js 里 trafficLightPosition y=15 + 灯径 14
+     ⇒ 灯组占 15..29）：它们浮在窗口左上角，不吃布局高度，但 B 块别贴着灯。 */
+  padding: 38px 0 12px !important;
   background: var(--ref-frame) !important;
   border: 0 !important;
   overflow: visible !important;
@@ -309,7 +227,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-rail-settings.
 /* ── 3. 应用卡：46 之后到窗口右缘，顶部 12 圆角 + 0.5 hairline ───────────── */
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents {
   grid-column: 2;
-  grid-row: 2;
+  grid-row: 1;
   position: relative !important;
   display: flex !important;
   flex-direction: column !important;
@@ -328,7 +246,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents {
 }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main {
   grid-column: 3;
-  grid-row: 2;
+  grid-row: 1;
   position: relative !important;
   display: flex !important;
   flex-direction: column !important;
@@ -352,7 +270,8 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents .v16-sb-top
   align-items: center;
   gap: 8px;
   flex: 0 0 auto;
-  padding: 12px 12px 10px !important;
+  /* 会话栏顶行同样让开红绿灯（卡从窗口顶边起，灯压在卡左上角那条空带上） */
+  padding: 32px 12px 10px !important;
   order: -1;
 }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents #sb-search-row {
@@ -718,6 +637,63 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-chat-head .v16
 /* 隐藏态就是隐藏：不做「收起态也显示」的例外，参考里没这回事 */
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-chat-head [hidden] { display: none !important; }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-chat-head #v16-room-avatar[hidden] { display: none !important; }
+
+/* 窗口栏没了，两条窗口级能力得搬进聊天头：
+   ① 拖动 —— 整条头可拖，里面的按钮/输入要挖洞（no-drag 不会从祖先的洞
+      继承，必须逐个声明）。
+   ② 当前模型 —— 它是最「当前上下文」的一个控件，跟着聊天头走比挂在
+      一条空条右端合理。点击仍转发给真实的 #model-switch-chip。 */
+/* 窗口没有标题栏，拖动得有几块踏实的落点：聊天头（右半段是空带）、
+   地点栏顶部、会话栏顶部那条 32 空带。里头所有可点的东西都挖出来。 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #app-rail,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents .v16-sb-top { -webkit-app-region: drag; }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #app-rail :is(button, a, [role="button"], input),
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents .v16-sb-top :is(button, a, input, select) { -webkit-app-region: no-drag; }
+/* 窄窗（848 + 320 抽屉 ⇒ 聊天头只剩 214）里标题会被挤成一列字。
+   标题只许单行省略；抽屉开着时「协作与产物」这枚入口本来就是重复的
+   （抽屉自己带 ✕），先把它让出来给标题。 */
+/* 身份块是 column + align-items:flex-start，里面那行会被收成 max-content，
+   标题就永远等不到可用宽度、只能被祖先硬切。给它撑满块宽，省略号才成立。 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-chat-head .v16-id-top { width: 100%; overflow: hidden; }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-chat-head #v16-room-title,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-chat-head #v16-sub {
+  min-width: 0;
+  flex: 0 1 auto;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap !important;
+}
+/* 抽屉占 320 后正文列只剩 214：身份块、模型、折叠、抽屉入口、更多 五样
+   挤不下。抽屉本来就是「临时看一眼」，让它先占掉模型与重复的抽屉入口，
+   保证群名还能读出来（只看一眼模型没必要，关掉抽屉它自己回来）。 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-chat-head .v16-id-block { overflow: hidden; }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).room-open #v16-chat-head .v16-room-btn { display: none !important; }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).room-open #v16-chat-head .v16-model-chip { display: none !important; }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-chat-head { -webkit-app-region: drag; }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-chat-head :is(button, a, input, select, textarea, [role="button"]) { -webkit-app-region: no-drag; }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-chat-head .v16-model-chip {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 5px;
+  max-width: 170px;
+  height: 28px !important;
+  padding: 0 8px !important;
+  border: 0 !important;
+  border-radius: 8px !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--ref-ink-2) !important;
+  font: 400 11px/1 var(--font-mono) !important;
+  letter-spacing: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-chat-head .v16-model-chip:hover {
+  background: rgba(228, 228, 228, 0.6) !important;
+  color: var(--ref-ink) !important;
+}
 /* 新建任务：和右侧其他动作同一枚安静的 28 高胶囊，不抢标题 */
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-chat-head .v16-task-pill {
   display: inline-flex !important;
@@ -1106,7 +1082,8 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).cmd-view .cmd-overv
    它是卡片里的第三列：从头下沿开始，底部到卡底，左侧 0.5 hairline。 */
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #room-rail {
   position: fixed !important;
-  top: calc(36px + var(--ref-head-h)) !important;
+  /* 窗口栏没了：抽屉从聊天头下沿起（54），不再多减一条 36 */
+  top: var(--ref-head-h) !important;
   bottom: 0 !important;
   right: 0 !important;
   left: auto !important;
@@ -1856,4 +1833,246 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).force-dark #setting
   background: var(--ref-active) !important;
   color: var(--ref-ink) !important;
   box-shadow: none !important;
+}
+
+/* ── 14. 对齐面板（覆盖式小面板）─────────────────────────────────────────
+   以前它是一段 inline 表单，插在正文上面：一打开就把聊天顶掉一半，Bot
+   药丸铺满五行、行与行之间没有分组，连「电脑」页签都是假的（点它跳右栏，
+   内容根本不换）。用户的原话是「这个布局看着很乱」。
+   ⇒ 现在它压在窗口上、不占正文：标题一行、两个真页签（群组 / 后台审批）、
+     三张卡（新建 / 发消息 / 队列）。选择器从「一坨药丸」变成一块可滚动的
+     选区，选中是实心 ink + 勾，右上角一直告诉你选了几个（0 / 6）。 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #gp-panel {
+  position: fixed !important;
+  inset: 0 !important;
+  margin: 0 !important;
+  z-index: 70;
+  background: rgba(20, 20, 20, 0.3);
+  backdrop-filter: blur(2px);
+  font-family: var(--font-ui);
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #gp-panel .gp-sheet {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  width: min(680px, calc(100vw - 80px));
+  max-height: min(760px, calc(100vh - 80px));
+  border: 0.5px solid var(--ref-edge);
+  border-radius: 16px;
+  background: var(--ref-panel);
+  box-shadow: 0 24px 64px -16px rgb(0 0 0 / 0.28), 0 2px 8px rgb(0 0 0 / 0.06);
+  color: var(--ref-ink);
+  overflow: hidden;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #gp-panel .gp-sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 14px 10px 18px;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #gp-panel .gp-sheet-title {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 20px;
+  letter-spacing: -0.01em;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #gp-panel .gp-x {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ref-ink-2);
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #gp-panel .gp-x:hover { background: var(--ref-raised); color: var(--ref-ink); }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #gp-panel .gp-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 0 18px 12px;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #gp-panel .gp-tab {
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ref-ink-2);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #gp-panel .gp-tab:hover { background: var(--ref-hover); color: var(--ref-ink); }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #gp-panel .gp-tab.active {
+  background: var(--ref-surface-strong);
+  color: var(--ref-ink);
+  box-shadow: 0 0 0 0.5px var(--ref-border), 0 1px 2px rgb(0 0 0 / 0.06);
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #gp-panel .gp-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  padding: 0 18px 18px;
+  overflow-y: auto;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #gp-panel .gp-card {
+  padding: 13px 14px;
+  border: 0.5px solid var(--ref-edge);
+  border-radius: 12px;
+  background: var(--ref-app);
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #gp-panel .gp-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #gp-panel .gp-card-title {
+  min-width: 0;
+  color: var(--ref-ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 16px;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #gp-panel .gp-count {
+  flex: 0 0 auto;
+  color: var(--ref-ink-3);
+  font: 400 11px/1 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #gp-panel .gp-line { display: flex; align-items: center; gap: 8px; }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #gp-panel .gp-line + .gp-line { margin-top: 8px; }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #gp-panel :is(input, select) {
+  height: 32px;
+  min-width: 0;
+  padding: 0 10px;
+  border: 0.5px solid var(--ref-border);
+  border-radius: 8px;
+  background: var(--ref-inset);
+  color: var(--ref-ink);
+  font-size: 12.5px;
+  box-shadow: none;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #gp-panel :is(input, select):focus {
+  outline: none;
+  border-color: var(--ref-accent);
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #gp-panel .bb-btn {
+  flex: 0 0 auto;
+  height: 32px;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 0.5px solid var(--ref-border);
+  border-radius: 8px;
+  background: var(--ref-raised);
+  color: var(--ref-ink);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #gp-panel .bb-btn:hover { background: var(--ref-raised-hover); }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #gp-panel :is(#gp-room-create, #gp-room-send) {
+  border-color: transparent;
+  background: var(--ref-solid);
+  color: var(--ref-on-solid);
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #gp-panel :is(#gp-room-create, #gp-room-send):hover { opacity: 0.88; }
+/* 选区：一块自己的滚动区，别让 20 多个 Bot 把整张卡撑成一面墙 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #gp-panel .gp-picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: 148px;
+  margin-top: 10px;
+  padding: 1px;
+  overflow-y: auto;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #gp-panel .gp-picks .gp-chip {
+  flex: 0 0 auto;
+  height: 26px;
+  padding: 0 10px;
+  /* 白底 + 描边，而不是灰底：20 多个药丸铺开时，灰底会在卡里糊成一片灰；
+     白底能让每个名字单独站着，选中再翻成实心 ink。 */
+  border: 0.5px solid var(--ref-border) !important;
+  border-radius: 999px !important;
+  background: var(--ref-surface-strong) !important;
+  color: var(--ref-ink-2) !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  line-height: 1;
+  cursor: pointer;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #gp-panel .gp-picks .gp-chip:hover {
+  border-color: var(--ref-border-strong) !important;
+  color: var(--ref-ink) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #gp-panel .gp-picks .gp-chip.active {
+  border-color: transparent !important;
+  background: var(--ref-solid) !important;
+  color: var(--ref-on-solid) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #gp-panel .gp-picks .gp-chip.active::before {
+  content: "✓";
+  margin-right: 5px;
+  font-size: 10.5px;
+  opacity: 0.7;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #gp-panel .gp-note {
+  margin-top: 9px;
+  color: var(--ref-ink-3);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #gp-panel .gp-status {
+  color: var(--ref-ink-3);
+  font: 11px/1.45 var(--font-mono);
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #gp-panel .gp-status:empty { display: none; }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #gp-panel #approval-queue {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 10px;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #gp-panel #approval-queue .q-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 10px;
+  border: 0.5px solid var(--ref-edge);
+  border-radius: 8px;
+  background: var(--ref-inset);
+  color: var(--ref-ink-2);
+  font: 11.5px/1.45 var(--font-mono);
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #gp-panel #approval-queue .q-item button {
+  height: 24px;
+  padding: 0 8px;
+  border: 0.5px solid var(--ref-border);
+  border-radius: 6px;
+  background: var(--ref-raised);
+  color: var(--ref-ink);
+  font: 500 11.5px/1 var(--font-ui);
+  cursor: pointer;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #gp-panel .q-empty {
+  padding: 4px 0;
+  color: var(--ref-ink-3);
+  font-size: 12px;
 }

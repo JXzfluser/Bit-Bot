@@ -354,14 +354,20 @@ async function shutdown(app) {
         headerH: Math.round(
           parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--header-h")) || 0,
         ),
+        /* 窗口栏去掉后抽屉的起点不再有 36 的常数可写：直接量聊天头下沿。
+           以前写死 90 = 36 窗口栏 + 54 聊天头，窗口栏一没这条就永远红。 */
+        headBottom: Math.round(
+          (document.getElementById("v16-chat-head") || { getBoundingClientRect: () => ({ bottom: 0 }) })
+            .getBoundingClientRect().bottom,
+        ),
         panelW,
       };
     });
     railBox.position === "fixed" && railBox.width === 320 && railBox.right === 0
       ? ok("T-09a 团队详情是 320 固定右抽屉（fixed · w=" + railBox.width + " · right=" + railBox.right + "）")
       : bad("T-09a 抽屉定位/宽度不对", JSON.stringify(railBox));
-    railBox.top === 90 && railBox.panelW === "0px"
-      ? ok("T-09b 抽屉从聊天头下沿起、不占网格列（top=" + railBox.top + " · --panel-w=" + railBox.panelW + "）")
+    Math.abs(railBox.top - railBox.headBottom) <= 1 && railBox.panelW === "0px"
+      ? ok("T-09b 抽屉从聊天头下沿起、不占网格列（top=" + railBox.top + " = 头下沿 " + railBox.headBottom + " · --panel-w=" + railBox.panelW + "）")
       : bad("T-09b 抽屉位置或列宽不对", JSON.stringify(railBox));
 
     /* T-10 成员管理：加人 → 移除 → 下限保护（真写 rooms.json） */
