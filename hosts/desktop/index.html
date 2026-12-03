@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="./ui_components.css"/>
   <link rel="stylesheet" href="./fonts/fonts.css"/>
   <link rel="stylesheet" href="./ui_v16.css?v=20261202b1"/>
-  <link rel="stylesheet" href="./ui_ref_shell.css?v=20261204h"/>
+  <link rel="stylesheet" href="./ui_ref_shell.css?v=20261204j"/>
 </head>
 <body class="grok-ui">
   <!-- 【批次 14】域导航栏（最左一条窄栏）。
@@ -325,7 +325,7 @@
          之间没有分组，「电脑」页签还跳去右栏（内容根本不换）。
          ⇒ 标题一行 + 两个真页签（群组 / 后台审批）+ 三张卡。电脑仍由地点栏
            「电脑」开右栏，这里不再重复一个假入口。 -->
-    <div id="gp-panel" style="display:none" role="dialog" aria-modal="true" aria-labelledby="gp-panel-title">
+    <div id="gp-panel" style="display:none" role="region" aria-labelledby="gp-panel-title">
       <div class="gp-sheet">
         <div class="gp-sheet-head">
           <div class="gp-sheet-title" id="gp-panel-title" data-i18n="gpPanel">对齐面板</div>
@@ -24699,11 +24699,20 @@
     function openGpPanel(tab) {
       const panel = document.getElementById("gp-panel");
       if (!panel) return;
-      panel.style.display = "block";
-      /* 电脑预览是同一颗按钮开的右栏；从「群组 / 后台审批」进来时收起它，
-         否则遮罩后面还挂着一块帧预览，看着像开错了面板。 */
+      /* 它是正文列右侧的停靠面板，不是弹窗：同一时间只允许一块 320 的面板，
+         所以群资料开着就先把它收掉（两块会互相压）。 */
+      const roomBtn = document.querySelector("#v16-chat-head .v16-room-btn");
+      if (document.body.classList.contains("room-open") && roomBtn) roomBtn.click();
       if (tab !== "computer" && computerRailOpen()) toggleComputerRail(false);
+      panel.style.display = "block";
+      /* 让出正文列的 320 由 CSS 认这个属性；聊天头靠它自己跨过留白。 */
+      document.body.dataset.gp = "open";
       gpSwitchTab(tab || gpActiveTab);
+    }
+    function closeGpPanel() {
+      const panel = document.getElementById("gp-panel");
+      if (panel) panel.style.display = "none";
+      delete document.body.dataset.gp;
     }
     function gpSwitchTab(tab) {
       // GP-31: Computer moved to the right-side rail (Grok layout); the tab
@@ -24762,23 +24771,16 @@
         railTake.addEventListener("click", () => {
           runUserTurn("take over reason=user_request", { skipSession: false }).catch(() => {});
         });
-      /* 覆盖式面板得有三条退路：✕、点遮罩、Esc。以前是 inline 面板，
-         只靠一个「关闭」按钮也不难受；现在压住正文，必须有随手可退。 */
-      const gpOverlay = document.getElementById("gp-panel");
-      if (gpOverlay && !gpOverlay.dataset.wired) {
-        gpOverlay.dataset.wired = "1";
-        gpOverlay.addEventListener("click", (ev) => {
-          if (ev.target === gpOverlay) gpOverlay.style.display = "none";
-        });
+      /* 停靠面板没有遮罩，退路是 ✕ 和 Esc 两条（Esc 与「群资料」一致）。 */
+      if (!document.body.dataset.gpWired) {
+        document.body.dataset.gpWired = "1";
         document.addEventListener("keydown", (ev) => {
-          if (ev.key === "Escape" && gpOverlay.style.display !== "none") gpOverlay.style.display = "none";
+          const panel = document.getElementById("gp-panel");
+          if (ev.key === "Escape" && panel && panel.style.display !== "none") closeGpPanel();
         });
       }
       const close = document.getElementById("gp-panel-close");
-      if (close) close.addEventListener("click", () => {
-        const panel = document.getElementById("gp-panel");
-        if (panel) panel.style.display = "none";
-      });
+      if (close) close.addEventListener("click", closeGpPanel);
       document.querySelectorAll(".gp-tab").forEach((b) =>
         b.addEventListener("click", () => gpSwitchTab(b.dataset.gptab)),
       );
@@ -27979,6 +27981,6 @@
 
   <!-- B-8 团队指挥台：脚本已抽到 command_center.js（自包含 IIFE，经 window 通信）。 -->
   <script src="./command_center.js?v=20261129k"></script>
-  <script src="./ui_v16.js?v=20261204b"></script>
+  <script src="./ui_v16.js?v=20261204c"></script>
 </body>
 </html>
