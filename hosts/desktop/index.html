@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="./ui_components.css"/>
   <link rel="stylesheet" href="./fonts/fonts.css"/>
   <link rel="stylesheet" href="./ui_v16.css?v=20261202b1"/>
-  <link rel="stylesheet" href="./ui_ref_shell.css?v=20261203j"/>
+  <link rel="stylesheet" href="./ui_ref_shell.css?v=20261203o"/>
 </head>
 <body class="grok-ui">
   <!-- 【批次 14】域导航栏（最左一条窄栏）。
@@ -26719,11 +26719,14 @@
         return; // 同一份候选、已经是打开的：什么都不用做
       }
       renderMention(pop);
-      const rect = input.getBoundingClientRect();
+      /* 挂在输入卡上，不是挂在光标那一行：文字那一行的 top 在卡里面，
+         +8 之后浮层会压住卡片上沿半截。左边也对齐卡的左边，不跟着缩进走。 */
+      const cardEl = input.closest("#composer") || input;
+      const card = cardEl.getBoundingClientRect();
       pop.style.display = "block";
       pop.style.left =
-        Math.max(8, Math.min(rect.left, window.innerWidth - pop.offsetWidth - 8)) + "px";
-      pop.style.bottom = (window.innerHeight - rect.top + 8) + "px";
+        Math.max(8, Math.min(card.left, window.innerWidth - pop.offsetWidth - 8)) + "px";
+      pop.style.bottom = (window.innerHeight - card.top + 8) + "px";
     }
     function mentionAvatarEl(item) {
       // @everyone 没有「哪一个人」的头像可给，给全员图标；不要拿首字母假装是一个人。

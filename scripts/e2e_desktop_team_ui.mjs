@@ -477,14 +477,14 @@ async function shutdown(app) {
     const pop = await win.evaluate(() => {
       const p = document.getElementById("mention-pop");
       const r = p.getBoundingClientRect();
-      const ir = document.getElementById("text").getBoundingClientRect();
+      const cr = document.getElementById("composer").getBoundingClientRect();
       return {
         display: p.style.display,
         items: Array.from(p.querySelectorAll(".mention-item")).map((e) => e.textContent || ""),
         bottom: Math.round(r.bottom),
         top: Math.round(r.top),
-        inputTop: Math.round(ir.top),
-        inputLeft: Math.round(ir.left),
+        inputTop: Math.round(cr.top),
+        inputLeft: Math.round(cr.left),
         left: Math.round(r.left),
       };
     });
@@ -494,8 +494,8 @@ async function shutdown(app) {
     pop.items.some((t) => t.includes("全部成员")) && pop.items.some((t) => t.includes("情报侦察员"))
       ? ok("T-04b 候选含「全体」与本群成员")
       : bad("T-04b 候选内容不对", JSON.stringify(pop.items));
-    pop.bottom <= pop.inputTop + 2 && Math.abs(pop.left - pop.inputLeft) <= 2
-      ? ok("T-05 浮层落在输入框正上方、左边缘对齐（bottom " + pop.bottom + " ≤ input.top " + pop.inputTop + "）")
+    pop.bottom <= pop.inputTop - 4 && Math.abs(pop.left - pop.inputLeft) <= 2
+      ? ok("T-05 浮层落在输入卡上沿之上、左边缘对齐（bottom " + pop.bottom + " ≤ card.top " + pop.inputTop + "）")
       : bad("T-05 浮层位置不对", JSON.stringify(pop));
 
     /* T-06 ↑↓ + 回车：插入成员名，且不误发消息 */

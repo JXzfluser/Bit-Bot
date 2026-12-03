@@ -1043,6 +1043,9 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer #to-botto
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer :is(#voice-btn, #shot-btn, #turn-cancel, #to-bottom, #attach-btn, #send)[hidden] { display: none !important; }
 /* 卡内的临时物件：拖拽把手不要，进度条浮到卡上方一行（参考的居中状态提示），
    附件条为空时不占位。 */
+/* 这条原来写的是 .composer-grip（类），可真实节点只有 id，没有类 —— 于是
+   一直没生效，10px 的拖拽抓起条把输入卡撑高 7px，还顶着文字往下走。 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer #composer-grip,
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer .composer-grip { display: none !important; }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer #attachment-strip:empty { display: none !important; }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer .turn-progress {
@@ -1509,4 +1512,120 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).cmd-view #v16-chat-
    地点栏不再单留一颗人像。节点仍留在 DOM 上，账户弹层和登录态不受影响。 */
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #app-rail #account-bar {
   display: none !important;
+}
+
+/* ── 12. 输入卡的一行，和 @ 候选层 ───────────────────────────────────────
+   输入卡原来把 ＋ / 发送 绝对定位成 bottom:4，文字却在另一条 36 高的行里居中，
+   三者各自对一条基线：字比按钮低 14px，读起来像三样东西随手摞在一起。
+   这里把三个控件钉到同一条垂直中线上（top:50% + translateY），文字让出两侧
+   的 36/40 内缩，行高提到 40 与 32 的按钮同心；高度改 min-height，让多行
+   输入把卡撑高而不是在 28px 的洞里面滚。 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer {
+  height: auto !important;
+  min-height: 56px !important;
+  padding: 8px !important;
+  justify-content: center !important;
+}
+/* 这一段要同时写两个选择器：上面那条旧规则的选择器表里带着
+   `#composer .v16-composer-card .row`，浏览器按「命中项里最具体的那个」
+   参与层叠，只写 `#composer .row` 会被它压住。 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer .row,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer .v16-composer-card .row {
+  height: auto !important;
+  min-height: 40px !important;
+  padding: 0 !important;
+  gap: 0 !important;
+  align-items: center !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer #text {
+  flex: 1 1 auto !important;
+  width: auto !important;
+  min-height: 24px !important;
+  margin: 0 40px 0 36px !important;
+  padding: 0 !important;
+  font-size: 14.5px !important;
+  line-height: 24px !important;
+  align-self: center !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer :is(#attach-btn, #send) {
+  top: 50% !important;
+  bottom: auto !important;
+  transform: translateY(-50%) !important;
+  width: 32px !important;
+  height: 32px !important;
+  min-width: 32px !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer #attach-btn {
+  left: 2px !important;
+  right: auto !important;
+  font-size: 19px !important;
+  line-height: 19px !important;
+  color: var(--ref-ink-2) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer #attach-btn svg { width: 18px !important; height: 18px !important; }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer #send {
+  right: 2px !important;
+  left: auto !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer #send svg { width: 16px !important; height: 16px !important; }
+
+/* @ 候选：每行都挂一个「@」是多余的——这一层本来就是因为打了 @ 才出现。
+   去掉它，头像 + 名字 + 右侧身份三段等距；行高压到 36，键盘提示改成真正的
+   kbd 小键帽，不再是一排细边框的方框。 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #mention-pop {
+  padding: 4px !important;
+  min-width: 232px !important;
+  max-height: 300px !important;
+  border-radius: 12px !important;
+}
+/* 提示行必须留在滚动区之外：300 的上限装不下 5 行 + 提示，末行会被切掉。 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #mention-pop .mention-list {
+  /* 6 行封顶：再多就滚，不然一个 12 人的群会把浮层拉到盖住半张欢迎卡。 */
+  max-height: 216px !important;
+  padding: 0 !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #mention-pop .mention-item {
+  height: 36px !important;
+  padding: 0 8px !important;
+  gap: 8px !important;
+  border-radius: 8px !important;
+  font-size: 13px !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #mention-pop .mention-item .m-at { display: none !important; }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #mention-pop .mention-item .mention-av {
+  width: 20px !important;
+  height: 20px !important;
+  flex: 0 0 20px !important;
+  font-size: 10px !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #mention-pop .mention-item .mention-av svg { width: 12px !important; height: 12px !important; }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #mention-pop .mention-item .m-name {
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  color: var(--ref-ink) !important;
+  line-height: 18px;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #mention-pop .mention-item .m-meta {
+  font-size: 11px !important;
+  color: var(--ref-ink-3) !important;
+  padding-left: 12px !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #mention-pop .mention-hint {
+  margin: 4px 0 0 !important;
+  padding: 7px 6px 3px !important;
+  gap: 12px !important;
+  border-top: 0.5px solid var(--ref-border) !important;
+  background: transparent !important;
+  font-size: 11px !important;
+  color: var(--ref-ink-3) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #mention-pop .mention-hint kbd {
+  font: 500 10.5px/1 var(--font-mono, ui-monospace, monospace) !important;
+  min-width: 16px;
+  padding: 3px 4px !important;
+  border: 0.5px solid var(--ref-border) !important;
+  border-radius: 4px !important;
+  background: var(--ref-hover) !important;
+  color: var(--ref-ink-2) !important;
+  text-align: center;
 }
