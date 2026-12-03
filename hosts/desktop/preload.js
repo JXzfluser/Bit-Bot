@@ -523,6 +523,9 @@ contextBridge.exposeInMainWorld("bitbot", {
   },
   llmStatus: () => ipcRenderer.invoke("bitbot:llm:status"),
   llmCatalog: () => ipcRenderer.invoke("bitbot:llm:catalog"),
+  /* 某家 provider 的模型清单（实时 /models → 6h 缓存 → 目录兜底）。 */
+  llmModels: (provider, opts) =>
+    ipcRenderer.invoke("bitbot:llm:models", { provider, force: Boolean(opts && opts.force) }),
   // G-31: build-team-from-URL — fetch a page, extract a team via live LLM, scaffold workspace.
   webfetch: (url) => ipcRenderer.invoke("bitbot:webfetch", { url }),
   llmExtractTeam: (text) => ipcRenderer.invoke("bitbot:llm:extractTeam", { text }),

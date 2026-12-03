@@ -976,6 +976,69 @@ body.force-light {
   color: var(--muted);
 }
 
+/* ---- 模型卡：具体模型选择行（G-30 深度优化） ----------------------------
+ * 以前一张卡只有一个模型名（纯文本）⇒ 用户以为这家只有一个模型。
+ * 现在是 select + 刷新：清单来自 /v1/models，界面如实标来源。 */
+.ms-autonote {
+  margin-top: var(--space-2);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  color: var(--muted);
+}
+.ms-card.is-active {
+  border-color: var(--accent);
+}
+.ms-pickrow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.ms-pick-label {
+  font-size: var(--text-xs);
+  color: var(--muted);
+  flex: 0 0 auto;
+}
+/* 选择器要压过 .bb-field 的 padding/height，否则字被裁成半行（实测：
+   body.grok-ui .bb-field 那条是 !important，所以这里也得是，并且保留原生箭头
+   —— 那边的 background 简写 !important 会吃掉自绘的 Chevron。 */
+/* body.grok-ui .bb-field:not(#sb-search) 的权重是 (1,2,1)，光带 #model-modal
+   还不够 —— 加 .ms-card 和 .bb-field 才压得住。 */
+#model-modal .ms-card .ms-select.bb-field {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 32px !important;
+  padding: 0 8px 0 10px !important;
+  font-size: 13px !important;
+  font-family: var(--font-mono);
+  color: var(--ink) !important;
+  text-overflow: ellipsis;
+}
+#model-modal .ms-card .ms-select.bb-field:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.ms-refresh {
+  flex: 0 0 auto;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+.ms-refresh:hover { color: var(--ink); }
+.ms-refresh.is-busy { opacity: 0.5; }
+.ms-source {
+  font-size: var(--text-xs);
+  color: var(--muted);
+  min-height: 1em;
+}
+.ms-source[data-source="live"] { color: var(--ink); }
+
 
 #settings-sheet {
   width: min(760px, 94vw);

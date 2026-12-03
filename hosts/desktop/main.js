@@ -4055,6 +4055,30 @@ ipcMain.handle("bitbot:llm:status", async () => {
   }
 });
 
+/**
+ * 列出一家 provider 能聊的模型。
+ * 为什么要这条 IPC：/v1/models 是每个 OpenAI 兼容端点都有的能力，但以前界面
+ * 只有目录里那一个 model 字段 ⇒ 用户以为「就一个模型」。
+ * force=true 是界面上的「刷新」，绕过 6 小时缓存。
+ */
+ipcMain.handle("bitbot:llm:models", async (_e, payload) => {
+  const provider = String((payload && payload.provider) || "").trim();
+  const force = Boolean(payload && payload.force);
+  try {
+    if (typeof ffi.llmProviderModels !== "function") {
+      return { ok: false, provider_id: provider, models: [], residual: "host_too_old" };
+    }
+    return await ffi.llmProviderModels(provider, { force });
+  } catch (err) {
+    return {
+      ok: false,
+      provider_id: provider,
+      models: [],
+      residual: String((err && err.message) || err),
+    };
+  }
+});
+
 ipcMain.handle("bitbot:llm:catalog", async () => {
   try {
     if (typeof ffi.listLlmCatalog === "function") {

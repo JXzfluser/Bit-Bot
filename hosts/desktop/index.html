@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
 <title>Bit Bot 桌面版</title>
 <link rel="icon" type="image/png" href="./build/icon.png"/>
-<link rel="stylesheet" href="./ui_chrome.css?v=20261203a"/>
+<link rel="stylesheet" href="./ui_chrome.css?v=20261205e"/>
 <link rel="stylesheet" href="./vendor/highlight-theme.css"/>
   <link rel="stylesheet" href="./ui_components.css"/>
   <link rel="stylesheet" href="./fonts/fonts.css"/>
@@ -10061,7 +10061,13 @@
           chipLabel.textContent = wavegT("modelLabel");
         }
         const chip = document.getElementById("model-switch-chip");
-        if (chip) chip.title = mid ? wavegT("modelCurrent") + "：" + mid : wavegT("modelNone");
+        // 一家能有多个模型之后，title 里必须同时给出厂商和型号，否则自动切换
+        // 换了模型，用户从芯片上根本看不出来。
+        if (chip) {
+          const brand2 = String(a.label || a.provider_id || "").trim();
+          const full = brand2 && mid ? brand2 + " · " + mid : mid || brand2;
+          chip.title = full ? wavegT("modelCurrent") + "：" + full : wavegT("modelNone");
+        }
       }
       const entry = document.getElementById("model-entry");
       if (!entry) return;
@@ -10139,6 +10145,10 @@
           " · " + (a.key_configured ? wavegT("modelConnected") : wavegT("modelUnconfigured"))
         : wavegT("modelCurrent") + "：" + wavegT("modelNone");
       body.appendChild(sum);
+      const autoNote = document.createElement("div");
+      autoNote.className = "ms-autonote";
+      autoNote.textContent = wavegT("modelAutoNote");
+      body.appendChild(autoNote);
       if (!providers.length) {
         const e = document.createElement("div");
         e.className = "ms-empty";
@@ -10148,10 +10158,94 @@
       }
       for (const p of providers) body.appendChild(modelProviderRow(p));
     }
+    /* ---- 模型卡的模型清单 ----------------------------------------------------
+     * 一张卡 = 一家 provider，卡里能选这一家的**具体模型**。
+     * 清单来源（Host 侧 llmProviderModels）：实时 /models → 6h 缓存 → 目录声明。
+     * 界面上如实标出是哪一个 —— 断网时别把兜底清单说成实时清单。
+     */
+    const _modelListCache = Object.create(null); // providerId -> {models, source, at}
+    const _modelListInflight = Object.create(null);
+
+    function modelActiveModel() {
+      const a = (_modelCatalog && _modelCatalog.active) || {};
+      return String(a.model || "");
+    }
+    function modelSourceLabel(source) {
+      if (source === "live") return wavegT("modelSourceLive");
+      if (source === "cache") return wavegT("modelSourceCache");
+      if (source === "cache_stale") return wavegT("modelSourceStale");
+      return wavegT("modelSourceCatalog");
+    }
+    function modelFillSelect(select, p, ids, currentId) {
+      const keep = select.value;
+      select.innerHTML = "";
+      const list = (ids || []).slice();
+      if (currentId && !list.includes(currentId)) list.unshift(currentId);
+      for (const id of list) {
+        const opt = document.createElement("option");
+        opt.value = id;
+        opt.textContent = id + (id === currentId ? "  ✓" : "");
+        if (id === (keep || currentId)) opt.selected = true;
+        select.appendChild(opt);
+      }
+      if (!list.length) {
+        const opt = document.createElement("option");
+        opt.value = "";
+        opt.textContent = wavegT("modelNoModels");
+        select.appendChild(opt);
+        select.disabled = true;
+      } else {
+        select.disabled = false;
+      }
+    }
+    async function modelLoadList(p, force) {
+      const id = String(p.id || "");
+      if (!window.bitbot || !window.bitbot.llmModels) return null;
+      if (!force && _modelListCache[id]) return _modelListCache[id];
+      if (_modelListInflight[id]) return _modelListInflight[id];
+      _modelListInflight[id] = (async () => {
+        try {
+          const r = await window.bitbot.llmModels(id, { force: Boolean(force) });
+          const res = {
+            models: (r && Array.isArray(r.models) ? r.models : []).map((m) => m.id).filter(Boolean),
+            source: (r && r.source) || "catalog",
+            residual: (r && r.residual) || null,
+            at: Date.now(),
+          };
+          if (res.models.length) _modelListCache[id] = res;
+          return res;
+        } catch (_) {
+          return null;
+        } finally {
+          delete _modelListInflight[id];
+        }
+      })();
+      return _modelListInflight[id];
+    }
+
+    /* 真正的「切过去」：写 active.json（内核命令）+ 钉住 env 里的 provider，
+       两处一致 —— 否则老装机的 BITBOT_LLM_PROVIDER 会把请求拽回原来那家。 */
+    async function modelSwitchTo(p, modelId) {
+      const m = String(modelId || "").trim();
+      /* 内核只把 "switch model " 后面那截当 provider|model 传下来（见
+         turn_json.mbt 的 anchor[6:]），所以用 `id|model=xxx` 这种写法 ——
+         写成两个 key=value 空格分隔，模型名会被丢掉、只剩换厂商。 */
+      const cmd = "switch model " + p.id + (m ? "|model=" + m : "");
+      await silentKernel(cmd);
+      try {
+        if (window.bitbot.secrets) {
+          await window.bitbot.secrets.set({ BITBOT_LLM_PROVIDER: p.id });
+        }
+      } catch (_) { /* 写不进 env 也不影响 active.json */ }
+      await refreshModelPicker();
+    }
+
     function modelProviderRow(p) {
       const row = document.createElement("div");
       row.className = "ms-card";
       row.dataset.providerId = p.id || "";
+      if (p.active) row.classList.add("is-active");
+
       const head = document.createElement("div");
       head.className = "ms-card-head";
       const name = document.createElement("span");
@@ -10160,14 +10254,78 @@
       head.appendChild(name);
       head.appendChild(modelStatusBadge(p));
       row.appendChild(head);
-      if (p.model) {
-        const mdl = document.createElement("div");
-        mdl.className = "ms-model";
-        mdl.textContent = p.model;
-        row.appendChild(mdl);
-      }
+
+      /* ---- 模型选择行 ---- */
+      const pick = document.createElement("div");
+      pick.className = "ms-pickrow";
+      const pickLabel = document.createElement("span");
+      pickLabel.className = "ms-pick-label";
+      pickLabel.textContent = wavegT("modelPickLabel");
+      pick.appendChild(pickLabel);
+
+      const select = document.createElement("select");
+      select.className = "ms-select bb-field";
+      select.setAttribute("aria-label", wavegT("modelPickLabel") + " · " + modelVendorName(p));
+      pick.appendChild(select);
+
+      const refresh = document.createElement("button");
+      refresh.type = "button";
+      refresh.className = "ms-refresh";
+      refresh.textContent = "↻";
+      refresh.title = wavegT("modelRefresh");
+      refresh.setAttribute("aria-label", wavegT("modelRefresh"));
+      pick.appendChild(refresh);
+      row.appendChild(pick);
+
+      const note = document.createElement("div");
+      note.className = "ms-source";
+      row.appendChild(note);
+
+      const declared = (Array.isArray(p.models) && p.models.length ? p.models : [p.model]).filter(Boolean);
+      const currentId = p.active ? modelActiveModel() || p.model || "" : p.model || declared[0] || "";
+      modelFillSelect(select, p, declared, currentId);
+      let chosen = select.value;
+
+      const applyList = (res) => {
+        if (!res || !res.models || !res.models.length) {
+          note.textContent = res ? modelSourceLabel(res.source) : "";
+          return;
+        }
+        modelFillSelect(select, p, res.models, p.active ? modelActiveModel() || currentId : chosen);
+        chosen = select.value;
+        note.textContent = modelSourceLabel(res.source) + " · " + t("modelCount", { n: res.models.length });
+        note.dataset.source = res.source || "";
+      };
+
+      // 进卡先读一次（命中 6h 缓存就很快；没有 key 也可能列得出来）
+      modelLoadList(p, false).then(applyList);
+      refresh.addEventListener("click", async () => {
+        refresh.disabled = true;
+        refresh.classList.add("is-busy");
+        note.textContent = wavegT("modelTesting");
+        try {
+          applyList(await modelLoadList(p, true));
+        } finally {
+          refresh.disabled = false;
+          refresh.classList.remove("is-busy");
+        }
+      });
+
+      select.addEventListener("change", async () => {
+        chosen = select.value;
+        if (!p.active || !chosen) return; // 没选中的那家：只记住，点「设为当前」才切
+        select.disabled = true;
+        try {
+          await modelSwitchTo(p, chosen);
+          await modelSetStatus(p.id, wavegT("modelSwitchModelOk") + "：" + chosen, "ok");
+        } finally {
+          select.disabled = false;
+        }
+      });
+
       const actions = document.createElement("div");
       actions.className = "ms-actions";
+
       if (!p.key_configured) {
         const key = document.createElement("input");
         key.type = "password";
@@ -10189,6 +10347,7 @@
             if (r && r.ok) {
               key.value = "";
               await modelSetStatus(p.id, wavegT("modelSaved"), "ok");
+              _modelListCache[p.id] = null;
               await refreshModelPicker();
               if (window.bitbot.secrets) refreshSecretsForm().catch(() => {});
             } else {
@@ -10201,7 +10360,6 @@
           }
         });
         actions.appendChild(save);
-        row.appendChild(actions);
       } else {
         if (!p.active) {
           const use = document.createElement("button");
@@ -10211,16 +10369,7 @@
           use.addEventListener("click", async () => {
             use.disabled = true;
             try {
-              await silentKernel("switch model " + p.id);
-              // active.json 排不过 .env.local 里的 BITBOT_LLM_PROVIDER —— 老装
-              // 机上有这一行时，界面「设为当前」看着切了、请求还发给原来那家。
-              // 所以真实选择也要落进同一个 env 口，两边不再打架。
-              try {
-                if (window.bitbot.secrets) {
-                  await window.bitbot.secrets.set({ BITBOT_LLM_PROVIDER: p.id });
-                }
-              } catch (_) { /* env pin 写不进去时 active.json 仍然生效 */ }
-              await refreshModelPicker();
+              await modelSwitchTo(p, chosen);
               await modelSetStatus(p.id, wavegT("modelSetCurrentOk"), "ok");
             } finally { use.disabled = false; }
           });
@@ -10234,13 +10383,8 @@
           test.disabled = true;
           await modelSetStatus(p.id, wavegT("modelTesting"), "info");
           try {
-            if (!p.active) {
-              await silentKernel("switch model " + p.id);
-              try {
-                if (window.bitbot.secrets) {
-                  await window.bitbot.secrets.set({ BITBOT_LLM_PROVIDER: p.id });
-                }
-              } catch (_) { /* 同上：写不进 env 也不影响 active.json */ }
+            if (!p.active || (chosen && chosen !== modelActiveModel())) {
+              await modelSwitchTo(p, chosen);
             }
             const r = await window.bitbot.secrets.probeLlm();
             if (r && r.ok) {
@@ -10264,6 +10408,7 @@
           try {
             const r = await window.bitbot.secrets.remove(p.key_env || "BITBOT_LLM_API_KEY");
             if (r && r.ok) {
+              _modelListCache[p.id] = null;
               await modelSetStatus(p.id, wavegT("modelCleared"), "ok");
               await refreshModelPicker();
               if (window.bitbot.secrets) refreshSecretsForm().catch(() => {});
@@ -10273,10 +10418,11 @@
           } finally { clr.disabled = false; }
         });
         actions.appendChild(clr);
-        row.appendChild(actions);
       }
+      row.appendChild(actions);
       return row;
     }
+
     function bbReturnFocus(el) {
       try {
         /* 触发点可能已经随「更多」弹层收起而不可见 —— 对着隐藏元素 focus()
@@ -19230,6 +19376,16 @@
         mkError: "模板目录读取失败",
         modelLabel: "模型",
         modelTitle: "模型",
+        modelPickLabel: "模型",
+        modelCount: "{n} 个可选",
+        modelRefresh: "刷新模型清单",
+        modelSourceLive: "实时清单",
+        modelSourceCache: "缓存清单（6 小时内拉的）",
+        modelSourceStale: "旧缓存（这次没连上）",
+        modelSourceCatalog: "内置清单（这次没拿到平台清单，先用这几个）",
+        modelAutoNote: "模型报 429 / 5xx 时，会先自动换同一家的下一个模型，再换别家（各家用自己的密钥）。",
+        modelSwitchModelOk: "已切换模型",
+        modelNoModels: "这家没有可用的对话模型",
         modelHint: "选择一个模型供应商，填写密钥后即可设为当前模型。",
         modelConnected: "已连接",
         modelUnconfigured: "未配置",
@@ -21025,6 +21181,16 @@
         modelTitle: "模型",
         modelHint: "選擇一個模型供應商，填寫金鑰後即可設為目前模型。",
         modelConnected: "已連線",
+        modelPickLabel: "模型",
+        modelCount: "{n} 個可選",
+        modelRefresh: "重新整理模型清單",
+        modelSourceLive: "即時清單",
+        modelSourceCache: "快取清單（6 小時內抓的）",
+        modelSourceStale: "舊快取（這次沒連上）",
+        modelSourceCatalog: "內建清單（這次沒拿到平台清單，先用這幾個）",
+        modelAutoNote: "模型回 429 / 5xx 時，會先自動換同一家的下一個模型，再換別家（各家用自己的金鑰）。",
+        modelSwitchModelOk: "已切換模型",
+        modelNoModels: "這家沒有可用的對話模型",
         modelUnconfigured: "未設定",
         modelNone: "未設定模型",
         failSendPrefix: "發送失敗：",
@@ -22814,6 +22980,16 @@
         modelTitle: "Model",
         modelHint: "Choose a model provider and enter its key to set it as the current model.",
         modelConnected: "Connected",
+        modelPickLabel: "Model",
+        modelCount: "{n} available",
+        modelRefresh: "Refresh model list",
+        modelSourceLive: "Live list",
+        modelSourceCache: "Cached list (fetched within 6h)",
+        modelSourceStale: "Stale cache (could not reach the platform)",
+        modelSourceCatalog: "Built-in list (platform sent no model list this time)",
+        modelAutoNote: "On 429 / 5xx, the next model from the same provider is tried first, then other providers (each with its own key).",
+        modelSwitchModelOk: "Model switched",
+        modelNoModels: "No chat models available for this provider",
         modelUnconfigured: "Not configured",
         modelNone: "No model configured",
         failSendPrefix: "Send failed: ",
@@ -28034,6 +28210,6 @@
 
   <!-- B-8 团队指挥台：脚本已抽到 command_center.js（自包含 IIFE，经 window 通信）。 -->
   <script src="./command_center.js?v=20261129k"></script>
-  <script src="./ui_v16.js?v=20261204f"></script>
+  <script src="./ui_v16.js?v=20261205a"></script>
 </body>
 </html>

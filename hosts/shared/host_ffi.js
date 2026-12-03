@@ -6146,6 +6146,7 @@ function createHostFfi(repoRoot, opts = {}) {
       label: "DeepSeek",
       base_url: "https://api.deepseek.com/v1",
       model: "deepseek-chat",
+      models: ["deepseek-chat", "deepseek-reasoner"],
       env_key: "BITBOT_LLM_API_KEY",
       env_base: "BITBOT_LLM_BASE_URL",
       env_model: "BITBOT_LLM_MODEL",
@@ -6155,6 +6156,7 @@ function createHostFfi(repoRoot, opts = {}) {
       label: "通义千问",
       base_url: "https://dashscope.aliyuncs.com/compatible-mode/v1",
       model: "qwen-plus",
+      models: ["qwen-plus", "qwen-max", "qwen-turbo"],
       env_key: "BITBOT_LLM_QWEN_API_KEY",
       env_base: "BITBOT_LLM_QWEN_BASE_URL",
       env_model: "BITBOT_LLM_QWEN_MODEL",
@@ -6164,6 +6166,7 @@ function createHostFfi(repoRoot, opts = {}) {
       label: "Kimi / Moonshot",
       base_url: "https://api.moonshot.cn/v1",
       model: "moonshot-v1-8k",
+      models: ["moonshot-v1-8k", "moonshot-v1-32k", "moonshot-v1-128k"],
       env_key: "BITBOT_LLM_MOONSHOT_API_KEY",
       env_base: "BITBOT_LLM_MOONSHOT_BASE_URL",
       env_model: "BITBOT_LLM_MOONSHOT_MODEL",
@@ -6174,6 +6177,7 @@ function createHostFfi(repoRoot, opts = {}) {
       /* 国内端（api.minimaxi.chat 是国际端，密钥不通用）。 */
       base_url: "https://api.minimax.chat/v1",
       model: "MiniMax-M3.1-Flash",
+      models: ["MiniMax-M3.1-Flash"],
       env_key: "BITBOT_LLM_MINIMAX_API_KEY",
       env_base: "BITBOT_LLM_MINIMAX_BASE_URL",
       env_model: "BITBOT_LLM_MINIMAX_MODEL",
@@ -6187,6 +6191,7 @@ function createHostFfi(repoRoot, opts = {}) {
       label: "Agnes AI",
       base_url: "https://apihub.agnes-ai.com/v1",
       model: "agnes-3.0-flash",
+      models: ["agnes-3.0-flash", "agnes-3.0-pro"],
       env_key: "BITBOT_LLM_AGNES_API_KEY",
       env_base: "BITBOT_LLM_AGNES_BASE_URL",
       env_model: "BITBOT_LLM_AGNES_MODEL",
@@ -6365,6 +6370,30 @@ function createHostFfi(repoRoot, opts = {}) {
     const catalog = loadLlmProviders();
     const current = String((primary && primary.provider_id) || "").toLowerCase();
     const out = [];
+    /* 第一层：**同一家**的其它模型（例如 agnes-3.0-flash 429 → agnes-3.0-pro）。
+     * 同一把 key 换个模型名，不涉及跨厂商送 key，命中率最高也最省事。 */
+    const self = (catalog.providers || []).find(
+      (x) => x && String(x.id || "").toLowerCase() === current,
+    );
+    if (self && primary && primary.api_key) {
+      const cached = llmReadModelsCache(self.id);
+      const pool = (cached && cached.models.length ? cached.models : llmCatalogModels(self)).filter(
+        (m) => m && m !== String(primary.model || ""),
+      );
+      for (const m of pool.slice(0, 3)) {
+        out.push({
+          provider_id: primary.provider_id,
+          label: `${primary.label || primary.provider_id} / ${m}`,
+          base_url: primary.base_url,
+          model: m,
+          api_key: primary.api_key,
+          key_configured: true,
+          key_source: primary.key_source,
+          same_provider: true,
+        });
+      }
+    }
+    /* 第二层：别家 provider（各家自己的 key，绝不串用）。 */
     for (const p of catalog.providers || []) {
       if (!p || !p.id || String(p.id).toLowerCase() === current) continue;
       const envKey = p.env_key ? String(process.env[p.env_key] || "").trim() : "";
@@ -6380,6 +6409,158 @@ function createHostFfi(repoRoot, opts = {}) {
       });
     }
     return out;
+  }
+
+  /* ===== 模型清单（为什么需要） =====
+   * 以前目录里每家只写了一个 model 字段 ⇒ 界面上永远只有那一个名字，用户
+   * 以为「这个平台只有一个模型」。真相是 OpenAI 兼容端点都有 GET /models，
+   * 列多模型之后还要能选、能在出错时自动换 —— 见下面的 llmFallbackConfigs。
+   *
+   * 三种来源，按可信度排序：
+   *   1) 实时 GET <base>/models（有 key 就带上；有的平台不校验也能列）
+   *   2) 6 小时缓存（断网/限流时不让界面变空）
+   *   3) 目录里的 models 字段（离线兜底，只写真实名字）
+   */
+  const LLM_MODELS_TTL_MS = 6 * 60 * 60 * 1000;
+
+  function llmModelsCachePath(providerId) {
+    return path.join(llmDir(), "models-cache", String(providerId || "") + ".json");
+  }
+
+  /** 图片/视频/向量这类端点不能拿来聊天，混进选择器只会让用户选错。 */
+  function llmIsChatModelId(id) {
+    const s = String(id || "");
+    if (!s) return false;
+    return !/(image|video|embed(ding)?|audio|tts|whisper|speech|rerank|moderation|guard|sora|dall|sys1|search|ocr)/i.test(s);
+  }
+
+  function llmCatalogModels(p) {
+    const list = Array.isArray(p && p.models) && p.models.length
+      ? p.models.map((x) => String(x || "").trim()).filter(Boolean)
+      : [];
+    if (list.length) return list;
+    const one = String((p && p.model) || "").trim();
+    return one ? [one] : [];
+  }
+
+  function llmReadModelsCache(providerId) {
+    try {
+      const raw = JSON.parse(fs.readFileSync(llmModelsCachePath(providerId), "utf8"));
+      if (!raw || !Array.isArray(raw.models)) return null;
+      const age = Date.now() - Number(raw.fetched_at || 0);
+      return {
+        models: raw.models.map((x) => String(x || "")).filter(Boolean),
+        fetched_at: Number(raw.fetched_at || 0),
+        stale: !(age >= 0 && age < LLM_MODELS_TTL_MS),
+      };
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function llmWriteModelsCache(providerId, models) {
+    try {
+      const p = llmModelsCachePath(providerId);
+      fs.mkdirSync(path.dirname(p), { recursive: true });
+      fs.writeFileSync(
+        p,
+        JSON.stringify({ provider_id: providerId, fetched_at: Date.now(), models }, null, 2),
+      );
+    } catch (_) {
+      /* 缓存写不进去不影响本次返回 */
+    }
+  }
+
+  /**
+   * 列出一家 provider 能聊的模型。
+   * 返回 { ok, provider_id, models:[{id, current, declared}], source, residual }。
+   * residual 说清楚为什么不是 live —— 绝不把兜底清单冒充成实时清单。
+   */
+  async function llmProviderModels(providerId, opts) {
+    const want = String(providerId || "").trim().toLowerCase();
+    const force = Boolean(opts && opts.force);
+    const catalog = loadLlmProviders();
+    const providers = catalog.providers || DEFAULT_LLM_PROVIDERS;
+    const p =
+      providers.find((x) => String(x.id || "").toLowerCase() === want) ||
+      providers[0] ||
+      DEFAULT_LLM_PROVIDERS[0];
+    const id = String((p && p.id) || want || "");
+    const declared = llmCatalogModels(p);
+    const cfg = resolveLlmConfig();
+    /* base_url 必须和真正发请求时同一套解析（env → active → 目录），否则
+       「列出来的模型」和「实际调用的端点」可能是两家人。 */
+    const isActive = String(cfg.provider_id || "").toLowerCase() === id.toLowerCase();
+    const envBase = String((p && p.env_base && process.env[p.env_base]) || "").trim();
+    const base = String(
+      (isActive ? cfg.base_url : envBase || (p && p.base_url)) || "",
+    ).replace(/\/$/, "");
+    const key =
+      String(process.env[(p && p.env_key) || "BITBOT_LLM_API_KEY"] || "").trim() ||
+      (isActive ? cfg.api_key : "");
+    const shape = (ids, meta) =>
+      ids.map((m) => ({
+        id: m,
+        current: m === String((meta && meta.current) || ""),
+        declared: declared.includes(m),
+      }));
+
+    const cached = force ? null : llmReadModelsCache(id);
+    if (cached && !cached.stale && cached.models.length) {
+      return {
+        ok: true,
+        provider_id: id,
+        models: shape(cached.models, { current: p.model }),
+        source: "cache",
+        fetched_at: cached.fetched_at,
+        residual: null,
+      };
+    }
+
+    let live = [];
+    let liveError = "";
+    if (base) {
+      const headers = { Accept: "application/json" };
+      if (key) headers.Authorization = `Bearer ${key}`;
+      const r = await httpJson(base + "/models", { method: "GET", headers, timeoutMs: 15000 });
+      if (r && r.ok && r.json) {
+        const rows = Array.isArray(r.json.data)
+          ? r.json.data
+          : Array.isArray(r.json.models)
+            ? r.json.models
+            : [];
+        live = rows
+          .map((x) => String((x && (x.id || x.name)) || "").trim())
+          .filter((x) => x && llmIsChatModelId(x));
+        if (live.length) llmWriteModelsCache(id, live);
+      } else {
+        liveError = String((r && (r.error || `http_${r.status}`)) || "models_unavailable");
+      }
+    } else {
+      liveError = "no_base_url";
+    }
+
+    if (live.length) {
+      return {
+        ok: true,
+        provider_id: id,
+        models: shape(live, { current: p.model }),
+        source: "live",
+        fetched_at: Date.now(),
+        residual: null,
+      };
+    }
+    const stale = cached && cached.models.length ? cached : null;
+    const list = stale ? stale.models : declared;
+    return {
+      ok: list.length > 0,
+      provider_id: id,
+      models: shape(list, { current: p.model }),
+      source: stale ? "cache_stale" : declared.length ? "catalog" : "none",
+      fetched_at: stale ? stale.fetched_at : null,
+      residual: liveError || "model_list_unavailable",
+      hint: key ? null : "no_api_key",
+    };
   }
 
   function llmShouldFailover(status) {
@@ -7766,6 +7947,7 @@ function createHostFfi(repoRoot, opts = {}) {
         id,
         label: p.label || id,
         model: p.model || "",
+        models: llmCatalogModels(p),
         base_url: p.base_url || "",
         key_env: keyEnv,
         key_configured: keyed,
@@ -28159,6 +28341,7 @@ brief 里通常有 3 个题，但这一轮只有 1 个发布位。这一节必�
         id,
         label: p.label || id,
         model: p.model || "",
+        models: llmCatalogModels(p),
         base_url: p.base_url || "",
         key_env: keyEnv,
         key_configured: keyed,
@@ -28211,6 +28394,7 @@ brief 里通常有 3 个题，但这一轮只有 1 个发布位。这一节必�
     setTurnRunner,
     resolveLlmConfig,
     listLlmCatalog,
+    llmProviderModels,
     /* 内置团队模板目录（含「存量用户的模板也拿到契约升级」的合并逻辑）——
      * 导出给门禁直接钉住这条合并行为。 */
     loadBotTemplates,
