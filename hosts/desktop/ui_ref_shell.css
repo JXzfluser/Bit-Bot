@@ -40,6 +40,9 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) {
   --ref-surface-strong: #ffffff;
   --ref-hover: rgba(28, 28, 28, 0.06);
   --ref-hover-strong: rgba(28, 28, 28, 0.09);
+  /* 地点栏「当前」用的是淡底，不是实心黑：选中靠一层更深的表面读出。 */
+  --ref-active: rgba(28, 28, 28, 0.10);
+  --ref-active-ring: rgba(28, 28, 28, 0.14);
   --ref-border: rgba(28, 28, 28, 0.12);
   --ref-border-strong: rgba(28, 28, 28, 0.22);
   --ref-shadow-composer: 0 2px 8px -1px rgb(0 0 0 / 0.05), 0 1px 2px rgb(0 0 0 / 0.03),
@@ -276,11 +279,14 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #app-rail .app-rail
   background: var(--ref-raised) !important;
   color: var(--ref-ink) !important;
 }
+/* 选中态不刷成实心黑。28px 的方块在浅色栏里整块翻黑，比旁边的会话列表还重，
+   看着像「禁用」而不是「当前」。改成同尺寸的一枚淡底 + ink 图标：
+   选中靠底色深浅读出，层级仍低于正文。品牌位（app-rail-mark）才用实心。 */
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #app-rail .app-rail-item[aria-current="page"],
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #app-rail .app-rail-item.is-active {
-  background: var(--ref-solid) !important;
-  box-shadow: 0 1px 2px rgba(28, 28, 28, 0.16) !important;
-  color: var(--ref-on-solid) !important;
+  background: var(--ref-active) !important;
+  box-shadow: 0 0 0 0.5px var(--ref-active-ring) !important;
+  color: var(--ref-ink) !important;
 }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #app-rail .app-rail-item > span:not(:empty) { display: none !important; }
 /* 设置与账户：底部两颗，无底色，直到 hover 才浮起来 */
@@ -292,6 +298,13 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #app-rail .rail-acc
   color: var(--ref-ink-2) !important;
 }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-rail-settings:hover { background: var(--ref-raised) !important; color: var(--ref-ink) !important; }
+/* 设置面板开着时齿轮自己亮一枚淡底：它是覆盖层，不占域，但用户得知道
+   「面板是从这颗开的」。 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-rail-settings.is-active {
+  background: var(--ref-active) !important;
+  box-shadow: 0 0 0 0.5px var(--ref-active-ring) !important;
+  color: var(--ref-ink) !important;
+}
 
 /* ── 3. 应用卡：46 之后到窗口右缘，顶部 12 圆角 + 0.5 hairline ───────────── */
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents {
@@ -1229,6 +1242,8 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).force-dark {
   --ref-composer: #1e1e1e;
   --ref-hover: rgba(255, 255, 255, 0.06);
   --ref-hover-strong: rgba(255, 255, 255, 0.11);
+  --ref-active: rgba(255, 255, 255, 0.16);
+  --ref-active-ring: rgba(255, 255, 255, 0.18);
   --ref-border: rgba(255, 255, 255, 0.12);
   --ref-border-strong: rgba(255, 255, 255, 0.26);
   --ref-menu-hover: rgba(255, 255, 255, 0.07);
@@ -1313,7 +1328,13 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).force-dark #app-rai
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).force-dark #app-rail .app-rail-item.is-active svg,
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).force-dark #app-rail .app-rail-item[aria-current="page"],
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).force-dark #app-rail .app-rail-item.is-active {
-  color: var(--ref-on-solid) !important;
+  color: #f4f4f4 !important;
+}
+/* 深色里选中同样是淡底：比未选中的 #262626 再亮一档，不反白成一块。 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).force-dark #app-rail .app-rail-item[aria-current="page"],
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).force-dark #app-rail .app-rail-item.is-active {
+  background: rgba(255, 255, 255, 0.14) !important;
+  box-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.18) !important;
 }
 /* 地点栏未选中的钮：参考浅色是「半透明白 + 0.5 ring」，深色得换成 #262626，
    否则一排 28px 的白方块在 #101010 上会跳出来。侧栏底部的 fn-item 同理，

@@ -5,12 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
 <title>Bit Bot 桌面版</title>
 <link rel="icon" type="image/png" href="./build/icon.png"/>
-<link rel="stylesheet" href="./ui_chrome.css"/>
+<link rel="stylesheet" href="./ui_chrome.css?v=20261203a"/>
 <link rel="stylesheet" href="./vendor/highlight-theme.css"/>
   <link rel="stylesheet" href="./ui_components.css"/>
   <link rel="stylesheet" href="./fonts/fonts.css"/>
   <link rel="stylesheet" href="./ui_v16.css?v=20261202b1"/>
-  <link rel="stylesheet" href="./ui_ref_shell.css?v=20261203g"/>
+  <link rel="stylesheet" href="./ui_ref_shell.css?v=20261203j"/>
 </head>
 <body class="grok-ui">
   <!-- 【批次 14】域导航栏（最左一条窄栏）。
@@ -485,6 +485,7 @@
       </div>
       <div id="settings-tabs">
         <button type="button" class="settings-tab-btn" data-stab="general" data-i18n="tabGeneral">常规</button>
+        <button type="button" class="settings-tab-btn" data-stab="account" data-i18n="tabAccount">账户</button>
         <button type="button" class="settings-tab-btn" data-stab="computer" data-i18n="tabComputer">电脑与权限</button>
         <button type="button" class="settings-tab-btn" data-stab="credentials" data-i18n="tabCredentials">凭证</button>
         <button type="button" class="settings-tab-btn" data-stab="usage" data-i18n="tabUsage">用量与账单</button>
@@ -20270,6 +20271,7 @@
         crLeaveNote: "离开预览不影响 Bot 后台任务。",
         rComputerPreview: "已打开电脑预览（右侧面板）— 关闭预览不影响后台任务。",
         tabGeneral: "常规",
+        tabAccount: "账户",
         tabComputer: "电脑与权限",
         tabCredentials: "模型与凭证",
         tabUsage: "用量与账单",
@@ -22058,6 +22060,7 @@
         crLeaveNote: "離開預覽不影響 Bot 背景任務。",
         rComputerPreview: "已開啟電腦預覽（右側面板）— 關閉預覽不影響背景任務。",
         tabGeneral: "一般",
+        tabAccount: "帳戶",
         tabComputer: "電腦與權限",
         tabCredentials: "模型與憑證",
         tabUsage: "用量與帳單",
@@ -23845,6 +23848,7 @@
         crLeaveNote: "Leaving the preview never pauses background work.",
         rComputerPreview: "Computer preview opened (right panel) — closing it doesn't pause tasks.",
         tabGeneral: "General",
+        tabAccount: "Account",
         tabComputer: "Computer & permissions",
         tabCredentials: "Models & credentials",
         tabUsage: "Usage & Billing",
@@ -27917,6 +27921,6 @@
 
   <!-- B-8 团队指挥台：脚本已抽到 command_center.js（自包含 IIFE，经 window 通信）。 -->
   <script src="./command_center.js?v=20261129k"></script>
-  <script src="./ui_v16.js?v=20261203g"></script>
+  <script src="./ui_v16.js?v=20261203k"></script>
 </body>
 </html>

@@ -1883,3 +1883,79 @@ document.addEventListener("click", function (ev) {
     try { row.click(); } catch (_) {}
   }, 200);
 })();
+
+/* ── 地点栏的「当前」跟着眼睛走 ────────────────────────────────────────
+   #app-rail 上的 data-app-domain 是唯一的当前域。以前只有点地点栏才会改它，
+   所以从指挥台 / 设置点进一个群之后，地点栏还亮着上一颗（自动化或设置），
+   群已经在眼前了，栏上却说你在别处。这里补一条单向同步：进了会话就是
+   「对话」，开了设置就是「设置」，关掉再回到「对话」。只改高亮和域属性，
+   不调 appRailGo，避免为了同步再跑一遍真正的导航。 */
+(function syncRailCurrent() {
+  var rail = document.getElementById("app-rail");
+  if (!rail) return;
+  function mark(domain) {
+    if (rail.getAttribute("data-app-domain") === domain) return;
+    rail.setAttribute("data-app-domain", domain);
+    try { document.body.setAttribute("data-app-domain", domain); } catch (_) {}
+    var items = rail.querySelectorAll(".app-rail-item");
+    for (var i = 0; i < items.length; i++) {
+      if (items[i].getAttribute("data-app-domain") === domain) items[i].setAttribute("aria-current", "page");
+      else items[i].removeAttribute("aria-current");
+    }
+  }
+  document.addEventListener("click", function (ev) {
+    var row = ev.target && ev.target.closest ? ev.target.closest("#agents .sess-row") : null;
+    if (!row) return;
+    /* 行自己的导航先跑，再补高亮；指挥台若还挂着也一并收掉。 */
+    setTimeout(function () {
+      mark("chat");
+      if (document.body.classList.contains("cmd-view")) {
+        var cmd = window.__bitbotCommand;
+        if (cmd && typeof cmd.close === "function") { try { cmd.close(); } catch (_) {} }
+      }
+    }, 0);
+  }, true);
+
+  /* 设置不是一个「域」：它盖在当前的对话上，关掉还回原来那一段。所以齿轮
+     不抢 data-app-domain（抢了会被关指挥台时的 cmdSyncRailDomain("chat")
+     顶回去），只用自己的一枚 is-active 表示「面板开着」。 */
+  var gear = document.getElementById("v16-rail-settings");
+  var panel = document.getElementById("settings-panel");
+  if (gear && panel) {
+    var sync = function () {
+      /* .bb-modal 是 position:fixed，offsetParent 恒为 null —— 用它判可见会
+         永远得到「关着」。改用有没有布局盒。 */
+      var open = panel.getClientRects().length > 0 && getComputedStyle(panel).display !== "none";
+      gear.classList.toggle("is-active", !!open);
+      gear.setAttribute("aria-expanded", open ? "true" : "false");
+    };
+    new MutationObserver(sync).observe(panel, { attributes: true, attributeFilter: ["style", "hidden", "class"] });
+    sync();
+  }
+})();
+
+/* 「账户」是常规页里的一段，不是一个页签；但从「我」并进来以后，它需要一个
+   一眼能找到的门。点这颗只做两件事：切到常规、把账户那组滚到视野中间，
+   并把高亮停在自己身上（否则会被 showSettingsTab 抢回「常规」）。 */
+document.addEventListener("click", function (ev) {
+  var btn = ev.target && ev.target.closest
+    ? ev.target.closest('#settings-tabs .settings-tab-btn[data-stab="account"]')
+    : null;
+  if (!btn) return;
+  ev.preventDefault();
+  ev.stopPropagation();
+  var general = document.querySelector('#settings-tabs .settings-tab-btn[data-stab="general"]');
+  if (general) general.click();
+  setTimeout(function () {
+    var field = document.getElementById("gp-account-label");
+    if (field && field.scrollIntoView) {
+      /* 只补到「能看见」为止：居中滚动会把面板标题和关闭按钮顶出视野，
+         用户下一眼找不到怎么退出。 */
+      try { field.scrollIntoView({ block: "nearest" }); } catch (_) { /* 老引擎没有参数版，留在原位 */ }
+    }
+    var all = document.querySelectorAll("#settings-tabs .settings-tab-btn");
+    for (var i = 0; i < all.length; i++) {
+      all[i].classList.toggle("active", all[i].dataset.stab === "account");
+    }
+  }, 30);
+}, true);
