@@ -333,6 +333,11 @@ const forbiddenHit = (text) => {
     // 主进程日志落文件 —— playwright 会收走子进程 stdout,门外看不到主进程说话。
     BITBOT_APP_LOG_FILE: path.join(os.tmpdir(), "bitbot-e2e-app-user-journeys.log"),
     BITBOT_DESKTOP_AUTOSTART: "0",
+    /* 2026-12-03：本机 hosts/desktop/.env.local 里可能钉着用户自己的 provider
+     * （例如在应用里切到 agnes 之后写进去的 BITBOT_LLM_PROVIDER=agnes）。
+     * loadEnvLocalFiles() 不覆盖 process.env，所以只要这里显式给值就能压住，
+     * 否则整个门禁的请求会绕过 stub 打到真实厂商（表现为「未达 provider n:0」）。 */
+    BITBOT_LLM_PROVIDER: "deepseek",
     BITBOT_LLM_BASE_URL: "http://127.0.0.1:" + P_MAIN + "/v1",
     BITBOT_LLM_API_KEY: KEY_MAIN,
     BITBOT_LLM_MODEL: "uj-deepseek",

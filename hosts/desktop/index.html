@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="./ui_components.css"/>
   <link rel="stylesheet" href="./fonts/fonts.css"/>
   <link rel="stylesheet" href="./ui_v16.css?v=20261202b1"/>
-  <link rel="stylesheet" href="./ui_ref_shell.css?v=20261205c"/>
+  <link rel="stylesheet" href="./ui_ref_shell.css?v=202612061"/>
 </head>
 <body class="grok-ui">
   <!-- 【批次 14】域导航栏（最左一条窄栏）。
@@ -2146,6 +2146,17 @@
     <div class="cm-bar" role="toolbar" aria-label="输入框工具">
       <!-- 模型选择从聊天头搬进来：它是「这一轮用哪个模型」的上下文，
            贴着输入框比挂在头右端更近。真入口仍是 #model-switch-chip。 -->
+      <div id="cm-model-menu" class="cm-menu" role="dialog" aria-label="切换模型" hidden>
+        <div class="cm-menu-head">
+          <input id="cm-model-filter" class="cm-menu-filter" type="text" autocomplete="off"
+                 spellcheck="false" placeholder="搜索模型 / 供应商" aria-label="搜索模型" />
+        </div>
+        <div id="cm-model-list" class="cm-menu-list" role="listbox" aria-label="模型列表"></div>
+        <div class="cm-menu-foot">
+          <p class="cm-menu-note">额度用完或服务报错时，会自动换到同一家的另一个模型</p>
+          <button type="button" id="cm-model-manage" class="cm-menu-manage">管理模型与密钥…</button>
+        </div>
+      </div>
       <div id="cm-model-slot" class="cm-model-slot"></div>
       <span class="cm-sep-v" aria-hidden="true"></span>
       <button type="button" id="add-attachment-btn" class="cm-btn" title="上传文件（文档、图片、视频）" aria-label="上传文件">
@@ -10055,7 +10066,18 @@
         // provider 品牌（i18n 白名单里的东西），精确型号挪到 title 和「模型」面板
         // ——信息一项不少，只是回到它该在的层级。
         const brand = String(a.label || a.provider_id || "").trim();
-        if (brand) {
+        // 一家有多个模型之后，只显示厂商等于「切了也看不出来」——用户会以为没生效。
+        // 所以芯片给「厂商 · 型号」，型号过长才省略（完整值仍在 title / 面板里）。
+        // 型号里重复的厂商前缀去掉（agnes-3.0-flash → 3.0-flash）：芯片宽度就那么点，
+        // 「Agnes AI · agnes-3.0-flash」会被切成半截，去掉重复词整个世界清静。
+        let shortMid = mid;
+        const brandWord = brand.split(/[\s·]+/)[0].toLowerCase();
+        if (brandWord && shortMid.toLowerCase().startsWith(brandWord + "-")) {
+          shortMid = shortMid.slice(brandWord.length + 1);
+        }
+        if (brand && shortMid) {
+          chipLabel.textContent = brand + " · " + shortMid;
+        } else if (brand) {
           chipLabel.textContent = brand;
         } else if (mid) {
           chipLabel.textContent = wavegT("modelLabel");
@@ -10422,6 +10444,195 @@
       row.appendChild(actions);
       return row;
     }
+
+    /* ---- 模型快切菜单（G-31）---------------------------------------------
+     * 用户的抱怨是对的：切一次模型要「开面板 → 找那张卡 → 拉开下拉 → 设为当前
+     * → 关掉」，四步，而且卡片之间来回滚。切模型是高频动作，高频动作就该是
+     * 一次点击：点芯片 → 一张平铺的清单 → 点中就走。
+     * 面板不删：它是「管理」面（密钥 / 新增供应商 / 测试），菜单底部留一个入口过去。
+     */
+    const _cmMenu = { open: false, rows: [], idx: 0, query: "" };
+
+    function cmMenuUsableProviders() {
+      const list = (_modelCatalog && _modelCatalog.providers) || [];
+      return list.filter((p) => p && (p.key_configured || p.active));
+    }
+    function cmMenuModelsFor(p) {
+      const cached = _modelListCache[p.id];
+      if (cached && cached.models && cached.models.length) return cached.models;
+      const declared = Array.isArray(p.models) && p.models.length ? p.models : [p.model];
+      return declared.filter(Boolean);
+    }
+    function cmMenuBuildRows() {
+      const a = (_modelCatalog && _modelCatalog.active) || {};
+      const rows = [];
+      for (const p of cmMenuUsableProviders()) {
+        for (const m of cmMenuModelsFor(p)) {
+          rows.push({
+            provider: p.id,
+            label: modelVendorName(p),
+            model: m,
+            current: p.id === a.provider_id && m === String(a.model || ""),
+          });
+        }
+      }
+      // 当前模型钉在最上面：菜单第一眼就要能确认「现在是哪个」。
+      rows.sort((x, y) => (y.current ? 1 : 0) - (x.current ? 1 : 0));
+      return rows;
+    }
+    function cmMenuHydrate() {
+      // 背景补真实清单；缓存命中就是同步的，没命中才真正打网络。
+      const jobs = cmMenuUsableProviders().map((p) => modelLoadList(p, false));
+      Promise.all(jobs).then(() => {
+        if (!_cmMenu.open) return;
+        _cmMenu.rows = cmMenuBuildRows();
+        cmMenuPaint();
+      }).catch(() => {});
+    }
+    function cmMenuPaint() {
+      const box = document.getElementById("cm-model-list");
+      if (!box) return;
+      const q = _cmMenu.query.trim().toLowerCase();
+      const rows = _cmMenu.rows.filter(
+        (r) => !q || r.model.toLowerCase().includes(q) || String(r.label).toLowerCase().includes(q),
+      );
+      _cmMenu.visible = rows;
+      if (_cmMenu.idx >= rows.length) _cmMenu.idx = Math.max(0, rows.length - 1);
+      box.innerHTML = "";
+      if (!rows.length) {
+        const empty = document.createElement("div");
+        empty.className = "cm-menu-empty";
+        empty.textContent = q ? "没有匹配的模型" : "还没有可用模型";
+        box.appendChild(empty);
+        return;
+      }
+      rows.forEach((r, i) => {
+        const row = document.createElement("button");
+        row.type = "button";
+        row.className = "cm-mrow" + (r.current ? " is-current" : "") + (i === _cmMenu.idx ? " is-active" : "");
+        row.setAttribute("role", "option");
+        row.setAttribute("aria-selected", r.current ? "true" : "false");
+        row.dataset.provider = r.provider;
+        row.dataset.model = r.model;
+        const name = document.createElement("span");
+        name.className = "cm-mrow-name";
+        name.textContent = r.model;
+        row.appendChild(name);
+        const tag = document.createElement("span");
+        tag.className = "cm-mrow-tag";
+        // 厂商名常驻（当前项也一样）：否则带 ✓ 的那行看不出自己属于谁。
+        tag.textContent = r.label;
+        row.appendChild(tag);
+        if (r.current) {
+          const tick = document.createElement("span");
+          tick.className = "cm-mrow-tick";
+          tick.textContent = "✓";
+          row.appendChild(tick);
+        }
+        row.addEventListener("click", () => cmMenuPick(r));
+        row.addEventListener("pointerenter", () => {
+          _cmMenu.idx = i;
+          box.querySelectorAll(".cm-mrow").forEach((el, j) => el.classList.toggle("is-active", j === i));
+        });
+        box.appendChild(row);
+      });
+      const active = box.querySelectorAll(".cm-mrow")[_cmMenu.idx];
+      if (active) active.scrollIntoView({ block: "nearest" });
+    }
+    async function cmMenuPick(r) {
+      if (!r) return;
+      cmMenuClose();
+      if (!r.current) {
+        await modelSwitchTo({ id: r.provider, label: r.label }, r.model);
+        if (typeof cmdToast === "function") cmdToast("已切换到 " + r.model);
+      }
+    }
+    function cmMenuOpen() {
+      const m = document.getElementById("cm-model-menu");
+      if (!m || _cmMenu.open) return;
+      _cmMenu.open = true;
+      _cmMenu.query = "";
+      _cmMenu.idx = 0;
+      m.hidden = false;
+      // 输入卡的 z-index 是 5，消息区更靠后 ⇒ 菜单会被正文压住（实测：字透上来）。
+      // 开着菜单时把输入卡整层抬起来，关掉还原，别永久占高层级。
+      const card = document.getElementById("composer");
+      if (card) card.classList.add("is-menu-open");
+      const chip = document.querySelector("#composer .cm-model");
+      if (chip) chip.setAttribute("aria-expanded", "true");
+      _cmMenu.rows = cmMenuBuildRows();
+      cmMenuPaint();
+      const f = document.getElementById("cm-model-filter");
+      if (f) {
+        f.value = "";
+        setTimeout(() => f.focus(), 0);
+      }
+      cmMenuHydrate();
+    }
+    function cmMenuClose() {
+      const m = document.getElementById("cm-model-menu");
+      if (!m || !_cmMenu.open) return;
+      _cmMenu.open = false;
+      m.hidden = true;
+      const card = document.getElementById("composer");
+      if (card) card.classList.remove("is-menu-open");
+      const chip = document.querySelector("#composer .cm-model");
+      if (chip) {
+        chip.setAttribute("aria-expanded", "false");
+        try { chip.focus(); } catch (_) {}
+      }
+    }
+    function cmMenuToggle() {
+      if (_cmMenu.open) cmMenuClose();
+      else cmMenuOpen();
+    }
+
+    (function wireCmMenu() {
+      const f = document.getElementById("cm-model-filter");
+      const manage = document.getElementById("cm-model-manage");
+      if (f) {
+        f.addEventListener("input", () => {
+          _cmMenu.query = f.value || "";
+          _cmMenu.idx = 0;
+          cmMenuPaint();
+        });
+        f.addEventListener("keydown", (ev) => {
+          const n = (_cmMenu.visible || []).length;
+          if (ev.key === "ArrowDown") {
+            ev.preventDefault();
+            if (n) { _cmMenu.idx = (_cmMenu.idx + 1) % n; cmMenuPaint(); }
+          } else if (ev.key === "ArrowUp") {
+            ev.preventDefault();
+            if (n) { _cmMenu.idx = (_cmMenu.idx - 1 + n) % n; cmMenuPaint(); }
+          } else if (ev.key === "Enter") {
+            ev.preventDefault();
+            cmMenuPick((_cmMenu.visible || [])[_cmMenu.idx]);
+          } else if (ev.key === "Escape") {
+            ev.preventDefault();
+            cmMenuClose();
+          }
+        });
+      }
+      if (manage) {
+        manage.addEventListener("click", () => {
+          cmMenuClose();
+          openModelSheet(manage);
+        });
+      }
+      document.addEventListener(
+        "pointerdown",
+        (ev) => {
+          if (!_cmMenu.open) return;
+          const m = document.getElementById("cm-model-menu");
+          const chip = document.querySelector("#composer .cm-model");
+          if (m && m.contains(ev.target)) return;
+          if (chip && chip.contains(ev.target)) return;
+          cmMenuClose();
+        },
+        true,
+      );
+      window.bbModelMenu = { open: cmMenuOpen, close: cmMenuClose, toggle: cmMenuToggle };
+    })();
 
     function bbReturnFocus(el) {
       try {
@@ -28210,6 +28421,6 @@
 
   <!-- B-8 团队指挥台：脚本已抽到 command_center.js（自包含 IIFE，经 window 通信）。 -->
   <script src="./command_center.js?v=20261129k"></script>
-  <script src="./ui_v16.js?v=20261205a"></script>
+  <script src="./ui_v16.js?v=20261205c"></script>
 </body>
 </html>

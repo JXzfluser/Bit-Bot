@@ -770,7 +770,15 @@
       modelChip.setAttribute("aria-label", "切换模型，当前 " + name);
     };
     syncModelName();
+    modelChip.setAttribute("aria-haspopup", "dialog");
+    modelChip.setAttribute("aria-expanded", "false");
+    /* 点芯片 = 立刻能换模型（平铺清单），不是再开一层「管理面板」。
+       管理面板在菜单底部，留给改密钥/加供应商这种低频事。 */
     modelChip.addEventListener("click", () => {
+      if (window.bbModelMenu) {
+        window.bbModelMenu.toggle();
+        return;
+      }
       const real = $("model-switch-chip");
       if (real) real.click();
     });
