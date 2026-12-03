@@ -370,6 +370,12 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents #sb-search-
 }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents #sb-search-row:focus-within { box-shadow: 0 0 0 1px var(--ref-accent) !important; }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents #sb-search-row .sb-search-ic {
+  /* 老规则里它是 absolute + left:11，配合 bb-field 的 26 左内边距；参考壳把
+     胶囊挪到 row 上、内边距清零之后，图标就压到 placeholder 上了。让它回到
+     普通流里，靠 row 的 gap 决定它和文字的 8px。 */
+  position: static !important;
+  inset: auto !important;
+  left: auto !important;
   display: flex;
   width: 14px;
   height: 14px;
@@ -745,7 +751,11 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log {
   width: auto !important;
   max-width: none !important;
   margin: 0 !important;
-  padding: 24px 20px 8px !important;
+  /* 顶部留白挪到 .room-thread 上：sticky 只认滚动口的边，留在 #log 上时
+     内容会从那 24px 里穿过去，在粘条上方露出半行字。
+     底部 8 只够贴着说话框，最后一张卡片会正好被输入卡的顶边切掉一行，
+     28 才是「读到底」该有的落脚。 */
+  padding: 0 20px 28px !important;
   overflow-y: auto !important;
   overflow-x: hidden !important;
   background: var(--ref-app) !important;
@@ -760,7 +770,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log > .dm-thread {
   width: 100% !important;
   max-width: var(--ref-column) !important;
   margin: 0 auto !important;
-  padding: 0 !important;
+  padding: 24px 0 0 !important;
 }
 /* DM 里 #log 的子节点直接就是 .msg / 分日行，所以中轴要逐条居中：
    每条 100% 但上限 44rem，左右 auto，内部气泡再自己贴左右。 */
@@ -1128,20 +1138,34 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #room-rail #ri-titl
   font-weight: 600 !important;
   line-height: 18px !important;
 }
-body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #room-rail .ri-tabs { padding: 12px 16px 0 !important; gap: 4px; }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #room-rail .ri-tabs {
+  /* 底样式是 ui_components 的 999 胶囊轨道（padding 3）+ 这里的下划线式
+     padding: 12 16 0：两者叠在一起，选中块贴着轨道底边、顶边被顶出去，
+     看着就是「没对齐」。这里只保留轨道一种几何。 */
+  flex: 0 0 auto !important;
+  height: 34px !important;
+  margin: 0 16px 12px !important;
+  padding: 3px !important;
+  gap: 3px !important;
+  border-radius: 999px !important;
+  background: var(--ref-inset) !important;
+}
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #room-rail .ri-tab {
+  flex: 1 1 0 !important;
   height: 28px !important;
-  padding: 0 10px !important;
+  padding: 0 8px !important;
   border: 0 !important;
-  border-radius: 8px !important;
+  border-radius: 999px !important;
   background: transparent !important;
   color: var(--ref-ink-2) !important;
   font-size: 12.5px !important;
   font-weight: 500 !important;
 }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #room-rail .ri-tab[aria-selected="true"] {
-  background: var(--ref-raised) !important;
+  background: var(--ref-surface-strong) !important;
   color: var(--ref-ink) !important;
+  font-weight: 600 !important;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.08) !important;
 }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #room-rail .ri-body,
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #room-rail .ri-panel { padding: 12px 16px 20px !important; }
@@ -1738,16 +1762,19 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.user > .b
 }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg + .msg { margin-top: 22px !important; }
 
-/* 群聊顶部的「本轮团队」卡：底样式是贴着群聊顶部的一条粘条（padding 左右 0、
-   只有下边线），换到参考的卡片语言后左右会顶到描边上，粘住时上边线还被裁掉。
-   补成一张正常的内缩白卡：左右 14、上 10 下 11，粘住时留 8 的缝。 */
+/* 群聊顶部的「本轮团队」：底样式是一条贴在群聊顶部的粘条，粘住时内容从它
+   底下穿过去。之前把它改成浮动白卡，滚起来就是一卡片压在半行字上——读起来
+   最乱的就是这个。粘条就按粘条画：整条通栏、直角、贴底发丝线、底色与消息区
+   同色，滚过去的内容被整条盖住，不再露出半行。 */
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .room-run-card {
-  top: 8px !important;
-  padding: 10px 14px 11px !important;
+  top: 0 !important;
+  padding: 10px 0 11px !important;
   margin: 0 0 12px !important;
-  border: 0.5px solid var(--ref-border) !important;
-  border-radius: 16px !important;
-  background: var(--ref-surface-strong) !important;
+  border: 0 !important;
+  border-bottom: 0.5px solid var(--ref-border) !important;
+  border-radius: 0 !important;
+  background: var(--ref-app) !important;
+  box-shadow: none !important;
 }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .room-run-card .rrc-kicker { font-size: 12px !important; }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .room-run-card .rrc-meta { font-size: 11.5px !important; color: var(--ref-ink-3) !important; }
@@ -1762,4 +1789,63 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .room-run-card
 }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .room-run-card .rrc-btn:hover { border-color: var(--ref-ink) !important; color: var(--ref-ink) !important; }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .room-run-card .rrc-btn.primary { border-color: var(--ref-ink) !important; color: var(--ref-ink) !important; font-weight: 600 !important; }
-body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).force-dark #log .room-run-card { background: var(--ref-surface-strong) !important; }
+/* 深色下粘条要和消息区同色：这里原来是 surface-strong，浅色看不出来，
+   深色就在正文上方多出一块颜色不同的矩形。 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).force-dark #log .room-run-card { background: var(--ref-app) !important; }
+
+/* 群资料面板：成员行 / 加人按钮 / 任务状态胶囊，按参考的中性色重画。
+   底样式里 .ri-add-member 是 1px 实线框、禁用时还加 0.45 透明度，读起来像
+   一个空输入框；这里退回虚线的「不可用」形状，并去掉那一行重复的说明。 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #room-rail .ri-add-member {
+  width: 100% !important;
+  margin: 12px 0 0 !important;
+  padding: 9px 10px !important;
+  border: 0.5px dashed var(--ref-border-strong) !important;
+  border-radius: 999px !important;
+  background: transparent !important;
+  color: var(--ref-ink-2) !important;
+  font-size: 12.5px !important;
+  line-height: 16px !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #room-rail .ri-add-member:hover:not([disabled]) {
+  border-color: var(--ref-ink) !important;
+  color: var(--ref-ink) !important;
+  background: var(--ref-hover) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #room-rail .ri-add-member[disabled] {
+  opacity: 1 !important;
+  border-style: dashed !important;
+  border-color: var(--ref-border) !important;
+  color: var(--ref-ink-3) !important;
+}
+/* 按钮自己已经写了「群已满 N 人」，下面那行再讲一遍人数上限就是重复。 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #room-rail .ri-add-member[disabled] ~ .ri-limit {
+  display: none !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #room-rail .ri-limit {
+  margin: 8px 0 0 !important;
+  color: var(--ref-ink-3) !important;
+  font-size: 11.5px !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #room-rail .v16-ri-members-count {
+  color: var(--ref-ink-3) !important;
+  font-size: 11.5px !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #room-rail .v16-ri-task-state {
+  padding: 2px 7px !important;
+  border-radius: 999px !important;
+  background: var(--ref-hover) !important;
+  color: var(--ref-ink-2) !important;
+  font-size: 11px !important;
+  font-weight: 500 !important;
+}
+/* 移除是这张面板里唯一的成员操作，全靠 hover 才出现等于没有；常态给 30%
+   的弱化，行上悬停再回到全实。 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #room-rail .ri-member-del {
+  opacity: 0.3 !important;
+  border-radius: 999px !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #room-rail .ri-member:hover .ri-member-del,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #room-rail .ri-member-del:focus-visible {
+  opacity: 1 !important;
+}

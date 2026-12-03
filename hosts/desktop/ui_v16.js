@@ -394,21 +394,6 @@
   const railPopup = $("rail-more-popup");
   if (railPopup) railPopup.classList.add("v16-rail-pop");
 
-  // 5) Search field placeholder: "Search Bot / group · ⌘K".
-  const searchField = $("sb-search");
-  if (searchField) {
-    const desiredPlaceholder = () => document.body.classList.contains("cmd-view")
-      ? "搜索团队 / 成员 · ⌘K"
-      : "搜索 Bot / 群组 · ⌘K";
-    const ensurePlaceholder = () => {
-      const want = desiredPlaceholder();
-      if (searchField.placeholder !== want) searchField.placeholder = want;
-    };
-    ensurePlaceholder();
-    window.setTimeout(ensurePlaceholder, 900);
-    new MutationObserver(ensurePlaceholder).observe(searchField, { attributes: true, attributeFilter: ["placeholder"] });
-  }
-
   // 6) Bot / 群组 tabs over the existing lists.
   const tabs = document.createElement("div");
   tabs.id = "v16-object-tabs";
@@ -896,6 +881,21 @@
     };
     setCount();
     window.setTimeout(setCount, 320);
+    /* 成员行是异步渲染的：只在 0ms/320ms 数一次，会长期停在「成员 0」而下面
+       明明列着 6 个人。只盯 #ri-member-list 的子节点，并且值变了才写回去——
+       盯 body 全树 / 无条件赋值都会自己触发自己，把渲染主线程转死。 */
+    const syncCount = () => {
+      const n = head.querySelector(".v16-ri-members-count");
+      const l = document.getElementById("ri-member-list");
+      if (!n || !l) return;
+      const v = String(l.querySelectorAll(".ri-member").length);
+      if (n.textContent !== v) n.textContent = v;
+    };
+    if (!window.__bbMembersCountObs) {
+      window.__bbMembersCountObs = new MutationObserver(syncCount);
+    }
+    window.__bbMembersCountObs.disconnect();
+    window.__bbMembersCountObs.observe(list, { childList: true });
 
     let taskRes = null;
     let roomRes = null;
@@ -1149,7 +1149,7 @@
       }
       autoRoomId = null;
       setView("rooms");
-      setPlaceholder("搜索团队 / 成员 · ⌘K");
+      setPlaceholder("搜索团队 / 成员");
       // The design's first screen is "要你拍板"; use the real bucket, not a copy.
       window.setTimeout(() => {
         const b = document.querySelector('#cmd-buckets [data-cmd-tab="needs_you"]');
@@ -1158,7 +1158,7 @@
     } else if (!cmd && cmdApplied) {
       cmdApplied = false;
       setView(priorView);
-      setPlaceholder("搜索 Bot / 群组 · ⌘K");
+      setPlaceholder("搜索 Bot / 群组");
       if (railWasOpenOnCmd && window.__bitbotRoomRail && typeof window.__bitbotRoomRail.open === "function") {
         window.__bitbotRoomRail.open().catch(() => {});
       }
