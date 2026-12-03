@@ -675,6 +675,16 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y)[data-gp="open"] #v1
 }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-chat-head { -webkit-app-region: drag; }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-chat-head :is(button, a, input, select, textarea, [role="button"]) { -webkit-app-region: no-drag; }
+
+/* 拖动带是恒定的 54px 高、铺满窗口右半边，而弹窗是按需盖在上面的 —— 两者
+   在 y<54 这一段会重叠。Chromium 算拖动区是「先把所有 drag 元素的矩形并起
+   来，再减掉 no-drag 的矩形」，跟谁盖在上面无关：于是设置面板顶部的 ×、
+   以及任何浮层落在这一条里的按钮，鼠标按下被系统当成「拖窗口」，压根没进
+   页面（用 CDP 发合成事件反而是通的，所以这个坑只能靠真机点才现形）。
+   所有浮在正文之上的面必须自己声明 no-drag，把这段矩形从拖动区里挖掉。 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) :is(.bb-modal, #gp-panel, #room-rail, #computer-rail, #mention-pop) {
+  -webkit-app-region: no-drag;
+}
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-chat-head .v16-model-chip {
   display: inline-flex !important;
   align-items: center;
