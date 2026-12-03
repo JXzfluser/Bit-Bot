@@ -519,6 +519,7 @@ const LLM_VENDOR_HINT = {
   deepseek: { name: "DeepSeek", where: "DeepSeek 开放平台控制台" },
   qwen: { name: "通义千问", where: "阿里云百炼控制台" },
   moonshot: { name: "Kimi / Moonshot", where: "Moonshot 开放平台控制台" },
+  agnes: { name: "Agnes AI", where: "Agnes AI 控制台的 API Key 页面" },
 };
 
 /**
@@ -6176,6 +6177,19 @@ function createHostFfi(repoRoot, opts = {}) {
       env_key: "BITBOT_LLM_MINIMAX_API_KEY",
       env_base: "BITBOT_LLM_MINIMAX_BASE_URL",
       env_model: "BITBOT_LLM_MINIMAX_MODEL",
+    },
+    {
+      /* Agnes AI：OpenAI 兼容端点（/v1/chat/completions），文本模型
+         agnes-3.0-flash（512K 上下文，便宜，面向 agent 工具调用）与
+         agnes-3.0-pro（1M 上下文）。agnes-2.5-flash 已于 2026-11-30 下线，
+         别拿它当默认。 */
+      id: "agnes",
+      label: "Agnes AI",
+      base_url: "https://apihub.agnes-ai.com/v1",
+      model: "agnes-3.0-flash",
+      env_key: "BITBOT_LLM_AGNES_API_KEY",
+      env_base: "BITBOT_LLM_AGNES_BASE_URL",
+      env_model: "BITBOT_LLM_AGNES_MODEL",
     },
   ];
 

@@ -676,6 +676,11 @@ const ALLOWED_SECRET_KEYS = new Set([
   "BITBOT_LLM_PROVIDER",
   "BITBOT_LLM_QWEN_API_KEY",
   "BITBOT_LLM_MOONSHOT_API_KEY",
+  "BITBOT_LLM_MINIMAX_API_KEY",
+  /* Agnes AI（OpenAI 兼容，https://apihub.agnes-ai.com/v1）。 */
+  "BITBOT_LLM_AGNES_API_KEY",
+  "BITBOT_LLM_AGNES_BASE_URL",
+  "BITBOT_LLM_AGNES_MODEL",
   // Replica C6: real web search (Tavily / Brave). Same open-config rule —
   // the user owns the key, it lands in gitignored .env.local and hot reloads.
   "BITBOT_SEARCH_PROVIDER",
@@ -744,8 +749,12 @@ function maskSecret(v) {
 /** Upsert keys into hosts/desktop/.env.local and process.env (hot reload). */
 function upsertDesktopEnvLocal(patch) {
   const incoming = patch && typeof patch === "object" ? patch : {};
-  const current = parseEnvFile(DESKTOP_ENV_LOCAL);
   const applied = [];
+  // 先只把这一批**操作**攒下来，落盘前再读一次文件。
+  // 为什么：以前是「进函数读一次 → 改内存 map → 整文件写回」。两次保存挨得很近
+  // （比如刚清掉一把密钥、界面又顺手写了 BITBOT_LLM_PROVIDER）时，后写的那次拿
+  // 的是旧快照，会把刚删掉的密钥整行写回去——用户看到「清除了它还自己回来」。
+  const ops = [];
   for (const [rawK, rawV] of Object.entries(incoming)) {
     const k = String(rawK || "").trim();
     if (!ALLOWED_SECRET_KEYS.has(k)) {
@@ -756,6 +765,11 @@ function upsertDesktopEnvLocal(patch) {
       };
     }
     const v = rawV === null || rawV === undefined ? "" : String(rawV).trim();
+    ops.push([k, v]);
+    applied.push(k);
+  }
+  const current = parseEnvFile(DESKTOP_ENV_LOCAL);
+  for (const [k, v] of ops) {
     if (v === "") {
       delete current[k];
       delete process.env[k];
@@ -763,7 +777,6 @@ function upsertDesktopEnvLocal(patch) {
       current[k] = v;
       process.env[k] = v;
     }
-    applied.push(k);
   }
   const header =
     "# Bit Bot Desktop secrets — gitignored; never commit.\n" +

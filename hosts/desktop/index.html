@@ -10212,6 +10212,14 @@
             use.disabled = true;
             try {
               await silentKernel("switch model " + p.id);
+              // active.json 排不过 .env.local 里的 BITBOT_LLM_PROVIDER —— 老装
+              // 机上有这一行时，界面「设为当前」看着切了、请求还发给原来那家。
+              // 所以真实选择也要落进同一个 env 口，两边不再打架。
+              try {
+                if (window.bitbot.secrets) {
+                  await window.bitbot.secrets.set({ BITBOT_LLM_PROVIDER: p.id });
+                }
+              } catch (_) { /* env pin 写不进去时 active.json 仍然生效 */ }
               await refreshModelPicker();
               await modelSetStatus(p.id, wavegT("modelSetCurrentOk"), "ok");
             } finally { use.disabled = false; }
@@ -10226,7 +10234,14 @@
           test.disabled = true;
           await modelSetStatus(p.id, wavegT("modelTesting"), "info");
           try {
-            if (!p.active) await silentKernel("switch model " + p.id);
+            if (!p.active) {
+              await silentKernel("switch model " + p.id);
+              try {
+                if (window.bitbot.secrets) {
+                  await window.bitbot.secrets.set({ BITBOT_LLM_PROVIDER: p.id });
+                }
+              } catch (_) { /* 同上：写不进 env 也不影响 active.json */ }
+            }
             const r = await window.bitbot.secrets.probeLlm();
             if (r && r.ok) {
               await modelSetStatus(p.id, wavegT("modelTestOk"), "ok");
@@ -28019,6 +28034,6 @@
 
   <!-- B-8 团队指挥台：脚本已抽到 command_center.js（自包含 IIFE，经 window 通信）。 -->
   <script src="./command_center.js?v=20261129k"></script>
-  <script src="./ui_v16.js?v=20261204e"></script>
+  <script src="./ui_v16.js?v=20261204f"></script>
 </body>
 </html>
