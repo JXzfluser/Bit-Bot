@@ -1469,3 +1469,18 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).cmd-view .cmd-other
   text-underline-offset: 2px;
   font-size: 13px !important;
 }
+/* 「在跑」是当前过滤态（点它筛下面的任务推进），不是告警：给它一个 8 圆角的
+   选中底，别让一条直角色带横穿白卡。 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).cmd-view .cmd-ov-metric.is-on {
+  background: var(--ref-hover) !important;
+  border-radius: 8px !important;
+}
+/* 指挥台的头不该挂 DM 的身份：站在指挥台上、手里没有群时，出现的是
+   「Bit Bot 团队指挥台 / 通用助手·本机运行」，而下面却是某个群的统计。
+   没有群就只留「团队指挥台」一行；有群时保留群名 + 成员/任务计数。 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).cmd-view #v16-chat-head #bot-pill {
+  display: none !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).cmd-view #v16-chat-head:not(:has(#v16-room-title:not([hidden]))) #v16-sub {
+  display: none !important;
+}
