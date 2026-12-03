@@ -1849,3 +1849,11 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #room-rail .ri-memb
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #room-rail .ri-member-del:focus-visible {
   opacity: 1 !important;
 }
+
+/* 设置左栏的选中项：浅色是实心 ink，深色却落回旧的绿色 --ui-pill。整套是
+   黑白的，这里跟地点栏一样换成 16% 白底 + 亮字。 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).force-dark #settings-tabs .settings-tab-btn.active {
+  background: var(--ref-active) !important;
+  color: var(--ref-ink) !important;
+  box-shadow: none !important;
+}

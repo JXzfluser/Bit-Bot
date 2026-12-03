@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="./ui_components.css"/>
   <link rel="stylesheet" href="./fonts/fonts.css"/>
   <link rel="stylesheet" href="./ui_v16.css?v=20261202b1"/>
-  <link rel="stylesheet" href="./ui_ref_shell.css?v=20261203y"/>
+  <link rel="stylesheet" href="./ui_ref_shell.css?v=20261203z"/>
 </head>
 <body class="grok-ui">
   <!-- 【批次 14】域导航栏（最左一条窄栏）。
@@ -496,6 +496,31 @@
       </div>
       <div id="settings-meta" style="margin-top:8px;color:var(--muted);font:12px/1.4 ui-monospace,monospace"></div>
       <div id="settings-anchors" style="margin-top:10px;display:none;flex-wrap:wrap;gap:6px"></div>
+      <div id="st-account" class="settings-tab settings-tab-pane" style="display:none">
+        <!-- 账户从「常规」里独立成一页：它原来只是常规页中间的一段，页签点进去
+             既没有自己的标题、也不换页，看起来就是「点了没反应」。 -->
+        <div class="st-title" data-i18n="tabAccount">账户</div>
+        <div class="gp-label"><span data-i18n="accountSection">账户（本地 profile）</span></div>
+        <div class="gp-row gp-account-row">
+          <input class="bb-control" id="gp-account-label" type="text" data-i18n-ph="accountLabelPlaceholder" placeholder="配置名（如「个人」「工作」）" />
+          <button type="button" class="bb-btn bb-btn-sm" id="gp-account-signin" data-i18n="accountSignInBtn">登录</button>
+          <button type="button" class="bb-btn bb-btn-sm" id="gp-account-signout" data-i18n="accountSignOutBtn">退出登录</button>
+          <select id="gp-account-switch" class="gp-select gp-account-switch"></select>
+        </div>
+        <div class="gp-row gp-account-email-row">
+          <input class="bb-control" id="gp-account-email" type="email" data-i18n-ph="accountEmailPlaceholder" placeholder="我的邮箱（定时任务外发用）" />
+          <button type="button" class="bb-btn bb-btn-sm" id="gp-account-email-save" data-i18n="accountEmailSaveBtn">保存邮箱</button>
+        </div>
+        <div id="gp-account-state" style="margin-top:6px"></div>
+        <!-- 隐私模式属于**账户**，不属于本机设置：开关在账户侧，这里只能如实说
+             状态和原因。原来它自己占一个分组、解释只塞在 title 里（悬停才看得
+             到），看起来像一个坏掉的控件；现在收进账户组，解释直接写出来。 -->
+        <div class="gp-lorule gp-lorule-state">
+          <span class="gp-lorule-name" data-i18n="privacyTitle">隐私模式</span>
+          <span id="gp-privacy-state">…</span>
+        </div>
+        <div id="gp-privacy-note"></div>
+      </div>
       <div id="st-general" class="settings-tab" style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line)">
         <div class="st-title" data-i18n="settingsGeneral">常规</div>
         <div class="gp-label" data-i18n="appearance">外观</div>
@@ -531,26 +556,6 @@
           <button type="button" class="gp-chip" data-devmode="on" data-i18n="devOn">开</button>
           <button type="button" class="gp-chip" data-devmode="off" data-i18n="devOff">关</button>
         </div>
-        <div class="gp-label"><span data-i18n="accountSection">账户（本地 profile）</span></div>
-        <div class="gp-row gp-account-row">
-          <input class="bb-control" id="gp-account-label" type="text" data-i18n-ph="accountLabelPlaceholder" placeholder="配置名（如「个人」「工作」）" />
-          <button type="button" class="bb-btn bb-btn-sm" id="gp-account-signin" data-i18n="accountSignInBtn">登录</button>
-          <button type="button" class="bb-btn bb-btn-sm" id="gp-account-signout" data-i18n="accountSignOutBtn">退出登录</button>
-          <select id="gp-account-switch" class="gp-select gp-account-switch"></select>
-        </div>
-        <div class="gp-row gp-account-email-row">
-          <input class="bb-control" id="gp-account-email" type="email" data-i18n-ph="accountEmailPlaceholder" placeholder="我的邮箱（定时任务外发用）" />
-          <button type="button" class="bb-btn bb-btn-sm" id="gp-account-email-save" data-i18n="accountEmailSaveBtn">保存邮箱</button>
-        </div>
-        <div id="gp-account-state" style="margin-top:6px"></div>
-        <!-- 隐私模式属于**账户**，不属于本机设置：开关在账户侧，这里只能如实说
-             状态和原因。原来它自己占一个分组、解释只塞在 title 里（悬停才看得
-             到），看起来像一个坏掉的控件；现在收进账户组，解释直接写出来。 -->
-        <div class="gp-lorule gp-lorule-state">
-          <span class="gp-lorule-name" data-i18n="privacyTitle">隐私模式</span>
-          <span id="gp-privacy-state">…</span>
-        </div>
-        <div id="gp-privacy-note"></div>
         <div id="waveg-settings-status" style="margin-top:8px"></div>
 
         <!-- M53d：把本机 Grok Bot 里的 Bot / 群 / 对话搬进来。入口放常规页，
@@ -2343,11 +2348,13 @@
     };
 
     // M7: Grok-spec tabbed settings (General / Computer / Credentials / Phone / Usage & Billing / Updates).
-    const SETTINGS_TAB_KEYS = ["general", "computer", "credentials", "usage", "prompts", "activity", "keys", "updates"];
+    const SETTINGS_TAB_KEYS = ["general", "account", "computer", "credentials", "usage", "prompts", "activity", "keys", "updates"];
     // Kernel anchor → UI tab (deep links from any entry land on the right tab).
     const SETTINGS_ANCHOR_TAB = {
       "appearance": "general", "language": "general", "accent": "general",
-      "auto-review": "general", "notifications": "general", "profile": "general",
+      "auto-review": "general", "notifications": "general",
+      /* 账户那组已经单独成页，深链要落在「账户」上，别再跳回常规。 */
+      "profile": "account", "account": "account",
       "local-execution": "computer", "computers": "computer",
       "update-computer": "computer", "reset-computer": "computer",
       "route-traffic": "computer", "security-keys": "credentials",
@@ -2380,7 +2387,7 @@
       if (key === "prompts") refreshPrompts().catch(() => {});
       if (key === "activity") refreshActivity().catch(() => {});
       if (key === "computer") refreshComputerTabState().catch(() => {});
-      if (key === "general") refreshAccountPanel().catch(() => {});
+      if (key === "general" || key === "account") refreshAccountPanel().catch(() => {});
       if (key === "credentials") {
         refreshSecretsForm().catch(() => {});
         refreshInboundUrlStrip().catch(() => {});
@@ -2642,8 +2649,11 @@
             }
             return;
           }
-          if (st) st.textContent = email ? wavegT("accountEmailSaved") : wavegT("accountEmailCleared");
-          refreshAccountPanel().catch(() => {});
+          /* 先回填再报结果：反过来会被 refreshAccountPanel 里那句「当前 profile…」
+             立刻盖掉，用户点了保存什么提示都看不到。 */
+          refreshAccountPanel().then(() => {
+            if (st) st.textContent = email ? wavegT("accountEmailSaved") : wavegT("accountEmailCleared");
+          }).catch(() => {});
         }).catch(() => {});
       });
     }
@@ -27924,6 +27934,6 @@
 
   <!-- B-8 团队指挥台：脚本已抽到 command_center.js（自包含 IIFE，经 window 通信）。 -->
   <script src="./command_center.js?v=20261129k"></script>
-  <script src="./ui_v16.js?v=20261203m"></script>
+  <script src="./ui_v16.js?v=20261203p"></script>
 </body>
 </html>

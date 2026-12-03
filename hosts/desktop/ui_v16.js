@@ -1934,28 +1934,3 @@ document.addEventListener("click", function (ev) {
   }
 })();
 
-/* 「账户」是常规页里的一段，不是一个页签；但从「我」并进来以后，它需要一个
-   一眼能找到的门。点这颗只做两件事：切到常规、把账户那组滚到视野中间，
-   并把高亮停在自己身上（否则会被 showSettingsTab 抢回「常规」）。 */
-document.addEventListener("click", function (ev) {
-  var btn = ev.target && ev.target.closest
-    ? ev.target.closest('#settings-tabs .settings-tab-btn[data-stab="account"]')
-    : null;
-  if (!btn) return;
-  ev.preventDefault();
-  ev.stopPropagation();
-  var general = document.querySelector('#settings-tabs .settings-tab-btn[data-stab="general"]');
-  if (general) general.click();
-  setTimeout(function () {
-    var field = document.getElementById("gp-account-label");
-    if (field && field.scrollIntoView) {
-      /* 只补到「能看见」为止：居中滚动会把面板标题和关闭按钮顶出视野，
-         用户下一眼找不到怎么退出。 */
-      try { field.scrollIntoView({ block: "nearest" }); } catch (_) { /* 老引擎没有参数版，留在原位 */ }
-    }
-    var all = document.querySelectorAll("#settings-tabs .settings-tab-btn");
-    for (var i = 0; i < all.length; i++) {
-      all[i].classList.toggle("active", all[i].dataset.stab === "account");
-    }
-  }, 30);
-}, true);
