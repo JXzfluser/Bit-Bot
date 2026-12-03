@@ -324,20 +324,9 @@
      These are real Bit Bot controls, not new state: Task opens the command
      domain, Monitor is the existing computer panel, Settings is the settings
      domain. The model pill is already supplied by syncModelPicker. */
-  const taskBtn = document.createElement("button");
-  taskBtn.type = "button";
-  taskBtn.className = "v16-task-pill";
-  taskBtn.innerHTML = '<span aria-hidden="true">+</span><span>任务</span>';
-  taskBtn.addEventListener("click", () => {
-    const real = $("app-rail-command");
-    if (real) real.click();
-  });
-  actions.insertBefore(taskBtn, actions.firstChild);
-  /* +任务 是「去指挥台」的入口；已经站在指挥台上时它没有去处，留着就是一颗
-     点了不动的按钮。只在聊天里出现，指挥台里隐藏。 */
-  const syncTaskEntry = () => { taskBtn.hidden = document.body.classList.contains("cmd-view"); };
-  new MutationObserver(syncTaskEntry).observe(document.body, { attributes: true, attributeFilter: ["class"] });
-  syncTaskEntry();
+  /* 2026-12-03：聊天头的「+ 任务」撤掉。参考壳的头部只有内容相关动作，
+     它本身又是「去指挥台」的替身 —— 地点栏第一格和「更多 → 新建任务」
+     都是同一个去处，留着只是重复入口。 */
 
   const headIcon = (title, path, onClick) => {
     const b = document.createElement("button");

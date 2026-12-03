@@ -32,6 +32,16 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) {
   --ref-menu-hover: rgba(28, 28, 28, 0.06);
   --ref-user-bubble: #1c1c1c;
   --ref-user-ink: #fcfcfc;
+  /* 语义化的「近黑」：文字用 --ref-ink，实心填充用 --ref-solid。
+     浅色下两者同值，深色下各自翻面 —— 深色里实心钮是浅底深字，文字是浅字。 */
+  --ref-ink: #1c1c1c;
+  --ref-solid: #1c1c1c;
+  --ref-on-solid: #ffffff;
+  --ref-surface-strong: #ffffff;
+  --ref-hover: rgba(28, 28, 28, 0.06);
+  --ref-hover-strong: rgba(28, 28, 28, 0.09);
+  --ref-border: rgba(28, 28, 28, 0.12);
+  --ref-border-strong: rgba(28, 28, 28, 0.22);
   --ref-shadow-composer: 0 2px 8px -1px rgb(0 0 0 / 0.05), 0 1px 2px rgb(0 0 0 / 0.03),
     0 0 0 1px rgb(28 28 28 / 0.04);
   --ref-shadow-popover: 0 10px 24px -4px rgb(28 28 28 / 0.11), 0 4px 8px -4px rgb(28 28 28 / 0.08);
@@ -52,12 +62,12 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) {
   /* 旧层的 token 也接到参考值上，避免两套色板同屏 */
   --bg0: var(--ref-app);
   --bg1: var(--ref-panel);
-  --ink: #1c1c1c;
+  --ink: var(--ref-ink);
   --muted: var(--ref-ink-2);
   --line: var(--ref-edge);
-  --fill: rgba(28, 28, 28, 0.06);
-  --accent-soft: rgba(28, 28, 28, 0.06);
-  --surface: #ffffff;
+  --fill: var(--ref-hover);
+  --accent-soft: var(--ref-hover);
+  --surface: var(--ref-surface-strong);
   --content-max: var(--ref-column);
   --composer-max: var(--ref-column);
 
@@ -66,7 +76,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) {
   -webkit-font-smoothing: antialiased;
   letter-spacing: 0;
   background: var(--ref-frame) !important;
-  color: #1c1c1c;
+  color: var(--ref-ink);
   display: grid !important;
   grid-template-columns: var(--ref-rail-w) var(--ref-sidebar-w) minmax(0, 1fr) !important;
   grid-template-rows: 36px minmax(0, 1fr) !important;
@@ -126,7 +136,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-topbar .v16-fr
   display: flex;
   align-items: center;
   min-width: 0;
-  color: #1c1c1c;
+  color: var(--ref-ink);
   font-size: 13px;
   font-weight: 600;
   line-height: 16px;
@@ -151,7 +161,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-topbar .v16-cr
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-topbar .v16-crumb-ctx {
   overflow: hidden;
   max-width: 340px;
-  color: #1c1c1c;
+  color: var(--ref-ink);
   font-weight: 500;
   text-overflow: ellipsis;
 }
@@ -179,7 +189,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-topbar .v16-mo
 }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-topbar .v16-model-chip:hover {
   background: var(--ref-raised) !important;
-  color: #1c1c1c !important;
+  color: var(--ref-ink) !important;
 }
 /* 旧壳残留：第二行、假的地点文字、重开条都不要 */
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-topbar :is(.v16-tb-rail, .v16-tb-object, .v16-tb-main, .v16-ws) {
@@ -222,8 +232,8 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #app-rail .app-rail
   min-width: 24px !important;
   margin: 0 0 10px !important;
   border-radius: 7px !important;
-  background: #1c1c1c !important;
-  color: #fff !important;
+  background: var(--ref-solid) !important;
+  color: var(--ref-on-solid) !important;
   font-size: 11px !important;
   font-weight: 700 !important;
   line-height: 1 !important;
@@ -246,11 +256,15 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #app-rail .app-rail
   width: 28px !important;
   height: 28px !important;
   min-width: 28px !important;
+  /* 旧层给的是 36 高的横排条目（min-height:36），min-height 会顶开 height，
+     所以这里必须一起钉住，否则 28 的方钮会长成 28×36 的长条。 */
+  min-height: 28px !important;
+  flex: 0 0 28px !important;
   padding: 0 !important;
   border: 0 !important;
   border-radius: 8px !important;
   background: rgba(255, 255, 255, 0.75) !important;
-  box-shadow: 0 0 0 0.5px rgba(28, 28, 28, 0.12) !important;
+  box-shadow: 0 0 0 0.5px var(--ref-border) !important;
   color: var(--ref-ink-2) !important;
   font: inherit;
 }
@@ -260,13 +274,13 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #app-rail .app-rail
 }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #app-rail .app-rail-item:hover {
   background: var(--ref-raised) !important;
-  color: #1c1c1c !important;
+  color: var(--ref-ink) !important;
 }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #app-rail .app-rail-item[aria-current="page"],
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #app-rail .app-rail-item.is-active {
-  background: #1c1c1c !important;
+  background: var(--ref-solid) !important;
   box-shadow: 0 1px 2px rgba(28, 28, 28, 0.16) !important;
-  color: var(--ref-app) !important;
+  color: var(--ref-on-solid) !important;
 }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #app-rail .app-rail-item > span:not(:empty) { display: none !important; }
 /* 设置与账户：底部两颗，无底色，直到 hover 才浮起来 */
@@ -277,7 +291,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #app-rail .rail-acc
   background: transparent !important;
   color: var(--ref-ink-2) !important;
 }
-body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-rail-settings:hover { background: var(--ref-raised) !important; color: #1c1c1c !important; }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-rail-settings:hover { background: var(--ref-raised) !important; color: var(--ref-ink) !important; }
 
 /* ── 3. 应用卡：46 之后到窗口右缘，顶部 12 圆角 + 0.5 hairline ───────────── */
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents {
@@ -359,7 +373,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents #sb-search-
   border: 0 !important;
   background: transparent !important;
   box-shadow: none !important;
-  color: #1c1c1c !important;
+  color: var(--ref-ink) !important;
   font-size: 13px !important;
   line-height: 30px !important;
 }
@@ -378,7 +392,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents #sess-new {
   box-shadow: none !important;
   color: var(--ref-ink-2) !important;
 }
-body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents #sess-new:hover { background: var(--ref-raised) !important; color: #1c1c1c !important; }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents #sess-new:hover { background: var(--ref-raised) !important; color: var(--ref-ink) !important; }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents #sess-new svg { width: 18px; height: 18px; stroke-width: 1.9; }
 
 /* 列表本体 */
@@ -417,7 +431,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents #sb-bots-ro
   line-height: 1 !important;
   opacity: 0.8;
 }
-body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents #sb-bots-rooms > summary > .sb-caret-btn:hover { opacity: 1; color: #1c1c1c !important; }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents #sb-bots-rooms > summary > .sb-caret-btn:hover { opacity: 1; color: var(--ref-ink) !important; }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents .v16-group-title,
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents #v16-group-title,
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents #v16-bot-group-title {
@@ -504,7 +518,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents .sess-main 
   flex: 1 1 auto;
 }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents .sess-main .name {
-  color: #1c1c1c !important;
+  color: var(--ref-ink) !important;
   font-size: 13.5px !important;
   font-weight: 500 !important;
   line-height: 18px !important;
@@ -583,7 +597,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-chat-head #bot
   border: 0 !important;
   background: transparent !important;
   box-shadow: none !important;
-  color: #1c1c1c !important;
+  color: var(--ref-ink) !important;
   font-size: 15px !important;
   font-weight: 600 !important;
   line-height: 20px !important;
@@ -596,10 +610,14 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-chat-head #bot
   border-radius: 8px !important;
   font-size: 11px !important;
 }
+/* 群头像：DM 不显示，群聊里是 32 的 2×2。这一段之前被写坏过一次 ——
+   grid-template-columns 那几行掉在块外，浏览器当垃圾丢弃，结果头像只剩
+   28 宽、四格宽度算成 0，整块是空的。规则必须整段在一个选择器里。 */
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-chat-head #v16-room-avatar { display: none !important; }
-body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-chat-head #v16-room-avatar { grid-template-rows: 1fr 1fr; }
-body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-chat-head:has(#v16-room-title:not([hidden])) #v16-room-avatar { display: grid !important; }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-chat-head:has(#v16-room-title:not([hidden])) #v16-room-avatar {
+  display: grid !important;
   grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
   gap: 1.5px;
   width: 32px;
   height: 32px;
@@ -618,7 +636,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-chat-head #v16
   background: var(--av, #c9c9c9);
 }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-chat-head #v16-room-title {
-  color: #1c1c1c !important;
+  color: var(--ref-ink) !important;
   font-size: 15px !important;
   font-weight: 600 !important;
   line-height: 20px !important;
@@ -668,7 +686,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-chat-head .v16
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-chat-head .v16-icbtn:hover,
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-chat-head .v16-head-icon:hover {
   background: rgba(228, 228, 228, 0.6) !important;
-  color: #1c1c1c !important;
+  color: var(--ref-ink) !important;
 }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-chat-head .v16-room-btn svg,
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-chat-head .v16-tb-collapse svg,
@@ -700,11 +718,11 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-chat-head .v16
 }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-chat-head .v16-task-pill:hover {
   background: rgba(228, 228, 228, 0.6) !important;
-  color: #1c1c1c !important;
+  color: var(--ref-ink) !important;
 }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-chat-head .v16-room-btn[aria-pressed="true"] {
   background: var(--ref-raised) !important;
-  color: #1c1c1c !important;
+  color: var(--ref-ink) !important;
 }
 
 /* ── 6. 正文：px-5 py-6 的滚动区 + 44rem 单列（.chat-column）───────────── */
@@ -827,7 +845,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .v16-rs-avatar
 }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg-grok-name,
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .rs-name {
-  color: #1c1c1c !important;
+  color: var(--ref-ink) !important;
   font-size: 12.5px !important;
   font-weight: 600 !important;
   line-height: 18px !important;
@@ -852,7 +870,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.assistant
   border: 0 !important;
   border-radius: 18px !important;
   background: var(--ref-card) !important;
-  color: #1c1c1c !important;
+  color: var(--ref-ink) !important;
   font-size: 14.5px !important;
   line-height: 1.625 !important;
   overflow-wrap: anywhere;
@@ -863,7 +881,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.assistant
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.assistant > .body.bb-md p:last-child { margin-bottom: 0; }
 
 /* 长报告折叠：结论摘录与「展开全文」跟随 14.5 字阶 */
-body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .room-long-lead { color: #1c1c1c !important; }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .room-long-lead { color: var(--ref-ink) !important; }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .room-long-more,
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .room-expand-btn {
   align-self: flex-start;
@@ -874,21 +892,21 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .room-expand-b
   padding: 0 10px !important;
   border: 0 !important;
   border-radius: 999px !important;
-  background: rgba(28, 28, 28, 0.05) !important;
+  background: var(--ref-hover) !important;
   color: var(--ref-ink-2) !important;
   font-size: 12px !important;
   font-weight: 500 !important;
 }
-body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .room-long-more:hover { background: rgba(28, 28, 28, 0.09) !important; color: #1c1c1c !important; }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .room-long-more:hover { background: var(--ref-hover-strong) !important; color: var(--ref-ink) !important; }
 
 /* 附录卡（汇报 / 待拍板）：白卡 + 0.5 ring，圆角 16，不抢正文 */
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .room-run-card,
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .rr-artifact-card,
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .room-confirm,
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .rr-sec {
-  border: 0.5px solid rgba(28, 28, 28, 0.12) !important;
+  border: 0.5px solid var(--ref-border) !important;
   border-radius: 16px !important;
-  background: #fff !important;
+  background: var(--ref-surface-strong) !important;
   box-shadow: 0 2px 8px -1px rgb(0 0 0 / 0.05) !important;
 }
 
@@ -903,7 +921,9 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer {
   align-self: center !important;
   height: 56px !important;
   min-height: 0 !important;
-  width: 100% !important;
+  /* 100% 在抽屉打开（正文只剩 646）时会顶到两头，和参考 px-5 的留白不符；
+     减 40 让窄列也保持左右各 20 的呼吸位，宽列仍被 44rem 卡住。 */
+  width: calc(100% - 40px) !important;
   display: flex !important;
   flex-direction: column !important;
   align-items: stretch !important;
@@ -922,7 +942,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer {
 }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer:hover,
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer:focus-within {
-  border-color: rgba(28, 28, 28, 0.22) !important;
+  border-color: var(--ref-border-strong) !important;
 }
 /* 卡面已经是 #composer 自己，包装节点只剩透明外壳；用 contents 让 .row
    直接成为 composer 的 flex 子项，避免它自带的偏移/间距顶出一行空白。 */
@@ -956,7 +976,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer #text {
   border: 0 !important;
   background: transparent !important;
   box-shadow: none !important;
-  color: #1c1c1c !important;
+  color: var(--ref-ink) !important;
   font-family: var(--font-ui) !important;
   font-size: 14.5px !important;
   line-height: 20px !important;
@@ -985,26 +1005,26 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer #attach-b
   bottom: 4px !important;
   top: auto !important;
 }
-body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer #attach-btn:hover { background: rgba(28, 28, 28, 0.09) !important; color: #1c1c1c !important; }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer #attach-btn:hover { background: var(--ref-hover-strong) !important; color: var(--ref-ink) !important; }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer #attach-btn svg { width: 16px !important; height: 16px !important; }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer #send {
   right: 4px !important;
   left: auto !important;
   bottom: 4px !important;
   top: auto !important;
-  background: rgba(28, 28, 28, 0.08) !important;
+  background: var(--ref-hover-strong) !important;
   color: var(--ref-ink-3) !important;
 }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer #send:not(:disabled) {
-  background: #1c1c1c !important;
-  color: var(--ref-app) !important;
+  background: var(--ref-solid) !important;
+  color: var(--ref-on-solid) !important;
 }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer #send svg { width: 15px !important; height: 15px !important; stroke-width: 2.2; }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer #to-bottom {
   right: 40px !important;
   left: auto !important;
   bottom: 8px !important;
-  background: rgba(28, 28, 28, 0.06) !important;
+  background: var(--ref-hover) !important;
 }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer #to-bottom[hidden] { display: none !important; }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer :is(#voice-btn, #shot-btn, #turn-cancel, #to-bottom, #attach-btn, #send)[hidden] { display: none !important; }
@@ -1087,7 +1107,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #room-rail :is(.ri-
   background: var(--ref-app) !important;
 }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #room-rail #ri-title {
-  color: #1c1c1c !important;
+  color: var(--ref-ink) !important;
   font-size: 13.5px !important;
   font-weight: 600 !important;
   line-height: 18px !important;
@@ -1105,7 +1125,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #room-rail .ri-tab 
 }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #room-rail .ri-tab[aria-selected="true"] {
   background: var(--ref-raised) !important;
-  color: #1c1c1c !important;
+  color: var(--ref-ink) !important;
 }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #room-rail .ri-body,
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #room-rail .ri-panel { padding: 12px 16px 20px !important; }
@@ -1117,7 +1137,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #room-rail .ri-sub 
 }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #room-rail .ri-member-name,
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #room-rail .ri-row-name {
-  color: #1c1c1c !important;
+  color: var(--ref-ink) !important;
   font-size: 13px !important;
   font-weight: 500 !important;
 }
@@ -1147,7 +1167,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y)[data-sidebar="colla
   height: 28px !important;
   border-radius: 8px !important;
   background: rgba(255, 255, 255, 0.75) !important;
-  box-shadow: 0 0 0 0.5px rgba(28, 28, 28, 0.12) !important;
+  box-shadow: 0 0 0 0.5px var(--ref-border) !important;
   color: var(--ref-ink-2) !important;
   z-index: 41;
 }
@@ -1172,36 +1192,280 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).cmd-view #v16-chat-
 
 /* ── 11. 弹层：参考的 popover 材质（白底 + 0.5 边 + 大阴影）──────────────── */
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) :is(#mention-pop, .v16-menu, #rail-more-popup, .bb-menu) {
-  background: #fff !important;
-  border: 0.5px solid rgba(28, 28, 28, 0.12) !important;
+  background: var(--ref-surface-strong) !important;
+  border: 0.5px solid var(--ref-border) !important;
   border-radius: 12px !important;
   box-shadow: var(--ref-shadow-popover) !important;
 }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #mention-pop .mention-item {
   border-radius: 8px !important;
   padding: 7px 8px !important;
-  color: #1c1c1c;
+  color: var(--ref-ink);
   font-size: 13px !important;
 }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #mention-pop .mention-item.active,
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #mention-pop .mention-item:hover { background: var(--ref-menu-hover) !important; }
 
-/* 深色模式沿用同一骨架：只换底与墨色，几何不变 */
+/* 深色模式沿用同一骨架：只换底与墨色，几何不变。参考工程只给了浅色，
+   深色值按同一套语义推导：底 #161616 / 面板 #121212 / 卡 #232323，
+   文字 #f2f2f2，实心钮翻面成浅底深字（和发送键、地点栏 active 一致）。 */
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).force-dark {
-  --ref-frame: #131313;
-  --ref-app: #171717;
-  --ref-panel: #131313;
+  --ref-frame: #101010;
+  --ref-app: #161616;
+  --ref-panel: #121212;
   --ref-raised: #262626;
+  --ref-raised-hover: #2f2f2f;
   --ref-card: #232323;
   --ref-inset: #1f1f1f;
-  --ref-edge: rgba(255, 255, 255, 0.11);
+  --ref-control: #2a2a2a;
+  --ref-hairline: rgba(255, 255, 255, 0.26);
+  --ref-edge: rgba(255, 255, 255, 0.1);
+  --ref-ink: #f2f2f2;
   --ref-ink-2: rgba(255, 255, 255, 0.66);
-  --ref-ink-3: rgba(255, 255, 255, 0.52);
+  --ref-ink-3: rgba(255, 255, 255, 0.5);
+  --ref-solid: #f2f2f2;
+  --ref-on-solid: #131313;
+  --ref-surface-strong: #242424;
   --ref-composer: #1e1e1e;
-  color: #f2f2f2;
+  --ref-hover: rgba(255, 255, 255, 0.06);
+  --ref-hover-strong: rgba(255, 255, 255, 0.11);
+  --ref-border: rgba(255, 255, 255, 0.12);
+  --ref-border-strong: rgba(255, 255, 255, 0.26);
+  --ref-menu-hover: rgba(255, 255, 255, 0.07);
+  --ref-accent: #5ea3f5;
+  /* 用户泡在深色下翻面：浅底深字，否则和 Bot 泡只差一档灰，分不出谁说的 */
+  --ref-user-bubble: #f2f2f2;
+  --ref-user-ink: #141414;
+  --ref-shadow-composer: 0 2px 8px -1px rgb(0 0 0 / 0.5), 0 1px 2px rgb(0 0 0 / 0.4),
+    0 0 0 1px rgb(255 255 255 / 0.05);
+  --ref-shadow-popover: 0 10px 24px -4px rgb(0 0 0 / 0.62), 0 0 0 1px rgb(255 255 255 / 0.07);
+
+  /* 旧层 token 一起翻面：设置弹层、抽屉、模态、菜单吃的是这一套 */
+  --bg0: var(--ref-app);
+  --bg1: var(--ref-panel);
+  --side: var(--ref-panel);
+  --ink: var(--ref-ink);
+  --text: var(--ref-ink);
+  --muted: var(--ref-ink-2);
+  --line: var(--ref-edge);
+  --fill: var(--ref-hover);
+  --surface: var(--ref-surface-strong);
+  --input-bg: var(--ref-composer);
+  --accent-soft: rgba(255, 255, 255, 0.08);
+  --code-bg: #262626;
+
+  color: var(--ref-ink);
 }
-body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).force-dark #v16-topbar .v16-frame-brand,
-body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).force-dark #v16-chat-head :is(#bot-pill, #v16-room-title),
-body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).force-dark #agents .sess-main .name,
-body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).force-dark #log .msg-grok-name,
-body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).force-dark #log .msg.assistant > .body { color: #f2f2f2 !important; }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).force-dark ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.16); }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).force-dark ::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.28); }
+/* 卡片/气泡：白卡在深色下用 #242424，阴影换成黑投影 + 一圈内描边 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).force-dark #log .room-run-card,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).force-dark #log .rr-artifact-card,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).force-dark #log .room-confirm,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).force-dark #log .rr-sec {
+  background: var(--ref-surface-strong) !important;
+  box-shadow: 0 2px 8px -1px rgb(0 0 0 / 0.5) !important;
+}
+/* 2×2 群头像的底：浅色 #e4e4e4，深色要压到 #2a2a2a 才不会亮成一块 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).force-dark #agents .sess-avatar.v16-room-mosaic { background: #2a2a2a !important; }
+/* 正文里的引用/行内代码底 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).force-dark #log .bb-md code:not(pre code) { background: rgba(255, 255, 255, 0.08) !important; color: var(--ref-ink) !important; }
+/* 日期分隔线与「今天」标签在深色下再降一档，别抢气泡 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).force-dark #log :is(.msg-day-sep, .msg-day) { color: rgba(255, 255, 255, 0.45) !important; }
+/* 欢迎卡（首屏起手建议）在旧层里是写死 #fff 的白卡；文字吃 token 后深色下会
+   白底白字。这里按同一套卡材质补深色面，几何不动。规律：旧层写死颜色的地方，
+   深色一律用 !important 盖回来（旧选择器带 :has()，权重比我们高）。 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).force-dark #welcome #welcome-card {
+  background: var(--ref-surface-strong) !important;
+  border-color: var(--ref-border) !important;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.45) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).force-dark #welcome #welcome-starters.wc-options {
+  border-top-color: var(--ref-border) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).force-dark #welcome .wc-options .ws-btn {
+  background: transparent !important;
+  border-bottom-color: var(--ref-border) !important;
+  color: var(--ref-ink) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).force-dark #welcome .wc-options .ws-btn:hover {
+  background: var(--ref-hover) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).force-dark #welcome .wc-key {
+  background: var(--ref-inset) !important;
+  color: var(--ref-ink-2) !important;
+}
+/* 欢迎区里另外两处写死浅色：问候 pill 与「输入你自己的回答」行 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).force-dark #welcome .w-greeting {
+  background: var(--ref-inset) !important;
+  border-color: var(--ref-border) !important;
+  color: var(--ref-ink) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).force-dark #welcome .wc-own {
+  background: var(--ref-surface-strong) !important;
+  border-top: 0.5px solid var(--ref-border) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).force-dark #welcome #welcome-own::placeholder {
+  color: var(--ref-ink-3) !important;
+}
+/* 地点栏 active 是浅底深字，里面的 svg 还挂着旧层的 --muted 白，得一起压回来 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).force-dark #app-rail .app-rail-item[aria-current="page"] svg,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).force-dark #app-rail .app-rail-item.is-active svg,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).force-dark #app-rail .app-rail-item[aria-current="page"],
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).force-dark #app-rail .app-rail-item.is-active {
+  color: var(--ref-on-solid) !important;
+}
+/* 地点栏未选中的钮：参考浅色是「半透明白 + 0.5 ring」，深色得换成 #262626，
+   否则一排 28px 的白方块在 #101010 上会跳出来。侧栏底部的 fn-item 同理，
+   旧层给的 #7c7c7c 在深色里对比不足。 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).force-dark #app-rail .app-rail-item:not([aria-current="page"]):not(.is-active) {
+  background: var(--ref-raised) !important;
+  box-shadow: 0 0 0 0.5px var(--ref-border) !important;
+  color: var(--ref-ink-2) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).force-dark #app-rail .app-rail-item:not([aria-current="page"]):not(.is-active):hover {
+  background: var(--ref-raised-hover) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).force-dark #sidebar .fn-item,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).force-dark #sidebar .fn-item svg {
+  color: var(--ref-ink-2) !important;
+}
+
+/* ── 10b. 指挥台的底部任务条要对上同一条 44rem 中轴 ─────────────────────────
+   旧层是按「320 侧栏 + --surface-frame」算的 padding-left，在 46+268 的新壳上
+   会整体左偏 73px（1280 下实测输入条 369..1143，卡片 442..1146）。这里改成
+   相对地点栏 + 会话栏定位，卡片宽度直接取 44rem，和上面的面板同轴。 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).cmd-view #cmd-dock {
+  left: calc(var(--ref-rail-w) + var(--ref-sidebar-w)) !important;
+  right: 0 !important;
+  padding: 0 20px 10px !important;
+  justify-content: center !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).cmd-view.sidebar-collapsed #cmd-dock,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).cmd-view[data-sidebar="collapsed"] #cmd-dock {
+  left: var(--ref-rail-w) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).cmd-view #cmd-dock .cmd-dock-card {
+  width: 100% !important;
+  max-width: var(--ref-column) !important;
+  margin: 0 auto !important;
+  height: 56px !important;
+  border-radius: 22px !important;
+  padding: 0 6px 0 16px !important;
+  background: var(--ref-composer) !important;
+  border: 0.5px solid var(--ref-border) !important;
+  box-shadow: var(--ref-shadow-composer) !important;
+}
+
+/* ── 10c. 指挥台的卡片语言：和聊天同一套字阶与材质 ─────────────────────────
+   参考工程没有指挥台，能对的是这一层自己的口径：卡 18 圆角 + 0.5 hairline，
+   标题 15/600、次要 12.5、行文 13.5、数字 tabular；按钮只有两种（实心 ink /
+   描边 ghost），高度都 28。旧层的 10px kicker、17px 卡标题、16px 计数在这个
+   尺度里都偏大一档，这里统一收掉。 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).cmd-view :is(.cmd-overview, .cmd-work, .cmd-duty-card, .cmd-side-card) {
+  background: var(--ref-surface-strong) !important;
+  border: 0.5px solid var(--ref-border) !important;
+  border-radius: 18px !important;
+  box-shadow: 0 2px 8px -1px rgb(0 0 0 / 0.04) !important;
+}
+/* 卡标题：15/600、行高 20，和聊天头一致 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).cmd-view :is(.cmd-ov-title, .cmd-work-title, .cmd-sec-title, .cmd-duty-group-name, .cmd-empty-title) {
+  font-size: 15px !important;
+  font-weight: 600 !important;
+  line-height: 20px !important;
+  letter-spacing: -0.01em !important;
+  color: var(--ref-ink) !important;
+}
+/* 说明文字：12.5，二级墨色 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).cmd-view :is(.cmd-ov-sub, .cmd-ov-kicker, .cmd-hint, .cmd-note, .cmd-member-job, .cmd-empty-desc, .cmd-sec-count, .cmd-work-count, .cmd-tab-count) {
+  font-size: 12.5px !important;
+  line-height: 18px !important;
+  color: var(--ref-ink-2) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).cmd-view .cmd-ov-kicker {
+  font-size: 11.5px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.04em !important;
+  color: var(--ref-ink-3) !important;
+}
+/* 行与数字：13.5 行文 + tabular 计数 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).cmd-view :is(.cmd-ov-label, .cmd-tab-label, .cmd-member-name, .cmd-other-text, .cmd-fold-summary) {
+  font-size: 13.5px !important;
+  line-height: 19px !important;
+  color: var(--ref-ink) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).cmd-view :is(.cmd-ov-value, .cmd-works-count) {
+  font-size: 15px !important;
+  font-weight: 600 !important;
+  font-variant-numeric: tabular-nums !important;
+  color: var(--ref-ink) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).cmd-view :is(.cmd-tab-count, .cmd-sec-count, .cmd-work-count) {
+  font-variant-numeric: tabular-nums !important;
+}
+/* 两种按钮：ghost 描边、primary 实心 ink，高度都是 28 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).cmd-view :is(.cmd-ov-ghost, .cmd-ov-icon, .cmd-link-btn, .cmd-empty-cta) {
+  height: 28px !important;
+  min-height: 28px !important;
+  padding: 0 10px !important;
+  /* hairline 在白卡上几乎看不见，ghost 按钮的边要再实一档才像个按钮 */
+  border: 0.5px solid var(--ref-border-strong) !important;
+  border-radius: 8px !important;
+  background: transparent !important;
+  color: var(--ref-ink) !important;
+  font-size: 12.5px !important;
+  font-weight: 500 !important;
+  line-height: 1 !important;
+  box-shadow: none !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).cmd-view :is(.cmd-ov-ghost, .cmd-ov-icon, .cmd-link-btn, .cmd-empty-cta):hover {
+  background: var(--ref-hover) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).cmd-view .cmd-ov-icon {
+  width: 28px !important;
+  padding: 0 !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).cmd-view .cmd-ov-chat {
+  height: 28px !important;
+  min-height: 28px !important;
+  padding: 0 12px !important;
+  border: 0 !important;
+  border-radius: 8px !important;
+  background: var(--ref-solid) !important;
+  color: var(--ref-on-solid) !important;
+  font-size: 12.5px !important;
+  font-weight: 600 !important;
+  line-height: 1 !important;
+  box-shadow: none !important;
+}
+/* 指标行与分组线：0.5 hairline，行高 44，数字右对齐 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).cmd-view .cmd-ov-metrics > * {
+  min-height: 44px;
+  border-top: 0.5px solid var(--ref-border) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).cmd-view .cmd-ov-metrics > *:first-child {
+  border-top: 0 !important;
+}
+
+/* 「另有 N 件事在别的群等你拍板」不是告警，是导航提示：旧层给的红底红边在
+   44rem 的安静版面里像一条报警。改成和指标行同样的 0.5 hairline 行。 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).cmd-view .cmd-other-row {
+  background: transparent !important;
+  border: 0.5px solid var(--ref-border) !important;
+  border-radius: 10px !important;
+  color: var(--ref-ink-2) !important;
+  font-size: 13px !important;
+  min-height: 40px !important;
+  padding: 0 12px !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).cmd-view .cmd-other-row .cmd-link-btn {
+  height: 22px !important;
+  min-height: 22px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  color: var(--ref-ink) !important;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  font-size: 13px !important;
+}
