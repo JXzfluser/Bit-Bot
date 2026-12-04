@@ -10552,6 +10552,11 @@ function createHostFfi(repoRoot, opts = {}) {
     if (partial.room_id != null && String(partial.room_id) !== "") {
       next.room_id = String(partial.room_id);
     }
+    // 没有群的任务挂在某个 Bot 上（DM 里说的「每天做这件事」）。可选字段：
+    // 老行没有它，行为不变；群任务不写它（群的归属靠 room_id）。
+    if (partial.bot_id != null && String(partial.bot_id) !== "") {
+      next.bot_id = String(partial.bot_id);
+    }
     if (partial.last_fired_at != null) {
       next.last_fired_at = String(partial.last_fired_at);
     }
@@ -11022,6 +11027,56 @@ function createHostFfi(repoRoot, opts = {}) {
         data_root: path.join(DATA_ROOT, "wechat-mp"),
         hint: caps.can_draft ? "" : (caps.hint || "连接不可用"),
       };
+    }
+    /* 贴图：模板 + 文案 → png。这里不生成文案，只负责把模型给的字排进
+       固定版式 —— 每天出的图才会是同一个号的样子。 */
+    if (action === "card") {
+      return await (async () => {
+        let renderer = null;
+        try { renderer = require("./wx_card_render"); } catch (_) {
+          try { renderer = require("./shared/wx_card_render"); } catch (_e) { renderer = null; }
+        }
+        if (!renderer) {
+          return { ok: false, action, code: "card_renderer_unavailable", hint: "贴图渲染只在桌面端可用" };
+        }
+        const lines = String(args.lines || "")
+          .split(/\r?\n+/).map((x) => x.trim()).filter(Boolean).slice(0, 4);
+        const cardKind = String(args.card_kind || args.kind_card || "cover");
+        const spec = {
+          kind: cardKind,
+          theme: args.theme,
+          title: args.title,
+          lead: args.lead,
+          bullets: lines,
+          kicker: args.kicker,
+          date: args.date,
+          account: args.account,
+          page: args.page,
+          head: args.head,
+          body: args.body,
+          index: args.index,
+          total: args.total,
+        };
+        const baseDir = id
+          ? path.join(DATA_ROOT, "wechat-mp", "articles", id, "cards")
+          : path.join(DATA_ROOT, "wechat-mp", "cards");
+        const nm = String(args.name || "").trim().replace(/[^\w\u4e00-\u9fff-]+/g, "-").slice(0, 60);
+        const file = path.join(baseDir, (nm || cardKind + "-" + Date.now()) + ".png");
+        const out = await renderer.renderCardToFile(spec, file);
+        if (out && out.ok && id) {
+          /* 记进 meta.json：cover 要用它当 thumb_media_id 的来源，人也要能在
+             文章目录里看到这一篇出了哪几张图。 */
+          try {
+            const metaPath = path.join(DATA_ROOT, "wechat-mp", "articles", id, "meta.json");
+            const meta = fs.existsSync(metaPath) ? JSON.parse(fs.readFileSync(metaPath, "utf8")) : {};
+            const cards = Array.isArray(meta.cards) ? meta.cards : [];
+            if (!cards.includes(out.path)) cards.push(out.path);
+            meta.cards = cards;
+            fs.writeFileSync(metaPath, JSON.stringify(meta, null, 2));
+          } catch (_) { /* meta 写不进去不该让出图失败 */ }
+        }
+        return Object.assign({ action, article_id: id || null }, out);
+      })();
     }
     if (action === "topic_add") {
       return wrap(() => {
@@ -17408,6 +17463,130 @@ function createHostFfi(repoRoot, opts = {}) {
    *  **对外**的动作(发邮件 / 发文 / 下单)仍然走审批闸 ——
    *  机器自己干活可以,但替人对外说话仍然要人点头。
    */
+  /* 到点派活(DM 版):这条日程挂在某个 Bot 上,就由它自己跑一轮,
+     产出写进它的 DM 会话 —— 用户是在那儿跟它说话的,产出也该在那儿出现。
+     以前排程只能挂群:DM 里说「每天做这件事」,到点只备一张草稿,
+     没有任何人执行,用户看到的是「排上了,但永远没动静」。 */
+  let _dmSessionsStore = null;
+  function dmSessionsStore() {
+    if (_dmSessionsStore) return _dmSessionsStore;
+    try {
+      let mod = null;
+      try { mod = require("../desktop/sessions"); } catch (_) { mod = require("./sessions"); }
+      if (mod && typeof mod.getSessionStore === "function") {
+        _dmSessionsStore = mod.getSessionStore(REPO_ROOT, { dataRoot: DATA_ROOT });
+      }
+    } catch (_) { _dmSessionsStore = null; }
+    return _dmSessionsStore;
+  }
+
+  /* 包一层只为一件事：失败要留痕。以前派活失败只写在 tick 的 stdout 里，
+     没人看得见 —— 用户看到的是「排上了、到点没动静」。 */
+  async function dispatchRoutineToBot(info) {
+    const res = await dispatchRoutineToBotInner(info);
+    try {
+      appendJsonl(path.join(DATA_ROOT, "routines", "bot-dispatch.jsonl"), {
+        ...res,
+        routine_id: (info && info.id) || "",
+        prompt: String((info && info.prompt) || "").slice(0, 200),
+        at: new Date().toISOString(),
+      });
+    } catch (_) { /* 诊断写不进去不改变结果 */ }
+    return res;
+  }
+
+  async function dispatchRoutineToBotInner(info) {
+    const botId = String((info && info.bot_id) || "").trim();
+    const text = String((info && info.prompt) || "").trim();
+    if (!botId || !text) {
+      return { ok: false, skipped: true, error: "routine_no_bot_or_prompt" };
+    }
+    if (typeof _turnRunner !== "function") {
+      return { ok: false, bot_id: botId, error: "routine_turn_runner_missing" };
+    }
+    let botName = "";
+    try {
+      if (surface && typeof surface.loadBots === "function") {
+        const b = (surface.loadBots().bots || []).find((x) => x && x.id === botId);
+        botName = String((b && b.name) || "");
+      }
+    } catch (_) { /* 名字只用来找 DM 会话 */ }
+    const firedAt = String((info && info.fired_at) || new Date().toISOString());
+    let out = null;
+    try {
+      out = await _turnRunner(text, {
+        botId,
+        sessionId: "routine-" + botId.replace(/[^\w.-]/g, "_"),
+        channel: "",
+        // 到点这一轮常常是「搜题 → 成稿 → 渲四张图」，比一次对话长得多。
+        // 默认 120s 会把活切成 kernel_timeout，用户只看到「到点没动静」。
+        timeoutMs: Number(process.env.BITBOT_ROUTINE_TURN_TIMEOUT_MS || 600000),
+        // 到点这轮不是「用户点了允许」——审批语义不变。
+        approved: false,
+        turnId:
+          "routine-fire-" +
+          String((info && info.id) || "r").replace(/[^\w.-]/g, "_") +
+          "-" +
+          firedAt.replace(/\D/g, "").slice(0, 14),
+      });
+    } catch (e) {
+      return {
+        ok: false,
+        bot_id: botId,
+        error: "routine_bot_dispatch_failed",
+        detail: String((e && e.message) || e),
+      };
+    }
+    /* GP-168：内核嵌套短路 = 这轮没真跑。不许把空答复当成功。 */
+    const nestedSkipped = Boolean(out && out.nested_skipped);
+    const reply = String(
+      (out && out.assistant) ||
+        (((out && out.messages) || []).map((m) => (m && m.text) || "").join("\n")),
+    ).trim();
+    const ok = !!(out && out.ok !== false) && !nestedSkipped && reply !== "";
+    const errorText = ok
+      ? ""
+      : nestedSkipped
+        ? "内核嵌套短路"
+        : String((out && out.error) || "routine_bot_turn_failed");
+    let sessionId = "";
+    try {
+      const store = dmSessionsStore();
+      if (store) {
+        const title = botName ? botName + " · DM" : "DM";
+        const rows = (store.list().sessions || []);
+        let hit = rows.find((r) => String((r && r.title) || "") === title) || null;
+        if (!hit) {
+          const created = store.create(title);
+          hit = (created && created.session) || null;
+        }
+        if (hit && hit.id) {
+          sessionId = hit.id;
+          const lines = [{ role: "user", text, at: firedAt }];
+          if (reply) lines.push({ role: "assistant", text: reply });
+          else {
+            /* 没答上也要留一句 —— 到点没动静比报错更难查。 */
+            lines.push({
+              role: "assistant",
+              text:
+                "［定时任务 " + String((info && info.id) || "") + "］这一轮到点没跑完：" +
+                (errorText || "没有拿到答复") +
+                "。日程没有停，下次到点还会再跑；要我现在补跑，回一句「补跑」就行。",
+            });
+          }
+          store.appendMessages(hit.id, lines);
+        }
+      }
+    } catch (_) { /* 会话写不进去不影响这轮是否真跑过 */ }
+    return {
+      ok,
+      bot_id: botId,
+      session_id: sessionId,
+      replied: reply !== "",
+      error: ok ? "" : nestedSkipped ? "nested_skipped" : (out && out.error) || "routine_bot_turn_failed",
+    };
+  }
+
   async function dispatchRoutineToRoom(info) {
     const roomId = String((info && info.room_id) || "").trim();
     const text = String((info && info.prompt) || "").trim();
@@ -17450,6 +17629,9 @@ function createHostFfi(repoRoot, opts = {}) {
     // Optional room association (group-info panel 「定时任务」). Empty = the
     // routine is not owned by any group; nothing else about the row changes.
     const roomId = String((effectOpts && effectOpts.roomId) || "");
+    /* 这条日程挂在哪个 Bot 上。群里的排程属于群；DM 里说要每天做什么，
+       就该属于那个 Bot —— 否则到点没人有工具、也没人看得到产出。 */
+    const ownerBotId = String((effectOpts && effectOpts.botId) || "").trim();
     if (kind === "routine_schedule") {
       const parts = String(command || "").split("|");
       const parsed = nextDueFromCron(parts[1] || "@daily");
@@ -17611,6 +17793,7 @@ function createHostFfi(repoRoot, opts = {}) {
         lifecycle: "active",
         next_due: nextDue,
         room_id: roomId,
+        bot_id: roomId ? "" : ownerBotId,
         auto_execute: routineAutoExecute,
       });
       const atSched = new Date().toISOString();
@@ -17944,6 +18127,8 @@ function createHostFfi(repoRoot, opts = {}) {
         // 定时任务挂在哪个群 —— 到点要把活派进这个群(见 dispatchRoutineToRoom)。
         // 没有群的老任务没有这个字段,行为不变。
         room_id: (hit && hit.room_id) || null,
+        // 没挂群的任务挂在谁身上 —— 到点由这个 Bot 自己跑(见 dispatchRoutineToBot)。
+        bot_id: (hit && hit.bot_id) || null,
         // GP-156 可选新字段（旧读取方按缺省处理即可，不改既有形状）。
         mail_to: mailTo || null,
         queued_approval: Boolean(queuedApproval && queuedApproval.ok),
@@ -18030,6 +18215,7 @@ function createHostFfi(repoRoot, opts = {}) {
             prompt: r.prompt || "",
             // 这条任务挂在哪个群 —— 到点要把活派进这个群(见 dispatchRoutineToRoom)。
             room_id: r.room_id || "",
+            bot_id: r.bot_id || "",
             next_due: payload.next_due || null,
             // GP-108: a tick prepares drafts, it does not silently execute.
             executed: payload.executed === true,
@@ -21184,10 +21370,17 @@ brief 里通常有 3 个题，但这一轮只有 1 个发布位。这一节必�
 2 Brief：一句话事实、读者场景、单一主角度、信息缺口。
 3 稿：标题写结果不写动作；正文先给结论；至少一个可截图物（表、清单或数字对比）。
 4 审：按硬规则自查，有 blocker 就不许往下走；改一个字就重审（旧审稿作废）。
-5 排版：转成内联样式 HTML，表格与清单都要能直接粘进公众号编辑器。
+5 排版：转成内联样式 HTML，表格与清单都要能直接粘进公众号编辑器；另出一套贴图（见下）当封面与要点图。
 6 发布：先进草稿箱拿到 media_id；群发必须由你明确确认，不许自己按。
 7 跟踪：48 小时后回填阅读/分享/留言/新增关注，按阈值判定达标与否。
 8 复盘：一周一次，只写「哪一步省了时间、哪一步还在漏」，并给下一批一条约束。
+【贴图（模板渲染，不是文生图）】
+整套图一天一套，四张：cover 一张、point 两张、end 一张。只用 wechat_mp 的 card 动作，不许自己拼 HTML 或 CSS，也不许让别的工具画。
+- cover：title 写结果、跟文章标题一致；lead 一句话给结论；lines 三条以内，每条 15 字内，必须是正文查得到的事实；page 写 01。
+- point：head 一句判断，20 字内；body 两段短句，每段 60 字内，两段之间换行；index 给第几张，total 给总张数。
+- end：head 一句收口；body 一句行动建议；account 署账号名。
+- 顺序：先 new 拿到 id，再带 id 出四张；返回里的 path 原样贴到群里，不许改写成别的路径。
+- 图上的每个数字都要和正文一致；正文改了，图重出，不留旧图。
 【7 条硬规则（任一不过就是 blocker）】
 标题缺失或超 32 字；标题里有诱导词（震惊、速看、必看、惊呆、紧急通知、删前速看、史上最、全网最）；
 正文不足 600 字；前三段某段超 120 字；既没有表格也没有 4 条以上清单；文末没有 A/B 选择题；
@@ -27573,6 +27766,8 @@ brief 里通常有 3 个题，但这一轮只有 1 个发布位。这一节必�
       // 不传（DM / 无群）时行为与原来完全一致。
       const routineRes = executeRoutineEffect(kind, cmd, {
         roomId: (ffiOpts && ffiOpts.roomId) || "",
+        // 这一回合是哪个 Bot 在说话（DM 里就是它自己）。没有群时，日程归它。
+        botId: (ffiOpts && ffiOpts.botId) || "",
         // 用户在群里说的那一句。排程存的是它，不是编排 prompt —— 见
         // executeRoutineEffect 里 promptText 的注释。不传时行为不变。
         userText: (ffiOpts && ffiOpts.userText) || "",
@@ -27624,7 +27819,9 @@ brief 里通常有 3 个题，但这一轮只有 1 个发布位。这一节必�
             info = null;
           }
           if (info && info.id) {
-            const d = await dispatchRoutineToRoom(info);
+            const d = info.room_id
+              ? await dispatchRoutineToRoom(info)
+              : await dispatchRoutineToBot(info);
             routineRes.room_dispatch = d;
             try {
               const p = JSON.parse(routineRes.stdout || "{}");
@@ -27643,7 +27840,9 @@ brief 里通常有 3 个题，但这一轮只有 1 个发布位。这一节必�
           const firedRows = (tick && Array.isArray(tick.fired) ? tick.fired : []) || [];
           const dispatches = [];
           for (const f of firedRows) {
-            const d = await dispatchRoutineToRoom(f);
+            const d = f.room_id
+              ? await dispatchRoutineToRoom(f)
+              : await dispatchRoutineToBot(f);
             dispatches.push(d);
           }
           if (dispatches.length) {

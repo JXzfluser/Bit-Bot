@@ -213,6 +213,8 @@ const { getSessionStore } = require("./sessions");
 // M52b: 一轮结束把真正落盘的产物挑出来存进消息行（否则刷新就丢图片/ics/eml 卡）。
 const { collectTurnArtifacts } = require("./turn_artifacts");
 const { buildRoomContext: buildRoomContextData } = require("../shared/room_context");
+let wxCard = null;
+try { wxCard = require("../shared/wx_card"); } catch (_) { try { wxCard = require("./shared/wx_card"); } catch (_e) { wxCard = null; } }
 const { buildDiscretionPrompt, parseDiscretionReply } = require("../shared/room_discretion");
 const { createRoomRuntime, roomSafeText: sharedRoomSafeText } = require("../shared/room_runtime");
 const { dispatchRoomTurn } = require("../shared/room_dispatch");
@@ -851,6 +853,16 @@ const approvalGate = createApprovalGate();
 let liveLoopApproval = null;
 const sessions = getSessionStore(REPO_ROOT, { dataRoot: DATA_ROOT });
 const ffi = createHostFfi(REPO_ROOT, { dataRoot: DATA_ROOT, kernelBin: KERNEL_BIN });
+/* 名下的日程要真跑，就必须在这个进程里跑 —— 只有这里拿着模型凭证。
+ * 以前桌面端从没注册过 turn runner：Bot 日程到点派活会直接
+ * routine_turn_runner_missing，界面上一声不响。 */
+try {
+  if (typeof ffi.setTurnRunner === "function") {
+    ffi.setTurnRunner((text, ctx) => runner.runTurn(text, ctx));
+  }
+} catch (err) {
+  process.stderr.write(`[desktop] setTurnRunner failed: ${(err && err.message) || err}\n`);
+}
 /** Wave G stores: bots / settings / approvals / computer / rooms / usage (docs/grok-desktop-parity/ipc-contract.md §2). */
 const botAbilities = require("../shared/bot_abilities");
 const connections = require("../shared/connections");
@@ -1083,9 +1095,16 @@ const AUTOSTART_ENABLED =
   process.env.BITBOT_DESKTOP_AUTOSTART === undefined
     ? true
     : process.env.BITBOT_DESKTOP_AUTOSTART === "1";
+/* 2026-12-04：默认不再拉起 shell 排程守护。
+ *
+ * 实测：Bot 名下的日程（「每天早上 8 点出一套贴图」）到点由守护去跑，
+ * 而那个 node/bashed 进程**拿不到 App 里的模型凭证** —— 每轮都回一句
+ * 「密钥还没配置」，然后在 DM 里留一条假答复。日程看着排上了，永远不出东西。
+ * 于是：默认由 App 主进程自己扫（它就在有凭证的进程里）；需要老守护的
+ * 环境显式设 BITBOT_ROUTINE_DAEMON_AUTOSTART=1。 */
 const DAEMON_AUTOSTART =
   process.env.BITBOT_ROUTINE_DAEMON_AUTOSTART === undefined
-    ? true
+    ? false
     : process.env.BITBOT_ROUTINE_DAEMON_AUTOSTART === "1";
 
 /* GP-170 — the app itself must be a wake source.
@@ -1972,6 +1991,26 @@ ipcMain.handle("bitbot:links:open", async (_e, payload) => {
 });
 
 ipcMain.handle("bitbot:links:auditPath", async () => ({ ok: true, path: links.auditPath }));
+
+/* 公众号贴图：模板渲染成 PNG。
+ * 走离屏 BrowserWindow 而不是 node-canvas —— 中文换行、字距、字体回退都由
+ * 浏览器排版决定，和界面上看到的一致；换台机器也不会因为缺字体跑版。 */
+ipcMain.handle("bitbot:card:render", async (_e, payload) => {
+  let renderer = null;
+  try { renderer = require("../shared/wx_card_render"); } catch (_) {
+    try { renderer = require("./shared/wx_card_render"); } catch (_e) { renderer = null; }
+  }
+  if (!renderer) return { ok: false, error: "card_renderer_missing" };
+  const spec = payload && payload.spec ? payload.spec : payload || {};
+  const rawName = String((payload && payload.name) || "").trim();
+  const safe = rawName
+    ? rawName.replace(/[^\w\u4e00-\u9fff-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60)
+    : "";
+  const dir = path.join(DATA_ROOT, "wechat-mp", "cards");
+  const kind = String((spec && spec.kind) || "cover");
+  const file = path.join(dir, (safe || kind + "-" + Date.now()) + ".png");
+  return renderer.renderCardToFile(spec, file);
+});
 
 ipcMain.handle("bitbot:sessions:list", async () => sessions.list());
 

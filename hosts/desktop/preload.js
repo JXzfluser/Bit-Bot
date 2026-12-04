@@ -591,6 +591,10 @@ contextBridge.exposeInMainWorld("bitbot", {
     save: (payload) => ipcRenderer.invoke("bitbot:conn:save", payload || {}),
     test: (payload) => ipcRenderer.invoke("bitbot:conn:test", payload || {}),
   },
+  /* 公众号贴图：模板 + 文本 → PNG。spec 见 hosts/shared/wx_card.js。 */
+  cards: {
+    render: (payload) => ipcRenderer.invoke("bitbot:card:render", payload || {}),
+  },
   wx: {
     status: () => ipcRenderer.invoke("bitbot:wx:status"),
     save: (patch) => ipcRenderer.invoke("bitbot:wx:save", patch || {}),
