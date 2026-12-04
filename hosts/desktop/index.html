@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="./ui_components.css"/>
   <link rel="stylesheet" href="./fonts/fonts.css"/>
   <link rel="stylesheet" href="./ui_v16.css?v=20261202b1"/>
-  <link rel="stylesheet" href="./ui_ref_shell.css?v=202612084"/>
+  <link rel="stylesheet" href="./ui_ref_shell.css?v=202612086"/>
 </head>
 <body class="grok-ui">
   <!-- 【批次 14】域导航栏（最左一条窄栏）。
@@ -8169,6 +8169,7 @@
       return (on && on.dataset.tab) || "members";
     }
     async function openRoomRail() {
+      if (typeof closeGpPanel === "function") closeGpPanel();
       // 群资料面板只跟着当前打开的群；没有群就没有可管理的东西（面板本身
       // 也只在群聊 banner 出现时才有入口），这里静默返回而不是弹一句废话。
       if (!composerRoom || !composerRoom.id) return;
@@ -16570,6 +16571,7 @@
       if (panelValue() === "bot") setPanel("none");
     }
     async function openBotRail(botId) {
+      if (typeof closeGpPanel === "function") closeGpPanel();
       const id = String(botId || "").trim();
       if (!id) return;
       botRailId = id;
@@ -16880,6 +16882,7 @@
     async function openConvRail(sessionId) {
       const id = String(sessionId || "").trim();
       if (!id) return;
+      if (typeof closeGpPanel === "function") closeGpPanel();
       convRailId = id;
       setPanel("conv");
       botRailId = "";
@@ -16938,8 +16941,11 @@
       ownerEl.textContent = "";
       const ownerBot = String(row.title || "").replace(/ · DM$/, "");
       kvsEl.appendChild(cvRow(wavegT("cvOwner"), ownerBot || "-"));
-      kvsEl.appendChild(cvRow(wavegT("cvCreated"), row.created_at || "-"));
-      kvsEl.appendChild(cvRow(wavegT("cvUpdated"), row.updated_at || "-"));
+      /* ISO 串在 340 宽的栏里会顶到边（2026-12-04T13:12:39.499Z）；
+         按本机时区写成「2026-12-04 21:12」。 */
+      const niceTime = (v) => (typeof roomTime === "function" ? roomTime(v) : (v || ""));
+      kvsEl.appendChild(cvRow(wavegT("cvCreated"), niceTime(row.created_at) || "-"));
+      kvsEl.appendChild(cvRow(wavegT("cvUpdated"), niceTime(row.updated_at) || "-"));
       kvsEl.appendChild(cvRow(
         wavegT("cvMessages"),
         String(msgs.length) + "（" + wavegT("cvUserMsgs") + " " + userMsgs + " / " + wavegT("cvBotMsgs") + " " + botMsgs + "）",
@@ -19424,7 +19430,25 @@
         box.appendChild(empty);
         return;
       }
+      /* 同一个排程每跑一次就落一条待审，跑过几天就会攒出十几张一模一样的
+         「已过期 · 发送邮件 · 发给同一个地址」卡片 —— 面板被这些死行淹掉，
+         真正待处理的反而看不到。过期且内容完全相同的合并成一行，动作作用于
+         整组；待处理的一条都不合并（每条都是要真的执行的那一次）。 */
+      const expiredGroups = new Map();
+      const renderItems = [];
       for (const it of items) {
+        if (it.status !== "expired") { renderItems.push({ one: it }); continue; }
+        const key = [it.source || "", it.kind || "", it.command || "", it.routine_gone === true ? "1" : ""].join("\u0001");
+        const g = expiredGroups.get(key);
+        if (g) { g.items.push(it); } else {
+          const group = { items: [it] };
+          expiredGroups.set(key, group);
+          renderItems.push({ group });
+        }
+      }
+      for (const entry of renderItems) {
+        const it = entry.one || entry.group.items[0];
+        const groupItems = entry.group ? entry.group.items : [it];
         const row = document.createElement("div");
         row.className = "q-item" + (it.status === "expired" ? " q-expired" : "");
         // GP-162：来源任务被删掉了，这一行仍然有效（批准了仍会发出这一封），
@@ -19439,7 +19463,8 @@
         info.textContent =
           (it.routine_gone === true ? t("apOwnerGone") + " · " : "") +
           (it.status === "expired" ? t("apExpiredTag") + " · " : "") +
-          approvalSourceLabel(it.source) + " · " + kindLab + (sum ? " · " + sum : "");
+          approvalSourceLabel(it.source) + " · " + kindLab + (sum ? " · " + sum : "") +
+          (groupItems.length > 1 ? " · 共 " + groupItems.length + " 条" : "");
         if (devModeOn()) info.title = String(it.kind || "") + " · " + String(it.command || "");
         row.appendChild(info);
         if (it.status !== "expired") {
@@ -19475,9 +19500,13 @@
         });
         row.appendChild(bAlways);
         const bDeny = document.createElement("button");
-        bDeny.textContent = t("deny");
+        bDeny.textContent = groupItems.length > 1 ? t("deny") + "（" + groupItems.length + "）" : t("deny");
         bDeny.addEventListener("click", async () => {
-          const r = await window.bitbot.approvals.decide(it.id, "deny");
+          let r = null;
+          for (const g of groupItems) {
+            const one = await window.bitbot.approvals.decide(g.id, "deny");
+            if (!r) r = one;
+          }
           info.textContent = (r && r.ok ? t("apDeniedTag") + " " : t("apDenyFailTag") + " ") + info.textContent;
           refreshApprovalQueue();
           refreshPendingBar();
@@ -25381,6 +25410,9 @@
       const roomBtn = document.querySelector("#v16-chat-head .v16-room-btn");
       if (document.body.classList.contains("room-open") && roomBtn) roomBtn.click();
       if (tab !== "computer" && computerRailOpen()) toggleComputerRail(false);
+      /* 右侧只有一个位置：这块 320 的停靠面板和右侧栏（会话详情 / Bot / 电脑）
+         不能同时开 —— 同开时面板正好压在栏上，两边各露半截。 */
+      if (tab !== "computer" && panelValue() !== "none") setPanel("none");
       panel.style.display = "block";
       /* 让出正文列的 320 由 CSS 认这个属性；聊天头靠它自己跨过留白。 */
       document.body.dataset.gp = "open";

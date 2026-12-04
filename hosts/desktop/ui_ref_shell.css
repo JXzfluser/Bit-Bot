@@ -81,8 +81,17 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) {
   background: var(--ref-frame) !important;
   color: var(--ref-ink);
   display: grid !important;
-  grid-template-columns: var(--ref-rail-w) var(--ref-sidebar-w) minmax(0, 1fr) !important;
-  grid-template-rows: minmax(0, 1fr) !important;
+  /* 这一层只换材质与字号，**不改几何契约**：列/行/区必须与 ui_components
+     的单一真源一字不差。以前这里写成三列 + 单行，而 body 仍带四列三行的
+     areas，结果第四条轨道变成隐式 auto —— 抽屉内容（对话详情）把右列撑到
+     950px，正文被压成 179px，还挤出一列竖向排版的审批条。 */
+  grid-template-columns:
+    var(--ref-rail-w) var(--ref-sidebar-w) minmax(0, 1fr) var(--panel-w) !important;
+  grid-template-rows: var(--header-h) minmax(0, 1fr) auto !important;
+  grid-template-areas:
+    "appbar agents header   header"
+    "appbar agents main     rail"
+    "appbar agents composer rail" !important;
   height: 100vh;
   overflow: hidden;
 }
@@ -123,7 +132,9 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-topbar { displ
    选中是 ink 底 + app 色图标；设置沉底。 */
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #app-rail {
   grid-column: 1;
-  grid-row: 1;
+  /* 地点栏与侧栏从窗口顶通到底：模板是「顶栏 / 正文 / 输入」三行，
+     写死 grid-row:1 就只剩 56px 高。 */
+  grid-row: 1 / -1;
   position: static !important;
   inset: auto !important;
   align-self: stretch !important;
@@ -227,7 +238,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-rail-settings.
 /* ── 3. 应用卡：46 之后到窗口右缘，顶部 12 圆角 + 0.5 hairline ───────────── */
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents {
   grid-column: 2;
-  grid-row: 1;
+  grid-row: 1 / -1;
   position: relative !important;
   display: flex !important;
   flex-direction: column !important;
@@ -245,8 +256,10 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents {
   overflow: hidden !important;
 }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main {
+  /* 聊天头、消息流、输入框都在 #main 里面，它吃掉整列三行（header 区在
+     grok-ui 里恒空，body 上那个 header 是 display:none）。 */
   grid-column: 3;
-  grid-row: 1;
+  grid-row: 1 / -1;
   position: relative !important;
   display: flex !important;
   flex-direction: column !important;
@@ -1183,7 +1196,8 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y)[data-panel="room"] 
 
 /* ── 9. 收起态：只留 46 地点栏，正文从 46 起 ─────────────────────────────── */
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y)[data-sidebar="collapsed"] {
-  grid-template-columns: var(--ref-rail-w) 0 minmax(0, 1fr) !important;
+  grid-template-columns:
+    var(--ref-rail-w) 0 minmax(0, 1fr) var(--panel-w) !important;
 }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y)[data-sidebar="collapsed"] #agents { display: none !important; }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y)[data-sidebar="collapsed"] #main {
