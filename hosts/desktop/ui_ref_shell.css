@@ -2662,3 +2662,26 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer.is-menu-o
   text-underline-offset: 2px;
 }
 .caw-link:hover { color: var(--ink); }
+/* 快照展开后只是四个数字，不加边框不加卡片：它不是仪表盘。 */
+.caw-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px 14px;
+  margin-top: 10px;
+}
+.caw-metric-v {
+  font-size: 15px;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.caw-metric-l {
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.caw-metric-h {
+  margin-top: 1px;
+  font-size: 11px;
+  color: var(--faint, #a8a5a0);
+}

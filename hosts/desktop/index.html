@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="./ui_components.css"/>
   <link rel="stylesheet" href="./fonts/fonts.css"/>
   <link rel="stylesheet" href="./ui_v16.css?v=20261202b1"/>
-  <link rel="stylesheet" href="./ui_ref_shell.css?v=202612081"/>
+  <link rel="stylesheet" href="./ui_ref_shell.css?v=202612084"/>
 </head>
 <body class="grok-ui">
   <!-- 【批次 14】域导航栏（最左一条窄栏）。
@@ -1049,7 +1049,6 @@
             <input id="ca-search" type="text" data-i18n-ph="caSearchPh" placeholder="搜索应用" class="ca-search-input" />
           </label>
         </div>
-        <div id="ca-wechat" class="ca-wechat" hidden></div>
         <!-- 分类：只渲染「有内容」的。旧版 13 个 chip 里 11 个点开是空列表。 -->
         <div id="ca-cats" class="ca-cats">
           <button type="button" class="ca-chip active" data-cat="all" data-i18n="caCatAll">全部</button>
@@ -17754,6 +17753,7 @@
     }
 
     function caAppRow(plugin) {
+      if (plugin && plugin.__conn) return caConnRow(caWxConn());
       const outer = document.createElement("div");
       outer.className = "ca-app" + (plugin.installed ? " is-installed" : "");
       outer.dataset.pluginId = plugin.id || "";
@@ -17989,8 +17989,9 @@
 
     function renderConnectApps() {
       const box = document.getElementById("ca-sections");
-      renderWechatCard();
       if (!box) return;
+      /* 连接状态是异步读的：先渲染已有的，读完再回来重画一次。 */
+      if (caConn === null) loadCaConn();
       const scroller = document.querySelector("#connect-apps-modal .ca-scroll");
       const keepY = scroller ? scroller.scrollTop : 0;
       box.textContent = "";
@@ -18006,6 +18007,13 @@
         if (!key || seen.has(key)) continue;
         seen.add(key);
         list.push(p);
+      }
+      /* 公众号跟其它应用一样，占网格里的一个格子：左边图标+名字，右边状态，
+         点开才出「账号授权」面板。它不是特例，也不该单独占一整行。 */
+      if (caConn !== null && inCat({ id: "wechat_mp", display_name: "微信公众号", mcp_namespace: "wechat_mp" })) {
+        const q = String(((document.getElementById("ca-search") || {}).value) || "").trim().toLowerCase();
+        const hit = !q || ["微信公众号", "公众号", "微信", "wechat"].some((k) => k.includes(q) || q.includes(k));
+        if (hit) list.unshift({ id: "connection:wechat_mp", __conn: true, installed: true });
       }
       if (!list.length) {
         const empty = document.createElement("div");
@@ -18081,7 +18089,7 @@
       } catch (_) {
         caConn = [];
       }
-      renderWechatCard();
+      renderConnectApps();
     }
     function caWxConn() {
       return (caConn || []).find((c) => c && c.id === "wechat_mp") || null;
@@ -18100,75 +18108,39 @@
       }
       return wrap;
     }
-    function renderWechatCard() {
-      const host = document.getElementById("ca-wechat");
-      if (!host) return;
-      if (caConn === null) {
-        loadCaConn();
-        return;
-      }
-      const qEl = document.getElementById("ca-search");
-      const query = String((qEl && qEl.value) || "").trim().toLowerCase();
-      const queryHitsWechat = !query || ["微信公众号", "公众号", "微信"].some((k) => k.includes(query) || query.includes(k));
-      const data = caWechatData;
-      if (!queryHitsWechat || caActiveCat !== "all") {
-        host.hidden = true;
-        host.textContent = "";
-        return;
-      }
-      const conn = caWxConn();
+    /* 公众号的展开面板：跟 GitHub 卡里的「账号授权」是同一个模子——
+       一句人话状态 + 凭证 + 动作，不在外面另造一套视觉。 */
+    function caWechatPanel(conn) {
       const cfg = (conn && conn.config) || {};
-      const connected = Boolean(conn && conn.connected);
-      host.hidden = false;
-      host.textContent = "";
-
-      /* 一张卡只回答三件事：是什么、通没通、下一步点哪。
-         凭证表单和数据都收起来 —— 默认铺满等于让用户在噪声里找按钮。 */
-      const card = document.createElement("div");
-      card.className = "caw-card";
+      const box = document.createElement("div");
+      box.className = "ca-gh ca-gh-auth";
 
       const head = document.createElement("div");
-      head.className = "caw-head";
-      const icon = document.createElement("span");
-      icon.className = "caw-icon";
-      icon.textContent = "公";
-      const copy = document.createElement("div");
-      copy.className = "caw-copy";
-      const titleRow = document.createElement("div");
-      titleRow.className = "caw-title-row";
-      const title = document.createElement("span");
-      title.className = "caw-title";
-      title.textContent = "微信公众号";
-      const state = document.createElement("span");
-      state.className = "caw-state" + (connected ? (cfg.dry_run ? " is-dry" : " is-live") : "");
-      const dot = document.createElement("i");
-      dot.className = "caw-dot";
-      const stateText = document.createElement("span");
-      stateText.textContent = connected ? (cfg.dry_run ? "干跑" : "已连接") : "未连接";
-      state.append(dot, stateText);
-      titleRow.append(title, state);
-      const sub = document.createElement("div");
-      sub.className = "caw-sub";
-      if (connected) {
-        const tail = cfg.appid ? " · " + cfg.appid.slice(0, 6) + "…" + cfg.appid.slice(-4) : "";
-        sub.textContent = (cfg.dry_run ? "凭证已填，只组请求不发出" : "凭证已填，写操作会真的调微信") + tail;
-      } else {
-        sub.textContent = "填 AppID 与 AppSecret 后，挂了这个号的 Bot 才能进草稿箱。";
-      }
-      copy.append(titleRow, sub);
-      head.append(icon, copy);
+      head.className = "ca-gh-auth-head";
+      const mark = document.createElement("span");
+      mark.className = "ca-gh-auth-mark";
+      mark.textContent = "公";
+      const headText = document.createElement("div");
+      headText.className = "ca-gh-auth-headtext";
+      const name = document.createElement("div");
+      name.className = "ca-gh-auth-name";
+      name.textContent = "公众号账号授权";
+      const desc = document.createElement("div");
+      desc.className = "ca-gh-auth-desc";
+      desc.textContent = "这里只授权账号与凭证；写稿、审稿、进草稿箱由挂了这个号的 Bot 在对话里执行。";
+      headText.append(name, desc);
+      head.append(mark, headText);
+      box.appendChild(head);
 
-      const primary = document.createElement("button");
-      primary.type = "button";
-      primary.className = "bb-btn bb-btn-sm" + (connected ? "" : " bb-btn-primary");
-      primary.textContent = connected ? "管理" : "配置连接";
-      head.appendChild(primary);
-      card.appendChild(head);
-
-      /* 折叠的凭证面板 */
-      const panel = document.createElement("div");
-      panel.className = "caw-panel";
-      panel.hidden = true;
+      const status = document.createElement("div");
+      status.className = "ca-gh-status";
+      status.dataset.tone = conn && conn.connected ? (cfg.dry_run ? "" : "ok") : "bad";
+      status.textContent = conn && conn.connected
+        ? (cfg.dry_run
+            ? "已保存凭证，当前干跑：接口只组请求不发出。"
+            : "已连接：写操作会真的调微信；群发仍需在对话里明确确认。")
+        : "未连接：填 AppID 与 AppSecret 后才能进草稿箱。";
+      box.appendChild(status);
 
       const form = document.createElement("div");
       form.className = "caw-form";
@@ -18187,11 +18159,11 @@
       secret.dataset.caKey = "secret";
       secret.placeholder = cfg.secret_set ? "已保存（" + cfg.secret_hint + "），留空不改" : "只回显后四位";
       form.append(caWxField("AppID", appid, ""), caWxField("AppSecret", secret, ""));
-      panel.appendChild(form);
+      box.appendChild(form);
 
       const checks = document.createElement("div");
       checks.className = "caw-form-checks";
-      const mkCheck = (key, labelText, hint) => {
+      const mkCheck = (key, labelText) => {
         const lab = document.createElement("label");
         lab.className = "caw-check";
         const cb = document.createElement("input");
@@ -18200,48 +18172,33 @@
         cb.checked = cfg[key] === undefined ? true : Boolean(cfg[key]);
         const sp = document.createElement("span");
         sp.textContent = labelText;
-        if (hint) sp.title = hint;
         lab.append(cb, sp);
         return lab;
       };
       checks.append(mkCheck("dry_run", "只干跑"), mkCheck("group_confirm", "群发前必须我确认"));
-      panel.appendChild(checks);
+      box.appendChild(checks);
 
       const actions = document.createElement("div");
-      actions.className = "caw-actions";
+      actions.className = "ca-gh-auth-actions";
       const saveBtn = document.createElement("button");
       saveBtn.type = "button";
       saveBtn.className = "bb-btn bb-btn-sm bb-btn-primary";
-      saveBtn.textContent = "保存";
+      saveBtn.textContent = "保存凭证";
       const testBtn = document.createElement("button");
       testBtn.type = "button";
-      testBtn.className = "bb-btn bb-btn-sm";
+      testBtn.className = "ca-gh-auth-refresh";
       testBtn.textContent = "测试连接";
-      const backend = document.createElement("button");
-      backend.type = "button";
-      backend.className = "caw-link";
-      backend.textContent = "打开公众号后台";
-      backend.addEventListener("click", () => {
-        if (window.bitbot && window.bitbot.links && window.bitbot.links.open) {
-          window.bitbot.links.open("https://mp.weixin.qq.com/");
-        }
-      });
-      const note = document.createElement("span");
-      note.className = "caw-note";
-      actions.append(saveBtn, testBtn, backend, note);
-      panel.appendChild(actions);
-      card.appendChild(panel);
+      const hint = document.createElement("span");
+      hint.className = "ca-gh-auth-hint";
+      hint.textContent = "在公众号后台「设置与开发 → 基本配置」里取；只存本机，界面只回显后四位。";
+      actions.append(saveBtn, testBtn, hint);
+      box.appendChild(actions);
 
-      primary.addEventListener("click", () => {
-        panel.hidden = !panel.hidden;
-        /* 按钮文案跟着面板走：展开后还写「配置连接」，用户会以为没点动。 */
-        primary.textContent = panel.hidden ? (connected ? "管理" : "配置连接") : "收起";
-        if (!panel.hidden) appid.focus();
-      });
-
-      saveBtn.addEventListener("click", async () => {
+      saveBtn.addEventListener("click", async (ev) => {
+        ev.stopPropagation();
         saveBtn.disabled = true;
-        note.textContent = "…";
+        status.dataset.tone = "loading";
+        status.textContent = "正在保存…";
         const config = {};
         const secrets = {};
         form.querySelectorAll("[data-ca-key]").forEach((el) => {
@@ -18257,50 +18214,59 @@
           const r = await window.bitbot.connections.save({ id: "wechat_mp", config, secrets });
           if (r && r.ok) {
             caConn = null;
+            caMsg("公众号凭证已保存");
             await loadCaConn();
           } else {
-            note.textContent = (r && r.error) || "保存失败";
+            status.dataset.tone = "bad";
+            status.textContent = "保存失败：" + ((r && r.error) || "unknown");
           }
         } catch (err) {
-          note.textContent = String((err && err.message) || err);
+          status.dataset.tone = "bad";
+          status.textContent = String((err && err.message) || err);
         } finally {
           saveBtn.disabled = false;
         }
       });
 
-      testBtn.addEventListener("click", async () => {
+      testBtn.addEventListener("click", async (ev) => {
+        ev.stopPropagation();
         testBtn.disabled = true;
-        note.textContent = "正在连…";
+        status.dataset.tone = "loading";
+        status.textContent = "正在连微信…";
         try {
           const r = await window.bitbot.connections.test({ id: "wechat_mp" });
           if (!r || !r.ok) {
-            note.textContent = (r && (r.hint || r.error)) || "连不上";
+            status.dataset.tone = "bad";
+            status.textContent = (r && (r.hint || r.error)) || "连不上";
           } else {
             const caps = r.capabilities || {};
-            note.textContent = (caps.level === "configured" ? "干跑中，未验证" : "能力级别 " + (caps.level || "none")) +
-              (caps.can_publish ? " · 可发布" : "");
+            const dry = caps.level === "configured" || caps.dry_run;
+            status.dataset.tone = caps.can_publish ? "ok" : "";
+            status.textContent = dry
+              ? "干跑中：凭证已填，未验证。关掉「只干跑」再测一次才会真取 token。"
+              : "能力级别 " + (caps.level || "none") + (caps.can_publish ? " · 可发布" : " · 只能进草稿箱或不可用");
           }
         } catch (err) {
-          note.textContent = String((err && err.message) || err);
+          status.dataset.tone = "bad";
+          status.textContent = String((err && err.message) || err);
         } finally {
           testBtn.disabled = false;
         }
       });
 
-      /* 快照只作为一行脚注存在：它是导入的历史数据，跟「连接通没通」不是一件事。 */
+      const data = caWechatData;
       if (data) {
         const foot = document.createElement("div");
         foot.className = "caw-foot";
         const txt = document.createElement("span");
         txt.textContent = (data.period && data.period.label ? data.period.label : "最近 30 天") +
-          " 快照 · " + caWxNum(data.summary && data.summary.reads) + " 阅读";
+          " 快照 · " + caWxNum(data.summary && data.summary.reads) + " 阅读 · 非实时";
         const more = document.createElement("button");
         more.type = "button";
         more.className = "caw-link";
         more.textContent = "查看";
         foot.append(txt, more);
-        card.appendChild(foot);
-
+        box.appendChild(foot);
         const stats = document.createElement("div");
         stats.className = "caw-stats";
         stats.hidden = true;
@@ -18310,13 +18276,72 @@
           caWxMetric("留言", caWxNum(data.summary && data.summary.comments), "需要引导"),
           caWxMetric("新增关注", "+" + caWxNum(data.account && data.account.new_followers_30d), "累计 " + caWxNum(data.account && data.account.followers_total)),
         );
-        card.appendChild(stats);
-        more.addEventListener("click", () => {
+        box.appendChild(stats);
+        more.addEventListener("click", (ev) => {
+          ev.stopPropagation();
           stats.hidden = !stats.hidden;
           more.textContent = stats.hidden ? "查看" : "收起";
         });
       }
-      host.appendChild(card);
+      return box;
+    }
+
+    /* 公众号在列表里就是一张普通应用卡：同样的图标/名称/副标题/右侧状态，
+       点开才出授权面板。 */
+    function caConnRow(conn) {
+      const cfg = (conn && conn.config) || {};
+      const outer = document.createElement("div");
+      outer.className = "ca-app is-installed";
+      const row = document.createElement("div");
+      row.className = "ca-app-row";
+
+      const icon = document.createElement("span");
+      icon.className = "ca-icon";
+      icon.textContent = "公";
+      icon.style.background = avatarColorFor("wechat_mp");
+      row.appendChild(icon);
+
+      const main = document.createElement("div");
+      main.className = "ca-app-main";
+      const nameEl = document.createElement("div");
+      nameEl.className = "ca-app-name";
+      nameEl.textContent = "微信公众号";
+      const sub = document.createElement("div");
+      sub.className = "ca-app-sub";
+      sub.textContent = "公众号账号授权 · wechat_mp";
+      main.append(nameEl, sub);
+      row.appendChild(main);
+
+      const state = document.createElement("span");
+      state.className = "ca-added";
+      state.textContent = conn && conn.connected ? (cfg.dry_run ? "干跑" : "已连接") : "未连接";
+      row.appendChild(state);
+      outer.appendChild(row);
+
+      const panel = document.createElement("div");
+      panel.className = "ca-app-tools";
+      panel.hidden = true;
+      panel.appendChild(caWechatPanel(conn));
+      outer.appendChild(panel);
+
+      row.addEventListener("click", () => {
+        panel.hidden = !panel.hidden;
+        outer.classList.toggle("is-open", !panel.hidden);
+        if (!panel.hidden) {
+          setTimeout(() => {
+            try {
+              const sc = outer.closest(".ca-scroll");
+              if (sc) {
+                const delta = outer.getBoundingClientRect().top - sc.getBoundingClientRect().top - 8;
+                sc.scrollTo({ top: sc.scrollTop + delta, behavior: "smooth" });
+              } else {
+                outer.scrollIntoView({ block: "start", behavior: "smooth" });
+              }
+            } catch (_) {}
+          }, 160);
+        }
+      });
+      return outer;
     }
 
     /* 本地插件包（manifest v1）：与远端 MCP 应用市场分开。
