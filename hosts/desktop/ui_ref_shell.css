@@ -2523,19 +2523,24 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer.is-menu-o
 
 
 /* 能力包：模板带来的工具 + 配置项（跟着 Bot 走） */
-body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #bf-ability-body .bf-ab-row {
+/* 能力配置的字段直接用 .bf-label（标签在上、控件在下），跟名称/职责同一套；
+   只有开关类压成一行：标签在左、勾在右，跟标签行的行高对齐。 */
+#bf-ability-body .bf-ab-bool {
   display: flex;
-  flex-direction: column;
-  gap: 3px;
-  margin-bottom: 8px;
-}
-body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #bf-ability-body .bf-ab-row > span {
-  font-size: 12px;
-  color: var(--ref-ink-2);
-}
-body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #bf-ability-body .bf-ab-check {
-  flex-direction: row;
   align-items: center;
-  gap: 8px;
+  justify-content: space-between;
+  gap: 12px;
+}
+#bf-ability-body .bf-ab-bool > span {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin-bottom: 0;
+}
+#bf-ability-body .bf-ab-bool > input[type="checkbox"] {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--g-ink);
 }
 .bc-tpl-btn.is-on { border-color: var(--ref-ink); }

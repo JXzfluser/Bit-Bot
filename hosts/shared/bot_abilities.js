@@ -79,7 +79,8 @@ function maskSecret(v) {
 function publicConfig(dataRoot, botId) {
   const rec = get(dataRoot, botId);
   if (!rec) return null;
-  const secret = (readSecrets(dataRoot)[String(botId)] || {}).wechat_app_secret || "";
+  const bag = readSecrets(dataRoot)[String(botId)] || {};
+  const secret = bag.secret || bag.wechat_app_secret || "";
   const cfg = Object.assign({}, rec.config || {});
   return {
     bot_id: String(botId),
