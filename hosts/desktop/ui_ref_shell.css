@@ -2572,7 +2572,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer.is-menu-o
   display: flex;
   align-items: center;
   gap: 18px;
-  margin-top: 10px;
+  margin-top: 14px;
 }
 .caw-check {
   display: flex;
@@ -2617,3 +2617,48 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer.is-menu-o
   color: var(--muted);
 }
 .caw-snap-cap + .caw-stats { margin-top: 10px; }
+/* 连接卡：默认只留「名称 + 状态 + 主操作」，凭证与数据都收起来。 */
+.caw-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.caw-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--faint, #b9b7b1);
+}
+.caw-state.is-dry .caw-dot { background: #c9a227; }
+.caw-state.is-live .caw-dot { background: #2f9e44; }
+.caw-panel {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.caw-panel .caw-form { margin-top: 0; }
+.caw-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.caw-link {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  font-size: 11.5px;
+  color: var(--muted);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.caw-link:hover { color: var(--ink); }
