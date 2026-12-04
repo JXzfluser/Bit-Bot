@@ -1,0 +1,65 @@
+# 公众号贴图（09）
+
+贴图不是「文生图」。它是一套固定版式 + 每期换文案，所以能做对的前提是
+**模板渲染**，不是让模型每次现编一张图。
+
+## 一、为什么这件事以前做不成
+
+把 Grok Bot 的 asar 解开看过（`/Applications/Grok Bot.app/Contents/Resources/app.asar`
+→ 726 个 js/json/css）：它的自动化是「Bot + schedule + 模板渲染」三层。
+依赖里有 `@anysphere/card-photo-text`，UI 是 `chunk-bot-manage-automations` /
+`chunk-automation-detail-panel`，数据形如
+`{automations:[{schedule,isEnabled,recent}]}` —— 每条日程挂在一个 Bot 名下。
+
+拿这个尺子量 Bit Bot，缺的不是模型，是三层：
+
+1. **渲染层**：模板 + 文案 → 位图。以前是 0，模型只能描述「一张卡片长什么样」，
+   给不出一个 1080×1440 的 png。
+2. **可重复的作业**：日程只能「到点跑一个 prompt 回合」，没有把
+   选题 → 成稿 → 渲四张 → 进草稿箱 串成一次能重复的活。
+3. **写操作的门**：公众号草稿箱要凭证和 `thumb_media_id`。凭证没配时整条链路
+   会卡在最后一米（现在按干跑处理，只出图不发送）。
+
+补渲染层时还撞出四个内核缺陷，都是「看着排上了，实际永远不出东西」这一类：
+
+- 工具面声明了 `card`，执行体不存在 → 模型一调就落到未知 action；
+- 桌面端从来没注册过 turn runner，Bot 名下的日程到点派活直接
+  `routine_turn_runner_missing`，界面一声不响；
+- 排程只能挂群（`room_id`），DM 里对某个 Bot 说「每天做这件事」没有归属；
+- 默认拉起的是 shell 排程守护，那个进程拿不到 App 里的模型凭证，
+  每轮只回一句「密钥还没配置」。另外到点那一轮默认 120s，
+  一次「搜题 → 成稿 → 渲四张」会被切成 `kernel_timeout`。
+
+## 二、现在的形状
+
+```
+wechat_mp { action: "card", card_kind: "cover|point|end", id, title, lead, lines, ... }
+  → hosts/shared/wx_card.js        版式 → 确定性 HTML
+  → hosts/shared/wx_card_render.js 离屏 BrowserWindow → PNG（retina 缩放回 1080 宽）
+  → <dataRoot>/wechat-mp/articles/<id>/cards/xxx.png，并记进 meta.json 的 cards[]
+```
+
+版式：`cover` / `point` 1080×1440，`end` 1080×1080。两套主题：`paper`、`ink`。
+字号按标题字数降阶（108→64），中段整体垂直居中，页脚钉底。
+
+一天一套四张：
+
+| 张 | 给什么 | 纪律 |
+|---|---|---|
+| cover | title（结果）、lead（一句结论）、lines（≤3 条，每条 ≤15 字） | 数字必须和正文一致 |
+| point ×2 | head（一句判断）、body（两段短句）、index/total | 进度条由 index/total 决定 |
+| end | head（收口）、body（一句行动）、account | 收尾卡不进要点列表 |
+
+## 三、日程怎么挂
+
+在 Bot 的 DM 里说「每天早上 8 点做一套今天的贴图」，它调 `create_routine`，
+行上会带 `bot_id`。到点由**桌面进程**（唯一拿着模型凭证的进程）跑一轮：
+`routine_tick → routine_fire → dispatchRoutineToBot → 写回这个 Bot 的 DM 会话`。
+
+到点失败也会在 DM 留一句「这一轮到点没跑完：<原因>」，不再静默。
+
+## 四、还没做
+
+- 真进草稿箱：需要认证号 AppID/AppSecret + IP 白名单 + 稳定素材，
+  `cover` 出的 png 还要先转成永久素材换 `thumb_media_id`。
+- 多账号：主题（paper/ink）和署名现在按次传，没有账号级默认。
