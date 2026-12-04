@@ -39,6 +39,11 @@ wechat_mp { action: "card", card_kind: "cover|point|end", id, title, lead, lines
   → <dataRoot>/wechat-mp/articles/<id>/cards/xxx.png，并记进 meta.json 的 cards[]
 ```
 
+出图之后，图**直接显示在对话里**（和 `generate_image` 同一套渲染），刷新也还在：
+消息行的 `artifacts[]` 会记一条 `wx_card`。这里以前断在三处——
+工具结果白名单把 `path` 砍掉了、同步执行的工具结果不进 `host_results`（界面没东西可画）、
+刷新时只认几个固定 kind。三处都补上了。
+
 版式：`cover` / `point` 1080×1440，`end` 1080×1080。两套主题：`paper`、`ink`。
 字号按标题字数降阶（108→64），中段整体垂直居中，页脚钉底。
 
