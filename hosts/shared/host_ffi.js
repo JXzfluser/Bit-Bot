@@ -18,6 +18,7 @@ const p0 = require("./p0_security");
 const llmBudget = require("./llm_budget");
 const agentMemory = require("./agent_memory");
 const botAbilities = require("./bot_abilities");
+const connections = require("./connections");
 const wechatMp = require("./wechat_mp");
 const wechatPipeline = require("./wechat_pipeline");
 const promptRegistry = require("./prompt_registry");
@@ -6918,6 +6919,12 @@ function createHostFfi(repoRoot, opts = {}) {
     let abilities = "";
     try {
       abilities = botAbilities.promptBlock(DATA_ROOT, botId);
+      /* 工具能用不能跑，取决于「连接」有没有配好——这一段必须跟着工具一起给模型。 */
+      const abRec = botAbilities.get(DATA_ROOT, botId);
+      for (const t of (abRec && abRec.tools) || []) {
+        const line = connections.promptBlock(DATA_ROOT, t);
+        if (line) abilities += (abilities ? "\n" : "") + line;
+      }
     } catch (_) {
       abilities = "";
     }
@@ -10984,7 +10991,8 @@ function createHostFfi(repoRoot, opts = {}) {
     const args = rawArgs && typeof rawArgs === "object" ? rawArgs : {};
     const action = String(args.action || "").trim();
     if (!action) return { ok: false, code: "bad_action", hint: "action 必填" };
-    const cfg = botAbilities.resolvedWechat(DATA_ROOT, botId, process.env);
+    /* 凭证归连接所有：Bot 只声明用哪个连接，换 Bot 不用重填。 */
+    const cfg = connections.resolvedWechat(DATA_ROOT, process.env);
     const env = Object.assign({}, process.env, {
       BITBOT_WX_MP_APPID: cfg.appid,
       BITBOT_WX_MP_SECRET: cfg.secret,
@@ -14087,7 +14095,7 @@ function createHostFfi(repoRoot, opts = {}) {
           /* 干跑开关属于 Bot 配置，动作本身不一定会回传它；
              不回传就会让模型误以为「在真跑」，所以这里统一补上。 */
           if (wxOut && wxOut.dry_run === undefined) {
-            const cfg = botAbilities.resolvedWechat(DATA_ROOT, wxBotId, process.env);
+            const cfg = connections.resolvedWechat(DATA_ROOT, process.env);
             wxOut.dry_run = Boolean(cfg.dry_run);
           }
           const { snapPath, artifact: callArtifact } = writeMcpCallSnap(command, {
@@ -21192,13 +21200,10 @@ brief 里通常有 3 个题，但这一轮只有 1 个发布位。这一节必�
         /* 群里能办的前提是这几个工具真的挂上（Host 侧实现）。 */
         tools: ["wechat_mp"],
         skills: ["wechat-ops"],
-        /* 配置项：创建后出现在这个 Bot 的设置里，随 Bot 走。 */
-        config: [
-          { key: "appid", label: "公众号 AppID", type: "text", required: true, help: "公众号后台 → 设置与开发 → 基本配置" },
-          { key: "secret", label: "AppSecret", type: "secret", required: true, help: "只回显后四位；原文不回界面" },
-          { key: "dry_run", label: "只干跑，不真的调微信", type: "boolean", default: true, help: "打开时所有接口只组请求体，不发出" },
-          { key: "group_confirm", label: "群发前必须我确认", type: "boolean", default: true, help: "关掉也仍然会问一次，这是产品底线" }
-        ]
+        /* 凭证不在这里：AppID/AppSecret 属于「连接」，在连接应用里配一次，
+           这个 Bot 只是用 wechat_mp 这个连接。换 Bot 不用重填。 */
+        connections: ["wechat_mp"],
+        config: []
       },
     },
     {

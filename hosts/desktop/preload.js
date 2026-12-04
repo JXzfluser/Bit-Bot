@@ -584,6 +584,13 @@ contextBridge.exposeInMainWorld("bitbot", {
     get: (botId) => ipcRenderer.invoke("bitbot:bot:abilities:get", botId),
     save: (payload) => ipcRenderer.invoke("bitbot:bot:abilities:save", payload),
   },
+  /* 连接：账号级的授权与凭证都在这层（跟 GitHub 卡同一口径），
+     Bot 只声明用哪个连接，不再各存一份 AppID/AppSecret。 */
+  connections: {
+    list: () => ipcRenderer.invoke("bitbot:conn:list"),
+    save: (payload) => ipcRenderer.invoke("bitbot:conn:save", payload || {}),
+    test: (payload) => ipcRenderer.invoke("bitbot:conn:test", payload || {}),
+  },
   wx: {
     status: () => ipcRenderer.invoke("bitbot:wx:status"),
     save: (patch) => ipcRenderer.invoke("bitbot:wx:save", patch || {}),

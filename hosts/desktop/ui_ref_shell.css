@@ -2544,3 +2544,76 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer.is-menu-o
   accent-color: var(--g-ink);
 }
 .bc-tpl-btn.is-on { border-color: var(--ref-ink); }
+
+/* ── 连接应用 · 微信公众号连接卡（账号级授权）─────────────────────────
+   这张卡是唯一配 AppID/AppSecret 的地方；Bot 侧只读「通没通」。
+   表单沿用弹层里的 .bf-label / .bf-input，不另造一套控件样式。 */
+.caw-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+.caw-badge-dim {
+  background: var(--surface-2, #f1f1ef);
+  color: var(--muted);
+  border-color: var(--line);
+}
+.caw-form {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 14px;
+  margin-top: 12px;
+}
+.caw-form .bf-label {
+  margin-bottom: 0;
+}
+.caw-form-checks {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  margin-top: 10px;
+}
+.caw-check {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  color: var(--ink);
+  cursor: pointer;
+}
+.caw-check input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--ink);
+}
+.caw-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+}
+.caw-note {
+  font-size: 11.5px;
+  color: var(--muted);
+  min-height: 16px;
+}
+/* Bot 弹层里的能力行：只说结论，动作只有一个「去连接 / 管理连接」 */
+.bf-ab-conn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 6px;
+  font-size: 13px;
+  color: var(--ink);
+}
+.caw-snap-cap {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.caw-snap-cap + .caw-stats { margin-top: 10px; }

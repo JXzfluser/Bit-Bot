@@ -853,6 +853,7 @@ const sessions = getSessionStore(REPO_ROOT, { dataRoot: DATA_ROOT });
 const ffi = createHostFfi(REPO_ROOT, { dataRoot: DATA_ROOT, kernelBin: KERNEL_BIN });
 /** Wave G stores: bots / settings / approvals / computer / rooms / usage (docs/grok-desktop-parity/ipc-contract.md §2). */
 const botAbilities = require("../shared/bot_abilities");
+const connections = require("../shared/connections");
 const surface = createProductSurface(REPO_ROOT, { dataRoot: DATA_ROOT, sessions });
 
 /* ===== GitHub · 本机 gh 连接面 ==========================================
@@ -2281,6 +2282,57 @@ ipcMain.handle("bitbot:bot:abilities:get", async (_e, botId) => {
   const view = botAbilities.publicConfig(DATA_ROOT, id);
   if (!view) return { ok: true, abilities: null };
   return { ok: true, abilities: view };
+});
+
+/* 连接：一个账号本机授权一次，多个 Bot 共用。凭证只在这里落盘，
+   Bot 的能力配置只声明「用哪个连接」，不再各存一套密钥。 */
+ipcMain.handle("bitbot:conn:list", async () => {
+  try {
+    return { ok: true, connections: connections.list(DATA_ROOT) };
+  } catch (err) {
+    return { ok: false, error: String((err && err.message) || err) };
+  }
+});
+
+ipcMain.handle("bitbot:conn:save", async (_e, payload) => {
+  const p = payload && typeof payload === "object" ? payload : {};
+  const id = String(p.id || "").trim();
+  if (!id) return { ok: false, error: "empty connection id" };
+  const cfg = p.config && typeof p.config === "object" ? p.config : {};
+  const saved = connections.save(DATA_ROOT, id, cfg);
+  if (!saved.ok) return saved;
+  const secrets = p.secrets && typeof p.secrets === "object" ? p.secrets : {};
+  for (const [k, v] of Object.entries(secrets)) {
+    if (!String(v == null ? "" : v).trim()) continue;
+    const r = connections.setSecret(DATA_ROOT, id, k, v);
+    if (!r.ok) return r;
+  }
+  return { ok: true, connection: connections.get(DATA_ROOT, id) };
+});
+
+ipcMain.handle("bitbot:conn:test", async (_e, payload) => {
+  const p = payload && typeof payload === "object" ? payload : {};
+  const id = String(p.id || "").trim();
+  if (id !== "wechat_mp") return { ok: false, error: "unknown_connection: " + id };
+  const cfg = connections.resolvedWechat(DATA_ROOT, process.env);
+  if (!cfg.appid || !cfg.secret) {
+    return { ok: false, code: "no_credentials", hint: "AppID / AppSecret 还没填全" };
+  }
+  const mp = wxMpMod.createWechatMp({
+    dataRoot: DATA_ROOT,
+    env: Object.assign({}, process.env, {
+      BITBOT_WX_MP_APPID: cfg.appid,
+      BITBOT_WX_MP_SECRET: cfg.secret,
+      BITBOT_WX_MP_DRY_RUN: cfg.dry_run ? "1" : "0",
+      BITBOT_WX_MP_API_BASE: cfg.api_base,
+    }),
+  });
+  try {
+    const caps = await mp.capabilities();
+    return { ok: true, dry_run: cfg.dry_run, capabilities: caps };
+  } catch (err) {
+    return { ok: false, error: String((err && err.message) || err) };
+  }
 });
 
 ipcMain.handle("bitbot:bot:abilities:save", async (_e, payload) => {

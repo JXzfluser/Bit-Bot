@@ -230,6 +230,18 @@ function createWechatMp(opts = {}) {
         hint: "没配 BITBOT_WX_MP_APPID / BITBOT_WX_MP_SECRET",
       };
     }
+    /* 干跑就是「一个字节都不发」：连 token 都不取。
+       取 token 会打网络，还会把「凭证错」和「干跑」两件事混成一条 40013。 */
+    if (explicitlyDry) {
+      return {
+        level: "configured",
+        can_draft: false,
+        can_publish: false,
+        can_read_stats: false,
+        dry_run: true,
+        hint: "干跑中：AppID/AppSecret 已填但未验证；关掉干跑后点「测试连接」才会真的取 token",
+      };
+    }
     const t = await token({});
     if (!t.ok) {
       return {

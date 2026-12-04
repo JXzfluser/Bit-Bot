@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="./ui_components.css"/>
   <link rel="stylesheet" href="./fonts/fonts.css"/>
   <link rel="stylesheet" href="./ui_v16.css?v=20261202b1"/>
-  <link rel="stylesheet" href="./ui_ref_shell.css?v=202612076"/>
+  <link rel="stylesheet" href="./ui_ref_shell.css?v=202612079"/>
 </head>
 <body class="grok-ui">
   <!-- 【批次 14】域导航栏（最左一条窄栏）。
@@ -17334,70 +17334,43 @@
       sec.hidden = false;
       if (tools) tools.textContent = (ab.tools || []).join("、") || "";
       body.innerHTML = "";
-      for (const f of ab.schema || []) {
-        if (!f || !f.key) continue;
-        /* 字段排版跟「名称 / 职责」用同一套：标签在上、控件在下、说明再下一行。
-           不另造一套行样式，避免这个面板看起来像外挂。 */
-        const row = document.createElement("label");
-        row.className = "bf-label" + (f.type === "boolean" ? " bf-ab-bool" : "");
-        const label = document.createElement("span");
-        label.textContent = f.label || f.key;
-        let input;
-        if (f.type === "boolean") {
-          input = document.createElement("input");
-          input.type = "checkbox";
-          /* 库里没这一项时按 schema 默认值显示，别默认成「关」——
-             否则用户什么都没动，一保存就把默认开了的开关关掉。 */
-          input.checked = ab.config[f.key] === undefined ? f.default !== false : Boolean(ab.config[f.key]);
-        } else {
-          input = document.createElement("input");
-          input.type = f.type === "secret" ? "password" : "text";
-          input.autocomplete = "off";
-          input.spellcheck = false;
-          const v = ab.config[f.key];
-          input.value = f.type === "secret" ? "" : v || "";
-          if (f.type === "secret") {
-            input.placeholder = ab.config.secret_set
-              ? "已保存（" + ab.config.secret_hint + "），留空不改"
-              : (f.help || "粘贴后保存");
-          }
-        }
-        input.className = "bf-input";
-        input.dataset.abKey = f.key;
-        input.dataset.abType = f.type || "text";
-        row.append(label, input);
-        body.appendChild(row);
-        /* 密钥那行的说明已经写进 placeholder（已保存 ••••xxxx），
-           再补一行小字就是同一句话说两遍。 */
-        if (f.help && f.type !== "secret") {
-          const hint = document.createElement("div");
-          hint.className = "bf-hint bf-hint-tight";
-          hint.textContent = f.help;
-          body.appendChild(hint);
-        }
-      }
-    }
+      /* 这里只说明「它挂了什么工具、那个连接通没通」。
+         凭证不在这张弹层里填——账号授权归「连接应用」，跟 GitHub 卡同一口径。 */
+      const toolList = (ab.tools || []).join("、") || "无工具";
+      const line = document.createElement("div");
+      line.className = "bf-hint bf-hint-tight";
+      line.textContent = "工具：" + toolList;
+      body.appendChild(line);
 
-    /* 能力配置不再有自己的保存按钮：跟其它字段共用底部「保存」，
-       一个弹层只有一个主操作，不会出现「保存了但没存配置」。 */
-    async function bbAbSaveFromForm(botId) {
-      const sec = document.getElementById("bf-ability");
-      const body = document.getElementById("bf-ability-body");
-      if (!sec || sec.hidden || !body || !botId || !window.bitbot.botAbilities) return { ok: true, skipped: true };
-      const config = {};
-      const secrets = {};
-      body.querySelectorAll("[data-ab-key]").forEach((el) => {
-        const k = el.dataset.abKey;
-        if (el.dataset.abType === "boolean") config[k] = Boolean(el.checked);
-        else if (el.dataset.abType === "secret") {
-          if (el.value && el.value.trim()) secrets[k] = el.value.trim();
-        } else config[k] = el.value;
-      });
+      let conns = [];
       try {
-        return await window.bitbot.botAbilities.save({ botId, config, secrets });
-      } catch (err) {
-        return { ok: false, error: String((err && err.message) || err) };
+        const cr = window.bitbot.connections ? await window.bitbot.connections.list() : null;
+        conns = (cr && cr.ok && cr.connections) || [];
+      } catch (_) {
+        conns = [];
       }
+      for (const t of ab.tools || []) {
+        const c = conns.find((x) => x && x.id === t);
+        if (!c) continue;
+        const row = document.createElement("div");
+        row.className = "bf-ab-conn";
+        const name = document.createElement("span");
+        name.textContent = c.name + " · " + (c.connected ? (c.live ? "已连接" : "已连接（干跑）") : "未连接");
+        const go = document.createElement("button");
+        go.type = "button";
+        go.className = "bb-btn bb-btn-sm";
+        go.textContent = c.connected ? "管理连接" : "去连接";
+        go.addEventListener("click", () => {
+          closeBotForm();
+          document.getElementById("connect-apps-btn")?.click();
+        });
+        row.append(name, go);
+        body.appendChild(row);
+      }
+      const tip = document.createElement("div");
+      tip.className = "bf-hint bf-hint-tight";
+      tip.textContent = "凭证在「连接应用 → 微信公众号」里配一次，所有用这个号的 Bot 共用。";
+      body.appendChild(tip);
     }
 
     function openBotForm(bot) {
@@ -17517,14 +17490,6 @@
         bfStatus(wavegT("bfFailed") + " · " + hint);
         addMsg("assistant", wavegT("bfFailed") + ": " + hint);
         return;
-      }
-      if (editing) {
-        /* 能力配置跟资料共用这一颗「保存」：资料存了、配置没存，要当场说清楚。 */
-        const abRes = await bbAbSaveFromForm(editing);
-        if (abRes && abRes.ok === false) {
-          bfStatus("资料已保存，能力配置没存上 · " + (abRes.error || "unknown"));
-          return;
-        }
       }
       closeBotForm();
       await refreshBots();
@@ -18106,20 +18071,55 @@
       }
       return cell;
     }
+    /* 公众号连接状态：连接应用里改成「账号级授权」之后，这张卡是唯一配凭证的地方。
+       Bot 侧只看「这个连接通没通」，不再各存一套 AppID/AppSecret。 */
+    let caConn = null;
+    async function loadCaConn() {
+      try {
+        const r = window.bitbot && window.bitbot.connections ? await window.bitbot.connections.list() : null;
+        caConn = (r && r.ok && r.connections) || [];
+      } catch (_) {
+        caConn = [];
+      }
+      renderWechatCard();
+    }
+    function caWxConn() {
+      return (caConn || []).find((c) => c && c.id === "wechat_mp") || null;
+    }
+    function caWxField(labelText, input, help) {
+      const wrap = document.createElement("label");
+      wrap.className = "bf-label";
+      const sp = document.createElement("span");
+      sp.textContent = labelText;
+      wrap.append(sp, input);
+      if (help) {
+        const h = document.createElement("div");
+        h.className = "bf-hint bf-hint-tight";
+        h.textContent = help;
+        wrap.appendChild(h);
+      }
+      return wrap;
+    }
     function renderWechatCard() {
       const host = document.getElementById("ca-wechat");
       if (!host) return;
+      if (caConn === null) {
+        loadCaConn();
+        return;
+      }
       const qEl = document.getElementById("ca-search");
       const query = String((qEl && qEl.value) || "").trim().toLowerCase();
       const queryHitsWechat = !query || ["微信公众号", "公众号", "微信"].some((k) => k.includes(query) || query.includes(k));
       const data = caWechatData;
-      if (!data || !queryHitsWechat || caActiveCat !== "all") {
+      if (!queryHitsWechat || caActiveCat !== "all") {
         host.hidden = true;
         host.textContent = "";
         return;
       }
+      const conn = caWxConn();
       host.hidden = false;
       host.textContent = "";
+
       const card = document.createElement("div");
       card.className = "caw-card";
 
@@ -18136,21 +18136,25 @@
       title.className = "caw-title";
       title.textContent = "微信公众号";
       const badge = document.createElement("span");
-      badge.className = "caw-badge";
-      badge.textContent = "数据已导入";
+      badge.className = "caw-badge" + (conn && conn.live ? "" : " caw-badge-dim");
+      badge.textContent = conn && conn.connected ? (conn.live ? "已连接" : "已连接 · 干跑") : "未连接";
       titleRow.append(title, badge);
       const sub = document.createElement("div");
       sub.className = "caw-sub";
-      sub.textContent =
-        (data.period && data.period.label ? data.period.label : "最近 30 天") +
-        " · " +
-        caWxNum(data.summary && data.summary.reads) +
-        " 阅读 · " +
-        caWxNum(data.account && data.account.followers_total) +
-        " 关注";
+      sub.textContent = data
+        ? [data.period && data.period.label ? data.period.label : "最近 30 天",
+           caWxNum(data.summary && data.summary.reads) + " 阅读",
+           caWxNum(data.account && data.account.followers_total) + " 关注"].join(" · ")
+        : (conn && conn.desc) || "认证号可进草稿箱、群发；未认证号只能生成内容。";
       copy.append(titleRow, sub);
       head.append(icon, copy);
 
+      const left = document.createElement("div");
+      left.className = "caw-head-actions";
+      const testBtn = document.createElement("button");
+      testBtn.type = "button";
+      testBtn.className = "caw-open";
+      testBtn.textContent = "测试连接";
       const openBackend = document.createElement("button");
       openBackend.type = "button";
       openBackend.className = "caw-open";
@@ -18160,70 +18164,133 @@
           window.bitbot.links.open("https://mp.weixin.qq.com/");
         }
       });
-      head.appendChild(openBackend);
+      left.append(testBtn, openBackend);
+      head.appendChild(left);
       card.appendChild(head);
 
-      const stats = document.createElement("div");
-      stats.className = "caw-stats";
-      stats.append(
-        caWxMetric("阅读", caWxNum(data.summary && data.summary.reads), "30 天"),
-        caWxMetric("分享", caWxNum(data.summary && data.summary.shares), "分享率 " + caWxPct(data.summary && data.summary.share_rate)),
-        caWxMetric("留言", caWxNum(data.summary && data.summary.comments), "需要引导"),
-        caWxMetric("新增关注", "+" + caWxNum(data.account && data.account.new_followers_30d), "累计 " + caWxNum(data.account && data.account.followers_total)),
+      /* 凭证表单：AppID / AppSecret 并排，两个开关一行，动作一行。
+         只有一个「保存连接」——一个卡一个主操作。 */
+      const form = document.createElement("div");
+      form.className = "caw-form";
+      const appid = document.createElement("input");
+      appid.className = "bf-input";
+      appid.type = "text";
+      appid.autocomplete = "off";
+      appid.spellcheck = false;
+      appid.dataset.caKey = "appid";
+      appid.value = (conn && conn.config && conn.config.appid) || "";
+      appid.placeholder = "wx 开头的 18 位";
+      const secret = document.createElement("input");
+      secret.className = "bf-input";
+      secret.type = "password";
+      secret.autocomplete = "off";
+      secret.dataset.caKey = "secret";
+      secret.placeholder = conn && conn.config && conn.config.secret_set
+        ? "已保存（" + conn.config.secret_hint + "），留空不改"
+        : "只回显后四位，原文不回界面";
+      form.append(
+        caWxField("AppID", appid, "公众号后台 → 设置与开发 → 基本配置"),
+        caWxField("AppSecret", secret, ""),
       );
-      card.appendChild(stats);
+      card.appendChild(form);
 
-      const sourceRow = document.createElement("div");
-      sourceRow.className = "caw-source";
-      const source = document.createElement("span");
-      source.textContent = "来源：公众号后台 · 本次浏览器登录读取，未保存登录凭证";
-      const toggle = document.createElement("button");
-      toggle.type = "button";
-      toggle.className = "caw-toggle";
-      toggle.textContent = "查看调整建议";
-      sourceRow.append(source, toggle);
-      card.appendChild(sourceRow);
+      const checks = document.createElement("div");
+      checks.className = "caw-form-checks";
+      const mkCheck = (key, labelText) => {
+        const lab = document.createElement("label");
+        lab.className = "caw-check";
+        const cb = document.createElement("input");
+        cb.type = "checkbox";
+        cb.dataset.caKey = key;
+        const cur = conn && conn.config ? conn.config[key] : undefined;
+        cb.checked = cur === undefined ? true : Boolean(cur);
+        const sp = document.createElement("span");
+        sp.textContent = labelText;
+        lab.append(cb, sp);
+        return lab;
+      };
+      checks.append(mkCheck("dry_run", "只干跑"), mkCheck("group_confirm", "群发前必须我确认"));
+      card.appendChild(checks);
 
-      const detail = document.createElement("div");
-      detail.className = "caw-detail";
-      detail.hidden = true;
-      const recTitle = document.createElement("div");
-      recTitle.className = "caw-detail-title";
-      recTitle.textContent = "基于这 30 天数据，下一批内容这样调";
-      detail.appendChild(recTitle);
-      for (const rec of data.recommendations || []) {
-        const row = document.createElement("div");
-        row.className = "caw-rec";
-        const rt = document.createElement("div");
-        rt.className = "caw-rec-title";
-        rt.textContent = rec.title || "";
-        const rd = document.createElement("div");
-        rd.className = "caw-rec-detail";
-        rd.textContent = rec.detail || "";
-        row.append(rt, rd);
-        detail.appendChild(row);
-      }
-      if ((data.top_articles || []).length) {
-        const t = document.createElement("div");
-        t.className = "caw-detail-title caw-detail-title-2";
-        t.textContent = "30 天阅读 Top 3";
-        detail.appendChild(t);
-        for (const a of data.top_articles.slice(0, 3)) {
-          const row = document.createElement("div");
-          row.className = "caw-top";
-          const name = document.createElement("span");
-          name.textContent = a.title || "";
-          const num = document.createElement("span");
-          num.textContent = caWxNum(a.reads) + " · " + caWxPct(a.share);
-          row.append(name, num);
-          detail.appendChild(row);
+      const actions = document.createElement("div");
+      actions.className = "caw-actions";
+      const saveBtn = document.createElement("button");
+      saveBtn.type = "button";
+      saveBtn.className = "bb-btn bb-btn-sm bb-btn-primary";
+      saveBtn.textContent = "保存连接";
+      const note = document.createElement("span");
+      note.className = "caw-note";
+      note.textContent = "";
+      actions.append(saveBtn, note);
+      card.appendChild(actions);
+
+      saveBtn.addEventListener("click", async () => {
+        saveBtn.disabled = true;
+        note.textContent = "…";
+        const config = {};
+        const secrets = {};
+        form.querySelectorAll("[data-ca-key]").forEach((el) => {
+          const k = el.dataset.caKey;
+          if (k === "secret") {
+            if (el.value && el.value.trim()) secrets[k] = el.value.trim();
+          } else config[k] = el.value;
+        });
+        checks.querySelectorAll("[data-ca-key]").forEach((el) => {
+          config[el.dataset.caKey] = Boolean(el.checked);
+        });
+        try {
+          const r = await window.bitbot.connections.save({ id: "wechat_mp", config, secrets });
+          if (r && r.ok) {
+            note.textContent = "已保存";
+            caConn = null;
+            await loadCaConn();
+          } else {
+            note.textContent = (r && r.error) || "保存失败";
+          }
+        } catch (err) {
+          note.textContent = String((err && err.message) || err);
+        } finally {
+          saveBtn.disabled = false;
         }
-      }
-      toggle.addEventListener("click", () => {
-        detail.hidden = !detail.hidden;
-        toggle.textContent = detail.hidden ? "查看调整建议" : "收起调整建议";
       });
-      card.appendChild(detail);
+
+      testBtn.addEventListener("click", async () => {
+        testBtn.disabled = true;
+        note.textContent = "正在连…";
+        try {
+          const r = await window.bitbot.connections.test({ id: "wechat_mp" });
+          if (!r || !r.ok) {
+            note.textContent = (r && (r.hint || r.error)) || "连不上";
+          } else {
+            const caps = r.capabilities || {};
+            note.textContent = "能力级别：" + (caps.level || "none") +
+              (caps.can_publish ? " · 可发布" : "") +
+              (r.dry_run ? " · 干跑中" : "");
+          }
+        } catch (err) {
+          note.textContent = String((err && err.message) || err);
+        } finally {
+          testBtn.disabled = false;
+        }
+      });
+
+      /* 有真实快照才画数据；没有就只留连接卡，不摆一排 0 装样子。 */
+      if (data) {
+        /* 快照是导入的，不是连接的实时数据：必须标清楚，否则会被读成"已连上"的读数。 */
+        const cap = document.createElement("div");
+        cap.className = "caw-snap-cap";
+        cap.textContent = "本机导入的 " + (data.period && data.period.label ? data.period.label : "最近 30 天") + " 快照 · 非实时，不代表连接状态";
+        card.appendChild(cap);
+        const stats = document.createElement("div");
+        stats.className = "caw-stats";
+        stats.append(
+          caWxMetric("阅读", caWxNum(data.summary && data.summary.reads), "30 天"),
+          caWxMetric("分享", caWxNum(data.summary && data.summary.shares), "分享率 " + caWxPct(data.summary && data.summary.share_rate)),
+          caWxMetric("留言", caWxNum(data.summary && data.summary.comments), "需要引导"),
+          caWxMetric("新增关注", "+" + caWxNum(data.account && data.account.new_followers_30d), "累计 " + caWxNum(data.account && data.account.followers_total)),
+        );
+        card.appendChild(stats);
+      }
       host.appendChild(card);
     }
 
@@ -18858,6 +18925,8 @@
       if (!m) return;
       m.style.display = "flex";
       bbSheetOpened("connect-apps-modal", triggerEl);
+      /* 每次打开都重新读一遍连接：别让用户看到上次缓存的状态。 */
+      caConn = null;
       caMsg("");
       refreshConnectApps();
       refreshLocalPlugins();
