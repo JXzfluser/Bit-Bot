@@ -681,6 +681,11 @@ const ALLOWED_SECRET_KEYS = new Set([
   "BITBOT_LLM_AGNES_API_KEY",
   "BITBOT_LLM_AGNES_BASE_URL",
   "BITBOT_LLM_AGNES_MODEL",
+  /* 微信公众号（G-32）：草稿/发布/图文数据都走官方接口，AppID+Secret 是唯一凭据。
+     没配也能跑内容链路，只是发布与取数退成「干跑 + 人工粘贴」。 */
+  "BITBOT_WX_MP_APPID",
+  "BITBOT_WX_MP_SECRET",
+  "BITBOT_WX_MP_DRY_RUN",
   // Replica C6: real web search (Tavily / Brave). Same open-config rule —
   // the user owns the key, it lands in gitignored .env.local and hot reloads.
   "BITBOT_SEARCH_PROVIDER",
@@ -847,6 +852,7 @@ let liveLoopApproval = null;
 const sessions = getSessionStore(REPO_ROOT, { dataRoot: DATA_ROOT });
 const ffi = createHostFfi(REPO_ROOT, { dataRoot: DATA_ROOT, kernelBin: KERNEL_BIN });
 /** Wave G stores: bots / settings / approvals / computer / rooms / usage (docs/grok-desktop-parity/ipc-contract.md §2). */
+const botAbilities = require("../shared/bot_abilities");
 const surface = createProductSurface(REPO_ROOT, { dataRoot: DATA_ROOT, sessions });
 
 /* ===== GitHub · 本机 gh 连接面 ==========================================
@@ -2264,6 +2270,33 @@ ipcMain.handle("bitbot:templates:list", async () => {
   } catch (err) {
     return { ok: false, templates: [], error: String(err && err.message ? err.message : err), pretend_fetched: false };
   }
+});
+
+/* GPT-32：Bot 能力包（模板带来的工具 + 配置项）。
+   配置跟着 Bot 走：换账号只改这里，工具与流程不动。
+   密钥只回显后四位，原文不回渲染层。 */
+ipcMain.handle("bitbot:bot:abilities:get", async (_e, botId) => {
+  const id = String((botId && botId.botId) || botId || "").trim();
+  if (!id) return { ok: false, error: "empty bot id" };
+  const view = botAbilities.publicConfig(DATA_ROOT, id);
+  if (!view) return { ok: true, abilities: null };
+  return { ok: true, abilities: view };
+});
+
+ipcMain.handle("bitbot:bot:abilities:save", async (_e, payload) => {
+  const p = payload && typeof payload === "object" ? payload : {};
+  const id = String(p.botId || "").trim();
+  if (!id) return { ok: false, error: "empty bot id" };
+  const cfg = p.config && typeof p.config === "object" ? p.config : {};
+  const saved = botAbilities.saveConfig(DATA_ROOT, id, cfg);
+  if (!saved.ok) return saved;
+  const secrets = p.secrets && typeof p.secrets === "object" ? p.secrets : {};
+  for (const [k, v] of Object.entries(secrets)) {
+    if (!String(v || "").trim()) continue;
+    const r = botAbilities.setSecret(DATA_ROOT, id, k, v);
+    if (!r.ok) return r;
+  }
+  return { ok: true, abilities: botAbilities.publicConfig(DATA_ROOT, id) };
 });
 
 ipcMain.handle("bitbot:templates:create", async (_e, opts) => {
@@ -4405,6 +4438,195 @@ ipcMain.handle("bitbot:secrets:runGate", async () => {
       });
     });
   });
+});
+
+/* ===========================================================================
+ * 微信公众号（G-32）：把「选题 → 稿 → 审 → 排版 → 发布 → 跟踪 → 复盘」
+ * 做成产品里的一个真功能。渲染层只调用这里的动作，绝不自己拼请求、自己判成功：
+ * 发布成不成功只认微信返回的 media_id / publish_id。
+ * ======================================================================== */
+const wxMpMod = require("../shared/wechat_mp");
+const wxPipelineMod = require("../shared/wechat_pipeline");
+
+function wxMpClient() {
+  return wxMpMod.createWechatMp({ dataRoot: DATA_ROOT, env: process.env });
+}
+function wxPipeline() {
+  return wxPipelineMod.createWechatPipeline({ dataRoot: DATA_ROOT, mp: wxMpClient() });
+}
+/** 密钥只回显后 4 位：界面上要能确认「填对了」，但不能把密钥送回渲染层。 */
+function wxMask(v) {
+  const s = String(v || "");
+  if (!s) return "";
+  return s.length <= 4 ? "••••" : "••••" + s.slice(-4);
+}
+function wxConfigView() {
+  return {
+    appid: wxMask(process.env.BITBOT_WX_MP_APPID),
+    appid_set: Boolean(String(process.env.BITBOT_WX_MP_APPID || "").trim()),
+    secret_set: Boolean(String(process.env.BITBOT_WX_MP_SECRET || "").trim()),
+    dry_run: /^(1|true|yes|on)$/i.test(String(process.env.BITBOT_WX_MP_DRY_RUN || "")),
+  };
+}
+
+ipcMain.handle("bitbot:wx:status", async () => {
+  const mp = wxMpClient();
+  let caps = null;
+  try {
+    caps = await mp.capabilities();
+  } catch (err) {
+    caps = { level: "none", can_draft: false, can_publish: false, can_read_stats: false, hint: String(err && err.message ? err.message : err) };
+  }
+  return { ok: true, config: wxConfigView(), capabilities: caps, data_root: DATA_ROOT };
+});
+
+ipcMain.handle("bitbot:wx:save", async (_e, patch) => {
+  const p = patch && typeof patch === "object" ? patch : {};
+  const write = {};
+  if (typeof p.appid === "string") write.BITBOT_WX_MP_APPID = p.appid.trim();
+  if (typeof p.secret === "string" && p.secret.trim()) write.BITBOT_WX_MP_SECRET = p.secret.trim();
+  if (typeof p.dry_run === "boolean") write.BITBOT_WX_MP_DRY_RUN = p.dry_run ? "1" : "0";
+  if (!Object.keys(write).length) return { ok: true, saved: [], config: wxConfigView() };
+  try {
+    const saved = upsertDesktopEnvLocal(write);
+    loadEnvLocalFiles({ overwrite: true });
+    return { ok: Boolean(saved && saved.ok), saved: Object.keys(write), config: wxConfigView(), path: saved && saved.path };
+  } catch (err) {
+    return { ok: false, error: String(err && err.message ? err.message : err), config: wxConfigView() };
+  }
+});
+
+ipcMain.handle("bitbot:wx:list", async () => {
+  try {
+    const pipe = wxPipeline();
+    const articles = pipe.listArticles().map((a) => {
+      let review = null;
+      try {
+        review = JSON.parse(fs.readFileSync(path.join(pipe.paths.articlesDir, a.id, "review.json"), "utf8"));
+      } catch (_) { /* 没审过 */ }
+      let pub = {};
+      try {
+        pub = JSON.parse(fs.readFileSync(path.join(pipe.paths.articlesDir, a.id, "publish.json"), "utf8"));
+      } catch (_) { /* 没发过 */ }
+      return {
+        id: a.id,
+        title: a.title,
+        stage: a.stage,
+        kind: a.kind,
+        created_at: a.created_at,
+        review_ok: review ? Boolean(review.ok) : null,
+        blockers: review ? (review.blockers || []).length : 0,
+        warns: review ? (review.warns || []).length : 0,
+        has_html: fs.existsSync(path.join(pipe.paths.articlesDir, a.id, "article.html")),
+        media_id: pub.media_id || "",
+        publish_id: pub.publish_id || "",
+      };
+    });
+    return { ok: true, articles, topics: pipe.rankTopics(), config: wxConfigView() };
+  } catch (err) {
+    return { ok: false, error: String(err && err.message ? err.message : err) };
+  }
+});
+
+ipcMain.handle("bitbot:wx:article", async (_e, id) => {
+  try {
+    const pipe = wxPipeline();
+    const art = pipe.loadArticle(String(id || ""));
+    const dir = path.join(pipe.paths.articlesDir, art.id);
+    const readOr = (name) => {
+      try { return fs.readFileSync(path.join(dir, name), "utf8"); } catch (_) { return ""; }
+    };
+    const readJsonOr = (name) => {
+      try { return JSON.parse(readOr(name)); } catch (_) { return null; }
+    };
+    return {
+      ok: true,
+      article: art,
+      draft: readOr("draft.md"),
+      html: readOr("article.html"),
+      review: readJsonOr("review.json"),
+      meta: readJsonOr("meta.json") || {},
+      metrics: readJsonOr("metrics.json") || { samples: [] },
+      published: readJsonOr("publish.json") || {},
+    };
+  } catch (err) {
+    return { ok: false, error: String(err && err.message ? err.message : err) };
+  }
+});
+
+ipcMain.handle("bitbot:wx:run", async (_e, payload) => {
+  const p = payload && typeof payload === "object" ? payload : {};
+  const action = String(p.action || "");
+  const id = String(p.id || "");
+  try {
+    const pipe = wxPipeline();
+    if (action === "topicAdd") {
+      if (!String(p.title || "").trim()) return { ok: false, error: "标题不能为空" };
+      return { ok: true, topic: pipe.addTopic({ title: String(p.title).trim(), kind: p.kind || "", evidence: p.evidence || "", heat: Number(p.heat) || 0 }) };
+    }
+    if (action === "importPlan") {
+      const planFile = p.plan || path.join(REPO_ROOT || "", "docs/wechat-content/2026-12-content-plan.md");
+      if (!fs.existsSync(planFile)) return { ok: false, error: "找不到排期文件：" + planFile };
+      const md = fs.readFileSync(planFile, "utf8");
+      const rows = String(md).split(/\r?\n/).filter((l) => /^\|\s*W\d/.test(l)).map((line) => {
+        const cells = line.split("|").slice(1, -1).map((c) => c.trim());
+        return { week: cells[0], date: cells[1], title: cells[2], kind: cells[3], evidence: cells[cells.length - 1] };
+      }).filter((r) => r.title);
+      const existing = new Set(pipe.rankTopics().map((t) => t.title));
+      let added = 0;
+      for (const r of rows) {
+        if (existing.has(r.title)) continue;
+        const evidence = /^https?:\/\/|^docs\/|^data\//.test(r.evidence || "") ? r.evidence : "";
+        pipe.addTopic({ title: r.title, kind: r.kind || "", evidence, heat: 0, note: `${r.week} ${r.date}｜证据要求：${r.evidence}` });
+        added += 1;
+      }
+      return { ok: true, rows: rows.length, added };
+    }
+    if (action === "new") {
+      const art = pipe.newArticle({ title: p.title, kind: p.kind || "", topicId: p.topic_id || "" });
+      return { ok: true, id: art.id };
+    }
+    if (!id) return { ok: false, error: "缺 id" };
+    if (action === "draft") {
+      pipe.saveDraft(id, String(p.markdown || ""));
+      return { ok: true };
+    }
+    if (action === "review") {
+      return { ok: true, review: pipe.reviewArticle(id) };
+    }
+    if (action === "design") {
+      const r = pipe.renderHtml(id);
+      return { ok: true, bytes: r.bytes };
+    }
+    if (action === "publish") {
+      return await pipe.publishDraft(id);
+    }
+    if (action === "live") {
+      return await pipe.goLive(id, { confirm: p.confirm === true });
+    }
+    if (action === "track") {
+      pipe.recordMetrics(id, {
+        read: Number(p.read) || 0,
+        share: Number(p.share) || 0,
+        comment: Number(p.comment) || 0,
+        new_followers: Number(p.followers) || 0,
+        source: "manual",
+      });
+      return { ok: true, evaluate: pipe.evaluate(id) };
+    }
+    if (action === "report") {
+      const r = pipe.weeklyReport({ from: p.from, to: p.to });
+      const outDir = path.join(REPO_ROOT || "", "docs/wechat-content/06-analysis");
+      try {
+        fs.mkdirSync(outDir, { recursive: true });
+        fs.writeFileSync(path.join(outDir, `week-${String(p.from || "latest").replace(/-/g, "")}.md`), r.markdown);
+      } catch (_) { /* 报告写不进 docs 也要把内容回给界面 */ }
+      return { ok: true, report: r };
+    }
+    return { ok: false, error: "未知动作：" + action };
+  } catch (err) {
+    return { ok: false, error: String(err && err.message ? err.message : err) };
+  }
 });
 
 /** Probe current LLM config with a tiny completion (real HTTP; no pretend). */

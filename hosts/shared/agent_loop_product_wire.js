@@ -362,6 +362,44 @@ async function execCodeTool(name, args, state) {
  */
 async function execHostProductTool(name, args, argsJson, state) {
   const tool = canonProductTool(name);
+  if (tool === "wechat_mp") {
+    let rows = [];
+    try {
+      rows = await state.ffi.executeHostEffects(
+        [{ kind: "mcp_call", command: "wechat_mp|" + String(argsJson || "{}"), needs_host_ffi: true }],
+        {
+          turnId: state.turnId,
+          sessionId: state.sessionId,
+          botId: state.botId,
+          onProgress: state.onProgress,
+        },
+      );
+    } catch (err) {
+      return { output: JSON.stringify({ ok: false, error: String((err && err.message) || err).slice(0, 200) }) };
+    }
+    const row = Array.isArray(rows) ? rows[0] : null;
+    let detail = {};
+    try {
+      detail = JSON.parse(String((row && row.stdout) || "{}")) || {};
+    } catch (_) {
+      detail = {};
+    }
+    /* 只把模型需要的那部分交回去：不铺全部字段，也不带任何密钥。 */
+    const wx = detail.wechat || {};
+    const slim = {
+      ok: row ? row.ok !== false && wx.ok !== false : false,
+      action: wx.action || "",
+      code: wx.code || "",
+      hint: wx.hint || "",
+      dry_run: wx.dry_run === true,
+    };
+    for (const k of ["id", "stage", "chars", "passed", "blockers", "warns", "stats", "bytes", "media_id", "publish_id", "count", "topics", "articles", "evaluate", "markdown", "capabilities", "credentials", "sample", "topic"]) {
+      if (wx[k] !== undefined) slim[k] = wx[k];
+    }
+    if (!row) return { output: JSON.stringify({ ok: false, error: "no_result_recorded" }) };
+    return { output: JSON.stringify(slim) };
+  }
+
   if (tool === "web_search") {
     const query = String(args.query || args.q || "").trim();
     if (!query) {
@@ -641,7 +679,9 @@ async function execProductTool(req, state) {
     name === "web_search" ||
     name === "web_fetch" ||
     name === "send_mail" ||
-    name === "create_room"
+    name === "create_room" ||
+    /* 公众号：凭证与限流都在 Host 侧，必须同步执行拿真结果。 */
+    name === "wechat_mp"
   ) {
     return await execHostProductTool(name, args, argsJson, state);
   }

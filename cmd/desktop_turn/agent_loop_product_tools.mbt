@@ -72,7 +72,8 @@ pub fn is_host_tool(name : String) -> Bool {
   c == "git_diff" ||
   c == "run_test" ||
   c == "code_task" ||
-  c == "remember"
+  c == "remember" ||
+  c == "wechat_mp"
 }
 
 ///|
@@ -176,6 +177,13 @@ pub fn product_tool_specs() -> Array[@tools.ToolSpec] {
       description: "写代码任务的可审计状态机。action=start 创建任务；action=advance 按 inspect→plan→patch→test→fix→diff_review→done 推进；action=status 查询。测试未过不能进 diff_review；没看 diff 不能 done；fix 最多 3 次。",
       builtin: None,
       input_schema_json: "{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\"},\"task_id\":{\"type\":\"string\"},\"goal\":{\"type\":\"string\"},\"to\":{\"type\":\"string\"},\"note\":{\"type\":\"string\"},\"test_result\":{\"type\":\"object\"}},\"required\":[\"action\"]}",
+      requires_approval: false,
+    },
+    {
+      id: "wechat_mp",
+      description: "公众号一线到底：action=topic_add/topic_list 收选题；new 建稿；draft 存稿；review 按硬规则审稿；design 转内联样式 HTML；cover 传封面图片（file 给本地路径，拿到 media_id 才能进草稿箱）；publish 进草稿箱；live 群发（必须 confirm=true 且用户已明确点头）；track 回填 48 小时数据；report 出周报；status 看连接与凭证。返回结果里的 ok=false 就是没成，如实告诉用户缺什么，不许把干跑说成已发布。",
+      builtin: None,
+      input_schema_json: "{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\",\"enum\":[\"status\",\"topic_add\",\"topic_list\",\"new\",\"draft\",\"review\",\"design\",\"cover\",\"publish\",\"live\",\"track\",\"report\"]},\"id\":{\"type\":\"string\"},\"title\":{\"type\":\"string\"},\"kind\":{\"type\":\"string\"},\"markdown\":{\"type\":\"string\"},\"file\":{\"type\":\"string\"},\"confirm\":{\"type\":\"boolean\"},\"read\":{\"type\":\"integer\"},\"share\":{\"type\":\"integer\"},\"comment\":{\"type\":\"integer\"},\"followers\":{\"type\":\"integer\"},\"from\":{\"type\":\"string\"},\"to\":{\"type\":\"string\"}},\"required\":[\"action\"]}",
       requires_approval: false,
     },
     {

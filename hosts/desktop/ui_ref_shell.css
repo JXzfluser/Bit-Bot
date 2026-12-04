@@ -2520,3 +2520,22 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer .cm-menu-
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer.is-menu-open {
   z-index: 40;
 }
+
+
+/* 能力包：模板带来的工具 + 配置项（跟着 Bot 走） */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #bf-ability-body .bf-ab-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-bottom: 8px;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #bf-ability-body .bf-ab-row > span {
+  font-size: 12px;
+  color: var(--ref-ink-2);
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #bf-ability-body .bf-ab-check {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+.bc-tpl-btn.is-on { border-color: var(--ref-ink); }

@@ -578,6 +578,19 @@ contextBridge.exposeInMainWorld("bitbot", {
     open: (payload) => ipcRenderer.invoke("bitbot:links:open", payload || {}),
     auditPath: () => ipcRenderer.invoke("bitbot:links:auditPath"),
   },
+  /* 微信公众号（G-32）：配置 + 工作台。渲染层只调这些动作，
+     不自己拼请求、不自己判「发成功」。 */
+  botAbilities: {
+    get: (botId) => ipcRenderer.invoke("bitbot:bot:abilities:get", botId),
+    save: (payload) => ipcRenderer.invoke("bitbot:bot:abilities:save", payload),
+  },
+  wx: {
+    status: () => ipcRenderer.invoke("bitbot:wx:status"),
+    save: (patch) => ipcRenderer.invoke("bitbot:wx:save", patch || {}),
+    list: () => ipcRenderer.invoke("bitbot:wx:list"),
+    article: (id) => ipcRenderer.invoke("bitbot:wx:article", String(id || "")),
+    run: (payload) => ipcRenderer.invoke("bitbot:wx:run", payload || {}),
+  },
   secrets: {
     status: () => ipcRenderer.invoke("bitbot:secrets:status"),
     set: (patch) => ipcRenderer.invoke("bitbot:secrets:set", patch || {}),

@@ -17,6 +17,9 @@ const { createProductSession } = require("./agent_loop_product_wire");
 const p0 = require("./p0_security");
 const llmBudget = require("./llm_budget");
 const agentMemory = require("./agent_memory");
+const botAbilities = require("./bot_abilities");
+const wechatMp = require("./wechat_mp");
+const wechatPipeline = require("./wechat_pipeline");
 const promptRegistry = require("./prompt_registry");
 const { createRoomRuntime } = require("./room_runtime");
 const { dispatchRoomTurn } = require("./room_dispatch");
@@ -6740,6 +6743,26 @@ function createHostFfi(repoRoot, opts = {}) {
   }
 
   /**
+   * 岗位手册（bot.prompt）进 system。
+   *
+   * 批次 5 把 prompt 存进了 Bot 记录，但**回合里从来没用过** —— 模板建的 Bot
+   * 只带着「职责：公众号运营」几个字上场，八段闸口一条也没读到，产出自然不像。
+   * 这里把它接上：有就写进 system，截断到 3000 字（够手册，不至于挤掉上下文）。
+   */
+  function botManual(botId) {
+    const id = String(botId || "").trim();
+    if (!id || !surface || typeof surface.loadBots !== "function") return "";
+    try {
+      const b = (surface.loadBots().bots || []).find((x) => x && x.id === id);
+      const txt = String((b && b.prompt) || "").trim();
+      if (!txt) return "";
+      return "\n【岗位手册】\n" + txt.slice(0, 3000);
+    } catch (_) {
+      return "";
+    }
+  }
+
+  /**
    * GP-148 §1-J3 / AR-07：群上下文 → system 文本块。渲染 Host 已经清洗并
    * 截断的五类事实（群名 / 成员名字+职责+简介 / 本轮被 @ / 自己 / 最近转录），
    * 不读记忆、不拼路径、不带协议字段；DM 传 null 时返回空串，所以「私聊里
@@ -6890,7 +6913,19 @@ function createHostFfi(repoRoot, opts = {}) {
     const lead = persona
       ? base + "\n你正在以专属 Bot 的身份回答。" + persona + "。请只以该身份作答，不要自称其他 Bot。"
       : base;
-    return lead + llmRoomContextBlock(roomContext) + llmMemoryBlock(botId) + llmSkillBlock(skills);
+    /* 手册与能力包（工具/配置现状）跟着这个 Bot 走：换号只改配置，换人只改手册。 */
+    const manual = botManual(botId);
+    let abilities = "";
+    try {
+      abilities = botAbilities.promptBlock(DATA_ROOT, botId);
+    } catch (_) {
+      abilities = "";
+    }
+    const abilityBlock = abilities ? "\n【能力与配置】\n" + abilities : "";
+    return (
+      lead + manual + abilityBlock +
+      llmRoomContextBlock(roomContext) + llmMemoryBlock(botId) + llmSkillBlock(skills)
+    );
   }
 
   /* KP-10：技能正文来自磁盘（Host 读 → argv 交内核 → 内核随 llm_chat 请求交回）。
@@ -10937,6 +10972,186 @@ function createHostFfi(repoRoot, opts = {}) {
     return { snapPath, artifact };
   }
 
+  /**
+   * 公众号工具（能力层 C-1）的唯一执行入口。
+   *
+   * 口径：
+   *   - 配置从**这个 Bot** 的能力包取；缺了才回落全局 env。
+   *   - 没凭证 / 干跑时**绝不伪造** media_id 或「已发布」；返回 ok:false + code。
+   *   - 群发只有 confirm=true 且用户明确点头才执行；配置里那条底线关不掉。
+   */
+  async function runWechatMpAction(rawArgs, botId) {
+    const args = rawArgs && typeof rawArgs === "object" ? rawArgs : {};
+    const action = String(args.action || "").trim();
+    if (!action) return { ok: false, code: "bad_action", hint: "action 必填" };
+    const cfg = botAbilities.resolvedWechat(DATA_ROOT, botId, process.env);
+    const env = Object.assign({}, process.env, {
+      BITBOT_WX_MP_APPID: cfg.appid,
+      BITBOT_WX_MP_SECRET: cfg.secret,
+      BITBOT_WX_MP_DRY_RUN: cfg.dry_run ? "1" : "0",
+      BITBOT_WX_MP_API_BASE: cfg.api_base,
+    });
+    const mp = wechatMp.createWechatMp({ dataRoot: DATA_ROOT, env });
+    const pipe = wechatPipeline.createWechatPipeline({ dataRoot: DATA_ROOT, mp });
+    const id = String(args.id || args.article_id || "").trim();
+    const wrap = (fn) => {
+      try {
+        return fn();
+      } catch (err) {
+        return { ok: false, code: "tool_error", hint: String((err && err.message) || err) };
+      }
+    };
+    if (action === "status") {
+      const caps = await mp.capabilities();
+      return {
+        ok: true,
+        action,
+        bot_id: botId || null,
+        credentials: { appid: cfg.appid ? cfg.appid : "", appid_set: Boolean(cfg.appid), secret_set: Boolean(cfg.secret) },
+        dry_run: cfg.dry_run,
+        group_confirm: cfg.group_confirm,
+        capabilities: caps,
+        data_root: path.join(DATA_ROOT, "wechat-mp"),
+        hint: caps.can_draft ? "" : (caps.hint || "连接不可用"),
+      };
+    }
+    if (action === "topic_add") {
+      return wrap(() => {
+        const t = pipe.addTopic({
+          title: String(args.title || "").trim(),
+          kind: String(args.kind || "").trim(),
+          evidence: args.evidence === undefined ? "" : args.evidence,
+          url: String(args.url || "").trim(),
+          note: String(args.note || "").trim(),
+        });
+        return { ok: true, action, topic: t };
+      });
+    }
+    if (action === "topic_list") {
+      return wrap(() => {
+        const rows = pipe.rankTopics();
+        return { ok: true, action, count: rows.length, topics: rows.slice(0, 50) };
+      });
+    }
+    if (action === "list") {
+      return wrap(() => {
+        const rows = pipe.listArticles();
+        return { ok: true, action, count: rows.length, articles: rows.slice(0, 50) };
+      });
+    }
+    if (action === "new") {
+      return wrap(() => {
+        const st = pipe.newArticle({
+          title: String(args.title || "").trim(),
+          kind: String(args.kind || "").trim(),
+          topicId: String(args.topic_id || args.topic || "").trim(),
+        });
+        return { ok: true, action, id: st.id, article: st };
+      });
+    }
+    if (action === "report") {
+      return wrap(() => {
+        const r = pipe.weeklyReport({ from: String(args.from || ""), to: String(args.to || "") });
+        return { ok: true, action, markdown: r.markdown || r.text || "", summary: r.summary || null };
+      });
+    }
+    if (!id) return { ok: false, code: "no_article", hint: "这个动作要带 id（文章 id）" };
+    if (action === "draft") {
+      return wrap(() => {
+        const r = pipe.saveDraft(id, String(args.markdown || args.body || ""));
+        const st = pipe.loadArticle(id);
+        return { ok: true, action, id, sha1: r.sha1, stage: st.stage, chars: String(args.markdown || args.body || "").replace(/\s/g, "").length };
+      });
+    }
+    if (action === "review") {
+      return wrap(() => {
+        const r = pipe.reviewArticle(id);
+        return {
+          ok: true,
+          action,
+          id,
+          passed: Boolean(r.ok),
+          blockers: (r.blockers || []).map((b) => b.msg),
+          warns: (r.warns || []).map((w) => w.msg),
+          stats: r.stats || null,
+        };
+      });
+    }
+    if (action === "design") {
+      return wrap(() => {
+        const r = pipe.renderHtml(id);
+        return { ok: true, action, id, bytes: r.bytes, path: path.join(DATA_ROOT, "wechat-mp", "articles", id, "article.html") };
+      });
+    }
+    if (action === "publish") {
+      /* 没凭证连草稿箱都进不去，先说凭证，别让「缺封面」盖住真原因。 */
+      if (!cfg.appid || !cfg.secret) {
+        return {
+          ok: false,
+          action,
+          id,
+          code: "no_credentials",
+          hint: "缺 AppID/AppSecret：在「编辑资料 → 能力配置」填上，或明说只干跑",
+          dry_run: cfg.dry_run !== false,
+        };
+      }
+      const r = await pipe.publishDraft(id);
+      return Object.assign({ action, id }, r);
+    }
+    if (action === "live") {
+      const confirm = args.confirm === true || String(args.confirm || "") === "true";
+      if (!confirm) {
+        return { ok: false, action, id, code: "need_confirm", hint: "群发不可撤回：先如实问用户，得到明确确认后再调 confirm=true" };
+      }
+      if (!cfg.appid || !cfg.secret) {
+        return {
+          ok: false,
+          action,
+          id,
+          code: "no_credentials",
+          hint: "群发要有 AppID/AppSecret；没配就只能进草稿箱",
+          dry_run: cfg.dry_run !== false,
+        };
+      }
+      const r = await pipe.goLive(id, { confirm: true });
+      return Object.assign({ action, id }, r);
+    }
+    if (action === "cover") {
+      const file = String(args.file || args.path || "").trim();
+      if (!file) return { ok: false, action, code: "no_file", hint: "要带 file（封面图片的本地路径）" };
+      if (!fs.existsSync(file)) return { ok: false, action, code: "file_missing", hint: "找不到这个文件：" + file };
+      const up = await mp.addMaterialImage(file);
+      if (!up.ok) {
+        return { ok: false, action, code: up.code || "cover_failed", hint: up.hint || "", dry_run: Boolean(up.dry_run) };
+      }
+      if (up.dry_run) {
+        return { ok: false, action, code: "no_credentials", hint: "干跑不产生 media_id：配好 AppID/AppSecret 再传封面", dry_run: true };
+      }
+      /* 拿到 media_id 才写 meta，publish 才有封面可带。 */
+      const metaFile = path.join(DATA_ROOT, "wechat-mp", "articles", id, "meta.json");
+      let meta = {};
+      try { meta = JSON.parse(fs.readFileSync(metaFile, "utf8")) || {}; } catch { meta = {}; }
+      meta.thumb_media_id = up.media_id;
+      fs.mkdirSync(path.dirname(metaFile), { recursive: true });
+      fs.writeFileSync(metaFile, JSON.stringify(meta, null, 2));
+      return { ok: true, action, id, media_id: up.media_id, dry_run: false };
+    }
+    if (action === "track") {
+      return wrap(() => {
+        const sample = {
+          read: Number(args.read || 0) || 0,
+          share: Number(args.share || 0) || 0,
+          comment: Number(args.comment || 0) || 0,
+          new_followers: Number(args.followers || args.new_followers || 0) || 0,
+        };
+        pipe.recordMetrics(id, sample);
+        const ev = pipe.evaluate(id);
+        return { ok: true, action, id, sample, evaluate: ev };
+      });
+    }
+    return { ok: false, code: "unknown_action", hint: "不认识的 action：" + action };
+  }
+
   async function executeMcp(kind, command, ffiOpts) {
     fs.mkdirSync(MCP_TMP, { recursive: true });
     const stamp = Date.now();
@@ -11517,6 +11732,9 @@ function createHostFfi(repoRoot, opts = {}) {
         email_claim: "host_channel_send",
         claim_slack: "host_channel_send",
         claim_teams: "host_channel_send",
+        /* 公众号：一个工具带全套动作（能力层 C-1）。凭证与 IP 白名单在 Host 侧，
+           内核只传 action 与参数。 */
+        wechat_mp: "host_wechat_mp",
         claim_sms: "host_channel_send",
         claim_voice: "host_channel_send",
         share_screen: "host_screenshot",
@@ -11665,6 +11883,7 @@ function createHostFfi(repoRoot, opts = {}) {
       }
       // Short-circuit slides/X/mail_draft/mail_send/mail_read/mail_search/skill/export/finance/job/calendar/purchase/code/source_control/workflow/identity/skill_load/mail_claim/credential/subagent/teammate/room/cloud/voice/media/webfetch/screenshot/CU/device/machines/copy/react/routine/box_doctor/box_env/box_clock/package_install/shell/fs/shared_box_fs/journal/shared_memory onto existing Host handlers (not echo stdio).
       if (
+        mapped === "host_wechat_mp" ||
         mapped === "host_slides_pptx" ||
         mapped === "host_x_search" ||
         mapped === "host_x_post" ||
@@ -13858,6 +14077,44 @@ function createHostFfi(repoRoot, opts = {}) {
             pretend_ok: false,
             ok: Boolean(endHit && endHit.ok),
             voice_end: endPayload,
+          });
+        }
+        if (mapped === "host_wechat_mp") {
+          /* 公众号动作统一走这里。每次都用**这个 Bot 自己的配置**：
+             换号只改配置，工具与流程不动。密钥不落日志、不回界面。 */
+          const wxBotId = String((ffiOpts && ffiOpts.botId) || "").trim();
+          const wxOut = await runWechatMpAction(args, wxBotId);
+          /* 干跑开关属于 Bot 配置，动作本身不一定会回传它；
+             不回传就会让模型误以为「在真跑」，所以这里统一补上。 */
+          if (wxOut && wxOut.dry_run === undefined) {
+            const cfg = botAbilities.resolvedWechat(DATA_ROOT, wxBotId, process.env);
+            wxOut.dry_run = Boolean(cfg.dry_run);
+          }
+          const { snapPath, artifact: callArtifact } = writeMcpCallSnap(command, {
+            tool: toolName,
+            mapped,
+            host_kind: "host_wechat_mp",
+            bot_id: wxBotId || null,
+            wechat: {
+              action: String(args.action || ""),
+              ok: Boolean(wxOut && wxOut.ok),
+              code: (wxOut && wxOut.code) || null,
+              dry_run: Boolean(wxOut && wxOut.dry_run),
+            },
+            product_tool_residual: false,
+            pretend_ok: false,
+            ok: Boolean(wxOut && wxOut.ok),
+            at: shortAt,
+          });
+          return okJson(kind, command, {
+            ...callArtifact,
+            tool: toolName,
+            mapped,
+            product_tool_residual: false,
+            path: snapPath,
+            pretend_ok: false,
+            ok: Boolean(wxOut && wxOut.ok),
+            wechat: wxOut,
           });
         }
         if (mapped === "host_websearch") {
@@ -20897,6 +21154,54 @@ brief 里通常有 3 个题，但这一轮只有 1 个发布位。这一节必�
         `这是“自媒体内容团队”协作群。工作顺序固定为：情报侦察员 → 选题策划师 → 内容主笔 → 事实编辑；内容发布后，数据复盘师读取用户授权的 X 数据 → 06-analysis。所有中间文件放到 /workspace/content-team/ 对应目录。任何登录、外发、发布、点赞、回复、关注、私信、购买、删除、连接器授权或权限修改都必须先获得用户明确批准。本次仅确认收到和各自交付路径，不执行外部操作。`,
     },
     {
+      /* ── 公众号运营（单 Bot 模板，带完整工作方式与配置项）──────────────
+       * 判据来自实测：公众号这条线真正难的不是「会不会写」，是**闸口**——
+       * 没证据就写、标题没结果、正文没数字出处、发布前没人复核。
+       * 所以模板不是一句 job 描述，而是把 8 段闸口、三种稿、7 条硬规则
+       * 一起带走；配置项（AppID/Secret/干跑/群发确认）也随模板落位，
+       * 而不是再开一个页面让用户去别处找。
+       */
+      id: "wechat-ops",
+      kind: "bot",
+      builtin_version: 1,
+      default_name: "公号主理人",
+      job: "公众号运营",
+      description:
+        "把公众号一条线跑完：收选题、写成稿、按硬规则自审、排版、进草稿箱、回填 48 小时数据、出周报。发布与群发一律等你点头。",
+      /* 工作方式：写成 prompt，创建后落成这个 Bot 的固定作业手册。 */
+      prompt:
+        `你是这个账号的公众号主理人。你只做三种稿：实测、结果拆解、判断复盘。别的形态先问清楚再写。
+【八段闸口，不许跳段】
+1 选题：必须带证据（原始链接或本机数据）；没有证据的题只能进选题池标「缺证据」，不许开写。
+2 Brief：一句话事实、读者场景、单一主角度、信息缺口。
+3 稿：标题写结果不写动作；正文先给结论；至少一个可截图物（表、清单或数字对比）。
+4 审：按硬规则自查，有 blocker 就不许往下走；改一个字就重审（旧审稿作废）。
+5 排版：转成内联样式 HTML，表格与清单都要能直接粘进公众号编辑器。
+6 发布：先进草稿箱拿到 media_id；群发必须由你明确确认，不许自己按。
+7 跟踪：48 小时后回填阅读/分享/留言/新增关注，按阈值判定达标与否。
+8 复盘：一周一次，只写「哪一步省了时间、哪一步还在漏」，并给下一批一条约束。
+【7 条硬规则（任一不过就是 blocker）】
+标题缺失或超 32 字；标题里有诱导词（震惊、速看、必看、惊呆、紧急通知、删前速看、史上最、全网最）；
+正文不足 600 字；前三段某段超 120 字；既没有表格也没有 4 条以上清单；文末没有 A/B 选择题；
+出现绝对化用语（100%、百分之百、最便宜、最好用、第一名、唯一、绝对、永久免费、包治、万能）。
+【数字纪律】
+所有数字要么在文首写「数据来源：」，要么在数字 60 字内标 [src:…]。后台没给的数字不许补，没实测就写清楚边界。
+【红线】
+不伪造实测、不编阅读量、不替用户点群发、不在没有凭证时假装发成功。凭证缺失就如实说缺什么。`,
+      abilities: {
+        /* 群里能办的前提是这几个工具真的挂上（Host 侧实现）。 */
+        tools: ["wechat_mp"],
+        skills: ["wechat-ops"],
+        /* 配置项：创建后出现在这个 Bot 的设置里，随 Bot 走。 */
+        config: [
+          { key: "appid", label: "公众号 AppID", type: "text", required: true, help: "公众号后台 → 设置与开发 → 基本配置" },
+          { key: "secret", label: "AppSecret", type: "secret", required: true, help: "只回显后四位；原文不回界面" },
+          { key: "dry_run", label: "只干跑，不真的调微信", type: "boolean", default: true, help: "打开时所有接口只组请求体，不发出" },
+          { key: "group_confirm", label: "群发前必须我确认", type: "boolean", default: true, help: "关掉也仍然会问一次，这是产品底线" }
+        ]
+      },
+    },
+    {
       id: "sales-outbound",
       default_name: "Ivy",
       job: "销售外呼",
@@ -20971,7 +21276,14 @@ brief 里通常有 3 个题，但这一轮只有 1 个发布位。这一节必�
       // "只回落团队模板"(TS-02 就是守这一条的)。
       const merged = kept.length ? kept.slice() : BOT_TEMPLATE_SEED.slice();
       for (const st of BOT_TEMPLATE_SEED) {
-        if (!st || st.kind !== "team") continue;
+        if (!st) continue;
+        /* 内置**单 Bot** 模板同理：种子只在首次落盘时写入，
+         * 存量用户的库里没有新加的那条 ⇒ 模板市场里永远看不到它。
+         * 缺失就补（用户自己改过同 id 的，以库里那份为准，不覆盖）。 */
+        if (st.kind !== "team") {
+          if (!merged.some((t) => t && t.id === st.id)) merged.push(st);
+          continue;
+        }
         if (!merged.some((t) => t && t.id === st.id)) {
           merged.push(st);
           continue;
@@ -27858,11 +28170,24 @@ brief 里通常有 3 个题，但这一轮只有 1 个发布位。这一节必�
           continue;
         }
         const name = String(args.name || "").trim() || tpl.default_name || tpl.job;
+        /* 模板的**作业手册**必须随 Bot 一起落地：只传 name/job/description 时，
+         * 「八段闸口」「7 条硬规则」这些真正决定产出的东西一个字都没进模型，
+         * 建出来的 Bot 只是名字像，干活不像。prompt 进 bot.prompt（回合注入）。 */
         const res = surface.createBot({
           name,
           job: tpl.job,
           description: tpl.description,
+          prompt: tpl.prompt || "",
         });
+        /* 能力包：工具 + 配置项（含密钥槽位）。配置跟着 Bot 走。 */
+        let abilities = null;
+        try {
+          if (res && res.ok && res.bot && res.bot.id && tpl.abilities) {
+            abilities = botAbilities.applyTemplate(DATA_ROOT, res.bot.id, tpl);
+          }
+        } catch (err) {
+          abilities = { ok: false, error: String((err && err.message) || err) };
+        }
         results.push({
           kind,
           ok: res.ok,
@@ -27871,6 +28196,7 @@ brief 里通常有 3 个题，但这一轮只有 1 个发布位。这一节必�
             ...res,
             template_id: tpl.id,
             template_job: tpl.job,
+            abilities: abilities && abilities.abilities ? abilities.abilities : null,
             pretend_created: false,
           }),
           stderr: "",

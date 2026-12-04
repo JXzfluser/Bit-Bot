@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="./ui_components.css"/>
   <link rel="stylesheet" href="./fonts/fonts.css"/>
   <link rel="stylesheet" href="./ui_v16.css?v=20261202b1"/>
-  <link rel="stylesheet" href="./ui_ref_shell.css?v=202612061"/>
+  <link rel="stylesheet" href="./ui_ref_shell.css?v=202612072"/>
 </head>
 <body class="grok-ui">
   <!-- 【批次 14】域导航栏（最左一条窄栏）。
@@ -1127,6 +1127,20 @@
             <section class="bf-section" id="bc-tpl-row">
               <div class="bf-section-title" data-i18n="bcTemplates">模板</div>
               <div id="bc-tpl-btns" class="bf-tpl-row"></div>
+            </section>
+
+            <!-- 4) 能力包：模板带来的工具与配置项。配置跟着这个 Bot 走，
+                 密钥只回显后四位；保存只写这个 Bot 自己的槽位。 -->
+            <section class="bf-section" id="bf-ability" hidden>
+              <div class="bf-section-title bf-section-title-row">
+                <span>能力配置</span>
+                <span id="bf-ability-tools" class="bf-count"></span>
+              </div>
+              <div id="bf-ability-body" class="bf-ability"></div>
+              <div class="bf-foot-actions" style="margin-top:8px">
+                <button type="button" id="bf-ability-save" class="bb-btn bb-btn-sm bb-btn-primary">保存配置</button>
+              </div>
+              <div id="bf-ability-status" class="bf-hint"></div>
             </section>
           </div>
         </div>
@@ -9146,6 +9160,8 @@
          跟他即将建出来的那个 Bot 对不上（真机上看得见）。 */
       if (typeof bfSyncDescCount === "function") bfSyncDescCount();
       if (typeof bfRenderAvatar === "function") bfRenderAvatar((n && n.value) || "");
+      /* 记住模板：创建时必须用模板路径，否则手册与能力包全丢。 */
+      window.__bfTemplateId = String((tpl && tpl.id) || "");
     }
     let _mkError = false;
     async function refreshMarketplace() {
@@ -10024,6 +10040,13 @@
               document.getElementById("bc-desc").value = t.description;
               if (!document.getElementById("bc-name").value) {
                 document.getElementById("bc-name").value = t.default_name || t.job.split(" ")[0];
+              }
+              /* 记住「这次是从哪个模板来的」：创建时必须走
+                 bot_create_from_template，否则模板的手册与能力包不会被挂上，
+                 建出来只是一个名字像的壳。 */
+              window.__bfTemplateId = String(t.id || "");
+              for (const b of host.querySelectorAll(".bc-tpl-btn")) {
+                b.classList.toggle("is-on", b === btn);
               }
             });
             host.appendChild(btn);
@@ -17251,6 +17274,11 @@
        The renderer never writes bots.json: it emits the product phrase and the
        kernel plans the Host effect, same as every other Bot action. */
     let bfEditingId = "";
+    /* 从模板预填进来的模板 id。有它时「创建」走 bot_create_from_template：
+       模板的作业手册与配置项才会真的挂到这个 Bot 上（普通 create bot 只带名字/职责/描述）。 */
+    /* 模板标记放 window 上：模板按钮的处理器与「创建」按钮不在同一个闭包里，
+       用局部变量会各自为政（点了模板、创建时读不到）。 */
+    window.__bfTemplateId = "";
     let bfAvatarPath = "";
     let bfAvatarDataUrl = "";
     let bfAvatarDirty = false;
@@ -17274,15 +17302,121 @@
         box.textContent = String(name || "B").trim().slice(0, 1).toUpperCase() || "B";
       }
     }
+    /* ── 能力包（模板带来的工具 + 配置项）─────────────────────────────
+     * 口径：配置跟着 Bot 走。密钥只回显后四位，保存只写这个 Bot 的槽位；
+     * 界面不拼请求、不判断「发成功」，真实调用发生在回合里的 wechat_mp 工具。 */
+    let bbAbCache = null;
+
+    function bbAbStatus(text, bad) {
+      const el = document.getElementById("bf-ability-status");
+      if (!el) return;
+      el.textContent = text || "";
+      el.style.color = bad ? "#b83232" : "";
+    }
+
+    async function bbAbRender(botId) {
+      const sec = document.getElementById("bf-ability");
+      const body = document.getElementById("bf-ability-body");
+      const tools = document.getElementById("bf-ability-tools");
+      if (!sec || !body) return;
+      bbAbCache = null;
+      if (!botId || !window.bitbot || !window.bitbot.botAbilities) {
+        sec.hidden = true;
+        body.innerHTML = "";
+        return;
+      }
+      const r = await window.bitbot.botAbilities.get(botId);
+      const ab = r && r.ok ? r.abilities : null;
+      if (!ab) {
+        sec.hidden = true;
+        body.innerHTML = "";
+        return;
+      }
+      bbAbCache = ab;
+      sec.hidden = false;
+      if (tools) tools.textContent = (ab.tools || []).join("、") || "";
+      body.innerHTML = "";
+      for (const f of ab.schema || []) {
+        if (!f || !f.key) continue;
+        const row = document.createElement("label");
+        row.className = "bf-ab-row" + (f.type === "boolean" ? " bf-ab-check" : "");
+        const label = document.createElement("span");
+        label.textContent = f.label || f.key;
+        let input;
+        if (f.type === "boolean") {
+          input = document.createElement("input");
+          input.type = "checkbox";
+          input.checked = Boolean(ab.config[f.key]);
+        } else {
+          input = document.createElement("input");
+          input.type = f.type === "secret" ? "password" : "text";
+          input.autocomplete = "off";
+          input.spellcheck = false;
+          const v = ab.config[f.key];
+          input.value = f.type === "secret" ? "" : v || "";
+          if (f.type === "secret") {
+            input.placeholder = ab.config.secret_set
+              ? "已保存（" + ab.config.secret_hint + "），留空不改"
+              : (f.help || "粘贴后保存");
+          }
+        }
+        input.className = "bf-input";
+        input.dataset.abKey = f.key;
+        input.dataset.abType = f.type || "text";
+        row.append(label, input);
+        if (f.help && f.type !== "secret") {
+          const hint = document.createElement("div");
+          hint.className = "bf-hint bf-hint-tight";
+          hint.textContent = f.help;
+          row.appendChild(hint);
+        }
+        body.appendChild(row);
+      }
+      const saveBtn = document.getElementById("bf-ability-save");
+      if (saveBtn && !saveBtn.dataset.wired) {
+        saveBtn.dataset.wired = "1";
+        saveBtn.addEventListener("click", async () => {
+          const botId2 = bfEditingId;
+          if (!botId2) return;
+          const config = {};
+          const secrets = {};
+          document.querySelectorAll("#bf-ability-body [data-ab-key]").forEach((el) => {
+            const k = el.dataset.abKey;
+            if (el.dataset.abType === "boolean") config[k] = Boolean(el.checked);
+            else if (el.dataset.abType === "secret") {
+              if (el.value && el.value.trim()) secrets[k] = el.value.trim();
+            } else config[k] = el.value;
+          });
+          saveBtn.disabled = true;
+          try {
+            const res = await window.bitbot.botAbilities.save({ botId: botId2, config, secrets });
+            if (res && res.ok) {
+              bbAbStatus("已保存；下一个回合生效", false);
+              document.querySelectorAll("#bf-ability-body input[type=password]").forEach((el) => { el.value = ""; });
+              await bbAbRender(botId2);
+            } else {
+              bbAbStatus((res && res.error) || "保存失败", true);
+            }
+          } finally {
+            saveBtn.disabled = false;
+          }
+        });
+      }
+    }
+
     function openBotForm(bot) {
       const modal = document.getElementById("bot-edit-modal");
       if (!modal) return;
       const editing = Boolean(bot && bot.id);
       bfEditingId = editing ? bot.id : "";
+      if (!editing) window.__bfTemplateId = "";
       bfAvatarPath = editing ? bot.avatar || "" : "";
       bfAvatarDataUrl = editing ? bot.avatar_data_url || "" : "";
       bfAvatarDirty = false;
       bfOriginalTags = editing && Array.isArray(bot.tags) ? bot.tags.slice() : [];
+      /* 能力包只在「编辑已有 Bot」时出现：模板带过来的工具与配置项挂在 Bot 上，
+         新建时还没有 id，没地方可挂。 */
+      bbAbRender(bfEditingId);
       document.getElementById("bf-title").textContent = wavegT(editing ? "botEditTitle" : "botCreateTitle");
       // 副标题随模式变：新建讲「怎么起手」，编辑讲「改哪里会立刻生效」。
       const subEl = document.getElementById("bf-subtitle");
@@ -17355,6 +17489,26 @@
           extra + " description=" + enc(desc);
       } else {
         phrase = "create bot " + enc(name) + " job=" + enc(job) + " description=" + enc(desc);
+      }
+      /* 模板新建：走 bot_create_from_template（一条原子路径，模板带什么建什么）。
+         只把名字交给它 —— 职责/描述/手册/配置都由模板决定，避免「名字像、干活不像」。 */
+      if (!editing && window.__bfTemplateId && window.bitbot.templates) {
+        bfStatus("…");
+        const tr = await window.bitbot.templates.create({ templateId: window.__bfTemplateId, name }).catch(() => null);
+        if (tr && tr.ok && tr.bot) {
+          closeBotForm?.();
+          await refreshBots();
+          selectBotForChat(tr.bot);
+          const got = tr.abilities;
+          addMsg && addMsg(
+            "assist",
+            "已建「" + (tr.bot.name || name) + "」。" +
+              (got ? "能力已挂上：" + ((got.tools || []).join("、") || "无工具") + "；配置在「编辑资料 → 能力配置」里填。" : ""),
+          );
+          return;
+        }
+        bfStatus((tr && tr.error) || "模板创建失败");
+        return;
       }
       bfStatus("…");
       const r = await window.bitbot.bots.op({ phrase }).catch(() => null);
@@ -28421,6 +28575,6 @@
 
   <!-- B-8 团队指挥台：脚本已抽到 command_center.js（自包含 IIFE，经 window 通信）。 -->
   <script src="./command_center.js?v=20261129k"></script>
-  <script src="./ui_v16.js?v=20261205c"></script>
+  <script src="./ui_v16.js?v=20261205d"></script>
 </body>
 </html>
