@@ -1,0 +1,598 @@
+"use strict";
+
+/**
+ * 公众号内容流水线（选题 → Brief → 稿 → 审稿 → 排版 → 发布 → 跟踪 → 复盘）。
+ *
+ * 这一段的价值不在「能调接口」，而在**顺序不可跳过**：
+ *   · 没有可回链证据的题，进不了 Brief；
+ *   · 稿子改过一个字，上一次审稿就作废（按内容 hash 绑定）；
+ *   · 审稿 blocker 没清零，发布接口根本拿不到 payload；
+ *   · 发布成不成功只认微信返回的 media_id / publish_id，不认本地「我觉得发了」。
+ *
+ * 数据全落 <dataRoot>/wechat-mp/，人读的镜像由 `export` 写进
+ * docs/wechat-content/。状态与运维口径只有一份，避免两边各说各话。
+ */
+
+const fs = require("fs");
+const path = require("path");
+const crypto = require("crypto");
+
+const STAGES = ["topic", "brief", "draft", "review", "design", "publish", "track", "retro"];
+
+/** 标题/正文里的硬红线。命中即 blocker：这些不是文风问题，是会被限流或违反广告法。 */
+const BANNED_TITLE_WORDS = ["震惊", "速看", "必看", "惊呆", "紧急通知", "删前速看", "史上最", "全网最"];
+const BANNED_ABSOLUTE = ["100%", "百分之百", "最便宜", "最好用", "第一名", "唯一", "绝对", "永久免费", "包治", "万能"];
+const CTA_PATTERNS = [/选\s*A\s*\/\s*B/i, /A\s*还是\s*B/, /回复\s*A/, /扣\s*1/, /选\s*[ABC]\b/];
+
+function sha1(text) {
+  return crypto.createHash("sha1").update(String(text || ""), "utf8").digest("hex");
+}
+
+function stripMd(md) {
+  return String(md || "")
+    .replace(/```[\s\S]*?```/g, " ")
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/[#>*_`|-]/g, " ")
+    .replace(/\s+/g, " ");
+}
+
+function paragraphs(md) {
+  return String(md || "")
+    .split(/\n\s*\n/)
+    .map((p) => p.trim())
+    .filter((p) => p && !/^#{1,6}\s/.test(p) && !/^\|/.test(p));
+}
+
+function countTables(md) {
+  const m = String(md || "").match(/^\s*\|[^\n]*\|\s*$/gm) || [];
+  /* 表头 + 分隔行 + n 行：按 ≥3 行连续成表算一张。 */
+  let tables = 0;
+  let run = 0;
+  for (const line of String(md || "").split(/\r?\n/)) {
+    if (/^\s*\|.*\|\s*$/.test(line)) run += 1;
+    else {
+      if (run >= 3) tables += 1;
+      run = 0;
+    }
+  }
+  if (run >= 3) tables += 1;
+  return tables + (m.length && !tables ? 1 : 0);
+}
+
+function countLists(md) {
+  return (String(md || "").match(/^\s*(?:[-*+]|\d+\.)\s+\S/gm) || []).length;
+}
+
+/**
+ * 审稿规则：纯函数，输入标题 + 正文 + meta，输出 blocker / warn。
+ * 规则要能解释（code + 人话），否则作者只会觉得「机器在找茬」。
+ */
+function reviewContent({ title, body, meta }) {
+  const blockers = [];
+  const warns = [];
+  const t = String(title || "").trim();
+  const b = String(body || "");
+  const chars = stripMd(b).replace(/\s/g, "").length;
+  const paras = paragraphs(b);
+
+  if (!t) blockers.push({ code: "title_missing", msg: "没有标题" });
+  else {
+    if (t.length > 32) blockers.push({ code: "title_too_long", msg: `标题 ${t.length} 字，超过 32 字` });
+    else if (t.length > 24) warns.push({ code: "title_truncated", msg: `标题 ${t.length} 字，列表页约 24 字就截断` });
+    const bad = BANNED_TITLE_WORDS.find((w) => t.includes(w));
+    if (bad) blockers.push({ code: "title_clickbait", msg: `标题含诱导词「${bad}」` });
+    if (!/\d/.test(t) && !/结果|结论|清单|对照|几步|个坑|判断|值不值|怎么/.test(t)) {
+      warns.push({ code: "title_not_result", msg: "标题看不出读者能得到什么（没有数字/结果词）" });
+    }
+  }
+
+  if (chars < 600) blockers.push({ code: "body_too_short", msg: `正文 ${chars} 字，低于 600 字撑不住一篇` });
+  if (chars > 4000) warns.push({ code: "body_too_long", msg: `正文 ${chars} 字，公众号长文完读率会掉` });
+
+  const head = paras.slice(0, 3);
+  if (head.length && head.every((p) => stripMd(p).length > 120)) {
+    blockers.push({ code: "lead_buried", msg: "前 3 段每段都超过 120 字，开头没给结论" });
+  }
+
+  const tables = countTables(b);
+  const lists = countLists(b);
+  if (!tables && lists < 4) {
+    blockers.push({ code: "no_shareable", msg: "没有表格，清单也不足 4 条：缺少可截图转发的东西" });
+  }
+
+  const tail = b.slice(-320);
+  if (!CTA_PATTERNS.some((re) => re.test(tail))) {
+    blockers.push({ code: "no_ab_cta", msg: "文末没有 A/B 选择题（只有「你怎么看」不算）" });
+  }
+
+  const abs = BANNED_ABSOLUTE.find((w) => b.includes(w));
+  if (abs) blockers.push({ code: "absolute_claim", msg: `正文含绝对化用语「${abs}」，广告法风险` });
+
+  /*
+   * 数字要有出处。两种合规写法，二选一：
+   *   a) 文首写「数据来源：…」——整篇的取数口径声明一次；
+   *   b) 逐个数字后面跟 [src:…]（60 字内）。
+   * 只写「后台」两个字不算：那是口号，不是可回链的证据。
+   */
+  const declaredSource = /数据来源\s*[:：]/.test(b);
+  if (!declaredSource) {
+    const hits = [];
+    const re = /\d[\d,.]{2,}%?/g;
+    let m;
+    while ((m = re.exec(b)) && hits.length < 4) {
+      const near = b.slice(Math.max(0, m.index - 60), m.index + 60);
+      if (!/\[src:[^\]]+\]/.test(near)) hits.push(m[0]);
+    }
+    if (hits.length >= 2) {
+      warns.push({
+        code: "numbers_unsourced",
+        msg: `${hits.length} 处三位以上数字既没有文首「数据来源」，也没有就近 [src:…]（如 ${hits.slice(0, 3).join("、")}）`,
+      });
+    }
+  }
+  if (b.includes("未实测") && !/不适合|边界|没验证|仅限/.test(b)) {
+    warns.push({ code: "untested_without_boundary", msg: "写了「未实测」，但没交代边界或不适用谁" });
+  }
+
+  if (!meta || !String(meta.digest || "").trim()) {
+    warns.push({ code: "digest_missing", msg: "没有摘要（digest），列表页会用正文前几行" });
+  }
+
+  return {
+    ok: blockers.length === 0,
+    blockers,
+    warns,
+    stats: { chars, paragraphs: paras.length, tables, lists },
+  };
+}
+
+/**
+ * 选题打分：不是「热不热」，而是「我能不能写出一手证据」。
+ * 分数只用来排序，不用来做决定 —— 决定永远由人拍板。
+ */
+function scoreTopic(topic) {
+  const t = topic || {};
+  let score = 0;
+  const why = [];
+  const kind = String(t.kind || "");
+  if (kind === "实测") { score += 3; why.push("一手实测，最难被抄"); }
+  else if (kind === "结果拆解") { score += 2; why.push("结果拆解，可给模板"); }
+  else if (kind === "判断复盘") { score += 2; why.push("判断复盘，能沉淀口径"); }
+  else why.push("类型未定，先归到三类稿之一");
+  if (t.evidence) { score += 2; why.push("有可回链证据"); }
+  else why.push("证据待补，不能进 Brief");
+  if (Number(t.heat) > 0) { score += 1; why.push(`外部热度 ${t.heat}`); }
+  if (t.untested) { score -= 2; why.push("标了未实测：只能写边界，不能写结论"); }
+  return { score, why, ready: Boolean(t.evidence) && Boolean(kind) };
+}
+
+function createWechatPipeline(opts = {}) {
+  const dataRoot = opts.dataRoot;
+  if (!dataRoot) throw new Error("wechat_pipeline: dataRoot 必填");
+  const mp = opts.mp || null;
+  const now = opts.now || (() => Date.now());
+  const root = path.join(dataRoot, "wechat-mp");
+  const articlesDir = path.join(root, "articles");
+  const topicsFile = path.join(root, "topics.json");
+
+  const readJson = (file, fallback) => {
+    try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch (_) { return fallback; }
+  };
+  const writeJson = (file, obj) => {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify(obj, null, 2));
+  };
+
+  /* 目录名要能进 git、也能在 Finder 里看：全角标点、冒号、斜杠全部折成 - */
+  const slug = (s) =>
+    String(s || "")
+      .replace(/[\\/:*?"<>|]+/g, "-")
+      .replace(/[：，、；！？（）【】「」《》·…—～]+/g, "-")
+      .replace(/\s+/g, "-")
+      .replace(/-+/g, "-")
+      .replace(/^-|-$/g, "")
+      .slice(0, 40) || "untitled";
+
+  function articleDir(id) {
+    return path.join(articlesDir, id);
+  }
+  function loadArticle(id) {
+    const state = readJson(path.join(articleDir(id), "state.json"), null);
+    if (!state) throw new Error("没有这篇：" + id);
+    return state;
+  }
+  function saveArticle(state) {
+    writeJson(path.join(articleDir(state.id), "state.json"), state);
+    return state;
+  }
+  function readFileOr(id, name, fallback = "") {
+    try { return fs.readFileSync(path.join(articleDir(id), name), "utf8"); } catch (_) { return fallback; }
+  }
+  function writeFile(id, name, content) {
+    const dir = articleDir(id);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, name), content);
+  }
+
+  /* ---- 选题池 -------------------------------------------------------- */
+
+  function addTopic(topic) {
+    const list = readJson(topicsFile, []);
+    const item = Object.assign(
+      { id: "t" + now().toString(36), at: new Date(now()).toISOString() },
+      topic,
+    );
+    item.score = scoreTopic(item).score;
+    list.push(item);
+    writeJson(topicsFile, list);
+    return item;
+  }
+  function rankTopics() {
+    const list = readJson(topicsFile, []).slice();
+    return list
+      .map((t) => Object.assign({}, t, { ranked: scoreTopic(t) }))
+      .sort((a, b) => b.ranked.score - a.ranked.score);
+  }
+
+  /* ---- 建稿 / 阶段推进 ----------------------------------------------- */
+
+  function newArticle({ title, kind, topicId, hook }) {
+    const day = new Date(now()).toISOString().slice(0, 10).replace(/-/g, "");
+    const id = day + "-" + slug(title);
+    const dir = articleDir(id);
+    if (fs.existsSync(path.join(dir, "state.json"))) throw new Error("今天已经有同标题的稿：" + id);
+    const state = {
+      id,
+      title: String(title || "").trim(),
+      kind: kind || "",
+      topic_id: topicId || "",
+      hook: hook || "",
+      stage: "topic",
+      created_at: new Date(now()).toISOString(),
+      updated_at: new Date(now()).toISOString(),
+      history: [{ at: new Date(now()).toISOString(), stage: "topic", note: "建立" }],
+      evidence_policy: "每个数字要么带 [src:…]，要么标明来自后台/实测；否则写「未实测」",
+    };
+    fs.mkdirSync(dir, { recursive: true });
+    saveArticle(state);
+    return state;
+  }
+
+  /**
+   * 内部推进：只允许往前，且一次可以跨阶段（落稿同时意味着 topic/brief 已过）。
+   * 显式 `advance`（CLI 用）仍然严格 +1 —— 那条规则是给「人按流程走」用的。
+   */
+  function stampStage(id, stage, note) {
+    const state = loadArticle(id);
+    const fromIdx = STAGES.indexOf(state.stage);
+    const toIdx = STAGES.indexOf(stage);
+    if (toIdx <= fromIdx) return state;
+    state.stage = stage;
+    state.updated_at = new Date(now()).toISOString();
+    state.history.push({ at: state.updated_at, stage, note: note || "自动推进" });
+    return saveArticle(state);
+  }
+
+  function advance(id, stage, note) {
+    if (!STAGES.includes(stage)) throw new Error("未知阶段：" + stage);
+    const state = loadArticle(id);
+    const fromIdx = STAGES.indexOf(state.stage);
+    const toIdx = STAGES.indexOf(stage);
+    if (toIdx > fromIdx + 1) {
+      throw new Error(`不能跳过阶段：${state.stage} → ${stage}`);
+    }
+    /* 关键闸口：发布前必须有一份与当前稿子 hash 对得上的通过审稿。 */
+    if (stage === "publish") {
+      const review = readJson(path.join(articleDir(id), "review.json"), null);
+      const draft = readFileOr(id, "draft.md", "");
+      if (!review || !review.ok) throw new Error("审稿没通过，不能进发布阶段");
+      if (review.draft_sha1 !== sha1(draft)) throw new Error("稿子在审稿后又改过，需要重新审");
+    }
+    state.stage = stage;
+    state.updated_at = new Date(now()).toISOString();
+    state.history.push({ at: state.updated_at, stage, note: note || "" });
+    return saveArticle(state);
+  }
+
+  function saveDraft(id, markdown) {
+    const state = loadArticle(id);
+    writeFile(id, "draft.md", String(markdown || ""));
+    /* 改稿即作废上一次审稿结论，避免拿旧 OK 去发新稿。 */
+    const reviewFile = path.join(articleDir(id), "review.json");
+    if (fs.existsSync(reviewFile)) fs.unlinkSync(reviewFile);
+    state.updated_at = new Date(now()).toISOString();
+    saveArticle(state);
+    stampStage(id, "draft", "落稿");
+    return { ok: true, sha1: sha1(markdown) };
+  }
+
+  /* ---- 审稿 ---------------------------------------------------------- */
+
+  function reviewArticle(id) {
+    const state = loadArticle(id);
+    const body = readFileOr(id, "draft.md", "");
+    const meta = readJson(path.join(articleDir(id), "meta.json"), {});
+    const result = reviewContent({ title: state.title, body, meta });
+    const record = Object.assign({}, result, {
+      article_id: id,
+      draft_sha1: sha1(body),
+      at: new Date(now()).toISOString(),
+    });
+    writeJson(path.join(articleDir(id), "review.json"), record);
+    stampStage(id, "review", result.ok ? "审稿通过" : "审稿有问题");
+    return record;
+  }
+
+  /* ---- 排版 ---------------------------------------------------------- */
+
+  function escapeHtml(s) {
+    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+
+  /** 极简 markdown → 公众号可粘贴 HTML（内联样式，不用 class，微信会剥）。 */
+  function renderHtml(id) {
+    const body = readFileOr(id, "draft.md", "");
+    const meta = readJson(path.join(articleDir(id), "meta.json"), {});
+    const out = [];
+    const lines = body.split(/\r?\n/);
+    let i = 0;
+    let inList = false;
+    const flushList = () => { if (inList) { out.push("</ul>"); inList = false; } };
+    while (i < lines.length) {
+      const line = lines[i];
+      if (/^\s*\|.*\|\s*$/.test(line) && /^\s*\|[\s:|-]+\|\s*$/.test(lines[i + 1] || "")) {
+        flushList();
+        const head = line.split("|").slice(1, -1).map((c) => c.trim());
+        const rows = [];
+        i += 2;
+        while (i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i])) {
+          rows.push(lines[i].split("|").slice(1, -1).map((c) => c.trim()));
+          i += 1;
+        }
+        out.push(
+          '<section style="overflow-x:auto;margin:18px 0"><table style="border-collapse:collapse;width:100%;font-size:14px">',
+          "<thead><tr>",
+          head.map((h) => `<th style="border:1px solid #e6e6e6;padding:8px;background:#fafafa;text-align:left">${escapeHtml(h)}</th>`).join(""),
+          "</tr></thead><tbody>",
+          rows.map((r) => "<tr>" + r.map((c) => `<td style="border:1px solid #e6e6e6;padding:8px;vertical-align:top">${escapeHtml(c)}</td>`).join("") + "</tr>").join(""),
+          "</tbody></table></section>",
+        );
+        continue;
+      }
+      const h = line.match(/^(#{1,3})\s+(.*)$/);
+      if (h) {
+        flushList();
+        const size = h[1].length === 1 ? 20 : h[1].length === 2 ? 18 : 16;
+        out.push(`<h${h[1].length} style="font-size:${size}px;line-height:1.5;margin:26px 0 12px;font-weight:700">${escapeHtml(h[2])}</h${h[1].length}>`);
+        i += 1;
+        continue;
+      }
+      const li = line.match(/^\s*(?:[-*+]|\d+\.)\s+(.*)$/);
+      if (li) {
+        if (!inList) { out.push('<ul style="padding-left:20px;margin:12px 0">'); inList = true; }
+        out.push(`<li style="margin:6px 0;line-height:1.75">${escapeHtml(li[1])}</li>`);
+        i += 1;
+        continue;
+      }
+      if (!line.trim()) { flushList(); i += 1; continue; }
+      flushList();
+      out.push(`<p style="margin:14px 0;line-height:1.85;font-size:16px;color:#2b2b2b">${escapeHtml(line)}</p>`);
+      i += 1;
+    }
+    flushList();
+    const html = out.join("\n");
+    writeFile(id, "article.html", html);
+    writeJson(path.join(articleDir(id), "meta.json"), Object.assign({}, meta, {
+      title: loadArticle(id).title,
+      digest: meta.digest || stripMd(body).slice(0, 60),
+      updated_at: new Date(now()).toISOString(),
+    }));
+    stampStage(id, "design", "排版完成");
+    return { ok: true, html, bytes: Buffer.byteLength(html) };
+  }
+
+  /* ---- 发布 ---------------------------------------------------------- */
+
+  function draftPayload(id) {
+    const state = loadArticle(id);
+    const html = readFileOr(id, "article.html", "");
+    if (!html) throw new Error("还没排版：先跑 design");
+    const meta = readJson(path.join(articleDir(id), "meta.json"), {});
+    return {
+      title: state.title,
+      author: meta.author || "",
+      digest: meta.digest || stripMd(readFileOr(id, "draft.md", "")).slice(0, 60),
+      content: html,
+      content_source_url: meta.source_url || "",
+      thumb_media_id: meta.thumb_media_id || "",
+      need_open_comment: 1,
+      only_fans_can_comment: 0,
+    };
+  }
+
+  /**
+   * 只发草稿。真正群发（freepublish）必须另调 goLive，且要 confirm 显式确认 ——
+   * 公众号发出去不能撤回，这一刀必须由人落。
+   */
+  async function publishDraft(id) {
+    const review = readJson(path.join(articleDir(id), "review.json"), null);
+    const draft = readFileOr(id, "draft.md", "");
+    if (!review || !review.ok) return { ok: false, code: "review_blocked", hint: "审稿没通过" };
+    if (review.draft_sha1 !== sha1(draft)) return { ok: false, code: "stale_review", hint: "稿子改过，重新审一次" };
+    if (!mp) return { ok: false, code: "no_client", hint: "没挂公众号客户端" };
+    const payload = draftPayload(id);
+    if (!payload.thumb_media_id) {
+      return { ok: false, code: "no_thumb", hint: "草稿必须带封面素材：先上传封面，把 thumb_media_id 写进 meta.json" };
+    }
+    const r = await mp.draftAdd([payload]);
+    if (r.ok && !r.dry_run) {
+      writeJson(path.join(articleDir(id), "publish.json"), {
+        mode: "draft",
+        media_id: r.media_id,
+        at: new Date(now()).toISOString(),
+      });
+      stampStage(id, "publish", "草稿已进公众号草稿箱");
+    }
+    return r;
+  }
+
+  async function goLive(id, { confirm } = {}) {
+    if (confirm !== true) {
+      return { ok: false, code: "need_confirm", hint: "群发不可撤回：确认后才调 freepublish/submit" };
+    }
+    const pub = readJson(path.join(articleDir(id), "publish.json"), {});
+    if (!pub.media_id) return { ok: false, code: "no_draft", hint: "先 publishDraft 拿到 media_id" };
+    if (!mp) return { ok: false, code: "no_client", hint: "没挂公众号客户端" };
+    const r = await mp.freepublishSubmit(pub.media_id);
+    if (r.ok && !r.dry_run) {
+      writeJson(path.join(articleDir(id), "publish.json"), Object.assign({}, pub, {
+        publish_id: r.publish_id,
+        live_at: new Date(now()).toISOString(),
+      }));
+    }
+    return r;
+  }
+
+  /* ---- 跟踪 / 复盘 --------------------------------------------------- */
+
+  const DEFAULT_TARGETS = { read48: 300, share_rate: 0.02, new_followers: 2, comments: 3 };
+
+  function recordMetrics(id, metrics) {
+    const prev = readJson(path.join(articleDir(id), "metrics.json"), { samples: [] });
+    const sample = Object.assign({ at: new Date(now()).toISOString() }, metrics);
+    prev.samples.push(sample);
+    writeJson(path.join(articleDir(id), "metrics.json"), prev);
+    stampStage(id, "track", "开始记录数据");
+    return { ok: true, samples: prev.samples.length };
+  }
+
+  function evaluate(id, targets) {
+    const goal = Object.assign({}, DEFAULT_TARGETS, targets || {});
+    const m = readJson(path.join(articleDir(id), "metrics.json"), { samples: [] });
+    const last = m.samples[m.samples.length - 1];
+    if (!last) return { ok: false, code: "no_metrics", hint: "还没数据" };
+    const read = Number(last.read) || 0;
+    const share = Number(last.share) || 0;
+    const rate = read > 0 ? share / read : 0;
+    const checks = [
+      { key: "read48", got: read, want: goal.read48, pass: read >= goal.read48 },
+      { key: "share_rate", got: Number(rate.toFixed(4)), want: goal.share_rate, pass: rate >= goal.share_rate },
+      { key: "new_followers", got: Number(last.new_followers) || 0, want: goal.new_followers, pass: (Number(last.new_followers) || 0) >= goal.new_followers },
+      { key: "comments", got: Number(last.comment) || 0, want: goal.comments, pass: (Number(last.comment) || 0) >= goal.comments },
+    ];
+    return { ok: true, passed: checks.filter((c) => c.pass).length, total: checks.length, checks, targets: goal };
+  }
+
+  function listArticles() {
+    let dirs = [];
+    try { dirs = fs.readdirSync(articlesDir); } catch (_) { return []; }
+    return dirs
+      .map((d) => readJson(path.join(articlesDir, d, "state.json"), null))
+      .filter(Boolean)
+      .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+  }
+
+  /** 周复盘：把「哪类稿有效」落成下一批的约束，而不是一堆感慨。 */
+  function weeklyReport({ from, to } = {}) {
+    const all = listArticles().filter((a) => {
+      const day = String(a.created_at || "").slice(0, 10);
+      return (!from || day >= from) && (!to || day <= to);
+    });
+    const rows = all.map((a) => {
+      const m = readJson(path.join(articleDir(a.id), "metrics.json"), { samples: [] });
+      const last = m.samples[m.samples.length - 1] || {};
+      return {
+        id: a.id, title: a.title, kind: a.kind, stage: a.stage,
+        read: Number(last.read) || 0,
+        share: Number(last.share) || 0,
+        comment: Number(last.comment) || 0,
+        followers: Number(last.new_followers) || 0,
+      };
+    });
+    /* 「已发布」以有没有数据样本为准：阶段可能还停在 publish（数据没回），
+       也可能停在 track。用阶段名判断会把「发了但没回传」算成没发。 */
+    const published = rows.filter((r) => r.read > 0 || r.stage === "track" || r.stage === "retro");
+    const sorted = published.slice().sort((a, b) => b.read - a.read);
+    const byKind = {};
+    for (const r of published) {
+      const k = r.kind || "未分类";
+      byKind[k] = byKind[k] || { n: 0, read: 0 };
+      byKind[k].n += 1;
+      byKind[k].read += r.read;
+    }
+    const constraints = [];
+    const top = sorted[0];
+    const bottom = sorted[sorted.length - 1];
+    if (top && bottom && top.read > 0 && bottom.read * 3 < top.read) {
+      constraints.push(`同批次最高 ${top.read} 与最低 ${bottom.read} 差 3 倍以上：下一批先看「${top.title}」的钩子与截图，不复制题材。`);
+    }
+    for (const [k, v] of Object.entries(byKind)) {
+      const avg = v.n ? Math.round(v.read / v.n) : 0;
+      if (avg < 100 && v.n >= 2) constraints.push(`「${k}」类平均 ${avg} 阅读：下一批同类不超过 1 篇。`);
+    }
+    if (published.every((r) => r.comment === 0)) constraints.push("留言全为 0：每篇文末必须留 A/B 选择题，并在下一篇回应上一轮投票。");
+    return {
+      window: { from: from || null, to: to || null },
+      articles: rows.length, published: published.length,
+      top: top || null, bottom: bottom || null,
+      by_kind: byKind, constraints,
+      markdown: renderReportMarkdown({ rows, sorted, byKind, constraints, from, to }),
+    };
+  }
+
+  function renderReportMarkdown({ rows, sorted, byKind, constraints, from, to }) {
+    const lines = [];
+    lines.push(`# 周复盘 ${from || ""}${to ? " ~ " + to : ""}`.trim());
+    lines.push("");
+    lines.push(`共 ${rows.length} 篇，其中已拿到数据 ${rows.filter((r) => r.read > 0).length} 篇。`);
+    lines.push("");
+    if (sorted.length) {
+      lines.push("| 文章 | 类型 | 阅读 | 分享 | 留言 | 新增关注 |");
+      lines.push("|---|---|---:|---:|---:|---:|");
+      for (const r of sorted) {
+        lines.push(`| ${r.title} | ${r.kind || "-"} | ${r.read} | ${r.share} | ${r.comment} | ${r.followers} |`);
+      }
+      lines.push("");
+    }
+    lines.push("## 下一批约束");
+    lines.push("");
+    if (!constraints.length) lines.push("- 数据不足，不硬下结论；先补两篇进入跟踪再复盘。");
+    for (const c of constraints) lines.push("- " + c);
+    lines.push("");
+    return lines.join("\n");
+  }
+
+  return {
+    STAGES,
+    paths: { root, articlesDir, topicsFile },
+    addTopic,
+    rankTopics,
+    newArticle,
+    advance,
+    stampStage,
+    saveDraft,
+    reviewArticle,
+    renderHtml,
+    draftPayload,
+    publishDraft,
+    goLive,
+    recordMetrics,
+    evaluate,
+    listArticles,
+    loadArticle,
+    readFileOr,
+    writeFile,
+    weeklyReport,
+    DEFAULT_TARGETS,
+  };
+}
+
+module.exports = {
+  createWechatPipeline,
+  reviewContent,
+  scoreTopic,
+  STAGES,
+  BANNED_TITLE_WORDS,
+  BANNED_ABSOLUTE,
+};

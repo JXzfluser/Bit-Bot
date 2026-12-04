@@ -1,0 +1,340 @@
+"use strict";
+
+/**
+ * Gate: 公众号全链路（G-32）—— 选题 → 稿 → 审 → 排版 → 发布 → 跟踪 → 复盘。
+ *
+ * 这条门禁要证明的不是「代码能跑」，而是**每一步都不可被跳过、错误都如实**：
+ *   1. 没凭证时全链路可以干跑，但绝不伪造 media_id / publish_id；
+ *   2. token 落盘复用，40001 只重取一次；40164 要说是 IP 白名单的问题；
+ *   3. 草稿请求体符合微信要求（封面 thumb_media_id、content、评论开关）；
+ *   4. 审稿 blocker 是硬闸：诱导词/绝对化/缺 A/B/开头闷 都要拦住；
+ *   5. 稿子改一个字，上一次审稿作废；阶段不能跳。
+ */
+
+const fs = require("fs");
+const http = require("http");
+const os = require("os");
+const path = require("path");
+
+const REPO = path.resolve(__dirname, "..");
+const { createWechatMp } = require(path.join(REPO, "hosts/shared/wechat_mp"));
+const { createWechatPipeline, reviewContent, scoreTopic } = require(path.join(REPO, "hosts/shared/wechat_pipeline"));
+
+let pass = 0;
+let fail = 0;
+const ok = (n) => { pass += 1; console.log("ok", n); };
+const bad = (n, d) => { fail += 1; console.error("FAIL", n, d === undefined ? "" : d); };
+const check = (c, n, d) => (c ? ok(n) : bad(n, d));
+
+function tmpRoot(tag) {
+  return fs.mkdtempSync(path.join(os.tmpdir(), "bitbot-wx-" + tag + "-"));
+}
+
+const GOOD_BODY = [
+  "数据来源：公众号后台「内容分析」2026-10-30 至 2026-11-29 快照。",
+  "",
+  "结论先说：30 天 4,609 阅读里 95.8% 来自推荐，账号还没建立稳定分发。[src:后台快照]",
+  "",
+  "### 一、流量结构",
+  "",
+  "| 来源 | 占比 |",
+  "| --- | ---: |",
+  "| 推荐 | 95.8% |",
+  "| 搜一搜 | 1.8% |",
+  "| 公众号消息 | 0.9% |",
+  "",
+  "### 二、下一步怎么做",
+  "",
+  "- 标题先写结果，不写动作。",
+  "- 每篇留一个可截图转发的表。",
+  "- 文末用 A/B 选择决定下一篇。",
+  "- 发布节奏改成每周三篇。",
+  "",
+  "这一段的目的是把字数补到合理区间，同时保持每段都短。" +
+    "公众号的读者是滑过来的，一段超过五六行就会划走，所以这里刻意把长句拆开。" +
+    "如果你也在做小号，先看自己的流量来源结构，再决定要不要日更；" +
+    "靠推荐的账号，日更只会把有限的推荐额度摊薄。".repeat(3),
+  "",
+  "### 三、这轮要看什么",
+  "",
+  "下面这篇写「哪种稿值得写第二篇」，还是写「30 天数据怎么读」？",
+  "",
+  "选 A 还是 B，回一个字就行。",
+  "",
+  "### 四、边界",
+  "",
+  "这份快照只覆盖 30 天，样本是 18 篇，不足以证明「推荐机制偏好什么」。" +
+    "它能证明的只有一件事：这个号目前没有稳定的读者入口，阅读量由单篇是否被推荐决定。" +
+    "所以下一批不追热点，先把三篇「有结果、可截图、文末带选择」的稿子跑完，再看推荐有没有接住。" +
+    "如果三篇之后仍然是同样的分布，那问题不在选题，而在账号本身还没被推荐系统认定为某个垂类。",
+  "",
+  "### 五、下一篇怎么写",
+  "",
+  "把「哪类稿值得写第二篇」拆成三个可验证的问题：标题有没有给结果、开头三段有没有给数字、" +
+    "文末有没有让人做一个二选一的决定。三个问题答不上来，这篇就不发，先回炉。" +
+    "这条标准先用在下一批三篇上，跑完再改。",
+].join("\n");
+
+/** 一个够用的微信 API 桩：token / 草稿 / 发布 / 素材 / 数据。 */
+function wxStub(opts = {}) {
+  const seen = [];
+  let tokenSeq = 0;
+  let draftCalls = 0;
+  const server = http.createServer((req, res) => {
+    let raw = "";
+    req.on("data", (c) => { raw += c; });
+    req.on("end", () => {
+      const url = new URL(req.url, "http://127.0.0.1");
+      const send = (obj) => {
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify(obj));
+      };
+      let body = null;
+      try { body = raw ? JSON.parse(raw) : null; } catch (_) { body = raw; }
+      seen.push({ path: url.pathname, token: url.searchParams.get("access_token"), body });
+
+      if (url.pathname === "/cgi-bin/stable_token") {
+        tokenSeq += 1;
+        if (opts.tokenFail) return send(opts.tokenFail);
+        return send({ access_token: "tk" + tokenSeq, expires_in: 7200 });
+      }
+      if (url.pathname === "/cgi-bin/material/add_material") {
+        return send({ media_id: "COVER1", url: "http://img.example/c.jpg" });
+      }
+      if (url.pathname === "/cgi-bin/draft/add") {
+        draftCalls += 1;
+        if (opts.draftErrcode && draftCalls === 1) {
+          return send({ errcode: opts.draftErrcode, errmsg: "stub error" });
+        }
+        return send({ media_id: "MID1" });
+      }
+      if (url.pathname === "/cgi-bin/freepublish/submit") return send({ publish_id: "P1", msg_data_id: "M1" });
+      if (url.pathname === "/cgi-bin/freepublish/get") return send({ publish_status: 0, article_id: "A1" });
+      if (url.pathname === "/datacube/getarticlesummary") {
+        return send({ list: [{ msgid: "1", title: "x", int_page_read_count: 312 }] });
+      }
+      return send({ errcode: 404, errmsg: "stub: unknown path " + url.pathname });
+    });
+  });
+  return new Promise((resolve) => {
+    server.listen(0, "127.0.0.1", () =>
+      resolve({
+        server,
+        seen: () => seen.slice(),
+        port: server.address().port,
+        close: () => new Promise((r) => server.close(r)),
+      }),
+    );
+  });
+}
+
+async function main() {
+  /* ---- 1. 没凭证：能干跑，但不能假装发出去 ---------------------------- */
+  const dirNone = tmpRoot("none");
+  const mpNone = createWechatMp({ dataRoot: dirNone, env: {} });
+  const capsNone = await mpNone.capabilities();
+  check(capsNone.level === "none" && capsNone.dry_run === true, "W-01 没凭证时能力如实报 none/dry_run", capsNone);
+
+  const dryDraft = await mpNone.draftAdd([{ title: "t", content: "<p>x</p>", thumb_media_id: "c" }]);
+  check(
+    dryDraft.ok === false && dryDraft.dry_run === true && dryDraft.code === "no_credentials" && !dryDraft.media_id,
+    "W-02 没凭证时草稿只给干跑预览，明确报 no_credentials，不返回 media_id",
+    dryDraft,
+  );
+  check(
+    !fs.existsSync(mpNone.paths.tokenFile),
+    "W-03 没凭证时不会写出 token 缓存",
+  );
+
+  /* ---- 2. 有凭证：token 落盘复用 ------------------------------------- */
+  const stub = await wxStub({ draftErrcode: 40001 });
+  const dirOk = tmpRoot("ok");
+  const envOk = {
+    BITBOT_WX_MP_APPID: "appid-test",
+    BITBOT_WX_MP_SECRET: "secret-test",
+    BITBOT_WX_MP_API_BASE: "http://127.0.0.1:" + stub.port,
+  };
+  const mp = createWechatMp({ dataRoot: dirOk, env: envOk });
+  const t1 = await mp.token({});
+  check(t1.ok && String(t1.access_token).startsWith("tk"), "W-04 能取到 access_token");
+  check(fs.existsSync(mp.paths.tokenFile), "W-05 token 缓存落盘");
+  const tokenCalls1 = stub.seen().filter((s) => s.path === "/cgi-bin/stable_token").length;
+  const mp2 = createWechatMp({ dataRoot: dirOk, env: envOk });
+  await mp2.token({});
+  const tokenCalls2 = stub.seen().filter((s) => s.path === "/cgi-bin/stable_token").length;
+  check(tokenCalls2 === tokenCalls1, "W-06 第二次取 token 走缓存，不再打 stable_token", { tokenCalls1, tokenCalls2 });
+
+  /* ---- 3. 40001 自动重取一次 ----------------------------------------- */
+  const draftRes = await mp.draftAdd([{ title: "标题", content: "<p>正文</p>", thumb_media_id: "COVER1" }]);
+  const draftPaths = stub.seen().filter((s) => s.path === "/cgi-bin/draft/add");
+  check(
+    draftRes.ok && draftRes.media_id === "MID1" && draftPaths.length === 2,
+    "W-07 草稿遇 40001 换 token 后重试成功（且只重试一次）",
+    { res: draftRes, calls: draftPaths.length },
+  );
+  const payload = draftPaths[draftPaths.length - 1].body.articles[0];
+  check(
+    payload.title === "标题" && payload.content.includes("正文") && payload.thumb_media_id === "COVER1" &&
+      payload.need_open_comment === 1,
+    "W-08 草稿请求体带 title/content/thumb_media_id/评论开关",
+    payload,
+  );
+
+  /* ---- 4. 40164 要说是 IP 白名单 -------------------------------------- */
+  const stubIp = await wxStub({ draftErrcode: 40164 });
+  const mpIp = createWechatMp({
+    dataRoot: tmpRoot("ip"),
+    env: Object.assign({}, envOk, { BITBOT_WX_MP_API_BASE: "http://127.0.0.1:" + stubIp.port }),
+  });
+  const ipRes = await mpIp.draftAdd([{ title: "t", content: "c", thumb_media_id: "x" }]);
+  check(
+    ipRes.ok === false && ipRes.errcode === 40164 && /IP 白名单/.test(ipRes.hint || ""),
+    "W-09 40164 如实报「IP 白名单」，不重试也不吞错",
+    ipRes,
+  );
+
+  /* ---- 5. 发布 / 素材 / 数据 ----------------------------------------- */
+  const live = await mp.freepublishSubmit("MID1");
+  check(live.ok && live.publish_id === "P1", "W-10 群发提交拿到 publish_id");
+  const stat = await mp.freepublishGet("P1");
+  check(stat.ok && stat.status === 0, "W-11 发布状态可回读（0=成功）");
+  const cover = await mp.addMaterialImage(path.join(dirOk, "nope.png"));
+  check(cover.ok === false && cover.code === "no_file", "W-12 封面文件不存在时直接说没文件，不发请求");
+
+  const stats = await mp.articleSummary("2026-11-01", "2026-11-30");
+  check(stats.ok && stats.list.length === 1, "W-13 图文数据接口可用（认证号）");
+
+  /* ---- 6. 审稿规则 ---------------------------------------------------- */
+  const good = reviewContent({
+    title: "30 天后台数据：95.8% 阅读来自推荐",
+    body: GOOD_BODY,
+    meta: { digest: "一句话摘要" },
+  });
+  check(good.ok === true && good.blockers.length === 0, "W-14 合格稿零 blocker", good.blockers);
+  check(good.stats.tables >= 1 && good.stats.lists >= 4, "W-15 统计能认出表格与清单", good.stats);
+
+  const clickbait = reviewContent({ title: "震惊！这个方法必看", body: GOOD_BODY, meta: { digest: "d" } });
+  check(
+    clickbait.blockers.some((x) => x.code === "title_clickbait"),
+    "W-16 标题诱导词是 blocker",
+    clickbait.blockers,
+  );
+
+  const noCta = reviewContent({
+    title: "一篇没有文末选择题的稿子",
+    body: GOOD_BODY.replace(/选 A 还是 B，回一个字就行。/, "你怎么看？"),
+    meta: { digest: "d" },
+  });
+  check(noCta.blockers.some((x) => x.code === "no_ab_cta"), "W-17 文末没有 A/B 是 blocker", noCta.blockers);
+
+  const absolute = reviewContent({
+    title: "一篇带绝对化用语的稿子",
+    body: GOOD_BODY + "\n\n这是唯一绝对正确的做法。",
+    meta: { digest: "d" },
+  });
+  check(absolute.blockers.some((x) => x.code === "absolute_claim"), "W-18 绝对化用语是 blocker");
+
+  const unsourced = reviewContent({
+    title: "一篇数字没有出处的稿子",
+    body: GOOD_BODY.replace(/\[src:[^\]]+\]/g, "").replace(/^数据来源.*$/m, ""),
+    meta: { digest: "d" },
+  });
+  check(
+    unsourced.warns.some((x) => x.code === "numbers_unsourced"),
+    "W-19 数字没有出处是 warn（不直接用 blocker 拦人）",
+    unsourced.warns,
+  );
+
+  const buried = reviewContent({
+    title: "开头全是长段的稿子",
+    body: "长".repeat(200) + "\n\n" + "长".repeat(200) + "\n\n" + "长".repeat(200) + "\n\n" + GOOD_BODY,
+    meta: { digest: "d" },
+  });
+  check(buried.blockers.some((x) => x.code === "lead_buried"), "W-20 前三段都过长算「开头没给结论」");
+
+  /* ---- 7. 选题打分：没有证据就进不了 Brief ---------------------------- */
+  const tReady = scoreTopic({ kind: "实测", evidence: "https://example.com/a", heat: 80 });
+  const tNoEvidence = scoreTopic({ kind: "实测", heat: 99 });
+  check(tReady.ready === true && tReady.score > tNoEvidence.score, "W-21 有证据的题排在没证据的前面", { tReady, tNoEvidence });
+  check(tNoEvidence.ready === false, "W-22 没证据的题不允许进 Brief");
+
+  /* ---- 8. 流水线闸口 -------------------------------------------------- */
+  const dirPipe = tmpRoot("pipe");
+  const stub2 = await wxStub({});
+  const mpP = createWechatMp({
+    dataRoot: dirPipe,
+    env: Object.assign({}, envOk, { BITBOT_WX_MP_API_BASE: "http://127.0.0.1:" + stub2.port }),
+  });
+  const pipe = createWechatPipeline({ dataRoot: dirPipe, mp: mpP });
+  const art = pipe.newArticle({ title: "30 天后台数据：95.8% 阅读来自推荐", kind: "判断复盘" });
+  pipe.saveDraft(art.id, GOOD_BODY);
+  const rev = pipe.reviewArticle(art.id);
+  check(rev.ok === true, "W-23 合格稿审稿通过并落 review.json", rev.blockers);
+
+  let skipErr = null;
+  try { pipe.advance(art.id, "publish", ""); } catch (e) { skipErr = String(e.message); }
+  check(Boolean(skipErr), "W-24 阶段不能跳（draft → publish 直接拒）", skipErr);
+
+  /* 改了稿，旧审稿必须作废 */
+  pipe.saveDraft(art.id, GOOD_BODY + "\n\n补一句。");
+  check(
+    !fs.existsSync(path.join(pipe.paths.articlesDir, art.id, "review.json")),
+    "W-25 稿子改过，旧审稿记录立刻作废",
+  );
+  const blocked = await pipe.publishDraft(art.id);
+  check(blocked.ok === false && blocked.code === "review_blocked", "W-26 没有有效审稿时发布被拒", blocked);
+
+  /* 重审 + 排版 + 缺封面 → 仍然拒 */
+  pipe.reviewArticle(art.id);
+  pipe.renderHtml(art.id);
+  const noThumb = await pipe.publishDraft(art.id);
+  check(noThumb.ok === false && noThumb.code === "no_thumb", "W-27 没有封面 thumb_media_id 时不发草稿", noThumb);
+
+  /* 补封面 → 真发草稿 */
+  const coverDir = tmpRoot("cover");
+  const coverPath = path.join(coverDir, "cover.png");
+  fs.writeFileSync(coverPath, Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+  const coverRes = await mpP.addMaterialImage(coverPath);
+  check(coverRes.ok && coverRes.media_id === "COVER1", "W-28 封面上传拿到 media_id");
+  const metaFile = path.join(pipe.paths.articlesDir, art.id, "meta.json");
+  const meta = JSON.parse(fs.readFileSync(metaFile, "utf8"));
+  meta.thumb_media_id = coverRes.media_id;
+  fs.writeFileSync(metaFile, JSON.stringify(meta, null, 2));
+  const pub = await pipe.publishDraft(art.id);
+  check(pub.ok && pub.media_id === "MID1", "W-29 审稿通过 + 有封面 → 草稿进箱并拿到 media_id", pub);
+
+  const liveNoConfirm = await pipe.goLive(art.id, { confirm: false });
+  check(liveNoConfirm.code === "need_confirm", "W-30 群发没有显式确认就拒", liveNoConfirm);
+
+  /* ---- 9. 跟踪 / 复盘 ------------------------------------------------- */
+  pipe.recordMetrics(art.id, { read: 120, share: 1, comment: 0, new_followers: 0, source: "manual" });
+  const ev = pipe.evaluate(art.id);
+  check(ev.ok && ev.passed === 0, "W-31 未达标时如实报 0/4，不美化", ev);
+  pipe.recordMetrics(art.id, { read: 360, share: 9, comment: 3, new_followers: 2 });
+  const ev2 = pipe.evaluate(art.id);
+  check(ev2.ok && ev2.passed === 4, "W-32 达标时 4/4", ev2);
+
+  const report = pipe.weeklyReport({ from: "2000-01-01", to: "2099-12-31" });
+  check(
+    report.markdown.includes("下一批约束") && report.published === 1,
+    "W-33 周复盘产出 markdown 与约束段",
+    report.published,
+  );
+
+  /* ---- 10. 数据不出 dataRoot ------------------------------------------ */
+  const stray = fs.readdirSync(dirPipe).filter((n) => n !== "wechat-mp");
+  check(stray.length === 0, "W-34 所有状态都落在 <dataRoot>/wechat-mp 之下", stray);
+
+  await stub.close();
+  await stubIp.close();
+  await stub2.close();
+
+  console.log("");
+  console.log(`prove_wechat_pipeline: PASS=${pass} FAIL=${fail}`);
+  if (fail > 0) process.exitCode = 1;
+}
+
+main().catch((e) => {
+  console.error("gate crashed:", e && e.stack ? e.stack : e);
+  process.exitCode = 1;
+});
