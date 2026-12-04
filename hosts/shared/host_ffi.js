@@ -17530,11 +17530,11 @@ function createHostFfi(repoRoot, opts = {}) {
           firedAt.replace(/\D/g, "").slice(0, 14),
       });
     } catch (e) {
-      return {
+      /* 超时/进程挂了也要走到写会话那一步：用户得在 DM 里看见「这一轮没跑完」，
+         而不是一条永远不来的答复。 */
+      out = {
         ok: false,
-        bot_id: botId,
-        error: "routine_bot_dispatch_failed",
-        detail: String((e && e.message) || e),
+        error: "routine_bot_dispatch_failed: " + String((e && e.message) || e),
       };
     }
     /* GP-168：内核嵌套短路 = 这轮没真跑。不许把空答复当成功。 */
