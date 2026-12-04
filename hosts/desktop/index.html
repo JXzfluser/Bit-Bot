@@ -4913,6 +4913,16 @@
             voice: true,
             duration: typeof voiceChatLastDuration === "string" ? voiceChatLastDuration : "",
           });
+        } else if (
+          kind === "mcp_call" &&
+          p.wechat &&
+          p.wechat.action === "card" &&
+          p.wechat.ok &&
+          p.wechat.path
+        ) {
+          /* 贴图是这一轮的成品：和 generate_image 一样直接贴进对话，
+             而不是只把本地路径写成一行字。 */
+          out.push({ path: p.wechat.path, label: "公众号贴图" });
         } else if (kind === "skill_write") {
           const fp = p.skill_path || p.path;
           if (fp) out.push({ path: fp, label: "skill_md", text: true });
@@ -9345,9 +9355,13 @@
               log.appendChild(gone);
               continue;
             }
-            const isMedia = /^(generate_image|structured_chart|generate_video|watch_frame|screenshot|voice_reply|voice_chat)$/.test(kind);
+            const isMedia = /^(generate_image|structured_chart|generate_video|watch_frame|screenshot|voice_reply|voice_chat|wx_card)$/.test(kind);
             try {
-              if (isMedia) await renderDeliveryMedia(ap, kind, { label: kind });
+              if (isMedia) {
+                /* 第二个参数才是给用户看的标签（第一个参数决定不了它）。 */
+                const lbl = kind === "wx_card" ? "公众号贴图" : kind;
+                await renderDeliveryMedia(ap, lbl, { label: lbl, kind });
+              }
               else await renderOpenArtifact(ap, kind);
             } catch (_) { /* 单个产物画不出来，不该把整段历史加载打断 */ }
           }
@@ -11705,7 +11719,7 @@
         if (r && Array.isArray(r.host_results)) {
           const EXEC_KINDS = ["shell", "fs_list", "fs_read", "fs_write", "webfetch", "computer_use", "mcp_call"];
           for (const h of r.host_results) {
-            if (!h || !h.ok || EXEC_KINDS.indexOf(h.kind) < 0) continue;
+            if (!h || !h.ok || h.quiet === true || EXEC_KINDS.indexOf(h.kind) < 0) continue;
             let out = String(h.stdout || "").trim();
             try {
               const p = JSON.parse(out);

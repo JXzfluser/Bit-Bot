@@ -393,10 +393,27 @@ async function execHostProductTool(name, args, argsJson, state) {
       hint: wx.hint || "",
       dry_run: wx.dry_run === true,
     };
-    for (const k of ["id", "stage", "chars", "passed", "blockers", "warns", "stats", "bytes", "media_id", "publish_id", "count", "topics", "articles", "evaluate", "markdown", "capabilities", "credentials", "sample", "topic"]) {
+    /* path / article_id / width / height / card_kind 是贴图这一类的成品坐标：
+       少了 path，模型只能报「bytes=150902，没给路径」—— 图明明已经落盘了。 */
+    for (const k of ["id", "stage", "chars", "passed", "blockers", "warns", "stats", "bytes", "media_id", "publish_id", "count", "topics", "articles", "evaluate", "markdown", "capabilities", "credentials", "sample", "topic", "path", "article_id", "width", "height", "card_kind", "kind"]) {
       if (wx[k] !== undefined) slim[k] = wx[k];
     }
     if (!row) return { output: JSON.stringify({ ok: false, error: "no_result_recorded" }) };
+    /* 出了真文件的工具（现在只有贴图）要把这一条「交付」交回去：
+       产品工具是同步执行的，它的结果不进 host_results，界面就看不到图 ——
+       用户只会看到 Bot 报了一串本地路径。 */
+    if (wx.ok && wx.path) {
+      if (!Array.isArray(state.deliveries)) state.deliveries = [];
+      state.deliveries.push({
+        kind: "mcp_call",
+        ok: true,
+        /* 界面别再把这条原始 JSON 当「已执行」打一行：图本身已经贴在下面了。 */
+        quiet: true,
+        command: "wechat_mp|" + String(argsJson || "{}").slice(0, 400),
+        stdout: JSON.stringify({ ok: true, wechat: wx }),
+        stderr: "",
+      });
+    }
     return { output: JSON.stringify(slim) };
   }
 

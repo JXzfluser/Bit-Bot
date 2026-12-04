@@ -495,6 +495,12 @@ function createTurnRunner(repoRoot, opts = {}) {
     };
     // GP-165：AgentLoop 的出口诚实化。内核的 stop 只有 Final / MaxSteps /
     // Cancelled，没有「Host 模型调用失败」这一档；失败时它只是 Final 地把空
+    /* 产品工具同步执行时产生的交付（贴图等）不在 host_results 里，这里并回去：
+       界面（实时）与消息行的 artifacts[]（刷新后）都靠这一份。 */
+    if (productWire && productWire.state && Array.isArray(productWire.state.deliveries)
+        && productWire.state.deliveries.length && parsed) {
+      parsed.host_results = (parsed.host_results || []).concat(productWire.state.deliveries);
+    }
     // 文本收尾。Host 知道真实原因，就在这里把 ok 改回 false 并带上原因 ——
     // 否则一次 provider 500 会被下游（尤其群协作）当成一次成功回复。
     if (
