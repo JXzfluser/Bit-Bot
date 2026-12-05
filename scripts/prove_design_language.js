@@ -177,14 +177,27 @@ function collect(fileInfo, debt) {
 
 /** 台账里的指纹集合。 */
 function loadDebt() {
-  if (!fs.existsSync(DEBT_PATH)) return { entries: [] };
+  if (!fs.existsSync(DEBT_PATH)) return { entries: [], totals: null };
   try {
     const j = JSON.parse(fs.readFileSync(DEBT_PATH, "utf8"));
-    return { entries: Array.isArray(j.entries) ? j.entries : [] };
+    return { entries: Array.isArray(j.entries) ? j.entries : [], totals: j.totals || null };
   } catch (_) {
-    return { entries: [] };
+    return { entries: [], totals: null };
   }
 }
+
+/** 每个规则的**总账封顶**（台账 totals）。指纹是「路径|规则|内容」——
+ *  一次文件拆分/搬家就整批换指纹：旧指纹消失（假还债）、新指纹冒出来。
+ *  只看指纹的话，「把 index.html 的样式搬进 ui_components.css」既能造出
+ *  几十条新违规、也能在 --refresh-debt 时被一口吞掉，涨多少都没人拦。
+ *  ⇒ 规则总处数必须 ≤ 台账登记的 totals，涨了就是真新增。 */
+function ruleTotals(byFp) {
+  const t = {};
+  for (const h of byFp.values()) t[h.rule] = (t[h.rule] || 0) + h.count;
+  return t;
+}
+
+const check = (c, m, d) => (c ? ok(m) : bad(m, d));
 
 function main() {
   const refresh = process.argv.includes("--refresh-debt");
@@ -232,6 +245,20 @@ function main() {
       });
     }
     entries.sort((a, b) => (a.fp < b.fp ? -1 : 1));
+    const totals = ruleTotals(byFp);
+    /* 刷新时把「这次认下多少新增」写进台账 —— 刷新是**有账可查的接受**，
+       而不是把红线悄悄抹平。delta 是相对上一版 totals 的真实增减。 */
+    const prevTotals = debt.totals || {};
+    const delta = {};
+    for (const r of Object.keys(totals)) {
+      const d = totals[r] - Number(prevTotals[r] || 0);
+      if (d !== 0) delta[r] = d;
+    }
+    const accepted = !Object.keys(prevTotals).length
+      ? { at: new Date().toISOString().slice(0, 10), note: "首次登记总账封顶（上一版台账只有指纹、没有 totals，所以这次先把现况记成基线；此后只许降不许升）。" }
+      : Object.keys(delta).length
+        ? { at: new Date().toISOString().slice(0, 10), delta, note: "本次刷新相对上一版封顶的真实增减（正数=新认下的存量债）。只在「存量涨了、但确实不是本次改动造成」时出现，且要能说清来源。" }
+        : null;
     fs.writeFileSync(
       DEBT_PATH,
       JSON.stringify(
@@ -239,7 +266,11 @@ function main() {
           说明:
             "设计语言债务台账：存量违规的指纹与出现次数。" +
             "台账里的不判红；新增的（指纹没有、或次数超标）判红。" +
-            "指纹 = 相对路径|规则|归一化内容（不含行号 ⇒ 改代码不会让台账整体失效）。",
+            "指纹 = 相对路径|规则|归一化内容（不含行号 ⇒ 改代码不会让台账整体失效）。" +
+            "totals 是每条规则的**总处数封顶**：指纹会因文件拆分/搬家整批换名，" +
+            "只盯指纹的话搬家能把新增整批藏掉 ⇒ 总处数涨了同样判红。",
+          totals,
+          last_accepted: accepted,
           entries,
         },
         null,
@@ -248,6 +279,7 @@ function main() {
       "utf8",
     );
     console.log("  · 已刷新债务台账：" + DEBT_PATH + "（" + entries.length + " 条指纹 / " + allHits.length + " 处）");
+    if (accepted) console.log("  · 本次认下的增减：" + JSON.stringify(accepted.delta));
     console.log("\nprove_design_language: PASS=" + pass + " FAIL=0 SKIP=0");
     return;
   }
@@ -263,6 +295,36 @@ function main() {
     );
   }
   if (!fresh.length) ok("没有新增违规：设计 token 用得干净");
+
+  /* ── 总处数封顶（防「文件搬家」洗账）── */
+  {
+    const actual = ruleTotals(byFp);
+    const cap = debt.totals && typeof debt.totals === "object" ? debt.totals : null;
+    if (!cap) {
+      bad(
+        "台账没有 totals（总处数封顶）⇒ 无从判断是不是靠换指纹洗掉了新增",
+        "跑 node scripts/prove_design_language.js --refresh-debt 生成"
+      );
+    } else {
+      const over = Object.keys(actual)
+        .filter((r) => actual[r] > Number(cap[r] || 0))
+        .map((r) => `${r} ${actual[r]} > 封顶 ${Number(cap[r] || 0)}`);
+      const shrunk = Object.keys(cap)
+        .filter((r) => actual[r] < Number(cap[r] || 0))
+        .map((r) => `${r} ${actual[r]} < 封顶 ${Number(cap[r] || 0)}`);
+      check(
+        over.length === 0,
+        `每条规则的总处数都没超过封顶（${Object.keys(actual).sort().map((r) => r + " " + actual[r] + "/" + Number(cap[r] || 0)).join("、")}）`,
+        over.join(" | ") + " ⇒ 真的变多了，不是搬家"
+      );
+      /* 还掉债务要顺手把封顶压下来，否则下一次搬家又能偷偷用掉这段余量。 */
+      check(
+        shrunk.length === 0,
+        "封顶已随实际下降收紧（ratchet 只降不升）",
+        shrunk.join(" | ") + " ⇒ 跑 --refresh-debt 把封顶压下来"
+      );
+    }
+  }
 
   /* ── 负向对照：注入一条违规 ⇒ 必须判红 ──
    * 变异只发生在**临时副本**上（源文件一个字节不动）。
