@@ -2396,7 +2396,17 @@ function createHostFfi(repoRoot, opts = {}) {
      *   模型也会换**源头**而不是换**文章**。
      *   这不是把失败说成成功，是把「空」说成「空」。 */
     let emptyBody = false;
-    if (ok && readable.length < 80) {
+    /* 判「空」不能只看字数：短页面（状态页、单段公告、文档锚点）真实存在正文，
+       却被 80 字门槛判成「没有可读正文」⇒ 模型拿不到任何东西 ⇒ 换 URL 继续抓
+       （实测一棒 24 次）。空页面与短页面的区别在**结构**，不在长度：
+         · 一个字都抓不出来 ⇒ 空；
+         · 抓得出来、但页面是个 JS 壳（#root/#app/__next 挂载点 + 脚本）⇒ 空；
+         · 抓得出来、也不是壳 ⇒ 有内容，如实体面交出去（短就标 thin_body）。 */
+    const looksLikeShell =
+      /id=["'](root|app|__next|__nuxt)["']/i.test(body) ||
+      /<script[^>]*\bsrc=/i.test(body);
+    const thinBody = readable.length > 0 && readable.length < 80;
+    if (ok && (readable.length === 0 || (thinBody && looksLikeShell))) {
       emptyBody = true;
       ok = false;
       error = error || "页面抓到了，但没有可读正文（多半是 SPA / 需要 JS 渲染 / 登录墙）";
@@ -2410,6 +2420,7 @@ function createHostFfi(repoRoot, opts = {}) {
       body_prefix: readable.slice(0, 1200),
       body_text: readable,
       empty_body: emptyBody,
+      thin_body: !emptyBody && thinBody,
       body_bytes: Buffer.byteLength(body, "utf8"),
       body_html_prefix: body.slice(0, 800),
       mode,

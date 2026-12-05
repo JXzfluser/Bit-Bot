@@ -177,7 +177,9 @@ function classify(body) {
     return toolCall("web_search", { query: "AI 科技热点", topN: 3 }, "c-search");
   }
   if (last.includes("PT8-SEARCHNOKEY")) {
-    if (tail.includes("search_key_not_configured")) {
+    /* 两种诚实结局都算答完：如实说没配 key，或交出公开源兜底的真结果。
+       只认前一种会让这一棒一直重试到轮次上限，把后面几棒一起拖成假红。 */
+    if (tail.includes("search_key_not_configured") || tail.includes("public_feed")) {
       return { kind: "text", text: "search refused" };
     }
     return toolCall("web_search", { query: "AI 科技热点" }, "c-nokey");
@@ -639,21 +641,31 @@ async function main() {
     blobOf(s).slice(0, 200),
   );
 
-  // ---- PT8: no search key -> honest failure, not a fake empty result -
+  // ---- PT8: no search key -> honest answer, never a fake empty result --
+  // 产品有公开源兜底（host_ffi 的 public_feed 分支）：没有搜索凭据时去抓公开
+  // RSS，把真标题+链接交出来。所以「没 key ⇒ 报错」不再是唯一正确答案，
+  // 这条尺子改成量**诚实**：要么如实说没配 key，要么交出带真 URL 的公开源，
+  // 绝不允许 ok:true + sources 为空这种假成功。
   delete process.env.BITBOT_SEARCH_API_KEY;
   const nk = await runner.runTurn("PT8-SEARCHNOKEY", {
     sessionId: "pt-" + RUN_ID,
     turnId: "pt8",
     timeoutMs: 300000,
   });
-  const nkPosts = stub.posts.slice(before);
-  const sawNoKey = nkPosts.some((p) =>
-    JSON.stringify(p.messages || []).includes("search_key_not_configured"),
-  );
+  const nkBlob = turnObservations(stub.posts, before);
+  // 观测串本身是 JSON.stringify 出来的，里面的引号是转义过的（\"），
+  // 直接拿带引号的字面量去 includes 会永远假 —— 先摊平成可读 JSON 再判。
+  const nkPlain = nkBlob.replace(/\\"/g, '"');
+  const sawNoKey = nkPlain.includes("search_key_not_configured");
+  const sawPublicFeed =
+    nkPlain.includes('"provider":"public_feed"') &&
+    /"url":"https?:\/\/[^"]+"/.test(nkPlain);
+  const fakedEmpty =
+    nkPlain.includes('"ok":true') && /"sources":\[\]/.test(nkPlain);
   check(
-    sawNoKey,
+    (sawNoKey || sawPublicFeed) && !fakedEmpty,
     "PT8 an unconfigured search key is reported honestly",
-    "",
+    sawNoKey ? "" : sawPublicFeed ? "" : nkBlob.slice(0, 300),
   );
   check(
     !blobOf(nk).includes("exec refused: web_search"),
