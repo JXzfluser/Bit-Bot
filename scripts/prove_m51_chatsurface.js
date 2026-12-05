@@ -26,6 +26,14 @@ const ok = (m) => { pass++; console.log("  ✓ " + m); };
 const bad = (m, d) => { fail++; console.log("  ✗ " + m + (d ? " — " + String(d).slice(0, 200) : "")); };
 
 const html = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+/* 样式早就搬出了 index.html（ui_components.css 装组件、ui_v16.css 装覆盖层）。
+   只扫 index.html 的样式断言会在「产品搬了家」之后恒假 —— 而真机上日期分隔行
+   一直是居中的。⇒ 样式类断言站在这份「真装上屏的 CSS」上量。 */
+const shippedCss = ["ui_components.css", "ui_v16.css", "ui_ref_shell.css", "ui_chrome.css"]
+  .map((f) => {
+    try { return fs.readFileSync(path.join(REPO, "hosts/desktop", f), "utf8"); } catch (_) { return ""; }
+  })
+  .join("\n");
 const main = fs.readFileSync(path.join(REPO, "hosts/desktop/main.js"), "utf8");
 const preload = fs.readFileSync(path.join(REPO, "hosts/desktop/preload.js"), "utf8");
 
@@ -115,7 +123,7 @@ if (/if \(dayKeyOf\(m\.at\) && dayKeyOf\(m\.at\) !== lastDayKey\) appendDaySep\(
     bad("day sep live", "not inserted on send（块内没找到 ensureDaySepForNow() 在 addMsg 之前）");
   }
 }
-if (/\.msg-day-sep\s*\{[^}]*align-self:\s*center/.test(html) && /\.msg-day-sep\s*\{[^}]*text-align:\s*center/.test(html)) {
+if (/\.msg-day-sep\s*\{[^}]*align-self:\s*center/.test(shippedCss) && /\.msg-day-sep\s*\{[^}]*text-align:\s*center/.test(shippedCss)) {
   ok("样式：.msg-day-sep 居中（与真机居中灰小字同形）");
 } else {
   bad("day sep css", "not centered");

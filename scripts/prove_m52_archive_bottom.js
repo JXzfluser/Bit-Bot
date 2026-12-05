@@ -33,6 +33,14 @@ const bad = (m, d) => { fail++; console.log("  ✗ " + m + (d ? " — " + String
 
 const REPO = path.join(__dirname, "..");
 const HTML = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+/* T2 量的是**装上屏的样式**，而样式早就搬进了 ui_components.css / ui_v16.css
+   （products 搬家、尺子没跟 = 恒假红）。只把样式类断言挪到这份合起来的 CSS 上，
+   行为类断言仍然量 index.html 里的真实现。 */
+const SHIPPED_CSS = ["ui_components.css", "ui_v16.css", "ui_ref_shell.css", "ui_chrome.css"]
+  .map((f) => {
+    try { return fs.readFileSync(path.join(REPO, "hosts/desktop", f), "utf8"); } catch (_) { return ""; }
+  })
+  .join("\n");
 const FFI_SRC = fs.readFileSync(path.join(REPO, "hosts/shared/host_ffi.js"), "utf8");
 
 console.log("prove_m52_archive_bottom — 回到底部 + 定时任务归档");
@@ -53,10 +61,11 @@ console.log("prove_m52_archive_bottom — 回到底部 + 定时任务归档");
 
 /* T2 定位：absolute 贴输入卡上沿，不占流 */
 {
-  const css = HTML.includes("bottom: calc(100% + 10px);") &&
-    HTML.includes("#composer .row { position: relative; }") &&
-    /#to-bottom\s*\{[^}]*position: absolute;/.test(HTML) &&
-    HTML.includes("#to-bottom[hidden] { display: none; }");
+  const hasRow = /#composer\s+\.row\s*\{[^}]*position:\s*relative/.test(SHIPPED_CSS);
+  const css = SHIPPED_CSS.includes("bottom: calc(100% + 10px);") &&
+    hasRow &&
+    /#to-bottom\s*\{[^}]*position:\s*absolute/.test(SHIPPED_CSS) &&
+    /#to-bottom\[hidden\]\s*\{\s*display:\s*none/.test(SHIPPED_CSS);
   css
     ? ok("T2 它是 absolute 浮在输入卡上沿（不占流，输入卡不会因为它多一行）")
     : bad("T2 定位不成立：要么占了流，要么定位上下文没设");

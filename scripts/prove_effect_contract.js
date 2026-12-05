@@ -220,7 +220,10 @@ const hostActionKinds = new Set(registry.HOST_ACTION_KINDS);
 /* ── EC-11 审批卡的 class 是结构化的(不靠"第一段像不像某个 token") ───────── */
 {
   const pi = fs.readFileSync(path.join(REPO, "cmd/desktop_turn/parity_intents.mbt"), "utf8");
-  const structured = pi.includes('"approval_class=" + class_.label()');
+  /* moon fmt 会把长表达式折行（`command: "approval_class=" +\n  class_.label() + …`）
+     ⇒ 按字面量 includes 量会因排版翻红，红的不是产品。
+     认「字符串 + 可选换行 + class_.label()」这一形状。 */
+  const structured = /"approval_class="\s*\+\s*class_\.label\(\)/.test(pi);
   check(structured, "EC-11 内核发的是结构化前缀 approval_class=<Class>", pi.slice(0, 0));
   const legacyOnly = /command:\s*class_\.label\(\)\s*\+/.test(pi);
   check(!legacyOnly, "EC-11 内核没有残留「裸 class 开头」的旧写法(会逼 Host 去猜)");
