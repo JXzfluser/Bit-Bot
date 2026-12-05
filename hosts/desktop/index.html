@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
 <title>Bit Bot 桌面版</title>
 <link rel="icon" type="image/png" href="./build/icon.png"/>
-<link rel="stylesheet" href="./ui_chrome.css?v=20261205e"/>
+<link rel="stylesheet" href="./ui_chrome.css?v=20261205a"/>
 <link rel="stylesheet" href="./vendor/highlight-theme.css"/>
-  <link rel="stylesheet" href="./ui_components.css?v=202612054"/>
+  <link rel="stylesheet" href="./ui_components.css?v=202612055"/>
   <link rel="stylesheet" href="./fonts/fonts.css"/>
   <link rel="stylesheet" href="./ui_v16.css?v=20261202b1"/>
   <link rel="stylesheet" href="./ui_ref_shell.css?v=202612086"/>
@@ -16239,6 +16239,53 @@
        patchBotRowDom 就地补，位置错了的节点才 insertBefore。以前这里是
        innerHTML="" + 逐行新建，所以任何一次刷新（流式写入时的 updated_at、
        信息面板、弹层打开）都会让侧栏整列闪一下、滚动跟着跳。 */
+    /* 侧栏分组的折叠态：存 localStorage，默认全部收起。
+       一级导航只放「主 Bot + 组名」，要找人再点开那一组。 */
+    const SIDEBAR_COLLAPSE_KEY = "bitbot.sidebar.collapsedGroups";
+    const SIDEBAR_SEEN_KEY = "bitbot.sidebar.seenGroups";
+    function readCollapsedGroups() {
+      try {
+        const raw = localStorage.getItem(SIDEBAR_COLLAPSE_KEY);
+        if (raw) return new Set(JSON.parse(raw));
+      } catch (_) { /* 坏数据就当没存过 */ }
+      return null;
+    }
+    function ensureCollapsedGroups(box) {
+      let set = readCollapsedGroups();
+      if (!set) {
+        set = new Set();
+        for (const el of Array.from(box.children)) {
+          if (el.classList && el.classList.contains("bot-group-head")) set.add(el.dataset.groupName || "");
+        }
+        writeCollapsedGroups(set);
+      }
+      return set;
+    }
+    function writeCollapsedGroups(set) {
+      try {
+        localStorage.setItem(SIDEBAR_COLLAPSE_KEY, JSON.stringify(Array.from(set)));
+      } catch (_) { /* 存不下不影响这一次的显示 */ }
+    }
+    function applyBotGroupCollapse(box) {
+      if (!box) return;
+      const set = ensureCollapsedGroups(box);
+      let hide = false;
+      for (const el of Array.from(box.children)) {
+        if (el.classList.contains("bot-group-head")) {
+          const g = el.dataset.groupName || "";
+          const collapsed = set.has(g);
+          el.classList.toggle("collapsed", collapsed);
+          hide = collapsed;
+          continue;
+        }
+        if (el.classList.contains("agent-item")) {
+          /* 用 class 而不是 inline style：#agents .sess-row 有一条
+             `display:flex !important`，会把行内样式盖回去。 */
+          el.classList.toggle("bb-group-hidden", hide);
+        }
+      }
+    }
+
     function paintBots(view, botLast) {
       const box = document.getElementById("bot-list");
       const hiddenBox = document.getElementById("hidden-bot-list");
@@ -16297,6 +16344,26 @@
           head = document.createElement("div");
           head.className = "bot-group-head";
           head.dataset.groupName = g;
+          /* 组头可折叠：默认收起，只留「组名 + 人数」一行。
+             侧栏一级只该有「主 Bot / 最近 / 项目」，角色不该一行一个铺开。 */
+          /* 新建的组默认收起；用户手动展开过的组记在 seen 里，不会被下一次渲染收回去。 */
+          try {
+            const collapsed = readCollapsedGroups() || new Set();
+            const seenRaw = localStorage.getItem(SIDEBAR_SEEN_KEY);
+            const seen = new Set(seenRaw ? JSON.parse(seenRaw) : []);
+            if (!seen.has(g)) {
+              seen.add(g);
+              collapsed.add(g);
+              writeCollapsedGroups(collapsed);
+              localStorage.setItem(SIDEBAR_SEEN_KEY, JSON.stringify(Array.from(seen)));
+            }
+          } catch (_) { /* 存不下就按收起处理，不影响这一次 */ }
+          head.addEventListener("click", () => {
+            const collapsed = readCollapsedGroups() || ensureCollapsedGroups(document.getElementById("bot-list"));
+            if (collapsed.has(g)) collapsed.delete(g); else collapsed.add(g);
+            writeCollapsedGroups(collapsed);
+            applyBotGroupCollapse(document.getElementById("bot-list"));
+          });
           const label = document.createElement("span");
           label.textContent = g;
           const cntEl = document.createElement("span");
@@ -16312,6 +16379,7 @@
       const hiddenRows = [];
       if (hiddenBox) for (const b of hidden) hiddenRows.push(want(b, "hidden"));
       reconcileChildren(box, visible);
+      applyBotGroupCollapse(box);
       if (hiddenBox) reconcileChildren(hiddenBox, hiddenRows);
       // G-28 #2: 折叠成头像条。默认 collapsed（只显示头像条），点摘要里的折叠
       // 按钮展开完整列表。头像条每个 Bot 一个圆 chip，点开即切到该 Bot 私聊。
@@ -28900,6 +28968,6 @@
 
   <!-- B-8 团队指挥台：脚本已抽到 command_center.js（自包含 IIFE，经 window 通信）。 -->
   <script src="./command_center.js?v=20261129k"></script>
-  <script src="./ui_v16.js?v=20261205d"></script>
+  <script src="./ui_v16.js?v=20261205f"></script>
 </body>
 </html>

@@ -143,6 +143,14 @@
   const groups = $("sb-bots-rooms");
   const botList = $("bot-list");
   const roomList = $("room-list");
+  /* 群列表搬走后，原来那条「群组」小标题和空态提示会孤零零落在 Bot 组下面，
+     看起来像第二个分组。楼层里只留「群聊协作 / Bot」两个标题。 */
+  if (roomList && roomList.previousElementSibling) {
+    const t = roomList.previousElementSibling;
+    if (t.classList.contains("panel-title") || t.classList.contains("panel-head")) t.remove();
+  }
+  const emptyGroups = document.querySelectorAll("#room-list .sess-empty, #room-list .empty-hint");
+  emptyGroups.forEach((n) => { n.hidden = true; });
   if (groups && botList) {
     const wsLabel = $("sb-ws-name");
     if (wsLabel) wsLabel.textContent = "群聊协作";
@@ -153,7 +161,7 @@
     const botGroupTitle = document.createElement("div");
     botGroupTitle.id = "v16-bot-group-title";
     botGroupTitle.className = "v16-group-title";
-    botGroupTitle.textContent = "专职 Bot";
+    botGroupTitle.textContent = "Bot";
     groups.insertBefore(botGroupTitle, botList);
     groups.classList.add("v16-grouped-lists");
   }
@@ -421,7 +429,11 @@
 
   const botListEl = $("bot-list");
   const roomListEl = $("room-list");
-  let botFilter = "common";
+  /* 默认「全部」：侧栏按组给一列可折叠的名字。
+     以前默认「常用」，而常用里一个都没置顶 ⇒ 只剩主 Bot；同时隐藏规则又被
+     ref-surface 的 `display:flex !important` 盖回去 ⇒ 屏幕上反而铺开二十多行，
+     既不是常用、也不是分组 —— 这就是「没几个功能却显得乱」的来源。 */
+  let botFilter = "all";
   let roomFilter = "recent";
 
   const langCode = () => String(document.documentElement.lang || "zh-CN").toLowerCase();

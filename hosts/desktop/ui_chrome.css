@@ -2953,6 +2953,19 @@ body.grok-ui .sess-group {
   color: var(--muted);
   cursor: default;
 }
+/* 组头可点：收起 / 展开这一组的成员。收起时只留「组名 + 人数」。 */
+body.grok-ui .bot-group-head { cursor: pointer; }
+body.grok-ui .bot-group-head:hover { color: var(--text, var(--fg)); }
+body.grok-ui .bot-group-head::before {
+  content: "▾";
+  flex: 0 0 auto;
+  width: 12px;
+  font-size: 10px;
+  line-height: 16px;
+  opacity: .55;
+  transition: transform .12s ease;
+}
+body.grok-ui .bot-group-head.collapsed::before { transform: rotate(-90deg); }
 body.grok-ui .bot-group-head > span,
 body.grok-ui .sess-group {
   font-size: 12px;
@@ -4848,3 +4861,64 @@ body.grok-ui #log .msg.user > .msg-status {
   height: auto !important;
   min-height: 0 !important;
 }
+
+/* ref-surface 把 #agents .sess-row 写成了 display:flex !important，
+   比「筛选隐藏」那条更具体 ⇒ 常用/内容筛选在壳里从未生效。补一条同级的。 */
+body.grok-ui.ref-surface #agents .sess-row[data-v16-hidden="1"] { display: none !important; }
+
+/* 侧栏分组收起时的成员：class 版（行内 style 会被 #agents .sess-row!important 盖掉）。 */
+body.grok-ui.ref-surface #agents .sess-row.bb-group-hidden { display: none !important; }
+
+/* 与那条 display:flex!important 完全同权重、再加一个 class —— 否则永远输。 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents .sess-row.bb-group-hidden { display: none !important; }
+
+/* ── 侧栏分组头（2026-12-05）：一行「▸ 组名 · N」，点开才见成员 ───────── */
+body.grok-ui.ref-surface #bot-list .bot-group-head {
+  display: flex !important;
+  align-items: center;
+  justify-content: flex-start !important;
+  gap: 6px;
+  height: 28px;
+  min-height: 28px;
+  padding: 0 8px !important;
+  margin: 6px 4px 0 !important;
+  font-size: 12px !important;
+  font-weight: 500;
+  letter-spacing: 0 !important;
+  color: var(--muted);
+  cursor: pointer;
+  border-radius: 6px;
+}
+body.grok-ui.ref-surface #bot-list .bot-group-head:hover { background: var(--hover, rgba(0,0,0,.04)); }
+body.grok-ui.ref-surface #bot-list .bot-group-head::before {
+  content: "";
+  flex: 0 0 auto;
+  width: 0; height: 0;
+  border-left: 4px solid currentColor;
+  border-top: 3.5px solid transparent;
+  border-bottom: 3.5px solid transparent;
+  opacity: .55;
+  transform: rotate(90deg);
+  transition: transform .12s ease;
+}
+body.grok-ui.ref-surface #bot-list .bot-group-head.collapsed::before { transform: rotate(0deg); }
+body.grok-ui.ref-surface #bot-list .bot-group-head > span:first-child {
+  flex: 1 1 auto;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 12px !important;
+}
+body.grok-ui.ref-surface #bot-list .bot-group-head .cnt {
+  display: inline !important;
+  margin-left: auto;
+  flex: 0 0 auto;
+  font-size: 11px;
+  opacity: .6;
+}
+
+/* [hidden] 在 .panel-head{display:flex} 面前是无效的 —— 补一条硬规则。 */
+body.grok-ui #sb-bots-rooms > .panel-title[hidden],
+body.grok-ui #sb-bots-rooms > .panel-head[hidden],
+body.grok-ui #room-list .room-group-title:empty { display: none !important; }
