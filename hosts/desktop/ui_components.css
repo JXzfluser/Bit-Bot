@@ -3296,3 +3296,67 @@ body.grok-ui #app-rail #rail-more-popup #model-entry .mp-label { display: inline
   .doc-head { padding: 20px 20px 0; }
   .doc-body { padding: 4px 20px 24px; }
 }
+
+/* ── 产物阅读面（#doc-pane）────────────────────────────────────────────
+   文档/图片/分享都在这块面上读，**不用浮层**：它接管对话列（#log + composer
+   让位），背景不压暗、不用 Esc 猜自己在哪；返回按钮回到原来那一段滚动位置。
+   版式与 .doc 共用一套字阶（见 docs/design/artifacts.md §3/§6）。 */
+/* 选择器要跟 .ref-surface 那条链同权重：`#composer => flex !important` 挂在
+   `body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y)` 上，
+   两个 :not(#id) 各算一个 id ⇒ 单纯 body.bb-doc-open 压不住（实测 display 还是 flex）。
+   这是这个代码库的老坑（侧栏筛选那次也是它），所以照同一条链写。 */
+body.bb-doc-open #main > #log,
+body.bb-doc-open #main > #composer { display: none !important; }
+body.grok-ui.bb-doc-open.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main > #log,
+body.grok-ui.bb-doc-open.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main > #composer {
+  display: none !important;
+}
+
+#doc-pane { display: none; flex: 1 1 auto; min-height: 0; flex-direction: column; background: var(--bg0); }
+body.bb-doc-open #main > #doc-pane { display: flex; }
+
+.dp-bar {
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px 24px; border-bottom: 1px solid var(--line);
+  flex: 0 0 auto;
+}
+.dp-back {
+  display: inline-flex; align-items: center; gap: 6px;
+  border: 1px solid var(--line); background: var(--surface); color: var(--ink);
+  border-radius: 8px; padding: 5px 11px; font: inherit; font-size: 12.5px;
+  cursor: pointer; white-space: nowrap;
+}
+.dp-back:hover { background: var(--fill); }
+.dp-back:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.dp-back::before { content: "←"; font-size: 13px; line-height: 1; }
+.dp-title {
+  min-width: 0; flex: 1; color: var(--muted); font-size: 12.5px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.dp-spacer { flex: 0 0 auto; }
+
+.dp-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.dp-body > .doc { height: 100%; max-height: none; }
+.dp-body > .doc .doc-body { padding-bottom: 56px; }
+.dp-body.is-media { align-items: center; justify-content: center; padding: 20px; }
+.dp-body.is-media > img,
+.dp-body.is-media > video { max-width: 100%; max-height: 100%; border-radius: 10px; }
+.dp-body > pre.lb-text {
+  margin: 0; padding: 22px 28px; overflow: auto; height: 100%;
+  font-size: 12.5px; line-height: 1.7; white-space: pre-wrap; word-break: break-word;
+}
+
+/* 分享：整块面板就是这一页的正文，不要弹层的外壳（阴影/圆角/居中）。
+   .rr-share-sheet 的 id 与监听全部保留，只换外壳。 */
+#doc-pane[data-view="share"] .dp-body { padding: 0; }
+#doc-pane[data-view="share"] .rr-share-sheet {
+  width: 100%; max-width: none; max-height: none; height: 100%;
+  padding: 18px 24px 22px; border: 0; border-radius: 0; box-shadow: none;
+  background: transparent;
+}
+#doc-pane[data-view="share"] .rr-share-head { display: none; }
+#doc-pane[data-view="share"] .rr-share-preview { max-height: none; flex: 1 1 auto; min-height: 0; }
+#doc-pane[data-view="share"] .rr-share-sheet { display: flex; flex-direction: column; }
+#doc-pane[data-view="share"] .rr-share-footer { flex: 0 0 auto; margin-top: 14px; padding-top: 0; }
+#doc-pane[data-view="share"] .rr-share-preview iframe { width: 100%; max-width: none; height: 100%; border-radius: 8px; }
+#doc-pane[data-view="share"] .rr-share-preview > pre { height: 100%; max-height: none; }

@@ -7,7 +7,7 @@
 <link rel="icon" type="image/png" href="./build/icon.png"/>
 <link rel="stylesheet" href="./ui_chrome.css?v=20261205a"/>
 <link rel="stylesheet" href="./vendor/highlight-theme.css"/>
-  <link rel="stylesheet" href="./ui_components.css?v=20261205c"/>
+  <link rel="stylesheet" href="./ui_components.css?v=20261205k"/>
   <link rel="stylesheet" href="./fonts/fonts.css"/>
   <link rel="stylesheet" href="./ui_v16.css?v=20261205b"/>
   <link rel="stylesheet" href="./ui_ref_shell.css?v=20261205b"/>
@@ -1020,15 +1020,18 @@
 
       </div>
     </div>
-    <!-- GP-92: fullscreen artifact viewer (image/video/audio/text) -->
-    <div id="gp92-lightbox" class="bb-lightbox">
-      <div class="bb-lightbox-bar">
-        <span id="lb-title" class="bb-lightbox-title"></span>
-        <button type="button" id="lb-save" class="bb-lightbox-btn" data-i18n="lbSave">保存</button>
-        <button type="button" id="lb-close" class="bb-lightbox-btn" data-i18n="lbClose">关闭 (Esc)</button>
+    <!-- 产物阅读面（替代 GP-92 全屏灯箱）：它**接管对话列**，不盖在页面上。
+         以前点产物弹出一层压暗背景的浮层，读文档时看不到群、Esc 才回得去 ——
+         文档不是「临时瞥一眼的东西」，它是这一轮的成果，应该在页面里读。 -->
+    <section id="doc-pane" class="doc-pane" aria-label="文档" data-i18n-aria="docPaneAria">
+      <div class="dp-bar">
+        <button type="button" id="dp-back" class="dp-back" data-i18n="docBack">返回对话</button>
+        <div class="dp-title" id="dp-title"></div>
+        <span class="dp-spacer"></span>
+        <button type="button" id="dp-save" class="bb-btn bb-btn-sm" data-i18n="lbSave">保存</button>
       </div>
-      <div id="lb-body" style="max-width:94vw;max-height:88vh;display:flex;align-items:center;justify-content:center;overflow:auto"></div>
-    </div>
+      <div class="dp-body" id="dp-body"></div>
+    </section>
     <!-- GP-A2/A3 → 重构（2026-11-07）：连接应用只做一件事——装 / 断应用。
          旧版一屏拼了四样东西：应用目录（「为你推荐」与分类区把同一张卡画两遍）、
          按来源的技能列表、国内通信渠道的 13 个凭证输入框、一个跳去模板市场的按钮。
@@ -4828,25 +4831,33 @@
       return wrap;
     }
 
+    /* 阅读面：把产物送进 #doc-pane（接管对话列），不再开浮层。
+       函数名沿用 openArtifactLightbox —— 全仓库有十来处调用点，改名要动它们全部，
+       而它们要的行为一字没变：**给我看这个文件**。 */
     function openArtifactLightbox(art, titleText) {
-      const box = document.getElementById("gp92-lightbox");
-      const body = document.getElementById("lb-body");
-      const title = document.getElementById("lb-title");
-      if (!box || !body) return;
+      const main = document.getElementById("main");
+      const pane = document.getElementById("doc-pane");
+      const body = document.getElementById("dp-body");
+      const title = document.getElementById("dp-title");
+      if (!main || !pane || !body) return;
       body.textContent = "";
-      body.classList.remove("is-md");
+      body.classList.remove("is-md", "is-media");
+      pane.dataset.view = "doc";
       const mime = String(art.mime || "");
       let node = null;
       if (mime.startsWith("image/")) {
+        body.classList.add("is-media");
         node = document.createElement("img");
         node.src = art.data_url || "";
         node.alt = titleText || "artifact";
       } else if (mime.startsWith("video/")) {
+        body.classList.add("is-media");
         node = document.createElement("video");
         node.src = art.data_url || "";
         node.controls = true;
         node.autoplay = false;
       } else if (mime.startsWith("audio/")) {
+        body.classList.add("is-media");
         node = document.createElement("audio");
         node.src = art.data_url || "";
         node.controls = true;
@@ -4871,30 +4882,45 @@
       if (!node) return;
       body.appendChild(node);
       if (title) {
-        /* 标题里文件名出现两遍（chip 传进来的就是文件名，再拼一次 basename）
-           改成：文件名在前、体积在后，不重复。 */
         const base = String(art.path || "").split("/").slice(-1)[0] || "file";
         const lead = titleText && titleText !== base ? titleText + " · " : "";
         title.textContent = lead + base + " · " + (art.bytes || 0) + "B";
-        title.dataset.artifactPath = art.path || "";
       }
-      const save = document.getElementById("lb-save");
+      const save = document.getElementById("dp-save");
       if (save) {
+        save.hidden = false;
         save.dataset.artifactPath = art.path || "";
         save.textContent = wavegT("lbSave");
       }
-      box.style.display = "flex";
+      /* 记住对话滚到哪：回来的时候人还在原来那一段，而不是被扔回顶部。 */
+      const log = document.getElementById("log");
+      if (log && !document.body.classList.contains("bb-doc-open")) pane.dataset.logScroll = String(log.scrollTop || 0);
+      /* 状态位挂在 body 上：#main 会被视图同步重建，挂在它上面的 class 会被抹掉。 */
+      document.body.classList.add("bb-doc-open");
+      const back = document.getElementById("dp-back");
+      if (back) back.focus();
     }
     function closeArtifactLightbox() {
-      const box = document.getElementById("gp92-lightbox");
-      if (box) box.style.display = "none";
-      const body = document.getElementById("lb-body");
+      const main = document.getElementById("main");
+      const pane = document.getElementById("doc-pane");
+      const body = document.getElementById("dp-body");
       if (body) {
         for (const el of body.querySelectorAll("video,audio")) {
           try { el.pause(); } catch (_) { /* ignore */ }
         }
+        /* 分享面板是「挪」进来的既有 DOM：清空之前先送回家。
+           否则 Esc / 返回对话一走 textContent=""，那份 sheet 和它身上的监听
+           就一起没了，下次点分享会是一块空白（实测复现过）。 */
+        const sheet = body.querySelector(".rr-share-sheet");
+        const modal = document.getElementById("room-share-modal");
+        if (sheet && modal) modal.appendChild(sheet);
         body.textContent = "";
+        body.classList.remove("is-md", "is-media");
       }
+      if (pane) pane.dataset.view = "doc";
+      document.body.classList.remove("bb-doc-open");
+      const log = document.getElementById("log");
+      if (log && pane && pane.dataset.logScroll) log.scrollTop = Number(pane.dataset.logScroll) || 0;
     }
     async function openArtifactLightboxByPath(filePath, titleText) {
       if (!window.bitbot || !window.bitbot.readArtifact) return;
@@ -4911,17 +4937,12 @@
       }
     }
     function wireArtifactLightbox() {
-      const box = document.getElementById("gp92-lightbox");
-      if (!box || box.dataset.wired === "1") return;
-      // GP-92: escape the body grid (#main) so z-index applies at root level.
-      if (box.parentElement !== document.body) document.body.appendChild(box);
-      box.dataset.wired = "1";
-      box.addEventListener("click", (ev) => {
-        if (ev.target === box) closeArtifactLightbox();
-      });
-      const close = document.getElementById("lb-close");
-      if (close) close.addEventListener("click", closeArtifactLightbox);
-      const save = document.getElementById("lb-save");
+      const pane = document.getElementById("doc-pane");
+      if (!pane || pane.dataset.wired === "1") return;
+      pane.dataset.wired = "1";
+      const back = document.getElementById("dp-back");
+      if (back) back.addEventListener("click", closeArtifactLightbox);
+      const save = document.getElementById("dp-save");
       if (save)
         save.addEventListener("click", async () => {
           const fp = save.dataset.artifactPath || "";
@@ -4936,11 +4957,17 @@
             save.textContent = wavegT("lbSaveFailed").replace("{t}", r.error || "unknown");
           }
         });
+      /* Esc 只关阅读面。别的浮层（分享、画布、确认卡）自己有自己的 Esc，
+         这里不能抢：先看有没有别的层开着，开着就让人家处理。 */
       document.addEventListener("keydown", (ev) => {
-        if (ev.key === "Escape" && box.style.display !== "none") {
-          ev.stopPropagation();
-          closeArtifactLightbox();
-        }
+        if (ev.key !== "Escape") return;
+        if (!document.body.classList.contains("bb-doc-open")) return;
+        const other = [...document.querySelectorAll(".bb-modal")].some(
+          (m) => m !== pane && getComputedStyle(m).display !== "none",
+        );
+        if (other) return;
+        ev.stopPropagation();
+        closeArtifactLightbox();
       });
     }
 
@@ -7454,13 +7481,34 @@
         exportBtn.textContent = wavegT("roomShareExport");
       }
     }
+    /* 分享不再开弹层：同一块 .rr-share-sheet 挪进阅读面（#dp-body），
+       关掉时挪回去。为什么用「挪」而不是重写一份：这颗面板里全是既有 id 的
+       监听（范围、格式、复制、导出），重写一份等于把逻辑复制两遍。
+       浮层只是外壳，内容本来就是这一页的东西。 */
+    function openSharePane() {
+      const pane = document.getElementById("doc-pane");
+      const body = document.getElementById("dp-body");
+      const modal = document.getElementById("room-share-modal");
+      const sheet = modal && modal.querySelector(".rr-share-sheet");
+      const main = document.getElementById("main");
+      if (!pane || !body || !sheet || !main) return false;
+      body.textContent = "";
+      body.classList.remove("is-media", "is-md");
+      body.appendChild(sheet);
+      pane.dataset.view = "share";
+      const title = document.getElementById("dp-title");
+      if (title) title.textContent = wavegT("roomShareTitle");
+      const save = document.getElementById("dp-save");
+      if (save) save.hidden = true;
+      document.body.classList.add("bb-doc-open");
+      const back = document.getElementById("dp-back");
+      if (back) back.focus();
+      return true;
+    }
     async function roomOpenShare() {
       if (!composerRoom) return;
-      const modal = document.getElementById("room-share-modal");
-      if (!modal) return;
       // 先把壳打开，别让用户点了分享后 1 秒毫无反应。
-      modal.style.display = "flex";
-      modal.setAttribute("aria-hidden", "false");
+      if (!openSharePane()) return;
       const loading = document.getElementById("room-share-preview");
       if (loading) {
         loading.innerHTML = "";
@@ -7498,10 +7546,9 @@
       roomShareRefresh();
     }
     function roomCloseShare() {
-      const modal = document.getElementById("room-share-modal");
-      if (!modal) return;
-      modal.style.display = "none";
-      modal.setAttribute("aria-hidden", "true");
+      /* 归位 + 关面板都在 closeArtifactLightbox 里做（Esc、返回对话、
+         关闭按钮三条路必须走同一份逻辑，不然总有一条会漏）。 */
+      closeArtifactLightbox();
     }
     /* 长回复默认只留一条结论摘录；全文在 DOM 里，点「展开全文」原样出现。
        成员报告是团队过程，不是对话主线。6 篇完整报告会把 transcript 撑到
@@ -20674,6 +20721,8 @@
         roomNextArtifact: "看本轮产物",
         roomNextCommand: "去指挥台",
         docToc: "目录",
+        docBack: "返回对话",
+        docPaneAria: "文档阅读",
         docStatusComplete: "已完成",
         docStatusPartial: "部分完成",
         roomArtPreview: "预览",
@@ -22497,6 +22546,8 @@
         roomNextArtifact: "看本輪產物",
         roomNextCommand: "去指揮台",
         docToc: "目錄",
+        docBack: "返回對話",
+        docPaneAria: "文件閱讀",
         docStatusComplete: "已完成",
         docStatusPartial: "部分完成",
         roomArtPreview: "預覽",
@@ -24316,6 +24367,8 @@
         roomNextArtifact: "This round's deliverable",
         roomNextCommand: "Open command center",
         docToc: "Contents",
+        docBack: "Back to chat",
+        docPaneAria: "Document reader",
         docStatusComplete: "Complete",
         docStatusPartial: "Partly done",
         roomArtPreview: "Preview",
