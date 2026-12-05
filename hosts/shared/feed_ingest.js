@@ -149,6 +149,121 @@ function httpGetText(url, opts) {
   });
 }
 
+/* ───────────── 飞书文档：群的「活文档」也能当料源（2026-12-05）─────────────
+ * 为什么不是又一个 RSS：群里真正在用的是飞书文档（选题池、素材表、排期表），
+ * 每天变、但不是「新条目」。所以它的语义是「今天这一版」：
+ *   · 同一份内容一天只入一次；改了内容 ⇒ 当天再入一条新版本
+ *   · 没改 ⇒ 第二天照常入一次（不然第二天「今日料」就空了）
+ * 凭证：BITBOT_FEISHU_TOKEN（tenant/user token），或 APP_ID + APP_SECRET 换 token。
+ * 没配就直接报错，不生成假料。 */
+
+const FEISHU_DEFAULT_BASE = "https://open.feishu.cn";
+let feishuTokenCache = { token: "", exp: 0, app_id: "" };
+
+function feishuBase() {
+  return String(process.env.BITBOT_FEISHU_BASE || FEISHU_DEFAULT_BASE).replace(/\/+$/, "");
+}
+
+function parseFeishuDocToken(input) {
+  const s = String(input || "").trim();
+  const m = s.match(/\/docx\/([A-Za-z0-9]+)/) || s.match(/\/docs\/([A-Za-z0-9]+)/) || s.match(/^([A-Za-z0-9]{16,})$/);
+  return m ? m[1] : "";
+}
+
+function httpJson(url, opts) {
+  const o = opts || {};
+  return new Promise((resolve) => {
+    let u;
+    try { u = new URL(url); } catch (_) { return resolve({ ok: false, error: "bad_url" }); }
+    const mod = u.protocol === "http:" ? http : https;
+    const body = o.body ? Buffer.from(o.body, "utf8") : null;
+    const req = mod.request(
+      u,
+      {
+        method: o.method || "GET",
+        headers: Object.assign(
+          { "User-Agent": "BitBotFeed/1.0 (+local)", Accept: "application/json" },
+          body ? { "Content-Type": "application/json; charset=utf-8", "Content-Length": body.length } : {},
+          o.headers || {},
+        ),
+        timeout: Number(o.timeout_ms || FETCH_LIMITS.timeout_ms),
+      },
+      (res) => {
+        const chunks = [];
+        let size = 0;
+        res.on("data", (c) => {
+          size += c.length;
+          if (size <= FETCH_LIMITS.max_bytes) chunks.push(c);
+        });
+        res.on("end", () => {
+          const text = Buffer.concat(chunks).toString("utf8");
+          let json = null;
+          try { json = JSON.parse(text); } catch (_) { json = null; }
+          resolve({ ok: res.statusCode >= 200 && res.statusCode < 300, status: res.statusCode, text, json });
+        });
+      },
+    );
+    req.on("timeout", () => { req.destroy(); resolve({ ok: false, error: "timeout" }); });
+    req.on("error", (err) => resolve({ ok: false, error: String((err && err.code) || (err && err.message) || err) }));
+    if (body) req.write(body);
+    req.end();
+  });
+}
+
+async function feishuAccessToken() {
+  const direct = String(process.env.BITBOT_FEISHU_TOKEN || "").trim();
+  if (direct) return { ok: true, token: direct, mode: "env_token" };
+  const appId = String(process.env.BITBOT_FEISHU_APP_ID || "").trim();
+  const appSecret = String(process.env.BITBOT_FEISHU_APP_SECRET || "").trim();
+  /* 缓存按 app_id 归属：换了应用（或测试里撤掉凭证）不能拿上一条 token 顶。 */
+  if (appId && feishuTokenCache.token && feishuTokenCache.app_id === appId && feishuTokenCache.exp > Date.now() + 60000) {
+    return { ok: true, token: feishuTokenCache.token, mode: "cached" };
+  }
+  if (!appId || !appSecret) return { ok: false, error: "feishu_no_credentials" };
+  const res = await httpJson(feishuBase() + "/open-apis/auth/v3/tenant_access_token/internal", {
+    method: "POST",
+    body: JSON.stringify({ app_id: appId, app_secret: appSecret }),
+  });
+  const tok = res && res.json && (res.json.tenant_access_token || (res.json.data && res.json.data.tenant_access_token));
+  if (!res.ok || !tok) {
+    return { ok: false, error: "feishu_token_http_" + String((res && res.status) || "?") + (res && res.json && res.json.msg ? ":" + res.json.msg : "") };
+  }
+  const exp = Number((res.json && res.json.expire) || 7200) * 1000;
+  feishuTokenCache = { token: tok, exp: Date.now() + exp, app_id: appId };
+  return { ok: true, token: tok, mode: "app_credentials" };
+}
+
+async function fetchFeishuDoc(feed) {
+  const raw = String((feed && (feed.url || feed.token || feed.doc)) || "").trim();
+  const docToken = String((feed && feed.doc_token) || parseFeishuDocToken(raw));
+  if (!docToken) return { ok: false, error: "feishu_doc_token_unparsed" };
+  const auth = await feishuAccessToken();
+  if (!auth.ok) return { ok: false, error: auth.error };
+  const headers = { Authorization: "Bearer " + auth.token };
+  const meta = await httpJson(feishuBase() + "/open-apis/docx/v1/documents/" + encodeURIComponent(docToken), { headers });
+  const title = String(
+    (meta.json && meta.json.data && meta.json.data.document && meta.json.data.document.title) ||
+    (meta.json && meta.json.data && meta.json.data.title) ||
+    "",
+  ).trim();
+  const body = await httpJson(
+    feishuBase() + "/open-apis/docx/v1/documents/" + encodeURIComponent(docToken) + "/raw_content",
+    { headers },
+  );
+  const content = String((body.json && body.json.data && body.json.data.content) || "").trim();
+  if (!body.ok || !content) {
+    return { ok: false, error: "feishu_doc_empty_" + String((body && body.status) || "?") };
+  }
+  return {
+    ok: true,
+    doc_token: docToken,
+    title: title || ("飞书文档 " + docToken.slice(0, 6)),
+    url: raw || ("https://feishu.cn/docx/" + docToken),
+    content,
+    content_hash: sha1(content),
+  };
+}
+
 function feedPaths(dataRoot, roomId, roomTitle) {
   const safe = String(roomTitle || roomId || "room").replace(/[\\/:*?"<>|]/g, "_").slice(0, 60) || "room";
   const dir = path.join(String(dataRoot || "data"), "workspace", safe, "00-materials", "feed");
@@ -197,10 +312,47 @@ async function ingestRoomFeeds(input) {
   }
 
   const rows = [];
+  /* 今天已经入过的 id：文档类靠它做「当天同版本只入一次」。 */
+  const todayIds = new Set(
+    readDayItems({ dataRoot, roomId: room.id, roomTitle: room.title, day }).map((x) => x.id),
+  );
   for (const feed of feeds) {
     const url = String((feed && feed.url) || "");
     const name = String((feed && (feed.name || feed.url)) || "");
     const tier = String((feed && feed.tier) || "media");
+    if (String((feed && feed.kind) || "") === "feishu_doc") {
+      const doc = await fetchFeishuDoc(feed);
+      if (!doc.ok) {
+        sources.push({ url, name, ok: false, error: doc.error || "feishu_fetch_failed", items: 0, added: 0 });
+        continue;
+      }
+      fetched += 1;
+      const id = sha1("feishu:" + doc.doc_token + ":" + doc.content_hash);
+      if (todayIds.has(id) || seen.has(id)) {
+        duplicates += 1;
+        sources.push({ url, name, ok: true, items: 1, added: 0 });
+        continue;
+      }
+      todayIds.add(id);
+      seen.add(id);
+      rows.push({
+        id,
+        source: name,
+        tier,
+        kind: "feishu_doc",
+        title: doc.title.slice(0, 200),
+        url: doc.url,
+        summary: doc.content.replace(/\s+/g, " ").slice(0, 600),
+        content_hash: doc.content_hash,
+        published_at: new Date().toISOString(),
+        fetched_at: new Date().toISOString(),
+        day,
+        room_id: String(room.id || ""),
+      });
+      added += 1;
+      sources.push({ url, name, ok: true, items: 1, added: 1, kind: "feishu_doc" });
+      continue;
+    }
     const res = await httpGetText(url);
     if (!res.ok) {
       sources.push({ url, name, ok: false, error: res.error || "fetch_failed", items: 0, added: 0 });
@@ -348,6 +500,8 @@ module.exports = {
   parseFeedItems,
   httpGetText,
   ingestRoomFeeds,
+  fetchFeishuDoc,
+  parseFeishuDocToken,
   readDayItems,
   materialsText,
   todayMaterialsFor,

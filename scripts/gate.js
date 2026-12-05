@@ -28,6 +28,7 @@ const GATES = {
   prove_feed_ingest: "prove_feed_ingest.js",
   prove_prompt_materials: "prove_prompt_materials.js",
   prove_acceptance_truth: "prove_acceptance_truth.js",
+  prove_feishu_feed: "prove_feishu_feed.js",
 };
 
 function main() {
