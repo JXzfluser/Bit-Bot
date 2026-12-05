@@ -11,7 +11,7 @@
   <link rel="stylesheet" href="./fonts/fonts.css"/>
   <link rel="stylesheet" href="./ui_v16.css?v=20261205c"/>
   <link rel="stylesheet" href="./ui_ref_shell.css?v=20261205b"/>
-  <link rel="stylesheet" href="./ui_chat.css?v=20261205d"/>
+  <link rel="stylesheet" href="./ui_chat.css?v=20261205e"/>
 </head>
 <body class="grok-ui">
   <!-- 【批次 14】域导航栏（最左一条窄栏）。
@@ -4694,16 +4694,24 @@
       body.appendChild(head);
       const grid = document.createElement("div");
       grid.className = "media-grid";
-      for (const { it, art } of loaded) {
+      /* 一组图共用一份画廊：点任意一张都在同一组里左右翻，不用退回对话。 */
+      const galleryItems = loaded.map(({ it, art }) => ({
+        art,
+        path: it.path,
+        label: String(it.path).split("/").slice(-1)[0],
+      }));
+      loaded.forEach(({ it, art }, i) => {
         const img = document.createElement("img");
         img.className = "delivery-media";
         img.alt = label || "Host media";
         img.src = art.data_url;
         img.style.cursor = "zoom-in";
         img.title = String(it.path).split("/").slice(-1)[0];
-        img.addEventListener("click", () => openArtifactLightbox(art, label));
+        img.addEventListener("click", () =>
+          openArtifactLightbox(art, label, { items: galleryItems, index: i, label }),
+        );
         grid.appendChild(img);
-      }
+      });
       body.appendChild(grid);
       if (window.bitbot.saveArtifact) {
         const row = document.createElement("div");
@@ -4835,7 +4843,21 @@
     /* 阅读面：把产物送进 #doc-pane（接管对话列），不再开浮层。
        函数名沿用 openArtifactLightbox —— 全仓库有十来处调用点，改名要动它们全部，
        而它们要的行为一字没变：**给我看这个文件**。 */
-    function openArtifactLightbox(art, titleText) {
+    /* 一组图要能「上一张 / 下一张」地看。以前每张图都是独立一次打开，
+       看完第一张只能先返回对话再点第二张（用户原话：「要返回在看第二张」）。
+       lbGallery 记住这一组和当前位置，左右键、按钮、缩略图三条路都改同一份状态。 */
+    let lbGallery = null;
+
+    function openArtifactLightbox(art, titleText, gallery) {
+      if (gallery && gallery !== "keep") {
+        lbGallery = {
+          items: Array.isArray(gallery.items) ? gallery.items : [],
+          index: Math.max(0, Number(gallery.index) || 0),
+          label: gallery.label || titleText || "",
+        };
+      } else if (gallery !== "keep") {
+        lbGallery = null;
+      }
       const main = document.getElementById("main");
       const pane = document.getElementById("doc-pane");
       const body = document.getElementById("dp-body");
@@ -4893,6 +4915,11 @@
         save.dataset.artifactPath = art.path || "";
         save.textContent = wavegT("lbSave");
       }
+      /* 一组图 ⇒ 底部一条画廊：上一张 / 计数 / 下一张 + 缩略图。
+         单张图不画这条，保持原来的干净阅读面。 */
+      if (lbGallery && lbGallery.items.length > 1) {
+        renderLbGallery(titleText);
+      }
       /* 记住对话滚到哪：回来的时候人还在原来那一段，而不是被扔回顶部。 */
       const log = document.getElementById("log");
       if (log && !document.body.classList.contains("bb-doc-open")) pane.dataset.logScroll = String(log.scrollTop || 0);
@@ -4901,6 +4928,71 @@
       const back = document.getElementById("dp-back");
       if (back) back.focus();
     }
+    function lbGo(step) {
+      if (!lbGallery || lbGallery.items.length < 2) return;
+      const n = lbGallery.items.length;
+      const next = ((lbGallery.index + step) % n + n) % n;
+      const item = lbGallery.items[next] || {};
+      if (!item.art) return;
+      lbGallery.index = next;
+      openArtifactLightbox(item.art, item.label || lbGallery.label, "keep");
+    }
+
+    function renderLbGallery(titleText) {
+      const body = document.getElementById("dp-body");
+      if (!body || !lbGallery) return;
+      const n = lbGallery.items.length;
+      const bar = document.createElement("div");
+      bar.className = "lb-gallery";
+      bar.setAttribute("role", "group");
+      bar.setAttribute("aria-label", wavegT("lbGalleryAria"));
+
+      const prev = document.createElement("button");
+      prev.type = "button";
+      prev.className = "lbg-nav";
+      prev.textContent = "‹";
+      prev.title = wavegT("lbGalleryPrev");
+      prev.setAttribute("aria-label", wavegT("lbGalleryPrev"));
+      prev.addEventListener("click", () => lbGo(-1));
+
+      const count = document.createElement("span");
+      count.className = "lbg-count";
+      count.textContent = String(lbGallery.index + 1) + " / " + String(n);
+      count.dataset.i18nSkip = "1";
+
+      const next = document.createElement("button");
+      next.type = "button";
+      next.className = "lbg-nav";
+      next.textContent = "›";
+      next.title = wavegT("lbGalleryNext");
+      next.setAttribute("aria-label", wavegT("lbGalleryNext"));
+      next.addEventListener("click", () => lbGo(1));
+
+      const strip = document.createElement("div");
+      strip.className = "lbg-thumbs";
+      lbGallery.items.forEach((item, i) => {
+        const t = document.createElement("button");
+        t.type = "button";
+        t.className = "lbg-thumb" + (i === lbGallery.index ? " is-active" : "");
+        t.title = item.label || String(i + 1);
+        const im = document.createElement("img");
+        im.src = (item.art && item.art.data_url) || "";
+        im.alt = item.label || String(i + 1);
+        t.appendChild(im);
+        t.addEventListener("click", () => {
+          lbGallery.index = i;
+          openArtifactLightbox(item.art, item.label || lbGallery.label, "keep");
+        });
+        strip.appendChild(t);
+      });
+
+      bar.appendChild(prev);
+      bar.appendChild(count);
+      bar.appendChild(next);
+      bar.appendChild(strip);
+      body.appendChild(bar);
+    }
+
     function closeArtifactLightbox() {
       const main = document.getElementById("main");
       const pane = document.getElementById("doc-pane");
@@ -4919,6 +5011,7 @@
         body.classList.remove("is-md", "is-media");
       }
       if (pane) pane.dataset.view = "doc";
+      lbGallery = null;
       document.body.classList.remove("bb-doc-open");
       const log = document.getElementById("log");
       if (log && pane && pane.dataset.logScroll) log.scrollTop = Number(pane.dataset.logScroll) || 0;
@@ -4960,6 +5053,14 @@
         });
       /* Esc 只关阅读面。别的浮层（分享、画布、确认卡）自己有自己的 Esc，
          这里不能抢：先看有没有别的层开着，开着就让人家处理。 */
+      /* 一组图的左右翻：只在阅读面开着、且手里有画廊时接管方向键。 */
+      document.addEventListener("keydown", (ev) => {
+        if (!lbGallery || lbGallery.items.length < 2) return;
+        if (!document.body.classList.contains("bb-doc-open")) return;
+        if (ev.target && /^(INPUT|TEXTAREA|SELECT)$/.test(ev.target.tagName || "")) return;
+        if (ev.key === "ArrowLeft") { ev.preventDefault(); ev.stopPropagation(); lbGo(-1); }
+        else if (ev.key === "ArrowRight") { ev.preventDefault(); ev.stopPropagation(); lbGo(1); }
+      });
       document.addEventListener("keydown", (ev) => {
         if (ev.key !== "Escape") return;
         if (!document.body.classList.contains("bb-doc-open")) return;
@@ -6481,17 +6582,22 @@
         box.appendChild(grid);
         body.appendChild(box);
         (async () => {
+          const galleryItems = [];
           for (const a of media.slice(0, 8)) {
             try {
               const art = await window.bitbot.readArtifact(a.path);
               if (!art || !art.ok || !art.data_url) continue;
+              const idx = galleryItems.length;
+              galleryItems.push({ art, path: a.path, label: String(a.name || "") });
               const img = document.createElement("img");
               img.className = "delivery-media";
               img.src = art.data_url;
               img.alt = "公众号贴图";
               img.style.cursor = "zoom-in";
               img.title = String(a.name || "");
-              img.addEventListener("click", () => openArtifactLightbox(art, "公众号贴图"));
+              img.addEventListener("click", () =>
+                openArtifactLightbox(art, "公众号贴图", { items: galleryItems, index: idx, label: "公众号贴图" }),
+              );
               grid.appendChild(img);
             } catch (_) { /* 单张读不出来就不画 */ }
           }
@@ -21861,6 +21967,9 @@
         "caToolDesc.send_chat_message": "发一条 X 私信。",
         lbSave: "保存",
         lbClose: "关闭",
+        lbGalleryAria: "图片浏览",
+        lbGalleryPrev: "上一张",
+        lbGalleryNext: "下一张",
         lbSaved: "已保存到 {p}",
         lbSaveFailed: "保存失败：{t}",
         lbFailed: "无法读取产物：{t}",
@@ -23687,6 +23796,9 @@
         "caToolDesc.send_chat_message": "送出一則 X 私訊。",
         lbSave: "儲存",
         lbClose: "關閉",
+        lbGalleryAria: "圖片瀏覽",
+        lbGalleryPrev: "上一張",
+        lbGalleryNext: "下一張",
         lbSaved: "已儲存至 {p}",
         lbSaveFailed: "儲存失敗：{t}",
         lbFailed: "無法讀取產物：{t}",
@@ -25513,6 +25625,9 @@
         "caToolDesc.send_chat_message": "Send an X chat message.",
         lbSave: "Save",
         lbClose: "Close",
+        lbGalleryAria: "Image viewer",
+        lbGalleryPrev: "Previous image",
+        lbGalleryNext: "Next image",
         lbSaved: "Saved to {p}",
         lbSaveFailed: "Save failed: {t}",
         lbFailed: "Cannot read artifact: {t}",
