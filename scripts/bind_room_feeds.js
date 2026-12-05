@@ -34,6 +34,7 @@ function parseArgs(argv) {
     else if (a === "--name") out.name = argv[++i];
     else if (a === "--tier") out.tier = argv[++i];
     else if (a === "--feishu") out.feishu = argv[++i];
+    else if (a === "--range") out.range = argv[++i];
   }
   return out;
 }
@@ -59,7 +60,7 @@ async function main() {
     for (const r of rooms) {
       const feeds = Array.isArray(r.feeds) ? r.feeds : [];
       console.log((feeds.length ? "● " : "○ ") + r.id + "  " + (r.title || "") + "  feeds=" + feeds.length);
-      for (const f of feeds) console.log("    - " + (f.name || "") + "  " + f.url + "  [" + (f.tier || "media") + (f.kind === "feishu_doc" ? " · 飞书" : "") + "]");
+      for (const f of feeds) console.log("    - " + (f.name || "") + "  " + f.url + "  [" + (f.tier || "media") + (f.kind === "feishu_doc" ? " · 飞书文档" : f.kind === "feishu_sheet" ? " · 飞书表格" : f.kind === "feishu_bitable" ? " · 飞书多维表格" : "") + "]");
     }
     console.log("\n共 " + rooms.length + " 个群；有信源的 " + rooms.filter((r) => (r.feeds || []).length).length + " 个。");
     return;
@@ -78,13 +79,21 @@ async function main() {
   } else if (args.add || args.feishu) {
     const feeds = Array.isArray(room.feeds) ? room.feeds.slice() : [];
     const target = String(args.feishu || args.add);
-    const kind = args.feishu ? "feishu_doc" : "rss";
+    /* 飞书三种链接自动判别：/docx/ 文档、/sheets/ 表格、/base/ 多维表格。 */
+    const kind = !args.feishu
+      ? "rss"
+      : /\/sheets\//.test(target)
+        ? "feishu_sheet"
+        : /\/base\//.test(target)
+          ? "feishu_bitable"
+          : "feishu_doc";
     if (!feeds.some((f) => f.url === target)) {
       feeds.push({
         url: target,
         name: String(args.name || (args.feishu ? "飞书文档" : target)),
         tier: String(args.tier || "media"),
         kind,
+        ...(args.range ? { range: String(args.range) } : {}),
         added_at: new Date().toISOString(),
       });
     }

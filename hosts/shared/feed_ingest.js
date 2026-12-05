@@ -264,6 +264,135 @@ async function fetchFeishuDoc(feed) {
   };
 }
 
+/* 飞书表格 / 多维表格（2026-12-05）：选题池更常见的形态是「一行一条」。
+ * 语义与文档不同：文档是「今天这一版」，表格是「新行才算新料」——
+ * 同一行改过内容 ⇒ 新料；没改 ⇒ 不重复。 */
+function parseFeishuSheetToken(input) {
+  const s = String(input || "").trim();
+  const m = s.match(/\/sheets\/([A-Za-z0-9]+)/) || s.match(/^([A-Za-z0-9]{16,})$/);
+  return m ? m[1] : "";
+}
+
+function parseFeishuBitable(input) {
+  const s = String(input || "").trim();
+  const app = (s.match(/\/base\/([A-Za-z0-9]+)/) || [])[1] || "";
+  const table = (s.match(/[?&]table=(tbl[A-Za-z0-9]+)/) || [])[1] || "";
+  return { app_token: app, table_id: table };
+}
+
+function rowsToItems(rows, opts) {
+  const o = opts || {};
+  const list = Array.isArray(rows) ? rows.filter((r) => Array.isArray(r)) : [];
+  if (!list.length) return [];
+  const first = list[0].map((c) => String(c == null ? "" : c).trim());
+  /* 首行像表头（有字、且至少两个不同列名）就拿来当列名；否则用「列 1/2/3」。 */
+  const headerish = first.filter(Boolean).length >= 2 && first.every((c) => !/^\d+(\.\d+)?$/.test(c));
+  const headers = headerish ? first : first.map((_, i) => "列 " + (i + 1));
+  const bodyRows = headerish ? list.slice(1) : list;
+  const out = [];
+  for (const row of bodyRows) {
+    const cells = row.map((c) => String(c == null ? "" : c).trim());
+    if (!cells.some(Boolean)) continue;
+    const parts = [];
+    for (let i = 0; i < cells.length; i++) {
+      if (!cells[i]) continue;
+      parts.push((headers[i] || "列 " + (i + 1)) + "：" + cells[i]);
+    }
+    const title = cells.find(Boolean) || "";
+    out.push({
+      title: title.slice(0, 120),
+      summary: parts.join(" · ").slice(0, 600),
+      row_hash: sha1(cells.join("\u0001")),
+    });
+  }
+  return out;
+}
+
+async function fetchFeishuSheet(feed) {
+  const raw = String((feed && (feed.url || feed.token)) || "").trim();
+  const sheetToken = String((feed && feed.sheet_token) || parseFeishuSheetToken(raw));
+  if (!sheetToken) return { ok: false, error: "feishu_sheet_token_unparsed" };
+  const auth = await feishuAccessToken();
+  if (!auth.ok) return { ok: false, error: auth.error };
+  const headers = { Authorization: "Bearer " + auth.token };
+  let title = "";
+  try {
+    const meta = await httpJson(feishuBase() + "/open-apis/sheets/v3/spreadsheets/" + encodeURIComponent(sheetToken), { headers });
+    title = String(
+      (meta.json && meta.json.data && meta.json.data.spreadsheet && meta.json.data.spreadsheet.title) || "",
+    ).trim();
+  } catch (_) { /* 标题拿不到不影响取数 */ }
+  const range = String((feed && feed.range) || "A1:F100").trim();
+  const vals = await httpJson(
+    feishuBase() + "/open-apis/sheets/v2/spreadsheets/" + encodeURIComponent(sheetToken) + "/values/" + range,
+    { headers },
+  );
+  const rows = vals.json && vals.json.data && vals.json.data.valueRange && vals.json.data.valueRange.values;
+  const items = rowsToItems(rows);
+  if (!vals.ok || !items.length) {
+    return { ok: false, error: "feishu_sheet_empty_" + String((vals && vals.status) || "?") };
+  }
+  return {
+    ok: true,
+    kind: "feishu_sheet",
+    sheet_token: sheetToken,
+    title: title || ("飞书表格 " + sheetToken.slice(0, 6)),
+    url: raw || ("https://feishu.cn/sheets/" + sheetToken),
+    items,
+  };
+}
+
+async function fetchFeishuBitable(feed) {
+  const raw = String((feed && (feed.url || feed.token)) || "").trim();
+  const parsed = parseFeishuBitable(raw);
+  const appToken = String((feed && feed.app_token) || parsed.app_token);
+  const tableId = String((feed && feed.table_id) || parsed.table_id);
+  if (!appToken || !tableId) return { ok: false, error: "feishu_bitable_token_unparsed" };
+  const auth = await feishuAccessToken();
+  if (!auth.ok) return { ok: false, error: auth.error };
+  const headers = { Authorization: "Bearer " + auth.token };
+  const res = await httpJson(
+    feishuBase() + "/open-apis/bitable/v1/apps/" + encodeURIComponent(appToken) +
+      "/tables/" + encodeURIComponent(tableId) + "/records/search",
+    { method: "POST", headers, body: JSON.stringify({ page_size: 100 }) },
+  );
+  const records = (res.json && res.json.data && res.json.data.items) || [];
+  const items = [];
+  for (const rec of records) {
+    const fields = (rec && rec.fields) || {};
+    const parts = [];
+    let title = "";
+    for (const k of Object.keys(fields)) {
+      const v = fields[k];
+      const text = Array.isArray(v)
+        ? v.map((x) => (x && (x.text || x.name || x.link || "")) || "").join(" / ")
+        : (v && typeof v === "object" ? (v.text || v.name || JSON.stringify(v)) : String(v == null ? "" : v));
+      const clean = String(text || "").trim();
+      if (!clean) continue;
+      if (!title) title = clean;
+      parts.push(k + "：" + clean);
+    }
+    if (!parts.length) continue;
+    items.push({
+      title: title.slice(0, 120),
+      summary: parts.join(" · ").slice(0, 600),
+      row_hash: sha1(String((rec && rec.record_id) || parts.join("|"))),
+    });
+  }
+  if (!res.ok || !items.length) {
+    return { ok: false, error: "feishu_bitable_empty_" + String((res && res.status) || "?") };
+  }
+  return {
+    ok: true,
+    kind: "feishu_bitable",
+    app_token: appToken,
+    table_id: tableId,
+    title: String((feed && feed.name) || "飞书多维表格"),
+    url: raw || ("https://feishu.cn/base/" + appToken + "?table=" + tableId),
+    items,
+  };
+}
+
 function feedPaths(dataRoot, roomId, roomTitle) {
   const safe = String(roomTitle || roomId || "room").replace(/[\\/:*?"<>|]/g, "_").slice(0, 60) || "room";
   const dir = path.join(String(dataRoot || "data"), "workspace", safe, "00-materials", "feed");
@@ -320,7 +449,35 @@ async function ingestRoomFeeds(input) {
     const url = String((feed && feed.url) || "");
     const name = String((feed && (feed.name || feed.url)) || "");
     const tier = String((feed && feed.tier) || "media");
-    if (String((feed && feed.kind) || "") === "feishu_doc") {
+    const kind = String((feed && feed.kind) || "");
+    if (kind === "feishu_sheet" || kind === "feishu_bitable") {
+      const res2 = kind === "feishu_sheet" ? await fetchFeishuSheet(feed) : await fetchFeishuBitable(feed);
+      if (!res2.ok) {
+        sources.push({ url, name, ok: false, error: res2.error || "feishu_fetch_failed", items: 0, added: 0 });
+        continue;
+      }
+      let srcAdded = 0;
+      for (const it of res2.items) {
+        fetched += 1;
+        const id = sha1(kind + ":" + (res2.sheet_token || res2.app_token) + ":" + it.row_hash);
+        if (seen.has(id)) { duplicates += 1; continue; }
+        seen.add(id);
+        rows.push({
+          id, source: name, tier, kind,
+          title: it.title,
+          url: res2.url,
+          summary: it.summary,
+          published_at: new Date().toISOString(),
+          fetched_at: new Date().toISOString(),
+          day, room_id: String(room.id || ""),
+        });
+        srcAdded += 1;
+        added += 1;
+      }
+      sources.push({ url, name, ok: true, items: res2.items.length, added: srcAdded, kind });
+      continue;
+    }
+    if (kind === "feishu_doc") {
       const doc = await fetchFeishuDoc(feed);
       if (!doc.ok) {
         sources.push({ url, name, ok: false, error: doc.error || "feishu_fetch_failed", items: 0, added: 0 });
@@ -507,6 +664,10 @@ module.exports = {
   httpGetText,
   ingestRoomFeeds,
   fetchFeishuDoc,
+  fetchFeishuSheet,
+  fetchFeishuBitable,
+  parseFeishuSheetToken,
+  parseFeishuBitable,
   parseFeishuDocToken,
   readDayItems,
   materialsText,
