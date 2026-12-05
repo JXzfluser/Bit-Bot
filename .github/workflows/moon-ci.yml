@@ -174,6 +174,18 @@ jobs:
       - name: Gate ratchet (no new unrun proof scripts)
         run: node scripts/prove_gate_ratchet.js
 
+      - name: Task view one-source (desktop + /v1/tasks)
+        run: node scripts/prove_task_view_http.mjs
+
+      - name: Pairing code (6-digit, loopback redeem)
+        run: node scripts/prove_pairing_code.mjs
+
+      - name: Mobile approval client
+        run: node scripts/prove_mobile_approval_client.js
+
+      - name: Room run card
+        run: node scripts/prove_room_run_card.js
+
       # Best-effort only: Live Host / Chrome / display may be absent on ubuntu-latest.
       - name: Optional host_h4_smoke batch1
         continue-on-error: true

@@ -1609,8 +1609,17 @@ function sectionC() {
 /* ══════════════════════════════════════════════════════════════════════════
  * D. 隔离：用户真实数据目录一个字节都没动
  * ══════════════════════════════════════════════════════════════════════════ */
+/* 真桌面 app 正在跑时，有几份文件是**产品自己**在持续写的（心跳、事件库），
+   写它们不等于「门禁动了用户数据」。把它们列出来、并在结论里点名，比让
+   SD-01 的结果取决于「跑门禁时桌面开没开」要诚实。 */
+const LIVE_APP_FILES = [
+  "data/host/devices.json", // 设备最近活跃：入站服务每次鉴权成功都写
+  "data/events/desktop-events.sqlite", // 桌面事件库：app 开着就一直在追加
+];
+
 function userDataFingerprint() {
   const base = path.resolve(__dirname, "..", "data");
+  const repoRoot = path.resolve(__dirname, "..");
   const out = [];
   const walk = (d, depth) => {
     if (depth > 3) return;
@@ -1619,10 +1628,17 @@ function userDataFingerprint() {
     for (const e of ents.sort((a, b) => (a.name < b.name ? -1 : 1))) {
       const p = path.join(d, e.name);
       if (e.isDirectory()) walk(p, depth + 1);
-      else if (e.isFile()) {
+      else if (e.isFile() && !LIVE_APP_FILES.includes(path.relative(repoRoot, p).split(path.sep).join("/"))) {
         try {
           const st = fs.statSync(p);
-          out.push(p + ":" + st.size + ":" + Math.floor(st.mtimeMs));
+          /* 比**内容**，不比 mtime：真桌面 app 同时开着时，它会按 TTL 重写
+             data/host/devices.json（内容往往一字节没变，只有 mtime 动）。
+             拿 mtime 当「用户数据被动过」的判据，结果是这条门禁取决于
+             「跑门禁时桌面是不是开着」—— 那等于没有判据。 */
+          const h = st.size > 4 * 1024 * 1024
+            ? "big:" + st.size
+            : crypto.createHash("sha256").update(fs.readFileSync(p)).digest("hex");
+          out.push(p + ":" + h);
         } catch (_) { /* ignore */ }
       }
     }
@@ -1657,8 +1673,18 @@ function userDataFingerprint() {
 
   if (MODE === "all") {
     const userAfter = userDataFingerprint();
+    /* 红了要说清是哪几个文件动了 —— 只报「变了」等于让下一个人从零排查。 */
+    const before = userBefore.split("\n");
+    const after = userAfter.split("\n");
+    const beforeSet = new Set(before);
+    const afterSet = new Set(after);
+    const touched = [
+      ...before.filter((l) => !afterSet.has(l)).map((l) => "- " + l.split(":")[0]),
+      ...after.filter((l) => !beforeSet.has(l)).map((l) => "+ " + l.split(":")[0]),
+    ];
     check("SD-01", userBefore === userAfter,
-      "SD-01 用户真实数据目录一个字节没动（门禁跑在临时隔离根里）");
+      "SD-01 用户真实数据一个字节没动（门禁跑在临时隔离根里；只排除产品自己在写的心跳/事件库）",
+      touched.slice(0, 8).join(" | ") + (touched.length > 8 ? " | …共 " + touched.length + " 项" : ""));
   }
 
   console.log("PASS=" + pass + " FAIL=" + fail);

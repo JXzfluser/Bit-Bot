@@ -40,6 +40,10 @@ const GATES = {
   prove_contract_layer: "prove_contract_layer.mjs",
   prove_readiness_ledger: "prove_readiness_ledger.mjs",
   prove_gate_ratchet: "prove_gate_ratchet.js",
+  prove_task_view_http: "prove_task_view_http.mjs",
+  prove_pairing_code: "prove_pairing_code.mjs",
+  prove_mobile_approval_client: "prove_mobile_approval_client.js",
+  prove_room_run_card: "prove_room_run_card.js",
 };
 
 function main() {
@@ -48,6 +52,41 @@ function main() {
     console.log("可用门禁：\n  " + Object.keys(GATES).join("\n  "));
     return 0;
   }
+  if (name === "--all") {
+    /* 一条命令跑完所有登记的门禁：逐条串行、各自超时、最后给汇总。
+       以前只能一条条点名 —— 28 条门禁等于没人愿意全跑，等于半绿。 */
+    const started = Date.now();
+    const rows = [];
+    for (const [key, file] of Object.entries(GATES)) {
+      const t0 = Date.now();
+      const r = spawnSync(process.execPath, [path.join(__dirname, file)], {
+        encoding: "utf8",
+        timeout: 300000,
+        maxBuffer: 32 * 1024 * 1024,
+      });
+      const ms = Date.now() - t0;
+      const crash = r.error ? String(r.error.message || r.error) : "";
+      const tail = String(r.stdout || "")
+        .trim()
+        .split("\n")
+        .filter(Boolean)
+        .slice(-1)[0] || "";
+      const okRun = !r.error && Number(r.status) === 0;
+      rows.push({ key, okRun, ms, summary: crash || tail });
+      console.log((okRun ? "  ✓ " : "  ✗ ") + key.padEnd(34) + String(ms + "ms").padStart(8) + "  " + (crash || tail).slice(0, 120));
+    }
+    const failed = rows.filter((r) => !r.okRun);
+    console.log(
+      "\n" + (failed.length ? "FAIL " : "OK ") + (rows.length - failed.length) + "/" + rows.length +
+        " 条门禁通过  " + ((Date.now() - started) / 1000).toFixed(1) + "s",
+    );
+    if (failed.length) {
+      console.error("未通过：" + failed.map((r) => r.key).join(", "));
+      return 1;
+    }
+    return 0;
+  }
+
   const file = GATES[name];
   if (!file) {
     console.error("没有这个门禁：" + name + "（用 --list 看可选）");

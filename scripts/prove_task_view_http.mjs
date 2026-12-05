@@ -253,15 +253,28 @@ console.log("── A. 静态:唯一一份聚合 + 没有平行数据源 ──"
     "TV-01 同一个文件同时给 Node(require)与浏览器(window)用(UMD 形态)");
 
   const html = readIf(INDEX_HTML);
-  check("TV-02", !/\bfunction\s+aggregateCommandTasks\b/.test(html),
-    "TV-02 index.html 里不再有 aggregateCommandTasks 的本地函数定义");
-  check("TV-02", !/\bfunction\s+cmdMergeTaskRecords\b/.test(html),
-    "TV-02 index.html 里不再有 cmdMergeTaskRecords 的本地函数定义");
-  check("TV-02", /__bitbotTaskView\.aggregate\s*\(/.test(html),
-    "TV-02 渲染层改成委派 window.__bitbotTaskView.aggregate(...)");
-  check("TV-02", /<script src="\.\.\/shared\/task_view\.js"><\/script>/.test(html),
+  /* 渲染层已按模块拆开：页面只负责加载与就绪标志，真正调用 aggregate 的
+     调用点在 hosts/desktop/*.js（command_center.js 的 listTasks）。所以三条
+     「委派」断言要看**桌面端全部渲染代码**，不能只盯 index.html ——
+     否则模块一拆，门就误报成「没委派」。 */
+  const desktopJsDir = path.join(REPO, "hosts", "desktop");
+  let desktopJs = "";
+  try {
+    for (const n of fs.readdirSync(desktopJsDir).sort()) {
+      if (!/\.js$/.test(n) || n === "md_doc.js") continue;
+      desktopJs += "\n/* " + n + " */\n" + readIf(path.join(desktopJsDir, n));
+    }
+  } catch { desktopJs = ""; }
+  const renderer = html + "\n" + desktopJs;
+  check("TV-02", !/\bfunction\s+aggregateCommandTasks\b/.test(renderer),
+    "TV-02 渲染层里不再有 aggregateCommandTasks 的本地函数定义");
+  check("TV-02", !/\bfunction\s+cmdMergeTaskRecords\b/.test(renderer),
+    "TV-02 渲染层里不再有 cmdMergeTaskRecords 的本地函数定义");
+  check("TV-02", /__bitbotTaskView\.aggregate\s*\(/.test(renderer),
+    "TV-02 渲染层确实委派 window.__bitbotTaskView.aggregate(...)");
+  check("TV-02", /<script src="\.\.\/shared\/task_view\.js(?:\?[^"]*)?"><\/script>/.test(html),
     "TV-02 index.html 用 <script src=\"../shared/task_view.js\"> 加载它");
-  check("TV-02", /document\.write\('<script src="\.\/shared\/task_view\.js">/.test(html),
+  check("TV-02", /document\.write\('<script src="\.\/shared\/task_view\.js(?:\?[^"]*)?"/.test(html),
     "TV-02 打包态兜底也在(照抄 client_core / untrusted_fence 那套 document.write)");
 
   const srv = readIf(INBOUND);
