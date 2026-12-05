@@ -37,6 +37,8 @@ const GATES = {
   prove_app_distribution: "prove_app_distribution.js",
   prove_device_keys: "prove_device_keys.js",
   prove_cn_device_roster: "prove_cn_device_roster.js",
+  prove_contract_layer: "prove_contract_layer.mjs",
+  prove_readiness_ledger: "prove_readiness_ledger.mjs",
 };
 
 function main() {

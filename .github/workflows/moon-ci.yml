@@ -163,6 +163,14 @@ jobs:
       - name: App install page + APK manifest
         run: node scripts/prove_app_distribution.js
 
+      # 两张账：契约层（有实现没生产调用者）与就绪账本（CM 能不能被用户够到）。
+      # 以前它们只在本地手跑，且契约层会因为 Electron 软链直接崩；现在进 CI。
+      - name: Contract layer ledger (implemented but unwired)
+        run: node scripts/prove_contract_layer.mjs
+
+      - name: Product readiness ledger (user / partial / test-only / wired)
+        run: node scripts/prove_readiness_ledger.mjs
+
       # Best-effort only: Live Host / Chrome / display may be absent on ubuntu-latest.
       - name: Optional host_h4_smoke batch1
         continue-on-error: true
