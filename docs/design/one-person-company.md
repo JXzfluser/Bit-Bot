@@ -178,15 +178,22 @@
 | 存量结案：历史 `waiting` 里「其实答过了」的按事实结案成 `answered`（34 任务：26 done / 8 answered / 0 waiting） | `hosts/desktop/task_settle.js`、`scripts/settle_stale_waiting.js`（默认干跑，`--apply` 前备份） | `prove_decision_loop` E1–E5 |
 | 答复判定**只留一份**（搬进 `task_view.aggregate`，删掉渲染层那份）：同一份数据在桌面/Node/手机算出同一张清单 | `hosts/shared/task_view.js` | 实拍：结案后工厂群与聚合一致（0 待你 / 49 已结案），归档群仍如实挂 1 条真问题 |
 | 交付落地：成员写出来的文件搬进 `data/workspace/<群名>/`，产物随转录落库、群里直接可预览；「说写了、没产出」点名成 `claimed_missing` | `hosts/shared/room_delivery.js` + `product_surface.js` 三条回复路径 | `scripts/prove_room_delivery.js` 9/9 + 真跑一单（27 行清单落到 `04-review/`，页面可读） |
-| **代码交付**：群绑仓库（`room.work`）→ 一次任务一棵 git worktree → 收口 commit + 导出补丁；成员的读写/打补丁/跑测试都在这棵树里，用户 checkout 不动 | `hosts/shared/room_worktree.js`、`agent_workspace.bind_root`、`scripts/bind_room_repo.js` | `scripts/prove_room_worktree.js` 13/13 |
+| **代码交付**：群绑仓库（`room.work`）→ 一次任务一棵 git worktree → 收口 commit + 导出补丁；成员的读写/打补丁/跑测试都在这棵树里，用户 checkout 不动 | `hosts/shared/room_worktree.js`、`agent_workspace.bind_root`、`scripts/bind_room_repo.js` | `scripts/prove_room_worktree.js` 17/17 |
 | 代码任务的工具面：大文件按行读（`path#L起-止`）、门禁只走 `node scripts/gate.js <名字>`（表里点名才跑） | `agent_workspace.readFile`、`code_tools.parseTestCommand` | 同上 W7 + 真跑撞出来 |
 
-> **还差的一步（已知，非缺陷隐瞒）**：内核的单回合上下文预算是常量 24k token
-> （`runtime/agent_context.mbt` 的 `AGENT_CONTEXT_DEFAULT_TOKEN_BUDGET`）。代码活
-> 要翻 1.5MB 的 UI 壳，一轮读几次窗口就顶到预算，跑出
-> `agent loop stopped: token budget exhausted`。要真跑通「改仓库」，
-> 下一步必须把这个预算做成**按回合可给**（repo 绑定的群放大到 96k+），
-> 否则代码交付只能落在小文件上。
+> **上下文预算按回合可给（2026-12-05 已落地）**：内核默认单回合 24k token
+> （`runtime/agent_context.mbt` 的 `AGENT_CONTEXT_DEFAULT_TOKEN_BUDGET`），代码活翻
+> 1.5MB 的 UI 壳会直接 `token budget exhausted`。做法不重建内核：Host 在
+> `load_context` 时改写 v1 头里的预算字段（无历史就补一条只有头的记录），内核
+> decode 时读它；`room_runtime` 只在 `repoWorktree` 存在时放大（
+> `BITBOT_REPO_CONTEXT_BUDGET`，默认 96000），其余回合沿用 24k。
+> 实测：同一句代码活从「预算耗尽」变成成功交付（工作树 `7b8a5ab6`，
+> commit `5fd8eeb9`，补丁落 `patches/7b8a5ab6.patch`，页面可读）。
+
+> **代码活的群协作规则（同日实测补上）**：绑了仓库的群，自决**不许整轮 0 人应答**
+> —— 全员 NO 时按成员顺序挑第一个接，转录里标 `responder_forced`（自决是建议，
+> 不是否决权）；成员 prompt 说死「这份副本就是本群仓库的工作副本，不是私有工位」
+> 并给出大文件按行读的写法，否则内容角色会以「Shell 被拒」直接放弃。
 
 > 修复前的实证：`/tmp/probe_loop.js` —— 答完 `state` 仍 `waiting`、`question` 原样留着。
 > 这解释了「答了数字不动」：数字不是没算，是**根本没地方变**。
@@ -200,7 +207,7 @@
 | `prove_stage_artifact_contract.js` | 109/109 绿 | 交付契约 |
 | `prove_copy_contract.js` | 7 红（既有） | 文案与 i18n |
 | `prove_room_delivery.js` | 9/9 绿 | 交付落地 |
-| `prove_room_worktree.js` | 13/13 绿 | 代码交付（工作树 + 补丁） |
+| `prove_room_worktree.js` | 17/17 绿 | 代码交付（工作树 + 补丁 + 回合预算） |
 | `prove_decision_loop.js` | 17/17 绿（`--inject-stuck` 18/18） | R1 决策闭环 |
 | `prove_decision_inbox.js` | 待建 | R1 |
 | `prove_team_template.js` | 待建 | R4 |

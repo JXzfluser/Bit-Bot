@@ -707,6 +707,11 @@ function composeDeliverable(input) {
  * 走的是上面的 buildRelayPrompt（单负责人串行接力）。
  */
 function buildResponderPrompt(input) {
+  if (process.env.BITBOT_DEBUG_PROMPT) {
+    try {
+      require("fs").appendFileSync("/tmp/bitbot-prompt.log", "\n===== " + new Date().toISOString() + "\n" + String((input && input.task) || "").slice(0, 80) + "\n");
+    } catch (_) {}
+  }
   const opts = input || {};
   const task = String(opts.task || "").trim();
   const subtask = opts.subtask && opts.subtask.title ? String(opts.subtask.title).trim() : "";
@@ -733,6 +738,10 @@ function buildResponderPrompt(input) {
          组长据此判「无法确认」。这不是事实问题，是**说法**问题 —— 它把工具说的路径当成了私有工位。
          一句话把「你在哪、这就是仓库」说死。 */
       "注意：这份副本**就是本群仓库的工作副本**，不是你的私有工位；你回复里报告的相对路径，就是仓库里的路径。",
+      /* 真跑实测（2026-12-05）：成员面对 1.5MB 的 index.html 直接放弃 ——「Shell 被审批拒绝，
+         没法 grep/分块读」。工具其实支持按行读，只是没人告诉它。
+         把「大文件怎么读」写成可执行的句子，别让模型自己猜。 */
+      "读大文件（比如 hosts/desktop/index.html，1.5MB）不用 Shell、不用审批：Read 传 `路径#L起-止`，一次最多 200 行，返回里带 from/to/total_lines；直读被拒时它会告诉你改用这种写法。",
       "交付 = 文件真的变了 + 能跑起来（跑门禁/测试把数字写进回复）。只说「我写好了」但文件没变，算没交。",
     );
   }
@@ -773,6 +782,11 @@ function buildResponderPrompt(input) {
     );
   } else {
     lines.push("做完说明你这一件的结果。");
+  }
+  if (process.env.BITBOT_DEBUG_PROMPT) {
+    try {
+      require("fs").appendFileSync("/tmp/bitbot-prompt.log", "\n===== " + new Date().toISOString() + "\n" + lines.join("\n") + "\n");
+    } catch (_) {}
   }
   return lines.join("\n");
 }

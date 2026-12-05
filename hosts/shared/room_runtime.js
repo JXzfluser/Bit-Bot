@@ -428,9 +428,25 @@ function createRoomRuntime(o) {
         }
       }),
     );
+    /* 绑了仓库的群，代码活**不许整轮 0 人应答**（2026-12-05 实测：两个内容角色
+       各答 NO，用户看到的是「这一轮没人接」，活根本没开始）。自决是建议，不是否决权：
+       全员 NO 就按成员顺序挑第一个接，并如实标记 forced（页面能看出是硬派的）。 */
+    let responders = decisions.filter((d) => d.respond).map((d) => d.bot_id);
+    let forced = false;
+    if (!responders.length && work && work.repo && list.length) {
+      const first = decisions.find((d) => d.bot_id === list[0].id) || decisions[0];
+      if (first) {
+        first.respond = true;
+        first.responder_forced = true;
+        first.claim = first.claim || "代码活：先动手改，再报证据";
+        responders = [first.bot_id];
+        forced = true;
+      }
+    }
     return {
       ok: true,
-      responders: decisions.filter((d) => d.respond).map((d) => d.bot_id),
+      responders,
+      forced,
       decisions,
     };
   }
