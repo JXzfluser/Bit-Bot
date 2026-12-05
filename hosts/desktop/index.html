@@ -7,9 +7,9 @@
 <link rel="icon" type="image/png" href="./build/icon.png"/>
 <link rel="stylesheet" href="./ui_chrome.css?v=20261205a"/>
 <link rel="stylesheet" href="./vendor/highlight-theme.css"/>
-  <link rel="stylesheet" href="./ui_components.css?v=20261205a"/>
+  <link rel="stylesheet" href="./ui_components.css?v=20261205b"/>
   <link rel="stylesheet" href="./fonts/fonts.css"/>
-  <link rel="stylesheet" href="./ui_v16.css?v=20261202b1"/>
+  <link rel="stylesheet" href="./ui_v16.css?v=20261205b"/>
   <link rel="stylesheet" href="./ui_ref_shell.css?v=20261205b"/>
 </head>
 <body class="grok-ui">
@@ -7754,6 +7754,18 @@
       const n = limit || 110;
       return t.length > n ? t.slice(0, n) + "…" : t;
     }
+    /* 产物名在数据里是 report-room-xxx_room-msg-yyy 这种机器 id。
+       直接摆到卡片上，用户读到的是自己的群 id 和一串哈希 —— 除了证明
+       「这里有个文件」之外没有任何信息。给它一个人能读的名字，
+       真 id 留在 title 里（要排查时 hover 就有）。 */
+    function roomArtifactName(raw) {
+      const s = String(raw || "").trim();
+      if (!s) return "产物";
+      if (/^report[-_]/i.test(s)) return "本轮汇总报告";
+      if (/^draft[-_]/i.test(s)) return "草稿";
+      const base = s.split("/").pop() || s;
+      return base.length > 26 ? base.slice(0, 26) + "…" : base;
+    }
     function renderRoomFinalReport(e) {
       const el = document.createElement("div");
       const partial = Boolean(e.partial);
@@ -7879,7 +7891,8 @@
         row.appendChild(lb);
         const nm = document.createElement("span");
         nm.className = "rr-deliverable-name";
-        nm.textContent = String(dv.name || "产物");
+        nm.textContent = roomArtifactName(dv.name || dv.path);
+        nm.title = String(dv.path || dv.name || "");
         row.appendChild(nm);
         if (dv.bytes) {
           const sz = document.createElement("span");
@@ -7940,7 +7953,8 @@
         row.appendChild(label);
         const nm = document.createElement("span");
         nm.className = "rr-deliverable-name";
-        nm.textContent = String(e.artifact.id);
+        nm.textContent = roomArtifactName(e.artifact.id);
+        nm.title = String(e.artifact.id);
         row.appendChild(nm);
         const meta = document.createElement("span");
         meta.className = "rr-deliverable-meta" + (e.artifact.review === "blocked" ? " rr-artifact-blocked" : "");
@@ -8086,9 +8100,11 @@
       if (reportTaskSig && reportTask) {
         const row = document.createElement("div");
         row.className = "rr-deliverable rr-rerun";
+        /* 左边原本也写「重新执行」——同一行两个一样的词，读起来像按钮坏了。
+           左边说清这一行是什么，动作交给右边那只按钮。 */
         const label = document.createElement("span");
         label.className = "rr-deliverable-label";
-        label.textContent = wavegT("roomRerun");
+        label.textContent = "这一轮的结果不对？";
         row.appendChild(label);
         const btn = document.createElement("button");
         btn.type = "button";
@@ -8316,7 +8332,12 @@
           if (name) last = { name: name, id: id };
         }
       }
-      if (!spoke.length && !failed.length) return null;
+      let pending = null;
+      for (let i = list.length - 1; i >= 0; i--) {
+        const e = list[i];
+        if (e && e.kind === "confirm_request" && !e.answered_at) { pending = e; break; }
+      }
+      if (!spoke.length && !failed.length && !pending) return null;
 
       const bar = document.createElement("div");
       bar.className = "room-next";
@@ -8339,9 +8360,13 @@
       const line = document.createElement("div");
       line.className = "rn-line";
       const who = last ? last.name : "";
-      line.textContent = who
-        ? "停在 " + who + "，" + (failed.length ? "有人报错没交上，" : "") + "接下来由你定。"
-        : "接下来由你定。";
+      /* 有待拍板时，这一条约的不是「再指挥一句」，而是「点头」——
+         说错方向的下一步比没有下一步更糟。 */
+      line.textContent = pending
+        ? (who ? "停在 " + who + "，" : "") + "有一条等你拍板，点头才往下走。"
+        : who
+          ? "停在 " + who + "，" + (failed.length ? "有人报错没交上，" : "") + "接下来由你定。"
+          : "接下来由你定。";
       text.appendChild(line);
 
       if (failed.length) {
@@ -8354,7 +8379,14 @@
 
       const actions = document.createElement("div");
       actions.className = "rn-actions";
-      if (last && last.name) {
+      if (pending) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "rn-btn primary";
+        b.textContent = "去拍板";
+        b.addEventListener("click", () => roomJumpTo(".room-confirm"));
+        actions.appendChild(b);
+      } else if (last && last.name) {
         const b = document.createElement("button");
         b.type = "button";
         b.className = "rn-btn primary";

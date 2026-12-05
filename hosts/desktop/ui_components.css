@@ -3299,3 +3299,13 @@ body.grok-ui #app-rail #rail-more-popup #model-entry .mp-label { display: inline
 .room-next .rn-btn:hover { border-color: var(--ink); }
 .room-next .rn-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .room-next .rn-btn.primary { border-color: var(--accent); font-weight: 600; }
+
+/* 产物行：名字一行就够，机器 id 用省略号收住，别把按钮挤到第三行 */
+body.grok-ui #log .room-report .rr-deliverable { align-items: center; }
+body.grok-ui #log .room-report .rr-deliverable .rr-deliverable-name {
+  flex: 1 1 120px; min-width: 0;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  word-break: normal;
+}
+body.grok-ui #log .room-report .rr-deliverable .rr-deliverable-meta { flex: 0 0 auto; }
+body.grok-ui #log .room-report .rr-deliverable .rr-deliverable-open { flex: 0 0 auto; margin-left: 0; }
