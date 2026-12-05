@@ -2699,3 +2699,90 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer.is-menu-o
   font-size: 11px;
   color: var(--faint, #a8a5a0);
 }
+
+/* ── 指挥台 · 仪表盘版式（2026-12-05）─────────────────────────────────────
+   之前它被套进 44rem 的**正文栏**：正文栏是给一段文字读的，指挥台是一屏
+   要同时看「谁在忙 / 卡在哪 / 下一步」，套正文栏的结果是主列 664px、
+   右栏被挤到下一行、右半边整片留白，指标还是四条 58px 的清单 ⇒ 一屏
+   只能看到三件事。这里把它当成工作台：宽一点、真两栏、指标 4 张并排。 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).cmd-view #command-panel .cmd-shell {
+  max-width: min(1120px, 100%) !important;
+  padding: 20px 28px 72px !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).cmd-view #command-panel .cmd-grid {
+  grid-template-columns: minmax(0, 1fr) 300px !important;
+  gap: 16px !important;
+}
+/* 侧栏三张卡全空时收成单栏，主列吃满（command_center.js 打 is-solo） */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).cmd-view #command-panel .cmd-grid.is-solo {
+  grid-template-columns: minmax(0, 1fr) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).cmd-view #command-panel .cmd-grid.is-solo .cmd-side-col {
+  display: none !important;
+}
+
+/* 指标：4 张并排小卡（标签在上、数字在下的读数块），不再是 4 行全宽清单 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).cmd-view #cmd-overview .cmd-ov-metrics {
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 8px !important;
+  margin-top: 14px !important;
+  border-top: 0 !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).cmd-view #cmd-overview .cmd-ov-metric {
+  height: auto !important;
+  min-height: 64px !important;
+  padding: 10px 12px !important;
+  flex-direction: column !important;
+  align-items: flex-start !important;
+  justify-content: center !important;
+  gap: 5px !important;
+  border: 0.5px solid var(--ref-border) !important;
+  border-radius: 10px !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).cmd-view #cmd-overview .cmd-ov-metric + .cmd-ov-metric {
+  border-top: 0.5px solid var(--ref-border) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).cmd-view #cmd-overview .cmd-ov-label {
+  font-size: 12px !important;
+  color: var(--ref-ink-2) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).cmd-view #cmd-overview .cmd-ov-value {
+  font-size: 22px !important;
+  line-height: 1.05 !important;
+  font-weight: 650 !important;
+}
+@media (max-width: 1080px) {
+  body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).cmd-view #cmd-overview .cmd-ov-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+  body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).cmd-view #command-panel .cmd-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+
+/* 任务卡的 meta 行：群名 + 六个成员名 + 时间会折成两行，每张卡白长一行；
+   收成一行，人多了就省略号（完整名单在「团队成员」里）。 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).cmd-view #cmd-detail .cmd-card-meta,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).cmd-view #cmd-active-list .cmd-card-meta,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).cmd-view #cmd-done-list .cmd-card-meta {
+  display: flex !important;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).cmd-view .cmd-card-who {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).cmd-view .cmd-card-room { flex: 0 0 auto; }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).cmd-view .cmd-card-when {
+  flex: 0 0 auto;
+  margin-left: auto;
+  padding-left: 8px;
+}

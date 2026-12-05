@@ -420,9 +420,13 @@
       } else if (t.bucket === "closed") {
         line = cmdT("cmdClosed") + " " + t.returned + "/" + t.total;
       } else if (t.bucket === "waiting") {
-        line = cmdT("cmdWaiting");
+        /* 状态徽标已经在标题行写着「等待」⇒ 卡片里再写一遍就是同一句话说两次，
+           卡片白长一行、一屏少放半件事。状态只由徽标承担。 */
+        line = "";
+        showLine = false;
       } else {
-        line = cmdT("cmdWorking");
+        line = "";
+        showLine = false;
       }
       /* 批次 11：卡片重排 —— 标题一行，meta 一行（状态 · 群 · 成员），
          下面才是「要你拍板的问题 / 进度」。
@@ -723,6 +727,24 @@
       cmdRenderDuty(CMD_STATE.duty || {});
       cmdRenderOverview();
       cmdMarkScopeMarker();
+      /* 侧栏三张卡（成员 / 自动化 / 刚答过）都空时，右栏那 300px 会留一整条白：
+         网格照样按两栏切，主列被挤窄、右边空着。给网格一个 is-solo，
+         CSS 直接收成单栏并让主列吃满。 */
+      try {
+        var grid = document.querySelector("#command-panel .cmd-grid");
+        var side = document.querySelector("#command-panel .cmd-side-col");
+        if (grid && side) {
+          var any = false;
+          for (var si = 0; si < side.children.length; si++) {
+            var ch = side.children[si];
+            if (ch.hidden) continue;
+            if (getComputedStyle(ch).display === "none") continue;
+            any = true;
+            break;
+          }
+          grid.classList.toggle("is-solo", !any);
+        }
+      } catch (_) { /* 布局兜底，失败不影响数据 */ }
     }
 
     /** 顶部总览：这是谁的团队 / 四张可点的状态卡。
