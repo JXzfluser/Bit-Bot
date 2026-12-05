@@ -11,6 +11,7 @@ const path = require("path");
 const { execFileSync } = require("child_process");
 const roomOrchestrator = require("./room_orchestrator");
 const roomDelivery = require("../shared/room_delivery");
+const roomWorktree = require("../shared/room_worktree");
 /* Dev 在 hosts/desktop/ 下用 ../shared；Box 是平铺包，shared/ 就在同目录。
    只写 ../shared 会让打包后的 Box 找不到模块 —— 这里两种拼法都认。 */
 function loadShared(name) {
@@ -225,6 +226,42 @@ function createProductSurface(repoRoot, opts = {}) {
   function attachDelivery(row, opts2) {
     const o = opts2 || {};
     if (!row || !row.bot_id) return row;
+    /* 绑了仓库 ⇒ 交付是「工作树里的 commit + 补丁」，不是搬文件。
+       注意：同一工作树里多个成员先后收口时，collect 会把当时未提交的改动
+       一起收进去（并行扇出下归属会并到先收口的那一棒）—— 这是已知取舍：
+       宁可补丁完整，也不要为了归属去猜「哪几行是谁写的」。 */
+    if (o.work && o.work.worktree) {
+      try {
+        const c = roomWorktree.collect({
+          worktree: o.work.worktree,
+          roomDir: o.work.roomDir,
+          taskSig: o.taskSig || row.task_sig || "",
+          title: o.title || row.text,
+          branch: o.work.branch,
+        });
+        if (c && c.ok) {
+          row.git = {
+            branch: c.branch || o.work.branch || "",
+            commit: c.commit || "",
+            changed: c.changed || 0,
+            files: c.files || [],
+            stat: c.stat || "",
+          };
+          if (c.patch) {
+            row.files = (Array.isArray(row.files) ? row.files : []).concat([{
+              path: "patches/" + c.patch.name,
+              bytes: c.patch.bytes,
+              abs: c.patch.path,
+            }]);
+          }
+        } else if (c && c.error) {
+          row.git_error = String(c.error);
+        }
+      } catch (err) {
+        row.git_error = String((err && err.message) || err || "collect_failed");
+      }
+      return row;
+    }
     try {
       const dl = roomDelivery.mirrorProduced({
         dataRoot: DATA_ROOT,
@@ -3849,6 +3886,22 @@ function createProductSurface(repoRoot, opts = {}) {
       || (directive && directive.message_id)
       || task.toLowerCase();
     const taskSig = room.id + "|" + sigKey;
+    /* 【群 → 仓库绑定】2026-12-05：一个任务一棵工作树，本回合所有成员共用。
+       绑上了 ⇒ 成员的读写落在仓库工作副本里（靠工位 bind_root），
+       这一棒结束在 worktree 里 commit 并导出补丁；用户的工作区不动。
+       没绑 ⇒ 行为与以前完全一致（私有工位 + 产物搬进群目录）。 */
+    let repoWork = null;
+    let repoWorkError = "";
+    try {
+      const binding = roomWorktree.bindingOf(room);
+      if (binding) {
+        const wt = roomWorktree.ensure({ dataRoot: DATA_ROOT, room, taskSig, roomTitle: room.title || room.id });
+        repoWork = wt && wt.ok ? wt : null;
+        if (!wt || !wt.ok) repoWorkError = String((wt && (wt.error || wt.detail)) || "worktree_failed");
+      }
+    } catch (err) {
+      repoWorkError = String((err && err.message) || err || "worktree_failed");
+    }
     if (_orchInflight.has(taskSig)) {
       return { ok: false, error: "orchestrate_recursion", depth: 1, mode: "host_orchestrate_room" };
     }
@@ -4273,6 +4326,9 @@ function createProductSurface(repoRoot, opts = {}) {
           room: room.id, bot_id: current.id, name: current.name,
           job: current.job, description: current.description,
           task_sig: taskSig,
+          /* 本回合的工作树（群绑了仓库才有）：成员的工具作用在这棵树上。 */
+          repoWorktree: repoWork ? repoWork.worktree : "",
+          work: repoWork ? { repo: repoWork.repo, branch: repoWork.branch } : null,
           mentioned_names: [], role: "member", relay: true, hop,
           userText: String(task || ""),
           subtask: null, subtasks: [],
@@ -4582,7 +4638,7 @@ function createProductSurface(repoRoot, opts = {}) {
            群里谁都看不见 —— 实测写作说「已写入 04-review/xxx.md」，组长只能回
            「文件在我这边看不到」。这里把这一棒**真写出来的文件**搬进群目录，
            并把「说写了、实际没有」的路径记成 claimed_missing（自述不算证据）。 */
-        attachDelivery(row, { roomTitle: room.title || room.id, taskSig });
+        attachDelivery(row, { roomTitle: room.title || room.id, taskSig, work: repoWork, title: task });
         if (!res.ok) {
           /* 给用户看的是**人话**（provider 报错了就说清去哪儿改），
              机器码仍留在 res.error 里可审计。 */
@@ -5018,6 +5074,8 @@ function createProductSurface(repoRoot, opts = {}) {
             room: room.id,
             task,
             candidates: selected.map((r) => Object.assign({}, r)),
+            /* 群绑了仓库 ⇒ 自决回合要带上「这一单改代码」（见 room_runtime）。 */
+            work: repoWork ? { repo: repoWork.repo, branch: repoWork.branch } : null,
             member_count: memberIds.length,
             // 共享任务板回读：选择回合也能看到别人上一轮干了什么。
             board: roomBoard.snapshot(room.id).text,
@@ -5266,6 +5324,7 @@ function createProductSurface(repoRoot, opts = {}) {
         });
         const prompt = roomOrchestrator.buildResponderPrompt({
           task, subtask, boardText, contract: stageContract,
+          work: repoWork ? { repo: repoWork.repo, branch: repoWork.branch } : null,
           /* 材料**不进编排 prompt**（会被内核的建房句式误判）⇒ 走 ctx.materials。 */
           materials: null,
         });
@@ -5276,6 +5335,8 @@ function createProductSurface(repoRoot, opts = {}) {
           job: r.job,
           description: r.description,
           task_sig: taskSig,
+          repoWorktree: repoWork ? repoWork.worktree : "",
+          work: repoWork ? { repo: repoWork.repo, branch: repoWork.branch } : null,
           mentioned_names: responderPolicy === "bot_discretion"
             ? []
             : selected.map((x) => String((x && x.name) || "")).filter(Boolean),
@@ -5593,7 +5654,7 @@ function createProductSurface(repoRoot, opts = {}) {
         };
         if (taskSig) entry.task_sig = taskSig;
         if (body.truncated) entry.text_truncated = true;
-        if (s.ok) attachDelivery(entry, { roomTitle: room.title || room.id, taskSig });
+        if (s.ok) attachDelivery(entry, { roomTitle: room.title || room.id, taskSig, work: repoWork, title: task });
         /* 这一棒的产物随转录落库：图不是「群里说了一句」，而是真的挂在
            这一条发言下。刷新、换端都还在（和 DM 的 artifacts[] 同一口径）。 */
         if (Array.isArray(s.artifacts) && s.artifacts.length) {

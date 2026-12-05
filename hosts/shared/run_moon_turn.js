@@ -422,6 +422,9 @@ function createTurnRunner(repoRoot, opts = {}) {
       roomId: String(ctx.roomId || ""),
       taskSig: String(ctx.taskSig || ""),
       workspaceId: String(ctx.workspaceId || ""),
+      /* 群的仓库绑定（2026-12-05）：这一棒的工作树。空串 ⇒ 私有工位。
+         只在这一层露出来 —— 内核不需要知道「仓库」这件事。 */
+      repoWorktree: String(ctx.repoWorktree || ""),
       // B-5: 上下文按机器分槽 —— 机器身份由 Host 提供,内核不参与。
       machineId: String(ctx.machineId || ""),
       // K-2/C-3: the device this turn came from decides how much the model

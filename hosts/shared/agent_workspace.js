@@ -20,6 +20,8 @@ const state = require("./agent_state");
 
 const VERSION = 1;
 const FILE_MAX = 512 * 1024;
+/* 大文件的窗口行数：一次 200 行，够看一段上下文，也不会把上下文塞爆。 */
+const WINDOW_LINES = 200;
 const LIST_MAX = 200;
 const SNAPSHOT_MAX_FILES = 200;
 const SNAPSHOT_MAX_BYTES = 20 * 1024 * 1024;
@@ -37,6 +39,34 @@ function botRoot(dataRoot, botId) {
 
 function workspaceRoot(dataRoot, botId, workspaceId) {
   return path.join(botRoot(dataRoot, botId), safeId(workspaceId, "default"));
+}
+
+/**
+ * 【绑根】工位物理目录可以**指向别处**（2026-12-05）。
+ *
+ * 为什么要有：群要做「代码交付」，写文件的落点必须是**仓库的工作副本**，
+ * 不是 `data/workspaces/<bot>/<ws>/` 那个空壳。绑根让工位的作用域规则
+ * （`../` 出不去、绝对路径不收）原样生效，只把「根在哪」换成仓库工作树。
+ *
+ * 三条硬约束：
+ *   · 只有**绝对路径**且**真实存在的目录**才认（相对路径 = 配置错误，不猜）；
+ *   · 绑根存在 meta 里，评审快照这类只读工位不会顺手把根改掉；
+ *   · 拿不到绑根就退回原来的私有工位，行为与以前完全一致。
+ */
+function bindRootOf(meta) {
+  const raw = String((meta && (meta.bind_root || meta.bindRoot)) || "").trim();
+  if (!raw || !path.isAbsolute(raw)) return "";
+  try {
+    return fs.statSync(raw).isDirectory() ? path.resolve(raw) : "";
+  } catch (_) {
+    return "";
+  }
+}
+
+/** 工位**实际**的根：绑根优先，否则私有目录。 */
+function effectiveRoot(dataRoot, botId, workspaceId) {
+  const meta = readMeta(dataRoot, botId, workspaceId);
+  return bindRootOf(meta) || workspaceRoot(dataRoot, botId, workspaceId);
 }
 
 function metaPath(dataRoot, botId, workspaceId) {
@@ -62,7 +92,7 @@ function within(root, target) {
   }
 
 function resolveInside(dataRoot, botId, workspaceId, rel) {
-  const root = workspaceRoot(dataRoot, botId, workspaceId);
+  const root = effectiveRoot(dataRoot, botId, workspaceId);
   const clean = normalizeRel(rel);
   if (!clean) return { ok: false, error: "path_outside_workspace" };
   const target = path.resolve(root, clean);
@@ -106,11 +136,15 @@ function ensureWorkspace(dataRoot, botId, opts) {
         at: String(o.source.at || "").slice(0, 80),
       }
     : (existing && existing.source) || null;
+  /* 绑根只由调用方显式给（工位自己不会凭空改根）；已有绑根在重建时保留。 */
+  const bindRoot = String(o.bind_root || o.bindRoot || (existing && existing.bind_root) || "").trim();
+  const mount = bindRootOf({ bind_root: bindRoot }) || "";
   const meta = {
     version: VERSION,
     bot_id: String(botId || ""),
     workspace_id: wsId,
-    root,
+    root: mount || root,
+    ...(mount ? { bind_root: mount } : {}),
     mode,
     task_sig: String(o.task_sig || o.taskSig || (existing && existing.task_sig) || ""),
     source,
@@ -126,7 +160,7 @@ function ensureWorkspace(dataRoot, botId, opts) {
         station: { workspace_id: wsId, root, mode },
       });
     }
-    return { ok: true, workspace_id: wsId, root, mode, meta };
+    return { ok: true, workspace_id: wsId, root: meta.root, mode, meta };
   } catch (err) {
     return { ok: false, error: String((err && err.message) || err) };
   }
@@ -148,14 +182,56 @@ function listWorkspaces(dataRoot, botId) {
     .filter(Boolean);
 }
 
+/**
+ * 读文件。**大文件按窗口读**（2026-12-05）。
+ *
+ * 缘起：群绑了仓库之后，成员真的去读 `hosts/desktop/index.html`（1.5MB），
+ * 工具只回一句「文件过大」⇒ 它既定位不到要改的那一行，也给不出补丁，
+ * 整单卡死。仓库里本来就有这种单文件巨物（UI 壳），这不是模型的错。
+ *
+ * 窗口写法：`Read("hosts/desktop/index.html#L1200-1240")`。
+ * 返回里带 from/to/total_lines，模型据此往后翻 —— 不新开工具、不改内核 schema。
+ */
+function parseWindow(rel) {
+  const raw = String(rel == null ? "" : rel);
+  const m = /^(.*?)#L(\d+)(?:-(\d+))?$/.exec(raw);
+  if (!m) return { rel: raw, from: 0, to: 0 };
+  const from = Math.max(1, Number(m[2]) || 1);
+  const to = Math.max(from, Number(m[3]) || (from + WINDOW_LINES - 1));
+  return { rel: m[1], from, to };
+}
+
 function readFile(dataRoot, botId, workspaceId, rel) {
-  const resolved = resolveInside(dataRoot, botId, workspaceId, rel);
+  const win = parseWindow(rel);
+  const resolved = resolveInside(dataRoot, botId, workspaceId, win.rel);
   if (!resolved.ok) return resolved;
   try {
     const stat = fs.statSync(resolved.path);
     if (!stat.isFile()) return { ok: false, error: "not_a_file" };
-    if (stat.size > FILE_MAX) return { ok: false, error: "file_too_large", size: stat.size };
-    return { ok: true, rel: resolved.rel, text: fs.readFileSync(resolved.path, "utf8") };
+    const windowed = win.from > 0;
+    if (stat.size > FILE_MAX && !windowed) {
+      return {
+        ok: false,
+        error: "file_too_large",
+        size: stat.size,
+        hint: "改成按行读：" + win.rel + "#L1-" + WINDOW_LINES + "（每次最多 " + WINDOW_LINES + " 行，返回里带 total_lines）",
+      };
+    }
+    const body = fs.readFileSync(resolved.path, "utf8");
+    if (!windowed) return { ok: true, rel: resolved.rel, text: body };
+    const lines = body.split("\n");
+    const from = Math.min(win.from, Math.max(1, lines.length));
+    const to = Math.min(win.to, Math.max(from, lines.length));
+    const slice = lines.slice(from - 1, to).map((line, i) => String(from + i).padStart(5, " ") + "\t" + line);
+    return {
+      ok: true,
+      rel: resolved.rel,
+      text: slice.join("\n"),
+      from,
+      to,
+      total_lines: lines.length,
+      windowed: true,
+    };
   } catch (err) {
     return { ok: false, error: String((err && err.code) || (err && err.message) || err) };
   }
@@ -184,7 +260,7 @@ function writeFile(dataRoot, botId, workspaceId, rel, text, opts) {
 function listFiles(dataRoot, botId, workspaceId, opts) {
   const o = opts || {};
   const max = Math.max(1, Number(o.max || LIST_MAX));
-  const root = workspaceRoot(dataRoot, botId, workspaceId);
+  const root = effectiveRoot(dataRoot, botId, workspaceId);
   const rows = [];
   function walk(dir, prefix) {
     let entries;
@@ -219,7 +295,7 @@ function sha256File(file) {
  */
 function manifestWorkspace(dataRoot, botId, workspaceId, opts) {
   const o = opts || {};
-  const root = workspaceRoot(dataRoot, botId, workspaceId);
+  const root = effectiveRoot(dataRoot, botId, workspaceId);
   if (!fs.existsSync(root)) return { ok: false, error: "workspace_not_found" };
   const maxFiles = Math.max(1, Number(o.max_files || SNAPSHOT_MAX_FILES));
   const maxBytes = Math.max(1, Number(o.max_bytes || SNAPSHOT_MAX_BYTES));

@@ -52,9 +52,14 @@ function resolveWorkspace(ffi, state, opts) {
   }
   /* 工位自己的 mode 是硬约束：评审工位建好是 ro，模型第一次 fs_write
      也不能把它悄悄改回 rw。调用方要切回 rw 必须显式传 o.mode。 */
+  /* 群的仓库绑定（2026-12-05）：把工位根绑到这一棒的 git worktree。
+     只认绝对路径且真实存在的目录（见 agent_workspace.bindRootOf），
+     给错了就退回私有工位 —— 不会静默写到别处。 */
+  const repoWorktree = String(s.repoWorktree || s.repo_worktree || "");
   const ensured = workspace.ensureWorkspace(dataRoot, botId, {
     workspace_id: wsId,
     mode: o.mode || (existing && existing.mode) || "rw",
+    bind_root: repoWorktree || undefined,
     bind_state: false,
   });
   if (!ensured.ok) return ensured;
@@ -132,7 +137,15 @@ function listFiles(ctx, opts) {
 function readFile(ctx, rel) {
   const res = workspace.readFile(ctx.dataRoot, ctx.botId, ctx.workspaceId, rel);
   if (!res.ok) return res;
-  return { ok: true, rel: res.rel, text: res.text, bytes: Buffer.byteLength(res.text, "utf8") };
+  /* 窗口读的元信息（from/to/total_lines）要往上传：模型靠它往后翻页。 */
+  const out = { ok: true, rel: res.rel, text: res.text, bytes: Buffer.byteLength(res.text, "utf8") };
+  if (res.windowed) {
+    out.windowed = true;
+    out.from = res.from;
+    out.to = res.to;
+    out.total_lines = res.total_lines;
+  }
+  return out;
 }
 
 function writeFile(ctx, rel, text) {
@@ -297,6 +310,10 @@ function parseTestCommand(command) {
     /^cargo test\b/,
     /^node --test\b/,
     /^bash scripts\/test\b/,
+    /* 门禁的**唯一**入口（2026-12-05）：只认 scripts/gate.js + 表里的名字。
+       不放开 `node scripts/*.js` —— 那等于给模型「先写脚本再执行」的路。 */
+    /^node scripts\/gate\.js(?: --list)?$/,
+    /^node scripts\/gate\.js [a-z0-9_]+$/,
     /^make test\b/,
   ];
   if (!allowed.some((re) => re.test(cmd))) {

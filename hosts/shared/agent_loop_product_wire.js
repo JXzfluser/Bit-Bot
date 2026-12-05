@@ -284,7 +284,10 @@ async function execCodeTool(name, args, state) {
     const ws = codeWorkspace(state, { create: false });
     if (!ws.ok) return { output: "read: " + ws.error };
     const r = codeTools.readFile(ws, String(args.path || ""));
-    return { output: r.ok ? r.text : "read: " + r.error };
+    if (r.ok && !r.windowed) return { output: r.text };
+    /* 失败与窗口读都回结构化 JSON：`file_too_large` 里带 hint（怎么按行读），
+       窗口读里带 from/to/total_lines（怎么往后翻）。只回一句「过大」，模型就没路了。 */
+    return { output: JSON.stringify(r) };
   }
   if (tool === "fs_write") {
     const ws = codeWorkspace(state);
@@ -795,6 +798,9 @@ function createProductSession(ffi, llmOpts) {
     workspaceId: String((opts && opts.workspaceId) || ""),
     taskSig: String((opts && opts.taskSig) || ""),
     roomId: String((opts && opts.roomId) || ""),
+    /* 群的仓库绑定（2026-12-05）：这一棒如果有工作树，工位根就绑到那儿，
+       文件读写、打补丁、git、跑测试全都作用在仓库工作副本上。空串=私有工位。 */
+    repoWorktree: String((opts && opts.repoWorktree) || ""),
     turnId: String(opts.turnId || ""),
     // §5.7 进度的两半：调用方给的监听器 + 本回合的 llm 跳计数器。
     // sessionId 只用于给进度行打标 —— 没有它，桌面渲染层会按「当前会话」误显示别人的进度。

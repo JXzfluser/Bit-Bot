@@ -230,6 +230,8 @@ function createRoomRuntime(o) {
            只读快照工位，不能再落回作者的群任务工位。 */
         workspaceId: String((ctx && ctx.workspaceId) || "")
           || (taskSig ? "task-" + taskSig.replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 80) : ""),
+        /* 群的仓库绑定（2026-12-05）：本棒的工作树由编排层准备好，这里原样带进回合。 */
+        repoWorktree: String((ctx && ctx.repoWorktree) || ""),
         /* 排程要存的是「用户那句话」。传下去的是编排后的 prompt（含【共享任务板】
            和别人的发言），模型会把它整块抄进 routine 的 prompt —— 到点触发时等于
            每天重做一次编排。ctx.userText 是用户原话；调用方没给就从 prompt 的
@@ -318,7 +320,7 @@ function createRoomRuntime(o) {
     const roomId = String((ctx && ctx.room) || "room");
     const decisionCtx = Object.assign({}, ctx, { mentioned_names: [] });
     try {
-      const result = await runTurn(buildDiscretionPrompt({ bot, task }), {
+      const result = await runTurn(buildDiscretionPrompt({ bot, task, work: (ctx && ctx.work) || null }), {
         sessionId: "room-" + roomId + "-" + id + "-discretion",
         machineId,
         machineKind,
@@ -363,7 +365,7 @@ function createRoomRuntime(o) {
    * 成员自决:每个候选成员真的跑一轮自决回合。
    * 失败 → 失败开放(respond: true)并记下原因 —— **不许静默跳过成员**。
    */
-  async function selectResponders({ room, task, candidates }) {
+  async function selectResponders({ room, task, candidates, work }) {
     const list = Array.isArray(candidates) ? candidates : [];
     const withTimeout = (promise, ms) =>
       new Promise((resolve, reject) => {
@@ -387,6 +389,9 @@ function createRoomRuntime(o) {
           name: candidate.name,
           job: candidate.job,
           description: candidate.description,
+          /* 群绑了仓库（2026-12-05）：自决回合要知道「这一单是改代码」，
+             否则内容角色会按职责判断答 NO —— 实测两票 NO、整轮 0 人应答。 */
+          work: work || null,
           mentioned_names: [],
         };
         try {

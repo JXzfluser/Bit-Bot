@@ -720,6 +720,16 @@ function buildResponderPrompt(input) {
     lines.push("【你的分工】" + subtask + "（只做这一件；别人做别的，别重做）");
   }
   if (boardText) lines.push(boardText);
+  /* 群绑了仓库（2026-12-05）：把「这一单改的是真代码」说清楚。
+     没有这段，成员交的是**转述**（"我建议改 xxx"），而门禁只认文件变没变。 */
+  if (opts.work && opts.work.repo) {
+    lines.push(
+      "【工作区】这个群绑定到仓库：" + String(opts.work.repo) +
+        (opts.work.branch ? "（本单工作分支 " + String(opts.work.branch) + "）" : "") + "。",
+      "你的文件读写、打补丁、git 状态/差异、跑测试这些工具，作用点就是这份仓库工作副本 —— 直接用，不用问。",
+      "交付 = 文件真的变了 + 能跑起来（跑门禁/测试把数字写进回复）。只说「我写好了」但文件没变，算没交。",
+    );
+  }
   /* Host 找料（批次 10 续）—— **并行分工模式**也要。
    *
    * 缘起（真 provider 实测）：P2「@三个 bot 一起干活」是最常用的用法，
