@@ -45,9 +45,20 @@ function clientJs() {
   }
 }
 
+function prettyHost(raw) {
+  /* macOS 的 os.hostname() 是 "XdeMacBook-Air.local" 这种机器名，直接铺在标题上像日志。
+     这里只做展示层的还原：去掉 .local，把 "<名字>deMacBook-Air/Pro" 说回
+     "<名字> 的 MacBook Air/Pro"；认不出来的照原样显示，不改事实。 */
+  const s = String(raw || "").replace(/\.local$/i, "").trim();
+  if (!s) return "Desktop";
+  const m = s.match(/^(.+?)deMacBook-(Air|Pro)$/i);
+  if (m) return m[1] + " 的 MacBook " + (m[2][0].toUpperCase() + m[2].slice(1).toLowerCase());
+  return s;
+}
+
 function renderMobileConsole(opts) {
   const o = opts || {};
-  const hostName = escapeHtml(o.hostName || "Desktop");
+  const hostName = escapeHtml(prettyHost(o.hostName));
   const CLIENT_JS = clientJs();
   return `<!doctype html>
 <html lang="zh-CN">

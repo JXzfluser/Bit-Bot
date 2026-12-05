@@ -243,8 +243,14 @@
       var kind = (t.match(/kind=([a-z0-9_]+)/i) || [])[1] || '指令';
       return '已在桌面执行 ' + kind + '。原始结果留在桌面，手机不展开整段 JSON。';
     }
-    t = t.replace(/```[\s\S]*?```/g, '').trim();
-    if (t.length > 640) t = t.slice(0, 640).replace(/\s+$/, '') + '…';
+    /* 以前这里会把 ``` 代码块整段删掉：那时手机不认 Markdown，代码块只是噪音。
+       现在 Bot 正文按 Markdown 排，代码块要原样留下，只在切长文时补一个收尾。 */
+    var LIMIT = 1200;
+    if (t.length > LIMIT){
+      var cut = t.slice(0, LIMIT);
+      if ((cut.match(/```/g) || []).length % 2 === 1) cut += '\n```';
+      t = cut.replace(/\s+$/, '') + '…';
+    }
     return t;
   }
   async function send(text){
