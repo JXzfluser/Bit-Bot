@@ -15,6 +15,7 @@
  *   L4 文档改了 ⇒ 当天多一条新版本
  *   L5 没配凭证 ⇒ 该源标错，但不生成假料
  *   L6 注入文本里能看到这份文档的标题与链接
+ *   L7 文档换行保留（「1. 2. 3.」各自成行）
  */
 const fs = require("fs");
 const os = require("os");
@@ -79,6 +80,7 @@ async function main() {
 
   const items = feed.readDayItems({ dataRoot: root, roomId: room.id, roomTitle: room.title, day: "2026-12-05" });
   check("L4b 两版都在、标题来自文档", items.length === 2 && /选题池/.test(items[0].title), "items=" + items.length);
+  check("L7 文档换行保留（编号条目不被压成一行）", /1\.[^\n]*\n/.test(items[0].summary) || /1\.[^\n]*\n/.test(items[0].summary), JSON.stringify(items[0].summary).slice(0, 160));
   const mat = feed.materialsText(items, { max_items: 3, max_chars: 600 });
   check("L6 注入文本带标题与链接", /选题池/.test(mat) && /feishu\.cn\/docx\/doccnABC123/.test(mat), mat.slice(0, 160));
 

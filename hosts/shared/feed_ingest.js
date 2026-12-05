@@ -342,7 +342,13 @@ async function ingestRoomFeeds(input) {
         kind: "feishu_doc",
         title: doc.title.slice(0, 200),
         url: doc.url,
-        summary: doc.content.replace(/\s+/g, " ").slice(0, 600),
+        /* 文档要**保留换行**：压成一行后「1. 2. 3.」的条目边界没了，成员会
+           说「没有编号、看不出第几条」（2026-12-05 真跑原话）。 */
+        summary: doc.content
+          .replace(/\r\n/g, "\n")
+          .replace(/[ \t]+/g, " ")
+          .replace(/\n{3,}/g, "\n\n")
+          .slice(0, 900),
         content_hash: doc.content_hash,
         published_at: new Date().toISOString(),
         fetched_at: new Date().toISOString(),
