@@ -124,5 +124,15 @@ check("M14 浏览器按设备配对、签名发回合",
   /indexedDB\.open/.test(client) &&
   /machineKind !== "mobile"/.test(serverSrc));
 
+/* M15 桌面弹窗给得出「浏览器远程页」地址：只改 /m 而不给入口，等于手机端没有门。
+   地址必须同源于 pairing.state（console_url），不能在页面里手拼 127.0.0.1。 */
+const deskHtml = fs.readFileSync(path.join(__dirname, "..", "hosts", "desktop", "index.html"), "utf8");
+const deskMain = fs.readFileSync(path.join(__dirname, "..", "hosts", "desktop", "main.js"), "utf8");
+check("M15 桌面弹窗给出浏览器远程页地址",
+  /console_url:\s*\(publicBase \|\| base\)/.test(deskMain) &&
+  /id="mc-console-copy"/.test(deskHtml) &&
+  /st\.console_url/.test(deskHtml) &&
+  /mcConsoleLabel/.test(deskHtml));
+
 console.log("prove_mobile_console: PASS=" + pass + " FAIL=" + fail);
 process.exit(fail ? 1 : 0);

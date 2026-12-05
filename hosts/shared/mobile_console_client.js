@@ -505,6 +505,12 @@
       deviceId = body.device.id;
       await idbSet('device', { id: deviceId, pem: devicePem, key: deviceKey });
       codeInput.value = '';
+      /* 登记已经在本地了：先把「锁」解开再关闸，别让用户看到「闸关了、输入还锁着」
+         那一两秒 —— /health 只是复核，不该是解禁的前置条件。 */
+      applyAuthMode(true);
+      setStatus(true, '已连桌面');
+      var openBtnNow = document.getElementById('pairOpenBtn');
+      if (openBtnNow) openBtnNow.hidden = true;
       gate.hidden = true;
       await checkHealth();
     } catch(e){

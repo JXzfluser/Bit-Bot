@@ -6388,6 +6388,9 @@ function pairingState() {
     lan_ips: ips,
     lan_detail: detail,
     pair_base: base,
+    /* 手机浏览器的「远程指挥页」：桌面弹窗里「浏览器打开」复制的是这一条。
+       有固定公网入口就给它（否则公网手机打不开局域网地址），没有才退回 LAN。 */
+    console_url: (publicBase || base) ? (publicBase || base) + "/m" : "",
     // 「复制配对链接」复制出去的东西必须真是一页能打开的纸（G-68）：
     // 裸 base_url 点开是 JSON 404，那不叫链接。可选字段，老客户端忽略即可。
     pair_page_url: base ? base + "/pair" : "",

@@ -3857,6 +3857,22 @@ body.grok-ui .cn-hint {
 }
 .mc-fallback .mc-actions { display: flex; gap: 6px; flex-wrap: wrap; }
 
+/* 浏览器远程页：一行地址 + 一颗复制。地址可截断，但不换行把卡片撑高。 */
+.mc-console {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  font-size: var(--text-sm); color: var(--muted);
+}
+.mc-console[hidden] { display: none; }
+.mc-console-k { flex: none; }
+.mc-console-url {
+  flex: 1 1 160px; min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: var(--text-xs, 11px); color: var(--ink);
+  padding: 3px 6px; border-radius: 6px;
+  background: var(--surface-2, transparent); border: 1px solid var(--line);
+}
+
 /* 二维码：大、居中、白底安静区（扫码器要求 4 模块白边） */
 .mc-qr-wrap {
   display: grid; place-items: center; min-height: 196px;

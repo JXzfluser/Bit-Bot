@@ -152,7 +152,10 @@ JVM 单测合计 66 用例 0 失败；内核回归 `moon test ./cmd/desktop_turn
   带 `x-bitbot-device/timestamp/nonce/signature` 四个头；登记表非空后浏览器口令不再被接受。
 - 换登记时带 `omit_turn_token: true`：回执里不出现共享 bearer，网页里不落令牌。
 - 设备被吊销/换表后，浏览器第一次发送收 401 `unknown_device` → 页面清掉本地 device id 并重新要求配对。
-- 门禁：`prove_mobile_console`（M13/M14 静态线）＋ `prove_mobile_console_pairing`（真起服务，P1–P7：
+- 桌面「移动端远程控制」弹窗里多一行「浏览器远程页」：地址同源于 `pairing.state().console_url`
+  （有固定公网入口给公网，否则给本机局域网地址），一键复制；有公网入口时状态行改说「公网可用」，
+  不再让用户以为必须同 Wi-Fi。
+- 门禁：`prove_mobile_console`（M13/M14/M15 静态线）＋ `prove_mobile_console_pairing`（真起服务，P1–P7：
   登记、只存公钥、签名回合被接受、口令被拒、篡改拒、nonce 重放拒、配对码一次性）。
 
 ## 残留（诚实）

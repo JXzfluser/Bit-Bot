@@ -1248,6 +1248,12 @@
                 <button type="button" id="mc-copy-url-btn" class="bb-btn bb-btn-sm" disabled data-i18n="mcCopyUrl">复制链接</button>
               </div>
             </div>
+            <!-- 浏览器远程页：手机没有 App 也能指挥，地址与配对码就够。 -->
+            <div class="mc-console" id="mc-console-row" hidden>
+              <span class="mc-console-k" data-i18n="mcConsoleLabel">浏览器远程页</span>
+              <code class="mc-console-url" id="mc-console-url"></code>
+              <button type="button" id="mc-console-copy" class="bb-btn bb-btn-sm" data-i18n="mcConsoleCopy">复制</button>
+            </div>
 
             <div class="mc-qr-wrap" id="mc-qr-wrap">
               <div id="mc-qr" class="mc-qr" role="img" data-i18n-aria="mcQrAria" aria-label="配对二维码"></div>
@@ -15786,6 +15792,9 @@
       codeActions: document.getElementById("mc-code-actions"),
       gen: document.getElementById("mc-gen-btn"),
       revoke: document.getElementById("mc-revoke-btn"),
+      consoleRow: document.getElementById("mc-console-row"),
+      consoleUrl: document.getElementById("mc-console-url"),
+      consoleCopy: document.getElementById("mc-console-copy"),
     };
 
     /* A2-5 设备花名册元素引用 */
@@ -15806,9 +15815,10 @@
     /* 时间戳 → 「x 分钟前」式相对时间（本机算，不依赖后端） */
     function mcRelTime(iso) {
       if (!iso) return "";
-      const t = Date.parse(iso);
-      if (!Number.isFinite(t)) return "";
-      const sec = Math.max(0, Math.round((Date.now() - t) / 1000));
+      // 别叫 t：外层 t(key, params) 是翻译函数，这里同名会把时间戳当函数调。
+      const stamp = Date.parse(iso);
+      if (!Number.isFinite(stamp)) return "";
+      const sec = Math.max(0, Math.round((Date.now() - stamp) / 1000));
       if (sec < 60) return t("mcRosterActiveJustNow", { n: sec });
       const min = Math.round(sec / 60);
       if (min < 60) return t("mcRosterActiveMins", { n: min });
@@ -16008,9 +16018,12 @@
           return;
         }
         // 状态点只在「真放开了、且拿得到一个地址」时亮 —— 读取失败或没放开都是 off。
-        const ready = Boolean(st.listening && st.lan_open && (st.turn_urls || []).length);
+        // 有固定公网入口时手机不必同 Wi-Fi，这一行就该说公网，而不是「仅同一 Wi-Fi」。
+        const pubBase = String(st.public_base || "");
+        const ready = Boolean(st.listening && (pubBase || (st.lan_open && (st.turn_urls || []).length)));
         mcEls.dot.dataset.state = ready ? "on" : "off";
         if (!st.listening) mcEls.status.textContent = wavegT("pairingNotListening");
+        else if (pubBase) mcEls.status.textContent = t("pairingPublicOn", { url: pubBase });
         else if (ready) mcEls.status.textContent = t("pairingLanOn", { url: st.pair_base || st.turn_urls[0] });
         else if (st.lan_open) mcEls.status.textContent = wavegT("pairingLanOnNoIp");
         else mcEls.status.textContent = t("pairingLocalOnly", { url: st.loopback_base || st.loopback_url || "" });
@@ -16025,6 +16038,14 @@
         }
         if (mcEls.copyUrl) mcEls.copyUrl.disabled = !(st.pair_base || st.loopback_base || (st.turn_urls || []).length || st.loopback_url);
         mcPaintCode(st);
+        /* 浏览器远程页地址：有公网入口给公网，否则给 LAN；一个都没有就不显示
+           （显示 127.0.0.1 等于让用户在手机上连自己的回环）。 */
+        if (mcEls.consoleRow && mcEls.consoleUrl) {
+          const cu = String(st.console_url || "");
+          mcEls.consoleUrl.textContent = cu;
+          mcEls.consoleRow.hidden = !cu || !st.listening;
+          if (mcEls.consoleCopy) mcEls.consoleCopy.disabled = !cu;
+        }
         // A2-5：花名册与配对状态同源刷新（配对成功登记设备后，打开弹窗应立刻看到）。
         refreshDeviceRoster();
       } catch (e) {
@@ -16053,6 +16074,21 @@
           await refreshMobileControl();
         } finally {
           mcEls.enable.disabled = false;
+        }
+      });
+    }
+    if (mcEls.consoleCopy) {
+      mcEls.consoleCopy.addEventListener("click", async () => {
+        const cu = mcEls.consoleUrl ? mcEls.consoleUrl.textContent : "";
+        if (!cu) return;
+        mcEls.consoleCopy.disabled = true;
+        try {
+          await navigator.clipboard.writeText(cu);
+          mcNote(wavegT("mcConsoleCopied"));
+        } catch (e) {
+          mcNote(t("pairingCopyFail", { err: String((e && e.message) || e) }));
+        } finally {
+          mcEls.consoleCopy.disabled = false;
         }
       });
     }
@@ -21448,6 +21484,10 @@
         mcHint: "用 Bit Bot App 扫码即可自动配对并进入工作区；没有 App 就用「复制链接」打开网页版。",
         mcCopyUrl: "复制配对链接",
         mcLinkNote: "「复制配对链接」复制的是这台桌面的说明页：粘到手机浏览器里打开，会写明下一步该干什么；配对码在手机 App 或浏览器远程页里输入。",
+        mcConsoleLabel: "浏览器远程页",
+        mcConsoleCopy: "复制",
+        mcConsoleCopied: "远程页地址已复制：手机浏览器打开，输入配对码即可。",
+        pairingPublicOn: "公网可用：{url}（手机不必同 Wi-Fi）",
         mcCodeTitle: "让手机自己找",
         mcCodeGen: "生成配对码",
         mcCodeRefresh: "刷新配对码",
@@ -23277,6 +23317,10 @@
         mcHint: "用 Bit Bot App 掃碼即可自動配對並進入工作區；沒有 App 就用「複製連結」開啟網頁版。",
         mcCopyUrl: "複製配對連結",
         mcLinkNote: "「複製配對連結」複製的是這台桌面的說明頁：貼到手機瀏覽器裡打開，會寫明下一步該做什麼；配對碼在手機 App 或瀏覽器遠端頁裡輸入。",
+        mcConsoleLabel: "瀏覽器遠端頁",
+        mcConsoleCopy: "複製",
+        mcConsoleCopied: "遠端頁位址已複製：手機瀏覽器打開，輸入配對碼即可。",
+        pairingPublicOn: "公網可用：{url}（手機不必同 Wi-Fi）",
         mcCodeTitle: "讓手機自己找",
         mcCodeGen: "產生配對碼",
         mcCodeRefresh: "重新產生配對碼",
@@ -25106,6 +25150,10 @@
         mcHint: "Scan with the Bit Bot app to pair and enter this workspace; use Copy link for the web console.",
         mcCopyUrl: "Copy pairing link",
         mcLinkNote: "This copies the desktop's read-only page: open it in the phone's browser and it says what to do next. The pairing code can be typed in the app or in the browser console.",
+        mcConsoleLabel: "Browser console",
+        mcConsoleCopy: "Copy",
+        mcConsoleCopied: "Console address copied: open it in the phone's browser and type the pairing code.",
+        pairingPublicOn: "Public URL ready: {url} (phone need not share Wi-Fi)",
         mcCodeTitle: "Let the phone find it",
         mcCodeGen: "Generate pairing code",
         mcCodeRefresh: "Refresh pairing code",
