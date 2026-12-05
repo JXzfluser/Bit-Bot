@@ -118,10 +118,27 @@ for (const ln of lines) {
 function gateStats(rel) {
   const src = fs.readFileSync(path.join(REPO, rel), "utf8");
   const ids = new Set();
-  for (const m of src.matchAll(/ok\("\[([A-Z][A-Z0-9]*-\d+)\]/g)) ids.add(m[1]);
+  /* 编号也可能写在**模板字符串**里（本轮真红：prove_window_bridge 的负向对照把编号拼进模板文案，${注入点名字} 跟在后面 ⇒ 旧正则只认 `ok("[` 这一种引号，
+     把它们当成「门没声明的号」，矩阵反过来被判红）。
+     仍只认**断言的调用形状**：prose/注释里出现的编号不算声明 —— 上一版放开成
+     「任意引号紧跟 [ID]」时，本条注释里引用的编号就被当成了本门自己声明的。 */
+  for (const m of src.matchAll(/\b(?:ok|bad|sk)\(\s*[`"]\[([A-Z][A-Z0-9]*-\d+)\]/g)) ids.add(m[1]);
+  for (const m of src.matchAll(/\bcheck\([^\n]*?,\s*[`"]\[([A-Z][A-Z0-9]*-\d+)\]/g)) ids.add(m[1]);
+  /* 换行写的断言：把 check( 的参数拆成多行是正常排版（prove_window_bridge 的
+     WB-00 就是 `check(cond,\n  `[WB-00] …`,\n  "…")`）⇒ 只按单行匹配会漏号，
+     漏掉的号在 AC-02 里既不算「声明过」也不算「该锚」，等于悄悄消失。
+     形状：本行以引号/反引号紧跟 [ID]，且往上三行内出现过断言调用。 */
+  const callNear = /\b(?:ok|bad|sk|check|skipCase|assertCase|gateCase)\s*\(/;
+  const rows2 = src.split("\n");
+  for (let i = 0; i < rows2.length; i++) {
+    const hit = /^\s*[`"]\[([A-Z][A-Z0-9]*-\d+)\]/.exec(rows2[i]);
+    if (!hit) continue;
+    const near = rows2.slice(Math.max(0, i - 3), i).join("\n");
+    if (callNear.test(near)) ids.add(hit[1]);
+  }
   /* 编号也可能只以**实参**出现（prove_m41_cn.js 把 id 传给 localizedByKey）。
      只认逗号后面的位置实参：上一版认任意引号内的编号，结果这条尺把自己 AC-05 里
-     引用的一句 p.includes("M41-07") 读成了「本门声明的编号」，把 8 条散文断言误判成 1 条编号断言。 */
+     引用的一句 p.includes(...) 读成了「本门声明的编号」，把 8 条散文断言误判成 1 条编号断言。 */
   for (const m of src.matchAll(/,\s*"([A-Z][A-Z0-9]*-\d{1,2}[a-z]?)"/g)) ids.add(m[1]);
   /* 编号也可能以**位置实参**第一参出现（本轮真红）：prove_host_research_materials.js 的形状是
      `check("<ID>", cond, "说明")`（编号是实参、文案里用模板拼），⇒ 上面两条正则都看不见，
