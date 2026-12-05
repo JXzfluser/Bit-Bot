@@ -5,6 +5,7 @@
   var AVATAR_COLORS = ['#6b7280','#7c6b8a','#8a7560','#5f7d6b','#8a6b6b','#5f6b8a'];
   var token = '';
   var sending = false;
+  var deviceOnly = false;
   var thread = [];
   var input = document.getElementById('input');
   var sendBtn = document.getElementById('sendBtn');
@@ -232,11 +233,43 @@
   function authHeaders(){
     return { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' };
   }
+  /* 桌面登记过设备后，/v1/turn 只认设备签名；浏览器手里只有口令。
+     这时页面要如实说「能连、但发不出指令」，不能挂着「已连桌面」然后一发言就 401。 */
+  function applyAuthMode(needsDevice){
+    deviceOnly = !!needsDevice;
+    var n = document.getElementById('notice');
+    if (deviceOnly){
+      n.hidden = false;
+      n.textContent = '';
+      var b = document.createElement('b');
+      b.textContent = '这台桌面只收已配对设备的指令。';
+      n.appendChild(b);
+      n.appendChild(document.createTextNode(
+        '这个页面拿的是浏览器口令；桌面登记过手机设备之后，口令就不够发指令了。要用手机指挥它，请在 App 里配对一次。'
+      ));
+      input.disabled = true;
+      sendBtn.disabled = true;
+      input.placeholder = '这台桌面只收已配对设备的指令';
+    } else {
+      n.hidden = true;
+      input.disabled = false;
+      sendBtn.disabled = false;
+      input.placeholder = '指挥这台桌面…';
+    }
+  }
   async function checkHealth(){
     if (!token){ setStatus(false, '未连接'); gate.hidden = false; return; }
     try {
       var r = await fetch('/health', { cache: 'no-store' });
-      if (r.ok){ setStatus(true, '已连桌面'); gate.hidden = true; }
+      if (r.ok){
+        var info = null;
+        try { info = await r.json(); } catch(_){}
+        var needsDevice = !!(info && info.requires_device_credential);
+        applyAuthMode(needsDevice);
+        if (needsDevice) setStatus(false, '只收设备签名');
+        else setStatus(true, '已连桌面');
+        gate.hidden = true;
+      }
       else { setStatus(false, '入口异常 ' + r.status); }
     } catch(e){ setStatus(false, '网络不通'); }
   }
@@ -271,6 +304,7 @@
     var cmd = normalize(text);
     if (!cmd || sending) return;
     if (!token){ gate.hidden = false; return; }
+    if (deviceOnly) return;
     if (opts.retry){
       /* 重试：拿掉那张错误卡，用户气泡保留（本来就在上面），不重复刷一句 */
       thread = thread.filter(function(x){ return x !== opts.retry; });

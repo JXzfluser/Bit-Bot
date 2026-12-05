@@ -156,6 +156,14 @@ button,input,textarea{font:inherit;color:inherit}
   padding:18px 16px 18px;min-width:0;
   overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;
 }
+/* 桌面已登记设备 ⇒ 浏览器口令发不出指令：在消息流顶上如实说清楚，别装成「已连桌面」 */
+.notice{
+  flex:0 0 auto;width:calc(100% - 32px);max-width:688px;margin:10px auto 0;
+  border:1px solid var(--line);background:var(--surface-2);
+  border-radius:var(--radius-card);padding:10px 12px;
+  font-size:12.5px;line-height:1.62;color:var(--ink-2);
+}
+.notice b{color:var(--ink);font-weight:600}
 .empty{margin:auto;text-align:center;color:var(--faint);padding:28px 18px;max-width:320px}
 .empty .mark{width:52px;height:52px;margin:0 auto 14px;border-radius:15px;font-size:21px}
 .empty h1{font-size:16px;color:var(--ink);margin:0 0 6px;font-weight:600;letter-spacing:-.01em}
@@ -318,6 +326,7 @@ textarea::placeholder{color:var(--faint)}
       <button class="ghost" id="clearBtn" type="button">清屏</button>
     </div>
   </header>
+  <div class="notice" id="notice" hidden></div>
   <main class="thread" id="thread">
     <div class="empty" id="empty">
       <div class="mark">B</div>

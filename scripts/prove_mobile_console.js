@@ -21,6 +21,7 @@
  *   M10 长文清洗不再吞掉代码块（以前 tidy() 会把 ``` 整段删掉）
  *   M11 送不到时错误卡带「重试」，深色下也有配色（别在暗底上留一行深红）
  *   M12 一屏壳：滚动只发生在阅读列里（粘底输入区以前会盖住最后一段）
+ *   M13 桌面只收设备签名时，页面如实说、并把输入关掉（不再「已连桌面」然后一发言就 401）
  */
 const fs = require("fs");
 const path = require("path");
@@ -101,6 +102,14 @@ check("M12 一屏壳、滚动只在阅读列",
   /\.thread\{[\s\S]{0,260}overflow-y:auto/.test(html) &&
   !/\.composer\{[\s\S]{0,60}position:sticky/.test(html) &&
   /threadEl\.scrollTop = threadEl\.scrollHeight/.test(client));
+
+const serverSrc = fs.readFileSync(path.join(__dirname, "..", "hosts", "shared", "cn_inbound_server.js"), "utf8");
+check("M13 设备凭证模式下不装已连",
+  /id="notice"/.test(html) && /\.notice\{/.test(html) &&
+  /function applyAuthMode\(needsDevice\)/.test(client) &&
+  /requires_device_credential/.test(client) &&
+  /if \(deviceOnly\) return;/.test(client) &&
+  /requires_device_credential: deviceCount > 0/.test(serverSrc));
 
 console.log("prove_mobile_console: PASS=" + pass + " FAIL=" + fail);
 process.exit(fail ? 1 : 0);

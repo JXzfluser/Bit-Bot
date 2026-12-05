@@ -1270,6 +1270,13 @@ function createCnInboundServer(opts = {}) {
       }
 
       if (p === "/health" || p === "/cn/health" || p === "/v1/status") {
+        // 登记表非空 ⇒ /v1/turn 只认设备签名（ADR 0008 + B-4a）。浏览器控制台手里只有口令，
+        // 这时它会「健康检查通过、一发言就 401」。把这件事放进 /health，
+        // 让页面能如实显示，而不是顶着「已连桌面」然后每次都失败。
+        let deviceCount = 0;
+        try {
+          deviceCount = (deviceStoreNow().devices || []).filter((d) => d && !d.revoked_at).length;
+        } catch (_) { deviceCount = 0; }
         json(res, 200, {
           ok: true,
           service: "bitbot-cn-inbound",
@@ -1277,6 +1284,8 @@ function createCnInboundServer(opts = {}) {
           counts: state.counts,
           turn_api: true,
           pretend_cloud: false,
+          device_count: deviceCount,
+          requires_device_credential: deviceCount > 0,
         });
         return;
       }
