@@ -935,7 +935,16 @@
     const openTasks = tasks.filter((t) => !roomTaskAnswered(t, room));
     const artifacts = [];
     for (const e of ((room && room.transcript) || [])) {
-      if (!e || e.kind !== "final_report") continue;
+      if (!e) continue;
+      /* 成员真写出来的文件（已搬进群目录）也是产物：写进转录的那一刻，
+         群里就该看得见 —— 以前只有 final_report 的交付件会被列出来，
+         成员交的清单明明存在，页面上一片空白。 */
+      if (e.kind === "bot_reply" && Array.isArray(e.files)) {
+        for (const f of e.files) {
+          if (f && (f.abs || f.path)) artifacts.push({ name: String(f.path || "").split("/").pop(), path: f.abs || f.path, bytes: f.bytes || 0 });
+        }
+      }
+      if (e.kind !== "final_report") continue;
       if (e.deliverable && e.deliverable.path) artifacts.push(e.deliverable);
       for (const a of (e.artifacts || [])) if (a && a.path) artifacts.push(a);
     }

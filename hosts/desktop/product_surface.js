@@ -10,6 +10,7 @@ const fs = require("fs");
 const path = require("path");
 const { execFileSync } = require("child_process");
 const roomOrchestrator = require("./room_orchestrator");
+const roomDelivery = require("../shared/room_delivery");
 /* Dev 在 hosts/desktop/ 下用 ../shared；Box 是平铺包，shared/ 就在同目录。
    只写 ../shared 会让打包后的 Box 找不到模块 —— 这里两种拼法都认。 */
 function loadShared(name) {
@@ -216,6 +217,27 @@ function createProductSurface(repoRoot, opts = {}) {
      code tree: a packaged app's tree is a read-only bundle that gets replaced
      on upgrade. Dev keeps the historical <repo>/data layout. */
   const DATA_ROOT = opts.dataRoot ? path.resolve(opts.dataRoot) : path.join(REPO_ROOT, "data");
+  /* 交付落地（2026-12-05 真跑暴露）——**三条回复路径共用这一份**。
+     实测「公众号内容组」：写作答「已写入 04-review/check-2026-12-05.md」，
+     组长回「文件在我这边看不到」——两句都对，因为文件落在成员私有工位里。
+     成员的工位不该是交付的终点：这一棒**真写出来的文件**搬进群目录，
+     「说写了、实际没有」的路径记成 claimed_missing（自述不算证据）。 */
+  function attachDelivery(row, opts2) {
+    const o = opts2 || {};
+    if (!row || !row.bot_id) return row;
+    try {
+      const dl = roomDelivery.mirrorProduced({
+        dataRoot: DATA_ROOT,
+        roomTitle: o.roomTitle || o.roomId || row.room_id || "",
+        botId: row.bot_id,
+        taskSig: o.taskSig || row.task_sig || "",
+      });
+      if (dl && dl.files && dl.files.length) row.files = dl.files;
+      const miss = roomDelivery.missingClaims(row.text, (dl && dl.files) || []);
+      if (miss.length) row.claimed_missing = miss;
+    } catch (_) { /* 搬不动不影响这一棒本身；缺件由 claimed_missing 如实报出 */ }
+    return row;
+  }
   /* 注意(2026-11-22):这里**刻意不读** BITBOT_DATA_ROOT。
      门禁隔离由上游一层做够:main.js 用 resolveDataRoot() 算出 dataRoot 显式传进来,
      而 resolveDataRoot 本身就优先读 BITBOT_DATA_ROOT(见 hosts/desktop/paths.js:113)。
@@ -4556,6 +4578,11 @@ function createProductSurface(repoRoot, opts = {}) {
         // 也才能在"还没有 final_report"的批次里给出可点的刹停按钮。
         if (taskSig) row.task_sig = taskSig;
         if (body.truncated) row.text_truncated = true;
+        /* 交付落地（2026-12-05 真跑暴露）：成员的工位是私有的，它写出来的文件
+           群里谁都看不见 —— 实测写作说「已写入 04-review/xxx.md」，组长只能回
+           「文件在我这边看不到」。这里把这一棒**真写出来的文件**搬进群目录，
+           并把「说写了、实际没有」的路径记成 claimed_missing（自述不算证据）。 */
+        attachDelivery(row, { roomTitle: room.title || room.id, taskSig });
         if (!res.ok) {
           /* 给用户看的是**人话**（provider 报错了就说清去哪儿改），
              机器码仍留在 res.error 里可审计。 */
@@ -5566,6 +5593,7 @@ function createProductSurface(repoRoot, opts = {}) {
         };
         if (taskSig) entry.task_sig = taskSig;
         if (body.truncated) entry.text_truncated = true;
+        if (s.ok) attachDelivery(entry, { roomTitle: room.title || room.id, taskSig });
         /* 这一棒的产物随转录落库：图不是「群里说了一句」，而是真的挂在
            这一条发言下。刷新、换端都还在（和 DM 的 artifacts[] 同一口径）。 */
         if (Array.isArray(s.artifacts) && s.artifacts.length) {
@@ -5980,6 +6008,7 @@ function createProductSurface(repoRoot, opts = {}) {
         responder_policy: "handoff_target", at,
       };
     if (body.truncated && ok) row.text_truncated = true;
+    if (ok) attachDelivery(row, { roomId: prep.room, taskSig: row.task_sig || "" });
     // 【P1 批 3.5】带上 task_sig:交接的回复是「这批任务里的一棒」,
     // 不带号 ⇒ 指挥台只能给它单开一张没有任务号的孤儿卡(点不动)。
     // 写端补齐(而不是聚合端回退匹配)—— 唯一同步点是 appendRoomTranscript,

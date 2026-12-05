@@ -40,7 +40,11 @@ function entryText(entry) {
     return body ? String(title) + " — " + body : String(title);
   }
   if (entry.kind === "bot_reply_error") return "（本轮未成功）";
-  return entry.text || "";
+  /* 产物随话走（2026-12-05）：成员写出来的文件已经搬进群目录，下一棒/汇总
+     要能**看见**它存在，否则又回到「他说写了，我这边看不到」。 */
+  const files = Array.isArray(entry.files) ? entry.files.filter((f) => f && f.path) : [];
+  const tail = files.length ? "（产物：" + files.slice(0, 4).map((f) => String(f.path)).join("、") + "）" : "";
+  return String(entry.text || "") + tail;
 }
 
 function recentFromTranscript(transcript, opts) {
