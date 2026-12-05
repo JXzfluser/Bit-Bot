@@ -65,10 +65,21 @@ const dispatchSrc = fs.readFileSync(path.join(REPO, "hosts/shared/room_dispatch.
   /deps: \{\s*runResponderTurn: runRoomResponderTurn/.test(mainSrc)
   ? ok("Host IPC 真接线：dispatchRoomTurn(roomTurn → appendRoomTranscript → orchestrateRoom(runResponderTurn))")
   : bad("Host orchestrate IPC wiring missing");
-/async function runResponderTurn\(botId, task, ctx\)[\s\S]{0,1600}await runTurn\(String\(task \|\| ""\), \{[\s\S]{0,400}botId: id/.test(runtimeSrc) &&
-  /sessionId: "room-" \+ room \+ "-" \+ id/.test(runtimeSrc)
+/* 断言按「事实」拆开，不再赌叙述距离：这一层函数体里加了 responder 状态机
+   与动作账本（几十行），旧的 1600 字符窗口随时会假红。要防的两件事是
+   ① runResponderTurn 必须带 botId 跑；② 群会话 id 必须按 群+bot 独立。 */
+const respFnAt = runtimeSrc.indexOf("async function runResponderTurn");
+const respFn = respFnAt < 0 ? "" : runtimeSrc.slice(respFnAt, runtimeSrc.indexOf("\n  }", respFnAt) + 4);
+const respOwnBot = /await runTurn\(String\(task \|\| ""\), \{[\s\S]{0,600}?botId: id/.test(respFn);
+const respOwnSession = /sessionId: "room-" \+ room \+ "-" \+ id/.test(respFn);
+respOwnBot && respOwnSession
   ? ok("responder 回合用自己的 botId（记忆/persona/审批作用域）与独立 room sessionId（不污染 DM）")
-  : bad("responder turn is not per-Bot or shares the DM session");
+  : bad(
+      "responder turn is not per-Bot or shares the DM session",
+      (respFnAt < 0 ? "runResponderTurn 找不到" : "") +
+        (respOwnBot ? "" : " runTurn 没带 botId: id") +
+        (respOwnSession ? "" : " sessionId 不是 room-<room>-<bot>"),
+    );
 
 /* GP-143 安全合同：编排不得成为自动放行通道（审批门与 DM 完全同源）。 */
 const roomFnStart = runtimeSrc.indexOf("async function runResponderTurn");
@@ -250,7 +261,10 @@ const ffiSrc = fs.readFileSync(path.join(REPO, "hosts/shared/host_ffi.js"), "utf
   /kind === "final_report"/.test(html) &&
   /kind === "bot_reply_error"/.test(html) &&
   /function renderRoomFinalReport\(e\)/.test(html) &&
-  /function renderRoomBotReply\(e, isError\)/.test(html) &&
+  /* 签名从 (e, isError) 长到 (e, isError, artifact, isLastArtifact)：原来钉死
+     右括号，等于给函数签名的自由度上了一把不该上的锁 —— 判据改成「函数在、
+     前两个参数仍是 e/isError」。 */
+  /function renderRoomBotReply\(e, isError[,)]/.test(html) &&
   !/lines\.join\("\\n"\)/.test(html)
   ? ok("群 transcript 按条目渲染（user / bot_reply / bot_reply_error / final_report 各有卡片，无纯文本拼接）")
   : bad("per-entry room transcript rendering missing");

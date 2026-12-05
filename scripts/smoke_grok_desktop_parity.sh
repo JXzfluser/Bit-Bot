@@ -1990,7 +1990,9 @@ fi
 grep -q "侧栏顶部图标工具栏" /tmp/g33-probe.log 2>/dev/null \
   && ok "G-33 GP-M33：侧栏顶部图标工具栏（search + new-chat）" \
   || bad "G-33 sidebar toolbar missing"
-grep -q "账户条包含 8 项弹层" /tmp/g33-probe.log 2>/dev/null \
+# 锚点钉的是子门自己的那句结论。M34 之后账户弹层改成「只留账号相关」，
+# 原来的「8 项弹层」措辞已经不存在 —— 钉死旧散文就是一条恒红。
+grep -q "账户弹层只留账号相关" /tmp/g33-probe.log 2>/dev/null \
   && ok "G-33 GP-M33：底部账户条 → 8 项 popup（版本更新收进「设置 → 更新」；移动版并进「移动端远程控制」，手机只有一个入口）" \
   || bad "G-33 account popup missing"
 grep -q "送达状态：存储 → ✓、回合收尾 → ✓✓ 绿色" /tmp/g33-probe.log 2>/dev/null \

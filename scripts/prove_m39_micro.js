@@ -28,6 +28,22 @@ console.log("M39 microinteraction proof");
 
 const html = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8") + "\n" + fs.readFileSync(path.join(REPO, "hosts/desktop/ui_components.css"), "utf8");
 
+/* 侧栏行的形状（圆角/无描边/无投影）在 2026-11 的壳层拆分后落到了
+   ui_ref_shell.css / ui_v16.css / ui_chat.css —— 只拼 index + components 会让
+   「sess-row shape」变成恒红。这里把 desktop 下所有 css 拼成一份样式文本，
+   行形状类断言一起看它；DOM/JS 断言仍只看 index.html。 */
+const allCss = (() => {
+  const dir = path.join(REPO, "hosts/desktop");
+  let out = "";
+  for (const f of fs.readdirSync(dir)) {
+    if (f.endsWith(".css")) {
+      try { out += "\n/* " + f + " */\n" + fs.readFileSync(path.join(dir, f), "utf8"); } catch (_) {}
+    }
+  }
+  return out;
+})();
+const rowShapeSrc = html + "\n" + allCss;
+
 /* ---------- 1) msg-actions 淡入 ---------- */
 const actionsBlock = html.match(/\.msg \.msg-actions \{([\s\S]*?)\}/);
 if (actionsBlock
@@ -72,14 +88,24 @@ if (/\.sess-row:hover \{[^}]*background:\s*var\(--nav-row-hover\)/.test(html)) {
 } else {
   bad("sess-row hover", "no hover tint on the list row");
 }
-if (/\.sess-row \{[\s\S]{0,600}?border-radius:\s*var\(--radius-lg\)/.test(html)
-  && /\.sess-row \{[\s\S]{0,600}?border:\s*0/.test(html)
-  && /\.sess-row \{[\s\S]{0,600}?box-shadow:\s*none/.test(html)
-  && !/\.sess-row \+ \.sess-row/.test(html)) {
-  ok("sess-row 是圆角色带、无描边无投影、行间无分隔线（v15 .row 规格）");
-} else {
-  bad("sess-row shape", "row is not a borderless inset rounded band without separators");
-}
+/* 形状断言按「事实」看整个样式层：规则可能被拆到多个文件、也可能写成
+   `border-radius: 10px !important`（参考壳）。要防的仍然是那三件：无描边、
+   无投影、行间没有分隔线；圆角必须来自令牌或明确的像素值。 */
+const rowBlocks = [...rowShapeSrc.matchAll(/\.sess-row\s*\{([^}]*)\}/g)].map((m) => m[1]);
+const rowHas = (re) => rowBlocks.some((b) => re.test(b));
+const rowCss =
+  rowHas(/border-radius:\s*(var\(--radius-\w+\)|\d+px)/) &&
+  rowHas(/border:\s*0(\s*!important)?\s*;/) &&
+  (rowHas(/box-shadow:\s*none/) || !rowHas(/box-shadow:\s*(?!none)/)) &&
+  /* 「行间无分隔线」指的是一条 border，不是「不许有相邻行规则」：
+     参考壳用 `.sess-row + .sess-row { margin-top: 1px }` 控行距，那是间距、
+     不是分割线。只禁止相邻行规则里出现 border/border-top。 */
+  ![...rowShapeSrc.matchAll(/\.sess-row\s*\+\s*\.sess-row\s*\{([^}]*)\}/g)].some((m) =>
+    /border(-top)?\s*:/.test(m[1]),
+  );
+rowCss
+  ? ok("sess-row 是圆角色带、无描边无投影、行间无分隔线（形状在样式层任意文件里都算）")
+  : bad("sess-row shape", "row is not a borderless inset rounded band without separators");
 
 /* ---------- 4) composer send press ---------- */
 if (/#composer #send:active \{[^}]*scale\(0\.94\)/.test(html)) {

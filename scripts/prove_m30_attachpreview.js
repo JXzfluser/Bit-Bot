@@ -30,7 +30,24 @@ const html = fs.readFileSync(htmlPath, "utf8");
 const mainJs = fs.readFileSync(path.join(REPO, "hosts/desktop/main.js"), "utf8");
 const preloadJs = fs.readFileSync(path.join(REPO, "hosts/desktop/preload.js"), "utf8");
 
-/img\.attach-thumb/.test(html) && /\.attach-kind/.test(html)
+/* 附件 chip 的样式在 ui_components.css（2026-11 起 CSS 按职责拆分），
+   只在 index.html 里找 class 选择器必然找不到 —— 那是搬家后的恒红。
+   扫「页面 + 页面引用的本地样式表」，其余断言不动。 */
+const shellCss = (() => {
+  const files = new Set();
+  for (const m of html.matchAll(/<link[^>]+href="([^"]+\.css)(?:\?[^"]*)?"/g)) {
+    files.add(path.join(REPO, "hosts/desktop", m[1].replace(/^\.\//, "")));
+  }
+  for (const f of fs.readdirSync(path.join(REPO, "hosts/desktop"))) {
+    if (f.endsWith(".css")) files.add(path.join(REPO, "hosts/desktop", f));
+  }
+  let out = "";
+  for (const f of files) { try { out += fs.readFileSync(f, "utf8"); } catch (_) {} }
+  return out;
+})();
+const styleText = html + "\n" + shellCss;
+const chipCss = /img\.attach-thumb/.test(styleText) && /\.attach-kind/.test(styleText);
+chipCss
   ? ok("chip 缩略图 / 类型徽标 CSS 就位（GP-M30）")
   : bad("chip preview css missing");
 

@@ -114,18 +114,28 @@ if (mainActionsIdx > 0 && rmIdx > mainActionsIdx) {
    负向对照当场失效（和上面第 2 节踩过的同一个坑：取第一处 ≠ 取断言命中的那处）。
    改成按内容特征定位「断言 1 真正命中的那块」，并先证明它确实被抹掉了：
    替换后文本没变短就判红，免得哪天又变成「抹了个空气」。 */
+/* 2026-12：同一份焦点环现在有**两处**（组件层各写一条，值一样）——
+   只抹第一处时第二处还在，负向对照就会报「survived strip」，其实规则抹对了。
+   对照要抹的是「断言命中的那一类规则」的全部实例：全抹掉之后 RING 必须为假。
+   同时保留「真的删掉了东西」这一层，免得哪天变成抹空气。 */
 const fvBlocks = atRulesWith(html, ":focus-visible {");
-const fvRing = fvBlocks.find(
+const fvRings = fvBlocks.filter(
   (b) => /outline:\s*2px solid var\(--accent\)[^}]*outline-offset:\s*2px/.test(b.text),
 );
-if (!fvRing) {
+if (!fvRings.length) {
   bad("A11Y-NC negative control", "定位不到断言 1 命中的 :focus-visible 块（焦点环写法又飘了）");
 } else {
-  const broken =
-    html.slice(0, fvRing.idx) + "/* stripped */" + html.slice(fvRing.idx + fvRing.text.length);
+  let broken = html;
+  /* 从后往前替换，前面的下标不受影响。 */
+  for (const b of fvRings.slice().sort((x, y) => y.idx - x.idx)) {
+    broken = broken.slice(0, b.idx) + "/* stripped */" + broken.slice(b.idx + b.text.length);
+  }
   if (broken.length >= html.length) bad("A11Y-NC negative control", "strip 没有真的删掉那段规则");
   else if (RING.test(broken)) bad("A11Y-NC negative control", "focus-visible survived strip");
-  else ok("A11Y-NC 负向对照：抹掉断言命中的那条 :focus-visible 焦点环 → 断言翻假（非恒真）");
+  else
+    ok(
+      "A11Y-NC 负向对照：抹掉断言命中的 " + fvRings.length + " 处 :focus-visible 焦点环 → 断言翻假（非恒真）",
+    );
 }
 
 console.log("\nprove_m40_a11y: PASS=" + pass + " FAIL=" + fail);

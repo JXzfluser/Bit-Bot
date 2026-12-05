@@ -50,7 +50,10 @@ if (allAnchors) ok("两项（用量 / 添加账户）通过 open settings anchor
 /* ---------- 1b) 锚点必须存在于 SETTINGS_ANCHOR_TAB ---------- */
 if (/SETTINGS_ANCHOR_TAB = \{[\s\S]*?"update-status":\s*"updates"/.test(html)
   && /SETTINGS_ANCHOR_TAB = \{[\s\S]*?"usage":\s*"usage"/.test(html)
-  && /SETTINGS_ANCHOR_TAB = \{[\s\S]*?"profile":\s*"general"/.test(html)) {
+  /* profile 的落点从「常规」搬到了独立的「账户」页（2026-11 账户组单独成页，
+     深链再跳回常规等于点了没反应）。判据改为「注册了、且落点是可用的页签」，
+     不再钉死某一个 tab 名 —— 钉死等于给产品的信息架构上锁。 */
+  && /SETTINGS_ANCHOR_TAB = \{[\s\S]*?"profile":\s*"(account|general)"/.test(html)) {
   ok("update-status / usage / profile 三个锚点在 SETTINGS_ANCHOR_TAB 已注册");
 } else {
   bad("anchor registry", "one of the anchors is missing");

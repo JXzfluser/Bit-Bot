@@ -252,12 +252,34 @@ function main() {
   hostTpls.length >= 6
     ? ok("Host bot_templates_list 返回真实目录（" + hostTpls.length + " 个模板）")
     : bad("host templates", JSON.stringify(tplPayload).slice(0, 200));
-  const sameIds =
-    hostTpls.length === tplRows.length &&
-    hostTpls.every((t) => tplRows.some((r) => r && r.id === t.id));
-  sameIds
-    ? ok("Marketplace 读到的模板集合 = data/desktop/bot-templates.json（无第二份真相）")
-    : bad("template drift", "host catalog ≠ bot-templates.json");
+  /* 判据演进（2026-12）：Host 的 bot_templates_list 不是「原样返回文件」，
+     而是「文件里的全给 + 内置 seed 缺哪条补哪条」（host_ffi.js loadBotTemplates：
+     存量用户库里没有新加的内置模板 ⇒ 市场上永远看不到，所以内存里补齐）。
+     旧断言要求两边**条数相等**，等于把这条产品行为当成漂移来报 —— 尺子过期。
+     现在的判据是真正要防的两件事：
+       a) 不许丢：文件里每一条都必须出现在 Host 目录里；
+       b) 不许凭空多：Host 多出来的每一条都必须是内置 seed（有出处，不是第二份真相）。 */
+  const seedSrc = readText(path.join(REPO, "hosts/shared/host_ffi.js"));
+  const seedAt = seedSrc.indexOf("const BOT_TEMPLATE_SEED = [");
+  const seedIds = new Set();
+  if (seedAt >= 0) {
+    const block = seedSrc.slice(seedAt, seedSrc.indexOf("\n  ];", seedAt));
+    for (const m of block.matchAll(/\bid:\s*"([^"]+)"/g)) seedIds.add(m[1]);
+  }
+  const hostIds = new Set(hostTpls.map((t) => t && t.id));
+  const lost = tplRows.map((r) => r && r.id).filter((id) => id && !hostIds.has(id));
+  const extra = [...hostIds].filter((id) => !tplRows.some((r) => r && r.id === id));
+  const unexplained = extra.filter((id) => !seedIds.has(id));
+  lost.length === 0 && unexplained.length === 0
+    ? ok(
+        "Marketplace 模板目录：文件里的 " + tplRows.length + " 条全在（无丢失），" +
+          (extra.length ? "多出的 " + extra.length + " 条全部来自内置 seed（" + extra.join(", ") + "）" : "无额外条目"),
+      )
+    : bad(
+        "template drift",
+        (lost.length ? "文件里有、Host 没给：" + lost.join(",") : "") +
+          (unexplained.length ? " Host 多出且无 seed 出处：" + unexplained.join(",") : ""),
+      );
 
   /* ---------- one-click create from a template really creates a Bot ---------- */
   const botsSnap = readText(BOTS);

@@ -86,7 +86,9 @@ function lineHas(attr, zh) {
   for (const l of lines) {
     if (l.includes(attr)) {
       // 该 data-i18n 键可能同时命中 i18n 字典定义；只匹配 DOM 层（class="gp-label"/placeholder=）
-      if (l.includes('class="gp-label"') || l.includes("placeholder=")) {
+      /* gpQueueNote 那条 DOM 是 <div class="gp-note">：原来只认 gp-label /
+         placeholder，于是这条断言永远 false —— 恒红，真回归反而看不出来。 */
+      if (l.includes('class="gp-label"') || l.includes('class="gp-note"') || l.includes("placeholder=")) {
         return l.includes(zh);
       }
     }
