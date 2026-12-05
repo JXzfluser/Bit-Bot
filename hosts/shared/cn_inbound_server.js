@@ -425,11 +425,126 @@ function htmlApp(res, code, body) {
 }
 
 /**
+ * 安装包解析：先找 release 变体，再退回 debug。
+ * 为什么不在路由里写死一条路径：只有 debug 时会**假装**是正式包，
+ * 而「装上去要卸掉才能换 release」这件事用户是最后才知道的。
+ * 这里把变体、版本、字节数都算出来，页面和清单说同一份事实。
+ */
+function resolveApk(repoRoot) {
+  const base = path.join(repoRoot, "hosts", "android", "BitBotHost", "app", "build", "outputs", "apk");
+  const candidates = [
+    { rel: path.join("universal", "release"), file: "app-universal-release.apk", channel: "release" },
+    { rel: "release", file: "app-release.apk", channel: "release" },
+    { rel: path.join("universal", "debug"), file: "app-universal-debug.apk", channel: "debug" },
+    { rel: "debug", file: "app-debug.apk", channel: "debug" },
+  ];
+  for (const c of candidates) {
+    const dir = path.join(base, c.rel);
+    const apkPath = path.join(dir, c.file);
+    if (!fs.existsSync(apkPath)) continue;
+    let version = "";
+    let versionCode = 0;
+    try {
+      const meta = JSON.parse(fs.readFileSync(path.join(dir, "output-metadata.json"), "utf8"));
+      const el = (meta.elements || [])[0] || {};
+      version = String(el.versionName || "");
+      versionCode = Number(el.versionCode || 0);
+    } catch (_) {
+      /* 没 metadata 就用 gradle 里的版本，别让页面因此 500 */
+    }
+    if (!version) {
+      try {
+        const gradle = fs.readFileSync(path.join(repoRoot, "hosts", "android", "BitBotHost", "app", "build.gradle.kts"), "utf8");
+        version = (gradle.match(/versionName\s*=\s*"([^"]+)"/) || [])[1] || "";
+        versionCode = Number((gradle.match(/versionCode\s*=\s*(\d+)/) || [])[1] || 0);
+      } catch (_) {}
+    }
+    const st = fs.statSync(apkPath);
+    return { path: apkPath, channel: c.channel, version, version_code: versionCode, size: st.size, built_at: st.mtime.toISOString() };
+  }
+  return null;
+}
+
+/**
+ * 这个包到底是谁签的。
+ * 为什么必须查：Gradle 里 release 没配 keystore 时会**静默退回 debug 签名**，
+ * 于是产物叫 app-universal-release.apk、却带着 Android Debug 证书 —— 页面若照
+ * 目录名叫「release 签名包」，用户换正式包时才发现要卸载。这里用 apksigner
+ * 读真证书；本机没有 apksigner 就如实说「没核对」，不猜。
+ */
+const apkSignCache = new Map();
+function apksignerPath() {
+  if (process.env.BITBOT_APKSIGNER && fs.existsSync(process.env.BITBOT_APKSIGNER)) {
+    return process.env.BITBOT_APKSIGNER;
+  }
+  const roots = [process.env.ANDROID_HOME, process.env.ANDROID_SDK_ROOT, path.join(os.homedir(), "Library", "Android", "sdk")].filter(Boolean);
+  for (const root of roots) {
+    const bt = path.join(root, "build-tools");
+    try {
+      const versions = fs.readdirSync(bt).sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
+      for (const v of versions) {
+        const p = path.join(bt, v, "apksigner");
+        if (fs.existsSync(p)) return p;
+      }
+    } catch (_) {}
+  }
+  return "";
+}
+function apkSigning(apk) {
+  const key = apk.path + ":" + apk.size + ":" + apk.built_at;
+  if (apkSignCache.has(key)) return apkSignCache.get(key);
+  const bin = apksignerPath();
+  let out = { signed: "unknown", signer_dn: "" };
+  if (bin) {
+    try {
+      const r = require("child_process").spawnSync(bin, ["verify", "--print-certs", apk.path], {
+        encoding: "utf8",
+        timeout: 15000,
+      });
+      const text = String((r.stdout || "") + (r.stderr || ""));
+      const dn = (text.match(/Signer #1 certificate DN:\s*(.+)/) || [])[1] || "";
+      if (dn) out = { signed: /Android Debug/i.test(dn) ? "debug" : "release", signer_dn: dn.trim() };
+    } catch (_) {
+      out = { signed: "unknown", signer_dn: "" };
+    }
+  }
+  apkSignCache.set(key, out);
+  if (apkSignCache.size > 8) apkSignCache.delete(apkSignCache.keys().next().value);
+  return out;
+}
+
+/** sha256 只在 mtime/size 变了才重算：安装页会被手机反复打开，别每次读完 11 MB。 */
+const apkHashCache = new Map();
+function apkSha256(apk) {
+  const key = apk.path + ":" + apk.size + ":" + apk.built_at;
+  if (apkHashCache.has(key)) return apkHashCache.get(key);
+  const hash = crypto.createHash("sha256");
+  const buf = fs.readFileSync(apk.path);
+  hash.update(buf);
+  const hex = hash.digest("hex");
+  apkHashCache.set(key, hex);
+  if (apkHashCache.size > 8) apkHashCache.delete(apkHashCache.keys().next().value);
+  return hex;
+}
+
+/**
  * 手机安装页：只做三件事 —— 下载 APK、告诉用户下一步、给网页版兜底。
  * 不放二维码：App 码必须带一次性配对码，码只应出现在桌面那一侧。
  * 这一页不含任何凭证，公网可打开。
  */
-function appPageHtml() {
+function appPageHtml(apk) {
+  const ver = apk && apk.version ? apk.version : "";
+  const mb = apk ? (apk.size / 1048576).toFixed(1) + " MB" : "";
+  const signing = apk ? apkSigning(apk) : { signed: "unknown", signer_dn: "" };
+  const signedKind = signing.signed;
+  const btnLabel = apk ? "下载 APK · " + ver + "（" + mb + "）" : "下载 APK（这台桌面还没构建）";
+  const channelNote =
+    signedKind === "release"
+      ? "release 密钥签名，可覆盖安装后续同签名版本。"
+      : signedKind === "debug"
+        ? "这个包的签名是 Android Debug 密钥（构建时没配正式 keystore）：能装，但要允许未知来源；以后换正式签名包得先卸载这一个。"
+        : "本机没有 apksigner，未能核对这个包的签名。把它当 debug 包对待：换正式签名包前先卸载。";
+  const hostingNote = "安装包由这台桌面托管：桌面关掉、或公网隧道断开，这个链接就下载不了。要长期分发，请把 APK 放到静态托管（见 docs/design/desktop-target/desktop-release.md）。";
   return (
     '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">' +
     '<meta name="viewport" content="width=device-width,initial-scale=1">' +
@@ -448,8 +563,9 @@ function appPageHtml() {
     "</style></head><body><main><h1>Bit Bot 手机 App<span class=\"brand\"></span></h1>" +
     '<p class="sub">装一次，扫码连上这台桌面；手机不在同一个 Wi-Fi 也能指挥。</p>' +
     '<section class="card"><h2>下载安卓版</h2>' +
-    '<a class="btn" href="/app.apk">下载 APK · 0.2.1（Android 8.0+）</a>' +
-    '<p class="note">已补 v1/v2/v3 签名。若仍提示解析失败，先删掉浏览器里旧的安装包重新下载；手机需 Android 8.0 以上。</p>' +
+    '<a class="btn" href="/app.apk">' + btnLabel + '</a>' +
+    '<p class="note">' + channelNote + '</p>' +
+    '<p class="note">Android 8.0 以上。装不上先删掉浏览器里旧的安装包重新下载。</p>' +
     "</section><section class=\"card\"><h2>装好后怎么连</h2><ol>" +
     "<li>桌面打开「设置 → 电脑与权限 → 打开配对面板」。</li>" +
     "<li>点「生成配对码」，二维码会变成 App 码（带一次性配对码）。</li>" +
@@ -459,6 +575,7 @@ function appPageHtml() {
     '<p class="note">网页版只做对话指挥，不需要安装。</p>' +
     '<a class="ghost" href="/m">打开网页版指挥页</a></section>' +
     '<p class="note">这一页只提供安装包和步骤，不含配对码或访问令牌。</p>' +
+    '<p class="note">' + hostingNote + '</p>' +
     "</main></body></html>"
   );
 }
@@ -2084,7 +2201,48 @@ function createCnInboundServer(opts = {}) {
           json(res, 405, { ok: false, error: "method_not_allowed" });
           return;
         }
-        htmlApp(res, 200, appPageHtml());
+        htmlApp(res, 200, appPageHtml(resolveApk(repoRoot)));
+        return;
+      }
+      /* 安装包清单：给「这台桌面现在挂出来的是哪个包」一个可核对的事实。
+         不含凭证，和 /app 一样公开；sha256 用来核对下载有没有被中间层换包。 */
+      if (p === "/app/update.json") {
+        if (req.method !== "GET" && req.method !== "HEAD") {
+          json(res, 405, { ok: false, error: "method_not_allowed", allow: "GET" });
+          return;
+        }
+        const apk = resolveApk(repoRoot);
+        if (!apk) {
+          json(res, 404, { ok: false, error: "android_apk_not_built" });
+          return;
+        }
+        res.writeHead(200, {
+          "Content-Type": "application/json; charset=utf-8",
+          "Cache-Control": "no-store",
+          "X-Content-Type-Options": "nosniff",
+        });
+        res.end(
+          JSON.stringify({
+            ok: true,
+            platform: "android",
+            channel: apk.channel,
+            signed: apkSigning(apk).signed,
+            signer_dn: apkSigning(apk).signer_dn,
+            version: apk.version,
+            version_code: apk.version_code,
+            size: apk.size,
+            sha256: apkSha256(apk),
+            built_at: apk.built_at,
+            url: "/app.apk",
+            hosted_by: "desktop",
+            note:
+              apkSigning(apk).signed === "release"
+                ? "release 密钥签名，可覆盖安装同签名的新版本。"
+                : apkSigning(apk).signed === "debug"
+                  ? "签名是 Android Debug 密钥；换正式签名包前必须先卸载。"
+                  : "本机没有 apksigner，签名未核对；换正式签名包前先卸载。",
+          }),
+        );
         return;
       }
       if (p === "/app.apk") {
@@ -2092,28 +2250,16 @@ function createCnInboundServer(opts = {}) {
           json(res, 405, { ok: false, error: "method_not_allowed" });
           return;
         }
-        const apkPath = path.join(
-          repoRoot,
-          "hosts",
-          "android",
-          "BitBotHost",
-          "app",
-          "build",
-          "outputs",
-          "apk",
-          "universal",
-          "debug",
-          "app-universal-debug.apk",
-        );
-        if (!fs.existsSync(apkPath)) {
+        const apk = resolveApk(repoRoot);
+        if (!apk) {
           json(res, 404, { ok: false, error: "android_apk_not_built" });
           return;
         }
-        const size = fs.statSync(apkPath).size;
         res.writeHead(200, {
           "Content-Type": "application/vnd.android.package-archive",
-          "Content-Length": size,
-          "Content-Disposition": 'attachment; filename="BitBot-0.2.1.apk"',
+          "Content-Length": apk.size,
+          "Content-Disposition":
+            'attachment; filename="BitBot-' + (apk.version || "apk") + '-' + apk.channel + '.apk"',
           "Cache-Control": "no-store",
           "X-Content-Type-Options": "nosniff",
         });
@@ -2121,7 +2267,7 @@ function createCnInboundServer(opts = {}) {
           res.end();
           return;
         }
-        fs.createReadStream(apkPath).pipe(res);
+        fs.createReadStream(apk.path).pipe(res);
         return;
       }
       // 手机浏览器远程指挥页。页面本身不含凭证；token 从 URL fragment 读一次，
