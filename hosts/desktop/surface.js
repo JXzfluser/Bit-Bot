@@ -301,19 +301,37 @@
     return "";
   }
 
+  /* 这一层在渲染进程里拼群行的副标题/预览。以前全是中文硬编码：EN 界面上
+     左边一列仍是「6 位成员 / 群协作已收齐 · 2 件完成」。t 由 index.html 露在
+     window.bitbotT 上（带变量替换）；没露出来时按中文原样退，不显示键名。 */
+  const say = (key, params, fallback) => {
+    const f = typeof window.bitbotT === "function" ? window.bitbotT : null;
+    if (!f) return fallback;
+    const out = f(key, params);
+    return out === key ? fallback : out;
+  };
+
   function roomSubtitle(r) {
     const st = taskStatsForRoom(r.id);
     const n = (r.members || []).length;
-    if (st.waiting > 0) return n + " 位成员 · " + st.waiting + " 件待拍板";
-    if (st.done > 0) return n + " 位成员 · " + st.done + " 件已完成";
-    return n + " 位成员";
+    if (st.waiting > 0) {
+      return say("roomSubWaiting", { n: n, k: st.waiting }, n + " 位成员 · " + st.waiting + " 件待拍板");
+    }
+    if (st.done > 0) {
+      return say("roomSubDone", { n: n, k: st.done }, n + " 位成员 · " + st.done + " 件已完成");
+    }
+    return say("roomSubMembers", { n: n }, n + " 位成员");
   }
 
   function roomPreview(r) {
     const st = taskStatsForRoom(r.id);
-    if (st.waiting > 0) return "群协作 · " + st.waiting + " 件等你拍板";
-    if (st.done > 0) return "群协作已收齐 · " + st.done + " 件完成";
-    return preview(roomLastLine(r) || "还没有群任务", 40);
+    if (st.waiting > 0) {
+      return say("roomPreviewWaiting", { k: st.waiting }, "群协作 · " + st.waiting + " 件等你拍板");
+    }
+    if (st.done > 0) {
+      return say("roomPreviewDone", { k: st.done }, "群协作已收齐 · " + st.done + " 件完成");
+    }
+    return preview(roomLastLine(r) || say("roomEmptyTask", {}, "还没有群任务"), 40);
   }
 
   function artifactRowsForRoom(r) {
@@ -720,7 +738,8 @@
     const main = el("div", "msg-main");
     const head = el("div", "msg-head");
     head.appendChild(el("span", "msg-name", "群协作汇总"));
-    head.appendChild(el("span", "msg-role", (e.returned || 0) + " 位成员 · 自动汇总"));
+    head.appendChild(el("span", "msg-role",
+      say("roomSummaryRole", { n: e.returned || 0 }, (e.returned || 0) + " 位成员 · 自动汇总")));
     if (e.at) head.appendChild(el("span", "msg-time", hhmm(e.at)));
     main.appendChild(head);
     const card = el("div", "card summary");

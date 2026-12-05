@@ -120,12 +120,17 @@
     const title = cmdOverviewEl.querySelector(".cmd-ov-title");
     const team = title && title.textContent.trim();
     if (!team) return;
-    const want = "这是「" + team + "」的团队指挥台。";
+    /* 带群名的这句归字典（cmdGreetingRoom），t 由 index.html 露到 window.bitbotT。
+       没有它时退回中文原句 —— 但绝不显示一个键名。 */
+    const say = typeof window.bitbotT === "function" ? window.bitbotT : null;
+    const want = say ? say("cmdGreetingRoom", { team }) : ("这是「" + team + "」的团队指挥台。");
     if (cmdGreetingEl.textContent !== want) cmdGreetingEl.textContent = want;
   };
   if (cmdOverviewEl) {
     new MutationObserver(syncCmdGreeting).observe(cmdOverviewEl, { childList: true, subtree: true, characterData: true });
   }
+  /* 切语言时 index.html 会广播 bitbot:lang：这句带变量，全局扫描翻不了它。 */
+  window.addEventListener("bitbot:lang", syncCmdGreeting);
   syncCmdGreeting();
   const cmdTop = document.querySelector("#command-panel .cmd-top");
   const cmdRealTitle = cmdTop && cmdTop.querySelector(".cmd-top-title");
@@ -153,7 +158,13 @@
   emptyGroups.forEach((n) => { n.hidden = true; });
   if (groups && botList) {
     const wsLabel = $("sb-ws-name");
-    if (wsLabel) wsLabel.textContent = "群聊协作";
+    if (wsLabel) {
+      /* 这行标题是这一屏最靠上的分组名，跟着语言走（以前写死中文，
+         EN 界面上第一眼就是「群聊协作」）。 */
+      wsLabel.setAttribute("data-i18n", "v16WorkspaceRooms");
+      const say = typeof window.bitbotT === "function" ? window.bitbotT : null;
+      wsLabel.textContent = say ? say("v16WorkspaceRooms") : "群聊协作";
+    }
     /* <details> 在 Chromium 里会把内容包进内部 wrapper，CSS order 不作用于
        真实列表；这里直接换 DOM 顺序：群聊 → 专职 Bot。节点是搬移不是克隆，
        原有的点击、过滤、MutationObserver 全部保持。 */
@@ -400,7 +411,7 @@
   tabs.id = "v16-object-tabs";
   tabs.innerHTML = `
     <button type="button" data-view="bots" class="on">Bot</button>
-    <button type="button" data-view="rooms">群组</button>`;
+    <button type="button" data-view="rooms" data-i18n="v16TabRooms">群组</button>`;
   const agents = $("agents");
   const searchRow = $("sb-search-row");
   if (agents && searchRow) searchRow.insertAdjacentElement("afterend", tabs);
@@ -411,11 +422,11 @@
   filters.id = "v16-object-filters";
   filters.innerHTML = `
     <div class="v16-filter-seg">
-      <button type="button" data-filter="bots-common" class="on">常用</button>
-      <button type="button" data-filter="bots-all">全部</button>
-      <button type="button" data-filter="bots-content">内容</button>
-      <button type="button" data-filter="rooms-recent">最近</button>
-      <button type="button" data-filter="rooms-all">全部</button>
+      <button type="button" data-filter="bots-common" class="on" data-i18n="v16FilterCommon">常用</button>
+      <button type="button" data-filter="bots-all" data-i18n="v16FilterAll">全部</button>
+      <button type="button" data-filter="bots-content" data-i18n="v16FilterContent">内容</button>
+      <button type="button" data-filter="rooms-recent" data-i18n="v16FilterRecent">最近</button>
+      <button type="button" data-filter="rooms-all" data-i18n="v16FilterAll">全部</button>
     </div>
     <button type="button" class="v16-manage" id="v16-manage" title="管理 Bot" aria-label="管理 Bot">···</button>
     <button type="button" class="v16-room-new" id="v16-room-new" hidden title="新建群组" aria-label="新建群组">+</button>`;
@@ -657,6 +668,11 @@
     }
   };
   hydrateRoomPreviews();
+  /* 预览行是渲染时按当前语言算好写进 DOM 的：切语言后不重算，EN 界面上左边
+     一列就成了「群协作已收齐 · 29 件完成」。数据没变，只是文案要重算。 */
+  window.addEventListener("bitbot:lang", () => {
+    try { hydrateRoomPreviews(); } catch (_) {}
+  });
   if (roomListEl) {
     let previewRaf = 0;
     new MutationObserver(() => {

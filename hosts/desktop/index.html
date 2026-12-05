@@ -330,7 +330,7 @@
       <div class="gp-sheet">
         <div class="gp-sheet-head">
           <div class="gp-sheet-title" id="gp-panel-title" data-i18n="gpPanel">对齐面板</div>
-          <button type="button" id="gp-panel-close" class="gp-x" aria-label="关闭" title="关闭" data-i18n-aria="gpClose">✕</button>
+          <button type="button" id="gp-panel-close" class="gp-x" aria-label="关闭" title="关闭" data-i18n-title="gpClose" data-i18n-aria="gpClose">✕</button>
         </div>
         <div class="gp-tabs" role="tablist">
           <button type="button" role="tab" class="gp-tab active" data-gptab="group" aria-selected="true" data-i18n="gpGroup">群组</button>
@@ -437,7 +437,7 @@
              再分成左右两栏：左边推进任务，右边看人和自动化。
              原来的五段纵向堆叠（提醒→成员→待办→任务→自动化）一屏看不到重点，
              人和事互相挤；这版把「事」留主列，「人 / 自动化 / 刚答过」收右栏。 -->
-        <div id="cmd-greeting" class="cmd-greeting" role="status">这是你的团队指挥台。</div>
+        <div id="cmd-greeting" class="cmd-greeting" role="status"><span data-i18n="cmdGreeting">这是你的团队指挥台。</span></div>
         <div id="cmd-overview" class="cmd-overview"></div>
         <!-- 跨群提醒是**整页级**的提示，横跨左右两栏；
              以前塞在左栏里，右栏同一行空着，看起来像布局漏了一块。 -->
@@ -1120,7 +1120,7 @@
                  密钥只回显后四位；跟其它字段一起由底部「保存」写入。 -->
             <section class="bf-section" id="bf-ability" hidden>
               <div class="bf-section-title bf-section-title-row">
-                <span>能力配置</span>
+                <span data-i18n="abilityConfig">能力配置</span>
                 <span id="bf-ability-tools" class="bf-count"></span>
               </div>
               <div id="bf-ability-body"></div>
@@ -1602,7 +1602,7 @@
           <button type="button" id="rr-artifact-modal-copy" class="bb-btn bb-btn-sm" data-i18n="roomArtifactPreviewCopy">复制正文</button>
           <button type="button" id="rr-artifact-modal-export" class="bb-btn bb-btn-sm bb-btn-primary" data-i18n="roomArtifactPreviewExport">导出 HTML</button>
         </div>
-        <iframe id="rr-artifact-modal-frame" class="rr-artifact-frame" sandbox="" referrerpolicy="no-referrer" title="成稿预览"></iframe>
+        <iframe id="rr-artifact-modal-frame" class="rr-artifact-frame" sandbox="" referrerpolicy="no-referrer" title="成稿预览" data-i18n-title="artifactPreviewTitle"></iframe>
       </div>
     </div>
     <!-- 2026-11-29 群体验：分享对话。复制 Markdown / 导出 HTML 页面，
@@ -2024,19 +2024,19 @@
           <button type="button" id="computer-rail-close" class="cr-icon-btn" title="关闭" aria-label="关闭" data-i18n-title="gpClose" data-i18n-aria="gpClose">×</button>
         </div>
       </div>
-      <p class="cr-purpose">查看 Bot 正在电脑上做什么；需要时你可以接管，或让 Bot 继续在后台运行。</p>
+      <p class="cr-purpose"><span data-i18n="crPurpose">查看 Bot 正在电脑上做什么；需要时你可以接管，或让 Bot 继续在后台运行。</span></p>
     </div>
     <div class="gp-row cr-bots" id="cr-bot-chips"></div>
     <div id="cr-frame-box" class="frame-box cr-frame">
       <div id="cr-frame-img" class="cr-frame-empty">
         <span class="cr-empty-ic" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg></span>
-        <b>还没有实时画面</b>
-        <em>Bot 开始操作电脑后，这里会自动显示。</em>
+        <b data-i18n="crNoFrameTitle">还没有实时画面</b>
+        <em data-i18n="crNoFrameHint">Bot 开始操作电脑后，这里会自动显示。</em>
       </div>
     </div>
-    <div id="cr-frame-meta" class="cr-meta">等待 Bot 的下一帧…</div>
-    <div class="cr-section-head"><span>操作记录</span><span class="cr-section-hint">最近 5 条</span></div>
-    <div id="cr-activity" class="cr-activity">还没有操作记录。Bot 开始操作电脑后，这里会显示点击、输入和导航。</div>
+    <div id="cr-frame-meta" class="cr-meta"><span data-i18n="crFrameMetaWaiting">等待 Bot 的下一帧…</span></div>
+    <div class="cr-section-head"><span data-i18n="crActivityHead">操作记录</span><span class="cr-section-hint" data-i18n="crActivityHint">最近 5 条</span></div>
+    <div id="cr-activity" class="cr-activity"><span data-i18n="crActivityEmpty">还没有操作记录。Bot 开始操作电脑后，这里会显示点击、输入和导航。</span></div>
     <div class="gp-row cr-actions">
       <button type="button" class="bb-btn bb-btn-sm" id="cr-takeover-btn" data-i18n="takeover">接管</button>
       <button type="button" class="bb-btn bb-btn-sm" id="cr-refresh-btn" data-i18n="gpRefreshFrame">刷新画面</button>
@@ -2164,23 +2164,23 @@
     <!-- G-29: 原来「＋」弹层里塞了 5 件事（上传 / 截图 / 整屏 / 联网 / 语音对话），
          每个都要点两次、还盖住正文。现在全部平铺成输入卡底部的一行图标，
          点一次直达；id 一个没改，所有原有 click 处理照旧生效。 -->
-    <div class="cm-bar" role="toolbar" aria-label="输入框工具">
+    <div class="cm-bar" role="toolbar" aria-label="输入框工具" data-i18n-aria="composerToolbarLabel">
       <!-- 模型选择从聊天头搬进来：它是「这一轮用哪个模型」的上下文，
            贴着输入框比挂在头右端更近。真入口仍是 #model-switch-chip。 -->
-      <div id="cm-model-menu" class="cm-menu" role="dialog" aria-label="切换模型" hidden>
+      <div id="cm-model-menu" class="cm-menu" role="dialog" aria-label="切换模型" data-i18n-aria="modelMenuLabel" hidden>
         <div class="cm-menu-head">
           <input id="cm-model-filter" class="cm-menu-filter" type="text" autocomplete="off"
-                 spellcheck="false" placeholder="搜索模型 / 供应商" aria-label="搜索模型" />
+                 spellcheck="false" placeholder="搜索模型 / 供应商" aria-label="搜索模型" data-i18n-ph="modelFilterPlaceholder" data-i18n-aria="modelFilterAria" />
         </div>
-        <div id="cm-model-list" class="cm-menu-list" role="listbox" aria-label="模型列表"></div>
+        <div id="cm-model-list" class="cm-menu-list" role="listbox" aria-label="模型列表" data-i18n-aria="modelListLabel"></div>
         <div class="cm-menu-foot">
-          <p class="cm-menu-note">额度用完或服务报错时，会自动换到同一家的另一个模型</p>
-          <button type="button" id="cm-model-manage" class="cm-menu-manage">管理模型与密钥…</button>
+          <p class="cm-menu-note" data-i18n="modelMenuNote">额度用完或服务报错时，会自动换到同一家的另一个模型</p>
+          <button type="button" id="cm-model-manage" class="cm-menu-manage" data-i18n="modelManage">管理模型与密钥…</button>
         </div>
       </div>
       <div id="cm-model-slot" class="cm-model-slot"></div>
       <span class="cm-sep-v" aria-hidden="true"></span>
-      <button type="button" id="add-attachment-btn" class="cm-btn" title="上传文件（文档、图片、视频）" aria-label="上传文件">
+      <button type="button" id="add-attachment-btn" class="cm-btn" title="上传文件（文档、图片、视频）" aria-label="上传文件" data-i18n-title="composerTitleAttach" data-i18n-aria="composerAriaAttach">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 11.8 12.9 19.4a4.6 4.6 0 0 1-6.5-6.5l8.4-8.4a3.1 3.1 0 0 1 4.4 4.4l-8.4 8.4a1.6 1.6 0 0 1-2.2-2.2l7.6-7.6"/></svg>
       </button>
       <!-- 一个按钮两种抓法：点一下框选，按住 0.5 秒或 ⌥ 点按直接抓整屏。
@@ -2189,11 +2189,11 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5A2.5 2.5 0 0 1 5.5 6h1.2l1-1.6A1.4 1.4 0 0 1 8.9 3.7h6.2c.5 0 .9.2 1.2.7l1 1.6h1.2A2.5 2.5 0 0 1 21 8.5v8A2.5 2.5 0 0 1 18.5 19h-13A2.5 2.5 0 0 1 3 16.5z"/><circle cx="12" cy="12.5" r="3.4"/></svg>
         <span class="cm-hold" aria-hidden="true"></span>
       </button>
-      <button type="button" id="web-search-toggle" class="cm-btn cm-toggle" aria-pressed="false" title="联网搜索（本轮是否会真的检索网页）" aria-label="联网搜索" data-i18n-title="composerTitleWebSearch">
+      <button type="button" id="web-search-toggle" class="cm-btn cm-toggle" aria-pressed="false" title="联网搜索（本轮是否会真的检索网页）" aria-label="联网搜索" data-i18n-title="composerTitleWebSearch" data-i18n-aria="composerAriaWebSearch">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3.5 12h17M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/></svg>
-        <span class="cm-state sr-only">关闭</span>
+        <span class="cm-state sr-only" data-i18n="toggleOff">关闭</span>
       </button>
-      <button type="button" id="voicechat-btn" class="cm-btn" title="语音对话（用语音和 Bot 交流）" aria-label="语音对话" data-i18n-title="composerTitleVoiceChat">
+      <button type="button" id="voicechat-btn" class="cm-btn" title="语音对话（用语音和 Bot 交流）" aria-label="语音对话" data-i18n-title="composerTitleVoiceChat" data-i18n-aria="composerAriaVoiceChat">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="13" width="4" height="7" rx="2"/><rect x="17" y="13" width="4" height="7" rx="2"/></svg>
       </button>
       <button data-i18n="bcCancel" type="button" id="turn-cancel" class="bb-btn" hidden aria-label="取消" data-i18n-aria="commonCancel">取消</button>
@@ -2201,8 +2201,8 @@
     </div>
     <!-- 只剩两个不可见兼容节点：模型选择的真入口在聊天头，画布另有入口。 -->
     <div id="composer-more" class="composer-more" hidden aria-hidden="true">
-      <button type="button" id="model-switch-chip" class="cm-legacy" aria-hidden="true" tabindex="-1"><span id="active-model-label">默认</span></button>
-      <button type="button" id="canvas-open-btn" class="cm-legacy" aria-hidden="true" tabindex="-1">画布</button>
+      <button type="button" id="model-switch-chip" class="cm-legacy" aria-hidden="true" tabindex="-1"><span id="active-model-label" data-i18n="modelDefault">默认</span></button>
+      <button type="button" id="canvas-open-btn" class="cm-legacy" aria-hidden="true" tabindex="-1" data-i18n="canvasLabel">画布</button>
     </div>
     <div id="composer-menu" class="composer-menu" hidden></div>
   </form>
@@ -4688,7 +4688,7 @@
         row.className = "fc-actions";
         const save = document.createElement("button");
         save.type = "button";
-        save.textContent = "保存全部";
+        save.textContent = t("actionSaveAll");
         save.addEventListener("click", async () => {
           let ok = 0;
           for (const { it } of loaded) {
@@ -5206,7 +5206,7 @@
         ) {
           /* 贴图是这一轮的成品：和 generate_image 一样直接贴进对话，
              而不是只把本地路径写成一行字。 */
-          out.push({ path: p.wechat.path, label: "公众号贴图" });
+          out.push({ path: p.wechat.path, label: t("wechatThumbLabel") });
         } else if (kind === "skill_write") {
           const fp = p.skill_path || p.path;
           if (fp) out.push({ path: fp, label: "skill_md", text: true });
@@ -6232,6 +6232,8 @@
        Groups side by side, so this renders from the Host's rooms.json through
        `rooms.list()` — the renderer never keeps its own copy of room state. */
     async function refreshSidebarRooms() {
+      /* 语言切换要重画整列（行里的「N 位成员」是渲染时按当次语言写死的）。 */
+      window.__bitbotRefreshRooms = refreshSidebarRooms;
       const box = document.getElementById("room-list");
       if (!box || !window.bitbot || !window.bitbot.rooms) return;
       let rows = [];
@@ -6343,7 +6345,7 @@
           fold.className = "v16-archive-fold";
           const sum = document.createElement("summary");
           sum.className = "v16-archive-sum";
-          sum.innerHTML = '<span class="v16-archive-ic">▸</span><span>归档</span><span class="v16-archive-n">' + archivedRows.length + '</span>';
+          sum.innerHTML = '<span class="v16-archive-ic">▸</span><span data-i18n="riArchive">归档</span><span class="v16-archive-n">' + archivedRows.length + '</span>';
           fold.appendChild(sum);
           for (const row of archivedRows) fold.appendChild(row);
           box.appendChild(fold);
@@ -6566,7 +6568,7 @@
               img.style.cursor = "zoom-in";
               img.title = String(a.name || "");
               img.addEventListener("click", () =>
-                openArtifactLightbox(art, "公众号贴图", { items: galleryItems, index: idx, label: "公众号贴图" }),
+                openArtifactLightbox(art, "公众号贴图", { items: galleryItems, index: idx, label: t("wechatThumbLabel") }),
               );
               grid.appendChild(img);
             } catch (_) { /* 单张读不出来就不画 */ }
@@ -10015,7 +10017,7 @@
             const allWx = pendingMedia.every((x) => x.kind === "wx_card");
             try {
               if (allWx && pendingMedia.length > 1) {
-                await renderMediaGroup(pendingMedia.map((x) => ({ path: x.path, label: "公众号贴图" })), "公众号贴图");
+                await renderMediaGroup(pendingMedia.map((x) => ({ path: x.path, label: t("wechatThumbLabel") })), "公众号贴图");
               } else {
                 for (const x of pendingMedia) {
                   /* 第二个参数才是给用户看的标签。 */
@@ -14660,7 +14662,7 @@
           /* 一套贴图是一件事：同轮多张 wx_card 合成一个组，别一张一个卡。 */
           const wxItems = mediaItems.filter((it) => String((it && (it.kind || it.label)) || "").indexOf("wx_card") >= 0);
           if (wxItems.length) {
-            await renderMediaGroup(wxItems.map((it) => ({ path: it.path, label: "公众号贴图" })), "公众号贴图");
+            await renderMediaGroup(wxItems.map((it) => ({ path: it.path, label: t("wechatThumbLabel") })), "公众号贴图");
           }
           for (const item of mediaItems) {
             if (wxItems.indexOf(item) >= 0) continue;
@@ -15773,6 +15775,9 @@
     function mcKindLabel(kind) {
       if (kind === "android") return wavegT("mcKindAndroid");
       if (kind === "ios") return wavegT("mcKindIos");
+      /* 浏览器远程页（/m）：设备签名是真的，但它不是手机 App —— 以前一律
+         显示「手机」，两种设备混在花名册里，吊销时只能凭名字猜。 */
+      if (kind === "browser") return wavegT("mcKindBrowser");
       return wavegT("mcKindMobile");
     }
 
@@ -18141,7 +18146,7 @@
       const toolList = (ab.tools || []).join("、") || "无工具";
       const line = document.createElement("div");
       line.className = "bf-hint bf-hint-tight";
-      line.textContent = "工具：" + toolList;
+      line.textContent = t("toolsPrefix") + toolList;
       body.appendChild(line);
 
       let conns = [];
@@ -18171,7 +18176,7 @@
       }
       const tip = document.createElement("div");
       tip.className = "bf-hint bf-hint-tight";
-      tip.textContent = "凭证在「连接应用 → 微信公众号」里配一次，所有用这个号的 Bot 共用。";
+      tip.textContent = t("wechatCredentialSharedNote");
       body.appendChild(tip);
     }
 
@@ -18502,17 +18507,17 @@
       headText.className = "ca-gh-auth-headtext";
       const name = document.createElement("div");
       name.className = "ca-gh-auth-name";
-      name.textContent = "GitHub 账号授权";
+      name.textContent = t("githubAuthTitle");
       const desc = document.createElement("div");
       desc.className = "ca-gh-auth-desc";
-      desc.textContent = "连接应用只负责授权本机 GitHub 账号；选仓库、建 Issue、提 PR 放到创建 Bot 或对话里按需处理。";
+      desc.textContent = t("githubAuthScopeNote");
       headText.append(name, desc);
       head.append(mark, headText);
       box.appendChild(head);
 
       const status = document.createElement("div");
       status.className = "ca-gh-status";
-      status.textContent = "正在读取 GitHub 登录态…";
+      status.textContent = t("githubAuthReading");
       box.appendChild(status);
 
       const actions = document.createElement("div");
@@ -18520,10 +18525,10 @@
       const refreshBtn = document.createElement("button");
       refreshBtn.type = "button";
       refreshBtn.className = "ca-gh-auth-refresh";
-      refreshBtn.textContent = "重新检测";
+      refreshBtn.textContent = t("githubAuthRecheck");
       const hint = document.createElement("span");
       hint.className = "ca-gh-auth-hint";
-      hint.textContent = "检测的是本机 gh 的登录态，不会读取仓库列表。";
+      hint.textContent = t("githubAuthCheckScopeNote");
       actions.append(refreshBtn, hint);
       box.appendChild(actions);
 
@@ -18541,11 +18546,11 @@
             ? "本机没有 GitHub CLI，先安装：brew install gh"
             : ((st && (st.detail || st.hint)) || "GitHub 未登录，先在终端运行 gh auth login");
           setStatus(why, "bad");
-          hint.textContent = "授权完成后点「重新检测」；这里不选仓库、不建 Issue。";
+          hint.textContent = t("githubAuthAfterRecheckNote");
         } else {
           const scopes = st.scopes ? " · scopes " + st.scopes : "";
           setStatus("已授权 github.com · " + (st.login || "已登录") + scopes, "ok");
-          hint.textContent = "账号已就绪；后续在创建 Bot 或对话里再说要哪个仓库、要做什么 Issue。";
+          hint.textContent = t("githubAuthReadyNote");
         }
         refreshBtn.disabled = false;
       };
@@ -18593,7 +18598,7 @@
         /* 连接应用里 GitHub 的身份是「账号授权」，不是工具数量。
            仓库 / Issue 的探索在创建 Bot 或对话里做。
            右侧角标只表示插件装没装；账号是否授权由展开卡里的状态行回答。 */
-        sub.textContent = "GitHub 账号授权" + (plugin.installed ? "" : " · 未安装");
+        sub.textContent = t("githubAuthTitle") + (plugin.installed ? "" : " · 未安装");
       }
       main.append(nameEl, sub);
       row.appendChild(main);
@@ -18922,15 +18927,15 @@
       head.className = "ca-gh-auth-head";
       const mark = document.createElement("span");
       mark.className = "ca-gh-auth-mark";
-      mark.textContent = "公";
+      mark.textContent = t("wechatBadgeShort");
       const headText = document.createElement("div");
       headText.className = "ca-gh-auth-headtext";
       const name = document.createElement("div");
       name.className = "ca-gh-auth-name";
-      name.textContent = "公众号账号授权";
+      name.textContent = t("wechatAuthTitle");
       const desc = document.createElement("div");
       desc.className = "ca-gh-auth-desc";
-      desc.textContent = "这里只授权账号与凭证；写稿、审稿、进草稿箱由挂了这个号的 Bot 在对话里执行。";
+      desc.textContent = t("wechatAuthScopeNote");
       headText.append(name, desc);
       head.append(mark, headText);
       box.appendChild(head);
@@ -18986,14 +18991,14 @@
       const saveBtn = document.createElement("button");
       saveBtn.type = "button";
       saveBtn.className = "bb-btn bb-btn-sm bb-btn-primary";
-      saveBtn.textContent = "保存凭证";
+      saveBtn.textContent = t("wechatSaveCredentials");
       const testBtn = document.createElement("button");
       testBtn.type = "button";
       testBtn.className = "ca-gh-auth-refresh";
-      testBtn.textContent = "测试连接";
+      testBtn.textContent = t("wechatTestConnection");
       const hint = document.createElement("span");
       hint.className = "ca-gh-auth-hint";
-      hint.textContent = "在公众号后台「设置与开发 → 基本配置」里取；只存本机，界面只回显后四位。";
+      hint.textContent = t("wechatCredentialHint");
       actions.append(saveBtn, testBtn, hint);
       box.appendChild(actions);
 
@@ -19001,7 +19006,7 @@
         ev.stopPropagation();
         saveBtn.disabled = true;
         status.dataset.tone = "loading";
-        status.textContent = "正在保存…";
+        status.textContent = t("wechatSaving");
         const config = {};
         const secrets = {};
         form.querySelectorAll("[data-ca-key]").forEach((el) => {
@@ -19021,7 +19026,7 @@
             await loadCaConn();
           } else {
             status.dataset.tone = "bad";
-            status.textContent = "保存失败：" + ((r && r.error) || "unknown");
+            status.textContent = t("wechatSaveFailedPrefix") + ((r && r.error) || "unknown");
           }
         } catch (err) {
           status.dataset.tone = "bad";
@@ -19035,7 +19040,7 @@
         ev.stopPropagation();
         testBtn.disabled = true;
         status.dataset.tone = "loading";
-        status.textContent = "正在连微信…";
+        status.textContent = t("wechatConnecting");
         try {
           const r = await window.bitbot.connections.test({ id: "wechat_mp" });
           if (!r || !r.ok) {
@@ -19062,12 +19067,14 @@
         const foot = document.createElement("div");
         foot.className = "caw-foot";
         const txt = document.createElement("span");
-        txt.textContent = (data.period && data.period.label ? data.period.label : "最近 30 天") +
-          " 快照 · " + caWxNum(data.summary && data.summary.reads) + " 阅读 · 非实时";
+        txt.textContent = t("caInsightSnapshotLine", {
+          period: data.period && data.period.label ? data.period.label : t("caInsightDefaultPeriod"),
+          reads: caWxNum(data.summary && data.summary.reads),
+        });
         const more = document.createElement("button");
         more.type = "button";
         more.className = "caw-link";
-        more.textContent = "查看";
+        more.textContent = t("actionView");
         foot.append(txt, more);
         box.appendChild(foot);
         const stats = document.createElement("div");
@@ -19100,7 +19107,7 @@
 
       const icon = document.createElement("span");
       icon.className = "ca-icon";
-      icon.textContent = "公";
+      icon.textContent = t("wechatBadgeShort");
       icon.style.background = avatarColorFor("wechat_mp");
       row.appendChild(icon);
 
@@ -19108,10 +19115,10 @@
       main.className = "ca-app-main";
       const nameEl = document.createElement("div");
       nameEl.className = "ca-app-name";
-      nameEl.textContent = "微信公众号";
+      nameEl.textContent = t("wechatMpName");
       const sub = document.createElement("div");
       sub.className = "ca-app-sub";
-      sub.textContent = "公众号账号授权 · wechat_mp";
+      sub.textContent = t("wechatAuthSubtitle");
       main.append(nameEl, sub);
       row.appendChild(main);
 
@@ -21498,8 +21505,75 @@
         mcRosterActive: "最近活跃",
         mcRosterRevoked: "已吊销",
         mcRevoke: "吊销",
+        roomSubMembers: "{{n}} 位成员",
+        roomSubWaiting: "{{n}} 位成员 · {{k}} 件待拍板",
+        roomSubDone: "{{n}} 位成员 · {{k}} 件已完成",
+        roomPreviewWaiting: "群协作 · {{k}} 件等你拍板",
+        roomPreviewDone: "群协作已收齐 · {{k}} 件完成",
+        roomEmptyTask: "还没有群任务",
+        roomSummaryRole: "{{n}} 位成员 · 自动汇总",
+        v16TabRooms: "群组",
+        v16FilterCommon: "常用",
+        v16FilterAll: "全部",
+        v16FilterContent: "内容",
+        v16FilterRecent: "最近",
+        v16WorkspaceRooms: "群聊协作",
+        cmdGreetingRoom: "这是「{{team}}」的团队指挥台。",
+        modelListLabel: "模型列表",
+        composerTitleAttach: "上传文件（文档、图片、视频）",
+        composerAriaAttach: "上传文件",
+        composerAriaWebSearch: "联网搜索",
+        composerAriaVoiceChat: "语音对话",
+        modelFilterPlaceholder: "搜索模型 / 供应商",
+        modelFilterAria: "搜索模型",
+        modelMenuNote: "额度用完或服务报错时，会自动换到同一家的另一个模型",
+        modelManage: "管理模型与密钥…",
+        toggleOff: "关闭",
+        modelDefault: "默认",
+        canvasLabel: "画布",
+        actionSaveAll: "保存全部",
+        actionView: "查看",
+        toolsPrefix: "工具：",
+        notInstalledSuffix: " · 未安装",
+        wechatCredentialSharedNote: "凭证在「连接应用 → 微信公众号」里配一次，所有用这个号的 Bot 共用。",
+        githubAuthTitle: "GitHub 账号授权",
+        githubAuthScopeNote: "连接应用只负责授权本机 GitHub 账号；选仓库、建 Issue、提 PR 放到创建 Bot 或对话里按需处理。",
+        githubAuthReading: "正在读取 GitHub 登录态…",
+        githubAuthRecheck: "重新检测",
+        githubAuthCheckScopeNote: "检测的是本机 gh 的登录态，不会读取仓库列表。",
+        githubAuthAfterRecheckNote: "授权完成后点「重新检测」；这里不选仓库、不建 Issue。",
+        githubAuthReadyNote: "账号已就绪；后续在创建 Bot 或对话里再说要哪个仓库、要做什么 Issue。",
+        wechatBadgeShort: "公",
+        wechatAuthTitle: "公众号账号授权",
+        wechatAuthScopeNote: "这里只授权账号与凭证；写稿、审稿、进草稿箱由挂了这个号的 Bot 在对话里执行。",
+        wechatSaveCredentials: "保存凭证",
+        wechatTestConnection: "测试连接",
+        wechatCredentialHint: "在公众号后台「设置与开发 → 基本配置」里取；只存本机，界面只回显后四位。",
+        wechatSaving: "正在保存…",
+        wechatSaveFailedPrefix: "保存失败：",
+        wechatConnecting: "正在连微信…",
+        wechatMpName: "微信公众号",
+        wechatAuthSubtitle: "公众号账号授权 · wechat_mp",
+        wechatThumbLabel: "公众号贴图",
+        caInsightDefaultPeriod: "最近 30 天",
+        caInsightSnapshotLine: "{{period}} 快照 · {{reads}} 阅读 · 非实时",
+        computerUseScreenshotPrefix: "截图 ",
+        crLiveFrameAlt: "电脑实时画面",
+        cmdGreeting: "这是你的团队指挥台。",
+        abilityConfig: "能力配置",
+        crPurpose: "查看 Bot 正在电脑上做什么；需要时你可以接管，或让 Bot 继续在后台运行。",
+        crNoFrameTitle: "还没有实时画面",
+        crNoFrameHint: "Bot 开始操作电脑后，这里会自动显示。",
+        crFrameMetaWaiting: "等待 Bot 的下一帧…",
+        crActivityHead: "操作记录",
+        crActivityHint: "最近 5 条",
+        crActivityEmpty: "还没有操作记录。Bot 开始操作电脑后，这里会显示点击、输入和导航。",
+        artifactPreviewTitle: "成稿预览",
+        composerToolbarLabel: "输入框工具",
+        modelMenuLabel: "切换模型",
         mcKindAndroid: "安卓",
         mcKindIos: "iPhone",
+        mcKindBrowser: "浏览器",
         mcKindMobile: "手机",
         mcRosterActiveJustNow: "刚刚",
         mcRosterActiveMins: "{n} 分钟前",
@@ -23331,8 +23405,75 @@
         mcRosterActive: "最近活躍",
         mcRosterRevoked: "已吊銷",
         mcRevoke: "吊銷",
+        roomSubMembers: "{{n}} 位成員",
+        roomSubWaiting: "{{n}} 位成員 · {{k}} 件待拍板",
+        roomSubDone: "{{n}} 位成員 · {{k}} 件已完成",
+        roomPreviewWaiting: "群協作 · {{k}} 件等你拍板",
+        roomPreviewDone: "群協作已收齊 · {{k}} 件完成",
+        roomEmptyTask: "還沒有群任務",
+        roomSummaryRole: "{{n}} 位成員 · 自動彙總",
+        v16TabRooms: "群組",
+        v16FilterCommon: "常用",
+        v16FilterAll: "全部",
+        v16FilterContent: "內容",
+        v16FilterRecent: "最近",
+        v16WorkspaceRooms: "群聊協作",
+        cmdGreetingRoom: "這是「{{team}}」的團隊指揮台。",
+        modelListLabel: "模型清單",
+        composerTitleAttach: "上傳檔案（文件、圖片、影片）",
+        composerAriaAttach: "上傳檔案",
+        composerAriaWebSearch: "聯網搜尋",
+        composerAriaVoiceChat: "語音對話",
+        modelFilterPlaceholder: "搜尋模型 / 供應商",
+        modelFilterAria: "搜尋模型",
+        modelMenuNote: "額度用完或服務報錯時，會自動換到同一家的另一個模型",
+        modelManage: "管理模型與金鑰…",
+        toggleOff: "關閉",
+        modelDefault: "預設",
+        canvasLabel: "畫布",
+        actionSaveAll: "儲存全部",
+        actionView: "檢視",
+        toolsPrefix: "工具：",
+        notInstalledSuffix: " · 未安裝",
+        wechatCredentialSharedNote: "憑證在「連接應用 → 微信公眾號」裡設定一次，所有使用這個帳號的 Bot 共用。",
+        githubAuthTitle: "GitHub 帳號授權",
+        githubAuthScopeNote: "連接應用只負責授權本機 GitHub 帳號；選倉庫、建立 Issue、提 PR 請在建立 Bot 或對話裡按需處理。",
+        githubAuthReading: "正在讀取 GitHub 登入狀態…",
+        githubAuthRecheck: "重新檢測",
+        githubAuthCheckScopeNote: "檢查的是本機 gh 的登入狀態，不會讀取倉庫清單。",
+        githubAuthAfterRecheckNote: "授權完成後點「重新檢測」；這裡不選倉庫、不建立 Issue。",
+        githubAuthReadyNote: "帳號已就緒；之後在建立 Bot 或對話裡再說明要哪個倉庫、要做什麼 Issue。",
+        wechatBadgeShort: "公",
+        wechatAuthTitle: "公眾號帳號授權",
+        wechatAuthScopeNote: "這裡只授權帳號與憑證；寫稿、審稿、進草稿匣由掛了這個帳號的 Bot 在對話裡執行。",
+        wechatSaveCredentials: "儲存憑證",
+        wechatTestConnection: "測試連線",
+        wechatCredentialHint: "在公眾號後台「設定與開發 → 基本設定」裡取得；只儲存在本機，介面只顯示末四位。",
+        wechatSaving: "正在儲存…",
+        wechatSaveFailedPrefix: "儲存失敗：",
+        wechatConnecting: "正在連線微信…",
+        wechatMpName: "微信公眾號",
+        wechatAuthSubtitle: "公眾號帳號授權 · wechat_mp",
+        wechatThumbLabel: "公眾號貼圖",
+        caInsightDefaultPeriod: "最近 30 天",
+        caInsightSnapshotLine: "{{period}} 快照 · {{reads}} 閱讀 · 非即時",
+        computerUseScreenshotPrefix: "截圖 ",
+        crLiveFrameAlt: "電腦即時畫面",
+        cmdGreeting: "這是你的團隊指揮台。",
+        abilityConfig: "能力設定",
+        crPurpose: "查看 Bot 正在電腦上做什麼；需要時你可以接手，或讓 Bot 繼續在背景執行。",
+        crNoFrameTitle: "還沒有即時畫面",
+        crNoFrameHint: "Bot 開始操作電腦後，這裡會自動顯示。",
+        crFrameMetaWaiting: "等待 Bot 的下一格畫面…",
+        crActivityHead: "操作紀錄",
+        crActivityHint: "最近 5 筆",
+        crActivityEmpty: "還沒有操作紀錄。Bot 開始操作電腦後，這裡會顯示點擊、輸入與導覽。",
+        artifactPreviewTitle: "成稿預覽",
+        composerToolbarLabel: "輸入框工具",
+        modelMenuLabel: "切換模型",
         mcKindAndroid: "安卓",
         mcKindIos: "iPhone",
+        mcKindBrowser: "瀏覽器",
         mcKindMobile: "手機",
         mcRosterActiveJustNow: "剛剛",
         mcRosterActiveMins: "{n} 分鐘前",
@@ -25164,8 +25305,75 @@
         mcRosterActive: "Last active",
         mcRosterRevoked: "Revoked",
         mcRevoke: "Revoke",
+        roomSubMembers: "{{n}} members",
+        roomSubWaiting: "{{n}} members · {{k}} awaiting your call",
+        roomSubDone: "{{n}} members · {{k}} done",
+        roomPreviewWaiting: "Group · {{k}} need your call",
+        roomPreviewDone: "Group · {{k}} completed",
+        roomEmptyTask: "No group tasks yet",
+        roomSummaryRole: "{{n}} members · auto summary",
+        v16TabRooms: "Groups",
+        v16FilterCommon: "Common",
+        v16FilterAll: "All",
+        v16FilterContent: "Content",
+        v16FilterRecent: "Recent",
+        v16WorkspaceRooms: "Group rooms",
+        cmdGreetingRoom: "This is the {{team}} team command center.",
+        modelListLabel: "Model list",
+        composerTitleAttach: "Attach a file (document, image, video)",
+        composerAriaAttach: "Attach file",
+        composerAriaWebSearch: "Web search",
+        composerAriaVoiceChat: "Voice chat",
+        modelFilterPlaceholder: "Search models / providers",
+        modelFilterAria: "Search models",
+        modelMenuNote: "When quota runs out or a provider errors, this falls back to another model from the same provider",
+        modelManage: "Manage models & keys…",
+        toggleOff: "Off",
+        modelDefault: "Default",
+        canvasLabel: "Canvas",
+        actionSaveAll: "Save all",
+        actionView: "View",
+        toolsPrefix: "Tools: ",
+        notInstalledSuffix: " · Not installed",
+        wechatCredentialSharedNote: "Credentials are set once under Apps → WeChat Official Account and shared by every Bot using this account.",
+        githubAuthTitle: "GitHub account authorization",
+        githubAuthScopeNote: "Apps only authorizes the local GitHub account; picking repos, opening Issues and PRs happens in a Bot or a conversation.",
+        githubAuthReading: "Reading GitHub sign-in state…",
+        githubAuthRecheck: "Check again",
+        githubAuthCheckScopeNote: "This checks the local gh sign-in only; it does not read your repository list.",
+        githubAuthAfterRecheckNote: "After authorizing, press Check again; nothing here picks repos or opens Issues.",
+        githubAuthReadyNote: "Account ready; say which repo and which Issue later, in a Bot or a conversation.",
+        wechatBadgeShort: "W",
+        wechatAuthTitle: "Official account authorization",
+        wechatAuthScopeNote: "This only authorizes the account and its credentials; drafting, review and saving to drafts happen in a Bot conversation.",
+        wechatSaveCredentials: "Save credentials",
+        wechatTestConnection: "Test connection",
+        wechatCredentialHint: "Found in the account console under Settings & Development → Basic configuration; stored locally, only the last four characters are shown.",
+        wechatSaving: "Saving…",
+        wechatSaveFailedPrefix: "Save failed: ",
+        wechatConnecting: "Connecting to WeChat…",
+        wechatMpName: "WeChat Official Account",
+        wechatAuthSubtitle: "Official account authorization · wechat_mp",
+        wechatThumbLabel: "Official account image",
+        caInsightDefaultPeriod: "Last 30 days",
+        caInsightSnapshotLine: "{{period}} snapshot · {{reads}} reads · not live",
+        computerUseScreenshotPrefix: "Screenshot ",
+        crLiveFrameAlt: "Live computer screen",
+        cmdGreeting: "This is your team command center.",
+        abilityConfig: "Capabilities",
+        crPurpose: "See what a Bot is doing on the computer; take over when needed, or let it keep running in the background.",
+        crNoFrameTitle: "No live screen yet",
+        crNoFrameHint: "It appears here once a Bot starts using the computer.",
+        crFrameMetaWaiting: "Waiting for the Bot's next frame…",
+        crActivityHead: "Action log",
+        crActivityHint: "Last 5",
+        crActivityEmpty: "No actions yet. Once a Bot starts using the computer, clicks, typing and navigation show up here.",
+        artifactPreviewTitle: "Draft preview",
+        composerToolbarLabel: "Composer tools",
+        modelMenuLabel: "Switch model",
         mcKindAndroid: "Android",
         mcKindIos: "iPhone",
+        mcKindBrowser: "Browser",
         mcKindMobile: "Phone",
         mcRosterActiveJustNow: "just now",
         mcRosterActiveMins: "{n} min ago",
@@ -26060,6 +26268,10 @@
       }
       return s;
     }
+    /* 渲染层别的模块（ui_v16.js / command_center.js）也要说同一种语言。
+       以前它们没法翻：t 只在 index.html 的作用域里，于是「这是「X」的团队
+       指挥台」这类带变量的句子只能中文硬编码。 */
+    try { window.bitbotT = t; } catch (_) { /* 极端情况下没有 window，不该影响启动 */ }
     function wavegResolveLang(code) {
       if (code === "system" || code === "auto" || !code) {
         const nav = String(navigator.language || "").toLowerCase();
@@ -26072,7 +26284,16 @@
     }
     function wavegLangApply(code) {
       wavegLang = wavegResolveLang(code);
+      /* ui_v16.js 的 labelFor() 读的是 document.documentElement.lang —— 这里以前
+         从没写过它，于是那一整套三语标签永远走中文分支（EN 界面上左边仍是
+         「6 位成员 / 群协作已收齐」）。语言只认这一处。 */
+      try { document.documentElement.lang = wavegLang; } catch (_) {}
       const $ = (id) => document.getElementById(id);
+      /* 别的模块渲染的文案（带变量、字典里不完整）靠这个事件自己重说一遍。 */
+      try { window.dispatchEvent(new CustomEvent("bitbot:lang", { detail: wavegLang })); } catch (_) {}
+      /* 侧栏群行的副标题/预览不是 data-i18n 静态节点，是 JS 写进去的，
+         静态 sweep 扫不到 —— 让列表按新语言重画一遍。 */
+      try { if (window.__bitbotRefreshRooms) window.__bitbotRefreshRooms(); } catch (_) {}
       // static sweep: text + placeholders
       document.querySelectorAll("[data-i18n]").forEach((el) => {
         const k = el.getAttribute("data-i18n");
@@ -26721,7 +26942,7 @@
       return md + " " + hm;
     }
     function crEmptyFrameHTML() {
-      return '<span class="cr-empty-ic" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg></span><b>还没有实时画面</b><em>Bot 开始操作电脑后，这里会自动显示。</em>';
+      return '<span class="cr-empty-ic" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg></span><b data-i18n="crNoFrameTitle">还没有实时画面</b><em data-i18n="crNoFrameHint">Bot 开始操作电脑后，这里会自动显示。</em>';
     }
     function renderComputerRail() {
       const actEl = document.getElementById("cr-activity");
@@ -26771,7 +26992,7 @@
         acts = acts.slice(-5).reverse();
         actEl.innerHTML = "";
         if (!acts.length) {
-          actEl.textContent = "还没有操作记录。Bot 开始操作电脑后，这里会显示点击、输入和导航。";
+          actEl.textContent = t("crActivityEmpty");
         } else {
           for (const a of acts) {
             const row = document.createElement("div");
@@ -26826,7 +27047,7 @@
             railBox.innerHTML = "";
             const im = document.createElement("img");
             im.src = res.data_url;
-            im.alt = "电脑实时画面";
+            im.alt = t("crLiveFrameAlt");
             railBox.appendChild(im);
           }
           if (box && (lastFrameUrl !== res.data_url || force)) {
@@ -26844,7 +27065,7 @@
             railBox.className = "cr-frame-empty";
             railBox.innerHTML = crEmptyFrameHTML();
           }
-          if (meta) meta.textContent = "正在等待 Bot 的下一帧…";
+          if (meta) meta.textContent = t("computerUseMetaFramePolling");
         }
       } catch (_) {
         /* ignore */
@@ -28528,7 +28749,7 @@
           const hh = String(at.getHours()).padStart(2, "0");
           const mm = String(at.getMinutes()).padStart(2, "0");
           label.textContent =
-            "截图 " + hh + ":" + mm + (info && info.bytes ? " · " + humanBytes(info.bytes) : "");
+            t("computerUseScreenshotPrefix") + hh + ":" + mm + (info && info.bytes ? " · " + humanBytes(info.bytes) : "");
         } else {
           label.textContent = base;
         }
