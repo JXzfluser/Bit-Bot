@@ -255,9 +255,22 @@ function createRoomRuntime(o) {
         .filter((m) => m && m.role === "assistant" && m.text)
         .map((m) => safe(m.text))
         .filter(Boolean);
-      const artifacts = host
-        .filter((h) => h && h.ok !== false && h.artifact_path)
-        .map((h) => ({ name: path.basename(String(h.artifact_path)), path: String(h.artifact_path) }));
+      /* 产物两类：写了文件的 Host 效应（artifact_path），以及产品工具自己
+         出的图（wechat card 把 png 落在 articles/<id>/cards/ 下，路径在
+         h.wechat.path）。后者以前群里完全看不见 —— 图在磁盘上，群里只有一句话。 */
+      const artifacts = [];
+      for (const h of host) {
+        if (!h || h.ok === false) continue;
+        const direct = h.artifact_path ? String(h.artifact_path) : "";
+        if (direct) artifacts.push({ name: path.basename(direct), path: direct });
+        const wx = h.wechat;
+        if (wx && wx.ok !== false && wx.action === "card" && wx.path) {
+          const wp = String(wx.path);
+          if (!artifacts.some((a) => a.path === wp)) {
+            artifacts.push({ name: path.basename(wp), path: wp, kind: "wx_card" });
+          }
+        }
+      }
       if (result && result.ok === false) {
         return finish({
           ok: false,

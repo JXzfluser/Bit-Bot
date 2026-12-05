@@ -411,6 +411,9 @@ async function execHostProductTool(name, args, argsJson, state) {
         quiet: true,
         command: "wechat_mp|" + String(argsJson || "{}").slice(0, 400),
         stdout: JSON.stringify({ ok: true, wechat: wx }),
+        /* 也在顶层带一份：群回合（room_runtime）读的是 h.wechat，
+           只认 stdout 里那一份的话，图在群里就还是看不见。 */
+        wechat: wx,
         stderr: "",
       });
     }

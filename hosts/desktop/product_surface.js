@@ -5200,14 +5200,16 @@ function createProductSurface(repoRoot, opts = {}) {
           }
           if (verdict.pass && stageContract && stageContract.rules) {
             /* 并行分工：**没有上下游关系**（各写各的）⇒ 不做跨棒比对。
-               注意别在这里引用串行路径的 chain —— 这个分支里根本没有那个变量。 */
+               这个分支里没有串行路径的 chain：修订数就是 0。以前这里照抄了
+               串行那行，只有「单个成员 + 阶段契约」才会走到，一走到就抛
+               ReferenceError，整棒被记成 bot_reply_error（实测：@一个人出图，
+               回复是「chain is not defined」）。 */
             const upstreamTexts = [];
             const xs = roomOrchestrator.judgeCrossStage({
               upstream: upstreamTexts,
               text: String(verdict.artifact && verdict.artifact.ok ? verdict.artifact.content : (verdict.content || "")),
               rules: stageContract.rules,
-              /* 上游实际发生的修订数（批次 9）—— 复盘不许另起数字。 */
-              revisionCount: chain.filter((c) => c && c.revision).length,
+              revisionCount: 0,
             });
             if (!xs.pass) {
               verdict.pass = false;
@@ -5252,7 +5254,7 @@ function createProductSurface(repoRoot, opts = {}) {
             const pubs = roomOrchestrator.resolvePublishTargets(stageContract, {
               /* 不传 date：resolveDeliverablePath 自己用当天日期兜底
                  （judgeStage 那边也是这么做的 —— 保持一致，别在这儿另起一套日期口径）。 */
-              dataRoot: DATA_ROOT, roomTitle: room.title, botName: current.name,
+              dataRoot: DATA_ROOT, roomTitle: room.title, botName: res.name,
             });
             for (const pub of pubs) {
               const body = roomOrchestrator.extractPublishBody(res.delivered_content, pub);
@@ -5374,6 +5376,18 @@ function createProductSurface(repoRoot, opts = {}) {
         };
         if (taskSig) entry.task_sig = taskSig;
         if (body.truncated) entry.text_truncated = true;
+        /* 这一棒的产物随转录落库：图不是「群里说了一句」，而是真的挂在
+           这一条发言下。刷新、换端都还在（和 DM 的 artifacts[] 同一口径）。 */
+        if (Array.isArray(s.artifacts) && s.artifacts.length) {
+          entry.artifacts = s.artifacts
+            .filter((a) => a && a.path)
+            .slice(0, 8)
+            .map((a) => ({
+              name: String(a.name || String(a.path).split("/").slice(-1)[0]).slice(0, 120),
+              path: String(a.path),
+              ...(a.kind ? { kind: String(a.kind) } : {}),
+            }));
+        }
         if (!s.ok) {
           /* 人话优先（批次 6）：余额不足就说「去控制台充值」，不甩 llm_http_402。 */
           const why = clipRoomText(s.error_hint || s.error || "no_reply", ROOM_REASON_MAX);

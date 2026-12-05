@@ -7,7 +7,7 @@
 <link rel="icon" type="image/png" href="./build/icon.png"/>
 <link rel="stylesheet" href="./ui_chrome.css?v=20261205e"/>
 <link rel="stylesheet" href="./vendor/highlight-theme.css"/>
-  <link rel="stylesheet" href="./ui_components.css"/>
+  <link rel="stylesheet" href="./ui_components.css?v=202612051"/>
   <link rel="stylesheet" href="./fonts/fonts.css"/>
   <link rel="stylesheet" href="./ui_v16.css?v=20261202b1"/>
   <link rel="stylesheet" href="./ui_ref_shell.css?v=202612086"/>
@@ -4588,13 +4588,12 @@
         }
         const lab = document.createElement("div");
         lab.className = "media-label";
-        lab.textContent =
-          (label || "media") +
-          " · " +
-          String(filePath).split("/").slice(-1)[0] +
-          " · " +
-          (art.bytes || 0) +
-          "B";
+        /* 给人看的一行：这是什么、多大。文件名和字节数是给机器的，
+           正文里不再出现（要，就放进 title）。 */
+        const dims =
+          art.width && art.height ? art.width + "×" + art.height : "";
+        lab.textContent = (label || "media") + (dims ? " · " + dims : "");
+        lab.title = String(filePath).split("/").slice(-1)[0] + " · " + (art.bytes || 0) + "B";
         body.appendChild(lab);
         if (mime.startsWith("image/")) {
           const img = document.createElement("img");
@@ -4652,6 +4651,75 @@
             String(e && e.message ? e.message : e),
         );
       }
+    }
+
+    /**
+     * 一套图=一条消息。
+     *
+     * 以前一张图一张卡：四条「attachment」、四个文件名、四个字节数、四个
+     * 保存按钮——这就是「看着乱」的来源。同一轮的图属于同一件交付物，所以
+     * 只画一个组：一行中文说明（几套、几张、尺寸），下面是并排的图。
+     */
+    async function renderMediaGroup(items, label) {
+      const list = (Array.isArray(items) ? items : []).filter((x) => x && x.path);
+      if (!list.length) return;
+      if (list.length === 1) {
+        await renderDeliveryMedia(list[0].path, label || list[0].label || "media", list[0]);
+        return;
+      }
+      const loaded = [];
+      for (const it of list) {
+        try {
+          const art = await window.bitbot.readArtifact(it.path);
+          if (art && art.ok && art.data_url) loaded.push({ it, art });
+        } catch (_) { /* 单张读不出来就不画它，整组照常 */ }
+      }
+      if (!loaded.length) return;
+      const el = document.createElement("div");
+      el.className = "msg assistant media media-group";
+      el.innerHTML = '<div class="role">attachment</div><div class="body"></div>';
+      const body = el.querySelector(".body");
+      const first = loaded[0].art;
+      const size = first && first.width && first.height ? first.width + "×" + first.height : "";
+      const head = document.createElement("div");
+      head.className = "media-label";
+      head.textContent =
+        (label || "media") + " · 共 " + String(loaded.length) + " 张" + (size ? " · " + size : "");
+      body.appendChild(head);
+      const grid = document.createElement("div");
+      grid.className = "media-grid";
+      for (const { it, art } of loaded) {
+        const img = document.createElement("img");
+        img.className = "delivery-media";
+        img.alt = label || "Host media";
+        img.src = art.data_url;
+        img.style.cursor = "zoom-in";
+        img.title = String(it.path).split("/").slice(-1)[0];
+        img.addEventListener("click", () => openArtifactLightbox(art, label));
+        grid.appendChild(img);
+      }
+      body.appendChild(grid);
+      if (window.bitbot.saveArtifact) {
+        const row = document.createElement("div");
+        row.className = "fc-actions";
+        const save = document.createElement("button");
+        save.type = "button";
+        save.textContent = "保存全部";
+        save.addEventListener("click", async () => {
+          let ok = 0;
+          for (const { it } of loaded) {
+            try {
+              const r = await window.bitbot.saveArtifact(it.path);
+              if (r && r.ok) ok += 1;
+            } catch (_) { /* 单张取消不影响其它 */ }
+          }
+          save.textContent = ok ? "已保存 " + ok + " 张" : "未保存";
+        });
+        row.appendChild(save);
+        body.appendChild(row);
+      }
+      log.appendChild(el);
+      log.scrollTop = log.scrollHeight;
     }
 
     /** GP-92: fullscreen viewer for any readArtifact-supported file. */
@@ -6241,7 +6309,45 @@
       return head;
     }
     function roomArtifacts(body, artifacts) {
-      const list = Array.isArray(artifacts) ? artifacts.filter((a) => a && a.name) : [];
+      const all = Array.isArray(artifacts) ? artifacts.filter((a) => a && a.name) : [];
+      if (!all.length) return;
+      /* 图要看见图，不是看见文件名。贴图（wx_card）在群里以前只有一个 chip，
+         用户只能回私聊找 —— 那一棒等于没交给群。这里把图直接贴在这条发言下面。 */
+      const media = all.filter(
+        (a) => a.kind === "wx_card" || /\.(png|jpe?g|webp|gif)$/i.test(String(a.path || a.name || "")),
+      );
+      const list = all.filter((a) => media.indexOf(a) < 0);
+      if (media.length) {
+        const box = document.createElement("div");
+        box.className = "rr-arts-media";
+        const head = document.createElement("div");
+        head.className = "media-label";
+        head.textContent =
+          (media.every((a) => a.kind === "wx_card") ? "公众号贴图" : "图片") +
+          " · 共 " + String(media.length) + " 张";
+        box.appendChild(head);
+        const grid = document.createElement("div");
+        grid.className = "media-grid";
+        box.appendChild(grid);
+        body.appendChild(box);
+        (async () => {
+          for (const a of media.slice(0, 8)) {
+            try {
+              const art = await window.bitbot.readArtifact(a.path);
+              if (!art || !art.ok || !art.data_url) continue;
+              const img = document.createElement("img");
+              img.className = "delivery-media";
+              img.src = art.data_url;
+              img.alt = "公众号贴图";
+              img.style.cursor = "zoom-in";
+              img.title = String(a.name || "");
+              img.addEventListener("click", () => openArtifactLightbox(art, "公众号贴图"));
+              grid.appendChild(img);
+            } catch (_) { /* 单张读不出来就不画 */ }
+          }
+        })();
+        if (!list.length) return;
+      }
       if (!list.length) return;
       const label = document.createElement("div");
       label.className = "rr-arts-label";
@@ -9337,6 +9443,7 @@
            先问 Host 文件还在不在：不在就如实写一行「已不在本机」，不画一张
            点开是空的破卡。 */
         if (Array.isArray(m.artifacts) && m.artifacts.length) {
+          const pendingMedia = [];
           for (const a of m.artifacts) {
             const ap = String((a && a.path) || "");
             if (!ap) continue;
@@ -9356,14 +9463,27 @@
               continue;
             }
             const isMedia = /^(generate_image|structured_chart|generate_video|watch_frame|screenshot|voice_reply|voice_chat|wx_card)$/.test(kind);
+            if (isMedia) {
+              pendingMedia.push({ path: ap, kind, name: String((a && a.name) || "") });
+              continue;
+            }
             try {
-              if (isMedia) {
-                /* 第二个参数才是给用户看的标签（第一个参数决定不了它）。 */
-                const lbl = kind === "wx_card" ? "公众号贴图" : kind;
-                await renderDeliveryMedia(ap, lbl, { label: lbl, kind });
-              }
-              else await renderOpenArtifact(ap, kind);
+              await renderOpenArtifact(ap, kind);
             } catch (_) { /* 单个产物画不出来，不该把整段历史加载打断 */ }
+          }
+          if (pendingMedia.length) {
+            const allWx = pendingMedia.every((x) => x.kind === "wx_card");
+            try {
+              if (allWx && pendingMedia.length > 1) {
+                await renderMediaGroup(pendingMedia.map((x) => ({ path: x.path, label: "公众号贴图" })), "公众号贴图");
+              } else {
+                for (const x of pendingMedia) {
+                  /* 第二个参数才是给用户看的标签。 */
+                  const lbl = x.kind === "wx_card" ? "公众号贴图" : x.kind;
+                  await renderDeliveryMedia(x.path, lbl, { label: lbl, kind: x.kind });
+                }
+              }
+            } catch (_) { /* 一组画不出来，不该把整段历史加载打断 */ }
           }
         }
       }
@@ -11726,7 +11846,26 @@
               out = String(p.output || p.result || p.text || out).trim();
             } catch (_) { /* raw stdout */ }
             const one = out.split("\n").slice(0, 3).join(" ⏎ ").slice(0, 160);
-            const el = addMsg("assistant", wavegT("execDone") + " · " + h.kind + (one ? " → " + one : ""));
+            /* 一行说「做了什么」，不是说「调了哪个函数、参数长什么样」。
+               原始输出只在悬停和 Alt+D 里，正文不再出现 JSON。 */
+            const zh = (function () {
+              const cmd = String(h.command || h.tool || "");
+              if (h.kind === "mcp_call") {
+                if (cmd.indexOf("wechat_mp") >= 0) {
+                  if (cmd.indexOf("\"card\"") >= 0 || cmd.indexOf("card_kind") >= 0) return "出一张贴图";
+                  return "公众号后台";
+                }
+                if (cmd.indexOf("web_search") >= 0) return "搜了一下";
+                if (cmd.indexOf("web_fetch") >= 0) return "读了一页";
+                return "调用工具";
+              }
+              return {
+                shell: "跑命令", fs_list: "看文件", fs_read: "读文件", fs_write: "写文件",
+                webfetch: "读网页", computer_use: "操作电脑",
+              }[h.kind] || h.kind;
+            })();
+            const el = addMsg("assistant", wavegT("execDone") + " · " + zh);
+            if (one) el.title = one;
             el.classList.add("tool-run");
             visibleAssistant++;
           }
@@ -13978,7 +14117,13 @@
           postProcessWaveGResults(r, opts);
           // CHARTER Delivery: inline Host media (image/audio/video) in transcript.
           const mediaItems = collectHostMediaPaths(r.host_results);
+          /* 一套贴图是一件事：同轮多张 wx_card 合成一个组，别一张一个卡。 */
+          const wxItems = mediaItems.filter((it) => String((it && (it.kind || it.label)) || "").indexOf("wx_card") >= 0);
+          if (wxItems.length) {
+            await renderMediaGroup(wxItems.map((it) => ({ path: it.path, label: "公众号贴图" })), "公众号贴图");
+          }
           for (const item of mediaItems) {
+            if (wxItems.indexOf(item) >= 0) continue;
             await renderDeliveryMedia(item.path, item.label, item);
           }
           // CHARTER Delivery: inline Host HTML attachments (purchase receipt, …).

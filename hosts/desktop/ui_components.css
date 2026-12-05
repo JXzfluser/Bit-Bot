@@ -1817,6 +1817,24 @@
     cursor: zoom-in;
     box-shadow: 0 1px 3px rgba(0,0,0,0.08);
   }
+  /* 一套图一条消息：并排两张，尺寸一致，不各画各的。 */
+  .msg.media-group .media-grid,
+  .rr-arts-media .media-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    max-width: 620px;
+  }
+  .msg.media-group .media-grid img.delivery-media,
+  .rr-arts-media .media-grid img.delivery-media {
+    max-width: 100%;
+    max-height: 300px;
+    width: 100%;
+    object-fit: contain;
+    background: var(--surface);
+  }
+  .msg.media-group .fc-actions { margin-top: 8px; }
+  .rr-arts-media { margin-top: 10px; }
   /* GP-92: fullscreen artifact viewer */
   #gp92-lightbox img { max-width: 92vw; max-height: 82vh; object-fit: contain; background: var(--surface); border-radius: var(--radius-lg); box-shadow: 0 8px 32px rgba(0,0,0,0.2); }
   #gp92-lightbox video { max-width: 92vw; max-height: 82vh; background: #000; border-radius: var(--radius-lg); }
