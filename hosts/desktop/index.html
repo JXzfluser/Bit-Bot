@@ -2250,10 +2250,10 @@
        所以渲染层不再自己留一份实现，只委派 window.__bitbotTaskView.aggregate。
        dev 走 ../shared；打包后 hosts/shared 被整目录复制成 ./shared
        （electron-builder files 的 **/* 含子目录），和 client_core / untrusted_fence 同一套回退。 -->
-  <script src="../shared/task_view.js"></script>
+  <script src="../shared/task_view.js?v=20261205b"></script>
   <script>
     if (!window.__bitbotTaskView) {
-      document.write('<script src="./shared/task_view.js"><\/script>');
+      document.write('<script src="./shared/task_view.js?v=20261205b"><\/script>');
     }
     /* 打包后 app.asar 里没有这份目录时，这里会是 false —— 让门能看见，
        而不是等侧栏空白了才发现聚合没接上。 */
@@ -21145,6 +21145,8 @@
         cmdSteer: "插话",
         cmdReplan: "改向",
         cmdAnswerSend: "回答并继续",
+        cmdAnsweredState: "已答",
+    cmdAnsweredLine: "答复已记下，这一轮没出产物",
         cmdAnswerHint: "回答完就用它重跑同一件事",
         cmdAnswerPlaceholder: "写下你的答复",
         cmdSteered: "已插话。下一棒会看到。",
@@ -22969,6 +22971,8 @@
         cmdSteer: "插話",
         cmdReplan: "改向",
         cmdAnswerSend: "回答並繼續",
+        cmdAnsweredState: "已答",
+    cmdAnsweredLine: "答覆已記下，這一輪沒出產物",
         cmdAnswerHint: "回答完就用它重跑同一件事",
         cmdAnswerPlaceholder: "写下你的答复",
         cmdSteered: "已插話。下一棒會看到。",
@@ -24792,6 +24796,8 @@
         cmdSteer: "Steer",
         cmdReplan: "Replan",
         cmdAnswerSend: "Answer & continue",
+        cmdAnsweredState: "Answered",
+    cmdAnsweredLine: "Answer recorded, nothing produced this round",
         cmdAnswerHint: "It reruns the same task with your answer",
         cmdAnswerPlaceholder: "Type your answer",
         cmdSteered: "Steered. The next hop will see it.",
@@ -29479,7 +29485,7 @@
   <div id="cmd-toast" class="cmd-toast" role="status" aria-live="polite" hidden></div>
 
   <!-- B-8 团队指挥台：脚本已抽到 command_center.js（自包含 IIFE，经 window 通信）。 -->
-  <script src="./command_center.js?v=20261205d"></script>
+  <script src="./command_center.js?v=20261205g"></script>
   <script src="./ui_v16.js?v=202612062"></script>
 </body>
 </html>

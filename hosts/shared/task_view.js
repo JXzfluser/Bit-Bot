@@ -214,11 +214,47 @@ function aggregateCommandTasks(rooms, taskRecords) {
      放在建卡之后 ⇒ 有 task_sig 的卡**就地**被 Task 实体盖上状态,
      只有「转录真的滚出去了」的记录才补一张「仅记录」卡(这才是它的本意)。 */
   tasks = cmdMergeTaskRecords(tasks, taskRecords);
+  /* 答复判定只在这里做**一次**（2026-12-05）。
+     以前它在桌面渲染层（command_center 的 cmdSettleAnsweredNeeds），
+     Node/手机侧没有 ⇒ 同一份数据算出两份清单：桌面 0 件待你、task_view 7 件。
+     判据也简单：这一问之后，这个群里有人发过言 ⇒ 已经答过。
+     （Task 实体有了 answered 之后这条是兜底：处理「有转录、没记录」的老卡。） */
+  var userRowsByRoom = {};
+  for (var ur = 0; ur < rooms.length; ur++) {
+    var uro = rooms[ur] || {};
+    var utr = Array.isArray(uro.transcript) ? uro.transcript : [];
+    var arr = [];
+    for (var uj = 0; uj < utr.length; uj++) {
+      var urow = utr[uj] || {};
+      if (String(urow.kind || "") !== "user") continue;
+      var uat = Date.parse(String(urow.at || ""));
+      if (!isFinite(uat)) continue;
+      arr.push({ at: uat, text: String(urow.text || "") });
+    }
+    if (arr.length) userRowsByRoom[String(uro.id || "")] = arr;
+  }
   for (var t = 0; t < tasks.length; t++) {
     var x = tasks[t];
+    var st0 = String(x.state || "");
+    if ((st0 === "" || st0 === "waiting") && x.needs_you) {
+      var qAt = Date.parse(String((x.needs_you && x.needs_you.at) || ""));
+      var rows2 = userRowsByRoom[String(x.room_id || "")] || [];
+      var hit = null;
+      for (var ri3 = 0; ri3 < rows2.length; ri3++) {
+        if (isFinite(qAt) && rows2[ri3].at > qAt && (!hit || rows2[ri3].at < hit.at)) hit = rows2[ri3];
+      }
+      if (hit) {
+        x.state = "answered";
+        x.answered_at = new Date(hit.at).toISOString();
+        x.answer = String(hit.text || "").slice(0, 500);
+      }
+    }
     // Task 实体的状态**优先**于从转录推出来的 —— 它是显式写下的。
     var st = String(x.state || "");
-    if (st === "done" || st === "cancelled") x.bucket = "closed";
+    /* answered = 「当时答过了、但那一轮没收口」（历史遗留：state 从没被写回来）。
+       它属于已结案：不该再占「要你拍板」的位置，但也**不是** done（没有产物）。
+       卡片上另挂一个「已答未出产物」的标签，别让「已完」冒充「做成了」。 */
+    if (st === "done" || st === "cancelled" || st === "answered") x.bucket = "closed";
     else if (st === "waiting") x.bucket = "needs_you";
     else if (st === "running") x.bucket = "working";
     else if (x.needs_you) x.bucket = "needs_you";

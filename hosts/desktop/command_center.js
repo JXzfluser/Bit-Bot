@@ -402,6 +402,9 @@
         }
       }
       var who = cmdTaskWho(t);
+      /* answered = 「这一问当年答过、但没走完」。它进 closed 桶，但**不能**顶着
+         「已完」——那是「做成了」的意思。徽标改说「已答」，进度行说清没出产物。 */
+      var isAnswered = String(t.state || "") === "answered";
       /* 【批次 11 修 bug】line 原来先看 t.needs_you，没有就无条件写「在跑」。
          但 bucket=needs_you 有**两条来源**：state=waiting（显式等用户）或 needs_you 非空。
          前一种 needs_you 是 null ⇒ 卡片顶上贴着「需要你拍板」，下面却写着「在跑」——
@@ -418,7 +421,9 @@
           showLine = false;
         }
       } else if (t.bucket === "closed") {
-        line = cmdT("cmdClosed") + " " + t.returned + "/" + t.total;
+        line = isAnswered
+          ? cmdT("cmdAnsweredLine")
+          : cmdT("cmdClosed") + " " + t.returned + "/" + t.total;
       } else if (t.bucket === "waiting") {
         /* 状态徽标已经在标题行写着「等待」⇒ 卡片里再写一遍就是同一句话说两次，
            卡片白长一行、一屏少放半件事。状态只由徽标承担。 */
@@ -443,7 +448,7 @@
         '<div class="cmd-card-head">' +
         '<h4 class="cmd-card-title">' + cmdEsc(String(title).slice(0, 120)) + "</h4>" +
         '<span class="cmd-state" data-cmd-state="' + cmdEsc(t.bucket || "") + '">' +
-        cmdEsc(cmdBucketLabel(t.bucket)) + "</span>" +
+        cmdEsc(isAnswered ? cmdT("cmdAnsweredState") : cmdBucketLabel(t.bucket)) + "</span>" +
         /* 「打开群」放在标题行右端：跟状态徽标并排 ⇒ 不占额外行高，
            也不会把 meta 行挤到换行（meta 行本来要放群 · 成员 · 时间）。 */
         /* 等待卡已经有「回答并继续」这条主路径 ⇒ 不再并排一个「去回答」：
@@ -944,6 +949,7 @@
       list.innerHTML = html;
     }
 
+
     /** 刚答过：只读 CMD_STATE 里已被 cmdSettleAnsweredNeeds 标记的条目，
         不额外请求后端。显示「时间 · 问的是哪件事 · 用户答了什么」。 */
     function cmdRenderSettled() {
@@ -956,7 +962,8 @@
       var rows = [];
       for (var i = 0; i < tasks.length; i++) {
         var t = tasks[i] || {};
-        if (!t.user_answered_at) continue;
+        /* 聚合层的字段名（2026-12-05 收口）：answered_at / answer。旧的 user_* 保留兼容。 */
+        if (!t.user_answered_at && !t.answered_at) continue;
         /* 只显示当前群：指挥台顶部写的是这个团队，历史里混进别的群
            会让人以为那些决定也是在这个群做的。 */
         if (scopeId && String(t.room_id || "") !== scopeId) continue;
@@ -965,7 +972,11 @@
            这里统一取 needs_you.question，CSS 单行省略。 */
         var label = String((t.needs_you && t.needs_you.question) || t.question || t.task || "").trim()
           .replace(/\*\*/g, "");
-        rows.push({ at: String(t.user_answered_at), label: label, answer: String(t.user_answer || "") });
+        rows.push({
+          at: String(t.user_answered_at || t.answered_at),
+          label: label,
+          answer: String(t.user_answer || t.answer || ""),
+        });
       }
       rows.sort(function (a, b) { return Date.parse(b.at) - Date.parse(a.at); });
       if (!rows.length) {
@@ -993,51 +1004,6 @@
       list.innerHTML = html;
     }
 
-    /* 【2026-11-29 体验修】用户已经回答过的 confirm，不该继续挂在「等你拍板」。
-       判断只用真实转录：同一群里，confirm_request.at 之后有 user 行 ⇒ 这一问已经
-       被回答；没有 ⇒ 才仍然是待办。这样既不改 Task 实体，也不把历史卡抹掉
-       （卡会落到「等待」桶，仍然可审计）。 */
-    function cmdSettleAnsweredNeeds(rooms, tasks) {
-      /* 每个群保留**全部** user 行（at + text），因为一个群可能有多问：
-         第一问的答案不是「最后一句」，而是紧跟这一问之后的第一句。
-         原来只记 latest ⇒ 「封面副标 A」会把更早的「官方素材裁切」覆盖掉，
-         指挥台就会出现「答非所问」的历史。 */
-      var userRows = {};
-      var list = Array.isArray(rooms) ? rooms : [];
-      for (var i = 0; i < list.length; i++) {
-        var rm = list[i] || {};
-        var tr = Array.isArray(rm.transcript) ? rm.transcript : [];
-        for (var j = 0; j < tr.length; j++) {
-          var row = tr[j] || {};
-          if (row.kind !== "user") continue;
-          var at = Date.parse(String(row.at || ""));
-          if (!isFinite(at)) continue;
-          var rid = String(row.room_id || rm.id || "");
-          if (!userRows[rid]) userRows[rid] = [];
-          userRows[rid].push({ at: at, text: String(row.text || "") });
-        }
-      }
-      var out = Array.isArray(tasks) ? tasks : [];
-      for (var k = 0; k < out.length; k++) {
-        var t = out[k] || {};
-        if (t.bucket !== "needs_you" || !t.needs_you) continue;
-        var rid2 = String(t.room_id || "");
-        var qAt = Date.parse(String(t.needs_you.at || ""));
-        if (!isFinite(qAt) || !userRows[rid2] || !userRows[rid2].length) continue;
-        /* 找 qAt 之后**最早**的一条 user 行。 */
-        var hit = null;
-        for (var u = 0; u < userRows[rid2].length; u++) {
-          var ur = userRows[rid2][u];
-          if (ur.at > qAt && (!hit || ur.at < hit.at)) hit = ur;
-        }
-        if (!hit) continue;
-        t.bucket = "waiting";
-        t.user_answered_at = new Date(hit.at).toISOString();
-        t.user_answer = hit.text || "";
-      }
-      return out;
-    }
-
     async function cmdRefresh() {
       var api = window.bitbot && window.bitbot.rooms && window.bitbot.rooms.list;
       if (typeof api !== "function") {
@@ -1060,7 +1026,8 @@
             records = (tres && tres.tasks) || [];
           }
         } catch (_) { records = []; }
-        var allTasks = cmdSettleAnsweredNeeds(rooms, aggregateCommandTasks(rooms, records));
+        /* 答复判定已经收进 task_view.aggregate（唯一一份）；这里再判一次就是两份清单。 */
+        var allTasks = aggregateCommandTasks(rooms, records);
         CMD_STATE.note = "";
 
         /* 【批次 12】定作用域：**你当前所在的那个会话**。

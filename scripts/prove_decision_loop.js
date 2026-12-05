@@ -25,6 +25,7 @@ const os = require("os");
 const path = require("path");
 const { createProductSurface } = require("../hosts/desktop/product_surface");
 const { aggregate } = require("../hosts/shared/task_view");
+const { settleAnsweredWaits } = require("../hosts/desktop/task_settle");
 
 const SOURCE = path.join(__dirname, "..", "hosts", "desktop", "product_surface.js");
 
@@ -109,6 +110,43 @@ function run(factoryPath, label) {
 
   const needs = aggregate(surface.loadRooms().rooms, surface.listTasks()).filter((t) => t.bucket === "needs_you").length;
   check("C2 待拍板计数 1 → 0", needs === 0, `needs_you=${needs}`);
+
+  /* E. 历史遗留的 waiting：答过了就得结案，别再冒充「要你拍板」。
+     判据用**同一份纯函数**（task_settle.js），脚本和门禁不许各写一遍。 */
+  const staleTasks = [
+    { id: "r|old", room_id: "room-dl", state: "waiting", question: "旧问题", waiting_since: "2026-01-01T00:00:00.000Z" },
+    { id: "r|real", room_id: "room-dl", state: "waiting", question: "真问题", waiting_since: "2026-12-31T00:00:00.000Z" },
+  ];
+  const staleRooms = [{ id: "room-dl", title: "测试小组", transcript: [
+    { kind: "confirm_request", task_sig: "r|old", question: "旧问题", at: "2026-01-01T00:00:00.000Z" },
+    { kind: "user", text: "我答了", at: "2026-01-02T00:00:00.000Z" },
+  ] }];
+  const beforeE = aggregate(staleRooms, staleTasks);
+  const needBeforeE = beforeE.filter((t) => t.bucket === "needs_you").length;
+  /* 聚合本身已经会判「转录里答过」⇒ 现场只剩 1 条真问题；另一条已被标 answered。 */
+  check("E1 聚合就只留真问题（2 条里 1 条判为已答）", needBeforeE === 1, `needs_you=${needBeforeE}`);
+  const preCard = beforeE.find((t) => t.task_sig === "r|old") || {};
+  check("E1b 已答那条在聚合里就是 answered/closed", preCard.bucket === "closed" && preCard.state === "answered", `bucket=${preCard.bucket} state=${preCard.state}`);
+  const settled = settleAnsweredWaits(staleRooms, staleTasks, { now: "2026-12-05T00:00:00.000Z" });
+  check("E2 有答复的那条结案", (settled.settled || []).length === 1, `settled=${(settled.settled || []).length}`);
+  check("E3 没答复的那条保持 waiting", (settled.kept || []).length === 1, `kept=${(settled.kept || []).length}`);
+  const afterE = aggregate(staleRooms, settled.tasks);
+  const needE = afterE.filter((t) => t.bucket === "needs_you").length;
+  check("E4 结案后只剩真问题（2 → 1）", needE === 1, `needs_you=${needE}`);
+  const answeredCard = afterE.find((t) => t.task_sig === "r|old") || {};
+  check("E5 结案那条进 closed 桶，且状态是 answered", answeredCard.bucket === "closed" && answeredCard.state === "answered", `bucket=${answeredCard.bucket} state=${answeredCard.state}`);
+
+  /* F. 只有转录、**没有 Task 记录**的老卡：聚合必须自己判出「答过了」。
+     以前这条判定只在桌面渲染层，Node/手机侧没有 ⇒ 同一份数据两份清单
+     （实拍：桌面 0 件待你、task_view 7 件）。 */
+  const txOnly = aggregate(staleRooms, []);
+  const txCard = txOnly.find((t) => t.task_sig === "r|old") || {};
+  check("F1 无记录的旧卡也能判出已答", txCard.bucket === "closed", `bucket=${txCard.bucket}`);
+  const txNew = aggregate([{ id: "room-dl", title: "x", transcript: [
+    { kind: "confirm_request", task_sig: "r|new", question: "新问题", at: "2026-12-04T00:00:00.000Z" },
+  ] }], []);
+  const txNewCard = txNew.find((t) => t.task_sig === "r|new") || {};
+  check("F2 没人答的新卡仍然是 needs_you", txNewCard.bucket === "needs_you", `bucket=${txNewCard.bucket}`);
   return { pass, fail };
 }
 
