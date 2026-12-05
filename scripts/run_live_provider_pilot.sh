@@ -53,7 +53,7 @@ case "$PROVIDER" in
     DEFAULT_MODEL="moonshot-v1-8k"
     ;;
   *)
-    echo "不支持的 provider：$PROVIDER（支持 minimax / deepseek / qwen / moonshot）" >&2
+    echo "不支持的 provider：${PROVIDER}（支持 minimax / deepseek / qwen / moonshot）" >&2
     exit 2
     ;;
 esac
@@ -78,7 +78,7 @@ echo "  base     : ${!BASE_VAR}"
 echo "  model    : ${!MODEL_VAR}"
 # 间接展开取长度：${#!VAR} 不是合法 bash 语法 ⇒ 先落到普通变量再取长度。
 KEY_VALUE="${!KEY_VAR}"
-echo "  key 变量 : $KEY_VAR（长度 ${#KEY_VALUE}，不显示内容）"
+echo "  key 变量 : ${KEY_VAR}（长度 ${#KEY_VALUE}，不显示内容）"
 
 # ---- 预检 1：端点可达 + 认证 ----
 echo
@@ -88,7 +88,7 @@ HTTP=$(curl -s -o /tmp/live-pilot-models.json -w "%{http_code}" \
 case "$HTTP" in
   200) echo "  ✓ 认证通过（HTTP 200）" ;;
   401|403)
-    echo "  ✗ 认证失败（HTTP $HTTP）⇒ key 无效，或这个 key 不适用于这个端点。" >&2
+    echo "  ✗ 认证失败（HTTP ${HTTP}）⇒ key 无效，或这个 key 不适用于这个端点。" >&2
     echo "    注意：国内端 api.minimax.chat 与国际端 api.minimaxi.chat **密钥不通用**。" >&2
     exit 3 ;;
   402)
@@ -97,7 +97,7 @@ case "$HTTP" in
   000)
     echo "  ✗ 连不上 ${!BASE_VAR}（网络不通）⇒ 跑五棒只会白等。" >&2
     exit 3 ;;
-  *) echo "  ! 端点返回 HTTP $HTTP（不一定是致命问题，继续往下走）" ;;
+  *) echo "  ! 端点返回 HTTP ${HTTP}（不一定是致命问题，继续往下走）" ;;
 esac
 
 # ---- 预检 2：模型在不在 ----
@@ -138,7 +138,7 @@ case "$CHAT" in
   402) echo "  ✗ 账户余额不足（HTTP 402）" >&2; exit 3 ;;
   404) echo "  ✗ 模型不存在（HTTP 404）⇒ 换 BITBOT_LLM_*_MODEL 再试" >&2; exit 4 ;;
   429) echo "  ! 限流（HTTP 429）⇒ 等一会儿再跑" >&2; exit 3 ;;
-  *)   echo "  ✗ chat 失败（HTTP $CHAT）" >&2; head -c 300 /tmp/live-pilot-chat.json; exit 3 ;;
+  *)   echo "  ✗ chat 失败（HTTP ${CHAT}）" >&2; head -c 300 /tmp/live-pilot-chat.json; exit 3 ;;
 esac
 
 # ---- 真跑五棒 ----
@@ -170,7 +170,7 @@ echo "=== 结果 ==="
 if [ "$RC" -eq 0 ]; then
   echo "  ✓ 五棒全过（真 provider）"
 else
-  echo "  ✗ 演练红（exit=$RC）⇒ 看上面的 LIVE-01~05 断言与产物目录"
+  echo "  ✗ 演练红（exit=${RC}）⇒ 看上面的 LIVE-01~05 断言与产物目录"
 fi
 echo "  隔离数据根保留在：$(ls -dt /tmp/bitbot-e2e-creator-* 2>/dev/null | head -1)"
 exit $RC

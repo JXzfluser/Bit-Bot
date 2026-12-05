@@ -25,7 +25,7 @@ for name in $(ls "$REPO/data" 2>/dev/null); do
 done
 echo "  隔离根 = $PROBE/data"
 
-echo "== 跑一次真回合（cwd=$PROBE，BITBOT_DATA_ROOT=$PROBE/data） =="
+echo "== 跑一次真回合（cwd=${PROBE}，BITBOT_DATA_ROOT=$PROBE/data） =="
 cd "$PROBE" || exit 1
 BITBOT_DATA_ROOT="$PROBE/data" \
 BITBOT_KERNEL_BIN="$REPO/_build/native/debug/build/cmd/desktop_turn/desktop_turn.exe" \
@@ -45,4 +45,4 @@ if [ "$BEFORE_BOTS" != "$AFTER_BOTS" ] || [ "$AFTER_COUNT" -gt "$BEFORE_COUNT" ]
 else
   echo "结论：真 data/ 未变 ⇒ 隔离生效。"
 fi
-echo "（隔离根留在 $PROBE，人工确认后可删）"
+echo "（隔离根留在 ${PROBE}，人工确认后可删）"

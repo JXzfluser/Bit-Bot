@@ -402,7 +402,7 @@ g130_run() {
   else
     # 已知红 / 需要真环境：红要说出来，但不当成"没跑"（与 G-130 同一口径）。
     GATE_KNOWN_RED="$GATE_KNOWN_RED $gname"
-    echo "  ! 已知红：$gname（rc=$grc $gline；见 $glog）"
+    echo "  ! 已知红：${gname}（rc=$grc ${gline}；见 ${glog}）"
     grep -E '✗|FAIL ' "$glog" | head -4 | sed 's/^/      /'
   fi
 }
@@ -1299,7 +1299,24 @@ process.exit(0)})' <<<"$j" \
   && ok "G-17 GP-11：attach_files 展开 2 条 copy_to_box，dest=data/workspace/uploads/<basename>（非 /workspace）" || bad "G-17 per-path effects"
 j=$(turn_json "$(printf 'attach file %s' "$P1")")
 echo "$j" | field hostKinds | grep -q "^copy_to_box:ok" && ok "G-17 GP-11：单附件 → copy_to_box 真实复制 Host ok" || bad "G-17 single attach host ok"
-[ -f data/workspace/uploads/g17doc1.txt ] && grep -q '"binary_intact": true' data/box-copy/$(ls -t data/box-copy | head -1) && ok "G-17 GP-11：dest 落盘 + Host FFI 记录 sha256 一致/binary_intact" || bad "G-17 real copy artifact"
+# 以前这条锁死 cwd 相对路径 data/workspace/uploads/g17doc1.txt：影子根隔离后
+# Host 报的 dest 可能是绝对路径（真仓），文件其实落了、断言却看不到 —— 尺子
+# 量错地方。改为读最新那条 copy_to_box 记录自己的 dest 与 sha256，路径无关。
+node -e '
+const fs=require("fs"),path=require("path"),crypto=require("crypto");
+const dir="data/box-copy";
+const f=fs.readdirSync(dir).filter(n=>n.endsWith(".json"))
+  .map(n=>({n,at:fs.statSync(path.join(dir,n)).mtimeMs}))
+  .sort((a,b)=>b.at-a.at)[0];
+if(!f) process.exit(1);
+const j=JSON.parse(fs.readFileSync(path.join(dir,f.n),"utf8"));
+if(j.kind!=="copy_to_box") process.exit(1);
+if(j.binary_intact!==true) process.exit(1);
+if(!j.dest||!fs.existsSync(j.dest)) process.exit(1);
+const sha=crypto.createHash("sha256").update(fs.readFileSync(j.dest)).digest("hex");
+if(sha!==j.sha256_dest||sha!==j.sha256_src) process.exit(1);
+process.exit(0);
+' && ok "G-17 GP-11：dest 落盘 + Host FFI 记录 sha256 一致/binary_intact" || bad "G-17 real copy artifact"
 # 渲染层三处入口共用同一校验器 + 本地化拒绝
 node -e '
 const fs=require("fs");const h=fs.readFileSync("hosts/desktop/index.html","utf8");
@@ -2214,7 +2231,7 @@ for g41_id in M41-01 M41-02 M41-03 M41-04 M41-05 M41-06 M41-07; do
     M41-07) g41_lab="负向对照：塞回 workflows · → 本地化断言翻假（非恒真）" ;;
   esac
   if grep -q "\[$g41_id\]" /tmp/g41-probe.log 2>/dev/null; then
-    ok "G-41 GP-M41 $g41_id：$g41_lab"
+    ok "G-41 GP-M41 ${g41_id}：$g41_lab"
   else
     bad "G-41 GP-M41 $g41_id 锚点没跑绿：$g41_lab"
   fi
@@ -2297,7 +2314,7 @@ for g44_id in M44-01 M44-02 M44-03 M44-04 M44-05 M44-06 M44-07; do
     M44-07) g44_lab="负向对照：塞回 dead border-color → active 断言翻假（非恒真）" ;;
   esac
   if grep -q "\[$g44_id\]" /tmp/g44-probe.log 2>/dev/null; then
-    ok "G-44 GP-M44 $g44_id：$g44_lab"
+    ok "G-44 GP-M44 ${g44_id}：$g44_lab"
   else
     bad "G-44 GP-M44 $g44_id 锚点没跑绿：$g44_lab"
   fi
@@ -2407,7 +2424,7 @@ if [ "$HAVE_ELECTRON_UI" = "1" ]; then
     && [ "$g46_dev" = "$g46_dbg" ] && [ "$g46_vis" = "0" ]; then
     ok "G-46 命令通道 C-11：施工说明 $g46_hid/$g46_dbg 条按着、Alt+D 一开 $g46_dev/$g46_dbg 条现形、屏上带内部 id 的可见行 0（回执说人话）"
   else
-    bad "G-46 C-11 调试行没按住或内部 id 上了屏（token=${g46_c11:-子门没打印}；hidden=$g46_hid/$g46_dbg dev=$g46_dev vis=$g46_vis）"
+    bad "G-46 C-11 调试行没按住或内部 id 上了屏（token=${g46_c11:-子门没打印}；hidden=$g46_hid/$g46_dbg dev=$g46_dev vis=${g46_vis}）"
   fi
   echo "  · G-46 C-11 本轮改的是皮肤不是文案：ui_chrome.css 那条 7 类的 grid 选择器特异性压掉了"
   echo "    index.html 里 3 类的 .msg.debug-only{display:none}，Alt+D 没开时 Host 施工说明/effects 药丸全实名上路；"
@@ -4132,7 +4149,7 @@ if timeout 180 node scripts/prove_relay_box_registration.js > /tmp/g83-relay-box
   echo "  · G-83 一句话边界：这一刀让「桌面自己会读配置、会上线、会心跳」，**不等于跨网已经可用** —— SSE 仍不走隧道（R-A3-5b），"
   echo "    手机仍无手动填中转入口（R-A3-6a），真机/真公网仍是零（R-A3-6c）。"
   echo "  · G-83 本机全量矩阵复跑说明（诚实）：本机两跑在这条门上都是 12/0，但整本账不是绿的 ——"
-  echo "    第一跑死在 G-70 的 bash 3.2 + set -u（\$g70_sum， 的中文标点被当成变量名，已统一改成花括号形式）；"
+  echo "    第一跑死在 G-70 的 bash 3.2 + set -u（\${g70_sum}， 的中文标点被当成变量名，已统一改成花括号形式）；"
   echo "    第二跑 PASS=491 FAIL=27，27 条全落在宿主环境：safe-delete shim 累计 50 次删除后拦住 e2e 清理自建临时目录（21 条）、"
   echo "    沙箱拒绝读 prove_w3_device_trust.mjs（G-78）、Python 缺 PIL（G-64）、moon 内核打包失败（G-57）、"
   echo "    macOS pgrep 口径（G-46 尺子自证）、G-53 一条 DM 群上下文串味 —— 该条单独复跑 PASS=70 FAIL=0，坐实是并发污染而非产品红。**CI 才是权威**，见 report §8.72.8。"
@@ -5078,7 +5095,7 @@ for g140_id in SA-01 SA-02 SA-03 SA-04 SA-05 SA-06 SA-07 SA-08 SA-09 SA-10 \
   if grep -q "\[$g140_id\]" /tmp/g140-stage-contract.log 2>/dev/null; then
     ok "G-140 锚点：$g140_id"
   else
-    bad "G-140 锚点没跑绿：$g140_id（断言被删 / 被改成 SKIP / 编号从措辞里丢了）"
+    bad "G-140 锚点没跑绿：${g140_id}（断言被删 / 被改成 SKIP / 编号从措辞里丢了）"
   fi
 done
 # 计数钉：绿行条数 + FAIL=0 一起钉（删一条断言 ⇒ 立刻红）。
@@ -5344,11 +5361,11 @@ if timeout 180 node scripts/prove_approval_single_source.js > /tmp/g143-approval
 else
   bad "G-143 prove_approval_single_source（见 /tmp/g143-approval-source.log；$(grep '✗' /tmp/g143-approval-source.log | head -3 | tr '\n' ' ')）"
 fi
-for g143_id in 渲染 决定 状态 行形状; do
-  if grep -q "$g143_id" /tmp/g143-approval-source.log 2>/dev/null; then
-    ok "G-143 锚点：$g143_id"
+for g152_id in 渲染 决定 状态 行形状; do
+  if grep -q "$g152_id" /tmp/g143-approval-source.log 2>/dev/null; then
+    ok "G-143 锚点：$g152_id"
   else
-    bad "G-143 锚点缺失：$g143_id"
+    bad "G-143 锚点缺失：$g152_id"
   fi
 done
 
@@ -5362,7 +5379,7 @@ for g141_id in PC-01 PC-01b PC-01c PC-01d PC-02 PC-02b PC-03 PC-04 PC-05 \
   if grep -q "\[$g141_id\]" /tmp/g141-provider-catalog.log 2>/dev/null; then
     ok "G-141 锚点：$g141_id"
   else
-    bad "G-141 锚点没跑绿：$g141_id（断言被删 / 被改成 SKIP / 编号从措辞里丢了）"
+    bad "G-141 锚点没跑绿：${g141_id}（断言被删 / 被改成 SKIP / 编号从措辞里丢了）"
   fi
 done
 if [ "$(grep -c '^  ✓' /tmp/g141-provider-catalog.log)" -ge 20 ] \
@@ -5486,7 +5503,7 @@ if [ "$HAVE_ELECTRON_UI" = "1" ]; then
   # CN-05（KP-08 尾账 #64）：按「停止」之后，屏幕、台账、Host 回执各怎么说，钉 id 不钉散文。
   for g114_c in "CN-05a " "CN-05b " "CN-05c " "CN-05d " "CN-05-NC " "CN-05e①" "CN-05e②" "CN-05e③" "CN-05e④" "CN-05e⑤"; do
     if grep -c "✓ $g114_c" /tmp/g114-e2e.log | grep -qE '[1-9]'; then
-      ok "G-114 渲染锚点：$g114_c（$(grep -c "✓ $g114_c" /tmp/g114-e2e.log) 条）"
+      ok "G-114 渲染锚点：${g114_c}（$(grep -c "✓ $g114_c" /tmp/g114-e2e.log) 条）"
     else
       bad "G-114 渲染锚点没跑绿：$g114_c"
     fi
@@ -5776,7 +5793,7 @@ g119_old=$(grep -c 'broadcast("bitbot:sessions-changed"\|broadcast("bitbot:bots-
 if [ "$g119_s" -eq 11 ] && [ "$g119_b" -eq 4 ] && [ "$g119_old" -eq 0 ]; then
   ok "G-119 接线收口：会话 11 处 / Bot 4 处都走 broadcastSurface，整份重发的旧调用为 0"
 else
-  bad "G-119 接线没收口（会话 $g119_s/11、Bot $g119_b/4、旧口径残留 $g119_old，需求点名的 main.js:1111,1197,1214,1222,1227 就是这个）"
+  bad "G-119 接线没收口（会话 $g119_s/11、Bot $g119_b/4、旧口径残留 ${g119_old}，需求点名的 main.js:1111,1197,1214,1222,1227 就是这个）"
 fi
 if timeout 180 node scripts/prove_broadcast_diff.js > /tmp/g119-pure.log 2>&1; then
   ok "G-119 纯计算 prove_broadcast_diff（$(grep 'prove_broadcast_diff: PASS=' /tmp/g119-pure.log)）"
@@ -5842,7 +5859,7 @@ grep -q 'result\.echo_entry_id' hosts/desktop/main.js && g120_echo=是
 if [ "$g120_wired" = "是" ] && [ "$g120_scripts" -eq "$g120_core" ] && [ "$g120_ledger" = "是" ] && [ "$g120_echo" = "是" ]; then
   ok "G-120 接线：核心 $g120_core 份全上页面（含 transport.js）、渲染端 createLedger 起台账、Host 回包带 echo_entry_id —— 送达标记从此只由回执换来（CC-25/26 逐条判，真 app 端到端在 G-121）"
 else
-  bad "G-120 接线没收口（核心份数=$g120_core、渲染端 <script> 数=$g120_scripts、transport 上页面=$g120_wired、页面台账=$g120_ledger、Host 回显 echo=$g120_echo）"
+  bad "G-120 接线没收口（核心份数=${g120_core}、渲染端 <script> 数=${g120_scripts}、transport 上页面=${g120_wired}、页面台账=${g120_ledger}、Host 回显 echo=${g120_echo}）"
 fi
 # 判据只许有一份：渲染端再留一个 rev 锚点 / 一份缓存 / 一处「这条 diff 能不能就地应用」，
 # 迟早和核心漂移。这些标识符在 index.html 里出现即为红（CC-13 同口径，这里当第二把尺）。
@@ -6327,7 +6344,7 @@ if timeout 300 node scripts/prove_kp09_event_only_concurrency.mjs > /tmp/g124-kp
   g124_fail=$(printf '%s' "$g124_line" | sed -n 's/.*FAIL=\([0-9]*\).*/\1/p')
   g124_skip=$(printf '%s' "$g124_line" | sed -n 's/.*SKIP=\([0-9]*\).*/\1/p')
   if [ "$g124_fail" = "0" ] && [ "$g124_skip" = "0" ] && [ "${g124_pass:-0}" -ge 7 ]; then
-    ok "G-124 双实例 + 双进程交错全绿（$g124_line）"
+    ok "G-124 双实例 + 双进程交错全绿（${g124_line}）"
   else
     bad "G-124 锚点不足：要 FAIL=0 且 SKIP=0 且 PASS>=7，实测 $g124_line"
   fi
@@ -6371,7 +6388,7 @@ fi
 # 锚点钉 [$g125_id] 编号（契约写在尺头注释里）：尺的措辞可以改，编号和「这条真的绿过」不能消失。
 for g125_id in AC-01 AC-02 AC-03 AC-04 AC-05 AC-06 AC-07 AC-08; do
   if grep -q "\[$g125_id\]" /tmp/g125-probe.log 2>/dev/null; then
-    ok "G-125 GP-AC $g125_id：锚点跑到绿行"
+    ok "G-125 GP-AC ${g125_id}：锚点跑到绿行"
   else
     bad "G-125 GP-AC $g125_id 没跑出绿行（断言被删 / 被改成 SKIP / 编号从措辞里丢了）"
   fi
@@ -6397,7 +6414,7 @@ fi
 # 锚点钉 [FP-nn] 编号（契约写在尺头注释里）：判据表可以改措辞，编号和「这条真的绿过」不能消失。
 for g126_id in FP-01 FP-02 FP-03 FP-04 FP-05 FP-06 FP-07; do
   if grep -q "\[$g126_id\]" /tmp/g126-probe.log 2>/dev/null; then
-    ok "G-126 GP-FP $g126_id：锚点跑到绿行"
+    ok "G-126 GP-FP ${g126_id}：锚点跑到绿行"
   else
     bad "G-126 GP-FP $g126_id 没跑出绿行（断言被删 / 被改成 SKIP / 编号从措辞里丢了）"
   fi
@@ -6433,7 +6450,7 @@ for g139_id in MT-01 MT-02 MT-03 MT-04 MT-05 MT-06 MT-07 MT-08 MT-09 MT-10 MT-11
   if grep -q "\[$g139_id\]" /tmp/g139-mobile-task-client.log 2>/dev/null; then
     ok "G-139 锚点：$g139_id"
   else
-    bad "G-139 锚点没跑绿：$g139_id（断言被删 / 被改成 SKIP / 编号从措辞里丢了）"
+    bad "G-139 锚点没跑绿：${g139_id}（断言被删 / 被改成 SKIP / 编号从措辞里丢了）"
   fi
 done
 # 计数锚点：绿行条数 + FAIL=0 一起钉（删一条断言 ⇒ 立刻红）。
@@ -6472,7 +6489,7 @@ if [ "$HAVE_ELECTRON_UI" = "1" ]; then
   # 锚点只钉 ✓ 行里出现的 [SP-nn]：编号只加在 ok() 文案上，红行没有编号 —— 漏一条就是这条锚点红。
   for g127_id in SP-01 SP-02 SP-03 SP-04 SP-05; do
     if grep -q "\[$g127_id\]" /tmp/g127-spec.log 2>/dev/null; then
-      ok "G-127 GP-SP $g127_id：锚点跑到绿行"
+      ok "G-127 GP-SP ${g127_id}：锚点跑到绿行"
     else
       bad "G-127 GP-SP $g127_id 没跑出绿行（断言被删 / 被改成 SKIP / 编号从措辞里丢了）"
     fi
@@ -6505,7 +6522,7 @@ fi
 # 锚点只钉 ✓ 行里出现的 [EF-nn]：编号只加在 ok() 文案上，红行没有编号 —— 漏一条就是这条锚点红。
 for g128_id in EF-01 EF-02 EF-03 EF-04 EF-05; do
   if grep -q "\[$g128_id\]" /tmp/g128-exp.log 2>/dev/null; then
-    ok "G-128 GP-EF $g128_id：锚点跑到绿行"
+    ok "G-128 GP-EF ${g128_id}：锚点跑到绿行"
   else
     bad "G-128 GP-EF $g128_id 没跑出绿行（判据被删 / 被改成 SKIP / 编号从措辞里丢了）"
   fi
@@ -6541,7 +6558,7 @@ fi
 # 锚点只钉 ✓ 行里出现的 [KRL-nn]：编号只加在 ok() 文案上，红行没有编号 —— 漏一条就是这条锚点红。
 for g135_id in KRL-01 KRL-02 KRL-03 KRL-04 KRL-05 KRL-06 KRL-07; do
   if grep -q "\[$g135_id\]" /tmp/g135-known-red.log 2>/dev/null; then
-    ok "G-135 KRL $g135_id：锚点跑到绿行"
+    ok "G-135 KRL ${g135_id}：锚点跑到绿行"
   else
     bad "G-135 KRL $g135_id 没跑出绿行（断言被删 / 被改成 SKIP / 编号从措辞里丢了）"
   fi
@@ -6784,17 +6801,17 @@ g134_run() {
   case " $G134_KNOWN_RED " in
     *" $gname "*)
       GATE_KNOWN_RED="$GATE_KNOWN_RED $gname"
-      echo "  ! 已知红：$gname（rc=$grc $gline；见 $glog）—— 真实缺陷清单第 N 条，别用别的门全绿去抵消它"
+      echo "  ! 已知红：${gname}（rc=$grc ${gline}；见 ${glog}）—— 真实缺陷清单第 N 条，别用别的门全绿去抵消它"
       grep -E '✗|FAIL ' "$glog" | head -4 | sed 's/^/      /'
       return 0 ;;
   esac
   case " $G134_STALE " in
     *" $gname "*)
-      echo "  ! 门自身前置已漂移：$gname（rc=$grc；见 $glog）—— 门跑不起来，不算绿也不算产品红"
+      echo "  ! 门自身前置已漂移：${gname}（rc=${grc}；见 ${glog}）—— 门跑不起来，不算绿也不算产品红"
       grep -E 'Error|ENOENT|漂移|FAIL ' "$glog" | head -3 | sed 's/^/      /'
       return 0 ;;
   esac
-  bad "G-134 $gname 红（rc=$grc $gline；见 $glog）"
+  bad "G-134 $gname 红（rc=$grc ${gline}；见 ${glog}）"
   return 0
 }
 g134_run prove_host_approval_ui         bash scripts/prove_host_approval_ui.sh
@@ -6819,6 +6836,39 @@ if [ -n "$GATE_KNOWN_RED" ]; then
   echo "    这些是**真实缺陷**，不是环境问题 —— 不用「部件门禁全绿」去抵消它们。"
 fi
 fi
+
+echo "== G-152 设计契约同源门（§批次：DESIGN.md 是唯一数值源）=="
+# 2026-12-02 用户裁决「基准真源 = OpenMaus 现行落地」之后，最大的风险不是改错值，而是
+# **同一批数值散在四处各写一份**：DESIGN.md（契约）/ design.qa.yaml（插件锚点）/
+# docs/ux + docs/design（叙述）/ ui_v16.css（实现）。历史上 e2e 门手抄常量绿到 21/21
+# 却证明不了像谁（§8.179 同形）。这条门只做一件事：让「契约 / 锚点 / 真机读数 / 实现」
+# 必须同源，谁偷偷改一份就当场红；并把这些数字背后的债务（字面色 / 半档字号 / !important /
+# 无兜底悬空 var / 同名 token 多写者）钉成只降不升的棘轮。
+if node scripts/prove_design_contract.mjs > /tmp/g152-design-contract.log 2>&1; then
+  ok "G-152 DC 设计契约同源尺 exit 0（$(tail -1 /tmp/g152-design-contract.log)）"
+else
+  bad "G-152 DC 设计契约同源尺红（见 /tmp/g152-design-contract.log；$(tail -1 /tmp/g152-design-contract.log)）"
+fi
+# 锚点只钉 ✓ 行里出现的 [DC-nn]：编号只加在 ok() 文案上，红行没有编号 —— 漏一条就是这条锚点红。
+for g152_id in DC-01 DC-02 DC-03 DC-04 DC-05 DC-06 DC-07 DC-08; do
+  if grep -q "\[$g152_id\]" /tmp/g152-design-contract.log 2>/dev/null; then
+    ok "G-152 DC ${g152_id}：锚点跑到绿行"
+  else
+    bad "G-152 DC $g152_id 没跑出绿行（判据被删 / 被改成 SKIP / 编号从措辞里丢了）"
+  fi
+done
+if [ "$(grep -c '^  ✓' /tmp/g152-design-contract.log)" -ge 8 ] \
+   && grep -q "PASS=8 FAIL=0 SKIP=0" /tmp/g152-design-contract.log; then
+  ok "G-152 DC 计数钉：绿行 $(grep -c '^  ✓' /tmp/g152-design-contract.log) ≥ 8 且 PASS=8 FAIL=0 SKIP=0"
+else
+  bad "G-152 DC 计数钉红：绿行 $(grep -c '^  ✓' /tmp/g152-design-contract.log)、$(tail -1 /tmp/g152-design-contract.log)（期望 PASS=8 FAIL=0 SKIP=0）"
+fi
+echo "  · G-152 口径：DC-07 判的是**盘上冷启动真机读数**（scripts/v16_live_geometry_capture.mjs 落的"
+echo "    reference/v16-live-geometry.json + 同名 .png），不是 CSS 里写了什么 —— ui_v16.css 是覆盖层，同一元素"
+echo "    常有 2~3 个写者靠源码顺序决胜，拿 CSS 文本当契约等于拿说明书当尺子。"
+echo "    §8.187 重锚：capture 自己起一个隔离 user-data-dir 的新 Electron、点开一条真 DM 再量；"
+echo "    附着在用户现役窗口上量到的是脏屏（指挥台没退 + 草稿没清），那种证据 DC-07 直接判红。"
+echo "    重采一次：node scripts/v16_live_geometry_capture.mjs，然后跑本门。"
 
 # ---- 真 data/ 守卫：矩阵不许碰用户数据 ---------------------------------------
 # 这条不是「给门禁的门禁」，是**用户数据的保护栏**：矩阵跑完之后，

@@ -124,7 +124,7 @@ build_kernel() {
 # AC-T0-3：缺原生工具链时必须「失败并说明原因」，不能只吐一行 error，
 # 更不能继续往下产出半成品包。
 if ! build_kernel; then
-  echo "error: 内核编译失败（profile=$BUILD_PROFILE）—— 不产出半成品包。" >&2
+  echo "error: 内核编译失败（profile=${BUILD_PROFILE}）—— 不产出半成品包。" >&2
   case "$(uname -s)" in
     MINGW*|MSYS*|CYGWIN*)
       echo "  Windows 需要 MSVC 生成工具（cl.exe / link.exe）：" >&2
@@ -147,7 +147,7 @@ for cand in "$KERNEL_BIN_DIR/desktop_turn" "$KERNEL_BIN_DIR/desktop_turn.exe"; d
 done
 if [[ -z "$KERNEL_BIN" ]]; then
   echo "error: 内核编译没报错，但 $KERNEL_BIN_DIR 下没有 desktop_turn(.exe) —— 不产出半成品包。" >&2
-  echo "  先确认 profile：BITBOT_KERNEL_BUILD=$BUILD_PROFILE（另一档是 debug），" >&2
+  echo "  先确认 profile：BITBOT_KERNEL_BUILD=${BUILD_PROFILE}（另一档是 debug），" >&2
   echo "  再确认产物目录：ls _build/native/$BUILD_PROFILE/build/cmd/desktop_turn" >&2
   echo "  若目录整体不存在，说明 moon 没为 native 目标产出可执行件（工具链/版本问题），" >&2
   echo "  用 \`moon build --target native --info\` 看真实报错。" >&2
