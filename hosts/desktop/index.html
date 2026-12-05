@@ -18162,7 +18162,7 @@
         const row = document.createElement("div");
         row.className = "bf-ab-conn";
         const name = document.createElement("span");
-        name.textContent = c.name + " · " + (c.connected ? (c.live ? "已连接" : "已连接（干跑）") : "未连接");
+        name.textContent = c.name + " · " + (c.connected ? (c.live ? t("connOn") : t("connOn") + " (" + t("connDryRun") + ")") : t("connOff"));
         const go = document.createElement("button");
         go.type = "button";
         go.className = "bb-btn bb-btn-sm";
@@ -18944,10 +18944,8 @@
       status.className = "ca-gh-status";
       status.dataset.tone = conn && conn.connected ? (cfg.dry_run ? "" : "ok") : "bad";
       status.textContent = conn && conn.connected
-        ? (cfg.dry_run
-            ? "已保存凭证，当前干跑：接口只组请求不发出。"
-            : "已连接：写操作会真的调微信；群发仍需在对话里明确确认。")
-        : "未连接：填 AppID 与 AppSecret 后才能进草稿箱。";
+        ? (cfg.dry_run ? t("wxStatusDry") : t("wxStatusLive"))
+        : t("wxStatusOff");
       box.appendChild(status);
 
       const form = document.createElement("div");
@@ -18959,13 +18957,15 @@
       appid.spellcheck = false;
       appid.dataset.caKey = "appid";
       appid.value = cfg.appid || "";
-      appid.placeholder = "wx 开头的 18 位";
+      appid.placeholder = t("wxAppIdPlaceholder");
       const secret = document.createElement("input");
       secret.className = "bf-input";
       secret.type = "password";
       secret.autocomplete = "off";
       secret.dataset.caKey = "secret";
-      secret.placeholder = cfg.secret_set ? "已保存（" + cfg.secret_hint + "），留空不改" : "只回显后四位";
+      secret.placeholder = cfg.secret_set
+        ? t("wxSecretSaved", { hint: cfg.secret_hint })
+        : t("wxSecretPlaceholder");
       form.append(caWxField("AppID", appid, ""), caWxField("AppSecret", secret, ""));
       box.appendChild(form);
 
@@ -18983,7 +18983,7 @@
         lab.append(cb, sp);
         return lab;
       };
-      checks.append(mkCheck("dry_run", "只干跑"), mkCheck("group_confirm", "群发前必须我确认"));
+      checks.append(mkCheck("dry_run", t("wxDryOnly")), mkCheck("group_confirm", t("wxGroupConfirm")));
       box.appendChild(checks);
 
       const actions = document.createElement("div");
@@ -19124,7 +19124,7 @@
 
       const state = document.createElement("span");
       state.className = "ca-added";
-      state.textContent = conn && conn.connected ? (cfg.dry_run ? "干跑" : "已连接") : "未连接";
+      state.textContent = conn && conn.connected ? (cfg.dry_run ? t("connDryRun") : t("connOn")) : t("connOff");
       row.appendChild(state);
       outer.appendChild(row);
 
@@ -20814,6 +20814,23 @@
         roomMe: "我",
         v16ManageBots: "管理 Bot",
         v16NewRoom: "新建群组",
+        v16CollabArtifacts: "协作与产物",
+        connOn: "已连接",
+        connOff: "未连接",
+        connDryRun: "干跑",
+        v16LocalWorkspace: "本地工作区",
+        wxStatusDry: "已保存凭证，当前干跑：接口只组请求不发出。",
+        wxStatusLive: "已连接：写操作会真的调微信；群发仍需在对话里明确确认。",
+        wxStatusOff: "未连接：填 AppID 与 AppSecret 后才能进草稿箱。",
+        wxAppIdPlaceholder: "wx 开头的 18 位",
+        wxSecretPlaceholder: "只回显后四位",
+        wxSecretSaved: "已保存（{{hint}}），留空不改",
+        wxDryOnly: "只干跑",
+        wxGroupConfirm: "群发前必须我确认",
+        modelPickerTitle: "当前模型：{{name}}（点击切换）",
+        modelSwitchLabel: "切换模型，当前 {{name}}",
+        cmdDockPlaceholder: "给团队安排任务…",
+        cmdDockSend: "发送",
         roomWorking: "工作中…",
         roomReplyFailed: "回复失败",
         roomNoReason: "未返回原因",
@@ -22720,6 +22737,23 @@
         roomMe: "我",
         v16ManageBots: "管理 Bot",
         v16NewRoom: "新建群組",
+        v16CollabArtifacts: "協作與產物",
+        connOn: "已連線",
+        connOff: "未連線",
+        connDryRun: "乾跑",
+        v16LocalWorkspace: "本機工作區",
+        wxStatusDry: "已儲存憑證，目前乾跑：介面只組請求不發出。",
+        wxStatusLive: "已連線：寫入操作會真的呼叫微信；群發仍需在對話裡明確確認。",
+        wxStatusOff: "未連線：填 AppID 與 AppSecret 後才能進草稿匣。",
+        wxAppIdPlaceholder: "wx 開頭的 18 位",
+        wxSecretPlaceholder: "只回顯後四位",
+        wxSecretSaved: "已儲存（{{hint}}），留空不改",
+        wxDryOnly: "只乾跑",
+        wxGroupConfirm: "群發前必須我確認",
+        modelPickerTitle: "目前模型：{{name}}（點擊切換）",
+        modelSwitchLabel: "切換模型，目前 {{name}}",
+        cmdDockPlaceholder: "給團隊安排任務…",
+        cmdDockSend: "傳送",
         roomWorking: "工作中…",
         roomReplyFailed: "回覆失敗",
         roomNoReason: "未回報原因",
@@ -24622,6 +24656,23 @@
         roomMe: "Me",
         v16ManageBots: "Manage bots",
         v16NewRoom: "New group",
+        v16CollabArtifacts: "Collaboration & artifacts",
+        connOn: "Connected",
+        connOff: "Not connected",
+        connDryRun: "Dry run",
+        v16LocalWorkspace: "Local workspace",
+        wxStatusDry: "Credentials saved, dry run on: requests are assembled but never sent.",
+        wxStatusLive: "Connected: write actions really call WeChat; a broadcast still needs a clear confirmation in the chat.",
+        wxStatusOff: "Not connected: fill in AppID and AppSecret to reach drafts.",
+        wxAppIdPlaceholder: "18 chars starting with wx",
+        wxSecretPlaceholder: "Only the last four digits are shown",
+        wxSecretSaved: "Saved ({{hint}}), leave empty to keep it",
+        wxDryOnly: "Dry run only",
+        wxGroupConfirm: "Ask me before broadcasting",
+        modelPickerTitle: "Current model: {{name}} (click to switch)",
+        modelSwitchLabel: "Switch model, currently {{name}}",
+        cmdDockPlaceholder: "Give the team a task…",
+        cmdDockSend: "Send",
         roomWorking: "working…",
         roomReplyFailed: "reply failed",
         roomNoReason: "no reason returned",

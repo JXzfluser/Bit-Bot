@@ -9,6 +9,15 @@
  * No data is invented and no control loses its original listener: nodes are
  * moved, not cloned, so every `getElementById` and event binding stays valid.
  */
+/* 注入节点的文案：优先读三语词条，读不到才用中文兜底。
+   为什么不能只靠 wavegT()：ui_v16 先跑、词条表后到，typeof 判不到就写死中文，
+   之后 sweep 也改不回来（它只认 data-i18n，不认“已经写进去的中文”）。 */
+const tt = (key, zh) => {
+  try {
+    if (typeof window.wavegT === "function") return window.wavegT(key) || zh;
+  } catch (_) {}
+  return zh;
+};
 (function v16Surface() {
   if (!document.body.classList.contains("grok-ui")) return;
   if (document.getElementById("v16-topbar")) return;
@@ -255,8 +264,10 @@
   const roomBtn = document.createElement("button");
   roomBtn.type = "button";
   roomBtn.className = "v16-room-btn";
-  roomBtn.textContent = "协作与产物";
-  roomBtn.setAttribute("aria-label", "协作与产物");
+  roomBtn.textContent = tt("v16CollabArtifacts", "协作与产物");
+  roomBtn.setAttribute("aria-label", roomBtn.textContent);
+  roomBtn.setAttribute("data-i18n", "v16CollabArtifacts");
+  roomBtn.setAttribute("data-i18n-aria", "v16CollabArtifacts");
   roomBtn.hidden = true;
   roomBtn.addEventListener("click", () => {
     const real = $("fn-room");
@@ -268,7 +279,8 @@
   const shareBtn = document.createElement("button");
   shareBtn.type = "button";
   shareBtn.className = "v16-room-btn v16-share-btn";
-  shareBtn.textContent = typeof wavegT === "function" ? wavegT("roomShare") : "分享";
+  shareBtn.textContent = tt("roomShare", "分享");
+  shareBtn.setAttribute("data-i18n", "roomShare");
   shareBtn.hidden = true;
   shareBtn.addEventListener("click", () => {
     if (typeof window.__bbOpenRoomShare === "function") window.__bbOpenRoomShare();
@@ -292,8 +304,10 @@
   moreBtn.type = "button";
   moreBtn.id = "v16-more-btn";
   moreBtn.className = "v16-icbtn";
-  moreBtn.title = "更多";
-  moreBtn.setAttribute("aria-label", "更多");
+  moreBtn.title = tt("railMoreTitle", "更多");
+  moreBtn.setAttribute("aria-label", moreBtn.title);
+  moreBtn.setAttribute("data-i18n-title", "railMoreTitle");
+  moreBtn.setAttribute("data-i18n-aria", "railMoreTitle");
   moreBtn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg>';
   moreBtn.addEventListener("click", (ev) => {
     ev.stopPropagation();
@@ -349,7 +363,11 @@
     const f = document.createElement("div");
     f.id = "v16-settings-foot";
     f.className = "v16-settings-foot";
-    f.textContent = "v0.1.0 · 本地工作区";
+    f.textContent = "v0.1.0 · " + tt("v16LocalWorkspace", "本地工作区");
+    f.dataset.v16Foot = "1";
+    window.addEventListener("bitbot:lang", () => {
+      try { f.textContent = "v0.1.0 · " + tt("v16LocalWorkspace", "本地工作区"); } catch (_) {}
+    });
     settingsTabsEl.appendChild(f);
   }
   actions.appendChild(moreBtn);
@@ -384,10 +402,14 @@
     const real = document.querySelector('#app-rail .app-rail-item[data-app-domain="settings"]');
     if (real) real.click();
   });
+  monitorBtn.setAttribute("data-i18n-title", "gpComputer");
+  monitorBtn.setAttribute("data-i18n-aria", "gpComputer");
   actions.appendChild(monitorBtn);
   /* 聊天里设置走「更多」菜单；指挥台没有会话菜单，顶栏保留这一颗，否则设置
      在指挥台就没有可见入口。 */
   settingsBtn.id = "v16-settings-head";
+  settingsBtn.setAttribute("data-i18n-title", "settings");
+  settingsBtn.setAttribute("data-i18n-aria", "settings");
   actions.appendChild(settingsBtn);
   const syncSettingsEntry = () => { settingsBtn.hidden = !document.body.classList.contains("cmd-view"); };
   new MutationObserver(syncSettingsEntry).observe(document.body, { attributes: true, attributeFilter: ["class"] });
@@ -688,7 +710,10 @@
     document.body.classList.toggle("v16-view-rooms", view === "rooms");
     /* 侧栏底部这个动作跟着当前 tab 走：群组页写「新建 Bot」是错的。 */
     const nb = document.querySelector("#v16-listfoot .v16-newbot-label");
-    if (nb) nb.textContent = view === "rooms" ? "新建群" : "新建 Bot";
+    if (nb) {
+      nb.textContent = view === "rooms" ? tt("v16NewRoom", "新建群组") : tt("newBot", "新建 Bot");
+      nb.setAttribute("data-i18n", view === "rooms" ? "v16NewRoom" : "newBot");
+    }
     tabs.querySelectorAll("button[data-view]").forEach((b) => {
       b.classList.toggle("on", b.dataset.view === view);
     });
@@ -750,7 +775,7 @@
   foot.innerHTML = `
     <button type="button" class="v16-newbot">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-      <span class="v16-newbot-label">新建 Bot</span>
+      <span class="v16-newbot-label" data-i18n="newBot">新建 Bot</span>
     </button>`;
   const details = $("sb-bots-rooms");
   if (details && details.parentElement) details.insertAdjacentElement("afterend", foot);
@@ -793,8 +818,10 @@
     const syncModelName = () => {
       const name = ((label && label.textContent) || "").trim() || "默认";
       nameEl.textContent = name;
-      modelChip.title = "当前模型：" + name + "（点击切换）";
-      modelChip.setAttribute("aria-label", "切换模型，当前 " + name);
+      modelChip.title = tt("modelPickerTitle", "当前模型：" + name + "（点击切换）")
+        .split("{{name}}").join(name);
+      modelChip.setAttribute("aria-label",
+        tt("modelSwitchLabel", "切换模型，当前 {{name}}").split("{{name}}").join(name));
     };
     syncModelName();
     modelChip.setAttribute("aria-haspopup", "dialog");
@@ -1164,6 +1191,11 @@
      IIFE）。它关掉指挥台、设好 composerRoom 之后，这里必须再跑一次身份
      同步，否则 body 还停在对话视图，群 banner/群资料抽屉都 display:none。 */
   window.__v16SyncIdentity = syncIdentity;
+  /* 身份行是渲染时按当前语言拼好的字符串（角色 + · + 本机运行），
+     sweep 翻不了带变量的句子 ⇒ 切语言时重算一次。 */
+  window.addEventListener("bitbot:lang", () => {
+    try { syncIdentity(); } catch (_) {}
+  });
   if (botPill) new MutationObserver(syncIdentity).observe(botPill, { childList: true, subtree: true, characterData: true });
   if (botListEl) new MutationObserver(syncIdentity).observe(botListEl, { childList: true, subtree: false });
   if (roomListEl) new MutationObserver(syncIdentity).observe(roomListEl, { childList: true, subtree: false });
@@ -1787,8 +1819,8 @@
   dock.id = "cmd-dock";
   dock.innerHTML =
     '<div class="cmd-dock-card">' +
-    '<input id="cmd-dock-input" type="text" autocomplete="off" aria-label="给团队安排任务" placeholder="给团队安排任务…" />' +
-    '<button type="button" id="cmd-dock-send" aria-label="发送">' +
+    '<input id="cmd-dock-input" type="text" autocomplete="off" aria-label="给团队安排任务" placeholder="给团队安排任务…" data-i18n-ph="cmdDockPlaceholder" data-i18n-aria="cmdDockPlaceholder" />' +
+    '<button type="button" id="cmd-dock-send" aria-label="发送" data-i18n-aria="cmdDockSend">' +
     '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m6 11 6-6 6 6"/></svg>' +
     '</button></div>';
   document.body.appendChild(dock);
