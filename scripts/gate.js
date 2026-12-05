@@ -27,6 +27,7 @@ const GATES = {
   prove_provider_hints: "prove_provider_hints.js",
   prove_feed_ingest: "prove_feed_ingest.js",
   prove_prompt_materials: "prove_prompt_materials.js",
+  prove_acceptance_truth: "prove_acceptance_truth.js",
 };
 
 function main() {

@@ -2239,6 +2239,56 @@ function readDeliverableArtifact(contract, opts) {
 }
 
 /**
+ * 核对成员在汇报里的**自述数字**与交付物本身——这一层以前完全没有。
+ *
+ * 缘起（2026-12-05 真跑）：成员回「`work/post-6.md`，262 字节，读回一致」，
+ * 文件其实不存在同名另一版本；又有一轮「共 3 条」正文只列了 1 条。
+ * 旧验收只看「有没有文件 / 字够不够 / 有没有链接」⇒ 这类**数字对不上**全放过，
+ * 用户拿到的是一份「自证合格」的汇报。
+ *
+ * 判据（只判**可核对**的，不猜语义）：
+ *   · 字节数：汇报里只出现**一个**「N 字节」且与交付文件实际字节不同 ⇒ 红
+ *   · 条数：汇报声明「N 条」、交付物里结构上数得出 M 条（M>0）且 |N-M| ≥ 2 ⇒ 红
+ *   · 两处都对不上时，原因里写清楚「你说的」和「实际的」
+ */
+function verifyClaims(input) {
+  const o = input || {};
+  const text = String(o.text || "");
+  const content = String(o.content || "");
+  const artifact = o.artifact || null;
+
+  if (artifact && Number.isFinite(Number(artifact.bytes))) {
+    const nums = [];
+    const re = /(\d{2,7})\s*(?:字节|bytes?|B)(?![\w\d])/g;
+    let m;
+    while ((m = re.exec(text)) !== null) nums.push(Number(m[1]));
+    const uniq = Array.from(new Set(nums));
+    if (uniq.length === 1 && uniq[0] !== Number(artifact.bytes)) {
+      return {
+        pass: false, code: "claimed_size_mismatch",
+        reason: "汇报里说交付文件 " + uniq[0] + " 字节，实际 " + Number(artifact.bytes) +
+          " 字节（" + String(artifact.path || "") + "）—— 数字对不上，不算交付",
+      };
+    }
+  }
+
+  if (content.trim()) {
+    const declared = extractDeclaredItemCount(text);
+    if (declared != null) {
+      const actual = countDeliverableItems(content);
+      if (actual > 0 && Math.abs(declared - actual) >= 2) {
+        return {
+          pass: false, code: "claimed_items_mismatch",
+          reason: "汇报里说交了 " + declared + " 条，交付物里只数得出 " + actual +
+            " 条 —— 数量对不上（少交的那几条等于没交）",
+        };
+      }
+    }
+  }
+  return { pass: true, code: "ok", reason: "" };
+}
+
+/**
  * 验收一棒。
  * @param {object} input
  *   text      成员这一棒交上来的**汇报文本**
@@ -2297,6 +2347,9 @@ function judgeStage(input) {
     out.chars = art.chars;
     const verdict = checkContentRules(art.content, rules, "交付文件");
     if (!verdict.pass) { out.pass = false; out.code = verdict.code; out.reason = verdict.reason; out.items = verdict.items; return out; }
+    /* 文件在、字数够，但汇报里的数字可能与文件对不上（2026-12-05）。 */
+    const claims = verifyClaims({ text, content: art.content, artifact: art });
+    if (!claims.pass) { out.pass = false; out.code = claims.code; out.reason = claims.reason; return out; }
     out.reason = "通过（交付文件 " + art.chars + " 字）";
     return out;
   }
@@ -2331,6 +2384,8 @@ function judgeStage(input) {
   }
   const verdict = checkContentRules(text, rules, "交付内容");
   if (!verdict.pass) { out.pass = false; out.code = verdict.code; out.reason = verdict.reason; out.items = verdict.items; return out; }
+  const claimsText = verifyClaims({ text, content: text, artifact: null });
+  if (!claimsText.pass) { out.pass = false; out.code = claimsText.code; out.reason = claimsText.reason; return out; }
   out.content = text;
   out.reason = "通过（正文 " + text.length + " 字）";
   return out;
@@ -2541,6 +2596,7 @@ module.exports = {
   duplicateWorkRate,
   estimateTokens,
   judgeStage,
+  verifyClaims,
   pickStageContract,
   readDeliverableArtifact,
   resolveDeliverablePath,
