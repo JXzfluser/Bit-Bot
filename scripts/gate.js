@@ -44,6 +44,7 @@ const GATES = {
   prove_pairing_code: "prove_pairing_code.mjs",
   prove_mobile_approval_client: "prove_mobile_approval_client.js",
   prove_room_run_card: "prove_room_run_card.js",
+  prove_mobile_task_client: "prove_mobile_task_client.js",
 };
 
 function main() {

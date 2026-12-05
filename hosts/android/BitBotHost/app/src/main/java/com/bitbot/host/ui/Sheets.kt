@@ -91,12 +91,20 @@ fun MenuSheet(
    * 手机工作区：桌面上的 Bot / 群组 / 任务。默认空实现是为了不打爆既有调用点。
    */
   onWorkspace: (() -> Unit)? = null,
+  /**
+   * 指挥台：底部「指挥」页之外，菜单里也留一条 —— 手机上最常做的是
+   * 「它还在跑吗 / 停掉」，从菜单一步就到，不用先切页签再点一条任务。
+   */
+  onTaskCommand: (() -> Unit)? = null,
  ) {
   BitBotSheet(onDismiss = onDismiss) {
     SheetHeader(title = "Bit Bot", subtitle = if (paired) "已配对 · ${hostLabel ?: "桌面"}" else "还没配对桌面大脑", onClose = onDismiss)
     Spacer(Modifier.height(BitBotSpace.xs))
     if (onWorkspace != null) {
       SheetActionRow(title = "对话列表", detail = "桌面上的 Bot 和群组", onClick = onWorkspace)
+    }
+    if (onTaskCommand != null) {
+      SheetActionRow(title = "指挥任务", detail = "插话 / 改向 / 刹停 / 换人", onClick = onTaskCommand)
     }
     SheetActionRow(title = "凭证", detail = "配对地址与配对令牌", onClick = onCredentials)
     // 手机上也能**批**(B-6):之前手机只能看审批卡,点不动。

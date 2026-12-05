@@ -144,6 +144,21 @@ const SERVER_BUCKETS = Array.from(
 const objectKeysFrom = (src, braceAt) => {
   const keys = [];
   const lines = src.slice(braceAt).split("\n");
+  /* 对象**写在一行里**(`return { id: ..., name: ... };`)时，逐行扫永远看不到
+     depth===1 那一行 —— 这条老判据会把内层键整个漏掉，于是端上照实读过来的
+     字段反被判成「服务端根本不发」。先认这种一行写完的对象。 */
+  {
+    const one = lines[0] || "";
+    let bal = 0;
+    for (const ch of one) {
+      if (ch === "{") bal++;
+      else if (ch === "}") bal--;
+    }
+    if (/^\{\s*\S/.test(one) && bal === 0) {
+      for (const m of one.matchAll(/([A-Za-z_$][\w$]*)\s*:/g)) keys.push(m[1]);
+      return keys;
+    }
+  }
   let depth = 0;
   for (const line of lines) {
     // `key:` 与 `key,`(ES6 简写)都算一个键。
@@ -200,6 +215,13 @@ const itemFields = (() => {
   const nested = {};
   for (const key of itemStruct.top) nested[key] = nestedKeysOf(itemStruct.regions[key]);
   // needs_you 的内层对象不是就地写的(是先算好再挂上去)⇒ 单独抠。
+  /* member_refs 是**对象数组**(map 里 return {id,name})，就地写法抠不到内层键
+     ⇒ 和 needs_you 一样单独抠。抠的是服务端源码，不是端上抄的那份。 */
+  const mrAt = taskView.indexOf("member_refs: memberRefs.map");
+  if (mrAt >= 0) {
+    const b = taskView.indexOf("return {", mrAt);
+    if (b >= 0) nested["member_refs"] = objectKeysFrom(taskView, taskView.indexOf("{", b));
+  }
   const needsAt = taskView.indexOf("needs = t.needs_you");
   if (needsAt >= 0) {
     const b = taskView.indexOf("{", needsAt);

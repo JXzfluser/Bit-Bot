@@ -122,6 +122,9 @@ object TaskCommandStatus {
     "same_bot" to CONFLICT,
     "bot_not_in_room" to CONFLICT,
     "no_running_task" to CONFLICT,
+    // 服务端在「to_bot 这个名字对上不止一个人」时回这个码（409 兜底档），
+    // 端上先前没登记 ⇒ 界面只会说一句「失败」，说不出「你指的是哪一位」。
+    "ambiguous_bot" to CONFLICT,
   )
 
   /** 某个错误码对应的 HTTP 状态(没登记过的按 409 算 —— 那是服务端的兜底档)。 */
@@ -159,6 +162,8 @@ class TaskCommandClient(private val context: Context, private val hostUrl: Strin
     val title: String,
     val task: String,
     val members: List<String>,
+    /** 成员的名片（id + 显示名）：换人时得先说清「换成谁」。 */
+    val memberRefs: List<MemberRef>,
     val steps: List<Step>,
     val needsYou: NeedsYou?,
     val total: Int,
@@ -169,6 +174,12 @@ class TaskCommandClient(private val context: Context, private val hostUrl: Strin
     val updatedAt: String,
     /** 服务端算好的「哪些动作现在能点」—— 端上不自己猜。 */
     val can: Can,
+  )
+
+  /** 成员名片。服务端 `toTaskListItem` 的 `member_refs` 只有这两个字段。 */
+  data class MemberRef(
+    val id: String,
+    val name: String,
   )
 
   /** 谁干了什么(一批里的一步)。 */
@@ -463,6 +474,7 @@ internal fun parseTaskCommandTasks(rows: JSONArray?): List<TaskCommandClient.Tas
         title = row.optString("title"),
         task = row.optString("task"),
         members = readTaskCommandStrings(row.optJSONArray("members")),
+        memberRefs = readTaskCommandMemberRefs(row.optJSONArray("member_refs")),
         steps = steps,
         needsYou = needs,
         total = row.optInt("total", 0),
@@ -480,6 +492,16 @@ internal fun parseTaskCommandTasks(rows: JSONArray?): List<TaskCommandClient.Tas
           ),
       ),
     )
+  }
+  return out
+}
+
+internal fun readTaskCommandMemberRefs(rows: JSONArray?): List<TaskCommandClient.MemberRef> {
+  if (rows == null) return emptyList()
+  val out = ArrayList<TaskCommandClient.MemberRef>(rows.length())
+  for (i in 0 until rows.length()) {
+    val row = rows.optJSONObject(i) ?: continue
+    out.add(TaskCommandClient.MemberRef(id = row.optString("id"), name = row.optString("name")))
   }
   return out
 }

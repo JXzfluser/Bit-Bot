@@ -96,6 +96,8 @@ enum TaskCommandStatus {
         "same_bot": conflict,
         "bot_not_in_room": conflict,
         "no_running_task": conflict,
+        // 服务端在「to_bot 这个名字对上不止一个人」时回这个码（409 兜底档）。
+        "ambiguous_bot": conflict,
     ]
 
     /// 某个错误码对应的 HTTP 状态(没登记过的按 409 算 —— 那是服务端的兜底档)。
@@ -108,6 +110,12 @@ enum TaskCommandStatus {
 struct TaskCommandClient {
     let baseURL: URL
     let identity: DeviceIdentity
+
+    /// 成员名片。服务端 `toTaskListItem` 的 `member_refs` 只有这两个字段。
+    struct MemberRef {
+        let id: String
+        let name: String
+    }
 
     /// 谁干了什么(一批里的一步)。
     struct Step {
@@ -146,6 +154,8 @@ struct TaskCommandClient {
         let title: String
         let task: String
         let members: [String]
+        /// 成员名片（id + 显示名）：换人时得先说清「换成谁」。
+        let memberRefs: [MemberRef]
         let steps: [Step]
         let needsYou: NeedsYou?
         let total: Int
@@ -376,6 +386,9 @@ struct TaskCommandClient {
                 title: String(row["title"] ?? ""),
                 task: String(row["task"] ?? ""),
                 members: (row["members"] as? [String]) ?? [],
+                memberRefs: ((row["member_refs"] as? [[String: Any]]) ?? []).map {
+                    MemberRef(id: String($0["id"] ?? ""), name: String($0["name"] ?? ""))
+                },
                 steps: steps,
                 needsYou: needs,
                 total: (row["total"] as? Int) ?? 0,

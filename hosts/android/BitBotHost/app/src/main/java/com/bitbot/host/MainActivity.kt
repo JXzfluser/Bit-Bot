@@ -562,6 +562,7 @@ class MainActivity : ComponentActivity() {
         onPairing = { showMenu = false; showPairing = true },
         onClearChat = { showMenu = false; clearChat() },
         onWorkspace = { showMenu = false; tab = AppTab.Workspace },
+        onTaskCommand = { showMenu = false; tab = AppTab.Tasks; showTaskCommand = true },
         onDismiss = { showMenu = false },
       )
     }
