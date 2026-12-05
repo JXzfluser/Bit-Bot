@@ -5438,7 +5438,7 @@ for g111_a in "A 群槽位的小上下文原样读回" "B 群槽位超预算" "B
   if grep -q "✓ $g111_a" /tmp/g111-ctx.log; then
     ok "G111 锚点：$g111_a"
   else
-    bad "G111 锚点缺失：$g111_a（断言被删 / 文案改了都算漏锚）"
+    bad "G111 锚点缺失：${g111_a}（断言被删 / 文案改了都算漏锚）"
   fi
 done
 
@@ -5461,7 +5461,7 @@ for g112_a in "A 只有 index.html 变" "B 主进程 .js 变" "C 负向对照：
   if grep -q "✓ $g112_a" /tmp/g112-reload.log; then
     ok "G112 锚点：$g112_a"
   else
-    bad "G112 锚点缺失：$g112_a（断言被删 / 文案改了都算漏锚）"
+    bad "G112 锚点缺失：${g112_a}（断言被删 / 文案改了都算漏锚）"
   fi
 done
 
