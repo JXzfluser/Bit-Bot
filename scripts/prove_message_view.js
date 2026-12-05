@@ -174,15 +174,62 @@ function tags(node) {
   );
 }
 
-/* M11 http(s) 链接可点且带 noopener */
+/* M11 http(s) 链接可点，带 noopener，但不带 target（导航由 Host 拥有） */
 {
   const root = render("看 [这里](https://example.com/a?b=1)");
   const a = walk(root).find((n) => n.tagName === "A");
   check(
-    "M11 https 链接带 noopener noreferrer",
+    "M11 https 链接带 noopener，且不自开新窗",
     a && a.attrs.href === "https://example.com/a?b=1" && a.attrs.rel === "noopener noreferrer" &&
-      a.attrs.target === "_blank",
+      a.attrs.target === undefined,
     a ? JSON.stringify(a.attrs) : "no a",
+  );
+}
+
+/* M11b 裸链接也成锚点，结尾标点不吞 */
+{
+  const root = render("见 https://example.com/x，另外 (https://example.com/y).");
+  const as = walk(root).filter((n) => n.tagName === "A");
+  check(
+    "M11b 裸 http 链接自动成锚点",
+    as.length === 2 && as[0].attrs.href === "https://example.com/x" &&
+      as[1].attrs.href === "https://example.com/y",
+    JSON.stringify(as.map((n) => n.attrs.href)),
+  );
+}
+
+/* M11c 删除线与斜体 */
+{
+  const root = render("~~旧~~ *强调*");
+  check(
+    "M11c ~~删除线~~ 与 *斜体*",
+    tags(root).includes("DEL") && tags(root).includes("EM"),
+    JSON.stringify(tags(root)),
+  );
+}
+
+/* M11d 段落按行合并成 <p>，单换行变 <br>（聊天口径） */
+{
+  const root = render("第一行\n第二行\n\n新的一段");
+  const ps = walk(root).filter((n) => n.tagName === "P");
+  const brs = walk(root).filter((n) => n.tagName === "BR");
+  check(
+    "M11d 相邻行合成一段、空行分段",
+    ps.length === 2 && brs.length === 1 && texts(ps[0]).includes("第二行"),
+    JSON.stringify({ ps: ps.length, br: brs.length }),
+  );
+}
+
+/* M11e 代码块给 <pre><code class="language-x">，桌面高亮/复制按钮挂得上 */
+{
+  const root = render("```js\nconst a = 1;\n```");
+  const pre = walk(root).find((n) => n.tagName === "PRE");
+  const code = pre && pre.children.find((n) => n.tagName === "CODE");
+  check(
+    "M11e 围栏代码是 pre>code.language-x",
+    pre && pre.attrs["data-lang"] === "js" && code && code.className === "language-js" &&
+      texts(code).includes("const a = 1;"),
+    JSON.stringify({ pre: Boolean(pre), code: code && code.className }),
   );
 }
 
@@ -215,14 +262,19 @@ function tags(node) {
   const fs = require("fs");
   const mobile = fs.readFileSync(path.join(ROOT, "hosts/shared/mobile_console.js"), "utf8");
   const client = fs.readFileSync(path.join(ROOT, "hosts/shared/mobile_console_client.js"), "utf8");
+  const desktop = fs.readFileSync(path.join(ROOT, "hosts/desktop/index.html"), "utf8");
   check(
-    "M15 手机页内联共享渲染器且客户端不再自带解析",
+    "M15 手机内联共享渲染器、桌面引同一个文件、客户端不再自带解析",
     /message_view\.js/.test(mobile) && /MESSAGE_VIEW_JS/.test(mobile) &&
-      /BitBotMessageView/.test(client) && !/function inlineFmt/.test(client),
+      /BitBotMessageView/.test(client) && !/function inlineFmt/.test(client) &&
+      /message_view\.js/.test(desktop) &&
+      /BitBotMessageView/.test(desktop) && /\.renderInto\(/.test(desktop) &&
+      !/marked\.parse/.test(desktop),
     JSON.stringify({
       mobileReads: /message_view\.js/.test(mobile),
       clientDelegates: /BitBotMessageView/.test(client),
-      clientOwnParser: /function inlineFmt/.test(client),
+      desktopUses: /BitBotMessageView/.test(desktop) && /\.renderInto\(/.test(desktop),
+      desktopMarkedParse: /marked\.parse/.test(desktop),
     }),
   );
 }

@@ -2270,6 +2270,8 @@
        copies hosts/shared → ./shared (electron-builder "files"), so the loader
        falls back once and never double-loads. -->
   <script src="../shared/untrusted_fence.js"></script>
+  <!-- 一段回复一份渲染：与手机 /m 共用 hosts/shared/message_view.js（不拼 HTML，只建节点） -->
+  <script src="../shared/message_view.js"></script>
   <!-- Replica C1/C2: markdown rendering + XSS sanitizer (vendored, UMD globals) -->
   <script src="./vendor/marked.umd.js"></script>
   <script src="./vendor/dompurify.umd.js"></script>
@@ -4106,7 +4108,7 @@
       const bodyEl = el.querySelector(".body");
       // GP-93/Replica C1: untrusted (fenced external) content stays plain text +
       // linkify only (keeps the source-badge semantics); normal model replies get
-      // full markdown through marked + DOMPurify (XSS-safe, never raw innerHTML).
+      // full markdown through the shared message_view (nodes only, never raw innerHTML).
       if (el.classList.contains("has-untrusted")) {
         applyLinkBodyTo(bodyEl, fenceText);
       } else {
@@ -4139,61 +4141,23 @@
     }
 
     // Replica C1/C2: safe markdown rendering for model replies.
-    // GP-93 fail-closed 在 markdown 世界里怎么落地：
-    //   * 模型写的原始 HTML 一律当**文字**显示，不生成元素 —— 否则
-    //     `<img src=x onerror=…>` 会变成真节点（C6 引入 markdown 后这条契约被打破过）；
-    //   * markdown 图片语法同样降级成文字 —— 正文一旦真渲染 <img>，渲染进程就会去拉
-    //     远端资源，等于把用户 IP 交给模型随手写的一个 URL（像素追踪）；
-    //   * 非 http(s)/mailto 的链接目标（javascript: / data: / vbscript: …）保留成原文，
-    //     不生成锚点。
-    // 围栏代码和行内代码里的字符原样保留：那是给人看的源码，不能再被转义一次。
-    const MD_SAFE_SCHEME = /^(?:https?:|mailto:)/i;
-    function defangMarkdownSegment(seg) {
-      return seg
-        .replace(/<(?=[a-zA-Z\/!?])/g, "&lt;")
-        .replace(/!\[([^\]\n]*)\]\(([^)\n]*)\)/g, function (_m, alt, url) {
-          return "!\\[" + alt + "\\](" + url + ")";
-        })
-        .replace(
-          /\[([^\]\n]*)\]\(\s*([a-zA-Z][a-zA-Z0-9+.\-]*:[^)\n]*)\)/g,
-          function (m, label, url) {
-            return MD_SAFE_SCHEME.test(url) ? m : "\\[" + label + "\\](" + url + ")";
-          },
-        );
-    }
-    function defangMarkdown(raw) {
-      // 第 0/2/4… 段是正文，第 1/3/5… 段是代码（围栏或行内），代码段原样返回
-      const segs = String(raw == null ? "" : raw).split(
-        /(```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`\n]*`)/,
-      );
-      return segs
-        .map(function (seg, i) {
-          return i % 2 === 1 ? seg : defangMarkdownSegment(seg);
-        })
-        .join("");
-    }
+    // GP-93 fail-closed 怎么落地（2026-12-05 起与手机共用一份实现）：
+    //   * 渲染器 hosts/shared/message_view.js 全程 createElement / createTextNode，
+    //     模型写的原始 HTML 一律只是文字 —— 不存在「先 innerHTML 再 sanitize」的窗口；
+    //   * 图片语法降级成「说明：地址」，正文永远不生成 <img>（渲染进程不去拉远端）；
+    //   * 非 http(s)/mailto 的链接目标保留成原文，不生成锚点；
+    //   * 围栏/行内代码原样保留，不再被二次解析。
+    // 这里只做桌面专属的装饰：链接 class / 不自开新窗、代码块高亮与复制按钮。
     function renderMarkdownBody(container, text) {
       const raw = String(text == null ? "" : text);
-      let mdHtml;
-      try {
-        if (window.marked && typeof window.marked.parse === "function") {
-          mdHtml = window.marked.parse(defangMarkdown(raw), { gfm: true, breaks: true });
-        } else {
-          container.textContent = raw;
-          return;
-        }
-        if (window.DOMPurify && typeof window.DOMPurify.sanitize === "function") {
-          // 兜底：即便上面漏了某个写法，sanitize 后也不允许出现能发请求 / 能执行的面
-          mdHtml = window.DOMPurify.sanitize(mdHtml, {
-            ADD_ATTR: ["rel"],
-            FORBID_TAGS: ["img", "iframe", "object", "embed", "style", "link", "meta", "form"],
-          });
-        }
-        container.innerHTML = mdHtml;
-      } catch (_) {
+      const view = window.BitBotMessageView;
+      if (!view || typeof view.renderInto !== "function") {
+        /* 共享模块没加载：退化成纯文本，不假装渲染过 */
         container.textContent = raw;
         return;
       }
+      container.textContent = "";
+      view.renderInto(container, raw);
       // 复用产品链接政策：锚点只加 class / rel，**不加 target=_blank**
       //（GP-93 契约：导航由 Host 拥有，渲染进程不许自己开新窗）。
       container.querySelectorAll("a").forEach(function (a) {
@@ -4210,8 +4174,8 @@
       pre.classList.add("bb-codeblock");
       const m = (code.className || "").match(/language-([\w-]+)/);
       const lang = m ? m[1] : "";
-      // P1-1: syntax highlight (best-effort). Runs after DOMPurify already
-      // sanitized the markdown; hljs only wraps text in <span class="hljs-*">.
+      // P1-1: syntax highlight (best-effort). Runs after message_view built plain
+      // text nodes; hljs only wraps text in <span class="hljs-*">.
       if (window.hljs && typeof window.hljs.highlightElement === "function" && !code.dataset.highlighted) {
         try { window.hljs.highlightElement(code); } catch (_) { /* highlighting is non-critical */ }
       }
