@@ -4796,10 +4796,17 @@
           out.push("<li>" + mdInline(ul[1]) + "</li>");
           continue;
         }
-        const ol = /^\s*\d+[.)]\s+(.*)$/.exec(line);
+        const ol = /^\s*(\d+)[.)]\s+(.*)$/.exec(line);
         if (ol) {
-          if (list !== "ol") { flushList(); out.push("<ol>"); list = "ol"; }
-          out.push("<li>" + mdInline(ol[1]) + "</li>");
+          if (list !== "ol") {
+            flushList();
+            /* 原文写的是 1./2. 时，<ol> 自带序号会从 1 重数 ——
+               两段独立的 1. 会都显示成「1.」。把原序号传给 start。 */
+            const n = Number(ol[1]);
+            out.push(n > 1 ? '<ol start="' + n + '">' : "<ol>");
+            list = "ol";
+          }
+          out.push("<li>" + mdInline(ol[2]) + "</li>");
           continue;
         }
         flushList();
