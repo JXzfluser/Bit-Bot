@@ -171,6 +171,9 @@ jobs:
       - name: Product readiness ledger (user / partial / test-only / wired)
         run: node scripts/prove_readiness_ledger.mjs
 
+      - name: Gate ratchet (no new unrun proof scripts)
+        run: node scripts/prove_gate_ratchet.js
+
       # Best-effort only: Live Host / Chrome / display may be absent on ubuntu-latest.
       - name: Optional host_h4_smoke batch1
         continue-on-error: true

@@ -39,6 +39,7 @@ const GATES = {
   prove_cn_device_roster: "prove_cn_device_roster.js",
   prove_contract_layer: "prove_contract_layer.mjs",
   prove_readiness_ledger: "prove_readiness_ledger.mjs",
+  prove_gate_ratchet: "prove_gate_ratchet.js",
 };
 
 function main() {
