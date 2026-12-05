@@ -1645,6 +1645,115 @@ function createCnInboundServer(opts = {}) {
         return;
       }
 
+      /* ── 产物：手机看得见成稿（只读） ─────────────────────────────────
+       * Bot 在桌面说「已写到 …」，手机上此前是死句。这里给两条只读路：
+       *   GET /v1/artifacts          → 最近 40 份（id/标题/类型/时间/字数）
+       *   GET /v1/artifact?id=…      → 正文（上限 120k 字符）
+       * 安全口径：**不接受任意路径**。列表给的是数据面里的 artifact_id，
+       * 详情只按 id 在索引里找 —— 外面拿不到 「../」这种口子，
+       * 也读不到 data/artifacts 之外的东西。 */
+      if (p === "/v1/artifacts" || p === "/v1/artifact") {
+        if (req.method !== "GET" && req.method !== "HEAD") {
+          json(res, 405, { ok: false, error: "method_not_allowed", allow: "GET" });
+          return;
+        }
+        const auth = requireDeviceRead(req, res, raw);
+        if (!auth) return;
+        const artRoot = path.join(repoRoot, "data", "artifacts");
+        const readIndex = () => {
+          const out = [];
+          let dirs = [];
+          try {
+            dirs = fs.readdirSync(artRoot, { withFileTypes: true }).filter((d) => d.isDirectory());
+          } catch (_) {
+            return out;
+          }
+          for (const dir of dirs) {
+            let files = [];
+            try {
+              files = fs.readdirSync(path.join(artRoot, dir.name)).filter((f) => f.endsWith(".json"));
+            } catch (_) {
+              continue;
+            }
+            for (const f of files) {
+              if (!/^[A-Za-z0-9._-]+\.json$/.test(f)) continue;
+              try {
+                const doc = JSON.parse(fs.readFileSync(path.join(artRoot, dir.name, f), "utf8"));
+                const versions = Array.isArray(doc.versions) ? doc.versions : [];
+                const cur = versions[Number(doc.current_version || versions.length) - 1] || versions[versions.length - 1] || {};
+                const text = typeof cur.text === "string"
+                  ? cur.text
+                  : typeof cur.content === "string" ? cur.content : "";
+                out.push({
+                  id: String(doc.artifact_id || f.replace(/\.json$/, "")),
+                  title: String(doc.title || f.replace(/\.json$/, "")),
+                  type: String(doc.type || "text/markdown"),
+                  at: String(doc.updated_at || cur.at || doc.created_at || ""),
+                  owner: String(doc.owner_bot || ""),
+                  room_id: String(doc.room_id || ""),
+                  chars: text.length,
+                  text,
+                });
+              } catch (_) {
+                /* 单份坏文件不该让整页空掉 */
+              }
+            }
+          }
+          out.sort((a, b) => String(b.at).localeCompare(String(a.at)));
+          return out;
+        };
+        if (p === "/v1/artifacts") {
+          /* 群名：手机上「群 id」对人没用，能翻成名字就翻 */
+          let roomName = {};
+          try {
+            const roomsDoc = JSON.parse(
+              fs.readFileSync(path.join(repoRoot, "data", "desktop", "rooms.json"), "utf8"),
+            );
+            const list = Array.isArray(roomsDoc.rooms) ? roomsDoc.rooms : [];
+            roomName = Object.fromEntries(list.map((r) => [String(r.id || ""), String(r.title || "")]));
+          } catch (_) {
+            roomName = {};
+          }
+          const rows = readIndex().slice(0, 40).map((a) => ({
+            id: a.id, title: a.title, type: a.type, at: a.at, owner: a.owner, room_id: a.room_id, chars: a.chars,
+            room_title: roomName[a.room_id] || "",
+          }));
+          json(res, 200, { ok: true, count: rows.length, artifacts: rows });
+          return;
+        }
+        const wantId = String(urlObj.searchParams.get("id") || "").trim();
+        if (!wantId || !/^[A-Za-z0-9._-]{1,160}$/.test(wantId)) {
+          json(res, 400, { ok: false, error: "bad_artifact_id" });
+          return;
+        }
+        const row = readIndex().find((a) => a.id === wantId);
+        if (!row) {
+          json(res, 404, { ok: false, error: "artifact_not_found" });
+          return;
+        }
+        /* 产物正文前面那段 `--- artifact: report … ---` 是给机器看的头，
+           手机上读起来像一堆键值垃圾；展示前剥掉，原文不动。 */
+        let body = row.text;
+        if (body.startsWith("---")) {
+          const end = body.indexOf("\n---", 3);
+          if (end > 0) body = body.slice(end + 4).replace(/^\s*\n/, "");
+        }
+        const CAP = 120000;
+        const clipped = body.length > CAP;
+        json(res, 200, {
+          ok: true,
+          id: row.id,
+          title: row.title,
+          type: row.type,
+          at: row.at,
+          owner: row.owner,
+          chars: row.chars,
+          clipped,
+          text: clipped ? body.slice(0, CAP) + "\n\n…（正文过长，手机上只展开前 12 万字符）" : body,
+        });
+        return;
+      }
+
       // 读某个桌面群组的正文（只读）。手机工作区里能看见 5 个群，但此前
       // 点不动任何一条 —— 这里给群资料 + 转录，至少让「群」不是一排死行。
       // 群发言仍走桌面那套 orchestrate（要团队预算/扇出），手机这版不伪造发送。

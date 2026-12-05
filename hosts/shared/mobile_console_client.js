@@ -31,6 +31,11 @@
   var approvalSec = document.getElementById('approvalSec');
   var approvalList = document.getElementById('approvalList');
   var approvals = [];
+  var artifactSec = document.getElementById('artifactSec');
+  var artifactList = document.getElementById('artifactList');
+  var viewer = document.getElementById('viewer');
+  var viewerTitle = document.getElementById('viewerTitle');
+  var viewerBody = document.getElementById('viewerBody');
   var brandSub = document.querySelector('.brand small');
   var hostLabel = brandSub ? brandSub.textContent : 'Desktop';
 
@@ -369,6 +374,79 @@
     if (same) return fmtTime(at);
     return String(d.getMonth() + 1) + '-' + String(d.getDate());
   }
+  /* ── 产物：桌面交出来的成稿，手机能看正文 ─────────────────────────────
+     Bot 说「已写到 …md」在手机上以前是死句；现在抽屉顶部列出最近产物，
+     点开整屏看。只读，且服务端只按 artifact_id 索引，手机不传路径。 */
+  function artTypeLabel(t){
+    var v = String(t || '');
+    if (/markdown|md$/.test(v)) return 'Markdown';
+    if (/json/.test(v)) return 'JSON';
+    return v || '文本';
+  }
+  async function refreshArtifacts(){
+    if (!paired()){ artifactSec.hidden = true; return; }
+    var r;
+    try { r = await signedFetch('/v1/artifacts'); }
+    catch(_){ return; }
+    if (r.status !== 200 || !r.body || r.body.ok !== true){
+      artifactSec.hidden = true;
+      return;
+    }
+    var rows = Array.isArray(r.body.artifacts) ? r.body.artifacts : [];
+    /* 有的产物把「任务原话」整段当标题：列表里截一行，详情标题也截，
+       不然抽屉里一条占三屏。 */
+    function shortTitle(a){
+      var t = String(a.title || a.id || '').replace(/\s+/g, ' ').trim();
+      return t.length > 48 ? t.slice(0, 48) + '…' : t;
+    }
+    artifactSec.hidden = !rows.length;
+    artifactList.innerHTML = '';
+    var seen = {};
+    var shown = 0;
+    rows.forEach(function(a){
+      if (shown >= 6) return;
+      var key = (a.room_id || '') + '|' + shortTitle(a);
+      if (seen[key]) return;
+      seen[key] = 1;
+      shown++;
+      var row = el('div', 'srow');
+      row.setAttribute('role', 'button');
+      row.appendChild(el('div', 'sname', shortTitle(a)));
+      var bits = [];
+      if (a.room_title) bits.push(a.room_title);
+      bits.push(artTypeLabel(a.type));
+      if (a.chars) bits.push(a.chars + ' 字');
+      if (a.at) bits.push(fmtShort(a.at));
+      row.appendChild(el('div', 'smeta', bits.join(' · ')));
+      row.addEventListener('click', function(){ openArtifact(a.id, shortTitle(a)); });
+      artifactList.appendChild(row);
+    });
+    if (rows.length > shown){
+      artifactList.appendChild(el('div', 'sheet-hint', '还有 ' + (rows.length - shown) + ' 份在桌面上。'));
+    }
+  }
+  async function openArtifact(id, title){
+    if (!id) return;
+    viewer.hidden = false;
+    viewerTitle.textContent = title || '产物';
+    viewerBody.textContent = '读取中…';
+    var r;
+    try { r = await signedFetch('/v1/artifact?id=' + encodeURIComponent(id)); }
+    catch(e){
+      viewerBody.textContent = '读不到这份产物：' + (e && e.message ? e.message : '请求失败');
+      return;
+    }
+    if (r.status !== 200 || !r.body || r.body.ok !== true){
+      viewerBody.textContent = '读不到这份产物：' + ((r.body && (r.body.error || r.body.message)) || ('HTTP ' + r.status));
+      return;
+    }
+    viewerBody.innerHTML = '';
+    viewerBody.appendChild(el('div', 'body'));
+    renderRich(viewerBody.firstChild, r.body.text || '（这份产物没有正文）');
+    if (r.body.clipped) viewerBody.appendChild(el('div', 'sheet-hint', '正文过长，手机上只展开前 12 万字符。'));
+    viewerBody.scrollTop = 0;
+  }
+
   /* ── 待批准：手机回合是 limited 信任，出网/改状态会挂进桌面审批队列 ──
      这一条不是「装饰性通知」：不批，那一轮就停在那儿。所以手机至少要说清
      「有几条、是什么、批还是拒」，别让用户看着输入框转圈猜。 */
@@ -390,7 +468,9 @@
       network: '联网请求', http: '联网请求', web: '联网请求',
       write_file: '改文件', fs_write: '改文件', fs_delete: '删文件', file: '改文件',
       run_shell: '执行命令', shell: '执行命令', exec: '执行命令',
-      device: '设备操作', device_control: '设备操作', mcp: '调用工具'
+      device: '设备操作', device_control: '设备操作', mcp: '调用工具',
+      mail_send: '发邮件', mail: '发邮件', calendar: '日程', schedule: '定时任务',
+      publish: '发布', post: '发布', payment: '付款', purchase: '下单'
     };
     return map[String(k || '')] || String(k || '操作');
   }
@@ -446,6 +526,7 @@
     sessionList.innerHTML = '';
     sheetHint.textContent = '读取中…';
     refreshApprovals();
+    refreshArtifacts();
     if (!paired()){
       sheetHint.textContent = '用口令连接时读不到桌面会话；配对之后才能接着桌面的对话。';
       return;
@@ -659,6 +740,7 @@
   });
   document.getElementById('sessionsBtn').addEventListener('click', function(){ openSheet(); });
   document.getElementById('approveOpen').addEventListener('click', function(){ openSheet(); });
+  document.getElementById('viewerClose').addEventListener('click', function(){ viewer.hidden = true; });
   document.getElementById('sheetClose').addEventListener('click', function(){ sheet.hidden = true; });
   document.getElementById('newLocalBtn').addEventListener('click', backToLocal);
   function pairErr(text){
@@ -758,7 +840,7 @@
     }
     render();
     await checkHealth();
-    if (paired()) refreshApprovals();
+    if (paired()){ refreshApprovals(); refreshArtifacts(); }
     if (desk && desk.id && paired()){
       openSession(desk.id, desk.title).catch(function(){});
     }

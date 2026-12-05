@@ -228,3 +228,20 @@ JVM 单测合计 66 用例 0 失败；内核回归 `moon test ./cmd/desktop_turn
   `prove_mobile_console` M8/M9 改成断言「不再自带解析、先内联共享渲染器」。
 - 已经挂进 `scripts/gate.js`（连同 `prove_device_keys`、`prove_cn_device_roster`），
   以后这三道也能被 `node scripts/gate.js <name>` 点名跑。
+
+## 手机上看得见成稿（P1 第二步）
+
+- 桌面 Bot/群交出来的产物在 `data/artifacts/<room>/<artifact_id>.json`，里面有 `title`、
+  `type`、`versions[].text`。手机此前只能看对话文字，Bot 说「已写到 …md」等于死句。
+- 新增两条只读路（设备签名，`requireDeviceRead`）：
+  `GET /v1/artifacts` 给最近 40 份（标题/类型/字数/时间/群名），
+  `GET /v1/artifact?id=` 给正文（上限 12 万字符，超出标注已截断）。
+- 安全口径：**不接受路径**。列表给的是数据面里的 `artifact_id`
+  （`^[A-Za-z0-9._-]{1,160}$`），详情只按 id 在索引里找；
+  `../secrets` 这类直接 400 `bad_artifact_id`，找不到 404。手机读不到 `data/artifacts` 之外。
+- 展示口径：产物 JSON 顶上的 `--- artifact: report … ---` 是给机器的头，返回前剥掉（原文不动）；
+  列表标题按首行压成 48 字（有些产物把整段任务原话当标题），同一群里重名只留一条并标「还有 N 份」。
+- 页面：抽屉顶部「最近产物」，点开整屏一张卡（正文自己滚，不跟输入框抢位置），
+  正文用同一份 `message_view` 渲染。
+- 门禁：`prove_mobile_console` M20（列表/详情/查看器都在），
+  `prove_mobile_console_pairing` P14（签名读清单）、P15（按 id 读正文；坏 id 400、不存在 404）。

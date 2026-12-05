@@ -144,6 +144,16 @@ check("M16 手机接上桌面会话（读历史 + 发回原会话）",
   /id="sessionsBtn"/.test(html) &&
   /id="sessionList"/.test(html));
 
+/* M20 产物：桌面说「已写到 …」在手机上是死句。页面要能列最近的成稿、
+   点开整屏读正文（按 artifact_id，不传路径）。 */
+check("M20 手机能列产物并打开正文",
+  /\/v1\/artifacts/.test(client) &&
+  /\/v1\/artifact\?id=/.test(client) &&
+  /id="artifactSec"/.test(html) &&
+  /id="artifactList"/.test(html) &&
+  /id="viewer"/.test(html) &&
+  /id="viewerBody"/.test(html));
+
 /* M17 待批准不是装饰：手机回合是 limited 信任，出网/改状态会停在桌面审批队里。
    页面要能说清「几条、是什么」，并且真的能批（GET 清单 + POST decide）。 */
 check("M17 手机能看见并批掉桌面待批准",

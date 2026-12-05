@@ -107,6 +107,25 @@ function browserKey() {
       return { ok: true, kind: row.kind };
     },
   };
+  /* 产物：手机按 artifact_id 读成稿正文（不传路径）。 */
+  fs.mkdirSync(path.join(TMP, "data", "artifacts", "room-test"), { recursive: true });
+  fs.writeFileSync(
+    path.join(TMP, "data", "artifacts", "room-test", "report-room-test_1.json"),
+    JSON.stringify({
+      version: 1,
+      artifact_id: "report-room-test_1",
+      type: "text/markdown",
+      title: "手机看得到的成稿",
+      room_id: "room-test",
+      owner_bot: "room",
+      current_version: 1,
+      versions: [{ version: 1, at: "2026-12-05T10:00:00.000Z", text: "# 成稿\n\n- 第一条\n- 第二条" }],
+      created_at: "2026-12-05T10:00:00.000Z",
+      updated_at: "2026-12-05T10:00:00.000Z",
+    }),
+    "utf8",
+  );
+
   const server = createCnInboundServer({
     repoRoot: TMP,
     port: 0,
@@ -316,6 +335,28 @@ function browserKey() {
       "P11 手机本地会话不会凭空造出桌面会话",
       n1 === n0 && !deskSessions.list().sessions.some((x) => x.id === "remote-web-xyz"),
       "before=" + n0 + " after=" + n1 + " " + JSON.stringify(deskSessions.list().sessions.map((x) => x.id)),
+    );
+
+    // ---- P14 手机上能看到产物清单 -------------------------------------
+    const arts = await getSigned("/v1/artifacts");
+    check(
+      "P14 签名能读产物清单",
+      arts.status === 200 && arts.body.ok === true && arts.body.count === 1 &&
+        arts.body.artifacts[0].id === "report-room-test_1" &&
+        arts.body.artifacts[0].title === "手机看得到的成稿",
+      JSON.stringify(arts.body).slice(0, 240),
+    );
+
+    // ---- P15 按 id 读正文；坏 id / 不存在都要拒绝 ----------------------
+    const one = await getSigned("/v1/artifact?id=" + encodeURIComponent("report-room-test_1"));
+    const badId = await getSigned("/v1/artifact?id=" + encodeURIComponent("../secrets"));
+    const missing = await getSigned("/v1/artifact?id=nope-404");
+    check(
+      "P15 产物正文只按 id 读，坏 id 与不存在都拒",
+      one.status === 200 && one.body.ok === true && one.body.text.includes("# 成稿") &&
+        badId.status === 400 && badId.body.error === "bad_artifact_id" &&
+        missing.status === 404 && missing.body.error === "artifact_not_found",
+      JSON.stringify({ one: one.status, bad: badId.body, missing: missing.body }).slice(0, 260),
     );
 
     // ---- P12 手机能看见「谁在等批准」 ---------------------------------

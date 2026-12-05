@@ -339,6 +339,19 @@ textarea::placeholder{color:var(--faint)}
 .arow-act button.primary{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .arow-act button:disabled{opacity:.5}
 
+/* ── 产物查看：整屏一张卡，正文自己滚（手机上读长稿不跟输入框抢位置）── */
+.viewer{position:fixed;inset:0;z-index:28;background:var(--bg);display:flex;flex-direction:column}
+.viewer[hidden]{display:none}
+.viewer-card{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--surface)}
+.viewer-head{
+  display:flex;align-items:center;gap:10px;padding:10px 16px;
+  border-bottom:1px solid var(--line);background:var(--top-bg);flex:0 0 auto;
+}
+.viewer-head b{flex:1;min-width:0;font-size:14px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.viewer-head .ghost{flex:0 0 auto}
+.viewer-body{flex:1;min-height:0;overflow-y:auto;padding:14px 16px 28px;font-size:14px;line-height:1.68}
+.viewer-body pre{font-size:12px}
+
 /* ── 待批准：一条窄条贴在输入框上方，不抢正文 ───────────────────────── */
 .approve-bar{
   display:flex;align-items:center;gap:10px;margin:0 16px 8px;padding:9px 12px;
@@ -433,6 +446,10 @@ textarea::placeholder{color:var(--faint)}
       <b>桌面上的对话</b>
       <button class="ghost" id="sheetClose" type="button">关闭</button>
     </div>
+    <div class="sheet-sec" id="artifactSec" hidden>
+      <div class="sheet-sec-h">最近产物</div>
+      <div id="artifactList"></div>
+    </div>
     <div class="sheet-sec" id="approvalSec" hidden>
       <div class="sheet-sec-h">等你批准</div>
       <div id="approvalList"></div>
@@ -442,6 +459,16 @@ textarea::placeholder{color:var(--faint)}
       <button class="ghost" id="newLocalBtn" type="button">手机本地新对话</button>
       <span class="sheet-hint" id="sheetHint"></span>
     </div>
+  </div>
+</div>
+
+<div class="viewer" id="viewer" hidden>
+  <div class="viewer-card">
+    <div class="viewer-head">
+      <b id="viewerTitle">产物</b>
+      <button class="ghost" id="viewerClose" type="button">关闭</button>
+    </div>
+    <div class="viewer-body" id="viewerBody"></div>
   </div>
 </div>
 
