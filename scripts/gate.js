@@ -33,6 +33,9 @@ const GATES = {
   prove_wechat_feed: "prove_wechat_feed.js",
   prove_mobile_console: "prove_mobile_console.js",
   prove_mobile_console_pairing: "prove_mobile_console_pairing.js",
+  prove_message_view: "prove_message_view.js",
+  prove_device_keys: "prove_device_keys.js",
+  prove_cn_device_roster: "prove_cn_device_roster.js",
 };
 
 function main() {

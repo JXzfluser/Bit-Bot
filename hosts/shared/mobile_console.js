@@ -34,6 +34,12 @@ function escapeHtml(value) {
     .replace(/'/g, "&#39;");
 }
 
+function messageViewJs() {
+  /* 一段真 JS，直接读共享文件：不复制一份到模板里，避免又长出第二套。
+     桌面侧未来走 <script src="../shared/message_view.js">，同一份实现。 */
+  return fs.readFileSync(path.join(__dirname, "message_view.js"), "utf8");
+}
+
 function clientJs() {
   /* 客户端脚本单独放一个文件：它是一段真正的 JS，不必为了塞进模板字符串
      把每个 \s / \d 都写成 \\s / \\d（上一版就是这么把正则写坏的：
@@ -59,6 +65,7 @@ function prettyHost(raw) {
 function renderMobileConsole(opts) {
   const o = opts || {};
   const hostName = escapeHtml(prettyHost(o.hostName));
+  const MESSAGE_VIEW_JS = messageViewJs();
   const CLIENT_JS = clientJs();
   return `<!doctype html>
 <html lang="zh-CN">
@@ -195,6 +202,7 @@ button,input,textarea{font:inherit;color:inherit}
 }
 /* Bot 正文里的 Markdown：和 PC 一样按标题/列表/代码块排，不把 # 和 ** 原样吐给用户 */
 .md-h1{font-size:17px;font-weight:650;letter-spacing:-.01em;margin:2px 0 7px}
+.md-h4,.md-h5,.md-h6{font-size:14px;font-weight:650;margin:2px 0 6px;color:var(--ink-2)}
 .md-h2{font-size:16px;font-weight:650;letter-spacing:-.01em;margin:6px 0 6px}
 .md-h3{font-size:15px;font-weight:600;margin:6px 0 4px}
 .md-p{margin:0 0 6px}
@@ -456,6 +464,9 @@ textarea::placeholder{color:var(--faint)}
   </div>
 </div>
 
+<script>
+${MESSAGE_VIEW_JS}
+</script>
 <script>
 ${CLIENT_JS}
 </script>

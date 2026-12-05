@@ -178,86 +178,17 @@
     if (text != null) n.textContent = text;
     return n;
   }
-  /* Bot 正文按 Markdown 排：标题、粗体、行内代码、列表、引用、代码块。
-     先按纯文本建节点（textContent），不拼 HTML 字符串 ⇒ 不会把模型输出当标签执行。 */
-  function inlineFmt(parent, text){
-    var parts = String(text == null ? '' : text).split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
-    parts.forEach(function(p){
-      if (!p) return;
-      if (p.slice(0, 2) === '**' && p.slice(-2) === '**' && p.length > 4){
-        var b = document.createElement('strong'); b.textContent = p.slice(2, -2); parent.appendChild(b);
-      } else if (p.charAt(0) === '`' && p.slice(-1) === '`' && p.length > 2){
-        var c = document.createElement('code'); c.textContent = p.slice(1, -1); parent.appendChild(c);
-      } else {
-        parent.appendChild(document.createTextNode(p));
-      }
-    });
-  }
+  /* Bot 正文的 Markdown 不再在这里实现：共用 hosts/shared/message_view.js。
+     那一份只用 createElement/createTextNode 建节点（不拼 HTML 字符串），
+     桌面与手机以后要改排版就改那一份，避免再出现「一边修了另一边没修」。 */
   function renderRich(container, text){
-    var lines = String(text == null ? '' : text).split(/\r?\n/);
-    var list = null, listTag = '', inCode = false, codeBuf = [];
-    function flushList(){ if (list){ container.appendChild(list); list = null; listTag = ''; } }
-    for (var i = 0; i < lines.length; i++){
-      var line = lines[i];
-      if (/^\s*```/.test(line)){
-        if (inCode){
-          var pre = document.createElement('pre'); pre.textContent = codeBuf.join('\n');
-          container.appendChild(pre); inCode = false; codeBuf = [];
-        } else { flushList(); inCode = true; }
-        continue;
-      }
-      if (inCode){ codeBuf.push(line); continue; }
-      if (!line.trim()){ flushList(); continue; }
-      var h = line.match(/^(#{1,3})\s+(.*)$/);
-      if (h){
-        flushList();
-        var hd = document.createElement('div'); hd.className = 'md-h md-h' + h[1].length;
-        inlineFmt(hd, h[2]); container.appendChild(hd); continue;
-      }
-      if (/^(-{3,}|\*{3,})$/.test(line.trim())){
-        flushList(); var hr = document.createElement('div'); hr.className = 'md-hr'; container.appendChild(hr); continue;
-      }
-      if (/^>\s?/.test(line)){
-        flushList(); var q = document.createElement('div'); q.className = 'md-q';
-        inlineFmt(q, line.replace(/^>\s?/, '')); container.appendChild(q); continue;
-      }
-      /* 表格：本行有 | 且下一行是 |---| 分隔 ⇒ 收表头 + 数据行，横向可滚 */
-      if (line.indexOf('|') >= 0 && i + 1 < lines.length && /^\s*\|?\s*:?-{2,}/.test(lines[i + 1])){
-        flushList();
-        var wrap = document.createElement('div'); wrap.className = 'md-tablewrap';
-        var table = document.createElement('table'); table.className = 'md-table';
-        var cells = line.replace(/^\s*\||\|\s*$/g, '').split('|');
-        var thead = document.createElement('thead'); var trh = document.createElement('tr');
-        cells.forEach(function(cell){
-          var th = document.createElement('th'); inlineFmt(th, cell.trim()); trh.appendChild(th);
-        });
-        thead.appendChild(trh); table.appendChild(thead);
-        var tbody = document.createElement('tbody');
-        var j = i + 2;
-        while (j < lines.length && lines[j].indexOf('|') >= 0 && lines[j].trim()){
-          var row = lines[j].replace(/^\s*\||\|\s*$/g, '').split('|');
-          var tr = document.createElement('tr');
-          row.forEach(function(cell){
-            var td = document.createElement('td'); inlineFmt(td, cell.trim()); tr.appendChild(td);
-          });
-          tbody.appendChild(tr); j++;
-        }
-        table.appendChild(tbody); wrap.appendChild(table); container.appendChild(wrap);
-        i = j - 1; continue;
-      }
-      var ul = line.match(/^\s*[-*·]\s+(.*)$/);
-      var ol = line.match(/^\s*(\d+)[.)、]\s+(.*)$/);
-      if (ul || ol){
-        var tag = ul ? 'ul' : 'ol';
-        if (!list || listTag !== tag){ flushList(); list = document.createElement(tag); list.className = 'md-list'; listTag = tag; }
-        var li = document.createElement('li'); inlineFmt(li, ul ? ul[1] : ol[2]); list.appendChild(li); continue;
-      }
-      flushList();
-      var pe = document.createElement('div'); pe.className = 'md-p';
-      inlineFmt(pe, line); container.appendChild(pe);
+    var mv = window.BitBotMessageView;
+    if (mv && typeof mv.renderInto === 'function'){
+      mv.renderInto(container, text);
+      return;
     }
-    flushList();
-    if (inCode && codeBuf.length){ var pre2 = document.createElement('pre'); pre2.textContent = codeBuf.join('\n'); container.appendChild(pre2); }
+    /* 共享模块没加载（缓存了旧页面 / 模板缺段）：退化成纯文本，不假装渲染过 */
+    container.textContent = String(text == null ? '' : text);
   }
 
   /* 消息结构与 PC 对齐：

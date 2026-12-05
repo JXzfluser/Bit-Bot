@@ -207,3 +207,24 @@ JVM 单测合计 66 用例 0 失败；内核回归 `moon test ./cmd/desktop_turn
   配对成功、每次发完回合、打开抽屉、每 20 秒（页面可见时）各刷一次。
 - 门禁：`prove_mobile_console` M17（页面有窄条/抽屉区/两个动作）；`prove_mobile_console_pairing`
   P12（签名读清单，`count=1`、kind/command 对得上）、P13（`allow_once` 后队列清零）。
+
+## 一段回复只有一份渲染（P1 第一步）
+
+- 新增 `hosts/shared/message_view.js`：把「一段模型输出 → DOM」收成唯一实现。
+  手机页由 `mobile_console.js` 在客户端脚本之前内联同一份文件；
+  桌面侧下一次动渲染时再切过来（`renderMarkdownBody` 现在仍是 marked + DOMPurify，
+  不动它，避免一次翻掉已经验收过的桌面排版）。
+- 安全口径比「marked + sanitizer」更窄：全程 `createElement` / `createTextNode`，
+  **不拼 HTML 字符串**，所以模型输出里的 `<script>`、`<img onerror>` 永远只是文本；
+  链接只认 `http(s)`（`javascript:`、`data:`、相对路径退化成文字），外链带
+  `rel="noopener noreferrer"`；图片语法不生成 `<img>`（否则渲染进程会去拉远端），
+  留成「说明：地址」。
+- 顺手补上手机原先没有的：四级到六级标题、嵌套列表（子列表挂在父 `<li>` 里）、
+  无序/有序混排各起列表、代码块语言标记、可点外链。
+- 门禁 `prove_message_view`（15 项，Node 里用最小 DOM 假件跑，不需要浏览器）：
+  HTML 只成文本、不出现 innerHTML/eval、标题档位、代码块原样、表格、嵌套列表、
+  列表类型切换、引用/分隔线、粗体/行内代码、https 链接属性、非 http 链接退化、
+  图片降级、未闭合代码块收尾、手机页确实内联同一份。
+  `prove_mobile_console` M8/M9 改成断言「不再自带解析、先内联共享渲染器」。
+- 已经挂进 `scripts/gate.js`（连同 `prove_device_keys`、`prove_cn_device_roster`），
+  以后这三道也能被 `node scripts/gate.js <name>` 点名跑。

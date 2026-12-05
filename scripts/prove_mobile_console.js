@@ -74,18 +74,18 @@ check("M7 主机名转义", !/<img src=x/.test(evil) && /&lt;img/.test(evil));
 let clientParses = true;
 try { new Function(client); } catch (e) { clientParses = false; }
 
-check("M8 客户端脚本可解析",
+check("M8 客户端脚本可解析且原样进页面",
   clientParses &&
   /renderRich/.test(client) &&
-  // 这两个正则上一版被模板字符串吃掉了反斜杠，页面直接语法错误
-  client.includes("split(/\\r?\\n/)") &&
-  client.includes("split(/(\\*\\*[^*]+\\*\\*") &&
-  html.indexOf(client.trim()) >= 0);
+  // 客户端不再自带解析：正则都搬进共享渲染器，模板里先内联它、再放客户端
+  html.indexOf(client.trim()) >= 0 &&
+  html.indexOf("BitBotMessageView") >= 0 &&
+  html.indexOf("BitBotMessageView") < html.indexOf(client.trim()));
 
-check("M9 Bot 正文按 Markdown 渲染",
+check("M9 Bot 正文按 Markdown 渲染（走共享渲染器）",
   /\.md-h1\{/.test(html) && /\.md-q\{/.test(html) && /\.md-table\{/.test(html) &&
   /pre\{/.test(html) && /\.md-list\{/.test(html) &&
-  /function inlineFmt/.test(client) && /renderRich\(body, m\.text/.test(client));
+  /BitBotMessageView/.test(client) && /renderRich\(body, m\.text/.test(client));
 
 let tidyKeepsCode = false;
 try {
