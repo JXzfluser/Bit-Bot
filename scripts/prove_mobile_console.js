@@ -184,5 +184,17 @@ check("M23 手机能看见并刹停/插话正在跑的任务",
   /id="taskList"/.test(html) &&
   /开始|正在跑的团队/.test(html));
 
+/* M24 改向 / 换人：服务端四条路由里剩下两条。改向必须说清「真的重跑」，
+   换人必须先认人（from 按 id），不能在同名两个人里替用户猜。 */
+check("M24 手机能改向、能换人（并且认人按 id）",
+  /\/replan'/.test(client) &&
+  /\/swap'/.test(client) &&
+  /restarted/.test(client) &&
+  /member_refs/.test(client) &&
+  /function paintTaskPick\(/.test(client) &&
+  /member_ids/.test(client) &&
+  /from_bot: fromId/.test(client) &&
+  /to_bot: toId/.test(client));
+
 console.log("prove_mobile_console: PASS=" + pass + " FAIL=" + fail);
 process.exit(fail ? 1 : 0);

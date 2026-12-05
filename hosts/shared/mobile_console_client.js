@@ -42,7 +42,13 @@
   var tasks = [];
   /* 插话：点「插话」先记下这是对哪条任务说的，输入框里的下一句走
      /v1/tasks/<sig>/steer，而不是又开一轮新对话。 */
-  var steerTarget = null;
+  /* 对哪条任务说的下一句：steer（插话）或 replan（改向）。 */
+  var cmdTarget = null;
+  /* 换人两步选人：{stage:'from'|'to', task, fromId, fromName}。
+     放在抽屉里就地选，不弹第二层浮层（弹层承载常用功能已被否过）。 */
+  var taskPick = null;
+  /* 群名 → {ids:[], names:[]}：换人第二步的候选，来自 /v1/workspace。 */
+  var roomMembers = {};
   var artifactSec = document.getElementById('artifactSec');
   var artifactList = document.getElementById('artifactList');
   var viewer = document.getElementById('viewer');
@@ -379,7 +385,7 @@
       if (currentSessionId) localStorage.setItem(DESK_SESS_KEY, JSON.stringify({ id: currentSessionId, title: currentSessionTitle }));
       else localStorage.removeItem(DESK_SESS_KEY);
     } catch(_){}
-    steerTarget = null;
+    cmdTarget = null;
     setBrandSub(currentSessionId ? (currentSessionTitle || '桌面会话') : hostLabel);
     input.placeholder = '指挥这台桌面…';
   }
@@ -389,7 +395,7 @@
     currentSessionId = '';
     currentSessionTitle = '';
     try { localStorage.removeItem(DESK_SESS_KEY); } catch(_){}
-    steerTarget = null;
+    cmdTarget = null;
     setBrandSub(currentRoomTitle ? ('群 · ' + currentRoomTitle) : '群');
     input.placeholder = currentRoomTitle ? ('对「' + currentRoomTitle + '」说一句…') : '给这个群说一句…';
   }
@@ -492,6 +498,7 @@
     return map[b] || b;
   }
   function paintTasks(){
+    if (taskPick){ paintTaskPick(); return; }
     var rows = tasks.filter(function(t){ return t && t.task_sig; });
     /* 最要紧的排前面：在跑的、等你拍板的 */
     rows.sort(function(a, b){
@@ -514,6 +521,16 @@
         var steer = el('button', '', '插话');
         steer.addEventListener('click', function(){ beginSteer(t); });
         act.appendChild(steer);
+      }
+      if (t.can && t.can.replan){
+        var re = el('button', '', '改向');
+        re.addEventListener('click', function(){ beginReplan(t); });
+        act.appendChild(re);
+      }
+      if (t.can && t.can.swap){
+        var sw = el('button', '', '换人');
+        sw.addEventListener('click', function(){ beginSwap(t); });
+        act.appendChild(sw);
       }
       if (t.can && t.can.cancel){
         var stop = el('button', 'danger', '刹停');
@@ -570,13 +587,162 @@
   }
   function beginSteer(t){
     if (!t || !t.task_sig) return;
-    steerTarget = { sig: t.task_sig, room_id: t.room_id, title: String(t.title || t.room_title || '这条任务') };
+    cmdTarget = { kind: 'steer', sig: t.task_sig, room_id: t.room_id, title: String(t.title || t.room_title || '这条任务') };
     sheet.hidden = true;
-    input.placeholder = '插话到「' + steerTarget.title.slice(0, 18) + '」…';
+    input.placeholder = '插话到「' + cmdTarget.title.slice(0, 18) + '」…';
     try { input.focus(); } catch(_){}
   }
+  /* 改向：不是「再开一轮」，而是给这张卡换目标并让团队按新目标重跑
+     （服务端 replan 里会真的 orchestrateRoom({force:true})，界面必须说清）。 */
+  function beginReplan(t){
+    if (!t || !t.task_sig) return;
+    cmdTarget = { kind: 'replan', sig: t.task_sig, room_id: t.room_id, title: String(t.title || t.room_title || '这条任务') };
+    sheet.hidden = true;
+    input.placeholder = '改向「' + cmdTarget.title.slice(0, 16) + '」：新的任务目标…';
+    try { input.focus(); } catch(_){}
+  }
+  async function sendReplan(cmd){
+    var target = cmdTarget;
+    if (!target) return;
+    input.value = ''; autoGrow();
+    sending = true; sendBtn.disabled = true; render();
+    try {
+      var r = await signedFetch('/v1/tasks/' + encodeURIComponent(target.sig) + '/replan', {
+        method: 'POST',
+        body: JSON.stringify({ room_id: target.room_id, task: cmd })
+      });
+      if (r.status >= 400 || !r.body || r.body.ok !== true){
+        push('bot', '改向没成功：' + ((r.body && (r.body.error || r.body.error_description)) || ('HTTP ' + r.status)), { error: true, name: '连接' });
+        return;
+      }
+      push('user', cmd);
+      push('bot', '已改向「' + target.title.slice(0, 24) + '」：桌上记了 replanned，' +
+        (r.body.restarted ? '团队按新目标重跑这一轮。' : '但没有重跑 —— 到桌面上看一眼。'), { name: 'BIT BOT' });
+      cmdTarget = null;
+      if (currentRoomId) input.placeholder = '对「' + currentRoomTitle + '」说一句…';
+      else input.placeholder = '指挥这台桌面…';
+    } catch(e){
+      push('bot', '网络断了：' + (e && e.message ? e.message : '请求失败'), { error: true, name: '连接' });
+    } finally {
+      sending = false; sendBtn.disabled = false; render();
+    }
+  }
+
+  /* ── 换人：两步，都在抽屉里就地选 ──────────────────────────────────
+     ① 谁这一棒没交（from_bot，**必须**是 id —— 服务端按 id 认，同名会换错人）；
+     ② 换成谁（换成同群的另一个人）。
+     为什么不一步：手机屏幕上一屏塞两个列表，用户点的第一个名字到底算
+     「换掉谁」还是「换成谁」全靠猜 —— 那正是这类操作最容易出错的地方。 */
+  function beginSwap(t){
+    if (!t || !t.task_sig) return;
+    taskPick = { stage: 'from', task: t, fromId: '', fromName: '' };
+    paintTasks();
+    loadRoomMembers(t).then(function(){ if (taskPick) paintTasks(); });
+  }
+  async function loadRoomMembers(t){
+    if (!paired() && !token) return;
+    var r;
+    try { r = await signedFetch('/v1/workspace'); }
+    catch(_){ return; }
+    if (r.status !== 200 || !r.body || r.body.ok !== true) return;
+    var rooms = Array.isArray(r.body.rooms) ? r.body.rooms : [];
+    var bots = Array.isArray(r.body.bots) ? r.body.bots : [];
+    var nameById = {};
+    bots.forEach(function(b){ if (b && b.id) nameById[String(b.id)] = String(b.name || b.id); });
+    rooms.forEach(function(room){
+      if (!room || !room.title) return;
+      var ids = Array.isArray(room.member_ids) ? room.member_ids : [];
+      var names = Array.isArray(room.member_names) ? room.member_names : [];
+      roomMembers[String(room.title)] = {
+        ids: ids.map(String),
+        names: ids.length ? ids.map(function(id){ return nameById[id] || id; }) : names.map(String)
+      };
+    });
+  }
+  function paintTaskPick(){
+    var pick = taskPick;
+    var t = pick.task;
+    taskSec.hidden = false;
+    taskList.innerHTML = '';
+    var title = String(t.title || t.task || '这条任务').replace(/\s+/g, ' ').trim();
+    var head = el('div', 'trow-title', pick.stage === 'from'
+      ? '换人：谁这一棒没交？'
+      : '换成谁？（' + pick.fromName + ' → ?）');
+    taskList.appendChild(head);
+    taskList.appendChild(el('div', 'trow-meta', title.length > 40 ? title.slice(0, 40) + '…' : title));
+
+    var candidates = [];
+    if (pick.stage === 'from'){
+      var refs = Array.isArray(t.member_refs) ? t.member_refs : [];
+      if (refs.length){
+        refs.forEach(function(r){ if (r && r.id) candidates.push({ id: String(r.id), name: String(r.name || r.id) }); });
+      } else {
+        /* 服务端没给名片（老数据）⇒ 用成员名凑，但**如实**说这一步可能对不上人 */
+        (Array.isArray(t.members) ? t.members : []).forEach(function(n){ candidates.push({ id: String(n), name: String(n) }); });
+      }
+    } else {
+      var rm = roomMembers[String(t.room_title || '')] || { ids: [], names: [] };
+      for (var i = 0; i < rm.ids.length; i++){
+        var id = String(rm.ids[i]);
+        if (id === pick.fromId) continue;
+        candidates.push({ id: id, name: String(rm.names[i] || id) });
+      }
+    }
+    if (!candidates.length){
+      taskList.appendChild(el('div', 'sheet-hint', pick.stage === 'from'
+        ? '这张卡没带成员名单，换人得在桌面上做。'
+        : '没读到这个群的成员名单（桌面还没给 /v1/workspace 的成员 id）。'));
+    }
+    candidates.forEach(function(c){
+      var row = el('div', 'trow');
+      row.appendChild(el('div', 'trow-title', c.name));
+      var act = el('div', 'arow-act');
+      var b = el('button', '', pick.stage === 'from' ? '这一棒' : '换成他');
+      b.addEventListener('click', function(){
+        if (pick.stage === 'from'){
+          taskPick = { stage: 'to', task: t, fromId: c.id, fromName: c.name };
+          paintTasks();
+        } else {
+          sendSwap(t, pick.fromId, c.id, c.name);
+        }
+      });
+      act.appendChild(b);
+      row.appendChild(act);
+      taskList.appendChild(row);
+    });
+    var foot = el('div', 'arow-act');
+    var cancel = el('button', '', '算了');
+    cancel.addEventListener('click', function(){ taskPick = null; paintTasks(); });
+    foot.appendChild(cancel);
+    taskList.appendChild(foot);
+  }
+  async function sendSwap(t, fromId, toId, toName){
+    taskPick = null;
+    paintTasks();
+    var r;
+    try {
+      r = await signedFetch('/v1/tasks/' + encodeURIComponent(t.task_sig) + '/swap', {
+        method: 'POST',
+        body: JSON.stringify({ room_id: t.room_id, from_bot: fromId, to_bot: toId })
+      });
+    } catch(e){
+      push('bot', '换人没成功：' + (e && e.message ? e.message : '请求失败'), { error: true, name: '连接' });
+      return;
+    }
+    if (r.status >= 400 || !r.body || r.body.ok !== true){
+      var err = (r.body && r.body.error) || ('HTTP ' + r.status);
+      var why = err === 'ambiguous_bot' ? '（这个名字对上不止一个人，得到桌面上指认）'
+        : err === 'bot_not_in_room' ? '（这个人不在这个群里）'
+        : err === 'same_bot' ? '（换的人和原来是一个人）' : '';
+      push('bot', '换人没成功：' + err + why, { error: true, name: '连接' });
+      return;
+    }
+    push('bot', '已换人：' + String((r.body && r.body.to_bot_name) || toName) + ' 接手下一棒。' +
+      (r.body && r.body.scope ? '（' + r.body.scope + '）' : ''), { name: 'BIT BOT' });
+    await refreshTasks();
+  }
   async function sendSteer(cmd){
-    var target = steerTarget;
+    var target = cmdTarget;
     if (!target) return;
     input.value = ''; autoGrow();
     sending = true; sendBtn.disabled = true; render();
@@ -591,7 +757,7 @@
       }
       push('user', cmd);
       push('bot', '已插话给「' + target.title.slice(0, 24) + '」：' + (r.body.current_turn_sees ? '这一轮就看得见。' : '下一棒才看得见（这一轮已经在跑）。'), { name: 'BIT BOT' });
-      steerTarget = null;
+      cmdTarget = null;
       if (currentRoomId) input.placeholder = '对「' + currentRoomTitle + '」说一句…';
       else input.placeholder = '指挥这台桌面…';
     } catch(e){
@@ -893,7 +1059,11 @@
     var cmd = normalize(text);
     if (!cmd || sending) return;
     if (deviceOnly) return;
-    if (steerTarget){ await sendSteer(cmd); return; }
+    if (cmdTarget){
+      if (cmdTarget.kind === 'replan') await sendReplan(cmd);
+      else await sendSteer(cmd);
+      return;
+    }
     if (currentRoomId){ await sendRoom(cmd, opts); return; }
     if (!paired() && !token){ gate.hidden = false; return; }
     if (opts.retry){

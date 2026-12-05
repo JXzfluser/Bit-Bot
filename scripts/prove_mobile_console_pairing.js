@@ -141,6 +141,16 @@ function browserKey() {
       taskCalls.push({ action: "cancel", sig, reason });
       return { ok: true, cancelled: 1 };
     },
+    /* 改向 / 换人：手机点下去必须真的落到桌面同一个函数上，参数原样。 */
+    replanRoomTask: (sig, roomId, task) => {
+      taskCalls.push({ action: "replan", sig, roomId, task });
+      return { ok: true, task, message_id: "msg-replan-1" };
+    },
+    reassignRoomTask: (sig, roomId, fromBot, toBot) => {
+      taskCalls.push({ action: "swap", sig, roomId, fromBot, toBot });
+      if (toBot === "b-amb") return { ok: false, error: "ambiguous_bot" };
+      return { ok: true, from_bot: fromBot, to_bot: toBot, to_bot_name: "主笔", scope: "next_turn" };
+    },
     appendRoomTranscript: (roomId, row) => { transcriptRows.push({ roomId, row }); return { ok: true }; },
   };
   /* 产物：手机按 artifact_id 读成稿正文（不传路径）。 */
@@ -450,6 +460,43 @@ function browserKey() {
       JSON.stringify({ noRoom: [noRoomId.status, noRoomId.body.error], unsigned: unsignedTask.status }).slice(0, 200),
     );
 
+    // ---- P19 改向：真的换目标并让团队重跑（不是只写一行转录） ---------
+    {
+      const before = roomCalls.length;
+      const replanned = await signedPost("/v1/tasks/" + sigSeg + "/replan", JSON.stringify({ room_id: "room-test", task: "改成讲园区储能" }));
+      const call = taskCalls.filter((c) => c.action === "replan").slice(-1)[0] || null;
+      const rerun = roomCalls.slice(before).slice(-1)[0] || null;
+      check(
+        "P19 手机能改向（原样交给 replanRoomTask，并触发这一轮重跑）",
+        replanned.status === 200 && replanned.body.ok === true && replanned.body.restarted === true &&
+          call && call.task === "改成讲园区储能" && call.sig === "room-test|m1" &&
+          rerun && rerun.room === "room-test" && rerun.force === true,
+        JSON.stringify({ r: replanned.body, call, rerun }).slice(0, 300),
+      );
+      const noTask = await signedPost("/v1/tasks/" + sigSeg + "/replan", JSON.stringify({ room_id: "room-test" }));
+      check("P19b 改向缺新目标 ⇒ 400 task_required", noTask.status === 400 && noTask.body.error === "task_required", JSON.stringify(noTask.body).slice(0, 160));
+    }
+
+    // ---- P20 换人：from 按 id、to 按 id，歧义如实 409 -------------------
+    {
+      const swapped = await signedPost("/v1/tasks/" + sigSeg + "/swap", JSON.stringify({ room_id: "room-test", from_bot: "b-1", to_bot: "b-2" }));
+      const call = taskCalls.filter((c) => c.action === "swap").slice(-1)[0] || null;
+      check(
+        "P20 手机能换人（from_bot/to_bot 原样转交，回执带接手的人）",
+        swapped.status === 200 && swapped.body.ok === true && swapped.body.to_bot_name === "主笔" &&
+          call && call.fromBot === "b-1" && call.toBot === "b-2" && call.roomId === "room-test",
+        JSON.stringify({ s: swapped.body, call }).slice(0, 260),
+      );
+      const noFrom = await signedPost("/v1/tasks/" + sigSeg + "/swap", JSON.stringify({ room_id: "room-test", to_bot: "b-2" }));
+      const amb = await signedPost("/v1/tasks/" + sigSeg + "/swap", JSON.stringify({ room_id: "room-test", from_bot: "b-1", to_bot: "b-amb" }));
+      check(
+        "P20b 换人的拒绝口径（缺 from 400 / 同名歧义 409）",
+        noFrom.status === 400 && noFrom.body.error === "from_bot_required" &&
+          amb.status === 409 && amb.body.error === "ambiguous_bot",
+        JSON.stringify({ noFrom: [noFrom.status, noFrom.body.error], amb: [amb.status, amb.body.error] }).slice(0, 200),
+      );
+    }
+
     // ---- P12 手机能看见「谁在等批准」 ---------------------------------
     const pend = await getSigned("/v1/approvals");
     check(
@@ -503,7 +550,10 @@ function browserKey() {
       "x-bitbot-nonce": nonce6,
       "x-bitbot-signature": sig6,
     });
-    const roomCall = roomCalls[0] || {};
+    /* 只数**手机发话**那一种编排；改向触发的重跑也在 roomCalls 里（force:true），
+       但它不是「群里发了一句」。按 force 分开数，别让前一条断言吃掉后一条的样本。 */
+    const plainRoomCalls = () => roomCalls.filter((c) => c.force !== true);
+    const roomCall = plainRoomCalls()[0] || {};
     check(
       "P16 手机能往群里发话（202 接下、原样交给桌面编排）",
       roomSend.status === 202 && roomSend.body.ok === true && roomSend.body.accepted === true &&
@@ -521,8 +571,8 @@ function browserKey() {
       "P16b 群发言的拒绝口径（群不存在 404 / 没正文 400 / 没签名 401）",
       noRoom.status === 404 && noRoom.body.error === "room_not_found" &&
         noText.status === 400 && noText.body.error === "text_required" &&
-        unsigned.status === 401 && roomCalls.length === 1,
-      JSON.stringify({ noRoom: [noRoom.status, noRoom.body.error], noText: [noText.status, noText.body.error], unsigned: unsigned.status, calls: roomCalls.length }).slice(0, 240),
+        unsigned.status === 401 && plainRoomCalls().length === 1,
+      JSON.stringify({ noRoom: [noRoom.status, noRoom.body.error], noText: [noText.status, noText.body.error], unsigned: unsigned.status, calls: plainRoomCalls().length }).slice(0, 240),
     );
 
     // ---- P7 配对码一次性 ---------------------------------------------

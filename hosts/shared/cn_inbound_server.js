@@ -673,6 +673,9 @@ function readDesktopWorkspace(repoRoot) {
         title: String(r.title || "未命名群组"),
         member_count: members.length,
         member_names: members.map((id) => botNameById.get(String(id)) || String(id)).slice(0, 12),
+        /* 手机「换人」需要**指认到人**：`from_bot` 在 reassignRoomTask 里按 id 认。
+           只给显示名，同名两个人就换错人 —— 所以 id 也一并给出（与桌面同一份名单）。 */
+        member_ids: members.map((id) => String(id)).slice(0, 12),
         last_text: last.text,
         last_at: last.at,
         updated_at: String(r.updated_at || last.at || ""),
