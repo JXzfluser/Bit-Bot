@@ -104,6 +104,20 @@ async function main() {
   check(f3.ok === false && f3.error_hint && f3.error_hint.code === "provider_key_rejected", "F6 401 fails without failover", JSON.stringify(f3).slice(0, 200));
   check(backup.count() === q0, "F7 401 does not spend a fallback call", String(backup.count() - q0));
 
+  /* F11/F12：403（这个模型没权限）**要**换 —— 与 F6/F7 是同一天补的两半边界。
+     没有这两条，「401 不换」很容易被人顺手扩成「403 也不换」，于是那个真故障
+     （同一把 key：agnes-2.5-pro-alpha 403 / agnes-3.0-flash 正常）又会变成一句
+     「密钥被拒」，把人指去换 key（换了也没用）。 */
+  const perm = await stub(403, { error: { message: "model not allowed" } });
+  const r0 = backup.count();
+  process.env.BITBOT_LLM_BASE_URL = "http://127.0.0.1:" + perm.port + "/v1";
+  const f11 = await ffi.executeLlmChat("hello", { botId: "bot-f", turnId: "t11" });
+  check(f11.ok === true && f11.provider_id === "qwen",
+    "F11 403（模型没权限）换一次后答上来，并如实报出是谁答的",
+    JSON.stringify({ ok: f11.ok, p: f11.provider_id, m: f11.model }).slice(0, 200));
+  check(backup.count() === r0 + 1,
+    "F12 403 确实花了一次备家调用（不当成密钥错误处理）", String(backup.count() - r0));
+
   delete process.env.BITBOT_LLM_QWEN_API_KEY;
   const down2 = await stub(503, { error: { message: "down" } });
   process.env.BITBOT_LLM_BASE_URL = "http://127.0.0.1:" + down2.port + "/v1";

@@ -6667,12 +6667,18 @@ function createHostFfi(repoRoot, opts = {}) {
     };
   }
 
-  /* 换模型的边界（2026-12-05 真跑补）：429/5xx 之外，401/403 也要换一次。
-     403 实测来自「这个模型没权限」——同一把 key 换成本家别的模型就通了
-     （agnes-2.5-pro-alpha → agnes-3.0-flash）。跨厂商的候选各自带**自己的**
-     key（`llmFallbackConfigs` 第二条），所以不会把当前这把 key 送给别人。 */
+  /* 换模型的边界（2026-12-05 真跑补 + 同日复核）：
+     · 403 要换 —— 实测来自「这个模型没权限」，同一把 key 换成本家别的模型就通了
+       （agnes-2.5-pro-alpha → agnes-3.0-flash）。
+     · 429/5xx 要换 —— 限流/服务不可用，换一家是正经兜底。
+     · **401 不换** —— 401 是「这把 key 不对」（过期/复制缺字符/被吊销）。
+       换到别家只会把配置错误藏起来，还替用户花掉另一家 key 的额度，界面上
+       永远看不到「该去修凭证」。用户要的是设置 → 凭证里那句话。
+       ⇒ 401 走 llmProviderHint 的 provider_key_rejected 如实报出。
+     跨厂商的候选各自带**自己的** key（`llmFallbackConfigs` 第二条），所以换家
+     不会把当前这把 key 送给别人。 */
   function llmShouldFailover(status) {
-    return status === 401 || status === 403 ||
+    return status === 403 ||
       status === 429 || status === 500 || status === 502 || status === 503 || status === 504;
   }
 

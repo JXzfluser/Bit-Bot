@@ -810,7 +810,10 @@
         "anchor": "401 fails without failover",
         "log": "/tmp/g153-prove_llm_failover.log"
       },
-      "conditional": "L1 每轮都会跑 G-153 ⇒ 正常情况下每轮都出现；单独跑本台账门（没有本轮红行文件）或把 prove_llm_failover 改绿之后，它会表现为「没出现」。"
+      "conditional": "L1 每轮都会跑 G-153 ⇒ 正常情况下每轮都出现；单独跑本台账门（没有本轮红行文件）或把 prove_llm_failover 改绿之后，它会表现为「没出现」。",
+      "resolved": true,
+      "resolved_at": "2026-12-05",
+      "resolution": "已按「① 401 不转移」收口：llmShouldFailover 去掉 401、保留 403/429/5xx。理由：401 = 这把 key 不对，换家只会藏住配置错误并花掉别家额度；403 可能是「这个模型没权限」（同把 key 换个模型就好），继续换。补了 F11/F12 把 403 必须换这一半也钉住，免得以后把「401 不换」顺手扩成「403 也不换」。prove_llm_failover 12/0。"
     }
   ],
   "notes_layer_isolation": {
