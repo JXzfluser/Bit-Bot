@@ -3207,105 +3207,92 @@ body.grok-ui #app-rail #rail-more-popup #model-entry .mp-label { display: inline
 .rr-art.is-failed { border-color: color-mix(in srgb, var(--danger) 45%, var(--line)); }
 .rr-art.is-failed .rr-art-hint { color: var(--danger); }
 
-/* Markdown 产物预览面：宽度收在可读区间，表格能横向滚，不撑破灯箱 */
-#gp92-lightbox #lb-body .lb-md {
-  max-width: 760px;
-  margin: 0 auto;
-  padding: 4px 2px 24px;
-  font-size: 14px;
-  line-height: 1.72;
-  color: var(--ink);
-}
-#gp92-lightbox #lb-body .lb-md h2 {
-  margin: 26px 0 10px;
-  font-size: 21px;
-  font-weight: 650;
-  letter-spacing: -.01em;
-}
-#gp92-lightbox #lb-body .lb-md h3 {
-  margin: 20px 0 8px;
-  font-size: 16px;
-  font-weight: 650;
-}
-#gp92-lightbox #lb-body .lb-md h4,
-#gp92-lightbox #lb-body .lb-md h5 { margin: 16px 0 6px; font-size: 14px; font-weight: 650; }
-#gp92-lightbox #lb-body .lb-md p { margin: 10px 0; }
-#gp92-lightbox #lb-body .lb-md ul,
-#gp92-lightbox #lb-body .lb-md ol { margin: 8px 0 12px; padding-left: 22px; }
-#gp92-lightbox #lb-body .lb-md li { margin: 4px 0; }
-#gp92-lightbox #lb-body .lb-md code {
-  padding: 1px 5px;
-  border-radius: 5px;
-  background: var(--fill);
-  font-size: 12.5px;
-}
-#gp92-lightbox #lb-body .lb-md blockquote {
-  margin: 10px 0;
-  padding: 2px 12px;
-  border-left: 2px solid color-mix(in srgb, var(--accent) 50%, var(--line));
-  color: var(--muted);
-}
-#gp92-lightbox #lb-body .lb-md table {
-  width: 100%;
-  margin: 12px 0 16px;
-  border-collapse: collapse;
-  font-size: 13px;
-  display: block;
-  overflow-x: auto;
-}
-#gp92-lightbox #lb-body .lb-md th,
-#gp92-lightbox #lb-body .lb-md td {
-  padding: 6px 10px;
-  border-bottom: 1px solid var(--line);
-  text-align: left;
-  vertical-align: top;
-  white-space: nowrap;
-}
-#gp92-lightbox #lb-body .lb-md th { font-weight: 600; color: var(--muted); }
-#gp92-lightbox #lb-body .lb-md hr { margin: 18px 0; border: 0; border-top: 1px solid var(--line); }
-
-/* md 预览的白纸：灯箱底色是给图片压暗用的，文字必须有自己的面 */
+/* ===================== 产物文档视图 =====================
+   一份产物 = 标题 + 元信息 + 目录 + 正文。灯箱底色是给图片压暗用的，
+   文档必须有自己的白纸；排版规则只在这一个地方，画布/分享复用同一套 class。 */
 #gp92-lightbox #lb-body.is-md {
-  max-width: 820px;
-  max-height: 82vh;
+  width: min(1040px, 92vw);
+  max-height: 84vh;
   margin: auto;
-  padding: 30px 34px 26px;
   border-radius: 14px;
   background: var(--surface, #fff);
   box-shadow: 0 18px 60px rgba(0, 0, 0, .28);
-  overflow: auto;
+  overflow: hidden;
+  display: flex;
+  align-items: stretch;
 }
 
-/* 「下一步」条：本轮结束后的落点，贴在最后一条消息下面（不进气泡，不抢输入框） */
-.room-next {
-  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
-  gap: 12px;
-  margin: 14px 0 8px; padding: 12px 14px;
-  border: 1px solid var(--line); border-radius: var(--radius-lg, 12px);
-  background: var(--surface);
+.doc {
+  display: grid;
+  grid-template-columns: 176px minmax(0, 1fr);
+  width: 100%;
+  max-height: 84vh;
+  min-height: 0;
 }
-.room-next .rn-text { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 3px; }
-.room-next .rn-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.room-next .rn-kicker { font-size: var(--text-xs); font-weight: 600; color: var(--ink); }
-.room-next .rn-meta { font-size: var(--text-xs); color: var(--muted); }
-.room-next .rn-line { font-size: var(--text-sm); color: var(--ink); }
-.room-next .rn-hint { font-size: var(--text-xs); color: var(--muted); }
-.room-next .rn-actions { display: flex; gap: 6px; flex-wrap: wrap; }
-.room-next .rn-btn {
-  border: 1px solid var(--line); background: transparent; color: var(--ink);
-  border-radius: 6px; font-size: var(--text-xs); padding: 4px 9px;
-  min-height: 26px; cursor: pointer;
+.doc-toc {
+  display: flex; flex-direction: column; gap: 1px;
+  padding: 22px 8px 22px 18px;
+  border-right: 1px solid var(--line);
+  overflow-y: auto;
 }
-.room-next .rn-btn:hover { border-color: var(--ink); }
-.room-next .rn-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.room-next .rn-btn.primary { border-color: var(--accent); font-weight: 600; }
-
-/* 产物行：名字一行就够，机器 id 用省略号收住，别把按钮挤到第三行 */
-body.grok-ui #log .room-report .rr-deliverable { align-items: center; }
-body.grok-ui #log .room-report .rr-deliverable .rr-deliverable-name {
-  flex: 1 1 120px; min-width: 0;
+.doc-toc-k {
+  font-size: 11px; font-weight: 600; letter-spacing: .06em;
+  color: var(--muted); text-transform: uppercase;
+  padding: 0 8px 6px;
+}
+.doc-toc-i {
+  border: 0; background: transparent; cursor: pointer;
+  text-align: left; font: inherit; font-size: 12.5px; line-height: 1.4;
+  color: var(--muted);
+  padding: 5px 8px; border-radius: 6px;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  word-break: normal;
 }
-body.grok-ui #log .room-report .rr-deliverable .rr-deliverable-meta { flex: 0 0 auto; }
-body.grok-ui #log .room-report .rr-deliverable .rr-deliverable-open { flex: 0 0 auto; margin-left: 0; }
+.doc-toc-i.is-sub { padding-left: 18px; font-size: 12px; }
+.doc-toc-i:hover { color: var(--ink); background: var(--fill); }
+.doc-toc-i.is-active { color: var(--ink); background: var(--fill); font-weight: 600; }
+.doc-toc-i:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+.doc-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.doc-head { padding: 24px 34px 0; }
+.doc-head:empty { display: none; }
+.doc-title { margin: 0 0 8px; font-size: 20px; font-weight: 650; letter-spacing: -.01em; color: var(--ink); }
+.doc-metas { display: flex; flex-wrap: wrap; gap: 6px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.doc-chip {
+  font-size: 11.5px; line-height: 1.5; color: var(--muted);
+  border: 1px solid var(--line); border-radius: 999px; padding: 1px 9px;
+}
+
+.doc-body {
+  flex: 1; min-height: 0; overflow: auto;
+  padding: 4px 34px 32px;
+  font-size: 14px; line-height: 1.72; color: var(--ink);
+}
+.doc-body > :first-child { margin-top: 16px; }
+.doc-body h1 { font-size: 22px; font-weight: 650; margin: 20px 0 10px; letter-spacing: -.01em; }
+.doc-body h2 { font-size: 17px; font-weight: 650; margin: 26px 0 8px; scroll-margin-top: 8px; }
+.doc-body h3 { font-size: 14.5px; font-weight: 650; margin: 20px 0 6px; scroll-margin-top: 8px; }
+.doc-body p { margin: 9px 0; }
+.doc-body ul, .doc-body ol { margin: 6px 0 12px; padding-left: 22px; }
+.doc-body li { margin: 3px 0; }
+.doc-body code {
+  padding: 1px 5px; border-radius: 5px; background: var(--fill); font-size: 12.5px;
+}
+.doc-body pre { margin: 10px 0; padding: 12px 14px; border-radius: 10px; background: var(--code-bg, var(--fill)); overflow: auto; }
+.doc-body pre code { background: transparent; padding: 0; }
+.doc-body blockquote {
+  margin: 10px 0; padding: 4px 14px; color: var(--muted);
+  border-left: 2px solid color-mix(in srgb, var(--accent) 50%, var(--line));
+}
+.doc-body table { width: 100%; margin: 12px 0 16px; border-collapse: collapse; font-size: 13px; display: block; overflow-x: auto; }
+.doc-body th, .doc-body td { padding: 6px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; white-space: nowrap; }
+.doc-body th { font-weight: 600; color: var(--muted); }
+.doc-body hr { margin: 18px 0; border: 0; border-top: 1px solid var(--line); }
+.doc-body .doc-pre { white-space: pre-wrap; word-break: break-word; font-size: 12.5px; line-height: 1.6; }
+
+/* 窄窗：目录让位给正文，仍然保留结构（不把文档压成一条缝） */
+@media (max-width: 900px) {
+  .doc { grid-template-columns: minmax(0, 1fr); }
+  .doc-toc { display: none; }
+  .doc-head { padding: 20px 20px 0; }
+  .doc-body { padding: 4px 20px 24px; }
+}

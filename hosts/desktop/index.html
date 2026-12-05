@@ -7,7 +7,7 @@
 <link rel="icon" type="image/png" href="./build/icon.png"/>
 <link rel="stylesheet" href="./ui_chrome.css?v=20261205a"/>
 <link rel="stylesheet" href="./vendor/highlight-theme.css"/>
-  <link rel="stylesheet" href="./ui_components.css?v=20261205b"/>
+  <link rel="stylesheet" href="./ui_components.css?v=20261205c"/>
   <link rel="stylesheet" href="./fonts/fonts.css"/>
   <link rel="stylesheet" href="./ui_v16.css?v=20261205b"/>
   <link rel="stylesheet" href="./ui_ref_shell.css?v=20261205b"/>
@@ -2267,6 +2267,8 @@
   <!-- 离线二维码：把 pairing.state().pair_page_url 编成真能扫的码。
        不联网、不装 npm 包；正确性由 scripts/prove_qr_code.js 用 macOS Vision 真扫验证。 -->
   <script src="./vendor/qrcode.js"></script>
+  <!-- 产物文档渲染的统一入口：一种类型一个渲染器，调用方只认 MdDoc.render -->
+  <script src="./md_doc.js?v=20261205a"></script>
   <script src="./avatar_palette.js"></script>
   <script>
     if (!window.__bitbotUntrusted) {
@@ -4724,97 +4726,100 @@
 
     /** GP-92: fullscreen viewer for any readArtifact-supported file. */
 
-    /* 够用就行的 Markdown → HTML（产物预览用，不是编辑器）。
-       先整体转义，再按行组装：标题 / 表格 / 有序无序列表 / 引用 / 分隔线，
-       行内只处理 `code`、**粗体**、*斜体*。不认识的一律当普通段落，
-       宁可少渲染，也不让原文里的尖括号变成标签。 */
-    function mdEscape(s) {
-      return String(s)
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;");
-    }
-    function mdInline(s) {
-      let t = mdEscape(s);
-      t = t.replace(/`([^`]+)`/g, "<code>$1</code>");
-      t = t.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
-      t = t.replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>");
-      return t;
-    }
-    function mdToHtml(src) {
-      const lines = String(src || "").replace(/\r\n?/g, "\n").split("\n");
-      const out = [];
-      let list = null;
-      let table = null;
-      const flushList = () => {
-        if (list) { out.push("</" + list + ">"); list = null; }
-      };
-      const flushTable = () => {
-        if (table) { out.push("</tbody></table>"); table = null; }
-      };
-      const isSep = (l) => /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(l);
-      const cells = (l) => l.replace(/^\s*\|/, "").replace(/\|\s*$/, "").split("|").map((c) => c.trim());
-      for (let i = 0; i < lines.length; i++) {
-        const raw = lines[i];
-        const line = raw.replace(/\s+$/, "");
-        if (!line.trim()) { flushList(); flushTable(); continue; }
-        if (/^\s*\|.*\|\s*$/.test(line)) {
-          const head = cells(line);
-          const next = lines[i + 1] || "";
-          if (!table) {
-            flushList();
-            out.push("<table><thead><tr>");
-            head.forEach((c) => out.push("<th>" + mdInline(c) + "</th>"));
-            out.push("</tr></thead><tbody>");
-            table = true;
-            if (isSep(next)) i += 1;
-            continue;
-          }
-          out.push("<tr>");
-          head.forEach((c) => out.push("<td>" + mdInline(c) + "</td>"));
-          out.push("</tr>");
-          continue;
-        }
-        flushTable();
-        const h = /^(#{1,6})\s+(.*)$/.exec(line);
-        if (h) {
-          flushList();
-          const lvl = Math.min(h[1].length + 1, 6);
-          out.push("<h" + lvl + ">" + mdInline(h[2]) + "</h" + lvl + ">");
-          continue;
-        }
-        if (/^\s*([-*_])\s*\1\s*\1[\s\S]*$/.test(line) && line.replace(/[\s\-_*]/g, "").length === 0) {
-          flushList();
-          out.push("<hr>");
-          continue;
-        }
-        const q = /^\s*>\s?(.*)$/.exec(line);
-        if (q) { flushList(); out.push("<blockquote>" + mdInline(q[1]) + "</blockquote>"); continue; }
-        const ul = /^\s*[-*+]\s+(.*)$/.exec(line);
-        if (ul) {
-          if (list !== "ul") { flushList(); out.push("<ul>"); list = "ul"; }
-          out.push("<li>" + mdInline(ul[1]) + "</li>");
-          continue;
-        }
-        const ol = /^\s*(\d+)[.)]\s+(.*)$/.exec(line);
-        if (ol) {
-          if (list !== "ol") {
-            flushList();
-            /* 原文写的是 1./2. 时，<ol> 自带序号会从 1 重数 ——
-               两段独立的 1. 会都显示成「1.」。把原序号传给 start。 */
-            const n = Number(ol[1]);
-            out.push(n > 1 ? '<ol start="' + n + '">' : "<ol>");
-            list = "ol";
-          }
-          out.push("<li>" + mdInline(ol[2]) + "</li>");
-          continue;
-        }
-        flushList();
-        out.push("<p>" + mdInline(line) + "</p>");
+    /* 文档视图：一份产物 = 标题 + 元信息 + 目录 + 正文。
+       以前灯箱只有一个滚动 div，几千字的团队报告进去就是一堵墙 ——
+       能看，但找不到「谁交了、卡在哪、结论是什么」。
+       目录来自标题（MdDoc 生成锚点），点一下直接跳段；元信息来自 frontmatter
+       （没有就不显示，不臆造）。 */
+    function openDocView(art) {
+      const wrap = document.createElement("div");
+      wrap.className = "doc";
+      const type = (window.MdDoc && window.MdDoc.typeOf(art.path, art.mime)) || "markdown";
+      const doc = window.MdDoc
+        ? window.MdDoc.render(type, String(art.text || ""))
+        : { meta: {}, outline: [], html: '<pre class="doc-pre"></pre>' };
+      const meta = doc.meta || {};
+
+      /* 正文里已经有一级标题就不再画第二遍；标题栏永远显示当前文件名。 */
+      const hasH1 = /<h1[\s>]/i.test(doc.html || "");
+
+      const main = document.createElement("div");
+      main.className = "doc-main";
+      /* 不能用 <header>：body.grok-ui header 有一条全局 display:none（给模型选择器
+         写的），文档头会被一起藏掉。用 div 承载，样式只认 .doc-head。 */
+      const head = document.createElement("div");
+      head.className = "doc-head";
+      if (!hasH1 && (meta.title || art.title)) {
+        const h1 = document.createElement("h1");
+        h1.className = "doc-title";
+        h1.textContent = String(meta.title || art.title);
+        head.appendChild(h1);
       }
-      flushList();
-      flushTable();
-      return out.join("");
+      const chips = [];
+      if (meta.status) chips.push(String(meta.status));
+      if (meta.version) chips.push("v" + String(meta.version));
+      if (meta.authors) chips.push(Array.isArray(meta.authors) ? meta.authors.join("、") : String(meta.authors));
+      if (meta.room) chips.push(String(meta.room));
+      /* 没有 frontmatter 就不画这一行：右上角已经写着体积，
+         再挂一个「6975B」的 chip 只是噪音。 */
+      if (chips.length) {
+        const row = document.createElement("div");
+        row.className = "doc-metas";
+        chips.forEach((c) => {
+          const t = document.createElement("span");
+          t.className = "doc-chip";
+          t.textContent = c;
+          row.appendChild(t);
+        });
+        head.appendChild(row);
+      }
+      if (head.children.length) main.appendChild(head);
+
+      const bodyEl = document.createElement("div");
+      bodyEl.className = "doc-body";
+      bodyEl.innerHTML = doc.html || "";
+      main.appendChild(bodyEl);
+      wrap.appendChild(main);
+
+      /* 目录只有两段以上才值得占一列：一份三行的短文档挂目录是噪音。 */
+      const outline = Array.isArray(doc.outline) ? doc.outline : [];
+      if (outline.length >= 2) {
+        const toc = document.createElement("aside");
+        toc.className = "doc-toc";
+        const k = document.createElement("div");
+        k.className = "doc-toc-k";
+        k.textContent = wavegT("docToc");
+        toc.appendChild(k);
+        outline.forEach((item) => {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = "doc-toc-i" + (item.level === 3 ? " is-sub" : "");
+          b.dataset.docAnchor = item.id;
+          b.textContent = item.text;
+          b.addEventListener("click", () => {
+            const t = bodyEl.querySelector('#' + CSS.escape(item.id));
+            if (!t) return;
+            t.scrollIntoView({ block: "start", behavior: "smooth" });
+          });
+          toc.appendChild(b);
+        });
+        wrap.insertBefore(toc, main);
+        /* 滚到哪一段就点亮哪一条：目录不是装饰，是「我现在在读第几棒」。 */
+        const markActive = () => {
+          let current = outline[0] && outline[0].id;
+          for (const item of outline) {
+            const t = bodyEl.querySelector('#' + CSS.escape(item.id));
+            if (!t) continue;
+            if (t.getBoundingClientRect().top - bodyEl.getBoundingClientRect().top <= 24) current = item.id;
+          }
+          toc.querySelectorAll(".doc-toc-i").forEach((b) => {
+            b.classList.toggle("is-active", b.dataset.docAnchor === current);
+          });
+        };
+        bodyEl.addEventListener("scroll", markActive, { passive: true });
+        setTimeout(markActive, 0);
+      }
+      return wrap;
     }
 
     function openArtifactLightbox(art, titleText) {
@@ -4846,12 +4851,11 @@
            其它文本仍然按等宽原文显示（日志、JSON 不渲染）。 */
         const isMd = /markdown|md/.test(mime) || /\.(md|markdown)$/i.test(String(art.path || ""));
         if (isMd) {
-          /* 灯箱本身是一层 88% 黑底（给图片用的），文字直接放进去等于黑字压黑底。
-             md 需要一张自己的白纸：加 is-md 让 #lb-body 变成可读的卡片。 */
+          /* 文档不再「把原文塞进一个 div」：走 MdDoc 拿到 { meta, outline, html }，
+             再由 openDocView 组成「标题 + 元信息 + 目录 + 正文」这一份视图。
+             渲染器在 md_doc.js 里按类型注册，这里不解析任何 markdown。 */
           body.classList.add("is-md");
-          node = document.createElement("div");
-          node.className = "lb-md";
-          node.innerHTML = mdToHtml(String(art.text));
+          node = openDocView(art);
         } else {
           node = document.createElement("pre");
           node.className = "lb-text";
@@ -6503,35 +6507,35 @@
       nm.textContent = name;
       const hint = document.createElement("span");
       hint.className = "rr-art-hint";
-      hint.textContent = isText ? "预览" : "打开";
+      hint.textContent = isText ? wavegT("roomArtPreview") : wavegT("roomArtOpen");
       chip.appendChild(icon);
       chip.appendChild(nm);
       chip.appendChild(hint);
       chip.addEventListener("click", async () => {
         if (chip.dataset.busy) return;
         chip.dataset.busy = "1";
-        hint.textContent = "读取中…";
+        hint.textContent = wavegT("roomArtReading");
         try {
           if (isText && window.bitbot && window.bitbot.readArtifact) {
             const art = await window.bitbot.readArtifact(path);
             if (art && art.ok) {
               openArtifactLightbox(art, name);
-              hint.textContent = "预览";
+              hint.textContent = wavegT("roomArtPreview");
               delete chip.dataset.busy;
               return;
             }
           }
           if (window.bitbot && window.bitbot.openArtifact) {
             const r = await window.bitbot.openArtifact(path);
-            if (r && r.ok) { hint.textContent = isText ? "预览" : "打开"; delete chip.dataset.busy; return; }
-            hint.textContent = "打不开";
+            if (r && r.ok) { hint.textContent = isText ? wavegT("roomArtPreview") : wavegT("roomArtOpen"); delete chip.dataset.busy; return; }
+            hint.textContent = wavegT("roomArtFailed");
             chip.classList.add("is-failed");
             chip.title = path + " · " + String((r && r.error) || "file_not_found");
           } else {
-            hint.textContent = "打不开";
+            hint.textContent = wavegT("roomArtFailed");
           }
         } catch (err) {
-          hint.textContent = "打不开";
+          hint.textContent = wavegT("roomArtFailed");
           chip.classList.add("is-failed");
         }
         delete chip.dataset.busy;
@@ -8111,7 +8115,7 @@
            左边说清这一行是什么，动作交给右边那只按钮。 */
         const label = document.createElement("span");
         label.className = "rr-deliverable-label";
-        label.textContent = "这一轮的结果不对？";
+        label.textContent = wavegT("roomRerunHint");
         row.appendChild(label);
         const btn = document.createElement("button");
         btn.type = "button";
@@ -8354,12 +8358,12 @@
       top.className = "rn-top";
       const kicker = document.createElement("span");
       kicker.className = "rn-kicker";
-      kicker.textContent = "下一步";
+      kicker.textContent = wavegT("roomNextKicker");
       top.appendChild(kicker);
       const meta = document.createElement("span");
       meta.className = "rn-meta";
-      const bits = [spoke.length + " 位发言"];
-      if (failed.length) bits.push(failed.length + " 位失败");
+      const bits = [wavegT("roomNextSpoken").replace("{n}", String(spoke.length))];
+      if (failed.length) bits.push(wavegT("roomNextFailedCount").replace("{n}", String(failed.length)));
       meta.textContent = bits.join(" · ");
       top.appendChild(meta);
       text.appendChild(top);
@@ -8370,16 +8374,18 @@
       /* 有待拍板时，这一条约的不是「再指挥一句」，而是「点头」——
          说错方向的下一步比没有下一步更糟。 */
       line.textContent = pending
-        ? (who ? "停在 " + who + "，" : "") + "有一条等你拍板，点头才往下走。"
+        ? (who
+          ? wavegT("roomNextPendingAfter").replace("{name}", who)
+          : wavegT("roomNextPending"))
         : who
-          ? "停在 " + who + "，" + (failed.length ? "有人报错没交上，" : "") + "接下来由你定。"
-          : "接下来由你定。";
+          ? wavegT(failed.length ? "roomNextStoppedBad" : "roomNextStopped").replace("{name}", who)
+          : wavegT("roomNextStopped").replace("{name}", "—");
       text.appendChild(line);
 
       if (failed.length) {
         const why = document.createElement("div");
         why.className = "rn-hint";
-        why.textContent = failed.join("、") + " 没跑通，可以在下面点它的名字重派一次。";
+        why.textContent = wavegT("roomNextFailedHint").replace("{names}", failed.join("、"));
         text.appendChild(why);
       }
       bar.appendChild(text);
@@ -8390,14 +8396,14 @@
         const b = document.createElement("button");
         b.type = "button";
         b.className = "rn-btn primary";
-        b.textContent = "去拍板";
+        b.textContent = wavegT("roomNextApprove");
         b.addEventListener("click", () => roomJumpTo(".room-confirm"));
         actions.appendChild(b);
       } else if (last && last.name) {
         const b = document.createElement("button");
         b.type = "button";
         b.className = "rn-btn primary";
-        b.textContent = "回复 " + last.name;
+        b.textContent = wavegT("roomNextReply").replace("{name}", last.name);
         b.addEventListener("click", () => roomPrefillMention(last.name));
         actions.appendChild(b);
       }
@@ -8406,14 +8412,14 @@
         const b = document.createElement("button");
         b.type = "button";
         b.className = "rn-btn";
-        b.textContent = "看本轮产物";
+        b.textContent = wavegT("roomNextArtifact");
         b.addEventListener("click", () => openArtifactLightbox(lastArtifact, name));
         actions.appendChild(b);
       }
       const b2 = document.createElement("button");
       b2.type = "button";
       b2.className = "rn-btn";
-      b2.textContent = "去指挥台";
+      b2.textContent = wavegT("roomNextCommand");
       b2.addEventListener("click", () => {
         const api = window.__bitbotCommand;
         if (!api) return;
@@ -20641,6 +20647,24 @@
         roomAmbiguousMention: "{n} 有多个同名成员，没指认成功，已按未点名处理（用带后缀的写法或 id 指名）。",
         roomReportDeduped: "这件事已经汇报过了：同一任务不会重复执行成员回合。",
         roomRerun: "重新执行",
+        roomRerunHint: "这一轮的结果不对？",
+        roomNextKicker: "下一步",
+        roomNextSpoken: "{n} 位发言",
+        roomNextFailedCount: "{n} 位失败",
+        roomNextStopped: "停在 {name}，接下来由你定。",
+        roomNextStoppedBad: "停在 {name}，有人报错没交上，接下来由你定。",
+        roomNextPending: "有一条等你拍板，点头才往下走。",
+        roomNextPendingAfter: "停在 {name}，有一条等你拍板，点头才往下走。",
+        roomNextFailedHint: "{names} 没跑通，可以在下面点它的名字重派一次。",
+        roomNextReply: "回复 {name}",
+        roomNextApprove: "去拍板",
+        roomNextArtifact: "看本轮产物",
+        roomNextCommand: "去指挥台",
+        docToc: "目录",
+        roomArtPreview: "预览",
+        roomArtOpen: "打开",
+        roomArtReading: "读取中…",
+        roomArtFailed: "打不开",
         roomArtifactLabel: "交付物",
         roomArtifactVersion: "第 {v} 版",
         roomArtifactReview: "评审：{state}",
@@ -22444,6 +22468,24 @@
         roomAmbiguousMention: "{n} 有多個同名成員，沒指認成功，已按未點名處理（用帶後綴的寫法或 id 指名）。",
         roomReportDeduped: "這件事已經匯報過了：同一任務不會重複執行成員回合。",
         roomRerun: "重新執行",
+        roomRerunHint: "這一輪的結果不對？",
+        roomNextKicker: "下一步",
+        roomNextSpoken: "{n} 位發言",
+        roomNextFailedCount: "{n} 位失敗",
+        roomNextStopped: "停在 {name}，接下來由你定。",
+        roomNextStoppedBad: "停在 {name}，有人報錯沒交上，接下來由你定。",
+        roomNextPending: "有一條等你拍板，點頭才往下走。",
+        roomNextPendingAfter: "停在 {name}，有一條等你拍板，點頭才往下走。",
+        roomNextFailedHint: "{names} 沒跑通，可以在下面點它的名字重派一次。",
+        roomNextReply: "回覆 {name}",
+        roomNextApprove: "去拍板",
+        roomNextArtifact: "看本輪產物",
+        roomNextCommand: "去指揮台",
+        docToc: "目錄",
+        roomArtPreview: "預覽",
+        roomArtOpen: "打開",
+        roomArtReading: "讀取中…",
+        roomArtFailed: "打不開",
         roomArtifactLabel: "交付物",
         roomArtifactVersion: "第 {v} 版",
         roomArtifactReview: "評審：{state}",
@@ -24243,6 +24285,24 @@
         roomAmbiguousMention: "{n} matches more than one member here, so nobody was picked (this round routes by content to one member).",
         roomReportDeduped: "Already reported: the same task does not run member turns twice.",
         roomRerun: "Run again",
+        roomRerunHint: "Not the result you wanted?",
+        roomNextKicker: "Next",
+        roomNextSpoken: "{n} spoke",
+        roomNextFailedCount: "{n} failed",
+        roomNextStopped: "Stopped at {name} — your call.",
+        roomNextStoppedBad: "Stopped at {name}; one member failed. Your call.",
+        roomNextPending: "One decision is waiting for you.",
+        roomNextPendingAfter: "Stopped at {name}; one decision is waiting for you.",
+        roomNextFailedHint: "{names} did not finish — tap a name to send it again.",
+        roomNextReply: "Reply to {name}",
+        roomNextApprove: "Decide",
+        roomNextArtifact: "This round's deliverable",
+        roomNextCommand: "Open command center",
+        docToc: "Contents",
+        roomArtPreview: "Preview",
+        roomArtOpen: "Open",
+        roomArtReading: "Reading…",
+        roomArtFailed: "Cannot open",
         roomArtifactLabel: "Artifact",
         roomArtifactVersion: "v{v}",
         roomArtifactReview: "review: {state}",

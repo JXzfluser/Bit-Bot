@@ -587,18 +587,59 @@ function composeDeliverable(input) {
      没有契约时退回成员交上来的文本。两者都不是「对成果的转述」以外的东西。 */
   const bodyOf = (r) => String((r && (r.delivered_content || r.text)) || "").trim();
   const done = relay.filter((r) => r && r.ok && bodyOf(r));
+  /* 文档骨架（产物契约 v1，docs/design/artifacts.md）：
+       frontmatter → 标题 → 一句结论 → 交付概览表 → 每棒正文。
+     以前是「标题 + 一行 meta + 一堆正文」：用户打开第一屏只有群名和一个
+     ISO 时间戳，谁交了什么、缺哪一棒全靠往下翻。 */
+  const fmtTime = (v) => {
+    const d = new Date(String(v || ""));
+    if (!v || isNaN(d.getTime())) return String(v || "");
+    const p2 = (n) => String(n).padStart(2, "0");
+    return d.getFullYear() + "-" + p2(d.getMonth() + 1) + "-" + p2(d.getDate()) +
+      " " + p2(d.getHours()) + ":" + p2(d.getMinutes());
+  };
+  const names = relay.map((r) => String((r && (r.name || r.bot_id)) || "")).filter(Boolean);
+  const failedTurns = relay.filter((r) => !(r && r.ok && bodyOf(r)));
+  const conclusion = multi
+    ? "本轮 " + done.length + "/" + relay.length + " 位成员交出内容" +
+      (failedTurns.length ? "，" + failedTurns.length + " 位没交上（见下表）" : "") + "。"
+    : done.length
+      ? "本轮 " + relay.length + " 棒接力，" + done.length + " 棒交了内容；最终稿由第 " +
+        (relay.indexOf(done[done.length - 1]) + 1) + " 棒（" +
+        String(done[done.length - 1].name || done[done.length - 1].bot_id || "?") + "）交出。" +
+        (failedTurns.length ? " 另有 " + failedTurns.length + " 棒没交上。" : "")
+      : "这一轮没有成员交出可用内容，原因见群里的失败记录。";
+
   const lines = [];
+  lines.push("---");
+  lines.push("artifact: deliverable");
+  lines.push("title: " + title);
+  lines.push("task: " + clip(task || "", 200));
+  lines.push("mode: " + mode);
+  if (opts.roomTitle) lines.push("room: " + String(opts.roomTitle));
+  lines.push("participants: [" + names.join(", ") + "]");
+  lines.push("updated: " + new Date().toISOString());
+  lines.push("---");
+  lines.push("");
   lines.push("# " + title);
   lines.push("");
-  const meta = [];
-  if (opts.roomTitle) meta.push("群：" + String(opts.roomTitle));
-  if (opts.at) meta.push("时间：" + String(opts.at));
+  lines.push("> " + conclusion);
+  lines.push("");
+  /* 群 / 时间 / 深度不再单独摆一张表：它们已经是 frontmatter 的 room/updated，
+     阅读器会在标题下方画成元信息。正文里再来一张同样的表，只是把同一件事
+     说两遍，还把「交付概览」挤到第二屏。 */
   if (relay.length) {
-    meta.push((pipeline ? "流水线：" : parallel ? "成员：" : "接力：") +
-      relay.map((r) => String(r.name || r.bot_id || "")).join(multi ? "、" : " → "));
-  }
-  if (meta.length) {
-    lines.push("> " + meta.join("｜"));
+    lines.push("## 交付概览");
+    lines.push("");
+    lines.push("| # | 成员 | 状态 | 字数 |");
+    lines.push("|---|---|---|---|");
+    relay.forEach((r, i) => {
+      const body = bodyOf(r);
+      const ok = Boolean(r && r.ok && body);
+      lines.push("| " + (i + 1) + " | " + String(r.name || r.bot_id || "成员") + " | " +
+        (ok ? "已交付" : r && r.rejected ? "被驳回" : "未交付") + " | " +
+        (ok ? String(body.length) : "—") + " |");
+    });
     lines.push("");
   }
   if (done.length) {

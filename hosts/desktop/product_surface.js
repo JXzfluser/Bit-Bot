@@ -27,6 +27,142 @@ const agentWorkspace = loadShared("agent_workspace");
 const eventMirror = require("./event_mirror_ref").loadEventMirror();
 const eventReadModel = require("./event_mirror_ref").loadEventReadModel();
 
+/**
+ * 群汇报 → 一份**有骨架的文档**（产物契约 v1，见 docs/design/artifacts.md）。
+ *
+ * 以前这里是「把每个成员的正文用 ## 名字 串起来」：一份 6 千字的报告，
+ * 开头没有结论、没有谁卡在哪、目录是一堆成员自己写的小标题。
+ * 打开能读，但读不出「这一轮到底成了没有」。
+ *
+ * 现在的骨架固定为四段，任何团队、任何成员数都长这样：
+ *   frontmatter（机器读：版本/状态/作者/时间）
+ *   # 标题
+ *   > 结论（一句，由 N/总 与完成情况直接算出来，不编）
+ *   ## 交付概览（表格：谁 / 状态 / 交了什么 / 缺口）
+ *   ## 1. 成员 · 状态（正文）
+ *
+ * 纯函数，不碰磁盘：测试和别的入口（导出、分享）可以复用同一份结构。
+ */
+function buildReportDocument(fr, opts) {
+  const o = opts || {};
+  const sections = Array.isArray(fr && fr.sections) ? fr.sections : [];
+  const title = String((fr && (fr.task_title || fr.task)) || "群汇报").replace(/\s+/g, " ").slice(0, 240);
+  const total = Number((fr && fr.total) || sections.length || 0);
+  const returned = Number((fr && fr.returned) || sections.length || 0);
+  /* 「这一棒成了没有」不能只看 turn 有没有回话：群里三位成员都回了，
+     两位在正文里明说「没做成」。只看 ok 会写出一份「3/3 全部完成」的报告，
+     而正文第一句就是「我没做成」—— 那种报告没人敢信。
+     所以状态 = 成员的产出 + 他自述的结论，两者取更保守的那个。 */
+  const SELF_FAIL = /(没做成|没能完成|未能完成|做不成|无法完成|没有完成|没做完)/;
+  const SELF_PART = /(部分完成|做了一半|只完成了一部分|没拿到全部)/;
+  const rows = sections.map((sec, i) => {
+    const sum = String((sec && sec.summary) || "");
+    const head = sum.slice(0, 400);
+    const files = filesIn(sum);
+    /* 三态，不是成功/失败两态：成员说「部分完成」和说「没做成」是两件事，
+       混成一个「未完成」会让真的卡住的那一棒被淹没。 */
+    let state = "完成";
+    if (!sec || !sec.ok) state = "未完成";
+    /* 先认「部分完成」：成员常写「结果：部分完成，没做成的部分是…」，
+       先匹配失败词会把一整棒的部分交付误判成完全没做成。 */
+    else if (SELF_PART.test(head)) state = "部分完成";
+    else if (SELF_FAIL.test(head)) state = "未完成";
+    const ok = state === "完成";
+    return {
+      i,
+      name: String((sec && (sec.name || sec.bot_id)) || "成员"),
+      ok,
+      state,
+      files,
+      summary: sum,
+      status: state + (files.length ? " · 有文件" : ""),
+    };
+  });
+  const failed = rows.filter((r) => r.state === "未完成").length;
+  const half = rows.filter((r) => r.state === "部分完成").length;
+  const delivered = rows.filter((r) => r.files.length).length;
+  const partial = Boolean(fr && fr.partial) || failed > 0 || half > 0;
+
+  const names = sections
+    .map((s) => String((s && (s.name || s.bot_id)) || "").trim())
+    .filter(Boolean);
+  function oneLine(v, n) { return String(v || "").replace(/\s+/g, " ").trim().slice(0, n); }
+  function filesIn(text) {
+    const out = [];
+    const re = /([\w\u4e00-\u9fa5./-]+\.(?:md|markdown|txt|json|csv|html|png|jpg|svg))/g;
+    let m;
+    while ((m = re.exec(String(text || ""))) && out.length < 4) {
+      if (out.indexOf(m[1]) < 0) out.push(m[1]);
+    }
+    return out;
+  }
+
+  const n = rows.length;
+  const bits = [];
+  if (failed) bits.push(failed + " 位没做成");
+  if (half) bits.push(half + " 位只完成一部分");
+  if (delivered) bits.push(delivered + " 位交了文件");
+  const conclusion = partial && bits.length
+    ? "本轮 " + n + " 位成员回了话：" + bits.join("，") +
+      "。谁交了什么、缺在哪里见下表 —— 没做成的部分没有被写成完成。"
+    : "本轮 " + n + " 位成员全部交件" + (delivered ? "，其中 " + delivered + " 位交了文件" : "") + "，细节见下表。";
+
+  const fm = [
+    "---",
+    "artifact: report",
+    "title: " + title,
+    "task: " + oneLine(fr && fr.task, 200),
+    "version: " + String(o.version || 1),
+    "status: " + (partial ? "partial" : "complete"),
+    "authors: [" + names.join(", ") + "]",
+    "updated: " + new Date().toISOString(),
+    "---",
+    "",
+  ];
+
+  const table = [
+    "## 交付概览",
+    "",
+    "| # | 环节 | 状态 | 交付 | 缺口 |",
+    "|---|---|---|---|---|",
+  ];
+  /* 表格里不摆 markdown 语法：单元格里出现 ** 和 ` 只会让表格变脏。 */
+  const plain = (v) => String(v || "").replace(/[*`#>]/g, "").replace(/\s+/g, " ").trim();
+  rows.forEach((r) => {
+    const gap = r.ok ? "—" : plain(oneLine(r.summary, 48)) || "未说明";
+    table.push(
+      "| " + (r.i + 1) + " | " + r.name + " | " + r.status + " | " +
+      (r.files.length ? r.files.join("<br>") : "—") + " | " + gap.replace(/\|/g, "/") + " |",
+    );
+  });
+
+  const bodyBlocks = [];
+  rows.forEach((r) => {
+    const sum = String(r.summary || "").trim() || "（无内容）";
+    bodyBlocks.push(
+      "## " + (r.i + 1) + ". " + r.name + " · " + r.status,
+      "",
+      sum,
+      "",
+    );
+  });
+
+  const questions = (Array.isArray(fr && fr.open_questions) ? fr.open_questions : [])
+    .map((q) => String((q && q.question) || q || "").trim())
+    .filter(Boolean);
+  const qBlock = questions.length
+    ? ["## 待你决定", ""].concat(questions.map((q) => "- " + q), [""])
+    : [];
+
+  return fm.concat(
+    ["# " + title, "", "> " + conclusion, ""],
+    table,
+    [""],
+    bodyBlocks,
+    qBlock,
+  ).join("\n");
+}
+
 function createProductSurface(repoRoot, opts = {}) {
   const REPO_ROOT = path.resolve(repoRoot);
   /* User data (rooms / bots / sessions / memory / routines) lives outside the
@@ -3054,20 +3190,12 @@ function createProductSurface(repoRoot, opts = {}) {
       const taskSig = String(fr.task_sig || "");
       if (!taskSig) return null;
       const artifactId = "report-" + taskSig.replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 80);
+      const existing = artifactGraph.getArtifact(DATA_ROOT, fr.room_id, artifactId);
       const title = String(fr.task_title || fr.task || "群汇报").slice(0, 240);
       const sections = Array.isArray(fr.sections) ? fr.sections : [];
-      const body = [
-        "# " + title,
-        "",
-        "任务：" + String(fr.task || ""),
-        "",
-        ...sections.map((sec) => {
-          const name = String((sec && sec.name) || (sec && sec.bot_id) || "成员");
-          const head = "## " + name + "（" + (sec && sec.ok ? "完成" : "未完成") + "）";
-          const sum = String((sec && sec.summary) || "").trim();
-          return head + "\n\n" + (sum || "（无内容）");
-        }),
-      ].join("\n");
+      const body = buildReportDocument(fr, {
+        version: existing ? Number(existing.current_version || 0) + 1 : 1,
+      });
       const refs = (Array.isArray(fr.artifacts) ? fr.artifacts : [])
         .map((a) => (typeof a === "string"
           ? { kind: "file", path: a }
@@ -3084,7 +3212,6 @@ function createProductSurface(repoRoot, opts = {}) {
       for (const q of (Array.isArray(fr.open_questions) ? fr.open_questions : [])) {
         blocking.push("未解疑问：" + String((q && q.question) || q || "").slice(0, 200));
       }
-      const existing = artifactGraph.getArtifact(DATA_ROOT, fr.room_id, artifactId);
       if (!existing) {
         return artifactGraph.createArtifact(DATA_ROOT, fr.room_id, {
           artifact_id: artifactId,
@@ -6800,4 +6927,4 @@ function createProductSurface(repoRoot, opts = {}) {
   };
 }
 
-module.exports = { createProductSurface };
+module.exports = { createProductSurface, buildReportDocument };
