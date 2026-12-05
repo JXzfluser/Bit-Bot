@@ -232,6 +232,12 @@ function createRoomRuntime(o) {
           || (taskSig ? "task-" + taskSig.replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 80) : ""),
         /* 群的仓库绑定（2026-12-05）：本棒的工作树由编排层准备好，这里原样带进回合。 */
         repoWorktree: String((ctx && ctx.repoWorktree) || ""),
+        /* 代码活的上下文预算（2026-12-05）：绑了仓库 ⇒ 一场活要翻很多文件，
+           24k 不够用，读两次窗口就顶到 `token budget exhausted`。
+           预算开关在 Host 层（kernel 认自己 v1 头里的数字），见 withBudget。 */
+        contextBudget: (ctx && ctx.repoWorktree)
+          ? Number(process.env.BITBOT_REPO_CONTEXT_BUDGET || 96000)
+          : Number((ctx && ctx.contextBudget) || 0) || 0,
         /* 排程要存的是「用户那句话」。传下去的是编排后的 prompt（含【共享任务板】
            和别人的发言），模型会把它整块抄进 routine 的 prompt —— 到点触发时等于
            每天重做一次编排。ctx.userText 是用户原话；调用方没给就从 prompt 的

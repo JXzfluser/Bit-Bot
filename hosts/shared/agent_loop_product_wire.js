@@ -126,12 +126,42 @@ const AGENT_CONTEXT_DEFAULT_BUDGET = 24000;
 /** 上下文头部 v1 行带着它自己的预算（内核决定的），Host 只读不猜。 */
 function contextBudgetOf(text) {
   const first = String(text || "").split("\n")[0] || "";
-  const parts = first.split("|");
+  /* 编码是 **tab** 分隔（agent_context.encode），历史上有过 `|` 的旧写法 ⇒ 两种都认。 */
+  const parts = first.indexOf("\t") >= 0 ? first.split("\t") : first.split("|");
   if (parts[0] === "v1" && parts.length >= 3) {
     const n = Number(parts[2]);
     if (Number.isFinite(n) && n > 0) return n;
   }
   return AGENT_CONTEXT_DEFAULT_BUDGET;
+}
+
+/**
+ * 回合预算可以按回合给（2026-12-05）。
+ *
+ * 内核的默认上下文预算写死在 `runtime/agent_context.mbt`（24k token），而代码活
+ * 要翻 1.5MB 的 UI 壳，一轮读几次窗口就顶到顶，直接
+ * `agent loop stopped: token budget exhausted`。内核**认它自己那条 v1 头里的预算**
+ * （decode 时读第 3 个字段），所以 Host 只要在交上下文的时候把这个数字改大，
+ * 不必重建内核 —— 预算的开关就留在 Host 这一层。
+ */
+function withBudget(text, budget, slot) {
+  const n = Number(budget || 0);
+  if (!Number.isFinite(n) || n <= 0) return text;
+  const body = String(text || "");
+  if (!body) {
+    /* 没有历史也要给：内核在 `load` 回空串时会自己 new 一个 24k 的上下文。
+       这里补一条只有头的记录，预算才生效（session_id 内核会对齐，填槽位名即可）。 */
+    const keep = 6;
+    return ["v1\t" + String(slot || "") + "\t" + n + "\t" + keep + "\t0", "s\t", ""].join("\n");
+  }
+  const lines = body.split("\n");
+  const head = lines[0] || "";
+  const sep = head.indexOf("\t") >= 0 ? "\t" : "|";
+  const parts = head.split(sep);
+  if (parts[0] !== "v1" || parts.length < 5) return body;
+  parts[2] = String(n);
+  lines[0] = parts.join(sep);
+  return lines.join("\n");
 }
 
 /**
@@ -152,7 +182,22 @@ function staleRoomContext(text, slot) {
   return contextTokenEstimate(body) > contextBudgetOf(body);
 }
 
-function readAgentContext(ffi, slot, machineId) {
+function readAgentContext(ffi, slot, machineId, opts) {
+  const budget = Number((opts && opts.budget) || 0);
+  const text = readAgentContextRaw(ffi, slot, machineId);
+  const out = withBudget(text, budget, slot);
+  if (process.env.BITBOT_DEBUG_BUDGET) {
+    try {
+      require("fs").appendFileSync(
+        "/tmp/bitbot-budget.log",
+        JSON.stringify({ at: new Date().toISOString(), slot, budget, inHead: String(text || "").split("\n")[0] || "", outHead: String(out || "").split("\n")[0] || "", bytes: String(out || "").length }) + "\n",
+      );
+    } catch (_) {}
+  }
+  return out;
+}
+
+function readAgentContextRaw(ffi, slot, machineId) {
   const { file, legacyFile } = agentContextPath(ffi, slot, machineId);
   try {
     if (fs.existsSync(file)) {
@@ -801,6 +846,8 @@ function createProductSession(ffi, llmOpts) {
     /* 群的仓库绑定（2026-12-05）：这一棒如果有工作树，工位根就绑到那儿，
        文件读写、打补丁、git、跑测试全都作用在仓库工作副本上。空串=私有工位。 */
     repoWorktree: String((opts && opts.repoWorktree) || ""),
+    /* 按回合的上下文预算（0 = 用内核默认 24k）。代码活给大预算，见 withBudget。 */
+    contextBudget: Number((opts && opts.contextBudget) || 0) || 0,
     turnId: String(opts.turnId || ""),
     // §5.7 进度的两半：调用方给的监听器 + 本回合的 llm 跳计数器。
     // sessionId 只用于给进度行打标 —— 没有它，桌面渲染层会按「当前会话」误显示别人的进度。
@@ -884,7 +931,7 @@ function createProductSession(ffi, llmOpts) {
         return { output: JSON.stringify(policy) };
       }
       if (op === "load_context") {
-        return { output: readAgentContext(state.ffi, req && req.slot, state.machineId) };
+        return { output: readAgentContext(state.ffi, req && req.slot, state.machineId, { budget: state.contextBudget }) };
       }
       if (op === "save_context") {
         const ok = writeAgentContext(
@@ -943,6 +990,7 @@ function projectAgentStep(line) {
 }
 
 module.exports = {
+  __budgetForTurn: withBudget,
   createProductSession,
   execProductTool,
   decideApproval,

@@ -106,6 +106,20 @@ const SIGNAL = "room-test-123456|room-msg-abc";
   const win = codeTools.readFile(ws, "big/huge.txt#L1-20");
   check("W7b 按窗口读能拿到内容与 total_lines", win.ok === true && win.windowed === true && win.from === 1 && win.total_lines >= 1);
 
+  /* W8 按回合的上下文预算：内核默认 24k，代码活要放大。
+     内核认它自己 v1 头里的预算，所以 Host 在 load_context 时改那个数字即可 ——
+     没有历史也要补一条只有头的记录，否则内核会自己 new 一个 24k 的。 */
+  const wire = require("../hosts/shared/agent_loop_product_wire");
+  const budgetForTurn = wire.__budgetForTurn;
+  const headOf = (t) => String(t || "").split("\n")[0];
+  const fresh = budgetForTurn("", 96000, "room-x/bot-1");
+  check("W8a 没历史也带上预算", headOf(fresh) === "v1\troom-x/bot-1\t96000\t6\t0", headOf(fresh));
+  const hist = ["v1\tbot-1\t24000\t6\t0", "s\t", "e\tuser\t1\t0\t\thello\t\t"].join("\n");
+  const bumped = budgetForTurn(hist, 96000, "bot-1");
+  check("W8b 已有历史只改预算、历史原样", headOf(bumped) === "v1\tbot-1\t96000\t6\t0" && bumped.split("\n").length === 3, headOf(bumped));
+  check("W8c 不给预算 ⇒ 原样返回（默认路径不动）", budgetForTurn(hist, 0, "bot-1") === hist);
+  check("W8d 绑仓库的回合预算 > 内核默认", Number(process.env.BITBOT_REPO_CONTEXT_BUDGET || 96000) > 24000);
+
   console.log("prove_room_worktree: PASS=" + pass + " FAIL=" + fail);
   process.exit(fail ? 1 : 0);
 })();

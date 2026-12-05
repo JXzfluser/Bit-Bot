@@ -43,7 +43,12 @@ function entryText(entry) {
   /* 产物随话走（2026-12-05）：成员写出来的文件已经搬进群目录，下一棒/汇总
      要能**看见**它存在，否则又回到「他说写了，我这边看不到」。 */
   const files = Array.isArray(entry.files) ? entry.files.filter((f) => f && f.path) : [];
-  const tail = files.length ? "（产物：" + files.slice(0, 4).map((f) => String(f.path)).join("、") + "）" : "";
+  /* 代码交付随话走（2026-12-05）：群里看得见的是「提交 + 补丁」，不是模型的自述。
+     汇总那一棒要能**据事实**确认「这单真改了」，否则它只能说「我无法确认」。 */
+  const git = entry.git && entry.git.commit
+    ? "（提交 " + String(entry.git.commit).slice(0, 8) + " · 改动 " + String(Number(entry.git.changed) || 0) + " 个文件）"
+    : "";
+  const tail = (files.length ? "（产物：" + files.slice(0, 4).map((f) => String(f.path)).join("、") + "）" : "") + git;
   return String(entry.text || "") + tail;
 }
 

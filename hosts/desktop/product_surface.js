@@ -4328,7 +4328,7 @@ function createProductSurface(repoRoot, opts = {}) {
           task_sig: taskSig,
           /* 本回合的工作树（群绑了仓库才有）：成员的工具作用在这棵树上。 */
           repoWorktree: repoWork ? repoWork.worktree : "",
-          work: repoWork ? { repo: repoWork.repo, branch: repoWork.branch } : null,
+          work: repoWork ? { repo: repoWork.repo, branch: repoWork.branch, worktree: repoWork.worktree } : null,
           mentioned_names: [], role: "member", relay: true, hop,
           userText: String(task || ""),
           subtask: null, subtasks: [],
@@ -5075,7 +5075,7 @@ function createProductSurface(repoRoot, opts = {}) {
             task,
             candidates: selected.map((r) => Object.assign({}, r)),
             /* 群绑了仓库 ⇒ 自决回合要带上「这一单改代码」（见 room_runtime）。 */
-            work: repoWork ? { repo: repoWork.repo, branch: repoWork.branch } : null,
+            work: repoWork ? { repo: repoWork.repo, branch: repoWork.branch, worktree: repoWork.worktree } : null,
             member_count: memberIds.length,
             // 共享任务板回读：选择回合也能看到别人上一轮干了什么。
             board: roomBoard.snapshot(room.id).text,
@@ -5324,7 +5324,7 @@ function createProductSurface(repoRoot, opts = {}) {
         });
         const prompt = roomOrchestrator.buildResponderPrompt({
           task, subtask, boardText, contract: stageContract,
-          work: repoWork ? { repo: repoWork.repo, branch: repoWork.branch } : null,
+          work: repoWork ? { repo: repoWork.repo, branch: repoWork.branch, worktree: repoWork.worktree } : null,
           /* 材料**不进编排 prompt**（会被内核的建房句式误判）⇒ 走 ctx.materials。 */
           materials: null,
         });
@@ -5336,7 +5336,7 @@ function createProductSurface(repoRoot, opts = {}) {
           description: r.description,
           task_sig: taskSig,
           repoWorktree: repoWork ? repoWork.worktree : "",
-          work: repoWork ? { repo: repoWork.repo, branch: repoWork.branch } : null,
+          work: repoWork ? { repo: repoWork.repo, branch: repoWork.branch, worktree: repoWork.worktree } : null,
           mentioned_names: responderPolicy === "bot_discretion"
             ? []
             : selected.map((x) => String((x && x.name) || "")).filter(Boolean),
