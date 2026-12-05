@@ -2,6 +2,12 @@
   var TOKEN_KEY = 'bitbot_remote_token';
   var SESSION_KEY = 'bitbot_remote_session';
   var THREAD_KEY = 'bitbot_remote_thread';
+  /* 桌面会话：手机选中的那条真实会话（id + 标题）与它的本地缓存。
+     有它，手机发出去的回合进的是桌面上同一条对话，而不是又一个孤岛。 */
+  var DESK_SESS_KEY = 'bitbot_remote_desk_session';
+  var DESK_THREAD_KEY = 'bitbot_remote_desk_thread';
+  var currentSessionId = '';
+  var currentSessionTitle = '';
   var AVATAR_COLORS = ['#6b7280','#7c6b8a','#8a7560','#5f7d6b','#8a6b6b','#5f6b8a'];
   var token = '';
   var sending = false;
@@ -17,6 +23,11 @@
   var gate = document.getElementById('gate');
   var dot = document.getElementById('dot');
   var statusText = document.getElementById('statusText');
+  var sheet = document.getElementById('sheet');
+  var sessionList = document.getElementById('sessionList');
+  var sheetHint = document.getElementById('sheetHint');
+  var brandSub = document.querySelector('.brand small');
+  var hostLabel = brandSub ? brandSub.textContent : 'Desktop';
 
   /* ── 设备身份：浏览器自己生成 Ed25519，只把公钥交给桌面 ─────────────
      桌面一旦登记过设备，/v1/turn 只认设备签名（ADR 0008），浏览器光有口令
@@ -125,6 +136,8 @@
     } catch(_){ thread = []; }
   }
   function saveThread(){
+    /* 桌面会话与本地临时对话分开存：否则手机本地那 60 条会覆盖掉正在看的历史。 */
+    if (currentSessionId){ saveDeskThread(); return; }
     try { localStorage.setItem(THREAD_KEY, JSON.stringify(thread.slice(-60))); } catch(_){}
   }
   function scrollBottom(){
@@ -265,7 +278,7 @@
       var cu = el('div', 'col');
       var su = el('div', 'speaker');
       su.appendChild(el('span', 'nm', m.name || '我'));
-      if (at) su.appendChild(el('span', 'tm', fmtTime(at)));
+      if (at) su.appendChild(el('span', 'tm', fmtShort(at)));
       cu.appendChild(su);
       cu.appendChild(el('div', 'body', m.text || ''));
       ru.appendChild(cu);
@@ -278,7 +291,7 @@
     var cb = el('div', 'col');
     var sb = el('div', 'speaker');
     sb.appendChild(el('span', 'nm', m.name || 'BIT BOT'));
-    if (at) sb.appendChild(el('span', 'tm', fmtTime(at)));
+    if (at) sb.appendChild(el('span', 'tm', fmtShort(at)));
     cb.appendChild(sb);
     var body = el('div', 'body');
     renderRich(body, m.text || '');
@@ -364,6 +377,174 @@
       gate.hidden = false;
     }
   }
+  /* ── 读桌面：workspace / session 都是只读、都要设备签名（服务端同一套门）──
+     浏览器拿不到共享 bearer，所以这里也必须走 x-bitbot-* 四个头。 */
+  async function signedFetch(path, opts){
+    opts = opts || {};
+    var headers = {};
+    if (paired()){
+      var signed = await signHeaders(opts.body || '');
+      for (var k in signed) if (Object.prototype.hasOwnProperty.call(signed, k)) headers[k] = signed[k];
+    } else if (token){
+      headers['Authorization'] = 'Bearer ' + token;
+    } else {
+      throw new Error('还没有凭证');
+    }
+    if (opts.body) headers['Content-Type'] = 'application/json';
+    var res = await fetch(path, {
+      method: opts.method || 'GET',
+      headers: headers,
+      body: opts.body,
+      cache: 'no-store'
+    });
+    var body = null;
+    try { body = await res.json(); } catch(_){}
+    if (res.status === 401 && paired()){
+      var de = body && (body.device_error || body.error);
+      if (de === 'unknown_device' || de === 'bad_signature' || de === 'missing_device_credential'){
+        await forgetDevice();
+        setStatus(false, '待配对');
+        gate.hidden = false;
+      }
+    }
+    return { status: res.status, body: body };
+  }
+  function setBrandSub(text){
+    if (brandSub) brandSub.textContent = text || hostLabel;
+  }
+  function saveDeskThread(){
+    try { localStorage.setItem(DESK_THREAD_KEY, JSON.stringify(thread.slice(-200))); } catch(_){}
+  }
+  function rememberSession(id, title){
+    currentSessionId = String(id || '');
+    currentSessionTitle = String(title || '');
+    try {
+      if (currentSessionId) localStorage.setItem(DESK_SESS_KEY, JSON.stringify({ id: currentSessionId, title: currentSessionTitle }));
+      else localStorage.removeItem(DESK_SESS_KEY);
+    } catch(_){}
+    setBrandSub(currentSessionId ? (currentSessionTitle || '桌面会话') : hostLabel);
+  }
+  function fmtShort(at){
+    if (!at) return '';
+    var d = new Date(at);
+    if (isNaN(d.getTime())) return '';
+    var now = new Date();
+    var same = d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
+    if (same) return fmtTime(at);
+    return String(d.getMonth() + 1) + '-' + String(d.getDate());
+  }
+  async function openSheet(){
+    if (!paired() && !token){ gate.hidden = false; return; }
+    sheet.hidden = false;
+    sessionList.innerHTML = '';
+    sheetHint.textContent = '读取中…';
+    if (!paired()){
+      sheetHint.textContent = '用口令连接时读不到桌面会话；配对之后才能接着桌面的对话。';
+      return;
+    }
+    var r;
+    try { r = await signedFetch('/v1/workspace'); }
+    catch(e){ sheetHint.textContent = '连不上桌面：' + (e && e.message ? e.message : '请求失败'); return; }
+    if (r.status !== 200 || !r.body || r.body.ok !== true){
+      sheetHint.textContent = '桌面没给出会话：' + ((r.body && (r.body.error || r.body.message)) || ('HTTP ' + r.status));
+      return;
+    }
+    var bots = Array.isArray(r.body.bots) ? r.body.bots : [];
+    var rooms = Array.isArray(r.body.rooms) ? r.body.rooms : [];
+    var shown = 0;
+    bots.forEach(function(b){
+      if (!b || !b.session_id) return;
+      shown++;
+      var row = el('div', 'srow' + (b.session_id === currentSessionId ? ' on' : ''));
+      row.setAttribute('role', 'button');
+      row.appendChild(el('div', 'sname', b.name || b.session_id));
+      row.appendChild(el('div', 'ssub', b.last_text || '还没有说过话'));
+      var meta = (b.message_count || 0) + ' 条' + (b.last_at ? ' · ' + fmtShort(b.last_at) : '');
+      row.appendChild(el('div', 'smeta', meta));
+      row.addEventListener('click', function(){ openSession(b.session_id, b.session_title || b.name); });
+      sessionList.appendChild(row);
+    });
+    rooms.forEach(function(rm){
+      if (!rm || !rm.id) return;
+      var row = el('div', 'srow');
+      row.setAttribute('role', 'button');
+      row.appendChild(el('div', 'sname', rm.title || '群组'));
+      row.appendChild(el('div', 'ssub', rm.last_text || (rm.member_count || 0) + ' 位成员'));
+      row.appendChild(el('div', 'smeta', '群组 · 只看'));
+      row.addEventListener('click', function(){ openRoom(rm.id, rm.title); });
+      sessionList.appendChild(row);
+    });
+    if (!shown && !rooms.length){
+      sessionList.appendChild(el('div', 'sheet-empty', '桌面上还没有对话。发一句就会新建一条。'));
+    }
+    sheetHint.textContent = currentSessionId ? '当前：' + (currentSessionTitle || currentSessionId) : '选一条，接着桌面上的对话说。';
+  }
+  async function openSession(id, title){
+    rememberSession(id, title);
+    sheet.hidden = true;
+    thread = [];
+    render();
+    var r;
+    try { r = await signedFetch('/v1/session?id=' + encodeURIComponent(id)); }
+    catch(e){ push('bot', '读不到这条会话：' + (e && e.message ? e.message : '请求失败'), { error: true, name: '连接' }); return; }
+    if (r.status !== 200 || !r.body || r.body.ok !== true){
+      push('bot', '读不到这条会话：' + ((r.body && (r.body.error || r.body.message)) || ('HTTP ' + r.status)), { error: true, name: '连接' });
+      return;
+    }
+    var msgs = Array.isArray(r.body.messages) ? r.body.messages : [];
+    thread = msgs.map(function(m){
+      var role = String(m.role || '');
+      var isUser = role === 'user';
+      return {
+        role: isUser ? 'user' : 'bot',
+        text: String(m.text || ''),
+        at: String(m.at || ''),
+        name: isUser ? '我' : 'BIT BOT'
+      };
+    }).slice(-200);
+    saveDeskThread();
+    render();
+  }
+  async function openRoom(id, title){
+    sheet.hidden = true;
+    thread = [];
+    render();
+    var r;
+    try { r = await signedFetch('/v1/room?id=' + encodeURIComponent(id)); }
+    catch(e){ push('bot', '读不到这个群组：' + (e && e.message ? e.message : '请求失败'), { error: true, name: '连接' }); return; }
+    if (r.status !== 200 || !r.body || r.body.ok !== true){
+      push('bot', '读不到这个群组：' + ((r.body && (r.body.error || r.body.message)) || ('HTTP ' + r.status)), { error: true, name: '连接' });
+      return;
+    }
+    /* /v1/room 的正文键叫 messages（有 author 字段），不是 transcript。 */
+    var rows = Array.isArray(r.body.messages) ? r.body.messages : [];
+    thread = rows.map(function(m){
+      var isUser = String(m.role || '') === 'user';
+      return {
+        role: isUser ? 'user' : 'bot',
+        text: String(m.text || ''),
+        at: String(m.at || ''),
+        name: isUser ? '我' : (m.author || 'BIT BOT')
+      };
+    }).slice(-200);
+    /* 这一版群聊只看转录；群发言仍走桌面指挥台（要团队预算/扇出）。 */
+    push('bot', '「' + (title || '群组') + '」这里先只看转录。要往群里发话，去桌面指挥台。', { name: 'BIT BOT' });
+    render();
+  }
+  function backToLocal(){
+    rememberSession('', '');
+    thread = loadLocalThread();
+    render();
+    sheet.hidden = true;
+  }
+  function loadLocalThread(){
+    try {
+      var raw = localStorage.getItem(THREAD_KEY);
+      var arr = raw ? JSON.parse(raw) : [];
+      return Array.isArray(arr) ? arr.slice(-60) : [];
+    } catch(_){ return []; }
+  }
+
   function normalize(text){
     return String(text || '').trim();
   }
@@ -406,7 +587,9 @@
     input.value = ''; autoGrow();
     sending = true; sendBtn.disabled = true; render();
     try {
-      var payload = JSON.stringify({ text: cmd, machine_kind: 'mobile', session_id: sessionId() });
+      /* 选了桌面会话就用它的 id：这一轮真的接在那条对话后面，
+         桌面侧栏和手机看的是同一份历史（服务端落库见 appendTurnToDesktopSession）。 */
+      var payload = JSON.stringify({ text: cmd, machine_kind: 'mobile', session_id: currentSessionId || sessionId() });
       var headers = { 'Content-Type': 'application/json' };
       if (paired()){
         var signed = await signHeaders(payload);
@@ -460,7 +643,14 @@
   });
   document.getElementById('clearBtn').addEventListener('click', function(){
     thread = []; saveThread(); render();
+    if (currentSessionId){
+      /* 桌面会话的「清屏」只清手机这一屏：历史还在桌面上，下次点会话又回来。 */
+      try { localStorage.removeItem(DESK_THREAD_KEY); } catch(_){}
+    }
   });
+  document.getElementById('sessionsBtn').addEventListener('click', function(){ openSheet(); });
+  document.getElementById('sheetClose').addEventListener('click', function(){ sheet.hidden = true; });
+  document.getElementById('newLocalBtn').addEventListener('click', backToLocal);
   function pairErr(text){
     var e = document.getElementById('pairErr');
     if (e) e.textContent = text || '';
@@ -544,8 +734,21 @@
       devicePem = saved.pem;
       deviceId = saved.id || '';
     }
+    /* 上次停在桌面某条会话上：先用本地缓存画出来（不必等网络），再向桌面要最新的。 */
+    var desk = null;
+    try { desk = JSON.parse(localStorage.getItem(DESK_SESS_KEY) || 'null'); } catch(_){ desk = null; }
+    if (desk && desk.id){
+      rememberSession(desk.id, desk.title);
+      try {
+        var cached = JSON.parse(localStorage.getItem(DESK_THREAD_KEY) || '[]');
+        if (Array.isArray(cached)) thread = cached.slice(-200);
+      } catch(_){}
+    }
     render();
     await checkHealth();
+    if (desk && desk.id && paired()){
+      openSession(desk.id, desk.title).catch(function(){});
+    }
   })();
   setInterval(checkHealth, 20000);
 })();

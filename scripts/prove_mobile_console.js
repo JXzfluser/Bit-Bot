@@ -134,5 +134,15 @@ check("M15 桌面弹窗给出浏览器远程页地址",
   /st\.console_url/.test(deskHtml) &&
   /mcConsoleLabel/.test(deskHtml));
 
+/* M16 手机看得到桌面上那条对话：读 /v1/workspace、/v1/session 都走设备签名，
+   发回合时用选中的桌面会话 id（而不是又开一条 remote-web-* 孤岛）。 */
+check("M16 手机接上桌面会话（读历史 + 发回原会话）",
+  /\/v1\/workspace/.test(client) &&
+  /\/v1\/session\?id=/.test(client) &&
+  /signedFetch/.test(client) &&
+  /session_id: currentSessionId \|\| sessionId\(\)/.test(client) &&
+  /id="sessionsBtn"/.test(html) &&
+  /id="sessionList"/.test(html));
+
 console.log("prove_mobile_console: PASS=" + pass + " FAIL=" + fail);
 process.exit(fail ? 1 : 0);

@@ -6162,6 +6162,11 @@ async function ensureCnInbound() {
       devicesPath: path.join(DATA_ROOT, "host", "devices.json"),
       /* 桌面这一份 surface（为什么必须注入：见上面 createCnInboundServer 那段注释）。 */
       surface,
+      /* 远端回合要写进桌面同一条会话（手机看到的和侧栏看到的是同一份历史）。 */
+      sessions,
+      onSessionAppended: () => {
+        try { broadcastSurface("sessions", sessions.list()); } catch (_) { /* 界面没就绪不影响回执 */ }
+      },
       pairingManager: pairingCodeManager,
       onTurn: async (prompt, meta) => {
         const channel = (meta && meta.channel) || "in";

@@ -1005,6 +1005,34 @@ function createCnInboundServer(opts = {}) {
   // 加载即抛）；这里延到命中路由、且文件确实存在那一刻才 require，并全程 try/catch，
   // 因此非 Node≥22.5 的运行时只会落到 503，不会拖垮整个模块链。
   const eventLog = opts.eventLog || null;
+  /* 桌面会话库（可选）：给了就把远端回合**真正写进那条会话**。以前 /v1/turn
+     只回执、不落库，于是手机发完、桌面侧栏里一个字都没有 —— 「同一场对话」
+     只是口号。没有这个 store 的部署（门禁/纯网关）行为逐字节不变。 */
+  const desktopSessions = opts.sessions || null;
+  const onSessionAppended = typeof opts.onSessionAppended === "function" ? opts.onSessionAppended : null;
+  /* 只认**已经存在**的桌面会话：手机本地 ad-hoc 的 `remote-web-*` 不是桌面上的
+     那条对话，不该凭空在侧栏里造一条。 */
+  function appendTurnToDesktopSession(sessionId, userText, turn) {
+    if (!desktopSessions || !sessionId) return false;
+    try {
+      const list = desktopSessions.list() || {};
+      const rows = Array.isArray(list.sessions) ? list.sessions : [];
+      if (!rows.some((s) => s && String(s.id) === String(sessionId))) return false;
+      const toStore = [{ role: "user", text: String(userText || "") }];
+      for (const m of (turn && turn.messages) || []) {
+        if (!m || m.role === "user") continue;
+        const text = String(m.text || "").trim();
+        if (!text) continue;
+        toStore.push({ role: "assistant", text });
+      }
+      const res = desktopSessions.appendMessages(String(sessionId), toStore);
+      if (!(res && res.ok)) return false;
+      if (onSessionAppended) { try { onSessionAppended(String(sessionId)); } catch (_) {} }
+      return true;
+    } catch (_) {
+      return false; // 落库失败不改这轮的结果：回执已经发了
+    }
+  }
   const eventsDbPath = opts.eventsDbPath
     ? path.resolve(opts.eventsDbPath)
     : path.join(repoRoot, "data", "events", "desktop-events.sqlite");
@@ -2343,6 +2371,8 @@ function createCnInboundServer(opts = {}) {
           device_id: (auth && auth.device_id) || "",
         });
         const turn = enq.turnResult || { ok: false, error: "no onTurn handler" };
+        /* 回合成功才落库：失败那一轮在桌面上也只是错误卡，不该静默写进历史。 */
+        if (turn && turn.ok) appendTurnToDesktopSession(sessionId, String(text), turn);
         appendJsonl(path.join(logDir, "events.jsonl"), {
           channel: "v1_turn",
           machine_kind: machineKind,

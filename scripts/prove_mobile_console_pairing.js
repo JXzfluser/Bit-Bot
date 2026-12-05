@@ -29,6 +29,7 @@ const ROOT = path.resolve(__dirname, "..");
 const { createCnInboundServer } = require(path.join(ROOT, "hosts/shared/cn_inbound_server"));
 const { createPairingCodeManager } = require(path.join(ROOT, "hosts/shared/desktop_pairing"));
 const deviceKeys = require(path.join(ROOT, "hosts/shared/device_keys"));
+const { createSessionStore } = require(path.join(ROOT, "hosts/desktop/sessions"));
 
 let pass = 0;
 let fail = 0;
@@ -71,6 +72,25 @@ function browserKey() {
 }
 
 (async function main() {
+  /* 桌面那一侧的最小数据面：workspace 要四份文件，会话库要一条真会话。
+     这是「手机看到的是桌面上那条对话」的验收入口，不是又造一份平行数据。 */
+  const DATA = path.join(TMP, "data");
+  fs.mkdirSync(path.join(DATA, "desktop"), { recursive: true });
+  const writeJson = (name, obj) =>
+    fs.writeFileSync(path.join(DATA, "desktop", name), JSON.stringify(obj, null, 2));
+  writeJson("bots.json", { bots: [{ id: "bot-1", name: "Grok", job: "对标", pinned: true }] });
+  writeJson("rooms.json", { rooms: [] });
+  writeJson("tasks.json", { tasks: [] });
+  /* 先落一张空会话表：store 第一次 load 到不存在的文件时会种一条「新对话」，
+     那不是产品行为，是初始化默认值 —— 门禁要数的是「手机有没有多造会话」。 */
+  writeJson("sessions.json", { version: 1, active_id: "", sessions: [] });
+  const deskSessions = createSessionStore(TMP, { dataRoot: DATA });
+  const deskSess = deskSessions.create("Grok · 能力对标").session;
+  deskSessions.appendMessages(deskSess.id, [
+    { role: "user", text: "桌面上问的第一句" },
+    { role: "assistant", text: "桌面上答的第一句" },
+  ]);
+
   const pairing = createPairingCodeManager({ ttlMs: 10 * 60 * 1000 });
   const server = createCnInboundServer({
     repoRoot: TMP,
@@ -78,6 +98,8 @@ function browserKey() {
     host: "0.0.0.0",
     devicesPath: DEVICES_PATH,
     pairingManager: pairing,
+    /* 远端回合写回桌面会话（手机与桌面对同一份历史） */
+    sessions: deskSessions,
     turnToken: "legacy-browser-token",
     onTurn: async (prompt, meta) => ({
       ok: true,
@@ -191,6 +213,93 @@ function browserKey() {
       replay.status === 401 &&
         (replay.body.device_error === "nonce_reused" || replay.body.error === "nonce_reused"),
       JSON.stringify(replay.body).slice(0, 160),
+    );
+
+    // ---- P8 签名读桌面工作区 -----------------------------------------
+    const getSigned = async (p) => {
+      const ts2 = String(Date.now());
+      const nonce2 = "web-get-" + crypto.randomBytes(6).toString("hex");
+      const sig2 = deviceKeys.signTurn(
+        browser.privateKey.export({ type: "pkcs8", format: "pem" }).toString(),
+        devId,
+        ts2,
+        nonce2,
+        "",
+      );
+      return request(port, "GET", p, null, {
+        "x-bitbot-device": devId,
+        "x-bitbot-timestamp": ts2,
+        "x-bitbot-nonce": nonce2,
+        "x-bitbot-signature": sig2,
+      });
+    };
+    const ws = await getSigned("/v1/workspace");
+    check(
+      "P8 签名能读桌面工作区",
+      ws.status === 200 && ws.body.ok === true && Array.isArray(ws.body.bots) && ws.body.bots.length === 1,
+      JSON.stringify(ws.body).slice(0, 200),
+    );
+
+    // ---- P9 读桌面会话正文 -------------------------------------------
+    const ses = await getSigned("/v1/session?id=" + encodeURIComponent(deskSess.id));
+    check(
+      "P9 签名能读桌面会话历史",
+      ses.status === 200 && ses.body.ok === true && ses.body.messages.length === 2,
+      JSON.stringify(ses.body).slice(0, 200),
+    );
+
+    // ---- P10 手机发进桌面会话 → 桌面历史真的长了两条 -------------------
+    const before = (deskSessions.get(deskSess.id).session.messages || []).length;
+    const body2 = JSON.stringify({ text: "手机上接一句", machine_kind: "mobile", session_id: deskSess.id });
+    const ts3 = String(Date.now());
+    const nonce3 = "web-turn-" + crypto.randomBytes(6).toString("hex");
+    const sig3 = deviceKeys.signTurn(
+      browser.privateKey.export({ type: "pkcs8", format: "pem" }).toString(),
+      devId,
+      ts3,
+      nonce3,
+      body2,
+    );
+    const turn2 = await request(port, "POST", "/v1/turn", body2, {
+      "Content-Type": "application/json",
+      "x-bitbot-device": devId,
+      "x-bitbot-timestamp": ts3,
+      "x-bitbot-nonce": nonce3,
+      "x-bitbot-signature": sig3,
+    });
+    const afterRows = deskSessions.get(deskSess.id).session.messages || [];
+    check(
+      "P10 手机回合写进桌面同一条会话",
+      turn2.status === 200 && afterRows.length === before + 2 &&
+        afterRows[afterRows.length - 2].text === "手机上接一句" &&
+        afterRows[afterRows.length - 1].role === "assistant",
+      JSON.stringify(afterRows.slice(-2)).slice(0, 200),
+    );
+
+    // ---- P11 ad-hoc 会话不凭空造桌面会话 -------------------------------
+    const n0 = deskSessions.list().sessions.length;
+    const adhoc = JSON.stringify({ text: "随手一问", machine_kind: "mobile", session_id: "remote-web-xyz" });
+    const ts4 = String(Date.now());
+    const nonce4 = "web-adhoc-" + crypto.randomBytes(6).toString("hex");
+    const sig4 = deviceKeys.signTurn(
+      browser.privateKey.export({ type: "pkcs8", format: "pem" }).toString(),
+      devId,
+      ts4,
+      nonce4,
+      adhoc,
+    );
+    await request(port, "POST", "/v1/turn", adhoc, {
+      "Content-Type": "application/json",
+      "x-bitbot-device": devId,
+      "x-bitbot-timestamp": ts4,
+      "x-bitbot-nonce": nonce4,
+      "x-bitbot-signature": sig4,
+    });
+    const n1 = deskSessions.list().sessions.length;
+    check(
+      "P11 手机本地会话不会凭空造出桌面会话",
+      n1 === n0 && !deskSessions.list().sessions.some((x) => x.id === "remote-web-xyz"),
+      "before=" + n0 + " after=" + n1 + " " + JSON.stringify(deskSessions.list().sessions.map((x) => x.id)),
     );
 
     // ---- P7 配对码一次性 ---------------------------------------------

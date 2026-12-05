@@ -290,6 +290,37 @@ textarea::placeholder{color:var(--faint)}
 .send:active{transform:scale(.97)}
 .foot{text-align:center;font-size:10.5px;color:var(--faint);padding:7px 0 0;max-width:720px;margin:0 auto}
 
+/* ── 会话抽屉：从底部升起的一列，只读桌面上的对话 ───────────────────── */
+.sheet{position:fixed;inset:0;z-index:25;background:rgba(15,15,16,.28);
+  display:flex;align-items:flex-end;justify-content:center}
+.sheet[hidden]{display:none}
+.sheet-card{
+  width:100%;max-width:720px;max-height:74dvh;min-height:0;
+  display:flex;flex-direction:column;
+  background:var(--surface);border-radius:20px 20px 0 0;
+  border-top:1px solid var(--line);
+  padding:14px 14px calc(12px + env(safe-area-inset-bottom));
+  box-shadow:var(--shadow-pop);
+}
+.sheet-head{display:flex;align-items:center;gap:10px;padding:2px 2px 10px}
+.sheet-head b{font-size:15px;font-weight:650;flex:1;min-width:0}
+.sheet-body{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+.srow{
+  display:flex;flex-direction:column;gap:2px;
+  padding:10px 10px;border-radius:12px;border:1px solid transparent;
+}
+.srow:active{background:var(--surface-2)}
+.srow + .srow{margin-top:2px}
+.srow .sname{font-size:14px;font-weight:600;line-height:1.4;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.srow .ssub{font-size:12.5px;color:var(--muted);line-height:1.5;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.srow .smeta{font-size:11px;color:var(--faint);font-variant-numeric:tabular-nums}
+.srow.on{border-color:var(--line);background:var(--surface-2)}
+.sheet-foot{display:flex;align-items:center;gap:10px;padding-top:10px;border-top:1px solid var(--line)}
+.sheet-hint{font-size:11px;color:var(--faint);line-height:1.5;flex:1;min-width:0}
+.sheet-empty{padding:24px 8px;text-align:center;color:var(--faint);font-size:12.5px;line-height:1.6}
+
 /* ── 口令闸：一张 20px 圆角卡，按钮 40 高 ───────────────────────────── */
 .gate{position:fixed;inset:0;z-index:30;background:var(--bg);
   display:flex;align-items:center;justify-content:center;padding:16px}
@@ -333,6 +364,7 @@ textarea::placeholder{color:var(--faint)}
       </div>
       <div class="spacer"></div>
       <div class="status" id="status"><span class="dot" id="dot"></span><span id="statusText">检查中</span></div>
+      <button class="ghost" id="sessionsBtn" type="button">会话</button>
       <button class="ghost" id="pairOpenBtn" type="button" hidden>配对</button>
       <button class="ghost" id="clearBtn" type="button">清屏</button>
     </div>
@@ -357,6 +389,20 @@ textarea::placeholder{color:var(--faint)}
       <button class="send" id="sendBtn" type="button" aria-label="发送">↑</button>
     </div>
     <div class="foot">同一颗 MoonBit 内核 · 公网入口 · 不是第二个执行器</div>
+  </div>
+</div>
+
+<div class="sheet" id="sheet" hidden>
+  <div class="sheet-card">
+    <div class="sheet-head">
+      <b>桌面上的对话</b>
+      <button class="ghost" id="sheetClose" type="button">关闭</button>
+    </div>
+    <div class="sheet-body" id="sessionList"></div>
+    <div class="sheet-foot">
+      <button class="ghost" id="newLocalBtn" type="button">手机本地新对话</button>
+      <span class="sheet-hint" id="sheetHint"></span>
+    </div>
   </div>
 </div>
 

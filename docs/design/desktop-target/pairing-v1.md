@@ -174,5 +174,24 @@ JVM 单测合计 66 用例 0 失败；内核回归 `moon test ./cmd/desktop_turn
   Android 扫码或 deep-link、真机验收。做完 v1 的 6 位短码仍保留作为无摄像头兜底。
   桌面侧现在给的是独立弹窗 + 状态点 + 「复制配对链接」（G-67 MC-01..11），
   链接点开是只读说明页（G-68 PP-01..10），仍然不是扫码。
-- 「在手机上继续指挥当前工作区」不在 v1 范围内：桌面只暴露 `/v1/turn` 与配对两条路，
-  没有工作区镜像 / 远程 UI 控制协议，那是 L 档，需要单独设计评审。
+- 「在手机上继续指挥当前工作区」已经接了第一半（见下节），剩下的是审批交互与产物卡片。
+
+## 手机接回桌面同一条对话（P0，已落地）
+
+- 只读面（都要求设备签名，`requireDeviceRead`）：`GET /v1/workspace` 给 Bot/群/任务清单，
+  `GET /v1/session?id=` 给最近 200 条，`GET /v1/room?id=` 给群转录与成员。
+  没有新造协议 —— 这三条接口在手机孤岛之前就在服务端里，客户端一直没接。
+- 手机顶栏多「会话」：底部抽屉列桌面上的对话（名称 / 最近一句 / 条数 · 时间），
+  选中后顶栏副标题变成会话名，正文拉桌面历史，输入框的每一句带上 `session_id`。
+- `/v1/turn` 收到 `session_id` 且这一轮成功时，服务端把 `{role:"user"}` 与助手文本
+  **append 进 `data/desktop/sessions.json` 的同一条会话**，再广播 `sessions` 让桌面侧栏当场刷新。
+  只在 id 已存在时写；ad-hoc 的 `remote-web-*` 不会凭空长出一条桌面会话。
+- 手机本地那条新对话与桌面会话分开存（`bitbot_remote_desk_thread` / `bitbot_remote_thread`），
+  「清屏」只清手机这一屏；`backToLocal()` 回手机自己的新对话。
+- 群组这一版只看转录，群发言仍走桌面（要团队预算/扇出，不在 `/m` 里另写一套）。
+- 门禁：`prove_mobile_console` 17 项（M16 钉住 `signedFetch`、`/v1/workspace`、
+  `/v1/session?id=`、`session_id` 取值、会话按钮与列表容器）；
+  `prove_mobile_console_pairing` 13 项（P8 签名读工作区、P9 读会话、P10 手机回合写进同一条会话、
+  P11 ad-hoc 不造会话）。
+- 真机公网验过一遍：`https://bitbot.ai-bot.cc/m` 配对 → 抽屉 38 行 → 打开 `Bit Bot · DM`
+  读到 12 条 → 发一句 → 桌面 `sessions.json` 该会话 12 → 14，最后两条正是用户原话与回复。
