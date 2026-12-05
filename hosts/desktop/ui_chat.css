@@ -287,3 +287,46 @@ body.grok-ui .room-report .rr-sec {
 body.grok-ui .room-report .rr-sec:first-of-type { border-top: 0; }
 body.grok-ui .room-report .rr-sec-name { font-size: 12.5px; font-weight: 600; }
 body.grok-ui .room-report .rr-sec-text { color: var(--muted); line-height: 1.6; }
+
+/* ── 9. 同一成员连说：不重复头像与名字，间距收紧（Slack / iMessage 同形）── */
+body.grok-ui #log .msg.same-speaker { margin-top: -10px; }
+body.grok-ui #log .msg.same-speaker > .room-speaker { display: none !important; }
+
+/* ── 10. 侧栏：行态与对话面同一套 token（hover / 选中 / 时间列）─────── */
+body.grok-ui #agents .sess-row,
+body.grok-ui #bot-list .sess-row,
+body.grok-ui #room-list .sess-row {
+  border-radius: 12px;
+  transition: background .12s ease;
+}
+body.grok-ui #agents .sess-row:hover,
+body.grok-ui #bot-list .sess-row:hover,
+body.grok-ui #room-list .sess-row:hover {
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+}
+body.grok-ui #agents .sess-row.v16-active,
+body.grok-ui #agents .sess-row.active {
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 8%, transparent);
+}
+body.grok-ui #agents .sess-row .name,
+body.grok-ui #bot-list .sess-row .name,
+body.grok-ui #room-list .sess-row .name {
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: -.005em;
+}
+body.grok-ui #agents .sess-row .meta,
+body.grok-ui #bot-list .sess-row .meta,
+body.grok-ui #room-list .sess-row .meta {
+  font-size: 11.5px;
+  color: var(--muted);
+  margin-top: 2px;
+}
+body.grok-ui #agents .sess-row .v16-row-time,
+body.grok-ui #bot-list .sess-row .v16-row-time,
+body.grok-ui #room-list .sess-row .v16-row-time {
+  font-size: 11px;
+  color: var(--faint, var(--muted));
+  font-variant-numeric: tabular-nums;
+}
