@@ -10,8 +10,14 @@ const fs = require("fs");
 const path = require("path");
 const { execFileSync } = require("child_process");
 const roomOrchestrator = require("./room_orchestrator");
-const roomDelivery = require("../shared/room_delivery");
-const roomWorktree = require("../shared/room_worktree");
+/* 打包成 Box 后 product_surface.js 平铺在包根，shared/ 在它下面一层：
+   ../shared/room_delivery 会指到包外（half-box 出厂就 Cannot find module）。
+   ⇒ 先按仓库布局找，找不到再按包内布局找。 */
+function requireLoose(rel) {
+  try { return require("../" + rel); } catch (_) { return require("./" + rel); }
+}
+const roomDelivery = requireLoose("shared/room_delivery");
+const roomWorktree = requireLoose("shared/room_worktree");
 /* Dev 在 hosts/desktop/ 下用 ../shared；Box 是平铺包，shared/ 就在同目录。
    只写 ../shared 会让打包后的 Box 找不到模块 —— 这里两种拼法都认。 */
 function loadShared(name) {

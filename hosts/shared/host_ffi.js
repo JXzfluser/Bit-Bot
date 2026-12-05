@@ -17590,7 +17590,18 @@ function createHostFfi(repoRoot, opts = {}) {
     if (_dmSessionsStore) return _dmSessionsStore;
     try {
       let mod = null;
-      try { mod = require("../desktop/sessions"); } catch (_) { mod = require("./sessions"); }
+      /* 三档：仓库布局 ../desktop/sessions → 平铺包内的 shared/sessions.js
+         → **Box 包根**（pack-box 把 desktop/sessions.js 平铺到包根，不从 shared/
+         走）⇒ 少了第三档，Box 上的 DM 排程拿不到会话 store。 */
+      try {
+        mod = require("../desktop/sessions");
+      } catch (_) {
+        try {
+          mod = require("./sessions");
+        } catch (_e2) {
+          mod = require("../sessions");
+        }
+      }
       if (mod && typeof mod.getSessionStore === "function") {
         _dmSessionsStore = mod.getSessionStore(REPO_ROOT, { dataRoot: DATA_ROOT });
       }

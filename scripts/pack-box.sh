@@ -86,6 +86,8 @@ for f in agent_loop_ffi.js agent_loop_product_wire.js agent_loop_stream_stub.js 
          effect_kinds.js remote_turn.js effect_gate.js team_paths.js task_view.js mobile_console.js fold_state.js \
          agent_activity.js agent_state.js agent_workspace.js artifact_graph.js artifact_review.js \
          code_tools.js code_task.js llm_budget.js plugin_manifest.js task_dag.js agent_memory.js prompt_registry.js \
+         room_delivery.js room_worktree.js bot_abilities.js connections.js wechat_mp.js \
+         wechat_pipeline.js wx_card_render.js wx_card.js feed_ingest.js \
          client_core/reducer.js; do
   [[ -f "$ROOT/hosts/shared/$f" ]] || { echo "missing shared file: $f" >&2; exit 1; }
   mkdir -p "$(dirname "$OUT/shared/$f")"
