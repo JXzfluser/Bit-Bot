@@ -5578,6 +5578,40 @@ ipcMain.handle("bitbot:msg:delete", async (_e, payload) => {
 });
 
 /** CHARTER Delivery: read Host artifact under repo for inline Desktop preview. */
+
+/** 成员在群里写「产出在 sub-3/发布与数据复盘体系.md」时，写的是**相对自己工位**的
+ *  路径，而工位是 data/workspaces/<bot>/task-<sig>/ 这种带随机后缀的目录。
+ *  渲染层拿到的就是那串相对路径 ⇒ 以前 readArtifact 只按进程 cwd 解析，必然
+ *  missing file，「产物打不开」的根因就在这里。
+ *  这里做一次受限查找：只在 data/workspaces 下按「相对路径后缀」精确匹配，
+ *  有多个命中取最新的那个；找不到就返回 null，让调用方如实报 missing。 */
+function resolveWorkspaceArtifact(raw) {
+  const rel = String(raw || "").replace(/\\/g, "/").replace(/^\.\//, "").trim();
+  if (!rel || rel.startsWith("/") || rel.includes("..")) return null;
+  const root = path.resolve(DATA_ROOT, "workspaces");
+  if (!fs.existsSync(root)) return null;
+  const want = rel.split("/").filter(Boolean);
+  const hits = [];
+  const walk = (dir, depth) => {
+    if (depth > 6 || hits.length > 40) return;
+    let names = [];
+    try { names = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const ent of names) {
+      const full = path.join(dir, ent.name);
+      if (ent.isDirectory()) { walk(full, depth + 1); continue; }
+      const parts = full.split(path.sep);
+      if (parts.length < want.length) continue;
+      const tail = parts.slice(parts.length - want.length).join("/");
+      if (tail !== want.join("/")) continue;
+      try { hits.push({ full, mtime: fs.statSync(full).mtimeMs }); } catch { /* 读不到就跳过 */ }
+    }
+  };
+  walk(root, 0);
+  if (!hits.length) return null;
+  hits.sort((a, b) => b.mtime - a.mtime);
+  return hits[0].full;
+}
+
 ipcMain.handle("bitbot:readArtifact", async (_event, artifactPath) => {
   const raw = String(artifactPath || "").trim();
   if (!raw) return { ok: false, error: "empty path" };
@@ -5593,7 +5627,9 @@ ipcMain.handle("bitbot:readArtifact", async (_event, artifactPath) => {
     return { ok: false, error: "path outside repo", pretend_read: false };
   }
   if (!fs.existsSync(resolved) || !fs.statSync(resolved).isFile()) {
-    return { ok: false, error: "missing file", pretend_read: false };
+    const found = resolveWorkspaceArtifact(raw);
+    if (!found) return { ok: false, error: "missing file", pretend_read: false };
+    resolved = found;
   }
   const ext = path.extname(resolved).toLowerCase();
   const mime =
@@ -5792,7 +5828,9 @@ ipcMain.handle("bitbot:openArtifact", async (_event, artifactPath) => {
     return { ok: false, error: "path outside repo", pretend_open: false };
   }
   if (!fs.existsSync(resolved) || !fs.statSync(resolved).isFile()) {
-    return { ok: false, error: "missing file", pretend_open: false };
+    const found = resolveWorkspaceArtifact(raw);
+    if (!found) return { ok: false, error: "missing file", pretend_open: false };
+    resolved = found;
   }
   const err = await shell.openPath(resolved);
   if (err) {

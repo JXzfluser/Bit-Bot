@@ -914,7 +914,11 @@
         html += '<span class="cmd-member-main">';
         /* 【批次 15】显示名用统一标签（同名 ⇒ 带消歧后缀），不是裸名字。 */
         html += '<span class="cmd-member-name">' + cmdEsc(m.label || m.name) + "</span>";
-        if (m.job) html += '<span class="cmd-member-job">' + cmdEsc(m.job) + "</span>";
+        /* 岗位和名字一样时（这批 Bot 就是「情报侦察员」这种名字），
+           两行重复同一个词等于白占一行 —— 只在真有区别时显示岗位。 */
+        var mjob = String(m.job || "").trim();
+        var mname = String(m.label || m.name || "").trim();
+        if (mjob && mjob !== mname) html += '<span class="cmd-member-job">' + cmdEsc(mjob) + "</span>";
         html += "</span>";
         html += '<span class="cmd-member-state" data-cmd-state="' + cmdEsc(st) + '">' +
           cmdEsc(cmdT(st === "working" ? "cmdMemberWorking" : st === "needs_you" ? "cmdMemberNeedsYou" : "cmdMemberIdle")) +

@@ -7,7 +7,7 @@
 <link rel="icon" type="image/png" href="./build/icon.png"/>
 <link rel="stylesheet" href="./ui_chrome.css?v=20261205a"/>
 <link rel="stylesheet" href="./vendor/highlight-theme.css"/>
-  <link rel="stylesheet" href="./ui_components.css?v=202612055"/>
+  <link rel="stylesheet" href="./ui_components.css?v=20261205a"/>
   <link rel="stylesheet" href="./fonts/fonts.css"/>
   <link rel="stylesheet" href="./ui_v16.css?v=20261202b1"/>
   <link rel="stylesheet" href="./ui_ref_shell.css?v=20261205b"/>
@@ -4723,12 +4723,100 @@
     }
 
     /** GP-92: fullscreen viewer for any readArtifact-supported file. */
+
+    /* 够用就行的 Markdown → HTML（产物预览用，不是编辑器）。
+       先整体转义，再按行组装：标题 / 表格 / 有序无序列表 / 引用 / 分隔线，
+       行内只处理 `code`、**粗体**、*斜体*。不认识的一律当普通段落，
+       宁可少渲染，也不让原文里的尖括号变成标签。 */
+    function mdEscape(s) {
+      return String(s)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+    }
+    function mdInline(s) {
+      let t = mdEscape(s);
+      t = t.replace(/`([^`]+)`/g, "<code>$1</code>");
+      t = t.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+      t = t.replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>");
+      return t;
+    }
+    function mdToHtml(src) {
+      const lines = String(src || "").replace(/\r\n?/g, "\n").split("\n");
+      const out = [];
+      let list = null;
+      let table = null;
+      const flushList = () => {
+        if (list) { out.push("</" + list + ">"); list = null; }
+      };
+      const flushTable = () => {
+        if (table) { out.push("</tbody></table>"); table = null; }
+      };
+      const isSep = (l) => /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(l);
+      const cells = (l) => l.replace(/^\s*\|/, "").replace(/\|\s*$/, "").split("|").map((c) => c.trim());
+      for (let i = 0; i < lines.length; i++) {
+        const raw = lines[i];
+        const line = raw.replace(/\s+$/, "");
+        if (!line.trim()) { flushList(); flushTable(); continue; }
+        if (/^\s*\|.*\|\s*$/.test(line)) {
+          const head = cells(line);
+          const next = lines[i + 1] || "";
+          if (!table) {
+            flushList();
+            out.push("<table><thead><tr>");
+            head.forEach((c) => out.push("<th>" + mdInline(c) + "</th>"));
+            out.push("</tr></thead><tbody>");
+            table = true;
+            if (isSep(next)) i += 1;
+            continue;
+          }
+          out.push("<tr>");
+          head.forEach((c) => out.push("<td>" + mdInline(c) + "</td>"));
+          out.push("</tr>");
+          continue;
+        }
+        flushTable();
+        const h = /^(#{1,6})\s+(.*)$/.exec(line);
+        if (h) {
+          flushList();
+          const lvl = Math.min(h[1].length + 1, 6);
+          out.push("<h" + lvl + ">" + mdInline(h[2]) + "</h" + lvl + ">");
+          continue;
+        }
+        if (/^\s*([-*_])\s*\1\s*\1[\s\S]*$/.test(line) && line.replace(/[\s\-_*]/g, "").length === 0) {
+          flushList();
+          out.push("<hr>");
+          continue;
+        }
+        const q = /^\s*>\s?(.*)$/.exec(line);
+        if (q) { flushList(); out.push("<blockquote>" + mdInline(q[1]) + "</blockquote>"); continue; }
+        const ul = /^\s*[-*+]\s+(.*)$/.exec(line);
+        if (ul) {
+          if (list !== "ul") { flushList(); out.push("<ul>"); list = "ul"; }
+          out.push("<li>" + mdInline(ul[1]) + "</li>");
+          continue;
+        }
+        const ol = /^\s*\d+[.)]\s+(.*)$/.exec(line);
+        if (ol) {
+          if (list !== "ol") { flushList(); out.push("<ol>"); list = "ol"; }
+          out.push("<li>" + mdInline(ol[1]) + "</li>");
+          continue;
+        }
+        flushList();
+        out.push("<p>" + mdInline(line) + "</p>");
+      }
+      flushList();
+      flushTable();
+      return out.join("");
+    }
+
     function openArtifactLightbox(art, titleText) {
       const box = document.getElementById("gp92-lightbox");
       const body = document.getElementById("lb-body");
       const title = document.getElementById("lb-title");
       if (!box || !body) return;
       body.textContent = "";
+      body.classList.remove("is-md");
       const mime = String(art.mime || "");
       let node = null;
       if (mime.startsWith("image/")) {
@@ -4745,20 +4833,32 @@
         node.src = art.data_url || "";
         node.controls = true;
       } else if (art.text != null) {
-        node = document.createElement("pre");
-        node.className = "lb-text";
-        node.textContent = art.text;
+        /* .md 以前一律丢进 <pre>：用户在预览窗里看到的还是 `#`、`|---|`
+           和一堆 `**` —— 等于把文件用记事本打开，只是换了块背景。
+           这里给 Markdown 一张真正的阅读面（标题、列表、表格、引用），
+           其它文本仍然按等宽原文显示（日志、JSON 不渲染）。 */
+        const isMd = /markdown|md/.test(mime) || /\.(md|markdown)$/i.test(String(art.path || ""));
+        if (isMd) {
+          /* 灯箱本身是一层 88% 黑底（给图片用的），文字直接放进去等于黑字压黑底。
+             md 需要一张自己的白纸：加 is-md 让 #lb-body 变成可读的卡片。 */
+          body.classList.add("is-md");
+          node = document.createElement("div");
+          node.className = "lb-md";
+          node.innerHTML = mdToHtml(String(art.text));
+        } else {
+          node = document.createElement("pre");
+          node.className = "lb-text";
+          node.textContent = art.text;
+        }
       }
       if (!node) return;
       body.appendChild(node);
       if (title) {
-        title.textContent =
-          (titleText || "file") +
-          " · " +
-          String(art.path || "").split("/").slice(-1)[0] +
-          " · " +
-          (art.bytes || 0) +
-          "B";
+        /* 标题里文件名出现两遍（chip 传进来的就是文件名，再拼一次 basename）
+           改成：文件名在前、体积在后，不重复。 */
+        const base = String(art.path || "").split("/").slice(-1)[0] || "file";
+        const lead = titleText && titleText !== base ? titleText + " · " : "";
+        title.textContent = lead + base + " · " + (art.bytes || 0) + "B";
         title.dataset.artifactPath = art.path || "";
       }
       const save = document.getElementById("lb-save");
@@ -6308,9 +6408,14 @@
       }
       return head;
     }
-    function roomArtifacts(body, artifacts) {
+    function roomArtifacts(body, artifacts, replyText) {
       const all = Array.isArray(artifacts) ? artifacts.filter((a) => a && a.name) : [];
-      if (!all.length) return;
+      /* 没有 artifacts 不等于没有产物：成员往往只在正文里写一行路径。
+         以前这里直接 return，整条正文里的 `sub-3/xxx.md` 就永远不可点。 */
+      const inlineEarly = (() => {
+        try { return roomPathsInText(replyText || ""); } catch (_) { return []; }
+      })();
+      if (!all.length && !inlineEarly.length) return;
       /* 图要看见图，不是看见文件名。贴图（wx_card）在群里以前只有一个 chip，
          用户只能回私聊找 —— 那一棒等于没交给群。这里把图直接贴在这条发言下面。 */
       const media = all.filter(
@@ -6348,20 +6453,102 @@
         })();
         if (!list.length) return;
       }
-      if (!list.length) return;
+      /* 正文里写着 `sub-3/发布与数据复盘体系.md`，但那只是一段等宽字 ——
+         群里的 .md 产物以前既不在 artifacts 里、也没有任何可点的地方，
+         用户能做的只有自己去工位翻目录。
+         ⇒ 从正文抽路径，和真 artifacts 合并成同一排产物，且**每个都能点开**。 */
+      const inline = inlineEarly;
+      let all2 = list.slice();
+      const seen = new Set(all2.map((a) => String((a && (a.path || a.name)) || "")));
+      for (const p of inline) {
+        if (seen.has(p)) continue;
+        seen.add(p);
+        all2.push({ name: String(p).split("/").slice(-1)[0], path: p, kind: /\.md$/i.test(p) ? "md" : "file" });
+      }
+      if (!all2.length) return;
       const label = document.createElement("div");
       label.className = "rr-arts-label";
-      label.textContent = wavegT("roomArtifactsLabel");
+      label.textContent = wavegT("roomArtifactsLabel") + (all2.length > 1 ? " · " + all2.length : "");
       body.appendChild(label);
       const row = document.createElement("div");
       row.className = "rr-arts";
-      for (const a of list) {
-        const chip = document.createElement("span");
-        chip.className = "rr-art";
-        chip.textContent = a.name;
-        row.appendChild(chip);
-      }
+      for (const a of all2) row.appendChild(roomArtifactChip(a));
       body.appendChild(row);
+    }
+
+    /* 一条产物 = 一个真按钮：.md/.txt/.json 在应用内预览（灯箱），
+       其它交给系统默认程序。读不出来就当场写「打不开：<原因>」，
+       不让用户点了没反应。 */
+    function roomArtifactChip(a) {
+      const path = String((a && (a.path || a.name)) || "");
+      const name = String((a && a.name) || path.split("/").slice(-1)[0] || "产物");
+      const isText = /\.(md|markdown|txt|json|csv|log|ya?ml)$/i.test(path);
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "rr-art";
+      chip.title = path || name;
+      const icon = document.createElement("span");
+      icon.className = "rr-art-ic";
+      icon.setAttribute("aria-hidden", "true");
+      icon.textContent = isText ? "¶" : "▤";
+      const nm = document.createElement("span");
+      nm.className = "rr-art-name";
+      nm.textContent = name;
+      const hint = document.createElement("span");
+      hint.className = "rr-art-hint";
+      hint.textContent = isText ? "预览" : "打开";
+      chip.appendChild(icon);
+      chip.appendChild(nm);
+      chip.appendChild(hint);
+      chip.addEventListener("click", async () => {
+        if (chip.dataset.busy) return;
+        chip.dataset.busy = "1";
+        hint.textContent = "读取中…";
+        try {
+          if (isText && window.bitbot && window.bitbot.readArtifact) {
+            const art = await window.bitbot.readArtifact(path);
+            if (art && art.ok) {
+              openArtifactLightbox(art, name);
+              hint.textContent = "预览";
+              delete chip.dataset.busy;
+              return;
+            }
+          }
+          if (window.bitbot && window.bitbot.openArtifact) {
+            const r = await window.bitbot.openArtifact(path);
+            if (r && r.ok) { hint.textContent = isText ? "预览" : "打开"; delete chip.dataset.busy; return; }
+            hint.textContent = "打不开";
+            chip.classList.add("is-failed");
+            chip.title = path + " · " + String((r && r.error) || "file_not_found");
+          } else {
+            hint.textContent = "打不开";
+          }
+        } catch (err) {
+          hint.textContent = "打不开";
+          chip.classList.add("is-failed");
+        }
+        delete chip.dataset.busy;
+      });
+      return chip;
+    }
+
+    /* 从一段人话里抽文件路径（`a/b.md` 或裸写的 a/b.md）。只认常见产物后缀，
+       免得把「1.0」「v2.5」这种版本号当文件。 */
+    function roomPathsInText(text) {
+      const src = String(text || "");
+      if (!src) return [];
+      const out = [];
+      const seen = new Set();
+      const re = /(?:^|[\s`（(【\[])((?:[\w.\-\u4e00-\u9fa5]+\/)*[\w.\-\u4e00-\u9fa5]+\.(?:md|markdown|txt|json|csv|log|ya?ml))(?=$|[\s`）)】\]，。;；])/g;
+      let m;
+      while ((m = re.exec(src))) {
+        const p = String(m[1] || "").replace(/^[`（(【\[]+/, "");
+        if (!p || seen.has(p)) continue;
+        seen.add(p);
+        out.push(p);
+        if (out.length >= 6) break;
+      }
+      return out;
     }
     // KP-03：私聊「发送失败」面。Host 的 error_code（或自由文本）经唯一码表归一化，
     // 显示「发送失败：<人话>（<canonical code>），<可照做的下一步>」。码始终可见——
@@ -7299,7 +7486,10 @@
       const body = el && el.querySelector ? el.querySelector(".body") : null;
       if (!body) return;
       /* 先量当前高度：短回复完全不包一层，别让「统一包裹」改变既有排版。 */
-      if (body.scrollHeight <= 520 && body.textContent.length <= 1800) return;
+      /* 阈值原本 520px / 1800 字 —— 实测群里每篇报告都在 800～1200 字，
+         于是一次全摊开：一屏只有 1.2 条消息，读完还得翻。收到结论 + 前几行，
+         想看全文再展开。 */
+      if (body.scrollHeight <= 340 && body.textContent.length <= 900) return;
       const leadText = roomPlainSummary(body.textContent || "", 132);
       const inner = document.createElement("div");
       inner.className = "room-body-inner";
@@ -7369,7 +7559,7 @@
           clip.textContent = roomClipNote();
           body.appendChild(clip);
         }
-        roomArtifacts(body, e.artifacts);
+        roomArtifacts(body, e.artifacts, bodyText);
         roomCollapseLongReply(el);
         /* 最后一棒交的是 HTML 成稿：把源码折起来，把真正的正文放最前面。
            这一条不再让用户在几千字说明和代码块里自己找「实际内容是什么」。 */
@@ -7702,6 +7892,24 @@
         btn.className = "rr-deliverable-open";
         btn.textContent = wavegT("roomDeliverableOpen");
         btn.addEventListener("click", async () => {
+          /* 文本类交付物（.md/.json/.csv…）交给系统「用别的软件打开」，
+             用户就被弹出应用看一坨原文 —— 这正是「md 打开体验很差」。
+             文本走应用内预览；图片/PDF/音视频仍然交给系统。 */
+          const dvPath = String(dv.path || "");
+          const dvText = /\.(md|markdown|txt|json|csv|log|ya?ml)$/i.test(dvPath);
+          if (dvText && window.bitbot && window.bitbot.readArtifact) {
+            try {
+              const art = await window.bitbot.readArtifact(dvPath);
+              if (art && art.ok) {
+                openArtifactLightbox(art, String(dv.name || ""));
+                return;
+              }
+              addMsg("assistant", wavegT("roomDeliverableOpenFail") + " · " + String((art && art.error) || ""));
+            } catch (err) {
+              addMsg("assistant", wavegT("roomDeliverableOpenFail") + " · " + String((err && err.message) || err));
+            }
+            return;
+          }
           try {
             const res = window.bitbot && window.bitbot.openArtifact
               ? await window.bitbot.openArtifact(String(dv.path))
@@ -8076,6 +8284,128 @@
       return card;
     }
 
+    /* 【2026-12-05】「然后呢？」
+       群里最后一棒交完（或成员退回原因说做不成），屏幕底部只剩一个输入框：
+       用户看着一屏长报告，不知道该指挥谁、该说什么。这条只做三件事 ——
+       说清本轮走到哪、点名最后一位发言的成员、把「接着指挥」变成一次点击。 */
+    function roomNextStepBar(entries, lastArtifact) {
+      const list = Array.isArray(entries) ? entries : [];
+      if (!list.length || !composerRoom) return null;
+      let lastUserIdx = -1;
+      for (let i = list.length - 1; i >= 0; i--) {
+        const e = list[i];
+        if (e && (String(e.kind || "") === "user" || !e.kind)) { lastUserIdx = i; break; }
+      }
+      const round = lastUserIdx >= 0 ? list.slice(lastUserIdx + 1) : list;
+      if (!round.length) return null;
+      const spoke = [];
+      const failed = [];
+      let last = null;
+      for (const e of round) {
+        if (!e) continue;
+        const k = String(e.kind || "");
+        const id = String(e.bot_id || e.speaker || "");
+        const name = e.name || (id ? roomSpeakerName(id) : "");
+        if (k === "bot_reply") {
+          if (name && spoke.indexOf(name) < 0) spoke.push(name);
+          /* final_report 是「群综合」，没有名字；它排在成员发言后面，
+             以前会被当成「最后说话的人」，于是这里永远显示「停在 成员」。 */
+          if (name) last = { name: name, id: id };
+        } else if (k === "bot_reply_error") {
+          if (name && failed.indexOf(name) < 0) failed.push(name);
+          if (name) last = { name: name, id: id };
+        }
+      }
+      if (!spoke.length && !failed.length) return null;
+
+      const bar = document.createElement("div");
+      bar.className = "room-next";
+      const text = document.createElement("div");
+      text.className = "rn-text";
+      const top = document.createElement("div");
+      top.className = "rn-top";
+      const kicker = document.createElement("span");
+      kicker.className = "rn-kicker";
+      kicker.textContent = "下一步";
+      top.appendChild(kicker);
+      const meta = document.createElement("span");
+      meta.className = "rn-meta";
+      const bits = [spoke.length + " 位发言"];
+      if (failed.length) bits.push(failed.length + " 位失败");
+      meta.textContent = bits.join(" · ");
+      top.appendChild(meta);
+      text.appendChild(top);
+
+      const line = document.createElement("div");
+      line.className = "rn-line";
+      const who = last ? last.name : "";
+      line.textContent = who
+        ? "停在 " + who + "，" + (failed.length ? "有人报错没交上，" : "") + "接下来由你定。"
+        : "接下来由你定。";
+      text.appendChild(line);
+
+      if (failed.length) {
+        const why = document.createElement("div");
+        why.className = "rn-hint";
+        why.textContent = failed.join("、") + " 没跑通，可以在下面点它的名字重派一次。";
+        text.appendChild(why);
+      }
+      bar.appendChild(text);
+
+      const actions = document.createElement("div");
+      actions.className = "rn-actions";
+      if (last && last.name) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "rn-btn primary";
+        b.textContent = "回复 " + last.name;
+        b.addEventListener("click", () => roomPrefillMention(last.name));
+        actions.appendChild(b);
+      }
+      if (lastArtifact) {
+        const name = String(lastArtifact.title || "").split("/").slice(-1)[0] || "产物";
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "rn-btn";
+        b.textContent = "看本轮产物";
+        b.addEventListener("click", () => openArtifactLightbox(lastArtifact, name));
+        actions.appendChild(b);
+      }
+      const b2 = document.createElement("button");
+      b2.type = "button";
+      b2.className = "rn-btn";
+      b2.textContent = "去指挥台";
+      b2.addEventListener("click", () => {
+        const api = window.__bitbotCommand;
+        if (!api) return;
+        const rm = composerRoom || {};
+        const ids = (rm.members || []).map((m) => (m && (m.id || m.bot_id)) || "").filter(Boolean);
+        try {
+          api.open().then(() => {
+            if (rm.id && typeof api.pickScope === "function") api.pickScope(rm.id, rm.title || rm.id, ids);
+          });
+        } catch (_) { /* 指挥台不在也不拦看着这一轮 */ }
+      });
+      actions.appendChild(b2);
+      bar.appendChild(actions);
+      return bar;
+    }
+
+    /* 「回复 X」不替你写话：只把 @名字 放进输入框并聚焦。
+       用户要的是一句话能发出去，不是再读一段助手编的命令。 */
+    function roomPrefillMention(name) {
+      const box = document.querySelector("#composer #text");
+      if (!box) return;
+      const mention = "@" + String(name || "").trim() + " ";
+      box.value = box.value && box.value.trim() ? mention + box.value : mention;
+      box.focus();
+      try { box.setSelectionRange(box.value.length, box.value.length); } catch (_) {}
+      try { box.dispatchEvent(new Event("input", { bubbles: true })); } catch (_) {}
+      try {
+        document.getElementById("composer").scrollIntoView({ block: "nearest" });
+      } catch (_) {}
+    }
+
     async function renderRoomTranscript(roomId) {
       clearRoomWorking();
       const box = roomThreadEl();
@@ -8138,6 +8468,8 @@
          之外；这张卡只负责让用户不用手动翻。 */
       const runCard = roomRunCard(entries, artifacts, lastArtifactIdx);
       if (runCard) box.insertBefore(runCard, note.nextSibling);
+      const nextBar = roomNextStepBar(entries, lastArtifactIdx >= 0 ? artifacts[lastArtifactIdx] : null);
+      if (nextBar) box.appendChild(nextBar);
       return entries;
     }
     async function readRoomTranscript(roomId) {
@@ -28967,7 +29299,7 @@
   <div id="cmd-toast" class="cmd-toast" role="status" aria-live="polite" hidden></div>
 
   <!-- B-8 团队指挥台：脚本已抽到 command_center.js（自包含 IIFE，经 window 通信）。 -->
-  <script src="./command_center.js?v=20261129k"></script>
+  <script src="./command_center.js?v=20261205a"></script>
   <script src="./ui_v16.js?v=202612062"></script>
 </body>
 </html>
