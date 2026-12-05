@@ -1,0 +1,289 @@
+/* 对话面收尾（2026-12-05）：把「看着像能点、但长得像 90 年代控件」的一批
+   按钮与产物行拉回主流聊天观感。
+   问题实测（截图 + DOM）：
+   · `.rn-btn` / `.rn-actions` 一行 CSS 都没有 ⇒ 浏览器默认方框按钮（回复 / 去指挥台）
+   · 产物三行各带一圈描边，按钮 margin-left:auto 顶着右边缘、被长文件名挤到换行
+   · 「展开全文」是纯文本 + ↓，看起来像正文而不是开关
+   原则：一个阅读列、一套 28/30px 圆角按钮、卡片承载「产物」，按钮只表达动作。 */
+
+/* ── 1. 阅读列：稍宽一点，节奏更松 ─────────────────────────────────────── */
+body.grok-ui #log {
+  max-width: 800px !important;
+  padding: 24px 20px 14px !important;
+}
+body.grok-ui #log .msg { margin-bottom: 18px; }
+
+/* ── 2. 用户气泡：18px 圆角 + 极轻投影，不再像一块实心黑砖 ───────────── */
+body.grok-ui .msg.user {
+  padding: 9px 14px;
+  border-radius: 18px;
+  background: var(--user-bubble, var(--ink));
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.10);
+}
+body.grok-ui .msg.user .body { font-size: 14.5px; line-height: 1.62; }
+
+/* 说话人一行：名字 13/600，时间 11 等宽数字，别和正文抢注意力 */
+body.grok-ui #log .room-speaker { gap: 8px; margin-bottom: 6px; }
+body.grok-ui #log .room-speaker .rs-name { font-size: 13px; font-weight: 600; }
+body.grok-ui #log .room-speaker .rs-time {
+  font-size: 11px; color: var(--faint, var(--muted)); font-variant-numeric: tabular-nums;
+}
+
+/* ── 3. 产物行：三行并成一张卡，行间用发丝线，不再各套一圈描边 ─────────── */
+body.grok-ui .room-report.room-solo .body {
+  padding: 0 !important;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  overflow: hidden;
+}
+body.grok-ui .room-report.room-solo .rr-deliverable { margin-top: 0; }
+
+body.grok-ui .room-report .rr-deliverable {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  margin: 0;
+  padding: 8px 12px;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  transition: background .12s ease;
+}
+body.grok-ui .room-report .rr-deliverable:first-child { border-top: 0; }
+body.grok-ui .room-report .rr-deliverable:hover { background: color-mix(in srgb, var(--ink) 3%, transparent); }
+
+/* 非单人卡：产物行仍是卡片，但一块一块分开（上面还有正文，不能并成一张大卡） */
+body.grok-ui .room-report:not(.room-solo) .rr-deliverable {
+  margin-top: 8px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+body.grok-ui .room-report .rr-deliverable-label {
+  flex: 0 0 auto;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+body.grok-ui .room-report .rr-deliverable-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+body.grok-ui .room-report .rr-deliverable-meta {
+  flex: 0 0 auto;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* ── 4. 按钮：一套 28px 胶囊。产物「打开」是主按钮，其余是次级 ────────── */
+body.grok-ui .rr-deliverable-open {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: 0 0 auto;
+  margin-left: auto;
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background .12s ease, border-color .12s ease, color .12s ease, transform .06s ease;
+}
+body.grok-ui .rr-deliverable-open:hover {
+  background: color-mix(in srgb, var(--ink) 7%, var(--surface));
+  border-color: color-mix(in srgb, var(--ink) 22%, var(--line));
+}
+body.grok-ui .rr-deliverable-open:active { transform: scale(.97); }
+body.grok-ui .rr-deliverable-open:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* 产物行（打开文件）是用户真正要做的事 ⇒ 实心主按钮 */
+body.grok-ui .room-report .rr-deliverable:not(.rr-artifact):not(.rr-rerun) .rr-deliverable-open {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--surface);
+}
+body.grok-ui .room-report .rr-deliverable:not(.rr-artifact):not(.rr-rerun) .rr-deliverable-open:hover {
+  background: color-mix(in srgb, var(--ink) 86%, var(--surface));
+  border-color: color-mix(in srgb, var(--ink) 86%, var(--surface));
+}
+
+/* 「这一轮的结果不对？」是兜底动作：标签只留文字，按钮默认隐形，hover 才出现 */
+body.grok-ui .room-report .rr-rerun .rr-deliverable-label {
+  padding: 0;
+  background: transparent;
+  color: var(--faint, var(--muted));
+  font-weight: 400;
+}
+body.grok-ui .room-report .rr-rerun .rr-deliverable-open {
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+}
+body.grok-ui .room-report .rr-rerun .rr-deliverable-open:hover {
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+  border-color: transparent;
+  color: var(--ink);
+}
+
+/* ── 5. 下一步条：一句话 + 一排按钮，不再用浏览器默认方框 ─────────────── */
+body.grok-ui .room-next {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 4px 0 20px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+}
+body.grok-ui .room-next .rn-text { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+body.grok-ui .room-next .rn-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+body.grok-ui .room-next .rn-kicker {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .04em;
+}
+body.grok-ui .room-next .rn-meta { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+body.grok-ui .room-next .rn-line { color: var(--ink); font-size: 13px; line-height: 1.5; }
+body.grok-ui .room-next .rn-hint { color: var(--warn-ink, var(--muted)); font-size: 11.5px; }
+body.grok-ui .room-next .rn-actions { display: flex; flex: 0 0 auto; gap: 8px; flex-wrap: wrap; }
+
+body.grok-ui .rn-btn {
+  appearance: none;
+  -webkit-appearance: none;
+  height: 30px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  background: var(--surface);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background .12s ease, border-color .12s ease, transform .06s ease;
+}
+body.grok-ui .rn-btn:hover {
+  background: color-mix(in srgb, var(--ink) 7%, var(--surface));
+  border-color: color-mix(in srgb, var(--ink) 22%, var(--line));
+}
+body.grok-ui .rn-btn:active { transform: scale(.97); }
+body.grok-ui .rn-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+body.grok-ui .rn-btn.primary {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--surface);
+}
+body.grok-ui .rn-btn.primary:hover {
+  background: color-mix(in srgb, var(--ink) 86%, var(--surface));
+  border-color: color-mix(in srgb, var(--ink) 86%, var(--surface));
+}
+
+/* ── 6. 「展开全文」：和「查看更多」同一种胶囊，不再一半是纯文字一半是圆角块 ── */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log :is(.room-long-toggle, .room-long-more, .room-expand-btn) {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 4px;
+  height: 26px !important;
+  padding: 0 10px !important;
+  border: 0 !important;
+  border-radius: 999px !important;
+  background: var(--ref-hover, color-mix(in srgb, var(--ink) 6%, transparent)) !important;
+  color: var(--ref-ink-2, var(--muted)) !important;
+  font-family: inherit;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  line-height: 1 !important;
+  cursor: pointer;
+  transition: background .12s ease, color .12s ease;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log :is(.room-long-toggle, .room-long-more, .room-expand-btn):hover {
+  background: var(--ref-hover-strong, color-mix(in srgb, var(--ink) 10%, transparent)) !important;
+  color: var(--ref-ink, var(--ink)) !important;
+}
+body.grok-ui #log .room-long-toggle::after,
+body.grok-ui #log .room-long-more::after {
+  content: "▾";
+  font-size: 10px;
+  line-height: 1;
+  color: inherit;
+  opacity: .75;
+}
+body.grok-ui #log .room-long.room-expanded .room-long-toggle::after { content: "▴"; }
+
+/* ── 7. 确认卡：左竖线改成整卡，按钮同一套 ───────────────────────────── */
+body.grok-ui .msg.room-confirm {
+  padding: 12px 14px;
+  border: 1px solid var(--warn-line, var(--line));
+  border-left-width: 3px;
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+/* 窄窗：下一步条改成上下两段，按钮不挤成竖排 */
+@media (max-width: 900px) {
+  body.grok-ui .room-next { flex-direction: column; align-items: stretch; gap: 10px; }
+  body.grok-ui .room-next .rn-actions { justify-content: flex-start; }
+}
+
+/* ── 8. 汇总卡：头一行收成「标题 + 计数 + 状态」，别四行各占一行 ───────── */
+body.grok-ui .room-report .rr-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+body.grok-ui .room-report .rr-title { font-size: 14px; font-weight: 650; letter-spacing: -.01em; }
+body.grok-ui .room-report .rr-count {
+  padding: 1px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+body.grok-ui .room-report .rr-head .rr-sec-text { font-size: 12px; }
+body.grok-ui .room-report .rr-head .rs-time { margin-left: auto; color: var(--faint, var(--muted)); font-size: 11px; }
+body.grok-ui .room-report .rr-task { color: var(--muted); font-size: 12px; margin: 2px 0 6px; }
+
+body.grok-ui .room-report .rr-sec {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  padding: 7px 0;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+body.grok-ui .room-report .rr-sec:first-of-type { border-top: 0; }
+body.grok-ui .room-report .rr-sec-name { font-size: 12.5px; font-weight: 600; }
+body.grok-ui .room-report .rr-sec-text { color: var(--muted); line-height: 1.6; }
