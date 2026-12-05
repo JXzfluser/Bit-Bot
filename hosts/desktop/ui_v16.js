@@ -382,26 +382,12 @@
   actions.appendChild(moreBtn);
 
   /* SidebarFooterNav's rows in the source are Automations / Connected apps /
-     ... / You. Bit Bot's equivalent domains are command (task + automation),
-     apps and account; keep the three-row geometry but use the source wording
-     for the first two rows so the footer reads as the same navigation. */
-  const relabelRail = () => {
-    const cmd = $("app-rail-command");
-    const cmdLabel = cmd && cmd.querySelector("span:not(.app-rail-badge)");
-    if (cmdLabel) {
-      cmdLabel.removeAttribute("data-i18n");
-      cmdLabel.textContent = "自动化";
-    }
-    const apps = $("app-rail-apps");
-    const appsLabel = apps && apps.querySelector("span");
-    if (appsLabel) {
-      appsLabel.removeAttribute("data-i18n");
-      appsLabel.textContent = "连接应用";
-    }
-  };
-  relabelRail();
-  window.setTimeout(relabelRail, 400);
-  window.setTimeout(relabelRail, 1200);
+     ... / You. Bit Bot's equivalents are command (task + automation), apps and
+     account. 这几颗的措辞写在 index.html 的静态标记 + 三语词条里
+     （appDomainAutomation / appDomainApps），**不在这里用 JS 改 DOM 文本**：
+     旧版 relabelRail 会 removeAttribute("data-i18n") + textContent = "自动化"，
+     等于把中文钉死——切英文后这两颗又变回中文，sweep 也再改不回来。
+     静态标记 + 词条 = 一处真源，语言切换天然跟着走。 */
 
   const railPopup = $("rail-more-popup");
   if (railPopup) railPopup.classList.add("v16-rail-pop");

@@ -53,9 +53,9 @@
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 9.9 9.9 0 0 1-3.9-.9L3 21l1.9-4.6A8.4 8.4 0 0 1 12 3.1a8.4 8.4 0 0 1 9 8.4z"/></svg>
       <span data-i18n="appDomainChat">对话</span>
     </button>
-    <button type="button" class="app-rail-item" id="app-rail-command" data-app-domain="command" aria-expanded="false" title="指挥 · 任务与自动化" aria-label="指挥" data-i18n-title="appDomainCommand" data-i18n-aria="appDomainCommand">
+    <button type="button" class="app-rail-item" id="app-rail-command" data-app-domain="command" aria-expanded="false" title="自动化 · 任务与指挥台" aria-label="自动化" data-i18n-title="appDomainAutomation" data-i18n-aria="appDomainAutomation">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 10h6M7 14h4"/></svg>
-      <span data-i18n="appDomainCommand">指挥</span>
+      <span data-i18n="appDomainAutomation">自动化</span>
       <!-- 【批次 15】角标从侧栏迁到这里。
       以前「指挥台」按钮在侧栏顶排，角标（要你拍板几件）跟着它；
       现在指挥台归「指挥」这个**域**，域导航栏是恒在的全局列
@@ -64,7 +64,7 @@
     </button>
     <button type="button" class="app-rail-item" id="app-rail-apps" title="连接应用 · 公众号 / 插件" aria-label="连接应用" data-i18n-title="appDomainApps" data-i18n-aria="appDomainApps">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 3.5v4M14.5 3.5v4"/><path d="M6.5 7.5h11v3.2a5.5 5.5 0 0 1-11 0z"/><path d="M12 16.7v3.8"/></svg>
-      <span data-i18n="appDomainApps">应用</span>
+      <span data-i18n="appDomainApps">连接应用</span>
     </button>
     <!-- v15 的 .dom .sep：域组和工具组之间一条 20×1 的细线。
     没有它，下面那 7 颗工具就是"一长串挂在导航下面的图标"。 -->
@@ -330,7 +330,7 @@
       <div class="gp-sheet">
         <div class="gp-sheet-head">
           <div class="gp-sheet-title" id="gp-panel-title" data-i18n="gpPanel">对齐面板</div>
-          <button type="button" id="gp-panel-close" class="gp-x" aria-label="关闭" title="关闭" data-i18n-title="gpClose" data-i18n-aria="gpClose">✕</button>
+          <button type="button" id="gp-panel-close" class="gp-x" aria-label="关闭" title="关闭" data-i18n-title="gpClose" data-i18n-aria="gpClose">×</button>
         </div>
         <div class="gp-tabs" role="tablist">
           <button type="button" role="tab" class="gp-tab active" data-gptab="group" aria-selected="true" data-i18n="gpGroup">群组</button>
@@ -1666,7 +1666,7 @@
       <span id="find-count" class="find-count"></span>
       <button type="button" id="find-prev" class="find-btn" data-i18n-title="findPrev" title="上一个">↑</button>
       <button type="button" id="find-next" class="find-btn" data-i18n-title="findNext" title="下一个">↓</button>
-      <button type="button" id="find-close" class="find-btn" data-i18n-title="findClose" title="关闭">✕</button>
+      <button type="button" id="find-close" class="find-btn" data-i18n-title="findClose" title="关闭">×</button>
     </div>
     <div id="log">
       <div id="welcome">
@@ -21313,7 +21313,7 @@
         appDomainChat: "对话",
         appDomainCommand: "指挥",
         appDomainAutomation: "自动化",
-        appDomainApps: "应用",
+        appDomainApps: "连接应用",
         appDomainSettings: "设置",
         appAutoTitle: "当前群的定时任务",
         appAutoNeedRoom: "先进一个群，才能看它的定时任务",
@@ -23213,7 +23213,7 @@
         appDomainChat: "對話",
         appDomainCommand: "指揮",
         appDomainAutomation: "自動化",
-        appDomainApps: "應用",
+        appDomainApps: "連接應用",
         appDomainSettings: "設定",
         appAutoTitle: "當前群的定時任務",
         appAutoNeedRoom: "先進一個群，才能看它的定時任務",

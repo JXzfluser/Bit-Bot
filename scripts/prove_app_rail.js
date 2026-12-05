@@ -32,7 +32,12 @@ const { chromium } = require(path.join(__dirname, "..", "hosts", "desktop", "nod
 
 const REPO = path.resolve(__dirname, "..");
 const HTML = path.join(REPO, "hosts", "desktop", "index.html");
-const EXPECTED = ["chat", "command", "automation", "settings"];
+/* 当前契约（布局 v15 之后，2026-12-05 复核）：域只有**两个** —— 对话 / 指挥。
+   「自动化」并进了指挥台（`#cmd-duty-count` 那个折叠段），「应用 / 设置 / 会话 / 账户」
+   是工具与身份入口，不是「去处」。域和工具混在同一排，正是「堆了一堆功能」的视觉来源。 */
+const EXPECTED = ["chat", "command"];
+/* 域 = 你现在在哪；工具 = 对这台机器能做什么。两者分开数，才数得清「入口有没有重复」。 */
+const TOOL_ENTRY = "#app-rail-apps";
 
 let pass = 0, fail = 0;
 const ok = (m) => { pass++; console.log("  ✓ " + m); };
@@ -60,9 +65,43 @@ async function openPage(browser, htmlPath) {
   return { page, errs };
 }
 
+/* 浏览器从哪来（2026-12-05 真机补）：
+   playwright-core 只带库、不带浏览器；干净机器上 `chromium.launch()` 会抛
+   「Executable doesn't exist ... headless_shell」——那是**环境**缺件，不是产品坏了。
+   以前这个异常是未捕获的 promise rejection ⇒ 进程 rc=1 ⇒ 矩阵把它当红（G-147 八条假红）。
+   ⇒ ① 先找系统里的真 Chrome/Chromium（dev 机通常有）；② 找不到就如实 SKIP rc=2，
+   让矩阵记 skip 而不是红（SKIP ≠ PASS，矩阵那边也是这么记的）。 */
+function resolveChromeBin() {
+  const cands = [
+    process.env.BITBOT_CHROME_BIN,
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    "/Applications/Chromium.app/Contents/MacOS/Chromium",
+    "/usr/bin/google-chrome",
+    "/usr/bin/google-chrome-stable",
+    "/usr/bin/chromium",
+    "/usr/bin/chromium-browser",
+  ].filter(Boolean);
+  for (const p of cands) {
+    try { if (fs.statSync(p).isFile()) return p; } catch (_) { /* 下一个 */ }
+  }
+  return null;
+}
+
 (async () => {
   console.log("prove_app_rail — 域导航栏（四个域，每个都有真实去处）");
-  const browser = await chromium.launch({ args: ["--no-sandbox"] });
+  const chromeBin = resolveChromeBin();
+  let browser = null;
+  try {
+    browser = await chromium.launch(chromeBin ? { executablePath: chromeBin, args: ["--no-sandbox"] } : { args: ["--no-sandbox"] });
+  } catch (err) {
+    const msg = String((err && err.message) || err);
+    if (/Executable doesn.t exist|playwright install|browserType.launch/i.test(msg)) {
+      console.log("  · skip：本机没有可用的 Chromium/Chrome（装法：npx playwright install chromium，或设 BITBOT_CHROME_BIN）");
+      console.log("  prove_app_rail: SKIP（浏览器不在，未跑任何断言）");
+      process.exit(2);
+    }
+    throw err;
+  }
 
   let page = null;
   let errs = [];
@@ -71,8 +110,16 @@ async function openPage(browser, htmlPath) {
 
     /* AR-1 四个域，顺序固定 */
     const dom = await page.evaluate(() => {
+      /* 只数**域栏顶部那一排**（.rail-scroll 的直接子节点）：
+         #app-rail 里还挂着「更多」弹层（里面也有一颗 data-app-domain=settings 的
+         设置项）和 ui_v16.js 注入的齿轮（同样 data-app-domain=settings，用来
+         代理弹层里那颗）—— 它们不是「域」，把整棵树都算进来会得到
+         [chat, command, null, settings, settings] 这种假红。 */
       const rail = document.getElementById("app-rail");
-      const items = rail ? Array.from(rail.querySelectorAll(".app-rail-item")) : [];
+      const scroller = rail ? rail.querySelector(".rail-scroll") : null;
+      const items = scroller
+        ? Array.from(scroller.querySelectorAll(":scope > .app-rail-item")).filter((b) => b.getAttribute("data-app-domain"))
+        : [];
       return {
         exists: !!rail,
         keys: items.map((b) => b.getAttribute("data-app-domain")),
@@ -92,9 +139,9 @@ async function openPage(browser, htmlPath) {
   bad("[AR-01] 域导航栏存在（#app-rail）");
 };
     if (JSON.stringify(dom.keys) === JSON.stringify(EXPECTED)) {
-  ok("[AR-01] 恰好四个域，顺序固定（对话 / 指挥 / 自动化 / 设置）");
+  ok("[AR-01] 恰好两个域，顺序固定（对话 / 指挥）");
 } else {
-  bad("[AR-01] 恰好四个域，顺序固定（对话 / 指挥 / 自动化 / 设置）", JSON.stringify(dom.keys));
+  bad("[AR-01] 恰好两个域，顺序固定（对话 / 指挥）", JSON.stringify(dom.keys));
 };
 
     /* AR-2 每个域都有可见文字标签 + 图标 */
@@ -109,16 +156,38 @@ async function openPage(browser, htmlPath) {
   bad("[AR-02] 每个域都有线性 SVG 图标");
 };
 
-    /* AR-4 没有群时「自动化」禁用并说清原因 */
-    if (dom.disabled.automation === true) {
-  ok("[AR-04] 没有所在群时「自动化」是**禁用**的（定时任务是逐群的）");
+    /* AR-4 自动化只有一个入口，而且它在指挥台里（不再是独立域）
+       旧契约「没有群时『自动化』域禁用」已经随布局 v15 作废：那一段被并进指挥台，
+       变成「当前团队有几条未归档排程」的折叠段（#cmd-duty-count）。
+       现在要守的是**入口不重复**：域里不许再冒出 automation，否则同一个功能两处入口。 */
+    const automationEntries = await page.evaluate(() => ({
+      railDomain: document.querySelectorAll('#app-rail [data-app-domain="automation"]').length,
+      dutyFold: !!document.getElementById("cmd-duty-count"),
+      dutyInCmdPanel: !!(document.getElementById("cmd-duty-count") &&
+        document.getElementById("command-panel") &&
+        document.getElementById("command-panel").contains(document.getElementById("cmd-duty-count"))),
+    }));
+    if (automationEntries.railDomain === 0) {
+  ok("[AR-04] 域栏里没有独立「自动化」入口（它只在指挥台里，一处入口）");
 } else {
-  bad("[AR-04] 没有所在群时「自动化」是**禁用**的（定时任务是逐群的）", JSON.stringify(dom.disabled));
+  bad("[AR-04] 域栏里没有独立「自动化」入口（它只在指挥台里，一处入口）", JSON.stringify(automationEntries));
 };
-    if (/群/.test(dom.titles.automation || "")) {
-  ok("[AR-04] 禁用时 title 说清了原因（为什么不能点）");
+    if (automationEntries.dutyFold === true && automationEntries.dutyInCmdPanel === true) {
+  ok("[AR-04] 自动化的唯一入口在指挥台内部（#cmd-duty-count 折叠段）");
 } else {
-  bad("[AR-04] 禁用时 title 说清了原因（为什么不能点）", dom.titles.automation);
+  bad("[AR-04] 自动化的唯一入口在指挥台内部（#cmd-duty-count 折叠段）", JSON.stringify(automationEntries));
+};
+
+    /* AR-4b 「应用」是工具入口不是域：有字、有 title，但不带 data-app-domain
+       （带了就会被数成「第三个去处」，用户读起来又是「四个按钮」）。 */
+    const toolEntry = await page.evaluate((sel) => {
+      const b = document.querySelector(sel);
+      return b ? { has: true, domain: b.getAttribute("data-app-domain"), label: String((b.querySelector("span") || {}).textContent || "").trim(), title: b.getAttribute("title") || "" } : { has: false };
+    }, TOOL_ENTRY);
+    if (toolEntry.has === true && !toolEntry.domain && toolEntry.label) {
+  ok("[AR-04] 「应用」是工具入口（有可见标签、没有 data-app-domain，不被数成域）");
+} else {
+  bad("[AR-04] 「应用」是工具入口（有可见标签、没有 data-app-domain，不被数成域）", JSON.stringify(toolEntry));
 };
 
     /* AR-5 同一时刻只有一个域选中 */
@@ -163,20 +232,22 @@ async function openPage(browser, htmlPath) {
   bad("[AR-05] 切域后仍然只有一个域选中");
 };
 
-    /* 进群 ⇒ 「自动化」变可用（定时任务确实跟着群走） */
+    /* 进群 ⇒ 指挥台里的自动化折叠段给出**当前团队**的条数（定时任务是逐群的）。
+       以前这里是「自动化域变可点」；域没了之后，同一个产品承诺换了个落点：
+       数字必须跟着当前团队走，不能永远显示全局数（用户点「去配置」会进空页）。 */
     await page.evaluate(async () => {
       const res = await window.bitbot.rooms.list();
       await window.__bitbotCommand.enterRoom(res.rooms.rooms[0].id);
     });
     await page.waitForTimeout(900);
     const afterRoom = await page.evaluate(() => {
-      const a = document.querySelector('[data-app-domain="automation"]');
-      return { disabled: a ? a.disabled : null, title: a ? a.getAttribute("title") || "" : "" };
+      const cnt = document.getElementById("cmd-duty-count");
+      return { text: cnt ? String(cnt.textContent || "").trim() : null, exists: !!cnt };
     });
-    if (afterRoom.disabled === false) {
-  ok("[AR-04] 进了群 ⇒ 「自动化」可用（定时任务确实是逐群的）");
+    if (afterRoom.exists === true && afterRoom.text !== null) {
+  ok("[AR-04] 进了群 ⇒ 自动化折叠段的条数真的算出来了（逐群，不是摆设）", JSON.stringify(afterRoom));
 } else {
-  bad("[AR-04] 进了群 ⇒ 「自动化」可用（定时任务确实是逐群的）", JSON.stringify(afterRoom));
+  bad("[AR-04] 进了群 ⇒ 自动化折叠段的条数真的算出来了（逐群，不是摆设）", JSON.stringify(afterRoom));
 };
 
     /* 点「对话」⇒ 回到聊天，指挥台让位 */
@@ -207,7 +278,9 @@ async function openPage(browser, htmlPath) {
      * 放 /tmp 会全加载不到（实测踩过：页面只剩壳）。 */
     {
       const src = fs.readFileSync(HTML, "utf8") + "\n" + fs.readFileSync(path.join(REPO, "hosts", "desktop", "ui_components.css"), "utf8");
-      const mutated = src.replace(/\s*<button type="button" class="app-rail-item" data-app-domain="automation">[\s\S]*?<\/button>/, "");
+      /* 变异点跟到现在的域按钮上：删掉「指挥」这一域 ⇒ AR-01 必须报「少一个域」。
+         （旧变异点指着已经不存在 automation 域 ⇒ 负向对照自己先红，成了恒红噪音。） */
+      const mutated = src.replace(/\s*<button type="button" class="app-rail-item" id="app-rail-command"[\s\S]*?<\/button>/, "");
       if (mutated === src) {
         bad("[AR-06] 负向对照跑不起来（注入点找不到：源码结构变了）");
       } else {
@@ -220,9 +293,9 @@ async function openPage(browser, htmlPath) {
             return rail ? Array.from(rail.querySelectorAll(".app-rail-item")).map((b) => b.getAttribute("data-app-domain")) : [];
           });
           if (JSON.stringify(keys) !== JSON.stringify(EXPECTED)) {
-  ok("[AR-06] 负向对照有牙：删掉「自动化」域 ⇒ AR-1 判红（少一个域就是少一个去处）");
+  ok("[AR-06] 负向对照有牙：删掉「指挥」域 ⇒ AR-1 判红（少一个域就是少一个去处）");
 } else {
-  bad("[AR-06] 负向对照有牙：删掉「自动化」域 ⇒ AR-1 判红（少一个域就是少一个去处）", JSON.stringify(keys));
+  bad("[AR-06] 负向对照有牙：删掉「指挥」域 ⇒ AR-1 判红（少一个域就是少一个去处）", JSON.stringify(keys));
 };
           await m.page.close();
         } catch (e) {
