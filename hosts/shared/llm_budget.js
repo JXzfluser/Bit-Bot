@@ -25,6 +25,19 @@ function todayKey(d) {
 }
 function num(v) { const n = Number(v); return Number.isFinite(n) ? n : 0; }
 
+/* 账本里的 at 是 **UTC ISO**（new Date().toISOString()），而 todayKey() 给的是
+   **本地日期**。拿本地日期去 startsWith 一个 UTC 串，在 UTC+8 的每天
+   00:00–08:00 之间必然对不上 —— 那 8 小时里当天的账一笔都读不到，
+   预算快照显示 0，硬停等于没设。
+   所以日期一律按「把时间戳解成当地时间再取年月日」算，两边用同一把尺子。 */
+function dayKeyOf(at) {
+  const s = String(at || "");
+  if (!s) return "";
+  const d = new Date(s);
+  if (!Number.isNaN(d.getTime())) return todayKey(d);
+  return s.slice(0, 10); /* 解不动的时间戳退回字面前缀，至少不把整行吞掉 */
+}
+
 function readJson(file, fallback) {
   try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch (_) { return fallback; }
 }
@@ -100,8 +113,7 @@ function snapshot(dataRoot, opts) {
   let day = { calls: 0, tokens: 0, usd: 0, priced_calls: 0, unpriced_calls: 0 };
   let turn = { calls: 0, tokens: 0, usd: 0, priced_calls: 0, unpriced_calls: 0 };
   for (const row of rows) {
-    const at = String(row.at || "");
-    if (!at.startsWith(today) && !String(row.at || "").startsWith(today)) continue;
+    if (dayKeyOf(row.at) !== today) continue;
     const c = costOf(row, root);
     day.calls += 1;
     day.tokens += c.tokens;
