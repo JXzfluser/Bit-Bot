@@ -114,7 +114,10 @@ function dictSegments(doc) {
 }
 
 const CRED_START = 'id="secrets-panel"';
-const PANEL_END = "<!-- GP-92: fullscreen artifact viewer";
+/* 屏尾锚点跟着产品走：GP-92 的全屏灯箱已经被「产物阅读面」(#doc-pane) 取代，
+   旧注释在页面里不复存在 ⇒ sliceOf 取不到重 slice ⇒ 整把门只剩一条
+   「取不到凭证屏」的红。改成下一屏真正的开头注释。 */
+const PANEL_END = "<!-- 产物阅读面（替代 GP-92 全屏灯箱）";
 
 const ZONES = ["sec-zone-brain", "sec-zone-capability"];
 const MAIN = ["sec-llm-preset", "sec-llm-model", "sec-llm-base", "sec-llm-key"];
@@ -138,7 +141,10 @@ const CN_FIELDS = [
 const MUST_SEE = ["sec-llm-key", "sec-save", "sec-probe-cn", "sec-model-open", "sec-moderation"];
 /* 渲染器路由表与页签条按钮必须说同一件事（PH-07 的继任者）。
    手机页下线后这里是 5 个；再加页签就得两处一起改，否则深链落回常规页。 */
-const TABS_EXPECTED = ["general", "computer", "credentials", "usage", "prompts", "activity", "keys", "updates"];
+/* 页签表跟着产品走：2026-11 起「账户」单独成页（st-account），页签条与
+   SETTINGS_TAB_KEYS 都是 9 项。旧清单漏了 account ⇒ CT-01 把一份正确的路由表
+   判成「不一致」（恒红）。这里按渲染器路由表的真实顺序重写。 */
+const TABS_EXPECTED = ["general", "account", "computer", "credentials", "usage", "prompts", "activity", "keys", "updates"];
 const ct02 = (cssText) => TABS_EXPECTED.every((k) => cssText.includes(`[data-stab="${k}"]`));
 /* 账户两行不再靠行内 align/margin；输入框要能增宽，否则 placeholder 被切。 */
 const ct03 = (doc) => doc.includes('class="gp-row gp-account-row"')

@@ -13,6 +13,8 @@
  *   S3 同日重复拉 ⇒ 不新增；加一行 ⇒ 只新增那一行
  *   S4 多维表格按字段拼条目，record_id 做身份
  *   S5 没凭证 / 空表 ⇒ 标错，不生成假料
+ *   S6 filter=状态:待写 ⇒ 只入「待写」行；列名不存在 ⇒ 不筛（不静默吃空表）
+ *   S7 多维表格同款 filter
  */
 const fs = require("fs");
 const os = require("os");
@@ -101,6 +103,24 @@ async function main() {
   const s5 = (r5.sources || [])[0] || {};
   const items5 = feed.readDayItems({ dataRoot: root2, roomId: room.id, roomTitle: room.title, day: "2026-12-05" });
   check("S5 没凭证 ⇒ 标错、不造假", s5.ok === false && /no_credentials/.test(String(s5.error)) && items5.length === 0, JSON.stringify(s5));
+
+  const rootF = fs.mkdtempSync(path.join(os.tmpdir(), "bitbot-sheet-filter-"));
+  process.env.BITBOT_FEISHU_APP_ID = "cli_sheet";
+  process.env.BITBOT_FEISHU_APP_SECRET = "sec_sheet";
+  const fFeeds = [{ url: "https://x.feishu.cn/sheets/shtDEMO0001", name: "选题池表", kind: "feishu_sheet", filter: "状态=待写" }];
+  const rf = await feed.ingestRoomFeeds({ dataRoot: rootF, room: { id: "room-f", title: "筛选群" }, feeds: fFeeds, day: "2026-12-05" });
+  const itsF = feed.readDayItems({ dataRoot: rootF, roomId: "room-f", roomTitle: "筛选群", day: "2026-12-05" });
+  check("S6 filter 只入待写行", rf.added === 2 && itsF.every((x) => /状态：待写/.test(x.summary)), JSON.stringify({ added: rf.added, s: itsF.map((x) => x.summary) }));
+  const badFeeds = [{ url: "https://x.feishu.cn/sheets/shtDEMO0001", name: "选题池表", kind: "feishu_sheet", filter: "不存在的列=xx" }];
+  const rootB = fs.mkdtempSync(path.join(os.tmpdir(), "bitbot-sheet-nocol-"));
+  const rb = await feed.ingestRoomFeeds({ dataRoot: rootB, room: { id: "room-b", title: "坏列群" }, feeds: badFeeds, day: "2026-12-05" });
+  check("S6b 列名不存在 ⇒ 不筛、不吃空表", rb.added === 3, JSON.stringify({ added: rb.added }));
+  const bFeeds = [{ url: "https://x.feishu.cn/base/baseDEMO01?table=tblDEMO01", name: "选题库", kind: "feishu_bitable", filter: "状态=待写" }];
+  const rootG = fs.mkdtempSync(path.join(os.tmpdir(), "bitbot-base-filter-"));
+  const rg = await feed.ingestRoomFeeds({ dataRoot: rootG, room: { id: "room-g", title: "多维筛选群" }, feeds: bFeeds, day: "2026-12-05" });
+  const itsG = feed.readDayItems({ dataRoot: rootG, roomId: "room-g", roomTitle: "多维筛选群", day: "2026-12-05" });
+  check("S7 多维表格 filter", rg.added === 1 && itsG.some((x) => /表格选题池/.test(x.summary)), JSON.stringify({ added: rg.added, s: itsG.map((x) => x.summary) }));
+  for (const d of [rootF, rootB, rootG]) { try { fs.rmSync(d, { recursive: true, force: true }); } catch (_) {} }
 
   srv.close();
   console.log("prove_feishu_sheet: PASS=" + pass + " FAIL=" + fail);

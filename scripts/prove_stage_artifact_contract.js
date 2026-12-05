@@ -1615,6 +1615,9 @@ function sectionC() {
 const LIVE_APP_FILES = [
   "data/host/devices.json", // 设备最近活跃：入站服务每次鉴权成功都写
   "data/events/desktop-events.sqlite", // 桌面事件库：app 开着就一直在追加
+  /* Cloudflare 隧道的 stderr 是 nohup 追加重定向进来的（见 public_tunnel.sh）：
+     隧道开着就一直长，跟门禁毫无关系。 */
+  "data/routines/webhooks/cn-inbound/tunnel.log",
 ];
 
 function userDataFingerprint() {

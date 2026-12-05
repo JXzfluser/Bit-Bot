@@ -139,24 +139,29 @@ async function setTheme(win, mode) {
     defaultState.rows > 0
       ? ok("bot 区块默认展开成具名列表（" + defaultState.rows + " 行，头像条收起）—— 布局 v15")
       : bad("bot 区块默认态不对", JSON.stringify(defaultState));
-    await win.click("#bot-collapse-btn");
+    /* §8.186 口径变更（2026-12-02 裁决「基准真源 = OpenMaus 现行落地」）：折叠成「一排首字头像条」
+       是 Grok 壳时代的 affordance，ui_v16.css:305 起 `#bot-strip` 恒 `display:none !important` —— 那个
+       affordance 已经作废，再断「点一下收成头像条」等于拿说明书当尺子。这里只钉两件还成立的事：
+       折叠开关的**状态机**还在（collapsed 类能挂能摘），头像条在现行壳里确实不再出现。
+       控件被壳层藏成 0×0，真实 click 会等到超时，所以沿用 e2e_desktop_team_ui 的程序化 click。 */
+    await win.evaluate(() => document.getElementById("bot-collapse-btn").click());
     await win.waitForTimeout(350);
     const collapsedNow = await win.evaluate(() => ({
       collapsed: document.getElementById("sb-bots-rooms").classList.contains("collapsed"),
       stripShown: getComputedStyle(document.getElementById("bot-strip")).display !== "none",
     }));
-    collapsedNow.collapsed && collapsedNow.stripShown
-      ? ok("点折叠按钮 → 收成头像条（折叠能力保留）")
-      : bad("点折叠按钮没折叠", JSON.stringify(collapsedNow));
-    await win.click("#bot-collapse-btn");
+    collapsedNow.collapsed && !collapsedNow.stripShown
+      ? ok("点折叠按钮 → collapsed 挂上、头像条不再出现（Grok 折叠 affordance 已作废）")
+      : bad("折叠状态机不对", JSON.stringify(collapsedNow));
+    await win.evaluate(() => document.getElementById("bot-collapse-btn").click());
     await win.waitForTimeout(350);
-    const expandedBotList = await win.evaluate(() => {
-      const list = document.getElementById("bot-list");
-      return { listShown: !!(list && getComputedStyle(list).display !== "none") };
-    });
-    expandedBotList.listShown
-      ? ok("再点一次 → Bot 列表展开（§4.2 几何在展开态下测）")
-      : bad("再点一次 Bot 列表没展开", JSON.stringify(expandedBotList));
+    const expandedBotList = await win.evaluate(() => ({
+      listShown: !!document.querySelector("#bot-list") && getComputedStyle(document.getElementById("bot-list")).display !== "none",
+      collapsed: document.getElementById("sb-bots-rooms").classList.contains("collapsed"),
+    }));
+    expandedBotList.listShown && !expandedBotList.collapsed
+      ? ok("再点一次 → collapsed 摘掉、Bot 列表展开（§4.2 几何在展开态下测）")
+      : bad("再点一次没回到展开态", JSON.stringify(expandedBotList));
 
     const sidebar = await win.evaluate(() => {
       const sb = document.getElementById("agents");

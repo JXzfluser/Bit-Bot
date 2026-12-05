@@ -32,7 +32,12 @@ const DOC = process.env.BITBOT_CONTRACT_DOC
 /* 只走真文件：`hosts/desktop/build/*.app` 里 Electron 的 Framework 是软链，
    用 statSync 顺着走会绕回自己（ENAMETOOLONG），开发机上这道门直接崩。
    跳过软链 + 构建产物目录，命中数不变（那里面没有 .mbt）。 */
-const SKIP_DIRS = new Set(['.git', '_build', 'node_modules', '.moon', 'artifacts', 'build', 'dist', '.workbuddy']);
+const SKIP_DIRS = new Set(['.git', '_build', 'node_modules', '.moon', 'artifacts', 'build', 'dist', '.workbuddy',
+  /* 影子根：smoke_grok_desktop_parity.sh 把整仓软链进 .gate-matrix/ 再 cd 进去跑，
+     里面还带一份 data/ 种子拷贝（群任务 work/ 是整仓工作副本）。矩阵被 Ctrl-C/被
+     killStaleGateInstances 打断时 EXIT trap 来不及删，留下的影子根会让这道门把
+     「副本里的自己」当成生产调用者 ⇒ contract layer 归零、58 条全变 CL2 假红。 */
+  '.gate-matrix']);
 function walk(dir, out = []) {
   let entries;
   try { entries = readdirSync(dir, { withFileTypes: true }); } catch (_) { return out; }

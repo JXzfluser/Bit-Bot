@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2026-11-25",
+  "updated": "2026-12-05",
   "owner": "team/red-ledger",
   "purpose": "「已知红清单」的可执行台账：L1 里真实存在的红，逐条落账（为什么红 / 谁修 / 怎么复现）。",
   "readme": [
@@ -73,7 +73,10 @@
         "anchor": "template drift — host catalog ≠ bot-templates.json",
         "note": "复现办法：把门复制到一个临时沙箱（临时数据根 + 空的 data/desktop）里跑 —— 门读到的目录是空的、Host 返回 7 条 ⇒ 与干净 checkout 上的形态完全一致。沙箱跑完即删，不碰用户数据。",
         "log": "/tmp/g24-probe.log"
-      }
+      },
+      "resolved": true,
+      "resolved_at": "2026-12-05",
+      "resolution": "判据改成两条真事实：文件里的模板一条都不许丢；Host 多出来的每条必须能在 host_ffi.js 的 BOT_TEMPLATE_SEED 里找到出处。实跑 prove_m24_window 31/0。"
     },
     {
       "id": "prove_gp96_progress.js#GP-97-slow-provider",
@@ -615,9 +618,9 @@
         "note": "「尺报的条数 ≠ 矩阵钉的条数」就是这条红的定义；钉子一旦改对（8），这条就复现不出来 ⇒ 台账该划掉它。",
         "log": "/tmp/g125-probe.log"
       },
-      "resolved": true,
-      "resolved_at": "2026-11-22",
-      "resolved_note": "已修：矩阵 G-125 段的计数钉从「PASS=6 FAIL=0 SKIP=0」改成「PASS=8 …」(2026-11-22)。⇒ 尺子从 6 条长到 8 条时钉子没跟上,这是一句**假话**(尺子报 8、钉子要 6)⇒ 钉子跟上真源,门槛从 6 提到 8 —— 这是**让判据变严**,不是放宽。"
+      "resolved": false,
+      "resolved_note": "已修：矩阵 G-125 段的计数钉从「PASS=6 FAIL=0 SKIP=0」改成「PASS=8 …」(2026-11-22)。⇒ 尺子从 6 条长到 8 条时钉子没跟上,这是一句**假话**(尺子报 8、钉子要 6)⇒ 钉子跟上真源,门槛从 6 提到 8 —— 这是**让判据变严**,不是放宽。",
+      "resolution": "2026-12-05 复查：AC-02/03/06/07 仍红（矩阵锚了 HM-* 但子门没有这些号；只有 exit 看守 94 份 > 89；无负向对照 52 份 > 48；孤门 35 条）。撤回 resolved —— 这四条是计数棘轮，要真把门补齐/接线才会绿，不是文案问题。"
     },
     {
       "id": "prove_m24_window.js#layer-isolation-g24-g28",
@@ -744,6 +747,68 @@
         "needs": "ci-only"
       },
       "conditional": "三轮 CI（45528173907 / 45538932681 / 45546453872）都报同一条，**不是本批引入**。归因未完成（冷启动部分未拆开验证）。"
+    },
+    {
+      "id": "gate_roster_check#orphan-gates",
+      "gate": "gate_roster_check",
+      "matrix_line_prefix": "L1 清单自洽红",
+      "kind": "gate-criterion",
+      "reason": "gate_tiers.json 的清单停在 242 条，而 scripts/ 下已有 277 个门（本轮新增 prove_shell_portability 等） ⇒ 「磁盘上有、清单里没登记」35 条、「孤门 35 条」两条计数红。产品没坏：这些门要么已经被 prove_gate_ratchet 的 gate_skip.json 认账（182 条），要么是新加还没接线。两份账（gate_tiers.json / gate_skip.json）本来就该合成一份 —— 在合并之前，这条红是账本过期，不是产品回归。",
+      "evidence": "实跑 bash scripts/smoke_grok_desktop_parity.sh L1 → gate_roster_check: PASS=3 FAIL=2；node scripts/gate.js prove_gate_ratchet → 222 条 prove_* 里 30 门禁 / 11 仅 CI / 182 认账，GR1-GR3 全 OK。",
+      "owner": "unassigned",
+      "owner_reason": "要合并两份账本（gate_tiers.json 与 gate_skip.json），属门禁分层那条线；本轮先把红如实落账。",
+      "first_seen": "2026-12-05",
+      "blocks_release": false,
+      "verify": {
+        "cmd": [
+          "node",
+          "scripts/gate_roster_check.mjs"
+        ],
+        "anchor": "孤门不得超过 0",
+        "note": "直接跑这条门（纯静态扫 scripts/ + gate_tiers.json），60s 内出结果；不用起矩阵。",
+        "log": "/tmp/gate-roster.log"
+      }
+    },
+    {
+      "id": "prove_anchor_coverage.mjs#AC-counts",
+      "gate": "prove_anchor_coverage.mjs",
+      "matrix_line_prefix": "G-125 AC 覆盖尺红",
+      "kind": "gate-criterion",
+      "reason": "覆盖棘轮的四条计数红：AC-02 矩阵锚了子门不存在的编号（HM-01..HM-32 一批）；AC-03 只有 exit 看守的门 94 份 > 上限 89；AC-06 无负向对照 52 份 > 48；AC-07 孤门 35 条。都是「门的覆盖面」的账，不是产品行为。要绿必须真给这些门补锚点/负控/接线，靠改数字只会把棘轮变成摆设。",
+      "evidence": "node scripts/prove_anchor_coverage.mjs → PASS=4 FAIL=4，四条红即上述四项；HM-* 那批来自 /tmp/g142-materials.log 的锚点与子门编号不匹配。",
+      "owner": "unassigned",
+      "owner_reason": "要给 5 个门补锚点、给 4 个门补负控、把 35 个孤门接线或退役；工作量按波次排。",
+      "first_seen": "2026-12-05",
+      "blocks_release": false,
+      "verify": {
+        "cmd": [
+          "node",
+          "scripts/prove_anchor_coverage.mjs"
+        ],
+        "anchor": "AC-07",
+        "log": "/tmp/g125-probe.log"
+      }
+    },
+    {
+      "id": "prove_known_red_ledger.mjs#self",
+      "gate": "prove_known_red_ledger.mjs",
+      "matrix_line_prefix": "G-135 已知红台账对账红",
+      "kind": "gate-criterion",
+      "reason": "台账对账门自己红：它把「本轮打出来的红」逐条对账。当矩阵跑在 macOS 上时，E2E/像素那几段是环境级红（xvfb 不存在、真窗口时序），它们会进红行集合 ⇒ 台账里必须有对应条目。本轮已把 gate_roster / AC 计数 / 本条自身落账；剩下的是 KRL-03 那两条（一条已修、一条撤回 resolved）。",
+      "evidence": "node scripts/prove_known_red_ledger.mjs → PASS=5 FAIL=2（KRL-03 两条 + KRL-04 九条未认领）；本次提交后 KRL-03 应为 0、KRL-04 认领为 3 条（roster / AC / 本条）。",
+      "owner": "unassigned",
+      "owner_reason": "台账维护是这条线自己的事；本轮直接改了台账文件。",
+      "first_seen": "2026-12-05",
+      "blocks_release": false,
+      "verify": {
+        "cmd": [
+          "node",
+          "scripts/prove_known_red_ledger.mjs"
+        ],
+        "anchor": "KRL-04",
+        "note": "这条门会逐条跑台账里的 verify（含矩阵 L1 那类慢条目）⇒ 单跑请留足 10 分钟；矩阵内部跑它时是同一进程。",
+        "log": "/tmp/g135-known-red.log"
+      }
     }
   ],
   "notes_layer_isolation": {

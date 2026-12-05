@@ -1170,7 +1170,10 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           code: code,
-          machine_kind: 'mobile',
+          /* 浏览器 ≠ 手机：花名册里得看得出「这条是浏览器远程页」，
+             否则一个人用手机浏览器配了一次、又用电脑浏览器配了一次，
+             桌面上全是「手机」，分不清哪条该吊销。 */
+          machine_kind: 'browser',
           device_name: '浏览器控制台',
           device_public_key: devicePem,
           /* 只换「登记」，不要共享 bearer：浏览器只该用设备签名说话 */

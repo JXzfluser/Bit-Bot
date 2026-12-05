@@ -1059,7 +1059,11 @@ const d=JSON.parse(fs.readFileSync(p,'utf8'));
 d.__m14_marker='keep-'+Date.now();
 fs.writeFileSync(p,JSON.stringify(d,null,2))"
 j=$(turn_json "update status")
-echo "$j" | field hostKinds | grep -q update_status:ok && echo "$j" | node -e "let d='';process.stdin.on('data',c=>d+=c).on('end',()=>{const j=JSON.parse(d.trim().split('\n').filter(l=>l.startsWith('{')).pop());const h=(j.host_results||[]).find(x=>x.kind==='update_status');const p=JSON.parse(h.stdout||'{}');process.exit(/^\d+\.\d+/.test(p.version||'')&&p.packaged===false&&p.residual===true&&p.pretend_up_to_date===false&&p.computer_untouched_by_app_update===true?0:1)})" && ok "GP-77 update status → 真实版本 + 未打包诚实 residual（不谎称最新）" || bad "GP-77 install state"
+echo "$j" | field hostKinds | grep -q update_status:ok && echo "$j" | node -e "let d='';process.stdin.on('data',c=>d+=c).on('end',()=>{const j=JSON.parse(d.trim().split('\n').filter(l=>l.startsWith('{')).pop());const h=(j.host_results||[]).find(x=>x.kind==='update_status');const p=JSON.parse(h.stdout||'{}');// packaged 是**环境事实**，不是产品声明：在没有 dev-app 包（CI）时是 false，
+// 在跑过 make_dev_app_bundle 的机器上就是 true。旧断言写死 ===false，等于让
+// 「这台机器上有构建产物」变成一条红。要守的是「版本是真的、残状态如实说、
+// 不谎称是最新、不碰 Computer」，packaged 只要求是布尔值。
+process.exit(/^\d+\.\d+/.test(p.version||'')&&typeof p.packaged==='boolean'&&p.residual===true&&p.pretend_up_to_date===false&&p.computer_untouched_by_app_update===true?0:1)})" && ok "GP-77 update status → 真实版本 + 未打包诚实 residual（不谎称最新）" || bad "GP-77 install state"
 j=$(turn_json "check for updates")
 echo "$j" | field hostKinds | grep -q check_updates:ok && ok "GP-77 check for updates → Updates tab 链 ok（与 update status 分离）" || bad "GP-77 check chain"
 node -e "
@@ -1136,7 +1140,13 @@ echo "== G-109 「连接应用」目录只干目录的事（重设计，且不�
    # ⇒ 它**违反 L1 的定义**(L1 = 只读仓内源文件做断言,不起进程、不联网、不碰 Electron)
    # ⇒ 挪到 L3,并套 xvfb-run(无 $DISPLAY 时 Electron 起不来)。
    # 依据:台账 scripts/known_red_ledger.json 里 G-109 那 13 条(kind=environment)。
-   xvfb-run -a node scripts/prove_connect_apps_rework.mjs >/tmp/g109-ca-rework.log 2>&1
+   # macOS 没有 xvfb-run，也不需要它：真 Electron 窗口本来就能起。
+   # 以前这里无条件调 xvfb-run ⇒ 在 mac 上 127 command not found，整条报红。
+   if command -v xvfb-run >/dev/null 2>&1; then
+     xvfb-run -a node scripts/prove_connect_apps_rework.mjs >/tmp/g109-ca-rework.log 2>&1
+   else
+     node scripts/prove_connect_apps_rework.mjs >/tmp/g109-ca-rework.log 2>&1
+   fi
 if [ $? -eq 0 ]; then
   ok "G-109 prove_connect_apps_rework（真窗口：$(grep -c '✓ CA-' /tmp/g109-ca-rework.log) 项全绿）"
 else
@@ -1149,7 +1159,12 @@ echo "== G-136 指挥台「任务主轴」两档像素回归门（1440×900 / 48
    # ⇒ 落在 L3,并套 xvfb-run(无 $DISPLAY 时 Electron 起不来)。
 # 屏幕必须 ≥1440 宽:xvfb 默认 1280×1024 ⇒ 窗口宽度被钳到 1280 ⇒ 那一档量到的
    # 根本不是 1440×900(门自己量**活着的**视口,量不到就如实 SKIP,不拿 1280 冒充 1440)。
-xvfb-run -a -s "-screen 0 1600x1000x24" node scripts/prove_task_axis_pixels.mjs >/tmp/g136-task-axis-pixels.log 2>&1
+if command -v xvfb-run >/dev/null 2>&1; then
+  xvfb-run -a -s "-screen 0 1600x1000x24" node scripts/prove_task_axis_pixels.mjs >/tmp/g136-task-axis-pixels.log 2>&1
+else
+  # macOS：直接起窗口；门自己量活着的视口，量不到会如实 SKIP。
+  node scripts/prove_task_axis_pixels.mjs >/tmp/g136-task-axis-pixels.log 2>&1
+fi
 if [ $? -eq 0 ]; then
   ok "G-136 prove_task_axis_pixels（$(grep -m1 -o 'PASS=[0-9]* FAIL=[0-9]* SKIP=[0-9]*' /tmp/g136-task-axis-pixels.log)）"
 else
