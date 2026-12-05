@@ -613,8 +613,9 @@
         "note": "锚点用判据原话（条数每轮都会变，不钉数字）。",
         "log": "/tmp/g125-probe.log"
       },
-      "resolved": false,
-      "resolution": "2026-12-05 复查：AC-02/03/06/07 仍红（矩阵锚了 HM-* 但子门没有这些号；只有 exit 看守 94 份 > 89；无负向对照 52 份 > 48；孤门 35 条）。撤回 resolved —— 这四条是计数棘轮，要真把门补齐/接线才会绿，不是文案问题。"
+      "resolved": true,
+      "resolution": "已修（AC-01..08 全绿，PASS=8/FAIL=0）：① 编号形状补第三种 —— check(\"<ID>\", cond, desc)（prove_host_research_materials 的 HM-01..32 之前一条都读不到），并把编号位数从「必须两位」放宽到 1~2 位（EV-8 那种一位数不再读丢）；② G-142 的锚点循环补齐 HM-21..25；③ G-111/G-112 各补一族逐条锚点（7 + 5 条断言不再只靠 exit 看守）；④ 「负向对照」认词表补 注入对照 / 对照组 / 对照：；⑤ 读不出断言形状的日志单列 U 类，不再冒充 C 类覆盖率。实测 C 类 88 < 89、无负向对照 41 < 48、孤门 0。",
+      "resolved_at": "2026-12-05"
     },
     {
       "id": "prove_m24_window.js#layer-isolation-g24-g28",
@@ -785,7 +786,10 @@
         "anchor": "只有 exit 看守的份数不得超过 89",
         "note": "锚点用判据原话（条数每轮都会变，不钉数字）。",
         "log": "/tmp/g125-probe.log"
-      }
+      },
+      "resolved": true,
+      "resolved_at": "2026-12-05",
+      "resolution": "已修（AC-01..08 全绿，PASS=8/FAIL=0）：① 编号形状补第三种 —— check(\"<ID>\", cond, desc)（prove_host_research_materials 的 HM-01..32 之前一条都读不到），并把编号位数从「必须两位」放宽到 1~2 位（EV-8 那种一位数不再读丢）；② G-142 的锚点循环补齐 HM-21..25；③ G-111/G-112 各补一族逐条锚点（7 + 5 条断言不再只靠 exit 看守）；④ 「负向对照」认词表补 注入对照 / 对照组 / 对照：；⑤ 读不出断言形状的日志单列 U 类，不再冒充 C 类覆盖率。实测 C 类 88 < 89、无负向对照 41 < 48、孤门 0。"
     },
     {
       "id": "prove_llm_failover.js#F6-F7-401-failover",

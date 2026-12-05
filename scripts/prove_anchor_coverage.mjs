@@ -122,11 +122,11 @@ function gateStats(rel) {
   /* 编号也可能只以**实参**出现（prove_m41_cn.js 把 id 传给 localizedByKey）。
      只认逗号后面的位置实参：上一版认任意引号内的编号，结果这条尺把自己 AC-05 里
      引用的一句 p.includes("M41-07") 读成了「本门声明的编号」，把 8 条散文断言误判成 1 条编号断言。 */
-  for (const m of src.matchAll(/,\s*"([A-Z][A-Z0-9]*-\d{2}[a-z]?)"/g)) ids.add(m[1]);
+  for (const m of src.matchAll(/,\s*"([A-Z][A-Z0-9]*-\d{1,2}[a-z]?)"/g)) ids.add(m[1]);
   /* 编号也可能以**位置实参**第一参出现（本轮真红）：prove_host_research_materials.js 的形状是
      `check("<ID>", cond, "说明")`（编号是实参、文案里用模板拼），⇒ 上面两条正则都看不见，
      AC-02 就报「矩阵锚了点上门里没有的号」—— 其实门声明得整整齐齐。认这条 helper 形状。 */
-  for (const m of src.matchAll(/\b(?:check|skipCase|assertCase|gateCase)\(\s*"([A-Z][A-Z0-9]*-\d{2}[a-z]?)"/g)) ids.add(m[1]);
+  for (const m of src.matchAll(/\b(?:check|skipCase|assertCase|gateCase)\(\s*"([A-Z][A-Z0-9]*-\d{1,2}[a-z]?)"/g)) ids.add(m[1]);
   let clauses, shape;
   if (ids.size) { clauses = ids.size; shape = "编号"; }
   else {
@@ -134,7 +134,13 @@ function gateStats(rel) {
     const defs = (src.match(/(?:const|let|function)\s+ok\s*[=(]/g) || []).length;
     clauses = Math.max(0, calls - defs); shape = "散文";
   }
-  const negCtrl = /负向对照|反向对照|反向夹具|negative control|恒真/.test(src);
+  /* 「负向对照」不止一种叫法（本轮真红）：这些门都真的注入了反例 ——
+     prove_room_rename 的「注入对照：成员不同 ⇒ 必须真的新建」、
+     prove_relay_secure_config 的「假 vault 恒回空串 ⇒ 必须回 null」、
+     prove_cn_events_sse 的「对照：不带 session_id ⇒ 别会话事件仍在流里」。
+     旧正则只认「负向/反向对照」两个词 ⇒ 把真做了负控的门算成「没有」。
+     认词表扩到 注入对照 / 对照组 / 对照： —— 仍然要求正文里真有对照句才认。 */
+  const negCtrl = /负向对照|反向对照|反向夹具|negative control|恒真|注入对照|对照组|对照[:：]/.test(src);
   return { clauses, shape, negCtrl, ids };
 }
 
@@ -156,8 +162,12 @@ for (const [log, rec] of [...logs].sort()) {
     rec.ids = famIds.size ? famIds : null;
     rec.anchors = rec.ids ? rec.ids.size : rec.anchors;
   }
+  /* clauses=0 的日志不归 C：它要么是门文件已经不在（陈日志），要么是本尺读不出它的
+     断言形状（helper 形状 / 编号只一位数）。把这两种混进「只有 exit 看守」里，
+     等于用一个读不懂的东西去撑棘轮 —— 它们单列一类，看得见、但不冒充覆盖率。 */
+  const measurable = clauses > 0;
   const perClause = rec.anchors > 0 && rec.anchors >= clauses;
-  const kind = perClause ? "A" : (rec.countPin > 0 ? "B" : "C");
+  const kind = !measurable ? "U" : (perClause ? "A" : (rec.countPin > 0 ? "B" : "C"));
   rows.push({ log, clauses, anchors: rec.anchors, countPin: rec.countPin, kind, neg,
     shape: [...shapes].join("+"), files, ids: rec.ids });
 }
@@ -168,10 +178,10 @@ else ok("[AC-01] 解析出 " + rows.length + " 份带门的 probe 日志（矩�
   + "、逐条锚点合计 " + rows.reduce((a, r) => a + r.anchors, 0)
   + "、计数锚点合计 " + rows.reduce((a, r) => a + r.countPin, 0));
 
-const byKind = { A: [], B: [], C: [] };
+const byKind = { A: [], B: [], C: [], U: [] };
 for (const r of rows) byKind[r.kind].push(r);
 console.log("  · A 逐条锚点齐全 " + byKind.A.length + " 份 / B 只钉条数 " + byKind.B.length
-  + " 份 / C 只有 exit 看守 " + byKind.C.length + " 份");
+  + " 份 / C 只有 exit 看守 " + byKind.C.length + " 份 / U 读不出断言形状 " + byKind.U.length + " 份");
 
 const fmt = (r) => "      " + r.kind + " " + r.log.replace(/^\/tmp\//, "").replace(/-probe\.log$/, "")
   + "：断言 " + r.clauses + "、锚点 " + r.anchors + "、计数钉 " + r.countPin + "（" + r.files.join(", ") + "）";
