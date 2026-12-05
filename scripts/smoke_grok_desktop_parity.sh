@@ -1011,12 +1011,21 @@ tmpc=$(mktemp -d)
 mkdir -p "$tmpc/desktop" "$tmpc/agents/inbox" "$tmpc/agents/handoffs"
 node -e '
 const fs=require("fs");const root=process.argv[1];
-fs.writeFileSync(root+"/desktop/rooms.json",JSON.stringify({rooms:[{id:"r1",title="x",members:["a","b"],transcript:[{kind:"handoff",room_id:"r1",from_bot:"a",to_bot:"b",task:"t",responders:["b"],responder_policy:"handoff_target"}]}]}));
+fs.writeFileSync(root+"/desktop/rooms.json",JSON.stringify({rooms:[{id:"r1",title:"x",members:["a","b"],transcript:[{kind:"handoff",room_id:"r1",from_bot:"a",to_bot:"b",task:"t",responders:["b"],responder_policy:"handoff_target"}]}]}));
 ' "$tmpc"
-if ho_causal "$tmpc" r1 b 2>/dev/null; then ho_neg=1; fi
+# 夹具自己得先成立：这一行以前是裸 node -e（对象字面量里写了 title="x" 的语法错），
+# 失败时 rooms.json 根本没写出来，ho_causal 自然回非零 ⇒ 负向对照「绿」了，
+# 但它证明的不是「尺子有牙」，而是「夹具没造出来」。⇒ 夹具失败如实判红。
+if [ ! -s "$tmpc/desktop/rooms.json" ] || ! node -e "
+const r=JSON.parse(require('fs').readFileSync(process.argv[1]+'/desktop/rooms.json','utf8')).rooms||[];
+process.exit(r.some(x=>x.id==='r1'&&(x.transcript||[]).some(t=>t.kind==='handoff'))?0:1)" "$tmpc"; then
+  bad "GP-52 负向对照的夹具没造出来（rooms.json 缺失或没有 handoff 行）⇒ 这条对照不成立"
+else
+  if ho_causal "$tmpc" r1 b 2>/dev/null; then ho_neg=1; fi
+  [ "$ho_neg" = "0" ] && ok "GP-52 因果尺子的负向对照：只有交接行、没有排队的半态被抓住（非恒真）" \
+    || bad "GP-52 因果尺子失效：半态也判绿（恒真断言）"
+fi
 rm -rf "$tmpc"
-[ "$ho_neg" = "0" ] && ok "GP-52 因果尺子的负向对照：只有交接行、没有排队的半态被抓住（非恒真）" \
-  || bad "GP-52 因果尺子失效：半态也判绿（恒真断言）"
 # 非成员承接 → 诚实拒绝，transcript 不增行
 ho_lines=$(node -e "
 const hit=require('./$DATA/rooms.json').rooms.find(r=>r.id==='$hoid')||{};
