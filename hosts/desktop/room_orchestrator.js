@@ -586,7 +586,11 @@ function composeDeliverable(input) {
   /* 交付内容优先取**成员写下的那个文件**（delivered_content，契约验收通过时由 Host 写入），
      没有契约时退回成员交上来的文本。两者都不是「对成果的转述」以外的东西。 */
   const bodyOf = (r) => String((r && (r.delivered_content || r.text)) || "").trim();
-  const done = relay.filter((r) => r && r.ok && bodyOf(r));
+  /* 「交了东西」和「解释为什么交不出」必须分开：后者的正文通常又长又具体，
+     混进交付内容会让下游和用户都把一段道歉当成成果。判据与验收共用一份
+     （selfReportsNotDelivered，见上）。 */
+  const explained = relay.filter((r) => r && r.ok && bodyOf(r) && selfReportsNotDelivered(bodyOf(r)));
+  const done = relay.filter((r) => r && r.ok && bodyOf(r) && !selfReportsNotDelivered(bodyOf(r)));
   /* 文档骨架（产物契约 v1，docs/design/artifacts.md）：
        frontmatter → 标题 → 一句结论 → 交付概览表 → 每棒正文。
      以前是「标题 + 一行 meta + 一堆正文」：用户打开第一屏只有群名和一个
@@ -600,15 +604,21 @@ function composeDeliverable(input) {
   };
   const names = relay.map((r) => String((r && (r.name || r.bot_id)) || "")).filter(Boolean);
   const failedTurns = relay.filter((r) => !(r && r.ok && bodyOf(r)));
+  const explainNote = explained.length
+    ? "另有 " + explained.length + " 位只交了说明（自述这一件没交出来），不计入交付。"
+    : "";
   const conclusion = multi
     ? "本轮 " + done.length + "/" + relay.length + " 位成员交出内容" +
-      (failedTurns.length ? "，" + failedTurns.length + " 位没交上（见下表）" : "") + "。"
+      (failedTurns.length ? "，" + failedTurns.length + " 位没交上（见下表）" : "") + "。" + explainNote
     : done.length
       ? "本轮 " + relay.length + " 棒接力，" + done.length + " 棒交了内容；最终稿由第 " +
         (relay.indexOf(done[done.length - 1]) + 1) + " 棒（" +
         String(done[done.length - 1].name || done[done.length - 1].bot_id || "?") + "）交出。" +
-        (failedTurns.length ? " 另有 " + failedTurns.length + " 棒没交上。" : "")
-      : "这一轮没有成员交出可用内容，原因见群里的失败记录。";
+        (failedTurns.length ? " 另有 " + failedTurns.length + " 棒没交上。" : "") +
+        (explainNote ? " " + explainNote : "")
+      : "这一轮没有成员交出可用内容" +
+        (explained.length ? "（" + explained.map((r) => String(r.name || r.bot_id || "")).join("、") +
+          " 交了说明，但没交成果）" : "") + "，原因见群里的失败记录。";
 
   const lines = [];
   lines.push("---");
@@ -635,9 +645,10 @@ function composeDeliverable(input) {
     lines.push("|---|---|---|---|");
     relay.forEach((r, i) => {
       const body = bodyOf(r);
-      const ok = Boolean(r && r.ok && body);
+      const ok = Boolean(r && r.ok && body) && !selfReportsNotDelivered(body);
+      const onlyNote = Boolean(r && r.ok && body) && !ok;
       lines.push("| " + (i + 1) + " | " + String(r.name || r.bot_id || "成员") + " | " +
-        (ok ? "已交付" : r && r.rejected ? "被驳回" : "未交付") + " | " +
+        (ok ? "已交付" : onlyNote ? "只交了说明" : r && r.rejected ? "被驳回" : "未交付") + " | " +
         (ok ? String(body.length) : "—") + " |");
     });
     lines.push("");
@@ -670,6 +681,18 @@ function composeDeliverable(input) {
     lines.push("## 交付内容");
     lines.push("");
     lines.push("（这一轮没有成员交出可用内容，产物为空。原因见群里的失败记录。）");
+    lines.push("");
+  }
+  /* 只交了说明的成员：留一段「卡在哪」，但**不进交付内容**。
+     用户要的不是他们的辩解全文，是「谁、卡在什么上、下一步要什么」——
+     正文留在群里，这里只留前一百来字，够判断、不够冒充成果。 */
+  if (explained.length) {
+    lines.push("## 卡在哪里");
+    lines.push("");
+    for (const r of explained) {
+      const brief = bodyOf(r).replace(/\s+/g, " ").trim().slice(0, 140);
+      lines.push("- **" + String(r.name || r.bot_id || "成员") + "**：" + brief + (bodyOf(r).length > 140 ? "…" : ""));
+    }
     lines.push("");
   }
   return lines.join("\n");
@@ -1260,6 +1283,18 @@ function hasSubstantiveContent(text) {
  *   · 剥掉后还有实质 ⇒ 不是「只交了转述」（是「先说了一句，再交正文」）
  *   · 剥掉后没有实质 ⇒ 就是只交了转述 ⇒ 驳回（老行为不变）
  */
+/* ── 「这一件我没交出来」的自述 ─────────────────────────────────────────
+ * 成员回话有两种：交出东西，和解释为什么交不出。后者在群里很常见也很
+ * 合理（卡住了就该说），但它**不是交付**。以前两种都算「这一棒完成了」：
+ * 按契约落盘时把一段道歉写进 03-draft/2026-12-05.md，下游读到的是
+ * 「我写不了初稿」—— 于是一个卡点被洗成了一篇稿子。
+ * ⇒ 判据放在这里一份，验收（judgeStage）和报告（buildReportDocument）共用，
+ *   不各写一份正则。只看前 400 字：正文后半段讨论「如果写不了」不算自述。 */
+const SELF_NOT_DELIVERED = /(没做成|没能完成|未能完成|做不成|做不了|无法完成|没有完成|没做完|写不了|交不了|出不了|没法交|无法交|不能交|没交上|没交出|没写)/;
+function selfReportsNotDelivered(text) {
+  return SELF_NOT_DELIVERED.test(String(text || "").slice(0, 400));
+}
+
 function looksLikeNarration(text) {
   const t = String(text || "").trim();
   if (!t) return true;
@@ -2243,6 +2278,16 @@ function judgeStage(input) {
     out.reason = "这一棒只交了转述（" + clip(text, 40) + "），没有交成果本身";
     return out;
   }
+  /* 成员自己说「这一件没做成 / 我写不了」⇒ 不构成交付。
+     为什么要单独判：这类话通常写得又长又具体（说清卡在哪、下一步要什么），
+     长度够、不像转述、内容规则也过 ⇒ 会被当成正常交付落盘成一篇文件。
+     那份「文件」下游会当真读 —— 一个卡点就被洗成了一篇成果。 */
+  if (selfReportsNotDelivered(text)) {
+    out.pass = false;
+    out.code = "self_reported_not_delivered";
+    out.reason = "成员自述这一件没交出来（" + clip(text, 40) + "）—— 按契约这不构成交付";
+    return out;
+  }
   const verdict = checkContentRules(text, rules, "交付内容");
   if (!verdict.pass) { out.pass = false; out.code = verdict.code; out.reason = verdict.reason; out.items = verdict.items; return out; }
   out.content = text;
@@ -2425,6 +2470,7 @@ function pickStageContract(input) {
 }
 
 module.exports = {
+  selfReportsNotDelivered,
   BOARD_DIR_REL,
   BOARD_MAX_CHARS,
   BOARD_MAX_SECTIONS,

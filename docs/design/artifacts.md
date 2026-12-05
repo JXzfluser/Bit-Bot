@@ -102,3 +102,63 @@ openDocView(art)                    ← 视图只做布局，不解析内容
 - [ ] 成员自述「没做成」的那一节，状态不是「完成」。
 - [ ] 关掉重开、换群再回来，同一个文件长得一样。
 - [ ] 新类型只加一条注册，调用点零改动。
+
+## 6. 带出去的时候：分享与导出
+
+分享出去的文档，和别人在应用里读到的那份必须是同一个东西。所以导出只调用
+一个函数，不另写版式：
+
+```
+Markdown 骨架（frontmatter + 标题 + 结论 + 分节）
+   │  MdDoc.toStandaloneHtml(md, {title})
+   ▼
+自包含 HTML（内联 DOC_CSS）+ .md 原文
+```
+
+- `MdDoc.toStandaloneHtml()` 在 `md_doc.js`，渲染走同一个 `render()`：
+  网页版看到的分节、表格、引用和应用内一致。
+- 导出 HTML 的内联样式只有一份常量 `MdDoc.DOC_CSS`。**改字阶时它和
+  `ui_components.css` 的 `.doc-body` 要一起改**——这是本规范唯一允许的
+  「两处」，因为导出文件离开应用后拿不到 CSS 变量。
+- 群聊记录（transcript）也是一份产物：`artifact: transcript`，
+  一条消息一节 `## 序号. 名字 · 时间`，目录就是时间线。
+- 旧行为（把每段文字 escape 后塞进卡片、`<br>` 换行）已删除：
+  收到的人看到的是原文，不是文档。
+
+## 7. 交付契约：模板是来源，验收与报告共用一份判据
+
+「成员该交什么」不写在代码里，写在模板数据里：
+
+| 层 | 位置 | 谁读 |
+|---|---|---|
+| 角色契约 | `data/desktop/bot-templates.json` → `roles[].deliverable` | 建团时 `runTeamBrief` 写进 bot 记录 |
+| 成员契约 | `bots.json` → `bot.deliverable` | `pickStageContract()` 挑出这一棒的契约 |
+| 验收 | `room_orchestrator.judgeStage()` | 决定这一棒算不算交付、Host 是否落盘 |
+
+- 契约字段：`{ dir, file, rules:{ min_chars, min_items, must_include, … } }`；
+  `expect_file: true` 只给**真能自己写文件**的角色用，团队角色默认走
+  「成员交正文、Host 按契约落盘」（成员没有写共享目录的工具）。
+- 落点按群解析：`dir` 相对 `data/workspace/<群名>/`，`{date}`/`{week}` 由 Host 替换。
+  内容团队的角色落点（与内置模板、角色 prompt、建团时创建的目录**同一套**）：
+  情报 `01-inbox`、选题 `02-briefs`、主笔 `03-drafts`、审校 `04-review`、
+  可发布稿 `05-publish`、复盘 `06-analysis`。
+  这三处以前不一致（建团建的是 `01-brief/02-plan/03-draft`，prompt 和契约写的是
+  `01-inbox/02-briefs/03-drafts`）⇒ 成员写文件时现造目录、人也分不清哪份是哪一棒。
+  改法是把建团骨架改成契约那一套，而不是让契约去迁就旧目录。
+- **「我做不了」不是交付。** 判据只有一份：`selfReportsNotDelivered()`
+  （`room_orchestrator.js`），验收与报告都调它。成员说「这一件没做成 /
+  我写不了」时，这一棒判红、报告里标「未完成」，并且**不会**被写成一篇文件
+  混进下游。
+- 「交没交文件」在报告里先看结构化证据（`stage.artifact_path`、`artifacts[]`），
+  正文里提到的路径只作为兜底——提到路径不等于文件存在。
+
+## 8. 存量回填
+
+模板补上契约之前建的群，成员记录里没有契约。用
+`node scripts/backfill_team_deliverable.js --bots <id,id> --apply` 回填：
+只补缺失的、写前备份、不改别的字段。角色名会跨团队重名，所以写盘要点名群成员。
+
+存量交付文档（`data/desktop/room-deliverables/`）用
+`node scripts/reshape_room_deliverable_md.js --file <md> --apply` 改成新骨架：
+成员正文逐字保留，只把成员里的小标题降一级；结论取自同一轮报告 artifact，
+没有就用一句实话（不编）。这两个脚本都不改正文措辞、不改文件名。

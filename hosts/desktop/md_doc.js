@@ -221,10 +221,75 @@
     return DOC_TYPES.indexOf(String(type || "")) >= 0;
   }
 
+  /* ---------- 导出的独立 HTML ----------
+   * 分享/导出把文档发给别人时，对方没有应用里的 CSS 变量 ⇒ 必须自带样式。
+   * 但「自带样式」不等于「另写一套版式」：这里只内联一次阅读面（同一字阶、
+   * 同一表格与引用的处理），版式仍以 .doc 视图为准，改字阶先改这里与
+   * ui_components.css 的 .doc-body（两处，写进 docs/design/artifacts.md）。 */
+  const DOC_CSS = [
+    ":root{--ink:#1b1b1f;--muted:#6b6b76;--line:#e6e6ea;--fill:#f2f2f5;--code:#f5f5f7;--accent:#2f6bff}",
+    "*{box-sizing:border-box}",
+    "body{margin:0;background:#f6f6f7;color:var(--ink);font:14px/1.72 -apple-system,BlinkMacSystemFont,'PingFang SC','Segoe UI',Roboto,sans-serif}",
+    ".wrap{max-width:760px;margin:0 auto;padding:40px 24px 80px}",
+    ".paper{background:#fff;border:1px solid var(--line);border-radius:14px;padding:34px 40px 44px}",
+    ".doc-title{margin:0 0 10px;font-size:24px;font-weight:650;letter-spacing:-.01em}",
+    ".doc-metas{display:flex;flex-wrap:wrap;gap:6px;padding-bottom:14px;border-bottom:1px solid var(--line)}",
+    ".doc-chip{font-size:11.5px;line-height:1.5;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:1px 9px}",
+    ".doc-body{margin-top:16px}",
+    ".doc-body h1{font-size:22px;font-weight:650;margin:20px 0 10px}",
+    ".doc-body h2{font-size:17px;font-weight:650;margin:26px 0 8px}",
+    ".doc-body h3{font-size:14.5px;font-weight:650;margin:20px 0 6px}",
+    ".doc-body p{margin:9px 0}",
+    ".doc-body ul,.doc-body ol{margin:6px 0 12px;padding-left:22px}",
+    ".doc-body li{margin:3px 0}",
+    ".doc-body code{padding:1px 5px;border-radius:5px;background:var(--fill);font-size:12.5px}",
+    ".doc-body pre{margin:10px 0;padding:12px 14px;border-radius:10px;background:var(--code);overflow:auto}",
+    ".doc-body pre code{background:transparent;padding:0}",
+    ".doc-body blockquote{margin:10px 0;padding:4px 14px;color:var(--muted);border-left:2px solid rgba(47,107,255,.5)}",
+    ".doc-body table{width:100%;margin:12px 0 16px;border-collapse:collapse;font-size:13px;display:block;overflow-x:auto}",
+    ".doc-body th,.doc-body td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;white-space:nowrap}",
+    ".doc-body th{font-weight:600;color:var(--muted)}",
+    ".doc-body a{color:var(--accent)}",
+    ".doc-body hr{margin:18px 0;border:0;border-top:1px solid var(--line)}",
+    ".doc-pre{white-space:pre-wrap;word-break:break-word;font-size:12.5px;line-height:1.6}",
+    "@media (max-width:640px){.wrap{padding:16px 12px 40px}.paper{padding:20px 18px 28px;border-radius:10px}}",
+  ].join("\n");
+
+  /* markdown → 可独立打开的 HTML（分享、导出走这一条，不再另写一套版式）。 */
+  function toStandaloneHtml(text, opts) {
+    const o = opts || {};
+    const type = typeOf(o.path || "doc.md", o.mime || "text/markdown");
+    const doc = render(type, text);
+    const meta = doc.meta || {};
+    const title = String(o.title || meta.title || "文档").trim();
+    const chips = [];
+    if (meta.status) chips.push(String(meta.status));
+    if (meta.version) chips.push("v" + String(meta.version));
+    if (meta.room) chips.push(String(meta.room));
+    if (meta.updated) chips.push(String(meta.updated).replace("T", " ").replace(/\.\d+Z$|Z$/, "").slice(0, 16));
+    const hasH1 = /<h1[\s>]/i.test(doc.html || "");
+    const head =
+      (hasH1 ? "" : '<h1 class="doc-title">' + escapeHtml(title) + "</h1>") +
+      (chips.length
+        ? '<div class="doc-metas">' +
+          chips.map((c) => '<span class="doc-chip">' + escapeHtml(c) + "</span>").join("") +
+          "</div>"
+        : "");
+    return (
+      '<!DOCTYPE html><html lang="' + (o.lang || "zh-CN") + '"><head><meta charset="utf-8">' +
+      '<meta name="viewport" content="width=device-width, initial-scale=1">' +
+      "<title>" + escapeHtml(title) + "</title><style>" + DOC_CSS + "</style></head>" +
+      '<body><div class="wrap"><article class="paper"><header>' + head + "</header>" +
+      '<div class="doc-body">' + (doc.html || "") + "</div></article></div></body></html>"
+    );
+  }
+
   window.MdDoc = {
     typeOf,
     canRender,
     render,
+    toStandaloneHtml,
+    DOC_CSS,
     splitFrontmatter,
     register(type, fn) {
       if (!type || typeof fn !== "function") return false;

@@ -2268,7 +2268,7 @@
        不联网、不装 npm 包；正确性由 scripts/prove_qr_code.js 用 macOS Vision 真扫验证。 -->
   <script src="./vendor/qrcode.js"></script>
   <!-- 产物文档渲染的统一入口：一种类型一个渲染器，调用方只认 MdDoc.render -->
-  <script src="./md_doc.js?v=20261205a"></script>
+  <script src="./md_doc.js?v=20261205b"></script>
   <script src="./avatar_palette.js"></script>
   <script>
     if (!window.__bitbotUntrusted) {
@@ -4756,7 +4756,13 @@
         head.appendChild(h1);
       }
       const chips = [];
-      if (meta.status) chips.push(String(meta.status));
+      /* 状态是**机器取值**（complete / partial），不能直接印在界面上：
+         用户看到的应该是「已完成 / 部分完成」。未知取值原样显示，不猜。 */
+      if (meta.status) {
+        const st = String(meta.status);
+        chips.push(st === "complete" ? wavegT("docStatusComplete")
+          : st === "partial" ? wavegT("docStatusPartial") : st);
+      }
       if (meta.version) chips.push("v" + String(meta.version));
       if (meta.authors) chips.push(Array.isArray(meta.authors) ? meta.authors.join("、") : String(meta.authors));
       if (meta.room) chips.push(String(meta.room));
@@ -7318,18 +7324,34 @@
       const p = (n) => String(n).padStart(2, "0");
       return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate());
     }
+    /* 群记录也是一份产物 ⇒ 按同一份骨架出：frontmatter → 标题 → 一句说明 →
+       一条消息一节（## 序号. 名字 · 时间）。以前是「### 名字」+ 横线拼接，
+       导出的 md 和自己看的东西是两种结构，进阅读器还得重新认。 */
     function roomShareMarkdown(entries, roomName) {
+      const docTitle = roomName + " · " + wavegT("roomShareDocTitle");
       const parts = [];
+      let n = 0;
       for (const e of entries) {
         const text = roomShareEntryText(e).trim();
         if (!text) continue;
+        n += 1;
         const who = roomShareSpeaker(e);
         const when = e.at ? roomTime(e.at) : "";
-        parts.push("### " + who + (when ? " · " + when : "") + "\n\n" + text);
+        parts.push("## " + n + ". " + who + (when ? " · " + when : "") + "\n\n" + text);
       }
-      const header = "# " + roomName + " · " + wavegT("roomShareDocTitle") + "\n\n> " +
-        wavegT("roomShareDocNote").replace("{n}", String(entries.length)) + "\n\n";
-      return header + parts.join("\n\n---\n\n") + "\n";
+      const fm = [
+        "---",
+        "artifact: transcript",
+        "title: " + docTitle,
+        "room: " + roomName,
+        "entries: " + String(n),
+        "updated: " + new Date().toISOString(),
+        "---",
+        "",
+      ].join("\n");
+      return fm + "# " + docTitle + "\n\n> " +
+        wavegT("roomShareDocNote").replace("{n}", String(entries.length)) + "\n\n" +
+        parts.join("\n\n") + "\n";
     }
     function roomSharePlain(entries, roomName) {
       const parts = [];
@@ -7349,25 +7371,16 @@
         "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
       }[ch]));
     }
+    /* HTML 分享不再自己拼一套卡片样式：markdown 交给 MdDoc 渲染，外层由
+       MdDoc.toStandaloneHtml 带上阅读面样式 —— 和群记录导出、灯箱看到的是
+       同一份渲染结果。以前这里是「escape + <br>」，收到的人看到的是原文。 */
     function roomShareHtml(entries, roomName) {
-      const blocks = entries.map((e) => {
-        const text = roomShareEntryText(e).trim();
-        if (!text) return "";
-        const who = roomEscapeHtml(roomShareSpeaker(e));
-        const when = e.at ? roomEscapeHtml(roomTime(e.at)) : "";
-        return '<section class="m"><div class="meta">' + who + (when ? " · " + when : "") + "</div><div class=\"text\">" +
-          roomEscapeHtml(text).replace(/\n/g, "<br>") + "</div></section>";
-      }).filter(Boolean).join("");
-      return '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>' +
-        roomEscapeHtml(roomName + " · " + wavegT("roomShareDocTitle")) + '</title><style>' +
-        'body{margin:0;background:#f5f5f5;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC",Arial,sans-serif;color:#333}' +
-        '.wrap{max-width:720px;margin:0 auto;padding:28px 18px 60px}.head{background:#fff;border:1px solid #e5e5e5;border-radius:12px;padding:20px 22px;margin-bottom:16px}' +
-        'h1{font-size:20px;margin:0 0 8px;color:#1a1a1a}.note{font-size:12px;color:#888;line-height:1.6}.m{background:#fff;border:1px solid #e8e8e8;border-radius:10px;padding:14px 16px;margin:0 0 12px}' +
-        '.meta{font-size:11px;color:#888;margin-bottom:7px}.text{font-size:14px;line-height:1.75;white-space:normal}' +
-        '</style></head><body><div class="wrap"><div class="head"><h1>' +
-        roomEscapeHtml(roomName + " · " + wavegT("roomShareDocTitle")) + '</h1><div class="note">' +
-        roomEscapeHtml(wavegT("roomShareDocNote").replace("{n}", String(entries.length))) +
-        '</div></div>' + blocks + '</div></body></html>';
+      const md = roomShareMarkdown(entries, roomName);
+      if (window.MdDoc && typeof window.MdDoc.toStandaloneHtml === "function") {
+        return window.MdDoc.toStandaloneHtml(md, { title: roomName + " · " + wavegT("roomShareDocTitle") });
+      }
+      return '<!DOCTYPE html><html><head><meta charset="utf-8"></head><body><pre>' +
+        roomEscapeHtml(md) + "</pre></body></html>";
     }
     function roomShareArtifactMarkdown(info, roomName) {
       return "# " + info.title + "\n\n> " + wavegT("roomShareArtifactFrom").replace("{r}", roomName) +
@@ -20661,6 +20674,8 @@
         roomNextArtifact: "看本轮产物",
         roomNextCommand: "去指挥台",
         docToc: "目录",
+        docStatusComplete: "已完成",
+        docStatusPartial: "部分完成",
         roomArtPreview: "预览",
         roomArtOpen: "打开",
         roomArtReading: "读取中…",
@@ -22482,6 +22497,8 @@
         roomNextArtifact: "看本輪產物",
         roomNextCommand: "去指揮台",
         docToc: "目錄",
+        docStatusComplete: "已完成",
+        docStatusPartial: "部分完成",
         roomArtPreview: "預覽",
         roomArtOpen: "打開",
         roomArtReading: "讀取中…",
@@ -24299,6 +24316,8 @@
         roomNextArtifact: "This round's deliverable",
         roomNextCommand: "Open command center",
         docToc: "Contents",
+        docStatusComplete: "Complete",
+        docStatusPartial: "Partly done",
         roomArtPreview: "Preview",
         roomArtOpen: "Open",
         roomArtReading: "Reading…",

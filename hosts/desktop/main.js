@@ -2540,7 +2540,12 @@ ipcMain.handle("bitbot:team:workspace", async (_e, opts) => {
   const root = path.join(DATA_ROOT, "workspace", safe);
   try {
     fs.mkdirSync(root, { recursive: true });
-    const sub = ["00-profile", "01-brief", "02-plan", "03-draft", "04-review", "05-publish", "06-analysis"];
+    /* 目录名必须与内置团队模板的**交付契约**一致（hosts/shared/host_ffi.js
+       的 media-content-team：01-inbox / 02-briefs / 03-drafts / 04-review /
+       05-publish / 06-analysis）。以前这里叫 01-brief / 02-plan / 03-draft
+       —— 建出来的目录和角色 prompt、契约写的落点对不上，成员写文件时还得
+       现造目录，人看目录树也分不清哪份是哪一棒。 */
+    const sub = ["00-profile", "01-inbox", "02-briefs", "03-drafts", "04-review", "05-publish", "06-analysis"];
     sub.forEach((d) => fs.mkdirSync(path.join(root, d), { recursive: true }));
     const voice = [
       "# 账号声音 / Voice",

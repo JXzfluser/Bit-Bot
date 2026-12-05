@@ -53,12 +53,26 @@ function buildReportDocument(fr, opts) {
      两位在正文里明说「没做成」。只看 ok 会写出一份「3/3 全部完成」的报告，
      而正文第一句就是「我没做成」—— 那种报告没人敢信。
      所以状态 = 成员的产出 + 他自述的结论，两者取更保守的那个。 */
-  const SELF_FAIL = /(没做成|没能完成|未能完成|做不成|无法完成|没有完成|没做完)/;
+  /* 「这一件我没交出来」的判据只有一份，在 room_orchestrator 里
+     （验收 judgeStage 与这份报告共用）。这里不再维护第二份正则 ——
+     两处口径一旦漂移，就会出现「验收说他没过，报告说他完成」。 */
+  const selfNotDelivered = (t) =>
+    (roomOrchestrator && typeof roomOrchestrator.selfReportsNotDelivered === "function")
+      ? roomOrchestrator.selfReportsNotDelivered(t)
+      : false;
   const SELF_PART = /(部分完成|做了一半|只完成了一部分|没拿到全部)/;
+  /* 「这一棒交了文件没有」先看结构化证据，再看正文。
+     结构化 = 验收阶段记下的 artifact_path，或成员产出里登记的 artifacts[]；
+     只有它们都空的时候才退回正文正则（老数据没有这两个字段）。
+     凭什么要分先后：正文里出现 `sub-3/xxx.md` 只是**提到**一个路径，
+     不等于文件被写出来过 —— 拿它当交付证据，报告就会把「只说不做」记成交付。 */
   const rows = sections.map((sec, i) => {
     const sum = String((sec && sec.summary) || "");
     const head = sum.slice(0, 400);
-    const files = filesIn(sum);
+    const staged = stageFiles(sec);
+    const mentioned = filesIn(sum);
+    const files = staged.length ? staged : mentioned;
+    const fileEvidence = staged.length ? "stage" : (mentioned.length ? "text" : "");
     /* 三态，不是成功/失败两态：成员说「部分完成」和说「没做成」是两件事，
        混成一个「未完成」会让真的卡住的那一棒被淹没。 */
     let state = "完成";
@@ -66,7 +80,7 @@ function buildReportDocument(fr, opts) {
     /* 先认「部分完成」：成员常写「结果：部分完成，没做成的部分是…」，
        先匹配失败词会把一整棒的部分交付误判成完全没做成。 */
     else if (SELF_PART.test(head)) state = "部分完成";
-    else if (SELF_FAIL.test(head)) state = "未完成";
+    else if (selfNotDelivered(head)) state = "未完成";
     const ok = state === "完成";
     return {
       i,
@@ -74,8 +88,10 @@ function buildReportDocument(fr, opts) {
       ok,
       state,
       files,
+      fileEvidence,
+      noFile: !files.length,
       summary: sum,
-      status: state + (files.length ? " · 有文件" : ""),
+      status: state + (files.length ? " · 有文件" : " · 未交文件"),
     };
   });
   const failed = rows.filter((r) => r.state === "未完成").length;
@@ -87,6 +103,25 @@ function buildReportDocument(fr, opts) {
     .map((s) => String((s && (s.name || s.bot_id)) || "").trim())
     .filter(Boolean);
   function oneLine(v, n) { return String(v || "").replace(/\s+/g, " ").trim().slice(0, n); }
+  /* 结构化交付证据：验收记录（stage.artifact_path）+ 登记的产物（artifacts[]）。 */
+  function stageFiles(sec) {
+    const out = [];
+    const push = (v) => {
+      const t = String(v || "").trim();
+      if (!t) return;
+      const base = t.split("/").filter(Boolean).slice(-1)[0] || t;
+      if (out.indexOf(base) < 0) out.push(base);
+    };
+    const st = sec && sec.stage;
+    if (st && st.artifact_path) push(st.artifact_path);
+    const arts = sec && Array.isArray(sec.artifacts) ? sec.artifacts : [];
+    for (const a of arts) {
+      if (!a) continue;
+      push((a && (a.path || a.name || a.title)) || "");
+      if (out.length >= 4) break;
+    }
+    return out.slice(0, 4);
+  }
   function filesIn(text) {
     const out = [];
     const re = /([\w\u4e00-\u9fa5./-]+\.(?:md|markdown|txt|json|csv|html|png|jpg|svg))/g;
@@ -98,14 +133,21 @@ function buildReportDocument(fr, opts) {
   }
 
   const n = rows.length;
+  /* 「回了话」和「交了东西」是两件事：群里三位都回了话，其中一位只是解释
+     自己为什么没做成。结论行必须先说清这一点，否则表格里那列「未交文件」
+     要么没人看，要么看着像措辞问题。 */
+  const noFile = rows.filter((r) => r.noFile).length;
   const bits = [];
   if (failed) bits.push(failed + " 位没做成");
   if (half) bits.push(half + " 位只完成一部分");
   if (delivered) bits.push(delivered + " 位交了文件");
+  if (noFile) bits.push(noFile + " 位只交了说明、没交文件");
   const conclusion = partial && bits.length
     ? "本轮 " + n + " 位成员回了话：" + bits.join("，") +
       "。谁交了什么、缺在哪里见下表 —— 没做成的部分没有被写成完成。"
-    : "本轮 " + n + " 位成员全部交件" + (delivered ? "，其中 " + delivered + " 位交了文件" : "") + "，细节见下表。";
+    : "本轮 " + n + " 位成员全部回话" +
+      (delivered ? "，其中 " + delivered + " 位交了文件" : "") +
+      (noFile ? "，" + noFile + " 位只交了说明" : "") + "，细节见下表。";
 
   const fm = [
     "---",
@@ -129,7 +171,12 @@ function buildReportDocument(fr, opts) {
   /* 表格里不摆 markdown 语法：单元格里出现 ** 和 ` 只会让表格变脏。 */
   const plain = (v) => String(v || "").replace(/[*`#>]/g, "").replace(/\s+/g, " ").trim();
   rows.forEach((r) => {
-    const gap = r.ok ? "—" : plain(oneLine(r.summary, 48)) || "未说明";
+    /* 缺口列分三种：没做成（写原因）、完成了但没交文件（写明只交了说明）、
+       完成且交了文件（—）。以前「完成了但没交文件」这一格是空的，
+       等于用留白说「没问题」。 */
+    const gap = !r.ok
+      ? plain(oneLine(r.summary, 48)) || "未说明"
+      : (r.noFile ? "只交了说明，没有文件" : "—");
     table.push(
       "| " + (r.i + 1) + " | " + r.name + " | " + r.status + " | " +
       (r.files.length ? r.files.join("<br>") : "—") + " | " + gap.replace(/\|/g, "/") + " |",
