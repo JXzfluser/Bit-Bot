@@ -1818,20 +1818,29 @@
     box-shadow: 0 1px 3px rgba(0,0,0,0.08);
   }
   /* 一套图一条消息：并排两张，尺寸一致，不各画各的。 */
+  /* 一套图 = 一排缩略图，不是四个大画面把对话顶下去。
+     点开看大图（灯箱），要看版式细节再看。 */
   .msg.media-group .media-grid,
   .rr-arts-media .media-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
     max-width: 620px;
   }
   .msg.media-group .media-grid img.delivery-media,
   .rr-arts-media .media-grid img.delivery-media {
-    max-width: 100%;
-    max-height: 300px;
-    width: 100%;
-    object-fit: contain;
+    width: auto;
+    height: 176px;
+    max-width: none;
+    max-height: none;
+    object-fit: cover;
+    border-radius: 8px;
     background: var(--surface);
+  }
+  .msg.media-group .media-grid img.delivery-media:hover,
+  .rr-arts-media .media-grid img.delivery-media:hover {
+    outline: 1px solid var(--line-strong, rgba(0,0,0,.18));
+    outline-offset: 2px;
   }
   .msg.media-group .fc-actions { margin-top: 8px; }
   .rr-arts-media { margin-top: 10px; }

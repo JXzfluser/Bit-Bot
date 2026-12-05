@@ -7,7 +7,7 @@
 <link rel="icon" type="image/png" href="./build/icon.png"/>
 <link rel="stylesheet" href="./ui_chrome.css?v=20261205e"/>
 <link rel="stylesheet" href="./vendor/highlight-theme.css"/>
-  <link rel="stylesheet" href="./ui_components.css?v=202612051"/>
+  <link rel="stylesheet" href="./ui_components.css?v=202612054"/>
   <link rel="stylesheet" href="./fonts/fonts.css"/>
   <link rel="stylesheet" href="./ui_v16.css?v=20261202b1"/>
   <link rel="stylesheet" href="./ui_ref_shell.css?v=202612086"/>
@@ -7648,7 +7648,10 @@
       if (!soloDelivered && (e.task_title || e.task)) {
         const task = document.createElement("div");
         task.className = "rr-task";
-        task.textContent = wavegT("roomReportTask") + String(e.task_title || e.task);
+        /* 任务原文只留一行：用户刚发过，整段抄回来就是把对话撑长一倍。 */
+        const taskText = String(e.task_title || e.task || "");
+        task.textContent = wavegT("roomReportTask") + roomPlainSummary(taskText, 84);
+        task.title = taskText;
         body.appendChild(task);
       }
       for (const s of soloDelivered ? [] : secs) {
@@ -8114,7 +8117,15 @@
         const e = shown[i];
         if (artifacts[i]) roomLastArtifact = artifacts[i];
         const kind = String((e && e.kind) || "");
-        if (kind === "final_report") renderRoomFinalReport(e);
+        if (kind === "final_report") {
+          /* 一位成员、交的是一套图：那条发言下面已经画了图。
+             再挂一张「汇总：收齐 1/1」只是把同一件事说两遍。 */
+          const fsecs = Array.isArray(e.sections) ? e.sections : [];
+          const soloMedia = e.returned === 1 && e.total === 1 && fsecs.length === 1 &&
+            Boolean(fsecs[0] && fsecs[0].ok) && !e.deliverable &&
+            Array.isArray(e.artifacts) && e.artifacts.length > 0;
+          if (!soloMedia) renderRoomFinalReport(e);
+        }
         else if (kind === "confirm_request") renderRoomConfirm(e);
         else if (kind === "bot_reply") renderRoomBotReply(e, false, artifacts[i], i === lastArtifactIdx);
         else if (kind === "bot_reply_error") renderRoomBotReply(e, true, null, false);
