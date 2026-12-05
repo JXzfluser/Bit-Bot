@@ -972,6 +972,95 @@ function createHostFfi(repoRoot, opts = {}) {
       description: "Git commit, branch, and pull-request workflows on the box.",
     },
   ];
+  /* 连接应用目录：**唯一一份**。以前 list_plugins 与 get_plugin 各写一张表，
+     加一个应用要改两处，必然漏（2026-12-05 漏了飞书/钉钉/企微/Slack/Gmail）。 */
+  const CONNECT_APP_CATALOG = [
+
+    {
+      id: "plugin-slides",
+      display_name: "Slides helper",
+      mcp_namespace: "user-Slides",
+      skills: ["slides-quickstart"],
+      tools: [
+        { name: "make_deck", description: "Render a deck from an outline." },
+        {
+          name: "list_templates",
+          description: "List available deck templates.",
+        },
+      ],
+    },
+    {
+      id: "plugin-calendar",
+      display_name: "Calendar sync",
+      mcp_namespace: "user-Calendar",
+      skills: ["calendar-sync"],
+      tools: [
+        {
+          name: "list_events",
+          description: "List upcoming calendar events.",
+        },
+      ],
+    },
+    {
+      id: "plugin-github",
+      display_name: "GitHub",
+      mcp_namespace: "user-GitHub",
+      skills: ["github-dev-loop"],
+      tools: [
+        { name: "list_repositories", description: "List repositories for the connected GitHub account." },
+        { name: "create_issue", description: "Open an issue in a selected repository." },
+        { name: "get_issue", description: "Read one issue by repository and number." },
+        { name: "list_issues", description: "List issues in a selected repository." },
+        { name: "create_pull_request", description: "Open a pull request from a branch." },
+        { name: "get_pull_request", description: "Read one pull request by number." },
+        { name: "list_pull_requests", description: "List pull requests in a repository." },
+      ],
+    },
+    {
+      id: "plugin-x",
+      display_name: "X (Twitter)",
+      mcp_namespace: "user-X",
+      skills: ["x-posts"],
+      tools: [
+        { name: "get_users_posts", description: "List a user's posts." },
+        { name: "get_posts_by_id", description: "Fetch posts by id." },
+        {
+          name: "get_users_bookmarks",
+          description: "List the signed-in user's bookmarks.",
+        },
+        { name: "create_users_bookmark", description: "Bookmark a post." },
+        {
+          name: "get_chat_conversations",
+          description: "List X chat conversations.",
+        },
+        { name: "send_chat_message", description: "Send an X chat message." },
+      ],
+    },
+    {
+      id: "plugin-mail",
+      display_name: "Mail",
+      mcp_namespace: "",
+      skills: ["mail-draft"],
+      tools: [],
+    },
+    {
+      id: "plugin-meeting",
+      display_name: "Meetings",
+      mcp_namespace: "",
+      skills: ["meeting-notes"],
+      tools: [],
+    },
+  
+    // 2026-12-05：Host 早就探得到、界面上却看不到的五家。
+    // 都没有外部 MCP 进程（走本机 host 效果 + 审批），namespace 留空：
+    // 装的是「怎么用」的技能，不假装有服务器在跑。
+    { id: "plugin-feishu", display_name: "飞书", mcp_namespace: "", skills: ["feishu-brief"], tools: [] },
+    { id: "plugin-dingtalk", display_name: "钉钉", mcp_namespace: "", skills: ["dingtalk-brief"], tools: [] },
+    { id: "plugin-wecom", display_name: "企业微信", mcp_namespace: "", skills: ["wecom-brief"], tools: [] },
+    { id: "plugin-slack", display_name: "Slack", mcp_namespace: "", skills: ["slack-digest"], tools: [] },
+    { id: "plugin-gmail", display_name: "Gmail", mcp_namespace: "", skills: ["gmail-send"], tools: [] },
+  ];
+
   const PLUGIN_SKILLS = {
     "plugin-slides": { display_name: "Slides helper", skills: ["slides-quickstart"] },
     "plugin-calendar": { display_name: "Calendar sync", skills: ["calendar-sync"] },
@@ -26289,69 +26378,17 @@ brief 里通常有 3 个题，但这一轮只有 1 个发布位。这一节必�
       const raw = String(command || "").trim();
       const parts = raw.split("|").map((s) => s.trim()).filter(Boolean);
       const pluginId = parts[0] || raw;
-      const PLUGIN_META = {
-        "plugin-slides": {
-          id: "plugin-slides",
-          display_name: "Slides helper",
-          mcp_namespace: "user-Slides",
-          skills: ["slides-quickstart"],
-          tools: ["make_deck", "list_templates"],
-        },
-        "plugin-calendar": {
-          id: "plugin-calendar",
-          display_name: "Calendar sync",
-          mcp_namespace: "user-Calendar",
-          skills: ["calendar-sync"],
-          tools: ["list_events"],
-        },
-        "plugin-github": {
-          id: "plugin-github",
-          display_name: "GitHub",
-          mcp_namespace: "user-GitHub",
-          skills: ["github-dev-loop"],
-          tools: [
-            "list_repositories",
-            "create_issue",
-            "get_issue",
-            "list_issues",
-            "create_pull_request",
-            "get_pull_request",
-            "list_pull_requests",
-          ],
-        },
-        /* 2026-11-07 新增三条。工具名对齐 connectors/ 里的契约，不另起名字：
-         * X 的六个来自 x_twitter_mcp.mbt 的 user-X 面；邮件与会议没有外部 MCP
-         * 进程（走本机 host 效果），故 mcp_namespace 留空 —— 装的是技能，
-         * 不假装有服务器。 */
-        "plugin-x": {
-          id: "plugin-x",
-          display_name: "X (Twitter)",
-          mcp_namespace: "user-X",
-          skills: ["x-posts"],
-          tools: [
-            "get_users_posts",
-            "get_posts_by_id",
-            "get_users_bookmarks",
-            "create_users_bookmark",
-            "get_chat_conversations",
-            "send_chat_message",
-          ],
-        },
-        "plugin-mail": {
-          id: "plugin-mail",
-          display_name: "Mail",
-          mcp_namespace: "",
-          skills: ["mail-draft"],
-          tools: [],
-        },
-        "plugin-meeting": {
-          id: "plugin-meeting",
-          display_name: "Meetings",
-          mcp_namespace: "",
-          skills: ["meeting-notes"],
-          tools: [],
-        },
-      };
+      /* 从 CONNECT_APP_CATALOG 派生，别再维护第二张表。 */
+      const PLUGIN_META = {};
+      for (const p of CONNECT_APP_CATALOG) {
+        PLUGIN_META[p.id] = {
+          id: p.id,
+          display_name: p.display_name,
+          mcp_namespace: p.mcp_namespace,
+          skills: p.skills || [],
+          tools: (p.tools || []).map((t) => t.name),
+        };
+      }
       const meta = PLUGIN_META[pluginId];
       if (!meta) {
         const snapPath = path.join(
@@ -26527,82 +26564,7 @@ brief 里通常有 3 个题，但这一轮只有 1 个发布位。这一节必�
       let query = "";
       const qm = raw.match(/\bq=([^\n]*)/i);
       if (qm) query = String(qm[1] || "").trim().toLowerCase();
-      const ALL = [
-        {
-          id: "plugin-slides",
-          display_name: "Slides helper",
-          mcp_namespace: "user-Slides",
-          skills: ["slides-quickstart"],
-          tools: [
-            { name: "make_deck", description: "Render a deck from an outline." },
-            {
-              name: "list_templates",
-              description: "List available deck templates.",
-            },
-          ],
-        },
-        {
-          id: "plugin-calendar",
-          display_name: "Calendar sync",
-          mcp_namespace: "user-Calendar",
-          skills: ["calendar-sync"],
-          tools: [
-            {
-              name: "list_events",
-              description: "List upcoming calendar events.",
-            },
-          ],
-        },
-        {
-          id: "plugin-github",
-          display_name: "GitHub",
-          mcp_namespace: "user-GitHub",
-          skills: ["github-dev-loop"],
-          tools: [
-            { name: "list_repositories", description: "List repositories for the connected GitHub account." },
-            { name: "create_issue", description: "Open an issue in a selected repository." },
-            { name: "get_issue", description: "Read one issue by repository and number." },
-            { name: "list_issues", description: "List issues in a selected repository." },
-            { name: "create_pull_request", description: "Open a pull request from a branch." },
-            { name: "get_pull_request", description: "Read one pull request by number." },
-            { name: "list_pull_requests", description: "List pull requests in a repository." },
-          ],
-        },
-        {
-          id: "plugin-x",
-          display_name: "X (Twitter)",
-          mcp_namespace: "user-X",
-          skills: ["x-posts"],
-          tools: [
-            { name: "get_users_posts", description: "List a user's posts." },
-            { name: "get_posts_by_id", description: "Fetch posts by id." },
-            {
-              name: "get_users_bookmarks",
-              description: "List the signed-in user's bookmarks.",
-            },
-            { name: "create_users_bookmark", description: "Bookmark a post." },
-            {
-              name: "get_chat_conversations",
-              description: "List X chat conversations.",
-            },
-            { name: "send_chat_message", description: "Send an X chat message." },
-          ],
-        },
-        {
-          id: "plugin-mail",
-          display_name: "Mail",
-          mcp_namespace: "",
-          skills: ["mail-draft"],
-          tools: [],
-        },
-        {
-          id: "plugin-meeting",
-          display_name: "Meetings",
-          mcp_namespace: "",
-          skills: ["meeting-notes"],
-          tools: [],
-        },
-      ];
+      const ALL = CONNECT_APP_CATALOG;
       let installed = [];
       try {
         if (fs.existsSync(catalogPath)) {
