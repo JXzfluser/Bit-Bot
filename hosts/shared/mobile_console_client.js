@@ -8,6 +8,12 @@
   var DESK_THREAD_KEY = 'bitbot_remote_desk_thread';
   var currentSessionId = '';
   var currentSessionTitle = '';
+  /* 群组：手机打开的是哪个群、群名。群发言走 /v1/room/send（同一个
+     surface.orchestrateRoom），回话从群转录里回读——不是另开一条路径。 */
+  var currentRoomId = '';
+  var currentRoomTitle = '';
+  var roomRowCount = 0;        // 上次读到的群转录行数：轮询只追加新增
+  var roomPollToken = 0;
   var AVATAR_COLORS = ['#6b7280','#7c6b8a','#8a7560','#5f7d6b','#8a6b6b','#5f6b8a'];
   var token = '';
   var sending = false;
@@ -146,6 +152,8 @@
     } catch(_){ thread = []; }
   }
   function saveThread(){
+    /* 群转录是桌面那一份的镜像，不在手机上落盘：存一份就会和桌面漂移。 */
+    if (currentRoomId) return;
     /* 桌面会话与本地临时对话分开存：否则手机本地那 60 条会覆盖掉正在看的历史。 */
     if (currentSessionId){ saveDeskThread(); return; }
     try { localStorage.setItem(THREAD_KEY, JSON.stringify(thread.slice(-60))); } catch(_){}
@@ -359,11 +367,23 @@
   function rememberSession(id, title){
     currentSessionId = String(id || '');
     currentSessionTitle = String(title || '');
+    currentRoomId = '';
+    currentRoomTitle = '';
     try {
       if (currentSessionId) localStorage.setItem(DESK_SESS_KEY, JSON.stringify({ id: currentSessionId, title: currentSessionTitle }));
       else localStorage.removeItem(DESK_SESS_KEY);
     } catch(_){}
     setBrandSub(currentSessionId ? (currentSessionTitle || '桌面会话') : hostLabel);
+    input.placeholder = '指挥这台桌面…';
+  }
+  function rememberRoom(id, title){
+    currentRoomId = String(id || '');
+    currentRoomTitle = String(title || '');
+    currentSessionId = '';
+    currentSessionTitle = '';
+    try { localStorage.removeItem(DESK_SESS_KEY); } catch(_){}
+    setBrandSub(currentRoomTitle ? ('群 · ' + currentRoomTitle) : '群');
+    input.placeholder = currentRoomTitle ? ('对「' + currentRoomTitle + '」说一句…') : '给这个群说一句…';
   }
   function fmtShort(at){
     if (!at) return '';
@@ -559,7 +579,7 @@
       row.setAttribute('role', 'button');
       row.appendChild(el('div', 'sname', rm.title || '群组'));
       row.appendChild(el('div', 'ssub', rm.last_text || (rm.member_count || 0) + ' 位成员'));
-      row.appendChild(el('div', 'smeta', '群组 · 只看'));
+      row.appendChild(el('div', 'smeta', '群组 · 可直接说'));
       row.addEventListener('click', function(){ openRoom(rm.id, rm.title); });
       sessionList.appendChild(row);
     });
@@ -594,8 +614,21 @@
     saveDeskThread();
     render();
   }
+  function roomRows(body){
+    var rows = Array.isArray(body && body.messages) ? body.messages : [];
+    return rows.map(function(m){
+      var isUser = String(m.role || '') === 'user';
+      return {
+        role: isUser ? 'user' : 'bot',
+        text: String(m.text || ''),
+        at: String(m.at || ''),
+        name: isUser ? '我' : (m.author || 'BIT BOT')
+      };
+    }).slice(-200);
+  }
   async function openRoom(id, title){
     sheet.hidden = true;
+    rememberRoom(id, title);
     thread = [];
     render();
     var r;
@@ -605,20 +638,35 @@
       push('bot', '读不到这个群组：' + ((r.body && (r.body.error || r.body.message)) || ('HTTP ' + r.status)), { error: true, name: '连接' });
       return;
     }
-    /* /v1/room 的正文键叫 messages（有 author 字段），不是 transcript。 */
-    var rows = Array.isArray(r.body.messages) ? r.body.messages : [];
-    thread = rows.map(function(m){
-      var isUser = String(m.role || '') === 'user';
-      return {
-        role: isUser ? 'user' : 'bot',
-        text: String(m.text || ''),
-        at: String(m.at || ''),
-        name: isUser ? '我' : (m.author || 'BIT BOT')
-      };
-    }).slice(-200);
-    /* 这一版群聊只看转录；群发言仍走桌面指挥台（要团队预算/扇出）。 */
-    push('bot', '「' + (title || '群组') + '」这里先只看转录。要往群里发话，去桌面指挥台。', { name: 'BIT BOT' });
+    if (currentRoomId !== String(id)) return;   /* 期间点了别的群 */
+    thread = roomRows(r.body);
+    roomRowCount = thread.length;
+    /* 群发言走桌面同一个团队编排，回话落进群转录；手机只说清这两件事。 */
+    push('bot', '这个群接着桌面那条线：你说的话进群转录，团队回话也落在这里。开会话更花时间——回复可能要一两分钟。', { name: 'BIT BOT' });
     render();
+  }
+  /* 202 只代表「已接下」，正文要回读群转录。轮询到有新回话就停；
+     换群/回本地/切会话时 roomPollToken 变化，旧轮询自己退出。 */
+  async function pollRoom(id, baseline, token){
+    for (var i = 0; i < 45; i++){
+      await new Promise(function(res){ setTimeout(res, 4000); });
+      if (token !== roomPollToken || currentRoomId !== id) return;
+      var r;
+      try { r = await signedFetch('/v1/room?id=' + encodeURIComponent(id)); }
+      catch(_){ continue; }
+      if (r.status !== 200 || !r.body || r.body.ok !== true) continue;
+      var rows = roomRows(r.body);
+      if (rows.length <= baseline) continue;
+      roomRowCount = rows.length;
+      var added = rows.slice(baseline);
+      var spoke = false;
+      added.forEach(function(m){
+        if (m.role === 'user') return;
+        spoke = true;
+        push('bot', tidy(m.text), { name: m.name });
+      });
+      if (spoke) return;
+    }
   }
   function backToLocal(){
     rememberSession('', '');
@@ -660,11 +708,57 @@
     }
     return t;
   }
+  /* 群发言：走桌面同一个 surface.orchestrateRoom（服务端 /v1/room/send 只回
+     202「已接下」），正文靠回读群转录。手机不把「已接下」说成「已回话」。 */
+  async function sendRoom(cmd, opts){
+    if (!paired() && !token){ gate.hidden = false; return; }
+    if (opts.retry){
+      thread = thread.filter(function(x){ return x !== opts.retry; });
+      render();
+    } else {
+      push('user', cmd);
+    }
+    input.value = ''; autoGrow();
+    sending = true; sendBtn.disabled = true; render();
+    roomPollToken++;
+    var myToken = roomPollToken;
+    try {
+      var payload = JSON.stringify({ room_id: currentRoomId, text: cmd });
+      var headers = { 'Content-Type': 'application/json' };
+      if (paired()){
+        var signed = await signHeaders(payload);
+        for (var hk in signed) if (Object.prototype.hasOwnProperty.call(signed, hk)) headers[hk] = signed[hk];
+      } else {
+        headers['Authorization'] = 'Bearer ' + token;
+      }
+      var res = await fetch('/v1/room/send', { method: 'POST', headers: headers, body: payload });
+      var body = null;
+      try { body = await res.json(); } catch(_){}
+      if (res.status === 401 && paired()){
+        var de = body && (body.device_error || body.error);
+        if (de === 'unknown_device' || de === 'bad_signature' || de === 'missing_device_credential'){
+          await forgetDevice();
+        }
+      }
+      if ((res.status !== 202 && res.status !== 200) || !body || body.ok !== true){
+        var reason = (body && (body.error_description || body.error || body.next_step)) || ('HTTP ' + res.status);
+        push('bot', '群里没接住：' + reason, { error: true, name: '连接', retry: cmd });
+        return;
+      }
+      push('bot', '已交给这个群，团队在跑。回话会落进群转录，可能要一两分钟。', { name: 'BIT BOT' });
+      pollRoom(currentRoomId, roomRowCount, myToken);
+    } catch(e){
+      push('bot', '网络断了：' + (e && e.message ? e.message : '请求失败') + '。点重试。', { error: true, name: '连接', retry: cmd });
+    } finally {
+      sending = false; sendBtn.disabled = false; render();
+    }
+  }
   async function send(text, opts){
     opts = opts || {};
     var cmd = normalize(text);
     if (!cmd || sending) return;
     if (deviceOnly) return;
+    if (currentRoomId){ await sendRoom(cmd, opts); return; }
     if (!paired() && !token){ gate.hidden = false; return; }
     if (opts.retry){
       /* 重试：拿掉那张错误卡，用户气泡保留（本来就在上面），不重复刷一句 */

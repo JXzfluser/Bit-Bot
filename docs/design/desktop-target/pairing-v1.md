@@ -188,9 +188,9 @@ JVM 单测合计 66 用例 0 失败；内核回归 `moon test ./cmd/desktop_turn
   只在 id 已存在时写；ad-hoc 的 `remote-web-*` 不会凭空长出一条桌面会话。
 - 手机本地那条新对话与桌面会话分开存（`bitbot_remote_desk_thread` / `bitbot_remote_thread`），
   「清屏」只清手机这一屏；`backToLocal()` 回手机自己的新对话。
-- 群组这一版只看转录，群发言仍走桌面（要团队预算/扇出，不在 `/m` 里另写一套）。
-- 门禁：`prove_mobile_console` 17 项（M16 钉住 `signedFetch`、`/v1/workspace`、
-  `/v1/session?id=`、`session_id` 取值、会话按钮与列表容器）；
+- 群组：手机会话抽屉里每个群标「群组 · 可直接说」，点开就能接着说（见下节）。
+- 门禁：`prove_mobile_console` 20 项（M16 钉住 `signedFetch`、`/v1/workspace`、
+  `/v1/session?id=`、`session_id` 取值、会话按钮与列表容器；M21 钉住群发言）；
   `prove_mobile_console_pairing` 13 项（P8 签名读工作区、P9 读会话、P10 手机回合写进同一条会话、
   P11 ad-hoc 不造会话）。
 - 真机公网验过一遍：`https://bitbot.ai-bot.cc/m` 配对 → 抽屉 38 行 → 打开 `Bit Bot · DM`
@@ -245,3 +245,22 @@ JVM 单测合计 66 用例 0 失败；内核回归 `moon test ./cmd/desktop_turn
   正文用同一份 `message_view` 渲染。
 - 门禁：`prove_mobile_console` M20（列表/详情/查看器都在），
   `prove_mobile_console_pairing` P14（签名读清单）、P15（按 id 读正文；坏 id 400、不存在 404）。
+
+## 手机在群里接着说（P2 可达性第一步）
+
+- 以前 `/m` 打开群只给一句「这里先只看转录，要发言去桌面」——那等于把第二个工作面
+  又收回一个只读窗口。现在抽屉里每个群标「群组 · 可直接说」，点开就是同一个群。
+- 服务端这条路**本来就存在**：`POST /v1/room/send`（设备签名）校验群 id 后调
+  `surface.orchestrateRoom({room, task, message_id})`，回 `202 {accepted:true}`。
+  手机没有另写一套编排，只是把输入框接到这条路上。
+- 口径：202 只说明「团队已接下」，页面照实说「已交给这个群，团队在跑，可能要一两分钟」，
+  然后每 4 秒回读 `GET /v1/room?id=`，有新行才追加（跳过自己的 user 行，等到第一条回话就停）。
+  换群 / 回本地 / 切会话时 `roomPollToken` 变化，旧轮询自己退出，不会把 A 群的回话贴到 B 群。
+- 群转录不在手机落盘（`saveThread` 在群模式下直接返回）：镜像只读，避免与桌面漂移。
+- 拒绝口径原样用服务端的：群不存在 404 `room_not_found`、没正文 400 `text_required`、
+  没签名 401；手机把 `error_description`/`next_step` 摆出来，并给「重试」。
+- 门禁：`prove_mobile_console` M21（客户端确实走 `/v1/room/send`、有 `pollRoom`、
+  不再有「只看转录」）；`prove_mobile_console_pairing` P16（签名 202 + `orchestrateRoom`
+  收到的 room/task/message_id 与手机发的一致）、P16b（404 / 400 / 401 三条拒绝口径）。
+- 真机只验到「打开群 + 输入解禁 + 顶栏与占位符是群名」；没在真机上真的触发一次群编排
+  （会起一轮多 bot 团队、花预算），这一步留给用户自己按。

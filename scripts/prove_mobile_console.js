@@ -163,5 +163,14 @@ check("M17 手机能看见并批掉桌面待批准",
   /id="approvalSec"/.test(html) &&
   /id="approveOpen"/.test(html));
 
+/* M21 群发言：以前 /m 的群是只读的（「去桌面指挥台」）。现在手机打开一个群
+   就能接着说，走的是桌面同一个 /v1/room/send（202 接下），回话靠回读转录。 */
+check("M21 手机能在群里接着说（走 /v1/room/send，回话回读转录）",
+  /\/v1\/room\/send/.test(client) &&
+  /room_id: currentRoomId, text: cmd/.test(client) &&
+  /pollRoom\(/.test(client) &&
+  /rememberRoom\(/.test(client) &&
+  !/这里先只看转录/.test(client));
+
 console.log("prove_mobile_console: PASS=" + pass + " FAIL=" + fail);
 process.exit(fail ? 1 : 0);

@@ -79,7 +79,7 @@ function browserKey() {
   const writeJson = (name, obj) =>
     fs.writeFileSync(path.join(DATA, "desktop", name), JSON.stringify(obj, null, 2));
   writeJson("bots.json", { bots: [{ id: "bot-1", name: "Grok", job: "对标", pinned: true }] });
-  writeJson("rooms.json", { rooms: [] });
+  writeJson("rooms.json", { rooms: [{ id: "room-test", title: "内容组", bots: ["bot-1"] }] });
   writeJson("tasks.json", { tasks: [] });
   /* 先落一张空会话表：store 第一次 load 到不存在的文件时会种一条「新对话」，
      那不是产品行为，是初始化默认值 —— 门禁要数的是「手机有没有多造会话」。 */
@@ -97,6 +97,7 @@ function browserKey() {
   const approvalQueue = [
     { id: "ap-1", kind: "network", command: "curl https://example.com", requested_at: new Date().toISOString(), status: "pending" },
   ];
+  const roomCalls = [];
   const surfaceStub = {
     pendingApprovals: () => approvalQueue.filter((a) => a.status === "pending"),
     approvalDecide: (id, decision) => {
@@ -105,6 +106,11 @@ function browserKey() {
       row.status = "decided";
       row.decision = decision;
       return { ok: true, kind: row.kind };
+    },
+    /* 群发言：桌面同一个编排函数。门禁只钉「手机发的话原样交到它手上」。 */
+    orchestrateRoom: (payload) => {
+      roomCalls.push(payload);
+      return Promise.resolve({ ok: true });
     },
   };
   /* 产物：手机按 artifact_id 读成稿正文（不传路径）。 */
@@ -392,6 +398,64 @@ function browserKey() {
       decided.status === 200 && decided.body.ok === true &&
         pend2.status === 200 && pend2.body.count === 0,
       JSON.stringify({ decided: decided.body, after: pend2.body }).slice(0, 260),
+    );
+
+    // ---- P16 手机能往群里发话：202 接下 + 原样交给桌面编排 -----------
+    const roomBody = JSON.stringify({ room_id: "room-test", text: "这次换第二个选题" });
+    const ts6 = String(Date.now());
+    const nonce6 = "web-room-" + crypto.randomBytes(6).toString("hex");
+    const sig6 = deviceKeys.signTurn(
+      browser.privateKey.export({ type: "pkcs8", format: "pem" }).toString(),
+      devId,
+      ts6,
+      nonce6,
+      roomBody,
+    );
+    const roomSend = await request(port, "POST", "/v1/room/send", roomBody, {
+      "Content-Type": "application/json",
+      "x-bitbot-device": devId,
+      "x-bitbot-timestamp": ts6,
+      "x-bitbot-nonce": nonce6,
+      "x-bitbot-signature": sig6,
+    });
+    const roomCall = roomCalls[0] || {};
+    check(
+      "P16 手机能往群里发话（202 接下、原样交给桌面编排）",
+      roomSend.status === 202 && roomSend.body.ok === true && roomSend.body.accepted === true &&
+        roomSend.body.room_id === "room-test" &&
+        roomCall.room === "room-test" && roomCall.task === "这次换第二个选题" &&
+        /^mobile-/.test(String(roomCall.message_id || "")),
+      JSON.stringify({ res: roomSend.body, call: roomCall }).slice(0, 240),
+    );
+
+    // ---- P16b 群不存在 / 没正文 / 没签名：都要拒 ----------------------
+    const signedPost = async (pathname, payload) => {
+      const ts = String(Date.now());
+      const nonce = "web-room-" + crypto.randomBytes(6).toString("hex");
+      const sig = deviceKeys.signTurn(
+        browser.privateKey.export({ type: "pkcs8", format: "pem" }).toString(),
+        devId,
+        ts,
+        nonce,
+        payload,
+      );
+      return request(port, "POST", pathname, payload, {
+        "Content-Type": "application/json",
+        "x-bitbot-device": devId,
+        "x-bitbot-timestamp": ts,
+        "x-bitbot-nonce": nonce,
+        "x-bitbot-signature": sig,
+      });
+    };
+    const noRoom = await signedPost("/v1/room/send", JSON.stringify({ room_id: "room-nope", text: "喂" }));
+    const noText = await signedPost("/v1/room/send", JSON.stringify({ room_id: "room-test", text: "  " }));
+    const unsigned = await request(port, "POST", "/v1/room/send", roomBody, { "Content-Type": "application/json" });
+    check(
+      "P16b 群发言的拒绝口径（群不存在 404 / 没正文 400 / 没签名 401）",
+      noRoom.status === 404 && noRoom.body.error === "room_not_found" &&
+        noText.status === 400 && noText.body.error === "text_required" &&
+        unsigned.status === 401 && roomCalls.length === 1,
+      JSON.stringify({ noRoom: [noRoom.status, noRoom.body.error], noText: [noText.status, noText.body.error], unsigned: unsigned.status, calls: roomCalls.length }).slice(0, 240),
     );
 
     // ---- P7 配对码一次性 ---------------------------------------------
