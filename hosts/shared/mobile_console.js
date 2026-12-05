@@ -320,6 +320,29 @@ textarea::placeholder{color:var(--faint)}
 .sheet-foot{display:flex;align-items:center;gap:10px;padding-top:10px;border-top:1px solid var(--line)}
 .sheet-hint{font-size:11px;color:var(--faint);line-height:1.5;flex:1;min-width:0}
 .sheet-empty{padding:24px 8px;text-align:center;color:var(--faint);font-size:12.5px;line-height:1.6}
+.sheet-sec{padding:0 0 10px;margin-bottom:8px;border-bottom:1px solid var(--line)}
+.sheet-sec[hidden]{display:none}
+.sheet-sec-h{font-size:11px;letter-spacing:.06em;color:var(--faint);padding:2px 0 8px}
+.arow{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px;background:var(--surface)}
+.arow-kind{font-size:12px;font-weight:600;color:var(--ink)}
+.arow-cmd{font-size:12px;color:var(--muted);margin-top:4px;line-height:1.55;white-space:pre-wrap;word-break:break-all;max-height:66px;overflow:hidden}
+.arow-act{display:flex;gap:8px;margin-top:9px}
+.arow-act button{flex:1;height:30px;border-radius:999px;border:1px solid var(--line);background:var(--surface-2);color:var(--ink);font-size:12px}
+.arow-act button.primary{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.arow-act button:disabled{opacity:.5}
+
+/* ── 待批准：一条窄条贴在输入框上方，不抢正文 ───────────────────────── */
+.approve-bar{
+  display:flex;align-items:center;gap:10px;margin:0 16px 8px;padding:9px 12px;
+  border:1px solid rgba(179,64,58,.28);background:var(--surface);
+  border-radius:12px;font-size:12.5px;color:var(--ink-2);
+}
+.approve-bar[hidden]{display:none}
+.approve-bar b{color:var(--ink);font-weight:600;flex:1;min-width:0}
+.approve-bar button{
+  height:28px;padding:0 12px;border-radius:999px;border:1px solid var(--line);
+  background:var(--surface-2);color:var(--ink);font-size:12px;
+}
 
 /* ── 口令闸：一张 20px 圆角卡，按钮 40 高 ───────────────────────────── */
 .gate{position:fixed;inset:0;z-index:30;background:var(--bg);
@@ -377,6 +400,10 @@ textarea::placeholder{color:var(--faint)}
       <p>你现在走的是公网入口，指令会落到 <strong>${hostName}</strong> 上那同一个 Bit Bot。发一句试试。</p>
     </div>
   </main>
+  <div class="approve-bar" id="approveBar" hidden>
+    <b id="approveText">0 条操作在等批准</b>
+    <button id="approveOpen" type="button">看</button>
+  </div>
   <div class="quick" id="quick">
     <button class="chip" data-cmd="ListMachines">看设备</button>
     <button class="chip" data-cmd="device tools">设备工具</button>
@@ -397,6 +424,10 @@ textarea::placeholder{color:var(--faint)}
     <div class="sheet-head">
       <b>桌面上的对话</b>
       <button class="ghost" id="sheetClose" type="button">关闭</button>
+    </div>
+    <div class="sheet-sec" id="approvalSec" hidden>
+      <div class="sheet-sec-h">等你批准</div>
+      <div id="approvalList"></div>
     </div>
     <div class="sheet-body" id="sessionList"></div>
     <div class="sheet-foot">

@@ -144,5 +144,14 @@ check("M16 手机接上桌面会话（读历史 + 发回原会话）",
   /id="sessionsBtn"/.test(html) &&
   /id="sessionList"/.test(html));
 
+/* M17 待批准不是装饰：手机回合是 limited 信任，出网/改状态会停在桌面审批队里。
+   页面要能说清「几条、是什么」，并且真的能批（GET 清单 + POST decide）。 */
+check("M17 手机能看见并批掉桌面待批准",
+  /\/v1\/approvals/.test(client) &&
+  /decision: decision/.test(client) &&
+  /id="approveBar"/.test(html) &&
+  /id="approvalSec"/.test(html) &&
+  /id="approveOpen"/.test(html));
+
 console.log("prove_mobile_console: PASS=" + pass + " FAIL=" + fail);
 process.exit(fail ? 1 : 0);

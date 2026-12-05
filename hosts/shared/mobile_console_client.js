@@ -26,6 +26,11 @@
   var sheet = document.getElementById('sheet');
   var sessionList = document.getElementById('sessionList');
   var sheetHint = document.getElementById('sheetHint');
+  var approveBar = document.getElementById('approveBar');
+  var approveText = document.getElementById('approveText');
+  var approvalSec = document.getElementById('approvalSec');
+  var approvalList = document.getElementById('approvalList');
+  var approvals = [];
   var brandSub = document.querySelector('.brand small');
   var hostLabel = brandSub ? brandSub.textContent : 'Desktop';
 
@@ -433,11 +438,83 @@
     if (same) return fmtTime(at);
     return String(d.getMonth() + 1) + '-' + String(d.getDate());
   }
+  /* ── 待批准：手机回合是 limited 信任，出网/改状态会挂进桌面审批队列 ──
+     这一条不是「装饰性通知」：不批，那一轮就停在那儿。所以手机至少要说清
+     「有几条、是什么、批还是拒」，别让用户看着输入框转圈猜。 */
+  async function refreshApprovals(){
+    if (!paired() && !token){ approvals = []; paintApprovals(); return; }
+    var r;
+    try { r = await signedFetch('/v1/approvals'); }
+    catch(_){ return; }
+    if (r.status === 200 && r.body && r.body.ok === true){
+      approvals = Array.isArray(r.body.pending) ? r.body.pending : [];
+    } else if (r.status === 503){
+      approvals = [];  /* 这台桌面没挂审批面，不是「没有待批」 */
+    }
+    paintApprovals();
+  }
+  /* 审批 kind 是内部枚举；手机上给人看的是「这条操作要动什么」。 */
+  function kindLabel(k){
+    var map = {
+      network: '联网请求', http: '联网请求', web: '联网请求',
+      write_file: '改文件', fs_write: '改文件', fs_delete: '删文件', file: '改文件',
+      run_shell: '执行命令', shell: '执行命令', exec: '执行命令',
+      device: '设备操作', device_control: '设备操作', mcp: '调用工具'
+    };
+    return map[String(k || '')] || String(k || '操作');
+  }
+  function paintApprovals(){
+    var n = approvals.length;
+    approveBar.hidden = !n;
+    if (n) approveText.textContent = n + ' 条操作在等批准';
+    approvalSec.hidden = !n;
+    approvalList.innerHTML = '';
+    approvals.slice(0, 3).forEach(function(a){
+      var row = el('div', 'arow');
+      row.appendChild(el('div', 'arow-kind', kindLabel(a.kind)));
+      var cmd = String(a.command || '').trim();
+      if (cmd) row.appendChild(el('div', 'arow-cmd', cmd));
+      var act = el('div', 'arow-act');
+      var yes = el('button', 'primary', '批准这一次');
+      var no = el('button', '', '拒绝');
+      yes.addEventListener('click', function(){ decideApproval(a.id, 'allow_once', yes); });
+      no.addEventListener('click', function(){ decideApproval(a.id, 'deny', no); });
+      act.appendChild(yes); act.appendChild(no);
+      row.appendChild(act);
+      approvalList.appendChild(row);
+    });
+    if (n > 3) approvalList.appendChild(el('div', 'sheet-hint', '还有 ' + (n - 3) + ' 条在桌面上等你批。'));
+  }
+  async function decideApproval(id, decision, btn){
+    if (!id || !btn) return;
+    btn.disabled = true;
+    var r;
+    try {
+      r = await signedFetch('/v1/approvals/' + encodeURIComponent(id) + '/decide', {
+        method: 'POST',
+        body: JSON.stringify({ decision: decision })
+      });
+    } catch(e){
+      btn.disabled = false;
+      push('bot', '批不了：' + (e && e.message ? e.message : '请求失败'), { error: true, name: '连接' });
+      return;
+    }
+    if (r.status >= 400 || !r.body || r.body.ok !== true){
+      btn.disabled = false;
+      var code = (r.body && r.body.error) || ('HTTP ' + r.status);
+      push('bot', '桌面没收这次决定：' + code, { error: true, name: '连接' });
+      await refreshApprovals();
+      return;
+    }
+    await refreshApprovals();
+  }
+
   async function openSheet(){
     if (!paired() && !token){ gate.hidden = false; return; }
     sheet.hidden = false;
     sessionList.innerHTML = '';
     sheetHint.textContent = '读取中…';
+    refreshApprovals();
     if (!paired()){
       sheetHint.textContent = '用口令连接时读不到桌面会话；配对之后才能接着桌面的对话。';
       return;
@@ -627,6 +704,7 @@
     } finally {
       sending = false; sendBtn.disabled = false; render();
       checkHealth();
+      refreshApprovals();
     }
   }
   function autoGrow(){
@@ -649,6 +727,7 @@
     }
   });
   document.getElementById('sessionsBtn').addEventListener('click', function(){ openSheet(); });
+  document.getElementById('approveOpen').addEventListener('click', function(){ openSheet(); });
   document.getElementById('sheetClose').addEventListener('click', function(){ sheet.hidden = true; });
   document.getElementById('newLocalBtn').addEventListener('click', backToLocal);
   function pairErr(text){
@@ -703,6 +782,8 @@
       if (openBtnNow) openBtnNow.hidden = true;
       gate.hidden = true;
       await checkHealth();
+      /* 配对完立刻问一次待批：刚接上的机器可能正卡着一条等批的操作 */
+      refreshApprovals();
     } catch(e){
       pairErr(e && e.message ? e.message : '配对失败，请重试');
     } finally {
@@ -746,9 +827,11 @@
     }
     render();
     await checkHealth();
+    if (paired()) refreshApprovals();
     if (desk && desk.id && paired()){
       openSession(desk.id, desk.title).catch(function(){});
     }
   })();
   setInterval(checkHealth, 20000);
+  setInterval(function(){ if (document.visibilityState === 'visible') refreshApprovals(); }, 20000);
 })();

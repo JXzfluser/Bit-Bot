@@ -92,6 +92,21 @@ function browserKey() {
   ]);
 
   const pairing = createPairingCodeManager({ ttlMs: 10 * 60 * 1000 });
+  /* 审批面：手机回合是 limited 信任，出网/改状态会挂进来等桌面批。
+     这里给一个真队列，钉住「手机能看见待批，也能批」。 */
+  const approvalQueue = [
+    { id: "ap-1", kind: "network", command: "curl https://example.com", requested_at: new Date().toISOString(), status: "pending" },
+  ];
+  const surfaceStub = {
+    pendingApprovals: () => approvalQueue.filter((a) => a.status === "pending"),
+    approvalDecide: (id, decision) => {
+      const row = approvalQueue.find((a) => a.id === id);
+      if (!row) return { ok: false, error: "approval_not_found" };
+      row.status = "decided";
+      row.decision = decision;
+      return { ok: true, kind: row.kind };
+    },
+  };
   const server = createCnInboundServer({
     repoRoot: TMP,
     port: 0,
@@ -100,6 +115,7 @@ function browserKey() {
     pairingManager: pairing,
     /* 远端回合写回桌面会话（手机与桌面对同一份历史） */
     sessions: deskSessions,
+    surface: surfaceStub,
     turnToken: "legacy-browser-token",
     onTurn: async (prompt, meta) => ({
       ok: true,
@@ -300,6 +316,41 @@ function browserKey() {
       "P11 手机本地会话不会凭空造出桌面会话",
       n1 === n0 && !deskSessions.list().sessions.some((x) => x.id === "remote-web-xyz"),
       "before=" + n0 + " after=" + n1 + " " + JSON.stringify(deskSessions.list().sessions.map((x) => x.id)),
+    );
+
+    // ---- P12 手机能看见「谁在等批准」 ---------------------------------
+    const pend = await getSigned("/v1/approvals");
+    check(
+      "P12 签名能读待批准清单",
+      pend.status === 200 && pend.body.ok === true && pend.body.count === 1 &&
+        pend.body.pending[0].id === "ap-1" && pend.body.pending[0].kind === "network",
+      JSON.stringify(pend.body).slice(0, 220),
+    );
+
+    // ---- P13 手机上能批（批完队列里就没了）----------------------------
+    const decideBody = JSON.stringify({ decision: "allow_once" });
+    const ts5 = String(Date.now());
+    const nonce5 = "web-approve-" + crypto.randomBytes(6).toString("hex");
+    const sig5 = deviceKeys.signTurn(
+      browser.privateKey.export({ type: "pkcs8", format: "pem" }).toString(),
+      devId,
+      ts5,
+      nonce5,
+      decideBody,
+    );
+    const decided = await request(port, "POST", "/v1/approvals/ap-1/decide", decideBody, {
+      "Content-Type": "application/json",
+      "x-bitbot-device": devId,
+      "x-bitbot-timestamp": ts5,
+      "x-bitbot-nonce": nonce5,
+      "x-bitbot-signature": sig5,
+    });
+    const pend2 = await getSigned("/v1/approvals");
+    check(
+      "P13 手机上批准这一次，队列清空",
+      decided.status === 200 && decided.body.ok === true &&
+        pend2.status === 200 && pend2.body.count === 0,
+      JSON.stringify({ decided: decided.body, after: pend2.body }).slice(0, 260),
     );
 
     // ---- P7 配对码一次性 ---------------------------------------------
