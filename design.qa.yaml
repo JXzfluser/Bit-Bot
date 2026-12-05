@@ -1,0 +1,187 @@
+# design.qa.yaml — Bit Bot 桌面端 Design QA 配置
+#
+# 唯一数值出口是仓库根的 DESIGN.md（真机 CDP 实测）。本文件里的 anchors 是它的**派生副本**，
+# 由 scripts/prove_design_contract.mjs 的 DC-06 逐条比对；两份不一致就是红，不许各写一套。
+#
+# 宿主是 Electron，不是本地 HTTP 站点：
+#   hosts/desktop/build/dev-app/Bit Bot.app/Contents/MacOS/Bit Bot . --remote-debugging-port=9333
+# 截图/量取一律走 playwright-core connectOverCDP（见 scripts/e2e_grok_desktop_boot.mjs 的现成路子），
+# 所以 baseUrl 指 CDP 端点，app.url 用 file:// 直接打开页面。空 expected 基线图不作为放行条件。
+
+project:
+  name: bitbot-desktop
+  baseUrl: http://127.0.0.1:9333
+  outputDir: .design-qa
+
+design:
+  designMd: DESIGN.md
+  screenSpec: docs/design/desktop-target/layout-contract.md
+
+screens:
+  - name: chat-dm
+    mode: conformance
+    expected:
+      type: image
+      path: .design-qa/expected/chat-dm.png
+    app:
+      url: file:///Users/zfl/Downloads/bitbot/hosts/desktop/index.html
+      viewport: { width: 1440, height: 900 }
+      deviceScaleFactor: 2
+      waitForSelector: "#log .msg"
+  - name: chat-room
+    mode: conformance
+    expected:
+      type: image
+      path: .design-qa/expected/chat-room.png
+    app:
+      url: file:///Users/zfl/Downloads/bitbot/hosts/desktop/index.html
+      viewport: { width: 1440, height: 900 }
+      deviceScaleFactor: 2
+      waitForSelector: "#log .room-thread"
+  - name: command-centre
+    mode: conformance
+    expected:
+      type: image
+      path: .design-qa/expected/command-centre.png
+    app:
+      url: file:///Users/zfl/Downloads/bitbot/hosts/desktop/index.html
+      viewport: { width: 1280, height: 720 }
+      deviceScaleFactor: 2
+      waitForSelector: "#command-panel .cmd-shell"
+  - name: fresh-chat
+    mode: conformance
+    expected:
+      type: image
+      path: .design-qa/expected/fresh-chat.png
+    app:
+      url: file:///Users/zfl/Downloads/bitbot/hosts/desktop/index.html
+      viewport: { width: 1440, height: 900 }
+      deviceScaleFactor: 2
+      waitForSelector: "[data-v16-ask-card]"
+
+uiAlignment:
+  runVisualComparison: true
+  runComponentAudit: false # 宿主无 React 组件库，改由 DC 尺子按 DOM 锚点判定
+  runDebtAudit: true
+  runA11yAudit: true
+  measurementTolerancePx: 2
+  anchors:
+    - name: topbar
+      selector: "#v16-topbar"
+      severity: critical
+      expected:
+        height: { value: 56, tolerance: 0 }
+    - name: sidebar
+      selector: "#agents"
+      severity: critical
+      expected:
+        width: { value: 320, tolerance: 0 }
+    - name: chat frame
+      selector: "#log"
+      severity: critical
+      expected:
+        width: { value: 960, tolerance: 2 }
+        css:
+          paddingLeft: 30px
+          paddingRight: 85px
+    # 以下数值全部来自 DESIGN.md（唯一数值出口），DESIGN.md 来自冷启动真机读数。
+    # 这里再抄一遍常量 = DC-04 的红；改契约必须同步改这里，两边不许各留一套（§8.185）。
+    - name: dm content column
+      selector: "#log .msg.assistant"
+      severity: major
+      expected:
+        # 列宽量的是消息**行容器**，不是某条气泡：气泡是 shrink-wrap 的，短句能读到 39px。
+        width: { value: 845, tolerance: 2 }
+    - name: composer card
+      selector: ".v16-composer-card"
+      severity: critical
+      expected:
+        height: { value: 48, tolerance: 3 }
+        css:
+          borderRadius: 22px
+          backgroundColor: "rgb(255, 255, 255)"
+          borderTopColor: "rgba(28, 28, 28, 0.1)"
+          borderTopWidth: 0.5px
+    - name: chat identity
+      selector: "#v16-topbar #bot-pill"
+      severity: major
+      expected:
+        height: { value: 32, tolerance: 1 }
+        css:
+          # 冷启动读数：身份区是「方头像 + 14/600 名字」，不是胶囊 —— 圆角 0，不是 999。
+          borderRadius: 0px
+    - name: identity avatar
+      selector: "#v16-topbar #bot-pill .bot-pill-avatar"
+      severity: minor
+      expected:
+        width: { value: 24, tolerance: 1 }
+        height: { value: 24, tolerance: 1 }
+    - name: send button
+      selector: "#send"
+      severity: major
+      expected:
+        width: { value: 34, tolerance: 1 }
+        height: { value: 34, tolerance: 1 }
+        css: { borderRadius: 999px }
+    - name: user bubble
+      selector: "#log .msg.user > .body"
+      severity: major
+      expected:
+        css:
+          borderRadius: 16px
+          maxWidth: 560px
+          backgroundColor: "rgb(237, 237, 238)"
+    - name: assistant bubble
+      selector: "#log .msg.assistant > .body"
+      severity: major
+      expected:
+        css:
+          borderRadius: 16px
+          backgroundColor: "rgb(247, 247, 245)"
+    - name: search pill
+      selector: "#sb-search-row"
+      severity: minor
+      expected:
+        height: { value: 34, tolerance: 1 }
+    - name: contact row
+      selector: "#bot-list .sess-row"
+      severity: major
+      expected:
+        height: { value: 58, tolerance: 1 }
+        css: { borderRadius: 12px }
+    - name: contact avatar
+      selector: "#bot-list .sess-row .sess-avatar"
+      severity: minor
+      expected:
+        width: { value: 36, tolerance: 1 }
+        height: { value: 36, tolerance: 1 }
+
+code:
+  include:
+    - hosts/desktop/*.css
+    - hosts/desktop/*.js
+    - hosts/desktop/*.html
+  exclude:
+    - hosts/desktop/node_modules/**
+    - hosts/desktop/build/**
+    - hosts/desktop/vendor/**
+
+debt:
+  # 棘轮，不是理想值：以下为 2026-12-02 真机 + 源码实测台账，只许降不许升。
+  # 同一组数字必须出现在 DESIGN.md 的「债务台账」一行里（DC-05 比对），实测由 DC-03 判定。
+  maxHardCodedColors: 108        # ui_v16.css distinct 字面色值
+  maxOffLadderType: 92           # ui_v16.css 里不在十二档字阶上的 font-size 次数（契约补齐 13/14/16/18 后从 117 降到 92）
+  maxImportant: 765              # ui_v16.css 里的 !important
+  maxTokenMultiWriter: 3         # 同名 token 被定义 ≥2 次（--appbar-w / --room-w / --sidebar-w）
+  maxDanglingNoFallback: 57      # index.html 级联里「无定义且无兜底」的 var()，静默失效
+  maxInlineStyles: 144           # index.html 的 inline style=" 属性
+  maxArbitraryTailwindValues: 0
+  allowedColorValues:
+    - "#fff"
+    - "#ffffff"
+    - transparent
+
+a11y:
+  disabledRules: []
+  excludeSelectors:
+    - "[data-a11y-ignore]"
