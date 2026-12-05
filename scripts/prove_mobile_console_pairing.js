@@ -101,6 +101,12 @@ function browserKey() {
   const taskCalls = [];
   const transcriptRows = [];
   const surfaceStub = {
+    /* 会话面 / 群面：手机侧现在**只**从 surface 读（SW-06：直接读
+       data/desktop/sessions.json 在 EVENT_ONLY 下读到的是永不更新的旧副本）。
+       所以这个假 surface 必须像真 surface 一样交出这两个读口，
+       而不是让服务器去读盘 —— 那正是 SW-06 要钉死的旁路。 */
+    sessionGet: (id) => deskSessions.get(id),
+    loadRooms: () => JSON.parse(fs.readFileSync(path.join(TMP, "data", "desktop", "rooms.json"), "utf8")),
     pendingApprovals: () => approvalQueue.filter((a) => a.status === "pending"),
     approvalDecide: (id, decision) => {
       const row = approvalQueue.find((a) => a.id === id);

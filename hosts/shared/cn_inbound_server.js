@@ -1734,12 +1734,13 @@ function createCnInboundServer(opts = {}) {
           return;
         }
         try {
-          const doc = JSON.parse(
-            fs.readFileSync(path.join(repoRoot, "data", "desktop", "sessions.json"), "utf8"),
-          );
-          const rows = Array.isArray(doc.sessions) ? doc.sessions : [];
-          const row = rows.find((x) => x && String(x.id) === id);
-          if (!row) {
+          /* 会话面只有一个持有者（hosts/desktop/sessions.js）。这里以前直接
+             readFileSync(data/desktop/sessions.json) —— 在 EVENT_ONLY 下那张文件
+             是**永不更新的陈旧副本**，手机看到的是几分钟前、甚至几小时前的对话。
+             ⇒ 走 surface.sessionGet（与桌面侧栏同一份 store、同一套折叠）。 */
+          const got = surface && typeof surface.sessionGet === "function" ? surface.sessionGet(id) : null;
+          const row = got && got.ok ? got.session : null;
+          if (!row || String(row.id) !== id) {
             json(res, 404, { ok: false, error: "session_not_found" });
             return;
           }
@@ -1824,12 +1825,12 @@ function createCnInboundServer(opts = {}) {
         };
         if (p === "/v1/artifacts") {
           /* 群名：手机上「群 id」对人没用，能翻成名字就翻 */
+          /* 群面同样只有一个持有者：直接读 rooms.json 在 EVENT_ONLY 下拿到的是
+             陈旧副本（新建的群根本不在里面 ⇒ 手机产物列表全是空群名）。 */
           let roomName = {};
           try {
-            const roomsDoc = JSON.parse(
-              fs.readFileSync(path.join(repoRoot, "data", "desktop", "rooms.json"), "utf8"),
-            );
-            const list = Array.isArray(roomsDoc.rooms) ? roomsDoc.rooms : [];
+            const roomsDoc = surface && typeof surface.loadRooms === "function" ? surface.loadRooms() : null;
+            const list = roomsDoc && Array.isArray(roomsDoc.rooms) ? roomsDoc.rooms : [];
             roomName = Object.fromEntries(list.map((r) => [String(r.id || ""), String(r.title || "")]));
           } catch (_) {
             roomName = {};
@@ -1890,13 +1891,11 @@ function createCnInboundServer(opts = {}) {
           return;
         }
         try {
-          const roomsDoc = JSON.parse(
-            fs.readFileSync(path.join(repoRoot, "data", "desktop", "rooms.json"), "utf8"),
-          );
+          const roomsDoc = surface && typeof surface.loadRooms === "function" ? surface.loadRooms() : null;
           const botsDoc = JSON.parse(
             fs.readFileSync(path.join(repoRoot, "data", "desktop", "bots.json"), "utf8"),
           );
-          const rooms = Array.isArray(roomsDoc.rooms) ? roomsDoc.rooms : [];
+          const rooms = roomsDoc && Array.isArray(roomsDoc.rooms) ? roomsDoc.rooms : [];
           const row = rooms.find((r) => r && String(r.id) === id);
           if (!row) {
             json(res, 404, { ok: false, error: "room_not_found" });
@@ -1979,10 +1978,8 @@ function createCnInboundServer(opts = {}) {
           return;
         }
         try {
-          const roomsDoc = JSON.parse(
-            fs.readFileSync(path.join(repoRoot, "data", "desktop", "rooms.json"), "utf8"),
-          );
-          const room = (Array.isArray(roomsDoc.rooms) ? roomsDoc.rooms : []).find(
+          const roomsDoc = surface && typeof surface.loadRooms === "function" ? surface.loadRooms() : null;
+          const room = ((roomsDoc && Array.isArray(roomsDoc.rooms) ? roomsDoc.rooms : []) || []).find(
             (r) => r && String(r.id) === roomId,
           );
           if (!room) {
