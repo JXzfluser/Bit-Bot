@@ -1,5 +1,8 @@
 "use strict";
 
+const fs = require("fs");
+const path = require("path");
+
 /**
  * mobile_console.js — 手机浏览器里的「远程指挥」面。
  *
@@ -31,9 +34,21 @@ function escapeHtml(value) {
     .replace(/'/g, "&#39;");
 }
 
+function clientJs() {
+  /* 客户端脚本单独放一个文件：它是一段真正的 JS，不必为了塞进模板字符串
+     把每个 \s / \d 都写成 \\s / \\d（上一版就是这么把正则写坏的：
+     模板字符串会把不认识的转义里的反斜杠吃掉，正则到浏览器里就失效）。 */
+  try {
+    return fs.readFileSync(path.join(__dirname, "mobile_console_client.js"), "utf8");
+  } catch (_) {
+    return "console.warn('mobile_console_client.js missing');";
+  }
+}
+
 function renderMobileConsole(opts) {
   const o = opts || {};
   const hostName = escapeHtml(o.hostName || "Desktop");
+  const CLIENT_JS = clientJs();
   return `<!doctype html>
 <html lang="zh-CN">
 <head>
@@ -55,7 +70,7 @@ function renderMobileConsole(opts) {
   --radius-card:14px;--radius-bubble:18px;--radius-pill:22px;
   --shadow-1:0 1px 2px rgba(0,0,0,.10);
   --shadow-pop:0 12px 32px rgba(0,0,0,.10);
-  --top-bg:rgba(255,255,255,.88);
+  --top-bg:#ffffff;
   --composer-bg:rgba(255,255,255,.94);
 }
 /* 深色：与 PC 的 html[data-theme="dark"] 同一组值，跟随系统 */
@@ -67,7 +82,7 @@ function renderMobileConsole(opts) {
     --ok:#57c07d;--danger:#d9766d;
     --shadow-1:0 1px 2px rgba(0,0,0,.45);
     --shadow-pop:0 12px 32px rgba(0,0,0,.55);
-    --top-bg:rgba(15,15,16,.86);
+    --top-bg:#0f0f10;
     --composer-bg:rgba(15,15,16,.92);
   }
   html{-webkit-color-scheme:dark}
@@ -156,6 +171,35 @@ button,input,textarea{font:inherit;color:inherit}
   padding:9px 13px;box-shadow:var(--shadow-1);
   max-width:84vw;
 }
+/* Bot 正文里的 Markdown：和 PC 一样按标题/列表/代码块排，不把 # 和 ** 原样吐给用户 */
+.md-h1{font-size:17px;font-weight:650;letter-spacing:-.01em;margin:2px 0 7px}
+.md-h2{font-size:16px;font-weight:650;letter-spacing:-.01em;margin:6px 0 6px}
+.md-h3{font-size:15px;font-weight:600;margin:6px 0 4px}
+.md-p{margin:0 0 6px}
+.md-p:last-child{margin-bottom:0}
+.md-list{margin:0 0 6px;padding-left:20px}
+.md-list li{margin:2px 0}
+.md-q{border-left:2px solid var(--line);padding-left:10px;color:var(--muted);margin:0 0 6px}
+.md-hr{height:1px;background:var(--line);margin:10px 0;border:0}
+pre{
+  margin:0 0 8px;padding:10px 12px;background:var(--surface-2);border-radius:10px;
+  font:12.5px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;
+  overflow-x:auto;white-space:pre;
+}
+code{
+  font:12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;
+  background:var(--surface-2);border-radius:5px;padding:1px 4px;
+}
+.md-tablewrap{overflow-x:auto;margin:0 0 8px;-webkit-overflow-scrolling:touch}
+.md-table{border-collapse:collapse;width:100%;font-size:13px;line-height:1.5}
+.md-table th,.md-table td{
+  border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;
+  vertical-align:top;white-space:nowrap;
+}
+.md-table th{font-weight:600;color:var(--ink)}
+.md-table td{color:var(--ink-2)}
+.md-table tr:first-child th{border-top:1px solid var(--line)}
+@media (max-width:360px){.brand small{display:none}}
 .msg.err{
   align-self:stretch;border:1px solid rgba(179,64,58,.30);background:rgba(179,64,58,.05);
   color:#8f332d;border-radius:var(--radius-card);padding:10px 12px;font-size:13px;line-height:1.55;
@@ -281,237 +325,7 @@ textarea::placeholder{color:var(--faint)}
 </div>
 
 <script>
-(function(){
-  var TOKEN_KEY = 'bitbot_remote_token';
-  var SESSION_KEY = 'bitbot_remote_session';
-  var THREAD_KEY = 'bitbot_remote_thread';
-  var AVATAR_COLORS = ['#6b7280','#7c6b8a','#8a7560','#5f7d6b','#8a6b6b','#5f6b8a'];
-  var token = '';
-  var sending = false;
-  var thread = [];
-  var input = document.getElementById('input');
-  var sendBtn = document.getElementById('sendBtn');
-  var threadEl = document.getElementById('thread');
-  var emptyEl = document.getElementById('empty');
-  var gate = document.getElementById('gate');
-  var dot = document.getElementById('dot');
-  var statusText = document.getElementById('statusText');
-
-  function readHashToken(){
-    var raw = location.hash ? location.hash.slice(1) : '';
-    if (!raw) return '';
-    var params = new URLSearchParams(raw);
-    var t = params.get('t') || params.get('token') || '';
-    if (t){
-      try { localStorage.setItem(TOKEN_KEY, t); } catch(_){}
-      try { history.replaceState(null, '', location.pathname + location.search); } catch(_){}
-    }
-    return t;
-  }
-  function savedToken(){
-    try { return localStorage.getItem(TOKEN_KEY) || ''; } catch(_){ return ''; }
-  }
-  function sessionId(){
-    try {
-      var s = localStorage.getItem(SESSION_KEY);
-      if (!s){ s = 'remote-web-' + Math.random().toString(36).slice(2, 8); localStorage.setItem(SESSION_KEY, s); }
-      return s;
-    } catch(_){ return 'remote-web'; }
-  }
-  function loadThread(){
-    try {
-      var raw = localStorage.getItem(THREAD_KEY);
-      var arr = raw ? JSON.parse(raw) : [];
-      if (Array.isArray(arr)) thread = arr.slice(-60);
-    } catch(_){ thread = []; }
-  }
-  function saveThread(){
-    try { localStorage.setItem(THREAD_KEY, JSON.stringify(thread.slice(-60))); } catch(_){}
-  }
-  function scrollBottom(){
-    requestAnimationFrame(function(){ window.scrollTo(0, document.body.scrollHeight); });
-  }
-  function fmtTime(at){
-    if (!at) return '';
-    var d = new Date(at);
-    if (isNaN(d.getTime())) return '';
-    return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
-  }
-  function initialOf(name){
-    var s = String(name || 'B').trim();
-    if (!s) return 'B';
-    return /[a-zA-Z0-9]/.test(s.charAt(0)) ? s.charAt(0).toUpperCase() : s.charAt(0);
-  }
-  function colorOf(name){
-    var s = String(name || 'B');
-    var h = 0;
-    for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 997;
-    return AVATAR_COLORS[h % AVATAR_COLORS.length];
-  }
-  function el(tag, cls, text){
-    var n = document.createElement(tag);
-    if (cls) n.className = cls;
-    if (text != null) n.textContent = text;
-    return n;
-  }
-  /* 消息结构与 PC 对齐：
-     Bot  = [头像方块] + 名字 13/600 + 时间 11 等宽 + 正文（无边框）
-     用户 = （右对齐）名字「我」+ 时间 + 墨色气泡
-     错误 = 通栏窄卡（危险色），不当成一句正常回复 */
-  function buildRow(m){
-    if (m.error){
-      var e = el('div', 'msg err');
-      e.appendChild(el('span', 'who', m.name || '连接'));
-      e.appendChild(document.createTextNode(m.text || ''));
-      return e;
-    }
-    var at = m.at || '';
-    if (m.role === 'user'){
-      var ru = el('div', 'row user');
-      var cu = el('div', 'col');
-      var su = el('div', 'speaker');
-      su.appendChild(el('span', 'nm', m.name || '我'));
-      if (at) su.appendChild(el('span', 'tm', fmtTime(at)));
-      cu.appendChild(su);
-      cu.appendChild(el('div', 'body', m.text || ''));
-      ru.appendChild(cu);
-      return ru;
-    }
-    var rb = el('div', 'row bot');
-    var ava = el('div', 'ava', initialOf(m.name));
-    ava.style.setProperty('--c', colorOf(m.name));
-    rb.appendChild(ava);
-    var cb = el('div', 'col');
-    var sb = el('div', 'speaker');
-    sb.appendChild(el('span', 'nm', m.name || 'BIT BOT'));
-    if (at) sb.appendChild(el('span', 'tm', fmtTime(at)));
-    cb.appendChild(sb);
-    cb.appendChild(el('div', 'body', m.text || ''));
-    rb.appendChild(cb);
-    return rb;
-  }
-  function render(){
-    threadEl.querySelectorAll('.row,.msg,.typing').forEach(function(n){ n.remove(); });
-    emptyEl.hidden = thread.length > 0;
-    thread.forEach(function(m){ threadEl.appendChild(buildRow(m)); });
-    if (sending){
-      var typing = el('div', 'row bot');
-      var ava = el('div', 'ava', 'B');
-      ava.style.setProperty('--c', '#6b7280');
-      typing.appendChild(ava);
-      var t = el('div', 'typing');
-      t.innerHTML = '<i></i><i></i><i></i>';
-      typing.appendChild(t);
-      threadEl.appendChild(typing);
-    }
-    scrollBottom();
-  }
-  function push(role, text, extra){
-    var m = { role: role, text: String(text == null ? '' : text), at: new Date().toISOString() };
-    if (extra){ for (var k in extra) if (Object.prototype.hasOwnProperty.call(extra, k)) m[k] = extra[k]; }
-    thread.push(m); saveThread(); render();
-  }
-  function setStatus(ok, text){
-    dot.className = 'dot ' + (ok ? 'ok' : 'bad');
-    statusText.textContent = text;
-  }
-  function authHeaders(){
-    return { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' };
-  }
-  async function checkHealth(){
-    if (!token){ setStatus(false, '未连接'); gate.hidden = false; return; }
-    try {
-      var r = await fetch('/health', { cache: 'no-store' });
-      if (r.ok){ setStatus(true, '已连桌面'); gate.hidden = true; }
-      else { setStatus(false, '入口异常 ' + r.status); }
-    } catch(e){ setStatus(false, '网络不通'); }
-  }
-  function normalize(text){
-    return String(text || '').trim();
-  }
-  /* 手机上不该直接吐一整段 Host FFI JSON：
-   *   - 「收到，正在用 MoonBit 内核处理。」是过程话，不是结果；
-   *   - 「Host FFI results applied…」 后面那坨是给桌面排障看的，屏幕只有 390pt。
-   * 这里只把「人要看的那一句」留下；原始结果仍在桌面 /data 里，没有被删。
-   * 不认识的长文截到 640 字，宁可让用户点桌面看全文，也不把手机变成日志窗口。 */
-  function tidy(text){
-    var t = normalize(text);
-    if (!t) return '';
-    if (t === '收到，正在用 MoonBit 内核处理。') return '';
-    if (t.indexOf('Host FFI results applied') === 0 || t.indexOf('Host FFI results applied') > -1) {
-      var kind = (t.match(/kind=([a-z0-9_]+)/i) || [])[1] || '指令';
-      return '已在桌面执行 ' + kind + '。原始结果留在桌面，手机不展开整段 JSON。';
-    }
-    t = t.replace(/\`\`\`[\s\S]*?\`\`\`/g, '').trim();
-    if (t.length > 640) t = t.slice(0, 640).replace(/\s+$/, '') + '…';
-    return t;
-  }
-  async function send(text){
-    var cmd = normalize(text);
-    if (!cmd || sending) return;
-    if (!token){ gate.hidden = false; return; }
-    push('user', cmd);
-    input.value = ''; autoGrow();
-    sending = true; sendBtn.disabled = true; render();
-    try {
-      var res = await fetch('/v1/turn', {
-        method: 'POST',
-        headers: authHeaders(),
-        body: JSON.stringify({ text: cmd, machine_kind: 'android', session_id: sessionId() })
-      });
-      var body = null;
-      try { body = await res.json(); } catch(_){}
-      if (!res.ok || !body || body.ok !== true){
-        var reason = (body && (body.error_description || body.error || body.next_step)) || ('HTTP ' + res.status);
-        push('bot', '没送到：' + reason, { error: true, name: '连接' });
-      } else {
-        var msgs = Array.isArray(body.messages) ? body.messages : [];
-        var spoken = false;
-        msgs.forEach(function(m){
-          if (!m || m.role === 'user') return;
-          var t = tidy(m.text);
-          if (!t) return;
-          spoken = true;
-          push('bot', t, { name: m.name || (m.role === 'assistant' ? 'BIT BOT' : m.role) });
-        });
-        if (!spoken) push('bot', '已收到，桌面没有回文字。', { name: 'BIT BOT' });
-      }
-    } catch(e){
-      push('bot', '网络断了：' + (e && e.message ? e.message : '请求失败') + '。口令还在，重试即可。', { error: true, name: '连接' });
-    } finally {
-      sending = false; sendBtn.disabled = false; render();
-      checkHealth();
-    }
-  }
-  function autoGrow(){
-    input.style.height = '24px';
-    input.style.height = Math.min(120, input.scrollHeight) + 'px';
-  }
-  input.addEventListener('input', autoGrow);
-  input.addEventListener('keydown', function(e){
-    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing){ e.preventDefault(); send(input.value); }
-  });
-  sendBtn.addEventListener('click', function(){ send(input.value); });
-  document.getElementById('quick').addEventListener('click', function(e){
-    var b = e.target.closest('[data-cmd]'); if (!b) return; send(b.getAttribute('data-cmd'));
-  });
-  document.getElementById('clearBtn').addEventListener('click', function(){
-    thread = []; saveThread(); render();
-  });
-  document.getElementById('gateBtn').addEventListener('click', function(){
-    var v = document.getElementById('tokenInput').value.trim();
-    if (!v) return;
-    token = v;
-    try { localStorage.setItem(TOKEN_KEY, v); } catch(_){}
-    gate.hidden = true; checkHealth();
-  });
-
-  token = readHashToken() || savedToken();
-  loadThread();
-  render();
-  if (!token) gate.hidden = false; else checkHealth();
-  setInterval(checkHealth, 20000);
-})();
+${CLIENT_JS}
 </script>
 </body>
 </html>`;

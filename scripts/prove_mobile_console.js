@@ -16,7 +16,11 @@
  *   M5 消息结构与 PC 同款（用户墨色气泡、Bot 头像+名字+时间、正文无边框）
  *   M6 深色 token 与 PC 一致
  *   M7 主机名转义
+ *   M8 客户端脚本可解析（脚本已抽成独立文件，不再被模板字符串吞掉反斜杠）
+ *   M9 Bot 正文按 Markdown 渲染（标题/列表/引用/表格/代码块/行内代码）
  */
+const fs = require("fs");
+const path = require("path");
 const { renderMobileConsole } = require("../hosts/shared/mobile_console");
 
 let pass = 0;
@@ -57,6 +61,24 @@ check("M6 深色 token 与 PC 一致",
   /--surface:#171719/.test(html) && /--ink:#f2f2f3/.test(html));
 
 check("M7 主机名转义", !/<img src=x/.test(evil) && /&lt;img/.test(evil));
+
+const clientPath = path.join(__dirname, "..", "hosts", "shared", "mobile_console_client.js");
+const client = fs.readFileSync(clientPath, "utf8");
+let clientParses = true;
+try { new Function(client); } catch (e) { clientParses = false; }
+
+check("M8 客户端脚本可解析",
+  clientParses &&
+  /renderRich/.test(client) &&
+  // 这两个正则上一版被模板字符串吃掉了反斜杠，页面直接语法错误
+  client.includes("split(/\\r?\\n/)") &&
+  client.includes("split(/(\\*\\*[^*]+\\*\\*") &&
+  html.indexOf(client.trim()) >= 0);
+
+check("M9 Bot 正文按 Markdown 渲染",
+  /\.md-h1\{/.test(html) && /\.md-q\{/.test(html) && /\.md-table\{/.test(html) &&
+  /pre\{/.test(html) && /\.md-list\{/.test(html) &&
+  /function inlineFmt/.test(client) && /renderRich\(body, m\.text/.test(client));
 
 console.log("prove_mobile_console: PASS=" + pass + " FAIL=" + fail);
 process.exit(fail ? 1 : 0);
