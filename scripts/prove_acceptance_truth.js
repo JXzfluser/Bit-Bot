@@ -70,6 +70,15 @@ const verdict = orch.judgeStage({
 });
 check("A7 judgeStage 文件通道接上字节核对", verdict.pass === false && verdict.code === "claimed_size_mismatch", JSON.stringify(verdict).slice(0, 200));
 
+/* A8/A9 声称的落盘路径必须真的存在（2026-12-05 真跑：成员说写了
+ * work/sheet-filtered.md，实际交付落在 post-*.md，用户点过去是空的）。 */
+const v8 = orch.verifyClaims({ text: "已落盘 work/nope-xyz.md", content: body3, artifact: null, targetPath: file });
+check("A8 说落盘到不存在的文件 ⇒ 驳回", v8.pass === false && v8.code === "claimed_path_missing", JSON.stringify(v8));
+const v9 = orch.verifyClaims({ text: "已落盘 " + file, content: body3, artifact: null, targetPath: file });
+check("A9 说的路径真存在 ⇒ 过", v9.pass === true, JSON.stringify(v9));
+const v10 = orch.verifyClaims({ text: "正文里提到 config/foo.md 的写法", content: body3, artifact: null, targetPath: file });
+check("A10 只提到路径、没说落盘 ⇒ 不判", v10.pass === true, JSON.stringify(v10));
+
 console.log("prove_acceptance_truth: PASS=" + pass + " FAIL=" + fail);
 try { fs.rmSync(root, { recursive: true, force: true }); } catch (_) {}
 process.exit(fail ? 1 : 0);

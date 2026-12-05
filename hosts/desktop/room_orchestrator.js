@@ -2251,11 +2251,54 @@ function readDeliverableArtifact(contract, opts) {
  *   · 条数：汇报声明「N 条」、交付物里结构上数得出 M 条（M>0）且 |N-M| ≥ 2 ⇒ 红
  *   · 两处都对不上时，原因里写清楚「你说的」和「实际的」
  */
+function extractClaimedPaths(text) {
+  const out = [];
+  const re = /(?:^|[\s`"'（(《])((?:\.\/)?[\w\u4e00-\u9fa5][\w\u4e00-\u9fa5./-]*\.(?:md|markdown|txt|json|jsonl|py|js|ts|csv|html))(?=$|[\s`"'）)，。；,;])/g;
+  let m;
+  while ((m = re.exec(String(text || ""))) !== null) {
+    const p = m[1].replace(/^\.\//, "");
+    if (!out.includes(p)) out.push(p);
+  }
+  return out;
+}
+
+/* 汇报里说「落盘到 X」但 X 不存在 —— 真跑里发生过：成员说已写
+ * work/sheet-filtered.md，Host 实际落在 post-*.md，用户点 X 是空的。 */
+function claimedPathExists(claimed, targetPath) {
+  const fs = require("fs");
+  const path2 = require("path");
+  if (!targetPath) return true;
+  if (claimed.startsWith("/")) { try { return fs.existsSync(claimed); } catch (_) { return false; } }
+  let dir = path2.dirname(targetPath);
+  for (let i = 0; i < 5; i++) {
+    try { if (fs.existsSync(path2.join(dir, claimed))) return true; } catch (_) {}
+    const up = path2.dirname(dir);
+    if (up === dir) break;
+    dir = up;
+  }
+  return false;
+}
+
 function verifyClaims(input) {
   const o = input || {};
   const text = String(o.text || "");
   const content = String(o.content || "");
   const artifact = o.artifact || null;
+  const targetPath = String(o.targetPath || "");
+
+  /* 只在「说自己在落盘」的语境里查路径，避免文章正文里提到某文件被误判。 */
+  const claimsPath = targetPath && /(落盘|写入|写到|保存在|保存到|已写|生成到|输出到|产出到)/.test(text);
+  if (claimsPath) {
+    const claims = extractClaimedPaths(text);
+    const missing = claims.filter((p) => !claimedPathExists(p, targetPath));
+    const targetBase = targetPath.split("/").pop();
+    if (missing.length && !claims.some((p) => p.split("/").pop() === targetBase)) {
+      return {
+        pass: false, code: "claimed_path_missing",
+        reason: "汇报里说落盘到 " + missing[0] + "，但这个文件不存在（实际交付在 " + targetPath + "）—— 按你说的路径打开是空的",
+      };
+    }
+  }
 
   if (artifact && Number.isFinite(Number(artifact.bytes))) {
     const nums = [];
@@ -2348,7 +2391,7 @@ function judgeStage(input) {
     const verdict = checkContentRules(art.content, rules, "交付文件");
     if (!verdict.pass) { out.pass = false; out.code = verdict.code; out.reason = verdict.reason; out.items = verdict.items; return out; }
     /* 文件在、字数够，但汇报里的数字可能与文件对不上（2026-12-05）。 */
-    const claims = verifyClaims({ text, content: art.content, artifact: art });
+    const claims = verifyClaims({ text, content: art.content, artifact: art, targetPath: target });
     if (!claims.pass) { out.pass = false; out.code = claims.code; out.reason = claims.reason; return out; }
     out.reason = "通过（交付文件 " + art.chars + " 字）";
     return out;
@@ -2384,7 +2427,7 @@ function judgeStage(input) {
   }
   const verdict = checkContentRules(text, rules, "交付内容");
   if (!verdict.pass) { out.pass = false; out.code = verdict.code; out.reason = verdict.reason; out.items = verdict.items; return out; }
-  const claimsText = verifyClaims({ text, content: text, artifact: null });
+  const claimsText = verifyClaims({ text, content: text, artifact: null, targetPath: target });
   if (!claimsText.pass) { out.pass = false; out.code = claimsText.code; out.reason = claimsText.reason; return out; }
   out.content = text;
   out.reason = "通过（正文 " + text.length + " 字）";

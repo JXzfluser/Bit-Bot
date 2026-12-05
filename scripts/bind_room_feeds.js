@@ -8,6 +8,7 @@
  *   node scripts/bind_room_feeds.js --list
  *   node scripts/bind_room_feeds.js --room <room_id> --add <url> [--name 名字] [--tier official|media|personal] [--apply]
  *   node scripts/bind_room_feeds.js --room <room_id> --feishu <文档链接|token> [--name 名字] [--apply]
+ *   node scripts/bind_room_feeds.js --room <room_id> --feishu <表格链接> [--range A1:F100] [--filter 状态=待写] [--apply]
  *   node scripts/bind_room_feeds.js --room <room_id> --remove <url> [--apply]
  *   node scripts/bind_room_feeds.js --room <room_id> --clear [--apply]
  *
@@ -35,6 +36,7 @@ function parseArgs(argv) {
     else if (a === "--tier") out.tier = argv[++i];
     else if (a === "--feishu") out.feishu = argv[++i];
     else if (a === "--range") out.range = argv[++i];
+    else if (a === "--filter") out.filter = argv[++i];
   }
   return out;
 }
@@ -60,7 +62,7 @@ async function main() {
     for (const r of rooms) {
       const feeds = Array.isArray(r.feeds) ? r.feeds : [];
       console.log((feeds.length ? "● " : "○ ") + r.id + "  " + (r.title || "") + "  feeds=" + feeds.length);
-      for (const f of feeds) console.log("    - " + (f.name || "") + "  " + f.url + "  [" + (f.tier || "media") + (f.kind === "feishu_doc" ? " · 飞书文档" : f.kind === "feishu_sheet" ? " · 飞书表格" : f.kind === "feishu_bitable" ? " · 飞书多维表格" : "") + "]");
+      for (const f of feeds) console.log("    - " + (f.name || "") + "  " + f.url + "  [" + (f.tier || "media") + (f.kind === "feishu_doc" ? " · 飞书文档" : f.kind === "feishu_sheet" ? " · 飞书表格" : f.kind === "feishu_bitable" ? " · 飞书多维表格" : "") + (f.range ? " · range=" + f.range : "") + (f.filter ? " · 只取 " + f.filter : "") + "]");
     }
     console.log("\n共 " + rooms.length + " 个群；有信源的 " + rooms.filter((r) => (r.feeds || []).length).length + " 个。");
     return;
@@ -94,6 +96,7 @@ async function main() {
         tier: String(args.tier || "media"),
         kind,
         ...(args.range ? { range: String(args.range) } : {}),
+        ...(args.filter ? { filter: String(args.filter) } : {}),
         added_at: new Date().toISOString(),
       });
     }

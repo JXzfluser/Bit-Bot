@@ -280,6 +280,24 @@ function parseFeishuBitable(input) {
   return { app_token: app, table_id: table };
 }
 
+/* 只取某些行：`状态=待写`、`状态=待写|进行中`、{column:"状态",values:["待写"]}。
+ * 找不到这一列 ⇒ 不筛（宁可多给料，也不要静默把整张表吃掉）。 */
+function parseRowFilter(spec) {
+  if (!spec) return null;
+  if (typeof spec === "object") {
+    const column = String(spec.column || spec.field || "").trim();
+    const values = (Array.isArray(spec.values) ? spec.values : [spec.value])
+      .map((v) => String(v == null ? "" : v).trim())
+      .filter(Boolean);
+    return column && values.length ? { column, values } : null;
+  }
+  const s = String(spec).trim();
+  const m = s.match(/^([^=:：]+)[=:：](.+)$/);
+  if (!m) return null;
+  const values = m[2].split(/[|,，、]/).map((v) => v.trim()).filter(Boolean);
+  return values.length ? { column: m[1].trim(), values } : null;
+}
+
 function rowsToItems(rows, opts) {
   const o = opts || {};
   const list = Array.isArray(rows) ? rows.filter((r) => Array.isArray(r)) : [];
@@ -289,10 +307,13 @@ function rowsToItems(rows, opts) {
   const headerish = first.filter(Boolean).length >= 2 && first.every((c) => !/^\d+(\.\d+)?$/.test(c));
   const headers = headerish ? first : first.map((_, i) => "列 " + (i + 1));
   const bodyRows = headerish ? list.slice(1) : list;
+  const filter = parseRowFilter(o.filter);
+  const filterIdx = filter ? headers.findIndex((h) => h === filter.column) : -1;
   const out = [];
   for (const row of bodyRows) {
     const cells = row.map((c) => String(c == null ? "" : c).trim());
     if (!cells.some(Boolean)) continue;
+    if (filterIdx >= 0 && !filter.values.includes(cells[filterIdx] || "")) continue;
     const parts = [];
     for (let i = 0; i < cells.length; i++) {
       if (!cells[i]) continue;
@@ -328,7 +349,7 @@ async function fetchFeishuSheet(feed) {
     { headers },
   );
   const rows = vals.json && vals.json.data && vals.json.data.valueRange && vals.json.data.valueRange.values;
-  const items = rowsToItems(rows);
+  const items = rowsToItems(rows, { filter: (feed && feed.filter) || null });
   if (!vals.ok || !items.length) {
     return { ok: false, error: "feishu_sheet_empty_" + String((vals && vals.status) || "?") };
   }
@@ -357,6 +378,7 @@ async function fetchFeishuBitable(feed) {
     { method: "POST", headers, body: JSON.stringify({ page_size: 100 }) },
   );
   const records = (res.json && res.json.data && res.json.data.items) || [];
+  const filter = parseRowFilter(feed && feed.filter);
   const items = [];
   for (const rec of records) {
     const fields = (rec && rec.fields) || {};
@@ -373,6 +395,14 @@ async function fetchFeishuBitable(feed) {
       parts.push(k + "：" + clean);
     }
     if (!parts.length) continue;
+    if (filter) {
+      const fv = fields[filter.column];
+      const ftext = Array.isArray(fv)
+        ? fv.map((x) => (x && (x.text || x.name || "")) || "").join(" / ")
+        : (fv && typeof fv === "object" ? (fv.text || fv.name || "") : String(fv == null ? "" : fv));
+      const hasCol = Object.prototype.hasOwnProperty.call(fields, filter.column);
+      if (hasCol && !filter.values.includes(String(ftext).trim())) continue;
+    }
     items.push({
       title: title.slice(0, 120),
       summary: parts.join(" · ").slice(0, 600),
@@ -463,7 +493,7 @@ async function ingestRoomFeeds(input) {
         if (seen.has(id)) { duplicates += 1; continue; }
         seen.add(id);
         rows.push({
-          id, source: name, tier, kind,
+          id, source: name, tier, kind, feed_url: url,
           title: it.title,
           url: res2.url,
           summary: it.summary,
@@ -497,6 +527,7 @@ async function ingestRoomFeeds(input) {
         source: name,
         tier,
         kind: "feishu_doc",
+        feed_url: url,
         title: doc.title.slice(0, 200),
         url: doc.url,
         /* 文档要**保留换行**：压成一行后「1. 2. 3.」的条目边界没了，成员会
@@ -641,17 +672,38 @@ function materialsText(items, opts) {
 /**
  * 群的信源 → 今日材料。没有绑定或今天没料就返回 null（老行为不变）。
  */
+/* 条目能不能喂：信源已撤 ⇒ 不喂；信源有 filter ⇒ 摘要里得真的带那个列值。
+ * 只对能认出来源的条目生效；早期没记 feed_url 的老料按 source 名匹配，再不行就放行。 */
+function itemPassesFeed(item, feeds) {
+  const list = Array.isArray(feeds) ? feeds : [];
+  const byUrl = item && item.feed_url ? list.find((f) => f.url === item.feed_url) : null;
+  const feed = byUrl || list.find((f) => f.name && f.name === item.source) || null;
+  if (!feed) {
+    /* 认不出来源：飞书类（文档/表格）说明绑定已撤，不再喂；RSS 老料可能只是改了名，放行。 */
+    return !/^feishu_/.test(String((item && item.kind) || ""));
+  }
+  const filter = parseRowFilter(feed.filter);
+  if (!filter) return true;
+  const summary = String(item.summary || "");
+  return filter.values.some((v) => new RegExp("(?:^| · )" + escapeRe(filter.column) + "：" + escapeRe(v) + "(?: · |$)").test(summary));
+}
+
+function escapeRe(s) {
+  return String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 function todayMaterialsFor(input) {
   const o = input || {};
   const room = o.room || {};
   const feeds = (room && Array.isArray(room.feeds)) ? room.feeds : [];
   if (!feeds.length) return null;
-  const items = readDayItems({
+  const raw = readDayItems({
     dataRoot: o.dataRoot,
     roomId: room.id,
     roomTitle: room.title,
     day: o.day,
   });
+  const items = raw.filter((it) => itemPassesFeed(it, feeds));
   if (!items.length) return null;
   const text = materialsText(items, o);
   if (!text) return null;
@@ -667,6 +719,9 @@ module.exports = {
   fetchFeishuSheet,
   fetchFeishuBitable,
   parseFeishuSheetToken,
+  parseRowFilter,
+  rowsToItems,
+  itemPassesFeed,
   parseFeishuBitable,
   parseFeishuDocToken,
   readDayItems,
