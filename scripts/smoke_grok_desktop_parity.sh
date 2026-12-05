@@ -383,6 +383,19 @@ g130_run() {
   # $1=门名  $2=字面命令（node scripts/<门名>.mjs / bash scripts/<门名>.sh）
   # $3=可选：need_env=0/1（默认：门名以 e2e_ 开头时需要 electron 环境）
   local gname="$1" gcmd="$2" gneed="${3:-}"
+  # 兼容两种写法（本轮修的真 bug）：g130_run 门名 "node scripts/x.js" 与
+  # g130_run 门名 node scripts/x.js —— 后者会把 $2 当成命令、$3 当成「要不要 electron」，
+  # 于是真跑的命令变成光秃秃的 node / bash：它会等 stdin ⇒ 整段矩阵挂死
+  # （这就是「all 跑法每次死在 G-131」的真因）。这里认出来就把 2+3 拼回真命令。
+  case "$gneed" in
+    0|1|"") ;;
+    *) gcmd="$2 $3"; gneed="" ;;
+  esac
+  case "$gcmd" in
+    "node"|"bash"|"sh")
+      bad "G-130 $gname 命令只给了 \`$gcmd\`（少了脚本路径）—— 会读 stdin 挂死，拒绝执行"
+      return 0 ;;
+  esac
   local glog="/tmp/g130-$1.log"
   case "$gname" in e2e_*) [ -z "$gneed" ] && gneed=1 ;; *) [ -z "$gneed" ] && gneed=0 ;; esac
   if [ "$gneed" = "1" ] && [ "$G130_HAVE_ENV" = 0 ]; then
@@ -5282,7 +5295,7 @@ else
   bad "G-148 负向对照缺失：门禁没证明判据有牙"
 fi
 # 编号锚点（AC-02 的「门声明了就得有人锚」）：每条判据一根钉，漏一条当场红。
-for gWB_id in WB-01 WB-02 WB-03 WB-04 WB-05; do
+for gWB_id in WB-00 WB-01 WB-02 WB-03 WB-04 WB-05; do
   if grep -q "\[$gWB_id\]" /tmp/g148-window-bridge.log 2>/dev/null; then
     ok "G-148 锚点：$gWB_id"
   else

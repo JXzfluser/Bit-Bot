@@ -50,7 +50,8 @@ const path = require("path");
 const vm = require("vm");
 
 const REPO = path.resolve(__dirname, "..");
-const HTML = path.join(REPO, "hosts", "desktop", "index.html");
+const REL_HTML = "index.html";
+const HTML = path.join(REPO, "hosts", "desktop", REL_HTML);
 
 let pass = 0,
   fail = 0;
@@ -188,6 +189,56 @@ function extractInlineScripts(html) {
   return blocks;
 }
 
+/** index.html 里以 <script src> 外链的**本机脚本**（相对路径）。
+ *  桥接对象早就从 index.html 搬到了 command_center.js —— 只读 index.html 的
+ *  尺子量不到它，WB-1/WB-2 会「零桥接、零问题」全绿，负向对照也因为找不到
+ *  注入点直接跳过（2026-12 的真实盲区）。⇒ 外链脚本同样在射程内。 */
+function externalScripts(html) {
+  const out = [];
+  const re = /<script\b([^>]*)>/gi;
+  let m;
+  while ((m = re.exec(html))) {
+    const src = /\bsrc\s*=\s*["']([^"']+)["']/i.exec(m[1] || "");
+    if (!src) continue;
+    const rel = src[1].trim();
+    if (/^[a-z]+:/i.test(rel) || rel.startsWith("//")) continue;
+    if (/^\//.test(rel)) continue;
+    if (/vendor\//.test(rel)) continue;
+    const clean = rel.split("?")[0].replace(/^\.\//, "");
+    if (!/\.js$/i.test(clean)) continue;
+    if (!out.includes(clean)) out.push(clean);
+  }
+  return out;
+}
+
+/** 把「index.html 的 inline 块 + 外链脚本」摊平成统一的源码块列表。
+ *  override: { 相对路径: 内容 } —— 负向对照在内存里变异，不落盘、不改源文件。 */
+function loadSources(override) {
+  const ov = override || {};
+  const htmlPath = HTML;
+  const html = ov.hasOwnProperty(REL_HTML) ? ov[REL_HTML] : fs.readFileSync(htmlPath, "utf8");
+  const blocks = extractInlineScripts(html).map((b) => ({
+    file: REL_HTML,
+    base: html,
+    start: b.start,
+    raw: b.raw,
+    stripped: b.stripped,
+  }));
+  for (const rel of externalScripts(html)) {
+    let code = null;
+    if (ov.hasOwnProperty(rel)) code = ov[rel];
+    else {
+      try {
+        code = fs.readFileSync(path.join(path.dirname(htmlPath), rel), "utf8");
+      } catch (_) {
+        continue; /* 文件不在盘上（构建产物）：不假装量过 */
+      }
+    }
+    blocks.push({ file: rel, base: code, start: 0, raw: code, stripped: stripJsComments(code) });
+  }
+  return { html, blocks };
+}
+
 /** 文件里声明过的名字（只看剥掉注释后的源码）。 */
 function collectDeclared(stripped) {
   const names = new Set();
@@ -222,7 +273,7 @@ function collectReferenced(stripped) {
 
 /** 找出所有 `window.__X = { … }` 桥接对象，返回 [{name, members:[…]}]。
  *  只认**对象字面量**（标量赋值不在此列 —— 它们不构成「整体失效」）。 */
-function findBridges(stripped) {
+function findBridgeRanges(stripped) {
   const out = [];
   const re = /window\s*\.\s*(__[A-Za-z_$][\w$]*)\s*=\s*\{/g;
   let m;
@@ -251,9 +302,17 @@ function findBridges(stripped) {
         if (depth === 0) break;
       }
     }
-    out.push({ name: m[1], members: depth1ValueIdents(stripped.slice(open + 1, i)) });
+    if (depth !== 0) continue;
+    out.push({ name: m[1], open, close: i });
   }
   return out;
+}
+
+function findBridges(stripped) {
+  return findBridgeRanges(stripped).map((r) => ({
+    name: r.name,
+    members: depth1ValueIdents(stripped.slice(r.open + 1, r.close)),
+  }));
 }
 
 /** 取对象字面量**第一层**里「作为值」出现的标识符（排除属性名与关键字）。 */
@@ -324,10 +383,11 @@ function syntaxBad(html) {
   return bads;
 }
 
-/** 跑一遍「声明—引用」对账，返回问题列表（空数组 = 通过）。 */
-function audit(html) {
+/** 跑一遍「声明—引用」对账，返回问题列表（空数组 = 通过）。
+ *  blocks 来自 loadSources()：index.html 的每个 inline 块 + 每个外链脚本，
+ *  每块自带 file / base / start，所以行号能指回真实文件。 */
+function audit(blocks) {
   const problems = [];
-  const blocks = extractInlineScripts(html);
 
   /* 所有剥注释后的源码拼起来（偏移无关的全局视图）。 */
   const strippedAll = blocks.map((b) => b.stripped).join("\n;\n");
@@ -358,7 +418,8 @@ function audit(html) {
         problems.push({
           kind: "func-in-comment",
           name,
-          line: countLines(html, b.start + at),
+          file: b.file,
+          line: countLines(b.base, b.start + at),
         });
       }
     }
@@ -370,98 +431,172 @@ function countLines(text, offset) {
   return text.slice(0, offset).split("\n").length;
 }
 
-/** 在临时副本上做变异（源文件一个字节不动）。 */
-function withMutated(mutator, fn) {
-  const src = fs.readFileSync(HTML, "utf8");
-  const mutated = mutator(src);
-  if (mutated === src) return { skipped: true };
-  const tmp = path.join(path.dirname(HTML), ".negative_control_window_bridge." + process.pid + ".html");
-  fs.writeFileSync(tmp, mutated, "utf8");
-  try {
-    return fn(tmp);
-  } finally {
-    try {
-      fs.unlinkSync(tmp);
-    } catch (_) {
-      /* ignore */
+/** 挑一个「真桥接 + 真成员」的注入点。
+ *  needFunction=true 时只认**在同一个脚本块里真的有函数声明**的成员（WB-5 要用它做吞注释）。
+ *  at 是**整个文件**里的绝对偏移（inline 块要把块起点加回来 —— 否则变异会打在
+ *  完全无关的位置，负向对照就成了一条永远不红的假对照）。 */
+function pickInjectionPoint(blocks, needFunction) {
+  for (const b of blocks) {
+    const ranges = findBridgeRanges(b.stripped);
+    if (!ranges.length) continue;
+    const declared = collectDeclared(b.stripped);
+    for (const r of ranges) {
+      for (const mem of depth1ValueIdents(b.stripped.slice(r.open + 1, r.close))) {
+        if (!declared.has(mem.word)) continue;
+        if (needFunction) {
+          const fnRe = new RegExp("(?:async\\s+)?function\\s*\\*?\\s*" + mem.word.replace(/\$/g, "\\$") + "\\s*\\(");
+          if (!fnRe.test(b.stripped)) continue;
+        }
+        return { file: b.file, bridge: r.name, word: mem.word, at: b.start + r.open + 1 + mem.pos };
+      }
     }
   }
+  return null;
+}
+
+/** 把一个函数声明整段吞进注释（WB-5 的事故重演）。
+ *  体内没有注释终止符就用块注释前后包住；有的话整段抹成等长空白
+ *  （对 WB-1/WB-2 来说是同一件事：声明没了）。 */
+function swallowDecl(src, stripped, name) {
+  const re = new RegExp("(?:async\\s+)?function\\s*\\*?\\s*" + name + "\\s*\\(");
+  const m = re.exec(stripped);
+  if (!m) return null;
+  let i = stripped.indexOf("{", m.index);
+  if (i < 0) return null;
+  let depth = 0;
+  let inStr = null;
+  for (; i < stripped.length; i++) {
+    const ch = stripped[i];
+    if (inStr) {
+      if (ch === "\\") {
+        i++;
+        continue;
+      }
+      if (ch === inStr) inStr = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'" || ch === "`") {
+      inStr = ch;
+      continue;
+    }
+    if (ch === "{") depth++;
+    else if (ch === "}") {
+      depth--;
+      if (depth === 0) break;
+    }
+  }
+  const s0 = m.index;
+  const e0 = Math.min(src.length, i + 1);
+  const body = src.slice(s0, e0);
+  if (body.includes("*/")) return src.slice(0, s0) + body.replace(/[^\n]/g, " ") + src.slice(e0);
+  return src.slice(0, s0) + "/*" + body + "*/" + src.slice(e0);
+}
+
+/** 在**内存**里变异一份源码，然后拿变异后的全文重新对账。
+ *  源文件一个字节都不动，也不往盘上写临时副本（旧版写 .negative_control_*.html，
+ *  被矩阵/其它门禁当成新文件扫到过）。 */
+function withMutated(relPath, mutator, fn) {
+  const base = relPath === REL_HTML
+    ? fs.readFileSync(HTML, "utf8")
+    : fs.readFileSync(path.join(path.dirname(HTML), relPath), "utf8");
+  const mutated = mutator(base);
+  if (!mutated || mutated === base) return { skipped: true };
+  const override = {};
+  override[relPath] = mutated;
+  return fn(loadSources(override).blocks);
 }
 
 (async () => {
-  console.log("prove_window_bridge — 跨作用域桥接的声明—引用对账");
-  let html = "";
+  console.log("prove_window_bridge — 跨作用域桥接的声明—引用对账（index.html + 外链脚本）");
+  let sources = null;
   try {
-    html = fs.readFileSync(HTML, "utf8");
+    sources = loadSources();
   } catch (e) {
     bad("读不到 hosts/desktop/index.html", String((e && e.message) || e));
     console.log(`\nprove_window_bridge: PASS=${pass} FAIL=${fail}`);
     process.exit(1);
   }
+  const blocks = sources.blocks;
+  const html = sources.html;
 
-  /* WB-3 tokenizer 自检（先跑：尺子不准就别急着量别人） */
+  /* WB-03 tokenizer 自检（先跑：尺子不准就别急着量别人） */
   const syntax = syntaxBad(html);
   if (syntax.length === 0) {
-  ok("[WB-03] tokenizer 自检：剥掉注释后的 script 块仍能通过语法解析");
-} else {
-  bad("[WB-03] tokenizer 自检：剥掉注释后的 script 块仍能通过语法解析", JSON.stringify(syntax.slice(0, 3)));
-};
+    ok("[WB-03] tokenizer 自检：剥掉注释后的 script 块仍能通过语法解析");
+  } else {
+    bad("[WB-03] tokenizer 自检：剥掉注释后的 script 块仍能通过语法解析", JSON.stringify(syntax.slice(0, 3)));
+  }
 
-  const problems = audit(html);
+  /* WB-00 射程自检：桥接对象必须真的被扫到。
+     （桥接从 index.html 搬到 command_center.js 之后，只读 index.html 的旧版
+      量到的是「零桥接」——它照样全绿，等于量了一把空尺。） */
+  const bridgeRanges = blocks.flatMap((b) => findBridgeRanges(b.stripped).map((r) => ({ file: b.file, name: r.name })));
+  check(
+    bridgeRanges.length > 0,
+    `[WB-00] 射程自检：扫到 ${bridgeRanges.length} 个 window 桥接对象（${bridgeRanges.map((r) => r.name + "@" + r.file).join(", ") || "一个都没有"}）`,
+    "桥接对象一个都没扫到 ⇒ 尺子射程过期（桥接可能又搬了家）"
+  );
+
+  const problems = audit(blocks);
   const funcHidden = problems.filter((p) => p.kind === "func-in-comment");
   const undecl = problems.filter((p) => p.kind === "undeclared-ref");
 
   if (funcHidden.length === 0) {
-  ok("[WB-02] 没有「别处还在用、声明却被注释吞掉」的函数");
-} else {
-  bad("[WB-02] 没有「别处还在用、声明却被注释吞掉」的函数", funcHidden.map((p) => `${p.name}@L${p.line}`).join(", "));
-};
-  if (undecl.length === 0) {
-  ok("[WB-01] 桥接对象引用的每个标识符都有声明（function/var/let/const/class）");
-} else {
-  bad("[WB-01] 桥接对象引用的每个标识符都有声明（function/var/let/const/class）", undecl.map((p) => `${p.bridge}.${p.name}`).join(", "));
-};
-
-  /* ── WB-4 负向对照 ①：桥接里塞一个未声明的标识符 ⇒ 必须判红 ── */
-  {
-    const r = withMutated(
-      (s) => s.replace(/(\n\s*aggregate:\s*)aggregateCommandTasks/, "$1aggregateCommandTasksTYPO"),
-      (tmp) => {
-        const probs = audit(fs.readFileSync(tmp, "utf8"));
-        return probs.some((p) => p.kind === "undeclared-ref");
-      }
+    ok("[WB-02] 没有「别处还在用、声明却被注释吞掉」的函数");
+  } else {
+    bad(
+      "[WB-02] 没有「别处还在用、声明却被注释吞掉」的函数",
+      funcHidden.map((p) => `${p.name}@${p.file || REL_HTML}:${p.line}`).join(", ")
     );
-    if (r.skipped) bad("[WB-04] 负向对照跑不起来（注入点找不到：源码结构变了）");
-    else if (r === true) {
-  ok("[WB-04] 负向对照有牙：桥接引用改成不存在的标识符 ⇒ WB-1 判红");
-} else {
-  bad("[WB-04] 负向对照有牙：桥接引用改成不存在的标识符 ⇒ WB-1 判红");
-};
+  }
+  if (undecl.length === 0) {
+    ok("[WB-01] 桥接对象引用的每个标识符都有声明（function/var/let/const/class）");
+  } else {
+    bad("[WB-01] 桥接对象引用的每个标识符都有声明（function/var/let/const/class）", undecl.map((p) => `${p.bridge}.${p.name}`).join(", "));
+  }
+
+  /* ── WB-4 负向对照 ①：把桥接里的一个**成员值**改成未声明的标识符 ⇒ 必须判红 ──
+   * 注入点从源码里现挑（不再写死 `aggregate: aggregateCommandTasks`）：
+   * 桥接一搬家、一改组，旧锚点就静默失效，负向对照退化成「跳过」还说不清。 */
+  {
+    const point = pickInjectionPoint(blocks);
+    if (!point) {
+      bad("[WB-04] 负向对照跑不起来（源码里找不到可用的桥接成员作为注入点）");
+    } else {
+      const r = withMutated(
+        point.file,
+        (src) => src.slice(0, point.at) + point.word + "TYPO" + src.slice(point.at + point.word.length),
+        (mut) => audit(mut).some((p) => p.kind === "undeclared-ref")
+      );
+      if (r && r.skipped) bad("[WB-04] 负向对照跑不起来（注入点变了位置）");
+      else if (r === true) ok(`[WB-04] 负向对照有牙：${point.bridge}.${point.word} 改成不存在的标识符 ⇒ WB-1 判红`);
+      else bad("[WB-04] 负向对照有牙：桥接引用改成不存在的标识符 ⇒ WB-1 判红");
+    }
   }
 
   /* ── WB-5 负向对照 ②：把一个被桥接引用的函数声明吞进注释里 ⇒ 必须判红 ──
-   * 这就是 2026-11-26 那次事故的原样重演。 */
+   * 这就是 2026-11-26 那次事故的原样重演（声明被注释吞掉、桥接还引用它）。 */
   {
-    const r = withMutated(
-      (s) => {
-        const at = s.indexOf("    async function cmdRefresh() {");
-        if (at < 0) return s;
-        const end = s.indexOf("\n    }\n", at);
-        if (end < 0) return s;
-        const body = s.slice(at, end + 7);
-        return s.slice(0, at) + "/*\n" + body + s.slice(end + 7);
-      },
-      (tmp) => {
-        const probs = audit(fs.readFileSync(tmp, "utf8"));
-        return probs.some((p) => p.kind === "undeclared-ref" || p.kind === "func-in-comment");
-      }
-    );
-    if (r.skipped) bad("[WB-05] 负向对照跑不起来（注入点找不到：源码结构变了）");
-    else if (r === true) {
-  ok("[WB-05] 负向对照有牙：把被引用的函数声明吞进注释 ⇒ 判红（事故原样重演）");
-} else {
-  bad("[WB-05] 负向对照有牙：把被引用的函数声明吞进注释 ⇒ 判红（事故原样重演）");
-};
+    const point = pickInjectionPoint(blocks, true);
+    let injected = null;
+    if (point) {
+      const base = point.file === REL_HTML
+        ? fs.readFileSync(HTML, "utf8")
+        : fs.readFileSync(path.join(path.dirname(HTML), point.file), "utf8");
+      if (swallowDecl(base, stripJsComments(base), point.word)) injected = point;
+    }
+    if (!injected) {
+      bad("[WB-05] 负向对照跑不起来（找不到可吞进注释的被桥接函数声明）");
+    } else {
+      const r = withMutated(
+        injected.file,
+        (src) => swallowDecl(src, stripJsComments(src), injected.word),
+        (mut) => audit(mut).some((p) => p.kind === "undeclared-ref" || p.kind === "func-in-comment")
+      );
+      if (r && r.skipped) bad("[WB-05] 负向对照跑不起来（吞注释没有生效）");
+      else if (r === true) ok(`[WB-05] 负向对照有牙：把被引用的 ${injected.word} 声明吞进注释 ⇒ 判红（事故原样重演）`);
+      else bad("[WB-05] 负向对照有牙：把被引用的函数声明吞进注释 ⇒ 判红（事故原样重演）");
+    }
   }
 
   console.log(`\nprove_window_bridge: PASS=${pass} FAIL=${fail}`);
