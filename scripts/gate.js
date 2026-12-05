@@ -31,6 +31,7 @@ const GATES = {
   prove_feishu_feed: "prove_feishu_feed.js",
   prove_feishu_sheet: "prove_feishu_sheet.js",
   prove_wechat_feed: "prove_wechat_feed.js",
+  prove_mobile_console: "prove_mobile_console.js",
 };
 
 function main() {

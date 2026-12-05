@@ -1,0 +1,62 @@
+#!/usr/bin/env node
+"use strict";
+
+/**
+ * prove_mobile_console —— 手机远程指挥页（/m）的质量线
+ *
+ * 缘起（2026-12-05）：手机端是另一个页面（浏览器打不开 Electron 的 index.html），
+ * 之前和桌面不像同一个产品：用户气泡是浅灰、Bot 消息套一圈描边、消息没有头像和
+ * 时间；而且 390pt 下页面被横向撑宽，右边一截被裁掉。
+ *
+ * 判据：
+ *   M1 无外链资源（一张自带样式的单页）
+ *   M2 口令只从 fragment / localStorage 来，不拼进 URL
+ *   M3 没口令不假装已连
+ *   M4 横向溢出护栏（撑宽页面是上一次的真 bug）
+ *   M5 消息结构与 PC 同款（用户墨色气泡、Bot 头像+名字+时间、正文无边框）
+ *   M6 深色 token 与 PC 一致
+ *   M7 主机名转义
+ */
+const { renderMobileConsole } = require("../hosts/shared/mobile_console");
+
+let pass = 0;
+let fail = 0;
+const check = (name, ok, detail) => {
+  if (ok) { pass += 1; console.log("ok", name); }
+  else { fail += 1; console.error("FAIL", name, detail || ""); }
+};
+
+const html = renderMobileConsole({ hostName: "X 的 MacBook Air" });
+const evil = renderMobileConsole({ hostName: '<img src=x onerror=alert(1)>' });
+
+check("M1 单页、无外链资源",
+  !/<script[^>]+src=/i.test(html) && !/<link[^>]+rel=["']?stylesheet/i.test(html) && !/@import/i.test(html));
+
+check("M2 口令只从 fragment/localStorage 来",
+  /location\.hash/.test(html) && /localStorage\.getItem\(TOKEN_KEY\)/.test(html) &&
+  /history\.replaceState/.test(html) && !/[?&]t=/.test(html));
+
+check("M3 没口令不假装已连",
+  /id="gate" hidden/.test(html) && /if \(!token\)\{ setStatus\(false, '未连接'\)/.test(html));
+
+check("M4 横向溢出护栏",
+  /overflow-x:hidden/.test(html) && /\.quick\{[\s\S]{0,200}min-width:0/.test(html) &&
+  /textarea\{[\s\S]{0,160}min-width:0/.test(html));
+
+check("M5 消息结构与 PC 同款",
+  /\.row\.user\{justify-content:flex-end\}/.test(html) &&
+  /\.row\.user \.body\{[\s\S]{0,120}background:var\(--ink\)/.test(html) &&
+  /\.ava\{/.test(html) && /\.speaker \.nm\{/.test(html) && /\.speaker \.tm\{/.test(html) &&
+  /\.row\.bot\{align-items:flex-start\}/.test(html));
+
+const botBody = (html.match(/\.body\{[^}]*\}/) || [""])[0];
+check("M5b Bot 正文不套气泡边框", !/border:/.test(botBody) && !/background:/.test(botBody), botBody);
+
+check("M6 深色 token 与 PC 一致",
+  /prefers-color-scheme:dark/.test(html) && /--bg:#0f0f10/.test(html) &&
+  /--surface:#171719/.test(html) && /--ink:#f2f2f3/.test(html));
+
+check("M7 主机名转义", !/<img src=x/.test(evil) && /&lt;img/.test(evil));
+
+console.log("prove_mobile_console: PASS=" + pass + " FAIL=" + fail);
+process.exit(fail ? 1 : 0);
