@@ -30,6 +30,7 @@ const GATES = {
   prove_acceptance_truth: "prove_acceptance_truth.js",
   prove_feishu_feed: "prove_feishu_feed.js",
   prove_feishu_sheet: "prove_feishu_sheet.js",
+  prove_wechat_feed: "prove_wechat_feed.js",
 };
 
 function main() {

@@ -120,6 +120,22 @@ function createRoomRuntime(o) {
     return bots().find((b) => b && (b.id === want || b.name === want)) || null;
   }
 
+  /** 群今天的新料（按房间的信源现取）。
+   *  缘起（2026-12-05 实测）：ctx.materials 只在接力/扇出两处赋值，单答、交接、
+   *  汇总这些路径一律没有料 ⇒ 同一句「用今天材料」有时有料有时没料。
+   *  这里按房间自己的 feeds 现取一次；没绑信源 / 今天没新料 ⇒ 空串（老行为）。 */
+  function feedMaterialsForRoom(room) {
+    try {
+      if (!room || !Array.isArray(room.feeds) || !room.feeds.length) return "";
+      const feedIngest = require("./feed_ingest");
+      const dataRoot = process.env.BITBOT_DATA_ROOT || path.resolve(__dirname, "..", "..", "data");
+      const got = feedIngest.todayMaterialsFor({ dataRoot, room });
+      return (got && got.text) || "";
+    } catch (_) {
+      return "";
+    }
+  }
+
   /** 群上下文:群名 + 成员 + 本轮被 @ 的人 + 最近 N 条转录。DM 路径不调它。 */
   function buildRoomContext(roomId, botId, ctx, task) {
     const rid = String(roomId || "").trim();
@@ -140,8 +156,10 @@ function createRoomRuntime(o) {
       mentionedNames: (ctx && ctx.mentioned_names) || [],
       selfName: (ctx && ctx.name) || "",
       currentTask: task,
-      /* Host 取回的材料（批次 10 续）：走 roomContext/system 通道。 */
-      materials: (ctx && ctx.materials) || "",
+      /* Host 取回的材料（批次 10 续）：走 roomContext/system 通道。
+         ctx 没带（单答/交接/汇总这些路径历史上都不带）⇒ 按 room id 从群里
+         的信源现取一次今天的料。同一句话不能因为走了哪条路径而有时有料有时没料。 */
+      materials: (ctx && ctx.materials) || feedMaterialsForRoom(room),
       /* 上一棒成果正文（批次 11 续）：独立预算的 system 通道。 */
       prevDeliverable: (ctx && ctx.prevDeliverable) || "",
       maxPrevDeliverable: Number(process.env.BITBOT_ROOM_PREV_MAX || 12000),

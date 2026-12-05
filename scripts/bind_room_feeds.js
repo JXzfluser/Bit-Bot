@@ -35,6 +35,9 @@ function parseArgs(argv) {
     else if (a === "--name") out.name = argv[++i];
     else if (a === "--tier") out.tier = argv[++i];
     else if (a === "--feishu") out.feishu = argv[++i];
+    else if (a === "--wechat") out.wechat = true;
+    else if (a === "--wx-local") out.wxLocal = true;
+    else if (a === "--wx-days") out.wxDays = argv[++i];
     else if (a === "--range") out.range = argv[++i];
     else if (a === "--filter") out.filter = argv[++i];
   }
@@ -78,11 +81,15 @@ async function main() {
     room.feeds = [];
   } else if (args.remove) {
     room.feeds = (room.feeds || []).filter((f) => f.url !== args.remove);
-  } else if (args.add || args.feishu) {
+  } else if (args.add || args.feishu || args.wechat || args.wxLocal) {
     const feeds = Array.isArray(room.feeds) ? room.feeds.slice() : [];
-    const target = String(args.feishu || args.add);
+    const target = args.wxLocal ? "wechat_local" : args.wechat ? "wechat_mp" : String(args.feishu || args.add);
     /* 飞书三种链接自动判别：/docx/ 文档、/sheets/ 表格、/base/ 多维表格。 */
-    const kind = !args.feishu
+    const kind = args.wxLocal
+      ? "wechat_local"
+      : args.wechat
+      ? "wechat_mp"
+      : !args.feishu
       ? "rss"
       : /\/sheets\//.test(target)
         ? "feishu_sheet"
@@ -92,11 +99,13 @@ async function main() {
     if (!feeds.some((f) => f.url === target)) {
       feeds.push({
         url: target,
-        name: String(args.name || (args.feishu ? "飞书文档" : target)),
+        name: String(args.name || (args.wxLocal ? "公众号本机存档" : args.wechat ? "公众号（历史+阅读数据）" : args.feishu ? "飞书文档" : target)),
         tier: String(args.tier || "media"),
         kind,
+        ...(args.wxDays ? { days: Number(args.wxDays) || 7 } : {}),
         ...(args.range ? { range: String(args.range) } : {}),
         ...(args.filter ? { filter: String(args.filter) } : {}),
+        ...(args.wxDays ? { days: Number(args.wxDays) || 7 } : {}),
         added_at: new Date().toISOString(),
       });
     }

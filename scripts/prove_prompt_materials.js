@@ -61,6 +61,12 @@ check("M4 接力棒 prompt 也认 {text}", relayPrompt.includes("sspai.com/post/
 const fs = require("fs");
 const src = fs.readFileSync(path.join(__dirname, "..", "hosts/desktop/product_surface.js"), "utf8");
 check("M5 群的 feeds 按 room_id 回读 rooms.json", /function roomFeeds\(room\)/.test(src) && /desktop\/rooms\.json/.test(src), "");
+/* M7（2026-12-05 真跑）：接力第一棒漏料 —— 条件写成 `isPipeline && hop === 0`
+   ⇒ 并行/接力这条路 materials_chars 永远是 0 ⇒ 成员拿不到群信源的料，跑题。 */
+const surfaceSrc = require("fs").readFileSync(path.join(__dirname, "..", "hosts/desktop/product_surface.js"), "utf8");
+check("M7 接力第一棒也走群信源找料（不再漏料）",
+  !/isPipeline && hop === 0/.test(surfaceSrc) && /if \(hop === 0 && \(isPipeline \|\| feedAtHop0\)\) \{[\s\S]{0,400}const feedM = feedAtHop0/.test(surfaceSrc), "");
+
 check("M6 两处注入给 ctx 传裸字符串（system 通道只认字符串）", /materials: hop === 0 && stageMaterials \? String\(/.test(src) && /materials: fanoutMaterials \? String\(/.test(src), "");
 
 console.log("prove_prompt_materials: PASS=" + pass + " FAIL=" + fail);

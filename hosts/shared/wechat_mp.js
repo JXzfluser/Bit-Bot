@@ -363,9 +363,34 @@ function createWechatMp(opts = {}) {
     return { ok: true, media_id: body.media_id, url: body.url || "", raw: body };
   }
 
+  /** 已发布文章列表（群发记录）。只读，用来做「历史内容」。 */
+  async function freepublishList(offset = 0, count = 20, noContent = 1) {
+    const r = await call("/cgi-bin/freepublish/batchget", {
+      method: "POST",
+      body: { offset: offset, count: count, no_content: noContent },
+    });
+    if (!r.ok) return r;
+    return {
+      ok: true,
+      total: Number((r.data && r.data.total_count) || 0),
+      items: (r.data && r.data.item) || [],
+      raw: r.data,
+    };
+  }
+
   /** 图文数据（需要认证账号）。日期窗口最长 30 天。 */
   async function articleSummary(beginDate, endDate) {
     const r = await call("/datacube/getarticlesummary", {
+      method: "POST",
+      body: { begin_date: beginDate, end_date: endDate },
+    });
+    if (!r.ok) return r;
+    return { ok: true, list: (r.data && r.data.list) || [], raw: r.data };
+  }
+
+  /** 文章详细数据（阅读/分享/收藏），按文章聚合。窗口最长 30 天。 */
+  async function articleTotal(beginDate, endDate) {
+    const r = await call("/datacube/getarticletotal", {
       method: "POST",
       body: { begin_date: beginDate, end_date: endDate },
     });
@@ -386,6 +411,8 @@ function createWechatMp(opts = {}) {
     freepublishSubmit,
     freepublishGet,
     articleSummary,
+    articleTotal,
+    freepublishList,
     paths: { cacheDir, tokenFile },
     base,
   };

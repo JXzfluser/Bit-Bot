@@ -4261,10 +4261,16 @@ function createProductSurface(repoRoot, opts = {}) {
        * ⇒ 找料失败**不阻断流水线**：如实把失败原因记下，让成员自己想办法
        *   （老行为不变）—— 但要告诉成员「Host 没拿到料」，免得它以为是没任务。 */
         let stageMaterials = null;
-        if (isPipeline && hop === 0) {
+        /* 第一棒一律先看群的信源：流水线是这样，接力也是这样。
+           （2026-12-05 实测：接力第一棒 materials_chars=0 ⇒ 成员拿不到今天的料，
+             自己上网搜，产出跑题。isPipeline 这个额外条件就是那次漏料的根因。） */
+        const feedAtHop0 = hop === 0 ? feedMaterials(room) : null;
+        if (hop === 0 && (isPipeline || feedAtHop0)) {
         /* 群绑了信源 ⇒ 料由 Host 给（今天的新条目），不再让 Host 搜、也不让模型抓。
-           没绑 / 今天没新料 ⇒ 走原来的找料路径。 */
-        const feedM = feedMaterials(room);
+           没绑 / 今天没新料 ⇒ 走原来的找料路径。
+           ⚠ 接力（非流水线）只在**真有群信源料**时才替换掉自己的找料：
+             没绑信源的闲聊型接力保持老行为，不被 Host 的搜索结果顶掉。 */
+        const feedM = feedAtHop0;
         if (feedM) {
           stageMaterials = feedM;
           try {
