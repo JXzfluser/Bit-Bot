@@ -309,10 +309,14 @@ textarea::placeholder{color:var(--faint)}
   border-top:1px solid var(--line);
   padding:14px 14px calc(12px + env(safe-area-inset-bottom));
   box-shadow:var(--shadow-pop);
+  /* 抽屉里现在有三段（产物/待批准/在跑的任务）+ 会话列表。
+     以前只有 sheet-body 自己滚，上面几段被 max-height 裁在卡片外，
+     任务段根本滚不到；改成整张卡滚，标题与底部固定。 */
+  overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;
 }
-.sheet-head{display:flex;align-items:center;gap:10px;padding:2px 2px 10px}
+.sheet-head{display:flex;align-items:center;gap:10px;padding:2px 2px 10px;position:sticky;top:0;background:var(--surface);z-index:2}
 .sheet-head b{font-size:15px;font-weight:650;flex:1;min-width:0}
-.sheet-body{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+.sheet-body{flex:0 0 auto;min-height:0;overflow:visible}
 .srow{
   display:flex;flex-direction:column;gap:2px;
   padding:10px 10px;border-radius:12px;border:1px solid transparent;
@@ -325,7 +329,7 @@ textarea::placeholder{color:var(--faint)}
   display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .srow .smeta{font-size:11px;color:var(--faint);font-variant-numeric:tabular-nums}
 .srow.on{border-color:var(--line);background:var(--surface-2)}
-.sheet-foot{display:flex;align-items:center;gap:10px;padding-top:10px;border-top:1px solid var(--line)}
+.sheet-foot{display:flex;align-items:center;gap:10px;padding-top:10px;border-top:1px solid var(--line);position:sticky;bottom:0;background:var(--surface);z-index:2}
 .sheet-hint{font-size:11px;color:var(--faint);line-height:1.5;flex:1;min-width:0}
 .sheet-empty{padding:24px 8px;text-align:center;color:var(--faint);font-size:12.5px;line-height:1.6}
 .sheet-sec{padding:0 0 10px;margin-bottom:8px;border-bottom:1px solid var(--line)}
@@ -338,6 +342,11 @@ textarea::placeholder{color:var(--faint)}
 .arow-act button{flex:1;height:30px;border-radius:999px;border:1px solid var(--line);background:var(--surface-2);color:var(--ink);font-size:12px}
 .arow-act button.primary{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .arow-act button:disabled{opacity:.5}
+.arow-act button.danger{color:#b3261e;border-color:#b3261e}
+.arow-act button.danger:disabled{opacity:.5}
+.trow{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px;background:var(--surface)}
+.trow-title{font-size:13px;font-weight:600;color:var(--ink);line-height:1.45}
+.trow-meta{font-size:11.5px;color:var(--muted);margin-top:3px;line-height:1.5}
 
 /* ── 产物查看：整屏一张卡，正文自己滚（手机上读长稿不跟输入框抢位置）── */
 .viewer{position:fixed;inset:0;z-index:28;background:var(--bg);display:flex;flex-direction:column}
@@ -453,6 +462,10 @@ textarea::placeholder{color:var(--faint)}
     <div class="sheet-sec" id="approvalSec" hidden>
       <div class="sheet-sec-h">等你批准</div>
       <div id="approvalList"></div>
+    </div>
+    <div class="sheet-sec" id="taskSec" hidden>
+      <div class="sheet-sec-h">正在跑的团队</div>
+      <div id="taskList"></div>
     </div>
     <div class="sheet-body" id="sessionList"></div>
     <div class="sheet-foot">

@@ -37,6 +37,12 @@
   var approvalSec = document.getElementById('approvalSec');
   var approvalList = document.getElementById('approvalList');
   var approvals = [];
+  var taskSec = document.getElementById('taskSec');
+  var taskList = document.getElementById('taskList');
+  var tasks = [];
+  /* 插话：点「插话」先记下这是对哪条任务说的，输入框里的下一句走
+     /v1/tasks/<sig>/steer，而不是又开一轮新对话。 */
+  var steerTarget = null;
   var artifactSec = document.getElementById('artifactSec');
   var artifactList = document.getElementById('artifactList');
   var viewer = document.getElementById('viewer');
@@ -373,6 +379,7 @@
       if (currentSessionId) localStorage.setItem(DESK_SESS_KEY, JSON.stringify({ id: currentSessionId, title: currentSessionTitle }));
       else localStorage.removeItem(DESK_SESS_KEY);
     } catch(_){}
+    steerTarget = null;
     setBrandSub(currentSessionId ? (currentSessionTitle || '桌面会话') : hostLabel);
     input.placeholder = '指挥这台桌面…';
   }
@@ -382,6 +389,7 @@
     currentSessionId = '';
     currentSessionTitle = '';
     try { localStorage.removeItem(DESK_SESS_KEY); } catch(_){}
+    steerTarget = null;
     setBrandSub(currentRoomTitle ? ('群 · ' + currentRoomTitle) : '群');
     input.placeholder = currentRoomTitle ? ('对「' + currentRoomTitle + '」说一句…') : '给这个群说一句…';
   }
@@ -467,6 +475,132 @@
     viewerBody.scrollTop = 0;
   }
 
+
+  /* ── 正在跑的团队：手机上看得见，也能刹住 ───────────────────────────
+     服务端早就有一整套（GET /v1/tasks + POST /v1/tasks/<sig>/{steer,replan,cancel,swap}），
+     手机此前一条都没接：跑飞的团队只能在桌面上停。这里先接两条最要紧的：
+     看见「在跑什么」、以及「刹停 / 插话」。task_sig 里带 `|`，路径段一律
+     encodeURIComponent（寻址契约在 hosts/shared/task_view.js，不另抄正则）。 */
+  /* bucket 比 state 更接近「用户看到的阶段」：working/needs_you/answered/done。
+     state 是 Task 实体的状态词，两者都认，认不出来就原样显示（不编）。 */
+  function taskStateLabel(t){
+    var b = String((t && (t.bucket || t.state)) || '');
+    var map = {
+      working: '在跑', needs_you: '等你拍板', answered: '已回话', done: '已完成',
+      closed: '已收口', blocked: '卡住', pending: '排队', cancelled: '已停', failed: '失败'
+    };
+    return map[b] || b;
+  }
+  function paintTasks(){
+    var rows = tasks.filter(function(t){ return t && t.task_sig; });
+    /* 最要紧的排前面：在跑的、等你拍板的 */
+    rows.sort(function(a, b){
+      var w = function(x){ return x.can && x.can.cancel ? 0 : (x.needs_you ? 1 : 2); };
+      return w(a) - w(b);
+    });
+    taskSec.hidden = !rows.length;
+    taskList.innerHTML = '';
+    rows.slice(0, 3).forEach(function(t){
+      var row = el('div', 'trow');
+      var title = String(t.title || t.task || '(没有标题)').replace(/\s+/g, ' ').trim();
+      row.appendChild(el('div', 'trow-title', title.length > 46 ? title.slice(0, 46) + '…' : title));
+      var bits = [];
+      if (t.room_title) bits.push(t.room_title);
+      bits.push(t.needs_you ? '等你拍板' : taskStateLabel(t));
+      if (t.total) bits.push('已回 ' + (t.returned || 0) + '/' + t.total);
+      row.appendChild(el('div', 'trow-meta', bits.join(' · ')));
+      var act = el('div', 'arow-act');
+      if (t.can && t.can.steer){
+        var steer = el('button', '', '插话');
+        steer.addEventListener('click', function(){ beginSteer(t); });
+        act.appendChild(steer);
+      }
+      if (t.can && t.can.cancel){
+        var stop = el('button', 'danger', '刹停');
+        var armed = false;
+        stop.addEventListener('click', function(){
+          if (!armed){
+            armed = true;
+            stop.textContent = '确认停';
+            setTimeout(function(){ armed = false; stop.textContent = '刹停'; }, 4000);
+            return;
+          }
+          cancelTask(t, stop);
+        });
+        act.appendChild(stop);
+      }
+      if (act.children.length) row.appendChild(act);
+      taskList.appendChild(row);
+    });
+    if (rows.length > 3) taskList.appendChild(el('div', 'sheet-hint', '还有 ' + (rows.length - 3) + ' 条在桌面上。'));
+  }
+  async function refreshTasks(){
+    if (!paired()){ tasks = []; paintTasks(); return; }
+    var r;
+    try { r = await signedFetch('/v1/tasks'); }
+    catch(_){ return; }
+    if (r.status !== 200 || !r.body || r.body.ok !== true){
+      /* 这台桌面没挂任务面：不编「没有任务」 */
+      tasks = []; paintTasks(); return;
+    }
+    tasks = Array.isArray(r.body.tasks) ? r.body.tasks : [];
+    paintTasks();
+  }
+  async function cancelTask(t, btn){
+    if (!t || !t.task_sig || !btn) return;
+    btn.disabled = true;
+    var r;
+    try {
+      r = await signedFetch('/v1/tasks/' + encodeURIComponent(t.task_sig) + '/cancel', {
+        method: 'POST',
+        body: JSON.stringify({ room_id: t.room_id, reason: 'user_stop' })
+      });
+    } catch(e){
+      btn.disabled = false;
+      push('bot', '没停下：' + (e && e.message ? e.message : '请求失败'), { error: true, name: '连接' });
+      return;
+    }
+    if (r.status >= 400 || !r.body || r.body.ok !== true){
+      btn.disabled = false;
+      push('bot', '没停下：' + ((r.body && (r.body.error || r.body.error_description)) || ('HTTP ' + r.status)), { error: true, name: '连接' });
+      return;
+    }
+    push('bot', '已叫停「' + String(t.title || t.room_title || '这条任务').slice(0, 30) + '」：桌上写了 task_state/cancelled，正在跑的那批会停。', { name: 'BIT BOT' });
+    await refreshTasks();
+  }
+  function beginSteer(t){
+    if (!t || !t.task_sig) return;
+    steerTarget = { sig: t.task_sig, room_id: t.room_id, title: String(t.title || t.room_title || '这条任务') };
+    sheet.hidden = true;
+    input.placeholder = '插话到「' + steerTarget.title.slice(0, 18) + '」…';
+    try { input.focus(); } catch(_){}
+  }
+  async function sendSteer(cmd){
+    var target = steerTarget;
+    if (!target) return;
+    input.value = ''; autoGrow();
+    sending = true; sendBtn.disabled = true; render();
+    try {
+      var r = await signedFetch('/v1/tasks/' + encodeURIComponent(target.sig) + '/steer', {
+        method: 'POST',
+        body: JSON.stringify({ room_id: target.room_id, text: cmd })
+      });
+      if (r.status >= 400 || !r.body || r.body.ok !== true){
+        push('bot', '插话没进去：' + ((r.body && (r.body.error || r.body.error_description)) || ('HTTP ' + r.status)), { error: true, name: '连接' });
+        return;
+      }
+      push('user', cmd);
+      push('bot', '已插话给「' + target.title.slice(0, 24) + '」：' + (r.body.current_turn_sees ? '这一轮就看得见。' : '下一棒才看得见（这一轮已经在跑）。'), { name: 'BIT BOT' });
+      steerTarget = null;
+      if (currentRoomId) input.placeholder = '对「' + currentRoomTitle + '」说一句…';
+      else input.placeholder = '指挥这台桌面…';
+    } catch(e){
+      push('bot', '网络断了：' + (e && e.message ? e.message : '请求失败'), { error: true, name: '连接' });
+    } finally {
+      sending = false; sendBtn.disabled = false; render();
+    }
+  }
+
   /* ── 待批准：手机回合是 limited 信任，出网/改状态会挂进桌面审批队列 ──
      这一条不是「装饰性通知」：不批，那一轮就停在那儿。所以手机至少要说清
      「有几条、是什么、批还是拒」，别让用户看着输入框转圈猜。 */
@@ -547,6 +681,7 @@
     sheetHint.textContent = '读取中…';
     refreshApprovals();
     refreshArtifacts();
+    refreshTasks();
     if (!paired()){
       sheetHint.textContent = '用口令连接时读不到桌面会话；配对之后才能接着桌面的对话。';
       return;
@@ -758,6 +893,7 @@
     var cmd = normalize(text);
     if (!cmd || sending) return;
     if (deviceOnly) return;
+    if (steerTarget){ await sendSteer(cmd); return; }
     if (currentRoomId){ await sendRoom(cmd, opts); return; }
     if (!paired() && !token){ gate.hidden = false; return; }
     if (opts.retry){
@@ -934,11 +1070,15 @@
     }
     render();
     await checkHealth();
-    if (paired()){ refreshApprovals(); refreshArtifacts(); }
+    if (paired()){ refreshApprovals(); refreshArtifacts(); refreshTasks(); }
     if (desk && desk.id && paired()){
       openSession(desk.id, desk.title).catch(function(){});
     }
   })();
   setInterval(checkHealth, 20000);
-  setInterval(function(){ if (document.visibilityState === 'visible') refreshApprovals(); }, 20000);
+  setInterval(function(){
+    if (document.visibilityState !== 'visible') return;
+    refreshApprovals();
+    refreshTasks();
+  }, 20000);
 })();

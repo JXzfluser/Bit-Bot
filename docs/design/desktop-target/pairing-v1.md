@@ -264,3 +264,30 @@ JVM 单测合计 66 用例 0 失败；内核回归 `moon test ./cmd/desktop_turn
   收到的 room/task/message_id 与手机发的一致）、P16b（404 / 400 / 401 三条拒绝口径）。
 - 真机只验到「打开群 + 输入解禁 + 顶栏与占位符是群名」；没在真机上真的触发一次群编排
   （会起一轮多 bot 团队、花预算），这一步留给用户自己按。
+
+## 手机上看得见、也刹得住正在跑的团队（P2 可达性第二步）
+
+- 服务端早就有一整套指挥面：`GET /v1/tasks`（与桌面同一份 `task_view.aggregate`）
+  和 `POST /v1/tasks/<task_sig>/{steer,replan,cancel,swap}`（调桌面同一个
+  `surface.{steer,replan,cancel,reassign}RoomTask`）。手机一条都没接 ——
+  团队跑飞了只能在桌面上停，这是第二工作面最贵的一个缺口。
+- 手机抽屉新增「正在跑的团队」：最多 3 条，按「可刹停 → 等你拍板 → 其它」排；
+  每条给标题、群名、阶段（在跑 / 等你拍板 / 已回话 / 已收口…，认不出来就原样显示）、
+  `已回 N/M`。阶段优先看 `bucket`，`state` 兜底，不编词。
+- 两个动作：
+  - **刹停**：两段式（先变「确认停」，4 秒内再点才真停），走
+    `POST /v1/tasks/<sig>/cancel`（`task_sig` 里带 `|`，路径段一律
+    `encodeURIComponent`，契约在 `hosts/shared/task_view.js`，不另抄正则）。
+  - **插话**：点「插话」收起抽屉，输入框变「插话到「<任务>」…」，下一句走
+    `/v1/tasks/<sig>/steer`；按服务端回的 `current_turn_sees` 如实说
+    「这一轮就看得见」还是「下一棒才看得见」。
+- 顺手修掉一个真 bug：抽屉以前只有 `.sheet-body` 自己滚，产物/待批准/任务
+  三段被 `max-height` 裁在卡片外（任务段根本滚不到）。改成整张卡滚，
+  标题与底部条 sticky；`.sheet-body` 不再自己滚。
+- 门禁：`prove_mobile_console` M23（客户端确实接 `/v1/tasks`、cancel、steer、
+  两段式按钮、`taskSec`/`taskList`）；`prove_mobile_console_pairing` P17（签名读清单、
+  `can.cancel`/`can.steer`）、P18（刹停 + 插话，参数按桌面函数形状原样转交）、
+  P18b（缺 `room_id` 400 / 没签名 401）。21/21 与 22/22。
+- 真机公网验过：`/m` 打开抽屉 → 「正在跑的团队」列出 3 条真实任务
+  （公众号内容工厂 · 等你拍板）+「还有 81 条」。**没有**在真机上真的点刹停/插话
+  （会停掉真实批次 / 插进真实一轮），留给用户自己按。

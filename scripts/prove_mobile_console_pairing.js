@@ -98,6 +98,8 @@ function browserKey() {
     { id: "ap-1", kind: "network", command: "curl https://example.com", requested_at: new Date().toISOString(), status: "pending" },
   ];
   const roomCalls = [];
+  const taskCalls = [];
+  const transcriptRows = [];
   const surfaceStub = {
     pendingApprovals: () => approvalQueue.filter((a) => a.status === "pending"),
     approvalDecide: (id, decision) => {
@@ -112,6 +114,34 @@ function browserKey() {
       roomCalls.push(payload);
       return Promise.resolve({ ok: true });
     },
+    /* 任务面：手机此前一条都没接。这里钉「列得出、刹得住、插得进」，
+       并且参数按桌面那四个函数的形状原样转交。 */
+    roomsStoreStatus: () => ({
+      ok: true,
+      rooms: {
+        rooms: [{
+          id: "room-test", title: "内容组", members: ["bot-1"],
+          transcript: [
+            { kind: "bot_reply", room_id: "room-test", task_sig: "room-test|m1", name: "公众号情报", bot_id: "bot-1", ok: true, text: "已出选题", at: "2026-12-05T10:01:00.000Z" },
+          ],
+        }],
+      },
+    }),
+    listTasks: () => ([
+      {
+        id: "room-test|m1", task_sig: "room-test|m1", room_id: "room-test", task_title: "写一篇实测稿",
+        state: "working", updated_at: "2026-12-05T10:00:00.000Z",
+      },
+    ]),
+    steerRoomTask: (sig, roomId, text) => {
+      taskCalls.push({ action: "steer", sig, roomId, text });
+      return { ok: true, scope: "next_turn", current_turn_sees: false };
+    },
+    cancelRoomTask: (sig, reason) => {
+      taskCalls.push({ action: "cancel", sig, reason });
+      return { ok: true, cancelled: 1 };
+    },
+    appendRoomTranscript: (roomId, row) => { transcriptRows.push({ roomId, row }); return { ok: true }; },
   };
   /* 产物：手机按 artifact_id 读成稿正文（不传路径）。 */
   fs.mkdirSync(path.join(TMP, "data", "artifacts", "room-test"), { recursive: true });
@@ -343,6 +373,25 @@ function browserKey() {
       "before=" + n0 + " after=" + n1 + " " + JSON.stringify(deskSessions.list().sessions.map((x) => x.id)),
     );
 
+    const signedPost = async (pathname, payload) => {
+      const ts = String(Date.now());
+      const nonce = "web-room-" + crypto.randomBytes(6).toString("hex");
+      const sig = deviceKeys.signTurn(
+        browser.privateKey.export({ type: "pkcs8", format: "pem" }).toString(),
+        devId,
+        ts,
+        nonce,
+        payload,
+      );
+      return request(port, "POST", pathname, payload, {
+        "Content-Type": "application/json",
+        "x-bitbot-device": devId,
+        "x-bitbot-timestamp": ts,
+        "x-bitbot-nonce": nonce,
+        "x-bitbot-signature": sig,
+      });
+    };
+
     // ---- P14 手机上能看到产物清单 -------------------------------------
     const arts = await getSigned("/v1/artifacts");
     check(
@@ -363,6 +412,42 @@ function browserKey() {
         badId.status === 400 && badId.body.error === "bad_artifact_id" &&
         missing.status === 404 && missing.body.error === "artifact_not_found",
       JSON.stringify({ one: one.status, bad: badId.body, missing: missing.body }).slice(0, 260),
+    );
+
+
+    // ---- P17 手机上看得见正在跑的团队 ---------------------------------
+    const tl = await getSigned("/v1/tasks");
+    const item = ((tl.body && tl.body.tasks) || [])[0] || {};
+    check(
+      "P17 签名能读任务清单（含可刹停/可插话标记）",
+      tl.status === 200 && tl.body.ok === true && tl.body.count === 1 &&
+        item.task_sig === "room-test|m1" && item.room_title === "内容组" &&
+        item.can && item.can.cancel === true && item.can.steer === true,
+      JSON.stringify(tl.body).slice(0, 260),
+    );
+
+    // ---- P18 手机能刹停 / 插话（参数按桌面函数形状转交） --------------
+    const sigSeg = encodeURIComponent("room-test|m1");
+    const cancelled = await signedPost("/v1/tasks/" + sigSeg + "/cancel", JSON.stringify({ room_id: "room-test", reason: "user_stop" }));
+    const steerBody = JSON.stringify({ room_id: "room-test", text: "换成第二个选题" });
+    const steered = await signedPost("/v1/tasks/" + sigSeg + "/steer", steerBody);
+    check(
+      "P18 手机能刹停并插话（原样交给桌面函数）",
+      cancelled.status === 200 && cancelled.body.ok === true && cancelled.body.cancelled === 1 &&
+        taskCalls[0] && taskCalls[0].action === "cancel" && taskCalls[0].sig === "room-test|m1" &&
+        steered.status === 200 && steered.body.ok === true && steered.body.current_turn_sees === false &&
+        taskCalls[1] && taskCalls[1].action === "steer" && taskCalls[1].text === "换成第二个选题",
+      JSON.stringify({ c: cancelled.body, s: steered.body, calls: taskCalls }).slice(0, 300),
+    );
+
+    // ---- P18b 刹停/插话的拒绝口径（缺群号 400、没签名 401） -----------
+    const noRoomId = await signedPost("/v1/tasks/" + sigSeg + "/cancel", JSON.stringify({}));
+    const unsignedTask = await request(port, "POST", "/v1/tasks/" + sigSeg + "/cancel", JSON.stringify({ room_id: "room-test" }), { "Content-Type": "application/json" });
+    check(
+      "P18b 任务指令的拒绝口径（缺 room_id 400 / 没签名 401）",
+      noRoomId.status === 400 && noRoomId.body.error === "room_id_required" &&
+        unsignedTask.status === 401,
+      JSON.stringify({ noRoom: [noRoomId.status, noRoomId.body.error], unsigned: unsignedTask.status }).slice(0, 200),
     );
 
     // ---- P12 手机能看见「谁在等批准」 ---------------------------------
@@ -429,24 +514,6 @@ function browserKey() {
     );
 
     // ---- P16b 群不存在 / 没正文 / 没签名：都要拒 ----------------------
-    const signedPost = async (pathname, payload) => {
-      const ts = String(Date.now());
-      const nonce = "web-room-" + crypto.randomBytes(6).toString("hex");
-      const sig = deviceKeys.signTurn(
-        browser.privateKey.export({ type: "pkcs8", format: "pem" }).toString(),
-        devId,
-        ts,
-        nonce,
-        payload,
-      );
-      return request(port, "POST", pathname, payload, {
-        "Content-Type": "application/json",
-        "x-bitbot-device": devId,
-        "x-bitbot-timestamp": ts,
-        "x-bitbot-nonce": nonce,
-        "x-bitbot-signature": sig,
-      });
-    };
     const noRoom = await signedPost("/v1/room/send", JSON.stringify({ room_id: "room-nope", text: "喂" }));
     const noText = await signedPost("/v1/room/send", JSON.stringify({ room_id: "room-test", text: "  " }));
     const unsigned = await request(port, "POST", "/v1/room/send", roomBody, { "Content-Type": "application/json" });

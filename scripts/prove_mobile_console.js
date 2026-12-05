@@ -89,7 +89,7 @@ check("M9 Bot 正文按 Markdown 渲染（走共享渲染器）",
 
 let tidyKeepsCode = false;
 try {
-  const src = client.slice(client.indexOf("function normalize"), client.indexOf("async function send"));
+  const src = client.slice(client.indexOf("function normalize"), client.indexOf("async function send(text, opts)"));
   const tidy = new Function(src + "; return tidy;")();
   tidyKeepsCode = tidy("先跑：\n\n```bash\nls\n```\n\n贴回来。").indexOf("```bash") >= 0;
 } catch (e) { tidyKeepsCode = false; }
@@ -171,6 +171,18 @@ check("M21 手机能在群里接着说（走 /v1/room/send，回话回读转录�
   /pollRoom\(/.test(client) &&
   /rememberRoom\(/.test(client) &&
   !/这里先只看转录/.test(client));
+
+/* M23 任务面：服务端早就有 /v1/tasks 与四条指令路由，手机一条都没接 ——
+   跑飞的团队只能在桌面上停。现在抽屉里能看见「正在跑的团队」，
+   并且真的能刹停 / 插话（路径段 encodeURIComponent）。 */
+check("M23 手机能看见并刹停/插话正在跑的任务",
+  /\/v1\/tasks'/.test(client) &&
+  /\/cancel'/.test(client) &&
+  /\/steer'/.test(client) &&
+  /encodeURIComponent\(t\.task_sig\)/.test(client) &&
+  /id="taskSec"/.test(html) &&
+  /id="taskList"/.test(html) &&
+  /开始|正在跑的团队/.test(html));
 
 console.log("prove_mobile_console: PASS=" + pass + " FAIL=" + fail);
 process.exit(fail ? 1 : 0);
