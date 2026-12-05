@@ -50,6 +50,19 @@ function loadPlaywright() {
 
 /* ── 找 Chromium 可执行文件 ─────────────────────────────────────────────── */
 function findChromium(pw) {
+  /* 系统里已经装着 Chrome / Chromium 的开发机（macOS 上尤其常见）不该因为
+     「playwright 没下自己的浏览器」就把这条渲染门跳过 —— SKIP ≠ PASS，
+     跳过等于这条门永远不咬人。与 prove_app_rail 同一口径：
+     BITBOT_CHROME_BIN → 系统安装路径 → playwright 自带。 */
+  const sys = [
+    process.env.BITBOT_CHROME_BIN,
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    "/Applications/Chromium.app/Contents/MacOS/Chromium",
+    "/usr/bin/google-chrome",
+    "/usr/bin/chromium",
+    "/usr/bin/chromium-browser",
+  ];
+  for (const e of sys) if (e && fs.existsSync(e)) return e;
   const envs = [process.env.BITBOT_CHROMIUM, process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE];
   for (const e of envs) if (e && fs.existsSync(e)) return e;
   if (pw) {

@@ -199,9 +199,14 @@
     set.id = "v16-rail-settings";
     set.className = "app-rail-item";
     set.dataset.appDomain = "settings";
+    /* 这颗齿轮是 JS 造出来的：写死中文的话，切英文后它一直是「设置」
+       （i18n 渲染门 IR-01 就是在它身上抓到残留汉字的）。挂上 sweep 认的
+       data-i18n / -title / -aria，词条在 index.html 的三语字典里。 */
     set.title = "设置";
+    set.setAttribute("data-i18n-title", "settings");
     set.setAttribute("aria-label", "设置");
-    set.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1A1.7 1.7 0 0 0 9 19.4a1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>设置</span>';
+    set.setAttribute("data-i18n-aria", "settings");
+    set.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1A1.7 1.7 0 0 0 9 19.4a1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span data-i18n="settings">设置</span>';
     set.addEventListener("click", () => {
       const real = document.querySelector('#rail-more-popup .app-rail-item[data-app-domain="settings"]');
       if (real) real.click();
@@ -222,9 +227,17 @@
     accountBar.setAttribute("aria-hidden", "true");
   }
   const accountLabel = $("account-name-label");
-  if (accountLabel) accountLabel.textContent = "我";
+  if (accountLabel) {
+    /* 这一行在 labelFor 定义之前就跑（TDZ：Cannot access 'labelFor'），所以
+       初值写死中文，语言交给 sweep —— 挂上 data-i18n 后 en 加载/切换时会被改成 You/Me。 */
+    accountLabel.textContent = "我";
+    accountLabel.setAttribute("data-i18n", "roomMe");
+  }
   const accountCircle = $("account-avatar-circle");
-  if (accountCircle) accountCircle.textContent = "我";
+  if (accountCircle) {
+    accountCircle.textContent = "我";
+    accountCircle.setAttribute("data-i18n", "roomMe");
+  }
 
   // The real rail title is the room name; the mockup's context header is the
   // section name and the room is already in the top bar. Keep the title from
@@ -414,8 +427,8 @@
       <button type="button" data-filter="rooms-recent" data-i18n="v16FilterRecent">最近</button>
       <button type="button" data-filter="rooms-all" data-i18n="v16FilterAll">全部</button>
     </div>
-    <button type="button" class="v16-manage" id="v16-manage" title="管理 Bot" aria-label="管理 Bot">···</button>
-    <button type="button" class="v16-room-new" id="v16-room-new" hidden title="新建群组" aria-label="新建群组">+</button>`;
+    <button type="button" class="v16-manage" id="v16-manage" title="管理 Bot" aria-label="管理 Bot" data-i18n-title="v16ManageBots" data-i18n-aria="v16ManageBots">···</button>
+    <button type="button" class="v16-room-new" id="v16-room-new" hidden title="新建群组" aria-label="新建群组" data-i18n-title="v16NewRoom" data-i18n-aria="v16NewRoom">+</button>`;
   /* 参考壳用「群聊协作 / 专职 Bot」两个分组标题取代了 Bot/群组 分段，
      所以 tabs 与筛选条不再占位；节点仍保留，事件照旧绑定。 */
   if (agents && tabs.isConnected) tabs.insertAdjacentElement("afterend", filters);
