@@ -1842,6 +1842,26 @@ document.addEventListener("click", (event) => {
     ? event.target.closest("#room-list .sess-row, #bot-list .sess-row")
     : null;
   if (!row || !document.body.classList.contains("cmd-view")) return;
+  /* 群行不算「要离开」：指挥台本来就是按群切换的，点一个群应该换作用域、
+     继续留在指挥台看这个团队的概况。以前这里无条件 close()，把
+     index.html 里 pickScope 那条判断整个抵消掉 —— 于是「换群」变成了
+     「被扔回群聊」，这就是用户说的那条逻辑不对。 */
+  if (row.closest("#room-list")) return;
+  /* Bot 行同理但更细：单聊没有「团队」，切过去只会得到一张空面板，所以
+     不切作用域、也不跳走 —— 在右栏「团队成员」里把这个 Bot 点出来。
+     事件在这里截住，行自己的 openRoomChat 就不会再跑。 */
+  const botRow = row.closest("#bot-list");
+  if (botRow) {
+    const bid = botRow.dataset.agentId || "";
+    const ok = window.__bitbotCommand && typeof window.__bitbotCommand.focusMember === "function"
+      ? window.__bitbotCommand.focusMember(bid)
+      : false;
+    /* 必须 stopImmediatePropagation：document 上还有一条同阶段的兜底监听，
+       stopPropagation 拦不住它 —— 它会把面板关掉，「点 Bot 不跳走」就白做。 */
+    event.stopImmediatePropagation();
+    event.preventDefault();
+    if (!ok) return;
+  }
   try {
     if (window.__bitbotCommand && typeof window.__bitbotCommand.close === "function") {
       window.__bitbotCommand.close();
@@ -1931,6 +1951,10 @@ document.addEventListener("click", function (ev) {
   document.addEventListener("click", function (ev) {
     var row = ev.target && ev.target.closest ? ev.target.closest("#agents .sess-row") : null;
     if (!row) return;
+    /* 群行在指挥台里是**换作用域**，不是离开：这条兜底会把上面
+       pickScope 的结果连同面板一起收掉，用户点一个群就被扔回群聊。
+       ⇒ 群行不管，交给行自己的 pickScope。 */
+    if (row.closest("#room-list")) return;
     /* 行自己的导航先跑，再补高亮；指挥台若还挂着也一并收掉。 */
     setTimeout(function () {
       mark("chat");

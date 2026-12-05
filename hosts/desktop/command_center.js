@@ -794,10 +794,30 @@
           '<span class="cmd-ov-label">' + cmdEsc(label) + '</span>' +
           '<strong class="cmd-ov-value">' + n + '</strong></button>';
       }
+      /* 团队是谁：一排重叠头像比「6 位成员」四个字更快认人。
+         取前 8 个，多的折成「+N」；颜色沿用侧栏同一套 avatarColorFor。 */
+      var avaHtml = "";
+      try {
+        var mems = CMD_STATE.members || [];
+        if (mems.length) {
+          avaHtml = '<div class="cmd-ov-avatars" aria-hidden="true">';
+          for (var ai = 0; ai < Math.min(mems.length, 8); ai++) {
+            var nm = String((mems[ai] && (mems[ai].label || mems[ai].name)) || "?");
+            var col = "";
+            try {
+              if (typeof window.avatarColorFor === "function") col = window.avatarColorFor(mems[ai].id || nm);
+            } catch (_) { col = ""; }
+            avaHtml += '<span class="cmd-ov-av"' + (col ? ' style="background:' + cmdEsc(col) + '"' : "") +
+              ' title="' + cmdEsc(nm) + '">' + cmdEsc(nm.slice(0, 1)) + "</span>";
+          }
+          if (mems.length > 8) avaHtml += '<span class="cmd-ov-av cmd-ov-av-more">+' + (mems.length - 8) + "</span>";
+          avaHtml += "</div>";
+        }
+      } catch (_) { avaHtml = ""; }
       var html = '<div class="cmd-ov-head">' +
         '<div class="cmd-ov-id"><div class="cmd-ov-kicker">' + cmdEsc(kicker) + '</div>' +
         '<div class="cmd-ov-title">' + cmdEsc(title) + '</div>' +
-        '<div class="cmd-ov-sub">' + cmdEsc(summary) + '</div></div>' +
+        '<div class="cmd-ov-sub">' + cmdEsc(summary) + '</div>' + avaHtml + '</div>' +
         '<div class="cmd-ov-actions">' +
         '<button type="button" class="cmd-ov-icon" data-cmd-refresh aria-label="' + cmdEsc(cmdT("cmdRefresh")) + '" title="' + cmdEsc(cmdT("cmdRefresh")) + '">↻</button>' +
         (sc.kind === "room" ? '<button type="button" class="cmd-ov-ghost" data-cmd-open-room-info data-i18n="roomInfo">' + cmdEsc(cmdT("roomInfo")) + '</button>' : '') +
@@ -1936,6 +1956,28 @@
       aggregate: aggregateCommandTasks,
       open: cmdOpen, close: cmdClose, refresh: cmdRefresh,
       pickScope: cmdPickScope,
+      /* 指挥台里点左侧某个 Bot：它不该把你带去单聊（单聊没有团队，
+         面板会空），应该在「团队成员」里把它点出来。
+         不在本团队就如实说「不在本团队」，不假装成功。 */
+      focusMember: function (botId) {
+        var id = String(botId || "").trim();
+        if (!id) return false;
+        var el = document.querySelector('#cmd-members-list .cmd-member[data-cmd-member="' + id.replace(/"/g, "") + '"]');
+        if (el) {
+          try { el.scrollIntoView({ block: "nearest" }); } catch (_) {}
+          el.classList.add("is-focus");
+          setTimeout(function () { el.classList.remove("is-focus"); }, 1400);
+          return true;
+        }
+        var cnt = document.getElementById("cmd-members-count");
+        if (cnt) {
+          var old = cnt.textContent;
+          cnt.textContent = "不在本团队";
+          cnt.classList.add("is-warn");
+          setTimeout(function () { cnt.textContent = old; cnt.classList.remove("is-warn"); }, 1600);
+        }
+        return false;
+      },
       syncScopeMarker: cmdMarkScopeMarker,
       /* 【批次 12】指挥台绑定**当前会话** ⇒ 它需要一个「切到这个群」的入口。
          面板里的跨群提醒条会调它；门禁也靠它模拟「用户切了群」。

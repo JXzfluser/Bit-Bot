@@ -2786,3 +2786,70 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).cmd-view .cmd-card-
   margin-left: auto;
   padding-left: 8px;
 }
+
+/* 指挥台 · 点左侧 Bot 时的落点：在「团队成员」里把它亮一下，不跳去单聊 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).cmd-view .cmd-member.is-focus {
+  background: var(--ref-hover) !important;
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).cmd-view .cmd-sec-count.is-warn {
+  color: var(--danger) !important;
+  font-size: 12px !important;
+}
+/* 成员多了会把整页拉得很长：卡内滚动，别让「任务」被推下去看不见 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).cmd-view #cmd-members-list {
+  max-height: 380px;
+  overflow: auto;
+  padding-right: 2px;
+}
+
+/* 概览卡里的团队成员头像条：一眼看出这支队伍有谁 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).cmd-view #cmd-overview .cmd-ov-avatars {
+  display: flex;
+  align-items: center;
+  margin-top: 10px;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).cmd-view #cmd-overview .cmd-ov-av {
+  width: 24px;
+  height: 24px;
+  margin-right: -6px;
+  border-radius: 50%;
+  border: 2px solid var(--surface);
+  background: var(--ref-hover);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 20px;
+  text-align: center;
+  overflow: hidden;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).cmd-view #cmd-overview .cmd-ov-av-more {
+  background: var(--surface);
+  color: var(--ref-ink-2);
+  font-size: 10px;
+}
+
+/* 右栏顺序：先人（谁在这个团队），再自动化（这个团队被排了什么），最后刚答过。
+   「了解团队」的第一问是「这支队伍有谁」，不是「有几条定时任务」。 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).cmd-view #command-panel #cmd-members { order: -2; }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).cmd-view #command-panel #cmd-duty { order: -1; }
+
+/* 「管理当前团队定时任务」是次要动作，不该长成一颗全宽主按钮 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).cmd-view #command-panel .cmd-duty-config-go {
+  height: 30px !important;
+  min-height: 30px !important;
+  margin-top: 10px !important;
+  border: 0 !important;
+  background: transparent !important;
+  color: var(--ref-ink-2) !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  justify-content: flex-start !important;
+  padding: 0 !important;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).cmd-view #command-panel .cmd-duty-config-go:hover {
+  color: var(--ref-ink) !important;
+}
