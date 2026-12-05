@@ -446,9 +446,12 @@
         cmdEsc(cmdBucketLabel(t.bucket)) + "</span>" +
         /* 「打开群」放在标题行右端：跟状态徽标并排 ⇒ 不占额外行高，
            也不会把 meta 行挤到换行（meta 行本来要放群 · 成员 · 时间）。 */
-        '<button type="button" class="bb-btn bb-btn-sm cmd-card-open' + (t.bucket === "needs_you" ? " cmd-card-answer" : "") +
-          '" data-cmd-open-room="' + cmdEsc(t.room_id) + '" data-i18n="' + (t.bucket === "needs_you" ? "cmdAnswerRoom" : "cmdOpenRoom") + '">' +
-          cmdEsc(cmdT(t.bucket === "needs_you" ? "cmdAnswerRoom" : "cmdOpenRoom")) + "</button>" +
+        /* 等待卡已经有「回答并继续」这条主路径 ⇒ 不再并排一个「去回答」：
+           同一张卡两个入口，用户还得先猜哪个是「答」。 */
+        (t.bucket === "needs_you"
+          ? ""
+          : '<button type="button" class="bb-btn bb-btn-sm cmd-card-open" data-cmd-open-room="' + cmdEsc(t.room_id) +
+            '" data-i18n="cmdOpenRoom">' + cmdEsc(cmdT("cmdOpenRoom")) + "</button>") +
         "</div>" +
         '<div class="cmd-card-meta">' +
         '<span class="cmd-card-room">' + cmdEsc(t.room_title || t.room_id) + "</span>" +
@@ -471,7 +474,20 @@
         //   · 而输入框只被插话/改向用(它取的是 [data-cmd-steer]/[data-cmd-replan] 上的 sig),
         //     所以没有 sig 时,连输入框一起不渲染 —— 留一个填了也发不出去的口子更糟。
         // ⇒ 桌面与服务端从此是同一把尺,不再出现「按钮在、点了必失败」。
-        (t.task_sig
+        (t.task_sig && t.bucket === "needs_you"
+          ? /* 「等你拍板」的卡：输入框右边给**一个写明白的按钮**。
+               以前只有两个图标（插话 / 改向）⇒ 用户不知道「答一句」该按哪个，
+               答完数字也不动（R-12 状态没写回）⇒ 看起来像这一步没意义。
+               ⇒ 一张等待卡只留一条主路径：写答复 → 回答并继续（立刻重跑同一件事）。 */
+            '<div class="cmd-command cmd-command-answer">' +
+              '<input class="cmd-input" type="text" data-i18n-placeholder="cmdAnswerPlaceholder" placeholder="' +
+                cmdEsc(cmdT("cmdAnswerPlaceholder")) + '">' +
+              '<button type="button" class="bb-btn bb-btn-sm bb-btn-primary cmd-answer-btn" data-cmd-replan="' + cmdEsc(t.task_sig) +
+                '" data-cmd-room="' + cmdEsc(t.room_id) + '" data-i18n="cmdAnswerSend">' + cmdEsc(cmdT("cmdAnswerSend")) + "</button>" +
+              '<span class="cmd-note" data-i18n="cmdAnswerHint">' + cmdEsc(cmdT("cmdAnswerHint")) + "</span>" +
+            "</div>"
+          : "") +
+        (t.task_sig && t.bucket !== "needs_you"
           ? '<div class="cmd-command">' +
               '<input class="cmd-input" type="text" data-i18n-placeholder="cmdCmdPlaceholder" placeholder="' +
                 cmdEsc(cmdT("cmdCmdPlaceholder")) + '">' +
@@ -1827,7 +1843,10 @@
             if (typeof apiS !== "function") return;
             apiS({ task_sig: sig, room_id: roomId2, text: val }).then(function (r) {
               CMD_STATE.note = r && r.ok ? cmdT("cmdSteered") : cmdT("cmdCmdFailed") + ":" + String((r && r.error) || "unknown");
-              cmdRender();
+              /* 答完 Task 的状态变了（waiting → running）⇒ 必须**重读**再画。
+                 只 cmdRender 会拿旧快照：卡片还挂在「要你拍板」里，
+                 用户会以为刚那一下没生效（实拍确认过）。 */
+              if (r && r.ok) cmdRefresh(); else cmdRender();
             }).catch(function (e) {
               CMD_STATE.note = cmdT("cmdCmdFailed") + ":" + String((e && e.message) || e);
               cmdRender();
@@ -1838,7 +1857,8 @@
           if (typeof apiR !== "function") return;
           apiR({ task_sig: sig, room_id: roomId2, task: val }).then(function (r) {
             CMD_STATE.note = r && r.ok ? cmdT("cmdReplanned") : cmdT("cmdCmdFailed") + ":" + String((r && r.error) || "unknown");
-            cmdRender();
+            /* 同上：重跑已经让 Task 离开 waiting，界面要跟着重读。 */
+            if (r && r.ok) cmdRefresh(); else cmdRender();
           }).catch(function (e) {
             CMD_STATE.note = cmdT("cmdCmdFailed") + ":" + String((e && e.message) || e);
             cmdRender();

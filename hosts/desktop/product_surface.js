@@ -3130,8 +3130,21 @@ function createProductSurface(repoRoot, opts = {}) {
     if (entry.kind === "task_state") {
       if (entry.state === "cancelled") {
         upsertTask({ id: sig, room_id: roomId, state: "cancelled", reason: String(entry.reason || ""), closed_at: nowIso() });
-      } else if (entry.state === "replanned") {
-        upsertTask({ id: sig, room_id: roomId, task: String(entry.task || "") });
+      } else if (entry.state === "replanned" || entry.state === "steered") {
+        /* 【R-12】答完必须**离开 waiting**。
+           以前这里只改 task 文本，state 仍是 waiting、question/waiting_since 原样留着
+           ⇒ 用户答了、任务也重跑了，侧栏和指挥台的「待拍板」数字却一动不动，
+           看起来像「答了没用」（实测：/tmp/probe_loop.js 答完后 state 仍 waiting）。
+           ⇒ 写 running（task_view 的四桶里 = working），并清掉那一问，
+             把答复留档（answered_at / answer）—— 审计要能回答「当时回了什么」。 */
+        upsertTask({
+          id: sig, room_id: roomId, task: String(entry.task || ""),
+          state: "running",
+          question: "",
+          waiting_since: "",
+          answered_at: String(entry.at || nowIso()),
+          answer: String(entry.answer || entry.text || entry.task || ""),
+        });
       }
     }
   }
@@ -3553,6 +3566,9 @@ function createProductSurface(repoRoot, opts = {}) {
     appendRoomTranscript(room, {
       kind: "task_state", room_id: room, task_sig: key,
       state: "replanned", task: t, prev_message_id: prevMessageId,
+      /* 答复原文单独存一份：重跑时 task 文本会被当成新目标，
+         但「用户当时到底回了什么」要能审计（answered_at/answer 落在 Task 上）。 */
+      answer: t,
       at: new Date().toISOString(),
     });
     return { ok: true, task: t, message_id: prevMessageId };

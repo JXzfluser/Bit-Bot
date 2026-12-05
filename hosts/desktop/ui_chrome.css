@@ -4307,6 +4307,24 @@ body.grok-ui .cn-hint {
   color: var(--muted);
 }
 .cmd-command .bb-btn:hover { background: var(--fill); color: var(--ink); }
+/* 等待卡的答复行：输入 + 一个明说动作的按钮 + 一句边界说明。
+   按钮是主色，因为这一屏用户只有一件事要做 —— 回它。 */
+.cmd-command-answer { flex-wrap: wrap; }
+.cmd-command-answer .cmd-input { flex: 1 1 220px; min-width: 0; }
+/* .cmd-command 里所有按钮都被压成图标的透明样式；答复按钮必须**看得出是个按钮**，
+   否则「回答并继续」看起来像输入框里的一句提示（实拍就是这样）。 */
+.cmd-command-answer .cmd-answer-btn,
+.cmd-command-answer .cmd-answer-btn:hover {
+  /* `.cmd-command .bb-btn` 把按钮定成 26×26 的圆（那是图标按钮）；
+     文字按钮必须把这三个量放开，否则字被圆裁掉（实拍只剩半个「答并继」）。 */
+  width: auto; height: auto; min-width: 0; flex: 0 0 auto; white-space: nowrap;
+  background: var(--accent); color: #fff; border: 0;
+  padding: 7px 14px; border-radius: var(--radius-md);
+  font-weight: 500; cursor: pointer;
+  box-shadow: 0 1px 2px rgba(0,0,0,.12);
+}
+.cmd-command-answer .cmd-answer-btn:hover { filter: brightness(1.06); }
+.cmd-command-answer .cmd-note { flex: 1 0 100%; margin-top: 4px; }
 /* 提示文字不再占一行 ⇒ 默认收起，鼠标停在指挥行上才出现。 */
 .cmd-steer-hint {
   flex: 0 0 100%;

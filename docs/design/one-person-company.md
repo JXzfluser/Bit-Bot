@@ -168,6 +168,17 @@
 
 ---
 
+### 已经落地的第一刀（2026-12-05，R1 的一半）
+
+| 做了什么 | 位置 | 判据 |
+|---|---|---|
+| 答复写回状态：`replanned` / `steered` ⇒ Task 写 `running`、清 `question`/`waiting_since`、留 `answered_at`/`answer` | `product_surface.js` 的 `syncTaskFromTranscript` | `scripts/prove_decision_loop.js` 9/9（负向对照 `--inject-stuck` 真的会红） |
+| 等待卡只留一条主路径：写答复 → **回答并继续**（主色按钮），删掉同一张卡上的「去回答」 | `command_center.js` + `ui_chrome.css` | 实拍：答完 `需要你拍板 1 → 0`、`在跑 0 → 1`，卡片消失 |
+| 答完**重读**再画（以前只 `cmdRender`，拿旧快照，卡还挂在那儿） | `command_center.js` | 同上（不重读会看到「点了没反应」） |
+
+> 修复前的实证：`/tmp/probe_loop.js` —— 答完 `state` 仍 `waiting`、`question` 原样留着。
+> 这解释了「答了数字不动」：数字不是没算，是**根本没地方变**。
+
 ## 6. 门禁清单（每期都要跑）
 
 | 脚本 | 现状 | 归属 |

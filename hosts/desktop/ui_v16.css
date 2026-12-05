@@ -631,6 +631,10 @@ body.grok-ui.cmd-view #command-panel .cmd-card-title { font-size: 14px; }
 body.grok-ui.cmd-view #command-panel .cmd-card-meta { margin-top: 2px; }
 body.grok-ui.cmd-view #command-panel .cmd-steps,
 body.grok-ui.cmd-view #command-panel .cmd-command { display: none !important; }
+/* 例外：**等你拍板**那张卡的答复行。指挥台默认只放一张等待卡，
+   这一行就是它的主路径 —— 藏起来只剩「去回答」，等于把用户又赶回群聊。
+   （其余卡片/其余桶照旧不显示输入行：指挥台是"看"，不是第二个聊天框。） */
+body.grok-ui.cmd-view #command-panel .cmd-command-answer { display: flex !important; }
 body.grok-ui.cmd-view #command-panel .cmd-line {
   margin-top: 6px;
   color: var(--ink);
