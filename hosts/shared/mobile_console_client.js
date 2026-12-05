@@ -162,6 +162,12 @@
       var e = el('div', 'msg err');
       e.appendChild(el('span', 'who', m.name || '连接'));
       e.appendChild(document.createTextNode(m.text || ''));
+      if (m.retry){
+        var again = el('button', 'retry', '重试');
+        again.type = 'button';
+        again.addEventListener('click', function(){ send(m.retry, { retry: m }); });
+        e.appendChild(again);
+      }
       return e;
     }
     var at = m.at || '';
@@ -253,11 +259,18 @@
     }
     return t;
   }
-  async function send(text){
+  async function send(text, opts){
+    opts = opts || {};
     var cmd = normalize(text);
     if (!cmd || sending) return;
     if (!token){ gate.hidden = false; return; }
-    push('user', cmd);
+    if (opts.retry){
+      /* 重试：拿掉那张错误卡，用户气泡保留（本来就在上面），不重复刷一句 */
+      thread = thread.filter(function(x){ return x !== opts.retry; });
+      saveThread(); render();
+    } else {
+      push('user', cmd);
+    }
     input.value = ''; autoGrow();
     sending = true; sendBtn.disabled = true; render();
     try {
@@ -270,7 +283,7 @@
       try { body = await res.json(); } catch(_){}
       if (!res.ok || !body || body.ok !== true){
         var reason = (body && (body.error_description || body.error || body.next_step)) || ('HTTP ' + res.status);
-        push('bot', '没送到：' + reason, { error: true, name: '连接' });
+        push('bot', '没送到：' + reason, { error: true, name: '连接', retry: cmd });
       } else {
         var msgs = Array.isArray(body.messages) ? body.messages : [];
         var spoken = false;
@@ -284,7 +297,7 @@
         if (!spoken) push('bot', '已收到，桌面没有回文字。', { name: 'BIT BOT' });
       }
     } catch(e){
-      push('bot', '网络断了：' + (e && e.message ? e.message : '请求失败') + '。口令还在，重试即可。', { error: true, name: '连接' });
+      push('bot', '网络断了：' + (e && e.message ? e.message : '请求失败') + '。口令还在，点重试。', { error: true, name: '连接', retry: cmd });
     } finally {
       sending = false; sendBtn.disabled = false; render();
       checkHealth();

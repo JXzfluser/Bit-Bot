@@ -195,7 +195,9 @@ button,input,textarea{font:inherit;color:inherit}
 pre{
   margin:0 0 8px;padding:10px 12px;background:var(--surface-2);border-radius:10px;
   font:12.5px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;
-  overflow-x:auto;white-space:pre;
+  /* 390pt 上一行命令必然放不下：以前 white-space:pre 会把尾巴裁掉且看不出能滚，
+     现在折行显示，宁可多一行也不让人对着半截命令猜。 */
+  white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;
 }
 code{
   font:12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;
@@ -216,6 +218,17 @@ code{
   color:#8f332d;border-radius:var(--radius-card);padding:10px 12px;font-size:13px;line-height:1.55;
 }
 .msg.err .who{display:block;font-size:11px;letter-spacing:.04em;opacity:.75;margin-bottom:3px}
+/* 送不到的时候别让人把整句再手打一遍：错误卡带一个「重试」，点它重发原文 */
+.msg.err .retry{
+  display:inline-flex;align-items:center;margin-left:8px;padding:2px 10px;
+  border:1px solid rgba(179,64,58,.38);border-radius:var(--radius-pill);
+  background:transparent;color:inherit;font:inherit;font-size:12px;line-height:20px;
+}
+.msg.err .retry:active{background:rgba(179,64,58,.10)}
+@media (prefers-color-scheme:dark){
+  .msg.err{color:#e0918a;border-color:rgba(217,118,109,.34);background:rgba(217,118,109,.10)}
+  .msg.err .retry{border-color:rgba(217,118,109,.42)}
+}
 
 /* 打字态：三个点，Bot 侧、不套边框（PC 里 Bot 消息也没有边框） */
 .typing{display:flex;align-items:center;gap:5px;padding:6px 2px}
