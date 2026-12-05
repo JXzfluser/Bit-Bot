@@ -20,6 +20,7 @@
  *   M9 Bot 正文按 Markdown 渲染（标题/列表/引用/表格/代码块/行内代码）
  *   M10 长文清洗不再吞掉代码块（以前 tidy() 会把 ``` 整段删掉）
  *   M11 送不到时错误卡带「重试」，深色下也有配色（别在暗底上留一行深红）
+ *   M12 一屏壳：滚动只发生在阅读列里（粘底输入区以前会盖住最后一段）
  */
 const fs = require("fs");
 const path = require("path");
@@ -94,6 +95,12 @@ check("M11 错误卡可重试、深色有配色",
   /\.msg\.err \.retry\{/.test(html) &&
   /prefers-color-scheme:dark[\s\S]{0,400}\.msg\.err\{color:#e0918a/.test(html) &&
   /retry: cmd/.test(client) && /send\(m\.retry, \{ retry: m \}\)/.test(client));
+
+check("M12 一屏壳、滚动只在阅读列",
+  /\.app\{[\s\S]{0,200}height:100dvh/.test(html) &&
+  /\.thread\{[\s\S]{0,260}overflow-y:auto/.test(html) &&
+  !/\.composer\{[\s\S]{0,60}position:sticky/.test(html) &&
+  /threadEl\.scrollTop = threadEl\.scrollHeight/.test(client));
 
 console.log("prove_mobile_console: PASS=" + pass + " FAIL=" + fail);
 process.exit(fail ? 1 : 0);

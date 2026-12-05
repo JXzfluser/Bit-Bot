@@ -46,7 +46,14 @@
     try { localStorage.setItem(THREAD_KEY, JSON.stringify(thread.slice(-60))); } catch(_){}
   }
   function scrollBottom(){
-    requestAnimationFrame(function(){ window.scrollTo(0, document.body.scrollHeight); });
+    /* 滚动发生在阅读列里（.thread），不再滚整页。
+       同步先滚一次（append 完读 scrollHeight 会强制布局），rAF 再补一次：
+       只在 rAF 里滚时，首屏那次有时赶在布局前，页面会停在最上面。 */
+    threadEl.scrollTop = threadEl.scrollHeight;
+    requestAnimationFrame(function(){ threadEl.scrollTop = threadEl.scrollHeight; });
+    /* 首屏渲染完高度还会变（表格/代码块换行、字体替换），补两次让它真正停在底 */
+    setTimeout(function(){ threadEl.scrollTop = threadEl.scrollHeight; }, 120);
+    setTimeout(function(){ threadEl.scrollTop = threadEl.scrollHeight; }, 400);
   }
   function fmtTime(at){
     if (!at) return '';

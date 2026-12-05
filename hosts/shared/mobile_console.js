@@ -101,20 +101,22 @@ function renderMobileConsole(opts) {
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{height:100%}
 body{
-  margin:0;background:var(--bg);color:var(--ink);overflow-x:hidden;
+  margin:0;background:var(--bg);color:var(--ink);overflow:hidden;
   font:15px/1.62 -apple-system,"system-ui","Segoe UI","Source Han Sans SC","Noto Sans SC","PingFang SC",sans-serif;
   overscroll-behavior-y:none;
   -webkit-font-smoothing:antialiased;
 }
 button,input,textarea{font:inherit;color:inherit}
 .app{
-  min-height:100dvh;display:flex;flex-direction:column;
+  /* 一屏高的壳：滚动只发生在 .thread 里。以前整页滚 + 粘底输入区，
+     输入区会盖住最后一段（表格底行、代码块都看不见）。 */
+  height:100dvh;min-height:0;display:flex;flex-direction:column;
   padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
 }
 
 /* ── 顶栏：品牌块 + 状态胶囊 + 清屏（28px 胶囊，和 PC 的按钮同一档）──── */
 .top{
-  position:sticky;top:0;z-index:10;
+  position:relative;z-index:10;
   background:var(--top-bg);
   backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
   border-bottom:1px solid var(--line);padding:9px 16px;
@@ -149,9 +151,10 @@ button,input,textarea{font:inherit;color:inherit}
 
 /* ── 阅读列：一个列、18px 节奏，和 PC #log 同宽感 ───────────────────── */
 .thread{
-  flex:1;display:flex;flex-direction:column;gap:18px;
+  flex:1;min-height:0;display:flex;flex-direction:column;gap:18px;
   width:100%;max-width:720px;margin:0 auto;
-  padding:18px 16px 10px;min-width:0;
+  padding:18px 16px 18px;min-width:0;
+  overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;
 }
 .empty{margin:auto;text-align:center;color:var(--faint);padding:28px 18px;max-width:320px}
 .empty .mark{width:52px;height:52px;margin:0 auto 14px;border-radius:15px;font-size:21px}
@@ -253,7 +256,7 @@ code{
 
 /* ── 输入区：18px 卡片 + 30px 圆形发送（PC 同款）────────────────────── */
 .composer{
-  position:sticky;bottom:0;z-index:10;
+  position:relative;z-index:10;flex:0 0 auto;
   background:var(--composer-bg);
   backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
   border-top:1px solid var(--line);
