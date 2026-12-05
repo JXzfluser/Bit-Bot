@@ -22,6 +22,7 @@
  *   M11 送不到时错误卡带「重试」，深色下也有配色（别在暗底上留一行深红）
  *   M12 一屏壳：滚动只发生在阅读列里（粘底输入区以前会盖住最后一段）
  *   M13 桌面只收设备签名时，页面如实说、并把输入关掉（不再「已连桌面」然后一发言就 401）
+ *   M14 浏览器能按设备配对：本地 ed25519、只交公钥、每回合带签名（真链路见 prove_mobile_console_pairing）
  */
 const fs = require("fs");
 const path = require("path");
@@ -36,6 +37,8 @@ const check = (name, ok, detail) => {
 
 const html = renderMobileConsole({ hostName: "X 的 MacBook Air" });
 const evil = renderMobileConsole({ hostName: '<img src=x onerror=alert(1)>' });
+const clientPath = path.join(__dirname, "..", "hosts", "shared", "mobile_console_client.js");
+const client = fs.readFileSync(clientPath, "utf8");
 
 check("M1 单页、无外链资源",
   !/<script[^>]+src=/i.test(html) && !/<link[^>]+rel=["']?stylesheet/i.test(html) && !/@import/i.test(html));
@@ -44,8 +47,10 @@ check("M2 口令只从 fragment/localStorage 来",
   /location\.hash/.test(html) && /localStorage\.getItem\(TOKEN_KEY\)/.test(html) &&
   /history\.replaceState/.test(html) && !/[?&]t=/.test(html));
 
-check("M3 没口令不假装已连",
-  /id="gate" hidden/.test(html) && /if \(!token\)\{ setStatus\(false, '未连接'\)/.test(html));
+check("M3 没凭证不假装已连",
+  /id="gate" hidden/.test(html) &&
+  /if \(!paired\(\) && !token\)\{ gate\.hidden = false; return; \}/.test(client) &&
+  /setStatus\(false, '未连接'\)/.test(client));
 
 check("M4 横向溢出护栏",
   /overflow-x:hidden/.test(html) && /\.quick\{[\s\S]{0,200}min-width:0/.test(html) &&
@@ -66,8 +71,6 @@ check("M6 深色 token 与 PC 一致",
 
 check("M7 主机名转义", !/<img src=x/.test(evil) && /&lt;img/.test(evil));
 
-const clientPath = path.join(__dirname, "..", "hosts", "shared", "mobile_console_client.js");
-const client = fs.readFileSync(clientPath, "utf8");
 let clientParses = true;
 try { new Function(client); } catch (e) { clientParses = false; }
 
@@ -110,6 +113,16 @@ check("M13 设备凭证模式下不装已连",
   /requires_device_credential/.test(client) &&
   /if \(deviceOnly\) return;/.test(client) &&
   /requires_device_credential: deviceCount > 0/.test(serverSrc));
+
+check("M14 浏览器按设备配对、签名发回合",
+  /function ensureKey\(\)/.test(client) &&
+  /x-bitbot-signature/.test(client) &&
+  /\/v1\/pair\/redeem/.test(client) &&
+  /device_public_key/.test(client) &&
+  /machine_kind: 'mobile'/.test(client) &&
+  /omit_turn_token: true/.test(client) &&
+  /indexedDB\.open/.test(client) &&
+  /machineKind !== "mobile"/.test(serverSrc));
 
 console.log("prove_mobile_console: PASS=" + pass + " FAIL=" + fail);
 process.exit(fail ? 1 : 0);

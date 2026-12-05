@@ -143,6 +143,18 @@ GET /pair  → 200 text/html（未鉴权，只读）
 JVM 单测合计 66 用例 0 失败；内核回归 `moon test ./cmd/desktop_turn` 33/33、`moon test runtime` 54/54；
 视觉 token 门禁 5/0 且行内字面字号基线未涨（新增文字一律走 class + token）。
 
+## 浏览器控制台（/m）也走设备身份
+
+- 闸从「只收口令」改成两栏：6 位配对码（主路）＋ 访问口令（只在一台设备都没登记时有效）。
+- 浏览器用 WebCrypto 生成 ed25519；**只有公钥**经 `/v1/pair/redeem`（`machine_kind: mobile`）登记，
+  私钥以不可导出的 `CryptoKey` 存在 IndexedDB，脚本读不到明文。
+- 每个回合按 `device_keys.signingPayload` 的字节口径签名（`id\nts\nnonce\n` + body），
+  带 `x-bitbot-device/timestamp/nonce/signature` 四个头；登记表非空后浏览器口令不再被接受。
+- 换登记时带 `omit_turn_token: true`：回执里不出现共享 bearer，网页里不落令牌。
+- 设备被吊销/换表后，浏览器第一次发送收 401 `unknown_device` → 页面清掉本地 device id 并重新要求配对。
+- 门禁：`prove_mobile_console`（M13/M14 静态线）＋ `prove_mobile_console_pairing`（真起服务，P1–P7：
+  登记、只存公钥、签名回合被接受、口令被拒、篡改拒、nonce 重放拒、配对码一次性）。
+
 ## 残留（诚实）
 
 - 手机端扫描与换令牌只到 JVM 进程内真 HTTP 集成，**没有真机 Wi-Fi 验证**（本机无 KVM，

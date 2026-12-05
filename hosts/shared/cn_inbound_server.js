@@ -2156,7 +2156,11 @@ function createCnInboundServer(opts = {}) {
           json(res, 400, { ok: false, error: "bad_request" });
           return;
         }
-        if (machineKind !== "android" && machineKind !== "ios") {
+        // "mobile" = 浏览器控制台（/m）按设备身份配对：它同样只交公钥、私钥留浏览器，
+        // 之后每发一个回合都带 x-bitbot-* 签名。和 android/ios 走同一张登记表、
+        // 同一套验签，不为浏览器单开口令后门。
+        // （kind 用 mobile 而不是 web：机器身份/花名册按 kind 归一，web 会掉进 desktop。）
+        if (machineKind !== "android" && machineKind !== "ios" && machineKind !== "mobile") {
           json(res, 400, { ok: false, error: "bad_request" });
           return;
         }
@@ -2231,6 +2235,10 @@ function createCnInboundServer(opts = {}) {
         // A3-6：中转四栏只在**配齐**时出现（PH-01/PH-02/PH-04），且只在成功回执里（PH-05）。
         const handoff = currentRelayHandoff();
         if (handoff) redeemBody.relay = handoff;
+        // 浏览器控制台（/m）用 omit_turn_token 换登记：它只做设备签名，不该让
+        // 共享 bearer 落进网页里 —— /pair 页那句「别让令牌落到浏览器」在这里同样成立。
+        // 手机 App 不带这个字段，回执形状一字不变。
+        if (payload.omit_turn_token === true) redeemBody.turn_token = "";
         json(res, 200, redeemBody);
         return;
       }

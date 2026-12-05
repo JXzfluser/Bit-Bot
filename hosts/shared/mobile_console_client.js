@@ -5,7 +5,10 @@
   var AVATAR_COLORS = ['#6b7280','#7c6b8a','#8a7560','#5f7d6b','#8a6b6b','#5f6b8a'];
   var token = '';
   var sending = false;
-  var deviceOnly = false;
+  var deviceOnly = false;     // 桌面要设备签名、这台浏览器还没配对（只能看）
+  var deviceId = '';
+  var deviceKey = null;       // 不可导出的 CryptoKey，只存在这台设备的 IndexedDB 里
+  var devicePem = '';
   var thread = [];
   var input = document.getElementById('input');
   var sendBtn = document.getElementById('sendBtn');
@@ -14,6 +17,84 @@
   var gate = document.getElementById('gate');
   var dot = document.getElementById('dot');
   var statusText = document.getElementById('statusText');
+
+  /* ── 设备身份：浏览器自己生成 Ed25519，只把公钥交给桌面 ─────────────
+     桌面一旦登记过设备，/v1/turn 只认设备签名（ADR 0008），浏览器光有口令
+     就只能看不能发。所以这一页把「配对」做成一等公民：6 位码换登记，
+     私钥用 WebCrypto 生成，落库时是不可导出的 CryptoKey —— 页面脚本读完
+     存不到明文，别处也用不了。 */
+  function idbOpen(){
+    return new Promise(function(res, rej){
+      var req = indexedDB.open('bitbot_console', 1);
+      req.onupgradeneeded = function(){ try { req.result.createObjectStore('cred'); } catch(_){} };
+      req.onsuccess = function(){ res(req.result); };
+      req.onerror = function(){ rej(req.error); };
+    });
+  }
+  function idbGet(key){
+    return idbOpen().then(function(db){
+      return new Promise(function(res){
+        var tx = db.transaction('cred', 'readonly');
+        var rq = tx.objectStore('cred').get(key);
+        rq.onsuccess = function(){ res(rq.result || null); };
+        rq.onerror = function(){ res(null); };
+      });
+    }).catch(function(){ return null; });
+  }
+  function idbSet(key, val){
+    return idbOpen().then(function(db){
+      return new Promise(function(res, rej){
+        var tx = db.transaction('cred', 'readwrite');
+        tx.objectStore('cred').put(val, key);
+        tx.oncomplete = function(){ res(true); };
+        tx.onerror = function(){ rej(tx.error); };
+      });
+    }).catch(function(){ return false; });
+  }
+  function b64(buf){
+    var a = new Uint8Array(buf), out = '';
+    for (var i = 0; i < a.length; i++) out += String.fromCharCode(a[i]);
+    return btoa(out);
+  }
+  function pemOfSpki(spki){
+    var body = b64(spki).replace(/(.{64})/g, '$1\n').replace(/\n$/, '');
+    return '-----BEGIN PUBLIC KEY-----\n' + body + '\n-----END PUBLIC KEY-----';
+  }
+  async function ensureKey(){
+    if (deviceKey && devicePem) return;
+    if (!(window.crypto && crypto.subtle && crypto.subtle.generateKey)){
+      throw new Error('这个浏览器没有 WebCrypto，换 Safari/Chrome 新版本再试');
+    }
+    var kp;
+    try {
+      kp = await crypto.subtle.generateKey({ name: 'Ed25519' }, true, ['sign', 'verify']);
+    } catch(e1){
+      throw new Error('这个浏览器不支持 Ed25519 设备密钥（iOS 17.4+ / Chrome 137+ 才有）');
+    }
+    var spki = await crypto.subtle.exportKey('spki', kp.publicKey);
+    var pkcs8 = await crypto.subtle.exportKey('pkcs8', kp.privateKey);
+    deviceKey = await crypto.subtle.importKey('pkcs8', pkcs8, { name: 'Ed25519' }, false, ['sign']);
+    devicePem = pemOfSpki(spki);
+    await idbSet('device', { id: '', pem: devicePem, key: deviceKey });
+  }
+  function paired(){ return !!(deviceId && deviceKey); }
+  /* 与 device_keys.js 的 signingPayload 逐字一致：id\nts\nnonce\n + body 字节 */
+  async function signHeaders(bodyStr){
+    var ts = String(Date.now());
+    var nonce = 'web-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+    var payload = deviceId + '\n' + ts + '\n' + nonce + '\n' + bodyStr;
+    var sig = await crypto.subtle.sign({ name: 'Ed25519' }, deviceKey, new TextEncoder().encode(payload));
+    return {
+      'x-bitbot-device': deviceId,
+      'x-bitbot-timestamp': ts,
+      'x-bitbot-nonce': nonce,
+      'x-bitbot-signature': b64(sig)
+    };
+  }
+  async function forgetDevice(){
+    deviceId = '';
+    await idbSet('device', { id: '', pem: devicePem, key: deviceKey });
+  }
 
   function readHashToken(){
     var raw = location.hash ? location.hash.slice(1) : '';
@@ -230,26 +311,26 @@
     dot.className = 'dot ' + (ok ? 'ok' : 'bad');
     statusText.textContent = text;
   }
-  function authHeaders(){
-    return { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' };
-  }
-  /* 桌面登记过设备后，/v1/turn 只认设备签名；浏览器手里只有口令。
-     这时页面要如实说「能连、但发不出指令」，不能挂着「已连桌面」然后一发言就 401。 */
+  /* 三种状态：
+     · 桌面一台设备都没登记 → 口令就能发（老部署，不动）；
+     · 登记了设备 + 这台浏览器已配对 → 每次回合带设备签名；
+     · 登记了设备 + 没配对 → 只能看：输入锁住、顶上说明、点「配对」接上。 */
   function applyAuthMode(needsDevice){
-    deviceOnly = !!needsDevice;
+    var locked = !!needsDevice && !paired();
+    deviceOnly = locked;
     var n = document.getElementById('notice');
-    if (deviceOnly){
+    if (locked){
       n.hidden = false;
       n.textContent = '';
       var b = document.createElement('b');
       b.textContent = '这台桌面只收已配对设备的指令。';
       n.appendChild(b);
       n.appendChild(document.createTextNode(
-        '这个页面拿的是浏览器口令；桌面登记过手机设备之后，口令就不够发指令了。要用手机指挥它，请在 App 里配对一次。'
+        '点右上角「配对」，用桌面给的 6 位码把这台浏览器接上。私钥留在这台设备，桌面只收公钥。'
       ));
       input.disabled = true;
       sendBtn.disabled = true;
-      input.placeholder = '这台桌面只收已配对设备的指令';
+      input.placeholder = '先配对，再指挥这台桌面';
     } else {
       n.hidden = true;
       input.disabled = false;
@@ -258,20 +339,30 @@
     }
   }
   async function checkHealth(){
-    if (!token){ setStatus(false, '未连接'); gate.hidden = false; return; }
-    try {
-      var r = await fetch('/health', { cache: 'no-store' });
-      if (r.ok){
-        var info = null;
-        try { info = await r.json(); } catch(_){}
-        var needsDevice = !!(info && info.requires_device_credential);
-        applyAuthMode(needsDevice);
-        if (needsDevice) setStatus(false, '只收设备签名');
-        else setStatus(true, '已连桌面');
-        gate.hidden = true;
-      }
-      else { setStatus(false, '入口异常 ' + r.status); }
-    } catch(e){ setStatus(false, '网络不通'); }
+    var r;
+    try { r = await fetch('/health', { cache: 'no-store' }); }
+    catch(e){ setStatus(false, '网络不通'); return; }
+    if (!r.ok){ setStatus(false, '入口异常 ' + r.status); return; }
+    var info = null;
+    try { info = await r.json(); } catch(_){}
+    var needsDevice = !!(info && info.requires_device_credential);
+    applyAuthMode(needsDevice);
+    var openBtn = document.getElementById('pairOpenBtn');
+    if (needsDevice && !paired()){
+      setStatus(false, '待配对');
+      if (openBtn) openBtn.hidden = false;
+      gate.hidden = false;
+    } else if (paired() || token || !needsDevice){
+      if (paired()) setStatus(true, '已连桌面');
+      else if (token) setStatus(true, '已连桌面');
+      else { setStatus(false, '未连接'); gate.hidden = false; return; }
+      if (openBtn) openBtn.hidden = true;
+      gate.hidden = true;
+    } else {
+      setStatus(false, '未连接');
+      if (openBtn) openBtn.hidden = true;
+      gate.hidden = false;
+    }
   }
   function normalize(text){
     return String(text || '').trim();
@@ -303,8 +394,8 @@
     opts = opts || {};
     var cmd = normalize(text);
     if (!cmd || sending) return;
-    if (!token){ gate.hidden = false; return; }
     if (deviceOnly) return;
+    if (!paired() && !token){ gate.hidden = false; return; }
     if (opts.retry){
       /* 重试：拿掉那张错误卡，用户气泡保留（本来就在上面），不重复刷一句 */
       thread = thread.filter(function(x){ return x !== opts.retry; });
@@ -315,14 +406,25 @@
     input.value = ''; autoGrow();
     sending = true; sendBtn.disabled = true; render();
     try {
-      var res = await fetch('/v1/turn', {
-        method: 'POST',
-        headers: authHeaders(),
-        body: JSON.stringify({ text: cmd, machine_kind: 'android', session_id: sessionId() })
-      });
+      var payload = JSON.stringify({ text: cmd, machine_kind: 'mobile', session_id: sessionId() });
+      var headers = { 'Content-Type': 'application/json' };
+      if (paired()){
+        var signed = await signHeaders(payload);
+        for (var hk in signed) if (Object.prototype.hasOwnProperty.call(signed, hk)) headers[hk] = signed[hk];
+      } else {
+        headers['Authorization'] = 'Bearer ' + token;
+      }
+      var res = await fetch('/v1/turn', { method: 'POST', headers: headers, body: payload });
       var body = null;
       try { body = await res.json(); } catch(_){}
       if (!res.ok || !body || body.ok !== true){
+        var devErr = body && (body.device_error || body.error);
+        if (res.status === 401 && paired()){
+          if (devErr === 'unknown_device' || devErr === 'bad_signature' || devErr === 'missing_device_credential'){
+            /* 桌面把这台设备吊销了/换了登记表：签名再对也没用，回到配对那一步 */
+            await forgetDevice();
+          }
+        }
         var reason = (body && (body.error_description || body.error || body.next_step)) || ('HTTP ' + res.status);
         push('bot', '没送到：' + reason, { error: true, name: '连接', retry: cmd });
       } else {
@@ -338,7 +440,7 @@
         if (!spoken) push('bot', '已收到，桌面没有回文字。', { name: 'BIT BOT' });
       }
     } catch(e){
-      push('bot', '网络断了：' + (e && e.message ? e.message : '请求失败') + '。口令还在，点重试。', { error: true, name: '连接', retry: cmd });
+      push('bot', '网络断了：' + (e && e.message ? e.message : '请求失败') + '。点重试。', { error: true, name: '连接', retry: cmd });
     } finally {
       sending = false; sendBtn.disabled = false; render();
       checkHealth();
@@ -359,17 +461,85 @@
   document.getElementById('clearBtn').addEventListener('click', function(){
     thread = []; saveThread(); render();
   });
+  function pairErr(text){
+    var e = document.getElementById('pairErr');
+    if (e) e.textContent = text || '';
+  }
+  function pairErrorText(status, body){
+    var code = body && (body.error || body.device_error);
+    if (status === 409) return '桌面没开配对：先在桌面打开「允许手机连接」，再生成配对码。';
+    if (code === 'invalid_code') return '配对码不对，或已过期（5 分钟内有效、只能换一次）。';
+    if (code === 'attempts_exceeded') return '这个码试错次数用完了，回桌面重新生成一个。';
+    if (code === 'pairing_not_open') return '桌面没开配对：先在桌面打开「允许手机连接」。';
+    if (code === 'device_key_not_ed25519' || code === 'bad_device_public_key') return '桌面没认出浏览器生成的公钥，换个浏览器再试。';
+    return '配对没成：' + ((body && (body.error_description || body.error)) || ('HTTP ' + status));
+  }
+  var pairBtn = document.getElementById('pairBtn');
+  var codeInput = document.getElementById('codeInput');
+  if (codeInput) codeInput.addEventListener('input', function(){ pairErr(''); });
+  if (pairBtn) pairBtn.addEventListener('click', async function(){
+    var code = String(codeInput.value || '').replace(/\D/g, '');
+    if (code.length !== 6){ pairErr('配对码是 6 位数字'); return; }
+    pairBtn.disabled = true; pairErr('');
+    try {
+      await ensureKey();
+      var res = await fetch('/v1/pair/redeem', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          code: code,
+          machine_kind: 'mobile',
+          device_name: '浏览器控制台',
+          device_public_key: devicePem,
+          /* 只换「登记」，不要共享 bearer：浏览器只该用设备签名说话 */
+          omit_turn_token: true
+        })
+      });
+      var body = null;
+      try { body = await res.json(); } catch(_){}
+      if (!res.ok || !body || !body.ok){ pairErr(pairErrorText(res.status, body)); return; }
+      if (!body.device || !body.device.registered){
+        pairErr('桌面没登记这台浏览器，回桌面重新生成配对码再试');
+        return;
+      }
+      deviceId = body.device.id;
+      await idbSet('device', { id: deviceId, pem: devicePem, key: deviceKey });
+      codeInput.value = '';
+      gate.hidden = true;
+      await checkHealth();
+    } catch(e){
+      pairErr(e && e.message ? e.message : '配对失败，请重试');
+    } finally {
+      pairBtn.disabled = false;
+    }
+  });
+  document.getElementById('pairOpenBtn').addEventListener('click', function(){
+    pairErr('');
+    gate.hidden = false;
+  });
   document.getElementById('gateBtn').addEventListener('click', function(){
     var v = document.getElementById('tokenInput').value.trim();
     if (!v) return;
     token = v;
     try { localStorage.setItem(TOKEN_KEY, v); } catch(_){}
-    gate.hidden = true; checkHealth();
+    gate.hidden = true;
+    checkHealth();
   });
 
   token = readHashToken() || savedToken();
   loadThread();
   render();
-  if (!token) gate.hidden = false; else checkHealth();
+  /* 启动顺序：先把这台设备上存过的密钥读出来，再问桌面要什么凭证。
+     读 Key 和 IndexedDB 都是异步的，不能在 IIFE 顶层同步拿。 */
+  (async function boot(){
+    var saved = await idbGet('device');
+    if (saved && saved.key && saved.pem){
+      deviceKey = saved.key;
+      devicePem = saved.pem;
+      deviceId = saved.id || '';
+    }
+    render();
+    await checkHealth();
+  })();
   setInterval(checkHealth, 20000);
 })();

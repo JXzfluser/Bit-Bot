@@ -310,6 +310,16 @@ textarea::placeholder{color:var(--faint)}
   background:var(--ink);color:var(--bg);font-weight:650;font-size:14px;
 }
 .gate-note{font-size:11px;color:var(--faint);margin-top:12px;line-height:1.6}
+.gate-err{color:var(--danger);font-size:12px;line-height:1.55;margin-top:8px}
+.gate-more{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+.gate-more summary{
+  font-size:12px;color:var(--muted);cursor:pointer;list-style:none;
+  padding:2px 0 8px;user-select:none;
+}
+.gate-more summary::-webkit-details-marker{display:none}
+.gate-more summary::before{content:"＋ ";color:var(--faint)}
+.gate-more[open] summary::before{content:"− "}
+.gate-card .gate-alt{background:var(--surface-2);color:var(--ink);border:1px solid var(--line)}
 @media (prefers-reduced-motion:reduce){.typing i{animation:none}.send{transition:none}}
 </style>
 </head>
@@ -323,6 +333,7 @@ textarea::placeholder{color:var(--faint)}
       </div>
       <div class="spacer"></div>
       <div class="status" id="status"><span class="dot" id="dot"></span><span id="statusText">检查中</span></div>
+      <button class="ghost" id="pairOpenBtn" type="button" hidden>配对</button>
       <button class="ghost" id="clearBtn" type="button">清屏</button>
     </div>
   </header>
@@ -351,12 +362,20 @@ textarea::placeholder{color:var(--faint)}
 
 <div class="gate" id="gate" hidden>
   <div class="gate-card">
-    <h2>先接上这台桌面</h2>
-    <p>把桌面「移动端远程控制」里给你的访问口令粘进来。它只存在这台手机的浏览器里。</p>
-    <label for="tokenInput">访问口令</label>
-    <input id="tokenInput" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="粘贴 token">
-    <button id="gateBtn" type="button">连接</button>
-    <div class="gate-note">没带口令的请求会被桌面直接拒绝（401），这一页不会假装连上了。</div>
+    <h2>把这台浏览器接上桌面</h2>
+    <p>桌面点「配对」拿到 6 位数字，填进来。密钥只在这台设备里生成，交给桌面的只有公钥——之后这台浏览器是按「设备」发指令，不是靠一条谁都能复制的口令。</p>
+    <label for="codeInput">配对码</label>
+    <input id="codeInput" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6 位数字">
+    <button id="pairBtn" type="button">配对这台设备</button>
+    <div class="gate-err" id="pairErr"></div>
+    <details class="gate-more">
+      <summary>桌面还没登记过设备？用口令</summary>
+      <label for="tokenInput">访问口令</label>
+      <input id="tokenInput" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="粘贴 token">
+      <button id="gateBtn" class="gate-alt" type="button">用口令连接</button>
+      <div class="gate-note">口令只在「一台设备都没登记」的机器上有效；登记过之后桌面只认设备签名。</div>
+    </details>
+    <div class="gate-note">配对码 5 分钟内有效、只能换一次；失败最多试 5 次。</div>
   </div>
 </div>
 
