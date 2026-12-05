@@ -4557,11 +4557,15 @@ function wxMask(v) {
   return s.length <= 4 ? "••••" : "••••" + s.slice(-4);
 }
 function wxConfigView() {
+  /* 凭证两条来源：环境变量 + 「连接应用」落盘（connections.json / connection-secrets.json）。
+     只看 env 会让界面填过的号一直显示「未配置」——2026-12-05 真机就是这么卡住的。 */
+  const r = wxMpMod.resolveCredentials(process.env, DATA_ROOT);
   return {
-    appid: wxMask(process.env.BITBOT_WX_MP_APPID),
-    appid_set: Boolean(String(process.env.BITBOT_WX_MP_APPID || "").trim()),
-    secret_set: Boolean(String(process.env.BITBOT_WX_MP_SECRET || "").trim()),
+    appid: wxMask(r.appid),
+    appid_set: Boolean(r.appid),
+    secret_set: Boolean(r.secret),
     dry_run: /^(1|true|yes|on)$/i.test(String(process.env.BITBOT_WX_MP_DRY_RUN || "")),
+    source: r.source,
   };
 }
 

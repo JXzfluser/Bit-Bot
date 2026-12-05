@@ -55,6 +55,35 @@ function emptyDir(dir) {
  * @param {Function} [opts.fetchImpl] 测试注入
  * @param {Function} [opts.now] 返回毫秒时间戳，测试注入
  */
+/**
+ * 凭证从哪来：先环境变量，再「连接应用」的落盘配置。
+ *
+ * 缘起（2026-12-05 真机）：用户在「设置 → 连接应用 → 微信公众号」里填了
+ * AppID/AppSecret，界面显示已连接；但 AppID 落在 data/desktop/connections.json、
+ * Secret 落在 data/desktop/connection-secrets.json，而运行期只读 process.env ⇒
+ * 状态一直报「未配置」、拉历史文章返回 wechat_no_credentials。
+ * 这里把两条来源收成一份：env 优先（CI/脚本仍可用），没 env 就读连接表。
+ */
+function resolveCredentials(env, dataRoot) {
+  const e = env || {};
+  const appidEnv = String(e.BITBOT_WX_MP_APPID || "").trim();
+  const secretEnv = String(e.BITBOT_WX_MP_SECRET || "").trim();
+  if (appidEnv && secretEnv) return { appid: appidEnv, secret: secretEnv, source: "env" };
+  let appid = "";
+  let secret = "";
+  try {
+    const conn = JSON.parse(fs.readFileSync(path.join(dataRoot, "desktop", "connections.json"), "utf8"));
+    const cfg = (((conn && conn.items) || {}).wechat_mp || {}).config || {};
+    appid = String(cfg.appid || "").trim();
+  } catch (_) { /* 没有连接表：当作没配 */ }
+  try {
+    const sec = JSON.parse(fs.readFileSync(path.join(dataRoot, "desktop", "connection-secrets.json"), "utf8"));
+    secret = String((((sec || {}).wechat_mp) || {}).secret || "").trim();
+  } catch (_) { /* 同上 */ }
+  const source = appid && secret ? "store" : "none";
+  return { appid: appidEnv || appid, secret: secretEnv || secret, source };
+}
+
 function createWechatMp(opts = {}) {
   const dataRoot = opts.dataRoot;
   if (!dataRoot) throw new Error("wechat_mp: dataRoot 必填");
@@ -63,8 +92,9 @@ function createWechatMp(opts = {}) {
   const now = opts.now || (() => Date.now());
 
   const base = String(env.BITBOT_WX_MP_API_BASE || DEFAULT_BASE).replace(/\/+$/, "");
-  const appid = String(env.BITBOT_WX_MP_APPID || "").trim();
-  const secret = String(env.BITBOT_WX_MP_SECRET || "").trim();
+  const resolved = resolveCredentials(env, dataRoot);
+  const appid = resolved.appid;
+  const secret = resolved.secret;
   const dryRunEnv = String(env.BITBOT_WX_MP_DRY_RUN || "").toLowerCase();
   const explicitlyDry = ["1", "true", "yes", "on"].includes(dryRunEnv);
 
@@ -418,4 +448,4 @@ function createWechatMp(opts = {}) {
   };
 }
 
-module.exports = { createWechatMp, ERR_HINTS, TOKEN_ERRCODES };
+module.exports = { createWechatMp, resolveCredentials, ERR_HINTS, TOKEN_ERRCODES };

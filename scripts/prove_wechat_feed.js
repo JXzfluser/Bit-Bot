@@ -116,6 +116,21 @@ async function main() {
   const archText = arch.map((x) => x.title + " :: " + x.summary).join(" | ");
   check("W6 本机存档出真实历史稿", r5.added >= 1 && /阶段 track|阶段 design/.test(archText) && /阅读 120/.test(archText), archText);
 
+  /* W7 凭证两条来源：界面（连接应用）落盘 vs 环境变量
+     —— 2026-12-05 真机：界面填过，但运行时只读 env ⇒ 一直报未配置。 */
+  const storeRoot = fs.mkdtempSync(path.join(os.tmpdir(), "bitbot-wxstore-"));
+  fs.mkdirSync(path.join(storeRoot, "desktop"), { recursive: true });
+  fs.writeFileSync(path.join(storeRoot, "desktop", "connections.json"),
+    JSON.stringify({ items: { wechat_mp: { config: { appid: "wx_from_ui" } } } }), "utf8");
+  fs.writeFileSync(path.join(storeRoot, "desktop", "connection-secrets.json"),
+    JSON.stringify({ wechat_mp: { secret: "sec_from_ui" } }), "utf8");
+  const wx = require("../hosts/shared/wechat_mp");
+  const r6 = wx.resolveCredentials({}, storeRoot);
+  check("W7 界面配置能被运行时认到", r6.source === "store" && r6.appid === "wx_from_ui" && r6.secret === "sec_from_ui", JSON.stringify(r6));
+  const r7 = wx.resolveCredentials({ BITBOT_WX_MP_APPID: "wx_env", BITBOT_WX_MP_SECRET: "sec_env" }, storeRoot);
+  check("W7b 环境变量优先", r7.source === "env" && r7.appid === "wx_env", JSON.stringify(r7));
+  try { fs.rmSync(storeRoot, { recursive: true, force: true }); } catch (_) {}
+
   srv.close();
   for (const d of [root, root2]) { try { fs.rmSync(d, { recursive: true, force: true }); } catch (_) {} }
   console.log("prove_wechat_feed: PASS=" + pass + " FAIL=" + fail);
