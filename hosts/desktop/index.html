@@ -27442,6 +27442,19 @@
         btn.setAttribute("aria-expanded", hidden ? "false" : "true");
         btn.title = hidden ? "展开侧栏" : "收起侧栏";
       }
+      /* 重开条原本住在 #v16-topbar 里，而参考壳（ref-surface）整条 topbar 是
+         `display:none !important` —— 也就是说在默认界面里收起侧栏之后，
+         唯一的「展开」入口跟着一起消失了（只剩菜单里的 Cmd+B）。
+         收起时把它拎到 body 下（CSS 本来就是 fixed 定位），展开时放回去。 */
+      const reopenEl = document.getElementById("sidebar-reopen-tab");
+      if (reopenEl) {
+        if (!reopenEl.__bbHome) reopenEl.__bbHome = reopenEl.parentElement;
+        if (hidden) {
+          if (reopenEl.parentElement !== document.body) document.body.appendChild(reopenEl);
+        } else if (reopenEl.__bbHome && reopenEl.parentElement !== reopenEl.__bbHome) {
+          reopenEl.__bbHome.appendChild(reopenEl);
+        }
+      }
       if (!opts || opts.persist !== false) {
         window.bitbot.settings.set({ sidebar_collapsed: hidden }).catch(() => {});
       }

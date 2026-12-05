@@ -136,6 +136,16 @@ const PROBE = () => {
     reopen: rect("sidebar-reopen-tab"),
     toggle: rect("sidebar-toggle-btn"),
     hscroll: Math.max(0, de.scrollWidth - de.clientWidth),
+    /* 导航栏宽度不再是硬编码常量：参考壳把它改成 --ref-rail-w(46)，
+       旧常量 52 让「主列拿了多少」这条账一直差 6px（假红）。这里读布局真正用的
+       那个变量，取不到才退回 ≤900 的 44。 */
+    railVar: (() => {
+      const pick = (n, d) => {
+        const v = parseFloat(getComputedStyle(de).getPropertyValue(n));
+        return Number.isFinite(v) && v > 0 ? v : d;
+      };
+      return pick("--ref-rail-w", pick("--appbar-w", 44));
+    })(),
     // 收起态下重开条到底点不点得到：矩形在视口内也可能被更高 z 的兄弟压住
     reopenHit: (() => {
       const el = document.getElementById("sidebar-reopen-tab");
@@ -231,7 +241,7 @@ let app = null;
       const railW = g.apprail ? g.apprail.w : 0;
       /* 收起侧栏 ⇒ 主列拿满**除那条导航栏以外**的全部宽度（右侧已无图标列）。 */
       hidden && g.sidebar === "collapsed" && Math.abs(g.main.w - (g.vw - railW)) <= 2 &&
-        Math.abs(railW - APP_RAIL_W_WIDE) <= 2
+        Math.abs(railW - (g.railVar || APP_RAIL_W_WIDE)) <= 2
         ? ok(`R-04 手动收起后（点 #sidebar-toggle-btn）#agents 真的没了，主列拿满 ${g.main.w}px（视口 ${g.vw} − 导航栏 ${railW}）`)
         : bad("R-04 手动收起后主列没拿满视口", JSON.stringify({ sidebar: g.sidebar, agents: g.agents && g.agents.display, main: g.main.w, vw: g.vw, apprail: railW }));
     }

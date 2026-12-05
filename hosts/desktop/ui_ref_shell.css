@@ -1204,17 +1204,24 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y)[data-sidebar="colla
   border-radius: 12px 0 0 0 !important;
   border-left: 0.5px solid var(--ref-edge) !important;
 }
+/* 2026-12：参考壳把整条 #v16-topbar 隐藏了，重开条原本住在里面 —— 收起侧栏
+   之后唯一的「展开」入口跟着消失，等于单程票（e2e R-05 抓到的就是这个）。
+   index.html 现在收起时把重开条挪到 body 下；这里把落点从导航栏图标上
+   （9,44 会压住第二个图标）挪到导航栏右侧、内容卡左上角。 */
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y)[data-sidebar="collapsed"] #sidebar-reopen-tab {
   position: fixed !important;
+  /* 导航栏底部、齿轮设置键上方：不压工作区头像、不压内容标题，也不压任何
+     导航图标 —— 收起态下它是唯一的重开入口，必须一眼找得到。 */
   left: 9px !important;
-  top: 44px !important;
+  bottom: 76px !important;
+  top: auto !important;
   width: 28px !important;
   height: 28px !important;
   border-radius: 8px !important;
-  background: rgba(255, 255, 255, 0.75) !important;
-  box-shadow: 0 0 0 0.5px var(--ref-border) !important;
+  background: rgba(255, 255, 255, 0.82) !important;
+  box-shadow: 0 0 0 0.5px var(--ref-border), 0 1px 2px rgba(0, 0, 0, 0.06) !important;
   color: var(--ref-ink-2) !important;
-  z-index: 41;
+  z-index: 42;
 }
 
 /* ── 10. 指挥台：同一张卡、同一条 44rem 中轴 ─────────────────────────────── */
