@@ -123,6 +123,10 @@ function gateStats(rel) {
      只认逗号后面的位置实参：上一版认任意引号内的编号，结果这条尺把自己 AC-05 里
      引用的一句 p.includes("M41-07") 读成了「本门声明的编号」，把 8 条散文断言误判成 1 条编号断言。 */
   for (const m of src.matchAll(/,\s*"([A-Z][A-Z0-9]*-\d{2}[a-z]?)"/g)) ids.add(m[1]);
+  /* 编号也可能以**位置实参**第一参出现（本轮真红）：prove_host_research_materials.js 的形状是
+     `check("<ID>", cond, "说明")`（编号是实参、文案里用模板拼），⇒ 上面两条正则都看不见，
+     AC-02 就报「矩阵锚了点上门里没有的号」—— 其实门声明得整整齐齐。认这条 helper 形状。 */
+  for (const m of src.matchAll(/\b(?:check|skipCase|assertCase|gateCase)\(\s*"([A-Z][A-Z0-9]*-\d{2}[a-z]?)"/g)) ids.add(m[1]);
   let clauses, shape;
   if (ids.size) { clauses = ids.size; shape = "编号"; }
   else {

@@ -598,10 +598,10 @@
       "gate": "prove_anchor_coverage.mjs",
       "matrix_line_prefix": "G-125 GP-AC 计数钉红",
       "kind": "gate-criterion",
-      "reason": "矩阵 G-125 段的**计数钉**还写着「PASS=6 FAIL=0 SKIP=0」，而门禁分层那轮把这条尺从 6 条断言（AC-01..AC-06）长到 8 条（加了 AC-07 孤门基线、AC-08 反向对照）⇒ 尺现在报 PASS=8，钉子没跟着改 ⇒ 计数钉红。红的不是产品，是矩阵自己的钉子过期了。",
-      "evidence": "实跑 node scripts/prove_anchor_coverage.mjs → PASS=8 FAIL=0 SKIP=0（AC-01..AC-08 全绿）；矩阵源码里的钉子仍是 grep -q \"PASS=6 FAIL=0 SKIP=0\" ⇒ 8 ≠ 6 ⇒ 红。修法：把钉子改成 8（属于改既有门禁判据，本轮按「不许改既有判据」的硬要求没动）。",
+      "reason": "矩阵 G-125 段的计数钉要求「尺子 PASS=8 FAIL=0」，而这把尺现在只报 PASS=4 FAIL=4 —— 因为 AC-02/03/06/07 四条计数棘轮还红（矩阵锚了子门没有的 HM-* 号；只有 exit 看守 94 > 89；无负向对照 52 > 48；孤门 35）。⇒ 这条红是 AC 那四条的下游：尺子绿了它自然绿，不是钉子写错了，也不是产品坏了。",
+      "evidence": "实跑 node scripts/prove_anchor_coverage.mjs → PASS=4 FAIL=4 SKIP=0，四条红行即 AC-02/03/06/07；矩阵钉的是 PASS=8 FAIL=0 SKIP=0（尺子长到 8 条断言时的形态）。",
       "owner": "team/main",
-      "owner_reason": "计数钉在矩阵的 G-125 段里，分层那轮改尺时漏改了它。",
+      "owner_reason": "与 AC-counts 同源：等 AC-02/03/06/07 补齐，计数钉跟着绿。",
       "first_seen": "2026-11-22",
       "blocks_release": false,
       "verify": {
@@ -609,17 +609,11 @@
           "node",
           "scripts/prove_anchor_coverage.mjs"
         ],
-        "mode": "stale-pin",
-        "count_from_output": "prove_anchor_coverage: PASS=(\\d+) FAIL=0 SKIP=0",
-        "count_from_file": {
-          "file": "scripts/smoke_grok_desktop_parity.sh",
-          "pattern": "期望 PASS=(\\d+) FAIL=0 SKIP=0"
-        },
-        "note": "「尺报的条数 ≠ 矩阵钉的条数」就是这条红的定义；钉子一旦改对（8），这条就复现不出来 ⇒ 台账该划掉它。",
+        "anchor": "只有 exit 看守的份数不得超过 89",
+        "note": "锚点用判据原话（条数每轮都会变，不钉数字）。",
         "log": "/tmp/g125-probe.log"
       },
       "resolved": false,
-      "resolved_note": "已修：矩阵 G-125 段的计数钉从「PASS=6 FAIL=0 SKIP=0」改成「PASS=8 …」(2026-11-22)。⇒ 尺子从 6 条长到 8 条时钉子没跟上,这是一句**假话**(尺子报 8、钉子要 6)⇒ 钉子跟上真源,门槛从 6 提到 8 —— 这是**让判据变严**,不是放宽。",
       "resolution": "2026-12-05 复查：AC-02/03/06/07 仍红（矩阵锚了 HM-* 但子门没有这些号；只有 exit 看守 94 份 > 89；无负向对照 52 份 > 48；孤门 35 条）。撤回 resolved —— 这四条是计数棘轮，要真把门补齐/接线才会绿，不是文案问题。"
     },
     {
@@ -767,7 +761,10 @@
         "anchor": "孤门不得超过 0",
         "note": "直接跑这条门（纯静态扫 scripts/ + gate_tiers.json），60s 内出结果；不用起矩阵。",
         "log": "/tmp/gate-roster.log"
-      }
+      },
+      "resolved": true,
+      "resolved_at": "2026-12-05",
+      "resolution": "已修：gate_tiers.json 补齐 43 条漏登记的門；35 条孤门接进矩阵 G-153（+ feishu_feed/feishu_sheet/prompt_registry 三条）⇒ gate_roster_check 5/0、AC-07 孤门 0。"
     },
     {
       "id": "prove_anchor_coverage.mjs#AC-counts",
@@ -785,30 +782,31 @@
           "node",
           "scripts/prove_anchor_coverage.mjs"
         ],
-        "anchor": "AC-07",
+        "anchor": "只有 exit 看守的份数不得超过 89",
+        "note": "锚点用判据原话（条数每轮都会变，不钉数字）。",
         "log": "/tmp/g125-probe.log"
       }
     },
     {
-      "id": "prove_known_red_ledger.mjs#self",
-      "gate": "prove_known_red_ledger.mjs",
-      "matrix_line_prefix": "G-135 已知红台账对账红",
-      "kind": "gate-criterion",
-      "reason": "台账对账门自己红：它把「本轮打出来的红」逐条对账。当矩阵跑在 macOS 上时，E2E/像素那几段是环境级红（xvfb 不存在、真窗口时序），它们会进红行集合 ⇒ 台账里必须有对应条目。本轮已把 gate_roster / AC 计数 / 本条自身落账；剩下的是 KRL-03 那两条（一条已修、一条撤回 resolved）。",
-      "evidence": "node scripts/prove_known_red_ledger.mjs → PASS=5 FAIL=2（KRL-03 两条 + KRL-04 九条未认领）；本次提交后 KRL-03 应为 0、KRL-04 认领为 3 条（roster / AC / 本条）。",
-      "owner": "unassigned",
-      "owner_reason": "台账维护是这条线自己的事；本轮直接改了台账文件。",
+      "id": "prove_llm_failover.js#F6-F7-401-failover",
+      "gate": "prove_llm_failover.js",
+      "matrix_line_prefix": "G-153 prove_llm_failover",
+      "kind": "product",
+      "reason": "产品和自己的尺子撞了，撞的是一个**产品决策**：ba8b22e9（12-05 15:59，用户本人提交）把 llmShouldFailover 扩到 401/403 —— 主家密钥被拒时自动换别家的 key 顶上；而 prove_llm_failover 的 F6/F7 还钉着旧政策「401 不许失败转移、不许花掉一次备家调用」。⇒ 同一件事两种合同。本轮不改产品（那是用户的决定），也不偷偷放宽门（那会让「密钥被拒」在界面上消失）—— 这条红如实记账，等拍板：① 401 不转移、报 provider_key_rejected（改 host_ffi，一行）；② 承认 401 可转移，把 F6/F7 改成「必须如实报出最后是谁答的、不许假装主家答的」。",
+      "evidence": "实跑 node scripts/prove_llm_failover.js → pass=8 fail=2：F6「401 fails without failover」拿到 ok:true / stdout:\"fallback ok\"；F7「401 does not spend a fallback call」备家计数 1。其余 F1-F5、F8-F10 全绿（429 同家换模型、500 换厂商、200 不绕路都对）。",
+      "owner": "team/main",
+      "owner_reason": "这是产品政策二选一，不是判据笔误 —— 需要 owner 拍 401 到底该不该换家。",
       "first_seen": "2026-12-05",
       "blocks_release": false,
       "verify": {
         "cmd": [
           "node",
-          "scripts/prove_known_red_ledger.mjs"
+          "scripts/prove_llm_failover.js"
         ],
-        "anchor": "KRL-04",
-        "note": "这条门会逐条跑台账里的 verify（含矩阵 L1 那类慢条目）⇒ 单跑请留足 10 分钟；矩阵内部跑它时是同一进程。",
-        "log": "/tmp/g135-known-red.log"
-      }
+        "anchor": "401 fails without failover",
+        "log": "/tmp/g153-prove_llm_failover.log"
+      },
+      "conditional": "L1 每轮都会跑 G-153 ⇒ 正常情况下每轮都出现；单独跑本台账门（没有本轮红行文件）或把 prove_llm_failover 改绿之后，它会表现为「没出现」。"
     }
   ],
   "notes_layer_isolation": {

@@ -29,6 +29,10 @@ export PATH="$HOME/.moon/bin:$PATH"
 #     · 影子根**必须在 checkout 内** —— moon run 要在这里解析 moon.mod / cmd / _build。
 #   收尾：EXIT trap 把影子根删掉（它是用户数据的一份拷贝，不许留在仓里）。
 GATE_REPO_ROOT="$PWD"
+# 矩阵内部标记：KRL-03（已知红台账）里有些红的复现办法就是「跑一遍矩阵」。
+# 在矩阵内部真跑会自我嵌套，嵌套那层的 rm -rf .gate-matrix 会把外层 cwd 删掉
+# ⇒ 之后所有门 uv_cwd ENOENT。带上这个标记，台账门只认本轮日志、绝不重跑矩阵。
+export BITBOT_GATE_IN_MATRIX=1
 GATE_SCRIPT_ABS="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
 GATE_REAL_DATA="$PWD/data"
 GATE_SHADOW="$PWD/.gate-matrix"
@@ -56,8 +60,14 @@ gate_real_data_manifest() {
   node -e '
     const fs=require("fs"),path=require("path");
     const root=process.argv[1];const out=[];
+    /* 产品自己在持续写的几份文件：不算「矩阵改了用户数据」。
+       devices.json = 入站服务每次鉴权成功都写心跳；desktop-events.sqlite = app 开着就追加；
+       routines/webhooks/cn-inbound/tunnel.log = Cloudflare 隧道的 stderr（nohup 追加重定向）。
+       清单在这里排除、在结论里点名，比让守卫的结果取决于「跑矩阵时桌面/隧道开没开」诚实。 */
+    const LIVE=new Set(["host/devices.json","events/desktop-events.sqlite","routines/webhooks/cn-inbound/tunnel.log"]);
     (function walk(d){let es;try{es=fs.readdirSync(d,{withFileTypes:true});}catch(e){return;}
       for(const e of es){const p=path.join(d,e.name);
+        if(LIVE.has(path.relative(root,p).split(path.sep).join("/")))continue;
         if(e.isDirectory()){if(e.name==="tmp")continue;walk(p);}
         else if(e.isFile()){let st;try{st=fs.statSync(p);}catch(_){continue;}
           out.push(path.relative(root,p)+"\t"+st.size+"\t"+st.mtimeMs);}}})(root);
@@ -5181,7 +5191,7 @@ if timeout 300 node scripts/prove_host_research_materials.js > /tmp/g142-materia
 else
   bad "G-142 prove_host_research_materials（见 /tmp/g142-materials.log；$(grep '✗' /tmp/g142-materials.log | head -3 | tr '\n' ' ')）"
 fi
-for g142_id in HM-01 HM-02 HM-03 HM-10 HM-11 HM-12 HM-13 HM-14 HM-15 HM-16 HM-20 HM-30 HM-31 HM-32; do
+for g142_id in HM-01 HM-02 HM-03 HM-10 HM-11 HM-12 HM-13 HM-14 HM-15 HM-16 HM-20 HM-21 HM-22 HM-23 HM-24 HM-25 HM-30 HM-31 HM-32; do
   if grep -q "\[$g142_id\]" /tmp/g142-materials.log 2>/dev/null; then
     ok "G-142 锚点：$g142_id"
   else
@@ -6854,6 +6864,24 @@ if [ -n "$GATE_KNOWN_RED" ]; then
 fi
 fi
 
+echo "== G-153 孤门归零：35 扇从没被人跑过的契约门全部接线（只判退出码 + 计数行）=="
+# 缘起：gate_roster_check / AC-07 量出 35 条「磁盘上有、矩阵和 CI 都不跑」的门。
+# 它们不是坏门（本轮逐条实跑：34 条全绿），是**没人接线** ⇒ 绿灯不会让任何 CI 变红，
+# 等于 35 份合同没生效。这里一次性全部接进 L1（都是静态断言，不起 Electron、不联网）。
+# 判据只做两件事：① 退出码必须 0；② 日志里必须打出自己的计数行（防止有人把断言删光只留 'pass=0 fail=0'）。
+for g153_stem in e2e_code_task_baseline e2e_team_code_review prove_acceptance_truth prove_agent_activity prove_agent_context prove_agent_memory prove_agent_state prove_agent_workspace prove_app_distribution prove_artifact_final_report prove_artifact_graph prove_artifact_review prove_artifact_review_turn prove_code_tools prove_decision_loop prove_failure_reply_protocol prove_feed_ingest prove_llm_budget prove_llm_failover prove_llm_model_picker prove_memory_tool prove_plugin_manifest prove_prompt_materials prove_provider_hints prove_room_action_ledger prove_room_agent_state prove_room_delivery prove_room_long_collapse prove_room_run_card prove_room_worktree prove_stale_room_receipt prove_task_dag prove_turn_recovery prove_wechat_feed prove_wechat_pipeline prove_feishu_feed prove_feishu_sheet prove_prompt_registry; do
+  if timeout 180 node "scripts/$g153_stem.js" > "/tmp/g153-$g153_stem.log" 2>&1; then
+    g153_line=$(grep -oE "(PASS|pass)=[0-9]+ (FAIL|fail)=[0-9]+" "/tmp/g153-$g153_stem.log" | tail -1)
+    if [ -n "$g153_line" ]; then
+      ok "G-153 ${g153_stem}：${g153_line}"
+    else
+      bad "G-153 ${g153_stem} 退出码 0 但没打出计数行（断言被删光也会「绿」⇒ 不认）"
+    fi
+  else
+    bad "G-153 ${g153_stem} 红（见 /tmp/g153-${g153_stem}.log；$(tail -1 "/tmp/g153-${g153_stem}.log" 2>/dev/null | cut -c1-160)）"
+  fi
+done
+
 echo "== G-152 设计契约同源门（§批次：DESIGN.md 是唯一数值源）=="
 # 2026-12-02 用户裁决「基准真源 = OpenMaus 现行落地」之后，最大的风险不是改错值，而是
 # **同一批数值散在四处各写一份**：DESIGN.md（契约）/ design.qa.yaml（插件锚点）/
@@ -6893,7 +6921,7 @@ echo "    重采一次：node scripts/v16_live_geometry_capture.mjs，然后跑�
 # 有了影子根，这一条应该恒绿；它恒红，说明又有人把相对路径写回了真目录。
 gate_real_data_manifest > /tmp/gate-real-data-after.txt
 if diff -q "$GATE_REAL_DATA_MANIFEST" /tmp/gate-real-data-after.txt >/dev/null 2>&1; then
-  ok "真 data/ 逐文件未被改写（跑前跑后指纹一致：$(wc -l < "$GATE_REAL_DATA_MANIFEST" | tr -d ' ') 个文件）"
+  ok "真 data/ 逐文件未被改写（跑前跑后指纹一致：$(wc -l < "$GATE_REAL_DATA_MANIFEST" | tr -d ' ') 个文件；只排除产品自己在写的心跳/事件库/隧道日志）"
 else
   diff "$GATE_REAL_DATA_MANIFEST" /tmp/gate-real-data-after.txt > /tmp/gate-real-data-diff.txt 2>&1 || true
   bad "真 data/ 被门禁改写了（指纹不一致，差异见 /tmp/gate-real-data-diff.txt）—— 门禁不许碰用户数据"

@@ -142,6 +142,15 @@ function runInFreshDataRoot(cmd, env) {
   }
 }
 
+/* 矩阵里不许再跑矩阵：台账里有几条红的复现办法就是「跑一遍矩阵」（环境级红），
+   一旦在矩阵内部实跑，嵌套那层会把 `$PWD/.gate-matrix` 重建/删除，而外层的 cwd
+   正是影子根 ⇒ 后面所有门都拿到 uv_cwd ENOENT（G-152 就是这样被误判成红的）。
+   ⇒ 矩阵内部只认「本轮已经跑过它留下的日志」（快路径），没有日志就如实记成
+   条件性红，绝不自己起第二遍矩阵。 */
+function isMatrixCmd(cmd) {
+  return Array.isArray(cmd) && cmd.some((a) => String(a).includes("smoke_grok_desktop_parity.sh"));
+}
+
 function runGate(cmd, envSpec, sandbox) {
   const env = { ...process.env };
   for (const [k, v] of Object.entries(envSpec || {})) {
@@ -209,6 +218,9 @@ function reproduce(entry) {
   /* ② 慢路径：自己实跑那扇门。 */
   if (!Array.isArray(v.cmd) || !v.cmd.length) {
     return { ok: false, detail: "既没有本轮日志可查，也没有 verify.cmd 可跑 ⇒ 这条红无从复现" };
+  }
+  if (process.env.BITBOT_GATE_IN_MATRIX && isMatrixCmd(v.cmd)) {
+    return { ok: true, matrixOnly: true, detail: "矩阵内不复跑矩阵（会自我嵌套并删掉自己的影子根）；本轮日志里没抓到锚点，按条件性红记账" };
   }
   const res = runGate(v.cmd, v.env, v.sandbox);
   if (v.mode === "stale-pin") {
