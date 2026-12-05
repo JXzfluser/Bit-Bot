@@ -264,6 +264,7 @@ const TOOL_NAME_ALIAS_ROWS = [
   "send_mail|sendMail|SendMail|mail_send",
   "create_room|createRoom|CreateRoom|create_group|createGroup",
   "fs_list|list_workspace_files|listWorkspaceFiles",
+  "Search|search|grep|find_in_files",
   "fs_write|write_workspace_file|writeWorkspaceFile",
   "apply_patch|patch_workspace|patchWorkspace",
   "git_init|init_workspace_repo|initWorkspaceRepo",
@@ -272,6 +273,7 @@ const TOOL_NAME_ALIAS_ROWS = [
   "run_test|workspace_run_test|workspaceRunTest",
   "code_task|coding_task|codingTask",
   "remember|remember_fact|rememberFact",
+  "wechat_mp|wechatMp|WechatMp",
 ];
 
 function canonProductTool(name) {
@@ -333,6 +335,17 @@ async function execCodeTool(name, args, state) {
     /* 失败与窗口读都回结构化 JSON：`file_too_large` 里带 hint（怎么按行读），
        窗口读里带 from/to/total_lines（怎么往后翻）。只回一句「过大」，模型就没路了。 */
     return { output: JSON.stringify(r) };
+  }
+  if (tool === "Search") {
+    const ws = codeWorkspace(state, { create: false });
+    if (!ws.ok) return codeResult(ws);
+    const r = codeTools.searchFiles(ws, {
+      pattern: String((args && (args.pattern || args.query)) || ""),
+      path: String((args && args.path) || "."),
+      max_results: Number((args && (args.max_results || args.maxResults)) || 0) || 0,
+      case_sensitive: args && args.case_sensitive === true,
+    });
+    return codeResult(Object.assign({ workspace_id: ws.workspaceId }, r));
   }
   if (tool === "fs_write") {
     const ws = codeWorkspace(state);

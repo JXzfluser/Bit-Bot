@@ -561,6 +561,17 @@ function llmProviderHint(status, errText, providerId) {
       message: "「" + vendor.name + "」的这个模型名已下线 —— 在「设置 → 模型」里换一个可用模型",
     };
   }
+  /* 403 不一定是「密钥错」（2026-12-05 真跑取证）：同一把 key 上
+     agnes-2.5-pro-alpha 回 403，而 agnes-3.0-flash 正常 215 次。
+     先看正文是不是「没权限 / 模型不可用」，再决定说哪句 —— 说错了会把人
+     指去换 key，换了也没用。 */
+  if (st === 403 && /model|permission|not allowed|forbidden|no access|not permitted|无权|权限/.test(low)) {
+    return {
+      code: "provider_model_forbidden",
+      message: "「" + vendor.name + "」不允许用这个模型（403）—— 换一个模型，或到 " + vendor.where +
+        " 看这把 key 的模型权限",
+    };
+  }
   if (st === 401 || st === 403 || /invalid api key|login fail|\b2049\b|\b1004\b/.test(low)) {
     return {
       code: "provider_key_rejected",
@@ -6567,8 +6578,13 @@ function createHostFfi(repoRoot, opts = {}) {
     };
   }
 
+  /* 换模型的边界（2026-12-05 真跑补）：429/5xx 之外，401/403 也要换一次。
+     403 实测来自「这个模型没权限」——同一把 key 换成本家别的模型就通了
+     （agnes-2.5-pro-alpha → agnes-3.0-flash）。跨厂商的候选各自带**自己的**
+     key（`llmFallbackConfigs` 第二条），所以不会把当前这把 key 送给别人。 */
   function llmShouldFailover(status) {
-    return status === 429 || status === 500 || status === 502 || status === 503 || status === 504;
+    return status === 401 || status === 403 ||
+      status === 429 || status === 500 || status === 502 || status === 503 || status === 504;
   }
 
   function emitLlmStream(chunk) {
@@ -6823,6 +6839,13 @@ function createHostFfi(repoRoot, opts = {}) {
     /* Host 取回的材料（批次 10 续）：走 system 通道，不进编排 prompt。
        理由见 room_context.js 的注释（材料是外部中文文本，进编排 prompt 会被
        内核的建房句式全文匹配误判）。 */
+    if (process.env.BITBOT_DEBUG_PROMPT) {
+      try {
+        require("fs").appendFileSync("/tmp/bitbot-context.log",
+          JSON.stringify({ at: new Date().toISOString(), materials_chars: materials.length,
+            prev_chars: prevDeliverable.length }) + "\n");
+      } catch (_) {}
+    }
     if (materials) {
       lines.push(
         "",
@@ -28961,4 +28984,4 @@ brief 里通常有 3 个题，但这一轮只有 1 个发布位。这一节必�
   };
 }
 
-module.exports = { createHostFfi };
+module.exports = { createHostFfi, __llmProviderHint: llmProviderHint };

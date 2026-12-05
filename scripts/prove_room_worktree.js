@@ -120,6 +120,19 @@ const SIGNAL = "room-test-123456|room-msg-abc";
   check("W8c 不给预算 ⇒ 原样返回（默认路径不动）", budgetForTurn(hist, 0, "bot-1") === hist);
   check("W8d 绑仓库的回合预算 > 内核默认", Number(process.env.BITBOT_REPO_CONTEXT_BUDGET || 96000) > 24000);
 
+  /* W9 交接棒也必须在同一棵工作树里（2026-12-05 真跑：交接退回私有工位）。
+     这是源码级契约：三条回复路径（串行 / 扇出 / 交接）都要带上工作树与预算。
+     product_surface 依赖 Electron，门禁不启 app，只能在源码里钉住这三处。 */
+  const surfaceSrc = fs.readFileSync(path.join(__dirname, "../hosts/desktop/product_surface.js"), "utf8");
+  const handoffBlock = surfaceSrc.slice(
+    surfaceSrc.indexOf("async function executeHandoff"),
+    surfaceSrc.indexOf("async function executeHandoff") + 6000,
+  );
+  check("W9a 交接路径带上工作树", /repoWorktree:\s*handoffRepoWork/.test(handoffBlock), "handoff ctx missing repoWorktree");
+  check("W9b 交接路径带上放大后的预算", /contextBudget:\s*handoffRepoWork/.test(handoffBlock), "handoff ctx missing contextBudget");
+  const ctxCount = (surfaceSrc.match(/repoWorktree:\s*repoWork\s*\?/g) || []).length;
+  check("W9c 串行/扇出两条路都传了工作树", ctxCount >= 2, "repoWorktree ctx sites=" + ctxCount);
+
   console.log("prove_room_worktree: PASS=" + pass + " FAIL=" + fail);
   process.exit(fail ? 1 : 0);
 })();

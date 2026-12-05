@@ -24,6 +24,9 @@ const GATES = {
   prove_room_delivery: "prove_room_delivery.js",
   prove_room_worktree: "prove_room_worktree.js",
   prove_code_tools: "prove_code_tools.js",
+  prove_provider_hints: "prove_provider_hints.js",
+  prove_feed_ingest: "prove_feed_ingest.js",
+  prove_prompt_materials: "prove_prompt_materials.js",
 };
 
 function main() {

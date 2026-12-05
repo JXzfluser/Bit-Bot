@@ -515,11 +515,16 @@ function buildRelayPrompt(input) {
    * 为什么不是让成员去读文件：岗位 prompt 明写「不得访问本机文件」，
    * 而且成员**没有**读共享目录的可靠途径 ⇒ 材料只存在于文件里 = 模型看不到。
    * ⇒ Host 把料直接贴进 prompt，成员只做判断与写作。 */
-  if (opts.materials && String(opts.materials.text || "").trim()) {
+  /* 传进来可能是 {text} 也可能是裸字符串：两种都认（2026-12-05 真跑踩到——
+     product_surface 传的是 String(...)，这里读 .text ⇒ 一直是空，料根本没进 prompt）。 */
+  const materialsText = opts.materials
+    ? String(typeof opts.materials === "string" ? opts.materials : opts.materials.text || "").trim()
+    : "";
+  if (materialsText) {
     lines.push(
       "【Host 已经取回的材料（不用你再上网找）】",
-      String(opts.materials.text).trim(),
-      "这些材料里每一条链接都**由 Host 实测过能打开**，死链已经剔掉了。",
+      materialsText,
+      "这些条目由 Host 实际抓取信源得到，链接原样保留。",
       "直接用下面的材料做判断和写作；**不要自己去 web_search / web_fetch 找料**" +
         "（你一去抓就会陷在登录墙和打不开的站点里，任务会超时）。",
       "材料抓不到正文的地方只写标题和链接、并标「待核查」，**不要编造细节**。",
@@ -742,6 +747,9 @@ function buildResponderPrompt(input) {
          没法 grep/分块读」。工具其实支持按行读，只是没人告诉它。
          把「大文件怎么读」写成可执行的句子，别让模型自己猜。 */
       "读大文件（比如 hosts/desktop/index.html，1.5MB）不用 Shell、不用审批：Read 传 `路径#L起-止`，一次最多 200 行，返回里带 from/to/total_lines；直读被拒时它会告诉你改用这种写法。",
+      /* 真跑实测（2026-12-05）：没有 grep 时模型一屏屏翻，一单撞 30 次调用上限。
+         Search 是只读的，作用域仍在工作副本内 —— 先搜再读，别整文件扫。 */
+      "找符号/配置/重复键用 Search（只读、作用域内、正则）：`{pattern, path?, max_results?}`，命中带 path 与 line；拿到行号再用 Read 读上下文。**不要**换个写法反复搜同一个词，搜不到就如实说。",
       "交付 = 文件真的变了 + 能跑起来（跑门禁/测试把数字写进回复）。只说「我写好了」但文件没变，算没交。",
     );
   }
@@ -752,11 +760,14 @@ function buildResponderPrompt(input) {
    * ⇒ 这条路上成员仍自己去抓 ⇒ 三个 Bot 全部撞「180 秒内调用模型 20 次」。
    * ⇒ 找料与禁抓必须覆盖**所有**需要联网的路径，不只是流水线。
    */
-  if (opts.materials && String(opts.materials.text || "").trim()) {
+  const materialsFanout = opts.materials
+    ? String(typeof opts.materials === "string" ? opts.materials : opts.materials.text || "").trim()
+    : "";
+  if (materialsFanout) {
     lines.push(
       "【Host 已经取回的材料（不用你再上网找）】",
-      String(opts.materials.text).trim(),
-      "这些材料里每一条链接都**由 Host 实测过能打开**，死链已经剔掉了。",
+      materialsFanout,
+      "这些条目由 Host 实际抓取信源得到，链接原样保留。",
       "直接用下面的材料做判断和写作；**不要自己去 web_search / web_fetch 找料**" +
         "（你一去抓就会陷在登录墙和打不开的站点里，任务会超时）。",
       "材料抓不到正文的地方只写标题和链接、并标「待核查」，**不要编造细节**。",

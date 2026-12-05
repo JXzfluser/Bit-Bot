@@ -153,6 +153,26 @@ test("add", () => { assert.equal(add(2, 2), 4); });
   check(Array.isArray(hist) && hist.length >= 7, "T31 code_task history retained", String(hist && hist.length));
   check(hist.every((h) => h.at && h.to), "T32 every history row has at/to");
 
+  // 10. Search：代码任务没有 grep 时的唯一出口（只读、限域、限结果）。
+  await call(a, "fs_write", { path: "src/a.js", text: "const needle = 1;\n// needle again\n" });
+  await call(a, "fs_write", { path: "src/b.txt", text: "one needle here\n" });
+  await call(a, "fs_write", { path: "node_modules/x.js", text: "needle must be skipped\n" });
+  fs.writeFileSync(path.join(lp.root, "bin.dat"), Buffer.from([0, 1, 2, 110, 101, 101, 100, 108, 101]));
+  const s1 = JSON.parse((await call(a, "Search", { pattern: "needle" })).output);
+  check(s1.ok && s1.count === 3, "T33 Search 找到三处命中", JSON.stringify({ count: s1.count, hits: (s1.hits || []).map((h) => h.path) }));
+  check((s1.hits || []).every((h) => !h.path.startsWith("node_modules/") && h.path !== "bin.dat"), "T34 跳过 node_modules 与二进制", JSON.stringify((s1.hits || []).map((h) => h.path)));
+  check((s1.hits || []).every((h) => Number.isInteger(h.line) && h.line > 0), "T35 命中带行号");
+  const s2 = JSON.parse((await call(a, "Search", { pattern: "needle", path: "../" })).output);
+  check(s2.error === "path_outside_workspace", "T36 Search 出不了工位", JSON.stringify(s2));
+  const s3 = JSON.parse((await call(a, "Search", { pattern: "needle", max_results: 1 })).output);
+  check(s3.ok && s3.count === 1 && s3.truncated === true, "T37 命中上限截断并如实标 truncated", JSON.stringify({ count: s3.count, truncated: s3.truncated }));
+  const s4 = JSON.parse((await call(a, "Search", { pattern: "needle(" })).output);
+  check(s4.ok && s4.literal_fallback === true, "T38 非法正则退回字面量并标记", JSON.stringify({ ok: s4.ok, lit: s4.literal_fallback }));
+  const s5 = JSON.parse((await call(a, "Search", { pattern: "zzz-not-there" })).output);
+  check(s5.ok && s5.count === 0 && /没有命中/.test(String(s5.hint)), "T39 没命中就如实说没命中", String(s5.hint || "").slice(0, 40));
+  const s6 = JSON.parse((await call(a, "Search", {})).output);
+  check(s6.error === "search_needs_pattern", "T40 缺 pattern 明确报错", JSON.stringify(s6));
+
   console.log("prove_code_tools pass=" + pass + " fail=" + fail);
   try { fs.rmSync(root, { recursive: true, force: true }); } catch (_) {}
   process.exit(fail ? 1 : 0);

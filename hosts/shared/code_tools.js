@@ -370,4 +370,172 @@ module.exports = {
   gitInit,
   gitStatus: async (ctx) => git(ctx, ["status", "--short", "--branch"]),
   gitDiff: async (ctx, opts) => git(ctx, (opts && opts.staged) ? ["diff", "--cached"] : ["diff"]),
+  searchFiles,
 };
+
+/**
+ * Search —— 在工位里按正则找内容（2026-12-05）。
+ *
+ * 为什么有它：代码任务没有 grep，模型只能一屏屏窗口读，一单撞出
+ * 「600 秒内 30 次模型调用」的上限（真跑实测）。搜索是**只读**动作，
+ * 比放开 Shell 安全得多 —— 作用域仍由工位根约束，只读，不改任何字节。
+ *
+ * 边界：跳过 .git / node_modules / data / build / dist；跳过二进制
+ * （前 4KB 含 \0）；单文件上限 2MB；最多扫 4000 个文件；命中上限默认 30、
+ * 硬顶 100；每条命中带行号与一行上下文；超时 3 秒就停下并如实说 truncated。
+ */
+const SEARCH_LIMITS = {
+  max_results: 100,
+  max_files: 4000,
+  max_file_bytes: 2 * 1024 * 1024,
+  time_budget_ms: 3000,
+};
+const SEARCH_SKIP_DIRS = new Set([".git", "node_modules", "data", "build", "dist", ".moon", "_build", ".next", "coverage"]);
+
+function isProbablyBinary(buf) {
+  const n = Math.min(buf.length, 4096);
+  for (let i = 0; i < n; i++) if (buf[i] === 0) return true;
+  return false;
+}
+
+function searchFiles(ctx, opts) {
+  let o = opts || {};
+  const pattern = String(o.pattern || o.query || "");
+  if (!pattern) return { ok: false, error: "search_needs_pattern" };
+  const maxResults = Math.max(1, Math.min(SEARCH_LIMITS.max_results, Number(o.max_results || 30) || 30));
+  const relBase = String(o.path || ".").trim() || ".";
+  /* 作用域：先过工位根，再确认是目录或文件。`.` = 工位根本身。 */
+  const base = (relBase === "." || relBase === "./")
+    ? { ok: true, root: ctx.root, rel: ".", path: ctx.root }
+    : workspace.resolveInside(ctx.dataRoot, ctx.botId, ctx.workspaceId, relBase);
+  if (!base.ok) return base;
+  if (!fs.existsSync(base.path)) return { ok: false, error: "search_path_not_found", path: relBase };
+
+  let re;
+  try {
+    re = new RegExp(pattern, o.case_sensitive === true ? "" : "i");
+  } catch (_) {
+    /* 非法正则（模型常把 `(` 写漏）⇒ 按字面量搜，并如实标记。 */
+    const lit = pattern.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    try {
+      re = new RegExp(lit, o.case_sensitive === true ? "" : "i");
+    } catch (err) {
+      return { ok: false, error: "search_bad_pattern", detail: String(err && err.message || err) };
+    }
+    o = Object.assign({}, o, { literal_fallback: true });
+  }
+
+  const hits = [];
+  let filesScanned = 0;
+  let truncated = false;
+  let skippedBinary = 0;
+  const started = Date.now();
+
+  const walk = (absDir) => {
+    if (truncated) return;
+    let entries = [];
+    try {
+      entries = fs.readdirSync(absDir, { withFileTypes: true });
+    } catch (_) {
+      return;
+    }
+    entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+    for (const ent of entries) {
+      if (truncated) return;
+      if (Date.now() - started > SEARCH_LIMITS.time_budget_ms) {
+        truncated = true;
+        return;
+      }
+      if (ent.name.startsWith(".") && ent.name !== ".") continue;
+      const abs = path.join(absDir, ent.name);
+      if (ent.isDirectory()) {
+        if (SEARCH_SKIP_DIRS.has(ent.name)) continue;
+        walk(abs);
+        continue;
+      }
+      if (!ent.isFile()) continue;
+      if (filesScanned >= SEARCH_LIMITS.max_files) {
+        truncated = true;
+        return;
+      }
+      let st;
+      try {
+        st = fs.statSync(abs);
+      } catch (_) {
+        continue;
+      }
+      if (st.size > SEARCH_LIMITS.max_file_bytes) continue;
+      filesScanned += 1;
+      let buf;
+      try {
+        buf = fs.readFileSync(abs);
+      } catch (_) {
+        continue;
+      }
+      if (isProbablyBinary(buf)) {
+        skippedBinary += 1;
+        continue;
+      }
+      const lines = buf.toString("utf8").split("\n");
+      for (let i = 0; i < lines.length; i++) {
+        if (!re.test(lines[i])) continue;
+        hits.push({
+          path: path.relative(ctx.root, abs).split(path.sep).join("/"),
+          line: i + 1,
+          text: lines[i].length > 240 ? lines[i].slice(0, 240) + "…" : lines[i],
+        });
+        if (hits.length >= maxResults) {
+          truncated = true;
+          return;
+        }
+      }
+    }
+  };
+
+  let stat;
+  try {
+    stat = fs.statSync(base.path);
+  } catch (err) {
+    return { ok: false, error: "search_path_not_found", path: relBase };
+  }
+  if (stat.isDirectory()) walk(base.path);
+  else filesScanned = 1, readSingle();
+
+  function readSingle() {
+    try {
+      const buf = fs.readFileSync(base.path);
+      if (!isProbablyBinary(buf)) {
+        const lines = buf.toString("utf8").split("\n");
+        for (let i = 0; i < lines.length && hits.length < maxResults; i++) {
+          if (!re.test(lines[i])) continue;
+          hits.push({
+            path: path.relative(ctx.root, base.path).split(path.sep).join("/"),
+            line: i + 1,
+            text: lines[i].length > 240 ? lines[i].slice(0, 240) + "…" : lines[i],
+          });
+        }
+        if (hits.length >= maxResults) truncated = true;
+      } else {
+        return { ok: false, error: "search_binary_file", path: relBase };
+      }
+    } catch (_) {
+      return { ok: false, error: "search_read_failed", path: relBase };
+    }
+    return null;
+  }
+
+  return {
+    ok: true,
+    pattern,
+    literal_fallback: o.literal_fallback === true,
+    root: ctx.root,
+    files_scanned: filesScanned,
+    skipped_binary: skippedBinary,
+    truncated,
+    count: hits.length,
+    hint: hits.length
+      ? "命中行带 path 与 line，读上下文用 Read 的 `路径#L起-止`。"
+      : "没有命中：换个更短的词，或先 fs_list 看目录结构；不要重复搜同一个 pattern。",
+    hits,
+  };
+}

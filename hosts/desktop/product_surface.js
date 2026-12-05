@@ -26,6 +26,7 @@ const artifactGraph = loadShared("artifact_graph");
 const artifactReview = loadShared("artifact_review");
 const taskDag = loadShared("task_dag");
 const agentWorkspace = loadShared("agent_workspace");
+const feedIngest = loadShared("feed_ingest");
 const eventMirror = require("./event_mirror_ref").loadEventMirror();
 const eventReadModel = require("./event_mirror_ref").loadEventReadModel();
 
@@ -4028,6 +4029,56 @@ function createProductSurface(repoRoot, opts = {}) {
      * ⇒ 找料这件事挪到 Host：搜索 → 探活（剔死链）→ 抓正文 → 贴进 prompt。
      * 依赖从 roomRuntimeDeps 拿（跟 verifyLinks 一样由 main.js 注入真实现），
      * 没注入时**不阻断流水线**（老行为不变）。 */
+    /* 【群的今日料】（2026-12-05）：绑了信源就不让模型自己上网找。
+       料由 Host 提前抓好、判重、按时间排好，这里只做「取今天 + 压成预算内的一段话」。
+       没绑信源 / 今天没料 ⇒ 返回 null，老行为（Host 找料 → 模型补搜）不变。 */
+    /* 群的信源绑在 rooms.json 的 room.feeds 上；但 orchestrate 拿到的 room 是
+       引擎侧的副本，只有 id/title/members——**没有 feeds**。2026-12-05 真跑就是
+       卡在这：文件抓好了、库也读到了，feedMaterials 却因为 room.feeds 缺失返回 null。
+       ⇒ 这里按 room_id 回读一次 rooms.json（按 mtime 缓存，不每棒重读大盘）。 */
+    let feedsCache = { at: 0, byRoom: {} };
+    function roomFeeds(room) {
+      const direct = room && Array.isArray(room.feeds) ? room.feeds : null;
+      if (direct && direct.length) return direct;
+      const id = room && (room.id || room.room_id);
+      if (!id) return [];
+      try {
+        const file = path.join(DATA_ROOT, "desktop/rooms.json");
+        const st = require("fs").statSync(file);
+        if (st.mtimeMs !== feedsCache.at) {
+          const all = JSON.parse(require("fs").readFileSync(file, "utf8")).rooms || [];
+          const byRoom = {};
+          for (const r of all) byRoom[r.id] = Array.isArray(r.feeds) ? r.feeds : [];
+          feedsCache = { at: st.mtimeMs, byRoom };
+        }
+        return feedsCache.byRoom[id] || [];
+      } catch (_) {
+        return [];
+      }
+    }
+
+    function feedMaterials(room) {
+      try {
+        const feeds = roomFeeds(room);
+        if (!feeds.length) return null;
+        const got = feedIngest.todayMaterialsFor({
+          dataRoot: DATA_ROOT,
+          room: Object.assign({}, room, { feeds }),
+        });
+        if (process.env.BITBOT_DEBUG_PROMPT) {
+          try {
+            require("fs").appendFileSync("/tmp/bitbot-feed.log",
+              JSON.stringify({ at: new Date().toISOString(), id: room && room.id, feeds: feeds.length,
+                got: got ? got.count : null, dataRoot: DATA_ROOT }) + "\n");
+          } catch (_) {}
+        }
+        if (!got || !got.text) return null;
+        return { text: got.text, count: got.count, shown: got.shown, path: "" };
+      } catch (_) {
+        return null;
+      }
+    }
+
     async function prepareMaterials(input) {
       const deps2 = roomRuntimeDeps || {};
       if (typeof deps2.prepareMaterials === "function") {
@@ -4211,6 +4262,20 @@ function createProductSurface(repoRoot, opts = {}) {
        *   （老行为不变）—— 但要告诉成员「Host 没拿到料」，免得它以为是没任务。 */
         let stageMaterials = null;
         if (isPipeline && hop === 0) {
+        /* 群绑了信源 ⇒ 料由 Host 给（今天的新条目），不再让 Host 搜、也不让模型抓。
+           没绑 / 今天没新料 ⇒ 走原来的找料路径。 */
+        const feedM = feedMaterials(room);
+        if (feedM) {
+          stageMaterials = feedM;
+          try {
+            if (roomRuntimeDeps && typeof roomRuntimeDeps.setStageFetchMax === "function") {
+              roomRuntimeDeps.setStageFetchMax(0, "Host 已经把群的信源今天的新条目标题/摘要/链接给你了，**这一棒不要再去抓网页**。");
+            }
+            if (roomRuntimeDeps && typeof roomRuntimeDeps.setStageMaterialProvided === "function") {
+              roomRuntimeDeps.setStageMaterialProvided(true, "Host 已经把群的信源今天的新条目给你了，**这一棒不要自己上网搜**；直接用料判断与写作。");
+            }
+          } catch (_) { /* 禁抓/禁搜失败只影响次数，不影响这一棒 */ }
+        } else {
         const materialQuery = String(task || "").trim();
         try {
           const prep = await prepareMaterials({
@@ -4268,6 +4333,7 @@ function createProductSurface(repoRoot, opts = {}) {
             text: "（Host 找料出错：" + String((e && e.message) || e).slice(0, 120) + "。）",
             count: 0, skipped: 0, path: "",
           };
+        }
         }
       }
         if (typeof deps.onFanout === "function") {
@@ -5250,7 +5316,19 @@ function createProductSurface(repoRoot, opts = {}) {
        * ⇒ 找料失败**不阻断**（老行为不变），如实告诉成员「Host 没拿到料」。
        */
       let fanoutMaterials = null;
+      const feedF = feedMaterials(room);
       try {
+        if (feedF) {
+          fanoutMaterials = feedF;
+          try {
+            if (roomRuntimeDeps && typeof roomRuntimeDeps.setStageFetchMax === "function") {
+              roomRuntimeDeps.setStageFetchMax(0, "Host 已经把群的信源今天的新条目给你了，**这一棒不要再去抓网页**。");
+            }
+            if (roomRuntimeDeps && typeof roomRuntimeDeps.setStageMaterialProvided === "function") {
+              roomRuntimeDeps.setStageMaterialProvided(true, "Host 已经把群的信源今天的新条目给你了，**这一棒不要自己上网搜**；直接用料判断与写作。");
+            }
+          } catch (_) { /* 同上 */ }
+        } else {
         const prepF = await prepareMaterials({
           query: String(task || "").trim(),
           roomTitle: room.title || room.name || "",
@@ -5293,6 +5371,7 @@ function createProductSurface(repoRoot, opts = {}) {
               "很多站点是登录墙，抓不到会耗掉整轮时间。）",
             count: 0, skipped: 0, path: "",
           };
+        }
         }
       } catch (e) {
         fanoutMaterials = {
@@ -6023,16 +6102,47 @@ function createProductSurface(repoRoot, opts = {}) {
     );
     const scope = roomCancelScope();
     const boardText = roomBoard.snapshot(prep.room).text;
+    /* 【交接也要在同一棵工作树里】（2026-12-05 真跑发现的洞）：
+       串行/扇出两条路都带了 repoWorktree，唯独交接没带 —— 接棒的人
+       会退回私有工位，预算也退回 24k，前面那棒改的东西它一个也看不见。
+       这里按**同一个 task_sig** 取工作树（ensure 复用），不另建。 */
+    let handoffRepoWork = null;
+    if (prep.task_sig) {
+      try {
+        const binding = roomWorktree.bindingOf(prep.room);
+        if (binding) {
+          const wt = roomWorktree.ensure({
+            dataRoot: DATA_ROOT,
+            room: prep.room,
+            taskSig: prep.task_sig,
+            roomTitle: prep.room.title || prep.room.id,
+          });
+          handoffRepoWork = wt && wt.ok ? wt : null;
+        }
+      } catch (_) {
+        /* 取不到工作树 ⇒ 退回原行为（私有工位），但不能静默写到用户 checkout */
+      }
+    }
     const prompt = roomOrchestrator.buildResponderPrompt({
       task: prep.task,
       subtask: null,
       boardText,
+      work: handoffRepoWork
+        ? { repo: handoffRepoWork.repo, branch: handoffRepoWork.branch, worktree: handoffRepoWork.worktree }
+        : null,
     });
     const ctx = {
       room: prep.room,
       bot_id: prep.to_bot,
       name: prep.to_name,
       task_sig: prep.task_sig || "",
+      repoWorktree: handoffRepoWork ? handoffRepoWork.worktree : "",
+      contextBudget: handoffRepoWork
+        ? Number(process.env.BITBOT_REPO_CONTEXT_BUDGET || 96000)
+        : 0,
+      work: handoffRepoWork
+        ? { repo: handoffRepoWork.repo, branch: handoffRepoWork.branch, worktree: handoffRepoWork.worktree }
+        : null,
       mentioned_names: prep.from_bot && prep.from_bot !== "user" ? [prep.from_name] : [],
       role: "handoff_target",
       handoff_from: prep.from_bot,

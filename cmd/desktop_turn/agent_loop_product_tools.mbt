@@ -65,6 +65,7 @@ pub fn is_host_tool(name : String) -> Bool {
   c == "send_mail" ||
   c == "create_room" ||
   c == "fs_list" ||
+  c == "Search" ||
   c == "fs_write" ||
   c == "apply_patch" ||
   c == "git_init" ||
@@ -128,6 +129,13 @@ pub fn product_tool_specs() -> Array[@tools.ToolSpec] {
       description: "列出当前 Bot 工位里的文件（相对路径、字节、修改时间）。工位是隔离目录，不是整个仓库；找不到就如实返回空列表。",
       builtin: None,
       input_schema_json: "{\"type\":\"object\",\"properties\":{\"max\":{\"type\":\"integer\"}}}",
+      requires_approval: false,
+    },
+    {
+      id: "Search",
+      description: "在当前 Bot 工位里按正则搜索文件内容（只读）。path 是相对路径，默认整个工位；会跳过 .git/node_modules/data/build/dist 与二进制文件。每条命中带 path 与 line；要读上下文再用 Read 传 `路径#L起-止`。默认最多 30 条，超过会标 truncated。搜不到就如实说搜不到，不要换着写法反复搜同一个词。",
+      builtin: None,
+      input_schema_json: "{\"type\":\"object\",\"properties\":{\"pattern\":{\"type\":\"string\"},\"path\":{\"type\":\"string\"},\"max_results\":{\"type\":\"integer\"},\"case_sensitive\":{\"type\":\"boolean\"}},\"required\":[\"pattern\"]}",
       requires_approval: false,
     },
     {

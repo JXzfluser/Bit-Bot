@@ -1,0 +1,355 @@
+"use strict";
+
+/**
+ * feed_ingest —— 群的「信源 → 今日料」（2026-12-05）
+ *
+ * 为什么有它：群里每个成员各自上网找料，是最贵也最不稳的一步 ——
+ * 真跑实测一棒 165~322 次抓取，登录墙、死链、30 次调用上限都从这里来。
+ * 料应该由 Host 定时取好、判重、按时间排好，成员只做判断和写作。
+ * 这一层照搬 AIHOT 的思路（RSS/JSON 信源、判重、事件、出刊），
+ * 但**不搬它的运行时**：不引入 Postgres/pg-boss/Docker，全部落在
+ * data/workspace/<群>/00-materials/feed/ 的 jsonl 里。
+ *
+ * 边界：
+ *   - 只存标题 / 摘要 / 链接，不存全文（版权）；正文要读再按链接取。
+ *   - 抓取失败**不抛**：一个源坏了不能拖垮整轮，如实记健康度。
+ *   - 判重按归一化 URL 或标题的 hash；同一 item 二次抓取不重复入库。
+ *   - 注入 prompt 的条数与字数有硬上限（默认 12 条 / 3000 字）。
+ */
+
+const fs = require("fs");
+const path = require("path");
+const crypto = require("crypto");
+const http = require("http");
+const https = require("https");
+
+const DEFAULT_LIMIT = { max_items: 12, max_chars: 3000 };
+const FETCH_LIMITS = { timeout_ms: 8000, max_bytes: 2 * 1024 * 1024 };
+
+function sha1(text) {
+  return crypto.createHash("sha1").update(String(text || "")).digest("hex");
+}
+
+function normUrl(url) {
+  let s = String(url || "").trim();
+  if (!s) return "";
+  s = s.replace(/[?#].*$/, "").replace(/\/+$/, "");
+  return s.toLowerCase();
+}
+
+function itemId(item) {
+  const u = normUrl(item && item.url);
+  if (u) return sha1("u:" + u);
+  return sha1("t:" + String((item && item.title) || "").trim().toLowerCase());
+}
+
+function decodeEntities(s) {
+  return String(s || "")
+    .replace(/&#x([0-9a-f]+);/gi, (_m, h) => String.fromCodePoint(parseInt(h, 16)))
+    .replace(/&#(\d+);/g, (_m, d) => String.fromCodePoint(parseInt(d, 10)))
+    .replace(/&nbsp;/g, " ")
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&amp;/g, "&");
+}
+
+/** 先解码再剥标签，再解码再剥一次——信源常见「双重转义 + 内嵌 <a>」，一遍处理不干净。 */
+function stripTags(html) {
+  let s = String(html || "").replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1");
+  s = decodeEntities(s).replace(/<[^>]+>/g, " ");
+  s = decodeEntities(s).replace(/<[^>]+>/g, " ");
+  return s.replace(/\s+/g, " ").trim();
+}
+
+function firstMatch(text, re) {
+  const m = re.exec(text);
+  return m ? m[1] : "";
+}
+
+/** 极简 RSS 2.0 / Atom 解析：只取标题、链接、摘要、时间。 */
+function parseFeedItems(xml) {
+  const body = String(xml || "");
+  const out = [];
+  const blocks = [
+    ...body.matchAll(/<item\b[\s\S]*?<\/item>/gi),
+    ...body.matchAll(/<entry\b[\s\S]*?<\/entry>/gi),
+  ];
+  for (const m of blocks) {
+    const b = m[0];
+    const title = stripTags(firstMatch(b, /<title[^>]*>([\s\S]*?)<\/title>/i));
+    let link = stripTags(firstMatch(b, /<link[^>]*>([\s\S]*?)<\/link>/i));
+    if (!link) link = firstMatch(b, /<link[^>]*href="([^"]+)"/i) || "";
+    if (!link) link = stripTags(firstMatch(b, /<guid[^>]*>([\s\S]*?)<\/guid>/i));
+    const summary = stripTags(
+      firstMatch(b, /<description[^>]*>([\s\S]*?)<\/description>/i) ||
+      firstMatch(b, /<summary[^>]*>([\s\S]*?)<\/summary>/i) ||
+      firstMatch(b, /<content[^>]*>([\s\S]*?)<\/content>/i),
+    );
+    const published = stripTags(
+      firstMatch(b, /<pubDate[^>]*>([\s\S]*?)<\/pubDate>/i) ||
+      firstMatch(b, /<updated[^>]*>([\s\S]*?)<\/updated>/i) ||
+      firstMatch(b, /<published[^>]*>([\s\S]*?)<\/published>/i),
+    );
+    if (!title && !link) continue;
+    out.push({
+      title,
+      url: link,
+      summary: summary.slice(0, 600),
+      published_at: published ? new Date(published).toISOString() : "",
+    });
+  }
+  return out;
+}
+
+function httpGetText(url, opts) {
+  const o = opts || {};
+  return new Promise((resolve) => {
+    let u;
+    try {
+      u = new URL(url);
+    } catch (err) {
+      return resolve({ ok: false, error: "bad_url" });
+    }
+    const mod = u.protocol === "http:" ? http : https;
+    const req = mod.get(
+      u,
+      {
+        headers: {
+          "User-Agent": "BitBotFeed/1.0 (+local)",
+          Accept: "application/rss+xml, application/atom+xml, application/json, text/xml, */*",
+        },
+        timeout: Number(o.timeout_ms || FETCH_LIMITS.timeout_ms),
+      },
+      (res) => {
+        if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+          res.resume();
+          return resolve(httpGetText(new URL(res.headers.location, u).toString(), o));
+        }
+        if (res.statusCode < 200 || res.statusCode >= 300) {
+          res.resume();
+          return resolve({ ok: false, error: "http_" + res.statusCode, status: res.statusCode });
+        }
+        let size = 0;
+        const chunks = [];
+        res.on("data", (c) => {
+          size += c.length;
+          if (size > FETCH_LIMITS.max_bytes) {
+            req.destroy();
+            return;
+          }
+          chunks.push(c);
+        });
+        res.on("end", () => resolve({ ok: true, text: Buffer.concat(chunks).toString("utf8"), status: res.statusCode }));
+      },
+    );
+    req.on("timeout", () => { req.destroy(); resolve({ ok: false, error: "timeout" }); });
+    req.on("error", (err) => resolve({ ok: false, error: String((err && err.code) || (err && err.message) || err) }));
+  });
+}
+
+function feedPaths(dataRoot, roomId, roomTitle) {
+  const safe = String(roomTitle || roomId || "room").replace(/[\\/:*?"<>|]/g, "_").slice(0, 60) || "room";
+  const dir = path.join(String(dataRoot || "data"), "workspace", safe, "00-materials", "feed");
+  return {
+    dir,
+    seen: path.join(dir, "seen.json"),
+    dayFile: (day) => path.join(dir, String(day || new Date().toISOString().slice(0, 10)) + ".jsonl"),
+  };
+}
+
+function readSeen(file) {
+  try {
+    const raw = JSON.parse(fs.readFileSync(file, "utf8"));
+    return new Set(Array.isArray(raw) ? raw : []);
+  } catch (_) {
+    return new Set();
+  }
+}
+
+function writeSeen(file, set) {
+  const arr = [...set].slice(-5000);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify(arr), "utf8");
+}
+
+/**
+ * 拉一遍某个群的信源。
+ * @returns {{ok:boolean, room_id:string, fetched:number, added:number, duplicates:number,
+ *            sources:Array<{url,name,ok,error?,items,added}>, day:string, file:string}}
+ */
+async function ingestRoomFeeds(input) {
+  const o = input || {};
+  const dataRoot = String(o.dataRoot || "data");
+  const room = o.room || {};
+  const feeds = Array.isArray(o.feeds) ? o.feeds : [];
+  const day = String(o.day || new Date().toISOString().slice(0, 10));
+  const paths = feedPaths(dataRoot, room.id, room.title);
+  const seen = readSeen(paths.seen);
+  const sources = [];
+  let added = 0;
+  let duplicates = 0;
+  let fetched = 0;
+
+  if (!feeds.length) {
+    return { ok: false, error: "no_feeds", room_id: String(room.id || ""), sources, added: 0, duplicates: 0, fetched: 0 };
+  }
+
+  const rows = [];
+  for (const feed of feeds) {
+    const url = String((feed && feed.url) || "");
+    const name = String((feed && (feed.name || feed.url)) || "");
+    const tier = String((feed && feed.tier) || "media");
+    const res = await httpGetText(url);
+    if (!res.ok) {
+      sources.push({ url, name, ok: false, error: res.error || "fetch_failed", items: 0, added: 0 });
+      continue;
+    }
+    let items = [];
+    const text = String(res.text || "").trim();
+    if (text.startsWith("{") || text.startsWith("[")) {
+      try {
+        const j = JSON.parse(text);
+        const arr = Array.isArray(j) ? j : Array.isArray(j.items) ? j.items : [];
+        items = arr.map((x) => ({
+          title: stripTags(x && (x.title || x.name)),
+          url: String((x && (x.url || x.link)) || ""),
+          summary: stripTags(x && (x.summary || x.description || "")).slice(0, 600),
+          published_at: x && (x.published_at || x.pubDate) ? new Date(x.published_at || x.pubDate).toISOString() : "",
+        }));
+      } catch (_) {
+        sources.push({ url, name, ok: false, error: "bad_json_feed", items: 0, added: 0 });
+        continue;
+      }
+    } else {
+      items = parseFeedItems(text);
+    }
+    let srcAdded = 0;
+    for (const it of items) {
+      fetched += 1;
+      const id = itemId(it);
+      if (!id || seen.has(id)) {
+        duplicates += 1;
+        continue;
+      }
+      seen.add(id);
+      rows.push({
+        id,
+        source: name,
+        tier,
+        title: String(it.title || "").slice(0, 200),
+        url: String(it.url || ""),
+        summary: String(it.summary || "").slice(0, 600),
+        published_at: it.published_at || "",
+        fetched_at: new Date().toISOString(),
+        day,
+        room_id: String(room.id || ""),
+      });
+      srcAdded += 1;
+      added += 1;
+    }
+    sources.push({ url, name, ok: true, items: items.length, added: srcAdded });
+  }
+
+  if (rows.length) {
+    fs.mkdirSync(paths.dir, { recursive: true });
+    fs.appendFileSync(paths.dayFile(day), rows.map((r) => JSON.stringify(r)).join("\n") + "\n", "utf8");
+    writeSeen(paths.seen, seen);
+  }
+  return {
+    ok: true,
+    room_id: String(room.id || ""),
+    day,
+    file: paths.dayFile(day),
+    fetched,
+    added,
+    duplicates,
+    sources,
+  };
+}
+
+/** 读某天的料，按时间倒序。 */
+function readDayItems(input) {
+  const o = input || {};
+  const paths = feedPaths(o.dataRoot, o.roomId, o.roomTitle);
+  const day = String(o.day || new Date().toISOString().slice(0, 10));
+  const out = [];
+  try {
+    const text = fs.readFileSync(paths.dayFile(day), "utf8");
+    for (const line of text.split("\n")) {
+      if (!line.trim()) continue;
+      try {
+        out.push(JSON.parse(line));
+      } catch (_) { /* 坏行跳过，不让一行拖垮一天 */ }
+    }
+  } catch (_) {
+    return out;
+  }
+  out.sort((a, b) => String(b.published_at || "").localeCompare(String(a.published_at || "")));
+  return out;
+}
+
+/**
+ * 把今日料压成给模型的一段话（条数与字数硬上限）。
+ * 只给「标题 + 来源 + 时间 + 一句摘要 + 链接」，不给全文。
+ */
+function materialsText(items, opts) {
+  const o = opts || {};
+  const maxItems = Math.max(1, Math.min(40, Number(o.max_items || DEFAULT_LIMIT.max_items)));
+  const maxChars = Math.max(200, Math.min(8000, Number(o.max_chars || DEFAULT_LIMIT.max_chars)));
+  const list = (Array.isArray(items) ? items : []).slice(0, maxItems);
+  const lines = [];
+  let used = 0;
+  for (let i = 0; i < list.length; i++) {
+    const it = list[i];
+    const summary = String(it.summary || "").replace(/\s+/g, " ").slice(0, 120);
+    const line =
+      "- [" + String(it.source || "信源") + "] " + String(it.title || "(无标题)") +
+      (it.published_at ? " · " + String(it.published_at).slice(0, 10) : "") +
+      (summary ? " — " + summary : "") +
+      (it.url ? " " + String(it.url) : "");
+    if (used + line.length > maxChars) break;
+    used += line.length;
+    lines.push(line);
+  }
+  if (!lines.length) return "";
+  return [
+    "【Host 取回的今日料（" + list.length + " 条，按时间倒序）】",
+    "这些是群的信源今天的新条目，链接由 Host 实际抓取时拿到的；直接用它们判断和写作，" +
+      "**不要再自己上网抓同一批页面**。",
+    ...lines,
+    "（只给标题/摘要/链接；要正文再按链接取，或标『待核查』。）",
+  ].join("\n");
+}
+
+/**
+ * 群的信源 → 今日材料。没有绑定或今天没料就返回 null（老行为不变）。
+ */
+function todayMaterialsFor(input) {
+  const o = input || {};
+  const room = o.room || {};
+  const feeds = (room && Array.isArray(room.feeds)) ? room.feeds : [];
+  if (!feeds.length) return null;
+  const items = readDayItems({
+    dataRoot: o.dataRoot,
+    roomId: room.id,
+    roomTitle: room.title,
+    day: o.day,
+  });
+  if (!items.length) return null;
+  const text = materialsText(items, o);
+  if (!text) return null;
+  return { text, count: items.length, shown: text.split("\n").filter((l) => l.startsWith("- [")).length };
+}
+
+module.exports = {
+  itemId,
+  parseFeedItems,
+  httpGetText,
+  ingestRoomFeeds,
+  readDayItems,
+  materialsText,
+  todayMaterialsFor,
+  feedPaths,
+};
