@@ -3203,14 +3203,30 @@ function createProductSurface(repoRoot, opts = {}) {
            看起来像「答了没用」（实测：/tmp/probe_loop.js 答完后 state 仍 waiting）。
            ⇒ 写 running（task_view 的四桶里 = working），并清掉那一问，
              把答复留档（answered_at / answer）—— 审计要能回答「当时回了什么」。 */
-        upsertTask({
+        /* 【2026-12-06】但 running 只许写在**真的有人在跑**的时候。
+           插话(steer)只是往共享板上留一句给「下一棒」看，本身不重跑；
+           改向(replan)才会立刻 force 重跑。以前两种都无条件写 running ⇒
+           一条**已经收口**的批次被插一句就重新点亮成「在跑」，
+           指挥台上那张带「刹停」的卡再也下不来（实测 GJ-22：点刹停只会得到
+           no_running_task，卡片还是挂着；GJ-23 的复盘里这一批也从「已完成」消失）。
+           ⇒ 结案(done/cancelled/answered)的卡，插话只记账、不改状态。 */
+        const prevRow = loadTasks().tasks.find((t) => t && t.id === sig) || null;
+        const prevState = String((prevRow && prevRow.state) || "");
+        const settled = prevState === "done" || prevState === "cancelled" || prevState === "answered";
+        const patch = {
           id: sig, room_id: roomId, task: String(entry.task || ""),
-          state: "running",
-          question: "",
-          waiting_since: "",
           answered_at: String(entry.at || nowIso()),
           answer: String(entry.answer || entry.text || entry.task || ""),
-        });
+        };
+        if (entry.state === "replanned" || !settled) {
+          patch.state = "running";
+          patch.question = "";
+          patch.waiting_since = "";
+        } else {
+          patch.steered_at = String(entry.at || nowIso());
+          patch.steer_text = String(entry.text || entry.task || "");
+        }
+        upsertTask(patch);
       }
     }
   }

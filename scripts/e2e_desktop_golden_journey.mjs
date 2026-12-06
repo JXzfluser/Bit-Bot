@@ -922,6 +922,11 @@ async function shot(name) {
           });
       }
       await shot("06-owner");
+      /* 复盘要判的是「收过口的那一批」。改向会立刻 force 重跑同一号 ⇒ 那一刻
+         Task 实体**本来就该是 running**（真在跑）。如果等到改向之后再取状态，
+         读到的必然是 running ⇒ 判「Task 没记成 done」是在拿「刚点了重跑」当缺陷。
+         ⇒ 在改向之前先把「已完成」快照下来，复盘只跟这份快照对。 */
+      const doneSnapshot = taskRows().filter((t) => t && t.state === "done");
       /* 改向 */
       const replanText = "改向：只做竞品动态的对比表，别写简报。";
       const replanClick = await cmdAct("[data-cmd-replan]", replanText);
@@ -950,7 +955,12 @@ async function shot(name) {
         };
       }).catch(() => ({ text: "", rows: 0 }));
       const doneTasks = taskRows().filter((t) => t && t.state === "done");
-      const mineDone = taskSig ? doneTasks.find((t) => String(t.id || "") === taskSig) : null;
+      /* 用改向前那份快照认人（见上面 doneSnapshot 的说明）：这一批在改向之前
+         确实收过口，之后被点了重跑 ⇒ 现在是 running 是**真实状态**，不是缺陷。 */
+      const mineDone = taskSig
+        ? (doneSnapshot.find((t) => String(t.id || "") === taskSig)
+          || doneTasks.find((t) => String(t.id || "") === taskSig) || null)
+        : null;
       review.rows >= 1 && mineDone
         ? ok("GJ-23", "复盘：指挥台「复盘」段列出了真的收过口的批次（" + safeStr(mineDone.title || mineDone.task || "", 60) + "）",
           { rows: review.rows, task: safeStr(mineDone, 240) })
