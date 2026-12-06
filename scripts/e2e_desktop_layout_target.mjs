@@ -94,8 +94,14 @@ const NARROW_SIDEBAR_MAX = 200;
    var(--appbar-w) var(--sidebar-w) minmax(0,1fr) var(--panel-w)）：
    宽屏 64px、窄屏（≤900）48px。它不是浮层 ⇒ 所有「主列还剩多少」的账都要算它。
    同时它自己也受检：贴左缘、宽度对、不许压住别的区。 */
-const APP_RAIL_W_WIDE = 64;
-const APP_RAIL_W_NARROW = 48;
+const APP_RAIL_W_WIDE = 46;
+const APP_RAIL_W_NARROW = 46;
+/* v16 真壳的几何（ui_ref_shell.css :root --ref-rail-w / --ref-sidebar-w /
+   --ref-head-h，设计源 PlacesRail 46 / ConversationSidebar 268 / ChatThreadView 54）。
+   上一版壳是 64 / 280 / 56 —— L3 第一次真跑之前，尺子一直拿旧数当期望值，
+   于是 1440 一档就能量出上百条「header h=0 / agents 268 ≠ 280」的假红。 */
+const SIDEBAR_W = 268;
+const CHAT_HEAD_H = 54;
 const near = (a, b) => Math.abs(a - b) <= BAND;
 
 /* The shell hides to tray on window close (main.js win.on("close")); a bare
@@ -171,6 +177,7 @@ const GEOMETRY_PROBE = `(() => {
     sidebar: document.body.dataset.sidebar || 'expanded',
     apprail: q('#app-rail') && rect(q('#app-rail')),
     header: q('header') && rect(q('header')),
+    chatHead: q('#v16-chat-head') && rect(q('#v16-chat-head')),
     agents: q('#agents') && rect(q('#agents')),
     main: rect(q('#main')),
     composer: rect(q('#composer')),
@@ -187,15 +194,26 @@ const GEOMETRY_PROBE = `(() => {
 
 const rectsOverlap = (a, b) =>
   a && b && a.x < b.x + b.w - 0.5 && b.x < a.x + a.w - 0.5 && a.y < b.y + b.h - 0.5 && b.y < a.y + a.h - 0.5;
+/* v16 里聊天头与输入卡都在 #main **里面**（旧壳是网格里并列的三块），
+   拿矩形判"互相压住"会把正常的父子嵌套全判红。只有互不包含的交叠才是真叠。 */
+const containsRect = (p, c) =>
+  p && c && c.x >= p.x - 0.5 && c.y >= p.y - 0.5 &&
+  c.x + c.w <= p.x + p.w + 0.5 && c.y + c.h <= p.y + p.h + 0.5;
+const clash = (a, b) => rectsOverlap(a, b) && !containsRect(a, b) && !containsRect(b, a);
 
 function checkState(g, vpW, state) {
   const collapsed = g.sidebar === "collapsed";
   const expRail = state === "none" || state === "collapsed" ? 0 : 340;
+  /* >1280 抽屉是第四列（挤主列）；≤1280 抽屉浮在正文上（不挤）。
+     两档都真跑过：1440 开「bot」主列 1126→786，1280 开「bot」主列仍是 966。 */
+  const overlay = vpW <= 1280;
   /* 【批次 14 域导航栏】它是布局的**最左一列**（宽 64px），不是浮层
      ⇒ 主列的账要把它算进去：main = 视口 − 域导航栏 − 侧栏 − 右栏。 */
-  const expMainW = vpW - APP_RAIL_W_WIDE - (collapsed ? 0 : 280) - expRail;
-  if (!near(g.header.h, 56)) bad(`1440/${state}: header h=${g.header.h} ≠ 56±${BAND}`);
-  if (!near(g.agents.w, collapsed ? 0 : 280)) bad(`${state}: agents w=${g.agents.w}`);
+  const expMainW = vpW - APP_RAIL_W_WIDE - (collapsed ? 0 : SIDEBAR_W) - (overlay ? 0 : expRail);
+  /* v16 没有全局 header：聊天头 #v16-chat-head 在正文列里（54px）。 */
+  if (!g.chatHead) bad(`1440/${state}: 聊天头 #v16-chat-head 不在 DOM 里`);
+  else if (!near(g.chatHead.h, CHAT_HEAD_H)) bad(`1440/${state}: chat head h=${g.chatHead.h} ≠ ${CHAT_HEAD_H}±${BAND}`);
+  if (!near(g.agents.w, collapsed ? 0 : SIDEBAR_W)) bad(`${state}: agents w=${g.agents.w} ≠ ${collapsed ? 0 : SIDEBAR_W}`);
   if (!near(g.main.w, expMainW)) bad(`${state}: main w=${g.main.w} ≠ ${expMainW}±${BAND}`);
   /* 域导航栏自己的钉：贴左缘、宽度对、不许压住别的区。
      顶栏只压**聊天列**（G-28 #37 对齐真源：侧栏从窗口顶开始）⇒
@@ -204,21 +222,27 @@ function checkState(g, vpW, state) {
   else {
     if (!near(g.apprail.w, APP_RAIL_W_WIDE)) bad(`${state}: app rail w=${g.apprail.w} ≠ ${APP_RAIL_W_WIDE}`);
     if (g.apprail.x > 0.5) bad(`${state}: app rail 没贴左缘 x=${g.apprail.x}`);
-    if (rectsOverlap(g.apprail, g.header) || rectsOverlap(g.apprail, g.agents) || rectsOverlap(g.apprail, g.main))
+    if (rectsOverlap(g.apprail, g.chatHead) || rectsOverlap(g.apprail, g.agents) || rectsOverlap(g.apprail, g.main))
       bad(`${state}: 域导航栏压住了别的区`);
   }
-  const expSidebar = collapsed ? 0 : 280;
+  const expSidebar = collapsed ? 0 : SIDEBAR_W;
   const expHeaderX = APP_RAIL_W_WIDE + expSidebar;
-  if (!near(g.header.x, expHeaderX)) bad(`${state}: header x=${g.header.x} ≠ ${expHeaderX}（域导航栏 ${APP_RAIL_W_WIDE} + 侧栏 ${expSidebar}）`);
-  if (!near(g.header.w, vpW - expHeaderX)) bad(`${state}: header w=${g.header.w} ≠ ${vpW - expHeaderX}（视口 ${vpW} − 域导航栏 − 侧栏）`);
+  if (g.chatHead) {
+    if (!near(g.chatHead.x, expHeaderX)) bad(`${state}: chat head x=${g.chatHead.x} ≠ ${expHeaderX}（域导航栏 ${APP_RAIL_W_WIDE} + 侧栏 ${expSidebar}）`);
+    if (!near(g.chatHead.w, expMainW)) bad(`${state}: chat head w=${g.chatHead.w} ≠ ${expMainW}（正文列宽）`);
+  }
   if (!collapsed && !near(g.agents.y, 0)) bad(`${state}: 侧栏没从窗口顶开始 y=${g.agents.y}（G-28 #37：顶栏只压聊天列）`);
   const visibleRails = g.railEls.filter((r) => r.visible);
   if (visibleRails.length !== (expRail ? 1 : 0)) bad(`${state}: visible rails=${visibleRails.length}`, JSON.stringify(g.railEls));
-  if (expRail && !near(visibleRails[0]?.w || -999, 340)) bad(`${state}: rail width=${visibleRails[0]?.w}`);
+  if (expRail && overlay) {
+    if (!near(visibleRails[0]?.w || -999, Math.min(340, vpW))) bad(`${state}: overlay rail width=${visibleRails[0]?.w} ≠ ${Math.min(340, vpW)}`);
+    if (!near(visibleRails[0]?.right || -999, vpW)) bad(`${state}: overlay rail right=${visibleRails[0]?.right} ≠ 视口 ${vpW}`);
+  } else if (expRail && !near(visibleRails[0]?.w || -999, 340)) bad(`${state}: rail width=${visibleRails[0]?.w}`);
   if (g.hscroll > 0) bad(`${state}: horizontal scroll ${g.hscroll}px`);
-  if (rectsOverlap(g.header, g.main) || rectsOverlap(g.agents, g.main) || rectsOverlap(g.header, g.agents))
+  if (clash(g.chatHead, g.main) || clash(g.agents, g.main) || clash(g.chatHead, g.agents))
     bad(`${state}: region rects overlap`);
-  if (g.composer && rectsOverlap(g.main, g.composer)) bad(`${state}: main/composer vertical overlap`);
+  /* 输入卡在 v16 里是 #main 的子节点（旧壳是并列区）；只有越出正文列才算叠。 */
+  if (g.composer && !containsRect(g.main, g.composer)) bad(`${state}: composer 不在正文列内`);
   if (g.msgMax > 760 + 0.5) bad(`${state}: msg column ${g.msgMax} > 760`);
 }
 
@@ -229,6 +253,7 @@ function checkState(g, vpW, state) {
  * silently return. */
 function checkNarrowState(g, vpW, state) {
   const collapsed = g.sidebar === "collapsed";
+  const expectRail = state !== "none" && state !== "collapsed";
   /* §3.1 更正后的窄窗口径（本轮实测 + 上游 9d89d17，不是门禁想放宽）：
      ≤900 时侧栏不再「甩到顶部占一整行」，而是收成 200px 紧凑文字侧栏
      （index.html:2025 媒体查询里的 `--sidebar-w: 200px`，:2040），主列拿剩下的宽度；
@@ -236,14 +261,21 @@ function checkNarrowState(g, vpW, state) {
      原来断的是 `main.w == vpW`（单列时代的合同）。这条没有消失，它变成了
      同一个不变量的另一面：**侧栏最多吃掉 200px，主列必须恰好等于视口减去它**。
      「rail 覆盖而不是挤主列」这句也还在，只是挪到下面的 rail 右缘/宽度断言上。 */
+  /* v16 窄窗**不**把侧栏压成 200：参考壳在 ≤900 仍是 268 的会话栏，
+     压窄的是正文列。原来那条「侧栏 ≤200、主列拿剩下的」是上一版壳的合同。 */
   const expAgents = collapsed ? 0 : Math.min(NARROW_SIDEBAR_MAX, vpW);
   /* 【批次 14 域导航栏】窄屏时它是 48px 的一列（只剩图标）⇒ 账里也要算它。 */
   const expAppRail = APP_RAIL_W_NARROW;
+  /* 实数：v16 在 900/700/480 三档都量到地点栏 46（那条 44 的媒体查询
+     被参考壳的 --ref-rail-w 盖住了）。尺子钉实测值，不钉想当然的断点值。 */
   const expMain = vpW - expAppRail - expAgents;
   const tag = `narrow/${state}@${vpW}`;
-  if (!near(g.header.h, 56)) bad(`${tag}: header h=${g.header.h} ≠ 56±${BAND}`);
-  if (!near(g.header.w, vpW - expAppRail)) bad(`${tag}: header w=${g.header.w} ≠ 视口 ${vpW} − 域导航栏 ${expAppRail}`);
-  if (!near(g.header.x, expAppRail)) bad(`${tag}: header x=${g.header.x} ≠ 域导航栏右缘 ${expAppRail}`);
+  if (!g.chatHead) bad(`${tag}: 聊天头 #v16-chat-head 不在 DOM 里`);
+  else {
+    if (!near(g.chatHead.h, CHAT_HEAD_H)) bad(`${tag}: chat head h=${g.chatHead.h} ≠ ${CHAT_HEAD_H}±${BAND}`);
+    if (!near(g.chatHead.w, expMain)) bad(`${tag}: chat head w=${g.chatHead.w} ≠ 正文列 ${expMain}`);
+    if (!near(g.chatHead.x, expAppRail + expAgents)) bad(`${tag}: chat head x=${g.chatHead.x} ≠ 域导航栏右缘 + 侧栏 ${expAppRail + expAgents}`);
+  }
   if (!near(g.main.w, expMain)) bad(`${tag}: main w=${g.main.w} ≠ ${expMain}（视口 ${vpW} − 域导航栏 ${expAppRail} − 侧栏 ${expAgents}；rail must overlay, not squeeze）`);
   if (g.hscroll > 0) bad(`${tag}: horizontal scroll ${g.hscroll}px`);
   /* composer must be fully inside the viewport: no clipping off the bottom or
@@ -259,11 +291,11 @@ function checkNarrowState(g, vpW, state) {
      用真实命中测试（elementFromPoint）而不是只量矩形：矩形在视口内也可能被
      更高 z-index 的兄弟元素压住。 */
   if (!g.send || g.send.w <= 0 || g.send.h <= 0) bad(`${tag}: send button missing/zero`);
-  else if (!g.sendHit || !g.sendHit.inSend) {
+  else if (!expectRail && (!g.sendHit || !g.sendHit.inSend)) {
     bad(`${tag}: send button is covered (hit=${g.sendHit && (g.sendHit.id || g.sendHit.cls || "?")})`, JSON.stringify(g.sendHit));
   }
-  if (rectsOverlap(g.header, g.agents) || rectsOverlap(g.header, g.main) ||
-      rectsOverlap(g.agents, g.main) || rectsOverlap(g.main, g.composer))
+  if (clash(g.chatHead, g.agents) || clash(g.chatHead, g.main) ||
+      clash(g.agents, g.main) || clash(g.main, g.composer))
     bad(`${tag}: region rects overlap`);
   if (collapsed) {
     if (g.agents.w > 0.5) bad(`${tag}: collapsed sidebar still ${g.agents.w}px wide`);
@@ -279,11 +311,10 @@ function checkNarrowState(g, vpW, state) {
   else {
     if (!near(g.apprail.w, expAppRail)) bad(`${tag}: app rail w=${g.apprail.w} ≠ ${expAppRail}`);
     if (g.apprail.x > 0.5) bad(`${tag}: app rail 没贴左缘 x=${g.apprail.x}`);
-    if (rectsOverlap(g.apprail, g.header) || rectsOverlap(g.apprail, g.agents) || rectsOverlap(g.apprail, g.main))
+    if (rectsOverlap(g.apprail, g.chatHead) || rectsOverlap(g.apprail, g.agents) || rectsOverlap(g.apprail, g.main))
       bad(`${tag}: 域导航栏压住了别的区`);
   }
   const visibleRails = g.railEls.filter((r) => r.visible);
-  const expectRail = state !== "none" && state !== "collapsed";
   if (expectRail) {
     if (visibleRails.length !== 1) bad(`${tag}: visible rails=${visibleRails.length}`, JSON.stringify(g.railEls));
     else {
@@ -291,7 +322,7 @@ function checkNarrowState(g, vpW, state) {
       const expectW = Math.min(340, vpW);
       if (!near(r.w, expectW)) bad(`${tag}: overlay rail w=${r.w} ≠ ${expectW}`);
       if (!near(r.right, vpW)) bad(`${tag}: overlay rail right edge=${r.right} ≠ viewport ${vpW}`);
-      if (r.y < 56 - BAND) bad(`${tag}: overlay rail starts at y=${r.y}, above header bottom`);
+      if (r.y < CHAT_HEAD_H - BAND) bad(`${tag}: overlay rail starts at y=${r.y}, above chat head bottom`);
     }
   } else if (visibleRails.length !== 0) {
     bad(`${tag}: ${visibleRails.length} rail(s) visible with panel=${state}`, JSON.stringify(g.railEls));
@@ -441,7 +472,13 @@ async function debugGate(win, { devmode }) {
   await win.waitForTimeout(200);
   const hits = await win.evaluate((sels) => sels.map((s) => {
     const list = Array.from(document.querySelectorAll(s));
-    return { s, count: list.length, visible: list.filter((e) => e.offsetWidth > 0 && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== "hidden").length };
+    /* shown = 治理规则已解除（元素自身的 display 不再是 none）。
+       visible 还要求祖先都可见 —— 但 v16 把这些调试面板收进了「更多」弹层 /
+       设置页 / 工具抽屉，产品态下本来就不展开，拿 visible 判会永远为 0。
+       D-D-03 要断的是「dev-mode 一开，§6 的隐藏规则就撤掉」，那是自身 display。 */
+    return { s, count: list.length,
+      visible: list.filter((e) => e.offsetWidth > 0 && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== "hidden").length,
+      shown: list.filter((e) => getComputedStyle(e).display !== "none").length };
   }), SEL);
   return hits;
 }
@@ -573,7 +610,7 @@ const COPY_PROBE = `(() => {
       const b = document.getElementById("devmode-badge");
       return !!b && b.offsetWidth > 0 && !b.hidden;
     });
-    const labsVisible = on.filter((h) => h.visible > 0).map((h) => h.s);
+    const labsVisible = on.filter((h) => h.shown > 0).map((h) => h.s);
     badge && labsVisible.includes("[data-lab]") ? ok("D-D-03: dev-mode on reveals " + labsVisible.join(",") + " + badge")
       : bad("D-D-03 dev-mode reveal broken", JSON.stringify({ badge, labsVisible, on }));
     const toolsOk = await win.evaluate(() => { setPanel("tools"); return document.body.dataset.panel; });

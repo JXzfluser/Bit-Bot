@@ -65,6 +65,11 @@ const tt = (key, zh) => {
   if (mainEl) mainEl.insertBefore(head, mainEl.firstChild);
   const idTop = head.querySelector(".v16-id-top");
   const actions = head.querySelector(".v16-actions");
+  /* 开发模式徽标原本挂在旧 <header> 里，而 v16 把那条顶栏整条 display:none ⇒
+     开着开发模式却没有任何可见提示（L3 的 D-D-03 量到的就是这个：badge=false）。
+     把同一颗节点搬进聊天头右侧，applyDevMode 的 hidden 开关照旧生效。 */
+  const devBadge = $("devmode-badge");
+  if (devBadge) actions.insertBefore(devBadge, actions.firstChild);
 
   /* 输入条在流内：参考的 composer 是正文列底部的一行，不是压住正文的
      浮层。把它挪进 #main（54 头 → 滚动区 → 输入条），抽屉展开时也不会
