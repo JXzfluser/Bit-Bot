@@ -351,6 +351,10 @@ async function shot(name) {
          * 而不是门禁替它调一次 tick。 */
         BITBOT_DESKTOP_SWEEP_MS: String(process.env.GJ_SWEEP_MS || 3000),
         TZ,
+        /* GP-148：本机 active 可能是 agnes（非全局 provider），全局 BITBOT_LLM_*
+           盖不住它 ⇒ 桩收不到一枪、请求打去真外网（GJ-27/28 量的就是两台
+           base 同时出现）。门禁必须显式钉一个全局 provider。 */
+        BITBOT_LLM_PROVIDER: "deepseek",
         BITBOT_LLM_BASE_URL: "http://127.0.0.1:" + STUB_PORT + "/v1",
         BITBOT_LLM_API_KEY: "gj-golden-key",
         BITBOT_LLM_MODEL: "gj-stub",
@@ -419,13 +423,26 @@ async function shot(name) {
       seen && sideText.includes(TEAM_TITLE)
         ? ok("GJ-03", "建团队：侧栏真的出现了这个群（用户在界面上看得见）")
         : bad("GJ-03", "建团队：侧栏没出现这个群", { seen, side: safeStr(sideText, 200) });
-      if (seen) await win.click(roomSel).catch(() => {});
+      /* v16：群列表默认收在「群组」分区（#room-list 只在 body.v16-view-rooms 下
+         显示，Playwright 的 click 会因不可见而超时）⇒ 先点分区 tab，再用
+         evaluate 派发行点击。进群的证据从 #room-banner（v16 display:none）
+         换成聊天头的群名。 */
+      await win.evaluate(() => {
+        const tab = document.querySelector('[data-view="rooms"]');
+        if (tab) tab.click();
+      }).catch(() => {});
+      if (seen) {
+        await win.evaluate((id) => {
+          const row = document.querySelector('#room-list .agent-item[data-room-id="' + id + '"]');
+          if (row) row.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+        }, roomId).catch(() => {});
+      }
       const inRoom = await waitFor(() => win.evaluate(() => {
-        const b = document.getElementById("room-banner");
-        return !!(b && b.style.display !== "none" && String(b.innerText || "").includes("GJGolden"));
+        const el = document.getElementById("v16-room-title");
+        return !!el && String(el.textContent || "").trim() === "GJGolden";
       }).catch(() => false), 30000);
       inRoom
-        ? ok("GJ-04", "建团队：点进去就是那个群（banner 标题=GJGolden）")
+        ? ok("GJ-04", "建团队：点进去就是那个群（聊天头标题=GJGolden）")
         : bad("GJ-04", "建团队：点开侧栏那一行没进群", { inRoom });
 
       /* 群资料面板 → 定时任务段 */
@@ -580,13 +597,27 @@ async function shot(name) {
        * 诚实说明：到点派活是在**后台**跑的（应用自己的调度器），渲染层拿不到
        * 「这一轮结束了」的广播 ⇒ 群聊记录不会自动重画；用户回头打开这个群时
        * 才看得到。所以这里先重新打开一次群（真实用户动作），再看屏幕。 */
+      /* 上一段在指挥台（body.cmd-view）里，正文列被指挥面板占着；先回到对话域，
+         再按 v16 的入口重开这个群（分区 tab + evaluate 派发行点击）。 */
+      await win.evaluate(() => {
+        const chat = document.querySelector('[data-app-domain="chat"]');
+        if (chat) chat.click();
+      }).catch(() => {});
+      await sleep(400);
       await win.evaluate(() => refreshSidebarRooms()).catch(() => {});
-      if (await win.$(roomSel).then((h) => !!h).catch(() => false)) await win.click(roomSel).catch(() => {});
+      await win.evaluate(() => {
+        const tab = document.querySelector('[data-view="rooms"]');
+        if (tab) tab.click();
+      }).catch(() => {});
+      await win.evaluate((id) => {
+        const row = document.querySelector('#room-list .agent-item[data-room-id="' + id + '"]');
+        if (row) row.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      }, roomId).catch(() => {});
       await sleep(1500);
       const uiThread = await waitFor(async () => {
         const t = await win.evaluate(() => {
-          const host = document.querySelector("#log .room-thread");
-          return String((host && (host.innerText || host.textContent)) || "");
+          const log = document.getElementById("log");
+          return String((log && (log.innerText || log.textContent)) || "");
         }).catch(() => "");
         return /竞品动态对比表/.test(t) ? t : null;
       }, 30000);
@@ -818,8 +849,22 @@ async function shot(name) {
        * （已知真缺陷：团队模式下内容路由没被调用 ⇒ 多个 Bot 同时开工。）
        * ─────────────────────────────────────────────────────────── */
       const txBeforeOwner = txOf(roomId).length;
+      /* 指挥域里正文列是指挥面板，输入条不可填 —— 先回对话域再发这句话。 */
+      await win.evaluate(() => {
+        const chat = document.querySelector('[data-app-domain="chat"]');
+        if (chat) chat.click();
+      }).catch(() => {});
+      await sleep(400);
       await win.evaluate(() => refreshSidebarRooms()).catch(() => {});
-      if (await win.$(roomSel).then((h) => !!h).catch(() => false)) await win.click(roomSel).catch(() => {});
+      await win.evaluate(() => {
+        const tab = document.querySelector('[data-view="rooms"]');
+        if (tab) tab.click();
+      }).catch(() => {});
+      await win.evaluate((id) => {
+        const row = document.querySelector('#room-list .agent-item[data-room-id="' + id + '"]');
+        if (row) row.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      }, roomId).catch(() => {});
+      await sleep(600);
       await win.fill("#composer #text", OWNER_TEXT);
       await win.press("#composer #text", "Enter");
       const ownerTurn = await waitFor(() => {
