@@ -211,12 +211,39 @@ const reportsOf = (id) => txOf(id).filter((e) => e && e.kind === "final_report")
     const botA = seeded.ba.id;
 
     // 打开群（composerRoom 对准它），working 卡与进度帧才有落点。
+    /* v16：群列表默认收在「群组」分区里（#room-list 只在 body.v16-view-rooms 下显示，
+       行上带 data-v16-hidden="1" ⇒ Playwright 的可见性检查永远等不到）。先把分区切过去，
+       再用节点自身的 click() 点行 —— 走的还是同一行、同一条事件。进群证据也从
+       #room-banner（v16 display:none）换成聊天头的 #v16-room-title。 */
+    /* 侧栏收着是用户偏好（data/desktop/settings.json sidebar_collapsed:true 会被
+       门禁的数据快照带进来）。收起时 #agents 整块 display:none，群行宽度 0 ⇒
+       就算切到「群组」分区也点不到。先用产品自己的重开条展开。 */
+    await win.evaluate(() => {
+      if (document.body.classList.contains("sidebar-collapsed")) {
+        const t = document.getElementById("sidebar-reopen-tab");
+        if (t) t.click();
+      }
+    });
+    await win.waitForFunction(() => !document.body.classList.contains("sidebar-collapsed"), null, { timeout: 15000 }).catch(() => {});
     await win.evaluate(() => refreshSidebarRooms());
-    await win.waitForSelector('#room-list .agent-item[data-room-id="' + roomId + '"]', { timeout: 30000 });
-    await win.click('#room-list .agent-item[data-room-id="' + roomId + '"]');
+    await win.evaluate(() => {
+      const tab = document.querySelector('#v16-object-filters [data-view="rooms"]') ||
+        document.querySelector('[data-view="rooms"]');
+      if (tab) tab.click();
+    });
+    await win.waitForFunction((id) => {
+      const row = document.querySelector('#room-list .agent-item[data-room-id="' + id + '"]');
+      return Boolean(row && !row.getAttribute("data-v16-hidden"));
+    }, roomId, { timeout: 30000 });
+    await win.evaluate((id) => {
+      const row = document.querySelector('#room-list .agent-item[data-room-id="' + id + '"]');
+      if (row) row.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+    }, roomId);
     await win.waitForFunction(() => {
       const b = document.getElementById("room-banner");
-      return b && b.style.display !== "none";
+      const legacy = b && b.style.display !== "none" && b.offsetHeight > 0;
+      const t = (document.getElementById("v16-room-title") || {}).textContent || "";
+      return legacy || t.trim().length > 0;
     }, null, { timeout: 20000 });
 
     // 订阅进度帧（在发送之前挂上，一帧都不漏）。

@@ -20,6 +20,7 @@ import { createRequire } from "module";
 
 import { resolveElectronBinary } from "./electron_bin.mjs";
 import { electronLaunchEnv, electronUserDataDir, hasDisplay } from "./electron_env.mjs";
+import { ensureShellReady, tapId } from "./e2e_shell_ready.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(__dirname, "..");
@@ -167,10 +168,11 @@ try {
   win = await app.firstWindow({ timeout: 60000 });
   await win.waitForSelector("#composer #text", { timeout: 60000 });
   await win.setViewportSize({ width: 1280, height: 800 });
+  await ensureShellReady(win);
 
   // 建 Bot + 进私聊
   await win.evaluate(() => { const s = document.getElementById("sb-bots-rooms"); if (s) s.classList.remove("collapsed"); });
-  await win.click("#sess-new", { timeout: 20000 });
+  await tapId(win, "sess-new", "新对话");
   await win.waitForSelector("#bot-edit-modal #bc-name", { state: "visible", timeout: 20000 });
   await win.fill("#bc-name", BOT_NAME);
   await win.fill("#bc-job", "占位");
