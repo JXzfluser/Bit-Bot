@@ -270,12 +270,15 @@ async function waitFor(fn, ms, step) {
      * 拍基线 ⇒ 之后凭空多一行 ⇒ 假红「命令泄漏进对话」）。判据本身没放松。 */
     await waitForUiSettled(win, { minRows: 1 });
     const b0 = await bubbleCount(win);
+    /* 回执是**异步且短命**的（命令 → 内核静默通道 → settings → toast）。
+       以前是「发完再等」：等的时候它已经自己收起来了 ⇒ 读到 text="" hidden=true
+       ⇒ 判「没有回执」。观察者必须在**动作之前**就盯着，才可能看见它。
+       判据不变（可见 + 有字），只是不再赌时序。 */
+    const toastP = waitForToast(win, {});
     await say(win, "set appearance dark");
     const b1 = await bubbleCount(win);
     const darkOn = await win.evaluate(() => document.body.classList.contains("force-dark"));
-    /* 回执是**异步**的（命令 → 内核静默通道 → settings → toast）：等它真的
-     * 出现再读，别赌 900ms 之后它已经到了。判据不变（可见 + 有字）。 */
-    const t1 = await waitForToast(win, {});
+    const t1 = await toastP;
     const t1State = await toastState(win);
     b1 === b0
       ? ok("C-01 `set appearance dark` 没有新增任何气泡（" + b0 + " → " + b1 + "）")
@@ -309,7 +312,18 @@ async function waitFor(fn, ms, step) {
     // 宿主启动时总会注入一个默认 Bot（Bit Bot），所以判定用「执行前后差集」，
     // 不写死 id —— 否则默认 Bot 会被算进「新建的」里。
     const beforeIds = new Set(botsNow().map((b) => b.id));
+    /* 组队是几串 IPC（建 Bot ×N → 分组 → 建群 → 建任务），回执也是短命的：
+       先开两个观察者（toast / 盘上效果），再发命令，别拿 900ms 之后的一次读数
+       去断「建了几个 Bot」。判据一条没松 —— 等的是**同一批事实**落地。 */
+    const t3p = waitForToast(win, { match: /新团队/, timeoutMs: 60000 });
     await say(win, "组建团队：选题、写作、排版");
+    const teamLanded = await waitFor(
+      () =>
+        botsNow().length >= beforeIds.size + 3 &&
+        roomsNow().some((r) => String((r && r.title) || "") === "新团队"),
+      60000,
+      250,
+    );
     const bots3 = botsNow();
     const made3 = bots3.filter((b) => !beforeIds.has(b.id));
     const b3 = await bubbleCount(win);
@@ -327,13 +341,18 @@ async function waitFor(fn, ms, step) {
     team && Array.isArray(team.members) && team.members.length === 3
       ? ok("C-03 建了群「新团队」并把 3 个成员拉了进去")
       : bad("C-03 room missing or wrong members", JSON.stringify(rooms3.map((r) => [r.title, r.members])));
-    b3 === b2after
+    /* 组队链路没落完就量气泡 = 量到中途（那次 +7 条就是迟到的组队回执）。
+       上面 waitFor 已经等到「Bot 与群都在盘上」，这里再等界面安静一拍。 */
+    await win.waitForTimeout(400);
+    const b3b = await bubbleCount(win);
+    void teamLanded;
+    b3b === b2after
       ? ok("C-03 组队全程 0 气泡（结果只在侧栏 + 一行回执）")
-      : bad("C-03 team brief leaked into transcript", JSON.stringify({ before: b2after, after: b3 }));
+      : bad("C-03 team brief leaked into transcript", JSON.stringify({ before: b2after, after: b3b }));
     /* 组队是「建 3 个 Bot + 建群 + 派活」几串 IPC，回执要 ~1.5s 才到。
      * 原来在 say() 的 900ms 就去读 toast ⇒ 读到的是**上一条命令**的回执
      * （"已设置：总是允许"）⇒ 判成「回执含糊」。等「真属于这一条」的回执。 */
-    const t3 = await waitForToast(win, { match: /新团队/ });
+    const t3 = await t3p;
     /3/.test(t3.text) && /新团队/.test(t3.text)
       ? ok("C-03 回执说清了「建了几个 + 哪个团队」：" + t3.text)
       : bad("C-03 receipt vague", JSON.stringify({ text: t3.text, matched: t3.matched }));
