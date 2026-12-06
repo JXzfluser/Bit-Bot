@@ -632,9 +632,16 @@ try {
 }
 const { parseEnvFile } = hostEnv;
 
-const DESKTOP_ENV_LOCAL = app.isPackaged && !IS_DEV_BUILD && USER_DATA_DIR
-  ? path.join(USER_DATA_DIR, ".env.local")
-  : path.join(__dirname, ".env.local");
+/* 密钥落哪个 .env.local：打包后进 user-data；源码跑就是 hosts/desktop/.env.local。
+   【2026-12-06】加 BITBOT_ENV_LOCAL 覆盖：门禁/多实例跑的时候，「设置 → 凭证」
+   写的是**用户自己的仓库文件**（实测：一条 provider 切换的 E2E 把真 .env.local 里的
+   BITBOT_LLM_PROVIDER 改成了 qwen）。隔离根必须能管到这个文件，否则「读的是夹具、
+   写的是用户」—— 那既脏了用户环境，也让门禁的结论取决于本机残留。 */
+const DESKTOP_ENV_LOCAL = String(process.env.BITBOT_ENV_LOCAL || "").trim()
+  ? path.resolve(String(process.env.BITBOT_ENV_LOCAL).trim())
+  : app.isPackaged && !IS_DEV_BUILD && USER_DATA_DIR
+    ? path.join(USER_DATA_DIR, ".env.local")
+    : path.join(__dirname, ".env.local");
 
 /** GP-185: parsing lives in hosts/shared/host_env.js (one copy for every host). */
 
@@ -4380,8 +4387,15 @@ ipcMain.handle("bitbot:secrets:set", async (_e, patch) => {
   try {
     const saved = upsertDesktopEnvLocal(patch || {});
     if (!saved.ok) return saved;
-    // Re-resolve so subsequent turns see new key without restart.
-    loadEnvLocalFiles({ overwrite: true });
+    /* 【2026-12-06】不要在这里整份重载 .env.local 覆盖 process.env。
+       upsertDesktopEnvLocal 已经把**这一批键**精确写进 process.env 了；
+       再 loadEnvLocalFiles({overwrite:true}) 等于把文件里**所有**键重新盖一遍 ——
+       包括进程启动时被夹具/启动器显式给过的那些。实测后果：
+       门禁把 provider 切到 qwen（自己的 key 在进程 env 里），一次 secrets.set
+       之后进程 env 里的 QWEN key 被文件里用户那把真 key 盖掉 ⇒
+       「/v1/models 用的是 qwen 的 key，/v1/chat/completions 用的是别人的 key」，
+       切回 deepseek 时同理 ⇒ 设置页看着切了，请求还在用旧密钥。
+       只应用这一批（下面 resolveLlmConfig 立刻就能看到）。 */
     let llm = null;
     try {
       llm = ffi.resolveLlmConfig();
@@ -4424,7 +4438,8 @@ ipcMain.handle("bitbot:secrets:submit", async (_e, payload) => {
     // so a secret card can't smuggle an arbitrary env name into .env.local.
     if (p.env_key && ALLOWED_SECRET_KEYS.has(String(p.env_key))) {
       const saved = upsertDesktopEnvLocal({ [String(p.env_key)]: String(p.value || "") });
-      loadEnvLocalFiles({ overwrite: true });
+      /* 不再整份重载 .env.local 覆盖 process.env（见 bitbot:secrets:set 的说明）：
+       upsertDesktopEnvLocal 已经把这一批键精确写进 process.env 了。 */
       res.env_local = saved && saved.ok ? saved.path : null;
       res.env_local_applied = Boolean(saved && saved.ok);
     } else if (p.env_key) {
@@ -4589,7 +4604,8 @@ ipcMain.handle("bitbot:wx:save", async (_e, patch) => {
   if (!Object.keys(write).length) return { ok: true, saved: [], config: wxConfigView() };
   try {
     const saved = upsertDesktopEnvLocal(write);
-    loadEnvLocalFiles({ overwrite: true });
+    /* 不再整份重载 .env.local 覆盖 process.env（见 bitbot:secrets:set 的说明）：
+       upsertDesktopEnvLocal 已经把这一批键精确写进 process.env 了。 */
     return { ok: Boolean(saved && saved.ok), saved: Object.keys(write), config: wxConfigView(), path: saved && saved.path };
   } catch (err) {
     return { ok: false, error: String(err && err.message ? err.message : err), config: wxConfigView() };
@@ -6595,7 +6611,8 @@ const channelBindManager = createChannelBindManager({
     /* 有凭据就应该开着：配完却仍显示「未开启」是最常见的「为什么发不出去」。 */
     const enableKey = CHANNEL_ENABLE_KEY[channel];
     if (enableKey) upsertDesktopEnvLocal({ [enableKey]: "1" });
-    loadEnvLocalFiles({ overwrite: true });
+    /* 不再整份重载 .env.local 覆盖 process.env（见 bitbot:secrets:set 的说明）：
+       upsertDesktopEnvLocal 已经把这一批键精确写进 process.env 了。 */
     try {
       broadcast("bitbot:channel-bound", { channel, keys: Object.keys(patch || {}) });
     } catch (_) {
@@ -6680,7 +6697,8 @@ ipcMain.handle("bitbot:channel:set-enabled", async (_e, payload) => {
   if (!key) return { ok: false, error: "channel_unknown" };
   const saved = upsertDesktopEnvLocal({ [key]: p.enabled === false ? "0" : "1" });
   if (!saved || !saved.ok) return saved || { ok: false, error: "env_write_failed" };
-  loadEnvLocalFiles({ overwrite: true });
+  /* 不再整份重载 .env.local 覆盖 process.env（见 bitbot:secrets:set 的说明）：
+       upsertDesktopEnvLocal 已经把这一批键精确写进 process.env 了。 */
   return { ok: true, channels: channelStatusList() };
 });
 
@@ -6698,7 +6716,8 @@ ipcMain.handle("bitbot:channel:unbind", async (_e, payload) => {
   if (enableKey) clear[enableKey] = "";
   const saved = upsertDesktopEnvLocal(clear);
   if (!saved || !saved.ok) return saved || { ok: false, error: "env_write_failed" };
-  loadEnvLocalFiles({ overwrite: true });
+  /* 不再整份重载 .env.local 覆盖 process.env（见 bitbot:secrets:set 的说明）：
+       upsertDesktopEnvLocal 已经把这一批键精确写进 process.env 了。 */
   try {
     broadcast("bitbot:channel-bound", { channel, keys: [], unbound: true });
   } catch (_) {}

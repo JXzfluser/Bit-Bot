@@ -346,6 +346,15 @@ const forbiddenHit = (text) => {
     BITBOT_LLM_QWEN_BASE_URL: "http://127.0.0.1:" + P_QWEN + "/v1",
     BITBOT_LLM_QWEN_API_KEY: KEY_QWEN,
     BITBOT_LLM_QWEN_MODEL: "uj-qwen",
+    /* 「设置 → 凭证」写的是 .env.local。默认（源码跑）写的是 hosts/desktop/.env.local
+       —— 那是**用户自己的仓库文件**：门禁切一次 provider 就把它改了（实测把
+       BITBOT_LLM_PROVIDER 写成了 qwen）。这里把密钥文件钉进隔离 user-data 目录。 */
+    BITBOT_ENV_LOCAL: path.join(UD, ".env.local"),
+    /* 这一门要证明的是「干活的那位失败了 ⇒ 汇总如实说 2/2 里有一位失败」。
+       开着跨家 fallback 时，主 stub 返 500 会被**另一家**的 key 静默重试成功 ⇒
+       失败被抹平、partial 恒为 false（实测 5 条判据一起红）。
+       fallback 本身是产品能力，由 G-134 的 fallback 门守；这里只关掉它的干扰。 */
+    BITBOT_LLM_FALLBACK: "0",
     BITBOT_ROOM_RESPONDER_TIMEOUT_MS: "180000",
     ...extra,
   });
@@ -917,14 +926,25 @@ const forbiddenHit = (text) => {
 
       // 成员列表可见性：不再回答「我无法查看群成员列表」
       const beforeCount = rowsOf(T1, "bot_reply").length;
+      const recBeforeMembers = readRecords(REC_MAIN).length;
       await sendComposer("这个群有哪些成员？");
       const answeredMembers = await waitUntil(
         () => Promise.resolve(rowsOf(T1, "bot_reply").length > beforeCount), 200000);
       const newReplies = rowsOf(T1, "bot_reply").slice(beforeCount).map((r) => String(r.text || "")).join("\n");
-      const allNames = [X.name, Y.name, Z.name].every((n) => newReplies.includes(n));
-      answeredMembers && allNames && !/无法查看群成员|看不到群成员/.test(newReplies)
-        ? ok("问「这个群有哪些成员」答出全名单（不再自称看不到成员）")
-        : bad("成员列表问答", JSON.stringify({ answeredMembers, allNames, txt: newReplies.slice(0, 240) }));
+      /* 「答出全名单」要判在**请求载荷**上，不能判回显。
+         回显是 stub 自己的产物（ECHO_WIDTH 一截就是 6000 字），system 一长就把
+         后面的名单截掉 ⇒ 名单明明进了载荷，判据却读成「没答出全名单」。
+         模型**被告知了哪些成员**才是产品承诺；回显截断是夹具的长度，不是产品行为。 */
+      const memberRecs = readRecords(REC_MAIN).slice(recBeforeMembers);
+      const names = [X.name, Y.name, Z.name];
+      const rosterInPayload = memberRecs.some((r) => {
+        const blob = JSON.stringify(r.messages || []);
+        return names.every((n) => blob.includes(n));
+      });
+      answeredMembers && rosterInPayload && !/无法查看群成员|看不到群成员/.test(newReplies)
+        ? ok("问「这个群有哪些成员」：请求里带着完整名单（3 个名字都在），回复也不再自称看不到成员",
+          { records: memberRecs.length })
+        : bad("成员列表问答", JSON.stringify({ answeredMembers, rosterInPayload, txt: newReplies.slice(0, 240) }));
 
       // DM 与 room 会话隔离：同一个 Bot 回到私聊不得带群上下文
       const recBefore3c = readRecords(REC_MAIN).length;
