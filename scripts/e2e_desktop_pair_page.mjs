@@ -55,6 +55,30 @@ import { fileURLToPath } from "url";
 import { createRequire } from "module";
 
 import { resolveElectronBinary } from "./electron_bin.mjs";
+async function openPairingV16(win) {
+  const v16 = await win.evaluate(() => {
+    const b = document.getElementById("rail-more-btn");
+    return !b || !b.getClientRects().length;
+  });
+  if (!v16) {
+    await win.click("#account-avatar-btn");
+    await win.waitForSelector("#ap-remote", { state: "visible", timeout: 8000 });
+    await win.click("#ap-remote");
+  } else {
+    /* v16 账户条整条被藏，配对入口并进了 ⋯ 菜单（有会话选中时是会话菜单里的 -inline 那颗）。 */
+    await win.evaluate(() => document.getElementById("v16-more-btn").click());
+    await win.waitForTimeout(200);
+    const clicked = await win.evaluate(() => {
+      const el = document.getElementById("v16-sys-pair") || document.getElementById("v16-sys-pair-inline");
+      if (!el) return false;
+      el.click();
+      return true;
+    });
+    if (!clicked) throw new Error("v16 ⋯ 菜单里没有手机配对入口");
+  }
+  await win.waitForSelector("#mobile-control-modal", { state: "visible", timeout: 8000 });
+}
+
 import {
   electronLaunchEnv,
   electronUserDataDir,
@@ -324,9 +348,7 @@ try {
   try {
     await win.evaluate(() => window.bitbot.pairing.setLan(true)).catch(() => {});
     const stLan = await waitLanOpen(win);
-    await win.click("#account-avatar-btn");
-    await win.waitForSelector("#ap-remote", { state: "visible", timeout: 8000 });
-    await win.click("#ap-remote");
+    await openPairingV16(win);
     await win.waitForTimeout(400);
     await win.click("#mc-copy-url-btn");
     await win.waitForTimeout(400);

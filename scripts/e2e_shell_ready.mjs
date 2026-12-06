@@ -56,3 +56,32 @@ export async function tapId(win, id, label) {
   await win.evaluate((target) => document.getElementById(target).click(), id);
   return st;
 }
+
+/** 打开「设置」并切到某一页（credentials / general / account …）。
+ *
+ * v15：账户栏头像 → 账户弹层 → #ap-settings。
+ * v16：账户栏整条被藏（0×0），设置只剩 rail 底部那颗齿轮 #v16-rail-settings。
+ * 两条入口都转发到同一个 #settings-panel，所以这里只负责「先到设置，再选页」。 */
+export async function openSettingsAt(win, tab = "credentials") {
+  const v16 = await win.evaluate(() => {
+    const b = document.getElementById("rail-more-btn");
+    return !b || !b.getClientRects().length;
+  });
+  if (v16) {
+    const gear = await win.evaluate(() => !!document.getElementById("v16-rail-settings"));
+    if (!gear) throw new Error("v16 没有 #v16-rail-settings（设置入口缺失）");
+    await win.evaluate(() => document.getElementById("v16-rail-settings").click());
+  } else {
+    await win.click("#account-avatar-btn");
+    await win.waitForSelector("#ap-settings", { state: "visible", timeout: 8000 });
+    await win.click("#ap-settings");
+  }
+  await win.waitForSelector("#settings-panel", { state: "visible", timeout: 10000 });
+  if (tab) {
+    await win.evaluate((t) => {
+      if (typeof showSettingsTab === "function") showSettingsTab(t);
+    }, tab);
+    await win.waitForTimeout(300);
+  }
+  return v16;
+}

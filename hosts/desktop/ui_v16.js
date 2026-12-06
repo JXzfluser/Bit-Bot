@@ -353,6 +353,9 @@ const tt = (key, zh) => {
     item("v16-sys-connect", tt("connectApps", "连接应用"), () => $("connect-apps-btn") && $("connect-apps-btn").click());
     item("v16-sys-manage", tt("v16ManageBots", "管理 Bot"), () => openV16BotManager(moreBtn));
     item("v16-sys-canvas", tt("canvasLabel", "画布"), () => $("canvas-open-btn") && $("canvas-open-btn").click());
+    item("v16-sys-pair", tt("apRemote", "移动端远程控制"), () => {
+      if (typeof window.openMobileControl === "function") window.openMobileControl(moreBtn);
+    });
     item("v16-sys-settings", tt("settings", "设置"), () => {
       const gear = $("v16-rail-settings");
       if (gear) gear.click();
@@ -430,6 +433,11 @@ const tt = (key, zh) => {
     sysItem("v16-sys-canvas-inline", tt("canvasLabel", "画布"), () => {
       const real = $("canvas-open-btn");
       if (real) real.click();
+    });
+    /* 手机配对（移动端远程控制）在 v16 也没有门：它原本挂在账户弹层的
+       #ap-remote 上，而账户条整条被藏成 0×0。 */
+    sysItem("v16-sys-pair-inline", tt("apRemote", "移动端远程控制"), () => {
+      if (typeof window.openMobileControl === "function") window.openMobileControl(moreBtn);
     });
     add(settingsLabel, () => { if (settingsReal) settingsReal.click(); });
     add(keysLabel, () => {
