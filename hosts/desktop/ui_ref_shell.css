@@ -828,7 +828,12 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.user.room
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.user > .body.bb-md * { color: inherit !important; background: transparent !important; }
 
 /* Bot：左侧发言人行（20 头像 / 12.5 / 名字 600 / 时间 11.5）+ 灰泡 85% */
-body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.assistant,
+/* :not(.debug-only) 是必须的：这条特异性（3 类 + 2 个 :not(#id) + !important）
+   比 ui_components 的 `.msg.debug-only.assistant{display:none}` 高得多，
+   少了它，Alt+D 没开时内核/ADR/效果回执这些调试气泡也会全部上屏，
+   用户会在对话里看见 routine_schedule: gate-r1|@daily 这种内部串
+   （L3 的 C-11 量的就是这个）。 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.assistant:not(.debug-only),
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.assistant.room-reply,
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.assistant.room-report,
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.assistant.room-confirm {
@@ -2893,4 +2898,10 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).cmd-view #command-p
 }
 @media (max-width: 900px) {
   body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) { --ref-sidebar-w: 200px; }
+}
+
+/* Alt+D（body.debug-json）时调试气泡必须真的现形。只在开关打开时命中：
+   关着的时候上面那条 :not(.debug-only) 让它们继续走 ui_components 的 display:none。 */
+body.grok-ui.debug-json.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.debug-only {
+  display: block !important;
 }
