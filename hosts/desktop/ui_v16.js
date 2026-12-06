@@ -352,6 +352,7 @@ const tt = (key, zh) => {
     item("v16-sys-templates", tt("marketplace", "模板市场"), () => $("marketplace-btn") && $("marketplace-btn").click());
     item("v16-sys-connect", tt("connectApps", "连接应用"), () => $("connect-apps-btn") && $("connect-apps-btn").click());
     item("v16-sys-manage", tt("v16ManageBots", "管理 Bot"), () => openV16BotManager(moreBtn));
+    item("v16-sys-canvas", tt("canvasLabel", "画布"), () => $("canvas-open-btn") && $("canvas-open-btn").click());
     item("v16-sys-settings", tt("settings", "设置"), () => {
       const gear = $("v16-rail-settings");
       if (gear) gear.click();
@@ -424,6 +425,12 @@ const tt = (key, zh) => {
       if (real) real.click();
     });
     sysItem("v16-sys-manage-inline", tt("v16ManageBots", "管理 Bot"), () => openV16BotManager(moreBtn));
+    /* 画布（本对话的产物面板）在 v16 里同样没有门：它只剩 #composer-more 里那颗
+       cm-legacy 兼容节点，而 ui_v16.css 把那条整排 display:none 了。 */
+    sysItem("v16-sys-canvas-inline", tt("canvasLabel", "画布"), () => {
+      const real = $("canvas-open-btn");
+      if (real) real.click();
+    });
     add(settingsLabel, () => { if (settingsReal) settingsReal.click(); });
     add(keysLabel, () => {
       if (settingsReal) settingsReal.click();
