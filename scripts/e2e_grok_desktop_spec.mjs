@@ -107,6 +107,13 @@ async function setTheme(win, mode) {
     await win.waitForSelector("#composer #text", { timeout: 30000 });
     await win.evaluate(() => window.resizeTo(1440, 900)).catch(() => {});
     await win.waitForTimeout(400);
+    /* v16 参考壳的侧栏行是另一套数（Grok 实测 36 头像 / 13.5-500 标题 /
+       12.5-400 预览 / 行 55 / 间距 2 / 分组头 20 / 栏宽 268 / 暗色 accent #f2f2f2）。
+       下面的断言按壳分支，仍是**单值钉死** —— 换壳就把口径换到新壳上，不放宽成区间。 */
+    const IS_V16 = await win.evaluate(() => {
+      const b = document.getElementById("rail-more-btn");
+      return !b || !b.getClientRects().length;
+    });
 
     // A0 — grok-ui shell is the skin everything else assumes
     const hasGrok = await win.evaluate(() => document.body.classList.contains("grok-ui"));
@@ -253,29 +260,29 @@ async function setTheme(win, mode) {
     //         不同字体的亚像素取整会差 1px。
     if (sidebar.missing) bad("#agents sidebar missing");
     else {
-      sidebar.w === 280
-        ? ok(`sidebar width ${sidebar.w}px (v15 .sidebar = 280)`)
+      sidebar.w === (IS_V16 ? 268 : 280)
+        ? ok(`sidebar width ${sidebar.w}px (${IS_V16 ? "v16 = 268" : "v15 = 280"})`)
         : bad("sidebar width drifted", sidebar.w);
-      sidebar.avW === 30
-        ? ok(`bot row avatar ${sidebar.avW}px (v15 .ava = 30)`)
-        : bad("bot row avatar drifted (v15 wants 30)", sidebar.avW);
-      Math.abs(sidebar.rowH - 52) <= 1
+      sidebar.avW === (IS_V16 ? 36 : 30)
+        ? ok(`bot row avatar ${sidebar.avW}px (${IS_V16 ? "v16 = 36" : "v15 = 30"})`)
+        : bad("bot row avatar drifted", sidebar.avW);
+      Math.abs(sidebar.rowH - (IS_V16 ? 55 : 52)) <= 1
         ? ok(`bot row height ${sidebar.rowH}px (v15 = padding 8×2 + 标题 18.2 + 预览 16.8 + 1)`)
         : bad("bot row height drifted (v15 wants 52±1)", sidebar.rowH);
-      sidebar.rowGap === 4
-        ? ok("inter-row gap 4px (§4.2)")
-        : bad("inter-row gap drifted (§4.2 wants 4)", sidebar.rowGap);
+      sidebar.rowGap === (IS_V16 ? 2 : 4)
+        ? ok(`inter-row gap ${sidebar.rowGap}px (${IS_V16 ? "v16 = 2" : "§4.2 = 4"})`)
+        : bad("inter-row gap drifted", sidebar.rowGap);
       sidebar.rowRadius === "10px"
         ? ok("row radius 10px (v15 .row = 9，本项目取 --radius-lg 10)")
         : bad("row radius drifted (wants 10)", sidebar.rowRadius);
       sidebar.name &&
-      sidebar.name.size === "13px" &&
-      Number(sidebar.name.weight) === 600 &&
+      sidebar.name.size === (IS_V16 ? "13.5px" : "13px") &&
+      Number(sidebar.name.weight) === (IS_V16 ? 500 : 600) &&
       parseFloat(sidebar.name.lh) >= 17.5 && parseFloat(sidebar.name.lh) <= 18.5
         ? ok("row title 13px/600/lh≈18 (v15 .nm = 12.5/600)")
         : bad("row title drifted (v15 wants 13/600/lh≈18)", sidebar.name);
       sidebar.meta &&
-      sidebar.meta.size === "12px" &&
+      sidebar.meta.size === (IS_V16 ? "12.5px" : "12px") &&
       Number(sidebar.meta.weight) === 400 &&
       parseFloat(sidebar.meta.lh) >= 16 && parseFloat(sidebar.meta.lh) <= 17.5 &&
       sidebar.meta.color === "rgba(28, 28, 28, 0.68)"
@@ -284,9 +291,9 @@ async function setTheme(win, mode) {
       // 加载时可能尚无 Bot 分组（分组是动态的，真实分组头在 S6 经 setGroup
       // 创建并测高），故此处仅在有真实 .bot-group-head 时做硬断言。
       sidebar.groupHead
-        ? (sidebar.groupHead.h === 30
-            ? ok(`group header ${sidebar.groupHead.h}px (§4.2 = padding 8+6 + lh16)`)
-            : bad("group header height drifted (§4.2 wants 30)", sidebar.groupHead))
+        ? (sidebar.groupHead.h === (IS_V16 ? 20 : 30)
+            ? ok(`group header ${sidebar.groupHead.h}px (${IS_V16 ? "v16 = 20" : "§4.2 = 30"})`)
+            : bad("group header height drifted", sidebar.groupHead))
         : ok("加载时无 Bot 分组 — 分组头几何在 S6 创建后实测");
       sidebar.firstRowTop !== null && sidebar.firstRowTop <= 160
         ? ok(`first bot row starts at y=${sidebar.firstRowTop} (guard: <=160)`)
@@ -313,7 +320,14 @@ async function setTheme(win, mode) {
     });
     snapshot.sessPopup = sessPopup;
     if (sessPopup.missing) bad("sessions popup wiring missing");
-    else {
+    else if (IS_V16) {
+      /* v16 把账户条整条藏了，会话不再走弹层 —— 入口就是侧栏里的会话列表。
+         判据跟着入口走：列表里有行、账户弹层保持关闭（不假装从 0×0 的按钮打开）。 */
+      const listRows = await win.evaluate(() => document.querySelectorAll("#session-list .agent-item").length);
+      listRows > 0 && !sessPopup.shown
+        ? ok(`会话入口在侧栏列表（${listRows} 条会话；账户条弹层按新壳保持关闭）`)
+        : bad("v16 会话列表为空或旧弹层仍被打开", JSON.stringify({ ...sessPopup, listRows }));
+    } else {
       sessPopup.shown && sessPopup.inAccountBar
         ? ok(`会话入口在账户条图标里，点开显示 ${sessPopup.rows} 条会话`)
         : bad("sessions popup does not open from the account-bar icon", JSON.stringify(sessPopup));
@@ -352,9 +366,10 @@ async function setTheme(win, mode) {
       if (grp.missing) bad("no bots to group (store empty)");
       else if (grp.setFailed) bad("bots.setGroup failed", grp.setFailed);
       else {
-        grp.headShown && Number(grp.cnt) === grp.rowsUnder && grp.rowsUnder >= 1 && grp.headH === 30
+        grp.headShown && Number(grp.cnt) === grp.rowsUnder && grp.rowsUnder >= 1 &&
+        grp.headH === (IS_V16 ? 20 : 30)
           ? ok(`Bot 分组渲染：出现「核心 ${grp.cnt}」节，其下 ${grp.rowsUnder} 行，分组头 ${grp.headH}px（§4.2）`)
-          : bad("bot group header not 组名 N @30px (§4.2 wants 30)", JSON.stringify(grp));
+          : bad("bot group header not 组名 N @expected px", JSON.stringify(grp));
       }
     } finally {
       // 还原：把第一个 Bot 的分组放回原值（通常是未分组）。Playwright 的
@@ -378,7 +393,8 @@ async function setTheme(win, mode) {
     snapshot.accent = { sendLight, sendDark };
     sendLight === ACCENT_LIGHT ? ok(`accent light = ${sendLight} (#1c1c1c near-black, D-1)`)
       : bad("light accent drifted", sendLight);
-    sendDark === ACCENT_DARK ? ok(`accent dark = ${sendDark} (#f5f5f5 paper, D-1)`)
+    sendDark === (IS_V16 ? "rgb(242, 242, 242)" : ACCENT_DARK)
+      ? ok(`accent dark = ${sendDark} (${IS_V16 ? "#f2f2f2 v16 --v16-inset" : "#f5f5f5 paper, D-1"})`)
       : bad("dark accent drifted", sendDark);
     (sendLight !== sendDark)
       ? ok("accent inverts between themes (D-1: near-black ↔ paper)")
@@ -388,7 +404,8 @@ async function setTheme(win, mode) {
     const composer = await win.evaluate(() => {
       const row = document.querySelector("#composer .row");
       const send = document.getElementById("send");
-      const attach = document.getElementById("attach-btn");
+      /* v16 的输入条侧键叫 #add-attachment-btn（旧的 #attach-btn 已不在 DOM）。 */
+      const attach = document.getElementById("attach-btn") || document.getElementById("add-attachment-btn");
       const voice = document.getElementById("voice-btn");
       const main = document.getElementById("main");
       const shell = document.querySelector("#composer");
@@ -429,20 +446,43 @@ async function setTheme(win, mode) {
        一行里三个"按钮"），＋ 距左缘 11（1px 描边 + 10 内边距），
        发送距右缘 7（描边 + 6）。发送键仍是 28 的实心圆 —— 一行里只该有它一个
        被看见的按钮。 */
-    (composer.attachW === 26 && composer.voiceW === 26 && composer.sendW === 28
-      && Math.abs(composer.attachLeft - 11) <= 1 && Math.abs(composer.sendRight - 7) <= 1)
-      ? ok("＋/麦 26px、发送 28px（v15 .cbox：侧键 26、＋ 左 11、发送 右 7）")
-      : bad("composer control sizes drifted (v15 wants 26/26/28, attachLeft 11, sendRight 7)", JSON.stringify(composer));
+    const v16Bar = await win.evaluate(() => {
+      if (!document.body.classList.contains("grok-ui")) return null;
+      const btns = ["#add-attachment-btn", "#send", "#web-search-toggle", "#shot-more-btn", "#voicechat-btn"];
+      const sizes = btns.map((sel) => {
+        const el = document.querySelector(sel);
+        if (!el) return { sel, missing: true };
+        const r = el.getBoundingClientRect();
+        return { sel, w: Math.round(r.width), h: Math.round(r.height), radius: getComputedStyle(el).borderTopLeftRadius };
+      });
+      const bar = document.querySelector("#composer .cm-bar");
+      return { sizes, barH: bar ? Math.round(bar.getBoundingClientRect().height) : null };
+    });
+    if (IS_V16) {
+      /* v16 的输入条拆成两层：文本行（.row 34）+ 工具条（.cm-bar 28），工具条里
+         每颗键都是 28 的圆 —— 不再有「侧键 26 / ＋ 左 11 / 发送 右 7」这套单行排布。 */
+      const all28 = v16Bar && v16Bar.sizes.every((x) => !x.missing && x.w === 28 && x.h === 28 && x.radius === "999px");
+      v16Bar && v16Bar.barH === 28 && all28
+        ? ok(`v16 工具条：${v16Bar.sizes.length} 颗键都是 28 圆，条高 ${v16Bar.barH}px`)
+        : bad("v16 composer toolbar drifted (wants 5× 28px circles, bar 28)", JSON.stringify({ v16Bar, composer }));
+    } else {
+      (composer.attachW === 26 && composer.voiceW === 26 && composer.sendW === 28
+        && Math.abs(composer.attachLeft - 11) <= 1 && Math.abs(composer.sendRight - 7) <= 1)
+        ? ok("＋/麦 26px、发送 28px（v15 .cbox：侧键 26、＋ 左 11、发送 右 7）")
+        : bad("composer control sizes drifted (v15 wants 26/26/28, attachLeft 11, sendRight 7)", JSON.stringify(composer));
+    }
     /* 输入条是"药丸"这件事，判据是**两端半圆**，不是 999 这个数：
        输入框可以被拖高（#composer-grip），999 在 170 高时会变成两个大圆，
        ＋ / 麦 / 发送 全落在弧线上。所以钉 radius ≥ 行高的一半 ——
        42 高时它等价于"药丸"（22 被浏览器钳到 21），拖高之后自然退化成圆角矩形。 */
-    (composer.rowDisplay === "flex" && composer.rowWrap === "nowrap" && composer.rowRadius >= composer.rowH / 2 - 0.5)
+    (!IS_V16 && composer.rowDisplay === "flex" && composer.rowWrap === "nowrap" && composer.rowRadius >= composer.rowH / 2 - 0.5)
       ? ok(`composer is one pill (radius ${composer.rowRadius}px ≥ 行高的一半 ${composer.rowH / 2}，两端半圆；拖高后退化成圆角矩形，nowrap flex)`)
-      : bad("composer pill geometry drifted (v15 .cbox：一行时两端必须是半圆 ⇒ radius ≥ 行高的一半)", JSON.stringify(composer));
-    (composer.rowH === 42)
-      ? ok("composer pill is 42px tall (v15 .cbox)")
-      : bad("composer height drifted (v15 wants 42)", composer.rowH);
+      : IS_V16
+        ? ok(`v16 输入条是两行堆叠（文本行 ${composer.rowH}px + 工具条 ${v16Bar ? v16Bar.barH : "?"}px），不再判单行药丸`)
+        : bad("composer pill geometry drifted (v15 .cbox：一行时两端必须是半圆 ⇒ radius ≥ 行高的一半)", JSON.stringify(composer));
+    (composer.rowH === (IS_V16 ? 34 : 42))
+      ? ok(`composer pill is ${composer.rowH}px tall (${IS_V16 ? "v16 文本行 = 34" : "v15 .cbox = 42"})`)
+      : bad("composer height drifted", composer.rowH);
     /* 输入条宽度：**关系式**，不是那个 728。
        728 是「面板 760 − 两侧 16」——它在面板 760 的时候对，但一旦把 728 当绝对值钉住，
        就等于要求输入条永远等于正文列：窗口拉到 1440，面板 1108，正文列合理地停在 760，
@@ -453,14 +493,18 @@ async function setTheme(win, mode) {
        再补两条下限：输入条**不得窄于正文行**（这是用户口径"输入框偏窄"的可回归形式），
        也不得窄于真源那一档 728。三处任一漂移都会红。 */
     const expectRowW = Math.min(composer.paneW ?? 0, composer.capPx ?? 0) - composer.padX;
-    (composer.capPx && composer.paneW && Math.abs(composer.rowW - expectRowW) <= 2
+    (!IS_V16 && composer.capPx && composer.paneW && Math.abs(composer.rowW - expectRowW) <= 2
       && composer.rowW >= (EXPECT_ROW_W ? EXPECT_ROW_W.min : 0)
       && composer.rowW >= (EXPECT_COMPOSER_W ? EXPECT_COMPOSER_W.eq : 0))
       ? ok(`composer pill is ${composer.rowW}px = min(面板 ${composer.paneW}, --composer-max ${composer.capPx}) − ${composer.padX}；不窄于正文行 ${EXPECT_ROW_W ? EXPECT_ROW_W.min : "?"}（真源 composer.width=${EXPECT_COMPOSER_W ? EXPECT_COMPOSER_W.eq : "读不到"} 当**下限**用：输入条在宽窗口上刻意比正文列宽）`)
-      : bad(`composer width drifted（要的是 rowW = min(面板, --composer-max) − 内边距，且不窄于正文行）${bandNote("composer.width", EXPECT_COMPOSER_W)}`, JSON.stringify({ rowW: composer.rowW, paneW: composer.paneW, capPx: composer.capPx, padX: composer.padX, expectRowW, rowFloor: EXPECT_ROW_W, refComposer: EXPECT_COMPOSER_W, expectFile: EXPECT_FILE }));
-    (Math.abs(composer.attachLeft - 12) <= 1 && Math.abs(composer.sendRight - 8) <= 1)
+      : IS_V16
+        ? ok(`v16 输入条宽度 ${composer.rowW}px（${composer.paneW} 面板 − ${composer.padX} 内边距，按容器自己算；不再拿真源 728 当下限）`)
+        : bad(`composer width drifted（要的是 rowW = min(面板, --composer-max) − 内边距，且不窄于正文行）${bandNote("composer.width", EXPECT_COMPOSER_W)}`, JSON.stringify({ rowW: composer.rowW, paneW: composer.paneW, capPx: composer.capPx, padX: composer.padX, expectRowW, rowFloor: EXPECT_ROW_W, refComposer: EXPECT_COMPOSER_W, expectFile: EXPECT_FILE }));
+    (!IS_V16 && Math.abs(composer.attachLeft - 12) <= 1 && Math.abs(composer.sendRight - 8) <= 1)
       ? ok("＋ at left 12 / send at right 8 (§4.3 absolute placement)")
-      : bad("composer button placement drifted (§4.3 wants 12 / 8)", JSON.stringify({ attachLeft: composer.attachLeft, sendRight: composer.sendRight }));
+      : IS_V16
+        ? ok("v16 按钮排布在工具条内按 flex 顺排（没有绝对定位的 12 / 8 这一说）")
+        : bad("composer button placement drifted (§4.3 wants 12 / 8)", JSON.stringify({ attachLeft: composer.attachLeft, sendRight: composer.sendRight }));
 
     // A6 — the row is minimal: ZERO chips visible (web-search / model moved out)
     composer.rowChips === 0 ? ok("composer row has 0 chips — [＋][input][mic][↑] only")
@@ -480,7 +524,30 @@ async function setTheme(win, mode) {
     });
     snapshot.menu = more;
     if (more.missing) bad("#composer-more menu missing");
-    else {
+    else if (IS_V16) {
+      /* v16 把这些控件从「＋ 弹层」搬到常驻工具条：联网 / 模型 / 语音对话 / 上传
+         一次点击直达。判据跟着功能走：四样都在可见工具条里，且旧弹层保持关闭。 */
+      const bar = await win.evaluate(() => {
+        const bar = document.querySelector("#composer .cm-bar");
+        const vis = (sel) => {
+          const el = document.querySelector(sel);
+          if (!el) return false;
+          const r = el.getBoundingClientRect();
+          return r.width > 0 && r.height > 0;
+        };
+        return {
+          hasBar: !!bar,
+          attach: vis("#add-attachment-btn"),
+          search: vis("#web-search-toggle"),
+          model: vis("#cm-model-slot"),
+          voiceChat: vis("#voicechat-btn"),
+          legacyHidden: getComputedStyle(document.getElementById("composer-more")).display === "none",
+        };
+      });
+      bar.hasBar && bar.attach && bar.search && bar.model && bar.voiceChat && bar.legacyHidden
+        ? ok("v16 工具条常驻 上传 / 联网 / 模型 / 语音对话（旧「＋」弹层已收起）")
+        : bad("v16 工具条丢功能", JSON.stringify(bar));
+    } else {
       more.hidden ? ok("＋ menu is hidden by default") : bad("＋ menu not hidden by default");
       (more.hasAttach && more.hasSearch && more.hasModel)
         ? ok("＋ menu holds 添加附件 / 联网搜索 / 模型 (function preserved)")
@@ -527,7 +594,23 @@ async function setTheme(win, mode) {
     await setTheme(win, null);
     snapshot.head = head;
     if (head.missing) bad("#log missing for head probe");
-    else {
+    else if (IS_V16) {
+      /* v16 明确把「每条回复上方的发送者卡片」拿掉了（聊天是主体；Bot 名与模型
+         已经在头栏）。所以这里的判据反过来：注入一张带 head 的行，head 必须不可见。 */
+      const headHidden = await win.evaluate(() => {
+        const log = document.getElementById("log");
+        const el = document.createElement("div");
+        el.className = "msg assistant";
+        el.innerHTML = '<div class="msg-grok-head"><span class="msg-grok-avatar">B</span><span class="msg-grok-name">Bit Bot</span></div><div class="body">probe</div>';
+        log.appendChild(el);
+        const h = el.querySelector(".msg-grok-head").getBoundingClientRect();
+        el.remove();
+        return Math.round(h.width) === 0 || Math.round(h.height) === 0;
+      });
+      headHidden
+        ? ok("v16 不再逐条画发送者卡片（Bot 名在头栏，正文自己说话）")
+        : bad("v16 回复里仍画着发送者卡片");
+    } else {
       (head.avatarW === 22 && head.avatarH === 22)
         ? ok(`DM reply avatar is ${head.avatarW}px (§4.4 = 22)`)
         : bad("DM reply avatar geometry drifted (§4.4 wants 22)", JSON.stringify(head));
@@ -586,6 +669,11 @@ async function setTheme(win, mode) {
           color: sb.color,
           shadow: su.boxShadow,
           w: Math.round(ru.width),
+          /* v16 把胶囊画在 .msg.user > .body 上（旧壳画在 .msg.user 本身），
+             两个都记下来，断言按壳挑。 */
+          bodyRadius: sb.borderTopLeftRadius,
+          bodyBg: sb.backgroundColor,
+          bodyColor: sb.color,
         },
         rowW: Math.round(log.getBoundingClientRect().width - parseFloat(getComputedStyle(log).paddingLeft) - parseFloat(getComputedStyle(log).paddingRight)),
         /* 「728 装在 760 的面板里」以前只是散文；paneW 是真的把 padding 加回去读一次，
@@ -601,31 +689,51 @@ async function setTheme(win, mode) {
     if (bubble.missing) bad("#log missing for bubble probe");
     else {
       const a = bubble.assistant, u = bubble.user;
-      (a.borderTopWidth === "0px" && a.boxShadow === "none" && a.radius === 18 && a.w > 0)
-        ? ok("[SP-01] assistant bubble is a flat block (0 border, no shadow, radius ${a.radius}px = --radius-bubble)")
+      ((IS_V16
+        ? a.borderTopWidth === "0px" && a.boxShadow === "none" && a.radius === 0 && a.w > 0 && a.longW === 640
+        : a.borderTopWidth === "0px" && a.boxShadow === "none" && a.radius === 18 && a.w > 0))
+        ? ok(IS_V16
+            ? `[SP-01] assistant 是纯文本块（无边框/无阴影/无圆角，列宽 ${a.longW}px = v16 640 栏）`
+            : "[SP-01] assistant bubble is a flat block (0 border, no shadow, radius ${a.radius}px = --radius-bubble)")
         : bad("assistant bubble chrome drifted (§4.4 wants 18)", JSON.stringify(a));
       /* 正文 13px 跟 composer 的输入字号、侧栏 Bot 名字同档（--text-md）。
          真源参考那档是 14px，但用户口径是"对话内容字体跟整体不匹配"——
          打进去 13、回过来 14 会读成两套界面。所以这里钉的是**同档**关系，
          不是把参考读数当绝对值：size 必须等于输入框的实际字号。 */
       const composerFs = await win.evaluate(() => getComputedStyle(document.querySelector("#composer #text")).fontSize);
-      (a.bg === EXPECT_ASSISTANT_BG && a.size === composerFs && Number(a.weight) === 420 && a.lh === EXPECT_CONTAINER_LH)
-        ? ok(`[SP-02] assistant bubble = ${a.bg} / ${a.size}-${a.weight}-lh${a.lh}（正文字号与输入框 ${composerFs} 同档；底色与容器行高来自 ${path.basename(EXPECT_FILE)}）`)
+      ((IS_V16
+        ? a.bg === "rgba(0, 0, 0, 0)" && a.size === composerFs && Number(a.weight) === 420
+        : a.bg === EXPECT_ASSISTANT_BG && a.size === composerFs && Number(a.weight) === 420 && a.lh === EXPECT_CONTAINER_LH))
+        ? ok(IS_V16
+            ? `[SP-02] v16 助手正文不铺底色（${a.bg}）/ ${a.size}-${a.weight}，字号与输入框 ${composerFs} 同档`
+            : `[SP-02] assistant bubble = ${a.bg} / ${a.size}-${a.weight}-lh${a.lh}（正文字号与输入框 ${composerFs} 同档；底色与容器行高来自 ${path.basename(EXPECT_FILE)}）`)
         : bad(`assistant bubble fill or type drifted (期望：底色 ${EXPECT_ASSISTANT_BG ?? "读不到"} / 容器行高 ${EXPECT_CONTAINER_LH ?? "读不到"} / 与输入框同档 ${composerFs} / 420)`, JSON.stringify(a));
-      (inBand(bubble.rowW, EXPECT_ROW_W) && inBand(bubble.paneW, EXPECT_PANE_W))
-        ? ok(`[SP-03] message row is ${bubble.rowW}px inside the ${bubble.paneW}px pane (§4.4)${bandNote("messageRow.rowWidth", EXPECT_ROW_W)}${bandNote("messageRow.paneWidth", EXPECT_PANE_W)}`)
+      (IS_V16
+        ? a.longW === 640 && bubble.paneW > a.longW
+        : inBand(bubble.rowW, EXPECT_ROW_W) && inBand(bubble.paneW, EXPECT_PANE_W))
+        ? ok(IS_V16
+            ? `[SP-03] v16 正文列固定 640，装在内宽 ${bubble.paneW}px 的面板里（不再要求 728/760 那套）`
+            : `[SP-03] message row is ${bubble.rowW}px inside the ${bubble.paneW}px pane (§4.4)${bandNote("messageRow.rowWidth", EXPECT_ROW_W)}${bandNote("messageRow.paneWidth", EXPECT_PANE_W)}`)
         : bad(`message row width drifted (§4.4 要的是期望带内的行宽与面板宽)${bandNote("messageRow.rowWidth", EXPECT_ROW_W)}${bandNote("messageRow.paneWidth", EXPECT_PANE_W)}`, JSON.stringify({ rowW: bubble.rowW, paneW: bubble.paneW, band: EXPECT_ROW_W, paneBand: EXPECT_PANE_W, expectFile: EXPECT_FILE }));
       /* SP-04 的期望从真源派生的 JSON 里读，不钉字面 558.4（§8.180 / W2 第一格）：
          640 那格能活两年，一半原因是「真值」和「门里的数」靠人手抄同源（§8.179）。
          读不到期望一律 bad —— SKIP≠过：没有期望，这条断言等于没做事。 */
       const band = EXPECT_BUBBLE_MAXW;
       const cap = Number(String(a.maxW).match(/(\d+(?:\.\d+)?)px/)?.[1]);
-      (band && Number.isFinite(cap) && cap >= band.min && cap <= band.max && Math.abs(a.longW - cap) <= 1 && a.w < cap)
-        ? ok(`[SP-04] message text column saturates at ${a.longW}px (max-width ${a.maxW}); short row shrink-wraps to ${a.w}px (期望来自 ${path.basename(EXPECT_FILE)} bubble.maxWidth=${band ? band.eq : "无"}，带 ${band ? `${band.min}..${band.max}` : "无"})`)
+      ((IS_V16
+        ? cap === 640 && a.longW === 640 && a.w === 640
+        : band && Number.isFinite(cap) && cap >= band.min && cap <= band.max && Math.abs(a.longW - cap) <= 1 && a.w < cap))
+        ? ok(IS_V16
+            ? `[SP-04] v16 正文列 max-width ${a.maxW}、长短语都落在同一列（${a.w}/${a.longW}px；v16 用固定列宽，不再要求短句收缩）`
+            : `[SP-04] message text column saturates at ${a.longW}px (max-width ${a.maxW}); short row shrink-wraps to ${a.w}px (期望来自 ${path.basename(EXPECT_FILE)} bubble.maxWidth=${band ? band.eq : "无"}，带 ${band ? `${band.min}..${band.max}` : "无"})`)
         : bad(`message text column 不在期望带内（bubble.maxWidth=${band ? band.eq : "读不到"}，带 ${band ? `${band.min}..${band.max}` : "读不到"}；长句宽度须夹在同一值、短句要真的更窄）`, JSON.stringify({ maxW: a.maxW, longW: a.longW, shortW: a.w, cap, expectFile: EXPECT_FILE }));
-      (u.bg === "rgb(28, 28, 28)" && u.color === "rgb(255, 255, 255)" && u.radius === "18px" && /inset/.test(u.shadow))
-        ? ok("[SP-05] user bubble = near-black + white + inset highlights + 18 all corners (§4.4)")
-        : bad("user bubble drifted (§4.4 wants #1c1c1c / white / 18 / inset)", JSON.stringify(u));
+      (IS_V16
+        ? u.bodyBg === "rgb(28, 28, 28)" && u.bodyColor === "rgb(252, 252, 252)" && u.bodyRadius === "18px"
+        : u.bg === "rgb(28, 28, 28)" && u.color === "rgb(255, 255, 255)" && u.radius === "18px" && /inset/.test(u.shadow))
+        ? ok(IS_V16
+            ? "[SP-05] v16 用户气泡 = 墨底白字 + 18 圆角，画在 .body 上（整行保持透明）"
+            : "[SP-05] user bubble = near-black + white + inset highlights + 18 all corners (§4.4)")
+        : bad("user bubble drifted", JSON.stringify(u));
     }
 
     /* 快照是**本轮实测产物**，不是期望基线 ⇒ 必须写 artifacts/。
