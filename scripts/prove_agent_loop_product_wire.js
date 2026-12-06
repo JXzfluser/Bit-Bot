@@ -38,6 +38,18 @@ function check(cond, name, detail) {
   else bad(name, detail);
 }
 
+/* JSON.stringify(undefined) 返回的是 undefined，不是字符串 ⇒
+   直接 .includes 会抛 TypeError，把「一条断言失败」升级成「整个 harness 崩掉」，
+   后面的断言一条都不再报。凡是要在 JSON 文本里找子串的地方都走这里。 */
+function jsonText(v) {
+  if (typeof v === "undefined") return "";
+  try {
+    return JSON.stringify(v) || "";
+  } catch {
+    return "";
+  }
+}
+
 function sseTool(name, args, id) {
   const payload = {
     choices: [
@@ -206,6 +218,13 @@ async function main() {
   );
 
   const stub = await startStub();
+  /* provider 必须钉死：resolveLlmConfig 先看 provider 自己的 env 名
+   （agnes → BITBOT_LLM_AGNES_API_KEY），只有 deepseek 这一档才认全局
+   BITBOT_LLM_API_KEY。本机 data/llm/active.json 选中 agnes 时，下面这组
+   全局变量会被「不是它自己的名字」挡掉 ⇒ 密钥读成空 ⇒ 回合直接
+   api_key_not_configured，posts=0，后面一串跟进断言连带崩。
+   CI 上是干净数据根所以一直绿，本机一跑就红。 */
+  process.env.BITBOT_LLM_PROVIDER = "deepseek";
   process.env.BITBOT_LLM_BASE_URL = `http://127.0.0.1:${stub.port}/v1`;
   process.env.BITBOT_LLM_API_KEY = "stub-key";
   process.env.BITBOT_LLM_MODEL = "stub-model";
@@ -252,8 +271,8 @@ async function main() {
     "WP1 first provider request carries tools",
   );
   check(
-    JSON.stringify(readPosts[1] && readPosts[1].messages).includes("see b.txt") &&
-      JSON.stringify(readPosts[1].messages).includes("cursor_untrusted_data"),
+    jsonText(readPosts[1] && readPosts[1].messages).includes("see b.txt") &&
+      jsonText(readPosts[1] && readPosts[1].messages).includes("cursor_untrusted_data"),
     "WP2 second provider call contains the tool observation",
   );
   // WP2b: the second request has to be a LEGAL tool conversation — an assistant

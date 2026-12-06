@@ -6844,16 +6844,24 @@ echo "== G-134 本轮接回的孤门（L3：Electron / e2e / 像素 / 打包）=
 G134_KNOWN_RED="prove_template_market_render.mjs prove_cn_product_acceptance.sh"
 G134_STALE="prove_w0_no_visual_change.mjs"
 g134_run() {
-  # $1=门名  $2=字面命令
-  local gname="$1" gcmd="$2"
-  local glog="/tmp/g134-$1.log"
+  # $1=门名  其余=字面命令（必须整体取走后几位，不能只取 $2：
+  #   只取 $2 的话 `bash scripts/xxx.sh` 会退化成裸 `bash`，它从 stdin 读脚本 ⇒
+  #   整轮挂死到 timeout 1200，而且日志 0 字节、判据读到空串 ⇒ 一条门要烧 20 分钟。
+  #   L3 此前从没在本机跑过，这个洞一直没被撞见过。）
+  local gname="$1"; shift
+  case "$*" in
+    "node"|"bash"|"sh"|"")
+      bad "G-134 $gname 命令只给了 \`$*\`（少了脚本路径）—— 会读 stdin 挂死，拒绝执行"
+      return 0 ;;
+  esac
+  local glog="/tmp/g134-$gname.log"
   local grc=0
   if command -v xvfb-run >/dev/null 2>&1; then
     ELECTRON_DISABLE_SANDBOX=1 PLAYWRIGHT_CORE_PATH="$PWD/hosts/desktop/node_modules/playwright-core" \
-      timeout 1200 xvfb-run -a $gcmd >"$glog" 2>&1 || grc=$?
+      timeout 1200 xvfb-run -a "$@" </dev/null >"$glog" 2>&1 || grc=$?
   else
     ELECTRON_DISABLE_SANDBOX=1 PLAYWRIGHT_CORE_PATH="$PWD/hosts/desktop/node_modules/playwright-core" \
-      timeout 1200 $gcmd >"$glog" 2>&1 || grc=$?
+      timeout 1200 "$@" </dev/null >"$glog" 2>&1 || grc=$?
   fi
   local gline gfails
   gline="$(grep -oE 'PASS=[0-9]+ FAIL=[0-9]+ SKIP=[0-9]+' "$glog" | tail -1)"
