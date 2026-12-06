@@ -107,6 +107,11 @@ function readStubRecords() {
       BITBOT_REPO_ROOT: REPO,
       BITBOT_NO_SECRET_SYNC: "1",
       BITBOT_DESKTOP_AUTOSTART: "0",
+      /* GP-148：非全局 provider（本机 active 可能是 agnes）不许被全局
+         BITBOT_LLM_* 盖住 ⇒ 桩的 BASE_URL 会被忽略，请求真的打去外网。
+         门禁必须显式钉一个全局 provider，这一枪才落在桩上（同
+         prove_agent_loop_product_wire / prove_host_approval_ui 的写法）。 */
+      BITBOT_LLM_PROVIDER: "deepseek",
       BITBOT_LLM_BASE_URL: "http://127.0.0.1:" + port + "/v1",
       BITBOT_LLM_API_KEY: "e2e-stub-key",
       BITBOT_LLM_MODEL: "e2e-stub",

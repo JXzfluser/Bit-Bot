@@ -536,12 +536,31 @@ function startStub() {
 
     /* ---------- P2: 群里 @三人布置任务 → 有成稿回执 ---------- */
     await win.evaluate(() => refreshSidebarRooms());
-    await win.waitForSelector('#room-list .agent-item[data-room-id="' + roomId + '"]', { timeout: 30000 });
-    await win.click('#room-list .agent-item[data-room-id="' + roomId + '"]');
-    await win.waitForFunction(() => {
-      const b = document.getElementById("room-banner");
-      return b && b.style.display !== "none";
-    }, null, { timeout: 30000 });
+    /* v16：群列表默认收在「群组」分区里（`#room-list` 只在 body.v16-view-rooms
+       下 display，入口是分区 tab [data-view="rooms"]，不是旧的
+       `[data-filter="rooms-recent"]`）；点行要用 evaluate 派发 —— 列表刚切过来
+       时行可能还没被 Playwright 判为"可见可点"。群打开后的证据也从
+       `#room-banner`（v16 整条 display:none）换成聊天头的群名。 */
+    const switched = await win.evaluate(() => {
+      const tab = document.querySelector('[data-view="rooms"]');
+      if (!tab) return false;
+      tab.click();
+      return true;
+    });
+    if (!switched) bad("找不到群组分区 tab [data-view=rooms]");
+    await win.waitForFunction((id) => !!document.querySelector('#room-list .agent-item[data-room-id="' + id + '"]'),
+      roomId, { timeout: 30000 }).catch(() => {});
+    const opened = await win.evaluate((id) => {
+      const row = document.querySelector('#room-list .agent-item[data-room-id="' + id + '"]');
+      if (!row) return false;
+      row.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      return true;
+    }, roomId);
+    if (!opened) bad("群行点不到", roomId);
+    await win.waitForFunction((t) => {
+      const el = document.getElementById("v16-room-title");
+      return !!el && el.textContent.trim() === t;
+    }, ROOM_TITLE, { timeout: 30000 }).catch(() => bad("群打开后聊天头没切到群名", ROOM_TITLE));
     const ids = [seeded.ba.id, seeded.bb.id, seeded.bc.id];
     const reportsBefore = ((roomRow(roomId) || {}).transcript || []).filter((e) => e && e.kind === "final_report").length;
     const orch = await win.evaluate(async ([rid, botIds]) => {
