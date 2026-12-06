@@ -1248,8 +1248,14 @@ const tt = (key, zh) => {
       });
     const roomMeta = roomRow && roomRow.querySelector(".meta");
     const inCmd = document.body.classList.contains("cmd-view");
+    /* 存储读不到 ≠ 群不存在。rooms.json 读失败时侧栏会渲染 .room-list-readfail，
+       此时 #room-list 里一条 .sess-row 都没有；如果照旧走「没有 roomRow 就切回
+       bots 并点 Bit Bot」，正在看的群会被顶成私聊欢迎页（用户的对话凭空消失，
+       门禁里的 read-failure honesty / rebuild 就是这么红的）。读不到就保持原视图，
+       把「读不到」留给侧栏和群横幅去说。 */
+    const roomsUnreadable = !!document.querySelector("#room-list .room-list-readfail");
     syncRoomRail(roomRow, activeRoom, inCmd);
-    if (!inCmd) {
+    if (!inCmd && !roomsUnreadable) {
       if (roomRow) { if (!document.body.classList.contains("v16-view-rooms")) setView("rooms"); }
       else if (document.body.classList.contains("v16-view-rooms")) setView("bots");
     }

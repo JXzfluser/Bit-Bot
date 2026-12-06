@@ -512,11 +512,24 @@ const DOM_COUNTS = () => ({
      * 「名字：GP145A…」），拿回显断言等于拿截断长度判对错。读 stub 记录，
      * 找 A、C 各自那一回合的 system，逐条看「只带自己、不带对方」。 */
     const reqs2 = stubRequests();
+    /* 按「人设那一行」认人：群上下文里会列全员名字，拿整段 system 找名字会认错人。 */
+    const personaOf0 = (sys) => {
+      const m = /你正在以专属 Bot 的身份回答。([^。]*)/.exec(sys);
+      return m ? m[1] : "";
+    };
     const sysOfBot = (name) => {
-      const hit = reqs2.filter((r) => systemTextOf(r).includes("名字：" + name)).pop();
+      const hit = reqs2
+        .filter((r) => personaOf0(systemTextOf(r)).includes("名字：" + name))
+        .pop();
       return hit ? systemTextOf(hit) : "";
     };
-    const sys2A = sysOfBot(A.name), sys2C = sysOfBot(C.name);
+    /* 只比「你正在以专属 Bot 的身份回答。…」那一段：群上下文里本来就会列全员名册
+     * （职责/简介都在里面），拿整段 system 判隔离，等于要求产品删掉名册。 */
+    const personaOf = (sys) => {
+      const m = /你正在以专属 Bot 的身份回答。([^。]*)/.exec(sys);
+      return m ? m[1] : "";
+    };
+    const sys2A = personaOf(sysOfBot(A.name)), sys2C = personaOf(sysOfBot(C.name));
     sys2A.includes("简介：" + A.desc) && !sys2A.includes("简介：" + C.desc) &&
       sys2C.includes("简介：" + C.desc) && !sys2C.includes("简介：" + A.desc)
       ? ok("同群两个 responder 各自的请求只带自己的人设 → 上下文严格隔离（读载荷）")
@@ -837,8 +850,12 @@ const DOM_COUNTS = () => ({
       dv && dvExists && dv.bytes > 0 && fs.statSync(dv.path).size === dv.bytes && /\.md$/.test(String(dv.name))
         ? ok("产物是真文件：" + dv.name + "（" + dv.bytes + " 字节，磁盘大小一致）")
         : bad("deliverable file", JSON.stringify({ dv, dvExists }).slice(0, 400));
+      /* 产物头从「群：X / 接力：Y」内联行改成了 YAML front-matter
+       * （artifact/title/task/mode/room/participants/updated）。判据跟着结构走：
+       * 来源信息现在落在 room / participants 两个字段上，正文仍然必须是这一棒交的东西。 */
       dvBody.includes("竞品清单（本周）") && dvBody.includes("交付速度") &&
-        dvBody.includes("群：" + ROOM_TITLE) && dvBody.includes("接力：" + A.name)
+        new RegExp("^room: " + ROOM_TITLE + "$", "m").test(dvBody) &&
+        new RegExp("^participants: .*" + A.name, "m").test(dvBody)
         ? ok("产物正文就是这一棒交的成稿（含「竞品清单（本周）」「交付速度」与群/接力来源）")
         : bad("deliverable body", dvBody.slice(0, 400));
       // 产物只在汇报卡上露一次：转录里不再补一条同义的系统行。用户看见的是卡上
@@ -859,7 +876,12 @@ const DOM_COUNTS = () => ({
           return {
             hasRow: Boolean(last.querySelector(".rr-deliverable")),
             label: ((last.querySelector(".rr-deliverable-label") || {}).textContent || "").trim(),
-            name: ((last.querySelector(".rr-deliverable-name") || {}).textContent || "").trim(),
+            /* 可见文本带省略号（…m…），判据要完整文件名 ⇒ 读 title（完整路径）。 */
+            name: (() => {
+              const nm = last.querySelector(".rr-deliverable-name");
+              if (!nm) return "";
+              return String(nm.getAttribute("title") || nm.textContent || "").trim();
+            })(),
             btn: btn ? (btn.textContent || "").trim() : "",
           };
         }).catch(() => null);
@@ -1007,7 +1029,7 @@ const DOM_COUNTS = () => ({
       await win.screenshot({ path: path.join(SHOT_DIR, "gp145-9-store-recovered.png") });
       /读取|失败/.test(readFail.text) && !/还没有任何消息/.test(readFail.text)
         ? ok("存储读取失败如实报「读不到」，不伪装成空群（旧行不会在崩溃时凭空变没）")
-        : bad("read-failure honesty", JSON.stringify(readFail).slice(0, 400));
+        : bad("read-failure honesty", JSON.stringify(readFail).slice(0, 500));
       const same = ["user", "reply", "error", "report"].every((k) => restored[k] === beforeDom[k]);
       same && restored.reply >= durR.reply && restored.report >= durR.report
         ? ok("崩溃前画面 == 恢复后画面（" + JSON.stringify(beforeDom) + " → 持久 " +
@@ -1064,7 +1086,10 @@ const DOM_COUNTS = () => ({
       fs.writeFileSync(ROOMS, JSON.stringify(data, null, 2), { encoding: "utf8" });
       await openRoom();               // 当前群重新打开（composer 对准它）
       const beforeExit = await win.evaluate(() => ({
-        banner: getComputedStyle(document.getElementById("room-banner")).display,
+        /* v16 壳自己画群标题栏，会把 #room-banner 收起来；拿 banner 判「在群里」
+           在 v16 恒为 none。改判会话面本身：群线程在 + body 认了群激活态。 */
+        thread: Boolean(document.querySelector("#log .room-thread")),
+        active: document.body.classList.contains("v16-room-active"),
         cards: document.querySelectorAll("#log .msg").length,
       }));
       // 外部把「我正在看的那个群」从目录里删掉（成员掉到 2 人以下被丢弃的等价场景），
@@ -1091,13 +1116,15 @@ const DOM_COUNTS = () => ({
         banner: getComputedStyle(document.getElementById("room-banner")).display,
         inline: document.getElementById("room-banner").style.display,
         thread: Boolean(document.querySelector("#log .room-thread")),
+        active: document.body.classList.contains("v16-room-active"),
         ph: (document.querySelector("#composer #text") || {}).placeholder || "",
       }));
       fs.writeFileSync(ROOMS, backup, { encoding: "utf8" });
-      beforeExit.banner !== "none" && beforeExit.cards > 0
-        ? ok("S14 前置：当前群确实在会话中（banner 可见 + " + beforeExit.cards + " 张卡）")
+      beforeExit.thread && beforeExit.active && beforeExit.cards > 0
+        ? ok("S14 前置：当前群确实在会话中（线程在 + 群激活 + " + beforeExit.cards + " 张卡）")
         : bad("S14 precondition", JSON.stringify(beforeExit));
-      afterExit.banner === "none" && afterExit.thread === false && !/群聊/.test(afterExit.ph)
+      afterExit.banner === "none" && afterExit.thread === false && afterExit.active === false &&
+        !/群聊/.test(afterExit.ph)
         ? ok("群被移出目录后自动退出（不留空壳会话，占位回到私聊）")
         : bad("phantom room session", JSON.stringify({ orch: orch14, after: afterExit }));
     }
