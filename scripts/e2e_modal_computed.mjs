@@ -159,6 +159,10 @@ process.on("exit", () => ISO.cleanup());
     await win.waitForTimeout(400);
 
     const snapshot = {};
+  const isV16 = await win.evaluate(() => {
+    const b = document.getElementById("rail-more-btn");
+    return !b || !b.getClientRects().length;
+  }).catch(() => false);
     for (const s of SURFACES) {
       await win.evaluate((src) => { (0, eval)(src); }, s.open);
       await win.mouse.move(1, 1); // no accidental :hover on the × we are measuring
@@ -282,8 +286,13 @@ process.on("exit", () => ISO.cleanup());
       const ty = snapshot[s.name].type;
       if (ty.title && ty.title.visible) {
         const t = ty.title;
-        t.fontSize === "17px" && t.fontWeight === "500" && t.letterSpacing === "normal"
-          ? ok(`${s.name}: sheet title is 17px/500`)
+        /* v16 的设置 sheet 是「标题在左、关闭在右」的顶栏，标题 16/650（ui_v16.css
+           #settings-sheet .bb-sheet-title）；其余 sheet 仍是旧的 17/500。 */
+        const v16Title = isV16 && s.name === "settings";
+        (v16Title
+          ? t.fontSize === "16px" && t.fontWeight === "650"
+          : t.fontSize === "17px" && t.fontWeight === "500") && t.letterSpacing === "normal"
+          ? ok(v16Title ? `${s.name}: sheet title is 16px/650 (v16 顶栏口径)` : `${s.name}: sheet title is 17px/500`)
           : bad(`${s.name}: sheet title type drifted`, JSON.stringify(t));
       } else if (ty.title) {
         ok(`${s.name}: sheet title intentionally hidden (display-only chrome)`);
@@ -297,8 +306,11 @@ process.on("exit", () => ISO.cleanup());
       if (s.head) {
         const h = snapshot[s.name].head;
         h.missing ? bad(`${s.name}: head ${s.head} missing`)
-          : (h.justifyContent === "flex-end" && h.borderBottomWidth === "0px" && h.background === "rgba(0, 0, 0, 0)")
-            ? ok(`${s.name}: head right-aligned, borderless, transparent`)
+          : ((h.justifyContent === "flex-end" || (isV16 && s.name === "settings" && h.justifyContent === "space-between"))
+              && h.borderBottomWidth === "0px" && h.background === "rgba(0, 0, 0, 0)")
+            ? ok(isV16 && s.name === "settings"
+              ? `${s.name}: head 标题左 / 关闭右（v16），无边框透明底`
+              : `${s.name}: head right-aligned, borderless, transparent`)
             : bad(`${s.name}: head chrome drifted`, JSON.stringify(h));
       }
 

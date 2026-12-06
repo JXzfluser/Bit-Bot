@@ -63,6 +63,7 @@ import { fileURLToPath } from "url";
 import { createRequire } from "module";
 
 import { resolveElectronBinary } from "./electron_bin.mjs";
+import { openSettingsAt } from "./e2e_shell_ready.mjs";
 import {
   electronLaunchEnv,
   electronUserDataDir,
@@ -175,11 +176,8 @@ let app = null;
     await win.waitForSelector("#composer #text", { timeout: 30000 });
     await sleep(600);
 
-    await win.click("#account-avatar-btn");
-    await win.waitForSelector("#ap-settings", { state: "visible", timeout: 8000 });
-    await win.click("#ap-settings");
-    await win.waitForSelector("#settings-panel", { state: "visible", timeout: 10000 });
-    await win.click('.settings-tab-btn[data-stab="credentials"]');
+    /* 设置入口随壳走：v16 账户条被藏，只剩 rail 齿轮（openSettingsAt 两壳通用）。 */
+    await openSettingsAt(win, "credentials");
     await win.waitForSelector("#sec-llm-key", { state: "visible", timeout: 10000 });
     // 凭证页打开会异步刷一次 secrets:status（掩码文案由它写）
     await sleep(900);
