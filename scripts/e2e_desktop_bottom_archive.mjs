@@ -212,14 +212,23 @@ const gapOf = () => {
       : bad("empty convo shows button", JSON.stringify(emptyState));
 
     // ---------- 2) 定时任务归档 ----------
-    /* v16 侧栏默认停在「常用（Bot）」那一段，群组列表整块是 display:none ——
-       行在 DOM 里但不可见。先切到「最近」再点，否则 waitForSelector 会一直等可见。 */
-    await win.click('#v16-object-filters [data-filter="rooms-recent"]').catch(async () => {
-      await win.click('#v16-object-filters [data-filter="rooms-all"]').catch(() => {});
+    /* v16 侧栏默认停在 Bot 视图，群组列表整块 `display:none`
+       （ui_v16.css: `body.grok-ui:not(.v16-view-rooms) #room-list{display:none}`），
+       行在 DOM 里但不可见。真正的开关是分区 tab 上那颗 `[data-view="rooms"]`
+       （参考壳里它们不占位、但节点和 handler 都在），不是筛选条上的「最近」。 */
+    await win.evaluate(() => {
+      const tab = document.querySelector('[data-view="rooms"]');
+      if (tab) tab.click();
     });
+    await win.waitForFunction(() => document.body.classList.contains("v16-view-rooms"), null, { timeout: 10000 });
     await win.waitForTimeout(300);
-    await win.waitForSelector('.sess-row[data-room-id="' + ROOM + '"]', { timeout: 20000 });
-    await win.click('.sess-row[data-room-id="' + ROOM + '"]');
+    /* 行可能已经因为「进群」变成当前行（aria-current），也可能还被外层折着；
+       统一按「attached 就算在」处理，再派发一次点击 —— 与上面会话行同一套做法。 */
+    await win.waitForSelector('.sess-row[data-room-id="' + ROOM + '"]', { state: "attached", timeout: 20000 });
+    await win.evaluate((id) => {
+      const row = document.querySelector('.sess-row[data-room-id="' + id + '"]');
+      if (row) row.click();
+    }, ROOM);
     await win.waitForTimeout(800);
     /* v16 起 #room-banner 被隐藏，群资料入口是聊天头的「协作与产物」→ 右栏 */
     await win.evaluate(() => {
