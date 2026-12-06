@@ -65,9 +65,16 @@ gate_real_data_manifest() {
        routines/webhooks/cn-inbound/tunnel.log = Cloudflare 隧道的 stderr（nohup 追加重定向）。
        清单在这里排除、在结论里点名，比让守卫的结果取决于「跑矩阵时桌面/隧道开没开」诚实。 */
     const LIVE=new Set(["host/devices.json","events/desktop-events.sqlite","routines/webhooks/cn-inbound/tunnel.log"]);
+    /* 前缀级：agent-context/ 是每个会话一份的上下文缓存（一问一写、随对话增长），
+       由**开着的那台 app** 和任何一次真模型回合写，不是人写的资料。
+       2026-12-06 矩阵第 N 轮就是被 desk-1 下这些 .ctx 判红的：跑矩阵的 55 分钟里
+       用户自己的窗口在正常聊天，却算成「门禁改了用户数据」—— 结论取决于
+       「跑的时候 app 开没开」，那是坏尺子。缓存可重建，摘掉不影响守卫的本意。 */
+    const LIVE_PREFIX=["agent-context/"];
     (function walk(d){let es;try{es=fs.readdirSync(d,{withFileTypes:true});}catch(e){return;}
       for(const e of es){const p=path.join(d,e.name);
-        if(LIVE.has(path.relative(root,p).split(path.sep).join("/")))continue;
+        const rel=path.relative(root,p).split(path.sep).join("/");
+        if(LIVE.has(rel)||LIVE_PREFIX.some((x)=>rel.startsWith(x)))continue;
         if(e.isDirectory()){if(e.name==="tmp")continue;walk(p);}
         else if(e.isFile()){let st;try{st=fs.statSync(p);}catch(_){continue;}
           out.push(path.relative(root,p)+"\t"+st.size+"\t"+st.mtimeMs);}}})(root);
