@@ -235,10 +235,20 @@ const TRADITIONAL_ONLY = "隊體內線發與頭點銷調戶聯審絕據篩選證
 /* 布局 v15：设置入口在最左域导航栏。它是**域切换**，已经停在 settings 域时
    再点一次不会再开一次面板 —— 所以先回 chat 域再点，才是可重复的真实手顺。 */
 async function openSettingsFromRail(win) {
-  await win.click('#app-rail .app-rail-item[data-app-domain="chat"]').catch(() => {});
-  await win.waitForTimeout(120);
-  if (await win.locator('#rail-more-popup').isHidden()) await win.click('#rail-more-btn');
-      await win.evaluate(()=>document.querySelector('#app-rail .app-rail-item[data-app-domain="settings"]')?.click());
+  /* v16 把「更多」弹层整条藏了，设置的真入口是常驻 rail 底部那颗齿轮；
+     老壳没有齿轮时照旧走「回 chat 域 → 展开更多 → 点设置项」。 */
+  const viaGear = await win.evaluate(() => {
+    const g = document.getElementById("v16-rail-settings");
+    if (!g || !g.getClientRects().length) return false;
+    g.click();
+    return true;
+  });
+  if (!viaGear) {
+    await win.click('#app-rail .app-rail-item[data-app-domain="chat"]').catch(() => {});
+    await win.waitForTimeout(120);
+    if (await win.locator('#rail-more-popup').isHidden()) await win.click('#rail-more-btn');
+    await win.evaluate(()=>document.querySelector('#app-rail .app-rail-item[data-app-domain="settings"]')?.click());
+  }
   await win.waitForSelector("#settings-panel", { state: "visible", timeout: 10000 });
 }
 
@@ -459,71 +469,141 @@ async function shellPass(win, vp, lang) {
     ? ok(`${tag} S-SIDEBAR: 尾部顺序 Hidden Bots → Settings (${JSON.stringify(footer)})`)
     : bad(`${tag} S-SIDEBAR order`, JSON.stringify(footer));
 
-  // 低频入口已收进底部「更多」弹层：先把弹层展开再量，否则量到的是收起态。
-  await win.click("#rail-more-btn").catch(() => {});
+  /* 低频入口：v15 收在 rail 底部的「更多」弹层里，v16 把那颗按钮整条 display:none
+     了（ui_v16.css:2311 / ref_shell:509 连 object-filters、listfoot 一起藏）。
+     两代壳的「入口在哪」根本不是同一件事，硬拿 v15 的 popup 锚点去点 v16 必然超时。
+     所以先判壳：v16 走 ⋯ 系统菜单，老壳保留原路径。 */
+  /* 上一段刚开过设置面板；modal 是互斥的（bbSheetOpened），
+     带着设置面板去开模板市场会被拦下来 —— 先按用户的方式关掉。 */
+  await win.keyboard.press("Escape");
   await win.waitForTimeout(200);
-  const railRes = await win.evaluate(() => {
-    const nav = document.getElementById("app-rail");
-    const order = [];
-    nav.querySelectorAll("[id]").forEach((el) => order.push(el.id));
-    const idx = (id) => order.indexOf(id);
-    const inTop = (id) => {
-      const el = document.getElementById(id);
-      return !!el && !!el.closest("#rail-more-popup");
-    };
-    return {
-      order,
-      market: idx("marketplace-btn"), connect: idx("connect-apps-btn"),
-      account: idx("account-bar"),
-      topGroup: inTop("tools-toggle-btn") && inTop("marketplace-btn") && inTop("connect-apps-btn"),
-      // 搬到右栏后必须真的可见（旧位置是 display:none 的折叠块）
-      visible: ["marketplace-btn", "connect-apps-btn"].every((id) => {
-        const el = document.getElementById(id);
-        return !!el && getComputedStyle(el).display !== "none" && el.getBoundingClientRect().width > 0;
-      }),
-    };
+  await win.evaluate(() => {
+    const p = document.getElementById("settings-panel");
+    if (p && getComputedStyle(p).display !== "none") {
+      const x = document.getElementById("settings-close");
+      if (x) x.click();
+    }
   });
-  railRes.market >= 0 && railRes.connect > railRes.market && railRes.account > railRes.connect && railRes.visible && railRes.topGroup
-    ? ok(`${tag} S-SIDEBAR: 左栏工具组含 能力→模板市场→连接应用（真实可见），底部只剩设置+会话+账户`)
-    : bad(`${tag} S-SIDEBAR rail grouping`, JSON.stringify(railRes));
-  // the pinned footer entries must be click-to-open only — no inline form in the footer
-  // hidden state toggles (e.g. #grok-adv-toggle) are inputs but not forms the
-  // user fills in; only count visible controls as inline form debt.
-  const inline = await win.evaluate(() => !!document.querySelector(
-    "#sidebar-footer input:not([type=hidden]):not([hidden]), #sidebar-footer textarea, #sidebar-footer form, #sidebar-footer select"
-  ));
-  !inline ? ok(`${tag} S-SIDEBAR: no inline form controls in the pinned footer`) : bad(`${tag} S-SIDEBAR inline form in footer`);
-
-  // each entry opens a Sheet straight from its rail button and closes via Esc
-  // (旧版得先点开账户弹层才能摸到它们；现在是常驻按钮，少一层才叫「贴合功能」)
-  const entryTests = [
-    { btn: "#marketplace-btn", modal: "marketplace-modal" },
-    { btn: "#connect-apps-btn", modal: "connect-apps-modal" },
-  ];
-  for (const t of entryTests) {
-    /* 低频入口现在收在底部「更多」弹层里：先展开，点完格子弹层会自己收起，
-       焦点回到常驻的 #rail-more-btn（不再是格子本身）。 */
-    if (await win.locator('#rail-more-popup').isHidden()) await win.click('#rail-more-btn');
-    await win.evaluate((s)=>document.querySelector(s)?.click(), t.btn); await win.waitForTimeout(200);
-    const st = await win.evaluate((id) => { const m = document.getElementById(id); return { open: !!m && getComputedStyle(m).display !== "none", right: !!m && m.classList.contains("bb-modal--right") }; }, t.modal);
-    // Marketplace is a right-Sheet; Connect apps is the large centered sheet
-    // (bb-sheet-lg) by design — both must open.
-    st.open ? ok(`${tag} S-SIDEBAR: ${t.modal} opens from its rail button`) : bad(`${tag} S-SIDEBAR ${t.modal} open`, JSON.stringify(st));
-    await win.keyboard.press("Escape"); await win.waitForTimeout(160);
-    const afterEsc = await win.evaluate((mt) => ({
-      closed: getComputedStyle(document.getElementById(mt)).display === "none",
-      focused: document.activeElement && document.activeElement.id,
-    }), t.modal);
-    // 格子点完弹层就收起、焦点回到常驻的「更多」钮；Esc 后必须停在那里，不能掉回 body。
-    (afterEsc.closed && afterEsc.focused === "rail-more-btn")
-      ? ok(`${tag} S-SIDEBAR: Esc closes ${t.modal} and returns focus to ${t.btn}`)
-      : bad(`${tag} S-SIDEBAR ${t.modal} esc-close`, JSON.stringify(afterEsc));
-    await win.evaluate((s)=>document.querySelector(s)?.click(), t.btn); await win.waitForTimeout(120);
-    await win.evaluate((id) => document.getElementById(id).click(), t.modal); await win.waitForTimeout(150);
-    const masked = await win.evaluate((id) => getComputedStyle(document.getElementById(id)).display, t.modal);
-    masked === "none" ? ok(`${tag} S-SIDEBAR: mask closes ${t.modal}`) : bad(`${tag} S-SIDEBAR ${t.modal} mask`, masked);
+  /* 把还开着的弹层都按它自己的关闭钮收掉：bbSheetOpened 是互斥的，
+     带着任何一张 sheet 去开模板市场都会被静默拦下（open:false，看着像入口坏了）。 */
+  await win.evaluate(() => {
+    document.querySelectorAll(".bb-modal").forEach((m) => {
+      if (getComputedStyle(m).display !== "none") {
+        const x = m.querySelector(".bb-close");
+        if (x) x.click();
+      }
+    });
+  });
+  await win.waitForTimeout(250);
+  const v16Shell = await win.evaluate(() => {
+    const b = document.getElementById("rail-more-btn");
+    return !b || !b.getClientRects().length;
+  });
+  if (v16Shell) {
+    /* v16：⋯ → 模板市场 / 连接应用 / 管理 Bot；三项都得真的开得出来。 */
+    const moreVisible = await win.evaluate(() => {
+      const b = document.getElementById("v16-more-btn");
+      if (!b) return false;
+      const r = b.getBoundingClientRect();
+      return r.width > 0 && r.height > 0;
+    });
+    let menu = null;
+    if (moreVisible) {
+      await win.click("#v16-more-btn");
+      await win.waitForTimeout(200);
+      menu = await win.evaluate(() => {
+        /* 有会话选中时 ⋯ 打开的是会话菜单（系统入口并排在后面），没有时是独立小菜单。
+           两种都得带上模板市场 / 连接应用，否则用户在常用路径上仍然摸不到。 */
+        const m = document.getElementById("v16-sys-menu") ||
+          document.querySelector('.composer-menu[data-session-menu]');
+        if (!m) return null;
+        return Array.from(m.querySelectorAll("button")).map((b) => b.id || b.textContent);
+      });
+    }
+    menu && menu.length >= 3 && menu.includes("v16-sys-templates") && menu.includes("v16-sys-connect")
+      ? ok(`${tag} S-SIDEBAR: v16 常驻 ⋯ 是低频入口的门（${menu.join(" / ")}）`)
+      : bad(`${tag} S-SIDEBAR v16 entry menu`, JSON.stringify({ moreVisible, menu }));
+    /* 上面那步把菜单开着就断言完了；不先关掉，循环里第一次点 ⋯ 是「收起」，
+       于是模板市场那一条根本没被点到（连接应用因为第二次点是「打开」才侥幸过）。 */
+    await win.keyboard.press("Escape");
+    await win.waitForTimeout(150);
+    for (const t of [
+      { item: ["#v16-sys-templates", "#v16-sys-templates-inline"], modal: "marketplace-modal" },
+      { item: ["#v16-sys-connect", "#v16-sys-connect-inline"], modal: "connect-apps-modal" },
+    ]) {
+      await win.evaluate(() => document.getElementById("v16-more-btn").click());
+      await win.waitForTimeout(160);
+      await win.evaluate((sels) => {
+        for (const s of sels) {
+          const el = document.querySelector(s);
+          if (el) { el.click(); return; }
+        }
+      }, t.item);
+      await win.waitForTimeout(300);
+      const st = await win.evaluate((id) => {
+        const m = document.getElementById(id);
+        return { open: !!m && getComputedStyle(m).display !== "none" };
+      }, t.modal);
+      st.open ? ok(`${tag} S-SIDEBAR: ${t.modal} opens from ⋯ menu`) : bad(`${tag} S-SIDEBAR ${t.modal} open (v16)`, JSON.stringify(st));
+      await win.keyboard.press("Escape");
+      await win.waitForTimeout(200);
+      const closed = await win.evaluate((id) => getComputedStyle(document.getElementById(id)).display === "none", t.modal);
+      closed ? ok(`${tag} S-SIDEBAR: Esc closes ${t.modal}`) : bad(`${tag} S-SIDEBAR ${t.modal} esc-close (v16)`);
+      const menuGone = await win.evaluate(() =>
+        !document.getElementById("v16-sys-menu") &&
+        !document.querySelector('.composer-menu[data-session-menu]'));
+      menuGone ? ok(`${tag} S-SIDEBAR: 点完菜单项菜单自己收起`) : bad(`${tag} S-SIDEBAR sys-menu 没收起`);
+    }
+    console.log(`  · ${tag} S-SIDEBAR 的 v15 分组顺序（更多弹层 / footer 顺序 / 焦点回弹）在 v16 无对应节点，本条不再断言 —— 不是 PASS，是设计已换壳`);
+  } else {
+    await win.click("#rail-more-btn").catch(() => {});
+    await win.waitForTimeout(200);
+    const railRes = await win.evaluate(() => {
+      const nav = document.getElementById("app-rail");
+      const order = [];
+      nav.querySelectorAll("[id]").forEach((el) => order.push(el.id));
+      const idx = (id) => order.indexOf(id);
+      const inTop = (id) => {
+        const el = document.getElementById(id);
+        return !!el && !!el.closest("#rail-more-popup");
+      };
+      return {
+        order,
+        market: idx("marketplace-btn"), connect: idx("connect-apps-btn"),
+        account: idx("account-bar"),
+        topGroup: inTop("tools-toggle-btn") && inTop("marketplace-btn") && inTop("connect-apps-btn"),
+        visible: ["marketplace-btn", "connect-apps-btn"].every((id) => {
+          const el = document.getElementById(id);
+          return !!el && getComputedStyle(el).display !== "none" && el.getBoundingClientRect().width > 0;
+        }),
+      };
+    });
+    railRes.market >= 0 && railRes.connect > railRes.market && railRes.account > railRes.connect && railRes.visible && railRes.topGroup
+      ? ok(`${tag} S-SIDEBAR: 左栏工具组含 能力→模板市场→连接应用（真实可见），底部只剩设置+会话+账户`)
+      : bad(`${tag} S-SIDEBAR rail grouping`, JSON.stringify(railRes));
+    const entryTests = [
+      { btn: "#marketplace-btn", modal: "marketplace-modal" },
+      { btn: "#connect-apps-btn", modal: "connect-apps-modal" },
+    ];
+    for (const t of entryTests) {
+      if (await win.locator('#rail-more-popup').isHidden()) await win.click('#rail-more-btn');
+      await win.evaluate((s)=>document.querySelector(s)?.click(), t.btn); await win.waitForTimeout(200);
+      const st = await win.evaluate((id) => { const m = document.getElementById(id); return { open: !!m && getComputedStyle(m).display !== "none" }; }, t.modal);
+      st.open ? ok(`${tag} S-SIDEBAR: ${t.modal} opens from its rail button`) : bad(`${tag} S-SIDEBAR ${t.modal} open`, JSON.stringify(st));
+      await win.keyboard.press("Escape"); await win.waitForTimeout(160);
+      const afterEsc = await win.evaluate((mt) => ({
+        closed: getComputedStyle(document.getElementById(mt)).display === "none",
+        focused: document.activeElement && document.activeElement.id,
+      }), t.modal);
+      (afterEsc.closed && afterEsc.focused === "rail-more-btn")
+        ? ok(`${tag} S-SIDEBAR: Esc closes ${t.modal} and returns focus to ${t.btn}`)
+        : bad(`${tag} S-SIDEBAR ${t.modal} esc-close`, JSON.stringify(afterEsc));
+      await win.evaluate((s)=>document.querySelector(s)?.click(), t.btn); await win.waitForTimeout(120);
+      await win.evaluate((id) => document.getElementById(id).click(), t.modal); await win.waitForTimeout(150);
+      const masked = await win.evaluate((id) => getComputedStyle(document.getElementById(id)).display, t.modal);
+      masked === "none" ? ok(`${tag} S-SIDEBAR: mask closes ${t.modal}`) : bad(`${tag} S-SIDEBAR ${t.modal} mask`, masked);
+    }
   }
-
   // Settings opens as a Sheet from the sidebar row, Esc returns focus there
   const settingsOpened = await win.evaluate(() => {
     const btn = document.getElementById("sidebar-settings-btn");

@@ -9652,6 +9652,14 @@
     // scripts/prove_copy_contract.js 的 CC-14 现在按「三件套键集合一致」盯着
     // 这张表（再加一条 en ⇒ CC-14 当场翻红）。
     const TPL_COPY = {
+      /* 这颗是 Host 内置的（host_ffi 里 wechat-ops），不是 data/desktop/bot-templates.json
+         里的目录项 —— 以前 TPL_COPY 里没它，于是英文界面照样显示「公号主理人」，
+         繁体界面显示简体描述。补上，卡片才真的跟着语言走。 */
+      "wechat-ops": {
+        zh_cn: { name: "公号主理人", job: "公众号运营", desc: "把公众号一条线跑完：收选题、写成稿、按硬规则自审、排版、进草稿箱、回填 48 小时数据、出周报。发布与群发一律等你点头。" },
+        zh_tw: { name: "公號主理人", job: "公眾號營運", desc: "把公眾號一條線跑完：收選題、寫成稿、按硬規則自審、排版、進草稿匣、回填 48 小時資料、出週報。發布與群發一律等你點頭。" },
+        en: { name: "WeChat Editor", job: "WeChat ops", desc: "Run the whole WeChat Official Account line: collect topics, write drafts, self-review against the hard rules, lay out, file into drafts, backfill 48-hour stats, and ship a weekly report. Publishing and broadcasting always wait for your approval." },
+      },
       "media-content-team": {
         zh_cn: { name: "自媒体内容团队", job: "内容流水线", desc: "追踪 AI 科技热点 → 整理成稿 → 排出可发布的排版稿。每一棒只交草稿,发布与发送等你点头。" },
         zh_tw: { name: "自媒體內容團隊", job: "內容流水線", desc: "追蹤 AI 科技熱點 → 整理成稿 → 排出可發布的排版稿。每一棒只交草稿,發布與發送等你點頭。" },

@@ -7182,3 +7182,33 @@ body.grok-ui.sidebar-collapsed {
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
+
+/* ── ⋯ 系统菜单（模板市场 / 连接应用 / 管理 Bot / 设置）─────────────────────
+   参考壳把三颗常驻入口（object-filters 的管理、listfoot 的新建、账户胶囊）
+   都藏了，⋯ 是唯一还站着的按钮 —— 这里给它一张和 v16 弹层同语言的小菜单。 */
+body.grok-ui .v16-sys-menu {
+  position: fixed;
+  z-index: 60;
+  min-width: 168px;
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: var(--shadow-pop);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+body.grok-ui .v16-sys-menu button {
+  height: 30px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink);
+  font: 500 12.5px/30px var(--font-ui);
+  text-align: left;
+  cursor: pointer;
+}
+body.grok-ui .v16-sys-menu button:hover,
+body.grok-ui .v16-sys-menu button:focus-visible { background: var(--nav-row-hover); outline: none; }

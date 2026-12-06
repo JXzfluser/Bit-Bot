@@ -314,21 +314,71 @@ const tt = (key, zh) => {
   moreBtn.setAttribute("data-i18n-title", "railMoreTitle");
   moreBtn.setAttribute("data-i18n-aria", "railMoreTitle");
   moreBtn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg>';
+
+  /* ── ⋯ 系统菜单：模板市场 / 连接应用 / 管理 Bot / 设置 ──────────────────
+     每一项都转发到产品里**已有的**那颗真实按钮，不新开第二条打开逻辑。 */
+  let sysMenu = null;
+  function closeV16SystemMenu(ev) {
+    if (!sysMenu) return;
+    /* 再点一次 ⋯ 是「收起」：这颗按钮自己的 click 会 toggle，
+       捕获阶段先关掉一次就够了，别把它算成「点外面」。 */
+    /* 点 ⋯ 自己的收起由 moreBtn 的处理器负责；捕获阶段别抢，
+       否则会「关掉又被 toggle 打开」，看起来像按了不收起。 */
+    if (ev && ev.target && moreBtn.contains(ev.target)) return;
+    sysMenu.remove();
+    sysMenu = null;
+    document.removeEventListener("click", closeV16SystemMenu, true);
+    document.removeEventListener("keydown", onSysMenuKey, true);
+  }
+  function onSysMenuKey(ev) {
+    if (ev.key === "Escape") { ev.stopPropagation(); closeV16SystemMenu(); }
+  }
+  function openV16SystemMenu() {
+    if (sysMenu) { closeV16SystemMenu(); return; }
+    const r = moreBtn.getBoundingClientRect();
+    const box = document.createElement("div");
+    box.id = "v16-sys-menu";
+    box.className = "v16-sys-menu";
+    box.setAttribute("role", "menu");
+    const item = (id, label, fn) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.id = id;
+      b.setAttribute("role", "menuitem");
+      b.textContent = label;
+      b.addEventListener("click", () => { closeV16SystemMenu(); fn(); });
+      box.appendChild(b);
+    };
+    item("v16-sys-templates", tt("marketplace", "模板市场"), () => $("marketplace-btn") && $("marketplace-btn").click());
+    item("v16-sys-connect", tt("connectApps", "连接应用"), () => $("connect-apps-btn") && $("connect-apps-btn").click());
+    item("v16-sys-manage", tt("v16ManageBots", "管理 Bot"), () => openV16BotManager(moreBtn));
+    item("v16-sys-settings", tt("settings", "设置"), () => {
+      const gear = $("v16-rail-settings");
+      if (gear) gear.click();
+    });
+    document.body.appendChild(box);
+    const w = box.getBoundingClientRect().width || 168;
+    box.style.left = Math.max(12, Math.min(r.right - w, window.innerWidth - w - 12)) + "px";
+    box.style.top = Math.round(r.bottom + 8) + "px";
+    sysMenu = box;
+    document.addEventListener("click", closeV16SystemMenu, true);
+    document.addEventListener("keydown", onSysMenuKey, true);
+    const first = box.querySelector("button");
+    if (first) first.focus();
+  }
+
   moreBtn.addEventListener("click", (ev) => {
     ev.stopPropagation();
+    if (sysMenu) { closeV16SystemMenu(); return; }
     const activeRow = document.querySelector('#session-list .agent-item.active');
     if (!activeRow) {
-      /* 没有上下文菜单可开时，不再弹第二套「更多」；统一落到「我」的菜单。
-         v16 里账户胶囊整条被藏了（account-bar display:none）⇒ 点它只会打开一个
-         0×0 的弹层，用户看到的就是「按了没反应」。改成落到那颗真正可见的齿轮
-         （设置面板是「我」的配置入口），老壳没有齿轮时仍走账户弹层。 */
-      const acct = $("account-avatar-btn");
-      const bar = $("account-bar");
-      const barUsable = acct && bar && bar.getClientRects().length > 0;
-      if (barUsable) { acct.click(); return; }
-      const gear = $("v16-rail-settings");
-      if (gear) { gear.click(); return; }
-      if (acct) acct.click();
+      /* 没有会话上下文时，这里开「系统」菜单。
+         为什么需要它：参考壳把 #v16-object-filters（管理 Bot）、#v16-listfoot
+         （新建 Bot）、#v16-object-tabs 整条 display:none 了，账户胶囊也被藏 ——
+         于是「模板市场 / 连接应用 / 管理 Bot」在界面上一个可见的门都没有，
+         用户按了 ⋯ 也没反应（转发去点 0×0 的账户按钮）。把这三样收进这颗
+         一直可见的 ⋯ 里，才叫「入口还在」。 */
+      openV16SystemMenu();
       return;
     }
     const r = moreBtn.getBoundingClientRect();
@@ -354,6 +404,26 @@ const tt = (key, zh) => {
     const settingsLabel = (settingsReal && settingsReal.textContent.trim()) || "设置";
     const keysTab = document.querySelector('#settings-tabs [data-stab="keys"]');
     const keysLabel = (keysTab && keysTab.textContent.trim()) || "快捷键";
+    /* 系统入口也放进这张菜单：有会话选中时 ⋯ 走的是会话菜单，
+       而 v16 把「模板市场 / 连接应用 / 管理 Bot」的常驻入口全藏了 ——
+       只挂在「没选中会话」的那条分支上，用户平时根本看不到它们。 */
+    const sysItem = (id, label, fn) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.id = id;
+      b.textContent = label;
+      b.addEventListener("click", () => { menu.remove(); fn(); });
+      menu.appendChild(b);
+    };
+    sysItem("v16-sys-templates-inline", tt("marketplace", "模板市场"), () => {
+      const real = $("marketplace-btn");
+      if (real) real.click();
+    });
+    sysItem("v16-sys-connect-inline", tt("connectApps", "连接应用"), () => {
+      const real = $("connect-apps-btn");
+      if (real) real.click();
+    });
+    sysItem("v16-sys-manage-inline", tt("v16ManageBots", "管理 Bot"), () => openV16BotManager(moreBtn));
     add(settingsLabel, () => { if (settingsReal) settingsReal.click(); });
     add(keysLabel, () => {
       if (settingsReal) settingsReal.click();
@@ -1304,6 +1374,7 @@ const tt = (key, zh) => {
             <div class="v16-bm-actions">
               <button type="button" data-bm-action="newgroup">新建群组</button>
               <button type="button" data-bm-action="templates">模板市场</button>
+              <button type="button" data-bm-action="connect">连接应用</button>
               <button type="button" data-bm-action="newbot" class="primary">新建 Bot</button>
             </div>
           </div>
@@ -1326,6 +1397,15 @@ const tt = (key, zh) => {
       bmModal.querySelector('[data-bm-action="templates"]').addEventListener("click", () => {
         closeV16BotManager();
         const real = $("marketplace-btn");
+        if (real) real.click();
+      });
+      /* v16 把「连接应用」唯一那颗入口留在了被藏起来的 rail-more 弹层里
+         （#connect-apps-btn），界面上没有任何可见的门 —— 用户找不到「连接应用」
+         这件事就是它。管理面板本来就是 v16 的「模板/Bot/群」中枢，连接应用放在这里，
+         跟模板市场并排，才和「管理」这个词对得上。 */
+      bmModal.querySelector('[data-bm-action="connect"]').addEventListener("click", () => {
+        closeV16BotManager();
+        const real = $("connect-apps-btn");
         if (real) real.click();
       });
       bmModal.querySelector('[data-bm-action="newbot"]').addEventListener("click", () => {
