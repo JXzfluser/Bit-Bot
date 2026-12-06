@@ -429,7 +429,12 @@ async function shot(name) {
         : bad("GJ-04", "建团队：点开侧栏那一行没进群", { inRoom });
 
       /* 群资料面板 → 定时任务段 */
-      await win.click("#room-banner-info").catch(() => {});
+      await win.evaluate(() => {
+        const btn = document.querySelector("#v16-chat-head .v16-room-btn");
+        if (btn && !btn.hidden) btn.click();
+        else if (window.__bitbotRoomRail) window.__bitbotRoomRail.open();
+        else { const old = document.getElementById("room-banner-info"); if (old) old.click(); }
+      }).catch(() => {});
       const railOpen = await waitFor(() => win.evaluate(() => document.body.dataset.panel === "room").catch(() => false), 20000);
       let railText = "";
       if (railOpen) {

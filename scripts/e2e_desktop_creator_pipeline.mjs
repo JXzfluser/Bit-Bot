@@ -562,7 +562,13 @@ function startStub() {
     /* ---------- P3: 群资料面板（分段 tab：成员默认段 / 任务段空态） ----------
        面板照团队详情抽屉设计稿改成了 分段 tab（成员/定时任务/资料库），
        内容不再同时可见——成员断言在默认段，任务相关先切到任务段。 */
-    await win.click("#room-banner-info");
+    /* v16 起 #room-banner 被隐藏，群资料入口是聊天头的「协作与产物」→ 右栏 */
+    await win.evaluate(() => {
+      const btn = document.querySelector("#v16-chat-head .v16-room-btn");
+      if (btn && !btn.hidden) btn.click();
+      else if (window.__bitbotRoomRail) window.__bitbotRoomRail.open();
+      else { const old = document.getElementById("room-banner-info"); if (old) old.click(); }
+    });
     await win.waitForFunction(() => document.body.dataset.panel === "room", null, { timeout: 15000 });
     const railMembers = await win.evaluate(() => ({
       tab: (document.querySelector('#room-rail .ri-tab[aria-selected="true"]') || { dataset: {} }).dataset.tab,

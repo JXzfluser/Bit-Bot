@@ -201,7 +201,17 @@ const gapOf = () => {
     await win.waitForSelector('.sess-row[data-room-id="' + ROOM + '"]', { timeout: 20000 });
     await win.click('.sess-row[data-room-id="' + ROOM + '"]');
     await win.waitForTimeout(800);
-    await win.click("#room-banner-info");
+    /* v16 起 #room-banner 被隐藏，群资料入口是聊天头的「协作与产物」→ 右栏 */
+    await win.evaluate(() => {
+      const btn = document.querySelector("#v16-chat-head .v16-room-btn");
+      if (btn && !btn.hidden) btn.click();
+      else if (window.__bitbotRoomRail) window.__bitbotRoomRail.open();
+      else { const old = document.getElementById("room-banner-info"); if (old) old.click(); }
+    });
+    await win.waitForFunction(() => {
+      const r = document.getElementById("room-rail");
+      return r && getComputedStyle(r).display !== "none";
+    }, { timeout: 15000 });
     await win.waitForTimeout(400);
     await win.click("#ri-tab-routines");
     await win.waitForTimeout(600);
