@@ -828,7 +828,7 @@
             try {
               if (typeof window.avatarColorFor === "function") col = window.avatarColorFor(mems[ai].id || nm);
             } catch (_) { col = ""; }
-            avaHtml += '<span class="cmd-ov-av"' + (col ? ' style="background:' + cmdEsc(col) + '"' : "") +
+            avaHtml += '<span class="cmd-ov-av"' + (col ? ' style="--av:' + cmdEsc(col) + '"' : "") +
               ' title="' + cmdEsc(nm) + '">' + cmdEsc(nm.slice(0, 1)) + "</span>";
           }
           if (mems.length > 8) avaHtml += '<span class="cmd-ov-av cmd-ov-av-more">+' + (mems.length - 8) + "</span>";

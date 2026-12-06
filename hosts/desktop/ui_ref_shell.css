@@ -458,7 +458,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents .v16-mosaic
   min-width: 0;
   min-height: 0;
   border-radius: 3px;
-  background: #c9c9c9;
+  background: var(--av, #c9c9c9);
 }
 
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents .sess-main {
@@ -2823,7 +2823,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).cmd-view #cmd-overv
   margin-right: -6px;
   border-radius: 50%;
   border: 2px solid var(--surface);
-  background: var(--ref-hover);
+  background: var(--av, var(--ref-hover));
   color: #fff;
   font-size: 11px;
   font-weight: 600;

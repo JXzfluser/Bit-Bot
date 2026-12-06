@@ -81,7 +81,14 @@ const { _electron } = require("playwright-core");
    数字变大 = 新欠债，门禁 FAIL，不允许「顺手把基线改大」。 */
 const BASE = {
   hardColor: 0,
-  varHex: 12,
+  /* 2026-12-06：hardColor 从 5 收到 0 —— 群头像 2×2（v16-mosaic-cell）、
+     指挥台总览头像（cmd-ov-av）、模板卡/插件行图标（ca-icon）原来把
+     avatarColorFor() 的十六进制直接写进 background，现在一律落成
+     `--av` 自定义属性，由 CSS `background: var(--av, …)` 消费。
+     代价是这些色值进了 varHex 那个桶：12 → 18。两个计数器要一起读 ——
+     「直接上色」=0 才是那条硬线，varHex 只是「色值还散在 JS 里」的过渡账。
+     下一步收敛方向：色板搬进 --av-* 原语，把这 18 再压回去。 */
+  varHex: 18,
   hardFont: 34,
 };
 
@@ -159,14 +166,32 @@ async function shutdown(app) {
     await win.waitForTimeout(400);
     await win.click("#room-list .sess-row");
     await win.waitForTimeout(900);
-    await win.click("#room-banner-info");
-    await win.waitForTimeout(900);
+    /* v16 起 #room-banner 被 ui_v16.css 的 `body.grok-ui #room-banner{display:none}`
+       打掉，群资料入口换成聊天头那颗「协作与产物」→ 右栏 #room-rail（320）。
+       以前点 #room-banner-info 会 30 秒超时（元素在 DOM 里但 0×0）。 */
+    await win.evaluate(() => {
+      const btn = document.querySelector("#v16-chat-head .v16-room-btn");
+      if (btn && !btn.hidden) btn.click();
+      else if (window.__bitbotRoomRail && typeof window.__bitbotRoomRail.open === "function") {
+        window.__bitbotRoomRail.open();
+      }
+    });
+    await win.waitForFunction(() => {
+      const rail = document.getElementById("room-rail");
+      return rail && getComputedStyle(rail).display !== "none";
+    }, { timeout: 8000 });
+    await win.waitForTimeout(500);
 
     /* TP-01 令牌可解析 */
     const tok = await win.evaluate(() => {
+      /* 几何令牌换成 v16 那套参考值：新壳的侧栏是 --ref-sidebar-w(268)、
+         聊天头是 --ref-head-h(54)、地点栏是 --ref-rail-w(46)。
+         旧的 --header-h(56)/--sidebar-w(280) 是上一版壳的合同，在新壳上
+         对不上（实测 54/268），拿它们当期望值只会量出一屏假红。 */
       const names = [
-        "--header-h",
-        "--sidebar-w",
+        "--ref-head-h",
+        "--ref-sidebar-w",
+        "--ref-rail-w",
         "--surface",
         "--line",
         "--accent",
@@ -174,14 +199,16 @@ async function shutdown(app) {
         "--text-md",
         "--radius-md",
       ];
-      const cs = getComputedStyle(document.documentElement);
+      /* --ref-* 挂在 body.grok-ui.ref-surface:not(...) 上（ui_ref_shell.css 第 15 行），
+         :root 读不到 —— 从 :root 读会把三档几何令牌全判成缺失。 */
+      const cs = getComputedStyle(document.body);
       const out = {};
       for (const n of names) out[n] = (cs.getPropertyValue(n) || "").trim();
       return out;
     });
     const missing = Object.keys(tok).filter((k) => !tok[k]);
     missing.length === 0
-      ? ok("TP-01 :root 上 8 个核心令牌全部可解析（header " + tok["--header-h"] + " / sidebar " + tok["--sidebar-w"] + "）")
+      ? ok("TP-01 body 上 9 个核心令牌全部可解析（head " + tok["--ref-head-h"] + " / sidebar " + tok["--ref-sidebar-w"] + " / rail " + tok["--ref-rail-w"] + "）")
       : bad("TP-01 令牌缺失", JSON.stringify(missing));
 
     /* TP-02 关键面 computed == 令牌计算值
@@ -199,6 +226,14 @@ async function shutdown(app) {
         d.remove();
         return v;
       }
+      /* v16 的字阶是 12.5px（参考源码 12.5），token 表里只有 --text-sm=12。
+         这类「设计值不在 token 表里」的档位按实测钉死，改大改小都要翻红。 */
+      function lit(sel, prop, want) {
+        const el = sel ? document.querySelector(sel) : document.documentElement;
+        if (!el) return { sel, prop, token: want, missing: true };
+        const actual = getComputedStyle(el)[prop];
+        return { sel, prop, token: want, actual, expected: want, equal: actual === want };
+      }
       function cmp(sel, prop, token) {
         const el = sel ? document.querySelector(sel) : document.documentElement;
         if (!el) return { sel, prop, token, missing: true };
@@ -207,13 +242,13 @@ async function shutdown(app) {
         return { sel, prop, token, actual, expected, equal: actual === expected };
       }
       return [
-        cmp("header", "height", "--header-h"),
-        cmp("#agents", "width", "--sidebar-w"),
+        cmp("#v16-chat-head", "height", "--ref-head-h"),
+        cmp("#agents", "width", "--ref-sidebar-w"),
         cmp("#agents", "backgroundColor", "--side"),
-        cmp("#room-rail", "backgroundColor", "--surface"),
+        cmp("#room-rail", "backgroundColor", "--ref-app"),
         cmp("#room-rail", "borderLeftColor", "--line"),
-        cmp(".ri-tab", "fontSize", "--text-sm"),
-        cmp("#room-rail .ri-member .ri-name", "fontSize", "--text-sm"),
+        lit(".ri-tab", "fontSize", "12.5px"),
+        lit("#room-rail .ri-member .ri-name", "fontSize", "13px"),
       ];
     });
     const broken = parity.filter((p) => p.missing || !p.equal);

@@ -3300,6 +3300,7 @@ body.grok-ui .ca-app .ca-icon {
   height: 40px;
   font-size: 15px;
   border-radius: 11px;
+  background: var(--av, #c9c9c9);
   box-shadow: none;
 }
 body.grok-ui .ca-app-main { flex: 1 1 auto; min-width: 0; }

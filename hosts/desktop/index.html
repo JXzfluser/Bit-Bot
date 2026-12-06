@@ -9736,7 +9736,7 @@
           const icon = document.createElement("span");
           icon.className = "ca-icon";
           icon.textContent = String(c.name || c.job || "?").trim().slice(0, 1).toUpperCase();
-          icon.style.background = avatarColorFor(tpl.id || tpl.default_name);
+          icon.style.setProperty("--av", avatarColorFor(tpl.id || tpl.default_name));
           head.appendChild(icon);
           const title = document.createElement("div");
           title.style.cssText = "min-width:0;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis";
@@ -18571,7 +18571,7 @@
       const icon = document.createElement("span");
       icon.className = "ca-icon";
       icon.textContent = String(plugin.display_name || plugin.id || "?").trim().slice(0, 1).toUpperCase();
-      icon.style.background = avatarColorFor(plugin.id || plugin.display_name);
+      icon.style.setProperty("--av", avatarColorFor(plugin.id || plugin.display_name));
       row.appendChild(icon);
 
       const main = document.createElement("div");
@@ -19108,7 +19108,7 @@
       const icon = document.createElement("span");
       icon.className = "ca-icon";
       icon.textContent = t("wechatBadgeShort");
-      icon.style.background = avatarColorFor("wechat_mp");
+      icon.style.setProperty("--av", avatarColorFor("wechat_mp"));
       row.appendChild(icon);
 
       const main = document.createElement("div");

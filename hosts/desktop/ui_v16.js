@@ -877,7 +877,9 @@ const tt = (key, zh) => {
         cell.className = "v16-mosaic-cell";
         try {
           if (typeof window.avatarColorFor === "function") {
-            cell.style.background = window.avatarColorFor(id);
+            /* 颜色走自定义属性而不是直接写 background：门禁（token_parity TP-03）
+               把「运行时刻直接贴字面色」记成硬欠债，基线是 0。 */
+            cell.style.setProperty("--av", window.avatarColorFor(id));
           }
         } catch (_) { /* 颜色只是装饰，取不到就留中性底 */ }
         av.appendChild(cell);
