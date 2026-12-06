@@ -777,6 +777,41 @@ function startStub() {
         : bad("P8 转录漏调试串", JSON.stringify(dirty));
 
       /* ---------- P9: 面板上的「暂停 / 继续」真能按（GP-158） ---------- */
+      /* 点一个按钮，并**说清楚点不动的原因**。
+       * 缘起（本轮实跑）：P9「暂停」和 P10「删除」用的是 `win.click(sel).catch(()=>{})`
+       * —— 点失败被静默吞掉，判据只看到「按钮没反应」，分不清是
+       * ① 按钮不在（列表没渲染）、② 尺寸 0×0（表单展开把它藏了）、
+       * ③ 命中点上是别的东西（被浮层挡住）、④ 点了但处理函数没接。
+       * ⇒ 先量一次命中点，把最上层元素记下来（那就是遮住它的东西）；
+       * 点不动时再补一次 DOM click，让后面的判据能继续跑。
+       * 遮挡本身也是产品问题 ⇒ 不吞掉，作为 note 打进判据输出。 */
+      const tap = async (sel) => {
+        const probe = await win.evaluate((s) => {
+          const b = document.querySelector(s);
+          if (!b) return { found: false };
+          const r = b.getBoundingClientRect();
+          if (!(r.width > 0 && r.height > 0)) return { found: true, hidden: true };
+          const x = Math.round(r.left + r.width / 2);
+          const y = Math.round(r.top + r.height / 2);
+          const top = document.elementFromPoint(x, y);
+          const self = !top ? null : (top === b || b.contains(top) || top.contains(b));
+          const who = top ? (top.id ? "#" + top.id : String(top.className || top.tagName)) : "";
+          return { found: true, self, who: String(who).slice(0, 60) };
+        }, sel).catch((e) => ({ found: false, err: String((e && e.message) || e).slice(0, 80) }));
+        if (!probe.found) return "missing" + (probe.err ? ":" + probe.err : "");
+        if (probe.hidden) return "hidden_0x0";
+        let note = probe.self === false ? "covered_by:" + probe.who : "ok";
+        try {
+          await win.click(sel, { timeout: 5000 });
+        } catch (e) {
+          const msg = String((e && e.message) || e).split("\n")[0].slice(0, 90);
+          note = "click_failed(" + msg + ")";
+        }
+        if (note !== "ok") {
+          await win.evaluate((s) => { const b = document.querySelector(s); if (b) b.click(); }, sel).catch(() => {});
+        }
+        return note;
+      };
       const toggleSel = "#ri-routine-list .ri-item .ri-toggle";
       const rowNow = () => {
         const rj = readJson(ROUTINES, []);
@@ -786,16 +821,36 @@ function startStub() {
       const snapP9 = rowNow();
       const cronBefore = snapP9 ? String(snapP9.cron) : "";
       await win.waitForSelector(toggleSel, { timeout: 15000 }).catch(() => {});
+      /* 面板自己跑到别的段去了（实测：P9 的按钮量出来 0×0，但 innerText 还读得到
+         「暂停」——元素在、它所在的段被 hidden 了）。
+         ⇒ 先如实记下「谁把它切走了」，再像用户那样把「群资料 → 定时任务」重新点开。
+         不记就永远看不出是门点晚了，还是面板自己乱跳。 */
+      const railState9 = await win.evaluate(() => {
+        const p = document.getElementById("ri-panel-routines");
+        const r = document.getElementById("room-rail");
+        return {
+          tab: (typeof roomRailTab === "function" ? roomRailTab() : "?"),
+          panelHidden: p ? !!p.hidden : null,
+          railW: r ? Math.round(r.getBoundingClientRect().width) : null,
+        };
+      });
+      if (railState9.tab !== "routines" || railState9.panelHidden || !railState9.railW) {
+        console.log("  · P9 诊断 面板不在「定时任务」段：" + JSON.stringify(railState9));
+      }
+      await win.evaluate(() => { if (typeof openRoomRail === "function") return openRoomRail(); }).catch(() => {});
+      await win.evaluate(() => { if (typeof setRoomRailTab === "function") setRoomRailTab("routines"); }).catch(() => {});
+      await win.waitForTimeout(250);
       const labelBefore = await win.evaluate(
         (sel) => { const b = document.querySelector(sel); return b ? String(b.innerText || "").trim() : ""; },
         toggleSel,
       );
-      await win.click(toggleSel).catch(() => {});
+      const tapPause1 = await tap(toggleSel);
       let paused = null;
       for (let i = 0; i < 40 && !(paused && paused.enabled === false); i += 1) {
         paused = rowNow();
         await new Promise((r) => setTimeout(r, 250));
       }
+      if (tapPause1 !== "ok") console.log("  · P9 诊断 暂停按钮：" + tapPause1);
       const panelP9 = await win.evaluate(() => ({
         text: (document.getElementById("ri-routine-list") || {}).innerText || "",
         label: (() => { const b = document.querySelector("#ri-routine-list .ri-item .ri-toggle"); return b ? String(b.innerText || "").trim() : ""; })(),
@@ -803,9 +858,10 @@ function startStub() {
       }));
       paused && paused.enabled === false && /已暂停/.test(panelP9.text) && paused.cron === cronBefore
         ? ok("P9 按「" + labelBefore + "」真的停了：store enabled=false、面板显示「已暂停」、cron 仍是 " + paused.cron)
-        : bad("P9 面板的暂停按钮没有真的管住这条任务", JSON.stringify({ labelBefore, row: paused && { e: paused.enabled, cron: paused.cron }, panel: panelP9 }).slice(0, 500));
+        : bad("P9 面板的暂停按钮没有真的管住这条任务", JSON.stringify({ labelBefore, tap: tapPause1, row: paused && { e: paused.enabled, cron: paused.cron }, panel: panelP9 }).slice(0, 500));
       const labelPaused = panelP9.label;
-      await win.click(toggleSel).catch(() => {});
+      const tapPause2 = await tap(toggleSel);
+      if (tapPause2 !== "ok") console.log("  · P9 诊断 继续按钮：" + tapPause2);
       let resumed = null;
       for (let i = 0; i < 40 && !(resumed && resumed.enabled === true); i += 1) {
         resumed = rowNow();
@@ -834,10 +890,15 @@ function startStub() {
         };
       }, removeSel).catch(() => ({ label: "", armed: false, items: -1, list: "", status: "" }));
       await win.waitForSelector(removeSel, { timeout: 15000 }).catch(() => {});
+      /* 同 P9：点之前先把「群资料 → 定时任务」这一段落回前台（面板可能被别的流程切走）。 */
+      await win.evaluate(() => { if (typeof openRoomRail === "function") return openRoomRail(); }).catch(() => {});
+      await win.evaluate(() => { if (typeof setRoomRailTab === "function") setRoomRailTab("routines"); }).catch(() => {});
+      await win.waitForTimeout(250);
       const artsBeforeR = new Set(removeArts());
       const draftsBeforeR = draftsNow();
       const st0 = await btnState();
-      await win.click(removeSel).catch(() => {});
+      const tapArm = await tap(removeSel);
+      if (tapArm !== "ok") console.log("  · P10 诊断 删除按钮（第一下）：" + tapArm);
       await new Promise((r) => setTimeout(r, 800));
       const st1 = await btnState();
       const rowAfter1 = rowNow();
@@ -845,7 +906,7 @@ function startStub() {
       st1.armed && rowAfter1 !== null && /确认|確認|Confirm/i.test(st1.label) &&
         !/确认|確認|Confirm/.test(st0.label) && stillRowText.includes(MAIL_TO)
         ? ok("P10 第一下只是武装：按钮「" + st0.label + "」→「" + st1.label + "」，store 里这条还在（单点不删）")
-        : bad("P10 单点即删，或武装态没有在界面上显示", JSON.stringify({ st0, st1, row: rowAfter1 && { e: rowAfter1.enabled, c: rowAfter1.cron } }).slice(0, 400));
+        : bad("P10 单点即删，或武装态没有在界面上显示", JSON.stringify({ st0, st1, tap: tapArm, row: rowAfter1 && { e: rowAfter1.enabled, c: rowAfter1.cron } }).slice(0, 400));
       /* 武装窗口到期必须自己退回「删除」：不然下次顺手一点就是一条日更没了 */
       await new Promise((r) => setTimeout(r, 4600));
       const st2 = await btnState();
@@ -937,10 +998,19 @@ function startStub() {
           queueBefore.text.includes(MAIL_TO)
           ? ok("P11 任务还在的时候，队列行不带「来源任务已删除」——这个标记不会因为别的理由乱贴")
           : bad("P11 未删除就出现孤立标记，或本轮没挂出待批准", JSON.stringify({ row11: row11 && row11.id, queueBefore: queueBefore.text.slice(0, 160) }).slice(0, 400));
-        /* 面板两下删掉这条任务 */
-        await win.click(removeSel).catch(() => {});
-        await new Promise((r) => setTimeout(r, 400));
-        await win.click(removeSel).catch(() => {});
+        /* 面板两下删掉这条任务。
+           点之前先把「群资料 → 定时任务」段拉回前台：P10 之后面板可能已经被
+           别的刷新切走，按钮量出来是 0×0 ⇒ 两下全落空 ⇒ 这条任务没删掉，
+           下面「孤立批准」的证据根本不会出现（实测就是这么红的）。 */
+        await win.evaluate(() => { if (typeof openRoomRail === "function") return openRoomRail(); }).catch(() => {});
+        await win.evaluate(() => { if (typeof setRoomRailTab === "function") setRoomRailTab("routines"); }).catch(() => {});
+        await win.waitForTimeout(300);
+        const tapDel11a = await tap(removeSel);
+        await new Promise((r) => setTimeout(r, 500));
+        const tapDel11b = await tap(removeSel);
+        if (tapDel11a !== "ok" || tapDel11b !== "ok") {
+          console.log("  · P11 诊断 删除按钮：" + tapDel11a + " / " + tapDel11b);
+        }
         let gone11 = null;
         for (let i = 0; i < 40 && gone11 === null; i += 1) {
           const rr = routineRows().find((r) => r && String(r.id) === id11);
@@ -1020,7 +1090,11 @@ function startStub() {
         panel12.items >= 1 && /22:00/.test(panel12.text)
           ? ok("P12 群资料面板列得出这条，下次触发显示 22:00 —— 不是只落了盘而已")
           : bad("P12 面板仍然看不见群里说出来的任务", JSON.stringify(panel12).slice(0, 300));
-        await win.click("#ri-routine-list .ri-item .ri-toggle").catch(() => {});
+        await win.evaluate(() => { if (typeof openRoomRail === "function") return openRoomRail(); }).catch(() => {});
+        await win.evaluate(() => { if (typeof setRoomRailTab === "function") setRoomRailTab("routines"); }).catch(() => {});
+        await win.waitForTimeout(300);
+        const tapPause12 = await tap("#ri-routine-list .ri-item .ri-toggle");
+        if (tapPause12 !== "ok") console.log("  · P12 诊断 暂停按钮：" + tapPause12);
         let paused12 = null;
         for (let i = 0; i < 40 && !(paused12 && paused12.enabled === false); i += 1) {
           paused12 = routineRows().find((r) => r && String(r.id) === String(chatRow.id)) || null;
@@ -1047,6 +1121,16 @@ function startStub() {
       } else {
         /* 点的是**按钮**，不是卡片：处理函数挂在按钮上（btn.addEventListener），
            点卡片等于没点 —— 这个坑我自己踩过一次。 */
+        /* 只认「这一下点出来的群」。
+           用户机器上的 data/ 里很可能**已经有同名团队**（本机实测：2026-12-05
+           就建过一支「自媒体内容团队」，5 个角色、17 行转录）。按名字找群会
+           直接命中昨天那个 ⇒ 下面每条判据读的都是昨天的转录：产物时间戳是昨天、
+           provider 一次请求都没录到、验收结论也是上一轮的 ⇒ 8 条红/绿全是假的。
+           ⇒ 点之前记下群面，之后只认**新增的 id**；一支都没多就把 toast 抄出来
+           （那才是「为什么没建起来」的人话）。 */
+        const roomsBefore13 = new Set(
+          (readJson(ROOMS, { rooms: [] }).rooms || []).map((r) => r && r.id).filter(Boolean));
+        const botsBefore13 = (((readJson(BOTS, {}) || {}).bots) || []).length;
         await win.click('#mk-grid .ca-card[data-template-id="media-content-team"] button').catch(() => {});
         /* 等群建出来 + 第一件事真跑起来。
            模板团队是**五棒流水线** ⇒ 要等 final_report（五棒都跑完）才能验
@@ -1080,7 +1164,8 @@ function startStub() {
         for (let i = 0; i < P13_WAIT; i += 1) {
           const rooms = readJson(ROOMS, { rooms: [] });
           const list = Array.isArray(rooms.rooms) ? rooms.rooms : [];
-          room13 = list.find((r) => r && String(r.title || "").indexOf("自媒体内容团队") >= 0) || null;
+          room13 = list.find((r) => r && !roomsBefore13.has(r.id) &&
+            String(r.title || "").indexOf("自媒体内容团队") >= 0) || null;
           if (room13) {
             tx13 = Array.isArray(room13.transcript) ? room13.transcript : [];
             const acted = tx13.some((e) => e && (e.kind === "bot_reply" || e.kind === "bot_reply_error" || e.kind === "final_report"));
@@ -1096,7 +1181,18 @@ function startStub() {
         room13
           ? ok("P13 「一键成队」把团队建起来了（群名=" + String(room13.title || "") + "，成员 " +
               (Array.isArray(room13.members) ? room13.members.length : 0) + " 个）")
-          : bad("P13 「一键成队」之后连群都没建起来", JSON.stringify(readJson(ROOMS, {}).rooms || []).slice(0, 200));
+          : bad("P13 「一键成队」之后连群都没建起来",
+                JSON.stringify({
+                  toast: await win.evaluate(() => {
+                    const t = document.getElementById("cmd-toast");
+                    return t ? String(t.innerText || "").trim().slice(0, 200) : "";
+                  }).catch(() => ""),
+                  rooms_before: roomsBefore13.size,
+                  new_rooms: (readJson(ROOMS, { rooms: [] }).rooms || []).length - roomsBefore13.size,
+                  bots_before: botsBefore13,
+                  bots_now: (((readJson(BOTS, {}) || {}).bots) || []).length,
+                  room_sig: roomWatch.slice(0, 8),
+                }).slice(0, 600));
         /* 「跑起来了」= 成员**真的答了**（bot_reply），不是 bot_reply_error。
            上一版把 error 行也算「跑起来了」—— 那是我自己写松了：
            回合失败（模型没配上/超时/被拒）也会留下 error 行 ⇒ 断言会假绿。
