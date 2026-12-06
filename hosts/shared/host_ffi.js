@@ -6482,6 +6482,13 @@ function createHostFfi(repoRoot, opts = {}) {
    * 返回顺序就是 providers.json 的顺序，稳定可预测。
    */
   function llmFallbackConfigs(primary) {
+    /* BITBOT_LLM_FALLBACK=0 ⇒ 关掉跨家 fallback（2026-12-06）。
+     * 为什么需要这个开关：第二层 fallback 会拿**别家自己的 key** 去重试，
+     * 而 .env.local 里通常躺着用户几家厂商的真 key ⇒ 一旦主 provider 返 500，
+     * 请求就静默换到另一家真实端点，报回来的 401 还会盖掉原始失败原因
+     * （实测：stub 返 500 之后变成「Incorrect API key provided」，
+     * 磁盘上可审计的原因丢了）。门禁必须关掉它，用户的机器上也可能想关。 */
+    if (String(process.env.BITBOT_LLM_FALLBACK || "").trim() === "0") return [];
     const catalog = loadLlmProviders();
     const current = String((primary && primary.provider_id) || "").toLowerCase();
     const out = [];

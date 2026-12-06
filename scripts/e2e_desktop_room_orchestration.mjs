@@ -37,7 +37,7 @@ import { createHash } from "node:crypto";
 import { execSync, spawn } from "child_process";
 
 import { resolveElectronBinary } from "./electron_bin.mjs";
-import { electronLaunchEnv, electronUserDataDir, hasDisplay } from "./electron_env.mjs";
+import { electronLaunchEnv, electronUserDataDir, hasDisplay, gateIsolatedDataRoot } from "./electron_env.mjs";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(__dirname, "..");
 
@@ -80,8 +80,23 @@ const killOnlyMine = (absPath) => {
   try { execSync("pkill -9 -f " + JSON.stringify(pattern), { stdio: "ignore" }); } catch { /* 没有就没事 */ }
 };
 const ELECTRON = resolveElectronBinary(DESKTOP);
-const ROOMS = path.join(REPO, "data/desktop/rooms.json");
-const SESSIONS = path.join(REPO, "data/desktop/sessions.json");
+/* 隔离数据根（2026-12-06）。
+ * 以前这扇门直接跑在仓库真实 data/ 上，靠「跑前快照、finally 还原」兜底 ——
+ * 实测两个后果：
+ *   ① 它写 Real data（bots.json / rooms.json / agent-context 的 ctx 都是真用户数据），
+ *      正是 L3「真 data/ 被门禁改写了」那条红的来源；
+ *   ② 残留跨轮累积：本轮开头读到 user=16 / reply=14 / report=12，全是前几次跑剩下的，
+ *      于是 read-failure / 重建 / S14 几节被旧数据打歪，红的原因跟被测行为无关。
+ *   ③ 真 data/llm/active.json 里用户选的是 agnes ⇒ provider 落点跟着漂，
+ *      请求绕过 stub 打真厂商（「Incorrect API key provided」）。
+ * ⇒ 改成 gateIsolatedDataRoot：app 与门禁读写同一份临时根，真 data/ 一字节不碰。 */
+const GATE = gateIsolatedDataRoot(REPO, "room-orchestration", {
+  "settings.json": fs.existsSync(path.join(REPO, "data/desktop/settings.json"))
+    ? fs.readFileSync(path.join(REPO, "data/desktop/settings.json"))
+    : null,
+});
+const ROOMS = path.join(GATE.dataRoot, "desktop/rooms.json");
+const SESSIONS = path.join(GATE.dataRoot, "desktop/sessions.json");
 /* 证据目录(2026-11-21 改)：**默认写 artifacts/**,不再写 reference/。
  * 理由:reference/ 是**期望基线**目录 —— 它只能由人改。
  * 这个门禁以前默认往 reference/ 里覆盖截图 ⇒ 每跑一次,期望基线就被当前实现盖掉
@@ -145,6 +160,28 @@ const { _electron } = require("playwright-core");
 
 const STUB_PORT = Number(process.env.GP145_STUB_PORT || 8801);
 const STUB_RECORD = path.join(os.tmpdir(), "gp145-stub-" + process.pid + ".jsonl");
+
+/* 判据读「provider 真收到了什么」，不读回显（2026-12-06）。
+ * 回显是 stub 把请求栈截断吐回来的文本，产品侧还会再截一刀（实测停在
+ * 「名字：GP145A…」）⇒ 拿回显断言人设，结果取决于两处截断长度，不是取决于
+ * 「Host 有没有把人设放进请求」。要钉后者，就直接读 stub 的请求记录。 */
+function stubRequests() {
+  try {
+    if (!fs.existsSync(STUB_RECORD)) return [];
+    return fs.readFileSync(STUB_RECORD, "utf8")
+      .split("\n")
+      .filter(Boolean)
+      .map((l) => { try { return JSON.parse(l); } catch { return null; } })
+      .filter(Boolean);
+  } catch (_) {
+    return [];
+  }
+}
+const systemTextOf = (rec) =>
+  (rec && Array.isArray(rec.messages) ? rec.messages : [])
+    .filter((m) => m && m.role === "system")
+    .map((m) => String(m.content || ""))
+    .join("\n");
 const A = { name: "GP145Alpha", job: "GP145JOBALPHA 市场调研", desc: "GP145DESCA 只收集证据" };
 const B = { name: "GP145Fail", job: "GP145JOBFAIL 长文写作", desc: "GP145DESCB 草稿需审批" };
 const C = { name: "GP145Gamma", job: "GP145JOBGAMMA 数据核对", desc: "GP145DESCC 只做核对" };
@@ -235,7 +272,7 @@ const DOM_COUNTS = () => ({
   // 前缀清掉自己的夹具，保证每次都是真·新建、标题查找不会命中上一轮的群；快照在
   // 清理之后取，所以 finally 恢复出来的也是干净状态。
   const sweepFixtures = () => {
-    const botsPath = path.join(REPO, "data/desktop/bots.json");
+    const botsPath = path.join(GATE.dataRoot, "desktop/bots.json");
     let swept = { bots: 0, rooms: 0 };
     try {
       const bs = JSON.parse(fs.readFileSync(botsPath, "utf8"));
@@ -256,8 +293,8 @@ const DOM_COUNTS = () => ({
   if (swept.bots || swept.rooms) console.log("  · 清掉上一轮遗留夹具：" + JSON.stringify(swept));
   const roomsBefore = fs.existsSync(ROOMS) ? fs.readFileSync(ROOMS) : null;
   const sessionsBefore = fs.existsSync(SESSIONS) ? fs.readFileSync(SESSIONS) : null;
-  const botsBefore = fs.existsSync(path.join(REPO, "data/desktop/bots.json"))
-    ? fs.readFileSync(path.join(REPO, "data/desktop/bots.json")) : null;
+  const botsBefore = fs.existsSync(path.join(GATE.dataRoot, "desktop/bots.json"))
+    ? fs.readFileSync(path.join(GATE.dataRoot, "desktop/bots.json")) : null;
   let stub = null, app = null;
   const evidence = { started_at: new Date().toISOString(), env: { stub_port: STUB_PORT, moon: "real kernel + local stub provider" } };
   try {
@@ -278,9 +315,23 @@ const DOM_COUNTS = () => ({
         DISPLAY: process.env.DISPLAY || "",
         PATH: (process.env.HOME || "") + "/.moon/bin:" + (process.env.PATH || ""),
         MOON_BIN: process.env.MOON_BIN || path.join(os.homedir(), ".moon/bin/moon"),
-        BITBOT_REPO_ROOT: REPO,
+        BITBOT_REPO_ROOT: GATE.root,
+        BITBOT_DATA_ROOT: GATE.dataRoot,
         BITBOT_NO_SECRET_SYNC: "1",
         BITBOT_DESKTOP_AUTOSTART: "0",
+        /* 必须先把 provider 钉死（2026-12-06 实测）：
+         * 只给 BASE_URL/KEY/MODEL 不给 PROVIDER 时，resolveLlmConfig 的 wantId
+         * 会落到 data/llm/active.json 里用户上次选中的那个 provider；而
+         * scopedEnv() 对「自己声明了 env_base 的 provider」（例如切到 agnes 之后
+         * 写的 BITBOT_LLM_AGNES_BASE_URL）在变量为空时**不回退**全局 BITBOT_LLM_*，
+         * 于是 stub 的地址被整条绕过 ⇒ 请求打到真实厂商端点，拿用户的 key 换来
+         * 「Incorrect API key provided」⇒ persona / durable reason / 交付正文一簇全红，
+         * 看着像产品缺陷，其实是门禁没钉住 provider。deepseek 的 env_* 就是全局那组，
+         * 钉它等于让 BITBOT_LLM_* 生效（同 e2e_desktop_user_journeys 的解法）。 */
+        BITBOT_LLM_PROVIDER: "deepseek",
+        /* 关掉跨家 fallback：.env.local 里有用户别的厂商 key，主 provider 返 500 时
+         * 会静默换到真端点，把「stub provider failure」换成厂商 401。 */
+        BITBOT_LLM_FALLBACK: "0",
         BITBOT_LLM_BASE_URL: "http://127.0.0.1:" + STUB_PORT + "/v1",
         BITBOT_LLM_API_KEY: "e2e-stub-key",
         BITBOT_LLM_MODEL: "e2e-stub",
@@ -386,12 +437,15 @@ const DOM_COUNTS = () => ({
       rep1.total === 2 && rep1.returned === 1 && rep1.partial === true
         ? ok("真链 partial：total=2 / returned=1 / partial=true（B 的 provider 真返 500）")
         : bad("partial aggregation", JSON.stringify({ total: rep1.total, returned: rep1.returned, partial: rep1.partial, secs: secs.map((s) => ({ n: s.name, ok: s.ok })) }));
-      sA && sA.ok === true && String(sA.summary).includes("简介：" + A.desc) && String(sA.summary).includes("职责：" + A.job)
-        ? ok("A 的回执里带 A 自己的名字/职责/简介 → Host 人设真进 provider 载荷")
-        : bad("A persona in reply", JSON.stringify(sA ?? null).slice(0, 300));
-      sA && !String(sA.summary).includes(B.desc) && !String(sA.summary).includes(C.desc)
-        ? ok("A 的回执不含 B/C 的人设串 → 每回合只带自己的上下文")
-        : bad("cross persona leak", String(sA && sA.summary).slice(0, 300));
+      const reqs = stubRequests();
+      const recA = reqs.find((r) => systemTextOf(r).includes("名字：" + A.name));
+      const sysA = recA ? systemTextOf(recA) : "";
+      sysA.includes("职责：" + A.job) && sysA.includes("简介：" + A.desc)
+        ? ok("A 的 provider 载荷里 system 带 名字/职责/简介 → Host 人设真进请求（读 stub 记录，不看回显）")
+        : bad("A persona in payload", JSON.stringify({ found: Boolean(recA), head: sysA.slice(0, 240) }));
+      sysA && !sysA.includes(B.desc) && !sysA.includes(C.desc)
+        ? ok("A 的请求里没有 B/C 的人设串 → 每回合只带自己的上下文")
+        : bad("cross persona leak", sysA.slice(0, 300));
       sB && sB.ok === false && String(sB.summary).trim() && !String(sB.summary).includes(B.desc)
         ? ok("B 如实失败：section.ok=false 且带失败原因，没有被编造成正文回执")
         : bad("B honest failure", JSON.stringify(sB ?? null).slice(0, 300));
@@ -454,10 +508,19 @@ const DOM_COUNTS = () => ({
     got2 && rep2.total === 2 && rep2.returned === 2 && rep2.partial === false
       ? ok("多轮隔离：@A @C → 2/2 收齐、partial=false")
       : bad("two-responder run", JSON.stringify(rep2 ?? { total: rep2.total, returned: rep2.returned, partial: rep2.partial }));
-    s2A && String(s2A.summary).includes("简介：" + A.desc) && !String(s2A.summary).includes("简介：" + C.desc) &&
-      s2C && String(s2C.summary).includes("简介：" + C.desc) && !String(s2C.summary).includes("简介：" + A.desc)
-      ? ok("同群两个 responder 各自只带自己的人设 → 上下文严格隔离")
-      : bad("persona isolation", JSON.stringify({ a: String(s2A && s2A.summary).slice(0, 160), c: String(s2C && s2C.summary).slice(0, 160) }));
+    /* 上下文隔离要钉在**请求载荷**上：回显会被产品侧截断（实测停在
+     * 「名字：GP145A…」），拿回显断言等于拿截断长度判对错。读 stub 记录，
+     * 找 A、C 各自那一回合的 system，逐条看「只带自己、不带对方」。 */
+    const reqs2 = stubRequests();
+    const sysOfBot = (name) => {
+      const hit = reqs2.filter((r) => systemTextOf(r).includes("名字：" + name)).pop();
+      return hit ? systemTextOf(hit) : "";
+    };
+    const sys2A = sysOfBot(A.name), sys2C = sysOfBot(C.name);
+    sys2A.includes("简介：" + A.desc) && !sys2A.includes("简介：" + C.desc) &&
+      sys2C.includes("简介：" + C.desc) && !sys2C.includes("简介：" + A.desc)
+      ? ok("同群两个 responder 各自的请求只带自己的人设 → 上下文严格隔离（读载荷）")
+      : bad("persona isolation", JSON.stringify({ a: sys2A.slice(0, 160), c: sys2C.slice(0, 160) }));
     const s3Reqs = fs.readFileSync(STUB_RECORD, "utf8").trim().split("\n").filter(Boolean).map((line) => {
       try { return JSON.parse(line); } catch { return null; }
     }).filter(Boolean);
@@ -675,7 +738,13 @@ const DOM_COUNTS = () => ({
         const el = document.querySelector("#log .msg.room-error .body");
         return el ? (el.innerText || "") : "";
       });
-      const durableReason = String((all.find((e) => e && e.kind === "bot_reply_error") || {}).error || "");
+      /* 取**那一棒指定失败者**的错误行：房间里可能还有别的失败行（例如另一节
+       * 特意打真 provider 探针），拿「第一条错误」断言本节的契约会张冠李戴。 */
+      const failId = (seeded && seeded.bb && seeded.bb.id) || "";
+      const failRow = all.find(
+        (e) => e && e.kind === "bot_reply_error" && (!failId || e.bot_id === failId),
+      ) || {};
+      const durableReason = String(failRow.error || "");
       /模型或服务返回失败/.test(cardText) && !/stub provider failure/.test(cardText)
         ? ok("失败卡用本地化文案，不把上游原文摊在产品面")
         : bad("localized failure copy", JSON.stringify(cardText).slice(0, 300));
@@ -1076,12 +1145,12 @@ const DOM_COUNTS = () => ({
       const rid = evidence && evidence.room_id ? String(evidence.room_id) : "";
       if (rid) {
         const key = rid.replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80) || "room";
-        fs.rmSync(path.join(REPO, "data/desktop/room-deliverables", key), { recursive: true, force: true });
+        fs.rmSync(path.join(GATE.dataRoot, "desktop/room-deliverables", key), { recursive: true, force: true });
       }
     } catch { /* ignore */ }
     if (roomsBefore) fs.writeFileSync(ROOMS, roomsBefore); else fs.rmSync(ROOMS, { force: true });
     if (sessionsBefore) fs.writeFileSync(SESSIONS, sessionsBefore); else if (fs.existsSync(SESSIONS)) fs.rmSync(SESSIONS, { force: true });
-    if (botsBefore) fs.writeFileSync(path.join(REPO, "data/desktop/bots.json"), botsBefore);
+    if (botsBefore) fs.writeFileSync(path.join(GATE.dataRoot, "desktop/bots.json"), botsBefore);
   }
   /* 期望基线保护:门禁跑完,reference/ 必须**逐字节未变**。 */
   (() => {

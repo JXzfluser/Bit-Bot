@@ -417,6 +417,26 @@ else bad("CC-13 渲染器里 0 处中文 label:/hint: 字面量（字典是唯�
  * ───────────────────────────────────────────────────────────────────────── */
 const LANG_KEYS = ["zh_cn", "zh_tw", "en"];
 
+/* 判据要读的是「表里几条、每条有哪些语言槽」，注释不是数据。
+ * 2026-12-06 实测：TPL_COPY 的 body 里加了一段 /* … *\/ 说明之后，
+ * findLangMaps 在第一个条目上就匹配失败（整表被当成不存在）⇒ CC-14 翻红
+ * 「找不到按语言分槽的视图映射」，可结构本身是好的。判据不许被注释打崩，
+ * 所以先跳空白与注释再匹配 key，而不是拿正则硬撞。 */
+function skipTrivia(src, i) {
+  for (;;) {
+    const c = src[i];
+    if (c === " " || c === "\t" || c === "\n" || c === "\r" || c === ",") { i++; continue; }
+    if (c === "/" && src[i + 1] === "/") { while (i < src.length && src[i] !== "\n") i++; continue; }
+    if (c === "/" && src[i + 1] === "*") {
+      i += 2;
+      while (i < src.length && !(src[i] === "*" && src[i + 1] === "/")) i++;
+      i += 2;
+      continue;
+    }
+    return i;
+  }
+}
+
 /** 从 src 的 openBrace 处开始做括号配对，返回闭合括号下标（找不到返 -1）。 */
 function matchBraces(src, openBrace) {
   let depth = 0, q = null, esc = false;
@@ -450,7 +470,9 @@ function findLangMaps(src) {
     const entries = [];
     let i = open + 1;
     while (i < close) {
-      const km = /^[\s,]*("(?:[^"\\]|\\.)*"|[A-Za-z_$][\w$]*)\s*:\s*/.exec(src.slice(i, close));
+      i = skipTrivia(src, i);
+      if (i >= close) break;
+      const km = /^("(?:[^"\\]|\\.)*"|[A-Za-z_$][\w$]*)\s*:\s*/.exec(src.slice(i, close));
       if (!km) break;
       const id = km[1].replace(/^"|"$/g, "");
       const vStart = i + km[0].length;

@@ -1620,6 +1620,26 @@ const LIVE_APP_FILES = [
   "data/routines/webhooks/cn-inbound/tunnel.log",
 ];
 
+/* 只排除「产品自己在追写的事件流」，不排除用户数据。
+ * 2026-12-06 实测：桌面 app 开着的时候跑这条门，SD-01 三跑两红，红的全是
+ *   data/delivery/send-to-user.jsonl、data/journal/host-delivery.jsonl、
+ *   data/routines/{bot-dispatch,desktop-sweep,fires}.jsonl
+ * —— 都是宿主 append-only 账本（投递回执 / 调度心跳），跟「用户数据被门禁动了」
+ * 是两件事。把它们按目录前缀排除，同时**保留**真正的用户态（bots.json /
+ * rooms.json / sessions.json / agent-context/ / connectors/）逐字节比对，
+ * 否则这条门就变成了「取决于跑门禁时桌面开没开」，等于没有判据。 */
+const LIVE_APP_PREFIXES = [
+  "data/journal/",
+  "data/delivery/",
+  "data/routines/",
+  "data/events/",
+];
+
+function isLiveAppPath(rel) {
+  if (LIVE_APP_FILES.includes(rel)) return true;
+  return LIVE_APP_PREFIXES.some((p) => rel.startsWith(p));
+}
+
 function userDataFingerprint() {
   const base = path.resolve(__dirname, "..", "data");
   const repoRoot = path.resolve(__dirname, "..");
@@ -1631,7 +1651,7 @@ function userDataFingerprint() {
     for (const e of ents.sort((a, b) => (a.name < b.name ? -1 : 1))) {
       const p = path.join(d, e.name);
       if (e.isDirectory()) walk(p, depth + 1);
-      else if (e.isFile() && !LIVE_APP_FILES.includes(path.relative(repoRoot, p).split(path.sep).join("/"))) {
+      else if (e.isFile() && !isLiveAppPath(path.relative(repoRoot, p).split(path.sep).join("/"))) {
         try {
           const st = fs.statSync(p);
           /* 比**内容**，不比 mtime：真桌面 app 同时开着时，它会按 TTL 重写
