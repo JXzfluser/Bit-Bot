@@ -27488,6 +27488,11 @@
     // （原 ≤768 自适应会与用户手动作反复对拉，已移除）。隐藏态下 #agents display:none，
     // 左边缘浮一个细长重开条（#sidebar-reopen-tab）把侧栏再展开，避免「收起后找不到入口」。
     let sidebarHidden = false;
+    /* 用户在本次会话里自己动过侧栏没有。settings.get() 是异步的，回来得比首次
+       绘制晚 —— 老代码在 boot 里无条件回放 st.sidebar_collapsed，会把用户刚
+       点开的侧栏重新收回去（实测：点重开条 → 展开 268px → 半秒后又被收回 0，
+       「+ 新对话」随之消失，看起来就是按钮点不动）。用户的手动作优先。 */
+    let sidebarUserTouched = false;
     function setSidebarHidden(hidden, opts) {
       sidebarHidden = hidden;
       document.body.dataset.sidebar = hidden ? "collapsed" : "expanded";
@@ -27513,6 +27518,7 @@
         }
       }
       if (!opts || opts.persist !== false) {
+        sidebarUserTouched = true;
         window.bitbot.settings.set({ sidebar_collapsed: hidden }).catch(() => {});
       }
       return hidden;
@@ -28203,7 +28209,7 @@
           applyDevMode(!!(st.dev_mode || (stRes && stRes.devmode_launch)));
           // 侧栏收起改为手动：不再按窗口宽度强制收起。之前显式收起过的用户以
           // 更轻的图标 rail 态恢复；其余默认展开。boot 不落盘（persist:false）。
-          setSidebarHidden(st.sidebar_collapsed === true, { persist: false });
+          if (!sidebarUserTouched) setSidebarHidden(st.sidebar_collapsed === true, { persist: false });
           wavegApplyAppearanceClass(st.appearance || "system");
           wavegLangApply(st.language || "zh-CN");
           // P2-7：未读回填放在 refreshSessions() 之后，行已经在 DOM 里，

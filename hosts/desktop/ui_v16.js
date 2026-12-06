@@ -318,8 +318,16 @@ const tt = (key, zh) => {
     ev.stopPropagation();
     const activeRow = document.querySelector('#session-list .agent-item.active');
     if (!activeRow) {
-      /* 没有上下文菜单可开时，不再弹第二套「更多」；统一落到「我」的菜单。 */
+      /* 没有上下文菜单可开时，不再弹第二套「更多」；统一落到「我」的菜单。
+         v16 里账户胶囊整条被藏了（account-bar display:none）⇒ 点它只会打开一个
+         0×0 的弹层，用户看到的就是「按了没反应」。改成落到那颗真正可见的齿轮
+         （设置面板是「我」的配置入口），老壳没有齿轮时仍走账户弹层。 */
       const acct = $("account-avatar-btn");
+      const bar = $("account-bar");
+      const barUsable = acct && bar && bar.getClientRects().length > 0;
+      if (barUsable) { acct.click(); return; }
+      const gear = $("v16-rail-settings");
+      if (gear) { gear.click(); return; }
       if (acct) acct.click();
       return;
     }

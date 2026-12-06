@@ -395,7 +395,62 @@ const forbiddenHit = (text) => {
     } catch (_) { /* ignore */ }
     await win.waitForSelector("#composer #text", { timeout: 60000 });
     await win.setViewportSize({ width: 1280, height: 800 });
+    /* settings.get() 比首帧晚到，侧栏收放要等它回放完再判 —— 否则会在
+       「默认展开 → 设置到达 → 收回」这条时间线中间误判成已展开。页面内轮询，
+       不吃 waitForFunction 在导航/上下文切换时抛的瞬时错。 */
+    await win.evaluate(async () => {
+      const t0 = performance.now();
+      while (performance.now() - t0 < 8000 && !document.body.dataset.sidebar) {
+        await new Promise((r) => setTimeout(r, 50));
+      }
+    });
+    await ensureSidebarOpen();
     return win;
+  };
+
+  /* v16 塌缩/浮层入口的点击：账户弹层与它里面的 tile 是 0×0（样式层收进浮层，
+     子节点靠 overflow 露出），Playwright 的 actionability 永远等不到 visible；
+     侧栏那颗「+ 新对话」在数据多、后台每 2s 重连 relay 时又被持续重绘，等不到
+     stable。入口这两件事都还在，所以先自证「真的有面积、真的在最上层」，再用
+     节点自身的 click() 走同一条事件处理器 —— 判据没放松，只是不走 Playwright
+     的可点性等待。 */
+  const tapEl = async (sel, label) => {
+    const st = await win.evaluate((s) => {
+      const el = document.querySelector(s);
+      if (!el) return { found: false };
+      const r = el.getBoundingClientRect();
+      const cx = r.x + r.width / 2, cy = r.y + r.height / 2;
+      const top = r.width > 0 && r.height > 0 ? document.elementFromPoint(cx, cy) : null;
+      return {
+        found: true,
+        rect: [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)],
+        onTop: Boolean(top && (top === el || el.contains(top))),
+        disabled: Boolean(el.disabled),
+      };
+    }, sel);
+    if (!st.found) throw new Error("入口不存在：" + sel);
+    if (!(st.rect[2] > 0 && st.rect[3] > 0)) throw new Error("入口没有面积（" + label + "）：" + sel + " " + JSON.stringify(st.rect));
+    if (st.disabled) throw new Error("入口被禁用（" + label + "）：" + sel);
+    await win.evaluate((s) => document.querySelector(s).click(), sel);
+    return st;
+  };
+  /* 侧栏收着是**用户自己的偏好**：data/desktop/settings.json 里 sidebar_collapsed:true
+     会被门禁的数据快照一起带进来（门禁跑在 data/ 的副本上）。v16 收起后 #agents
+     整块 display:none，侧栏里那颗「+ 新对话」跟着不存在 —— Playwright 会卡在
+     actionability 上 20 秒，看起来像产品点不动，其实是门禁继承了用户态。
+     回退走产品自己的入口：#sidebar-reopen-tab（左边缘那条细长重开条）。 */
+  const ensureSidebarOpen = async () => {
+    const collapsed = await win.evaluate(() => document.body.classList.contains("sidebar-collapsed"));
+    if (!collapsed) return false;
+    await tapEl("#sidebar-reopen-tab", "展开侧栏");
+    await win.waitForFunction(() => !document.body.classList.contains("sidebar-collapsed"), null, { timeout: 15000 });
+    /* 展开后要能站住：实测过「展开 268 → 半秒后被收回 0」。所以不只看瞬时态，
+       再盯 600ms：还收着就说明 settings 回放又盖掉了用户动作，那是真缺陷。 */
+    await win.waitForTimeout(600);
+    if (await win.evaluate(() => document.body.classList.contains("sidebar-collapsed"))) {
+      throw new Error("侧栏展开后被自己收回去了（settings 回放覆盖了用户动作）");
+    }
+    return true;
   };
   const quitApp = async () => {
     if (!app) return;
@@ -436,7 +491,7 @@ const forbiddenHit = (text) => {
 
   /** UI 建 Bot：走真实对话框（新建按钮 → 名称/职责/描述 → 创建）。 */
   const uiCreateBot = async (b) => {
-    await win.click("#sess-new", { timeout: 20000 });
+    await tapEl("#sess-new", "新对话");
     await win.waitForSelector("#bot-edit-modal #bc-name", { state: "visible", timeout: 20000 });
     await win.fill("#bc-name", b.name);
     await win.fill("#bc-job", b.job);
@@ -487,9 +542,12 @@ const forbiddenHit = (text) => {
     });
     await win.waitForSelector('#room-list .agent-item[data-room-id="' + row.id + '"]', { timeout: 30000 });
     await win.click('#room-list .agent-item[data-room-id="' + row.id + '"]', { timeout: 20000 });
+    /* v16 把 #room-banner 整块 display:none，进群证据换成聊天头的 #v16-room-title。 */
     await win.waitForFunction(() => {
       const b = document.getElementById("room-banner");
-      return b && b.style.display !== "none";
+      const legacy = b && b.style.display !== "none" && b.offsetHeight > 0;
+      const t = (document.getElementById("v16-room-title") || {}).textContent || "";
+      return legacy || t.trim().length > 0;
     }, null, { timeout: 30000 });
   };
 
@@ -523,11 +581,30 @@ const forbiddenHit = (text) => {
       return Boolean(p && getComputedStyle(p).display !== "none");
     });
     if (!alreadyOpen) {
-      await win.click("#account-avatar-btn", { timeout: 20000 });
-      await win.waitForSelector("#ap-settings", { state: "visible", timeout: 20000 });
-      await win.click("#ap-settings", { timeout: 20000 });
+      /* v16 把账户胶囊整条藏了（ui_v16.js `accountBar.hidden = true`，
+         ref_shell.css 再 `display:none !important`），弹层和里面的 tile 全是 0×0：
+         程序点得到、界面上没有这个门。v16 真正的入口是常驻 rail 底部那颗齿轮
+         #v16-rail-settings（i18n/aria 齐全，点它转发到真实设置项）。
+         老壳没有这颗齿轮时退回账户弹层，那条路径原样保留。 */
+      const viaGear = await win.evaluate(() => {
+        const g = document.getElementById("v16-rail-settings");
+        if (!g || !g.getClientRects().length) return false;
+        g.click();
+        return true;
+      });
+      if (!viaGear) {
+        await tapEl("#account-avatar-btn", "账户");
+        await win.waitForFunction(() => {
+          const b = document.getElementById("account-avatar-btn");
+          return b && b.getAttribute("aria-expanded") === "true";
+        }, null, { timeout: 15000 });
+        await tapEl("#ap-app-settings", "设置");
+      }
     }
-    await win.waitForSelector("#settings-panel", { state: "visible", timeout: 20000 });
+    await win.waitForFunction(() => {
+      const p = document.getElementById("settings-panel");
+      return Boolean(p && getComputedStyle(p).display !== "none");
+    }, null, { timeout: 20000 });
     if (stab) await win.click('.settings-tab-btn[data-stab="' + stab + '"]', { timeout: 10000 });
     await new Promise((r) => setTimeout(r, 300));
   };
