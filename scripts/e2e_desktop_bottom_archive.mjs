@@ -75,7 +75,12 @@ fs.writeFileSync(path.join(DATA, "desktop", "rooms.json"), JSON.stringify({
     title: "归档验证群",
     members: [],
     created_at: now.toISOString(),
-    transcript: [],
+    /* v16 侧栏会把「0 条消息」的群整行隐藏（data-v16-hidden），
+       夹具给两条对话，这一行才是可点的 —— 空群那一条属于另一道门的射程。 */
+    transcript: [
+      { id: "ba-r1", role: "user", text: "今天超时单按北区先过一遍。", at: now.toISOString() },
+      { id: "ba-r2", role: "assistant", text: "北区 3 单超时，已按楼栋归类。", at: now.toISOString() },
+    ],
   }],
 }, null, 2));
 
@@ -134,6 +139,15 @@ const gapOf = () => {
     });
 
     // ---------- 1) 回到底部 ----------
+    /* v16 启动落在一张新的空对话上（像参考壳那样：冷启动不重放上次的会话），
+       所以要先从侧栏点进那条预置会话，历史才会被渲染出来。
+       以前这里假定「冷启动自动打开 active_id」⇒ 量到 0 条消息、离底 0px，
+       把「按钮没出现」记成产品红，其实一条消息都没上屏。 */
+    await win.waitForSelector('.sess-row[data-session-id="' + sid + '"]', { state: "attached", timeout: 20000 });
+    await win.evaluate((id) => {
+      const row = document.querySelector('.sess-row[data-session-id="' + id + '"]');
+      if (row) row.click();
+    }, sid);
     await win.waitForFunction(() => document.querySelectorAll("#log .msg").length >= 30, null, { timeout: 20000 }).catch(() => {});
     await win.waitForTimeout(400);
     const atBottom = await win.evaluate(new Function("return (" + gapOf.toString() + ")()"));
@@ -198,6 +212,12 @@ const gapOf = () => {
       : bad("empty convo shows button", JSON.stringify(emptyState));
 
     // ---------- 2) 定时任务归档 ----------
+    /* v16 侧栏默认停在「常用（Bot）」那一段，群组列表整块是 display:none ——
+       行在 DOM 里但不可见。先切到「最近」再点，否则 waitForSelector 会一直等可见。 */
+    await win.click('#v16-object-filters [data-filter="rooms-recent"]').catch(async () => {
+      await win.click('#v16-object-filters [data-filter="rooms-all"]').catch(() => {});
+    });
+    await win.waitForTimeout(300);
     await win.waitForSelector('.sess-row[data-room-id="' + ROOM + '"]', { timeout: 20000 });
     await win.click('.sess-row[data-room-id="' + ROOM + '"]');
     await win.waitForTimeout(800);
