@@ -94,6 +94,20 @@ const env = electronLaunchEnv(
       document.body.classList.add("force-light");
     });
 
+    /* v16 参考壳冷启动**不重放上次会话**（设计如此），所以「历史加载」前提是
+       先把会话打开：展开侧栏（用户偏好可能是收起的）→ 点第一条会话行。 */
+    await win.evaluate(() => {
+      if (document.body.dataset.sidebar === "hidden") {
+        const t = document.getElementById("sidebar-reopen-tab");
+        if (t) t.click();
+      }
+    });
+    await win.waitForTimeout(400);
+    await win.evaluate(() => {
+      const rows = document.querySelectorAll("#session-list .agent-item");
+      if (rows.length && !document.querySelector("#session-list .agent-item.active")) rows[0].click();
+    });
+    await win.waitForTimeout(400);
     await win.waitForFunction(() => document.querySelectorAll("#log .msg").length >= 3, null, { timeout: 20000 }).catch(() => {});
     await win.waitForTimeout(900); // 等产物卡异步重建
 
