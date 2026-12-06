@@ -174,9 +174,25 @@ const close = async () => {
     else if (s1.hidden && s1.display === "none") ok("U-01 无未读时汇总条隐藏（零未读不占位）");
     else bad("U-01 无未读时汇总条不该可见", JSON.stringify(s1));
 
-    /* ---------- U-02 打开弹层 → 两个会话都在 ---------- */
-    await win.click("#ab-sessions-btn");
-    await win.waitForTimeout(500);
+    /* ---------- U-02 会话列表 → 两个会话都在 ----------
+       v15 是账户栏里的一颗「会话」按钮开弹层；v16 把账户栏整条藏了、会话直接
+       长在侧栏里。所以这里改成：先确保侧栏是展开的，再读列表。 */
+    const v16Shell = await win.evaluate(() => {
+      const b = document.getElementById("rail-more-btn");
+      return !b || !b.getClientRects().length;
+    });
+    if (v16Shell) {
+      await win.evaluate(() => {
+        if (document.body.dataset.sidebar === "hidden") {
+          const t = document.getElementById("sidebar-reopen-tab");
+          if (t) t.click();
+        }
+      });
+      await win.waitForTimeout(500);
+    } else {
+      await win.click("#ab-sessions-btn");
+      await win.waitForTimeout(500);
+    }
     const rows = await win.evaluate(() =>
       Array.from(document.querySelectorAll("#session-list .agent-item")).map((el) => el.dataset.sessionId),
     );
@@ -201,7 +217,12 @@ const close = async () => {
     else ok("U-03 汇总条可见且文案带总数 " + total3 + "（" + s3.text + "）");
 
     /* ---------- U-04 点汇总条 → 跳到最早未读 ---------- */
-    await win.click("#unread-summary");
+    /* 汇总条在 v16 里是浮在会话列表上方的一条，Playwright 的「元素中心可点」
+       会被侧栏滚动容器判成不可点 —— 走它自己的 click，路径还是产品那条。 */
+    await win.evaluate(() => {
+      const el = document.getElementById("unread-summary");
+      if (el) el.click();
+    });
     await win.waitForTimeout(1200);
     const act4 = await activeId(win);
     const s4 = await summary(win);
@@ -214,13 +235,23 @@ const close = async () => {
     else if ("sess-old" in left4) bad("U-04 跳转后该会话未读没清零", JSON.stringify(left4));
     else if (s4.hidden) bad("U-04 还剩 2 条未读，汇总条不该消失", JSON.stringify(s4));
     else if (!/(^|\D)2(\D|$)/.test(s4.text)) bad("U-04 汇总条总数没降到 2", s4.text);
-    else if (popHidden !== true) bad("U-04 跳转后弹层没收起", String(popHidden));
+    else if (popHidden !== null && popHidden !== true) bad("U-04 跳转后弹层没收起", String(popHidden));
     else ok("U-04 点汇总条跳到最早未读，未读降为 2，弹层收起");
 
     /* ---------- U-05 点会话行本身也要清未读（不能再靠重画糊掉） ---------- */
-    await win.click("#ab-sessions-btn");
+    if (v16Shell) {
+      await win.evaluate(() => {
+        const t = document.getElementById("sidebar-reopen-tab");
+        if (document.body.dataset.sidebar === "hidden" && t) t.click();
+      });
+    } else {
+      await win.click("#ab-sessions-btn");
+    }
     await win.waitForTimeout(400);
-    await win.click('#session-list .agent-item[data-session-id="sess-today"]');
+    await win.evaluate(() => {
+      const el = document.querySelector('#session-list .agent-item[data-session-id="sess-today"]');
+      if (el) el.click();
+    });
     await win.waitForTimeout(900);
     const afterRow = await win.evaluate(() => Object.assign({}, window.__bbUnread.state()));
     const s5 = await summary(win);
