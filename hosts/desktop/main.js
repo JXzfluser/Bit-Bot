@@ -1705,6 +1705,15 @@ function openMicSettingsPane() {
   }
 }
 
+/* 阶段 3：preload 拿运行时配置的唯一通道（同步，因为要在 exposeInMainWorld 之前
+   就决定这个窗口走 HTTP 还是 IPC）。只回这两项，token 不出主进程→preload。 */
+ipcMain.on("bitbot:runtime:config", (event) => {
+  event.returnValue = {
+    url: String(process.env.BITBOT_RUNTIME_URL || ""),
+    token: String(process.env.BITBOT_RUNTIME_TOKEN || ""),
+  };
+});
+
 ipcMain.handle("bitbot:media:mic", async () => {
   const r = await ensureMicrophoneAccess();
   return { ok: r.status === "granted" || r.status === "not-required", ...r };

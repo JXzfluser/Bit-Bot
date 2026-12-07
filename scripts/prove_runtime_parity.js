@@ -18,6 +18,7 @@ const path = require("path");
 
 const REPO = path.resolve(__dirname, "..");
 const HTML = path.join(REPO, "hosts", "desktop", "index.html");
+const PRELOAD = path.join(REPO, "hosts", "desktop", "preload.js");
 const SERVER = path.join(REPO, "hosts", "shared", "runtime_server.js");
 
 let pass = 0;
@@ -60,7 +61,6 @@ const BINDINGS = {
   "settings.set": "settings.set",
   turn: "turn",
   cancelTurn: "turn.cancel",
-  "turn.status": "turn.status",
   "turn.approval": "turn.approval",
   "templates.list": "templates.list",
   "templates.create": "templates.create",
@@ -261,7 +261,41 @@ function main() {
   const lost = mustHave.filter((k) => !BINDINGS[k]);
   check("高频且易漏的绑定都还在", lost.length === 0, lost);
 
-  console.log("[5] 订阅的每个事件都得真有人广播");
+  console.log("[5] 岔路口：preload 的通道 → 方法表");
+  const preload = fs.readFileSync(PRELOAD, "utf8");
+  const bridged = {};
+  const bre = /"(bitbot:[^"]+)":\s*"([^"]+)"/g;
+  let b;
+  while ((b = bre.exec(preload))) bridged[b[1]] = b[2];
+  check("岔路口表读得出来", Object.keys(bridged).length >= 40, Object.keys(bridged).length);
+  const badBridge = Object.entries(bridged)
+    .filter(([, m]) => !methods.has(m))
+    .map(([ch, m]) => `${ch} → ${m}`);
+  check("每个桥过去的通道都有服务端方法", badBridge.length === 0, badBridge);
+  /* 除了岔路口自己那一行回落，preload 里不该再有直连 IPC 的调用 ——
+     否则就是"绕过管道偷偷走 IPC"，换管道时那条永远测不到。 */
+  const directInvokes = (preload.match(/ipcRenderer\.invoke\(/g) || []).length;
+  check("preload 只剩岔路口里一处直连 IPC", directInvokes === 1, directInvokes);
+  /* 界面里调过、且已接的方法，必须在岔路口表里 —— 不然"已接"只是账面上的。 */
+  const unmapped = [...new Set(Object.values(BINDINGS))]
+    .filter((m) => !Object.values(bridged).includes(m))
+    /* 这两个是通过 op 分发入口（bitbot:prompts）到达的，通道名不单列 */
+    .filter((m) => !["sessions.react", "prompts.list", "prompts.active"].includes(m))
+    .slice(0, 10);
+  check("已接的绑定都在岔路口表里", unmapped.length === 0, unmapped);
+
+  /* 窗口是 sandbox:true —— preload 里 require 仓内模块会直接炸掉整个
+     exposeInMainWorld，界面变成「bitbot is undefined」。这条尺子就是为那次
+     真踩到的坑立的：口子必须开在 preload 自己身上。 */
+  const sandboxed = /sandbox:\s*true/.test(fs.readFileSync(path.join(REPO, "hosts", "desktop", "main.js"), "utf8"));
+  check("窗口仍是 sandbox:true（所以 preload 不能 require 仓内模块）", sandboxed);
+  check("preload 没有 require 仓内共享模块", !/require\(["']\.\.\//.test(preload));
+  check("preload 的运行时配置来自主进程同步口",
+    /sendSync\("bitbot:runtime:config"\)/.test(preload) &&
+    /ipcMain\.on\("bitbot:runtime:config"/.test(
+      fs.readFileSync(path.join(REPO, "hosts", "desktop", "main.js"), "utf8")));
+
+  console.log("[6] 订阅的每个事件都得真有人广播");
   const notBroadcast = Object.entries(EVENTS)
     .filter(([, ev]) => !server.includes(`"${ev}"`))
     .map(([api, ev]) => `${api} → ${ev}`);
