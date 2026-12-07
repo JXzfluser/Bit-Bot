@@ -192,6 +192,7 @@ async function main() {
       "templates.create",
       "exportText",
       "saveArtifact",
+      "artifacts.reviewByBot",
       "secrets.set",
       "bots.op",
       "bots.setGroup",
@@ -254,6 +255,33 @@ async function main() {
         exp.json && exp.json.result && exp.json.result.ok === true && /gate-export\.txt$/.test(exp.json.result.saved_path || ""),
         exp.json && exp.json.result,
       );
+      /* 评审入口：参数不齐要分别说出缺哪一类，找不到交付物要回 artifact_not_found，
+         而不是"随便挑个 bot 评一段"或者回 ok:false 不带原因。 */
+      const rvNoRoom = await req("POST", "/rpc", { token: TOKEN, body: { method: "artifacts.reviewByBot", args: [{}] } });
+      check(
+        "评审缺群与交付物 → room_and_artifact_required",
+        rvNoRoom.json && rvNoRoom.json.result && rvNoRoom.json.result.error === "room_and_artifact_required",
+        rvNoRoom.json && rvNoRoom.json.result,
+      );
+      const rvNoBot = await req("POST", "/rpc", {
+        token: TOKEN,
+        body: { method: "artifacts.reviewByBot", args: [{ room_id: "room-x", artifact_id: "a-1" }] },
+      });
+      check(
+        "评审缺评审人 → reviewer_bot_required",
+        rvNoBot.json && rvNoBot.json.result && rvNoBot.json.result.error === "reviewer_bot_required",
+        rvNoBot.json && rvNoBot.json.result,
+      );
+      const rvMissing = await req("POST", "/rpc", {
+        token: TOKEN,
+        body: { method: "artifacts.reviewByBot", args: [{ room_id: "room-x", artifact_id: "a-1", reviewer_bot_id: "bot-x" }] },
+      });
+      check(
+        "评一个不存在的交付物 → artifact_not_found",
+        rvMissing.json && rvMissing.json.result && rvMissing.json.result.error === "artifact_not_found",
+        rvMissing.json && rvMissing.json.result,
+      );
+
       const snap = await req("POST", "/rpc", { token: TOKEN, body: { method: "surface.read", args: ["sessions"] } });
       check(
         "surface.read 给全量快照",

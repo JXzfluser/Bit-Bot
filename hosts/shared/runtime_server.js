@@ -2385,6 +2385,25 @@ function buildMethods({ sessions, surface, hub, getRunner, getRoomStack, artifac
     },
   });
 
+  /* 评审是一次真回合：reviewer 先读 artifact 的**当前版本**（代码类交付物还要先
+     复制一份只读快照到自己的工位），再产出结构化评审，并把结论同步回任务图。
+     与群扇出同理，几十秒量级，不进文件锁 —— 锁住它会把整个数据根的写全排在后面；
+     写 artifact 由 surface 自己的原子写兜底。
+     缺 room / artifact / reviewer 一律如实拒绝，不默认挑一个 bot 冒充评审。 */
+  methods.set("artifacts.reviewByBot", {
+    write: true,
+    run: async (payload) => {
+      const stack = getRoomStack();
+      if (!stack) return { ok: false, error: "room_stack_unavailable" };
+      const p = payload || {};
+      const res = await surface.reviewArtifactByBot(p, { runResponderTurn: stack.runtime.runResponderTurn });
+      if (res && res.ok && res.artifact) {
+        hub.broadcast("room-updated", { room_id: String(p.room_id || p.roomId || ""), reason: "artifact_review" });
+      }
+      return res;
+    },
+  });
+
   return methods;
 }
 

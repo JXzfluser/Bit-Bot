@@ -58,7 +58,7 @@ export BITBOT_RUNTIME_URL=http://127.0.0.1:18768
 export BITBOT_RUNTIME_TOKEN=<同一把 token>
 ```
 
-`preload.js` 里只有一个岔路口：通道在 `CHANNEL_TO_METHOD` 表里（当前 88 条）且
+`preload.js` 里只有一个岔路口：通道在 `CHANNEL_TO_METHOD` 表里（当前 89 条）且
 运行时可用 → `POST /rpc`；否则原样走 IPC。**没配这两个变量时，桌面行为与改造前
 完全一致**，所以可以一个环境一个环境地切，不必一次全换。
 
@@ -66,7 +66,7 @@ export BITBOT_RUNTIME_TOKEN=<同一把 token>
 
 ```js
 await window.bitbot.runtime.info()
-// { enabled:true, url:"http://...", transport:"http", bridged_channels:88 }
+// { enabled:true, url:"http://...", transport:"http", bridged_channels:89 }
 ```
 
 订阅事件（SSE）：
@@ -132,16 +132,17 @@ journalctl -u bitbot-runtime -f
 | 启动即退出码 2 | 没给 `BITBOT_RUNTIME_TOKEN`。 |
 | `/healthz` 通，但 `turn` 报 `fetch failed` | 模型厂商域名不可达（例：`apihub.agnes-ai.com` 在某些网络被劫持）。`export BITBOT_LLM_PROVIDER=deepseek` 或换 base_url。 |
 | 内核 `moon exited 255` | `BITBOT_DATA_ROOT` 不在 checkout 内。 |
-| 所有方法 404 | 连到了别的进程。先看 `/methods` 数量对不对（当前 92）。 |
+| 所有方法 404 | 连到了别的进程。先看 `/methods` 数量对不对（当前 93）。 |
 | 壳里 `window.bitbot` undefined | preload 崩了。窗口是 `sandbox:true`，preload **不能** require 仓内模块 —— 门禁 `prove_runtime_parity` 钉了这条。 |
 | 写接口偶发「同一份数据被两头改」 | 有第二个实例在写同一份 `data/`。 |
 
-## 8. 还没搬到服务端的 63 个通道
+## 8. 还没搬到服务端的 62 个通道
 
 它们归**壳**：文件/头像选择器、系统保存对话框、OS 默认程序打开、托盘/快捷键/通知、
 屏幕截帧与麦克风、中继与入站 webhook、vault、electron-updater（OTA）、应用菜单、
 gh CLI、grok 迁移、`daemon.ensure`。每一类在 `scripts/prove_runtime_parity.js` 的
 `SHELL_ONLY` 表里都有中文理由；想改判，得同时改那张表和 `WRITE_ALLOW`，否则门禁会红。
 
-其中 `artifacts.reviewByBot` 是唯一标了「下一版接」的：它要的是群响应者回合，
-运行时侧已经有 `roomStack`。
+`artifacts.reviewByBot` 已经接上了（要的正是群响应者回合，运行时侧有 `roomStack`）：
+真跑一轮 1.9s，reviewer 读完交付物给回 `blocked` + 四条 blocking，并把结论写回
+artifact 和任务图。

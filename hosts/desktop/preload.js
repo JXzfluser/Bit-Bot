@@ -163,6 +163,7 @@ const CHANNEL_TO_METHOD = {
   "bitbot:templates:list": "templates.list",
   "bitbot:templates:create": "templates.create",
   "bitbot:computer:state": "computer.state",
+  "bitbot:artifacts:reviewByBot": "artifacts.reviewByBot",
 };
 
 /* 岔路口本身。名字叫 invoke 是为了让 149 个调用点改一个词就换管道；

@@ -38,6 +38,7 @@ function check(name, cond, detail) {
 const BINDINGS = {
   readArtifact: "readArtifact",
   saveArtifact: "saveArtifact",
+  "artifacts.reviewByBot": "artifacts.reviewByBot",
   exportText: "exportText",
   "surface.read": "surface.read",
   "sessions.list": "sessions.list",
@@ -189,7 +190,6 @@ const SHELL_ONLY = {
   "github.status": "读本机 gh CLI 的登录态（工具链，不是服务状态）",
   "daemon.ensure": "守护进程交给部署件（systemd），服务端不自建",
   "attachments.stagePaths": "路径来自系统文件选择器（壳）",
-  "artifacts.reviewByBot": "要群响应者回合，运行时已有 roomStack，下一版接",
   "autostart.get": "开机自启是系统级设置",
   "bots.notify": "系统通知",
   "notify.turn": "系统通知",
