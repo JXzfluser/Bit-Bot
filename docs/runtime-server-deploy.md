@@ -132,7 +132,7 @@ journalctl -u bitbot-runtime -f
 | 启动即退出码 2 | 没给 `BITBOT_RUNTIME_TOKEN`。 |
 | `/healthz` 通，但 `turn` 报 `fetch failed` | 模型厂商域名不可达（例：`apihub.agnes-ai.com` 在某些网络被劫持）。`export BITBOT_LLM_PROVIDER=deepseek` 或换 base_url。 |
 | 内核 `moon exited 255` | `BITBOT_DATA_ROOT` 不在 checkout 内。 |
-| 所有方法 404 | 连到了别的进程。先看 `/methods` 数量对不对（当前 93）。 |
+| 所有方法 404 | 连到了别的进程。先看 `/methods` 数量对不对（当前 95）。 |
 | 壳里 `window.bitbot` undefined | preload 崩了。窗口是 `sandbox:true`，preload **不能** require 仓内模块 —— 门禁 `prove_runtime_parity` 钉了这条。 |
 | 写接口偶发「同一份数据被两头改」 | 有第二个实例在写同一份 `data/`。 |
 
@@ -154,7 +154,28 @@ http://<host>:18768/
 `sessionStorage`，不写进 HTML，也不进 URL（只有 `/events` 因为 EventSource 的限制
 才允许 `?token=`）。页面与接口同源，所以不需要 CORS。
 
-## 9. 还没搬到服务端的 62 个通道
+## 9. 手机端
+
+同一个运行时还带一页手机界面：`GET /m`（或 `/mobile`）。它不是桌面界面的缩小版，
+也不走第二套接口 —— 换的是布局，`/rpc` 与 `/events` 与桌面完全一样。
+
+四个页签：
+
+- **会话**：列表 + 对话 + 发言（真回合，桌面关着也行）
+- **群**：每个群的成员数与最后一句话；点进去看这一轮的发言（只读）
+- **待批**：待批准的动作，拒绝 / 允许（过期的只给「总是允许」，因为服务端会如实
+  拒掉 `allow_once`）
+- **产物**：按群列出交付物，点开读当前版本正文
+
+两处"不假装"：群里发言在手机上**禁用并写明原因**（扇出回合几十秒，关页面就断在
+半路，这条留给桌面）；产物写操作（create / version / rollback）没有开到服务端，
+因为没有编排上下文就没有「谁在写第几版」。
+
+**还没做的**：设备级凭证。现在全机一把 token，手机上用等于把整机写权限塞进浏览器；
+公网可达之前必须先补一次性配对码 + 设备级 token（仓库里的 `device_keys` /
+`device_roster` 是现成的地基）。
+
+## 10. 还没搬到服务端的 62 个通道
 
 它们归**壳**：文件/头像选择器、系统保存对话框、OS 默认程序打开、托盘/快捷键/通知、
 屏幕截帧与麦克风、中继与入站 webhook、vault、electron-updater（OTA）、应用菜单、

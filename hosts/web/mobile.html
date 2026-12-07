@@ -1,0 +1,434 @@
+<!doctype html>
+<html lang="zh-CN" data-app="bitbot-mobile-shell">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1" />
+<meta name="theme-color" content="#0d1117" />
+<title>Bit Bot</title>
+<style>
+  :root{
+    --bg:#0d1117; --panel:#151b23; --panel-2:#1b232d; --line:#26303b;
+    --text:#e6edf3; --muted:#8b98a5; --accent:#4c9aff; --ok:#3fb950; --bad:#f85149;
+    --safe-b:env(safe-area-inset-bottom,0px);
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%}
+  body{margin:0;background:var(--bg);color:var(--text);display:flex;flex-direction:column;
+       font:15px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif}
+  header{display:flex;align-items:center;gap:8px;padding:calc(10px + env(safe-area-inset-top,0px)) 14px 10px;
+         border-bottom:1px solid var(--line);background:var(--panel);position:sticky;top:0;z-index:5}
+  header .t{font-weight:600}
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--muted)}
+  .dot.on{background:var(--ok)} .dot.off{background:var(--bad)}
+  .sub{color:var(--muted);font-size:12px}
+  .grow{flex:1}
+  button{font:inherit;color:inherit;background:var(--panel-2);border:1px solid var(--line);border-radius:10px;padding:8px 12px}
+  button:active{opacity:.7}
+  button.primary{background:#1f6feb;border-color:#1f6feb}
+  button.ghost{background:transparent;border-color:transparent;color:var(--muted);padding:6px 8px}
+  input,textarea{font:inherit;color:inherit;background:var(--panel-2);border:1px solid var(--line);border-radius:10px;padding:9px 11px;width:100%}
+  nav{display:flex;gap:6px;padding:8px 12px;border-bottom:1px solid var(--line);background:var(--panel);overflow:auto}
+  nav button{flex:0 0 auto;border-radius:999px;padding:6px 14px;font-size:14px;color:var(--muted);background:transparent;border:1px solid var(--line)}
+  nav button.on{color:var(--text);background:#1f2a37;border-color:#33465a}
+  main{flex:1;min-height:0;display:flex;flex-direction:column}
+  .pane{flex:1;min-height:0;display:none;flex-direction:column}
+  .pane.on{display:flex}
+  #list{flex:1;overflow:auto;padding:8px 10px}
+  .row{padding:12px 12px;border-radius:12px;background:var(--panel);border:1px solid var(--line);margin-bottom:8px}
+  .row .h{display:flex;gap:8px;align-items:baseline}
+  .row .n{font-weight:600;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .row .m{color:var(--muted);font-size:12px}
+  .row:active{background:var(--panel-2)}
+  #msgs{flex:1;overflow:auto;padding:12px 14px;display:flex;flex-direction:column;gap:10px}
+  .m-user{align-self:flex-end;background:#1f2a37;border:1px solid #2b3a4a;border-radius:14px;padding:9px 13px;max-width:86%;white-space:pre-wrap;word-break:break-word}
+  .m-ai{align-self:flex-start;background:var(--panel-2);border:1px solid var(--line);border-radius:14px;padding:9px 13px;max-width:92%;white-space:pre-wrap;word-break:break-word}
+  .m-sys{align-self:center;color:var(--muted);font-size:12px;border:1px dashed var(--line);border-radius:10px;padding:6px 10px}
+  .empty{margin:auto;color:var(--muted);font-size:13px;text-align:center;padding:20px}
+  .composer{display:flex;gap:8px;padding:10px 12px calc(10px + var(--safe-b));border-top:1px solid var(--line);background:var(--panel);align-items:flex-end}
+  .composer textarea{max-height:120px;min-height:42px;resize:none}
+  .card{margin:0 0 10px;border:1px solid var(--line);border-radius:12px;background:var(--panel);overflow:hidden}
+  .card .top{display:flex;gap:8px;align-items:center;padding:11px 12px}
+  .card .top .n{flex:1;font-weight:600;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .card .body{padding:0 12px 12px;color:var(--muted);font-size:13px;white-space:pre-wrap}
+  .card .acts{display:flex;gap:8px;padding:0 12px 12px}
+  .card .acts button{flex:1;padding:7px 10px;font-size:13px}
+  .tag{font-size:11px;padding:2px 7px;border-radius:999px;border:1px solid var(--line);color:var(--muted)}
+  .tag.ok{color:var(--ok);border-color:#1f4d2b}
+  .tag.bad{color:var(--bad);border-color:#5a2226}
+  .gate{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:var(--bg);padding:22px;z-index:20}
+  .gate .box{width:100%;max-width:420px;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px}
+  .gate h3{margin:0 0 6px;font-size:17px}
+  .gate p{margin:0 0 14px;color:var(--muted);font-size:13px}
+  .gate button{width:100%;margin-top:10px}
+  #toast{position:fixed;left:12px;right:12px;bottom:calc(84px + var(--safe-b));background:#3a1d1f;border:1px solid #6b2b2f;
+         color:#ffb4b0;border-radius:12px;padding:10px 12px;font-size:13px;display:none;z-index:30}
+</style>
+</head>
+<body>
+<header>
+  <span class="dot" id="dot"></span>
+  <span class="t" id="title">Bit Bot</span>
+  <span class="grow"></span>
+  <span class="sub" id="stat">未连接</span>
+  <button class="ghost" id="menu">⋯</button>
+</header>
+
+<nav>
+  <button data-tab="sessions" class="on">会话</button>
+  <button data-tab="rooms">群</button>
+  <button data-tab="approvals">待批</button>
+  <button data-tab="artifacts">产物</button>
+</nav>
+
+<main>
+  <div class="pane on" id="pane-sessions">
+    <div id="list"></div>
+    <div style="padding:10px 12px calc(10px + var(--safe-b));border-top:1px solid var(--line);background:var(--panel)">
+      <button class="primary" id="news" style="width:100%">新建会话</button>
+    </div>
+  </div>
+
+  <div class="pane" id="pane-chat">
+    <div id="msgs"></div>
+    <div class="composer">
+      <textarea id="text" placeholder="说点什么…"></textarea>
+      <button class="primary" id="send">发送</button>
+    </div>
+  </div>
+
+  <div class="pane" id="pane-rooms"><div id="roomlist" style="flex:1;overflow:auto;padding:8px 10px"></div></div>
+  <div class="pane" id="pane-approvals"><div id="applist" style="flex:1;overflow:auto;padding:8px 10px"></div></div>
+  <div class="pane" id="pane-artifacts"><div id="artlist" style="flex:1;overflow:auto;padding:8px 10px"></div></div>
+</main>
+
+<div class="gate" id="gate">
+  <div class="box">
+    <h3>连上你的运行时</h3>
+    <p>粘贴服务端启动时的 <code>BITBOT_RUNTIME_TOKEN</code>。它只存在这台手机的 localStorage 里。</p>
+    <input id="token" type="password" placeholder="token" autocomplete="off" inputmode="text" />
+    <button class="primary" id="go">连接</button>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const TOKEN_KEY = "bitbot.mobile.token";
+const state = { token: localStorage.getItem(TOKEN_KEY) || "", sessionId: "", busy: false, es: null, tab: "sessions", mode: "session", room: null, botNames: {} };
+
+function toast(msg) {
+  const t = $("toast");
+  t.textContent = String(msg || "");
+  t.style.display = msg ? "block" : "none";
+  clearTimeout(toast._t);
+  if (msg) toast._t = setTimeout(() => (t.style.display = "none"), 5000);
+}
+function setStatus(ok, text) {
+  $("dot").className = "dot " + (ok ? "on" : "off");
+  $("stat").textContent = text;
+}
+async function call(method, ...args) {
+  const r = await fetch("/rpc", {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: "Bearer " + state.token },
+    body: JSON.stringify({ method, args }),
+  });
+  const data = await r.json().catch(() => null);
+  if (!r.ok) throw new Error((data && (data.error || data.code)) || "http_" + r.status);
+  const out = data && Object.prototype.hasOwnProperty.call(data, "result") ? data.result : data;
+  if (out && out.ok === false) throw new Error(out.error || "failed");
+  return out;
+}
+
+/* ---------- 会话 ---------- */
+/* 列表里放 ISO 串是日志不是界面：今天显示 HH:mm，更早显示 MM-DD。 */
+function shortTime(iso) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return String(iso).slice(0, 16);
+  const now = new Date();
+  const p2 = (n) => String(n).padStart(2, "0");
+  const hm = p2(d.getHours()) + ":" + p2(d.getMinutes());
+  if (d.toDateString() === now.toDateString()) return hm;
+  return p2(d.getMonth() + 1) + "-" + p2(d.getDate()) + " " + hm;
+}
+function rowsOf(res) {
+  if (!res) return [];
+  if (Array.isArray(res.messages)) return res.messages;
+  if (res.session && Array.isArray(res.session.messages)) return res.session.messages;
+  return [];
+}
+async function loadSessions() {
+  const res = await call("sessions.list");
+  const list = (res && res.sessions) || [];
+  const box = $("list");
+  box.textContent = "";
+  if (!list.length) {
+    const e = document.createElement("div");
+    e.className = "empty";
+    e.textContent = "还没有会话";
+    box.appendChild(e);
+    return;
+  }
+  for (const s of list) {
+    const d = document.createElement("div");
+    d.className = "row";
+    const h = document.createElement("div"); h.className = "h";
+    const n = document.createElement("div"); n.className = "n"; n.textContent = s.title || s.id;
+    const m = document.createElement("div"); m.className = "m"; m.textContent = shortTime(s.updated_at || s.at);
+    h.appendChild(n); h.appendChild(m); d.appendChild(h);
+    d.onclick = () => openSession(s.id);
+    box.appendChild(d);
+  }
+}
+function renderMsgs(rows) {
+  const box = $("msgs");
+  box.textContent = "";
+  if (!rows.length) { const e = document.createElement("div"); e.className = "empty"; e.textContent = "还没有消息"; box.appendChild(e); return; }
+  for (const r of rows) {
+    const d = document.createElement("div");
+    d.className = r.role === "user" ? "m-user" : r.role === "assistant" ? "m-ai" : "m-sys";
+    d.textContent = String(r.text || "");
+    box.appendChild(d);
+  }
+  box.scrollTop = box.scrollHeight;
+}
+async function openSession(id) {
+  state.mode = "session";
+  state.room = null;
+  setComposer("session");
+  state.sessionId = String(id || "");
+  const res = await call("sessions.get", state.sessionId);
+  renderMsgs(rowsOf(res));
+  $("title").textContent = "对话";
+  switchTab("chat");
+}
+async function newSession() {
+  const res = await call("sessions.create", ["新会话"]);
+  const id = (res && (res.id || (res.session && res.session.id))) || "";
+  await loadSessions();
+  if (id) await openSession(id);
+}
+async function send() {
+  const text = $("text").value.trim();
+  if (!text || state.busy || !state.sessionId) return;
+  state.busy = true; $("send").disabled = true; $("text").value = "";
+  try {
+    await call("turn", { text, sessionId: state.sessionId });
+    await openSession(state.sessionId);
+  } catch (e) {
+    toast("回合失败：" + String(e.message || e));
+    await openSession(state.sessionId);
+  } finally {
+    state.busy = false; $("send").disabled = false;
+    setStatus(true, "在线");
+  }
+}
+
+/* ---------- 群 / 待批 / 产物 ---------- */
+function card(title, meta, body, actions) {
+  const c = document.createElement("div"); c.className = "card";
+  const top = document.createElement("div"); top.className = "top";
+  const n = document.createElement("div"); n.className = "n"; n.textContent = title;
+  top.appendChild(n);
+  if (meta) { const t = document.createElement("span"); t.className = "tag"; t.textContent = meta; top.appendChild(t); }
+  c.appendChild(top);
+  if (body) { const b = document.createElement("div"); b.className = "body"; b.textContent = body; c.appendChild(b); }
+  if (actions && actions.length) {
+    const a = document.createElement("div"); a.className = "acts";
+    for (const it of actions) {
+      const btn = document.createElement("button");
+      btn.textContent = it.label;
+      if (it.primary) btn.className = "primary";
+      btn.onclick = it.onClick;
+      a.appendChild(btn);
+    }
+    c.appendChild(a);
+  }
+  return c;
+}
+async function loadRooms() {
+  const res = await call("rooms.list");
+  const payload = (res && res.rooms) || {};
+  const list = Array.isArray(payload) ? payload : payload.rooms || [];
+  const box = $("roomlist");
+  box.textContent = "";
+  if (!list.length) { const e = document.createElement("div"); e.className = "empty"; e.textContent = "还没有群"; box.appendChild(e); return; }
+  for (const r of list) {
+    const members = (r.members || []).length;
+    box.appendChild(card(r.title || r.id, members + " 位成员", lastLine(r), [{
+      label: "看这轮",
+      onClick: () => openRoom(r),
+    }]));
+  }
+}
+function lastLine(room) {
+  const tr = room.transcript || [];
+  const last = tr[tr.length - 1];
+  return last ? String(last.text || "").slice(0, 90) : "";
+}
+/* 群在本页是**只读**的：看这一轮谁说了什么、有哪些产物。
+   群里发言是一次几十秒的扇出（rooms.orchestrate），手机关掉页面就断在半路，
+   所以这里不假装能发 —— 输入框直接禁掉并说明原因，而不是发出去了不回来。 */
+function openRoom(room) {
+  state.mode = "room";
+  state.room = room;
+  const tr = room.transcript || [];
+  const nameOf = (id) => state.botNames[id] || id;
+  const tail = tr.slice(-40).map((m) => ({
+    role: m.kind === "user" ? "user" : m.kind === "system" ? "system" : "assistant",
+    text: (m.speaker && m.speaker !== "user" && m.kind !== "system" ? "[" + nameOf(m.speaker) + "] " : "") + String(m.text || ""),
+  }));
+  renderMsgs(tail);
+  $("title").textContent = room.title || room.id;
+  setComposer("room");
+  switchTab("chat");
+}
+function setComposer(mode) {
+  const ta = $("text"), btn = $("send");
+  if (mode === "preview") {
+    ta.value = "";
+    ta.placeholder = "产物只读预览（回到会话才能发言）";
+    ta.disabled = true;
+    btn.disabled = true;
+    return;
+  }
+  if (mode === "room") {
+    ta.value = "";
+    ta.placeholder = "群内发言暂只在桌面端（扇出回合几十秒，手机端下一版接）";
+    ta.disabled = true;
+    btn.disabled = true;
+  } else {
+    ta.placeholder = "说点什么…";
+    ta.disabled = false;
+    btn.disabled = false;
+  }
+}
+
+async function loadApprovals() {
+  const res = await call("approvals.listPending");
+  const list = (res && (res.pending || res.approvals)) || [];
+  const box = $("applist");
+  box.textContent = "";
+  if (!list.length) { const e = document.createElement("div"); e.className = "empty"; e.textContent = "没有待批的事"; box.appendChild(e); return; }
+  for (const a of list) {
+    const expired = a.expires_at && new Date(a.expires_at).getTime() < Date.now();
+    /* command 是「工具|目标|标题|正文」这种竖线串：手机上一行放不下，
+       只取前两段 + 时间，完整内容留给桌面。 */
+    const cmd = String(a.command || "").split("\n")[0];
+    const body = cmd.replace(/\|/g, " · ").slice(0, 160);
+    const meta = expired ? "已过期" : (a.source || "");
+    box.appendChild(card(a.kind || "待批", meta, body + (a.requested_at ? "\n" + shortTime(a.requested_at) : ""), [
+      { label: "拒绝", onClick: () => decide(a.id, "deny") },
+      /* 过期行只允许「总是允许」，allow_once 会被服务端如实拒掉 —— 这里不先替他决定。 */
+      { label: expired ? "总是允许" : "允许", primary: true, onClick: () => decide(a.id, expired ? "always" : "allow_once") },
+    ]));
+  }
+}
+async function decide(id, decision) {
+  try {
+    await call("approvals.decide", id, decision);
+    await loadApprovals();
+  } catch (e) { toast("审批失败：" + String(e.message || e)); }
+}
+async function loadArtifacts() {
+  const box = $("artlist");
+  box.textContent = "";
+  let rooms = [];
+  try { const r = await call("rooms.list"); const p = (r && r.rooms) || {}; rooms = Array.isArray(p) ? p : (p.rooms || []); } catch (_) { rooms = []; }
+  let total = 0;
+  for (const room of rooms) {
+    let res = null;
+    try { res = await call("artifacts.list", { room_id: room.id }); } catch (_) { continue; }
+    const list = (res && res.artifacts) || [];
+    for (const a of list) {
+      total += 1;
+      const state = (a.review && a.review.state) || "";
+      box.appendChild(card(a.title || a.artifact_id || "产物", state || (room.title || room.id), a.body || a.summary || "", [{
+        label: "看正文",
+        onClick: () => showArtifact(room.id, a.artifact_id),
+      }]));
+    }
+  }
+  if (!total) { const e = document.createElement("div"); e.className = "empty"; e.textContent = "还没有产物"; box.appendChild(e); }
+}
+async function showArtifact(roomId, artifactId) {
+  try {
+    const res = await call("artifacts.get", { room_id: roomId, artifact_id: artifactId });
+    const a = res && res.artifact;
+    if (!a) { toast("没读到这份产物"); return; }
+    const v = (a.versions && a.versions[a.versions.length - 1]) || {};
+    const text = String(v.text || "").slice(0, 4000) || "(这一版没有正文)";
+    setComposer("preview");
+    renderMsgs([{ role: "system", text: (a.title || artifactId) + " · 第" + (a.current_version || 1) + "版" }, { role: "assistant", text }]);
+    $("title").textContent = "产物";
+    switchTab("chat");
+  } catch (e) { toast("读产物失败：" + String(e.message || e)); }
+}
+
+/* ---------- 连接与事件 ---------- */
+function subscribe() {
+  if (state.es) state.es.close();
+  const es = new EventSource("/events?token=" + encodeURIComponent(state.token));
+  state.es = es;
+  es.addEventListener("ready", () => setStatus(true, "在线"));
+  es.addEventListener("llm-stream", (ev) => {
+    let d = null; try { d = JSON.parse(ev.data); } catch { return; }
+    if (d && d.phase === "start") setStatus(true, "生成中…");
+  });
+  es.addEventListener("sessions-changed", () => loadSessions().catch(() => {}));
+  es.addEventListener("room-updated", () => { if (state.tab === "rooms") loadRooms().catch(() => {}); });
+  es.onerror = () => setStatus(false, "已断开，重连中");
+}
+async function connect() {
+  state.token = $("token").value.trim();
+  if (!state.token) { toast("先填 token"); return; }
+  try {
+    const h = await fetch("/healthz").then((r) => r.json());
+    setStatus(true, "在线 · " + h.methods + " 个方法");
+  } catch (e) {
+    setStatus(false, "连不上");
+    toast("健康检查失败：" + String(e.message || e));
+    return;
+  }
+  localStorage.setItem(TOKEN_KEY, state.token);
+  $("gate").style.display = "none";
+  subscribe();
+  try {
+    const bl = await call("bots.list");
+    for (const b of (bl && bl.bots) || []) if (b && b.id) state.botNames[b.id] = b.name || b.id;
+  } catch (_) { /* 名字只是显示层，读不到就用 id */ }
+  try { await loadSessions(); } catch (e) { toast("会话列表失败：" + String(e.message || e)); }
+}
+
+function switchTab(tab) {
+  state.tab = tab;
+  for (const b of document.querySelectorAll("nav button")) b.classList.toggle("on", b.dataset.tab === tab);
+  for (const p of document.querySelectorAll(".pane")) p.classList.remove("on");
+  const pane = tab === "chat" ? "pane-chat" : "pane-" + tab;
+  $(pane).classList.add("on");
+  if (tab === "sessions") { $("title").textContent = "Bit Bot"; loadSessions().catch((e) => toast(String(e.message || e))); }
+  if (tab === "rooms") { $("title").textContent = "群"; loadRooms().catch((e) => toast(String(e.message || e))); }
+  if (tab === "approvals") { $("title").textContent = "待批"; loadApprovals().catch((e) => toast(String(e.message || e))); }
+  if (tab === "artifacts") { $("title").textContent = "产物"; loadArtifacts().catch((e) => toast(String(e.message || e))); }
+}
+
+for (const b of document.querySelectorAll("nav button")) b.onclick = () => switchTab(b.dataset.tab);
+$("news").onclick = () => newSession().catch((e) => toast(String(e.message || e)));
+$("send").onclick = send;
+$("text").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } });
+$("menu").onclick = () => {
+  if (confirm("断开并清除这台设备上的 token？")) {
+    localStorage.removeItem(TOKEN_KEY);
+    if (state.es) state.es.close();
+    location.reload();
+  }
+};
+$("go").onclick = connect;
+$("token").value = state.token;
+if (state.token) connect();
+</script>
+</body>
+</html>

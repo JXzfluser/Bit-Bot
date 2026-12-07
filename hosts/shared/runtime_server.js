@@ -2386,6 +2386,42 @@ function buildMethods({ sessions, surface, hub, getRunner, getRoomStack, artifac
     },
   });
 
+  /* 手机端要「看这轮的产物」，桌面走的是一整个 artifacts op 分发（含 create /
+     version / rollback）。服务端先只开读：list / get。写产物是桌面编排器的产物，
+     没有编排就没有「谁在写第几版」的上下文，硬开写只会造出孤儿版本。 */
+  methods.set("artifacts.list", {
+    write: false,
+    run: async (payload) => {
+      const p = payload || {};
+      const roomId = String(p.room_id || p.roomId || "").trim();
+      if (!roomId) return { ok: false, error: "room_id_required" };
+      try {
+        const g = require("./artifact_graph");
+        const artifacts = g.listArtifacts(DATA_ROOT, roomId);
+        return { ok: true, room_id: roomId, artifacts, summary: g.summarizeArtifacts(artifacts) };
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err) };
+      }
+    },
+  });
+
+  methods.set("artifacts.get", {
+    write: false,
+    run: async (payload) => {
+      const p = payload || {};
+      const roomId = String(p.room_id || p.roomId || "").trim();
+      const artifactId = String(p.artifact_id || p.artifactId || "").trim();
+      if (!roomId || !artifactId) return { ok: false, error: "room_and_artifact_required" };
+      try {
+        const g = require("./artifact_graph");
+        const artifact = g.getArtifact(DATA_ROOT, roomId, artifactId);
+        return artifact ? { ok: true, artifact } : { ok: false, error: "artifact_not_found" };
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err) };
+      }
+    },
+  });
+
   /* 评审是一次真回合：reviewer 先读 artifact 的**当前版本**（代码类交付物还要先
      复制一份只读快照到自己的工位），再产出结构化评审，并把结论同步回任务图。
      与群扇出同理，几十秒量级，不进文件锁 —— 锁住它会把整个数据根的写全排在后面；
@@ -2647,6 +2683,22 @@ function createRuntimeServer(opts = {}) {
         return res.end(req.method === "HEAD" ? undefined : html);
       } catch (err) {
         return sendJson(res, 500, { ok: false, error: "shell_missing" });
+      }
+    }
+
+    /* 手机端：任务优先的一页（会话 / 群 / 待批 / 产物），同一个 /rpc + /events。
+       它不是桌面界面的缩小版，也不是第二套接口 —— 换的是布局，不是契约。 */
+    if ((p === "/m" || p === "/mobile") && (req.method === "GET" || req.method === "HEAD")) {
+      try {
+        const html = fs.readFileSync(path.join(__dirname, "..", "web", "mobile.html"));
+        res.writeHead(200, {
+          "content-type": "text/html; charset=utf-8",
+          "cache-control": "no-store",
+          "x-content-type-options": "nosniff",
+        });
+        return res.end(req.method === "HEAD" ? undefined : html);
+      } catch (err) {
+        return sendJson(res, 500, { ok: false, error: "mobile_shell_missing" });
       }
     }
 

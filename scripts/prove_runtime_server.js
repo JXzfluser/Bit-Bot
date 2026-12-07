@@ -155,6 +155,26 @@ async function main() {
     const shellRpc = await req("POST", "/rpc", { token: "", body: { method: "sessions.list", args: [] } });
     check("页面不鉴权 ≠ 数据不鉴权", shellRpc.status === 401, shellRpc.status);
 
+    /* 手机页：任务优先的另一套布局，接的是同一个 /rpc。 */
+    const mob = await req("GET", "/m");
+    check("GET /m 回手机页", mob.status === 200 && /data-app="bitbot-mobile-shell"/.test(mob.text || ""), mob.status);
+    check("手机页不泄 token", !String(mob.text || "").includes(TOKEN));
+    const artNoRoom = await req("POST", "/rpc", { token: TOKEN, body: { method: "artifacts.list", args: [{}] } });
+    check(
+      "产物列表缺群 → room_id_required",
+      artNoRoom.json && artNoRoom.json.result && artNoRoom.json.result.error === "room_id_required",
+      artNoRoom.json && artNoRoom.json.result,
+    );
+    const artGetMissing = await req("POST", "/rpc", {
+      token: TOKEN,
+      body: { method: "artifacts.get", args: [{ room_id: "room-x", artifact_id: "a-1" }] },
+    });
+    check(
+      "读不存在的产物 → artifact_not_found",
+      artGetMissing.json && artGetMissing.json.result && artGetMissing.json.result.error === "artifact_not_found",
+      artGetMissing.json && artGetMissing.json.result,
+    );
+
     console.log("[3] 鉴权");
     const anon = await req("POST", "/rpc", { body: { method: "sessions.list" } });
     check("无 token → 401", anon.status === 401, anon);
