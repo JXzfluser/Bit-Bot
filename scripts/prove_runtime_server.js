@@ -166,11 +166,38 @@ async function main() {
       "sessions.rename",
       "sessions.delete",
       "settings.set",
+      "rooms.create",
+      "rooms.orchestrate",
+      "rooms.task.steer",
+      "rooms.task.reassign",
+      "rooms.task.cancel",
     ];
     const unexpected = writes.map((m) => m.name).filter((n) => !WRITE_ALLOW.includes(n));
     check("写方法只有点过名的那几个", unexpected.length === 0, unexpected);
     check("回合三件套在册", ["turn", "turn.approval", "turn.cancel"].every((n) => names.includes(n)), names);
     check("会话增删改在册", ["sessions.create", "sessions.delete"].every((n) => names.includes(n)), names);
+
+    console.log("[4e] 群与流水线的诚实拒绝");
+    {
+      const empty = await req("POST", "/rpc", { token: TOKEN, body: { method: "rooms.create", args: [{}] } });
+      check(
+        "空 members 建房要拒（不建出一个没人能进的群）",
+        empty.json && empty.json.result && empty.json.result.ok === false,
+        empty.json,
+      );
+      const orch = await req("POST", "/rpc", { token: TOKEN, body: { method: "rooms.orchestrate", args: [{}] } });
+      check(
+        "群里没话要派 → room_and_text_required",
+        orch.json && orch.json.result && orch.json.result.error === "room_and_text_required",
+        orch.json,
+      );
+      const cancel = await req("POST", "/rpc", { token: TOKEN, body: { method: "rooms.task.cancel", args: [{}] } });
+      check(
+        "没有 task_sig 的刹停要拒",
+        cancel.json && cancel.json.result && cancel.json.result.error === "task_sig_required",
+        cancel.json,
+      );
+    }
 
     console.log("[4d] 写锁跨进程互斥");
     {

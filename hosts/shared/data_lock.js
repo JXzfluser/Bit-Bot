@@ -53,7 +53,21 @@ function readLock(file) {
 }
 
 function trySteal(file, holder) {
-  const age = Date.now() - Number((holder && holder.at) || 0);
+  /* 锁文件建出来到写入持有者信息之间有一个极小窗口：那一瞬间读出来的 JSON 是空的。
+     以前这里把「读不出来」当成「持有者死了」直接夺锁 ⇒ 两个进程同时进临界区 ⇒
+     门禁实测丢过一次写（59/60）。所以读不出持有者时只看文件 mtime：
+     刚建（<5s）就算新鲜，不夺。 */
+  let age = null;
+  if (holder && holder.at) {
+    age = Date.now() - Number(holder.at);
+  } else {
+    try {
+      age = Date.now() - fs.statSync(file).mtimeMs;
+    } catch (_) {
+      return true; // 文件已经没了，直接重试抢锁
+    }
+    if (age < 5000) return false;
+  }
   const alive = pidAlive(Number(holder && holder.pid));
   if (alive && age < STALE_MS) return false;
   try {

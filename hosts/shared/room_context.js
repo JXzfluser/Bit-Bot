@@ -235,8 +235,45 @@ function buildRoomContext(input) {
   return out;
 }
 
+/**
+ * 带 surface 的包装：群名、成员、最近转录都从真数据里取。
+ *
+ * 桌面与运行时服务都调这一份 —— 之前它内联在 main.js 里，服务端要用就得抄，
+ * 抄完两边提示词里的群上下文会慢慢不一样。
+ */
+function buildRoomContextForSurface(surface, roomId, botId, ctx, task, opts) {
+  const o = opts || {};
+  const env = o.env || process.env;
+  const rid = String(roomId || "").trim();
+  if (!rid) return null;
+  let room = null;
+  try {
+    const st = surface.roomsStoreStatus();
+    if (!st || !st.ok) return null;
+    room = ((st.rooms && st.rooms.rooms) || []).find((r) => r && r.id === rid) || null;
+  } catch (_) {
+    return null;
+  }
+  if (!room) return null;
+  const bots = (surface.loadBots().bots) || [];
+  return buildRoomContext({
+    room,
+    bots,
+    botId,
+    mentionedNames: (ctx && ctx.mentioned_names) || [],
+    selfName: (ctx && ctx.name) || "",
+    currentTask: task,
+    sanitize: typeof o.sanitize === "function" ? o.sanitize : (x) => x,
+    maxField: 80,
+    maxTotal: Number(env.BITBOT_ROOM_CONTEXT_MAX || 4000),
+    maxRecent: Number(env.BITBOT_ROOM_RECENT_MAX || 6),
+    maxLine: Number(env.BITBOT_ROOM_RECENT_LINE_MAX || 320),
+  });
+}
+
 module.exports = {
   buildRoomContext,
+  buildRoomContextForSurface,
   recentFromTranscript,
   clipField,
   DEFAULT_MAX_FIELD,

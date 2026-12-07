@@ -53,7 +53,7 @@ function loadStores() {
  * 桌面侧 `ipcMain.handle("bitbot:rooms:list", …)` 调的就是 surface.roomsStoreStatus()，
  * 这里调的是同一个函数。运输层不同，业务实现只有一份。
  */
-function buildMethods({ sessions, surface, hub, getRunner, dataRoot }) {
+function buildMethods({ sessions, surface, hub, getRunner, getRoomStack, dataRoot }) {
   const ok = (payload) => ({ ok: true, ...payload });
   const { withDataLock } = require("./data_lock");
 
@@ -380,6 +380,144 @@ function buildMethods({ sessions, surface, hub, getRunner, dataRoot }) {
     }),
   });
 
+  /* ---- 群与流水线（写侧第二批） ---------------------------------------
+     与桌面同一条扇出路径（shared/room_dispatch）：桌面、CLI、手机都走它。
+     Q-6 的教训是「扇出只在桌面做」会变成别的端发群消息没人回、还不报错。
+     ------------------------------------------------------------------ */
+
+  const roomsPayload = () => {
+    try {
+      const st = surface.roomsStoreStatus();
+      return st && st.ok ? { ok: true, rooms: st.rooms } : { ok: false, error: (st && st.error) || "rooms_store_unreadable" };
+    } catch (err) {
+      return { ok: false, error: String((err && err.message) || err) };
+    }
+  };
+
+  methods.set("rooms.create", {
+    write: true,
+    run: write(async (payload) => {
+      const p = payload || {};
+      const res = surface.roomCreate(String(p.members || "").trim(), String(p.title || "").trim(), p.origin);
+      if (res && res.ok) hub.broadcast("rooms-changed", roomsPayload());
+      return res;
+    }),
+  });
+
+  methods.set("rooms.orchestrate", {
+    /* 长活，不进文件锁：它不是一次读-改-写，而是几十秒到几分钟的扇出，
+       锁住它会让整个数据根的其它写全排在后面。扇出内部由 surface 自己的
+       原子写与 transcription 口径保证一致性。 */
+    write: true,
+    run: async (payload) => {
+      const p = payload || {};
+      const roomId = String(p.room_id || "").trim();
+      const text = String(p.text || "").trim();
+      if (!roomId || !text) return { ok: false, error: "room_and_text_required" };
+      const stack = getRoomStack();
+      if (!stack) return { ok: false, error: "room_stack_unavailable" };
+      const bots = (surface.loadBots().bots) || [];
+      try {
+        const res = await stack.dispatchRoomTurn({
+          surface,
+          roomId,
+          text,
+          messageId: String(p.message_id || ""),
+          force: Boolean(p.force),
+          deps: {
+            runResponderTurn: stack.runtime.runResponderTurn,
+            selectResponders: stack.runtime.selectResponders,
+            // 综合回合是独立依赖（不是成员回合），吃同一份团队预算与取消通道。
+            synthesize: stack.turns.runSynthesisTurn,
+            // 拆解建议：模型只提建议，分工由宿主确定性执行。
+            proposeDecomposition: stack.turns.runDecompositionProposal,
+            maxTurns: Number(process.env.BITBOT_ROOM_BUDGET_TURNS || 7),
+            maxWallMs: Number(process.env.BITBOT_ROOM_BUDGET_WALL_MS || 600000),
+            maxTokens: Number(process.env.BITBOT_ROOM_BUDGET_TOKENS || 200000),
+            maxFailOpen: Number(process.env.BITBOT_ROOM_MAX_FAIL_OPEN || 2),
+            duplicateThreshold: Number(process.env.BITBOT_ROOM_DUPLICATE_THRESHOLD || 0.82),
+            leadBotId: process.env.BITBOT_ROOM_LEAD_BOT || "",
+            timeoutMs: Number(process.env.BITBOT_ROOM_RESPONDER_TIMEOUT_MS || 120000),
+            onFanout: (ev) =>
+              hub.broadcast("room-orchestrating", {
+                room_id: roomId,
+                task: (ev && ev.task) || text,
+                responders: ((ev && ev.responders) || []).map((r) => ({
+                  id: r.id,
+                  name: (bots.find((b) => b && b.id === r.id) || {}).name || r.name || r.id,
+                })),
+                member_count: (ev && ev.member_count) || 0,
+                policy: (ev && ev.policy) || "",
+                at: new Date().toISOString(),
+              }),
+          },
+        });
+        hub.broadcast("room-updated", {
+          room_id: roomId,
+          ok: Boolean(res && res.ok),
+          returned: res && res.returned,
+          total: res && res.total,
+          partial: Boolean(res && res.partial),
+          error: res && res.ok ? undefined : (res && res.error) || "orchestrate_failed",
+        });
+        hub.broadcast("rooms-changed", roomsPayload());
+        return res;
+      } catch (err) {
+        // 抛错也要让订阅者知道这一棒没成，别让界面一直停在「正在跑」。
+        hub.broadcast("room-updated", {
+          room_id: roomId,
+          ok: false,
+          error: String((err && err.message) || err),
+        });
+        return { ok: false, error: String((err && err.message) || err), room_id: roomId };
+      }
+    },
+  });
+
+  methods.set("rooms.task.steer", {
+    write: true,
+    run: write(async (payload) => {
+      const p = payload || {};
+      return surface.steerRoomTask(p.task_sig, p.room_id, p.text);
+    }),
+  });
+
+  methods.set("rooms.task.reassign", {
+    write: true,
+    run: write(async (payload) => {
+      const p = payload || {};
+      return surface.reassignRoomTask(p.task_sig, p.room_id, p.from_bot, p.to_bot);
+    }),
+  });
+
+  methods.set("rooms.task.cancel", {
+    write: true,
+    run: write(async (payload) => {
+      const p = payload || {};
+      const taskSig = String(p.task_sig || "").trim();
+      const roomId = String(p.room_id || "").trim();
+      const reason = String(p.reason || "user_stop").trim() || "user_stop";
+      if (!taskSig) return { ok: false, cancelled: 0, error: "task_sig_required" };
+      const out = surface.cancelRoomTask(taskSig, reason);
+      if (out && out.ok && roomId) {
+        try {
+          surface.appendRoomTranscript(roomId, {
+            kind: "task_state",
+            room_id: roomId,
+            task_sig: taskSig,
+            state: "cancelled",
+            reason,
+            at: new Date().toISOString(),
+          });
+        } catch (_) {
+          /* 落盘失败不该让「已经停了」变成「没停」 */
+        }
+      }
+      if (out && out.ok) hub.broadcast("room-updated", { room_id: roomId, task_sig: taskSig, state: "cancelled" });
+      return out;
+    }),
+  });
+
   return methods;
 }
 
@@ -492,8 +630,100 @@ function createRuntimeServer(opts = {}) {
     }
   }
 
-  const methods = buildMethods({ ...stores, hub, getRunner, dataRoot: DATA_ROOT });
-  const startedAt = Date.now();
+  /* 群栈：与桌面同一份 room_runtime / room_dispatch / room_turns。
+     只在这里拼装（依赖注入），业务逻辑一行不抄。 */
+  let roomStack = null;
+  function getRoomStack() {
+    if (roomStack) return roomStack;
+    const runner = getRunner();
+    if (!runner) return null;
+    try {
+      const { createRoomRuntime, roomSafeText } = require("./room_runtime");
+      const { createRoomTurns } = require("./room_turns");
+      const { buildRoomContextForSurface } = require("./room_context");
+      const { dispatchRoomTurn } = require("./room_dispatch");
+      const secretProtocol = require("../desktop/secret_protocol");
+      const { resolveMachineId } = require("./machine_identity");
+
+      const safe = (raw) => roomSafeText(raw, secretProtocol);
+      const machineId = resolveMachineId({ kind: "desktop" });
+      const buildContext = (roomId, botId, ctx, task) =>
+        buildRoomContextForSurface(stores.surface, roomId, botId, ctx, task, {
+          sanitize: safe,
+          env: process.env,
+        });
+
+      const runtime = createRoomRuntime({
+        runTurn: (text, ctx) => runner.runTurn(text, ctx),
+        surface: stores.surface,
+        dataRoot: DATA_ROOT,
+        secretProtocol,
+        machineKind: "desktop",
+        machineId,
+        onProgress: (row) => hub.broadcast("room-turn-progress", row),
+        onBotActivity: () => hub.broadcast("bots-changed", {}),
+      });
+
+      const turns = createRoomTurns({
+        runTurn: (text, ctx) => runner.runTurn(text, ctx),
+        surface: stores.surface,
+        machineKind: "desktop",
+        machineId,
+        buildRoomContext: buildContext,
+        safeText: safe,
+        env: process.env,
+      });
+
+      const ffi = runner.ffi;
+      // 「改向 ⇒ 立刻重跑」这种不显式传 deps 的路径也要拿得到 runner，
+      // 否则转录里多一条 replanned 却没有人重跑 —— 那是界面在说谎。
+      stores.surface.setRoomRuntimeDeps({
+        runResponderTurn: runtime.runResponderTurn,
+        resetStageFetchBudget: () => {
+          try {
+            if (ffi && typeof ffi.resetStageFetchBudget === "function") ffi.resetStageFetchBudget();
+          } catch (_) {
+            /* 清额度失败不影响这一棒 */
+          }
+        },
+        setStageMaterialProvided: (v, why) => {
+          try {
+            if (ffi && typeof ffi.setStageMaterialProvided === "function") return ffi.setStageMaterialProvided(v, why);
+          } catch (_) {
+            /* 设置失败不影响这一棒 */
+          }
+          return false;
+        },
+        setStageFetchMax: (n, why) => {
+          try {
+            if (ffi && typeof ffi.setStageFetchMax === "function") return ffi.setStageFetchMax(n, why);
+          } catch (_) {
+            /* 设置失败不影响这一棒 */
+          }
+          return -1;
+        },
+        selectResponders: runtime.selectResponders,
+        verifyLinks: (urls) => {
+          if (!ffi || typeof ffi.verifyLinkReachability !== "function") return Promise.resolve([]);
+          return ffi.verifyLinkReachability(urls, { timeoutMs: 9000, concurrency: 3, max: 12 });
+        },
+        prepareMaterials: (input) => {
+          if (!ffi || typeof ffi.prepareResearchMaterials !== "function") {
+            return Promise.resolve({ ok: false, reason: "prepare_materials_unavailable", candidates: [], skipped: 0 });
+          }
+          return ffi.prepareResearchMaterials(input);
+        },
+      });
+
+      roomStack = { runtime, turns, dispatchRoomTurn, machineId, safe };
+      return roomStack;
+    } catch (err) {
+      process.stderr.write(`[runtime] 群栈装配失败：${(err && err.message) || err}\n`);
+      return null;
+    }
+  }
+
+  const methods = buildMethods({ ...stores, hub, getRunner, getRoomStack, dataRoot: DATA_ROOT });  const startedAt = Date.now();
 
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, "http://localhost");
