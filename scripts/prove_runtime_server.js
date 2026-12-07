@@ -157,10 +157,49 @@ async function main() {
     const writes = ((methods.json && methods.json.methods) || []).filter((m) => m.write);
     // 写方法必须是**点过名的这几个**：新冒出一个写方法就说明有人绕过了
     // 「写侧先过单写者仲裁」这条边界，门要红。
-    const WRITE_ALLOW = ["turn", "turn.approval", "turn.cancel"];
+    const WRITE_ALLOW = [
+      "turn",
+      "turn.approval",
+      "turn.cancel",
+      "sessions.create",
+      "sessions.setActive",
+      "sessions.rename",
+      "sessions.delete",
+      "settings.set",
+    ];
     const unexpected = writes.map((m) => m.name).filter((n) => !WRITE_ALLOW.includes(n));
     check("写方法只有点过名的那几个", unexpected.length === 0, unexpected);
-    check("回合三件套在册", WRITE_ALLOW.every((n) => names.includes(n)), names);
+    check("回合三件套在册", ["turn", "turn.approval", "turn.cancel"].every((n) => names.includes(n)), names);
+    check("会话增删改在册", ["sessions.create", "sessions.delete"].every((n) => names.includes(n)), names);
+
+    console.log("[4d] 写锁跨进程互斥");
+    {
+      const root = fs.mkdtempSync(path.join(os.tmpdir(), "bitbot-lock-gate-"));
+      const file = path.join(root, "counter.txt");
+      const worker = path.join(root, "w.js");
+      fs.writeFileSync(
+        worker,
+        [
+          "const {withDataLock}=require(" + JSON.stringify(path.join(REPO, "hosts/shared/data_lock.js")) + ");",
+          "const fs=require('fs');",
+          "const root=process.env.ROOT, f=process.env.F;",
+          "for(let i=0;i<20;i++){withDataLock(root,()=>{const cur=fs.existsSync(f)?fs.readFileSync(f,'utf8'):'';fs.writeFileSync(f,cur+'x');});}",
+        ].join("\n"),
+      );
+      const runOne = () =>
+        new Promise((resolve) => {
+          const c = spawn(process.execPath, [worker], {
+            env: { ...process.env, ROOT: root, F: file },
+            stdio: "ignore",
+          });
+          c.on("exit", (code) => resolve(code));
+        });
+      const codes = await Promise.all([runOne(), runOne(), runOne()]);
+      const got = fs.existsSync(file) ? fs.readFileSync(file, "utf8").length : 0;
+      check("三个进程各写 20 次，一次不丢", got === 60, { got, codes });
+      check("锁文件用完即删", !fs.existsSync(path.join(root, ".data.lock")), null);
+      fs.rmSync(root, { recursive: true, force: true });
+    }
 
     console.log("[4b] SSE 事件流");
     const sseAnon = await req("GET", "/events");

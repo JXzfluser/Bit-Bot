@@ -53,8 +53,22 @@ function loadStores() {
  * 桌面侧 `ipcMain.handle("bitbot:rooms:list", …)` 调的就是 surface.roomsStoreStatus()，
  * 这里调的是同一个函数。运输层不同，业务实现只有一份。
  */
-function buildMethods({ sessions, surface, hub, getRunner }) {
+function buildMethods({ sessions, surface, hub, getRunner, dataRoot }) {
   const ok = (payload) => ({ ok: true, ...payload });
+  const { withDataLock } = require("./data_lock");
+
+  /* 所有写方法都必须过这一层：不是"顺手加个锁"，而是**新写方法默认必须走它**。
+     绕过它直接写盘的代码，门禁查不出来，但下一次"群怎么少了一个"就会查出来。 */
+  const write = (fn) => (...args) => {
+    try {
+      return withDataLock(dataRoot || DATA_ROOT, () => fn(...args));
+    } catch (err) {
+      if (err && err.message === "data_lock_timeout") {
+        return { ok: false, error: "data_lock_timeout", holder: err.holder || null };
+      }
+      return { ok: false, error: String((err && err.message) || err) };
+    }
+  };
 
   const methods = new Map();
 
@@ -243,7 +257,7 @@ function buildMethods({ sessions, surface, hub, getRunner }) {
           const { storeRowsFromResult } = require("./transcript_rules");
           const { rows, withheld } = storeRowsFromResult(body, result);
           if (withheld.length) result.debug_messages = withheld;
-          const appended = sessions.appendMessages(sessionId, rows);
+          const appended = withDataLock(DATA_ROOT, () => sessions.appendMessages(sessionId, rows));
           if (appended && appended.ok && appended.session) {
             const all = appended.session.messages || [];
             const tail = all.slice(Math.max(0, all.length - rows.length)).map((r) => r.id);
@@ -305,6 +319,64 @@ function buildMethods({ sessions, surface, hub, getRunner }) {
           }
         : null,
       pending_approval: turnState.pendingApproval ? turnState.pendingApproval.id : null,
+    }),
+  });
+
+  /* ---- 会话与设置（写侧第一批） ---------------------------------------
+     只放「桌面同名 IPC 已经在做、且不依赖窗口」的那几个。群与流水线
+     （rooms.create / rooms.orchestrate）留到下一批：它们要先把 renderer
+     侧的确认流程搬到服务端，不能只搬函数。
+     ------------------------------------------------------------------ */
+
+  methods.set("sessions.create", {
+    write: true,
+    run: write(async (title) => {
+      const r = sessions.create(String(title || "").trim() || "新对话");
+      hub.broadcast("sessions-changed", { created: r && r.session ? r.session.id : "" });
+      return r;
+    }),
+  });
+
+  methods.set("sessions.setActive", {
+    write: true,
+    run: write(async (id) => {
+      const r = sessions.setActive(String(id || ""));
+      hub.broadcast("sessions-changed", { active_id: r && r.active_id });
+      return r;
+    }),
+  });
+
+  methods.set("sessions.rename", {
+    write: true,
+    run: write(async (id, title) => {
+      if (typeof sessions.rename !== "function") return { ok: false, error: "rename unsupported" };
+      const r = sessions.rename(String(id || ""), String(title || ""));
+      hub.broadcast("sessions-changed", { renamed: String(id || "") });
+      return r;
+    }),
+  });
+
+  methods.set("sessions.delete", {
+    write: true,
+    run: write(async (id) => {
+      if (typeof sessions.remove !== "function") return { ok: false, error: "delete unsupported" };
+      const r = sessions.remove(String(id || ""));
+      hub.broadcast("sessions-changed", { deleted: String(id || "") });
+      return r;
+    }),
+  });
+
+  methods.set("settings.set", {
+    write: true,
+    run: write(async (patch) => {
+      const p = patch && typeof patch === "object" ? patch : {};
+      const r = surface.patchSettings(p);
+      if (r && r.ok) {
+        hub.broadcast("settings-changed", r);
+        // 时区变了要落到进程 env，不然定时任务还按旧时区算。
+        if (p.timezone) process.env.BITBOT_TZ = String(p.timezone);
+      }
+      return r;
     }),
   });
 
@@ -420,7 +492,7 @@ function createRuntimeServer(opts = {}) {
     }
   }
 
-  const methods = buildMethods({ ...stores, hub, getRunner });
+  const methods = buildMethods({ ...stores, hub, getRunner, dataRoot: DATA_ROOT });
   const startedAt = Date.now();
 
   const server = http.createServer(async (req, res) => {
