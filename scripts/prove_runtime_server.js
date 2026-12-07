@@ -155,6 +155,43 @@ async function main() {
     const shellRpc = await req("POST", "/rpc", { token: "", body: { method: "sessions.list", args: [] } });
     check("页面不鉴权 ≠ 数据不鉴权", shellRpc.status === 401, shellRpc.status);
 
+    /* ---- 设备令牌：一设备一把、带作用域、可单独吊销 ------------------ */
+    const issued = await req("POST", "/rpc", {
+      token: TOKEN,
+      body: { method: "runtime.devices.issue", args: [{ name: "gate-phone", scopes: ["read"] }] },
+    });
+    const devToken = (issued.json && issued.json.result && issued.json.result.token) || "";
+    check("admin 能签发设备令牌", /^bbd_[0-9a-f]{16,}$/.test(devToken), issued.json && issued.json.result && issued.json.result.error);
+    check("签发回报作用域", Boolean(issued.json && issued.json.result && (issued.json.result.scopes || []).join() === "read"));
+
+    const devRead = await req("POST", "/rpc", { token: devToken, body: { method: "sessions.list", args: [] } });
+    check("设备令牌能读", devRead.status === 200 && devRead.json && devRead.json.ok === true, devRead.status);
+
+    const devWrite = await req("POST", "/rpc", {
+      token: devToken,
+      body: { method: "settings.set", args: [{ theme: "x" }] },
+    });
+    check("只有 read 作用域 → 写方法 403 scope_denied", devWrite.status === 403 && devWrite.json && devWrite.json.error === "scope_denied", { status: devWrite.status, body: devWrite.json });
+
+    const devEscalate = await req("POST", "/rpc", {
+      token: devToken,
+      body: { method: "runtime.devices.issue", args: [{ name: "evil" }] },
+    });
+    check("设备令牌不能签发设备（admin_only）", devEscalate.status === 403 && devEscalate.json && devEscalate.json.error === "admin_only", devEscalate.status);
+
+    const devMethods = await req("GET", "/methods", { token: devToken });
+    check("设备令牌不给方法清单", devMethods.status === 403, devMethods.status);
+
+    const devFile = path.join(dataRoot, "runtime", "devices.json");
+    const rawDevices = fs.existsSync(devFile) ? fs.readFileSync(devFile, "utf8") : "";
+    check("磁盘上只存哈希，不存明文令牌", rawDevices.includes("token_sha256") && !rawDevices.includes(devToken), rawDevices.slice(0, 80));
+
+    const devId = (issued.json && issued.json.result && issued.json.result.id) || "";
+    const revoked = await req("POST", "/rpc", { token: TOKEN, body: { method: "runtime.devices.revoke", args: [devId] } });
+    check("admin 能吊销设备", revoked.json && revoked.json.result && revoked.json.result.ok === true, revoked.json && revoked.json.result);
+    const afterRevoke = await req("POST", "/rpc", { token: devToken, body: { method: "sessions.list", args: [] } });
+    check("吊销后立刻 401（只影响这一台）", afterRevoke.status === 401, afterRevoke.status);
+
     /* 手机页：任务优先的另一套布局，接的是同一个 /rpc。 */
     const mob = await req("GET", "/m");
     check("GET /m 回手机页", mob.status === 200 && /data-app="bitbot-mobile-shell"/.test(mob.text || ""), mob.status);
@@ -222,6 +259,8 @@ async function main() {
       "exportText",
       "saveArtifact",
       "artifacts.reviewByBot",
+      "runtime.devices.issue",
+      "runtime.devices.revoke",
       "secrets.set",
       "bots.op",
       "bots.setGroup",

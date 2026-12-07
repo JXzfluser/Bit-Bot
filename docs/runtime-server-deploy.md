@@ -132,7 +132,7 @@ journalctl -u bitbot-runtime -f
 | 启动即退出码 2 | 没给 `BITBOT_RUNTIME_TOKEN`。 |
 | `/healthz` 通，但 `turn` 报 `fetch failed` | 模型厂商域名不可达（例：`apihub.agnes-ai.com` 在某些网络被劫持）。`export BITBOT_LLM_PROVIDER=deepseek` 或换 base_url。 |
 | 内核 `moon exited 255` | `BITBOT_DATA_ROOT` 不在 checkout 内。 |
-| 所有方法 404 | 连到了别的进程。先看 `/methods` 数量对不对（当前 95）。 |
+| 所有方法 404 | 连到了别的进程。先看 `/methods` 数量对不对（当前 98）。 |
 | 壳里 `window.bitbot` undefined | preload 崩了。窗口是 `sandbox:true`，preload **不能** require 仓内模块 —— 门禁 `prove_runtime_parity` 钉了这条。 |
 | 写接口偶发「同一份数据被两头改」 | 有第二个实例在写同一份 `data/`。 |
 
@@ -171,9 +171,43 @@ http://<host>:18768/
 半路，这条留给桌面）；产物写操作（create / version / rollback）没有开到服务端，
 因为没有编排上下文就没有「谁在写第几版」。
 
-**还没做的**：设备级凭证。现在全机一把 token，手机上用等于把整机写权限塞进浏览器；
-公网可达之前必须先补一次性配对码 + 设备级 token（仓库里的 `device_keys` /
-`device_roster` 是现成的地基）。
+### 9.1 设备令牌（手机用这个，别用 admin 令牌）
+
+启动时那把 `BITBOT_RUNTIME_TOKEN` 是 **admin**：能签发/吊销设备、能调一切。
+手机不该拿它 —— 丢了就是整机可写。给手机签发一把设备令牌：
+
+```bash
+curl -s -X POST localhost:18768/rpc \
+  -H "Authorization: Bearer $BITBOT_RUNTIME_TOKEN" -H 'content-type: application/json' \
+  -d '{"method":"runtime.devices.issue","args":[{"name":"iPhone","scopes":["read","write"]}]}'
+# → {"id":"dev-…","token":"bbd_…","scopes":["read","write"]}
+```
+
+| 作用域 | 能做 |
+| --- | --- |
+| `read` | 一切 `write:false` 的方法（看会话/群/产物/待批） |
+| `write` | 加上写方法（发言、审批、改设置） |
+
+口径（都由服务端判，不看前端）：
+
+- 明文令牌**只在签发那一次**返回；磁盘 `<data>/runtime/devices.json` 只存 sha256，
+  备份泄漏不等于令牌泄漏；
+- 设备令牌**不能**签发新设备、**不能**读 `/methods`（那是运维面）；
+- 没有 `write` 就调写方法 → `403 scope_denied`；调 admin 方法 → `403 admin_only`；
+- 吊销只影响那一台，下一次请求立刻 401：
+
+```bash
+curl -s -X POST localhost:18768/rpc -H "Authorization: Bearer $ADMIN" \
+  -H 'content-type: application/json' -d '{"method":"runtime.devices.revoke","args":["dev-…"]}'
+curl -s -X POST localhost:18768/rpc -H "Authorization: Bearer $ADMIN" \
+  -H 'content-type: application/json' -d '{"method":"runtime.devices.list","args":[]}'
+```
+
+`/healthz` 会回 `devices` 数量，方便确认吊销生效。
+
+**还没做的**：签名级设备凭证（ADR 0008 的 ed25519，签名盖住方法/参数/时间戳/nonce）。
+现在这层挡得住"手机丢了"和"令牌外泄后单独吊销"，挡不住拿到令牌后的重放；
+公网可达之前建议再上签名那一层。
 
 ## 10. 还没搬到服务端的 62 个通道
 

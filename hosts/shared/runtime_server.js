@@ -25,6 +25,7 @@ const fs = require("fs");
 const http = require("http");
 const path = require("path");
 const crypto = require("crypto");
+const { createDeviceStore } = require("./runtime_devices");
 
 const REPO_ROOT = path.resolve(__dirname, "../..");
 const DATA_ROOT = process.env.BITBOT_DATA_ROOT
@@ -79,6 +80,7 @@ function stripHtmlToText(html) {
 function buildMethods({ sessions, surface, hub, getRunner, getRoomStack, artifactIo, dataRoot }) {
   const ok = (payload) => ({ ok: true, ...payload });
   const { withDataLock } = require("./data_lock");
+const { createDeviceStore } = require("./runtime_devices");
   const {
     ALLOWED_SECRET_KEYS,
     SECRET_STATUS_KEYS,
@@ -2386,6 +2388,47 @@ function buildMethods({ sessions, surface, hub, getRunner, getRoomStack, artifac
     },
   });
 
+  /* ---- 设备令牌（只有 admin 能碰） ------------------------------------- */
+  methods.set("runtime.devices.issue", {
+    write: true,
+    adminOnly: true,
+    run: async (payload) => {
+      try {
+        const res = deviceStore.issue(payload || {});
+        if (res && res.ok) hub.broadcast("settings-changed", { scope: "devices" });
+        return res;
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err) };
+      }
+    },
+  });
+
+  methods.set("runtime.devices.list", {
+    write: false,
+    adminOnly: true,
+    run: async () => {
+      try {
+        return deviceStore.list();
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err) };
+      }
+    },
+  });
+
+  methods.set("runtime.devices.revoke", {
+    write: true,
+    adminOnly: true,
+    run: async (id) => {
+      try {
+        const res = deviceStore.revoke(id);
+        if (res && res.ok) hub.broadcast("settings-changed", { scope: "devices" });
+        return res;
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err) };
+      }
+    },
+  });
+
   /* 手机端要「看这轮的产物」，桌面走的是一整个 artifacts op 分发（含 create /
      version / rollback）。服务端先只开读：list / get。写产物是桌面编排器的产物，
      没有编排就没有「谁在写第几版」的上下文，硬开写只会造出孤儿版本。 */
@@ -2457,12 +2500,27 @@ function timingSafeEqual(a, b) {
   }
 }
 
-function authorized(req) {
-  if (ALLOW_ANON && !TOKEN) return true;
+/* 两个角色：
+   - admin：启动时那把 BITBOT_RUNTIME_TOKEN，能签发/吊销设备、能调一切；
+   - device：runtime_devices 签出的 bbd_ 令牌，只有被授予的作用域。
+   设备令牌**不能**变成 admin —— 没有任何「升级」入口，只能重新签发。 */
+const deviceStore = createDeviceStore({ file: path.join(DATA_ROOT, "runtime", "devices.json") });
+
+function authOf(req) {
+  if (ALLOW_ANON && !TOKEN) return { ok: true, role: "admin", device: null };
   const header = String(req.headers.authorization || "");
   const m = /^Bearer\s+(.+)$/i.exec(header);
-  if (!m) return false;
-  return timingSafeEqual(m[1].trim(), TOKEN);
+  if (!m) return { ok: false, role: "", device: null };
+  const raw = m[1].trim();
+  if (TOKEN && timingSafeEqual(raw, TOKEN)) return { ok: true, role: "admin", device: null };
+  let dev = null;
+  try { dev = deviceStore.findByToken(raw); } catch (_) { dev = null; }
+  if (dev) return { ok: true, role: "device", device: dev };
+  return { ok: false, role: "", device: null };
+}
+
+function authorized(req) {
+  return authOf(req).ok;
 }
 
 function sendJson(res, status, payload) {
@@ -2665,6 +2723,7 @@ function createRuntimeServer(opts = {}) {
         data_root: DATA_ROOT,
         methods: methods.size,
         auth: TOKEN ? "bearer" : "anon",
+        devices: (() => { try { return deviceStore.list().devices.filter((d) => !d.revoked).length; } catch (_) { return null; } })(),
         sse_clients: hub.size(),
       });
     }
@@ -2706,7 +2765,11 @@ function createRuntimeServer(opts = {}) {
       /* EventSource 不能带 header，所以这一条允许 ?token=；
          代价是 token 会进 URL —— 因此本服务不记访问日志，也只绑回环。 */
       const qToken = String(url.searchParams.get("token") || url.searchParams.get("access_token") || "");
-      const authed = authorized(req) || (qToken && timingSafeEqual(qToken, TOKEN));
+      let authed = authOf(req).ok;
+      if (!authed && qToken) {
+        authed = Boolean(TOKEN && timingSafeEqual(qToken, TOKEN)) ||
+          Boolean((() => { try { return deviceStore.findByToken(qToken); } catch (_) { return null; } })());
+      }
       if (!authed) return sendJson(res, 401, { ok: false, error: "unauthorized" });
       res.writeHead(200, {
         "content-type": "text/event-stream; charset=utf-8",
@@ -2720,7 +2783,10 @@ function createRuntimeServer(opts = {}) {
     }
 
     if (p === "/methods" && req.method === "GET") {
-      if (!authorized(req)) return sendJson(res, 401, { ok: false, error: "unauthorized" });
+      const who = authOf(req);
+      if (!who.ok) return sendJson(res, 401, { ok: false, error: "unauthorized" });
+      /* 方法清单是给运维看的（也暴露了写方法名单），设备令牌不给。 */
+      if (who.role !== "admin") return sendJson(res, 403, { ok: false, error: "admin_only" });
       return sendJson(res, 200, {
         ok: true,
         methods: [...methods.entries()].map(([name, m]) => ({ name, write: Boolean(m.write) })),
@@ -2728,7 +2794,8 @@ function createRuntimeServer(opts = {}) {
     }
 
     if (p === "/rpc" && req.method === "POST") {
-      if (!authorized(req)) return sendJson(res, 401, { ok: false, error: "unauthorized" });
+      const who = authOf(req);
+      if (!who.ok) return sendJson(res, 401, { ok: false, error: "unauthorized" });
       let payload = null;
       try {
         payload = JSON.parse(await readBody(req));
@@ -2740,6 +2807,16 @@ function createRuntimeServer(opts = {}) {
       const hit = methods.get(method);
       if (!hit) {
         return sendJson(res, 404, { ok: false, error: "unknown_method", method });
+      }
+      /* 作用域是服务端判的，不看前端传了什么：没 write 就是不能写。 */
+      if (who.role !== "admin") {
+        if (hit.adminOnly) {
+          return sendJson(res, 403, { ok: false, error: "admin_only", method });
+        }
+        const scopes = (who.device && who.device.scopes) || [];
+        if (hit.write && !scopes.includes("write")) {
+          return sendJson(res, 403, { ok: false, error: "scope_denied", method, need: "write" });
+        }
       }
       try {
         const result = await hit.run(...args);
