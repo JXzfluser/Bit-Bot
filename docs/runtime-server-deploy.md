@@ -1,0 +1,147 @@
+# 把运行时跑在云服务器上
+
+这份文档只回答一件事：**怎样让 Bit Bot 在一台没有图形界面的机器上跑起来，并且让桌面壳（或别的前端）连上去用它。**
+
+一句话结构：
+
+```
+        ┌──────────────┐   HTTP + SSE   ┌─────────────────────────┐
+        │  任意薄壳      │ ─────────────> │  runtime_server.js      │
+        │ (Electron/Web) │   Bearer token │  数据层 + 内核 + 审批    │
+        └──────────────┘                └─────────────────────────┘
+                                              └─ data/（唯一真相）
+```
+
+壳可以换，可以同时开多个；`data/` 和业务实现只有一份，住在服务端。
+
+## 1. 五分钟起一台
+
+```bash
+git clone <repo> /workspace/bitbot && cd /workspace/bitbot
+npm --prefix hosts/desktop ci           # 只装依赖，不需要打包
+export BITBOT_RUNTIME_TOKEN=$(openssl rand -hex 32)
+bash scripts/start-runtime.sh
+```
+
+看到 `[runtime] ready: http://127.0.0.1:18768/healthz` 就好了。
+
+自检三条：
+
+```bash
+curl -s localhost:18768/healthz                    # {"ok":true,"schema":1,...}
+curl -s -H "Authorization: Bearer $BITBOT_RUNTIME_TOKEN" localhost:18768/methods | head -c 400
+curl -s -H "Authorization: Bearer $BITBOT_RUNTIME_TOKEN" -H 'content-type: application/json' \
+     -d '{"method":"sessions.list","args":[]}' localhost:18768/rpc | head -c 300
+```
+
+## 2. 环境变量
+
+| 变量 | 默认 | 说明 |
+| --- | --- | --- |
+| `BITBOT_RUNTIME_TOKEN` | 无（**必填**） | 缺失直接退出码 2。比较是常量时间的。 |
+| `BITBOT_RUNTIME_PORT` | `18768` | |
+| `BITBOT_RUNTIME_HOST` | `127.0.0.1` | 只绑回环是默认形态；请用反代对外。 |
+| `BITBOT_DATA_ROOT` | `<repo>/data` | **必须在 checkout 内**，否则内核 `moon exited 255`（内核 cwd 是它上一级，要找 `moon.mod`）。 |
+| `BITBOT_ENV_LOCAL` | `<repo>/hosts/desktop/.env.local` | 凭证文件；服务端与桌面共用同一套白名单/掩码实现。 |
+| `BITBOT_DATA_LOCK_TIMEOUT_MS` | `20000` | 写锁等待上限。 |
+| `BITBOT_DATA_LOCK_STALE_MS` | `120000` | 持锁者多久没动静算死。 |
+| `BITBOT_RUNTIME_APPROVAL_TIMEOUT_MS` | `120000` | 审批握手超时（超时按拒绝，不按同意）。 |
+| `BITBOT_RUNTIME_HEARTBEAT_MS` | `15000` | SSE 心跳。 |
+| `BITBOT_RUNTIME_ALLOW_ANON` | 关闭 | 仅限本机调试，别在生产打开。 |
+
+## 3. 让桌面壳连过来
+
+壳这边只要两个变量，行为就整体切到 HTTP：
+
+```bash
+export BITBOT_RUNTIME_URL=http://127.0.0.1:18768
+export BITBOT_RUNTIME_TOKEN=<同一把 token>
+```
+
+`preload.js` 里只有一个岔路口：通道在 `CHANNEL_TO_METHOD` 表里（当前 88 条）且
+运行时可用 → `POST /rpc`；否则原样走 IPC。**没配这两个变量时，桌面行为与改造前
+完全一致**，所以可以一个环境一个环境地切，不必一次全换。
+
+判断当前窗口到底走哪条：
+
+```js
+await window.bitbot.runtime.info()
+// { enabled:true, url:"http://...", transport:"http", bridged_channels:88 }
+```
+
+订阅事件（SSE）：
+
+```js
+const off = window.bitbot.runtime.subscribe((msg) => { /* llm-stream / room-updated ... */ },
+                                            { events: ["llm-stream", "room-updated"] });
+```
+
+服务端侧等价写法见 `hosts/shared/runtime_client.js`（Node 用的那份）。注意
+**EventSource 不能带 header**，所以 `/events` 允许 `?token=`；对应的取舍是这条
+路径不记访问日志、推荐仍然只绑回环。
+
+## 4. 反向代理
+
+服务端只认 Bearer token，前面用 Caddy：
+
+```
+bot.example.com {
+    reverse_proxy 127.0.0.1:18768
+    encode zstd gzip
+}
+```
+
+要点：
+
+- `GET /events` 必须关掉缓冲（Caddy 默认不缓冲，nginx 要 `proxy_buffering off;` 且
+  `proxy_read_timeout` 放到 ≥ 5 分钟），否则流式会整段憋住。
+- 不要把 `?token=` 写进任何会被转发的日志。
+- 要公网多端用，先想清楚「谁有 token = 谁能下指令」；目前没有按用户隔离的权限层。
+
+## 5. 常驻
+
+```bash
+sudo cp scripts/bitbot-runtime.service.example /etc/systemd/system/bitbot-runtime.service
+sudo install -d -m 700 /etc/bitbot
+printf 'BITBOT_RUNTIME_TOKEN=%s\n' "$(openssl rand -hex 32)" | sudo tee /etc/bitbot/runtime.env >/dev/null
+sudo chmod 600 /etc/bitbot/runtime.env
+sudo systemctl daemon-reload && sudo systemctl enable --now bitbot-runtime
+journalctl -u bitbot-runtime -f
+```
+
+两条硬约束：
+
+- **守护进程只能有一个。** `daemon.ensure` 在服务端形态下回 `not_owned_here` ——
+  定时任务的守护交给 systemd；服务端再 fork 一个，就是两个守护抢同一批任务。
+- 停机走 `SIGTERM`：回合是长活，`TimeoutStopSec` 给足（模板里 30s），别直接 `-9`。
+
+## 6. 数据与备份
+
+- 所有状态都在 `data/`（`sessions` `bots` `rooms` `tasks` `routines` `llm` `workspace`…）。
+  备份就备份这一个目录；`data/workspace/*/work/` 里可能有嵌套 git 仓库，别对整棵树
+  `git add -A`。
+- 写操作走文件锁（`hosts/shared/data_lock.js`，`O_EXCL` + 退避）。**同一时刻只能有
+  一个进程在写**：不要把同一份 `data/` 同时挂给两个运行时实例。
+- 凭证在 `BITBOT_ENV_LOCAL` 指向的文件里，`upsert` 语义（只改自己那几个键），
+  不要手动整份覆盖。
+
+## 7. 排错对照
+
+| 现象 | 原因 |
+| --- | --- |
+| 启动即退出码 2 | 没给 `BITBOT_RUNTIME_TOKEN`。 |
+| `/healthz` 通，但 `turn` 报 `fetch failed` | 模型厂商域名不可达（例：`apihub.agnes-ai.com` 在某些网络被劫持）。`export BITBOT_LLM_PROVIDER=deepseek` 或换 base_url。 |
+| 内核 `moon exited 255` | `BITBOT_DATA_ROOT` 不在 checkout 内。 |
+| 所有方法 404 | 连到了别的进程。先看 `/methods` 数量对不对（当前 92）。 |
+| 壳里 `window.bitbot` undefined | preload 崩了。窗口是 `sandbox:true`，preload **不能** require 仓内模块 —— 门禁 `prove_runtime_parity` 钉了这条。 |
+| 写接口偶发「同一份数据被两头改」 | 有第二个实例在写同一份 `data/`。 |
+
+## 8. 还没搬到服务端的 63 个通道
+
+它们归**壳**：文件/头像选择器、系统保存对话框、OS 默认程序打开、托盘/快捷键/通知、
+屏幕截帧与麦克风、中继与入站 webhook、vault、electron-updater（OTA）、应用菜单、
+gh CLI、grok 迁移、`daemon.ensure`。每一类在 `scripts/prove_runtime_parity.js` 的
+`SHELL_ONLY` 表里都有中文理由；想改判，得同时改那张表和 `WRITE_ALLOW`，否则门禁会红。
+
+其中 `artifacts.reviewByBot` 是唯一标了「下一版接」的：它要的是群响应者回合，
+运行时侧已经有 `roomStack`。
