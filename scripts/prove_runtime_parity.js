@@ -91,6 +91,63 @@ const BINDINGS = {
   "messages.delete": "messages.delete",
   "plugins.op": "plugins.op",
   llmExtractTeam: "llm.extractTeam",
+  "account.status": "account.status",
+  "account.signIn": "account.signIn",
+  "account.setEmail": "account.setEmail",
+  "account.signOut": "account.signOut",
+  "account.switchTo": "account.switch",
+  "usage.week": "usage.week",
+  productStatus: "product.status",
+  llmCatalog: "llm.catalog",
+  llmModels: "llm.models",
+  "bots.setPrompt": "bots.setPrompt",
+  "bots.setDeliverable": "bots.setDeliverable",
+  "routines.list": "routines.list",
+  "agents.state": "agents.state",
+  "agents.workspace": "agents.workspace",
+  "file.readText": "file.readText",
+  webfetch: "webfetch",
+  "dags.get": "dags",
+  "skills.list": "skills.list",
+  "messages.regenerate": "messages.regenerate",
+  "routines.op": "routines.op",
+  "secrets.probeCnChannels": "secrets.probeCnChannels",
+  answerLoopApproval: "turn.approval",
+  teamCreateWorkspace: "team.createWorkspace",
+  boot: "boot",
+  "approvals.denyReceipt": "approvals.denyReceipt",
+  "approvals.runAllowed": "approvals.runAllowed",
+  "botAbilities.get": "botAbilities.get",
+  "memory.list": "memory",
+  "memory.add": "memory",
+  "memory.forget": "memory",
+  "privacy.status": "privacy.status",
+  "voice.ingest": "voice.ingest",
+  "connections.save": "connections.save",
+  "plugins.manifest.list": "plugins.manifest",
+  "plugins.manifest.install": "plugins.manifest",
+  "plugins.manifest.grant": "plugins.manifest",
+  "plugins.manifest.enable": "plugins.manifest",
+  "plugins.manifest.disable": "plugins.manifest",
+  "plugins.manifest.uninstall": "plugins.manifest",
+  "plugins.toolToggle": "plugins.toolToggle",
+  "daemon.status": "daemon.status",
+};
+
+/* 事件订阅：渲染层的 onXxx 不是"方法"，是 SSE 上的一条事件名。
+   这里逐条钉住"服务端到底有没有广播它"，免得订阅了一个永远不会来的事件。 */
+const EVENTS = {
+  onTurnProgress: "turn-progress",
+  onAgentLoop: "agent-step",
+  onLoopApproval: "loop-approval",
+  "rooms.onRoomOrchestrating": "room-orchestrating",
+  "rooms.onRoomTurnProgress": "room-turn-progress",
+  "rooms.onRoomUpdated": "room-updated",
+  "rooms.onRoomsChanged": "rooms-changed",
+  onBotsChanged: "bots-changed",
+  onSessionsChanged: "sessions-changed",
+  onLlmStream: "llm-stream",
+  onSettingsChanged: "settings-changed",
 };
 
 /* 归壳：这些**不该**有运行时方法。OS 打开文件、任务栏角标、系统托盘、文件选择器、
@@ -106,10 +163,49 @@ const SHELL_ONLY = {
   "ota.check": "自动更新靠 electron-updater + 打包态",
   "ota.download": "同上（要写入应用目录并重启）",
   "ota.restart": "同上",
+  "ota.status": "安装/更新状态读的是打包态元数据",
+  pairing: "本机配对依赖桌面入站监听（cnInbound）",
+  "pairing.state": "同上",
+  "pairing.setLan": "同上（要改本机网卡监听）",
+  cnInboundStatus: "入站监听是桌面宿主的能力，服务端未起",
+  "channel.list": "手机绑定通道，靠桌面入站",
+  "channel.beginBind": "同上",
+  "channel.setEnabled": "同上",
+  "channel.unbind": "同上",
+  "devices.list": "设备名册由入站服务维护",
+  "devices.revoke": "同上",
+  "relaySettings.get": "中继配置存在本机 vault（OS 钥匙串）",
+  "relaySettings.save": "同上",
+  "relaySettings.bootstrap": "同上",
+  "relaySettings.disable": "同上",
+  "secrets.vault": "保险库用 OS 钥匙串加密（safeStorage）",
+  "secrets.submit": "同上",
+  "secrets.remove": "同上",
+  "secrets.runGate": "跑本机验收脚本（bash 子进程）",
+  "onChannelBound": "入站事件，服务端未起入站",
+  "onApprovalAlwaysAllow": "由 approvals.decide 的回执替代，不再单播",
+  "grok.scan": "Grok 迁移读本机桌面数据目录（hosts/desktop/grok_import）",
+  "grok.apply": "同上",
+  "github.status": "读本机 gh CLI 的登录态（工具链，不是服务状态）",
+  "daemon.ensure": "守护进程交给部署件（systemd），服务端不自建",
+  "attachments.stagePaths": "路径来自系统文件选择器（壳）",
+  "artifacts.reviewByBot": "要群响应者回合，运行时已有 roomStack，下一版接",
+  "autostart.get": "开机自启是系统级设置",
+  "bots.notify": "系统通知",
+  "notify.turn": "系统通知",
+  "bots.pickAvatar": "系统文件选择器",
+  "computer.frame": "本机屏幕截帧",
+  "screenshot.capture": "本机屏幕截取（要系统录屏权限）",
+  "media.mic": "麦克风录音",
+  "onMenuNewChat": "菜单事件（壳）",
+  "onMenuSidebarToggle": "菜单事件（壳）",
+  "onFocusSession": "菜单事件（壳）",
+  relocalizeMenu: "重建应用菜单（壳）",
+  "plugins.manifest.pick": "系统目录选择器",
 };
 
 /* 当前门槛：绑定过的调用点。只许涨。 */
-const COVERED_FLOOR = 144;
+const COVERED_FLOOR = 187;
 
 function main() {
   console.log("[1] 读三份事实");
@@ -138,25 +234,38 @@ function main() {
   console.log("[4] 覆盖度");
   let covered = 0;
   let shell = 0;
+  let events = 0;
   const missing = [];
   for (const [api, n] of Object.entries(counts)) {
     if (BINDINGS[api]) covered += n;
+    else if (EVENTS[api]) events += n;
     else if (SHELL_ONLY[api]) shell += n;
     else missing.push([api, n]);
   }
   missing.sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   const pct = total ? ((covered / total) * 100).toFixed(1) : "0";
 
-  console.log(`  · 调用点 ${total}：已接 ${covered}（${pct}%）/ 归壳 ${shell} / 未接 ${total - covered - shell}`);
+  console.log(
+    `  · 调用点 ${total}：已接 ${covered}（${pct}%）/ 事件 ${events} / 归壳 ${shell} / 未接 ${total - covered - events - shell}`,
+  );
   console.log("  · 未接 top10：" + missing.slice(0, 10).map(([k, v]) => `${k}×${v}`).join("，"));
 
   check(`已接调用点不少于 ${COVERED_FLOOR}（只增不减）`, covered >= COVERED_FLOOR, covered);
+  /* 这条才是"搬完了"的定义：每个渲染层调用都得有归属 —— 已接、走事件、
+     或明确归壳并写清理由。留一个"说不清"的，就是将来某天按钮不响的来源。 */
+  check("没有归属不清的调用（已接/事件/归壳之外为 0）", missing.length === 0, missing.slice(0, 10));
 
   /* 这几个是"最常用却最容易漏"的，单列出来：它们的名字和渲染层写法不一样
      （cancelTurn / llmStatus / cnStatus），改名时最容易掉。 */
   const mustHave = ["turn", "cancelTurn", "llmStatus", "cnStatus", "readArtifact", "sessions.list"];
   const lost = mustHave.filter((k) => !BINDINGS[k]);
   check("高频且易漏的绑定都还在", lost.length === 0, lost);
+
+  console.log("[5] 订阅的每个事件都得真有人广播");
+  const notBroadcast = Object.entries(EVENTS)
+    .filter(([, ev]) => !server.includes(`"${ev}"`))
+    .map(([api, ev]) => `${api} → ${ev}`);
+  check("事件表里每条都能在服务端找到广播", notBroadcast.length === 0, notBroadcast);
 
   check(
     "归壳清单里没有混进可服务化的东西",

@@ -60,6 +60,21 @@ function loadStores() {
  * 桌面侧 `ipcMain.handle("bitbot:rooms:list", …)` 调的就是 surface.roomsStoreStatus()，
  * 这里调的是同一个函数。运输层不同，业务实现只有一份。
  */
+/* 去标签取正文：与服务端 webfetch、桌面 webfetch 用的是同一条规则（纯函数，
+   没有 DOM、没有执行）。 */
+function stripHtmlToText(html) {
+  if (!html) return "";
+  let s = String(html);
+  s = s.replace(/<script[\s\S]*?<\/script>/gi, " ");
+  s = s.replace(/<style[\s\S]*?<\/style>/gi, " ");
+  s = s.replace(/<!--[\s\S]*?-->/g, " ");
+  s = s.replace(/<[^>]+>/g, " ");
+  s = s.replace(/&nbsp;/gi, " ").replace(/&amp;/gi, "&").replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">").replace(/&quot;/gi, "\"").replace(/&#39;/gi, "'");
+  s = s.replace(/[ \t]+/g, " ").replace(/\n{2,}/g, "\n").replace(/ +/g, " ").trim();
+  return s;
+}
+
 function buildMethods({ sessions, surface, hub, getRunner, getRoomStack, artifactIo, dataRoot }) {
   const ok = (payload) => ({ ok: true, ...payload });
   const { withDataLock } = require("./data_lock");
@@ -71,6 +86,13 @@ function buildMethods({ sessions, surface, hub, getRunner, getRoomStack, artifac
   } = require("./env_local");
   const { parseEnvFile } = require("./host_env");
   const { buildCnChannels } = require("./cn_channels");
+  const agentMemory = require("./agent_memory");
+  const botAbilities = require("./bot_abilities");
+  const { computePrivacyStatus } = require("./privacy_status");
+  const pluginManifest = require("./plugin_manifest");
+  const taskDag = require("./task_dag");
+  const agentState = require("./agent_state");
+  const agentWorkspace = require("./agent_workspace");
   const connections = require("./connections");
   const promptRegistry = require("./prompt_registry");
   const llmBudget = require("./llm_budget");
@@ -691,33 +713,86 @@ function buildMethods({ sessions, surface, hub, getRunner, getRoomStack, artifac
      服务端只放行只读的 op:"list"；install/grant/enable 是写，没搬 —— 未知 op
      一律拒，不做反射式转发。 */
   methods.set("plugins.manifest", {
-    write: false,
+    write: true,
     run: async (payload) => {
-      const op = String((payload && payload.op) || "").trim();
-      if (op !== "list") {
-        return { ok: false, error: "op_not_ported", op, pretend_applied: false };
+      const p = payload || {};
+      const op = String(p.op || "list");
+      try {
+        if (op === "list") return pluginManifest.listPlugins(dataRoot);
+        if (op === "install") return pluginManifest.installPlugin(dataRoot, p.source_dir, { force: p.force === true });
+        if (op === "grant") return pluginManifest.grantPermissions(dataRoot, p.id, p.permissions || []);
+        if (op === "enable") return pluginManifest.setEnabled(dataRoot, p.id, true);
+        if (op === "disable") return pluginManifest.setEnabled(dataRoot, p.id, false);
+        if (op === "uninstall") return pluginManifest.uninstallPlugin(dataRoot, p.id);
+        return { ok: false, error: "unknown_plugin_op", op };
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err) };
       }
+    },
+  });
+
+  methods.set("plugins.toolToggle", {
+    write: true,
+    run: async (opts) => {
+      const ns = String((opts && opts.namespace) || "").trim();
+      const tool = String((opts && opts.tool) || "").trim();
+      const enabled = Boolean(opts && opts.enabled);
+      if (!ns || !tool) return { ok: false, error: "namespace+tool required" };
       const ffi = ffiOf();
       if (!ffi || typeof ffi.executeHostEffects !== "function") {
-        return { ok: false, error: "runtime_unavailable", pretend_applied: false };
+        return { ok: false, error: "runtime_unavailable" };
       }
       try {
         const results = await ffi.executeHostEffects(
-          [{ kind: "mcp_list_plugins", command: "" }],
-          { sessionId: "plugins-manifest" },
+          [{ kind: "mcp_tool_toggle", command: `${ns}|${tool}|${enabled ? "on" : "off"}` }],
+          { sessionId: "plugins-panel" },
         );
-        const hit = (results || []).find((r) => r && r.kind === "mcp_list_plugins");
-        let parsed = {};
+        const hit = (results || []).find((r) => r && r.kind === "mcp_tool_toggle");
+        let payload = {};
         try {
-          parsed = JSON.parse((hit && hit.stdout) || "{}");
+          payload = JSON.parse((hit && hit.stdout) || "{}");
         } catch (_) {
-          parsed = {};
+          payload = {};
         }
-        return { ok: Boolean(hit && hit.ok), op, plugins: parsed.plugins || [], pretend_applied: false };
+        return {
+          ok: Boolean(hit && hit.ok),
+          refused: Boolean(payload.refused),
+          error: payload.error || (hit && !hit.ok ? hit.error || "host_failed" : undefined),
+          namespace: ns,
+          tool,
+          enabled,
+        };
       } catch (err) {
-        return { ok: false, error: String((err && err.message) || err), pretend_applied: false };
+        return { ok: false, error: String((err && err.message) || err) };
       }
     },
+  });
+
+  /* 定时任务守护：状态从盘上读（daemon-status.json）。**不在这里 fork 守护进程** ——
+     部署件已给 systemd unit，由它托管；服务再 spawn 一个只会出现两个守护抢同一批
+     定时任务。ensure 因此如实回 not_owned_here。 */
+  methods.set("daemon.status", {
+    write: false,
+    run: async () => {
+      const fs = require("fs");
+      const p = path.join(dataRoot, "routines", "daemon-status.json");
+      try {
+        if (fs.existsSync(p)) return { ok: true, path: p, status: JSON.parse(fs.readFileSync(p, "utf8")) };
+      } catch (_) {
+        /* ignore */
+      }
+      return { ok: true, path: p, status: { daemon: false, long_lived: false, note: "no daemon-status yet" } };
+    },
+  });
+
+  methods.set("daemon.ensure", {
+    write: true,
+    run: async () => ({
+      ok: false,
+      skipped: true,
+      error: "not_owned_here",
+      note: "守护进程由部署件（systemd）托管；服务端不 fork 第二个守护",
+    }),
   });
 
   /* ---- 附件预览（只读） --------------------------------------------- */
@@ -1313,6 +1388,858 @@ function buildMethods({ sessions, surface, hub, getRunner, getRoomStack, artifac
         };
       } catch (err) {
         return { ok: false, reason: "exception", error: String((err && err.message) || err) };
+      }
+    },
+  });
+
+  /* ---- 账号 / 用量 / 产品状态 / 模型目录 ----------------------------- */
+
+  const runAccountEffect = async (kind, command) => {
+    const ffi = ffiOf();
+    if (!ffi || typeof ffi.executeHostEffects !== "function") {
+      return { ok: false, refused: false, payload: {}, error: "runtime_unavailable" };
+    }
+    try {
+      const results = await ffi.executeHostEffects([{ kind, command }], { sessionId: "account-panel" });
+      const hit = (results || []).find((r) => r && r.kind === kind);
+      let payload = {};
+      try {
+        payload = JSON.parse((hit && hit.stdout) || "{}");
+      } catch (_) {
+        payload = {};
+      }
+      return {
+        ok: Boolean(hit && hit.ok),
+        refused: Boolean(payload.refused),
+        payload,
+        error: payload.error || (hit && !hit.ok ? hit.error || "host_failed" : undefined),
+      };
+    } catch (err) {
+      return { ok: false, refused: false, payload: {}, error: String((err && err.message) || err) };
+    }
+  };
+
+  methods.set("account.status", {
+    write: false,
+    run: () => runAccountEffect("account_status", "whoami"),
+  });
+
+  methods.set("account.signIn", {
+    write: true,
+    run: (label) => runAccountEffect("account_sign_in", String(label || "").trim().replace(/ /g, "+")),
+  });
+
+  /* 邮箱是**用户自己填的**，不走 effect：让模型去产生"设置邮箱"这种 intent，
+     等于多开一条能被别人触发的路。 */
+  methods.set("account.setEmail", {
+    write: true,
+    run: async (payload) => {
+      try {
+        const p = payload || {};
+        return surface.accountSetEmail(String(p.label || "").trim(), String(p.email || "").trim());
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err) };
+      }
+    },
+  });
+
+  methods.set("account.signOut", {
+    write: true,
+    run: () => runAccountEffect("account_sign_out", "local"),
+  });
+
+  methods.set("account.switch", {
+    write: true,
+    run: (label) => runAccountEffect("account_switch", String(label || "").trim().replace(/ /g, "+")),
+  });
+
+  methods.set("usage.week", {
+    write: false,
+    run: async () => {
+      try {
+        return { ok: true, usage: surface.weekView() };
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err) };
+      }
+    },
+  });
+
+  /* 产品状态：备案/审核门/OTA 都是"有没有配"的事实。服务端没有 app.isPackaged，
+     也没有 updater —— 这两项如实回 false + residual，不冒充"已就绪"。 */
+  methods.set("product.status", {
+    write: false,
+    run: async () => {
+      let llm = null;
+      const ffi = ffiOf();
+      try {
+        llm = ffi && typeof ffi.listLlmCatalog === "function" ? ffi.listLlmCatalog() : null;
+      } catch (_) {
+        llm = null;
+      }
+      const filingIcp = Boolean(String(process.env.BITBOT_ICP_FILING || "").trim());
+      const filingAlgo = Boolean(String(process.env.BITBOT_ALGORITHM_FILING || "").trim());
+      const moderation = process.env.BITBOT_CONTENT_MODERATION === "1";
+      const otaFeed = Boolean(String(process.env.BITBOT_UPDATE_FEED_URL || "").trim());
+      return {
+        ok: true,
+        desktop_first: false,
+        mobile_deferred: false,
+        mobile_ready: false,
+        llm: llm && llm.active ? llm.active : null,
+        filing: { icp: filingIcp, algorithm: filingAlgo, residual: !(filingIcp || filingAlgo) },
+        content_moderation: { armed: moderation, residual: !moderation },
+        ota: {
+          feed_configured: otaFeed,
+          updater_loaded: false,
+          packaged: false,
+          last_check: null,
+          last_result: null,
+          update_available: false,
+          update_downloaded: false,
+          error: null,
+          residual: true,
+        },
+        pretend_complete: false,
+      };
+    },
+  });
+
+  methods.set("llm.models", {
+    write: false,
+    run: async (payload) => {
+      const p = payload || {};
+      const provider = String(p.provider || "").trim();
+      const ffi = ffiOf();
+      if (!ffi || typeof ffi.llmProviderModels !== "function") {
+        return { ok: false, provider_id: provider, models: [], residual: "host_too_old" };
+      }
+      try {
+        /* /v1/models 每家 OpenAI 兼容端点都有；force 是界面上的"刷新"，
+           绕过 6 小时缓存。 */
+        return await ffi.llmProviderModels(provider, { force: Boolean(p.force) });
+      } catch (err) {
+        return { ok: false, provider_id: provider, models: [], residual: String((err && err.message) || err) };
+      }
+    },
+  });
+
+  methods.set("llm.catalog", {
+    write: false,
+    run: async () => {
+      const ffi = ffiOf();
+      try {
+        if (ffi && typeof ffi.listLlmCatalog === "function") return ffi.listLlmCatalog();
+        const cfg = resolveLlm();
+        if (!cfg) return { ok: false, error: "runtime_unavailable", pretend_ready: false };
+        return {
+          ok: true,
+          active: {
+            provider_id: cfg.provider_id,
+            label: cfg.label,
+            model: cfg.model,
+            key_configured: Boolean(cfg.key_configured),
+          },
+          providers: [],
+          pretend_ready: false,
+        };
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err), pretend_ready: false };
+      }
+    },
+  });
+
+  /* ---- Bot 提示词/交付契约 / 定时任务列表 / 工位 / 读文本 ------------- */
+
+  methods.set("bots.setPrompt", {
+    write: true,
+    run: async (payload) => {
+      const p = payload || {};
+      try {
+        const r = surface.updateBot({
+          bot_id: p.bot_id,
+          prompt: p.prompt === undefined ? undefined : p.prompt,
+        });
+        if (r && r.ok) hub.broadcast("bots-changed", {});
+        return r;
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err), mode: "host_bot_update" };
+      }
+    },
+  });
+
+  methods.set("bots.setDeliverable", {
+    write: true,
+    run: async (payload) => {
+      const p = payload || {};
+      try {
+        const r = surface.updateBot({
+          bot_id: p.bot_id,
+          deliverable: p.deliverable === undefined ? undefined : p.deliverable,
+        });
+        if (r && r.ok) hub.broadcast("bots-changed", {});
+        return r;
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err), mode: "host_bot_update" };
+      }
+    },
+  });
+
+  methods.set("routines.list", {
+    write: false,
+    run: async (payload) => {
+      const p = payload || {};
+      const roomId = String(p.roomId || "");
+      const ffi = ffiOf();
+      if (!ffi || typeof ffi.listRoomRoutines !== "function") {
+        return { ok: false, error: "runtime_unavailable", room_id: roomId, routines: [] };
+      }
+      try {
+        return ffi.listRoomRoutines(roomId);
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err), room_id: roomId, routines: [] };
+      }
+    },
+  });
+
+  methods.set("agents.state", {
+    write: false,
+    run: async (payload) => {
+      const p = payload || {};
+      try {
+        const botId = p.bot_id || p.botId;
+        if (botId) {
+          return { ok: true, mode: "agent_state_v1", state: agentState.loadState(dataRoot, botId) };
+        }
+        const states = agentState.listStates(dataRoot);
+        return { ok: true, mode: "agent_state_v1", states, summary: agentState.summarizeStates(states) };
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err) };
+      }
+    },
+  });
+
+  methods.set("agents.workspace", {
+    write: false,
+    run: async (payload) => {
+      const p = payload || {};
+      const botId = String(p.bot_id || p.botId || "").trim();
+      if (!botId) return { ok: false, error: "bot_id_required" };
+      try {
+        if (p.rel || p.path) {
+          return {
+            ok: true,
+            mode: "agent_workspace_v0",
+            result: agentWorkspace.readFile(dataRoot, botId, p.workspace_id || p.workspaceId, p.rel || p.path),
+          };
+        }
+        if (p.files === true) {
+          return {
+            ok: true,
+            mode: "agent_workspace_v0",
+            result: agentWorkspace.listFiles(dataRoot, botId, p.workspace_id || p.workspaceId),
+          };
+        }
+        return { ok: true, mode: "agent_workspace_v0", workspaces: agentWorkspace.listWorkspaces(dataRoot, botId) };
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err) };
+      }
+    },
+  });
+
+  /* 建团向导"从附件里读正文"：只读、限 512KB。这里**不**跟着桌面去信任任意
+     路径 —— 允许的根只有数据根与仓库，越界一律拒。 */
+  methods.set("file.readText", {
+    write: false,
+    run: async (opts) => {
+      const raw = String((opts && opts.path) || "").trim();
+      if (!raw) return { ok: false, error: "empty_path" };
+      const abs = path.resolve(raw);
+      const roots = [path.resolve(dataRoot), path.resolve(REPO_ROOT)];
+      const inside = roots.some((r) => abs === r || abs.startsWith(r + path.sep));
+      if (!inside) return { ok: false, error: "outside_allowed_root", path: abs };
+      try {
+        const st = require("fs").statSync(abs);
+        if (!st.isFile()) return { ok: false, error: "not_a_file" };
+        if (st.size > 512 * 1024) return { ok: false, error: "too_large", size: st.size };
+        const text = require("fs").readFileSync(abs, "utf8");
+        return { ok: true, text, bytes: Buffer.byteLength(text, "utf8") };
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err) };
+      }
+    },
+  });
+
+  /* ---- 网页取文 / DAG / 技能清单 / 渠道试连 --------------------------- */
+
+  methods.set("webfetch", {
+    write: false,
+    run: async (opts) => {
+      const url = String((opts && opts.url) || "").trim();
+      if (!url) return { ok: false, reason: "empty_url" };
+      /* 用户显式指的本地文件：从盘上读（不是"执行"），去掉标签再给正文。
+         只允许数据根/仓库内，和 file.readText 同一条边界。 */
+      if (/^file:\/\//i.test(url) || /^(?:\/|[A-Za-z]:\\)/.test(url)) {
+        const fpath = path.resolve(url.replace(/^file:\/\//i, ""));
+        const roots = [path.resolve(dataRoot), path.resolve(REPO_ROOT)];
+        const inside = roots.some((r) => fpath === r || fpath.startsWith(r + path.sep));
+        if (!inside) return { ok: false, reason: "outside_allowed_root", url };
+        try {
+          const raw = require("fs").readFileSync(fpath, "utf8");
+          const text = stripHtmlToText(raw);
+          if (!text) return { ok: false, reason: "empty_body", source: "file" };
+          return { ok: true, text: text.slice(0, 60000), url, source: "file", http_status: 200 };
+        } catch (err) {
+          return { ok: false, reason: "read_failed", error: String((err && err.message) || err), source: "file" };
+        }
+      }
+      const ffi = ffiOf();
+      if (!ffi || typeof ffi.executeHostEffects !== "function") {
+        return { ok: false, reason: "runtime_unavailable", url };
+      }
+      try {
+        const results = await ffi.executeHostEffects([{ kind: "webfetch", command: url }], {
+          sessionId: "webfetch-panel",
+        });
+        const hit = (results || []).find((r) => r && r.kind === "webfetch") || null;
+        if (!hit || !hit.ok) {
+          const wf = (hit && hit.webfetch) || {};
+          return {
+            ok: false,
+            reason: (hit && hit.error) || "fetch_failed",
+            url,
+            source: "http",
+            http_status: wf.http_status || null,
+          };
+        }
+        return {
+          ok: true,
+          text: String(hit.stdout || "").slice(0, 60000),
+          url,
+          source: "http",
+          http_status: (hit.webfetch && hit.webfetch.http_status) || 200,
+        };
+      } catch (err) {
+        return { ok: false, reason: "exception", error: String((err && err.message) || err), url };
+      }
+    },
+  });
+
+  methods.set("dags", {
+    write: true,
+    run: async (payload) => {
+      const p = payload || {};
+      const op = String(p.op || "list");
+      const roomId = String(p.room_id || p.roomId || "");
+      try {
+        if (op === "list") return taskDag.listDags(dataRoot, roomId);
+        if (op === "get") return taskDag.getDag(dataRoot, roomId, p.dag_id);
+        if (op === "create") return taskDag.createDag(dataRoot, roomId, p);
+        if (op === "start") return taskDag.startNode(dataRoot, roomId, p.dag_id, p.node_id);
+        if (op === "complete") return taskDag.completeNode(dataRoot, roomId, p.dag_id, p.node_id, p);
+        if (op === "retry") return taskDag.retryNode(dataRoot, roomId, p.dag_id, p.node_id);
+        if (op === "events") return taskDag.readEvents(dataRoot, roomId, p);
+        return { ok: false, error: "unknown_dag_op", op };
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err) };
+      }
+    },
+  });
+
+  methods.set("skills.list", {
+    write: false,
+    run: async () => {
+      const runner = getRunner();
+      if (!runner || typeof runner.runTurn !== "function") {
+        return { ok: false, skills: [], error: "runtime_unavailable" };
+      }
+      try {
+        /* 走一条真内核回合（不是读一个静态清单）：list_skills 是 Host effect，
+           服务端与桌面因此列的是同一批技能。 */
+        const { resolveMachineId } = require("./machine_identity");
+        const result = await runner.runTurn("list skills", {
+          sessionId: "skills-pick",
+          machineId: resolveMachineId({ kind: "desktop" }),
+          machineKind: "desktop",
+          channel: "",
+          skipSession: true,
+        });
+        const hit = ((result && result.host_results) || []).find((h) => h && h.kind === "list_skills");
+        if (!hit || !hit.ok) {
+          return { ok: false, skills: [], error: (hit && hit.error) || "no list_skills host result" };
+        }
+        let payload = null;
+        try {
+          payload = JSON.parse(hit.stdout);
+        } catch (_) {
+          payload = null;
+        }
+        return { ok: true, skills: (payload && payload.skills) || [], raw: payload };
+      } catch (err) {
+        return { ok: false, skills: [], error: String((err && err.message) || err) };
+      }
+    },
+  });
+
+  /* 渠道试连：POST 开关没开就**不发**，如实回 residual；开了才真发一条，
+     并且只有 host 回 live_* 才算 live —— 不假装"打通了"。 */
+  methods.set("secrets.probeCnChannels", {
+    write: false,
+    run: async () => {
+      const ffi = ffiOf();
+      const probes = [
+        { id: "dingtalk", post: "BITBOT_DINGTALK_POST", addr: "dingtalk:cid-probe", body: "Bit Bot 渠道试连 · 钉钉" },
+        {
+          id: "feishu",
+          post: "BITBOT_FEISHU_POST",
+          addr: `feishu:${String(process.env.BITBOT_FEISHU_CHAT_ID || "oc_probe").trim()}`,
+          body: "Bit Bot 渠道试连 · 飞书",
+        },
+        {
+          id: "wecom",
+          post: "BITBOT_WECOM_POST",
+          addr: `wecom:${String(process.env.BITBOT_WECOM_TOUSER || "BitBotProbe").trim()}`,
+          body: "Bit Bot 渠道试连 · 企微",
+        },
+      ];
+      const channels = [];
+      for (const p of probes) {
+        if (process.env[p.post] !== "1") {
+          channels.push({
+            connector: p.id,
+            armed: false,
+            live_ok: false,
+            residual: `${p.post}!=1 — Settings→凭证 勾选 live`,
+            pretend_live: false,
+          });
+          continue;
+        }
+        if (!ffi || typeof ffi.executeHostEffects !== "function") {
+          channels.push({ connector: p.id, armed: true, live_ok: false, error: "runtime_unavailable", pretend_live: false });
+          continue;
+        }
+        try {
+          const results = await ffi.executeHostEffects(
+            [{ kind: "channel_send", command: `${p.addr} :: ${p.body}` }],
+            { sessionId: "cn-probe", approved: true },
+          );
+          const hit = (results || []).find((r) => r && r.kind === "channel_send") || null;
+          const live =
+            Boolean(hit && hit.ok) &&
+            (hit.live_post === true || (hit.mode && String(hit.mode).startsWith("live")));
+          channels.push({
+            connector: p.id,
+            armed: true,
+            live_ok: live,
+            mode: hit && hit.mode,
+            error: (hit && hit.error) || (!hit ? "no channel_send result" : ""),
+            pretend_live: false,
+          });
+        } catch (err) {
+          channels.push({
+            connector: p.id,
+            armed: true,
+            live_ok: false,
+            error: String((err && err.message) || err),
+            pretend_live: false,
+          });
+        }
+      }
+      const anyLive = channels.some((c) => c.live_ok);
+      return {
+        ok: anyLive,
+        pretend_probe: false,
+        any_live: anyLive,
+        channels,
+        inbound: { listening: false, residual: "not_started_in_runtime" },
+      };
+    },
+  });
+
+  /* ---- 重生成一条回答 / 在群里建定时任务 ----------------------------- */
+
+  methods.set("messages.regenerate", {
+    write: true,
+    run: async (payload) => {
+      const p = payload || {};
+      const sessionId = String(p.sessionId || sessions.activeId() || "").trim();
+      const entryId = String(p.entryId || "").trim();
+      if (!sessionId || !entryId) return { ok: false, error: "invalid_request" };
+      if (turnState.active) {
+        return { ok: false, error: "turn_in_progress", turn_id: turnState.active.id };
+      }
+      const runner = getRunner();
+      if (!runner || typeof runner.runTurn !== "function") {
+        return { ok: false, error: "runtime_unavailable" };
+      }
+      const got = sessions.get(sessionId);
+      if (!got || !got.ok || !got.session) return { ok: false, error: "session_not_found" };
+      const msgs = Array.isArray(got.session.messages) ? got.session.messages : [];
+      let idx = -1;
+      for (let i = 0; i < msgs.length; i++) {
+        if (msgs[i] && String(msgs[i].id) === entryId) {
+          idx = i;
+          break;
+        }
+      }
+      if (idx < 0) return { ok: false, error: "message_not_found" };
+      if (msgs[idx].role !== "assistant") return { ok: false, error: "not_assistant" };
+      let prompt = "";
+      for (let i = idx - 1; i >= 0; i--) {
+        if (msgs[i] && msgs[i].role === "user") {
+          prompt = String(msgs[i].text || "");
+          break;
+        }
+      }
+      if (!prompt) return { ok: false, error: "no_prompt" };
+
+      /* 先删后跑：把旧回答从历史里摘掉再生成新的，避免出现"两条回答"。
+         删除要过写锁，回合本身不持锁（长活）。 */
+      const rm = withDataLock(dataRoot, () => sessions.removeMessage(sessionId, entryId));
+      if (!rm || rm.ok === false) return { ok: false, error: (rm && rm.error) || "remove_failed" };
+
+      const turnId = "rt-regen-" + Date.now().toString(36);
+      const cancelState = { requested: false };
+      let releaseCancel = () => {};
+      const cancelPromise = new Promise((resolve) => {
+        releaseCancel = () => {
+          if (cancelState.requested) return;
+          cancelState.requested = true;
+          resolve();
+        };
+      });
+      turnState.active = { id: turnId, sessionId, cancelState, release: releaseCancel, startedAt: Date.now() };
+      hub.broadcast("llm-stream", { phase: "start", session_id: sessionId, turn_id: turnId, user: prompt.slice(0, 200) });
+      try {
+        const { resolveMachineId } = require("./machine_identity");
+        const result = await runner.runTurn(prompt, {
+          sessionId,
+          machineId: resolveMachineId({ kind: "desktop" }),
+          machineKind: "desktop",
+          channel: "",
+          turnId,
+          skipSession: true,
+          requestApproval: (req) => awaitApproval(req, turnId),
+          onProgress: (ev) =>
+            hub.broadcast(
+              "turn-progress",
+              Object.assign({}, ev, { session_id: String((ev && ev.session_id) || sessionId), turn_id: turnId }),
+            ),
+          onLoop: (line) => hub.broadcast("agent-step", { turn_id: turnId, line: String(line || "").slice(0, 4000) }),
+          isCancelled: () => cancelState.requested,
+          cancelPromise,
+        });
+        hub.broadcast("turn-done", { turn_id: turnId, ok: Boolean(result && result.ok), error: (result && result.error) || null });
+
+        /* 只补 assistant 那几行：user 那条还在历史里，不该被写第二遍。 */
+        try {
+          const { storeRowsFromResult } = require("./transcript_rules");
+          const { rows } = storeRowsFromResult(prompt, result);
+          const assistantRows = rows.slice(1);
+          const appended = withDataLock(dataRoot, () => sessions.appendMessages(sessionId, assistantRows));
+          if (appended && appended.ok && appended.session) {
+            const all = appended.session.messages || [];
+            result.stored_ids = { assistant: all.slice(Math.max(0, all.length - assistantRows.length)).map((r) => r.id) };
+          } else if (appended && appended.error) {
+            result.store_error = String(appended.error);
+          }
+          hub.broadcast("sessions-changed", { session_id: sessionId });
+        } catch (err) {
+          result.store_error = String((err && err.message) || err);
+        }
+        return Object.assign({ ok: Boolean(result && result.ok), turn_id: turnId, regenerated: entryId }, result);
+      } catch (err) {
+        const msg = String((err && err.message) || err);
+        hub.broadcast("turn-done", { turn_id: turnId, ok: false, error: msg });
+        return { ok: false, turn_id: turnId, error: msg };
+      } finally {
+        if (turnState.active && turnState.active.id === turnId) turnState.active = null;
+      }
+    },
+  });
+
+  /* 群里"帮我建个定时任务"：内核回执是**乐观文案**，真值只认落盘 ——
+     新增一行，或已有行的 updated_at 被这次写入推前。被拒时把 Host 写下的
+     refuse 快照原因带回去，让界面说人话。 */
+  methods.set("routines.op", {
+    write: true,
+    run: async (payload) => {
+      const p = payload || {};
+      const text = String(p.text || "").trim();
+      const roomId = String(p.roomId || "");
+      if (!text) return { ok: false, error: "empty_request", reply: "" };
+      if (!roomId) return { ok: false, error: "room_required", reply: "" };
+      const startedAt = Date.now();
+      const ffi = ffiOf();
+      const runner = getRunner();
+      if (!runner || typeof runner.runTurn !== "function" || !ffi) {
+        return { ok: false, error: "runtime_unavailable", reply: "" };
+      }
+      let baseline = null;
+      try {
+        const pre = ffi.listRoomRoutines(roomId);
+        baseline = new Map(((pre && pre.routines) || []).map((r) => [String(r.id || ""), String(r.updated_at || "")]));
+      } catch (_) {
+        baseline = null;
+      }
+      let turn;
+      try {
+        turn = await runner.runTurn(text, {
+          botId: String(p.botId || ""),
+          sessionId: String(p.sessionId || "room-" + roomId),
+          roomId,
+        });
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err), reply: "" };
+      }
+      const { PRODUCT_DEBUG_RE } = require("./transcript_rules");
+      const msgs = turn && Array.isArray(turn.messages) ? turn.messages : [];
+      const assistantText = msgs
+        .filter((m) => m && m.role === "assistant" && !PRODUCT_DEBUG_RE.test(String(m.text || "")))
+        .map((m) => String(m.text));
+      const failed = turn && turn.ok === false;
+      let stored = null;
+      try {
+        const listed = ffi.listRoomRoutines(roomId);
+        const rowsNow = (listed && listed.routines) || [];
+        if (baseline) {
+          stored =
+            rowsNow.find((r) => {
+              const key = String((r && r.id) || "");
+              if (!baseline.has(key)) return true;
+              return String((r && r.updated_at) || "") !== String(baseline.get(key) || "");
+            }) || null;
+        }
+        /* 读不到基线时不能用"有行"当证据 —— 那些行可能本来就在。 */
+      } catch (_) {
+        stored = null;
+      }
+      let refuseError = "";
+      if (!stored && !failed) {
+        try {
+          const dir = path.join(dataRoot, "routines");
+          const recent = require("fs")
+            .readdirSync(dir)
+            .filter((f) => /^refuse-.*\.json$/.test(f))
+            .map((f) => ({ f, m: require("fs").statSync(path.join(dir, f)).mtimeMs }))
+            .sort((a, b) => b.m - a.m)[0];
+          if (recent && recent.m >= startedAt) {
+            const j = JSON.parse(require("fs").readFileSync(path.join(dir, recent.f), "utf8"));
+            refuseError = String((j && j.error) || "");
+          }
+        } catch (_) {
+          /* 读不到 refuse 快照就只报 not_stored，不猜原因 */
+        }
+      }
+      const reply = failed || !stored ? "" : assistantText.join("\n");
+      hub.broadcast("routines-changed", { ok: true, room_id: roomId });
+      return {
+        ok: Boolean(stored),
+        scheduled: Boolean(stored),
+        reply,
+        routine: stored || null,
+        room_id: roomId,
+        error: failed ? String((turn && turn.error) || "turn_failed") : stored ? null : refuseError || "not_stored",
+      };
+    },
+  });
+
+  /* 建团：把共享工位的骨架真正落到 data/workspace/<团队>/。
+     目录名与内置模板的交付契约一致（01-inbox / 02-briefs / 03-drafts /
+     04-review / 05-publish / 06-analysis）—— 建错名字，成员写文件时还得
+     现造目录，人看目录树也分不清哪份是哪一棒。 */
+  methods.set("team.createWorkspace", {
+    write: true,
+    run: async (opts) => {
+      const o = opts || {};
+      const title = String(o.title || "").trim();
+      if (!title) return { ok: false, error: "empty_title" };
+      const safe = (title.replace(/[\\/:*?"<>|]+/g, "_").trim() || "team").slice(0, 48);
+      const root = path.join(dataRoot, "workspace", safe);
+      const fs = require("fs");
+      try {
+        fs.mkdirSync(root, { recursive: true });
+        const sub = ["00-profile", "01-inbox", "02-briefs", "03-drafts", "04-review", "05-publish", "06-analysis"];
+        sub.forEach((d) => fs.mkdirSync(path.join(root, d), { recursive: true }));
+        const voice = [
+          "# 账号声音 / Voice",
+          "",
+          "> 由教程反推生成。把账号定位、语气、受众填进来，各角色据此交付。",
+          "",
+          "- 定位：",
+          "- 受众：",
+          "- 语气：",
+          "- 禁忌：",
+          "",
+        ].join("\n");
+        fs.writeFileSync(path.join(root, "00-profile", "voice.md"), voice, "utf8");
+        if (o.rules) {
+          fs.writeFileSync(
+            path.join(root, "00-profile", "COLLAB-RULES.md"),
+            "# 统一协作规则\n\n" + String(o.rules).trim() + "\n",
+            "utf8",
+          );
+        }
+        if (Array.isArray(o.roles) && o.roles.length) {
+          const index = ["# 角色岗位 Prompt（由教程反推生成）", ""];
+          for (const r of o.roles) {
+            const name = String((r && r.name) || "").trim();
+            const prompt = String((r && r.prompt) || (r && r.description) || "").trim();
+            if (!name || !prompt) continue;
+            const safeName = name.replace(/[\\/:*?"<>|]+/g, "_").slice(0, 40) || "role";
+            fs.writeFileSync(path.join(root, "00-profile", safeName + ".md"), "# " + name + "\n\n" + prompt + "\n", "utf8");
+            index.push("- " + name + " → 00-profile/" + safeName + ".md");
+          }
+          if (index.length > 2) {
+            fs.writeFileSync(path.join(root, "00-profile", "ROLES.md"), index.join("\n") + "\n", "utf8");
+          }
+        }
+        hub.broadcast("rooms-changed", { reason: "team_workspace_created", room_id: null });
+        return { ok: true, path: root, title: safe, dirs: sub };
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err) };
+      }
+    },
+  });
+
+  /* ---- 启动横幅 / 拒绝回执 / 放行重放 / 能力与记忆 / 隐私 / 录音 --------- */
+
+  methods.set("boot", {
+    write: false,
+    run: async () => {
+      const runner = getRunner();
+      if (!runner || typeof runner.bootBanner !== "function") {
+        return { ok: false, error: "runtime_unavailable" };
+      }
+      try {
+        return await runner.bootBanner();
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err) };
+      }
+    },
+  });
+
+  methods.set("approvals.denyReceipt", {
+    write: true,
+    run: async (info) => {
+      const i = info || {};
+      try {
+        return surface.denyApprovalReceipt({
+          source: i.source || "chat",
+          kind: String(i.kind || "chat_action"),
+          command: String(i.command || ""),
+        });
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err) };
+      }
+    },
+  });
+
+  /* 「允许后重放」：必须有 grant 才放行，没有就 no_grant —— 不能因为客户端
+     说"刚才批过了"就替它相信。computer_use 重放要和同一个 Bot 的锁同道。 */
+  methods.set("approvals.runAllowed", {
+    write: true,
+    run: async (info) => {
+      const i = info || {};
+      const kind = String(i.kind || "");
+      const command = String(i.command || "");
+      const ALLOWABLE = ["shell", "channel_send", "mail_send", "mcp_call", "computer_use"];
+      if (!ALLOWABLE.includes(kind)) return { ok: false, error: "kind_not_replayable" };
+      const turnId = String(i.turn_id || i.turnId || "");
+      const grant = approvalGate.consume(turnId, actionFromKind(kind, command));
+      if (!grant) return { ok: false, error: "no_grant", granted: false };
+      const ffi = ffiOf();
+      if (!ffi || typeof ffi.executeHostEffects !== "function") {
+        return { ok: false, error: "runtime_unavailable", granted: true };
+      }
+      try {
+        const out = await ffi.executeHostEffects([{ kind, command }], {
+          approved: true,
+          botId: String(i.bot_id || "") || undefined,
+        });
+        const hr = Array.isArray(out) ? out[0] : null;
+        return {
+          ok: Boolean(hr && hr.ok),
+          granted: true,
+          error: (hr && hr.error) || (hr ? undefined : "no_host_result"),
+          kind,
+        };
+      } catch (err) {
+        return { ok: false, granted: true, error: String((err && err.message) || err) };
+      }
+    },
+  });
+
+  methods.set("botAbilities.get", {
+    write: false,
+    run: async (botId) => {
+      const id = String((botId && botId.botId) || botId || "").trim();
+      if (!id) return { ok: false, error: "empty bot id" };
+      try {
+        const view = botAbilities.publicConfig(dataRoot, id);
+        return { ok: true, abilities: view || null };
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err) };
+      }
+    },
+  });
+
+  methods.set("memory", {
+    write: true,
+    run: async (payload) => {
+      const p = payload || {};
+      const op = String(p.op || "list");
+      const botId = String(p.bot_id || p.botId || "");
+      try {
+        if (op === "list") return agentMemory.listMemory(dataRoot, botId, p);
+        if (op === "summary") return agentMemory.summarizeMemory(dataRoot, botId);
+        if (op === "add") return agentMemory.addMemory(dataRoot, botId, p);
+        if (op === "forget") return agentMemory.forgetMemory(dataRoot, botId, p.memory_id || p.id);
+        if (op === "clear") return agentMemory.clearLayer(dataRoot, botId, p.layer);
+        return { ok: false, error: "unknown_memory_op", op };
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err) };
+      }
+    },
+  });
+
+  methods.set("privacy.status", {
+    write: false,
+    run: async () => {
+      let account = {};
+      try {
+        const st = await runAccountEffect("account_status", "whoami");
+        account = (st && st.payload && st.payload.active) || {};
+      } catch (_) {
+        account = {};
+      }
+      /* 本地 profile 没有 provider 背书的隐私声明，所以 privacy_verified
+         保持未定义 —— 不编一个"已开启"。 */
+      return computePrivacyStatus({ env: process.env, account });
+    },
+  });
+
+  methods.set("voice.ingest", {
+    write: true,
+    run: async (payload) => {
+      const b64 = String((payload && payload.wav_b64) || "");
+      if (!b64) return { ok: false, error: "empty wav", residual: "empty_recording" };
+      const fs = require("fs");
+      try {
+        const dir = path.join(dataRoot, "desktop", "voice");
+        fs.mkdirSync(dir, { recursive: true });
+        const wavPath = path.join(dir, "voice-" + Date.now().toString(36) + ".wav");
+        fs.writeFileSync(wavPath, Buffer.from(b64, "base64"));
+        return {
+          ok: true,
+          wav_path: wavPath,
+          bytes: fs.statSync(wavPath).size,
+          /* 沙箱里没有 STT：转写如实回 null，绝不编一段"听到的话"。 */
+          transcript: null,
+          residual: "no_stt",
+          pretend_transcript: false,
+        };
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err), residual: "voice_error" };
       }
     },
   });

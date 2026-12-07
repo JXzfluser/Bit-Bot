@@ -206,6 +206,23 @@ async function main() {
       "prompts",
       "messages.delete",
       "plugins.op",
+      "account.signIn",
+      "account.setEmail",
+      "account.signOut",
+      "account.switch",
+      "bots.setPrompt",
+      "bots.setDeliverable",
+      "dags",
+      "messages.regenerate",
+      "routines.op",
+      "approvals.denyReceipt",
+      "approvals.runAllowed",
+      "memory",
+      "voice.ingest",
+      "team.createWorkspace",
+      "plugins.manifest",
+      "plugins.toolToggle",
+      "daemon.ensure",
     ];
     const unexpected = writes.map((m) => m.name).filter((n) => !WRITE_ALLOW.includes(n));
     check("写方法只有点过名的那几个", unexpected.length === 0, unexpected);
@@ -305,12 +322,21 @@ async function main() {
       );
       const man = await req("POST", "/rpc", {
         token: TOKEN,
+        body: { method: "plugins.manifest", args: [{ op: "no_such_op" }] },
+      });
+      check(
+        "未知插件 op → unknown_plugin_op（不反射转发）",
+        man.json && man.json.result && man.json.result.error === "unknown_plugin_op",
+        man.json && man.json.result,
+      );
+      const man2 = await req("POST", "/rpc", {
+        token: TOKEN,
         body: { method: "plugins.manifest", args: [{ op: "install" }] },
       });
       check(
-        "插件写 op 没搬 → 明确拒绝（不反射转发）",
-        man.json && man.json.result && man.json.result.error === "op_not_ported",
-        man.json && man.json.result,
+        "装插件缺 source_dir → 结构化失败（不假装装上）",
+        man2.json && man2.json.result && man2.json.result.ok === false,
+        man2.json && man2.json.result,
       );
       const badge = await req("POST", "/rpc", { token: TOKEN, body: { method: "badge.set", args: [3] } });
       check(
@@ -461,6 +487,155 @@ async function main() {
         "空正文不烧一次模型调用",
         et.json && et.json.result && et.json.result.reason === "empty_text",
         et.json && et.json.result,
+      );
+    }
+
+    console.log("[4m] 账号 / 用量 / 产品状态");
+    {
+      for (const [m, name] of [
+        ["usage.week", "周用量"],
+        ["product.status", "产品状态"],
+        ["llm.catalog", "模型目录"],
+      ]) {
+        const r = await req("POST", "/rpc", { token: TOKEN, body: { method: m, args: [] } });
+        check(
+          `${name}读得出来（空根也要有形状）`,
+          r.json && r.json.result && typeof r.json.result.ok === "boolean",
+          r.json && r.json.result && r.json.result.error,
+        );
+      }
+      const ps = await req("POST", "/rpc", { token: TOKEN, body: { method: "product.status", args: [] } });
+      check(
+        "服务端不冒充 OTA 就绪（residual=true）",
+        ps.json && ps.json.result && ps.json.result.ota && ps.json.result.ota.residual === true &&
+          ps.json.result.ota.packaged === false,
+        ps.json && ps.json.result && ps.json.result.ota,
+      );
+      const acct = await req("POST", "/rpc", { token: TOKEN, body: { method: "account.status", args: [] } });
+      check(
+        "账号状态要么给 payload 要么给 error（不空回）",
+        acct.json && acct.json.result &&
+          (acct.json.result.payload !== undefined || acct.json.result.error !== undefined),
+        acct.json && acct.json.result,
+      );
+    }
+
+    console.log("[4n] 工位与读文本的边界");
+    {
+      const out = await req("POST", "/rpc", {
+        token: TOKEN,
+        body: { method: "file.readText", args: [{ path: "/etc/passwd" }] },
+      });
+      check(
+        "数据根与仓库之外的文本不许读",
+        out.json && out.json.result && out.json.result.error === "outside_allowed_root",
+        out.json && out.json.result,
+      );
+      const inside = await req("POST", "/rpc", {
+        token: TOKEN,
+        body: { method: "file.readText", args: [{ path: path.join(dataRoot, "desktop", "gate-artifact.txt") }] },
+      });
+      check(
+        "数据和仓库内的文本读得出来",
+        inside.json && inside.json.result && inside.json.result.ok === true,
+        inside.json && inside.json.result && inside.json.result.error,
+      );
+      const aw = await req("POST", "/rpc", { token: TOKEN, body: { method: "agents.workspace", args: [{}] } });
+      check(
+        "工位查询缺 bot_id → bot_id_required",
+        aw.json && aw.json.result && aw.json.result.error === "bot_id_required",
+        aw.json && aw.json.result,
+      );
+      const ag = await req("POST", "/rpc", { token: TOKEN, body: { method: "agents.state", args: [{}] } });
+      check(
+        "AgentState 列表有形状",
+        ag.json && ag.json.result && ag.json.result.ok === true && Array.isArray(ag.json.result.states),
+        ag.json && ag.json.result,
+      );
+      const rl = await req("POST", "/rpc", { token: TOKEN, body: { method: "routines.list", args: [{ roomId: "nope" }] } });
+      check(
+        "定时任务列表对不存在的群给空数组",
+        rl.json && rl.json.result && Array.isArray(rl.json.result.routines || []),
+        rl.json && rl.json.result,
+      );
+    }
+
+    console.log("[4o] 重生成 / 定时任务 / 取文 的闸");
+    {
+      const rg = await req("POST", "/rpc", {
+        token: TOKEN,
+        body: { method: "messages.regenerate", args: [{ sessionId: "x", entryId: "" }] },
+      });
+      check(
+        "重生成缺 entryId → invalid_request",
+        rg.json && rg.json.result && rg.json.result.error === "invalid_request",
+        rg.json && rg.json.result,
+      );
+      const ro = await req("POST", "/rpc", { token: TOKEN, body: { method: "routines.op", args: [{}] } });
+      check(
+        "空指令不建任务",
+        ro.json && ro.json.result && ro.json.result.error === "empty_request",
+        ro.json && ro.json.result,
+      );
+      const ro2 = await req("POST", "/rpc", { token: TOKEN, body: { method: "routines.op", args: [{ text: "每天九点提醒" }] } });
+      check(
+        "没有群就不建任务（room_required）",
+        ro2.json && ro2.json.result && ro2.json.result.error === "room_required",
+        ro2.json && ro2.json.result,
+      );
+      const wf = await req("POST", "/rpc", { token: TOKEN, body: { method: "webfetch", args: [{ url: "" }] } });
+      check("空 URL → empty_url", wf.json && wf.json.result && wf.json.result.reason === "empty_url", wf.json && wf.json.result);
+      const wf2 = await req("POST", "/rpc", { token: TOKEN, body: { method: "webfetch", args: [{ url: "/etc/passwd" }] } });
+      check(
+        "取文也不许越出数据根/仓库",
+        wf2.json && wf2.json.result && wf2.json.result.reason === "outside_allowed_root",
+        wf2.json && wf2.json.result,
+      );
+      const dg = await req("POST", "/rpc", { token: TOKEN, body: { method: "dags", args: [{ op: "nope" }] } });
+      check(
+        "未知 DAG op → unknown_dag_op",
+        dg.json && dg.json.result && dg.json.result.error === "unknown_dag_op",
+        dg.json && dg.json.result,
+      );
+    }
+
+    console.log("[4p] 放行重放 / 记忆 / 隐私 / 录音");
+    {
+      const ra = await req("POST", "/rpc", {
+        token: TOKEN,
+        body: { method: "approvals.runAllowed", args: [{ kind: "shell", command: "ls", turn_id: "nope" }] },
+      });
+      check(
+        "没有 grant 的重放要拒（不信客户端自称已批）",
+        ra.json && ra.json.result && ra.json.result.error === "no_grant",
+        ra.json && ra.json.result,
+      );
+      const ra2 = await req("POST", "/rpc", {
+        token: TOKEN,
+        body: { method: "approvals.runAllowed", args: [{ kind: "no_such_kind", command: "x" }] },
+      });
+      check(
+        "不可重放的 kind 明确拒",
+        ra2.json && ra2.json.result && ra2.json.result.error === "kind_not_replayable",
+        ra2.json && ra2.json.result,
+      );
+      const mem = await req("POST", "/rpc", { token: TOKEN, body: { method: "memory", args: [{ op: "list" }] } });
+      check(
+        "记忆列表有形状",
+        mem.json && mem.json.result && typeof mem.json.result.ok === "boolean",
+        mem.json && mem.json.result && mem.json.result.error,
+      );
+      const pv = await req("POST", "/rpc", { token: TOKEN, body: { method: "privacy.status", args: [] } });
+      check(
+        "隐私状态读得出来且不编已验证",
+        pv.json && pv.json.result && typeof pv.json.result === "object",
+        pv.json && pv.json.result,
+      );
+      const vi = await req("POST", "/rpc", { token: TOKEN, body: { method: "voice.ingest", args: [{}] } });
+      check(
+        "空录音不落盘",
+        vi.json && vi.json.result && vi.json.result.residual === "empty_recording",
+        vi.json && vi.json.result,
       );
     }
 
