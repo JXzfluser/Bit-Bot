@@ -3251,8 +3251,10 @@ const ROOM_DEBUG_RE =
  * 与内核 is_construction_note 保持同一口径 —— 内核已经不产出这种行，这里只是
  * 兜住历史版本与 Host 侧的残余。
  */
-const PRODUCT_DEBUG_RE =
-  /(收到，正在用 MoonBit 内核处理|\[host\] ADR 0002|booting MoonBit|moon run cmd\/|Host effect planned|已计划 Host 效果|已计划群聊（GP-\d+|非 LocalBrain|BITBOT_LLM_[A-Z0-9_]*|token_refused|needs_host_ffi|__bb)|^已计划[^\n]*(Host |GP-|CM-|BITBOT_)/;
+/* 落库口径（哪些行进历史、哪些调试串不进）住在共享层：
+   运行时服务的 turn 与桌面这条 IPC 必须用同一条尺子，否则「手机发的」和
+   「桌面发的」历史会长得不一样。 */
+const { PRODUCT_DEBUG_RE } = require("../shared/transcript_rules");
 
 // 脱敏规则住在共享层(桌面/CLI/移动端同一条),桌面只是传进 secretProtocol。
 function roomSafeText(raw) {

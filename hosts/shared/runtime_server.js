@@ -53,7 +53,7 @@ function loadStores() {
  * 桌面侧 `ipcMain.handle("bitbot:rooms:list", …)` 调的就是 surface.roomsStoreStatus()，
  * 这里调的是同一个函数。运输层不同，业务实现只有一份。
  */
-function buildMethods({ sessions, surface }) {
+function buildMethods({ sessions, surface, hub, getRunner }) {
   const ok = (payload) => ({ ok: true, ...payload });
 
   const methods = new Map();
@@ -132,6 +132,182 @@ function buildMethods({ sessions, surface }) {
     },
   });
 
+  /* ---- 回合 ---------------------------------------------------------- *
+   * 与桌面 `ipcMain.handle("bitbot:turn")` 同一颗内核、同一份 sessions。
+   * 差别只在运输层：桌面把进度广播给窗口，这里广播给 SSE 订阅者。
+   * ------------------------------------------------------------------ */
+  const turnState = { active: null, pendingApproval: null };
+
+  function awaitApproval(req, turnId) {
+    return new Promise((resolve) => {
+      const id = "rt-approval-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 6);
+      const settle = (verdict) => {
+        clearTimeout(timer);
+        if (turnState.pendingApproval && turnState.pendingApproval.id === id) {
+          turnState.pendingApproval = null;
+        }
+        resolve({ verdict });
+      };
+      const timer = setTimeout(() => {
+        // 没人答就是 deny，不假装批准。超时本身也要说出口。
+        hub.broadcast("loop-approval-timeout", { id, turn_id: turnId, after_ms: APPROVAL_TIMEOUT_MS });
+        settle("deny");
+      }, APPROVAL_TIMEOUT_MS);
+      turnState.pendingApproval = { id, turnId, settle };
+      hub.broadcast("loop-approval", {
+        id,
+        turn_id: turnId,
+        name: String((req && req.name) || ""),
+        arguments: String((req && req.arguments) || "").slice(0, 8000),
+        timeout_ms: APPROVAL_TIMEOUT_MS,
+      });
+    });
+  }
+
+  methods.set("turn", {
+    write: true,
+    run: async (textOrOpts, maybeOpts) => {
+      const p = textOrOpts && typeof textOrOpts === "object" ? textOrOpts : (maybeOpts || {});
+      const body = String(
+        textOrOpts && typeof textOrOpts === "object" ? textOrOpts.text : textOrOpts || "",
+      ).trim();
+      if (!body) return { ok: false, error: "empty_text" };
+      if (turnState.active) {
+        return { ok: false, error: "turn_in_progress", turn_id: turnState.active.id };
+      }
+      const runner = getRunner();
+      if (!runner) return { ok: false, error: "runtime_unavailable" };
+
+      let sessionId = String(
+        p.sessionId || (typeof sessions.activeId === "function" && sessions.activeId()) || "",
+      );
+      /* 桌面永远有一个存在的会话，服务端不一定：手机上发第一句时可能一个会话都没有。
+         不补这一步，回合照样能答，但**答完就忘**——落不进 sessions.json，
+         下一次读历史什么都没有。所以这里先保证会话存在。 */
+      if (!sessionId || !sessions.get(sessionId)) {
+        const created = sessions.create(String(body).slice(0, 24));
+        sessionId = created && created.session ? created.session.id : "runtime-session";
+      }
+      const turnId = "rt-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 6);
+      const cancelState = { requested: false };
+      let releaseCancel = () => {};
+      const cancelPromise = new Promise((resolve) => {
+        releaseCancel = () => {
+          if (cancelState.requested) return;
+          cancelState.requested = true;
+          resolve();
+        };
+      });
+      turnState.active = { id: turnId, sessionId, cancelState, release: releaseCancel, startedAt: Date.now() };
+      hub.broadcast("llm-stream", {
+        phase: "start",
+        session_id: sessionId,
+        turn_id: turnId,
+        user: body.slice(0, 200),
+      });
+      try {
+        const { resolveMachineId } = require("./machine_identity");
+        const result = await runner.runTurn(body, {
+          sessionId,
+          machineId: resolveMachineId({ kind: "desktop" }),
+          machineKind: "desktop",
+          channel: "",
+          turnId,
+          approved: Boolean(p.approved),
+          cliApproved: false,
+          skipSession: Boolean(p.skipSession),
+          botId: String(p.botId || "").trim() || undefined,
+          replyTo: String(p.replyTo || "").trim() || undefined,
+          resolveReply: (id) => (typeof sessions.findMessage === "function" ? sessions.findMessage(id) : null),
+          requestApproval: (req) => awaitApproval(req, turnId),
+          onProgress: (ev) =>
+            hub.broadcast(
+              "turn-progress",
+              Object.assign({}, ev, {
+                session_id: String((ev && ev.session_id) || sessionId),
+                turn_id: turnId,
+              }),
+            ),
+          onLoop: (line) => hub.broadcast("agent-step", { turn_id: turnId, line: String(line || "").slice(0, 4000) }),
+          isCancelled: () => cancelState.requested,
+          cancelPromise,
+        });
+        hub.broadcast("turn-done", {
+          turn_id: turnId,
+          ok: Boolean(result && result.ok),
+          error: (result && result.error) || null,
+        });
+        /* 落库：桌面那条 IPC 在 runTurn 之后做同一件事。服务端不做的话，
+           回合答得再好，下一次读历史也是空的 —— 这正是"服务会忘事"的形态。 */
+        try {
+          const { storeRowsFromResult } = require("./transcript_rules");
+          const { rows, withheld } = storeRowsFromResult(body, result);
+          if (withheld.length) result.debug_messages = withheld;
+          const appended = sessions.appendMessages(sessionId, rows);
+          if (appended && appended.ok && appended.session) {
+            const all = appended.session.messages || [];
+            const tail = all.slice(Math.max(0, all.length - rows.length)).map((r) => r.id);
+            result.stored_ids = { user: tail[0] || "", assistant: tail.slice(1) };
+          } else if (appended && appended.error) {
+            result.store_error = String(appended.error);
+          }
+          hub.broadcast("sessions-changed", { session_id: sessionId });
+        } catch (err) {
+          // 落库失败不能让用户以为「回答没发生过」，回执里说清楚。
+          result.store_error = String((err && err.message) || err);
+        }
+        return Object.assign({ turn_id: turnId }, result);
+      } catch (err) {
+        const msg = String((err && err.message) || err);
+        hub.broadcast("turn-done", { turn_id: turnId, ok: false, error: msg });
+        return { ok: false, turn_id: turnId, error: msg };
+      } finally {
+        if (turnState.active && turnState.active.id === turnId) turnState.active = null;
+      }
+    },
+  });
+
+  methods.set("turn.cancel", {
+    write: true,
+    run: async () => {
+      const a = turnState.active;
+      // 没在跑就说没在跑 —— 桌面那条 KP-02 的同一口径，不假成功。
+      if (!a) return { ok: true, had_active_turn: false };
+      a.release();
+      hub.broadcast("turn-cancel", { turn_id: a.id });
+      return { ok: true, had_active_turn: true, turn_id: a.id };
+    },
+  });
+
+  methods.set("turn.approval", {
+    write: true,
+    run: async (payload) => {
+      const p = payload || {};
+      const pending = turnState.pendingApproval;
+      if (!pending || (p.id && String(p.id) !== pending.id)) {
+        return { ok: false, error: "no_pending_approval" };
+      }
+      const verdict = p.verdict === "allow" ? "allow" : p.verdict === "cancel" ? "cancel" : "deny";
+      pending.settle(verdict);
+      return { ok: true, verdict };
+    },
+  });
+
+  methods.set("turn.status", {
+    write: false,
+    run: async () => ({
+      ok: true,
+      active: turnState.active
+        ? {
+            turn_id: turnState.active.id,
+            session_id: turnState.active.sessionId,
+            started_at: turnState.active.startedAt,
+          }
+        : null,
+      pending_approval: turnState.pendingApproval ? turnState.pendingApproval.id : null,
+    }),
+  });
+
   return methods;
 }
 
@@ -184,9 +360,67 @@ function readBody(req) {
   });
 }
 
+const HUB_HEARTBEAT_MS = Number(process.env.BITBOT_RUNTIME_HEARTBEAT_MS || 15000);
+const APPROVAL_TIMEOUT_MS = Number(process.env.BITBOT_RUNTIME_APPROVAL_TIMEOUT_MS || 120000);
+
+function createHub() {
+  const clients = new Set();
+  const hub = {
+    add(res) {
+      clients.add(res);
+      res.on("close", () => clients.delete(res));
+    },
+    size: () => clients.size,
+    broadcast(name, payload) {
+      if (clients.size === 0) return;
+      const frame = `event: ${name}\ndata: ${JSON.stringify(payload == null ? {} : payload)}\n\n`;
+      for (const res of clients) {
+        try {
+          res.write(frame);
+        } catch (_) {
+          clients.delete(res);
+        }
+      }
+    },
+  };
+  const timer = setInterval(() => {
+    for (const res of clients) {
+      try {
+        res.write(`: ping ${Date.now()}\n\n`);
+      } catch (_) {
+        clients.delete(res);
+      }
+    }
+  }, HUB_HEARTBEAT_MS);
+  timer.unref();
+  hub.stop = () => clearInterval(timer);
+  return hub;
+}
+
 function createRuntimeServer(opts = {}) {
   const stores = opts.stores || loadStores();
-  const methods = buildMethods(stores);
+  const hub = opts.hub || createHub();
+  let runner = null;
+
+  /* 内核与 Host FFI 是懒加载的：只读客户端不该为了一列群名去 spawn 内核。
+     FFI 的流式回调也只在这里装一次 —— 装两遍会让同一段 token 推两次。 */
+  function getRunner() {
+    if (runner) return runner;
+    try {
+      const { createTurnRunner } = require("./run_moon_turn");
+      runner = createTurnRunner(REPO_ROOT, { dataRoot: DATA_ROOT });
+      if (runner.ffi && typeof runner.ffi.setLlmStreamHandler === "function") {
+        runner.ffi.setLlmStreamHandler((chunk) => hub.broadcast("llm-stream", chunk));
+      }
+      return runner;
+    } catch (err) {
+      process.stderr.write(`[runtime] 内核装载失败：${(err && err.message) || err}\n`);
+      runner = null;
+      return null;
+    }
+  }
+
+  const methods = buildMethods({ ...stores, hub, getRunner });
   const startedAt = Date.now();
 
   const server = http.createServer(async (req, res) => {
@@ -204,7 +438,25 @@ function createRuntimeServer(opts = {}) {
         data_root: DATA_ROOT,
         methods: methods.size,
         auth: TOKEN ? "bearer" : "anon",
+        sse_clients: hub.size(),
       });
+    }
+
+    if (p === "/events" && req.method === "GET") {
+      /* EventSource 不能带 header，所以这一条允许 ?token=；
+         代价是 token 会进 URL —— 因此本服务不记访问日志，也只绑回环。 */
+      const qToken = String(url.searchParams.get("token") || url.searchParams.get("access_token") || "");
+      const authed = authorized(req) || (qToken && timingSafeEqual(qToken, TOKEN));
+      if (!authed) return sendJson(res, 401, { ok: false, error: "unauthorized" });
+      res.writeHead(200, {
+        "content-type": "text/event-stream; charset=utf-8",
+        "cache-control": "no-store",
+        connection: "keep-alive",
+        "x-accel-buffering": "no",
+      });
+      res.write(`event: ready\ndata: ${JSON.stringify({ schema: 1, pid: process.pid })}\n\n`);
+      hub.add(res);
+      return;
     }
 
     if (p === "/methods" && req.method === "GET") {
@@ -245,10 +497,16 @@ function createRuntimeServer(opts = {}) {
     return sendJson(res, 404, { ok: false, error: "not_found", path: p });
   });
 
+  /* 回合是长活：桌面那条 invoke 没有 HTTP 的 300s 上限，这里也不能有，
+     否则一条长回合会被传输层掐断，还看起来很像是内核挂掉。 */
+  server.requestTimeout = 0;
+  server.headersTimeout = 60000;
+
   return {
     server,
     methods,
     stores,
+    hub,
     listen() {
       return new Promise((resolve, reject) => {
         server.once("error", reject);
@@ -259,12 +517,13 @@ function createRuntimeServer(opts = {}) {
       });
     },
     close() {
+      hub.stop();
       return new Promise((resolve) => server.close(() => resolve()));
     },
   };
 }
 
-module.exports = { createRuntimeServer, loadStores, DATA_ROOT, REPO_ROOT };
+module.exports = { createRuntimeServer, createHub, loadStores, DATA_ROOT, REPO_ROOT };
 
 if (require.main === module) {
   if (!TOKEN && !ALLOW_ANON) {

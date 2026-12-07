@@ -155,7 +155,58 @@ async function main() {
     const names = ((methods.json && methods.json.methods) || []).map((m) => m.name);
     check("方法表可取", methods.status === 200 && names.length >= 6, methods.json);
     const writes = ((methods.json && methods.json.methods) || []).filter((m) => m.write);
-    check("阶段 0 没有任何写方法", writes.length === 0, writes);
+    // 写方法必须是**点过名的这几个**：新冒出一个写方法就说明有人绕过了
+    // 「写侧先过单写者仲裁」这条边界，门要红。
+    const WRITE_ALLOW = ["turn", "turn.approval", "turn.cancel"];
+    const unexpected = writes.map((m) => m.name).filter((n) => !WRITE_ALLOW.includes(n));
+    check("写方法只有点过名的那几个", unexpected.length === 0, unexpected);
+    check("回合三件套在册", WRITE_ALLOW.every((n) => names.includes(n)), names);
+
+    console.log("[4b] SSE 事件流");
+    const sseAnon = await req("GET", "/events");
+    check("events 要鉴权", sseAnon.status === 401, sseAnon);
+    const sseReady = await new Promise((resolve) => {
+      const r = http.request(
+        { host: "127.0.0.1", port: PORT, path: `/events?token=${encodeURIComponent(TOKEN)}`, method: "GET" },
+        (res) => {
+          let buf = "";
+          let done = false;
+          res.on("data", (c) => {
+            buf += c;
+            if (!done && /event: ready/.test(buf)) {
+              done = true;
+              resolve({ status: res.statusCode, body: buf });
+              r.destroy();
+            }
+          });
+          setTimeout(() => {
+            if (!done) resolve({ status: res.statusCode, body: buf });
+          }, 3000);
+        },
+      );
+      r.on("error", () => {});
+      r.end();
+    });
+    check("events 200 且首帧是 ready", sseReady.status === 200 && /event: ready/.test(sseReady.body), {
+      status: sseReady.status,
+      body: sseReady.body.slice(0, 120),
+    });
+
+    console.log("[4c] 回合状态");
+    const emptyTurn = await req("POST", "/rpc", { token: TOKEN, body: { method: "turn", args: [{ text: "  " }] } });
+    check(
+      "空文本回合直接拒（不白烧一次模型调用）",
+      emptyTurn.json && emptyTurn.json.result && emptyTurn.json.result.error === "empty_text",
+      emptyTurn.json,
+    );
+    const st = await req("POST", "/rpc", { token: TOKEN, body: { method: "turn.status", args: [] } });
+    check("turn.status 空闲时 active=null", st.json && st.json.ok && st.json.result && st.json.result.active === null, st.json);
+    const cancelIdle = await req("POST", "/rpc", { token: TOKEN, body: { method: "turn.cancel", args: [] } });
+    check(
+      "没在跑时取消 → had_active_turn=false",
+      cancelIdle.json && cancelIdle.json.ok && cancelIdle.json.result.had_active_turn === false,
+      cancelIdle.json,
+    );
 
     console.log("[5] 未知方法");
     const unknown = await req("POST", "/rpc", { token: TOKEN, body: { method: "fs.rmrf" } });
