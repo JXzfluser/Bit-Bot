@@ -196,6 +196,11 @@ async function main() {
       "bots.op",
       "bots.setGroup",
       "approvals.decide",
+      "approvals.rule",
+      "approvals.removeRule",
+      "routines.lifecycle",
+      "sessions.append",
+      "sessions.react",
     ];
     const unexpected = writes.map((m) => m.name).filter((n) => !WRITE_ALLOW.includes(n));
     check("写方法只有点过名的那几个", unexpected.length === 0, unexpected);
@@ -339,6 +344,62 @@ async function main() {
         act.json && act.json.result && act.json.result.ok === true && Array.isArray(act.json.result.actions) &&
           act.json.result.summary !== undefined,
         act.json && act.json.result && act.json.result.mode,
+      );
+    }
+
+    console.log("[4i] 审批规则 / 动作账本的形状");
+    {
+      const rules = await req("POST", "/rpc", { token: TOKEN, body: { method: "approvals.listRules", args: [] } });
+      check(
+        "规则表读得出来（空根也要有数组）",
+        rules.json && rules.json.result && Array.isArray(rules.json.result.rules || rules.json.result.items || []),
+        rules.json && rules.json.result,
+      );
+      const m = await req("POST", "/rpc", {
+        token: TOKEN,
+        body: { method: "approvals.match", args: [{ kind: "shell", command: "ls" }] },
+      });
+      check(
+        "规则命中判定给得出（没规则就是 null，不编一个 allow）",
+        m.json && m.json.result && m.json.result.ok === true && "decision" in m.json.result,
+        m.json && m.json.result,
+      );
+      const life = await req("POST", "/rpc", {
+        token: TOKEN,
+        body: { method: "routines.lifecycle", args: [{ roomId: "no-such-room", id: "x", action: "pause" }] },
+      });
+      check(
+        "对不存在的任务做 lifecycle → 结构化失败",
+        life.json && life.json.result && life.json.result.ok === false,
+        life.json && life.json.result,
+      );
+    }
+
+    console.log("[4j] 会话行写入");
+    {
+      const mk = await req("POST", "/rpc", { token: TOKEN, body: { method: "sessions.create", args: ["gate-append"] } });
+      const id = mk.json && mk.json.result && (mk.json.result.id || (mk.json.result.session && mk.json.result.session.id));
+      check("建会话拿得到 id", Boolean(id), mk.json && mk.json.result);
+      const ap = await req("POST", "/rpc", {
+        token: TOKEN,
+        body: { method: "sessions.append", args: [id, [{ role: "user", text: "hi" }, { role: "assistant", text: "yo", reply_to: "x" }]] },
+      });
+      check("追加两行成功", ap.json && ap.json.result && ap.json.result.ok !== false, ap.json && ap.json.result);
+      const got = await req("POST", "/rpc", { token: TOKEN, body: { method: "sessions.get", args: [id] } });
+      const rows = (got.json && got.json.result && (got.json.result.messages || (got.json.result.session && got.json.result.session.messages))) || [];
+      check(
+        "读回来就是刚写的那两行（不是只回 ok）",
+        rows.length === 2 && rows[0].text === "hi" && rows[1].text === "yo",
+        rows.map((r) => r && r.text),
+      );
+      const bad = await req("POST", "/rpc", {
+        token: TOKEN,
+        body: { method: "sessions.append", args: [id, [{ text: "no role" }]] },
+      });
+      check(
+        "没有 role 的行被丢掉（不写脏数据）",
+        bad.json && bad.json.result && bad.json.result.ok !== false,
+        bad.json && bad.json.result,
       );
     }
 

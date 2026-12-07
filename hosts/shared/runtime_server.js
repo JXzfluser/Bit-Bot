@@ -886,6 +886,170 @@ function buildMethods({ sessions, surface, hub, getRunner, getRoomStack, artifac
     },
   });
 
+  /* ---- 审批规则 / 定时任务 / 本机屏状态 ------------------------------- */
+
+  methods.set("approvals.listRules", {
+    write: false,
+    run: async () => {
+      try {
+        return surface.listApprovalRules();
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err), rules: [] };
+      }
+    },
+  });
+
+  methods.set("approvals.rule", {
+    write: true,
+    run: async (patch) => {
+      try {
+        const r = surface.upsertApprovalRule(patch || {});
+        if (r && r.ok) hub.broadcast("approvals-changed", {});
+        return r;
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err) };
+      }
+    },
+  });
+
+  methods.set("approvals.removeRule", {
+    write: true,
+    run: async (pattern) => {
+      try {
+        const r = surface.removeApprovalRule(String(pattern || ""));
+        if (r && r.ok) hub.broadcast("approvals-changed", {});
+        return r;
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err) };
+      }
+    },
+  });
+
+  methods.set("approvals.match", {
+    write: false,
+    run: async (info) => {
+      try {
+        const kind = String((info && info.kind) || "");
+        const command = String((info && info.command) || "");
+        let decision = surface.approvalRuleMatch(kind, command);
+        /* 没规则命中时，本机类动作跟 local_execution 走（GP-36）。
+           这里不自作主张改成 allow —— 服务端同样要尊重用户设的 never。 */
+        if (!decision && (kind === "shell" || kind === "computer_use")) {
+          const wrap = surface.getSettings();
+          const st = (wrap && wrap.settings) || wrap || {};
+          if (st.local_execution === "always") decision = "allow";
+          if (st.local_execution === "never") decision = "deny";
+        }
+        return { ok: true, decision };
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err), decision: null };
+      }
+    },
+  });
+
+  methods.set("routines.lifecycle", {
+    write: true,
+    run: async (payload) => {
+      const p = payload || {};
+      const roomId = String(p.roomId || "");
+      const id = String(p.id || "");
+      const action = String(p.action || "");
+      const ffi = ffiOf();
+      if (!ffi || typeof ffi.routineLifecycle !== "function") {
+        return { ok: false, error: "runtime_unavailable", room_id: roomId };
+      }
+      try {
+        const res = ffi.routineLifecycle({ roomId, id, action });
+        if (res && res.ok) hub.broadcast("routines-changed", { ok: true, room_id: roomId });
+        return res;
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err), room_id: roomId };
+      }
+    },
+  });
+
+  /* 凭证页的「试一下」：真去打一次模型，不假装。气囊：这把 key 可能是坏的就
+     得回 ok:false，而不是"看起来探通了"。 */
+  methods.set("secrets.probeLlm", {
+    write: false,
+    run: async () => {
+      const ffi = ffiOf();
+      if (!ffi || typeof ffi.executeHostEffects !== "function") {
+        return { ok: false, pretend_probe: false, error: "runtime_unavailable" };
+      }
+      try {
+        const results = await ffi.executeHostEffects([{ kind: "llm_chat", command: "ping" }], {
+          sessionId: "secrets-probe",
+        });
+        const hit = (results || []).find((r) => r && r.kind === "llm_chat") || null;
+        return {
+          ok: Boolean(hit && hit.ok),
+          pretend_probe: false,
+          result: hit
+            ? {
+                ok: hit.ok,
+                error: hit.error || "",
+                stdout_prefix: String(hit.stdout || "").slice(0, 160),
+                provider_id: hit.provider_id,
+                model: hit.model,
+              }
+            : { ok: false, error: "no llm_chat result" },
+        };
+      } catch (err) {
+        return { ok: false, pretend_probe: false, error: String((err && err.message) || err) };
+      }
+    },
+  });
+
+  methods.set("computer.state", {
+    write: false,
+    run: async () => {
+      try {
+        return { ok: true, computer: surface.loadComputer() };
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err), computer: null };
+      }
+    },
+  });
+
+  /* ---- 会话行写入 / 反应（消息面高频小写） --------------------------- */
+
+  methods.set("sessions.append", {
+    write: true,
+    run: (id, messages) =>
+      withDataLock(dataRoot, () => {
+        /* 渲染层可能落一条"密钥占位行"（role + text + secret_handle）。
+           这里只保留值无关的字段 —— 落盘的东西从不带明文密钥。 */
+        const rows = Array.isArray(messages) ? messages : [];
+        const safe = rows
+          .filter((m) => m && typeof m === "object" && m.role)
+          .map((m) => ({
+            role: String(m.role),
+            text: String(m.text || ""),
+            ...(m.secret_handle ? { secret_handle: String(m.secret_handle) } : {}),
+            ...(m.reply_to ? { reply_to: String(m.reply_to) } : {}),
+          }));
+        const res = sessions.appendMessages(String(id || ""), safe);
+        hub.broadcast("sessions-changed", {});
+        return res;
+      }),
+  });
+
+  methods.set("sessions.react", {
+    write: true,
+    run: (payload) => {
+      const p = payload || {};
+      if (typeof sessions.react !== "function") {
+        return { ok: false, error: "react unsupported" };
+      }
+      return withDataLock(dataRoot, () => {
+        const r = sessions.react(p.session_id, p.message_id, p.emoji, p.on);
+        if (r && r.ok) hub.broadcast("sessions-changed", {});
+        return r;
+      });
+    },
+  });
+
   /* ---- 壳专属：如实说"要壳" ---------------------------------------- */
 
   methods.set("badge.set", {

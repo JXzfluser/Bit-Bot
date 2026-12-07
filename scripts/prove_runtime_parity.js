@@ -45,6 +45,11 @@ const BINDINGS = {
   "sessions.setActive": "sessions.setActive",
   "sessions.rename": "sessions.rename",
   "sessions.delete": "sessions.delete",
+  "sessions.append": "sessions.append",
+  "sessions.react": "sessions.react",
+  "rooms.task.steer": "rooms.task.steer",
+  "rooms.task.reassign": "rooms.task.reassign",
+  "rooms.task.cancel": "rooms.task.cancel",
   "bots.list": "bots.list",
   "bots.detail": "bots.detail",
   "rooms.list": "rooms.list",
@@ -71,6 +76,12 @@ const BINDINGS = {
   "approvals.listPending": "approvals.listPending",
   "approvals.decide": "approvals.decide",
   "activity.list": "activity.list",
+  "approvals.listRules": "approvals.listRules",
+  "approvals.removeRule": "approvals.removeRule",
+  "approvals.rule": "approvals.rule",
+  "secrets.probeLlm": "secrets.probeLlm",
+  "routines.lifecycle": "routines.lifecycle",
+  "computer.state": "computer.state",
 };
 
 /* 归壳：这些**不该**有运行时方法。OS 打开文件、任务栏角标、系统托盘、文件选择器、
@@ -82,12 +93,11 @@ const SHELL_ONLY = {
   "attachments.pick": "系统文件选择器",
   "pairing.copy": "剪贴板",
   "pairing.code": "本机配对码（要读硬件）",
-  "computer.state": "本机屏幕/权限状态",
   onTurnBusy: "busy 事件（走 SSE，不是方法）",
 };
 
 /* 当前门槛：绑定过的调用点。只许涨。 */
-const COVERED_FLOOR = 121;
+const COVERED_FLOOR = 134;
 
 function main() {
   console.log("[1] 读三份事实");
