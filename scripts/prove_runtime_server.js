@@ -151,6 +151,20 @@ async function main() {
     check("无 token → 401", anon.status === 401, anon);
     const wrong = await req("POST", "/rpc", { token: "nope", body: { method: "sessions.list" } });
     check("错 token → 401", wrong.status === 401, wrong);
+    /* 管线自证：界面用的那个客户端（runtime_client）能打通同一台服务。
+       IPC 与 HTTP 之外不该有第三种"只有测试知道怎么调"的走法。 */
+    {
+      const { createRuntimeClient } = require(path.join(REPO, "hosts/shared/runtime_client.js"));
+      const client = createRuntimeClient({ url: `http://127.0.0.1:${PORT}`, token: TOKEN, timeoutMs: 5000 });
+      const r = await client.call("sessions.list");
+      check("runtime_client 打得通 sessions.list", client.enabled && r && r.ok === true, r && r.error);
+      const bad = await createRuntimeClient({ url: `http://127.0.0.1:${PORT}`, token: "nope" }).call("sessions.list");
+      check("runtime_client 错 token 报 unauthorized", bad && bad.error === "unauthorized", bad);
+      const off = createRuntimeClient({ url: "", token: "" });
+      const dead = await off.call("sessions.list");
+      check("没配管线时明确 not_configured（不偷偷回落）", dead && dead.error === "runtime_not_configured", dead);
+    }
+
     const listAnon = await req("GET", "/methods");
     check("方法表也要鉴权", listAnon.status === 401, listAnon);
 

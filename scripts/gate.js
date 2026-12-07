@@ -42,6 +42,7 @@ const GATES = {
   prove_gate_ratchet: "prove_gate_ratchet.js",
   prove_task_view_http: "prove_task_view_http.mjs",
   prove_runtime_server: "prove_runtime_server.js",
+  prove_runtime_parity: "prove_runtime_parity.js",
   prove_pairing_code: "prove_pairing_code.mjs",
   prove_mobile_approval_client: "prove_mobile_approval_client.js",
   prove_room_run_card: "prove_room_run_card.js",

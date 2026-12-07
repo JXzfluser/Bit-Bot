@@ -1,0 +1,145 @@
+"use strict";
+
+/**
+ * 界面 ↔ 运行时 的覆盖度账本（阶段 3 的判据，不是装饰）。
+ *
+ * 换管道的风险不在"能不能换"，而在"换到一半，有一半按钮悄悄不工作了"。
+ * 所以这里把三件事钉成数字：
+ *   1. 渲染层（index.html）到底调了哪些 `bitbot.*`，各几次；
+ *   2. 这些调用里，多少个已经有运行时方法接得住（或明确归壳）；
+ *   3. 还有哪些没接 —— 按调用次数排序打出来，下一批补哪个不用猜。
+ *
+ * 判据是**只增不减**：覆盖数低于本文件记的门槛就红。这样"今天能跑"不会在某次
+ * 重构后变成"昨天还能跑的按钮今天没反应"而没人发现。
+ */
+
+const fs = require("fs");
+const path = require("path");
+
+const REPO = path.resolve(__dirname, "..");
+const HTML = path.join(REPO, "hosts", "desktop", "index.html");
+const SERVER = path.join(REPO, "hosts", "shared", "runtime_server.js");
+
+let pass = 0;
+let fail = 0;
+function check(name, cond, detail) {
+  if (cond) {
+    pass += 1;
+    console.log("  ✓ " + name);
+  } else {
+    fail += 1;
+    console.log("  ✗ " + name + (detail === undefined ? "" : "  " + JSON.stringify(detail)));
+  }
+}
+
+/* 渲染层路径 → 运行时方法。左边是界面里写的，右边是 /rpc 的 method。
+   名字不一致的地方（cancelTurn / llmStatus / cnStatus）正是最容易漏的地方。 */
+const BINDINGS = {
+  readArtifact: "readArtifact",
+  saveArtifact: "saveArtifact",
+  exportText: "exportText",
+  "surface.read": "surface.read",
+  "sessions.list": "sessions.list",
+  "sessions.get": "sessions.get",
+  "sessions.create": "sessions.create",
+  "sessions.setActive": "sessions.setActive",
+  "sessions.rename": "sessions.rename",
+  "sessions.delete": "sessions.delete",
+  "bots.list": "bots.list",
+  "bots.detail": "bots.detail",
+  "rooms.list": "rooms.list",
+  "rooms.create": "rooms.create",
+  "rooms.orchestrate": "rooms.orchestrate",
+  "tasks.list": "tasks.list",
+  "settings.get": "settings.get",
+  "settings.set": "settings.set",
+  turn: "turn",
+  cancelTurn: "turn.cancel",
+  "turn.status": "turn.status",
+  "turn.approval": "turn.approval",
+  "templates.list": "templates.list",
+  "templates.create": "templates.create",
+  "secrets.status": "secrets.status",
+  "secrets.set": "secrets.set",
+  llmStatus: "llm.status",
+  cnStatus: "cn.status",
+  "plugins.list": "plugins.list",
+  "plugins.manifest": "plugins.manifest",
+  "attachments.preview": "attachments.preview",
+};
+
+/* 归壳：这些**不该**有运行时方法。OS 打开文件、任务栏角标、系统托盘、文件选择器、
+   SSE 事件订阅 —— 服务端没有屏幕也没有 Dock。留在这里是为了让"没覆盖"这个数字
+   不被它们稀释。 */
+const SHELL_ONLY = {
+  openArtifact: "OS 默认程序打开",
+  "badge.set": "Dock/任务栏角标",
+  "attachments.pick": "系统文件选择器",
+  "pairing.copy": "剪贴板",
+  "pairing.code": "本机配对码（要读硬件）",
+  "computer.state": "本机屏幕/权限状态",
+  onTurnBusy: "busy 事件（走 SSE，不是方法）",
+};
+
+/* 当前门槛：绑定过的调用点。只许涨。 */
+const COVERED_FLOOR = 100;
+
+function main() {
+  console.log("[1] 读三份事实");
+  const html = fs.readFileSync(HTML, "utf8");
+  const server = fs.readFileSync(SERVER, "utf8");
+
+  const methods = new Set();
+  const mre = /methods\.set\("([^"]+)"/g;
+  let m;
+  while ((m = mre.exec(server))) methods.add(m[1]);
+  check("运行时方法表读得出来", methods.size >= 30, methods.size);
+
+  console.log("[2] 渲染层到底调了什么（只数调用，不数命名空间）");
+  const counts = {};
+  const cre = /bitbot\.([A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)*)\s*\(/g;
+  while ((m = cre.exec(html))) counts[m[1]] = (counts[m[1]] || 0) + 1;
+  const total = Object.values(counts).reduce((a, b) => a + b, 0);
+  check("渲染层调用点数得出", total > 100, total);
+
+  console.log("[3] 绑定表里的方法必须真的存在（防止账本自己骗自己）");
+  const dangling = Object.entries(BINDINGS)
+    .filter(([, method]) => !methods.has(method))
+    .map(([api, method]) => `${api} → ${method}`);
+  check("每个绑定都有服务端方法接", dangling.length === 0, dangling);
+
+  console.log("[4] 覆盖度");
+  let covered = 0;
+  let shell = 0;
+  const missing = [];
+  for (const [api, n] of Object.entries(counts)) {
+    if (BINDINGS[api]) covered += n;
+    else if (SHELL_ONLY[api]) shell += n;
+    else missing.push([api, n]);
+  }
+  missing.sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  const pct = total ? ((covered / total) * 100).toFixed(1) : "0";
+
+  console.log(`  · 调用点 ${total}：已接 ${covered}（${pct}%）/ 归壳 ${shell} / 未接 ${total - covered - shell}`);
+  console.log("  · 未接 top10：" + missing.slice(0, 10).map(([k, v]) => `${k}×${v}`).join("，"));
+
+  check(`已接调用点不少于 ${COVERED_FLOOR}（只增不减）`, covered >= COVERED_FLOOR, covered);
+
+  /* 这几个是"最常用却最容易漏"的，单列出来：它们的名字和渲染层写法不一样
+     （cancelTurn / llmStatus / cnStatus），改名时最容易掉。 */
+  const mustHave = ["turn", "cancelTurn", "llmStatus", "cnStatus", "readArtifact", "sessions.list"];
+  const lost = mustHave.filter((k) => !BINDINGS[k]);
+  check("高频且易漏的绑定都还在", lost.length === 0, lost);
+
+  check(
+    "归壳清单里没有混进可服务化的东西",
+    !Object.keys(SHELL_ONLY).some((k) => BINDINGS[k]),
+    Object.keys(SHELL_ONLY).filter((k) => BINDINGS[k]),
+  );
+
+  console.log("");
+  console.log(`PASS=${pass} FAIL=${fail}`);
+  process.exit(fail === 0 ? 0 : 1);
+}
+
+main();

@@ -1,6 +1,10 @@
 "use strict";
 
 const { contextBridge, ipcRenderer, webUtils } = require("electron");
+/* 运行时管线（阶段 3）：只在 BITBOT_RUNTIME_URL/TOKEN 都在时才活。
+   没配就 enabled=false，界面继续走 IPC —— 不偷偷连默认地址。 */
+const { createRuntimeClient } = require("../shared/runtime_client");
+const runtimeClient = createRuntimeClient({});
 
 contextBridge.exposeInMainWorld("bitbot", {
   boot: () => ipcRenderer.invoke("bitbot:boot"),
@@ -618,5 +622,19 @@ contextBridge.exposeInMainWorld("bitbot", {
   // GP-106/107 (§8.5): read-only account-managed privacy status; no setter.
   privacy: {
     status: () => ipcRenderer.invoke("bitbot:privacy:status"),
+  },
+  /* 阶段 3 的通用管线：界面可以逐个把 `bitbot.x.y()` 换成
+     `bitbot.runtime.call("x.y", …)`，换一个走一个，不必一次全切。
+     enabled=false 时 call 直接回 runtime_not_configured，绝不静默回落到 IPC
+     冒充成功 —— 回落是调用方的决定，不是管线的。 */
+  runtime: {
+    info: () => ({
+      enabled: runtimeClient.enabled,
+      url: runtimeClient.url,
+      transport: runtimeClient.transport,
+    }),
+    call: (method, ...args) => runtimeClient.call(method, ...args),
+    subscribe: (handler, opts) => runtimeClient.subscribe(handler, opts),
+    health: () => runtimeClient.health(),
   },
 });
