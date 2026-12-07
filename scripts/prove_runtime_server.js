@@ -1,0 +1,195 @@
+#!/usr/bin/env node
+"use strict";
+
+/**
+ * 运行时 HTTP 面的契约门（阶段 0）。
+ *
+ * 判的是「这层服务真的能独立站起来、且只干它该干的事」，不是「接口能返回 200」：
+ *   1. 没 token 起不来（缺凭证要拒启动，不静默放开）；
+ *   2. 错 token / 没 token 的请求一律 401，不泄露方法表；
+ *   3. 未知方法 404，不做反射式调用；
+ *   4. 只读方法在**空数据根**上也能返回结构化结果（不是 500）；
+ *   5. 方法表里没有 write:true —— 阶段 0 的边界是硬的，写侧没落地之前
+ *      不许有任何一个写方法偷偷进来；
+ *   6. 全程只碰临时数据根，仓库里的 data/ 一个字节都不动。
+ *
+ * 用法：node scripts/prove_runtime_server.js
+ */
+
+const { spawn } = require("child_process");
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+const http = require("http");
+
+const REPO = path.resolve(__dirname, "..");
+const PORT = 18000 + Math.floor(Math.random() * 900);
+const TOKEN = "probe-" + Math.random().toString(16).slice(2);
+
+let pass = 0;
+let fail = 0;
+const bad = [];
+
+function check(name, cond, detail) {
+  if (cond) {
+    pass += 1;
+    console.log(`  ✓ ${name}`);
+  } else {
+    fail += 1;
+    bad.push({ name, detail });
+    console.log(`  ✗ ${name}${detail ? "  " + JSON.stringify(detail) : ""}`);
+  }
+}
+
+function req(method, urlPath, { token, body } = {}) {
+  return new Promise((resolve, reject) => {
+    const data = body == null ? null : Buffer.from(JSON.stringify(body));
+    const r = http.request(
+      {
+        host: "127.0.0.1",
+        port: PORT,
+        path: urlPath,
+        method,
+        headers: {
+          ...(data ? { "content-type": "application/json", "content-length": data.length } : {}),
+          ...(token ? { authorization: `Bearer ${token}` } : {}),
+        },
+      },
+      (res) => {
+        let buf = "";
+        res.on("data", (c) => (buf += c));
+        res.on("end", () => {
+          let json = null;
+          try {
+            json = buf ? JSON.parse(buf) : null;
+          } catch (_) {
+            json = { _raw: buf.slice(0, 200) };
+          }
+          resolve({ status: res.statusCode, json });
+        });
+      },
+    );
+    r.on("error", reject);
+    r.setTimeout(8000, () => r.destroy(new Error("timeout")));
+    if (data) r.write(data);
+    r.end();
+  });
+}
+
+async function waitReady() {
+  const deadline = Date.now() + 15000;
+  while (Date.now() < deadline) {
+    try {
+      const r = await req("GET", "/healthz");
+      if (r.status === 200) return r.json;
+    } catch (_) {
+      /* 还没起来 */
+    }
+    await new Promise((s) => setTimeout(s, 200));
+  }
+  return null;
+}
+
+function startServer(env) {
+  const child = spawn(process.execPath, [path.join(REPO, "hosts/shared/runtime_server.js")], {
+    cwd: REPO,
+    env: { ...process.env, ...env },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  let log = "";
+  child.stdout.on("data", (c) => (log += c));
+  child.stderr.on("data", (c) => (log += c));
+  return { child, log: () => log };
+}
+
+async function main() {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "bitbot-runtime-gate-"));
+  const dataRoot = path.join(tmp, "data");
+  fs.mkdirSync(path.join(dataRoot, "desktop"), { recursive: true });
+  fs.mkdirSync(path.join(dataRoot, "llm"), { recursive: true });
+
+  console.log("[1] 缺 token 必须拒启动");
+  {
+    const { child, log } = startServer({
+      BITBOT_DATA_ROOT: dataRoot,
+      BITBOT_RUNTIME_PORT: String(PORT),
+      BITBOT_RUNTIME_TOKEN: "",
+      BITBOT_RUNTIME_ALLOW_ANON: "",
+    });
+    const code = await new Promise((resolve) => {
+      child.on("exit", (c) => resolve(c));
+      setTimeout(() => {
+        child.kill("SIGKILL");
+        resolve("timeout");
+      }, 8000);
+    });
+    check("缺 token 退出码 2", code === 2, { code, log: log().slice(-200) });
+    check("缺 token 说清原因", /BITBOT_RUNTIME_TOKEN/.test(log()), { log: log().slice(-200) });
+  }
+
+  console.log("[2] 带 token 起得来");
+  const srv = startServer({
+    BITBOT_DATA_ROOT: dataRoot,
+    BITBOT_RUNTIME_PORT: String(PORT),
+    BITBOT_RUNTIME_TOKEN: TOKEN,
+    BITBOT_RUNTIME_HOST: "127.0.0.1",
+  });
+
+  try {
+    const health = await waitReady();
+    check("healthz 200", Boolean(health), { log: srv.log().slice(-300) });
+    check("healthz schema=1", health && health.schema === 1, health);
+    check("healthz 报 auth=bearer", health && health.auth === "bearer", health);
+    check("healthz 指到临时数据根", health && health.data_root === dataRoot, health && health.data_root);
+
+    console.log("[3] 鉴权");
+    const anon = await req("POST", "/rpc", { body: { method: "sessions.list" } });
+    check("无 token → 401", anon.status === 401, anon);
+    const wrong = await req("POST", "/rpc", { token: "nope", body: { method: "sessions.list" } });
+    check("错 token → 401", wrong.status === 401, wrong);
+    const listAnon = await req("GET", "/methods");
+    check("方法表也要鉴权", listAnon.status === 401, listAnon);
+
+    console.log("[4] 方法表边界");
+    const methods = await req("GET", "/methods", { token: TOKEN });
+    const names = ((methods.json && methods.json.methods) || []).map((m) => m.name);
+    check("方法表可取", methods.status === 200 && names.length >= 6, methods.json);
+    const writes = ((methods.json && methods.json.methods) || []).filter((m) => m.write);
+    check("阶段 0 没有任何写方法", writes.length === 0, writes);
+
+    console.log("[5] 未知方法");
+    const unknown = await req("POST", "/rpc", { token: TOKEN, body: { method: "fs.rmrf" } });
+    check("未知方法 404", unknown.status === 404, unknown);
+
+    console.log("[6] 只读方法在空根上也得是结构化结果");
+    for (const m of ["sessions.list", "bots.list", "rooms.list", "tasks.list", "settings.get"]) {
+      const r = await req("POST", "/rpc", { token: TOKEN, body: { method: m, args: [] } });
+      check(`${m} 200 且有 result`, r.status === 200 && r.json && r.json.ok === true, r.json);
+      check(`${m} 不抛未捕获异常`, r.json && r.json.ok !== undefined, r.json);
+    }
+
+    console.log("[7] 坏请求不崩");
+    const badBody = await req("POST", "/rpc", { token: TOKEN, body: { method: 123 } });
+    check("method 非字符串 → 404 而非 500", badBody.status === 404, badBody);
+    const notFound = await req("GET", "/nope");
+    check("未知路径 404", notFound.status === 404, notFound);
+    const stillAlive = await req("GET", "/healthz");
+    check("坏请求之后服务还活着", stillAlive.status === 200, stillAlive);
+  } finally {
+    srv.child.kill("SIGTERM");
+    await new Promise((s) => setTimeout(s, 500));
+    if (!srv.child.killed) srv.child.kill("SIGKILL");
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+
+  console.log(`\nPASS=${pass} FAIL=${fail}`);
+  if (fail) {
+    for (const b of bad) console.log(`  - ${b.name}: ${JSON.stringify(b.detail)}`);
+    process.exit(1);
+  }
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});
