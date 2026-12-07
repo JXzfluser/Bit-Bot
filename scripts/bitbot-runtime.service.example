@@ -1,0 +1,33 @@
+# Bit Bot 运行时 —— systemd unit 脚手架（可选安装）。
+#
+# 装：
+#   sudo cp scripts/bitbot-runtime.service.example /etc/systemd/system/bitbot-runtime.service
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now bitbot-runtime.service
+#
+# 凭证别写进 unit：放 EnvironmentFile（0600，root:root），或走 BITBOT_ENV_LOCAL
+# 指向产品自己写的那份 .env.local。
+#
+# 只绑回环是默认形态：对外用 Caddy/nginx 反代，或者走 relay。
+# 直接把 18768 暴露到公网，等于把「谁都能发指令」这件事交给安全组兜底。
+
+[Unit]
+Description=Bit Bot runtime (Host + kernel HTTP surface)
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/workspace/bitbot
+Environment=PATH=/root/.moon/bin:/usr/local/bin:/usr/bin:/bin
+Environment=BITBOT_RUNTIME_HOST=127.0.0.1
+Environment=BITBOT_RUNTIME_PORT=18768
+EnvironmentFile=-/etc/bitbot/runtime.env
+ExecStart=/bin/bash /workspace/bitbot/scripts/start-runtime.sh
+Restart=on-failure
+RestartSec=5
+# 回合是长活：停机先 TERM 让回合收尾，再 KILL。
+KillSignal=SIGTERM
+TimeoutStopSec=30
+
+[Install]
+WantedBy=multi-user.target
