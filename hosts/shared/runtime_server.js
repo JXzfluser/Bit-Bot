@@ -21,6 +21,7 @@
  *   curl -s -H "Authorization: Bearer $TOKEN" http://127.0.0.1:18768/healthz
  */
 
+const fs = require("fs");
 const http = require("http");
 const path = require("path");
 const crypto = require("crypto");
@@ -2630,6 +2631,23 @@ function createRuntimeServer(opts = {}) {
         auth: TOKEN ? "bearer" : "anon",
         sse_clients: hub.size(),
       });
+    }
+
+    /* 浏览器薄壳：同一个 origin 下有页面，就不需要 CORS，也不需要把 token 编进
+       URL（页面自己让用户粘，存 sessionStorage）。这里只发静态文件，不带任何
+       业务数据；/rpc 该验的 token 一个都不能少。 */
+    if ((p === "/" || p === "/index.html" || p === "/app") && (req.method === "GET" || req.method === "HEAD")) {
+      try {
+        const html = fs.readFileSync(path.join(__dirname, "..", "web", "index.html"));
+        res.writeHead(200, {
+          "content-type": "text/html; charset=utf-8",
+          "cache-control": "no-store",
+          "x-content-type-options": "nosniff",
+        });
+        return res.end(req.method === "HEAD" ? undefined : html);
+      } catch (err) {
+        return sendJson(res, 500, { ok: false, error: "shell_missing" });
+      }
     }
 
     if (p === "/events" && req.method === "GET") {

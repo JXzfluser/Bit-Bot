@@ -65,7 +65,7 @@ function req(method, urlPath, { token, body } = {}) {
           } catch (_) {
             json = { _raw: buf.slice(0, 200) };
           }
-          resolve({ status: res.statusCode, json });
+          resolve({ status: res.statusCode, json, text: buf, headers: res.headers });
         });
       },
     );
@@ -145,6 +145,15 @@ async function main() {
     check("healthz schema=1", health && health.schema === 1, health);
     check("healthz 报 auth=bearer", health && health.auth === "bearer", health);
     check("healthz 指到临时数据根", health && health.data_root === dataRoot, health && health.data_root);
+
+    /* 浏览器薄壳：页面本身不要鉴权（它还没有 token），但不能泄任何业务数据，
+       更不能把 token 写进 HTML。 */
+    const shell = await req("GET", "/");
+    check("GET / 回薄壳页面", shell.status === 200 && /data-app="bitbot-web-shell"/.test(shell.text || ""), shell.status);
+    check("薄壳页面不泄 token", !String(shell.text || "").includes(TOKEN));
+    check("薄壳走 same-origin 的 /rpc（不需要 CORS）", !/Access-Control-Allow-Origin/.test(JSON.stringify(shell.headers || {})));
+    const shellRpc = await req("POST", "/rpc", { token: "", body: { method: "sessions.list", args: [] } });
+    check("页面不鉴权 ≠ 数据不鉴权", shellRpc.status === 401, shellRpc.status);
 
     console.log("[3] 鉴权");
     const anon = await req("POST", "/rpc", { body: { method: "sessions.list" } });

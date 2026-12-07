@@ -136,7 +136,25 @@ journalctl -u bitbot-runtime -f
 | 壳里 `window.bitbot` undefined | preload 崩了。窗口是 `sandbox:true`，preload **不能** require 仓内模块 —— 门禁 `prove_runtime_parity` 钉了这条。 |
 | 写接口偶发「同一份数据被两头改」 | 有第二个实例在写同一份 `data/`。 |
 
-## 8. 还没搬到服务端的 62 个通道
+## 8. 自带的浏览器薄壳
+
+运行时自己会在 `GET /` 发一个页面（`hosts/web/index.html`，单文件、无构建、无外链）：
+
+```
+http://<host>:18768/
+```
+
+打开 → 粘 token → 左边会话、右边对话，发消息走 `/rpc` 的 `turn`，事件走 `/events`。
+它和桌面壳是**同一个运行时的两个客户端**，数据完全共享：桌面里建的会话，浏览器里
+立刻能看到。
+
+这就是「UI 是可替换薄壳」的可执行证明：换掉 Electron 不需要动服务端一行代码。
+
+安全口径：页面本身不鉴权（它还没有 token），但 `/rpc` 一个都不能少；token 只存在
+`sessionStorage`，不写进 HTML，也不进 URL（只有 `/events` 因为 EventSource 的限制
+才允许 `?token=`）。页面与接口同源，所以不需要 CORS。
+
+## 9. 还没搬到服务端的 62 个通道
 
 它们归**壳**：文件/头像选择器、系统保存对话框、OS 默认程序打开、托盘/快捷键/通知、
 屏幕截帧与麦克风、中继与入站 webhook、vault、electron-updater（OTA）、应用菜单、

@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="zh-CN" data-app="bitbot-web-shell">
+<head>
+<meta charset="utf-8" />
+<title>Bit Bot · 运行时控制台</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<style>
+  :root{
+    --bg:#0d1117; --panel:#151b23; --panel-2:#1b232d; --line:#26303b;
+    --text:#e6edf3; --muted:#8b98a5; --accent:#4c9aff; --ok:#3fb950; --warn:#d29922; --bad:#f85149;
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;height:100vh;display:flex;flex-direction:column;background:var(--bg);color:var(--text);
+       font:14px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
+  header{display:flex;gap:10px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line);background:var(--panel)}
+  header .brand{font-weight:600;letter-spacing:.2px}
+  header .dot{width:8px;height:8px;border-radius:50%;background:var(--muted)}
+  header .dot.on{background:var(--ok)} header .dot.off{background:var(--bad)}
+  header .status{color:var(--muted);font:12px/1.4 var(--mono)}
+  header .grow{flex:1}
+  input,textarea,button{font:inherit;color:inherit;background:var(--panel-2);border:1px solid var(--line);border-radius:8px}
+  input{padding:7px 10px}
+  button{padding:7px 12px;cursor:pointer}
+  button:hover{border-color:#3b4a5a}
+  button.primary{background:#1f6feb;border-color:#1f6feb}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  main{flex:1;display:flex;min-height:0}
+  aside{width:270px;border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0;background:var(--panel)}
+  aside .bar{display:flex;gap:8px;padding:10px}
+  aside .bar button{flex:1}
+  #sessions{flex:1;overflow:auto;padding:0 8px 12px}
+  .sess{padding:8px 10px;border-radius:8px;cursor:pointer;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .sess:hover{background:var(--panel-2);color:var(--text)}
+  .sess.active{background:#1f2a37;color:var(--text)}
+  section{flex:1;display:flex;flex-direction:column;min-width:0}
+  #messages{flex:1;overflow:auto;padding:18px 22px;display:flex;flex-direction:column;gap:14px}
+  .msg{max-width:min(760px,92%);padding:10px 14px;border-radius:12px;white-space:pre-wrap;word-break:break-word}
+  .msg.user{align-self:flex-end;background:#1f2a37;border:1px solid #2b3a4a}
+  .msg.assistant{align-self:flex-start;background:var(--panel-2);border:1px solid var(--line)}
+  .msg.system{align-self:center;background:transparent;border:1px dashed var(--line);color:var(--muted);font-size:12px}
+  .msg .meta{display:block;margin-top:6px;color:var(--muted);font:11px/1.3 var(--mono)}
+  .composer{display:flex;gap:10px;padding:12px 16px;border-top:1px solid var(--line);background:var(--panel)}
+  .composer textarea{flex:1;min-height:44px;max-height:180px;padding:10px 12px;resize:vertical}
+  .empty{margin:auto;color:var(--muted);text-align:center;font-size:13px}
+  .toast{position:fixed;right:16px;bottom:16px;max-width:440px;padding:10px 12px;border-radius:10px;
+          background:#3a1d1f;border:1px solid #6b2b2f;color:#ffb4b0;font:12px/1.5 var(--mono);display:none}
+  .hint{color:var(--muted);font-size:12px}
+</style>
+</head>
+<body>
+<header>
+  <span class="brand">Bit Bot · 运行时</span>
+  <span class="dot" id="dot"></span>
+  <span class="status" id="status">未连接</span>
+  <span class="grow"></span>
+  <input id="token" type="password" placeholder="BITBOT_RUNTIME_TOKEN" size="34" autocomplete="off" />
+  <button id="connect" class="primary">连接</button>
+</header>
+
+<main>
+  <aside>
+    <div class="bar">
+      <button id="news">新建会话</button>
+      <button id="refresh">刷新</button>
+    </div>
+    <div id="sessions"></div>
+  </aside>
+  <section>
+    <div id="messages"><div class="empty">选一个会话，或者新建一个</div></div>
+    <div class="composer">
+      <textarea id="text" placeholder="说点什么…（⌘/Ctrl + Enter 发送）"></textarea>
+      <button id="send" class="primary">发送</button>
+    </div>
+  </section>
+</main>
+
+<div class="toast" id="toast"></div>
+
+<script>
+"use strict";
+/* 一个**没有 Electron**的薄壳：所有状态都在服务端的 data/ 里，这里只有渲染。
+   连接信息 = 页面自己的 origin + 用户粘进来的 token；token 只存 sessionStorage。 */
+const $ = (id) => document.getElementById(id);
+const state = { token: sessionStorage.getItem("bitbot.token") || "", sessionId: "", es: null, busy: false };
+
+function toast(msg) {
+  const t = $("toast");
+  t.textContent = String(msg || "");
+  t.style.display = msg ? "block" : "none";
+  if (msg) clearTimeout(toast._t), (toast._t = setTimeout(() => (t.style.display = "none"), 6000));
+}
+function setStatus(ok, text) {
+  $("dot").className = "dot " + (ok ? "on" : "off");
+  $("status").textContent = text;
+}
+async function call(method, ...args) {
+  const resp = await fetch("/rpc", {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: "Bearer " + state.token },
+    body: JSON.stringify({ method, args }),
+  });
+  const data = await resp.json().catch(() => null);
+  if (!resp.ok) throw new Error((data && (data.error || data.code)) || "http_" + resp.status);
+  const r = data && Object.prototype.hasOwnProperty.call(data, "result") ? data.result : data;
+  if (r && r.ok === false) throw new Error(r.error || "failed");
+  return r;
+}
+
+/* 会话消息在两种形状之间（顶层 messages 或 session.messages）——
+   两种都认，免得壳跟着服务端内部结构调整。 */
+function rowsOf(res) {
+  if (!res) return [];
+  if (Array.isArray(res.messages)) return res.messages;
+  if (res.session && Array.isArray(res.session.messages)) return res.session.messages;
+  return [];
+}
+function titleOf(s) {
+  return (s && (s.title || s.name)) || (s && s.id) || "(无标题)";
+}
+
+function renderMessages(rows) {
+  const box = $("messages");
+  box.textContent = "";
+  if (!rows.length) {
+    const e = document.createElement("div");
+    e.className = "empty";
+    e.textContent = "还没有消息";
+    box.appendChild(e);
+    return;
+  }
+  for (const r of rows) {
+    const div = document.createElement("div");
+    div.className = "msg " + (r.role === "user" ? "user" : r.role === "assistant" ? "assistant" : "system");
+    div.textContent = String(r.text || "");
+    if (r.id) {
+      const m = document.createElement("span");
+      m.className = "meta";
+      m.textContent = r.id + (r.at ? " · " + r.at : "");
+      div.appendChild(m);
+    }
+    box.appendChild(div);
+  }
+  box.scrollTop = box.scrollHeight;
+}
+
+async function loadSessions() {
+  const res = await call("sessions.list");
+  const list = (res && res.sessions) || [];
+  const box = $("sessions");
+  box.textContent = "";
+  for (const s of list) {
+    const d = document.createElement("div");
+    d.className = "sess" + (s.id === state.sessionId ? " active" : "");
+    d.textContent = titleOf(s);
+    d.title = s.id || "";
+    d.onclick = () => openSession(s.id);
+    box.appendChild(d);
+  }
+  if (!list.length) {
+    const e = document.createElement("div");
+    e.className = "hint";
+    e.style.padding = "8px 10px";
+    e.textContent = "服务端还没有会话";
+    box.appendChild(e);
+  }
+  return list;
+}
+
+async function openSession(id) {
+  state.sessionId = String(id || "");
+  const res = await call("sessions.get", state.sessionId);
+  renderMessages(rowsOf(res));
+  await loadSessions();
+}
+
+async function newSession() {
+  const res = await call("sessions.create", ["新会话"]);
+  const id = (res && (res.id || (res.session && res.session.id))) || "";
+  await loadSessions();
+  if (id) await openSession(id);
+}
+
+async function send() {
+  const text = $("text").value.trim();
+  if (!text || state.busy) return;
+  if (!state.sessionId) { toast("先建一个会话"); return; }
+  state.busy = true;
+  $("send").disabled = true;
+  $("text").value = "";
+  renderMessages([...rowsOf(await call("sessions.get", state.sessionId)), { role: "user", text }]);
+  try {
+    await call("turn", { text, sessionId: state.sessionId });
+    await openSession(state.sessionId);
+  } catch (err) {
+    toast("回合失败：" + String((err && err.message) || err));
+    await openSession(state.sessionId);
+  } finally {
+    state.busy = false;
+    $("send").disabled = false;
+    $("text").focus();
+    setStatus(true, "已连接 · 事件流就绪");
+  }
+}
+
+function subscribe() {
+  if (state.es) { state.es.close(); state.es = null; }
+  const es = new EventSource("/events?token=" + encodeURIComponent(state.token));
+  state.es = es;
+  es.addEventListener("ready", () => setStatus(true, "已连接 · 事件流就绪"));
+  es.addEventListener("llm-stream", (ev) => {
+    let d = null;
+    try { d = JSON.parse(ev.data); } catch { return; }
+    if (d && d.phase === "start" && (!d.session_id || d.session_id === state.sessionId)) {
+      setStatus(true, "正在生成…");
+    }
+  });
+  es.addEventListener("room-updated", () => { if (state.sessionId) openSession(state.sessionId).catch(() => {}); });
+  es.addEventListener("sessions-changed", () => { loadSessions().catch(() => {}); });
+  es.onerror = () => setStatus(false, "事件流断了（会自动重连）");
+}
+
+async function connect() {
+  state.token = $("token").value.trim();
+  if (!state.token) { toast("先填 token（服务端启动时那个 BITBOT_RUNTIME_TOKEN）"); return; }
+  sessionStorage.setItem("bitbot.token", state.token);
+  try {
+    const h = await fetch("/healthz").then((r) => r.json());
+    setStatus(true, "已连接 · 方法 " + h.methods + " 个 · pid " + h.pid);
+  } catch (err) {
+    setStatus(false, "连不上服务");
+    toast("健康检查失败：" + String((err && err.message) || err));
+    return;
+  }
+  subscribe();
+  try { await loadSessions(); } catch (err) { toast("会话列表失败：" + String((err && err.message) || err)); }
+}
+
+$("connect").onclick = connect;
+$("refresh").onclick = () => loadSessions().catch((e) => toast(String(e.message || e)));
+$("news").onclick = () => newSession().catch((e) => toast(String(e.message || e)));
+$("send").onclick = send;
+$("text").addEventListener("keydown", (e) => {
+  if ((e.metaKey || e.ctrlKey) && e.key === "Enter") { e.preventDefault(); send(); }
+});
+$("token").value = state.token;
+if (state.token) connect();
+</script>
+</body>
+</html>
