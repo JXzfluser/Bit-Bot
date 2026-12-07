@@ -171,11 +171,47 @@ async function main() {
       "rooms.task.steer",
       "rooms.task.reassign",
       "rooms.task.cancel",
+      "templates.create",
+      "exportText",
+      "saveArtifact",
     ];
     const unexpected = writes.map((m) => m.name).filter((n) => !WRITE_ALLOW.includes(n));
     check("写方法只有点过名的那几个", unexpected.length === 0, unexpected);
     check("回合三件套在册", ["turn", "turn.approval", "turn.cancel"].every((n) => names.includes(n)), names);
     check("会话增删改在册", ["sessions.create", "sessions.delete"].every((n) => names.includes(n)), names);
+
+    console.log("[4f] 产物与快照");
+    {
+      const outside = await req("POST", "/rpc", { token: TOKEN, body: { method: "readArtifact", args: ["/etc/passwd"] } });
+      check(
+        "越界路径不许读",
+        outside.json && outside.json.result && outside.json.result.ok === false,
+        outside.json,
+      );
+      const sample = path.join(dataRoot, "desktop", "gate-artifact.txt");
+      fs.writeFileSync(sample, "hello-artifact", "utf8");
+      const read = await req("POST", "/rpc", { token: TOKEN, body: { method: "readArtifact", args: [sample] } });
+      check(
+        "仓内文本产物读得出来",
+        read.json && read.json.result && read.json.result.ok === true && read.json.result.text === "hello-artifact",
+        read.json && read.json.result,
+      );
+      const exp = await req("POST", "/rpc", {
+        token: TOKEN,
+        body: { method: "exportText", args: ["gate-export.txt", "hi", "text/plain"] },
+      });
+      check(
+        "导出落到说得出路径上",
+        exp.json && exp.json.result && exp.json.result.ok === true && /gate-export\.txt$/.test(exp.json.result.saved_path || ""),
+        exp.json && exp.json.result,
+      );
+      const snap = await req("POST", "/rpc", { token: TOKEN, body: { method: "surface.read", args: ["sessions"] } });
+      check(
+        "surface.read 给全量快照",
+        snap.json && snap.json.result && snap.json.result.ok === true && snap.json.result.payload && snap.json.result.payload.mode === "full",
+        snap.json && snap.json.result && snap.json.result.payload && snap.json.result.payload.mode,
+      );
+    }
 
     console.log("[4e] 群与流水线的诚实拒绝");
     {

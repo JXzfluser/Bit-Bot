@@ -53,7 +53,7 @@ function loadStores() {
  * 桌面侧 `ipcMain.handle("bitbot:rooms:list", …)` 调的就是 surface.roomsStoreStatus()，
  * 这里调的是同一个函数。运输层不同，业务实现只有一份。
  */
-function buildMethods({ sessions, surface, hub, getRunner, getRoomStack, dataRoot }) {
+function buildMethods({ sessions, surface, hub, getRunner, getRoomStack, artifactIo, dataRoot }) {
   const ok = (payload) => ({ ok: true, ...payload });
   const { withDataLock } = require("./data_lock");
 
@@ -518,6 +518,141 @@ function buildMethods({ sessions, surface, hub, getRunner, getRoomStack, dataRoo
     }),
   });
 
+  /* ---- 界面高频：快照 / Bot 详情 / 模板 / 产物 -------------------------
+     readArtifact 在 index.html 里出现 20 次、openArtifact 10 次、saveArtifact 8 次，
+     是「换管道」之前必须先在服务端站住的一组。
+     ------------------------------------------------------------------ */
+
+  methods.set("surface.read", {
+    write: false,
+    run: async (name) => {
+      const n = String(name || "").trim();
+      try {
+        const payload = n === "sessions" ? sessions.list() : surface.listViews();
+        // 桌面侧带 rev 做增量；服务端先只给全量，客户端按 mode:"full" 处理。
+        return { ok: true, surface: n, rev: null, payload: Object.assign({}, payload, { mode: "full", surface: n }) };
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err) };
+      }
+    },
+  });
+
+  methods.set("bots.detail", {
+    write: false,
+    run: async (botId) => {
+      try {
+        return surface.botDetail(String(botId || ""));
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err) };
+      }
+    },
+  });
+
+  methods.set("templates.list", {
+    write: false,
+    run: async () => {
+      const runner = getRunner();
+      if (!runner || !runner.ffi) {
+        return { ok: false, templates: [], error: "runtime_unavailable", pretend_fetched: false };
+      }
+      try {
+        const results = await runner.ffi.executeHostEffects(
+          [{ kind: "bot_templates_list", command: "" }],
+          { sessionId: "templates-panel" },
+        );
+        const hit = (results || []).find((r) => r && r.kind === "bot_templates_list");
+        let payload = {};
+        try {
+          payload = JSON.parse((hit && hit.stdout) || "{}");
+        } catch (_) {
+          payload = {};
+        }
+        return {
+          ok: Boolean(hit && hit.ok),
+          templates: Array.isArray(payload.templates) ? payload.templates : [],
+          count: payload.count != null ? payload.count : null,
+          source: payload.source || null,
+          error: hit && !hit.ok ? hit.error || "host_failed" : undefined,
+          pretend_fetched: false,
+        };
+      } catch (err) {
+        return { ok: false, templates: [], error: String((err && err.message) || err), pretend_fetched: false };
+      }
+    },
+  });
+
+  methods.set("templates.create", {
+    write: true,
+    run: write(async (opts) => {
+      const o = opts || {};
+      const tplId = String(o.templateId || "").trim();
+      const name = String(o.name || "").trim();
+      if (!tplId) return { ok: false, error: "empty template id", pretend_created: false };
+      const runner = getRunner();
+      if (!runner || !runner.ffi) {
+        return { ok: false, error: "runtime_unavailable", pretend_created: false };
+      }
+      const enc = (v) => String(v || "").replace(/\s+/g, "+");
+      const results = await runner.ffi.executeHostEffects(
+        [{ kind: "bot_create_from_template", command: "template=" + enc(tplId) + " name=" + enc(name) }],
+        { sessionId: "templates-panel" },
+      );
+      const hit = (results || []).find((r) => r && r.kind === "bot_create_from_template");
+      let payload = {};
+      try {
+        payload = JSON.parse((hit && hit.stdout) || "{}");
+      } catch (_) {
+        payload = {};
+      }
+      return {
+        ok: Boolean(hit && hit.ok && payload.ok !== false && !payload.refused),
+        refused: payload.refused === true,
+        error: payload.error || (hit && !hit.ok ? hit.error || "host_failed" : undefined),
+        bot: payload.bot || null,
+        template_id: payload.template_id || tplId,
+        pretend_created: false,
+      };
+    }),
+  });
+
+  methods.set("readArtifact", {
+    write: false,
+    run: async (artifactPath) => artifactIo.readArtifact(artifactPath),
+  });
+
+  methods.set("exportText", {
+    write: true,
+    run: (filename, content, mime) =>
+      artifactIo.exportText(
+        filename,
+        content,
+        mime,
+        String(process.env.BITBOT_SAVE_ARTIFACT_DIR || "").trim() || path.join(DATA_ROOT, "downloads"),
+      ),
+  });
+
+  methods.set("saveArtifact", {
+    write: true,
+    run: (artifactPath) => {
+      /* 桌面这条弹系统保存框；服务端没有框，就落到一个**说得出**的目录，
+         并把路径回给客户端（浏览器侧可以再拉一次 readArtifact 存下来）。
+         不假装"保存成功"却不知道存哪了。 */
+      const raw = String(artifactPath || "").trim();
+      if (!raw) return { ok: false, error: "empty path" };
+      const read = artifactIo.readArtifact(raw);
+      if (!read.ok) return { ok: false, error: read.error, pretend_saved: false };
+      try {
+        const dir = String(process.env.BITBOT_SAVE_ARTIFACT_DIR || "").trim() || path.join(DATA_ROOT, "downloads");
+        fs.mkdirSync(dir, { recursive: true });
+        const dest = path.join(dir, path.basename(read.path));
+        fs.copyFileSync(read.path, dest);
+        return { ok: true, saved_path: dest, bytes: fs.statSync(read.path).size, headless: true, pretend_saved: false };
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err), pretend_saved: false };
+      }
+    },
+  });
+
   return methods;
 }
 
@@ -723,7 +858,9 @@ function createRuntimeServer(opts = {}) {
     }
   }
 
-  const methods = buildMethods({ ...stores, hub, getRunner, getRoomStack, dataRoot: DATA_ROOT });  const startedAt = Date.now();
+  const { createArtifactIo } = require("./artifact_io");
+  const artifactIo = createArtifactIo({ repoRoot: REPO_ROOT, dataRoot: DATA_ROOT });
+  const methods = buildMethods({ ...stores, hub, getRunner, getRoomStack, artifactIo, dataRoot: DATA_ROOT });  const startedAt = Date.now();
 
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, "http://localhost");

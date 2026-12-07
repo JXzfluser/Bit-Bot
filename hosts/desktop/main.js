@@ -218,6 +218,7 @@ try { wxCard = require("../shared/wx_card"); } catch (_) { try { wxCard = requir
 const { buildDiscretionPrompt, parseDiscretionReply } = require("../shared/room_discretion");
 const { createRoomRuntime, roomSafeText: sharedRoomSafeText } = require("../shared/room_runtime");
 const { createRoomTurns } = require("../shared/room_turns");
+const { createArtifactIo } = require("../shared/artifact_io");
 const { dispatchRoomTurn } = require("../shared/room_dispatch");
 const agentActivity = require("../shared/agent_activity");
 const agentState = require("../shared/agent_state");
@@ -5502,178 +5503,16 @@ ipcMain.handle("bitbot:msg:delete", async (_e, payload) => {
 
 /** CHARTER Delivery: read Host artifact under repo for inline Desktop preview. */
 
-/** 成员在群里写「产出在 sub-3/发布与数据复盘体系.md」时，写的是**相对自己工位**的
- *  路径，而工位是 data/workspaces/<bot>/task-<sig>/ 这种带随机后缀的目录。
- *  渲染层拿到的就是那串相对路径 ⇒ 以前 readArtifact 只按进程 cwd 解析，必然
- *  missing file，「产物打不开」的根因就在这里。
- *  这里做一次受限查找：只在 data/workspaces 下按「相对路径后缀」精确匹配，
- *  有多个命中取最新的那个；找不到就返回 null，让调用方如实报 missing。 */
-function resolveWorkspaceArtifact(raw) {
-  const rel = String(raw || "").replace(/\\/g, "/").replace(/^\.\//, "").trim();
-  if (!rel || rel.startsWith("/") || rel.includes("..")) return null;
-  const root = path.resolve(DATA_ROOT, "workspaces");
-  if (!fs.existsSync(root)) return null;
-  const want = rel.split("/").filter(Boolean);
-  const hits = [];
-  const walk = (dir, depth) => {
-    if (depth > 6 || hits.length > 40) return;
-    let names = [];
-    try { names = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
-    for (const ent of names) {
-      const full = path.join(dir, ent.name);
-      if (ent.isDirectory()) { walk(full, depth + 1); continue; }
-      const parts = full.split(path.sep);
-      if (parts.length < want.length) continue;
-      const tail = parts.slice(parts.length - want.length).join("/");
-      if (tail !== want.join("/")) continue;
-      try { hits.push({ full, mtime: fs.statSync(full).mtimeMs }); } catch { /* 读不到就跳过 */ }
-    }
-  };
-  walk(root, 0);
-  if (!hits.length) return null;
-  hits.sort((a, b) => b.mtime - a.mtime);
-  return hits[0].full;
-}
+/* 产物读写住在共享层（hosts/shared/artifact_io.js）：桌面、运行时服务读的是
+   同一份越界检查、同一份工位后缀回退、同一份 mime 判定。保存对话框留在壳里。 */
+const artifactIo = createArtifactIo({ repoRoot: REPO_ROOT, dataRoot: DATA_ROOT });
+const resolveWorkspaceArtifact = artifactIo.resolveWorkspaceArtifact;
 
-ipcMain.handle("bitbot:readArtifact", async (_event, artifactPath) => {
-  const raw = String(artifactPath || "").trim();
-  if (!raw) return { ok: false, error: "empty path" };
-  let resolved;
-  try {
-    resolved = path.resolve(raw);
-  } catch {
-    return { ok: false, error: "invalid path" };
-  }
-  const roots = [path.resolve(REPO_ROOT), path.resolve(DATA_ROOT)].filter(Boolean);
-  const inside = roots.some((r) => resolved === r || resolved.startsWith(r + path.sep));
-  if (!inside) {
-    return { ok: false, error: "path outside repo", pretend_read: false };
-  }
-  if (!fs.existsSync(resolved) || !fs.statSync(resolved).isFile()) {
-    const found = resolveWorkspaceArtifact(raw);
-    if (!found) return { ok: false, error: "missing file", pretend_read: false };
-    resolved = found;
-  }
-  const ext = path.extname(resolved).toLowerCase();
-  const mime =
-    {
-      ".png": "image/png",
-      ".jpg": "image/jpeg",
-      ".jpeg": "image/jpeg",
-      ".gif": "image/gif",
-      ".webp": "image/webp",
-      ".svg": "image/svg+xml",
-      ".wav": "audio/wav",
-      ".mp3": "audio/mpeg",
-      ".ogg": "audio/ogg",
-      ".mp4": "video/mp4",
-      ".webm": "video/webm",
-      ".html": "text/html",
-      ".htm": "text/html",
-      ".md": "text/markdown",
-      ".txt": "text/plain",
-      ".json": "application/json",
-      ".csv": "text/csv",
-      ".ics": "text/calendar",
-      ".eml": "message/rfc822",
-      ".yaml": "text/yaml",
-      ".yml": "text/yaml",
-    }[ext] || null;
-  // GP-90: unknown extensions preview as text when they look texty (≤64KB).
-  let textish = false;
-  if (!mime) {
-    const probe = fs.readFileSync(resolved);
-    if (probe.length > 64 * 1024) {
-      return {
-        ok: false,
-        error: "unsupported media type",
-        path: resolved,
-        pretend_read: false,
-      };
-    }
-    if (probe.subarray(0, 1024).includes(0)) {
-      return {
-        ok: false,
-        error: "unsupported media type",
-        path: resolved,
-        pretend_read: false,
-      };
-    }
-    textish = true;
-  }
-  const buf = fs.readFileSync(resolved);
-  // Cap inline preview size (Desktop UI; full file still on disk).
-  if (buf.length > 8 * 1024 * 1024) {
-    return {
-      ok: false,
-      error: "artifact too large for inline preview",
-      path: resolved,
-      bytes: buf.length,
-      pretend_read: false,
-    };
-  }
-  // HTML: return text for sandboxed iframe srcdoc (CM-2103 delivery).
-  if (mime === "text/html") {
-    return {
-      ok: true,
-      path: resolved,
-      mime,
-      bytes: buf.length,
-      text: buf.toString("utf8"),
-      pretend_read: false,
-    };
-  }
-  // GP-90: text-family previews (md/txt/json/csv/ics/eml/yaml + texty unknowns).
-  const asText =
-    textish ||
-    (mime &&
-      (mime.startsWith("text/") ||
-        mime === "application/json" ||
-        mime === "message/rfc822"));
-  if (asText) {
-    return {
-      ok: true,
-      path: resolved,
-      mime: mime || "text/plain",
-      bytes: buf.length,
-      text: buf.toString("utf8"),
-      pretend_read: false,
-    };
-  }
-  return {
-    ok: true,
-    path: resolved,
-    mime,
-    bytes: buf.length,
-    data_url: "data:" + mime + ";base64," + buf.toString("base64"),
-    pretend_read: false,
-  };
-});
+ipcMain.handle("bitbot:readArtifact", async (_event, artifactPath) => artifactIo.readArtifact(artifactPath));
 
-/** 分享/成稿导出：把渲染好的文本直接落到下载目录，返回真实路径。
- *  不弹系统保存框：群里点“导出”要的是拿到文件，不是再走一遍选择目录。 */
-ipcMain.handle("bitbot:exportText", async (_event, filename, content, mime) => {
-  const text = typeof content === "string" ? content : "";
-  if (!text) return { ok: false, error: "empty content" };
-  const safe = String(filename || "bitbot-share.txt")
-    .replace(/[\\/:*?"<>|]+/g, "-")
-    .replace(/^[-.]+/, "")
-    .slice(0, 120) || "bitbot-share.txt";
-  try {
-    const dir = String(process.env.BITBOT_SAVE_ARTIFACT_DIR || "").trim() || app.getPath("downloads");
-    fs.mkdirSync(dir, { recursive: true });
-    const target = path.join(dir, safe);
-    fs.writeFileSync(target, text, "utf8");
-    return {
-      ok: true,
-      saved_path: target,
-      bytes: Buffer.byteLength(text, "utf8"),
-      mime: String(mime || ""),
-    };
-  } catch (err) {
-    return { ok: false, error: err && err.message ? err.message : String(err) };
-  }
-});
+ipcMain.handle("bitbot:exportText", async (_event, filename, content, mime) =>
+  artifactIo.exportText(filename, content, mime, String(process.env.BITBOT_SAVE_ARTIFACT_DIR || "").trim() || app.getPath("downloads")),
+);
 
 /** GP-91: Save file… — copy a repo artifact to a user-chosen path. */
 ipcMain.handle("bitbot:saveArtifact", async (_event, artifactPath) => {
