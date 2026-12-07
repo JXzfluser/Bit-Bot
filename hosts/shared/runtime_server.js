@@ -36,6 +36,13 @@ const TOKEN = String(process.env.BITBOT_RUNTIME_TOKEN || "").trim();
 const ALLOW_ANON = String(process.env.BITBOT_RUNTIME_ALLOW_ANON || "") === "1";
 const MAX_BODY = 8 * 1024 * 1024;
 
+/* 凭证落哪个文件：桌面源码跑是 hosts/desktop/.env.local；服务端没有 userData，
+   用 BITBOT_ENV_LOCAL 可以指走（部署时建议指到 /etc/bitbot/runtime.env 之外的
+   私有路径，别放进 repo）。口径与桌面一致：只 upsert 这一批键，绝不整份重载。 */
+const ENV_LOCAL_FILE = String(process.env.BITBOT_ENV_LOCAL || "").trim()
+  ? path.resolve(String(process.env.BITBOT_ENV_LOCAL).trim())
+  : path.join(REPO_ROOT, "hosts/desktop/.env.local");
+
 /* ---- 数据层：与桌面宿主同一份实现 ---------------------------------- */
 
 function loadStores() {
@@ -56,6 +63,40 @@ function loadStores() {
 function buildMethods({ sessions, surface, hub, getRunner, getRoomStack, artifactIo, dataRoot }) {
   const ok = (payload) => ({ ok: true, ...payload });
   const { withDataLock } = require("./data_lock");
+  const {
+    ALLOWED_SECRET_KEYS,
+    SECRET_STATUS_KEYS,
+    maskSecret,
+    createEnvLocalStore,
+  } = require("./env_local");
+  const { parseEnvFile } = require("./host_env");
+  const { buildCnChannels } = require("./cn_channels");
+  const envLocalStore = createEnvLocalStore({
+    file: ENV_LOCAL_FILE,
+    allowedKeys: ALLOWED_SECRET_KEYS,
+    parse: parseEnvFile,
+  });
+  const ffiOf = () => {
+    const r = getRunner();
+    return r && r.ffi ? r.ffi : null;
+  };
+  const resolveLlm = () => {
+    const ffi = ffiOf();
+    if (!ffi || typeof ffi.resolveLlmConfig !== "function") return null;
+    try {
+      const cfg = ffi.resolveLlmConfig();
+      return {
+        provider_id: cfg.provider_id,
+        label: cfg.label,
+        model: cfg.model,
+        base_url: cfg.base_url,
+        key_configured: Boolean(cfg.key_configured),
+        key_source: cfg.key_source,
+      };
+    } catch (_) {
+      return null;
+    }
+  };
 
   /* 所有写方法都必须过这一层：不是"顺手加个锁"，而是**新写方法默认必须走它**。
      绕过它直接写盘的代码，门禁查不出来，但下一次"群怎么少了一个"就会查出来。 */
@@ -522,6 +563,184 @@ function buildMethods({ sessions, surface, hub, getRunner, getRoomStack, artifac
      readArtifact 在 index.html 里出现 20 次、openArtifact 10 次、saveArtifact 8 次，
      是「换管道」之前必须先在服务端站住的一组。
      ------------------------------------------------------------------ */
+
+
+  /* ---- 凭证与状态（渲染层 settings 面板的高频调用）------------------ */
+
+  methods.set("secrets.status", {
+    write: false,
+    run: async () => {
+      const fields = {};
+      for (const k of SECRET_STATUS_KEYS) {
+        const m = maskSecret(process.env[k]);
+        fields[k] = {
+          present: m.present,
+          masked: m.masked,
+          /* 非密钥开关/URL 回读原值 —— 与桌面同一套判定。少回读一个，界面就会从
+             「未勾选」开始，用户只改一个 key 保存，就把默认开启的审核门写成 0。 */
+          value:
+            /_POST$|_MODEL$|_BASE_URL$|_CHAT_ID$|_AGENT_ID$|_TOUSER$|_FILING$|_FEED_URL$|_PROVIDER$|_API_BASE$|_MODERATION$/.test(
+              k,
+            ) && !/_TOKEN$|_KEY$|_WEBHOOK$/.test(k)
+              ? String(process.env[k] || "")
+              : undefined,
+        };
+      }
+      const llm = resolveLlm();
+      return {
+        ok: true,
+        path: envLocalStore.path,
+        fields,
+        llm: llm ? { provider_id: llm.provider_id, model: llm.model, key_configured: llm.key_configured } : null,
+        pretend_ready: false,
+      };
+    },
+  });
+
+  methods.set("secrets.set", {
+    write: true,
+    run: async (patch) => {
+      /* 走共享 upsert：只写这一批键。这里**不许**再 loadEnvFiles({overwrite:true})，
+         否则会把启动器给的值整份盖掉（04ae49b7 的坑）。 */
+      const saved = envLocalStore.upsert(patch || {});
+      if (!saved || !saved.ok) return saved || { ok: false, error: "save_failed", pretend_saved: false };
+      const llm = resolveLlm();
+      return Object.assign({}, saved, {
+        llm: llm ? { provider_id: llm.provider_id, model: llm.model, key_configured: llm.key_configured } : null,
+        reloaded: false,
+      });
+    },
+  });
+
+  methods.set("llm.status", {
+    write: false,
+    run: async () => {
+      const ffi = ffiOf();
+      if (!ffi || typeof ffi.resolveLlmConfig !== "function") {
+        return { ok: false, error: "runtime_unavailable", pretend_ready: false };
+      }
+      const cfg = resolveLlm();
+      if (!cfg) return { ok: false, error: "resolve_failed", pretend_ready: false };
+      return Object.assign({ ok: true, env_local_hint: envLocalStore.path, pretend_ready: false }, cfg);
+    },
+  });
+
+  methods.set("cn.status", {
+    write: false,
+    run: async () => {
+      const channels = buildCnChannels(process.env);
+      const anyLive = channels.some((c) => c.live_ready);
+      return {
+        ok: true,
+        channels,
+        any_live_ready: anyLive,
+        /* 服务端**没有**起入站监听：这一项如实报 not_started，不假装和桌面一样
+           "在收消息"。要收回调得单独跑 inbound 宿主。 */
+        inbound: { listening: false, residual: "not_started_in_runtime" },
+        pretend_live: false,
+      };
+    },
+  });
+
+  /* ---- 插件面板（只读） --------------------------------------------- */
+
+  methods.set("plugins.list", {
+    write: false,
+    run: async (opts) => {
+      const ffi = ffiOf();
+      if (!ffi || typeof ffi.executeHostEffects !== "function") {
+        return { ok: false, plugins: [], error: "runtime_unavailable", pretend_listing: false };
+      }
+      const query = String((opts && opts.query) || "");
+      try {
+        const results = await ffi.executeHostEffects(
+          [{ kind: "mcp_list_plugins", command: query ? "q=" + query : "q=" }],
+          { sessionId: "plugins-panel" },
+        );
+        const hit = (results || []).find((r) => r && r.kind === "mcp_list_plugins");
+        let payload = {};
+        try {
+          payload = JSON.parse((hit && hit.stdout) || "{}");
+        } catch (_) {
+          payload = {};
+        }
+        return {
+          ok: Boolean(hit && hit.ok),
+          plugins: Array.isArray(payload.plugins) ? payload.plugins : [],
+          count: payload.count != null ? payload.count : null,
+          query: payload.query || query || null,
+          error: hit && !hit.ok ? hit.error || "host_failed" : undefined,
+          pretend_listing: false,
+        };
+      } catch (err) {
+        return { ok: false, plugins: [], error: String((err && err.message) || err), pretend_listing: false };
+      }
+    },
+  });
+
+  /* 界面的 plugins.manifest 走的是另一个通道（bitbot:plugins 的 op 分发）。
+     服务端只放行只读的 op:"list"；install/grant/enable 是写，没搬 —— 未知 op
+     一律拒，不做反射式转发。 */
+  methods.set("plugins.manifest", {
+    write: false,
+    run: async (payload) => {
+      const op = String((payload && payload.op) || "").trim();
+      if (op !== "list") {
+        return { ok: false, error: "op_not_ported", op, pretend_applied: false };
+      }
+      const ffi = ffiOf();
+      if (!ffi || typeof ffi.executeHostEffects !== "function") {
+        return { ok: false, error: "runtime_unavailable", pretend_applied: false };
+      }
+      try {
+        const results = await ffi.executeHostEffects(
+          [{ kind: "mcp_list_plugins", command: "" }],
+          { sessionId: "plugins-manifest" },
+        );
+        const hit = (results || []).find((r) => r && r.kind === "mcp_list_plugins");
+        let parsed = {};
+        try {
+          parsed = JSON.parse((hit && hit.stdout) || "{}");
+        } catch (_) {
+          parsed = {};
+        }
+        return { ok: Boolean(hit && hit.ok), op, plugins: parsed.plugins || [], pretend_applied: false };
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err), pretend_applied: false };
+      }
+    },
+  });
+
+  /* ---- 附件预览（只读） --------------------------------------------- */
+
+  methods.set("attachments.preview", {
+    write: false,
+    run: async (payload) => {
+      const p = String((payload && payload.path) || "");
+      try {
+        const r = surface.attachmentPreview(p);
+        /* 桌面会再叠一层 nativeImage 缩略图；服务端没有 Chromium，不假装有。
+           前端拿到 data_url 缺失 + residual 自己决定要不要显示原图。 */
+        if (r && r.ok && r.kind === "image" && !r.data_url) {
+          return Object.assign({}, r, { preview_scaled: false, residual: "no_native_image" });
+        }
+        return r;
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err) };
+      }
+    },
+  });
+
+  /* ---- 壳专属：如实说"要壳" ---------------------------------------- */
+
+  methods.set("badge.set", {
+    write: false,
+    run: async () => ({
+      ok: false,
+      error: "needs_shell",
+      residual: "os_badge_is_a_shell_capability",
+    }),
+  });
 
   methods.set("surface.read", {
     write: false,

@@ -128,8 +128,12 @@ async function main() {
   }
 
   console.log("[2] 带 token 起得来");
+  const gateEnvLocal = path.join(dataRoot, "gate.env.local");
   const srv = startServer({
     BITBOT_DATA_ROOT: dataRoot,
+    /* 凭证写入必须落在隔离文件里。默认路径是 hosts/desktop/.env.local —— 那是
+       用户真文件，一条「保存凭证」的门禁就能把 provider 改掉（踩过）。 */
+    BITBOT_ENV_LOCAL: gateEnvLocal,
     BITBOT_RUNTIME_PORT: String(PORT),
     BITBOT_RUNTIME_TOKEN: TOKEN,
     BITBOT_RUNTIME_HOST: "127.0.0.1",
@@ -174,6 +178,7 @@ async function main() {
       "templates.create",
       "exportText",
       "saveArtifact",
+      "secrets.set",
     ];
     const unexpected = writes.map((m) => m.name).filter((n) => !WRITE_ALLOW.includes(n));
     check("写方法只有点过名的那几个", unexpected.length === 0, unexpected);
@@ -210,6 +215,81 @@ async function main() {
         "surface.read 给全量快照",
         snap.json && snap.json.result && snap.json.result.ok === true && snap.json.result.payload && snap.json.result.payload.mode === "full",
         snap.json && snap.json.result && snap.json.result.payload && snap.json.result.payload.mode,
+      );
+    }
+
+    console.log("[4g] 凭证与状态面");
+    {
+      const st = await req("POST", "/rpc", { token: TOKEN, body: { method: "secrets.status", args: [] } });
+      const f = (st.json && st.json.result && st.json.result.fields) || {};
+      /* 掩码对「没配过的键」就是空串——断言它必须含 masked 字段（形状稳定），
+         真掩码在下面写入一把长 key 之后再验。 */
+      check(
+        "secrets.status 回稳定形状（每个键都有 present/masked）",
+        f.BITBOT_LLM_API_KEY && typeof f.BITBOT_LLM_API_KEY.present === "boolean" && "masked" in f.BITBOT_LLM_API_KEY,
+        f.BITBOT_LLM_API_KEY,
+      );
+      check(
+        "凭证文件指向隔离路径",
+        st.json && st.json.result && st.json.result.path === gateEnvLocal,
+        st.json && st.json.result && st.json.result.path,
+      );
+      const bad = await req("POST", "/rpc", {
+        token: TOKEN,
+        body: { method: "secrets.set", args: [{ BITBOT_NOT_A_KEY: "1" }] },
+      });
+      check(
+        "白名单外的键要拒（不是静默丢弃）",
+        bad.json && bad.json.result && bad.json.result.ok === false && /key not allowed/.test(bad.json.result.error || ""),
+        bad.json && bad.json.result,
+      );
+      const good = await req("POST", "/rpc", {
+        token: TOKEN,
+        body: { method: "secrets.set", args: [{ BITBOT_LLM_MODEL: "gate-model" }] },
+      });
+      check(
+        "合法键写进隔离文件",
+        good.json && good.json.result && good.json.result.ok === true &&
+          (good.json.result.applied || []).includes("BITBOT_LLM_MODEL") &&
+          fs.existsSync(gateEnvLocal) &&
+          /BITBOT_LLM_MODEL=gate-model/.test(fs.readFileSync(gateEnvLocal, "utf8")),
+        good.json && good.json.result,
+      );
+      await req("POST", "/rpc", {
+        token: TOKEN,
+        body: { method: "secrets.set", args: [{ BITBOT_DINGTALK_TOKEN: "gate-secret-abcdef" }] },
+      });
+      const st2 = await req("POST", "/rpc", { token: TOKEN, body: { method: "secrets.status", args: [] } });
+      const f2 = (st2.json && st2.json.result && st2.json.result.fields) || {};
+      check(
+        "写进去的密钥只回掩码，不回明文",
+        f2.BITBOT_DINGTALK_TOKEN &&
+          f2.BITBOT_DINGTALK_TOKEN.present === true &&
+          f2.BITBOT_DINGTALK_TOKEN.masked === "****cdef" &&
+          !JSON.stringify(f2).includes("gate-secret-abcd"),
+        f2.BITBOT_DINGTALK_TOKEN,
+      );
+      const cn = await req("POST", "/rpc", { token: TOKEN, body: { method: "cn.status", args: [] } });
+      check(
+        "cn.status 如实报没起入站监听",
+        cn.json && cn.json.result && cn.json.result.inbound && cn.json.result.inbound.listening === false &&
+          cn.json.result.inbound.residual === "not_started_in_runtime",
+        cn.json && cn.json.result && cn.json.result.inbound,
+      );
+      const man = await req("POST", "/rpc", {
+        token: TOKEN,
+        body: { method: "plugins.manifest", args: [{ op: "install" }] },
+      });
+      check(
+        "插件写 op 没搬 → 明确拒绝（不反射转发）",
+        man.json && man.json.result && man.json.result.error === "op_not_ported",
+        man.json && man.json.result,
+      );
+      const badge = await req("POST", "/rpc", { token: TOKEN, body: { method: "badge.set", args: [3] } });
+      check(
+        "角标是壳能力 → needs_shell",
+        badge.json && badge.json.result && badge.json.result.error === "needs_shell",
+        badge.json && badge.json.result,
       );
     }
 

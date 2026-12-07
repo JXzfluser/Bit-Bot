@@ -644,6 +644,9 @@ const DESKTOP_ENV_LOCAL = String(process.env.BITBOT_ENV_LOCAL || "").trim()
   : app.isPackaged && !IS_DEV_BUILD && USER_DATA_DIR
     ? path.join(USER_DATA_DIR, ".env.local")
     : path.join(__dirname, ".env.local");
+/* 凭证白名单、掩码、落盘都在共享层；桌面只是决定"写哪个文件"。 */
+const { ALLOWED_SECRET_KEYS, SECRET_STATUS_KEYS, maskSecret, createEnvLocalStore } = require("../shared/env_local");
+const { cnChannelGate, buildCnChannels } = require("../shared/cn_channels");
 
 /** GP-185: parsing lives in hosts/shared/host_env.js (one copy for every host). */
 
@@ -680,48 +683,17 @@ if (!String(process.env.BITBOT_TZ || "").trim()) {
   process.env.BITBOT_TZ = sysTz;
 }
 
-const ALLOWED_SECRET_KEYS = new Set([
-  "BITBOT_LLM_API_KEY",
-  "BITBOT_LLM_BASE_URL",
-  "BITBOT_LLM_MODEL",
-  "BITBOT_LLM_PROVIDER",
-  "BITBOT_LLM_QWEN_API_KEY",
-  "BITBOT_LLM_MOONSHOT_API_KEY",
-  "BITBOT_LLM_MINIMAX_API_KEY",
-  /* Agnes AI（OpenAI 兼容，https://apihub.agnes-ai.com/v1）。 */
-  "BITBOT_LLM_AGNES_API_KEY",
-  "BITBOT_LLM_AGNES_BASE_URL",
-  "BITBOT_LLM_AGNES_MODEL",
-  /* 微信公众号（G-32）：草稿/发布/图文数据都走官方接口，AppID+Secret 是唯一凭据。
-     没配也能跑内容链路，只是发布与取数退成「干跑 + 人工粘贴」。 */
-  "BITBOT_WX_MP_APPID",
-  "BITBOT_WX_MP_SECRET",
-  "BITBOT_WX_MP_DRY_RUN",
-  // Replica C6: real web search (Tavily / Brave). Same open-config rule —
-  // the user owns the key, it lands in gitignored .env.local and hot reloads.
-  "BITBOT_SEARCH_PROVIDER",
-  "BITBOT_SEARCH_API_KEY",
-  "BITBOT_SEARCH_API_BASE",
-  "BITBOT_DINGTALK_POST",
-  "BITBOT_DINGTALK_WEBHOOK",
-  "BITBOT_DINGTALK_TOKEN",
-  "BITBOT_DINGTALK_APP_SECRET",
-  "BITBOT_TURN_TOKEN",
-  "BITBOT_FEISHU_POST",
-  "BITBOT_FEISHU_TOKEN",
-  "BITBOT_FEISHU_ENCRYPT_KEY",
-  "BITBOT_FEISHU_VERIFICATION_TOKEN",
-  "BITBOT_FEISHU_CHAT_ID",
-  "BITBOT_WECOM_POST",
-  "BITBOT_WECOM_TOKEN",
-  "BITBOT_WECOM_CALLBACK_TOKEN",
-  "BITBOT_WECOM_AGENT_ID",
-  "BITBOT_WECOM_TOUSER",
-  "BITBOT_CONTENT_MODERATION",
-  "BITBOT_ICP_FILING",
-  "BITBOT_ALGORITHM_FILING",
-  "BITBOT_UPDATE_FEED_URL",
-]);
+/* 凭证的落盘规则住在共享层（hosts/shared/env_local.js）：桌面与服务端必须
+   用同一份「只写这一批键、绝不整份重载」的口径。 */
+const envLocalStore = createEnvLocalStore({
+  file: DESKTOP_ENV_LOCAL,
+  allowedKeys: ALLOWED_SECRET_KEYS,
+  parse: parseEnvFile,
+});
+function upsertDesktopEnvLocal(patch) {
+  return envLocalStore.upsert(patch);
+}
+
 
 /**
  * If Cloud Agent / shell injected BITBOT_* into process.env but .env.local
@@ -755,78 +727,7 @@ function syncInjectedSecretsToEnvLocal() {
   return r;
 }
 
-function maskSecret(v) {
-  const s = String(v || "");
-  if (!s) return { present: false, masked: "" };
-  if (s.length <= 4) return { present: true, masked: "****" };
-  return { present: true, masked: "****" + s.slice(-4) };
-}
 
-/** Upsert keys into hosts/desktop/.env.local and process.env (hot reload). */
-function upsertDesktopEnvLocal(patch) {
-  const incoming = patch && typeof patch === "object" ? patch : {};
-  const applied = [];
-  // 先只把这一批**操作**攒下来，落盘前再读一次文件。
-  // 为什么：以前是「进函数读一次 → 改内存 map → 整文件写回」。两次保存挨得很近
-  // （比如刚清掉一把密钥、界面又顺手写了 BITBOT_LLM_PROVIDER）时，后写的那次拿
-  // 的是旧快照，会把刚删掉的密钥整行写回去——用户看到「清除了它还自己回来」。
-  const ops = [];
-  for (const [rawK, rawV] of Object.entries(incoming)) {
-    const k = String(rawK || "").trim();
-    if (!ALLOWED_SECRET_KEYS.has(k)) {
-      return {
-        ok: false,
-        error: `key not allowed: ${k}`,
-        pretend_saved: false,
-      };
-    }
-    const v = rawV === null || rawV === undefined ? "" : String(rawV).trim();
-    ops.push([k, v]);
-    applied.push(k);
-  }
-  const current = parseEnvFile(DESKTOP_ENV_LOCAL);
-  for (const [k, v] of ops) {
-    if (v === "") {
-      delete current[k];
-      delete process.env[k];
-    } else {
-      current[k] = v;
-      process.env[k] = v;
-    }
-  }
-  const header =
-    "# Bit Bot Desktop secrets — gitignored; never commit.\n" +
-    "# Written by Desktop Settings (product path).\n";
-  const body = Object.keys(current)
-    .sort()
-    .map((k) => `${k}=${current[k]}`)
-    .join("\n");
-  try {
-    fs.writeFileSync(
-      DESKTOP_ENV_LOCAL,
-      header + (body ? body + "\n" : ""),
-      { mode: 0o600 },
-    );
-  } catch (err) {
-    /* 写不进去必须回一句人话，而不是把主进程炸掉。装机后只读/权限异常时
-       Settings 会拿到 ok:false + env_local_unwritable，用户知道该去哪儿看；
-       热加载部分（process.env）仍已生效，本次会话可用。 */
-    return {
-      ok: false,
-      error: "env_local_unwritable",
-      path: DESKTOP_ENV_LOCAL,
-      applied,
-      pretend_saved: false,
-      detail: err && err.message ? err.message : String(err),
-    };
-  }
-  return {
-    ok: true,
-    path: DESKTOP_ENV_LOCAL,
-    applied,
-    pretend_saved: false,
-  };
-}
 
 /* 同步注入的密钥是「顺手帮忙」，不能成为启动的单点。写不进去（装机后的
    只读位置、权限异常）要带着原因继续跑，交给 IPC 层如实回话。 */
@@ -4141,47 +4042,9 @@ ipcMain.handle("bitbot:llm:catalog", async () => {
 });
 
 /** Honest CN channel live-gate status (钉钉/飞书/企微). Never pretends live. */
-function cnChannelGate(name, postEnv, credEnvs) {
-  const postOn = process.env[postEnv] === "1";
-  const creds = {};
-  let anyCred = false;
-  for (const k of credEnvs) {
-    const present = Boolean(String(process.env[k] || "").trim());
-    creds[k] = present;
-    if (present) anyCred = true;
-  }
-  const live_ready = postOn && anyCred;
-  return {
-    connector: name,
-    post_env: postEnv,
-    post_enabled: postOn,
-    credentials: creds,
-    live_ready,
-    mode: live_ready ? "live_gated" : "draft_only",
-    residual: live_ready
-      ? null
-      : !postOn
-        ? `${postEnv}!=1`
-        : "missing channel credential env",
-  };
-}
 
 ipcMain.handle("bitbot:cn:status", async () => {
-  const channels = [
-    cnChannelGate("dingtalk", "BITBOT_DINGTALK_POST", [
-      "BITBOT_DINGTALK_WEBHOOK",
-      "BITBOT_DINGTALK_TOKEN",
-    ]),
-    cnChannelGate("feishu", "BITBOT_FEISHU_POST", [
-      "BITBOT_FEISHU_TOKEN",
-      "BITBOT_FEISHU_CHAT_ID",
-    ]),
-    cnChannelGate("wecom", "BITBOT_WECOM_POST", [
-      "BITBOT_WECOM_TOKEN",
-      "BITBOT_WECOM_AGENT_ID",
-      "BITBOT_WECOM_TOUSER",
-    ]),
-  ];
+  const channels = buildCnChannels(process.env);
   const anyLive = channels.some((c) => c.live_ready);
   return {
     ok: true,
@@ -4206,42 +4069,8 @@ ipcMain.handle("bitbot:cn:inbound:status", async () => {
 });
 
 ipcMain.handle("bitbot:secrets:status", async () => {
-  const keys = [
-    "BITBOT_LLM_API_KEY",
-    "BITBOT_LLM_BASE_URL",
-    "BITBOT_LLM_MODEL",
-    // 凭证页的「接入方式」用 provider_id + base 反推下拉框，
-    // 所以这个键要在 status 里回读（写路径本来就在 ALLOWED_SECRET_KEYS 里）。
-    "BITBOT_LLM_PROVIDER",
-    "BITBOT_LLM_QWEN_API_KEY",
-    "BITBOT_LLM_MOONSHOT_API_KEY",
-    "BITBOT_SEARCH_PROVIDER",
-    "BITBOT_SEARCH_API_KEY",
-    "BITBOT_SEARCH_API_BASE",
-    "BITBOT_DINGTALK_POST",
-    "BITBOT_DINGTALK_WEBHOOK",
-    "BITBOT_DINGTALK_TOKEN",
-    // 群机器人「加签」密钥：写路径早就在白名单里，但 status 不回读，
-    // 于是卡里永远显示「未配置」，用户只能去终端手改 .env.local。
-    "BITBOT_DINGTALK_APP_SECRET",
-    "BITBOT_FEISHU_POST",
-    "BITBOT_FEISHU_TOKEN",
-    "BITBOT_FEISHU_CHAT_ID",
-    // 飞书事件订阅的两把回调密钥（Encrypt Key / Verification Token）同上：
-    // 内网穿透 / 事件订阅要用，写路径可用，读路径漏了。
-    "BITBOT_FEISHU_ENCRYPT_KEY",
-    "BITBOT_FEISHU_VERIFICATION_TOKEN",
-    "BITBOT_WECOM_POST",
-    "BITBOT_WECOM_TOKEN",
-    // 企微「接收事件服务器」的回调 Token，同上。
-    "BITBOT_WECOM_CALLBACK_TOKEN",
-    "BITBOT_WECOM_AGENT_ID",
-    "BITBOT_WECOM_TOUSER",
-    "BITBOT_ICP_FILING",
-    "BITBOT_ALGORITHM_FILING",
-    "BITBOT_CONTENT_MODERATION",
-    "BITBOT_UPDATE_FEED_URL",
-  ];
+  const keys = SECRET_STATUS_KEYS;
+
   const fields = {};
   for (const k of keys) {
     const m = maskSecret(process.env[k]);
