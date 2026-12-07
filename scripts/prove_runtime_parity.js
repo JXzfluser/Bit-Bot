@@ -66,6 +66,11 @@ const BINDINGS = {
   "plugins.list": "plugins.list",
   "plugins.manifest": "plugins.manifest",
   "attachments.preview": "attachments.preview",
+  "bots.op": "bots.op",
+  "bots.setGroup": "bots.setGroup",
+  "approvals.listPending": "approvals.listPending",
+  "approvals.decide": "approvals.decide",
+  "activity.list": "activity.list",
 };
 
 /* 归壳：这些**不该**有运行时方法。OS 打开文件、任务栏角标、系统托盘、文件选择器、
@@ -82,7 +87,7 @@ const SHELL_ONLY = {
 };
 
 /* 当前门槛：绑定过的调用点。只许涨。 */
-const COVERED_FLOOR = 100;
+const COVERED_FLOOR = 121;
 
 function main() {
   console.log("[1] 读三份事实");

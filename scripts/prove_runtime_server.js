@@ -193,6 +193,9 @@ async function main() {
       "exportText",
       "saveArtifact",
       "secrets.set",
+      "bots.op",
+      "bots.setGroup",
+      "approvals.decide",
     ];
     const unexpected = writes.map((m) => m.name).filter((n) => !WRITE_ALLOW.includes(n));
     check("写方法只有点过名的那几个", unexpected.length === 0, unexpected);
@@ -304,6 +307,38 @@ async function main() {
         "角标是壳能力 → needs_shell",
         badge.json && badge.json.result && badge.json.result.error === "needs_shell",
         badge.json && badge.json.result,
+      );
+    }
+
+    console.log("[4h] Bot 卡片 / 审批 / 动作账本");
+    {
+      const emptyOp = await req("POST", "/rpc", { token: TOKEN, body: { method: "bots.op", args: [{}] } });
+      check(
+        "空指令不烧一次模型调用",
+        emptyOp.json && emptyOp.json.result && emptyOp.json.result.error === "empty phrase",
+        emptyOp.json && emptyOp.json.result,
+      );
+      const pend = await req("POST", "/rpc", { token: TOKEN, body: { method: "approvals.listPending", args: [] } });
+      check(
+        "待批准队列读得出来（空根也要有形状）",
+        pend.json && pend.json.result && Array.isArray(pend.json.result.pending || pend.json.result.items),
+        pend.json && pend.json.result,
+      );
+      const dec = await req("POST", "/rpc", {
+        token: TOKEN,
+        body: { method: "approvals.decide", args: ["no-such-approval", "allow_once"] },
+      });
+      check(
+        "批一条不存在的审批 → 不假装成功",
+        dec.json && dec.json.result && dec.json.result.ok === false,
+        dec.json && dec.json.result,
+      );
+      const act = await req("POST", "/rpc", { token: TOKEN, body: { method: "activity.list", args: [{}] } });
+      check(
+        "动作账本给得出空集 + 汇总",
+        act.json && act.json.result && act.json.result.ok === true && Array.isArray(act.json.result.actions) &&
+          act.json.result.summary !== undefined,
+        act.json && act.json.result && act.json.result.mode,
       );
     }
 

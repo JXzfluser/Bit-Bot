@@ -71,6 +71,11 @@ function buildMethods({ sessions, surface, hub, getRunner, getRoomStack, artifac
   } = require("./env_local");
   const { parseEnvFile } = require("./host_env");
   const { buildCnChannels } = require("./cn_channels");
+  const agentActivity = require("./agent_activity");
+  const { createApprovalGate, actionFromKind } = require("./host_approval_gate");
+  /* grants 只活在**本进程**里：它记录"这一轮被批准过什么"。跨进程共享没有意义
+     （另一台机器批的，不该放行这台机器上的同一条命令）。 */
+  const approvalGate = createApprovalGate();
   const envLocalStore = createEnvLocalStore({
     file: ENV_LOCAL_FILE,
     allowedKeys: ALLOWED_SECRET_KEYS,
@@ -725,6 +730,156 @@ function buildMethods({ sessions, surface, hub, getRunner, getRoomStack, artifac
           return Object.assign({}, r, { preview_scaled: false, residual: "no_native_image" });
         }
         return r;
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err) };
+      }
+    },
+  });
+
+  /* ---- Bot 卡片操作 / 审批 / 活动账本 -------------------------------- *
+   * 这一组是"界面点一下就要变"的通道：新建 Bot、改分组、批/拒一条待批准、
+   * 翻动作账本。全部调桌面同一份 surface / host_approval_gate / agent_activity，
+   * 服务端不另写一套判定。
+   * ------------------------------------------------------------------ */
+  methods.set("bots.op", {
+    write: true,
+    run: async (payload) => {
+      const p = payload || {};
+      const phrase = String(p.phrase || "").trim();
+      if (!phrase) return { ok: false, error: "empty phrase" };
+      const runner = getRunner();
+      if (!runner || typeof runner.runTurn !== "function") {
+        return { ok: false, error: "runtime_unavailable" };
+      }
+      try {
+        const { resolveMachineId } = require("./machine_identity");
+        const result = await runner.runTurn(phrase, {
+          sessionId: "bot-ops",
+          machineId: resolveMachineId({ kind: "desktop" }),
+          machineKind: "desktop",
+          channel: "",
+          approved: p.approved === true,
+          skipSession: true,
+        });
+        /* 界面要拿到真实建出来的那一行（好直接打开它的会话），不能让它去
+           列表里猜。Host 拒绝的效果（头像不存在、Bot 未知）也要读成失败，
+           不能是一个"绿了但其实没改"的回合。 */
+        let hostPayload = null;
+        try {
+          const hit = ((result && result.host_results) || []).find(
+            (h) => h && (h.kind === "bot_create" || h.kind === "bot_update"),
+          );
+          hostPayload = hit && hit.stdout ? JSON.parse(hit.stdout) : null;
+        } catch (_) {
+          hostPayload = null;
+        }
+        const effectOk = !hostPayload || hostPayload.ok !== false;
+        const out = {
+          ok: Boolean(result && result.ok) && effectOk,
+          intent: (result && result.intent) || null,
+          turn: result,
+          host_payload: hostPayload,
+          view: (() => {
+            try {
+              return surface.listBotsView();
+            } catch (_) {
+              return null;
+            }
+          })(),
+        };
+        if (out.ok) hub.broadcast("bots-changed", {});
+        return out;
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err) };
+      }
+    },
+  });
+
+  methods.set("bots.setGroup", {
+    write: true,
+    run: async (payload) => {
+      const p = payload || {};
+      try {
+        const r = surface.botsSetGroup({ bot_id: p.bot_id, group: p.group });
+        if (r && r.ok) hub.broadcast("bots-changed", {});
+        return r;
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err), mode: "host_bot_group" };
+      }
+    },
+  });
+
+  methods.set("approvals.listPending", {
+    write: false,
+    run: async () => {
+      try {
+        const res = surface.listPendingApprovals();
+        /* 任务被删了，它挂出来的待批准行仍在队列里（发不发是用户的决定）。
+           行本身不带任务 id，用 Host 既有的触发历史补一个 routine_gone，
+           让它看得见来路。 */
+        if (res && Array.isArray(res.pending)) {
+          const ffi = ffiOf();
+          let owners = null;
+          try {
+            owners = ffi && ffi.routineApprovalOwners ? ffi.routineApprovalOwners() : null;
+          } catch (_) {
+            owners = null;
+          }
+          const map = owners && owners.by_approval;
+          if (map) {
+            for (const it of res.pending) {
+              if (!it || it.source !== "routine") continue;
+              const hit = map[String(it.id)];
+              if (hit && hit.alive === false) it.routine_gone = true;
+            }
+          }
+        }
+        return res;
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err), items: [] };
+      }
+    },
+  });
+
+  methods.set("approvals.decide", {
+    write: true,
+    run: async (id, decision) => {
+      try {
+        const gate = approvalGate;
+        const res = surface.decideApproval(id, String(decision || ""), new Date().toISOString());
+        /* 「允许一次 / 总是允许」之后必须记一条 grant，否则用户点了批准、
+           动作还是被拦 —— 这不是提示问题，是功能没通。 */
+        if (res && res.ok && (res.decision === "allow_once" || res.decision === "always")) {
+          const turnId = String((res.item && res.item.turn_id) || "pending:" + res.id);
+          const grant = gate.record({
+            turnId,
+            action: actionFromKind(res.kind, res.command),
+            source: "ui",
+          });
+          if (grant) res.grant_turn_id = grant.turnId;
+        }
+        if (res && res.ok) hub.broadcast("approvals-changed", { id: String(id || "") });
+        return res;
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err) };
+      }
+    },
+  });
+
+  methods.set("activity.list", {
+    write: false,
+    run: async (payload) => {
+      const p = payload || {};
+      try {
+        const actions = agentActivity.readActions(dataRoot, {
+          room_id: p.room_id || p.roomId || "",
+          task_sig: p.task_sig || p.taskSig || "",
+          bot_id: p.bot_id || p.botId || "",
+          kind: p.kind || "",
+          since: p.since || "",
+          limit: p.limit || 200,
+        });
+        return { ok: true, mode: "agent_activity_v0", actions, summary: agentActivity.summarizeActions(actions) };
       } catch (err) {
         return { ok: false, error: String((err && err.message) || err) };
       }
