@@ -201,6 +201,11 @@ async function main() {
       "routines.lifecycle",
       "sessions.append",
       "sessions.react",
+      "connections.save",
+      "prompts.op",
+      "prompts",
+      "messages.delete",
+      "plugins.op",
     ];
     const unexpected = writes.map((m) => m.name).filter((n) => !WRITE_ALLOW.includes(n));
     check("写方法只有点过名的那几个", unexpected.length === 0, unexpected);
@@ -400,6 +405,62 @@ async function main() {
         "没有 role 的行被丢掉（不写脏数据）",
         bad.json && bad.json.result && bad.json.result.ok !== false,
         bad.json && bad.json.result,
+      );
+    }
+
+    console.log("[4k] 连接 / 提示词 / 预算");
+    {
+      const conn = await req("POST", "/rpc", { token: TOKEN, body: { method: "connections.list", args: [] } });
+      check(
+        "连接表读得出来（空根也要有数组）",
+        conn.json && conn.json.result && conn.json.result.ok === true && Array.isArray(conn.json.result.connections),
+        conn.json && conn.json.result,
+      );
+      const ct = await req("POST", "/rpc", { token: TOKEN, body: { method: "connections.test", args: [{ id: "nope" }] } });
+      check(
+        "不知道的连接明确说不知道",
+        ct.json && ct.json.result && ct.json.result.ok === false && /unknown_connection/.test(ct.json.result.error || ""),
+        ct.json && ct.json.result,
+      );
+      const pl = await req("POST", "/rpc", { token: TOKEN, body: { method: "prompts", args: [{ op: "list", name: "nope" }] } });
+      check(
+        "提示词版本入口有结构化回包",
+        pl.json && pl.json.result && typeof pl.json.result.ok === "boolean",
+        pl.json && pl.json.result,
+      );
+      const bu = await req("POST", "/rpc", { token: TOKEN, body: { method: "llm.budget", args: [] } });
+      check(
+        "预算账本只读快照给得出",
+        bu.json && bu.json.result && bu.json.result.ok !== false,
+        bu.json && bu.json.result,
+      );
+      const md = await req("POST", "/rpc", {
+        token: TOKEN,
+        body: { method: "messages.delete", args: [{ sessionId: "nope", entryId: "" }] },
+      });
+      check(
+        "删消息缺参数 → invalid_request",
+        md.json && md.json.result && md.json.result.error === "invalid_request",
+        md.json && md.json.result,
+      );
+    }
+
+    console.log("[4l] 插件与管理入口的参数闸");
+    {
+      const bad = await req("POST", "/rpc", {
+        token: TOKEN,
+        body: { method: "plugins.op", args: [{ action: "install" }] },
+      });
+      check(
+        "没 plugin_id 的装卸要拒",
+        bad.json && bad.json.result && /action must be/.test(bad.json.result.error || ""),
+        bad.json && bad.json.result,
+      );
+      const et = await req("POST", "/rpc", { token: TOKEN, body: { method: "llm.extractTeam", args: [{ text: "" }] } });
+      check(
+        "空正文不烧一次模型调用",
+        et.json && et.json.result && et.json.result.reason === "empty_text",
+        et.json && et.json.result,
       );
     }
 

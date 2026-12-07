@@ -71,6 +71,10 @@ function buildMethods({ sessions, surface, hub, getRunner, getRoomStack, artifac
   } = require("./env_local");
   const { parseEnvFile } = require("./host_env");
   const { buildCnChannels } = require("./cn_channels");
+  const connections = require("./connections");
+  const promptRegistry = require("./prompt_registry");
+  const llmBudget = require("./llm_budget");
+  const wxMpMod = require("./wechat_mp");
   const agentActivity = require("./agent_activity");
   const { createApprovalGate, actionFromKind } = require("./host_approval_gate");
   /* grants 只活在**本进程**里：它记录"这一轮被批准过什么"。跨进程共享没有意义
@@ -1047,6 +1051,269 @@ function buildMethods({ sessions, surface, hub, getRunner, getRoomStack, artifac
         if (r && r.ok) hub.broadcast("sessions-changed", {});
         return r;
       });
+    },
+  });
+
+  /* ---- 连接（公众号等外部账号）/ 提示词版本 / 预算 / 删消息 ------------- */
+
+  methods.set("connections.list", {
+    write: false,
+    run: async () => {
+      try {
+        return { ok: true, connections: connections.list(dataRoot) };
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err) };
+      }
+    },
+  });
+
+  methods.set("connections.save", {
+    write: true,
+    run: async (payload) => {
+      const p = payload && typeof payload === "object" ? payload : {};
+      const id = String(p.id || "").trim();
+      if (!id) return { ok: false, error: "empty connection id" };
+      const cfg = p.config && typeof p.config === "object" ? p.config : {};
+      const saved = connections.save(dataRoot, id, cfg);
+      if (!saved.ok) return saved;
+      /* 凭证逐键 setSecret：空值跳过，不做"把空串当删除"的猜测。 */
+      const sec = p.secrets && typeof p.secrets === "object" ? p.secrets : {};
+      for (const [k, v] of Object.entries(sec)) {
+        if (!String(v == null ? "" : v).trim()) continue;
+        const r = connections.setSecret(dataRoot, id, k, v);
+        if (!r.ok) return r;
+      }
+      return { ok: true, connection: connections.get(dataRoot, id) };
+    },
+  });
+
+  methods.set("connections.test", {
+    write: false,
+    run: async (payload) => {
+      const p = payload && typeof payload === "object" ? payload : {};
+      const id = String(p.id || "").trim();
+      /* 只实现了公众号这一条真探测；别的 id 明确说不知道，不假装"连上了"。 */
+      if (id !== "wechat_mp") return { ok: false, error: "unknown_connection: " + id };
+      try {
+        const cfg = connections.resolvedWechat(dataRoot, process.env);
+        if (!cfg.appid || !cfg.secret) {
+          return { ok: false, code: "no_credentials", hint: "AppID / AppSecret 还没填全" };
+        }
+        const mp = wxMpMod.createWechatMp({
+          dataRoot,
+          env: Object.assign({}, process.env, {
+            BITBOT_WX_MP_APPID: cfg.appid,
+            BITBOT_WX_MP_SECRET: cfg.secret,
+            BITBOT_WX_MP_DRY_RUN: cfg.dry_run ? "1" : "0",
+            BITBOT_WX_MP_API_BASE: cfg.api_base,
+          }),
+        });
+        const caps = await mp.capabilities();
+        return { ok: true, dry_run: cfg.dry_run, capabilities: caps };
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err) };
+      }
+    },
+  });
+
+  /* 提示词版本：读的两个放只读方法，写的合并成一个 op 分发（判定仍走
+     prompt_registry，这里只做白名单，不让客户端塞未知 op）。 */
+  methods.set("prompts.list", {
+    write: false,
+    run: async (payload) => {
+      const p = payload || {};
+      try {
+        return promptRegistry.listVersions(dataRoot, p.name);
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err) };
+      }
+    },
+  });
+
+  methods.set("prompts.active", {
+    write: false,
+    run: async (payload) => {
+      const p = payload || {};
+      try {
+        return promptRegistry.getActive(dataRoot, p.name);
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err) };
+      }
+    },
+  });
+
+  methods.set("prompts.op", {
+    write: true,
+    run: async (payload) => {
+      const p = payload || {};
+      const op = String(p.op || "").trim();
+      try {
+        if (op === "put") return promptRegistry.putVersion(dataRoot, p.name, p);
+        if (op === "eval") return promptRegistry.recordEval(dataRoot, p.name, p.version_id, p.result || p);
+        if (op === "promote") {
+          return promptRegistry.promote(dataRoot, p.name, p.version_id, { rollback: p.rollback === true });
+        }
+        if (op === "rollback") return promptRegistry.promote(dataRoot, p.name, p.version_id, { rollback: true });
+        return { ok: false, error: "unknown_prompt_op", op };
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err) };
+      }
+    },
+  });
+
+  /* 渲染层用的是单个 `bitbot.prompts(payload)`，靠 op 分发 —— 这里照它的形状
+     提供同一个入口，内部仍走上面三个方法，口径不重复。 */
+  methods.set("prompts", {
+    write: true,
+    run: async (payload) => {
+      const p = payload || {};
+      const op = String(p.op || "list");
+      if (op === "list") return methods.get("prompts.list").run(p);
+      if (op === "active") return methods.get("prompts.active").run(p);
+      if (op === "put" || op === "eval" || op === "promote" || op === "rollback") {
+        return methods.get("prompts.op").run(p);
+      }
+      return { ok: false, error: "unknown_prompt_op", op };
+    },
+  });
+
+  methods.set("llm.budget", {
+    write: false,
+    run: async () => {
+      try {
+        /* 账本只读；未知价格不编 USD（llm_budget 的口径）。 */
+        return llmBudget.snapshot(dataRoot);
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err) };
+      }
+    },
+  });
+
+  methods.set("messages.delete", {
+    write: true,
+    run: async (payload) => {
+      const p = payload || {};
+      const sessionId = String(p.sessionId || sessions.activeId() || "").trim();
+      const entryId = String(p.entryId || "").trim();
+      if (!sessionId || !entryId) return { ok: false, error: "invalid_request" };
+      return withDataLock(dataRoot, () => {
+        const got = sessions.get(sessionId);
+        if (!got || !got.ok || !got.session) return { ok: false, error: "session_not_found" };
+        const rm = sessions.removeMessage(sessionId, entryId);
+        if (!rm || rm.ok === false) return { ok: false, error: (rm && rm.error) || "remove_failed" };
+        hub.broadcast("sessions-changed", {});
+        return { ok: true, session_id: sessionId, removed: entryId };
+      });
+    },
+  });
+
+  /* ---- 插件装卸 / 从正文反推团队结构 ---------------------------------- */
+
+  methods.set("plugins.op", {
+    write: true,
+    run: async (opts) => {
+      const action = String((opts && opts.action) || "");
+      const pluginId = String((opts && opts.plugin_id) || "").trim();
+      if (!pluginId || (action !== "install" && action !== "uninstall")) {
+        return { ok: false, error: "action must be install|uninstall with plugin_id" };
+      }
+      const ffi = ffiOf();
+      if (!ffi || typeof ffi.executeHostEffects !== "function") {
+        return { ok: false, error: "runtime_unavailable", pretend_registered: false };
+      }
+      const kind = action === "install" ? "mcp_namespace" : "mcp_uninstall";
+      try {
+        const results = await ffi.executeHostEffects([{ kind, command: pluginId }], {
+          sessionId: "plugins-panel",
+        });
+        const hit = (results || []).find((r) => r && r.kind === kind);
+        let payload = {};
+        try {
+          payload = JSON.parse((hit && hit.stdout) || "{}");
+        } catch (_) {
+          payload = {};
+        }
+        return {
+          ok: Boolean(hit && hit.ok),
+          refused: Boolean(payload.refused),
+          error: payload.error || (hit && !hit.ok ? hit.error || "host_failed" : undefined),
+          plugin_id: payload.plugin_id || pluginId,
+          namespace: payload.namespace || null,
+          status: payload.status || null,
+          skills: Array.isArray(payload.skills) ? payload.skills : null,
+          tools: Array.isArray(payload.tools) ? payload.tools : null,
+          pretend_registered: false,
+          pretend_uninstalled: false,
+        };
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err), pretend_registered: false };
+      }
+    },
+  });
+
+  /* 建团向导的"从这篇正文反推团队"：一次 llm_chat + 严格的 JSON 取用。
+     取不出 roles 就明确说 no_roles，不编一个团队出来。 */
+  methods.set("llm.extractTeam", {
+    write: false,
+    run: async (opts) => {
+      const text = String((opts && opts.text) || "").trim();
+      if (!text) return { ok: false, reason: "empty_text" };
+      const ffi = ffiOf();
+      if (!ffi || typeof ffi.executeHostEffects !== "function") {
+        return { ok: false, needs_key: true, reason: "runtime_unavailable" };
+      }
+      const sys =
+        "你是团队架构师。读下面这篇教程/正文，反推出它描述的团队结构。\n" +
+        '只输出一个 JSON 对象（不要解释、不要 markdown 代码块），结构：\n' +
+        '{ "title": string, "roles": string[], "task": string, "rules": string }\n' +
+        "title 是团队名；roles 是 2-6 个简短岗位名（中文优先）；\n" +
+        "task 是一句话团队目标；rules 是统一协作规则（可空字符串）。";
+      const prompt = sys + "\n\n—— 正文开始 ——\n" + text.slice(0, 24000) + "\n—— 正文结束 ——\n输出 JSON：";
+      try {
+        const results = await ffi.executeHostEffects([{ kind: "llm_chat", command: prompt }], {
+          sessionId: "team-extract",
+        });
+        const hit = (results || []).find((r) => r && r.kind === "llm_chat") || null;
+        if (!hit || !hit.ok) {
+          return {
+            ok: false,
+            needs_key: true,
+            reason: "llm_unavailable",
+            error: (hit && hit.error) || "no llm_chat result",
+          };
+        }
+        const raw = String(hit.stdout || "").trim();
+        let json = "";
+        const a = raw.indexOf("{");
+        const b = raw.lastIndexOf("}");
+        if (a >= 0 && b > a) json = raw.slice(a, b + 1);
+        let parsed = null;
+        if (json) {
+          try {
+            parsed = JSON.parse(json);
+          } catch (_) {
+            parsed = null;
+          }
+        }
+        if (!parsed) {
+          try {
+            parsed = JSON.parse(raw);
+          } catch (_) {
+            return { ok: false, reason: "bad_json", raw };
+          }
+        }
+        const roles = Array.isArray(parsed.roles) ? parsed.roles.map(String).filter(Boolean).slice(0, 6) : [];
+        if (!roles.length) return { ok: false, reason: "no_roles", parsed };
+        return {
+          ok: true,
+          title: String(parsed.title || "").trim() || "新建团队",
+          roles,
+          task: parsed.task ? String(parsed.task) : "",
+          rules: parsed.rules ? String(parsed.rules) : "",
+        };
+      } catch (err) {
+        return { ok: false, reason: "exception", error: String((err && err.message) || err) };
+      }
     },
   });
 

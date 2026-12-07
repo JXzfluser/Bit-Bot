@@ -82,6 +82,15 @@ const BINDINGS = {
   "secrets.probeLlm": "secrets.probeLlm",
   "routines.lifecycle": "routines.lifecycle",
   "computer.state": "computer.state",
+  "connections.list": "connections.list",
+  "connections.test": "connections.test",
+  prompts: "prompts",
+  "prompts.list": "prompts.list",
+  "prompts.active": "prompts.active",
+  "usage.budget": "llm.budget",
+  "messages.delete": "messages.delete",
+  "plugins.op": "plugins.op",
+  llmExtractTeam: "llm.extractTeam",
 };
 
 /* 归壳：这些**不该**有运行时方法。OS 打开文件、任务栏角标、系统托盘、文件选择器、
@@ -94,10 +103,13 @@ const SHELL_ONLY = {
   "pairing.copy": "剪贴板",
   "pairing.code": "本机配对码（要读硬件）",
   onTurnBusy: "busy 事件（走 SSE，不是方法）",
+  "ota.check": "自动更新靠 electron-updater + 打包态",
+  "ota.download": "同上（要写入应用目录并重启）",
+  "ota.restart": "同上",
 };
 
 /* 当前门槛：绑定过的调用点。只许涨。 */
-const COVERED_FLOOR = 134;
+const COVERED_FLOOR = 144;
 
 function main() {
   console.log("[1] 读三份事实");
