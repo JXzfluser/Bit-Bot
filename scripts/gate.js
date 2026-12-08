@@ -48,6 +48,7 @@ const GATES = {
   prove_room_run_card: "prove_room_run_card.js",
   prove_mobile_task_client: "prove_mobile_task_client.js",
   prove_shell_portability: "prove_shell_portability.js",
+  prove_deploy_assets: "prove_deploy_assets.js",
 };
 
 function main() {

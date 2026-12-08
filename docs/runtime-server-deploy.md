@@ -190,6 +190,9 @@ bot.example.com {
 }
 ```
 
+完整模板（SSE 单独路由 + flush_interval -1 + 访问日志 output discard + 安全头）在
+`deploy/Caddyfile.example`，别只抄上面这几行。
+
 要点：
 
 - `GET /events` 必须关掉缓冲（Caddy 默认不缓冲，nginx 要 `proxy_buffering off;` 且
@@ -206,6 +209,16 @@ printf 'BITBOT_RUNTIME_TOKEN=%s\n' "$(openssl rand -hex 32)" | sudo tee /etc/bit
 sudo chmod 600 /etc/bitbot/runtime.env
 sudo systemctl daemon-reload && sudo systemctl enable --now bitbot-runtime
 journalctl -u bitbot-runtime -f
+```
+
+环境变量整份样例在 `deploy/runtime.env.example`；一台新机器从 0 到能用的完整顺序（含
+每一步怎么确认）在 `deploy/README.md`；日常升级走 `scripts/deploy_remote.sh`（默认只打印
+命令，加 `--run` 才执行）。
+
+从**外面**验收这台机器（TLS / 令牌 / 数据面 / SSE 有没有被反代憋住）：
+
+```
+node scripts/deploy_check.js --target https://你的域名 --token <token>
 ```
 
 两条硬约束：
