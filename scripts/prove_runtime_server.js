@@ -309,6 +309,28 @@ async function main() {
     const { classifyRoomFailure } = require(path.join(REPO, "hosts/shared/transcript_rules.js"));
     check("分类器：普通正文不误判", classifyRoomFailure("## 结论\n这周先补数据源。").failed === false);
     check("分类器：其它失败形态也认", classifyRoomFailure("产物没能落盘：第 1 棒（数据复盘）未通过验收：ETIMEDOUT").stage.includes("数据复盘"));
+    /* ---- 手机发群消息：只接单，不假装接得住 -------------------------- */
+    console.log("[2f] 群内发言入口 rooms.send");
+    const methodsRes = await req("GET", "/methods", { token: TOKEN });
+    const allMethods = ((methodsRes.json && methodsRes.json.methods) || []).map((m) => m && m.name);
+    const sendRow = ((methodsRes.json && methodsRes.json.methods) || []).find((m) => m && m.name === "rooms.send");
+    check("rooms.send 在方法表里且在册为写方法", Boolean(sendRow && sendRow.write === true), sendRow);
+    const sendEmpty = await req("POST", "/rpc", { token: TOKEN, body: { method: "rooms.send", args: [{}] } });
+    check("空参数 → room_and_text_required", Boolean(sendEmpty.json && sendEmpty.json.result && sendEmpty.json.result.error === "room_and_text_required"), sendEmpty.json && sendEmpty.json.result);
+    const sendGhost = await req("POST", "/rpc", {
+      token: TOKEN,
+      body: { method: "rooms.send", args: [{ room_id: "room-does-not-exist", text: "hi" }] },
+    });
+    check(
+      "不存在的群 → room_not_found（不先回 accepted 再失败）",
+      Boolean(sendGhost.json && sendGhost.json.result && sendGhost.json.result.ok === false && sendGhost.json.result.error === "room_not_found"),
+      sendGhost.json && sendGhost.json.result,
+    );
+    /* 回归尺子：底部导航是 fixed 的，main 必须给它留高度，否则输入区点不到。 */
+    const mobileSrc = fs.readFileSync(path.join(REPO, "hosts/web/mobile.html"), "utf8");
+    check("手机页给底部导航留了高度（否则永远发不出去）", /main\{[^}]*padding-bottom:calc\(58px/.test(mobileSrc), null);
+    void allMethods;
+
     const shellRpc = await req("POST", "/rpc", { token: "", body: { method: "sessions.list", args: [] } });
     check("页面不鉴权 ≠ 数据不鉴权", shellRpc.status === 401, shellRpc.status);
 
@@ -449,6 +471,7 @@ async function main() {
       "plugins.manifest",
       "plugins.toolToggle",
       "daemon.ensure",
+      "rooms.send",
     ];
     const unexpected = writes.map((m) => m.name).filter((n) => !WRITE_ALLOW.includes(n));
     check("写方法只有点过名的那几个", unexpected.length === 0, unexpected);

@@ -554,6 +554,46 @@ const { createDeviceStore } = require("./runtime_devices");
     }),
   });
 
+  /* 手机端发群消息用的入口：扇出是几十秒到几分钟的长活，不该让一个手机页面
+     把 HTTP 请求挂上十分钟（锁屏、切后台、地铁进隧道都会断）。所以这里**只接单**：
+     记下在跑、立刻回 accepted，进度与结果全走事件（room-queued / room-orchestrating /
+     room-updated），壳只负责看。同一个群同时只允许一轮在跑，避免双击出现两支队伍。 */
+  const roomsInFlight = new Set();
+  methods.set("rooms.send", {
+    write: true,
+    run: async (payload) => {
+      const p = payload || {};
+      const roomId = String(p.room_id || "").trim();
+      const text = String(p.text || "").trim();
+      if (!roomId || !text) return { ok: false, error: "room_and_text_required" };
+      /* 接单之前先确认真有这么个群：回 accepted 却对着一个不存在的房间扇出，
+         等于把「已排上」当谎话说出去。读一次 rooms 存储，几十微秒的事。 */
+      let list = null;
+      try {
+        const st = surface.roomsStoreStatus();
+        if (!st || !st.ok) return { ok: false, error: "rooms_store_unreadable", room_id: roomId };
+        const store = st.rooms || {};
+        list = Array.isArray(store) ? store : Array.isArray(store.rooms) ? store.rooms : [];
+      } catch (err) {
+        return { ok: false, error: "rooms_store_unreadable", room_id: roomId };
+      }
+      if (!list.some((r) => r && r.id === roomId)) return { ok: false, error: "room_not_found", room_id: roomId };
+      if (roomsInFlight.has(roomId)) return { ok: false, error: "room_busy", room_id: roomId };
+      const orchestrate = methods.get("rooms.orchestrate");
+      if (!orchestrate) return { ok: false, error: "room_stack_unavailable" };
+      roomsInFlight.add(roomId);
+      const at = new Date().toISOString();
+      hub.broadcast("room-queued", { room_id: roomId, text: text.slice(0, 200), at });
+      Promise.resolve()
+        .then(() => orchestrate.run({ room_id: roomId, text, message_id: p.message_id, force: p.force }))
+        .catch(() => {
+          /* orchestrate 内部已经把失败广播成 room-updated，这里只保证在跑标记会清掉 */
+        })
+        .finally(() => roomsInFlight.delete(roomId));
+      return { ok: true, accepted: true, room_id: roomId, at };
+    },
+  });
+
   methods.set("rooms.orchestrate", {
     /* 长活，不进文件锁：它不是一次读-改-写，而是几十秒到几分钟的扇出，
        锁住它会让整个数据根的其它写全排在后面。扇出内部由 surface 自己的

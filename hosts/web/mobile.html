@@ -66,7 +66,9 @@
   .icon-btn:active{background:var(--surface-3)}
   #back{font-size:22px;line-height:1;padding-bottom:2px}
 
-  main{flex:1;min-height:0;display:flex;flex-direction:column}
+  /* 底部导航是 fixed 的：不给 main 留出导航高度，输入区会被压在导航下面 ——
+     看得见、点不到，「发不出去」就是这么来的（真机复现过）。 */
+  main{flex:1;min-height:0;display:flex;flex-direction:column;padding-bottom:calc(58px + var(--safe-b))}
   .pane{flex:1;min-height:0;display:none;flex-direction:column}
   .pane.on{display:flex}
 
@@ -142,6 +144,12 @@
   .more.older{display:block;width:100%;margin:0 0 12px;padding:10px;font-size:12.5px;color:var(--text-dim);
     background:rgba(255,255,255,.05);border:1px solid var(--hairline);border-radius:12px}
   .row.more-row{justify-content:center;color:var(--text-dim);font-size:13px}
+  .pendingbar{display:flex;align-items:center;gap:8px;margin:6px 14px 12px;padding:10px 12px;
+    border-radius:14px;background:rgba(59,130,246,.10);border:1px solid rgba(59,130,246,.25);
+    color:#a9c7ff;font-size:12.5px}
+  .pendingbar .pdot{width:8px;height:8px;border-radius:50%;background:var(--accent);
+    animation:pulse 1.2s ease-in-out infinite}
+  @keyframes pulse{0%,100%{opacity:.35;transform:scale(.85)}50%{opacity:1;transform:scale(1)}}
 
   /* 产物正文 */
   .doc{background:var(--surface);border:1px solid var(--hairline);border-radius:18px;padding:16px 16px 18px}
@@ -313,6 +321,8 @@ const state = {
      先给"最近说了什么"，更早的按需再拉 —— 不把几千条一次性铺进 DOM。 */
   listLimit: 200, listTotal: 0, listHasMore: false,
   sessionLimit: 60, sessionHasMore: false,
+  /* 群内发言：发出去就返回，进度与结果全走事件；roomBusy 同时防双击与误发。 */
+  roomBusy: false,
 };
 
 /* ── 小工具 ───────────────────────────────────────── */
@@ -569,6 +579,7 @@ async function newSession() {
   if (id) await openSession(id, "新会话");
 }
 async function send() {
+  if (state.mode === "room") return sendRoom();
   const text = $("text").value.trim();
   if (!text || state.busy || !state.sessionId) return;
   state.busy = true; $("send").disabled = true; $("text").value = ""; $("text").style.height = "";
@@ -583,6 +594,54 @@ async function send() {
     try { await openSession(state.sessionId, $("title").textContent); } catch (_) {}
     state.busy = false; $("send").disabled = false; setStatus(true, "在线");
   }
+}
+
+/* 群内发言：服务端只接单（rooms.send 立刻回 accepted），进度与结果靠事件。
+   这样锁屏、切后台、进隧道都不会把"这一轮"断在半路 —— 断的只是页面，不是活儿。 */
+function showRoomPending(text) {
+  const box = $("msgs");
+  let bar = document.getElementById("roomPending");
+  if (!bar) {
+    bar = el("div", "pendingbar");
+    bar.id = "roomPending";
+    bar.appendChild(el("span", "pdot"));
+    bar.appendChild(el("span", "ptext"));
+    box.appendChild(bar);
+  }
+  bar.querySelector(".ptext").textContent = text;
+  box.scrollTop = box.scrollHeight;
+}
+function hideRoomPending() {
+  const bar = document.getElementById("roomPending");
+  if (bar) bar.remove();
+}
+async function sendRoom() {
+  const text = $("text").value.trim();
+  if (!text || state.roomBusy || !state.room) return;
+  const roomId = state.room.id;
+  state.roomBusy = true;
+  $("text").value = "";
+  $("text").style.height = "";
+  setComposer("room");
+  showRoomPending("已排上，正在挑人…");
+  try {
+    const r = await call("rooms.send", { room_id: roomId, text });
+    if (r && r.ok === false) throw new Error(r.error || "send_failed");
+  } catch (e) {
+    state.roomBusy = false;
+    setComposer("room");
+    hideRoomPending();
+    toast("没发出去：" + String(e.message || e));
+  }
+}
+async function refreshRoom(roomId) {
+  const res = await call("rooms.list");
+  const payload = (res && res.rooms) || {};
+  const list = Array.isArray(payload) ? payload : payload.rooms || [];
+  const hit = list.find((r) => r && r.id === roomId);
+  if (!hit) return;
+  if (!state.room || state.room.id !== roomId || state.mode !== "room") return;
+  openRoom(hit);
 }
 
 /* ── 群 ───────────────────────────────────────────── */
@@ -613,8 +672,13 @@ function openRoom(room) {
 function setComposer(mode) {
   const ta = $("text"), btn = $("send"), c = $("composer");
   if (mode === "room") {
-    ta.value = ""; ta.disabled = true; btn.disabled = true; c.style.display = "flex";
-    ta.placeholder = "群内发言暂只在桌面端 · 扇出回合几十秒，手机端下一版接";
+    ta.value = "";
+    ta.disabled = Boolean(state.roomBusy);
+    btn.disabled = Boolean(state.roomBusy);
+    c.style.display = "flex";
+    ta.placeholder = state.roomBusy
+      ? "这一轮还没跑完，等它回话"
+      : "发到群里 · 成员各自跑一轮，几十秒到几分钟";
     ta.style.height = "";
     return;
   }
@@ -786,7 +850,33 @@ function subscribe() {
     if (d && d.phase === "start") setStatus(true, "生成中");
   });
   es.addEventListener("sessions-changed", () => { if (state.tab === "sessions") loadSessions().catch(() => {}); });
-  es.addEventListener("room-updated", () => {
+  es.addEventListener("room-queued", (ev) => {
+    let d = null; try { d = JSON.parse(ev.data); } catch { return; }
+    if (!state.room || !d || d.room_id !== state.room.id) return;
+    state.roomBusy = true;
+    setComposer("room");
+    showRoomPending("已排上，正在挑人…");
+  });
+  es.addEventListener("room-orchestrating", (ev) => {
+    let d = null; try { d = JSON.parse(ev.data); } catch { return; }
+    if (!state.room || !d || d.room_id !== state.room.id) return;
+    const names = (d.responders || []).map((r) => r.name).filter(Boolean).slice(0, 3).join("、");
+    const more = (d.responders || []).length > 3 ? " 等 " + d.responders.length + " 位" : "";
+    state.roomBusy = true;
+    setComposer("room");
+    showRoomPending(names ? "正在跑：" + names + more : "正在跑…");
+  });
+  es.addEventListener("room-updated", (ev) => {
+    let d = null; try { d = JSON.parse(ev.data); } catch { d = null; }
+    const mine = d && state.room && d.room_id === state.room.id;
+    if (mine) {
+      state.roomBusy = false;
+      hideRoomPending();
+      setComposer("room");
+      refreshRoom(d.room_id).catch(() => {});
+      if (d.ok === false) toast("这一轮没跑成：" + (d.error || "未知原因"));
+      else if (d.total) toast("这一轮跑完了：" + (d.returned || 0) + "/" + d.total + " 人交卷");
+    }
     if (state.tab === "rooms") loadRooms().catch(() => {});
     if (state.tab === "artifacts") loadArtifacts().catch(() => {});
   });

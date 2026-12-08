@@ -114,6 +114,21 @@ const off = window.bitbot.runtime.subscribe((msg) => { /* llm-stream / room-upda
 壳负责折叠成一行"交付失败 · 第 N 棒 · 环节"并可展开原文。新增失败形态时改那一个函数，
 不要在各端各写一套正则。
 
+## 3.7 手机端能发群消息（`rooms.send`）
+
+只读控制台不算壳。`rooms.send {room_id,text}` 只做三件事：**确认真有这个群**
+（否则回 `room_not_found`，不先回 `accepted` 再失败）、**同群并发挡一道**
+（`room_busy`，进程内一把锁）、**接单后立刻返回** `{ok:true,accepted:true,at}`，
+真正的扇出跑在后台，进度与结果全走既有事件（`room-queued` → `room-orchestrating`
+→ `room-updated` / `rooms-changed`）。壳不轮询、不改文案，只按事件收 pending。
+
+一个真机踩到的坑，写在这里免得再踩：底部导航是 `position:fixed` 的，`main` 如果不给它
+留高度（`padding-bottom:calc(58px + var(--safe-b))`），输入区就会被压在导航底下 ——
+**看得见、点不到、永远发不出去**。门禁里有一条正则盯着这行。
+
+桌面端走 `rooms.orchestrate`（同步跑完再回），手机端走 `rooms.send`（异步接单）；
+`room_busy` 目前只在 `rooms.send` 这一侧，桌面与手机同时发同一个群仍可能并跑。
+
 客户端侧：重连成功（收到 `ready`）时应当主动拉一次当前视图 —— 补发能补帧，补不了
 浏览器把页面挂起时丢掉的东西。`hosts/web/{index,mobile}.html` 都是这么做的。
 
@@ -169,7 +184,7 @@ journalctl -u bitbot-runtime -f
 | 启动即退出码 2 | 没给 `BITBOT_RUNTIME_TOKEN`。 |
 | `/healthz` 通，但 `turn` 报 `fetch failed` | 模型厂商域名不可达（例：`apihub.agnes-ai.com` 在某些网络被劫持）。`export BITBOT_LLM_PROVIDER=deepseek` 或换 base_url。 |
 | 内核 `moon exited 255` | `BITBOT_DATA_ROOT` 不在 checkout 内。 |
-| 所有方法 404 | 连到了别的进程。先看 `/methods` 数量对不对（当前 98）。 |
+| 所有方法 404 | 连到了别的进程。先看 `/methods` 数量对不对（当前 99）。 |
 | 壳里 `window.bitbot` undefined | preload 崩了。窗口是 `sandbox:true`，preload **不能** require 仓内模块 —— 门禁 `prove_runtime_parity` 钉了这条。 |
 | 写接口偶发「同一份数据被两头改」 | 有第二个实例在写同一份 `data/`。 |
 
