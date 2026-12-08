@@ -169,7 +169,7 @@ Symbol，外部调用方拿不到后门。撞上就回 `room_busy`，桌面显�
 ## 3.9 人也能给产物表态（`artifacts.review`）
 
 产物评审以前只有 bot 那条路（`artifacts.reviewByBot`），人看完了没法表态 —— 验收就得
-回电脑前。现在多一个**人**的方法（101 个方法，写方法）：
+回电脑前。现在多一个**人**的方法（101 个方法，写方法；本轮起为 102，见 §3.10）：
 
 `artifacts.review {room_id, artifact_id, decision: approve|block, note}`
 
@@ -178,6 +178,25 @@ Symbol，外部调用方拿不到后门。撞上就回 `room_busy`，桌面显�
   所以在手机上说"通过"，桌面那张卡片也会变成已通过；
 - 它不冒充模型判断：`reviewer` 记的是 `human`，bot 评审走另一条路。
 - 手机产物页正文底部因此多了「通过 / 打回」，打回时展开一句理由输入。
+
+## 3.10 产物详情与"发到群"（`artifacts.share`）
+
+产物页能读之后，还差两件人天天要干的事：**看清这份东西的来历**、**把它甩给另一个群**。
+
+详情（壳侧）：标题下面补一行「交稿：谁 · ≈花多少钱」（`versions[].by` 与 `cost.usd`，
+没有就不印），多版时给「版本历史（N）」展开每一版的版本号、时间、交稿人、字数。正文
+第一行如果就是标题，不再重复印一遍 —— 页头已经有了。
+
+发到群（服务端）：`artifacts.share {room_id, artifact_id, target_room_id?, note?}`（102 个
+方法，写方法）。
+
+- 产物本身一个字都不动：只在目标群的转录里追加一条 `kind:"artifact"` 的引用，带
+  `artifact_id` 与 `source_room_id`；
+- 缺参数回 `room_and_artifact_required`，产物不在回 `artifact_not_found`，目标群不在回
+  `room_not_found`（先校验再写，不留半条假消息）；
+- 成功后广播 `room-updated{reason:"artifact_shared"}` 与 `rooms-changed`，桌面/手机同时
+  看到；手机群视图把这条渲染成蓝色引用卡，点开直接进产物全文；
+- 默认目标就是产物所属群，也可以指定 `target_room_id`（手机上是「发到哪个群」的选择面板）。
 
 ## 4. 反向代理
 
@@ -244,7 +263,7 @@ node scripts/deploy_check.js --target https://你的域名 --token <token>
 | 启动即退出码 2 | 没给 `BITBOT_RUNTIME_TOKEN`。 |
 | `/healthz` 通，但 `turn` 报 `fetch failed` | 模型厂商域名不可达（例：`apihub.agnes-ai.com` 在某些网络被劫持）。`export BITBOT_LLM_PROVIDER=deepseek` 或换 base_url。 |
 | 内核 `moon exited 255` | `BITBOT_DATA_ROOT` 不在 checkout 内。 |
-| 所有方法 404 | 连到了别的进程。先看 `/methods` 数量对不对（当前 101）。 |
+| 所有方法 404 | 连到了别的进程。先看 `/methods` 数量对不对（当前 102）。 |
 | 壳里 `window.bitbot` undefined | preload 崩了。窗口是 `sandbox:true`，preload **不能** require 仓内模块 —— 门禁 `prove_runtime_parity` 钉了这条。 |
 | 写接口偶发「同一份数据被两头改」 | 有第二个实例在写同一份 `data/`。 |
 

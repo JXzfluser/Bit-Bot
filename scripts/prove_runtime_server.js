@@ -376,6 +376,13 @@ async function main() {
     check("手机入口拿着锁调 orchestrate（不重复抢）", /\[ROOM_LOCK_HELD\]: true/.test(serverSrc));
     check("放行标记是 Symbol（JSON 造不出来，外部拿不到后门）", /const ROOM_LOCK_HELD = Symbol\(/.test(serverSrc));
 
+    /* 产物在手机上要"能干活"：看得到谁交的/几版/多少钱，能贴回某个群。 */
+    check("手机产物页给了作者与成本（不只是一段正文）", /交稿：/.test(mobileSrc) && /\$" \+ cost\.toFixed\(2\)/.test(mobileSrc));
+    check("手机产物页能展开版本历史（多版时）", /function versionList/.test(mobileSrc) && /版本历史（/.test(mobileSrc));
+    check("手机产物页能把产物发到群（走 artifacts.share）", /"artifacts.share"/.test(mobileSrc) && /function pickRoom/.test(mobileSrc));
+    check("群里的产物引用是可点的卡片（不是一串裸文本）", /r\.kind === "artifact" && r\.artifact_id/.test(mobileSrc) && /showArtifact\(r\.source_room_id/.test(mobileSrc));
+    check("正文不再把标题印两遍（页头已有）", /function stripLeadingTitle/.test(mobileSrc) && /stripLeadingTitle\(clean/.test(mobileSrc));
+
     /* 回归尺子：底部导航是 fixed 的，main 必须给它留高度，否则输入区点不到。 */
     check("手机页给底部导航留了高度（否则永远发不出去）", /main\{[^}]*padding-bottom:calc\(58px/.test(mobileSrc), null);
     void allMethods;
@@ -522,6 +529,7 @@ async function main() {
       "daemon.ensure",
       "rooms.send",
       "artifacts.review",
+      "artifacts.share",
     ];
     const unexpected = writes.map((m) => m.name).filter((n) => !WRITE_ALLOW.includes(n));
     check("写方法只有点过名的那几个", unexpected.length === 0, unexpected);
@@ -618,6 +626,37 @@ async function main() {
         "再通过 → approved，blocking 清空",
         rvApprove.json && rvApprove.json.result && rvApprove.json.result.ok === true && approvedReview.state === "approved" && (approvedReview.blocking || []).length === 0,
         approvedReview,
+      );
+
+      /* 发到群：产物不动，只在目标群留一条带 artifact_id 的引用。 */
+      const shNoArgs = await req("POST", "/rpc", { token: TOKEN, body: { method: "artifacts.share", args: [{}] } });
+      check("发到群缺群与产物 → room_and_artifact_required", shNoArgs.json && shNoArgs.json.result && shNoArgs.json.result.error === "room_and_artifact_required", shNoArgs.json && shNoArgs.json.result);
+      const shGhostArt = await req("POST", "/rpc", {
+        token: TOKEN,
+        body: { method: "artifacts.share", args: [{ room_id: "room-gate-send", artifact_id: "nope", target_room_id: "room-gate-fail" }] },
+      });
+      check("发不存在的产物 → artifact_not_found", shGhostArt.json && shGhostArt.json.result && shGhostArt.json.result.error === "artifact_not_found", shGhostArt.json && shGhostArt.json.result);
+      const shGhostRoom = await req("POST", "/rpc", {
+        token: TOKEN,
+        body: { method: "artifacts.share", args: [{ room_id: "room-gate-send", artifact_id: "art-older", target_room_id: "room-nope" }] },
+      });
+      check("发到不存在的群 → room_not_found（不写半条假消息）", shGhostRoom.json && shGhostRoom.json.result && shGhostRoom.json.result.error === "room_not_found", shGhostRoom.json && shGhostRoom.json.result);
+      const shOk = await req("POST", "/rpc", {
+        token: TOKEN,
+        body: { method: "artifacts.share", args: [{ room_id: "room-gate-send", artifact_id: "art-older", target_room_id: "room-gate-fail" }] },
+      });
+      check("发到群成功并回报目标群", Boolean(shOk.json && shOk.json.result && shOk.json.result.shared === true && shOk.json.result.target_room_id === "room-gate-fail"), shOk.json && shOk.json.result);
+      const roomsAfterShare = await req("POST", "/rpc", { token: TOKEN, body: { method: "rooms.list", args: [] } });
+      const roomListAfter = (() => {
+        const p = (roomsAfterShare.json && roomsAfterShare.json.result && roomsAfterShare.json.result.rooms) || {};
+        return Array.isArray(p) ? p : p.rooms || [];
+      })();
+      const failRoomRow = roomListAfter.find((r) => r && r.id === "room-gate-fail") || {};
+      const sharedMsg = (failRoomRow.transcript || []).find((m) => m && m.kind === "artifact");
+      check(
+        "目标群转录里真的多了一条 artifact 引用（带来源群）",
+        Boolean(sharedMsg && sharedMsg.artifact_id === "art-older" && sharedMsg.source_room_id === "room-gate-send"),
+        sharedMsg && { kind: sharedMsg.kind, artifact_id: sharedMsg.artifact_id, source_room_id: sharedMsg.source_room_id },
       );
 
       const exp = await req("POST", "/rpc", {

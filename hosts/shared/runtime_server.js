@@ -2689,6 +2689,49 @@ const { createDeviceStore } = require("./runtime_devices");
     }),
   });
 
+  /* 把一份产物"贴到群里"：产物本身不动，只是在目标群的转录里留一条引用
+     （kind: artifact，带 artifact_id 与来源群）。手机上看到好东西想直接甩给
+     某个群，不必先回电脑复制粘贴。 */
+  methods.set("artifacts.share", {
+    write: true,
+    run: write(async (payload) => {
+      const p = payload || {};
+      const roomId = String(p.room_id || p.roomId || "").trim();
+      const artifactId = String(p.artifact_id || p.artifactId || "").trim();
+      const targetId = String(p.target_room_id || p.targetRoomId || roomId).trim();
+      if (!roomId || !artifactId) return { ok: false, error: "room_and_artifact_required" };
+      if (!targetId) return { ok: false, error: "target_room_required" };
+      try {
+        const g = require("./artifact_graph");
+        const a = g.getArtifact(DATA_ROOT, roomId, artifactId);
+        if (!a) return { ok: false, error: "artifact_not_found" };
+        const st = surface.roomsStoreStatus();
+        if (!st || !st.ok) return { ok: false, error: "rooms_store_unreadable" };
+        const store = st.rooms || {};
+        const list = Array.isArray(store) ? store : Array.isArray(store.rooms) ? store.rooms : [];
+        const target = list.find((r) => r && r.id === targetId);
+        if (!target) return { ok: false, error: "room_not_found", target_room_id: targetId };
+        const note = String(p.note || "").trim().slice(0, 400);
+        const text = "📄 " + String(a.title || artifactId) + "（第 " + (a.current_version || 1) + " 版）" + (note ? "\n" + note : "");
+        const app = surface.appendRoomTranscript(targetId, {
+          kind: "artifact",
+          room_id: targetId,
+          speaker: "room",
+          text,
+          artifact_id: a.artifact_id,
+          source_room_id: roomId,
+          at: new Date().toISOString(),
+        });
+        if (app && app.ok === false) return { ok: false, error: app.error || "share_failed" };
+        hub.broadcast("room-updated", { room_id: targetId, reason: "artifact_shared" });
+        hub.broadcast("rooms-changed", roomsPayload());
+        return { ok: true, shared: true, artifact_id: a.artifact_id, target_room_id: targetId, target_room_title: target.title || targetId };
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err) };
+      }
+    }),
+  });
+
   methods.set("artifacts.reviewByBot", {
     write: true,
     run: async (payload) => {
