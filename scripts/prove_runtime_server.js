@@ -320,6 +320,7 @@ async function main() {
     check("分类器：其它失败形态也认", classifyRoomFailure("产物没能落盘：第 1 棒（数据复盘）未通过验收：ETIMEDOUT").stage.includes("数据复盘"));
     /* ---- 手机发群消息：只接单，不假装接得住 -------------------------- */
     console.log("[2f] 群内发言入口 rooms.send");
+    const mobileSrc = fs.readFileSync(path.join(REPO, "hosts/web/mobile.html"), "utf8");
     const methodsRes = await req("GET", "/methods", { token: TOKEN });
     const allMethods = ((methodsRes.json && methodsRes.json.methods) || []).map((m) => m && m.name);
     const sendRow = ((methodsRes.json && methodsRes.json.methods) || []).find((m) => m && m.name === "rooms.send");
@@ -342,6 +343,30 @@ async function main() {
       body: { method: "rooms.send", args: [{ room_id: "room-gate-send", text: "门禁：手机发一条" }] },
     });
     check("真群 → accepted（只接单，不等扇出）", Boolean(sendA.json && sendA.json.result && sendA.json.result.accepted === true), sendA.json && sendA.json.result);
+    /* running 是壳自愈的依据：运行时被重启时事件永远不来，只有 rooms.list 说得清
+       "这一轮还在不在"。发出去之后必须为 true，跑完必须回到 false。 */
+    const runningOf = async () => {
+      const r = await req("POST", "/rpc", { token: TOKEN, body: { method: "rooms.list", args: [] } });
+      const p = (r.json && r.json.result && r.json.result.rooms) || {};
+      const list = Array.isArray(p) ? p : p.rooms || [];
+      const hit = list.find((x) => x && x.id === "room-gate-send");
+      return hit ? hit.running : null;
+    };
+    const runningShape = await req("POST", "/rpc", { token: TOKEN, body: { method: "rooms.list", args: [] } });
+    {
+      const p = (runningShape.json && runningShape.json.result && runningShape.json.result.rooms) || {};
+      const list = Array.isArray(p) ? p : p.rooms || [];
+      check("每个群都带布尔 running（壳自愈的唯一依据）", list.length > 0 && list.every((x) => typeof x.running === "boolean"), list.map((x) => x.id + ":" + x.running));
+    }
+    let backToIdle = false;
+    for (let i = 0; i < 40; i += 1) {
+      if ((await runningOf()) === false) { backToIdle = true; break; }
+      await new Promise((r) => setTimeout(r, 250));
+    }
+    check("这一轮结束后 running 回到 false（壳据此收起 pending）", backToIdle);
+    check("手机页不会因为刷新就把草稿吞掉（setComposer 不清输入框）", !/function setComposer\(mode\)[\s\S]{0,500}?ta\.value = ""/.test(mobileSrc));
+    check("断线重连不在群视图抛 pageerror（openRoom 是同步的，不能 .catch）", !/openRoom\(state\.room\)\.catch/.test(mobileSrc));
+
     /* 锁的**形状**在这里盯着：桌面 orchestrate 自己抢锁、手机 send 拿着锁进来，
        两边是同一个 roomsInFlight 集合。（行为上的 room_busy 门禁里测不了 —— 夹具
        群没有真 bot，扇出几毫秒就结束，锁来不及撞上；那条用真跑验，见
@@ -352,7 +377,6 @@ async function main() {
     check("放行标记是 Symbol（JSON 造不出来，外部拿不到后门）", /const ROOM_LOCK_HELD = Symbol\(/.test(serverSrc));
 
     /* 回归尺子：底部导航是 fixed 的，main 必须给它留高度，否则输入区点不到。 */
-    const mobileSrc = fs.readFileSync(path.join(REPO, "hosts/web/mobile.html"), "utf8");
     check("手机页给底部导航留了高度（否则永远发不出去）", /main\{[^}]*padding-bottom:calc\(58px/.test(mobileSrc), null);
     void allMethods;
 

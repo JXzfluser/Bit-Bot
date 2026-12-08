@@ -662,6 +662,25 @@ function lastTurn(room) {
 }
 /* 群在本页只读：看这一轮谁说了什么。群里发言是几十秒的扇出，关页面就断在半路，
    所以不假装能发 —— 输入框禁掉并写明原因。 */
+/* 以服务端的 running 为准确认「这一轮还在不在跑」：
+   - 在跑 → 跟上，显示 pending（换手机、刷新页面后也看得到）；
+   - 不跑了但本地还挂着 busy → 那一轮已经没了（最常见是运行时被重启，事件永远
+     不会来），把输入区放回来并说清楚，而不是让人对着"还没跑完"一直等。 */
+function syncRoomBusy(room) {
+  if (!room) return;
+  if (room.running) {
+    state.roomBusy = true;
+    setComposer("room");
+    showRoomPending("这个群有一轮在跑");
+    return;
+  }
+  if (state.roomBusy) {
+    state.roomBusy = false;
+    hideRoomPending();
+    setComposer("room");
+    toast("这一轮被重启打断了，没有回执");
+  }
+}
 function openRoom(room) {
   state.mode = "room"; state.room = room; state.back = "rooms";
   const tr = room.transcript || [];
@@ -677,12 +696,14 @@ function openRoom(room) {
   renderMsgs(tail);
   $("title").textContent = room.title || room.id;
   setComposer("room");
+  syncRoomBusy(room);
   switchTab("chat", true);
 }
 function setComposer(mode) {
   const ta = $("text"), btn = $("send"), c = $("composer");
   if (mode === "room") {
-    ta.value = "";
+    /* 输入框里的字是用户的，除了「已经发出去」那一下，谁都不许清。这里以前每调一次
+       就 ta.value=""，于是这轮跑完刷新一下、草稿没了 —— 打了一半的字被事件吞掉。 */
     ta.disabled = Boolean(state.roomBusy);
     btn.disabled = Boolean(state.roomBusy);
     c.style.display = "flex";
@@ -693,7 +714,7 @@ function setComposer(mode) {
     return;
   }
   if (mode === "readonly") {
-    ta.value = ""; ta.disabled = true; btn.disabled = true;
+    ta.disabled = true; btn.disabled = true;
     ta.placeholder = "产物只读预览 · 回到会话才能发言";
     return;
   }
@@ -840,7 +861,9 @@ async function showArtifact(roomId, artifactId) {
    但补不了「页面睡着时被浏览器停掉的东西」，所以重连成功就主动拉一次当前视图。 */
 function resync() {
   loadApprovals().catch(() => {});
-  if (state.mode === "room" && state.room) openRoom(state.room).catch(() => {});
+  /* openRoom 是同步的：这里以前写成 openRoom(...).catch(...)，于是**每次断线重连
+     都在群视图里抛一个 pageerror**（undefined.catch），对齐本身也跟着断了。 */
+  if (state.mode === "room" && state.room) { try { openRoom(state.room); } catch { /* 重连对不上就先不动 */ } }
   else if (state.mode === "preview") switchTab("artifacts", true);
   else if (state.mode === "session" && state.sessionId) openSession(state.sessionId, $("title").textContent).catch(() => {});
   else switchTab(state.tab, true);

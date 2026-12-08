@@ -132,6 +132,19 @@ const off = window.bitbot.runtime.subscribe((msg) => { /* llm-stream / room-upda
 Symbol，外部调用方拿不到后门。撞上就回 `room_busy`，桌面显示"同样的任务正在执行中"，
 手机提示"这个群还有一轮在跑，等它回来再发"。
 
+**事件只在运行时活着的时候送得到。** 运行时中途重启，那一轮就凭空没了，`room-updated`
+永远不会来 —— 光等事件的话，手机上那条 pending 会一直转圈、输入框一直禁用，用户以为
+"发不出去"。所以 `rooms.list` / `rooms-changed` 给每个群带 `running: true|false`（就是
+锁里那个集合），壳以它为准：在跑就显示 pending（换手机、刷新页面也看得到），不跑了但
+本地还挂着 busy 就收掉并直说"这一轮被重启打断了，没有回执"。
+
+两条壳的铁律也顺手钉进门禁：
+
+- **输入框里的字是用户的**：`setComposer` 不许清输入框。以前每调一次就 `ta.value=""`，
+  这轮跑完刷新一下，打了一半的草稿就没了。清空只发生在"已经发出去"那一下。
+- **重连对齐不许把自己炸掉**：`openRoom` 是同步函数，`resync()` 里曾经写成
+  `openRoom(state.room).catch(...)`，于是每次断线重连都在群视图抛 `undefined.catch`。
+
 真跑证据（本地 18798）：`rooms.send` 回 accepted 后立刻 `rooms.orchestrate` → 0.00s 回
 `room_busy`；再发一条 `rooms.send` → 同样 `room_busy`；7s 后这一轮结束，orchestrate 正常
 跑通（锁释放）。门禁只钉形状（谁抢锁、谁带着锁进来、标记必须是 Symbol），因为夹具群

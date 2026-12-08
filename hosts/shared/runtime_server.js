@@ -241,6 +241,18 @@ const { createDeviceStore } = require("./runtime_devices");
     return changed ? Object.assign({}, room, { transcript: next }) : room;
   };
 
+  /* 同一个群只允许一轮在跑 —— 桌面（rooms.orchestrate，同步跑完）和手机
+     （rooms.send，异步接单）是两条入口，但必须是**同一把锁**：否则桌面正跑着
+     这一群，手机再发一条就会并出两支队伍，各写各的 transcript。
+     内部放行用 Symbol 当键：JSON 永远造不出 Symbol，外部调用方拿不到后门。 */
+  const roomsInFlight = new Set();
+  const ROOM_LOCK_HELD = Symbol("room-lock-held");
+  /* 群列表里带 running —— 壳靠它自愈。事件只在「活着」的时候送得到：运行时被
+     重启时那一轮就凭空没了，事件永远不来，光等事件的话手机上那条 pending 会一直
+     转圈、输入框一直禁用。以服务端这份 running 为准，壳就不必相信「我记得它在跑」。 */
+  const markRunning = (room) =>
+    room && typeof room === "object" ? Object.assign({}, room, { running: roomsInFlight.has(room.id) }) : room;
+
   methods.set("rooms.list", {
     write: false,
     run: async () => {
@@ -256,7 +268,7 @@ const { createDeviceStore } = require("./runtime_devices");
         }
         const store = st.rooms || {};
         const list = Array.isArray(store) ? store : Array.isArray(store.rooms) ? store.rooms : [];
-        const rooms = list.map(annotateRoomFailures);
+        const rooms = list.map((r) => markRunning(annotateRoomFailures(r)));
         return ok({ rooms: Array.isArray(store) ? rooms : Object.assign({}, store, { rooms }) });
       } catch (err) {
         return {
@@ -537,7 +549,7 @@ const { createDeviceStore } = require("./runtime_devices");
       if (!st || !st.ok) return { ok: false, error: (st && st.error) || "rooms_store_unreadable" };
       const store = st.rooms || {};
       const list = Array.isArray(store) ? store : Array.isArray(store.rooms) ? store.rooms : [];
-      const rooms = list.map(annotateRoomFailures);
+      const rooms = list.map((r) => markRunning(annotateRoomFailures(r)));
       return { ok: true, rooms: Array.isArray(store) ? rooms : Object.assign({}, store, { rooms }) };
     } catch (err) {
       return { ok: false, error: String((err && err.message) || err) };
@@ -554,12 +566,6 @@ const { createDeviceStore } = require("./runtime_devices");
     }),
   });
 
-  /* 同一个群只允许一轮在跑 —— 桌面（rooms.orchestrate，同步跑完）和手机
-     （rooms.send，异步接单）是两条入口，但必须是**同一把锁**：否则桌面正跑着
-     这一群，手机再发一条就会并出两支队伍，各写各的 transcript。
-     内部放行用 Symbol 当键：JSON 永远造不出 Symbol，外部调用方拿不到后门。 */
-  const roomsInFlight = new Set();
-  const ROOM_LOCK_HELD = Symbol("room-lock-held");
   /* 手机端的入口：扇出是几十秒到几分钟的长活，不该让一个手机页面把 HTTP 请求
      挂上十分钟（锁屏、切后台、地铁进隧道都会断）。所以这里**只接单**：记下在跑、
      立刻回 accepted，进度与结果全走事件（room-queued / room-orchestrating /
