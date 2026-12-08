@@ -2583,6 +2583,54 @@ const { createDeviceStore } = require("./runtime_devices");
     },
   });
 
+  /* 所有群的产物一次拿回来。手机端以前是「先列群、再逐群 artifacts.list」——
+     8 个群就是 8 次往返，手机上每次半秒起，打开产物页要转好几秒；而且先后顺序
+     取决于群顺序，最新那份常常压在下面。这里一次扫完、按时间倒序、带分页。 */
+  methods.set("artifacts.listAll", {
+    write: false,
+    run: async (payload) => {
+      const p = payload || {};
+      const limit = Math.min(Math.max(Number(p.limit) || 40, 1), 200);
+      const offset = Math.max(Number(p.offset) || 0, 0);
+      try {
+        const g = require("./artifact_graph");
+        const st = surface.roomsStoreStatus();
+        const store = (st && st.rooms) || {};
+        const rooms = Array.isArray(store) ? store : store.rooms || [];
+        const rows = [];
+        for (const r of rooms) {
+          if (!r || !r.id) continue;
+          for (const a of g.listArtifacts(DATA_ROOT, r.id)) {
+            const versions = Array.isArray(a.versions) ? a.versions : [];
+            const last = versions[versions.length - 1] || {};
+            rows.push({
+              room_id: r.id,
+              room_title: r.title || r.id,
+              artifact_id: a.artifact_id,
+              title: a.title || a.artifact_id,
+              type: a.type || "",
+              at: a.updated_at || last.at || "",
+              current_version: a.current_version || versions.length || 0,
+              version_count: versions.length,
+              review: (a.review && a.review.state) || "",
+            });
+          }
+        }
+        rows.sort((x, y) => String(y.at).localeCompare(String(x.at)));
+        return {
+          ok: true,
+          total: rows.length,
+          limit,
+          offset,
+          has_more: rows.length > offset + limit,
+          artifacts: rows.slice(offset, offset + limit),
+        };
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err), artifacts: [] };
+      }
+    },
+  });
+
   methods.set("artifacts.get", {
     write: false,
     run: async (payload) => {

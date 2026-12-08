@@ -158,8 +158,15 @@
   .doc .body{font-size:14.5px;line-height:1.8;color:var(--text-dim)}
   .doc .body h4{margin:16px 0 6px;font-size:14.5px;color:var(--text);font-weight:650}
   .doc .body p{margin:0 0 10px}
+  .doc .body p.quote{margin:0 0 12px;padding:2px 0 2px 10px;border-left:2px solid rgba(255,255,255,.14);color:var(--text-faint)}
   .doc .body li{margin:3px 0}
   .doc .body ul{margin:6px 0;padding-left:18px}
+  /* 表格在 390px 上放不下五列：一行一块，列名在左、值在右，值里的 <br> 换行。 */
+  .doc .body .tbl{margin:8px 0 12px;display:flex;flex-direction:column;gap:8px}
+  .doc .body .trow{background:rgba(255,255,255,.03);border:1px solid var(--hairline);border-radius:10px;padding:8px 10px}
+  .doc .body .pair{display:flex;gap:8px;font-size:13.5px;line-height:1.6}
+  .doc .body .pair .k{flex:none;min-width:2.6em;color:var(--text-faint);font-size:12px;padding-top:1px}
+  .doc .body .pair .v{flex:1;min-width:0;color:var(--text-dim);white-space:pre-wrap;word-break:break-word}
   .doc .body code{font:12.5px/1.5 ui-monospace,Menlo,monospace;background:rgba(255,255,255,.06);padding:1px 5px;border-radius:5px}
 
   /* ── 输入区 ───────────────────────────────────────── */
@@ -321,6 +328,8 @@ const state = {
      先给"最近说了什么"，更早的按需再拉 —— 不把几千条一次性铺进 DOM。 */
   listLimit: 200, listTotal: 0, listHasMore: false,
   sessionLimit: 60, sessionHasMore: false,
+  /* 产物页：一次拿一批、按时间倒序；以前是逐群拉，8 个群 8 次往返。 */
+  artLimit: 30, artTotal: 0, artHasMore: false,
   /* 群内发言：发出去就返回，进度与结果全走事件；roomBusy 同时防双击与误发。 */
   roomBusy: false,
 };
@@ -395,9 +404,33 @@ function rowsOf(res) {
 
 /* 轻量 markdown：只认 #/##/###、**粗**、`代码`、- 列表、空行分段。
    够把群里那种「## 结论」读成人话，又不引入构建链。 */
+/* 产物正文前面那段 YAML（--- artifact: report … ---）是给机器看的，不是给人看的；
+   人打开产物第一眼不该是元数据。表格也得真成形，而不是一屏竖线。 */
+function stripFrontMatter(text) {
+  return String(text || "").replace(/^\uFEFF?---\r?\n[\s\S]*?\r?\n---\r?\n?/, "");
+}
+function renderTable(rows) {
+  const wrap = el("div", "tbl");
+  const head = rows[0] || [];
+  for (const cells of rows.slice(1)) {
+    const row = el("div", "trow");
+    for (let i = 0; i < cells.length; i += 1) {
+      const v = String(cells[i] || "").trim();
+      if (!v || v === "—" || v === "-") continue;
+      const pair = el("div", "pair");
+      pair.appendChild(el("span", "k", inlineText(String(head[i] || "").trim())));
+      const vv = el("span", "v");
+      vv.appendChild(inline(v.replace(/<br\s*\/?>/gi, "\n")));
+      pair.appendChild(vv);
+      row.appendChild(pair);
+    }
+    if (row.childNodes.length) wrap.appendChild(row);
+  }
+  return wrap;
+}
 function renderRich(text) {
   const frag = document.createDocumentFragment();
-  const lines = String(text || "").split("\n");
+  const lines = stripFrontMatter(text).split("\n");
   let list = null, para = [];
   const flushPara = () => {
     if (!para.length) return;
@@ -407,8 +440,27 @@ function renderRich(text) {
     para = [];
   };
   const flushList = () => { if (list) { frag.appendChild(list); list = null; } };
-  for (const raw of lines) {
-    const line = raw.replace(/\s+$/, "");
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i].replace(/\s+$/, "");
+    /* 表格：| a | b |  后跟 |---|---|。窄屏放不下五列，按行拆成"字段: 值"。 */
+    if (/^\s*\|/.test(line) && /^\s*\|?\s*:?-{2,}/.test(lines[i + 1] || "")) {
+      flushPara(); flushList();
+      const cells = (row) => row.trim().replace(/^\|/, "").replace(/\|$/, "").split("|");
+      const rows = [cells(line)];
+      i += 2;
+      while (i < lines.length && /^\s*\|/.test(lines[i])) { rows.push(cells(lines[i])); i += 1; }
+      i -= 1;
+      frag.appendChild(renderTable(rows));
+      continue;
+    }
+    const q = line.match(/^\s*>\s?(.*)$/);
+    if (q) {
+      flushPara(); flushList();
+      const quote = el("p", "quote");
+      quote.appendChild(inline(q[1]));
+      frag.appendChild(quote);
+      continue;
+    }
     const h = line.match(/^(#{1,6})\s+(.*)$/);
     if (h) { flushPara(); flushList(); frag.appendChild(el("h4", "", inlineText(h[2]))); continue; }
     const li = line.match(/^\s*[-*]\s+(.*)$/);
@@ -797,38 +849,79 @@ async function decide(id, decision) {
 
 /* ── 产物 ─────────────────────────────────────────── */
 const REVIEW_CN = { pending: "待审", approved: "已通过", passed: "已通过", blocked: "被拦下", rejected: "已驳回" };
+function hhmm(iso) {
+  const d = iso ? new Date(iso) : null;
+  if (!d || isNaN(d.getTime())) return "";
+  return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+}
+function artDayLabel(iso) {
+  const d = iso ? new Date(iso) : null;
+  if (!d || isNaN(d.getTime())) return "更早";
+  const now = new Date();
+  const same = d.toDateString() === now.toDateString();
+  const y = new Date(now.getTime() - 86400000);
+  if (same) return "今天";
+  if (d.toDateString() === y.toDateString()) return "昨天";
+  return (d.getMonth() + 1) + " 月 " + d.getDate() + " 日";
+}
 async function loadArtifacts() {
   const box = $("artlist");
   box.textContent = "";
-  let rooms = [];
-  try { const r = await call("rooms.list"); const p = (r && r.rooms) || {}; rooms = Array.isArray(p) ? p : (p.rooms || []); } catch (_) {}
-  const items = [];
-  for (const room of rooms) {
-    let res = null;
-    try { res = await call("artifacts.list", { room_id: room.id }); } catch (_) { continue; }
-    for (const a of (res && res.artifacts) || []) items.push({ room, a });
+  let res = null;
+  try {
+    /* 一次拿全部群：8 个群以前是 8 次往返，手机上要转好几秒；顺序也按群走，
+       最新那份常被压在最下面。现在服务端扫完按时间倒序，壳只管分组。 */
+    res = await call("artifacts.listAll", { limit: state.artLimit });
+  } catch (e) {
+    box.appendChild(emptyBox("📄", "产物没读上来"));
+    toast("读产物失败：" + String(e.message || e));
+    return;
   }
-  if (!items.length) { box.appendChild(emptyBox("📄", "还没有产物")); return; }
-  box.appendChild(el("div", "section", items.length + " 份产物"));
-  const group = el("div", "group");
-  for (const { room, a } of items) {
+  const rows = (res && res.artifacts) || [];
+  state.artTotal = Number((res && res.total) || rows.length);
+  state.artHasMore = Boolean(res && res.has_more);
+  if (!rows.length) { box.appendChild(emptyBox("📄", "还没有产物")); return; }
+  box.appendChild(el("div", "section", state.artTotal + " 份产物 · 最新的在上面"));
+  let curDay = null;
+  let group = null;
+  for (const a of rows) {
+    const day = artDayLabel(a.at);
+    if (day !== curDay) {
+      curDay = day;
+      box.appendChild(el("div", "section", day));
+      group = el("div", "group");
+      box.appendChild(group);
+    }
     const row = el("div", "row");
     row.appendChild(el("div", "avatar " + hueClass(a.artifact_id || a.title), initial(a.title)));
     const txt = el("div", "txt");
-    const st = (a.review && a.review.state) || "";
     const titleLine = el("div", "n");
-    titleLine.appendChild(document.createTextNode(String(a.title || a.artifact_id).slice(0, 40)));
+    titleLine.textContent = String(a.title || a.artifact_id).slice(0, 60);
     txt.appendChild(titleLine);
-    txt.appendChild(el("div", "m", [room.title || room.id, "第 " + (a.current_version || 1) + " 版", REVIEW_CN[st] || st]
-      .filter(Boolean).join(" · ")));
+    const st = a.review || "";
+    txt.appendChild(el("div", "m", [
+      a.room_title || a.room_id,
+      "第 " + (a.current_version || 1) + " 版",
+      a.at ? hhmm(a.at) : "",
+      st && st !== "none" ? (REVIEW_CN[st] || st) : "",
+    ].filter(Boolean).join(" · ")));
     row.appendChild(txt);
     const tail = el("div", "tail");
     tail.appendChild(el("span", "chev"));
     row.appendChild(tail);
-    row.onclick = () => showArtifact(room.id, a.artifact_id);
+    row.onclick = () => showArtifact(a.room_id, a.artifact_id);
     group.appendChild(row);
   }
-  box.appendChild(group);
+  if (state.artHasMore) {
+    const more = el("div", "row more-row", "加载更多（还有 " + Math.max(state.artTotal - rows.length, 0) + " 份）");
+    more.onclick = () => {
+      state.artLimit += 30;
+      loadArtifacts().catch((e) => toast(String(e.message || e)));
+    };
+    const wrap = el("div", "group");
+    wrap.appendChild(more);
+    box.appendChild(wrap);
+  }
 }
 async function showArtifact(roomId, artifactId) {
   try {

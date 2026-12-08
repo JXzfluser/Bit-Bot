@@ -543,6 +543,39 @@ async function main() {
         read.json && read.json.result && read.json.result.ok === true && read.json.result.text === "hello-artifact",
         read.json && read.json.result,
       );
+      /* 手机产物页：一次拿所有群、按时间倒序、带分页（以前是逐群 N 次往返，
+         顺序按群走，最新那份常被压在下面）。这里钉住顺序、limit 与 has_more。 */
+      const artDir = path.join(dataRoot, "artifacts", "room-gate-send");
+      fs.mkdirSync(artDir, { recursive: true });
+      const mkArt = (id, at, title) =>
+        fs.writeFileSync(
+          path.join(artDir, id + ".json"),
+          JSON.stringify({
+            version: 1,
+            artifact_id: id,
+            type: "text/markdown",
+            title,
+            room_id: "room-gate-send",
+            versions: [{ version: 1, at, by: "room", text: "# " + title, content_hash: "x" }],
+            review: { state: "pending" },
+            created_at: at,
+            updated_at: at,
+          }),
+          "utf8",
+        );
+      mkArt("art-older", "2026-12-02T01:00:00.000Z", "旧的一份");
+      mkArt("art-newer", "2026-12-03T01:00:00.000Z", "新的一份");
+      const allArt = await req("POST", "/rpc", { token: TOKEN, body: { method: "artifacts.listAll", args: [{ limit: 10 }] } });
+      const allRows = (allArt.json && allArt.json.result && allArt.json.result.artifacts) || [];
+      check("artifacts.listAll 不用先列群就能一次拿全", allRows.length >= 2 && allRows.every((r) => r.room_id && r.room_title), allRows.slice(0, 3));
+      check("按时间倒序（最新的在最上面）", allRows[0] && allRows[0].artifact_id === "art-newer", allRows.map((r) => r.artifact_id));
+      const oneArt = await req("POST", "/rpc", { token: TOKEN, body: { method: "artifacts.listAll", args: [{ limit: 1 }] } });
+      check(
+        "limit 与 has_more 说得清还有多少",
+        oneArt.json && oneArt.json.result && oneArt.json.result.artifacts.length === 1 && oneArt.json.result.has_more === true,
+        oneArt.json && oneArt.json.result && { total: oneArt.json.result.total, has_more: oneArt.json.result.has_more },
+      );
+
       const exp = await req("POST", "/rpc", {
         token: TOKEN,
         body: { method: "exportText", args: ["gate-export.txt", "hi", "text/plain"] },
