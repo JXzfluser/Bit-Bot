@@ -382,6 +382,7 @@ async function main() {
     check("手机产物页能把产物发到群（走 artifacts.share）", /"artifacts.share"/.test(mobileSrc) && /function pickRoom/.test(mobileSrc));
     check("群里的产物引用是可点的卡片（不是一串裸文本）", /r\.kind === "artifact" && r\.artifact_id/.test(mobileSrc) && /showArtifact\(r\.source_room_id/.test(mobileSrc));
     check("正文不再把标题印两遍（页头已有）", /function stripLeadingTitle/.test(mobileSrc) && /stripLeadingTitle\(clean/.test(mobileSrc));
+    check("分隔线与悬空 ** 不再原样印给用户", /function isRule/.test(mobileSrc) && /replace\(\/\\\*\\\*\/g, ""\)/.test(mobileSrc));
 
     /* 回归尺子：底部导航是 fixed 的，main 必须给它留高度，否则输入区点不到。 */
     check("手机页给底部导航留了高度（否则永远发不出去）", /main\{[^}]*padding-bottom:calc\(58px/.test(mobileSrc), null);

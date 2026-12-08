@@ -163,6 +163,7 @@
   .aref .areftop{font-size:11.5px;letter-spacing:.3px;color:#8fb8ff}
   .aref .areftitle{margin-top:5px;font-size:14.5px;line-height:1.5;color:var(--text);white-space:pre-wrap}
   .aref .arefhint{margin-top:6px;font-size:12px;color:var(--text-faint)}
+  .doc .body hr{border:none;border-top:1px solid var(--hairline);margin:16px 0}
   .doc .vwrap{margin:-6px 0 12px}
   .doc .vmore{background:none;border:none;padding:0;color:#8fb8ff;font-size:12.5px;font-family:inherit}
   .doc .vlist{margin-top:8px;display:flex;flex-direction:column;gap:4px}
@@ -493,6 +494,7 @@ function renderRich(text) {
       frag.appendChild(quote);
       continue;
     }
+    if (isRule(line)) { flushPara(); flushList(); frag.appendChild(el("hr")); continue; }
     const h = line.match(/^(#{1,6})\s+(.*)$/);
     if (h) { flushPara(); flushList(); frag.appendChild(el("h4", "", inlineText(h[2]))); continue; }
     const li = line.match(/^\s*[-*]\s+(.*)$/);
@@ -523,7 +525,18 @@ function inline(text) {
     last = m.index + tok.length;
   }
   if (last < text.length) frag.appendChild(document.createTextNode(text.slice(last)));
+  /* 没配对的 ** 是模型写坏的强调，不是要给用户看的内容 —— 印出来只会像乱码。 */
+  for (const node of [...frag.childNodes]) {
+    if (node.nodeType === 3 && node.textContent.includes("**")) {
+      node.textContent = node.textContent.replace(/\*\*/g, "");
+    }
+  }
   return frag;
+}
+
+/* 一条 --- 是分隔线，不是三个减号。 */
+function isRule(line) {
+  return /^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/.test(String(line || ""));
 }
 
 /* ── 会话 ─────────────────────────────────────────── */
