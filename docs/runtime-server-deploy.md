@@ -240,6 +240,23 @@ Symbol，外部调用方拿不到后门。撞上就回 `room_busy`，桌面显�
 `navigator.serviceWorker.controller` 为真，manifest 解析出 start=/m、display=standalone、
 图标 192/512；手机上「添加到主屏幕」即可全屏打开 `/m`。
 
+## 3.13 事件流改一次性票（`events.ticket`）
+
+`EventSource` 不能带请求头，所以以前 `/events?token=<长期令牌>` —— 长期凭证进了 URL，
+会落在浏览器历史、反代访问日志、Referer 里。现在：
+
+- 开流之前先 `POST /rpc {method:"events.ticket"}`（带 Bearer），换一张
+  `bbt_` 开头的票：默认 60 秒有效（`BITBOT_SSE_TICKET_TTL_MS`，夹在 1s–300s），
+  **用一次就作废**；
+- `/events?ticket=…` 只认这张票；`?token=` 默认**直接 401**，排障时可临时设
+  `BITBOT_EVENTS_ALLOW_TOKEN=1` 放行（`deploy/runtime.env.example` 里有注释）；
+- 断线后不能拿旧票重连：三个壳（手机 `/m`、网页 `/`、桌面 preload）都在
+  `onerror` 里关流 → 重新换票 → 再开；换不到票就退避两秒重试，不认输。
+
+真跑验证：票第一次能拿到 `ready`，同一张票第二次 401，过期票 401，瞎编 401，
+`?token=` 401；页面里杀掉运行时 → 状态「连不上」；重新拉起 → 自动换票回到「在线」，
+`/healthz` 的 `sse_clients` 回到 1，全程零 pageerror。
+
 ## 4. 反向代理
 
 服务端只认 Bearer token，前面用 Caddy：

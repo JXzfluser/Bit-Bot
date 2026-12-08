@@ -460,6 +460,20 @@ const { createDeviceStore } = require("./runtime_devices");
     },
   });
 
+  /* 开 SSE 之前先换一张一次性票：把长期凭证留在请求头里，URL 上只出现过期即废的票。 */
+  methods.set("events.ticket", {
+    write: false,
+    run: async (payload) => {
+      const p = payload || {};
+      try {
+        const issued = issueSseTicket({ role: "device" }, p.ttl_ms);
+        return Object.assign({ ok: true }, issued);
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err) };
+      }
+    },
+  });
+
   methods.set("turn.approval", {
     write: true,
     run: async (payload) => {
@@ -2796,6 +2810,43 @@ function authOf(req) {
   return { ok: false, role: "", device: null };
 }
 
+/* ---- 一次性 SSE 票据 -------------------------------------------------
+ * EventSource 不能带请求头，凭证只能进 URL；URL 会进历史、进反代日志、进 Referer。
+ * 票据把「长期凭证进 URL」换成「一次性、几十秒的票进 URL」：用一次就作废，
+ * 被截下来也已经没用。
+ * -------------------------------------------------------------------- */
+const SSE_TICKET_DEFAULT_MS = Number(process.env.BITBOT_SSE_TICKET_TTL_MS || 60000);
+const SSE_TICKET_MIN_MS = 1000;
+const SSE_TICKET_MAX_MS = 300000;
+const sseTickets = new Map();
+
+function issueSseTicket(who, ttlMs) {
+  const asked = Number(ttlMs);
+  const ms = Number.isFinite(asked) && asked > 0
+    ? Math.min(SSE_TICKET_MAX_MS, Math.max(SSE_TICKET_MIN_MS, Math.round(asked)))
+    : SSE_TICKET_DEFAULT_MS;
+  const ticket = "bbt_" + crypto.randomBytes(18).toString("hex");
+  sseTickets.set(ticket, {
+    role: (who && who.role) || "device",
+    device: (who && who.device) || null,
+    expiresAt: Date.now() + ms,
+  });
+  const timer = setTimeout(() => sseTickets.delete(ticket), ms);
+  if (timer && typeof timer.unref === "function") timer.unref();
+  return { ticket, expires_in_ms: ms, expires_at: new Date(Date.now() + ms).toISOString() };
+}
+
+/* 只认一次：取出来就删，过期的当没有。 */
+function consumeSseTicket(raw) {
+  const t = String(raw || "").trim();
+  if (!t) return null;
+  const hit = sseTickets.get(t);
+  if (!hit) return null;
+  sseTickets.delete(t);
+  if (hit.expiresAt < Date.now()) return null;
+  return hit;
+}
+
 function authorized(req) {
   return authOf(req).ok;
 }
@@ -3139,12 +3190,19 @@ function createRuntimeServer(opts = {}) {
     }
 
     if (p === "/events" && req.method === "GET") {
-      /* EventSource 不能带 header，所以这一条允许 ?token=（以及即将替换它的
-         ?ticket=）；代价是凭证会进 URL —— 因此本服务不记访问日志，也只绑回环。 */
-      const qToken = String(url.searchParams.get("token") || url.searchParams.get("access_token") || "");
+      /* EventSource 不能带 header → 凭证只能进 URL。现在优先用一次性票据
+         （?ticket=，用一次作废）；?token= 是旧路径，默认不再接受，只有显式
+         设了 BITBOT_EVENTS_ALLOW_TOKEN=1 才放行（排障时临时开）。 */
       const ip = clientIp(req);
+      const ticket = String(url.searchParams.get("ticket") || "");
+      const qToken = String(url.searchParams.get("token") || url.searchParams.get("access_token") || "");
+      const allowQueryToken = String(process.env.BITBOT_EVENTS_ALLOW_TOKEN || "") === "1";
       let authed = authOf(req).ok;
-      if (!authed && qToken) {
+      if (!authed && ticket) {
+        const used = consumeSseTicket(ticket);
+        authed = Boolean(used);
+      }
+      if (!authed && allowQueryToken && qToken) {
         authed = Boolean(TOKEN && timingSafeEqual(qToken, TOKEN)) ||
           Boolean((() => { try { return deviceStore.findByToken(qToken); } catch (_) { return null; } })());
       }

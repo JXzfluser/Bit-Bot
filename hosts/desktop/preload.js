@@ -5,7 +5,7 @@ const { contextBridge, ipcRenderer, webUtils } = require("electron");
    没配就 enabled=false，界面继续走 IPC —— 不偷偷连默认地址。
    注意：窗口是 sandbox:true，preload 里**不能** require 仓内模块（只有 electron
    和几个内建 polyfill 可用）。所以这里就地写一份最小客户端，算法与
-   hosts/shared/runtime_client.js 对齐：POST /rpc 带 Bearer，事件走 GET /events?token=。
+   hosts/shared/runtime_client.js 对齐：POST /rpc 带 Bearer；事件先换一次性票，再 GET /events?ticket=。
    共享层那份留给 Node 侧（main / 脚本 / 服务端），两边不互相 require。 */
 /* 配置从主进程同步拿（sandbox 下 process.env 不可靠，主进程才是环境变量的真出处）；
    主进程还没回话时退回 env，两边都没有就是 disabled。 */
@@ -57,16 +57,51 @@ const runtimeClient = {
   },
   subscribe(handler, opts) {
     if (!this.enabled) throw new Error("runtime_not_configured");
-    const es = new EventSource(RUNTIME_URL + "/events?token=" + encodeURIComponent(RUNTIME_TOKEN));
+    let es = null;
+    let closed = false;
+    let retry = null;
     const onMsg = (ev) => {
       let payload = null;
       try { payload = JSON.parse(ev.data); } catch { payload = { raw: ev.data }; }
       try { handler(payload); } catch {}
     };
     const names = (opts && opts.events) || null;
-    if (names && names.length) names.forEach((n) => es.addEventListener(n, onMsg));
-    else es.onmessage = onMsg;
-    return () => es.close();
+    /* 一次性票：长期 token 只放在 POST 的请求头里，不落 URL。 */
+    const open = async () => {
+      if (closed) return;
+      let ticket = "";
+      try {
+        const r = await fetch(RUNTIME_URL + "/rpc", {
+          method: "POST",
+          headers: { "content-type": "application/json", authorization: "Bearer " + RUNTIME_TOKEN },
+          body: JSON.stringify({ method: "events.ticket", args: [{}] }),
+        });
+        const d = await r.json().catch(() => null);
+        ticket = (d && d.result && d.result.ticket) || "";
+      } catch {
+        ticket = "";
+      }
+      if (closed || !ticket) {
+        if (!closed) retry = setTimeout(open, 2000);
+        return;
+      }
+      es = new EventSource(RUNTIME_URL + "/events?ticket=" + encodeURIComponent(ticket));
+      if (names && names.length) names.forEach((n) => es.addEventListener(n, onMsg));
+      else es.onmessage = onMsg;
+      es.onerror = () => {
+        if (closed) return;
+        try { es.close(); } catch {}
+        es = null;
+        clearTimeout(retry);
+        retry = setTimeout(open, 1500);
+      };
+    };
+    open();
+    return () => {
+      closed = true;
+      clearTimeout(retry);
+      if (es) es.close();
+    };
   },
 };
 /* 阶段 3 的**唯一**岔路口：渲染层还照旧写 `bitbot.x.y()`，但到这里先看有没有

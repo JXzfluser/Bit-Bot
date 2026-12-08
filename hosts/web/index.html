@@ -204,9 +204,13 @@ async function send() {
   }
 }
 
-function subscribe() {
+async function subscribe() {
   if (state.es) { state.es.close(); state.es = null; }
-  const es = new EventSource("/events?token=" + encodeURIComponent(state.token));
+  /* URL 上只放一次性票（用一次作废），长期 token 只走请求头。 */
+  let ticket = "";
+  try { const t = await call("events.ticket", {}); ticket = (t && t.ticket) || ""; } catch (_) { ticket = ""; }
+  if (!ticket) { setStatus(false, "换不到事件票"); return; }
+  const es = new EventSource("/events?ticket=" + encodeURIComponent(ticket));
   state.es = es;
   es.addEventListener("ready", () => {
     const reconnected = Boolean(state.down);
@@ -227,7 +231,14 @@ function subscribe() {
   });
   es.addEventListener("room-updated", () => { if (state.sessionId) openSession(state.sessionId).catch(() => {}); });
   es.addEventListener("sessions-changed", () => { loadSessions().catch(() => {}); });
-  es.onerror = () => { state.down = true; setStatus(false, "事件流断了（会自动重连）"); };
+  es.onerror = () => {
+    state.down = true;
+    setStatus(false, "事件流断了，正在换票重连");
+    try { es.close(); } catch (_) {}
+    if (state.es === es) state.es = null;
+    clearTimeout(state.retryTimer);
+    state.retryTimer = setTimeout(() => { if (state.token && !state.es) subscribe(); }, 1500);
+  };
 }
 
 async function connect() {

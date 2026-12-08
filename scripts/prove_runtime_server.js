@@ -78,13 +78,18 @@ function req(method, urlPath, { token, body } = {}) {
 
 /* 开一条 SSE：等 ready 帧（或超时）后把控制权交回来，body 继续累积，
    最后用 close() 收。用来验「帧有没有 id」「断线能不能补」。 */
-function openSse({ token, lastId, waitMs = 2500 } = {}) {
+async function issueTicket(ttlMs) {
+  const args = ttlMs ? [{ ttl_ms: ttlMs }] : [{}];
+  const r = await req("POST", "/rpc", { token: TOKEN, body: { method: "events.ticket", args } });
+  return (r.json && r.json.result && r.json.result.ticket) || "";
+}
+
+function openSse({ ticket, lastId, waitMs = 2500 } = {}) {
   return new Promise((resolve) => {
     const headers = {};
-    if (token) headers.authorization = `Bearer ${token}`;
     if (lastId != null) headers["last-event-id"] = String(lastId);
     const r = http.request(
-      { host: "127.0.0.1", port: PORT, path: `/events?token=${encodeURIComponent(token || "")}`, method: "GET", headers },
+      { host: "127.0.0.1", port: PORT, path: `/events?ticket=${encodeURIComponent(ticket || "")}`, method: "GET", headers },
       (res) => {
         let body = "";
         let ready = null;
@@ -391,6 +396,15 @@ async function main() {
     check("服务端不再把第二个回合拒掉（turn_in_progress 只剩注释）", !/error: "turn_in_progress"/.test(serverSrc), null);
     check("手机页听得懂排队与进场事件", /addEventListener\("turn-queued"/.test(mobileSrc) && /addEventListener\("turn-started"/.test(mobileSrc));
     check("排队逻辑单独成模块（顺序/取消不掺 LLM）", fs.existsSync(path.join(REPO, "hosts/shared/turn_queue.js")));
+
+    /* 凭证不许常驻 URL：三个客户端都必须换票，而不是把 token 拼进 /events。 */
+    {
+      const indexSrc = fs.readFileSync(path.join(REPO, "hosts/web/index.html"), "utf8");
+      const preloadSrc = fs.readFileSync(path.join(REPO, "hosts/desktop/preload.js"), "utf8");
+      check("手机/网页/桌面壳都换成一次性票（URL 上不再有 token）",
+        !/\/events\?token=/.test(mobileSrc) && !/\/events\?token=/.test(indexSrc) && !/\/events\?token=/.test(preloadSrc));
+      check("三个壳都会调 events.ticket", /events\.ticket/.test(mobileSrc) && /events\.ticket/.test(indexSrc) && /events\.ticket/.test(preloadSrc));
+    }
     void allMethods;
 
     /* PWA：手机上"添加到主屏幕"要的四样，一样都不能 404，类型也得对。 */
@@ -1163,9 +1177,10 @@ async function main() {
     console.log("[4b] SSE 事件流");
     const sseAnon = await req("GET", "/events");
     check("events 要鉴权", sseAnon.status === 401, sseAnon);
+    const readyTicket = await issueTicket();
     const sseReady = await new Promise((resolve) => {
       const r = http.request(
-        { host: "127.0.0.1", port: PORT, path: `/events?token=${encodeURIComponent(TOKEN)}`, method: "GET" },
+        { host: "127.0.0.1", port: PORT, path: `/events?ticket=${encodeURIComponent(readyTicket)}`, method: "GET" },
         (res) => {
           let buf = "";
           let done = false;
@@ -1190,11 +1205,34 @@ async function main() {
       body: sseReady.body.slice(0, 120),
     });
 
+    /* ---- 一次性票：URL 上的凭证必须过期即废 ----------------------------- */
+    console.log("[4b-1] 一次性 SSE 票据");
+    {
+      const noAuthTicket = await req("POST", "/rpc", { token: "", body: { method: "events.ticket", args: [{}] } });
+      check("换票本身要鉴权", noAuthTicket.status === 401, noAuthTicket.status);
+      const tokenInQuery = await req("GET", `/events?token=${encodeURIComponent(TOKEN)}`);
+      check("?token= 默认不再被接受（凭证不许常驻 URL）", tokenInQuery.status === 401, tokenInQuery.status);
+      const once = await issueTicket();
+      check("票形如 bbt_ 且够长", /^bbt_[0-9a-f]{32,}$/.test(once), once && once.slice(0, 12));
+      const first = await openSse({ ticket: once });
+      check("票第一次能用（拿到 ready）", first.status === 200 && Boolean(first.ready), { status: first.status, ready: first.ready });
+      first.close();
+      await new Promise((s) => setTimeout(s, 150));
+      const second = await openSse({ ticket: once, waitMs: 800 });
+      check("同一张票第二次 401（用一次就作废）", second.status === 401, second.status);
+      const shortLived = await issueTicket(1000);
+      await new Promise((s) => setTimeout(s, 1300));
+      const expired = await openSse({ ticket: shortLived, waitMs: 800 });
+      check("过期票 401（不必等谁去清理）", expired.status === 401, expired.status);
+      const bogus = await openSse({ ticket: "bbt_deadbeef", waitMs: 800 });
+      check("瞎编的票 401", bogus.status === 401, bogus.status);
+    }
+
     /* ---- 事件可追溯 / 断线可补偿 ---------------------------------------
        「明明发生了，界面没动」的根因通常不是 SSE 断了，而是断了之后没人补。
        这里钉两条：帧必须带单调 id；重连带 Last-Event-ID 时必须把漏掉的帧补上。 */
     console.log("[4b-2] 事件 id 与断线补偿");
-    const s1 = await openSse({ token: TOKEN });
+    const s1 = await openSse({ ticket: await issueTicket() });
     const seq0 = s1 && s1.ready && s1.ready.seq;
     check("ready 帧报事件序号", Number.isFinite(seq0), s1 && s1.ready);
     const mk1 = await req("POST", "/rpc", { token: TOKEN, body: { method: "sessions.create", args: ["门禁-补偿-1"] } });
@@ -1207,7 +1245,7 @@ async function main() {
 
     const mk2 = await req("POST", "/rpc", { token: TOKEN, body: { method: "sessions.create", args: ["门禁-补偿-2"] } });
     check("断线期间再触发一次广播", mk2.status === 200 && mk2.json && mk2.json.ok === true, mk2.json);
-    const s2 = await openSse({ token: TOKEN, lastId: seq0 + 1 });
+    const s2 = await openSse({ ticket: await issueTicket(), lastId: seq0 + 1 });
     await new Promise((s) => setTimeout(s, 400));
     check(
       "重连带 Last-Event-ID → 补上断线期间漏掉的帧",
@@ -1216,7 +1254,7 @@ async function main() {
     );
     s2.close();
     await new Promise((s) => setTimeout(s, 200));
-    const s3 = await openSse({ token: TOKEN, lastId: seq0 + 2 });
+    const s3 = await openSse({ ticket: await issueTicket(), lastId: seq0 + 2 });
     await new Promise((s) => setTimeout(s, 400));
     const replayed = (s3.body.match(/^id: \d+$/gm) || []).filter((l) => Number(l.slice(4)) > seq0 + 2);
     check("已经追平 → 不重放旧帧", replayed.length === 0, { replayed });
@@ -1226,8 +1264,8 @@ async function main() {
     /* 连接数上限：泄漏的页面不能把 fd 吃完，服务假装还活着。 */
     console.log("[4b-3] 事件流上限");
     const holders = [];
-    for (let i = 0; i < 3; i += 1) holders.push(await openSse({ token: TOKEN }));
-    const overflow = await openSse({ token: TOKEN, waitMs: 1200 });
+    for (let i = 0; i < 3; i += 1) holders.push(await openSse({ ticket: await issueTicket() }));
+    const overflow = await openSse({ ticket: await issueTicket(), waitMs: 1200 });
     check("超过上限 → 503 too_many_streams", overflow.status === 503 && /too_many_streams/.test(overflow.body), {
       status: overflow.status,
       body: overflow.body.slice(0, 120),

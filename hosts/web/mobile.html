@@ -1269,9 +1269,26 @@ function resync() {
   else if (state.mode === "session" && state.sessionId) openSession(state.sessionId, $("title").textContent).catch(() => {});
   else switchTab(state.tab, true);
 }
-function subscribe() {
-  if (state.es) state.es.close();
-  const es = new EventSource("/events?token=" + encodeURIComponent(state.token));
+async function subscribe() {
+  if (state.es) { state.es.close(); state.es = null; }
+  /* URL 上只放一次性票：票用过就作废，被日志/历史记下来也没用。 */
+  let ticket = "";
+  try {
+    const t = await call("events.ticket", {});
+    ticket = (t && t.ticket) || "";
+  } catch (_) {
+    ticket = "";
+  }
+  if (!ticket) {
+    /* 换不到票说明运行时还没起来：别就此认输，过两秒再换一次。 */
+    setStatus(false, "连不上");
+    clearTimeout(state.retryTimer);
+    state.retryTimer = setTimeout(() => {
+      if (state.token && !state.es) subscribe();
+    }, 2000);
+    return;
+  }
+  const es = new EventSource("/events?ticket=" + encodeURIComponent(ticket));
   state.es = es;
   es.addEventListener("ready", () => {
     const reconnected = Boolean(state.down);
@@ -1325,7 +1342,17 @@ function subscribe() {
     if (state.tab === "rooms") loadRooms().catch(() => {});
     if (state.tab === "artifacts") loadArtifacts().catch(() => {});
   });
-  es.onerror = () => { state.down = true; setStatus(false, "重连中"); };
+  /* EventSource 自己重连会拿着已经作废的票 401，所以这里关掉、换票重开。 */
+  es.onerror = () => {
+    state.down = true;
+    setStatus(false, "重连中");
+    try { es.close(); } catch (_) {}
+    if (state.es === es) state.es = null;
+    clearTimeout(state.retryTimer);
+    state.retryTimer = setTimeout(() => {
+      if (state.token && !state.es) subscribe();
+    }, 1500);
+  };
 }
 async function connect() {
   state.token = $("token").value.trim();
