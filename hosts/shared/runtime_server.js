@@ -308,7 +308,10 @@ const { createDeviceStore } = require("./runtime_devices");
    * 与桌面 `ipcMain.handle("bitbot:turn")` 同一颗内核、同一份 sessions。
    * 差别只在运输层：桌面把进度广播给窗口，这里广播给 SSE 订阅者。
    * ------------------------------------------------------------------ */
-  const turnState = { active: null, pendingApproval: null };
+  const { createTurnQueue } = require("./turn_queue");
+  /* 一个回合在跑、后来的按顺序等 —— 不再把第二个人的话丢回 turn_in_progress。 */
+  const turnQueue = createTurnQueue({ broadcast: (name, payload) => hub.broadcast(name, payload) });
+  const turnState = { pendingApproval: null, queue: turnQueue.state };
 
   function awaitApproval(req, turnId) {
     return new Promise((resolve) => {
@@ -344,9 +347,6 @@ const { createDeviceStore } = require("./runtime_devices");
         textOrOpts && typeof textOrOpts === "object" ? textOrOpts.text : textOrOpts || "",
       ).trim();
       if (!body) return { ok: false, error: "empty_text" };
-      if (turnState.active) {
-        return { ok: false, error: "turn_in_progress", turn_id: turnState.active.id };
-      }
       const runner = getRunner();
       if (!runner) return { ok: false, error: "runtime_unavailable" };
 
@@ -370,12 +370,15 @@ const { createDeviceStore } = require("./runtime_devices");
           resolve();
         };
       });
-      turnState.active = { id: turnId, sessionId, cancelState, release: releaseCancel, startedAt: Date.now() };
+      const admitted = await turnQueue.begin({ id: turnId, sessionId, cancelState, release: releaseCancel });
+      if (admitted && admitted.cancelled) return { ok: false, error: "turn_cancelled", turn_id: turnId };
+      const queuedMs = Number((admitted && admitted.queued_ms) || 0);
       hub.broadcast("llm-stream", {
         phase: "start",
         session_id: sessionId,
         turn_id: turnId,
         user: body.slice(0, 200),
+        queued_ms: queuedMs,
       });
       try {
         const { resolveMachineId } = require("./machine_identity");
@@ -428,23 +431,29 @@ const { createDeviceStore } = require("./runtime_devices");
           // 落库失败不能让用户以为「回答没发生过」，回执里说清楚。
           result.store_error = String((err && err.message) || err);
         }
-        return Object.assign({ turn_id: turnId }, result);
+        return Object.assign({ turn_id: turnId, queued_ms: queuedMs }, result);
       } catch (err) {
         const msg = String((err && err.message) || err);
         hub.broadcast("turn-done", { turn_id: turnId, ok: false, error: msg });
         return { ok: false, turn_id: turnId, error: msg };
       } finally {
-        if (turnState.active && turnState.active.id === turnId) turnState.active = null;
+        turnQueue.end(turnId);
       }
     },
   });
 
   methods.set("turn.cancel", {
     write: true,
-    run: async () => {
-      const a = turnState.active;
+    run: async (payload) => {
+      const p = payload || {};
+      const wanted = String(p.turn_id || "").trim();
+      /* 排在后面的也要能取消：否则用户只能干等一个自己已经不要的回合。 */
+      if (wanted && turnQueue.cancelQueued(wanted)) {
+        return { ok: true, had_active_turn: false, cancelled_queued: true, turn_id: wanted };
+      }
+      const a = turnQueue.state.active;
       // 没在跑就说没在跑 —— 桌面那条 KP-02 的同一口径，不假成功。
-      if (!a) return { ok: true, had_active_turn: false };
+      if (!a || (wanted && a.id !== wanted)) return { ok: true, had_active_turn: false };
       a.release();
       hub.broadcast("turn-cancel", { turn_id: a.id });
       return { ok: true, had_active_turn: true, turn_id: a.id };
@@ -467,17 +476,16 @@ const { createDeviceStore } = require("./runtime_devices");
 
   methods.set("turn.status", {
     write: false,
-    run: async () => ({
-      ok: true,
-      active: turnState.active
-        ? {
-            turn_id: turnState.active.id,
-            session_id: turnState.active.sessionId,
-            started_at: turnState.active.startedAt,
-          }
-        : null,
-      pending_approval: turnState.pendingApproval ? turnState.pendingApproval.id : null,
-    }),
+    run: async () => {
+      const q = turnQueue.status();
+      return {
+        ok: true,
+        active: q.running,
+        queue: q.queue,
+        queue_length: q.queue_length,
+        pending_approval: turnState.pendingApproval ? turnState.pendingApproval.id : null,
+      };
+    },
   });
 
   /* ---- 会话与设置（写侧第一批） ---------------------------------------
@@ -2002,9 +2010,6 @@ const { createDeviceStore } = require("./runtime_devices");
       const sessionId = String(p.sessionId || sessions.activeId() || "").trim();
       const entryId = String(p.entryId || "").trim();
       if (!sessionId || !entryId) return { ok: false, error: "invalid_request" };
-      if (turnState.active) {
-        return { ok: false, error: "turn_in_progress", turn_id: turnState.active.id };
-      }
       const runner = getRunner();
       if (!runner || typeof runner.runTurn !== "function") {
         return { ok: false, error: "runtime_unavailable" };
@@ -2030,11 +2035,6 @@ const { createDeviceStore } = require("./runtime_devices");
       }
       if (!prompt) return { ok: false, error: "no_prompt" };
 
-      /* 先删后跑：把旧回答从历史里摘掉再生成新的，避免出现"两条回答"。
-         删除要过写锁，回合本身不持锁（长活）。 */
-      const rm = withDataLock(dataRoot, () => sessions.removeMessage(sessionId, entryId));
-      if (!rm || rm.ok === false) return { ok: false, error: (rm && rm.error) || "remove_failed" };
-
       const turnId = "rt-regen-" + Date.now().toString(36);
       const cancelState = { requested: false };
       let releaseCancel = () => {};
@@ -2045,8 +2045,23 @@ const { createDeviceStore } = require("./runtime_devices");
           resolve();
         };
       });
-      turnState.active = { id: turnId, sessionId, cancelState, release: releaseCancel, startedAt: Date.now() };
-      hub.broadcast("llm-stream", { phase: "start", session_id: sessionId, turn_id: turnId, user: prompt.slice(0, 200) });
+      /* 先排队、真轮到自己了再删旧回答：被排在后面时不该提前动历史。 */
+      const admitted = await turnQueue.begin({ id: turnId, sessionId, cancelState, release: releaseCancel });
+      if (admitted && admitted.cancelled) return { ok: false, error: "turn_cancelled", turn_id: turnId };
+      /* 先删后跑：把旧回答从历史里摘掉再生成新的，避免出现"两条回答"。
+         删除要过写锁，回合本身不持锁（长活）。 */
+      const rm = withDataLock(dataRoot, () => sessions.removeMessage(sessionId, entryId));
+      if (!rm || rm.ok === false) {
+        turnQueue.end(turnId);
+        return { ok: false, error: (rm && rm.error) || "remove_failed" };
+      }
+      hub.broadcast("llm-stream", {
+        phase: "start",
+        session_id: sessionId,
+        turn_id: turnId,
+        user: prompt.slice(0, 200),
+        queued_ms: Number((admitted && admitted.queued_ms) || 0),
+      });
       try {
         const { resolveMachineId } = require("./machine_identity");
         const result = await runner.runTurn(prompt, {
@@ -2090,7 +2105,7 @@ const { createDeviceStore } = require("./runtime_devices");
         hub.broadcast("turn-done", { turn_id: turnId, ok: false, error: msg });
         return { ok: false, turn_id: turnId, error: msg };
       } finally {
-        if (turnState.active && turnState.active.id === turnId) turnState.active = null;
+        turnQueue.end(turnId);
       }
     },
   });

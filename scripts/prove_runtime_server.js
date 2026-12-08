@@ -386,6 +386,11 @@ async function main() {
 
     /* 回归尺子：底部导航是 fixed 的，main 必须给它留高度，否则输入区点不到。 */
     check("手机页给底部导航留了高度（否则永远发不出去）", /main\{[^}]*padding-bottom:calc\(58px/.test(mobileSrc), null);
+
+    /* 回合排队：第二个人的话不再被丢回 turn_in_progress，壳也得说得出"排第几"。 */
+    check("服务端不再把第二个回合拒掉（turn_in_progress 只剩注释）", !/error: "turn_in_progress"/.test(serverSrc), null);
+    check("手机页听得懂排队与进场事件", /addEventListener\("turn-queued"/.test(mobileSrc) && /addEventListener\("turn-started"/.test(mobileSrc));
+    check("排队逻辑单独成模块（顺序/取消不掺 LLM）", fs.existsSync(path.join(REPO, "hosts/shared/turn_queue.js")));
     void allMethods;
 
     const shellRpc = await req("POST", "/rpc", { token: "", body: { method: "sessions.list", args: [] } });
@@ -1216,6 +1221,41 @@ async function main() {
     );
     const st = await req("POST", "/rpc", { token: TOKEN, body: { method: "turn.status", args: [] } });
     check("turn.status 空闲时 active=null", st.json && st.json.ok && st.json.result && st.json.result.active === null, st.json);
+    check(
+      "turn.status 会说清队列（几个人在等）",
+      Boolean(st.json && st.json.result && Array.isArray(st.json.result.queue) && typeof st.json.result.queue_length === "number"),
+      st.json && st.json.result,
+    );
+    /* 队列本身：第二个回合不再被丢回 turn_in_progress，而是排上、轮到再跑。
+       用假时钟 + 假广播直接钉顺序，不必真等一次模型调用。 */
+    {
+      const { createTurnQueue } = require(path.join(REPO, "hosts/shared/turn_queue.js"));
+      let clock = 1000;
+      const events = [];
+      const q = createTurnQueue({ now: () => clock, broadcast: (name, payload) => events.push({ name, payload }) });
+      const mk = (id) => ({ id, sessionId: "s1", cancelState: { requested: false }, release: () => {} });
+      const a = mk("t-a");
+      const b = mk("t-b");
+      const admittedA = await q.begin(a);
+      check("第一个回合直接进场（不用等）", admittedA.queued_ms === 0 && q.state.active.id === "t-a");
+      let bDone = null;
+      const bP = q.begin(b).then((r) => { bDone = r; });
+      await new Promise((r) => setTimeout(r, 10));
+      check("第二个回合不会当场被拒（turn_in_progress 已成历史）", bDone === null && q.state.queue.length === 1);
+      check("排队时说得出排第几", events.some((e) => e.name === "turn-queued" && e.payload.turn_id === "t-b" && e.payload.queue_position === 1), events);
+      clock += 2500;
+      q.end("t-a");
+      await bP;
+      check("前一个跑完，后一个自动进场并回报等了多久", Boolean(bDone && bDone.queued_ms === 2500 && q.state.active.id === "t-b"), bDone);
+      const c = mk("t-c");
+      const cP = q.begin(c);
+      await new Promise((r) => setTimeout(r, 5));
+      check("取消排队中的回合：真的取消掉，不占位置", q.cancelQueued("t-c") === true && q.state.queue.length === 0);
+      const cRes = await cP;
+      check("被取消的那个拿到明确回执（cancelled，而不是一直等）", Boolean(cRes && cRes.cancelled === true && c.cancelState.requested === true), cRes);
+      q.end("t-b");
+      check("最后一个跑完，队列空且没有活动回合", q.state.active === null && q.state.queue.length === 0);
+    }
     const cancelIdle = await req("POST", "/rpc", { token: TOKEN, body: { method: "turn.cancel", args: [] } });
     check(
       "没在跑时取消 → had_active_turn=false",

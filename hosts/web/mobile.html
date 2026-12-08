@@ -1206,6 +1206,17 @@ function subscribe() {
     let d = null; try { d = JSON.parse(ev.data); } catch { return; }
     if (d && d.phase === "start") setStatus(true, "生成中");
   });
+  /* 另一个壳正在跑一回合时，这条消息不是"失败"，是"排上了"——说清楚排第几。 */
+  es.addEventListener("turn-queued", (ev) => {
+    let d = null; try { d = JSON.parse(ev.data); } catch { return; }
+    if (!d || (state.mode === "session" && d.session_id !== state.sessionId)) return;
+    setStatus(true, d.queue_position > 1 ? "排队中 · 前面 " + (d.queue_position - 1) + " 个" : "排队中");
+  });
+  es.addEventListener("turn-started", (ev) => {
+    let d = null; try { d = JSON.parse(ev.data); } catch { return; }
+    if (!d || (state.mode === "session" && d.session_id !== state.sessionId)) return;
+    setStatus(true, d.queued_ms ? "轮到你了 · 等了 " + Math.round(d.queued_ms / 1000) + "s" : "生成中");
+  });
   es.addEventListener("sessions-changed", () => { if (state.tab === "sessions") loadSessions().catch(() => {}); });
   es.addEventListener("room-queued", (ev) => {
     let d = null; try { d = JSON.parse(ev.data); } catch { return; }

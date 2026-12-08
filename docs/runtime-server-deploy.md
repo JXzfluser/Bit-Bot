@@ -198,6 +198,24 @@ Symbol，外部调用方拿不到后门。撞上就回 `room_busy`，桌面显�
   看到；手机群视图把这条渲染成蓝色引用卡，点开直接进产物全文；
 - 默认目标就是产物所属群，也可以指定 `target_room_id`（手机上是「发到哪个群」的选择面板）。
 
+## 3.11 回合排队（`turn_queue`，不再是 turn_in_progress）
+
+以前运行时只跑一个回合，第二个（手机和桌面同时发、或者两台设备同时发）直接回
+`turn_in_progress` —— 用户看到"发不出去"，而他那句话根本没进过队列。现在改成明规则：
+
+- 谁先来谁跑，后来的**按顺序等**；轮到它再开始，回执里带 `queued_ms`（等了多久）；
+- 等的时候广播 `turn-queued {turn_id, session_id, queue_position, active_turn_id}`，
+  手机顶部状态条显示「排队中 · 前面 1 个」；进场时广播 `turn-started`；
+- `turn.status` 同时给出 `active`、`queue`（含 position）与 `queue_length`；
+- `turn.cancel {turn_id}` 两种都能取消：排队中的直接摘掉并回 `turn_cancelled`，不会
+  让人干等一个已经不要的回合；正在跑的还是走原来那条 cancel 通路；
+- 排队逻辑单独在 `hosts/shared/turn_queue.js`，不需要 LLM/HTTP 就能单测（门禁里用假
+  时钟钉顺序、取消与回执）。
+
+真跑验证（临时实例 + 真模型）：第一个回合约 1.1s 完成；第二个在 `turn.status` 里排第 1，
+等了 368ms 后跑起来并正常回答；第三个排队后被 `turn.cancel` 取消，立刻拿到
+`turn_cancelled`，队列归零。
+
 ## 4. 反向代理
 
 服务端只认 Bearer token，前面用 Caddy：
