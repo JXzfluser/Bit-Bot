@@ -51,11 +51,29 @@ async function certInfo(hostname, port) {
   });
 }
 
+/* 一次性票：长期 token 只进请求头，URL 上只出现用过即废的票。 */
+async function issueTicket(base, token) {
+  try {
+    const res = await fetch(base + "/rpc", {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: "Bearer " + token },
+      body: JSON.stringify({ method: "events.ticket", args: [{}] }),
+    });
+    const data = await res.json().catch(() => null);
+    const ticket = data && data.result && data.result.ticket;
+    return typeof ticket === "string" ? ticket : "";
+  } catch (_) {
+    return "";
+  }
+}
+
 async function firstSseFrame(base, token) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 6000);
   try {
-    const res = await fetch(base + "/events?token=" + encodeURIComponent(token), {
+    const ticket = await issueTicket(base, token);
+    if (!ticket) return { ok: false, error: "events.ticket 换不到票（令牌或方法不对）" };
+    const res = await fetch(base + "/events?ticket=" + encodeURIComponent(ticket), {
       headers: { accept: "text/event-stream" },
       signal: ctrl.signal,
     });

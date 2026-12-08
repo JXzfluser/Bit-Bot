@@ -196,9 +196,24 @@ async function main() {
     }
 
     /* 反代最容易踩的坑：SSE 被缓冲。这里只检查响应头有没有叫人别缓冲。 */
-    const sse = await probeSse(URL_ARG + "/events" + (TOKEN ? "?token=" + encodeURIComponent(TOKEN) : ""));
+    /* 事件流要一次性票：长期 token 不进 URL。 */
+    let ssePath = URL_ARG + "/events";
+    if (TOKEN) {
+      let ticket = "";
+      try {
+        const r = await fetch(URL_ARG + "/rpc", {
+          method: "POST",
+          headers: { "content-type": "application/json", authorization: "Bearer " + TOKEN },
+          body: JSON.stringify({ method: "events.ticket", args: [{}] }),
+        });
+        const d = await r.json().catch(() => null);
+        ticket = (d && d.result && d.result.ticket) || "";
+      } catch (_) { ticket = ""; }
+      ssePath += ticket ? "?ticket=" + encodeURIComponent(ticket) : "";
+    }
+    const sse = await probeSse(ssePath);
     const ctype = String((sse.headers && sse.headers["content-type"]) || "");
-    if (sse.status === 401) warn("事件流", "401（没给 token 或 token 不对）");
+    if (sse.status === 401) warn("事件流", "401（换不到票，或令牌不对）");
     else if (sse.status === 503) warn("事件流", "503 too_many_streams（客户端连接泄漏了）");
     else if (/text\/event-stream/.test(ctype)) {
       const first = String(sse.first || "");
