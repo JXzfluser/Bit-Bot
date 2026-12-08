@@ -37,4 +37,32 @@ function storeRowsFromResult(userText, result) {
   return { rows, withheld };
 }
 
-module.exports = { PRODUCT_DEBUG_RE, storeRowsFromResult };
+module.exports = { PRODUCT_DEBUG_RE, storeRowsFromResult, classifyRoomFailure };
+
+/* 群里的「交付失败」是一等事件，不是一句正文。
+   它原来是这样的系统消息：
+     产物没能落盘：第 2 棒（公众号情报）未通过验收：成员自述这一件没交出来（…）
+     —— 按契约这不构成交付 ⇒ 接力已停下，产物不落盘（不留半个状态）
+   直接铺在气泡里既读不懂，也把「这一轮到底交没交」埋在中间。
+   这里只做**判定与拆分**（纯函数，不读盘）：UI 该折叠折叠、该标红标红。 */
+const ROOM_FAIL_RE = /没能落盘|未通过验收|接力已停下/;
+
+function classifyRoomFailure(text) {
+  const s = String(text || "").trim();
+  if (!s || !ROOM_FAIL_RE.test(s)) return { failed: false, stage: "", reason: "" };
+  let stage = "";
+  let reason = "";
+  const withStage = /^产物没能落盘[：:]\s*(.+?)未通过验收[：:]\s*([\s\S]*)$/.exec(s);
+  if (withStage) {
+    stage = withStage[1].trim();
+    reason = withStage[2].trim();
+  } else {
+    const plain = /^产物没能落盘[：:]\s*([\s\S]*)$/.exec(s);
+    reason = plain ? plain[1].trim() : s;
+  }
+  /* 尾巴那段「⇒ 接力已停下…」是流程说明，摘要里不需要。 */
+  reason = reason.split("⇒")[0].trim().replace(/[；;，,、]\s*$/, "");
+  /* 「第 2 棒（公众号情报）」→「第 2 棒 · 公众号情报」，摘要行里更好读。 */
+  stage = stage.replace(/（(.+?)）/g, " · $1").replace(/\s+/g, " ").trim();
+  return { failed: true, stage: stage.slice(0, 60), reason: reason.slice(0, 200) };
+}

@@ -92,6 +92,11 @@ const off = window.bitbot.runtime.subscribe((msg) => { /* llm-stream / room-upda
   已经追平就不重放。这是「事件明明发生了、界面没动」的主要堵点。
 - **连接数有上限**（默认 32）。超了回 `503 too_many_streams`，而不是让它悄悄把 fd 吃完。
 
+群里"这一轮没交出来"是**一等事件**，不是正文：`rooms.list` 会给这类系统消息带上
+`fail:{failed,stage,reason}`（判定在 `hosts/shared/transcript_rules.js`，一份口径），
+壳负责折叠成一行"交付失败 · 第 N 棒 · 环节"并可展开原文。新增失败形态时改那一个函数，
+不要在各端各写一套正则。
+
 客户端侧：重连成功（收到 `ready`）时应当主动拉一次当前视图 —— 补发能补帧，补不了
 浏览器把页面挂起时丢掉的东西。`hosts/web/{index,mobile}.html` 都是这么做的。
 

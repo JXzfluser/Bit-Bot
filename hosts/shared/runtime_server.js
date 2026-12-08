@@ -38,6 +38,13 @@ const TOKEN = String(process.env.BITBOT_RUNTIME_TOKEN || "").trim();
 const ALLOW_ANON = String(process.env.BITBOT_RUNTIME_ALLOW_ANON || "") === "1";
 const MAX_BODY = 8 * 1024 * 1024;
 
+/* 薄壳页面是单文件（内联脚本与样式，没有构建链），所以 script/style 必须放开
+   inline；但外链加载、表单外发、被别的站套 iframe 一律不许 —— 一个 token
+   存在页面里的东西，不该能被第三方页面框住或被注入外链脚本。 */
+const SHELL_CSP =
+  "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; " +
+  "img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+
 /* 凭证落哪个文件：桌面源码跑是 hosts/desktop/.env.local；服务端没有 userData，
    用 BITBOT_ENV_LOCAL 可以指走（部署时建议指到 /etc/bitbot/runtime.env 之外的
    私有路径，别放进 repo）。口径与桌面一致：只 upsert 这一批键，绝不整份重载。 */
@@ -80,6 +87,7 @@ function stripHtmlToText(html) {
 function buildMethods({ sessions, surface, hub, getRunner, getRoomStack, artifactIo, dataRoot }) {
   const ok = (payload) => ({ ok: true, ...payload });
   const { withDataLock } = require("./data_lock");
+  const { classifyRoomFailure } = require("./transcript_rules");
 const { createDeviceStore } = require("./runtime_devices");
   const {
     ALLOWED_SECRET_KEYS,
@@ -173,6 +181,27 @@ const { createDeviceStore } = require("./runtime_devices");
     },
   });
 
+  /* 群面：交付失败是"这一轮没交出来"的事实，得让三个端用同一把尺子认。
+     判定放在服务端（transcript_rules.classifyRoomFailure），响应里给每条系统消息
+     带上 `fail:{failed,stage,reason}` —— 壳只负责折叠/标红，不再各自猜正则。 */
+  const annotateRoomFailures = (room) => {
+    const tr = Array.isArray(room && room.transcript) ? room.transcript : null;
+    if (!tr || !tr.length) return room;
+    let changed = false;
+    const next = tr.map((m) => {
+      if (!m || m.kind !== "system") return m;
+      try {
+        const c = classifyRoomFailure(m.text);
+        if (!c.failed) return m;
+        changed = true;
+        return Object.assign({}, m, { fail: c });
+      } catch (_) {
+        return m;
+      }
+    });
+    return changed ? Object.assign({}, room, { transcript: next }) : room;
+  };
+
   methods.set("rooms.list", {
     write: false,
     run: async () => {
@@ -186,7 +215,10 @@ const { createDeviceStore } = require("./runtime_devices");
             rooms: { version: 1, rooms: [] },
           };
         }
-        return ok({ rooms: st.rooms });
+        const store = st.rooms || {};
+        const list = Array.isArray(store) ? store : Array.isArray(store.rooms) ? store.rooms : [];
+        const rooms = list.map(annotateRoomFailures);
+        return ok({ rooms: Array.isArray(store) ? rooms : Object.assign({}, store, { rooms }) });
       } catch (err) {
         return {
           ok: false,
@@ -463,7 +495,11 @@ const { createDeviceStore } = require("./runtime_devices");
   const roomsPayload = () => {
     try {
       const st = surface.roomsStoreStatus();
-      return st && st.ok ? { ok: true, rooms: st.rooms } : { ok: false, error: (st && st.error) || "rooms_store_unreadable" };
+      if (!st || !st.ok) return { ok: false, error: (st && st.error) || "rooms_store_unreadable" };
+      const store = st.rooms || {};
+      const list = Array.isArray(store) ? store : Array.isArray(store.rooms) ? store.rooms : [];
+      const rooms = list.map(annotateRoomFailures);
+      return { ok: true, rooms: Array.isArray(store) ? rooms : Object.assign({}, store, { rooms }) };
     } catch (err) {
       return { ok: false, error: String((err && err.message) || err) };
     }
@@ -2808,6 +2844,7 @@ function createRuntimeServer(opts = {}) {
           "content-type": "text/html; charset=utf-8",
           "cache-control": "no-store",
           "x-content-type-options": "nosniff",
+          "content-security-policy": SHELL_CSP,
         });
         return res.end(req.method === "HEAD" ? undefined : html);
       } catch (err) {
@@ -2824,6 +2861,7 @@ function createRuntimeServer(opts = {}) {
           "content-type": "text/html; charset=utf-8",
           "cache-control": "no-store",
           "x-content-type-options": "nosniff",
+          "content-security-policy": SHELL_CSP,
         });
         return res.end(req.method === "HEAD" ? undefined : html);
       } catch (err) {

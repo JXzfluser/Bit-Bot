@@ -141,6 +141,32 @@ async function main() {
   const dataRoot = path.join(tmp, "data");
   fs.mkdirSync(path.join(dataRoot, "desktop"), { recursive: true });
   fs.mkdirSync(path.join(dataRoot, "llm"), { recursive: true });
+  /* 一个带"交付失败"系统消息的群：判定在服务端做（transcript_rules 一份口径），
+     壳只负责折叠。这里钉住响应里真的带 fail 标记，且不误伤正常发言。 */
+  fs.writeFileSync(
+    path.join(dataRoot, "desktop", "rooms.json"),
+    JSON.stringify({
+      version: 1,
+      rooms: [
+        {
+          id: "room-gate-fail",
+          title: "门禁 · 失败折叠",
+          members: ["bot-a", "bot-b"],
+          created_at: "2026-12-01T00:00:00.000Z",
+          transcript: [
+            { kind: "user", speaker: "user", text: "按模板把这周的复盘写出来", at: "2026-12-01T00:01:00.000Z" },
+            {
+              kind: "system",
+              speaker: "system",
+              text: "产物没能落盘：第 2 棒（公众号情报）未通过验收：成员自述这一件没交出来 —— 按契约这不构成交付 ⇒ 接力已停下，产物不落盘（不留半个状态）",
+              at: "2026-12-01T00:05:00.000Z",
+            },
+            { kind: "teammate", speaker: "bot-a", text: "## 结论\n这周先补数据源。", at: "2026-12-01T00:06:00.000Z" },
+          ],
+        },
+      ],
+    }),
+  );
 
   console.log("[1] 缺 token 必须拒启动");
   {
@@ -193,6 +219,30 @@ async function main() {
     check("GET / 回薄壳页面", shell.status === 200 && /data-app="bitbot-web-shell"/.test(shell.text || ""), shell.status);
     check("薄壳页面不泄 token", !String(shell.text || "").includes(TOKEN));
     check("薄壳走 same-origin 的 /rpc（不需要 CORS）", !/Access-Control-Allow-Origin/.test(JSON.stringify(shell.headers || {})));
+    /* 页面里存着 token：不许被别的站套 iframe，也不许被注入外链脚本。 */
+    const csp = String((shell.headers || {})["content-security-policy"] || "");
+    check("薄壳带 CSP（frame-ancestors 'none'）", /default-src 'self'/.test(csp) && /frame-ancestors 'none'/.test(csp), csp);
+    const mobileShell = await req("GET", "/m");
+    check("手机页 200", mobileShell.status === 200 && /mobile/.test(String(mobileShell.text || "").slice(0, 400)), mobileShell.status);
+    check("手机页带同一份 CSP", /frame-ancestors 'none'/.test(String((mobileShell.headers || {})["content-security-policy"] || "")), mobileShell.headers);
+
+    /* ---- 群里"交付失败"：服务端判定，壳只折叠 ------------------------ */
+    console.log("[2c] 交付失败标记");
+    const roomsRes = await req("POST", "/rpc", { token: TOKEN, body: { method: "rooms.list", args: [] } });
+    const roomStore = (roomsRes.json && roomsRes.json.result && roomsRes.json.result.rooms) || {};
+    const roomList = Array.isArray(roomStore) ? roomStore : roomStore.rooms || [];
+    const failRoom = roomList.find((r) => r && r.id === "room-gate-fail");
+    check("rooms.list 能读到门禁群", Boolean(failRoom), roomList.map((r) => r && r.id));
+    const tr = (failRoom && failRoom.transcript) || [];
+    const sysFail = tr.find((m) => m && m.fail && m.fail.failed);
+    check("交付失败系统消息带 fail 标记", Boolean(sysFail), tr.map((m) => ({ kind: m.kind, fail: m.fail })));
+    check("标出是哪一棒（第 2 棒 · 公众号情报）", Boolean(sysFail && /第 2 棒/.test(sysFail.fail.stage) && /公众号情报/.test(sysFail.fail.stage)), sysFail && sysFail.fail);
+    check("摘要不带流程尾巴（接力已停下）", Boolean(sysFail && !/接力已停下/.test(sysFail.fail.reason)), sysFail && sysFail.fail.reason);
+    check("原文仍完整保留（可展开）", Boolean(sysFail && /接力已停下/.test(String(sysFail.text))), sysFail && String(sysFail.text).slice(0, 40));
+    check("正常发言不被误标", tr.filter((m) => m && m.fail).length === 1, tr.map((m) => m.kind));
+    const { classifyRoomFailure } = require(path.join(REPO, "hosts/shared/transcript_rules.js"));
+    check("分类器：普通正文不误判", classifyRoomFailure("## 结论\n这周先补数据源。").failed === false);
+    check("分类器：其它失败形态也认", classifyRoomFailure("产物没能落盘：第 1 棒（数据复盘）未通过验收：ETIMEDOUT").stage.includes("数据复盘"));
     const shellRpc = await req("POST", "/rpc", { token: "", body: { method: "sessions.list", args: [] } });
     check("页面不鉴权 ≠ 数据不鉴权", shellRpc.status === 401, shellRpc.status);
 

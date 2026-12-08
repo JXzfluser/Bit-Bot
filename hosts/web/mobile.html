@@ -89,6 +89,19 @@
   .row .n{font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
     display:flex;align-items:center;gap:7px}
   .row .m{margin-top:3px;font-size:12.5px;color:var(--text-faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .row .m.bad{color:rgba(248,113,113,.85)}
+  /* 交付失败：一行结论 + 可展开原文。不再把系统错误当正文铺在气泡里。 */
+  .frow{margin:10px 14px;padding:10px 12px;border-radius:14px;border:1px solid rgba(248,113,113,.26);
+    background:rgba(248,113,113,.07);cursor:pointer}
+  .fhead{display:flex;align-items:center;gap:8px}
+  .fdot{flex:0 0 16px;width:16px;height:16px;border-radius:50%;background:rgba(248,113,113,.18);
+    color:var(--bad);font-size:11px;font-weight:700;line-height:16px;text-align:center}
+  .ftitle{font-size:13px;font-weight:600;color:#ffb4b4}
+  .freason{margin-top:5px;font-size:12px;line-height:1.55;color:var(--text-dim);
+    display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .frow.open .freason{-webkit-line-clamp:unset}
+  .ffull{margin-top:8px;padding-top:8px;border-top:1px solid rgba(248,113,113,.18);
+    font-size:12px;line-height:1.65;color:var(--text-dim);white-space:pre-wrap;word-break:break-word}
   .row .tail{flex:0 0 auto;display:flex;align-items:center;gap:6px;color:var(--text-faint);font-size:11px;
     font-variant-numeric:tabular-nums}
   .chev{width:7px;height:7px;border-right:1.6px solid var(--text-faint);border-top:1.6px solid var(--text-faint);
@@ -437,6 +450,30 @@ async function loadSessions() {
   }
   box.appendChild(group);
 }
+/* 折叠按**渲染高度**判，不按字数：800 字的带标题 markdown 能铺满三屏，
+   1500 字的纯文本可能只有一屏。页面是隐藏态时量不到高度 → 切到 chat 再量一次。 */
+function collapseLongBubbles() {
+  const box = $("msgs");
+  if (!box) return;
+  for (const b of box.querySelectorAll(".bubble")) {
+    if (b.dataset.collapsedChecked) continue;
+    b.dataset.collapsedChecked = "1";
+    if (b.scrollHeight <= 420) continue;
+    const col = b.parentElement;
+    let open = false;
+    const btn = el("button", "more", "展开全文");
+    b.style.maxHeight = "420px";
+    b.style.overflow = "hidden";
+    btn.onclick = () => {
+      open = !open;
+      b.style.maxHeight = open ? "none" : "420px";
+      b.style.overflow = open ? "visible" : "hidden";
+      btn.textContent = open ? "收起" : "展开全文";
+    };
+    col.appendChild(btn);
+  }
+}
+
 function renderMsgs(rows) {
   const box = $("msgs");
   box.textContent = "";
@@ -452,6 +489,25 @@ function renderMsgs(rows) {
       bar.appendChild(el("span", "", shortTime(r.at)));
       box.appendChild(bar);
     }
+    /* 交付失败：不是一句正文，是「这一轮没交出来」。默认只给一行结论，点开看原文。 */
+    if (r.fail && r.fail.failed) {
+      const row = el("div", "frow");
+      const head = el("div", "fhead");
+      head.appendChild(el("span", "fdot", "!"));
+      head.appendChild(el("div", "ftitle", "交付失败" + (r.fail.stage ? " · " + r.fail.stage : "")));
+      row.appendChild(head);
+      if (r.fail.reason) row.appendChild(el("div", "freason", r.fail.reason));
+      const full = el("div", "ffull", String(r.text || ""));
+      full.style.display = "none";
+      row.appendChild(full);
+      row.onclick = () => {
+        const open = full.style.display === "none";
+        full.style.display = open ? "block" : "none";
+        row.classList.toggle("open", open);
+      };
+      box.appendChild(row);
+      continue;
+    }
     const wrap = el("div", "msg " + (r.role === "user" ? "user" : r.role === "assistant" ? "ai" : "sys"));
     if (r.role === "assistant") {
       wrap.appendChild(el("div", "who " + hueClass(r.who || r.name || ""), initial(r.name || "B")));
@@ -462,22 +518,10 @@ function renderMsgs(rows) {
     if (r.role === "user") b.textContent = String(r.text || "");
     else b.appendChild(renderRich(r.text));
     col.appendChild(b);
-    if (String(r.text || "").length > 1200) {
-      let open = false;
-      const btn = el("button", "more", "展开全文");
-      b.style.maxHeight = "320px";
-      b.style.overflow = "hidden";
-      btn.onclick = () => {
-        open = !open;
-        b.style.maxHeight = open ? "none" : "320px";
-        b.style.overflow = open ? "visible" : "hidden";
-        btn.textContent = open ? "收起" : "展开全文";
-      };
-      col.appendChild(btn);
-    }
     wrap.appendChild(col);
     box.appendChild(wrap);
   }
+  requestAnimationFrame(collapseLongBubbles);
   box.scrollTop = box.scrollHeight;
 }
 async function openSession(id, title) {
@@ -529,6 +573,7 @@ function openRoom(room) {
     name: m.speaker && m.speaker !== "user" ? nameOf(m.speaker) : "",
     who: m.speaker || "",
     at: m.at || m.ts || "",
+    fail: m.fail || null,
     text: String(m.text || ""),
   }));
   renderMsgs(tail);
@@ -566,9 +611,14 @@ async function loadRooms() {
     const txt = el("div", "txt");
     txt.appendChild(el("div", "n", r.title || r.id));
     const last = lastTurn(r);
-    const who = last && last.speaker && last.speaker !== "user" ? (state.botNames[last.speaker] || "成员") + " · " : "";
-    const body = last ? String(last.text).replace(/\s+/g, " ").slice(0, 40) : "还没有发言";
-    txt.appendChild(el("div", "m", (r.members || []).length + " 人 · " + who + body));
+    /* 预览行只说"结果"，不把系统错误原文塞进来当摘要。 */
+    const failed = last && last.fail && last.fail.failed;
+    const who = !failed && last && last.speaker && last.speaker !== "user" ? (state.botNames[last.speaker] || "成员") + " · " : "";
+    const body = failed
+      ? "这一轮没交出来" + (last.fail.stage ? " · " + last.fail.stage : "")
+      : last ? String(last.text).replace(/\s+/g, " ").slice(0, 40) : "还没有发言";
+    const line = el("div", "m" + (failed ? " bad" : ""), (r.members || []).length + " 人 · " + who + body);
+    txt.appendChild(line);
     row.appendChild(txt);
     const tail = el("div", "tail");
     tail.appendChild(el("span", "chev"));
@@ -739,6 +789,7 @@ function switchTab(tab, keepHeader) {
   for (const b of document.querySelectorAll("nav button")) b.classList.toggle("on", b.dataset.tab === tab);
   for (const p of document.querySelectorAll(".pane")) p.classList.remove("on");
   $("pane-" + tab).classList.add("on");
+  if (tab === "chat") requestAnimationFrame(collapseLongBubbles);
   $("back").style.display = tab === "chat" ? "grid" : "none";
   $("news").style.display = tab === "sessions" ? "grid" : "none";
   if (tab !== "chat" || !keepHeader) $("title").textContent = tab === "sessions" ? "Bit Bot" : { rooms: "群", approvals: "待批", artifacts: "产物" }[tab];
