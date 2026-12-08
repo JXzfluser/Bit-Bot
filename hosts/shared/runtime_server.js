@@ -155,14 +155,53 @@ const { createDeviceStore } = require("./runtime_devices");
 
   const methods = new Map();
 
+  /* 分页只在**显式传参**时生效：桌面那条 IPC 一直在调 sessions.list/get 且不要分页，
+     默认行为必须一字不动（多返回几个字段是无害的，少返回会话不是）。 */
+  const pageOf = (all, opts) => {
+    const o = opts || {};
+    const limit = Number(o.limit) > 0 ? Math.min(Math.floor(Number(o.limit)), 500) : 0;
+    const offset = Math.max(0, Math.floor(Number(o.offset) || 0));
+    if (!limit) return { rows: all, paged: false };
+    const rows = all.slice(offset, offset + limit);
+    return { rows, paged: true, limit, offset, has_more: offset + rows.length < all.length, total: all.length };
+  };
+
   methods.set("sessions.list", {
     write: false,
-    run: async () => sessions.list(),
+    run: async (opts) => {
+      const res = sessions.list();
+      const all = res && Array.isArray(res.sessions) ? res.sessions : null;
+      if (!all) return res;
+      const page = pageOf(all, opts);
+      if (!page.paged) return res;
+      return Object.assign({}, res, {
+        sessions: page.rows,
+        total: page.total,
+        limit: page.limit,
+        offset: page.offset,
+        has_more: page.has_more,
+      });
+    },
   });
 
   methods.set("sessions.get", {
     write: false,
-    run: async (id) => sessions.get(String(id || "")),
+    run: async (id, opts) => {
+      const res = sessions.get(String(id || ""));
+      const sess = res && res.session;
+      const msgs = sess && Array.isArray(sess.messages) ? sess.messages : null;
+      if (!msgs) return res;
+      const limit = Number(opts && opts.limit) > 0 ? Math.min(Math.floor(Number(opts.limit)), 2000) : 0;
+      if (!limit || msgs.length <= limit) return res;
+      /* 只回尾巴：会话是追加写的，最老的几十条对「现在说到哪」没有信息量；
+         要更早的，壳把 limit 加大再来一次（offset 从尾部算，语义比绝对下标稳）。 */
+      const tail = msgs.slice(-limit);
+      return Object.assign({}, res, {
+        session: Object.assign({}, sess, { messages: tail }),
+        message_total: msgs.length,
+        has_more: true,
+      });
+    },
   });
 
   methods.set("bots.list", {

@@ -139,6 +139,9 @@
     padding:1px 5px;border-radius:5px}
   .bubble strong{font-weight:650;color:#fff}
   .more{margin-top:8px;font-size:12.5px;color:#8fb8ff;background:none;border:none;padding:0}
+  .more.older{display:block;width:100%;margin:0 0 12px;padding:10px;font-size:12.5px;color:var(--text-dim);
+    background:rgba(255,255,255,.05);border:1px solid var(--hairline);border-radius:12px}
+  .row.more-row{justify-content:center;color:var(--text-dim);font-size:13px}
 
   /* 产物正文 */
   .doc{background:var(--surface);border:1px solid var(--hairline);border-radius:18px;padding:16px 16px 18px}
@@ -306,6 +309,10 @@ const state = {
   token: localStorage.getItem(TOKEN_KEY) || "",
   sessionId: "", busy: false, es: null, tab: "sessions",
   mode: "session", room: null, botNames: {}, back: "sessions",
+  /* 分页：会话列表一页 200、对话一页 60 条尾巴。数据是追加写的，
+     先给"最近说了什么"，更早的按需再拉 —— 不把几千条一次性铺进 DOM。 */
+  listLimit: 200, listTotal: 0, listHasMore: false,
+  sessionLimit: 60, sessionHasMore: false,
 };
 
 /* ── 小工具 ───────────────────────────────────────── */
@@ -426,12 +433,14 @@ function inline(text) {
 
 /* ── 会话 ─────────────────────────────────────────── */
 async function loadSessions() {
-  const res = await call("sessions.list");
+  const res = await call("sessions.list", { limit: state.listLimit });
   const list = (res && res.sessions) || [];
+  state.listHasMore = Boolean(res && res.has_more);
+  state.listTotal = Number((res && res.total) || list.length);
   const box = $("list");
   box.textContent = "";
   if (!list.length) { box.appendChild(emptyBox("💬", "还没有会话，点右上角 ＋ 新建")); return; }
-  box.appendChild(el("div", "section", list.length + " 个会话"));
+  box.appendChild(el("div", "section", state.listTotal + " 个会话" + (state.listHasMore ? " · 显示最近 " + list.length : "")));
   const group = el("div", "group");
   for (const s of list) {
     const row = el("div", "row");
@@ -449,6 +458,16 @@ async function loadSessions() {
     group.appendChild(row);
   }
   box.appendChild(group);
+  if (state.listHasMore) {
+    const more = el("div", "row more-row", "加载更多（还有 " + (state.listTotal - list.length) + " 个）");
+    more.onclick = () => {
+      state.listLimit += 200;
+      loadSessions().catch((e) => toast(String(e.message || e)));
+    };
+    const wrap = el("div", "group");
+    wrap.appendChild(more);
+    box.appendChild(wrap);
+  }
 }
 /* 折叠按**渲染高度**判，不按字数：800 字的带标题 markdown 能铺满三屏，
    1500 字的纯文本可能只有一屏。页面是隐藏态时量不到高度 → 切到 chat 再量一次。 */
@@ -521,6 +540,15 @@ function renderMsgs(rows) {
     wrap.appendChild(col);
     box.appendChild(wrap);
   }
+  if (state.mode === "session" && state.sessionHasMore) {
+    const older = el("button", "more older", "加载更早的消息");
+    older.onclick = () => {
+      state.sessionLimit += 60;
+      older.disabled = true;
+      openSession(state.sessionId, $("title").textContent).catch((e) => toast(String(e.message || e)));
+    };
+    box.insertBefore(older, box.firstChild);
+  }
   requestAnimationFrame(collapseLongBubbles);
   box.scrollTop = box.scrollHeight;
 }
@@ -528,7 +556,8 @@ async function openSession(id, title) {
   state.mode = "session"; state.room = null; state.back = "sessions";
   setComposer("session");
   state.sessionId = String(id || "");
-  const res = await call("sessions.get", state.sessionId);
+  const res = await call("sessions.get", state.sessionId, { limit: state.sessionLimit });
+  state.sessionHasMore = Boolean(res && res.has_more);
   renderMsgs(rowsOf(res));
   $("title").textContent = title || "对话";
   switchTab("chat", true);
@@ -543,7 +572,7 @@ async function send() {
   const text = $("text").value.trim();
   if (!text || state.busy || !state.sessionId) return;
   state.busy = true; $("send").disabled = true; $("text").value = ""; $("text").style.height = "";
-  const rows = rowsOf(await call("sessions.get", state.sessionId));
+  const rows = rowsOf(await call("sessions.get", state.sessionId, { limit: state.sessionLimit }));
   rows.push({ role: "user", text });
   renderMsgs(rows);
   try {

@@ -226,6 +226,49 @@ async function main() {
     check("手机页 200", mobileShell.status === 200 && /mobile/.test(String(mobileShell.text || "").slice(0, 400)), mobileShell.status);
     check("手机页带同一份 CSP", /frame-ancestors 'none'/.test(String((mobileShell.headers || {})["content-security-policy"] || "")), mobileShell.headers);
 
+    /* ---- 分页：显式传参才生效，桌面那条 IPC 的默认行为一字不动 ---------- */
+    console.log("[2d] 分页");
+    const mk = async (t) => {
+      const r = await req("POST", "/rpc", { token: TOKEN, body: { method: "sessions.create", args: [t] } });
+      const res = r.json && r.json.result;
+      return (res && (res.id || (res.session && res.session.id))) || "";
+    };
+    const ids = [await mk("门禁-分页-A"), await mk("门禁-分页-B"), await mk("门禁-分页-C")];
+    const fullList = await req("POST", "/rpc", { token: TOKEN, body: { method: "sessions.list", args: [] } });
+    const fullRows = (fullList.json && fullList.json.result && fullList.json.result.sessions) || [];
+    check("不传参 → 全量（老客户端行为不变）", fullRows.length >= 3 && fullList.json.result.total === undefined, {
+      n: fullRows.length,
+      total: fullList.json.result && fullList.json.result.total,
+    });
+    const p1 = await req("POST", "/rpc", { token: TOKEN, body: { method: "sessions.list", args: [{ limit: 2 }] } });
+    const p1r = (p1.json && p1.json.result) || {};
+    check("limit=2 只回 2 个", (p1r.sessions || []).length === 2, p1r.sessions && p1r.sessions.length);
+    check("带 total 与 has_more", p1r.total >= 3 && p1r.has_more === true, { total: p1r.total, has_more: p1r.has_more });
+    const p2 = await req("POST", "/rpc", { token: TOKEN, body: { method: "sessions.list", args: [{ limit: 2, offset: 2 }] } });
+    const p2r = (p2.json && p2.json.result) || {};
+    const idsA = (p1r.sessions || []).map((x) => x.id);
+    const idsB = (p2r.sessions || []).map((x) => x.id);
+    check("offset 翻页不串页", idsB.length > 0 && idsB.every((id) => !idsA.includes(id)), { idsA, idsB });
+
+    for (let i = 0; i < 5; i += 1) {
+      await req("POST", "/rpc", {
+        token: TOKEN,
+        body: { method: "sessions.append", args: [ids[0], [{ role: "user", text: "第 " + (i + 1) + " 条" }]] },
+      });
+    }
+    const fullGet = await req("POST", "/rpc", { token: TOKEN, body: { method: "sessions.get", args: [ids[0]] } });
+    const fullMsgs = (fullGet.json && fullGet.json.result && fullGet.json.result.session && fullGet.json.result.session.messages) || [];
+    check("不传 limit → 拿到整段历史", fullMsgs.length === 5, fullMsgs.length);
+    const tailGet = await req("POST", "/rpc", { token: TOKEN, body: { method: "sessions.get", args: [ids[0], { limit: 2 }] } });
+    const tailRes = (tailGet.json && tailGet.json.result) || {};
+    const tailMsgs = (tailRes.session && tailRes.session.messages) || [];
+    check("limit=2 只回尾巴", tailMsgs.length === 2, tailMsgs.length);
+    check("给出总条数与 has_more", tailRes.message_total === 5 && tailRes.has_more === true, {
+      total: tailRes.message_total,
+      has_more: tailRes.has_more,
+    });
+    check("回的是最后两条（不是开头两条）", tailMsgs.length === 2 && tailMsgs[1].text === "第 5 条", tailMsgs.map((m) => m.text));
+
     /* ---- 群里"交付失败"：服务端判定，壳只折叠 ------------------------ */
     console.log("[2c] 交付失败标记");
     const roomsRes = await req("POST", "/rpc", { token: TOKEN, body: { method: "rooms.list", args: [] } });
