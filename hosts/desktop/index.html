@@ -6838,7 +6838,7 @@
       else if (/responder_not_member|responder_not_found/i.test(s)) key = "roomFailNotMember";
       else if (/room_not_found/i.test(s)) key = "roomFailRoomGone";
       else if (/room_and_text_required/i.test(s)) key = "roomFailEmpty";
-      else if (/orchestrate_recursion/i.test(s)) key = "roomFailBusy";
+      else if (/orchestrate_recursion|room_busy/i.test(s)) key = "roomFailBusy";
       else if (/room_turn_timeout|room_turn_deadline/i.test(s)) key = "roomTurnTimeout";
       return devModeOn() && s ? wavegT(key) + " · " + s : wavegT(key);
     }

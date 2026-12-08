@@ -615,6 +615,16 @@ function hideRoomPending() {
   const bar = document.getElementById("roomPending");
   if (bar) bar.remove();
 }
+/* 发不出去时别把协议码甩到脸上：room_busy 这种是最常见的一种（桌面正跑着这一群）。 */
+function sendErrText(code) {
+  const c = String(code == null ? "" : code).trim();
+  if (/room_busy/i.test(c)) return "这个群还有一轮在跑，等它回来再发";
+  if (/room_not_found/i.test(c)) return "这个群不在了，退出去刷新一下";
+  if (/room_and_text_required/i.test(c)) return "先写点什么";
+  if (/rooms_store_unreadable/i.test(c)) return "读不到群列表，看看运行时还在不在";
+  if (/room_stack_unavailable/i.test(c)) return "群这套还没起来，去桌面端看一眼";
+  return c || "发送失败";
+}
 async function sendRoom() {
   const text = $("text").value.trim();
   if (!text || state.roomBusy || !state.room) return;
@@ -631,7 +641,7 @@ async function sendRoom() {
     state.roomBusy = false;
     setComposer("room");
     hideRoomPending();
-    toast("没发出去：" + String(e.message || e));
+    toast("没发出去 · " + sendErrText(e.message || e));
   }
 }
 async function refreshRoom(roomId) {

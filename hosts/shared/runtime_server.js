@@ -554,11 +554,16 @@ const { createDeviceStore } = require("./runtime_devices");
     }),
   });
 
-  /* 手机端发群消息用的入口：扇出是几十秒到几分钟的长活，不该让一个手机页面
-     把 HTTP 请求挂上十分钟（锁屏、切后台、地铁进隧道都会断）。所以这里**只接单**：
-     记下在跑、立刻回 accepted，进度与结果全走事件（room-queued / room-orchestrating /
-     room-updated），壳只负责看。同一个群同时只允许一轮在跑，避免双击出现两支队伍。 */
+  /* 同一个群只允许一轮在跑 —— 桌面（rooms.orchestrate，同步跑完）和手机
+     （rooms.send，异步接单）是两条入口，但必须是**同一把锁**：否则桌面正跑着
+     这一群，手机再发一条就会并出两支队伍，各写各的 transcript。
+     内部放行用 Symbol 当键：JSON 永远造不出 Symbol，外部调用方拿不到后门。 */
   const roomsInFlight = new Set();
+  const ROOM_LOCK_HELD = Symbol("room-lock-held");
+  /* 手机端的入口：扇出是几十秒到几分钟的长活，不该让一个手机页面把 HTTP 请求
+     挂上十分钟（锁屏、切后台、地铁进隧道都会断）。所以这里**只接单**：记下在跑、
+     立刻回 accepted，进度与结果全走事件（room-queued / room-orchestrating /
+     room-updated），壳只负责看。 */
   methods.set("rooms.send", {
     write: true,
     run: async (payload) => {
@@ -585,7 +590,7 @@ const { createDeviceStore } = require("./runtime_devices");
       const at = new Date().toISOString();
       hub.broadcast("room-queued", { room_id: roomId, text: text.slice(0, 200), at });
       Promise.resolve()
-        .then(() => orchestrate.run({ room_id: roomId, text, message_id: p.message_id, force: p.force }))
+        .then(() => orchestrate.run({ room_id: roomId, text, message_id: p.message_id, force: p.force, [ROOM_LOCK_HELD]: true }))
         .catch(() => {
           /* orchestrate 内部已经把失败广播成 room-updated，这里只保证在跑标记会清掉 */
         })
@@ -606,6 +611,13 @@ const { createDeviceStore } = require("./runtime_devices");
       if (!roomId || !text) return { ok: false, error: "room_and_text_required" };
       const stack = getRoomStack();
       if (!stack) return { ok: false, error: "room_stack_unavailable" };
+      /* 锁在 rooms.orchestrate 这一层：这是唯一的真入口，手机那条走 send 会带
+         ROOM_LOCK_HELD 上来（锁已经由 send 拿住），不会自己再抢一次。 */
+      const lockHeld = p[ROOM_LOCK_HELD] === true;
+      if (!lockHeld) {
+        if (roomsInFlight.has(roomId)) return { ok: false, error: "room_busy", room_id: roomId };
+        roomsInFlight.add(roomId);
+      }
       const bots = (surface.loadBots().bots) || [];
       try {
         const res = await stack.dispatchRoomTurn({
@@ -660,6 +672,8 @@ const { createDeviceStore } = require("./runtime_devices");
           error: String((err && err.message) || err),
         });
         return { ok: false, error: String((err && err.message) || err), room_id: roomId };
+      } finally {
+        if (!lockHeld) roomsInFlight.delete(roomId);
       }
     },
   });

@@ -164,6 +164,15 @@ async function main() {
             { kind: "teammate", speaker: "bot-a", text: "## 结论\n这周先补数据源。", at: "2026-12-01T00:06:00.000Z" },
           ],
         },
+        {
+          /* 空群，专门给"发消息 + 同一把锁"用：扇出会往这里写 transcript，
+             不能跟上面的失败标记样本混在一个房间里。 */
+          id: "room-gate-send",
+          title: "门禁 · 群内发言",
+          members: ["bot-a", "bot-b"],
+          created_at: "2026-12-01T00:00:00.000Z",
+          transcript: [],
+        },
       ],
     }),
   );
@@ -326,6 +335,22 @@ async function main() {
       Boolean(sendGhost.json && sendGhost.json.result && sendGhost.json.result.ok === false && sendGhost.json.result.error === "room_not_found"),
       sendGhost.json && sendGhost.json.result,
     );
+    /* 同一把锁：桌面正在跑这一群时，手机再发一条必须被挡（room_busy），
+       而不是并出两支队伍各写各的 transcript。 */
+    const sendA = await req("POST", "/rpc", {
+      token: TOKEN,
+      body: { method: "rooms.send", args: [{ room_id: "room-gate-send", text: "门禁：手机发一条" }] },
+    });
+    check("真群 → accepted（只接单，不等扇出）", Boolean(sendA.json && sendA.json.result && sendA.json.result.accepted === true), sendA.json && sendA.json.result);
+    /* 锁的**形状**在这里盯着：桌面 orchestrate 自己抢锁、手机 send 拿着锁进来，
+       两边是同一个 roomsInFlight 集合。（行为上的 room_busy 门禁里测不了 —— 夹具
+       群没有真 bot，扇出几毫秒就结束，锁来不及撞上；那条用真跑验，见
+       docs/runtime-server-deploy.md §3.7。） */
+    const serverSrc = fs.readFileSync(path.join(REPO, "hosts/shared/runtime_server.js"), "utf8");
+    check("桌面入口自己抢锁（orchestrate 里判 room_busy）", /const lockHeld = p\[ROOM_LOCK_HELD\] === true;/.test(serverSrc));
+    check("手机入口拿着锁调 orchestrate（不重复抢）", /\[ROOM_LOCK_HELD\]: true/.test(serverSrc));
+    check("放行标记是 Symbol（JSON 造不出来，外部拿不到后门）", /const ROOM_LOCK_HELD = Symbol\(/.test(serverSrc));
+
     /* 回归尺子：底部导航是 fixed 的，main 必须给它留高度，否则输入区点不到。 */
     const mobileSrc = fs.readFileSync(path.join(REPO, "hosts/web/mobile.html"), "utf8");
     check("手机页给底部导航留了高度（否则永远发不出去）", /main\{[^}]*padding-bottom:calc\(58px/.test(mobileSrc), null);

@@ -126,8 +126,16 @@ const off = window.bitbot.runtime.subscribe((msg) => { /* llm-stream / room-upda
 留高度（`padding-bottom:calc(58px + var(--safe-b))`），输入区就会被压在导航底下 ——
 **看得见、点不到、永远发不出去**。门禁里有一条正则盯着这行。
 
-桌面端走 `rooms.orchestrate`（同步跑完再回），手机端走 `rooms.send`（异步接单）；
-`room_busy` 目前只在 `rooms.send` 这一侧，桌面与手机同时发同一个群仍可能并跑。
+桌面端走 `rooms.orchestrate`（同步跑完再回），手机端走 `rooms.send`（异步接单），
+但**同一个群只有一把锁**：锁在 `rooms.orchestrate` 里抢（它是唯一真入口），
+`rooms.send` 拿住锁再调它，靠一个 `Symbol` 键 `ROOM_LOCK_HELD` 放行 —— JSON 造不出
+Symbol，外部调用方拿不到后门。撞上就回 `room_busy`，桌面显示"同样的任务正在执行中"，
+手机提示"这个群还有一轮在跑，等它回来再发"。
+
+真跑证据（本地 18798）：`rooms.send` 回 accepted 后立刻 `rooms.orchestrate` → 0.00s 回
+`room_busy`；再发一条 `rooms.send` → 同样 `room_busy`；7s 后这一轮结束，orchestrate 正常
+跑通（锁释放）。门禁只钉形状（谁抢锁、谁带着锁进来、标记必须是 Symbol），因为夹具群
+没有真 bot，扇出几毫秒就结束，撞不上锁。
 
 客户端侧：重连成功（收到 `ready`）时应当主动拉一次当前视图 —— 补发能补帧，补不了
 浏览器把页面挂起时丢掉的东西。`hosts/web/{index,mobile}.html` 都是这么做的。
