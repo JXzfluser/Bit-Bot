@@ -521,6 +521,7 @@ async function main() {
       "plugins.toolToggle",
       "daemon.ensure",
       "rooms.send",
+      "artifacts.review",
     ];
     const unexpected = writes.map((m) => m.name).filter((n) => !WRITE_ALLOW.includes(n));
     check("写方法只有点过名的那几个", unexpected.length === 0, unexpected);
@@ -574,6 +575,49 @@ async function main() {
         "limit 与 has_more 说得清还有多少",
         oneArt.json && oneArt.json.result && oneArt.json.result.artifacts.length === 1 && oneArt.json.result.has_more === true,
         oneArt.json && oneArt.json.result && { total: oneArt.json.result.total, has_more: oneArt.json.result.has_more },
+      );
+
+      /* 人的表态（手机产物页的两个按钮）：通过 / 打回，打回必须写理由。 */
+      const rvNoArgs = await req("POST", "/rpc", { token: TOKEN, body: { method: "artifacts.review", args: [{}] } });
+      check("人评审缺群与产物 → room_and_artifact_required", rvNoArgs.json && rvNoArgs.json.result && rvNoArgs.json.result.error === "room_and_artifact_required", rvNoArgs.json && rvNoArgs.json.result);
+      const rvNoDecision = await req("POST", "/rpc", {
+        token: TOKEN,
+        body: { method: "artifacts.review", args: [{ room_id: "room-gate-send", artifact_id: "art-newer" }] },
+      });
+      check("没说通过还是打回 → review_decision_required", rvNoDecision.json && rvNoDecision.json.result && rvNoDecision.json.result.error === "review_decision_required", rvNoDecision.json && rvNoDecision.json.result);
+      const rvNoNote = await req("POST", "/rpc", {
+        token: TOKEN,
+        body: { method: "artifacts.review", args: [{ room_id: "room-gate-send", artifact_id: "art-newer", decision: "block" }] },
+      });
+      check("打回不写理由 → review_note_required", rvNoNote.json && rvNoNote.json.result && rvNoNote.json.result.error === "review_note_required", rvNoNote.json && rvNoNote.json.result);
+      const rvBlock = await req("POST", "/rpc", {
+        token: TOKEN,
+        body: { method: "artifacts.review", args: [{ room_id: "room-gate-send", artifact_id: "art-newer", decision: "block", note: "数据没写来源" }] },
+      });
+      check("打回落盘带理由", Boolean(rvBlock.json && rvBlock.json.result && rvBlock.json.result.ok === true), rvBlock.json && rvBlock.json.result && rvBlock.json.result.error);
+      const afterBlock = await req("POST", "/rpc", {
+        token: TOKEN,
+        body: { method: "artifacts.get", args: [{ room_id: "room-gate-send", artifact_id: "art-newer" }] },
+      });
+      const blockedReview = (afterBlock.json && afterBlock.json.result && afterBlock.json.result.artifact && afterBlock.json.result.artifact.review) || {};
+      check(
+        "读回来是 blocked，理由在 blocking 里（别的壳读的也是这一份）",
+        blockedReview.state === "blocked" && (blockedReview.blocking || []).join().includes("数据没写来源"),
+        blockedReview,
+      );
+      const rvApprove = await req("POST", "/rpc", {
+        token: TOKEN,
+        body: { method: "artifacts.review", args: [{ room_id: "room-gate-send", artifact_id: "art-newer", decision: "approve" }] },
+      });
+      const afterApprove = await req("POST", "/rpc", {
+        token: TOKEN,
+        body: { method: "artifacts.get", args: [{ room_id: "room-gate-send", artifact_id: "art-newer" }] },
+      });
+      const approvedReview = (afterApprove.json && afterApprove.json.result && afterApprove.json.result.artifact && afterApprove.json.result.artifact.review) || {};
+      check(
+        "再通过 → approved，blocking 清空",
+        rvApprove.json && rvApprove.json.result && rvApprove.json.result.ok === true && approvedReview.state === "approved" && (approvedReview.blocking || []).length === 0,
+        approvedReview,
       );
 
       const exp = await req("POST", "/rpc", {

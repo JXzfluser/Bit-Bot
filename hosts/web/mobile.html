@@ -158,9 +158,19 @@
   .doc .body{font-size:14.5px;line-height:1.8;color:var(--text-dim)}
   .doc .body h4{margin:16px 0 6px;font-size:14.5px;color:var(--text);font-weight:650}
   .doc .body p{margin:0 0 10px}
+  .doc .rbar{margin-top:16px;padding-top:14px;border-top:1px solid var(--hairline)}
+  .doc .rtip{font-size:12.5px;color:var(--text-faint);margin-bottom:9px}
+  .doc .rnote{font-size:12.5px;color:#ffb0b0;margin:-3px 0 9px;line-height:1.6}
+  .doc .rrow{display:flex;gap:9px}
+  .doc .rbtn{flex:1;padding:10px 12px;border-radius:11px;background:transparent;font-size:14px;font-family:inherit}
+  .doc .rbtn.ok{color:#71dc9d;border:1px solid rgba(113,220,157,.42)}
+  .doc .rbtn.no{color:#ff9b9b;border:1px solid rgba(255,120,120,.38)}
+  .doc .rbtn:disabled{opacity:.45}
+  .doc .rinput{width:100%;margin:9px 0;padding:10px 12px;border-radius:11px;background:rgba(255,255,255,.04);
+    border:1px solid var(--hairline);color:var(--text);font-size:13.5px;font-family:inherit;line-height:1.6;resize:none}
   .doc .body p.quote{margin:0 0 12px;padding:2px 0 2px 10px;border-left:2px solid rgba(255,255,255,.14);color:var(--text-faint)}
   .doc .body li{margin:3px 0}
-  .doc .body ul{margin:6px 0;padding-left:18px}
+  .doc .body ul,.doc .body ol{margin:6px 0;padding-left:18px}
   /* 表格在 390px 上放不下五列：一行一块，列名在左、值在右，值里的 <br> 换行。 */
   .doc .body .tbl{margin:8px 0 12px;display:flex;flex-direction:column;gap:8px}
   .doc .body .trow{background:rgba(255,255,255,.03);border:1px solid var(--hairline);border-radius:10px;padding:8px 10px}
@@ -464,10 +474,11 @@ function renderRich(text) {
     const h = line.match(/^(#{1,6})\s+(.*)$/);
     if (h) { flushPara(); flushList(); frag.appendChild(el("h4", "", inlineText(h[2]))); continue; }
     const li = line.match(/^\s*[-*]\s+(.*)$/);
-    if (li) {
+    const oli = line.match(/^\s*(\d+)[.)]\s+(.*)$/);
+    if (li || oli) {
       flushPara();
-      if (!list) list = el("ul");
-      const item = el("li"); item.appendChild(inline(li[1])); list.appendChild(item);
+      if (!list || list.tagName !== (oli ? "OL" : "UL")) { list = el(oli ? "ol" : "ul"); }
+      const item = el("li"); item.appendChild(inline(oli ? oli[2] : li[1])); list.appendChild(item);
       continue;
     }
     if (!line.trim()) { flushPara(); flushList(); continue; }
@@ -923,6 +934,70 @@ async function loadArtifacts() {
     box.appendChild(wrap);
   }
 }
+/* 人对自己产物的表态。以前只有 bot 能评审，人在手机上看完只能干看着 —— 产物验收
+   就得回电脑前。现在通过 / 打回落进同一份 review（打回必须写理由，理由就是 blocking）。 */
+function reviewErrText(code) {
+  const c = String(code == null ? "" : code).trim();
+  if (/review_note_required/i.test(c)) return "打回要写一句为什么";
+  if (/artifact_not_found/i.test(c)) return "这份产物不在了";
+  if (/review_decision_required/i.test(c)) return "没说是通过还是打回";
+  if (/room_and_artifact_required/i.test(c)) return "找不到要评审的产物";
+  if (/blocking_review_cannot_approve/i.test(c)) return "还有没解决的问题，不能通过";
+  return c || "没提交上去";
+}
+function reviewBar(roomId, a) {
+  const wrap = el("div", "rbar");
+  const rv = a.review || {};
+  const st = rv.state || "pending";
+  const note = (rv.blocking && rv.blocking[0]) || "";
+  const tip = el("div", "rtip", st === "approved" ? "你已通过这份产物" : st === "blocked" ? "你打回过这份产物" : "这份产物还没人表态");
+  wrap.appendChild(tip);
+  if (st === "blocked" && note) wrap.appendChild(el("div", "rnote", "理由：" + note));
+  const row = el("div", "rrow");
+  const okBtn = el("button", "rbtn ok", st === "approved" ? "已通过" : "通过");
+  const noBtn = el("button", "rbtn no", st === "blocked" ? "已打回" : "打回");
+  okBtn.disabled = st === "approved";
+  noBtn.disabled = st === "blocked";
+  row.appendChild(okBtn);
+  row.appendChild(noBtn);
+  wrap.appendChild(row);
+  const input = el("textarea", "rinput");
+  input.rows = 2;
+  input.placeholder = "打回要写一句为什么（会原样落在评审里）";
+  input.style.display = "none";
+  wrap.appendChild(input);
+  const confirm = el("button", "rbtn no", "确认打回");
+  confirm.style.display = "none";
+  wrap.appendChild(confirm);
+  const submit = async (decision, why) => {
+    okBtn.disabled = true; noBtn.disabled = true; confirm.disabled = true;
+    try {
+      await call("artifacts.review", { room_id: roomId, artifact_id: a.artifact_id, decision, note: why || "" });
+      toast(decision === "approve" ? "已通过这份产物" : "已打回，理由记下了");
+      const keep = $("msgs").scrollTop;
+      await showArtifact(roomId, a.artifact_id);
+      $("msgs").scrollTop = keep;
+    } catch (e) {
+      okBtn.disabled = st === "approved";
+      noBtn.disabled = st === "blocked";
+      confirm.disabled = false;
+      toast("没提交上去 · " + reviewErrText(e.message || e));
+    }
+  };
+  okBtn.onclick = () => submit("approve", "");
+  noBtn.onclick = () => {
+    input.style.display = "block";
+    confirm.style.display = "block";
+    noBtn.style.display = "none";
+    input.focus();
+  };
+  confirm.onclick = () => {
+    const why = input.value.trim();
+    if (!why) { toast("写一句为什么再打回"); input.focus(); return; }
+    submit("block", why);
+  };
+  return wrap;
+}
 async function showArtifact(roomId, artifactId) {
   try {
     const res = await call("artifacts.get", { room_id: roomId, artifact_id: artifactId });
@@ -940,6 +1015,7 @@ async function showArtifact(roomId, artifactId) {
     const body = el("div", "body");
     body.appendChild(renderRich(raw || "(这一版没有正文)"));
     doc.appendChild(body);
+    doc.appendChild(reviewBar(roomId, a));
     box.appendChild(doc);
     $("title").textContent = "产物正文";
     state.mode = "preview"; state.back = "artifacts";

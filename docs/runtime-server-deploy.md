@@ -166,6 +166,19 @@ Symbol，外部调用方拿不到后门。撞上就回 `room_busy`，桌面显�
 - Markdown 表格不再是一屏竖线：390px 放不下五列，所以一行一块、列名在左值在右，
   单元格里的 `<br>` 当换行；`>` 引用渲染成左侧竖线的段落。
 
+## 3.9 人也能给产物表态（`artifacts.review`）
+
+产物评审以前只有 bot 那条路（`artifacts.reviewByBot`），人看完了没法表态 —— 验收就得
+回电脑前。现在多一个**人**的方法（101 个方法，写方法）：
+
+`artifacts.review {room_id, artifact_id, decision: approve|block, note}`
+
+- 打回**必须**写理由，缺了回 `review_note_required`，不落半个状态；
+- 理由写进 `review.blocking`，通过时清空 —— 桌面端读的是同一份 review 字段，
+  所以在手机上说"通过"，桌面那张卡片也会变成已通过；
+- 它不冒充模型判断：`reviewer` 记的是 `human`，bot 评审走另一条路。
+- 手机产物页正文底部因此多了「通过 / 打回」，打回时展开一句理由输入。
+
 ## 4. 反向代理
 
 服务端只认 Bearer token，前面用 Caddy：
@@ -218,7 +231,7 @@ journalctl -u bitbot-runtime -f
 | 启动即退出码 2 | 没给 `BITBOT_RUNTIME_TOKEN`。 |
 | `/healthz` 通，但 `turn` 报 `fetch failed` | 模型厂商域名不可达（例：`apihub.agnes-ai.com` 在某些网络被劫持）。`export BITBOT_LLM_PROVIDER=deepseek` 或换 base_url。 |
 | 内核 `moon exited 255` | `BITBOT_DATA_ROOT` 不在 checkout 内。 |
-| 所有方法 404 | 连到了别的进程。先看 `/methods` 数量对不对（当前 100）。 |
+| 所有方法 404 | 连到了别的进程。先看 `/methods` 数量对不对（当前 101）。 |
 | 壳里 `window.bitbot` undefined | preload 崩了。窗口是 `sandbox:true`，preload **不能** require 仓内模块 —— 门禁 `prove_runtime_parity` 钉了这条。 |
 | 写接口偶发「同一份数据被两头改」 | 有第二个实例在写同一份 `data/`。 |
 

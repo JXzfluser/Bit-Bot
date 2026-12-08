@@ -2653,6 +2653,42 @@ const { createDeviceStore } = require("./runtime_devices");
      与群扇出同理，几十秒量级，不进文件锁 —— 锁住它会把整个数据根的写全排在后面；
      写 artifact 由 surface 自己的原子写兜底。
      缺 room / artifact / reviewer 一律如实拒绝，不默认挑一个 bot 冒充评审。 */
+  /* 人对自己产物的表态：通过 / 打回（打回必须写一句为什么）。
+     bot 的评审走 artifacts.reviewByBot，是另一条路 —— 这里不冒充模型判断，
+     只是把人做的决定落进同一份 review 字段，桌面端看到的也是这一份。 */
+  methods.set("artifacts.review", {
+    write: true,
+    run: write(async (payload) => {
+      const p = payload || {};
+      const roomId = String(p.room_id || p.roomId || "").trim();
+      const artifactId = String(p.artifact_id || p.artifactId || "").trim();
+      const decision = String(p.decision || p.state || "").trim().toLowerCase();
+      const note = String(p.note || p.reason || "").trim();
+      if (!roomId || !artifactId) return { ok: false, error: "room_and_artifact_required" };
+      if (!/^(approve|approved|block|blocked)$/.test(decision)) return { ok: false, error: "review_decision_required" };
+      const state = decision === "approve" || decision === "approved" ? "approved" : "blocked";
+      if (state === "blocked" && !note) return { ok: false, error: "review_note_required" };
+      try {
+        const g = require("./artifact_graph");
+        const res = g.reviewArtifact(DATA_ROOT, roomId, artifactId, {
+          state,
+          reviewer: String(p.reviewer || "human").slice(0, 120),
+          at: new Date().toISOString(),
+          /* 打回的理由就是"拦住它的原因"：写成 blocking，别的壳读到的也是它。 */
+          blocking: state === "blocked" ? [note] : [],
+          suggestions: state === "approved" && note ? [note] : [],
+        });
+        if (res && res.ok) {
+          hub.broadcast("room-updated", { room_id: roomId, reason: "artifact_review" });
+          hub.broadcast("rooms-changed", roomsPayload());
+        }
+        return res;
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err) };
+      }
+    }),
+  });
+
   methods.set("artifacts.reviewByBot", {
     write: true,
     run: async (payload) => {
