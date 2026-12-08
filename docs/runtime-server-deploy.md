@@ -47,6 +47,11 @@ curl -s -H "Authorization: Bearer $BITBOT_RUNTIME_TOKEN" -H 'content-type: appli
 | `BITBOT_DATA_LOCK_STALE_MS` | `120000` | 持锁者多久没动静算死。 |
 | `BITBOT_RUNTIME_APPROVAL_TIMEOUT_MS` | `120000` | 审批握手超时（超时按拒绝，不按同意）。 |
 | `BITBOT_RUNTIME_HEARTBEAT_MS` | `15000` | SSE 心跳。 |
+| `BITBOT_RUNTIME_EVENT_RING` | `200` | 事件环形缓冲长度：断线重连时最多补发这么多帧。 |
+| `BITBOT_RUNTIME_MAX_STREAMS` | `32` | 同时在线的事件流上限，超了回 `503 too_many_streams`（泄漏的页面不能把 fd 吃完）。 |
+| `BITBOT_RUNTIME_AUTH_FAIL_MAX` | `20` | 同一来源在窗口内鉴权失败多少次开始限速。 |
+| `BITBOT_RUNTIME_AUTH_WINDOW_MS` | `60000` | 失败计数窗口。 |
+| `BITBOT_RUNTIME_AUTH_LOCK_MS` | `60000` | 触发后锁多久（期间回 `429`，带 `retry_after_ms`）。 |
 | `BITBOT_RUNTIME_ALLOW_ANON` | 关闭 | 仅限本机调试，别在生产打开。 |
 
 ## 3. 让桌面壳连过来
@@ -79,6 +84,16 @@ const off = window.bitbot.runtime.subscribe((msg) => { /* llm-stream / room-upda
 服务端侧等价写法见 `hosts/shared/runtime_client.js`（Node 用的那份）。注意
 **EventSource 不能带 header**，所以 `/events` 允许 `?token=`；对应的取舍是这条
 路径不记访问日志、推荐仍然只绑回环。
+
+事件流两条承诺：
+
+- **每帧带 `id`（单调递增）**。EventSource 断线重连时会自动带 `Last-Event-ID`，
+  服务端从环形缓冲里把漏掉的帧补发（默认 200 帧，`BITBOT_RUNTIME_EVENT_RING` 可调）；
+  已经追平就不重放。这是「事件明明发生了、界面没动」的主要堵点。
+- **连接数有上限**（默认 32）。超了回 `503 too_many_streams`，而不是让它悄悄把 fd 吃完。
+
+客户端侧：重连成功（收到 `ready`）时应当主动拉一次当前视图 —— 补发能补帧，补不了
+浏览器把页面挂起时丢掉的东西。`hosts/web/{index,mobile}.html` 都是这么做的。
 
 ## 4. 反向代理
 
@@ -204,6 +219,10 @@ curl -s -X POST localhost:18768/rpc -H "Authorization: Bearer $ADMIN" \
 ```
 
 `/healthz` 会回 `devices` 数量，方便确认吊销生效。
+
+> 注意：匿名 `/healthz` 只回 `ok/schema/uptime_ms/methods/auth/devices/sse_clients/events_seq`；
+> `data_root` 与 `pid` 只给带 admin token 的请求 —— 探针不需要知道数据在哪，反代后面这些会被扫。
+> 如果你的监控脚本原来在匿名 healthz 里取 `data_root`，要改成带 token 取，或看别的字段。
 
 **还没做的**：签名级设备凭证（ADR 0008 的 ed25519，签名盖住方法/参数/时间戳/nonce）。
 现在这层挡得住"手机丢了"和"令牌外泄后单独吊销"，挡不住拿到令牌后的重放；

@@ -2523,6 +2523,41 @@ function authorized(req) {
   return authOf(req).ok;
 }
 
+/* 鉴权失败的限速：只绑回环时它没什么用，一旦挂了反代就是唯一挡爆破的东西。
+   口径：同一来源 60s 内错 20 次就锁 60s，回 429；**带对 token 的请求永远不受影响**
+   —— 反代后面所有用户共用一个来源 IP，不能让一个人的爆破把其他人一起锁死。 */
+const AUTH_FAIL_WINDOW_MS = Number(process.env.BITBOT_RUNTIME_AUTH_WINDOW_MS || 60000);
+const AUTH_FAIL_MAX = Number(process.env.BITBOT_RUNTIME_AUTH_FAIL_MAX || 20);
+const AUTH_LOCK_MS = Number(process.env.BITBOT_RUNTIME_AUTH_LOCK_MS || 60000);
+const authFails = new Map();
+
+function clientIp(req) {
+  const raw = String((req.socket && req.socket.remoteAddress) || "");
+  return raw.replace(/^::ffff:/, "") || "unknown";
+}
+
+function authLockRemaining(ip) {
+  const rec = authFails.get(ip);
+  if (!rec) return 0;
+  const now = Date.now();
+  if (rec.lockedUntil > now) return rec.lockedUntil - now;
+  if (rec.lockedUntil || now - rec.firstAt > AUTH_FAIL_WINDOW_MS) {
+    authFails.delete(ip);
+    return 0;
+  }
+  return 0;
+}
+
+function noteAuthFail(ip) {
+  const now = Date.now();
+  let rec = authFails.get(ip);
+  if (!rec || now - rec.firstAt > AUTH_FAIL_WINDOW_MS) rec = { count: 0, firstAt: now, lockedUntil: 0 };
+  rec.count += 1;
+  if (rec.count >= AUTH_FAIL_MAX) rec.lockedUntil = now + AUTH_LOCK_MS;
+  authFails.set(ip, rec);
+  if (authFails.size > 1024) authFails.clear();
+}
+
 function sendJson(res, status, payload) {
   const body = Buffer.from(JSON.stringify(payload), "utf8");
   res.writeHead(status, {
@@ -2554,24 +2589,52 @@ function readBody(req) {
 const HUB_HEARTBEAT_MS = Number(process.env.BITBOT_RUNTIME_HEARTBEAT_MS || 15000);
 const APPROVAL_TIMEOUT_MS = Number(process.env.BITBOT_RUNTIME_APPROVAL_TIMEOUT_MS || 120000);
 
-function createHub() {
+/* 事件总线。三件事必须做对，否则手机端/薄壳会出现「明明发生了，界面没动」：
+   1. 每一帧带 id（单调递增 seq）—— EventSource 重连时会自动带 Last-Event-ID；
+   2. 留一个环形缓冲，重连时把断线期间漏掉的帧补发；
+   3. 连接数有上限，否则一个泄漏的页面把 fd 吃完，服务看着还活着但不干活。 */
+const EVENT_RING_SIZE = Number(process.env.BITBOT_RUNTIME_EVENT_RING || 200);
+const MAX_STREAMS = Number(process.env.BITBOT_RUNTIME_MAX_STREAMS || 32);
+
+function createHub(opts = {}) {
   const clients = new Set();
+  const ringSize = Number(opts.ringSize || EVENT_RING_SIZE);
+  const maxClients = Number(opts.maxClients || MAX_STREAMS);
+  const ring = [];
+  let seq = 0;
+
+  const writeTo = (res, text) => {
+    try {
+      res.write(text);
+      return true;
+    } catch (_) {
+      clients.delete(res);
+      return false;
+    }
+  };
+
   const hub = {
-    add(res) {
+    add(res, { lastId } = {}) {
       clients.add(res);
       res.on("close", () => clients.delete(res));
-    },
-    size: () => clients.size,
-    broadcast(name, payload) {
-      if (clients.size === 0) return;
-      const frame = `event: ${name}\ndata: ${JSON.stringify(payload == null ? {} : payload)}\n\n`;
-      for (const res of clients) {
-        try {
-          res.write(frame);
-        } catch (_) {
-          clients.delete(res);
-        }
+      /* 断线补偿：只补客户端真的缺的那几帧，不重放整个历史。 */
+      const want = String(lastId == null ? "" : lastId).trim();
+      if (want && /^\d+$/.test(want)) {
+        const from = Number(want);
+        for (const item of ring) if (item.seq > from) writeTo(res, item.frame);
       }
+      return true;
+    },
+    isFull: () => clients.size >= maxClients,
+    maxClients: () => maxClients,
+    size: () => clients.size,
+    seq: () => seq,
+    broadcast(name, payload) {
+      seq += 1;
+      const text = `id: ${seq}\nevent: ${name}\ndata: ${JSON.stringify(payload == null ? {} : payload)}\n\n`;
+      ring.push({ seq, frame: text });
+      if (ring.length > ringSize) ring.splice(0, ring.length - ringSize);
+      for (const res of clients) writeTo(res, text);
     },
   };
   const timer = setInterval(() => {
@@ -2714,18 +2777,25 @@ function createRuntimeServer(opts = {}) {
 
     if (p === "/healthz" && (req.method === "GET" || req.method === "HEAD")) {
       // 健康检查不鉴权：systemd / 探针要能在没有 token 的情况下判活。
-      // 只回计数与版本，不回任何业务数据。
-      return sendJson(res, 200, {
+      // 只回计数与版本，不回任何业务数据；**路径与 pid 只给 admin**
+      // —— 探针不需要知道 data_root 在哪，反代后面这些是要被扫的。
+      const who = authOf(req);
+      const verbose = who.ok && who.role === "admin";
+      const body = {
         ok: true,
         schema: 1,
-        pid: process.pid,
         uptime_ms: Date.now() - startedAt,
-        data_root: DATA_ROOT,
         methods: methods.size,
         auth: TOKEN ? "bearer" : "anon",
         devices: (() => { try { return deviceStore.list().devices.filter((d) => !d.revoked).length; } catch (_) { return null; } })(),
         sse_clients: hub.size(),
-      });
+        events_seq: hub.seq(),
+      };
+      if (verbose) {
+        body.pid = process.pid;
+        body.data_root = DATA_ROOT;
+      }
+      return sendJson(res, 200, body);
     }
 
     /* 浏览器薄壳：同一个 origin 下有页面，就不需要 CORS，也不需要把 token 编进
@@ -2762,29 +2832,45 @@ function createRuntimeServer(opts = {}) {
     }
 
     if (p === "/events" && req.method === "GET") {
-      /* EventSource 不能带 header，所以这一条允许 ?token=；
-         代价是 token 会进 URL —— 因此本服务不记访问日志，也只绑回环。 */
+      /* EventSource 不能带 header，所以这一条允许 ?token=（以及即将替换它的
+         ?ticket=）；代价是凭证会进 URL —— 因此本服务不记访问日志，也只绑回环。 */
       const qToken = String(url.searchParams.get("token") || url.searchParams.get("access_token") || "");
+      const ip = clientIp(req);
       let authed = authOf(req).ok;
       if (!authed && qToken) {
         authed = Boolean(TOKEN && timingSafeEqual(qToken, TOKEN)) ||
           Boolean((() => { try { return deviceStore.findByToken(qToken); } catch (_) { return null; } })());
       }
-      if (!authed) return sendJson(res, 401, { ok: false, error: "unauthorized" });
+      if (!authed) {
+        noteAuthFail(ip);
+        const wait = authLockRemaining(ip);
+        if (wait) return sendJson(res, 429, { ok: false, error: "too_many_auth_failures", retry_after_ms: wait });
+        return sendJson(res, 401, { ok: false, error: "unauthorized" });
+      }
+      if (hub.isFull()) {
+        return sendJson(res, 503, { ok: false, error: "too_many_streams", max: hub.maxClients() });
+      }
+      /* 断线补偿：EventSource 重连时自己带 Last-Event-ID，老客户端则用 ?last_id=。 */
+      const lastId = String(req.headers["last-event-id"] || url.searchParams.get("last_id") || "");
       res.writeHead(200, {
         "content-type": "text/event-stream; charset=utf-8",
         "cache-control": "no-store",
         connection: "keep-alive",
         "x-accel-buffering": "no",
       });
-      res.write(`event: ready\ndata: ${JSON.stringify({ schema: 1, pid: process.pid })}\n\n`);
-      hub.add(res);
+      res.write(`event: ready\ndata: ${JSON.stringify({ schema: 1, pid: process.pid, seq: hub.seq() })}\n\n`);
+      hub.add(res, { lastId });
       return;
     }
 
     if (p === "/methods" && req.method === "GET") {
       const who = authOf(req);
-      if (!who.ok) return sendJson(res, 401, { ok: false, error: "unauthorized" });
+      if (!who.ok) {
+        noteAuthFail(clientIp(req));
+        const wait = authLockRemaining(clientIp(req));
+        if (wait) return sendJson(res, 429, { ok: false, error: "too_many_auth_failures", retry_after_ms: wait });
+        return sendJson(res, 401, { ok: false, error: "unauthorized" });
+      }
       /* 方法清单是给运维看的（也暴露了写方法名单），设备令牌不给。 */
       if (who.role !== "admin") return sendJson(res, 403, { ok: false, error: "admin_only" });
       return sendJson(res, 200, {
@@ -2795,7 +2881,13 @@ function createRuntimeServer(opts = {}) {
 
     if (p === "/rpc" && req.method === "POST") {
       const who = authOf(req);
-      if (!who.ok) return sendJson(res, 401, { ok: false, error: "unauthorized" });
+      if (!who.ok) {
+        const ip = clientIp(req);
+        noteAuthFail(ip);
+        const wait = authLockRemaining(ip);
+        if (wait) return sendJson(res, 429, { ok: false, error: "too_many_auth_failures", retry_after_ms: wait });
+        return sendJson(res, 401, { ok: false, error: "unauthorized" });
+      }
       let payload = null;
       try {
         payload = JSON.parse(await readBody(req));

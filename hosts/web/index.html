@@ -2,6 +2,7 @@
 <html lang="zh-CN" data-app="bitbot-web-shell">
 <head>
 <meta charset="utf-8" />
+<link rel="icon" href="data:," />
 <title>Bit Bot · 运行时控制台</title>
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <style>
@@ -207,7 +208,16 @@ function subscribe() {
   if (state.es) { state.es.close(); state.es = null; }
   const es = new EventSource("/events?token=" + encodeURIComponent(state.token));
   state.es = es;
-  es.addEventListener("ready", () => setStatus(true, "已连接 · 事件流就绪"));
+  es.addEventListener("ready", () => {
+    const reconnected = Boolean(state.down);
+    state.down = false;
+    setStatus(true, "已连接 · 事件流就绪");
+    /* 重连成功先对齐一次真实状态：补发能补帧，补不了浏览器睡着时丢掉的东西。 */
+    if (reconnected) {
+      loadSessions().catch(() => {});
+      if (state.sessionId) openSession(state.sessionId).catch(() => {});
+    }
+  });
   es.addEventListener("llm-stream", (ev) => {
     let d = null;
     try { d = JSON.parse(ev.data); } catch { return; }
@@ -217,7 +227,7 @@ function subscribe() {
   });
   es.addEventListener("room-updated", () => { if (state.sessionId) openSession(state.sessionId).catch(() => {}); });
   es.addEventListener("sessions-changed", () => { loadSessions().catch(() => {}); });
-  es.onerror = () => setStatus(false, "事件流断了（会自动重连）");
+  es.onerror = () => { state.down = true; setStatus(false, "事件流断了（会自动重连）"); };
 }
 
 async function connect() {
@@ -226,10 +236,27 @@ async function connect() {
   sessionStorage.setItem("bitbot.token", state.token);
   try {
     const h = await fetch("/healthz").then((r) => r.json());
-    setStatus(true, "已连接 · 方法 " + h.methods + " 个 · pid " + h.pid);
+    setStatus(true, "已连接 · 方法 " + h.methods + " 个");
   } catch (err) {
     setStatus(false, "连不上服务");
     toast("健康检查失败：" + String((err && err.message) || err));
+    return;
+  }
+  /* healthz 不验令牌（探针要能无凭证判活）：真正判「这把 token 能不能用」的
+     是第一个鉴权请求。别让页面先显示「已连接」再在列表上抛一个莫名错误。 */
+  try {
+    await call("bots.list");
+  } catch (err) {
+    const msg = String((err && err.message) || err);
+    if (msg === "unauthorized") {
+      setStatus(false, "令牌无效");
+      toast("令牌无效：这不是服务端的 BITBOT_RUNTIME_TOKEN");
+    } else if (msg === "too_many_auth_failures") {
+      setStatus(false, "试错太多，稍后再试");
+    } else {
+      setStatus(false, "连不上服务");
+      toast(msg);
+    }
     return;
   }
   subscribe();

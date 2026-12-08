@@ -2,6 +2,7 @@
 <html lang="zh-CN" data-app="bitbot-mobile-shell">
 <head>
 <meta charset="utf-8" />
+<link rel="icon" href="data:," />
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1" />
 <meta name="theme-color" content="#0a0c10" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -682,11 +683,25 @@ async function showArtifact(roomId, artifactId) {
 }
 
 /* ── 连接与事件 ───────────────────────────────────── */
+/* 断线重连后先对齐一次真实状态：服务端会把漏掉的帧补发（Last-Event-ID），
+   但补不了「页面睡着时被浏览器停掉的东西」，所以重连成功就主动拉一次当前视图。 */
+function resync() {
+  loadApprovals().catch(() => {});
+  if (state.mode === "room" && state.room) openRoom(state.room).catch(() => {});
+  else if (state.mode === "preview") switchTab("artifacts", true);
+  else if (state.mode === "session" && state.sessionId) openSession(state.sessionId, $("title").textContent).catch(() => {});
+  else switchTab(state.tab, true);
+}
 function subscribe() {
   if (state.es) state.es.close();
   const es = new EventSource("/events?token=" + encodeURIComponent(state.token));
   state.es = es;
-  es.addEventListener("ready", () => setStatus(true, "在线"));
+  es.addEventListener("ready", () => {
+    const reconnected = Boolean(state.down);
+    state.down = false;
+    setStatus(true, "在线");
+    if (reconnected) resync();
+  });
   es.addEventListener("llm-stream", (ev) => {
     let d = null; try { d = JSON.parse(ev.data); } catch { return; }
     if (d && d.phase === "start") setStatus(true, "生成中");
@@ -696,7 +711,7 @@ function subscribe() {
     if (state.tab === "rooms") loadRooms().catch(() => {});
     if (state.tab === "artifacts") loadArtifacts().catch(() => {});
   });
-  es.onerror = () => setStatus(false, "重连中");
+  es.onerror = () => { state.down = true; setStatus(false, "重连中"); };
 }
 async function connect() {
   state.token = $("token").value.trim();

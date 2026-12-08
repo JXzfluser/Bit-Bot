@@ -76,6 +76,40 @@ function req(method, urlPath, { token, body } = {}) {
   });
 }
 
+/* 开一条 SSE：等 ready 帧（或超时）后把控制权交回来，body 继续累积，
+   最后用 close() 收。用来验「帧有没有 id」「断线能不能补」。 */
+function openSse({ token, lastId, waitMs = 2500 } = {}) {
+  return new Promise((resolve) => {
+    const headers = {};
+    if (token) headers.authorization = `Bearer ${token}`;
+    if (lastId != null) headers["last-event-id"] = String(lastId);
+    const r = http.request(
+      { host: "127.0.0.1", port: PORT, path: `/events?token=${encodeURIComponent(token || "")}`, method: "GET", headers },
+      (res) => {
+        let body = "";
+        let ready = null;
+        res.on("data", (c) => {
+          body += c;
+          const m = /event: ready\ndata: (.+)\n\n/.exec(body);
+          if (m && !ready) {
+            try { ready = JSON.parse(m[1]); } catch (_) { ready = {}; }
+            resolve({ status: res.statusCode, get body() { return body; }, ready, close: () => r.destroy() });
+          }
+        });
+        res.on("error", () => {});
+        res.on("end", () => {
+          if (!ready) resolve({ status: res.statusCode, get body() { return body; }, ready: null, close: () => r.destroy() });
+        });
+        setTimeout(() => {
+          if (!ready) resolve({ status: res.statusCode, get body() { return body; }, ready: null, close: () => r.destroy() });
+        }, waitMs);
+      },
+    );
+    r.on("error", () => {});
+    r.end();
+  });
+}
+
 async function waitReady() {
   const deadline = Date.now() + 15000;
   while (Date.now() < deadline) {
@@ -137,6 +171,8 @@ async function main() {
     BITBOT_RUNTIME_PORT: String(PORT),
     BITBOT_RUNTIME_TOKEN: TOKEN,
     BITBOT_RUNTIME_HOST: "127.0.0.1",
+    /* 事件流上限调小，才测得出「满了要 503」而不必开 32 条连接。 */
+    BITBOT_RUNTIME_MAX_STREAMS: "3",
   });
 
   try {
@@ -144,7 +180,12 @@ async function main() {
     check("healthz 200", Boolean(health), { log: srv.log().slice(-300) });
     check("healthz schema=1", health && health.schema === 1, health);
     check("healthz 报 auth=bearer", health && health.auth === "bearer", health);
-    check("healthz 指到临时数据根", health && health.data_root === dataRoot, health && health.data_root);
+    /* 探针不需要知道数据在哪：匿名 healthz 不许回绝对路径与 pid，反代后面这些会被扫。 */
+    check("healthz 匿名不回 data_root", health && health.data_root === undefined, health && health.data_root);
+    check("healthz 匿名不回 pid", health && health.pid === undefined, health && health.pid);
+    const healthAuthed = await req("GET", "/healthz", { token: TOKEN });
+    check("healthz 带 admin token 才报 data_root", healthAuthed.json && healthAuthed.json.data_root === dataRoot, healthAuthed.json && healthAuthed.json.data_root);
+    check("healthz 报事件序号", typeof (health && health.events_seq) === "number", health && health.events_seq);
 
     /* 浏览器薄壳：页面本身不要鉴权（它还没有 token），但不能泄任何业务数据，
        更不能把 token 写进 HTML。 */
@@ -816,6 +857,51 @@ async function main() {
       body: sseReady.body.slice(0, 120),
     });
 
+    /* ---- 事件可追溯 / 断线可补偿 ---------------------------------------
+       「明明发生了，界面没动」的根因通常不是 SSE 断了，而是断了之后没人补。
+       这里钉两条：帧必须带单调 id；重连带 Last-Event-ID 时必须把漏掉的帧补上。 */
+    console.log("[4b-2] 事件 id 与断线补偿");
+    const s1 = await openSse({ token: TOKEN });
+    const seq0 = s1 && s1.ready && s1.ready.seq;
+    check("ready 帧报事件序号", Number.isFinite(seq0), s1 && s1.ready);
+    const mk1 = await req("POST", "/rpc", { token: TOKEN, body: { method: "sessions.create", args: ["门禁-补偿-1"] } });
+    check("建会话成功（触发一次广播）", mk1.status === 200 && mk1.json && mk1.json.ok === true, mk1.json);
+    await new Promise((s) => setTimeout(s, 400));
+    const liveBody = s1.body;
+    check("广播帧带单调 id", new RegExp(`id: ${seq0 + 1}\\nevent: sessions-changed`).test(liveBody), liveBody.slice(-200));
+    s1.close();
+    await new Promise((s) => setTimeout(s, 200));
+
+    const mk2 = await req("POST", "/rpc", { token: TOKEN, body: { method: "sessions.create", args: ["门禁-补偿-2"] } });
+    check("断线期间再触发一次广播", mk2.status === 200 && mk2.json && mk2.json.ok === true, mk2.json);
+    const s2 = await openSse({ token: TOKEN, lastId: seq0 + 1 });
+    await new Promise((s) => setTimeout(s, 400));
+    check(
+      "重连带 Last-Event-ID → 补上断线期间漏掉的帧",
+      new RegExp(`id: ${seq0 + 2}\\nevent: sessions-changed`).test(s2.body),
+      s2.body.slice(-200),
+    );
+    s2.close();
+    await new Promise((s) => setTimeout(s, 200));
+    const s3 = await openSse({ token: TOKEN, lastId: seq0 + 2 });
+    await new Promise((s) => setTimeout(s, 400));
+    const replayed = (s3.body.match(/^id: \d+$/gm) || []).filter((l) => Number(l.slice(4)) > seq0 + 2);
+    check("已经追平 → 不重放旧帧", replayed.length === 0, { replayed });
+    s3.close();
+    await new Promise((s) => setTimeout(s, 200));
+
+    /* 连接数上限：泄漏的页面不能把 fd 吃完，服务假装还活着。 */
+    console.log("[4b-3] 事件流上限");
+    const holders = [];
+    for (let i = 0; i < 3; i += 1) holders.push(await openSse({ token: TOKEN }));
+    const overflow = await openSse({ token: TOKEN, waitMs: 1200 });
+    check("超过上限 → 503 too_many_streams", overflow.status === 503 && /too_many_streams/.test(overflow.body), {
+      status: overflow.status,
+      body: overflow.body.slice(0, 120),
+    });
+    for (const h of holders) h.close();
+    await new Promise((s) => setTimeout(s, 300));
+
     console.log("[4c] 回合状态");
     const emptyTurn = await req("POST", "/rpc", { token: TOKEN, body: { method: "turn", args: [{ text: "  " }] } });
     check(
@@ -850,6 +936,23 @@ async function main() {
     check("未知路径 404", notFound.status === 404, notFound);
     const stillAlive = await req("GET", "/healthz");
     check("坏请求之后服务还活着", stillAlive.status === 200, stillAlive);
+
+    /* ---- 鉴权爆破限速 ---------------------------------------------------
+       只绑回环时这条没什么用；一旦挂到反代后面，它是唯一挡爆破的东西。
+       口径：错 20 次锁 60s；带对 token 的请求永远不误伤（反代后面大家共用来源 IP）。 */
+    console.log("[8] 鉴权失败限速");
+    let lastBad = null;
+    for (let i = 0; i < 26; i += 1) {
+      lastBad = await req("POST", "/rpc", { token: `bad-${i}-${Math.random()}`, body: { method: "sessions.list", args: [] } });
+    }
+    check(
+      "连续错 token → 429 too_many_auth_failures",
+      lastBad && lastBad.status === 429 && lastBad.json && lastBad.json.error === "too_many_auth_failures",
+      { status: lastBad && lastBad.status, body: lastBad && lastBad.json },
+    );
+    check("429 带 retry_after_ms", Boolean(lastBad && lastBad.json && lastBad.json.retry_after_ms > 0), lastBad && lastBad.json);
+    const goodAfterLock = await req("POST", "/rpc", { token: TOKEN, body: { method: "sessions.list", args: [] } });
+    check("锁住之后带对 token 仍然 200（不误伤同 IP 的正常客户端）", goodAfterLock.status === 200, goodAfterLock.status);
   } finally {
     srv.child.kill("SIGTERM");
     await new Promise((s) => setTimeout(s, 500));
