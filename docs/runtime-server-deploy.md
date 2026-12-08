@@ -216,6 +216,30 @@ Symbol，外部调用方拿不到后门。撞上就回 `room_busy`，桌面显�
 等了 368ms 后跑起来并正常回答；第三个排队后被 `turn.cancel` 取消，立刻拿到
 `turn_cancelled`，队列归零。
 
+## 3.12 亮色主题与"装到主屏幕"
+
+### 主题
+
+手机页原先只有深色。现在多一组亮色真值（`[data-theme="light"]`：底 #f4f6fb、白卡片、
+深字、深描边），不是简单反色 —— 顶栏玻璃、底部输入条、代码块、蓝引用卡、toast 都各自
+有一份亮色覆盖，白底上不会糊成一团。切换入口在右上「⋯ → 设置」：
+
+- 跟随系统（默认，`prefers-color-scheme` 变化实时生效）；
+- 浅色 / 深色（手动选定后按选定来，记在 `localStorage["bitbot.theme"]`）。
+
+### PWA
+
+- `/manifest.webmanifest`：`start_url=/m`、`display=standalone`、192/512 图标、
+  亮暗两套 `theme-color`；
+- `/icons/{icon-192,icon-512,apple-touch-icon}.png` 由脚本生成（蓝→靛渐变圆角 + B）；
+- `/sw.js`：**只缓存壳**（`/m`、manifest、图标），`/rpc` 与 `/events` 明确跳过 ——
+  活数据被缓存住，用户看到的只会是旧答案；页面走网络优先、断网回缓存；
+- 运行时的静态路由只认这五个固定路径（不做目录遍历），`sw.js` 用 `no-cache`。
+
+真跑验证：浏览器里 `serviceWorker.getRegistrations()` 有 `/sw.js` 且刷新后
+`navigator.serviceWorker.controller` 为真，manifest 解析出 start=/m、display=standalone、
+图标 192/512；手机上「添加到主屏幕」即可全屏打开 `/m`。
+
 ## 4. 反向代理
 
 服务端只认 Bearer token，前面用 Caddy：

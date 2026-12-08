@@ -3110,6 +3110,34 @@ function createRuntimeServer(opts = {}) {
       }
     }
 
+    /* PWA 件：manifest / 图标 / service worker。只认这三类固定路径，不做目录遍历
+       —— 手机「添加到主屏幕」要的正是这四样。 */
+    {
+      const PWA_FILES = {
+        "/manifest.webmanifest": ["manifest.webmanifest", "application/manifest+json; charset=utf-8"],
+        "/sw.js": ["sw.js", "text/javascript; charset=utf-8"],
+        "/icons/icon-192.png": ["icons/icon-192.png", "image/png"],
+        "/icons/icon-512.png": ["icons/icon-512.png", "image/png"],
+        "/icons/apple-touch-icon.png": ["icons/apple-touch-icon.png", "image/png"],
+      };
+      const hit = PWA_FILES[p];
+      if (hit && (req.method === "GET" || req.method === "HEAD")) {
+        try {
+          const buf = fs.readFileSync(path.join(__dirname, "..", "web", hit[0]));
+          res.writeHead(200, {
+            "content-type": hit[1],
+            "content-length": buf.length,
+            "cache-control": p === "/sw.js" ? "no-cache" : "public, max-age=86400",
+            "x-content-type-options": "nosniff",
+            "service-worker-allowed": "/",
+          });
+          return res.end(req.method === "HEAD" ? undefined : buf);
+        } catch (err) {
+          return sendJson(res, 404, { ok: false, error: "pwa_asset_missing", asset: p });
+        }
+      }
+    }
+
     if (p === "/events" && req.method === "GET") {
       /* EventSource 不能带 header，所以这一条允许 ?token=（以及即将替换它的
          ?ticket=）；代价是凭证会进 URL —— 因此本服务不记访问日志，也只绑回环。 */

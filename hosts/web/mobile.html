@@ -8,6 +8,14 @@
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 <title>Bit Bot</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#0b1020" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f4f6fb" media="(prefers-color-scheme: light)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Bit Bot">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="icon" href="/icons/icon-192.png">
 <style>
   :root{
     --bg:#090b0f;
@@ -37,6 +45,29 @@
     font:15px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue",sans-serif;
     display:flex;flex-direction:column;overscroll-behavior:none;
   }
+
+  /* 亮色不是"反色"：底、描边、气泡各给一组真值，免得白底上一片灰糊。 */
+  :root[data-theme="light"]{
+    --bg:#f4f6fb; --surface:#ffffff; --surface-2:#f2f5fa; --surface-3:#e8edf5;
+    --hairline:rgba(15,23,42,.08); --hairline-strong:rgba(15,23,42,.14);
+    --text:#0f172a; --text-dim:#4b556b; --text-faint:#8b95a8;
+    --shadow:0 16px 40px rgba(15,23,42,.10);
+  }
+  :root[data-theme="light"] body{background:radial-gradient(120% 55% at 50% -12%, rgba(59,130,246,.10), transparent 62%), var(--bg)}
+  :root[data-theme="light"] header{background:linear-gradient(to bottom, rgba(255,255,255,.95), rgba(255,255,255,.72))}
+  :root[data-theme="light"] nav{background:rgba(255,255,255,.92)}
+  :root[data-theme="light"] .composer{background:linear-gradient(to top, rgba(255,255,255,.98), rgba(255,255,255,.86))}
+  :root[data-theme="light"] .dot{box-shadow:0 0 0 3px rgba(15,23,42,.05)}
+  :root[data-theme="light"] .bubble code,
+  :root[data-theme="light"] .doc .body code,
+  :root[data-theme="light"] .gate code{background:rgba(15,23,42,.06)}
+  :root[data-theme="light"] .bubble strong{color:#0b1220}
+  :root[data-theme="light"] .aref{background:linear-gradient(180deg,rgba(59,130,246,.08),rgba(59,130,246,.02))}
+  :root[data-theme="light"] .aref .areftop{color:#2563eb}
+  :root[data-theme="light"] .doc .vmore{color:#2563eb}
+  :root[data-theme="light"] .sheet{background:rgba(15,23,42,.35)}
+  :root[data-theme="light"] #toast{background:#fff1f0;color:#8a1f1a;border-color:rgba(248,113,113,.4)}
+  :root[data-theme="light"] .msg.sys .bubble{color:var(--text-dim)}
 
   /* ── 顶栏 ─────────────────────────────────────────── */
   header{
@@ -374,6 +405,52 @@ function toast(msg) {
   t.style.display = msg ? "block" : "none";
   clearTimeout(toast._t);
   if (msg) toast._t = setTimeout(() => (t.style.display = "none"), 5000);
+}
+/* 主题：默认跟系统走，用户手动选定后就按他选的来（手机常年在深色和白天之间切）。 */
+const THEME_KEY = "bitbot.theme";
+function themeChoice() { return localStorage.getItem(THEME_KEY) || "auto"; }
+function applyTheme(choice) {
+  const mode = choice || themeChoice();
+  const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+  const resolved = mode === "auto" ? (dark ? "dark" : "light") : mode;
+  document.documentElement.dataset.theme = resolved;
+  return resolved;
+}
+function openMenu() {
+  const sheet = el("div", "sheet");
+  const box = el("div", "sheetbox");
+  box.appendChild(el("h3", "", "设置"));
+  const list = el("div", "sheetlist");
+  const current = themeChoice();
+  const themes = [["auto", "跟随系统"], ["light", "浅色"], ["dark", "深色"]];
+  for (const [value, label] of themes) {
+    const row = el("div", "sheetrow");
+    row.appendChild(el("div", "n", label + (current === value ? " · 当前" : "")));
+    row.onclick = () => {
+      localStorage.setItem(THEME_KEY, value);
+      applyTheme(value);
+      sheet.remove();
+      toast("主题已切换：" + label);
+    };
+    list.appendChild(row);
+  }
+  const outRow = el("div", "sheetrow");
+  outRow.appendChild(el("div", "n", "断开并清除这台设备上的令牌"));
+  outRow.appendChild(el("div", "m", "下次进来要重新粘一次令牌"));
+  outRow.onclick = () => {
+    if (!confirm("断开并清除这台设备上的令牌？")) return;
+    localStorage.removeItem(TOKEN_KEY);
+    if (state.es) state.es.close();
+    location.reload();
+  };
+  list.appendChild(outRow);
+  box.appendChild(list);
+  const cancel = el("div", "sheetcancel", "取消");
+  cancel.onclick = () => sheet.remove();
+  box.appendChild(cancel);
+  sheet.appendChild(box);
+  sheet.onclick = (e) => { if (e.target === sheet) sheet.remove(); };
+  document.body.appendChild(sheet);
 }
 function setStatus(ok, text) {
   $("dot").className = "dot " + (ok ? "on" : "off");
@@ -1304,13 +1381,15 @@ $("text").addEventListener("keydown", (e) => {
     e.preventDefault(); send();
   }
 });
-$("menu").onclick = () => {
-  if (confirm("断开并清除这台设备上的令牌？")) {
-    localStorage.removeItem(TOKEN_KEY);
-    if (state.es) state.es.close();
-    location.reload();
-  }
-};
+$("menu").onclick = openMenu;
+/* 装到主屏幕：壳进离线缓存，/rpc 与 /events 永远走网络（缓存住就是旧答案）。 */
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("/sw.js").catch(() => {});
+}
+applyTheme();
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
+  if (themeChoice() === "auto") applyTheme("auto");
+});
 $("go").onclick = connect;
 $("token").value = state.token;
 if (state.token) connect();

@@ -393,6 +393,29 @@ async function main() {
     check("排队逻辑单独成模块（顺序/取消不掺 LLM）", fs.existsSync(path.join(REPO, "hosts/shared/turn_queue.js")));
     void allMethods;
 
+    /* PWA：手机上"添加到主屏幕"要的四样，一样都不能 404，类型也得对。 */
+    console.log("[2g] PWA 件");
+    {
+      const assets = [
+        ["/manifest.webmanifest", "application/manifest+json"],
+        ["/sw.js", "text/javascript"],
+        ["/icons/icon-192.png", "image/png"],
+        ["/icons/icon-512.png", "image/png"],
+        ["/icons/apple-touch-icon.png", "image/png"],
+      ];
+      for (const [route, mime] of assets) {
+        const r = await req("GET", route);
+        check(`${route} 拿得到且类型正确`, r.status === 200 && String((r.headers || {})["content-type"] || "").includes(mime), { status: r.status, type: (r.headers || {})["content-type"] });
+      }
+      const man = await req("GET", "/manifest.webmanifest");
+      let m = null;
+      try { m = JSON.parse(man.text); } catch (_) { m = null; }
+      check("manifest 是合法 JSON 且起页是 /m", Boolean(m && m.start_url === "/m" && m.display === "standalone"), m && { start: m.start_url, display: m.display });
+      check("manifest 图标尺寸对得上（192/512）", Boolean(m && (m.icons || []).some((i) => i.sizes === "192x192") && (m.icons || []).some((i) => i.sizes === "512x512")), m && (m.icons || []).map((i) => i.sizes));
+      check("手机页认得出 manifest 与 service worker", /rel="manifest"/.test(mobileSrc) && /serviceWorker\.register\("\/sw\.js"\)/.test(mobileSrc));
+      check("service worker 不缓存 /rpc 与 /events（缓存住就是旧答案）", /pathname === "\/rpc" \|\| url\.pathname === "\/events"/.test(fs.readFileSync(path.join(REPO, "hosts/web/sw.js"), "utf8")));
+    }
+
     const shellRpc = await req("POST", "/rpc", { token: "", body: { method: "sessions.list", args: [] } });
     check("页面不鉴权 ≠ 数据不鉴权", shellRpc.status === 401, shellRpc.status);
 
