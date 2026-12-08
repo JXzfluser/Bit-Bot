@@ -34,6 +34,23 @@ curl -s -H "Authorization: Bearer $BITBOT_RUNTIME_TOKEN" -H 'content-type: appli
      -d '{"method":"sessions.list","args":[]}' localhost:18768/rpc | head -c 300
 ```
 
+## 1.1 上线前跑一次自检
+
+```bash
+export PATH="$HOME/.moon/bin:$PATH"
+node scripts/runtime_doctor.js --token "$BITBOT_RUNTIME_TOKEN"
+```
+
+十项，只读、不写任何文件、不改配置：Node 版本、MoonBit 内核、仓库完整、数据根
+（在不在 checkout 内、可不可写）、LLM provider（含 `.env.local` 与 `active.json`
+不一致的提醒）、服务可达、令牌有效、设备令牌数、事件流是否真的在吐帧。
+
+- 全绿 → 退出码 0，可以对外；
+- 有 ✗ → 退出码 1，末尾直接把「先修哪些」列出来；
+- 有 `!` → 警告，通常是"能跑但别这么上线"（anon 模式、没配 provider、0 台设备）。
+
+想顺带确认模型域名通不通，加 `--probe-llm`（会往 `/models` 发一次请求，401 也算通）。
+
 ## 2. 环境变量
 
 | 变量 | 默认 | 说明 |

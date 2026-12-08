@@ -16,7 +16,7 @@
  * 用法：node scripts/prove_runtime_server.js
  */
 
-const { spawn } = require("child_process");
+const { spawn, execFileSync } = require("child_process");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
@@ -225,6 +225,29 @@ async function main() {
     const mobileShell = await req("GET", "/m");
     check("手机页 200", mobileShell.status === 200 && /mobile/.test(String(mobileShell.text || "").slice(0, 400)), mobileShell.status);
     check("手机页带同一份 CSP", /frame-ancestors 'none'/.test(String((mobileShell.headers || {})["content-security-policy"] || "")), mobileShell.headers);
+
+    /* ---- 上线自检脚本：它自己也得当门禁的一部分，否则坏了没人知道 -------- */
+    console.log("[2e] 上线自检（doctor）");
+    const doctorRun = (args) => {
+      try {
+        return {
+          code: 0,
+          out: execFileSync(process.execPath, [path.join(REPO, "scripts/runtime_doctor.js"), ...args], {
+            encoding: "utf8",
+            timeout: 30000,
+            env: { ...process.env, BITBOT_RUNTIME_TOKEN: "" },
+          }),
+        };
+      } catch (e) {
+        return { code: Number(e.status) || 1, out: String((e.stdout || "") + (e.stderr || "")) };
+      }
+    };
+    const docOk = doctorRun(["--url", `http://127.0.0.1:${PORT}`, "--token", TOKEN]);
+    check("doctor 对健康服务退出码 0", docOk.code === 0, docOk.out.slice(-300));
+    check("doctor 报 0 阻塞", /0 阻塞/.test(docOk.out), docOk.out.slice(-200));
+    const docBad = doctorRun(["--url", "http://127.0.0.1:1", "--token", TOKEN]);
+    check("doctor 连不上时退出码 1（阻塞要说出口）", docBad.code === 1, { code: docBad.code });
+    check("doctor 指出是哪一项不通", /服务可达/.test(docBad.out), docBad.out.slice(-200));
 
     /* ---- 分页：显式传参才生效，桌面那条 IPC 的默认行为一字不动 ---------- */
     console.log("[2d] 分页");
