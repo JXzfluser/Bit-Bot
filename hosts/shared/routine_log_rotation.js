@@ -18,6 +18,9 @@ const zlib = require("zlib");
 
 const KEEP_FIRE = 500;
 const KEEP_SWEEP = 200;
+/* draft 也是「一次 fire 的产物」，同一场事故留下 2.2 万个。保留最近 500 份
+   已足够看清最近在提什么；更早的进归档，需要时还能解出来查。 */
+const KEEP_DRAFT = 500;
 /* 目录里超过这个数才值得扫一遍排序；平时写入不付这份成本。 */
 const TRIGGER = 800;
 
@@ -28,6 +31,7 @@ function monthOf(ms) {
 function pickGroup(name) {
   if (/^fire-.*\.json$/.test(name)) return "fires";
   if (/^daemon-sweep-.*\.json$/.test(name)) return "sweeps";
+  if (/^routine-.*\.json$/.test(name)) return "drafts";
   return "";
 }
 
@@ -44,6 +48,7 @@ function rotateRoutineLogs(o) {
   const keep = {
     fires: Math.max(0, Number(o.keepFire != null ? o.keepFire : KEEP_FIRE)),
     sweeps: Math.max(0, Number(o.keepSweep != null ? o.keepSweep : KEEP_SWEEP)),
+    drafts: Math.max(0, Number(o.keepDraft != null ? o.keepDraft : KEEP_DRAFT)),
   };
   const archiveDir = path.join(dir, "archive");
   const errors = [];
@@ -57,7 +62,7 @@ function rotateRoutineLogs(o) {
     return { ok: false, archived: 0, kept: 0, errors: [String(err.message || err)] };
   }
 
-  const groups = { fires: [], sweeps: [] };
+  const groups = { fires: [], sweeps: [], drafts: [] };
   for (const name of names) {
     const g = pickGroup(name);
     if (!g) continue;
@@ -70,8 +75,21 @@ function rotateRoutineLogs(o) {
       /* 刚被别的进程收走，跳过 */
     }
   }
+  /* draft 在 <dir>/drafts 子目录里，不能只扫顶层。 */
+  const draftsDir = path.join(dir, "drafts");
+  try {
+    for (const name of fs.readdirSync(draftsDir)) {
+      if (!/^routine-.*\.json$/.test(name)) continue;
+      const full = path.join(draftsDir, name);
+      try {
+        const st = fs.statSync(full);
+        if (!st.isFile()) continue;
+        groups.drafts.push({ name, full, mtime: st.mtimeMs, size: st.size });
+      } catch (_) { /* 刚被收走 */ }
+    }
+  } catch (_) { /* 没有 drafts 目录 */ }
 
-  for (const g of ["fires", "sweeps"]) {
+  for (const g of ["fires", "sweeps", "drafts"]) {
     const rows = groups[g].sort((a, b) => b.mtime - a.mtime);
     kept += Math.min(rows.length, keep[g]);
     const excess = rows.slice(keep[g]);
@@ -135,4 +153,4 @@ function maybeRotateRoutineLogs(o) {
   return rotateRoutineLogs(o);
 }
 
-module.exports = { rotateRoutineLogs, maybeRotateRoutineLogs, KEEP_FIRE, KEEP_SWEEP, TRIGGER };
+module.exports = { rotateRoutineLogs, maybeRotateRoutineLogs, KEEP_FIRE, KEEP_SWEEP, KEEP_DRAFT, TRIGGER };

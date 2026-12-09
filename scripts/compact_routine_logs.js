@@ -31,6 +31,7 @@ const dir = path.resolve(process.env.BITBOT_DATA_ROOT || path.join(REPO, "data")
 const routinesPath = path.join(dir, "host-routines.json");
 const keepFire = flag("--keep-fire", 500);
 const keepSweep = flag("--keep-sweep", 200);
+const keepDraft = flag("--keep-draft", 500);
 
 function bytes(n) {
   if (n > 1024 * 1024) return (n / 1024 / 1024).toFixed(1) + "M";
@@ -83,8 +84,10 @@ function main() {
   if (dry) {
     const count = (re) => fs.readdirSync(dir).filter((n) => re.test(n)).length;
     console.log("logs: fire=" + count(/^fire-.*\.json$/) + " sweep=" + count(/^daemon-sweep-.*\.json$/) + "（dry-run 不归档）");
+    const draftsDir = path.join(dir, "drafts");
+    console.log("drafts: " + (fs.existsSync(draftsDir) ? fs.readdirSync(draftsDir).length : 0) + "（dry-run 不归档）");
   } else {
-    const r = rotateRoutineLogs({ dir, keepFire, keepSweep });
+    const r = rotateRoutineLogs({ dir, keepFire, keepSweep, keepDraft });
     console.log("logs: 归档 " + r.archived + " 个，保留 " + r.kept + " 个" + (r.errors.length ? "，错误 " + r.errors.length : ""));
     for (const e of r.errors.slice(0, 5)) console.log("  ! " + e);
   }

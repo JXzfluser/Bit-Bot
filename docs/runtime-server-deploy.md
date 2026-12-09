@@ -351,8 +351,8 @@ Symbol，外部调用方拿不到后门。撞上就回 `room_busy`，桌面显�
 
 **排程日志轮转**：`hosts/shared/routine_log_rotation.js` 在每次 fire 后每 50 次
 看一眼 `data/routines` 目录，超过 800 个文件就把旧的 `fire-*.json` /
-`daemon-sweep-*.json` 按月并进 `archive/*.jsonl.gz`（保留最近 500 / 200 个），
-归档成功才删原文件。一次性收口用：
+`daemon-sweep-*.json` 和 `drafts/routine-*.json` 按月并进 `archive/*.jsonl.gz`
+（保留最近 500 / 200 / 500 个），归档成功才删原文件。一次性收口用：
 
 ```bash
 node scripts/compact_routine_logs.js --dry-run   # 只看会动什么

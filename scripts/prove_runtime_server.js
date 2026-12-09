@@ -649,6 +649,16 @@ async function main() {
       for (const g of gz) lines = lines.concat(zlib.gunzipSync(fs.readFileSync(path.join(logDir, "archive", g))).toString("utf8").trim().split("\n"));
       check("归档是 gzip 且能解出全部 6 条", lines.length === 6 && lines.every((l) => JSON.parse(l).archived_from), lines.length);
 
+      /* draft 在子目录里：只扫顶层会把 2 万个文件当成「不需要归档」。 */
+      const draftDir = path.join(dataRoot, "routine-drafts");
+      fs.mkdirSync(path.join(draftDir, "drafts"), { recursive: true });
+      for (let i = 0; i < 3; i += 1) {
+        fs.writeFileSync(path.join(draftDir, "drafts", `routine-r--daily-0${i}.json`), JSON.stringify({ routine_id: "r--daily", i }));
+      }
+      const rd = rot.rotateRoutineLogs({ dir: draftDir, keepFire: 5, keepSweep: 2, keepDraft: 1 });
+      const leftDrafts = fs.readdirSync(path.join(draftDir, "drafts")).filter((n) => /^routine-.*\.json$/.test(n)).length;
+      check("drafts 子目录也轮转（留 1 个）", leftDrafts === 1 && rd.archived === 2, { leftDrafts, archived: rd.archived });
+
       const small = path.join(dataRoot, "routine-small");
       fs.mkdirSync(small, { recursive: true });
       fs.writeFileSync(path.join(small, "fire-a.json"), "{}");
