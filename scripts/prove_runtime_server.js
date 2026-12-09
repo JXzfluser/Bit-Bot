@@ -527,6 +527,37 @@ async function main() {
         token: TOKEN, body: { method: "wechat.cards.list", args: [{ id: "../desktop" }] },
       });
       check("卡片接口也拒绝带路径的 id", cardTraversal.json && cardTraversal.json.result && cardTraversal.json.result.error === "invalid_article_id");
+
+      /* 对标信号：能录、能算倍率、能拒掉假爆款，且只读令牌看得见。 */
+      const sgIn = await req("POST", "/rpc", {
+        token: TOKEN,
+        body: { method: "wechat.signals.ingest", args: [{ account: "门禁小号", followers: 1200, read: 24000, url: "https://mp.weixin.qq.com/s/gate", title: "门禁样本" }] },
+      });
+      const sg1 = (sgIn.json && sgIn.json.result) || {};
+      check("信号录入算得出倍率（24000/1200=20）", sg1.ok === true && sg1.signal && sg1.signal.ratio === 20, sg1.signal && sg1.signal.ratio);
+
+      const sgBad = await req("POST", "/rpc", {
+        token: TOKEN,
+        body: { method: "wechat.signals.ingest", args: [{ account: "大号", followers: 90000, read: 30000 }] },
+      });
+      check("阅读低于粉丝 → not_a_hit（不收成大号榜单）", sgBad.json && sgBad.json.result && sgBad.json.result.ok === false && sgBad.json.result.error === "not_a_hit", sgBad.json && sgBad.json.result);
+
+      const sgDup = await req("POST", "/rpc", {
+        token: TOKEN,
+        body: { method: "wechat.signals.ingest", args: [{ account: "门禁小号", followers: 1200, read: 24000, url: "https://mp.weixin.qq.com/s/gate" }] },
+      });
+      check("同链接重录 → duplicate_signal", sgDup.json && sgDup.json.result && sgDup.json.result.error === "duplicate_signal", sgDup.json && sgDup.json.result);
+
+      const sgList = await req("POST", "/rpc", {
+        token: TOKEN, body: { method: "wechat.signals.list", args: [] },
+      });
+      const sl = (sgList.json && sgList.json.result) || {};
+      check("信号列表带总数与最高倍率", sl.ok === true && sl.total === 1 && sl.summary && sl.summary.max_ratio === 20, sl.summary);
+
+      const sgRm = await req("POST", "/rpc", {
+        token: TOKEN, body: { method: "wechat.signals.remove", args: [{ id: sg1.signal && sg1.signal.id }] },
+      });
+      check("信号能删掉（录错不留脏数据）", sgRm.json && sgRm.json.result && sgRm.json.result.ok === true && sgRm.json.result.total === 0, sgRm.json && sgRm.json.result);
     }
 
     const shellRpc = await req("POST", "/rpc", { token: "", body: { method: "sessions.list", args: [] } });
@@ -674,6 +705,8 @@ async function main() {
       "rooms.send",
       "artifacts.review",
       "artifacts.share",
+      "wechat.signals.ingest",
+      "wechat.signals.remove",
     ];
     const unexpected = writes.map((m) => m.name).filter((n) => !WRITE_ALLOW.includes(n));
     check("写方法只有点过名的那几个", unexpected.length === 0, unexpected);

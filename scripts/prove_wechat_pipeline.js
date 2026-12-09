@@ -19,6 +19,7 @@ const path = require("path");
 const REPO = path.resolve(__dirname, "..");
 const { createWechatMp } = require(path.join(REPO, "hosts/shared/wechat_mp"));
 const { createWechatPipeline, reviewContent, humannessScore, scoreTopic } = require(path.join(REPO, "hosts/shared/wechat_pipeline"));
+const { createSignalStore } = require(path.join(REPO, "hosts/shared/wechat_signals"));
 
 let pass = 0;
 let fail = 0;
@@ -338,6 +339,34 @@ async function main() {
     "W-33 周复盘产出 markdown 与约束段",
     report.published,
   );
+
+  /* ---- 9b. 对标信号库：宁缺毋滥 -------------------------------------- */
+  const signals = createSignalStore({ dataRoot: dirPipe, now: () => Date.parse("2026-12-09T10:00:00Z") });
+  check(signals.file.endsWith(path.join("wechat-mp", "signals.json")), "W-35 信号落在 <dataRoot>/wechat-mp/signals.json", signals.file);
+
+  const s1 = signals.add({ account: "小号A", followers: 1000, read: 32000, likes: 210, url: "https://mp.weixin.qq.com/s/a", title: "低粉爆款" });
+  check(s1.ok && s1.signal.ratio === 32, "W-36 倍率 = 阅读/粉丝，32 倍照存", s1.signal && s1.signal.ratio);
+
+  const s2 = signals.add({ account: "大号B", followers: 50000, read: 30000 });
+  check(!s2.ok && s2.error === "not_a_hit", "W-37 阅读低于粉丝不收（不是内容被推，是体量）", s2.error);
+
+  const s3 = signals.add({ account: "小号A", followers: 0, read: 999 });
+  check(!s3.ok && s3.error === "followers_invalid", "W-38 粉丝为 0 拒收，倍率没有意义", s3.error);
+
+  const s4 = signals.add({ account: "重复", followers: 100, read: 900, url: "https://mp.weixin.qq.com/s/a" });
+  check(!s4.ok && s4.error === "duplicate_signal", "W-39 同一链接不重复记", s4.error);
+
+  signals.add({ account: "小号C", followers: 2000, read: 6000, url: "https://mp.weixin.qq.com/s/c" });
+  const listed = signals.list({ limit: 10 });
+  check(listed.total === 2 && listed.signals[0].ratio === 32, "W-40 列表按倍率降序", listed.signals.map((x) => x.ratio));
+
+  const again = createSignalStore({ dataRoot: dirPipe });
+  check(again.list().total === 2, "W-41 重开进程仍读得到（落盘不是内存）", again.list().total);
+
+  const rm = signals.remove(s1.signal.id);
+  check(rm.ok && rm.total === 1, "W-42 记错了能删", rm.total);
+  const rm2 = signals.remove("sig-nope");
+  check(!rm2.ok && rm2.error === "signal_not_found", "W-43 删不存在的如实报错", rm2.error);
 
   /* ---- 10. 数据不出 dataRoot ------------------------------------------ */
   const stray = fs.readdirSync(dirPipe).filter((n) => n !== "wechat-mp");

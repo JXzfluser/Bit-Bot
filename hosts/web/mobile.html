@@ -208,6 +208,7 @@
   .doc .rarow{display:flex;gap:9px;margin-top:14px}
   .doc .rarow .rbtn{color:var(--text-dim);border:1px solid var(--hairline)}
   .sheet{position:fixed;inset:0;z-index:60;display:flex;align-items:flex-end;background:rgba(0,0,0,.55)}
+  .sheetbox.tall{max-height:92vh}
   .sheetbox{width:100%;max-height:70vh;overflow:auto;background:var(--surface);border-radius:18px 18px 0 0;
     padding:16px 16px calc(14px + var(--safe-b));border-top:1px solid var(--hairline)}
   .sheetbox h3{margin:0 0 12px;font-size:15px;font-weight:650}
@@ -293,6 +294,15 @@
   .kv b{display:block;font-size:17px;font-weight:650}
   .kv span{font-size:10.5px;color:var(--text-faint)}
   .hist{margin-top:14px;font-size:12px;color:var(--text-faint);line-height:1.75}
+  /* 对标信号录入：字段少、键盘上就能填完，不做成第二个后台。 */
+  .sheetform{display:flex;flex-direction:column;gap:9px;margin:2px 0 12px}
+  .sheetform input{width:100%;box-sizing:border-box;padding:11px 12px;border-radius:11px;
+    background:var(--surface-2);border:1px solid var(--hairline);color:var(--text);
+    font:14px/1.4 inherit;outline:none}
+  .sheetform input:focus{border-color:rgba(59,130,246,.5)}
+  .sheetform .two{display:flex;gap:9px}
+  .sheetform .two input{flex:1;min-width:0}
+  .sheetform .hint{font-size:11.5px;color:var(--text-faint);line-height:1.5}
 
   /* ── 底部导航 ─────────────────────────────────────── */
   nav{position:fixed;left:0;right:0;bottom:0;z-index:25;display:flex;justify-content:space-around;
@@ -1328,6 +1338,34 @@ async function loadContent() {
     }
   } catch (_) { /* 复盘拿不到不影响看稿 */ }
 
+  /* 对标信号：粉丝少、阅读高才值得拆。只给倍率与链接，不提供“按题材复刻”。 */
+  try {
+    const sg = await call("wechat.signals.list", { limit: 3 });
+    const list = (sg && sg.signals) || [];
+    box.appendChild(el("div", "section", "对标信号" + (sg && sg.total ? " · " + sg.total + " 条" : "")));
+    const sgGroup = el("div", "group");
+    for (const sig of list) {
+      const row = el("div", "row content");
+      const txt = el("div", "txt");
+      txt.appendChild(el("div", "n", sig.title || sig.url || sig.account));
+      txt.appendChild(el("div", "m", [sig.account, "粉丝 " + fmtNum(sig.followers), "阅读 " + fmtNum(sig.read)]
+        .filter(Boolean).join(" · ")));
+      row.appendChild(txt);
+      const tail = el("div", "tail");
+      tail.appendChild(el("span", "tag good", "×" + sig.ratio));
+      row.appendChild(tail);
+      sgGroup.appendChild(row);
+    }
+    const addRow = el("div", "row");
+    const addTxt = el("div", "txt");
+    addTxt.appendChild(el("div", "n", list.length ? "＋ 再记一条" : "＋ 记一条低粉爆款"));
+    addTxt.appendChild(el("div", "m", "粉丝、阅读、链接；倍率自动算，阅读低于粉丝不收"));
+    addRow.appendChild(addTxt);
+    addRow.onclick = () => addSignalSheet();
+    sgGroup.appendChild(addRow);
+    box.appendChild(sgGroup);
+  } catch (_) { /* 信号库读不到不影响看稿 */ }
+
   const group = el("div", "group");
   for (const a of rows) {
     const row = el("div", "row content");
@@ -1351,6 +1389,78 @@ async function loadContent() {
     group.appendChild(row);
   }
   box.appendChild(group);
+}
+
+function fmtNum(n) {
+  const v = Number(n) || 0;
+  if (v >= 10000) return (v / 10000).toFixed(v >= 100000 ? 0 : 1) + "万";
+  return String(v);
+}
+
+function signalErrText(code) {
+  const m = {
+    account_required: "账号没填",
+    followers_invalid: "粉丝数要大于 0，倍率才有意义",
+    read_invalid: "阅读数不对",
+    not_a_hit: "阅读低于粉丝数，不算低粉爆款",
+    duplicate_signal: "这条链接已经记过",
+  };
+  return m[code] || code;
+}
+
+/* 录一条对标：只收"粉丝少、阅读高"的样本，宁可少收，不收成大号榜单。 */
+function addSignalSheet() {
+  const sheet = el("div", "sheet");
+  const box = el("div", "sheetbox tall");
+  box.appendChild(el("h3", "", "记一条对标"));
+  const form = el("div", "sheetform");
+  const mk = (ph, inputMode) => {
+    const i = document.createElement("input");
+    i.placeholder = ph;
+    if (inputMode) i.inputMode = inputMode;
+    form.appendChild(i);
+    return i;
+  };
+  const account = mk("账号名（必填）");
+  const two1 = el("div", "two");
+  const fans = document.createElement("input"); fans.placeholder = "粉丝数（必填）"; fans.inputMode = "numeric";
+  const read = document.createElement("input"); read.placeholder = "这篇阅读（必填）"; read.inputMode = "numeric";
+  two1.appendChild(fans); two1.appendChild(read); form.appendChild(two1);
+  const two2 = el("div", "two");
+  const likes = document.createElement("input"); likes.placeholder = "点赞（可选）"; likes.inputMode = "numeric";
+  const date = document.createElement("input"); date.placeholder = "发布时间 如 12-07";
+  two2.appendChild(likes); two2.appendChild(date); form.appendChild(two2);
+  const title = mk("标题（可选）");
+  const url = mk("链接（可选，用来去重）");
+  form.appendChild(el("div", "hint", "倍率 = 阅读 ÷ 粉丝。阅读低于粉丝会被拒收：那不是内容被推，是账号体量。"));
+  const submit = el("button", "btn primary", "存下来");
+  form.appendChild(submit);
+  box.appendChild(form);
+  const cancel = el("div", "sheetrow");
+  cancel.appendChild(el("div", "n", "取消"));
+  cancel.onclick = () => sheet.remove();
+  box.appendChild(cancel);
+  sheet.appendChild(box);
+  document.body.appendChild(sheet);
+  const close = () => sheet.remove();
+  sheet.onclick = (e) => { if (e.target === sheet) close(); };
+  submit.onclick = async () => {
+    submit.disabled = true;
+    try {
+      await call("wechat.signals.ingest", {
+        account: account.value.trim(), followers: Number(fans.value), read: Number(read.value),
+        likes: Number(likes.value) || 0, published_at: date.value.trim(),
+        title: title.value.trim(), url: url.value.trim(),
+      });
+      close();
+      toast("已记下");
+      await loadContent();
+    } catch (e) {
+      toast("没存上：" + signalErrText(String(e.message || e)));
+    } finally {
+      submit.disabled = false;
+    }
+  };
 }
 
 async function showArticle(id) {

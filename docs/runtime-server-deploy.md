@@ -306,6 +306,30 @@ Symbol，外部调用方拿不到后门。撞上就回 `room_busy`，桌面显�
 `review_history: {count, last_at, last_ok, last_draft_sha1}`。这样页面上能说清
 「旧审稿已被哪次改稿作废」，而不是记录凭空消失、历史里却写着“审稿通过”。
 
+## 3.17 对标信号（`wechat.signals.*`）
+
+记「低粉出了高阅读」的样本，用来拆钩子和结构。**不是爬虫，也不做题材复刻**：
+数据靠手工录，服务端只负责校验、算倍率、排序、去重。
+
+| 方法 | 作用 | 读写 |
+| --- | --- | --- |
+| `wechat.signals.list` | 按倍率降序列出，带 `summary {accounts, median_ratio, max_ratio}` | 只读 |
+| `wechat.signals.ingest` | 录一条：`account`、`followers`、`read`、`likes?`、`title?`、`url?`、`published_at?` | 写 |
+| `wechat.signals.remove` | 按 `id` 删除 | 写 |
+
+**倍率 = 阅读 ÷ 粉丝**（保留两位）。三条拒收：
+
+- `followers_invalid`：粉丝 ≤ 0，倍率没有意义；
+- `not_a_hit`：阅读 < 粉丝，直接拒——那是账号体量带的，不是内容被推；
+- `duplicate_signal`：同一 `url` 不重复记。
+
+数据落 `<dataRoot>/wechat-mp/signals.json`（`{version:1, signals:[…]}`），人读、可 diff。
+手机端「内容」页在“下一批约束”下面显示前 3 条（倍率标签 + 粉丝/阅读），
+点「＋ 记一条」在底部表单里录，存完就地刷新。
+
+**边界**：只读令牌能看；录入/删除走写方法，需要写作用域。信号只影响选题参考，
+不会自动改 Brief 或标题——避免把“抄爆款”写进流水线。
+
 ## 4. 反向代理
 
 服务端只认 Bearer token，前面用 Caddy：
@@ -371,7 +395,7 @@ node scripts/deploy_check.js --target https://你的域名 --token <token>
 | 启动即退出码 2 | 没给 `BITBOT_RUNTIME_TOKEN`。 |
 | `/healthz` 通，但 `turn` 报 `fetch failed` | 模型厂商域名不可达（例：`apihub.agnes-ai.com` 在某些网络被劫持）。`export BITBOT_LLM_PROVIDER=deepseek` 或换 base_url。 |
 | 内核 `moon exited 255` | `BITBOT_DATA_ROOT` 不在 checkout 内。 |
-| 所有方法 404 | 连到了别的进程。先看 `/methods` 数量对不对（当前 108：106 + `wechat.cards.list` + `wechat.cards.export`）。 |
+| 所有方法 404 | 连到了别的进程。先看 `/methods` 数量对不对（当前 111：108 + `wechat.signals.list` / `ingest` / `remove`）。 |
 | 壳里 `window.bitbot` undefined | preload 崩了。窗口是 `sandbox:true`，preload **不能** require 仓内模块 —— 门禁 `prove_runtime_parity` 钉了这条。 |
 | 写接口偶发「同一份数据被两头改」 | 有第二个实例在写同一份 `data/`。 |
 

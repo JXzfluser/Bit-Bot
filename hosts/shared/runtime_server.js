@@ -133,6 +133,7 @@ const { createDeviceStore } = require("./runtime_devices");
   const llmBudget = require("./llm_budget");
   const wxMpMod = require("./wechat_mp");
   const { createWechatPipeline } = require("./wechat_pipeline");
+  const { createSignalStore } = require("./wechat_signals");
   const { createZip } = require("./zip_store");
   const agentActivity = require("./agent_activity");
   const { createApprovalGate, actionFromKind } = require("./host_approval_gate");
@@ -2736,6 +2737,36 @@ const { createDeviceStore } = require("./runtime_devices");
         return { ok: false, error: String((err && err.message) || err) };
       }
     },
+  });
+
+  /* 低粉爆款的信号库：只读列表 + 手工录入 / 删除。倍率 = 阅读/粉丝，
+     低于 1 的"爆款"直接拒收——宁缺毋滥，不然选题会被噪声带跑。 */
+  const signalStore = () => createSignalStore({ dataRoot: dataRoot || DATA_ROOT });
+
+  methods.set("wechat.signals.list", {
+    write: false,
+    run: async (payload) => {
+      const p = payload || {};
+      try {
+        const r = signalStore().list({ limit: p.limit });
+        return Object.assign({ ok: true }, r);
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err), signals: [] };
+      }
+    },
+  });
+
+  methods.set("wechat.signals.ingest", {
+    write: true,
+    run: write((payload) => signalStore().add(payload || {})),
+  });
+
+  methods.set("wechat.signals.remove", {
+    write: true,
+    run: write((payload) => {
+      const p = payload || {};
+      return signalStore().remove(p.id || p.signal_id);
+    }),
   });
 
   /* 卡片是内容线唯一的「货物」：PNG 已经在桌面端拍好了，这里负责清点与打包，
