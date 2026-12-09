@@ -706,6 +706,31 @@ async function main() {
       const pubYes = await rpc("wechat.publish.draft", { id: a.id, confirm: true });
       const py = (pubYes.json && pubYes.json.result) || {};
       check(py.ok === false && py.error === "not_designed", "确认后仍然被「没排版」挡住（不是直接发）", py);
+
+      /* 数据回填：阅读是必填，其余缺省 0；漏斗立刻能看见中位数。 */
+      const noRead = await rpc("wechat.pipeline.metrics", { id: a.id });
+      check(noRead.json && noRead.json.result && noRead.json.result.error === "read_required", "回填没阅读数 → read_required", noRead.json);
+      const met = await rpc("wechat.pipeline.metrics", { id: a.id, read: "420", share: "7", comment: "2", new_followers: "3" });
+      const mr = (met.json && met.json.result) || {};
+      check(mr.ok === true && mr.article && mr.article.read === 420 && mr.article.stage === "track", "回填后进跟踪阶段并带阅读数", mr.error || mr.article);
+      const fn = await rpc("wechat.pipeline.funnel", { days: 7 });
+      check(fn.json && fn.json.result && fn.json.result.reads.median === 420, "漏斗立刻用上回填的阅读数", fn.json && fn.json.result && fn.json.result.reads);
+
+      /* 封面：没有卡片 → no_cover；有卡片但没凭证 → no_credentials（不假装传了）。 */
+      const noCover = await rpc("wechat.cover.upload", { id: a.id });
+      check(noCover.json && noCover.json.result && noCover.json.result.error === "no_cover", "没有封面卡片 → no_cover", noCover.json);
+
+      const artDir = path.join(dataRoot, "wechat-mp", "articles", a.id);
+      fs.mkdirSync(path.join(artDir, "cards"), { recursive: true });
+      fs.writeFileSync(path.join(artDir, "cards", "cover-gate.png"), Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+      fs.writeFileSync(path.join(artDir, "meta.json"), JSON.stringify({ cards: ["cover-gate.png"] }, null, 2));
+      const noCreds = await rpc("wechat.cover.upload", { id: a.id });
+      const nc = (noCreds.json && noCreds.json.result) || {};
+      check(nc.ok === false && nc.error === "no_credentials", "有封面但没凭证 → no_credentials", nc);
+
+      const traversal = await rpc("wechat.cover.upload", { id: a.id, file: "../../../etc/passwd.png" });
+      check(traversal.json && traversal.json.result && traversal.json.result.error === "cover_not_found",
+        "封面路径只取文件名，穿越到目录外一律拒", traversal.json);
     }
 
     const shellRpc = await req("POST", "/rpc", { token: "", body: { method: "sessions.list", args: [] } });
@@ -859,6 +884,8 @@ async function main() {
       "wechat.pipeline.override",
       "wechat.pipeline.advance",
       "wechat.publish.draft",
+      "wechat.pipeline.metrics",
+      "wechat.cover.upload",
     ];
     const unexpected = writes.map((m) => m.name).filter((n) => !WRITE_ALLOW.includes(n));
     check("写方法只有点过名的那几个", unexpected.length === 0, unexpected);

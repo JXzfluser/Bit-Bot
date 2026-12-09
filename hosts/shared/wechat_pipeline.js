@@ -585,7 +585,13 @@ function createWechatPipeline(opts = {}) {
     if (!mp) return { ok: false, code: "no_client", hint: "没挂公众号客户端" };
     const payload = draftPayload(id);
     if (!payload.thumb_media_id) {
-      return { ok: false, code: "no_thumb", hint: "草稿必须带封面素材：先上传封面，把 thumb_media_id 写进 meta.json" };
+      /* 干跑模式没有素材库，也就永远拿不到真 media_id。这时允许一个显式
+         标注的占位值，让「推进 → 草稿箱」这条本地链路能走完；请求本身不会
+         发出，返回值仍然 dry_run:true / media_id:""，不冒充已上传。 */
+      let caps = null;
+      try { caps = await mp.capabilities(); } catch (_) { caps = null; }
+      if (caps && caps.dry_run) payload.thumb_media_id = "DRY_RUN_COVER";
+      else return { ok: false, code: "no_thumb", hint: "草稿必须带封面素材：先上传封面，把 thumb_media_id 写进 meta.json" };
     }
     const r = await mp.draftAdd([payload]);
     if (r.ok && !r.dry_run) {

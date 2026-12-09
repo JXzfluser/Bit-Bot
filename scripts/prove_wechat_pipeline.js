@@ -452,6 +452,19 @@ async function main() {
     check(hist.length >= 1, "W-67 被作废的放行记录进了 review-history（不是被删掉）", hist.length);
   }
 
+  /* ---- 9d. 干跑封面：本地链路能走完，但不伪造 media_id ---------------- */
+  {
+    const dryRoot = tmpRoot("dryrun");
+    const pipeDry = createWechatPipeline({ dataRoot: dryRoot, mp: mpNone });
+    const da = pipeDry.newArticle({ title: "干跑封面样本", kind: "实测" });
+    pipeDry.saveDraft(da.id, GOOD_BODY);
+    pipeDry.reviewArticle(da.id);
+    pipeDry.renderHtml(da.id);
+    const pub = await pipeDry.publishDraft(da.id);
+    check(pub.ok === false && pub.code === "no_credentials" && pub.dry_run === true, "W-68 干跑没封面也走到「没凭证」，而不是卡 no_thumb", pub);
+    check(!pub.media_id, "W-69 干跑不返回假 media_id", pub.media_id);
+  }
+
   /* ---- 10. 数据不出 dataRoot ------------------------------------------ */
   const stray = fs.readdirSync(dirPipe).filter((n) => n !== "wechat-mp");
   check(stray.length === 0, "W-34 所有状态都落在 <dataRoot>/wechat-mp 之下", stray);

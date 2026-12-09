@@ -2627,7 +2627,29 @@ const { createDeviceStore } = require("./runtime_devices");
      不可回滚，必须由带着 AppID/Secret 与人工确认的那条路走。这里只开**读**，
      让手机/网页也能看到「稿子走到哪一段、审稿卡在哪、发出去效果如何」。
      以前这条线只在桌面和内核工具里，换个壳就看不见，等于没有。 */
-  const wechatPipeline = () => createWechatPipeline({ dataRoot: dataRoot || DATA_ROOT });
+  /* 公众号客户端跟桌面同一份凭证来源（data/desktop 的连接配置），
+     干跑开关也照抄；没有 AppID/Secret 就返回 null，让 pipeline 如实说
+     no_client，而不是拿一个空壳假装能发。 */
+  const wechatMpClient = () => {
+    try {
+      const cfg = connections.resolvedWechat(dataRoot || DATA_ROOT, process.env);
+      if (!cfg.appid || !cfg.secret) return null;
+      const wxMpMod = require("./wechat_mp");
+      return wxMpMod.createWechatMp({
+        dataRoot: dataRoot || DATA_ROOT,
+        env: Object.assign({}, process.env, {
+          BITBOT_WX_MP_APPID: cfg.appid,
+          BITBOT_WX_MP_SECRET: cfg.secret,
+          BITBOT_WX_MP_DRY_RUN: cfg.dry_run ? "1" : "0",
+          BITBOT_WX_MP_API_BASE: cfg.api_base,
+        }),
+      });
+    } catch (_) {
+      return null;
+    }
+  };
+
+  const wechatPipeline = () => createWechatPipeline({ dataRoot: dataRoot || DATA_ROOT, mp: wechatMpClient() });
 
   const wechatRow = (p, a) => {
     const review = parseJsonLoose(p.readFileOr(a.id, "review.json", ""), null);
@@ -2704,6 +2726,7 @@ const { createDeviceStore } = require("./runtime_devices");
         const html = p.readFileOr(id, "article.html", "");
         const review = parseJsonLoose(p.readFileOr(id, "review.json", ""), null);
         const metrics = parseJsonLoose(p.readFileOr(id, "metrics.json", ""), { samples: [] });
+        const meta = parseJsonLoose(p.readFileOr(id, "meta.json", ""), {});
         /* 旧的审稿结论不是被抹掉，而是挪进 review-history/（改稿即作废）。
            这里把「有几份、最后一份什么时候」一起给壳，页面才说得清现状。 */
         let historyFiles = [];
@@ -2727,6 +2750,11 @@ const { createDeviceStore } = require("./runtime_devices");
             last_at: lastHist && lastHist.at ? lastHist.at : "",
             last_ok: lastHist ? Boolean(lastHist.ok) : null,
             last_draft_sha1: lastHist && lastHist.draft_sha1 ? lastHist.draft_sha1 : "",
+          },
+          cover: {
+            thumb_media_id: String(meta.thumb_media_id || ""),
+            cards: Array.isArray(meta.cards) ? meta.cards.length : 0,
+            cover_cards: (Array.isArray(meta.cards) ? meta.cards : []).filter((f) => /cover/i.test(path.basename(String(f)))).length,
           },
           draft: {
             chars: draft.replace(/\s/g, "").length,
@@ -2842,6 +2870,87 @@ const { createDeviceStore } = require("./runtime_devices");
         const msg = String((err && err.message) || err);
         if (/没有这篇/.test(msg)) return { ok: false, error: "article_not_found", id };
         if (/还没排版/.test(msg)) return { ok: false, error: "not_designed", hint: msg };
+        return { ok: false, error: msg };
+      }
+    },
+  });
+
+  methods.set("wechat.pipeline.metrics", {
+    write: true,
+    run: async (payload) => {
+      const p0 = payload || {};
+      const id = String(p0.id || p0.article_id || "").trim();
+      if (!id) return { ok: false, error: "article_id_required" };
+      if (!validArticleId(id)) return { ok: false, error: "invalid_article_id" };
+      const num = (v) => {
+        if (v === undefined || v === null || v === "") return null;
+        const n = Number(v);
+        return Number.isFinite(n) && n >= 0 ? Math.round(n) : null;
+      };
+      const metrics = {
+        read: num(p0.read), share: num(p0.share), comment: num(p0.comment), new_followers: num(p0.new_followers),
+        source: String(p0.source || "manual"),
+      };
+      if (metrics.read === null) return { ok: false, error: "read_required", hint: "至少填阅读数；其余可留空" };
+      for (const k of ["share", "comment", "new_followers"]) if (metrics[k] === null) metrics[k] = 0;
+      try {
+        const p = wechatPipeline();
+        const r = p.recordMetrics(id, metrics);
+        return { ok: true, samples: r.samples, article: wechatRow(p, p.loadArticle(id)) };
+      } catch (err) {
+        const msg = String((err && err.message) || err);
+        if (/没有这篇/.test(msg)) return { ok: false, error: "article_not_found", id };
+        return { ok: false, error: msg };
+      }
+    },
+  });
+
+  methods.set("wechat.cover.upload", {
+    write: true,
+    run: async (payload) => {
+      const p0 = payload || {};
+      const id = String(p0.id || p0.article_id || "").trim();
+      if (!id) return { ok: false, error: "article_id_required" };
+      if (!validArticleId(id)) return { ok: false, error: "invalid_article_id" };
+      try {
+        const p = wechatPipeline();
+        p.loadArticle(id);
+        const articleDir = path.join(dataRoot || DATA_ROOT, "wechat-mp", "articles", id);
+        const cardsDir = path.join(articleDir, "cards");
+        const metaFile = path.join(articleDir, "meta.json");
+        const meta = parseJsonLoose(p.readFileOr(id, "meta.json", ""), {});
+        const cards = (Array.isArray(meta.cards) ? meta.cards : []).map((f) => path.basename(String(f)));
+        /* 只允许传这篇自己的卡片目录里的文件：不让客户端拿任意路径去上传。 */
+        const wanted = String(p0.file || "").trim();
+        const coverName = wanted
+          ? path.basename(wanted)
+          : cards.filter((n) => /cover/i.test(n)).sort().pop() || "";
+        if (!coverName || !/^[\w.\-\u4e00-\u9fa5]+\.(png|jpg|jpeg)$/i.test(coverName)) {
+          return { ok: false, error: "no_cover", hint: "这篇还没有封面卡片：先在桌面拍一张 cover 图" };
+        }
+        const filePath = path.join(cardsDir, coverName);
+        if (!fs.existsSync(filePath)) {
+          return { ok: false, error: "cover_not_found", hint: "卡片目录里没有这张图：" + coverName };
+        }
+        const mp = wechatMpClient();
+        if (!mp) return { ok: false, error: "no_credentials", hint: "AppID / AppSecret 还没填全" };
+        const r = await mp.addMaterialImage(filePath, coverName);
+        if (!r.ok) return { ok: false, error: r.code || "upload_failed", hint: r.hint || "", raw: r };
+        if (r.media_id) {
+          const next = Object.assign({}, meta, { thumb_media_id: r.media_id, updated_at: new Date().toISOString() });
+          fs.mkdirSync(articleDir, { recursive: true });
+          fs.writeFileSync(metaFile, JSON.stringify(next, null, 2));
+          return { ok: true, media_id: r.media_id, url: r.url || "", file: filePath };
+        }
+        return {
+          ok: true,
+          dry_run: true,
+          file: filePath,
+          hint: "干跑：没有产生 media_id；发布时会用占位封面干跑，不会真的进草稿箱",
+        };
+      } catch (err) {
+        const msg = String((err && err.message) || err);
+        if (/没有这篇/.test(msg)) return { ok: false, error: "article_not_found", id };
         return { ok: false, error: msg };
       }
     },

@@ -213,7 +213,9 @@
   .doc .vmore{background:none;border:none;padding:0;color:#8fb8ff;font-size:12.5px;font-family:inherit}
   .doc .vlist{margin-top:8px;display:flex;flex-direction:column;gap:4px}
   .doc .vrow{font-size:12.5px;color:var(--text-faint);line-height:1.6}
-  .doc .rarow{display:flex;gap:9px;margin-top:14px}
+  .doc .rarow{display:flex;flex-wrap:wrap;gap:9px;margin-top:14px}
+  /* 四个动作挤一行会把「进公众号草稿箱」竖排成两行字：多于两个就 2×2。 */
+  .doc .rarow.many .rbtn{flex:1 1 calc(50% - 9px);min-width:calc(50% - 9px);line-height:1.35}
   .doc .rarow .rbtn{color:var(--text-dim);border:1px solid var(--hairline)}
   .sheet{position:fixed;inset:0;z-index:60;display:flex;align-items:flex-end;background:rgba(0,0,0,.55)}
   .sheetbox.tall{max-height:92vh}
@@ -311,6 +313,7 @@
   .sheetform textarea{width:100%;box-sizing:border-box;padding:11px 12px;border-radius:11px;min-height:96px;
     background:var(--surface-2);border:1px solid var(--hairline);color:var(--text);font:inherit;resize:vertical}
   .sheetform .two{display:flex;gap:9px}
+  .sheetform .field{display:flex;flex-direction:column;gap:5px;flex:1;min-width:0}
   .sheetform .two input{flex:1;min-width:0}
   .sheetform .hint{font-size:11.5px;color:var(--text-faint);line-height:1.5}
   .brieftext{white-space:pre-wrap;word-break:break-word;font:12px/1.62 var(--mono);
@@ -1430,6 +1433,59 @@ function signalErrText(code) {
 /* 录一条对标：只收"粉丝少、阅读高"的样本，宁可少收，不收成大号榜单。 */
 /* 人工放行：理由必填、绑定当前草稿 sha1。放行不是「跳过审稿」，是留一条
    「谁、为什么」的记录，blocker 仍然原样留在审稿档案里。 */
+/* 数据回填：公众号后台的数字手动抄回来，比等自动同步可靠。
+   只写本地 metrics.json，不改发布状态；填了就算「已发布」进入跟踪。 */
+function metricsSheet(id, last) {
+  const sheet = el("div", "sheet");
+  const box = el("div", "sheetbox tall");
+  box.appendChild(el("h3", "", "回填这篇的数据"));
+  const form = el("div", "sheetform");
+  const field = (label, ph, val) => {
+    const wrap = el("div", "field");
+    wrap.appendChild(el("div", "hint", label));
+    const i = document.createElement("input");
+    i.placeholder = ph; i.inputMode = "numeric";
+    if (val !== undefined && val !== null) i.value = String(val);
+    wrap.appendChild(i);
+    return { wrap, input: i };
+  };
+  const readF = field("阅读数（必填）", "如 420", last && last.read === 0 ? "" : last && last.read);
+  form.appendChild(readF.wrap);
+  const two = el("div", "two");
+  const shareF = field("分享", "0", last ? last.share : "");
+  const commentF = field("留言", "0", last ? last.comment : "");
+  two.appendChild(shareF.wrap); two.appendChild(commentF.wrap); form.appendChild(two);
+  const fansF = field("新增关注", "0", last ? last.new_followers : "");
+  form.appendChild(fansF.wrap);
+  const read = readF.input, share = shareF.input, comment = commentF.input, fans = fansF.input;
+  form.appendChild(el("div", "hint", "数据来自公众号后台「内容分析」。回填后周复盘与漏斗立刻用上。"));
+  const submit = el("button", "btn primary", "存下这次数据");
+  form.appendChild(submit);
+  box.appendChild(form);
+  const cancel = el("div", "sheetrow");
+  cancel.appendChild(el("div", "n", "取消"));
+  cancel.onclick = () => sheet.remove();
+  box.appendChild(cancel);
+  sheet.appendChild(box);
+  document.body.appendChild(sheet);
+  sheet.onclick = (e) => { if (e.target === sheet) sheet.remove(); };
+  submit.onclick = async () => {
+    if (!read.value.trim()) { toast("至少填阅读数"); return; }
+    submit.disabled = true;
+    try {
+      const r = await call("wechat.pipeline.metrics", {
+        id, read: Number(read.value), share: Number(share.value) || 0,
+        comment: Number(comment.value) || 0, new_followers: Number(fans.value) || 0,
+      });
+      if (!r || r.ok !== true) { toast("没存上：" + ((r && (r.hint || r.error)) || "未知原因")); return; }
+      sheet.remove();
+      toast("已回填");
+      await showArticle(id);
+    } catch (e) { toast("没存上：" + String(e.message || e)); }
+    finally { submit.disabled = false; }
+  };
+}
+
 function overrideSheet(id, sha1, blockerCount) {
   const sheet = el("div", "sheet");
   const box = el("div", "sheetbox tall");
@@ -1640,6 +1696,13 @@ async function showArticle(id) {
     doc.appendChild(box);
   }
 
+  const cover = res.cover || { thumb_media_id: "", cards: 0, cover_cards: 0 };
+  if (cover.cards) {
+    doc.appendChild(el("div", "sub", cover.thumb_media_id
+      ? "封面：已上传 · " + cover.thumb_media_id
+      : "封面：有 " + cover.cover_cards + " 张 cover 图，还没上传到素材库"));
+  }
+
   /* 写侧：放行 / 推进 / 进草稿箱。三个动作都真的改状态，所以每个按钮都把
      后果说在按钮上，不做「点了才知道会发生什么」。 */
   const stagesAll = ["topic", "brief", "draft", "review", "design", "publish", "track", "retro"];
@@ -1666,7 +1729,26 @@ async function showArticle(id) {
     };
     acts.appendChild(b);
   }
-  if (canLive) {
+  if (!cover.thumb_media_id && cover.cover_cards > 0) {
+    const b = el("button", "rbtn", "上传封面");
+    b.onclick = async () => {
+      b.disabled = true;
+      try {
+        const r = await call("wechat.cover.upload", { id });
+        if (!r || r.ok !== true) { toast("没传上：" + ((r && (r.hint || r.error)) || "未知原因")); return; }
+        toast(r.dry_run ? "干跑：不产生 media_id，发布时会用占位封面" : "封面已进素材库");
+        await showArticle(id);
+      } catch (e) { toast("没传上：" + String(e.message || e)); }
+      finally { b.disabled = false; }
+    };
+    acts.appendChild(b);
+  }
+  if (canLive || a.stage === "publish") {
+    const b = el("button", "rbtn", "回填阅读数据");
+    b.onclick = () => metricsSheet(id, last || null);
+    acts.appendChild(b);
+  }
+  if (a.stage === "publish") {
     const b = el("button", "rbtn", "进公众号草稿箱");
     b.onclick = async () => {
       if (!confirm("只写进草稿箱，不会群发。确认执行？")) return;
@@ -1681,6 +1763,7 @@ async function showArticle(id) {
     };
     acts.appendChild(b);
   }
+  if (acts.children.length > 2) acts.classList.add("many");
   if (acts.children.length) doc.appendChild(acts);
   doc.appendChild(el("div", "sub", "群发（真发出去）不在手机上做：不可回滚，仍走桌面那条带 AppID 与人工确认的路。"));
   /* 卡片是这篇稿子的「货」：PNG 在桌面拍好，这里只清点与打包。没有图就把按钮
