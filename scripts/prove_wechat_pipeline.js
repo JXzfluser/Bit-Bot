@@ -18,7 +18,7 @@ const path = require("path");
 
 const REPO = path.resolve(__dirname, "..");
 const { createWechatMp } = require(path.join(REPO, "hosts/shared/wechat_mp"));
-const { createWechatPipeline, reviewContent, scoreTopic } = require(path.join(REPO, "hosts/shared/wechat_pipeline"));
+const { createWechatPipeline, reviewContent, humannessScore, scoreTopic } = require(path.join(REPO, "hosts/shared/wechat_pipeline"));
 
 let pass = 0;
 let fail = 0;
@@ -252,6 +252,17 @@ async function main() {
   });
   check(buried.blockers.some((x) => x.code === "lead_buried"), "W-20 前三段都过长算「开头没给结论」");
 
+  /* 人味分：模板腔必须被挡住，且理由指得到具体项；正常稿子不能被误伤。 */
+  {
+    const AI_TEXT = "在当今数字化时代，内容创作者面临着前所未有的机遇与挑战。首先，我们需要明确目标受众；其次，要持续输出高质量内容；最后，通过数据反馈不断优化。综上所述，只有打造完整闭环，才能在竞争中持续发力。随着人工智能技术的发展，内容生产效率得到了显著提升。值得注意的是，优质内容仍然是核心竞争力。总而言之，创作者应当从多个维度持续改进，从而实现长期稳定的增长。";
+    const humGood = humannessScore({ title: "x", body: GOOD_BODY });
+    const humAi = humannessScore({ title: "x", body: AI_TEXT });
+    check(humGood.score >= 70 && humGood.stats.ai_hits === 0, "W-20b 正常稿人味分 ≥70", humGood);
+    check(humAi.score < 70 && humAi.reasons.some((r) => /模板腔/.test(r)), "W-20c 模板腔稿人味分 <70 且理由具体", humAi);
+    const aiReview = reviewContent({ title: "一篇很模板的稿子", body: AI_TEXT + "\n\n你怎么看？", meta: { digest: "d" } });
+    check(aiReview.blockers.some((x) => x.code === "humanness_low"), "W-20d 人味分低是 blocker（不是提示）", aiReview.blockers.map((b) => b.code));
+  }
+
   /* ---- 7. 选题打分：没有证据就进不了 Brief ---------------------------- */
   const tReady = scoreTopic({ kind: "实测", evidence: "https://example.com/a", heat: 80 });
   const tNoEvidence = scoreTopic({ kind: "实测", heat: 99 });
@@ -281,6 +292,13 @@ async function main() {
     !fs.existsSync(path.join(pipe.paths.articlesDir, art.id, "review.json")),
     "W-25 稿子改过，旧审稿记录立刻作废",
   );
+  {
+    /* 作废不等于删除：结论要进 review-history，否则"审稿通过过没有"永远查不清。 */
+    const histDir = path.join(pipe.paths.articlesDir, art.id, "review-history");
+    const kept = fs.existsSync(histDir) ? fs.readdirSync(histDir).filter((n) => n.endsWith(".json")) : [];
+    const one = kept.length ? JSON.parse(fs.readFileSync(path.join(histDir, kept[0]), "utf8")) : null;
+    check(kept.length === 1 && one && one.ok === true && Boolean(one.draft_sha1), "W-25b 作废的审稿挪进 review-history，没被抹掉", { kept });
+  }
   const blocked = await pipe.publishDraft(art.id);
   check(blocked.ok === false && blocked.code === "review_blocked", "W-26 没有有效审稿时发布被拒", blocked);
 

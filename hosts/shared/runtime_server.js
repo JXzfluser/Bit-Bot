@@ -2642,6 +2642,7 @@ const { createDeviceStore } = require("./runtime_devices");
       created_at: a.created_at || "",
       updated_at: a.updated_at || "",
       review_ok: review ? Boolean(review.ok) : null,
+      humanness: review && review.humanness ? Number(review.humanness.score) : null,
       blockers: review && Array.isArray(review.blockers) ? review.blockers.length : 0,
       warns: review && Array.isArray(review.warns) ? review.warns.length : 0,
       read: Number(last.read) || 0,
@@ -2688,12 +2689,30 @@ const { createDeviceStore } = require("./runtime_devices");
         const html = p.readFileOr(id, "article.html", "");
         const review = parseJsonLoose(p.readFileOr(id, "review.json", ""), null);
         const metrics = parseJsonLoose(p.readFileOr(id, "metrics.json", ""), { samples: [] });
+        /* 旧的审稿结论不是被抹掉，而是挪进 review-history/（改稿即作废）。
+           这里把「有几份、最后一份什么时候」一起给壳，页面才说得清现状。 */
+        let historyFiles = [];
+        try {
+          const hd = path.join(dataRoot || DATA_ROOT, "wechat-mp", "articles", id, "review-history");
+          historyFiles = fs.readdirSync(hd).filter((n) => n.endsWith(".json"));
+        } catch (_) { historyFiles = []; }
+        let lastHist = null;
+        if (historyFiles.length) {
+          const sorted = historyFiles.slice().sort();
+          lastHist = parseJsonLoose(p.readFileOr(id, "review-history/" + sorted[sorted.length - 1], ""), null);
+        }
         return {
           ok: true,
           article: wechatRow(p, state),
           state,
           review,
           metrics,
+          review_history: {
+            count: historyFiles.length,
+            last_at: lastHist && lastHist.at ? lastHist.at : "",
+            last_ok: lastHist ? Boolean(lastHist.ok) : null,
+            last_draft_sha1: lastHist && lastHist.draft_sha1 ? lastHist.draft_sha1 : "",
+          },
           draft: { chars: draft.replace(/\s/g, "").length, preview: draft.slice(0, 1200) },
           html_bytes: html.length,
         };

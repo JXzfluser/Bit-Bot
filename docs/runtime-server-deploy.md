@@ -291,6 +291,21 @@ Symbol，外部调用方拿不到后门。撞上就回 `room_busy`，桌面显�
 
 真跑：5 张卡片的稿子导出 **719KB**，zip 内 7 个条目、`testzip` 通过、零 pageerror。
 
+## 3.16 人味分与审稿归档
+
+**人味分（0–100）是发布前的硬闸门**，不是文风提示。`reviewContent` 现在多返回
+`humanness: {score, ok, reasons, positives, stats}`；`score < 70` 直接进 `blockers`
+（`code: "humanness_low"`），发布阶段因此拿不到 payload。
+
+- 扣分项：模板腔（首先/其次/综上/赋能/闭环/随着…的发展）、句长过于均匀、平均句长 >40；
+- 加分项：具体数字、第一人称、短句、口语、引语、提问、具体时间；
+- 校准：两篇真实成稿 **70 / 84**，一段典型模板文 **32**；阈值 70。
+
+**审稿归档**：改稿会让上一份审稿失效，但不再 `unlink`。`saveDraft` 把
+`review.json` 挪进 `review-history/<时间>.json`，`wechat.pipeline.get` 返回
+`review_history: {count, last_at, last_ok, last_draft_sha1}`。这样页面上能说清
+「旧审稿已被哪次改稿作废」，而不是记录凭空消失、历史里却写着“审稿通过”。
+
 ## 4. 反向代理
 
 服务端只认 Bearer token，前面用 Caddy：

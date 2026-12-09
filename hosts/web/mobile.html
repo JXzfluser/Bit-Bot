@@ -1338,6 +1338,7 @@ async function loadContent() {
     if (a.blockers) bits.push("审稿卡住 " + a.blockers + " 处");
     else if (a.review_ok === true) bits.push("审稿通过");
     else if (a.review_ok === false) bits.push("审稿未过");
+    if (a.humanness != null) bits.push("人味 " + a.humanness);
     if (a.read) bits.push("阅读 " + a.read);
     if (a.new_followers) bits.push("涨粉 " + a.new_followers);
     txt.appendChild(el("div", "m", bits.filter(Boolean).join(" · ")));
@@ -1381,8 +1382,11 @@ async function showArticle(id) {
   if (!review) {
     const hist0 = (res.state && res.state.history) || [];
     const touched = hist0.some((h) => h && h.stage === "review");
+    const rh = res.review_history || { count: 0 };
     doc.appendChild(el("div", "blk warn", touched
-      ? "审稿结论文件不在（review.json 缺失）：历史走到过审稿，但这一份不能当作已审。"
+      ? (rh.count
+        ? "旧审稿已被改稿作废（review-history 留了 " + rh.count + " 份，最后一份 " + shortTime(rh.last_at || "") + "）；当前稿没有有效审稿。"
+        : "审稿结论文件不在（review.json 缺失）：历史走到过审稿，但这一份不能当作已审。")
       : "还没审稿：发布前必须有一份和当前稿子 hash 对得上的审稿结论。"));
   } else {
     const ok = document.createElement("div");
@@ -1390,6 +1394,13 @@ async function showArticle(id) {
     ok.textContent = review.ok ? "审稿通过 · " + (review.stats ? review.stats.chars + " 字 / " + review.stats.tables + " 表" : "")
       : "审稿未过 · " + (review.blockers || []).length + " 处阻断";
     doc.appendChild(ok);
+    if (review.humanness) {
+      const h = review.humanness;
+      const line = el("div", "sub", "人味 " + h.score + "/100" + (h.ok ? " · 过" : " · 低于 70")
+        + (h.reasons && h.reasons.length ? " · " + h.reasons.join("、") : ""));
+      line.style.color = h.ok ? "var(--good)" : "var(--bad)";
+      doc.appendChild(line);
+    }
     for (const b of (review.blockers || []).slice(0, 5)) doc.appendChild(el("div", "blk", "阻断：" + b.msg));
     for (const w of (review.warns || []).slice(0, 3)) doc.appendChild(el("div", "blk warn", "提醒：" + w.msg));
   }
