@@ -19,7 +19,7 @@ const path = require("path");
 const REPO = path.resolve(__dirname, "..");
 const { createWechatMp } = require(path.join(REPO, "hosts/shared/wechat_mp"));
 const { createWechatPipeline, reviewContent, humannessScore, scoreTopic } = require(path.join(REPO, "hosts/shared/wechat_pipeline"));
-const { createSignalStore } = require(path.join(REPO, "hosts/shared/wechat_signals"));
+const { createSignalStore, titleFeatures, briefMarkdown } = require(path.join(REPO, "hosts/shared/wechat_signals"));
 
 let pass = 0;
 let fail = 0;
@@ -340,6 +340,12 @@ async function main() {
     report.published,
   );
 
+  /* 外部约束（对标信号）必须同时进数组和 markdown，不能只活在返回值里。 */
+  const sigLine = "对标 ×9.9「样本标题」：先拆它的标题钩子，不复用题材。";
+  const withSig = pipe.weeklyReport({ from: "2000-01-01", to: "2099-12-31", extra_constraints: [sigLine] });
+  check(withSig.constraints.includes(sigLine), "W-33b 外部约束进 constraints", withSig.constraints);
+  check(withSig.markdown.includes(sigLine), "W-33c 外部约束也印进 markdown", withSig.markdown.slice(-160));
+
   /* ---- 9b. 对标信号库：宁缺毋滥 -------------------------------------- */
   const signals = createSignalStore({ dataRoot: dirPipe, now: () => Date.parse("2026-12-09T10:00:00Z") });
   check(signals.file.endsWith(path.join("wechat-mp", "signals.json")), "W-35 信号落在 <dataRoot>/wechat-mp/signals.json", signals.file);
@@ -362,6 +368,17 @@ async function main() {
 
   const again = createSignalStore({ dataRoot: dirPipe });
   check(again.list().total === 2, "W-41 重开进程仍读得到（落盘不是内存）", again.list().total);
+
+  /* 选题参考：只拆标题里看得见的结构，明写「不复用题材」。 */
+  check(titleFeatures("被裁第 37 天，我把赔偿金算明白了").join(",") === "带具体数字,第一人称,具体金额或时长",
+    "W-44 标题特征只认可见结构", titleFeatures("被裁第 37 天，我把赔偿金算明白了"));
+  const brief = signals.brief({ limit: 3 });
+  check(brief.markdown.includes("×32") && brief.markdown.includes("低粉爆款"),
+    "W-45 参考里有倍率与标题", brief.markdown.split("\n").slice(0, 8).join(" / "));
+  check(/不可学/.test(brief.markdown) && /不复用题材/.test(brief.markdown),
+    "W-46 参考明确划出不可学项");
+  const emptyBrief = briefMarkdown([]);
+  check(/还没有对标信号/.test(emptyBrief), "W-47 没信号时如实说没有", emptyBrief.slice(0, 30));
 
   const rm = signals.remove(s1.signal.id);
   check(rm.ok && rm.total === 1, "W-42 记错了能删", rm.total);

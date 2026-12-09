@@ -592,7 +592,7 @@ function createWechatPipeline(opts = {}) {
   }
 
   /** 周复盘：把「哪类稿有效」落成下一批的约束，而不是一堆感慨。 */
-  function weeklyReport({ from, to } = {}) {
+  function weeklyReport({ from, to, extra_constraints } = {}) {
     const all = listArticles().filter((a) => {
       const day = String(a.created_at || "").slice(0, 10);
       return (!from || day >= from) && (!to || day <= to);
@@ -630,6 +630,12 @@ function createWechatPipeline(opts = {}) {
       if (avg < 100 && v.n >= 2) constraints.push(`「${k}」类平均 ${avg} 阅读：下一批同类不超过 1 篇。`);
     }
     if (published.every((r) => r.comment === 0)) constraints.push("留言全为 0：每篇文末必须留 A/B 选择题，并在下一篇回应上一轮投票。");
+    /* 外部约束（例如对标信号）由调用方给：pipeline 不认识信号库，
+       但报告必须把这条也印进 markdown，不能只活在返回值里。 */
+    for (const c of Array.isArray(extra_constraints) ? extra_constraints : []) {
+      const line = String(c || "").trim();
+      if (line && !constraints.includes(line)) constraints.push(line);
+    }
     return {
       window: { from: from || null, to: to || null },
       articles: rows.length, published: published.length,

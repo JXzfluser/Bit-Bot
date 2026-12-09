@@ -315,6 +315,7 @@ Symbol，外部调用方拿不到后门。撞上就回 `room_busy`，桌面显�
 | --- | --- | --- |
 | `wechat.signals.list` | 按倍率降序列出，带 `summary {accounts, median_ratio, max_ratio}` | 只读 |
 | `wechat.signals.ingest` | 录一条：`account`、`followers`、`read`、`likes?`、`title?`、`url?`、`published_at?` | 写 |
+| `wechat.signals.brief` | 生成「选题参考」markdown（倍率 / 标题 / 可拆结构 / 不可学项） | 只读 |
 | `wechat.signals.remove` | 按 `id` 删除 | 写 |
 
 **倍率 = 阅读 ÷ 粉丝**（保留两位）。三条拒收：
@@ -326,6 +327,15 @@ Symbol，外部调用方拿不到后门。撞上就回 `room_busy`，桌面显�
 数据落 `<dataRoot>/wechat-mp/signals.json`（`{version:1, signals:[…]}`），人读、可 diff。
 手机端「内容」页在“下一批约束”下面显示前 3 条（倍率标签 + 粉丝/阅读），
 点「＋ 记一条」在底部表单里录，存完就地刷新。
+
+**接进选题**：最高倍率的一条会作为外部约束进 `wechat.weekly`——既进 `constraints`
+数组，也印进 markdown：「对标 ×47.91「…」：先拆它的标题钩子（带具体数字、第一人称），
+下一批只借结构，不复用题材。」信号删掉后这条约束随之消失，不残留。
+
+`wechat.signals.brief` 给的是可直接粘进选题对话的 markdown：每条样本列倍率、粉丝/阅读/
+点赞率、标题、**标题里看得见的结构特征**（数字、人称、问句、反差、具体金额/时长、
+身份标签），并明确写「不可学：题材、当事人身份、具体结论」。仓库里没有原文，
+所以只拆标题，不假装分析正文。
 
 **边界**：只读令牌能看；录入/删除走写方法，需要写作用域。信号只影响选题参考，
 不会自动改 Brief 或标题——避免把“抄爆款”写进流水线。
@@ -395,7 +405,7 @@ node scripts/deploy_check.js --target https://你的域名 --token <token>
 | 启动即退出码 2 | 没给 `BITBOT_RUNTIME_TOKEN`。 |
 | `/healthz` 通，但 `turn` 报 `fetch failed` | 模型厂商域名不可达（例：`apihub.agnes-ai.com` 在某些网络被劫持）。`export BITBOT_LLM_PROVIDER=deepseek` 或换 base_url。 |
 | 内核 `moon exited 255` | `BITBOT_DATA_ROOT` 不在 checkout 内。 |
-| 所有方法 404 | 连到了别的进程。先看 `/methods` 数量对不对（当前 111：108 + `wechat.signals.list` / `ingest` / `remove`）。 |
+| 所有方法 404 | 连到了别的进程。先看 `/methods` 数量对不对（当前 112：111 + `wechat.signals.brief`）。 |
 | 壳里 `window.bitbot` undefined | preload 崩了。窗口是 `sandbox:true`，preload **不能** require 仓内模块 —— 门禁 `prove_runtime_parity` 钉了这条。 |
 | 写接口偶发「同一份数据被两头改」 | 有第二个实例在写同一份 `data/`。 |
 

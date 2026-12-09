@@ -14,6 +14,57 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 
+/* 标题里**可观察**的结构特征。只写看得见的（数字、人称、问句…），
+   不猜内容好不好——仓库没有正文，猜了就是编。 */
+const TITLE_FEATURES = [
+  { id: "number", test: (t) => /[0-9０-９]/.test(t), phrase: "带具体数字" },
+  { id: "first_person", test: (t) => /我|咱/.test(t), phrase: "第一人称" },
+  { id: "question", test: (t) => /[？?]|为什么|怎么|如何|吗$/.test(t), phrase: "问句/求解" },
+  { id: "contrast", test: (t) => /却|但|反而|不是|而是|vs|VS/.test(t), phrase: "有反差/对立" },
+  { id: "specific", test: (t) => /[0-9]+\s*(元|块|万|天|年|个月|岁|分钟|小时)/.test(t), phrase: "具体金额或时长" },
+  { id: "identity", test: (t) => /县城|小城|农村|宝妈|打工人|程序员|教师|医生|保安|骑手|司机/.test(t), phrase: "身份/地点标签" },
+];
+
+function titleFeatures(title) {
+  const t = String(title || "");
+  return TITLE_FEATURES.filter((f) => f.test(t)).map((f) => f.phrase);
+}
+
+function fmtNum(n) {
+  const v = Number(n) || 0;
+  if (v >= 10000) return (v / 10000).toFixed(v >= 100000 ? 0 : 1) + "万";
+  return String(v);
+}
+
+/* 一份可直接粘进选题对话的参考。固定包含：倍率、样本量、标题、可拆点、
+   不可学项。语气上把「结构」和「题材」分开，避免变成洗稿指令。 */
+function briefMarkdown(items) {
+  if (!items.length) {
+    return "# 对标选题参考\n\n还没有对标信号。先记 1–3 条「粉丝少、阅读高」的样本（倍率 = 阅读 ÷ 粉丝）。\n";
+  }
+  const lines = [];
+  lines.push("# 对标选题参考（只借结构）");
+  lines.push("");
+  lines.push("> 样本来自手工录入的低粉爆款；倍率 = 阅读 ÷ 粉丝。以下只拆标题与结构，");
+  lines.push("> **不复用题材、人设、结论与原文表达**。");
+  lines.push("");
+  items.forEach((s, i) => {
+    const features = titleFeatures(s.title);
+    const likeRate = s.read > 0 ? Math.round((Number(s.likes) || 0) / s.read * 1000) / 10 : 0;
+    lines.push("## " + (i + 1) + ". ×" + s.ratio + " · " + s.account);
+    lines.push("");
+    lines.push("- 样本：粉丝 " + fmtNum(s.followers) + " · 阅读 " + fmtNum(s.read) + " · 点赞率 " + likeRate + "%"
+      + (s.published_at ? " · " + s.published_at : ""));
+    lines.push("- 标题：" + (s.title || "（未记标题）"));
+    lines.push("- 可拆：" + (features.length ? features.join("、") : "标题没有明显结构特征，看正文开头怎么起"));
+    lines.push("- 不可学：它的题材、当事人身份、具体结论。要换自己的素材重写。");
+    lines.push("");
+  });
+  lines.push("用法：下一批选题时，先回答「这条的钩子是哪一句、为什么让人点」，再写自己的题。");
+  lines.push("");
+  return lines.join("\n");
+}
+
 function createSignalStore(opts = {}) {
   const dataRoot = opts.dataRoot;
   if (!dataRoot) throw new Error("wechat_signals: dataRoot 必填");
@@ -88,6 +139,13 @@ function createSignalStore(opts = {}) {
     };
   }
 
+
+  function brief(opts3 = {}) {
+    const limit = Math.min(Math.max(Number(opts3.limit) || 3, 1), 10);
+    const all = read().slice().sort((a, b) => (b.ratio - a.ratio) || (b.read - a.read));
+    return { total: all.length, markdown: briefMarkdown(all.slice(0, limit)) };
+  }
+
   function remove(id) {
     const key = String(id || "").trim();
     if (!key) return { ok: false, error: "id_required" };
@@ -98,7 +156,7 @@ function createSignalStore(opts = {}) {
     return { ok: true, removed: key, total: left.length };
   }
 
-  return { file, add, list, remove };
+  return { file, add, list, brief, remove };
 }
 
-module.exports = { createSignalStore };
+module.exports = { createSignalStore, titleFeatures, briefMarkdown };

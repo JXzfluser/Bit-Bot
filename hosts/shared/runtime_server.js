@@ -133,7 +133,7 @@ const { createDeviceStore } = require("./runtime_devices");
   const llmBudget = require("./llm_budget");
   const wxMpMod = require("./wechat_mp");
   const { createWechatPipeline } = require("./wechat_pipeline");
-  const { createSignalStore } = require("./wechat_signals");
+  const { createSignalStore, titleFeatures } = require("./wechat_signals");
   const { createZip } = require("./zip_store");
   const agentActivity = require("./agent_activity");
   const { createApprovalGate, actionFromKind } = require("./host_approval_gate");
@@ -2731,7 +2731,11 @@ const { createDeviceStore } = require("./runtime_devices");
       const p0 = payload || {};
       try {
         const p = wechatPipeline();
-        const report = p.weeklyReport({ from: p0.from || undefined, to: p0.to || undefined });
+        const report = p.weeklyReport({
+          from: p0.from || undefined,
+          to: p0.to || undefined,
+          extra_constraints: signalConstraint(),
+        });
         return Object.assign({ ok: true }, report);
       } catch (err) {
         return { ok: false, error: String((err && err.message) || err) };
@@ -2743,6 +2747,20 @@ const { createDeviceStore } = require("./runtime_devices");
      低于 1 的"爆款"直接拒收——宁缺毋滥，不然选题会被噪声带跑。 */
   const signalStore = () => createSignalStore({ dataRoot: dataRoot || DATA_ROOT });
 
+  /* 对标信号进周复盘：只进一条，且只谈「拆钩子」，不谈「照着写」。
+     信号库没数据时返回空数组，报告保持原样。 */
+  const signalConstraint = () => {
+    try {
+      const top = signalStore().list({ limit: 1 }).signals[0];
+      if (!top) return [];
+      const feats = titleFeatures(top.title);
+      return ["对标 ×" + top.ratio + "「" + (top.title || top.account) + "」：先拆它的标题钩子（"
+        + (feats.length ? feats.join("、") : "开头第一句") + "），下一批只借结构，不复用题材。"];
+    } catch (_) {
+      return [];
+    }
+  };
+
   methods.set("wechat.signals.list", {
     write: false,
     run: async (payload) => {
@@ -2752,6 +2770,19 @@ const { createDeviceStore } = require("./runtime_devices");
         return Object.assign({ ok: true }, r);
       } catch (err) {
         return { ok: false, error: String((err && err.message) || err), signals: [] };
+      }
+    },
+  });
+
+  methods.set("wechat.signals.brief", {
+    write: false,
+    run: async (payload) => {
+      const p = payload || {};
+      try {
+        const r = signalStore().brief({ limit: p.limit });
+        return Object.assign({ ok: true }, r);
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err), markdown: "" };
       }
     },
   });

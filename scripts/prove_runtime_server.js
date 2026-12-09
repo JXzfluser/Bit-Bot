@@ -555,10 +555,27 @@ async function main() {
       const sl = (sgList.json && sgList.json.result) || {};
       check("信号列表带总数与最高倍率", sl.ok === true && sl.total === 1 && sl.summary && sl.summary.max_ratio === 20, sl.summary);
 
+      const sgBrief = await req("POST", "/rpc", {
+        token: TOKEN, body: { method: "wechat.signals.brief", args: [{ limit: 3 }] },
+      });
+      const sb = (sgBrief.json && sgBrief.json.result) || {};
+      check("选题参考带着倍率与标题", sb.ok === true && /×20/.test(sb.markdown || "") && /门禁样本/.test(sb.markdown || ""), String(sb.markdown || "").slice(0, 60));
+      check("参考里写明不复用题材", /不复用题材/.test(sb.markdown || ""));
+
+      const wkSig = await req("POST", "/rpc", { token: TOKEN, body: { method: "wechat.weekly", args: [{}] } });
+      const wks = (wkSig.json && wkSig.json.result) || {};
+      const sigLine = (wks.constraints || []).find((c) => String(c).startsWith("对标 ×20"));
+      check("对标进周复盘约束（只借结构）", Boolean(sigLine) && /只借结构/.test(sigLine), wks.constraints);
+      check("约束也印进周复盘 markdown", Boolean(sigLine) && String(wks.markdown || "").includes(sigLine));
+
       const sgRm = await req("POST", "/rpc", {
         token: TOKEN, body: { method: "wechat.signals.remove", args: [{ id: sg1.signal && sg1.signal.id }] },
       });
       check("信号能删掉（录错不留脏数据）", sgRm.json && sgRm.json.result && sgRm.json.result.ok === true && sgRm.json.result.total === 0, sgRm.json && sgRm.json.result);
+
+      const wkClear = await req("POST", "/rpc", { token: TOKEN, body: { method: "wechat.weekly", args: [{}] } });
+      const wkc = (wkClear.json && wkClear.json.result) || {};
+      check("删掉信号后周复盘不再带对标约束（不残留）", !(wkc.constraints || []).some((c) => String(c).startsWith("对标")), wkc.constraints);
     }
 
     /* ---- 导航单源：网页与手机从同一份 /nav.js 取目的地 ------------------ */
