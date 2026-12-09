@@ -460,6 +460,10 @@ async function main() {
         id: "20261201-门禁稿-b", title: "门禁稿 B", kind: "", stage: "track",
         created_at: "2026-12-01T00:00:00.000Z", updated_at: "2026-12-03T00:00:00.000Z", history: [],
       }, {});
+      const cardDir = path.join(artRoot, "20261201-门禁稿-a", "cards");
+      fs.mkdirSync(cardDir, { recursive: true });
+      fs.writeFileSync(path.join(cardDir, "cover.png"), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 0]));
+      fs.writeFileSync(path.join(cardDir, "point1.png"), Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 1]));
 
       const listRes = await req("POST", "/rpc", { token: TOKEN, body: { method: "wechat.pipeline.list", args: [] } });
       const lr = (listRes.json && listRes.json.result) || {};
@@ -494,6 +498,35 @@ async function main() {
       const wk = (wkRes.json && wkRes.json.result) || {};
       check("周复盘返回约束而不是一堆图", wk.ok === true && Array.isArray(wk.constraints) && /下一批约束/.test(String(wk.markdown || "")), { n: (wk.constraints || []).length });
       check("手机页有内容线入口，且调的是同一个只读方法", /data-tab="content"/.test(mobileSrc) && /wechat\.pipeline\.list/.test(mobileSrc));
+
+      /* 卡片导出：PNG 不重画，只清点 + 打包；zip 必须真能被解压器认出来。 */
+      const { createZip, crc32 } = require(path.join(REPO, "hosts/shared/zip_store.js"));
+      check("zip 的 CRC32 与标准值一致", crc32(Buffer.from("123456789")) === 0xcbf43926, crc32(Buffer.from("123456789")));
+      const zt = createZip([{ name: "cards/封面.png", data: Buffer.from([1, 2, 3]) }, { name: "copy.md", data: "hi" }]);
+      check("zip 以 PK\\x03\\x04 开头且带 EOCD", zt.slice(0, 4).toString("hex") === "504b0304" && zt.includes(Buffer.from("504b0506", "hex")), zt.length);
+
+      const cardsList = await req("POST", "/rpc", {
+        token: TOKEN, body: { method: "wechat.cards.list", args: [{ id: "20261201-门禁稿-a" }] },
+      });
+      const cl = (cardsList.json && cardsList.json.result) || {};
+      check("卡片清单数得对（只认 png）", cl.ok === true && cl.total === 2 && cl.files.every((f) => /\.png$/.test(f.name)), cl);
+
+      const cardsExport = await req("POST", "/rpc", {
+        token: TOKEN, body: { method: "wechat.cards.export", args: [{ id: "20261201-门禁稿-a" }] },
+      });
+      const ce = (cardsExport.json && cardsExport.json.result) || {};
+      const zbuf = ce.base64 ? Buffer.from(ce.base64, "base64") : Buffer.alloc(0);
+      check("导出返回 zip（数量/文件名/大小）", ce.ok === true && ce.count === 2 && /素材包\.zip$/.test(ce.filename) && ce.bytes > 100, { count: ce.count, bytes: ce.bytes });
+      check("zip 里真有卡片与清单", zbuf.slice(0, 4).toString("hex") === "504b0304" && zbuf.includes(Buffer.from("cards/cover.png")) && zbuf.includes(Buffer.from("publish-checklist.md")), zbuf.length);
+
+      const noCards = await req("POST", "/rpc", {
+        token: TOKEN, body: { method: "wechat.cards.export", args: [{ id: "20261201-门禁稿-b" }] },
+      });
+      check("没出图 → no_cards（不伪造一个空包）", noCards.json && noCards.json.result && noCards.json.result.error === "no_cards", noCards.json && noCards.json.result);
+      const cardTraversal = await req("POST", "/rpc", {
+        token: TOKEN, body: { method: "wechat.cards.list", args: [{ id: "../desktop" }] },
+      });
+      check("卡片接口也拒绝带路径的 id", cardTraversal.json && cardTraversal.json.result && cardTraversal.json.result.error === "invalid_article_id");
     }
 
     const shellRpc = await req("POST", "/rpc", { token: "", body: { method: "sessions.list", args: [] } });

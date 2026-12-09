@@ -1418,10 +1418,40 @@ async function showArticle(id) {
   }
 
   doc.appendChild(el("div", "sub", "发布不在手机上做：它不可回滚，仍走桌面/工具那条带 AppID 与人工确认的路。"));
+  /* 卡片是这篇稿子的「货」：PNG 在桌面拍好，这里只清点与打包。没有图就把按钮
+     说成「还没有卡片」，不做一个点了才报错的假入口。 */
+  let cards = null;
+  try { cards = await call("wechat.cards.list", { id }); } catch (_) { cards = null; }
+  const nCards = (cards && cards.total) || 0;
   const act = el("div", "rarow");
+  const exp = el("button", "rbtn", nCards ? "导出素材包（" + nCards + " 张）" : "还没有卡片");
+  if (!nCards) { exp.disabled = true; exp.style.opacity = ".45"; }
   const copy = el("button", "rbtn", "复制阶段摘要");
+  act.appendChild(exp);
   act.appendChild(copy);
   doc.appendChild(act);
+  exp.onclick = async () => {
+    exp.disabled = true;
+    toast("正在打包…");
+    try {
+      const r = await call("wechat.cards.export", { id });
+      if (!r || r.ok !== true) { toast("打包失败：" + ((r && (r.hint || r.error)) || "未知原因")); return; }
+      const bin = atob(r.base64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
+      const blob = new Blob([bytes], { type: "application/zip" });
+      const url = URL.createObjectURL(blob);
+      const aEl = document.createElement("a");
+      aEl.href = url; aEl.download = r.filename || (id + "-素材包.zip");
+      document.body.appendChild(aEl); aEl.click();
+      setTimeout(() => { URL.revokeObjectURL(url); aEl.remove(); }, 1200);
+      toast("已导出 " + r.count + " 张（" + Math.round(r.bytes / 1024) + " KB）");
+    } catch (e) {
+      toast("打包失败：" + String(e.message || e));
+    } finally {
+      exp.disabled = false;
+    }
+  };
   copy.onclick = async () => {
     const text = [a.title, a.stage_cn + " · " + shortTime(a.updated_at || ""),
       review ? (review.ok ? "审稿通过" : "审稿未过：" + (review.blockers || []).map((x) => x.msg).join("；")) : "未审稿"]

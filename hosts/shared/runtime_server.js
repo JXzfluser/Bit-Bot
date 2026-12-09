@@ -133,6 +133,7 @@ const { createDeviceStore } = require("./runtime_devices");
   const llmBudget = require("./llm_budget");
   const wxMpMod = require("./wechat_mp");
   const { createWechatPipeline } = require("./wechat_pipeline");
+  const { createZip } = require("./zip_store");
   const agentActivity = require("./agent_activity");
   const { createApprovalGate, actionFromKind } = require("./host_approval_gate");
   /* grants 只活在**本进程**里：它记录"这一轮被批准过什么"。跨进程共享没有意义
@@ -2714,6 +2715,96 @@ const { createDeviceStore } = require("./runtime_devices");
         return Object.assign({ ok: true }, report);
       } catch (err) {
         return { ok: false, error: String((err && err.message) || err) };
+      }
+    },
+  });
+
+  /* 卡片是内容线唯一的「货物」：PNG 已经在桌面端拍好了，这里负责清点与打包，
+     不在服务端重画（离屏截图要 Electron，云端没有就是没有，不假装出了图）。 */
+  const wechatCardsOf = (p, id) => {
+    const dir = path.join(dataRoot || DATA_ROOT, "wechat-mp", "articles", id, "cards");
+    let names = [];
+    try { names = fs.readdirSync(dir); } catch (_) { return []; }
+    return names
+      .filter((n) => /\.png$/i.test(n))
+      .map((n) => {
+        const file = path.join(dir, n);
+        let st = null;
+        try { st = fs.statSync(file); } catch (_) { st = null; }
+        return { name: n, path: file, bytes: st ? st.size : 0, mtime: st ? st.mtime.toISOString() : "" };
+      })
+      .filter((x) => x.bytes > 0)
+      .sort((a, b) => String(a.name).localeCompare(String(b.name)));
+  };
+
+  methods.set("wechat.cards.list", {
+    write: false,
+    run: async (payload) => {
+      const p0 = payload || {};
+      const id = String(p0.id || p0.article_id || "").trim();
+      if (!id) return { ok: false, error: "article_id_required" };
+      if (!validArticleId(id)) return { ok: false, error: "invalid_article_id" };
+      try {
+        const p = wechatPipeline();
+        const state = p.loadArticle(id);
+        const files = wechatCardsOf(p, id).map((f) => ({ name: f.name, bytes: f.bytes, mtime: f.mtime }));
+        return { ok: true, id, title: state.title || id, total: files.length, files };
+      } catch (err) {
+        const msg = String((err && err.message) || err);
+        if (/没有这篇/.test(msg)) return { ok: false, error: "article_not_found", id };
+        return { ok: false, error: msg };
+      }
+    },
+  });
+
+  methods.set("wechat.cards.export", {
+    write: false,
+    run: async (payload) => {
+      const p0 = payload || {};
+      const id = String(p0.id || p0.article_id || "").trim();
+      if (!id) return { ok: false, error: "article_id_required" };
+      if (!validArticleId(id)) return { ok: false, error: "invalid_article_id" };
+      try {
+        const p = wechatPipeline();
+        const state = p.loadArticle(id);
+        const files = wechatCardsOf(p, id);
+        if (!files.length) {
+          return { ok: false, error: "no_cards", id, hint: "这篇还没出图：先让「公众号配图」跑一次 card 动作" };
+        }
+        const draft = p.readFileOr(id, "draft.md", "");
+        const entries = files.map((f) => ({ name: "cards/" + f.name, data: fs.readFileSync(f.path), mtime: new Date(f.mtime || Date.now()) }));
+        entries.push({ name: "copy.md", data: draft || "（这篇还没有 draft.md）" });
+        entries.push({
+          name: "publish-checklist.md",
+          data: [
+            "# " + (state.title || id),
+            "",
+            "- 稿件 id：" + id,
+            "- 阶段：" + (WECHAT_STAGE_CN[state.stage] || state.stage),
+            "- 更新：" + (state.updated_at || ""),
+            "- 卡片：" + files.length + " 张（" + files.map((f) => f.name).join("、") + "）",
+            "",
+            "> 发布不在手机上做：走桌面/工具里带 AppID 与人工确认的那条路。",
+            "",
+          ].join("\n"),
+        });
+        const totalBytes = entries.reduce((n, e) => n + Buffer.byteLength(String(e.data)), 0);
+        if (totalBytes > 30 * 1024 * 1024) {
+          return { ok: false, error: "export_too_large", bytes: totalBytes, hint: "单篇素材超过 30MB，先在桌面端删掉旧版卡片" };
+        }
+        const zip = createZip(entries);
+        return {
+          ok: true,
+          id,
+          filename: id + "-素材包.zip",
+          count: files.length,
+          bytes: zip.length,
+          base64: zip.toString("base64"),
+        };
+      } catch (err) {
+        const msg = String((err && err.message) || err);
+        if (/没有这篇/.test(msg)) return { ok: false, error: "article_not_found", id };
+        return { ok: false, error: msg };
       }
     },
   });

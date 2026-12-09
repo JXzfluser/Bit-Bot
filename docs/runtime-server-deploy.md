@@ -274,6 +274,23 @@ Symbol，外部调用方拿不到后门。撞上就回 `room_busy`，桌面显�
 **写侧一条都不开**：建稿/审稿/发布留在 Host 工具里，发布不可回滚，必须走带 AppID/Secret
 与人工确认的那条路。稿件 id 会拼进文件路径，所以 `../` 这类 id 直接 `invalid_article_id`。
 
+## 3.15 素材包导出（`wechat.cards.*`）
+
+贴图 PNG 由桌面端的 `wx_card_render` 离屏截图产出（要 Electron 的 `BrowserWindow`），
+服务端**不重画**，只负责清点与打包——没有 Chromium 就明确没有，不伪造一张空图。
+
+| 方法 | 行为 |
+| --- | --- |
+| `wechat.cards.list {id}` | 列出这篇 `cards/*.png`（名字/字节/时间），只认 png |
+| `wechat.cards.export {id}` | 打一个 zip：`cards/*.png` + `copy.md`（正文）+ `publish-checklist.md`（标题/阶段/卡片清单）；返回 base64、文件名、张数、字节数 |
+
+- 没出图 → `{ok:false,error:"no_cards"}`，手机上的按钮也会直接显示“还没有卡片”，不做点了才报错的假入口；
+- 单篇超过 **30MB** → `export_too_large`，先在桌面删旧版卡片；
+- zip 是自带的 `hosts/shared/zip_store.js`（store 不压缩、UTF-8 文件名），不引第三方包；
+- 文件用 ASCII 名（`copy.md` / `publish-checklist.md`），避免 macOS 自带 `unzip` 把中文名显示成乱码。
+
+真跑：5 张卡片的稿子导出 **719KB**，zip 内 7 个条目、`testzip` 通过、零 pageerror。
+
 ## 4. 反向代理
 
 服务端只认 Bearer token，前面用 Caddy：
@@ -339,7 +356,7 @@ node scripts/deploy_check.js --target https://你的域名 --token <token>
 | 启动即退出码 2 | 没给 `BITBOT_RUNTIME_TOKEN`。 |
 | `/healthz` 通，但 `turn` 报 `fetch failed` | 模型厂商域名不可达（例：`apihub.agnes-ai.com` 在某些网络被劫持）。`export BITBOT_LLM_PROVIDER=deepseek` 或换 base_url。 |
 | 内核 `moon exited 255` | `BITBOT_DATA_ROOT` 不在 checkout 内。 |
-| 所有方法 404 | 连到了别的进程。先看 `/methods` 数量对不对（当前 106：103 + `wechat.pipeline.list/get` + `wechat.weekly`）。 |
+| 所有方法 404 | 连到了别的进程。先看 `/methods` 数量对不对（当前 108：106 + `wechat.cards.list` + `wechat.cards.export`）。 |
 | 壳里 `window.bitbot` undefined | preload 崩了。窗口是 `sandbox:true`，preload **不能** require 仓内模块 —— 门禁 `prove_runtime_parity` 钉了这条。 |
 | 写接口偶发「同一份数据被两头改」 | 有第二个实例在写同一份 `data/`。 |
 
