@@ -26,6 +26,7 @@ const http = require("http");
 const path = require("path");
 const crypto = require("crypto");
 const { createDeviceStore } = require("./runtime_devices");
+const { createGoalStore } = require("./goal_store");
 
 const REPO_ROOT = path.resolve(__dirname, "../..");
 const DATA_ROOT = process.env.BITBOT_DATA_ROOT
@@ -419,6 +420,7 @@ const { createDeviceStore } = require("./runtime_devices");
           cliApproved: false,
           skipSession: Boolean(p.skipSession),
           botId: String(p.botId || "").trim() || undefined,
+          agentLoop: Boolean(p.agentLoop),
           replyTo: String(p.replyTo || "").trim() || undefined,
           resolveReply: (id) => (typeof sessions.findMessage === "function" ? sessions.findMessage(id) : null),
           requestApproval: (req) => awaitApproval(req, turnId),
@@ -3029,6 +3031,85 @@ const { createDeviceStore } = require("./runtime_devices");
         if (/没有这个选题/.test(msg)) return { ok: false, error: "topic_not_found", id };
         if (/今天已经有同标题的稿/.test(msg)) return { ok: false, error: "article_exists", hint: msg };
         return { ok: false, error: msg };
+      }
+    },
+  });
+
+  /* ---- 目标：Bot 驱动的那条主线 ---------------------------------------
+     目标不是 prompt：有「怎么算完成」、截止、预算、下一步和证据。
+     没有证据的「做完了」只能 blocked，不能 done —— 这是目标与复读机的区别。 */
+  const goalStore = () => createGoalStore({ dataRoot: dataRoot || DATA_ROOT });
+
+  methods.set("goals.list", {
+    write: false,
+    run: async (payload) => {
+      const p0 = payload || {};
+      try {
+        const r = goalStore().list({
+          state: p0.state ? String(p0.state) : "",
+          owner_bot: p0.owner_bot ? String(p0.owner_bot) : "",
+          include_done: p0.include_done !== false,
+        });
+        return Object.assign({ ok: true }, r);
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err), goals: [] };
+      }
+    },
+  });
+
+  methods.set("goals.set", {
+    write: true,
+    run: async (payload) => {
+      const p0 = payload || {};
+      try {
+        const store = goalStore();
+        const id = String(p0.id || "").trim();
+        if (id) {
+          const r = store.update(id, {
+            title: p0.title,
+            success: p0.success,
+            due: p0.due,
+            owner_bot: p0.owner_bot,
+            next_action: p0.next_action,
+            metric: p0.metric,
+            target: p0.target,
+            budget: p0.budget,
+          });
+          return r;
+        }
+        return store.add({
+          title: p0.title,
+          success: p0.success,
+          due: p0.due,
+          owner_bot: p0.owner_bot,
+          next_action: p0.next_action,
+          metric: p0.metric,
+          target: p0.target,
+          budget: p0.budget,
+        });
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err) };
+      }
+    },
+  });
+
+  methods.set("goals.step", {
+    write: true,
+    run: async (payload) => {
+      const p0 = payload || {};
+      const id = String(p0.id || p0.goal_id || "").trim();
+      if (!id) return { ok: false, error: "goal_id_required" };
+      try {
+        return goalStore().step(id, {
+          evidence: p0.evidence,
+          next_action: p0.next_action,
+          state: p0.state,
+          blocker: p0.blocker,
+          current: p0.current,
+          by: p0.by,
+        });
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err) };
       }
     },
   });

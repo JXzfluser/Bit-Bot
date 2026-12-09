@@ -384,11 +384,18 @@ function createTurnRunner(repoRoot, opts = {}) {
     if (ctx.approved) {
       kernelArgs.push("--approved");
     }
+    /* 目标推进回合：显式要求内核走 AgentLoop，不走意图分类。
+       否则「每日目标推进」会被分到 routine_schedule，变成给自己排一条日程。 */
     // GP-14: the replied-to message id travels into the kernel context.
     if (ctx.replyTo) {
       kernelArgs.push("--reply-to", String(ctx.replyTo));
     }
     kernelArgs.push(text);
+    // 未知开关会把后面的位置参数当成自己的值吞掉，所以强制开关必须放在
+    // 正文之后：parser 在末尾看到 `--agent-loop=1` 只跳它自己。
+    if (ctx.agentLoop) {
+      kernelArgs.push("--agent-loop=1");
+    }
 
     const nodeOps = [];
     // GP-14：AgentLoop 在回合内（第一跳）就要把被引用的原文带给模型，所以回复

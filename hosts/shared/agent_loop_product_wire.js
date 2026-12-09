@@ -274,6 +274,7 @@ const TOOL_NAME_ALIAS_ROWS = [
   "code_task|coding_task|codingTask",
   "remember|remember_fact|rememberFact",
   "wechat_mp|wechatMp|WechatMp",
+  "goal|Goal",
 ];
 
 function canonProductTool(name) {
@@ -479,6 +480,32 @@ async function execHostProductTool(name, args, argsJson, state) {
       });
     }
     return { output: JSON.stringify(slim) };
+  }
+
+  if (tool === "goal") {
+    let rows = [];
+    try {
+      rows = await state.ffi.executeHostEffects(
+        [{ kind: "mcp_call", command: "goal|" + String(argsJson || "{}"), needs_host_ffi: true }],
+        {
+          turnId: state.turnId,
+          sessionId: state.sessionId,
+          botId: state.botId,
+          onProgress: state.onProgress,
+        },
+      );
+    } catch (err) {
+      return { output: JSON.stringify({ ok: false, error: String((err && err.message) || err).slice(0, 200) }) };
+    }
+    const row = Array.isArray(rows) ? rows[0] : null;
+    let detail = {};
+    try {
+      detail = JSON.parse(String((row && row.stdout) || "{}")) || {};
+    } catch (_) {
+      detail = {};
+    }
+    /* 只回目标账本本身，不带任何内部路径。 */
+    return { output: JSON.stringify(detail.goal || { ok: false, error: "no_result_recorded" }) };
   }
 
   if (tool === "web_search") {
@@ -762,7 +789,9 @@ async function execProductTool(req, state) {
     name === "send_mail" ||
     name === "create_room" ||
     /* 公众号：凭证与限流都在 Host 侧，必须同步执行拿真结果。 */
-    name === "wechat_mp"
+    name === "wechat_mp" ||
+    /* 目标：账本在 Host 的 data/goals 下，模型只能读/推进，不能新建。 */
+    name === "goal"
   ) {
     return await execHostProductTool(name, args, argsJson, state);
   }

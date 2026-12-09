@@ -68,6 +68,11 @@ fn want_product_agent_loop(args : Array[String], text : String) -> Bool {
   if legacy_chat_effect(args) {
     return false
   }
+  // 目标回合不是聊天：它必须进 AgentLoop，不能被意图分类器分到
+  // 「建排程 / 记一笔」那条路上去。--agent-loop 只由调度器传。
+  if args.contains("--agent-loop=1") {
+    return true
+  }
   let trimmed = text.trim().to_owned()
   if trimmed == "" {
     return false

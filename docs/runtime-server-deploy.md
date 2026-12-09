@@ -390,6 +390,12 @@ pipeline 检查「有一份和当前草稿 hash 对得上的通过审稿」。
 一律拒；干跑模式返回 `dry_run:true` 且**不写假 media_id**。干跑时发布允许
 一个 `DRY_RUN_COVER` 占位，请求不发出、回执也不冒充已上传。
 
+**`goals.list` / `goals.set` / `goals.step`** — 目标对象。目标不是 prompt：
+有 `success`（怎么算完成）、`due`、`budget`、`next_action`、`state`
+（open/blocked/done）和 `evidence[]`。`step` 必须带证据（≥5 字），没写
+`success` 不能 `done`；完成后不再接受推进。Bot 侧对应 `goal` 工具，
+只有 `list / step / block` 三个动作，不能自己新建目标。
+
 **`wechat.topics.list` / `wechat.topics.add` / `wechat.topics.promote`** —
 选题池。列表按「有没有一手证据」排序，默认只回未立稿的题；`add` 收
 `{title, kind?, evidence?, untested?, heat?}`，同题不重复入池；`promote`
@@ -463,7 +469,7 @@ node scripts/deploy_check.js --target https://你的域名 --token <token>
 | 启动即退出码 2 | 没给 `BITBOT_RUNTIME_TOKEN`。 |
 | `/healthz` 通，但 `turn` 报 `fetch failed` | 模型厂商域名不可达（例：`apihub.agnes-ai.com` 在某些网络被劫持）。`export BITBOT_LLM_PROVIDER=deepseek` 或换 base_url。 |
 | 内核 `moon exited 255` | `BITBOT_DATA_ROOT` 不在 checkout 内。 |
-| 所有方法 404 | 连到了别的进程。先看 `/methods` 数量对不对（当前 121：111 + `wechat.signals.brief` + `wechat.pipeline.funnel` + 五个内容写方法 + 三个选题池方法）。 |
+| 所有方法 404 | 连到了别的进程。先看 `/methods` 数量对不对（当前 124：111 + `wechat.signals.brief` + `wechat.pipeline.funnel` + 五个内容写方法 + 三个选题池方法 + 三个目标方法）。 |
 | 壳里 `window.bitbot` undefined | preload 崩了。窗口是 `sandbox:true`，preload **不能** require 仓内模块 —— 门禁 `prove_runtime_parity` 钉了这条。 |
 | 写接口偶发「同一份数据被两头改」 | 有第二个实例在写同一份 `data/`。 |
 

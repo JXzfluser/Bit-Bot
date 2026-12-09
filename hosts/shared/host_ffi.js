@@ -21,6 +21,7 @@ const botAbilities = require("./bot_abilities");
 const connections = require("./connections");
 const wechatMp = require("./wechat_mp");
 const wechatPipeline = require("./wechat_pipeline");
+const { createGoalStore } = require("./goal_store");
 const promptRegistry = require("./prompt_registry");
 const { createRoomRuntime } = require("./room_runtime");
 const { dispatchRoomTurn } = require("./room_dispatch");
@@ -11127,6 +11128,64 @@ function createHostFfi(repoRoot, opts = {}) {
    *   - 没凭证 / 干跑时**绝不伪造** media_id 或「已发布」；返回 ok:false + code。
    *   - 群发只有 confirm=true 且用户明确点头才执行；配置里那条底线关不掉。
    */
+  /**
+   * 目标工具：Bot 侧的入口只有三个动作。
+   * 不允许 add —— 目标由人/产品设定；Bot 的责任是推进并留下证据，
+   * 否则模型可以给自己发一个永远做不完的目标，看起来一直在忙。
+   */
+  async function runGoalAction(rawArgs, botId) {
+    const args = rawArgs && typeof rawArgs === "object" ? rawArgs : {};
+    const action = String(args.action || "").trim();
+    const store = createGoalStore({ dataRoot: DATA_ROOT });
+    const mine = (g) => !g.owner_bot || g.owner_bot === "*" || g.owner_bot === botId;
+    if (action === "list") {
+      const all = store.list({ include_done: args.include_done !== false });
+      const goals = (all.goals || []).filter(mine).slice(0, 5);
+      return {
+        ok: true,
+        action,
+        bot_id: botId || null,
+        count: goals.length,
+        goals: goals.map((g) => ({
+          id: g.id,
+          title: g.title,
+          state: g.state,
+          due: g.due,
+          success: g.success,
+          next_action: g.next_action,
+          blocker: g.blocker,
+          evidence_n: g.evidence.length,
+          turns_used: g.budget.turns_used,
+        })),
+        hint: goals.length ? "只推进一步：做完用 step 写 evidence 和 next_action" : "没有派给你的目标",
+      };
+    }
+    const id = String(args.id || args.goal_id || "").trim();
+    if (!id) return { ok: false, error: "goal_id_required" };
+    const goal = store.get(id);
+    if (!goal) return { ok: false, error: "goal_not_found" };
+    if (!mine(goal)) return { ok: false, error: "not_your_goal" };
+    if (action === "step") {
+      return store.step(id, {
+        evidence: args.evidence,
+        next_action: args.next_action,
+        state: args.state || "open",
+        blocker: args.blocker,
+        current: args.current,
+        by: botId || "",
+      });
+    }
+    if (action === "block") {
+      return store.block(id, {
+        reason: args.evidence || args.blocker,
+        need: args.blocker,
+        next_action: args.next_action,
+        by: botId || "",
+      });
+    }
+    return { ok: false, error: "bad_action", allowed: ["list", "step", "block"] };
+  }
+
   async function runWechatMpAction(rawArgs, botId) {
     const args = rawArgs && typeof rawArgs === "object" ? rawArgs : {};
     const action = String(args.action || "").trim();
@@ -11933,6 +11992,8 @@ function createHostFfi(repoRoot, opts = {}) {
         /* 公众号：一个工具带全套动作（能力层 C-1）。凭证与 IP 白名单在 Host 侧，
            内核只传 action 与参数。 */
         wechat_mp: "host_wechat_mp",
+        /* 目标：Bot 自己领的长期任务。只读/推进/报卡点，不自己新建目标。 */
+        goal: "host_goal",
         claim_sms: "host_channel_send",
         claim_voice: "host_channel_send",
         share_screen: "host_screenshot",
@@ -12082,6 +12143,7 @@ function createHostFfi(repoRoot, opts = {}) {
       // Short-circuit slides/X/mail_draft/mail_send/mail_read/mail_search/skill/export/finance/job/calendar/purchase/code/source_control/workflow/identity/skill_load/mail_claim/credential/subagent/teammate/room/cloud/voice/media/webfetch/screenshot/CU/device/machines/copy/react/routine/box_doctor/box_env/box_clock/package_install/shell/fs/shared_box_fs/journal/shared_memory onto existing Host handlers (not echo stdio).
       if (
         mapped === "host_wechat_mp" ||
+        mapped === "host_goal" ||
         mapped === "host_slides_pptx" ||
         mapped === "host_x_search" ||
         mapped === "host_x_post" ||
@@ -14275,6 +14337,34 @@ function createHostFfi(repoRoot, opts = {}) {
             pretend_ok: false,
             ok: Boolean(endHit && endHit.ok),
             voice_end: endPayload,
+          });
+        }
+        if (mapped === "host_goal") {
+          const goalBotId = String((ffiOpts && ffiOpts.botId) || "").trim();
+          const goalOut = await runGoalAction(args, goalBotId);
+          const { snapPath, artifact: goalArtifact } = writeMcpCallSnap(command, {
+            tool: toolName,
+            mapped,
+            host_kind: "host_goal",
+            bot_id: goalBotId || null,
+            goal: {
+              action: String(args.action || ""),
+              ok: Boolean(goalOut && goalOut.ok),
+              id: (args.id && String(args.id)) || null,
+            },
+            pretend_ok: false,
+            ok: Boolean(goalOut && goalOut.ok),
+            at: shortAt,
+          });
+          return okJson(kind, command, {
+            ...goalArtifact,
+            tool: toolName,
+            mapped,
+            product_tool_residual: false,
+            path: snapPath,
+            pretend_ok: false,
+            ok: Boolean(goalOut && goalOut.ok),
+            goal: goalOut,
           });
         }
         if (mapped === "host_wechat_mp") {

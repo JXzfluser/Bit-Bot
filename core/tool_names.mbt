@@ -52,6 +52,7 @@ pub fn tool_alias_rows() -> Array[String] {
     "git_init|init_workspace_repo|initWorkspaceRepo", "git_status|workspace_git_status|workspaceGitStatus",
     "git_diff|workspace_git_diff|workspaceGitDiff", "run_test|workspace_run_test|workspaceRunTest",
     "code_task|coding_task|codingTask", "remember|remember_fact|rememberFact", "wechat_mp|wechatMp|WechatMp",
+    "goal|Goal",
   ]
 }
 

@@ -769,6 +769,72 @@ async function main() {
       check(!afterList.some((t) => t.id === topicId), "立过稿的题从待写池消失", afterList.map((t) => t.id));
     }
 
+    console.log("[2m] 目标对象");
+    {
+      const rpcG = (method, args) => req("POST", "/rpc", { token: TOKEN, body: { method, args: [args] } });
+      const noTitle = await rpcG("goals.set", { title: "" });
+      check(noTitle.json && noTitle.json.result && noTitle.json.result.error === "title_required", "目标没标题 → title_required", noTitle.json);
+
+      const created = await rpcG("goals.set", {
+        title: "本周交付 1 篇能发的稿",
+        success: "草稿箱里有一篇排好版、审稿通过、有封面的稿",
+        due: "2026-12-16",
+        owner_bot: "bot-writer",
+        next_action: "从选题池里挑一条有证据的",
+        budget: { turns: 12, minutes: 180 },
+      });
+      const cg = (created.json && created.json.result) || {};
+      check(cg.ok === true && cg.goal && cg.goal.state === "open", "能建目标（带成功标准/截止/预算）", cg.error || cg.goal);
+      const gid = cg.goal && cg.goal.id;
+
+      const dup = await rpcG("goals.set", { title: "本周交付 1 篇能发的稿" });
+      check(dup.json && dup.json.result && dup.json.result.duplicate === true, "同名未完成目标不重复建", dup.json && dup.json.result);
+
+      const listed = await rpcG("goals.list", {});
+      const lg = (listed.json && listed.json.result) || {};
+      check(lg.ok === true && (lg.goals || []).some((g) => g.id === gid), "目标能读回来", lg.error || lg.count);
+
+      const noEv = await rpcG("goals.step", { id: gid });
+      check(noEv.json && noEv.json.result && noEv.json.result.error === "evidence_required", "推进没证据 → evidence_required", noEv.json);
+
+      const step1 = await rpcG("goals.step", {
+        id: gid,
+        evidence: "选题池选中 t-1，已立稿 20261209-样本",
+        next_action: "写 600 字初稿并自审",
+      });
+      const s1 = (step1.json && step1.json.result) || {};
+      check(s1.ok === true && s1.goal.evidence.length === 1 && s1.goal.budget.turns_used === 1,
+        "带证据推进一步，记轮次", s1.error || s1.goal);
+
+      const blocked = await rpcG("goals.step", {
+        id: gid, state: "blocked",
+        evidence: "卡在公众号 IP 白名单，草稿箱调不通",
+        blocker: "需要人把服务器出口 IP 加进白名单",
+      });
+      const bg = (blocked.json && blocked.json.result) || {};
+      check(bg.ok === true && bg.goal.state === "blocked" && bg.goal.blocker.includes("白名单"),
+        "卡住能标 blocked 并写清需要人做什么", bg.error || bg.goal);
+
+      const doneNoSuccess = await rpcG("goals.set", {
+        title: "没写成功标准的目标", owner_bot: "bot-writer",
+      });
+      const dg = (doneNoSuccess.json && doneNoSuccess.json.result) || {};
+      const doneTry = await rpcG("goals.step", {
+        id: dg.goal && dg.goal.id, evidence: "看起来做完了", state: "done",
+      });
+      check(doneTry.json && doneTry.json.result && doneTry.json.result.error === "success_criteria_required",
+        "没写成功标准不能宣布完成", doneTry.json);
+
+      const finish = await rpcG("goals.step", {
+        id: gid, state: "done",
+        evidence: "草稿箱已进：20261209-样本；审稿通过，封面 media_id 已回填",
+      });
+      const fg = (finish.json && finish.json.result) || {};
+      check(fg.ok === true && fg.goal.state === "done", "有证据且写了成功标准 → 可以完成", fg.error || fg.goal);
+      const afterDone = await rpcG("goals.step", { id: gid, evidence: "再推一步" });
+      check(afterDone.json && afterDone.json.result && afterDone.json.result.error === "goal_done", "完成后不再接受推进", afterDone.json);
+    }
+
     const shellRpc = await req("POST", "/rpc", { token: "", body: { method: "sessions.list", args: [] } });
     check("页面不鉴权 ≠ 数据不鉴权", shellRpc.status === 401, shellRpc.status);
 
@@ -925,6 +991,9 @@ async function main() {
       /* I3：选题池两个写动作（入池 / 立稿），都不动已发布的稿。 */
       "wechat.topics.add",
       "wechat.topics.promote",
+      /* I4：目标两个写动作（建/改、推进），都要写作用域。 */
+      "goals.set",
+      "goals.step",
     ];
     const unexpected = writes.map((m) => m.name).filter((n) => !WRITE_ALLOW.includes(n));
     check("写方法只有点过名的那几个", unexpected.length === 0, unexpected);

@@ -74,7 +74,8 @@ pub fn is_host_tool(name : String) -> Bool {
   c == "run_test" ||
   c == "code_task" ||
   c == "remember" ||
-  c == "wechat_mp"
+  c == "wechat_mp" ||
+  c == "goal"
 }
 
 ///|
@@ -192,6 +193,13 @@ pub fn product_tool_specs() -> Array[@tools.ToolSpec] {
       description: "公众号一线到底：action=topic_add/topic_list 收选题；new 建稿；draft 存稿；review 按硬规则审稿；design 转内联样式 HTML；card 按模板渲一张 1080x1440 贴图（card_kind=cover/point/end，给 title/lead/lines 或 head/body/index/total，返回本地 png 路径）；cover 传封面图片（file 给本地路径，拿到 media_id 才能进草稿箱）；publish 进草稿箱；live 群发（必须 confirm=true 且用户已明确点头）；track 回填 48 小时数据；report 出周报；status 看连接与凭证。返回结果里的 ok=false 就是没成，如实告诉用户缺什么，不许把干跑说成已发布。",
       builtin: None,
       input_schema_json: "{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\",\"enum\":[\"status\",\"topic_add\",\"topic_list\",\"new\",\"draft\",\"review\",\"design\",\"card\",\"cover\",\"publish\",\"live\",\"track\",\"report\"]},\"id\":{\"type\":\"string\"},\"title\":{\"type\":\"string\"},\"kind\":{\"type\":\"string\"},\"markdown\":{\"type\":\"string\"},\"file\":{\"type\":\"string\"},\"card_kind\":{\"type\":\"string\"},\"theme\":{\"type\":\"string\"},\"lead\":{\"type\":\"string\"},\"lines\":{\"type\":\"string\"},\"head\":{\"type\":\"string\"},\"body\":{\"type\":\"string\"},\"index\":{\"type\":\"integer\"},\"total\":{\"type\":\"integer\"},\"account\":{\"type\":\"string\"},\"page\":{\"type\":\"string\"},\"confirm\":{\"type\":\"boolean\"},\"read\":{\"type\":\"integer\"},\"share\":{\"type\":\"integer\"},\"comment\":{\"type\":\"integer\"},\"followers\":{\"type\":\"integer\"},\"from\":{\"type\":\"string\"},\"to\":{\"type\":\"string\"}},\"required\":[\"action\"]}",
+      requires_approval: false,
+    },
+    {
+      id: "goal",
+      description: "你自己领的长期目标。action=list 看目标与下一步；action=step 推进一步：必须写 evidence（这一步真的产出了什么：稿 id、文件路径、链接、回填数字），并写 next_action；action=block 卡住时说明 blocker 里需要人做什么。没有 evidence 不许说完成；state=done 只在目标写了 success 且证据能对上时用。不要自己新建目标。",
+      builtin: None,
+      input_schema_json: "{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\",\"enum\":[\"list\",\"step\",\"block\"]},\"id\":{\"type\":\"string\"},\"evidence\":{\"type\":\"string\"},\"next_action\":{\"type\":\"string\"},\"state\":{\"type\":\"string\",\"enum\":[\"open\",\"blocked\",\"done\"]},\"blocker\":{\"type\":\"string\"},\"current\":{\"type\":\"integer\"}},\"required\":[\"action\"]}",
       requires_approval: false,
     },
     {
