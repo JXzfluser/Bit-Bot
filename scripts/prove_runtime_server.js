@@ -430,6 +430,72 @@ async function main() {
       check("service worker 不缓存 /rpc 与 /events（缓存住就是旧答案）", /pathname === "\/rpc" \|\| url\.pathname === "\/events"/.test(fs.readFileSync(path.join(REPO, "hosts/web/sw.js"), "utf8")));
     }
 
+    console.log("[2h] 内容线");
+    {
+      /* 稿子只读面：手机/网页要看见「走到哪一段、审稿卡在哪、发出去怎么样」。
+         数据是 8 段状态机里最容易被壳漏掉的那部分，所以这里钉住字段，不只钉 200。 */
+      const artRoot = path.join(dataRoot, "wechat-mp", "articles");
+      const mk = (id, state, extra) => {
+        const dir = path.join(artRoot, id);
+        fs.mkdirSync(dir, { recursive: true });
+        fs.writeFileSync(path.join(dir, "state.json"), JSON.stringify(state));
+        for (const [name, body] of Object.entries(extra || {})) {
+          fs.writeFileSync(path.join(dir, name), typeof body === "string" ? body : JSON.stringify(body));
+        }
+      };
+      mk("20261201-门禁稿-a", {
+        id: "20261201-门禁稿-a", title: "门禁稿 A", kind: "实测", stage: "design",
+        created_at: "2026-12-01T00:00:00.000Z", updated_at: "2026-12-02T00:00:00.000Z",
+        history: [
+          { at: "2026-12-01T00:00:00.000Z", stage: "topic", note: "建立" },
+          { at: "2026-12-02T00:00:00.000Z", stage: "design", note: "排版" },
+        ],
+      }, {
+        "draft.md": "# 门禁稿 A\n\n" + "这是一段用来测试内容线只读面的正文。".repeat(40) + "\n\n| 列 | 值 |\n|---|---|\n| 阅读 | 320 |\n",
+        "article.html": "<section>" + "排版".repeat(200) + "</section>",
+        "review.json": { ok: false, blockers: [{ code: "body_too_short", msg: "正文 120 字，低于 600 字" }], warns: [{ code: "x", msg: "一个提醒" }] },
+        "metrics.json": { samples: [{ at: "2026-12-03T00:00:00.000Z", read: 320, share: 12, comment: 3, new_followers: 8 }] },
+      });
+      mk("20261201-门禁稿-b", {
+        id: "20261201-门禁稿-b", title: "门禁稿 B", kind: "", stage: "track",
+        created_at: "2026-12-01T00:00:00.000Z", updated_at: "2026-12-03T00:00:00.000Z", history: [],
+      }, {});
+
+      const listRes = await req("POST", "/rpc", { token: TOKEN, body: { method: "wechat.pipeline.list", args: [] } });
+      const lr = (listRes.json && listRes.json.result) || {};
+      check("内容线列表拿得到", lr.ok === true && lr.total === 2, { total: lr.total, error: lr.error });
+      check("8 段都带中文名且顺序固定", Array.isArray(lr.stages) && lr.stages.length === 8 && lr.stages[0].id === "topic" && lr.stages[7].id === "retro", lr.stages);
+      check("按阶段计数", Boolean(lr.counts) && lr.counts.design === 1 && lr.counts.track === 1, lr.counts);
+      const rowA = (lr.articles || []).find((a) => a.id === "20261201-门禁稿-a") || {};
+      check("行里带阶段中文名与审稿阻断数", rowA.stage_cn === "排版" && rowA.blockers === 1 && rowA.warns === 1, rowA);
+      check("行里带最近一次数据样本", rowA.read === 320 && rowA.new_followers === 8, { read: rowA.read, f: rowA.new_followers });
+
+      const getRes = await req("POST", "/rpc", {
+        token: TOKEN,
+        body: { method: "wechat.pipeline.get", args: [{ id: "20261201-门禁稿-a" }] },
+      });
+      const gr = (getRes.json && getRes.json.result) || {};
+      check("稿子详情带正文/HTML/审稿", gr.ok === true && gr.draft && gr.draft.chars > 0 && gr.html_bytes > 0 && gr.review && gr.review.ok === false, {
+        chars: gr.draft && gr.draft.chars, html: gr.html_bytes,
+      });
+      check("详情带阶段历史（回到某一段重跑的入口）", Array.isArray(gr.state && gr.state.history) && gr.state.history.length === 2);
+
+      const getMissing = await req("POST", "/rpc", {
+        token: TOKEN, body: { method: "wechat.pipeline.get", args: [{ id: "20261201-没有这篇" }] },
+      });
+      check("不存在的稿 → article_not_found", getMissing.json && getMissing.json.result && getMissing.json.result.error === "article_not_found", getMissing.json && getMissing.json.result);
+
+      const getTraversal = await req("POST", "/rpc", {
+        token: TOKEN, body: { method: "wechat.pipeline.get", args: [{ id: "../desktop" }] },
+      });
+      check("稿件 id 不许带路径（不能读 data 之外）", getTraversal.json && getTraversal.json.result && getTraversal.json.result.error === "invalid_article_id", getTraversal.json && getTraversal.json.result);
+
+      const wkRes = await req("POST", "/rpc", { token: TOKEN, body: { method: "wechat.weekly", args: [{}] } });
+      const wk = (wkRes.json && wkRes.json.result) || {};
+      check("周复盘返回约束而不是一堆图", wk.ok === true && Array.isArray(wk.constraints) && /下一批约束/.test(String(wk.markdown || "")), { n: (wk.constraints || []).length });
+      check("手机页有内容线入口，且调的是同一个只读方法", /data-tab="content"/.test(mobileSrc) && /wechat\.pipeline\.list/.test(mobileSrc));
+    }
+
     const shellRpc = await req("POST", "/rpc", { token: "", body: { method: "sessions.list", args: [] } });
     check("页面不鉴权 ≠ 数据不鉴权", shellRpc.status === 401, shellRpc.status);
 
@@ -444,6 +510,8 @@ async function main() {
 
     const devRead = await req("POST", "/rpc", { token: devToken, body: { method: "sessions.list", args: [] } });
     check("设备令牌能读", devRead.status === 200 && devRead.json && devRead.json.ok === true, devRead.status);
+    const devContent = await req("POST", "/rpc", { token: devToken, body: { method: "wechat.pipeline.list", args: [] } });
+    check("设备只读令牌也能看内容线（不用管理员令牌）", devContent.status === 200 && devContent.json && devContent.json.ok === true, devContent.status);
 
     const devWrite = await req("POST", "/rpc", {
       token: devToken,

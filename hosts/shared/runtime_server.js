@@ -38,6 +38,30 @@ const TOKEN = String(process.env.BITBOT_RUNTIME_TOKEN || "").trim();
 const ALLOW_ANON = String(process.env.BITBOT_RUNTIME_ALLOW_ANON || "") === "1";
 const MAX_BODY = 8 * 1024 * 1024;
 
+/* 公众号内容线的 8 个阶段。顺序就是 wechat_pipeline 的 STAGES：这里只补中文名，
+   不另立一套顺序（两套顺序迟早会对不上）。 */
+const WECHAT_STAGE_CN = {
+  topic: "选题",
+  brief: "Brief",
+  draft: "初稿",
+  review: "审稿",
+  design: "排版",
+  publish: "发布",
+  track: "跟踪",
+  retro: "复盘",
+};
+
+/* 稿件 id 会拼进文件路径：只允许"没有分隔符、没有 .."的一段名字。
+   中文标题是正常的，不能一刀切成 ASCII。 */
+function validArticleId(id) {
+  const s = String(id || "");
+  return Boolean(s) && s.length <= 120 && !s.includes("/") && !s.includes("\\") && !s.includes("..") && !s.includes("\0");
+}
+
+function parseJsonLoose(text, fallback) {
+  try { return JSON.parse(text); } catch (_) { return fallback; }
+}
+
 /* 薄壳页面是单文件（内联脚本与样式，没有构建链），所以 script/style 必须放开
    inline；但外链加载、表单外发、被别的站套 iframe 一律不许 —— 一个 token
    存在页面里的东西，不该能被第三方页面框住或被注入外链脚本。 */
@@ -108,6 +132,7 @@ const { createDeviceStore } = require("./runtime_devices");
   const promptRegistry = require("./prompt_registry");
   const llmBudget = require("./llm_budget");
   const wxMpMod = require("./wechat_mp");
+  const { createWechatPipeline } = require("./wechat_pipeline");
   const agentActivity = require("./agent_activity");
   const { createApprovalGate, actionFromKind } = require("./host_approval_gate");
   /* grants 只活在**本进程**里：它记录"这一轮被批准过什么"。跨进程共享没有意义
@@ -2596,6 +2621,103 @@ const { createDeviceStore } = require("./runtime_devices");
   /* 手机端要「看这轮的产物」，桌面走的是一整个 artifacts op 分发（含 create /
      version / rollback）。服务端先只开读：list / get。写产物是桌面编排器的产物，
      没有编排就没有「谁在写第几版」的上下文，硬开写只会造出孤儿版本。 */
+  /* 公众号内容线：写侧（建稿/审稿/发布）留在 Host 工具里，运行时不抢——发布
+     不可回滚，必须由带着 AppID/Secret 与人工确认的那条路走。这里只开**读**，
+     让手机/网页也能看到「稿子走到哪一段、审稿卡在哪、发出去效果如何」。
+     以前这条线只在桌面和内核工具里，换个壳就看不见，等于没有。 */
+  const wechatPipeline = () => createWechatPipeline({ dataRoot: dataRoot || DATA_ROOT });
+
+  const wechatRow = (p, a) => {
+    const review = parseJsonLoose(p.readFileOr(a.id, "review.json", ""), null);
+    const metrics = parseJsonLoose(p.readFileOr(a.id, "metrics.json", ""), { samples: [] });
+    const samples = Array.isArray(metrics && metrics.samples) ? metrics.samples : [];
+    const last = samples[samples.length - 1] || {};
+    return {
+      id: a.id,
+      title: a.title || a.id,
+      kind: a.kind || "",
+      stage: a.stage,
+      stage_cn: WECHAT_STAGE_CN[a.stage] || a.stage,
+      created_at: a.created_at || "",
+      updated_at: a.updated_at || "",
+      review_ok: review ? Boolean(review.ok) : null,
+      blockers: review && Array.isArray(review.blockers) ? review.blockers.length : 0,
+      warns: review && Array.isArray(review.warns) ? review.warns.length : 0,
+      read: Number(last.read) || 0,
+      share: Number(last.share) || 0,
+      comment: Number(last.comment) || 0,
+      new_followers: Number(last.new_followers) || 0,
+      measured_at: last.at || "",
+    };
+  };
+
+  methods.set("wechat.pipeline.list", {
+    write: false,
+    run: async () => {
+      try {
+        const p = wechatPipeline();
+        const articles = p.listArticles().map((a) => wechatRow(p, a));
+        const counts = {};
+        for (const s of p.STAGES) counts[s] = 0;
+        for (const a of articles) counts[a.stage] = (counts[a.stage] || 0) + 1;
+        return {
+          ok: true,
+          total: articles.length,
+          stages: p.STAGES.map((s) => ({ id: s, cn: WECHAT_STAGE_CN[s] || s })),
+          counts,
+          articles,
+        };
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err), articles: [] };
+      }
+    },
+  });
+
+  methods.set("wechat.pipeline.get", {
+    write: false,
+    run: async (payload) => {
+      const p0 = payload || {};
+      const id = String(p0.id || p0.article_id || "").trim();
+      if (!id) return { ok: false, error: "article_id_required" };
+      if (!validArticleId(id)) return { ok: false, error: "invalid_article_id" };
+      try {
+        const p = wechatPipeline();
+        const state = p.loadArticle(id);
+        const draft = p.readFileOr(id, "draft.md", "");
+        const html = p.readFileOr(id, "article.html", "");
+        const review = parseJsonLoose(p.readFileOr(id, "review.json", ""), null);
+        const metrics = parseJsonLoose(p.readFileOr(id, "metrics.json", ""), { samples: [] });
+        return {
+          ok: true,
+          article: wechatRow(p, state),
+          state,
+          review,
+          metrics,
+          draft: { chars: draft.replace(/\s/g, "").length, preview: draft.slice(0, 1200) },
+          html_bytes: html.length,
+        };
+      } catch (err) {
+        const msg = String((err && err.message) || err);
+        if (/没有这篇/.test(msg)) return { ok: false, error: "article_not_found", id };
+        return { ok: false, error: msg };
+      }
+    },
+  });
+
+  methods.set("wechat.weekly", {
+    write: false,
+    run: async (payload) => {
+      const p0 = payload || {};
+      try {
+        const p = wechatPipeline();
+        const report = p.weeklyReport({ from: p0.from || undefined, to: p0.to || undefined });
+        return Object.assign({ ok: true }, report);
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err) };
+      }
+    },
+  });
+
   methods.set("artifacts.list", {
     write: false,
     run: async (payload) => {

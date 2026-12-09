@@ -257,6 +257,23 @@ Symbol，外部调用方拿不到后门。撞上就回 `room_busy`，桌面显�
 `?token=` 401；页面里杀掉运行时 → 状态「连不上」；重新拉起 → 自动换票回到「在线」，
 `/healthz` 的 `sse_clients` 回到 1，全程零 pageerror。
 
+## 3.14 内容线进手机（`wechat.pipeline.*`）
+
+公众号那 8 段（选题 → Brief → 初稿 → 审稿 → 排版 → 发布 → 跟踪 → 复盘）以前只在
+桌面和内核工具里，换个壳就看不见，等于这条线不存在。现在运行时开三个**只读**方法：
+
+| 方法 | 返回 |
+| --- | --- |
+| `wechat.pipeline.list` | 全部稿子 + 8 段中文名 + 按阶段计数；每行带阶段、审稿阻断/提醒数、最近一次阅读/涨粉 |
+| `wechat.pipeline.get {id}` | 单篇：阶段历史、审稿结论、数据样本、正文摘要（1200 字）、HTML 字节数 |
+| `wechat.weekly {from,to}` | 周复盘：篇数、最高/最低、分类均值、**下一批约束**（可直接执行的那几句） |
+
+手机 `/m` 多了一个「内容」页：顶部是周报给的下批约束，下面是稿子；点进去看 8 段进度条、
+审稿卡在哪、阅读/涨粉，还能复制阶段摘要。
+
+**写侧一条都不开**：建稿/审稿/发布留在 Host 工具里，发布不可回滚，必须走带 AppID/Secret
+与人工确认的那条路。稿件 id 会拼进文件路径，所以 `../` 这类 id 直接 `invalid_article_id`。
+
 ## 4. 反向代理
 
 服务端只认 Bearer token，前面用 Caddy：
@@ -322,7 +339,7 @@ node scripts/deploy_check.js --target https://你的域名 --token <token>
 | 启动即退出码 2 | 没给 `BITBOT_RUNTIME_TOKEN`。 |
 | `/healthz` 通，但 `turn` 报 `fetch failed` | 模型厂商域名不可达（例：`apihub.agnes-ai.com` 在某些网络被劫持）。`export BITBOT_LLM_PROVIDER=deepseek` 或换 base_url。 |
 | 内核 `moon exited 255` | `BITBOT_DATA_ROOT` 不在 checkout 内。 |
-| 所有方法 404 | 连到了别的进程。先看 `/methods` 数量对不对（当前 103：102 + `events.ticket`）。 |
+| 所有方法 404 | 连到了别的进程。先看 `/methods` 数量对不对（当前 106：103 + `wechat.pipeline.list/get` + `wechat.weekly`）。 |
 | 壳里 `window.bitbot` undefined | preload 崩了。窗口是 `sandbox:true`，preload **不能** require 仓内模块 —— 门禁 `prove_runtime_parity` 钉了这条。 |
 | 写接口偶发「同一份数据被两头改」 | 有第二个实例在写同一份 `data/`。 |
 

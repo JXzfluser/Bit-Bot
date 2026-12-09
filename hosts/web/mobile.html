@@ -68,6 +68,8 @@
   :root[data-theme="light"] .sheet{background:rgba(15,23,42,.35)}
   :root[data-theme="light"] #toast{background:#fff1f0;color:#8a1f1a;border-color:rgba(248,113,113,.4)}
   :root[data-theme="light"] .msg.sys .bubble{color:var(--text-dim)}
+  :root[data-theme="light"] .blk{background:#fff1f0;border-color:rgba(248,113,113,.35);color:#8a1f1a}
+  :root[data-theme="light"] .blk.warn{background:#fff8e6;border-color:rgba(180,120,0,.28);color:#7a5200}
 
   /* ── 顶栏 ─────────────────────────────────────────── */
   header{
@@ -121,6 +123,10 @@
   .row .txt{min-width:0;flex:1}
   .row .n{font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
     display:flex;align-items:center;gap:7px}
+  /* 内容线的标题与约束要能看全：单行截断会把「写给谁」和「下一批怎么做」切掉。 */
+  .row.content .n,.row.constraint .n{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;
+    white-space:normal;overflow:hidden;line-height:1.42}
+  .row.constraint .n{font-size:13.5px;font-weight:550;color:var(--text-dim)}
   .row .m{margin-top:3px;font-size:12.5px;color:var(--text-faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .row .m.bad{color:rgba(248,113,113,.85)}
   /* 交付失败：一行结论 + 可展开原文。不再把系统错误当正文铺在气泡里。 */
@@ -273,6 +279,21 @@
     background:var(--surface);border:1px solid var(--hairline);
     display:grid;place-items:center;color:var(--text-faint)}
 
+  /* ── 内容线（公众号 8 段） ─────────────────────────── */
+  .track{display:flex;gap:4px;margin:16px 0 5px}
+  .track .s{flex:1;height:4px;border-radius:3px;background:var(--surface-3)}
+  .track .s.done{background:rgba(59,130,246,.5)}
+  .track .s.on{background:linear-gradient(90deg,var(--accent),var(--accent-2))}
+  .tracklabels{display:flex;justify-content:space-between;font-size:9.5px;color:var(--text-faint);margin-bottom:14px}
+  .blk{margin:9px 0 0;padding:9px 11px;border-radius:10px;font-size:12.5px;line-height:1.55;
+    background:rgba(248,113,113,.07);border:1px solid rgba(248,113,113,.22);color:#ffc9c5}
+  .blk.warn{background:rgba(251,191,36,.06);border-color:rgba(251,191,36,.22);color:#fde2a0}
+  .kv{display:flex;gap:10px;margin:14px 0 2px;text-align:center}
+  .kv div{flex:1;background:var(--surface-2);border:1px solid var(--hairline);border-radius:12px;padding:9px 4px}
+  .kv b{display:block;font-size:17px;font-weight:650}
+  .kv span{font-size:10.5px;color:var(--text-faint)}
+  .hist{margin-top:14px;font-size:12px;color:var(--text-faint);line-height:1.75}
+
   /* ── 底部导航 ─────────────────────────────────────── */
   nav{position:fixed;left:0;right:0;bottom:0;z-index:25;display:flex;justify-content:space-around;
     align-items:center;padding:7px 8px calc(7px + var(--safe-b));
@@ -342,6 +363,7 @@
   <div class="pane" id="pane-rooms"><div class="list" id="roomlist"></div></div>
   <div class="pane" id="pane-approvals"><div class="list" id="applist"></div></div>
   <div class="pane" id="pane-artifacts"><div class="list" id="artlist"></div></div>
+  <div class="pane" id="pane-content"><div class="list" id="contentlist"></div></div>
 </main>
 
 <nav>
@@ -361,6 +383,10 @@
   <button data-tab="artifacts">
     <svg viewBox="0 0 24 24"><path d="M7 3h7l4 4v14H7z"/><path d="M14 3v5h5"/><path d="M10 13h6M10 17h6"/></svg>
     产物
+  </button>
+  <button data-tab="content">
+    <svg viewBox="0 0 24 24"><path d="M4 5h10l3 3v11H4z"/><path d="M7 10h7M7 14h5"/><path d="M17 8h3v11H7v-2"/></svg>
+    内容
   </button>
 </nav>
 
@@ -1260,6 +1286,159 @@ async function showArtifact(roomId, artifactId) {
 /* ── 连接与事件 ───────────────────────────────────── */
 /* 断线重连后先对齐一次真实状态：服务端会把漏掉的帧补发（Last-Event-ID），
    但补不了「页面睡着时被浏览器停掉的东西」，所以重连成功就主动拉一次当前视图。 */
+/* ── 内容线：公众号稿子走到哪一段 ─────────────────── */
+const STAGE_CN = { topic: "选题", brief: "Brief", draft: "初稿", review: "审稿",
+  design: "排版", publish: "发布", track: "跟踪", retro: "复盘" };
+
+async function loadContent() {
+  const box = $("contentlist");
+  box.textContent = "";
+  let res = null;
+  try {
+    res = await call("wechat.pipeline.list");
+  } catch (e) {
+    box.appendChild(emptyBox("✍", "内容线没读上来"));
+    toast("读内容线失败：" + String(e.message || e));
+    return;
+  }
+  const rows = (res && res.articles) || [];
+  if (!rows.length) {
+    box.appendChild(emptyBox("✍", "还没有稿子"));
+    box.appendChild(el("div", "section", "在桌面或群里让「公众号主笔」起一篇，这里就能看到进度"));
+    return;
+  }
+  const writing = rows.filter((r) => ["topic", "brief", "draft", "review", "design"].includes(r.stage)).length;
+  box.appendChild(el("div", "section", rows.length + " 篇 · " + writing + " 篇在写"));
+
+  /* 周复盘的「下一批约束」比一堆图表有用：它是可执行的那一句。 */
+  try {
+    const wk = await call("wechat.weekly", {});
+    const cons = (wk && wk.constraints) || [];
+    if (cons.length) {
+      const g = el("div", "group");
+      for (const c of cons.slice(0, 2)) {
+        const wrap = el("div", "row constraint");
+        const txt = el("div", "txt");
+        txt.appendChild(el("div", "n", String(c)));
+        wrap.appendChild(txt);
+        g.appendChild(wrap);
+      }
+      box.appendChild(el("div", "section", "下一批约束"));
+      box.appendChild(g);
+    }
+  } catch (_) { /* 复盘拿不到不影响看稿 */ }
+
+  const group = el("div", "group");
+  for (const a of rows) {
+    const row = el("div", "row content");
+    row.appendChild(el("div", "avatar " + hueClass(a.id), String(a.stage_cn || "稿").slice(0, 1)));
+    const txt = el("div", "txt");
+    txt.appendChild(el("div", "n", String(a.title || a.id).slice(0, 60)));
+    const bits = [a.stage_cn || a.stage, a.updated_at ? shortTime(a.updated_at) : ""];
+    if (a.blockers) bits.push("审稿卡住 " + a.blockers + " 处");
+    else if (a.review_ok === true) bits.push("审稿通过");
+    else if (a.review_ok === false) bits.push("审稿未过");
+    if (a.read) bits.push("阅读 " + a.read);
+    if (a.new_followers) bits.push("涨粉 " + a.new_followers);
+    txt.appendChild(el("div", "m", bits.filter(Boolean).join(" · ")));
+    row.appendChild(txt);
+    const tail = el("div", "tail");
+    const chip = el("span", "tag " + (a.blockers ? "warn" : a.review_ok ? "good" : ""), a.stage_cn || a.stage);
+    tail.appendChild(chip);
+    row.appendChild(tail);
+    row.onclick = () => showArticle(a.id);
+    group.appendChild(row);
+  }
+  box.appendChild(group);
+}
+
+async function showArticle(id) {
+  let res = null;
+  try {
+    res = await call("wechat.pipeline.get", { id });
+  } catch (e) { toast("读稿子失败：" + String(e.message || e)); return; }
+  if (!res || res.ok !== true) { toast("没读到这篇稿子"); return; }
+  const a = res.article || {};
+  const stages = ["topic", "brief", "draft", "review", "design", "publish", "track", "retro"];
+  const idx = Math.max(stages.indexOf(a.stage), 0);
+  const doc = el("div", "doc");
+  doc.appendChild(el("h3", "", inlineText(String(a.title || id).slice(0, 80))));
+  doc.appendChild(el("div", "sub", [a.stage_cn || a.stage, a.updated_at ? shortTime(a.updated_at) : "",
+    (res.draft && res.draft.chars ? res.draft.chars + " 字" : "")].filter(Boolean).join(" · ")));
+
+  const track = el("div", "track");
+  for (let i = 0; i < stages.length; i += 1) {
+    track.appendChild(el("div", "s " + (i < idx ? "done" : i === idx ? "on" : "")));
+  }
+  doc.appendChild(track);
+  const labels = el("div", "tracklabels");
+  labels.appendChild(el("span", "", STAGE_CN[stages[0]]));
+  labels.appendChild(el("span", "", STAGE_CN[stages[idx]] + " ←"));
+  labels.appendChild(el("span", "", STAGE_CN[stages[stages.length - 1]]));
+  doc.appendChild(labels);
+
+  const review = res.review;
+  if (!review) {
+    const hist0 = (res.state && res.state.history) || [];
+    const touched = hist0.some((h) => h && h.stage === "review");
+    doc.appendChild(el("div", "blk warn", touched
+      ? "审稿结论文件不在（review.json 缺失）：历史走到过审稿，但这一份不能当作已审。"
+      : "还没审稿：发布前必须有一份和当前稿子 hash 对得上的审稿结论。"));
+  } else {
+    const ok = document.createElement("div");
+    ok.className = "sub";
+    ok.textContent = review.ok ? "审稿通过 · " + (review.stats ? review.stats.chars + " 字 / " + review.stats.tables + " 表" : "")
+      : "审稿未过 · " + (review.blockers || []).length + " 处阻断";
+    doc.appendChild(ok);
+    for (const b of (review.blockers || []).slice(0, 5)) doc.appendChild(el("div", "blk", "阻断：" + b.msg));
+    for (const w of (review.warns || []).slice(0, 3)) doc.appendChild(el("div", "blk warn", "提醒：" + w.msg));
+  }
+
+  const samples = (res.metrics && res.metrics.samples) || [];
+  const last = samples[samples.length - 1];
+  if (last) {
+    const kv = el("div", "kv");
+    for (const [k, label] of [["read", "阅读"], ["new_followers", "涨粉"], ["comment", "留言"], ["share", "分享"]]) {
+      const cell = el("div");
+      cell.appendChild(el("b", "", String(Number(last[k]) || 0)));
+      cell.appendChild(el("span", "", label));
+      kv.appendChild(cell);
+    }
+    doc.appendChild(kv);
+    if (last.at) doc.appendChild(el("div", "sub", "数据样本：" + shortTime(last.at)));
+  }
+
+  const hist = (res.state && res.state.history) || [];
+  if (hist.length) {
+    const box = el("div", "hist");
+    for (const h of hist.slice(-6).reverse()) {
+      box.appendChild(el("div", "", shortTime(h.at || "") + " · " + (STAGE_CN[h.stage] || h.stage) + (h.note ? " · " + h.note : "")));
+    }
+    doc.appendChild(box);
+  }
+
+  doc.appendChild(el("div", "sub", "发布不在手机上做：它不可回滚，仍走桌面/工具那条带 AppID 与人工确认的路。"));
+  const act = el("div", "rarow");
+  const copy = el("button", "rbtn", "复制阶段摘要");
+  act.appendChild(copy);
+  doc.appendChild(act);
+  copy.onclick = async () => {
+    const text = [a.title, a.stage_cn + " · " + shortTime(a.updated_at || ""),
+      review ? (review.ok ? "审稿通过" : "审稿未过：" + (review.blockers || []).map((x) => x.msg).join("；")) : "未审稿"]
+      .join("\n");
+    try { await navigator.clipboard.writeText(text); toast("摘要已复制"); } catch (_) { toast("这个浏览器不让复制"); }
+  };
+
+  const box = $("msgs");
+  box.textContent = "";
+  box.appendChild(doc);
+  $("title").textContent = "内容线";
+  state.mode = "preview"; state.back = "content";
+  setComposer("readonly");
+  $("composer").style.display = "none";
+  switchTab("chat", true);
+}
+
 function resync() {
   loadApprovals().catch(() => {});
   /* openRoom 是同步的：这里以前写成 openRoom(...).catch(...)，于是**每次断线重连
@@ -1383,12 +1562,13 @@ function switchTab(tab, keepHeader) {
   if (tab === "chat") requestAnimationFrame(collapseLongBubbles);
   $("back").style.display = tab === "chat" ? "grid" : "none";
   $("news").style.display = tab === "sessions" ? "grid" : "none";
-  if (tab !== "chat" || !keepHeader) $("title").textContent = tab === "sessions" ? "Bit Bot" : { rooms: "群", approvals: "待批", artifacts: "产物" }[tab];
+  if (tab !== "chat" || !keepHeader) $("title").textContent = tab === "sessions" ? "Bit Bot" : { rooms: "群", approvals: "待批", artifacts: "产物", content: "内容线" }[tab];
   $("composer").style.display = state.mode === "preview" && tab === "chat" ? "none" : "flex";
   if (tab === "sessions") loadSessions().catch((e) => toast(String(e.message || e)));
   if (tab === "rooms") loadRooms().catch((e) => toast(String(e.message || e)));
   if (tab === "approvals") loadApprovals().catch((e) => toast(String(e.message || e)));
   if (tab === "artifacts") loadArtifacts().catch((e) => toast(String(e.message || e)));
+  if (tab === "content") loadContent().catch((e) => toast(String(e.message || e)));
   if (tab !== "chat") state.mode = "session";
 }
 
