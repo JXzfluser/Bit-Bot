@@ -2956,6 +2956,83 @@ const { createDeviceStore } = require("./runtime_devices");
     },
   });
 
+  /* ---- 选题池：选题会不产出「灵感」，只产出能立稿的三条 ---------------
+     池子回答「值不值得写」：一手证据、类型、是否未实测，排序只看这三件。
+     立稿才建目录，且一条选题只立一次 —— 重复点不能长出两篇同名稿。 */
+  const TOPIC_KINDS = ["实测", "结果拆解", "判断复盘"];
+
+  methods.set("wechat.topics.list", {
+    write: false,
+    run: async (payload) => {
+      const p0 = payload || {};
+      try {
+        const rows = wechatPipeline().rankTopics();
+        const list = rows.map((t) => Object.assign({}, t, {
+          promoted: Boolean(t.article_id),
+          why: (t.ranked && t.ranked.why) || [],
+          ready: Boolean(t.ranked && t.ranked.ready),
+        }));
+        const open = list.filter((t) => !t.promoted);
+        return {
+          ok: true,
+          topics: p0.include_promoted ? list : open,
+          count: open.length,
+          ready: open.filter((t) => t.ready).length,
+        };
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err), topics: [] };
+      }
+    },
+  });
+
+  methods.set("wechat.topics.add", {
+    write: true,
+    run: async (payload) => {
+      const p0 = payload || {};
+      const title = String(p0.title || "").trim();
+      if (title.length < 2) return { ok: false, error: "title_required", hint: "标题至少 2 个字" };
+      if (title.length > 80) return { ok: false, error: "title_too_long" };
+      const kind = String(p0.kind || "").trim();
+      if (kind && !TOPIC_KINDS.includes(kind)) return { ok: false, error: "kind_invalid", allowed: TOPIC_KINDS };
+      try {
+        const p = wechatPipeline();
+        const norm = (x) => String(x || "").replace(/\s+/g, "").toLowerCase();
+        const dup = p.rankTopics().find((t) => norm(t.title) === norm(title));
+        if (dup) return { ok: true, duplicate: true, topic: dup };
+        const topic = p.addTopic({
+          title,
+          kind,
+          evidence: Boolean(p0.evidence),
+          untested: Boolean(p0.untested),
+          heat: Math.max(0, Number(p0.heat) || 0),
+          hook: String(p0.hook || "").trim().slice(0, 200),
+          note: String(p0.note || "").trim().slice(0, 300),
+        });
+        return { ok: true, topic };
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err) };
+      }
+    },
+  });
+
+  methods.set("wechat.topics.promote", {
+    write: true,
+    run: async (payload) => {
+      const p0 = payload || {};
+      const id = String(p0.id || p0.topic_id || "").trim();
+      if (!id) return { ok: false, error: "topic_id_required" };
+      try {
+        const r = wechatPipeline().promoteTopic(id, { title: p0.title });
+        return Object.assign({ ok: true }, r);
+      } catch (err) {
+        const msg = String((err && err.message) || err);
+        if (/没有这个选题/.test(msg)) return { ok: false, error: "topic_not_found", id };
+        if (/今天已经有同标题的稿/.test(msg)) return { ok: false, error: "article_exists", hint: msg };
+        return { ok: false, error: msg };
+      }
+    },
+  });
+
   methods.set("wechat.weekly", {
     write: false,
     run: async (payload) => {

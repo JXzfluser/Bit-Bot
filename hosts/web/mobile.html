@@ -316,6 +316,10 @@
   .sheetform .field{display:flex;flex-direction:column;gap:5px;flex:1;min-width:0}
   .sheetform .two input{flex:1;min-width:0}
   .sheetform .hint{font-size:11.5px;color:var(--text-faint);line-height:1.5}
+  .sheetform select{width:100%;box-sizing:border-box;padding:11px 12px;border-radius:11px;
+    background:var(--fill);border:1px solid var(--hairline);color:var(--text);font-size:15px;font-family:inherit}
+  .sheetform .check{display:flex;align-items:center;gap:9px;font-size:14px;color:var(--text-dim);padding:2px 0}
+  .sheetform .check input{width:auto;accent-color:#3b82f6}
   .brieftext{white-space:pre-wrap;word-break:break-word;font:12px/1.62 var(--mono);
     background:var(--surface-2);border:1px solid var(--hairline);border-radius:11px;
     padding:11px 12px;max-height:46vh;overflow:auto;margin:2px 0 12px}
@@ -1333,6 +1337,52 @@ async function loadContent() {
     }
   } catch (_) { /* 漏斗读不到不影响看稿 */ }
 
+  /* 选题池：手机上的「选题会」只有一件事可做 —— 把一条立成稿。
+     分数不是热度，是「我有没有一手证据」；所以先给判断，再给按钮。 */
+  try {
+    const tp = await call("wechat.topics.list", {});
+    const list = (tp && tp.topics) || [];
+    const head = el("div", "section", "选题池 · " + list.length + " 条" +
+      (tp && tp.ready ? "（" + tp.ready + " 条可立稿）" : ""));
+    box.appendChild(head);
+    const g = el("div", "group");
+    for (const t of list.slice(0, 6)) {
+      const row = el("div", "row content");
+      row.appendChild(el("div", "avatar " + hueClass(t.id), String(t.score || 0)));
+      const txt = el("div", "txt");
+      txt.appendChild(el("div", "n", String(t.title || "").slice(0, 60)));
+      const why = (t.why || []).filter((w) => !t.kind || !String(w).includes(t.kind)).slice(0, 2).join("；");
+      txt.appendChild(el("div", "m", [t.kind || "类型未定", why].filter(Boolean).join(" · ")));
+      row.appendChild(txt);
+      const tail = el("div", "tail");
+      const go = el("span", "tag " + (t.ready ? "good" : "warn"), "立稿");
+      tail.appendChild(go);
+      row.appendChild(tail);
+      go.onclick = async (e) => {
+        e.stopPropagation();
+        go.textContent = "建立中";
+        try {
+          const r = await call("wechat.topics.promote", { id: t.id });
+          if (!r || r.ok !== true) { toast("没立成：" + ((r && (r.hint || r.error)) || "未知原因")); go.textContent = "立稿"; return; }
+          toast(r.duplicate ? "这条已经立过稿" : "已立稿");
+          await loadContent();
+          showArticle(r.article_id);
+        } catch (err) {
+          toast("没立成：" + String(err.message || err)); go.textContent = "立稿";
+        }
+      };
+      g.appendChild(row);
+    }
+    const addRow = el("div", "row");
+    const at = el("div", "txt");
+    at.appendChild(el("div", "n", list.length ? "＋ 再加一条选题" : "＋ 记下这周第一条选题"));
+    at.appendChild(el("div", "m", "写清「我能拿出什么证据」，比写热点标题有用"));
+    addRow.appendChild(at);
+    addRow.onclick = () => addTopicSheet();
+    g.appendChild(addRow);
+    box.appendChild(g);
+  } catch (_) { /* 选题池读不到不影响看稿 */ }
+
   /* 周复盘的「下一批约束」比一堆图表有用：它是可执行的那一句。 */
   try {
     const wk = await call("wechat.weekly", {});
@@ -1435,6 +1485,67 @@ function signalErrText(code) {
    「谁、为什么」的记录，blocker 仍然原样留在审稿档案里。 */
 /* 数据回填：公众号后台的数字手动抄回来，比等自动同步可靠。
    只写本地 metrics.json，不改发布状态；填了就算「已发布」进入跟踪。 */
+/* 加选题：只收「标题 + 类型 + 有没有一手证据」。
+   没有证据也能先记，但会被标成不能进 Brief —— 池子不能变成许愿池。 */
+function addTopicSheet() {
+  const sheet = el("div", "sheet");
+  const box = el("div", "sheetbox tall");
+  box.appendChild(el("h3", "", "加一条选题"));
+  const form = el("div", "sheetform");
+  const titleWrap = el("div", "field");
+  titleWrap.appendChild(el("div", "hint", "选题（读者能得到什么）"));
+  const title = document.createElement("input");
+  title.placeholder = "如：接手周报两周，我每周省下 90 分钟";
+  titleWrap.appendChild(title);
+  form.appendChild(titleWrap);
+  const kindWrap = el("div", "field");
+  kindWrap.appendChild(el("div", "hint", "类型"));
+  const kind = document.createElement("select");
+  for (const k of ["未定", "实测", "结果拆解", "判断复盘"]) {
+    const o = document.createElement("option");
+    o.value = k === "未定" ? "" : k; o.textContent = k;
+    kind.appendChild(o);
+  }
+  kindWrap.appendChild(kind);
+  form.appendChild(kindWrap);
+  const ev = document.createElement("label");
+  ev.className = "check";
+  const evi = document.createElement("input"); evi.type = "checkbox";
+  ev.appendChild(evi); ev.appendChild(document.createTextNode("我有一手证据（后台数、实测截图、可回链）"));
+  form.appendChild(ev);
+  const un = document.createElement("label");
+  un.className = "check";
+  const uni = document.createElement("input"); uni.type = "checkbox";
+  un.appendChild(uni); un.appendChild(document.createTextNode("还没实测：只能写边界，不能写结论"));
+  form.appendChild(un);
+  form.appendChild(el("div", "hint", "有证据才排得进 Brief；没证据也能先记，排序靠后。"));
+  const submit = el("button", "btn primary", "存进选题池");
+  form.appendChild(submit);
+  box.appendChild(form);
+  const cancel = el("div", "sheetrow");
+  cancel.appendChild(el("div", "n", "取消"));
+  cancel.onclick = () => sheet.remove();
+  box.appendChild(cancel);
+  sheet.appendChild(box);
+  document.body.appendChild(sheet);
+  sheet.onclick = (e) => { if (e.target === sheet) sheet.remove(); };
+  submit.onclick = async () => {
+    if (title.value.trim().length < 2) { toast("标题至少 2 个字"); return; }
+    submit.disabled = true;
+    try {
+      const r = await call("wechat.topics.add", {
+        title: title.value.trim(), kind: kind.value,
+        evidence: evi.checked, untested: uni.checked,
+      });
+      if (!r || r.ok !== true) { toast("没存上：" + ((r && (r.hint || r.error)) || "未知原因")); return; }
+      sheet.remove();
+      toast(r.duplicate ? "这条已经在池子里" : "已进选题池");
+      await loadContent();
+    } catch (e) { toast("没存上：" + String(e.message || e)); }
+    finally { submit.disabled = false; }
+  };
+}
+
 function metricsSheet(id, last) {
   const sheet = el("div", "sheet");
   const box = el("div", "sheetbox tall");

@@ -733,6 +733,42 @@ async function main() {
         "封面路径只取文件名，穿越到目录外一律拒", traversal.json);
     }
 
+    console.log("[2l] 选题池");
+    {
+      const rpcT = (method, args) => req("POST", "/rpc", { token: TOKEN, body: { method, args: [args] } });
+      const noTitle = await rpcT("wechat.topics.add", { title: "" });
+      check(noTitle.json && noTitle.json.result && noTitle.json.result.error === "title_required", "选题没标题 → title_required", noTitle.json);
+
+      const badKind = await rpcT("wechat.topics.add", { title: "类型不对的选题", kind: "玄学" });
+      check(badKind.json && badKind.json.result && badKind.json.result.error === "kind_invalid", "类型只认三类稿 → kind_invalid", badKind.json);
+
+      const added = await rpcT("wechat.topics.add", {
+        title: "选题池运行时样本", kind: "实测", evidence: true,
+      });
+      const at = (added.json && added.json.result) || {};
+      check(at.ok === true && at.topic && at.topic.score >= 5, "加选题成功并算分", at.error || at.topic);
+      const topicId = at.topic && at.topic.id;
+
+      const dupAdd = await rpcT("wechat.topics.add", { title: "选题池运行时样本", kind: "实测", evidence: true });
+      check(dupAdd.json && dupAdd.json.result && dupAdd.json.result.duplicate === true, "同名选题不重复入池", dupAdd.json && dupAdd.json.result);
+
+      const listed = await rpcT("wechat.topics.list", {});
+      const lt = (listed.json && listed.json.result) || {};
+      check(lt.ok === true && (lt.topics || []).some((t) => t.id === topicId), "选题池能读回来", lt.error || lt.count);
+      check((lt.topics || []).every((t) => t.promoted !== true), "默认列表不含已立稿的题", lt.topics && lt.topics.length);
+
+      const promoted = await rpcT("wechat.topics.promote", { id: topicId });
+      const pr = (promoted.json && promoted.json.result) || {};
+      check(pr.ok === true && pr.article_id, "手机端点「立稿」建出稿子", pr.error || pr.article_id);
+      const again = await rpcT("wechat.topics.promote", { id: topicId });
+      check(again.json && again.json.result && again.json.result.duplicate === true
+        && again.json.result.article_id === pr.article_id, "同一条选题不重复立稿", again.json && again.json.result);
+
+      const after = await rpcT("wechat.topics.list", {});
+      const afterList = (after.json && after.json.result && after.json.result.topics) || [];
+      check(!afterList.some((t) => t.id === topicId), "立过稿的题从待写池消失", afterList.map((t) => t.id));
+    }
+
     const shellRpc = await req("POST", "/rpc", { token: "", body: { method: "sessions.list", args: [] } });
     check("页面不鉴权 ≠ 数据不鉴权", shellRpc.status === 401, shellRpc.status);
 
@@ -886,6 +922,9 @@ async function main() {
       "wechat.publish.draft",
       "wechat.pipeline.metrics",
       "wechat.cover.upload",
+      /* I3：选题池两个写动作（入池 / 立稿），都不动已发布的稿。 */
+      "wechat.topics.add",
+      "wechat.topics.promote",
     ];
     const unexpected = writes.map((m) => m.name).filter((n) => !WRITE_ALLOW.includes(n));
     check("写方法只有点过名的那几个", unexpected.length === 0, unexpected);

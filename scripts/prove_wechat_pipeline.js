@@ -465,6 +465,28 @@ async function main() {
     check(!pub.media_id, "W-69 干跑不返回假 media_id", pub.media_id);
   }
 
+  /* ---- 9e. 选题池：能排序、能立稿、同一条不立两次 ---------------------- */
+  {
+    const tRoot = tmpRoot("topics");
+    const pipeT = createWechatPipeline({ dataRoot: tRoot, mp: mpNone });
+    const t1 = pipeT.addTopic({ title: "接手周报两周，我每周省下 90 分钟", kind: "实测", evidence: true });
+    const t2 = pipeT.addTopic({ title: "为什么我不再追热点", kind: "判断复盘", evidence: false });
+    check(t1.score >= 5 && t2.score < t1.score, "W-70 有证据的实测排在没证据的复盘前面", [t1.score, t2.score]);
+    const ranked = pipeT.rankTopics();
+    check(ranked[0].id === t1.id && ranked[0].ranked.ready === true, "W-71 排序按分数，ready 看证据+类型", ranked[0].ranked);
+
+    const art = pipeT.promoteTopic(t1.id);
+    check(art.ok === true && art.article_id, "W-72 选题能立成一篇稿", art);
+    const state = pipeT.loadArticle(art.article_id);
+    check(state.stage === "topic" && state.topic_id === t1.id, "W-73 立稿保留 topic_id，阶段从选题开始", state);
+    const again = pipeT.promoteTopic(t1.id);
+    check(again.ok === true && again.duplicate === true && again.article_id === art.article_id, "W-74 同一条选题只立一次稿", again);
+
+    let missing = null;
+    try { pipeT.promoteTopic("t-nope"); } catch (e) { missing = String(e.message); }
+    check(/没有这个选题/.test(String(missing)), "W-75 立不存在的选题明确报错", missing);
+  }
+
   /* ---- 10. 数据不出 dataRoot ------------------------------------------ */
   const stray = fs.readdirSync(dirPipe).filter((n) => n !== "wechat-mp");
   check(stray.length === 0, "W-34 所有状态都落在 <dataRoot>/wechat-mp 之下", stray);

@@ -322,6 +322,27 @@ function createWechatPipeline(opts = {}) {
       .sort((a, b) => b.ranked.score - a.ranked.score);
   }
 
+  /**
+   * 选题立稿：选题池只负责「值不值得写」，立稿才建目录。
+   * 同一条选题只立一次稿 —— 重复点不该在一天里长出两篇同名稿。
+   */
+  function promoteTopic(id, { title } = {}) {
+    const list = readJson(topicsFile, []);
+    const t = list.find((x) => x && x.id === id);
+    if (!t) throw new Error("没有这个选题：" + id);
+    if (t.article_id) return { ok: true, duplicate: true, article_id: t.article_id, topic: t };
+    const art = newArticle({
+      title: String(title || t.title || "").trim(),
+      kind: t.kind || "",
+      topicId: t.id,
+      hook: t.hook || "",
+    });
+    t.article_id = art.id;
+    t.promoted_at = new Date(now()).toISOString();
+    writeJson(topicsFile, list);
+    return { ok: true, article_id: art.id, topic: t };
+  }
+
   /* ---- 建稿 / 阶段推进 ----------------------------------------------- */
 
   function newArticle({ title, kind, topicId, hook }) {
@@ -821,6 +842,7 @@ function createWechatPipeline(opts = {}) {
     paths: { root, articlesDir, topicsFile },
     addTopic,
     rankTopics,
+    promoteTopic,
     newArticle,
     advance,
     stampStage,
