@@ -490,6 +490,70 @@ function createWechatPipeline(opts = {}) {
     return { ok: true, html, bytes: Buffer.byteLength(html) };
   }
 
+  /**
+   * 人工放行：机器审稿有 blocker 时，人可以把结论翻成「通过」，但必须带
+   * 一条写清楚「为什么可以发」的理由，并且绑定**当前这份草稿**的 sha1。
+   *
+   * 为什么不让前端直接把 review.json 改掉：那样「谁放的、凭什么放的」永远
+   * 查不到；改稿以后也没人保证旧结论失效。这里写的记录和机器审稿同构，
+   * 额外带 `overridden / by / reason / auto_ok / blockers`，页面与周复盘都
+   * 能看出这篇是「人拍的板」，而不是机器判过。
+   */
+  function overrideReview(id, { reason, draft_sha1, by } = {}) {
+    const state = loadArticle(id);
+    const body = readFileOr(id, "draft.md", "");
+    const text = String(reason || "").trim();
+    if (!body.trim()) return { ok: false, code: "no_draft", hint: "还没有草稿，没什么可放行的" };
+    if (text.length < 10) {
+      return { ok: false, code: "reason_required", hint: "请写清为什么可以发（至少 10 个字），这条会进审稿记录" };
+    }
+    const sha = sha1(body);
+    if (draft_sha1 && String(draft_sha1) !== sha) {
+      return { ok: false, code: "stale_draft", hint: "稿子刚改过：先刷新详情，再对当前版本放行" };
+    }
+    const meta = readJson(path.join(articleDir(id), "meta.json"), {});
+    const auto = reviewContent({ title: state.title, body, meta });
+    const record = Object.assign({}, auto, {
+      ok: true,
+      overridden: true,
+      by: String(by || "human"),
+      reason: text,
+      auto_ok: auto.ok,
+      article_id: id,
+      draft_sha1: sha,
+      at: new Date(now()).toISOString(),
+    });
+    /* 旧的机器结论不丢：挪进 review-history，和「改稿作废」同一条路径。 */
+    const reviewFile = path.join(articleDir(id), "review.json");
+    if (fs.existsSync(reviewFile)) {
+      try {
+        const histDir = path.join(articleDir(id), "review-history");
+        fs.mkdirSync(histDir, { recursive: true });
+        const stamp = new Date(now()).toISOString().replace(/[:.]/g, "-");
+        fs.renameSync(reviewFile, path.join(histDir, stamp + ".json"));
+      } catch (_) {
+        try { fs.unlinkSync(reviewFile); } catch (_e) { /* 已经不在 */ }
+      }
+    }
+    writeJson(reviewFile, record);
+    /* stampStage 同阶段是 no-op，但「谁放了行」必须进阶段历史：
+       否则详情页的时间线看起来像什么都没发生。 */
+    const note = "人工放行：" + text.slice(0, 40);
+    if (STAGES.indexOf(state.stage) >= STAGES.indexOf("review")) {
+      state.updated_at = new Date(now()).toISOString();
+      state.history.push({ at: state.updated_at, stage: "review", note });
+      saveArticle(state);
+    } else {
+      stampStage(id, "review", note);
+    }
+    return {
+      ok: true,
+      review: record,
+      blocked_by: auto.ok ? [] : auto.blockers.map((b) => b.code),
+      hint: auto.ok ? "机器审稿本来就过；这条记录保留人工确认" : "已放行，但 blocker 仍记在案",
+    };
+  }
+
   /* ---- 发布 ---------------------------------------------------------- */
 
   function draftPayload(id) {
@@ -756,6 +820,7 @@ function createWechatPipeline(opts = {}) {
     stampStage,
     saveDraft,
     reviewArticle,
+    overrideReview,
     renderHtml,
     draftPayload,
     publishDraft,

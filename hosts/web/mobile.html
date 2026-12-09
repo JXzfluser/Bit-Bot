@@ -308,6 +308,8 @@
     background:var(--surface-2);border:1px solid var(--hairline);color:var(--text);
     font:14px/1.4 inherit;outline:none}
   .sheetform input:focus{border-color:rgba(59,130,246,.5)}
+  .sheetform textarea{width:100%;box-sizing:border-box;padding:11px 12px;border-radius:11px;min-height:96px;
+    background:var(--surface-2);border:1px solid var(--hairline);color:var(--text);font:inherit;resize:vertical}
   .sheetform .two{display:flex;gap:9px}
   .sheetform .two input{flex:1;min-width:0}
   .sheetform .hint{font-size:11.5px;color:var(--text-faint);line-height:1.5}
@@ -1426,6 +1428,42 @@ function signalErrText(code) {
 }
 
 /* 录一条对标：只收"粉丝少、阅读高"的样本，宁可少收，不收成大号榜单。 */
+/* 人工放行：理由必填、绑定当前草稿 sha1。放行不是「跳过审稿」，是留一条
+   「谁、为什么」的记录，blocker 仍然原样留在审稿档案里。 */
+function overrideSheet(id, sha1, blockerCount) {
+  const sheet = el("div", "sheet");
+  const box = el("div", "sheetbox tall");
+  box.appendChild(el("h3", "", "人工放行这一版"));
+  const form = el("div", "sheetform");
+  form.appendChild(el("div", "hint", blockerCount
+    ? "机器审稿还有 " + blockerCount + " 处阻断。放行会把结论改成「通过」，但阻断项与这条理由都会留在审稿记录里。"
+    : "机器审稿本来就过；这里再留一条人工确认。"));
+  const ta = document.createElement("textarea");
+  ta.placeholder = "为什么这一版可以发（至少 10 个字）";
+  form.appendChild(ta);
+  const submit = el("button", "btn primary", "放行并留痕");
+  form.appendChild(submit);
+  box.appendChild(form);
+  const cancel = el("div", "sheetrow");
+  cancel.appendChild(el("div", "n", "取消"));
+  cancel.onclick = () => sheet.remove();
+  box.appendChild(cancel);
+  sheet.appendChild(box);
+  document.body.appendChild(sheet);
+  sheet.onclick = (e) => { if (e.target === sheet) sheet.remove(); };
+  submit.onclick = async () => {
+    submit.disabled = true;
+    try {
+      const r = await call("wechat.pipeline.override", { id, reason: ta.value.trim(), draft_sha1: sha1 });
+      if (!r || r.ok !== true) { toast("没放行：" + ((r && (r.hint || r.error)) || "未知原因")); return; }
+      sheet.remove();
+      toast("已放行，记录在案");
+      await showArticle(id);
+    } catch (e) { toast("没放行：" + String(e.message || e)); }
+    finally { submit.disabled = false; }
+  };
+}
+
 function addSignalSheet() {
   const sheet = el("div", "sheet");
   const box = el("div", "sheetbox tall");
@@ -1556,15 +1594,24 @@ async function showArticle(id) {
   } else {
     const ok = document.createElement("div");
     ok.className = "sub";
-    ok.textContent = review.ok ? "审稿通过 · " + (review.stats ? review.stats.chars + " 字 / " + review.stats.tables + " 表" : "")
-      : "审稿未过 · " + (review.blockers || []).length + " 处阻断";
+    const statsText = review.stats ? review.stats.chars + " 字 / " + review.stats.tables + " 表" : "";
+    ok.textContent = review.overridden
+      ? "人工放行 · " + statsText + "（机器原判未过）"
+      : review.ok ? "审稿通过 · " + statsText
+        : "审稿未过 · " + (review.blockers || []).length + " 处阻断";
     doc.appendChild(ok);
+    if (review.overridden) {
+      doc.appendChild(el("div", "blk warn", "人工放行 · " + String(review.reason || "") + (review.auto_ok === false ? "（机器审稿原结论：未过）" : "")));
+    }
     if (review.humanness) {
       const h = review.humanness;
       const line = el("div", "sub", "人味 " + h.score + "/100" + (h.ok ? " · 过" : " · 低于 70")
         + (h.reasons && h.reasons.length ? " · " + h.reasons.join("、") : ""));
       line.style.color = h.ok ? "var(--good)" : "var(--bad)";
       doc.appendChild(line);
+    }
+    if (review.overridden) {
+      doc.appendChild(el("div", "sub", "下面是放行前的机器阻断，留档用（不代表现在都过了）："));
     }
     for (const b of (review.blockers || []).slice(0, 5)) doc.appendChild(el("div", "blk", "阻断：" + b.msg));
     for (const w of (review.warns || []).slice(0, 3)) doc.appendChild(el("div", "blk warn", "提醒：" + w.msg));
@@ -1593,7 +1640,49 @@ async function showArticle(id) {
     doc.appendChild(box);
   }
 
-  doc.appendChild(el("div", "sub", "发布不在手机上做：它不可回滚，仍走桌面/工具那条带 AppID 与人工确认的路。"));
+  /* 写侧：放行 / 推进 / 进草稿箱。三个动作都真的改状态，所以每个按钮都把
+     后果说在按钮上，不做「点了才知道会发生什么」。 */
+  const stagesAll = ["topic", "brief", "draft", "review", "design", "publish", "track", "retro"];
+  const cur = stagesAll.indexOf(a.stage);
+  const nextStage = cur >= 0 && cur + 1 < stagesAll.length ? stagesAll[cur + 1] : "";
+  const canLive = ["publish", "track", "retro"].includes(a.stage);
+  const acts = el("div", "rarow");
+  if (review && review.ok !== true) {
+    const b = el("button", "rbtn", "人工放行");
+    b.onclick = () => overrideSheet(id, (res.draft && res.draft.sha1) || "", (review.blockers || []).length);
+    acts.appendChild(b);
+  }
+  if (nextStage) {
+    const b = el("button", "rbtn", "推进到「" + (STAGE_CN[nextStage] || nextStage) + "」");
+    b.onclick = async () => {
+      b.disabled = true;
+      try {
+        const r = await call("wechat.pipeline.advance", { id, stage: nextStage, note: "手机手动推进" });
+        if (!r || r.ok !== true) { toast("没推进：" + ((r && (r.hint || r.error)) || "未知原因")); return; }
+        toast("已到「" + (STAGE_CN[nextStage] || nextStage) + "」");
+        await showArticle(id);
+      } catch (e) { toast("没推进：" + String(e.message || e)); }
+      finally { b.disabled = false; }
+    };
+    acts.appendChild(b);
+  }
+  if (canLive) {
+    const b = el("button", "rbtn", "进公众号草稿箱");
+    b.onclick = async () => {
+      if (!confirm("只写进草稿箱，不会群发。确认执行？")) return;
+      b.disabled = true;
+      try {
+        const r = await call("wechat.publish.draft", { id, confirm: true });
+        if (!r || r.ok !== true) { toast("没进草稿箱：" + ((r && (r.hint || r.error)) || "未知原因")); return; }
+        toast(r.dry_run ? "干跑通过（没配凭证，未真写）" : "已进草稿箱（未群发）");
+        await showArticle(id);
+      } catch (e) { toast("没进草稿箱：" + String(e.message || e)); }
+      finally { b.disabled = false; }
+    };
+    acts.appendChild(b);
+  }
+  if (acts.children.length) doc.appendChild(acts);
+  doc.appendChild(el("div", "sub", "群发（真发出去）不在手机上做：不可回滚，仍走桌面那条带 AppID 与人工确认的路。"));
   /* 卡片是这篇稿子的「货」：PNG 在桌面拍好，这里只清点与打包。没有图就把按钮
      说成「还没有卡片」，不做一个点了才报错的假入口。 */
   let cards = null;

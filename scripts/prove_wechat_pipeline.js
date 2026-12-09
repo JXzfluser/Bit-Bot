@@ -408,6 +408,50 @@ async function main() {
     check(empty.window.days === 1, "W-57 days 会被夹到 1..90，不返回空窗口", empty.window);
   }
 
+  /* ---- 9c. 人工放行：理由必填、绑定当前草稿、blocker 留痕 -------------- */
+  {
+    const badArt = pipe.newArticle({ title: "一篇故意不过审的稿", kind: "实测" });
+    pipe.saveDraft(badArt.id, "太短了，没有表格，也没有 A/B。");
+    const auto = pipe.reviewArticle(badArt.id);
+    check(auto.ok === false && auto.blockers.length > 0, "W-58 这份稿机器审稿不过（前置条件成立）", auto.blockers);
+
+    let jump = null;
+    try { pipe.advance(badArt.id, "publish", ""); } catch (e) { jump = String(e.message); }
+    check(/不能跳过阶段/.test(String(jump)), "W-59 阶段不能跳（review 不能直接到 publish）", jump);
+    pipe.advance(badArt.id, "design", "排版");
+    let blockedLive = null;
+    try { pipe.advance(badArt.id, "publish", ""); } catch (e) { blockedLive = String(e.message); }
+    check(/审稿没通过/.test(String(blockedLive)), "W-59b 没过审不能进发布阶段", blockedLive);
+
+    const shortReason = pipe.overrideReview(badArt.id, { reason: "可以" });
+    check(shortReason.ok === false && shortReason.code === "reason_required", "W-60 放行必须写清理由（<10 字拒）", shortReason);
+
+    const stale = pipe.overrideReview(badArt.id, { reason: "这条理由足够长，说清了为什么可以发。", draft_sha1: "deadbeef" });
+    check(stale.ok === false && stale.code === "stale_draft", "W-61 放行绑定当前草稿 sha1（旧版本拒）", stale);
+
+    const ov = pipe.overrideReview(badArt.id, {
+      reason: "这版是内部测试稿，读者是我们自己人，允许不满足对外发布门槛。",
+      by: "gate",
+    });
+    check(ov.ok === true && ov.review.overridden === true && ov.review.auto_ok === false, "W-62 人工放行成功且标明 auto_ok=false", ov.review);
+    check(ov.review.blockers.length > 0 && ov.review.reason.length >= 10, "W-63 放行后 blocker 与理由都留在记录里", ov.review);
+    check(ov.review.draft_sha1 === require("crypto").createHash("sha1").update("太短了，没有表格，也没有 A/B。").digest("hex"), "W-64 记录的 sha1 就是当前草稿", ov.review.draft_sha1);
+    const histNow = (pipe.loadArticle(badArt.id).history || []);
+    check(histNow.some((h) => /人工放行/.test(h.note || "")), "W-64b 放行写进阶段历史（同阶段也要留痕）", histNow.slice(-2));
+
+    const pub = pipe.advance(badArt.id, "publish", "人工放行后进发布");
+    check(pub.stage === "publish", "W-65 放行后能进发布阶段", pub.stage);
+
+    /* 再改一个字，放行结论必须和机器审稿一样失效。 */
+    pipe.saveDraft(badArt.id, "太短了，没有表格，也没有 A/B。改。");
+    let again = null;
+    try { pipe.advance(badArt.id, "publish", ""); } catch (e) { again = String(e.message); }
+    check(/审稿没通过/.test(String(again)), "W-66 放行后再改稿，旧结论同样作废", again);
+    const hist = fs.existsSync(path.join(pipe.paths.articlesDir, badArt.id, "review-history"))
+      ? fs.readdirSync(path.join(pipe.paths.articlesDir, badArt.id, "review-history")) : [];
+    check(hist.length >= 1, "W-67 被作废的放行记录进了 review-history（不是被删掉）", hist.length);
+  }
+
   /* ---- 10. 数据不出 dataRoot ------------------------------------------ */
   const stray = fs.readdirSync(dirPipe).filter((n) => n !== "wechat-mp");
   check(stray.length === 0, "W-34 所有状态都落在 <dataRoot>/wechat-mp 之下", stray);

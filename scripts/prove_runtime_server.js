@@ -656,6 +656,48 @@ async function main() {
       check("目录不大时写入路径不做任何归档", skipped.skipped === true && fs.existsSync(path.join(small, "fire-a.json")), skipped);
     }
 
+    /* ---- 内容写侧：放行要理由、推进不跳步、进草稿箱要确认 -------------- */
+    console.log("[2k] 内容写侧闸口");
+    {
+      const { createWechatPipeline } = require(path.join(REPO, "hosts/shared/wechat_pipeline.js"));
+      const p = createWechatPipeline({ dataRoot, mp: null });
+      const a = p.newArticle({ title: "运行时放行样本" });
+      p.saveDraft(a.id, "太短，没有表格，也没有 A/B。");
+      const auto = p.reviewArticle(a.id);
+      check(auto.ok === false, "前置：这份稿机器审稿不过", auto.ok);
+
+      const rpc = (method, args) => req("POST", "/rpc", { token: TOKEN, body: { method, args: [args] } });
+      const noReason = await rpc("wechat.pipeline.override", { id: a.id, reason: "短" });
+      check(noReason.json && noReason.json.result && noReason.json.result.error === "reason_required", "放行没有理由 → reason_required", noReason.json);
+
+      const stale = await rpc("wechat.pipeline.override", { id: a.id, reason: "这是一条足够长的理由，说明为什么可以发。", draft_sha1: "bad" });
+      check(stale.json && stale.json.result && stale.json.result.error === "stale_draft", "放行绑定旧草稿 → stale_draft", stale.json);
+
+      const ov = await rpc("wechat.pipeline.override", {
+        id: a.id,
+        reason: "这是内部测试稿，只给团队自己看，出问题由人来担，允许不满足对外门槛。",
+      });
+      const ovr = (ov.json && ov.json.result) || {};
+      check(ovr.ok === true && ovr.review && ovr.review.overridden === true, "带理由放行成功并标明 overridden", ovr.error || ovr.hint);
+      check(Array.isArray(ovr.blocked_by) && ovr.blocked_by.length > 0, "放行回执列出被压过的 blocker", ovr.blocked_by);
+
+      const skip = await rpc("wechat.pipeline.advance", { id: a.id, stage: "publish" });
+      check(skip.json && skip.json.result && skip.json.result.error === "stage_skip", "推进不能跳阶段 → stage_skip", skip.json);
+
+      const toDesign = await rpc("wechat.pipeline.advance", { id: a.id, stage: "design", note: "排版" });
+      check(toDesign.json && toDesign.json.result && toDesign.json.result.ok === true, "推进到下一阶段成功", toDesign.json);
+
+      const back = await rpc("wechat.pipeline.advance", { id: a.id, stage: "review" });
+      check(back.json && back.json.result && back.json.result.error === "stage_not_forward", "往回退不走推进接口", back.json);
+
+      const pubNo = await rpc("wechat.publish.draft", { id: a.id });
+      check(pubNo.json && pubNo.json.result && pubNo.json.result.error === "need_confirm", "进草稿箱必须显式 confirm", pubNo.json);
+
+      const pubYes = await rpc("wechat.publish.draft", { id: a.id, confirm: true });
+      const py = (pubYes.json && pubYes.json.result) || {};
+      check(py.ok === false && py.error === "not_designed", "确认后仍然被「没排版」挡住（不是直接发）", py);
+    }
+
     const shellRpc = await req("POST", "/rpc", { token: "", body: { method: "sessions.list", args: [] } });
     check("页面不鉴权 ≠ 数据不鉴权", shellRpc.status === 401, shellRpc.status);
 
@@ -803,6 +845,10 @@ async function main() {
       "artifacts.share",
       "wechat.signals.ingest",
       "wechat.signals.remove",
+      /* I1：内容写侧三个动作，各自都有独立闸口（理由 / 单步 / confirm）。 */
+      "wechat.pipeline.override",
+      "wechat.pipeline.advance",
+      "wechat.publish.draft",
     ];
     const unexpected = writes.map((m) => m.name).filter((n) => !WRITE_ALLOW.includes(n));
     check("写方法只有点过名的那几个", unexpected.length === 0, unexpected);

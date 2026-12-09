@@ -2728,12 +2728,120 @@ const { createDeviceStore } = require("./runtime_devices");
             last_ok: lastHist ? Boolean(lastHist.ok) : null,
             last_draft_sha1: lastHist && lastHist.draft_sha1 ? lastHist.draft_sha1 : "",
           },
-          draft: { chars: draft.replace(/\s/g, "").length, preview: draft.slice(0, 1200) },
+          draft: {
+            chars: draft.replace(/\s/g, "").length,
+            preview: draft.slice(0, 1200),
+            /* 放行要绑定当前这一版：壳拿它回传，服务端再对一次。 */
+            sha1: crypto.createHash("sha1").update(draft).digest("hex"),
+          },
           html_bytes: html.length,
         };
       } catch (err) {
         const msg = String((err && err.message) || err);
         if (/没有这篇/.test(msg)) return { ok: false, error: "article_not_found", id };
+        return { ok: false, error: msg };
+      }
+    },
+  });
+
+  /* ---- 内容写侧：放行 / 推进 / 进草稿箱 --------------------------------
+     三个动作都会改变稿子状态，所以全带 write:true（只读令牌做不了）。
+     发布只到「公众号草稿箱」：群发（freepublish）没有在这个面上暴露。 */
+  methods.set("wechat.pipeline.override", {
+    write: true,
+    run: async (payload) => {
+      const p0 = payload || {};
+      const id = String(p0.id || p0.article_id || "").trim();
+      if (!id) return { ok: false, error: "article_id_required" };
+      if (!validArticleId(id)) return { ok: false, error: "invalid_article_id" };
+      const reason = String(p0.reason || "").trim();
+      if (reason.length < 10) return { ok: false, error: "reason_required", hint: "请写清为什么可以发（至少 10 个字）" };
+      try {
+        const p = wechatPipeline();
+        const r = p.overrideReview(id, {
+          reason,
+          draft_sha1: String(p0.draft_sha1 || ""),
+          by: String(p0.by || "human"),
+        });
+        return r;
+      } catch (err) {
+        const msg = String((err && err.message) || err);
+        if (/没有这篇/.test(msg)) return { ok: false, error: "article_not_found", id };
+        return { ok: false, error: msg };
+      }
+    },
+  });
+
+  methods.set("wechat.pipeline.advance", {
+    write: true,
+    run: async (payload) => {
+      const p0 = payload || {};
+      const id = String(p0.id || p0.article_id || "").trim();
+      const stage = String(p0.stage || "").trim();
+      if (!id) return { ok: false, error: "article_id_required" };
+      if (!validArticleId(id)) return { ok: false, error: "invalid_article_id" };
+      try {
+        const p = wechatPipeline();
+        if (!p.STAGES.includes(stage)) return { ok: false, error: "unknown_stage", stage };
+        const state = p.loadArticle(id);
+        const from = p.STAGES.indexOf(state.stage);
+        const to = p.STAGES.indexOf(stage);
+        /* 一次只推一步：跳阶段会让「审稿/排版」这些闸口形同虚设；
+           往回退要走显式的返工入口，这里不做。 */
+        if (to !== from + 1) {
+          return {
+            ok: false,
+            error: to <= from ? "stage_not_forward" : "stage_skip",
+            from: state.stage,
+            stage,
+            hint: to <= from ? "只能往前走一步；返工请从改稿重新开始" : "不能跳阶段：只能推进到下一个阶段",
+          };
+        }
+        const next = p.advance(id, stage, String(p0.note || "手动推进"));
+        return { ok: true, from: state.stage, stage, article: wechatRow(p, next) };
+      } catch (err) {
+        const msg = String((err && err.message) || err);
+        if (/没有这篇/.test(msg)) return { ok: false, error: "article_not_found", id };
+        if (/审稿没通过/.test(msg)) return { ok: false, error: "review_blocked", hint: msg };
+        if (/审稿后又改过/.test(msg)) return { ok: false, error: "stale_review", hint: msg };
+        return { ok: false, error: msg };
+      }
+    },
+  });
+
+  methods.set("wechat.publish.draft", {
+    write: true,
+    run: async (payload) => {
+      const p0 = payload || {};
+      const id = String(p0.id || p0.article_id || "").trim();
+      if (!id) return { ok: false, error: "article_id_required" };
+      if (!validArticleId(id)) return { ok: false, error: "invalid_article_id" };
+      /* 只进草稿箱也要显式确认：这一步会在公众号后台留下真草稿。 */
+      if (p0.confirm !== true) {
+        return { ok: false, error: "need_confirm", hint: "会真的写进公众号草稿箱：confirm: true 才执行" };
+      }
+      try {
+        const p = wechatPipeline();
+        const r = await p.publishDraft(id);
+        if (!r || r.ok === false) {
+          return {
+            ok: false,
+            error: (r && r.code) || "publish_failed",
+            hint: (r && r.hint) || "",
+            raw: r || null,
+          };
+        }
+        return {
+          ok: true,
+          dry_run: Boolean(r.dry_run),
+          media_id: r.media_id || "",
+          mode: "draft",
+          hint: r.dry_run ? "没有配置公众号凭证：这次是干跑，没有真的写草稿箱" : "已进草稿箱（未群发）",
+        };
+      } catch (err) {
+        const msg = String((err && err.message) || err);
+        if (/没有这篇/.test(msg)) return { ok: false, error: "article_not_found", id };
+        if (/还没排版/.test(msg)) return { ok: false, error: "not_designed", hint: msg };
         return { ok: false, error: msg };
       }
     },
