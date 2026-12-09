@@ -3389,6 +3389,23 @@ function createRuntimeServer(opts = {}) {
       return sendJson(res, 200, body);
     }
 
+    /* 导航单源：两个浏览器薄壳都从这里取目的地清单，不在各自的 HTML 里
+       再抄一份标签/顺序/图标。它是静态常量，不含任何用户数据。 */
+    if (p === "/nav.js" && (req.method === "GET" || req.method === "HEAD")) {
+      try {
+        const js = fs.readFileSync(path.join(__dirname, "nav.js"));
+        res.writeHead(200, {
+          "content-type": "text/javascript; charset=utf-8",
+          "content-length": js.length,
+          "cache-control": "no-cache",
+          "x-content-type-options": "nosniff",
+        });
+        return res.end(req.method === "HEAD" ? undefined : js);
+      } catch (err) {
+        return sendJson(res, 404, { ok: false, error: "nav_missing" });
+      }
+    }
+
     /* 浏览器薄壳：同一个 origin 下有页面，就不需要 CORS，也不需要把 token 编进
        URL（页面自己让用户粘，存 sessionStorage）。这里只发静态文件，不带任何
        业务数据；/rpc 该验的 token 一个都不能少。 */

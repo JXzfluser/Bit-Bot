@@ -497,7 +497,8 @@ async function main() {
       const wkRes = await req("POST", "/rpc", { token: TOKEN, body: { method: "wechat.weekly", args: [{}] } });
       const wk = (wkRes.json && wkRes.json.result) || {};
       check("周复盘返回约束而不是一堆图", wk.ok === true && Array.isArray(wk.constraints) && /下一批约束/.test(String(wk.markdown || "")), { n: (wk.constraints || []).length });
-      check("手机页有内容线入口，且调的是同一个只读方法", /data-tab="content"/.test(mobileSrc) && /wechat\.pipeline\.list/.test(mobileSrc));
+      check("手机页有内容线入口（底栏来自 /nav.js），且调的是同一个只读方法",
+        /<script src="\/nav\.js">/.test(mobileSrc) && /wechat\.pipeline\.list/.test(mobileSrc));
 
       /* 卡片导出：PNG 不重画，只清点 + 打包；zip 必须真能被解压器认出来。 */
       const { createZip, crc32 } = require(path.join(REPO, "hosts/shared/zip_store.js"));
@@ -558,6 +559,26 @@ async function main() {
         token: TOKEN, body: { method: "wechat.signals.remove", args: [{ id: sg1.signal && sg1.signal.id }] },
       });
       check("信号能删掉（录错不留脏数据）", sgRm.json && sgRm.json.result && sgRm.json.result.ok === true && sgRm.json.result.total === 0, sgRm.json && sgRm.json.result);
+    }
+
+    /* ---- 导航单源：网页与手机从同一份 /nav.js 取目的地 ------------------ */
+    console.log("[2i] 导航单源");
+    {
+      const navRes = await req("GET", "/nav.js");
+      const navSrc = String(navRes.text || "");
+      check("/nav.js 可取且是 JS", navRes.status === 200 && /javascript/.test(String(navRes.headers["content-type"] || "")), navRes.status);
+      check("/nav.js 五个目的地齐全", ["sessions", "rooms", "approvals", "artifacts", "content"].every((id) => navSrc.includes('id: "' + id + '"')), navSrc.length);
+
+      const navModule = require(path.join(REPO, "hosts/shared/nav.js"));
+      check("nav.js 作为模块可用，id 顺序稳定", navModule.ids.join(",") === "sessions,rooms,approvals,artifacts,content", navModule.ids);
+
+      const indexSrc = fs.readFileSync(path.join(REPO, "hosts/web/index.html"), "utf8");
+      check("网页壳也引 /nav.js，不自己抄一份菜单", /<script src="\/nav\.js">/.test(indexSrc) && /window\.BitBotNav/.test(indexSrc));
+      check("网页壳补齐群 / 产物 / 内容三块", /id="view-rooms"/.test(indexSrc) && /id="view-artifacts"/.test(indexSrc) && /id="view-content"/.test(indexSrc));
+      check("网页壳的内容块读的是同一个只读方法", /wechat\.pipeline\.list/.test(indexSrc));
+
+      check("手机底栏不再写死按钮（没有静态 data-tab 清单）", !/<button data-tab="/.test(mobileSrc));
+      check("手机按 /nav.js 渲染底栏", /renderTabbar/.test(mobileSrc) && /window\.BitBotNav/.test(mobileSrc));
     }
 
     const shellRpc = await req("POST", "/rpc", { token: "", body: { method: "sessions.list", args: [] } });
