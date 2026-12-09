@@ -954,6 +954,7 @@ function createHostFfi(repoRoot, opts = {}) {
   );
   const CONNECTORS_DIR = path.join(DATA_ROOT, "connectors");
   const ROUTINES_PATH = path.join(DATA_ROOT, "routines", "host-routines.json");
+  let routineFireWrites = 0;
   // GP-135 (§6.3): skill sources surfaced to the `/` menu and Connect apps.
   // MANAGED mirrors the kernel's ManagedCatalog::seed (skills/catalog.mbt);
   // user/learned skills live under agent-tools/skills; plugin skills ship with
@@ -10645,20 +10646,18 @@ function createHostFfi(repoRoot, opts = {}) {
     });
   }
 
+  /* 同 id 多行是历史事故（smoke 重复写入）：sweep 逐行判到期，一行重名
+     就能让 @daily 每分钟都“到期”。读和写都交给 routine_store 合成一行。 */
+  const routineStore = require("./routine_store");
+
   function loadRoutines() {
-    try {
-      if (!fs.existsSync(ROUTINES_PATH)) return [];
-      const raw = JSON.parse(fs.readFileSync(ROUTINES_PATH, "utf8"));
-      return Array.isArray(raw) ? raw : [];
-    } catch {
-      return [];
-    }
+    return routineStore.readRoutines(ROUTINES_PATH);
   }
 
   function saveRoutines(rows) {
-    fs.mkdirSync(path.dirname(ROUTINES_PATH), { recursive: true });
-    fs.writeFileSync(ROUTINES_PATH, JSON.stringify(rows, null, 2));
+    routineStore.writeRoutines(ROUTINES_PATH, rows);
   }
+
 
   function upsertRoutine(partial) {
     const rows = loadRoutines();
@@ -18296,6 +18295,16 @@ function createHostFfi(repoRoot, opts = {}) {
       };
       fs.writeFileSync(firePath, JSON.stringify(fireEntry, null, 2));
       appendJsonl(firesPath, { ...fireEntry, path: firePath });
+      /* 每 50 次 fire 看一眼目录大小：超过阈值就把旧日志按月归档。
+         放在写入之后、返回之前，失败不影响这条 fire 的结果。 */
+      routineFireWrites += 1;
+      if (routineFireWrites % 50 === 0) {
+        try {
+          require("./routine_log_rotation").maybeRotateRoutineLogs({ dir: firesDir });
+        } catch (_) {
+          /* 轮转失败不能让排程停摆 */
+        }
+      }
       const delivery = recordSendToUser({
         type: "attachment",
         path: firePath,

@@ -109,6 +109,14 @@
   .list{flex:1;overflow:auto;padding:12px 14px calc(100px + var(--safe-b));scrollbar-width:none}
   .list::-webkit-scrollbar{display:none}
   .section{font-size:11.5px;letter-spacing:.4px;color:var(--text-faint);padding:4px 6px 8px}
+  /* 本周漏斗：四个数一行读完，转化率跟在标签后面，不画假图表 */
+  .funnel{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--hairline);
+    border:1px solid var(--hairline);border-radius:var(--r-md);overflow:hidden}
+  .funnel .fcell{background:var(--surface);padding:11px 4px 9px;text-align:center}
+  .funnel .fnum{font-size:20px;font-weight:650;letter-spacing:-.02em;color:var(--text)}
+  .funnel .fnum.zero{color:var(--text-faint);font-weight:550}
+  .funnel .flabel{margin-top:2px;font-size:11px;color:var(--text-faint)}
+  .funnel .frate{color:var(--text-dim)}
   .group{background:var(--surface);border:1px solid var(--hairline);border-radius:var(--r-md);overflow:hidden}
   .row{display:flex;gap:12px;align-items:center;padding:12px 13px;position:relative;
     transition:background .14s ease}
@@ -1301,6 +1309,24 @@ async function loadContent() {
   }
   const writing = rows.filter((r) => ["topic", "brief", "draft", "review", "design"].includes(r.stage)).length;
   box.appendChild(el("div", "section", rows.length + " 篇 · " + writing + " 篇在写"));
+
+  /* 漏斗回答「这周到底走完了几步」，不是再列一遍稿子。 */
+  try {
+    const fn = await call("wechat.pipeline.funnel", { days: 7 });
+    if (fn && fn.ok && Array.isArray(fn.steps) && fn.steps.length) {
+      const grid = el("div", "funnel");
+      for (const st of fn.steps) {
+        const cell = el("div", "fcell");
+        cell.appendChild(el("div", "fnum" + (st.n ? "" : " zero"), String(st.n)));
+        const label = el("div", "flabel", st.label);
+        if (st.rate !== null && st.rate !== undefined) label.appendChild(el("span", "frate", " · " + st.rate + "%"));
+        cell.appendChild(label);
+        grid.appendChild(cell);
+      }
+      box.appendChild(grid);
+      box.appendChild(el("div", "section", fn.summary));
+    }
+  } catch (_) { /* 漏斗读不到不影响看稿 */ }
 
   /* 周复盘的「下一批约束」比一堆图表有用：它是可执行的那一句。 */
   try {

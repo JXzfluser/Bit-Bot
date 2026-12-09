@@ -591,6 +591,85 @@ function createWechatPipeline(opts = {}) {
       .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
   }
 
+  /**
+   * 本周漏斗：选题 → 成稿 → 审稿通过 → 发布，再加一条阅读中位数。
+   *
+   * 为什么按**文章**算而不是按阶段名算：阶段是当前状态，稿子发出去以后
+   * 会停在 track/retro，拿阶段名做分子会把「发过的」从「成稿」里漏掉。
+   * 所以四个数都是对同一批「本周新建的稿」逐篇判定，只增不减 —— 这样
+   * 任何一步的转化率才有意义。
+   */
+  function funnel({ days = 7 } = {}) {
+    /* 0 是合法输入（夹到 1 天），不能用 `|| 7` 把 0 当没传。 */
+    const raw = days === undefined || days === null || days === "" ? 7 : Number(days);
+    const span = Number.isFinite(raw) ? Math.max(1, Math.min(90, Math.round(raw))) : 7;
+    const end = now();
+    const start = end - span * 86400000;
+    const iso = (ms) => new Date(ms).toISOString();
+    const arts = listArticles().filter((a) => {
+      const t = Date.parse(a.created_at || "");
+      return Number.isFinite(t) && t >= start && t <= end;
+    });
+    const topics = readJson(topicsFile, []).filter((t) => {
+      const at = Date.parse(t.at || t.created_at || "");
+      return Number.isFinite(at) && at >= start && at <= end;
+    });
+    let drafts = 0;
+    let reviews = 0;
+    let stale = 0;
+    let publishes = 0;
+    const reads = [];
+    for (const a of arts) {
+      const dir = articleDir(a.id);
+      let body = "";
+      try {
+        body = fs.readFileSync(path.join(dir, "draft.md"), "utf8");
+      } catch (_) {
+        body = "";
+      }
+      const hasDraft = body.trim().length >= 200;
+      if (hasDraft) drafts += 1;
+      const review = readJson(path.join(dir, "review.json"), null);
+      const fresh = Boolean(review && review.ok === true && hasDraft && review.draft_sha1 === sha1(body));
+      if (fresh) reviews += 1;
+      else if (review && review.ok === true) stale += 1;
+      const m = readJson(path.join(dir, "metrics.json"), { samples: [] });
+      const last = (m.samples || [])[m.samples && m.samples.length - 1] || {};
+      const read = Number(last.read) || 0;
+      if (read > 0) reads.push(read);
+      if (read > 0 || a.stage === "track" || a.stage === "retro") publishes += 1;
+    }
+    const sorted = reads.slice().sort((a, b) => a - b);
+    const median = sorted.length
+      ? sorted.length % 2
+        ? sorted[(sorted.length - 1) / 2]
+        : Math.round((sorted[sorted.length / 2 - 1] + sorted[sorted.length / 2]) / 2)
+      : 0;
+    const steps = [
+      { key: "topic", label: "选题", n: arts.length },
+      { key: "draft", label: "成稿", n: drafts },
+      { key: "review", label: "审稿过", n: reviews },
+      { key: "publish", label: "已发布", n: publishes },
+    ].map((row, i, all) => ({
+      ...row,
+      /* 相对上一段的转化率；第一段是基准，不回 100% 这种假数。 */
+      rate: i === 0 ? null : all[i - 1].n ? Number(((row.n / all[i - 1].n) * 100).toFixed(0)) : null,
+    }));
+    return {
+      ok: true,
+      window: { from: iso(start), to: iso(end), days: span },
+      steps,
+      articles: arts.length,
+      topics_pool: topics.length,
+      stale_reviews: stale,
+      reads: { n: reads.length, median, max: sorted.length ? sorted[sorted.length - 1] : 0 },
+      summary: arts.length
+        ? `${span} 天 ${arts.length} 篇：成稿 ${drafts}、审稿过 ${reviews}、发布 ${publishes}` +
+          (reads.length ? `，阅读中位数 ${median}` : "，还没有阅读数据")
+        : `${span} 天还没有新稿`,
+    };
+  }
+
   /** 周复盘：把「哪类稿有效」落成下一批的约束，而不是一堆感慨。 */
   function weeklyReport({ from, to, extra_constraints } = {}) {
     const all = listArticles().filter((a) => {
@@ -684,6 +763,7 @@ function createWechatPipeline(opts = {}) {
     recordMetrics,
     evaluate,
     listArticles,
+    funnel,
     loadArticle,
     readFileOr,
     writeFile,

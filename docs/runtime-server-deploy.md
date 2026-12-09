@@ -340,6 +340,29 @@ Symbol，外部调用方拿不到后门。撞上就回 `room_busy`，桌面显�
 **边界**：只读令牌能看；录入/删除走写方法，需要写作用域。信号只影响选题参考，
 不会自动改 Brief 或标题——避免把“抄爆款”写进流水线。
 
+### 3.18 内容漏斗与排程日志轮转（2026-12-09）
+
+**`wechat.pipeline.funnel`（只读，113）**：`{days?}` 默认 7，夹在 1..90。返回
+`steps`（选题 / 成稿 / 审稿过 / 已发布，每段带相对上一段的 `rate`）、
+`reads {n, median, max}`、`topics_pool`、`stale_reviews`、`summary`。
+四个数是对**同一批本周新建的稿**逐篇判定，不是按阶段名数当前状态 ——
+发出去停在 `track` 的稿仍然算「成稿 / 已发布」，不会从漏斗里消失。
+手机与网页内容页顶部都直接渲染这四个数，不再让人自己数。
+
+**排程日志轮转**：`hosts/shared/routine_log_rotation.js` 在每次 fire 后每 50 次
+看一眼 `data/routines` 目录，超过 800 个文件就把旧的 `fire-*.json` /
+`daemon-sweep-*.json` 按月并进 `archive/*.jsonl.gz`（保留最近 500 / 200 个），
+归档成功才删原文件。一次性收口用：
+
+```bash
+node scripts/compact_routine_logs.js --dry-run   # 只看会动什么
+node scripts/compact_routine_logs.js             # 去重任务 + 归档日志
+```
+
+`host-routines.json` 的读取与写入都走 `hosts/shared/routine_store.js`，同 id
+多行会合成一行（保留有 `last_fired_at` / `next_due` 的那条），避免又出现
+「一条重名任务每分钟都到期」。
+
 ## 4. 反向代理
 
 服务端只认 Bearer token，前面用 Caddy：
@@ -405,7 +428,7 @@ node scripts/deploy_check.js --target https://你的域名 --token <token>
 | 启动即退出码 2 | 没给 `BITBOT_RUNTIME_TOKEN`。 |
 | `/healthz` 通，但 `turn` 报 `fetch failed` | 模型厂商域名不可达（例：`apihub.agnes-ai.com` 在某些网络被劫持）。`export BITBOT_LLM_PROVIDER=deepseek` 或换 base_url。 |
 | 内核 `moon exited 255` | `BITBOT_DATA_ROOT` 不在 checkout 内。 |
-| 所有方法 404 | 连到了别的进程。先看 `/methods` 数量对不对（当前 112：111 + `wechat.signals.brief`）。 |
+| 所有方法 404 | 连到了别的进程。先看 `/methods` 数量对不对（当前 113：111 + `wechat.signals.brief` + `wechat.pipeline.funnel`）。 |
 | 壳里 `window.bitbot` undefined | preload 崩了。窗口是 `sandbox:true`，preload **不能** require 仓内模块 —— 门禁 `prove_runtime_parity` 钉了这条。 |
 | 写接口偶发「同一份数据被两头改」 | 有第二个实例在写同一份 `data/`。 |
 

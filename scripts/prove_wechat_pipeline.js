@@ -385,6 +385,29 @@ async function main() {
   const rm2 = signals.remove("sig-nope");
   check(!rm2.ok && rm2.error === "signal_not_found", "W-43 删不存在的如实报错", rm2.error);
 
+  /* ---- 9b. 本周漏斗：四个数对同一批稿逐篇判定 ------------------------- */
+  {
+    const t = pipe.addTopic({ title: "漏斗样本", kind: "实测", evidence: "https://example.com/f", heat: 70 });
+    check(Boolean(t && t.id), "W-48 选题池能落一条（漏斗第一段的池子）", t);
+    const art2 = pipe.newArticle({ title: "漏斗样本：一篇走到发布的稿", kind: "实测" });
+    pipe.saveDraft(art2.id, GOOD_BODY);
+    const rev2 = pipe.reviewArticle(art2.id);
+    check(rev2.ok === true, "W-49 漏斗样本审稿通过", rev2.blockers);
+    pipe.recordMetrics(art2.id, { read: 300, share: 12, comment: 3, new_followers: 2 });
+    const fn = pipe.funnel({ days: 7 });
+    const step = (k) => (fn.steps || []).find((x) => x.key === k) || {};
+    check(fn.ok === true && fn.articles >= 2, "W-50 漏斗覆盖本周新建的稿", fn);
+    check(step("draft").n >= 2, "W-51 成稿数是「有草稿」而不是「当前阶段= draft」", step("draft"));
+    check(step("review").n >= 1, "W-52 审稿过要绑定当前草稿 sha1", step("review"));
+    check(step("publish").n >= 1, "W-53 有阅读数据就算发布（阶段停在 track 也不漏）", step("publish"));
+    const readsAll = fn.reads.n >= 1 && fn.reads.median > 0 && fn.reads.max >= fn.reads.median;
+    check(readsAll, "W-54 阅读中位数只算有数据的稿", fn.reads);
+    check(step("draft").rate === 100 || step("draft").rate === null, "W-55 转化率相对上一段算", fn.steps);
+    check(fn.topics_pool >= 1, "W-56 选题池单独报数（没进稿的题不混进漏斗）", fn.topics_pool);
+    const empty = pipe.funnel({ days: 0 });
+    check(empty.window.days === 1, "W-57 days 会被夹到 1..90，不返回空窗口", empty.window);
+  }
+
   /* ---- 10. 数据不出 dataRoot ------------------------------------------ */
   const stray = fs.readdirSync(dirPipe).filter((n) => n !== "wechat-mp");
   check(stray.length === 0, "W-34 所有状态都落在 <dataRoot>/wechat-mp 之下", stray);

@@ -598,6 +598,64 @@ async function main() {
       check("手机按 /nav.js 渲染底栏", /renderTabbar/.test(mobileSrc) && /window\.BitBotNav/.test(mobileSrc));
     }
 
+    /* ---- 排程卫生：重名任务合成一行、旧日志按体积归档 ------------------ */
+    console.log("[2j] 排程卫生");
+    {
+      const store = require(path.join(REPO, "hosts/shared/routine_store.js"));
+      const rot = require(path.join(REPO, "hosts/shared/routine_log_rotation.js"));
+      const zlib = require("zlib");
+
+      /* 复刻真实事故：4 行同 id，只有第一行有 next_due，其余 3 行是 smoke 残留。 */
+      const dup = [
+        { id: "r--daily", prompt: "smoke routine for A", next_due: "2026-12-09T16:00:00Z", last_fired_at: "2026-12-09T08:00:00Z" },
+        { id: "r--daily", prompt: "smoke routine for " },
+        { id: "r--daily", prompt: "smoke routine for " },
+        { id: "r--daily", prompt: "smoke routine for " },
+        { id: "r--weekly", prompt: "周复盘", next_due: "2026-12-14T00:00:00Z" },
+      ];
+      const merged = store.dedupeRoutines(dup);
+      check("同 id 多行合成一行", merged.length === 2 && merged.filter((r) => r.id === "r--daily").length === 1, merged.length);
+      const daily = merged.find((r) => r.id === "r--daily") || {};
+      check("合并后保留 next_due（不会变成永久到期）", daily.next_due === "2026-12-09T16:00:00Z", daily);
+      check("合并不丢 prompt", daily.prompt === "smoke routine for A", daily.prompt);
+
+      const storeDir = path.join(dataRoot, "routine-hygiene");
+      const routinesFile = path.join(storeDir, "host-routines.json");
+      store.writeRoutines(routinesFile, dup);
+      const onDisk = JSON.parse(fs.readFileSync(routinesFile, "utf8"));
+      check("写回磁盘也是去重后的行", onDisk.length === 2, onDisk.length);
+      check("再读一次仍然稳定（幂等）", store.readRoutines(routinesFile).length === 2);
+
+      /* 轮转：9 个 fire + 4 个 sweep，只留 5 / 2；剩下的必须能在归档里读到。 */
+      const logDir = path.join(dataRoot, "routine-logs");
+      fs.mkdirSync(logDir, { recursive: true });
+      for (let i = 0; i < 9; i += 1) {
+        fs.writeFileSync(path.join(logDir, `fire-r--daily-${String(i).padStart(2, "0")}.json`), JSON.stringify({ at: "2026-12-09T0" + (i % 9) + ":00:00Z", n: i }));
+      }
+      for (let i = 0; i < 4; i += 1) {
+        fs.writeFileSync(path.join(logDir, `daemon-sweep-${String(i).padStart(2, "0")}.json`), JSON.stringify({ at: "2026-12-09T00:0" + i + ":00Z", n: i }));
+      }
+      fs.writeFileSync(path.join(logDir, "fires.jsonl"), "{}\n");
+      const r = rot.rotateRoutineLogs({ dir: logDir, keepFire: 5, keepSweep: 2 });
+      const leftFire = fs.readdirSync(logDir).filter((n) => /^fire-.*\.json$/.test(n)).length;
+      const leftSweep = fs.readdirSync(logDir).filter((n) => /^daemon-sweep-.*\.json$/.test(n)).length;
+      check("fire 只留最近 5 个", leftFire === 5, leftFire);
+      check("sweep 只留最近 2 个", leftSweep === 2, leftSweep);
+      check("归档数量对得上（6 个）", r.archived === 6, r);
+      check("fires.jsonl 不被轮转搬走", fs.existsSync(path.join(logDir, "fires.jsonl")));
+
+      const gz = fs.readdirSync(path.join(logDir, "archive")).filter((n) => n.endsWith(".gz"));
+      let lines = [];
+      for (const g of gz) lines = lines.concat(zlib.gunzipSync(fs.readFileSync(path.join(logDir, "archive", g))).toString("utf8").trim().split("\n"));
+      check("归档是 gzip 且能解出全部 6 条", lines.length === 6 && lines.every((l) => JSON.parse(l).archived_from), lines.length);
+
+      const small = path.join(dataRoot, "routine-small");
+      fs.mkdirSync(small, { recursive: true });
+      fs.writeFileSync(path.join(small, "fire-a.json"), "{}");
+      const skipped = rot.maybeRotateRoutineLogs({ dir: small });
+      check("目录不大时写入路径不做任何归档", skipped.skipped === true && fs.existsSync(path.join(small, "fire-a.json")), skipped);
+    }
+
     const shellRpc = await req("POST", "/rpc", { token: "", body: { method: "sessions.list", args: [] } });
     check("页面不鉴权 ≠ 数据不鉴权", shellRpc.status === 401, shellRpc.status);
 

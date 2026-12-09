@@ -2676,6 +2676,20 @@ const { createDeviceStore } = require("./runtime_devices");
     },
   });
 
+  methods.set("wechat.pipeline.funnel", {
+    write: false,
+    run: async (payload) => {
+      const p0 = payload || {};
+      try {
+        const p = wechatPipeline();
+        if (typeof p.funnel !== "function") return { ok: false, error: "runtime_unavailable", steps: [] };
+        return p.funnel({ days: p0.days });
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err), steps: [] };
+      }
+    },
+  });
+
   methods.set("wechat.pipeline.get", {
     write: false,
     run: async (payload) => {

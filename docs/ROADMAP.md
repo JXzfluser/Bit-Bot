@@ -71,26 +71,52 @@
 - [x] Host I：41 行库存 open=0；全矩阵 I-PASS=234
 - [ ] phone residual 仍待真机（非矩阵 I 阻塞）
 
+## I0 对账（2026-12-09）
+
+> 为什么做这一次对账：路线图停在「M8/M9 全是空框」的状态已经很久，而这几个月
+> 实际落的代码（`p0_security.js`、`agent_loop_*`、`room_dispatch.js`、各条
+> `prove_*` 门）已经把这些框里的大部分事情做完了。空框不会让人更努力，只会
+> 让人重复做已经做过的事。下面每一条都对着**可执行的证据**定性，没有证据的
+> 一律留在 open，不拿「感觉做了」充数。
+
+| # | 原 open 项 | 定性 | 证据 / 缺口 |
+|---|---|---|---|
+| 1 | User-deferred residual（真机权限弹窗、生产 IdP、商店证书） | **open（非阻塞）** | 依赖外部账号与真机，代码侧无法自证 |
+| 2 | App Store / Play 签名打包 | **open** | `hosts/desktop/dist/*.dmg` 仍未签名/公证；证书未申请 |
+| 3 | phone residual 真机 | **open** | 只在本地浏览器视口验过，无真机回归 |
+| 4 | M8 **P0** 安全止血 | **done** | `hosts/shared/p0_security.js`（ADR 0008）：turn 鉴权、默认 loopback、body limit、shell 白名单 env、webhook 签名 |
+| 5 | Agent Loop MVP | **done** | `agent_loop_ffi.js` / `agent_loop_product_wire.js`；门 `prove_agent_loop_a7_a8`、`prove_agent_loop_product_wire` |
+| 6 | 上下文：transcript / token budget / 摘要 / resume | **partial** | transcript 持久化与 session 续跑已有（`prove_agent_context`）；**token budget 与摘要压缩没有实现**，长会话仍靠模型上限硬扛 |
+| 7 | 记忆：recall 注入 / 来源标注 / 隐私边界 | **done** | `prove_agent_context` AC2–AC4：事实进下一轮 payload、别的 Bot 槽位不串 |
+| 8 | 观测/评测：trace + 20 固定场景 + CI | **partial** | turn→tool trace 有；固定场景散在各 `prove_*` 里，**没有一份 20 场景清单**，CI 也没有把它们编成一组 |
+| 9 | 群聊真实性（无 @ 语义、mentioned_names、handoff） | **done** | `room_context.js` / `room_runtime.js`；`prove_room_dispatch` Q-5/Q-6（点名 2/2、幂等重试） |
+| 10 | 群编排（拆任务/分配/收集/汇总） | **done** | `room_dispatch.js` 汇总 `returned/total`；`prove_team_division`、`prove_team_brief` |
+| 11 | 共享工作区 / task board / 群级 trace | **partial** | task board 已进桌面壳与运行时；**群级 trace 没有单独视图**，只能翻 `data/` |
+| 12 | 群协作 eval（完成率/重复劳动率/handoff 完成率） | **partial** | `prove_team_division` 验了分工与汇总，**重复劳动率没有指标**，也没有按周统计 |
+
+对账后的真实待办只有 4 条是「代码能自己做完」的：上下文预算与压缩、20 场景
+清单、群级 trace、重复劳动率。其余要么等证书/真机，要么已经完成。
+
 ## M8 — Agent Core（P1，见 `agent-core/README.md`）
 
 > 目标：从 L1「预定义单步效果」升到 L2/L3「模型选工具 → 观察回注 → 多步循环」。
 > 不把 `CM-*` PASS 当作 agent runtime 已对标。
 
-- [ ] **P0** 安全止血：`/v1/turn` 认证、默认 loopback、去掉 fixed `approved:true`、shell 沙箱、webhook 签名、body limit、env 清洗
-- [ ] Agent Loop MVP：`ToolSpec` + `tool_calls` + Host 执行 + observation 回注 + max steps + 取消 + trace
-- [ ] 上下文：transcript 持久化、token budget、摘要压缩、session resume
-- [ ] 记忆：recall 注入 provider prompt、来源标注、隐私边界
-- [ ] 观测/评测：turn→step→tool trace、20 个固定场景、CI 门槛
+- [x] **P0** 安全止血：`/v1/turn` 认证、默认 loopback、去掉 fixed `approved:true`、shell 沙箱、webhook 签名、body limit、env 清洗（2026-12-09 对账：`p0_security.js` / ADR 0008）
+- [x] Agent Loop MVP：`ToolSpec` + `tool_calls` + Host 执行 + observation 回注 + max steps + 取消 + trace（对账：`agent_loop_ffi.js` + `prove_agent_loop_*`）
+- [ ] 上下文：transcript 持久化、token budget、摘要压缩、session resume（partial：transcript 与 resume 已有；**token budget 与摘要压缩未做**）
+- [x] 记忆：recall 注入 provider prompt、来源标注、隐私边界（对账：`prove_agent_context` AC2–AC4）
+- [ ] 观测/评测：turn→step→tool trace、20 个固定场景、CI 门槛（partial：trace 有；20 场景清单与成组 CI 未做）
 
 ## M9 — 群 Bot 多智能体（P1，见 `agent-core/README.md`）
 
 > 目标：从「并行多 Bot 应答」升到「分工 + 共享上下文 + handoff + 汇总」。
 > 先修真实性，再上 orchestrator；不要在 Agent Loop 之前继续加 Bot。
 
-- [ ] 群聊真实性：无 @ 语义、`mentioned_names`、最近转录、handoff 真执行
-- [ ] 群编排：orchestrator 拆任务/分配/收集/汇总；共享 room state；预算/取消
-- [ ] 共享工作区/task board；群级 trace
-- [ ] 群协作 eval：任务完成率、重复劳动率、handoff 完成率
+- [x] 群聊真实性：无 @ 语义、`mentioned_names`、最近转录、handoff 真执行（对账：`room_context.js` + `prove_room_dispatch` Q-5/Q-6）
+- [x] 群编排：orchestrator 拆任务/分配/收集/汇总；共享 room state；预算/取消（对账：`room_dispatch.js` + `prove_team_division`）
+- [ ] 共享工作区/task board；群级 trace（partial：task board 已有；**群级 trace 没有视图**）
+- [ ] 群协作 eval：任务完成率、重复劳动率、handoff 完成率（partial：分工/汇总有门；**重复劳动率无指标**）
 
 ## Non-goal — Python product deploy（demoted）
 
