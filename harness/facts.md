@@ -22,7 +22,23 @@
 - 2026-12-10：`eval_generate.js` 支持 `--tolerance strict|robust|loose`，默认
   strict；`check_harness` 34/0、`gate --all` 33/33、`moon test` 460/460。
   用 `/tmp/h3-last-run.json` 回放，strict 拒绝候选，robust/loose 保留候选；
-  正式 `wechat-writer/SKILL.md` 仍未改。来源：`harness/reports/auto-iterate-log.md`。
+  当时正式 `wechat-writer/SKILL.md` 未改，后续 H3 拍板后才写回。来源：`harness/reports/auto-iterate-log.md`。
+
+- 2026-12-10：H3 容差拍板为 A/robust。正式跑 20 条 brief × 3 次：基线
+  门禁 0.6、总分 2532.68、人味 76.73；候选门禁 0.8167、总分 3294.66、
+  人味 88.52；候选 0 次生成失败、0 次数字漂移、0 次 A/B 误拦。唯一
+  下降是 `g06-thin-shell` 33.3% → 0%，正好等于 robust 上限。来源：
+  `harness/reports/2026-12-10-h3.md`。
+
+- 2026-12-10：H3 候选已写回正式 `harness/skills/wechat-writer/SKILL.md`，
+  sha1 `1bc21155d395a6cae4e19103aeb782ac1cacd264` →
+  `83095d5cc1910dcdb4bb12dfcfe45cd1ac230c42`。写回后复验：公开 20/20、
+  封存 5/5、audit 47/0、check 34/0、moon 460/460、gate 33/33。来源：
+  `harness/reports/2026-12-10-h3.md`、本机验证日志。
+
+- 2026-12-10：固定封存题 5 条 `eval_wechat --heldback` 通过 5/5，但它验证的是
+  审稿器回归，不是候选生成质量；封存题没有可生成 brief，不能把 5/5 当成
+  候选在封存题上重新生成的证据。来源：`harness/evals/wechat/heldback.jsonl`。
 
 ## 公众号
 

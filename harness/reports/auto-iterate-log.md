@@ -144,3 +144,66 @@
 - 只改 `harness/`、`docs/`、`scripts/`。
 - 没有改 `COLLAB-RULES.md`、未提交的 MoonBit 改动、产品 `hosts/shared/wechat_pipeline.js`。
 - 没有 `git add -A`，没有 push。
+
+---
+
+## 2026-12-10 H3 第 3 轮：A/robust 判定、20×3 候选胜出并写回
+
+### 本轮目标
+
+用户回复「A」，即选择 robust 容差。把容差写进决策，跑完候选 20 条 brief × 3 次，胜出后过封存题；证据足够才写回正式 Skill，失败必须回滚。
+
+### 产品判断
+
+H3 的核心不是「再跑一次评测」，而是让「涨分保留、跌分回滚」成为可执行规则。容差已拍板，本轮必须闭环到正式 Skill，不能只停在候选报告；否则 H3 仍然是手工演示。
+
+### 执行
+
+1. 在 `harness/decisions.md` 写入 D-010：H3 采用 A/robust，整体门禁 +10 个百分点、总分 +10%、0 解析失败；最多 1 个 brief 下降，单点降幅 ≤1/3。
+2. 用 `/tmp/h3-candidate.md` 作为候选，跑 `node scripts/eval_generate.js --repeats 3 --concurrency 4 --tolerance robust --candidate /tmp/h3-candidate.md`。
+3. 运行完整验证；固定封存题单独跑 `eval_wechat --heldback`，并在报告中注明它只验审稿器回归。
+4. 候选胜出后写回 `harness/skills/wechat-writer/SKILL.md`，再跑一遍完整验证。
+5. 补 `markdown()` 的候选对比表和 H3 标题，避免 H3 报告只显示基线、看不到逐条变化。
+
+### 结果
+
+- 基线：门禁 0.6，总分 2532.68，人味 76.73。
+- 候选：门禁 0.8167，总分 3294.66，人味 88.52。
+- 变化：门禁 +21.7 个百分点，总分 +30.1%，人味 +11.79。
+- 候选 60 次生成 0 失败、数字漂移 0/60、A/B 放宽后仍被拦 0/60。
+- 唯一 brief 下降：`g06-thin-shell` 33.3% → 0%，降幅 33.3 个百分点，正好等于 robust 允许上限。
+- 11 个 brief 上升：g01 +66.7、g15 +66.7、g16 +100、g04/g08/g09/g12/g14/g18/g20 各 +33.3；7 个持平。
+- 判定：`keep=true`，robust；正式 Skill 从 sha1 `1bc21155d395a6cae4e19103aeb782ac1cacd264` 写回为 `83095d5cc1910dcdb4bb12dfcfe45cd1ac230c42`。
+- 封存题：固定 5 条通过 5/5。注意封存题没有可生成 brief，不能声称候选在封存题上重新生成过；它只证明审稿器没有回归。
+
+### 验证
+
+写回前：
+
+- `eval_wechat --all`：公开 20/20、封存 5/5，EVAL PASS。
+- `harness_audit`：47/0。
+- `check_harness`：34/0。
+- `moon test`：460/460。
+- `gate --all`：33/33。
+
+写回后复验同样全绿：公开 20/20、封存 5/5、audit 47/0、check 34/0、moon 460/460、gate 33/33。
+
+### 产物
+
+- `harness/reports/2026-12-10-h3.md`：H3 基线/候选对比、写回与验收。
+- `harness/evals/wechat/h2-last-run.json`：本轮完整快照（含候选逐次稿）。
+- `harness/skills/wechat-writer/SKILL.md`：已写回候选。
+- `scripts/eval_generate.js`：H3 标题和候选对比表。
+- `harness/decisions.md`：D-010。
+- `harness/facts.md`、`harness/reports/auto-iterate-backlog.md`：事实与任务状态。
+
+### 未完成 / 风险
+
+- 封存题是固定审稿器回归集，不是候选生成质量集；「候选过封存题」目前没有直接证据，需补可生成封存 brief 或把门禁语义写清楚。
+- `g06-thin-shell` 正好踩在 robust 上限，下一轮要单独看它是否真退化，不能只看总分。
+- 自动候选生成器仍未做，当前候选仍是手工 `/tmp/h3-candidate.md`。
+- `harness/evals/wechat/h2-last-run.json` 和 H3 报告尚未提交；H2.1 报告已恢复原样。
+
+### 下一轮最优先
+
+做自动候选生成器 v0：从当前正式 Skill 和弱项 brief（g06、g13、g04、g12、g18）生成候选，跑 20×3 + robust 判定，只写演练目标；同时把「封存题到底验什么」写成明确门禁语义。

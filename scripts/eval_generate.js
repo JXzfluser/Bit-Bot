@@ -458,7 +458,8 @@ function decide(base, cand, tolerance = "strict") {
 
 function markdown(report) {
   const lines = [];
-  lines.push(`# H2.1 生成评测 ${report.date}`);
+  const title = report.candidate ? "H3 生成评测" : "H2.1 生成评测";
+  lines.push(`# ${title} ${report.date}`);
   lines.push("");
   lines.push(`> 由 \`scripts/eval_generate.js\` 生成。${report.baseline.rows.length} 条 brief × ${report.repeats} 次；`);
   lines.push("> 数字漂移是 blocker；A/B 由 harness grader 放宽；默认不写正式 Skill。");
@@ -489,6 +490,23 @@ function markdown(report) {
     lines.push(`| ${r.id} | ${(r.gate_pass_rate * 100).toFixed(1)}% | ${r.avg_humanness} | ${r.avg_composite} | ${r.drift.join("、") || "无"} |`);
   }
   lines.push("");
+  if (report.candidate) {
+    lines.push("## 候选对比");
+    lines.push("");
+    lines.push("| brief | 基线门禁 | 候选门禁 | 变化 | 候选人味 | 候选平均分 |");
+    lines.push("| --- | --- | --- | --- | --- | --- |");
+    for (const b of report.baseline.rows) {
+      const c = report.candidate.rows.find((r) => r.id === b.id);
+      if (!c) {
+        lines.push(`| ${b.id} | ${(b.gate_pass_rate * 100).toFixed(1)}% | 缺失 | — | — | — |`);
+        continue;
+      }
+      const delta = Number(((c.gate_pass_rate - b.gate_pass_rate) * 100).toFixed(1));
+      const sign = delta > 0 ? "+" : "";
+      lines.push(`| ${b.id} | ${(b.gate_pass_rate * 100).toFixed(1)}% | ${(c.gate_pass_rate * 100).toFixed(1)}% | ${sign}${delta} 个百分点 | ${c.avg_humanness} | ${c.avg_composite} |`);
+    }
+    lines.push("");
+  }
   lines.push("## 基线稿明细");
   lines.push("");
   for (const r of report.baseline.rows) {
@@ -503,7 +521,9 @@ function markdown(report) {
     }
     lines.push("");
   }
-  const allRuns = report.baseline.rows.flatMap((r) => r.runs).filter((r) => r.ok);
+  const allRuns = [...report.baseline.rows, ...((report.candidate && report.candidate.rows) || [])]
+    .flatMap((r) => r.runs)
+    .filter((r) => r.ok);
   const driftRuns = allRuns.filter((r) => (r.drift || []).length).length;
   const ctaWidened = allRuns.filter((r) => (r.blockers || []).includes("no_ab_cta")).length;
   lines.push("## 评分口径");
@@ -514,9 +534,13 @@ function markdown(report) {
   lines.push("");
   lines.push("## 边界");
   lines.push("");
-  lines.push(`- 这是 ${report.baseline.rows.length} 条 brief × ${report.repeats} 次的基线；不是候选结论。`);
+  if (report.candidate) {
+    lines.push(`- 这是 ${report.baseline.rows.length} 条 brief × ${report.repeats} 次的基线/候选对比；容差 \`${report.tolerance || "strict"}\`。`);
+  } else {
+    lines.push(`- 这是 ${report.baseline.rows.length} 条 brief × ${report.repeats} 次的基线；不是候选结论。`);
+  }
   lines.push("- 生成有随机性；分数只用于同一批题内的相对比较。");
-  lines.push("- 候选只写到 `--target` 演练，正式 `SKILL.md` 默认不动。");
+  lines.push("- 脚本默认不写正式 `SKILL.md`；是否写回由 `decision.keep` 和决策记录决定。");
   lines.push("");
   return lines.join("\n");
 }
