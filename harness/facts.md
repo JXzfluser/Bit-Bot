@@ -71,9 +71,9 @@
 - 2026-12-10：唯一未完成目标「本周交付 1 篇能发的稿」状态 `blocked`，
   预算 `1/12` 轮；卡点是选题池为空、公众号仍是 `dry_run=true`。
   来源：`data/goals/goals.json`。
-- 2026-12-10：H3.2 单点候选在 robust 下数学上过不了门：H3.1 v2 基线 `0.8833`，
-  20×3 下单条 brief 从 `66.7%` 升到 `100%` 最多带来 `1.67` 个百分点，
-  robust 要求 `+10` 个百分点（候选 ≥ `0.9833`）。未跑 H3.2，等容差拍板。
-- 2026-12-10：3 条一手证据选题候选写在
-  `harness/reports/2026-12-10-topic-candidates.md`；没有写 `topics.json`，
-  入池需要用户授权。
+- 2026-12-10：H3.2 单点候选在 robust 下过不了门：H3.1 v2 基线 `0.8833`，
+  单条 brief 最多 +`1.67` 个百分点，要求 `+10`；未跑，等容差拍板。
+- 2026-12-10：3 条选题候选在 `harness/reports/2026-12-10-topic-candidates.md`；
+  没写 `topics.json`，入池需要用户授权。
+- 2026-12-10：内容沙盒候选 1 在临时 dataRoot 里 harness `3/3`、产品 `0/3`，
+  全因 `no_ab_cta`；正式 data 未动。来源：`harness/reports/2026-12-10-content-sandbox.md`。

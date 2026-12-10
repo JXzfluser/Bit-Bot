@@ -117,6 +117,25 @@ node scripts/eval_generate.js --candidate /tmp/candidate.md --tolerance robust
 容忍 1 个 1/3 下降、loose 容忍 2 个 1/3 下降、单点掉 1.0 仍拒绝、整体涨幅不足
 拒绝、候选生成失败/缺 brief 拒绝。
 
+### 6. 内容链路沙盒（2026-12-10）
+
+`scripts/wechat_sandbox.js` 用一个带一手证据的候选，在临时 `dataRoot` 里走
+`addTopic → promoteTopic → 生成 → saveDraft → reviewArticle → grade`，不写仓库
+的 `data/wechat-mp/`，用来回答“当前 Skill 能不能把这条候选写到过审”。
+
+```bash
+node scripts/wechat_sandbox.js --topic h3.1-stats --repeats 3
+```
+
+2026-12-10 的结果：候选 1 在 harness 口径 `3/3` 过审，人味 `88/80/75`；产品审稿
+`0/3`，唯一 blocker 是 `no_ab_cta`，因为正文用了正常的 `A. ... B. ...`，产品
+`CTA_PATTERNS` 不认这种写法。这说明真实待发的阻塞是产品审稿器的 A/B 误判，
+不是生成质量。是否改产品代码需要用户拍板，不在本沙盒里擅自改。
+
+另一个边界：候选 `facts` 里不能直接放 `100%` 这类被产品红线禁止的 token；
+本次第一次 `0/3` 就是模型照抄 facts 的 `100%` 命中 `absolute_claim`。改用
+`3/3` 计数表达后，harness 才 `3/3`。
+
 ## 现在能证明什么，不能证明什么
 
 **能证明**：

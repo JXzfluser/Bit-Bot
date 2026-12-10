@@ -1,0 +1,215 @@
+{
+  "generated_at": "2026-12-10T14:47:17.763Z",
+  "topic": {
+    "key": "h3.1-stats",
+    "title": "两次回滚后，我为什么还留着这版 Skill",
+    "kind": "判断复盘"
+  },
+  "repeats": 3,
+  "harness_pass": 0,
+  "product_pass": 0,
+  "provider": {
+    "base": "https://api.deepseek.com/v1",
+    "model": "deepseek-chat",
+    "key_present": true
+  },
+  "skill_sha1": "83095d5cc1910dcdb4bb12dfcfe45cd1ac230c42",
+  "results": [
+    {
+      "repeat": 1,
+      "title": "两次回滚后，我为什么还留着这版 Skill",
+      "digest": "两版候选总分都涨了，v2 比基线高 4.7%，但分项出现退化，两次都被回滚，正式 Skill 的 sha1 没变。",
+      "chars": 1035,
+      "humanness": {
+        "score": 85,
+        "ok": true,
+        "reasons": [],
+        "positives": [
+          "有具体数字",
+          "第一人称",
+          "短句多",
+          "有具体时间"
+        ],
+        "stats": {
+          "sentences": 48,
+          "avg_len": 24,
+          "sd": 13,
+          "short_ratio": 0.42,
+          "ai_hits": 0
+        }
+      },
+      "product_ok": false,
+      "product_blockers": [
+        {
+          "code": "no_ab_cta",
+          "msg": "文末没有 A/B 选择题（只有「你怎么看」不算）"
+        },
+        {
+          "code": "absolute_claim",
+          "msg": "正文含绝对化用语「100%」，广告法风险"
+        }
+      ],
+      "harness_ok": false,
+      "harness_blockers": [
+        {
+          "code": "absolute_claim",
+          "msg": "正文含绝对化用语「100%」，广告法风险"
+        }
+      ],
+      "harness_warns": [
+        {
+          "code": "title_not_result",
+          "msg": "标题看不出读者能得到什么（没有数字/结果词）"
+        }
+      ],
+      "drift": [],
+      "cta_widened": true,
+      "draft_file": "/Users/zfl/Downloads/bitbot/harness/reports/content-sandbox/sandbox-2026-12-10T14-47-04-364Z-h3.1-stats/draft-1.md",
+      "temp_root": "/var/folders/2d/yv913_qs7gbb3432whdr3j6c0000gn/T/bitbot-content-h3.1-stats-nrE33W",
+      "usage": {
+        "prompt_tokens": 1744,
+        "completion_tokens": 977,
+        "total_tokens": 2721,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "prompt_cache_hit_tokens": 0,
+        "prompt_cache_miss_tokens": 1744
+      }
+    },
+    {
+      "repeat": 2,
+      "title": "两次回滚后，我仍留着这版 Skill 的 3 个理由",
+      "digest": "两次回滚、总分涨 4.7% 仍不上线：我复盘了 v1 和 v2 的涨分项与掉分项，说清单次波动和真实退化的区别。",
+      "chars": 1071,
+      "humanness": {
+        "score": 82,
+        "ok": true,
+        "reasons": [],
+        "positives": [
+          "有具体数字",
+          "第一人称",
+          "有引语",
+          "有提问",
+          "有具体时间"
+        ],
+        "stats": {
+          "sentences": 44,
+          "avg_len": 27,
+          "sd": 14,
+          "short_ratio": 0.23,
+          "ai_hits": 0
+        }
+      },
+      "product_ok": false,
+      "product_blockers": [
+        {
+          "code": "no_ab_cta",
+          "msg": "文末没有 A/B 选择题（只有「你怎么看」不算）"
+        },
+        {
+          "code": "absolute_claim",
+          "msg": "正文含绝对化用语「100%」，广告法风险"
+        }
+      ],
+      "harness_ok": false,
+      "harness_blockers": [
+        {
+          "code": "absolute_claim",
+          "msg": "正文含绝对化用语「100%」，广告法风险"
+        }
+      ],
+      "harness_warns": [
+        {
+          "code": "title_truncated",
+          "msg": "标题 26 字，列表页约 24 字就截断"
+        },
+        {
+          "code": "numbers_unsourced",
+          "msg": "4 处三位以上数字既没有文首「数据来源」，也没有就近 [src:…]（如 3.1、4.7%、0.85）"
+        }
+      ],
+      "drift": [],
+      "cta_widened": true,
+      "draft_file": "/Users/zfl/Downloads/bitbot/harness/reports/content-sandbox/sandbox-2026-12-10T14-47-04-364Z-h3.1-stats/draft-2.md",
+      "temp_root": "/var/folders/2d/yv913_qs7gbb3432whdr3j6c0000gn/T/bitbot-content-h3.1-stats-1M3OSu",
+      "usage": {
+        "prompt_tokens": 1744,
+        "completion_tokens": 968,
+        "total_tokens": 2712,
+        "prompt_tokens_details": {
+          "cached_tokens": 1536
+        },
+        "prompt_cache_hit_tokens": 1536,
+        "prompt_cache_miss_tokens": 208
+      }
+    },
+    {
+      "repeat": 3,
+      "title": "两次回滚后，我仍留着这版 Skill",
+      "digest": "H3.1 两版候选总分都涨了，门禁分别到 0.9333 和 0.95，却因单条规则掉档被回滚；我留下候选，等补样本再判断。",
+      "chars": 809,
+      "humanness": {
+        "score": 88,
+        "ok": true,
+        "reasons": [],
+        "positives": [
+          "有具体数字",
+          "第一人称",
+          "短句多",
+          "有提问",
+          "有具体时间"
+        ],
+        "stats": {
+          "sentences": 40,
+          "avg_len": 23,
+          "sd": 12,
+          "short_ratio": 0.4,
+          "ai_hits": 0
+        }
+      },
+      "product_ok": false,
+      "product_blockers": [
+        {
+          "code": "no_ab_cta",
+          "msg": "文末没有 A/B 选择题（只有「你怎么看」不算）"
+        },
+        {
+          "code": "absolute_claim",
+          "msg": "正文含绝对化用语「100%」，广告法风险"
+        }
+      ],
+      "harness_ok": false,
+      "harness_blockers": [
+        {
+          "code": "absolute_claim",
+          "msg": "正文含绝对化用语「100%」，广告法风险"
+        }
+      ],
+      "harness_warns": [
+        {
+          "code": "title_not_result",
+          "msg": "标题看不出读者能得到什么（没有数字/结果词）"
+        },
+        {
+          "code": "numbers_unsourced",
+          "msg": "4 处三位以上数字既没有文首「数据来源」，也没有就近 [src:…]（如 3.1、4.7%、0.8833）"
+        }
+      ],
+      "drift": [],
+      "cta_widened": true,
+      "draft_file": "/Users/zfl/Downloads/bitbot/harness/reports/content-sandbox/sandbox-2026-12-10T14-47-04-364Z-h3.1-stats/draft-3.md",
+      "temp_root": "/var/folders/2d/yv913_qs7gbb3432whdr3j6c0000gn/T/bitbot-content-h3.1-stats-VM5Bam",
+      "usage": {
+        "prompt_tokens": 1744,
+        "completion_tokens": 798,
+        "total_tokens": 2542,
+        "prompt_tokens_details": {
+          "cached_tokens": 1536
+        },
+        "prompt_cache_hit_tokens": 1536,
+        "prompt_cache_miss_tokens": 208
+      }
+    }
+  ]
+}

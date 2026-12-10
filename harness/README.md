@@ -31,6 +31,7 @@ node scripts/eval_wechat.js --heldback # 跑 5 条封存 case
 node scripts/harness_audit.js          # 检查文件、页数、题库和 baseline
 node scripts/dream_tick.js --dry-run   # 只看今晚会提什么案
 node scripts/eval_generate.js --dry-run # H2.1：看 20 条 brief
+node scripts/wechat_sandbox.js --topic h3.1-stats --repeats 3 # 临时 dataRoot 跑选题→稿→审稿
 ```
 
 ## 现在做到哪
@@ -40,4 +41,5 @@ node scripts/eval_generate.js --dry-run # H2.1：看 20 条 brief
 - 已通：H2.1 20 条 brief × 3 次的生成→评分→回滚演练；数字漂移是 blocker，A/B 在 harness grader 放宽；正式 Skill 未改。
 - 已通：H3 单 Skill 自改与写回（A/robust）；H3.1 两版 G06 候选被回滚，正式 Skill 未再改。
 - 已有：`scripts/north_star.js` 北极星周账本（只读 data，输出待发/已发/选题/目标卡点）。
-- 未做：H3.2 等容差拍板、自动候选生成器、跨厂商裁判、代码 worktree。
+- 已有：`scripts/wechat_sandbox.js` 内容链路沙盒；候选 1 在临时 dataRoot 里 harness 3/3 过审，产品审稿 0/3 只因 `no_ab_cta`（正常 `A./B.` 被误判）。
+- 未做：产品 A/B 误判待拍板、H3.2 等容差拍板、自动候选生成器、跨厂商裁判、代码 worktree。
