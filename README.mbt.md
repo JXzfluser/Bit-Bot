@@ -76,3 +76,30 @@ H6_FAST=1 bash scripts/host_matrix_i_sweep.sh all
 ```
 
 Artifacts: `docs/qa/artifacts/h6-matrix-i/SUMMARY.json`
+
+## 自动迭代定时任务
+
+2026-12-10 创建，用于让 Bot 自己按轮推进 H3，不需要人工每次触发。
+
+- 名称：`BitBot H3 自动迭代`
+- 频率：每小时一次，cron `0 * * * *`（Asia/Shanghai）
+- 首次执行：`2026-12-10 22:00`，之后每个整点
+- 运行环境：本地电脑 `X的MacBook Air`
+- 工作目录：`/Users/zfl/Downloads/bitbot`，分支 `feat/b8-duty-review`
+- 平台限制：定时任务最小间隔为 1 小时；最初要求的 30 分钟被平台拒绝，按确认落为每小时
+
+每轮任务会：
+
+1. 读 `harness/reports/` 最新报告、`harness/facts.md`、`harness/decisions.md` 和 `harness/reports/auto-iterate-log.md`，先接上上一轮结论。
+2. 先定 H3 的「判定容差」，再跑候选 `SKILL.md` 的 20 条 brief × 3 次；候选胜出后才过封存题，正式 Skill 只在证据足够时写回，失败回滚。
+3. 执行 `eval_wechat --all`、`harness_audit`、`check_harness`；涉及代码或 Skill 时再跑 `moon test` 和 `gate --all`。
+4. 把结论、验证结果、产物路径、未完成项追加到 `harness/reports/auto-iterate-log.md`。
+5. 只改 `harness/`、`docs/`、`scripts/`；不碰 `COLLAB-RULES.md`、未提交的 MoonBit 改动和产品代码；不 `git add -A`，不自动 push。
+6. 遇到需要人拍板的关键取舍，停止有争议的修改，在记录和回复开头写「需要你拍板」，列选项和影响，不替人决定。
+
+复核方式：
+
+1. 打开豆包「定时任务」列表，按名称找到 `BitBot H3 自动迭代`。
+2. 查看下次执行时间、最近运行记录和运行环境是否为本地电脑。
+3. 需要暂停、恢复或改频率时，在该任务里操作；改频率时保持 `cron` 类型。
+4. 如果平台以后支持小于 1 小时的间隔，再把 `0 * * * *` 改成 `*/30 * * * *`；当前不要改，平台会拒绝。
