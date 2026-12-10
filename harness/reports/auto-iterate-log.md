@@ -608,3 +608,73 @@ H3.2：从当前正式 Skill 出发，只加“否定句里的黑名单词也拦
 ### 下一轮最优先
 
 先让用户选「那篇 design 稿重审 / 回退 / 暂不动」，以及 A/B 方案。若用户允许重审，下一轮只做一件事：用当前 `draft.md` 跑 `reviewArticle`，确认 `review.ok` 和 sha1 匹配，再看它是否能成为本周第 1 篇真实待发；通过前不写 `topics.json`、不改正式 Skill。
+
+---
+
+## 2026-12-10 第 9 轮：真实稿审稿预演，证明只缺 review
+
+### 盘点
+
+- 上一轮目标已完成：待发口径修正、真实 `ready_now 1→0`、`review_missing` 可解释、验证全绿、提交 `3f97741a`。
+- 当前最大未完成项仍是产品 A/B 误判；但真实稿还有另一个更近的卡点：唯一 `design` 稿没有当前 `review.json`，所以北极星 `ready_now = 0`。
+- 这周北极星仍是：本周待发 `0`、已发 `0`、新建 `0`、选题池 `0`；目标 `blocked`，预算 `1/12`。
+- 不能直接重审：`reviewArticle` 会写真实 review 并把阶段打回 `review`，之后还要再跑 `design`；真实数据写入需要用户拍板。
+
+### 产品评审
+
+- 候选 A：直接对真实稿跑 `review + design`。用户价值最高，但会写真实 `review.json`、改阶段，需要拍板，本轮不做。
+- 候选 B：做只读审稿预演 + 临时副本验证。用户价值高（回答“到底差什么、修完能不能待发”）、证据强、成本低、风险低、可验证；不写真实 data、不改产品代码。本轮选 B。
+- 候选 C：继续 H3.2 单点候选。robust 下单点数学上过不了 `+10` 门槛，假进度，后置。
+- 架构评审：新增独立 `scripts/review_preview.js`，复用生产 `reviewContent` 和 `north_star` 的 `isReadyRecord/readinessIssue`，不复制审稿规则；`check_harness` 加纯函数单测；真实 `data/` 只读。
+- 本机仍未安装 `cc-thinking-skills`，继续用等价的五维评审并记录，没有伪造流程。
+
+### 执行
+
+1. 新增 `scripts/review_preview.js`：读 `state.json`、`draft.md`、`article.html`、`meta.json`、`review.json`；预演审稿；判断当前 review 是 `missing/not_ok/stale/current`；给出 `next_action`。
+2. 关键语义：`reviewArticle` 会把阶段打回 `review`，所以 `design/publish` 稿重审后必须再 `design`；脚本显式输出 `stage_reset_on_review` 和 `review_then_design`。
+3. 真实稿预演：正文 653 字（产品口径）、人味 84、blocker 0、warn 0、当前 review `missing`、下一步 `review_then_design`。这篇文末已有「选 A 还是 B」，不需要 A/B 补丁。
+4. 临时副本验证：复制 `data/wechat-mp` 和 `data/goals` 到 `mktemp -d`，设置 `BITBOT_DATA_ROOT`，跑 `node scripts/wx.js review` + `node scripts/wx.js design`。
+5. 临时结果：`review ok:true`、blocker 0、`draft_sha1 8e7986...`；`design ok:true`、HTML 5078 bytes；预演 `ready_now:true`、`review_state:current`、`next_action:none_ready`；北极星 `ready_now:1`、`ready_this_week:1`、`not_ready:[]`。临时目录已删除，真实 data 未写。
+6. `check_harness` 新增 `[5d]` 7 条单测：缺审稿、当前审稿、审稿过期、design 稿重审后要重排、当前审稿已可审批、draft 稿先审、内容 blocker 未清先修。
+
+### 验证
+
+- `node --check scripts/review_preview.js`：通过
+- `node --check scripts/check_harness.js`：通过
+- `node scripts/review_preview.js --all --write`：`EXIT=0`
+- `node scripts/eval_wechat.js --all`：公开 20/20、封存 5/5，`EVAL PASS`
+- `node scripts/harness_audit.js`：`PASS=47 FAIL=0`
+- `node scripts/check_harness.js`：`PASS=47 FAIL=0`（原 40，新增 7）
+- `moon test`：`Total tests: 460, passed: 460, failed: 0`
+- `node scripts/gate.js --all`：`OK 33/33 条门禁通过`
+
+### 判断
+
+- 这篇真实稿不是内容不行，也不是 A/B 不行；只差当前 review。临时副本证明修复路径有效，修完就是本周第 1 篇真实待发。
+- 但“预演能过”不等于“已待发”：真实 `review.json` 仍未写，阶段仍是 `design`，北极星真实值仍是 `ready_now = 0`。
+- A/B 误判仍影响沙盒生成稿，但这篇真实稿走的是「选 A 还是 B」旧写法，不依赖补丁。
+- 下一轮最优先是让用户批准真实稿 `review + design`；批准后先 review、再 design、再刷新北极星，预期 `ready_now=1`。若用户暂不动，则维持 0，不替用户写真实 review。
+
+### 产物
+
+- `scripts/review_preview.js`
+- `scripts/check_harness.js`
+- `harness/reports/2026-12-10-review-preview.md`
+- `harness/reports/review-preview-latest.md`
+- `harness/reports/review-preview-latest.json`
+- `harness/reports/auto-iterate-backlog.md`
+- `harness/reports/auto-iterate-log.md`
+- `harness/facts.md`、`harness/README.md`、`harness/inbox.md`
+- `docs/harness.md`、`docs/ROADMAP.md`、`README.mbt.md`
+
+### 未完成 / 需要拍板
+
+- **真实稿 review + design**：A 批准执行；B 暂不动，只保留预演；C 回退阶段。临时副本已验证 A 的预期结果，但真实写入仍需用户点头。
+- **产品 A/B 误判**：仍需 A/B/C；补丁预演 9/9、正负例 8/8。
+- **选题入池**：3 条候选仍未写真实 `topics.json`；需要授权。
+- **公众号凭证**：`dry_run=true` 仍未关闭。
+- **H3.2 容差**：仍等拍板；本轮没有跑。
+
+### 下一轮最优先
+
+用户批准真实稿 `review + design` 后，执行两条现有命令并刷新 `north_star --write`，目标真实 `ready_now=1`；执行前先备份当前 `review.json`（不存在）和 `state.json`，执行后核对 `review.draft_sha1` 与当前 draft 一致、阶段回到 `design`。未获批准前不写真实 review、不写 `topics.json`、不改正式 Skill。

@@ -34,15 +34,11 @@
 - 2026-12-10：固定封存题 5 条 `eval_wechat --heldback` 通过 5/5，但它验证的是
   审稿器回归，不是候选生成质量；封存题没有可生成 brief，不能把 5/5 当成
   候选在封存题上重新生成的证据。来源：`harness/evals/wechat/heldback.jsonl`。
-- 2026-12-10：H3.1 尝试修复 G06 绝对化回归。v1 只加“事实上的唯一也拦”，
-  基线 0.85 / 3349.33，候选 0.9333 / 3565.99；G06 从 0% 升到 100%，
-  但 G12 从 66.7% 掉到 0%，被 robust 回滚。来源：
-  `harness/reports/2026-12-10-h3.1-v1-rejected.md`。
-- 2026-12-10：H3.1 v2 再补“否定句里的黑名单词也拦”，基线 0.8833 / 3430.66，
-  候选 0.95 / 3592；G06、G12 都到 100%，但 G07/G14/G20 从 100% 掉到
-  66.7%，并出现 1 次数字漂移（G07 的 34），仍被 robust 回滚。正式
-  `wechat-writer/SKILL.md` sha1 仍是 `83095d5cc1910dcdb4bb12dfcfe45cd1ac230c42`。
-  来源：`harness/reports/2026-12-10-h3.1-v2-rejected.md`。
+- 2026-12-10：H3.1 两版均被 robust 回滚：v1 基线 0.85 / 3349.33、候选
+  0.9333 / 3565.99，G06 0→100% 但 G12 66.7→0%；v2 基线 0.8833 / 3430.66、
+  候选 0.95 / 3592，G06/G12 到 100%，G07/G14/G20 掉到 66.7%，并有 1 次数字
+  漂移（G07 的 34）。正式 Skill 未改。来源：
+  `harness/reports/2026-12-10-h3.1-v1-rejected.md`、`...-v2-rejected.md`。
 - 2026-12-10：H3.1 暴露 robust 的统计边界：基线 0.8833 时，候选 0.95 只涨
   6.7 个百分点，达不到 +10 个百分点门槛；同时 20×3 下单个 brief 的
   100% → 66.7% 很容易出现，`maxDrops=1` 会放大噪声。没有擅自改规则。
@@ -77,3 +73,7 @@
   来源：`harness/reports/2026-12-10-sandbox-coverage.md`。
 - 2026-12-10：CTA 补丁预演 `scripts/cta_patch_probe.js`：9 份沙盒草稿补丁后产品 `9/9`，
   8 条合成正负例 `8/8`；提案未应用，产品代码未改。来源：`harness/reports/2026-12-10-cta-probe.md`。
+- 2026-12-10：`scripts/review_preview.js` 只读预演：唯一 `design` 稿正文 653 字、人味 84、
+  blocker 0、当前 review `missing`，下一步 `review_then_design`；不写 review。来源：`.../2026-12-10-review-preview.md`。
+- 2026-12-10：临时 `dataRoot` 跑 `review → design` 后预演 `ready_now:true`、北极星
+  `ready_now:1`、`ready_this_week:1`；真实 data 未写；该稿已有「选 A 还是 B」，不需要 A/B 补丁。

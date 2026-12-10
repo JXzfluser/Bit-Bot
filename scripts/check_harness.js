@@ -12,6 +12,7 @@ const { spawnSync } = require("child_process");
 const { grade } = require("../harness/evals/wechat/grader");
 const { decide } = require("../scripts/eval_generate");
 const { isReadyRecord, readinessIssue, sha1Text } = require("../scripts/north_star");
+const { judgeCurrentReview, nextAction } = require("../scripts/review_preview");
 
 const ROOT = path.resolve(__dirname, "..");
 let pass = 0;
@@ -170,6 +171,36 @@ ok(
     review: { ok: true, draft_sha1: sha1Text("旧正文") },
   }) === "review_stale",
   "审稿过期原因可解释",
+);
+
+console.log("[5d] 审稿预演判定");
+ok(judgeCurrentReview({ review: null, draftSha: "a" }) === "missing", "预演识别缺审稿");
+ok(
+  judgeCurrentReview({ review: { ok: true, draft_sha1: "a" }, draftSha: "a" }) === "current",
+  "预演识别当前审稿",
+);
+ok(
+  judgeCurrentReview({ review: { ok: true, draft_sha1: "old" }, draftSha: "a" }) === "stale",
+  "预演识别审稿过期",
+);
+ok(
+  nextAction({ stage: "design", reviewState: "missing", html: "<p>x</p>", body: "正文", wouldPass: true }) ===
+    "review_then_design",
+  "design 稿重审后要再重排",
+);
+ok(
+  nextAction({ stage: "design", reviewState: "current", html: "<p>x</p>", body: "正文", wouldPass: true }) ===
+    "none_ready",
+  "当前审稿匹配时已可审批",
+);
+ok(
+  nextAction({ stage: "draft", reviewState: "missing", html: "", body: "正文", wouldPass: true }) === "review",
+  "draft 稿先审稿",
+);
+ok(
+  nextAction({ stage: "design", reviewState: "missing", html: "<p>x</p>", body: "正文", wouldPass: false }) ===
+    "fix_content_then_review",
+  "内容 blocker 未清时先修内容",
 );
 
 console.log("[6] 第一个可变 Skill");

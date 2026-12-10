@@ -158,6 +158,29 @@ node scripts/cta_patch_probe.js --json
 这个探针只产出证据，不应用补丁。是否改产品 `CTA_PATTERNS` 仍由用户拍板；
 应用前要补产品侧单测并跑全量门禁。
 
+### 8. 真实稿审稿预演（2026-12-10）
+
+`scripts/review_preview.js` 只读真实 `data/`，复用生产 `reviewContent`，回答
+“这篇现在去审会不会过、过了以后还要不要重排”，不写 `review.json`、不改阶段。
+
+```bash
+node scripts/review_preview.js --id <article-id>
+node scripts/review_preview.js --all --write
+```
+
+为什么要先预演：`reviewArticle` 会把阶段打回 `review`；已经停在 `design` 的稿
+重审后必须再跑一次 `design` 才能回到待发。预演会把 `review_then_design` 和
+“重审会暂时打回 review”直接写出来，避免拿真实数据试错。
+
+2026-12-10 结果：唯一 `design` 稿《Agent 接手周报后，我每周省下 90 分钟》
+正文 653 字、人味 84、blocker `0`、warn `0`；当前 `review` 为 `missing`，
+下一步 `review_then_design`。在临时 `dataRoot` 里复制 `wechat-mp` 和 `goals`
+后跑真实 `review → design`，预演变为 `ready_now: true`、`review_state: current`，
+北极星 `ready_now` 从 0 到 1。真实 `data/` 未写。
+
+`check_harness.js` 的 `[5d]` 用 7 条单测覆盖缺审稿、当前审稿、审稿过期、
+design 稿重审后要重排、当前审稿已可审批、draft 稿先审稿、内容 blocker 未清先修。
+
 ## 现在能证明什么，不能证明什么
 
 **能证明**：
@@ -199,6 +222,6 @@ node scripts/cta_patch_probe.js --json
 ## 当前结果
 
 - `harness_audit`：47 项通过，0 失败。
-- `check_harness`：34 项通过，0 失败。
+- `check_harness`：47 项通过，0 失败。
 - 公开题 20/20，封存题 5/5，baseline 已写入。
 - 提案 dry-run 可用，尚未接系统定时。

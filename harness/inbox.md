@@ -10,3 +10,4 @@
 - 内容沙盒复现：候选 1 harness `3/3`、产品 `0/3`，正常 `A./B.` 被产品判 `no_ab_cta`；是否改 `CTA_PATTERNS` 待拍板。
 - 3 选题覆盖（2026-12-10）：规范 brief 后 harness `9/9`，产品 `0/9` 且全部只差 `no_ab_cta`；原始 brief 下 3 次「唯一」`absolute_claim`。见 `harness/reports/2026-12-10-sandbox-coverage.md`。
 - CTA 补丁预演（2026-12-10）：9 份沙盒草稿补丁后产品 `9/9`，8 条合成正负例 `8/8`；提案未应用，等 A/B 拍板。见 `harness/reports/2026-12-10-cta-probe.md`。
+- 审稿预演（2026-12-10）：唯一 design 稿可过审、只缺当前 review；临时 dataRoot 跑 `review → design` 后北极星 `ready_now` 0→1。真实稿未写，等批准。见 `harness/reports/2026-12-10-review-preview.md`。

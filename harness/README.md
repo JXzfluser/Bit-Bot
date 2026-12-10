@@ -32,6 +32,7 @@ node scripts/harness_audit.js          # 检查文件、页数、题库和 basel
 node scripts/dream_tick.js --dry-run   # 只看今晚会提什么案
 node scripts/eval_generate.js --dry-run # H2.1：看 20 条 brief
 node scripts/wechat_sandbox.js --topic h3.1-stats --repeats 3 # 临时 dataRoot 跑选题→稿→审稿
+node scripts/review_preview.js --all --write # 只读预演真实稿审稿；不写 review.json
 ```
 
 ## 现在做到哪
@@ -43,4 +44,5 @@ node scripts/wechat_sandbox.js --topic h3.1-stats --repeats 3 # 临时 dataRoot 
 - 已有：`scripts/north_star.js` 北极星周账本（只读 data，输出待发/已发/选题/目标卡点）；待发要求当前 review 匹配当前 draft 且有排版 HTML。
 - 已有：`scripts/wechat_sandbox.js` 内容链路沙盒；3 条选题各 3 次，规范选题 facts/avoid 后 harness `9/9`，产品审稿 `0/9` 且全部只差 `no_ab_cta`（正常 `A./B.` 被误判）。
 - 已有：`scripts/cta_patch_probe.js` 产品 A/B 补丁预演；9 份沙盒草稿补丁后产品 `9/9`，8 条合成正负例 `8/8`，提案未应用。
-- 未做：产品 A/B 误判待拍板、H3.2 等容差拍板、自动候选生成器、跨厂商裁判、代码 worktree。
+- 已有：`scripts/review_preview.js` 只读审稿预演；真实 `design` 稿 653 字、人味 84、blocker 0、只缺当前 review；临时 dataRoot 跑 `review → design` 后北极星 `ready_now` 0→1。
+- 未做：真实稿 `review + design` 待拍板、产品 A/B 误判待拍板、H3.2 等容差拍板、自动候选生成器、跨厂商裁判、代码 worktree。
