@@ -18,11 +18,12 @@ const DEFAULT_RUN = path.join(ROOT, "harness", "evals", "wechat", "h2-last-run.j
 const MAX_EVIDENCE = 12;
 
 const HELP = `用法：
-  node scripts/eval_diagnose.js [--run <h2-last-run.json>] [--write] [--json]
+  node scripts/eval_diagnose.js [--run <h2-last-run.json>] [--out <base>] [--write] [--json]
 
 选项：
   --run <path>   指定评测快照，默认 harness/evals/wechat/h2-last-run.json
-  --write        写 harness/reports/YYYY-MM-DD-h3.3-diagnostics.md 和 .json
+  --out <base>   自定义报告基名（不含 .md/.json），默认 harness/reports/YYYY-MM-DD-h3.3-diagnostics
+  --write        写 <base>.md 和 <base>.json
   --json         输出结构化 JSON
   --help, -h     显示本帮助，不读取快照、不写文件
 
@@ -184,6 +185,96 @@ function recommendationsFor(failureCounts) {
     }));
 }
 
+/**
+ * 门禁可达性：先算「把剩余失败 run 全修到当前通过 run 均分」能拿到的上限。
+ * 如果上限都到不了 robust 的 +10%，再换候选也不该继续跑 20×3。
+ */
+function gateFeasibility(report) {
+  const repeats = Number(report.repeats || 3);
+  const baseTotal = Number((report.baseline && report.baseline.total_score) || 0);
+  const baseGate = Number((report.baseline && report.baseline.gate_pass_rate) || 0);
+  const candTotal = Number((report.candidate && report.candidate.total_score) || 0);
+  const candGate = Number((report.candidate && report.candidate.gate_pass_rate) || 0);
+  if (!report.candidate || !Array.isArray(report.candidate.rows)) {
+    return { available: false, reason: "诊断没有候选侧，无法判断门禁上限" };
+  }
+
+  let runs = 0;
+  let passRuns = 0;
+  let failRuns = 0;
+  let passCompositeSum = 0;
+  let failCompositeSum = 0;
+  for (const row of report.candidate.rows) {
+    for (const run of row.runs || []) {
+      const composite = Number(run.composite || 0);
+      runs += 1;
+      if (run.gate_pass) {
+        passRuns += 1;
+        passCompositeSum += composite;
+      } else {
+        failRuns += 1;
+        failCompositeSum += composite;
+      }
+    }
+  }
+
+  const passAvg = passRuns ? passCompositeSum / passRuns : 0;
+  const failAvg = failRuns ? failCompositeSum / failRuns : 0;
+  const maxTotal = candTotal + (passAvg * failRuns - failCompositeSum) / repeats;
+  const requiredGate = Math.min(1, baseGate + 0.1);
+  const requiredTotal = baseTotal * 1.1;
+  const maxDeltaPct = baseTotal ? maxTotal / baseTotal - 1 : 0;
+  const shortfall = requiredTotal - maxTotal;
+  const requiredFixedAvg = failRuns
+    ? failAvg + ((requiredTotal - candTotal) * repeats) / failRuns
+    : null;
+  const requiredPassAvg = runs ? (requiredTotal * repeats) / runs : null;
+
+  let verdict = "reachable_if_all_failures_fixed";
+  if (candGate >= requiredGate && candTotal >= requiredTotal) {
+    verdict = "already_passed";
+  } else if (!failRuns) {
+    verdict = "no_failed_runs_but_total_short";
+  } else if (maxTotal < requiredTotal - 1e-9) {
+    verdict = "unreachable_total_with_current_passing_runs";
+  } else if (requiredFixedAvg !== null && requiredFixedAvg > passAvg) {
+    verdict = "reachable_only_if_fixed_runs_beat_passing_average";
+  }
+
+  return {
+    available: true,
+    repeats,
+    runs,
+    pass_runs: passRuns,
+    fail_runs: failRuns,
+    current: {
+      gate_pass_rate: candGate,
+      total_score: Number(candTotal.toFixed(2)),
+      pass_composite_avg: Number(passAvg.toFixed(2)),
+      fail_composite_avg: Number(failAvg.toFixed(2)),
+    },
+    required: {
+      gate_pass_rate: Number(requiredGate.toFixed(4)),
+      total_score: Number(requiredTotal.toFixed(2)),
+    },
+    ceiling_if_all_failures_reach_pass_avg: {
+      gate_pass_rate: runs ? Number(((passRuns + failRuns) / runs).toFixed(4)) : null,
+      total_score: Number(maxTotal.toFixed(2)),
+      delta_pct: Number((maxDeltaPct * 100).toFixed(2)),
+    },
+    shortfall_total: Number(shortfall.toFixed(2)),
+    required_fixed_run_avg: requiredFixedAvg === null ? null : Number(requiredFixedAvg.toFixed(2)),
+    required_pass_run_avg: requiredPassAvg === null ? null : Number(requiredPassAvg.toFixed(2)),
+    verdict,
+    note:
+      verdict === "unreachable_total_with_current_passing_runs"
+        ? "即使剩余失败 run 全部修到当前通过 run 均分，总分上限仍低于 +10%；单点修失败 run 不可能过门。"
+        : verdict === "already_passed"
+          ? "候选已经同时满足门禁和总分要求。"
+          : "先看上限；不要只看候选门禁涨了多少。",
+  };
+}
+
 function diagnose(report, source = "") {
   if (!report || !report.baseline || !Array.isArray(report.baseline.rows)) {
     throw new Error("评测快照缺少 baseline.rows");
@@ -251,6 +342,7 @@ function diagnose(report, source = "") {
     briefs,
     drops,
     gains,
+    gate_feasibility: gateFeasibility(report),
     recommendations: recommendationsFor(candidateFailureCounts),
   };
 }
@@ -278,6 +370,29 @@ function markdown(d) {
   } else {
     lines.push(`- 基线：门禁 ${pct(d.baseline.gate_pass_rate)}，总分 ${d.baseline.total_score}`);
     lines.push("- 候选：未跑");
+  }
+  lines.push("");
+  lines.push("## 门禁可达性");
+  lines.push("");
+  const gate = d.gate_feasibility;
+  if (!gate || !gate.available) {
+    lines.push(gate && gate.reason ? gate.reason : "诊断没有候选侧，无法判断门禁上限。");
+  } else {
+    lines.push(`- 当前候选：门禁 ${pct(gate.current.gate_pass_rate)}，总分 ${gate.current.total_score}；通过 run 均分 ${gate.current.pass_composite_avg}，失败 run 均分 ${gate.current.fail_composite_avg}。`);
+    lines.push(`- 要求：门禁 ≥${pct(gate.required.gate_pass_rate)}，总分 ≥${gate.required.total_score}。`);
+    if (gate.fail_runs > 0) {
+      lines.push(`- 上限：剩余 ${gate.fail_runs} 个失败 run 全部修到通过 run 均分 ${gate.current.pass_composite_avg} 时，总分上限 ${gate.ceiling_if_all_failures_reach_pass_avg.total_score}（${gate.ceiling_if_all_failures_reach_pass_avg.delta_pct > 0 ? "+" : ""}${gate.ceiling_if_all_failures_reach_pass_avg.delta_pct}%）。`);
+    } else {
+      lines.push(`- 上限：当前没有失败 run，总分上限就是 ${gate.ceiling_if_all_failures_reach_pass_avg.total_score}（${gate.ceiling_if_all_failures_reach_pass_avg.delta_pct > 0 ? "+" : ""}${gate.ceiling_if_all_failures_reach_pass_avg.delta_pct}%）。`);
+    }
+    if (gate.shortfall_total > 0 && gate.fail_runs > 0) {
+      lines.push(`- 差距：上限仍差 ${gate.shortfall_total} 分；要让剩余失败 run 平均达到 ${gate.required_fixed_run_avg} 才够总分门。`);
+    } else if (gate.shortfall_total > 0) {
+      lines.push(`- 差距：仍差 ${gate.shortfall_total} 分；要让所有 run 的平均分从 ${gate.current.pass_composite_avg} 提到 ${gate.required_pass_run_avg} 才够总分门。`);
+    } else {
+      lines.push("- 差距：上限已覆盖总分门，但仍需失败 run 真的达到该分数。");
+    }
+    lines.push(`- 判定：\`${gate.verdict}\`。${gate.note}`);
   }
   lines.push("");
   lines.push("## 候选失败簇");
@@ -345,7 +460,7 @@ function markdown(d) {
 }
 
 function parseArgs(argv) {
-  const opts = { run: DEFAULT_RUN, write: false, json: false, help: false };
+  const opts = { run: DEFAULT_RUN, out: null, write: false, json: false, help: false };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === "--help" || arg === "-h") {
@@ -354,6 +469,10 @@ function parseArgs(argv) {
       const value = argv[++i];
       if (!value || value.startsWith("--")) throw new Error("--run 缺少文件路径");
       opts.run = path.resolve(value);
+    } else if (arg === "--out") {
+      const value = argv[++i];
+      if (!value || value.startsWith("--")) throw new Error("--out 缺少报告基名");
+      opts.out = path.resolve(value);
     } else if (arg === "--write") {
       opts.write = true;
     } else if (arg === "--json") {
@@ -382,8 +501,8 @@ function main() {
   else console.log(text);
   if (opts.write) {
     const date = localDate();
-    const base = path.join(REPORT_DIR, `${date}-h3.3-diagnostics`);
-    fs.mkdirSync(REPORT_DIR, { recursive: true });
+    const base = opts.out || path.join(REPORT_DIR, `${date}-h3.3-diagnostics`);
+    fs.mkdirSync(path.dirname(base), { recursive: true });
     fs.writeFileSync(`${base}.md`, `${text}\n`, "utf8");
     fs.writeFileSync(`${base}.json`, `${JSON.stringify(diagnosis, null, 2)}\n`, "utf8");
     console.log(`\n报告：${path.relative(ROOT, `${base}.md`)}`);
@@ -406,6 +525,7 @@ module.exports = {
   summarizeRun,
   summarizeRow,
   summarizeSide,
+  gateFeasibility,
   diagnose,
   markdown,
   parseArgs,

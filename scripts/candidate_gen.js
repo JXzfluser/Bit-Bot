@@ -2,12 +2,15 @@
 "use strict";
 
 /**
- * H3.3 候选生成器 v0：把一次评测诊断里的失败簇，翻译成可复跑的 Skill 候选。
+ * H3.3 候选生成器 v2：把一次评测诊断里的失败簇，翻译成可复跑的 Skill 候选。
  *
  * 只做三件事：
  *   1. 读诊断 JSON 和当前 SKILL.md；
  *   2. 按失败簇套用已评审的规则，生成「只改一个点」和「合并」两类候选；
  *   3. 写候选文件与计划到 harness/，不评估、不写正式 Skill、不碰真实 data。
+ *
+ * v2 证据合并：候选侧失败原文优先，再用基线侧原文补齐；只追加正向替换，
+ * 不把失败原句塞回 Skill。证据最多 5 条改写，避免候选过载。
  *
  * 边界：
  *   - 不调模型；候选是否真的更好，必须再跑 eval_generate。
@@ -127,6 +130,7 @@ const EVIDENCE_GUIDANCE = [
   { match: /对照|比较|变量/, step: "写对照时，用“这次只改一处，前后才能对照”。" },
   { match: /结论|判断|指标/, step: "写结论时，用“这个样本里，单个指标只能说明一部分”。" },
   { match: /入口|来源|通道/, step: "写入口或来源时，用“目前只有这一条入口”或“当前由运行时提供”。" },
+  { match: /唯一/, step: "写数量或范围时，用“这次只跑出一个回合”或“目前只有这一条入口”，不写“唯一”。" },
   { match: /100%|百分之百/, step: "写比例时，只写 facts 里的计数，不写 100%。" },
   { match: /最便宜|最好用|第一名/, step: "写产品对比时，只写“这次测的这款”和具体差异。" },
   { match: /万能|永久免费|包治/, step: "写适用范围时，用“这次只覆盖这一种”，不写包打天下。" },
@@ -146,9 +150,42 @@ function guidanceForEvidence(evidence) {
     if (seen.has(step)) continue;
     seen.add(step);
     out.push(step);
-    if (out.length >= 4) break;
+    if (out.length >= 5) break;
   }
   return out;
+}
+
+/**
+ * v2 证据合并：候选侧证据优先，再用基线侧证据补齐。
+ * 基线证据只用来补候选没覆盖到的写法，不把基线失败当成候选失败。
+ */
+function evidenceForDiagnosis(diagnosis) {
+  const candidate = Array.isArray(diagnosis && diagnosis.candidate && diagnosis.candidate.failure_evidence)
+    ? diagnosis.candidate.failure_evidence
+    : [];
+  const baseline = Array.isArray(diagnosis && diagnosis.baseline && diagnosis.baseline.failure_evidence)
+    ? diagnosis.baseline.failure_evidence
+    : [];
+  const items = [];
+  const seen = new Set();
+  for (const [source, list] of [
+    ["candidate", candidate],
+    ["baseline", baseline],
+  ]) {
+    for (const item of list) {
+      if (!item || item.code !== "absolute_claim") continue;
+      const key = `${item.token || ""}|${item.snippet || ""}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      items.push({ ...item, source });
+    }
+  }
+  return {
+    items: items.slice(0, 12),
+    candidate_count: candidate.filter((item) => item && item.code === "absolute_claim").length,
+    baseline_count: baseline.filter((item) => item && item.code === "absolute_claim").length,
+    total_count: items.length,
+  };
 }
 
 function withEvidenceGuidance(mapped, evidence) {
@@ -289,9 +326,8 @@ function generate(diagnosis, baseSkill, options = {}) {
   if (!clusters.length) throw new Error("诊断里没有候选失败簇，不需要生成补丁");
   const { mapped, unmapped } = rulesForClusters(clusters);
   if (!mapped.length) throw new Error("诊断里的失败簇都没有已评审的生成规则");
-  const evidence = Array.isArray(diagnosis.candidate.failure_evidence)
-    ? diagnosis.candidate.failure_evidence
-    : [];
+  const evidenceInfo = evidenceForDiagnosis(diagnosis);
+  const evidence = evidenceInfo.items;
   const guidance = guidanceForEvidence(evidence);
   const enriched = withEvidenceGuidance(mapped, evidence);
 
@@ -312,7 +348,7 @@ function generate(diagnosis, baseSkill, options = {}) {
   });
 
   const plan = {
-    schema: "h3.3-candidate-plan/v2",
+    schema: "h3.3-candidate-plan/v3",
     generated_at: new Date().toISOString(),
     report_date: date,
     diagnosis: {
@@ -330,10 +366,13 @@ function generate(diagnosis, baseSkill, options = {}) {
     },
     evidence: {
       count: evidence.length,
+      candidate_count: evidenceInfo.candidate_count,
+      baseline_count: evidenceInfo.baseline_count,
       items: evidence.slice(0, 8).map((item) => ({
         code: item.code,
         token: item.token || "",
         snippet: item.snippet || "",
+        source: item.source || "",
       })),
       guidance,
     },
@@ -385,11 +424,15 @@ function markdown(plan) {
   if (plan.evidence && plan.evidence.count) {
     lines.push("## 原文证据");
     lines.push("");
-    lines.push("| 失败码 | 命中词 | 原文片段 |");
-    lines.push("| --- | --- | --- |");
+    lines.push(
+      `候选侧 ${plan.evidence.candidate_count} 条 + 基线侧 ${plan.evidence.baseline_count} 条，去重后 ${plan.evidence.count} 条；候选侧优先。`,
+    );
+    lines.push("");
+    lines.push("| 来源 | 失败码 | 命中词 | 原文片段 |");
+    lines.push("| --- | --- | --- | --- |");
     for (const item of plan.evidence.items) {
       const snippet = String(item.snippet || "").replace(/\|/g, "\\|").replace(/\n/g, " ");
-      lines.push(`| ${item.code} | ${item.token || "—"} | ${snippet} |`);
+      lines.push(`| ${item.source || "—"} | ${item.code} | ${item.token || "—"} | ${snippet} |`);
     }
     lines.push("");
     lines.push("候选文件只写正向替换，不把上面的原句塞进 Skill，避免模型照抄。");
@@ -532,6 +575,7 @@ module.exports = {
   RULES,
   EVIDENCE_GUIDANCE,
   guidanceForEvidence,
+  evidenceForDiagnosis,
   withEvidenceGuidance,
   sortedClusters,
   rulesForClusters,

@@ -152,8 +152,14 @@
   `absolute_claim` 5 次。v1 把诊断升级为 v2，从失败 run 摘原文证据，按上下文
   生成正向替换；`focus-absolute-claim` 20×3 基线 0.85 / 3381.34、候选
   0.9333 / 3537.98，`keep=false`（门禁 +8.33 个百分点，未到 +10），绝对化
-  从 5 次降到 3 次；g05 的“最便宜”和 g13 标题超长不在本候选规则内。正式
-  Skill 未改，下一步 v2 合并 baseline + candidate 证据。
+  从 5 次降到 3 次；g05 的“最便宜”和 g13 标题超长不在本候选规则内。
+  v2 新增 `gate_feasibility`：先算「剩余失败 run 全修到通过均分」的总分上限；
+  v1 上限只有 +9.16%，证明单点修失败 run 不可能过 +10%。v2 合并候选/基线
+  10 条证据成 5 条正向替换，20×3 基线 0.8833 / 3422.35、候选 1.0 / 3727.68，
+  候选 60/60 门禁、0 解析失败、0 漂移、0 A/B 误拦、0 brief 下降，但总分
+  +8.92%，仍差 36.91 分，`keep=false`。问题已从「内容不够」变成「robust
+  总分门是否该改」，等用户拍板；正式 Skill 未写回。见
+  `harness/reports/2026-12-11-h3.3-v2-result.md`。
 - [ ] **I5 前置：A/B 误判**——`scripts/wechat_sandbox.js` 已覆盖 3 条选题各 3 次：
   规范选题 brief 的 facts/avoid 后 harness `9/9`，产品审稿 `0/9`，每次只差
   `no_ab_cta`；原始 brief 下还有 3 次「唯一」`absolute_claim`。

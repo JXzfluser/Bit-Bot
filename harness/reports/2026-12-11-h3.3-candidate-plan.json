@@ -1,17 +1,17 @@
 {
-  "schema": "h3.3-candidate-plan/v2",
-  "generated_at": "2026-12-10T19:17:14.832Z",
+  "schema": "h3.3-candidate-plan/v3",
+  "generated_at": "2026-12-10T20:07:06.522Z",
   "report_date": "2026-12-11",
   "diagnosis": {
-    "source": "harness/reports/2026-12-11-h3.3-combined-diagnostics.json",
+    "source": "harness/reports/2026-12-11-h3.3-v2-diagnostics.json",
     "date": "2026-12-11",
     "tolerance": "robust",
-    "baseline_gate": 0.8667,
-    "candidate_gate": 0.9167,
+    "baseline_gate": 0.85,
+    "candidate_gate": 0.9333,
     "decision": {
       "keep": false,
       "tolerance": "robust",
-      "reason": "整体门禁未达 +10 个百分点（0.8667 → 0.9167，需 ≥ 0.9667）"
+      "reason": "整体门禁未达 +10 个百分点（0.85 → 0.9333，需 ≥ 0.9500）"
     }
   },
   "skill": {
@@ -20,52 +20,89 @@
     "base_without_auto_block_sha1": "83095d5cc1910dcdb4bb12dfcfe45cd1ac230c42"
   },
   "evidence": {
-    "count": 5,
+    "count": 10,
+    "candidate_count": 3,
+    "baseline_count": 7,
     "items": [
       {
         "code": "absolute_claim",
         "token": "唯一",
-        "snippet": "因为一旦同一轮里两边都改，我就失去了唯一的对照。"
+        "snippet": "turns_used 从零到一，这是这次唯一跑出来的回合。",
+        "source": "candidate"
+      },
+      {
+        "code": "absolute_claim",
+        "token": "最便宜",
+        "snippet": "这一步最便宜，也最容易看出问题。",
+        "source": "candidate"
       },
       {
         "code": "absolute_claim",
         "token": "唯一",
-        "snippet": "| 业务状态 | 不持有 | 唯一持有方 |"
+        "snippet": "第三，我不再拿阅读量当唯一结论。",
+        "source": "candidate"
       },
       {
         "code": "absolute_claim",
         "token": "唯一",
-        "snippet": "| 业务状态 | 不持有 | 唯一持有方 |"
+        "snippet": "turns_used 从 0 变成 1，这是这次唯一动起来的数字。",
+        "source": "baseline"
       },
       {
         "code": "absolute_claim",
         "token": "唯一",
-        "snippet": "| 业务状态 | 不持有 | 唯一持有方 |"
+        "snippet": "我把 evidence 当成唯一入口后，“已完成”这三个字就没法单独成立了。",
+        "source": "baseline"
+      },
+      {
+        "code": "absolute_claim",
+        "token": "绝对",
+        "snippet": "这套流程不承诺绝对公平，它只是把“调”和“判”分开。",
+        "source": "baseline"
+      },
+      {
+        "code": "absolute_claim",
+        "token": "绝对",
+        "snippet": "还有一点：我不能承诺绝对公平。",
+        "source": "baseline"
       },
       {
         "code": "absolute_claim",
         "token": "唯一",
-        "snippet": "我也不把阅读当唯一结论。"
+        "snippet": "## 为什么我不拿阅读量做唯一结论",
+        "source": "baseline"
       }
     ],
     "guidance": [
-      "写对照时，用“这次只改一处，前后才能对照”。",
-      "表格里直接写“业务状态由运行时持有”，不给“持有”加排他修饰。",
-      "写结论时，用“这个样本里，单个指标只能说明一部分”。"
+      "写数量或范围时，用“这次只跑出一个回合”或“目前只有这一条入口”，不写“唯一”。",
+      "写产品对比时，只写“这次测的这款”和具体差异。",
+      "写结论时，用“这个样本里，单个指标只能说明一部分”。",
+      "写入口或来源时，用“目前只有这一条入口”或“当前由运行时提供”。",
+      "写确定性时，用“在这次的样本里”。"
     ]
   },
   "clusters": [
     {
       "code": "absolute_claim",
-      "count": 5
+      "count": 3
+    },
+    {
+      "code": "title_too_long",
+      "count": 1
     }
   ],
   "mapped": [
     {
       "failure": "absolute_claim",
-      "count": 5,
+      "count": 3,
       "rule_id": "claim-rewrite",
       "title": "绝对化整句重写"
+    },
+    {
+      "failure": "title_too_long",
+      "count": 1,
+      "rule_id": "title-buffer",
+      "title": "标题先按 20 字收口"
     }
   ],
   "unmapped": [],
@@ -82,9 +119,44 @@
       "risks": [
         "语气会变弱；但比被 blocker 拦下好。"
       ],
-      "sha1": "592d3024939ff7bea149640834e72e590e6e01b1",
+      "sha1": "6d25dc782581c3aca8301e2ae3be6cd8f50dc4d6",
       "path": "harness/candidates/2026-12-11-h3.3-focus-absolute-claim.md",
       "command": "node scripts/eval_generate.js --repeats 3 --concurrency 4 --tolerance robust --candidate harness/candidates/2026-12-11-h3.3-focus-absolute-claim.md"
+    },
+    {
+      "name": "focus-title-too-long",
+      "kind": "focus",
+      "clusters": [
+        "title_too_long"
+      ],
+      "rule_ids": [
+        "title-buffer"
+      ],
+      "risks": [
+        "标题可能更短；需要确认没有丢掉结果词。"
+      ],
+      "sha1": "610292da9038cdfb33f6015f93a4bdb0b6791f7f",
+      "path": "harness/candidates/2026-12-11-h3.3-focus-title-too-long.md",
+      "command": "node scripts/eval_generate.js --repeats 3 --concurrency 4 --tolerance robust --candidate harness/candidates/2026-12-11-h3.3-focus-title-too-long.md"
+    },
+    {
+      "name": "combined",
+      "kind": "combined",
+      "clusters": [
+        "absolute_claim",
+        "title_too_long"
+      ],
+      "rule_ids": [
+        "claim-rewrite",
+        "title-buffer"
+      ],
+      "risks": [
+        "语气会变弱；但比被 blocker 拦下好。",
+        "标题可能更短；需要确认没有丢掉结果词。"
+      ],
+      "sha1": "5d2ada7f07eb1d88a9079317bd5c7c72e8bb4105",
+      "path": "harness/candidates/2026-12-11-h3.3-combined.md",
+      "command": "node scripts/eval_generate.js --repeats 3 --concurrency 4 --tolerance robust --candidate harness/candidates/2026-12-11-h3.3-combined.md"
     }
   ],
   "boundary": {

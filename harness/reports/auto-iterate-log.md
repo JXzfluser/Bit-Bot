@@ -1096,3 +1096,93 @@ H3.2：从当前正式 Skill 出发，只加“否定句里的黑名单词也拦
 - 若用户批准 CTA：只改 `CTA_PATTERNS` 一处，跑探针、eval、check、gate；不顺手修「没选 B」。
 - 若用户批准选题：先只入池，不自动立稿；入池后再决定候选 1 是否立稿。
 - 若仍未拍板：做 H3.3 v2，先只扩展证据来源到 baseline + candidate，再用同一 `focus-absolute-claim` 评估；title buffer 单独做候选，不混入。
+
+## 第 15 轮：H3.3 门禁可达性与 v2 证据合并（2026-12-11）
+
+### 盘点
+
+- 上一轮目标已完成并提交 `a8a7e252`：H3.3 v1 诊断 v2、证据驱动候选、`focus-absolute-claim` 20×3 评估。
+- 当前最大阻塞没变：真实稿 `review + design`、产品 A/B 补丁、3 条选题入池都等用户拍板；公众号仍 `dry_run=true`。
+- 北极星真实值未变：`ready_now 0`、本周待发 0、已发 0、新建 0、选题池 0；唯一 `design` 稿仍 `review_missing`。
+- 这轮最接近北极星的不再是「再补一条规则」，而是先回答「robust 还值不值得继续跑」。v1 已经门禁 0.9333，但被 +10% 总分门拒绝；如果上限本身不可达，继续跑 20×3 只是浪费。
+
+### 产品评审
+
+本机仍未安装 `cc-thinking-skills`，继续按用户价值、证据强度、成本、风险、可验证性五维评审并记录，没有伪造流程。
+
+候选需求：
+
+- **A 真实稿 `review + design`**：用户价值最高，但写真实 `review.json`、改阶段，需拍板，本轮不做。
+- **B 产品 A/B 补丁**：已有 9/9、8/8 预演，但改产品代码需拍板，本轮不做。
+- **C 门禁可达性分析 + v2 证据合并候选**：用户价值高、证据强、成本中等、风险低、可验证，本轮选 C。
+- **D 继续做 v3 追 1% 总分**：成本是再一次 20×3，且可能打坏已经 60/60 的门禁，后置。
+
+### 架构评审
+
+只改 `scripts/eval_diagnose.js`、`scripts/candidate_gen.js`、`scripts/check_harness.js` 和 `harness/`、`docs/`、`README.mbt.md`：
+
+- `eval_diagnose` 新增 `gate_feasibility`：只读评测快照，算「剩余失败 run 全修到当前通过 run 均分」的总分上限、差距、所需均分；不调模型、不改题库/grader。
+- `eval_diagnose` 新增 `--out`：避免诊断报告覆盖旧日期文件；默认行为不变。
+- `candidate_gen` v2：候选侧证据优先，基线侧证据补齐，去重后最多 5 条正向替换；仍只追加到 `absolute_claim`，不把失败原句塞回候选。
+- 单测从 96 增至 111；不新增第三方依赖，不改产品代码，不写正式 Skill。
+
+### 执行
+
+1. 用 v1 诊断算上限：v1 候选 `0.9333 / 3537.98`，4 个失败 run，通过 run 均分 `184.55`；即使 4 个失败 run 全修到 `184.55`，总分上限 `3691.05`（`+9.16%`），低于 robust 要求的 `3719.47`（`+10%`）。结论：单点修失败 run 不可能过门。
+2. 从 v1 诊断生成 v2 候选：候选侧 3 条 + 基线侧 7 条，去重后 10 条；生成 5 条正向替换：普通「唯一」、成本语境、结论边界、入口/来源、确定性。
+3. 跑 `node scripts/eval_generate.js --repeats 3 --concurrency 4 --tolerance robust --candidate harness/candidates/2026-12-11-h3.3-focus-absolute-claim.md --report harness/reports/2026-12-11-h3.3-v2-focus.md`。
+
+### 结果
+
+- 基线：门禁 `0.8833`、总分 `3422.35`、人味 `87.48`。
+- 候选：门禁 `1.0`、总分 `3727.68`、人味 `89.23`。
+- 候选 60/60 门禁、0 解析失败、0 数字漂移、0 A/B 误拦、0 brief 下降。
+- 6 个 brief 从 33.3%/66.7% 升到 100%；没有 brief 下降。
+- 判定 `keep=false`，唯一原因：总分未达 +10%（`3422.35 → 3727.68`，需 ≥`3764.59`），差 `36.91` 分。
+- 门禁可达性：候选已无失败 run，总分上限就是 `3727.68`；要让所有 run 均分从 `186.38` 提到 `188.23` 才够总分门。
+- `h2-last-run.json` 已更新为 v2 快照；诊断写入 `2026-12-11-h3.3-v2-focus-diagnostics.md/.json`。
+
+### 验证
+
+- `eval_wechat --all`：公开 `20/20`、封存 `5/5`，`EVAL PASS`
+- `harness_audit`：`47/0`
+- `check_harness`：`111/0`
+- `moon test`：`460/460`
+- `gate --all`：`33/33`
+- 正式 Skill sha1 仍 `83095d5cc1910dcdb4bb12dfcfe45cd1ac230c42`；产品代码无 diff；真实 `data/` 未写
+
+### 关键判断
+
+- 这不是「候选内容不行」：门禁 60/60、0 下降、0 漂移，内容侧已经没有失败 run。
+- 这是「总分门与门禁门不同步」：候选已经全过门禁，+10% 总分要求变成唯一阻塞；继续追 1% 总分，收益不确定，且可能把已全过的门禁重新打坏。
+- 没有擅自改 D-010。`2026-12-11-h3.3-v2-result.md` 给出 A/B/C/D 四个选项，建议 B（保留 +10%，增加门禁等效通道），但等用户拍板。
+- 正式 Skill 未写回；真实北极星仍是 0，不把「门禁 60/60」当成内容闭环进展。
+
+### 产物
+
+- `scripts/eval_diagnose.js`：新增 `gate_feasibility`、`--out`、诊断 markdown 可达性段
+- `scripts/candidate_gen.js`：v2 证据合并、普通「唯一」/成本/结论上下文、计划 schema `h3.3-candidate-plan/v3`
+- `scripts/check_harness.js`：新增门禁可达性、证据合并、`--out` 单测，`111/0`
+- `harness/candidates/2026-12-11-h3.3-focus-absolute-claim.md`：v2 合并证据候选
+- `harness/reports/2026-12-11-h3.3-v2-diagnostics.md/.json`：v1 快照的 v2 诊断
+- `harness/reports/2026-12-11-h3.3-v2-focus.md`：v2 20×3 原始报告
+- `harness/reports/2026-12-11-h3.3-v2-focus-diagnostics.md/.json`：v2 结果诊断与门禁可达性
+- `harness/reports/2026-12-11-h3.3-v2-result.md`：本轮总结与 A/B/C/D 决策选项
+- `harness/reports/auto-iterate-backlog.md`、`harness/facts.md`、`harness/inbox.md`、`harness/README.md`
+- `docs/harness.md`、`docs/ROADMAP.md`、`README.mbt.md`
+
+### 未完成 / 需要拍板
+
+- **H3 robust 总分门槛**：A 降到 +5%；B 保留 +10% 但增加门禁等效通道；C 人工 override；D 继续做 v3 追 1% 总分。建议 B，未改 D-010。
+- **真实稿 review + design**：A 批准执行；B 暂不动；C 回退阶段。
+- **产品 A/B 误判**：A 按预演补丁改 `CTA_PATTERNS`；B 保持产品代码不动；C 每次人工 `overrideReview`。
+- **选题入池**：A 3 条都入池；B 只入候选 1；C 用户自己给题/证据。
+- **公众号凭证**：`dry_run=true` 仍未关闭。
+- **H3.3 v2 写回**：只有用户选 A/B/C 后才讨论；本轮不写正式 Skill。
+
+### 下一轮最优先
+
+- 若用户选 H3 门槛 A/B：按新规则复验 v2，跑 `eval_wechat --heldback`，再决定写回正式 Skill。
+- 若用户选 C：生成一页 override 审批包，记录 `by / reason / draft_sha1`。
+- 若用户选 D：做 `human-detail` 候选，目标把通过 run 均分从 `186.38` 提到 `188.23`，并接受可能重新引入门禁失败。
+- 若仍未拍板：不再重复跑同一版候选；优先做真实稿/CTA/选题审批包的可执行化，或把门禁可达性接入 `eval_generate` 的候选前检查。

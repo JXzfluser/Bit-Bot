@@ -13,7 +13,7 @@ const { grade } = require("../harness/evals/wechat/grader");
 const { decide, reportPathFor } = require("../scripts/eval_generate");
 const { isReadyRecord, readinessIssue, sha1Text } = require("../scripts/north_star");
 const { judgeCurrentReview, nextAction } = require("../scripts/review_preview");
-const { classifyFailure, evidenceForRun, summarizeRun, diagnose } = require("../scripts/eval_diagnose");
+const { classifyFailure, evidenceForRun, summarizeRun, gateFeasibility, diagnose } = require("../scripts/eval_diagnose");
 const {
   articleDecision,
   ctaDecision,
@@ -24,6 +24,7 @@ const {
 const {
   RULES,
   guidanceForEvidence,
+  evidenceForDiagnosis,
   withEvidenceGuidance,
   sortedClusters,
   rulesForClusters,
@@ -298,6 +299,39 @@ ok(
   diag.recommendations.some((r) => r.code === "body_too_short" && /600 字/.test(r.action)),
   "诊断给出字数修复动作",
 );
+const gateReport = {
+  date: "2026-12-11",
+  repeats: 1,
+  baseline: { gate_pass_rate: 0.5, total_score: 100 },
+  candidate: {
+    gate_pass_rate: 0.75,
+    total_score: 78,
+    rows: [
+      diagRow("g01", 1, [
+        { ...diagPass(), composite: 26 },
+        { ...diagPass(), composite: 26 },
+        { ...diagPass(), composite: 26 },
+      ]),
+      diagRow("g02", 0, [{ ...diagPass(), gate_pass: false, composite: 0 }]),
+    ],
+  },
+};
+const gate = gateFeasibility(gateReport);
+ok(gate.available && gate.runs === 4 && gate.fail_runs === 1, "门禁可达性统计 run 与失败数");
+ok(gate.ceiling_if_all_failures_reach_pass_avg.total_score === 104, "门禁可达性算出门禁上限分");
+ok(gate.verdict === "unreachable_total_with_current_passing_runs", "门禁可达性识别总分门不可达");
+ok(gate.shortfall_total === 6 && gate.required_fixed_run_avg === 32, "门禁可达性算清差距与所需均分");
+const perfectGate = gateFeasibility({
+  repeats: 1,
+  baseline: { gate_pass_rate: 0.8, total_score: 100 },
+  candidate: {
+    gate_pass_rate: 1,
+    total_score: 108,
+    rows: [diagRow("g01", 1, [{ ...diagPass(), composite: 108 }])],
+  },
+});
+ok(perfectGate.verdict === "no_failed_runs_but_total_short", "门禁可达性识别无失败 run 但总分不足");
+ok(perfectGate.required_pass_run_avg === 110, "门禁可达性算出无失败 run 时所需均分");
 const evidenceRun = summarizeRun(
   {
     ok: true,
@@ -329,6 +363,8 @@ const badFlag = run(["scripts/eval_generate.js", "--not-a-real-flag"]);
 ok(badFlag.code === 2 && /未知参数/.test(badFlag.out), "eval_generate 拒绝未知参数");
 const diagHelp = run(["scripts/eval_diagnose.js", "--help"]);
 ok(diagHelp.code === 0 && /eval_diagnose/.test(diagHelp.out), "eval_diagnose --help 可读");
+const diagOutMissing = run(["scripts/eval_diagnose.js", "--out"]);
+ok(diagOutMissing.code === 2 && /--out/.test(diagOutMissing.out), "eval_diagnose 拒绝空的 --out");
 ok(
   reportPathFor({ date: "2026-12-11", candidateSkill: "候选内容" }).includes("-h3-"),
   "候选报告默认写 h3-<sha8>",
@@ -448,6 +484,32 @@ const compareGuidance = guidanceForEvidence([
   { code: "absolute_claim", token: "唯一", snippet: "我失去了唯一的对照。" },
 ]);
 ok(compareGuidance.some((step) => /这次只改一处/.test(step)), "证据命中“对照”时给正向对照写法");
+const genericUniqueGuidance = guidanceForEvidence([
+  { code: "absolute_claim", token: "唯一", snippet: "这是这次唯一跑出来的回合。" },
+]);
+ok(/只跑出一个回合/.test(genericUniqueGuidance.join("")), "证据命中普通“唯一”时给正向数量写法");
+const costGuidance = guidanceForEvidence([
+  { code: "absolute_claim", token: "最便宜", snippet: "这一步最便宜，也最容易看出问题。" },
+]);
+ok(/这次测的这款/.test(costGuidance.join("")), "证据命中“最便宜”时给成本语境写法");
+const conclusionGuidance = guidanceForEvidence([
+  { code: "absolute_claim", token: "唯一", snippet: "我不再拿阅读量当唯一结论。" },
+]);
+ok(/单个指标只能说明一部分/.test(conclusionGuidance.join("")), "证据命中“唯一结论”时给结论边界写法");
+const mergedEvidence = evidenceForDiagnosis({
+  candidate: {
+    failure_evidence: [{ code: "absolute_claim", token: "唯一", snippet: "这是这次唯一跑出来的回合。" }],
+  },
+  baseline: {
+    failure_evidence: [
+      { code: "absolute_claim", token: "绝对", snippet: "我不能承诺绝对公平。" },
+      { code: "absolute_claim", token: "唯一", snippet: "这是这次唯一跑出来的回合。" },
+    ],
+  },
+});
+ok(mergedEvidence.items.length === 2, "v2 证据合并去重候选与基线原文");
+ok(mergedEvidence.items[0].source === "candidate" && mergedEvidence.items[1].source === "baseline", "v2 证据合并候选侧优先");
+ok(mergedEvidence.candidate_count === 1 && mergedEvidence.baseline_count === 2, "v2 证据合并保留两侧原始条数");
 ok(guidanceForEvidence([{ code: "body_too_short", count: 1 }]).length === 0, "非绝对化证据不生成改写建议");
 const enriched = withEvidenceGuidance(
   [{ cluster: "absolute_claim", rule: RULES.absolute_claim }],
@@ -456,6 +518,10 @@ const enriched = withEvidenceGuidance(
 ok(enriched[0].rule.steps.some((step) => /单个指标/.test(step)), "证据改写只追加到绝对化规则");
 const evidenceDiag = {
   ...multiDiag,
+  baseline: {
+    ...multiDiag.baseline,
+    failure_evidence: [{ code: "absolute_claim", token: "绝对", snippet: "我不能承诺绝对公平。" }],
+  },
   candidate: {
     ...multiDiag.candidate,
     failure_evidence: [
@@ -465,8 +531,13 @@ const evidenceDiag = {
 };
 const evidenceGenerated = generate(evidenceDiag, "# base\n", { source: "synthetic.json" });
 const evidenceFocus = evidenceGenerated.candidates.find((c) => c.name === "focus-absolute-claim");
-ok(evidenceGenerated.plan.evidence.count === 1, "候选计划记录原文证据条数");
+ok(evidenceGenerated.plan.evidence.count === 2, "候选计划记录合并后的原文证据条数");
+ok(
+  evidenceGenerated.plan.evidence.candidate_count === 1 && evidenceGenerated.plan.evidence.baseline_count === 1,
+  "候选计划区分候选与基线证据来源",
+);
 ok(evidenceFocus && /业务状态由运行时持有/.test(evidenceFocus.text), "候选文件写入正向替换");
+ok(evidenceFocus && /在这次的样本里/.test(evidenceFocus.text), "候选文件合并基线证据的正向替换");
 ok(evidenceFocus && !/唯一持有方/.test(evidenceFocus.text), "候选文件不把失败原句塞进 Skill");
 let noCandidateThrew = false;
 try {

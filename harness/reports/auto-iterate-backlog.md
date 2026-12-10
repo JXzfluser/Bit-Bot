@@ -1,6 +1,6 @@
 # BitBot 自主迭代 Backlog
 
-更新：2026-12-11（第 14 轮：H3.3 v1 证据驱动候选；诊断 v2 带原文证据，`focus-absolute-claim` 20×3 候选 0.9333，仍被 robust 拒绝；真实稿/CTA/选题仍等拍板）
+更新：2026-12-11（第 15 轮：门禁可达性 + v2 证据合并；v2 门禁 60/60、0 下降、0 漂移，总分 +8.92% 仍差 36.91 分，robust 总分门待拍板；真实稿/CTA/选题仍等拍板）
 
 北极星：Bot 驱动的一个人的内容团队 OS，每周由 Bot 自主推进到「待发、人只审批」的闭环篇数。
 
@@ -30,7 +30,11 @@
 | P0 | 评估 combined 生成候选 | done | 20×3 + robust；不过门就记录失败簇，不写正式 Skill | `2026-12-11-h3.3-combined-result.md`；基线 0.8667 / 3392.99，候选 0.9167 / 3539.67，`keep=false`；absolute_claim 5 次 | Harness |
 | P0 | H3.3 候选生成器 v1 | done | 从失败 run 抽取具体句子，按上下文生成正向替换；不靠黑名单枚举；仍只写 `harness/candidates/` | `scripts/eval_diagnose.js` v2、`scripts/candidate_gen.js`、`harness/reports/2026-12-11-h3.3-v1-focus-result.md`；`check_harness` 96/0 | Harness |
 | P0 | 评估 v1 focus-absolute-claim | done | 20×3 + robust；不过门就记录失败簇和下降 brief，不写正式 Skill | `2026-12-11-h3-592d3024.md`、`2026-12-11-h3.3-v1-diagnostics.md/.json`；基线 0.85/3381.34，候选 0.9333/3537.98，`keep=false`；绝对化 5→3，g05/g13 下降 | Harness |
-| P0 | H3.3 v2 证据合并 | next | 合并 baseline + candidate 证据；先只扩展证据来源，不混入 title buffer；仍只写候选 | v1 漏掉 baseline 的“唯一入口/绝对公平/唯一接口”；v1 候选 g05“最便宜”、g13 标题超长 | Harness |
+| P0 | 门禁可达性分析 | done | 诊断先算「剩余失败 run 全修到当前通过均分」的总分上限；上限低于 +10% 时直接标不可达，避免盲目再跑 20×3 | `scripts/eval_diagnose.js` 的 `gate_feasibility`；v1 上限 3691.05（+9.16%），低于 3719.47；`check_harness` 111/0 | Harness |
+| P0 | H3.3 v2 证据合并 | done | 候选侧证据优先、基线侧补齐；最多 5 条正向替换；仍只写候选，不写正式 Skill | `scripts/candidate_gen.js` v2、`2026-12-11-h3.3-v2-diagnostics.md/.json`、`2026-12-11-h3.3-candidate-plan.md`；合并 10 条证据 | Harness |
+| P0 | 评估 v2 focus-absolute-claim | done | 20×3 + robust；记录门禁、总分、下降 brief、漂移和 A/B | `2026-12-11-h3.3-v2-focus.md`、`...-v2-focus-diagnostics.md/.json`；基线 0.8833/3422.35，候选 1.0/3727.68，60/60、0 下降、0 漂移，总分 +8.92%，差 36.91，`keep=false` | Harness |
+| P0 | H3 robust 总分门槛复核 | blocked | 用户拍板 A 降到 +5% / B 保留 +10% 但增加门禁等效通道 / C 人工 override / D 继续追 1% 总分 | v2 已经 60/60、0 下降、0 漂移；`2026-12-11-h3.3-v2-result.md` 四个选项与影响 | 用户拍板 |
+| P1 | H3.3 v3 human-detail 候选 | later | 只有选 D 才做；目标把通过 run 均分从 186.38 提到 188.23；需接受可能重新引入门禁失败 | v2 总分差 36.91；`gate_feasibility.required_pass_run_avg` | Harness |
 | P1 | H3.3 成本语境 / 标题候选 | later | 分别评审“最便宜”正向写法与 title buffer，不把两类风险压进一个合并候选 | v1 g05 `最便宜`、g13 `title_too_long` | Harness + 产品 |
 | P1 | 封存题自动过门 | later | 候选胜出后自动跑 heldback；掉分即拒绝写回。当前固定封存题只验审稿器 | 报告字段 + 门禁 | Harness |
 | P1 | 真实发布数据回填 | later | 阅读/涨粉/留言/分享有真实值，能进内容漏斗 | `data/wechat-mp/`、`docs/qa` | 产品 + 人 |
@@ -40,9 +44,9 @@
 
 ## 本轮判断
 
-- 第 14 轮没有继续刷 H3.2 单点候选，也没有新增只读审批工具；按 D-011 的解冻条件，把 H3.3 从“失败码映射”推进到“失败原文证据驱动”。
-- 诊断升级为 `h3.3-diagnostics/v2`，新增 `failure_evidence`：只摘正文里真正命中产品绝对化黑名单的句子，表格行保留整行；不调模型、不改题库/grader。
-- 候选生成器只追加正向替换，不把失败原句塞回 Skill；`focus-absolute-claim` 生成 3 条改写，覆盖“对照 / 持有 / 结论”三个上下文。
-- 20×3 + robust：基线 0.85 / 3381.34，候选 0.9333 / 3537.98，`keep=false`；门禁 +8.33 个百分点、总分 +4.63%，未达 +10；g05/g13 各降 33.3 个百分点。
-- 绝对化从 combined 的 5 次降到 3 次，说明“原文证据 → 正向替换”是有效方向；但 g05“最便宜”、g13 标题超长不在这次规则里，v2 要先合并 baseline + candidate 证据，再单独评审成本语境和 title buffer。
-- 这不是候选胜出，也不是北极星进展；真实内容闭环仍是待发 0、已发 0、新建 0、选题池 0，阻塞仍在用户拍板和 `dry_run`。
+- 第 14 轮已完成；第 15 轮没有直接再刷一个候选，而是先回答「robust 还值不值得跑」。
+- 新增 `gate_feasibility`：先算「剩余失败 run 全修到当前通过 run 均分」的总分上限。v1 的 4 个失败 run 即使全修到 184.55，总分上限也只有 3691.05（+9.16%），低于 3719.47（+10%），说明单点修失败 run 不可能过门。
+- v2 合并候选侧 3 条 + 基线侧 7 条证据，去重后生成 5 条正向替换；20×3 基线 0.8833/3422.35，候选 1.0/3727.68，60/60 门禁、0 下降、0 漂移、0 A/B 误拦，但总分 +8.92%，仍差 36.91 分。
+- 关键判断：这不是「候选内容不行」，而是「总分门与门禁门不同步」。候选已经没有失败 run，总分上限就是当前 3727.68；要过 +10%，需要所有 run 均分从 186.38 提到 188.23。
+- 没有擅自改 D-010。`2026-12-11-h3.3-v2-result.md` 给出 A/B/C/D 四个选项，建议 B（保留 +10%，增加门禁等效通道），但等用户拍板。
+- 正式 Skill 仍是 `83095d5c...`；产品代码、真实 `data/` 未写；真实内容闭环仍是待发 0、已发 0、新建 0、选题池 0，阻塞仍在用户拍板和 `dry_run`。
