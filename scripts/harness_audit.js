@@ -75,6 +75,18 @@ function main() {
   const caseIds = new Set(cases.map((c) => c.id));
   check(held.every((c) => !caseIds.has(c.id)), "封存题不在公开题里");
 
+  const briefsFile = path.join(H, "evals", "wechat", "briefs.jsonl");
+  check(fs.existsSync(briefsFile), "存在 H2 briefs.jsonl");
+  let briefs = [];
+  try {
+    briefs = fs.existsSync(briefsFile) ? jsonl(briefsFile) : [];
+  } catch (err) {
+    fail.push(`briefs.jsonl 解析失败：${err.message}`);
+  }
+  check(briefs.length === 3, `H2 brief 3 条（${briefs.length}）`);
+  check(new Set(briefs.map((b) => b.id)).size === briefs.length, "H2 brief id 不重复");
+  check(briefs.every((b) => b.id && Array.isArray(b.facts) && b.done), "H2 brief 字段完整");
+
   const baseFile = path.join(H, "evals", "wechat", "baseline.json");
   check(fs.existsSync(baseFile), "存在 baseline.json");
   if (fs.existsSync(baseFile)) {
@@ -90,6 +102,7 @@ function main() {
   }
 
   check(fs.existsSync(path.join(H, "proposals")), "存在 proposals/ 目录");
+  check(fs.existsSync(path.join(H, "reports")), "存在 reports/ 目录");
   check(!fs.existsSync(path.join(H, "evals", "wechat", "cases.optimized.jsonl")), "没有偷偷生成第二套公开题");
 
   for (const msg of pass) console.log("  ✓ " + msg);

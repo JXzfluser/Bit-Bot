@@ -141,3 +141,6 @@ deliverable.md
 
 # Harness 的每次运行快照：可重跑，不入库
 /harness/evals/wechat/last-run.json
+
+# H2 每次运行快照：报告入库，JSON 可重跑
+/harness/evals/wechat/h2-last-run.json

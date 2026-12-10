@@ -36,6 +36,20 @@
 3. 没有 `expect.not`
 4. 期望打回时，至少有一个 blocker
 
+## H2 briefs
+
+`briefs.jsonl` 是 3 条生成用 brief：每周周报、证据闸口、评分器。每条含
+`title_hint / audience / goal / facts / avoid / done / source`。
+
+```bash
+node scripts/eval_generate.js --dry-run
+node scripts/eval_generate.js --repeats 1
+```
+
+生成链路是：brief → `harness/skills/wechat-writer/SKILL.md` + 模型 →
+`reviewContent` 评分。候选 Skill 通过 `--candidate` 对比，`--target`
+只做安全回滚演练，不写正式 Skill。
+
 ## 现在评的是什么
 
 v1 评的是**固定稿子过不过生产审稿器**，用于校准评分器与规则，不是评 Skill 的生成能力。

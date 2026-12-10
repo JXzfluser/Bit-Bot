@@ -79,7 +79,19 @@ const src = fs.readFileSync(path.join(ROOT, "scripts/dream_tick.js"), "utf8");
 ok(!/fs\.writeFileSync\((?:path\.join\()?GOALS/.test(src), "dream_tick 不写 goals");
 ok(!/child_process|execSync|spawnSync/.test(src), "dream_tick 不执行外部命令");
 
-console.log("[5] 第一个可变 Skill");
+console.log("[5] H2 brief 小样本");
+const briefs = fs
+  .readFileSync(path.join(ROOT, "harness/evals/wechat/briefs.jsonl"), "utf8")
+  .split("\n")
+  .filter(Boolean)
+  .map((l) => JSON.parse(l));
+ok(briefs.length === 3, "H2 brief 3 条");
+ok(briefs.every((b) => Array.isArray(b.facts) && b.done), "H2 brief 有事实与交付要求");
+const dryGen = run(["scripts/eval_generate.js", "--dry-run"]);
+ok(dryGen.code === 0, "eval_generate --dry-run 通过");
+ok(/将跑 3 条 brief/.test(dryGen.out), "dry-run 识别 3 条 brief");
+
+console.log("[6] 第一个可变 Skill");
 const skill = path.join(ROOT, "harness/skills/wechat-writer/SKILL.md");
 ok(fs.existsSync(skill), "wechat-writer/SKILL.md 存在");
 if (fs.existsSync(skill)) {

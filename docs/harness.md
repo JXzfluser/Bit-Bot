@@ -51,6 +51,8 @@ node scripts/eval_wechat.js --heldback # 封存题
 node scripts/eval_wechat.js --all      # 两套一起
 node scripts/harness_audit.js          # 底座体检
 node scripts/check_harness.js          # 门禁自测
+node scripts/eval_generate.js --dry-run # 看 H2 会跑哪 3 条 brief
+node scripts/eval_generate.js          # 生成→评分（只跑基线，不写 Skill）
 ```
 
 ### 2. 提案式复盘
@@ -70,18 +72,45 @@ node scripts/check_harness.js          # 门禁自测
 `harness/skills/wechat-writer/SKILL.md` 是后续自迭代的唯一入口：
 触发语、有序步骤、交付前自检、带日期的错例、两篇真实范例。
 
+### 4. H2 生成式评测（小样本）
+
+`scripts/eval_generate.js` 把「brief → Skill + 模型 → 生成稿 → reviewContent 评分」
+串起来，并支持候选 Skill 对比与回滚演练：
+
+```bash
+# 只跑基线 3 条，不写正式 Skill
+node scripts/eval_generate.js --repeats 1
+
+# 候选 Skill 对比；--target 是安全演练文件，不是正式 Skill
+node scripts/eval_generate.js \
+  --candidate /tmp/candidate.md --apply --target /tmp/skill-under-test.md
+```
+
+2026-12-10 小样本结果：
+
+- 3 条 brief × 3 次重复：基线 8/9 过审（0.889），总分 503.66，人味均分 84.33。
+  同一基线单次跑时出现过 3/3 和 2/3，说明噪声真实存在，扩题必须带重复。
+- 降级候选 1/6 过审（0.167），总分 99，人味均分 58.33；另有 1 次输出 JSON
+  解析失败，已修解析器。决定回滚。
+- 回滚演练目标文件从基线 sha1 写成候选，再恢复为同一 sha1；
+  正式 `harness/skills/wechat-writer/SKILL.md` 全程未改。
+- 数字漂移仍有：g01 出现 `10/4`、g02 出现 `2/3/4` 等 facts 之外的数字，
+  当前只记录、未作为硬闸门；H3 前要决定是否把漂移升级为 blocker。
+
 ## 现在能证明什么，不能证明什么
 
 **能证明**：
 
 - 评分器本身是稳定的：公开题 20/20、封存题 5/5。
+- 生成链路能跑通：3 条 brief 能生成、能评分、能对比候选、能回滚演练。
 - 题库、baseline、封存题隔离、提案边界都有门禁。
 - `wechat-writer` 具备可迭代的结构，不是一锅粥。
 
 **不能证明**：
 
-- 这些 case 目前评的是**固定稿子**，不是「Skill 生成稿子的能力」。
-  所以现在还不能说「改了 SKILL.md 就涨分」。
+- H2 只跑了 3 条 brief，还没扩到 20 条；基线 3 次重复是 8/9，
+  说明仍有波动。分数已经能区分「好 Skill」和「降级 Skill」，但还不能
+  说某个候选在 20 条题库上稳定涨分。
 - 软质量还没有跨厂商裁判；人味分仍是启发式。
 - 没有自动改 Skill、没有代码 worktree 自迭代。
 
@@ -90,8 +119,8 @@ node scripts/check_harness.js          # 门禁自测
 ## 自迭代阶梯
 
 - **H1 可测量（本次）**：Harness 底座、20+5 题库、确定性评分、提案器。
-- **H2 可生成（下一步）**：每个 case 增加 `brief`，用当前 Skill + 模型生成稿，再跑
-  `reviewContent`；同一 brief 跑 3 次看波动。此时分数才代表 Skill 的能力。
+- **H2 可生成（小样本已通）**：3 条 `brief` 已能生成、评分、对比、回滚；
+  未完成：扩到 20 条、每 brief 跑 3 次压波动、数字漂移是否升为 blocker。
 - **H3 可自改**：锁死题库与评分器，只改一个 `SKILL.md`，涨分保留、未涨回滚，
   最后过封存题；最多 20 轮，95% 停机。
 - **H4 可改代码**：worktree 隔离、diff 白名单、全门禁、唯一合并报告；人合并。
@@ -106,7 +135,7 @@ node scripts/check_harness.js          # 门禁自测
 
 ## 当前结果
 
-- `harness_audit`：39 项通过，0 失败。
-- `check_harness`：18 项通过，0 失败。
+- `harness_audit`：44 项通过，0 失败。
+- `check_harness`：22 项通过，0 失败。
 - 公开题 20/20，封存题 5/5，baseline 已写入。
 - 提案 dry-run 可用，尚未接系统定时。

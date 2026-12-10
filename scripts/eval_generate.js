@@ -1,0 +1,437 @@
+#!/usr/bin/env node
+"use strict";
+
+/**
+ * H2 生成式评测：让分数从「稿子过不过审稿器」变成「Skill 能不能写出过审稿」。
+ *
+ * 流程：
+ *   brief → 当前/候选 SKILL.md + 模型 → 生成稿 → reviewContent 评分
+ *   → 与基线 Skill 对比 → 决定保留或回滚（可写到 --target 做安全演练）
+ *
+ * 边界：
+ *   - 默认不写正式 Skill；只有显式 --apply --target 才写目标文件。
+ *   - 不修改题库、评分器、baseline。
+ *   - 不在同一轮改代码；这是 H2，不是 H3。
+ *
+ * 用法：
+ *   node scripts/eval_generate.js --dry-run
+ *   node scripts/eval_generate.js --repeats 1
+ *   node scripts/eval_generate.js --candidate /tmp/bad-skill.md --apply --target /tmp/skill-under-test.md
+ */
+
+const fs = require("fs");
+const path = require("path");
+const crypto = require("crypto");
+const { reviewContent } = require("../hosts/shared/wechat_pipeline");
+
+const ROOT = path.resolve(__dirname, "..");
+const EVAL_DIR = path.join(ROOT, "harness", "evals", "wechat");
+const BRIEFS = path.join(EVAL_DIR, "briefs.jsonl");
+const SKILL = path.join(ROOT, "harness", "skills", "wechat-writer", "SKILL.md");
+const REPORT_DIR = path.join(ROOT, "harness", "reports");
+const LAST = path.join(EVAL_DIR, "h2-last-run.json");
+
+function sha1(text) {
+  return crypto.createHash("sha1").update(String(text || ""), "utf8").digest("hex");
+}
+
+function readJsonl(file) {
+  return fs
+    .readFileSync(file, "utf8")
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .map((l, i) => {
+      try {
+        return JSON.parse(l);
+      } catch (err) {
+        throw new Error(`${path.basename(file)}:${i + 1} 不是合法 JSON：${err.message}`);
+      }
+    });
+}
+
+function loadEnvFile() {
+  const file = process.env.BITBOT_ENV_LOCAL || "/tmp/rt-env-deepseek";
+  if (!fs.existsSync(file)) return {};
+  const out = {};
+  for (const line of fs.readFileSync(file, "utf8").split("\n")) {
+    const t = line.trim();
+    if (!t || t.startsWith("#") || !t.includes("=")) continue;
+    const i = t.indexOf("=");
+    out[t.slice(0, i).trim()] = t.slice(i + 1).trim();
+  }
+  return out;
+}
+
+function providerConfig() {
+  const fileEnv = loadEnvFile();
+  const pick = (k, fallback) => process.env[k] || fileEnv[k] || fallback;
+  const base = String(pick("BITBOT_LLM_BASE_URL", "https://api.deepseek.com/v1")).replace(/\/+$/, "");
+  return {
+    base,
+    key: String(pick("BITBOT_LLM_API_KEY", "")),
+    model: String(pick("BITBOT_LLM_MODEL", "deepseek-chat")),
+  };
+}
+
+function briefPrompt(brief, skill) {
+  return [
+    "你在执行下面这份公众号写作 Skill。只按 Skill 和 brief 写，不要解释过程，不要输出自检清单。",
+    "",
+    "===== SKILL =====",
+    skill,
+    "===== BRIEF =====",
+    JSON.stringify(brief, null, 2),
+    "===== 硬规则 =====",
+    "1. 事实、数字只能来自 brief.facts；不要新增任何数字、引语、案例。",
+    "2. 必须写够 brief.done 要求的字数、表格/清单和文末 A/B。",
+    "3. 文末最后一句必须原样是：你选 A 还是 B？",
+    "4. 除 facts 里已有的数字外，不要出现任何新数字；不要用“10 条”“80 分钟”这类估算。",
+    "5. 不要出现 brief.avoid 里的表达。",
+    "6. 只输出一个 JSON 对象：{\"title\":\"...\",\"body\":\"markdown 正文\",\"digest\":\"一句话摘要\"}。",
+    "7. body 里不要放 JSON 转义之外的解释；不要用 ``` 代码围栏包整篇。",
+  ].join("\n");
+}
+
+function escapeControlInJsonStrings(text) {
+  let out = "";
+  let inStr = false;
+  let esc = false;
+  for (const ch of String(text || "")) {
+    if (inStr) {
+      if (esc) {
+        out += ch;
+        esc = false;
+      } else if (ch === "\\") {
+        out += ch;
+        esc = true;
+      } else if (ch === '"') {
+        out += ch;
+        inStr = false;
+      } else if (ch === "\n") {
+        out += "\\n";
+      } else if (ch === "\r") {
+        out += "\\r";
+      } else if (ch === "\t") {
+        out += "\\t";
+      } else if (ch.charCodeAt(0) < 32) {
+        out += "\\u" + ch.charCodeAt(0).toString(16).padStart(4, "0");
+      } else {
+        out += ch;
+      }
+    } else {
+      if (ch === '"') inStr = true;
+      out += ch;
+    }
+  }
+  return out;
+}
+
+function parseGen(text) {
+  let t = String(text || "").trim();
+  if (t.startsWith("```")) {
+    t = t.replace(/^```(?:json)?\s*/i, "").replace(/```$/i, "").trim();
+  }
+  const a = t.indexOf("{");
+  const b = t.lastIndexOf("}");
+  if (a >= 0 && b > a) t = t.slice(a, b + 1);
+  let obj;
+  try {
+    obj = JSON.parse(t);
+  } catch (_) {
+    // 模型偶尔在 JSON 字符串里放裸换行/制表符；先只在字符串内转义，再解析。
+    obj = JSON.parse(escapeControlInJsonStrings(t));
+  }
+  if (!obj || typeof obj.title !== "string" || typeof obj.body !== "string") {
+    throw new Error("模型没有返回 title/body");
+  }
+  return {
+    title: obj.title.trim(),
+    body: obj.body.trim(),
+    digest: String(obj.digest || "").trim(),
+  };
+}
+
+async function callModel(cfg, prompt, timeoutMs = 180000) {
+  if (!cfg.key) throw new Error("缺少 BITBOT_LLM_API_KEY");
+  const url = `${cfg.base}/chat/completions`;
+  const body = {
+    model: cfg.model,
+    temperature: 0.7,
+    max_tokens: 2600,
+    messages: [
+      {
+        role: "system",
+        content:
+          "你是严格按给定 Skill 写中文公众号的作者。事实只来自 brief；只输出 JSON，不要寒暄。",
+      },
+      { role: "user", content: prompt },
+    ],
+  };
+  let lastErr = null;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    try {
+      const res = await fetch(url, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${cfg.key}`,
+        },
+        body: JSON.stringify(body),
+        signal: ctrl.signal,
+      });
+      const text = await res.text();
+      if (!res.ok) throw new Error(`provider ${res.status}: ${text.slice(0, 300)}`);
+      const data = JSON.parse(text);
+      const content = data.choices && data.choices[0] && data.choices[0].message
+        ? data.choices[0].message.content
+        : "";
+      return {
+        content,
+        usage: data.usage || null,
+      };
+    } catch (err) {
+      lastErr = err;
+      if (attempt === 0) await new Promise((r) => setTimeout(r, 1200));
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  throw lastErr;
+}
+
+function numericTokens(text) {
+  return (String(text || "").match(/\d[\d,.]*/g) || []).map((s) => s.replace(/[,.]$/, ""));
+}
+
+function drift(body, facts) {
+  const allowed = new Set(numericTokens(facts.join(" ")));
+  const bad = [];
+  for (const n of numericTokens(body)) {
+    if (allowed.has(n)) continue;
+    if (/^(19|20)\d{2}$/.test(n)) continue; // 年份不当作编造
+    bad.push(n);
+  }
+  return [...new Set(bad)];
+}
+
+function composite(review) {
+  return (
+    (review.ok ? 100 : 0) +
+    review.humanness.score -
+    (review.blockers || []).length * 15 -
+    (review.warns || []).length * 3
+  );
+}
+
+async function evaluate(skill, briefs, repeats, cfg) {
+  const rows = [];
+  for (const brief of briefs) {
+    const runs = [];
+    for (let i = 0; i < repeats; i += 1) {
+      try {
+        const gen = await callModel(cfg, briefPrompt(brief, skill));
+        const parsed = parseGen(gen.content);
+        const review = reviewContent({
+          title: parsed.title,
+          body: parsed.body,
+          meta: { digest: parsed.digest },
+        });
+        runs.push({
+          ok: true,
+          title: parsed.title,
+          body: parsed.body,
+          digest: parsed.digest,
+          chars: review.stats.chars,
+          gate_pass: review.ok,
+          humanness: review.humanness.score,
+          blockers: (review.blockers || []).map((b) => b.code),
+          warns: (review.warns || []).map((w) => w.code),
+          composite: composite(review),
+          drift: drift(parsed.body, brief.facts || []),
+          usage: gen.usage,
+        });
+      } catch (err) {
+        runs.push({ ok: false, error: String((err && err.message) || err) });
+      }
+    }
+    const good = runs.filter((r) => r.ok);
+    const avg = (key) =>
+      good.length ? good.reduce((a, r) => a + Number(r[key] || 0), 0) / good.length : 0;
+    rows.push({
+      id: brief.id,
+      title_hint: brief.title_hint || "",
+      runs,
+      gate_pass_rate: good.length ? good.filter((r) => r.gate_pass).length / good.length : 0,
+      avg_humanness: Number(avg("humanness").toFixed(2)),
+      avg_composite: Number(avg("composite").toFixed(2)),
+      drift: [...new Set(good.flatMap((r) => r.drift || []))],
+      errors: runs.filter((r) => !r.ok).map((r) => r.error),
+    });
+  }
+  const okRows = rows.filter((r) => r.errors.length === 0);
+  return {
+    rows,
+    total_score: Number(okRows.reduce((a, r) => a + r.avg_composite, 0).toFixed(2)),
+    gate_pass_rate: okRows.length
+      ? Number((okRows.reduce((a, r) => a + r.gate_pass_rate, 0) / okRows.length).toFixed(4))
+      : 0,
+    avg_humanness: okRows.length
+      ? Number((okRows.reduce((a, r) => a + r.avg_humanness, 0) / okRows.length).toFixed(2))
+      : 0,
+    errors: rows.flatMap((r) => r.errors),
+  };
+}
+
+function decide(base, cand) {
+  if (cand.errors.length) return { keep: false, reason: "候选有生成失败，先修再比" };
+  if (cand.gate_pass_rate < base.gate_pass_rate) {
+    return { keep: false, reason: `门禁通过率下降 ${base.gate_pass_rate} → ${cand.gate_pass_rate}` };
+  }
+  for (const b of base.rows) {
+    const c = cand.rows.find((r) => r.id === b.id);
+    if (!c) return { keep: false, reason: `候选缺 brief ${b.id}` };
+    if (b.gate_pass_rate > c.gate_pass_rate) {
+      return { keep: false, reason: `${b.id} 门禁通过率下降` };
+    }
+  }
+  if (cand.total_score <= base.total_score + 1) {
+    return { keep: false, reason: `总分没有提升（${base.total_score} → ${cand.total_score}）` };
+  }
+  return { keep: true, reason: `总分提升 ${base.total_score} → ${cand.total_score}` };
+}
+
+function markdown(report) {
+  const lines = [];
+  lines.push(`# H2 生成评测 ${report.date}`);
+  lines.push("");
+  lines.push("> 由 `scripts/eval_generate.js` 生成。只跑 3 条 brief 小样本；");
+  lines.push("> 默认不写正式 Skill，候选只做对比与回滚演练。");
+  lines.push("");
+  lines.push("## 结论");
+  lines.push("");
+  lines.push(`- 基线：总分 ${report.baseline.total_score}，门禁通过率 ${report.baseline.gate_pass_rate}，人味均分 ${report.baseline.avg_humanness}`);
+  if (report.candidate) {
+    lines.push(`- 候选：总分 ${report.candidate.total_score}，门禁通过率 ${report.candidate.gate_pass_rate}，人味均分 ${report.candidate.avg_humanness}`);
+    lines.push(`- 决定：${report.decision.keep ? "保留候选" : "回滚候选"}（${report.decision.reason}）`);
+  } else {
+    lines.push("- 候选：未跑（本轮只验基线生成链路）");
+    lines.push("- 决定：不比较、不写 Skill");
+  }
+  lines.push(`- 正式 Skill：${report.canonical.unchanged ? "未改动" : "已改动"}（sha1 ${report.canonical.before}）`);
+  if (report.target) {
+    lines.push(`- 演练目标：${report.target.path}`);
+    lines.push(`- 演练结果：${report.target.restored ? "已恢复基线" : "保留候选"}（${report.target.sha1_before} → ${report.target.sha1_after}）`);
+  }
+  lines.push("");
+  lines.push("## 三条 brief");
+  lines.push("");
+  lines.push("| brief | 门禁通过率 | 人味均分 | 平均分 | 数字漂移 |");
+  lines.push("| --- | --- | --- | --- | --- |");
+  for (const r of report.baseline.rows) {
+    lines.push(`| ${r.id} | ${r.gate_pass_rate} | ${r.avg_humanness} | ${r.avg_composite} | ${r.drift.join("、") || "无"} |`);
+  }
+  lines.push("");
+  lines.push("## 基线稿明细");
+  lines.push("");
+  for (const r of report.baseline.rows) {
+    lines.push(`### ${r.id}`);
+    lines.push("");
+    for (const [i, run] of r.runs.entries()) {
+      if (!run.ok) {
+        lines.push(`- run ${i + 1}：失败 ${run.error}`);
+        continue;
+      }
+      lines.push(`- run ${i + 1}：pass=${run.gate_pass}，人味=${run.humanness}，${run.chars} 字，blockers=${run.blockers.join(",") || "无"}，warns=${run.warns.join(",") || "无"}，漂移=${run.drift.join("、") || "无"}`);
+    }
+    lines.push("");
+  }
+  lines.push("## 边界");
+  lines.push("");
+  lines.push("- 这是 3 条小样本，不是 20 条扩展；先验证链路，再扩题。");
+  lines.push("- 生成有随机性；本轮 repeats=" + report.repeats + "，扩题时应至少 3 次看波动。");
+  lines.push("- 候选只写到 `--target` 演练，正式 `SKILL.md` 默认不动。");
+  lines.push("");
+  return lines.join("\n");
+}
+
+async function main() {
+  const args = process.argv.slice(2);
+  const dry = args.includes("--dry-run");
+  const repeats = Math.max(1, Math.min(3, Number((args[args.indexOf("--repeats") + 1] || 1)) || 1));
+  const candidatePath = args.includes("--candidate") ? args[args.indexOf("--candidate") + 1] : null;
+  const targetPath = args.includes("--target") ? args[args.indexOf("--target") + 1] : null;
+  const apply = args.includes("--apply");
+  const briefs = readJsonl(BRIEFS);
+  if (!briefs.length) throw new Error("briefs.jsonl 为空");
+
+  if (dry) {
+    console.log(`将跑 ${briefs.length} 条 brief，repeats=${repeats}`);
+    for (const b of briefs) console.log(`- ${b.id}：${b.title_hint}`);
+    console.log(`candidate=${candidatePath || "（无）"} target=${targetPath || "（无）"} apply=${apply}`);
+    return;
+  }
+
+  const cfg = providerConfig();
+  const baseSkill = fs.readFileSync(SKILL, "utf8");
+  const candSkill = candidatePath ? fs.readFileSync(candidatePath, "utf8") : null;
+  const before = sha1(baseSkill);
+
+  if (targetPath) {
+    fs.mkdirSync(path.dirname(targetPath), { recursive: true });
+    if (!fs.existsSync(targetPath)) fs.writeFileSync(targetPath, baseSkill, "utf8");
+  }
+
+  console.log(`[H2] 基线：${briefs.length} 条 brief × ${repeats} 次`);
+  const baseline = await evaluate(baseSkill, briefs, repeats, cfg);
+  let candidate = null;
+  let decision = { keep: false, reason: "只跑基线，没有候选" };
+  if (candSkill) {
+    console.log(`[H2] 候选：${briefs.length} 条 brief × ${repeats} 次`);
+    candidate = await evaluate(candSkill, briefs, repeats, cfg);
+    decision = decide(baseline, candidate);
+  }
+
+  let target = null;
+  if (targetPath && apply) {
+    const targetBefore = sha1(fs.readFileSync(targetPath, "utf8"));
+    if (candSkill) fs.writeFileSync(targetPath, candSkill, "utf8");
+    if (!decision.keep) fs.writeFileSync(targetPath, baseSkill, "utf8");
+    const targetAfter = sha1(fs.readFileSync(targetPath, "utf8"));
+    target = {
+      path: targetPath,
+      restored: !decision.keep,
+      sha1_before: targetBefore,
+      sha1_after: targetAfter,
+    };
+  }
+
+  const after = sha1(fs.readFileSync(SKILL, "utf8"));
+  const report = {
+    date: new Date().toISOString().slice(0, 10),
+    at: new Date().toISOString(),
+    repeats,
+    briefs: briefs.map((b) => b.id),
+    baseline,
+    candidate,
+    decision,
+    canonical: { before, after, unchanged: before === after },
+    target,
+  };
+
+  fs.mkdirSync(REPORT_DIR, { recursive: true });
+  const reportPath = path.join(REPORT_DIR, `${report.date}-h2.md`);
+  fs.writeFileSync(reportPath, markdown(report) + "\n", "utf8");
+  fs.writeFileSync(LAST, JSON.stringify(report, null, 2) + "\n", "utf8");
+  console.log(markdown(report));
+  console.log(`\n报告：${path.relative(ROOT, reportPath)}`);
+  console.log(`JSON：${path.relative(ROOT, LAST)}`);
+  process.exit(decision.keep || !candidatePath ? 0 : 1);
+}
+
+main().catch((err) => {
+  console.error("H2 失败：" + String((err && err.message) || err));
+  process.exit(2);
+});
