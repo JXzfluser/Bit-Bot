@@ -11,6 +11,7 @@ const path = require("path");
 const { spawnSync } = require("child_process");
 const { grade } = require("../harness/evals/wechat/grader");
 const { decide } = require("../scripts/eval_generate");
+const { isReadyRecord, readinessIssue, sha1Text } = require("../scripts/north_star");
 
 const ROOT = path.resolve(__dirname, "..");
 let pass = 0;
@@ -132,6 +133,44 @@ const errored = result(0.9, 1200, [row("a", 1), row("b", 1)], ["boom"]);
 ok(!decide(baseT, errored, "robust").keep, "候选生成失败直接拒绝");
 const missing = result(0.9, 1200, [row("a", 1)]);
 ok(!decide(baseT, missing, "robust").keep, "候选缺 brief 直接拒绝");
+
+console.log("[5c] 北极星待发核验");
+const draftT = "当前正文";
+const currentReview = { ok: true, draft_sha1: sha1Text(draftT) };
+ok(
+  isReadyRecord({ stage: "design", draft: draftT, html: "<p>x</p>", review: currentReview }),
+  "当前审稿匹配且有排版才算待发",
+);
+ok(
+  !isReadyRecord({ stage: "design", draft: draftT, html: "<p>x</p>", review: null }),
+  "缺当前审稿不算待发",
+);
+ok(
+  !isReadyRecord({
+    stage: "design",
+    draft: draftT,
+    html: "<p>x</p>",
+    review: { ok: true, draft_sha1: sha1Text("旧正文") },
+  }),
+  "审稿与当前 draft 不一致不算待发",
+);
+ok(
+  !isReadyRecord({ stage: "design", draft: draftT, html: "", review: currentReview }),
+  "缺排版不算待发",
+);
+ok(
+  readinessIssue({ stage: "design", draft: draftT, html: "<p>x</p>", review: null }) === "review_missing",
+  "缺审稿原因可解释",
+);
+ok(
+  readinessIssue({
+    stage: "design",
+    draft: draftT,
+    html: "<p>x</p>",
+    review: { ok: true, draft_sha1: sha1Text("旧正文") },
+  }) === "review_stale",
+  "审稿过期原因可解释",
+);
 
 console.log("[6] 第一个可变 Skill");
 const skill = path.join(ROOT, "harness/skills/wechat-writer/SKILL.md");

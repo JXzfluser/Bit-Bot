@@ -539,3 +539,72 @@ H3.2：从当前正式 Skill 出发，只加“否定句里的黑名单词也拦
 ### 下一轮最优先
 
 用户拍 A/B。若选 A：只改 `CTA_PATTERNS` 一处，补产品侧单测，跑全量验证，再用 3 条选题各 3 次复跑，目标产品审稿 `9/9`；通过后按候选 1 入池。若选 B/C：把选择写进 `harness/decisions.md`，再决定入池；在此之前不写真实 `topics.json`、不写正式 Skill、不动公众号。
+
+---
+
+## 2026-12-10 第 8 轮：修正北极星待发口径，先承认「0 篇待发」
+
+### 盘点
+
+- 上一轮目标已完成：CTA 补丁预演、9 份草稿产品 `9/9`、8 条正负例 `8/8`、提交 `d309a9f5` / `fe8dce5d` 都已落地。
+- 当前最大未完成项仍是产品 A/B 误判；用户还没有在 A/B/C 里拍板，所以本轮仍不能改产品代码、不能写真实 `topics.json`。
+- 本轮盘点时发现一个更基础的问题：北极星账本此前显示 `ready_now = 1`，但唯一的 `design` 稿并没有当前 `review.json`，不能算「待发」。这是测量口径错误，不是内容产出。
+- 这周北极星实际仍是：本周待发 `0`、已发 `0`、新建 `0`、选题池 `0`；目标 `blocked`，预算 `1/12`。先把账本修准，比继续加功能更接近「可复核的闭环篇数」。
+
+### 产品评审
+
+- 候选 A：直接改产品 `CTA_PATTERNS`。用户价值最高，但需要拍板，本轮不做。
+- 候选 B：继续 H3.2 单点候选。robust 下数学上过不了 `+10` 门槛，继续跑是假进度。
+- 候选 C：修正北极星「待发」口径。用户价值高（避免把没审稿的稿报成待发）、证据强（真实数据里就有一篇 `review_missing`）、成本低、风险低、可验证；不改产品代码、不写真实 data。本轮选 C。
+- 架构评审：只改 `scripts/north_star.js` 和 `scripts/check_harness.js`；把判定抽成纯函数 `isReadyRecord`，不复制流水线业务逻辑；账本仍是只读 `data/`；单测放 `check_harness` 的 `[5c]`。
+- 本机仍未安装 `cc-thinking-skills`，没有伪造其流程；继续用等价的五维评审并记录。
+
+### 执行
+
+1. `north_star.js` 原来只按 `stage in [design, publish]` 算待发；改为同时要求当前 `draft.md` 非空、`article.html` 非空、当前 `review.json` 存在且 `ok === true`、`review.draft_sha1` 等于当前 draft 的 sha1。
+2. 新增 `readinessIssue()`，把不能算待发的原因分成 `draft_missing`、`html_missing`、`review_missing`、`review_not_ok`、`review_stale`，并在账本里输出 `not_ready` 清单。
+3. 真实数据复核：`20261204-Agent-接手周报后-我每周省下-90-分钟` 阶段是 `design`，`draft.md` 和 `article.html` 存在，但没有当前 `review.json`，也没有 `review-history/`；判定为 `review_missing`。
+4. 账本从 `ready_now = 1` 修正为 `ready_now = 0`，并明确写出「1 篇停在 design/publish 但不能算待发」。
+5. `check_harness.js` 新增 `[5c]` 6 条单测：当前审稿匹配、缺审稿、审稿过期、缺排版、两种原因文案。
+
+### 验证
+
+- `node --check scripts/north_star.js`：通过。
+- `node --check scripts/check_harness.js`：通过。
+- `node scripts/check_harness.js`：`PASS=40 FAIL=0`（原 34，新增 6 条）。
+- `node scripts/north_star.js --write`：`EXIT=0`；`ready_now = 0`、`not_ready = 1`、`ready_this_week = 0`、`published_now = 1`、`topics_total = 0`。
+- `node scripts/eval_wechat.js --all`：公开 20/20、封存 5/5，`EVAL PASS`。
+- `node scripts/harness_audit.js`：`PASS=47 FAIL=0`。
+- `moon test`：`Total tests: 460, passed: 460, failed: 0`。
+- `node scripts/gate.js --all`：`OK 33/33 条门禁通过`。
+- 本轮修改了脚本，按规则加跑 `moon test` 和 `gate --all`，不是只跑 Harness 三项。
+
+### 判断
+
+- 这是一次「把账本修诚实」的改动：之前 `ready_now = 1` 会让周报看起来有 1 篇待发，实际那篇缺当前审稿，不能直接审批。
+- 修正后北极星更难看，但更可信：本周待发 `0`、存量待发 `0`，唯一的 `design` 稿需要先重审或回退阶段。
+- 这不解决内容供给：选题池仍是 `0`，真实入池仍需授权；也不解决 A/B 产品误判：产品代码仍未改。
+- 下一轮可以做的安全动作：把这篇 `design` 稿重审到当前 draft（需要写真实 `review.json`，属于产品数据写入），或者继续做不依赖真实 data 的测量/沙盒工作。前者需要用户确认，后者不需要。
+
+### 产物
+
+- `scripts/north_star.js`
+- `scripts/check_harness.js`
+- `harness/reports/north-star-latest.md`
+- `harness/reports/north-star-latest.json`
+- `harness/reports/2026-12-10-north-star-readiness.md`
+- `harness/reports/auto-iterate-backlog.md`
+- `harness/reports/auto-iterate-log.md`
+- `harness/facts.md`、`harness/README.md`、`docs/ROADMAP.md`
+
+### 未完成 / 需要拍板
+
+- **那篇 `design` 稿怎么办**：A 重审到当前 draft（会写真实 `review.json`）；B 回退到 `review`/`draft` 阶段，明确它不是待发；C 暂不动，只在账本里标 `review_missing`。本轮只做了 C 的记录，没有改真实状态。
+- **产品 A/B 误判**：仍需用户选 A/B/C；补丁预演已证明 A 可行。
+- **选题入池**：3 条候选仍未写进真实 `topics.json`；需要授权。
+- **公众号凭证**：`dry_run=true` 仍未关闭，真草稿箱未验证。
+- **H3.2 容差**：仍等拍板；本轮没有跑。
+
+### 下一轮最优先
+
+先让用户选「那篇 design 稿重审 / 回退 / 暂不动」，以及 A/B 方案。若用户允许重审，下一轮只做一件事：用当前 `draft.md` 跑 `reviewArticle`，确认 `review.ok` 和 sha1 匹配，再看它是否能成为本周第 1 篇真实待发；通过前不写 `topics.json`、不改正式 Skill。

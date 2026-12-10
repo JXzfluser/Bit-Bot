@@ -13,6 +13,7 @@
  *   node scripts/north_star.js --write
  */
 
+const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
 const { createWechatPipeline } = require("../hosts/shared/wechat_pipeline");
@@ -55,6 +56,58 @@ function inWindow(value, start, end) {
   return Number.isFinite(t) && t >= start && t <= end;
 }
 
+function sha1Text(text) {
+  return crypto.createHash("sha1").update(String(text || "")).digest("hex");
+}
+
+function jsonOrNull(text) {
+  try {
+    return JSON.parse(text);
+  } catch (_) {
+    return null;
+  }
+}
+
+/**
+ * 「待发」不是阶段名，而是可以被人直接审批的状态：
+ * 阶段已经到了 design/publish，但当前 draft 必须有一份匹配的 review，
+ * 且排版 HTML 已生成。否则改稿后残留的 design 会被误报成待发。
+ */
+function isReadyRecord({ stage, draft, html, review }) {
+  if (!["design", "publish"].includes(stage)) return false;
+  if (!String(draft || "").trim()) return false;
+  if (!String(html || "").trim()) return false;
+  if (!review || review.ok !== true) return false;
+  return review.draft_sha1 === sha1Text(draft);
+}
+
+function readinessIssue({ stage, draft, html, review }) {
+  if (!["design", "publish"].includes(stage)) return "stage_not_ready";
+  if (!String(draft || "").trim()) return "draft_missing";
+  if (!String(html || "").trim()) return "html_missing";
+  if (!review) return "review_missing";
+  if (review.ok !== true) return "review_not_ok";
+  if (review.draft_sha1 !== sha1Text(draft)) return "review_stale";
+  return "";
+}
+
+function inspectArticle(pipeline, article) {
+  const draft = pipeline.readFileOr(article.id, "draft.md", "");
+  const html = pipeline.readFileOr(article.id, "article.html", "");
+  const review = jsonOrNull(pipeline.readFileOr(article.id, "review.json", ""));
+  const record = { stage: article.stage, draft, html, review };
+  return { ready: isReadyRecord(record), issue: readinessIssue(record) };
+}
+
+const ISSUE_LABELS = {
+  draft_missing: "缺当前 draft",
+  html_missing: "缺排版 HTML",
+  review_missing: "缺当前 review",
+  review_not_ok: "当前 review 未通过",
+  review_stale: "review 与当前 draft 不一致",
+  stage_not_ready: "阶段不在 design/publish",
+};
+
 function countTransitions(articles, stages, start, end) {
   const ids = new Set();
   for (const a of articles) {
@@ -93,9 +146,18 @@ function main() {
   const funnel = pipeline.funnel({ days });
   const goals = createGoalStore({ dataRoot: DATA_ROOT }).list({ include_done: false }).goals;
 
-  const readyNow = articles.filter((a) => ["design", "publish"].includes(a.stage));
+  const checks = new Map(articles.map((a) => [a.id, inspectArticle(pipeline, a)]));
+  const readyNow = articles.filter((a) => checks.get(a.id).ready);
+  const notReady = articles
+    .filter((a) => ["design", "publish"].includes(a.stage) && !checks.get(a.id).ready)
+    .map((a) => ({
+      id: a.id,
+      title: a.title,
+      stage: a.stage,
+      issue: checks.get(a.id).issue,
+    }));
   const publishedNow = articles.filter((a) => ["track", "retro"].includes(a.stage));
-  const readyThisWeek = countTransitions(articles, ["design", "publish"], start, end);
+  const readyThisWeek = countTransitions(readyNow, ["design", "publish"], start, end);
   const publishedThisWeek = countTransitions(articles, ["track", "retro"], start, end);
   const createdThisWeek = articles.filter((a) => inWindow(a.created_at, start, end)).length;
   const readyTopics = topics.filter((t) => Boolean(t.evidence) && Boolean(t.kind));
@@ -107,7 +169,13 @@ function main() {
   const gaps = [];
   if (!topics.length) gaps.push("选题池为 0：Bot 没有带证据的题可挑，内容链路第一步就停住。");
   else if (!readyTopics.length) gaps.push(`选题池有 ${topics.length} 条，但没有一条同时具备 kind + evidence，不能进 Brief。`);
-  if (!readyThisWeek) gaps.push("本周没有新稿推进到「待发」（design/publish）。");
+  if (notReady.length) {
+    const detail = notReady
+      .map((a) => `《${a.title}》${ISSUE_LABELS[a.issue] || a.issue}`)
+      .join("；");
+    gaps.push(`${notReady.length} 篇停在 design/publish 但不能算待发：${detail}。`);
+  }
+  if (!readyThisWeek) gaps.push("本周没有新稿推进到「待发」（design/publish 且当前审稿匹配）。");
   if (!publishedThisWeek) gaps.push("本周没有新稿进入「已发/跟踪」（track/retro）。");
   if (blockedGoals.length) gaps.push(`${blockedGoals.length} 条目标 blocked，最大卡点：${blockedGoals[0].blocker || "未写原因"}`);
   if (!funnel.reads || !funnel.reads.n) gaps.push("没有阅读回填样本，价值侧仍无法判断。");
@@ -131,6 +199,10 @@ function main() {
       articles_total: articles.length,
       funnel,
     },
+    readiness: {
+      ready: readyNow.map((a) => ({ id: a.id, title: a.title, stage: a.stage })),
+      not_ready: notReady,
+    },
     goals: {
       total: goals.length,
       open: openGoals.length,
@@ -153,6 +225,8 @@ function main() {
       stage: a.stage,
       created_at: a.created_at,
       updated_at: a.updated_at,
+      ready: checks.get(a.id).ready,
+      readiness_issue: checks.get(a.id).issue || null,
     })),
     gaps,
   };
@@ -175,11 +249,25 @@ function main() {
   lines.push("");
   lines.push("| 指标 | 本周 | 当前存量 | 说明 |");
   lines.push("| --- | ---: | ---: | --- |");
-  lines.push(`| 推进到待发 | ${readyThisWeek} | ${readyNow.length} | design/publish，等人审批 |`);
+  lines.push(`| 推进到待发 | ${readyThisWeek} | ${readyNow.length} | design/publish，且当前审稿匹配 + 有排版 |`);
   lines.push(`| 进入已发/跟踪 | ${publishedThisWeek} | ${publishedNow.length} | track/retro |`);
   lines.push(`| 新建稿 | ${createdThisWeek} | ${articles.length} | 按 created_at |`);
   lines.push(`| 选题池 | — | ${topics.length} | 可进 Brief：${readyTopics.length} |`);
   lines.push(`| 阅读样本 | — | ${funnel.reads ? funnel.reads.n : 0} | 中位数：${funnel.reads ? funnel.reads.median : 0} |`);
+  lines.push("");
+  lines.push("## 待发核验");
+  lines.push("");
+  if (!notReady.length) {
+    lines.push("- 没有 design/publish 阶段的未核验稿。");
+  } else {
+    lines.push("这些稿阶段看起来靠前，但不能算待发：");
+    lines.push("");
+    lines.push("| 稿 | 阶段 | 卡点 |");
+    lines.push("| --- | --- | --- |");
+    for (const a of notReady) {
+      lines.push(`| ${a.title || a.id} | ${a.stage} | ${ISSUE_LABELS[a.issue] || a.issue} |`);
+    }
+  }
   lines.push("");
   lines.push("## 目标");
   lines.push("");
@@ -205,10 +293,12 @@ function main() {
   if (!articles.length) {
     lines.push("- 没有稿。");
   } else {
-    lines.push("| 稿 | 阶段 | 创建 | 更新 |");
-    lines.push("| --- | --- | --- | --- |");
+    lines.push("| 稿 | 阶段 | 待发 | 创建 | 更新 |");
+    lines.push("| --- | --- | --- | --- | --- |");
     for (const a of articles) {
-      lines.push(`| ${a.title || a.id} | ${a.stage} | ${String(a.created_at).slice(0, 10)} | ${String(a.updated_at).slice(0, 10)} |`);
+      const check = checks.get(a.id);
+      const readyLabel = check.ready ? "是" : `否（${ISSUE_LABELS[check.issue] || check.issue}）`;
+      lines.push(`| ${a.title || a.id} | ${a.stage} | ${readyLabel} | ${String(a.created_at).slice(0, 10)} | ${String(a.updated_at).slice(0, 10)} |`);
     }
   }
   lines.push("");
@@ -218,6 +308,9 @@ function main() {
   lines.push("");
   lines.push("## 下一步");
   lines.push("");
+  if (notReady.length) {
+    lines.push(`- 先处理 ${notReady.length} 篇“阶段到了 design/publish 但没有当前审稿”的稿：重审到与 draft 一致，或回退阶段；不要把 design 当成待发。`);
+  }
   if (!topics.length) {
     lines.push("- 先补 3 条带一手证据的选题进池；没有题，后面的稿/审/排版都不会发生。");
   } else if (blockedGoals.length) {
@@ -249,4 +342,10 @@ if (require.main === module) {
   }
 }
 
-module.exports = { weekStart, countTransitions };
+module.exports = {
+  weekStart,
+  countTransitions,
+  sha1Text,
+  isReadyRecord,
+  readinessIssue,
+};

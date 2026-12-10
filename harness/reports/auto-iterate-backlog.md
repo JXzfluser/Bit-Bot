@@ -1,6 +1,6 @@
 # BitBot 自主迭代 Backlog
 
-更新：2026-12-10（第 7 轮：CTA 补丁预演；A/B 仍是唯一剩余产品 blocker）
+更新：2026-12-10（第 8 轮：北极星待发口径修正；A/B 仍是产品 blocker）
 
 北极星：Bot 驱动的一个人的内容团队 OS，每周由 Bot 自主推进到「待发、人只审批」的闭环篇数。
 
@@ -9,6 +9,7 @@
 | 优先级 | 任务 | 状态 | 验收标准 | 证据 / 产物 | 负责人 |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 北极星周账本 | done | 只读 data，输出本周待发/已发/新建/选题/阅读/目标卡点；支持 `--json`、`--write` | `scripts/north_star.js`、`harness/reports/north-star-latest.md` | Harness |
+| P0 | 待发口径修正 | done | `design/publish` 只有当前 `review.ok`、`draft_sha1` 匹配当前 draft、`article.html` 存在才算待发；不能把缺审稿的 design 报成待发 | `scripts/north_star.js`、`scripts/check_harness.js`（40/0）、`harness/reports/2026-12-10-north-star-readiness.md`；真实账本 `ready_now 1→0`、`not_ready 1 review_missing` | Harness |
 | P0 | 内容链路沙盒 | done | 临时 dataRoot 跑候选 1 的入池→立稿→生成→审稿；不写真实 data | `scripts/wechat_sandbox.js`、`harness/reports/2026-12-10-content-sandbox.md` | Harness |
 | P0 | 三选题沙盒覆盖 | done | 3 条选题各 3 次；区分内容侧绝对化与产品 A/B；不写真实 data | 原始 brief harness `6/9`，规范 facts/avoid 后 `9/9`；报告 `2026-12-10-sandbox-coverage.md` | Harness |
 | P0 | 选题 brief 红线词规范化 | done | facts 不写「唯一」「100%」等红线 token；avoid 给具体替换句 | `harness/evals/wechat/topic-candidates.json`；thin-shell/zero-topics 从 2/3、1/3 升到 3/3 | Harness |
@@ -27,7 +28,7 @@
 
 ## 本轮判断
 
-- A/B 仍是唯一剩余产品 blocker；这轮把“改产品代码会不会误放行”从口头讨论变成可复跑证据。
-- 补丁预演 9 份真实沙盒草稿补丁后产品 `9/9`；只认行首 `A./B.` + 动作词，单独 A、单独 B、短清单、`A 股/B 股`、普通长清单仍被拦。
-- 既有误判单独记录：`没选 B` 会被 `/选\s*[ABC]\b/` 放行，不是本次补丁引入；要修需单独收紧，风险更高。
-- 下一轮最优先：用户拍板 A/B；若选 A，按 `harness/reports/2026-12-10-cta-probe.md` 的提案改一处、补产品侧单测、跑全量门禁，再复跑 3 选题 × 3 次。在此之前不写真实 `topics.json`、不碰产品代码。
+- 北极星账本此前的 `ready_now = 1` 是错的：唯一 `design` 稿没有当前 `review.json`，不能算待发。第 8 轮已改为「当前 review 匹配 + 有排版 HTML」才算，真实值变为 `ready_now = 0`、`not_ready = 1 review_missing`。
+- 这次修正让指标更难看，但更可信；不要把“阶段名到了 design”当成“人可以直接审批”。
+- A/B 仍是产品 blocker；选题池仍是 `0`，真实入池仍需授权。
+- 下一轮最优先：用户选那篇 `design` 稿「重审 / 回退 / 暂不动」，以及 A/B 方案。若允许重审，只跑 `reviewArticle`，确认 `review.ok` 和 sha1 匹配；通过前不写 `topics.json`、不改正式 Skill。

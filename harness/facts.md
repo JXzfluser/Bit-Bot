@@ -60,10 +60,10 @@
 
 ## 2026-12-10 北极星与内容链路
 
-- 2026-12-10：北极星周账本落地 `scripts/north_star.js`，只读 data。当前窗口
-  `2026-12-07 ~ 2026-12-13`：本周待发 `0` 篇、已发 `0` 篇、新建稿 `0` 篇；
-  存量 `2` 篇（`1` 篇 `design`、`1` 篇 `track`）；选题池 `0` 条；阅读样本 `0`。
-  来源：`harness/reports/north-star-latest.json`。
+- 2026-12-10：北极星周账本 `scripts/north_star.js` 只读 data；待发只算
+  `design/publish` 且当前 `review.ok`、`draft_sha1` 匹配 draft、`article.html` 存在。
+  当前窗口 `2026-12-07 ~ 2026-12-13`：本周待发 `0`、已发 `0`、新建 `0`；
+  存量 `2` 篇（`design` 1 篇缺当前 review 不计待发、`track` 1 篇），选题池 `0`、阅读 `0`。
 - 2026-12-10：当前 1 条未完成目标「本周交付 1 篇能发的稿」状态 `blocked`，
   预算 `1/12` 轮；卡点是选题池为空、公众号仍是 `dry_run=true`。
   来源：`data/goals/goals.json`。
