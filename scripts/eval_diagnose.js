@@ -10,10 +10,12 @@
 
 const fs = require("fs");
 const path = require("path");
+const { BANNED_ABSOLUTE } = require("../hosts/shared/wechat_pipeline");
 
 const ROOT = path.resolve(__dirname, "..");
 const REPORT_DIR = path.join(ROOT, "harness", "reports");
 const DEFAULT_RUN = path.join(ROOT, "harness", "evals", "wechat", "h2-last-run.json");
+const MAX_EVIDENCE = 12;
 
 const HELP = `用法：
   node scripts/eval_diagnose.js [--run <h2-last-run.json>] [--write] [--json]
@@ -28,6 +30,59 @@ const HELP = `用法：
 
 function unique(values) {
   return [...new Set(values.filter(Boolean))];
+}
+
+function lineAt(text, index) {
+  const start = text.lastIndexOf("\n", index) + 1;
+  let end = text.indexOf("\n", index);
+  if (end < 0) end = text.length;
+  return text.slice(start, end).trim();
+}
+
+function sentenceAt(text, index) {
+  const line = lineAt(text, index);
+  if (line && line.includes("|")) return line;
+  const before = text.slice(0, index);
+  const after = text.slice(index);
+  const left = Math.max(
+    before.lastIndexOf("。"),
+    before.lastIndexOf("！"),
+    before.lastIndexOf("？"),
+    before.lastIndexOf("\n"),
+  );
+  const ends = [after.indexOf("。"), after.indexOf("！"), after.indexOf("？"), after.indexOf("\n")]
+    .filter((n) => n >= 0)
+    .sort((a, b) => a - b);
+  const right = ends.length ? ends[0] + 1 : after.length;
+  return text.slice(left + 1, index + right).trim();
+}
+
+/** 只摘正文里真正命中产品绝对化黑名单的句子，给候选生成器做正向改写依据。 */
+function evidenceForRun(run) {
+  if (!run || run.ok === false) return [];
+  const body = String(run.body || "");
+  if (!body) return [];
+  const items = [];
+  for (const token of BANNED_ABSOLUTE) {
+    let from = 0;
+    let hits = 0;
+    while (hits < 2) {
+      const index = body.indexOf(token, from);
+      if (index < 0) break;
+      items.push({
+        code: "absolute_claim",
+        token,
+        snippet: sentenceAt(body, index).slice(0, 240),
+        offset: index,
+      });
+      from = index + token.length;
+      hits += 1;
+    }
+  }
+  return items
+    .sort((a, b) => a.offset - b.offset)
+    .slice(0, MAX_EVIDENCE)
+    .map(({ offset, ...item }) => item);
 }
 
 function localDate(date = new Date()) {
@@ -64,6 +119,7 @@ function summarizeRun(run, index = 0) {
     warns: (run.warns || []).map(String),
     drift: (run.drift || []).map(String),
     failure_codes: classifyFailure(run),
+    evidence: evidenceForRun(run),
   };
 }
 
@@ -103,6 +159,7 @@ function summarizeSide(side) {
     rows,
     failed_runs: failedRuns,
     failure_counts: countCodes(failedRuns),
+    failure_evidence: failedRuns.flatMap((run) => run.evidence || []),
   };
 }
 
@@ -166,7 +223,7 @@ function diagnose(report, source = "") {
 
   const candidateFailureCounts = cand ? cand.failure_counts : {};
   return {
-    schema: "h3.3-diagnostics/v1",
+    schema: "h3.3-diagnostics/v2",
     generated_at: new Date().toISOString(),
     report_date: localDate(),
     source,
@@ -179,6 +236,7 @@ function diagnose(report, source = "") {
       avg_humanness: base.avg_humanness,
       failure_counts: base.failure_counts,
       failed_runs: base.failed_runs,
+      failure_evidence: base.failure_evidence,
     },
     candidate: cand
       ? {
@@ -187,6 +245,7 @@ function diagnose(report, source = "") {
           avg_humanness: cand.avg_humanness,
           failure_counts: cand.failure_counts,
           failed_runs: cand.failed_runs,
+          failure_evidence: cand.failure_evidence,
         }
       : null,
     briefs,
@@ -231,6 +290,20 @@ function markdown(d) {
     lines.push("| --- | --- | --- |");
     for (const rec of d.recommendations) {
       lines.push(`| ${rec.code} | ${rec.count} | ${rec.action} |`);
+    }
+  }
+  lines.push("");
+  lines.push("## 候选原文证据");
+  lines.push("");
+  const evidence = (d.candidate && d.candidate.failure_evidence) || [];
+  if (!evidence.length) {
+    lines.push("没有可摘录的原文证据（快照可能只保留了失败码）。");
+  } else {
+    lines.push("| 失败码 | 命中词 | 原文片段 |");
+    lines.push("| --- | --- | --- |");
+    for (const item of evidence) {
+      const snippet = String(item.snippet || "").replace(/\|/g, "\\|").replace(/\n/g, " ");
+      lines.push(`| ${item.code} | ${item.token || "—"} | ${snippet} |`);
     }
   }
   lines.push("");
@@ -327,4 +400,13 @@ if (require.main === module) {
   }
 }
 
-module.exports = { classifyFailure, summarizeRun, summarizeRow, summarizeSide, diagnose, markdown, parseArgs };
+module.exports = {
+  classifyFailure,
+  evidenceForRun,
+  summarizeRun,
+  summarizeRow,
+  summarizeSide,
+  diagnose,
+  markdown,
+  parseArgs,
+};

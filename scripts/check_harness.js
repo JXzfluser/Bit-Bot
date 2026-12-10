@@ -13,7 +13,7 @@ const { grade } = require("../harness/evals/wechat/grader");
 const { decide, reportPathFor } = require("../scripts/eval_generate");
 const { isReadyRecord, readinessIssue, sha1Text } = require("../scripts/north_star");
 const { judgeCurrentReview, nextAction } = require("../scripts/review_preview");
-const { classifyFailure, summarizeRun, diagnose } = require("../scripts/eval_diagnose");
+const { classifyFailure, evidenceForRun, summarizeRun, diagnose } = require("../scripts/eval_diagnose");
 const {
   articleDecision,
   ctaDecision,
@@ -23,6 +23,9 @@ const {
 } = require("../scripts/approval_pack");
 const {
   RULES,
+  guidanceForEvidence,
+  withEvidenceGuidance,
+  sortedClusters,
   rulesForClusters,
   stripAutoBlock,
   buildCandidate,
@@ -288,12 +291,30 @@ const diagReport = {
   },
 };
 const diag = diagnose(diagReport, "synthetic.json");
+ok(diag.schema === "h3.3-diagnostics/v2", "诊断报告升级为 v2");
 ok(diag.candidate.failure_counts.body_too_short === 1, "诊断汇总候选失败簇");
 ok(diag.drops.length === 1 && diag.drops[0].id === "g01", "诊断列出 brief 降幅");
 ok(
   diag.recommendations.some((r) => r.code === "body_too_short" && /600 字/.test(r.action)),
   "诊断给出字数修复动作",
 );
+const evidenceRun = summarizeRun(
+  {
+    ok: true,
+    title: "标题",
+    body: "| 业务状态 | 不持有 | 唯一持有方 |\n后来我发现失去了唯一的对照。",
+    chars: 700,
+    gate_pass: false,
+    humanness: 80,
+    blockers: ["absolute_claim"],
+    warns: [],
+    drift: [],
+  },
+  0,
+);
+ok(evidenceRun.evidence.length >= 2, "诊断从失败 run 摘出原文证据");
+ok(evidenceRun.evidence.some((item) => /持有方/.test(item.snippet)), "原文证据保留表格行上下文");
+ok(evidenceForRun({ ok: true, body: "没有红线词" }).length === 0, "没有命中词时不编造证据");
 
 console.log("[5f] 评测脚本参数安全");
 const h21Path = path.join(ROOT, "harness/reports/2026-12-10-h2.1.md");
@@ -419,6 +440,34 @@ const generated = generate(multiDiag, "# base\n", { source: "synthetic.json" });
 ok(generated.plan.candidates.length === 4, "候选生成器按当前诊断产出四个候选");
 ok(generated.plan.boundary.writes_formal_skill === false, "候选生成器声明不写正式 Skill");
 ok(generated.candidates.every((c) => c.text.includes("h3.3-candidate:start")), "候选生成器产物带可追踪标记");
+const holdingGuidance = guidanceForEvidence([
+  { code: "absolute_claim", token: "唯一", snippet: "| 业务状态 | 不持有 | 唯一持有方 |" },
+]);
+ok(holdingGuidance.some((step) => /业务状态由运行时持有/.test(step)), "证据命中“持有方”时给正向归属写法");
+const compareGuidance = guidanceForEvidence([
+  { code: "absolute_claim", token: "唯一", snippet: "我失去了唯一的对照。" },
+]);
+ok(compareGuidance.some((step) => /这次只改一处/.test(step)), "证据命中“对照”时给正向对照写法");
+ok(guidanceForEvidence([{ code: "body_too_short", count: 1 }]).length === 0, "非绝对化证据不生成改写建议");
+const enriched = withEvidenceGuidance(
+  [{ cluster: "absolute_claim", rule: RULES.absolute_claim }],
+  [{ code: "absolute_claim", token: "唯一", snippet: "唯一的结论" }],
+);
+ok(enriched[0].rule.steps.some((step) => /单个指标/.test(step)), "证据改写只追加到绝对化规则");
+const evidenceDiag = {
+  ...multiDiag,
+  candidate: {
+    ...multiDiag.candidate,
+    failure_evidence: [
+      { code: "absolute_claim", token: "唯一", snippet: "| 业务状态 | 不持有 | 唯一持有方 |" },
+    ],
+  },
+};
+const evidenceGenerated = generate(evidenceDiag, "# base\n", { source: "synthetic.json" });
+const evidenceFocus = evidenceGenerated.candidates.find((c) => c.name === "focus-absolute-claim");
+ok(evidenceGenerated.plan.evidence.count === 1, "候选计划记录原文证据条数");
+ok(evidenceFocus && /业务状态由运行时持有/.test(evidenceFocus.text), "候选文件写入正向替换");
+ok(evidenceFocus && !/唯一持有方/.test(evidenceFocus.text), "候选文件不把失败原句塞进 Skill");
 let noCandidateThrew = false;
 try {
   generate({ ...multiDiag, candidate: null }, "# base\n", { source: "synthetic.json" });

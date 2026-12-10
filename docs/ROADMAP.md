@@ -149,7 +149,11 @@
   `body_too_short`、`title_too_long` 映射成 3 个单点 + 1 个合并候选，只写
   `harness/candidates/`；不调模型、不评估、不写正式 Skill。`combined` 已跑
   20×3 + robust：基线 0.8667、候选 0.9167，`keep=false`，失败簇仍是
-  `absolute_claim` 5 次；v1 要从失败 run 抽具体句子做正向替换。
+  `absolute_claim` 5 次。v1 把诊断升级为 v2，从失败 run 摘原文证据，按上下文
+  生成正向替换；`focus-absolute-claim` 20×3 基线 0.85 / 3381.34、候选
+  0.9333 / 3537.98，`keep=false`（门禁 +8.33 个百分点，未到 +10），绝对化
+  从 5 次降到 3 次；g05 的“最便宜”和 g13 标题超长不在本候选规则内。正式
+  Skill 未改，下一步 v2 合并 baseline + candidate 证据。
 - [ ] **I5 前置：A/B 误判**——`scripts/wechat_sandbox.js` 已覆盖 3 条选题各 3 次：
   规范选题 brief 的 facts/avoid 后 harness `9/9`，产品审稿 `0/9`，每次只差
   `no_ab_cta`；原始 brief 下还有 3 次「唯一」`absolute_claim`。

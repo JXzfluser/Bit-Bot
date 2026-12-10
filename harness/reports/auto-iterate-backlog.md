@@ -1,6 +1,6 @@
 # BitBot 自主迭代 Backlog
 
-更新：2026-12-11（第 13 轮：H3.3 候选生成器 v0；4 个候选已生成，combined 已评估但被 robust 拒绝；真实稿/CTA/选题仍等拍板）
+更新：2026-12-11（第 14 轮：H3.3 v1 证据驱动候选；诊断 v2 带原文证据，`focus-absolute-claim` 20×3 候选 0.9333，仍被 robust 拒绝；真实稿/CTA/选题仍等拍板）
 
 北极星：Bot 驱动的一个人的内容团队 OS，每周由 Bot 自主推进到「待发、人只审批」的闭环篇数。
 
@@ -28,7 +28,10 @@
 | P0 | 公众号凭证 / 关闭 dry-run | blocked | 能拿到真 `media_id`，稿子能进真草稿箱；不伪造 | 连接 appid 末四位 `7cd1`；当前 `dry_run=true` | 用户 |
 | P0 | H3.3 候选生成器 v0 | done | 从诊断失败簇生成单点/合并候选；只写 `harness/candidates/`，不调模型、不评估、不写正式 Skill；未知失败码不编规则 | `scripts/candidate_gen.js`、`harness/reports/2026-12-11-h3.3-candidate-plan.md/.json`、4 个 `2026-12-11-h3.3-*.md`；`check_harness` 85/0 | Harness |
 | P0 | 评估 combined 生成候选 | done | 20×3 + robust；不过门就记录失败簇，不写正式 Skill | `2026-12-11-h3.3-combined-result.md`；基线 0.8667 / 3392.99，候选 0.9167 / 3539.67，`keep=false`；absolute_claim 5 次 | Harness |
-| P0 | H3.3 候选生成器 v1 | next | 从失败 run 抽取具体句子，生成正向替换；不靠黑名单枚举；仍只写 `harness/candidates/` | combined 的 g06 三次“唯一持有方”、g03“唯一的对照”、g14“唯一结论” | Harness |
+| P0 | H3.3 候选生成器 v1 | done | 从失败 run 抽取具体句子，按上下文生成正向替换；不靠黑名单枚举；仍只写 `harness/candidates/` | `scripts/eval_diagnose.js` v2、`scripts/candidate_gen.js`、`harness/reports/2026-12-11-h3.3-v1-focus-result.md`；`check_harness` 96/0 | Harness |
+| P0 | 评估 v1 focus-absolute-claim | done | 20×3 + robust；不过门就记录失败簇和下降 brief，不写正式 Skill | `2026-12-11-h3-592d3024.md`、`2026-12-11-h3.3-v1-diagnostics.md/.json`；基线 0.85/3381.34，候选 0.9333/3537.98，`keep=false`；绝对化 5→3，g05/g13 下降 | Harness |
+| P0 | H3.3 v2 证据合并 | next | 合并 baseline + candidate 证据；先只扩展证据来源，不混入 title buffer；仍只写候选 | v1 漏掉 baseline 的“唯一入口/绝对公平/唯一接口”；v1 候选 g05“最便宜”、g13 标题超长 | Harness |
+| P1 | H3.3 成本语境 / 标题候选 | later | 分别评审“最便宜”正向写法与 title buffer，不把两类风险压进一个合并候选 | v1 g05 `最便宜`、g13 `title_too_long` | Harness + 产品 |
 | P1 | 封存题自动过门 | later | 候选胜出后自动跑 heldback；掉分即拒绝写回。当前固定封存题只验审稿器 | 报告字段 + 门禁 | Harness |
 | P1 | 真实发布数据回填 | later | 阅读/涨粉/留言/分享有真实值，能进内容漏斗 | `data/wechat-mp/`、`docs/qa` | 产品 + 人 |
 | P2 | 收紧「没选 B」既有误判 | later | `我选了 A 方案，没选 B` 不应被当成 A/B 选择题；不能误伤合法「选 A」 | `harness/evals/wechat/cta-cases.json` 的 `known_issues`；需单独评估 `选\s*[ABC]` 的负向语境 | Harness |
@@ -37,10 +40,9 @@
 
 ## 本轮判断
 
-- 第 13 轮没有继续刷 H3.2 单点候选，也没有新增只读审批工具；按 D-011 的解冻条件，做 H3.3 候选生成器 v0。
-- 生成器只做确定性映射：把诊断里的 `absolute_claim`、`body_too_short`、`title_too_long` 映射成 3 条规则，产出 3 个单点候选 + 1 个合并候选。
-- 候选只写 `harness/candidates/`，带可追踪标记，重复生成会替换旧段；不调模型、不评估、不写正式 Skill、不碰真实 `data/`。
-- `combined` 已跑 20×3 + robust：基线 0.8667 / 3392.99，候选 0.9167 / 3539.67，`keep=false`；门禁 +5.0 个百分点、总分 +4.3%，未达 +10；g03/g06/g14 各降 33.3 个百分点。
-- 候选失败簇只剩 `absolute_claim` 5 次，具体命中是 g06 三次“唯一持有方”、g03“唯一的对照”、g14“唯一结论”。这说明否定式黑名单枚举不够，v1 要从失败 run 抽具体句子做正向替换。
-- 这解决的是“诊断到候选”的手工断点，不是“候选已经胜出”。真实北极星仍是待发 0、已发 0、新建 0、选题池 0。
-- 下一轮先做 v1 并再评估；真实稿、CTA、选题三项仍等用户拍板，没有授权不写真实 data、不改产品代码。
+- 第 14 轮没有继续刷 H3.2 单点候选，也没有新增只读审批工具；按 D-011 的解冻条件，把 H3.3 从“失败码映射”推进到“失败原文证据驱动”。
+- 诊断升级为 `h3.3-diagnostics/v2`，新增 `failure_evidence`：只摘正文里真正命中产品绝对化黑名单的句子，表格行保留整行；不调模型、不改题库/grader。
+- 候选生成器只追加正向替换，不把失败原句塞回 Skill；`focus-absolute-claim` 生成 3 条改写，覆盖“对照 / 持有 / 结论”三个上下文。
+- 20×3 + robust：基线 0.85 / 3381.34，候选 0.9333 / 3537.98，`keep=false`；门禁 +8.33 个百分点、总分 +4.63%，未达 +10；g05/g13 各降 33.3 个百分点。
+- 绝对化从 combined 的 5 次降到 3 次，说明“原文证据 → 正向替换”是有效方向；但 g05“最便宜”、g13 标题超长不在这次规则里，v2 要先合并 baseline + candidate 证据，再单独评审成本语境和 title buffer。
+- 这不是候选胜出，也不是北极星进展；真实内容闭环仍是待发 0、已发 0、新建 0、选题池 0，阻塞仍在用户拍板和 `dry_run`。

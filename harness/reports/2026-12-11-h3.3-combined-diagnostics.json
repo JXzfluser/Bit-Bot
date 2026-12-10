@@ -1,6 +1,6 @@
 {
-  "schema": "h3.3-diagnostics/v1",
-  "generated_at": "2026-12-10T18:11:45.529Z",
+  "schema": "h3.3-diagnostics/v2",
+  "generated_at": "2026-12-10T19:12:14.812Z",
   "report_date": "2026-12-11",
   "source": "harness/evals/wechat/h2-last-run.json",
   "date": "2026-12-11",
@@ -35,6 +35,13 @@
         "drift": [],
         "failure_codes": [
           "absolute_claim"
+        ],
+        "evidence": [
+          {
+            "code": "absolute_claim",
+            "token": "唯一",
+            "snippet": "| 业务状态 | 不持有 | 唯一持有 |"
+          }
         ]
       },
       {
@@ -53,6 +60,18 @@
         "drift": [],
         "failure_codes": [
           "absolute_claim"
+        ],
+        "evidence": [
+          {
+            "code": "absolute_claim",
+            "token": "唯一",
+            "snippet": "于是我做了个决定：把运行时抽成一个独立服务，三端都当它是唯一入口。"
+          },
+          {
+            "code": "absolute_claim",
+            "token": "唯一",
+            "snippet": "| 业务状态 | 不持有 | 唯一持有 |"
+          }
         ]
       },
       {
@@ -71,6 +90,13 @@
         "drift": [],
         "failure_codes": [
           "absolute_claim"
+        ],
+        "evidence": [
+          {
+            "code": "absolute_claim",
+            "token": "唯一",
+            "snippet": "现在反过来了：block 是唯一诚实的中间态。"
+          }
         ]
       },
       {
@@ -87,6 +113,13 @@
         "drift": [],
         "failure_codes": [
           "absolute_claim"
+        ],
+        "evidence": [
+          {
+            "code": "absolute_claim",
+            "token": "绝对",
+            "snippet": "我得说清楚，这不是绝对公平的方案。"
+          }
         ]
       },
       {
@@ -105,6 +138,13 @@
         "drift": [],
         "failure_codes": [
           "absolute_claim"
+        ],
+        "evidence": [
+          {
+            "code": "absolute_claim",
+            "token": "绝对",
+            "snippet": "这不能保证绝对公平，我没这么说过。"
+          }
         ]
       },
       {
@@ -123,6 +163,13 @@
         "drift": [],
         "failure_codes": [
           "absolute_claim"
+        ],
+        "evidence": [
+          {
+            "code": "absolute_claim",
+            "token": "绝对",
+            "snippet": "这次没测题库规模对结果的影响，也不承诺绝对公平。"
+          }
         ]
       },
       {
@@ -141,6 +188,13 @@
         "drift": [],
         "failure_codes": [
           "absolute_claim"
+        ],
+        "evidence": [
+          {
+            "code": "absolute_claim",
+            "token": "唯一",
+            "snippet": "结论先说：文末的 A/B 不是装饰，它是把“读完”变成“做点什么”的唯一接口。"
+          }
         ]
       },
       {
@@ -160,7 +214,61 @@
         "drift": [],
         "failure_codes": [
           "absolute_claim"
+        ],
+        "evidence": [
+          {
+            "code": "absolute_claim",
+            "token": "唯一",
+            "snippet": "它是全文唯一一次向读者要动作的地方。"
+          }
         ]
+      }
+    ],
+    "failure_evidence": [
+      {
+        "code": "absolute_claim",
+        "token": "唯一",
+        "snippet": "| 业务状态 | 不持有 | 唯一持有 |"
+      },
+      {
+        "code": "absolute_claim",
+        "token": "唯一",
+        "snippet": "于是我做了个决定：把运行时抽成一个独立服务，三端都当它是唯一入口。"
+      },
+      {
+        "code": "absolute_claim",
+        "token": "唯一",
+        "snippet": "| 业务状态 | 不持有 | 唯一持有 |"
+      },
+      {
+        "code": "absolute_claim",
+        "token": "唯一",
+        "snippet": "现在反过来了：block 是唯一诚实的中间态。"
+      },
+      {
+        "code": "absolute_claim",
+        "token": "绝对",
+        "snippet": "我得说清楚，这不是绝对公平的方案。"
+      },
+      {
+        "code": "absolute_claim",
+        "token": "绝对",
+        "snippet": "这不能保证绝对公平，我没这么说过。"
+      },
+      {
+        "code": "absolute_claim",
+        "token": "绝对",
+        "snippet": "这次没测题库规模对结果的影响，也不承诺绝对公平。"
+      },
+      {
+        "code": "absolute_claim",
+        "token": "唯一",
+        "snippet": "结论先说：文末的 A/B 不是装饰，它是把“读完”变成“做点什么”的唯一接口。"
+      },
+      {
+        "code": "absolute_claim",
+        "token": "唯一",
+        "snippet": "它是全文唯一一次向读者要动作的地方。"
       }
     ]
   },
@@ -188,6 +296,13 @@
         "drift": [],
         "failure_codes": [
           "absolute_claim"
+        ],
+        "evidence": [
+          {
+            "code": "absolute_claim",
+            "token": "唯一",
+            "snippet": "因为一旦同一轮里两边都改，我就失去了唯一的对照。"
+          }
         ]
       },
       {
@@ -206,6 +321,13 @@
         "drift": [],
         "failure_codes": [
           "absolute_claim"
+        ],
+        "evidence": [
+          {
+            "code": "absolute_claim",
+            "token": "唯一",
+            "snippet": "| 业务状态 | 不持有 | 唯一持有方 |"
+          }
         ]
       },
       {
@@ -224,6 +346,13 @@
         "drift": [],
         "failure_codes": [
           "absolute_claim"
+        ],
+        "evidence": [
+          {
+            "code": "absolute_claim",
+            "token": "唯一",
+            "snippet": "| 业务状态 | 不持有 | 唯一持有方 |"
+          }
         ]
       },
       {
@@ -243,6 +372,13 @@
         "drift": [],
         "failure_codes": [
           "absolute_claim"
+        ],
+        "evidence": [
+          {
+            "code": "absolute_claim",
+            "token": "唯一",
+            "snippet": "| 业务状态 | 不持有 | 唯一持有方 |"
+          }
         ]
       },
       {
@@ -261,7 +397,41 @@
         "drift": [],
         "failure_codes": [
           "absolute_claim"
+        ],
+        "evidence": [
+          {
+            "code": "absolute_claim",
+            "token": "唯一",
+            "snippet": "我也不把阅读当唯一结论。"
+          }
         ]
+      }
+    ],
+    "failure_evidence": [
+      {
+        "code": "absolute_claim",
+        "token": "唯一",
+        "snippet": "因为一旦同一轮里两边都改，我就失去了唯一的对照。"
+      },
+      {
+        "code": "absolute_claim",
+        "token": "唯一",
+        "snippet": "| 业务状态 | 不持有 | 唯一持有方 |"
+      },
+      {
+        "code": "absolute_claim",
+        "token": "唯一",
+        "snippet": "| 业务状态 | 不持有 | 唯一持有方 |"
+      },
+      {
+        "code": "absolute_claim",
+        "token": "唯一",
+        "snippet": "| 业务状态 | 不持有 | 唯一持有方 |"
+      },
+      {
+        "code": "absolute_claim",
+        "token": "唯一",
+        "snippet": "我也不把阅读当唯一结论。"
       }
     ]
   },
@@ -304,6 +474,13 @@
           "drift": [],
           "failure_codes": [
             "absolute_claim"
+          ],
+          "evidence": [
+            {
+              "code": "absolute_claim",
+              "token": "唯一",
+              "snippet": "因为一旦同一轮里两边都改，我就失去了唯一的对照。"
+            }
           ]
         }
       ],
@@ -349,6 +526,13 @@
           "drift": [],
           "failure_codes": [
             "absolute_claim"
+          ],
+          "evidence": [
+            {
+              "code": "absolute_claim",
+              "token": "唯一",
+              "snippet": "| 业务状态 | 不持有 | 唯一持有方 |"
+            }
           ]
         },
         {
@@ -367,6 +551,13 @@
           "drift": [],
           "failure_codes": [
             "absolute_claim"
+          ],
+          "evidence": [
+            {
+              "code": "absolute_claim",
+              "token": "唯一",
+              "snippet": "| 业务状态 | 不持有 | 唯一持有方 |"
+            }
           ]
         },
         {
@@ -386,6 +577,13 @@
           "drift": [],
           "failure_codes": [
             "absolute_claim"
+          ],
+          "evidence": [
+            {
+              "code": "absolute_claim",
+              "token": "唯一",
+              "snippet": "| 业务状态 | 不持有 | 唯一持有方 |"
+            }
           ]
         }
       ],
@@ -471,6 +669,13 @@
           "drift": [],
           "failure_codes": [
             "absolute_claim"
+          ],
+          "evidence": [
+            {
+              "code": "absolute_claim",
+              "token": "唯一",
+              "snippet": "我也不把阅读当唯一结论。"
+            }
           ]
         }
       ],
@@ -550,6 +755,13 @@
           "drift": [],
           "failure_codes": [
             "absolute_claim"
+          ],
+          "evidence": [
+            {
+              "code": "absolute_claim",
+              "token": "唯一",
+              "snippet": "因为一旦同一轮里两边都改，我就失去了唯一的对照。"
+            }
           ]
         }
       ]
@@ -576,6 +788,13 @@
           "drift": [],
           "failure_codes": [
             "absolute_claim"
+          ],
+          "evidence": [
+            {
+              "code": "absolute_claim",
+              "token": "唯一",
+              "snippet": "| 业务状态 | 不持有 | 唯一持有方 |"
+            }
           ]
         },
         {
@@ -594,6 +813,13 @@
           "drift": [],
           "failure_codes": [
             "absolute_claim"
+          ],
+          "evidence": [
+            {
+              "code": "absolute_claim",
+              "token": "唯一",
+              "snippet": "| 业务状态 | 不持有 | 唯一持有方 |"
+            }
           ]
         },
         {
@@ -613,6 +839,13 @@
           "drift": [],
           "failure_codes": [
             "absolute_claim"
+          ],
+          "evidence": [
+            {
+              "code": "absolute_claim",
+              "token": "唯一",
+              "snippet": "| 业务状态 | 不持有 | 唯一持有方 |"
+            }
           ]
         }
       ]
@@ -639,6 +872,13 @@
           "drift": [],
           "failure_codes": [
             "absolute_claim"
+          ],
+          "evidence": [
+            {
+              "code": "absolute_claim",
+              "token": "唯一",
+              "snippet": "我也不把阅读当唯一结论。"
+            }
           ]
         }
       ]

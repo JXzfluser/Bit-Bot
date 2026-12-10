@@ -118,6 +118,58 @@ const FAILURE_ORDER = [
   "gate_failed_unknown",
 ];
 
+/**
+ * v1 的证据映射：不把失败原句塞进候选，避免模型照抄；
+ * 只根据原文上下文选择一条正向写法。
+ */
+const EVIDENCE_GUIDANCE = [
+  { match: /持有|状态/, step: "表格里直接写“业务状态由运行时持有”，不给“持有”加排他修饰。" },
+  { match: /对照|比较|变量/, step: "写对照时，用“这次只改一处，前后才能对照”。" },
+  { match: /结论|判断|指标/, step: "写结论时，用“这个样本里，单个指标只能说明一部分”。" },
+  { match: /入口|来源|通道/, step: "写入口或来源时，用“目前只有这一条入口”或“当前由运行时提供”。" },
+  { match: /100%|百分之百/, step: "写比例时，只写 facts 里的计数，不写 100%。" },
+  { match: /最便宜|最好用|第一名/, step: "写产品对比时，只写“这次测的这款”和具体差异。" },
+  { match: /万能|永久免费|包治/, step: "写适用范围时，用“这次只覆盖这一种”，不写包打天下。" },
+  { match: /绝对/, step: "写确定性时，用“在这次的样本里”。" },
+];
+
+function guidanceForEvidence(evidence) {
+  const out = [];
+  const seen = new Set();
+  for (const item of evidence || []) {
+    if (item.code !== "absolute_claim") continue;
+    const text = `${item.token || ""} ${item.snippet || ""}`;
+    const rule = EVIDENCE_GUIDANCE.find((entry) => entry.match.test(text));
+    const step = rule
+      ? rule.step
+      : "写判断时，用“这次样本里”开头，先给边界，再加不排他的结论。";
+    if (seen.has(step)) continue;
+    seen.add(step);
+    out.push(step);
+    if (out.length >= 4) break;
+  }
+  return out;
+}
+
+function withEvidenceGuidance(mapped, evidence) {
+  const guidance = guidanceForEvidence(evidence);
+  if (!guidance.length) return mapped;
+  return mapped.map((item) => {
+    if (item.cluster !== "absolute_claim") return item;
+    return {
+      ...item,
+      rule: {
+        ...item.rule,
+        steps: [
+          ...item.rule.steps,
+          "这次诊断命中的上下文，按下面正向写法替换：",
+          ...guidance.map((step) => `  - ${step}`),
+        ],
+      },
+    };
+  });
+}
+
 function sha1(text) {
   return crypto.createHash("sha1").update(String(text || ""), "utf8").digest("hex");
 }
@@ -237,9 +289,14 @@ function generate(diagnosis, baseSkill, options = {}) {
   if (!clusters.length) throw new Error("诊断里没有候选失败簇，不需要生成补丁");
   const { mapped, unmapped } = rulesForClusters(clusters);
   if (!mapped.length) throw new Error("诊断里的失败簇都没有已评审的生成规则");
+  const evidence = Array.isArray(diagnosis.candidate.failure_evidence)
+    ? diagnosis.candidate.failure_evidence
+    : [];
+  const guidance = guidanceForEvidence(evidence);
+  const enriched = withEvidenceGuidance(mapped, evidence);
 
   const date = options.date || localDate();
-  const variants = makeVariants(clusters, mapped);
+  const variants = makeVariants(clusters, enriched);
   const candidates = variants.map((variant) => {
     const text = buildCandidate(baseSkill, variant, sha1(source));
     return {
@@ -255,7 +312,7 @@ function generate(diagnosis, baseSkill, options = {}) {
   });
 
   const plan = {
-    schema: "h3.3-candidate-plan/v1",
+    schema: "h3.3-candidate-plan/v2",
     generated_at: new Date().toISOString(),
     report_date: date,
     diagnosis: {
@@ -270,6 +327,15 @@ function generate(diagnosis, baseSkill, options = {}) {
       path: path.relative(ROOT, skillPath),
       sha1: sha1(baseSkill),
       base_without_auto_block_sha1: sha1(stripAutoBlock(baseSkill)),
+    },
+    evidence: {
+      count: evidence.length,
+      items: evidence.slice(0, 8).map((item) => ({
+        code: item.code,
+        token: item.token || "",
+        snippet: item.snippet || "",
+      })),
+      guidance,
     },
     clusters,
     mapped: mapped.map((item) => ({
@@ -316,6 +382,19 @@ function markdown(plan) {
   lines.push(`- 基线门禁：${pct(plan.diagnosis.baseline_gate)}；候选门禁：${pct(plan.diagnosis.candidate_gate)}`);
   lines.push(`- 正式 Skill：\`${plan.skill.path}\`，sha1 \`${plan.skill.sha1.slice(0, 12)}...\``);
   lines.push("");
+  if (plan.evidence && plan.evidence.count) {
+    lines.push("## 原文证据");
+    lines.push("");
+    lines.push("| 失败码 | 命中词 | 原文片段 |");
+    lines.push("| --- | --- | --- |");
+    for (const item of plan.evidence.items) {
+      const snippet = String(item.snippet || "").replace(/\|/g, "\\|").replace(/\n/g, " ");
+      lines.push(`| ${item.code} | ${item.token || "—"} | ${snippet} |`);
+    }
+    lines.push("");
+    lines.push("候选文件只写正向替换，不把上面的原句塞进 Skill，避免模型照抄。");
+    lines.push("");
+  }
   lines.push("## 失败簇");
   lines.push("");
   lines.push("| 失败码 | 次数 | 映射规则 |");
@@ -451,6 +530,9 @@ if (require.main === module) {
 
 module.exports = {
   RULES,
+  EVIDENCE_GUIDANCE,
+  guidanceForEvidence,
+  withEvidenceGuidance,
   sortedClusters,
   rulesForClusters,
   stripAutoBlock,

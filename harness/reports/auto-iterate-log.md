@@ -1006,3 +1006,93 @@ H3.2：从当前正式 Skill 出发，只加“否定句里的黑名单词也拦
 - 若用户批准 CTA：只改 `CTA_PATTERNS` 一处，跑探针、eval、check、gate；不顺手修「没选 B」。
 - 若用户批准选题：先只入池，不自动立稿；入池后再决定候选 1 是否立稿。
 - 若仍未拍板：做 H3.3 v1，从 `h2-last-run.json` 的失败 run 抽取具体句子，生成“唯一持有方 → 当前由运行时持有”这类正向替换；仍只写候选，不自动写回。
+
+---
+
+## 2026-12-11 第 14 轮：H3.3 证据驱动候选 v1
+
+### 盘点
+
+- 上一轮目标已完成并提交 `880ef756`：H3.3 候选生成器 v0、4 个候选、combined 评估。
+- 当前最大阻塞没变：真实稿未批准 `review + design`、产品 A/B 误判未拍板、3 条选题未入池、公众号仍 `dry_run=true`。
+- 北极星真实值仍是本周待发 `0`、已发 `0`、新建 `0`、选题池 `0`；目标 `blocked`，预算 `1/12`；唯一 `design` 稿仍 `review_missing`。
+- 本轮选不依赖拍板的 H3.3 v1：v0 只靠失败码和通用黑名单，combined 仍有 5 次 `absolute_claim`；v1 改为从失败 run 摘正文原文，按上下文生成正向替换。
+
+### 产品评审
+
+- 候选 A：真实稿 `review + design`。用户价值最高，但写真实 `review.json`、改阶段，需拍板，本轮不做。
+- 候选 B：产品 A/B 补丁。已有 9/9、8/8 预演，但改产品代码需拍板，本轮不做。
+- 候选 C：H3.3 v1 证据驱动候选生成器。用户价值高（直接处理模型反复写“唯一”的真实失败）、证据强（上一轮 combined 有 5 条原文）、成本中等、风险低（只写 `harness/candidates/`）、可验证（单测 + 20×3）；本轮选 C。
+- 候选 D：同时评估 4 个候选。成本高，且应先验证“证据驱动”这一改变是否有效；后置。
+- 本机仍未安装 `cc-thinking-skills`，继续用用户价值/证据/成本/风险/可验证性五维评审并记录，没有伪造流程。
+
+### 架构评审
+
+- 只改 `scripts/eval_diagnose.js`、`scripts/candidate_gen.js`、`scripts/check_harness.js` 和 `harness/`、`docs/`、`README.mbt.md`。
+- 诊断从 `v1` 升到 `v2`，新增 `failure_evidence`：只读 `h2-last-run.json` 中失败 run 的标题/正文，只摘真正命中产品 `BANNED_ABSOLUTE` 的正文句子；表格行保留整行。不调模型、不改题库、不改 grader。
+- 候选生成器新增 `guidanceForEvidence`、`withEvidenceGuidance`：按证据上下文选正向写法，最多 4 条，只追加到 `absolute_claim` 规则；候选文件不写失败原句，避免模型照抄。
+- 未知失败码、无候选证据、非绝对化证据都不生成改写；没有证据时退回 v0 行为。
+- 单测从 85 增至 96；不新增第三方依赖，不改产品代码。
+
+### 执行
+
+1. `eval_diagnose.js` 新增 `lineAt`、`sentenceAt`、`evidenceForRun`、`MAX_EVIDENCE`，`summarizeRun` / `summarizeSide` / `diagnose` 带出证据。
+2. `candidate_gen.js` 新增 `EVIDENCE_GUIDANCE`、`guidanceForEvidence`、`withEvidenceGuidance`，计划 JSON 增加 `evidence` 区块，Markdown 增加“原文证据”表。
+3. 用 combined 诊断生成 v2 诊断：候选证据 3 条，分别是“失去了唯一的对照”“唯一持有方”×3、“不把阅读当唯一结论”。
+4. 重新生成 4 个候选；`focus-absolute-claim` 新增三条正向替换：对照只改一处、业务状态由运行时持有、单个指标只能说明一部分。
+5. 跑 `node scripts/eval_generate.js --repeats 3 --concurrency 4 --tolerance robust --candidate harness/candidates/2026-12-11-h3.3-focus-absolute-claim.md`。
+6. 结果：基线 `0.8500` / `3381.34` / `88.77`；候选 `0.9333` / `3537.98` / `87.32`；`keep=false`，原因“整体门禁未达 +10 个百分点（0.85 → 0.9333，需 ≥0.9500）”。
+7. 变化：门禁 `+8.33` 个百分点、总分 `+4.63%`，都未达 `+10%`；g05 `100→66.7`、g13 `100→66.7`，共 2 个 brief 下降，超过 `maxDrops=1`。
+8. 候选失败：`absolute_claim` 3 次（g04“唯一跑出来的回合”、g05“最便宜”、g14“唯一结论”），`title_too_long` 1 次（g13 标题 33 字）；0 次生成失败，数字漂移 `1/120`，A/B 放宽后仍被拦 `0/120`。
+
+### 判断
+
+- 证据驱动是真实增量：绝对化从 combined 的 5 次降到 3 次，候选门禁从 0.9167 升到 0.9333，下降 brief 从 3 个降到 2 个。
+- 但“生成候选”不等于“候选胜出”。门禁差 1.67 个百分点、总分差约 181 分，且 g05/g13 两个下降；不能把“绝对化减少”当成已过门。
+- v1 选择证据的范围太窄：只用了 candidate evidence，漏掉 baseline 里的“唯一入口/绝对公平/唯一接口”；g05“最便宜”和 g13 标题超长不在 `absolute_claim` 规则内，说明下一版不能只继续补同一个黑名单。
+- 正式 Skill 保持 `83095d5c...`，产品代码保持 `3ca5f582...`，真实 `data/` 未写。
+
+### 验证
+
+- `node --check scripts/eval_diagnose.js`、`scripts/candidate_gen.js`、`scripts/check_harness.js`：通过
+- `node scripts/eval_wechat.js --all`：公开 20/20、封存 5/5，`EVAL PASS`
+- `node scripts/harness_audit.js`：`PASS=47 FAIL=0`
+- `node scripts/check_harness.js`：`PASS=96 FAIL=0`
+- `moon test`：460/460
+- `node scripts/gate.js --all`：`OK 33/33`
+- `node scripts/north_star.js --write`：`EXIT=0`；真实值仍是待发 0、已发 0、新建 0、选题池 0，`not_ready 1 review_missing`
+- `node scripts/approval_pack.js --write`：`EXIT=0`；真实稿/CTA/选题仍 `ready_to_apply`
+- 写入边界复核：正式 Skill sha1 `83095d5c...`、产品代码无 diff、真实稿 stage `design`、`review.json` 仍不存在、`topics.json` 仍不存在
+
+### 产物
+
+- `scripts/eval_diagnose.js`（v2 证据）
+- `scripts/candidate_gen.js`（v1 正向替换）
+- `scripts/check_harness.js`（`[5h]` 96/0）
+- `harness/candidates/2026-12-11-h3.3-focus-absolute-claim.md`
+- 其余 3 个候选同步重生成
+- `harness/reports/2026-12-11-h3.3-combined-diagnostics.md/.json`（v2 证据）
+- `harness/reports/2026-12-11-h3.3-candidate-plan.md/.json`
+- `harness/reports/2026-12-11-h3-592d3024.md`（v1 20×3）
+- `harness/reports/2026-12-11-h3.3-v1-diagnostics.md/.json`
+- `harness/reports/2026-12-11-h3.3-v1-focus-result.md`
+- `harness/reports/north-star-latest.md/.json`
+- `harness/reports/approval-pack-latest.md/.json`
+- `harness/reports/auto-iterate-backlog.md`
+- `harness/facts.md`、`harness/inbox.md`、`harness/README.md`
+- `docs/harness.md`、`docs/ROADMAP.md`、`README.mbt.md`
+
+### 未完成 / 需要拍板
+
+- **真实稿 review + design**：A 批准执行；B 暂不动；C 回退阶段。
+- **产品 A/B 误判**：A 按预演补丁改 `CTA_PATTERNS`；B 保持产品代码不动；C 每次人工 `overrideReview`。
+- **选题入池**：A 3 条都入池；B 只入候选 1；C 用户自己给题/证据。
+- **公众号凭证**：`dry_run=true` 仍未关闭。
+- **H3.3 v2**：合并 baseline + candidate 证据；单独评审“最便宜”成本语境和 title buffer，不能把两类风险混在一次合并里。
+
+### 下一轮最优先
+
+- 若用户批准真实稿：按审批包执行 `review → design`，核对 `review.draft_sha1`，再刷新 `north_star --write`；预期真实 `ready_now=1`。
+- 若用户批准 CTA：只改 `CTA_PATTERNS` 一处，跑探针、eval、check、gate；不顺手修「没选 B」。
+- 若用户批准选题：先只入池，不自动立稿；入池后再决定候选 1 是否立稿。
+- 若仍未拍板：做 H3.3 v2，先只扩展证据来源到 baseline + candidate，再用同一 `focus-absolute-claim` 评估；title buffer 单独做候选，不混入。

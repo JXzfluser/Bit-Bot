@@ -11,7 +11,7 @@
 - 2026-12-04：两篇真实文章已跑过流水线；其中《Agent 接手周报后，我每周省下 90 分钟》
   正文 653 字、人味分 84、审稿无 blocker。来源：`data/wechat-mp/articles/`。
 - 2026-12-10：H2 3 条 brief × 3 次，基线 8/9 过审、降级候选 1/6，正式 Skill 未变。来源：`harness/reports/2026-12-10-h2.md`。
-- 2026-12-11：`eval_diagnose` 把 H3.2 v3 拆成 `absolute_claim` 2、`body_too_short` 2、`title_too_long` 1；`candidate_gen` 生成 4 个候选，`combined` 20×3 + robust 被拒：基线 0.8667/3392.99，候选 0.9167/3539.67；失败簇 `absolute_claim` 5 次（g06 三次“唯一持有方”、g03“唯一的对照”、g14“唯一结论”）。正式 Skill 未改。来源：`harness/reports/2026-12-11-h3.3-combined-result.md`。
+- 2026-12-11：`eval_diagnose` 把 H3.2 v3 拆成 `absolute_claim` 2、`body_too_short` 2、`title_too_long` 1；`candidate_gen` 生成 4 个候选，`combined` 20×3 + robust 被拒：基线 0.8667/3392.99，候选 0.9167/3539.67；失败簇 `absolute_claim` 5 次（g06 三次“唯一持有方”、g03“唯一的对照”、g14“唯一结论”）。同一轮 v1 证据驱动候选 `focus-absolute-claim`：诊断 v2 从失败 run 摘 3 条原文证据，生成 3 条正向替换；20×3 + robust 基线 0.85/3381.34、候选 0.9333/3537.98，`keep=false`（门禁 +8.33 个百分点，未到 +10），绝对化 3 次、下降 g05/g13。正式 Skill 未改。来源：`harness/reports/2026-12-11-h3.3-combined-result.md`、`...-v1-focus-result.md`。
 - 2026-12-11：`scripts/approval_pack.js` 只读生成三项审批包；真实稿/CTA/选题均为 `ready_to_apply`，真实 data、产品代码、正式 Skill 未写。来源：`harness/reports/2026-12-11-approval-pack.md`。
 - 2026-12-10：H2.1 生成评测 20 条 brief × 3 次（60 次）；基线门禁通过 35/60
   （0.5833），总分 2496.34，人味均分 76.78；数字漂移 blocker 0/60 触发，

@@ -15,3 +15,4 @@
 - H3.3 诊断器（2026-12-11）：只读拆解最近一次 20×3，候选失败簇为 `absolute_claim` 2、`body_too_short` 2、`title_too_long` 1；g01 -66.7 个百分点，g13/g14/g15 各 -33.3，g12 +100。报告 `harness/reports/2026-12-11-h3.3-diagnostics.md`。D-011 冻结 H3.2 单点候选。
 - 审批包（2026-12-11）：`scripts/approval_pack.js` 只读生成真实稿/CTA/选题三项，全部 `ready_to_apply`；命令、预期、回滚都在 `harness/reports/2026-12-11-approval-pack.md`，真实 data 未写。
 - H3.3 候选生成器（2026-12-11）：`scripts/candidate_gen.js` 按诊断失败簇生成 3 个单点 + 1 个合并候选，只写 `harness/candidates/`；未评估、未写正式 Skill。见 `harness/reports/2026-12-11-h3.3-candidate-plan.md`。
+- H3.3 v1 证据驱动候选（2026-12-11）：诊断 v2 从失败 run 摘原文，只生成正向替换；`focus-absolute-claim` 20×3 门禁 0.9333，仍被 robust 拒绝（需 ≥0.95）；g05 的“最便宜”、g13 标题超长不在本候选规则内。见 `harness/reports/2026-12-11-h3.3-v1-focus-result.md`。
