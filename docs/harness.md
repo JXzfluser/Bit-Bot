@@ -316,6 +316,31 @@ trial、dry-run 固定 2 轮 × 3 次、缺候选、非 3 次重复、报告命�
 本轮没有跑真实 120 次双跑（没有新候选），只用单测和 dry-run 验证工具；完整
 双跑报告留给下一次有候选时生成。
 
+### 12. 审批命令干跑（2026-12-11）
+
+`scripts/approval_rehearse.js` 把一页审批包里的三项，在临时 dataRoot 里按批准后的
+命令走一遍；它不替代用户拍板，只证明命令可执行、后置条件成立：
+
+```bash
+node scripts/approval_rehearse.js          # 打印 Markdown
+node scripts/approval_rehearse.js --json   # 结构化输出
+node scripts/approval_rehearse.js --write  # 写 harness/reports/*approval-rehearse*
+node scripts/approval_rehearse.js --keep   # 保留临时 dataRoot 排查
+```
+
+- 真实稿：在临时副本执行 `wx.js review` + `wx.js design`，核对 `ready_now=true`、
+  `review_state=current`、`stage=design`、`draft_sha1` 与审批包一致。
+- 选题：在临时副本执行 3 条 `topic add`，核对入池 3 条、标题不重复、文章数不变。
+- CTA：不应用补丁，只核对预演报告 `ok`、产品 sha1 一致、9/9 与 8/8，以及
+  `proposed_line` 只改 `CTA_PATTERNS` 一行。
+- 前后对真实 `data/wechat-mp` 做树 hash、对产品文件做 sha1；任一变化即退出 2。
+- 临时目录默认清理；不写真实 `review.json`/`topics.json`，不应用 CTA，不绕过批准。
+
+2026-12-11 实跑：真实稿 `rehearsed_pass`（review current、design、draft sha1
+`8e7986...`）；选题 `rehearsed_pass`（3 条，文章数 2→2）；CTA `evidence_checked`
+（9/9、8/8）；真实 data 与产品文件均未变。`check_harness` 新增 9 条纯函数/参数
+单测，当前 128/0。
+
 ## 现在能证明什么，不能证明什么
 
 **能证明**：
@@ -357,7 +382,7 @@ trial、dry-run 固定 2 轮 × 3 次、缺候选、非 3 次重复、报告命�
 ## 当前结果
 
 - `harness_audit`：47 项通过，0 失败。
-- `check_harness`：119 项通过，0 失败。
+- `check_harness`：128 项通过，0 失败。
 - 公开题 20/20，封存题 5/5，baseline 已写入。
 - H3.4 已写回正式 `wechat-writer/SKILL.md`（sha1 `4d966ac0...`）：标题闸
   ≤22 字且含阿拉伯数字/结果词，人味闸要求 ≥30% 短句、至少 1 处引语/

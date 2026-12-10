@@ -1354,3 +1354,87 @@ H3.2：从当前正式 Skill 出发，只加“否定句里的黑名单词也拦
 
 - 若用户批准真实稿/CTA/选题：优先执行审批包，把北极星从 0 推到 1，不再把 H3 当主线。
 - 若仍未拍板：做审批包的“干跑执行器”（只打印/校验，不写真实 data），或给 `--confirm` 加历史双跑回放测试；不继续加 H3 规则，不碰产品代码和真实 `data/`。
+
+---
+
+## 第 18 轮（2026-12-11 07:10）
+
+### 盘点
+
+- 上一轮目标完成：`eaafb976` 已提交，`eval_generate --confirm` 固定两轮 20×3、两次都 keep 才允许 `--apply`；`check_harness` 119/0；未跑真实 120 次双跑。
+- 当前最大未完成项没变：真实稿 `review + design`、产品 A/B 补丁、3 条选题入池、公众号 `dry_run` 都等用户拍板；北极星仍是 `ready_now 0`、本周待发 0、选题池 0。
+- 这轮做不依赖授权的审批命令干跑执行器：把“审批包说能执行”变成“临时副本真的执行过，且真实 data/产品文件未变”。
+
+### 产品评审
+
+本机仍未安装 `cc-thinking-skills`（`find` 覆盖 Doubao skills、`~/.agents/skills` 均无同名目录），没有伪造该流程；按五维评审。
+
+| 候选 | 用户价值 | 证据强度 | 成本 | 风险 | 可验证性 | 结论 |
+| --- | --- | --- | --- | --- | --- | --- |
+| A 真实稿 `review + design` | 最高，0→1 | 临时副本已验证 | 低 | 中，写真实 data | 高 | 等拍板 |
+| B 产品 A/B 补丁 | 高，解除 9/9 唯一 blocker | 9/9 + 8/8 预演 | 低 | 中，改产品代码 | 高 | 等拍板 |
+| C 3 条选题入池 | 高，解除选题池 0 | 3 条有证据 | 低 | 中，写真实 data | 高 | 等拍板 |
+| D 审批命令干跑执行器 | 中高，降低拍板后的执行风险 | 审批包 + 第 9 轮临时副本 | 中 | 低，只写临时目录 | 高 | 本轮做 |
+
+选 D。验收标准：读取审批包，在临时 dataRoot 执行真实稿 `review + design` 与 3 条 `topic add`；CTA 只核对证据与单行补丁形状；前后确认真实 `data/wechat-mp` 树 hash 和产品文件 sha1 未变；不写真实 review/topics，不应用 CTA，不改产品代码/题库/评分器/正式 Skill；补纯函数和 CLI 测试。
+
+### 架构评审
+
+只改 `scripts/approval_rehearse.js`、`scripts/check_harness.js`、`docs/harness.md` 和 `harness/`。复用 `approval_pack.js --json` 的决策、`createWechatPipeline` 和 `loadPreview`，不复制审批判断或流水线逻辑；临时目录默认清理；CTA 不执行补丁，只核对 `product_sha1`、9/9、8/8 和“只改一行”。
+
+### 改动
+
+1. 新增 `scripts/approval_rehearse.js`：真实稿在临时副本执行 `wx.js review` + `wx.js design`，核对 `ready_now=true`、`review_state=current`、`stage=design`、`draft_sha1`；选题执行 3 条 `topic add`，核对 3 条、标题不重复、文章数不变；CTA 核对预演报告、产品 sha1、9/9 与 8/8、`proposed_line` 单行改动。
+2. 新增纯函数 `articlePostcondition`、`topicsPostcondition`、`ctaEvidencePostcondition`、`ctaLine`、`summaryOf`、`markdown`、`parseArgs`。
+3. `check_harness.js` 新增 `[5i]` 9 条单测：真实稿后置条件、缺失/过期/sha 漂移、CTA 证据匹配、sha 漂移、无变化、选题 3 条、数量不足/重复、未知参数、报告边界。
+4. `docs/harness.md` 新增“审批命令干跑”一节，当前 `check_harness` 更新为 128/0。
+5. 生成 `harness/reports/2026-12-11-approval-rehearse.md/.json` 与 `approval-rehearse-latest.md/.json`，以及本轮判断报告 `2026-12-11-approval-rehearse-round.md`。
+
+### 实跑结果
+
+- 真实稿：`rehearsed_pass`；临时副本 review `current`、stage `design`、`ready_now=true`、正文 653 字、draft sha1 `8e7986e4e67c117408070bdcafc8e598e7aac995`。
+- 选题：`rehearsed_pass`；3 条入池，标题不重复，文章数 2→2。
+- CTA：`evidence_checked`；产品 sha1 与预演一致 `3ca5f582...`，真实草稿 9/9、合成 8/8，补丁只改 `CTA_PATTERNS` 一行。
+- 不变量：真实 `data/wechat-mp` 树 hash 前后一致；产品文件 sha1 前后一致。
+- 失败：0；跳过：0。
+
+### 验证
+
+- `node --check scripts/approval_rehearse.js`、`node --check scripts/check_harness.js`：通过。
+- `node scripts/approval_rehearse.js --help`：可读，边界清楚。
+- `node scripts/approval_rehearse.js --write`：三项按上述结果落报告。
+- `node scripts/eval_wechat.js --all`：公开 20/20、封存 5/5，`EVAL PASS`。
+- `node scripts/harness_audit.js`：47/0。
+- `node scripts/check_harness.js`：128/0。
+- `moon test`：460/460。
+- `node scripts/gate.js --all`：33/33。
+
+### 产物
+
+- `scripts/approval_rehearse.js`
+- `scripts/check_harness.js`
+- `docs/harness.md`
+- `harness/reports/2026-12-11-approval-rehearse.md/.json`
+- `harness/reports/approval-rehearse-latest.md/.json`
+- `harness/reports/2026-12-11-approval-rehearse-round.md`
+- `harness/reports/auto-iterate-backlog.md`
+
+### 关键判断
+
+- 干跑通过是真实增量：它证明审批包的三条路径在临时副本里能执行，后置条件成立，且真实 data/产品文件未被碰；但**不等于用户已批准**，也不等于公众号已发布。
+- CTA 仍是 `evidence_checked`，不是 `applied`：本轮只核对补丁形状和预演证据，没有改产品代码，也没有替代应用后的全量回归。
+- 北极星仍 0；审批干跑降低的是拍板后的执行风险，不是内容闭环本身。不能把“工具能跑”当成“稿子能发”。
+
+### 未完成 / 需要拍板
+
+- **真实稿 `review + design`**：A 批准执行；B 暂不动；C 回退阶段。
+- **产品 A/B 误判**：A 按预演补丁改 `CTA_PATTERNS`；B 保持产品代码不动；C 每次人工 `overrideReview`。
+- **选题入池**：A 3 条都入池；B 只入候选 1；C 用户自己给题/证据。
+- **公众号凭证**：`dry_run=true` 未关闭，拿不到真 `media_id`。
+- **审批真实执行**：干跑已过，但仍需用户明确批准；批准后按审批包备份、执行、验证、回滚。
+
+### 下一轮最优先
+
+- 若用户批准真实稿/CTA/选题：按审批包执行，把北极星从 0 推到 1；CTA 应用后跑全量门禁。
+- 若仍无批准：不再堆审批工具；做真实内容链路的阻塞分析，或等用户给一条选题证据。不要为了显得忙碌继续新增功能。
+

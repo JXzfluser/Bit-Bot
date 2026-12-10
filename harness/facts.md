@@ -12,7 +12,7 @@
   正文 653 字、人味分 84、审稿无 blocker。来源：`data/wechat-mp/articles/`。
 - 2026-12-10：H2 3 条 brief × 3 次，基线 8/9 过审、降级候选 1/6，正式 Skill 未变。来源：`harness/reports/2026-12-10-h2.md`。
 - 2026-12-11：H3.3 v2 合并候选/基线证据后 20×3 候选 1.0/3727.68、60/60、0 下降、0 漂移，总分 +8.92% 未到 +10%（差 36.91），`keep=false`；门禁可达性显示无失败 run，需均分 188.23。H3.4 加“标题闸（≤22 字、阿拉伯数字/结果词）+人味闸（短句 30%、引语、口语、问句、时间）+固定改写”，v2 候选两次 robust 通过（基线 0.8333→候选 0.9667、总分 3340.99→3765；确认 0.8→0.9333、3252.66→3678.35，均 1 个下降），release 变体第三次 0.9167 被拒；正式 Skill 从 `83095d5c...` 写回 `4d966ac0...`。第 17 轮新增 `eval_generate --confirm`：同一候选连跑两轮 20×3，两次都 keep 才允许 `--apply`；`check_harness` 119/0，未跑真实 120 次双跑。来源：`...-v2-result.md`、`...-h3.4-human-detail-v2.md`、`...-v2-confirm.md`、`...-h3.4-release.md`、`2026-12-11-h3-confirm-tool.md`。
-- 2026-12-11：`scripts/approval_pack.js` 只读生成三项审批包；真实稿/CTA/选题均为 `ready_to_apply`，真实 data、产品代码、正式 Skill 未写。来源：`harness/reports/2026-12-11-approval-pack.md`。
+- 2026-12-11：`scripts/approval_pack.js` 只读生成三项审批包；真实稿/CTA/选题均为 `ready_to_apply`，真实 data、产品代码、正式 Skill 未写。来源：`harness/reports/2026-12-11-approval-pack.md`。第 18 轮新增 `scripts/approval_rehearse.js`：真实稿/选题只在临时 dataRoot 执行，article `rehearsed_pass`（review current、design、draft sha1 `8e7986...`）、topics 3/3、文章数 2→2；CTA `evidence_checked` 9/9、8/8、仅改一行；真实 `data/wechat-mp` 树 hash 和产品 sha1 前后一致；`check_harness` 128/0。来源：`harness/reports/2026-12-11-approval-rehearse-round.md`。
 - 2026-12-10：H2.1 生成评测 20 条 brief × 3 次（60 次）；基线门禁通过 35/60
   （0.5833），总分 2496.34，人味均分 76.78；数字漂移 blocker 0/60 触发，
   单测用「facts 只允许 124、正文写 117」验证会拦；A/B 放宽后 0/60 次仍被

@@ -22,6 +22,13 @@ const {
   markdown: approvalMarkdown,
 } = require("../scripts/approval_pack");
 const {
+  articlePostcondition,
+  topicsPostcondition,
+  ctaEvidencePostcondition,
+  parseArgs: parseRehearseArgs,
+  markdown: rehearseMarkdown,
+} = require("../scripts/approval_rehearse");
+const {
   RULES,
   guidanceForEvidence,
   evidenceForDiagnosis,
@@ -495,6 +502,76 @@ ok(
 );
 const packText = approvalMarkdown(packFixture);
 ok(/不执行 review/.test(packText) && /预算：1\/12 轮/.test(packText), "审批包写清只读边界和目标预算");
+
+console.log("[5i] 审批命令干跑");
+const articlePostOk = articlePostcondition({
+  ready_now: true,
+  review_state: "current",
+  stage: "design",
+  draft_sha1: "sha-a",
+}, "sha-a");
+ok(articlePostOk.ok && articlePostOk.issues.length === 0, "干跑识别真实稿后置条件成立");
+const articlePostBad = articlePostcondition({
+  ready_now: false,
+  review_state: "stale",
+  stage: "review",
+  draft_sha1: "sha-b",
+}, "sha-a");
+ok(
+  articlePostBad.issues.includes("not_ready") &&
+    articlePostBad.issues.includes("review_not_current") &&
+    articlePostBad.issues.includes("draft_sha1_mismatch"),
+  "干跑拦住缺失待发、过期审稿和 draft sha1 漂移",
+);
+const ctaFixtureSource = "const A = 1;\nconst CTA_PATTERNS = [/x/];\nconst B = 2;\n";
+const ctaFixtureProbe = {
+  ok: true,
+  product_sha1: sha1Text(ctaFixtureSource),
+  real_total: 9,
+  real_after_pass: 9,
+  synthetic_total: 8,
+  synthetic_matched: 8,
+  proposed_line: "const CTA_PATTERNS = [/y/];",
+};
+const ctaPostOk = ctaEvidencePostcondition({
+  probe: ctaFixtureProbe,
+  productSha1: ctaFixtureProbe.product_sha1,
+  productSource: ctaFixtureSource,
+});
+ok(ctaPostOk.ok && ctaPostOk.issues.length === 0, "干跑识别 CTA 补丁证据和单行形状成立");
+const ctaPostDrift = ctaEvidencePostcondition({
+  probe: ctaFixtureProbe,
+  productSha1: "sha-drift",
+  productSource: ctaFixtureSource,
+});
+ok(ctaPostDrift.issues.includes("product_sha1_mismatch"), "干跑在产品 sha1 漂移时拒绝 CTA 证据");
+const ctaPostSame = ctaEvidencePostcondition({
+  probe: { ...ctaFixtureProbe, proposed_line: "const CTA_PATTERNS = [/x/];" },
+  productSha1: ctaFixtureProbe.product_sha1,
+  productSource: ctaFixtureSource,
+});
+ok(ctaPostSame.issues.includes("no_change"), "干跑拒绝没有实际变化的 CTA 补丁");
+const topicsPostOk = topicsPostcondition([{ title: "a" }, { title: "b" }, { title: "c" }], 3);
+ok(topicsPostOk.ok, "干跑识别 3 条选题入池后置条件成立");
+const topicsPostBad = topicsPostcondition([{ title: "a" }, { title: "a" }], 3);
+ok(
+  topicsPostBad.issues.includes("topics_count:2!=3") && topicsPostBad.issues.includes("duplicate_titles"),
+  "干跑拦住选题数量不足和重复标题",
+);
+let rehearseBadFlag = false;
+try {
+  parseRehearseArgs(["--not-a-real-flag"]);
+} catch (_) {
+  rehearseBadFlag = true;
+}
+ok(rehearseBadFlag, "审批干跑拒绝未知参数");
+const rehearseText = rehearseMarkdown({
+  report_date: "2026-12-11",
+  decisions: { article: { status: "rehearsed_pass", id: "a", stage: "design", review_state: "current", ready_now: true } },
+  invariants: { real_data_unchanged: true, product_unchanged: true },
+  summary: { rehearsed: 1, evidence_checked: 0, failed: 0, skipped: 0 },
+});
+ok(/真实 `data\/` 未写/.test(rehearseText) && /不等于用户已批准/.test(rehearseText), "审批干跑报告写清只读边界");
 
 console.log("[5h] H3.3 候选生成器");
 const mappedRules = rulesForClusters([
