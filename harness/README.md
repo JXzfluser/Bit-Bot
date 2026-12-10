@@ -48,9 +48,10 @@ node scripts/approval_pack.js --write   # 只读生成审批包：真实稿/CTA/
 - 已有：`scripts/eval_diagnose.js` 只读诊断最近一次 20×3，输出失败簇、brief 降幅、逐次失败与修复动作；`eval_generate --help` 不再误跑基线，未知参数直接拒绝。
 - 已有：`scripts/candidate_gen.js` 从诊断失败簇生成单点/合并候选，只写 `harness/candidates/`，不调模型、不评估、不写正式 Skill；v2 会合并候选侧与基线侧的失败原文，按上下文生成正向替换，最多 5 条，不把失败原句塞回候选。v1 `focus-absolute-claim` 20×3 门禁 `0.9333`；v2 合并证据后门禁 `1.0`、60/60、0 下降、0 漂移，总分 `3727.68`（+8.92%），仍被 robust 的 +10% 总分门拒绝。
 - 已有：`scripts/eval_diagnose.js` 的 v2 输出包含 `failure_evidence` 和 `gate_feasibility`：先算「剩余失败 run 全修到通过均分」的总分上限，再判断门禁是否可达；不调模型、不改 Skill。
+- 已通：H3.4 标题闸 + 人味闸。同一候选连续两次 20×3 + robust 通过（0.8333→0.9667 / 3765；0.8→0.9333 / 3678.35，均 1 个下降），正式 Skill 写回 `4d966ac0...`；release 文案变体第三次被拒，D-013 要求后续写回连续两次通过，D-010 的 +10 总分门不变。
 - 已有：`scripts/north_star.js` 北极星周账本（只读 data，输出待发/已发/选题/目标卡点）；待发要求当前 review 匹配当前 draft 且有排版 HTML。
 - 已有：`scripts/wechat_sandbox.js` 内容链路沙盒；3 条选题各 3 次，规范选题 facts/avoid 后 harness `9/9`，产品审稿 `0/9` 且全部只差 `no_ab_cta`（正常 `A./B.` 被误判）。
 - 已有：`scripts/cta_patch_probe.js` 产品 A/B 补丁预演；9 份沙盒草稿补丁后产品 `9/9`，8 条合成正负例 `8/8`，提案未应用。
 - 已有：`scripts/review_preview.js` 只读审稿预演；真实 `design` 稿 653 字、人味 84、blocker 0、只缺当前 review；临时 dataRoot 跑 `review → design` 后北极星 `ready_now` 0→1。
 - 已有：`scripts/approval_pack.js` 只读审批包；把真实稿、CTA 补丁、选题入池三项写成前置检查、命令、预期和回滚，不执行写入。真实稿/CTA/选题当前均为 `ready_to_apply`。
-- 未做：真实稿 `review + design` 待拍板、产品 A/B 误判待拍板、H3.3 v2 写回待拍板（门禁 60/60 但总分 +8.92% 未到 +10%）、H3.2 容差拍板、跨厂商裁判、代码 worktree。
+- 未做：真实稿 `review + design` 待拍板、产品 A/B 误判待拍板、H3.4 双跑确认尚未脚本化、跨厂商裁判、代码 worktree。H3 的 +10 总分门不再需要为 H3.4 下调。
