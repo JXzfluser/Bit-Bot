@@ -13,29 +13,24 @@
 - 2026-12-10：H2 生成评测 3 条 brief × 3 次；基线 8/9 过审（0.889），
   降级候选 1/6（0.167）；正式 `wechat-writer/SKILL.md` sha1 未变。
   来源：`harness/reports/2026-12-10-h2.md`。
-
 - 2026-12-10：H2.1 生成评测 20 条 brief × 3 次（60 次）；基线门禁通过 35/60
   （0.5833），总分 2496.34，人味均分 76.78；数字漂移 blocker 0/60 触发，
   单测用「facts 只允许 124、正文写 117」验证会拦；A/B 放宽后 0/60 次仍被
   `no_ab_cta` 拦。来源：`harness/reports/2026-12-10-h2.1.md`。
-
 - 2026-12-10：`eval_generate.js` 支持 `--tolerance strict|robust|loose`，默认
   strict；`check_harness` 34/0、`gate --all` 33/33、`moon test` 460/460。
   用 `/tmp/h3-last-run.json` 回放，strict 拒绝候选，robust/loose 保留候选；
   当时正式 `wechat-writer/SKILL.md` 未改，后续 H3 拍板后才写回。来源：`harness/reports/auto-iterate-log.md`。
-
 - 2026-12-10：H3 容差拍板为 A/robust。正式跑 20 条 brief × 3 次：基线
   门禁 0.6、总分 2532.68、人味 76.73；候选门禁 0.8167、总分 3294.66、
   人味 88.52；候选 0 次生成失败、0 次数字漂移、0 次 A/B 误拦。唯一
   下降是 `g06-thin-shell` 33.3% → 0%，正好等于 robust 上限。来源：
   `harness/reports/2026-12-10-h3.md`。
-
 - 2026-12-10：H3 候选已写回正式 `harness/skills/wechat-writer/SKILL.md`，
   sha1 `1bc21155d395a6cae4e19103aeb782ac1cacd264` →
   `83095d5cc1910dcdb4bb12dfcfe45cd1ac230c42`。写回后复验：公开 20/20、
   封存 5/5、audit 47/0、check 34/0、moon 460/460、gate 33/33。来源：
   `harness/reports/2026-12-10-h3.md`、本机验证日志。
-
 - 2026-12-10：固定封存题 5 条 `eval_wechat --heldback` 通过 5/5，但它验证的是
   审稿器回归，不是候选生成质量；封存题没有可生成 brief，不能把 5/5 当成
   候选在封存题上重新生成的证据。来源：`harness/evals/wechat/heldback.jsonl`。
@@ -66,3 +61,19 @@
 - 阅读数据、涨粉、留言、分享的真实回填值。
 - 云服务器部署成本与域名备案路径。
 - 手机端在真实机型上的表现。
+
+## 2026-12-10 北极星与内容链路
+
+- 2026-12-10：北极星周账本落地 `scripts/north_star.js`，只读 data。当前窗口
+  `2026-12-07 ~ 2026-12-13`：本周待发 `0` 篇、已发 `0` 篇、新建稿 `0` 篇；
+  存量 `2` 篇（`1` 篇 `design`、`1` 篇 `track`）；选题池 `0` 条；阅读样本 `0`。
+  来源：`harness/reports/north-star-latest.json`。
+- 2026-12-10：唯一未完成目标「本周交付 1 篇能发的稿」状态 `blocked`，
+  预算 `1/12` 轮；卡点是选题池为空、公众号仍是 `dry_run=true`。
+  来源：`data/goals/goals.json`。
+- 2026-12-10：H3.2 单点候选在 robust 下数学上过不了门：H3.1 v2 基线 `0.8833`，
+  20×3 下单条 brief 从 `66.7%` 升到 `100%` 最多带来 `1.67` 个百分点，
+  robust 要求 `+10` 个百分点（候选 ≥ `0.9833`）。未跑 H3.2，等容差拍板。
+- 2026-12-10：3 条一手证据选题候选写在
+  `harness/reports/2026-12-10-topic-candidates.md`；没有写 `topics.json`，
+  入池需要用户授权。

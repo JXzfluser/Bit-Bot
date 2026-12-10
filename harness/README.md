@@ -38,4 +38,6 @@ node scripts/eval_generate.js --dry-run # H2.1：看 20 条 brief
 - 已有：目标循环（`goal_tick`）、代码门禁（`moon test` / `gate --all`）、本目录底座。
 - 已有：公众号内容 20 + 5 题库，复用 `reviewContent` 做确定性评分。
 - 已通：H2.1 20 条 brief × 3 次的生成→评分→回滚演练；数字漂移是 blocker，A/B 在 harness grader 放宽；正式 Skill 未改。
-- 未做：自动改 Skill（H3）、跨厂商裁判、代码 worktree。
+- 已通：H3 单 Skill 自改与写回（A/robust）；H3.1 两版 G06 候选被回滚，正式 Skill 未再改。
+- 已有：`scripts/north_star.js` 北极星周账本（只读 data，输出待发/已发/选题/目标卡点）。
+- 未做：H3.2 等容差拍板、自动候选生成器、跨厂商裁判、代码 worktree。

@@ -83,7 +83,7 @@ Artifacts: `docs/qa/artifacts/h6-matrix-i/SUMMARY.json`
 
 - 名称：`BitBot H3 自动迭代`
 - 频率：每小时一次，cron `0 * * * *`（Asia/Shanghai）
-- 首次执行：`2026-12-10 22:00`；H3 已闭环，当前进入 H3.1/H3.2 单点实验
+- 首次执行：`2026-12-10 22:00`；H3 已闭环，H3.1 两版候选已回滚，H3.2 等容差拍板
 - 运行环境：本地电脑 `X的MacBook Air`
 - 工作目录：`/Users/zfl/Downloads/bitbot`，分支 `feat/b8-duty-review`
 - 平台限制：定时任务最小间隔为 1 小时；最初要求的 30 分钟被平台拒绝，按确认落为每小时
@@ -93,10 +93,11 @@ Artifacts: `docs/qa/artifacts/h6-matrix-i/SUMMARY.json`
 1. 读 `harness/reports/` 最新报告、`harness/facts.md`、`harness/decisions.md` 和 `harness/reports/auto-iterate-log.md`，先接上上一轮结论。
 2. 按产品经理循环盘点未完成项：提 1–3 个候选需求，按用户价值、证据、成本、风险、可验证性排序，写清本轮验收标准。
 3. H3 容差已定为 A/robust；候选仍按 20 条 brief × 3 次跑，涨分保留、跌分回滚，正式 Skill 只在证据足够时写回。H3.1 两版 G06 候选均被回滚，正式 Skill 未改。
-4. 执行 `eval_wechat --all`、`harness_audit`、`check_harness`；涉及代码或 Skill 时再跑 `moon test` 和 `gate --all`。
-5. 把结论、验证结果、产物路径、未完成项追加到 `harness/reports/auto-iterate-log.md`，并维护 `harness/reports/auto-iterate-backlog.md`。
-6. 只改 `harness/`、`docs/`、`scripts/`；不碰 `COLLAB-RULES.md`、未提交的 MoonBit 改动和产品代码；不 `git add -A`，不自动 push。
-7. 遇到需要人拍板的关键取舍，停止有争议的修改，在记录和回复开头写「需要你拍板」，列选项和影响，不替人决定。
+4. 每轮用 `node scripts/north_star.js --write` 记一次北极星账本：本周待发/已发/新建/选题池/目标卡点；只读 data，不改产品状态。
+5. 执行 `eval_wechat --all`、`harness_audit`、`check_harness`；涉及代码或 Skill 时再跑 `moon test` 和 `gate --all`。
+6. 把结论、验证结果、产物路径、未完成项追加到 `harness/reports/auto-iterate-log.md`，并维护 `harness/reports/auto-iterate-backlog.md`。
+7. 只改 `harness/`、`docs/`、`scripts/`；不碰 `COLLAB-RULES.md`、未提交的 MoonBit 改动和产品代码；不 `git add -A`，不自动 push。
+8. 遇到需要人拍板的关键取舍，停止有争议的修改，在记录和回复开头写「需要你拍板」，列选项和影响，不替人决定。
 
 复核方式：
 

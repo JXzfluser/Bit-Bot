@@ -267,3 +267,72 @@ H3 已闭环，但 G06 正好踩在 robust 上限（33.3% → 0%），不能当�
 ### 下一轮最优先
 
 H3.2：从当前正式 Skill 出发，只加“否定句里的黑名单词也拦”这一条，附 G12 错例；跑 20×3 + robust。若仍回滚，再讨论是否调整容差，而不是继续叠文案。
+
+---
+
+## 2026-12-10 第 4 轮：北极星账本 + 选题候选（H3.2 暂缓）
+
+### 盘点
+
+- 上一轮 H3.1 已完成：两版 G06 候选都被 robust 回滚，正式 Skill 未改，证据已提交 `ae6b1afe`。
+- 当前最大未完成项不是“再造一个 Skill 候选”，而是真实内容链路停住：`data/goals/goals.json` 唯一目标 `blocked`，选题池 `0` 条，本周待发 `0` 篇、已发 `0` 篇。
+- 北极星是“每周 Bot 自主推进到待发、人只审批的闭环篇数”。按现有数据，本周闭环 `0/1`，最接近北极星的动作是解除选题池为 0 的卡点，而不是继续在 Harness 里刷分。
+
+### 产品评审
+
+- 候选 A：H3.2 单点候选，只修“否定句黑名单”。证据强、成本低，但可验证性已经被数学限制：H3.1 v2 基线 `0.8833`，20×3 下单条 brief 从 `66.7%` 升到 `100%` 最多只带来 `1.67` 个百分点，robust 却要求 `+10` 个百分点（候选 ≥ `0.9833`）。单点改动不可能过门，跑了也只是重复证明规则太严。
+- 候选 B：北极星周账本。用户价值高：把“每周闭环几篇、卡在哪”变成可复核的表；证据强：直接读 goals/topics/articles；成本低：只读脚本；风险低；可验证。
+- 候选 C：3 条一手证据选题候选。用户价值高：直接解 blocked；证据强：H3.1 报告、goals、薄壳文档；成本低；风险中：入池要用户授权，不能擅自写 `data/`。
+- 排序：B > C > A。本轮做 B + C，H3.2 暂缓，等容差拍板后再跑。
+- 本机仍未安装 `cc-thinking-skills`，没有伪造它的流程；继续用等价的五维评审，并把判断写进本记录。
+- 架构评审：新脚本复用 `hosts/shared/wechat_pipeline.js` 的 `funnel` 和 `hosts/shared/goal_store.js`，不复制业务逻辑；只读 data，不改产品代码、题库、grader、正式 Skill。
+
+### 执行
+
+1. 新增 `scripts/north_star.js`：本地时区周一起算，读目标、选题池、文章状态和 7 天漏斗，输出待发/已发/新建/选题/阅读/目标卡点；支持 `--json`、`--write`。
+2. 跑 `node scripts/north_star.js --write`，生成 `harness/reports/north-star-latest.md` 和 `.json`。
+3. 写 `harness/reports/2026-12-10-topic-candidates.md`：3 条带一手证据的选题候选，推荐顺序为“H3.1 统计陷阱 → 薄壳架构 → 0 条选题卡点”。
+4. 只更新 `harness/inbox.md` 指向候选文件；没有写 `data/wechat-mp/topics.json`，没有改文章状态。
+
+### 实际数据
+
+- 本周窗口：`2026-12-07 ~ 2026-12-13`（Asia/Shanghai）。
+- 本周待发 `0` 篇、已发 `0` 篇、新建稿 `0` 篇。
+- 存量：`2` 篇（`1` 篇 `design`、`1` 篇 `track`）；选题池 `0` 条；可进 Brief `0` 条；阅读样本 `0`。
+- 目标：`1` 条，`blocked`，预算 `1/12` 轮；卡点是选题池为空 + 公众号仍在干跑。
+- 7 天漏斗（按新建稿）：选题 `2`、成稿 `2`、审稿过 `1`、已发布 `1`。
+
+### 验证
+
+- `node --check scripts/north_star.js`：通过。
+- `node scripts/north_star.js --json`：周窗口、选题数、目标阻塞与脚本输出一致。
+- `node scripts/eval_wechat.js --all`：公开 20/20、封存 5/5，`EVAL PASS`。
+- `node scripts/harness_audit.js`：`PASS=47 FAIL=0`。
+- `node scripts/check_harness.js`：`PASS=34 FAIL=0`。
+- `moon test`：`Total tests: 460, passed: 460, failed: 0`。
+- `node scripts/gate.js --all`：`OK 33/33 条门禁通过`。
+
+### 判断
+
+- 北极星账本已经能把“有没有真实推进”说清楚：本周是 `0`，不是“差不多在做”。
+- 选题池是当前真实瓶颈；没有题，H3 再涨分也不会变成一篇待发稿。
+- H3.2 不是不能做，而是在 robust 的 `+10` 门槛下没有可胜出的单点候选；继续跑会制造“有产出”的假象。先把它留在 backlog，等容差拍板。
+
+### 产物
+
+- `scripts/north_star.js`
+- `harness/reports/north-star-latest.md`
+- `harness/reports/north-star-latest.json`
+- `harness/reports/2026-12-10-topic-candidates.md`
+- `harness/inbox.md`
+
+### 未完成 / 需要拍板
+
+- **选题入池**：3 条候选已备好，但还没有写进 `topics.json`。需要用户选：A 按候选 1–3 入池；B 只入候选 1；C 用户自己给题/证据。
+- **公众号凭证**：`dry_run=true` 仍未关闭，稿子进不了真草稿箱；需要用户提供/确认凭证。
+- **H3.2 容差**：如果继续 robust，单点候选数学上过不了 `+10`；可选 A 保持 robust（暂停 H3.2）、B 改成绝对门禁 `0.90` + 最多 1 个下降、C 基线跑两次取中位数。这个取舍需要用户拍板，本轮不替用户决定。
+- 自动候选生成器、封存题自动过门继续后置。
+
+### 下一轮最优先
+
+用户若授权“按候选 1 入池”，下一轮直接走 `topics.add → topics.promote → 初稿 → review`，把第一篇真实待发稿跑出来；在授权前，不碰产品 data，也不假装已经入池。
