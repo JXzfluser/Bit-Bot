@@ -85,6 +85,9 @@ node scripts/eval_generate.js --repeats 3 --concurrency 4
 # 候选 Skill 对比；--target 是安全演练文件，不是正式 Skill
 node scripts/eval_generate.js \
   --candidate /tmp/candidate.md --apply --target /tmp/skill-under-test.md
+
+# 指定判定容差；默认 strict，robust/loose 仍待用户拍板后才可用于写回
+node scripts/eval_generate.js --candidate /tmp/candidate.md --tolerance robust
 ```
 
 2026-12-10 H2.1 基线结果（20 条 brief × 3 次 = 60 次生成）：
@@ -97,6 +100,22 @@ node scripts/eval_generate.js \
 - 弱项集中：g15（0/3）、g06/g08/g09/g11/g12/g13/g18（各 1/3）。
 - 历史小样本（H2）：3 条 × 3 次，基线 8/9，降级候选 1/6，回滚演练通过；
   正式 Skill 的 sha1 全程未改。
+
+### 5. H3 判定容差引擎（2026-12-10）
+
+`eval_generate.js` 现在把「候选保留/回滚」做成可执行参数，默认仍是旧的严格规则：
+
+- `strict` / `B`：任一 brief 下降即回滚；总分必须提升。默认值。
+- `robust` / `A`：整体门禁 +10 个百分点、总分 +10%、0 次解析失败；最多 1 个
+  brief 下降，单 brief 降幅 ≤1/3。
+- `loose` / `C`：整体门禁 +10 个百分点、总分 +10%、0 次解析失败；最多 2 个
+  brief 下降，单 brief 降幅 ≤2/3。
+
+这只是判定引擎，不等于已经选定 H3 容差。H3 选哪档仍由用户拍板；未拍板前
+候选只能做演练，不得写回正式 `harness/skills/wechat-writer/SKILL.md`。
+`check_harness.js` 的 `[5b]` 用 9 个合成样本覆盖：strict 拒绝单点下降、robust
+容忍 1 个 1/3 下降、loose 容忍 2 个 1/3 下降、单点掉 1.0 仍拒绝、整体涨幅不足
+拒绝、候选生成失败/缺 brief 拒绝。
 
 ## 现在能证明什么，不能证明什么
 
@@ -138,7 +157,7 @@ node scripts/eval_generate.js \
 
 ## 当前结果
 
-- `harness_audit`：44 项通过，0 失败。
-- `check_harness`：22 项通过，0 失败。
+- `harness_audit`：47 项通过，0 失败。
+- `check_harness`：34 项通过，0 失败。
 - 公开题 20/20，封存题 5/5，baseline 已写入。
 - 提案 dry-run 可用，尚未接系统定时。

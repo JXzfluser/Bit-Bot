@@ -10,6 +10,7 @@ const fs = require("fs");
 const path = require("path");
 const { spawnSync } = require("child_process");
 const { grade } = require("../harness/evals/wechat/grader");
+const { decide } = require("../scripts/eval_generate");
 
 const ROOT = path.resolve(__dirname, "..");
 let pass = 0;
@@ -106,6 +107,31 @@ ok(!abCase.blockers.some((b) => b.code === "no_ab_cta"), "grader 放行 A./B. �
 const dryGen = run(["scripts/eval_generate.js", "--dry-run"]);
 ok(dryGen.code === 0, "eval_generate --dry-run 通过");
 ok(/将跑 20 条 brief/.test(dryGen.out), "dry-run 识别 20 条 brief");
+
+console.log("[5b] H3 判定容差");
+const row = (id, rate) => ({ id, gate_pass_rate: rate });
+const result = (gate, score, rows, errors = []) => ({
+  gate_pass_rate: gate,
+  total_score: score,
+  rows,
+  errors,
+});
+const baseT = result(0.7, 1000, [row("a", 1), row("b", 1)]);
+const oneDrop = result(0.85, 1200, [row("a", 1), row("b", 0.6667)]);
+ok(decide(baseT, oneDrop, "robust").keep, "robust 容忍 1 个 1/3 下降");
+ok(!decide(baseT, oneDrop, "strict").keep, "strict 拒绝 1 个 1/3 下降");
+ok(decide(baseT, oneDrop, "A").keep, "容差别名 A 走 robust");
+const twoDrops = result(0.85, 1200, [row("a", 0.6667), row("b", 0.6667)]);
+ok(!decide(baseT, twoDrops, "robust").keep, "robust 拒绝 2 个下降");
+ok(decide(baseT, twoDrops, "loose").keep, "loose 容忍 2 个 1/3 下降");
+const deepDrop = result(0.85, 1200, [row("a", 1), row("b", 0)]);
+ok(!decide(baseT, deepDrop, "loose").keep, "loose 拒绝单 brief 1.0 下降");
+const tooSmall = result(0.75, 1050, [row("a", 1), row("b", 1)]);
+ok(!decide(baseT, tooSmall, "robust").keep, "robust 拒绝整体涨幅不足");
+const errored = result(0.9, 1200, [row("a", 1), row("b", 1)], ["boom"]);
+ok(!decide(baseT, errored, "robust").keep, "候选生成失败直接拒绝");
+const missing = result(0.9, 1200, [row("a", 1)]);
+ok(!decide(baseT, missing, "robust").keep, "候选缺 brief 直接拒绝");
 
 console.log("[6] 第一个可变 Skill");
 const skill = path.join(ROOT, "harness/skills/wechat-writer/SKILL.md");

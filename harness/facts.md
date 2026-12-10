@@ -19,6 +19,11 @@
   单测用「facts 只允许 124、正文写 117」验证会拦；A/B 放宽后 0/60 次仍被
   `no_ab_cta` 拦。来源：`harness/reports/2026-12-10-h2.1.md`。
 
+- 2026-12-10：`eval_generate.js` 支持 `--tolerance strict|robust|loose`，默认
+  strict；`check_harness` 34/0、`gate --all` 33/33、`moon test` 460/460。
+  用 `/tmp/h3-last-run.json` 回放，strict 拒绝候选，robust/loose 保留候选；
+  正式 `wechat-writer/SKILL.md` 仍未改。来源：`harness/reports/auto-iterate-log.md`。
+
 ## 公众号
 
 - 连接 appid 末四位 `7cd1`，当前 `dry_run=true`，群发确认开启。来源：本机连接配置。

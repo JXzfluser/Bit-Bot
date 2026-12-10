@@ -17,6 +17,10 @@
  *   node scripts/eval_generate.js --dry-run
  *   node scripts/eval_generate.js --repeats 1
  *   node scripts/eval_generate.js --candidate /tmp/bad-skill.md --apply --target /tmp/skill-under-test.md
+ *   node scripts/eval_generate.js --candidate /tmp/best.md --tolerance robust
+ *
+ * 容差是「怎么判定候选胜出」，不是「H3 最终选哪档」。默认 strict，保持旧行为；
+ * robust / loose 需要人拍板后才能用于写回正式 Skill。
  */
 
 const fs = require("fs");
@@ -322,22 +326,134 @@ async function evaluate(skill, briefs, repeats, cfg, concurrency = 4) {
   };
 }
 
-function decide(base, cand) {
-  if (cand.errors.length) return { keep: false, reason: "候选有生成失败，先修再比" };
-  if (cand.gate_pass_rate < base.gate_pass_rate) {
-    return { keep: false, reason: `门禁通过率下降 ${base.gate_pass_rate} → ${cand.gate_pass_rate}` };
+const TOLERANCES = {
+  strict: {
+    label: "strict",
+    minGateGain: 0,
+    minScoreGain: 0,
+    maxDrops: 0,
+    maxSingleDrop: 0,
+    requiresStrictScoreGain: true,
+  },
+  robust: {
+    label: "robust",
+    minGateGain: 0.1,
+    minScoreGain: 0.1,
+    maxDrops: 1,
+    maxSingleDrop: 1 / 3,
+    requiresStrictScoreGain: false,
+  },
+  loose: {
+    label: "loose",
+    minGateGain: 0.1,
+    minScoreGain: 0.1,
+    maxDrops: 2,
+    maxSingleDrop: 2 / 3,
+    requiresStrictScoreGain: false,
+  },
+};
+
+function normalizeTolerance(value) {
+  const raw = String(value || "strict").trim().toLowerCase();
+  const alias = { a: "robust", b: "strict", c: "loose" }[raw] || raw;
+  if (!TOLERANCES[alias]) {
+    throw new Error(`未知容差 ${value}；可用 strict/B、robust/A、loose/C`);
   }
+  return alias;
+}
+
+function decide(base, cand, tolerance = "strict") {
+  const policy = TOLERANCES[normalizeTolerance(tolerance)];
+  if (cand.errors.length) {
+    return { keep: false, tolerance: policy.label, reason: "候选有生成失败，先修再比" };
+  }
+
+  const drops = [];
   for (const b of base.rows) {
     const c = cand.rows.find((r) => r.id === b.id);
-    if (!c) return { keep: false, reason: `候选缺 brief ${b.id}` };
-    if (b.gate_pass_rate > c.gate_pass_rate) {
-      return { keep: false, reason: `${b.id} 门禁通过率下降` };
+    if (!c) {
+      return { keep: false, tolerance: policy.label, reason: `候选缺 brief ${b.id}` };
     }
+    const delta = Number((b.gate_pass_rate - c.gate_pass_rate).toFixed(4));
+    if (delta > 0) drops.push({ id: b.id, from: b.gate_pass_rate, to: c.gate_pass_rate, delta });
   }
-  if (cand.total_score <= base.total_score + 1) {
-    return { keep: false, reason: `总分没有提升（${base.total_score} → ${cand.total_score}）` };
+
+  if (policy.label === "strict") {
+    if (cand.gate_pass_rate < base.gate_pass_rate) {
+      return {
+        keep: false,
+        tolerance: policy.label,
+        reason: `门禁通过率下降 ${base.gate_pass_rate} → ${cand.gate_pass_rate}`,
+      };
+    }
+    if (drops.length) {
+      return { keep: false, tolerance: policy.label, reason: `${drops[0].id} 门禁通过率下降` };
+    }
+    if (cand.total_score <= base.total_score + 1) {
+      return {
+        keep: false,
+        tolerance: policy.label,
+        reason: `总分没有提升（${base.total_score} → ${cand.total_score}）`,
+      };
+    }
+    return {
+      keep: true,
+      tolerance: policy.label,
+      reason: `总分提升 ${base.total_score} → ${cand.total_score}`,
+    };
   }
-  return { keep: true, reason: `总分提升 ${base.total_score} → ${cand.total_score}` };
+
+  const gateFloor = base.gate_pass_rate + policy.minGateGain;
+  if (cand.gate_pass_rate + 1e-9 < gateFloor) {
+    return {
+      keep: false,
+      tolerance: policy.label,
+      reason: `整体门禁未达 +${Math.round(policy.minGateGain * 100)} 个百分点（${base.gate_pass_rate} → ${cand.gate_pass_rate}，需 ≥ ${gateFloor.toFixed(4)}）`,
+    };
+  }
+
+  const scoreFloor = base.total_score * (1 + policy.minScoreGain);
+  if (policy.requiresStrictScoreGain) {
+    if (cand.total_score <= base.total_score + 1) {
+      return {
+        keep: false,
+        tolerance: policy.label,
+        reason: `总分没有提升（${base.total_score} → ${cand.total_score}）`,
+      };
+    }
+  } else if (cand.total_score + 1e-9 < scoreFloor) {
+    return {
+      keep: false,
+      tolerance: policy.label,
+      reason: `总分未达 +${Math.round(policy.minScoreGain * 100)}%（${base.total_score} → ${cand.total_score}，需 ≥ ${scoreFloor.toFixed(2)}）`,
+    };
+  }
+
+  if (drops.length > policy.maxDrops) {
+    return {
+      keep: false,
+      tolerance: policy.label,
+      reason: `${drops.length} 个 brief 下降，超过允许的 ${policy.maxDrops} 个（${drops.map((d) => d.id).join("、")}）`,
+    };
+  }
+
+  const worst = drops.slice().sort((a, b) => b.delta - a.delta)[0];
+  if (worst && worst.delta > policy.maxSingleDrop + 1e-9) {
+    return {
+      keep: false,
+      tolerance: policy.label,
+      reason: `${worst.id} 单 brief 降幅 ${(worst.delta * 100).toFixed(1)} 个百分点，超过允许的 ${(policy.maxSingleDrop * 100).toFixed(1)}`,
+    };
+  }
+
+  const dropText = drops.length
+    ? `；容忍 ${drops.length} 个下降（最大 ${worst.id} ${(worst.delta * 100).toFixed(1)} 个百分点）`
+    : "；没有 brief 下降";
+  return {
+    keep: true,
+    tolerance: policy.label,
+    reason: `整体门禁 ${base.gate_pass_rate} → ${cand.gate_pass_rate}，总分 ${base.total_score} → ${cand.total_score}${dropText}`,
+  };
 }
 
 function markdown(report) {
@@ -364,6 +480,8 @@ function markdown(report) {
   }
   lines.push("");
   lines.push(`## ${report.baseline.rows.length} 条 brief`);
+  lines.push("");
+  lines.push(`判定容差：\`${report.tolerance || "strict"}\``);
   lines.push("");
   lines.push("| brief | 门禁通过率 | 人味均分 | 平均分 | 数字漂移 |");
   lines.push("| --- | --- | --- | --- | --- |");
@@ -411,6 +529,9 @@ async function main() {
   const targetPath = args.includes("--target") ? args[args.indexOf("--target") + 1] : null;
   const apply = args.includes("--apply");
   const concurrency = Math.max(1, Math.min(6, Number((args[args.indexOf("--concurrency") + 1] || 4)) || 4));
+  const tolerance = normalizeTolerance(
+    args.includes("--tolerance") ? args[args.indexOf("--tolerance") + 1] : "strict",
+  );
   const briefs = readJsonl(BRIEFS);
   if (!briefs.length) throw new Error("briefs.jsonl 为空");
 
@@ -426,7 +547,7 @@ async function main() {
   if (dry) {
     console.log(`将跑 ${briefs.length} 条 brief，repeats=${repeats}`);
     for (const b of briefs) console.log(`- ${b.id}：${b.title_hint}`);
-    console.log(`candidate=${candidatePath || "（无）"} target=${targetPath || "（无）"} apply=${apply}`);
+    console.log(`candidate=${candidatePath || "（无）"} target=${targetPath || "（无）"} apply=${apply} tolerance=${tolerance}`);
     return;
   }
 
@@ -447,7 +568,7 @@ async function main() {
   if (candSkill) {
     console.log(`[H2] 候选：${briefs.length} 条 brief × ${repeats} 次，并发 ${concurrency}`);
     candidate = await evaluate(candSkill, briefs, repeats, cfg, concurrency);
-    decision = decide(baseline, candidate);
+    decision = decide(baseline, candidate, tolerance);
   }
 
   let target = null;
@@ -469,6 +590,7 @@ async function main() {
     date: new Date().toISOString().slice(0, 10),
     at: new Date().toISOString(),
     repeats,
+    tolerance,
     briefs: briefs.map((b) => b.id),
     baseline,
     candidate,
@@ -487,7 +609,11 @@ async function main() {
   process.exit(decision.keep || !candidatePath ? 0 : 1);
 }
 
-main().catch((err) => {
-  console.error("H2 失败：" + String((err && err.message) || err));
-  process.exit(2);
-});
+if (require.main === module) {
+  main().catch((err) => {
+    console.error("H2 失败：" + String((err && err.message) || err));
+    process.exit(2);
+  });
+}
+
+module.exports = { decide, normalizeTolerance, TOLERANCES };
