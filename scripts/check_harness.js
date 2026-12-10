@@ -14,6 +14,13 @@ const { decide, reportPathFor } = require("../scripts/eval_generate");
 const { isReadyRecord, readinessIssue, sha1Text } = require("../scripts/north_star");
 const { judgeCurrentReview, nextAction } = require("../scripts/review_preview");
 const { classifyFailure, summarizeRun, diagnose } = require("../scripts/eval_diagnose");
+const {
+  articleDecision,
+  ctaDecision,
+  topicsDecision,
+  buildPack,
+  markdown: approvalMarkdown,
+} = require("../scripts/approval_pack");
 
 const ROOT = path.resolve(__dirname, "..");
 let pass = 0;
@@ -306,6 +313,64 @@ ok(
     "/tmp/h3-report.md",
   "报告路径可显式覆盖",
 );
+
+console.log("[5g] 审批包前置检查");
+const articlePreview = {
+  id: "a1",
+  title: "测试稿",
+  stage: "design",
+  chars: 653,
+  draft_sha1: "draft-a1",
+  html_present: true,
+  review_state: "missing",
+  would_pass: true,
+  next_action: "review_then_design",
+};
+const articleReady = articleDecision(articlePreview);
+ok(articleReady.status === "ready_to_apply", "审批包识别可执行的真实稿");
+ok(
+  articleReady.apply_commands.some((cmd) => cmd.includes("wx.js review --id")) &&
+    articleReady.apply_commands.some((cmd) => cmd.includes("wx.js design --id")),
+  "审批包给出 review + design 两步命令",
+);
+ok(articleReady.expected.ready_now === 1, "审批包写明预期 ready_now=1");
+ok(articleDecision({ ...articlePreview, review_state: "current" }).status === "already_ready", "审批包识别当前审稿已待发");
+ok(articleDecision({ ...articlePreview, would_pass: false }).status === "blocked_content", "审批包拦内容不通过");
+const ctaReady = ctaDecision({
+  probe: { ok: true, product_sha1: "sha-a", real_total: 9, real_after_pass: 9, synthetic_total: 8, synthetic_matched: 8 },
+  currentSha1: "sha-a",
+});
+ok(ctaReady.status === "ready_to_apply", "审批包识别 CTA 补丁证据匹配");
+ok(
+  ctaDecision({
+    probe: { ok: true, product_sha1: "sha-a", real_total: 9, real_after_pass: 9, synthetic_total: 8, synthetic_matched: 8 },
+    currentSha1: "sha-b",
+  }).status === "stale",
+  "审批包在产品 sha1 漂移时标 stale",
+);
+const topicReady = topicsDecision({
+  topics: [],
+  candidates: [{ key: "t1", title: "选题一", kind: "实测" }],
+});
+ok(
+  topicReady.status === "ready_to_apply" && topicReady.apply_commands[0].includes("topic add"),
+  "审批包给出选题入池命令",
+);
+const packFixture = buildPack({
+  generatedAt: "2026-12-11T01:00:00+08:00",
+  previews: [articlePreview],
+  productSha1: "sha-a",
+  probe: { ok: true, product_sha1: "sha-a", real_total: 9, real_after_pass: 9, synthetic_total: 8, synthetic_matched: 8 },
+  topics: [],
+  candidates: [{ key: "t1", title: "选题一", kind: "实测" }],
+  goal: { title: "目标", state: "blocked", budget: { turns: 12, turns_used: 1 } },
+});
+ok(
+  packFixture.report_date === "2026-12-11" && packFixture.summary.ready_to_apply === 3,
+  "审批包按本地日期汇总三项可执行",
+);
+const packText = approvalMarkdown(packFixture);
+ok(/不执行 review/.test(packText) && /预算：1\/12 轮/.test(packText), "审批包写清只读边界和目标预算");
 
 console.log("[6] 第一个可变 Skill");
 const skill = path.join(ROOT, "harness/skills/wechat-writer/SKILL.md");

@@ -836,3 +836,84 @@ H3.2：从当前正式 Skill 出发，只加“否定句里的黑名单词也拦
 
 - 若用户批准真实稿：先备份 `state.json`，跑 `wx.js review`、`wx.js design`，核对 `review.draft_sha1` 与当前 draft 一致、阶段回到 `design`，再刷新 `north_star --write`；预期真实 `ready_now=1`。
 - 若仍未批准：做 H3.3 候选生成器 v0（读诊断失败簇，只生成候选到 `harness/candidates/`，不自动写回），或把真实稿/A-B/选题整理成一页审批包；不再跑同版 H3.2 单点候选。
+
+---
+
+## 2026-12-11 第 12 轮：一页审批包
+
+### 盘点
+
+- 上一轮目标已完成并提交 `f9fcb80e`：H3.3 只读诊断器、`eval_generate` 参数安全、D-011 冻结 H3.2 单点候选。
+- 当前最大阻塞没变：真实稿未批准 `review + design`；产品 A/B 误判未拍板；3 条选题未入池；公众号仍 `dry_run=true`。
+- 北极星真实值仍未变：本周待发 `0`、已发 `0`、新建 `0`、选题池 `0`；目标 `blocked`，预算 `1/12`；唯一 `design` 稿仍是 `review_missing`。
+- 这轮不继续 H3.2，也不新增内容工具，而是把三个待拍板事项压成一页可执行审批包，降低用户拍板成本。
+
+### 产品评审
+
+- 候选 A：真实稿 `review + design`。用户价值最高，但写真实 `review.json`、改阶段，需要拍板，本轮不做。
+- 候选 B：产品 A/B 补丁。已有 9/9、8/8 预演，但改产品代码需要拍板，本轮不做。
+- 候选 C：一页审批包。用户价值高（把“要不要做”变成“批哪一条、执行什么、怎么回滚”）、证据强（三项都有现成预演）、成本低（只读）、风险低（不改 data/产品/Skill）、可验证（前置检查 + 单测）；本轮选 C。
+- 候选 D：H3.3 候选生成器 v0。价值中等、成本高、且 D-011 刚冻结同版刷补丁；后置。
+- 本机仍未安装 `cc-thinking-skills`，继续用用户价值/证据强度/成本/风险/可验证性五维评审并记录，没有伪造流程。
+
+### 架构评审
+
+- 新增 `scripts/approval_pack.js`，只读 `data/`、产品文件和 harness 证据；复用 `review_preview.loadPreview` 与 `north_star.sha1Text`，不复制审稿/待发规则。
+- 输出三个决策对象：真实稿、CTA 补丁、选题入池。每个都带前置状态、批准后命令或改动、预期写入、回滚和风险。
+- 不执行 `review`、`design`、CTA 补丁、`topic add`；不写真实 data、不改产品代码、不改正式 Skill。
+- `check_harness` 新增 `[5g]` 10 条纯函数单测；不新增第三方依赖。
+
+### 执行
+
+1. 实现 `scripts/approval_pack.js`：`articleDecision`、`ctaDecision`、`topicsDecision`、`buildPack`、`markdown`、`parseArgs`。
+2. 首跑输出标题用了 UTC 日期 `2026-12-10`，目标预算显示 `0/0`；修正为本地 `report_date` 和 `budget.turns_used/budget.turns` 后重跑。
+3. 生成报告：`harness/reports/2026-12-11-approval-pack.md/.json`、`approval-pack-latest.md/.json`。
+4. 当前状态：待处理稿 `1` 篇、`ready_now 0`、`not_ready 1`、选题池 `0`、目标 `blocked` 1/12。
+5. 三项决策全部 `ready_to_apply`：
+   - 真实稿：`design`、653 字、预演通过、`review_missing`、draft sha1 `8e7986e4...`；命令为备份 → `wx.js review` → `wx.js design` → `north_star --write`，预期 `ready_now=1`。
+   - CTA：产品 sha1 `3ca5f582...` 与预演一致；真实草稿 `9/9`、合成用例 `8/8`；补丁行在 `2026-12-10-cta-probe.json` 的 `proposed_line`。
+   - 选题：池子 `0` 条，3 条候选；命令只做 `topic add`，不自动立稿。
+
+### 验证
+
+- `node --check scripts/approval_pack.js`：通过
+- `node scripts/approval_pack.js --write`：`EXIT=0`，生成 md/json
+- `node scripts/check_harness.js`：`PASS=71 FAIL=0`（原 61，新增 `[5g]` 10 条）
+- `node scripts/eval_wechat.js --all`：公开 20/20、封存 5/5，`EVAL PASS`
+- `node scripts/harness_audit.js`：`PASS=47 FAIL=0`
+- `moon test`：460/460
+- `node scripts/gate.js --all`：`OK 33/33`
+- `node scripts/north_star.js --write`：`EXIT=0`；真实值仍是待发 0、已发 0、新建 0、选题池 0，`not_ready 1 review_missing`
+- 写入边界复核：产品 sha1 `3ca5f582...`、正式 Skill sha1 `83095d5c...`、真实稿 stage `design`、`review.json` 仍不存在、`topics.json` 仍不存在。
+
+### 判断
+
+- 审批包把“反复问要不要做”变成“三条带命令、预期和回滚的决策”，但没有替用户拍板；真实北极星仍是 0。
+- 三项都是 `ready_to_apply`，说明当前阻塞不是证据不足，而是写入授权；下一步应等用户选 A/B/C，而不是继续堆只读工具。
+- 首跑暴露的日期和预算口径问题已修；审批包输出现在和 `north_star` / `review_preview` 对齐。
+
+### 产物
+
+- `scripts/approval_pack.js`
+- `scripts/check_harness.js`（`[5g]`）
+- `harness/reports/2026-12-11-approval-pack.md/.json`
+- `harness/reports/approval-pack-latest.md/.json`
+- `harness/reports/auto-iterate-backlog.md`
+- `harness/reports/auto-iterate-log.md`
+- `harness/README.md`、`harness/facts.md`、`harness/inbox.md`
+- `docs/harness.md`、`docs/ROADMAP.md`、`README.mbt.md`
+
+### 未完成 / 需要拍板
+
+- **真实稿 review + design**：A 批准执行；B 暂不动；C 回退阶段。审批包已给出命令、预期和回滚。
+- **产品 A/B 误判**：A 按预演补丁改 `CTA_PATTERNS`；B 保持产品代码不动、Skill 用固定句式；C 每次人工 `overrideReview`。
+- **选题入池**：A 3 条都入池；B 只入候选 1；C 用户自己给题/证据。
+- **公众号凭证**：`dry_run=true` 仍未关闭。
+- **H3.2**：D-011 继续冻结；解冻需用户拍板容差/评审规则，或 H3.3 生成器给出可解释方案。
+
+### 下一轮最优先
+
+- 若用户批准真实稿：按审批包执行 `review → design`，核对 `review.draft_sha1`，再刷新 `north_star --write`；预期真实 `ready_now=1`。
+- 若用户批准 CTA：只改 `CTA_PATTERNS` 一处，跑探针、eval、check、gate；不顺手修「没选 B」。
+- 若用户批准选题：先只入池，不自动立稿；入池后再决定候选 1 是否立稿。
+- 若仍未拍板：停止新增只读工具，做 H3.3 候选生成器 v0，并明确“生成候选不等于写回”。

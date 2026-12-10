@@ -209,6 +209,32 @@ node scripts/review_preview.js --all --write
 `check_harness.js` 的 `[5d]` 用 7 条单测覆盖缺审稿、当前审稿、审稿过期、
 design 稿重审后要重排、当前审稿已可审批、draft 稿先审稿、内容 blocker 未清先修。
 
+### 9. 一页审批包（2026-12-11）
+
+`scripts/approval_pack.js` 只读当前状态，把三个需要人拍板的事项压成同一页：
+真实稿 `review + design`、产品 A/B 补丁、3 条选题入池。每项都带前置检查、
+批准后的命令或改动、预期写入和回滚；它不执行任何写操作。
+
+```bash
+node scripts/approval_pack.js          # 打印 Markdown
+node scripts/approval_pack.js --json   # 结构化输出
+node scripts/approval_pack.js --write  # 写 harness/reports/YYYY-MM-DD-approval-pack.{md,json}
+```
+
+2026-12-11 生成结果：三项都是 `ready_to_apply`，但真实 `data/`、产品代码和正式
+Skill 都没动。
+
+- 真实稿：`design`、653 字、预演可过审、`review_missing`、draft sha1
+  `8e7986e4...`；批准后先备份，再 `review` + `design`，预期 `ready_now=1`。
+- CTA：产品 sha1 与预演一致；9 份真实草稿补丁后 `9/9`，8 条合成用例 `8/8`；
+  批准后只改 `CTA_PATTERNS` 一处，再跑探针和全量回归。
+- 选题：池子 0 条，3 条候选都有证据；批准后只执行 `topic add`，不自动立稿。
+
+`check_harness.js` 的 `[5g]` 用 10 条单测覆盖：可执行稿、两步命令、预期
+`ready_now=1`、当前审稿已待发、内容不通过拦截、CTA sha1 匹配/漂移、选题命令、
+本地日期汇总和只读边界。审批包是“降低拍板成本”，不是“替代拍板”；北极星真实值
+仍要等命令实际执行后才会变。
+
 ## 现在能证明什么，不能证明什么
 
 **能证明**：
@@ -250,6 +276,6 @@ design 稿重审后要重排、当前审稿已可审批、draft 稿先审稿、�
 ## 当前结果
 
 - `harness_audit`：47 项通过，0 失败。
-- `check_harness`：47 项通过，0 失败。
+- `check_harness`：71 项通过，0 失败。
 - 公开题 20/20，封存题 5/5，baseline 已写入。
 - 提案 dry-run 可用，尚未接系统定时。

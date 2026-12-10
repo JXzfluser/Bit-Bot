@@ -12,6 +12,7 @@
   正文 653 字、人味分 84、审稿无 blocker。来源：`data/wechat-mp/articles/`。
 - 2026-12-10：H2 3 条 brief × 3 次，基线 8/9 过审、降级候选 1/6，正式 Skill 未变。来源：`harness/reports/2026-12-10-h2.md`。
 - 2026-12-11：`scripts/eval_diagnose.js` 只读拆解 `h2-last-run.json`；H3.2 v3 失败簇 `absolute_claim` 2、`body_too_short` 2、`title_too_long` 1；`eval_generate --help` 不跑基线。来源：`harness/reports/2026-12-11-h3.3-diagnostics.md`。
+- 2026-12-11：`scripts/approval_pack.js` 只读生成三项审批包；真实稿/CTA/选题均为 `ready_to_apply`，真实 data、产品代码、正式 Skill 未写。来源：`harness/reports/2026-12-11-approval-pack.md`。
 - 2026-12-10：H2.1 生成评测 20 条 brief × 3 次（60 次）；基线门禁通过 35/60
   （0.5833），总分 2496.34，人味均分 76.78；数字漂移 blocker 0/60 触发，
   单测用「facts 只允许 124、正文写 117」验证会拦；A/B 放宽后 0/60 次仍被

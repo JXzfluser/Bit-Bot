@@ -1,6 +1,6 @@
 # BitBot 自主迭代 Backlog
 
-更新：2026-12-11（第 11 轮：H3.3 只读诊断器 + 评测参数安全；D-011 冻结 H3.2 单点候选）
+更新：2026-12-11（第 12 轮：一页审批包；真实稿/CTA/选题三项均 ready_to_apply，仍等拍板）
 
 北极星：Bot 驱动的一个人的内容团队 OS，每周由 Bot 自主推进到「待发、人只审批」的闭环篇数。
 
@@ -23,6 +23,7 @@
 | P0 | H3.2 v3 最后一道闸候选验证 | done | 20 条 brief × 3 次 + robust；候选不过门即回滚，正式 Skill 不变 | `harness/candidates/2026-12-10-h3.2-final-gate.md`、`harness/reports/2026-12-10-h3.2-v3-rejected.md`、`...-diagnostics.json`；基线 0.85/3373.35，候选 0.9167/3553，`keep=false` | Harness |
 | P0 | H3.3 评测诊断器 | done | 只读 `h2-last-run.json`，输出 brief 降幅、逐次失败、候选失败簇和修复动作；`--write` 写 md/json；不调模型、不改 Skill/data | `scripts/eval_diagnose.js`、`harness/reports/2026-12-11-h3.3-diagnostics.md/.json`；失败簇 `absolute_claim` 2、`body_too_short` 2、`title_too_long` 1；`check_harness` 61/0 | Harness |
 | P0 | 评测脚本参数安全 | done | `eval_generate --help` 不跑基线、不覆盖 H2.1；未知参数退出 2；补单测 | `scripts/eval_generate.js`、`scripts/check_harness.js` `[5f]`；H2.1 报告 hash 不变 | Harness |
+| P0 | 一页审批包 | done | 只读生成真实稿/CTA/选题三项，含前置检查、命令、预期、回滚；不执行写入 | `scripts/approval_pack.js`、`harness/reports/2026-12-11-approval-pack.md/.json`、`approval-pack-latest.md/.json`；三项均 `ready_to_apply`；`check_harness` 71/0 | Harness |
 | P0 | H3.2 单点候选冻结 | done | 用 D-011 记录连续三次被拒证据；不再同版 Skill 刷黑名单；正式 Skill 保持 `83095d5c...` | `harness/decisions.md` D-011、`harness/reports/2026-12-10-h3.2-v3-rejected.md` | 产品 + Harness |
 | P0 | 公众号凭证 / 关闭 dry-run | blocked | 能拿到真 `media_id`，稿子能进真草稿箱；不伪造 | 连接 appid 末四位 `7cd1`；当前 `dry_run=true` | 用户 |
 | P1 | 自动候选生成器 | later | 从当前 Skill + 弱项 brief 自动产出候选，只进演练目标；先依赖 H3.3 诊断器 | `scripts/eval_diagnose.js` 已完成；新生成器未做 | Harness |
@@ -34,9 +35,9 @@
 
 ## 本轮判断
 
-- 第 11 轮把 H3.2 v3 的拒绝结果做成可复跑的诊断：`scripts/eval_diagnose.js` 只读最近一次 20×3，输出每个 brief 的降幅、逐次失败、候选失败簇和修复动作。
-- 诊断结果：候选失败簇 `absolute_claim` 2、`body_too_short` 2、`title_too_long` 1；g01 -66.7 个百分点，g13/g14/g15 各 -33.3，g12 +100。
-- D-011 冻结 H3.2 单点候选：连续三次被 robust 拒绝，继续在同一版 Skill 刷黑名单收益低，且会掩盖真实退化。正式 Skill 保持 `83095d5c...`。
-- `eval_generate --help` 不再误跑基线覆盖 H2.1 报告，未知参数直接退出 2；这是对上轮 `--help` 覆盖报告事故的修复。
-- 真实稿 `review + design`、产品 A/B 误判、选题入池、公众号凭证仍待用户拍板；北极星真实值仍是待发 0、已发 0、新建 0、选题池 0。
-- 下一轮若仍未拍板：优先做 H3.3 候选生成器 v0，或把真实稿/A/B/选题整理成一页审批包；不再跑同版 H3.2 单点候选。
+- 第 12 轮不再新增只读工具，而是把三个待拍板事项压成一页审批包：真实稿 `review + design`、产品 CTA 补丁、3 条选题入池。
+- 审批包复用 `review_preview` 和 `north_star` 的判定，不复制规则；只读生成，不执行写入。
+- 当前三项全部 `ready_to_apply`：真实稿预演通过、只缺 review；CTA 9/9 + 8/8 证据匹配；选题池 0 条但 3 条候选齐全。
+- 这是“降低拍板成本”，不是“替代拍板”：真实北极星仍是待发 0、已发 0、新建 0、选题池 0。
+- 首跑发现 UTC 日期和预算字段口径错误，已修正为本地 `report_date` 和 `budget.turns_used/budget.turns`。
+- 下一轮若仍未拍板：停止新增只读工具，做 H3.3 候选生成器 v0，只生成候选到 `harness/candidates/`，不自动写回。

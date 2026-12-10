@@ -142,6 +142,9 @@
   `absolute_claim` 2、`body_too_short` 2、`title_too_long` 1；报告
   `harness/reports/2026-12-11-h3.3-diagnostics.md`。`eval_generate --help`
   不再误跑基线覆盖 H2.1 报告，未知参数直接拒绝。
+  新增 `scripts/approval_pack.js` 只读审批包：真实稿 `review + design`、
+  产品 A/B 补丁、3 条选题入池三项均为 `ready_to_apply`，每项带命令、预期
+  和回滚；真实 data、产品代码、正式 Skill 均未写，仍等用户拍板。
 - [ ] **I5 前置：A/B 误判**——`scripts/wechat_sandbox.js` 已覆盖 3 条选题各 3 次：
   规范选题 brief 的 facts/avoid 后 harness `9/9`，产品审稿 `0/9`，每次只差
   `no_ab_cta`；原始 brief 下还有 3 次「唯一」`absolute_claim`。
