@@ -1,0 +1,174 @@
+{
+  "generated_at": "2026-12-10T14:53:20.489Z",
+  "topic": {
+    "key": "zero-topics",
+    "title": "我的 Bot 卡在 0 条选题：内容自动化最缺的不是模型",
+    "kind": "实测"
+  },
+  "repeats": 3,
+  "harness_pass": 3,
+  "product_pass": 0,
+  "provider": {
+    "base": "https://api.deepseek.com/v1",
+    "model": "deepseek-chat",
+    "key_present": true
+  },
+  "skill_sha1": "83095d5cc1910dcdb4bb12dfcfe45cd1ac230c42",
+  "results": [
+    {
+      "repeat": 1,
+      "title": "我的 Bot 卡在 0 条选题：缺的不是模型",
+      "digest": "Bot 的选题池是 0 条，本周新建 0 篇；卡住的是带证据的选题，不是生成。",
+      "chars": 831,
+      "humanness": {
+        "score": 97,
+        "ok": true,
+        "reasons": [],
+        "positives": [
+          "有具体数字",
+          "第一人称",
+          "短句多",
+          "有引语",
+          "口语",
+          "有具体时间"
+        ],
+        "stats": {
+          "sentences": 52,
+          "avg_len": 17,
+          "sd": 8,
+          "short_ratio": 0.63,
+          "ai_hits": 0
+        }
+      },
+      "product_ok": false,
+      "product_blockers": [
+        {
+          "code": "no_ab_cta",
+          "msg": "文末没有 A/B 选择题（只有「你怎么看」不算）"
+        }
+      ],
+      "harness_ok": true,
+      "harness_blockers": [],
+      "harness_warns": [],
+      "drift": [],
+      "cta_widened": true,
+      "draft_file": "/Users/zfl/Downloads/bitbot/harness/reports/content-sandbox/sandbox-2026-12-10T14-53-05-206Z-zero-topics/draft-1.md",
+      "temp_root": "/var/folders/2d/yv913_qs7gbb3432whdr3j6c0000gn/T/bitbot-content-zero-topics-fgg7PR",
+      "usage": {
+        "prompt_tokens": 1628,
+        "completion_tokens": 797,
+        "total_tokens": 2425,
+        "prompt_tokens_details": {
+          "cached_tokens": 1024
+        },
+        "prompt_cache_hit_tokens": 1024,
+        "prompt_cache_miss_tokens": 604
+      }
+    },
+    {
+      "repeat": 2,
+      "title": "我的 Bot 卡在 0 条选题：2 篇存量稿的实测",
+      "digest": "存量 2 篇、本周新建 0 篇、选题池 0 条：Bot 卡住的不是生成，是带证据的选题。",
+      "chars": 734,
+      "humanness": {
+        "score": 93,
+        "ok": true,
+        "reasons": [],
+        "positives": [
+          "有具体数字",
+          "第一人称",
+          "短句多",
+          "口语",
+          "有具体时间"
+        ],
+        "stats": {
+          "sentences": 44,
+          "avg_len": 18,
+          "sd": 7,
+          "short_ratio": 0.52,
+          "ai_hits": 0
+        }
+      },
+      "product_ok": false,
+      "product_blockers": [
+        {
+          "code": "no_ab_cta",
+          "msg": "文末没有 A/B 选择题（只有「你怎么看」不算）"
+        }
+      ],
+      "harness_ok": true,
+      "harness_blockers": [],
+      "harness_warns": [
+        {
+          "code": "title_truncated",
+          "msg": "标题 25 字，列表页约 24 字就截断"
+        }
+      ],
+      "drift": [],
+      "cta_widened": true,
+      "draft_file": "/Users/zfl/Downloads/bitbot/harness/reports/content-sandbox/sandbox-2026-12-10T14-53-05-206Z-zero-topics/draft-2.md",
+      "temp_root": "/var/folders/2d/yv913_qs7gbb3432whdr3j6c0000gn/T/bitbot-content-zero-topics-AQRRuW",
+      "usage": {
+        "prompt_tokens": 1628,
+        "completion_tokens": 735,
+        "total_tokens": 2363,
+        "prompt_tokens_details": {
+          "cached_tokens": 1408
+        },
+        "prompt_cache_hit_tokens": 1408,
+        "prompt_cache_miss_tokens": 220
+      }
+    },
+    {
+      "repeat": 3,
+      "title": "我的 Bot 卡在 0 条选题，问题不在模型",
+      "digest": "选题池 0 条、本周新建 0 篇，Bot 卡住的不是生成，是带证据的选题。",
+      "chars": 677,
+      "humanness": {
+        "score": 100,
+        "ok": true,
+        "reasons": [],
+        "positives": [
+          "有具体数字",
+          "第一人称",
+          "短句多",
+          "有引语",
+          "口语",
+          "有提问",
+          "有具体时间"
+        ],
+        "stats": {
+          "sentences": 38,
+          "avg_len": 19,
+          "sd": 9,
+          "short_ratio": 0.61,
+          "ai_hits": 0
+        }
+      },
+      "product_ok": false,
+      "product_blockers": [
+        {
+          "code": "no_ab_cta",
+          "msg": "文末没有 A/B 选择题（只有「你怎么看」不算）"
+        }
+      ],
+      "harness_ok": true,
+      "harness_blockers": [],
+      "harness_warns": [],
+      "drift": [],
+      "cta_widened": true,
+      "draft_file": "/Users/zfl/Downloads/bitbot/harness/reports/content-sandbox/sandbox-2026-12-10T14-53-05-206Z-zero-topics/draft-3.md",
+      "temp_root": "/var/folders/2d/yv913_qs7gbb3432whdr3j6c0000gn/T/bitbot-content-zero-topics-WwMdAH",
+      "usage": {
+        "prompt_tokens": 1628,
+        "completion_tokens": 657,
+        "total_tokens": 2285,
+        "prompt_tokens_details": {
+          "cached_tokens": 1408
+        },
+        "prompt_cache_hit_tokens": 1408,
+        "prompt_cache_miss_tokens": 220
+      }
+    }
+  ]
+}

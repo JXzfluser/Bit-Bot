@@ -402,3 +402,69 @@ H3.2：从当前正式 Skill 出发，只加“否定句里的黑名单词也拦
 ### 下一轮最优先
 
 先把产品 A/B 误判的取舍拍下来。用户若选 A，下一轮只改 `CTA_PATTERNS` 一处并补单测，跑全量验证后，用沙盒复跑候选 1 三次，目标产品审稿 `3/3`；通过后再谈真实入池。
+
+---
+
+## 2026-12-10 第 6 轮：三选题沙盒覆盖，A/B 成为唯一剩余产品 blocker
+
+### 盘点
+
+- 上一轮目标已完成：内容链路沙盒、候选 1 的 harness `3/3`、产品 `0/3` 证据、提交 `f8c9c43e` 都已落地。
+- 当前最大未完成项仍是 **产品 A/B 误判**：正常 `A. ... B. ...` 被产品 `CTA_PATTERNS` 判成 `no_ab_cta`，`publishDraft` 会拒绝进草稿箱。
+- 本周北极星仍是待发 `0`、已发 `0`、新建 `0`、选题池 `0`；目标 `blocked`，预算 `1/12`。
+- 这轮最接近北极星的动作：不替用户决定入池，也不重复只跑候选 1；把沙盒扩到 3 条选题，先区分“内容侧绝对化”与“产品 A/B 误判”，把真实 blocker 缩小到一条。
+
+### 产品评审
+
+- 候选 A：继续 H3.2 单点候选。证据强，但 robust 下数学上过不了 `+10` 门槛，继续跑是假进度，后置。
+- 候选 B：直接写真实 `topics.json` 并入池。用户价值最高，但需要用户授权，不能替用户决定，后置。
+- 候选 C：三选题沙盒覆盖 + 选题 brief 红线词规范化。用户价值高、证据强、成本低、风险低、可验证；不写真实 data，不改产品代码和正式 Skill。本轮选 C。
+- 架构评审：复用现有 `scripts/wechat_sandbox.js`，只改 `harness/evals/wechat/topic-candidates.json` 的 facts/avoid；不复制业务逻辑，不改 grader、产品审稿器、题库，临时 `dataRoot` 隔离真实 data。
+- 本机仍未安装 `cc-thinking-skills`（两个 skill root 都没有该目录），没有伪造其流程；继续用等价的五维评审并记录。
+
+### 执行
+
+1. 用现有沙盒跑 `thin-shell`、`zero-topics` 各 3 次（候选 1 的 `3/3` 作为同口径对照）。
+2. 第一轮结果：`thin-shell` harness `2/3`、`zero-topics` harness `1/3`，产品都是 `0/3`。失败全部是 `absolute_claim`，正文写「业务状态的唯一副本」或「唯一目标」；其中 `zero-topics` 的「唯一目标」直接来自 facts。
+3. 只规范选题 brief：`zero-topics` 的 fact 改成「当前只有 1 条目标，状态是 blocked」；两条选题的 `avoid` 增加具体替换句，禁止「唯一」这类绝对化词。没有改 Skill、grader、产品代码，没有写真实 `topics.json`。
+4. 第二轮重跑 `thin-shell`、`zero-topics` 各 3 次：两条都 harness `3/3`，产品 `0/3`，每次只有 `no_ab_cta`。
+5. 合并候选 1：3 条选题 × 3 次，规范 brief 后 harness `9/9`，产品 `0/9`，全部只差 `no_ab_cta`；人味最低 `74`，字数 `677–1032`。
+
+### 验证
+
+- `node --check scripts/wechat_sandbox.js`：通过。
+- 沙盒：`thin-shell` 第一轮 `2/3`、第二轮 `3/3`；`zero-topics` 第一轮 `1/3`、第二轮 `3/3`；候选 1 保持 `3/3`。
+- `node scripts/eval_wechat.js --all`：公开 20/20、封存 5/5，`EVAL PASS`。
+- `node scripts/harness_audit.js`：`PASS=47 FAIL=0`。
+- `node scripts/check_harness.js`：`PASS=34 FAIL=0`。
+- 中间有一次 `facts.md` 写到 81 行（按 `split("\n")` 计数），被 `harness_audit` 判失败；压回 79 行后重跑 `47/0`、`34/0`，不是评测回归。
+- `moon test`：`Total tests: 460, passed: 460, failed: 0`。
+- `node scripts/gate.js --all`：`OK 33/33 条门禁通过`。
+- 本轮没有改代码或正式 Skill，仍跑了 `moon test` 和 `gate --all` 作为全量回归，结果全绿。
+
+### 判断
+
+- A/B 误判现在是 **唯一剩下的产品 blocker**：3 条选题 9 次生成，产品审稿 `0/9`，每次只差 `no_ab_cta`。
+- 「唯一」是真实的内容侧问题，不是模型随机抽风：facts 写「唯一目标」模型就照抄；模型也会把“只有一份状态”写成「唯一副本」。规范选题 brief 后这 3 条不再踩，但通用 Skill 修复仍属于 H3.2，受容差拍板阻塞。
+- 这不证明 Skill 对所有选题都稳定：只覆盖 3 条；也不证明真实待发已打通：没有写真实 `topics.json`，公众号仍是 `dry_run=true`。
+- 不把「9/9 harness」写成「可以发布」：产品审稿仍是 `0/9`，真实草稿箱没有验证。
+
+### 产物
+
+- `harness/reports/2026-12-10-sandbox-coverage.md`
+- `harness/reports/content-sandbox/sandbox-2026-12-10T14-52-16-706Z-thin-shell/`
+- `harness/reports/content-sandbox/sandbox-2026-12-10T14-52-16-707Z-zero-topics/`
+- `harness/reports/content-sandbox/sandbox-2026-12-10T14-53-05-235Z-thin-shell/`
+- `harness/reports/content-sandbox/sandbox-2026-12-10T14-53-05-206Z-zero-topics/`
+- `harness/evals/wechat/topic-candidates.json`
+
+### 未完成 / 需要拍板
+
+- **产品 A/B 误判**：A 改产品 `CTA_PATTERNS`；B 保持产品代码不动、Skill 用固定句式；C 每次人工 `overrideReview`。建议 A，但改产品代码需要用户明确点头。
+- **选题入池**：3 条候选仍未写进真实 `topics.json`；等 A/B 方案确定后再入池。
+- **公众号凭证**：`dry_run=true` 仍未关闭，真草稿箱未验证。
+- **H3.2 容差**：仍等拍板；本轮没有跑。
+
+### 下一轮最优先
+
+用户先拍 A/B。若选 A：只改 `CTA_PATTERNS` 一处，补单测，跑全量验证，再用 3 条选题各 3 次复跑，目标产品审稿 `9/9`；通过后按候选 1 入池。若选 B/C：把选择写进 `harness/decisions.md`，再决定入池；在此之前不写真实 `topics.json`、不写正式 Skill、不动公众号。

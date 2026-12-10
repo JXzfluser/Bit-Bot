@@ -74,3 +74,9 @@
 - 用户若选 A：下一轮只改 `CTA_PATTERNS` 这一处，补单测，跑 `eval_wechat --all`、`harness_audit`、`check_harness`、`moon test`、`gate --all`；再用沙盒复跑 3 次，目标产品审稿 3/3。
 - 用户若选 B/C：把选择写进 `harness/decisions.md`，再决定是否入池候选 1。
 - 在此之前，不写真实 `topics.json`，不写正式 Skill，不动公众号。
+
+## 后续：三选题覆盖
+
+第 6 轮把沙盒扩到 3 条选题，结果见
+`harness/reports/2026-12-10-sandbox-coverage.md`：规范选题 brief 的红线词后，
+3 条各 3 次 harness `9/9`，产品审稿 `0/9` 且全部只差 `no_ab_cta`。

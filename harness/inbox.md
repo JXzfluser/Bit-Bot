@@ -8,3 +8,4 @@
 - 跨厂商软质量裁判还没接；先只用确定性硬规则，避免自评自判。
 - 3 条带一手证据的选题候选已写进 `harness/reports/2026-12-10-topic-candidates.md`；入池需要用户授权，未改 `topics.json`。
 - 内容沙盒复现：候选 1 harness `3/3`、产品 `0/3`，正常 `A./B.` 被产品判 `no_ab_cta`；是否改 `CTA_PATTERNS` 待拍板。
+- 3 选题覆盖（2026-12-10）：规范 brief 后 harness `9/9`，产品 `0/9` 且全部只差 `no_ab_cta`；原始 brief 下 3 次「唯一」`absolute_claim`。见 `harness/reports/2026-12-10-sandbox-coverage.md`。

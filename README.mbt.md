@@ -83,7 +83,7 @@ Artifacts: `docs/qa/artifacts/h6-matrix-i/SUMMARY.json`
 
 - 名称：`BitBot H3 自动迭代`
 - 频率：每小时一次，cron `0 * * * *`（Asia/Shanghai）
-- 首次执行：`2026-12-10 22:00`；H3 已闭环，H3.1 两版候选已回滚，H3.2 等容差拍板；内容沙盒候选 1 harness 3/3、产品 0/3（A/B 误判）
+- 首次执行：`2026-12-10 22:00`；H3 已闭环，H3.1 两版候选已回滚，H3.2 等容差拍板；3 条选题各 3 次沙盒，规范选题 brief 后 harness `9/9`、产品 `0/9`，全部只差 A/B 误判
 - 运行环境：本地电脑 `X的MacBook Air`
 - 工作目录：`/Users/zfl/Downloads/bitbot`，分支 `feat/b8-duty-review`
 - 平台限制：定时任务最小间隔为 1 小时；最初要求的 30 分钟被平台拒绝，按确认落为每小时
@@ -94,7 +94,7 @@ Artifacts: `docs/qa/artifacts/h6-matrix-i/SUMMARY.json`
 2. 按产品经理循环盘点未完成项：提 1–3 个候选需求，按用户价值、证据、成本、风险、可验证性排序，写清本轮验收标准。
 3. H3 容差已定为 A/robust；候选仍按 20 条 brief × 3 次跑，涨分保留、跌分回滚，正式 Skill 只在证据足够时写回。H3.1 两版 G06 候选均被回滚，正式 Skill 未改。
 4. 每轮用 `node scripts/north_star.js --write` 记一次北极星账本：本周待发/已发/新建/选题池/目标卡点；只读 data，不改产品状态。
-5. 需要验证“选题能不能写到待发”时，用 `node scripts/wechat_sandbox.js --topic h3.1-stats --repeats 3` 在临时 dataRoot 跑，不写真实 `data/wechat-mp/`。
+5. 需要验证“选题能不能写到待发”时，用 `node scripts/wechat_sandbox.js --topic h3.1-stats --repeats 3` 在临时 dataRoot 跑，不写真实 `data/wechat-mp/`；3 条选题的覆盖结果见 `harness/reports/2026-12-10-sandbox-coverage.md`。
 6. 执行 `eval_wechat --all`、`harness_audit`、`check_harness`；涉及代码或 Skill 时再跑 `moon test` 和 `gate --all`。
 7. 把结论、验证结果、产物路径、未完成项追加到 `harness/reports/auto-iterate-log.md`，并维护 `harness/reports/auto-iterate-backlog.md`。
 8. 只改 `harness/`、`docs/`、`scripts/`；不碰 `COLLAB-RULES.md`、未提交的 MoonBit 改动和产品代码；不 `git add -A`，不自动 push。

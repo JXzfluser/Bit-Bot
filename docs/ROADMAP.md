@@ -131,9 +131,10 @@
   连续两周达不到「≥1 篇/周、人工 <30 分钟/篇」，就缩减这个垂直方向，不再加功能。
   已落地 `scripts/north_star.js` 周账本；2026-12-10 基线：本周待发 0、已发 0、
   新建 0、选题池 0，目标 blocked，人工分钟/篇未记录。
-- [ ] **I5 前置：A/B 误判**——`scripts/wechat_sandbox.js` 已证明候选 1 在临时
-  dataRoot 里 harness `3/3` 过审，但产品审稿 `0/3`，全因正常 `A./B.` 被判
-  `no_ab_cta`。真实待发卡在这里；是否改产品 `CTA_PATTERNS` 待用户拍板。
+- [ ] **I5 前置：A/B 误判**——`scripts/wechat_sandbox.js` 已覆盖 3 条选题各 3 次：
+  规范选题 brief 的 facts/avoid 后 harness `9/9`，产品审稿 `0/9`，每次只差
+  `no_ab_cta`；原始 brief 下还有 3 次「唯一」`absolute_claim`。真实待发卡在
+  A/B；是否改产品 `CTA_PATTERNS` 待用户拍板。
 - [ ] **I7 产品化**：真凭证关闭 `dry_run`、真机与签名、上云。前三项没有稳定数据前不做。
 
 ### 明确不做（本阶段）

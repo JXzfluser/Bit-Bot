@@ -34,23 +34,19 @@
 - 2026-12-10：固定封存题 5 条 `eval_wechat --heldback` 通过 5/5，但它验证的是
   审稿器回归，不是候选生成质量；封存题没有可生成 brief，不能把 5/5 当成
   候选在封存题上重新生成的证据。来源：`harness/evals/wechat/heldback.jsonl`。
-
 - 2026-12-10：H3.1 尝试修复 G06 绝对化回归。v1 只加“事实上的唯一也拦”，
   基线 0.85 / 3349.33，候选 0.9333 / 3565.99；G06 从 0% 升到 100%，
   但 G12 从 66.7% 掉到 0%，被 robust 回滚。来源：
   `harness/reports/2026-12-10-h3.1-v1-rejected.md`。
-
 - 2026-12-10：H3.1 v2 再补“否定句里的黑名单词也拦”，基线 0.8833 / 3430.66，
   候选 0.95 / 3592；G06、G12 都到 100%，但 G07/G14/G20 从 100% 掉到
   66.7%，并出现 1 次数字漂移（G07 的 34），仍被 robust 回滚。正式
   `wechat-writer/SKILL.md` sha1 仍是 `83095d5cc1910dcdb4bb12dfcfe45cd1ac230c42`。
   来源：`harness/reports/2026-12-10-h3.1-v2-rejected.md`。
-
 - 2026-12-10：H3.1 暴露 robust 的统计边界：基线 0.8833 时，候选 0.95 只涨
   6.7 个百分点，达不到 +10 个百分点门槛；同时 20×3 下单个 brief 的
   100% → 66.7% 很容易出现，`maxDrops=1` 会放大噪声。没有擅自改规则。
   来源：`harness/reports/2026-12-10-h3.1-diagnostics.json`。
-
 ## 公众号
 
 - 连接 appid 末四位 `7cd1`，当前 `dry_run=true`，群发确认开启。来源：本机连接配置。
@@ -68,7 +64,7 @@
   `2026-12-07 ~ 2026-12-13`：本周待发 `0` 篇、已发 `0` 篇、新建稿 `0` 篇；
   存量 `2` 篇（`1` 篇 `design`、`1` 篇 `track`）；选题池 `0` 条；阅读样本 `0`。
   来源：`harness/reports/north-star-latest.json`。
-- 2026-12-10：唯一未完成目标「本周交付 1 篇能发的稿」状态 `blocked`，
+- 2026-12-10：当前 1 条未完成目标「本周交付 1 篇能发的稿」状态 `blocked`，
   预算 `1/12` 轮；卡点是选题池为空、公众号仍是 `dry_run=true`。
   来源：`data/goals/goals.json`。
 - 2026-12-10：H3.2 单点候选在 robust 下过不了门：H3.1 v2 基线 `0.8833`，
@@ -77,3 +73,7 @@
   没写 `topics.json`，入池需要用户授权。
 - 2026-12-10：内容沙盒候选 1 在临时 dataRoot 里 harness `3/3`、产品 `0/3`，
   全因 `no_ab_cta`；正式 data 未动。来源：`harness/reports/2026-12-10-content-sandbox.md`。
+- 2026-12-10：3 条选题各 3 次沙盒：原始 brief 下 harness `6/9`，thin-shell `2/3`、
+  zero-topics `1/3`，失败均为「唯一」`absolute_claim`；只规范选题 facts/avoid 后
+  harness `9/9`，产品仍 `0/9` 且只 `no_ab_cta`。正式 Skill、产品代码未改。
+  来源：`harness/reports/2026-12-10-sandbox-coverage.md`。
