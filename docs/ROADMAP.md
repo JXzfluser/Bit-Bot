@@ -145,6 +145,11 @@
   新增 `scripts/approval_pack.js` 只读审批包：真实稿 `review + design`、
   产品 A/B 补丁、3 条选题入池三项均为 `ready_to_apply`，每项带命令、预期
   和回滚；真实 data、产品代码、正式 Skill 均未写，仍等用户拍板。
+  新增 `scripts/candidate_gen.js`：把 H3.3 诊断的 `absolute_claim`、
+  `body_too_short`、`title_too_long` 映射成 3 个单点 + 1 个合并候选，只写
+  `harness/candidates/`；不调模型、不评估、不写正式 Skill。`combined` 已跑
+  20×3 + robust：基线 0.8667、候选 0.9167，`keep=false`，失败簇仍是
+  `absolute_claim` 5 次；v1 要从失败 run 抽具体句子做正向替换。
 - [ ] **I5 前置：A/B 误判**——`scripts/wechat_sandbox.js` 已覆盖 3 条选题各 3 次：
   规范选题 brief 的 facts/avoid 后 harness `9/9`，产品审稿 `0/9`，每次只差
   `no_ab_cta`；原始 brief 下还有 3 次「唯一」`absolute_claim`。

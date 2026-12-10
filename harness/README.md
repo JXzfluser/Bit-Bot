@@ -33,6 +33,7 @@ node scripts/dream_tick.js --dry-run   # 只看今晚会提什么案
 node scripts/eval_generate.js --dry-run # H2.1：看 20 条 brief
 node scripts/eval_generate.js --help    # 只看用法，不跑基线、不覆盖报告
 node scripts/eval_diagnose.js --write   # 只读拆解最近一次 20×3 的失败簇
+node scripts/candidate_gen.js --write    # 从失败簇生成候选；不评估、不写正式 Skill
 node scripts/wechat_sandbox.js --topic h3.1-stats --repeats 3 # 临时 dataRoot 跑选题→稿→审稿
 node scripts/review_preview.js --all --write # 只读预演真实稿审稿；不写 review.json
 node scripts/approval_pack.js --write   # 只读生成审批包：真实稿/CTA/选题三项
@@ -45,6 +46,7 @@ node scripts/approval_pack.js --write   # 只读生成审批包：真实稿/CTA/
 - 已通：H2.1 20 条 brief × 3 次的生成→评分→回滚演练；数字漂移是 blocker，A/B 在 harness grader 放宽；正式 Skill 未改。
 - 已通：H3 单 Skill 自改与写回（A/robust）；H3.1 两版候选被回滚；H3.2 v3「最后一道闸」20×3 仍被 robust 拒绝（0.85→0.9167，需 ≥0.95），正式 Skill 未再改；D-011 冻结 H3.2 单点候选。
 - 已有：`scripts/eval_diagnose.js` 只读诊断最近一次 20×3，输出失败簇、brief 降幅、逐次失败与修复动作；`eval_generate --help` 不再误跑基线，未知参数直接拒绝。
+- 已有：`scripts/candidate_gen.js` 从诊断失败簇生成单点/合并候选，只写 `harness/candidates/`，不调模型、不评估、不写正式 Skill；当前按 H3.2 v3 诊断生成 4 个候选。`combined` 已跑 20×3 + robust：基线 0.8667、候选 0.9167，`keep=false`，失败簇仍是 `absolute_claim` 5 次。
 - 已有：`scripts/north_star.js` 北极星周账本（只读 data，输出待发/已发/选题/目标卡点）；待发要求当前 review 匹配当前 draft 且有排版 HTML。
 - 已有：`scripts/wechat_sandbox.js` 内容链路沙盒；3 条选题各 3 次，规范选题 facts/avoid 后 harness `9/9`，产品审稿 `0/9` 且全部只差 `no_ab_cta`（正常 `A./B.` 被误判）。
 - 已有：`scripts/cta_patch_probe.js` 产品 A/B 补丁预演；9 份沙盒草稿补丁后产品 `9/9`，8 条合成正负例 `8/8`，提案未应用。

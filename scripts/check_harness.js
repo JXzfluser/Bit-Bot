@@ -21,6 +21,14 @@ const {
   buildPack,
   markdown: approvalMarkdown,
 } = require("../scripts/approval_pack");
+const {
+  RULES,
+  rulesForClusters,
+  stripAutoBlock,
+  buildCandidate,
+  makeVariants,
+  generate,
+} = require("../scripts/candidate_gen");
 
 const ROOT = path.resolve(__dirname, "..");
 let pass = 0;
@@ -371,6 +379,57 @@ ok(
 );
 const packText = approvalMarkdown(packFixture);
 ok(/不执行 review/.test(packText) && /预算：1\/12 轮/.test(packText), "审批包写清只读边界和目标预算");
+
+console.log("[5h] H3.3 候选生成器");
+const mappedRules = rulesForClusters([
+  { code: "body_too_short", count: 2 },
+  { code: "unknown_failure", count: 1 },
+]);
+ok(mappedRules.mapped.length === 1 && mappedRules.mapped[0].rule.id === "body-buffer", "候选生成器把失败簇映射到规则");
+ok(mappedRules.unmapped.length === 1 && mappedRules.unmapped[0].code === "unknown_failure", "候选生成器保留未知失败码不编规则");
+const generatedVariant = {
+  name: "focus-absolute",
+  clusters: ["absolute_claim"],
+  rules: [{ cluster: "absolute_claim", rule: RULES.absolute_claim }],
+};
+const generatedCandidate = buildCandidate("# base\n", generatedVariant, "synthetic.json");
+ok(/<!-- h3\.3-candidate:start/.test(generatedCandidate), "候选生成器写入 H3.3 起始标记");
+ok(generatedCandidate.includes("# base"), "候选生成器保留基线 Skill 正文");
+ok(/^  - “唯一”/m.test(generatedCandidate), "候选生成器的嵌套替换项不重复加列表符");
+const regeneratedCandidate = buildCandidate(generatedCandidate, generatedVariant, "synthetic.json");
+ok((regeneratedCandidate.match(/h3\.3-candidate:start/g) || []).length === 1, "重复生成只保留一个 H3.3 段落");
+ok(!stripAutoBlock(generatedCandidate).includes("h3.3-candidate:start"), "stripAutoBlock 去掉旧候选段落");
+const multiVariants = makeVariants(
+  ["absolute_claim", "body_too_short", "title_too_long"],
+  [
+    { cluster: "absolute_claim", rule: RULES.absolute_claim },
+    { cluster: "body_too_short", rule: RULES.body_too_short },
+    { cluster: "title_too_long", rule: RULES.title_too_long },
+  ],
+);
+ok(multiVariants.length === 4 && multiVariants.some((v) => v.name === "combined"), "候选生成器产出单点与合并候选");
+const multiDiag = {
+  ...diag,
+  candidate: {
+    ...diag.candidate,
+    failure_counts: { absolute_claim: 2, body_too_short: 2, title_too_long: 1 },
+  },
+};
+const generated = generate(multiDiag, "# base\n", { source: "synthetic.json" });
+ok(generated.plan.candidates.length === 4, "候选生成器按当前诊断产出四个候选");
+ok(generated.plan.boundary.writes_formal_skill === false, "候选生成器声明不写正式 Skill");
+ok(generated.candidates.every((c) => c.text.includes("h3.3-candidate:start")), "候选生成器产物带可追踪标记");
+let noCandidateThrew = false;
+try {
+  generate({ ...multiDiag, candidate: null }, "# base\n", { source: "synthetic.json" });
+} catch (_) {
+  noCandidateThrew = true;
+}
+ok(noCandidateThrew, "候选生成器拒绝没有候选的诊断");
+const genHelp = run(["scripts/candidate_gen.js", "--help"]);
+ok(genHelp.code === 0 && /candidate_gen/.test(genHelp.out), "candidate_gen --help 可读");
+const genBadFlag = run(["scripts/candidate_gen.js", "--not-a-real-flag"]);
+ok(genBadFlag.code === 2 && /未知参数/.test(genBadFlag.out), "candidate_gen 拒绝未知参数");
 
 console.log("[6] 第一个可变 Skill");
 const skill = path.join(ROOT, "harness/skills/wechat-writer/SKILL.md");

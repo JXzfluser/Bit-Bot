@@ -1,0 +1,135 @@
+{
+  "schema": "h3.3-candidate-plan/v1",
+  "generated_at": "2026-12-10T18:08:33.884Z",
+  "report_date": "2026-12-11",
+  "diagnosis": {
+    "source": "harness/reports/2026-12-11-h3.3-diagnostics.json",
+    "date": "2026-12-11",
+    "tolerance": "robust",
+    "baseline_gate": 0.85,
+    "candidate_gate": 0.9167,
+    "decision": {
+      "keep": false,
+      "tolerance": "robust",
+      "reason": "整体门禁未达 +10 个百分点（0.85 → 0.9167，需 ≥ 0.9500）"
+    }
+  },
+  "skill": {
+    "path": "harness/skills/wechat-writer/SKILL.md",
+    "sha1": "83095d5cc1910dcdb4bb12dfcfe45cd1ac230c42",
+    "base_without_auto_block_sha1": "83095d5cc1910dcdb4bb12dfcfe45cd1ac230c42"
+  },
+  "clusters": [
+    {
+      "code": "absolute_claim",
+      "count": 2
+    },
+    {
+      "code": "body_too_short",
+      "count": 2
+    },
+    {
+      "code": "title_too_long",
+      "count": 1
+    }
+  ],
+  "mapped": [
+    {
+      "failure": "absolute_claim",
+      "count": 2,
+      "rule_id": "claim-rewrite",
+      "title": "绝对化整句重写"
+    },
+    {
+      "failure": "body_too_short",
+      "count": 2,
+      "rule_id": "body-buffer",
+      "title": "正文字数下限留余量"
+    },
+    {
+      "failure": "title_too_long",
+      "count": 1,
+      "rule_id": "title-buffer",
+      "title": "标题先按 20 字收口"
+    }
+  ],
+  "unmapped": [],
+  "candidates": [
+    {
+      "name": "focus-absolute-claim",
+      "kind": "focus",
+      "clusters": [
+        "absolute_claim"
+      ],
+      "rule_ids": [
+        "claim-rewrite"
+      ],
+      "risks": [
+        "语气会变弱；但比被 blocker 拦下好。"
+      ],
+      "sha1": "8ca76f606ec532a1a72d343f6d8527618908a0c9",
+      "path": "harness/candidates/2026-12-11-h3.3-focus-absolute-claim.md",
+      "command": "node scripts/eval_generate.js --repeats 3 --concurrency 4 --tolerance robust --candidate harness/candidates/2026-12-11-h3.3-focus-absolute-claim.md"
+    },
+    {
+      "name": "focus-body-too-short",
+      "kind": "focus",
+      "clusters": [
+        "body_too_short"
+      ],
+      "rule_ids": [
+        "body-buffer"
+      ],
+      "risks": [
+        "文章可能变长；只影响生成，不改评分器。"
+      ],
+      "sha1": "861d8386b0c22edd7f2cc4258cb6aedcfbc78eba",
+      "path": "harness/candidates/2026-12-11-h3.3-focus-body-too-short.md",
+      "command": "node scripts/eval_generate.js --repeats 3 --concurrency 4 --tolerance robust --candidate harness/candidates/2026-12-11-h3.3-focus-body-too-short.md"
+    },
+    {
+      "name": "focus-title-too-long",
+      "kind": "focus",
+      "clusters": [
+        "title_too_long"
+      ],
+      "rule_ids": [
+        "title-buffer"
+      ],
+      "risks": [
+        "标题可能更短；需要确认没有丢掉结果词。"
+      ],
+      "sha1": "0e4574479fc3f1b0d20444d4f5779e6b03e881ba",
+      "path": "harness/candidates/2026-12-11-h3.3-focus-title-too-long.md",
+      "command": "node scripts/eval_generate.js --repeats 3 --concurrency 4 --tolerance robust --candidate harness/candidates/2026-12-11-h3.3-focus-title-too-long.md"
+    },
+    {
+      "name": "combined",
+      "kind": "combined",
+      "clusters": [
+        "absolute_claim",
+        "body_too_short",
+        "title_too_long"
+      ],
+      "rule_ids": [
+        "claim-rewrite",
+        "body-buffer",
+        "title-buffer"
+      ],
+      "risks": [
+        "语气会变弱；但比被 blocker 拦下好。",
+        "文章可能变长；只影响生成，不改评分器。",
+        "标题可能更短；需要确认没有丢掉结果词。"
+      ],
+      "sha1": "3a7bfd79d2f7676c94b39351ebf111d75fde6c3b",
+      "path": "harness/candidates/2026-12-11-h3.3-combined.md",
+      "command": "node scripts/eval_generate.js --repeats 3 --concurrency 4 --tolerance robust --candidate harness/candidates/2026-12-11-h3.3-combined.md"
+    }
+  ],
+  "boundary": {
+    "writes_formal_skill": false,
+    "runs_model": false,
+    "writes_real_data": false,
+    "note": "候选生成不等于候选胜出；必须再跑 20×3 并过 robust，才讨论写回。"
+  }
+}

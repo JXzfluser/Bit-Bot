@@ -14,3 +14,4 @@
 - H3.2 v3 最后一道闸（2026-12-10）：20×3 基线 0.85 / 3373.35、候选 0.9167 / 3553，robust 拒绝；修回 G06/G07/G12/G20，但 G01/G13/G14/G15 下降。正式 Skill 未改。见 `harness/reports/2026-12-10-h3.2-v3-rejected.md`。
 - H3.3 诊断器（2026-12-11）：只读拆解最近一次 20×3，候选失败簇为 `absolute_claim` 2、`body_too_short` 2、`title_too_long` 1；g01 -66.7 个百分点，g13/g14/g15 各 -33.3，g12 +100。报告 `harness/reports/2026-12-11-h3.3-diagnostics.md`。D-011 冻结 H3.2 单点候选。
 - 审批包（2026-12-11）：`scripts/approval_pack.js` 只读生成真实稿/CTA/选题三项，全部 `ready_to_apply`；命令、预期、回滚都在 `harness/reports/2026-12-11-approval-pack.md`，真实 data 未写。
+- H3.3 候选生成器（2026-12-11）：`scripts/candidate_gen.js` 按诊断失败簇生成 3 个单点 + 1 个合并候选，只写 `harness/candidates/`；未评估、未写正式 Skill。见 `harness/reports/2026-12-11-h3.3-candidate-plan.md`。

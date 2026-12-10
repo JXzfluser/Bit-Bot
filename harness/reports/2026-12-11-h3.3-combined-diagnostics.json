@@ -1,0 +1,674 @@
+{
+  "schema": "h3.3-diagnostics/v1",
+  "generated_at": "2026-12-10T18:11:45.529Z",
+  "report_date": "2026-12-11",
+  "source": "harness/evals/wechat/h2-last-run.json",
+  "date": "2026-12-11",
+  "tolerance": "robust",
+  "decision": {
+    "keep": false,
+    "tolerance": "robust",
+    "reason": "整体门禁未达 +10 个百分点（0.8667 → 0.9167，需 ≥ 0.9667）"
+  },
+  "baseline": {
+    "gate_pass_rate": 0.8667,
+    "total_score": 3392.99,
+    "avg_humanness": 87.58,
+    "failure_counts": {
+      "absolute_claim": 8
+    },
+    "failed_runs": [
+      {
+        "index": 2,
+        "ok": true,
+        "gate_pass": false,
+        "chars": 841,
+        "title_chars": 21,
+        "humanness": 87,
+        "blockers": [
+          "absolute_claim"
+        ],
+        "warns": [
+          "title_not_result",
+          "numbers_unsourced"
+        ],
+        "drift": [],
+        "failure_codes": [
+          "absolute_claim"
+        ]
+      },
+      {
+        "index": 3,
+        "ok": true,
+        "gate_pass": false,
+        "chars": 974,
+        "title_chars": 23,
+        "humanness": 82,
+        "blockers": [
+          "absolute_claim"
+        ],
+        "warns": [
+          "title_not_result"
+        ],
+        "drift": [],
+        "failure_codes": [
+          "absolute_claim"
+        ]
+      },
+      {
+        "index": 1,
+        "ok": true,
+        "gate_pass": false,
+        "chars": 1097,
+        "title_chars": 18,
+        "humanness": 80,
+        "blockers": [
+          "absolute_claim"
+        ],
+        "warns": [
+          "title_not_result"
+        ],
+        "drift": [],
+        "failure_codes": [
+          "absolute_claim"
+        ]
+      },
+      {
+        "index": 1,
+        "ok": true,
+        "gate_pass": false,
+        "chars": 938,
+        "title_chars": 24,
+        "humanness": 90,
+        "blockers": [
+          "absolute_claim"
+        ],
+        "warns": [],
+        "drift": [],
+        "failure_codes": [
+          "absolute_claim"
+        ]
+      },
+      {
+        "index": 2,
+        "ok": true,
+        "gate_pass": false,
+        "chars": 663,
+        "title_chars": 28,
+        "humanness": 82,
+        "blockers": [
+          "absolute_claim"
+        ],
+        "warns": [
+          "title_truncated"
+        ],
+        "drift": [],
+        "failure_codes": [
+          "absolute_claim"
+        ]
+      },
+      {
+        "index": 3,
+        "ok": true,
+        "gate_pass": false,
+        "chars": 641,
+        "title_chars": 19,
+        "humanness": 78,
+        "blockers": [
+          "absolute_claim"
+        ],
+        "warns": [
+          "title_not_result"
+        ],
+        "drift": [],
+        "failure_codes": [
+          "absolute_claim"
+        ]
+      },
+      {
+        "index": 1,
+        "ok": true,
+        "gate_pass": false,
+        "chars": 1040,
+        "title_chars": 20,
+        "humanness": 82,
+        "blockers": [
+          "absolute_claim"
+        ],
+        "warns": [
+          "title_not_result"
+        ],
+        "drift": [],
+        "failure_codes": [
+          "absolute_claim"
+        ]
+      },
+      {
+        "index": 3,
+        "ok": true,
+        "gate_pass": false,
+        "chars": 705,
+        "title_chars": 20,
+        "humanness": 87,
+        "blockers": [
+          "absolute_claim"
+        ],
+        "warns": [
+          "title_not_result",
+          "numbers_unsourced"
+        ],
+        "drift": [],
+        "failure_codes": [
+          "absolute_claim"
+        ]
+      }
+    ]
+  },
+  "candidate": {
+    "gate_pass_rate": 0.9167,
+    "total_score": 3539.67,
+    "avg_humanness": 89.22,
+    "failure_counts": {
+      "absolute_claim": 5
+    },
+    "failed_runs": [
+      {
+        "index": 2,
+        "ok": true,
+        "gate_pass": false,
+        "chars": 873,
+        "title_chars": 23,
+        "humanness": 92,
+        "blockers": [
+          "absolute_claim"
+        ],
+        "warns": [
+          "title_not_result"
+        ],
+        "drift": [],
+        "failure_codes": [
+          "absolute_claim"
+        ]
+      },
+      {
+        "index": 1,
+        "ok": true,
+        "gate_pass": false,
+        "chars": 1217,
+        "title_chars": 19,
+        "humanness": 95,
+        "blockers": [
+          "absolute_claim"
+        ],
+        "warns": [
+          "title_not_result"
+        ],
+        "drift": [],
+        "failure_codes": [
+          "absolute_claim"
+        ]
+      },
+      {
+        "index": 2,
+        "ok": true,
+        "gate_pass": false,
+        "chars": 999,
+        "title_chars": 21,
+        "humanness": 82,
+        "blockers": [
+          "absolute_claim"
+        ],
+        "warns": [
+          "title_not_result"
+        ],
+        "drift": [],
+        "failure_codes": [
+          "absolute_claim"
+        ]
+      },
+      {
+        "index": 3,
+        "ok": true,
+        "gate_pass": false,
+        "chars": 1145,
+        "title_chars": 18,
+        "humanness": 100,
+        "blockers": [
+          "absolute_claim"
+        ],
+        "warns": [
+          "title_not_result",
+          "numbers_unsourced"
+        ],
+        "drift": [],
+        "failure_codes": [
+          "absolute_claim"
+        ]
+      },
+      {
+        "index": 3,
+        "ok": true,
+        "gate_pass": false,
+        "chars": 856,
+        "title_chars": 18,
+        "humanness": 87,
+        "blockers": [
+          "absolute_claim"
+        ],
+        "warns": [
+          "title_not_result"
+        ],
+        "drift": [],
+        "failure_codes": [
+          "absolute_claim"
+        ]
+      }
+    ]
+  },
+  "briefs": [
+    {
+      "id": "g01-weekly-report",
+      "baseline_rate": 1,
+      "candidate_rate": 1,
+      "delta": 0,
+      "candidate_failed_runs": [],
+      "candidate_failure_counts": {}
+    },
+    {
+      "id": "g02-topic-gate",
+      "baseline_rate": 1,
+      "candidate_rate": 1,
+      "delta": 0,
+      "candidate_failed_runs": [],
+      "candidate_failure_counts": {}
+    },
+    {
+      "id": "g03-evals-not-tools",
+      "baseline_rate": 1,
+      "candidate_rate": 0.6666666666666666,
+      "delta": -0.3333,
+      "candidate_failed_runs": [
+        {
+          "index": 2,
+          "ok": true,
+          "gate_pass": false,
+          "chars": 873,
+          "title_chars": 23,
+          "humanness": 92,
+          "blockers": [
+            "absolute_claim"
+          ],
+          "warns": [
+            "title_not_result"
+          ],
+          "drift": [],
+          "failure_codes": [
+            "absolute_claim"
+          ]
+        }
+      ],
+      "candidate_failure_counts": {
+        "absolute_claim": 1
+      }
+    },
+    {
+      "id": "g04-goal-object",
+      "baseline_rate": 1,
+      "candidate_rate": 1,
+      "delta": 0,
+      "candidate_failed_runs": [],
+      "candidate_failure_counts": {}
+    },
+    {
+      "id": "g05-log-rotation",
+      "baseline_rate": 1,
+      "candidate_rate": 1,
+      "delta": 0,
+      "candidate_failed_runs": [],
+      "candidate_failure_counts": {}
+    },
+    {
+      "id": "g06-thin-shell",
+      "baseline_rate": 0.3333333333333333,
+      "candidate_rate": 0,
+      "delta": -0.3333,
+      "candidate_failed_runs": [
+        {
+          "index": 1,
+          "ok": true,
+          "gate_pass": false,
+          "chars": 1217,
+          "title_chars": 19,
+          "humanness": 95,
+          "blockers": [
+            "absolute_claim"
+          ],
+          "warns": [
+            "title_not_result"
+          ],
+          "drift": [],
+          "failure_codes": [
+            "absolute_claim"
+          ]
+        },
+        {
+          "index": 2,
+          "ok": true,
+          "gate_pass": false,
+          "chars": 999,
+          "title_chars": 21,
+          "humanness": 82,
+          "blockers": [
+            "absolute_claim"
+          ],
+          "warns": [
+            "title_not_result"
+          ],
+          "drift": [],
+          "failure_codes": [
+            "absolute_claim"
+          ]
+        },
+        {
+          "index": 3,
+          "ok": true,
+          "gate_pass": false,
+          "chars": 1145,
+          "title_chars": 18,
+          "humanness": 100,
+          "blockers": [
+            "absolute_claim"
+          ],
+          "warns": [
+            "title_not_result",
+            "numbers_unsourced"
+          ],
+          "drift": [],
+          "failure_codes": [
+            "absolute_claim"
+          ]
+        }
+      ],
+      "candidate_failure_counts": {
+        "absolute_claim": 3
+      }
+    },
+    {
+      "id": "g07-code-gates",
+      "baseline_rate": 1,
+      "candidate_rate": 1,
+      "delta": 0,
+      "candidate_failed_runs": [],
+      "candidate_failure_counts": {}
+    },
+    {
+      "id": "g08-tool-call-bug",
+      "baseline_rate": 1,
+      "candidate_rate": 1,
+      "delta": 0,
+      "candidate_failed_runs": [],
+      "candidate_failure_counts": {}
+    },
+    {
+      "id": "g09-dry-run",
+      "baseline_rate": 1,
+      "candidate_rate": 1,
+      "delta": 0,
+      "candidate_failed_runs": [],
+      "candidate_failure_counts": {}
+    },
+    {
+      "id": "g10-evidence",
+      "baseline_rate": 0.6666666666666666,
+      "candidate_rate": 1,
+      "delta": 0.3333,
+      "candidate_failed_runs": [],
+      "candidate_failure_counts": {}
+    },
+    {
+      "id": "g11-one-step",
+      "baseline_rate": 1,
+      "candidate_rate": 1,
+      "delta": 0,
+      "candidate_failed_runs": [],
+      "candidate_failure_counts": {}
+    },
+    {
+      "id": "g12-heldback",
+      "baseline_rate": 0,
+      "candidate_rate": 1,
+      "delta": 1,
+      "candidate_failed_runs": [],
+      "candidate_failure_counts": {}
+    },
+    {
+      "id": "g13-h2-sample",
+      "baseline_rate": 1,
+      "candidate_rate": 1,
+      "delta": 0,
+      "candidate_failed_runs": [],
+      "candidate_failure_counts": {}
+    },
+    {
+      "id": "g14-funnel",
+      "baseline_rate": 1,
+      "candidate_rate": 0.6666666666666666,
+      "delta": -0.3333,
+      "candidate_failed_runs": [
+        {
+          "index": 3,
+          "ok": true,
+          "gate_pass": false,
+          "chars": 856,
+          "title_chars": 18,
+          "humanness": 87,
+          "blockers": [
+            "absolute_claim"
+          ],
+          "warns": [
+            "title_not_result"
+          ],
+          "drift": [],
+          "failure_codes": [
+            "absolute_claim"
+          ]
+        }
+      ],
+      "candidate_failure_counts": {
+        "absolute_claim": 1
+      }
+    },
+    {
+      "id": "g15-blocked",
+      "baseline_rate": 1,
+      "candidate_rate": 1,
+      "delta": 0,
+      "candidate_failed_runs": [],
+      "candidate_failure_counts": {}
+    },
+    {
+      "id": "g16-dont-touch-grader",
+      "baseline_rate": 1,
+      "candidate_rate": 1,
+      "delta": 0,
+      "candidate_failed_runs": [],
+      "candidate_failure_counts": {}
+    },
+    {
+      "id": "g17-no-new-buttons",
+      "baseline_rate": 1,
+      "candidate_rate": 1,
+      "delta": 0,
+      "candidate_failed_runs": [],
+      "candidate_failure_counts": {}
+    },
+    {
+      "id": "g18-one-next-step",
+      "baseline_rate": 0.3333333333333333,
+      "candidate_rate": 1,
+      "delta": 0.6667,
+      "candidate_failed_runs": [],
+      "candidate_failure_counts": {}
+    },
+    {
+      "id": "g19-provider-fallback",
+      "baseline_rate": 1,
+      "candidate_rate": 1,
+      "delta": 0,
+      "candidate_failed_runs": [],
+      "candidate_failure_counts": {}
+    },
+    {
+      "id": "g20-harness-memory",
+      "baseline_rate": 1,
+      "candidate_rate": 1,
+      "delta": 0,
+      "candidate_failed_runs": [],
+      "candidate_failure_counts": {}
+    }
+  ],
+  "drops": [
+    {
+      "id": "g03-evals-not-tools",
+      "from": 1,
+      "to": 0.6666666666666666,
+      "delta": -0.3333,
+      "candidate_failed_runs": [
+        {
+          "index": 2,
+          "ok": true,
+          "gate_pass": false,
+          "chars": 873,
+          "title_chars": 23,
+          "humanness": 92,
+          "blockers": [
+            "absolute_claim"
+          ],
+          "warns": [
+            "title_not_result"
+          ],
+          "drift": [],
+          "failure_codes": [
+            "absolute_claim"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "g06-thin-shell",
+      "from": 0.3333333333333333,
+      "to": 0,
+      "delta": -0.3333,
+      "candidate_failed_runs": [
+        {
+          "index": 1,
+          "ok": true,
+          "gate_pass": false,
+          "chars": 1217,
+          "title_chars": 19,
+          "humanness": 95,
+          "blockers": [
+            "absolute_claim"
+          ],
+          "warns": [
+            "title_not_result"
+          ],
+          "drift": [],
+          "failure_codes": [
+            "absolute_claim"
+          ]
+        },
+        {
+          "index": 2,
+          "ok": true,
+          "gate_pass": false,
+          "chars": 999,
+          "title_chars": 21,
+          "humanness": 82,
+          "blockers": [
+            "absolute_claim"
+          ],
+          "warns": [
+            "title_not_result"
+          ],
+          "drift": [],
+          "failure_codes": [
+            "absolute_claim"
+          ]
+        },
+        {
+          "index": 3,
+          "ok": true,
+          "gate_pass": false,
+          "chars": 1145,
+          "title_chars": 18,
+          "humanness": 100,
+          "blockers": [
+            "absolute_claim"
+          ],
+          "warns": [
+            "title_not_result",
+            "numbers_unsourced"
+          ],
+          "drift": [],
+          "failure_codes": [
+            "absolute_claim"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "g14-funnel",
+      "from": 1,
+      "to": 0.6666666666666666,
+      "delta": -0.3333,
+      "candidate_failed_runs": [
+        {
+          "index": 3,
+          "ok": true,
+          "gate_pass": false,
+          "chars": 856,
+          "title_chars": 18,
+          "humanness": 87,
+          "blockers": [
+            "absolute_claim"
+          ],
+          "warns": [
+            "title_not_result"
+          ],
+          "drift": [],
+          "failure_codes": [
+            "absolute_claim"
+          ]
+        }
+      ]
+    }
+  ],
+  "gains": [
+    {
+      "id": "g12-heldback",
+      "from": 0,
+      "to": 1,
+      "delta": 1
+    },
+    {
+      "id": "g18-one-next-step",
+      "from": 0.3333333333333333,
+      "to": 1,
+      "delta": 0.6667
+    },
+    {
+      "id": "g10-evidence",
+      "from": 0.6666666666666666,
+      "to": 1,
+      "delta": 0.3333
+    }
+  ],
+  "recommendations": [
+    {
+      "code": "absolute_claim",
+      "count": 5,
+      "action": "命中“唯一/绝对/最/第一/100%/万能/永久”等词时整句重写，否定句也要改。"
+    }
+  ]
+}

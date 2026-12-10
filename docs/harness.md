@@ -235,6 +235,39 @@ Skill 都没动。
 本地日期汇总和只读边界。审批包是“降低拍板成本”，不是“替代拍板”；北极星真实值
 仍要等命令实际执行后才会变。
 
+### 10. H3.3 候选生成器 v0（2026-12-11）
+
+`scripts/candidate_gen.js` 把一次诊断里的失败簇，翻译成可复跑的 Skill 候选：
+
+```bash
+node scripts/candidate_gen.js                  # 只打印计划，不写文件
+node scripts/candidate_gen.js --json           # 结构化计划
+node scripts/candidate_gen.js --write          # 写候选和计划到 harness/
+```
+
+它只做确定性映射，不调模型：`absolute_claim` → 绝对化整句重写、`body_too_short`
+→ 正文字数留 100 字余量、`title_too_long` → 标题先按 20 字收口。每个失败簇生成
+一个单点候选，再生成一个合并候选；未知失败码只进计划，不编规则。候选只在正式
+Skill 末尾追加一段带 `h3.3-candidate` 标记的内容，重复生成会替换旧段，不会叠加；
+它不评估、不写正式 Skill、不碰真实 `data/`。
+
+2026-12-11 对 H3.2 v3 诊断生成 4 个候选：`focus-absolute-claim`、
+`focus-body-too-short`、`focus-title-too-long`、`combined`；计划见
+`harness/reports/2026-12-11-h3.3-candidate-plan.md`。候选只是待评估输入，
+不能把“生成了候选”当成“候选胜出”；下一步仍要跑 20×3 + robust。
+
+`combined` 已跑 20×3 + robust：基线 `0.8667` / `3392.99`，候选 `0.9167` /
+`3539.67`，`keep=false`。门禁只涨 `5.0` 个百分点、总分只涨 `4.3%`，都没到
+`+10%` 门槛；g03、g06、g14 各降 `33.3` 个百分点。失败簇只剩
+`absolute_claim` 5 次，具体是 g06 三次“唯一持有方”、g03“唯一的对照”、
+g14“唯一结论”。这说明否定式黑名单枚举不够，v1 要从失败 run 抽具体句子
+做正向替换，不能再靠“不要写唯一/绝对/最”的通用句。结果见
+`harness/reports/2026-12-11-h3.3-combined-result.md`。
+
+`check_harness.js` 的 `[5h]` 用 14 条单测覆盖：失败簇映射、未知失败码保留、
+标记写入、基线正文保留、嵌套列表格式、重复生成不叠加、单点/合并候选、拒绝
+没有候选的诊断、`--help` 和未知参数边界。
+
 ## 现在能证明什么，不能证明什么
 
 **能证明**：
@@ -276,6 +309,6 @@ Skill 都没动。
 ## 当前结果
 
 - `harness_audit`：47 项通过，0 失败。
-- `check_harness`：71 项通过，0 失败。
+- `check_harness`：85 项通过，0 失败。
 - 公开题 20/20，封存题 5/5，baseline 已写入。
 - 提案 dry-run 可用，尚未接系统定时。

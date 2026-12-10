@@ -917,3 +917,92 @@ H3.2：从当前正式 Skill 出发，只加“否定句里的黑名单词也拦
 - 若用户批准 CTA：只改 `CTA_PATTERNS` 一处，跑探针、eval、check、gate；不顺手修「没选 B」。
 - 若用户批准选题：先只入池，不自动立稿；入池后再决定候选 1 是否立稿。
 - 若仍未拍板：停止新增只读工具，做 H3.3 候选生成器 v0，并明确“生成候选不等于写回”。
+
+---
+
+## 2026-12-11 第 13 轮：H3.3 候选生成器 v0
+
+### 盘点
+
+- 上一轮目标已完成并提交 `f654ea20`：一页审批包，真实稿/CTA/选题三项 `ready_to_apply`。
+- 当前最大阻塞没变：真实稿未批准 `review + design`、产品 A/B 误判未拍板、3 条选题未入池、公众号仍 `dry_run=true`。
+- 北极星真实值仍是本周待发 `0`、已发 `0`、新建 `0`、选题池 `0`；目标 `blocked`，预算 `1/12`；唯一 `design` 稿仍 `review_missing`。
+- 按 D-011，H3.2 单点候选已冻结；解冻条件之一就是 H3.3 给出可解释的候选生成方案。本轮做候选生成器 v0，不继续刷旧 Skill。
+
+### 产品评审
+
+- 候选 A：真实稿 `review + design`。用户价值最高，但写真实 `review.json`、改阶段，需拍板，本轮不做。
+- 候选 B：产品 A/B 补丁。已有 9/9、8/8 预演，但改产品代码需拍板，本轮不做。
+- 候选 C：H3.3 候选生成器 v0。用户价值高（把诊断失败簇变成可跑候选）、证据强（诊断已有明确失败簇）、成本中等、风险低（只写 `harness/candidates/`）、可验证（单测 + 可再跑 20×3）；本轮选 C。
+- 候选 D：一次性评估 4 个候选。成本高、且同一轮只该先验证生成器是否产出可用输入；后置。
+- 本机仍未安装 `cc-thinking-skills`，继续用用户价值/证据强度/成本/风险/可验证性五维评审并记录，没有伪造流程。
+
+### 架构评审
+
+- 新增 `scripts/candidate_gen.js`：只读诊断 JSON 和当前 Skill，按已评审的失败簇规则生成单点/合并候选；不调模型、不评估、不写正式 Skill、不碰真实 `data/`。
+- 候选只在基线 Skill 末尾追加带 `h3.3-candidate` 标记的段落；重复生成替换旧段，不叠加；没有标记的同名文件拒绝覆盖。
+- 未知失败码只进计划，不生成规则；没有候选或没有映射时直接失败，不编造。
+- `check_harness` 新增 `[5h]` 14 条单测；不新增第三方依赖，不改 grader、题库、产品代码。
+
+### 执行
+
+1. 实现 `scripts/candidate_gen.js`：`sortedClusters`、`rulesForClusters`、`stripAutoBlock`、`buildCandidate`、`makeVariants`、`generate`、`markdown`、`parseArgs`。
+2. 用 H3.2 v3 诊断生成 4 个候选：`focus-absolute-claim`、`focus-body-too-short`、`focus-title-too-long`、`combined`；计划写入 `2026-12-11-h3.3-candidate-plan.md/.json`。
+3. 自测发现嵌套替换项被重复加列表符（`-   -`），已改为保留原缩进；重生成后 `check_harness` 从 `84/1` 到 `85/0`。
+4. 用 `combined` 跑 `--repeats 3 --concurrency 4 --tolerance robust`；同时保留旧 H3.2 v3 诊断，新结果单独写 `2026-12-11-h3.3-combined-diagnostics.md/.json`。
+5. 评估 `combined`：基线 `0.8667` / `3392.99` / `87.58`；候选 `0.9167` / `3539.67` / `89.22`；`decision.keep=false`，门禁只涨 `5.0` 个百分点、总分只涨 `4.3%`，都未达 robust 的 `+10%`。
+6. 下降 brief：g03 `100%→66.7%`、g06 `33.3%→0%`、g14 `100%→66.7%`，各降 `33.3` 个百分点；上升 g10 `+33.3`、g12 `+100`、g18 `+66.7`。
+7. 候选失败簇只剩 `absolute_claim` 5 次：g06 三次“唯一持有方”、g03“唯一的对照”、g14“唯一结论”。0 次生成失败、0 次数字漂移、0 次 A/B 误拦。
+
+### 验证
+
+- `node --check scripts/candidate_gen.js`：通过
+- `node scripts/candidate_gen.js --write`：`EXIT=0`，生成计划 + 4 个候选
+- `node scripts/eval_generate.js --repeats 3 --concurrency 4 --tolerance robust --candidate harness/candidates/2026-12-11-h3.3-combined.md`：`EXIT=1`，以 `decision.keep=false` 为准，不把 shell 退出码当通过
+- `node scripts/eval_wechat.js --all`：公开 20/20、封存 5/5，`EVAL PASS`
+- `node scripts/harness_audit.js`：`PASS=47 FAIL=0`
+- `node scripts/check_harness.js`：`PASS=85 FAIL=0`（原 71，新增 `[5h]` 14 条）
+- `moon test`：460/460
+- `node scripts/gate.js --all`：`OK 33/33`
+- `node scripts/north_star.js --write`：`EXIT=0`；真实值仍是待发 0、已发 0、新建 0、选题池 0，`not_ready 1 review_missing`
+- 写入边界复核：正式 Skill sha1 `83095d5c...`、产品代码无 diff、真实稿 stage `design`、`review.json` 仍不存在、`topics.json` 仍不存在
+
+### 判断
+
+- 生成器 v0 把“看诊断后手工写候选”变成“一条命令产出可跑候选”，这部分是真实增量；候选带标记、可重复生成、不叠加。
+- `combined` 仍被 robust 拒绝，说明“生成候选”不等于“候选胜出”。门禁 +5.0 个百分点、总分 +4.3% 都不够，且 3 个 brief 下降。
+- 最有价值的新证据是否定式黑名单不够：候选明确写“不要写唯一/绝对/最”，g06 仍三次写“唯一持有方”，g03 写“唯一的对照”，g14 写“唯一结论”。v1 应从失败 run 抽具体句子，给正向替换，不靠通用黑名单。
+- 没有把“候选生成器已落地”当成北极星进展；真实内容闭环仍是 0 篇待发，阻塞仍在用户拍板和 `dry_run`。
+
+### 产物
+
+- `scripts/candidate_gen.js`
+- `scripts/check_harness.js`（`[5h]`）
+- `harness/candidates/2026-12-11-h3.3-focus-absolute-claim.md`
+- `harness/candidates/2026-12-11-h3.3-focus-body-too-short.md`
+- `harness/candidates/2026-12-11-h3.3-focus-title-too-long.md`
+- `harness/candidates/2026-12-11-h3.3-combined.md`
+- `harness/reports/2026-12-11-h3.3-candidate-plan.md/.json`
+- `harness/reports/2026-12-11-h3.3-combined-result.md`
+- `harness/reports/2026-12-11-h3.3-combined-diagnostics.md/.json`
+- `harness/reports/2026-12-11-h3-3a7bfd79.md`
+- `harness/reports/auto-iterate-backlog.md`
+- `harness/reports/auto-iterate-log.md`
+- `harness/facts.md`、`harness/decisions.md`（D-012）、`harness/inbox.md`
+- `harness/README.md`、`docs/harness.md`、`docs/ROADMAP.md`、`README.mbt.md`
+
+### 未完成 / 需要拍板
+
+- **真实稿 review + design**：A 批准执行；B 暂不动；C 回退阶段。审批包已给出命令、预期和回滚。
+- **产品 A/B 误判**：A 按预演补丁改 `CTA_PATTERNS`；B 保持产品代码不动；C 每次人工 `overrideReview`。
+- **选题入池**：A 3 条都入池；B 只入候选 1；C 用户自己给题/证据。
+- **公众号凭证**：`dry_run=true` 仍未关闭。
+- **H3.3 v1**：从失败 run 抽具体句子生成正向替换；未做。
+- **其余 3 个单点候选**：`focus-absolute-claim`、`focus-body-too-short`、`focus-title-too-long` 尚未跑 20×3；先做 v1，避免在同一批规则上重复烧模型调用。
+
+### 下一轮最优先
+
+- 若用户批准真实稿：按审批包执行 `review → design`，核对 `review.draft_sha1`，再刷新 `north_star --write`；预期真实 `ready_now=1`。
+- 若用户批准 CTA：只改 `CTA_PATTERNS` 一处，跑探针、eval、check、gate；不顺手修「没选 B」。
+- 若用户批准选题：先只入池，不自动立稿；入池后再决定候选 1 是否立稿。
+- 若仍未拍板：做 H3.3 v1，从 `h2-last-run.json` 的失败 run 抽取具体句子，生成“唯一持有方 → 当前由运行时持有”这类正向替换；仍只写候选，不自动写回。
