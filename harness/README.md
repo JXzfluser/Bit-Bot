@@ -1,0 +1,39 @@
+# Bit Bot Harness
+
+这是 Bit Bot 的「私人操作系统」，不是产品功能。目标只有一个：把人的纠正、品味和判断，
+沉淀成模型可读、可评、可回滚的文件，让同一个模型换壳后仍然认得这个项目。
+
+## 加载顺序
+
+1. `AGENTS.md`：角色、边界、什么必须问人。
+2. `me.md`：这个项目是谁、为谁做、现在最重要的一件事。
+3. `voice.md`：怎么写、哪些句式一律不用。
+4. `taste.md`：什么算好、什么算坏、署名底线。
+5. `facts.md`：已核实的事实与数字，带日期。
+6. `decisions.md`：已经拍过的板，避免反复讨论。
+7. `inbox.md`：还没归类的闪念，周度清理。
+
+每份文件一页以内。超了就拆，不要让它变成第二本说明书。
+
+## 自迭代的硬边界
+
+- 一次只改一个 `skills/<name>/SKILL.md`，不同时改代码、提示和评测。
+- `evals/` 与 `scripts/eval_wechat.js` 在优化回合里只读；改题库或评分器必须单独提案、人工审。
+- 涨分才保留，未涨回滚；最后必须过 `heldback.jsonl`。
+- 任何对外动作（发布、群发、付款、删除）仍然要人明确点头。
+- 夜间任务只写 `proposals/`，不改正式文件、不自动提交。
+
+## 常用命令
+
+```bash
+node scripts/eval_wechat.js            # 跑 20 条公开 case
+node scripts/eval_wechat.js --heldback # 跑 5 条封存 case
+node scripts/harness_audit.js          # 检查文件、页数、题库和 baseline
+node scripts/dream_tick.js --dry-run   # 只看今晚会提什么案
+```
+
+## 现在做到哪
+
+- 已有：目标循环（`goal_tick`）、代码门禁（`moon test` / `gate --all`）、本目录底座。
+- 已有：公众号内容 20 + 5 题库，复用 `reviewContent` 做确定性评分。
+- 未做：自动改 Skill、跨厂商软质量裁判、代码 worktree 自迭代。

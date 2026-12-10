@@ -51,5 +51,6 @@ BITBOT_RUNTIME_TOKEN=... node scripts/goal_tick.js
 ## 还没做的
 
 - 系统定时（cron/launchd）尚未安装，当前需要手动或自己挂。
-- 真实 Bot 回合里 `goal` 工具的实际调用还没有端到端证据（门禁只到 RPC 与 schema）。
+- 2026-12-09 已在真实回合验证：Bot 自己 `goal list`，发现无题后 `goal block` 写证据。
+- 系统定时仍未安装；`goal_tick` 需手动或自挂 cron。
 - 预算只记账不强制停：Host 没有可靠的分钟计量，先让人看得见。

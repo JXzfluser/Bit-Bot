@@ -1,0 +1,93 @@
+#!/usr/bin/env node
+"use strict";
+
+/**
+ * Harness 门禁：证明底座、题库、评分器和提案器都能跑，且边界没被绕过。
+ * 不依赖运行时、不调模型。
+ */
+
+const fs = require("fs");
+const path = require("path");
+const { spawnSync } = require("child_process");
+
+const ROOT = path.resolve(__dirname, "..");
+let pass = 0;
+let fail = 0;
+
+function ok(cond, msg) {
+  if (cond) {
+    pass += 1;
+    console.log("  ✓ " + msg);
+  } else {
+    fail += 1;
+    console.log("  ✗ " + msg);
+  }
+}
+
+function run(args) {
+  const r = spawnSync(process.execPath, args, {
+    cwd: ROOT,
+    encoding: "utf8",
+    timeout: 120000,
+  });
+  return { code: r.status, out: (r.stdout || "") + (r.stderr || "") };
+}
+
+console.log("[1] 底座体检");
+const audit = run(["scripts/harness_audit.js"]);
+ok(audit.code === 0, "harness_audit 通过");
+ok(/PASS=\d+ FAIL=0/.test(audit.out), "audit 无失败项");
+
+console.log("[2] 公开题 + 封存题");
+const evalRun = run(["scripts/eval_wechat.js", "--all", "--json"]);
+ok(evalRun.code === 0, "eval_wechat --all 通过");
+let report = null;
+try {
+  report = JSON.parse(evalRun.out);
+} catch (_) {
+  report = null;
+}
+ok(Boolean(report), "eval 输出可解析");
+if (report) {
+  ok(report.suites.public && report.suites.public.total === 20, "公开题 20 条");
+  ok(report.suites.heldback && report.suites.heldback.total === 5, "封存题 5 条");
+  ok(report.suites.public.pass_rate === 1, "公开题满分");
+  ok(report.suites.heldback.pass_rate === 1, "封存题满分");
+  ok(!report.regression, "没有低于 baseline");
+}
+
+console.log("[3] 封存题隔离");
+const caseIds = new Set(
+  fs
+    .readFileSync(path.join(ROOT, "harness/evals/wechat/cases.jsonl"), "utf8")
+    .split("\n")
+    .filter(Boolean)
+    .map((l) => JSON.parse(l).id),
+);
+const heldIds = fs
+  .readFileSync(path.join(ROOT, "harness/evals/wechat/heldback.jsonl"), "utf8")
+  .split("\n")
+  .filter(Boolean)
+  .map((l) => JSON.parse(l).id);
+ok(heldIds.every((id) => !caseIds.has(id)), "封存题没有混进公开题");
+
+console.log("[4] 提案器只写 proposals");
+const dream = run(["scripts/dream_tick.js", "--dry-run"]);
+ok(dream.code === 0, "dream_tick --dry-run 通过");
+ok(/未写入/.test(dream.out), "dry-run 不落盘");
+const src = fs.readFileSync(path.join(ROOT, "scripts/dream_tick.js"), "utf8");
+ok(!/fs\.writeFileSync\((?:path\.join\()?GOALS/.test(src), "dream_tick 不写 goals");
+ok(!/child_process|execSync|spawnSync/.test(src), "dream_tick 不执行外部命令");
+
+console.log("[5] 第一个可变 Skill");
+const skill = path.join(ROOT, "harness/skills/wechat-writer/SKILL.md");
+ok(fs.existsSync(skill), "wechat-writer/SKILL.md 存在");
+if (fs.existsSync(skill)) {
+  const text = fs.readFileSync(skill, "utf8");
+  ok(text.includes("description:"), "有触发 description");
+  ok(text.includes("交付前自检"), "有交付前自检");
+  ok(/\d{4}-\d{2}-\d{2}/.test(text), "错例带日期");
+}
+
+console.log(`\nPASS=${pass} FAIL=${fail}`);
+process.exit(fail === 0 ? 0 : 1);

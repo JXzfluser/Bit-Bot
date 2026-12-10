@@ -147,6 +147,20 @@
 证据：`prove_runtime_server`（283）、`prove_wechat_pipeline`（83）、`gate --all`（33/33）、
 `deploy_check`（121 方法 7/7）。
 
+## H 波次：Harness 与自我迭代（2026-12-10）
+
+> 判据：一次改动必须能回答「它让什么指标变好了」。没有评分器的自迭代不算迭代。
+
+- [x] **H1 可测量**：`harness/` 底座（角色/声音/品味/事实/决定/收件箱）、
+  20 条公开题 + 5 条封存题、确定性评分器、baseline、提案式复盘、第一个可变
+  `wechat-writer/SKILL.md`。证据：`harness_audit` 39/0、`check_harness` 18/0。
+- [ ] **H2 可生成**：每条 case 增加 `brief`，用当前 Skill + 模型生成稿再评分；
+  同 brief 跑 3 次看波动。只有这一层做完，分数才代表 Skill 能力。
+- [ ] **H3 可自改**：锁死题库与评分器，只改一个 `SKILL.md`；涨分保留、未涨回滚，
+  最后过封存题；最多 20 轮、95% 停机。夜间只写提案。
+- [ ] **H4 可改代码**：worktree 隔离、diff 白名单、全门禁、唯一合并报告；
+  人合并。评估器与内核不得在同一轮被改。
+
 ## M8 — Agent Core（P1，见 `agent-core/README.md`）
 
 > 目标：从 L1「预定义单步效果」升到 L2/L3「模型选工具 → 观察回注 → 多步循环」。

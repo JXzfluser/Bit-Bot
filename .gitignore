@@ -138,3 +138,6 @@ deliverable.md
 # 门崩了/被 kill 时会残留：它们是**变异过的产品文件**，绝不能进版本库
 # （下一次真跑门时它们会盖住源文件 ⇒ 门就在量变异体 ⇒ 假绿）。
 .negative_control_*
+
+# Harness 的每次运行快照：可重跑，不入库
+/harness/evals/wechat/last-run.json
