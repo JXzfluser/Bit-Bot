@@ -468,3 +468,73 @@ H3.2：从当前正式 Skill 出发，只加“否定句里的黑名单词也拦
 ### 下一轮最优先
 
 用户先拍 A/B。若选 A：只改 `CTA_PATTERNS` 一处，补单测，跑全量验证，再用 3 条选题各 3 次复跑，目标产品审稿 `9/9`；通过后按候选 1 入池。若选 B/C：把选择写进 `harness/decisions.md`，再决定入池；在此之前不写真实 `topics.json`、不写正式 Skill、不动公众号。
+
+---
+
+## 2026-12-10 第 7 轮：CTA 补丁预演，把 A/B 取舍变成可复核证据
+
+### 盘点
+
+- 上一轮目标已完成：三选题覆盖、规范 brief 后 harness `9/9`、产品 `0/9`、提交 `0dde1934` 都已落地。
+- 当前最大未完成项没有变：产品 A/B 误判。9 次产品审稿全部只差 `no_ab_cta`，`publishDraft` 会拒绝进草稿箱；用户还没有在 A/B/C 里拍板。
+- 本周北极星仍是待发 `0`、已发 `0`、新建 `0`、选题池 `0`；目标 `blocked`，预算 `1/12`。
+- 这轮不替用户决定“改不改产品代码”，也不空等；先把“如果只改 `CTA_PATTERNS` 一处，会不会把不该放行的稿子放进来”做成可复跑探针。
+
+### 产品评审
+
+- 候选 A：直接改产品 `CTA_PATTERNS`。用户价值最高，但需要用户拍板，不能替用户决定，暂不做。
+- 候选 B：继续跑 H3.2 单点候选。robust 下数学上过不了 `+10` 门槛，继续跑是假进度。
+- 候选 C：做 CTA 补丁预演 + 正负例回归。用户价值高、证据强、成本低、风险低、可验证；不改产品代码、不写真实 data。本轮选 C。
+- 架构评审：只新增 `scripts/cta_patch_probe.js` 和 `harness/evals/wechat/cta-cases.json`；探针把产品文件复制到临时目录、只替换 `CTA_PATTERNS` 一行后 `require`，不修改 `hosts/shared/wechat_pipeline.js`；真实草稿只读，临时文件在 `os.tmpdir()`。
+- 本机仍未安装 `cc-thinking-skills`，没有伪造其流程；继续用等价的五维评审并记录。
+
+### 执行
+
+1. 新增 `harness/evals/wechat/cta-cases.json`：9 份真实沙盒草稿 + 8 条合成正负例 + 1 条既有误判。
+2. 新增 `scripts/cta_patch_probe.js`：读产品文件，替换 `CTA_PATTERNS` 一行，写临时副本并 `require`；对每份真实草稿和合成用例同时跑“补丁前/补丁后”产品审稿。
+3. 提案只加一条 A./B. 识别：要求行首 `A.`/`A：`/`A、`/`A)` 和 `B.` 成对出现，每项后面跟动作词（先/把/给/补/砍/跑/查/改等）且正文至少 9 字，A/B 之间不超过 240 字。
+4. 结果：9 份真实草稿补丁前全部 `no_ab_cta`，补丁后产品 `9/9` PASS；8 条合成正负例 `8/8` 符合预期。
+5. 负例仍然被拦：只有 A、只有 B、`A. 这是背景 / B. 这是结论`、`A 股/B 股`、`A. 这是第一点…/B. 这是第二点…` 都保留 `no_ab_cta`。
+6. 另记录既有误判：`我选了 A 方案，没选 B。` 当前产品已经放行，因为 `/选\s*[ABC]\b/` 命中「没选 B」。这不是本次补丁引入；要修需单独收紧，风险比放宽 A./B. 更高。
+
+### 验证
+
+- `node --check scripts/cta_patch_probe.js`：通过。
+- `node scripts/cta_patch_probe.js --json`：`EXIT=0`，真实草稿 `9/9`、合成正负例 `8/8`、既有误判 1 条。
+- `node scripts/north_star.js --write`：周账本刷新，数值未变（待发 0、已发 0、新建 0、选题池 0、目标 blocked）。
+- 探针报告：`harness/reports/2026-12-10-cta-probe.md`、`.json`。
+- `node scripts/eval_wechat.js --all`：公开 20/20、封存 5/5，`EVAL PASS`。
+- `node scripts/harness_audit.js`：`PASS=47 FAIL=0`。
+- `node scripts/check_harness.js`：`PASS=34 FAIL=0`。
+- `moon test`：`Total tests: 460, passed: 460, failed: 0`。
+- `node scripts/gate.js --all`：`OK 33/33 条门禁通过`。
+- 本轮修改了脚本 `scripts/cta_patch_probe.js`，所以加跑了 `moon test` 和 `gate --all`。
+
+### 判断
+
+- A/B 仍然是唯一剩余产品 blocker，但现在不是“只有一个猜测”：补丁预演证明只改 `CTA_PATTERNS` 一行能让 9/9 真实草稿过产品审稿，同时正负例 `8/8` 不误放行。
+- 这不等于补丁已应用：产品代码没改，正式 Skill 没改，真实 `topics.json` 没写，公众号仍是 `dry_run=true`。
+- 也不等于 A/B 误判只有这一处：`没选 B` 当前已经会被放行，是既有假阴性；本次没有扩大它，也没有修它。
+- 下一轮最优先仍是用户拍板 A/B；若选 A，按报告里的提案改一处、补产品侧单测、跑全量门禁，再复跑 3 选题 × 3 次。
+
+### 产物
+
+- `harness/evals/wechat/cta-cases.json`
+- `scripts/cta_patch_probe.js`
+- `harness/reports/2026-12-10-cta-probe.md`
+- `harness/reports/2026-12-10-cta-probe.json`
+- `harness/reports/auto-iterate-backlog.md`
+- `harness/reports/auto-iterate-log.md`
+- `harness/facts.md`、`harness/inbox.md`、`harness/README.md`
+- `docs/harness.md`、`docs/ROADMAP.md`、`README.mbt.md`
+
+### 未完成 / 需要拍板
+
+- **产品 A/B 误判**：A 改产品 `CTA_PATTERNS`；B 保持产品代码不动、Skill 用固定句式；C 每次人工 `overrideReview`。补丁预演已证明 A 可行，但仍需用户点头。
+- **选题入池**：3 条候选仍未写进真实 `topics.json`；等 A/B 方案确定后再入池。
+- **公众号凭证**：`dry_run=true` 仍未关闭，真草稿箱未验证。
+- **H3.2 容差**：仍等拍板；本轮没有跑。
+
+### 下一轮最优先
+
+用户拍 A/B。若选 A：只改 `CTA_PATTERNS` 一处，补产品侧单测，跑全量验证，再用 3 条选题各 3 次复跑，目标产品审稿 `9/9`；通过后按候选 1 入池。若选 B/C：把选择写进 `harness/decisions.md`，再决定入池；在此之前不写真实 `topics.json`、不写正式 Skill、不动公众号。

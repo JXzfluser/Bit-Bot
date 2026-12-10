@@ -9,3 +9,4 @@
 - 3 条带一手证据的选题候选已写进 `harness/reports/2026-12-10-topic-candidates.md`；入池需要用户授权，未改 `topics.json`。
 - 内容沙盒复现：候选 1 harness `3/3`、产品 `0/3`，正常 `A./B.` 被产品判 `no_ab_cta`；是否改 `CTA_PATTERNS` 待拍板。
 - 3 选题覆盖（2026-12-10）：规范 brief 后 harness `9/9`，产品 `0/9` 且全部只差 `no_ab_cta`；原始 brief 下 3 次「唯一」`absolute_claim`。见 `harness/reports/2026-12-10-sandbox-coverage.md`。
+- CTA 补丁预演（2026-12-10）：9 份沙盒草稿补丁后产品 `9/9`，8 条合成正负例 `8/8`；提案未应用，等 A/B 拍板。见 `harness/reports/2026-12-10-cta-probe.md`。

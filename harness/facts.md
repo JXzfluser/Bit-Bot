@@ -71,9 +71,9 @@
   单条 brief 最多 +`1.67` 个百分点，要求 `+10`；未跑，等容差拍板。
 - 2026-12-10：3 条选题候选在 `harness/reports/2026-12-10-topic-candidates.md`；
   没写 `topics.json`，入池需要用户授权。
-- 2026-12-10：内容沙盒候选 1 在临时 dataRoot 里 harness `3/3`、产品 `0/3`，
-  全因 `no_ab_cta`；正式 data 未动。来源：`harness/reports/2026-12-10-content-sandbox.md`。
-- 2026-12-10：3 条选题各 3 次沙盒：原始 brief 下 harness `6/9`，thin-shell `2/3`、
-  zero-topics `1/3`，失败均为「唯一」`absolute_claim`；只规范选题 facts/avoid 后
-  harness `9/9`，产品仍 `0/9` 且只 `no_ab_cta`。正式 Skill、产品代码未改。
+- 2026-12-10：内容沙盒候选 1 在临时 dataRoot 里 harness `3/3`、产品 `0/3`（全因 `no_ab_cta`），正式 data 未动。来源：`harness/reports/2026-12-10-content-sandbox.md`。
+- 2026-12-10：3 条选题各 3 次沙盒：原始 brief `6/9`（3 次「唯一」`absolute_claim`），
+  规范 facts/avoid 后 `9/9`，产品仍 `0/9` 且只 `no_ab_cta`；正式 Skill、产品代码未改。
   来源：`harness/reports/2026-12-10-sandbox-coverage.md`。
+- 2026-12-10：CTA 补丁预演 `scripts/cta_patch_probe.js`：9 份沙盒草稿补丁后产品 `9/9`，
+  8 条合成正负例 `8/8`；提案未应用，产品代码未改。来源：`harness/reports/2026-12-10-cta-probe.md`。

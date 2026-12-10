@@ -133,8 +133,9 @@
   新建 0、选题池 0，目标 blocked，人工分钟/篇未记录。
 - [ ] **I5 前置：A/B 误判**——`scripts/wechat_sandbox.js` 已覆盖 3 条选题各 3 次：
   规范选题 brief 的 facts/avoid 后 harness `9/9`，产品审稿 `0/9`，每次只差
-  `no_ab_cta`；原始 brief 下还有 3 次「唯一」`absolute_claim`。真实待发卡在
-  A/B；是否改产品 `CTA_PATTERNS` 待用户拍板。
+  `no_ab_cta`；原始 brief 下还有 3 次「唯一」`absolute_claim`。
+  `scripts/cta_patch_probe.js` 已做补丁预演：9 份沙盒草稿补丁后产品 `9/9`，
+  8 条合成正负例 `8/8`，提案未应用；是否改产品 `CTA_PATTERNS` 待用户拍板。
 - [ ] **I7 产品化**：真凭证关闭 `dry_run`、真机与签名、上云。前三项没有稳定数据前不做。
 
 ### 明确不做（本阶段）

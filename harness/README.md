@@ -42,4 +42,5 @@ node scripts/wechat_sandbox.js --topic h3.1-stats --repeats 3 # 临时 dataRoot 
 - 已通：H3 单 Skill 自改与写回（A/robust）；H3.1 两版 G06 候选被回滚，正式 Skill 未再改。
 - 已有：`scripts/north_star.js` 北极星周账本（只读 data，输出待发/已发/选题/目标卡点）。
 - 已有：`scripts/wechat_sandbox.js` 内容链路沙盒；3 条选题各 3 次，规范选题 facts/avoid 后 harness `9/9`，产品审稿 `0/9` 且全部只差 `no_ab_cta`（正常 `A./B.` 被误判）。
+- 已有：`scripts/cta_patch_probe.js` 产品 A/B 补丁预演；9 份沙盒草稿补丁后产品 `9/9`，8 条合成正负例 `8/8`，提案未应用。
 - 未做：产品 A/B 误判待拍板、H3.2 等容差拍板、自动候选生成器、跨厂商裁判、代码 worktree。
