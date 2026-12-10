@@ -1,6 +1,6 @@
 # BitBot 自主迭代 Backlog
 
-更新：2026-12-11（第 16 轮：H3.4 标题闸 + 人味闸；不降 +10 总分门，同一候选连续两次 robust 通过后写回 `4d966ac0...`；release 文案变体第三次被拒，D-013 要求后续双跑确认；真实稿/CTA/选题仍等拍板）
+更新：2026-12-11（第 17 轮：`eval_generate --confirm` 落地；同一候选连跑两轮 20×3，两次都 keep 才允许 `--apply`；`check_harness` 119/0。真实稿/CTA/选题/公众号凭证仍等拍板）
 
 北极星：Bot 驱动的一个人的内容团队 OS，每周由 Bot 自主推进到「待发、人只审批」的闭环篇数。
 
@@ -37,7 +37,7 @@
 | P0 | H3.4 标题闸 + 人味闸候选 | done | 标题 ≤22 字且含阿拉伯数字/结果词；正文 ≥30% 短句、至少 1 处引语/口语/问句/时间；20×3 + robust 连续两次通过 | `harness/candidates/2026-12-11-h3.4-human-detail-v2.md`、`2026-12-11-h3.4-human-detail-v2.md`、`...-v2-confirm.md`；人味 95.08/94.43 | Harness |
 | P0 | H3.4 正式 Skill 写回 | done | 写回前移除候选标记，避免 `candidate_gen` 误剥离；封存题 5/5；public 20/20 | 正式 Skill sha1 `4d966ac0...`；`eval_wechat --all` 20/20、`--heldback` 5/5 | Harness |
 | P0 | H3.4 release 变体稳定性 | done | 记录反例：单次 20×3 在基线 0.88 附近会误判；不得用单次结果写回 | `2026-12-11-h3.4-release.md`：0.8833→0.9167，`keep=false`；D-013 要求连续两次 | Harness |
-| P1 | eval_generate 双跑确认 | next | 一条命令跑同一候选两次 20×3，两次都 `keep=true` 才允许 `--apply`；只读报告，不改题库/评分器 | `scripts/eval_generate.js`、`scripts/check_harness.js`；至少覆盖一次通过+一次拒绝的合成判定 | Harness |
+| P1 | eval_generate 双跑确认 | done | 一条命令跑同一候选两次 20×3，两次都 `keep=true` 才允许 `--apply`；只读报告，不改题库/评分器 | `scripts/eval_generate.js` 的 `--confirm`/`confirmDecision`；`check_harness` 119/0；报告 `harness/reports/2026-12-11-h3-confirm-tool.md`；未跑真实 120 次 | Harness |
 | P1 | 审批执行器（真实稿/CTA/选题） | next | 一次命令完成备份、执行、验证、回滚；不绕过用户批准；只读预演先过 | `scripts/approval_pack.js` 的命令可执行化；真实 data 未写 | 产品 + Harness |
 | P1 | H3.3 v3 human-detail 候选 | later | 只有选 D 才做；目标把通过 run 均分从 186.38 提到 188.23；需接受可能重新引入门禁失败 | v2 总分差 36.91；`gate_feasibility.required_pass_run_avg` | Harness |
 | P1 | H3.3 成本语境 / 标题候选 | later | 分别评审“最便宜”正向写法与 title buffer，不把两类风险压进一个合并候选 | v1 g05 `最便宜`、g13 `title_too_long` | Harness + 产品 |
@@ -55,3 +55,6 @@
 - 正式 Skill 写回 `4d966ac0...`；写回前移除 `h3.3/h3.4-candidate` 标记，避免 `candidate_gen` 未来误剥离。public 20/20、heldback 5/5、audit 47/0、check 111/0、moon 460/460、gate 33/33。
 - 反例：release 文案变体第三次 0.8833→0.9167 被拒，说明单次 20×3 在基线 0.88 附近会因波动误判；D-013 要求后续写回同一候选连续两次通过，D-010 的 +10 总分门不变。
 - 真实北极星仍未变：待发 0、已发 0、新建 0、选题池 0；真实稿 `review + design`、产品 A/B、3 条选题入池仍等用户拍板。H3.4 是 Skill 质量进展，不算内容闭环进展。
+- 第 17 轮把 D-013 落成 `eval_generate --confirm`：固定两轮 20×3，两次都 keep 才允许 `--apply`；任一次拒绝恢复基线，不覆盖 `h2-last-run.json`。
+- 本轮没有跑真实 120 次双跑：没有新候选，重复旧候选不产生新判断；用 8 条单测和 `--dry-run` 验证轮次、参数、判定和报告，`check_harness` 119/0。
+- 真实内容仍卡在同一处：真实稿未审、CTA 未改、选题池 0、公众号 dry_run；下一轮若仍无拍板，优先做审批干跑执行器，而不是继续加 H3 规则。

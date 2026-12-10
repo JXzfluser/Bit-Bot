@@ -10,7 +10,7 @@ const fs = require("fs");
 const path = require("path");
 const { spawnSync } = require("child_process");
 const { grade } = require("../harness/evals/wechat/grader");
-const { decide, reportPathFor } = require("../scripts/eval_generate");
+const { decide, reportPathFor, confirmDecision, confirmReportPathFor, confirmMarkdown } = require("../scripts/eval_generate");
 const { isReadyRecord, readinessIssue, sha1Text } = require("../scripts/north_star");
 const { judgeCurrentReview, nextAction } = require("../scripts/review_preview");
 const { classifyFailure, evidenceForRun, summarizeRun, gateFeasibility, diagnose } = require("../scripts/eval_diagnose");
@@ -378,6 +378,65 @@ ok(
     "/tmp/h3-report.md",
   "报告路径可显式覆盖",
 );
+const confirmPass = confirmDecision([
+  { decision: { keep: true, reason: "第一次通过" } },
+  { decision: { keep: true, reason: "第二次通过" } },
+]);
+ok(confirmPass.keep && confirmPass.passed_trials === 2, "双跑判定两次都保留才算通过");
+const confirmFail = confirmDecision([
+  { decision: { keep: true, reason: "第一次通过" } },
+  { decision: { keep: false, reason: "总分未达 +10%" } },
+]);
+ok(!confirmFail.keep && /第 2 次未过/.test(confirmFail.reason), "双跑判定任一次拒绝即不通过");
+let confirmShapeThrew = false;
+try {
+  confirmDecision([{ decision: { keep: true, reason: "只有一次" } }]);
+} catch (_) {
+  confirmShapeThrew = true;
+}
+ok(confirmShapeThrew, "双跑判定拒绝非两次 trial");
+const confirmDry = run([
+  "scripts/eval_generate.js",
+  "--confirm",
+  "--dry-run",
+  "--candidate",
+  "harness/candidates/2026-12-11-h3.4-human-detail-v2.md",
+  "--tolerance",
+  "robust",
+]);
+ok(confirmDry.code === 0 && /2 轮/.test(confirmDry.out) && /× 3 次/.test(confirmDry.out), "confirm dry-run 固定 2 轮 × 3 次");
+const confirmNoCandidate = run(["scripts/eval_generate.js", "--confirm", "--dry-run"]);
+ok(confirmNoCandidate.code === 2 && /需要 --candidate/.test(confirmNoCandidate.out), "confirm 缺候选直接失败");
+const confirmBadRepeats = run([
+  "scripts/eval_generate.js",
+  "--confirm",
+  "--dry-run",
+  "--candidate",
+  "harness/candidates/2026-12-11-h3.4-human-detail-v2.md",
+  "--repeats",
+  "1",
+]);
+ok(confirmBadRepeats.code === 2 && /只接受 --repeats 3/.test(confirmBadRepeats.out), "confirm 拒绝非 3 次重复");
+ok(
+  confirmReportPathFor({ date: "2026-12-11", candidateSkill: "候选内容" }).includes("-h3-confirm-"),
+  "双跑报告默认写 h3-confirm-<sha8>",
+);
+const confirmText = confirmMarkdown({
+  date: "2026-12-11",
+  candidate: "candidate.md",
+  candidate_sha1: "abc123",
+  repeats: 3,
+  briefs: ["g01-weekly-report"],
+  tolerance: "robust",
+  trials: [
+    { trial: 1, baseline: { total_score: 3300, gate_pass_rate: 0.8 }, candidate: { total_score: 3700, gate_pass_rate: 0.95 }, decision: { keep: true, reason: "通过" } },
+    { trial: 2, baseline: { total_score: 3200, gate_pass_rate: 0.8 }, candidate: { total_score: 3650, gate_pass_rate: 0.93 }, decision: { keep: true, reason: "通过" } },
+  ],
+  decision: { keep: true, reason: "连续两次均保留候选" },
+  canonical: { before: "abc123", after: "abc123", unchanged: true },
+  target: null,
+});
+ok(/连续两次/.test(confirmText) && /确认通过/.test(confirmText), "双跑报告写清两次与总判定");
 
 console.log("[5g] 审批包前置检查");
 const articlePreview = {

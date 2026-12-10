@@ -18,9 +18,13 @@
  *   node scripts/eval_generate.js --repeats 1
  *   node scripts/eval_generate.js --candidate /tmp/bad-skill.md --apply --target /tmp/skill-under-test.md
  *   node scripts/eval_generate.js --candidate /tmp/best.md --tolerance robust
+ *   node scripts/eval_generate.js --candidate /tmp/best.md --tolerance robust --confirm
  *
  * 容差是「怎么判定候选胜出」，不是「H3 最终选哪档」。默认 strict，保持旧行为；
  * robust / loose 需要人拍板后才能用于写回正式 Skill。
+ *
+ * --confirm 是 D-013 的机械闸：同一候选连续两次 20×3，两次都 keep=true 才允许
+ * --apply；任一次拒绝都不写候选。它不改变单跑行为，也不改 D-010 门槛。
  */
 
 const fs = require("fs");
@@ -39,14 +43,16 @@ const HELP = `用法：
   node scripts/eval_generate.js --dry-run
   node scripts/eval_generate.js --repeats 1
   node scripts/eval_generate.js --candidate <skill.md> --tolerance robust
+  node scripts/eval_generate.js --candidate <skill.md> --tolerance robust --confirm
   node scripts/eval_generate.js --candidate <skill.md> --apply --target <skill.md>
   node scripts/eval_generate.js --from-last
 
 选项：
-  --repeats <1-3>      每条 brief 重复次数，默认 1
+  --repeats <1-3>      每条 brief 重复次数，默认 1；--confirm 固定为 3
   --concurrency <1-6>  并发生成数，默认 4
   --candidate <path>   候选 Skill；不传只跑基线
   --tolerance <档>     strict/B、robust/A、loose/C，默认 strict
+  --confirm            同一候选连续跑两次；两次都 keep=true 才允许 --apply
   --target <path>      演练目标文件；只有配合 --apply 才写
   --apply              把候选写入演练目标；候选不过门会恢复基线
   --from-last          从 h2-last-run.json 重建报告，不调模型
@@ -54,7 +60,8 @@ const HELP = `用法：
   --dry-run            只打印将跑多少 brief，不调模型、不写报告
   --help, -h           显示本帮助，不跑基线、不覆盖报告
 
-边界：默认不写正式 Skill；不修改题库、评分器、baseline。`;
+边界：默认不写正式 Skill；不修改题库、评分器、baseline。--confirm 只执行
+D-013 的双跑判定，不改变 robust 门槛，也不替代封存题和用户拍板。`;
 
 function flagValue(args, name) {
   const i = args.indexOf(name);
@@ -80,6 +87,42 @@ function reportPathFor({ date, candidateSkill, candidate, override }) {
     return path.join(REPORT_DIR, `${date}-h3-replay-${sha1(JSON.stringify(candidate)).slice(0, 8)}.md`);
   }
   return path.join(REPORT_DIR, `${date}-h2.1.md`);
+}
+
+function confirmReportPathFor({ date, candidateSkill, override }) {
+  if (override) return path.resolve(override);
+  return path.join(REPORT_DIR, `${date}-h3-confirm-${sha1(candidateSkill).slice(0, 8)}.md`);
+}
+
+function reportJsonPath(reportPath) {
+  return reportPath.endsWith(".md") ? `${reportPath.slice(0, -3)}.json` : `${reportPath}.json`;
+}
+
+/**
+ * D-013 的纯判定：只接受恰好两次 trial，两次都 keep=true 才算确认通过。
+ * 不读文件、不调模型；方便单测，也避免 CLI 分支里重复写布尔逻辑。
+ */
+function confirmDecision(trials) {
+  if (!Array.isArray(trials) || trials.length !== 2) {
+    throw new Error("confirmDecision 需要恰好两次 trial");
+  }
+  const results = trials.map((trial, index) => {
+    const decision = (trial && trial.decision) || {};
+    return {
+      trial: index + 1,
+      keep: decision.keep === true,
+      reason: String(decision.reason || "缺少判定原因"),
+    };
+  });
+  const failed = results.filter((item) => !item.keep);
+  return {
+    keep: failed.length === 0,
+    passed_trials: results.filter((item) => item.keep).length,
+    trials: results,
+    reason: failed.length
+      ? failed.map((item) => `第 ${item.trial} 次未过：${item.reason}`).join("；")
+      : "连续两次均保留候选",
+  };
 }
 
 function readJsonl(file) {
@@ -588,6 +631,54 @@ function markdown(report) {
   return lines.join("\n");
 }
 
+function confirmMarkdown(report) {
+  const lines = [];
+  lines.push(`# H3 双跑确认 ${report.date}`);
+  lines.push("");
+  lines.push("> D-013：同一候选连续两次 20×3 + robust；两次都 `keep=true` 才允许 `--apply`。");
+  lines.push("> 本报告不改变 D-010 门槛，也不替代封存题和用户拍板。");
+  lines.push("");
+  lines.push("## 结论");
+  lines.push("");
+  lines.push(`- 候选：${report.candidate}`);
+  lines.push(`- 候选 sha1：${report.candidate_sha1}`);
+  lines.push(`- 次数：${report.repeats} 次 × ${report.briefs.length} 条 brief，共 2 轮`);
+  lines.push(`- 容差：\`${report.tolerance}\``);
+  for (const trial of report.trials) {
+    const b = trial.baseline;
+    const c = trial.candidate;
+    lines.push(
+      `- 第 ${trial.trial} 次：基线 ${b.total_score} / ${b.gate_pass_rate}；候选 ${c.total_score} / ${c.gate_pass_rate}；${trial.decision.keep ? "保留" : "回滚"}（${trial.decision.reason}）`,
+    );
+  }
+  lines.push(`- 总判定：${report.decision.keep ? "确认通过" : "确认不通过"}（${report.decision.reason}）`);
+  lines.push(`- 正式 Skill：${report.canonical.unchanged ? "未改动" : "已改动"}（sha1 ${report.canonical.before}）`);
+  if (report.target) {
+    lines.push(`- 演练目标：${report.target.path}`);
+    lines.push(
+      `- 演练结果：${report.target.restored ? "已恢复基线" : "保留候选"}（${report.target.sha1_before} → ${report.target.sha1_after}）`,
+    );
+  }
+  lines.push("");
+  lines.push("## 两次对比");
+  lines.push("");
+  lines.push("| 轮次 | 基线门禁 | 基线总分 | 候选门禁 | 候选总分 | 判定 |");
+  lines.push("| --- | --- | --- | --- | --- | --- |");
+  for (const trial of report.trials) {
+    lines.push(
+      `| ${trial.trial} | ${trial.baseline.gate_pass_rate} | ${trial.baseline.total_score} | ${trial.candidate.gate_pass_rate} | ${trial.candidate.total_score} | ${trial.decision.keep ? "保留" : "回滚"} |`,
+    );
+  }
+  lines.push("");
+  lines.push("## 边界");
+  lines.push("");
+  lines.push("- 两次都重新生成基线，避免拿旧基线和新候选比较；生成有随机性，不把单次分数当稳定值。");
+  lines.push("- 只有 `--apply --target` 且总判定通过时才写候选；任一次拒绝都恢复基线。");
+  lines.push("- 不修改题库、评分器、baseline 和正式 Skill；封存题仍需单独跑。");
+  lines.push("");
+  return lines.join("\n");
+}
+
 async function main() {
   const args = process.argv.slice(2);
   if (args.includes("--help") || args.includes("-h")) {
@@ -598,6 +689,7 @@ async function main() {
     "--dry-run",
     "--from-last",
     "--apply",
+    "--confirm",
     "--repeats",
     "--candidate",
     "--concurrency",
@@ -611,10 +703,19 @@ async function main() {
     }
   }
   const dry = args.includes("--dry-run");
-  const repeats = Math.max(1, Math.min(3, Number((flagValue(args, "--repeats") || 1)) || 1));
+  const confirm = args.includes("--confirm");
   const candidatePath = flagValue(args, "--candidate");
   const targetPath = flagValue(args, "--target");
   const apply = args.includes("--apply");
+  const rawRepeats = flagValue(args, "--repeats");
+  if (confirm) {
+    if (!candidatePath) throw new Error("--confirm 需要 --candidate");
+    if (rawRepeats !== null && Number(rawRepeats) !== 3) {
+      throw new Error("--confirm 只接受 --repeats 3（20 条 brief × 3 次）");
+    }
+    if (args.includes("--from-last")) throw new Error("--confirm 不能和 --from-last 同用");
+  }
+  const repeats = confirm ? 3 : Math.max(1, Math.min(3, Number(rawRepeats || 1)) || 1);
   const concurrency = Math.max(1, Math.min(6, Number((flagValue(args, "--concurrency") || 4)) || 4));
   const tolerance = normalizeTolerance(flagValue(args, "--tolerance") || "strict");
   const reportOverride = flagValue(args, "--report");
@@ -636,9 +737,13 @@ async function main() {
   }
 
   if (dry) {
-    console.log(`将跑 ${briefs.length} 条 brief，repeats=${repeats}`);
+    if (confirm) {
+      console.log(`将跑 2 轮，每轮基线与候选各 ${briefs.length} 条 brief × ${repeats} 次`);
+    } else {
+      console.log(`将跑 ${briefs.length} 条 brief，repeats=${repeats}`);
+    }
     for (const b of briefs) console.log(`- ${b.id}：${b.title_hint}`);
-    console.log(`candidate=${candidatePath || "（无）"} target=${targetPath || "（无）"} apply=${apply} tolerance=${tolerance}`);
+    console.log(`candidate=${candidatePath || "（无）"} target=${targetPath || "（无）"} apply=${apply} tolerance=${tolerance} confirm=${confirm}`);
     return;
   }
 
@@ -650,6 +755,65 @@ async function main() {
   if (targetPath) {
     fs.mkdirSync(path.dirname(targetPath), { recursive: true });
     if (!fs.existsSync(targetPath)) fs.writeFileSync(targetPath, baseSkill, "utf8");
+  }
+
+  if (confirm) {
+    const trials = [];
+    for (let trial = 1; trial <= 2; trial += 1) {
+      console.log(`[H3] 双跑 ${trial}/2 基线：${briefs.length} 条 brief × ${repeats} 次`);
+      const trialBase = await evaluate(baseSkill, briefs, repeats, cfg, concurrency);
+      console.log(`[H3] 双跑 ${trial}/2 候选：${briefs.length} 条 brief × ${repeats} 次`);
+      const trialCand = await evaluate(candSkill, briefs, repeats, cfg, concurrency);
+      const trialDecision = decide(trialBase, trialCand, tolerance);
+      console.log(`[H3] 双跑 ${trial}/2：${trialDecision.keep ? "保留" : "回滚"} - ${trialDecision.reason}`);
+      trials.push({
+        trial,
+        baseline: trialBase,
+        candidate: trialCand,
+        decision: trialDecision,
+      });
+    }
+    const decision = confirmDecision(trials);
+    let target = null;
+    if (targetPath && apply) {
+      const targetBefore = sha1(fs.readFileSync(targetPath, "utf8"));
+      fs.writeFileSync(targetPath, decision.keep ? candSkill : baseSkill, "utf8");
+      const targetAfter = sha1(fs.readFileSync(targetPath, "utf8"));
+      target = {
+        path: targetPath,
+        restored: !decision.keep,
+        sha1_before: targetBefore,
+        sha1_after: targetAfter,
+      };
+    }
+    const after = sha1(fs.readFileSync(SKILL, "utf8"));
+    const report = {
+      schema: "h3-confirm/v1",
+      date: localDate(),
+      at: new Date().toISOString(),
+      repeats,
+      tolerance,
+      candidate: candidatePath,
+      candidate_sha1: sha1(candSkill),
+      briefs: briefs.map((b) => b.id),
+      trials,
+      decision,
+      canonical: { before, after, unchanged: before === after },
+      target,
+    };
+    fs.mkdirSync(REPORT_DIR, { recursive: true });
+    const reportPath = confirmReportPathFor({
+      date: report.date,
+      candidateSkill: candSkill,
+      override: reportOverride,
+    });
+    fs.mkdirSync(path.dirname(reportPath), { recursive: true });
+    fs.writeFileSync(reportPath, confirmMarkdown(report) + "\n", "utf8");
+    fs.writeFileSync(reportJsonPath(reportPath), JSON.stringify(report, null, 2) + "\n", "utf8");
+    console.log(confirmMarkdown(report));
+    console.log(`\n报告：${path.relative(ROOT, reportPath)}`);
+    console.log(`JSON：${path.relative(ROOT, reportJsonPath(reportPath))}`);
+    process.exit(decision.keep ? 0 : 1);
   }
 
   console.log(`[H2] 基线：${briefs.length} 条 brief × ${repeats} 次，并发 ${concurrency}`);
@@ -712,4 +876,12 @@ if (require.main === module) {
   });
 }
 
-module.exports = { decide, normalizeTolerance, TOLERANCES, reportPathFor };
+module.exports = {
+  decide,
+  confirmDecision,
+  normalizeTolerance,
+  TOLERANCES,
+  reportPathFor,
+  confirmReportPathFor,
+  confirmMarkdown,
+};

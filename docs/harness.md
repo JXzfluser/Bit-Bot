@@ -293,6 +293,29 @@ robust：基线 `0.8833` / `3422.35` / `87.48`，候选 `1.0` / `3727.68` /
 没有候选的诊断、证据合并与去重、普通「唯一」/成本/结论上下文、门禁可达性、
 `--help` 和未知参数边界。
 
+### 11. H3 双跑确认（2026-12-11）
+
+D-013 规定后续写回必须同一候选连续两次 robust 通过。`eval_generate.js` 的
+`--confirm` 把这条规则做成机械闸：
+
+```bash
+node scripts/eval_generate.js \
+  --candidate harness/candidates/<candidate>.md \
+  --tolerance robust --confirm --apply --target harness/skills/wechat-writer/SKILL.md
+```
+
+- `--confirm` 固定 `--repeats 3`，连跑两轮；每轮都重新生成基线和候选，避免拿
+  旧基线和新候选比较。
+- 两次都 `keep=true` 才允许 `--apply`；任一次拒绝都恢复基线，不写候选。
+- 必须同时给 `--candidate`；不能和 `--from-last` 同用；双跑报告写
+  `YYYY-MM-DD-h3-confirm-<sha8>.md/.json`，不覆盖 `h2-last-run.json`。
+- 它只执行 D-013，不改变 D-010 的 +10 总分门，也不替代封存题和用户拍板。
+
+`check_harness.js` 的 `[5f]` 用 8 条单测覆盖：两次通过、一次拒绝、非两次
+trial、dry-run 固定 2 轮 × 3 次、缺候选、非 3 次重复、报告命名和报告文案。
+本轮没有跑真实 120 次双跑（没有新候选），只用单测和 dry-run 验证工具；完整
+双跑报告留给下一次有候选时生成。
+
 ## 现在能证明什么，不能证明什么
 
 **能证明**：
@@ -334,7 +357,7 @@ robust：基线 `0.8833` / `3422.35` / `87.48`，候选 `1.0` / `3727.68` /
 ## 当前结果
 
 - `harness_audit`：47 项通过，0 失败。
-- `check_harness`：111 项通过，0 失败。
+- `check_harness`：119 项通过，0 失败。
 - 公开题 20/20，封存题 5/5，baseline 已写入。
 - H3.4 已写回正式 `wechat-writer/SKILL.md`（sha1 `4d966ac0...`）：标题闸
   ≤22 字且含阿拉伯数字/结果词，人味闸要求 ≥30% 短句、至少 1 处引语/
@@ -342,4 +365,7 @@ robust：基线 `0.8833` / `3422.35` / `87.48`，候选 `1.0` / `3727.68` /
   20×3 + robust 通过（0.8333→0.9667 / 3765；0.8→0.9333 / 3678.35），
   均只容忍 1 个 brief 下降。release 文案变体第三次 0.8833→0.9167 被拒，
   D-013 要求后续写回连续两次通过，D-010 的 +10 总分门不变。
+- `eval_generate --confirm` 已落地：同一候选连跑两轮 20×3，两次都
+  `keep=true` 才允许 `--apply`；只执行 D-013，不改门槛、不碰产品代码和
+  真实 `data/`。见 `harness/reports/2026-12-11-h3-confirm-tool.md`。
 - 提案 dry-run 可用，尚未接系统定时。

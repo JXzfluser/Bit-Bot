@@ -1278,3 +1278,79 @@ H3.2：从当前正式 Skill 出发，只加“否定句里的黑名单词也拦
 - 做 `eval_generate --confirm`：同一候选连跑两次 20×3，两次 `keep=true` 才允许 `--apply`；只读报告，不改题库/评分器，补合成判定单测。
 - 若用户批准真实稿/CTA/选题：优先执行审批包，把北极星从 0 推到 1，不再把 H3 当主线。
 - 若仍未拍板：不改产品代码、不写真实 `data/`；继续做不依赖授权的稳定性工具，但每轮必须给出真实评测或 blocker 证据。
+
+---
+
+## 第 17 轮（2026-12-11 06:00）
+
+### 盘点
+
+- 上一轮目标完成：`a249c670` 已提交，H3.4 标题闸 + 人味闸在同一候选连续两次 20×3 + robust 下通过，正式 Skill 写回 `4d966ac0...`，release 文案变体第三次被拒并由 D-013 要求后续双跑。
+- 当前最大未完成项没有变：真实稿 `review + design`、产品 A/B 补丁、3 条选题入池、公众号 `dry_run` 都等用户拍板；真实北极星仍是 `ready_now 0`、本周待发 0、已发 0、新建 0、选题池 0。
+- 这轮最接近北极星的事仍然不是继续加 H3 规则，而是把上一轮留下的“连续两次靠人工”变成可执行机械闸；真实内容侧不绕过拍板。
+
+### 产品评审
+
+本机仍未安装 `cc-thinking-skills`（`find` 覆盖 Doubao skills、`~/.agents/skills` 均无同名目录），没有伪造该流程；按五维评审。
+
+| 候选 | 用户价值 | 证据强度 | 成本 | 风险 | 可验证性 | 结论 |
+| --- | --- | --- | --- | --- | --- | --- |
+| A 真实稿 `review + design` | 最高，0→1 | 临时副本已验证 | 低 | 中，写真实 data | 高 | 等拍板 |
+| B 产品 A/B 补丁 | 高，解除 9/9 唯一 blocker | 9/9 + 8/8 预演 | 低 | 中，改产品代码 | 高 | 等拍板 |
+| C 3 条选题入池 | 高，解除选题池 0 | 3 条有证据 | 低 | 中，写真实 data | 高 | 等拍板 |
+| D `eval_generate --confirm` | 中高，防单次误判写回 | D-013 + release 反例 | 中 | 低，只改 harness | 高 | 本轮做 |
+
+选 D。验收标准：一条命令跑同一候选两轮 20×3；两次都 `keep=true` 才允许 `--apply`；任一次拒绝恢复基线；不覆盖 `h2-last-run.json`；不改题库/评分器/产品代码/真实 `data/`；补纯函数与 CLI dry-run 单测。
+
+### 架构评审
+
+只改 `scripts/eval_generate.js`、`scripts/check_harness.js`、`docs/harness.md` 和 `harness/`。`--confirm` 是 D-013 的机械执行，不改变 D-010 的 robust 门槛；双跑报告独立命名；单跑行为保持兼容；不新增依赖。
+
+### 改动
+
+1. `eval_generate.js` 新增 `--confirm`：必须带 `--candidate`，固定 `--repeats 3`，不能和 `--from-last` 同用；连跑两轮，每轮重新生成基线和候选；两次都 keep 才允许 `--apply`，否则恢复基线。
+2. 新增 `confirmDecision(trials)`：只接受恰好两次 trial，两次 keep 才算通过，失败原因写“第 N 次未过：…”。
+3. 新增 `confirmReportPathFor()`、`confirmMarkdown()`：报告写 `YYYY-MM-DD-h3-confirm-<sha8>.md/.json`，不覆盖 `h2-last-run.json`。
+4. `check_harness.js` 新增 8 条单测：两次通过、一次拒绝、非两次 trial、dry-run 固定 2 轮 × 3 次、缺候选、非 3 次重复、报告命名、报告文案。
+5. `docs/harness.md` 增加“H3 双跑确认”一节；`facts.md`、`decisions.md` 更新 D-013 落地；`harness/reports/2026-12-11-h3-confirm-tool.md` 记录本轮完整判断。
+
+### 验证
+
+- `node --check scripts/eval_generate.js`：通过。
+- `--help`：显示 `--confirm` 和固定 3 次语义。
+- `--confirm --dry-run --candidate ... --tolerance robust`：输出“2 轮，每轮基线与候选各 20 条 brief × 3 次”，未调模型。
+- 缺候选：退出 2；`--repeats 1`：退出 2。
+- `eval_wechat --all`：公开 20/20、封存 5/5，`EVAL PASS`。
+- `harness_audit`：47/0。
+- `check_harness`：119/0。
+- `moon test`：460/460。
+- `gate --all`：33/33。
+
+### 产物
+
+- `scripts/eval_generate.js`
+- `scripts/check_harness.js`
+- `docs/harness.md`
+- `harness/reports/2026-12-11-h3-confirm-tool.md`
+- `harness/facts.md`、`harness/decisions.md`
+- `harness/reports/auto-iterate-backlog.md`
+- `harness/reports/north-star-latest.md/.json`（刷新，真实值未变）
+
+### 关键判断
+
+- 工具落地不等于跑过真实双跑：本轮没有新候选，跑 120 次只会重复 H3.4 v2 的旧证据，成本高且不产生新判断；因此只做单测和 dry-run，明确记录“未跑真实 120 次”，不把工具存在当成候选胜出。
+- 双跑闸只执行 D-013，不改 D-010；它降低“单次 20×3 误判后写回”的风险，不提高候选质量，也不解决真实内容卡点。
+- 真实北极星仍 0；H3 工具进展不算内容闭环进展。
+
+### 未完成 / 需要拍板
+
+- **真实稿 `review + design`**：A 批准执行；B 暂不动；C 回退阶段。
+- **产品 A/B 误判**：A 按预演补丁改 `CTA_PATTERNS`；B 保持产品代码不动；C 每次人工 `overrideReview`。
+- **选题入池**：A 3 条都入池；B 只入候选 1；C 用户自己给题/证据。
+- **公众号凭证**：`dry_run=true` 未关闭，拿不到真 `media_id`。
+- **双跑真实回放**：下一次有新候选时跑 `--confirm --apply --target`，产出一份真实双跑报告；不要拿本轮 dry-run 冒充。
+
+### 下一轮最优先
+
+- 若用户批准真实稿/CTA/选题：优先执行审批包，把北极星从 0 推到 1，不再把 H3 当主线。
+- 若仍未拍板：做审批包的“干跑执行器”（只打印/校验，不写真实 data），或给 `--confirm` 加历史双跑回放测试；不继续加 H3 规则，不碰产品代码和真实 `data/`。
