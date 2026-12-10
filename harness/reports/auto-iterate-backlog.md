@@ -1,6 +1,6 @@
 # BitBot 自主迭代 Backlog
 
-更新：2026-12-10（第 9 轮：真实稿审稿预演；临时副本证明 review+design 后 ready 0→1）
+更新：2026-12-10（第 10 轮：H3.2 v3 最后一道闸被 robust 拒绝；真实稿仍待批准）
 
 北极星：Bot 驱动的一个人的内容团队 OS，每周由 Bot 自主推进到「待发、人只审批」的闭环篇数。
 
@@ -20,6 +20,7 @@
 | P0 | 3 条一手证据选题候选 | blocked | 每条有标题、类型、证据路径、钩子、风险；不写 `topics.json` | `harness/reports/2026-12-10-topic-candidates.md`、`harness/evals/wechat/topic-candidates.json`（已做红线词规范化） | 用户授权 |
 | P0 | 按候选 1 入池并立稿 | next | 用户授权且 A/B 阻塞解除后 `topics.add → topics.promote → 初稿 → review`；本周待发 ≥1 | 3 条选题 harness 均 3/3；候选 1 为 H3.1 统计陷阱 | 产品 + Harness |
 | P0 | H3.2 单点候选：否定句黑名单 | blocked | 只加一条约束，跑 20×3 + robust；当前 robust 下不可胜出 | 需先拍板容差；H3.1 v2 基线 0.8833、候选 0.95 | 用户 + Harness |
+| P0 | H3.2 v3 最后一道闸候选验证 | done | 20 条 brief × 3 次 + robust；候选不过门即回滚，正式 Skill 不变 | `harness/candidates/2026-12-10-h3.2-final-gate.md`、`harness/reports/2026-12-10-h3.2-v3-rejected.md`、`...-diagnostics.json`；基线 0.85/3373.35，候选 0.9167/3553，`keep=false` | Harness |
 | P0 | 公众号凭证 / 关闭 dry-run | blocked | 能拿到真 `media_id`，稿子能进真草稿箱；不伪造 | 连接 appid 末四位 `7cd1`；当前 `dry_run=true` | 用户 |
 | P1 | 自动候选生成器 | later | 从当前 Skill + 弱项 brief 自动产出候选，只进演练目标 | 新脚本 + 报告 | Harness |
 | P1 | 封存题自动过门 | later | 候选胜出后自动跑 heldback；掉分即拒绝写回。当前固定封存题只验审稿器 | 报告字段 + 门禁 | Harness |
@@ -30,7 +31,8 @@
 
 ## 本轮判断
 
-- 第 9 轮只读预演确认：唯一 `design` 稿正文 653 字、人味 84、blocker 0，当前 review `missing`，下一步是 `review_then_design`，不是修内容。
-- 临时 `dataRoot` 已验证真实修复路径：`review → design` 后预演 `ready_now:true`、北极星 `ready_now:1`、`ready_this_week:1`；真实 data 未写。
-- 这篇文末已有「选 A 还是 B」，不需要产品 A/B 补丁；A/B 误判仍影响沙盒生成稿，仍是 P0 blocker。
-- 下一轮最优先：用户批准对真实稿执行 `review` + `design`；批准后先写入 review、再重排，最后刷新北极星，预期 `ready_now=1`。若用户暂不动，则维持 `ready_now=0`，不替用户写真实 review。
+- 第 10 轮验证 H3.2 v3「最后一道闸」：新增唯一/绝对化替换表和数字对照；基线 0.85 / 3373.35、候选 0.9167 / 3553，`keep=false`，正式 Skill 未改。
+- v3 修回 G06/G07/G12/G20，但 G01 两次不足 600 字、G13 标题超长、G14「唯一结论」、G15「万能挡箭牌」导致 4 个 brief 下降，超过 robust `maxDrops=1`；不能靠总分 +5.3% 掩盖。
+- 真实稿 `review + design` 仍待用户批准；临时副本已验证修完 `ready_now` 0→1，但真实 data 未写。
+- 产品 A/B 误判仍待拍板；这篇真实稿用「选 A 还是 B」，不依赖补丁。
+- 下一轮若不批准真实稿，优先做 H3.3 自动候选诊断器或人工审批包；不建议继续在同一版 Skill 上刷小补丁。

@@ -40,9 +40,9 @@ node scripts/review_preview.js --all --write # 只读预演真实稿审稿；不
 - 已有：目标循环（`goal_tick`）、代码门禁（`moon test` / `gate --all`）、本目录底座。
 - 已有：公众号内容 20 + 5 题库，复用 `reviewContent` 做确定性评分。
 - 已通：H2.1 20 条 brief × 3 次的生成→评分→回滚演练；数字漂移是 blocker，A/B 在 harness grader 放宽；正式 Skill 未改。
-- 已通：H3 单 Skill 自改与写回（A/robust）；H3.1 两版 G06 候选被回滚，正式 Skill 未再改。
+- 已通：H3 单 Skill 自改与写回（A/robust）；H3.1 两版候选被回滚；H3.2 v3「最后一道闸」20×3 仍被 robust 拒绝（0.85→0.9167，需 ≥0.95），正式 Skill 未再改。
 - 已有：`scripts/north_star.js` 北极星周账本（只读 data，输出待发/已发/选题/目标卡点）；待发要求当前 review 匹配当前 draft 且有排版 HTML。
 - 已有：`scripts/wechat_sandbox.js` 内容链路沙盒；3 条选题各 3 次，规范选题 facts/avoid 后 harness `9/9`，产品审稿 `0/9` 且全部只差 `no_ab_cta`（正常 `A./B.` 被误判）。
 - 已有：`scripts/cta_patch_probe.js` 产品 A/B 补丁预演；9 份沙盒草稿补丁后产品 `9/9`，8 条合成正负例 `8/8`，提案未应用。
 - 已有：`scripts/review_preview.js` 只读审稿预演；真实 `design` 稿 653 字、人味 84、blocker 0、只缺当前 review；临时 dataRoot 跑 `review → design` 后北极星 `ready_now` 0→1。
-- 未做：真实稿 `review + design` 待拍板、产品 A/B 误判待拍板、H3.2 等容差拍板、自动候选生成器、跨厂商裁判、代码 worktree。
+- 未做：真实稿 `review + design` 待拍板、产品 A/B 误判待拍板、H3.2 容差拍板、自动候选生成器、跨厂商裁判、代码 worktree。

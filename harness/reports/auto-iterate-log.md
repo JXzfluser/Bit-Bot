@@ -678,3 +678,79 @@ H3.2：从当前正式 Skill 出发，只加“否定句里的黑名单词也拦
 ### 下一轮最优先
 
 用户批准真实稿 `review + design` 后，执行两条现有命令并刷新 `north_star --write`，目标真实 `ready_now=1`；执行前先备份当前 `review.json`（不存在）和 `state.json`，执行后核对 `review.draft_sha1` 与当前 draft 一致、阶段回到 `design`。未获批准前不写真实 review、不写 `topics.json`、不改正式 Skill。
+
+---
+
+## 2026-12-10 第 10 轮：H3.2 v3 最后一道闸被 robust 拒绝
+
+### 盘点
+
+- 上一轮目标已完成：真实稿只读审稿预演、临时副本验证 `review → design`、提交 `5296f42d`。
+- 当前最大阻塞仍是用户未批准真实稿 `review + design`，以及产品 A/B 误判未拍板；这两项不能替用户做。
+- 这周北极星仍是：本周待发 `0`、已发 `0`、新建 `0`、选题池 `0`；目标 `blocked`，预算 `1/12`。
+- 本轮不继续单点 H3.2。v3 把 H3.1 v2 暴露的 G07/G14/G20 回归一起收口，验证“最后一道闸”能否在现有 robust 规则下胜出。
+
+### 产品评审
+
+- 候选 A：真实稿 `review + design`。用户价值最高，但会写真实 `review.json`、改阶段，需要拍板，本轮不做。
+- 候选 B：产品 A/B 补丁。补丁预演已有 9/9、8/8，但改产品代码需要拍板，本轮不做。
+- 候选 C：H3.2 v3 候选。用户价值高（直接影响后续每篇稿的绝对化/字数/标题稳定性）、证据强（H3.1 v2 有明确回归）、成本中等（20×3 生成）、风险低（只改候选文件）、可验证（robust + 120 次生成）。本轮选 C。
+- 本机仍未安装 `cc-thinking-skills`，继续用用户价值/证据强度/成本/风险/可验证性五维评审并记录，没有伪造流程。
+
+### 架构评审
+
+- 只改 `harness/candidates/` 候选文件，不改正式 Skill、产品 `hosts/shared/wechat_pipeline.js`、grader、题库、真实 `data/`。
+- 候选独立可回滚；正式 Skill sha1 仍为 `83095d5cc1910dcdb4bb12dfcfe45cd1ac230c42`。
+- 不调整 robust 规则；候选不过门就回滚，不用总分上涨掩盖 brief 下降。
+
+### 执行
+
+1. 备份基线报告和 `h2-last-run.json`；从 H3.1 v2 复制出 `harness/candidates/2026-12-10-h3.2-final-gate.md`。
+2. v3 新增“最后一道闸”：正文写完按替换表逐字检查，命中“唯一/绝对/100%/最/第一/永久/万能/包治”就整句重写，不允许只删词。
+3. 替换表覆盖真实错例：`唯一判断依据`、`唯一允许堆放`、`唯一目标`、`唯一入口`、`绝对公平`。
+4. 新增数字检查：facts 写 33 条门禁就只写 33，不写 34；新增 G14/G20/G07 三条错例。
+5. 跑 `node scripts/eval_generate.js --repeats 3 --concurrency 4 --tolerance robust --candidate harness/candidates/2026-12-10-h3.2-final-gate.md`。
+6. 结果：基线门禁 `0.85`、总分 `3373.35`、人味 `88.52`；候选门禁 `0.9167`、总分 `3553`、人味 `89.83`；`decision.keep=false`，原因“整体门禁未达 +10 个百分点（0.85 → 0.9167，需 ≥ 0.9500）”。
+7. 候选 120 次生成：0 次解析失败、0 次数字漂移、0 次 A/B 误拦。
+8. 修复：G06/G07/G12/G20 到 100%（v2 时 G07/G14/G20 曾掉到 66.7%）。
+9. 仍失败：G01 两次 `body_too_short`（560/594 字）；G13 一次 `title_too_long`；G14 一次 `absolute_claim`（“唯一结论”）；G15 一次 `absolute_claim`（“万能挡箭牌”）。
+10. 下降 brief：G01 `100% → 33.3%`、G13/G14/G15 各 `100% → 66.7%`，超过 robust `maxDrops=1`；即使不看 +10 门禁也不能保留。
+
+### 验证
+
+- `node scripts/eval_wechat.js --all`：公开 20/20、封存 5/5，`EVAL PASS`
+- 首次 `harness_audit`：`PASS=46 FAIL=1`（facts.md 81 行，超 80 行上限）；`check_harness`：`PASS=45 FAIL=2`（连带 audit 失败）
+- 压缩 facts 后重跑：`harness_audit` `PASS=47 FAIL=0`、`check_harness` `PASS=47 FAIL=0`
+- `moon test`：`Total tests: 460, passed: 460, failed: 0`
+- `node scripts/gate.js --all`：`OK 33/33 条门禁通过`
+- 注意：H3 运行外层用了 `tee`，shell 退出码是 `tee` 的 0，不是 `eval_generate` 的判定；以 `decision.keep=false` 为准，不把管道退出码当成通过。
+- 期间 `node scripts/eval_generate.js --help` 触发了脚本默认基线并覆盖 H2.1 报告；已从 `HEAD` 恢复 `2026-12-10-h2.1.md`，H3.2 结果单独存 `2026-12-10-h3.2-v3-rejected.md`。
+
+### 判断
+
+- v3 证明“最后一道闸”能修掉部分绝对化，但模型仍会在新句子里写“唯一结论”“万能挡箭牌”，并带来字数和标题回归；这不是再加一条黑名单能稳定解决的。
+- 当前 20×3 的波动和 robust 门禁叠加，继续在同一版 Skill 上刷小补丁收益很低；应转向自动诊断/候选生成，或先解决真实稿审批和 A/B 拍板。
+- 正式 Skill 未改，北极星真实值未变；本轮增量是“v3 不可保留”的可复跑证据，不是新待发稿。
+
+### 产物
+
+- `harness/candidates/2026-12-10-h3.2-final-gate.md`
+- `harness/reports/2026-12-10-h3.2-v3-rejected.md`
+- `harness/reports/2026-12-10-h3.2-v3-diagnostics.json`
+- `harness/reports/auto-iterate-backlog.md`
+- `harness/reports/auto-iterate-log.md`
+- `harness/facts.md`、`harness/README.md`、`harness/inbox.md`
+- `docs/ROADMAP.md`、`README.mbt.md`
+
+### 未完成 / 需要拍板
+
+- **真实稿 review + design**：A 批准执行；B 暂不动；C 回退阶段。临时副本已验证 A 的预期结果，但真实写入仍需用户点头。
+- **产品 A/B 误判**：A 按预演补丁改 `CTA_PATTERNS`；B 保持产品代码不动、Skill 用固定句式；C 每次人工 `overrideReview`。
+- **选题入池**：3 条候选仍未写真实 `topics.json`；需要授权。
+- **公众号凭证**：`dry_run=true` 仍未关闭。
+- **H3.2 容差**：仍等拍板；v3 在现有 robust 下不过门，没有擅自改规则。
+
+### 下一轮最优先
+
+- 若用户批准真实稿：先备份 `state.json`，跑 `wx.js review`、`wx.js design`，核对 review 的 `draft_sha1` 与当前 draft 一致、阶段回到 `design`，再刷新 `north_star --write`；预期真实 `ready_now=1`。
+- 若仍未批准：优先做 H3.3 自动候选诊断器（从失败 run 自动提取 blocker、命中词和 brief 降幅），或做人工审批包（命令、预期写入、回滚）；不建议继续在同一版 Skill 上刷小补丁。

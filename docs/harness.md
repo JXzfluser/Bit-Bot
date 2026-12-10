@@ -111,11 +111,13 @@ node scripts/eval_generate.js --candidate /tmp/candidate.md --tolerance robust
 - `loose` / `C`：整体门禁 +10 个百分点、总分 +10%、0 次解析失败；最多 2 个
   brief 下降，单 brief 降幅 ≤2/3。
 
-这只是判定引擎，不等于已经选定 H3 容差。H3 选哪档仍由用户拍板；未拍板前
-候选只能做演练，不得写回正式 `harness/skills/wechat-writer/SKILL.md`。
+这只是判定引擎，不等于默认规则。H3 已由 D-010 选定 `robust`；命令默认仍是
+`strict`，候选演练要显式传 `--tolerance robust`。只有 `decision.keep=true` 且
+封存题通过，才允许写回正式 `harness/skills/wechat-writer/SKILL.md`。
 `check_harness.js` 的 `[5b]` 用 9 个合成样本覆盖：strict 拒绝单点下降、robust
 容忍 1 个 1/3 下降、loose 容忍 2 个 1/3 下降、单点掉 1.0 仍拒绝、整体涨幅不足
-拒绝、候选生成失败/缺 brief 拒绝。
+拒绝、候选生成失败/缺 brief 拒绝。2026-12-10 的 H3.2 v3「最后一道闸」在 robust
+下仍被拒：基线 0.85、候选 0.9167，未到 0.95 门槛，且 4 个 brief 下降。
 
 ### 6. 内容链路沙盒（2026-12-10）
 

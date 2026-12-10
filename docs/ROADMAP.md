@@ -135,6 +135,9 @@
   另落地 `scripts/review_preview.js` 只读预演：该稿正文 653 字、人味 84、
   blocker 0，预演可过审；临时副本跑 `review → design` 后北极星 `ready_now` 0→1，
   真实 data 未写，是否对真实稿执行仍待拍板。
+  H3.2 v3「最后一道闸」20×3 仍被 robust 拒绝：基线 0.85 / 3373.35、候选
+  0.9167 / 3553，修回 G06/G07/G12/G20，但 G01/G13/G14/G15 下降，超过
+  `maxDrops=1`；正式 Skill 未改。
 - [ ] **I5 前置：A/B 误判**——`scripts/wechat_sandbox.js` 已覆盖 3 条选题各 3 次：
   规范选题 brief 的 facts/avoid 后 harness `9/9`，产品审稿 `0/9`，每次只差
   `no_ab_cta`；原始 brief 下还有 3 次「唯一」`absolute_claim`。
