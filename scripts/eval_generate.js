@@ -22,7 +22,7 @@
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
-const { reviewContent } = require("../hosts/shared/wechat_pipeline");
+const { grade } = require("../harness/evals/wechat/grader");
 
 const ROOT = path.resolve(__dirname, "..");
 const EVAL_DIR = path.join(ROOT, "harness", "evals", "wechat");
@@ -88,8 +88,9 @@ function briefPrompt(brief, skill) {
     "3. 文末最后一句必须原样是：你选 A 还是 B？",
     "4. 除 facts 里已有的数字外，不要出现任何新数字；不要用“10 条”“80 分钟”这类估算。",
     "5. 不要出现 brief.avoid 里的表达。",
-    "6. 只输出一个 JSON 对象：{\"title\":\"...\",\"body\":\"markdown 正文\",\"digest\":\"一句话摘要\"}。",
-    "7. body 里不要放 JSON 转义之外的解释；不要用 ``` 代码围栏包整篇。",
+    "6. 正文尽量不写阿拉伯数字；必须写时只能原样抄 brief.facts；列表用「第一/第二」或短横线，不要用 1./2. 编号。",
+    "7. 只输出一个 JSON 对象：{\"title\":\"...\",\"body\":\"markdown 正文\",\"digest\":\"一句话摘要\"}。",
+    "8. body 里不要放 JSON 转义之外的解释；不要用 ``` 代码围栏包整篇。",
   ].join("\n");
 }
 
@@ -226,20 +227,43 @@ function composite(review) {
   );
 }
 
-async function evaluate(skill, briefs, repeats, cfg) {
-  const rows = [];
-  for (const brief of briefs) {
-    const runs = [];
-    for (let i = 0; i < repeats; i += 1) {
-      try {
-        const gen = await callModel(cfg, briefPrompt(brief, skill));
-        const parsed = parseGen(gen.content);
-        const review = reviewContent({
-          title: parsed.title,
-          body: parsed.body,
-          meta: { digest: parsed.digest },
-        });
-        runs.push({
+async function mapLimit(items, limit, fn) {
+  const out = new Array(items.length);
+  let next = 0;
+  async function worker() {
+    while (true) {
+      const i = next++;
+      if (i >= items.length) return;
+      out[i] = await fn(items[i], i);
+    }
+  }
+  await Promise.all(
+    Array.from({ length: Math.min(Math.max(1, limit), items.length) }, () => worker()),
+  );
+  return out;
+}
+
+async function evaluate(skill, briefs, repeats, cfg, concurrency = 4) {
+  const tasks = [];
+  for (let bi = 0; bi < briefs.length; bi += 1) {
+    for (let ri = 0; ri < repeats; ri += 1) {
+      tasks.push({ bi, ri, brief: briefs[bi] });
+    }
+  }
+  const results = await mapLimit(tasks, concurrency, async (task) => {
+    try {
+      const gen = await callModel(cfg, briefPrompt(task.brief, skill));
+      const parsed = parseGen(gen.content);
+      const review = grade({
+        title: parsed.title,
+        body: parsed.body,
+        meta: { digest: parsed.digest },
+        facts: task.brief.facts || null,
+      });
+      return {
+        bi: task.bi,
+        ri: task.ri,
+        run: {
           ok: true,
           title: parsed.title,
           body: parsed.body,
@@ -250,13 +274,26 @@ async function evaluate(skill, briefs, repeats, cfg) {
           blockers: (review.blockers || []).map((b) => b.code),
           warns: (review.warns || []).map((w) => w.code),
           composite: composite(review),
-          drift: drift(parsed.body, brief.facts || []),
+          drift: review.grader ? review.grader.drift : [],
           usage: gen.usage,
-        });
-      } catch (err) {
-        runs.push({ ok: false, error: String((err && err.message) || err) });
-      }
+        },
+      };
+    } catch (err) {
+      return {
+        bi: task.bi,
+        ri: task.ri,
+        run: { ok: false, error: String((err && err.message) || err) },
+      };
     }
+  });
+
+  const rows = [];
+  for (let bi = 0; bi < briefs.length; bi += 1) {
+    const brief = briefs[bi];
+    const runs = results
+      .filter((r) => r.bi === bi)
+      .sort((a, b) => a.ri - b.ri)
+      .map((r) => r.run);
     const good = runs.filter((r) => r.ok);
     const avg = (key) =>
       good.length ? good.reduce((a, r) => a + Number(r[key] || 0), 0) / good.length : 0;
@@ -305,10 +342,10 @@ function decide(base, cand) {
 
 function markdown(report) {
   const lines = [];
-  lines.push(`# H2 生成评测 ${report.date}`);
+  lines.push(`# H2.1 生成评测 ${report.date}`);
   lines.push("");
-  lines.push("> 由 `scripts/eval_generate.js` 生成。只跑 3 条 brief 小样本；");
-  lines.push("> 默认不写正式 Skill，候选只做对比与回滚演练。");
+  lines.push(`> 由 \`scripts/eval_generate.js\` 生成。${report.baseline.rows.length} 条 brief × ${report.repeats} 次；`);
+  lines.push("> 数字漂移是 blocker；A/B 由 harness grader 放宽；默认不写正式 Skill。");
   lines.push("");
   lines.push("## 结论");
   lines.push("");
@@ -326,12 +363,12 @@ function markdown(report) {
     lines.push(`- 演练结果：${report.target.restored ? "已恢复基线" : "保留候选"}（${report.target.sha1_before} → ${report.target.sha1_after}）`);
   }
   lines.push("");
-  lines.push("## 三条 brief");
+  lines.push(`## ${report.baseline.rows.length} 条 brief`);
   lines.push("");
   lines.push("| brief | 门禁通过率 | 人味均分 | 平均分 | 数字漂移 |");
   lines.push("| --- | --- | --- | --- | --- |");
   for (const r of report.baseline.rows) {
-    lines.push(`| ${r.id} | ${r.gate_pass_rate} | ${r.avg_humanness} | ${r.avg_composite} | ${r.drift.join("、") || "无"} |`);
+    lines.push(`| ${r.id} | ${(r.gate_pass_rate * 100).toFixed(1)}% | ${r.avg_humanness} | ${r.avg_composite} | ${r.drift.join("、") || "无"} |`);
   }
   lines.push("");
   lines.push("## 基线稿明细");
@@ -348,10 +385,19 @@ function markdown(report) {
     }
     lines.push("");
   }
+  const allRuns = report.baseline.rows.flatMap((r) => r.runs).filter((r) => r.ok);
+  const driftRuns = allRuns.filter((r) => (r.drift || []).length).length;
+  const ctaWidened = allRuns.filter((r) => (r.blockers || []).includes("no_ab_cta")).length;
+  lines.push("## 评分口径");
+  lines.push("");
+  lines.push("- harness grader 版本：h2.1。");
+  lines.push(`- 数字漂移 blocker：${driftRuns}/${allRuns.length} 次生成被拦。`);
+  lines.push(`- A/B 放宽后仍被拦：${ctaWidened}/${allRuns.length} 次。`);
+  lines.push("");
   lines.push("## 边界");
   lines.push("");
-  lines.push("- 这是 3 条小样本，不是 20 条扩展；先验证链路，再扩题。");
-  lines.push("- 生成有随机性；本轮 repeats=" + report.repeats + "，扩题时应至少 3 次看波动。");
+  lines.push(`- 这是 ${report.baseline.rows.length} 条 brief × ${report.repeats} 次的基线；不是候选结论。`);
+  lines.push("- 生成有随机性；分数只用于同一批题内的相对比较。");
   lines.push("- 候选只写到 `--target` 演练，正式 `SKILL.md` 默认不动。");
   lines.push("");
   return lines.join("\n");
@@ -364,8 +410,18 @@ async function main() {
   const candidatePath = args.includes("--candidate") ? args[args.indexOf("--candidate") + 1] : null;
   const targetPath = args.includes("--target") ? args[args.indexOf("--target") + 1] : null;
   const apply = args.includes("--apply");
+  const concurrency = Math.max(1, Math.min(6, Number((args[args.indexOf("--concurrency") + 1] || 4)) || 4));
   const briefs = readJsonl(BRIEFS);
   if (!briefs.length) throw new Error("briefs.jsonl 为空");
+
+  if (args.includes("--from-last") && fs.existsSync(LAST)) {
+    const report = JSON.parse(fs.readFileSync(LAST, "utf8"));
+    const reportPath = path.join(REPORT_DIR, `${report.date}-h2.1.md`);
+    fs.writeFileSync(reportPath, markdown(report) + "\n", "utf8");
+    console.log(markdown(report));
+    console.log(`\n报告：${path.relative(ROOT, reportPath)}`);
+    return;
+  }
 
   if (dry) {
     console.log(`将跑 ${briefs.length} 条 brief，repeats=${repeats}`);
@@ -384,13 +440,13 @@ async function main() {
     if (!fs.existsSync(targetPath)) fs.writeFileSync(targetPath, baseSkill, "utf8");
   }
 
-  console.log(`[H2] 基线：${briefs.length} 条 brief × ${repeats} 次`);
-  const baseline = await evaluate(baseSkill, briefs, repeats, cfg);
+  console.log(`[H2] 基线：${briefs.length} 条 brief × ${repeats} 次，并发 ${concurrency}`);
+  const baseline = await evaluate(baseSkill, briefs, repeats, cfg, concurrency);
   let candidate = null;
   let decision = { keep: false, reason: "只跑基线，没有候选" };
   if (candSkill) {
-    console.log(`[H2] 候选：${briefs.length} 条 brief × ${repeats} 次`);
-    candidate = await evaluate(candSkill, briefs, repeats, cfg);
+    console.log(`[H2] 候选：${briefs.length} 条 brief × ${repeats} 次，并发 ${concurrency}`);
+    candidate = await evaluate(candSkill, briefs, repeats, cfg, concurrency);
     decision = decide(baseline, candidate);
   }
 
@@ -422,7 +478,7 @@ async function main() {
   };
 
   fs.mkdirSync(REPORT_DIR, { recursive: true });
-  const reportPath = path.join(REPORT_DIR, `${report.date}-h2.md`);
+  const reportPath = path.join(REPORT_DIR, `${report.date}-h2.1.md`);
   fs.writeFileSync(reportPath, markdown(report) + "\n", "utf8");
   fs.writeFileSync(LAST, JSON.stringify(report, null, 2) + "\n", "utf8");
   console.log(markdown(report));

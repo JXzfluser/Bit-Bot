@@ -51,7 +51,7 @@ node scripts/eval_wechat.js --heldback # 封存题
 node scripts/eval_wechat.js --all      # 两套一起
 node scripts/harness_audit.js          # 底座体检
 node scripts/check_harness.js          # 门禁自测
-node scripts/eval_generate.js --dry-run # 看 H2 会跑哪 3 条 brief
+node scripts/eval_generate.js --dry-run # 看 H2.1 会跑哪 20 条 brief
 node scripts/eval_generate.js          # 生成→评分（只跑基线，不写 Skill）
 ```
 
@@ -72,45 +72,47 @@ node scripts/eval_generate.js          # 生成→评分（只跑基线，不写
 `harness/skills/wechat-writer/SKILL.md` 是后续自迭代的唯一入口：
 触发语、有序步骤、交付前自检、带日期的错例、两篇真实范例。
 
-### 4. H2 生成式评测（小样本）
+### 4. H2.1 生成式评测（20 条 × 3 次）
 
-`scripts/eval_generate.js` 把「brief → Skill + 模型 → 生成稿 → reviewContent 评分」
-串起来，并支持候选 Skill 对比与回滚演练：
+`scripts/eval_generate.js` 把「brief → Skill + 模型 → 生成稿 → harness grader 评分」
+串起来，并支持候选 Skill 对比与回滚演练。grader 包装生产 `reviewContent`，
+不改产品代码；它做两件评测层的事：放宽 A/B 识别、把 facts 之外的数字升为 blocker。
 
 ```bash
-# 只跑基线 3 条，不写正式 Skill
-node scripts/eval_generate.js --repeats 1
+# 只跑基线 20 条 × 3 次，不写正式 Skill
+node scripts/eval_generate.js --repeats 3 --concurrency 4
 
 # 候选 Skill 对比；--target 是安全演练文件，不是正式 Skill
 node scripts/eval_generate.js \
   --candidate /tmp/candidate.md --apply --target /tmp/skill-under-test.md
 ```
 
-2026-12-10 小样本结果：
+2026-12-10 H2.1 基线结果（20 条 brief × 3 次 = 60 次生成）：
 
-- 3 条 brief × 3 次重复：基线 8/9 过审（0.889），总分 503.66，人味均分 84.33。
-  同一基线单次跑时出现过 3/3 和 2/3，说明噪声真实存在，扩题必须带重复。
-- 降级候选 1/6 过审（0.167），总分 99，人味均分 58.33；另有 1 次输出 JSON
-  解析失败，已修解析器。决定回滚。
-- 回滚演练目标文件从基线 sha1 写成候选，再恢复为同一 sha1；
-  正式 `harness/skills/wechat-writer/SKILL.md` 全程未改。
-- 数字漂移仍有：g01 出现 `10/4`、g02 出现 `2/3/4` 等 facts 之外的数字，
-  当前只记录、未作为硬闸门；H3 前要决定是否把漂移升级为 blocker。
+- 基线总分 2496.34，门禁通过 35/60（0.5833），人味均分 76.78。
+- 主要 blocker：人味低 15 次、绝对化 11 次、标题超长 3 次；无 JSON 解析失败。
+- 数字漂移：本轮 0/60 次触发；单测用「facts 只允许 124，正文写 117」验证会拦。
+- A/B 放宽：`A. … B. …`、`A：… B：…`、`A 还是 B` 都能过；放宽后 0/60 次仍被
+  `no_ab_cta` 拦。产品 `hosts/shared/wechat_pipeline.js` 未改。
+- 弱项集中：g15（0/3）、g06/g08/g09/g11/g12/g13/g18（各 1/3）。
+- 历史小样本（H2）：3 条 × 3 次，基线 8/9，降级候选 1/6，回滚演练通过；
+  正式 Skill 的 sha1 全程未改。
 
 ## 现在能证明什么，不能证明什么
 
 **能证明**：
 
 - 评分器本身是稳定的：公开题 20/20、封存题 5/5。
-- 生成链路能跑通：3 条 brief 能生成、能评分、能对比候选、能回滚演练。
+- 生成链路能跑通：20 条 brief 能生成、能评分、能对比候选、能回滚演练。
 - 题库、baseline、封存题隔离、提案边界都有门禁。
 - `wechat-writer` 具备可迭代的结构，不是一锅粥。
 
 **不能证明**：
 
-- H2 只跑了 3 条 brief，还没扩到 20 条；基线 3 次重复是 8/9，
-  说明仍有波动。分数已经能区分「好 Skill」和「降级 Skill」，但还不能
-  说某个候选在 20 条题库上稳定涨分。
+- H2.1 的 35/60 是当前 Skill 的基线，不是「写作能力」上限；人味和绝对化
+  仍是主要失分点，H3 只能证明候选在这 20 条题上是否稳定涨分。
+- 数字漂移 blocker 本轮没被触发，不等于规则无效；单测已覆盖，但还需要
+  一次刻意注入漂移的回归。
 - 软质量还没有跨厂商裁判；人味分仍是启发式。
 - 没有自动改 Skill、没有代码 worktree 自迭代。
 
@@ -119,8 +121,9 @@ node scripts/eval_generate.js \
 ## 自迭代阶梯
 
 - **H1 可测量（本次）**：Harness 底座、20+5 题库、确定性评分、提案器。
-- **H2 可生成（小样本已通）**：3 条 `brief` 已能生成、评分、对比、回滚；
-  未完成：扩到 20 条、每 brief 跑 3 次压波动、数字漂移是否升为 blocker。
+- **H2.1 可生成（已通）**：20 条 `brief` × 3 次已能生成、评分、对比、回滚；
+  数字漂移是 blocker，A/B 在 harness grader 放宽；正式 Skill 未改。
+  基线 35/60，弱项是人味与绝对化。
 - **H3 可自改**：锁死题库与评分器，只改一个 `SKILL.md`，涨分保留、未涨回滚，
   最后过封存题；最多 20 轮，95% 停机。
 - **H4 可改代码**：worktree 隔离、diff 白名单、全门禁、唯一合并报告；人合并。

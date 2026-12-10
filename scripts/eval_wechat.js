@@ -18,7 +18,7 @@
 
 const fs = require("fs");
 const path = require("path");
-const { reviewContent } = require("../hosts/shared/wechat_pipeline");
+const { grade } = require("../harness/evals/wechat/grader");
 
 const ROOT = path.resolve(__dirname, "..");
 const EVAL_DIR = path.join(ROOT, "harness", "evals", "wechat");
@@ -50,10 +50,11 @@ function codes(result) {
 
 function runCase(c) {
   if (!c || !c.id) return { id: "(missing)", pass: false, why: ["case 缺 id"] };
-  const result = reviewContent({
+  const result = grade({
     title: c.title || "",
     body: c.body || "",
     meta: c.meta || {},
+    facts: c.facts || null,
   });
   const found = codes(result);
   const expect = c.expect || {};

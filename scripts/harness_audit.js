@@ -83,9 +83,17 @@ function main() {
   } catch (err) {
     fail.push(`briefs.jsonl 解析失败：${err.message}`);
   }
-  check(briefs.length === 3, `H2 brief 3 条（${briefs.length}）`);
+  check(briefs.length === 20, `H2 brief 20 条（${briefs.length}）`);
   check(new Set(briefs.map((b) => b.id)).size === briefs.length, "H2 brief id 不重复");
   check(briefs.every((b) => b.id && Array.isArray(b.facts) && b.done), "H2 brief 字段完整");
+
+  const graderFile = path.join(H, "evals", "wechat", "grader.js");
+  check(fs.existsSync(graderFile), "存在 harness grader");
+  if (fs.existsSync(graderFile)) {
+    const g = fs.readFileSync(graderFile, "utf8");
+    check(g.includes("numbers_drift"), "grader 有数字漂移 blocker");
+    check(g.includes("hasWideAbChoice"), "grader 有放宽 A/B");
+  }
 
   const baseFile = path.join(H, "evals", "wechat", "baseline.json");
   check(fs.existsSync(baseFile), "存在 baseline.json");

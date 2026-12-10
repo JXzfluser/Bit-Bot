@@ -30,12 +30,12 @@ node scripts/eval_wechat.js            # 跑 20 条公开 case
 node scripts/eval_wechat.js --heldback # 跑 5 条封存 case
 node scripts/harness_audit.js          # 检查文件、页数、题库和 baseline
 node scripts/dream_tick.js --dry-run   # 只看今晚会提什么案
-node scripts/eval_generate.js --dry-run # H2：看 3 条 brief
+node scripts/eval_generate.js --dry-run # H2.1：看 20 条 brief
 ```
 
 ## 现在做到哪
 
 - 已有：目标循环（`goal_tick`）、代码门禁（`moon test` / `gate --all`）、本目录底座。
 - 已有：公众号内容 20 + 5 题库，复用 `reviewContent` 做确定性评分。
-- 已通：H2 3 条 brief × 3 次的生成→评分→回滚演练；正式 Skill 未改。
-- 未做：扩 20 条、数字漂移升为 blocker、自动改 Skill、跨厂商裁判、代码 worktree。
+- 已通：H2.1 20 条 brief × 3 次的生成→评分→回滚演练；数字漂移是 blocker，A/B 在 harness grader 放宽；正式 Skill 未改。
+- 未做：自动改 Skill（H3）、跨厂商裁判、代码 worktree。

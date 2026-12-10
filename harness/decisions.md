@@ -32,3 +32,14 @@
 
 H2 只证明 3 条 brief 的链路能跑，不证明 Skill 稳定涨分。进 H3 前必须
 扩到 20 条 brief，并且同一 brief 至少跑 3 次；否则不拿单次分数做保留决定。
+
+## D-008 数字漂移升为 blocker（2026-12-10）
+
+facts 之外的阿拉伯数字会污染 20×3 的分数基线。评测层 grader 直接判该 run
+失败，不再只记录；产品审稿器不改。
+
+## D-009 A/B 只在 harness 侧放宽（2026-12-10）
+
+正常 `A. … B. …`、`A：… B：…` 写法被生产审稿器误判为 `no_ab_cta`。只在
+`harness/evals/wechat/grader.js` 里放宽并撤掉误判，不改
+`hosts/shared/wechat_pipeline.js`，也不靠固定句式绕开。

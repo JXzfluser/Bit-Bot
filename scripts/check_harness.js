@@ -9,6 +9,7 @@
 const fs = require("fs");
 const path = require("path");
 const { spawnSync } = require("child_process");
+const { grade } = require("../harness/evals/wechat/grader");
 
 const ROOT = path.resolve(__dirname, "..");
 let pass = 0;
@@ -85,11 +86,26 @@ const briefs = fs
   .split("\n")
   .filter(Boolean)
   .map((l) => JSON.parse(l));
-ok(briefs.length === 3, "H2 brief 3 条");
+ok(briefs.length === 20, "H2 brief 20 条");
 ok(briefs.every((b) => Array.isArray(b.facts) && b.done), "H2 brief 有事实与交付要求");
+ok(fs.existsSync(path.join(ROOT, "harness/evals/wechat/grader.js")), "harness grader 存在");
+const driftCase = grade({
+  title: "一个能看懂的标题",
+  body: "这是一段正文，反复说明同一个边界。".repeat(40) + "\n\n这里写了 117 个。\n\nA. 先补证据。\nB. 先砍题。\n你选 A 还是 B？",
+  meta: { digest: "测试" },
+  facts: ["这里只允许 124 个。"],
+});
+ok(driftCase.blockers.some((b) => b.code === "numbers_drift"), "grader 拦截 facts 外数字");
+const abCase = grade({
+  title: "一个能看懂的标题",
+  body: "这是一段正文，反复说明同一个边界。".repeat(40) + "\n\nA. 先补证据。\nB. 先砍题。",
+  meta: { digest: "测试" },
+  facts: null,
+});
+ok(!abCase.blockers.some((b) => b.code === "no_ab_cta"), "grader 放行 A./B. 写法");
 const dryGen = run(["scripts/eval_generate.js", "--dry-run"]);
 ok(dryGen.code === 0, "eval_generate --dry-run 通过");
-ok(/将跑 3 条 brief/.test(dryGen.out), "dry-run 识别 3 条 brief");
+ok(/将跑 20 条 brief/.test(dryGen.out), "dry-run 识别 20 条 brief");
 
 console.log("[6] 第一个可变 Skill");
 const skill = path.join(ROOT, "harness/skills/wechat-writer/SKILL.md");
