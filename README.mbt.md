@@ -83,7 +83,7 @@ Artifacts: `docs/qa/artifacts/h6-matrix-i/SUMMARY.json`
 
 - 名称：`BitBot H3 自动迭代`
 - 频率：每小时一次，cron `0 * * * *`（Asia/Shanghai）
-- 首次执行：`2026-12-10 22:00`；H3 已闭环，H3.1 两版候选已回滚，H3.2 v3「最后一道闸」20×3 仍被 robust 拒绝（0.85→0.9167，需 ≥0.95），正式 Skill 未改；3 条选题各 3 次沙盒，规范选题 brief 后 harness `9/9`、产品 `0/9`，全部只差 A/B 误判；CTA 补丁预演 9 份草稿补丁后产品 `9/9`，提案未应用；审稿预演显示唯一 `design` 稿可过审、只缺当前 review，临时副本跑 `review → design` 后北极星 `ready_now` 0→1
+- 首次执行：`2026-12-10 22:00`；H3 已闭环，H3.1 两版候选已回滚，H3.2 v3「最后一道闸」20×3 仍被 robust 拒绝（0.85→0.9167，需 ≥0.95），正式 Skill 未改，D-011 已冻结 H3.2 单点候选；3 条选题各 3 次沙盒，规范选题 brief 后 harness `9/9`、产品 `0/9`，全部只差 A/B 误判；CTA 补丁预演 9 份草稿补丁后产品 `9/9`，提案未应用；审稿预演显示唯一 `design` 稿可过审、只缺当前 review，临时副本跑 `review → design` 后北极星 `ready_now` 0→1；第 11 轮新增 H3.3 只读诊断器和 `eval_generate --help` 参数保护
 - 运行环境：本地电脑 `X的MacBook Air`
 - 工作目录：`/Users/zfl/Downloads/bitbot`，分支 `feat/b8-duty-review`
 - 平台限制：定时任务最小间隔为 1 小时；最初要求的 30 分钟被平台拒绝，按确认落为每小时

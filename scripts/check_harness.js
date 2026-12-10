@@ -10,9 +10,10 @@ const fs = require("fs");
 const path = require("path");
 const { spawnSync } = require("child_process");
 const { grade } = require("../harness/evals/wechat/grader");
-const { decide } = require("../scripts/eval_generate");
+const { decide, reportPathFor } = require("../scripts/eval_generate");
 const { isReadyRecord, readinessIssue, sha1Text } = require("../scripts/north_star");
 const { judgeCurrentReview, nextAction } = require("../scripts/review_preview");
+const { classifyFailure, summarizeRun, diagnose } = require("../scripts/eval_diagnose");
 
 const ROOT = path.resolve(__dirname, "..");
 let pass = 0;
@@ -201,6 +202,109 @@ ok(
   nextAction({ stage: "design", reviewState: "missing", html: "<p>x</p>", body: "正文", wouldPass: false }) ===
     "fix_content_then_review",
   "内容 blocker 未清时先修内容",
+);
+
+console.log("[5e] H3.3 评测诊断");
+ok(
+  classifyFailure({ ok: false, error: "boom" }).includes("generation_error"),
+  "诊断识别生成失败",
+);
+ok(
+  classifyFailure({
+    ok: true,
+    gate_pass: false,
+    blockers: ["body_too_short", "title_too_long"],
+    drift: [],
+    warns: [],
+  }).join(",") === "body_too_short,title_too_long",
+  "诊断识别字数与标题 blocker",
+);
+ok(
+  classifyFailure({ ok: true, gate_pass: false, blockers: [], drift: ["34"], warns: [] }).includes("numbers_drift"),
+  "诊断识别数字漂移",
+);
+const diagRun = summarizeRun(
+  { ok: true, title: "标题", chars: 560, gate_pass: false, humanness: 80, blockers: ["body_too_short"], warns: [], drift: [] },
+  0,
+);
+ok(diagRun.chars === 560 && diagRun.title_chars === 2, "诊断保留字数与标题长度");
+const diagRow = (id, rate, runs) => ({
+  id,
+  title_hint: id,
+  gate_pass_rate: rate,
+  avg_humanness: 80,
+  avg_composite: 180,
+  runs,
+  drift: [],
+  errors: [],
+});
+const diagPass = () => ({
+  ok: true,
+  title: "标题",
+  chars: 700,
+  gate_pass: true,
+  humanness: 80,
+  blockers: [],
+  warns: [],
+  drift: [],
+});
+const diagReport = {
+  date: "2026-12-11",
+  tolerance: "robust",
+  decision: { keep: false, reason: "测试拒绝" },
+  baseline: {
+    gate_pass_rate: 1,
+    total_score: 1000,
+    avg_humanness: 80,
+    rows: [diagRow("g01", 1, [diagPass(), diagPass(), diagPass()]), diagRow("g02", 1, [diagPass(), diagPass(), diagPass()])],
+  },
+  candidate: {
+    gate_pass_rate: 0.6667,
+    total_score: 900,
+    avg_humanness: 80,
+    rows: [
+      diagRow("g01", 1 / 3, [
+        { ...diagPass(), gate_pass: false, chars: 560, blockers: ["body_too_short"] },
+        diagPass(),
+        diagPass(),
+      ]),
+      diagRow("g02", 1, [diagPass(), diagPass(), diagPass()]),
+    ],
+  },
+};
+const diag = diagnose(diagReport, "synthetic.json");
+ok(diag.candidate.failure_counts.body_too_short === 1, "诊断汇总候选失败簇");
+ok(diag.drops.length === 1 && diag.drops[0].id === "g01", "诊断列出 brief 降幅");
+ok(
+  diag.recommendations.some((r) => r.code === "body_too_short" && /600 字/.test(r.action)),
+  "诊断给出字数修复动作",
+);
+
+console.log("[5f] 评测脚本参数安全");
+const h21Path = path.join(ROOT, "harness/reports/2026-12-10-h2.1.md");
+const h21Before = fs.existsSync(h21Path) ? sha1Text(fs.readFileSync(h21Path, "utf8")) : null;
+const helpRun = run(["scripts/eval_generate.js", "--help"]);
+ok(helpRun.code === 0 && /用法：/.test(helpRun.out), "eval_generate --help 不跑基线");
+ok(
+  (fs.existsSync(h21Path) ? sha1Text(fs.readFileSync(h21Path, "utf8")) : null) === h21Before,
+  "eval_generate --help 不覆盖 H2.1 报告",
+);
+const badFlag = run(["scripts/eval_generate.js", "--not-a-real-flag"]);
+ok(badFlag.code === 2 && /未知参数/.test(badFlag.out), "eval_generate 拒绝未知参数");
+const diagHelp = run(["scripts/eval_diagnose.js", "--help"]);
+ok(diagHelp.code === 0 && /eval_diagnose/.test(diagHelp.out), "eval_diagnose --help 可读");
+ok(
+  reportPathFor({ date: "2026-12-11", candidateSkill: "候选内容" }).includes("-h3-"),
+  "候选报告默认写 h3-<sha8>",
+);
+ok(
+  !reportPathFor({ date: "2026-12-11", candidateSkill: "候选内容" }).includes("h2.1"),
+  "候选报告不覆盖 H2.1",
+);
+ok(
+  reportPathFor({ date: "2026-12-11", candidateSkill: "候选内容", override: "/tmp/h3-report.md" }) ===
+    "/tmp/h3-report.md",
+  "报告路径可显式覆盖",
 );
 
 console.log("[6] 第一个可变 Skill");

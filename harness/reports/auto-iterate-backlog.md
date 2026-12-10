@@ -1,6 +1,6 @@
 # BitBot 自主迭代 Backlog
 
-更新：2026-12-10（第 10 轮：H3.2 v3 最后一道闸被 robust 拒绝；真实稿仍待批准）
+更新：2026-12-11（第 11 轮：H3.3 只读诊断器 + 评测参数安全；D-011 冻结 H3.2 单点候选）
 
 北极星：Bot 驱动的一个人的内容团队 OS，每周由 Bot 自主推进到「待发、人只审批」的闭环篇数。
 
@@ -19,10 +19,13 @@
 | P0 | 产品 A/B 误判 | blocked | 正常 `A. ... B. ...` 不再被判 `no_ab_cta`；改动仅一处并补单测 | 3 选题 × 3 次 harness `9/9`、产品 `0/9`，全部只差 `no_ab_cta`；补丁预演 9/9、8/8；`hosts/shared/wechat_pipeline.js` 的 `CTA_PATTERNS` | 用户拍板 |
 | P0 | 3 条一手证据选题候选 | blocked | 每条有标题、类型、证据路径、钩子、风险；不写 `topics.json` | `harness/reports/2026-12-10-topic-candidates.md`、`harness/evals/wechat/topic-candidates.json`（已做红线词规范化） | 用户授权 |
 | P0 | 按候选 1 入池并立稿 | next | 用户授权且 A/B 阻塞解除后 `topics.add → topics.promote → 初稿 → review`；本周待发 ≥1 | 3 条选题 harness 均 3/3；候选 1 为 H3.1 统计陷阱 | 产品 + Harness |
-| P0 | H3.2 单点候选：否定句黑名单 | blocked | 只加一条约束，跑 20×3 + robust；当前 robust 下不可胜出 | 需先拍板容差；H3.1 v2 基线 0.8833、候选 0.95 | 用户 + Harness |
+| P0 | H3.2 单点候选：否定句黑名单 | blocked | D-011 冻结；继续同版刷补丁收益低；解冻需容差/评审规则拍板或 H3.3 生成器给出可解释方案 | H3.1 v2 基线 0.8833、候选 0.95；H3.2 v3 0.85→0.9167；正式 Skill 未改 | 用户 + Harness |
 | P0 | H3.2 v3 最后一道闸候选验证 | done | 20 条 brief × 3 次 + robust；候选不过门即回滚，正式 Skill 不变 | `harness/candidates/2026-12-10-h3.2-final-gate.md`、`harness/reports/2026-12-10-h3.2-v3-rejected.md`、`...-diagnostics.json`；基线 0.85/3373.35，候选 0.9167/3553，`keep=false` | Harness |
+| P0 | H3.3 评测诊断器 | done | 只读 `h2-last-run.json`，输出 brief 降幅、逐次失败、候选失败簇和修复动作；`--write` 写 md/json；不调模型、不改 Skill/data | `scripts/eval_diagnose.js`、`harness/reports/2026-12-11-h3.3-diagnostics.md/.json`；失败簇 `absolute_claim` 2、`body_too_short` 2、`title_too_long` 1；`check_harness` 61/0 | Harness |
+| P0 | 评测脚本参数安全 | done | `eval_generate --help` 不跑基线、不覆盖 H2.1；未知参数退出 2；补单测 | `scripts/eval_generate.js`、`scripts/check_harness.js` `[5f]`；H2.1 报告 hash 不变 | Harness |
+| P0 | H3.2 单点候选冻结 | done | 用 D-011 记录连续三次被拒证据；不再同版 Skill 刷黑名单；正式 Skill 保持 `83095d5c...` | `harness/decisions.md` D-011、`harness/reports/2026-12-10-h3.2-v3-rejected.md` | 产品 + Harness |
 | P0 | 公众号凭证 / 关闭 dry-run | blocked | 能拿到真 `media_id`，稿子能进真草稿箱；不伪造 | 连接 appid 末四位 `7cd1`；当前 `dry_run=true` | 用户 |
-| P1 | 自动候选生成器 | later | 从当前 Skill + 弱项 brief 自动产出候选，只进演练目标 | 新脚本 + 报告 | Harness |
+| P1 | 自动候选生成器 | later | 从当前 Skill + 弱项 brief 自动产出候选，只进演练目标；先依赖 H3.3 诊断器 | `scripts/eval_diagnose.js` 已完成；新生成器未做 | Harness |
 | P1 | 封存题自动过门 | later | 候选胜出后自动跑 heldback；掉分即拒绝写回。当前固定封存题只验审稿器 | 报告字段 + 门禁 | Harness |
 | P1 | 真实发布数据回填 | later | 阅读/涨粉/留言/分享有真实值，能进内容漏斗 | `data/wechat-mp/`、`docs/qa` | 产品 + 人 |
 | P2 | 收紧「没选 B」既有误判 | later | `我选了 A 方案，没选 B` 不应被当成 A/B 选择题；不能误伤合法「选 A」 | `harness/evals/wechat/cta-cases.json` 的 `known_issues`；需单独评估 `选\s*[ABC]` 的负向语境 | Harness |
@@ -31,8 +34,9 @@
 
 ## 本轮判断
 
-- 第 10 轮验证 H3.2 v3「最后一道闸」：新增唯一/绝对化替换表和数字对照；基线 0.85 / 3373.35、候选 0.9167 / 3553，`keep=false`，正式 Skill 未改。
-- v3 修回 G06/G07/G12/G20，但 G01 两次不足 600 字、G13 标题超长、G14「唯一结论」、G15「万能挡箭牌」导致 4 个 brief 下降，超过 robust `maxDrops=1`；不能靠总分 +5.3% 掩盖。
-- 真实稿 `review + design` 仍待用户批准；临时副本已验证修完 `ready_now` 0→1，但真实 data 未写。
-- 产品 A/B 误判仍待拍板；这篇真实稿用「选 A 还是 B」，不依赖补丁。
-- 下一轮若不批准真实稿，优先做 H3.3 自动候选诊断器或人工审批包；不建议继续在同一版 Skill 上刷小补丁。
+- 第 11 轮把 H3.2 v3 的拒绝结果做成可复跑的诊断：`scripts/eval_diagnose.js` 只读最近一次 20×3，输出每个 brief 的降幅、逐次失败、候选失败簇和修复动作。
+- 诊断结果：候选失败簇 `absolute_claim` 2、`body_too_short` 2、`title_too_long` 1；g01 -66.7 个百分点，g13/g14/g15 各 -33.3，g12 +100。
+- D-011 冻结 H3.2 单点候选：连续三次被 robust 拒绝，继续在同一版 Skill 刷黑名单收益低，且会掩盖真实退化。正式 Skill 保持 `83095d5c...`。
+- `eval_generate --help` 不再误跑基线覆盖 H2.1 报告，未知参数直接退出 2；这是对上轮 `--help` 覆盖报告事故的修复。
+- 真实稿 `review + design`、产品 A/B 误判、选题入池、公众号凭证仍待用户拍板；北极星真实值仍是待发 0、已发 0、新建 0、选题池 0。
+- 下一轮若仍未拍板：优先做 H3.3 候选生成器 v0，或把真实稿/A/B/选题整理成一页审批包；不再跑同版 H3.2 单点候选。

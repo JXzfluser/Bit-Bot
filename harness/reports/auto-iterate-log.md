@@ -754,3 +754,85 @@ H3.2：从当前正式 Skill 出发，只加“否定句里的黑名单词也拦
 
 - 若用户批准真实稿：先备份 `state.json`，跑 `wx.js review`、`wx.js design`，核对 review 的 `draft_sha1` 与当前 draft 一致、阶段回到 `design`，再刷新 `north_star --write`；预期真实 `ready_now=1`。
 - 若仍未批准：优先做 H3.3 自动候选诊断器（从失败 run 自动提取 blocker、命中词和 brief 降幅），或做人工审批包（命令、预期写入、回滚）；不建议继续在同一版 Skill 上刷小补丁。
+
+---
+
+## 2026-12-11 第 11 轮：H3.3 只读诊断器与评测参数安全
+
+### 盘点
+
+- 上一轮目标已完成：H3.2 v3 的 20×3 结果、拒绝原因、诊断 JSON 和报告已提交 `8d64e70a`。
+- 当前最大阻塞未变：用户未批准真实稿 `review + design`，产品 A/B 误判未拍板，3 条选题未入池，公众号仍是 `dry_run=true`。
+- 北极星真实值仍未变：本周待发 `0`、已发 `0`、新建 `0`、选题池 `0`；目标 `blocked`，预算 `1/12`；唯一 `design` 稿仍是 `review_missing`。
+- 这轮不再跑同版 H3.2 单点候选，而是把 v3 的失败做成可复跑的诊断，并修上轮暴露的「`--help` 误跑基线覆盖报告」问题。
+
+### 产品评审
+
+- 候选 A：真实稿 `review + design`。用户价值最高，但会写真实 `review.json`、改阶段，需要拍板，本轮不做。
+- 候选 B：产品 A/B 补丁。已有 9/9、8/8 预演，但改产品代码需要拍板，本轮不做。
+- 候选 C：H3.3 评测诊断器 + 参数安全。用户价值高（下一轮不再靠人肉翻 449K 快照，也不会误覆盖历史报告）、证据强（v3 失败簇明确）、成本低（只读、不调模型）、风险低（不改产品/Skill/data）、可验证（单测 + `--write` 实跑）。本轮选 C。
+- 本机仍未安装 `cc-thinking-skills`，继续用用户价值/证据强度/成本/风险/可验证性五维评审并记录，没有伪造流程。
+
+### 架构评审
+
+- 新增 `scripts/eval_diagnose.js`，只读 `h2-last-run.json`；纯函数 `classifyFailure`、`summarizeRun`、`diagnose` 导出，CLI 只负责读文件和写报告。
+- `eval_generate.js` 只加参数安全：`--help` / `-h` 在读取题库和 provider 之前返回；未知参数退出 2；候选报告默认写 `h3-<sha8>`，不再覆盖 `h2.1.md`；不改变评分、容差、候选判定和写回语义。
+- 诊断器不调模型、不改正式 Skill、grader、题库、产品代码或真实 `data/`；报告只写 `harness/reports/`。
+- 补 `check_harness` 的 `[5e]`、`[5f]` 单测；不新增第三方依赖，不碰 `hosts/shared/wechat_pipeline.js`。
+
+### 执行
+
+1. 实现 `scripts/eval_diagnose.js`：输出基线/候选汇总、每个 brief 的降幅、逐次失败、失败簇计数和修复动作；支持 `--run`、`--write`、`--json`、`--help`。
+2. 修正日期口径：报告文件名和标题改用本地日期，不再用 UTC 的 `toISOString().slice(0,10)`，避免本地 12-11 生成 12-10 文件。
+3. 修复 `eval_generate.js`：新增 `--help` 文案、`-h` 别名、未知参数拒绝、缺值参数拒绝；`--help` 不读 brief、不读 provider、不写报告。
+4. 用 H3.2 v3 快照跑 `node scripts/eval_diagnose.js --run harness/evals/wechat/h2-last-run.json --write`。
+5. 诊断结果：候选失败簇 `absolute_claim` 2 次、`body_too_short` 2 次、`title_too_long` 1 次；下降 brief 为 g01 `-66.7` 个百分点、g13/g14/g15 各 `-33.3` 个百分点；g12 `+100` 个百分点。
+6. 写 `harness/decisions.md` 的 D-011：冻结 H3.2 单点候选，正式 Skill 保持 `83095d5cc1910dcdb4bb12dfcfe45cd1ac230c42`。
+
+### 验证
+
+- `node --check scripts/eval_diagnose.js`：通过
+- `node --check scripts/eval_generate.js`：通过
+- `node --check scripts/check_harness.js`：通过
+- `node scripts/eval_diagnose.js --write`：`EXIT=0`，生成 `harness/reports/2026-12-11-h3.3-diagnostics.md/.json`
+- `node scripts/eval_generate.js --help`：`EXIT=0`，打印用法；`2026-12-10-h2.1.md` hash 不变
+- `node scripts/eval_generate.js --from-last --report /tmp/bitbot-round11-from-last.md`：`EXIT=0`，H2.1 报告 hash 不变；候选快照不再默认覆盖 H2.1
+- `node scripts/check_harness.js`：`PASS=61 FAIL=0`（原 47，新增 14 条）
+- `node scripts/eval_wechat.js --all`：公开 20/20、封存 5/5，`EVAL PASS`
+- `node scripts/harness_audit.js`：`PASS=47 FAIL=0`
+- `moon test`：`Total tests: 460, passed: 460, failed: 0`
+- `node scripts/gate.js --all`：`OK 33/33 条门禁通过`
+- `node scripts/north_star.js --write`：`EXIT=0`；真实值仍是待发 0、已发 0、新建 0、选题池 0，`not_ready 1 review_missing`
+
+### 判断
+
+- H3.3 诊断器把“看分数”变成“看具体失败 run”：v3 的主要问题不是总分不够，而是 4 个 brief 的硬规则失败和单点降幅；这支持 D-011 冻结，而不是继续加黑名单。
+- `--help` 安全修复消除了上轮的实际数据损失风险；未知参数拒绝避免拼错参数时静默跑默认基线。
+- 真实北极星仍未变：诊断器和参数安全是“让下一轮更可信”的底座，不是新待发稿；没有把工具产出冒充内容产出。
+
+### 产物
+
+- `scripts/eval_diagnose.js`
+- `scripts/eval_generate.js`
+- `scripts/check_harness.js`
+- `harness/reports/2026-12-11-h3.3-diagnostics.md`
+- `harness/reports/2026-12-11-h3.3-diagnostics.json`
+- `harness/decisions.md`（D-011）
+- `harness/reports/auto-iterate-backlog.md`
+- `harness/reports/auto-iterate-log.md`
+- `harness/README.md`、`harness/inbox.md`
+- `docs/harness.md`、`docs/ROADMAP.md`、`README.mbt.md`
+
+### 未完成 / 需要拍板
+
+- **真实稿 review + design**：A 批准执行；B 暂不动；C 回退阶段。临时副本已验证 A 的预期结果，但真实写入仍需用户点头。
+- **产品 A/B 误判**：A 按预演补丁改 `CTA_PATTERNS`；B 保持产品代码不动、Skill 用固定句式；C 每次人工 `overrideReview`。
+- **选题入池**：3 条候选仍未写真实 `topics.json`；需要授权。
+- **公众号凭证**：`dry_run=true` 仍未关闭。
+- **H3.2**：D-011 已冻结；解冻需用户拍板容差/评审规则，或 H3.3 生成器给出可解释方案。
+- **H3.3 生成器**：诊断器只解释失败，不自动产出候选；生成器 v0 仍未做。
+
+### 下一轮最优先
+
+- 若用户批准真实稿：先备份 `state.json`，跑 `wx.js review`、`wx.js design`，核对 `review.draft_sha1` 与当前 draft 一致、阶段回到 `design`，再刷新 `north_star --write`；预期真实 `ready_now=1`。
+- 若仍未批准：做 H3.3 候选生成器 v0（读诊断失败簇，只生成候选到 `harness/candidates/`，不自动写回），或把真实稿/A-B/选题整理成一页审批包；不再跑同版 H3.2 单点候选。

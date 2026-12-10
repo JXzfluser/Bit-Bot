@@ -52,7 +52,9 @@ node scripts/eval_wechat.js --all      # 两套一起
 node scripts/harness_audit.js          # 底座体检
 node scripts/check_harness.js          # 门禁自测
 node scripts/eval_generate.js --dry-run # 看 H2.1 会跑哪 20 条 brief
+node scripts/eval_generate.js --help    # 只看用法，不跑基线、不覆盖报告
 node scripts/eval_generate.js          # 生成→评分（只跑基线，不写 Skill）
+node scripts/eval_diagnose.js --write  # 只读拆解最近一次 20×3 的失败簇
 ```
 
 ### 2. 提案式复盘
@@ -118,6 +120,30 @@ node scripts/eval_generate.js --candidate /tmp/candidate.md --tolerance robust
 容忍 1 个 1/3 下降、loose 容忍 2 个 1/3 下降、单点掉 1.0 仍拒绝、整体涨幅不足
 拒绝、候选生成失败/缺 brief 拒绝。2026-12-10 的 H3.2 v3「最后一道闸」在 robust
 下仍被拒：基线 0.85、候选 0.9167，未到 0.95 门槛，且 4 个 brief 下降。
+2026-12-11 的 D-011 决定冻结 H3.2 单点候选，不再同一版 Skill 继续刷黑名单。
+
+### 5.1 H3.3 评测诊断（2026-12-11）
+
+`scripts/eval_diagnose.js` 只读一次 `h2-last-run.json`，把 20×3 的失败压成
+可行动的簇：每个 brief 的基线/候选门禁、降幅、逐次失败的 blocker、数字漂移、
+字数与标题长度、候选失败次数和对应修复动作。它不调模型、不写 Skill、不碰
+真实 `data/`。
+
+```bash
+node scripts/eval_diagnose.js                 # 打印 Markdown
+node scripts/eval_diagnose.js --json          # 结构化输出
+node scripts/eval_diagnose.js --write         # 写 harness/reports/YYYY-MM-DD-h3.3-diagnostics.{md,json}
+```
+
+2026-12-11 对 H3.2 v3 的诊断：候选失败簇为 `absolute_claim` 2 次、
+`body_too_short` 2 次、`title_too_long` 1 次；下降 brief 是 g01（-66.7 个百分点）、
+g13/g14/g15（各 -33.3 个百分点），g12 上升 100 个百分点。该报告只解释已有
+快照，不重新生成稿，也不改变正式 Skill。
+
+`eval_generate.js` 同时补了参数安全：`--help` / `-h` 在读取题库和 provider
+之前返回，不再误跑基线覆盖 `2026-12-10-h2.1.md`；未知参数直接以退出码 2
+拒绝，避免拼错参数时静默跑默认基线。候选报告默认写
+`YYYY-MM-DD-h3-<sha8>.md`，不再落到 `h2.1.md`；需要固定路径时用 `--report`。
 
 ### 6. 内容链路沙盒（2026-12-10）
 

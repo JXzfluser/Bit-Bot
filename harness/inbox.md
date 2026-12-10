@@ -12,3 +12,4 @@
 - CTA 补丁预演（2026-12-10）：9 份沙盒草稿补丁后产品 `9/9`，8 条合成正负例 `8/8`；提案未应用，等 A/B 拍板。见 `harness/reports/2026-12-10-cta-probe.md`。
 - 审稿预演（2026-12-10）：唯一 design 稿可过审、只缺当前 review；临时 dataRoot 跑 `review → design` 后北极星 `ready_now` 0→1。真实稿未写，等批准。见 `harness/reports/2026-12-10-review-preview.md`。
 - H3.2 v3 最后一道闸（2026-12-10）：20×3 基线 0.85 / 3373.35、候选 0.9167 / 3553，robust 拒绝；修回 G06/G07/G12/G20，但 G01/G13/G14/G15 下降。正式 Skill 未改。见 `harness/reports/2026-12-10-h3.2-v3-rejected.md`。
+- H3.3 诊断器（2026-12-11）：只读拆解最近一次 20×3，候选失败簇为 `absolute_claim` 2、`body_too_short` 2、`title_too_long` 1；g01 -66.7 个百分点，g13/g14/g15 各 -33.3，g12 +100。报告 `harness/reports/2026-12-11-h3.3-diagnostics.md`。D-011 冻结 H3.2 单点候选。

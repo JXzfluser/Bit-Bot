@@ -35,8 +35,51 @@ const SKILL = path.join(ROOT, "harness", "skills", "wechat-writer", "SKILL.md");
 const REPORT_DIR = path.join(ROOT, "harness", "reports");
 const LAST = path.join(EVAL_DIR, "h2-last-run.json");
 
+const HELP = `用法：
+  node scripts/eval_generate.js --dry-run
+  node scripts/eval_generate.js --repeats 1
+  node scripts/eval_generate.js --candidate <skill.md> --tolerance robust
+  node scripts/eval_generate.js --candidate <skill.md> --apply --target <skill.md>
+  node scripts/eval_generate.js --from-last
+
+选项：
+  --repeats <1-3>      每条 brief 重复次数，默认 1
+  --concurrency <1-6>  并发生成数，默认 4
+  --candidate <path>   候选 Skill；不传只跑基线
+  --tolerance <档>     strict/B、robust/A、loose/C，默认 strict
+  --target <path>      演练目标文件；只有配合 --apply 才写
+  --apply              把候选写入演练目标；候选不过门会恢复基线
+  --from-last          从 h2-last-run.json 重建报告，不调模型
+  --report <path>      指定报告路径；默认基线写 h2.1，候选写 h3-<sha8>
+  --dry-run            只打印将跑多少 brief，不调模型、不写报告
+  --help, -h           显示本帮助，不跑基线、不覆盖报告
+
+边界：默认不写正式 Skill；不修改题库、评分器、baseline。`;
+
+function flagValue(args, name) {
+  const i = args.indexOf(name);
+  if (i < 0) return null;
+  const value = args[i + 1];
+  if (!value || value.startsWith("--")) throw new Error(`${name} 缺少参数`);
+  return value;
+}
+
 function sha1(text) {
   return crypto.createHash("sha1").update(String(text || ""), "utf8").digest("hex");
+}
+
+function localDate(date = new Date()) {
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+function reportPathFor({ date, candidateSkill, candidate, override }) {
+  if (override) return path.resolve(override);
+  if (candidateSkill) return path.join(REPORT_DIR, `${date}-h3-${sha1(candidateSkill).slice(0, 8)}.md`);
+  if (candidate) {
+    return path.join(REPORT_DIR, `${date}-h3-replay-${sha1(JSON.stringify(candidate)).slice(0, 8)}.md`);
+  }
+  return path.join(REPORT_DIR, `${date}-h2.1.md`);
 }
 
 function readJsonl(file) {
@@ -547,21 +590,45 @@ function markdown(report) {
 
 async function main() {
   const args = process.argv.slice(2);
+  if (args.includes("--help") || args.includes("-h")) {
+    console.log(HELP);
+    return;
+  }
+  const known = new Set([
+    "--dry-run",
+    "--from-last",
+    "--apply",
+    "--repeats",
+    "--candidate",
+    "--concurrency",
+    "--tolerance",
+    "--target",
+    "--report",
+  ]);
+  for (const arg of args) {
+    if (arg.startsWith("-") && !known.has(arg)) {
+      throw new Error(`未知参数 ${arg}；用 --help 查看用法`);
+    }
+  }
   const dry = args.includes("--dry-run");
-  const repeats = Math.max(1, Math.min(3, Number((args[args.indexOf("--repeats") + 1] || 1)) || 1));
-  const candidatePath = args.includes("--candidate") ? args[args.indexOf("--candidate") + 1] : null;
-  const targetPath = args.includes("--target") ? args[args.indexOf("--target") + 1] : null;
+  const repeats = Math.max(1, Math.min(3, Number((flagValue(args, "--repeats") || 1)) || 1));
+  const candidatePath = flagValue(args, "--candidate");
+  const targetPath = flagValue(args, "--target");
   const apply = args.includes("--apply");
-  const concurrency = Math.max(1, Math.min(6, Number((args[args.indexOf("--concurrency") + 1] || 4)) || 4));
-  const tolerance = normalizeTolerance(
-    args.includes("--tolerance") ? args[args.indexOf("--tolerance") + 1] : "strict",
-  );
+  const concurrency = Math.max(1, Math.min(6, Number((flagValue(args, "--concurrency") || 4)) || 4));
+  const tolerance = normalizeTolerance(flagValue(args, "--tolerance") || "strict");
+  const reportOverride = flagValue(args, "--report");
   const briefs = readJsonl(BRIEFS);
   if (!briefs.length) throw new Error("briefs.jsonl 为空");
 
   if (args.includes("--from-last") && fs.existsSync(LAST)) {
     const report = JSON.parse(fs.readFileSync(LAST, "utf8"));
-    const reportPath = path.join(REPORT_DIR, `${report.date}-h2.1.md`);
+    const reportPath = reportPathFor({
+      date: report.date,
+      candidate: report.candidate,
+      override: reportOverride,
+    });
+    fs.mkdirSync(path.dirname(reportPath), { recursive: true });
     fs.writeFileSync(reportPath, markdown(report) + "\n", "utf8");
     console.log(markdown(report));
     console.log(`\n报告：${path.relative(ROOT, reportPath)}`);
@@ -611,7 +678,7 @@ async function main() {
 
   const after = sha1(fs.readFileSync(SKILL, "utf8"));
   const report = {
-    date: new Date().toISOString().slice(0, 10),
+    date: localDate(),
     at: new Date().toISOString(),
     repeats,
     tolerance,
@@ -624,7 +691,12 @@ async function main() {
   };
 
   fs.mkdirSync(REPORT_DIR, { recursive: true });
-  const reportPath = path.join(REPORT_DIR, `${report.date}-h2.1.md`);
+  const reportPath = reportPathFor({
+    date: report.date,
+    candidateSkill: candSkill,
+    override: reportOverride,
+  });
+  fs.mkdirSync(path.dirname(reportPath), { recursive: true });
   fs.writeFileSync(reportPath, markdown(report) + "\n", "utf8");
   fs.writeFileSync(LAST, JSON.stringify(report, null, 2) + "\n", "utf8");
   console.log(markdown(report));
@@ -640,4 +712,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { decide, normalizeTolerance, TOLERANCES };
+module.exports = { decide, normalizeTolerance, TOLERANCES, reportPathFor };

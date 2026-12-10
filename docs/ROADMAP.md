@@ -137,7 +137,11 @@
   真实 data 未写，是否对真实稿执行仍待拍板。
   H3.2 v3「最后一道闸」20×3 仍被 robust 拒绝：基线 0.85 / 3373.35、候选
   0.9167 / 3553，修回 G06/G07/G12/G20，但 G01/G13/G14/G15 下降，超过
-  `maxDrops=1`；正式 Skill 未改。
+  `maxDrops=1`；正式 Skill 未改。D-011 已冻结 H3.2 单点候选，不再同版刷补丁。
+  新增 `scripts/eval_diagnose.js` 只读拆解最近一次 20×3：候选失败簇为
+  `absolute_claim` 2、`body_too_short` 2、`title_too_long` 1；报告
+  `harness/reports/2026-12-11-h3.3-diagnostics.md`。`eval_generate --help`
+  不再误跑基线覆盖 H2.1 报告，未知参数直接拒绝。
 - [ ] **I5 前置：A/B 误判**——`scripts/wechat_sandbox.js` 已覆盖 3 条选题各 3 次：
   规范选题 brief 的 facts/avoid 后 harness `9/9`，产品审稿 `0/9`，每次只差
   `no_ab_cta`；原始 brief 下还有 3 次「唯一」`absolute_claim`。
