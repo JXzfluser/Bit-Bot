@@ -1934,3 +1934,18 @@ Bot 胶囊跟随会话、列表刷新不覆盖当前会话。避免把修复做�
 1. 等 PR #35 CI 全绿后合入 main，确认 `matrix` 两个 job 也通过。
 2. 把「本地 Moon 版本要求」写进 README 或开发脚本，避免下一个人被旧工具链误导。
 3. 内容侧只有用户重新给出可用标准后才恢复。
+
+### 第 25 轮补记：格式绿灯后暴露的第三层债
+
+`moon fmt` 放过之后，CI 才走到后面的门禁，暴露两处与工具链无关的旧账：
+
+1. **UI token ratchet 208/68/10，基线 178/65/8。** 拆开看不是新配色，而是两件事叠在一起：
+   - v16 侧栏分组头在 `ui_chrome.css` 末尾用 26 个 `!important` 压 `ui_v16.css` 的旧规则；
+   - P1 把 `index.html` 的 `<style>` 拆进 `ui_components.css` 后，6 个 `!important` 和 17 个 hex 第一次进入扫描范围，旧基线没算过。
+   处理：分组头样式归位到 `ui_v16.css`（只定义一次、零 `!important`）；短消息高度与分组隐藏改成选择器条件，不再互相 `!important`；`!important` 208 → 182，css+html hex 总量 94 → 78。基线按「拆分后真实口径」重锚，注释写明每一笔来源。`prove_ui_tokens` 9/0，`e2e_desktop_token_parity` 5/0（真渲染）。
+2. **AB-14/AB-16 误红。** 门禁用整份 manifest 匹配 `configChanges="orientation"`，把 ZXing `CaptureActivity` 合法的自锁方向当成主界面遮 recreate。实际 `MainActivity` 没有该属性，250 条单测全过。改成只检查 `MainActivity` 的 activity 标签；AB-14 的用户落盘正则原先钉死 `ChatLine("user", text)`，不认后来加的 `at = Instant...`，一并放宽。`prove_android_build` 23/0。
+3. **APK job 仍偶发。** 第一次是 Maven Central 对 runner IP 返回 429（依赖下载，不是代码）；重跑后编译与 250 测试全过，但 `EventStreamUiWiringTest > 繁体设备上同一批帧要说繁体` 红了一次；再重跑通过，本地强制重跑也通过。暂记为隔离性/时序 flake，未改产品断言；已进 backlog。
+
+**验证**：`moon` pass、`agent-eval` pass、`kernel-binary` pass、`prove-matrix` pass、APK pass（重跑）、`matrix` 仍在跑。`prove_ui_tokens` 9/0、`prove_android_build` 23/0、`check_harness` 128/0、`harness_audit` 47/0、`eval_wechat --all` PASS、`gate --all` 34/34。
+
+**新提交**：`ada68ed9 fix(desktop): converge v16 token debt and count split styles`、`477d215e fix(gate): scope recreate check to MainActivity`。

@@ -89,3 +89,14 @@
 - 第 24 轮没有把首屏改回聊天：新增 `openChat()` 与 `bitbot://chat`，只让外部请求切一次 tab；产品默认仍是工作区。
 - 5 个测试类改为显式直达聊天，`UiDesignSystemTest.T1` 改断产品现文案「还没连接桌面」；Android 全量 250/250。
 - PR #35 只剩 `moon fmt`：不是业务缺陷，是格式化器版本漂移；需要先定「固定版本 / 改动文件 ratchet / 全仓迁移」，不在用户有未提交 `.mbt` 时贸然格式化。
+
+## 第 25 轮后的待办（结构化）
+
+| 优先级 | 任务 | 状态 | 验收标准 | 证据路径 | 负责人/角色 |
+|---|---|---|---|---|---|
+| P0 | PR #35 全绿并合入 main | 进行中 | 7 个 check 全 pass，含 matrix | `gh pr checks 35` | 迭代负责人 |
+| P0 | matrix 长跑结果 | 进行中 | `Desktop Parity Matrix` pass，日志留档 | Actions run 48815389085 | CI |
+| P0 | APK 繁体用例偶发红 | 待修 | 同 commit 连续 3 次 CI 必过，不靠重跑 | `EventStreamUiWiringTest.kt:170` | Android + 测试 |
+| P1 | 本地 Moon 版本要求文档化 | 待做 | README 或开发脚本明确要求 `0.1.20261207+` | D-016 | 文档 |
+| P1 | 公众号内容恢复 | 冻结 | 用户给出可用标准后再开；`published_this_week=0` | `data/wechat-mp/` | 产品 |
+| P2 | 非 DM 会话 `bot_id` 绑定 | 待做 | 非 DM 会话也有稳定身份，不靠标题回退 | D-014 | 内核 |
