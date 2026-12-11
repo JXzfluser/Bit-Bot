@@ -1882,3 +1882,55 @@ Bot 胶囊跟随会话、列表刷新不覆盖当前会话。避免把修复做�
 1. 提交并推送本轮 Android 修复，确认 APK job 转绿。
 2. 给 `moon fmt` 定方案：优先验证「固定 CI Moon 版本」是否可行；不可行再做「只格式化分支改动文件」的 ratchet。
 3. 不再为了 CI 改产品首屏，也不在用户有未提交 MoonBit 改动时全仓跑格式化。
+
+---
+
+## 2026-12-11 第 25 轮：Moon 工具链迁移完成，PR 三盏红灯全清
+
+**状态：本地三套验证全绿，等 CI 复核**
+
+### 盘点
+
+- 上一轮只剩 `moon fmt --check` 一盏红灯；但实际排查发现，最新工具链不只会改格式，还会暴露两个真实兼容问题。
+- 旧版本安装包已从官方源下架（`0.1.20261012` 返回 403），「把 CI 钉回旧版」不可行。
+- 决策：按 CI 的最新版迁移，而不是继续让本地与 CI 各跑一套语法。
+
+### 执行
+
+1. 安装完整最新工具链到 `/tmp/moon-full`（`moon 0.1.20261207` / `moonc v1.0.0-rc2`，含 core），不写入用户 shell 配置。
+2. 用最新 `moon fmt` 迁移 167 个 `.mbt`；用户本地未提交的 4 个文件按「HEAD 版格式化、工作区改动保留」处理，不吞语义改动。
+3. 用最新 `moon info` 刷新 21 个 `.mbti`（derive 语法与接口打印差异）。
+4. 最新编译器暴露 `agent_loop_product_wasm.mbt` 的 `encode_product_messages([], "[]")` 少传第三个参数；补 `"[]"`，wasm 460/460 通过。
+5. `prove_contract_layer` 因格式化后行数变化变红；用 `--list` 重新生成 `docs/qa/contract-layer.md` 的 58 文件 / 6173 行清单，CL1/CL2/CL3 全过。
+6. `scripts/eval/harness.js` 原先把 `$HOME/.moon/bin` 强行盖到 `MOON_BIN` 前面，导致 AE 用旧编译器跑出 `kernel_exit_1`、26 条全红；改为跟随 `MOON_BIN` 所在目录。
+
+### 验证（全部使用最新 Moon）
+
+- `moon check`：通过（仅警告）。
+- `moon info`：no work to do，`.mbti` 无漂移。
+- `moon test --target wasm`：460/460。
+- `moon test --target native`：460/460。
+- `MOON_BIN=/tmp/moon-full/bin/moon node scripts/eval/run.js`：`pass=26 fail=0 skip=3`，gate 26/26。
+- `PATH=/tmp/moon-full/bin:$PATH node scripts/gate.js --all`：34/34。
+- `eval_wechat --all`：EVAL PASS；`harness_audit` 47/0；`check_harness` 128/0。
+- Android 上一轮全量 250/250。
+
+### 产物与提交
+
+- `f4b3adf0 style(moonbit): migrate to the current moon fmt syntax`（167 个 `.mbt`）
+- `8cc90f84 chore(moonbit): refresh generated interfaces after toolchain bump`（21 个 `.mbti`）
+- `880762e3 fix(kernel): pass the third codec argument and refresh contract inventory`
+- `aeea336d fix(eval): honor MOON_BIN when spawning the kernel`
+- `harness/decisions.md` D-016
+
+### 未完成 / 注意
+
+- 本地 `~/.moon/bin` 仍是旧版，直接跑 `moon test` 会因新语法失败；开发前需安装最新 Moon。这是 D-016 的已知副作用。
+- 内容侧仍冻结；`published_this_week=0`。
+- PR 是否全绿以 GitHub CI 为准；本地已验证 `moon` / `agent-eval` / APK 三条链路。
+
+### 下一轮建议
+
+1. 等 PR #35 CI 全绿后合入 main，确认 `matrix` 两个 job 也通过。
+2. 把「本地 Moon 版本要求」写进 README 或开发脚本，避免下一个人被旧工具链误导。
+3. 内容侧只有用户重新给出可用标准后才恢复。
