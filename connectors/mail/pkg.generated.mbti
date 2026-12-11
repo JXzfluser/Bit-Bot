@@ -25,12 +25,13 @@ pub fn validate_unsolicited_mail(UnsolicitedMailPlan) -> UnsolicitedMailVerdict
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
 pub(all) struct AttachmentBytes {
   name : String
   path : String
   size_bytes : Int32
   content_len : Int32
-} derive(Eq, @debug.Debug)
+}
 pub fn AttachmentBytes::equal(Self, Self) -> Bool
 pub fn AttachmentBytes::not_equal(Self, Self) -> Bool
 pub fn AttachmentBytes::to_repr(Self) -> @debug.Repr
@@ -43,22 +44,24 @@ pub fn AttachmentStore::new() -> Self
 pub fn AttachmentStore::read_email_attachment(Self, attachment_id~ : String, path~ : String, size_bytes~ : Int32) -> Result[AttachmentBytes, String]
 pub fn AttachmentStore::upload_file(Self, source_path~ : String, dest_path~ : String, size_bytes~ : Int32) -> Result[AttachmentBytes, String]
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ClaimGuidePhase {
   AskLocalPart
   AwaitingSelection(local_part~ : String)
   Claimed(inbox~ : InboxId)
-} derive(Eq, @debug.Debug)
+}
 pub fn ClaimGuidePhase::equal(Self, Self) -> Bool
 pub fn ClaimGuidePhase::is_ask_local_part(Self) -> Bool
 pub fn ClaimGuidePhase::not_equal(Self, Self) -> Bool
 pub fn ClaimGuidePhase::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct DraftEmailCard {
   to_ : String
   subject : String
   body : String
   mut user_pressed_send : Bool
-} derive(Eq, @debug.Debug)
+}
 pub fn DraftEmailCard::edit(Self, to_? : String?, subject? : String?, body? : String?) -> Self
 pub fn DraftEmailCard::equal(Self, Self) -> Bool
 pub fn DraftEmailCard::new(to_~ : String, subject~ : String, body~ : String) -> Self
@@ -67,11 +70,12 @@ pub fn DraftEmailCard::press_send(Self) -> Unit
 pub fn DraftEmailCard::to_repr(Self) -> @debug.Repr
 pub fn DraftEmailCard::try_send(Self) -> Result[String, String]
 
+#derive(Eq, @debug.Debug)
 pub(all) struct EmailAttachment {
   name : String
   path : String
   openable : Bool
-} derive(Eq, @debug.Debug)
+}
 pub fn EmailAttachment::equal(Self, Self) -> Bool
 pub fn EmailAttachment::make(name~ : String, path~ : String) -> Self
 pub fn EmailAttachment::not_equal(Self, Self) -> Bool
@@ -88,11 +92,12 @@ pub fn FirstStartClaimGuide::open(MailService) -> Self
 pub fn FirstStartClaimGuide::select_local_part(Self, local_part~ : String) -> Result[Unit, String]
 pub fn FirstStartClaimGuide::suggested_default_local_part(Self) -> String?
 
+#derive(Eq, @debug.Debug)
 pub(all) struct FrozenDraft {
   to_ : String
   subject : String
   body : String
-} derive(Eq, @debug.Debug)
+}
 pub fn FrozenDraft::equal(Self, Self) -> Bool
 pub fn FrozenDraft::not_equal(Self, Self) -> Bool
 pub fn FrozenDraft::to_repr(Self) -> @debug.Repr
@@ -108,21 +113,23 @@ pub fn GmailMcpSurface::read_thread(Self, thread_id~ : String) -> Result[MailThr
 pub fn GmailMcpSurface::search_threads(Self, query~ : String) -> Array[MailThread]
 pub fn GmailMcpSurface::seed_thread(Self, id~ : String, subject~ : String, snippet~ : String) -> Unit
 
+#derive(Eq, @debug.Debug)
 pub(all) struct InboundMail {
   message_id : String
   from_address : String
   subject : String
   body : String
-} derive(Eq, @debug.Debug)
+}
 pub fn InboundMail::equal(Self, Self) -> Bool
 pub fn InboundMail::not_equal(Self, Self) -> Bool
 pub fn InboundMail::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum InboundMailAction {
   Summarize(summary~ : String)
   DraftReply(to_~ : String, subject~ : String, body~ : String)
   SendApproved(to_~ : String, body~ : String)
-} derive(Eq, @debug.Debug)
+}
 pub fn InboundMailAction::equal(Self, Self) -> Bool
 pub fn InboundMailAction::not_equal(Self, Self) -> Bool
 pub fn InboundMailAction::to_repr(Self) -> @debug.Repr
@@ -139,27 +146,30 @@ pub fn InboundMailHandler::has_draft(Self) -> Bool
 pub fn InboundMailHandler::has_summary(Self) -> Bool
 pub fn InboundMailHandler::new() -> Self
 
+#derive(Eq, @debug.Debug)
 pub(all) struct InboxId {
   local_part : String
   domain : String
-} derive(Eq, @debug.Debug)
+}
 pub fn InboxId::address(Self) -> String
 pub fn InboxId::equal(Self, Self) -> Bool
 pub fn InboxId::not_equal(Self, Self) -> Bool
 pub fn InboxId::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct MailAccount {
   id : String
   address : String
-} derive(Eq, @debug.Debug)
+}
 pub fn MailAccount::equal(Self, Self) -> Bool
 pub fn MailAccount::not_equal(Self, Self) -> Bool
 pub fn MailAccount::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct MailRecipients {
   to_ : Array[PlusTagAddress]
   cc : Array[PlusTagAddress]
-} derive(Eq, @debug.Debug)
+}
 pub fn MailRecipients::cc_headers_show_tags(Self) -> Array[String]
 pub fn MailRecipients::equal(Self, Self) -> Bool
 pub fn MailRecipients::not_equal(Self, Self) -> Bool
@@ -181,16 +191,18 @@ pub fn MailService::read_thread(Self, thread_id~ : String) -> Result[MailThread,
 pub fn MailService::search_threads(Self, query~ : String) -> Array[MailThread]
 pub fn MailService::seed_thread(Self, id~ : String, subject~ : String, snippet~ : String, attachments? : Array[EmailAttachment]) -> Unit
 
+#derive(Eq, @debug.Debug)
 pub(all) struct MailThread {
   id : String
   subject : String
   snippet : String
   attachments : Array[EmailAttachment]
-} derive(Eq, @debug.Debug)
+}
 pub fn MailThread::equal(Self, Self) -> Bool
 pub fn MailThread::not_equal(Self, Self) -> Bool
 pub fn MailThread::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct MailboxDraft {
   id : String
   to_ : String
@@ -198,7 +210,7 @@ pub(all) struct MailboxDraft {
   body : String
   attachment_paths : Array[String]
   mut sent : Bool
-} derive(Eq, @debug.Debug)
+}
 pub fn MailboxDraft::equal(Self, Self) -> Bool
 pub fn MailboxDraft::is_unsent(Self) -> Bool
 pub fn MailboxDraft::not_equal(Self, Self) -> Bool
@@ -234,30 +246,33 @@ pub fn OutlookConnector::new() -> Self
 pub fn OutlookConnector::send_draft(Self, draft_id~ : String) -> Result[String, String]
 pub fn OutlookConnector::sent_count(Self) -> Int32
 
+#derive(Eq, @debug.Debug)
 pub(all) struct OutlookDraft {
   id : String
   to_ : String
   subject : String
   body : String
   mut sent : Bool
-} derive(Eq, @debug.Debug)
+}
 pub fn OutlookDraft::equal(Self, Self) -> Bool
 pub fn OutlookDraft::not_equal(Self, Self) -> Bool
 pub fn OutlookDraft::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum OutreachKind {
   Solicited
   UnsolicitedCold
-} derive(Eq, @debug.Debug)
+}
 pub fn OutreachKind::equal(Self, Self) -> Bool
 pub fn OutreachKind::not_equal(Self, Self) -> Bool
 pub fn OutreachKind::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct PlusTagAddress {
   local_part : String
   tag : String?
   domain : String
-} derive(Eq, @debug.Debug)
+}
 pub fn PlusTagAddress::equal(Self, Self) -> Bool
 pub fn PlusTagAddress::has_tag(Self) -> Bool
 pub fn PlusTagAddress::not_equal(Self, Self) -> Bool
@@ -271,33 +286,36 @@ pub(all) struct SendOnBehalf {
 pub fn SendOnBehalf::new(Array[MailAccount]) -> Self
 pub fn SendOnBehalf::send(Self, account_id~ : String?, to_~ : String, subject~ : String, body~ : String) -> Result[String, String]
 
+#derive(Eq, @debug.Debug)
 pub(all) struct UnsolicitedMailPlan {
   recipients : Array[String]
   subject : String
   body : String
   unsubscribe : String?
   kind : OutreachKind
-} derive(Eq, @debug.Debug)
+}
 pub fn UnsolicitedMailPlan::cold(String, subject~ : String, body~ : String, unsubscribe~ : String) -> Self
 pub fn UnsolicitedMailPlan::equal(Self, Self) -> Bool
 pub fn UnsolicitedMailPlan::not_equal(Self, Self) -> Bool
 pub fn UnsolicitedMailPlan::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum UnsolicitedMailVerdict {
   Allowed
   Rejected(reason~ : String)
-} derive(Eq, @debug.Debug)
+}
 pub fn UnsolicitedMailVerdict::equal(Self, Self) -> Bool
 pub fn UnsolicitedMailVerdict::is_rejected(Self) -> Bool
 pub fn UnsolicitedMailVerdict::not_equal(Self, Self) -> Bool
 pub fn UnsolicitedMailVerdict::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct VerbatimSendReceipt {
   to_ : String
   subject : String
   body : String
   send_count : Int32
-} derive(Eq, @debug.Debug)
+}
 pub fn VerbatimSendReceipt::equal(Self, Self) -> Bool
 pub fn VerbatimSendReceipt::matches_frozen(Self, FrozenDraft) -> Bool
 pub fn VerbatimSendReceipt::not_equal(Self, Self) -> Bool

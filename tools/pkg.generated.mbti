@@ -30,15 +30,17 @@ pub fn validate_args_against_schema(String, String) -> Result[Unit, String]
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
 pub(all) enum AuthGateOutcome {
   Proceed
   ShowConnectCard(namespace_~ : String, reason~ : String)
   Refuse(reason~ : String)
-} derive(Eq, @debug.Debug)
+}
 pub fn AuthGateOutcome::equal(Self, Self) -> Bool
 pub fn AuthGateOutcome::not_equal(Self, Self) -> Bool
 pub fn AuthGateOutcome::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum BuiltinTool {
   Shell
   Read
@@ -61,30 +63,32 @@ pub(all) enum BuiltinTool {
   DraftExternalMessage
   SendToUser
   WakeParent
-} derive(Eq, @debug.Debug)
+}
 pub fn BuiltinTool::all() -> Array[Self]
 pub fn BuiltinTool::equal(Self, Self) -> Bool
 pub fn BuiltinTool::name(Self) -> String
 pub fn BuiltinTool::not_equal(Self, Self) -> Bool
 pub fn BuiltinTool::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ConnectGuideOutcome {
   OfficialCard(card~ : OfficialConnectCard)
   RefuseHomemadeUrl(url~ : String, reason~ : String)
   ReadyNoGuide
-} derive(Eq, @debug.Debug)
+}
 pub fn ConnectGuideOutcome::equal(Self, Self) -> Bool
 pub fn ConnectGuideOutcome::has_homemade_url(Self) -> Bool
 pub fn ConnectGuideOutcome::is_official_only(Self) -> Bool
 pub fn ConnectGuideOutcome::not_equal(Self, Self) -> Bool
 pub fn ConnectGuideOutcome::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct DynamicCall {
   namespace_ : String
   name : String
   arguments_json : String
   write_to_file : Bool
-} derive(Eq, @debug.Debug)
+}
 pub fn DynamicCall::equal(Self, Self) -> Bool
 pub fn DynamicCall::not_equal(Self, Self) -> Bool
 pub fn DynamicCall::requests_file_injection(Self) -> Bool
@@ -109,53 +113,58 @@ pub fn DynamicCatalog::remove_namespace(Self, String) -> Int32
 pub fn DynamicCatalog::seed_example() -> Self
 pub fn DynamicCatalog::validate_args(Self, String, String, String) -> Result[Unit, String]
 
+#derive(Eq, @debug.Debug)
 pub(all) struct DynamicToolDesc {
   namespace_ : String
   name : String
   description : String
   input_schema_json : String
   truncated : Bool
-} derive(Eq, @debug.Debug)
+}
 pub fn DynamicToolDesc::equal(Self, Self) -> Bool
 pub fn DynamicToolDesc::not_equal(Self, Self) -> Bool
 pub fn DynamicToolDesc::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum Effect {
   ExecTool(call~ : ToolCall)
   Deliver(turn_id~ : String, body~ : String)
   RequestApproval(request_id~ : String, summary~ : String)
-} derive(Eq, @debug.Debug)
+}
 pub fn Effect::equal(Self, Self) -> Bool
 pub fn Effect::not_equal(Self, Self) -> Bool
 pub fn Effect::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct FetchFallbackResult {
   url : String
   body : String
   used_fallback : Bool
   fallback : PublicFetchFallback?
   credential_bypass : Bool
-} derive(Eq, @debug.Debug)
+}
 pub fn FetchFallbackResult::equal(Self, Self) -> Bool
 pub fn FetchFallbackResult::not_equal(Self, Self) -> Bool
 pub fn FetchFallbackResult::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct FileArgExpandResult {
   injected : String
   source_path : String
   injected_len : Int32
   chat_ref : String
-} derive(Eq, @debug.Debug)
+}
 pub fn FileArgExpandResult::equal(Self, Self) -> Bool
 pub fn FileArgExpandResult::no_chat_bloat(Self, McpHostFs) -> Bool
 pub fn FileArgExpandResult::not_equal(Self, Self) -> Bool
 pub fn FileArgExpandResult::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum GrantFlowStep {
   RefusedNeedsGrant(namespace_~ : String, reason~ : String)
   GrantCardPending(namespace_~ : String)
   GrantedReady(namespace_~ : String)
-} derive(Eq, @debug.Debug)
+}
 pub fn GrantFlowStep::equal(Self, Self) -> Bool
 pub fn GrantFlowStep::not_equal(Self, Self) -> Bool
 pub fn GrantFlowStep::to_repr(Self) -> @debug.Repr
@@ -171,21 +180,23 @@ pub fn GrantSession::current_step(Self) -> GrantFlowStep
 pub fn GrantSession::new(namespace_~ : String, status~ : @connectors.ConnectorStatus) -> Self
 pub fn GrantSession::user_grants(Self) -> GrantFlowStep
 
+#derive(Eq, @debug.Debug)
 pub(all) struct McpCallOptions {
   expand_file_refs : Bool
   write_to_file : Bool
   max_inline_bytes : Int32
-} derive(Eq, @debug.Debug)
+}
 pub fn McpCallOptions::default() -> Self
 pub fn McpCallOptions::equal(Self, Self) -> Bool
 pub fn McpCallOptions::not_equal(Self, Self) -> Bool
 pub fn McpCallOptions::to_repr(Self) -> @debug.Repr
 pub fn McpCallOptions::with_write_to_file() -> Self
 
+#derive(Eq, @debug.Debug)
 pub(all) enum McpFsKind {
   Mock
   Live
-} derive(Eq, @debug.Debug)
+}
 pub fn McpFsKind::equal(Self, Self) -> Bool
 pub fn McpFsKind::label(Self) -> String
 pub fn McpFsKind::not_equal(Self, Self) -> Bool
@@ -220,6 +231,7 @@ pub fn McpHostFsLive::mock() -> Self
 pub fn McpHostFsLive::put(Self, String, String) -> Unit
 pub fn McpHostFsLive::write_to_file_result(Self, String, String, String) -> WriteToFileResult
 
+#derive(Eq, @debug.Debug)
 pub(all) struct McpLoopbackCallResult {
   namespace_ : String
   tool_name : String
@@ -227,25 +239,27 @@ pub(all) struct McpLoopbackCallResult {
   chat_line : String
   result_path : String?
   kind : McpFsKind
-} derive(Eq, @debug.Debug)
+}
 pub fn McpLoopbackCallResult::equal(Self, Self) -> Bool
 pub fn McpLoopbackCallResult::not_equal(Self, Self) -> Bool
 pub fn McpLoopbackCallResult::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum OfficialConnectCard {
   Install(namespace_~ : String)
   Authenticate(namespace_~ : String)
-} derive(Eq, @debug.Debug)
+}
 pub fn OfficialConnectCard::equal(Self, Self) -> Bool
 pub fn OfficialConnectCard::kind_label(Self) -> String
 pub fn OfficialConnectCard::namespace_(Self) -> String
 pub fn OfficialConnectCard::not_equal(Self, Self) -> Bool
 pub fn OfficialConnectCard::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum PublicFetchFallback {
   Browser
   Curl
-} derive(Eq, @debug.Debug)
+}
 pub fn PublicFetchFallback::equal(Self, Self) -> Bool
 pub fn PublicFetchFallback::label(Self) -> String
 pub fn PublicFetchFallback::not_equal(Self, Self) -> Bool
@@ -262,43 +276,47 @@ pub fn Registry::register(Self, ToolSpec) -> Unit
 pub fn Registry::register_dynamic(Self, DynamicToolDesc) -> Unit
 pub fn Registry::with_echo() -> Self
 
+#derive(Eq, @debug.Debug)
 pub(all) struct ToolCall {
   id : String
   name : String
   arguments_json : String
   machine_id : String?
-} derive(Eq, @debug.Debug)
+}
 pub fn ToolCall::echo(String, String) -> Self
 pub fn ToolCall::equal(Self, Self) -> Bool
 pub fn ToolCall::not_equal(Self, Self) -> Bool
 pub fn ToolCall::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ToolResult {
   Ok(output~ : String)
   Err(message~ : String)
   PendingApproval(request_id~ : String)
   Blocked(reason~ : String)
-} derive(Eq, @debug.Debug)
+}
 pub fn ToolResult::equal(Self, Self) -> Bool
 pub fn ToolResult::is_ok(Self) -> Bool
 pub fn ToolResult::not_equal(Self, Self) -> Bool
 pub fn ToolResult::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct ToolSpec {
   id : String
   description : String
   builtin : BuiltinTool?
   input_schema_json : String
   requires_approval : Bool
-} derive(Eq, @debug.Debug)
+}
 pub fn ToolSpec::equal(Self, Self) -> Bool
 pub fn ToolSpec::not_equal(Self, Self) -> Bool
 pub fn ToolSpec::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct WebFetchRequest {
   url : String
   max_bytes : Int32
-} derive(Eq, @debug.Debug)
+}
 pub fn WebFetchRequest::equal(Self, Self) -> Bool
 pub fn WebFetchRequest::not_equal(Self, Self) -> Bool
 pub fn WebFetchRequest::to_repr(Self) -> @debug.Repr
@@ -314,28 +332,31 @@ pub fn WebHost::mock() -> Self
 pub fn WebHost::search(Self, WebSearchRequest, current_year? : Int32) -> Result[Array[WebSearchHit], String]
 pub fn WebHost::seed_blocked_public(Self, String, String) -> Unit
 
+#derive(Eq, @debug.Debug)
 pub(all) struct WebSearchHit {
   title : String
   url : String
   snippet : String
-} derive(Eq, @debug.Debug)
+}
 pub fn WebSearchHit::equal(Self, Self) -> Bool
 pub fn WebSearchHit::not_equal(Self, Self) -> Bool
 pub fn WebSearchHit::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct WebSearchRequest {
   query : String
   limit : Int32
-} derive(Eq, @debug.Debug)
+}
 pub fn WebSearchRequest::equal(Self, Self) -> Bool
 pub fn WebSearchRequest::not_equal(Self, Self) -> Bool
 pub fn WebSearchRequest::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct WriteToFileResult {
   path : String
   bytes_written : Int32
   returned_to_caller : String
-} derive(Eq, @debug.Debug)
+}
 pub fn WriteToFileResult::equal(Self, Self) -> Bool
 pub fn WriteToFileResult::not_equal(Self, Self) -> Bool
 pub fn WriteToFileResult::returns_path_not_body(Self) -> Bool

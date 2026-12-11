@@ -11,30 +11,33 @@ pub fn agent_store_mount_path(String) -> String
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
 pub(all) enum OrdinaryFileTool {
   Read
   Write
   Shell
-} derive(Eq, @debug.Debug)
+}
 pub fn OrdinaryFileTool::equal(Self, Self) -> Bool
 pub fn OrdinaryFileTool::is_ordinary_file_tool(Self) -> Bool
 pub fn OrdinaryFileTool::name(Self) -> String
 pub fn OrdinaryFileTool::not_equal(Self, Self) -> Bool
 pub fn OrdinaryFileTool::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum OrdinaryStoreIo {
   ReadOk(path~ : String, content~ : String, tool~ : OrdinaryFileTool)
   WriteOk(path~ : String, tool~ : OrdinaryFileTool)
   Rejected(reason~ : String)
-} derive(Eq, @debug.Debug)
+}
 pub fn OrdinaryStoreIo::equal(Self, Self) -> Bool
 pub fn OrdinaryStoreIo::not_equal(Self, Self) -> Bool
 pub fn OrdinaryStoreIo::to_repr(Self) -> @debug.Repr
 pub fn OrdinaryStoreIo::used_ordinary_tool(Self) -> Bool
 
+#derive(Eq, @debug.Debug)
 pub(all) struct StoreKey {
   path : String
-} derive(Eq, @debug.Debug)
+}
 pub fn StoreKey::equal(Self, Self) -> Bool
 pub fn StoreKey::new(String) -> Self
 pub fn StoreKey::not_equal(Self, Self) -> Bool

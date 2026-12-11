@@ -36,71 +36,78 @@ pub fn trigger_group_chat_discipline(cue_and_body~ : String) -> Result[GroupChat
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
 pub(all) struct AgentMessage {
   from_id : String
   to_id : String
   body : String
   user_visible : Bool
-} derive(Eq, @debug.Debug)
+}
 pub fn AgentMessage::equal(Self, Self) -> Bool
 pub fn AgentMessage::not_equal(Self, Self) -> Bool
 pub fn AgentMessage::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct AgentRoleBoundary {
   role : String
   can_send_to_user : Bool
   can_use_shell : Bool
-} derive(Eq, @debug.Debug)
+}
 pub fn AgentRoleBoundary::equal(Self, Self) -> Bool
 pub fn AgentRoleBoundary::not_equal(Self, Self) -> Bool
 pub fn AgentRoleBoundary::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct CreatedAgent {
   id : String
   name : String
   boundary : AgentRoleBoundary
-} derive(Eq, @debug.Debug)
+}
 pub fn CreatedAgent::equal(Self, Self) -> Bool
 pub fn CreatedAgent::not_equal(Self, Self) -> Bool
 pub fn CreatedAgent::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct DiplomaticParaphrase {
   original : String
   actionable_body : String
   was_complaint : Bool
-} derive(Eq, @debug.Debug)
+}
 pub fn DiplomaticParaphrase::equal(Self, Self) -> Bool
 pub fn DiplomaticParaphrase::is_diplomatic(Self) -> Bool
 pub fn DiplomaticParaphrase::not_equal(Self, Self) -> Bool
 pub fn DiplomaticParaphrase::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum FanoutPlan {
   Single(to_id~ : String)
   ExplicitFanout(to_ids~ : Array[String])
   MustAskUserFirst(to_ids~ : Array[String], reason~ : String)
-} derive(Eq, @debug.Debug)
+}
 pub fn FanoutPlan::equal(Self, Self) -> Bool
 pub fn FanoutPlan::not_equal(Self, Self) -> Bool
 pub fn FanoutPlan::requires_ask_first(Self) -> Bool
 pub fn FanoutPlan::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct GroupChatDiscipline {
   room_name : String
   cue_triggered : Bool
   forbids_private_assumptions : Bool
   collective_address : Bool
   treat_as_private_dm : Bool
-} derive(Eq, @debug.Debug)
+}
 pub fn GroupChatDiscipline::equal(Self, Self) -> Bool
 pub fn GroupChatDiscipline::is_active(Self) -> Bool
 pub fn GroupChatDiscipline::not_equal(Self, Self) -> Bool
 pub fn GroupChatDiscipline::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct GroupSection {
   id : String
   title : String
   group_id : String
-} derive(Eq, @debug.Debug)
+}
 pub fn GroupSection::equal(Self, Self) -> Bool
 pub fn GroupSection::new(id~ : String, title~ : String, group_id~ : String) -> Result[Self, String]
 pub fn GroupSection::not_equal(Self, Self) -> Bool
@@ -126,11 +133,12 @@ pub fn HostMembersPanelMock::last_ids(Self) -> Array[String]
 pub fn HostMembersPanelMock::new() -> Self
 pub fn HostMembersPanelMock::open(Self, MembersPanel, @ui_protocol.PerAgentInfoPanel) -> Result[Unit, String]
 
+#derive(Eq, @debug.Debug)
 pub(all) struct MembersPanel {
   section_anchor : String
   group_id : String
   rows : Array[MembersPanelRow]
-} derive(Eq, @debug.Debug)
+}
 pub fn MembersPanel::contains(Self, String) -> Bool
 pub fn MembersPanel::equal(Self, Self) -> Bool
 pub fn MembersPanel::from_directory(TeammateDirectory, group_id~ : String) -> Self
@@ -139,31 +147,34 @@ pub fn MembersPanel::member_ids(Self) -> Array[String]
 pub fn MembersPanel::not_equal(Self, Self) -> Bool
 pub fn MembersPanel::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct MembersPanelRow {
   agent_id : String
   display_name : String
   role : String
-} derive(Eq, @debug.Debug)
+}
 pub fn MembersPanelRow::equal(Self, Self) -> Bool
 pub fn MembersPanelRow::not_equal(Self, Self) -> Bool
 pub fn MembersPanelRow::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct RoomTurn {
   room_name : String
   speaker_id : String
   body : String
   is_room : Bool
-} derive(Eq, @debug.Debug)
+}
 pub fn RoomTurn::equal(Self, Self) -> Bool
 pub fn RoomTurn::is_private_dm(Self) -> Bool
 pub fn RoomTurn::not_equal(Self, Self) -> Bool
 pub fn RoomTurn::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct SectionMessage {
   section_id : String
   from_agent : String
   body : String
-} derive(Eq, @debug.Debug)
+}
 pub fn SectionMessage::equal(Self, Self) -> Bool
 pub fn SectionMessage::not_equal(Self, Self) -> Bool
 pub fn SectionMessage::to_repr(Self) -> @debug.Repr
