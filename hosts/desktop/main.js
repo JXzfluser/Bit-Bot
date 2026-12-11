@@ -210,6 +210,7 @@ try {
   } = require("../shared/host_approval_gate"));
 }
 const { getSessionStore } = require("./sessions");
+const { resolveSessionTurnBotId } = require("../shared/session_identity");
 // M52b: 一轮结束把真正落盘的产物挑出来存进消息行（否则刷新就丢图片/ics/eml 卡）。
 const { collectTurnArtifacts } = require("./turn_artifacts");
 const { buildRoomContextForSurface } = require("../shared/room_context");
@@ -777,6 +778,27 @@ try {
 const botAbilities = require("../shared/bot_abilities");
 const connections = require("../shared/connections");
 const surface = createProductSurface(REPO_ROOT, { dataRoot: DATA_ROOT, sessions });
+
+/**
+ * 这一回合到底属于哪个 Bot。
+ *
+ * 渲染层带来的 `botId` 是 UI 状态，可能过期：用户点开会话行只切了 session、
+ * 没切 Bot，或重启后 activeBotId 退回默认值。上下文槽位是
+ * `<bot>__<session>`，Bot 一旦算错，上一轮事实就落在另一个文件里 ——
+ * 历史还在，模型却失忆。
+ *
+ * 所以 DM 会话以**会话标题**为准（`<Bot 名> · DM`），Host 在回合入口再算
+ * 一次；非 DM 会话仍尊重渲染层给的 botId。
+ */
+function turnBotIdForSession(sessionId, requestedBotId) {
+  return resolveSessionTurnBotId({
+    sessionId,
+    requestedBotId,
+    getSession: (id) => sessions.get(id),
+    listBots: () => surface.listBotsView(),
+    defaultBotId: "agent-bit",
+  });
+}
 
 /* ===== GitHub · 本机 gh 连接面 ==========================================
  * 账号认证交给 GitHub CLI 自己（钥匙串里已经有登录态），这里只做三件
@@ -4950,6 +4972,9 @@ ipcMain.handle("bitbot:turn", async (_event, text, opts = {}) => {
   }
   const sessionId =
     String((opts && opts.sessionId) || sessions.activeId() || "desktop-session");
+  // 身份以会话为准：DM 会话标题已经写明是哪个 Bot，不能信任渲染层那份
+  // 可能过期的 activeBotId（否则上下文槽位换人，模型就失忆）。
+  const botId = turnBotIdForSession(sessionId, (opts && opts.botId) || "");
   // GP-98: the turn returns its real progress trail so the renderer (and tests)
   // can distinguish "ran and failed" from "never ran".
   const progressRows = [];
@@ -4981,7 +5006,7 @@ ipcMain.handle("bitbot:turn", async (_event, text, opts = {}) => {
     activeTurnLatency = {
       turn_id: hostTurnId,
       session_id: sessionId,
-      bot_id: String((opts && opts.botId) || "").trim(),
+      bot_id: botId,
       enter_epoch_ms: Number(opts && opts.enter_epoch_ms) || 0,
       composed_at_ms: Date.now(),
       first_token_at_ms: 0,
@@ -5009,7 +5034,7 @@ ipcMain.handle("bitbot:turn", async (_event, text, opts = {}) => {
       search: !!(opts && opts.webSearch),
       // GP-30: which Bot owns this turn — the Host's per-Bot computer-use
       // lock keys on it (renderer sets activeBotId when a Bot chat is opened).
-      botId: String((opts && opts.botId) || "").trim() || undefined,
+      botId: botId || undefined,
       // GP-14: Reply targets a specific message id; the kernel carries the id
       // and this resolver turns it into the quoted text for the provider call.
       replyTo: String((opts && opts.replyTo) || "").trim() || undefined,
@@ -5228,7 +5253,7 @@ ipcMain.handle("bitbot:turn", async (_event, text, opts = {}) => {
     // ignored by the surface (it never invents a row).
     let botActivity = null;
     if (!skipSession) {
-      const touchedId = String((opts && opts.botId) || "").trim() || "agent-bit";
+      const touchedId = botId || "agent-bit";
       try {
         botActivity = surface.touchBotActivity(touchedId);
         if (botActivity && botActivity.ok) {

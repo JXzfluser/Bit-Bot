@@ -5530,6 +5530,10 @@
     }
 
     let activeSessionId = null;
+    /* 当前会话的标题。上下文槽位是 <bot>__<session>，而 Bot 身份要从会话
+       标题（`<Bot 名> · DM`）恢复 —— 只存 id 不够，切会话/重启后无法判断
+       这段对话属于哪个 Bot。 */
+    let activeSessionTitle = "";
     // 冷启动欢迎页期间不由后台 session 广播把上次会话重新点亮。
     let coldHome = false;
     let streamEl = null;
@@ -5728,7 +5732,25 @@
       const box = document.getElementById("session-list");
       if (!box) return;
       const rows = (payload && payload.sessions) || [];
-      if (!coldHome) activeSessionId = (payload && payload.active_id) || activeSessionId;
+      if (!coldHome) {
+        /* 用户正在看的会话优先。以前这里无条件采用 payload.active_id，
+           一份迟到的列表（active_id 还是旧的）就能把当前会话弹走 ——
+           下一条消息发进另一个会话，上下文自然接不上。只有当前会话
+           不存在了（被删）或还没有当前会话时，才接受列表的 active_id。 */
+        const ids = rows.map((s) => String((s && s.id) || ""));
+        const cur = String(activeSessionId || "");
+        const fallback = String((payload && payload.active_id) || "");
+        let next = cur;
+        if (!cur || (ids.length && !ids.includes(cur))) {
+          if (fallback && (!ids.length || ids.includes(fallback))) next = fallback;
+        }
+        if (next !== activeSessionId) activeSessionId = next || activeSessionId;
+        const hit = rows.find((s) => s && String(s.id) === String(activeSessionId || ""));
+        if (hit && String(hit.title || "") !== activeSessionTitle) {
+          activeSessionTitle = String(hit.title || "");
+          void applySessionChatIdentity(hit);
+        }
+      }
       const q = String((document.getElementById("session-search") || {}).value || "")
         .trim()
         .toLowerCase();
@@ -9891,6 +9913,10 @@
       const got = await window.bitbot.sessions.get(activeSessionId);
       if (!got || !got.ok || !got.session) return;
       activeSessionId = got.session.id;
+      activeSessionTitle = String(got.session.title || "");
+      // 历史是哪个 Bot 的，就回到哪个 Bot：不然下一回合会带着错的 botId
+      // 去开会话自己的上下文槽位，读到的自然是空的。
+      void applySessionChatIdentity(got.session);
       log.innerHTML = "";
       // T35 · 加载/切换会话时清掉上一轮可能残留的流式 UI。打开「含失败回合」
       // 的历史会话时，若上一次流式输出被打断，#turn-progress（底部 typing 气泡）
@@ -12141,6 +12167,7 @@
         if (created && created.ok && created.session) {
           coldHome = false;
           activeSessionId = created.session.id;
+          activeSessionTitle = String(created.session.title || "");
           await refreshSessions().catch(() => {});
         } else {
           addMsg("assistant", wavegT("sessionCreateFailed"));
@@ -12223,8 +12250,9 @@
         const turnOpts = Object.assign({}, opts || {}, {
           sessionId: activeSessionId || undefined,
           // GP-30: the Host's computer-use lock is per-Bot; tell it whose chat
-          // this turn belongs to (agent-bit until a Bot DM is opened).
-          botId: activeBotId || undefined,
+          // this turn belongs to. DM 会话以标题为准 —— activeBotId 可能被
+          // 侧栏/电脑画面切走，但这段对话属于谁不该跟着变。
+          botId: botIdForDmTitle(activeSessionTitle) || activeBotId || undefined,
           // Replica C4: composer web-search toggle rides this turn.
           webSearch: !!composerWebSearch,
           // KP-04：这一回合「发出」的墙上时钟，交给 Host 起计时槽（回车→发出 一段的左端点）。
@@ -16793,6 +16821,39 @@
       return dmBotByTitle[String(title || "")] || "";
     }
 
+    /* 会话自己带身份：标题是 `<Bot 名> · DM` 时，当前对话的 Bot 就是那个
+       Bot。以前只有“点 Bot 行”会切 activeBotId，直接点侧栏的会话行、或者
+       重启后恢复会话，Bot 还停在上一个 —— 于是同一段历史被算进另一个
+       上下文槽位，模型看起来就“失忆”了。 */
+    async function applySessionChatIdentity(session) {
+      if (!session) return;
+      const title = String(session.title || "");
+      let botId = botIdForDmTitle(title);
+      let botName = String(title.match(/^(.*?)\s*·\s*(?:DM|对话)\s*$/i)?.[1] || "").trim();
+      if (!botName) return;
+      if (!botId) {
+        let list = (botState && Array.isArray(botState.bots) && botState.bots) || [];
+        if (!list.length) {
+          const view = await window.bitbot.bots.list().catch(() => null);
+          list = (view && Array.isArray(view.bots) && view.bots) || [];
+        }
+        const hit = list.find(
+          (b) => b && (String(b.name || "") === botName || String(b.id || "") === botName),
+        );
+        if (hit && hit.id) {
+          botId = String(hit.id);
+          if (hit.name) botName = String(hit.name);
+        }
+      }
+      if (!botId || botId === activeBotId) return;
+      activeBotId = botId;
+      const info = botInfoById[botId] || {};
+      try {
+        updateBotPill(botName || info.name || botId, botId, info.avatar || "");
+        markPillBot(botId);
+      } catch (_) { /* 胶囊是表现层，身份先于它 */ }
+    }
+
     /* 没有对话摘要时的次要行：职责 + 标签 +（隐藏标记）。 */
     function botRoleLine(b, isHidden) {
       const tags = Array.isArray(b.tags) ? b.tags : [];
@@ -17259,7 +17320,10 @@
         const existing = ((list && list.sessions) || []).find((s) => s.title === dmTitle);
         if (existing) {
           const r = await window.bitbot.sessions.setActive(existing.id);
-          if (r && r.ok) activeSessionId = existing.id;
+          if (r && r.ok) {
+            activeSessionId = existing.id;
+            activeSessionTitle = String(existing.title || dmTitle);
+          }
         } else {
           const created = await window.bitbot.sessions.create(dmTitle).catch(() => null);
           if (!created || !created.ok) {
@@ -17267,6 +17331,7 @@
             return;
           }
           activeSessionId = created.session.id;
+          activeSessionTitle = String(created.session.title || dmTitle);
         }
         await loadActiveSessionTranscript();
         const lst = await window.bitbot.sessions.list();
@@ -27965,6 +28030,7 @@
       const created = await window.bitbot.sessions.create(wavegT("newChat"));
       if (created && created.ok) {
         activeSessionId = created.session.id;
+        activeSessionTitle = String(created.session.title || "");
         log.innerHTML = welcomeMarkup(wavegT("chatCreatedHint"));
         await refreshSessions();
         await refreshConfigGate();
@@ -28123,6 +28189,7 @@
             coldHome = false;
             muteLlmStream = false;
             activeSessionId = created.session.id;
+            activeSessionTitle = String(created.session.title || "");
             log.innerHTML = welcomeMarkup(wavegT("chatCreatedHint"));
             await refreshSessions();
             await refreshConfigGate();
@@ -28199,6 +28266,7 @@
         coldHome = coldFirstPaint && document.body.classList.contains("grok-ui") && !composerRoom;
         if (coldHome) {
           activeSessionId = null;
+          activeSessionTitle = "";
           resetTurnIndicators();
           // 冷启动页没有回合在跑：任何迟到的 llm-stream 都不该在欢迎页画 typing。
           muteLlmStream = true;

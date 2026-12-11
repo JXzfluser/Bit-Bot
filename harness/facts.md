@@ -1,7 +1,6 @@
 # 已核实的事实
 
 每条带日期与来源；没有来源的不要写进来。
-
 ## 项目
 
 - 2026-12-09：运行时 HTTP 面 124 个方法；`goal` 工具已在真实回合中被 Bot 调用，
@@ -68,12 +67,13 @@
 - 2026-12-10：3 条选题候选在 `harness/reports/2026-12-10-topic-candidates.md`；
   没写 `topics.json`，入池需要用户授权。
 - 2026-12-10：内容沙盒候选 1 在临时 dataRoot 里 harness `3/3`、产品 `0/3`（全因 `no_ab_cta`），正式 data 未动。来源：`harness/reports/2026-12-10-content-sandbox.md`。
-- 2026-12-10：3 条选题各 3 次沙盒：原始 brief `6/9`（3 次「唯一」`absolute_claim`），
-  规范 facts/avoid 后 `9/9`，产品仍 `0/9` 且只 `no_ab_cta`；正式 Skill、产品代码未改。
-  来源：`harness/reports/2026-12-10-sandbox-coverage.md`。
+- 2026-12-10：3 条选题各 3 次沙盒：原始 brief `6/9`（3 次「唯一」`absolute_claim`），规范 facts/avoid 后 `9/9`，产品仍 `0/9` 且只 `no_ab_cta`。来源：`harness/reports/2026-12-10-sandbox-coverage.md`。
 - 2026-12-10：CTA 补丁预演 `scripts/cta_patch_probe.js`：9 份沙盒草稿补丁后产品 `9/9`，
   8 条合成正负例 `8/8`；提案未应用，产品代码未改。来源：`harness/reports/2026-12-10-cta-probe.md`。
 - 2026-12-10：`scripts/review_preview.js` 只读预演：唯一 `design` 稿正文 653 字、人味 84、
   blocker 0、当前 review `missing`，下一步 `review_then_design`；不写 review。来源：`.../2026-12-10-review-preview.md`。
 - 2026-12-10：临时 `dataRoot` 跑 `review → design` 后预演 `ready_now:true`、北极星
   `ready_now:1`、`ready_this_week:1`；真实 data 未写；该稿已有「选 A 还是 B」，不需要 A/B 补丁。
+## 2026-12-11 对话上下文连续性
+
+- 2026-12-11：上下文断链根因是回合入口把 UI `activeBotId` 当权威，同一 session 换 Bot 后槽位换文件；修复为 DM 标题解析 + Host 再算。`prove_session_identity` 17/0、`prove_session_context_continuity` 5/0（错 Bot 答 FORGOT、纠回答 REMEMBERED）、`gate --all` 34/34。来源：`harness/reports/2026-12-11-session-context-identity.md`。

@@ -1438,3 +1438,101 @@ H3.2：从当前正式 Skill 出发，只加“否定句里的黑名单词也拦
 - 若用户批准真实稿/CTA/选题：按审批包执行，把北极星从 0 推到 1；CTA 应用后跑全量门禁。
 - 若仍无批准：不再堆审批工具；做真实内容链路的阻塞分析，或等用户给一条选题证据。不要为了显得忙碌继续新增功能。
 
+
+---
+
+## 2026-12-11 第 19 轮：对话上下文断链定位与修复
+
+### 盘点
+
+- 上一轮目标完成：第 18 轮审批命令干跑执行器已落地并提交，`check_harness` 128/0。
+- 当前最大未完成项：用户直接点名的“对话时上下文连接不起来”尚未修复；真实稿
+  `review + design`、产品 A/B 补丁、3 条选题入池、公众号 `dry_run` 仍等拍板。
+- 这轮最接近北极星：先修用户每天真实使用的对话连续性。Bot 连上一轮都不记得，
+  内容团队的“自主推进”就无从谈起。
+
+### 产品评审
+
+本机仍未安装 `cc-thinking-skills`（Doubao skills、`~/.agents/skills` 均无同名
+目录），没有伪造该流程；按五维评审。
+
+| 候选 | 用户价值 | 证据强度 | 成本 | 风险 | 可验证性 | 结论 |
+| --- | --- | --- | --- | --- | --- | --- |
+| A 对话上下文断链修复 | 最高，直接恢复多轮可用性 | 真内核可复现 FORGOT/REMEMBERED | 中 | 中，动 Host 回合入口 | 高 | 本轮做 |
+| B 真实稿 review+design | 高，北极星 0→1 | 临时副本已验证 | 低 | 中，写真实 data | 高 | 等拍板 |
+| C 产品 A/B 补丁 | 高，解除 9/9 blocker | 9/9 + 8/8 预演 | 低 | 中，改产品代码 | 高 | 等拍板 |
+| D 非 DM 会话 bot_id | 中，堵剩余分槽 | 代码审计 | 中 | 中，动 session schema | 高 | 下一轮候选 |
+
+选 A。验收：同一 DM 会话在侧栏切换/重启/迟到列表后仍使用同一上下文槽位；
+真内核复现“错 Bot 答 FORGOT、按会话标题纠回后答 REMEMBERED”；不改真实 data。
+
+### 架构评审
+
+不改 `AgentContext` 语义、不改槽位键。新增 `hosts/shared/session_identity.js` 做
+纯身份解析；`bitbot:turn` 在 Host 入口用会话标题再解析一次；渲染层只负责把
+Bot 胶囊跟随会话、列表刷新不覆盖当前会话。避免把修复做成“再存一份 botId
+到别处”的第二真相。
+
+### 改动
+
+1. 新增 `hosts/shared/session_identity.js`：DM 标题解析、Bot 解析、回合 Bot
+   决策、迟到列表的 active 会话保持；纯函数、无 IO。
+2. `hosts/desktop/main.js`：`turnBotIdForSession` 从会话标题解析 Bot；
+   latency、trace、`touchBotActivity` 改用解析后的 id。
+3. `hosts/desktop/index.html`：`loadActiveSessionTranscript` 恢复会话时同步
+   Bot 胶囊；发送时优先用会话标题对应的 Bot；`paintSessionList` 不再用迟到的
+   `active_id` 覆盖用户正在看的会话。
+4. `docs/adr/0011-agent-context-persistence.md` 补记“上下文身份以会话为准”。
+5. 新增 `scripts/prove_session_identity.js`（17 例，L1）与
+   `scripts/prove_session_context_continuity.js`（5 例，真内核）。
+6. `scripts/gate.js` / `gate_tiers.json` / `gate_skip.json` 登记新门禁。
+
+### 实跑结果
+
+- `prove_session_context_continuity`：`pass=5 fail=0`。
+  - SC1 writer bot 第一轮 `OK`；
+  - SC2 上下文落在 `agent-context/desk-1/bot-writer__sess-writer.ctx`；
+  - SC3 换错 bot 问“我叫什么”答 `FORGOT`（复现失忆）；
+  - SC4 回合入口从会话标题纠回 `bot-writer`；
+  - SC5 纠回后同一句答 `REMEMBERED`。
+- `prove_session_identity`：`pass=17 fail=0`。
+- 现有 `prove_agent_context.sh`：`pass=16 fail=0`；持久化本身没有坏。
+- `eval_wechat --all`：`EVAL PASS`，公开 20/20、封存 5/5。
+- `harness_audit`：47/0。
+- `check_harness`：128/0。
+- `moon test`：460/460。
+- `gate --all`：首次 32/33，`prove_gate_ratchet` 因新门未登记报红；登记后
+  `OK 34/34`。失败如实记录，不美化。
+
+### 产物
+
+- `hosts/shared/session_identity.js`
+- `hosts/desktop/main.js`、`hosts/desktop/index.html`
+- `scripts/prove_session_identity.js`、`scripts/prove_session_context_continuity.js`
+- `scripts/gate.js`、`scripts/gate_tiers.json`、`scripts/gate_skip.json`
+- `docs/adr/0011-agent-context-persistence.md`
+- `harness/reports/2026-12-11-session-context-identity.md`
+- `harness/decisions.md` D-014、`harness/facts.md`、本文件、backlog
+
+### 关键判断
+
+- 根因不是“没有持久化”，而是“同一段对话被算成不同 Bot”。`prove_agent_context`
+  一直绿，恰好说明旧门禁只测了同一 Bot 的受控路径，没测身份漂移。
+- 修复放在 Host 回合入口，不依赖 UI 状态正确：即使渲染层 `activeBotId` 仍错，
+  上下文也不会再分槽。UI 同步是体验层，不是正确性层。
+- 非 DM 会话仍是剩余风险：标题是用户第一句话，无法从标题反推 Bot；彻底修要
+  在 session store 落 `bot_id`，已进 backlog，本轮没有扩 schema。
+
+### 未完成 / 需要拍板
+
+- 真实稿 `review + design`、产品 A/B 补丁、3 条选题入池、公众号 `dry_run`
+  仍等用户拍板；本轮没有写真实 `data/wechat-mp`。
+- 非 DM 会话 `bot_id` 绑定（P1，later）。
+- 建议人工打开桌面端按“Bit Bot → 侧栏点公众号主笔 · DM → 连发两句”做一次
+  点击回归；本轮未启动 Electron。
+
+### 下一轮最优先
+
+- 若用户批准：执行真实稿/CTA/选题，把北极星从 0 推到 1。
+- 若仍无批准：做非 DM 会话 `bot_id` 绑定，或用真实桌面 UI 跑一次身份漂移
+  回归；不要为了忙碌继续铺新功能。
