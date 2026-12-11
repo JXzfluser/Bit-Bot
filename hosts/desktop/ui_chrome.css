@@ -1297,7 +1297,7 @@ body.grok-ui #voicechat-btn { display: none !important; }
    Settings → 凭证, and the composer's #model-switch-chip is the quick switch.
    布局 v15：这颗「模型与凭证」入口搬到右侧功能栏 #fn-rail，
    所以只对 header 里的实例隐藏，不再一刀切掉整个 id。 */
-body.grok-ui header #model-picker { display: none !important; }
+body.grok-ui header #model-picker { display: none; }
 
 /* 管理 Bot / 应用 + 设置 collapse into the account popup (click avatar). */
 body.grok-ui .grok-adv-label,
@@ -4876,84 +4876,7 @@ body.cmd-view #composer { display: none !important; }
   .cmd-shell { padding: 12px; }
 }
 
-/* 2026-11-29: short user turns must size to their text. `.body` is also a
-   global grid class in surface_base.css, so the generic bubble reset above
-   left a one-character message as a tall pill (text top, tick bottom). */
-body.grok-ui #log .msg.user {
-  height: auto !important;
-  min-height: 0 !important;
-  align-self: flex-end !important;
-}
-body.grok-ui #log .msg.user > .body {
-  display: block !important;
-  height: auto !important;
-  min-height: 0 !important;
-  overflow: visible !important;
-  grid-template-columns: none !important;
-}
-body.grok-ui #log .msg.user > .msg-status {
-  position: static !important;
-  height: auto !important;
-  min-height: 0 !important;
-}
-
-/* ref-surface 把 #agents .sess-row 写成了 display:flex !important，
-   比「筛选隐藏」那条更具体 ⇒ 常用/内容筛选在壳里从未生效。补一条同级的。 */
-body.grok-ui.ref-surface #agents .sess-row[data-v16-hidden="1"] { display: none !important; }
-
-/* 侧栏分组收起时的成员：class 版（行内 style 会被 #agents .sess-row!important 盖掉）。 */
-body.grok-ui.ref-surface #agents .sess-row.bb-group-hidden { display: none !important; }
-
-/* 与那条 display:flex!important 完全同权重、再加一个 class —— 否则永远输。 */
-body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents .sess-row.bb-group-hidden { display: none !important; }
-
-/* ── 侧栏分组头（2026-12-05）：一行「▸ 组名 · N」，点开才见成员 ───────── */
-body.grok-ui.ref-surface #bot-list .bot-group-head {
-  display: flex !important;
-  align-items: center;
-  justify-content: flex-start !important;
-  gap: 6px;
-  height: 28px;
-  min-height: 28px;
-  padding: 0 8px !important;
-  margin: 6px 4px 0 !important;
-  font-size: 12px !important;
-  font-weight: 500;
-  letter-spacing: 0 !important;
-  color: var(--muted);
-  cursor: pointer;
-  border-radius: 6px;
-}
-body.grok-ui.ref-surface #bot-list .bot-group-head:hover { background: var(--hover, rgba(0,0,0,.04)); }
-body.grok-ui.ref-surface #bot-list .bot-group-head::before {
-  content: "";
-  flex: 0 0 auto;
-  width: 0; height: 0;
-  border-left: 4px solid currentColor;
-  border-top: 3.5px solid transparent;
-  border-bottom: 3.5px solid transparent;
-  opacity: .55;
-  transform: rotate(90deg);
-  transition: transform .12s ease;
-}
-body.grok-ui.ref-surface #bot-list .bot-group-head.collapsed::before { transform: rotate(0deg); }
-body.grok-ui.ref-surface #bot-list .bot-group-head > span:first-child {
-  flex: 1 1 auto;
-  text-align: left;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-size: 12px !important;
-}
-body.grok-ui.ref-surface #bot-list .bot-group-head .cnt {
-  display: inline !important;
-  margin-left: auto;
-  flex: 0 0 auto;
-  font-size: 11px;
-  opacity: .6;
-}
-
 /* [hidden] 在 .panel-head{display:flex} 面前是无效的 —— 补一条硬规则。 */
 body.grok-ui #sb-bots-rooms > .panel-title[hidden],
 body.grok-ui #sb-bots-rooms > .panel-head[hidden],
-body.grok-ui #room-list .room-group-title:empty { display: none !important; }
+body.grok-ui #room-list .room-group-title:empty { display: none; }

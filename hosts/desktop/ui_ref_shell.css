@@ -402,7 +402,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents #v16-bot-gr
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents #v16-bot-group-title { margin-top: 16px !important; }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents #sb-bots-rooms > summary::-webkit-details-marker { display: none; }
 
-body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents .sess-row {
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents .sess-row:not([data-v16-hidden="1"]):not(.bb-group-hidden) {
   display: flex !important;
   align-items: center;
   gap: 10px;
@@ -416,6 +416,9 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents .sess-row {
   box-shadow: none !important;
   text-align: left;
 }
+/* 分组收起 / 筛选隐藏：让规则本身不匹配，不再用 !important 互相盖。 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents .sess-row[data-v16-hidden="1"],
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents .sess-row.bb-group-hidden { display: none; }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents .sess-row + .sess-row { margin-top: 0 !important; }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents .sess-row:hover { background: rgba(228, 228, 228, 0.55) !important; }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents .sess-row.v16-active,
@@ -804,6 +807,9 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.user.room
   flex-direction: column !important;
   align-items: flex-end !important;
   width: 100% !important;
+  height: auto !important;
+  min-height: 0 !important;
+  align-self: flex-end !important;
   margin: 0 auto !important;
   padding: 0 !important;
   background: transparent !important;
@@ -812,8 +818,13 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.user.room
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.user > .body,
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.user > .body.bb-md,
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.user.room-user > .body.bb-md {
+  display: block !important;
   width: fit-content !important;
   max-width: 80% !important;
+  height: auto !important;
+  min-height: 0 !important;
+  overflow: visible !important;
+  grid-template-columns: none !important;
   margin: 0 0 0 auto !important;
   padding: 10px 16px !important;
   border: 0 !important;

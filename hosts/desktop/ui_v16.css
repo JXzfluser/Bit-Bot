@@ -4506,23 +4506,54 @@ body.grok-ui #room-list .v16-archive-n { display: none; }
 body.grok-ui #bot-list::before,
 body.grok-ui #bot-list::after { content: none !important; }
 body.grok-ui #bot-list { padding-top: 2px !important; }
-body.grok-ui #bot-list.v16-bots-common .bot-group-head,
-body.grok-ui #bot-list .bot-group-head[data-v16-hidden="1"] { display: none !important; }
-body.grok-ui #bot-list.v16-bots-all .bot-group-head,
-body.grok-ui #bot-list.v16-bots-content .bot-group-head {
-  display: flex !important;
-  height: 20px;
-  min-height: 20px;
-  padding: 4px 8px 0;
-  margin: 3px 4px 0;
-  font-size: 10.5px;
+/* 分组头是产品的一级入口：一行「▸ 组名 · N」，点开才见成员。
+   只在这里定义一次，不再靠后置 !important 互相盖。 */
+body.grok-ui #bot-list .bot-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
+  height: 28px;
+  min-height: 28px;
+  padding: 0 8px;
+  margin: 6px 4px 0;
+  font-size: 12px;
   font-weight: 500;
-  letter-spacing: .02em;
-  color: var(--faint);
+  letter-spacing: 0;
+  color: var(--muted);
+  cursor: pointer;
+  border-radius: 6px;
 }
-body.grok-ui #bot-list .bot-group-head .cnt { display: none !important; }
-body.grok-ui #bot-list.v16-bots-all .bot-group-head[data-v16-hidden="1"],
-body.grok-ui #bot-list.v16-bots-content .bot-group-head[data-v16-hidden="1"] { display: none !important; }
+body.grok-ui #bot-list .bot-group-head:hover { background: var(--hover, rgba(0,0,0,.04)); }
+body.grok-ui #bot-list .bot-group-head::before {
+  content: "";
+  flex: 0 0 auto;
+  width: 0; height: 0;
+  border-left: 4px solid currentColor;
+  border-top: 3.5px solid transparent;
+  border-bottom: 3.5px solid transparent;
+  opacity: .55;
+  transform: rotate(90deg);
+  transition: transform .12s ease;
+}
+body.grok-ui #bot-list .bot-group-head.collapsed::before { transform: rotate(0deg); }
+body.grok-ui #bot-list .bot-group-head > span:first-child {
+  flex: 1 1 auto;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 12px;
+}
+body.grok-ui #bot-list .bot-group-head .cnt {
+  display: inline;
+  margin-left: auto;
+  flex: 0 0 auto;
+  font-size: 11px;
+  opacity: .6;
+}
+body.grok-ui #bot-list.v16-bots-common .bot-group-head,
+body.grok-ui #bot-list .bot-group-head[data-v16-hidden="1"] { display: none; }
 
 /* ── 21. Grok conversation surface (2026-11-30) ──────────────────────────── */
 /* The chat is the product. This pass removes the two things that made a

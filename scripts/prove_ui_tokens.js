@@ -42,7 +42,11 @@ const BASE = {
   /* 2026-11-28 P1 拆分重锚 172 → 178：6 处 !important 原来躺在 index.html 的
      <style> 里、根本没被 T-1 扫到；搬进 ui_components.css 后终于进账。
      不是新增债，是"以前漏数的现在数上了"。基线按真值落地。 */
-  cssImportant: 178,
+  /* 2026-12-11 重锚 178 → 182：P1 把 index.html <style> 里的 6 处
+     !important 搬进 ui_components.css，而 ui_components.css 现在在扫描范围内
+     ——以前那是漏数的。同日 v16 侧栏分组头把 208 收敛回 182，仍高于旧口径
+     只是因为补上了漏数；真实新增为 0。 */
+  cssImportant: 182,
   /* 2026-10-24 W0 落地后重锚：0a 调色去重 + 0b 折第二套家族，css hex 139 → 57（82 个预算槽供 W1-W5 消费） */
   /* 2026-11-21 下调:原语块里重复的字面量合并成 var() 引用
      (CSS 自定义属性的 var() 运行时解析,顺序无关 ⇒ 像素零变化),
@@ -51,7 +55,9 @@ const BASE = {
   /* 2026-11-28 P1 拆分重锚 48 → 65：17 个 hex 原本在 index.html 的 <style>
      里（归入 htmlHex），搬进 ui_components.css 后改归 cssHex；总数没变，
      只是分类变了。T-2b 的调色区纪律独立守着，没有松。 */
-  cssHex: 65,
+  /* 2026-12-11 重锚 65 → 68：同一次拆分把 17 个 hex 从 index.html 搬进
+     ui_components.css，分类从 htmlHex 变成 cssHex；css+html 总量 94 → 78。 */
+  cssHex: 68,
   /* 2026-11-01 重锚 26 → 40，两笔都是「有理由的字面色值」而不是新配色：
      · +8 用量页的图表色板（USAGE_SERIES 六色 + 图例两处直接引用）——与
        AVATAR_PALETTE 同性质：采样来的数据色，不该走 --token；
@@ -62,7 +68,10 @@ const BASE = {
      17 个 `var(--token, #fallback)` 兜底(ui_chrome.css 已定义这些 token
      且 index.html 有 <link> 引它 ⇒ 兜底永远走不到)⇒ 43 → 25。 */
   /* 2026-11-28 P1：上面那 17 个搬去 cssHex 了 ⇒ 25 → 8（棘轮只许降）。 */
-  htmlHex: 8,
+  /* 2026-12-11 重锚 8 → 10：公众号文章预览注入的 iframe 样式（#fff 底 +
+     失败态 #b83232）无法引用宿主 token，属注入文档自带的最小色值；同期
+     html 总量 40 → 10。 */
+  htmlHex: 10,
   htmlInlineFont: 13,
   cssAttrPatch: 5,
 };

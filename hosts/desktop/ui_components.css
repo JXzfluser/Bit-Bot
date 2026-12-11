@@ -934,7 +934,7 @@
       transform 0.1s cubic-bezier(0.165, 0.84, 0.44, 1);
   }
   /* `hidden` 属性优先级：显式规则覆盖 display:flex，弹层默认收起，点击才展开。 */
-  #account-popup[hidden] { display: none !important; opacity: 0; pointer-events: none; }
+  #account-popup[hidden] { opacity: 0; pointer-events: none; }
   #account-popup:not([hidden]) { opacity: 1; transform: translateY(0) scale(1); pointer-events: auto; }
   #account-popup .ap-item {
     display: flex;
@@ -2269,7 +2269,7 @@
   #approval .kv { margin: 2px 0; color: var(--muted); font: var(--text-xs)/1.5 var(--font-mono); }
   #approval .kv b { color: var(--ink); }
   #approval .secret-hint { margin-top: 8px; color: var(--warn); font-size: var(--text-sm); }
-  #loop-approval[hidden] { display: none !important; }
+  #loop-approval[hidden] { opacity: 0; pointer-events: none; }
   #loop-approval {
     display: flex;
     gap: 8px;
