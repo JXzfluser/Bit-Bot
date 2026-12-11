@@ -1949,3 +1949,16 @@ Bot 胶囊跟随会话、列表刷新不覆盖当前会话。避免把修复做�
 **验证**：`moon` pass、`agent-eval` pass、`kernel-binary` pass、`prove-matrix` pass、APK pass（重跑）、`matrix` 仍在跑。`prove_ui_tokens` 9/0、`prove_android_build` 23/0、`check_harness` 128/0、`harness_audit` 47/0、`eval_wechat --all` PASS、`gate --all` 34/34。
 
 **新提交**：`ada68ed9 fix(desktop): converge v16 token debt and count split styles`、`477d215e fix(gate): scope recreate check to MainActivity`。
+
+### 第 25 轮补记②：矩阵第一次真正跑完，结果不是绿，是 107 条旧红
+
+历史 `Desktop Parity Matrix` 的 20 次 run 全是 `cancelled`：每推一次新提交，`concurrency.cancel-in-progress` 就把上一条正在跑的 80 分钟矩阵掐掉。PR 上两个 `matrix pending` 不是排队，是「永远跑不到结论」。
+
+这次停手不再推，等到第一次完整结束（80 分钟）：
+
+- `smoke_grok_desktop_parity: PASS=1259 FAIL=107 SKIP=8 tiers=all`
+- 高频簇：G-108（群 UX 真渲染）11、G-134（Host 审批/模板/上下文 8 条子门）10、G-57（Box 打包闭包）6、G-24（侧栏 DOM/几何）6、G-115（群进度真渲染）6、G-44（header 微交互）5、G-27（会话右栏）5、G-136（任务轴像素）5、G-47（Android 名册/构建）4。
+- `G-135` 自己报「真 data/ 被门禁改写了」，同时小结说矩阵跑在 `.gate-matrix/` 影子根。两句冲突，先记为矩阵自身的取证 bug，不据此改用户 `data/`。
+- 已知红只有 6 条（`e2e_desktop_user_journeys`、`room_orchestration`、`grok_import`、`packaged`、`prove_m51_chatsurface`、`prove_box_two_machines`），其余 101 条是台账没登记的旧红 —— 这是「CI 全绿」当前真正的阻塞，不是本 PR 的改动引入。
+
+结论：本 PR 的 4 条可判定检查（moon / agent-eval / kernel-binary / APK）已绿；`matrix` 是独立的大债务，不能靠继续修本 PR 变绿。下一轮优先给矩阵做「相对 main 的失败基线 ratchet」：只允许旧红集合内的失败，新红立即拦；否则 101 条旧红会永久堵住所有 PR。

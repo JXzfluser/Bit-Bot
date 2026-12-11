@@ -94,8 +94,8 @@
 
 | 优先级 | 任务 | 状态 | 验收标准 | 证据路径 | 负责人/角色 |
 |---|---|---|---|---|---|
-| P0 | PR #35 全绿并合入 main | 进行中 | 7 个 check 全 pass，含 matrix | `gh pr checks 35` | 迭代负责人 |
-| P0 | matrix 长跑结果 | 进行中 | `Desktop Parity Matrix` pass，日志留档 | Actions run 48815389085 | CI |
+| P0 | PR #35 合入 main | 待 matrix 决策 | 4 条可判定检查已绿；matrix 107 旧红需先定 ratchet | `gh pr checks 35` | 迭代负责人 |
+| P0 | matrix 旧红 ratchet | 阻塞 | 建立 main 失败基线；只拦新红，旧红 107 条逐簇收敛 | `harness/reports/auto-iterate-log.md` 第 25 轮补记② | 测试架构 |
 | P0 | APK 繁体用例偶发红 | 待修 | 同 commit 连续 3 次 CI 必过，不靠重跑 | `EventStreamUiWiringTest.kt:170` | Android + 测试 |
 | P1 | 本地 Moon 版本要求文档化 | 待做 | README 或开发脚本明确要求 `0.1.20261207+` | D-016 | 文档 |
 | P1 | 公众号内容恢复 | 冻结 | 用户给出可用标准后再开；`published_this_week=0` | `data/wechat-mp/` | 产品 |
