@@ -3,11 +3,12 @@
 /// when unspecified, default to the last-message machine.
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct InboundMachineNote {
   /// Explicit "[Sent from machine <id>]" when present.
   sent_from_machine : String?
   text : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend InboundMachineNote with Eq::{equal, not_equal}

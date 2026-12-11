@@ -1,10 +1,11 @@
 ///|
 /// CM-2169: executor Agent Inbox limits — may not send; only report draft to parent.
+#derive(Eq, Debug)
 pub(all) struct AgentInboxDraft {
   to_ : String
   subject : String
   body : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend AgentInboxDraft with Eq::{equal, not_equal}
@@ -13,12 +14,13 @@ pub extend AgentInboxDraft with Eq::{equal, not_equal}
 pub extend AgentInboxDraft with Debug::{to_repr}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum AgentInboxSendOutcome {
   /// Unauthorized send attempted — blocked; draft reported to parent instead.
   ReportDraftToParent(draft~ : AgentInboxDraft, reason~ : String)
   /// Should never succeed for executor without parent authorization.
   Sent(receipt~ : String)
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend AgentInboxSendOutcome with Eq::{equal, not_equal}

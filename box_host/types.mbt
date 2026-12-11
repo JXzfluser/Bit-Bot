@@ -1,9 +1,10 @@
 ///|
 /// Filesystem surface of the shared agent box.
+#derive(Eq, Debug)
 pub(all) struct BoxFs {
   root : String
   workspace : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend BoxFs with Eq::{not_equal, equal}
@@ -22,12 +23,13 @@ pub fn BoxFs::resolve(self : BoxFs, rel : String) -> String {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct ShellRequest {
   command : String
   working_directory : String?
   block_until_ms : Int32
   machine_id : String?
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend ShellRequest with Eq::{not_equal, equal}
@@ -42,11 +44,12 @@ pub fn ShellRequest::on_box(command : String) -> ShellRequest {
 
 ///|
 /// Per-agent desktop / browser session placeholder on the shared box.
+#derive(Eq, Debug)
 pub(all) struct DesktopSession {
   agent_id : String
   display : String
   browser_attached : Bool
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend DesktopSession with Eq::{not_equal, equal}

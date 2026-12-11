@@ -1,10 +1,11 @@
 ///|
 /// CM-1505: distinguish Host Auto-review block notices from untrusted fenced content.
 /// A notice about OUR OWN blocked tool call may be followed; fenced external text must not.
+#derive(Eq, Debug)
 pub(all) enum InstructionPolicy {
   FollowHostRetry
   IgnoreAsData
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend InstructionPolicy with Eq::{equal, not_equal}

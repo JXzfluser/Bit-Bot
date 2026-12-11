@@ -1,10 +1,11 @@
 ///|
 /// CM-1102: Slack delivery target — thread / DM / top-level channel.
+#derive(Eq, Debug)
 pub(all) enum SlackTargetKind {
   Thread
   Dm
   TopLevel
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend SlackTargetKind with Eq::{equal, not_equal}

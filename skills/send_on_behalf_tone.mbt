@@ -1,12 +1,13 @@
 ///|
 /// CM-1010: send-on-behalf tone matching — first proxy-write offers recent-message
 /// samples so the draft can match context register.
+#derive(Eq, Debug)
 pub(all) struct ToneSample {
   id : String
   preview : String
   /// Informal / formal / terse / warm, etc.
   register_ : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend ToneSample with Eq::{equal, not_equal}
@@ -15,13 +16,14 @@ pub extend ToneSample with Eq::{equal, not_equal}
 pub extend ToneSample with Debug::{to_repr}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ToneOfferPhase {
   /// First proxy-write: must offer samples before drafting.
   OfferSamples
   /// User picked a sample / register; drafting may proceed.
   Matched(register_~ : String)
   Drafted(body~ : String, register_~ : String)
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend ToneOfferPhase with Eq::{equal, not_equal}

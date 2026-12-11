@@ -1,11 +1,12 @@
 ///|
 /// CM-0406: Slack event kinds for listener shapes.
+#derive(Eq, Debug)
 pub(all) enum SlackEventKind {
   Mention
   Keyword
   Message
   Reaction
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend SlackEventKind with Eq::{equal, not_equal}
@@ -47,12 +48,13 @@ pub fn validate_slack_channel_selector(sel : String) -> Result[Unit, String] {
 
 ///|
 /// CM-0406: listener shape — event + channel selector + invite status.
+#derive(Eq, Debug)
 pub(all) struct SlackListenerShape {
   event : SlackEventKind
   channel_selector : String
   invited : Bool
   keyword : String?
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend SlackListenerShape with Eq::{equal, not_equal}
@@ -111,11 +113,12 @@ pub fn prepare_slack_listener(
 
 ///|
 /// CM-0407: GitHub event kinds.
+#derive(Eq, Debug)
 pub(all) enum GithubEventKind {
   Pr
   Ci
   Review
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend GithubEventKind with Eq::{equal, not_equal}
@@ -134,11 +137,12 @@ pub fn GithubEventKind::label(self : GithubEventKind) -> String {
 
 ///|
 /// Terminal PR states that auto-delete the babysit listener.
+#derive(Eq, Debug)
 pub(all) enum PrTerminalState {
   Merged
   Closed
   Open
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend PrTerminalState with Eq::{equal, not_equal}
@@ -156,11 +160,12 @@ pub fn PrTerminalState::is_terminal(self : PrTerminalState) -> Bool {
 
 ///|
 /// CM-0407: GitHub listener with optional PR scope + user allowlist.
+#derive(Eq, Debug)
 pub(all) struct GithubListenerShape {
   event : GithubEventKind
   pr_scope : String?
   user_allowlist : Array[String]
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend GithubListenerShape with Eq::{equal, not_equal}
@@ -251,10 +256,11 @@ pub fn RoutineStore::handle_pr_terminal(
 
 ///|
 /// CM-0408: Origin repo kind — native only; mirrors rejected.
+#derive(Eq, Debug)
 pub(all) enum OriginRepoKind {
   Native
   Mirror
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend OriginRepoKind with Eq::{equal, not_equal}
@@ -264,11 +270,12 @@ pub extend OriginRepoKind with Debug::{to_repr}
 
 ///|
 /// CM-0408: Origin event kinds (PR / CI / review).
+#derive(Eq, Debug)
 pub(all) enum OriginEventKind {
   Pr
   Ci
   Review
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend OriginEventKind with Eq::{equal, not_equal}
@@ -287,12 +294,13 @@ pub fn OriginEventKind::label(self : OriginEventKind) -> String {
 
 ///|
 /// CM-0408: Origin listener — native repos only; CI requires pr scope.
+#derive(Eq, Debug)
 pub(all) struct OriginListenerShape {
   event : OriginEventKind
   repo : String
   repo_kind : OriginRepoKind
   pr_scope : String?
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend OriginListenerShape with Eq::{equal, not_equal}
@@ -340,9 +348,10 @@ pub fn validate_origin_listener(
 
 ///|
 /// CM-0410: mail inbox listener with optional +tag filter.
+#derive(Eq, Debug)
 pub(all) struct MailInboxListener {
   tag_filter : String?
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend MailInboxListener with Eq::{equal, not_equal}
@@ -352,6 +361,7 @@ pub extend MailInboxListener with Debug::{to_repr}
 
 ///|
 /// CM-0410: wake carries headers only — never the body.
+#derive(Eq, Debug)
 pub(all) struct MailWakeHeaders {
   message_id : String
   thread_id : String
@@ -359,7 +369,7 @@ pub(all) struct MailWakeHeaders {
   to_address : String
   subject : String
   tags : Array[String]
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend MailWakeHeaders with Eq::{equal, not_equal}
@@ -426,11 +436,12 @@ pub fn mail_wake_payload_leaks_body(payload : String, body : String) -> Bool {
 
 ///|
 /// CM-0411: webhook URL + key shown on user panel; key opaque to tools.
+#derive(Eq, Debug)
 pub(all) struct WebhookPanelSecrets {
   url : String
   /// Opaque; never returned by assistant tool-read.
   key : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend WebhookPanelSecrets with Eq::{equal, not_equal}
@@ -479,6 +490,7 @@ pub fn webhook_wake_has_event_tag(payload : String) -> Bool {
 
 ///|
 /// CM-0412: one path in a group listener (OR semantics).
+#derive(Eq, Debug)
 pub(all) enum GroupListenerPath {
   Slack(selector~ : String)
   Github(pr_ref~ : String)
@@ -487,7 +499,7 @@ pub(all) enum GroupListenerPath {
   Event(name~ : String)
   Mail(tag~ : String)
   Webhook
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend GroupListenerPath with Eq::{equal, not_equal}
@@ -497,10 +509,11 @@ pub extend GroupListenerPath with Debug::{to_repr}
 
 ///|
 /// CM-0412: group of listeners — any matching path wakes the same prompt.
+#derive(Eq, Debug)
 pub(all) struct GroupListener {
   prompt : String
   paths : Array[GroupListenerPath]
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend GroupListener with Eq::{equal, not_equal}

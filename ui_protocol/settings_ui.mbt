@@ -4,11 +4,12 @@
 
 ///|
 /// Real Settings entry paths ONLY (CM-1901). Gear / Preferences / per-agent panel ≠ these.
+#derive(Eq, Debug)
 pub(all) enum SettingsEntry {
   SidebarAccountButton
   KeyboardShortcut // Cmd+,
   CommandPalette // "Open settings"
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend SettingsEntry with Eq::{equal, not_equal}
@@ -28,6 +29,7 @@ pub fn SettingsEntry::label(self : SettingsEntry) -> String {
 ///|
 /// Ordered Settings tabs (CM-1902). GP-189 adds Phone: 手机配对以前寄在「凭证」里，
 /// 用户要找的是「手机」，不是「密钥」—— 页签名就是入口，入口不该让人猜。
+#derive(Eq, Debug)
 pub(all) enum SettingsTab {
   General
   Computer
@@ -35,7 +37,7 @@ pub(all) enum SettingsTab {
   Phone
   UsageBilling
   Updates
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend SettingsTab with Eq::{equal, not_equal}
@@ -57,6 +59,7 @@ pub fn SettingsTab::label(self : SettingsTab) -> String {
 
 ///|
 /// Closed-set Settings deep-link anchors (CM-1902 §2.2).
+#derive(Eq, Debug)
 pub(all) enum SettingsAnchor {
   // General
   Account
@@ -91,7 +94,7 @@ pub(all) enum SettingsAnchor {
   UpdateStatus
   UpdateChannel
   AutomaticUpdates
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend SettingsAnchor with Eq::{equal, not_equal}
@@ -233,10 +236,11 @@ pub fn parse_settings_deep_link(uri : String) -> Result[SettingsAnchor, String] 
 
 ///|
 /// Open Settings intent (CM-1901); optional anchor for CM-1902 deep link.
+#derive(Eq, Debug)
 pub(all) struct OpenSettingsIntent {
   entry : SettingsEntry
   anchor : SettingsAnchor?
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend OpenSettingsIntent with Eq::{equal, not_equal}

@@ -1,9 +1,10 @@
 ///|
 /// CM-1701: WebSearch — query in, result list out (Host executes; kernel DTO).
+#derive(Eq, Debug)
 pub(all) struct WebSearchRequest {
   query : String
   limit : Int32
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend WebSearchRequest with Eq::{equal, not_equal}
@@ -12,11 +13,12 @@ pub extend WebSearchRequest with Eq::{equal, not_equal}
 pub extend WebSearchRequest with Debug::{to_repr}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct WebSearchHit {
   title : String
   url : String
   snippet : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend WebSearchHit with Eq::{equal, not_equal}
@@ -25,10 +27,11 @@ pub extend WebSearchHit with Eq::{equal, not_equal}
 pub extend WebSearchHit with Debug::{to_repr}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct WebFetchRequest {
   url : String
   max_bytes : Int32
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend WebFetchRequest with Eq::{equal, not_equal}
@@ -182,12 +185,13 @@ pub fn WebHost::fetch(
 
 ///|
 /// CM-1703: how a blocked/403 fetch may recover a public page.
+#derive(Eq, Debug)
 pub(all) enum PublicFetchFallback {
   /// Browser navigate to the same public URL.
   Browser
   /// curl (or equivalent) from a different egress network.
   Curl
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend PublicFetchFallback with Eq::{equal, not_equal}
@@ -205,6 +209,7 @@ pub fn PublicFetchFallback::label(self : PublicFetchFallback) -> String {
 
 ///|
 /// Outcome of fetch-with-public-fallback (never credential bypass).
+#derive(Eq, Debug)
 pub(all) struct FetchFallbackResult {
   url : String
   body : String
@@ -213,7 +218,7 @@ pub(all) struct FetchFallbackResult {
   fallback : PublicFetchFallback?
   /// True when this path would have been a credential/session bypass (forbidden).
   credential_bypass : Bool
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend FetchFallbackResult with Eq::{equal, not_equal}

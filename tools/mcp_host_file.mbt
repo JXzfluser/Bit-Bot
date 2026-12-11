@@ -77,6 +77,7 @@ pub fn extract_file_placeholder_path(arg_value : String) -> String? {
 
 ///|
 /// Result of expanding one `$file:` argument (CM-2163).
+#derive(Eq, Debug)
 pub(all) struct FileArgExpandResult {
   /// Injected payload (from file); used for the MCP call only.
   injected : String
@@ -86,7 +87,7 @@ pub(all) struct FileArgExpandResult {
   injected_len : Int32
   /// Chat line recorded (placeholder only — no payload).
   chat_ref : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend FileArgExpandResult with Eq::{equal, not_equal}
@@ -135,12 +136,13 @@ pub fn FileArgExpandResult::no_chat_bloat(
 
 ///|
 /// CM-2164: large MCP result written to file; tool result returns path (not body).
+#derive(Eq, Debug)
 pub(all) struct WriteToFileResult {
   path : String
   bytes_written : Int32
   /// What is returned to the model / chat (path only).
   returned_to_caller : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend WriteToFileResult with Eq::{equal, not_equal}
@@ -176,10 +178,11 @@ pub fn McpHostFs::write_to_file_result(
 ///|
 /// FS backend kind for MCP file glue (G-MCP-2). Mock = U in-memory only.
 /// Live = Host-integration path label (real disk proven by host_h4_smoke, not this Map).
+#derive(Eq, Debug)
 pub(all) enum McpFsKind {
   Mock
   Live
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend McpFsKind with Eq::{equal, not_equal}
@@ -285,11 +288,12 @@ pub fn McpHostFsLive::write_to_file_result(
 
 ///|
 /// McpCallOptions (§4.2) — expand_file_refs / write_to_file / max_inline_bytes.
+#derive(Eq, Debug)
 pub(all) struct McpCallOptions {
   expand_file_refs : Bool
   write_to_file : Bool
   max_inline_bytes : Int32
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend McpCallOptions with Eq::{equal, not_equal}
@@ -310,6 +314,7 @@ pub fn McpCallOptions::with_write_to_file() -> McpCallOptions {
 ///|
 /// Local Live loopback MCP call result (Host FS inject/write; not external OAuth).
 /// I claim for 2163/2164 is Host FS, not yet remote JSON-RPC OAuth.
+#derive(Eq, Debug)
 pub(all) struct McpLoopbackCallResult {
   namespace_ : String
   tool_name : String
@@ -320,7 +325,7 @@ pub(all) struct McpLoopbackCallResult {
   /// Path returned when write_to_file; None otherwise.
   result_path : String?
   kind : McpFsKind
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend McpLoopbackCallResult with Eq::{equal, not_equal}

@@ -20,10 +20,11 @@
 ///     the approval it needs just by being spelled differently.
 ///
 /// Canonicalize ONCE, here, where the model's tool call enters the kernel.
+#derive(Eq, Debug)
 pub(all) struct ToolAlias {
   canonical : String
   aliases : Array[String]
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend ToolAlias with Eq::{not_equal, equal}

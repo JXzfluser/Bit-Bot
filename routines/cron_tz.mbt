@@ -1,10 +1,11 @@
 ///|
 /// CM-0402: schedule context — default interpretation in user IANA tz;
 /// optional `CRON_TZ=<iana>` prefix on the expression overrides.
+#derive(Eq, Debug)
 pub(all) struct CronContext {
   user_tz : String
   expr : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend CronContext with Eq::{equal, not_equal}

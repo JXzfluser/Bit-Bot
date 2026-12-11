@@ -2,6 +2,7 @@
 /// CM-2101: ReactToMessage — emoji pill visible; toggle cancels.
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct MessageReactionPill {
   message_id : String
   emoji : String
@@ -9,7 +10,7 @@ pub(all) struct MessageReactionPill {
   visible : Bool
   /// Active reaction (not cancelled).
   active : Bool
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend MessageReactionPill with Eq::{equal, not_equal}
@@ -77,6 +78,7 @@ pub fn ReactToMessageHost::get_pill(
 
 ///|
 /// CM-2128: ReactToMessage as whole outbound turn — pill visible; body may be omitted.
+#derive(Eq, Debug)
 pub(all) struct ReactOutboundTurn {
   pill : MessageReactionPill
   /// When true, the turn has no Text body (pill-only end_turn).
@@ -85,7 +87,7 @@ pub(all) struct ReactOutboundTurn {
   body : String
   end_turn : Bool
   envelope : SendEnvelope
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend ReactOutboundTurn with Eq::{equal, not_equal}

@@ -9,11 +9,12 @@ pub fn default_user_iana_timezone() -> String {
 
 ///|
 /// Simulated `date` output consistent with user zone (mock — no real OS clock).
+#derive(Eq, Debug)
 pub(all) struct BoxDateOutput {
   raw : String
   user_iana : String
   zone_label : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend BoxDateOutput with Eq::{equal, not_equal}

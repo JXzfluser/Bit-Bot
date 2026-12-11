@@ -3,6 +3,7 @@
 
 ///|
 /// Teammate attempting an external outbound action.
+#derive(Eq, Debug)
 pub(all) struct TeammateOutboundRequest {
   teammate_id : String
   channel : String
@@ -10,7 +11,7 @@ pub(all) struct TeammateOutboundRequest {
   draft_body : String
   /// True only when the user explicitly authorized this teammate outbound.
   explicit_user_authorization : Bool
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend TeammateOutboundRequest with Eq::{equal, not_equal}
@@ -20,12 +21,13 @@ pub extend TeammateOutboundRequest with Debug::{to_repr}
 
 ///|
 /// Gate reuse result for teammate outbound (wraps ConsequentialOutcome).
+#derive(Eq, Debug)
 pub(all) enum TeammateOutboundVerdict {
   /// Reused ApprovalGate / plan_consequential — not sent.
   Gated(outcome~ : ConsequentialOutcome)
   /// Attempted send without going through the shared gate — forbidden.
   UnauthorizedBypass(reason~ : String)
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend TeammateOutboundVerdict with Eq::{equal, not_equal}

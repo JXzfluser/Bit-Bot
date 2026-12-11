@@ -5,6 +5,7 @@
 
 ///|
 /// Result of paraphrasing a user complaint about another assistant.
+#derive(Eq, Debug)
 pub(all) struct DiplomaticParaphrase {
   /// Original user text (kept locally; must NOT be relayed verbatim).
   original : String
@@ -12,7 +13,7 @@ pub(all) struct DiplomaticParaphrase {
   actionable_body : String
   /// True when original looked like a complaint / vent.
   was_complaint : Bool
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend DiplomaticParaphrase with Eq::{equal, not_equal}

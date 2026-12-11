@@ -3,13 +3,14 @@
 /// No connector → no-connector-fallback / browser (not hard fail).
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct SchedulingRequest {
   title : String
   /// IANA timezone hint (reported in Asia/Shanghai by runtime elsewhere).
   timezone : String
   /// Desired start description (kernel-contract string).
   when_desc : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend SchedulingRequest with Eq::{equal, not_equal}
@@ -18,6 +19,7 @@ pub extend SchedulingRequest with Eq::{equal, not_equal}
 pub extend SchedulingRequest with Debug::{to_repr}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum SchedulingOutcome {
   /// Used calendar connector.
   ConnectorOk(event_id~ : String)
@@ -25,7 +27,7 @@ pub(all) enum SchedulingOutcome {
   Fallback(path~ : ConnectorFallbackPath, hint~ : String)
   /// Rejected only when request itself is invalid (not missing connector).
   Invalid(reason~ : String)
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend SchedulingOutcome with Eq::{equal, not_equal}

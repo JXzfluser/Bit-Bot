@@ -5,6 +5,7 @@
 /// Real evidence: scripts/host_h2_smoke.sh → docs/qa/artifacts/cm-1901-settings-entry/ etc.
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum H2Intent {
   Cm1901SettingsEntry
   Cm1902SettingsAnchor
@@ -20,7 +21,7 @@ pub(all) enum H2Intent {
   Cm1405MembersPanel
   Cm1507AutoReviewDeeplink
   Cm2178PermissionGuideSettings
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend H2Intent with Eq::{equal, not_equal}
@@ -99,6 +100,7 @@ fn h2_evidence_cmd_hint(intent : H2Intent) -> String {
 
 ///|
 /// Live-only evidence record (G-UI-3 / H2UiEvidence). i_claimed always false here.
+#derive(Eq, Debug)
 pub(all) struct H2UiEvidence {
   cm_id : String
   intent : H2Intent
@@ -119,7 +121,7 @@ pub(all) struct H2UiEvidence {
   /// Always false from this skeleton — only Bit验证 may mark I-PASS.
   i_claimed : Bool
   note : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend H2UiEvidence with Eq::{equal, not_equal}

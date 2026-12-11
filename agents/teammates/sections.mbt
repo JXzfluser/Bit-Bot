@@ -4,11 +4,12 @@
 
 ///|
 /// A collaboration section inside a group (partition context).
+#derive(Eq, Debug)
 pub(all) struct GroupSection {
   id : String
   title : String
   group_id : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend GroupSection with Eq::{equal, not_equal}
@@ -30,11 +31,12 @@ pub fn GroupSection::new(
 
 ///|
 /// Message bound to a section partition.
+#derive(Eq, Debug)
 pub(all) struct SectionMessage {
   section_id : String
   from_agent : String
   body : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend SectionMessage with Eq::{equal, not_equal}

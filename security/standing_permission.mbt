@@ -2,10 +2,11 @@
 /// CM-2144: standing permission (e.g. direct-send grant) — revoke takes effect immediately.
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum StandingPermissionKind {
   DirectSend
   ExternalPost
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend StandingPermissionKind with Eq::{equal, not_equal}
@@ -22,12 +23,13 @@ pub fn StandingPermissionKind::label(self : StandingPermissionKind) -> String {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct StandingGrant {
   id : String
   kind : StandingPermissionKind
   channel : String
   mut active : Bool
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend StandingGrant with Eq::{equal, not_equal}
@@ -36,12 +38,13 @@ pub extend StandingGrant with Eq::{equal, not_equal}
 pub extend StandingGrant with Debug::{to_repr}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum DirectSendAttempt {
   /// Standing grant still active — may send without reconfirm.
   AllowedStanding(grant_id~ : String)
   /// No grant / revoked — next message needs reconfirm.
   NeedReconfirm(reason~ : String)
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend DirectSendAttempt with Eq::{equal, not_equal}

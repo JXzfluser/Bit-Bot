@@ -1,10 +1,11 @@
 ///|
 /// CM-1008: +tag addresses — name+tag@domain; To/Cc show tag; routines match tag only.
+#derive(Eq, Debug)
 pub(all) struct PlusTagAddress {
   local_part : String
   tag : String?
   domain : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend PlusTagAddress with Eq::{equal, not_equal}
@@ -88,10 +89,11 @@ pub fn routine_matches_plus_tag(
 
 ///|
 /// Envelope To/Cc lines that must show the tag when present.
+#derive(Eq, Debug)
 pub(all) struct MailRecipients {
   to_ : Array[PlusTagAddress]
   cc : Array[PlusTagAddress]
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend MailRecipients with Eq::{equal, not_equal}

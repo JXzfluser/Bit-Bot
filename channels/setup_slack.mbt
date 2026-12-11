@@ -1,11 +1,12 @@
 ///|
 /// CM-1105: SetUpSlack — connect/status tool or Details guide; flow completable.
+#derive(Eq, Debug)
 pub(all) enum SlackConnectStatus {
   Disconnected
   Connecting
   Connected
   NeedsDetails
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend SlackConnectStatus with Eq::{equal, not_equal}
@@ -24,12 +25,13 @@ pub fn SlackConnectStatus::label(self : SlackConnectStatus) -> String {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum SetUpSlackAction {
   /// Run SetUpSlack connect tool.
   ConnectTool
   /// Guide user to Details / settings panel.
   GuideDetails
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend SetUpSlackAction with Eq::{equal, not_equal}

@@ -1,10 +1,11 @@
 ///|
 /// Visual style for a widget option button (CM-0105).
+#derive(Eq, Debug)
 pub(all) enum OptionStyle {
   Default
   Primary
   Danger
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend OptionStyle with Eq::{not_equal, equal}
@@ -23,11 +24,12 @@ pub fn OptionStyle::label(self : OptionStyle) -> String {
 
 ///|
 /// One selectable choice on a decision widget.
+#derive(Eq, Debug)
 pub(all) struct WidgetOption {
   label : String
   value : String
   style : OptionStyle
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend WidgetOption with Eq::{not_equal, equal}
@@ -37,13 +39,14 @@ pub extend WidgetOption with Debug::{to_repr}
 
 ///|
 /// Decision-card / multi-select widget payload (CM-0105).
+#derive(Eq, Debug)
 pub(all) struct WidgetSpec {
   prompt : String
   options : Array[WidgetOption]
   multi_select : Bool
   allow_custom : Bool
   dismiss_on_move_on : Bool
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend WidgetSpec with Eq::{not_equal, equal}
@@ -111,11 +114,12 @@ pub fn validate_envelope_no_widget_attachment(
 
 ///|
 /// Submitted widget choice (CM-0105); Host turns this into a user message payload.
+#derive(Eq, Debug)
 pub(all) struct WidgetChoice {
   widget_id : String
   selected_values : Array[String]
   custom_text : String?
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend WidgetChoice with Eq::{not_equal, equal}

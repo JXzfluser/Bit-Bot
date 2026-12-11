@@ -6,15 +6,16 @@
 
 ///|
 /// Host → Kernel observation events (G-UI-1). Payloads reuse @ui_protocol types.
+#derive(Eq, Debug)
 pub(all) enum HostUiEvent {
   SettingsOpened(
     entry~ : @ui_protocol.SettingsEntry,
-    anchor~ : @ui_protocol.SettingsAnchor?
+    anchor~ : @ui_protocol.SettingsAnchor?,
   )
   SettingsAnchorVisible(anchor~ : @ui_protocol.SettingsAnchor)
   DeleteAgentPhaseChanged(
     agent_id~ : String,
-    phase~ : @ui_protocol.DeleteAgentPhase
+    phase~ : @ui_protocol.DeleteAgentPhase,
   )
   /// CM-1903: idle | prompted | awaiting-second-confirm | cancelled | completed
   UpdateComputerPhaseChanged(phase~ : String)
@@ -36,9 +37,9 @@ pub(all) enum HostUiEvent {
   PermissionGuideShown(
     kind~ : String,
     anchor~ : @ui_protocol.SettingsAnchor,
-    pretends_connected~ : Bool
+    pretends_connected~ : Bool,
   )
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend HostUiEvent with Eq::{equal, not_equal}

@@ -1,9 +1,10 @@
 ///|
 /// CM-0415: user decision on a routine create/update confirm card.
+#derive(Eq, Debug)
 pub(all) enum ConfirmCardDecision {
   Approve
   Deny
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend ConfirmCardDecision with Eq::{equal, not_equal}
@@ -13,12 +14,13 @@ pub extend ConfirmCardDecision with Debug::{to_repr}
 
 ///|
 /// Tool-facing result after a confirm-card gated write.
+#derive(Eq, Debug)
 pub(all) struct RoutineWriteToolResult {
   ok : Bool
   message : String
   denied : Bool
   fingerprint : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend RoutineWriteToolResult with Eq::{equal, not_equal}

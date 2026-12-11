@@ -8,10 +8,11 @@ pub fn learn_from_demonstration_skill_name() -> String {
 
 ///|
 /// One observed demonstration step (UI / tool / narration).
+#derive(Eq, Debug)
 pub(all) struct DemoStep {
   kind : String
   detail : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend DemoStep with Eq::{equal, not_equal}
@@ -21,10 +22,11 @@ pub extend DemoStep with Debug::{to_repr}
 
 ///|
 /// Recorded demonstration session.
+#derive(Eq, Debug)
 pub(all) struct Demonstration {
   title : String
   steps : Array[DemoStep]
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend Demonstration with Eq::{equal, not_equal}

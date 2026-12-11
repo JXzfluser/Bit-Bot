@@ -1,12 +1,13 @@
 ///|
 /// Description of one dynamic (MCP) tool (CM-0901).
+#derive(Eq, Debug)
 pub(all) struct DynamicToolDesc {
   namespace_ : String
   name : String
   description : String
   input_schema_json : String
   truncated : Bool
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend DynamicToolDesc with Eq::{equal, not_equal}
@@ -154,12 +155,13 @@ pub fn DynamicCatalog::is_discovered(
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct DynamicCall {
   namespace_ : String
   name : String
   arguments_json : String
   write_to_file : Bool
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend DynamicCall with Eq::{equal, not_equal}

@@ -3,13 +3,14 @@
 /// Kernel-contract mock auth (no real OAuth).
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct OutlookDraft {
   id : String
   to_ : String
   subject : String
   body : String
   mut sent : Bool
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend OutlookDraft with Eq::{equal, not_equal}

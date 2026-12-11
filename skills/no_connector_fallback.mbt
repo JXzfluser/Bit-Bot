@@ -3,6 +3,7 @@
 /// Used by scheduling and other vertical skills when a connector is missing.
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ConnectorFallbackPath {
   /// Prefer official connector when Ready.
   UseConnector
@@ -12,7 +13,7 @@ pub(all) enum ConnectorFallbackPath {
   CurlDegrade
   /// Hard failure (forbidden as the only path when degrade is available).
   HardFail
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend ConnectorFallbackPath with Eq::{equal, not_equal}

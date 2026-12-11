@@ -4,11 +4,12 @@
 
 ///|
 /// SendToUser content type for Host rendering.
+#derive(Eq, Debug)
 pub(all) enum SendToUserType {
   Markdown
   Widget
   CursorAgent
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend SendToUserType with Eq::{equal, not_equal}
@@ -27,12 +28,13 @@ pub fn SendToUserType::label(self : SendToUserType) -> String {
 
 ///|
 /// Cloud agent card issued via SendToUser (type=cursor-agent).
+#derive(Eq, Debug)
 pub(all) struct CursorAgentCard {
   bc_id : String
   url : String
   type_label : String
   mut opened : Bool
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend CursorAgentCard with Eq::{equal, not_equal}
@@ -68,11 +70,12 @@ pub fn issue_cursor_agent_card(
 
 ///|
 /// SendToUser envelope carrying a cursor-agent card.
+#derive(Eq, Debug)
 pub(all) struct SendToUserCursorAgent {
   turn_id : String
   send_type : SendToUserType
   card : CursorAgentCard
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend SendToUserCursorAgent with Eq::{equal, not_equal}

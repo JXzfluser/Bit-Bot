@@ -1,12 +1,13 @@
 ///|
 /// CM-0403: flexible timing — named hour lands in ±15min phase; ban blind */N.
+#derive(Eq, Debug)
 pub(all) struct CronPlan {
   expr : String
   timezone : String
   summary : String
   early_minutes : Int32
   late_minutes : Int32
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend CronPlan with Eq::{equal, not_equal}
@@ -52,11 +53,12 @@ pub fn reject_blind_step(expr : String) -> Result[Unit, String] {
 
 ///|
 /// CM-0404 schedule kind: default weekdays daytime; weekend/overnight need explicit exception.
+#derive(Eq, Debug)
 pub(all) enum LooseDailyKind {
   WeekdaysDaytime
   IncludeWeekend
   Overnight
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend LooseDailyKind with Eq::{equal, not_equal}

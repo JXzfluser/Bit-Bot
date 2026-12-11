@@ -2,9 +2,10 @@
 /// CM-2138: one step may return multiple Host effects (Effect[] ≥ 2).
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct StepEffectBatch {
   effects : Array[@tools.Effect]
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend StepEffectBatch with Eq::{equal, not_equal}

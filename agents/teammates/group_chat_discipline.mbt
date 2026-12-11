@@ -4,6 +4,7 @@
 
 ///|
 /// Discipline rules activated when a [room "…"] cue is present.
+#derive(Eq, Debug)
 pub(all) struct GroupChatDiscipline {
   room_name : String
   /// Cue was parsed from a hidden [room] prefix.
@@ -14,7 +15,7 @@ pub(all) struct GroupChatDiscipline {
   collective_address : Bool
   /// Do not treat the turn as a private DM.
   treat_as_private_dm : Bool
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend GroupChatDiscipline with Eq::{equal, not_equal}

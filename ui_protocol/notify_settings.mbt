@@ -4,13 +4,14 @@
 
 ///|
 /// Closed set of per-assistant notification toggles (gear settings / profile).
+#derive(Eq, Debug)
 pub(all) enum AssistantNotifyToggle {
   Desktop
   Sound
   MentionsOnly
   Routines
   Channels
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend AssistantNotifyToggle with Eq::{equal, not_equal}
@@ -31,6 +32,7 @@ pub fn AssistantNotifyToggle::key(self : AssistantNotifyToggle) -> String {
 
 ///|
 /// Snapshot of one assistant's notification settings.
+#derive(Eq, Debug)
 pub(all) struct AssistantNotifySettings {
   assistant_id : String
   desktop : Bool
@@ -38,7 +40,7 @@ pub(all) struct AssistantNotifySettings {
   mentions_only : Bool
   routines : Bool
   channels : Bool
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend AssistantNotifySettings with Eq::{equal, not_equal}

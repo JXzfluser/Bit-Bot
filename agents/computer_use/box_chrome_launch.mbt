@@ -2,12 +2,13 @@
 /// CM-0802: computerUse browser path must use box-chrome (Host mock).
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct ComputerUseBrowserLaunch {
   via_box_chrome : Bool
   launch_path : String
   lockfile_diagnosable : Bool
   rejected_bare : Bool
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend ComputerUseBrowserLaunch with Eq::{equal, not_equal}

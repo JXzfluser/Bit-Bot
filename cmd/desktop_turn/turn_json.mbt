@@ -4,38 +4,43 @@ pub const DESKTOP_TURN_JSON_V : Int32 = 1
 
 ///|
 /// One outbound chat line for Desktop host JSON.
+#derive(Eq, Debug)
 pub(all) struct DesktopMessage {
   role : String
   text : String
-} derive(Eq, Debug)
+}
 
 ///|
 /// Machine row for ListMachines JSON (CM-0701 kinds).
+#derive(Eq, Debug)
 pub(all) struct DesktopMachineRow {
   id : String
   label : String
   kind : String
   status : String
-} derive(Eq, Debug)
+}
 
 ///|
 /// Memory entry snapshot for host transcript.
+#derive(Eq, Debug)
 pub(all) struct DesktopMemoryRow {
   key : String
   value : String
   scope : String
-} derive(Eq, Debug)
+}
 
 ///|
 /// Host effect / tool plan; Desktop executes via Host FFI.
+#derive(Eq, Debug)
 pub(all) struct DesktopEffect {
   kind : String
   command : String
   needs_host_ffi : Bool
-} derive(Eq, Debug)
+}
 
 ///|
 /// Host FFI execution result re-injected as TurnEvent (ADR 0002).
+#derive(Eq, Debug)
 pub(all) struct DesktopHostResult {
   kind : String
   ok : Bool
@@ -43,10 +48,11 @@ pub(all) struct DesktopHostResult {
   stdout : String
   stderr : String
   error : String
-} derive(Eq, Debug)
+}
 
 ///|
 /// Classified user intent for one MoonBit turn.
+#derive(Eq, Debug)
 pub(all) enum TurnIntent {
   Chat
   ListMachines
@@ -60,7 +66,7 @@ pub(all) enum TurnIntent {
     to_~ : String,
     subject~ : String,
     body~ : String,
-    provider~ : String
+    provider~ : String,
   )
   InstallPlugin(plugin_id~ : String)
   UninstallPlugin(plugin_id~ : String)
@@ -101,14 +107,14 @@ pub(all) enum TurnIntent {
     group_id~ : String,
     section_id~ : String,
     from_agent~ : String,
-    body~ : String
+    body~ : String,
   )
   RoomTurn(room~ : String, body~ : String)
   HandoffTask(
     room~ : String,
     from_bot~ : String,
     to_bot~ : String,
-    task~ : String
+    task~ : String,
   )
   SendToAgent(to_id~ : String, body~ : String)
   LaunchCloudAgent(prompt~ : String)
@@ -127,7 +133,7 @@ pub(all) enum TurnIntent {
     to_~ : String,
     subject~ : String,
     body~ : String,
-    unsubscribe~ : String
+    unsubscribe~ : String,
   )
   PersonalSlackDm(owner_id~ : String, text~ : String)
   JobSearch(query~ : String)
@@ -199,7 +205,7 @@ pub(all) enum TurnIntent {
     job~ : String,
     description~ : String,
     avatar~ : String,
-    tags~ : String
+    tags~ : String,
   )
   DuplicateBot(bot_id~ : String)
   PinBot(bot_id~ : String, pinned~ : Bool)
@@ -217,7 +223,7 @@ pub(all) enum TurnIntent {
   LocalExecutionMode(mode~ : String)
   GroupChat(bots_csv~ : String, title~ : String)
   HostContinue
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn TurnIntent::name(self : TurnIntent) -> String {
@@ -404,6 +410,7 @@ fn parse_demo_steps(csv : String) -> Array[@skills.DemoStep] {
 
 ///|
 /// Multi-end TurnContext fields (Grok machine/channel session).
+#derive(Eq, Debug)
 pub(all) struct DesktopTurnContext {
   session_id : String
   machine_id : String
@@ -418,7 +425,7 @@ pub(all) struct DesktopTurnContext {
   /// GP-111/112 (§4.2): the Bot this turn belongs to. Memory is per-Bot, so the
   /// effect command carries it and the Host keeps one slot per id.
   bot_id : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn DesktopTurnContext::default() -> DesktopTurnContext {
@@ -439,6 +446,7 @@ pub fn DesktopTurnContext::default() -> DesktopTurnContext {
 ///|
 /// K-6: 一条工具调用的可回放记录。内核已经记了同样的东西
 /// (`runtime.AgentToolTrace`),这里只是把它带出回合结果,让 Host 能落盘。
+#derive(Eq, Debug)
 pub(all) struct DesktopToolTraceRow {
   tool_name : String
   args_json : String
@@ -447,9 +455,10 @@ pub(all) struct DesktopToolTraceRow {
   exit_code : Int32
   error : Bool
   timestamp : String
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct DesktopTurnResult {
   v : Int32
   ok : Bool
@@ -489,7 +498,7 @@ pub(all) struct DesktopTurnResult {
   agent_approval : Int32
   /// K-6: 本回合的工具调用序列(可回放)。
   agent_traces : Array[DesktopToolTraceRow]
-} derive(Eq, Debug)
+}
 
 ///|
 fn escape_json_string(s : String) -> String {
@@ -1595,11 +1604,12 @@ pub fn parse_memory_seeds(args : Array[String]) -> Array[(String, String)] {
 /// KP-10：一条随回合进内核的技能。`body` = SKILL.md 正文（frontmatter 之后那部分）。
 /// 「在对话里点名让它做一次」靠的就是正文 —— 只带 name/description 的话，模型知道
 /// 有个技能，但不知道要怎么做。
+#derive(Eq, Debug)
 pub struct DesktopSkillSeed {
   name : String
   description : String
   body : String
-} derive(Eq, Debug)
+}
 
 ///|
 /// `--seed-skill <name::description::body>`，可重复（和 `--seed-memory` 同一条通道）。
@@ -5653,7 +5663,9 @@ fn write_effects_json(
     // id = turn_id + kind + 序号:同一轮重放得到同样的 id ⇒ 幂等认得出来;
     // 不同的轮次天然不同 id ⇒ 不会把两次投递混成一次。
     buf.write_string("{\"id\":\"")
-    buf.write_string(escape_json_string(turn_id + ":" + e.kind + ":" + i.to_string()))
+    buf.write_string(
+      escape_json_string(turn_id + ":" + e.kind + ":" + i.to_string()),
+    )
     buf.write_string("\",\"kind\":\"")
     buf.write_string(escape_json_string(e.kind))
     buf.write_string("\",\"command\":\"")

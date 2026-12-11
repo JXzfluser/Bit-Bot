@@ -11,10 +11,11 @@ pub const CLOUD_AGENT_ARTIFACTS_ROOT : String = "/workspace/cloud-agent-artifact
 
 ///|
 /// Delivery target after path policy.
+#derive(Eq, Debug)
 pub(all) enum CloudArtifactDelivery {
   WorkspaceCopy(path~ : String)
   OfficialUrl(url~ : String)
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend CloudArtifactDelivery with Eq::{equal, not_equal}

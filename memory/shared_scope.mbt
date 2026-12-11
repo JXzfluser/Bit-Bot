@@ -3,9 +3,10 @@
 
 ///|
 /// Logical shared-memory tenant / group scope id.
+#derive(Eq, Debug)
 pub(all) struct SharedScopeId {
   value : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend SharedScopeId with Eq::{equal, not_equal}
@@ -19,11 +20,12 @@ pub fn SharedScopeId::new(value : String) -> SharedScopeId {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct SharedMemoryEntry {
   scope : SharedScopeId
   key : String
   value : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend SharedMemoryEntry with Eq::{equal, not_equal}

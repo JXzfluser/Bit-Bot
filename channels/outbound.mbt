@@ -1,9 +1,10 @@
 ///|
 /// CM-1101: outcome of planning an outbound reply relative to inbound channel.
+#derive(Eq, Debug)
 pub(all) enum ChannelDelivery {
   External(channel~ : String)
   InAppOnly
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend ChannelDelivery with Eq::{equal, not_equal}

@@ -23,12 +23,13 @@ pub fn skill_ref_path(
 
 ///|
 /// CM-2167: stable SkillRef — id + source + path (+ description).
+#derive(Eq, Debug)
 pub(all) struct SkillRef {
   id : SkillId
   source : SkillSource
   path : String
   description : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend SkillRef with Eq::{equal, not_equal}

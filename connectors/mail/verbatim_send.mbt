@@ -1,10 +1,11 @@
 ///|
 /// CM-2142: draft card shown → user says send → send exactly as drafted once (no agent edits).
+#derive(Eq, Debug)
 pub(all) struct FrozenDraft {
   to_ : String
   subject : String
   body : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend FrozenDraft with Eq::{equal, not_equal}
@@ -13,12 +14,13 @@ pub extend FrozenDraft with Eq::{equal, not_equal}
 pub extend FrozenDraft with Debug::{to_repr}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct VerbatimSendReceipt {
   to_ : String
   subject : String
   body : String
   send_count : Int32
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend VerbatimSendReceipt with Eq::{equal, not_equal}

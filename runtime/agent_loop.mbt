@@ -35,12 +35,13 @@ pub const LOOP_PROVIDER_ERROR_MARKER : String = "provider_error:"
 /// provider rejects a `role:"tool"` message that does not answer the `id` of a
 /// preceding assistant `tool_calls` entry (DeepSeek answers 422), so a session
 /// that replays a tool loop without them poisons every later turn on that slot.
+#derive(Eq, Debug)
 pub(all) struct LoopMessage {
   role : String
   content : String
   tool_calls : Array[ToolCallReq]
   tool_call_id : String
-} derive(Eq, Debug)
+}
 
 ///|
 /// Build one wire message. Kept as a constructor so adding the call fields did
@@ -61,11 +62,12 @@ pub extend LoopMessage with Eq::{equal, not_equal}
 pub extend LoopMessage with Debug::{to_repr}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct ToolCallReq {
   id : String
   name : String
   arguments_json : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend ToolCallReq with Eq::{equal, not_equal}
@@ -74,11 +76,12 @@ pub extend ToolCallReq with Eq::{equal, not_equal}
 pub extend ToolCallReq with Debug::{to_repr}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct LlmChatReply {
   content : String
   tool_calls : Array[ToolCallReq]
   cancelled : Bool
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend LlmChatReply with Eq::{equal, not_equal}
@@ -87,11 +90,12 @@ pub extend LlmChatReply with Eq::{equal, not_equal}
 pub extend LlmChatReply with Debug::{to_repr}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ApprovalVerdict {
   ApprovalAllow
   ApprovalDeny
   ApprovalCancel
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend ApprovalVerdict with Eq::{equal, not_equal}
@@ -103,6 +107,7 @@ pub extend ApprovalVerdict with Debug::{to_repr}
 /// Why a run stopped. `TokenBudget` is the second stop condition (the
 /// session budget ran out), `Failed` is the stop-loss after repeated tool
 /// failures, `ProviderFailed` is a model provider failure.
+#derive(Eq, Debug)
 pub(all) enum LoopStop {
   Final
   MaxSteps
@@ -110,7 +115,7 @@ pub(all) enum LoopStop {
   TokenBudget
   Failed
   ProviderFailed
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend LoopStop with Eq::{equal, not_equal}
@@ -122,13 +127,14 @@ pub extend LoopStop with Debug::{to_repr}
 /// Why one tool call failed. `UnknownTool` / `InvalidArguments` are model
 /// mistakes, `ToolExecutionFailed` is the tool, `ApprovalDenied` is the user,
 /// `ProviderFailed` is the model provider.
+#derive(Eq, Debug)
 pub(all) enum LoopFailureKind {
   UnknownTool
   InvalidArguments
   ToolExecutionFailed
   ApprovalDenied
   ProviderFailed
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend LoopFailureKind with Eq::{equal, not_equal}
@@ -139,6 +145,7 @@ pub extend LoopFailureKind with Debug::{to_repr}
 ///|
 /// One structured failure record. The observation the model sees is a
 /// rendering of this record, not the record itself.
+#derive(Eq, Debug)
 pub(all) struct LoopFailure {
   kind : LoopFailureKind
   tool_name : String
@@ -147,7 +154,7 @@ pub(all) struct LoopFailure {
   step : Int32
   attempt : Int32
   blocked : Bool
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend LoopFailure with Eq::{equal, not_equal}
@@ -159,11 +166,12 @@ pub extend LoopFailure with Debug::{to_repr}
 /// L3 failure recovery policy: how often one tool may fail before the kernel
 /// refuses it, how many failures in a row stop the loop, and how many steps a
 /// failed tool has to cool down before it may run again.
+#derive(Eq, Debug)
 pub(all) struct LoopRetryPolicy {
   max_attempts_per_tool : Int32
   max_consecutive_failures : Int32
   backoff_steps : Int32
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend LoopRetryPolicy with Eq::{equal, not_equal}
@@ -180,6 +188,7 @@ pub fn default_retry_policy() -> LoopRetryPolicy {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct AgentRun {
   turn_id : String
   stop : LoopStop
@@ -194,7 +203,7 @@ pub(all) struct AgentRun {
   traces : Array[AgentToolTrace]
   todos : Array[TodoItem]
   context : AgentContext
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend AgentRun with Eq::{equal, not_equal}
@@ -205,6 +214,7 @@ pub extend AgentRun with Debug::{to_repr}
 ///|
 /// Live counters of one run. `mut` fields are shared, so a helper can
 /// update them without returning them.
+#derive(Eq, Debug)
 pub(all) struct RunState {
   mut steps : Int32
   mut exec_count : Int32
@@ -217,7 +227,7 @@ pub(all) struct RunState {
   mut last_failed_step : Map[String, Int32]
   mut last_kind : Map[String, LoopFailureKind]
   mut tool_attempts : Map[String, Int32]
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend RunState with Eq::{equal, not_equal}

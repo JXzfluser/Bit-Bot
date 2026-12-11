@@ -1,6 +1,7 @@
 ///|
 /// CM-1007: mailbox create_draft — stays in Drafts; never sends.
 /// Attachments via UploadFile when needed.
+#derive(Eq, Debug)
 pub(all) struct MailboxDraft {
   id : String
   to_ : String
@@ -9,7 +10,7 @@ pub(all) struct MailboxDraft {
   /// Attachment paths under /workspace (from UploadFile).
   attachment_paths : Array[String]
   mut sent : Bool
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend MailboxDraft with Eq::{equal, not_equal}

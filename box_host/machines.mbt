@@ -1,10 +1,11 @@
 ///|
 /// CM-0701: registered user machine (id / label / kind / connection status).
+#derive(Eq, Debug)
 pub(all) enum MachineKind {
   Desktop
   Ios
   Android
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend MachineKind with Eq::{equal, not_equal}
@@ -22,10 +23,11 @@ pub fn MachineKind::name(self : MachineKind) -> String {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum MachineStatus {
   Connected
   Disconnected
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend MachineStatus with Eq::{equal, not_equal}
@@ -42,12 +44,13 @@ pub fn MachineStatus::name(self : MachineStatus) -> String {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct MachineInfo {
   id : String
   label : String
   kind : MachineKind
   status : MachineStatus
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend MachineInfo with Eq::{equal, not_equal}
@@ -186,12 +189,7 @@ pub fn MachineRegistry::register_machine(
     }
     i = i + 1
   }
-  self.machines.push({
-    id: mid,
-    label: mid,
-    kind,
-    status: Connected,
-  })
+  self.machines.push({ id: mid, label: mid, kind, status: Connected, })
 }
 
 ///|
@@ -365,10 +363,11 @@ pub fn MachineRegistry::copy_to_box(
 
 ///|
 /// CM-0704 overwrite policy: explicit allow or refuse.
+#derive(Eq, Debug)
 pub(all) enum OverwritePolicy {
   Allow
   Refuse
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend OverwritePolicy with Eq::{equal, not_equal}

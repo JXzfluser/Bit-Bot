@@ -9,6 +9,7 @@
 
 ///|
 /// 夏令时规则。
+#derive(Eq, Debug)
 pub(all) enum DstRule {
   /// 全年不变（中国大陆 / 香港 / 新加坡 / 印度等）。
   NoDst
@@ -17,7 +18,7 @@ pub(all) enum DstRule {
   UsDst
   /// 欧盟：3 月最后一个周日 01:00 UTC 起，10 月最后一个周日 01:00 UTC 止。
   EuDst
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend DstRule with Eq::{equal, not_equal}

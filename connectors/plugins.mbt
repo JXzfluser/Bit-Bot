@@ -1,10 +1,11 @@
 ///|
 /// CM-0503: plugin / connector bundle that ships skills.
+#derive(Eq, Debug)
 pub(all) struct PluginSkillSpec {
   name : String
   description : String
   skill_md : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend PluginSkillSpec with Eq::{equal, not_equal}
@@ -14,10 +15,11 @@ pub extend PluginSkillSpec with Debug::{to_repr}
 
 ///|
 /// GP-A3: MCP tool shipped by a plugin (enable/disable per tool, spec §2.5).
+#derive(Eq, Debug)
 pub(all) struct PluginToolSpec {
   name : String
   description : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend PluginToolSpec with Eq::{equal, not_equal}
@@ -26,6 +28,7 @@ pub extend PluginToolSpec with Eq::{equal, not_equal}
 pub extend PluginToolSpec with Debug::{to_repr}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct PluginBundle {
   id : String
   display_name : String
@@ -34,7 +37,7 @@ pub(all) struct PluginBundle {
   mcp_namespace : String
   /// GP-A3: declared MCP tools (catalog surface; enabled flags live Host-side).
   mcp_tools : Array[PluginToolSpec]
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend PluginBundle with Eq::{equal, not_equal}
@@ -413,13 +416,14 @@ pub fn PluginRegistry::ready_namespaces(self : PluginRegistry) -> Array[String] 
 
 ///|
 /// CM-2108: GetPlugin metadata — id + skills list.
+#derive(Eq, Debug)
 pub(all) struct PluginMetadata {
   id : String
   display_name : String
   skills : Array[PluginSkillSpec]
   mcp_namespace : String
   mcp_tools : Array[PluginToolSpec]
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend PluginMetadata with Eq::{equal, not_equal}

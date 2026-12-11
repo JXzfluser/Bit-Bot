@@ -1,9 +1,10 @@
 ///|
 /// Timing flexibility for a routine schedule (CM-0401).
+#derive(Eq, Debug)
 pub(all) enum Timing {
   Exact
   Flexible
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend Timing with Eq::{equal, not_equal}
@@ -13,6 +14,7 @@ pub extend Timing with Debug::{to_repr}
 
 ///|
 /// Editable routine specification — get returns prompt/trigger/timing for edit-from-get.
+#derive(Eq, Debug)
 pub(all) struct RoutineSpec {
   id : String
   name : String
@@ -22,7 +24,7 @@ pub(all) struct RoutineSpec {
   enabled : Bool
   early_minutes : Int32
   late_minutes : Int32
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend RoutineSpec with Eq::{equal, not_equal}
@@ -32,6 +34,7 @@ pub extend RoutineSpec with Debug::{to_repr}
 
 ///|
 /// Partial update — never rewrite an entire spec from memory.
+#derive(Eq, Debug)
 pub(all) struct RoutinePatch {
   name : String?
   prompt : String?
@@ -40,7 +43,7 @@ pub(all) struct RoutinePatch {
   enabled : Bool?
   early_minutes : Int32?
   late_minutes : Int32?
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend RoutinePatch with Eq::{equal, not_equal}
@@ -335,11 +338,12 @@ fn validate_cron_body(expr : String) -> Result[Unit, String] {
 
 ///|
 /// CM-0414: terminal wake reasons that delete the routine.
+#derive(Eq, Debug)
 pub(all) enum TerminalWakeReason {
   PrMerged
   PrClosed
   TimedWatchEnded
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend TerminalWakeReason with Eq::{equal, not_equal}
@@ -405,10 +409,11 @@ pub fn RoutineStore::on_terminal_wake(
 
 ///|
 /// CM-0414: timed watch — self-expires after deadline.
+#derive(Eq, Debug)
 pub(all) struct TimedWatch {
   routine_id : String
   expires_at_ms : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend TimedWatch with Eq::{equal, not_equal}

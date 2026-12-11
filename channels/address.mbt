@@ -1,10 +1,11 @@
 ///|
 /// Slack-style address: `slack:<channel>:<thread_ts>` or `slack:<channel>` or bare chat.
+#derive(Eq, Debug)
 pub(all) struct ChannelAddress {
   kind : ChannelKind
   channel_id : String
   thread_ts : String?
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend ChannelAddress with Eq::{equal, not_equal}

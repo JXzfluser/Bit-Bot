@@ -3,12 +3,13 @@
 /// Coordinates with source-control (CM-1305); does not break mirror→origin rules.
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum CodeChangeScope {
   /// Edits only on the box /workspace (safe default).
   BoxWorkspace
   /// In-repo checkout on a registered machine (requires explicit user ask).
   MachineCheckout
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend CodeChangeScope with Eq::{equal, not_equal}
@@ -17,6 +18,7 @@ pub extend CodeChangeScope with Eq::{equal, not_equal}
 pub extend CodeChangeScope with Debug::{to_repr}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct CodeChangePlan {
   scope : CodeChangeScope
   /// Backend chosen via source-control routing.
@@ -26,7 +28,7 @@ pub(all) struct CodeChangePlan {
   paths : Array[String]
   /// Origin triggers only when source-control allows.
   may_register_origin_trigger : Bool
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend CodeChangePlan with Eq::{equal, not_equal}

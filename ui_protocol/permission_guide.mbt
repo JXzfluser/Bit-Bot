@@ -3,12 +3,13 @@
 
 ///|
 /// Why a surface is missing permission / connection.
+#derive(Eq, Debug)
 pub(all) enum MissingPermissionKind {
   ConnectorNeedsAuth(namespace_~ : String)
   ConnectorNeedsGrant(namespace_~ : String)
   LocalExecutionDisabled
   DeviceToolPermission(tool~ : String)
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend MissingPermissionKind with Eq::{equal, not_equal}
@@ -40,13 +41,14 @@ pub fn MissingPermissionKind::settings_anchor(
 
 ///|
 /// Guide outcome when permission is missing.
+#derive(Eq, Debug)
 pub(all) struct MissingPermissionGuide {
   kind : MissingPermissionKind
   open_settings : OpenSettingsIntent
   /// Must stay false — never pretend the surface is already connected.
   pretends_connected : Bool
   guidance : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend MissingPermissionGuide with Eq::{equal, not_equal}

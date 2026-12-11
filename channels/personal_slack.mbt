@@ -1,9 +1,10 @@
 ///|
 /// CM-1103: Personal Slack bot — only DMs the owner; shared-channel politely refused.
+#derive(Eq, Debug)
 pub(all) enum PersonalSlackSendResult {
   SentDm(owner_id~ : String, text~ : String)
   RefusedSharedChannel(hint~ : String)
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend PersonalSlackSendResult with Eq::{equal, not_equal}

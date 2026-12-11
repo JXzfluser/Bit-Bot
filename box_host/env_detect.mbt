@@ -3,6 +3,7 @@
 /// Host-integration remains GAP.
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum BoxRuntimeKind {
   /// Local Docker container (/.dockerenv present, not hosted pod markers).
   LocalDocker
@@ -10,7 +11,7 @@ pub(all) enum BoxRuntimeKind {
   HostedAnyrun
   /// Neither marker — bare / unknown.
   Unknown
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend BoxRuntimeKind with Eq::{equal, not_equal}
@@ -29,11 +30,12 @@ pub fn BoxRuntimeKind::label(self : BoxRuntimeKind) -> String {
 
 ///|
 /// Injectable probe inputs for kernel-contract mock (no real Host FS probe).
+#derive(Eq, Debug)
 pub(all) struct EnvProbe {
   dockerenv_present : Bool
   /// Hosted pod / anyrun markers (e.g. ANYRUN=1, KUBERNETES_SERVICE_HOST).
   hosted_anyrun_markers : Bool
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend EnvProbe with Eq::{equal, not_equal}
@@ -71,11 +73,12 @@ pub fn detect_box_runtime(probe : EnvProbe) -> BoxRuntimeKind {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct EnvDiagnostic {
   runtime : BoxRuntimeKind
   dockerenv_path : String
   summary : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend EnvDiagnostic with Eq::{equal, not_equal}

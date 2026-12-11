@@ -9,6 +9,7 @@ pub fn export_bot_template_skill_name() -> String {
 
 ///|
 /// Source bot profile/config used to build an export pack.
+#derive(Eq, Debug)
 pub(all) struct BotExportSource {
   bot_id : String
   name : String
@@ -18,7 +19,7 @@ pub(all) struct BotExportSource {
   skill_names : Array[String]
   /// Must NEVER appear in the export pack.
   secrets : Array[String]
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend BotExportSource with Eq::{equal, not_equal}
@@ -28,10 +29,11 @@ pub extend BotExportSource with Debug::{to_repr}
 
 ///|
 /// Kind of export: shareable template ≠ team copy.
+#derive(Eq, Debug)
 pub(all) enum BotExportKind {
   ShareableTemplate
   TeamCopy
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend BotExportKind with Eq::{equal, not_equal}
@@ -49,6 +51,7 @@ pub fn BotExportKind::label(self : BotExportKind) -> String {
 
 ///|
 /// Exported pack contents (kernel-contract).
+#derive(Eq, Debug)
 pub(all) struct BotTemplatePack {
   kind : BotExportKind
   bot_id : String
@@ -58,7 +61,7 @@ pub(all) struct BotTemplatePack {
   skill_names : Array[String]
   /// Serialized manifest body (must be secret-free).
   manifest : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend BotTemplatePack with Eq::{equal, not_equal}

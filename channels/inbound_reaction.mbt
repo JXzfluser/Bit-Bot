@@ -4,12 +4,13 @@
 
 ///|
 /// Inbound reaction event (emoji on a prior message).
+#derive(Eq, Debug)
 pub(all) struct InboundReaction {
   emoji : String
   target_message_id : String
   channel_hint : String?
   useful : Bool
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend InboundReaction with Eq::{equal, not_equal}
@@ -29,12 +30,13 @@ pub fn InboundReaction::new(
 
 ///|
 /// Disposition after a reaction wake.
+#derive(Eq, Debug)
 pub(all) enum ReactionWakeDisposition {
   /// Lightweight ack: wake only, do not reply to the channel.
   WakeNoReply
   /// Useful signal — agent may act (tool / follow-up), still no forced reply.
   ActWhenUseful(reason~ : String)
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend ReactionWakeDisposition with Eq::{equal, not_equal}
@@ -99,11 +101,12 @@ pub fn handle_inbound_reaction(
 
 ///|
 /// Plan outbound for a reaction wake: never force a reply envelope.
+#derive(Eq, Debug)
 pub(all) struct ReactionOutboundPlan {
   disposition : ReactionWakeDisposition
   reply_forced : Bool
   outbound_count : Int32
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend ReactionOutboundPlan with Eq::{equal, not_equal}

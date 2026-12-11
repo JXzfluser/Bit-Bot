@@ -1,11 +1,12 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum CloudJobStatus {
   Queued
   Running
   Succeeded
   Failed(message~ : String)
   Cancelled
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend CloudJobStatus with Eq::{not_equal, equal}
@@ -15,13 +16,14 @@ pub extend CloudJobStatus with Debug::{to_repr}
 
 ///|
 /// Placeholder for a remote Cloud Agent job submitted by the runtime.
+#derive(Eq, Debug)
 pub(all) struct CloudAgentJob {
   id : String
   prompt : String
   status : CloudJobStatus
   created_at_ms : Int64
   result_uri : String?
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend CloudAgentJob with Eq::{not_equal, equal}

@@ -1,11 +1,12 @@
 ///|
 /// CM-0201 / CM-0203: agent display profile (name / title / description).
+#derive(Eq, Debug)
 pub(all) struct AgentProfile {
   id : String
   name : String
   title : String
   description : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend AgentProfile with Eq::{equal, not_equal}
@@ -25,11 +26,12 @@ pub fn AgentProfile::new(
 
 ///|
 /// Snapshot of one sidebar row for an agent.
+#derive(Eq, Debug)
 pub(all) struct SidebarEntry {
   agent_id : String
   display_name : String
   title : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend SidebarEntry with Eq::{equal, not_equal}
@@ -39,12 +41,13 @@ pub extend SidebarEntry with Debug::{to_repr}
 
 ///|
 /// Info panel fields shown beside the chat.
+#derive(Eq, Debug)
 pub(all) struct InfoPanelSnapshot {
   agent_id : String
   name : String
   title : String
   description : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend InfoPanelSnapshot with Eq::{equal, not_equal}

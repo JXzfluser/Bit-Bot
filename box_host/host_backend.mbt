@@ -5,11 +5,12 @@
 
 ///|
 /// Stub MCP transport config for Live (real JSON-RPC lands later — G-MCP-*).
+#derive(Eq, Debug)
 pub(all) struct McpTransportConfig {
   /// "stdio" | "http" | "sse" (stub labels only).
   kind : String
   endpoint : String?
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend McpTransportConfig with Eq::{equal, not_equal}
@@ -19,6 +20,7 @@ pub extend McpTransportConfig with Debug::{to_repr}
 
 ///|
 /// Live Host configuration (G-ABI-1).
+#derive(Eq, Debug)
 pub(all) struct LiveHostConfig {
   /// e.g. Some(":1") for desktop capture (CM-0605 I).
   display : String?
@@ -26,7 +28,7 @@ pub(all) struct LiveHostConfig {
   mcp_transport : McpTransportConfig?
   /// Whether real UI automation probes are allowed.
   ui_automation : Bool
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend LiveHostConfig with Eq::{equal, not_equal}
@@ -56,12 +58,13 @@ pub fn LiveHostConfig::default_workspace(
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum HostBackend {
   /// U / kernel-contract only — `HostAbi::mock()`.
   Mock
   /// I / host-integration — real FFI path; failure must not degrade to Mock.
   Live(LiveHostConfig)
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend HostBackend with Eq::{equal, not_equal}
@@ -87,10 +90,11 @@ pub fn HostBackend::is_live(self : HostBackend) -> Bool {
 
 ///|
 /// CM-0605 / G-SCR: frame provenance. Placeholder never counts as I evidence.
+#derive(Eq, Debug)
 pub(all) enum FrameOrigin {
   Placeholder
   LiveDisplay
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend FrameOrigin with Eq::{equal, not_equal}
@@ -100,13 +104,14 @@ pub extend FrameOrigin with Debug::{to_repr}
 
 ///|
 /// G-ABI-2: audit span for Live side-effects (tool, duration, artifact path).
+#derive(Eq, Debug)
 pub(all) struct AuditSpan {
   tool_name : String
   duration_ms : Int32
   artifact_path : String?
   ok : Bool
   detail : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend AuditSpan with Eq::{equal, not_equal}

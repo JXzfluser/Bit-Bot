@@ -3,12 +3,13 @@
 /// Listener shapes + optional filter ids; missing connector → auto connect card.
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ExternalEventConnector {
   Teams
   Linear
   Sentry
   PagerDuty
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend ExternalEventConnector with Eq::{equal, not_equal}
@@ -40,6 +41,7 @@ pub fn ExternalEventConnector::namespace_hint(
 
 ///|
 /// Optional filter ids per connector (team/tenant, team key, project, service).
+#derive(Eq, Debug)
 pub(all) struct ExternalListenerShape {
   connector : ExternalEventConnector
   /// Event kind string (e.g. message, issue.created, alert.triggered).
@@ -47,7 +49,7 @@ pub(all) struct ExternalListenerShape {
   /// Optional filter id (Teams team/channel, Linear team, Sentry project, PD service).
   filter_id : String?
   connector_connected : Bool
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend ExternalListenerShape with Eq::{equal, not_equal}
@@ -114,12 +116,13 @@ pub fn validate_external_listener(
 
 ///|
 /// Auto card when connector is missing / not connected.
+#derive(Eq, Debug)
 pub(all) struct MissingConnectorAutoCard {
   connector : ExternalEventConnector
   namespace_hint : String
   reason : String
   shown : Bool
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend MissingConnectorAutoCard with Eq::{equal, not_equal}
@@ -136,11 +139,12 @@ pub fn MissingConnectorAutoCard::is_auto_card(
 
 ///|
 /// Outcome of preparing an external event listener (CM-0409).
+#derive(Eq, Debug)
 pub(all) enum ExternalListenerPrep {
   Ready(shape~ : ExternalListenerShape)
   ShowAutoCard(card~ : MissingConnectorAutoCard)
   Invalid(reason~ : String)
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend ExternalListenerPrep with Eq::{equal, not_equal}

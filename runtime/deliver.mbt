@@ -164,11 +164,12 @@ pub fn is_short_ack(body : String) -> Bool {
 
 ///|
 /// CM-0101: host-visible delivery record — Text part required.
+#derive(Eq, Debug)
 pub(all) struct DeliveredMessage {
   turn_id : String
   text : String
   channel_hint : String?
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend DeliveredMessage with Eq::{not_equal, equal}

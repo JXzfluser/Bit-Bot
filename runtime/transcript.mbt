@@ -2,11 +2,12 @@
 /// CM-2150: ReadTranscript — read own / child / other-assistant tool traces.
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum TranscriptScope {
   Own
   Child
   OtherAssistant
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend TranscriptScope with Eq::{equal, not_equal}
@@ -25,11 +26,12 @@ pub fn TranscriptScope::label(self : TranscriptScope) -> String {
 
 ///|
 /// One recorded tool call inside a transcript.
+#derive(Eq, Debug)
 pub(all) struct ToolCallTrace {
   tool_name : String
   args_json : String
   result_snippet : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend ToolCallTrace with Eq::{equal, not_equal}
@@ -38,11 +40,12 @@ pub extend ToolCallTrace with Eq::{equal, not_equal}
 pub extend ToolCallTrace with Debug::{to_repr}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum TranscriptEntryKind {
   AssistantText
   ToolCall
   SystemNote
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend TranscriptEntryKind with Eq::{equal, not_equal}
@@ -51,13 +54,14 @@ pub extend TranscriptEntryKind with Eq::{equal, not_equal}
 pub extend TranscriptEntryKind with Debug::{to_repr}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct TranscriptEntry {
   scope : TranscriptScope
   agent_id : String
   kind : TranscriptEntryKind
   tool_call : ToolCallTrace?
   text : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend TranscriptEntry with Eq::{equal, not_equal}

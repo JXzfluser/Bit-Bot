@@ -3,12 +3,13 @@
 /// Messages are agent-to-agent (not user-visible unless marked).
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct AgentMessage {
   from_id : String
   to_id : String
   body : String
   user_visible : Bool
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend AgentMessage with Eq::{equal, not_equal}
@@ -107,6 +108,7 @@ pub fn SendToAgentBus::end_turn(self : SendToAgentBus) -> Unit {
 
 ///|
 /// CM-2141: fan-out plan — notify multiple assistants.
+#derive(Eq, Debug)
 pub(all) enum FanoutPlan {
   /// Single recipient — no ask required.
   Single(to_id~ : String)
@@ -114,7 +116,7 @@ pub(all) enum FanoutPlan {
   ExplicitFanout(to_ids~ : Array[String])
   /// Wanted multi notify without user ask — must ask first.
   MustAskUserFirst(to_ids~ : Array[String], reason~ : String)
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend FanoutPlan with Eq::{equal, not_equal}

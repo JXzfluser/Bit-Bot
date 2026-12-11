@@ -1,5 +1,6 @@
 ///|
 /// CM-2154: [agent] inbound / InboundKind::Agent — divert; do NOT answer as user question.
+#derive(Eq, Debug)
 pub(all) enum InboundHandleResult {
   /// User question path — may answer / ack.
   AnswerAsUser(text~ : String)
@@ -7,7 +8,7 @@ pub(all) enum InboundHandleResult {
   DivertAgent(payload~ : String)
   /// Hidden / routine — silent path.
   DivertNonUser(kind~ : InboundKind, payload~ : String)
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend InboundHandleResult with Eq::{equal, not_equal}

@@ -1,10 +1,11 @@
 ///|
 /// CM-2152: first-turn onboarding — non-empty description → short announce + start work
 /// (skip getting-started); empty description → show getting-started.
+#derive(Eq, Debug)
 pub(all) enum FirstTurnPlan {
   StartWork(announce~ : String)
   ShowGettingStarted
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend FirstTurnPlan with Eq::{equal, not_equal}

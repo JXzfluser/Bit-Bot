@@ -1,8 +1,9 @@
 ///|
+#derive(Eq, Debug)
 pub(all) struct SkillId {
   ns : String
   name : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend SkillId with Eq::{not_equal, equal}
@@ -16,11 +17,12 @@ pub fn SkillId::qualified(self : SkillId) -> String {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct SkillMeta {
   id : SkillId
   description : String
   enabled : Bool
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend SkillMeta with Eq::{not_equal, equal}
@@ -29,9 +31,10 @@ pub extend SkillMeta with Eq::{not_equal, equal}
 pub extend SkillMeta with Debug::{to_repr}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct SkillCatalog {
   skills : Array[SkillMeta]
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend SkillCatalog with Eq::{not_equal, equal}

@@ -4,12 +4,13 @@
 
 ///|
 /// Outbound mode for channel send planning.
+#derive(Eq, Debug)
 pub(all) enum OutboundSendMode {
   /// Default: show draft card; send only after user press.
   DraftCard
   /// Exception: direct send without draft card (skill-gated).
   DirectSend
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend OutboundSendMode with Eq::{equal, not_equal}
@@ -35,13 +36,14 @@ pub fn OutboundSendMode::is_direct(self : OutboundSendMode) -> Bool {
 
 ///|
 /// Context for a live meeting chat outbound attempt.
+#derive(Eq, Debug)
 pub(all) struct LiveMeetingChatContext {
   /// True when the channel is live meeting chat (not ordinary DM/mail).
   is_live_meeting_chat : Bool
   /// True when the meetings / live-meeting skill explicitly allows direct send.
   skill_allows_direct_send : Bool
   body : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend LiveMeetingChatContext with Eq::{equal, not_equal}
@@ -67,10 +69,11 @@ pub fn plan_live_meeting_chat_outbound(
 
 ///|
 /// Execute planned mode: DirectSend returns sent body; DraftCard returns pending card.
+#derive(Eq, Debug)
 pub(all) enum LiveMeetingChatOutboundResult {
   SentDirect(body~ : String)
   PendingDraftCard(body~ : String)
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend LiveMeetingChatOutboundResult with Eq::{equal, not_equal}

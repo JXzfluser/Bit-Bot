@@ -1,9 +1,10 @@
 ///|
 /// Assistant-owned inbox identity (CM-1001–1003).
+#derive(Eq, Debug)
 pub(all) struct InboxId {
   local_part : String
   domain : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend InboxId with Eq::{equal, not_equal}
@@ -26,11 +27,12 @@ pub(all) struct MailService {
 
 ///|
 /// CM-1004: attachment; openable when path is valid under /workspace.
+#derive(Eq, Debug)
 pub(all) struct EmailAttachment {
   name : String
   path : String
   openable : Bool
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend EmailAttachment with Eq::{equal, not_equal}
@@ -48,12 +50,13 @@ pub fn EmailAttachment::make(name~ : String, path~ : String) -> EmailAttachment 
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct MailThread {
   id : String
   subject : String
   snippet : String
   attachments : Array[EmailAttachment]
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend MailThread with Eq::{equal, not_equal}

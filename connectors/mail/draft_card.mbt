@@ -1,11 +1,12 @@
 ///|
 /// CM-1005: DraftExternalMessage card — editable; send only after user presses Send.
+#derive(Eq, Debug)
 pub(all) struct DraftEmailCard {
   to_ : String
   subject : String
   body : String
   mut user_pressed_send : Bool
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend DraftEmailCard with Eq::{equal, not_equal}

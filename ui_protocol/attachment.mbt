@@ -1,10 +1,11 @@
 ///|
 /// Reference to a file the UI may deliver as an attachment (CM-0106).
+#derive(Eq, Debug)
 pub(all) struct AttachmentRef {
   name : String
   mime : String
   path : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend AttachmentRef with Eq::{not_equal, equal}
@@ -101,9 +102,10 @@ pub fn deliverable_attachment(
 
 ///|
 /// CM-2137: inbound user attachments attached to a turn opening.
+#derive(Eq, Debug)
 pub(all) struct InboundAttachmentBag {
   refs : Array[AttachmentRef]
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend InboundAttachmentBag with Eq::{equal, not_equal}

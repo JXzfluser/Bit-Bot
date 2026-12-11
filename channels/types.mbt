@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ChannelKind {
   Chat
   Email
@@ -16,7 +17,7 @@ pub(all) enum ChannelKind {
   Feishu
   /// CN product: 企业微信 wecom:<touser|chatid>
   WeCom
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend ChannelKind with Eq::{not_equal, equal}
@@ -25,10 +26,11 @@ pub extend ChannelKind with Eq::{not_equal, equal}
 pub extend ChannelKind with Debug::{to_repr}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct ChannelId {
   kind : ChannelKind
   id : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend ChannelId with Eq::{not_equal, equal}
@@ -55,6 +57,7 @@ pub fn ChannelId::render(self : ChannelId) -> String {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct InboundMessage {
   channel : ChannelId
   message_id : String
@@ -62,7 +65,7 @@ pub(all) struct InboundMessage {
   body : String
   received_at_ms : Int64
   thread_id : String?
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend InboundMessage with Eq::{not_equal, equal}

@@ -7,11 +7,12 @@ pub const USER_X_NAMESPACE : String = "user-X"
 
 ///|
 /// Tool categories on the authenticated X MCP surface.
+#derive(Eq, Debug)
 pub(all) enum XMcpToolKind {
   Posts
   Bookmarks
   Chat
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend XMcpToolKind with Eq::{equal, not_equal}
@@ -30,13 +31,14 @@ pub fn XMcpToolKind::label(self : XMcpToolKind) -> String {
 
 ///|
 /// One dynamic tool entry exposed under user-X.
+#derive(Eq, Debug)
 pub(all) struct XMcpToolSpec {
   name : String
   kind : XMcpToolKind
   description : String
   /// Read-only tools are testable without write side effects.
   readonly_ : Bool
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend XMcpToolSpec with Eq::{equal, not_equal}

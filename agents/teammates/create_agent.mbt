@@ -3,11 +3,12 @@
 
 ///|
 /// Role / capability boundary for a created teammate assistant.
+#derive(Eq, Debug)
 pub(all) struct AgentRoleBoundary {
   role : String
   can_send_to_user : Bool
   can_use_shell : Bool
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend AgentRoleBoundary with Eq::{equal, not_equal}
@@ -17,11 +18,12 @@ pub extend AgentRoleBoundary with Debug::{to_repr}
 
 ///|
 /// Created teammate assistant record.
+#derive(Eq, Debug)
 pub(all) struct CreatedAgent {
   id : String
   name : String
   boundary : AgentRoleBoundary
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend CreatedAgent with Eq::{equal, not_equal}

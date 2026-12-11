@@ -2,11 +2,12 @@
 /// CM-2002: language follow — reply in the user's ask language (Settings language anchor).
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum AskLanguage {
   Zh
   En
   Other
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend AskLanguage with Eq::{equal, not_equal}

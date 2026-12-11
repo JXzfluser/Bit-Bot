@@ -3,12 +3,13 @@
 /// pr-opened / pushed / merged / comment.
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum OriginTriggerEvent {
   PrOpened
   Pushed
   Merged
   Comment
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend OriginTriggerEvent with Eq::{equal, not_equal}
