@@ -1,27 +1,27 @@
 {
   "ok": true,
-  "generated_at": "2026-12-11T13:11:12.545Z",
+  "generated_at": "2026-12-11T13:34:59.810Z",
   "week": {
     "from": "2026-12-07",
     "to": "2026-12-13"
   },
   "north_star": {
-    "ready_this_week": 1,
+    "ready_this_week": 2,
     "published_this_week": 0,
-    "created_this_week": 0,
-    "ready_now": 1,
+    "created_this_week": 1,
+    "ready_now": 2,
     "published_now": 1,
     "target_ready_per_week": 1
   },
   "content": {
     "topics_total": 3,
     "topics_ready": 3,
-    "articles_total": 2,
+    "articles_total": 3,
     "funnel": {
       "ok": true,
       "window": {
-        "from": "2026-12-04T13:11:12.553Z",
-        "to": "2026-12-11T13:11:12.553Z",
+        "from": "2026-12-04T13:34:59.816Z",
+        "to": "2026-12-11T13:34:59.816Z",
         "days": 7
       },
       "steps": [
@@ -46,8 +46,8 @@
         {
           "key": "publish",
           "label": "已发布",
-          "n": 1,
-          "rate": 100
+          "n": 0,
+          "rate": 0
         }
       ],
       "articles": 1,
@@ -58,34 +58,40 @@
         "median": 0,
         "max": 0
       },
-      "summary": "7 天 1 篇：成稿 1、审稿过 1、发布 1，还没有阅读数据"
+      "summary": "7 天 1 篇：成稿 1、审稿过 1、发布 0，还没有阅读数据"
     }
   },
   "readiness": {
     "ready": [
       {
+        "id": "20261211-2-次回滚后-我为什么还留着这版-Skill",
+        "title": "2 次回滚后，我为什么还留着这版 Skill",
+        "stage": "publish"
+      },
+      {
         "id": "20261204-Agent-接手周报后-我每周省下-90-分钟",
         "title": "Agent 接手周报后，我每周省下 90 分钟",
-        "stage": "design"
+        "stage": "publish"
       }
     ],
     "not_ready": []
   },
   "goals": {
-    "total": 1,
+    "total": 0,
     "open": 0,
-    "blocked": 1,
-    "top": {
-      "id": "g-mxg8khlk-68m9",
-      "title": "本周交付 1 篇能发的稿",
-      "state": "blocked",
-      "due": "2026-12-16",
-      "success": "草稿箱里有一篇排好版、审稿通过、有封面的稿",
-      "next_action": "在公众号后台「设置与开发 → 基本配置 → IP 白名单」加入 113.80.15.229；然后重跑 cover + publish。",
-      "blocker": "公众号 API 被 IP 白名单拦住：113.80.15.229 未加入后台白名单，token 取不到，封面/草稿都发不出。"
-    }
+    "blocked": 0,
+    "top": null
   },
   "articles": [
+    {
+      "id": "20261211-2-次回滚后-我为什么还留着这版-Skill",
+      "title": "2 次回滚后，我为什么还留着这版 Skill",
+      "stage": "publish",
+      "created_at": "2026-12-11T13:26:53.482Z",
+      "updated_at": "2026-12-11T13:34:18.927Z",
+      "ready": true,
+      "readiness_issue": null
+    },
     {
       "id": "20261204-实测-把公众号周报交给群里-bot-的两周",
       "title": "实测：把公众号周报交给群里 bot 的两周",
@@ -98,16 +104,15 @@
     {
       "id": "20261204-Agent-接手周报后-我每周省下-90-分钟",
       "title": "Agent 接手周报后，我每周省下 90 分钟",
-      "stage": "design",
+      "stage": "publish",
       "created_at": "2026-12-04T12:53:58.727Z",
-      "updated_at": "2026-12-11T13:02:24.030Z",
+      "updated_at": "2026-12-11T13:33:22.539Z",
       "ready": true,
       "readiness_issue": null
     }
   ],
   "gaps": [
     "本周没有新稿进入「已发/跟踪」（track/retro）。",
-    "1 条目标 blocked，最大卡点：公众号 API 被 IP 白名单拦住：113.80.15.229 未加入后台白名单，token 取不到，封面/草稿都发不出。",
     "没有阅读回填样本，价值侧仍无法判断。",
     "人工分钟/篇没有记录，反指标暂时只能用人工点击/填写次数替代。"
   ]

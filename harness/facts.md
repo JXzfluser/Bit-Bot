@@ -43,7 +43,7 @@
   来源：`harness/reports/2026-12-10-h3.1-diagnostics.json`。
 ## 公众号
 
-- 连接 appid 末四位 `7cd1`，当前 `dry_run=true`，群发确认开启。来源：本机连接配置。
+- 连接 appid 末四位 `7cd1`，当前 `dry_run=false`，群发确认开启。来源：本机连接配置。
 - 真实文章目录：`data/wechat-mp/articles/`；草稿为 `draft.md`，状态为 `state.json`。
 
 ## 未核实 / 待补
@@ -76,4 +76,4 @@
 ## 2026-12-11 对话上下文连续性
 
 - 2026-12-11：上下文断链根因是回合入口把 UI `activeBotId` 当权威，同一 session 换 Bot 后槽位换文件；修复为 DM 标题解析 + Host 再算。`prove_session_identity` 17/0、`prove_session_context_continuity` 5/0（错 Bot 答 FORGOT、纠回答 REMEMBERED）、`gate --all` 34/34。来源：`harness/reports/2026-12-11-session-context-identity.md`。
-- 2026-12-11：用户批准真实稿，`review + design` 已写真实 data：review `current`、sha1 匹配、stage `design`、`ready_now 1`。随后按批准关闭 `dry_run`、应用 CTA A./B. 补丁、3 条选题入池（`topics_total 3`）；封面尝试被微信 `40164` 拦住：出口 IP `113.80.15.229` 不在公众号 IP 白名单。来源：`harness/reports/2026-12-11-real-article-review-design.md`、`2026-12-11-approval-apply.md`。
+- 2026-12-11：公众号 IP 白名单已加 `113.80.15.229`（沿途 `103.121.208.98`），入口是微信开发者平台→我的业务→公众号→基础信息→开发密钥，需管理员扫码。两篇稿均已进草稿箱：第一篇 `media_id=q2WemHPXgiZ-XthM2xoHSDDLWpL9BOGfMye_315veedJapsYlkHpSugtZUoex2u1`，第二篇 `media_id=q2WemHPXgiZ-XthM2xoHSPJAfK-3v9BQuNcwD1oGwGrE3eFNfk6PjxFBjpK879rv`；后台草稿箱 2 篇可见，目标 `g-mxg8khlk-68m9` done，`ready_now=2`、`published_this_week=0`。`wx.js doctor` 已改为识别连接表凭证。来源：`harness/reports/2026-12-11-drafts-published.md`。

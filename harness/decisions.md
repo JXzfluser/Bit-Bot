@@ -72,3 +72,7 @@ robust 通过，已落为 `eval_generate --confirm`。
 ## D-014 上下文身份以会话为准，不信任 UI 的 activeBotId（2026-12-11）
 
 `AgentContext` 槽位是 `<bot>__<session>`；`bitbot:turn` 原先把渲染层 `activeBotId` 当权威。侧栏切会话、重启恢复、迟到列表都能让同一 session 换 Bot，上一轮上下文落在另一个文件，表现为“历史还在、模型失忆”。决策：DM 身份以标题 `<Bot 名> · DM` 为准，Host 回合入口用 `hosts/shared/session_identity.js` 再解析，渲染层 `botId` 只作非 DM 回退；验收为 `prove_session_identity` 17/0（L1）与 `prove_session_context_continuity` 5/0（错 Bot FORGOT、纠回 REMEMBERED）。非 DM 会话尚未落 `bot_id`，作为后续项。
+
+## D-015 公众号发布卡点先查外部配置，不先改代码（2026-12-11）
+
+`40164` 的根因是出口 IP 不在公众号 API IP 白名单，不是产品代码或凭证解析。发布链路卡住时，先跑 `wx.js doctor` 和一次真实 `cover`，按错误码归因；`40164` 只改外部白名单，不伪造 `thumb_media_id`、不改发布器绕过。微信「开发接口管理」已迁移到微信开发者平台，路径为「我的业务 → 公众号 → 基础信息 → 开发密钥 → API IP 白名单」。同时 `doctor` 只回答有没有凭证，不回显 Secret。

@@ -1656,3 +1656,72 @@ Bot 胶囊跟随会话、列表刷新不覆盖当前会话。避免把修复做�
 ### 下一轮最优先
 
 - 白名单放行后先只进草稿箱，不群发；验证 `thumb_media_id` 与草稿 `media_id` 真实存在，再更新北极星。
+
+---
+
+## 2026-12-11 第 22 轮：两篇真实稿进公众号草稿箱
+
+### 触发
+
+定时任务，用户上一轮指令是「规划好继续推进」。按约束理论，当前瓶颈是草稿箱/发布，不是继续堆 H3。
+
+### 盘点
+
+- 上一轮目标「本周交付 1 篇能发的稿」未完成：卡在 `40164` IP 白名单。
+- 两篇稿都已 `review ok`、`design`、有 `article.html`；第一篇有封面，第二篇没有封面。
+- 选题池 3 条，`created_this_week=1`，`published_this_week=0`。
+- 最大未完成项是“真实稿进不了草稿箱”，不是评测分数。
+
+### 执行
+
+- 按微信迁移后的路径进「微信开发者平台 → 我的业务 → 公众号 → 基础信息 → 开发密钥」。
+- 开发者平台需要单独扫码登录；用户完成两次扫码（登录 + 管理员授权）。
+- API IP 白名单从 `103.121.208.98` 追加为 `103.121.208.98, 113.80.15.229`，保存成功。
+- 第一篇上传封面：`thumb_media_id=q2WemHPXgiZ-XthM2xoHSDIfmhSyUXh-HntLTYup0snQdlfiMqj9it81W--wiSJm`。
+- 第一篇进草稿箱：`media_id=q2WemHPXgiZ-XthM2xoHSDDLWpL9BOGfMye_315veedJapsYlkHpSugtZUoex2u1`，stage `publish`。
+- 第二篇用第一篇封面的版式生成 `cards/cover-02.png`，上传得到 `thumb_media_id=q2WemHPXgiZ-XthM2xoHSDrt1hULkI-G2G_8-4vAyyxUx3FXro6isowJEoiGjCN-`。
+- 第二篇进草稿箱：`media_id=q2WemHPXgiZ-XthM2xoHSPJAfK-3v9BQuNcwD1oGwGrE3eFNfk6PjxFBjpK879rv`，stage `publish`。
+- 公众号后台草稿箱列表确认两篇都存在（21:33、21:34）。
+- 目标 `g-mxg8khlk-68m9` 用 `goal_store.step` 标记 `done`，turns_used=4，证据写入两篇 `media_id` 和白名单修复。
+- `north_star --write`：`ready_now=2`、`ready_this_week=2`、`blocked goals=0`。
+- 只改 `scripts/wx.js` 的 doctor：先看环境变量，再看连接表是否存在 AppID+Secret，最后看能力探测；不回显 Secret。
+
+### 验证
+
+- `eval_wechat --all`：公开 20/20、封存 5/5
+- `harness_audit`：47/0
+- `check_harness`：128/0
+- `prove_wechat_pipeline`：84/0
+- `moon test`：460/460
+- `gate --all`：34/34
+- `wx.js doctor`：`level=token`、`can_draft=true`、`appid/secret=连接表已配置`
+- 公众号后台草稿箱：2 篇可见
+- `north-star-latest.json`：`ready_now=2`、`published_this_week=0`
+
+### 产物
+
+- `harness/reports/2026-12-11-drafts-published.md`
+- `data/wechat-mp/articles/20261204-Agent-接手周报后-我每周省下-90-分钟/`（stage publish、meta thumb_media_id）
+- `data/wechat-mp/articles/20261211-2-次回滚后-我为什么还留着这版-Skill/`（stage publish、meta thumb_media_id、cards/cover-02.png）
+- `data/goals/goals.json`（目标 done）
+- `harness/reports/north-star-latest.md/.json`
+- `scripts/wx.js`（doctor 凭证来源修正）
+
+### 关键判断
+
+- 这轮第一次把“真实稿 → 草稿箱”打通，北极星从“待发”推进到“人只审批”的前一步。
+- `published_this_week=0` 仍是真的：草稿不等于群发，`--live` 没有批准。
+- `ready_now=2` 与 WIP=1 的规划冲突；先发一篇、留一篇缓冲，不再立第三篇。
+- IP 白名单是外部配置，不属于产品代码；把新入口写进事实库，避免下次再走旧路径。
+
+### 未完成
+
+- 人审两篇草稿，决定先发哪篇。
+- 批准后 `--live` 群发，回填阅读/分享/涨粉/留言。
+- 第二篇封面需人眼确认标题无错字、无裁切。
+- 第三篇 `tmxj076ng` 等 WIP 降到 1 再立稿。
+
+### 下一轮最优先
+
+- 若用户选一篇发布：只发这一篇，48 小时后回填数据；不夹带第三篇。
+- 若用户不发布：先校对第二篇封面和摘要，保持两篇草稿不动。

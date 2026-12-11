@@ -1,6 +1,6 @@
 # BitBot 自主迭代 Backlog
 
-更新：2026-12-11（第 21 轮：用户批准 CTA 补丁、3 条选题入池、关闭 dry-run。CTA 已应用并有 84/0 回归，选题 0→3，dry-run 已关；封面上传被微信 `40164` 拦住：出口 IP `113.80.15.229` 不在公众号 IP 白名单。真实稿仍待发 1、未进草稿箱）
+更新：2026-12-11（第 22 轮：公众号 IP 白名单已加 `113.80.15.229`，两篇稿都已进草稿箱；目标 `g-mxg8khlk-68m9` 已完成。当前 WIP=2，下一步是人审并选一篇发布，不立第三篇）
 
 北极星：Bot 驱动的一个人的内容团队 OS，每周由 Bot 自主推进到「待发、人只审批」的闭环篇数。
 
@@ -20,14 +20,16 @@
 | P0 | CTA 补丁预演 | done | 不改产品代码，预演 `CTA_PATTERNS` 只放宽 A./B.；9 份真实草稿补丁后产品 `9/9`，合成正负例 `8/8` | `scripts/cta_patch_probe.js`、`harness/evals/wechat/cta-cases.json`、`harness/reports/2026-12-10-cta-probe.md` | Harness |
 | P0 | 产品 A/B 误判 | done | 正常 `A. ... B. ...` 不再被判 `no_ab_cta`；改动仅一处并补单测 | 已应用 `CTA_PATTERNS` 单行补丁；`prove_wechat_pipeline` 84/0（W-17b）、`cta_patch_probe` 9/9、8/8；报告 `harness/reports/2026-12-11-approval-apply.md` | 用户批准 + Harness |
 | P0 | 3 条一手证据选题候选 | done | 每条有标题、类型、证据路径、钩子、风险；不写 `topics.json` | 候选报告 `harness/reports/2026-12-10-topic-candidates.md`；3 条已真实入池 `tmxj076ng/lu/mo` | 用户授权 + Harness |
-| P0 | 按候选 1 立稿 | blocked | 选题池已有 3 条后，选 1 条 `promote → 初稿 → review`；本周待发 ≥1 | 3 条均已入池；本轮只入池，未立稿 | 产品 + Harness |
+| P0 | 按候选 1 立稿 | done | 选题池已有 3 条后，选 1 条 `promote → 初稿 → review`；本周待发 ≥1 | 第二篇 `20261211-2-次回滚后-我为什么还留着这版-Skill` 已从 `tmxj076lu` 立稿，review 100 分、design、已进草稿箱；`created_this_week=1` | 产品 + Harness |
 | P0 | H3.2 单点候选：否定句黑名单 | blocked | D-011 冻结；继续同版刷补丁收益低；解冻需容差/评审规则拍板或 H3.3 生成器给出可解释方案 | H3.1 v2 基线 0.8833、候选 0.95；H3.2 v3 0.85→0.9167；正式 Skill 未改 | 用户 + Harness |
 | P0 | H3.2 v3 最后一道闸候选验证 | done | 20 条 brief × 3 次 + robust；候选不过门即回滚，正式 Skill 不变 | `harness/candidates/2026-12-10-h3.2-final-gate.md`、`harness/reports/2026-12-10-h3.2-v3-rejected.md`、`...-diagnostics.json`；基线 0.85/3373.35，候选 0.9167/3553，`keep=false` | Harness |
 | P0 | H3.3 评测诊断器 | done | 只读 `h2-last-run.json`，输出 brief 降幅、逐次失败、候选失败簇和修复动作；`--write` 写 md/json；不调模型、不改 Skill/data | `scripts/eval_diagnose.js`、`harness/reports/2026-12-11-h3.3-diagnostics.md/.json`；失败簇 `absolute_claim` 2、`body_too_short` 2、`title_too_long` 1；`check_harness` 61/0 | Harness |
 | P0 | 评测脚本参数安全 | done | `eval_generate --help` 不跑基线、不覆盖 H2.1；未知参数退出 2；补单测 | `scripts/eval_generate.js`、`scripts/check_harness.js` `[5f]`；H2.1 报告 hash 不变 | Harness |
 | P0 | 一页审批包 | done | 只读生成真实稿/CTA/选题三项，含前置检查、命令、预期、回滚；不执行写入 | `scripts/approval_pack.js`、`harness/reports/2026-12-11-approval-pack.md/.json`、`approval-pack-latest.md/.json`；三项均 `ready_to_apply`；`check_harness` 71/0 | Harness |
 | P0 | H3.2 单点候选冻结 | done | 用 D-011 记录连续三次被拒证据；不再同版 Skill 刷黑名单；正式 Skill 保持 `83095d5c...` | `harness/decisions.md` D-011、`harness/reports/2026-12-10-h3.2-v3-rejected.md` | 产品 + Harness |
-| P0 | 公众号进草稿箱 | blocked | 出口 IP 进白名单后能拿到 token，封面拿到真 `thumb_media_id`，稿子进真草稿箱；不伪造 | `dry_run=false` 已关；`wx.js cover` 返回 `40164`，IP `113.80.15.229`；备份 `/tmp/connections.json.bak-20261211-211008` | 用户加白名单 + Harness |
+| P0 | 公众号进草稿箱 | done | 出口 IP 进白名单后能拿到 token，封面拿到真 `thumb_media_id`，稿子进真草稿箱；不伪造 | IP 白名单已加 `113.80.15.229`；两篇均返回真 `media_id`，后台草稿箱 2 篇可见；`wx.js doctor` `level=token`；报告 `harness/reports/2026-12-11-drafts-published.md` | 用户授权 + Harness |
+| P0 | 两篇草稿人审与发布回填 | blocked | 人选一篇 `--live`；发布后 48 小时回填阅读/分享/涨粉/留言；不夹带第三篇 | 两篇 `media_id` 已记录；当前 `published_this_week=0`；等用户选篇和群发批准 | 用户 + 产品 |
+| P2 | doctor 凭证来源误报 | done | 连接表已配 AppID/Secret 时 doctor 不再显示“未配置”；不回显 Secret | 只改 `scripts/wx.js`；`appid/secret=连接表已配置`；`prove_wechat_pipeline` 84/0 | Harness |
 | P0 | H3.3 候选生成器 v0 | done | 从诊断失败簇生成单点/合并候选；只写 `harness/candidates/`，不调模型、不评估、不写正式 Skill；未知失败码不编规则 | `scripts/candidate_gen.js`、`harness/reports/2026-12-11-h3.3-candidate-plan.md/.json`、4 个 `2026-12-11-h3.3-*.md`；`check_harness` 85/0 | Harness |
 | P0 | 评估 combined 生成候选 | done | 20×3 + robust；不过门就记录失败簇，不写正式 Skill | `2026-12-11-h3.3-combined-result.md`；基线 0.8667 / 3392.99，候选 0.9167 / 3539.67，`keep=false`；absolute_claim 5 次 | Harness |
 | P0 | H3.3 候选生成器 v1 | done | 从失败 run 抽取具体句子，按上下文生成正向替换；不靠黑名单枚举；仍只写 `harness/candidates/` | `scripts/eval_diagnose.js` v2、`scripts/candidate_gen.js`、`harness/reports/2026-12-11-h3.3-v1-focus-result.md`；`check_harness` 96/0 | Harness |
@@ -68,3 +70,8 @@
 - 审批包修正：`current_line === proposed_line` 时 CTA 状态显示 `already_applied`，不再在补丁已应用后继续提示“待应用”。
 - 真实稿 `ready_now=1` 没变，但“待发”不等于“草稿箱”；目标仍 blocked，turns_used=3。
 - 下一轮只有白名单放行才继续发布链路；否则做非 DM 会话 `bot_id` 绑定或 CI `moon fmt` 漂移清理，不重复催同一项。
+- 第 22 轮白名单已放行：`113.80.15.229` 加入公众号 API IP 白名单，`wx.js doctor` 回到 `level=token`、`can_draft=true`。
+- 两篇稿都已进草稿箱，后台列表可见；目标「本周交付 1 篇能发的稿」已用两篇 `media_id` 证据标记 done，`turns_used=4/12`。
+- 北极星仍是 `published_this_week=0`：草稿不等于群发；`--live` 必须等用户明确批准。
+- `ready_now=2` 与 WIP=1 冲突；先发一篇、留一篇缓冲，不从 `tmxj076ng` 立第三篇。
+- `doctor` 已能识别连接表凭证，避免把“连接表已配”误报成“未配置”；只在 `scripts/wx.js` 改，没动凭证解析。

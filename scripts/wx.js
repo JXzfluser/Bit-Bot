@@ -44,6 +44,19 @@ function dataRoot() {
   return process.env.BITBOT_DATA_ROOT || path.join(REPO, "data");
 }
 
+/* doctor 只回答「有没有」，不解析、不回显 Secret；凭证解析仍由 wechat_mp 负责。 */
+function hasStoredWechatCredentials() {
+  try {
+    const conn = JSON.parse(fs.readFileSync(path.join(dataRoot(), "desktop", "connections.json"), "utf8"));
+    const appid = String(((((conn || {}).items || {}).wechat_mp || {}).config || {}).appid || "").trim();
+    const sec = JSON.parse(fs.readFileSync(path.join(dataRoot(), "desktop", "connection-secrets.json"), "utf8"));
+    const secret = String((((sec || {}).wechat_mp) || {}).secret || "").trim();
+    return Boolean(appid && secret);
+  } catch (_) {
+    return false;
+  }
+}
+
 function argMap(argv) {
   const out = { _: [] };
   for (let i = 0; i < argv.length; i += 1) {
@@ -83,10 +96,18 @@ async function main() {
 
   if (cmd === "doctor") {
     const caps = await mp.capabilities();
+    const hasEnv = Boolean(e.BITBOT_WX_MP_APPID && e.BITBOT_WX_MP_SECRET);
+    const label = hasEnv
+      ? "环境变量已配置"
+      : hasStoredWechatCredentials()
+        ? "连接表已配置"
+        : caps.level !== "none"
+          ? "已配置（来源未识别）"
+          : "未配置";
     say({
       dry_run: Boolean(caps.dry_run),
-      appid: e.BITBOT_WX_MP_APPID ? "已配置" : "未配置",
-      secret: e.BITBOT_WX_MP_SECRET ? "已配置" : "未配置",
+      appid: label,
+      secret: label,
       capabilities: caps,
       data: pipe.paths.root,
       hint: caps.can_draft
