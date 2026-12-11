@@ -1,6 +1,6 @@
 # BitBot 自主迭代 Backlog
 
-更新：2026-12-11（第 19 轮：定位并修复对话上下文断链 —— 上下文身份以会话为准，Host 回合入口再解析 Bot；真内核复现“错 Bot 答 FORGOT / 纠回答 REMEMBERED”，`prove_session_identity` 17/0 进 L1，`gate --all` 34/34。真实稿/CTA/选题/公众号凭证仍等拍板）
+更新：2026-12-11（第 20 轮：用户批准真实稿，`review + design` 已在真实 data 执行；`ready_now` 0→1、本周待发 1，review `current`、sha1 匹配。目标仍 blocked：公众号 `dry_run=true`、凭证未验证，进不了草稿箱；CTA/选题仍等拍板）
 
 北极星：Bot 驱动的一个人的内容团队 OS，每周由 Bot 自主推进到「待发、人只审批」的闭环篇数。
 
@@ -13,7 +13,7 @@
 | P0 | 北极星周账本 | done | 只读 data，输出本周待发/已发/新建/选题/阅读/目标卡点；支持 `--json`、`--write` | `scripts/north_star.js`、`harness/reports/north-star-latest.md` | Harness |
 | P0 | 待发口径修正 | done | `design/publish` 只有当前 `review.ok`、`draft_sha1` 匹配当前 draft、`article.html` 存在才算待发；不能把缺审稿的 design 报成待发 | `scripts/north_star.js`、`scripts/check_harness.js`（47/0）、`harness/reports/2026-12-10-north-star-readiness.md`；真实账本 `ready_now 1→0`、`not_ready 1 review_missing` | Harness |
 | P0 | 真实稿审稿预演 | done | 只读真实稿，复用生产 `reviewContent`；回答能否过审、当前 review 状态、重审是否会打回阶段；不写 review、不改 stage | `scripts/review_preview.js`、`harness/reports/2026-12-10-review-preview.md`、`review-preview-latest.md/.json`；design 稿 653 字、人味 84、blocker 0、`review_missing`、下一步 `review_then_design` | Harness |
-| P0 | 真实稿 review+design 修复 | blocked | 用户批准后对真实稿执行 `wx.js review` + `wx.js design`；真实 `ready_now` 从 0→1，review 绑定当前 draft sha1 | 临时 dataRoot 已验证：预演 `ready_now:true`、北极星 `ready_now:1`、`ready_this_week:1`；真实 data 未写 | 用户拍板 |
+| P0 | 真实稿 review+design 修复 | done | 用户批准后对真实稿执行 `wx.js review` + `wx.js design`；真实 `ready_now` 从 0→1，review 绑定当前 draft sha1 | 已执行：review `ok=true`、blockers 0、人味 84、sha1 `8e7986e4...` 匹配、stage `design`、`ready_now=1`；报告 `harness/reports/2026-12-11-real-article-review-design.md` | 用户批准 + Main |
 | P0 | 内容链路沙盒 | done | 临时 dataRoot 跑候选 1 的入池→立稿→生成→审稿；不写真实 data | `scripts/wechat_sandbox.js`、`harness/reports/2026-12-10-content-sandbox.md` | Harness |
 | P0 | 三选题沙盒覆盖 | done | 3 条选题各 3 次；区分内容侧绝对化与产品 A/B；不写真实 data | 原始 brief harness `6/9`，规范 facts/avoid 后 `9/9`；报告 `2026-12-10-sandbox-coverage.md` | Harness |
 | P0 | 选题 brief 红线词规范化 | done | facts 不写「唯一」「100%」等红线 token；avoid 给具体替换句 | `harness/evals/wechat/topic-candidates.json`；thin-shell/zero-topics 从 2/3、1/3 升到 3/3 | Harness |
@@ -41,7 +41,7 @@
 | P0 | H3.4 release 变体稳定性 | done | 记录反例：单次 20×3 在基线 0.88 附近会误判；不得用单次结果写回 | `2026-12-11-h3.4-release.md`：0.8833→0.9167，`keep=false`；D-013 要求连续两次 | Harness |
 | P1 | eval_generate 双跑确认 | done | 一条命令跑同一候选两次 20×3，两次都 `keep=true` 才允许 `--apply`；只读报告，不改题库/评分器 | `scripts/eval_generate.js` 的 `--confirm`/`confirmDecision`；`check_harness` 119/0；报告 `harness/reports/2026-12-11-h3-confirm-tool.md`；未跑真实 120 次 | Harness |
 | P1 | 审批命令干跑执行器 | done | 读取审批包；真实稿/选题在临时 dataRoot 执行并核对后置条件；CTA 核对证据和单行补丁；真实 data/产品文件前后不变 | `scripts/approval_rehearse.js`、`2026-12-11-approval-rehearse.md/.json`、`2026-12-11-approval-rehearse-round.md`；article `rehearsed_pass`、topics 3/3、CTA `evidence_checked` 9/9、8/8；`check_harness` 128/0 | 产品 + Harness |
-| P1 | 审批真实执行（真实稿/CTA/选题） | blocked | 用户批准后按审批包备份、执行、验证、回滚；真实 `ready_now` 0→1；CTA 应用后跑全量门禁 | 干跑已过；`harness/reports/approval-pack-latest.md/.json`；真实 data 未写 | 用户拍板 + Harness |
+| P1 | 审批真实执行（CTA/选题） | blocked | 用户批准后按审批包备份、执行、验证、回滚；CTA 应用后跑全量门禁；选题只入池不立稿 | 真实稿部分已完成并另有 done 行；CTA 补丁与 3 条选题仍未执行；`harness/reports/approval-pack-latest.md/.json` | 用户拍板 + Harness |
 | P1 | H3.3 v3 human-detail 候选 | later | 只有选 D 才做；目标把通过 run 均分从 186.38 提到 188.23；需接受可能重新引入门禁失败 | v2 总分差 36.91；`gate_feasibility.required_pass_run_avg` | Harness |
 | P1 | H3.3 成本语境 / 标题候选 | later | 分别评审“最便宜”正向写法与 title buffer，不把两类风险压进一个合并候选 | v1 g05 `最便宜`、g13 `title_too_long` | Harness + 产品 |
 | P1 | 封存题自动过门 | later | 候选胜出后自动跑 heldback；掉分即拒绝写回。当前固定封存题只验审稿器 | 报告字段 + 门禁 | Harness |

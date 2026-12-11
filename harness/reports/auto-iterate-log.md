@@ -1536,3 +1536,71 @@ Bot 胶囊跟随会话、列表刷新不覆盖当前会话。避免把修复做�
 - 若用户批准：执行真实稿/CTA/选题，把北极星从 0 推到 1。
 - 若仍无批准：做非 DM 会话 `bot_id` 绑定，或用真实桌面 UI 跑一次身份漂移
   回归；不要为了忙碌继续铺新功能。
+
+---
+
+## 2026-12-11 第 20 轮（人工批准执行）：真实稿 review + design
+
+### 触发
+
+用户在“还有什么没完成”之后回复「真实稿」，批准审批包的
+`article-review-design`。只执行这一项，不夹带 CTA、选题或发布。
+
+### 执行
+
+- 备份 `data/wechat-mp/articles/20261204-Agent-接手周报后-我每周省下-90-分钟`
+  到 `/tmp/bitbot-approval-20261204-Agent-接手周报后-我每周省下-90-分钟/`。
+- `node scripts/wx.js review --id ...`：`ok=true`，blockers 0、warns 0、
+  人味 84，`draft_sha1=8e7986e4e67c...aac995`。
+- `node scripts/wx.js design --id ...`：`ok=true`，`article.html` 5078 bytes，
+  阶段回到 `design`。
+- `node scripts/north_star.js --write`：本周待发 `0→1`，`ready_now=1`。
+- 更新目标 `g-mxg8khlk-68m9` 的卡点：不再说“没有题可写”，改为
+  “稿已审稿排版，但公众号 dry_run=true、凭证未验证，进不了草稿箱；选题池仍 0”。
+
+### 验证
+
+- `review.json` 的 `draft_sha1` 与当前 `draft.md` 一致。
+- 阶段 `design`，`article.html` 存在，正文 653 字。
+- `north-star-latest.json`：`ready_this_week=1`、`ready_now=1`、
+  `published_this_week=0`。
+- 审批包已刷新：真实稿决策变为 `already_ready`；剩 CTA 与选题两项
+  `ready_to_apply`。
+
+### 产物
+
+- `data/wechat-mp/articles/20261204-Agent-接手周报后-我每周省下-90-分钟/review.json`
+- 同目录新的 `article.html`、`meta.json`、`state.json`
+- `harness/reports/north-star-latest.md/.json`
+- `harness/reports/2026-12-11-approval-pack.md/.json`、`approval-pack-latest.md/.json`
+- `harness/reports/2026-12-11-real-article-review-design.md`
+- `data/goals/goals.json`（目标卡点与轮次）
+
+### 关键判断
+
+- 这是北极星第一次真实从 0 推到 1：稿子已经“排好版、审稿通过”，不再是预演。
+- 但“待发”不等于“草稿箱”：`dry_run=true` 没关、AppSecret 未验证、封面未上传
+  素材，所以目标仍是 blocked，不能宣布完成。
+- 审批包里的 `published_now=1` 是另一篇 track 稿，不是本篇；不要把存量发布算成
+  本轮成果。
+
+### 未完成
+
+- 关闭公众号 dry-run 并验证凭证 → `wx.js cover` → `wx.js publish`。
+- 3 条选题入池、CTA A/B 补丁仍未批准。
+- 回滚路径：用 `/tmp/bitbot-approval-...` 备份覆盖文章目录，再跑
+  `north_star --write`。
+
+### 下一轮最优先
+
+- 若用户继续批准“进草稿箱”：先验证凭证与 dry-run，再上传封面、建草稿；
+  失败就按备份回滚，不伪造 `media_id`。
+- 若没有：保持待发 1，先补选题池，避免下一篇再次卡在 0 条。
+
+### 复验（写入审批包后）
+
+- `eval_wechat --all`：`EVAL PASS`，公开 20/20、封存 5/5。
+- `harness_audit`：47/0；`check_harness`：128/0。
+- `gate --all`：`OK 34/34`。
+- `harness/facts.md` 追加真实稿事实后触到 80 行上限，删掉一个空行后恢复
+  `PASS=47 FAIL=0`；当前 79 行。

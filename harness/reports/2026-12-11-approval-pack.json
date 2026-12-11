@@ -1,12 +1,12 @@
 {
   "schema": "approval-pack/v1",
   "report_date": "2026-12-11",
-  "generated_at": "2026-12-10T19:15:44.937Z",
+  "generated_at": "2026-12-11T13:03:47.843Z",
   "read_only": true,
   "current": {
     "articles": 1,
-    "ready_now": 0,
-    "not_ready": 1,
+    "ready_now": 1,
+    "not_ready": 0,
     "topics_total": 0,
     "goal": {
       "id": "g-mxg8khlk-68m9",
@@ -19,29 +19,34 @@
       "budget": {
         "turns": 12,
         "minutes": 180,
-        "turns_used": 1
+        "turns_used": 2
       },
       "owner_bot": "bot-3473c1",
-      "next_action": "拿到证据或授权后：topic_add 入池 → new 立稿 → 写 600 字初稿 → review 自审",
-      "blocker": "选题池为空（0 条），没有带证据的题可挑，按闸口第 1 条不能开写。需要用户二选一：①给一条选题的证据（原始链接或本机数据）；②授权我搜一轮，产出 3 条带链接的候选题进池。另：公众号仍在干跑，凭证未验证，稿子无法进草稿箱，需用户决定是否关闭干跑。",
+      "next_action": "用户关闭 dry-run 并验证凭证后 publish 进草稿箱；或先授权 3 条选题入池。",
+      "blocker": "稿子已审稿排版，但公众号 dry_run=true、凭证未验证，稿子进不了草稿箱；选题池仍 0，影响下一篇。",
       "state": "blocked",
       "evidence": [
         {
           "at": "2026-12-09T14:55:35.119Z",
           "text": "选题池为空（0 条），没有带证据的题可挑，按闸口第 1 条不能开写。需要用户二选一：①给一条选题的证据（原始链接或本机数据）；②授权我搜一轮，产出 3 条带链接的候选题进池。另：公众号仍在干跑，凭证未验证，稿子无法进草稿箱，需用户决定是否关闭干跑。",
           "by": "bot-3473c1"
+        },
+        {
+          "at": "2026-12-11T13:03:44.916Z",
+          "text": "真实稿 review+design 已完成：ready_now=1，review=current，stage=design，draft_sha1 匹配。",
+          "by": "main-agent"
         }
       ],
       "created_at": "2026-12-09T14:41:18.872Z",
-      "updated_at": "2026-12-09T14:55:35.119Z",
-      "last_tick_at": "2026-12-09T14:55:35.119Z"
+      "updated_at": "2026-12-11T13:03:44.916Z",
+      "last_tick_at": "2026-12-11T13:03:44.916Z"
     }
   },
   "decisions": [
     {
       "id": "article-review-design",
       "priority": "P0",
-      "status": "ready_to_apply",
+      "status": "already_ready",
       "title": "真实稿 review + design",
       "why": "唯一 design 稿已排好版、预演可过审，只缺当前 review；写回后是本周第 1 篇真实待发。",
       "target": {
@@ -50,18 +55,12 @@
         "stage": "design",
         "chars": 653,
         "draft_sha1": "8e7986e4e67c117408070bdcafc8e598e7aac995",
-        "review_state": "missing",
+        "review_state": "current",
         "would_pass": true,
         "html_present": true,
-        "next_action": "review_then_design"
+        "next_action": "none_ready"
       },
-      "apply_commands": [
-        "rm -rf \"/tmp/bitbot-approval-20261204-Agent-接手周报后-我每周省下-90-分钟\" && mkdir -p \"/tmp/bitbot-approval-20261204-Agent-接手周报后-我每周省下-90-分钟\"",
-        "cp -R \"data/wechat-mp/articles/20261204-Agent-接手周报后-我每周省下-90-分钟\" \"/tmp/bitbot-approval-20261204-Agent-接手周报后-我每周省下-90-分钟/\"",
-        "node scripts/wx.js review --id \"20261204-Agent-接手周报后-我每周省下-90-分钟\"",
-        "node scripts/wx.js design --id \"20261204-Agent-接手周报后-我每周省下-90-分钟\"",
-        "node scripts/north_star.js --write"
-      ],
+      "apply_commands": [],
       "expected": {
         "ready_now": 1,
         "review_state": "current",
@@ -69,11 +68,7 @@
         "draft_sha1": "8e7986e4e67c117408070bdcafc8e598e7aac995",
         "note": "review.json 的 draft_sha1 必须等于当前 draft sha1；通过后阶段回到 design。"
       },
-      "rollback_commands": [
-        "rm -rf \"data/wechat-mp/articles/20261204-Agent-接手周报后-我每周省下-90-分钟\"",
-        "cp -R \"/tmp/bitbot-approval-20261204-Agent-接手周报后-我每周省下-90-分钟/20261204-Agent-接手周报后-我每周省下-90-分钟\" \"data/wechat-mp/articles/\"",
-        "node scripts/north_star.js --write"
-      ],
+      "rollback_commands": [],
       "risk": "会写真实 review.json 并把阶段暂时打回 review；若 review 失败，必须从备份恢复。"
     },
     {
@@ -156,7 +151,7 @@
     }
   ],
   "summary": {
-    "ready_to_apply": 3,
+    "ready_to_apply": 2,
     "blocked": 0,
     "stale": 0
   },

@@ -2,7 +2,6 @@
 
 每条带日期与来源；没有来源的不要写进来。
 ## 项目
-
 - 2026-12-09：运行时 HTTP 面 124 个方法；`goal` 工具已在真实回合中被 Bot 调用，
   能 `list`、`block` 并写 evidence。来源：`docs/goal-loop.md`、`data/goals/goals.json`。
 - 2026-12-09：代码门禁 `moon test` 460/460、runtime prove 293/0、pipeline 83/0、
@@ -77,3 +76,4 @@
 ## 2026-12-11 对话上下文连续性
 
 - 2026-12-11：上下文断链根因是回合入口把 UI `activeBotId` 当权威，同一 session 换 Bot 后槽位换文件；修复为 DM 标题解析 + Host 再算。`prove_session_identity` 17/0、`prove_session_context_continuity` 5/0（错 Bot 答 FORGOT、纠回答 REMEMBERED）、`gate --all` 34/34。来源：`harness/reports/2026-12-11-session-context-identity.md`。
+- 2026-12-11：用户批准真实稿，`review + design` 已写真实 data：review `current`、sha1 匹配、stage `design`、`ready_now 1`；目标仍 blocked 于公众号 `dry_run=true`/凭证未验证。来源：`harness/reports/2026-12-11-real-article-review-design.md`。

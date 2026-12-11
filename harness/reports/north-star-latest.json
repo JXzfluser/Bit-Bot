@@ -1,15 +1,15 @@
 {
   "ok": true,
-  "generated_at": "2026-12-10T23:11:57.396Z",
+  "generated_at": "2026-12-11T13:03:47.790Z",
   "week": {
     "from": "2026-12-07",
     "to": "2026-12-13"
   },
   "north_star": {
-    "ready_this_week": 0,
+    "ready_this_week": 1,
     "published_this_week": 0,
     "created_this_week": 0,
-    "ready_now": 0,
+    "ready_now": 1,
     "published_now": 1,
     "target_ready_per_week": 1
   },
@@ -20,28 +20,28 @@
     "funnel": {
       "ok": true,
       "window": {
-        "from": "2026-12-03T23:11:57.402Z",
-        "to": "2026-12-10T23:11:57.402Z",
+        "from": "2026-12-04T13:03:47.796Z",
+        "to": "2026-12-11T13:03:47.796Z",
         "days": 7
       },
       "steps": [
         {
           "key": "topic",
           "label": "选题",
-          "n": 2,
+          "n": 1,
           "rate": null
         },
         {
           "key": "draft",
           "label": "成稿",
-          "n": 2,
+          "n": 1,
           "rate": 100
         },
         {
           "key": "review",
           "label": "审稿过",
           "n": 1,
-          "rate": 50
+          "rate": 100
         },
         {
           "key": "publish",
@@ -50,7 +50,7 @@
           "rate": 100
         }
       ],
-      "articles": 2,
+      "articles": 1,
       "topics_pool": 0,
       "stale_reviews": 0,
       "reads": {
@@ -58,19 +58,18 @@
         "median": 0,
         "max": 0
       },
-      "summary": "7 天 2 篇：成稿 2、审稿过 1、发布 1，还没有阅读数据"
+      "summary": "7 天 1 篇：成稿 1、审稿过 1、发布 1，还没有阅读数据"
     }
   },
   "readiness": {
-    "ready": [],
-    "not_ready": [
+    "ready": [
       {
         "id": "20261204-Agent-接手周报后-我每周省下-90-分钟",
         "title": "Agent 接手周报后，我每周省下 90 分钟",
-        "stage": "design",
-        "issue": "review_missing"
+        "stage": "design"
       }
-    ]
+    ],
+    "not_ready": []
   },
   "goals": {
     "total": 1,
@@ -82,8 +81,8 @@
       "state": "blocked",
       "due": "2026-12-16",
       "success": "草稿箱里有一篇排好版、审稿通过、有封面的稿",
-      "next_action": "拿到证据或授权后：topic_add 入池 → new 立稿 → 写 600 字初稿 → review 自审",
-      "blocker": "选题池为空（0 条），没有带证据的题可挑，按闸口第 1 条不能开写。需要用户二选一：①给一条选题的证据（原始链接或本机数据）；②授权我搜一轮，产出 3 条带链接的候选题进池。另：公众号仍在干跑，凭证未验证，稿子无法进草稿箱，需用户决定是否关闭干跑。"
+      "next_action": "用户关闭 dry-run 并验证凭证后 publish 进草稿箱；或先授权 3 条选题入池。",
+      "blocker": "稿子已审稿排版，但公众号 dry_run=true、凭证未验证，稿子进不了草稿箱；选题池仍 0，影响下一篇。"
     }
   },
   "articles": [
@@ -101,17 +100,15 @@
       "title": "Agent 接手周报后，我每周省下 90 分钟",
       "stage": "design",
       "created_at": "2026-12-04T12:53:58.727Z",
-      "updated_at": "2026-12-04T12:54:39.069Z",
-      "ready": false,
-      "readiness_issue": "review_missing"
+      "updated_at": "2026-12-11T13:02:24.030Z",
+      "ready": true,
+      "readiness_issue": null
     }
   ],
   "gaps": [
     "选题池为 0：Bot 没有带证据的题可挑，内容链路第一步就停住。",
-    "1 篇停在 design/publish 但不能算待发：《Agent 接手周报后，我每周省下 90 分钟》缺当前 review。",
-    "本周没有新稿推进到「待发」（design/publish 且当前审稿匹配）。",
     "本周没有新稿进入「已发/跟踪」（track/retro）。",
-    "1 条目标 blocked，最大卡点：选题池为空（0 条），没有带证据的题可挑，按闸口第 1 条不能开写。需要用户二选一：①给一条选题的证据（原始链接或本机数据）；②授权我搜一轮，产出 3 条带链接的候选题进池。另：公众号仍在干跑，凭证未验证，稿子无法进草稿箱，需用户决定是否关闭干跑。",
+    "1 条目标 blocked，最大卡点：稿子已审稿排版，但公众号 dry_run=true、凭证未验证，稿子进不了草稿箱；选题池仍 0，影响下一篇。",
     "没有阅读回填样本，价值侧仍无法判断。",
     "人工分钟/篇没有记录，反指标暂时只能用人工点击/填写次数替代。"
   ]

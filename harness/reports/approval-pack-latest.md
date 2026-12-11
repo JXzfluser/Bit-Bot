@@ -4,34 +4,16 @@
 
 ## 当前状态
 
-- 本周待发：0；不待发：1；选题池：0 条。
-- 目标：本周交付 1 篇能发的稿；状态：blocked；预算：1/12 轮。
+- 本周待发：1；不待发：0；选题池：0 条。
+- 目标：本周交付 1 篇能发的稿；状态：blocked；预算：2/12 轮。
 
 ## 真实稿 review + design
 
-- 状态：`ready_to_apply`；唯一 design 稿已排好版、预演可过审，只缺当前 review；写回后是本周第 1 篇真实待发。
-- 稿子：Agent 接手周报后，我每周省下 90 分钟；阶段 `design`；正文 653 字；review `missing`；预演 通过。
+- 状态：`already_ready`；唯一 design 稿已排好版、预演可过审，只缺当前 review；写回后是本周第 1 篇真实待发。
+- 稿子：Agent 接手周报后，我每周省下 90 分钟；阶段 `design`；正文 653 字；review `current`；预演 通过。
 - draft sha1：`8e7986e4e67c117408070bdcafc8e598e7aac995`
 
-**批准后执行**
-
-```bash
-rm -rf "/tmp/bitbot-approval-20261204-Agent-接手周报后-我每周省下-90-分钟" && mkdir -p "/tmp/bitbot-approval-20261204-Agent-接手周报后-我每周省下-90-分钟"
-cp -R "data/wechat-mp/articles/20261204-Agent-接手周报后-我每周省下-90-分钟" "/tmp/bitbot-approval-20261204-Agent-接手周报后-我每周省下-90-分钟/"
-node scripts/wx.js review --id "20261204-Agent-接手周报后-我每周省下-90-分钟"
-node scripts/wx.js design --id "20261204-Agent-接手周报后-我每周省下-90-分钟"
-node scripts/north_star.js --write
-```
-
 **预期**：{"ready_now":1,"review_state":"current","stage":"design","draft_sha1":"8e7986e4e67c117408070bdcafc8e598e7aac995","note":"review.json 的 draft_sha1 必须等于当前 draft sha1；通过后阶段回到 design。"}
-
-**回滚**
-
-```bash
-rm -rf "data/wechat-mp/articles/20261204-Agent-接手周报后-我每周省下-90-分钟"
-cp -R "/tmp/bitbot-approval-20261204-Agent-接手周报后-我每周省下-90-分钟/20261204-Agent-接手周报后-我每周省下-90-分钟" "data/wechat-mp/articles/"
-node scripts/north_star.js --write
-```
 
 **风险**：会写真实 review.json 并把阶段暂时打回 review；若 review 失败，必须从备份恢复。
 
