@@ -1,6 +1,6 @@
 {
   "ok": true,
-  "generated_at": "2026-12-11T13:03:47.790Z",
+  "generated_at": "2026-12-11T13:11:12.545Z",
   "week": {
     "from": "2026-12-07",
     "to": "2026-12-13"
@@ -14,14 +14,14 @@
     "target_ready_per_week": 1
   },
   "content": {
-    "topics_total": 0,
-    "topics_ready": 0,
+    "topics_total": 3,
+    "topics_ready": 3,
     "articles_total": 2,
     "funnel": {
       "ok": true,
       "window": {
-        "from": "2026-12-04T13:03:47.796Z",
-        "to": "2026-12-11T13:03:47.796Z",
+        "from": "2026-12-04T13:11:12.553Z",
+        "to": "2026-12-11T13:11:12.553Z",
         "days": 7
       },
       "steps": [
@@ -51,7 +51,7 @@
         }
       ],
       "articles": 1,
-      "topics_pool": 0,
+      "topics_pool": 3,
       "stale_reviews": 0,
       "reads": {
         "n": 0,
@@ -81,8 +81,8 @@
       "state": "blocked",
       "due": "2026-12-16",
       "success": "草稿箱里有一篇排好版、审稿通过、有封面的稿",
-      "next_action": "用户关闭 dry-run 并验证凭证后 publish 进草稿箱；或先授权 3 条选题入池。",
-      "blocker": "稿子已审稿排版，但公众号 dry_run=true、凭证未验证，稿子进不了草稿箱；选题池仍 0，影响下一篇。"
+      "next_action": "在公众号后台「设置与开发 → 基本配置 → IP 白名单」加入 113.80.15.229；然后重跑 cover + publish。",
+      "blocker": "公众号 API 被 IP 白名单拦住：113.80.15.229 未加入后台白名单，token 取不到，封面/草稿都发不出。"
     }
   },
   "articles": [
@@ -106,9 +106,8 @@
     }
   ],
   "gaps": [
-    "选题池为 0：Bot 没有带证据的题可挑，内容链路第一步就停住。",
     "本周没有新稿进入「已发/跟踪」（track/retro）。",
-    "1 条目标 blocked，最大卡点：稿子已审稿排版，但公众号 dry_run=true、凭证未验证，稿子进不了草稿箱；选题池仍 0，影响下一篇。",
+    "1 条目标 blocked，最大卡点：公众号 API 被 IP 白名单拦住：113.80.15.229 未加入后台白名单，token 取不到，封面/草稿都发不出。",
     "没有阅读回填样本，价值侧仍无法判断。",
     "人工分钟/篇没有记录，反指标暂时只能用人工点击/填写次数替代。"
   ]

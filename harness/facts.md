@@ -76,4 +76,4 @@
 ## 2026-12-11 对话上下文连续性
 
 - 2026-12-11：上下文断链根因是回合入口把 UI `activeBotId` 当权威，同一 session 换 Bot 后槽位换文件；修复为 DM 标题解析 + Host 再算。`prove_session_identity` 17/0、`prove_session_context_continuity` 5/0（错 Bot 答 FORGOT、纠回答 REMEMBERED）、`gate --all` 34/34。来源：`harness/reports/2026-12-11-session-context-identity.md`。
-- 2026-12-11：用户批准真实稿，`review + design` 已写真实 data：review `current`、sha1 匹配、stage `design`、`ready_now 1`；目标仍 blocked 于公众号 `dry_run=true`/凭证未验证。来源：`harness/reports/2026-12-11-real-article-review-design.md`。
+- 2026-12-11：用户批准真实稿，`review + design` 已写真实 data：review `current`、sha1 匹配、stage `design`、`ready_now 1`。随后按批准关闭 `dry_run`、应用 CTA A./B. 补丁、3 条选题入池（`topics_total 3`）；封面尝试被微信 `40164` 拦住：出口 IP `113.80.15.229` 不在公众号 IP 白名单。来源：`harness/reports/2026-12-11-real-article-review-design.md`、`2026-12-11-approval-apply.md`。

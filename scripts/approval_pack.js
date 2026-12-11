@@ -108,7 +108,8 @@ function ctaDecision({ probe, currentSha1 } = {}) {
   const countsOk = Number(p.real_after_pass) === Number(p.real_total) &&
     Number(p.synthetic_matched) === Number(p.synthetic_total) &&
     Number(p.real_total) > 0 && Number(p.synthetic_total) > 0;
-  const status = !p || !p.ok ? "blocked_evidence" : !shaMatch ? "stale" : countsOk ? "ready_to_apply" : "blocked_evidence";
+  const applied = Boolean(p.current_line && p.proposed_line && p.current_line === p.proposed_line);
+  const status = !p || !p.ok ? "blocked_evidence" : applied ? "already_applied" : !shaMatch ? "stale" : countsOk ? "ready_to_apply" : "blocked_evidence";
   return {
     id: "cta-pattern-patch",
     priority: "P0",

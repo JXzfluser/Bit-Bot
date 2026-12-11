@@ -4,8 +4,8 @@
 
 ## 当前状态
 
-- 本周待发：1；不待发：0；选题池：0 条。
-- 目标：本周交付 1 篇能发的稿；状态：blocked；预算：2/12 轮。
+- 本周待发：1；不待发：0；选题池：3 条。
+- 目标：本周交付 1 篇能发的稿；状态：blocked；预算：3/12 轮。
 
 ## 真实稿 review + design
 
@@ -19,24 +19,9 @@
 
 ## 产品 A/B 误判补丁
 
-- 状态：`ready_to_apply`；正常 A. … B. … 被判 no_ab_cta；沙盒 9/9 草稿补丁后可通过，合成正负例 8/8。
-- 产品 sha1：`3ca5f582d9410e7097cb87fd6be924103746e715`；预演 sha1：`3ca5f582d9410e7097cb87fd6be924103746e715`；真实草稿 9/9，合成用例 8/8。
+- 状态：`already_applied`；正常 A. … B. … 被判 no_ab_cta；沙盒 9/9 草稿补丁后可通过，合成正负例 8/8。
+- 产品 sha1：`06abefd59a4c66b0e526eaf5ad4fba85690f5c40`；预演 sha1：`06abefd59a4c66b0e526eaf5ad4fba85690f5c40`；真实草稿 9/9，合成用例 8/8。
 - 补丁行：`harness/reports/2026-12-10-cta-probe.json` 的 `proposed_line`。
-
-**批准后改动**
-
-- 备份 hosts/shared/wechat_pipeline.js
-- 只把 CTA_PATTERNS 替换为报告里的 proposed_line；其余代码不动
-- 补一条产品侧单测或至少跑现有回归
-
-**验证**
-
-```bash
-node scripts/cta_patch_probe.js
-node scripts/eval_wechat.js --all
-node scripts/check_harness.js
-node scripts/gate.js --all
-```
 
 **预期**：{"real_drafts":"9/9 通过","synthetic_cases":"8/8 符合预期","known_issue":"「我选了 A 方案，没选 B」仍会放行；这是既有误判，不在本次补丁范围。"}
 
@@ -51,18 +36,10 @@ node scripts/eval_wechat.js --all
 
 ## 3 条选题入池
 
-- 状态：`ready_to_apply`；选题池 0 条是目标 blocked 的直接原因；3 条候选都有证据和写作边界，已做红线词规范化。
+- 状态：`already_has_topics`；选题池 0 条是目标 blocked 的直接原因；3 条候选都有证据和写作边界，已做红线词规范化。
 - 候选：两次回滚后，我为什么还留着这版 Skill（判断复盘）
 - 候选：124 个方法的运行时，为什么我把 UI 做成薄壳（结果拆解）
 - 候选：我的 Bot 卡在 0 条选题：内容自动化最缺的不是模型（实测）
-
-**批准后执行**
-
-```bash
-node scripts/wx.js topic add --title "两次回滚后，我为什么还留着这版 Skill" --kind "判断复盘" --evidence "harness/reports/2026-12-10-topic-candidates.md#h3.1-stats"
-node scripts/wx.js topic add --title "124 个方法的运行时，为什么我把 UI 做成薄壳" --kind "结果拆解" --evidence "harness/reports/2026-12-10-topic-candidates.md#thin-shell"
-node scripts/wx.js topic add --title "我的 Bot 卡在 0 条选题：内容自动化最缺的不是模型" --kind "实测" --evidence "harness/reports/2026-12-10-topic-candidates.md#zero-topics"
-```
 
 **预期**：{"topics_total":3,"note":"先只入池，不立稿、不写文章；立稿需要再确认。"}
 

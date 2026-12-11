@@ -228,6 +228,19 @@ async function main() {
   });
   check(noCta.blockers.some((x) => x.code === "no_ab_cta"), "W-17 文末没有 A/B 是 blocker", noCta.blockers);
 
+  const pairedAb = reviewContent({
+    title: "一篇用 A./B. 成对选项收尾的稿子",
+    body:
+      GOOD_BODY +
+      "\n\n## 文末\n\nA. 先把周报接过来，跑两周再决定要不要长期做。\nB. 先别接，继续手工写，等有整块时间再试。",
+    meta: { digest: "d" },
+  });
+  check(
+    !pairedAb.blockers.some((x) => x.code === "no_ab_cta"),
+    "W-17b A./B. 成对出现的真实文末能过 CTA 闸",
+    pairedAb.blockers,
+  );
+
   const absolute = reviewContent({
     title: "一篇带绝对化用语的稿子",
     body: GOOD_BODY + "\n\n这是唯一绝对正确的做法。",

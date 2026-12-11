@@ -1604,3 +1604,55 @@ Bot 胶囊跟随会话、列表刷新不覆盖当前会话。避免把修复做�
 - `gate --all`：`OK 34/34`。
 - `harness/facts.md` 追加真实稿事实后触到 80 行上限，删掉一个空行后恢复
   `PASS=47 FAIL=0`；当前 79 行。
+
+---
+
+## 2026-12-11 第 21 轮（人工批准执行）：CTA + 选题 + 进草稿箱尝试
+
+### 触发
+
+用户回复「是」，批准两件事：关闭公众号 dry-run 并继续进草稿箱；批准 3 条选题入池和 CTA A/B 补丁。
+
+### 执行
+
+- 关闭 `data/desktop/connections.json` 的 `dry_run`，备份在 `/tmp/connections.json.bak-20261211-211008`。
+- 尝试 `wx.js cover` 上传封面：微信返回 `40164`，出口 IP `113.80.15.229` 不在公众号 IP 白名单；没有伪造 `thumb_media_id`，没有继续 publish。
+- 应用 CTA A./B. 补丁：只替换 `hosts/shared/wechat_pipeline.js` 的 `CTA_PATTERNS` 一行，备份在 `/tmp/wechat_pipeline.js.bak-20261211-210953`。
+- 新增产品侧单测 `W-17b`；第一次把 A./B. 放在正文中段，CTA 闸只看末尾 320 字，测试失败；改为文末追加后 `PASS=84 FAIL=0`。
+- `approval_pack.js` 识别 `current_line === proposed_line`，补丁已应用时显示 `already_applied`。
+- 3 条选题入池：`tmxj076ng`、`tmxj076lu`、`tmxj076mo`，`topics_total` 0→3；只入池不立稿。
+
+### 验证
+
+- `prove_wechat_pipeline`：84/0
+- `cta_patch_probe`：真实 9/9、合成 8/8
+- `eval_wechat --all`：公开 20/20、封存 5/5
+- `moon test`：460/460
+- `gate --all`：34/34
+- `harness_audit`：47/0；`check_harness`：128/0
+
+### 产物
+
+- `harness/reports/2026-12-11-approval-apply.md`
+- `hosts/shared/wechat_pipeline.js`（已批准补丁）
+- `scripts/prove_wechat_pipeline.js`（W-17b）
+- `scripts/approval_pack.js`（already_applied）
+- `data/wechat-mp/topics.json`（3 条）
+- `data/desktop/connections.json`（dry_run=false）
+- `harness/reports/north-star-latest.*`、`approval-pack-latest.*`
+
+### 关键判断
+
+- 真正的发布卡点已经从“dry-run/凭证”收敛为一个外部配置：公众号 IP 白名单。AppSecret 已能从连接表读到，token 请求确实打到了微信。
+- 不再把“医生显示未配置”当成凭据缺失：`wx.js doctor` 只读环境变量，连接表里的 AppID/Secret 没显示出来，但能力探测返回的是 `40164`，不是 `no_credentials`。
+- CTA 补丁已实际生效，且审批包不再提示“待应用”。
+
+### 未完成
+
+- 用户把 `113.80.15.229` 加入公众号 IP 白名单后，重跑 cover + publish。
+- 进草稿箱后仍需人预览；`--live` 群发没有批准。
+- CI `moon` 仍是仓库既有的 `moon fmt --check` 漂移，另开任务处理。
+
+### 下一轮最优先
+
+- 白名单放行后先只进草稿箱，不群发；验证 `thumb_media_id` 与草稿 `media_id` 真实存在，再更新北极星。

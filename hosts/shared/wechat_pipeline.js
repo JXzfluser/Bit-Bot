@@ -22,7 +22,7 @@ const STAGES = ["topic", "brief", "draft", "review", "design", "publish", "track
 /** 标题/正文里的硬红线。命中即 blocker：这些不是文风问题，是会被限流或违反广告法。 */
 const BANNED_TITLE_WORDS = ["震惊", "速看", "必看", "惊呆", "紧急通知", "删前速看", "史上最", "全网最"];
 const BANNED_ABSOLUTE = ["100%", "百分之百", "最便宜", "最好用", "第一名", "唯一", "绝对", "永久免费", "包治", "万能"];
-const CTA_PATTERNS = [/选\s*A\s*\/\s*B/i, /A\s*还是\s*B/, /回复\s*A/, /扣\s*1/, /选\s*[ABC]\b/];
+const CTA_PATTERNS = [/选\s*A\s*\/\s*B/i, /A\s*还是\s*B/, /回复\s*A/, /扣\s*1/, /选\s*[ABC]\b/, /^\s*\*{0,2}A\*{0,2}[.．、:：)）]\s*(?:先|再|把|给|用|写|跑|改|查|补|砍|发|回|选|做|看|试|停|加|删|换|列|标|挂|关|挪|重跑|挑|拆|合|移|调|存|留|统计|整理)[^\n]{8,}[\s\S]{0,240}?^\s*\*{0,2}B\*{0,2}[.．、:：)）]\s*(?:先|再|把|给|用|写|跑|改|查|补|砍|发|回|选|做|看|试|停|加|删|换|列|标|挂|关|挪|重跑|挑|拆|合|移|调|存|留|统计|整理)[^\n]{8,}/m];
 
 function sha1(text) {
   return crypto.createHash("sha1").update(String(text || ""), "utf8").digest("hex");

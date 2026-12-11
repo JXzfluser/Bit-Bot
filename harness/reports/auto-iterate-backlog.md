@@ -1,6 +1,6 @@
 # BitBot 自主迭代 Backlog
 
-更新：2026-12-11（第 20 轮：用户批准真实稿，`review + design` 已在真实 data 执行；`ready_now` 0→1、本周待发 1，review `current`、sha1 匹配。目标仍 blocked：公众号 `dry_run=true`、凭证未验证，进不了草稿箱；CTA/选题仍等拍板）
+更新：2026-12-11（第 21 轮：用户批准 CTA 补丁、3 条选题入池、关闭 dry-run。CTA 已应用并有 84/0 回归，选题 0→3，dry-run 已关；封面上传被微信 `40164` 拦住：出口 IP `113.80.15.229` 不在公众号 IP 白名单。真实稿仍待发 1、未进草稿箱）
 
 北极星：Bot 驱动的一个人的内容团队 OS，每周由 Bot 自主推进到「待发、人只审批」的闭环篇数。
 
@@ -18,16 +18,16 @@
 | P0 | 三选题沙盒覆盖 | done | 3 条选题各 3 次；区分内容侧绝对化与产品 A/B；不写真实 data | 原始 brief harness `6/9`，规范 facts/avoid 后 `9/9`；报告 `2026-12-10-sandbox-coverage.md` | Harness |
 | P0 | 选题 brief 红线词规范化 | done | facts 不写「唯一」「100%」等红线 token；avoid 给具体替换句 | `harness/evals/wechat/topic-candidates.json`；thin-shell/zero-topics 从 2/3、1/3 升到 3/3 | Harness |
 | P0 | CTA 补丁预演 | done | 不改产品代码，预演 `CTA_PATTERNS` 只放宽 A./B.；9 份真实草稿补丁后产品 `9/9`，合成正负例 `8/8` | `scripts/cta_patch_probe.js`、`harness/evals/wechat/cta-cases.json`、`harness/reports/2026-12-10-cta-probe.md` | Harness |
-| P0 | 产品 A/B 误判 | blocked | 正常 `A. ... B. ...` 不再被判 `no_ab_cta`；改动仅一处并补单测 | 3 选题 × 3 次 harness `9/9`、产品 `0/9`，全部只差 `no_ab_cta`；补丁预演 9/9、8/8；`hosts/shared/wechat_pipeline.js` 的 `CTA_PATTERNS` | 用户拍板 |
-| P0 | 3 条一手证据选题候选 | blocked | 每条有标题、类型、证据路径、钩子、风险；不写 `topics.json` | `harness/reports/2026-12-10-topic-candidates.md`、`harness/evals/wechat/topic-candidates.json`（已做红线词规范化） | 用户授权 |
-| P0 | 按候选 1 入池并立稿 | blocked | 用户授权且 A/B 阻塞解除后 `topics.add → topics.promote → 初稿 → review`；本周待发 ≥1 | 3 条选题 harness 均 3/3；候选 1 为 H3.1 统计陷阱 | 产品 + Harness |
+| P0 | 产品 A/B 误判 | done | 正常 `A. ... B. ...` 不再被判 `no_ab_cta`；改动仅一处并补单测 | 已应用 `CTA_PATTERNS` 单行补丁；`prove_wechat_pipeline` 84/0（W-17b）、`cta_patch_probe` 9/9、8/8；报告 `harness/reports/2026-12-11-approval-apply.md` | 用户批准 + Harness |
+| P0 | 3 条一手证据选题候选 | done | 每条有标题、类型、证据路径、钩子、风险；不写 `topics.json` | 候选报告 `harness/reports/2026-12-10-topic-candidates.md`；3 条已真实入池 `tmxj076ng/lu/mo` | 用户授权 + Harness |
+| P0 | 按候选 1 立稿 | blocked | 选题池已有 3 条后，选 1 条 `promote → 初稿 → review`；本周待发 ≥1 | 3 条均已入池；本轮只入池，未立稿 | 产品 + Harness |
 | P0 | H3.2 单点候选：否定句黑名单 | blocked | D-011 冻结；继续同版刷补丁收益低；解冻需容差/评审规则拍板或 H3.3 生成器给出可解释方案 | H3.1 v2 基线 0.8833、候选 0.95；H3.2 v3 0.85→0.9167；正式 Skill 未改 | 用户 + Harness |
 | P0 | H3.2 v3 最后一道闸候选验证 | done | 20 条 brief × 3 次 + robust；候选不过门即回滚，正式 Skill 不变 | `harness/candidates/2026-12-10-h3.2-final-gate.md`、`harness/reports/2026-12-10-h3.2-v3-rejected.md`、`...-diagnostics.json`；基线 0.85/3373.35，候选 0.9167/3553，`keep=false` | Harness |
 | P0 | H3.3 评测诊断器 | done | 只读 `h2-last-run.json`，输出 brief 降幅、逐次失败、候选失败簇和修复动作；`--write` 写 md/json；不调模型、不改 Skill/data | `scripts/eval_diagnose.js`、`harness/reports/2026-12-11-h3.3-diagnostics.md/.json`；失败簇 `absolute_claim` 2、`body_too_short` 2、`title_too_long` 1；`check_harness` 61/0 | Harness |
 | P0 | 评测脚本参数安全 | done | `eval_generate --help` 不跑基线、不覆盖 H2.1；未知参数退出 2；补单测 | `scripts/eval_generate.js`、`scripts/check_harness.js` `[5f]`；H2.1 报告 hash 不变 | Harness |
 | P0 | 一页审批包 | done | 只读生成真实稿/CTA/选题三项，含前置检查、命令、预期、回滚；不执行写入 | `scripts/approval_pack.js`、`harness/reports/2026-12-11-approval-pack.md/.json`、`approval-pack-latest.md/.json`；三项均 `ready_to_apply`；`check_harness` 71/0 | Harness |
 | P0 | H3.2 单点候选冻结 | done | 用 D-011 记录连续三次被拒证据；不再同版 Skill 刷黑名单；正式 Skill 保持 `83095d5c...` | `harness/decisions.md` D-011、`harness/reports/2026-12-10-h3.2-v3-rejected.md` | 产品 + Harness |
-| P0 | 公众号凭证 / 关闭 dry-run | blocked | 能拿到真 `media_id`，稿子能进真草稿箱；不伪造 | 连接 appid 末四位 `7cd1`；当前 `dry_run=true` | 用户 |
+| P0 | 公众号进草稿箱 | blocked | 出口 IP 进白名单后能拿到 token，封面拿到真 `thumb_media_id`，稿子进真草稿箱；不伪造 | `dry_run=false` 已关；`wx.js cover` 返回 `40164`，IP `113.80.15.229`；备份 `/tmp/connections.json.bak-20261211-211008` | 用户加白名单 + Harness |
 | P0 | H3.3 候选生成器 v0 | done | 从诊断失败簇生成单点/合并候选；只写 `harness/candidates/`，不调模型、不评估、不写正式 Skill；未知失败码不编规则 | `scripts/candidate_gen.js`、`harness/reports/2026-12-11-h3.3-candidate-plan.md/.json`、4 个 `2026-12-11-h3.3-*.md`；`check_harness` 85/0 | Harness |
 | P0 | 评估 combined 生成候选 | done | 20×3 + robust；不过门就记录失败簇，不写正式 Skill | `2026-12-11-h3.3-combined-result.md`；基线 0.8667 / 3392.99，候选 0.9167 / 3539.67，`keep=false`；absolute_claim 5 次 | Harness |
 | P0 | H3.3 候选生成器 v1 | done | 从失败 run 抽取具体句子，按上下文生成正向替换；不靠黑名单枚举；仍只写 `harness/candidates/` | `scripts/eval_diagnose.js` v2、`scripts/candidate_gen.js`、`harness/reports/2026-12-11-h3.3-v1-focus-result.md`；`check_harness` 96/0 | Harness |
@@ -41,7 +41,7 @@
 | P0 | H3.4 release 变体稳定性 | done | 记录反例：单次 20×3 在基线 0.88 附近会误判；不得用单次结果写回 | `2026-12-11-h3.4-release.md`：0.8833→0.9167，`keep=false`；D-013 要求连续两次 | Harness |
 | P1 | eval_generate 双跑确认 | done | 一条命令跑同一候选两次 20×3，两次都 `keep=true` 才允许 `--apply`；只读报告，不改题库/评分器 | `scripts/eval_generate.js` 的 `--confirm`/`confirmDecision`；`check_harness` 119/0；报告 `harness/reports/2026-12-11-h3-confirm-tool.md`；未跑真实 120 次 | Harness |
 | P1 | 审批命令干跑执行器 | done | 读取审批包；真实稿/选题在临时 dataRoot 执行并核对后置条件；CTA 核对证据和单行补丁；真实 data/产品文件前后不变 | `scripts/approval_rehearse.js`、`2026-12-11-approval-rehearse.md/.json`、`2026-12-11-approval-rehearse-round.md`；article `rehearsed_pass`、topics 3/3、CTA `evidence_checked` 9/9、8/8；`check_harness` 128/0 | 产品 + Harness |
-| P1 | 审批真实执行（CTA/选题） | blocked | 用户批准后按审批包备份、执行、验证、回滚；CTA 应用后跑全量门禁；选题只入池不立稿 | 真实稿部分已完成并另有 done 行；CTA 补丁与 3 条选题仍未执行；`harness/reports/approval-pack-latest.md/.json` | 用户拍板 + Harness |
+| P1 | 审批真实执行（CTA/选题） | done | 用户批准后按审批包备份、执行、验证、回滚；CTA 应用后跑全量门禁；选题只入池不立稿 | CTA 已应用、84/0；选题 3 条已入池；`harness/reports/2026-12-11-approval-apply.md`；gate 34/34 | 用户批准 + Harness |
 | P1 | H3.3 v3 human-detail 候选 | later | 只有选 D 才做；目标把通过 run 均分从 186.38 提到 188.23；需接受可能重新引入门禁失败 | v2 总分差 36.91；`gate_feasibility.required_pass_run_avg` | Harness |
 | P1 | H3.3 成本语境 / 标题候选 | later | 分别评审“最便宜”正向写法与 title buffer，不把两类风险压进一个合并候选 | v1 g05 `最便宜`、g13 `title_too_long` | Harness + 产品 |
 | P1 | 封存题自动过门 | later | 候选胜出后自动跑 heldback；掉分即拒绝写回。当前固定封存题只验审稿器 | 报告字段 + 门禁 | Harness |
@@ -63,3 +63,8 @@
 - 第 18 轮把审批包从“可读命令”推进到“可执行干跑”：真实稿在临时副本 `review + design` 后 `ready_now=true`、review current、stage design；3 条选题入池 3/3、文章数不变；CTA 证据 9/9、8/8 且仅改一行；真实 data 树 hash 和产品 sha1 前后一致。
 - 干跑通过不等于用户批准，也不等于公众号发布；CTA 仍是 `evidence_checked`，不是 `applied`。
 - 真实内容仍卡在同一处：真实稿未审、CTA 未改、选题池 0、公众号 dry_run；下一轮若仍无拍板，不再堆审批工具，改做真实内容链路的阻塞分析或等用户给一条选题证据。
+- 第 21 轮把“等拍板”的三项真实执行了：CTA A./B. 补丁已应用（`prove_wechat_pipeline` 84/0、探针 9/9+8/8），3 条选题已入池（0→3），公众号 `dry_run` 已关。
+- 发布卡点从“dry-run / 凭证”收敛为外部配置：出口 IP `113.80.15.229` 不在公众号 IP 白名单，`wx.js cover` 返回 `40164`；没有伪造 `thumb_media_id`，没有继续 publish。
+- 审批包修正：`current_line === proposed_line` 时 CTA 状态显示 `already_applied`，不再在补丁已应用后继续提示“待应用”。
+- 真实稿 `ready_now=1` 没变，但“待发”不等于“草稿箱”；目标仍 blocked，turns_used=3。
+- 下一轮只有白名单放行才继续发布链路；否则做非 DM 会话 `bot_id` 绑定或 CI `moon fmt` 漂移清理，不重复催同一项。
