@@ -1725,3 +1725,86 @@ Bot 胶囊跟随会话、列表刷新不覆盖当前会话。避免把修复做�
 
 - 若用户选一篇发布：只发这一篇，48 小时后回填数据；不夹带第三篇。
 - 若用户不发布：先校对第二篇封面和摘要，保持两篇草稿不动。
+
+---
+
+## 2026-12-11 第 23 轮：内容侧停止，转修 PR #35 的真实红灯
+
+**状态：有代码增量，PR 仍被人为保留为未全绿**
+
+### 盘点
+
+- 上一轮目标「本周交付 1 篇能发的稿」在流程上已完成：两篇稿都在草稿箱、目标 `g-mxg8khlk-68m9` 已 `done`。
+- 但用户明确判定两篇成稿「根本无法使用」，只认可通道打通。内容侧由此停止：不立第三篇、不重写这两篇、不删除草稿。
+- 当前最大未完成项不再是内容，而是 PR #35 的三盏红灯：
+  - `agent-eval`：AE-17 群协作显式点名被成员自决筛空。
+  - `编译 APK + 读回包里的事实`：Android 单测引用了 `com.sun.net.httpserver`，编译链不可用。
+  - `moon`：CI 用最新格式化器，要求 `#derive(...)` 新语法，仓库仍是 `} derive(...)` 旧写法。
+- 这轮最接近北极星的事：修掉会阻断产品行为与交付链路的真实缺陷，让 Bot 的群协作和 Android 端不再带病运行；不铺新功能。
+
+### 产品判断与候选需求
+
+| 候选 | 用户价值 | 证据强度 | 实现成本 | 风险 | 可验证性 | 结论 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 修 AE-17 显式点名被筛空 | 高：群里点名 Bot 却不回，是核心协作链路的硬故障 | 高：CI 稳定复现 `expected 2, got 0` | 低：一处条件分支 | 低：只收紧自决触发条件 | 高：单场景 + 全量 AE | 本轮做 |
+| 修 Android 单测编译 | 高：APK 门禁整条红，后续任何 Android 改动都无法验证 | 高：CI 编译错误明确 | 中：替换测试内嵌 HTTP server | 低：只改测试夹具 | 高：编译 + 目标用例 | 本轮做 |
+| 全仓迁移 `#derive(...)` | 中：只为让 CI 格式化器变绿 | 高：最新工具链可复现 | 高：约 11527 处，108 个分支改动 `.mbt` | 高：上万行格式化噪音，易覆盖用户未提交改动 | 中：需全仓回归 | 本轮不做，先出方案 |
+
+需求评审结论：前两项是真实产品/交付缺陷，边界小、可回归，直接做；第三项是工具链迁移，不应在用户有未提交 MoonBit 改动时贸然全仓格式化，留作独立决策。
+
+**验收标准**
+
+- AE-17：`mentioned_only` 下被点名的 2 个成员必须实际收到并回复；`bot_discretion` / `auto_route` 行为不变；AE 全量不低于 26/26。
+- Android：`TaskCommandUiWiringTest` 不再依赖 JDK 私有 HTTP server，编译通过且 4/4 通过；不改产品默认首屏。
+- 所有必跑门禁如实记录，不把 27 个既有 UI 失败藏起来。
+
+### 执行
+
+1. **AE-17 根因与修复**
+   - 根因：`product_surface.js` 在 `teamMode` 为真时，无条件调用 `selectResponders`；AE-17 的 `discretion` 是空数组，`mentioned_only` 的显式名单被过滤成空，最终 `skipped:true`。
+   - 修复：只有 `responderPolicy === "bot_discretion"`，或 `teamMode && responderPolicy === "auto_route"` 时才让成员自决；`mentioned_only` / `all` 视为硬约束。
+   - 文件：`hosts/desktop/product_surface.js`。
+
+2. **Android 单测编译修复**
+   - 去掉 `com.sun.net.httpserver.HttpServer`，改用 `ServerSocket` + 手写最小 HTTP/1.1 假桌面：监听 `127.0.0.1` 随机端口，读取真实请求行、`Content-Length` 和 body，返回 JSON。
+   - 同时把「标题上屏后立刻断言」的竞态改为 `awaitReal { ... }`。
+   - 文件：`hosts/android/BitBotHost/app/src/test/java/com/bitbot/host/TaskCommandUiWiringTest.kt`。
+
+3. **没有做的事**
+   - 没有改 `MainActivity.HomeShell()` 默认 `AppTab.Workspace`。首屏先看工作区是产品选择，不能为了迁就旧测试改回去。
+   - 没有执行全仓 `moon fmt`。
+   - 没有继续内容稿，也没有 `--live`。
+
+### 验证
+
+- `node scripts/eval/run.js`：`pass=26 fail=0 skip=3`，gate `26/26 pass`。
+- `node scripts/eval/run.js --scenario AE-17`：`pass=1 fail=0`。
+- `:app:compileUniversalDebugUnitTestKotlin`：BUILD SUCCESSFUL。
+- `:app:testUniversalDebugUnitTest --tests com.bitbot.host.TaskCommandUiWiringTest`：BUILD SUCCESSFUL，4/4。
+- Android 全量 `:app:testUniversalDebugUnitTest`：250 tests，27 failed（既有 UI 测试，未修）。
+- `node scripts/eval_wechat.js --all`：公开 20/20、封存 5/5，EVAL PASS。
+- `node scripts/harness_audit.js`：PASS=47 FAIL=0。
+- `node scripts/check_harness.js`：PASS=128 FAIL=0。
+- `moon test`：460/460。
+- `node scripts/gate.js --all`：34/34。
+- 最新 Moon 工具链复现：`moon 0.1.20261207` / `moonc v1.0.0-rc2+ca74ebe6d`，`moon fmt --check` 仍红，核心是把 `} derive(...)` 改为类型声明前 `#derive(...)`。
+
+### 产物
+
+- `hosts/desktop/product_surface.js`（AE-17 修复）
+- `hosts/android/BitBotHost/app/src/test/java/com/bitbot/host/TaskCommandUiWiringTest.kt`（编译修复 + 等待断言）
+- 本报告与 `harness/reports/auto-iterate-backlog.md` 更新
+
+### 未完成与阻塞
+
+- **Android 27 个 UI 用例仍失败**：`ChatThreadPersistenceTest` 5、`ChatDraftPersistenceTest` 3、`EventStreamUiWiringTest` 10、`UiDesignSystemTest` 4、`TurnInFlightRecreationTest` 5。共同表现是找不到 `SetText` 节点；代码证据指向「测试假设首屏是 Chat，而产品默认是 Workspace」，且部分测试在 Activity 组合后才注入配对状态。尚未逐类修复。
+- **`moon fmt` 仍红**：需要在「固定 CI Moon 版本」「只检查改动文件的 ratchet」「一次性全仓迁移」三者中拍板。
+- **PR #35 仍未全绿**：AE-17 与 Android 编译修复尚未提交/推送，GitHub 上仍跑旧 head `4a1934ff`。
+- 内容侧保持冻结；两篇草稿不删不改，`published_this_week=0`。
+
+### 下一轮建议
+
+1. 先提交并推送本轮两处修复，让 PR #35 的 `agent-eval` 和 APK 编译红灯真实转绿。
+2. 单独开一轮处理 Android 27 个 UI 失败：优先加统一的「进入对话」测试夹具，而不是改产品默认首屏；逐类验证配对注入时机。
+3. `moon fmt` 单独立项：先量化「只格式化分支改动的 108 个 `.mbt`」能否让 CI 过，再决定是否全仓迁移；不在用户有未提交 MoonBit 改动时全仓跑。
+4. 内容侧只有用户重新给出可用标准后才恢复，不主动立第三篇。

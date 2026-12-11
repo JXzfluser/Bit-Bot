@@ -8,7 +8,6 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import com.bitbot.host.ui.BitBotTheme
 import com.bitbot.host.ui.TaskCommandSheet
-import com.sun.net.httpserver.HttpServer
 import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -18,8 +17,13 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
-import java.net.InetSocketAddress
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.Socket
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.concurrent.thread
 
 /**
  * P1 批 5 的最后一寸:**服务端那份 JSON 要真的变成手机屏幕上的那几行**。
@@ -51,7 +55,8 @@ class TaskCommandUiWiringTest {
   @get:Rule
   val compose = createComposeRule()
 
-  private var server: HttpServer? = null
+  private var server: ServerSocket? = null
+  private var serverThread: Thread? = null
 
   /** 假桌面收到的每一条请求：「路径 + body」。 */
   private val received = CopyOnWriteArrayList<String>()
@@ -71,19 +76,57 @@ class TaskCommandUiWiringTest {
 
   @After
   fun 关掉假桌面() {
-    server?.stop(0)
+    serverThread?.interrupt()
+    server?.close()
     server = null
+    serverThread = null
     received.clear()
     EventStreamMessages.currentLocale = "zh-CN"
   }
 
   /** 起一个**真 HTTP**的假桌面:监听随机端口,按路径回不同的 JSON。 */
   private fun startFakeDesktop(): Int {
-    val s = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
-    s.createContext("/") { ex ->
+    val s = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
+    server = s
+    serverThread = thread(isDaemon = true, name = "fake-desktop") {
+      while (!s.isClosed) {
+        val socket = try {
+          s.accept()
+        } catch (_: Exception) {
+          break
+        }
+        thread(isDaemon = true) { handleFakeDesktop(socket) }
+      }
+    }
+    return s.localPort
+  }
+
+  /**
+   * 手写最小 HTTP/1.1：Android 单测编译链里没有 `com.sun.net.httpserver`
+   * （JDK 模块 jdk.httpserver 不可用）。这里只实现测试需要的 POST + JSON。
+   */
+  private fun handleFakeDesktop(socket: Socket) {
+    socket.use {
+      val input = it.getInputStream().buffered()
+      val requestLine = readHttpLine(input) ?: return
       // rawPath:要的是**编码后**的那一段(端上漏了编码,这里就看得见差别)。
-      val path = ex.requestURI.rawPath ?: ""
-      val body = ex.requestBody.readBytes().toString(Charsets.UTF_8)
+      val path = requestLine.split(" ").getOrNull(1) ?: ""
+      var contentLength = 0
+      while (true) {
+        val line = readHttpLine(input) ?: break
+        if (line.isEmpty()) break
+        if (line.startsWith("Content-Length:", ignoreCase = true)) {
+          contentLength = line.substringAfter(":").trim().toIntOrNull() ?: 0
+        }
+      }
+      val bodyBytes = ByteArray(contentLength)
+      var read = 0
+      while (read < contentLength) {
+        val n = input.read(bodyBytes, read, contentLength - read)
+        if (n < 0) break
+        read += n
+      }
+      val body = String(bodyBytes, 0, read, Charsets.UTF_8)
       received.add(path + " " + body)
       val payload =
         when {
@@ -92,13 +135,29 @@ class TaskCommandUiWiringTest {
           else -> """{"ok":false,"error":"task_command_not_found"}"""
         }
       val bytes = payload.toByteArray(Charsets.UTF_8)
-      ex.responseHeaders.add("Content-Type", "application/json; charset=utf-8")
-      ex.sendResponseHeaders(200, bytes.size.toLong())
-      ex.responseBody.use { it.write(bytes) }
+      val head = "HTTP/1.1 200 OK\r\n" +
+        "Content-Type: application/json; charset=utf-8\r\n" +
+        "Content-Length: ${bytes.size}\r\n" +
+        "Connection: close\r\n\r\n"
+      val out = it.getOutputStream()
+      out.write(head.toByteArray(Charsets.US_ASCII))
+      out.write(bytes)
+      out.flush()
     }
-    s.start()
-    server = s
-    return s.address.port
+  }
+
+  private fun readHttpLine(input: InputStream): String? {
+    val buf = ByteArrayOutputStream()
+    while (true) {
+      val b = input.read()
+      if (b < 0) return if (buf.size() == 0) null else buf.toString("UTF-8")
+      if (b == '\n'.code) {
+        val bytes = buf.toByteArray()
+        val end = if (bytes.isNotEmpty() && bytes.last() == '\r'.code.toByte()) bytes.size - 1 else bytes.size
+        return String(bytes, 0, end, Charsets.UTF_8)
+      }
+      buf.write(b)
+    }
   }
 
   private fun renderSheet(port: Int) {
@@ -138,9 +197,10 @@ class TaskCommandUiWiringTest {
       "任务标题必须真的变成屏幕上的一行（红 = 手机是一张空屏）；收到=${received.toList()}",
       awaitReal { screenHas(TITLE) },
     )
-    compose.onNodeWithText("要你拍板 1").assertExists()
-    compose.onNodeWithText("在跑 1").assertExists()
-    compose.onNodeWithText(QUESTION).assertExists()
+    assertTrue(
+      "标题之外，计数和「要你拍板」也必须随同一份 JSON 上屏；收到=${received.toList()}",
+      awaitReal { screenHas("要你拍板 1") && screenHas("在跑 1") && screenHas(QUESTION) },
+    )
   }
 
   /** TCU-02 四个动作按钮要真的在屏上。 */

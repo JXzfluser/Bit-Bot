@@ -5159,7 +5159,13 @@ function createProductSurface(repoRoot, opts = {}) {
       let failOpenIncluded = [];
       let failOpenExcluded = [];
       let failOpenTotal = 0;
-      if ((responderPolicy === "bot_discretion" || teamMode) && canAskMembers) {
+      /* 显式点名/全员是**硬约束**：不能再让成员自决把被点名的人筛掉。
+         团队模式下只有 auto_route 才需要成员自决；`mentioned_only` / `all`
+         走调用方已经定好的名单。 */
+      const shouldAskMembers =
+        responderPolicy === "bot_discretion" ||
+        (teamMode && responderPolicy === "auto_route");
+      if (shouldAskMembers && canAskMembers) {
         // 团队模式:也先问一轮成员「要不要答 + 你负责哪一段」。
         // 这是**模型自决**,不是宿主猜 —— 答 NO 的成员本轮不参与。
         let picked = null;
