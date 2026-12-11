@@ -10,9 +10,9 @@
 | --- | --- | --- | --- | --- | --- |
 | P0 | AE-17 群协作显式点名修复 | done | `mentioned_only` / `all` 不再被成员自决筛空；`bot_discretion` / `auto_route` 不变；AE 全量 26/26 | `hosts/desktop/product_surface.js`；`eval/run.js` 26/0、AE-17 单场景 1/0；本日志第 23 轮 | 产品 + Host |
 | P0 | Android 单测编译修复 | done | 不再依赖 `com.sun.net.httpserver`；`TaskCommandUiWiringTest` 4/4；不改产品默认首屏 | `TaskCommandUiWiringTest.kt`；`compileUniversalDebugUnitTestKotlin` 成功、目标用例 4/4 | Android + 测试 |
-| P0 | Android 27 个既有 UI 失败 | next | 逐类定位并修复；优先加统一「进入对话」夹具，不改默认 `AppTab.Workspace`；全量 `testUniversalDebugUnitTest` 0 failed | 失败类：`ChatThreadPersistenceTest` 5、`ChatDraftPersistenceTest` 3、`EventStreamUiWiringTest` 10、`UiDesignSystemTest` 4、`TurnInFlightRecreationTest` 5；共同 `SetText` 找不到 | Android + 测试 |
+| P0 | Android 27 个既有 UI 失败 | next | 逐类定位并修复；优先加统一「进入对话」夹具，不改默认 `AppTab.Workspace`；全量 `testUniversalDebugUnitTest` 0 failed | CI 已确认编译通过后仍 `250 tests, 27 failed`；失败类：`ChatThreadPersistenceTest` 5、`ChatDraftPersistenceTest` 3、`EventStreamUiWiringTest` 10、`UiDesignSystemTest` 4、`TurnInFlightRecreationTest` 5；共同 `SetText` 找不到 | Android + 测试 |
 | P0 | `moon fmt` 工具链漂移 | blocked | 三选一拍板：固定 CI Moon 版本 / 只检查改动文件 ratchet / 全仓迁移；选定后 `moon fmt --check` 绿 | 最新工具链 `/tmp/moon-latest` 可复现；约 11527 处 `} derive(`，分支改动 `.mbt` 108 个 | 用户 + Harness |
-| P0 | 提交并推送 PR #35 修复 | next | 只提交 `harness/`、`docs/`、`scripts/` 与两处产品/测试修复；push 后 CI 重跑，`agent-eval` 与 APK 编译转绿 | 当前 head `4a1934ff`；本地 `967f3a26` + 未提交两处修复 | 产品 |
+| P0 | 提交并推送 PR #35 修复 | done | 只提交两处修复与 harness 报告；push 后 CI 重跑，`agent-eval` 转绿 | 提交 `03b4f5c8` 已推送；`agent-eval` pass、`kernel-binary`/`prove-matrix` pass；`moon`/APK 测试仍 red | 产品 |
 | P2 | 两篇草稿与内容侧 | frozen | 用户已判定成稿不可用；不重写、不立第三篇、不删除；只有用户重新给出可用标准才恢复 | 两篇 `media_id` 保留在草稿箱；`published_this_week=0` | 用户 + 产品 |
 | P0 | 对话上下文断链修复 | done | DM 会话的上下文槽位不因 activeBotId/切会话/重启/迟到列表而改变；Host 从会话标题解析 Bot；真内核复现错 Bot 失忆、纠回后恢复 | `hosts/shared/session_identity.js`、`prove_session_identity` 17/0、`prove_session_context_continuity` 5/0、`harness/reports/2026-12-11-session-context-identity.md`；`gate --all` 34/34 | 产品 + Host |
 | P1 | 非 DM 会话绑定 bot_id | later | 普通会话（标题是首句）在 session store 落 `bot_id`，切 Bot 后上下文不再分槽 | 当前仍依赖调用方 `botId`；ADR 0011 补记、D-014 | Harness |

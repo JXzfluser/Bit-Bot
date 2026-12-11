@@ -1793,13 +1793,19 @@ Bot 胶囊跟随会话、列表刷新不覆盖当前会话。避免把修复做�
 
 - `hosts/desktop/product_surface.js`（AE-17 修复）
 - `hosts/android/BitBotHost/app/src/test/java/com/bitbot/host/TaskCommandUiWiringTest.kt`（编译修复 + 等待断言）
+- 提交 `03b4f5c8 fix(agent): honor explicit responders and unblock android test compile`，已推送到 `origin/feat/b8-duty-review`；PR #35 head 更新为 `03b4f5c8`
 - 本报告与 `harness/reports/auto-iterate-backlog.md` 更新
 
 ### 未完成与阻塞
 
 - **Android 27 个 UI 用例仍失败**：`ChatThreadPersistenceTest` 5、`ChatDraftPersistenceTest` 3、`EventStreamUiWiringTest` 10、`UiDesignSystemTest` 4、`TurnInFlightRecreationTest` 5。共同表现是找不到 `SetText` 节点；代码证据指向「测试假设首屏是 Chat，而产品默认是 Workspace」，且部分测试在 Activity 组合后才注入配对状态。尚未逐类修复。
 - **`moon fmt` 仍红**：需要在「固定 CI Moon 版本」「只检查改动文件的 ratchet」「一次性全仓迁移」三者中拍板。
-- **PR #35 仍未全绿**：AE-17 与 Android 编译修复尚未提交/推送，GitHub 上仍跑旧 head `4a1934ff`。
+- **PR #35 仍未全绿**：修复已提交并推送为 `03b4f5c8`，CI 复跑结果：
+  - `agent-eval`：pass（AE-17 修复生效）。
+  - `kernel-binary`、`prove-matrix`：pass。
+  - `moon`：fail，仍是 `moon fmt --check` 新旧格式化器语法差异。
+  - `编译 APK + 读回包里的事实`：fail，编译已过，卡在 27 个既有 UI 用例。
+  - `matrix`：pending。
 - 内容侧保持冻结；两篇草稿不删不改，`published_this_week=0`。
 
 ### 下一轮建议
