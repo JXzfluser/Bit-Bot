@@ -1852,17 +1852,22 @@ Bot 胶囊跟随会话、列表刷新不覆盖当前会话。避免把修复做�
    - `UiDesignSystemTest` 的 T2/T3/T5/T6
 4. `UiDesignSystemTest.T1` 改为断言产品当前原文「还没连接桌面」，不再要求旧文案「未配对」。
 5. `TaskCommandUiWiringTest` 的全量套件超时从 20s 提到 45s，避免整套跑时的偶发假红。
+6. CI 复跑发现该用例仍有 2 条只在全量套件里红：假桌面收到了 `/v1/tasks`，但回调写 UI 状态没有稳定触发重组。两处修正：
+   - `TaskCommandSheet` 的清单/动作回调统一 `Handler(Looper.getMainLooper()).post` 回主线程再写 Compose 状态，不再从 IO 线程直接写。
+   - 测试假桌面从手写 `ServerSocket` 换成 `MockWebServer`，去掉 CI 上的连接偶发不响应。
 
 ### 验证
 
 - 目标类分组跑：`UiDesignSystemTest + ChatThreadPersistenceTest` → BUILD SUCCESSFUL。
 - `ChatDraftPersistenceTest + EventStreamUiWiringTest + TurnInFlightRecreationTest` → BUILD SUCCESSFUL。
-- Android 全量 `:app:testUniversalDebugUnitTest` → **BUILD SUCCESSFUL，250/250**。
+- Android 全量 `:app:testUniversalDebugUnitTest` → **BUILD SUCCESSFUL，250/250**（修正回调线程后又完整跑了一次，仍是 250/250）。
 - 未改产品默认首屏；工作区仍是首屏。
 
 ### 产物
 
 - `hosts/android/BitBotHost/app/src/main/java/com/bitbot/host/MainActivity.kt`（直达聊天入口 + `bitbot://chat`）
+- `hosts/android/BitBotHost/app/src/main/java/com/bitbot/host/ui/TaskCommandSheet.kt`（回调回主线程）
+- `hosts/android/BitBotHost/app/build.gradle.kts`（测试用 MockWebServer）
 - 5 个 Android 测试文件的夹具调整
 - 本报告与 backlog 更新
 

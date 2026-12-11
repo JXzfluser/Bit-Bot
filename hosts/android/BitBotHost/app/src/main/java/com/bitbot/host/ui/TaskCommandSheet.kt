@@ -1,5 +1,7 @@
 package com.bitbot.host.ui
 
+import android.os.Handler
+import android.os.Looper
 import com.bitbot.host.EventStreamMessages
 import com.bitbot.host.TaskCommandClient
 import com.bitbot.host.TaskCommandRoutes
@@ -55,6 +57,8 @@ fun TaskCommandSheet(
   var tasks by remember { mutableStateOf<List<TaskCommandClient.TaskSummary>>(emptyList()) }
   var busy by remember { mutableStateOf(false) }
   var message by remember { mutableStateOf("") }
+  /** 客户端的回调在 IO 线程；UI 状态一律回主线程再写，避免测试/真机上丢重组。 */
+  val main = remember { Handler(Looper.getMainLooper()) }
   /** 每张卡一句输入(桌面也是一张卡一个输入框,插话 / 改向 / 换人共用)。 */
   val drafts = remember { mutableStateMapOf<String, String>() }
 
@@ -62,22 +66,26 @@ fun TaskCommandSheet(
     val c = client ?: return
     busy = true
     c.list { result ->
-      result
-        .onSuccess { list ->
-          tasks = list.tasks
-          message = ""
-        }
-        .onFailure { err ->
-          message = err.message ?: TaskCommandMessages.readFailed()
-        }
-      busy = false
+      main.post {
+        result
+          .onSuccess { list ->
+            tasks = list.tasks
+            message = ""
+          }
+          .onFailure { err ->
+            message = err.message ?: TaskCommandMessages.readFailed()
+          }
+        busy = false
+      }
     }
   }
 
   /** 一次指挥之后:清掉那句输入、刷新清单、把结果说清楚。 */
   fun afterCommand(ok: Boolean, okText: String, err: Throwable?) {
-    message = if (ok) okText else TaskCommandMessages.failed(err?.message ?: "")
-    reload()
+    main.post {
+      message = if (ok) okText else TaskCommandMessages.failed(err?.message ?: "")
+      reload()
+    }
   }
 
   BitBotSheet(onDismiss = onDismiss) {

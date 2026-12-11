@@ -112,6 +112,9 @@ dependencies {
   // android.jar 里的 org.json 在 JVM 单测中是「未 mock 即抛」的空壳，必须给真实现。
   testImplementation("org.json:json:20240303")
   testImplementation("org.robolectric:robolectric:4.12.2")
+  // 真 HTTP 假桌面：手写 ServerSocket 在 CI 上出现过偶发不响应（同一套件本地绿），
+  // 用 MockWebServer 替掉，测的仍是「端上真的发出了那条请求」。
+  testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
   testImplementation("androidx.compose.ui:ui-test-junit4")
   testImplementation("androidx.test:core:1.5.0")
   debugImplementation("androidx.compose.ui:ui-test-manifest")

@@ -10,7 +10,7 @@
 | --- | --- | --- | --- | --- | --- |
 | P0 | AE-17 群协作显式点名修复 | done | `mentioned_only` / `all` 不再被成员自决筛空；`bot_discretion` / `auto_route` 不变；AE 全量 26/26 | `hosts/desktop/product_surface.js`；`eval/run.js` 26/0、AE-17 单场景 1/0；本日志第 23 轮 | 产品 + Host |
 | P0 | Android 单测编译修复 | done | 不再依赖 `com.sun.net.httpserver`；`TaskCommandUiWiringTest` 4/4；不改产品默认首屏 | `TaskCommandUiWiringTest.kt`；`compileUniversalDebugUnitTestKotlin` 成功、目标用例 4/4 | Android + 测试 |
-| P0 | Android 27 个既有 UI 失败 | done | 全量 `testUniversalDebugUnitTest` 0 failed；不改默认 `AppTab.Workspace` | `MainActivity.openChat()` + `bitbot://chat`；5 个测试类显式直达聊天；全量 250/250；日志第 24 轮 | Android + 测试 |
+| P0 | Android 27 个既有 UI 失败 | done | 全量 `testUniversalDebugUnitTest` 0 failed；不改默认 `AppTab.Workspace` | `MainActivity.openChat()` + `bitbot://chat`；5 个测试类显式直达聊天；`TaskCommandSheet` 回调回主线程；全量 250/250；日志第 24 轮 | Android + 测试 |
 | P0 | `moon fmt` 工具链漂移 | blocked | 三选一拍板：固定 CI Moon 版本 / 只检查改动文件 ratchet / 全仓迁移；选定后 `moon fmt --check` 绿 | 最新工具链 `/tmp/moon-latest` 可复现；约 11527 处 `} derive(`，分支改动 `.mbt` 108 个 | 用户 + Harness |
 | P0 | 提交并推送 PR #35 修复 | done | 两处修复 + Android 夹具已提交推送；`agent-eval` 绿、APK 全量 250/250 | `03b4f5c8`、`ed8d7cf4`、`ae1fbe0a`；APK 全量本地 BUILD SUCCESSFUL；`moon` 仍 red | 产品 |
 | P2 | 两篇草稿与内容侧 | frozen | 用户已判定成稿不可用；不重写、不立第三篇、不删除；只有用户重新给出可用标准才恢复 | 两篇 `media_id` 保留在草稿箱；`published_this_week=0` | 用户 + 产品 |
