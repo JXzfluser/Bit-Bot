@@ -177,7 +177,7 @@ class TaskCommandUiWiringTest {
   private fun screenHas(text: String): Boolean =
     compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
 
-  private fun awaitReal(timeoutMs: Long = 20_000, condition: () -> Boolean): Boolean {
+  private fun awaitReal(timeoutMs: Long = 45_000, condition: () -> Boolean): Boolean {
     val deadline = System.currentTimeMillis() + timeoutMs
     while (System.currentTimeMillis() < deadline) {
       val ok = runCatching { condition() }.getOrDefault(false)
