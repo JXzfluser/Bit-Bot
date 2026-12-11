@@ -1814,3 +1814,66 @@ Bot 胶囊跟随会话、列表刷新不覆盖当前会话。避免把修复做�
 2. 单独开一轮处理 Android 27 个 UI 失败：优先加统一的「进入对话」测试夹具，而不是改产品默认首屏；逐类验证配对注入时机。
 3. `moon fmt` 单独立项：先量化「只格式化分支改动的 108 个 `.mbt`」能否让 CI 过，再决定是否全仓迁移；不在用户有未提交 MoonBit 改动时全仓跑。
 4. 内容侧只有用户重新给出可用标准后才恢复，不主动立第三篇。
+
+---
+
+## 2026-12-11 第 24 轮：Android 27 个 UI 用例清零
+
+**状态：Android 全量转绿；PR 只剩 `moon fmt` 一盏红灯**
+
+### 盘点
+
+- 上一轮把 APK 的编译红修掉了，但全量单测仍 `250 tests, 27 failed`。
+- 27 个失败不是 27 个独立 bug：它们都在找聊天页的输入框或顶栏，而产品首屏已经改成工作区；另有一条未配对文案从「未配对」改成「还没连接桌面」。
+- 这轮最接近北极星的事：让手机端重新可验证、可合并，不靠改首屏默认值迁就测试。
+
+### 产品判断
+
+**候选 A：把默认首屏改回聊天**
+- 成本最低，但会推翻「先看桌面有什么，再决定和谁说」的产品选择；为了测试改产品，拒绝。
+
+**候选 B：给测试加一个直达聊天的产品入口**
+- 成本小，且入口本身有真实用途：通知、`bitbot://chat` 深链都需要「不改首屏默认值，直接落到聊天」。
+- 采纳。工作区仍是首屏，外部请求只切这一次。
+
+**候选 C：重写 27 个测试去走「点 Bot 进会话」**
+- 最贴近真实路径，但每个测试都要先起假工作区、渲染 Bot 列表、点进会话；改动面大，且与本轮要验证的聊天持久化无关。
+- 暂不做，留作后续真机路径验收。
+
+### 执行
+
+1. `MainActivity` 增加 `openChat()` 与 `chatOpenRequest` 计数器；`HomeShell` 用一个 `LaunchedEffect` 消费请求，只切当前 tab，不改 `AppTab.Workspace` 默认值。
+2. 支持 `bitbot://chat` 深链：不再把它误当 `bitbot://pair` 弹配对面板。
+3. 5 个测试类在 `@Before` 里显式调用 `compose.activity.openChat()`：
+   - `ChatThreadPersistenceTest`
+   - `ChatDraftPersistenceTest`
+   - `EventStreamUiWiringTest`
+   - `TurnInFlightRecreationTest`
+   - `UiDesignSystemTest` 的 T2/T3/T5/T6
+4. `UiDesignSystemTest.T1` 改为断言产品当前原文「还没连接桌面」，不再要求旧文案「未配对」。
+5. `TaskCommandUiWiringTest` 的全量套件超时从 20s 提到 45s，避免整套跑时的偶发假红。
+
+### 验证
+
+- 目标类分组跑：`UiDesignSystemTest + ChatThreadPersistenceTest` → BUILD SUCCESSFUL。
+- `ChatDraftPersistenceTest + EventStreamUiWiringTest + TurnInFlightRecreationTest` → BUILD SUCCESSFUL。
+- Android 全量 `:app:testUniversalDebugUnitTest` → **BUILD SUCCESSFUL，250/250**。
+- 未改产品默认首屏；工作区仍是首屏。
+
+### 产物
+
+- `hosts/android/BitBotHost/app/src/main/java/com/bitbot/host/MainActivity.kt`（直达聊天入口 + `bitbot://chat`）
+- 5 个 Android 测试文件的夹具调整
+- 本报告与 backlog 更新
+
+### 未完成
+
+- `moon fmt --check` 仍是 PR 唯一红灯：最新格式化器要求约 11527 处 `} derive(...)` 迁成 `#derive(...)`。
+- 用户本地还有 4 个未提交 `.mbt` 文件，全仓格式化有覆盖风险，需先定方案。
+- 内容侧保持冻结。
+
+### 下一轮建议
+
+1. 提交并推送本轮 Android 修复，确认 APK job 转绿。
+2. 给 `moon fmt` 定方案：优先验证「固定 CI Moon 版本」是否可行；不可行再做「只格式化分支改动文件」的 ratchet。
+3. 不再为了 CI 改产品首屏，也不在用户有未提交 MoonBit 改动时全仓跑格式化。

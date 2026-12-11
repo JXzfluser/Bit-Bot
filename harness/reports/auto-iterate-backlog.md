@@ -1,6 +1,6 @@
 # BitBot 自主迭代 Backlog
 
-更新：2026-12-11（第 23 轮：用户判定两篇成稿不可用，内容侧冻结；AE-17 显式点名缺陷与 Android 单测编译已修，PR #35 仍有 Android 27 个 UI 失败与 `moon fmt` 漂移两处红灯）
+更新：2026-12-11（第 24 轮：Android 全量 250/250 转绿，新增 `bitbot://chat` 与测试直达聊天入口；PR #35 只剩 `moon fmt` 一盏红灯；内容侧仍冻结）
 
 北极星：Bot 驱动的一个人的内容团队 OS，每周由 Bot 自主推进到「待发、人只审批」的闭环篇数。
 
@@ -10,9 +10,9 @@
 | --- | --- | --- | --- | --- | --- |
 | P0 | AE-17 群协作显式点名修复 | done | `mentioned_only` / `all` 不再被成员自决筛空；`bot_discretion` / `auto_route` 不变；AE 全量 26/26 | `hosts/desktop/product_surface.js`；`eval/run.js` 26/0、AE-17 单场景 1/0；本日志第 23 轮 | 产品 + Host |
 | P0 | Android 单测编译修复 | done | 不再依赖 `com.sun.net.httpserver`；`TaskCommandUiWiringTest` 4/4；不改产品默认首屏 | `TaskCommandUiWiringTest.kt`；`compileUniversalDebugUnitTestKotlin` 成功、目标用例 4/4 | Android + 测试 |
-| P0 | Android 27 个既有 UI 失败 | next | 逐类定位并修复；优先加统一「进入对话」夹具，不改默认 `AppTab.Workspace`；全量 `testUniversalDebugUnitTest` 0 failed | CI 已确认编译通过后仍 `250 tests, 27 failed`；失败类：`ChatThreadPersistenceTest` 5、`ChatDraftPersistenceTest` 3、`EventStreamUiWiringTest` 10、`UiDesignSystemTest` 4、`TurnInFlightRecreationTest` 5；共同 `SetText` 找不到 | Android + 测试 |
+| P0 | Android 27 个既有 UI 失败 | done | 全量 `testUniversalDebugUnitTest` 0 failed；不改默认 `AppTab.Workspace` | `MainActivity.openChat()` + `bitbot://chat`；5 个测试类显式直达聊天；全量 250/250；日志第 24 轮 | Android + 测试 |
 | P0 | `moon fmt` 工具链漂移 | blocked | 三选一拍板：固定 CI Moon 版本 / 只检查改动文件 ratchet / 全仓迁移；选定后 `moon fmt --check` 绿 | 最新工具链 `/tmp/moon-latest` 可复现；约 11527 处 `} derive(`，分支改动 `.mbt` 108 个 | 用户 + Harness |
-| P0 | 提交并推送 PR #35 修复 | done | 只提交两处修复与 harness 报告；push 后 CI 重跑，`agent-eval` 转绿 | 提交 `03b4f5c8` 已推送；`agent-eval` pass、`kernel-binary`/`prove-matrix` pass；`moon`/APK 测试仍 red | 产品 |
+| P0 | 提交并推送 PR #35 修复 | done | 两处修复 + Android 夹具已提交推送；`agent-eval` 绿、APK 全量 250/250 | `03b4f5c8`、`ed8d7cf4`、`ae1fbe0a`；APK 全量本地 BUILD SUCCESSFUL；`moon` 仍 red | 产品 |
 | P2 | 两篇草稿与内容侧 | frozen | 用户已判定成稿不可用；不重写、不立第三篇、不删除；只有用户重新给出可用标准才恢复 | 两篇 `media_id` 保留在草稿箱；`published_this_week=0` | 用户 + 产品 |
 | P0 | 对话上下文断链修复 | done | DM 会话的上下文槽位不因 activeBotId/切会话/重启/迟到列表而改变；Host 从会话标题解析 Bot；真内核复现错 Bot 失忆、纠回后恢复 | `hosts/shared/session_identity.js`、`prove_session_identity` 17/0、`prove_session_context_continuity` 5/0、`harness/reports/2026-12-11-session-context-identity.md`；`gate --all` 34/34 | 产品 + Host |
 | P1 | 非 DM 会话绑定 bot_id | later | 普通会话（标题是首句）在 session store 落 `bot_id`，切 Bot 后上下文不再分槽 | 当前仍依赖调用方 `botId`；ADR 0011 补记、D-014 | Harness |
@@ -86,3 +86,6 @@
 - Android APK 红灯的编译根因已修：测试不再依赖 JDK 私有 `HttpServer`；目标用例 4/4。全量仍 27 个 UI 失败，属于既有测试与产品首屏假设错位，不伪装成全绿。
 - `moon fmt` 是工具链升级导致的语法迁移，不是业务 bug；在用户有未提交 MoonBit 改动时不做全仓格式化，先拍板方案。
 - 北极星没有因为工程修复而前进：`published_this_week=0` 未变；下一轮先把 PR 修复送进 CI，再处理 Android 测试与格式迁移。
+- 第 24 轮没有把首屏改回聊天：新增 `openChat()` 与 `bitbot://chat`，只让外部请求切一次 tab；产品默认仍是工作区。
+- 5 个测试类改为显式直达聊天，`UiDesignSystemTest.T1` 改断产品现文案「还没连接桌面」；Android 全量 250/250。
+- PR #35 只剩 `moon fmt`：不是业务缺陷，是格式化器版本漂移；需要先定「固定版本 / 改动文件 ratchet / 全仓迁移」，不在用户有未提交 `.mbt` 时贸然格式化。

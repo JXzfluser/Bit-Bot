@@ -86,6 +86,19 @@ class MainActivity : ComponentActivity() {
   private val pendingPairLink = mutableStateOf<String?>(null)
 
   /**
+   * 请求把一级页切到聊天。
+   *
+   * 工作区是首屏，但通知、深链 `bitbot://chat` 和测试都需要一条**不改首屏默认值**的
+   * 直达聊天入口。计数器而不是布尔：连点两次也要能重新触发同一次切换。
+   */
+  private val chatOpenRequest = mutableStateOf(0)
+
+  /** 切到聊天页；线程不限，Compose 会在下一帧消费。 */
+  fun openChat() {
+    chatOpenRequest.value += 1
+  }
+
+  /**
    * 没发出去的那半稿：真机旋转是**新建实例**，所以它必须走盘（chat-draft.txt），
    * 不能只挂在实例字段上 —— 挂字段在 Robolectric 的 recreate() 下也会「过」，那是假绿。
    */
@@ -98,7 +111,9 @@ class MainActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     // 系统相机扫 bitbot://pair 直接拉起 App：先把原文存起来，配对面板会消费。
-    pendingPairLink.value = intent?.dataString?.takeIf { it.startsWith("bitbot://") }
+    // `bitbot://chat` 不是配对链接：只切到聊天页，不弹配对面板。
+    val launchLink = intent?.dataString?.takeIf { it.startsWith("bitbot://") }
+    if (launchLink == CHAT_DEEP_LINK) openChat() else pendingPairLink.value = launchLink
     TurnBridge.bind(this)
     // 回合本身活在进程级的那一层（转屏取消 composition 不该取消已经在路上的这一回合）。
     TurnCoordinator.bind(this)
@@ -144,7 +159,11 @@ class MainActivity : ComponentActivity() {
     super.onNewIntent(intent)
     setIntent(intent)
     val link = intent.dataString?.takeIf { it.startsWith("bitbot://") } ?: return
-    pendingPairLink.value = link
+    if (link == CHAT_DEEP_LINK) openChat() else pendingPairLink.value = link
+  }
+
+  private companion object {
+    const val CHAT_DEEP_LINK = "bitbot://chat"
   }
 
   /** 配对状态：只在真的保存/配对成功后刷新，不在 Composable 里现读全局。 */
@@ -214,6 +233,11 @@ class MainActivity : ComponentActivity() {
     // 第一屏永远是工作区：没配对时这里就是「先连上你的桌面」，
     // 配对后同一位置立刻变成 37 个 Bot —— 不再先给一个没有上下文的空聊天框。
     var tab by rememberSaveable { mutableStateOf(AppTab.Workspace) }
+    // 外部请求（深链 / 通知 / 测试夹具）切聊天：只改这一次，不动首屏默认值。
+    val chatRequest = chatOpenRequest.value
+    LaunchedEffect(chatRequest) {
+      if (chatRequest > 0) tab = AppTab.Chat
+    }
     var workspaceEpoch by remember { mutableStateOf(0) }
     var workspaceSnapshot by remember { mutableStateOf<WorkspaceClient.Snapshot?>(null) }
     var workspaceLoading by remember { mutableStateOf(pairedNow()) }
