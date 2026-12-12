@@ -50,6 +50,7 @@ const GATES = {
   prove_shell_portability: "prove_shell_portability.js",
   prove_session_identity: "prove_session_identity.js",
   prove_deploy_assets: "prove_deploy_assets.js",
+  prove_public_site: "prove_public_site.js",
 };
 
 function main() {
