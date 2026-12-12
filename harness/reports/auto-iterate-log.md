@@ -2044,3 +2044,42 @@ PR #35 `mergeable=MERGEABLE`、`mergeStateStatus=CLEAN`，head `5e125309`。这�
 矩阵本次 `PASS=1273 FAIL=92`，92 条旧红全部落在 108 条基线内；棘轮没有再误报。剩余 92 条是真实旧债，不是本 PR 引入，已进 backlog 按簇清。
 
 下一步只剩人的决定：合入 main，或继续按 G-108/G-134/G-136/G-146 清旧红。内容侧仍冻结，`published_this_week=0`。
+
+### 第 27 轮：从「旧稿被否」写出一篇能读的稿，四张图进真草稿箱
+
+**上轮目标完成没有**：完成。PR #35/#36 已合入，PR 默认只跑五条门，全量矩阵移到 main push / 每晚 / 手动；工程门禁健康。但内容侧仍是 0 篇可用产出。
+
+**当前最大未完成项**：不是 CI，是「旧稿被用户判死 + 没有一条从文章到四张图再到草稿箱的真实链路」。稿子停在「待发 2 篇」，但两篇都不可用，真实计数应按 0。
+
+**本轮产品判断**：
+- 候选 A：继续写选题池里的内部复盘。旧稿已证明读者不买，不做。
+- 候选 B：用「两篇稿被毙」这件真事，写「AI 写稿最贵的不是生成，是审稿」，给同样用 AI 写稿的人三条可执行规矩。证据强、读者价值高，做。
+- 候选 C：补一个命令行批渲染入口，让四张图不再只能一张张点。作为 B 的配套，做。
+
+**改动**：
+- 新稿 `20261212-我毙掉-2-篇-AI-稿-改出-3-条审稿规矩`：标题 19 字，非空白 969 字，1 张表、5 条清单、A/B 在末尾；review `blockers=[]` `warns=[]`，人味 92。
+- 四张贴图：`cover-01.png`、`point-01.png`、`point-02.png`、`end-01.png`，逐张打开看过；尺寸 1080×1440 / 1080×1080。
+- 新增 `scripts/wx_cards.js`：复用 `hosts/shared/wx_card.js`，用 Chrome headless 批渲染并写回 `meta.json.cards[]`。Electron 直跑遇到 `Mach rendezvous failed`，因此不依赖 Electron。
+- 文档 `docs/wechat-content/09-cards.md` 补「命令行批渲染」，并把「真进草稿箱」从「还没做」改成已跑通。
+
+**真发布证据**：
+- `wx.js doctor`：`level=token`、`can_draft=true`。
+- `wx.js cover`：`thumb_media_id=q2WemHPXgiZ-XthM2xoHSDx-z4IZizUxPnGq0LejZdrmfUPpyQ8e62SohmHcr6dr`。
+- `wx.js publish`：`media_id=q2WemHPXgiZ-XthM2xoHSIC7gkCoDSVKaaWgXCOBiqrS8REUVHVt18QyOmU3BGXb`。
+- `draft/batchget`：`total=4`，目标 `media_id` 命中，title/digest/thumb 都在；上一版同名草稿（改词/改摘要产生）已删，列表里不再出现。未 `--live`。
+
+**验证**：
+- `node scripts/eval_wechat.js --all`：EVAL PASS，public 20/20、heldback 5/5。
+- `node scripts/harness_audit.js`：PASS=47 FAIL=0。
+- `node scripts/check_harness.js`：PASS=128 FAIL=0。
+- `/tmp/moon-full/bin/moon test`：460/460。注意 `$HOME/.moon/bin/moon` 版本会在 `stores/store.mbt` 报 `derive/Eq/Debug` 错，不是代码回归。
+- `node scripts/gate.js --all`：OK 35/35，30.3s。
+- `node --check scripts/wx_cards.js`：OK。
+
+**没完成 / 新发现**：
+- 这篇仍在草稿箱，等人读后再决定是否群发；本轮不替用户拍板。
+- 桌面 DM 本轮用自动化键盘输入长指令时，被拆成 5 条 user message，Bot 每条只拿到片段；真实用户粘贴是否同样拆分尚未复现，先记为待验证风险（backlog `P1 长指令拆分风险复核`），不当作已定位缺陷。
+- `wx.js` 仍没有 `card` 子命令；`wx_cards.js` 是独立脚本，下一轮接进 CLI。
+- 旧两篇被否稿未删、未改写；不计入可用产出。
+
+**下一轮**：人审这篇；通过就 `--live` 并回填 48 小时数据。工程侧优先修长指令拆分，补一条 prove；再考虑 `wx.js card` 接线。

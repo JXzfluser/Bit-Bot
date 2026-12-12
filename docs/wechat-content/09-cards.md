@@ -55,6 +55,19 @@ wechat_mp { action: "card", card_kind: "cover|point|end", id, title, lead, lines
 | point ×2 | head（一句判断）、body（两段短句）、index/total | 进度条由 index/total 决定 |
 | end | head（收口）、body（一句行动）、account | 收尾卡不进要点列表 |
 
+### 命令行批渲染（不依赖桌面进程）
+
+桌面工具一次只出一张；每天四张、或要在脚本/定时任务里复现时，用批渲染：
+
+```bash
+node scripts/wx_cards.js /tmp/cards.json
+```
+
+`cards.json` 给 `id` 和 `cards[]`，每张按上面的字段传；脚本复用同一份
+`hosts/shared/wx_card.js`，用本机 Chrome 无头截图，尺寸与桌面端一致，
+并把绝对路径写回 `meta.json.cards[]`。找不到 Chrome 时用
+`BITBOT_CHROME_BIN` 指定。
+
 ## 三、日程怎么挂
 
 在 Bot 的 DM 里说「每天早上 8 点做一套今天的贴图」，它调 `create_routine`，
@@ -63,10 +76,14 @@ wechat_mp { action: "card", card_kind: "cover|point|end", id, title, lead, lines
 
 到点失败也会在 DM 留一句「这一轮到点没跑完：<原因>」，不再静默。
 
-## 四、还没做
+## 四、真进草稿箱（2026-12-12 已跑通）
 
-- 真进草稿箱：需要认证号 AppID/AppSecret + IP 白名单 + 稳定素材，
-  `cover` 出的 png 还要先转成永久素材换 `thumb_media_id`。
+`wx.js cover` 上传封面拿 `thumb_media_id`，
+`wx.js publish` 写入 `publish.json.media_id` 并进公众号草稿箱；
+`wx.js publish --live --yes` 才会群发。
+
+## 五、还没做
+
 - 多账号：主题（paper/ink）和署名现在按次传，没有账号级默认。
 
 ## 一套图属于一个群，不属于谁的私聊

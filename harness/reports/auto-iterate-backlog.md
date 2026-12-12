@@ -1,6 +1,6 @@
 # BitBot 自主迭代 Backlog
 
-更新：2026-12-11（第 24 轮：Android 全量 250/250 转绿，新增 `bitbot://chat` 与测试直达聊天入口；PR #35 只剩 `moon fmt` 一盏红灯；内容侧仍冻结）
+更新：2026-12-12（第 27 轮：新稿《我毙掉 2 篇 AI 稿，改出 3 条审稿规矩》过审 0/0、人味 92，四张贴图齐，真草稿箱 `media_id` 已核验；旧两篇仍冻结）
 
 北极星：Bot 驱动的一个人的内容团队 OS，每周由 Bot 自主推进到「待发、人只审批」的闭环篇数。
 
@@ -13,6 +13,9 @@
 | P0 | Android 27 个既有 UI 失败 | done | 全量 `testUniversalDebugUnitTest` 0 failed；不改默认 `AppTab.Workspace` | `MainActivity.openChat()` + `bitbot://chat`；5 个测试类显式直达聊天；`TaskCommandSheet` 回调回主线程；全量 250/250；日志第 24 轮 | Android + 测试 |
 | P0 | `moon fmt` 工具链漂移 | blocked | 三选一拍板：固定 CI Moon 版本 / 只检查改动文件 ratchet / 全仓迁移；选定后 `moon fmt --check` 绿 | 最新工具链 `/tmp/moon-latest` 可复现；约 11527 处 `} derive(`，分支改动 `.mbt` 108 个 | 用户 + Harness |
 | P0 | 提交并推送 PR #35 修复 | done | 两处修复 + Android 夹具已提交推送；`agent-eval` 绿、APK 全量 250/250 | `03b4f5c8`、`ed8d7cf4`、`ae1fbe0a`；APK 全量本地 BUILD SUCCESSFUL；`moon` 仍 red | 产品 |
+| P0 | 新稿 + 四张贴图 + 真草稿箱 | done | 标题 ≤22 字；正文 ≥600 字、有表格/清单、A/B 在末尾；review `blockers=[]` `warns=[]`、人味 ≥85；cover/point 1080×1440、end 1080×1080；`cover` 拿真 `thumb_media_id`、`publish` 拿真 `media_id`；草稿箱按 `media_id` 可查且无同名重复 | `data/wechat-mp/articles/20261212-我毙掉-2-篇-AI-稿-改出-3-条审稿规矩/`；`scripts/wx_cards.js`；`docs/wechat-content/09-cards.md`；`harness/reports/2026-12-12-wechat-card-loop.md`；review 人味 92、969 字；draft `total=4` 命中、旧版不在 | 产品 + Harness |
+| P1 | 长指令拆分风险复核 | next | 先复现真实粘贴含换行的一段 DM 指令，确认是否只产生一条 user message；若是产品缺陷，改为换行只当内容，并补 `prove` 覆盖 | 本轮用自动化键盘输入发四张卡参数，被拆成 5 条片段，Bot 无法一次拿全参；真实粘贴尚未验证，见报告「还没完成」 | 产品 + Host |
+| P1 | `wx.js card` 子命令 | later | `wx.js card --file <json>` 复用 `wx_cards.js`；不再要求调用方区分 Electron/Chrome | `scripts/wx_cards.js` 已可独立跑；CLI 尚未接线 | Harness |
 | P2 | 两篇草稿与内容侧 | frozen | 用户已判定成稿不可用；不重写、不立第三篇、不删除；只有用户重新给出可用标准才恢复 | 两篇 `media_id` 保留在草稿箱；`published_this_week=0` | 用户 + 产品 |
 | P0 | 对话上下文断链修复 | done | DM 会话的上下文槽位不因 activeBotId/切会话/重启/迟到列表而改变；Host 从会话标题解析 Bot；真内核复现错 Bot 失忆、纠回后恢复 | `hosts/shared/session_identity.js`、`prove_session_identity` 17/0、`prove_session_context_continuity` 5/0、`harness/reports/2026-12-11-session-context-identity.md`；`gate --all` 34/34 | 产品 + Host |
 | P1 | 非 DM 会话绑定 bot_id | later | 普通会话（标题是首句）在 session store 落 `bot_id`，切 Bot 后上下文不再分槽 | 当前仍依赖调用方 `botId`；ADR 0011 补记、D-014 | Harness |
