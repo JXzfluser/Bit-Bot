@@ -33,9 +33,9 @@
 ## 二、现在的形状
 
 ```
-wechat_mp { action: "card", card_kind: "cover|point|end", id, title, lead, lines, ... }
+wechat_mp { action: "card", card_kind: "cover|point|end|arch", id, title, lead, lines, ... }
   → hosts/shared/wx_card.js        版式 → 确定性 HTML
-  → hosts/shared/wx_card_render.js 离屏 BrowserWindow → PNG（retina 缩放回 1080 宽）
+  → hosts/shared/wx_card_render.js 离屏 BrowserWindow → PNG（retina 缩放回声明宽度）
   → <dataRoot>/wechat-mp/articles/<id>/cards/xxx.png，并记进 meta.json 的 cards[]
 ```
 
@@ -44,7 +44,7 @@ wechat_mp { action: "card", card_kind: "cover|point|end", id, title, lead, lines
 工具结果白名单把 `path` 砍掉了、同步执行的工具结果不进 `host_results`（界面没东西可画）、
 刷新时只认几个固定 kind。三处都补上了。
 
-版式：`cover` / `point` 1080×1440，`end` 1080×1080。两套主题：`paper`、`ink`。
+版式：`cover` / `point` 1080×1440，`end` 1080×1080，`arch` 1080×1760。文字卡两套主题：`paper`、`ink`。结构图颜色固定，不跟主题走。
 字号按标题字数降阶（108→64），中段整体垂直居中，页脚钉底。
 
 一天一套四张：
@@ -54,6 +54,7 @@ wechat_mp { action: "card", card_kind: "cover|point|end", id, title, lead, lines
 | cover | title（结果）、lead（一句结论）、lines（≤3 条，每条 ≤15 字） | 数字必须和正文一致 |
 | point ×2 | head（一句判断）、body（两段短句）、index/total | 进度条由 index/total 决定 |
 | end | head（收口）、body（一句行动）、account | 收尾卡不进要点列表 |
+| arch | 一张图讲清系统。title、accent、lead、goal（名字\|一句话）、example、lines（主流程，每行名字\|一句话，最多 6 行）、loop（循环，最多 3 行）、loop_at、head / body（左右支撑，首行是名字）、outputs（两行）、summary | 用户要结构图时用这张，不要用文字卡冒充。循环默认插在倒数第二步之前 |
 
 ### 命令行批渲染（不依赖桌面进程）
 

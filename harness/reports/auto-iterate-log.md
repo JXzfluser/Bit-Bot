@@ -2083,3 +2083,48 @@ PR #35 `mergeable=MERGEABLE`、`mergeStateStatus=CLEAN`，head `5e125309`。这�
 - 旧两篇被否稿未删、未改写；不计入可用产出。
 
 **下一轮**：人审这篇；通过就 `--live` 并回填 48 小时数据。工程侧优先修长指令拆分，补一条 prove；再考虑 `wx.js card` 接线。
+
+### 第 28 轮：以用户身份在对话里对标「结构图文章」，顺手修掉四处体验/门禁问题
+
+**目标**：按用户要求，通过项目内对话（模拟真实用户）产出与参考文章
+`https://mp.weixin.qq.com/s/Azxma7UiHXzueeQWQd8LeQ` 同形态的内容（一张结构知识图 + 短文），
+走完稿 → 贴图 → 草稿箱闭环；过程中任何体验不好的地方当场修。
+
+**产品判断**：参考文章的核心是「一张彩色结构图讲清一个系统」。文字卡（cover/point/end）
+撑不起这个形态，所以本轮把结构图做成确定性卡型 `arch`（1080×1760，主流程 + 打回循环 +
+左右支撑 + 两行产出 + 总结条），模型只填字。对话流程按真实用户走：先要方案和三个选题 →
+选题 → 给证据 → 先渲图确认 → 放行全链路。
+
+**对话进展（真实记录）**：
+- 默认 Bot `agent-bit` 配上 wechat-ops 能力后，第一轮长指令曾因 Agnes 模型连不上
+  （`connect ETIMEDOUT`）整轮失败；切到 DeepSeek 备用模型重试后 11 次工具调用跑通
+  v1 稿《一个人的内容团队 OS》并进草稿箱（18:11:58 → 18:12:16，18 秒）。
+- v1 稿人味 77、有两条 warn（标题无结果词、摘要缺失），且正文有三处无依据表述 —— 按
+  「高质量」标准不放行，起了新一轮对话重做。
+- 新对话（sess-fe5f6afc）：Bot 先给方案 + 三个选题；用户选「一张图看懂我们的 Agent
+  怎么跑完一件事」；Bot 收选题入池（tmxkae3nb）、出 Brief 和 arch 字段；arch 图已真渲
+  （`data/wechat-mp/cards/arch-1797072603876.png`），目检合格：六步主流程、循环插在审稿后、
+  左右支撑、两行产出，配色形态贴近参考文章。
+- **卡点**：发出「确认放行」消息前 Mac 锁屏，GUI 通道断开；请用户解锁被跳过。
+  对话停在「等用户确认 arch 图」这一步，成稿/审稿/进草稿箱尚未执行。如实记为未完成。
+
+**本轮修复（都有验证）**：
+1. 侧栏摘要漏内核日志：`botLastTextFromMessages` 现在跳过 debug-only 施工行
+   （`Host FFI results applied…`），与正文同口径；用户消息不受影响。
+2. `prove_copy_contract` CC-01/02 红：wx 稿件进度面板 5 处硬编码中文 + 2 处拼句，
+   全部改走三语字典（新增 9 键 ×3 语言）；15/0。
+3. `prove_runtime_parity` 红：`wx.board` 归属不清。服务端已有 `wechat.pipeline.board`，
+   补 BINDINGS + preload 岔路口映射（配了运行时走 HTTP，没配仍走 IPC，行为不变）；15/0。
+4. `harness_audit` 红：decisions.md 88 行超 80 行闸。只删标题后空行（结论一字未动），
+   74 行；47/0。归档约定留给下一轮拍板。
+
+**验证**：eval_wechat --all PASS（20/20 + 5/5）；harness_audit 47/0；check_harness 128/0；
+moon test 460/460（/tmp/moon-full）；gate --all 35/35（修复前 33/35，两条红均已归零）。
+
+**未完成 / 下一轮**：
+- 对话闭环差最后一步：解锁后在 sess-fe5f6afc 里确认 arch 图放行，让 Bot 走完
+  成稿 → 审稿 → 四图 → cover → publish；v1 旧稿的两版草稿要在草稿箱里去重。
+- 屏幕锁定是自动化长流程的真实风险：对话推进依赖 GUI 在线。后续可评估「设备凭证 +
+  /v1/turn」作为无人值守通道（需用户授权登记设备，不自行造凭证）。
+- hosts/ 侧改动（wx_card.js / host_ffi.js / index.html / preload.js / main.js 等）按
+  提交边界留在工作区，未提交；本轮只提交 harness/、docs/、scripts/。

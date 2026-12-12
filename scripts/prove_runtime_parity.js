@@ -133,6 +133,7 @@ const BINDINGS = {
   "plugins.manifest.uninstall": "plugins.manifest",
   "plugins.toolToggle": "plugins.toolToggle",
   "daemon.status": "daemon.status",
+  "wx.board": "wechat.pipeline.board",
 };
 
 /* 事件订阅：渲染层的 onXxx 不是"方法"，是 SSE 上的一条事件名。

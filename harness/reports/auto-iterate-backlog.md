@@ -108,3 +108,14 @@
 | P1 | 本地 Moon 版本要求文档化 | 待做 | README 或开发脚本明确要求 `0.1.20261207+` | D-016 | 文档 |
 | P1 | 公众号内容恢复 | 冻结 | 用户给出可用标准后再开；`published_this_week=0` | `data/wechat-mp/` | 产品 |
 | P2 | 非 DM 会话 `bot_id` 绑定 | 待做 | 非 DM 会话也有稳定身份，不靠标题回退 | D-014 | 内核 |
+
+## 第 28 轮后的待办（结构化）
+
+| 优先级 | 任务 | 状态 | 验收标准 | 证据路径 | 负责人/角色 |
+|---|---|---|---|---|---|
+| P0 | 对标稿走完对话闭环 | 阻塞（Mac 锁屏） | sess-fe5f6afc 里确认 arch 图后，Bot 真跑成稿→review 无 blocker→四图→cover→publish 进草稿箱；报告含 media_id | `data/wechat-mp/cards/arch-1797072603876.png`、`data/desktop/sessions.json` | 迭代负责人 |
+| P0 | 草稿箱去重 | 待做 | 《一个人的内容团队 OS》v1 与新对标稿只留终版；旧版 draft/delete | `data/wechat-mp/articles/*/publish.json` | 迭代负责人 |
+| P1 | 无人值守对话通道 | 待拍板 | 设备凭证登记后 /v1/turn 可替代 GUI 发消息；不自行造凭证 | `docs/adr/0008-remote-turn-auth-and-sandbox.md` | 人 + 内核 |
+| P1 | decisions.md 归档约定 | 待拍板 | 超 80 行时旧决定移入 archive 且指针可查；不改结论 | `harness/decisions.md`（现 74 行） | 人 |
+| P1 | 侧栏摘要口径回归 | 已修待验 | 重启后侧栏不再出现 Host FFI 施工行；prove 或目检截图 | `hosts/desktop/index.html` botLastTextFromMessages | 桌面 |
+| P2 | wx.js card 子命令 | 待做 | CLI 一条命令出四图并写回 meta.cards | `scripts/wx_cards.js` | 工具 |
