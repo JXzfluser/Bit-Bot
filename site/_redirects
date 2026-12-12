@@ -1,0 +1,4 @@
+/start    /start.html    200
+/boundary /boundary.html 200
+/start/   /start.html    200
+/boundary/ /boundary.html 200

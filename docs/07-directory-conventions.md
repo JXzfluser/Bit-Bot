@@ -35,6 +35,11 @@
 - 定稿：根级扁平包（见 `modules.md`）。禁止平行 `packages/` 树与顶层空 `cloud/`。  
 - Host 适配：MoonBit 侧用顶层 `box_host`；若日后有非 MoonBit Host 代码可另树，**不要**塞进 `core`。
 
+## 公开站
+
+`site/` 是章程站的静态树，不是 MoonBit 包，不含 `moon.pkg`。
+部署只上传这个目录。运行时壳仍在 `hosts/web`。决策见 `adr/0015-public-charter-site.md`。
+
 ## 工具命令（落地时）
 
 ```bash

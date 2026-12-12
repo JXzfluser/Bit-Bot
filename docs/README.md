@@ -42,6 +42,7 @@ ADR（决策记录，各自独立成立，不互相引用）：
 - [adr/0011-agent-context-persistence.md](adr/0011-agent-context-persistence.md) — agent-context 持久化
 - [adr/0012-tool-policy-authority.md](adr/0012-tool-policy-authority.md) — 工具策略权威
 - [adr/0013-room-dispatch-and-delivery-idempotency.md](adr/0013-room-dispatch-and-delivery-idempotency.md) — 房间派投与投递幂等
+- [adr/0015-public-charter-site.md](adr/0015-public-charter-site.md) — 公开章程站（`site/`，`ai-bot.cc`）
 
 选型调研：
 

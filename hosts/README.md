@@ -28,3 +28,5 @@ bash scripts/pack-desktop.sh
 Host FFI kinds: `shell`, `fs_list`, `fs_read`, `webfetch`, `channel_send` (live Slack when token + `BITBOT_SLACK_POST=1`), `connectors_probe`, `oauth`, `mcp_namespace`, `mail_draft`.
 
 Python LocalBrain is not the product path.
+
+`hosts/web` is the runtime shell for a machine you already started. The public charter is `site/`, deployed only to `ai-bot.cc`. It is not a host.
