@@ -34,7 +34,9 @@ function keyOf(raw) {
   if (tab >= 0) s = s.slice(tab + 1);
   s = s.replace(/^✗\s*/, "").trim();
   s = s.split(" — ")[0];
-  s = s.replace(/（见 .*$/, "");
+  // 只剥「证据尾巴」：`（见 /tmp/...）` 或 `（rc=5 ；见 /tmp/...）`。
+  // 不能剥掉所有括号 —— 像 `G-108 ...（RU-00）` 里的锚点正是要比对的粒度。
+  s = s.replace(/\s*（(?:rc=\d+\s*[；;]\s*)?见\s+[^（）]*）\s*$/, "");
   s = s.replace(/\s+/g, " ").trim();
   return s;
 }

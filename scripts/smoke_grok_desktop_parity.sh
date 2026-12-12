@@ -6850,7 +6850,10 @@ echo "== G-134 本轮接回的孤门（L3：Electron / e2e / 像素 / 打包）=
 #   · 已知红      → 打印红行 + 记进已知红清单，**不**拖红矩阵（与 G-130 同一口径：
 #                    红的门要说出来，而不是当没看见；也不用"别的门全绿"去抵消它）
 #   · 门自身过期  → 打印"前置已漂移"，既不算绿也不算产品红
-G134_KNOWN_RED="prove_template_market_render.mjs prove_cn_product_acceptance.sh"
+# 名字必须和 g134_run 的第一个参数完全一致（不带扩展名）——带 .mjs 时
+# `case " $G134_KNOWN_RED "` 永远匹配不上，已知红会被误报成「基线外新红」，
+# 把整条矩阵拦下来。2026-12-12 的 b14cf2a3 就踩了这个。
+G134_KNOWN_RED="prove_template_market_render prove_cn_product_acceptance"
 G134_STALE="prove_w0_no_visual_change.mjs"
 g134_run() {
   # $1=门名  其余=字面命令（必须整体取走后几位，不能只取 $2：

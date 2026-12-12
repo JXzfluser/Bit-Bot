@@ -94,8 +94,10 @@
 
 | 优先级 | 任务 | 状态 | 验收标准 | 证据路径 | 负责人/角色 |
 |---|---|---|---|---|---|
-| P0 | PR #35 合入 main | 待 CI 复核 | 4 条可判定检查已绿；matrix 应走旧红棘轮转绿 | `gh pr checks 35` | 迭代负责人 |
-| P0 | matrix 旧红 ratchet | 已落地 | 基线 108 条；CI 只拦新红，本地仍真实红 | `scripts/matrix_ratchet.js` / `scripts/matrix_known_red.json` | 测试架构 |
+| P0 | PR #35 合入 main | 待 CI 复核 | 4 条可判定检查已绿；matrix 走旧红棘轮，`b14cf2a3` 实测 95 红全部入基线后应转绿 | `gh pr checks 35` | 迭代负责人 |
+| P0 | matrix 旧红 ratchet | 已落地并修记账 bug | 基线 108 条；`G134_KNOWN_RED` 名字对齐、`keyOf` 剥 rc 尾巴；CI 只拦真新红 | `scripts/matrix_ratchet.js` / `scripts/matrix_known_red.json` / `scripts/smoke_grok_desktop_parity.sh` | 测试架构 |
+| P0 | G-134 子门 rc=5 取证 | 进行中 | 下一轮拿到 `/tmp/g134-prove_template_market_render.log`，判定 Xvfb 抖动还是真红 | `.github/workflows/desktop-parity.yml` artifact 路径 | 测试架构 |
+| P1 | 矩阵重复触发治理 | 已完成 | `feat/**` 不再 push 触发；同 commit 只保留 PR 一条矩阵 | `.github/workflows/desktop-parity.yml` | CI |
 | P0 | APK 繁体用例偶发红 | 待修 | 同 commit 连续 3 次 CI 必过，不靠重跑 | `EventStreamUiWiringTest.kt:170` | Android + 测试 |
 | P0 | 矩阵 108 条旧红逐簇清 | 进行中 | 基线只许缩短；G-108/G-134/G-57 优先 | `scripts/matrix_known_red.json` | 测试架构 |
 | P1 | 本地 Moon 版本要求文档化 | 待做 | README 或开发脚本明确要求 `0.1.20261207+` | D-016 | 文档 |

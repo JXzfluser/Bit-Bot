@@ -1979,3 +1979,29 @@ Bot 胶囊跟随会话、列表刷新不覆盖当前会话。避免把修复做�
 - 只在 CI（`GITHUB_ACTIONS=true`）默认开启；本地跑矩阵仍按真实 FAIL 退出，不掩盖开发体感。
 
 反例已验证：人工加一条「基线外的新红」，棘轮 rc=1 并点名该条。
+
+### 第 26 轮：矩阵第一次给出「新红」，而这条新红是门自己的记账 bug
+
+上一轮把 `timeout-minutes` 90→120 后，`b14cf2a3` 的 PR 矩阵跑满 1h17m 才结束，不是超时：
+
+- `smoke_grok_desktop_parity: PASS=1272 FAIL=95 SKIP=8 tiers=all`
+- `matrix_ratchet: 本轮红 95 条 / 基线 108 条`，其中 14 条基线红已修掉；棘轮只拦下 1 条「新红」：`G-134 prove_template_market_render 红（rc=5）`。
+- 棘轮按设计退出 1，PR 被拦。这说明「旧红不挡、新红必挡」真的在工作，不是纸面规则。
+
+但复跑这条门，本地是绿的：`TM-00`~`TM-05` 全过，模板市场 8 张卡片、「自媒体」分类与「一键成队」都在。再读 `g134_run` 才定位到两个记账 bug：
+
+1. `G134_KNOWN_RED="prove_template_market_render.mjs ..."` 带扩展名，而 `g134_run` 的第一个参数是 `prove_template_market_render`；`case " $G134_KNOWN_RED "` 永远匹配不上 ⇒ 台账里的已知红被当成「基线外新红」，直接拦 PR。
+2. `matrix_ratchet` 的 `keyOf` 只剥 `（见 ...）`，不剥 `（rc=5 ；见 ...）`。同一扇门从 rc=1 变成 rc=5（Electron/Xvfb 退出方式不同）就会被认成新 key，把「同一缺陷的不同退出码」误判成新缺陷。
+
+修法：
+
+- `G134_KNOWN_RED` 改成与 `g134_run` 完全一致的名字，并在旁边写死这条约束，避免下一个人再加扩展名。
+- `keyOf` 只剥「证据尾巴」：`（见 …）` 或 `（rc=N ；见 …）`；保留 `（RU-00）` 这类锚点括号，因为锚点正是要比对的粒度。
+- 单条复跑：`L3\tG-134 prove_template_market_render 红（rc=5 ；见 ...）` 现在命中基线，`rc=0`；`node --check`、`bash -n` 通过。
+- 矩阵日志 artifact 增加 `/tmp/g13*.log`，下次 G-134 子门再红，证据跟日志一起上传，不用靠猜。
+
+同时撤掉 `feat/**` 的 push 触发：开着 PR 时同一次提交会同时起 push 与 pull_request 两条 80 分钟矩阵，互相抢 Xvfb/端口，还把 `cancel-in-progress` 变成「自己取消自己」。开发分支由 PR 那条负责，main 仍保留 push 保障。
+
+**验证**：`eval_wechat --all` PASS、`harness_audit` 47/0、`check_harness` 128/0、`gate --all` 34/34、`moon test --target wasm` 460/460；`prove_template_market_render` 本地 PASS；棘轮单条复跑 rc=0。
+
+**未完成**：PR 矩阵还要用新提交再跑一次才能确认转绿；G-134 的 rc=5 仍缺 CI 侧日志（本轮已补上传路径，下一轮可判是 Xvfb 抖动还是真红）。
