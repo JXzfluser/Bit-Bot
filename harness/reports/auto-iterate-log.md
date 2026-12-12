@@ -2005,3 +2005,13 @@ Bot 胶囊跟随会话、列表刷新不覆盖当前会话。避免把修复做�
 **验证**：`eval_wechat --all` PASS、`harness_audit` 47/0、`check_harness` 128/0、`gate --all` 34/34、`moon test --target wasm` 460/460；`prove_template_market_render` 本地 PASS；棘轮单条复跑 rc=0。
 
 **未完成**：PR 矩阵还要用新提交再跑一次才能确认转绿；G-134 的 rc=5 仍缺 CI 侧日志（本轮已补上传路径，下一轮可判是 Xvfb 抖动还是真红）。
+
+### 第 26 轮补记：远端并行提交带来的两条红（站点门未登记 + APK 依赖下载）
+
+推完 `864df76d` 后，远端出现并行提交 `7751d89a feat(site): add the public charter site for ai-bot.cc`。新提交把 PR 的 `moon` 与 `编译 APK` 两条打红，矩阵被新 run 取代：
+
+1. `moon` 红在 `prove_gate_ratchet`：`prove_public_site` 既没进 `gate.js`，也没在 `gate_skip.json` 认账 —— 新门没有归属，棘轮按设计拦住。修法不是塞进 grandfather 名单，而是把它接进 `gate.js` 主门禁（站点是已交付的公开面，不是历史欠账）。`prove_public_site` 30/0，`gate --all` 35/35。
+2. `APK` 红不是断言错，是 Maven Central 对 runner 返回 `IOException`：`okhttp3:mockwebserver:4.12.0` 拉不下来，89 条单测在 `MavenArtifactFetcher` 里一起失败。上一次为了替掉 JDK 私有 `com.sun.net.httpserver` 引入的测试依赖，反而把 CI 的冷缓存变成单点。修法：用 JDK 公开的 `ServerSocket` 写一个 40 行假桌面，按 `Content-Length` **字节**读 body（第一版按字符读，中文「换个角度」被截断，TCU-03 红；改为 `InputStream` 按字节读 + `String(bytes, UTF_8)` 后通过），并删掉 `mockwebserver` 依赖。
+3. 验证：`TaskCommandUiWiringTest` 4/4、Android 全量 250/250（BUILD SUCCESSFUL）、`gate --all` 35/35、`moon test --target wasm` 460/460、`eval_wechat --all` PASS、`harness_audit` 47/0、`check_harness` 128/0。
+
+这条补记的教训：测试替身也不能引入「运行时才下载」的新依赖；能用 JDK 公开 API 就用，CI 冷缓存不是本地有缓存。

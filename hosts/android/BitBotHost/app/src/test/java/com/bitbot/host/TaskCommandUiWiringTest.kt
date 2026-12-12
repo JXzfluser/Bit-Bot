@@ -8,10 +8,6 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import com.bitbot.host.ui.BitBotTheme
 import com.bitbot.host.ui.TaskCommandSheet
-import okhttp3.mockwebserver.Dispatcher
-import okhttp3.mockwebserver.MockResponse
-import okhttp3.mockwebserver.MockWebServer
-import okhttp3.mockwebserver.RecordedRequest
 import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -21,7 +17,10 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import java.net.InetAddress
+import java.net.ServerSocket
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.concurrent.thread
 
 /**
  * P1 批 5 的最后一寸:**服务端那份 JSON 要真的变成手机屏幕上的那几行**。
@@ -53,7 +52,8 @@ class TaskCommandUiWiringTest {
   @get:Rule
   val compose = createComposeRule()
 
-  private var server: MockWebServer? = null
+  private var server: ServerSocket? = null
+  private var serverThread: Thread? = null
 
   /** 假桌面收到的每一条请求：「路径 + body」。 */
   private val received = CopyOnWriteArrayList<String>()
@@ -73,37 +73,93 @@ class TaskCommandUiWiringTest {
 
   @After
   fun 关掉假桌面() {
-    runCatching { server?.shutdown() }
+    runCatching { server?.close() }
+    runCatching { serverThread?.join(2_000) }
     server = null
+    serverThread = null
     received.clear()
     EventStreamMessages.currentLocale = "zh-CN"
   }
 
-  /** 起一个**真 HTTP**的假桌面：MockWebServer 监听随机端口，按路径回不同 JSON。 */
+  /**
+   * 起一个**真 HTTP**的假桌面：JDK 自带 `ServerSocket` 监听随机端口，按路径回不同 JSON。
+   *
+   * 为什么不用 MockWebServer：它要从 Maven Central 现拉 `okhttp3:mockwebserver`。
+   * 2026-12-12 的 APK job 就因为 Maven 返回 IOException，89 条单测在
+   * `MavenArtifactFetcher` 里一起红 —— 测的是产品，却先被依赖下载卡死。
+   * 这里只依赖 JDK 公开 API，CI 冷缓存也能跑。
+   */
+  /** 从 socket 按字节读一行（CRLF 结尾），不能用 BufferedReader：它会预读 body。 */
+  private fun readHttpLine(input: java.io.InputStream): String? {
+    val out = java.io.ByteArrayOutputStream()
+    while (true) {
+      val b = input.read()
+      if (b < 0) return if (out.size() == 0) null else out.toString("ISO-8859-1")
+      if (b == '\n'.code) break
+      if (b != '\r'.code) out.write(b)
+    }
+    return out.toString("ISO-8859-1")
+  }
+
   private fun startFakeDesktop(): Int {
-    val s = MockWebServer()
-    s.dispatcher =
-      object : Dispatcher() {
-        override fun dispatch(request: RecordedRequest): MockResponse {
-          // path 要的是**编码后**的那一段（端上漏了编码，这里就看得见差别）。
-          val path = request.path.orEmpty()
-          val body = request.body.readUtf8()
-          received.add(path + " " + body)
-          val payload =
-            when {
-              path == "/v1/tasks" -> TASKS_JSON
-              path.endsWith("/steer") -> STEER_OK_JSON
-              else -> """{"ok":false,"error":"task_command_not_found"}"""
+    val ss = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
+    server = ss
+    serverThread =
+      thread(isDaemon = true, name = "fake-desktop") {
+        while (!ss.isClosed) {
+          val socket = runCatching { ss.accept() }.getOrNull() ?: break
+          runCatching {
+            socket.use { s ->
+              s.soTimeout = 5_000
+              val input = s.getInputStream()
+              val requestLine = readHttpLine(input).orEmpty()
+              var contentLength = 0
+              while (true) {
+                val line = readHttpLine(input) ?: break
+                if (line.isEmpty()) break
+                if (line.lowercase().startsWith("content-length:")) {
+                  contentLength = line.substringAfter(":").trim().toIntOrNull() ?: 0
+                }
+              }
+              // Content-Length 是**字节数**，不能按字符读：中文 body 的 UTF-8
+              // 字节数比字符数大，按字符读会卡到 soTimeout，body 被截断。
+              val body =
+                if (contentLength > 0) {
+                  val buf = ByteArray(contentLength)
+                  var read = 0
+                  while (read < contentLength) {
+                    val n = input.read(buf, read, contentLength - read)
+                    if (n < 0) break
+                    read += n
+                  }
+                  String(buf, 0, read, Charsets.UTF_8)
+                } else {
+                  ""
+                }
+              // path 要的是**编码后**的那一段（端上漏了编码，这里就看得见差别）。
+              val path = requestLine.split(" ").getOrNull(1).orEmpty()
+              received.add(path + " " + body)
+              val payload =
+                when {
+                  path == "/v1/tasks" -> TASKS_JSON
+                  path.endsWith("/steer") -> STEER_OK_JSON
+                  else -> """{"ok":false,"error":"task_command_not_found"}"""
+                }
+              val bytes = payload.toByteArray(Charsets.UTF_8)
+              val header =
+                "HTTP/1.1 200 OK\r\n" +
+                  "Content-Type: application/json; charset=utf-8\r\n" +
+                  "Content-Length: ${bytes.size}\r\n" +
+                  "Connection: close\r\n\r\n"
+              val out = s.getOutputStream()
+              out.write(header.toByteArray(Charsets.US_ASCII))
+              out.write(bytes)
+              out.flush()
             }
-          return MockResponse()
-            .setResponseCode(200)
-            .setHeader("Content-Type", "application/json; charset=utf-8")
-            .setBody(payload)
+          }
         }
       }
-    s.start()
-    server = s
-    return s.port
+    return ss.localPort
   }
 
   private fun renderSheet(port: Int) {
