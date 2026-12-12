@@ -50,11 +50,15 @@ for (const p of pages) {
 
 const index = pages[0].html;
 if (index.includes("MoonBit") && index.includes("自己的电脑") && index.includes("bitbot.ai-bot.cc/m")) {
-  ok("章程点明内核、自有机器和转发入口");
-} else bad("章程缺 MoonBit / 自己的电脑 / bitbot.ai-bot.cc/m");
+  ok("首页点明内核、自有机器和转发入口");
+} else bad("首页缺 MoonBit / 自己的电脑 / bitbot.ai-bot.cc/m");
 
-if (index.includes("不把聊天演示当成做完")) ok("章程拒绝聊天演示");
-else bad("章程没有拒绝聊天演示");
+if (index.includes("不把聊天演示当成做完")) ok("首页拒绝聊天演示冒充完成");
+else bad("首页没有拒绝聊天演示");
+
+if (index.includes("在这台电脑上启动") && index.includes("shell")) {
+  ok("首页是产品窗落地且主 CTA 指向启动");
+} else bad("首页缺少产品窗或启动 CTA");
 
 if (pages[1].html.includes("不运行回合") && pages[1].html.includes("不保存对话")) {
   ok("边界页写明本站不跑回合、不存对话");
@@ -71,8 +75,8 @@ for (const word of banned) {
 }
 
 const deploy = read("scripts/deploy_public_site.sh");
-if (deploy.includes('cd "$ROOT/site"') && deploy.includes("--project-name bitbot-charter")) {
-  ok("部署只进入 site/ 并使用章程项目名");
+if (deploy.includes('pages deploy "$ROOT/site"') && deploy.includes("--project-name bitbot-charter")) {
+  ok("部署只上传 site/ 并使用章程项目名");
 } else bad("部署脚本没有把上传范围锁在 site/");
 
 if (deploy.includes("bitbot.ai-bot.cc") && /拒绝/.test(deploy) && deploy.includes("exit 2")) {

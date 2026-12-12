@@ -4,69 +4,66 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>边界 · Bit Bot</title>
-<meta name="description" content="内核决定，宿主动手，这页只放章程。bitbot.ai-bot.cc 把已配对的设备转发到你自己的机器。">
+<meta name="description" content="内核决定，宿主动手，这页只放说明。bitbot.ai-bot.cc 把已配对设备转发到你自己的机器。">
 <link rel="canonical" href="https://ai-bot.cc/boundary">
 <meta property="og:title" content="边界 · Bit Bot">
 <meta property="og:description" content="三处地方，各干各的。这页不运行回合，也不保存对话。">
 <meta property="og:url" content="https://ai-bot.cc/boundary">
 <meta property="og:type" content="website">
 <meta property="og:locale" content="zh_CN">
-<meta name="theme-color" content="#f6f1e8">
+<meta name="theme-color" content="#fcfcfc">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,560&family=IBM+Plex+Mono:wght@400&family=Noto+Sans+SC:wght@400;500&family=Noto+Serif+SC:wght@600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400&family=IBM+Plex+Sans:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
 <a class="skip" href="#content">跳到正文</a>
-<div class="page">
-  <header class="mast">
-    <a class="wordmark" href="/">Bit Bot</a>
-    <nav aria-label="章程">
-      <a href="/">章程</a>
-      <a href="/boundary" aria-current="page">边界</a>
-      <a href="/start">启动</a>
-    </nav>
-  </header>
+<header class="top">
+  <a class="brand" href="/">Bit Bot</a>
+  <nav class="nav" aria-label="站点">
+    <a href="/">产品</a>
+    <a href="/boundary" aria-current="page">边界</a>
+    <a href="/start">启动</a>
+  </nav>
+</header>
 
-  <aside class="margin">
-    <h2>这页自己</h2>
-    <p>不运行回合，不保存对话，也不代替你电脑上的桌面端。</p>
-  </aside>
+<main class="page-inner" id="content">
+  <p class="kicker">边界</p>
+  <h1>三处地方，各干各的。</h1>
+  <p class="lede">混在一起，就会把一张静态页或一个聊天窗，误当成产品本身。这页不运行回合，不保存对话，也不代替桌面端。</p>
 
-  <main id="content">
-    <p class="kicker">边界</p>
-    <h1>三处地方，各干各的。</h1>
-    <p class="lede">混在一起，就会把一张静态页或一个聊天窗，误当成产品本身。</p>
+  <ol class="ledger">
+    <li>
+      <strong>内核。</strong>
+      回合、工具、批准，以及哪些话不能直接变成动作，都在 MoonBit 内核里。状态留在你的机器上。
+    </li>
+    <li>
+      <strong>宿主。</strong>
+      桌面窗口是现在的产品路径。手机和浏览器是连向这台机器的壳：执行动作，交回结果。壳不是另一个脑子。
+    </li>
+    <li>
+      <strong>公开站与转发。</strong>
+      <a href="https://ai-bot.cc/">ai-bot.cc</a> 是产品介绍。它只提供这些静态页。
+      <a href="https://bitbot.ai-bot.cc/m">bitbot.ai-bot.cc</a> 把已配对设备转发到你自己启动的机器。云上经过的是转发，不是托管的对话。这条转发名不由本站接管。
+    </li>
+  </ol>
 
-    <section class="block">
-      <h2>内核</h2>
-      <p>回合、工具、批准，以及哪些话不能直接变成动作，都在 MoonBit 内核里。副作用不从这里直接发生。状态留在你的机器上。</p>
-    </section>
+  <p class="note">不把聊天演示当成做完。不把判断和对话放到云上保管。不经你点头就不把东西发出去。</p>
+  <div class="cta-row">
+    <a class="btn" href="/start">在这台电脑上启动</a>
+    <a class="linkish" href="/">回产品页</a>
+  </div>
+</main>
 
-    <section class="block">
-      <h2>宿主</h2>
-      <p>桌面窗口是现在的产品路径。手机和浏览器是连向这台机器的壳：它们执行内核交下来的动作，把结果交回去。</p>
-      <p>壳不是另一个脑子。网页里看见的控制台，是你已经启动的那台机器的窗口。</p>
-    </section>
-
-    <section class="block">
-      <h2>公开站与转发</h2>
-      <p>你正在看的 <a href="https://ai-bot.cc/">ai-bot.cc</a> 是章程。它部署在 Cloudflare 上，只提供这些静态页。</p>
-      <p><a href="https://bitbot.ai-bot.cc/m">bitbot.ai-bot.cc</a> 是另一件事。它把已经配对的设备，转发到你自己启动的机器。云上经过的是转发，不是一份托管的对话。</p>
-      <p>所以这条转发名不由本站接管，运行时也不搬到 ai-bot.cc。</p>
-    </section>
-  </main>
-
-  <footer class="colophon">
-    <p>章程在 <a href="/">首页</a>。要跑起来，去 <a href="/start">启动</a>。</p>
-    <nav aria-label="页脚">
-      <a href="/">章程</a>
-      <a href="/start">启动</a>
-      <a href="https://github.com/JXzfluser/Bit-Bot">源代码</a>
-    </nav>
-  </footer>
-</div>
+<footer class="foot">
+  <p>这页是说明，不是 Bot。</p>
+  <nav aria-label="页脚">
+    <a href="/">产品</a>
+    <a href="/start">启动</a>
+    <a href="https://github.com/JXzfluser/Bit-Bot">源代码</a>
+  </nav>
+</footer>
 </body>
 </html>

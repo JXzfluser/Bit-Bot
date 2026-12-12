@@ -144,3 +144,6 @@ deliverable.md
 
 # H2 每次运行快照：报告入库，JSON 可重跑
 /harness/evals/wechat/h2-last-run.json
+
+.wrangler/
+site/.wrangler/

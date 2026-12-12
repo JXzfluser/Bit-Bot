@@ -11,78 +11,70 @@
 <meta property="og:url" content="https://ai-bot.cc/start">
 <meta property="og:type" content="website">
 <meta property="og:locale" content="zh_CN">
-<meta name="theme-color" content="#f6f1e8">
+<meta name="theme-color" content="#fcfcfc">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,560&family=IBM+Plex+Mono:wght@400&family=Noto+Sans+SC:wght@400;500&family=Noto+Serif+SC:wght@600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400&family=IBM+Plex+Sans:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
 <a class="skip" href="#content">跳到正文</a>
-<div class="page">
-  <header class="mast">
-    <a class="wordmark" href="/">Bit Bot</a>
-    <nav aria-label="章程">
-      <a href="/">章程</a>
-      <a href="/boundary">边界</a>
-      <a href="/start" aria-current="page">启动</a>
-    </nav>
-  </header>
+<header class="top">
+  <a class="brand" href="/">Bit Bot</a>
+  <nav class="nav" aria-label="站点">
+    <a href="/">产品</a>
+    <a href="/boundary">边界</a>
+    <a href="/start" aria-current="page">启动</a>
+  </nav>
+</header>
 
-  <aside class="margin">
-    <h2>先看这句</h2>
-    <p>没有密钥时，它不会假装能聊。手机连的是正在运行的桌面。</p>
-  </aside>
+<main class="page-inner" id="content">
+  <p class="kicker">启动</p>
+  <h1>在这台电脑上启动。</h1>
+  <p class="lede">桌面端是现在的产品路径。需要 Node.js 22 或更新，以及 MoonBit。没有密钥时，它不会假装能聊。源码在 <a href="https://github.com/JXzfluser/Bit-Bot">Bit-Bot</a> 仓库。</p>
 
-  <main id="content">
-    <p class="kicker">启动</p>
-    <h1>在这台电脑上启动。</h1>
-    <p class="lede">桌面端是现在的产品路径。需要 Node.js 22 或更新，以及 MoonBit。源码在 <a class="nowrap" href="https://github.com/JXzfluser/Bit-Bot">Bit-Bot</a> 仓库。</p>
-
-    <ol class="steps">
-      <li>
-        <h2>装上 MoonBit</h2>
-        <pre><code>curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
+  <ol class="steps">
+    <li>
+      <h2>装上 MoonBit</h2>
+      <pre><code>curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
 export PATH="$HOME/.moon/bin:$PATH"
 moon version</code></pre>
-      </li>
-      <li>
-        <h2>打开桌面端</h2>
-        <p>在仓库根目录：</p>
-        <pre><code>export PATH="$HOME/.moon/bin:$PATH"
+    </li>
+    <li>
+      <h2>打开桌面端</h2>
+      <p>在仓库根目录：</p>
+      <pre><code>export PATH="$HOME/.moon/bin:$PATH"
 bash scripts/start-desktop.sh</code></pre>
-        <p>窗口里是左侧的名单、中间的对话、底部的输入。</p>
-      </li>
-      <li>
-        <h2>填入密钥</h2>
-        <p>打开设置里的凭证，填入密钥，点试连。文档里的默认路径是 DeepSeek。</p>
-        <p>也可以在启动前写进环境：</p>
-        <pre><code>export BITBOT_LLM_API_KEY=sk-...
+      <p>窗口里是左侧名单、中间对话、底部输入。</p>
+    </li>
+    <li>
+      <h2>填入密钥</h2>
+      <p>打开设置里的凭证，填入密钥，点试连。文档默认路径是 DeepSeek。</p>
+      <pre><code>export BITBOT_LLM_API_KEY=sk-...
 export BITBOT_LLM_BASE_URL=https://api.deepseek.com/v1
 export BITBOT_LLM_MODEL=deepseek-chat</code></pre>
-      </li>
-      <li>
-        <h2>交一件事</h2>
-        <p>直接说要交出来的结果，而不是只打开一个空对话。例如：把今天的待办按优先级列成一份可以核对的单子。</p>
-      </li>
-      <li>
-        <h2>手机要连</h2>
-        <p>先让桌面端开着。同一网络里按窗口里的配对走。人已经不在身边、机器仍开着时，已配对的入口是 <a href="https://bitbot.ai-bot.cc/m">bitbot.ai-bot.cc/m</a>。</p>
-      </li>
-    </ol>
+    </li>
+    <li>
+      <h2>交一件事</h2>
+      <p>直接说要交出来的结果。例如：把今天的待办按优先级列成一份可以核对的单子。</p>
+    </li>
+    <li>
+      <h2>手机要连</h2>
+      <p>先让桌面端开着。同一网络里按窗口里的配对走。人不在身边、机器仍开着时，已配对入口是 <a href="https://bitbot.ai-bot.cc/m">bitbot.ai-bot.cc/m</a>。</p>
+    </li>
+  </ol>
 
-    <p class="note">手机端还不是完整产品。Android 只验证过名单和一次回合，不能把桌面端的完成度套用过去。</p>
-  </main>
+  <p class="note">手机端还不是完整产品。Android 只验证过名单和一次回合，不能把桌面端完成度套用过去。</p>
+</main>
 
-  <footer class="colophon">
-    <p>这页只说明怎么在自己的电脑上启动。它不代你登录，也不代你发出任何东西。</p>
-    <nav aria-label="页脚">
-      <a href="/">章程</a>
-      <a href="/boundary">边界</a>
-      <a href="https://github.com/JXzfluser/Bit-Bot">源代码</a>
-    </nav>
-  </footer>
-</div>
+<footer class="foot">
+  <p>这页只说明怎么在自己的电脑上启动。它不代你登录，也不代你发出任何东西。</p>
+  <nav aria-label="页脚">
+    <a href="/">产品</a>
+    <a href="/boundary">边界</a>
+    <a href="https://github.com/JXzfluser/Bit-Bot">源代码</a>
+  </nav>
+</footer>
 </body>
 </html>
