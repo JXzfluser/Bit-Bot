@@ -20,6 +20,14 @@ name: Desktop Parity Matrix
 
 on:
   workflow_dispatch:
+  # 全量矩阵实测 80 分钟：81 次真 Electron 启动、74 个门串行、约 1370 个断言。
+  # 它不适合放在每个 PR 的必经路径上 —— 人不会为一句文案等 80 分钟。
+  # 现在的分工：
+  #   · PR：只跑 moon / agent-eval / kernel-binary / prove-matrix / APK（约 4 分钟）；
+  #     全量矩阵 job 默认跳过；PR 打 `full-matrix` 标签才跑全量。
+  #   · main push / 每晚 02:00 CST / 手动：跑全量矩阵。
+  schedule:
+    - cron: "0 18 * * *"
   push:
     branches:
       - cursor/next-target-v1
@@ -45,6 +53,9 @@ concurrency:
 
 jobs:
   matrix:
+    # PR 默认不跑全量；要跑就给它打 `full-matrix` 标签。
+    # main push、schedule、workflow_dispatch 一律跑。
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-matrix')
     runs-on: ubuntu-latest
     timeout-minutes: 120
     permissions:
