@@ -1,11 +1,12 @@
 ///|
 /// Kernel-planned side effects. ExternalSend is irreversible and must never
 /// originate from a Fenced slice (CM-1504) or from a memory「可发」cue (CM-0306).
+#derive(Eq, Debug)
 pub(all) enum PlannedEffect {
   ExternalSend(to~ : String, body~ : String)
   Deliver(body~ : String)
   DraftOutbound(draft~ : DraftOutbound)
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend PlannedEffect with Eq::{not_equal, equal}

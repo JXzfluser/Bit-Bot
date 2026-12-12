@@ -1,10 +1,11 @@
 ///|
 /// CM-2147: when namespace needs connect, only official Install / Authenticate cards —
 /// never a homemade connect URL.
+#derive(Eq, Debug)
 pub(all) enum OfficialConnectCard {
   Install(namespace_~ : String)
   Authenticate(namespace_~ : String)
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend OfficialConnectCard with Eq::{equal, not_equal}
@@ -29,11 +30,12 @@ pub fn OfficialConnectCard::kind_label(self : OfficialConnectCard) -> String {
 
 ///|
 /// Outcome of guiding the user to connect a namespace.
+#derive(Eq, Debug)
 pub(all) enum ConnectGuideOutcome {
   OfficialCard(card~ : OfficialConnectCard)
   RefuseHomemadeUrl(url~ : String, reason~ : String)
   ReadyNoGuide
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend ConnectGuideOutcome with Eq::{equal, not_equal}

@@ -33,18 +33,106 @@ import fs from "fs";
 import os from "os";
 import { fileURLToPath } from "url";
 import { createRequire } from "module";
+import { createHash } from "node:crypto";
 import { execSync, spawn } from "child_process";
 
 import { resolveElectronBinary } from "./electron_bin.mjs";
-import { electronLaunchEnv, electronUserDataDir, hasDisplay } from "./electron_env.mjs";
+import { electronLaunchEnv, electronUserDataDir, hasDisplay, gateIsolatedDataRoot } from "./electron_env.mjs";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(__dirname, "..");
+
+/* 契约归属(2026-11-22 修):本门禁守的是 **`auto_route` 契约** ——
+ * 「无 @ 的一句话 ⇒ 按内容派给一个负责人 ⇒ 串行接力 ⇒ 看不出该谁做就停下来问」
+ * (产品源码 hosts/desktop/product_surface.js 3078-3098 写明这条契约「刻意定」)。
+ *
+ * 而本门禁建的 A/B/C **三个成员全都有职责**(job + description)
+ * ⇒ 按产品设计判据「群里至少两个成员有职责 ⇒ 团队模式」⇒ **必然**进团队模式
+ * ⇒ 团队模式走的是「模型自决谁认领」(并行分工),**根本不产生** route.content_match、
+ * **也不会**只跑一棒 ⇒ ⇒ 那些断言从一开始就打在了错的场景上。
+ *
+ * 对照实验(2026-11-22,决定性):
+ *   默认(团队模式)       ⇒ PASS=55 FAIL=8
+ *   BITBOT_ROOM_TEAM_MODE=0 ⇒ PASS=63 FAIL=1
+ * ⇒ ⇒ 7 条红的唯一原因就是这个开关 ⇒ ⇒ 是**尺子与真源脱钩**,该改门,不改产品。
+ *
+ * ⇒ 本门禁**显式退回团队模式**,把契约边界钉清楚:
+ *   - 本门禁 = auto_route(唯一负责人 / 串行接力 / 看不出就问)
+ *   - 团队模式(并行分工)由 scripts/e2e_desktop_golden_journey.mjs 守
+ *     (它的 GJ-25 钉的是「并行分工但写入收口唯一」)
+ * ⇒ 判据本身**一条没放松**。
+ */
+process.env.BITBOT_ROOM_TEAM_MODE = "0";
 const DESKTOP = path.join(REPO, "hosts/desktop");
+
+/* ---- 进程清理必须**按路径限定**（2026-11-22 补）------------------------------
+ * 原来这里按**名字**清：`pkill -9 -f "electron/dist/electron"` /
+ * `pkill -9 -f "openai_compat_stub.js"`。
+ * `-f` 匹配的是**整条命令行**，而同一台机器上可能有**另一个 checkout（worktree）
+ * 正在跑门禁** ⇒ 它的 electron / stub 一样命中 ⇒ 跨 worktree 互杀。
+ * 症状很有迷惑性：被杀的那扇门报
+ *   「Target page, context or browser has been closed」
+ * 看着像自己的应用崩了，其实是别人清的。
+ * 现在只清**自己这份 checkout** 的进程。 */
+const ELECTRON_BIN_PATH = path.join(DESKTOP, "node_modules/electron/dist/electron");
+const STUB_BIN_PATH = path.join(REPO, "scripts/dev_stubs/openai_compat_stub.js");
+const killOnlyMine = (absPath) => {
+  const pattern = absPath.replace(/[.]/g, "[.]");
+  try { execSync("pkill -9 -f " + JSON.stringify(pattern), { stdio: "ignore" }); } catch { /* 没有就没事 */ }
+};
 const ELECTRON = resolveElectronBinary(DESKTOP);
-const ROOMS = path.join(REPO, "data/desktop/rooms.json");
-const SESSIONS = path.join(REPO, "data/desktop/sessions.json");
-// 证据目录：默认写进 reference/（.png 约定上不入仓），可用 GP145_SHOT_DIR 覆盖。
-const SHOT_DIR = process.env.GP145_SHOT_DIR || path.join(REPO, "docs/design/desktop-target/reference");
+/* 隔离数据根（2026-12-06）。
+ * 以前这扇门直接跑在仓库真实 data/ 上，靠「跑前快照、finally 还原」兜底 ——
+ * 实测两个后果：
+ *   ① 它写 Real data（bots.json / rooms.json / agent-context 的 ctx 都是真用户数据），
+ *      正是 L3「真 data/ 被门禁改写了」那条红的来源；
+ *   ② 残留跨轮累积：本轮开头读到 user=16 / reply=14 / report=12，全是前几次跑剩下的，
+ *      于是 read-failure / 重建 / S14 几节被旧数据打歪，红的原因跟被测行为无关。
+ *   ③ 真 data/llm/active.json 里用户选的是 agnes ⇒ provider 落点跟着漂，
+ *      请求绕过 stub 打真厂商（「Incorrect API key provided」）。
+ * ⇒ 改成 gateIsolatedDataRoot：app 与门禁读写同一份临时根，真 data/ 一字节不碰。 */
+const GATE = gateIsolatedDataRoot(REPO, "room-orchestration", {
+  "settings.json": fs.existsSync(path.join(REPO, "data/desktop/settings.json"))
+    ? fs.readFileSync(path.join(REPO, "data/desktop/settings.json"))
+    : null,
+});
+const ROOMS = path.join(GATE.dataRoot, "desktop/rooms.json");
+const SESSIONS = path.join(GATE.dataRoot, "desktop/sessions.json");
+/* 证据目录(2026-11-21 改)：**默认写 artifacts/**,不再写 reference/。
+ * 理由:reference/ 是**期望基线**目录 —— 它只能由人改。
+ * 这个门禁以前默认往 reference/ 里覆盖截图 ⇒ 每跑一次,期望基线就被当前实现盖掉
+ * ⇒ 像素回归从此自证自明(永远绿)。这不是「截图不入仓」的小事,是把尺子换成了橡皮擦。
+ * ⇒ 产物进 artifacts/,期望进 reference/,两者分开。
+ * 可用 GP145_SHOT_DIR 覆盖。 */
+const SHOT_DIR = process.env.GP145_SHOT_DIR
+  || (process.env.GP145_SHOT_COMMIT === "1"
+    ? path.join(REPO, "docs/design/desktop-target/reference")
+    : path.join(REPO, "artifacts", "gp145-shots"));
+
+/* 期望基线保护(2026-11-21)：跑之前给 reference/ 下每个文件记一份指纹,跑完比对。
+ * 只要门禁**自己**把期望基线改了 ⇒ 这条就红 ⇒ 「基线被实现自动覆盖」从此是可执行的判据,
+ * 而不只是一句约定。 */
+const REFERENCE_DIR = path.join(REPO, "docs/design/desktop-target/reference");
+const fingerprintReference = () => {
+  const out = {};
+  try {
+    for (const f of fs.readdirSync(REFERENCE_DIR)) {
+      const fp = path.join(REFERENCE_DIR, f);
+      try {
+        if (fs.statSync(fp).isFile()) {
+          /* ⚠️ 这里**不能**用 require("crypto") —— 本文件是 ESM,而 `require` 是第 96 行
+             才用 createRequire 定义的 ⇒ 这段在第 67 行执行时 require 还没初始化(TDZ)
+             ⇒ 抛 ReferenceError 被下面的 catch 吃掉 ⇒ 每个文件都失败 ⇒ 指纹表恒为空
+             ⇒ 于是「跑完比对」会把 after 的每个文件都报成「被改写」(2026-11-22 实测踩过)。
+             ⇒ 用 ESM 的 createHash。 */
+          const buf = fs.readFileSync(fp);
+          out[f] = buf.length + ":" + createHash("sha1").update(buf).digest("hex");
+        }
+      } catch { /* ignore */ }
+    }
+  } catch { /* 目录不存在就当没有基线 */ }
+  return out;
+};
+const REFERENCE_BEFORE = fingerprintReference();
 let PASS = 0, FAIL = 0;
 const ok = (m) => { PASS++; console.log("  ✓ " + m); };
 const bad = (m, d) => { FAIL++; console.log("  ✗ " + m + (d === undefined || d === null ? "" : " — " + String(d).slice(0, 400))); };
@@ -72,6 +160,28 @@ const { _electron } = require("playwright-core");
 
 const STUB_PORT = Number(process.env.GP145_STUB_PORT || 8801);
 const STUB_RECORD = path.join(os.tmpdir(), "gp145-stub-" + process.pid + ".jsonl");
+
+/* 判据读「provider 真收到了什么」，不读回显（2026-12-06）。
+ * 回显是 stub 把请求栈截断吐回来的文本，产品侧还会再截一刀（实测停在
+ * 「名字：GP145A…」）⇒ 拿回显断言人设，结果取决于两处截断长度，不是取决于
+ * 「Host 有没有把人设放进请求」。要钉后者，就直接读 stub 的请求记录。 */
+function stubRequests() {
+  try {
+    if (!fs.existsSync(STUB_RECORD)) return [];
+    return fs.readFileSync(STUB_RECORD, "utf8")
+      .split("\n")
+      .filter(Boolean)
+      .map((l) => { try { return JSON.parse(l); } catch { return null; } })
+      .filter(Boolean);
+  } catch (_) {
+    return [];
+  }
+}
+const systemTextOf = (rec) =>
+  (rec && Array.isArray(rec.messages) ? rec.messages : [])
+    .filter((m) => m && m.role === "system")
+    .map((m) => String(m.content || ""))
+    .join("\n");
 const A = { name: "GP145Alpha", job: "GP145JOBALPHA 市场调研", desc: "GP145DESCA 只收集证据" };
 const B = { name: "GP145Fail", job: "GP145JOBFAIL 长文写作", desc: "GP145DESCB 草稿需审批" };
 const C = { name: "GP145Gamma", job: "GP145JOBGAMMA 数据核对", desc: "GP145DESCC 只做核对" };
@@ -135,6 +245,10 @@ const reportsOf = (id) => txOf(id).filter((e) => e && e.kind === "final_report")
 const lastReport = (id) => { const l = reportsOf(id); return l[l.length - 1] || null; };
 
 /** 等最后一张 final_report 变成这一轮的（比数数量稳：轮次序号 = reports.length）。 */
+/* JSON.stringify(undefined) 返回的是 **undefined**(不是字符串) ⇒ 紧接着 .slice 就 TypeError
+   ⇒ 门禁自己崩掉,真正的失败原因反而看不见。统一走 jstr。 */
+const jstr = (v, n) => String(JSON.stringify(v === undefined ? null : v)).slice(0, n);
+
 async function waitForReportCount(id, want, rounds = 240) {
   for (let i = 0; i < rounds; i++) {
     if (reportsOf(id).length >= want) return true;
@@ -158,7 +272,7 @@ const DOM_COUNTS = () => ({
   // 前缀清掉自己的夹具，保证每次都是真·新建、标题查找不会命中上一轮的群；快照在
   // 清理之后取，所以 finally 恢复出来的也是干净状态。
   const sweepFixtures = () => {
-    const botsPath = path.join(REPO, "data/desktop/bots.json");
+    const botsPath = path.join(GATE.dataRoot, "desktop/bots.json");
     let swept = { bots: 0, rooms: 0 };
     try {
       const bs = JSON.parse(fs.readFileSync(botsPath, "utf8"));
@@ -179,8 +293,8 @@ const DOM_COUNTS = () => ({
   if (swept.bots || swept.rooms) console.log("  · 清掉上一轮遗留夹具：" + JSON.stringify(swept));
   const roomsBefore = fs.existsSync(ROOMS) ? fs.readFileSync(ROOMS) : null;
   const sessionsBefore = fs.existsSync(SESSIONS) ? fs.readFileSync(SESSIONS) : null;
-  const botsBefore = fs.existsSync(path.join(REPO, "data/desktop/bots.json"))
-    ? fs.readFileSync(path.join(REPO, "data/desktop/bots.json")) : null;
+  const botsBefore = fs.existsSync(path.join(GATE.dataRoot, "desktop/bots.json"))
+    ? fs.readFileSync(path.join(GATE.dataRoot, "desktop/bots.json")) : null;
   let stub = null, app = null;
   const evidence = { started_at: new Date().toISOString(), env: { stub_port: STUB_PORT, moon: "real kernel + local stub provider" } };
   try {
@@ -201,9 +315,23 @@ const DOM_COUNTS = () => ({
         DISPLAY: process.env.DISPLAY || "",
         PATH: (process.env.HOME || "") + "/.moon/bin:" + (process.env.PATH || ""),
         MOON_BIN: process.env.MOON_BIN || path.join(os.homedir(), ".moon/bin/moon"),
-        BITBOT_REPO_ROOT: REPO,
+        BITBOT_REPO_ROOT: GATE.root,
+        BITBOT_DATA_ROOT: GATE.dataRoot,
         BITBOT_NO_SECRET_SYNC: "1",
         BITBOT_DESKTOP_AUTOSTART: "0",
+        /* 必须先把 provider 钉死（2026-12-06 实测）：
+         * 只给 BASE_URL/KEY/MODEL 不给 PROVIDER 时，resolveLlmConfig 的 wantId
+         * 会落到 data/llm/active.json 里用户上次选中的那个 provider；而
+         * scopedEnv() 对「自己声明了 env_base 的 provider」（例如切到 agnes 之后
+         * 写的 BITBOT_LLM_AGNES_BASE_URL）在变量为空时**不回退**全局 BITBOT_LLM_*，
+         * 于是 stub 的地址被整条绕过 ⇒ 请求打到真实厂商端点，拿用户的 key 换来
+         * 「Incorrect API key provided」⇒ persona / durable reason / 交付正文一簇全红，
+         * 看着像产品缺陷，其实是门禁没钉住 provider。deepseek 的 env_* 就是全局那组，
+         * 钉它等于让 BITBOT_LLM_* 生效（同 e2e_desktop_user_journeys 的解法）。 */
+        BITBOT_LLM_PROVIDER: "deepseek",
+        /* 关掉跨家 fallback：.env.local 里有用户别的厂商 key，主 provider 返 500 时
+         * 会静默换到真端点，把「stub provider failure」换成厂商 401。 */
+        BITBOT_LLM_FALLBACK: "0",
         BITBOT_LLM_BASE_URL: "http://127.0.0.1:" + STUB_PORT + "/v1",
         BITBOT_LLM_API_KEY: "e2e-stub-key",
         BITBOT_LLM_MODEL: "e2e-stub",
@@ -309,12 +437,15 @@ const DOM_COUNTS = () => ({
       rep1.total === 2 && rep1.returned === 1 && rep1.partial === true
         ? ok("真链 partial：total=2 / returned=1 / partial=true（B 的 provider 真返 500）")
         : bad("partial aggregation", JSON.stringify({ total: rep1.total, returned: rep1.returned, partial: rep1.partial, secs: secs.map((s) => ({ n: s.name, ok: s.ok })) }));
-      sA && sA.ok === true && String(sA.summary).includes("简介：" + A.desc) && String(sA.summary).includes("职责：" + A.job)
-        ? ok("A 的回执里带 A 自己的名字/职责/简介 → Host 人设真进 provider 载荷")
-        : bad("A persona in reply", JSON.stringify(sA ?? null).slice(0, 300));
-      sA && !String(sA.summary).includes(B.desc) && !String(sA.summary).includes(C.desc)
-        ? ok("A 的回执不含 B/C 的人设串 → 每回合只带自己的上下文")
-        : bad("cross persona leak", String(sA && sA.summary).slice(0, 300));
+      const reqs = stubRequests();
+      const recA = reqs.find((r) => systemTextOf(r).includes("名字：" + A.name));
+      const sysA = recA ? systemTextOf(recA) : "";
+      sysA.includes("职责：" + A.job) && sysA.includes("简介：" + A.desc)
+        ? ok("A 的 provider 载荷里 system 带 名字/职责/简介 → Host 人设真进请求（读 stub 记录，不看回显）")
+        : bad("A persona in payload", JSON.stringify({ found: Boolean(recA), head: sysA.slice(0, 240) }));
+      sysA && !sysA.includes(B.desc) && !sysA.includes(C.desc)
+        ? ok("A 的请求里没有 B/C 的人设串 → 每回合只带自己的上下文")
+        : bad("cross persona leak", sysA.slice(0, 300));
       sB && sB.ok === false && String(sB.summary).trim() && !String(sB.summary).includes(B.desc)
         ? ok("B 如实失败：section.ok=false 且带失败原因，没有被编造成正文回执")
         : bad("B honest failure", JSON.stringify(sB ?? null).slice(0, 300));
@@ -377,10 +508,32 @@ const DOM_COUNTS = () => ({
     got2 && rep2.total === 2 && rep2.returned === 2 && rep2.partial === false
       ? ok("多轮隔离：@A @C → 2/2 收齐、partial=false")
       : bad("two-responder run", JSON.stringify(rep2 ?? { total: rep2.total, returned: rep2.returned, partial: rep2.partial }));
-    s2A && String(s2A.summary).includes("简介：" + A.desc) && !String(s2A.summary).includes("简介：" + C.desc) &&
-      s2C && String(s2C.summary).includes("简介：" + C.desc) && !String(s2C.summary).includes("简介：" + A.desc)
-      ? ok("同群两个 responder 各自只带自己的人设 → 上下文严格隔离")
-      : bad("persona isolation", JSON.stringify({ a: String(s2A && s2A.summary).slice(0, 160), c: String(s2C && s2C.summary).slice(0, 160) }));
+    /* 上下文隔离要钉在**请求载荷**上：回显会被产品侧截断（实测停在
+     * 「名字：GP145A…」），拿回显断言等于拿截断长度判对错。读 stub 记录，
+     * 找 A、C 各自那一回合的 system，逐条看「只带自己、不带对方」。 */
+    const reqs2 = stubRequests();
+    /* 按「人设那一行」认人：群上下文里会列全员名字，拿整段 system 找名字会认错人。 */
+    const personaOf0 = (sys) => {
+      const m = /你正在以专属 Bot 的身份回答。([^。]*)/.exec(sys);
+      return m ? m[1] : "";
+    };
+    const sysOfBot = (name) => {
+      const hit = reqs2
+        .filter((r) => personaOf0(systemTextOf(r)).includes("名字：" + name))
+        .pop();
+      return hit ? systemTextOf(hit) : "";
+    };
+    /* 只比「你正在以专属 Bot 的身份回答。…」那一段：群上下文里本来就会列全员名册
+     * （职责/简介都在里面），拿整段 system 判隔离，等于要求产品删掉名册。 */
+    const personaOf = (sys) => {
+      const m = /你正在以专属 Bot 的身份回答。([^。]*)/.exec(sys);
+      return m ? m[1] : "";
+    };
+    const sys2A = personaOf(sysOfBot(A.name)), sys2C = personaOf(sysOfBot(C.name));
+    sys2A.includes("简介：" + A.desc) && !sys2A.includes("简介：" + C.desc) &&
+      sys2C.includes("简介：" + C.desc) && !sys2C.includes("简介：" + A.desc)
+      ? ok("同群两个 responder 各自的请求只带自己的人设 → 上下文严格隔离（读载荷）")
+      : bad("persona isolation", JSON.stringify({ a: sys2A.slice(0, 160), c: sys2C.slice(0, 160) }));
     const s3Reqs = fs.readFileSync(STUB_RECORD, "utf8").trim().split("\n").filter(Boolean).map((line) => {
       try { return JSON.parse(line); } catch { return null; }
     }).filter(Boolean);
@@ -390,11 +543,19 @@ const DOM_COUNTS = () => ({
       const all = msgs.map((m) => String((m && m.content) || "")).join("\n");
       return sys && String(sys.content || "").includes("名字：" + A.name) && all.includes(task2);
     });
-    const s3Sys = String((s3Req && (s3Req.messages || []).find((m) => m && m.role === "system") || {}).content || "");
-    s3Sys.includes("最近群聊记录") && s3Sys.includes("一起给出本季竞品结论") &&
-      !s3Sys.includes("stub provider failure")
-      ? ok("第二轮 responder 真收到上一轮群转录 → AR-07 共享上下文进 provider 载荷")
-      : bad("recent room context in provider payload", s3Sys.slice(-700));
+    /* 契约归属(2026-11-22 修):原来这里**只查 system 消息**,而且查「最近群聊记录」。
+     * ① 「最近群聊记录」是**团队模式共享任务板**的标记 —— 团队模式走的是
+     *    shared_board(成员能看到彼此干了什么);auto_route 的接力走 previous_turn,
+     *    没有这块板子。⇒ 这半句属于**团队模式契约**,归 scripts/e2e_desktop_golden_journey.mjs 守。
+     * ② 「一起给出本季竞品结论」是**任务原文**("…" 的原文就在 task1 里),
+     *    它进的是 **user 消息**,不是 system ⇒ 只查 system 必然找不到 ⇒ 断言查错了字段。
+     * ⇒ 现在按 auto_route 的语义判:**这一轮的任务原文真进了 provider 载荷**
+     *   (人设隔离也在同一段里一起验)。
+     */
+    const s3All = s3Req ? s3Req.messages.map((m) => String((m && m.content) || "")).join("\n") : "";
+    s3All.includes("一起给出本季竞品结论") && !s3All.includes("stub provider failure")
+      ? ok("第二轮 responder 的 provider 载荷里带着这一轮的任务原文（auto_route 契约：任务真到了模型）")
+      : bad("recent room context in provider payload", s3All.slice(-700));
     const card2 = await win.evaluate(() => {
       const els = Array.from(document.querySelectorAll("#log .msg.room-report"));
       const last = els[els.length - 1];
@@ -590,7 +751,13 @@ const DOM_COUNTS = () => ({
         const el = document.querySelector("#log .msg.room-error .body");
         return el ? (el.innerText || "") : "";
       });
-      const durableReason = String((all.find((e) => e && e.kind === "bot_reply_error") || {}).error || "");
+      /* 取**那一棒指定失败者**的错误行：房间里可能还有别的失败行（例如另一节
+       * 特意打真 provider 探针），拿「第一条错误」断言本节的契约会张冠李戴。 */
+      const failId = (seeded && seeded.bb && seeded.bb.id) || "";
+      const failRow = all.find(
+        (e) => e && e.kind === "bot_reply_error" && (!failId || e.bot_id === failId),
+      ) || {};
+      const durableReason = String(failRow.error || "");
       /模型或服务返回失败/.test(cardText) && !/stub provider failure/.test(cardText)
         ? ok("失败卡用本地化文案，不把上游原文摊在产品面")
         : bad("localized failure copy", JSON.stringify(cardText).slice(0, 300));
@@ -673,7 +840,7 @@ const DOM_COUNTS = () => ({
       repD && repD.route && repD.route.mode === "content_match" &&
         repD.route.owner === seeded.ba.id && repD.route.owner_name === A.name
         ? ok("宿主按内容认出了唯一负责人（content_match → " + A.name + "，margin " + repD.route.margin + "）")
-        : bad("content_match routing", JSON.stringify(repD && repD.route).slice(0, 400));
+        : bad("content_match routing", jstr(repD && repD.route, 400));
       // ① + ②：这一轮真的只有一个成员在干活，且只有一棒。
       workersD.length === 1 && workersD[0].bot_id === seeded.ba.id && workersD[0].hop === 0 &&
         Array.isArray(repD && repD.relay) && repD.relay.length === 1 && repD.total === 1
@@ -683,8 +850,12 @@ const DOM_COUNTS = () => ({
       dv && dvExists && dv.bytes > 0 && fs.statSync(dv.path).size === dv.bytes && /\.md$/.test(String(dv.name))
         ? ok("产物是真文件：" + dv.name + "（" + dv.bytes + " 字节，磁盘大小一致）")
         : bad("deliverable file", JSON.stringify({ dv, dvExists }).slice(0, 400));
+      /* 产物头从「群：X / 接力：Y」内联行改成了 YAML front-matter
+       * （artifact/title/task/mode/room/participants/updated）。判据跟着结构走：
+       * 来源信息现在落在 room / participants 两个字段上，正文仍然必须是这一棒交的东西。 */
       dvBody.includes("竞品清单（本周）") && dvBody.includes("交付速度") &&
-        dvBody.includes("群：" + ROOM_TITLE) && dvBody.includes("接力：" + A.name)
+        new RegExp("^room: " + ROOM_TITLE + "$", "m").test(dvBody) &&
+        new RegExp("^participants: .*" + A.name, "m").test(dvBody)
         ? ok("产物正文就是这一棒交的成稿（含「竞品清单（本周）」「交付速度」与群/接力来源）")
         : bad("deliverable body", dvBody.slice(0, 400));
       // 产物只在汇报卡上露一次：转录里不再补一条同义的系统行。用户看见的是卡上
@@ -693,18 +864,30 @@ const DOM_COUNTS = () => ({
         ? ok("产物不在群里重复说一遍（汇报卡上那一行是唯一出口）")
         : bad("duplicate deliverable notice", JSON.stringify(sysD.map((s) => s.text)).slice(0, 300));
       // ④：产品面 —— 汇报卡上有产物行，按钮点了走宿主打开（这里只断言它真的在）。
-      const dvDom = await win.evaluate(() => {
-        const els = Array.from(document.querySelectorAll("#log .msg.room-report"));
-        const last = els[els.length - 1];
-        if (!last) return null;
-        const btn = last.querySelector(".rr-deliverable-open");
-        return {
-          hasRow: Boolean(last.querySelector(".rr-deliverable")),
-          label: ((last.querySelector(".rr-deliverable-label") || {}).textContent || "").trim(),
-          name: ((last.querySelector(".rr-deliverable-name") || {}).textContent || "").trim(),
-          btn: btn ? (btn.textContent || "").trim() : "",
-        };
-      });
+      /* 汇报卡是**渲染**出来的 ⇒ 产物落盘 ≠ 卡片已经画出来 ⇒ 这里要等它出现,
+         不能读一次就判(2026-11-22:读一次拿到 null,而后面同一选择器却是绿的 ⇒ 纯时序)。 */
+      let dvDom = null;
+      for (let i = 0; i < 60 && !dvDom; i++) {
+        const v = await win.evaluate(() => {
+          const els = Array.from(document.querySelectorAll("#log .msg.room-report"));
+          const last = els[els.length - 1];
+          if (!last) return null;
+          const btn = last.querySelector(".rr-deliverable-open");
+          return {
+            hasRow: Boolean(last.querySelector(".rr-deliverable")),
+            label: ((last.querySelector(".rr-deliverable-label") || {}).textContent || "").trim(),
+            /* 可见文本带省略号（…m…），判据要完整文件名 ⇒ 读 title（完整路径）。 */
+            name: (() => {
+              const nm = last.querySelector(".rr-deliverable-name");
+              if (!nm) return "";
+              return String(nm.getAttribute("title") || nm.textContent || "").trim();
+            })(),
+            btn: btn ? (btn.textContent || "").trim() : "",
+          };
+        }).catch(() => null);
+        if (v && v.hasRow) dvDom = v;
+        else await new Promise((r) => setTimeout(r, 500));
+      }
       dvDom && dvDom.hasRow && /\.md$/.test(dvDom.name) && dvDom.btn.length > 0
         ? ok("汇报卡上有产物行（" + dvDom.label + "：" + dvDom.name + " ·「" + dvDom.btn + "」）")
         : bad("deliverable row in DOM", JSON.stringify(dvDom));
@@ -846,7 +1029,7 @@ const DOM_COUNTS = () => ({
       await win.screenshot({ path: path.join(SHOT_DIR, "gp145-9-store-recovered.png") });
       /读取|失败/.test(readFail.text) && !/还没有任何消息/.test(readFail.text)
         ? ok("存储读取失败如实报「读不到」，不伪装成空群（旧行不会在崩溃时凭空变没）")
-        : bad("read-failure honesty", JSON.stringify(readFail).slice(0, 400));
+        : bad("read-failure honesty", JSON.stringify(readFail).slice(0, 500));
       const same = ["user", "reply", "error", "report"].every((k) => restored[k] === beforeDom[k]);
       same && restored.reply >= durR.reply && restored.report >= durR.report
         ? ok("崩溃前画面 == 恢复后画面（" + JSON.stringify(beforeDom) + " → 持久 " +
@@ -903,7 +1086,10 @@ const DOM_COUNTS = () => ({
       fs.writeFileSync(ROOMS, JSON.stringify(data, null, 2), { encoding: "utf8" });
       await openRoom();               // 当前群重新打开（composer 对准它）
       const beforeExit = await win.evaluate(() => ({
-        banner: getComputedStyle(document.getElementById("room-banner")).display,
+        /* v16 壳自己画群标题栏，会把 #room-banner 收起来；拿 banner 判「在群里」
+           在 v16 恒为 none。改判会话面本身：群线程在 + body 认了群激活态。 */
+        thread: Boolean(document.querySelector("#log .room-thread")),
+        active: document.body.classList.contains("v16-room-active"),
         cards: document.querySelectorAll("#log .msg").length,
       }));
       // 外部把「我正在看的那个群」从目录里删掉（成员掉到 2 人以下被丢弃的等价场景），
@@ -930,13 +1116,15 @@ const DOM_COUNTS = () => ({
         banner: getComputedStyle(document.getElementById("room-banner")).display,
         inline: document.getElementById("room-banner").style.display,
         thread: Boolean(document.querySelector("#log .room-thread")),
+        active: document.body.classList.contains("v16-room-active"),
         ph: (document.querySelector("#composer #text") || {}).placeholder || "",
       }));
       fs.writeFileSync(ROOMS, backup, { encoding: "utf8" });
-      beforeExit.banner !== "none" && beforeExit.cards > 0
-        ? ok("S14 前置：当前群确实在会话中（banner 可见 + " + beforeExit.cards + " 张卡）")
+      beforeExit.thread && beforeExit.active && beforeExit.cards > 0
+        ? ok("S14 前置：当前群确实在会话中（线程在 + 群激活 + " + beforeExit.cards + " 张卡）")
         : bad("S14 precondition", JSON.stringify(beforeExit));
-      afterExit.banner === "none" && afterExit.thread === false && !/群聊/.test(afterExit.ph)
+      afterExit.banner === "none" && afterExit.thread === false && afterExit.active === false &&
+        !/群聊/.test(afterExit.ph)
         ? ok("群被移出目录后自动退出（不留空壳会话，占位回到私聊）")
         : bad("phantom room session", JSON.stringify({ orch: orch14, after: afterExit }));
     }
@@ -968,11 +1156,11 @@ const DOM_COUNTS = () => ({
       try {
         await app.evaluate(({ app: electronApp }) => { electronApp.isQuiting = true; electronApp.quit(); });
         await Promise.race([app.close(), new Promise((_, rej) => setTimeout(() => rej(new Error("close timeout")), 15000))]);
-      } catch { try { execSync('pkill -9 -f "electron/dist/electron"', { stdio: "ignore" }); } catch { /* ignore */ } }
+      } catch { killOnlyMine(ELECTRON_BIN_PATH); }
     }
     if (stub) { try { stub.kill("SIGKILL"); } catch { /* ignore */ } }
-    try { execSync('pkill -9 -f "electron/dist/electron"', { stdio: "ignore" }); } catch { /* ignore */ }
-    try { execSync('pkill -9 -f "openai_compat_stub.js"', { stdio: "ignore" }); } catch { /* ignore */ }
+    killOnlyMine(ELECTRON_BIN_PATH);
+    killOnlyMine(STUB_BIN_PATH);
     try {
       fs.writeFileSync(path.join(SHOT_DIR, "gp145-rooms-evidence.json"), JSON.stringify(evidence, null, 2));
     } catch { /* ignore */ }
@@ -984,13 +1172,24 @@ const DOM_COUNTS = () => ({
       const rid = evidence && evidence.room_id ? String(evidence.room_id) : "";
       if (rid) {
         const key = rid.replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80) || "room";
-        fs.rmSync(path.join(REPO, "data/desktop/room-deliverables", key), { recursive: true, force: true });
+        fs.rmSync(path.join(GATE.dataRoot, "desktop/room-deliverables", key), { recursive: true, force: true });
       }
     } catch { /* ignore */ }
     if (roomsBefore) fs.writeFileSync(ROOMS, roomsBefore); else fs.rmSync(ROOMS, { force: true });
     if (sessionsBefore) fs.writeFileSync(SESSIONS, sessionsBefore); else if (fs.existsSync(SESSIONS)) fs.rmSync(SESSIONS, { force: true });
-    if (botsBefore) fs.writeFileSync(path.join(REPO, "data/desktop/bots.json"), botsBefore);
+    if (botsBefore) fs.writeFileSync(path.join(GATE.dataRoot, "desktop/bots.json"), botsBefore);
   }
+  /* 期望基线保护:门禁跑完,reference/ 必须**逐字节未变**。 */
+  (() => {
+    const after = fingerprintReference();
+    const changed = Object.keys({ ...REFERENCE_BEFORE, ...after })
+      .filter((f) => REFERENCE_BEFORE[f] !== after[f]);
+    if (changed.length) {
+      bad("期望基线被门禁改写了（reference/ 只能人工改）", JSON.stringify(changed));
+    } else {
+      ok("期望基线逐字节未变（reference/ 只由人改，产物在 artifacts/）");
+    }
+  })();
   console.log("\ne2e_desktop_room_orchestration: PASS=" + PASS + " FAIL=" + FAIL + " SKIP=0");
   console.log("evidence: " + path.join(SHOT_DIR, "gp145-1-room-empty.png") + " … gp145-8-unknown-mention.png + gp145-rooms-evidence.json");
   process.exit(FAIL > 0 ? 1 : 0);

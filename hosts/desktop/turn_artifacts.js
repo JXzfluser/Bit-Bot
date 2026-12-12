@@ -42,6 +42,10 @@ function pathsOf(kind, p) {
     case "mail_send":
     case "mail_draft":
       return [p.eml_path, kind + "_eml"];
+    case "mcp_call":
+      /* 公众号贴图：wechat_mp 的 card 动作出了 png，这就是这一轮的产物。
+         不收的话刷新一次对话，图就只剩一句本地路径。 */
+      return [p && p.wechat && p.wechat.action === "card" && p.wechat.ok ? p.wechat.path : null, "wx_card"];
     case "export_pack":
       return [p.export_path || p.path, "export_pack"];
     default:

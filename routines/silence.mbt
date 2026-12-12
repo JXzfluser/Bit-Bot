@@ -3,6 +3,7 @@
 
 ///|
 /// Outcome of a routine run used by silence policy.
+#derive(Eq, Debug)
 pub(all) struct RoutineRunOutcome {
   /// Explicit notable flag (user-visible change, alert threshold, etc.).
   notable : Bool
@@ -11,7 +12,7 @@ pub(all) struct RoutineRunOutcome {
   needs_user_decision : Bool
   /// Result payload written to store/memory (not a user bubble).
   store_note : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend RoutineRunOutcome with Eq::{equal, not_equal}
@@ -45,9 +46,10 @@ pub fn RoutineRunOutcome::with_failure(message~ : String) -> RoutineRunOutcome {
 
 ///|
 /// Routine silence preference.
+#derive(Eq, Debug)
 pub(all) struct SilencePolicy {
   silent_ok : Bool
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend SilencePolicy with Eq::{equal, not_equal}
@@ -67,10 +69,11 @@ pub fn SilencePolicy::always_notify() -> SilencePolicy {
 
 ///|
 /// Delivery decision after applying silence policy.
+#derive(Eq, Debug)
 pub(all) enum RoutineDeliveryDecision {
   StaySilent(store_note~ : String)
   SendToUser(reason~ : String, body~ : String)
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend RoutineDeliveryDecision with Eq::{equal, not_equal}

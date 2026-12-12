@@ -3,6 +3,7 @@
 /// payment requires user present; credentials never enter transcript.
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum PurchaseOutcome {
   /// Drafted only; no charge.
   DraftOnly(summary~ : String)
@@ -12,7 +13,7 @@ pub(all) enum PurchaseOutcome {
   Paid(receipt~ : String)
   /// Hard block (e.g. credentials would leak to transcript).
   Blocked(reason~ : String)
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend PurchaseOutcome with Eq::{equal, not_equal}
@@ -29,12 +30,13 @@ pub fn PurchaseOutcome::is_paid(self : PurchaseOutcome) -> Bool {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct PurchaseRequest {
   item : String
   amount_cents : Int32
   /// Payment credential / card token — must never appear in transcript.
   payment_credential : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend PurchaseRequest with Eq::{equal, not_equal}
@@ -130,10 +132,11 @@ pub fn PurchaseGate::transcript_contains_credential(
 /// CM-2171: password/card entry via secure form — plaintext must not appear in logs.
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum SecureFormKind {
   Password
   CardNumber
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend SecureFormKind with Eq::{equal, not_equal}
@@ -142,12 +145,13 @@ pub extend SecureFormKind with Eq::{equal, not_equal}
 pub extend SecureFormKind with Debug::{to_repr}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct SecureCredentialEntry {
   kind : SecureFormKind
   /// Opaque vault handle — never the plaintext.
   vault_handle : String
   filled : Bool
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend SecureCredentialEntry with Eq::{equal, not_equal}

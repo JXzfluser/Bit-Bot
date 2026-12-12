@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum TurnPhase {
   Opened
   Acknowledged
@@ -6,7 +7,7 @@ pub(all) enum TurnPhase {
   Milestone
   Finalizing
   Ended
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend TurnPhase with Eq::{not_equal, equal}
@@ -15,12 +16,13 @@ pub extend TurnPhase with Eq::{not_equal, equal}
 pub extend TurnPhase with Debug::{to_repr}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum InboundKind {
   User
   Hidden
   Agent
   Routine
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend InboundKind with Eq::{not_equal, equal}
@@ -37,11 +39,12 @@ pub fn InboundKind::should_user_ack(self : InboundKind) -> Bool {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct TodoItem {
   id : String
   content : String
   status : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend TodoItem with Eq::{not_equal, equal}
@@ -50,6 +53,7 @@ pub extend TodoItem with Eq::{not_equal, equal}
 pub extend TodoItem with Debug::{to_repr}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct TurnContext {
   turn_id : @core.TurnId
   session_id : @core.SessionId
@@ -60,7 +64,7 @@ pub(all) struct TurnContext {
   inbound_text : String
   todos : Array[TodoItem]
   outbound : Array[@ui_protocol.SendEnvelope]
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend TurnContext with Eq::{not_equal, equal}

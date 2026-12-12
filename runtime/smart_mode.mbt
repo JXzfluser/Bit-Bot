@@ -1,11 +1,12 @@
 ///|
 /// CM-1503: smart-mode retry must replay the same fingerprint; rewrite = deny.
+#derive(Eq, Debug)
 pub(all) struct SmartModePending {
   request_id : String
   class_ : @security.ApprovalClass
   payload_json : String
   block_reason : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend SmartModePending with Eq::{equal, not_equal}

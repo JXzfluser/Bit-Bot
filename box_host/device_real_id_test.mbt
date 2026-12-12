@@ -85,7 +85,10 @@ test "acceptance_B6_desktop_has_no_device_tools" {
 test "acceptance_B6_real_device_registered_in_machine_registry" {
   let machines = @box_host.MachineRegistry::seed()
   let devices = @box_host.DeviceLocalToolsRegistry::seed_phones()
-  machines.mark_host_present(machine_id="dev-android-9f2c1a", machine_kind="android")
+  machines.mark_host_present(
+    machine_id="dev-android-9f2c1a",
+    machine_kind="android",
+  )
   let found = machines.find("dev-android-9f2c1a")
   assert_true(found != None)
   let tools = machines.device_local_tools_for(devices, "dev-android-9f2c1a")
@@ -97,7 +100,10 @@ test "acceptance_B6_real_device_registered_in_machine_registry" {
 /// (改之前是 `kind_match || id_match` —— kind 一样就算数。)
 test "acceptance_B6_one_phone_online_does_not_mark_other_phone_online" {
   let machines = @box_host.MachineRegistry::seed()
-  machines.mark_host_present(machine_id="dev-android-9f2c1a", machine_kind="android")
+  machines.mark_host_present(
+    machine_id="dev-android-9f2c1a",
+    machine_kind="android",
+  )
   let other = machines.find("phone-android")
   match other {
     None => assert_true(false)

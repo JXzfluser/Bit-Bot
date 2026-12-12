@@ -1,12 +1,13 @@
 ///|
 /// Full draft of an irreversible outbound action (CM-1501).
 /// Without an explicit user request the gate must stop here — never Allow.
+#derive(Eq, Debug)
 pub(all) struct DraftOutbound {
   class_ : ApprovalClass
   summary : String
   body : String
   payload_json : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend DraftOutbound with Eq::{not_equal, equal}
@@ -16,12 +17,13 @@ pub extend DraftOutbound with Debug::{to_repr}
 
 ///|
 /// Outcome of planning a consequential action (CM-1501).
+#derive(Eq, Debug)
 pub(all) enum ConsequentialOutcome {
   DraftOnly(draft~ : DraftOutbound)
   Escalate
   NeedUser(reason~ : String)
   Allow
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend ConsequentialOutcome with Eq::{not_equal, equal}

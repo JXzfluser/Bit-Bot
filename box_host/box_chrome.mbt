@@ -12,10 +12,11 @@ pub fn box_chrome_lockfile_path() -> String {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum BrowserLauncher {
   BoxChrome
   BareChrome
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend BrowserLauncher with Eq::{equal, not_equal}
@@ -32,13 +33,14 @@ pub fn BrowserLauncher::documented_path(self : BrowserLauncher) -> String {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct BrowserLaunchResult {
   launcher : BrowserLauncher
   launch_path : String
   lockfile : String
   lockfile_diagnosable : Bool
   started : Bool
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend BrowserLaunchResult with Eq::{equal, not_equal}

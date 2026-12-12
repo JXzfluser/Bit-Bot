@@ -43,6 +43,8 @@ agent-tools/
 # The same context lands in ./agent-context/ whenever DATA_ROOT is unset
 # (dev mode from the repo root) — same rule, both locations.
 /agent-context/
+# …and a third time under the Electron host when it is launched from there.
+/hosts/desktop/agent-context/
 /data/traces/
 /data/desktop/frames/
 !/data/**/.gitkeep
@@ -98,6 +100,9 @@ docs/design/desktop-target/reference/modal-computed.json
 
 # 聊天附件落盘目录（按会话 id 生成，属运行时数据，不入仓）
 /data/workspace/uploads/
+# 00-profile/ 是团队种子配置（人设、协作规则），要进仓；00-materials/ 是运行时
+# 投进来的一手料，和 uploads 同性质 —— 那是内容不是源码。
+/data/workspace/*/00-materials/
 
 # 本机自证用的临时下载（Kotlin 编译器/JUnit jar，见 report §8.70）
 /.tmpdl/
@@ -116,3 +121,29 @@ docs/design/desktop-target/reference/modal-computed.json
 
 # 用户模板库的一次性备份（改库前留的手尾）
 /data/desktop/bot-templates.json.bak
+
+# 交付物不进仓：worker 的交付物写到 /workspace/output/ 与自己的 worktree 根，
+# 但那是过程产物，不属于产品仓库。
+deliverable.md
+
+# 门禁的隔离数据根 —— 都跑在 checkout 的直接子目录里（内核的 cwd =
+# dirname(DATA_ROOT)，见 hosts/desktop/paths.js 的 resolveDataRoot 注释），
+# 跑完自删；万一有一次被强杀，留下的目录也不该进版本库。
+#   /.gate-matrix/     矩阵的影子根（里面是用户 data/ 的一份拷贝）
+#   /.gate-data-*/     单扇门的隔离根（e2e_desktop_shell_v2 等）
+/.gate-matrix/
+/.gate-data-*/
+
+# 门禁的负向对照副本（变异体）—— 只在门跑的那一瞬间存在。
+# 门崩了/被 kill 时会残留：它们是**变异过的产品文件**，绝不能进版本库
+# （下一次真跑门时它们会盖住源文件 ⇒ 门就在量变异体 ⇒ 假绿）。
+.negative_control_*
+
+# Harness 的每次运行快照：可重跑，不入库
+/harness/evals/wechat/last-run.json
+
+# H2 每次运行快照：报告入库，JSON 可重跑
+/harness/evals/wechat/h2-last-run.json
+
+.wrangler/
+site/.wrangler/

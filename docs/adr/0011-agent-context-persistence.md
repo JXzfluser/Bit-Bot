@@ -113,3 +113,40 @@ bash scripts/prove_agent_context.sh
 
 白盒测试:`cmd/desktop_turn/agent_loop_product_context_wbtest.mbt`(5 例:槽位回退、
 请求编码与换行转义、未知 op 容错、encode/decode 往返、session id 对齐)。
+
+## 补记（2026-12-11）：上下文身份以会话为准
+
+原决策把槽位定成 `(Bot, 会话)`，但没有规定**回合入口从哪儿取 Bot**。实现里
+`bitbot:turn` 直接信任渲染层的 `activeBotId`，而它只是 UI 状态：
+
+- 用户在侧栏直接点开另一个 Bot 的 DM 会话时，旧代码只切 `activeSessionId`，
+  不切 `activeBotId`；
+- 冷启动/重启只恢复 active session，`activeBotId` 回到默认值；
+- 一份迟到的 `sessions.list` 会把 `activeSessionId` 弹回 store 里旧的
+  `active_id`。
+
+这三种情况都会让同一个 session 在不同回合被算成不同 Bot，槽位从
+`writer__sess-x` 变成 `agent-bit__sess-x`，上一轮事实留在另一个文件里 ——
+界面历史还在，模型却“失忆”。
+
+补记后的不变量：
+
+1. **DM 会话的身份写在标题里**（`<Bot 名> · DM`）。回合入口以标题为准解析
+   Bot，渲染层传来的 `botId` 只在非 DM 会话时作为回退。
+2. **Host 再算一次**。`hosts/desktop/main.js` 的 `turnBotIdForSession` 用
+   `hosts/shared/session_identity.js` 从会话标题 + Bot 列表解析，不把
+   `activeBotId` 当权威。
+3. **UI 跟随会话**。`loadActiveSessionTranscript` 恢复会话时同步 Bot 胶囊；
+   `paintSessionList` 不再用迟到的 `active_id` 覆盖用户正在看的会话。
+
+验收：
+
+```bash
+node scripts/prove_session_identity.js          # 身份/槽位纯函数，17 例
+node scripts/prove_session_context_continuity.js # 真内核 + stub，5 例
+```
+
+后者证明：同一会话换错 Bot 会答 `FORGOT`，按标题纠回后同一句话答
+`REMEMBERED`。非 DM 会话（标题是用户第一句话）目前仍依赖调用方的
+`botId`；若要把它们也钉死，需要给 session store 增加 `bot_id` 字段，
+作为后续项。

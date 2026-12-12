@@ -1,0 +1,914 @@
+{
+  "schema": "h3.3-diagnostics/v2",
+  "generated_at": "2026-12-10T19:12:14.812Z",
+  "report_date": "2026-12-11",
+  "source": "harness/evals/wechat/h2-last-run.json",
+  "date": "2026-12-11",
+  "tolerance": "robust",
+  "decision": {
+    "keep": false,
+    "tolerance": "robust",
+    "reason": "整体门禁未达 +10 个百分点（0.8667 → 0.9167，需 ≥ 0.9667）"
+  },
+  "baseline": {
+    "gate_pass_rate": 0.8667,
+    "total_score": 3392.99,
+    "avg_humanness": 87.58,
+    "failure_counts": {
+      "absolute_claim": 8
+    },
+    "failed_runs": [
+      {
+        "index": 2,
+        "ok": true,
+        "gate_pass": false,
+        "chars": 841,
+        "title_chars": 21,
+        "humanness": 87,
+        "blockers": [
+          "absolute_claim"
+        ],
+        "warns": [
+          "title_not_result",
+          "numbers_unsourced"
+        ],
+        "drift": [],
+        "failure_codes": [
+          "absolute_claim"
+        ],
+        "evidence": [
+          {
+            "code": "absolute_claim",
+            "token": "唯一",
+            "snippet": "| 业务状态 | 不持有 | 唯一持有 |"
+          }
+        ]
+      },
+      {
+        "index": 3,
+        "ok": true,
+        "gate_pass": false,
+        "chars": 974,
+        "title_chars": 23,
+        "humanness": 82,
+        "blockers": [
+          "absolute_claim"
+        ],
+        "warns": [
+          "title_not_result"
+        ],
+        "drift": [],
+        "failure_codes": [
+          "absolute_claim"
+        ],
+        "evidence": [
+          {
+            "code": "absolute_claim",
+            "token": "唯一",
+            "snippet": "于是我做了个决定：把运行时抽成一个独立服务，三端都当它是唯一入口。"
+          },
+          {
+            "code": "absolute_claim",
+            "token": "唯一",
+            "snippet": "| 业务状态 | 不持有 | 唯一持有 |"
+          }
+        ]
+      },
+      {
+        "index": 1,
+        "ok": true,
+        "gate_pass": false,
+        "chars": 1097,
+        "title_chars": 18,
+        "humanness": 80,
+        "blockers": [
+          "absolute_claim"
+        ],
+        "warns": [
+          "title_not_result"
+        ],
+        "drift": [],
+        "failure_codes": [
+          "absolute_claim"
+        ],
+        "evidence": [
+          {
+            "code": "absolute_claim",
+            "token": "唯一",
+            "snippet": "现在反过来了：block 是唯一诚实的中间态。"
+          }
+        ]
+      },
+      {
+        "index": 1,
+        "ok": true,
+        "gate_pass": false,
+        "chars": 938,
+        "title_chars": 24,
+        "humanness": 90,
+        "blockers": [
+          "absolute_claim"
+        ],
+        "warns": [],
+        "drift": [],
+        "failure_codes": [
+          "absolute_claim"
+        ],
+        "evidence": [
+          {
+            "code": "absolute_claim",
+            "token": "绝对",
+            "snippet": "我得说清楚，这不是绝对公平的方案。"
+          }
+        ]
+      },
+      {
+        "index": 2,
+        "ok": true,
+        "gate_pass": false,
+        "chars": 663,
+        "title_chars": 28,
+        "humanness": 82,
+        "blockers": [
+          "absolute_claim"
+        ],
+        "warns": [
+          "title_truncated"
+        ],
+        "drift": [],
+        "failure_codes": [
+          "absolute_claim"
+        ],
+        "evidence": [
+          {
+            "code": "absolute_claim",
+            "token": "绝对",
+            "snippet": "这不能保证绝对公平，我没这么说过。"
+          }
+        ]
+      },
+      {
+        "index": 3,
+        "ok": true,
+        "gate_pass": false,
+        "chars": 641,
+        "title_chars": 19,
+        "humanness": 78,
+        "blockers": [
+          "absolute_claim"
+        ],
+        "warns": [
+          "title_not_result"
+        ],
+        "drift": [],
+        "failure_codes": [
+          "absolute_claim"
+        ],
+        "evidence": [
+          {
+            "code": "absolute_claim",
+            "token": "绝对",
+            "snippet": "这次没测题库规模对结果的影响，也不承诺绝对公平。"
+          }
+        ]
+      },
+      {
+        "index": 1,
+        "ok": true,
+        "gate_pass": false,
+        "chars": 1040,
+        "title_chars": 20,
+        "humanness": 82,
+        "blockers": [
+          "absolute_claim"
+        ],
+        "warns": [
+          "title_not_result"
+        ],
+        "drift": [],
+        "failure_codes": [
+          "absolute_claim"
+        ],
+        "evidence": [
+          {
+            "code": "absolute_claim",
+            "token": "唯一",
+            "snippet": "结论先说：文末的 A/B 不是装饰，它是把“读完”变成“做点什么”的唯一接口。"
+          }
+        ]
+      },
+      {
+        "index": 3,
+        "ok": true,
+        "gate_pass": false,
+        "chars": 705,
+        "title_chars": 20,
+        "humanness": 87,
+        "blockers": [
+          "absolute_claim"
+        ],
+        "warns": [
+          "title_not_result",
+          "numbers_unsourced"
+        ],
+        "drift": [],
+        "failure_codes": [
+          "absolute_claim"
+        ],
+        "evidence": [
+          {
+            "code": "absolute_claim",
+            "token": "唯一",
+            "snippet": "它是全文唯一一次向读者要动作的地方。"
+          }
+        ]
+      }
+    ],
+    "failure_evidence": [
+      {
+        "code": "absolute_claim",
+        "token": "唯一",
+        "snippet": "| 业务状态 | 不持有 | 唯一持有 |"
+      },
+      {
+        "code": "absolute_claim",
+        "token": "唯一",
+        "snippet": "于是我做了个决定：把运行时抽成一个独立服务，三端都当它是唯一入口。"
+      },
+      {
+        "code": "absolute_claim",
+        "token": "唯一",
+        "snippet": "| 业务状态 | 不持有 | 唯一持有 |"
+      },
+      {
+        "code": "absolute_claim",
+        "token": "唯一",
+        "snippet": "现在反过来了：block 是唯一诚实的中间态。"
+      },
+      {
+        "code": "absolute_claim",
+        "token": "绝对",
+        "snippet": "我得说清楚，这不是绝对公平的方案。"
+      },
+      {
+        "code": "absolute_claim",
+        "token": "绝对",
+        "snippet": "这不能保证绝对公平，我没这么说过。"
+      },
+      {
+        "code": "absolute_claim",
+        "token": "绝对",
+        "snippet": "这次没测题库规模对结果的影响，也不承诺绝对公平。"
+      },
+      {
+        "code": "absolute_claim",
+        "token": "唯一",
+        "snippet": "结论先说：文末的 A/B 不是装饰，它是把“读完”变成“做点什么”的唯一接口。"
+      },
+      {
+        "code": "absolute_claim",
+        "token": "唯一",
+        "snippet": "它是全文唯一一次向读者要动作的地方。"
+      }
+    ]
+  },
+  "candidate": {
+    "gate_pass_rate": 0.9167,
+    "total_score": 3539.67,
+    "avg_humanness": 89.22,
+    "failure_counts": {
+      "absolute_claim": 5
+    },
+    "failed_runs": [
+      {
+        "index": 2,
+        "ok": true,
+        "gate_pass": false,
+        "chars": 873,
+        "title_chars": 23,
+        "humanness": 92,
+        "blockers": [
+          "absolute_claim"
+        ],
+        "warns": [
+          "title_not_result"
+        ],
+        "drift": [],
+        "failure_codes": [
+          "absolute_claim"
+        ],
+        "evidence": [
+          {
+            "code": "absolute_claim",
+            "token": "唯一",
+            "snippet": "因为一旦同一轮里两边都改，我就失去了唯一的对照。"
+          }
+        ]
+      },
+      {
+        "index": 1,
+        "ok": true,
+        "gate_pass": false,
+        "chars": 1217,
+        "title_chars": 19,
+        "humanness": 95,
+        "blockers": [
+          "absolute_claim"
+        ],
+        "warns": [
+          "title_not_result"
+        ],
+        "drift": [],
+        "failure_codes": [
+          "absolute_claim"
+        ],
+        "evidence": [
+          {
+            "code": "absolute_claim",
+            "token": "唯一",
+            "snippet": "| 业务状态 | 不持有 | 唯一持有方 |"
+          }
+        ]
+      },
+      {
+        "index": 2,
+        "ok": true,
+        "gate_pass": false,
+        "chars": 999,
+        "title_chars": 21,
+        "humanness": 82,
+        "blockers": [
+          "absolute_claim"
+        ],
+        "warns": [
+          "title_not_result"
+        ],
+        "drift": [],
+        "failure_codes": [
+          "absolute_claim"
+        ],
+        "evidence": [
+          {
+            "code": "absolute_claim",
+            "token": "唯一",
+            "snippet": "| 业务状态 | 不持有 | 唯一持有方 |"
+          }
+        ]
+      },
+      {
+        "index": 3,
+        "ok": true,
+        "gate_pass": false,
+        "chars": 1145,
+        "title_chars": 18,
+        "humanness": 100,
+        "blockers": [
+          "absolute_claim"
+        ],
+        "warns": [
+          "title_not_result",
+          "numbers_unsourced"
+        ],
+        "drift": [],
+        "failure_codes": [
+          "absolute_claim"
+        ],
+        "evidence": [
+          {
+            "code": "absolute_claim",
+            "token": "唯一",
+            "snippet": "| 业务状态 | 不持有 | 唯一持有方 |"
+          }
+        ]
+      },
+      {
+        "index": 3,
+        "ok": true,
+        "gate_pass": false,
+        "chars": 856,
+        "title_chars": 18,
+        "humanness": 87,
+        "blockers": [
+          "absolute_claim"
+        ],
+        "warns": [
+          "title_not_result"
+        ],
+        "drift": [],
+        "failure_codes": [
+          "absolute_claim"
+        ],
+        "evidence": [
+          {
+            "code": "absolute_claim",
+            "token": "唯一",
+            "snippet": "我也不把阅读当唯一结论。"
+          }
+        ]
+      }
+    ],
+    "failure_evidence": [
+      {
+        "code": "absolute_claim",
+        "token": "唯一",
+        "snippet": "因为一旦同一轮里两边都改，我就失去了唯一的对照。"
+      },
+      {
+        "code": "absolute_claim",
+        "token": "唯一",
+        "snippet": "| 业务状态 | 不持有 | 唯一持有方 |"
+      },
+      {
+        "code": "absolute_claim",
+        "token": "唯一",
+        "snippet": "| 业务状态 | 不持有 | 唯一持有方 |"
+      },
+      {
+        "code": "absolute_claim",
+        "token": "唯一",
+        "snippet": "| 业务状态 | 不持有 | 唯一持有方 |"
+      },
+      {
+        "code": "absolute_claim",
+        "token": "唯一",
+        "snippet": "我也不把阅读当唯一结论。"
+      }
+    ]
+  },
+  "briefs": [
+    {
+      "id": "g01-weekly-report",
+      "baseline_rate": 1,
+      "candidate_rate": 1,
+      "delta": 0,
+      "candidate_failed_runs": [],
+      "candidate_failure_counts": {}
+    },
+    {
+      "id": "g02-topic-gate",
+      "baseline_rate": 1,
+      "candidate_rate": 1,
+      "delta": 0,
+      "candidate_failed_runs": [],
+      "candidate_failure_counts": {}
+    },
+    {
+      "id": "g03-evals-not-tools",
+      "baseline_rate": 1,
+      "candidate_rate": 0.6666666666666666,
+      "delta": -0.3333,
+      "candidate_failed_runs": [
+        {
+          "index": 2,
+          "ok": true,
+          "gate_pass": false,
+          "chars": 873,
+          "title_chars": 23,
+          "humanness": 92,
+          "blockers": [
+            "absolute_claim"
+          ],
+          "warns": [
+            "title_not_result"
+          ],
+          "drift": [],
+          "failure_codes": [
+            "absolute_claim"
+          ],
+          "evidence": [
+            {
+              "code": "absolute_claim",
+              "token": "唯一",
+              "snippet": "因为一旦同一轮里两边都改，我就失去了唯一的对照。"
+            }
+          ]
+        }
+      ],
+      "candidate_failure_counts": {
+        "absolute_claim": 1
+      }
+    },
+    {
+      "id": "g04-goal-object",
+      "baseline_rate": 1,
+      "candidate_rate": 1,
+      "delta": 0,
+      "candidate_failed_runs": [],
+      "candidate_failure_counts": {}
+    },
+    {
+      "id": "g05-log-rotation",
+      "baseline_rate": 1,
+      "candidate_rate": 1,
+      "delta": 0,
+      "candidate_failed_runs": [],
+      "candidate_failure_counts": {}
+    },
+    {
+      "id": "g06-thin-shell",
+      "baseline_rate": 0.3333333333333333,
+      "candidate_rate": 0,
+      "delta": -0.3333,
+      "candidate_failed_runs": [
+        {
+          "index": 1,
+          "ok": true,
+          "gate_pass": false,
+          "chars": 1217,
+          "title_chars": 19,
+          "humanness": 95,
+          "blockers": [
+            "absolute_claim"
+          ],
+          "warns": [
+            "title_not_result"
+          ],
+          "drift": [],
+          "failure_codes": [
+            "absolute_claim"
+          ],
+          "evidence": [
+            {
+              "code": "absolute_claim",
+              "token": "唯一",
+              "snippet": "| 业务状态 | 不持有 | 唯一持有方 |"
+            }
+          ]
+        },
+        {
+          "index": 2,
+          "ok": true,
+          "gate_pass": false,
+          "chars": 999,
+          "title_chars": 21,
+          "humanness": 82,
+          "blockers": [
+            "absolute_claim"
+          ],
+          "warns": [
+            "title_not_result"
+          ],
+          "drift": [],
+          "failure_codes": [
+            "absolute_claim"
+          ],
+          "evidence": [
+            {
+              "code": "absolute_claim",
+              "token": "唯一",
+              "snippet": "| 业务状态 | 不持有 | 唯一持有方 |"
+            }
+          ]
+        },
+        {
+          "index": 3,
+          "ok": true,
+          "gate_pass": false,
+          "chars": 1145,
+          "title_chars": 18,
+          "humanness": 100,
+          "blockers": [
+            "absolute_claim"
+          ],
+          "warns": [
+            "title_not_result",
+            "numbers_unsourced"
+          ],
+          "drift": [],
+          "failure_codes": [
+            "absolute_claim"
+          ],
+          "evidence": [
+            {
+              "code": "absolute_claim",
+              "token": "唯一",
+              "snippet": "| 业务状态 | 不持有 | 唯一持有方 |"
+            }
+          ]
+        }
+      ],
+      "candidate_failure_counts": {
+        "absolute_claim": 3
+      }
+    },
+    {
+      "id": "g07-code-gates",
+      "baseline_rate": 1,
+      "candidate_rate": 1,
+      "delta": 0,
+      "candidate_failed_runs": [],
+      "candidate_failure_counts": {}
+    },
+    {
+      "id": "g08-tool-call-bug",
+      "baseline_rate": 1,
+      "candidate_rate": 1,
+      "delta": 0,
+      "candidate_failed_runs": [],
+      "candidate_failure_counts": {}
+    },
+    {
+      "id": "g09-dry-run",
+      "baseline_rate": 1,
+      "candidate_rate": 1,
+      "delta": 0,
+      "candidate_failed_runs": [],
+      "candidate_failure_counts": {}
+    },
+    {
+      "id": "g10-evidence",
+      "baseline_rate": 0.6666666666666666,
+      "candidate_rate": 1,
+      "delta": 0.3333,
+      "candidate_failed_runs": [],
+      "candidate_failure_counts": {}
+    },
+    {
+      "id": "g11-one-step",
+      "baseline_rate": 1,
+      "candidate_rate": 1,
+      "delta": 0,
+      "candidate_failed_runs": [],
+      "candidate_failure_counts": {}
+    },
+    {
+      "id": "g12-heldback",
+      "baseline_rate": 0,
+      "candidate_rate": 1,
+      "delta": 1,
+      "candidate_failed_runs": [],
+      "candidate_failure_counts": {}
+    },
+    {
+      "id": "g13-h2-sample",
+      "baseline_rate": 1,
+      "candidate_rate": 1,
+      "delta": 0,
+      "candidate_failed_runs": [],
+      "candidate_failure_counts": {}
+    },
+    {
+      "id": "g14-funnel",
+      "baseline_rate": 1,
+      "candidate_rate": 0.6666666666666666,
+      "delta": -0.3333,
+      "candidate_failed_runs": [
+        {
+          "index": 3,
+          "ok": true,
+          "gate_pass": false,
+          "chars": 856,
+          "title_chars": 18,
+          "humanness": 87,
+          "blockers": [
+            "absolute_claim"
+          ],
+          "warns": [
+            "title_not_result"
+          ],
+          "drift": [],
+          "failure_codes": [
+            "absolute_claim"
+          ],
+          "evidence": [
+            {
+              "code": "absolute_claim",
+              "token": "唯一",
+              "snippet": "我也不把阅读当唯一结论。"
+            }
+          ]
+        }
+      ],
+      "candidate_failure_counts": {
+        "absolute_claim": 1
+      }
+    },
+    {
+      "id": "g15-blocked",
+      "baseline_rate": 1,
+      "candidate_rate": 1,
+      "delta": 0,
+      "candidate_failed_runs": [],
+      "candidate_failure_counts": {}
+    },
+    {
+      "id": "g16-dont-touch-grader",
+      "baseline_rate": 1,
+      "candidate_rate": 1,
+      "delta": 0,
+      "candidate_failed_runs": [],
+      "candidate_failure_counts": {}
+    },
+    {
+      "id": "g17-no-new-buttons",
+      "baseline_rate": 1,
+      "candidate_rate": 1,
+      "delta": 0,
+      "candidate_failed_runs": [],
+      "candidate_failure_counts": {}
+    },
+    {
+      "id": "g18-one-next-step",
+      "baseline_rate": 0.3333333333333333,
+      "candidate_rate": 1,
+      "delta": 0.6667,
+      "candidate_failed_runs": [],
+      "candidate_failure_counts": {}
+    },
+    {
+      "id": "g19-provider-fallback",
+      "baseline_rate": 1,
+      "candidate_rate": 1,
+      "delta": 0,
+      "candidate_failed_runs": [],
+      "candidate_failure_counts": {}
+    },
+    {
+      "id": "g20-harness-memory",
+      "baseline_rate": 1,
+      "candidate_rate": 1,
+      "delta": 0,
+      "candidate_failed_runs": [],
+      "candidate_failure_counts": {}
+    }
+  ],
+  "drops": [
+    {
+      "id": "g03-evals-not-tools",
+      "from": 1,
+      "to": 0.6666666666666666,
+      "delta": -0.3333,
+      "candidate_failed_runs": [
+        {
+          "index": 2,
+          "ok": true,
+          "gate_pass": false,
+          "chars": 873,
+          "title_chars": 23,
+          "humanness": 92,
+          "blockers": [
+            "absolute_claim"
+          ],
+          "warns": [
+            "title_not_result"
+          ],
+          "drift": [],
+          "failure_codes": [
+            "absolute_claim"
+          ],
+          "evidence": [
+            {
+              "code": "absolute_claim",
+              "token": "唯一",
+              "snippet": "因为一旦同一轮里两边都改，我就失去了唯一的对照。"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "g06-thin-shell",
+      "from": 0.3333333333333333,
+      "to": 0,
+      "delta": -0.3333,
+      "candidate_failed_runs": [
+        {
+          "index": 1,
+          "ok": true,
+          "gate_pass": false,
+          "chars": 1217,
+          "title_chars": 19,
+          "humanness": 95,
+          "blockers": [
+            "absolute_claim"
+          ],
+          "warns": [
+            "title_not_result"
+          ],
+          "drift": [],
+          "failure_codes": [
+            "absolute_claim"
+          ],
+          "evidence": [
+            {
+              "code": "absolute_claim",
+              "token": "唯一",
+              "snippet": "| 业务状态 | 不持有 | 唯一持有方 |"
+            }
+          ]
+        },
+        {
+          "index": 2,
+          "ok": true,
+          "gate_pass": false,
+          "chars": 999,
+          "title_chars": 21,
+          "humanness": 82,
+          "blockers": [
+            "absolute_claim"
+          ],
+          "warns": [
+            "title_not_result"
+          ],
+          "drift": [],
+          "failure_codes": [
+            "absolute_claim"
+          ],
+          "evidence": [
+            {
+              "code": "absolute_claim",
+              "token": "唯一",
+              "snippet": "| 业务状态 | 不持有 | 唯一持有方 |"
+            }
+          ]
+        },
+        {
+          "index": 3,
+          "ok": true,
+          "gate_pass": false,
+          "chars": 1145,
+          "title_chars": 18,
+          "humanness": 100,
+          "blockers": [
+            "absolute_claim"
+          ],
+          "warns": [
+            "title_not_result",
+            "numbers_unsourced"
+          ],
+          "drift": [],
+          "failure_codes": [
+            "absolute_claim"
+          ],
+          "evidence": [
+            {
+              "code": "absolute_claim",
+              "token": "唯一",
+              "snippet": "| 业务状态 | 不持有 | 唯一持有方 |"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "g14-funnel",
+      "from": 1,
+      "to": 0.6666666666666666,
+      "delta": -0.3333,
+      "candidate_failed_runs": [
+        {
+          "index": 3,
+          "ok": true,
+          "gate_pass": false,
+          "chars": 856,
+          "title_chars": 18,
+          "humanness": 87,
+          "blockers": [
+            "absolute_claim"
+          ],
+          "warns": [
+            "title_not_result"
+          ],
+          "drift": [],
+          "failure_codes": [
+            "absolute_claim"
+          ],
+          "evidence": [
+            {
+              "code": "absolute_claim",
+              "token": "唯一",
+              "snippet": "我也不把阅读当唯一结论。"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "gains": [
+    {
+      "id": "g12-heldback",
+      "from": 0,
+      "to": 1,
+      "delta": 1
+    },
+    {
+      "id": "g18-one-next-step",
+      "from": 0.3333333333333333,
+      "to": 1,
+      "delta": 0.6667
+    },
+    {
+      "id": "g10-evidence",
+      "from": 0.6666666666666666,
+      "to": 1,
+      "delta": 0.3333
+    }
+  ],
+  "recommendations": [
+    {
+      "code": "absolute_claim",
+      "count": 5,
+      "action": "命中“唯一/绝对/最/第一/100%/万能/永久”等词时整句重写，否定句也要改。"
+    }
+  ]
+}

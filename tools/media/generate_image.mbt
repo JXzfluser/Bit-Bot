@@ -30,13 +30,14 @@ fn png_magic_bytes() -> String {
 
 ///|
 /// Result of GenerateImage: path on disk under /workspace.
+#derive(Eq, Debug)
 pub(all) struct GeneratedImageArtifact {
   path : String
   prompt : String
   mime : String
   /// True when mock FS holds PNG magic bytes.
   on_disk : Bool
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend GeneratedImageArtifact with Eq::{equal, not_equal}
@@ -95,12 +96,13 @@ pub fn deliver_generated_image(
 
 ///|
 /// CM-1603: video frame extracted for grounding (mock).
+#derive(Eq, Debug)
 pub(all) struct VideoFrame {
   index : Int32
   /// Short caption / OCR / scene label from the frame.
   caption : String
   timestamp_ms : Int32
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend VideoFrame with Eq::{equal, not_equal}

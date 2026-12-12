@@ -1,10 +1,11 @@
 ///|
 /// Logical memory partitions used by the agent runtime.
+#derive(Eq, Debug)
 pub(all) enum MemoryScope {
   Profile
   Journal
   Shared
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend MemoryScope with Eq::{not_equal, equal}
@@ -22,12 +23,13 @@ pub fn MemoryScope::label(self : MemoryScope) -> String {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct MemoryEntry {
   key : String
   value : String
   scope : MemoryScope
   updated_at_ms : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend MemoryEntry with Eq::{not_equal, equal}
@@ -36,11 +38,12 @@ pub extend MemoryEntry with Eq::{not_equal, equal}
 pub extend MemoryEntry with Debug::{to_repr}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct RecallQuery {
   scope : MemoryScope
   key_prefix : String?
   limit : Int32
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend RecallQuery with Eq::{not_equal, equal}
@@ -49,11 +52,12 @@ pub extend RecallQuery with Eq::{not_equal, equal}
 pub extend RecallQuery with Debug::{to_repr}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct UpdateOp {
   scope : MemoryScope
   key : String
   value : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend UpdateOp with Eq::{not_equal, equal}

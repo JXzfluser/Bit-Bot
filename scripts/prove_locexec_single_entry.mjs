@@ -92,9 +92,16 @@ const FIXTURE_FILES = {
   await win.waitForTimeout(1200);
 
   // 打开设置 → 电脑页（侧栏按钮在真 app 里不可见，走头像菜单）
-  await win.click("#account-avatar-btn");
-  await win.waitForTimeout(500);
-  await win.click("#ap-settings");
+  /* v16 把账户入口收进了聊天头右侧的账户弹层：#account-avatar-btn 与
+     #account-popup 都是 0×0（display:none 的祖先），Playwright 的 click
+     等不到可见就 30s 超时（L3 首跑里本门 0/1 崩在这里）。只能程序化派发；
+     设置入口也从 #ap-settings 改名 #ap-app-settings。 */
+  await win.evaluate(() => document.getElementById("account-avatar-btn").click());
+  await win.waitForTimeout(400);
+  await win.evaluate(() => {
+    const t = document.getElementById("ap-app-settings");
+    if (t) t.click();
+  });
   await win.waitForTimeout(1500);
   await win.click('.settings-tab-btn[data-stab="computer"]');
   await win.waitForTimeout(900);

@@ -1,9 +1,10 @@
 ///|
 /// CM-1301: launch result carrying bcId + agent URL.
+#derive(Eq, Debug)
 pub(all) struct CloudAgentLaunch {
   bc_id : String
   url : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend CloudAgentLaunch with Eq::{equal, not_equal}

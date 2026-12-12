@@ -7,12 +7,13 @@ pub fn box_doctor_log_path() -> String {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum DoctorLineKind {
   Pass
   Fail
   Summary
   Other
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend DoctorLineKind with Eq::{equal, not_equal}
@@ -21,11 +22,12 @@ pub extend DoctorLineKind with Eq::{equal, not_equal}
 pub extend DoctorLineKind with Debug::{to_repr}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct DoctorLine {
   raw : String
   kind : DoctorLineKind
   check_name : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend DoctorLine with Eq::{equal, not_equal}
@@ -62,12 +64,13 @@ pub fn parse_doctor_line(raw : String) -> DoctorLine {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct BoxDoctorReport {
   log_path : String
   lines : Array[DoctorLine]
   raw_log : String
   overall_pass : Bool
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend BoxDoctorReport with Eq::{equal, not_equal}
@@ -93,10 +96,11 @@ pub fn BoxDoctorReport::failures_reportable(self : BoxDoctorReport) -> Bool {
 
 ///|
 /// Injectable check outcomes for kernel-contract mock (no real Host probe).
+#derive(Eq, Debug)
 pub(all) struct BoxDoctorCheck {
   name : String
   pass : Bool
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend BoxDoctorCheck with Eq::{equal, not_equal}

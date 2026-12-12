@@ -4,9 +4,10 @@
 
 ///|
 /// Agent identity for Host lifecycle UI.
+#derive(Eq, Debug)
 pub(all) struct HostAgentId {
   value : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend HostAgentId with Eq::{equal, not_equal}
@@ -22,13 +23,14 @@ pub fn HostAgentId::new(value : String) -> HostAgentId {
 ///|
 /// Delete-agent phase machine (CM-1907 §3.3).
 /// Requested → AwaitingConfirm → Confirmed | Cancelled → Completed (only after Confirmed).
+#derive(Eq, Debug)
 pub(all) enum DeleteAgentPhase {
   Requested
   AwaitingConfirm
   Confirmed
   Cancelled
   Completed
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend DeleteAgentPhase with Eq::{equal, not_equal}
@@ -48,10 +50,11 @@ pub fn DeleteAgentPhase::label(self : DeleteAgentPhase) -> String {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct DeleteAgentIntent {
   agent_id : HostAgentId
   phase : DeleteAgentPhase
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend DeleteAgentIntent with Eq::{equal, not_equal}
@@ -61,12 +64,13 @@ pub extend DeleteAgentIntent with Debug::{to_repr}
 
 ///|
 /// Where delete was initiated — must be sidebar context menu, never Settings.
+#derive(Eq, Debug)
 pub(all) enum DeleteAgentPath {
   SidebarContextMenu
   // Forbidden placeholders (typed so tests can reject them):
   SettingsPanel
   ArchiveOrHide
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend DeleteAgentPath with Eq::{equal, not_equal}

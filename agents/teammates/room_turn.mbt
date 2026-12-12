@@ -3,13 +3,14 @@
 /// Room turns follow group-chat-turns discipline.
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct RoomTurn {
   room_name : String
   speaker_id : String
   body : String
   /// True when this turn is tagged [room "…"] (group context).
   is_room : Bool
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend RoomTurn with Eq::{equal, not_equal}

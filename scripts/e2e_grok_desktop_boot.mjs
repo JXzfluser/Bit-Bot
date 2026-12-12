@@ -109,10 +109,21 @@ async function openSessionsPopup(win) {
    这里在跑之前补足探针 Bot，进程退出时按快照还原；已经是多 Bot 的环境不动。 */
 function ensureProbeBots() {
   let raw;
+  let existed = true;
   try {
     raw = fs.readFileSync(BOTS_PATH, "utf8");
   } catch (_) {
-    return () => {};
+    /* 干净 clone（CI）里 data/desktop/bots.json 不在版本库（.gitignore）⇒
+       这个文件**本来就不存在**。
+       以前这里是 `return () => {}` —— 静默放弃补探针 ⇒ 后面多 Bot 用例
+       （GP-119 群聊入口）直接报「bots.json needs at least 2 bots」，
+       红在**数据前置**上，不是红在代码上 ⇒ CI 上永远红一条，而本地
+       （工作区有那份 bots.json）永远是绿的 ⇒ 典型的「本地绿、CI 红」。
+       ⇒ 这里改成：文件不存在就**造一个最小 store**（跟产品首启动时
+       种 agent-bit 的形状一致），补足探针，退出时删掉自己造的那份。
+       红的是产品还是数据，这里分得清。 */
+    existed = false;
+    raw = JSON.stringify({ version: 1, primary_id: "agent-bit", bots: [] }, null, 2);
   }
   const parsed = JSON.parse(raw);
   const bots = Array.isArray(parsed.bots) ? parsed.bots : [];
@@ -136,21 +147,29 @@ function ensureProbeBots() {
   let added = 0;
   while (visible().length < 2) bots.push(probe(++added));
   if (!visible().some((b) => !b.pinned)) bots.push(probe(++added));
-  if (!added) return () => {};
+  if (!added && existed) return () => {};
   parsed.bots = bots;
-  fs.writeFileSync(BOTS_PATH, JSON.stringify(parsed, null, 2));
+  try {
+    fs.mkdirSync(path.dirname(BOTS_PATH), { recursive: true });
+    fs.writeFileSync(BOTS_PATH, JSON.stringify(parsed, null, 2));
+  } catch (_) {
+    return () => {};
+  }
   let restored = false;
   const restore = () => {
     if (restored) return;
     restored = true;
     try {
+      /* 本来就不存在的那份 ⇒ 退出时**删掉**自己造的，别给干净 clone 留残渣。 */
+      if (!existed) { fs.rmSync(BOTS_PATH, { force: true }); return; }
       fs.writeFileSync(BOTS_PATH, raw);
     } catch (_) {
       /* ignore */
     }
   };
   process.on("exit", restore);
-  console.log("  · 已补 " + added + " 个探针 Bot（退出时还原 bots.json）");
+  console.log("  · 已补 " + added + " 个探针 Bot（退出时还原 bots.json）" +
+    (existed ? "" : "；bots.json 本不存在，已造最小 store 并将在退出时删除"));
   return restore;
 }
 
@@ -2089,8 +2108,18 @@ async function main() {
           sessionsStandalone: Boolean(sess && !sess.closest("#sessions-popup") && sess.closest("#agents") === agents),
           footerIsLast: Boolean(footer) && footer.lastElementChild !== null &&
             agents.lastElementChild === footer,
-          footerIds: ["hidden-bots-lab", "connect-apps-btn", "marketplace-btn", "sidebar-settings-btn"]
+          /* 布局 v15：Connect apps / Marketplace 已搬到右侧功能栏底部资源组
+             （它们原在 #sb-more，一个默认 display:none 的折叠块 —— 等于不可达）。
+             尾部只剩 Hidden Bots → Settings。 */
+          footerIds: ["hidden-bots-lab", "sidebar-settings-btn"]
             .map((id) => Boolean(q(id))),
+          /* 低频入口已收进底部「更多」弹层：判据从"常驻左栏可见"改成
+             "在弹层里、按钮本体没丢" —— 功能可达性照样被钉住。 */
+          railIds: ["marketplace-btn", "connect-apps-btn"].map((id) => {
+            const el = q(id);
+            return Boolean(el) && el.closest("#rail-more-popup") !== null &&
+              getComputedStyle(el).display !== "none";
+          }),
           hiddenBadge: (q("hidden-bots-count") || {}).textContent || "",
           // GP-118 geometry: with 70+ Bots / 30+ rooms in the store the footer
           // must still be on screen — lists scroll in place, footer never pushed out.
@@ -2114,8 +2143,11 @@ async function main() {
         ? ok("E2E GP-116：会话列表收在账户条 #sessions-popup（侧栏无会话区块）")
         : bad("E2E GP-116 sessions popup", JSON.stringify({ in: shell.sessionsInPopup, standalone: shell.sessionsStandalone }));
       shell.footerIsLast && shell.footerIds.every(Boolean)
-        ? ok("E2E GP-118：#sidebar-footer 是侧栏最后一个块，含 Hidden / Connect apps / Marketplace / Settings")
+        ? ok("E2E GP-118：#sidebar-footer 是侧栏最后一个块，含 Hidden / Settings")
         : bad("E2E GP-118 footer", JSON.stringify(shell).slice(0, 200));
+      shell.railIds.every(Boolean)
+        ? ok("E2E GP-118 v15：Connect apps / Marketplace 常驻左侧导航工具组且真实可见")
+        : bad("E2E GP-118 rail resources", JSON.stringify(shell.railIds));
       shell.footerVisible && shell.listsScroll
         ? ok("E2E GP-118：长列表让侧栏整体滚动，sticky 尾部区块仍在可视区内")
         : bad("E2E GP-118 footer geometry", JSON.stringify({ vis: shell.footerVisible, scroll: shell.listsScroll }));
@@ -2125,11 +2157,8 @@ async function main() {
         fs.readFileSync(dd("bot-templates.json"), "utf8"),
       );
       const tplCount = ((tplFile.templates || tplFile) || []).length;
-      // target-v2: Marketplace lives in the account popup (the footer #sb-more
-      // is display:none under grok-ui). Drive the real user path.
-      await win.click("#account-avatar-btn");
-      await win.waitForSelector("#ap-market", { state: "visible", timeout: 5000 });
-      await win.click("#ap-market");
+      // 布局 v15: Marketplace 现在是右功能栏的常驻按钮，直接点它（真实用户路径）。
+      await win.click("#rail-more-btn"); await win.evaluate((s)=>document.querySelector(s)?.click(), "#marketplace-btn");
       await win.waitForFunction(
         () => {
           const m = document.getElementById("marketplace-modal");
@@ -3153,11 +3182,12 @@ async function main() {
         : bad("E2E GP-130 usage store", JSON.stringify(m28Row));
 
       // GP-131: Settings → Usage & Billing tab shows the same real row.
-      // Under grok-ui the footer Settings row is hidden; the real entry is the
-      // account popup → 设置, so drive that.
-      await win.click("#account-avatar-btn");
-      await win.waitForSelector("#ap-settings", { state: "visible", timeout: 5000 });
-      await win.click("#ap-settings");
+      // 布局 v15：设置入口在最左域导航栏（账户弹层只留账号相关）。域栏是
+      // **域切换**，已经停在 settings 域时再点不会重开面板 ⇒ 先回 chat 域。
+      await win.click('#app-rail .app-rail-item[data-app-domain="chat"]').catch(() => {});
+      await win.waitForTimeout(120);
+      if (await win.locator('#rail-more-popup').isHidden()) await win.click('#rail-more-btn');
+      await win.evaluate(()=>document.querySelector('#app-rail .app-rail-item[data-app-domain="settings"]')?.click());
       await win.waitForSelector("#settings-panel", { timeout: 10000 });
       await win.evaluate(() => {
         const btn = document.querySelector('.settings-tab-btn[data-stab="usage"]');

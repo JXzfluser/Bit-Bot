@@ -100,3 +100,66 @@ BITBOT_PACK_TARGET=dist BITBOT_PACK_ARCH=arm64 BITBOT_PACK_PLATFORM=mac \
 1. 真实 DeepSeek（或配置的国产）`BITBOT_LLM_API_KEY`
 2. 真实钉钉/飞书/企微 webhook 或 token
 3. Apple / Windows / 安卓签名证书
+
+## 安装包分发：2026-12-05 的实际状态
+
+**先说结论：现在这台桌面挂出来的 `app-universal-release.apk` 是 Android Debug 密钥签的。**
+Gradle 在 `BITBOT_ANDROID_STORE_FILE` 没配时会**静默退回 debug signingConfig**，
+产物路径里却带着 `release` —— 这正是「装完才发现换正式包要卸载」的来源。
+
+这次把三处改成说真话：
+
+1. **安装包解析**：`resolveApk(repoRoot)` 先找 release 变体、再退回 debug，
+   版本/versionCode 从该变体自己的 `output-metadata.json` 读（缺了才退回 `build.gradle.kts`），
+   字节数来自 `statSync`。
+2. **签名核对**：`apkSigning(apk)` 用 `apksigner verify --print-certs` 读真证书 DN
+   （找 `BITBOT_APKSIGNER`、`ANDROID_HOME` / `ANDROID_SDK_ROOT` / `~/Library/Android/sdk`）；
+   `CN=Android Debug` ⇒ `signed: "debug"`，其它证书 ⇒ `"release"`，本机没有 apksigner ⇒ `"unknown"`。
+   页面与清单都用这个字段，不再按目录名猜。
+3. **安装页如实说**：签名类型、体积、Android 版本，
+   以及「**安装包由这台桌面托管：桌面关掉或隧道断开，这个链接就下载不了**」。
+
+新增 `GET /app/update.json`（公开、不含凭证）：
+
+```json
+{ "ok": true, "platform": "android", "channel": "release", "signed": "debug",
+  "signer_dn": "C=US, O=Android, CN=Android Debug",
+  "version": "0.2.1", "version_code": 6, "size": 9374941,
+  "sha256": "da07fe…", "built_at": "2026-11-29T13:46:24.544Z",
+  "url": "/app.apk", "hosted_by": "desktop",
+  "note": "签名是 Android Debug 密钥；换正式签名包前必须先卸载。" }
+```
+
+`sha256` 按 path+size+mtime 缓存，换包自动重算；手机上可以拿它核对下载有没有被中间层替换。
+门禁 `prove_app_distribution`（10 项）钉住：页面/清单/字节数/sha 一致、HEAD 不回正文、
+文件名带版本与渠道、没构建过时 `/app.apk` 与清单都 404 `android_apk_not_built`、
+签名没核对就写 `unknown`。
+
+## 要变成能长期装，还差两步
+
+**一、正式签名（桌面侧，需要一次性密钥）**
+
+```bash
+keytool -genkeypair -v -keystore ~/.bitbot/bitbot-release.jks \
+  -alias bitbot -keyalg RSA -keysize 4096 -validity 10000
+export BITBOT_ANDROID_STORE_FILE=$HOME/.bitbot/bitbot-release.jks
+export BITBOT_ANDROID_STORE_PASSWORD=…
+export BITBOT_ANDROID_KEY_ALIAS=bitbot
+export BITBOT_ANDROID_KEY_PASSWORD=…
+cd hosts/android/BitBotHost && ./gradlew :app:assembleUniversalRelease
+```
+
+密钥不进仓库、不进 `data/`；丢了就再也无法给已装用户发更新（只能让所有人卸载重装）。
+打包完 `curl -s https://<公网入口>/app/update.json` 应显示 `signed: "release"`。
+
+**二、静态托管（把「桌面活着才能装」这条去掉）**
+
+APK 现在由桌面进程 `fs.createReadStream` 直发。桌面关机、隧道断、换网，链接就死。
+长期做法（任一）：
+
+- GitHub Releases（或任意对象存储）上传 `BitBot-<version>-release.apk` + `update.json`；
+  安装页把按钮指向它，桌面只在没有外链时兜底；
+- 或者 Cloudflare R2 / 阿里云 OSS + 自定义域名，`/app/update.json` 改读远端清单。
+
+清单字段已经按这个方向给好（`version/version_code/size/sha256/url/channel/signed`），
+换成远端源时安装页与手机端逻辑不用改，只换 `url` 与 `hosted_by`。

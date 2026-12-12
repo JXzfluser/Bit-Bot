@@ -4,11 +4,12 @@
 
 ///|
 /// One row in the Members panel (app-ui info panel Members section).
+#derive(Eq, Debug)
 pub(all) struct MembersPanelRow {
   agent_id : String
   display_name : String
   role : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend MembersPanelRow with Eq::{equal, not_equal}
@@ -18,12 +19,13 @@ pub extend MembersPanelRow with Debug::{to_repr}
 
 ///|
 /// Kernel-contract Members panel snapshot (info panel Members section).
+#derive(Eq, Debug)
 pub(all) struct MembersPanel {
   /// Must align with InfoPanelSection::Members / has_members.
   section_anchor : String
   group_id : String
   rows : Array[MembersPanelRow]
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend MembersPanel with Eq::{equal, not_equal}

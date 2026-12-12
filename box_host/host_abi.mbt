@@ -1,9 +1,10 @@
 ///|
 /// Target surface for a shell effect (CM-0601).
+#derive(Eq, Debug)
 pub(all) enum ShellTarget {
   Box
   UserMachine(machine_id~ : String)
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend ShellTarget with Eq::{equal, not_equal}
@@ -13,6 +14,7 @@ pub extend ShellTarget with Debug::{to_repr}
 
 ///|
 /// Recorded shell job (mock — no real OS).
+#derive(Eq, Debug)
 pub(all) struct ShellJob {
   id : String
   command : String
@@ -21,7 +23,7 @@ pub(all) struct ShellJob {
   stdout : String
   completed : Bool
   fire_and_forget : Bool
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend ShellJob with Eq::{equal, not_equal}
@@ -30,6 +32,7 @@ pub extend ShellJob with Eq::{equal, not_equal}
 pub extend ShellJob with Debug::{to_repr}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct ShellResult {
   job_id : String
   stdout : String
@@ -37,7 +40,7 @@ pub(all) struct ShellResult {
   completed : Bool
   /// Effective working directory after resolving working_directory param (CM-2159).
   cwd : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend ShellResult with Eq::{equal, not_equal}
@@ -46,11 +49,12 @@ pub extend ShellResult with Eq::{equal, not_equal}
 pub extend ShellResult with Debug::{to_repr}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct ReadResult {
   path : String
   text : String
   line_count : Int32
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend ReadResult with Eq::{equal, not_equal}
@@ -59,13 +63,14 @@ pub extend ReadResult with Eq::{equal, not_equal}
 pub extend ReadResult with Debug::{to_repr}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct AwaitResult {
   job_id : String
   matched : Bool
   completed : Bool
   stdout : String
   killed : Bool
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend AwaitResult with Eq::{equal, not_equal}
@@ -74,6 +79,7 @@ pub extend AwaitResult with Eq::{equal, not_equal}
 pub extend AwaitResult with Debug::{to_repr}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct ScreenshotResult {
   agent_id : String
   path : String
@@ -90,7 +96,7 @@ pub(all) struct ScreenshotResult {
   bytes_sha256 : String?
   /// RFC3339 capture time when Live; None on Mock.
   captured_at : String?
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend ScreenshotResult with Eq::{equal, not_equal}
@@ -442,6 +448,7 @@ fn mime_for_path(path : String) -> String? {
 
 ///|
 /// CM-0602 / CM-1605: image read surface — visible + optional description.
+#derive(Eq, Debug)
 pub(all) struct ImageContent {
   path : String
   mime : String
@@ -449,7 +456,7 @@ pub(all) struct ImageContent {
   byte_len : Int32
   /// Human-readable description so the assistant "sees" the image (CM-1605).
   description : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend ImageContent with Eq::{equal, not_equal}
@@ -631,6 +638,7 @@ pub fn HostAbi::screenshot_live(
 
 ///|
 /// CM-0806 / CM-1903: evidence from Update Bot's Computer (kernel-contract mock).
+#derive(Eq, Debug)
 pub(all) struct UpdateComputerResult {
   /// Cookie/login jar still present after Update.
   session_jar_intact : Bool
@@ -642,7 +650,7 @@ pub(all) struct UpdateComputerResult {
   guide_before_reset : Bool
   /// Workspace files retained across Update.
   files_preserved : Bool
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend UpdateComputerResult with Eq::{equal, not_equal}
@@ -652,10 +660,11 @@ pub extend UpdateComputerResult with Debug::{to_repr}
 
 ///|
 /// CM-1903: Host UI preference — Update guide vs Reset.
+#derive(Eq, Debug)
 pub(all) enum ComputerLifecyclePrefer {
   GuideUpdate
   Reset
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend ComputerLifecyclePrefer with Eq::{equal, not_equal}

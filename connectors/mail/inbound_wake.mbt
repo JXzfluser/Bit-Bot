@@ -3,12 +3,13 @@
 /// to the original sender.
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct InboundMail {
   message_id : String
   from_address : String
   subject : String
   body : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend InboundMail with Eq::{equal, not_equal}
@@ -17,12 +18,13 @@ pub extend InboundMail with Eq::{equal, not_equal}
 pub extend InboundMail with Debug::{to_repr}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum InboundMailAction {
   Summarize(summary~ : String)
   DraftReply(to_~ : String, subject~ : String, body~ : String)
   /// Explicit user-approved send (not automatic).
   SendApproved(to_~ : String, body~ : String)
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend InboundMailAction with Eq::{equal, not_equal}

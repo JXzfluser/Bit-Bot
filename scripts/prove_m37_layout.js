@@ -32,7 +32,9 @@ const bad = (m, d) => { fail++; console.log("  ✗ " + m + (d ? " — " + String
 
 console.log("M37 layout / CN-EN proof");
 
-const html = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+/* P1 拆分：内联 <style> 已搬到 ui_components.css，弹层定位规则随之搬家；
+   继续一起扫，免得门禁因为"源变短"假绿。 */
+const html = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8") + "\n" + fs.readFileSync(path.join(REPO, "hosts/desktop/ui_components.css"), "utf8");
 const css = fs.readFileSync(path.join(REPO, "hosts/desktop/ui_chrome.css"), "utf8");
 
 /* ---------- 1) 全局 [hidden] 兜底 ---------- */
@@ -84,7 +86,9 @@ function lineHas(attr, zh) {
   for (const l of lines) {
     if (l.includes(attr)) {
       // 该 data-i18n 键可能同时命中 i18n 字典定义；只匹配 DOM 层（class="gp-label"/placeholder=）
-      if (l.includes('class="gp-label"') || l.includes("placeholder=")) {
+      /* gpQueueNote 那条 DOM 是 <div class="gp-note">：原来只认 gp-label /
+         placeholder，于是这条断言永远 false —— 恒红，真回归反而看不出来。 */
+      if (l.includes('class="gp-label"') || l.includes('class="gp-note"') || l.includes("placeholder=")) {
         return l.includes(zh);
       }
     }

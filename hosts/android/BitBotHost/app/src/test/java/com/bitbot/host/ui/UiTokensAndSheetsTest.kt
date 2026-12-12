@@ -77,7 +77,7 @@ class UiTokensAndSheetsTest {
   private fun assertSchemeIsNotFrameworkDefault(dark: Boolean) {
     val s = scheme(dark)
     val expectAccent = if (dark) BitBotPalette.AccentOnDark else BitBotPalette.Accent
-    assertEquals("强调色必须是设计系统里那一条蓝", expectAccent, s.primary)
+    assertEquals("强调色必须是设计系统里那一条主色", expectAccent, s.primary)
     assertTrue("primary 不许是框架默认紫", s.primary != if (dark) BaselinePurpleDark else BaselinePurple)
     assertTrue("底色不许是框架带紫调的白", s.background != BaselineSurface)
     assertTrue("画布必须中性，实际 = ${s.background}", isNeutral(s.background))
@@ -116,6 +116,7 @@ class UiTokensAndSheetsTest {
     busy: Boolean = false,
     paired: Boolean = false,
     hostLabel: String? = null,
+    workspaceLabel: String? = null,
   ) {
     compose.setContent {
       BitBotTheme(darkTheme = false) {
@@ -132,6 +133,7 @@ class UiTokensAndSheetsTest {
           onOpenPairing = {},
           onOpenCredentials = {},
           onOpenMenu = {},
+          workspaceLabel = workspaceLabel,
         )
       }
     }
@@ -171,8 +173,8 @@ class UiTokensAndSheetsTest {
 
   @Test
   fun 已配对空屏给提示键而不是再塞一个连接键() {
-    renderHome(paired = true, hostLabel = "192.168.1.10:18765")
-    compose.onNodeWithText("已配对 · 192.168.1.10:18765").assertExists()
+    renderHome(paired = true, hostLabel = "192.168.1.10:18765", workspaceLabel = "Bit Bot")
+    compose.onNodeWithText("桌面在线").assertExists()
     compose.onAllNodesWithText("连接 Desktop").assertCountEquals(0)
     BitBotSuggestions.forEach { compose.onNodeWithText(it).assertExists() }
   }
@@ -293,14 +295,13 @@ class UiTokensAndSheetsTest {
   }
 
   @Test
-  fun 更多面板把两个入口收进去但功能一个不少() {
+  fun 更多面板只保留日常入口不再铺能力清单() {
     compose.setContent {
       BitBotTheme(darkTheme = false) {
         MenuSheet(
           paired = false,
           hostLabel = null,
           onCredentials = {},
-          onCapabilities = {},
           onApprovals = {},
           onPairing = {},
           onClearChat = {},
@@ -310,27 +311,10 @@ class UiTokensAndSheetsTest {
     }
     compose.waitForIdle()
     compose.onNodeWithText("凭证").assertExists()
-    compose.onNodeWithText("能力").assertExists()
     // B-6：手机上「批」的入口必须在这块面板里，不是另开一屏。
     compose.onNodeWithText("审批").assertExists()
     compose.onNodeWithText("连接 Desktop").assertExists()
   }
 
-  @Test
-  fun 能力面板把每一点了会发什么写在下面() {
-    compose.setContent {
-      BitBotTheme(darkTheme = false) {
-        CapabilitiesSheet(
-          actions = listOf("钉钉" to "reply via dingtalk:cid-android :: Bit Bot Android 钉钉"),
-          enabled = true,
-          onPick = {},
-          onDismiss = {},
-        )
-      }
-    }
-    compose.waitForIdle()
-    compose.onNodeWithText("钉钉").assertExists()
-    compose.onNodeWithText("reply via dingtalk:cid-android :: Bit Bot Android 钉钉").assertExists()
-  }
 }
 

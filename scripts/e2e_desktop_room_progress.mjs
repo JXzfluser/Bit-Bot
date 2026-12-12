@@ -38,6 +38,22 @@ import { electronLaunchEnv, electronUserDataDir, hasDisplay } from "./electron_e
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(__dirname, "..");
 const DESKTOP = path.join(REPO, "hosts/desktop");
+
+/* ---- 进程清理必须**按路径限定**（2026-11-22 补）------------------------------
+ * 原来这里按**名字**清：`pkill -9 -f "electron/dist/electron"` /
+ * `pkill -9 -f "openai_compat_stub.js"`。
+ * `-f` 匹配的是**整条命令行**，而同一台机器上可能有**另一个 checkout（worktree）
+ * 正在跑门禁** ⇒ 它的 electron / stub 一样命中 ⇒ 跨 worktree 互杀。
+ * 症状很有迷惑性：被杀的那扇门报
+ *   「Target page, context or browser has been closed」
+ * 看着像自己的应用崩了，其实是别人清的。
+ * 现在只清**自己这份 checkout** 的进程。 */
+const ELECTRON_BIN_PATH = path.join(DESKTOP, "node_modules/electron/dist/electron");
+const STUB_BIN_PATH = path.join(REPO, "scripts/dev_stubs/openai_compat_stub.js");
+const killOnlyMine = (absPath) => {
+  const pattern = absPath.replace(/[.]/g, "[.]");
+  try { execSync("pkill -9 -f " + JSON.stringify(pattern), { stdio: "ignore" }); } catch { /* 没有就没事 */ }
+};
 const ELECTRON = resolveElectronBinary(DESKTOP);
 // 注入对照入口：默认跑真 main.js；G-115 把「摘掉广播行」的副本路径塞进来。
 const MAIN = process.env.BITBOT_ROOM_PROGRESS_MAIN || path.join(DESKTOP, "main.js");
@@ -195,12 +211,39 @@ const reportsOf = (id) => txOf(id).filter((e) => e && e.kind === "final_report")
     const botA = seeded.ba.id;
 
     // 打开群（composerRoom 对准它），working 卡与进度帧才有落点。
+    /* v16：群列表默认收在「群组」分区里（#room-list 只在 body.v16-view-rooms 下显示，
+       行上带 data-v16-hidden="1" ⇒ Playwright 的可见性检查永远等不到）。先把分区切过去，
+       再用节点自身的 click() 点行 —— 走的还是同一行、同一条事件。进群证据也从
+       #room-banner（v16 display:none）换成聊天头的 #v16-room-title。 */
+    /* 侧栏收着是用户偏好（data/desktop/settings.json sidebar_collapsed:true 会被
+       门禁的数据快照带进来）。收起时 #agents 整块 display:none，群行宽度 0 ⇒
+       就算切到「群组」分区也点不到。先用产品自己的重开条展开。 */
+    await win.evaluate(() => {
+      if (document.body.classList.contains("sidebar-collapsed")) {
+        const t = document.getElementById("sidebar-reopen-tab");
+        if (t) t.click();
+      }
+    });
+    await win.waitForFunction(() => !document.body.classList.contains("sidebar-collapsed"), null, { timeout: 15000 }).catch(() => {});
     await win.evaluate(() => refreshSidebarRooms());
-    await win.waitForSelector('#room-list .agent-item[data-room-id="' + roomId + '"]', { timeout: 30000 });
-    await win.click('#room-list .agent-item[data-room-id="' + roomId + '"]');
+    await win.evaluate(() => {
+      const tab = document.querySelector('#v16-object-filters [data-view="rooms"]') ||
+        document.querySelector('[data-view="rooms"]');
+      if (tab) tab.click();
+    });
+    await win.waitForFunction((id) => {
+      const row = document.querySelector('#room-list .agent-item[data-room-id="' + id + '"]');
+      return Boolean(row && !row.getAttribute("data-v16-hidden"));
+    }, roomId, { timeout: 30000 });
+    await win.evaluate((id) => {
+      const row = document.querySelector('#room-list .agent-item[data-room-id="' + id + '"]');
+      if (row) row.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+    }, roomId);
     await win.waitForFunction(() => {
       const b = document.getElementById("room-banner");
-      return b && b.style.display !== "none";
+      const legacy = b && b.style.display !== "none" && b.offsetHeight > 0;
+      const t = (document.getElementById("v16-room-title") || {}).textContent || "";
+      return legacy || t.trim().length > 0;
     }, null, { timeout: 20000 });
 
     // 订阅进度帧（在发送之前挂上，一帧都不漏）。
@@ -261,10 +304,10 @@ const reportsOf = (id) => txOf(id).filter((e) => e && e.kind === "final_report")
       try {
         await app.evaluate(({ app: electronApp }) => { electronApp.isQuiting = true; electronApp.quit(); });
         await Promise.race([app.close(), new Promise((_, rej) => setTimeout(() => rej(new Error("close timeout")), 15000))]);
-      } catch { try { execSync('pkill -9 -f "electron/dist/electron"', { stdio: "ignore" }); } catch { /* ignore */ } }
+      } catch { killOnlyMine(ELECTRON_BIN_PATH); }
     }
     if (stub) { try { stub.kill("SIGKILL"); } catch { /* ignore */ } }
-    try { execSync('pkill -9 -f "openai_compat_stub.js"', { stdio: "ignore" }); } catch { /* ignore */ }
+    killOnlyMine(STUB_BIN_PATH);
     if (roomId) {
       const key = roomId.replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80) || "room";
       try { fs.rmSync(path.join(REPO, "data/desktop/room-deliverables", key), { recursive: true, force: true }); } catch { /* ignore */ }

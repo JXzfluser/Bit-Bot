@@ -3,11 +3,12 @@
 /// corresponding SKILL trigger conditions hit.
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum TravelVertical {
   Flight
   Accommodation
   Rideshare
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend TravelVertical with Eq::{equal, not_equal}

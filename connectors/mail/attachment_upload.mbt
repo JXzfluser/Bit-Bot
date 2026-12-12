@@ -1,12 +1,13 @@
 ///|
 /// CM-1604: in-memory bytes for ReadEmailAttachment / UploadFile path contract.
+#derive(Eq, Debug)
 pub(all) struct AttachmentBytes {
   name : String
   path : String
   size_bytes : Int32
   /// Content length equals size_bytes (no truncation).
   content_len : Int32
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend AttachmentBytes with Eq::{equal, not_equal}

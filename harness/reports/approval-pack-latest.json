@@ -1,0 +1,151 @@
+{
+  "schema": "approval-pack/v1",
+  "report_date": "2026-12-11",
+  "generated_at": "2026-12-11T13:11:33.301Z",
+  "read_only": true,
+  "current": {
+    "articles": 1,
+    "ready_now": 1,
+    "not_ready": 0,
+    "topics_total": 3,
+    "goal": {
+      "id": "g-mxg8khlk-68m9",
+      "title": "本周交付 1 篇能发的稿",
+      "success": "草稿箱里有一篇排好版、审稿通过、有封面的稿",
+      "metric": "",
+      "target": 0,
+      "current": 0,
+      "due": "2026-12-16",
+      "budget": {
+        "turns": 12,
+        "minutes": 180,
+        "turns_used": 3
+      },
+      "owner_bot": "bot-3473c1",
+      "next_action": "在公众号后台「设置与开发 → 基本配置 → IP 白名单」加入 113.80.15.229；然后重跑 cover + publish。",
+      "blocker": "公众号 API 被 IP 白名单拦住：113.80.15.229 未加入后台白名单，token 取不到，封面/草稿都发不出。",
+      "state": "blocked",
+      "evidence": [
+        {
+          "at": "2026-12-09T14:55:35.119Z",
+          "text": "选题池为空（0 条），没有带证据的题可挑，按闸口第 1 条不能开写。需要用户二选一：①给一条选题的证据（原始链接或本机数据）；②授权我搜一轮，产出 3 条带链接的候选题进池。另：公众号仍在干跑，凭证未验证，稿子无法进草稿箱，需用户决定是否关闭干跑。",
+          "by": "bot-3473c1"
+        },
+        {
+          "at": "2026-12-11T13:03:44.916Z",
+          "text": "真实稿 review+design 已完成：ready_now=1，review=current，stage=design，draft_sha1 匹配。",
+          "by": "main-agent"
+        },
+        {
+          "at": "2026-12-11T13:11:10.016Z",
+          "text": "已关闭 dry-run 并尝试封面素材上传；微信返回 40164：出口 IP 113.80.15.229 不在公众号 IP 白名单。3 条选题已入池，CTA A./B. 补丁已应用并有 84/0 回归。",
+          "by": "main-agent"
+        }
+      ],
+      "created_at": "2026-12-09T14:41:18.872Z",
+      "updated_at": "2026-12-11T13:11:10.016Z",
+      "last_tick_at": "2026-12-11T13:11:10.016Z"
+    }
+  },
+  "decisions": [
+    {
+      "id": "article-review-design",
+      "priority": "P0",
+      "status": "already_ready",
+      "title": "真实稿 review + design",
+      "why": "唯一 design 稿已排好版、预演可过审，只缺当前 review；写回后是本周第 1 篇真实待发。",
+      "target": {
+        "article_id": "20261204-Agent-接手周报后-我每周省下-90-分钟",
+        "title": "Agent 接手周报后，我每周省下 90 分钟",
+        "stage": "design",
+        "chars": 653,
+        "draft_sha1": "8e7986e4e67c117408070bdcafc8e598e7aac995",
+        "review_state": "current",
+        "would_pass": true,
+        "html_present": true,
+        "next_action": "none_ready"
+      },
+      "apply_commands": [],
+      "expected": {
+        "ready_now": 1,
+        "review_state": "current",
+        "stage": "design",
+        "draft_sha1": "8e7986e4e67c117408070bdcafc8e598e7aac995",
+        "note": "review.json 的 draft_sha1 必须等于当前 draft sha1；通过后阶段回到 design。"
+      },
+      "rollback_commands": [],
+      "risk": "会写真实 review.json 并把阶段暂时打回 review；若 review 失败，必须从备份恢复。"
+    },
+    {
+      "id": "cta-pattern-patch",
+      "priority": "P0",
+      "status": "already_applied",
+      "title": "产品 A/B 误判补丁",
+      "why": "正常 A. … B. … 被判 no_ab_cta；沙盒 9/9 草稿补丁后可通过，合成正负例 8/8。",
+      "target": {
+        "product_file": "hosts/shared/wechat_pipeline.js",
+        "probe_report": "harness/reports/2026-12-10-cta-probe.json",
+        "current_sha1": "06abefd59a4c66b0e526eaf5ad4fba85690f5c40",
+        "probe_sha1": "06abefd59a4c66b0e526eaf5ad4fba85690f5c40",
+        "real_after_pass": 9,
+        "real_total": 9,
+        "synthetic_matched": 8,
+        "synthetic_total": 8
+      },
+      "apply_steps": [],
+      "verify_commands": [],
+      "expected": {
+        "real_drafts": "9/9 通过",
+        "synthetic_cases": "8/8 符合预期",
+        "known_issue": "「我选了 A 方案，没选 B」仍会放行；这是既有误判，不在本次补丁范围。"
+      },
+      "rollback_commands": [
+        "git checkout -- hosts/shared/wechat_pipeline.js",
+        "node scripts/eval_wechat.js --all"
+      ],
+      "risk": "改产品审稿器会影响所有稿件；补丁只放宽 A./B. 成对出现，但仍需回归。"
+    },
+    {
+      "id": "topics-pool",
+      "priority": "P0",
+      "status": "already_has_topics",
+      "title": "3 条选题入池",
+      "why": "选题池 0 条是目标 blocked 的直接原因；3 条候选都有证据和写作边界，已做红线词规范化。",
+      "target": {
+        "topics_total": 3,
+        "candidates": [
+          {
+            "key": "h3.1-stats",
+            "title": "两次回滚后，我为什么还留着这版 Skill",
+            "kind": "判断复盘"
+          },
+          {
+            "key": "thin-shell",
+            "title": "124 个方法的运行时，为什么我把 UI 做成薄壳",
+            "kind": "结果拆解"
+          },
+          {
+            "key": "zero-topics",
+            "title": "我的 Bot 卡在 0 条选题：内容自动化最缺的不是模型",
+            "kind": "实测"
+          }
+        ]
+      },
+      "apply_commands": [],
+      "expected": {
+        "topics_total": 3,
+        "note": "先只入池，不立稿、不写文章；立稿需要再确认。"
+      },
+      "rollback_commands": [
+        "# 备份 data/wechat-mp/topics.json 后再执行；当前文件不存在时，回滚就是删除新生成的文件"
+      ],
+      "risk": "入池是真实 data 写入，但可回滚；不会自动立稿或发布。"
+    }
+  ],
+  "summary": {
+    "ready_to_apply": 0,
+    "blocked": 0,
+    "stale": 0
+  },
+  "boundary": "本文件只读生成，不执行任何写入；需要用户明确批准后才运行 apply_commands。"
+}

@@ -4,11 +4,12 @@
 
 ///|
 /// Result of a voice-memo delivery attempt.
+#derive(Eq, Debug)
 pub(all) struct VoiceMemoDelivery {
   turn_id : String
   spoken_text : String
   voice_memo : Bool
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend VoiceMemoDelivery with Eq::{equal, not_equal}

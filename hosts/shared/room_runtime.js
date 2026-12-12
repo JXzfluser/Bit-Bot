@@ -25,6 +25,8 @@ const {
   parseDiscretionDecision,
 } = require("./room_discretion");
 const { resolveMachineId } = require("./machine_identity");
+const agentState = require("./agent_state");
+const agentActivity = require("./agent_activity");
 
 /** 调试/协议行不进共享转录。与桌面同一条规则。 */
 const ROOM_DEBUG_RE =
@@ -71,6 +73,9 @@ function createRoomRuntime(o) {
   const opts = o || {};
   const runTurn = opts.runTurn;
   const surface = opts.surface;
+  const dataRoot = String(
+    opts.dataRoot || (surface && surface.dataRoot) || process.env.BITBOT_DATA_ROOT || "",
+  ).trim();
   const secretProtocol = opts.secretProtocol || null;
   const onProgress = typeof opts.onProgress === "function" ? opts.onProgress : null;
   // B-2: 机器身份不再写死(默认仍是 desk-1,单机行为不变)。
@@ -81,6 +86,25 @@ function createRoomRuntime(o) {
   );
 
   const safe = (raw) => roomSafeText(raw, secretProtocol);
+
+  /* AgentState/Action Graph 都是诊断与状态，不是业务数据：
+     写不进去不能改变成员回合的结果。 */
+  function setResponderState(botId, status, extra) {
+    if (!dataRoot) return;
+    try {
+      agentState.setStatus(dataRoot, botId, {
+        status,
+        ...(extra || {}),
+      });
+    } catch (_) { /* 状态写失败不影响回合 */ }
+  }
+
+  function recordResponderAction(input) {
+    if (!dataRoot) return;
+    try {
+      agentActivity.appendAction(dataRoot, input);
+    } catch (_) { /* 账本写失败不影响回合 */ }
+  }
 
   function bots() {
     try {
@@ -94,6 +118,22 @@ function createRoomRuntime(o) {
     const want = String(id || "").trim();
     if (!want) return null;
     return bots().find((b) => b && (b.id === want || b.name === want)) || null;
+  }
+
+  /** 群今天的新料（按房间的信源现取）。
+   *  缘起（2026-12-05 实测）：ctx.materials 只在接力/扇出两处赋值，单答、交接、
+   *  汇总这些路径一律没有料 ⇒ 同一句「用今天材料」有时有料有时没料。
+   *  这里按房间自己的 feeds 现取一次；没绑信源 / 今天没新料 ⇒ 空串（老行为）。 */
+  function feedMaterialsForRoom(room) {
+    try {
+      if (!room || !Array.isArray(room.feeds) || !room.feeds.length) return "";
+      const feedIngest = require("./feed_ingest");
+      const dataRoot = process.env.BITBOT_DATA_ROOT || path.resolve(__dirname, "..", "..", "data");
+      const got = feedIngest.todayMaterialsFor({ dataRoot, room });
+      return (got && got.text) || "";
+    } catch (_) {
+      return "";
+    }
   }
 
   /** 群上下文:群名 + 成员 + 本轮被 @ 的人 + 最近 N 条转录。DM 路径不调它。 */
@@ -116,6 +156,13 @@ function createRoomRuntime(o) {
       mentionedNames: (ctx && ctx.mentioned_names) || [],
       selfName: (ctx && ctx.name) || "",
       currentTask: task,
+      /* Host 取回的材料（批次 10 续）：走 roomContext/system 通道。
+         ctx 没带（单答/交接/汇总这些路径历史上都不带）⇒ 按 room id 从群里
+         的信源现取一次今天的料。同一句话不能因为走了哪条路径而有时有料有时没料。 */
+      materials: (ctx && ctx.materials) || feedMaterialsForRoom(room),
+      /* 上一棒成果正文（批次 11 续）：独立预算的 system 通道。 */
+      prevDeliverable: (ctx && ctx.prevDeliverable) || "",
+      maxPrevDeliverable: Number(process.env.BITBOT_ROOM_PREV_MAX || 12000),
       sanitize: safe,
       maxField: 80,
       maxTotal: Number(process.env.BITBOT_ROOM_CONTEXT_MAX || 4000),
@@ -132,6 +179,57 @@ function createRoomRuntime(o) {
     if (!bot) return { ok: false, error: "bot_not_found", text: "", artifacts: [] };
     const room = String((ctx && ctx.room) || "room");
     const rows = [];
+    const startedAt = Date.now();
+    const startedIso = new Date().toISOString();
+    const taskSig = String((ctx && ctx.task_sig) || "");
+    const traceId = String((ctx && ctx.trace_id) || (taskSig ? taskSig + ":" + id : ""));
+    setResponderState(id, "working", {
+      current: { room_id: room, task_sig: taskSig, since: startedIso },
+      last_active_at: startedIso,
+      last_error: "",
+      ...(bot ? { profile: { name: bot.name || "", role: bot.group || "", job: bot.job || "" } } : {}),
+    });
+    recordResponderAction({
+      kind: "bot.responder.start",
+      principal: { type: "bot", id, name: bot.name || "" },
+      room_id: room,
+      task_sig: taskSig,
+      bot_id: id,
+      tool: "agent_turn",
+      scope: "room",
+      approval: "none",
+      ok: true,
+      trace_id: traceId,
+      detail: { task: String(task || "").slice(0, 300) },
+    });
+    const finish = (out) => {
+      const result = out || {};
+      const ok = Boolean(result.ok);
+      setResponderState(id, ok ? "idle" : "error", {
+        current: null,
+        last_active_at: new Date().toISOString(),
+        last_error: ok ? "" : String(result.error || "turn_failed"),
+      });
+      recordResponderAction({
+        kind: "bot.responder.end",
+        principal: { type: "bot", id, name: bot.name || "" },
+        room_id: room,
+        task_sig: taskSig,
+        bot_id: id,
+        tool: "agent_turn",
+        scope: "room",
+        approval: "none",
+        ok,
+        duration_ms: Date.now() - startedAt,
+        trace_id: traceId,
+        error: ok ? "" : String(result.error || "turn_failed"),
+        detail: {
+          text: String(result.text || "").slice(0, 500),
+          artifacts: Array.isArray(result.artifacts) ? result.artifacts.length : 0,
+        },
+      });
+      return result;
+    };
     try {
       const result = await runTurn(String(task || ""), {
         sessionId: "room-" + room + "-" + id,
@@ -143,6 +241,21 @@ function createRoomRuntime(o) {
         botId: id,
         // 群里说出来的排程要归这个群管。
         roomId: room,
+        // 代码工位按群回合隔离：同一 task_sig 的成员共享一个工位，
+        // 重跑落在同一目录；不同群/不同消息不会互相覆盖。
+        taskSig,
+        /* 显式 workspaceId 优先：artifact review 要把 reviewer 放到自己的
+           只读快照工位，不能再落回作者的群任务工位。 */
+        workspaceId: String((ctx && ctx.workspaceId) || "")
+          || (taskSig ? "task-" + taskSig.replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 80) : ""),
+        /* 群的仓库绑定（2026-12-05）：本棒的工作树由编排层准备好，这里原样带进回合。 */
+        repoWorktree: String((ctx && ctx.repoWorktree) || ""),
+        /* 代码活的上下文预算（2026-12-05）：绑了仓库 ⇒ 一场活要翻很多文件，
+           24k 不够用，读两次窗口就顶到 `token budget exhausted`。
+           预算开关在 Host 层（kernel 认自己 v1 头里的数字），见 withBudget。 */
+        contextBudget: (ctx && ctx.repoWorktree)
+          ? Number(process.env.BITBOT_REPO_CONTEXT_BUDGET || 96000)
+          : Number((ctx && ctx.contextBudget) || 0) || 0,
         /* 排程要存的是「用户那句话」。传下去的是编排后的 prompt（含【共享任务板】
            和别人的发言），模型会把它整块抄进 routine 的 prompt —— 到点触发时等于
            每天重做一次编排。ctx.userText 是用户原话；调用方没给就从 prompt 的
@@ -168,31 +281,57 @@ function createRoomRuntime(o) {
         .filter((m) => m && m.role === "assistant" && m.text)
         .map((m) => safe(m.text))
         .filter(Boolean);
-      const artifacts = host
-        .filter((h) => h && h.ok !== false && h.artifact_path)
-        .map((h) => ({ name: path.basename(String(h.artifact_path)), path: String(h.artifact_path) }));
+      /* 产物两类：写了文件的 Host 效应（artifact_path），以及产品工具自己
+         出的图（wechat card 把 png 落在 articles/<id>/cards/ 下，路径在
+         h.wechat.path）。后者以前群里完全看不见 —— 图在磁盘上，群里只有一句话。 */
+      const artifacts = [];
+      for (const h of host) {
+        if (!h || h.ok === false) continue;
+        const direct = h.artifact_path ? String(h.artifact_path) : "";
+        if (direct) artifacts.push({ name: path.basename(direct), path: direct });
+        const wx = h.wechat;
+        if (wx && wx.ok !== false && wx.action === "card" && wx.path) {
+          const wp = String(wx.path);
+          if (!artifacts.some((a) => a.path === wp)) {
+            artifacts.push({ name: path.basename(wp), path: wp, kind: "wx_card" });
+          }
+        }
+      }
       if (result && result.ok === false) {
-        return {
+        return finish({
           ok: false,
           error: safe((result && result.error) || (failed[0] && failed[0].error) || "turn_failed"),
+          /* 批次 6：provider 报错了 ⇒ 带上**人话 + 指路**（余额不足去充值…）。
+           * 群里那一行给用户看的是这句，不是 llm_http_402 这种机器码。 */
+          error_hint: safe(
+            (failed[0] && failed[0].error_hint && failed[0].error_hint.message) ||
+              (result && result.error_hint && result.error_hint.message) ||
+              "",
+          ) || undefined,
           text: assistants.join("\n"),
           artifacts,
-        };
+        });
       }
       if (failed.length) {
         const f = failed.find((h) => h.kind === "llm_chat") || failed[0];
-        return { ok: false, error: safe(f.error || "host_effect_failed"), text: assistants.join("\n"), artifacts };
+        return finish({
+          ok: false,
+          error: safe(f.error || "host_effect_failed"),
+          error_hint: safe((f && f.error_hint && f.error_hint.message) || "") || undefined,
+          text: assistants.join("\n"),
+          artifacts,
+        });
       }
-      if (!assistants.length) return { ok: false, error: "no_reply", text: "", artifacts };
+      if (!assistants.length) return finish({ ok: false, error: "no_reply", text: "", artifacts });
       try {
         if (surface && typeof surface.touchBotActivity === "function") surface.touchBotActivity(id);
         if (typeof opts.onBotActivity === "function") opts.onBotActivity(id);
       } catch (_) {
         /* 活跃度戳是尽力而为 */
       }
-      return { ok: true, text: assistants.join("\n"), artifacts, progress: rows.length };
+      return finish({ ok: true, text: assistants.join("\n"), artifacts, progress: rows.length });
     } catch (err) {
-      return { ok: false, error: safe((err && err.message) || String(err)), text: "", artifacts: [] };
+      return finish({ ok: false, error: safe((err && err.message) || String(err)), text: "", artifacts: [] });
     }
   }
 
@@ -205,7 +344,7 @@ function createRoomRuntime(o) {
     const roomId = String((ctx && ctx.room) || "room");
     const decisionCtx = Object.assign({}, ctx, { mentioned_names: [] });
     try {
-      const result = await runTurn(buildDiscretionPrompt({ bot, task }), {
+      const result = await runTurn(buildDiscretionPrompt({ bot, task, work: (ctx && ctx.work) || null }), {
         sessionId: "room-" + roomId + "-" + id + "-discretion",
         machineId,
         machineKind,
@@ -250,7 +389,7 @@ function createRoomRuntime(o) {
    * 成员自决:每个候选成员真的跑一轮自决回合。
    * 失败 → 失败开放(respond: true)并记下原因 —— **不许静默跳过成员**。
    */
-  async function selectResponders({ room, task, candidates }) {
+  async function selectResponders({ room, task, candidates, work }) {
     const list = Array.isArray(candidates) ? candidates : [];
     const withTimeout = (promise, ms) =>
       new Promise((resolve, reject) => {
@@ -274,6 +413,9 @@ function createRoomRuntime(o) {
           name: candidate.name,
           job: candidate.job,
           description: candidate.description,
+          /* 群绑了仓库（2026-12-05）：自决回合要知道「这一单是改代码」，
+             否则内容角色会按职责判断答 NO —— 实测两票 NO、整轮 0 人应答。 */
+          work: work || null,
           mentioned_names: [],
         };
         try {
@@ -304,9 +446,25 @@ function createRoomRuntime(o) {
         }
       }),
     );
+    /* 绑了仓库的群，代码活**不许整轮 0 人应答**（2026-12-05 实测：两个内容角色
+       各答 NO，用户看到的是「这一轮没人接」，活根本没开始）。自决是建议，不是否决权：
+       全员 NO 就按成员顺序挑第一个接，并如实标记 forced（页面能看出是硬派的）。 */
+    let responders = decisions.filter((d) => d.respond).map((d) => d.bot_id);
+    let forced = false;
+    if (!responders.length && work && work.repo && list.length) {
+      const first = decisions.find((d) => d.bot_id === list[0].id) || decisions[0];
+      if (first) {
+        first.respond = true;
+        first.responder_forced = true;
+        first.claim = first.claim || "代码活：先动手改，再报证据";
+        responders = [first.bot_id];
+        forced = true;
+      }
+    }
     return {
       ok: true,
-      responders: decisions.filter((d) => d.respond).map((d) => d.bot_id),
+      responders,
+      forced,
       decisions,
     };
   }

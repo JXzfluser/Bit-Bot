@@ -1,0 +1,107 @@
+# BitBot 自主迭代 Backlog
+
+更新：2026-12-11（第 24 轮：Android 全量 250/250 转绿，新增 `bitbot://chat` 与测试直达聊天入口；PR #35 只剩 `moon fmt` 一盏红灯；内容侧仍冻结）
+
+北极星：Bot 驱动的一个人的内容团队 OS，每周由 Bot 自主推进到「待发、人只审批」的闭环篇数。
+
+状态说明：`done` 已完成并有验证；`next` 下一轮最优先；`blocked` 等人拍板或等凭证；`later` 暂不做。
+
+| 优先级 | 任务 | 状态 | 验收标准 | 证据 / 产物 | 负责人 |
+| --- | --- | --- | --- | --- | --- |
+| P0 | AE-17 群协作显式点名修复 | done | `mentioned_only` / `all` 不再被成员自决筛空；`bot_discretion` / `auto_route` 不变；AE 全量 26/26 | `hosts/desktop/product_surface.js`；`eval/run.js` 26/0、AE-17 单场景 1/0；本日志第 23 轮 | 产品 + Host |
+| P0 | Android 单测编译修复 | done | 不再依赖 `com.sun.net.httpserver`；`TaskCommandUiWiringTest` 4/4；不改产品默认首屏 | `TaskCommandUiWiringTest.kt`；`compileUniversalDebugUnitTestKotlin` 成功、目标用例 4/4 | Android + 测试 |
+| P0 | Android 27 个既有 UI 失败 | done | 全量 `testUniversalDebugUnitTest` 0 failed；不改默认 `AppTab.Workspace` | `MainActivity.openChat()` + `bitbot://chat`；5 个测试类显式直达聊天；`TaskCommandSheet` 回调回主线程；全量 250/250；日志第 24 轮 | Android + 测试 |
+| P0 | `moon fmt` 工具链漂移 | blocked | 三选一拍板：固定 CI Moon 版本 / 只检查改动文件 ratchet / 全仓迁移；选定后 `moon fmt --check` 绿 | 最新工具链 `/tmp/moon-latest` 可复现；约 11527 处 `} derive(`，分支改动 `.mbt` 108 个 | 用户 + Harness |
+| P0 | 提交并推送 PR #35 修复 | done | 两处修复 + Android 夹具已提交推送；`agent-eval` 绿、APK 全量 250/250 | `03b4f5c8`、`ed8d7cf4`、`ae1fbe0a`；APK 全量本地 BUILD SUCCESSFUL；`moon` 仍 red | 产品 |
+| P2 | 两篇草稿与内容侧 | frozen | 用户已判定成稿不可用；不重写、不立第三篇、不删除；只有用户重新给出可用标准才恢复 | 两篇 `media_id` 保留在草稿箱；`published_this_week=0` | 用户 + 产品 |
+| P0 | 对话上下文断链修复 | done | DM 会话的上下文槽位不因 activeBotId/切会话/重启/迟到列表而改变；Host 从会话标题解析 Bot；真内核复现错 Bot 失忆、纠回后恢复 | `hosts/shared/session_identity.js`、`prove_session_identity` 17/0、`prove_session_context_continuity` 5/0、`harness/reports/2026-12-11-session-context-identity.md`；`gate --all` 34/34 | 产品 + Host |
+| P1 | 非 DM 会话绑定 bot_id | later | 普通会话（标题是首句）在 session store 落 `bot_id`，切 Bot 后上下文不再分槽 | 当前仍依赖调用方 `botId`；ADR 0011 补记、D-014 | Harness |
+| P0 | 北极星周账本 | done | 只读 data，输出本周待发/已发/新建/选题/阅读/目标卡点；支持 `--json`、`--write` | `scripts/north_star.js`、`harness/reports/north-star-latest.md` | Harness |
+| P0 | 待发口径修正 | done | `design/publish` 只有当前 `review.ok`、`draft_sha1` 匹配当前 draft、`article.html` 存在才算待发；不能把缺审稿的 design 报成待发 | `scripts/north_star.js`、`scripts/check_harness.js`（47/0）、`harness/reports/2026-12-10-north-star-readiness.md`；真实账本 `ready_now 1→0`、`not_ready 1 review_missing` | Harness |
+| P0 | 真实稿审稿预演 | done | 只读真实稿，复用生产 `reviewContent`；回答能否过审、当前 review 状态、重审是否会打回阶段；不写 review、不改 stage | `scripts/review_preview.js`、`harness/reports/2026-12-10-review-preview.md`、`review-preview-latest.md/.json`；design 稿 653 字、人味 84、blocker 0、`review_missing`、下一步 `review_then_design` | Harness |
+| P0 | 真实稿 review+design 修复 | done | 用户批准后对真实稿执行 `wx.js review` + `wx.js design`；真实 `ready_now` 从 0→1，review 绑定当前 draft sha1 | 已执行：review `ok=true`、blockers 0、人味 84、sha1 `8e7986e4...` 匹配、stage `design`、`ready_now=1`；报告 `harness/reports/2026-12-11-real-article-review-design.md` | 用户批准 + Main |
+| P0 | 内容链路沙盒 | done | 临时 dataRoot 跑候选 1 的入池→立稿→生成→审稿；不写真实 data | `scripts/wechat_sandbox.js`、`harness/reports/2026-12-10-content-sandbox.md` | Harness |
+| P0 | 三选题沙盒覆盖 | done | 3 条选题各 3 次；区分内容侧绝对化与产品 A/B；不写真实 data | 原始 brief harness `6/9`，规范 facts/avoid 后 `9/9`；报告 `2026-12-10-sandbox-coverage.md` | Harness |
+| P0 | 选题 brief 红线词规范化 | done | facts 不写「唯一」「100%」等红线 token；avoid 给具体替换句 | `harness/evals/wechat/topic-candidates.json`；thin-shell/zero-topics 从 2/3、1/3 升到 3/3 | Harness |
+| P0 | CTA 补丁预演 | done | 不改产品代码，预演 `CTA_PATTERNS` 只放宽 A./B.；9 份真实草稿补丁后产品 `9/9`，合成正负例 `8/8` | `scripts/cta_patch_probe.js`、`harness/evals/wechat/cta-cases.json`、`harness/reports/2026-12-10-cta-probe.md` | Harness |
+| P0 | 产品 A/B 误判 | done | 正常 `A. ... B. ...` 不再被判 `no_ab_cta`；改动仅一处并补单测 | 已应用 `CTA_PATTERNS` 单行补丁；`prove_wechat_pipeline` 84/0（W-17b）、`cta_patch_probe` 9/9、8/8；报告 `harness/reports/2026-12-11-approval-apply.md` | 用户批准 + Harness |
+| P0 | 3 条一手证据选题候选 | done | 每条有标题、类型、证据路径、钩子、风险；不写 `topics.json` | 候选报告 `harness/reports/2026-12-10-topic-candidates.md`；3 条已真实入池 `tmxj076ng/lu/mo` | 用户授权 + Harness |
+| P0 | 按候选 1 立稿 | done | 选题池已有 3 条后，选 1 条 `promote → 初稿 → review`；本周待发 ≥1 | 第二篇 `20261211-2-次回滚后-我为什么还留着这版-Skill` 已从 `tmxj076lu` 立稿，review 100 分、design、已进草稿箱；`created_this_week=1` | 产品 + Harness |
+| P0 | H3.2 单点候选：否定句黑名单 | blocked | D-011 冻结；继续同版刷补丁收益低；解冻需容差/评审规则拍板或 H3.3 生成器给出可解释方案 | H3.1 v2 基线 0.8833、候选 0.95；H3.2 v3 0.85→0.9167；正式 Skill 未改 | 用户 + Harness |
+| P0 | H3.2 v3 最后一道闸候选验证 | done | 20 条 brief × 3 次 + robust；候选不过门即回滚，正式 Skill 不变 | `harness/candidates/2026-12-10-h3.2-final-gate.md`、`harness/reports/2026-12-10-h3.2-v3-rejected.md`、`...-diagnostics.json`；基线 0.85/3373.35，候选 0.9167/3553，`keep=false` | Harness |
+| P0 | H3.3 评测诊断器 | done | 只读 `h2-last-run.json`，输出 brief 降幅、逐次失败、候选失败簇和修复动作；`--write` 写 md/json；不调模型、不改 Skill/data | `scripts/eval_diagnose.js`、`harness/reports/2026-12-11-h3.3-diagnostics.md/.json`；失败簇 `absolute_claim` 2、`body_too_short` 2、`title_too_long` 1；`check_harness` 61/0 | Harness |
+| P0 | 评测脚本参数安全 | done | `eval_generate --help` 不跑基线、不覆盖 H2.1；未知参数退出 2；补单测 | `scripts/eval_generate.js`、`scripts/check_harness.js` `[5f]`；H2.1 报告 hash 不变 | Harness |
+| P0 | 一页审批包 | done | 只读生成真实稿/CTA/选题三项，含前置检查、命令、预期、回滚；不执行写入 | `scripts/approval_pack.js`、`harness/reports/2026-12-11-approval-pack.md/.json`、`approval-pack-latest.md/.json`；三项均 `ready_to_apply`；`check_harness` 71/0 | Harness |
+| P0 | H3.2 单点候选冻结 | done | 用 D-011 记录连续三次被拒证据；不再同版 Skill 刷黑名单；正式 Skill 保持 `83095d5c...` | `harness/decisions.md` D-011、`harness/reports/2026-12-10-h3.2-v3-rejected.md` | 产品 + Harness |
+| P0 | 公众号进草稿箱 | done | 出口 IP 进白名单后能拿到 token，封面拿到真 `thumb_media_id`，稿子进真草稿箱；不伪造 | IP 白名单已加 `113.80.15.229`；两篇均返回真 `media_id`，后台草稿箱 2 篇可见；`wx.js doctor` `level=token`；报告 `harness/reports/2026-12-11-drafts-published.md` | 用户授权 + Harness |
+| P0 | 两篇草稿人审与发布回填 | blocked | 人选一篇 `--live`；发布后 48 小时回填阅读/分享/涨粉/留言；不夹带第三篇 | 两篇 `media_id` 已记录；当前 `published_this_week=0`；等用户选篇和群发批准 | 用户 + 产品 |
+| P2 | doctor 凭证来源误报 | done | 连接表已配 AppID/Secret 时 doctor 不再显示“未配置”；不回显 Secret | 只改 `scripts/wx.js`；`appid/secret=连接表已配置`；`prove_wechat_pipeline` 84/0 | Harness |
+| P0 | H3.3 候选生成器 v0 | done | 从诊断失败簇生成单点/合并候选；只写 `harness/candidates/`，不调模型、不评估、不写正式 Skill；未知失败码不编规则 | `scripts/candidate_gen.js`、`harness/reports/2026-12-11-h3.3-candidate-plan.md/.json`、4 个 `2026-12-11-h3.3-*.md`；`check_harness` 85/0 | Harness |
+| P0 | 评估 combined 生成候选 | done | 20×3 + robust；不过门就记录失败簇，不写正式 Skill | `2026-12-11-h3.3-combined-result.md`；基线 0.8667 / 3392.99，候选 0.9167 / 3539.67，`keep=false`；absolute_claim 5 次 | Harness |
+| P0 | H3.3 候选生成器 v1 | done | 从失败 run 抽取具体句子，按上下文生成正向替换；不靠黑名单枚举；仍只写 `harness/candidates/` | `scripts/eval_diagnose.js` v2、`scripts/candidate_gen.js`、`harness/reports/2026-12-11-h3.3-v1-focus-result.md`；`check_harness` 96/0 | Harness |
+| P0 | 评估 v1 focus-absolute-claim | done | 20×3 + robust；不过门就记录失败簇和下降 brief，不写正式 Skill | `2026-12-11-h3-592d3024.md`、`2026-12-11-h3.3-v1-diagnostics.md/.json`；基线 0.85/3381.34，候选 0.9333/3537.98，`keep=false`；绝对化 5→3，g05/g13 下降 | Harness |
+| P0 | 门禁可达性分析 | done | 诊断先算「剩余失败 run 全修到当前通过均分」的总分上限；上限低于 +10% 时直接标不可达，避免盲目再跑 20×3 | `scripts/eval_diagnose.js` 的 `gate_feasibility`；v1 上限 3691.05（+9.16%），低于 3719.47；`check_harness` 111/0 | Harness |
+| P0 | H3.3 v2 证据合并 | done | 候选侧证据优先、基线侧补齐；最多 5 条正向替换；仍只写候选，不写正式 Skill | `scripts/candidate_gen.js` v2、`2026-12-11-h3.3-v2-diagnostics.md/.json`、`2026-12-11-h3.3-candidate-plan.md`；合并 10 条证据 | Harness |
+| P0 | 评估 v2 focus-absolute-claim | done | 20×3 + robust；记录门禁、总分、下降 brief、漂移和 A/B | `2026-12-11-h3.3-v2-focus.md`、`...-v2-focus-diagnostics.md/.json`；基线 0.8833/3422.35，候选 1.0/3727.68，60/60、0 下降、0 漂移，总分 +8.92%，差 36.91，`keep=false` | Harness |
+| P0 | H3 robust 总分门槛复核 | done | 不降门槛，改从内容侧补分；用现有 robust 连续两次通过才算写回 | H3.4 v2 连续两次通过：0.8333→0.9667 / 3765、0.8→0.9333 / 3678.35，均 1 个下降；D-010 不变，A/B/C/D 不再需要 | Harness |
+| P0 | H3.4 标题闸 + 人味闸候选 | done | 标题 ≤22 字且含阿拉伯数字/结果词；正文 ≥30% 短句、至少 1 处引语/口语/问句/时间；20×3 + robust 连续两次通过 | `harness/candidates/2026-12-11-h3.4-human-detail-v2.md`、`2026-12-11-h3.4-human-detail-v2.md`、`...-v2-confirm.md`；人味 95.08/94.43 | Harness |
+| P0 | H3.4 正式 Skill 写回 | done | 写回前移除候选标记，避免 `candidate_gen` 误剥离；封存题 5/5；public 20/20 | 正式 Skill sha1 `4d966ac0...`；`eval_wechat --all` 20/20、`--heldback` 5/5 | Harness |
+| P0 | H3.4 release 变体稳定性 | done | 记录反例：单次 20×3 在基线 0.88 附近会误判；不得用单次结果写回 | `2026-12-11-h3.4-release.md`：0.8833→0.9167，`keep=false`；D-013 要求连续两次 | Harness |
+| P1 | eval_generate 双跑确认 | done | 一条命令跑同一候选两次 20×3，两次都 `keep=true` 才允许 `--apply`；只读报告，不改题库/评分器 | `scripts/eval_generate.js` 的 `--confirm`/`confirmDecision`；`check_harness` 119/0；报告 `harness/reports/2026-12-11-h3-confirm-tool.md`；未跑真实 120 次 | Harness |
+| P1 | 审批命令干跑执行器 | done | 读取审批包；真实稿/选题在临时 dataRoot 执行并核对后置条件；CTA 核对证据和单行补丁；真实 data/产品文件前后不变 | `scripts/approval_rehearse.js`、`2026-12-11-approval-rehearse.md/.json`、`2026-12-11-approval-rehearse-round.md`；article `rehearsed_pass`、topics 3/3、CTA `evidence_checked` 9/9、8/8；`check_harness` 128/0 | 产品 + Harness |
+| P1 | 审批真实执行（CTA/选题） | done | 用户批准后按审批包备份、执行、验证、回滚；CTA 应用后跑全量门禁；选题只入池不立稿 | CTA 已应用、84/0；选题 3 条已入池；`harness/reports/2026-12-11-approval-apply.md`；gate 34/34 | 用户批准 + Harness |
+| P1 | H3.3 v3 human-detail 候选 | later | 只有选 D 才做；目标把通过 run 均分从 186.38 提到 188.23；需接受可能重新引入门禁失败 | v2 总分差 36.91；`gate_feasibility.required_pass_run_avg` | Harness |
+| P1 | H3.3 成本语境 / 标题候选 | later | 分别评审“最便宜”正向写法与 title buffer，不把两类风险压进一个合并候选 | v1 g05 `最便宜`、g13 `title_too_long` | Harness + 产品 |
+| P1 | 封存题自动过门 | later | 候选胜出后自动跑 heldback；掉分即拒绝写回。当前固定封存题只验审稿器 | 报告字段 + 门禁 | Harness |
+| P1 | 真实发布数据回填 | later | 阅读/涨粉/留言/分享有真实值，能进内容漏斗 | `data/wechat-mp/`、`docs/qa` | 产品 + 人 |
+| P2 | 收紧「没选 B」既有误判 | later | `我选了 A 方案，没选 B` 不应被当成 A/B 选择题；不能误伤合法「选 A」 | `harness/evals/wechat/cta-cases.json` 的 `known_issues`；需单独评估 `选\s*[ABC]` 的负向语境 | Harness |
+| P2 | 云服务器部署 | later | 本地闭环稳定后再做；不因为部署打断内容产出 | 部署文档 | 人 |
+| P2 | 第二可变 Skill | later | 等首个 Skill 的 H3 跑通再开，避免同时改两处 | 设计文档 | Harness |
+
+## 本轮判断
+
+- 第 15 轮已完成；第 16 轮没有继续问「门槛降不降」，而是先证明现有 +10 总分门可以靠内容侧补分过。
+- H3.4 v2 在「绝对化改写」之上加标题闸和人味闸：标题 ≤22 字且含阿拉伯数字/结果词；正文 ≥30% 短句、至少 1 处引语/口语/问句/时间。
+- 同一候选连续两次 20×3 + robust 通过：0.8333→0.9667 / 3340.99→3765；0.8→0.9333 / 3252.66→3678.35，均只容忍 1 个 brief 下降；人味 95.08 / 94.43。
+- 正式 Skill 写回 `4d966ac0...`；写回前移除 `h3.3/h3.4-candidate` 标记，避免 `candidate_gen` 未来误剥离。public 20/20、heldback 5/5、audit 47/0、check 111/0、moon 460/460、gate 33/33。
+- 反例：release 文案变体第三次 0.8833→0.9167 被拒，说明单次 20×3 在基线 0.88 附近会因波动误判；D-013 要求后续写回同一候选连续两次通过，D-010 的 +10 总分门不变。
+- 真实北极星仍未变：待发 0、已发 0、新建 0、选题池 0；真实稿 `review + design`、产品 A/B、3 条选题入池仍等用户拍板。H3.4 是 Skill 质量进展，不算内容闭环进展。
+- 第 17 轮把 D-013 落成 `eval_generate --confirm`：固定两轮 20×3，两次都 keep 才允许 `--apply`；任一次拒绝恢复基线，不覆盖 `h2-last-run.json`。
+- 本轮没有跑真实 120 次双跑：没有新候选，重复旧候选不产生新判断；用 8 条单测和 `--dry-run` 验证轮次、参数、判定和报告，`check_harness` 119/0。
+- 第 18 轮把审批包从“可读命令”推进到“可执行干跑”：真实稿在临时副本 `review + design` 后 `ready_now=true`、review current、stage design；3 条选题入池 3/3、文章数不变；CTA 证据 9/9、8/8 且仅改一行；真实 data 树 hash 和产品 sha1 前后一致。
+- 干跑通过不等于用户批准，也不等于公众号发布；CTA 仍是 `evidence_checked`，不是 `applied`。
+- 真实内容仍卡在同一处：真实稿未审、CTA 未改、选题池 0、公众号 dry_run；下一轮若仍无拍板，不再堆审批工具，改做真实内容链路的阻塞分析或等用户给一条选题证据。
+- 第 21 轮把“等拍板”的三项真实执行了：CTA A./B. 补丁已应用（`prove_wechat_pipeline` 84/0、探针 9/9+8/8），3 条选题已入池（0→3），公众号 `dry_run` 已关。
+- 发布卡点从“dry-run / 凭证”收敛为外部配置：出口 IP `113.80.15.229` 不在公众号 IP 白名单，`wx.js cover` 返回 `40164`；没有伪造 `thumb_media_id`，没有继续 publish。
+- 审批包修正：`current_line === proposed_line` 时 CTA 状态显示 `already_applied`，不再在补丁已应用后继续提示“待应用”。
+- 真实稿 `ready_now=1` 没变，但“待发”不等于“草稿箱”；目标仍 blocked，turns_used=3。
+- 下一轮只有白名单放行才继续发布链路；否则做非 DM 会话 `bot_id` 绑定或 CI `moon fmt` 漂移清理，不重复催同一项。
+- 第 22 轮白名单已放行：`113.80.15.229` 加入公众号 API IP 白名单，`wx.js doctor` 回到 `level=token`、`can_draft=true`。
+- 两篇稿都已进草稿箱，后台列表可见；目标「本周交付 1 篇能发的稿」已用两篇 `media_id` 证据标记 done，`turns_used=4/12`。
+- 北极星仍是 `published_this_week=0`：草稿不等于群发；`--live` 必须等用户明确批准。
+- `ready_now=2` 与 WIP=1 冲突；先发一篇、留一篇缓冲，不从 `tmxj076ng` 立第三篇。
+- `doctor` 已能识别连接表凭证，避免把“连接表已配”误报成“未配置”；只在 `scripts/wx.js` 改，没动凭证解析。
+- 第 23 轮用户明确否定两篇成稿“根本无法使用”，只认可通道打通；内容侧冻结，不再以“待发篇数”掩盖成稿质量问题。
+- AE-17 不是群协作整体坏了，而是团队模式下成员自决越权覆盖 `mentioned_only`；修复后 AE 全量 26/0、gate 26/26。
+- Android APK 红灯的编译根因已修：测试不再依赖 JDK 私有 `HttpServer`；目标用例 4/4。全量仍 27 个 UI 失败，属于既有测试与产品首屏假设错位，不伪装成全绿。
+- `moon fmt` 是工具链升级导致的语法迁移，不是业务 bug；在用户有未提交 MoonBit 改动时不做全仓格式化，先拍板方案。
+- 北极星没有因为工程修复而前进：`published_this_week=0` 未变；下一轮先把 PR 修复送进 CI，再处理 Android 测试与格式迁移。
+- 第 24 轮没有把首屏改回聊天：新增 `openChat()` 与 `bitbot://chat`，只让外部请求切一次 tab；产品默认仍是工作区。
+- 5 个测试类改为显式直达聊天，`UiDesignSystemTest.T1` 改断产品现文案「还没连接桌面」；Android 全量 250/250。
+- PR #35 只剩 `moon fmt`：不是业务缺陷，是格式化器版本漂移；需要先定「固定版本 / 改动文件 ratchet / 全仓迁移」，不在用户有未提交 `.mbt` 时贸然格式化。
+
+## 第 25 轮后的待办（结构化）
+
+| 优先级 | 任务 | 状态 | 验收标准 | 证据路径 | 负责人/角色 |
+|---|---|---|---|---|---|
+| P0 | PR #35 合入 main | 待 CI 复核 | 4 条可判定检查已绿；matrix 走旧红棘轮，`b14cf2a3` 实测 95 红全部入基线后应转绿 | `gh pr checks 35` | 迭代负责人 |
+| P0 | matrix 旧红 ratchet | 已落地并修记账 bug | 基线 108 条；`G134_KNOWN_RED` 名字对齐、`keyOf` 剥 rc 尾巴；CI 只拦真新红 | `scripts/matrix_ratchet.js` / `scripts/matrix_known_red.json` / `scripts/smoke_grok_desktop_parity.sh` | 测试架构 |
+| P0 | G-134 子门 rc=5 取证 | 进行中 | 下一轮拿到 `/tmp/g134-prove_template_market_render.log`，判定 Xvfb 抖动还是真红 | `.github/workflows/desktop-parity.yml` artifact 路径 | 测试架构 |
+| P1 | 矩阵重复触发治理 | 已完成 | `feat/**` 不再 push 触发；同 commit 只保留 PR 一条矩阵 | `.github/workflows/desktop-parity.yml` | CI |
+| P0 | 公开站门归属 | 已完成 | `prove_public_site` 进 `gate.js`，不再靠 grandfather 名单；30/0 | `scripts/gate.js` / `scripts/prove_public_site.js` | 测试架构 |
+| P0 | APK 测试依赖去外网 | 已完成 | 删除 `mockwebserver`，JDK `ServerSocket` 假桌面；250/250 | `TaskCommandUiWiringTest.kt` / `app/build.gradle.kts` | Android + 测试 |
+| P0 | APK 繁体用例偶发红 | 待修 | 同 commit 连续 3 次 CI 必过，不靠重跑 | `EventStreamUiWiringTest.kt:170` | Android + 测试 |
+| P0 | 矩阵 108 条旧红逐簇清 | 进行中 | 基线只许缩短；G-108/G-134/G-57 优先 | `scripts/matrix_known_red.json` | 测试架构 |
+| P1 | 本地 Moon 版本要求文档化 | 待做 | README 或开发脚本明确要求 `0.1.20261207+` | D-016 | 文档 |
+| P1 | 公众号内容恢复 | 冻结 | 用户给出可用标准后再开；`published_this_week=0` | `data/wechat-mp/` | 产品 |
+| P2 | 非 DM 会话 `bot_id` 绑定 | 待做 | 非 DM 会话也有稳定身份，不靠标题回退 | D-014 | 内核 |

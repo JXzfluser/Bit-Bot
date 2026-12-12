@@ -17,11 +17,12 @@ pub fn user_attribute_job_key() -> String
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
 pub(all) struct AuthoritativeProfileWrite {
   key : String
   value : String
   source : ProfileWriteSource
-} derive(Eq, @debug.Debug)
+}
 pub fn AuthoritativeProfileWrite::equal(Self, Self) -> Bool
 pub fn AuthoritativeProfileWrite::not_equal(Self, Self) -> Bool
 pub fn AuthoritativeProfileWrite::to_repr(Self) -> @debug.Repr
@@ -36,12 +37,13 @@ pub fn InMemoryStore::scopes(Self) -> Array[MemoryScope]
 pub fn InMemoryStore::update(Self, UpdateOp) -> Unit
 pub impl MemoryStore for InMemoryStore
 
+#derive(Eq, @debug.Debug)
 pub(all) struct JournalEvent {
   date : String
   event_id : String
   body : String
   at_ms : Int64
-} derive(Eq, @debug.Debug)
+}
 pub fn JournalEvent::equal(Self, Self) -> Bool
 pub fn JournalEvent::not_equal(Self, Self) -> Bool
 pub fn JournalEvent::to_repr(Self) -> @debug.Repr
@@ -57,21 +59,23 @@ pub fn JournalStore::profile_keys(Self) -> Array[String]
 pub fn JournalStore::query_range(Self, from_date~ : String, to_date~ : String) -> Array[JournalEvent]
 pub fn JournalStore::update_profile(Self, key~ : String, value~ : String) -> Unit
 
+#derive(Eq, @debug.Debug)
 pub(all) struct MemoryEntry {
   key : String
   value : String
   scope : MemoryScope
   updated_at_ms : Int64
-} derive(Eq, @debug.Debug)
+}
 pub fn MemoryEntry::equal(Self, Self) -> Bool
 pub fn MemoryEntry::not_equal(Self, Self) -> Bool
 pub fn MemoryEntry::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum MemoryScope {
   Profile
   Journal
   Shared
-} derive(Eq, @debug.Debug)
+}
 pub fn MemoryScope::equal(Self, Self) -> Bool
 pub fn MemoryScope::label(Self) -> String
 pub fn MemoryScope::not_equal(Self, Self) -> Bool
@@ -91,36 +95,40 @@ pub fn ProfileMemoryStore::set_user_job(Self, job~ : String) -> Result[String, S
 pub fn ProfileMemoryStore::update_profile(Self, key~ : String, value~ : String) -> Unit
 pub fn ProfileMemoryStore::write_profile_authoritative(Self, ProfileWriteSource, key~ : String, value~ : String) -> Result[AuthoritativeProfileWrite, String]
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ProfileWriteSource {
   MemoryApi
   BoxOrdinaryFile(path~ : String)
-} derive(Eq, @debug.Debug)
+}
 pub fn ProfileWriteSource::equal(Self, Self) -> Bool
 pub fn ProfileWriteSource::is_authoritative(Self) -> Bool
 pub fn ProfileWriteSource::not_equal(Self, Self) -> Bool
 pub fn ProfileWriteSource::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct RecallQuery {
   scope : MemoryScope
   key_prefix : String?
   limit : Int32
-} derive(Eq, @debug.Debug)
+}
 pub fn RecallQuery::equal(Self, Self) -> Bool
 pub fn RecallQuery::not_equal(Self, Self) -> Bool
 pub fn RecallQuery::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct SessionId {
   value : String
-} derive(Eq, @debug.Debug)
+}
 pub fn SessionId::equal(Self, Self) -> Bool
 pub fn SessionId::not_equal(Self, Self) -> Bool
 pub fn SessionId::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct SharedMemoryEntry {
   scope : SharedScopeId
   key : String
   value : String
-} derive(Eq, @debug.Debug)
+}
 pub fn SharedMemoryEntry::equal(Self, Self) -> Bool
 pub fn SharedMemoryEntry::not_equal(Self, Self) -> Bool
 pub fn SharedMemoryEntry::to_repr(Self) -> @debug.Repr
@@ -135,19 +143,21 @@ pub fn SharedMemoryStore::put(Self, scope~ : SharedScopeId, key~ : String, value
 pub fn SharedMemoryStore::read(Self, scope~ : SharedScopeId, key~ : String) -> Result[String, String]
 pub fn SharedMemoryStore::scopes_isolated(Self, scope_a~ : SharedScopeId, scope_b~ : SharedScopeId) -> Bool
 
+#derive(Eq, @debug.Debug)
 pub(all) struct SharedScopeId {
   value : String
-} derive(Eq, @debug.Debug)
+}
 pub fn SharedScopeId::equal(Self, Self) -> Bool
 pub fn SharedScopeId::new(String) -> Self
 pub fn SharedScopeId::not_equal(Self, Self) -> Bool
 pub fn SharedScopeId::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct UpdateOp {
   scope : MemoryScope
   key : String
   value : String
-} derive(Eq, @debug.Debug)
+}
 pub fn UpdateOp::equal(Self, Self) -> Bool
 pub fn UpdateOp::not_equal(Self, Self) -> Bool
 pub fn UpdateOp::to_repr(Self) -> @debug.Repr

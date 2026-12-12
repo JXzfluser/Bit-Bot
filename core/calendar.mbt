@@ -7,13 +7,14 @@
 /// （公历 → 天数 ↔ 天数 → 公历），对任意日期精确、闰年规则内置。
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct CivilDate {
   year : Int32
   /// 1..12
   month : Int32
   /// 1..31
   day : Int32
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend CivilDate with Eq::{equal, not_equal}

@@ -1,0 +1,64 @@
+{
+  "schema": "approval-rehearse/v1",
+  "report_date": "2026-12-11",
+  "generated_at": "2026-12-10T23:12:02.839Z",
+  "read_only": true,
+  "temp_data_root": null,
+  "temp_kept": false,
+  "decisions": {
+    "article": {
+      "status": "rehearsed_pass",
+      "id": "20261204-Agent-接手周报后-我每周省下-90-分钟",
+      "issues": [],
+      "stage": "design",
+      "review_state": "current",
+      "ready_now": true,
+      "draft_sha1": "8e7986e4e67c117408070bdcafc8e598e7aac995",
+      "chars": 653
+    },
+    "cta": {
+      "status": "evidence_checked",
+      "issues": [],
+      "product_sha1": "3ca5f582d9410e7097cb87fd6be924103746e715",
+      "probe_sha1": "3ca5f582d9410e7097cb87fd6be924103746e715",
+      "real": "9/9",
+      "synthetic": "8/8",
+      "note": "只核对证据与单行补丁形状；没有应用补丁。"
+    },
+    "topics": {
+      "status": "rehearsed_pass",
+      "issues": [],
+      "expected": 3,
+      "topics_total": 3,
+      "added": [
+        {
+          "id": "tmxi69592",
+          "title": "两次回滚后，我为什么还留着这版 Skill",
+          "kind": "判断复盘"
+        },
+        {
+          "id": "tmxi6959t",
+          "title": "124 个方法的运行时，为什么我把 UI 做成薄壳",
+          "kind": "结果拆解"
+        },
+        {
+          "id": "tmxi695am",
+          "title": "我的 Bot 卡在 0 条选题：内容自动化最缺的不是模型",
+          "kind": "实测"
+        }
+      ],
+      "articles_before": 2,
+      "articles_after": 2
+    }
+  },
+  "invariants": {
+    "real_data_unchanged": true,
+    "product_unchanged": true
+  },
+  "summary": {
+    "rehearsed": 2,
+    "evidence_checked": 1,
+    "failed": 0,
+    "skipped": 0
+  }
+}

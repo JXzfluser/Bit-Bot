@@ -67,6 +67,13 @@ function buildToolPolicy(opts) {
       "room_turn",
       "handoff_task",
       "send_to_agent",
+      // Code tools write to a station. A person on a phone is not at the
+      // machine, so the first write/run in a limited-device turn asks first.
+      "fs_write",
+      "apply_patch",
+      "run_test",
+      "git_init",
+      "code_task",
     );
   }
   return {

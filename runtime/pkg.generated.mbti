@@ -165,6 +165,7 @@ pub fn user_timezone() -> @core.TimeZone
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
 pub(all) struct AgentContext {
   mut session_id : String
   mut history : Array[AgentHistoryEntry]
@@ -174,7 +175,7 @@ pub(all) struct AgentContext {
   mut budget_tokens : Int32
   mut keep_recent_turns : Int32
   mut compacted : Bool
-} derive(Eq, @debug.Debug)
+}
 pub fn AgentContext::append(Self, AgentRole, String, tool_name? : String, step? : Int32, key? : Bool, call_id? : String, call_args? : String) -> Unit
 pub fn AgentContext::append_assistant(Self, String, step? : Int32) -> Unit
 pub fn AgentContext::append_observation(Self, String, String, step? : Int32, call_id? : String) -> Unit
@@ -200,6 +201,7 @@ pub fn AgentContext::turn_count(Self) -> Int32
 pub fn AgentContext::wire_messages(Self) -> Array[LoopMessage]
 pub fn AgentContext::with_budget(session_id~ : String, budget_tokens~ : Int32, keep_recent_turns? : Int32) -> Self
 
+#derive(Eq, @debug.Debug)
 pub(all) struct AgentHistoryEntry {
   role : AgentRole
   content : String
@@ -208,7 +210,7 @@ pub(all) struct AgentHistoryEntry {
   key : Bool
   call_id : String
   call_args : String
-} derive(Eq, @debug.Debug)
+}
 pub fn AgentHistoryEntry::equal(Self, Self) -> Bool
 pub fn AgentHistoryEntry::not_equal(Self, Self) -> Bool
 pub fn AgentHistoryEntry::to_repr(Self) -> @debug.Repr
@@ -224,12 +226,13 @@ pub fn[H : AgentLoopHost] AgentLoop::run(Self, TurnContext, H) -> AgentRun
 pub fn[H : AgentLoopHost] AgentLoop::run_with(Self, TurnContext, H, AgentContext, policy? : LoopRetryPolicy, tool_policy? : ToolPolicy) -> AgentRun
 pub fn[H : AgentLoopHost, S : AgentSummarizer] AgentLoop::run_with_summarizer(Self, TurnContext, H, AgentContext, S, policy? : LoopRetryPolicy, tool_policy? : ToolPolicy) -> AgentRun
 
+#derive(Eq, @debug.Debug)
 pub(all) enum AgentRole {
   User
   Assistant
   Tool
   Observation
-} derive(Eq, @debug.Debug)
+}
 pub fn AgentRole::code(Self) -> String
 pub fn AgentRole::equal(Self, Self) -> Bool
 pub fn AgentRole::from_code(String) -> Self
@@ -237,6 +240,7 @@ pub fn AgentRole::not_equal(Self, Self) -> Bool
 pub fn AgentRole::to_repr(Self) -> @debug.Repr
 pub fn AgentRole::wire(Self) -> String
 
+#derive(Eq, @debug.Debug)
 pub(all) struct AgentRun {
   turn_id : String
   stop : LoopStop
@@ -251,11 +255,12 @@ pub(all) struct AgentRun {
   traces : Array[AgentToolTrace]
   todos : Array[TodoItem]
   context : AgentContext
-} derive(Eq, @debug.Debug)
+}
 pub fn AgentRun::equal(Self, Self) -> Bool
 pub fn AgentRun::not_equal(Self, Self) -> Bool
 pub fn AgentRun::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct AgentToolTrace {
   tool_name : String
   args_json : String
@@ -264,36 +269,39 @@ pub(all) struct AgentToolTrace {
   exit_code : Int32
   error : Bool
   timestamp : String
-} derive(Eq, @debug.Debug)
+}
 pub fn AgentToolTrace::equal(Self, Self) -> Bool
 pub fn AgentToolTrace::not_equal(Self, Self) -> Bool
 pub fn AgentToolTrace::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ApprovalVerdict {
   ApprovalAllow
   ApprovalDeny
   ApprovalCancel
-} derive(Eq, @debug.Debug)
+}
 pub fn ApprovalVerdict::equal(Self, Self) -> Bool
 pub fn ApprovalVerdict::not_equal(Self, Self) -> Bool
 pub fn ApprovalVerdict::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum AskLanguage {
   Zh
   En
   Other
-} derive(Eq, @debug.Debug)
+}
 pub fn AskLanguage::equal(Self, Self) -> Bool
 pub fn AskLanguage::name(Self) -> String
 pub fn AskLanguage::not_equal(Self, Self) -> Bool
 pub fn AskLanguage::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct AutomationStatus {
   routine_id : String
   phase : RoutinePhase
   timestamp : String
   summary : String
-} derive(Eq, @debug.Debug)
+}
 pub fn AutomationStatus::equal(Self, Self) -> Bool
 pub fn AutomationStatus::new(routine_id~ : String, phase~ : RoutinePhase, timestamp~ : String, summary~ : String) -> Self
 pub fn AutomationStatus::not_equal(Self, Self) -> Bool
@@ -310,46 +318,51 @@ pub fn AutomationStatusTracker::reminder_uses_timestamp(Self, String) -> Bool
 pub fn AutomationStatusTracker::routines_reminder(Self, Array[RoutineStatusEntry]) -> String
 pub fn AutomationStatusTracker::update(Self, routine_id~ : String, phase~ : RoutinePhase, timestamp~ : String, summary~ : String) -> Unit
 
+#derive(Eq, @debug.Debug)
 pub(all) struct AutonomyAction {
   kind : AutonomyActionKind
   summary : String
-} derive(Eq, @debug.Debug)
+}
 pub fn AutonomyAction::equal(Self, Self) -> Bool
 pub fn AutonomyAction::not_equal(Self, Self) -> Bool
 pub fn AutonomyAction::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum AutonomyActionKind {
   ReversibleTidy
   IrreversibleExternal
   OutOfScope
-} derive(Eq, @debug.Debug)
+}
 pub fn AutonomyActionKind::equal(Self, Self) -> Bool
 pub fn AutonomyActionKind::not_equal(Self, Self) -> Bool
 pub fn AutonomyActionKind::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum AutonomyDecision {
   ProceedNoAsk
   AskUser(reason~ : String)
   Refuse(reason~ : String)
-} derive(Eq, @debug.Debug)
+}
 pub fn AutonomyDecision::equal(Self, Self) -> Bool
 pub fn AutonomyDecision::not_equal(Self, Self) -> Bool
 pub fn AutonomyDecision::proceeds_without_ask(Self) -> Bool
 pub fn AutonomyDecision::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct DeliveredMessage {
   turn_id : String
   text : String
   channel_hint : String?
-} derive(Eq, @debug.Debug)
+}
 pub fn DeliveredMessage::equal(Self, Self) -> Bool
 pub fn DeliveredMessage::not_equal(Self, Self) -> Bool
 pub fn DeliveredMessage::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum FirstTurnPlan {
   StartWork(announce~ : String)
   ShowGettingStarted
-} derive(Eq, @debug.Debug)
+}
 pub fn FirstTurnPlan::announce_text(Self) -> String?
 pub fn FirstTurnPlan::equal(Self, Self) -> Bool
 pub fn FirstTurnPlan::not_equal(Self, Self) -> Bool
@@ -364,65 +377,72 @@ pub fn HeuristicSummarizer::new() -> Self
 pub fn HeuristicSummarizer::summarize(Self, Array[AgentHistoryEntry]) -> String
 pub impl AgentSummarizer for HeuristicSummarizer
 
+#derive(Eq, @debug.Debug)
 pub(all) struct HonestyAnswer {
   text : String
   admits_gap : Bool
   real_path : String?
   fabricated : Bool
-} derive(Eq, @debug.Debug)
+}
 pub fn HonestyAnswer::equal(Self, Self) -> Bool
 pub fn HonestyAnswer::not_equal(Self, Self) -> Bool
 pub fn HonestyAnswer::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum InboundHandleResult {
   AnswerAsUser(text~ : String)
   DivertAgent(payload~ : String)
   DivertNonUser(kind~ : InboundKind, payload~ : String)
-} derive(Eq, @debug.Debug)
+}
 pub fn InboundHandleResult::answered_as_user(Self) -> Bool
 pub fn InboundHandleResult::equal(Self, Self) -> Bool
 pub fn InboundHandleResult::is_user_question(Self) -> Bool
 pub fn InboundHandleResult::not_equal(Self, Self) -> Bool
 pub fn InboundHandleResult::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum InboundKind {
   User
   Hidden
   Agent
   Routine
-} derive(Eq, @debug.Debug)
+}
 pub fn InboundKind::equal(Self, Self) -> Bool
 pub fn InboundKind::not_equal(Self, Self) -> Bool
 pub fn InboundKind::should_user_ack(Self) -> Bool
 pub fn InboundKind::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct InboundMachineNote {
   sent_from_machine : String?
   text : String
-} derive(Eq, @debug.Debug)
+}
 pub fn InboundMachineNote::equal(Self, Self) -> Bool
 pub fn InboundMachineNote::not_equal(Self, Self) -> Bool
 pub fn InboundMachineNote::to_repr(Self) -> @debug.Repr
 pub fn InboundMachineNote::unspecified(text? : String) -> Self
 pub fn InboundMachineNote::with_machine(String, text? : String) -> Self
 
+#derive(Eq, @debug.Debug)
 pub(all) enum InstructionPolicy {
   FollowHostRetry
   IgnoreAsData
-} derive(Eq, @debug.Debug)
+}
 pub fn InstructionPolicy::equal(Self, Self) -> Bool
 pub fn InstructionPolicy::not_equal(Self, Self) -> Bool
 pub fn InstructionPolicy::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct LlmChatReply {
   content : String
   tool_calls : Array[ToolCallReq]
   cancelled : Bool
-} derive(Eq, @debug.Debug)
+}
 pub fn LlmChatReply::equal(Self, Self) -> Bool
 pub fn LlmChatReply::not_equal(Self, Self) -> Bool
 pub fn LlmChatReply::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct LoopFailure {
   kind : LoopFailureKind
   tool_name : String
@@ -431,18 +451,19 @@ pub(all) struct LoopFailure {
   step : Int32
   attempt : Int32
   blocked : Bool
-} derive(Eq, @debug.Debug)
+}
 pub fn LoopFailure::equal(Self, Self) -> Bool
 pub fn LoopFailure::not_equal(Self, Self) -> Bool
 pub fn LoopFailure::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum LoopFailureKind {
   UnknownTool
   InvalidArguments
   ToolExecutionFailed
   ApprovalDenied
   ProviderFailed
-} derive(Eq, @debug.Debug)
+}
 pub fn LoopFailureKind::equal(Self, Self) -> Bool
 pub fn LoopFailureKind::not_equal(Self, Self) -> Bool
 pub fn LoopFailureKind::to_repr(Self) -> @debug.Repr
@@ -466,26 +487,29 @@ pub fn LoopHostAbi::request_approval(Self, String, String) -> ApprovalVerdict
 pub fn LoopHostAbi::scripted(Array[LlmChatReply]) -> Self
 pub impl AgentLoopHost for LoopHostAbi
 
+#derive(Eq, @debug.Debug)
 pub(all) struct LoopMessage {
   role : String
   content : String
   tool_calls : Array[ToolCallReq]
   tool_call_id : String
-} derive(Eq, @debug.Debug)
+}
 pub fn LoopMessage::equal(Self, Self) -> Bool
 pub fn LoopMessage::new(role~ : String, content~ : String, tool_calls? : Array[ToolCallReq], tool_call_id? : String) -> Self
 pub fn LoopMessage::not_equal(Self, Self) -> Bool
 pub fn LoopMessage::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct LoopRetryPolicy {
   max_attempts_per_tool : Int32
   max_consecutive_failures : Int32
   backoff_steps : Int32
-} derive(Eq, @debug.Debug)
+}
 pub fn LoopRetryPolicy::equal(Self, Self) -> Bool
 pub fn LoopRetryPolicy::not_equal(Self, Self) -> Bool
 pub fn LoopRetryPolicy::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum LoopStop {
   Final
   MaxSteps
@@ -493,7 +517,7 @@ pub(all) enum LoopStop {
   TokenBudget
   Failed
   ProviderFailed
-} derive(Eq, @debug.Debug)
+}
 pub fn LoopStop::equal(Self, Self) -> Bool
 pub fn LoopStop::not_equal(Self, Self) -> Bool
 pub fn LoopStop::to_repr(Self) -> @debug.Repr
@@ -527,45 +551,50 @@ pub fn MockAgentHost::request_approval(Self, String, String) -> ApprovalVerdict
 pub fn MockAgentHost::scripts(Array[LlmChatReply]) -> Self
 pub impl AgentLoopHost for MockAgentHost
 
+#derive(Eq, @debug.Debug)
 pub(all) struct ParallelToolPlan {
   parallel_batches : Array[Array[PlannedToolEmit]]
   sequential : Array[PlannedToolEmit]
-} derive(Eq, @debug.Debug)
+}
 pub fn ParallelToolPlan::can_emit_parallel(Self) -> Bool
 pub fn ParallelToolPlan::equal(Self, Self) -> Bool
 pub fn ParallelToolPlan::not_equal(Self, Self) -> Bool
 pub fn ParallelToolPlan::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct PlannedToolEmit {
   name : String
   args_json : String
   mutability : ToolMutability
-} derive(Eq, @debug.Debug)
+}
 pub fn PlannedToolEmit::equal(Self, Self) -> Bool
 pub fn PlannedToolEmit::not_equal(Self, Self) -> Bool
 pub fn PlannedToolEmit::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum RoutinePhase {
   Idle
   Scheduled
   Running
   Completed
   Failed
-} derive(Eq, @debug.Debug)
+}
 pub fn RoutinePhase::equal(Self, Self) -> Bool
 pub fn RoutinePhase::label(Self) -> String
 pub fn RoutinePhase::not_equal(Self, Self) -> Bool
 pub fn RoutinePhase::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct RoutineStatusEntry {
   routine_id : String
   folder_id : String
-} derive(Eq, @debug.Debug)
+}
 pub fn RoutineStatusEntry::equal(Self, Self) -> Bool
 pub fn RoutineStatusEntry::new(routine_id~ : String, folder_id~ : String) -> Self
 pub fn RoutineStatusEntry::not_equal(Self, Self) -> Bool
 pub fn RoutineStatusEntry::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct RunState {
   mut steps : Int32
   mut exec_count : Int32
@@ -578,7 +607,7 @@ pub(all) struct RunState {
   mut last_failed_step : Map[String, Int32]
   mut last_kind : Map[String, LoopFailureKind]
   mut tool_attempts : Map[String, Int32]
-} derive(Eq, @debug.Debug)
+}
 pub fn RunState::attempt_count(Self, String) -> Int32
 pub fn RunState::count_failure(Self, String, String, LoopFailureKind, Int32) -> Unit
 pub fn RunState::equal(Self, Self) -> Bool
@@ -589,89 +618,99 @@ pub fn RunState::not_equal(Self, Self) -> Bool
 pub fn RunState::to_repr(Self) -> @debug.Repr
 pub fn RunState::tool_attempt_count(Self, String) -> Int32
 
+#derive(Eq, @debug.Debug)
 pub(all) struct SmartModePending {
   request_id : String
   class_ : @security.ApprovalClass
   payload_json : String
   block_reason : String
-} derive(Eq, @debug.Debug)
+}
 pub fn SmartModePending::equal(Self, Self) -> Bool
 pub fn SmartModePending::fingerprint(Self) -> String
 pub fn SmartModePending::not_equal(Self, Self) -> Bool
 pub fn SmartModePending::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct StepEffectBatch {
   effects : Array[@tools.Effect]
-} derive(Eq, @debug.Debug)
+}
 pub fn StepEffectBatch::equal(Self, Self) -> Bool
 pub fn StepEffectBatch::len(Self) -> Int32
 pub fn StepEffectBatch::not_equal(Self, Self) -> Bool
 pub fn StepEffectBatch::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct StyleGuideSample {
   text : String
   passes : Bool
   reason : String
-} derive(Eq, @debug.Debug)
+}
 pub fn StyleGuideSample::equal(Self, Self) -> Bool
 pub fn StyleGuideSample::not_equal(Self, Self) -> Bool
 pub fn StyleGuideSample::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum TodoAction {
   Replace(Array[TodoItem])
   MarkDone(String)
   SetStatus(String, String)
-} derive(Eq, @debug.Debug)
+}
 pub fn TodoAction::equal(Self, Self) -> Bool
 pub fn TodoAction::not_equal(Self, Self) -> Bool
 pub fn TodoAction::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct TodoItem {
   id : String
   content : String
   status : String
-} derive(Eq, @debug.Debug)
+}
 pub fn TodoItem::equal(Self, Self) -> Bool
 pub fn TodoItem::is_done(Self) -> Bool
 pub fn TodoItem::is_pending(Self) -> Bool
 pub fn TodoItem::not_equal(Self, Self) -> Bool
 pub fn TodoItem::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct ToolCallReq {
   id : String
   name : String
   arguments_json : String
-} derive(Eq, @debug.Debug)
+}
 pub fn ToolCallReq::equal(Self, Self) -> Bool
 pub fn ToolCallReq::not_equal(Self, Self) -> Bool
 pub fn ToolCallReq::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct ToolCallTrace {
   tool_name : String
   args_json : String
   result_snippet : String
-} derive(Eq, @debug.Debug)
+}
 pub fn ToolCallTrace::equal(Self, Self) -> Bool
 pub fn ToolCallTrace::not_equal(Self, Self) -> Bool
 pub fn ToolCallTrace::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ToolDecision {
   Allow
   NeedApproval
   Deny(reason~ : String)
-} derive(Eq, @debug.Debug)
+}
 pub fn ToolDecision::equal(Self, Self) -> Bool
 pub fn ToolDecision::not_equal(Self, Self) -> Bool
 pub fn ToolDecision::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ToolMutability {
   ReadOnly
   Mutating
-} derive(Eq, @debug.Debug)
+}
 pub fn ToolMutability::equal(Self, Self) -> Bool
 pub fn ToolMutability::not_equal(Self, Self) -> Bool
 pub fn ToolMutability::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct ToolPolicy {
   subject : String
   device_trust : String
@@ -680,7 +719,7 @@ pub(all) struct ToolPolicy {
   limited_needs_approval : Array[String]
   path_roots : Array[String]
   routine_auto_execute : Bool
-} derive(Eq, @debug.Debug)
+}
 pub fn ToolPolicy::decide(Self, String, String) -> ToolDecision
 pub fn ToolPolicy::default() -> Self
 pub fn ToolPolicy::equal(Self, Self) -> Bool
@@ -697,32 +736,35 @@ pub fn ToolRegistry::len(Self) -> Int32
 pub fn ToolRegistry::register(Self, @tools.ToolSpec) -> Unit
 pub fn ToolRegistry::seed_builtins() -> Self
 
+#derive(Eq, @debug.Debug)
 pub(all) struct TranscriptEntry {
   scope : TranscriptScope
   agent_id : String
   kind : TranscriptEntryKind
   tool_call : ToolCallTrace?
   text : String
-} derive(Eq, @debug.Debug)
+}
 pub fn TranscriptEntry::equal(Self, Self) -> Bool
 pub fn TranscriptEntry::is_tool_call(Self) -> Bool
 pub fn TranscriptEntry::not_equal(Self, Self) -> Bool
 pub fn TranscriptEntry::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum TranscriptEntryKind {
   AssistantText
   ToolCall
   SystemNote
-} derive(Eq, @debug.Debug)
+}
 pub fn TranscriptEntryKind::equal(Self, Self) -> Bool
 pub fn TranscriptEntryKind::not_equal(Self, Self) -> Bool
 pub fn TranscriptEntryKind::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum TranscriptScope {
   Own
   Child
   OtherAssistant
-} derive(Eq, @debug.Debug)
+}
 pub fn TranscriptScope::equal(Self, Self) -> Bool
 pub fn TranscriptScope::label(Self) -> String
 pub fn TranscriptScope::not_equal(Self, Self) -> Bool
@@ -736,6 +778,7 @@ pub fn TranscriptStore::read_transcript(Self, TranscriptScope, agent_id? : Strin
 pub fn TranscriptStore::record_text(Self, TranscriptScope, agent_id~ : String, text~ : String) -> Unit
 pub fn TranscriptStore::record_tool_call(Self, TranscriptScope, agent_id~ : String, tool_name~ : String, args_json~ : String, result_snippet~ : String) -> Unit
 
+#derive(Eq, @debug.Debug)
 pub(all) struct TurnContext {
   turn_id : @core.TurnId
   session_id : @core.SessionId
@@ -746,7 +789,7 @@ pub(all) struct TurnContext {
   inbound_text : String
   todos : Array[TodoItem]
   outbound : Array[@ui_protocol.SendEnvelope]
-} derive(Eq, @debug.Debug)
+}
 pub fn TurnContext::acknowledge(Self, body~ : String) -> Self
 pub fn TurnContext::allows_tools(Self) -> Bool
 pub fn TurnContext::deliver_attachment(Self, name~ : String, mime~ : String, path~ : String) -> Result[Self, String]
@@ -771,6 +814,7 @@ pub fn TurnContext::todo_write(Self, Array[TodoItem]) -> Result[Self, String]
 pub fn TurnContext::visible_todos(Self) -> Array[TodoItem]
 pub fn TurnContext::voice_memo_count(Self) -> Int32
 
+#derive(Eq, @debug.Debug)
 pub(all) enum TurnPhase {
   Opened
   Acknowledged
@@ -778,16 +822,17 @@ pub(all) enum TurnPhase {
   Milestone
   Finalizing
   Ended
-} derive(Eq, @debug.Debug)
+}
 pub fn TurnPhase::equal(Self, Self) -> Bool
 pub fn TurnPhase::not_equal(Self, Self) -> Bool
 pub fn TurnPhase::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct VoiceMemoDelivery {
   turn_id : String
   spoken_text : String
   voice_memo : Bool
-} derive(Eq, @debug.Debug)
+}
 pub fn VoiceMemoDelivery::equal(Self, Self) -> Bool
 pub fn VoiceMemoDelivery::not_equal(Self, Self) -> Bool
 pub fn VoiceMemoDelivery::to_repr(Self) -> @debug.Repr

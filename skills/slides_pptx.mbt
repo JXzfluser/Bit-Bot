@@ -14,6 +14,7 @@ fn pptx_zip_magic() -> String {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct PptxArtifact {
   path : String
   title : String
@@ -21,7 +22,7 @@ pub(all) struct PptxArtifact {
   openable : Bool
   /// Leading magic bytes recorded for contract checks.
   magic_prefix : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend PptxArtifact with Eq::{equal, not_equal}

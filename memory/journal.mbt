@@ -3,12 +3,13 @@
 
 ///|
 /// One journal event keyed by ISO date (YYYY-MM-DD) plus event id.
+#derive(Eq, Debug)
 pub(all) struct JournalEvent {
   date : String
   event_id : String
   body : String
   at_ms : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend JournalEvent with Eq::{equal, not_equal}

@@ -15,6 +15,11 @@
     "reason": "LLM provider brand"
   },
   {
+    "text": "Agnes",
+    "where": "model chip / settings model list",
+    "reason": "LLM provider brand (apihub.agnes-ai.com)"
+  },
+  {
     "text": "Bot",
     "where": "throughout UI",
     "reason": "product concept name (not translated to 机器人)"

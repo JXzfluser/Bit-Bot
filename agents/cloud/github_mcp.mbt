@@ -1,11 +1,12 @@
 ///|
 /// CM-0908: cursor-github MCP surface — list/get PR + comments (mock-testable).
+#derive(Eq, Debug)
 pub(all) struct MockPullRequest {
   number_ : Int32
   title : String
   state : String
   body : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend MockPullRequest with Eq::{equal, not_equal}

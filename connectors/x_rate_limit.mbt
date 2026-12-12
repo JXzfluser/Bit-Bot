@@ -9,12 +9,13 @@ pub const X_RATE_LIMIT_PER_DAY : Int32 = 1000
 
 ///|
 /// UTC window identity: minute bucket and day bucket (ISO date).
+#derive(Eq, Debug)
 pub(all) struct UtcRateWindow {
   /// UTC minute key, e.g. "2026-10-17T05:27"
   minute_key : String
   /// UTC day key, e.g. "2026-10-17"
   day_key : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend UtcRateWindow with Eq::{equal, not_equal}
@@ -32,10 +33,11 @@ pub fn UtcRateWindow::of(
 
 ///|
 /// Remaining quota after a call (or refuse).
+#derive(Eq, Debug)
 pub(all) struct XRateRemaining {
   per_minute : Int32
   per_day : Int32
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend XRateRemaining with Eq::{equal, not_equal}
@@ -44,10 +46,11 @@ pub extend XRateRemaining with Eq::{equal, not_equal}
 pub extend XRateRemaining with Debug::{to_repr}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum XRateLimitOutcome {
   Allowed(remaining~ : XRateRemaining)
   Refused(reason~ : String, remaining~ : XRateRemaining)
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend XRateLimitOutcome with Eq::{equal, not_equal}

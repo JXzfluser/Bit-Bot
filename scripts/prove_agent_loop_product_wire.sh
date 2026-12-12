@@ -21,6 +21,8 @@ if [[ -z "$MOON" ]]; then
   echo "FAIL moon=absent; cannot re-run runtime regression"
   exit 1
 fi
-"$MOON" test -p runtime
-"$MOON" test cmd/desktop_turn/agent_loop_product_wbtest.mbt
+# moon 的模块解析偶尔在并发/半截缓存下报假错（见 scripts/lib/moon_build_locked.sh）。
+source "$ROOT/scripts/lib/moon_build_locked.sh"
+moon_test_locked /tmp/wp_moon_test_runtime.log -p runtime
+moon_test_locked /tmp/wp_moon_test_wbtest.log cmd/desktop_turn/agent_loop_product_wbtest.mbt
 echo "prove_agent_loop_product_wire done"

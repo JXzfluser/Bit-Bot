@@ -58,8 +58,17 @@ function buildDiscretionPrompt(input) {
   // 免得所有人都说 YES(那是并行广播,不是协作)。
   const board = String(opts.board || "").trim().slice(0, 600);
   const askClaim = opts.askClaim !== false;
+  /* 群绑了仓库（2026-12-05）：任务性质变了 —— 这一单是**改代码**，
+     不是「写点东西」。没有这一行，内容角色会老实回 NO（实测两票 NO、
+     整轮 0 人应答），因为「改仓库」看起来不在他们的职责里。 */
+  const work = opts.work && opts.work.repo
+    ? ["这个群已绑定仓库：" + String(opts.work.repo) + "。本单是在仓库工作副本里改代码，" +
+       "成员可以直接用文件读写、打补丁、跑测试这些工具。",
+       "注意：本单的职责判断以这一行为准 —— 代码活由群成员分担，不要因为「我的头衔是写稿/选题」就答 NO；能动手改就答 YES。"]
+    : [];
   return [
     "群任务：" + (task || "（空）"),
+    ...work,
     "你是群成员「" + name + "」" + (role ? "（" + role + "）" : "") + "。",
     ...(board ? ["共享任务板（别人已经认领/做完的事）：\n" + board] : []),
     "只判断你是否应该在本轮发言:",

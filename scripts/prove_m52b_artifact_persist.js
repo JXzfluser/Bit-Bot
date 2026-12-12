@@ -134,9 +134,14 @@ const r = (kind, obj, okFlag = true) => ({ kind, ok: okFlag, stdout: JSON.string
 
 /* T6 读历史时重建卡片，且先问文件还在不在 */
 {
+  /* 读历史重建这一段的形状换过（媒体改成先进 pendingMedia 再按 kind 批量画），
+     旧锚点 renderDeliveryMedia(ap, kind, { label: kind }) 已经不在了 —— 恒假红。
+     仍钉四件事：进了 artifacts 分支、先问文件在不在、媒体按 kind 画、非媒体按
+     kind 走阅读面。 */
   const load = HTML.includes("if (Array.isArray(m.artifacts) && m.artifacts.length) {") &&
-    HTML.includes("await window.bitbot.attachments.preview(ap)") &&
-    HTML.includes("await renderDeliveryMedia(ap, kind, { label: kind });") &&
+    HTML.includes("window.bitbot.attachments.preview(ap)") &&
+    /renderDeliveryMedia\(x\.path,\s*lbl,\s*\{\s*label:\s*lbl,\s*kind:\s*x\.kind\s*\}\)/.test(HTML) &&
+    /const isMedia = \/\^\(generate_image\|/.test(HTML) &&
     HTML.includes("await renderOpenArtifact(ap, kind);");
   const goneLine = HTML.includes("gone.className = \"msg assistant artifact-gone\";") &&
     HTML.includes('t("artifactGone", { n:');

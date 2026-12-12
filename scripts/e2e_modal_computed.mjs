@@ -23,7 +23,7 @@ import { createRequire } from "module";
 import { execSync } from "child_process";
 
 import { resolveElectronBinary } from "./electron_bin.mjs";
-import { electronLaunchEnv, electronUserDataDir, hasDisplay } from "./electron_env.mjs";
+import { electronLaunchEnv, electronUserDataDir, hasDisplay, gateIsolatedDataRoot } from "./electron_env.mjs";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(__dirname, "..");
 const DESKTOP = path.join(REPO, "hosts/desktop");
@@ -130,6 +130,15 @@ async function shutdown(app) {
 (async () => {
   /* 独立的 user-data 目录：门禁必须能在用户自己开着 Bit Bot 的时候跑，
      否则会撞上单实例锁、Electron 直接退出（典型报错 Target page ... has been closed）。 */
+/* 【2026-11-23】门禁隔离：这扇门原来没给数据根 ⇒ app 直接跑在**真仓库的 data/** 上
+   （启动记录 / routine sweep / journal 全写进用户目录）。数据根必须在 checkout 的
+   直接子目录（内核 cwd = dirname(DATA_ROOT)，要在这儿才找得到 moon.mod）。 */
+const ISO = gateIsolatedDataRoot(REPO, "modal-computed");
+for (const _n of ["bot-templates.json", "bots.json", "rooms.json", "sessions.json", "settings.json"]) {
+  try { fs.copyFileSync(path.join(REPO, "data/desktop", _n), path.join(ISO.filesDir, _n)); } catch { /* 没有就不拷 */ }
+}
+process.on("exit", () => ISO.cleanup());
+
   const args = [path.join(DESKTOP, "main.js"), "--no-sandbox", "--disable-gpu", "--user-data-dir=" + electronUserDataDir("modal-computed")];
   const app = await _electron.launch({
     executablePath: ELECTRON,
@@ -137,7 +146,11 @@ async function shutdown(app) {
     cwd: REPO,
     /* ELECTRON_RUN_AS_NODE=1 会让 electron 退化成纯 node（ipcMain undefined），
        这里显式剔除；门禁也不该改用户 macOS 的开机自启设置。 */
-    env: electronLaunchEnv({ BITBOT_DESKTOP_AUTOSTART: "0" }),
+    env: electronLaunchEnv({
+    BITBOT_DATA_ROOT: ISO.dataRoot,
+    BITBOT_ROUTINE_DAEMON_AUTOSTART: "0",
+    BITBOT_NO_SECRET_SYNC: "1",
+     BITBOT_DESKTOP_AUTOSTART: "0" }),
   });
   const win = await app.firstWindow();
   try {
@@ -146,6 +159,10 @@ async function shutdown(app) {
     await win.waitForTimeout(400);
 
     const snapshot = {};
+  const isV16 = await win.evaluate(() => {
+    const b = document.getElementById("rail-more-btn");
+    return !b || !b.getClientRects().length;
+  }).catch(() => false);
     for (const s of SURFACES) {
       await win.evaluate((src) => { (0, eval)(src); }, s.open);
       await win.mouse.move(1, 1); // no accidental :hover on the × we are measuring
@@ -269,8 +286,13 @@ async function shutdown(app) {
       const ty = snapshot[s.name].type;
       if (ty.title && ty.title.visible) {
         const t = ty.title;
-        t.fontSize === "17px" && t.fontWeight === "500" && t.letterSpacing === "normal"
-          ? ok(`${s.name}: sheet title is 17px/500`)
+        /* v16 的设置 sheet 是「标题在左、关闭在右」的顶栏，标题 16/650（ui_v16.css
+           #settings-sheet .bb-sheet-title）；其余 sheet 仍是旧的 17/500。 */
+        const v16Title = isV16 && s.name === "settings";
+        (v16Title
+          ? t.fontSize === "16px" && t.fontWeight === "650"
+          : t.fontSize === "17px" && t.fontWeight === "500") && t.letterSpacing === "normal"
+          ? ok(v16Title ? `${s.name}: sheet title is 16px/650 (v16 顶栏口径)` : `${s.name}: sheet title is 17px/500`)
           : bad(`${s.name}: sheet title type drifted`, JSON.stringify(t));
       } else if (ty.title) {
         ok(`${s.name}: sheet title intentionally hidden (display-only chrome)`);
@@ -284,8 +306,11 @@ async function shutdown(app) {
       if (s.head) {
         const h = snapshot[s.name].head;
         h.missing ? bad(`${s.name}: head ${s.head} missing`)
-          : (h.justifyContent === "flex-end" && h.borderBottomWidth === "0px" && h.background === "rgba(0, 0, 0, 0)")
-            ? ok(`${s.name}: head right-aligned, borderless, transparent`)
+          : ((h.justifyContent === "flex-end" || (isV16 && s.name === "settings" && h.justifyContent === "space-between"))
+              && h.borderBottomWidth === "0px" && h.background === "rgba(0, 0, 0, 0)")
+            ? ok(isV16 && s.name === "settings"
+              ? `${s.name}: head 标题左 / 关闭右（v16），无边框透明底`
+              : `${s.name}: head right-aligned, borderless, transparent`)
             : bad(`${s.name}: head chrome drifted`, JSON.stringify(h));
       }
 

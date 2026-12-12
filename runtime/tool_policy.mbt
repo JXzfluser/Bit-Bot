@@ -17,11 +17,12 @@
 /// 设备信任是**降级**用的:一台受限设备(手机/远程)能用的工具比桌面少。
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ToolDecision {
   Allow
   NeedApproval
   Deny(reason~ : String)
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend ToolDecision with Eq::{equal, not_equal}
@@ -30,6 +31,7 @@ pub extend ToolDecision with Eq::{equal, not_equal}
 pub extend ToolDecision with Debug::{to_repr}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct ToolPolicy {
   /// 发起这次调用的主体(Bot id / 房间 / 设备)。空 = 未指定。
   subject : String
@@ -50,7 +52,7 @@ pub(all) struct ToolPolicy {
   /// 还是「到点会备好草稿等你批准」。而**模型自己没有任何路径能把它打开** ——
   /// 它只是读到这个事实。真正写进行的是 Host,读的是同一个 env。
   routine_auto_execute : Bool
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend ToolPolicy with Eq::{equal, not_equal}

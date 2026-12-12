@@ -94,6 +94,20 @@ const env = electronLaunchEnv(
       document.body.classList.add("force-light");
     });
 
+    /* v16 参考壳冷启动**不重放上次会话**（设计如此），所以「历史加载」前提是
+       先把会话打开：展开侧栏（用户偏好可能是收起的）→ 点第一条会话行。 */
+    await win.evaluate(() => {
+      if (document.body.dataset.sidebar === "hidden") {
+        const t = document.getElementById("sidebar-reopen-tab");
+        if (t) t.click();
+      }
+    });
+    await win.waitForTimeout(400);
+    await win.evaluate(() => {
+      const rows = document.querySelectorAll("#session-list .agent-item");
+      if (rows.length && !document.querySelector("#session-list .agent-item.active")) rows[0].click();
+    });
+    await win.waitForTimeout(400);
     await win.waitForFunction(() => document.querySelectorAll("#log .msg").length >= 3, null, { timeout: 20000 }).catch(() => {});
     await win.waitForTimeout(900); // 等产物卡异步重建
 
@@ -126,11 +140,32 @@ const env = electronLaunchEnv(
     await win.screenshot({ path: path.join(os.tmpdir(), "bb-artifacts.png") });
 
     // ---------- 画布：把本对话的产物铺开 ----------
-    await win.click("#attach-btn");
-    await win.waitForTimeout(250);
-    const menuOpen = await win.evaluate(() => !document.getElementById("composer-more").hidden);
-    menuOpen ? ok("「＋」菜单里有画布入口（可发现）") : bad("composer-more not open", "menu hidden");
-    await win.click("#canvas-open-btn");
+    /* v16 参考壳把 #composer-more 整排（含画布那颗 cm-legacy）display:none 了，
+       画布入口改挂在 ⋯ 系统菜单里；v15 仍是「＋」弹层里的画布项。 */
+    const isV16 = await win.evaluate(() => {
+      const b = document.getElementById("rail-more-btn");
+      return !b || !b.getClientRects().length;
+    });
+    if (isV16) {
+      await win.evaluate(() => document.getElementById("v16-more-btn").click());
+      await win.waitForTimeout(250);
+      /* 有会话选中时 ⋯ 开的是会话菜单（画布项并排在里面，id 带 -inline）；
+         没有会话时才是独立系统菜单。两种都算「入口在」。 */
+      const hasCanvas = await win.evaluate(() =>
+        !!(document.getElementById("v16-sys-canvas") || document.getElementById("v16-sys-canvas-inline")));
+      hasCanvas ? ok("「⋯」菜单里有画布入口（可发现）") : bad("v16 sys-menu canvas entry missing", "");
+      await win.evaluate(() => {
+        const el = document.getElementById("v16-sys-canvas") ||
+          document.getElementById("v16-sys-canvas-inline");
+        if (el) el.click();
+      });
+    } else {
+      await win.click("#attach-btn");
+      await win.waitForTimeout(250);
+      const menuOpen = await win.evaluate(() => !document.getElementById("composer-more").hidden);
+      menuOpen ? ok("「＋」菜单里有画布入口（可发现）") : bad("composer-more not open", "menu hidden");
+      await win.click("#canvas-open-btn");
+    }
     await win.waitForTimeout(900);
     const cv = await win.evaluate(() => {
       const panel = document.getElementById("canvas-panel");

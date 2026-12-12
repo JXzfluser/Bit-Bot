@@ -1,11 +1,12 @@
 ///|
 /// Marks untrusted external content so the runtime never treats it as instruction.
 /// Fence parsing lives in parse.mbt; this file only holds the shared type (CAP-072).
+#derive(Eq, Debug)
 pub(all) struct UntrustedFence {
   source : String
   body : String
   marker_id : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend UntrustedFence with Eq::{equal, not_equal}

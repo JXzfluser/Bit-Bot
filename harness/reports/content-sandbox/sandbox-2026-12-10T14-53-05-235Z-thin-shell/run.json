@@ -1,0 +1,187 @@
+{
+  "generated_at": "2026-12-10T14:53:19.484Z",
+  "topic": {
+    "key": "thin-shell",
+    "title": "124 个方法的运行时，为什么我把 UI 做成薄壳",
+    "kind": "结果拆解"
+  },
+  "repeats": 3,
+  "harness_pass": 3,
+  "product_pass": 0,
+  "provider": {
+    "base": "https://api.deepseek.com/v1",
+    "model": "deepseek-chat",
+    "key_present": true
+  },
+  "skill_sha1": "83095d5cc1910dcdb4bb12dfcfe45cd1ac230c42",
+  "results": [
+    {
+      "repeat": 1,
+      "title": "124 个方法的运行时，我把三端 UI 做成薄壳",
+      "digest": "三端共用一套运行时，UI 只做薄壳；我按“是否改业务数据”切分职责，云部署暂缓。",
+      "chars": 887,
+      "humanness": {
+        "score": 84,
+        "ok": true,
+        "reasons": [
+          "1 处模板腔"
+        ],
+        "positives": [
+          "有具体数字",
+          "第一人称",
+          "短句多",
+          "有引语",
+          "有具体时间"
+        ],
+        "stats": {
+          "sentences": 40,
+          "avg_len": 24,
+          "sd": 9,
+          "short_ratio": 0.3,
+          "ai_hits": 1
+        }
+      },
+      "product_ok": false,
+      "product_blockers": [
+        {
+          "code": "no_ab_cta",
+          "msg": "文末没有 A/B 选择题（只有「你怎么看」不算）"
+        }
+      ],
+      "harness_ok": true,
+      "harness_blockers": [],
+      "harness_warns": [
+        {
+          "code": "numbers_unsourced",
+          "msg": "3 处三位以上数字既没有文首「数据来源」，也没有就近 [src:…]（如 124、124、124）"
+        }
+      ],
+      "drift": [],
+      "cta_widened": true,
+      "draft_file": "/Users/zfl/Downloads/bitbot/harness/reports/content-sandbox/sandbox-2026-12-10T14-53-05-235Z-thin-shell/draft-1.md",
+      "temp_root": "/var/folders/2d/yv913_qs7gbb3432whdr3j6c0000gn/T/bitbot-content-thin-shell-sbgoEc",
+      "usage": {
+        "prompt_tokens": 1597,
+        "completion_tokens": 764,
+        "total_tokens": 2361,
+        "prompt_tokens_details": {
+          "cached_tokens": 1152
+        },
+        "prompt_cache_hit_tokens": 1152,
+        "prompt_cache_miss_tokens": 445
+      }
+    },
+    {
+      "repeat": 2,
+      "title": "124 个方法撑起三端，我把 UI 做成薄壳",
+      "digest": "三端共用一套运行时，UI 不持有业务状态；附运行时与 UI 的分工表和 124 个方法的现状边界。",
+      "chars": 928,
+      "humanness": {
+        "score": 82,
+        "ok": true,
+        "reasons": [
+          "1 处模板腔"
+        ],
+        "positives": [
+          "有具体数字",
+          "第一人称",
+          "短句多",
+          "有引语",
+          "有提问"
+        ],
+        "stats": {
+          "sentences": 49,
+          "avg_len": 20,
+          "sd": 10,
+          "short_ratio": 0.49,
+          "ai_hits": 1
+        }
+      },
+      "product_ok": false,
+      "product_blockers": [
+        {
+          "code": "no_ab_cta",
+          "msg": "文末没有 A/B 选择题（只有「你怎么看」不算）"
+        }
+      ],
+      "harness_ok": true,
+      "harness_blockers": [],
+      "harness_warns": [
+        {
+          "code": "numbers_unsourced",
+          "msg": "3 处三位以上数字既没有文首「数据来源」，也没有就近 [src:…]（如 124、124、124）"
+        }
+      ],
+      "drift": [],
+      "cta_widened": true,
+      "draft_file": "/Users/zfl/Downloads/bitbot/harness/reports/content-sandbox/sandbox-2026-12-10T14-53-05-235Z-thin-shell/draft-2.md",
+      "temp_root": "/var/folders/2d/yv913_qs7gbb3432whdr3j6c0000gn/T/bitbot-content-thin-shell-z8sZ6L",
+      "usage": {
+        "prompt_tokens": 1597,
+        "completion_tokens": 796,
+        "total_tokens": 2393,
+        "prompt_tokens_details": {
+          "cached_tokens": 1408
+        },
+        "prompt_cache_hit_tokens": 1408,
+        "prompt_cache_miss_tokens": 189
+      }
+    },
+    {
+      "repeat": 3,
+      "title": "124 个方法的运行时，我把三端 UI 做成薄壳",
+      "digest": "三端共用一套运行时，124 个方法统一进出；UI 只做薄壳，业务状态只留在运行时，云部署暂缓。",
+      "chars": 824,
+      "humanness": {
+        "score": 82,
+        "ok": true,
+        "reasons": [
+          "2 处模板腔"
+        ],
+        "positives": [
+          "有具体数字",
+          "第一人称",
+          "短句多",
+          "有引语",
+          "口语"
+        ],
+        "stats": {
+          "sentences": 41,
+          "avg_len": 21,
+          "sd": 9,
+          "short_ratio": 0.44,
+          "ai_hits": 2
+        }
+      },
+      "product_ok": false,
+      "product_blockers": [
+        {
+          "code": "no_ab_cta",
+          "msg": "文末没有 A/B 选择题（只有「你怎么看」不算）"
+        }
+      ],
+      "harness_ok": true,
+      "harness_blockers": [],
+      "harness_warns": [
+        {
+          "code": "numbers_unsourced",
+          "msg": "3 处三位以上数字既没有文首「数据来源」，也没有就近 [src:…]（如 124、124、124）"
+        }
+      ],
+      "drift": [],
+      "cta_widened": true,
+      "draft_file": "/Users/zfl/Downloads/bitbot/harness/reports/content-sandbox/sandbox-2026-12-10T14-53-05-235Z-thin-shell/draft-3.md",
+      "temp_root": "/var/folders/2d/yv913_qs7gbb3432whdr3j6c0000gn/T/bitbot-content-thin-shell-lRflpw",
+      "usage": {
+        "prompt_tokens": 1597,
+        "completion_tokens": 705,
+        "total_tokens": 2302,
+        "prompt_tokens_details": {
+          "cached_tokens": 1408
+        },
+        "prompt_cache_hit_tokens": 1408,
+        "prompt_cache_miss_tokens": 189
+      }
+    }
+  ]
+}

@@ -25,19 +25,38 @@ import { join, relative, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const DOC = join(ROOT, 'docs/qa/contract-layer.md');
+const DOC = process.env.BITBOT_CONTRACT_DOC
+  ? process.env.BITBOT_CONTRACT_DOC
+  : join(ROOT, 'docs/qa/contract-layer.md');
 
+/* 只走真文件：`hosts/desktop/build/*.app` 里 Electron 的 Framework 是软链，
+   用 statSync 顺着走会绕回自己（ENAMETOOLONG），开发机上这道门直接崩。
+   跳过软链 + 构建产物目录，命中数不变（那里面没有 .mbt）。 */
+const SKIP_DIRS = new Set(['.git', '_build', 'node_modules', '.moon', 'artifacts', 'build', 'dist', '.workbuddy',
+  /* 影子根：smoke_grok_desktop_parity.sh 把整仓软链进 .gate-matrix/ 再 cd 进去跑，
+     里面还带一份 data/ 种子拷贝（群任务 work/ 是整仓工作副本）。矩阵被 Ctrl-C/被
+     killStaleGateInstances 打断时 EXIT trap 来不及删，留下的影子根会让这道门把
+     「副本里的自己」当成生产调用者 ⇒ contract layer 归零、58 条全变 CL2 假红。 */
+  '.gate-matrix']);
 function walk(dir, out = []) {
-  for (const e of readdirSync(dir)) {
-    if (e === '.git' || e === '_build' || e === 'node_modules' || e === '.moon' || e === 'artifacts') continue;
-    const p = join(dir, e);
-    if (statSync(p).isDirectory()) walk(p, out);
-    else out.push(p);
+  let entries;
+  try { entries = readdirSync(dir, { withFileTypes: true }); } catch (_) { return out; }
+  for (const e of entries) {
+    if (SKIP_DIRS.has(e.name)) continue;
+    const p = join(dir, e.name);
+    if (e.isSymbolicLink()) continue;
+    if (e.isDirectory()) walk(p, out);
+    else if (e.isFile()) out.push(p);
   }
   return out;
 }
-const allFiles = walk(ROOT);
 const rel = (p) => relative(ROOT, p);
+const allFiles = walk(ROOT).filter((p) => {
+  const r = rel(p);
+  /* 运行时数据不是调用者：data/ 里的会话转录、沙箱 profile 里带代码片段，
+     扫进来会把每个 .mbt 都算成「有生产调用者」，账本直接归零。 */
+  return !/^(data|\.bitbot_sandbox|tmp|hosts\/desktop\/build)\//.test(r);
+});
 const mbtFiles = allFiles.filter((f) => f.endsWith('.mbt'));
 
 // ---- matrix evidence files ----

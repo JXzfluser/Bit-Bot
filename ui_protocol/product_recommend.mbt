@@ -4,12 +4,13 @@
 
 ///|
 /// One product row in the fixed recommend template.
+#derive(Eq, Debug)
 pub(all) struct ProductRecommendItem {
   name : String
   link : String
   /// Display price, e.g. "$19.99" or "¥99".
   price : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend ProductRecommendItem with Eq::{equal, not_equal}

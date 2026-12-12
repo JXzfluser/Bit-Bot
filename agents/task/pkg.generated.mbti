@@ -22,29 +22,32 @@ pub fn spawn_parallel_executors(parent_turn_id~ : String, Array[String]) -> Resu
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
 pub(all) struct KnowledgeWorkReport {
   task_id : String
   summary : String
-} derive(Eq, @debug.Debug)
+}
 pub fn KnowledgeWorkReport::equal(Self, Self) -> Bool
 pub fn KnowledgeWorkReport::not_equal(Self, Self) -> Bool
 pub fn KnowledgeWorkReport::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct NeedApprovalReport {
   child_id : String
   request_id : String
   summary : String
-} derive(Eq, @debug.Debug)
+}
 pub fn NeedApprovalReport::equal(Self, Self) -> Bool
 pub fn NeedApprovalReport::is_need_approval(Self) -> Bool
 pub fn NeedApprovalReport::not_equal(Self, Self) -> Bool
 pub fn NeedApprovalReport::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ParentWaitMode {
   BusyLoopCheck
   CompletionWake
   YieldUntilWake
-} derive(Eq, @debug.Debug)
+}
 pub fn ParentWaitMode::equal(Self, Self) -> Bool
 pub fn ParentWaitMode::is_busy_loop(Self) -> Bool
 pub fn ParentWaitMode::not_equal(Self, Self) -> Bool
@@ -61,6 +64,7 @@ pub fn ParentWaitSession::new() -> Self
 pub fn ParentWaitSession::plan_wait(Self, SubagentHandle) -> ParentWaitMode
 pub fn ParentWaitSession::used_busy_loop(Self) -> Bool
 
+#derive(Eq, @debug.Debug)
 pub(all) struct SubagentHandle {
   id : String
   kind : @agents.SubagentType
@@ -70,7 +74,7 @@ pub(all) struct SubagentHandle {
   mut wake_parent : Bool
   mut result_summary : String?
   mut inbox : Array[String]
-} derive(Eq, @debug.Debug)
+}
 pub fn SubagentHandle::can_emit_side_effect(Self) -> Bool
 pub fn SubagentHandle::check(Self) -> SubagentStatus
 pub fn SubagentHandle::complete(Self, summary~ : String) -> Unit
@@ -89,13 +93,15 @@ pub fn SubagentHandle::report_need_approval(Self, summary~ : String, request_id?
 pub fn SubagentHandle::stop(Self) -> Unit
 pub fn SubagentHandle::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct SubagentMessage {
   body : String
-} derive(Eq, @debug.Debug)
+}
 pub fn SubagentMessage::equal(Self, Self) -> Bool
 pub fn SubagentMessage::not_equal(Self, Self) -> Bool
 pub fn SubagentMessage::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum SubagentStatus {
   Starting
   Running
@@ -103,12 +109,13 @@ pub(all) enum SubagentStatus {
   Completed(summary~ : String)
   Failed(message~ : String)
   Stopped
-} derive(Eq, @debug.Debug)
+}
 pub fn SubagentStatus::equal(Self, Self) -> Bool
 pub fn SubagentStatus::is_terminal(Self) -> Bool
 pub fn SubagentStatus::not_equal(Self, Self) -> Bool
 pub fn SubagentStatus::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct TaskResumeContext {
   task_id : String
   parent_turn_id : String
@@ -116,7 +123,7 @@ pub(all) struct TaskResumeContext {
   prior_summary : String
   inbox : Array[String]
   kind : @agents.SubagentType
-} derive(Eq, @debug.Debug)
+}
 pub fn TaskResumeContext::equal(Self, Self) -> Bool
 pub fn TaskResumeContext::is_preserved(Self, prompt~ : String, prior_summary~ : String) -> Bool
 pub fn TaskResumeContext::not_equal(Self, Self) -> Bool
@@ -130,22 +137,24 @@ pub fn TaskResumeRegistry::new() -> Self
 pub fn TaskResumeRegistry::record_finished(Self, SubagentHandle, prompt~ : String) -> Result[Unit, String]
 pub fn TaskResumeRegistry::resume_by_id(Self, String) -> Result[(SubagentHandle, TaskResumeContext), String]
 
+#derive(Eq, @debug.Debug)
 pub(all) struct WatchVideoConclusion {
   task_id : String
   video_path : String
   conclusion : String
-} derive(Eq, @debug.Debug)
+}
 pub fn WatchVideoConclusion::equal(Self, Self) -> Bool
 pub fn WatchVideoConclusion::not_equal(Self, Self) -> Bool
 pub fn WatchVideoConclusion::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct WatchVideoFrameAnswer {
   task_id : String
   video_path : String
   question : String
   frame_captions : Array[String]
   answer : String
-} derive(Eq, @debug.Debug)
+}
 pub fn WatchVideoFrameAnswer::equal(Self, Self) -> Bool
 pub fn WatchVideoFrameAnswer::is_grounded_in_frames(Self) -> Bool
 pub fn WatchVideoFrameAnswer::not_equal(Self, Self) -> Bool

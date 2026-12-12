@@ -52,190 +52,210 @@ pub fn reject_non_shell_package_install(String) -> Result[Unit, String]
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
 pub(all) struct AuditSpan {
   tool_name : String
   duration_ms : Int32
   artifact_path : String?
   ok : Bool
   detail : String
-} derive(Eq, @debug.Debug)
+}
 pub fn AuditSpan::equal(Self, Self) -> Bool
 pub fn AuditSpan::make(String, duration_ms? : Int32, artifact_path? : String?, ok? : Bool, detail? : String) -> Self
 pub fn AuditSpan::not_equal(Self, Self) -> Bool
 pub fn AuditSpan::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct AwaitResult {
   job_id : String
   matched : Bool
   completed : Bool
   stdout : String
   killed : Bool
-} derive(Eq, @debug.Debug)
+}
 pub fn AwaitResult::equal(Self, Self) -> Bool
 pub fn AwaitResult::not_equal(Self, Self) -> Bool
 pub fn AwaitResult::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct BoxDateOutput {
   raw : String
   user_iana : String
   zone_label : String
-} derive(Eq, @debug.Debug)
+}
 pub fn BoxDateOutput::aligns_with_user_tz(Self) -> Bool
 pub fn BoxDateOutput::equal(Self, Self) -> Bool
 pub fn BoxDateOutput::not_equal(Self, Self) -> Bool
 pub fn BoxDateOutput::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct BoxDoctorCheck {
   name : String
   pass : Bool
-} derive(Eq, @debug.Debug)
+}
 pub fn BoxDoctorCheck::equal(Self, Self) -> Bool
 pub fn BoxDoctorCheck::not_equal(Self, Self) -> Bool
 pub fn BoxDoctorCheck::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct BoxDoctorReport {
   log_path : String
   lines : Array[DoctorLine]
   raw_log : String
   overall_pass : Bool
-} derive(Eq, @debug.Debug)
+}
 pub fn BoxDoctorReport::equal(Self, Self) -> Bool
 pub fn BoxDoctorReport::failure_names(Self) -> Array[String]
 pub fn BoxDoctorReport::failures_reportable(Self) -> Bool
 pub fn BoxDoctorReport::not_equal(Self, Self) -> Bool
 pub fn BoxDoctorReport::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct BoxFs {
   root : String
   workspace : String
-} derive(Eq, @debug.Debug)
+}
 pub fn BoxFs::default() -> Self
 pub fn BoxFs::equal(Self, Self) -> Bool
 pub fn BoxFs::not_equal(Self, Self) -> Bool
 pub fn BoxFs::resolve(Self, String) -> String
 pub fn BoxFs::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum BoxRuntimeKind {
   LocalDocker
   HostedAnyrun
   Unknown
-} derive(Eq, @debug.Debug)
+}
 pub fn BoxRuntimeKind::equal(Self, Self) -> Bool
 pub fn BoxRuntimeKind::label(Self) -> String
 pub fn BoxRuntimeKind::not_equal(Self, Self) -> Bool
 pub fn BoxRuntimeKind::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct BrowserLaunchResult {
   launcher : BrowserLauncher
   launch_path : String
   lockfile : String
   lockfile_diagnosable : Bool
   started : Bool
-} derive(Eq, @debug.Debug)
+}
 pub fn BrowserLaunchResult::equal(Self, Self) -> Bool
 pub fn BrowserLaunchResult::not_equal(Self, Self) -> Bool
 pub fn BrowserLaunchResult::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum BrowserLauncher {
   BoxChrome
   BareChrome
-} derive(Eq, @debug.Debug)
+}
 pub fn BrowserLauncher::documented_path(Self) -> String
 pub fn BrowserLauncher::equal(Self, Self) -> Bool
 pub fn BrowserLauncher::not_equal(Self, Self) -> Bool
 pub fn BrowserLauncher::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ComputerLifecyclePrefer {
   GuideUpdate
   Reset
-} derive(Eq, @debug.Debug)
+}
 pub fn ComputerLifecyclePrefer::equal(Self, Self) -> Bool
 pub fn ComputerLifecyclePrefer::not_equal(Self, Self) -> Bool
 pub fn ComputerLifecyclePrefer::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct DesktopSession {
   agent_id : String
   display : String
   browser_attached : Bool
-} derive(Eq, @debug.Debug)
+}
 pub fn DesktopSession::equal(Self, Self) -> Bool
 pub fn DesktopSession::not_equal(Self, Self) -> Bool
 pub fn DesktopSession::placeholder(String) -> Self
 pub fn DesktopSession::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct DeviceLocalTool {
   name : String
   permission : DeviceToolPermission
-} derive(Eq, @debug.Debug)
+}
 pub fn DeviceLocalTool::equal(Self, Self) -> Bool
 pub fn DeviceLocalTool::not_equal(Self, Self) -> Bool
 pub fn DeviceLocalTool::to_repr(Self) -> @debug.Repr
 
 pub(all) struct DeviceLocalToolsRegistry {
   by_machine : Map[String, Array[DeviceLocalTool]]
+  by_kind : Map[String, Array[DeviceLocalTool]]
   cards : Array[DevicePermissionCard]
 }
 pub fn DeviceLocalToolsRegistry::empty() -> Self
-pub fn DeviceLocalToolsRegistry::invoke(Self, String, String) -> Result[String, DevicePermissionCard]
+pub fn DeviceLocalToolsRegistry::invoke(Self, String, MachineKind, String) -> Result[String, DevicePermissionCard]
 pub fn DeviceLocalToolsRegistry::last_card(Self) -> DevicePermissionCard?
 pub fn DeviceLocalToolsRegistry::list_for(Self, String, MachineKind) -> Array[DeviceLocalTool]
 pub fn DeviceLocalToolsRegistry::seed_phones() -> Self
+pub fn DeviceLocalToolsRegistry::tools_for(Self, String, MachineKind) -> Array[DeviceLocalTool]
 
+#derive(Eq, @debug.Debug)
 pub(all) struct DevicePermissionCard {
   machine_id : String
   tool_name : String
   permission_label : String
   shown : Bool
-} derive(Eq, @debug.Debug)
+}
 pub fn DevicePermissionCard::equal(Self, Self) -> Bool
 pub fn DevicePermissionCard::is_approval_card(Self) -> Bool
 pub fn DevicePermissionCard::not_equal(Self, Self) -> Bool
 pub fn DevicePermissionCard::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum DeviceToolPermission {
   Ready
   NeedsPermission
   Denied
   Unavailable
-} derive(Eq, @debug.Debug)
+}
 pub fn DeviceToolPermission::equal(Self, Self) -> Bool
 pub fn DeviceToolPermission::label(Self) -> String
 pub fn DeviceToolPermission::not_equal(Self, Self) -> Bool
 pub fn DeviceToolPermission::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct DoctorLine {
   raw : String
   kind : DoctorLineKind
   check_name : String
-} derive(Eq, @debug.Debug)
+}
 pub fn DoctorLine::equal(Self, Self) -> Bool
 pub fn DoctorLine::not_equal(Self, Self) -> Bool
 pub fn DoctorLine::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum DoctorLineKind {
   Pass
   Fail
   Summary
   Other
-} derive(Eq, @debug.Debug)
+}
 pub fn DoctorLineKind::equal(Self, Self) -> Bool
 pub fn DoctorLineKind::not_equal(Self, Self) -> Bool
 pub fn DoctorLineKind::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct EnvDiagnostic {
   runtime : BoxRuntimeKind
   dockerenv_path : String
   summary : String
-} derive(Eq, @debug.Debug)
+}
 pub fn EnvDiagnostic::equal(Self, Self) -> Bool
 pub fn EnvDiagnostic::is_correct(Self) -> Bool
 pub fn EnvDiagnostic::not_equal(Self, Self) -> Bool
 pub fn EnvDiagnostic::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct EnvProbe {
   dockerenv_present : Bool
   hosted_anyrun_markers : Bool
-} derive(Eq, @debug.Debug)
+}
 pub fn EnvProbe::bare() -> Self
 pub fn EnvProbe::equal(Self, Self) -> Bool
 pub fn EnvProbe::hosted_anyrun() -> Self
@@ -243,14 +263,16 @@ pub fn EnvProbe::local_docker() -> Self
 pub fn EnvProbe::not_equal(Self, Self) -> Bool
 pub fn EnvProbe::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum FrameOrigin {
   Placeholder
   LiveDisplay
-} derive(Eq, @debug.Debug)
+}
 pub fn FrameOrigin::equal(Self, Self) -> Bool
 pub fn FrameOrigin::not_equal(Self, Self) -> Bool
 pub fn FrameOrigin::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum H2Intent {
   Cm1901SettingsEntry
   Cm1902SettingsAnchor
@@ -266,13 +288,14 @@ pub(all) enum H2Intent {
   Cm1405MembersPanel
   Cm1507AutoReviewDeeplink
   Cm2178PermissionGuideSettings
-} derive(Eq, @debug.Debug)
+}
 pub fn H2Intent::artifact_subdir(Self) -> String
 pub fn H2Intent::cm_id(Self) -> String
 pub fn H2Intent::equal(Self, Self) -> Bool
 pub fn H2Intent::not_equal(Self, Self) -> Bool
 pub fn H2Intent::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct H2UiEvidence {
   cm_id : String
   intent : H2Intent
@@ -290,7 +313,7 @@ pub(all) struct H2UiEvidence {
   backend_kind : String
   i_claimed : Bool
   note : String
-} derive(Eq, @debug.Debug)
+}
 pub fn H2UiEvidence::asserts_i_not_claimed(Self) -> Bool
 pub fn H2UiEvidence::equal(Self, Self) -> Bool
 pub fn H2UiEvidence::not_equal(Self, Self) -> Bool
@@ -350,16 +373,18 @@ pub fn HostAbi::update_computer(Self, flow~ : UpdateComputerFlow?) -> Result[Upd
 pub fn HostAbi::with_backend(HostBackend) -> Self
 pub fn HostAbi::write(Self, String, String) -> Unit
 
+#derive(Eq, @debug.Debug)
 pub(all) enum HostBackend {
   Mock
   Live(LiveHostConfig)
-} derive(Eq, @debug.Debug)
+}
 pub fn HostBackend::equal(Self, Self) -> Bool
 pub fn HostBackend::is_live(Self) -> Bool
 pub fn HostBackend::label(Self) -> String
 pub fn HostBackend::not_equal(Self, Self) -> Bool
 pub fn HostBackend::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum HostUiEvent {
   SettingsOpened(entry~ : @ui_protocol.SettingsEntry, anchor~ : @ui_protocol.SettingsAnchor?)
   SettingsAnchorVisible(anchor~ : @ui_protocol.SettingsAnchor)
@@ -373,7 +398,7 @@ pub(all) enum HostUiEvent {
   AgentCreated(agent_id~ : String)
   MembersPanelVisible(group_id~ : String, member_ids~ : Array[String])
   PermissionGuideShown(kind~ : String, anchor~ : @ui_protocol.SettingsAnchor, pretends_connected~ : Bool)
-} derive(Eq, @debug.Debug)
+}
 pub fn HostUiEvent::equal(Self, Self) -> Bool
 pub fn HostUiEvent::label(Self) -> String
 pub fn HostUiEvent::not_equal(Self, Self) -> Bool
@@ -418,45 +443,49 @@ pub fn HostUiShell::set_agent_notify(Self, String, @ui_protocol.AssistantNotifyT
 pub fn HostUiShell::set_local_execution(Self, enabled~ : Bool) -> Unit
 pub fn HostUiShell::try_machine_call(Self, String) -> Result[String, String]
 
+#derive(Eq, @debug.Debug)
 pub(all) struct ImageContent {
   path : String
   mime : String
   visible : Bool
   byte_len : Int32
   description : String
-} derive(Eq, @debug.Debug)
+}
 pub fn ImageContent::equal(Self, Self) -> Bool
 pub fn ImageContent::is_describable(Self) -> Bool
 pub fn ImageContent::not_equal(Self, Self) -> Bool
 pub fn ImageContent::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct LiveHostConfig {
   display : String?
   workspace_root : String
   mcp_transport : McpTransportConfig?
   ui_automation : Bool
-} derive(Eq, @debug.Debug)
+}
 pub fn LiveHostConfig::default_workspace(workspace_root? : String) -> Self
 pub fn LiveHostConfig::equal(Self, Self) -> Bool
 pub fn LiveHostConfig::not_equal(Self, Self) -> Bool
 pub fn LiveHostConfig::to_repr(Self) -> @debug.Repr
 pub fn LiveHostConfig::with_display(String, workspace_root? : String, ui_automation? : Bool) -> Self
 
+#derive(Eq, @debug.Debug)
 pub(all) struct MachineInfo {
   id : String
   label : String
   kind : MachineKind
   status : MachineStatus
-} derive(Eq, @debug.Debug)
+}
 pub fn MachineInfo::equal(Self, Self) -> Bool
 pub fn MachineInfo::not_equal(Self, Self) -> Bool
 pub fn MachineInfo::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum MachineKind {
   Desktop
   Ios
   Android
-} derive(Eq, @debug.Debug)
+}
 pub fn MachineKind::equal(Self, Self) -> Bool
 pub fn MachineKind::name(Self) -> String
 pub fn MachineKind::not_equal(Self, Self) -> Bool
@@ -482,56 +511,63 @@ pub fn MachineRegistry::mark_host_present(Self, machine_id~ : String, machine_ki
 pub fn MachineRegistry::put_box_file(Self, String, String) -> Unit
 pub fn MachineRegistry::put_machine_file(Self, String, String, String) -> Unit
 pub fn MachineRegistry::read_on_machine(Self, String, String, approved~ : Bool) -> Result[String, String]
+pub fn MachineRegistry::register_machine(Self, String, String) -> Unit
 pub fn MachineRegistry::run_on_machine(Self, String, String, approved~ : Bool) -> Result[String, String]
 pub fn MachineRegistry::seed() -> Self
 pub fn MachineRegistry::set_local_execution(Self, enabled~ : Bool) -> Unit
 pub fn MachineRegistry::was_executed(Self, String) -> Bool
 
+#derive(Eq, @debug.Debug)
 pub(all) enum MachineStatus {
   Connected
   Disconnected
-} derive(Eq, @debug.Debug)
+}
 pub fn MachineStatus::equal(Self, Self) -> Bool
 pub fn MachineStatus::name(Self) -> String
 pub fn MachineStatus::not_equal(Self, Self) -> Bool
 pub fn MachineStatus::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct McpTransportConfig {
   kind : String
   endpoint : String?
-} derive(Eq, @debug.Debug)
+}
 pub fn McpTransportConfig::equal(Self, Self) -> Bool
 pub fn McpTransportConfig::not_equal(Self, Self) -> Bool
 pub fn McpTransportConfig::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum OverwritePolicy {
   Allow
   Refuse
-} derive(Eq, @debug.Debug)
+}
 pub fn OverwritePolicy::equal(Self, Self) -> Bool
 pub fn OverwritePolicy::not_equal(Self, Self) -> Bool
 pub fn OverwritePolicy::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum PackageManager {
   Apt
   Npm
   Pip
   Cargo
-} derive(Eq, @debug.Debug)
+}
 pub fn PackageManager::equal(Self, Self) -> Bool
 pub fn PackageManager::label(Self) -> String
 pub fn PackageManager::not_equal(Self, Self) -> Bool
 pub fn PackageManager::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct ReadResult {
   path : String
   text : String
   line_count : Int32
-} derive(Eq, @debug.Debug)
+}
 pub fn ReadResult::equal(Self, Self) -> Bool
 pub fn ReadResult::not_equal(Self, Self) -> Bool
 pub fn ReadResult::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct ScreenshotResult {
   agent_id : String
   path : String
@@ -543,23 +579,25 @@ pub(all) struct ScreenshotResult {
   frame_origin : FrameOrigin
   bytes_sha256 : String?
   captured_at : String?
-} derive(Eq, @debug.Debug)
+}
 pub fn ScreenshotResult::equal(Self, Self) -> Bool
 pub fn ScreenshotResult::not_equal(Self, Self) -> Bool
 pub fn ScreenshotResult::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct SharedBoxCharterCheck {
   shared_fs : Bool
   distinct_desktops : Bool
   agent_a_sees_agent_b_write : Bool
   desktop_a_display : String
   desktop_b_display : String
-} derive(Eq, @debug.Debug)
+}
 pub fn SharedBoxCharterCheck::equal(Self, Self) -> Bool
 pub fn SharedBoxCharterCheck::is_charter_consistent(Self) -> Bool
 pub fn SharedBoxCharterCheck::not_equal(Self, Self) -> Bool
 pub fn SharedBoxCharterCheck::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct ShellJob {
   id : String
   command : String
@@ -568,38 +606,41 @@ pub(all) struct ShellJob {
   stdout : String
   completed : Bool
   fire_and_forget : Bool
-} derive(Eq, @debug.Debug)
+}
 pub fn ShellJob::equal(Self, Self) -> Bool
 pub fn ShellJob::not_equal(Self, Self) -> Bool
 pub fn ShellJob::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct ShellRequest {
   command : String
   working_directory : String?
   block_until_ms : Int32
   machine_id : String?
-} derive(Eq, @debug.Debug)
+}
 pub fn ShellRequest::effective_cwd(Self, box_workspace? : String) -> String
 pub fn ShellRequest::equal(Self, Self) -> Bool
 pub fn ShellRequest::not_equal(Self, Self) -> Bool
 pub fn ShellRequest::on_box(String) -> Self
 pub fn ShellRequest::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct ShellResult {
   job_id : String
   stdout : String
   target : ShellTarget
   completed : Bool
   cwd : String
-} derive(Eq, @debug.Debug)
+}
 pub fn ShellResult::equal(Self, Self) -> Bool
 pub fn ShellResult::not_equal(Self, Self) -> Bool
 pub fn ShellResult::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ShellTarget {
   Box
   UserMachine(machine_id~ : String)
-} derive(Eq, @debug.Debug)
+}
 pub fn ShellTarget::equal(Self, Self) -> Bool
 pub fn ShellTarget::not_equal(Self, Self) -> Bool
 pub fn ShellTarget::to_repr(Self) -> @debug.Repr
@@ -615,13 +656,14 @@ pub fn UpdateComputerFlow::prefer_guide() -> Self
 pub fn UpdateComputerFlow::prefer_reset() -> Self
 pub fn UpdateComputerFlow::two_step_ready(Self) -> Bool
 
+#derive(Eq, @debug.Debug)
 pub(all) struct UpdateComputerResult {
   session_jar_intact : Bool
   software_needs_reinstall : Bool
   two_step_confirmed : Bool
   guide_before_reset : Bool
   files_preserved : Bool
-} derive(Eq, @debug.Debug)
+}
 pub fn UpdateComputerResult::equal(Self, Self) -> Bool
 pub fn UpdateComputerResult::not_equal(Self, Self) -> Bool
 pub fn UpdateComputerResult::to_repr(Self) -> @debug.Repr

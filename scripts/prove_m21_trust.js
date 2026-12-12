@@ -214,7 +214,12 @@ async function main() {
     ? ok("GP-102 data/memory/session.json 中不存在明文密钥")
     : bad("GP-102 memory leak", "session memory contains the secret");
 
-  const vaultFiles = walk(path.join(REPO, "data")).filter((p) => !p.includes("/secrets/"));
+  /* 只查「产品自己写的 store」：data/workspace/<群>/work/ 是群任务的整仓工作
+     副本（几千个文件，含本探针自己的源码），拿它做 grep 必然命中探针常量，
+     这不是泄漏、是尺子量错了地方。secrets/ 由保险库自己管，单独断言。 */
+  const vaultFiles = walk(path.join(REPO, "data"))
+    .filter((p) => !p.includes("/secrets/"))
+    .filter((p) => !p.includes("/data/workspace/"));
   const leaking = vaultFiles.filter((p) => {
     try {
       const st = fs.statSync(p);

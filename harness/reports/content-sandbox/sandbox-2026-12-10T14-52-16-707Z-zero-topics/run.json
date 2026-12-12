@@ -1,0 +1,190 @@
+{
+  "generated_at": "2026-12-10T14:52:30.799Z",
+  "topic": {
+    "key": "zero-topics",
+    "title": "我的 Bot 卡在 0 条选题：内容自动化最缺的不是模型",
+    "kind": "实测"
+  },
+  "repeats": 3,
+  "harness_pass": 1,
+  "product_pass": 0,
+  "provider": {
+    "base": "https://api.deepseek.com/v1",
+    "model": "deepseek-chat",
+    "key_present": true
+  },
+  "skill_sha1": "83095d5cc1910dcdb4bb12dfcfe45cd1ac230c42",
+  "results": [
+    {
+      "repeat": 1,
+      "title": "本周 0 条选题：我的 Bot 卡在选题池",
+      "digest": "本周新建 0 篇、选题池 0 条，Bot 卡住的不是生成而是带证据的选题；给出四条补证据清单和 A/B 两个下一步动作。",
+      "chars": 924,
+      "humanness": {
+        "score": 100,
+        "ok": true,
+        "reasons": [],
+        "positives": [
+          "有具体数字",
+          "第一人称",
+          "短句多",
+          "有引语",
+          "口语",
+          "有提问",
+          "有具体时间"
+        ],
+        "stats": {
+          "sentences": 46,
+          "avg_len": 21,
+          "sd": 9,
+          "short_ratio": 0.43,
+          "ai_hits": 0
+        }
+      },
+      "product_ok": false,
+      "product_blockers": [
+        {
+          "code": "no_ab_cta",
+          "msg": "文末没有 A/B 选择题（只有「你怎么看」不算）"
+        },
+        {
+          "code": "absolute_claim",
+          "msg": "正文含绝对化用语「唯一」，广告法风险"
+        }
+      ],
+      "harness_ok": false,
+      "harness_blockers": [
+        {
+          "code": "absolute_claim",
+          "msg": "正文含绝对化用语「唯一」，广告法风险"
+        }
+      ],
+      "harness_warns": [],
+      "drift": [],
+      "cta_widened": true,
+      "draft_file": "/Users/zfl/Downloads/bitbot/harness/reports/content-sandbox/sandbox-2026-12-10T14-52-16-707Z-zero-topics/draft-1.md",
+      "temp_root": "/var/folders/2d/yv913_qs7gbb3432whdr3j6c0000gn/T/bitbot-content-zero-topics-SHEKtR",
+      "usage": {
+        "prompt_tokens": 1593,
+        "completion_tokens": 850,
+        "total_tokens": 2443,
+        "prompt_tokens_details": {
+          "cached_tokens": 896
+        },
+        "prompt_cache_hit_tokens": 896,
+        "prompt_cache_miss_tokens": 697
+      }
+    },
+    {
+      "repeat": 2,
+      "title": "我的 Bot 卡在 0 条选题：瓶颈不在模型",
+      "digest": "本周选题池 0 条、新建 0 篇，Bot 卡住的不是生成而是带证据的选题；附本周状态表和三条补证据的优先顺序。",
+      "chars": 855,
+      "humanness": {
+        "score": 100,
+        "ok": true,
+        "reasons": [],
+        "positives": [
+          "有具体数字",
+          "第一人称",
+          "短句多",
+          "有引语",
+          "口语",
+          "有提问",
+          "有具体时间"
+        ],
+        "stats": {
+          "sentences": 47,
+          "avg_len": 19,
+          "sd": 10,
+          "short_ratio": 0.53,
+          "ai_hits": 0
+        }
+      },
+      "product_ok": false,
+      "product_blockers": [
+        {
+          "code": "no_ab_cta",
+          "msg": "文末没有 A/B 选择题（只有「你怎么看」不算）"
+        }
+      ],
+      "harness_ok": true,
+      "harness_blockers": [],
+      "harness_warns": [],
+      "drift": [],
+      "cta_widened": true,
+      "draft_file": "/Users/zfl/Downloads/bitbot/harness/reports/content-sandbox/sandbox-2026-12-10T14-52-16-707Z-zero-topics/draft-2.md",
+      "temp_root": "/var/folders/2d/yv913_qs7gbb3432whdr3j6c0000gn/T/bitbot-content-zero-topics-xNF6a9",
+      "usage": {
+        "prompt_tokens": 1593,
+        "completion_tokens": 794,
+        "total_tokens": 2387,
+        "prompt_tokens_details": {
+          "cached_tokens": 1408
+        },
+        "prompt_cache_hit_tokens": 1408,
+        "prompt_cache_miss_tokens": 185
+      }
+    },
+    {
+      "repeat": 3,
+      "title": "我的 Bot 卡在 0 条选题，问题不在模型",
+      "digest": "Bot 的选题池是 0 条，存量 2 篇、本周新建 0 篇；卡住的是带证据的选题，不是生成能力。",
+      "chars": 1007,
+      "humanness": {
+        "score": 100,
+        "ok": true,
+        "reasons": [],
+        "positives": [
+          "有具体数字",
+          "第一人称",
+          "短句多",
+          "有引语",
+          "口语",
+          "有提问",
+          "有具体时间"
+        ],
+        "stats": {
+          "sentences": 53,
+          "avg_len": 20,
+          "sd": 11,
+          "short_ratio": 0.57,
+          "ai_hits": 0
+        }
+      },
+      "product_ok": false,
+      "product_blockers": [
+        {
+          "code": "no_ab_cta",
+          "msg": "文末没有 A/B 选择题（只有「你怎么看」不算）"
+        },
+        {
+          "code": "absolute_claim",
+          "msg": "正文含绝对化用语「唯一」，广告法风险"
+        }
+      ],
+      "harness_ok": false,
+      "harness_blockers": [
+        {
+          "code": "absolute_claim",
+          "msg": "正文含绝对化用语「唯一」，广告法风险"
+        }
+      ],
+      "harness_warns": [],
+      "drift": [],
+      "cta_widened": true,
+      "draft_file": "/Users/zfl/Downloads/bitbot/harness/reports/content-sandbox/sandbox-2026-12-10T14-52-16-707Z-zero-topics/draft-3.md",
+      "temp_root": "/var/folders/2d/yv913_qs7gbb3432whdr3j6c0000gn/T/bitbot-content-zero-topics-nxdORM",
+      "usage": {
+        "prompt_tokens": 1593,
+        "completion_tokens": 889,
+        "total_tokens": 2482,
+        "prompt_tokens_details": {
+          "cached_tokens": 1408
+        },
+        "prompt_cache_hit_tokens": 1408,
+        "prompt_cache_miss_tokens": 185
+      }
+    }
+  ]
+}

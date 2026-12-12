@@ -414,10 +414,14 @@ function makeApprovalHost(scenario, trace) {
 /* backend: kernel (the real AgentLoop::run)                           */
 /* ------------------------------------------------------------------ */
 
-function moonEnv(extra) {
+function moonEnv(extra, chosenBin) {
   const env = { ...process.env, ...(extra || {}) };
   const home = process.env.HOME || "";
-  env.PATH = `${home}/.moon/bin:${env.PATH || ""}`;
+  const configured = chosenBin || process.env.MOON_BIN || "moon";
+  // 显式指定了 moon 路径时，PATH 必须跟着那套工具链走；否则旧版 ~/.moon/bin
+  // 会盖在前面，把新语法/新内核跑成 kernel_exit_1（AE 全红但不是行为回归）。
+  const moonDir = configured.includes(path.sep) ? path.dirname(configured) : `${home}/.moon/bin`;
+  env.PATH = `${moonDir}:${env.PATH || ""}`;
   // The product FFI is a C stub; the LLVM native backend does not link it.
   env.MOONBIT_NEW_NATIVE = "0";
   return env;
@@ -471,7 +475,7 @@ function runKernelScenario(scenario, opts) {
     try {
       child = spawn(moonBin, args, {
         cwd: REPO_ROOT,
-        env: moonEnv(options.env),
+        env: moonEnv(options.env, moonBin),
         stdio: ["pipe", "pipe", "pipe"],
       });
     } catch (err) {

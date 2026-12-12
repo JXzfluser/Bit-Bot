@@ -109,7 +109,14 @@ if (fresh) {
   const consumes =
     /EXPECT_BUBBLE_MAXW/.test(src) && /cap\s*>=\s*band\.min/.test(src) && /cap\s*<=\s*band\.max/.test(src) &&
     /EXPECT_ROW_W/.test(src) && /EXPECT_COMPOSER_W/.test(src) &&
-    /inBand\(bubble\.rowW/.test(src) && /inBand\(composer\.rowW/.test(src);
+    /inBand\(bubble\.rowW/.test(src) &&
+    /* composer 宽不是「落在带里」，而是「以真源 composer.width 当**下限**」：
+       宽窗口上输入条刻意比正文列宽，所以它的判据是
+       `composer.rowW >= (EXPECT_ROW_W ? EXPECT_ROW_W.min : 0)`。
+       旧判据只认 inBand(composer.rowW ⇒ 对这条已经明文化的产品决策恒红。
+       两种形态都接受，但都必须是「读期望」而不是手抄数字。 */
+    (/inBand\(composer\.rowW/.test(src) ||
+      /composer\.rowW\s*>=\s*\(?\s*EXPECT_ROW_W/.test(src));
   if (handCopied.length) bad("[EF-05] SP-03/SP-04 与 composer 宽的判据里又出现手抄字面量（期望必须来自 grok-acceptance-expectations.json）", handCopied.join(" / "));
   else if (!consumes) bad("[EF-05] 判据没有全部按期望带判（缺 EXPECT_BUBBLE_MAXW / EXPECT_ROW_W / EXPECT_COMPOSER_W 或 min/max 比较）");
   else ok("[EF-05] SP-03/SP-04 与 composer 宽都只读期望带（EXPECT_BUBBLE_MAXW + EXPECT_ROW_W + EXPECT_COMPOSER_W，inBand 落 min..max），手抄字面量 0 处（判据正则先自证咬得住 §8.178 与 §8.183 改前那四行原话）");

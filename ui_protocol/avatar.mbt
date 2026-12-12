@@ -2,12 +2,13 @@
 /// CM-0202: UpdateAvatar — avatar file previewable; invalid path rejected.
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct AvatarPreview {
   agent_id : String
   path : String
   previewable : Bool
   mime : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend AvatarPreview with Eq::{equal, not_equal}

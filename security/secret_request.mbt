@@ -1,12 +1,13 @@
 ///|
 /// CM-1106: SecretRequest card — value lives in vault, never returned to
 /// the assistant API surface.
+#derive(Eq, Debug)
 pub(all) struct SecretRequestCard {
   id : String
   prompt : String
   mut vault_value : String?
   mut submitted : Bool
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend SecretRequestCard with Eq::{equal, not_equal}

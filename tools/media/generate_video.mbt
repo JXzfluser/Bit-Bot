@@ -4,12 +4,13 @@
 
 ///|
 /// Queued GenerateVideo task state.
+#derive(Eq, Debug)
 pub(all) enum VideoTaskState {
   Queued
   Running
   Completed
   Failed(message~ : String)
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend VideoTaskState with Eq::{equal, not_equal}
@@ -35,6 +36,7 @@ pub fn VideoTaskState::is_terminal(self : VideoTaskState) -> Bool {
 
 ///|
 /// One GenerateVideo job on the queue.
+#derive(Eq, Debug)
 pub(all) struct VideoGenTask {
   id : String
   prompt : String
@@ -43,7 +45,7 @@ pub(all) struct VideoGenTask {
   mut state : VideoTaskState
   /// Artifact path once completed.
   mut artifact_path : String?
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend VideoGenTask with Eq::{equal, not_equal}
@@ -53,6 +55,7 @@ pub extend VideoGenTask with Debug::{to_repr}
 
 ///|
 /// Completion notification delivered when a queued video finishes.
+#derive(Eq, Debug)
 pub(all) struct VideoCompletionNotify {
   task_id : String
   artifact_path : String
@@ -60,7 +63,7 @@ pub(all) struct VideoCompletionNotify {
   /// True when parent/user can be notified of completion.
   notifiable : Bool
   message : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend VideoCompletionNotify with Eq::{equal, not_equal}
@@ -164,13 +167,14 @@ pub fn MediaHost::complete_video_task(
 
 ///|
 /// Result of GenerateVideo: short/video artifact under /workspace.
+#derive(Eq, Debug)
 pub(all) struct GeneratedVideoArtifact {
   path : String
   prompt : String
   mime : String
   on_disk : Bool
   task_id : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend GeneratedVideoArtifact with Eq::{equal, not_equal}

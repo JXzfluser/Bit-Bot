@@ -59,6 +59,10 @@ const sha = (p) => {
   }
 };
 
+/* 开跑前的用户库指纹 —— TS-06 在**所有块跑完之后**拿它对账。
+   （原先只有 TS-03c 在第 3 块里对一次，第 4 块越界写就漏了。） */
+const BEFORE_STORE = { tpl: sha(STORE), bots: sha(BOTS) };
+
 /** 只扫代码，不扫注释 —— 注释里写着「原来这里有 rm -f」不算违规，
  *  但真正执行到的那行必须没有。整行注释直接丢，行尾注释保留（更严）。 */
 function dropCommentLines(src) {
@@ -85,6 +89,23 @@ function dropCommentLines(src) {
 {
   const src = read(SMOKE);
   const code = dropCommentLines(src);
+
+  /* turn_json 认哪个变量名 —— 这是**尺子与真源对账**的关键。
+   * 以前 G-11 块里写的是 BITBOT_DATA_ROOT=...，而 turn_json 函数体内又硬写了
+   * `BITBOT_DATA_ROOT="$GATE_SHADOW/data"` ⇒ 调用方的值被**覆盖** ⇒
+   * 隔离根 data-gp02 从没被创建 ⇒ GP-02 三条断言在 CI 上全红、
+   * 「门禁不碰用户库」那条也红（真目录的库被别处写过）。
+   * 本地不红是因为工作区里恰好有那份库，把「根用错」掩盖了。
+   *
+   * ⇒ 尺子现在判两件事，缺一不可：
+   *   ① turn_json 用的数据根变量**可被调用方覆盖**（${TURN_DATA_ROOT:-…}）
+   *   ② G-11 块用的那个变量名**正是** turn_json 认的那个
+   * 拼错变量名 ⇒ 隔离根不生效 ⇒ 用户库被写 ⇒ 判红。 */
+  const turnRootVar = (() => {
+    const m = /BITBOT_DATA_ROOT="\$\{(\w+):-/.exec(code);
+    return m ? m[1] : null;
+  })();
+
   const judgeGate = (text) => {
     const i = text.indexOf('== G-11 Bot 模板目录');
     if (i < 0) return { ok: false, why: "找不到 G-11 块" };
@@ -93,8 +114,18 @@ function dropCommentLines(src) {
     if (/rm\s+-f\s+[^\n]*data\/desktop\/bot-templates\.json/.test(block)) {
       return { ok: false, why: "G-11 仍在 rm 真实模板库" };
     }
-    if (!/BITBOT_DATA_ROOT/.test(block)) {
-      return { ok: false, why: "G-11 没有把数据根指到临时目录（用户库照样被写）" };
+    /* ① turn_json 必须允许调用方覆盖数据根。 */
+    const ov = /BITBOT_DATA_ROOT="\$\{(\w+):-/.exec(text);
+    if (!ov) {
+      return { ok: false, why: "turn_json 的数据根不可被调用方覆盖 —— 调用方传的根会被函数体覆盖 ⇒ 隔离根不生效" };
+    }
+    /* ② G-11 块用的变量名必须与 turn_json 认的一致。 */
+    const used = /\b(\w+_DATA_ROOT)=/.exec(block);
+    if (!used) {
+      return { ok: false, why: "G-11 块没有把数据根指到临时目录（用户库照样被写）" };
+    }
+    if (used[1] !== ov[1]) {
+      return { ok: false, why: "G-11 用的是 " + used[1] + "，而 turn_json 认的是 " + ov[1] + " ⇒ 隔离根不生效（这个变量会被覆盖）" };
     }
     if (!/sha256|shasum/.test(block)) {
       return { ok: false, why: "G-11 收尾没有证明真实库未被改动" };
@@ -102,26 +133,39 @@ function dropCommentLines(src) {
     if (/d\.bots\s*=\s*d\.bots\.filter\(\s*x\s*=>\s*!\s*\[\s*'Chiefy'/.test(block)) {
       return { ok: false, why: "G-11 仍在按名字从真实 bots.json 删 Bot" };
     }
-    return { ok: true, why: "临时数据根 + sha256 收尾，用户库只读" };
+    return { ok: true, why: "临时数据根（" + ov[1] + "，turn_json 认它）+ sha256 收尾，用户库只读" };
   };
 
   const r = judgeGate(code);
   if (r.ok) ok("TS-01", "G-11 不碰用户库：" + r.why);
   else bad("TS-01", "G-11 会改动用户库：" + r.why);
+  if (!turnRootVar) bad("TS-01z", "turn_json 的数据根不可被调用方覆盖（找不到 ${VAR:-…} 形态）");
+  else ok("TS-01z", "turn_json 的数据根可被调用方覆盖（" + turnRootVar + "）");
 
-  // 注入对照：把修复前那两种写法喂回去，都必须判红。
+  // 注入对照：把修复前那几种写法喂回去，都必须判红。
   //  （A）直接 rm 真实库；（B）数据根指到临时目录、却仍按名字从真实 bots.json 删 Bot。
+  //  （C）**本轮真实事故**：turn_json 硬写数据根（调用方传的被覆盖）
+  //      ＋ G-11 块用 BITBOT_DATA_ROOT ⇒ 变量名对不上 ⇒ 隔离根不生效。
   const injectedA = '== G-11 Bot 模板目录\nrm -f data/desktop/bot-templates.json\nj=$(turn_json "list bot templates")\n';
   const injectedB =
     "== G-11 Bot 模板目录\nj=$(BITBOT_DATA_ROOT=/tmp/x turn_json \"list bot templates\")\n" +
     "shasum -a 256 data/desktop/bot-templates.json\n" +
     "node -e \"d.bots=d.bots.filter(x=>!['Chiefy','Scouty','Sage','Ghost'].includes(x.name))\"\n";
+  // turn_json 不可覆盖（旧写法：函数体硬写 BITBOT_DATA_ROOT）
+  const injectedC =
+    "turn_json() {\n" +
+    "  BITBOT_DATA_ROOT=\"$GATE_SHADOW/data\" node hosts/cli_host/run_turn.js \"$1\"\n" +
+    "}\n" +
+    "== G-11 Bot 模板目录\n" +
+    "gp02_turn() { BITBOT_DATA_ROOT=\"$GP02_DATA\" turn_json \"$1\"; }\n" +
+    "shasum -a 256 data/desktop/bot-templates.json\n";
   const a = judgeGate(injectedA);
   const b = judgeGate(injectedB);
-  if (a.ok || b.ok) {
-    bad("TS-01b", "注入对照失效：旧实现仍判绿", { rm: a.ok, delByName: b.ok });
+  const c = judgeGate(injectedC);
+  if (a.ok || b.ok || c.ok) {
+    bad("TS-01b", "注入对照失效：旧实现仍判绿", { rm: a.ok, delByName: b.ok, rootNotOverridable: c.ok });
   } else {
-    ok("TS-01b", "注入对照：rm 真库 / 按名字删 Bot 两种旧写法都判红");
+    ok("TS-01b", "注入对照：rm 真库 / 按名字删 Bot / 数据根被覆盖 三种旧写法都判红");
   }
 }
 
@@ -235,9 +279,19 @@ function dropCommentLines(src) {
      判据就红了,而产品其实能拿到模板 —— 判据测的是文件,不是产品。
      走产品路径才是"用户点一键成队到底看得到什么"。 */
   let list = [];
+  /* 数据根必须是**隔离根**，不是真目录。
+     原来这里写的是 `dataRoot: path.join(ROOT, "data")` —— 尺子自己往**用户的
+     真库**里写东西：loadBotTemplates() 发现真库没有模板库 ⇒ 当场在
+     `data/desktop/bot-templates.json` 种一份 7 条内置模板（实测 14680 字节）。
+     TS-03c 那条「自检全程没碰真实库」的 sha256 断言在**更早的块**里跑，
+     抓不到后面这块的越界写入 ⇒ 尺子自己犯规，尺子还判绿。
+     ⇒ 这里改用隔离根；真库只**读**（团队目录那份「真实团队」本来就该读真的）。 */
+  const tmp04 = path.join(ROOT, ".tpl-probe-" + process.pid + "-04");
   try {
     const { createHostFfi } = require("../hosts/shared/host_ffi");
-    const ffi = createHostFfi(ROOT, { dataRoot: path.join(ROOT, "data") });
+    fs.rmSync(tmp04, { recursive: true, force: true });
+    fs.mkdirSync(path.join(tmp04, "desktop"), { recursive: true });
+    const ffi = createHostFfi(ROOT, { dataRoot: tmp04 });
     // executeHostEffects 是 async ⇒ 这一段必须 await(下面整块用 async main 包住)。
     const rows = await ffi.executeHostEffects([{ kind: "bot_templates_list", command: "" }]);
     const r = (rows || []).find((x) => x && x.kind === "bot_templates_list") || {};
@@ -274,6 +328,27 @@ function dropCommentLines(src) {
       if (thin.length) bad("TS-04b", "这些角色没有完整岗位 Prompt（建队后交付会变空）", thin);
       else ok("TS-04b", "每个岗位都带完整 Prompt 与协作规则（rules 非空：" + Boolean(team.rules && team.rules.trim()) + "）");
     }
+  }
+  try { fs.rmSync(tmp04, { recursive: true, force: true }); } catch { /* ignore */ }
+}
+
+/* ---------- 5) 收尾：整扇门跑完，用户库一个字节都没动 ---------- */
+
+/* 为什么放在**最后**：
+   TS-03c 的 sha256 收尾在第 3 块里跑 —— 第 4 块（TS-04）在它**之后**，
+   于是第 4 块越界写用户库时没人管（实测：尺子自己在真目录种了 7 条模板，
+   门禁还判绿）。
+   ⇒ 收尾断言必须在**所有块跑完之后**再做一次，才是真的「全程没碰」。
+   这条是 TS-03c 的加强版，不是替代 —— 局部的收尾还能第一时间定位是哪块写的。 */
+{
+  const tplSha = sha(STORE);
+  const botsSha = sha(BOTS);
+  /* 开跑前是什么样，现在就必须还是什么样。 */
+  if (BEFORE_STORE.tpl === tplSha && BEFORE_STORE.bots === botsSha) {
+    ok("TS-06", "整扇门跑完，用户库一个字节没动（bot-templates.json / bots.json 的 sha256 与开跑前一致）");
+  } else {
+    bad("TS-06", "整扇门跑完用户库被改了 —— 门禁没有写用户数据的权限",
+      { beforeTpl: BEFORE_STORE.tpl, nowTpl: tplSha, beforeBots: BEFORE_STORE.bots, nowBots: botsSha });
   }
 }
 

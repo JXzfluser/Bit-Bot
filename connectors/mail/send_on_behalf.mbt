@@ -1,9 +1,10 @@
 ///|
 /// CM-1006: send via connected user account; multi-account must pick which.
+#derive(Eq, Debug)
 pub(all) struct MailAccount {
   id : String
   address : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend MailAccount with Eq::{equal, not_equal}

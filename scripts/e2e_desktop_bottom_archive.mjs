@@ -16,7 +16,7 @@ import { fileURLToPath } from "url";
 import { createRequire } from "module";
 
 import { resolveElectronBinary } from "./electron_bin.mjs";
-import { electronLaunchEnv, electronUserDataDir, gateAppEnv } from "./electron_env.mjs";
+import { electronLaunchEnv, electronUserDataDir, gateAppEnv, waitForScrollAtEnd } from "./electron_env.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(__dirname, "..");
@@ -75,7 +75,12 @@ fs.writeFileSync(path.join(DATA, "desktop", "rooms.json"), JSON.stringify({
     title: "归档验证群",
     members: [],
     created_at: now.toISOString(),
-    transcript: [],
+    /* v16 侧栏会把「0 条消息」的群整行隐藏（data-v16-hidden），
+       夹具给两条对话，这一行才是可点的 —— 空群那一条属于另一道门的射程。 */
+    transcript: [
+      { id: "ba-r1", role: "user", text: "今天超时单按北区先过一遍。", at: now.toISOString() },
+      { id: "ba-r2", role: "assistant", text: "北区 3 单超时，已按楼栋归类。", at: now.toISOString() },
+    ],
   }],
 }, null, 2));
 
@@ -134,6 +139,15 @@ const gapOf = () => {
     });
 
     // ---------- 1) 回到底部 ----------
+    /* v16 启动落在一张新的空对话上（像参考壳那样：冷启动不重放上次的会话），
+       所以要先从侧栏点进那条预置会话，历史才会被渲染出来。
+       以前这里假定「冷启动自动打开 active_id」⇒ 量到 0 条消息、离底 0px，
+       把「按钮没出现」记成产品红，其实一条消息都没上屏。 */
+    await win.waitForSelector('.sess-row[data-session-id="' + sid + '"]', { state: "attached", timeout: 20000 });
+    await win.evaluate((id) => {
+      const row = document.querySelector('.sess-row[data-session-id="' + id + '"]');
+      if (row) row.click();
+    }, sid);
     await win.waitForFunction(() => document.querySelectorAll("#log .msg").length >= 30, null, { timeout: 20000 }).catch(() => {});
     await win.waitForTimeout(400);
     const atBottom = await win.evaluate(new Function("return (" + gapOf.toString() + ")()"));
@@ -161,13 +175,21 @@ const gapOf = () => {
 
     await win.screenshot({ path: path.join(os.tmpdir(), "bb-tobottom.png") });
     await win.click("#to-bottom");
-    await win.waitForTimeout(700);
+    /* 「回到底部」是 **smooth scroll**（hosts/desktop/index.html:
+     * log.scrollTo({ top: log.scrollHeight, behavior: "smooth" })），
+     * 距离越远越慢：实测 4k px 要 ~1s，机器忙时更久。
+     * ⇒ 原来这里固定 sleep 700ms 再量，量到的是**动画中途** ⇒ 判成
+     * 「点了没回到底」——红的是**尺**，不是产品。
+     * 修法不是把 sleep 调大（那还是猜），而是**等状态**：等离底距离连续两次
+     * 读数一样（= 动画停了）。判据本身（离底 < 60px **且**按钮自己收起）
+     * 一个字没放松。 */
+    const scrolled = await waitForScrollAtEnd(win, "#log", { gapPx: 60, timeoutMs: 10000 });
     const afterClick = await win.evaluate(new Function(
       "return { gap: (" + gapOf.toString() + ")(), hidden: document.getElementById('to-bottom').hidden };",
     ));
     afterClick.gap < 60 && afterClick.hidden
       ? ok("点一下就回到最底，按钮自己收起来（离底 " + Math.round(afterClick.gap) + "px）")
-      : bad("click did not scroll", JSON.stringify(afterClick));
+      : bad("click did not scroll", JSON.stringify({ ...afterClick, reached: scrolled.reached, waitedGap: scrolled.gap }));
 
     // 空对话：滚不动 → 离底 0 → 不该出现（这条专治「scrollTop === 0 就亮」的写法）。
     // 注意不能点 #sess-new：没有 Bot 的干净 dataRoot 上它会拉出建 Bot 的弹层，
@@ -190,10 +212,35 @@ const gapOf = () => {
       : bad("empty convo shows button", JSON.stringify(emptyState));
 
     // ---------- 2) 定时任务归档 ----------
-    await win.waitForSelector('.sess-row[data-room-id="' + ROOM + '"]', { timeout: 20000 });
-    await win.click('.sess-row[data-room-id="' + ROOM + '"]');
+    /* v16 侧栏默认停在 Bot 视图，群组列表整块 `display:none`
+       （ui_v16.css: `body.grok-ui:not(.v16-view-rooms) #room-list{display:none}`），
+       行在 DOM 里但不可见。真正的开关是分区 tab 上那颗 `[data-view="rooms"]`
+       （参考壳里它们不占位、但节点和 handler 都在），不是筛选条上的「最近」。 */
+    await win.evaluate(() => {
+      const tab = document.querySelector('[data-view="rooms"]');
+      if (tab) tab.click();
+    });
+    await win.waitForFunction(() => document.body.classList.contains("v16-view-rooms"), null, { timeout: 10000 });
+    await win.waitForTimeout(300);
+    /* 行可能已经因为「进群」变成当前行（aria-current），也可能还被外层折着；
+       统一按「attached 就算在」处理，再派发一次点击 —— 与上面会话行同一套做法。 */
+    await win.waitForSelector('.sess-row[data-room-id="' + ROOM + '"]', { state: "attached", timeout: 20000 });
+    await win.evaluate((id) => {
+      const row = document.querySelector('.sess-row[data-room-id="' + id + '"]');
+      if (row) row.click();
+    }, ROOM);
     await win.waitForTimeout(800);
-    await win.click("#room-banner-info");
+    /* v16 起 #room-banner 被隐藏，群资料入口是聊天头的「协作与产物」→ 右栏 */
+    await win.evaluate(() => {
+      const btn = document.querySelector("#v16-chat-head .v16-room-btn");
+      if (btn && !btn.hidden) btn.click();
+      else if (window.__bitbotRoomRail) window.__bitbotRoomRail.open();
+      else { const old = document.getElementById("room-banner-info"); if (old) old.click(); }
+    });
+    await win.waitForFunction(() => {
+      const r = document.getElementById("room-rail");
+      return r && getComputedStyle(r).display !== "none";
+    }, { timeout: 15000 });
     await win.waitForTimeout(400);
     await win.click("#ri-tab-routines");
     await win.waitForTimeout(600);

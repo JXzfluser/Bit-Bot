@@ -3,12 +3,13 @@
 /// needs_permission → approval card (kernel-contract).
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum DeviceToolPermission {
   Ready
   NeedsPermission
   Denied
   Unavailable
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend DeviceToolPermission with Eq::{equal, not_equal}
@@ -27,10 +28,11 @@ pub fn DeviceToolPermission::label(self : DeviceToolPermission) -> String {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct DeviceLocalTool {
   name : String
   permission : DeviceToolPermission
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend DeviceLocalTool with Eq::{equal, not_equal}
@@ -40,12 +42,13 @@ pub extend DeviceLocalTool with Debug::{to_repr}
 
 ///|
 /// Approval card raised when a device tool needs OS permission (CM-0705).
+#derive(Eq, Debug)
 pub(all) struct DevicePermissionCard {
   machine_id : String
   tool_name : String
   permission_label : String
   shown : Bool
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend DevicePermissionCard with Eq::{equal, not_equal}

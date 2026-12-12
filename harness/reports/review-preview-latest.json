@@ -1,0 +1,43 @@
+{
+  "generated_at": "2026-12-10T15:23:46.380Z",
+  "data_root": "/Users/zfl/Downloads/bitbot/data",
+  "read_only": true,
+  "articles": [
+    {
+      "id": "20261204-Agent-接手周报后-我每周省下-90-分钟",
+      "title": "Agent 接手周报后，我每周省下 90 分钟",
+      "stage": "design",
+      "chars": 653,
+      "draft_sha1": "8e7986e4e67c117408070bdcafc8e598e7aac995",
+      "html_present": true,
+      "review_state": "missing",
+      "ready_now": false,
+      "not_ready_reason": "review_missing",
+      "would_pass": true,
+      "blockers": [],
+      "warns": [],
+      "humanness": {
+        "score": 84,
+        "ok": true,
+        "reasons": [],
+        "positives": [
+          "有具体数字",
+          "短句多",
+          "有引语",
+          "有提问",
+          "有具体时间"
+        ],
+        "stats": {
+          "sentences": 34,
+          "avg_len": 21,
+          "sd": 11,
+          "short_ratio": 0.47,
+          "ai_hits": 0
+        }
+      },
+      "can_become_ready": true,
+      "stage_reset_on_review": true,
+      "next_action": "review_then_design"
+    }
+  ]
+}

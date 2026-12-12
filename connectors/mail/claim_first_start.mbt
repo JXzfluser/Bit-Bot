@@ -3,6 +3,7 @@
 /// do NOT default-generate; no claim without selection.
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClaimGuidePhase {
   /// No inbox yet — must ask user for a local part.
   AskLocalPart
@@ -10,7 +11,7 @@ pub(all) enum ClaimGuidePhase {
   AwaitingSelection(local_part~ : String)
   /// Claimed successfully.
   Claimed(inbox~ : InboxId)
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend ClaimGuidePhase with Eq::{equal, not_equal}

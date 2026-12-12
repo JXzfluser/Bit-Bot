@@ -290,6 +290,7 @@ test "C-2 host-class product tools are registered but not kernel-intercepted" {
   assert_true(is_host_tool("web_search"))
   assert_true(is_host_tool("web_fetch"))
   assert_true(is_host_tool("sendMail"))
+  assert_true(is_host_tool("remember"))
   assert_false(is_kernel_tool("web_search"))
   assert_false(is_kernel_tool("web_fetch"))
   assert_false(is_kernel_tool("send_mail"))

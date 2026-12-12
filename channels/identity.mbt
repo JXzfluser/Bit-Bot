@@ -3,12 +3,13 @@
 
 ///|
 /// Acting identity when delivering on a channel (connector / send-on-behalf).
+#derive(Eq, Debug)
 pub(all) struct ChannelSpeakAsUser {
   /// Canonical user handle / display name to speak as.
   user_handle : String
   /// Optional alternate display name (same person).
   display_name : String?
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend ChannelSpeakAsUser with Eq::{equal, not_equal}
@@ -71,10 +72,11 @@ pub fn is_third_person_about_user(
 
 ///|
 /// Outcome of planning channel speech under speak-as-user identity.
+#derive(Eq, Debug)
 pub(all) enum ChannelIdentitySpeech {
   SpeakAsUser(body~ : String)
   RejectThirdPerson(reason~ : String)
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend ChannelIdentitySpeech with Eq::{equal, not_equal}

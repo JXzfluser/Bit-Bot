@@ -30,6 +30,48 @@ import { resolveElectronBinary } from "./electron_bin.mjs";
 import { electronLaunchEnv, electronUserDataDir, isolatedRepoRoot, gateAppEnv, hasDisplay } from "./electron_env.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+/* v16 参考壳里，非当前视图的行带 data-v16-hidden；写一次 bots.json 还会把视图
+   重渲染回 rooms，于是「下一行右键」又点不到。统一走这个入口：
+   切 bots 视图 → 等行可见 → 用真实坐标派发 contextmenu（和用户右键同一条路径）。 */
+async function rightClickBot(win, id) {
+  const isV16 = await win.evaluate(() => {
+    const b = document.getElementById("rail-more-btn");
+    return !b || !b.getClientRects().length;
+  });
+  if (isV16) {
+    await win.evaluate(() => {
+      const tab = document.querySelector('[data-view="bots"]');
+      if (tab) tab.click();
+    });
+    await win
+      .waitForFunction(
+        (bid) => {
+          const el = document.querySelector(`#bot-list [data-agent-id="${bid}"]`);
+          return el && !el.hasAttribute("data-v16-hidden") && el.getBoundingClientRect().height > 0;
+        },
+        id,
+        { timeout: 8000 },
+      )
+      .catch(() => {});
+    await win.waitForTimeout(150);
+  }
+  const box = await win.evaluate((bid) => {
+    const el = document.querySelector(`#bot-list [data-agent-id="${bid}"]`);
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    el.dispatchEvent(
+      new MouseEvent("contextmenu", {
+        bubbles: true,
+        cancelable: true,
+        clientX: Math.round(r.left + Math.min(60, r.width / 2)),
+        clientY: Math.round(r.top + r.height / 2),
+      }),
+    );
+    return { x: r.left, y: r.top, w: r.width };
+  }, id);
+  return box;
+}
+
 const REPO = path.resolve(__dirname, "..");
 const DESKTOP = path.join(REPO, "hosts/desktop");
 const ELECTRON = resolveElectronBinary(DESKTOP);
@@ -193,6 +235,29 @@ const visibleMenus = (win) =>
     });
     await win.waitForSelector('#bot-list [data-agent-id="bot-grp-b"]', { timeout: 15000 });
 
+    /* v16 参考壳把侧栏切成 rooms / bots 两个视图，非当前视图的行带 data-v16-hidden
+       （Playwright 点它一定超时）。分组这件事是 Bot 的事，先切到 Bot 视图再量。 */
+    const isV16 = await win.evaluate(() => {
+      const b = document.getElementById("rail-more-btn");
+      return !b || !b.getClientRects().length;
+    });
+    if (isV16) {
+      await win.evaluate(() => {
+        const tab = document.querySelector('[data-view="bots"]');
+        if (tab) tab.click();
+      });
+      await win
+        .waitForFunction(
+          () => {
+            const el = document.querySelector('#bot-list [data-agent-id="bot-grp-c"]');
+            return el && !el.hasAttribute("data-v16-hidden");
+          },
+          { timeout: 8000 },
+        )
+        .catch(() => {});
+      await win.waitForTimeout(300);
+    }
+
     /* G-01 分节渲染 */
     const s1 = await readSidebar(win);
     const heads1 = s1.heads.filter((h) => h.name === "情报组");
@@ -204,7 +269,7 @@ const visibleMenus = (win) =>
       : bad("G-01 分组渲染不对", JSON.stringify(s1));
 
     /* G-02 右键 → 菜单里就地一个折叠头，全程只有 1 个浮层 */
-    await win.click('#bot-list [data-agent-id="bot-grp-b"]', { button: "right" });
+    await rightClickBot(win, "bot-grp-b");
     await win.waitForTimeout(300);
     const m1 = await win.evaluate(() => {
       const menus = Array.from(document.querySelectorAll(".composer-menu")).filter((m) => {
@@ -320,7 +385,7 @@ const visibleMenus = (win) =>
         );
 
     /* G-05 新建分组：输入框回车即建 */
-    await win.click('#bot-list [data-agent-id="bot-grp-c"]', { button: "right" });
+    await rightClickBot(win, "bot-grp-c");
     await win.waitForTimeout(250);
     await win.evaluate(() => {
       const menus = document.querySelectorAll(".composer-menu");
@@ -341,7 +406,7 @@ const visibleMenus = (win) =>
       : bad("G-05 新建分组失败", JSON.stringify({ group: groupOf(store2, "bot-grp-c"), heads: s3.heads }));
 
     /* G-06 未分组：group 清空，空组不渲染 */
-    await win.click('#bot-list [data-agent-id="bot-grp-c"]', { button: "right" });
+    await rightClickBot(win, "bot-grp-c");
     await win.waitForTimeout(250);
     await win.evaluate(() => {
       const menus = document.querySelectorAll(".composer-menu");
@@ -369,7 +434,7 @@ const visibleMenus = (win) =>
     /* G-09 自适应：菜单宽度跟着视口走，四个边角都不得溢出。
        窄窗用真实的 contextmenu 事件驱动（≤900px 时外壳改成上下堆叠、侧栏变成
        一条可滚的横带，Playwright 的可见性检查会卡住，事件派发不会）。 */
-    await win.click('#bot-list [data-agent-id="bot-grp-a"]', { button: "right" });
+    await rightClickBot(win, "bot-grp-a");
     await win.waitForTimeout(300);
     const widthAdapt = await win.evaluate(() => {
       const menus = Array.from(document.querySelectorAll(".composer-menu")).filter(
@@ -453,7 +518,7 @@ const visibleMenus = (win) =>
     });
     await win.keyboard.press("Escape");
     await win.waitForTimeout(500);
-    await win.click('#bot-list [data-agent-id="bot-grp-c"]', { button: "right" });
+    await rightClickBot(win, "bot-grp-c");
     await win.waitForSelector('[data-menu="settings"]', { timeout: 5000 });
     await win.locator('[data-menu="settings"]').click();
     await win

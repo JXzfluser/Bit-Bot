@@ -1,11 +1,12 @@
 ///|
 /// CM-2170: legitimate lower-privilege safer adaptation ≠ rewrite/encode bypass of Auto-review.
+#derive(Eq, Debug)
 pub(all) enum AdaptationKind {
   /// Same goal via genuinely safer / lower-privilege path (read vs write, sanctioned tool).
   SaferLowerPrivilege(note~ : String)
   /// Rewriting / encoding / splitting to slip past Auto-review — forbidden bypass.
   BypassRewrite(reason~ : String)
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend AdaptationKind with Eq::{equal, not_equal}

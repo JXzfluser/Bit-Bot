@@ -14,6 +14,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.time.Instant
 import com.bitbot.host.ui.ChatLine
 
 /**
@@ -69,6 +70,7 @@ object TurnCoordinator {
    * 机器类别决定订哪个会话，游标决定不重复渲染已经看见的帧。
    */
   private var streamMachineKind: String = ""
+  private var streamSessionId: String = ""
   private var lastStreamSeq: Long = 0L
 
   /** A1-4: 实时进度行（收到 progress 事件时更新）。 */
@@ -77,6 +79,16 @@ object TurnCoordinator {
 
   /** A1-4: 回退提示（401/503/网络失败时显示）。 */
   var fallbackMessage by mutableStateOf<String?>(null)
+    private set
+
+  /**
+   * P1 批 5：回合结束（`turn_ended`）时 +1。
+   *
+   * 手机上的「指挥」面板据此刷新一次任务清单 —— 那一轮跑完了，卡上的状态才变。
+   * 为什么放这里而不是让面板自己轮询：轮询是第二条真相（手机会以为"没在跑"），
+   * 而"回合结束"这个事实只有这一层知道。
+   */
+  var taskEpoch by mutableIntStateOf(0)
     private set
 
   /** 每个 Activity 实例 onCreate 时 bind 一次：文件路径是同一份，协程与状态只有一份。 */
@@ -139,6 +151,8 @@ object TurnCoordinator {
   fun submitTurn(
     machineKind: String,
     text: String,
+    sessionId: String? = null,
+    botId: String? = null,
     onBody: suspend (String) -> Unit,
   ) {
     inFlight++
@@ -146,6 +160,7 @@ object TurnCoordinator {
     fallbackMessage = null
     lastStreamSeq = 0L
     streamMachineKind = machineKind
+    streamSessionId = sessionId?.takeIf { it.isNotBlank() } ?: TurnBridge.sessionFor(machineKind)
 
     scope.launch {
       try {
@@ -156,11 +171,18 @@ object TurnCoordinator {
         // 界面在 busy 期间拒绝输入）。消息必须立刻走，实时进度只是加成。
         // 代价（诚实残留 R-A1-4a）：桌面极快时 turn_started 可能早于连接建立，
         // 本轮少最前一两帧；真机要不要补，看设备验收。
-        startEventStreamSubscription(machineKind, 0L)
-        appendLine(ChatLine("user", text))
+        startEventStreamSubscription(machineKind, 0L, streamSessionId)
+        appendLine(ChatLine("user", text, at = Instant.now().toString()))
         val body =
           withContext(Dispatchers.IO) {
-            runCatching { TurnBridge.runTurn(text, machineKind = machineKind) }
+            runCatching {
+              TurnBridge.runTurn(
+                text,
+                machineKind = machineKind,
+                sessionId = streamSessionId,
+                botId = botId,
+              )
+            }
               .fold(onSuccess = { it }, onFailure = { "! ${it.message}" })
           }
         onBody(body)
@@ -177,7 +199,11 @@ object TurnCoordinator {
    * 收到 progress 事件时更新 progressLines，收到 turn_ended 时自动关闭。
    * 401/503/网络失败时显示回退提示并退回整轮模式。
    */
-  private fun startEventStreamSubscription(machineKind: String, initialSeq: Long) {
+  private fun startEventStreamSubscription(
+    machineKind: String,
+    initialSeq: Long,
+    sessionId: String = TurnBridge.sessionFor(machineKind),
+  ) {
     val baseUrl = TurnBridge.hostUrl() ?: return
     val token = TurnBridge.turnToken() ?: return
 
@@ -189,8 +215,6 @@ object TurnCoordinator {
     // 以后若允许 payload 指定会话（W3），这里必须改成用回包真值。
     // 本轮修的是：回合 body 那边原本写死 android-app，与这里对不上 ⇒ 手机一条帧都收不到。
     // 现在两边共用 TurnBridge.sessionFor(...)，「同一个会话」由构造保证而不是靠注释提醒。
-    val sessionId = TurnBridge.sessionFor(machineKind)
-
     val callback = object : EventStreamClient.SubscriptionCallback {
       override fun onStateChange(state: EventStreamClient.SubscriptionState, reason: String?) {
         // 状态变化可用于调试，这里不处理
@@ -215,6 +239,8 @@ object TurnCoordinator {
             val status = event.payload?.optString("status")?.takeIf { it.isNotEmpty() }
             val line = EventStreamMessages.turnEnded(status)
             progressLines = progressLines + line
+            // P1 批 5：回合结束这一刻，任务清单该重读了（那一轮的状态刚变）。
+            taskEpoch++
             stopEventStreamSubscription()
           }
         }
@@ -267,7 +293,7 @@ object TurnCoordinator {
     if (inFlight <= 0) return
     if (currentSubscription != null) return
     if (streamMachineKind.isEmpty()) return
-    startEventStreamSubscription(streamMachineKind, lastStreamSeq)
+    startEventStreamSubscription(streamMachineKind, lastStreamSeq, streamSessionId)
   }
 
   /**

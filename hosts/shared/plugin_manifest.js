@@ -1,0 +1,260 @@
+"use strict";
+
+/**
+ * Plugin manifest v1 — 外部能力先声明，再授权，最后才启用。
+ *
+ * 设计口径：
+ *   - manifest 是数据，不是代码；安装只复制目录，不执行任何东西。
+ *   - 路径必须是插件目录内的相对路径，`../` / 绝对路径 / symlink 都拒绝。
+ *   - hook 要执行命令，就必须显式申请 `shell`；mcp server 要启动进程，
+ *     就必须显式申请 `mcp`。权限不靠“默认给”。
+ *   - 安装 ≠ 启用；启用前必须把声明的权限逐项授予。
+ *   - 不做插件市场，不做远程下载，不碰签名；先让本机安装/卸载/授权可审计。
+ */
+
+const fs = require("fs");
+const path = require("path");
+
+const VERSION = 1;
+const MAX_MANIFEST = 256 * 1024;
+const ID_RE = /^[a-z0-9][a-z0-9._-]{2,79}$/;
+const VERSION_RE = /^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/;
+const PERMISSIONS = new Set(["fs.read", "fs.write", "network", "shell", "mcp", "secrets"]);
+
+function nowIso() { return new Date().toISOString(); }
+
+function readJson(file) {
+  try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch (_) { return null; }
+}
+
+function inside(root, rel) {
+  const s = String(rel || "").trim();
+  if (!s) return { ok: false, error: "empty_path" };
+  if (s.startsWith("/") || /^[A-Za-z]:[\\/]/.test(s)) return { ok: false, error: "absolute_path", path: s };
+  const norm = path.posix.normalize(s.replace(/\\/g, "/"));
+  if (norm === ".." || norm.startsWith("../") || norm.includes("/../")) {
+    return { ok: false, error: "path_escape", path: s };
+  }
+  const full = path.resolve(root, norm);
+  const rootFull = path.resolve(root);
+  if (full !== rootFull && !full.startsWith(rootFull + path.sep)) {
+    return { ok: false, error: "path_escape", path: s };
+  }
+  return { ok: true, rel: norm, full };
+}
+
+function parseManifest(raw, opts) {
+  const o = opts || {};
+  let doc = raw;
+  if (typeof raw === "string") {
+    if (Buffer.byteLength(raw, "utf8") > MAX_MANIFEST) return { ok: false, error: "manifest_too_large" };
+    try { doc = JSON.parse(raw); } catch (_) { return { ok: false, error: "manifest_not_json" }; }
+  }
+  if (!doc || typeof doc !== "object" || Array.isArray(doc)) return { ok: false, error: "manifest_not_object" };
+  const id = String(doc.id || "").trim();
+  if (!ID_RE.test(id)) return { ok: false, error: "bad_id", id };
+  const name = String(doc.name || "").trim();
+  if (!name) return { ok: false, error: "missing_name" };
+  const version = String(doc.version || "").trim();
+  if (!VERSION_RE.test(version)) return { ok: false, error: "bad_version", version };
+  const description = String(doc.description || "").slice(0, 2000);
+
+  const list = (v) => Array.isArray(v) ? v : [];
+  const skills = [];
+  for (const p of list(doc.skills)) {
+    const r = inside(o.root || ".", p);
+    if (!r.ok) return { ok: false, error: "bad_skill_path", reason: r.error, path: r.path };
+    if (skills.includes(r.rel)) return { ok: false, error: "duplicate_skill", path: r.rel };
+    skills.push(r.rel);
+  }
+  const agents = [];
+  for (const p of list(doc.agents)) {
+    const r = inside(o.root || ".", p);
+    if (!r.ok) return { ok: false, error: "bad_agent_path", reason: r.error, path: r.path };
+    if (agents.includes(r.rel)) return { ok: false, error: "duplicate_agent", path: r.rel };
+    agents.push(r.rel);
+  }
+  const hooks = [];
+  for (const h of list(doc.hooks)) {
+    if (!h || typeof h !== "object") return { ok: false, error: "bad_hook" };
+    const event = String(h.event || "").trim();
+    const command = String(h.command || "").trim();
+    if (!/^[a-z][a-z0-9_.-]{1,60}$/.test(event)) return { ok: false, error: "bad_hook_event", event };
+    if (!command) return { ok: false, error: "bad_hook_command" };
+    hooks.push({ event, command });
+  }
+  const mcpServers = [];
+  const servers = doc.mcpServers;
+  if (servers != null) {
+    if (typeof servers !== "object" || Array.isArray(servers)) return { ok: false, error: "bad_mcp_servers" };
+    for (const [key, s] of Object.entries(servers)) {
+      if (!/^[A-Za-z0-9._-]{1,60}$/.test(key)) return { ok: false, error: "bad_mcp_name", name: key };
+      if (!s || typeof s !== "object") return { ok: false, error: "bad_mcp_server", name: key };
+      const command = String(s.command || "").trim();
+      if (!command) return { ok: false, error: "bad_mcp_command", name: key };
+      const args = list(s.args).map((a) => String(a));
+      if (args.length > 64) return { ok: false, error: "too_many_mcp_args", name: key };
+      const env = {};
+      if (s.env != null) {
+        if (typeof s.env !== "object" || Array.isArray(s.env)) return { ok: false, error: "bad_mcp_env", name: key };
+        for (const [k, v] of Object.entries(s.env)) {
+          if (!/^[A-Z][A-Z0-9_]{1,80}$/.test(k)) return { ok: false, error: "bad_mcp_env_key", key: k };
+          env[k] = String(v).slice(0, 400);
+        }
+      }
+      mcpServers.push({ name: key, command, args, env });
+    }
+  }
+  const permissions = [];
+  for (const p of list(doc.permissions)) {
+    const s = String(p || "").trim();
+    if (!PERMISSIONS.has(s)) return { ok: false, error: "unknown_permission", permission: s };
+    if (!permissions.includes(s)) permissions.push(s);
+  }
+  if (hooks.length && !permissions.includes("shell")) return { ok: false, error: "hook_requires_shell" };
+  if (mcpServers.length && !permissions.includes("mcp")) return { ok: false, error: "mcp_requires_permission" };
+  if ((skills.length || agents.length) && !permissions.includes("fs.read")) {
+    return { ok: false, error: "skill_requires_fs_read" };
+  }
+
+  return {
+    ok: true,
+    manifest: {
+      version: VERSION,
+      id,
+      name,
+      version,
+      description,
+      skills,
+      agents,
+      hooks,
+      mcpServers,
+      permissions,
+    },
+  };
+}
+
+function pluginRoot(dataRoot, id) {
+  return path.join(String(dataRoot || "."), "plugins", id);
+}
+
+function installPlugin(dataRoot, sourceDir, opts) {
+  const o = opts || {};
+  if (!dataRoot) return { ok: false, error: "data_root_required" };
+  const src = path.resolve(String(sourceDir || ""));
+  if (!fs.existsSync(src) || !fs.statSync(src).isDirectory()) return { ok: false, error: "source_not_directory" };
+  const file = path.join(src, "bitbot.plugin.json");
+  if (!fs.existsSync(file)) return { ok: false, error: "manifest_missing" };
+  const parsed = parseManifest(fs.readFileSync(file, "utf8"), { root: src });
+  if (!parsed.ok) return parsed;
+  const m = parsed.manifest;
+  if (fs.existsSync(pluginRoot(dataRoot, m.id)) && !o.force) {
+    return { ok: false, error: "already_installed", id: m.id };
+  }
+  const dest = pluginRoot(dataRoot, m.id);
+  fs.mkdirSync(path.dirname(dest), { recursive: true });
+  const tmp = dest + ".tmp-" + process.pid + "-" + Math.random().toString(36).slice(2, 8);
+  try {
+    fs.cpSync(src, tmp, { recursive: true, dereference: false });
+    // Reject symlinks that point outside the plugin: copied dirs must stay self-contained.
+    const walk = (dir) => {
+      for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, ent.name);
+        if (ent.isSymbolicLink()) {
+          const target = fs.realpathSync(full);
+          if (target !== src && !target.startsWith(src + path.sep)) throw new Error("symlink_escape:" + ent.name);
+        } else if (ent.isDirectory()) walk(full);
+      }
+    };
+    walk(tmp);
+    if (fs.existsSync(dest)) fs.rmSync(dest, { recursive: true, force: true });
+    fs.renameSync(tmp, dest);
+  } catch (err) {
+    try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (_) {}
+    return { ok: false, error: String((err && err.message) || err) };
+  }
+  const record = {
+    version: VERSION,
+    id: m.id,
+    source: src,
+    installed_at: nowIso(),
+    enabled: false,
+    granted: [],
+    manifest: m,
+  };
+  writeRecord(dataRoot, record);
+  return { ok: true, plugin: record };
+}
+
+function recordPath(dataRoot, id) { return path.join(pluginRoot(dataRoot, id), "install.json"); }
+
+function writeRecord(dataRoot, record) {
+  const file = recordPath(dataRoot, record.id);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const tmp = file + ".tmp-" + process.pid;
+  fs.writeFileSync(tmp, JSON.stringify(record, null, 2), "utf8");
+  fs.renameSync(tmp, file);
+  return file;
+}
+
+function readRecord(dataRoot, id) {
+  const rec = readJson(recordPath(dataRoot, id));
+  if (!rec || rec.version !== VERSION) return null;
+  return rec;
+}
+
+function listPlugins(dataRoot) {
+  const root = path.join(String(dataRoot || "."), "plugins");
+  if (!fs.existsSync(root)) return { ok: true, plugins: [] };
+  const out = [];
+  for (const ent of fs.readdirSync(root, { withFileTypes: true })) {
+    if (!ent.isDirectory()) continue;
+    const rec = readRecord(dataRoot, ent.name);
+    if (rec) out.push({ id: rec.id, name: rec.manifest.name, version: rec.manifest.version, enabled: rec.enabled, granted: rec.granted, permissions: rec.manifest.permissions });
+  }
+  return { ok: true, plugins: out.sort((a, b) => a.id.localeCompare(b.id)) };
+}
+
+function grantPermissions(dataRoot, id, permissions) {
+  const rec = readRecord(dataRoot, id);
+  if (!rec) return { ok: false, error: "plugin_not_found" };
+  for (const p of Array.isArray(permissions) ? permissions : []) {
+    const s = String(p || "").trim();
+    if (!rec.manifest.permissions.includes(s)) return { ok: false, error: "permission_not_declared", permission: s };
+    if (!rec.granted.includes(s)) rec.granted.push(s);
+  }
+  writeRecord(dataRoot, rec);
+  return { ok: true, plugin: { id: rec.id, granted: rec.granted, enabled: rec.enabled } };
+}
+
+function setEnabled(dataRoot, id, enabled) {
+  const rec = readRecord(dataRoot, id);
+  if (!rec) return { ok: false, error: "plugin_not_found" };
+  if (enabled) {
+    for (const p of rec.manifest.permissions) {
+      if (!rec.granted.includes(p)) return { ok: false, error: "permissions_not_granted", missing: p };
+    }
+  }
+  rec.enabled = Boolean(enabled);
+  writeRecord(dataRoot, rec);
+  return { ok: true, plugin: { id: rec.id, enabled: rec.enabled, granted: rec.granted } };
+}
+
+function uninstallPlugin(dataRoot, id) {
+  const rec = readRecord(dataRoot, id);
+  if (!rec) return { ok: false, error: "plugin_not_found" };
+  fs.rmSync(pluginRoot(dataRoot, id), { recursive: true, force: true });
+  return { ok: true, id };
+}
+
+module.exports = {
+  VERSION,
+  PERMISSIONS,
+  parseManifest,
+  installPlugin,
+  listPlugins,
+  grantPermissions,
+  setEnabled,
+  uninstallPlugin,
+  readRecord,
+};

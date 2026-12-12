@@ -1,0 +1,222 @@
+/* v17 product surface: the design mockup becomes the app shell.
+   No legacy DOM, no CSS overrides on top of the old page. */
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+body {
+  display: block;
+  padding: 0;
+  background: var(--bg);
+  color: var(--ink);
+}
+
+#canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  padding: 0;
+  margin: 0;
+  background: var(--bg);
+}
+
+#app {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  min-height: 0;
+  display: block;
+  border-radius: 0;
+  box-shadow: none;
+  overflow: hidden;
+  position: relative;
+}
+
+#app .screen {
+  inset: 0;
+}
+
+/* Native macOS traffic lights are the real control; the mockup circles are
+   preview-only decoration. */
+.winlights {
+  display: none !important;
+}
+
+/* Window drag: the top bar drags, every control stays clickable. */
+.topbar {
+  -webkit-app-region: drag;
+  user-select: none;
+}
+.topbar button,
+.topbar .ws,
+.topbar .search,
+.topbar input,
+.topbar select,
+.topbar .ctx-toggle,
+.topbar .head-actions {
+  -webkit-app-region: no-drag;
+}
+
+/* The design toolbar / legend / annotation layer never ship. */
+.toolbar,
+.legend,
+.anno-layer {
+  display: none !important;
+}
+
+/* Contenteditable composer keeps the design pill without a textarea frame. */
+.pill .editor {
+  min-height: 40px;
+}
+.pill .input {
+  min-height: 24px;
+  max-height: 120px;
+  overflow: auto;
+  outline: none;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--ink);
+}
+.pill .input:empty::before {
+  content: attr(data-placeholder);
+  color: var(--faint);
+  pointer-events: none;
+}
+.pill .input:focus {
+  outline: none;
+}
+.pill:focus-within {
+  border-color: rgba(28, 28, 28, 0.22);
+  box-shadow: 0 0 0 3px rgba(28, 28, 28, 0.04);
+}
+.pill .send[disabled] {
+  opacity: 0.3;
+}
+
+/* Long real transcripts fold at the same 12-line point as the design. */
+.msg-body.clamped {
+  max-height: 220px;
+  overflow: hidden;
+  position: relative;
+  -webkit-mask-image: linear-gradient(to bottom, #000 86%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 86%, transparent 100%);
+}
+.msg-expand {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 18px;
+}
+.msg-expand:hover {
+  color: var(--ink);
+}
+
+/* Live states */
+.msg.streaming .msg-body::after {
+  content: "▍";
+  margin-left: 2px;
+  color: var(--muted);
+  animation: bb-caret 1s steps(2) infinite;
+}
+@keyframes bb-caret {
+  50% {
+    opacity: 0;
+  }
+}
+.room-working {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 6px 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+.room-working i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ok);
+  box-shadow: 0 0 0 3px rgba(31, 122, 69, 0.1);
+}
+
+/* The context rail only uses real fields; no invented run states. */
+.mem .n .dot {
+  background: var(--faint);
+}
+.file {
+  cursor: default;
+}
+.file.clickable {
+  cursor: pointer;
+  border-radius: 7px;
+}
+.file.clickable:hover {
+  background: var(--surface-2);
+}
+.ctx-empty {
+  padding: 7px 0 2px;
+  color: var(--faint);
+  font-size: 11px;
+}
+
+/* Keep text from real rows from pushing counts off the rail. */
+.row .name,
+.row .sub,
+.id-name,
+.id-sub,
+.mem .s {
+  min-width: 0;
+}
+
+/* The mockup's static search is a label; make it feel like the product. */
+.search {
+  cursor: text;
+}
+
+@media (max-width: 1240px) {
+  .context {
+    display: none !important;
+  }
+}
+
+@media (max-width: 1240px) {
+  .body.with-ctx {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #app {
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+  }
+  .canvas {
+    width: 100% !important;
+  }
+}
+
+/* Real member rows carry one truncated duty line; keep six of them and the
+   task/artifact sections in the same 320 rail without inventing status. */
+.context .mem {
+  min-height: 50px;
+  padding: 6px 10px;
+}
+.context .mem .s {
+  margin-top: 1px;
+}
+
+.context .ctx-sect {
+  padding-top: 10px;
+}
+.context .ctx-scroll {
+  padding-bottom: 10px;
+}
+.context .mem {
+  min-height: 48px;
+}

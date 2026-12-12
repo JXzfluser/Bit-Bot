@@ -36,6 +36,26 @@ console.log("M38 copy / hover-bar / welcome proof");
 
 const html = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
 
+/* 壳层样式早已按职责拆成多个 CSS（ui_chrome / ui_components / ui_v16 …）：
+   只在 index.html 里找 `#welcome .w-brand { … }` 会永远找不到 —— 那条断言是
+   「CSS 搬家」之后变成的恒红。扫「页面 + 它实际引用的本地样式表」。 */
+const shellCss = (() => {
+  const files = new Set();
+  for (const m of html.matchAll(/<link[^>]+href="([^"]+\.css)(?:\?[^"]*)?"/g)) {
+    const href = m[1].replace(/^\.\//, "");
+    files.add(path.join(REPO, "hosts/desktop", href));
+  }
+  for (const f of fs.readdirSync(path.join(REPO, "hosts/desktop"))) {
+    if (f.endsWith(".css")) files.add(path.join(REPO, "hosts/desktop", f));
+  }
+  let out = "";
+  for (const f of files) {
+    try { out += "\n/* " + path.basename(f) + " */\n" + fs.readFileSync(f, "utf8"); } catch (_) {}
+  }
+  return out;
+})();
+const styleText = html + "\n" + shellCss;
+
 /* 从 start 附近的大括号开始配平，取出整个对象字面量。
    跳过字符串里的 { }（字典里全是 "{n}" 这类占位符，不跳就会提前收尾）。 */
 function sliceObject(src, start) {
@@ -151,7 +171,7 @@ const chromeCss = fs.readFileSync(path.join(REPO, "hosts/desktop/ui_chrome.css")
 }
 
 /* ---------- 5) welcome brand gradient ---------- */
-if (/#welcome\s+\.w-brand\s*\{[^}]*background:\s*linear-gradient\([^}]*\)[^}]*background-clip:\s*text/.test(html)) {
+if (/#welcome\s+\.w-brand\s*\{[^}]*background:\s*linear-gradient\([^}]*\)[^}]*background-clip:\s*text/.test(styleText)) {
   ok("welcome .w-brand：linear-gradient + background-clip: text，与 Grok 品牌字重呼应");
 } else {
   bad("welcome brand", "no gradient text treatment");

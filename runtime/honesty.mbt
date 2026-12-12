@@ -2,12 +2,13 @@
 /// CM-2140: no fabricated facts — admit gaps and give a real path.
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct HonestyAnswer {
   text : String
   admits_gap : Bool
   real_path : String?
   fabricated : Bool
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend HonestyAnswer with Eq::{equal, not_equal}

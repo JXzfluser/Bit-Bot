@@ -2,12 +2,13 @@
 /// CM-0204: hidden flag — not in main sidebar but still addressable.
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct AgentRecord {
   id : String
   name : String
   title : String
   hidden : Bool
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend AgentRecord with Eq::{equal, not_equal}

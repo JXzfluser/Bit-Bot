@@ -270,7 +270,10 @@ console.log("prove_room_dispatch — 群消息真的有人回(Q-6)+ 幂等认投
       "utf8",
     );
     check(
-      /async function runResponderTurn[\s\S]{0,1200}?await runTurn\(/.test(runtimeSrc),
+      /* 窗口从 1200 放大到 2600：runResponderTurn 里先算 prompt/上下文（含注释），
+         到 await runTurn 有 59 行 —— 1200 字窗口在「代码变长了」之后恒假，
+         红的是窗口不是产品。仍然要求这个 await 真在同一函数体里出现。 */
+      /async function runResponderTurn[\s\S]{0,2600}?await runTurn\(/.test(runtimeSrc),
       "共享 room runtime 真的用注入的 runner 跑成员回合",
     );
     const surfSrc = fs.readFileSync(

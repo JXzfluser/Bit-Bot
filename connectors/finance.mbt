@@ -7,11 +7,12 @@ pub const USER_FINANCE_NAMESPACE : String = "user-Finance"
 
 ///|
 /// Minimal finance tool stub (full set TBD per inventory).
+#derive(Eq, Debug)
 pub(all) struct FinanceToolSpec {
   name : String
   description : String
   readonly_ : Bool
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend FinanceToolSpec with Eq::{equal, not_equal}

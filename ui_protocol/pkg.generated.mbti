@@ -96,28 +96,31 @@ pub fn AgentDirectory::new() -> Self
 pub fn AgentDirectory::register(Self, AgentRecord) -> Unit
 pub fn AgentDirectory::set_hidden(Self, String, hidden~ : Bool) -> Result[Unit, String]
 
+#derive(Eq, @debug.Debug)
 pub(all) struct AgentProfile {
   id : String
   name : String
   title : String
   description : String
-} derive(Eq, @debug.Debug)
+}
 pub fn AgentProfile::equal(Self, Self) -> Bool
 pub fn AgentProfile::new(id~ : String, name~ : String, title~ : String, description~ : String) -> Self
 pub fn AgentProfile::not_equal(Self, Self) -> Bool
 pub fn AgentProfile::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct AgentRecord {
   id : String
   name : String
   title : String
   hidden : Bool
-} derive(Eq, @debug.Debug)
+}
 pub fn AgentRecord::equal(Self, Self) -> Bool
 pub fn AgentRecord::new(id~ : String, name~ : String, title? : String, hidden? : Bool) -> Self
 pub fn AgentRecord::not_equal(Self, Self) -> Bool
 pub fn AgentRecord::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct AssistantNotifySettings {
   assistant_id : String
   desktop : Bool
@@ -125,7 +128,7 @@ pub(all) struct AssistantNotifySettings {
   mentions_only : Bool
   routines : Bool
   channels : Bool
-} derive(Eq, @debug.Debug)
+}
 pub fn AssistantNotifySettings::defaults(String) -> Self
 pub fn AssistantNotifySettings::equal(Self, Self) -> Bool
 pub fn AssistantNotifySettings::get(Self, AssistantNotifyToggle) -> Bool
@@ -134,56 +137,61 @@ pub fn AssistantNotifySettings::to_profile_entries(Self) -> Array[(String, Strin
 pub fn AssistantNotifySettings::to_repr(Self) -> @debug.Repr
 pub fn AssistantNotifySettings::with_toggle(Self, AssistantNotifyToggle, Bool) -> Self
 
+#derive(Eq, @debug.Debug)
 pub(all) enum AssistantNotifyToggle {
   Desktop
   Sound
   MentionsOnly
   Routines
   Channels
-} derive(Eq, @debug.Debug)
+}
 pub fn AssistantNotifyToggle::equal(Self, Self) -> Bool
 pub fn AssistantNotifyToggle::key(Self) -> String
 pub fn AssistantNotifyToggle::not_equal(Self, Self) -> Bool
 pub fn AssistantNotifyToggle::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct AttachmentRef {
   name : String
   mime : String
   path : String
-} derive(Eq, @debug.Debug)
+}
 pub fn AttachmentRef::equal(Self, Self) -> Bool
 pub fn AttachmentRef::not_equal(Self, Self) -> Bool
 pub fn AttachmentRef::to_repr(Self) -> @debug.Repr
 pub fn AttachmentRef::validate(Self) -> Result[Unit, String]
 
+#derive(Eq, @debug.Debug)
 pub(all) struct AvatarPreview {
   agent_id : String
   path : String
   previewable : Bool
   mime : String
-} derive(Eq, @debug.Debug)
+}
 pub fn AvatarPreview::equal(Self, Self) -> Bool
 pub fn AvatarPreview::is_previewable(Self) -> Bool
 pub fn AvatarPreview::not_equal(Self, Self) -> Bool
 pub fn AvatarPreview::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct BoxHelpHandoff {
   reason : String
   handoff_message : String
   is_ask : Bool
   pre_asked : Bool
-} derive(Eq, @debug.Debug)
+}
 pub fn BoxHelpHandoff::equal(Self, Self) -> Bool
 pub fn BoxHelpHandoff::is_handoff_ask(Self) -> Bool
 pub fn BoxHelpHandoff::not_equal(Self, Self) -> Bool
 pub fn BoxHelpHandoff::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct CursorAgentCard {
   bc_id : String
   url : String
   type_label : String
   mut opened : Bool
-} derive(Eq, @debug.Debug)
+}
 pub fn CursorAgentCard::can_open_cloud(Self) -> Bool
 pub fn CursorAgentCard::equal(Self, Self) -> Bool
 pub fn CursorAgentCard::is_cursor_agent_type(Self) -> Bool
@@ -191,74 +199,82 @@ pub fn CursorAgentCard::not_equal(Self, Self) -> Bool
 pub fn CursorAgentCard::open_cloud_agent(Self) -> Result[String, String]
 pub fn CursorAgentCard::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct DeleteAgentIntent {
   agent_id : HostAgentId
   phase : DeleteAgentPhase
-} derive(Eq, @debug.Debug)
+}
 pub fn DeleteAgentIntent::equal(Self, Self) -> Bool
 pub fn DeleteAgentIntent::not_equal(Self, Self) -> Bool
 pub fn DeleteAgentIntent::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum DeleteAgentPath {
   SidebarContextMenu
   SettingsPanel
   ArchiveOrHide
-} derive(Eq, @debug.Debug)
+}
 pub fn DeleteAgentPath::equal(Self, Self) -> Bool
 pub fn DeleteAgentPath::is_legal_delete_path(Self) -> Bool
 pub fn DeleteAgentPath::not_equal(Self, Self) -> Bool
 pub fn DeleteAgentPath::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum DeleteAgentPhase {
   Requested
   AwaitingConfirm
   Confirmed
   Cancelled
   Completed
-} derive(Eq, @debug.Debug)
+}
 pub fn DeleteAgentPhase::equal(Self, Self) -> Bool
 pub fn DeleteAgentPhase::label(Self) -> String
 pub fn DeleteAgentPhase::not_equal(Self, Self) -> Bool
 pub fn DeleteAgentPhase::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct EndTurn {
   turn_id : String
   reason : EndTurnReason
-} derive(Eq, @debug.Debug)
+}
 pub fn EndTurn::equal(Self, Self) -> Bool
 pub fn EndTurn::not_equal(Self, Self) -> Bool
 pub fn EndTurn::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum EndTurnReason {
   Completed
   Cancelled
   Error(message~ : String)
   AwaitingApproval
-} derive(Eq, @debug.Debug)
+}
 pub fn EndTurnReason::equal(Self, Self) -> Bool
 pub fn EndTurnReason::not_equal(Self, Self) -> Bool
 pub fn EndTurnReason::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct FormFieldTarget {
   field_id : String
   snapshot_node_id : String
   label : String
-} derive(Eq, @debug.Debug)
+}
 pub fn FormFieldTarget::equal(Self, Self) -> Bool
 pub fn FormFieldTarget::not_equal(Self, Self) -> Bool
 pub fn FormFieldTarget::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum FormSubmitOutcome {
   Submitted
   Failed(reason~ : String)
-} derive(Eq, @debug.Debug)
+}
 pub fn FormSubmitOutcome::equal(Self, Self) -> Bool
 pub fn FormSubmitOutcome::not_equal(Self, Self) -> Bool
 pub fn FormSubmitOutcome::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct HostAgentId {
   value : String
-} derive(Eq, @debug.Debug)
+}
 pub fn HostAgentId::equal(Self, Self) -> Bool
 pub fn HostAgentId::new(String) -> Self
 pub fn HostAgentId::not_equal(Self, Self) -> Bool
@@ -291,9 +307,10 @@ pub(all) struct HostSettingsUiMock {
 pub fn HostSettingsUiMock::new() -> Self
 pub fn HostSettingsUiMock::open_settings(Self, OpenSettingsIntent) -> Result[Unit, String]
 
+#derive(Eq, @debug.Debug)
 pub(all) struct InboundAttachmentBag {
   refs : Array[AttachmentRef]
-} derive(Eq, @debug.Debug)
+}
 pub fn InboundAttachmentBag::all_readable(Self, MockFS) -> Bool
 pub fn InboundAttachmentBag::empty() -> Self
 pub fn InboundAttachmentBag::equal(Self, Self) -> Bool
@@ -301,48 +318,53 @@ pub fn InboundAttachmentBag::first_ref(Self) -> AttachmentRef?
 pub fn InboundAttachmentBag::not_equal(Self, Self) -> Bool
 pub fn InboundAttachmentBag::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum InfoPanelOpenTrigger {
   ClickAgentName
   KeyboardShortcut
-} derive(Eq, @debug.Debug)
+}
 pub fn InfoPanelOpenTrigger::equal(Self, Self) -> Bool
 pub fn InfoPanelOpenTrigger::not_equal(Self, Self) -> Bool
 pub fn InfoPanelOpenTrigger::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum InfoPanelSection {
   DesktopPreview
   Routines
   Channels
   Members
   GearSettings
-} derive(Eq, @debug.Debug)
+}
 pub fn InfoPanelSection::equal(Self, Self) -> Bool
 pub fn InfoPanelSection::label(Self) -> String
 pub fn InfoPanelSection::not_equal(Self, Self) -> Bool
 pub fn InfoPanelSection::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct InfoPanelSnapshot {
   agent_id : String
   name : String
   title : String
   description : String
-} derive(Eq, @debug.Debug)
+}
 pub fn InfoPanelSnapshot::equal(Self, Self) -> Bool
 pub fn InfoPanelSnapshot::not_equal(Self, Self) -> Bool
 pub fn InfoPanelSnapshot::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum MarkdownMathKind {
   InlineParen
   DisplayDollar
-} derive(Eq, @debug.Debug)
+}
 pub fn MarkdownMathKind::equal(Self, Self) -> Bool
 pub fn MarkdownMathKind::not_equal(Self, Self) -> Bool
 pub fn MarkdownMathKind::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct MarkdownRichParse {
   math_spans : Array[ParsedMathSpan]
   mermaid_fences : Array[ParsedMermaidFence]
-} derive(Eq, @debug.Debug)
+}
 pub fn MarkdownRichParse::equal(Self, Self) -> Bool
 pub fn MarkdownRichParse::has_display_math(Self) -> Bool
 pub fn MarkdownRichParse::has_inline_math(Self) -> Bool
@@ -350,46 +372,50 @@ pub fn MarkdownRichParse::has_mermaid(Self) -> Bool
 pub fn MarkdownRichParse::not_equal(Self, Self) -> Bool
 pub fn MarkdownRichParse::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum MessageKind {
   Text(body~ : String)
   Widget(widget_id~ : String, payload_json~ : String)
   Attachment(name~ : String, mime~ : String, path~ : String)
   Voice(audio_path~ : String, transcript~ : String?)
   Reaction(emoji~ : String, target_message_id~ : String)
-} derive(Eq, @debug.Debug)
+}
 pub fn MessageKind::equal(Self, Self) -> Bool
 pub fn MessageKind::label(Self) -> String
 pub fn MessageKind::not_equal(Self, Self) -> Bool
 pub fn MessageKind::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct MessageReactionPill {
   message_id : String
   emoji : String
   visible : Bool
   active : Bool
-} derive(Eq, @debug.Debug)
+}
 pub fn MessageReactionPill::equal(Self, Self) -> Bool
 pub fn MessageReactionPill::is_visible_pill(Self) -> Bool
 pub fn MessageReactionPill::not_equal(Self, Self) -> Bool
 pub fn MessageReactionPill::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct MissingPermissionGuide {
   kind : MissingPermissionKind
   open_settings : OpenSettingsIntent
   pretends_connected : Bool
   guidance : String
-} derive(Eq, @debug.Debug)
+}
 pub fn MissingPermissionGuide::equal(Self, Self) -> Bool
 pub fn MissingPermissionGuide::guides_to_settings(Self) -> Bool
 pub fn MissingPermissionGuide::not_equal(Self, Self) -> Bool
 pub fn MissingPermissionGuide::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum MissingPermissionKind {
   ConnectorNeedsAuth(namespace_~ : String)
   ConnectorNeedsGrant(namespace_~ : String)
   LocalExecutionDisabled
   DeviceToolPermission(tool~ : String)
-} derive(Eq, @debug.Debug)
+}
 pub fn MissingPermissionKind::equal(Self, Self) -> Bool
 pub fn MissingPermissionKind::label(Self) -> String
 pub fn MissingPermissionKind::not_equal(Self, Self) -> Bool
@@ -402,41 +428,46 @@ pub(all) struct MockFS {
 pub fn MockFS::exists(Self, String) -> Bool
 pub fn MockFS::new(Array[String]) -> Self
 
+#derive(Eq, @debug.Debug)
 pub(all) struct OpenSettingsIntent {
   entry : SettingsEntry
   anchor : SettingsAnchor?
-} derive(Eq, @debug.Debug)
+}
 pub fn OpenSettingsIntent::equal(Self, Self) -> Bool
 pub fn OpenSettingsIntent::not_equal(Self, Self) -> Bool
 pub fn OpenSettingsIntent::open(SettingsEntry, anchor? : SettingsAnchor?) -> Self
 pub fn OpenSettingsIntent::to_repr(Self) -> @debug.Repr
 pub fn OpenSettingsIntent::validate(Self) -> Result[Unit, String]
 
+#derive(Eq, @debug.Debug)
 pub(all) enum OptionStyle {
   Default
   Primary
   Danger
-} derive(Eq, @debug.Debug)
+}
 pub fn OptionStyle::equal(Self, Self) -> Bool
 pub fn OptionStyle::label(Self) -> String
 pub fn OptionStyle::not_equal(Self, Self) -> Bool
 pub fn OptionStyle::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct ParsedMathSpan {
   kind : MarkdownMathKind
   body : String
-} derive(Eq, @debug.Debug)
+}
 pub fn ParsedMathSpan::equal(Self, Self) -> Bool
 pub fn ParsedMathSpan::not_equal(Self, Self) -> Bool
 pub fn ParsedMathSpan::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct ParsedMermaidFence {
   body : String
-} derive(Eq, @debug.Debug)
+}
 pub fn ParsedMermaidFence::equal(Self, Self) -> Bool
 pub fn ParsedMermaidFence::not_equal(Self, Self) -> Bool
 pub fn ParsedMermaidFence::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct PerAgentInfoPanel {
   agent_id : String
   has_desktop_preview : Bool
@@ -445,7 +476,7 @@ pub(all) struct PerAgentInfoPanel {
   has_members : Bool
   has_gear_settings : Bool
   open_trigger : InfoPanelOpenTrigger
-} derive(Eq, @debug.Debug)
+}
 pub fn PerAgentInfoPanel::equal(Self, Self) -> Bool
 pub fn PerAgentInfoPanel::fields_align_with_app_ui(Self) -> Bool
 pub fn PerAgentInfoPanel::full(agent_id~ : String, open_trigger? : InfoPanelOpenTrigger) -> Self
@@ -461,24 +492,26 @@ pub fn PerAssistantNotifyStore::is_assistant_scoped(Self, String) -> Bool
 pub fn PerAssistantNotifyStore::new() -> Self
 pub fn PerAssistantNotifyStore::set_toggle(Self, String, AssistantNotifyToggle, Bool) -> AssistantNotifySettings
 
+#derive(Eq, @debug.Debug)
 pub(all) struct ProductRecommendItem {
   name : String
   link : String
   price : String
-} derive(Eq, @debug.Debug)
+}
 pub fn ProductRecommendItem::equal(Self, Self) -> Bool
 pub fn ProductRecommendItem::format_line(Self) -> String
 pub fn ProductRecommendItem::not_equal(Self, Self) -> Bool
 pub fn ProductRecommendItem::to_repr(Self) -> @debug.Repr
 pub fn ProductRecommendItem::validate(Self) -> Result[Unit, String]
 
+#derive(Eq, @debug.Debug)
 pub(all) struct ReactOutboundTurn {
   pill : MessageReactionPill
   body_omitted : Bool
   body : String
   end_turn : Bool
   envelope : SendEnvelope
-} derive(Eq, @debug.Debug)
+}
 pub fn ReactOutboundTurn::equal(Self, Self) -> Bool
 pub fn ReactOutboundTurn::may_omit_body(Self) -> Bool
 pub fn ReactOutboundTurn::not_equal(Self, Self) -> Bool
@@ -493,36 +526,40 @@ pub fn ReactToMessageHost::new() -> Self
 pub fn ReactToMessageHost::react_outbound_end_turn(Self, turn_id~ : String, message_id~ : String, emoji~ : String, omit_body~ : Bool) -> Result[ReactOutboundTurn, String]
 pub fn ReactToMessageHost::react_to_message(Self, message_id~ : String, emoji~ : String) -> Result[MessageReactionPill, String]
 
+#derive(Eq, @debug.Debug)
 pub(all) struct SendEnvelope {
   turn_id : String
   parts : Array[MessageKind]
   channel_hint : String?
-} derive(Eq, @debug.Debug)
+}
 pub fn SendEnvelope::equal(Self, Self) -> Bool
 pub fn SendEnvelope::not_equal(Self, Self) -> Bool
 pub fn SendEnvelope::part_count(Self) -> Int32
 pub fn SendEnvelope::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct SendToUserCursorAgent {
   turn_id : String
   send_type : SendToUserType
   card : CursorAgentCard
-} derive(Eq, @debug.Debug)
+}
 pub fn SendToUserCursorAgent::equal(Self, Self) -> Bool
 pub fn SendToUserCursorAgent::not_equal(Self, Self) -> Bool
 pub fn SendToUserCursorAgent::open_cloud(Self) -> Result[String, String]
 pub fn SendToUserCursorAgent::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum SendToUserType {
   Markdown
   Widget
   CursorAgent
-} derive(Eq, @debug.Debug)
+}
 pub fn SendToUserType::equal(Self, Self) -> Bool
 pub fn SendToUserType::label(Self) -> String
 pub fn SendToUserType::not_equal(Self, Self) -> Bool
 pub fn SendToUserType::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum SettingsAnchor {
   Account
   Theme
@@ -552,23 +589,25 @@ pub(all) enum SettingsAnchor {
   UpdateStatus
   UpdateChannel
   AutomaticUpdates
-} derive(Eq, @debug.Debug)
+}
 pub fn SettingsAnchor::equal(Self, Self) -> Bool
 pub fn SettingsAnchor::id(Self) -> String
 pub fn SettingsAnchor::not_equal(Self, Self) -> Bool
 pub fn SettingsAnchor::tab(Self) -> SettingsTab
 pub fn SettingsAnchor::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum SettingsEntry {
   SidebarAccountButton
   KeyboardShortcut
   CommandPalette
-} derive(Eq, @debug.Debug)
+}
 pub fn SettingsEntry::equal(Self, Self) -> Bool
 pub fn SettingsEntry::label(Self) -> String
 pub fn SettingsEntry::not_equal(Self, Self) -> Bool
 pub fn SettingsEntry::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum SettingsTab {
   General
   Computer
@@ -576,17 +615,18 @@ pub(all) enum SettingsTab {
   Phone
   UsageBilling
   Updates
-} derive(Eq, @debug.Debug)
+}
 pub fn SettingsTab::equal(Self, Self) -> Bool
 pub fn SettingsTab::label(Self) -> String
 pub fn SettingsTab::not_equal(Self, Self) -> Bool
 pub fn SettingsTab::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct SidebarEntry {
   agent_id : String
   display_name : String
   title : String
-} derive(Eq, @debug.Debug)
+}
 pub fn SidebarEntry::equal(Self, Self) -> Bool
 pub fn SidebarEntry::not_equal(Self, Self) -> Bool
 pub fn SidebarEntry::to_repr(Self) -> @debug.Repr
@@ -613,44 +653,48 @@ pub(all) struct UserFormGate {
 pub fn UserFormGate::new() -> Self
 pub fn UserFormGate::submit(Self, UserFormSnapshot, FormSubmitOutcome) -> Result[Unit, String]
 
+#derive(Eq, @debug.Debug)
 pub(all) struct UserFormSnapshot {
   form_id : String
   page_url : String
   snapshot_rev : String
   targets : Array[FormFieldTarget]
-} derive(Eq, @debug.Debug)
+}
 pub fn UserFormSnapshot::equal(Self, Self) -> Bool
 pub fn UserFormSnapshot::fingerprint(Self) -> String
 pub fn UserFormSnapshot::not_equal(Self, Self) -> Bool
 pub fn UserFormSnapshot::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct WidgetChoice {
   widget_id : String
   selected_values : Array[String]
   custom_text : String?
-} derive(Eq, @debug.Debug)
+}
 pub fn WidgetChoice::as_multiselect_lines(Self) -> String
 pub fn WidgetChoice::as_user_message_payload(Self) -> String
 pub fn WidgetChoice::equal(Self, Self) -> Bool
 pub fn WidgetChoice::not_equal(Self, Self) -> Bool
 pub fn WidgetChoice::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct WidgetOption {
   label : String
   value : String
   style : OptionStyle
-} derive(Eq, @debug.Debug)
+}
 pub fn WidgetOption::equal(Self, Self) -> Bool
 pub fn WidgetOption::not_equal(Self, Self) -> Bool
 pub fn WidgetOption::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct WidgetSpec {
   prompt : String
   options : Array[WidgetOption]
   multi_select : Bool
   allow_custom : Bool
   dismiss_on_move_on : Bool
-} derive(Eq, @debug.Debug)
+}
 pub fn WidgetSpec::decision_card_advanced(prompt~ : String, options~ : Array[WidgetOption], multi_select? : Bool, allow_custom? : Bool, dismiss_on_move_on? : Bool) -> Result[Self, String]
 pub fn WidgetSpec::equal(Self, Self) -> Bool
 pub fn WidgetSpec::has_danger_option(Self) -> Bool

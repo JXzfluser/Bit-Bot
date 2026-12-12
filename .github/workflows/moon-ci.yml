@@ -110,6 +110,88 @@ jobs:
       - name: Room failure surfaces
         run: node scripts/prove_room_failure_surfaces.mjs
 
+      # RF5 (批次 6): a provider that fails must say so in plain language with a
+      # way to act on it. The real symptom: an empty MiniMax account made the room
+      # show "llm_http_402" — a number the user cannot act on.
+      - name: Room failure surfaces — provider errors speak plain language
+        run: |
+          node scripts/prove_room_failure_surfaces.mjs | tee /tmp/rf.log
+          for id in RF5a RF5b RF5c RF5d RF5e RF5f RF5g RF5h RF5i RF5j RF5k; do
+            grep -q "^ok $id " /tmp/rf.log || { echo "FAIL anchor $id missing"; exit 1; }
+          done
+
+      # The model provider catalog must guarantee the built-in providers are
+      # present (MiniMax included) and must not carry an active provider's
+      # base_url across to a different provider.
+      - name: Model provider catalog
+        run: node scripts/prove_llm_provider_catalog.js
+
+      # Pipeline order comes from the role contract, not from a member's
+      # one-off "hand off to X" line (batch 10 follow-up, live provider).
+      - name: Pipeline handoff order
+        run: node scripts/prove_pipeline_handoff_order.js
+
+      # Concurrent writers must not lose updates (batch 10 follow-up):
+      # a live provider run showed the freshly created team vanishing.
+      - name: Concurrent write merge
+        run: node scripts/prove_concurrent_write_merge.js
+
+      # Approval queue must have ONE source of truth (batch 10 follow-up).
+      # The live provider run showed the queue rendering rows from one source
+      # while the decision path looked in another -> "visible but not actionable".
+      - name: Approval single source
+        run: node scripts/prove_approval_single_source.js
+
+      # Host find-the-material (batch 10): search -> probe reachability ->
+      # fetch body -> hand to the member. This is the root-cause fix for
+      # "13 live runs, zero artifacts": the first stage used to hunt for
+      # material itself and burned 165-322 web_fetch calls on login walls.
+      - name: Host research materials
+        run: node scripts/prove_host_research_materials.js
+
+      # 手机工作面：同一颗内核、同一份数据，门禁必须在 CI 里跑，
+      # 而不是只在开发机上「我这边是绿的」。
+      - name: Mobile console shell + pairing
+        run: node scripts/prove_mobile_console.js
+
+      - name: Mobile console device-signed reads (workspace/session/approvals/artifacts)
+        run: node scripts/prove_mobile_console_pairing.js
+
+      - name: Shared message view (one Markdown renderer, HTML stays text)
+        run: node scripts/prove_message_view.js
+
+      - name: App install page + APK manifest
+        run: node scripts/prove_app_distribution.js
+
+      # 两张账：契约层（有实现没生产调用者）与就绪账本（CM 能不能被用户够到）。
+      # 以前它们只在本地手跑，且契约层会因为 Electron 软链直接崩；现在进 CI。
+      - name: Contract layer ledger (implemented but unwired)
+        run: node scripts/prove_contract_layer.mjs
+
+      - name: Product readiness ledger (user / partial / test-only / wired)
+        run: node scripts/prove_readiness_ledger.mjs
+
+      - name: Gate ratchet (no new unrun proof scripts)
+        run: node scripts/prove_gate_ratchet.js
+
+      - name: Task view one-source (desktop + /v1/tasks)
+        run: node scripts/prove_task_view_http.mjs
+
+      - name: Pairing code (6-digit, loopback redeem)
+        run: node scripts/prove_pairing_code.mjs
+
+      - name: Mobile approval client
+        run: node scripts/prove_mobile_approval_client.js
+
+      - name: Room run card
+        run: node scripts/prove_room_run_card.js
+
+      - name: Mobile task command client (Android + iOS vs server)
+        run: node scripts/prove_mobile_task_client.js
+
+      - name: Shell portability (bash 3.2 traps)
+        run: node scripts/prove_shell_portability.js
+
       # Best-effort only: Live Host / Chrome / display may be absent on ubuntu-latest.
       - name: Optional host_h4_smoke batch1
         continue-on-error: true

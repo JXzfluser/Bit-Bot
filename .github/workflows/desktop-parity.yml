@@ -24,11 +24,21 @@ on:
     branches:
       - cursor/next-target-v1
       - main
+      # 2026-11-22:这条 workflow **一次都没跑过** —— 查 GitHub Actions API 的
+      # actions/runs 返回空。机械原因就在这一段:push 只监听
+      # `cursor/next-target-v1` 与 `main`,而实际开发线一直在 `feat/**` 上
+      # ⇒ push 到那条线**根本不触发** ⇒ ⇒ 「CI 跑 all ⇒ 含 L3」这个保障
+      # 只是纸面上的,产品主键门(黄金旅程)坏了几个月都没人知道。
+      # 2026-12-12：`feat/**` 从 push 里撤掉。开着 PR 时同一次提交会同时触发
+      # push 与 pull_request 两条全量矩阵，两条各跑 ~80 分钟、抢同一个 Xvfb/端口，
+      # 还把 `concurrency` 的 cancel 变成「自己取消自己」的一半证据。
+      # 开发分支的矩阵由 pull_request 那条负责；main 仍保留 push 保障。
   pull_request:
     branches:
       - main
+      - 'feat/**' 
 
-# 矩阵要 15 分钟上下；新推一次就取消旧的那次，别让两条抢同一个 Xvfb/端口。
+# 全量矩阵实测 80 分钟左右；新推一次就取消旧的那次，别让两条抢同一个 Xvfb/端口。
 concurrency:
   group: desktop-parity-${{ github.ref }}
   cancel-in-progress: true
@@ -36,7 +46,7 @@ concurrency:
 jobs:
   matrix:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     permissions:
       contents: read
     steps:
@@ -150,6 +160,7 @@ jobs:
             /tmp/g4*.log
             /tmp/g5*.log
             /tmp/g6*.log
+            /tmp/g13*.log
             /tmp/gp1*.log
           if-no-files-found: ignore
           retention-days: 14

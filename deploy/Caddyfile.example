@@ -1,0 +1,45 @@
+# Caddy 反代示例：把运行时包在 HTTPS 后面。
+#
+# 装：
+#   sudo cp deploy/Caddyfile.example /etc/caddy/Caddyfile
+#   sudo sed -i 's/bot.example.com/你的域名/' /etc/caddy/Caddyfile
+#   sudo systemctl reload caddy
+#
+# 三条不能省：
+#   1) SSE 必须关掉缓冲（flush_interval -1），否则 /events 会整段憋住，
+#      手机上就是「在线但什么都不动」；
+#   2) 访问日志别记 query（?token= 就在里面）；这里干脆关掉访问日志，
+#      要排错再临时打开；
+#   3) 上游只连 127.0.0.1，公网只开 443。
+
+bot.example.com {
+	encode zstd gzip
+
+	# SSE：不缓冲、不压缩、长连接放久一点
+	@events path /events
+	handle @events {
+		reverse_proxy 127.0.0.1:18768 {
+			flush_interval -1
+			transport http {
+				read_timeout 0
+			}
+		}
+	}
+
+	# 其它接口
+	handle {
+		reverse_proxy 127.0.0.1:18768
+	}
+
+	# 访问日志：默认丢弃（别把 ?token= 写进磁盘）
+	log {
+		output discard
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		-Server
+	}
+}

@@ -3,11 +3,12 @@
 /// See docs/non-goals.md NG-003.
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct UserPrivateWorkflow {
   name : String
   description : String
   skill_md : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend UserPrivateWorkflow with Eq::{equal, not_equal}

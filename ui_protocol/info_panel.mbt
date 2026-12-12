@@ -5,13 +5,14 @@
 
 ///|
 /// Section keys present on the per-agent info panel (closed set from app-ui.md).
+#derive(Eq, Debug)
 pub(all) enum InfoPanelSection {
   DesktopPreview
   Routines
   Channels
   Members
   GearSettings
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend InfoPanelSection with Eq::{equal, not_equal}
@@ -32,10 +33,11 @@ pub fn InfoPanelSection::label(self : InfoPanelSection) -> String {
 
 ///|
 /// Open triggers for the per-agent panel (≠ global Settings).
+#derive(Eq, Debug)
 pub(all) enum InfoPanelOpenTrigger {
   ClickAgentName
   KeyboardShortcut // Cmd+Shift+I
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend InfoPanelOpenTrigger with Eq::{equal, not_equal}
@@ -45,6 +47,7 @@ pub extend InfoPanelOpenTrigger with Debug::{to_repr}
 
 ///|
 /// Kernel-contract snapshot of the per-agent info panel fields.
+#derive(Eq, Debug)
 pub(all) struct PerAgentInfoPanel {
   agent_id : String
   has_desktop_preview : Bool
@@ -53,7 +56,7 @@ pub(all) struct PerAgentInfoPanel {
   has_members : Bool
   has_gear_settings : Bool
   open_trigger : InfoPanelOpenTrigger
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend PerAgentInfoPanel with Eq::{equal, not_equal}

@@ -143,7 +143,9 @@ async function leg(kernelId, cron, kernelPrompt, opts) {
   /* ---- T8：静态接线 —— 群回合必须把「用户原话」交下去 ---- */
   const REPO = path.join(__dirname, "..");
   const runtimeJs = fs.readFileSync(path.join(REPO, "hosts/shared/room_runtime.js"), "utf8");
-  const responder = (runtimeJs.match(/async function runResponderTurn[\s\S]{0,3000}?\n  \}/) || [""])[0];
+  /* 3000 字窗口在 runResponderTurn 变长之后匹配不到（空串 ⇒ 判据假红）。
+     放宽到 24000 字，仍截到函数收尾。 */
+  const responder = (runtimeJs.match(/async function runResponderTurn[\s\S]{0,24000}?\n  \}/) || [""])[0];
   /\n\s*userText\s*:/.test(responder)
     ? ok("T8 成员回合把用户原话交给了效果执行（runTurn opts.userText 在位）")
     : bad("T8 成员回合没交 userText：群里排的程又会被编排 prompt 污染");

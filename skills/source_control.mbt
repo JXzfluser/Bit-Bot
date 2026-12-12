@@ -4,6 +4,7 @@
 
 ///|
 /// Repo classification for source-control routing.
+#derive(Eq, Debug)
 pub(all) enum ScRepoKind {
   /// Native Origin repository.
   NativeOrigin
@@ -11,7 +12,7 @@ pub(all) enum ScRepoKind {
   GithubMirror
   /// Plain GitHub (non-Origin) repository.
   GithubNative
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend ScRepoKind with Eq::{equal, not_equal}
@@ -21,10 +22,11 @@ pub extend ScRepoKind with Debug::{to_repr}
 
 ///|
 /// Backend / MCP namespace the skill should route to.
+#derive(Eq, Debug)
 pub(all) enum ScBackend {
   Origin
   Github
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend ScBackend with Eq::{equal, not_equal}

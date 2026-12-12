@@ -2,13 +2,14 @@
 /// CM-0805: request_box_help — handoff itself is the ask; do not pre-ask「要交棒吗」.
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct BoxHelpHandoff {
   reason : String
   /// The handoff card / message IS the ask (no prior yes/no).
   handoff_message : String
   is_ask : Bool
   pre_asked : Bool
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend BoxHelpHandoff with Eq::{equal, not_equal}

@@ -3,12 +3,13 @@
 /// Kernel-contract only.
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ConnectorIdentityKind {
   /// App / client-credentials style identity (insufficient for user-scoped actions).
   AppIdentity
   /// User signed-in browser session.
   UserBrowserSession
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend ConnectorIdentityKind with Eq::{equal, not_equal}
@@ -25,10 +26,11 @@ pub fn ConnectorIdentityKind::label(self : ConnectorIdentityKind) -> String {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum IdentityRequirement {
   AppSufficient
   UserIdentityRequired
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend IdentityRequirement with Eq::{equal, not_equal}
@@ -37,12 +39,13 @@ pub extend IdentityRequirement with Eq::{equal, not_equal}
 pub extend IdentityRequirement with Debug::{to_repr}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum IdentityResolution {
   /// Current identity is enough.
   Proceed(identity~ : ConnectorIdentityKind)
   /// App identity insufficient — switch to signed-in browser session.
   SwitchToSignedInBrowser(reason~ : String)
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend IdentityResolution with Eq::{equal, not_equal}

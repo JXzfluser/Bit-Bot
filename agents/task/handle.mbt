@@ -1,5 +1,6 @@
 ///|
 /// CM-1206: subagent lifecycle status.
+#derive(Eq, Debug)
 pub(all) enum SubagentStatus {
   Starting
   Running
@@ -7,7 +8,7 @@ pub(all) enum SubagentStatus {
   Completed(summary~ : String)
   Failed(message~ : String)
   Stopped
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend SubagentStatus with Eq::{equal, not_equal}
@@ -25,6 +26,7 @@ pub fn SubagentStatus::is_terminal(self : SubagentStatus) -> Bool {
 
 ///|
 /// CM-1201: Task executor handle — parent synthesizes; child must not user-send.
+#derive(Eq, Debug)
 pub(all) struct SubagentHandle {
   id : String
   kind : @agents.SubagentType
@@ -35,7 +37,7 @@ pub(all) struct SubagentHandle {
   mut result_summary : String?
   /// CM-1205: follow-up messages delivered while running.
   mut inbox : Array[String]
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend SubagentHandle with Eq::{equal, not_equal}
@@ -109,11 +111,12 @@ pub fn SubagentHandle::parent_should_wake(self : SubagentHandle) -> Bool {
 ///|
 /// CM-2133: how a parent waits on a background subagent.
 /// Busy-loop CheckSubagent is forbidden; use completion-wake / yield.
+#derive(Eq, Debug)
 pub(all) enum ParentWaitMode {
   BusyLoopCheck
   CompletionWake
   YieldUntilWake
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend ParentWaitMode with Eq::{equal, not_equal}
@@ -214,11 +217,12 @@ pub fn SubagentHandle::report_need_approval(
 
 ///|
 /// Lightweight report returned by child (parent maps to security ApprovalCard).
+#derive(Eq, Debug)
 pub(all) struct NeedApprovalReport {
   child_id : String
   request_id : String
   summary : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend NeedApprovalReport with Eq::{equal, not_equal}
@@ -233,10 +237,11 @@ pub fn NeedApprovalReport::is_need_approval(self : NeedApprovalReport) -> Bool {
 
 ///|
 /// CM-1203: knowledgeWork report recovered by parent.
+#derive(Eq, Debug)
 pub(all) struct KnowledgeWorkReport {
   task_id : String
   summary : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend KnowledgeWorkReport with Eq::{equal, not_equal}
@@ -285,11 +290,12 @@ pub fn run_knowledge_work_task(
 
 ///|
 /// CM-1204: watchVideo / videoReview conclusion.
+#derive(Eq, Debug)
 pub(all) struct WatchVideoConclusion {
   task_id : String
   video_path : String
   conclusion : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend WatchVideoConclusion with Eq::{equal, not_equal}
@@ -353,9 +359,10 @@ pub fn run_watch_video_task(
 
 ///|
 /// CM-1205: follow-up message delivered to a running subagent.
+#derive(Eq, Debug)
 pub(all) struct SubagentMessage {
   body : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend SubagentMessage with Eq::{equal, not_equal}
@@ -415,6 +422,7 @@ pub fn SubagentHandle::query_status(self : SubagentHandle) -> SubagentStatus {
 
 ///|
 /// CM-1603: watchVideo answer grounded in extracted frames.
+#derive(Eq, Debug)
 pub(all) struct WatchVideoFrameAnswer {
   task_id : String
   video_path : String
@@ -422,7 +430,7 @@ pub(all) struct WatchVideoFrameAnswer {
   /// Captions from tools/media frames used for grounding.
   frame_captions : Array[String]
   answer : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend WatchVideoFrameAnswer with Eq::{equal, not_equal}
@@ -499,6 +507,7 @@ pub fn run_watch_video_answer_from_frames(
 
 ///|
 /// CM-2136: preserved task context for resume after terminal completion.
+#derive(Eq, Debug)
 pub(all) struct TaskResumeContext {
   task_id : String
   parent_turn_id : String
@@ -506,7 +515,7 @@ pub(all) struct TaskResumeContext {
   prior_summary : String
   inbox : Array[String]
   kind : @agents.SubagentType
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend TaskResumeContext with Eq::{equal, not_equal}

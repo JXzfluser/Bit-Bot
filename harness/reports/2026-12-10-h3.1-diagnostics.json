@@ -1,0 +1,532 @@
+{
+  "experiment": "H3.1 absolute-claim regression fix",
+  "date": "2026-12-10",
+  "formal_skill": "harness/skills/wechat-writer/SKILL.md",
+  "formal_sha1": "83095d5cc1910dcdb4bb12dfcfe45cd1ac230c42",
+  "candidates": [
+    {
+      "name": "v1",
+      "file": "harness/candidates/2026-12-10-h3.1-g06-absolute.md",
+      "result": {
+        "at": "2026-12-10T14:27:31.160Z",
+        "decision": {
+          "keep": false,
+          "tolerance": "robust",
+          "reason": "整体门禁未达 +10 个百分点（0.85 → 0.9333，需 ≥ 0.9500）"
+        },
+        "base": {
+          "gate": 0.85,
+          "score": 3349.33,
+          "humanness": 87.57,
+          "errors": 0
+        },
+        "candidate": {
+          "gate": 0.9333,
+          "score": 3565.99,
+          "humanness": 88.67,
+          "errors": 0
+        },
+        "drops": [
+          {
+            "id": "g12-heldback",
+            "base": 0.6666666666666666,
+            "cand": 0,
+            "delta": -66.7,
+            "cand_blockers": [
+              "absolute_claim"
+            ],
+            "cand_drift": []
+          }
+        ],
+        "gains": [
+          {
+            "id": "g04-goal-object",
+            "base": 0.6666666666666666,
+            "cand": 1,
+            "delta": 33.3,
+            "cand_blockers": [],
+            "cand_drift": []
+          },
+          {
+            "id": "g05-log-rotation",
+            "base": 0.6666666666666666,
+            "cand": 1,
+            "delta": 33.3,
+            "cand_blockers": [],
+            "cand_drift": []
+          },
+          {
+            "id": "g06-thin-shell",
+            "base": 0,
+            "cand": 1,
+            "delta": 100,
+            "cand_blockers": [],
+            "cand_drift": []
+          },
+          {
+            "id": "g09-dry-run",
+            "base": 0.6666666666666666,
+            "cand": 1,
+            "delta": 33.3,
+            "cand_blockers": [],
+            "cand_drift": []
+          },
+          {
+            "id": "g17-no-new-buttons",
+            "base": 0.6666666666666666,
+            "cand": 1,
+            "delta": 33.3,
+            "cand_blockers": [],
+            "cand_drift": []
+          }
+        ],
+        "per_brief": [
+          {
+            "id": "g01-weekly-report",
+            "base": 1,
+            "cand": 1,
+            "delta": 0,
+            "cand_blockers": [],
+            "cand_drift": []
+          },
+          {
+            "id": "g02-topic-gate",
+            "base": 1,
+            "cand": 1,
+            "delta": 0,
+            "cand_blockers": [],
+            "cand_drift": []
+          },
+          {
+            "id": "g03-evals-not-tools",
+            "base": 1,
+            "cand": 1,
+            "delta": 0,
+            "cand_blockers": [],
+            "cand_drift": []
+          },
+          {
+            "id": "g04-goal-object",
+            "base": 0.6666666666666666,
+            "cand": 1,
+            "delta": 33.3,
+            "cand_blockers": [],
+            "cand_drift": []
+          },
+          {
+            "id": "g05-log-rotation",
+            "base": 0.6666666666666666,
+            "cand": 1,
+            "delta": 33.3,
+            "cand_blockers": [],
+            "cand_drift": []
+          },
+          {
+            "id": "g06-thin-shell",
+            "base": 0,
+            "cand": 1,
+            "delta": 100,
+            "cand_blockers": [],
+            "cand_drift": []
+          },
+          {
+            "id": "g07-code-gates",
+            "base": 1,
+            "cand": 1,
+            "delta": 0,
+            "cand_blockers": [],
+            "cand_drift": []
+          },
+          {
+            "id": "g08-tool-call-bug",
+            "base": 1,
+            "cand": 1,
+            "delta": 0,
+            "cand_blockers": [],
+            "cand_drift": []
+          },
+          {
+            "id": "g09-dry-run",
+            "base": 0.6666666666666666,
+            "cand": 1,
+            "delta": 33.3,
+            "cand_blockers": [],
+            "cand_drift": []
+          },
+          {
+            "id": "g10-evidence",
+            "base": 1,
+            "cand": 1,
+            "delta": 0,
+            "cand_blockers": [],
+            "cand_drift": []
+          },
+          {
+            "id": "g11-one-step",
+            "base": 1,
+            "cand": 1,
+            "delta": 0,
+            "cand_blockers": [],
+            "cand_drift": []
+          },
+          {
+            "id": "g12-heldback",
+            "base": 0.6666666666666666,
+            "cand": 0,
+            "delta": -66.7,
+            "cand_blockers": [
+              "absolute_claim"
+            ],
+            "cand_drift": []
+          },
+          {
+            "id": "g13-h2-sample",
+            "base": 1,
+            "cand": 1,
+            "delta": 0,
+            "cand_blockers": [],
+            "cand_drift": []
+          },
+          {
+            "id": "g14-funnel",
+            "base": 0.6666666666666666,
+            "cand": 0.6666666666666666,
+            "delta": 0,
+            "cand_blockers": [
+              "absolute_claim"
+            ],
+            "cand_drift": []
+          },
+          {
+            "id": "g15-blocked",
+            "base": 1,
+            "cand": 1,
+            "delta": 0,
+            "cand_blockers": [],
+            "cand_drift": []
+          },
+          {
+            "id": "g16-dont-touch-grader",
+            "base": 1,
+            "cand": 1,
+            "delta": 0,
+            "cand_blockers": [],
+            "cand_drift": []
+          },
+          {
+            "id": "g17-no-new-buttons",
+            "base": 0.6666666666666666,
+            "cand": 1,
+            "delta": 33.3,
+            "cand_blockers": [],
+            "cand_drift": []
+          },
+          {
+            "id": "g18-one-next-step",
+            "base": 1,
+            "cand": 1,
+            "delta": 0,
+            "cand_blockers": [],
+            "cand_drift": []
+          },
+          {
+            "id": "g19-provider-fallback",
+            "base": 1,
+            "cand": 1,
+            "delta": 0,
+            "cand_blockers": [],
+            "cand_drift": []
+          },
+          {
+            "id": "g20-harness-memory",
+            "base": 1,
+            "cand": 1,
+            "delta": 0,
+            "cand_blockers": [],
+            "cand_drift": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "v2",
+      "file": "harness/candidates/2026-12-10-h3.1-absolute-v2.md",
+      "result": {
+        "at": "2026-12-10T14:30:40.280Z",
+        "decision": {
+          "keep": false,
+          "tolerance": "robust",
+          "reason": "整体门禁未达 +10 个百分点（0.8833 → 0.95，需 ≥ 0.9833）"
+        },
+        "base": {
+          "gate": 0.8833,
+          "score": 3430.66,
+          "humanness": 87.9,
+          "errors": 0
+        },
+        "candidate": {
+          "gate": 0.95,
+          "score": 3592,
+          "humanness": 88.05,
+          "errors": 0
+        },
+        "drops": [
+          {
+            "id": "g07-code-gates",
+            "base": 1,
+            "cand": 0.6666666666666666,
+            "delta": -33.3,
+            "cand_blockers": [
+              "numbers_drift"
+            ],
+            "cand_drift": [
+              "34"
+            ]
+          },
+          {
+            "id": "g14-funnel",
+            "base": 1,
+            "cand": 0.6666666666666666,
+            "delta": -33.3,
+            "cand_blockers": [
+              "absolute_claim"
+            ],
+            "cand_drift": []
+          },
+          {
+            "id": "g20-harness-memory",
+            "base": 1,
+            "cand": 0.6666666666666666,
+            "delta": -33.3,
+            "cand_blockers": [
+              "absolute_claim"
+            ],
+            "cand_drift": []
+          }
+        ],
+        "gains": [
+          {
+            "id": "g01-weekly-report",
+            "base": 0.6666666666666666,
+            "cand": 1,
+            "delta": 33.3,
+            "cand_blockers": [],
+            "cand_drift": []
+          },
+          {
+            "id": "g04-goal-object",
+            "base": 0.6666666666666666,
+            "cand": 1,
+            "delta": 33.3,
+            "cand_blockers": [],
+            "cand_drift": []
+          },
+          {
+            "id": "g06-thin-shell",
+            "base": 0.3333333333333333,
+            "cand": 1,
+            "delta": 66.7,
+            "cand_blockers": [],
+            "cand_drift": []
+          },
+          {
+            "id": "g09-dry-run",
+            "base": 0.6666666666666666,
+            "cand": 1,
+            "delta": 33.3,
+            "cand_blockers": [],
+            "cand_drift": []
+          },
+          {
+            "id": "g12-heldback",
+            "base": 0.6666666666666666,
+            "cand": 1,
+            "delta": 33.3,
+            "cand_blockers": [],
+            "cand_drift": []
+          },
+          {
+            "id": "g18-one-next-step",
+            "base": 0.6666666666666666,
+            "cand": 1,
+            "delta": 33.3,
+            "cand_blockers": [],
+            "cand_drift": []
+          }
+        ],
+        "per_brief": [
+          {
+            "id": "g01-weekly-report",
+            "base": 0.6666666666666666,
+            "cand": 1,
+            "delta": 33.3,
+            "cand_blockers": [],
+            "cand_drift": []
+          },
+          {
+            "id": "g02-topic-gate",
+            "base": 1,
+            "cand": 1,
+            "delta": 0,
+            "cand_blockers": [],
+            "cand_drift": []
+          },
+          {
+            "id": "g03-evals-not-tools",
+            "base": 1,
+            "cand": 1,
+            "delta": 0,
+            "cand_blockers": [],
+            "cand_drift": []
+          },
+          {
+            "id": "g04-goal-object",
+            "base": 0.6666666666666666,
+            "cand": 1,
+            "delta": 33.3,
+            "cand_blockers": [],
+            "cand_drift": []
+          },
+          {
+            "id": "g05-log-rotation",
+            "base": 1,
+            "cand": 1,
+            "delta": 0,
+            "cand_blockers": [],
+            "cand_drift": []
+          },
+          {
+            "id": "g06-thin-shell",
+            "base": 0.3333333333333333,
+            "cand": 1,
+            "delta": 66.7,
+            "cand_blockers": [],
+            "cand_drift": []
+          },
+          {
+            "id": "g07-code-gates",
+            "base": 1,
+            "cand": 0.6666666666666666,
+            "delta": -33.3,
+            "cand_blockers": [
+              "numbers_drift"
+            ],
+            "cand_drift": [
+              "34"
+            ]
+          },
+          {
+            "id": "g08-tool-call-bug",
+            "base": 1,
+            "cand": 1,
+            "delta": 0,
+            "cand_blockers": [],
+            "cand_drift": []
+          },
+          {
+            "id": "g09-dry-run",
+            "base": 0.6666666666666666,
+            "cand": 1,
+            "delta": 33.3,
+            "cand_blockers": [],
+            "cand_drift": []
+          },
+          {
+            "id": "g10-evidence",
+            "base": 1,
+            "cand": 1,
+            "delta": 0,
+            "cand_blockers": [],
+            "cand_drift": []
+          },
+          {
+            "id": "g11-one-step",
+            "base": 1,
+            "cand": 1,
+            "delta": 0,
+            "cand_blockers": [],
+            "cand_drift": []
+          },
+          {
+            "id": "g12-heldback",
+            "base": 0.6666666666666666,
+            "cand": 1,
+            "delta": 33.3,
+            "cand_blockers": [],
+            "cand_drift": []
+          },
+          {
+            "id": "g13-h2-sample",
+            "base": 1,
+            "cand": 1,
+            "delta": 0,
+            "cand_blockers": [],
+            "cand_drift": []
+          },
+          {
+            "id": "g14-funnel",
+            "base": 1,
+            "cand": 0.6666666666666666,
+            "delta": -33.3,
+            "cand_blockers": [
+              "absolute_claim"
+            ],
+            "cand_drift": []
+          },
+          {
+            "id": "g15-blocked",
+            "base": 1,
+            "cand": 1,
+            "delta": 0,
+            "cand_blockers": [],
+            "cand_drift": []
+          },
+          {
+            "id": "g16-dont-touch-grader",
+            "base": 1,
+            "cand": 1,
+            "delta": 0,
+            "cand_blockers": [],
+            "cand_drift": []
+          },
+          {
+            "id": "g17-no-new-buttons",
+            "base": 1,
+            "cand": 1,
+            "delta": 0,
+            "cand_blockers": [],
+            "cand_drift": []
+          },
+          {
+            "id": "g18-one-next-step",
+            "base": 0.6666666666666666,
+            "cand": 1,
+            "delta": 33.3,
+            "cand_blockers": [],
+            "cand_drift": []
+          },
+          {
+            "id": "g19-provider-fallback",
+            "base": 1,
+            "cand": 1,
+            "delta": 0,
+            "cand_blockers": [],
+            "cand_drift": []
+          },
+          {
+            "id": "g20-harness-memory",
+            "base": 1,
+            "cand": 0.6666666666666666,
+            "delta": -33.3,
+            "cand_blockers": [
+              "absolute_claim"
+            ],
+            "cand_drift": []
+          }
+        ]
+      }
+    }
+  ],
+  "conclusion": "Both candidates rejected by robust. Formal Skill unchanged. v1 fixed g06 but broke g12; v2 fixed g06 and g12 but had 3 drops and 1 drift, and gate gain was only +6.7 points against a 0.8833 baseline.",
+  "open_decision": "robust compares one noisy baseline to one candidate; at baseline 0.8833 a candidate at 0.95 still fails the +10 point gate."
+}

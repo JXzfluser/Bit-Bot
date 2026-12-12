@@ -3,13 +3,14 @@
 /// Routine phase must use the latest timestamp.
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum RoutinePhase {
   Idle
   Scheduled
   Running
   Completed
   Failed
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend RoutinePhase with Eq::{equal, not_equal}
@@ -30,13 +31,14 @@ pub fn RoutinePhase::label(self : RoutinePhase) -> String {
 
 ///|
 /// One automation_status snapshot injected as a system reminder.
+#derive(Eq, Debug)
 pub(all) struct AutomationStatus {
   routine_id : String
   phase : RoutinePhase
   /// Latest event timestamp (RFC3339); phase reporting must use this value.
   timestamp : String
   summary : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend AutomationStatus with Eq::{equal, not_equal}
@@ -122,10 +124,11 @@ pub fn AutomationStatusTracker::reminder_uses_timestamp(
 
 ///|
 /// CM-0417: one routine line for the system reminder — id + folder, no prompt.
+#derive(Eq, Debug)
 pub(all) struct RoutineStatusEntry {
   routine_id : String
   folder_id : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend RoutineStatusEntry with Eq::{equal, not_equal}

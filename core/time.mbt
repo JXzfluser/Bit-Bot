@@ -1,8 +1,9 @@
 ///|
 /// IANA-style timezone label used when reporting times to the user.
+#derive(Eq, Debug)
 pub(all) struct TimeZone {
   label : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend TimeZone with Eq::{equal, not_equal}
@@ -17,9 +18,10 @@ pub fn TimeZone::asia_shanghai() -> TimeZone {
 
 ///|
 /// Opaque instant as RFC3339 string until HostAbi provides real clocks.
+#derive(Eq, Debug)
 pub(all) struct Instant {
   rfc3339 : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend Instant with Eq::{equal, not_equal}

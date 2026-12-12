@@ -4,11 +4,12 @@
 
 ///|
 /// Tenant + team (+ optional channel) scope for Teams.
+#derive(Eq, Debug)
 pub(all) struct TeamsScope {
   tenant_id : String
   team_id : String
   channel_id : String?
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend TeamsScope with Eq::{equal, not_equal}
@@ -78,12 +79,13 @@ pub fn parse_teams_scope(raw : String) -> Result[TeamsScope, String] {
 
 ///|
 /// Inbound Teams message bound to a scope.
+#derive(Eq, Debug)
 pub(all) struct TeamsInbound {
   scope : TeamsScope
   message_id : String
   sender : String
   body : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend TeamsInbound with Eq::{equal, not_equal}
@@ -93,10 +95,11 @@ pub extend TeamsInbound with Debug::{to_repr}
 
 ///|
 /// Outbound delivery plan for Teams.
+#derive(Eq, Debug)
 pub(all) enum TeamsOutboundPlan {
   Deliver(scope~ : TeamsScope, body~ : String)
   Rejected(reason~ : String)
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend TeamsOutboundPlan with Eq::{equal, not_equal}
@@ -123,10 +126,11 @@ pub fn plan_teams_outbound(
 
 ///|
 /// Routine trigger binding for Teams events (CM-1107 + CM-0409 shape).
+#derive(Eq, Debug)
 pub(all) struct TeamsRoutineTrigger {
   scope : TeamsScope
   event_kind : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend TeamsRoutineTrigger with Eq::{equal, not_equal}

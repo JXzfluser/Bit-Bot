@@ -1,65 +1,283 @@
 "use strict";
 
 const { contextBridge, ipcRenderer, webUtils } = require("electron");
+/* 运行时管线（阶段 3）：只在 BITBOT_RUNTIME_URL/TOKEN 都在时才活。
+   没配就 enabled=false，界面继续走 IPC —— 不偷偷连默认地址。
+   注意：窗口是 sandbox:true，preload 里**不能** require 仓内模块（只有 electron
+   和几个内建 polyfill 可用）。所以这里就地写一份最小客户端，算法与
+   hosts/shared/runtime_client.js 对齐：POST /rpc 带 Bearer；事件先换一次性票，再 GET /events?ticket=。
+   共享层那份留给 Node 侧（main / 脚本 / 服务端），两边不互相 require。 */
+/* 配置从主进程同步拿（sandbox 下 process.env 不可靠，主进程才是环境变量的真出处）；
+   主进程还没回话时退回 env，两边都没有就是 disabled。 */
+const RT_CFG = (() => {
+  try {
+    const c = ipcRenderer.sendSync("bitbot:runtime:config");
+    if (c && typeof c === "object") return c;
+  } catch {}
+  try {
+    return {
+      url: (process.env && process.env.BITBOT_RUNTIME_URL) || "",
+      token: (process.env && process.env.BITBOT_RUNTIME_TOKEN) || "",
+    };
+  } catch {
+    return { url: "", token: "" };
+  }
+})();
+const RUNTIME_URL = String(RT_CFG.url || "").replace(/\/+$/, "");
+const RUNTIME_TOKEN = String(RT_CFG.token || "");
+const runtimeClient = {
+  get enabled() { return !!(RUNTIME_URL && RUNTIME_TOKEN); },
+  get url() { return RUNTIME_URL; },
+  get transport() { return this.enabled ? "http" : "none"; },
+  async call(method, ...args) {
+    if (!this.enabled) return { ok: false, error: "runtime_not_configured" };
+    try {
+      const resp = await fetch(RUNTIME_URL + "/rpc", {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: "Bearer " + RUNTIME_TOKEN },
+        body: JSON.stringify({ method, args }),
+      });
+      const data = await resp.json().catch(() => null);
+      if (!resp.ok) {
+        return { ok: false, error: (data && (data.error || data.code)) || "http_" + resp.status };
+      }
+      return data && Object.prototype.hasOwnProperty.call(data, "result") ? data.result : data;
+    } catch (e) {
+      return { ok: false, error: "runtime_unreachable", detail: String((e && e.message) || e) };
+    }
+  },
+  async health() {
+    if (!this.enabled) return { ok: false, error: "runtime_not_configured" };
+    try {
+      const resp = await fetch(RUNTIME_URL + "/healthz");
+      return { ok: resp.ok, status: resp.status };
+    } catch (e) {
+      return { ok: false, error: "runtime_unreachable" };
+    }
+  },
+  subscribe(handler, opts) {
+    if (!this.enabled) throw new Error("runtime_not_configured");
+    let es = null;
+    let closed = false;
+    let retry = null;
+    const onMsg = (ev) => {
+      let payload = null;
+      try { payload = JSON.parse(ev.data); } catch { payload = { raw: ev.data }; }
+      try { handler(payload); } catch {}
+    };
+    const names = (opts && opts.events) || null;
+    /* 一次性票：长期 token 只放在 POST 的请求头里，不落 URL。 */
+    const open = async () => {
+      if (closed) return;
+      let ticket = "";
+      try {
+        const r = await fetch(RUNTIME_URL + "/rpc", {
+          method: "POST",
+          headers: { "content-type": "application/json", authorization: "Bearer " + RUNTIME_TOKEN },
+          body: JSON.stringify({ method: "events.ticket", args: [{}] }),
+        });
+        const d = await r.json().catch(() => null);
+        ticket = (d && d.result && d.result.ticket) || "";
+      } catch {
+        ticket = "";
+      }
+      if (closed || !ticket) {
+        if (!closed) retry = setTimeout(open, 2000);
+        return;
+      }
+      es = new EventSource(RUNTIME_URL + "/events?ticket=" + encodeURIComponent(ticket));
+      if (names && names.length) names.forEach((n) => es.addEventListener(n, onMsg));
+      else es.onmessage = onMsg;
+      es.onerror = () => {
+        if (closed) return;
+        try { es.close(); } catch {}
+        es = null;
+        clearTimeout(retry);
+        retry = setTimeout(open, 1500);
+      };
+    };
+    open();
+    return () => {
+      closed = true;
+      clearTimeout(retry);
+      if (es) es.close();
+    };
+  },
+};
+/* 阶段 3 的**唯一**岔路口：渲染层还照旧写 `bitbot.x.y()`，但到这里先看有没有
+   配运行时（BITBOT_RUNTIME_URL + TOKEN）。
+   - 配了，且这个通道已经有服务端方法 → 走 HTTP（同一个数据根、同一份业务实现）；
+   - 没配，或通道还没搬（壳专属：文件选择器、系统通知、屏幕截帧…）→ 原样走 IPC。
+   默认（没配环境变量）行为与改动前**一字不差** —— 这也是为什么能一步一步换。 */
+const CHANNEL_TO_METHOD = {
+  "bitbot:boot": "boot",
+  "bitbot:turn": "turn",
+  "bitbot:turn:cancel": "turn.cancel",
+  "bitbot:loop-approval:answer": "turn.approval",
+  "bitbot:readArtifact": "readArtifact",
+  "bitbot:saveArtifact": "saveArtifact",
+  "bitbot:exportText": "exportText",
+  "bitbot:surface:read": "surface.read",
+  "bitbot:sessions:list": "sessions.list",
+  "bitbot:sessions:get": "sessions.get",
+  "bitbot:sessions:create": "sessions.create",
+  "bitbot:sessions:setActive": "sessions.setActive",
+  "bitbot:sessions:append": "sessions.append",
+  "bitbot:sessions:rename": "sessions.rename",
+  "bitbot:sessions:delete": "sessions.delete",
+  "bitbot:sessions:react": "sessions.react",
+  "bitbot:bots:list": "bots.list",
+  "bitbot:bots:detail": "bots.detail",
+  "bitbot:bots:op": "bots.op",
+  "bitbot:bots:setGroup": "bots.setGroup",
+  "bitbot:bots:setPrompt": "bots.setPrompt",
+  "bitbot:bots:setDeliverable": "bots.setDeliverable",
+  "bitbot:rooms:list": "rooms.list",
+  "bitbot:rooms:create": "rooms.create",
+  "bitbot:rooms:orchestrate": "rooms.orchestrate",
+  "bitbot:rooms:task:steer": "rooms.task.steer",
+  "bitbot:rooms:task:reassign": "rooms.task.reassign",
+  "bitbot:rooms:task:cancel": "rooms.task.cancel",
+  "bitbot:tasks:list": "tasks.list",
+  "bitbot:settings:get": "settings.get",
+  "bitbot:settings:set": "settings.set",
+  "bitbot:secrets:status": "secrets.status",
+  "bitbot:secrets:set": "secrets.set",
+  "bitbot:secrets:probeLlm": "secrets.probeLlm",
+  "bitbot:secrets:probeCnChannels": "secrets.probeCnChannels",
+  "bitbot:llm:status": "llm.status",
+  "bitbot:llm:catalog": "llm.catalog",
+  "bitbot:llm:models": "llm.models",
+  "bitbot:llm:extractTeam": "llm.extractTeam",
+  "bitbot:llm:budget": "llm.budget",
+  "bitbot:cn:status": "cn.status",
+  "bitbot:plugins": "plugins.manifest",
+  "bitbot:plugins:list": "plugins.list",
+  "bitbot:plugins:op": "plugins.op",
+  "bitbot:plugins:toolToggle": "plugins.toolToggle",
+  "bitbot:attachments:preview": "attachments.preview",
+  "bitbot:badge:set": "badge.set",
+  "bitbot:approvals:listPending": "approvals.listPending",
+  "bitbot:approvals:decide": "approvals.decide",
+  "bitbot:approvals:rule": "approvals.rule",
+  "bitbot:approvals:listRules": "approvals.listRules",
+  "bitbot:approvals:removeRule": "approvals.removeRule",
+  "bitbot:approvals:match": "approvals.match",
+  "bitbot:approvals:denyReceipt": "approvals.denyReceipt",
+  "bitbot:approvals:runAllowed": "approvals.runAllowed",
+  "bitbot:activity:list": "activity.list",
+  "bitbot:agents:state": "agents.state",
+  "bitbot:agents:workspace": "agents.workspace",
+  "bitbot:agents:memory": "memory",
+  "bitbot:conn:list": "connections.list",
+  "bitbot:conn:save": "connections.save",
+  "bitbot:conn:test": "connections.test",
+  "bitbot:prompts": "prompts",
+  "bitbot:dags": "dags",
+  "bitbot:daemon:status": "daemon.status",
+  "bitbot:daemon:ensure": "daemon.ensure",
+  "bitbot:file:readText": "file.readText",
+  "bitbot:webfetch": "webfetch",
+  "bitbot:team:workspace": "team.createWorkspace",
+  "bitbot:msg:delete": "messages.delete",
+  "bitbot:msg:regenerate": "messages.regenerate",
+  "bitbot:routines:list": "routines.list",
+  "bitbot:routines:op": "routines.op",
+  "bitbot:routines:lifecycle": "routines.lifecycle",
+  "bitbot:account:status": "account.status",
+  "bitbot:account:signIn": "account.signIn",
+  "bitbot:account:setEmail": "account.setEmail",
+  "bitbot:account:signOut": "account.signOut",
+  "bitbot:account:switch": "account.switch",
+  "bitbot:usage:week": "usage.week",
+  "bitbot:product:status": "product.status",
+  "bitbot:bot:abilities:get": "botAbilities.get",
+  "bitbot:privacy:status": "privacy.status",
+  "bitbot:voice:ingest": "voice.ingest",
+  "bitbot:skills:list": "skills.list",
+  "bitbot:templates:list": "templates.list",
+  "bitbot:templates:create": "templates.create",
+  "bitbot:computer:state": "computer.state",
+  "bitbot:artifacts:reviewByBot": "artifacts.reviewByBot",
+};
+
+/* 岔路口本身。名字叫 invoke 是为了让 149 个调用点改一个词就换管道；
+   壳专属通道原样落回 ipcRenderer。 */
+function invoke(channel, ...args) {
+  const method = CHANNEL_TO_METHOD[channel];
+  if (method && runtimeClient.enabled) {
+    return runtimeClient.call(method, ...args);
+  }
+  return ipcRenderer.invoke(channel, ...args);
+}
+
 
 contextBridge.exposeInMainWorld("bitbot", {
-  boot: () => ipcRenderer.invoke("bitbot:boot"),
-  turn: (text, opts) => ipcRenderer.invoke("bitbot:turn", text, opts || {}),
-  cancelTurn: () => ipcRenderer.invoke("bitbot:turn:cancel"),
+  boot: () => invoke("bitbot:boot"),
+  turn: (text, opts) => invoke("bitbot:turn", text, opts || {}),
+  cancelTurn: () => invoke("bitbot:turn:cancel"),
   readArtifact: (artifactPath) =>
-    ipcRenderer.invoke("bitbot:readArtifact", artifactPath),
+    invoke("bitbot:readArtifact", artifactPath),
   openArtifact: (artifactPath) =>
-    ipcRenderer.invoke("bitbot:openArtifact", artifactPath),
+    invoke("bitbot:openArtifact", artifactPath),
   saveArtifact: (artifactPath) =>
-    ipcRenderer.invoke("bitbot:saveArtifact", artifactPath),
+    invoke("bitbot:saveArtifact", artifactPath),
+  exportText: (filename, content, mime) =>
+    invoke("bitbot:exportText", filename, content, mime),
   // KP-07 · 「整份重画」专用的取数入口：回包带 rev，并把这个窗口的基线换成
   // 它画上去的这一份。普通读（sessions.list / bots.list）口径一字不变。
   surface: {
-    read: (name) => ipcRenderer.invoke("bitbot:surface:read", name),
+    read: (name) => invoke("bitbot:surface:read", name),
   },
   sessions: {
-    list: () => ipcRenderer.invoke("bitbot:sessions:list"),
-    get: (id) => ipcRenderer.invoke("bitbot:sessions:get", id),
-    create: (title) => ipcRenderer.invoke("bitbot:sessions:create", title),
-    setActive: (id) => ipcRenderer.invoke("bitbot:sessions:setActive", id),
+    list: () => invoke("bitbot:sessions:list"),
+    get: (id) => invoke("bitbot:sessions:get", id),
+    create: (title) => invoke("bitbot:sessions:create", title),
+    setActive: (id) => invoke("bitbot:sessions:setActive", id),
     // GP-102: append value-free rows (secret placeholders carry a handle only).
-    append: (id, messages) => ipcRenderer.invoke("bitbot:sessions:append", id, messages || []),
-    rename: (id, title) => ipcRenderer.invoke("bitbot:sessions:rename", id, title),
-    delete: (id) => ipcRenderer.invoke("bitbot:sessions:delete", id),
+    append: (id, messages) => invoke("bitbot:sessions:append", id, messages || []),
+    rename: (id, title) => invoke("bitbot:sessions:rename", id, title),
+    delete: (id) => invoke("bitbot:sessions:delete", id),
     // GP-M31 (§5.1 消息反应): toggle a reaction on a stored message.
     react: (sessionId, messageId, emoji, on) =>
-      ipcRenderer.invoke("bitbot:sessions:react", { session_id: sessionId, message_id: messageId, emoji, on: on !== false }),
+      invoke("bitbot:sessions:react", { session_id: sessionId, message_id: messageId, emoji, on: on !== false }),
   },
   // Replica C3: regenerate an assistant reply (atomic replace-in-place).
   messages: {
-    regenerate: (payload) => ipcRenderer.invoke("bitbot:msg:regenerate", payload || {}),
+    regenerate: (payload) => invoke("bitbot:msg:regenerate", payload || {}),
     // Grok 真机的「删除这条消息」：只删当前会话的某一条，store 走 removeMessage。
-    delete: (payload) => ipcRenderer.invoke("bitbot:msg:delete", payload || {}),
+    delete: (payload) => invoke("bitbot:msg:delete", payload || {}),
   },
   // Wave G — Grok desktop parity (docs/grok-desktop-parity/ipc-contract.md §4).
   bots: {
-    list: () => ipcRenderer.invoke("bitbot:bots:list"),
-    op: (payload) => ipcRenderer.invoke("bitbot:bots:op", payload),
+    list: () => invoke("bitbot:bots:list"),
+    op: (payload) => invoke("bitbot:bots:op", payload),
     // GP-122: OS image picker; returns {path, data_url} for the Edit Profile dialog.
-    pickAvatar: () => ipcRenderer.invoke("bitbot:bots:pickAvatar"),
+    pickAvatar: () => invoke("bitbot:bots:pickAvatar"),
     // G-22: Bot settings rail (profile + real counts) and §4.6 per-Bot notify.
-    detail: (id) => ipcRenderer.invoke("bitbot:bots:detail", id),
-    notify: (botId, on) => ipcRenderer.invoke("bitbot:bots:notify", { bot_id: botId, on: on !== false }),
+    detail: (id) => invoke("bitbot:bots:detail", id),
+    notify: (botId, on) => invoke("bitbot:bots:notify", { bot_id: botId, on: on !== false }),
     // G-28: 分组是展示偏好，Host 存储直写（不走 kernel 意图链）。
-    setGroup: (botId, group) => ipcRenderer.invoke("bitbot:bots:setGroup", { bot_id: botId, group }),
+    setGroup: (botId, group) => invoke("bitbot:bots:setGroup", { bot_id: botId, group }),
+    setDeliverable: (botId, deliverable) =>
+      invoke("bitbot:bots:setDeliverable", { bot_id: botId, deliverable }),
+    /* 岗位 prompt（批次 5）：模板角色的完整职责写进成员记录，
+       成员回合时它会进发给模型的 prompt。 */
+    setPrompt: (botId, prompt) =>
+      invoke("bitbot:bots:setPrompt", { bot_id: botId, prompt }),
   },
   settings: {
-    get: () => ipcRenderer.invoke("bitbot:settings:get"),
-    set: (patch) => ipcRenderer.invoke("bitbot:settings:set", patch),
+    get: () => invoke("bitbot:settings:get"),
+    set: (patch) => invoke("bitbot:settings:set", patch),
   },
   // 麦克风：问宿主一遍 TCC 真实状态（not-determined 时才会弹系统授权框），
   // 并允许把用户送到「系统设置 → 隐私与安全性 → 麦克风」。渲染端不猜状态。
   media: {
-    mic: () => ipcRenderer.invoke("bitbot:media:mic"),
-    micSettings: () => ipcRenderer.invoke("bitbot:media:micSettings"),
+    mic: () => invoke("bitbot:media:mic"),
+    micSettings: () => invoke("bitbot:media:micSettings"),
   },
   attachments: {
-    pick: (existing) => ipcRenderer.invoke("bitbot:attachments:pick", { existing: existing || 0 }),
+    pick: (existing) => invoke("bitbot:attachments:pick", { existing: existing || 0 }),
     // GP-11: paste / drag-drop carry File objects only in the renderer; the
     // real path is resolved here with webUtils (Electron 32+ removed
     // file.path under contextIsolation) before the Host validates & stages.
@@ -71,91 +289,169 @@ contextBridge.exposeInMainWorld("bitbot", {
           return "";
         }
       });
-      return ipcRenderer.invoke("bitbot:attachments:stage", { paths, existing });
+      return invoke("bitbot:attachments:stage", { paths, existing });
     },
     // GP-M30: pre-send preview for the composer chips (real bytes, read-only).
-    preview: (p) => ipcRenderer.invoke("bitbot:attachments:preview", { path: p }),
+    preview: (p) => invoke("bitbot:attachments:preview", { path: p }),
     // 已经有真实磁盘路径的附件（截图落地的那一张）走同一条校验通道：
     // 数量 / 大小 / 真图片头都还在 Host 侧判，渲染层不自己放行。
     attachPaths: (paths, existing = 0) =>
-      ipcRenderer.invoke("bitbot:attachments:stage", { paths: paths || [], existing }),
+      invoke("bitbot:attachments:stage", { paths: paths || [], existing }),
   },
   // 输入框的相机键：Host 藏窗口 → 系统抓屏 → 回来当附件。
   screenshot: {
-    capture: (opts) => ipcRenderer.invoke("bitbot:screenshot:capture", opts || {}),
+    capture: (opts) => invoke("bitbot:screenshot:capture", opts || {}),
   },
   skills: {
-    list: () => ipcRenderer.invoke("bitbot:skills:list"),
+    list: () => invoke("bitbot:skills:list"),
   },
-  // Wave M8 — Connect apps / Marketplace panel (GP-A2/A3).
+  memory: {
+    list: (payload) => invoke("bitbot:agents:memory", Object.assign({ op: "list" }, payload || {})),
+    summary: (payload) => invoke("bitbot:agents:memory", Object.assign({ op: "summary" }, payload || {})),
+    add: (payload) => invoke("bitbot:agents:memory", Object.assign({ op: "add" }, payload || {})),
+    forget: (payload) => invoke("bitbot:agents:memory", Object.assign({ op: "forget" }, payload || {})),
+    clear: (payload) => invoke("bitbot:agents:memory", Object.assign({ op: "clear" }, payload || {})),
+  },
+  dags: {
+    list: (payload) => invoke("bitbot:dags", Object.assign({ op: "list" }, payload || {})),
+    get: (payload) => invoke("bitbot:dags", Object.assign({ op: "get" }, payload || {})),
+    create: (payload) => invoke("bitbot:dags", Object.assign({ op: "create" }, payload || {})),
+    start: (payload) => invoke("bitbot:dags", Object.assign({ op: "start" }, payload || {})),
+    complete: (payload) => invoke("bitbot:dags", Object.assign({ op: "complete" }, payload || {})),
+    retry: (payload) => invoke("bitbot:dags", Object.assign({ op: "retry" }, payload || {})),
+    events: (payload) => invoke("bitbot:dags", Object.assign({ op: "events" }, payload || {})),
+  },
   plugins: {
-    list: (opts) => ipcRenderer.invoke("bitbot:plugins:list", opts || {}),
-    op: (payload) => ipcRenderer.invoke("bitbot:plugins:op", payload),
-    toolToggle: (payload) => ipcRenderer.invoke("bitbot:plugins:toolToggle", payload),
+    list: (opts) => invoke("bitbot:plugins:list", opts || {}),
+    op: (payload) => invoke("bitbot:plugins:op", payload),
+    toolToggle: (payload) => invoke("bitbot:plugins:toolToggle", payload),
+    // 本地插件包（manifest v1）与上面的 MCP 应用市场是两套东西：
+    // 一个装本机目录、按权限授权；一个连接远端 MCP。不要共用 list。
+    manifest: {
+      list: () => invoke("bitbot:plugins", { op: "list" }),
+      install: (payload) => invoke("bitbot:plugins", Object.assign({ op: "install" }, payload || {})),
+      grant: (payload) => invoke("bitbot:plugins", Object.assign({ op: "grant" }, payload || {})),
+      enable: (payload) => invoke("bitbot:plugins", Object.assign({ op: "enable" }, payload || {})),
+      disable: (payload) => invoke("bitbot:plugins", Object.assign({ op: "disable" }, payload || {})),
+      uninstall: (payload) => invoke("bitbot:plugins", Object.assign({ op: "uninstall" }, payload || {})),
+      pick: () => invoke("bitbot:plugins:pick"),
+    },
+  },
+  // GitHub 研发闭环：状态 / 仓库 / 提 issue（自动建群在 Host 侧完成）。
+  github: {
+    status: () => invoke("bitbot:github:status"),
+    repos: (opts) => invoke("bitbot:github:repos", opts || {}),
+    createIssue: (payload) => invoke("bitbot:github:createIssue", payload || {}),
+    createPR: (payload) => invoke("bitbot:github:createPR", payload || {}),
   },
   // Wave M14 — Account panel (GP-74, local profile only).
   account: {
-    status: () => ipcRenderer.invoke("bitbot:account:status"),
-    signIn: (label) => ipcRenderer.invoke("bitbot:account:signIn", label),
-    signOut: () => ipcRenderer.invoke("bitbot:account:signOut"),
+    status: () => invoke("bitbot:account:status"),
+    signIn: (label) => invoke("bitbot:account:signIn", label),
+    signOut: () => invoke("bitbot:account:signOut"),
     // 「我的邮箱」:本地 profile 的收件地址(定时任务外发时用它)。
-    setEmail: (label, email) => ipcRenderer.invoke("bitbot:account:setEmail", { label, email }),
-    switchTo: (label) => ipcRenderer.invoke("bitbot:account:switch", label),
+    setEmail: (label, email) => invoke("bitbot:account:setEmail", { label, email }),
+    switchTo: (label) => invoke("bitbot:account:switch", label),
   },
   // Wave M10 — Bot template catalog (GP-02).
   templates: {
-    list: () => ipcRenderer.invoke("bitbot:templates:list"),
-    create: (payload) => ipcRenderer.invoke("bitbot:templates:create", payload || {}),
+    list: () => invoke("bitbot:templates:list"),
+    create: (payload) => invoke("bitbot:templates:create", payload || {}),
   },
   approvals: {
-    rule: (patch) => ipcRenderer.invoke("bitbot:approvals:rule", patch),
-    listRules: () => ipcRenderer.invoke("bitbot:approvals:listRules"),
-    removeRule: (pattern) => ipcRenderer.invoke("bitbot:approvals:removeRule", pattern),
-    match: (info) => ipcRenderer.invoke("bitbot:approvals:match", info),
-    listPending: () => ipcRenderer.invoke("bitbot:approvals:listPending"),
-    decide: (id, decision) => ipcRenderer.invoke("bitbot:approvals:decide", id, decision),
-    denyReceipt: (info) => ipcRenderer.invoke("bitbot:approvals:denyReceipt", info),
-    runAllowed: (info) => ipcRenderer.invoke("bitbot:approvals:runAllowed", info),
+    rule: (patch) => invoke("bitbot:approvals:rule", patch),
+    listRules: () => invoke("bitbot:approvals:listRules"),
+    removeRule: (pattern) => invoke("bitbot:approvals:removeRule", pattern),
+    match: (info) => invoke("bitbot:approvals:match", info),
+    listPending: () => invoke("bitbot:approvals:listPending"),
+    decide: (id, decision) => invoke("bitbot:approvals:decide", id, decision),
+    denyReceipt: (info) => invoke("bitbot:approvals:denyReceipt", info),
+    runAllowed: (info) => invoke("bitbot:approvals:runAllowed", info),
   },
-  answerLoopApproval: (info) => ipcRenderer.invoke("bitbot:loop-approval:answer", info || {}),
+  answerLoopApproval: (info) => invoke("bitbot:loop-approval:answer", info || {}),
   computer: {
-    frame: (opts) => ipcRenderer.invoke("bitbot:computer:frame", opts || {}),
-    takeover: (opts) => ipcRenderer.invoke("bitbot:computer:takeover", opts),
-    state: () => ipcRenderer.invoke("bitbot:computer:state"),
+    frame: (opts) => invoke("bitbot:computer:frame", opts || {}),
+    takeover: (opts) => invoke("bitbot:computer:takeover", opts),
+    state: () => invoke("bitbot:computer:state"),
   },
   // Task 实体(B-8 批 4):跨会话的任务状态。
   tasks: {
-    list: () => ipcRenderer.invoke("bitbot:tasks:list"),
+    list: () => invoke("bitbot:tasks:list"),
+  },
+  // Action Graph v0：只读动作账本（谁、在哪个房间、做了什么、结果如何）。
+  activity: {
+    list: (payload) => invoke("bitbot:activity:list", payload || {}),
+  },
+  // AgentState v0：Bot 当前态。单查传 bot_id，批量不传。
+  agents: {
+    state: (payload) => invoke("bitbot:agents:state", payload || {}),
+    workspace: (payload) => invoke("bitbot:agents:workspace", payload || {}),
+    ensureWorkspace: (payload) => invoke("bitbot:agents:workspace:ensure", payload || {}),
+  },
+  // Artifact Graph v0：交付物、版本、评审门。
+  artifacts: {
+    list: (payload) => invoke("bitbot:artifacts", Object.assign({ op: "list" }, payload || {})),
+    get: (payload) => invoke("bitbot:artifacts", Object.assign({ op: "get" }, payload || {})),
+    create: (payload) => invoke("bitbot:artifacts", Object.assign({ op: "create" }, payload || {})),
+    version: (payload) => invoke("bitbot:artifacts", Object.assign({ op: "version" }, payload || {})),
+    review: (payload) => invoke("bitbot:artifacts", Object.assign({ op: "review" }, payload || {})),
+    rollback: (payload) => invoke("bitbot:artifacts", Object.assign({ op: "rollback" }, payload || {})),
+    reviewByBot: (payload) => invoke("bitbot:artifacts:reviewByBot", payload || {}),
+  },
+  prompts: {
+    list: (payload) => invoke("bitbot:prompts", Object.assign({ op: "list" }, payload || {})),
+    active: (payload) => invoke("bitbot:prompts", Object.assign({ op: "active" }, payload || {})),
+    put: (payload) => invoke("bitbot:prompts", Object.assign({ op: "put" }, payload || {})),
+    eval: (payload) => invoke("bitbot:prompts", Object.assign({ op: "eval" }, payload || {})),
+    promote: (payload) => invoke("bitbot:prompts", Object.assign({ op: "promote" }, payload || {})),
+    rollback: (payload) => invoke("bitbot:prompts", Object.assign({ op: "rollback" }, payload || {})),
+  },
+  memory: {
+    list: (payload) => invoke("bitbot:agents:memory", Object.assign({ op: "list" }, payload || {})),
+    summary: (payload) => invoke("bitbot:agents:memory", Object.assign({ op: "summary" }, payload || {})),
+    add: (payload) => invoke("bitbot:agents:memory", Object.assign({ op: "add" }, payload || {})),
+    forget: (payload) => invoke("bitbot:agents:memory", Object.assign({ op: "forget" }, payload || {})),
+    clear: (payload) => invoke("bitbot:agents:memory", Object.assign({ op: "clear" }, payload || {})),
+  },
+  dags: {
+    list: (payload) => invoke("bitbot:dags", Object.assign({ op: "list" }, payload || {})),
+    get: (payload) => invoke("bitbot:dags", Object.assign({ op: "get" }, payload || {})),
+    create: (payload) => invoke("bitbot:dags", Object.assign({ op: "create" }, payload || {})),
+    start: (payload) => invoke("bitbot:dags", Object.assign({ op: "start" }, payload || {})),
+    complete: (payload) => invoke("bitbot:dags", Object.assign({ op: "complete" }, payload || {})),
+    retry: (payload) => invoke("bitbot:dags", Object.assign({ op: "retry" }, payload || {})),
+    events: (payload) => invoke("bitbot:dags", Object.assign({ op: "events" }, payload || {})),
   },
   rooms: {
-    list: () => ipcRenderer.invoke("bitbot:rooms:list"),
+    list: () => invoke("bitbot:rooms:list"),
+    create: (payload) => invoke("bitbot:rooms:create", payload || {}),
     // G-28 #4：群成员增删。渲染层只递交「哪个群、哪个 Bot、加还是减」，
     // 2–6 人与成员存在性由 Host engine 验，拒绝码原样回传。
     members: {
-      update: (payload) => ipcRenderer.invoke("bitbot:rooms:members:update", payload || {}),
+      update: (payload) => invoke("bitbot:rooms:members:update", payload || {}),
     },
     // 群改名。名字以前只在建群那一刻定得下来，之后界面上没有任何入口能改，
     // 建错一次就永久留在侧栏（同名群多了还分不清）。校验与落盘都在 Host：
     // 空名 / 超长 / 群不存在各有拒绝码，重名允许但把重名群 id 带回来。
-    rename: (payload) => ipcRenderer.invoke("bitbot:rooms:rename", payload || {}),
+    rename: (payload) => invoke("bitbot:rooms:rename", payload || {}),
     // 群资料库：读 / 加条目。写侧只碰 rooms.json 的 room.library，
     // 并且只收 repo 内的路径 —— 渲染层不自己开文件、不自己改库。
     library: {
-      list: (payload) => ipcRenderer.invoke("bitbot:rooms:library:list", payload || {}),
-      add: (payload) => ipcRenderer.invoke("bitbot:rooms:library:add", payload || {}),
+      list: (payload) => invoke("bitbot:rooms:library:list", payload || {}),
+      add: (payload) => invoke("bitbot:rooms:library:add", payload || {}),
     },
     // GP-143/144: route + fan out the task to the room's responders on the Host
     // product path — the renderer no longer builds a kernel phrase, so nothing
     // writes the transcript twice.
-    orchestrate: (payload) => ipcRenderer.invoke("bitbot:rooms:orchestrate", payload || {}),
+    orchestrate: (payload) => invoke("bitbot:rooms:orchestrate", payload || {}),
     // 刹停一个正在跑的任务(B-8 批 3):精准命中 task_sig,不是全停。
-    cancelTask: (payload) => ipcRenderer.invoke("bitbot:rooms:task:cancel", payload || {}),
+    cancelTask: (payload) => invoke("bitbot:rooms:task:cancel", payload || {}),
     // 插话:落共享板,**下一棒**看得见(正在跑的那一轮看不见 —— 如实说)。
-    steerTask: (payload) => ipcRenderer.invoke("bitbot:rooms:task:steer", payload || {}),
+    steerTask: (payload) => invoke("bitbot:rooms:task:steer", payload || {}),
     // 换人:把某个成员换成另一个 bot,下一棒生效。
-    reassignTask: (payload) => ipcRenderer.invoke("bitbot:rooms:task:reassign", payload || {}),
+    reassignTask: (payload) => invoke("bitbot:rooms:task:reassign", payload || {}),
     // 改向:换目标并立刻重跑同一批任务。
-    replanTask: (payload) => ipcRenderer.invoke("bitbot:rooms:task:replan", payload || {}),
+    replanTask: (payload) => invoke("bitbot:rooms:task:replan", payload || {}),
     // GP-146: group turns are async on the Host; (a) says which responders are
     // working now, (b) says the durable transcript gained rows. Observational
     // only — the renderer never keeps its own copy of room state.
@@ -217,11 +513,11 @@ contextBridge.exposeInMainWorld("bitbot", {
   // chat message uses, so scheduling rules (5-minute floor, honest refusal)
   // are not duplicated here.
   routines: {
-    list: (payload) => ipcRenderer.invoke("bitbot:routines:list", payload || {}),
-    op: (payload) => ipcRenderer.invoke("bitbot:routines:op", payload || {}),
+    list: (payload) => invoke("bitbot:routines:list", payload || {}),
+    op: (payload) => invoke("bitbot:routines:op", payload || {}),
     // GP-158：暂停 / 继续走 Host 既有的 routine_pause / routine_resume，
     // 渲染层不自己改库，也不碰内核的 effect 形状。
-    lifecycle: (payload) => ipcRenderer.invoke("bitbot:routines:lifecycle", payload || {}),
+    lifecycle: (payload) => invoke("bitbot:routines:lifecycle", payload || {}),
     onChanged: (cb) => {
       const handler = (_e, ev) => {
         try {
@@ -235,16 +531,17 @@ contextBridge.exposeInMainWorld("bitbot", {
     },
   },
   usage: {
-    week: () => ipcRenderer.invoke("bitbot:usage:week"),
+    week: () => invoke("bitbot:usage:week"),
+    budget: () => invoke("bitbot:llm:budget"),
   },
   voice: {
-    ingest: (payload) => ipcRenderer.invoke("bitbot:voice:ingest", payload),
+    ingest: (payload) => invoke("bitbot:voice:ingest", payload),
   },
   notify: {
-    turn: (payload) => ipcRenderer.invoke("bitbot:notify:turn", payload),
+    turn: (payload) => invoke("bitbot:notify:turn", payload),
   },
   badge: {
-    set: (n) => ipcRenderer.invoke("bitbot:badge:set", n),
+    set: (n) => invoke("bitbot:badge:set", n),
   },
   // GP-96 (§5.7): live turn progress events emitted at real Host effect
   // boundaries (start/done per effect) — observational only, no control surface.
@@ -309,8 +606,8 @@ contextBridge.exposeInMainWorld("bitbot", {
   // M53d — 「从 Grok 搬过来」：scan 只读（返回精简清单，不含消息正文），
   // apply 只收 id 列表（{bots,rooms,sessions}），计划由 Host 重新算。
   grok: {
-    scan: () => ipcRenderer.invoke("bitbot:grok:scan"),
-    apply: (selection) => ipcRenderer.invoke("bitbot:grok:apply", selection || null),
+    scan: () => invoke("bitbot:grok:scan"),
+    apply: (selection) => invoke("bitbot:grok:apply", selection || null),
   },
   onSessionsChanged: (cb) => {
     const handler = (_e, list) => {
@@ -427,82 +724,124 @@ contextBridge.exposeInMainWorld("bitbot", {
     }
   },
   autostart: {
-    get: () => ipcRenderer.invoke("bitbot:autostart:get"),
-    set: (enabled) => ipcRenderer.invoke("bitbot:autostart:set", enabled),
+    get: () => invoke("bitbot:autostart:get"),
+    set: (enabled) => invoke("bitbot:autostart:set", enabled),
   },
   daemon: {
-    status: () => ipcRenderer.invoke("bitbot:daemon:status"),
-    ensure: () => ipcRenderer.invoke("bitbot:daemon:ensure"),
+    status: () => invoke("bitbot:daemon:status"),
+    ensure: () => invoke("bitbot:daemon:ensure"),
   },
-  llmStatus: () => ipcRenderer.invoke("bitbot:llm:status"),
-  llmCatalog: () => ipcRenderer.invoke("bitbot:llm:catalog"),
+  llmStatus: () => invoke("bitbot:llm:status"),
+  llmCatalog: () => invoke("bitbot:llm:catalog"),
+  /* 某家 provider 的模型清单（实时 /models → 6h 缓存 → 目录兜底）。 */
+  llmModels: (provider, opts) =>
+    invoke("bitbot:llm:models", { provider, force: Boolean(opts && opts.force) }),
   // G-31: build-team-from-URL — fetch a page, extract a team via live LLM, scaffold workspace.
-  webfetch: (url) => ipcRenderer.invoke("bitbot:webfetch", { url }),
-  llmExtractTeam: (text) => ipcRenderer.invoke("bitbot:llm:extractTeam", { text }),
-  teamCreateWorkspace: (title, rules, roles) => ipcRenderer.invoke("bitbot:team:workspace", { title, rules, roles }),
+  webfetch: (url) => invoke("bitbot:webfetch", { url }),
+  llmExtractTeam: (text) => invoke("bitbot:llm:extractTeam", { text }),
+  teamCreateWorkspace: (title, rules, roles) => invoke("bitbot:team:workspace", { title, rules, roles }),
   // G-31 follow-up: read a staged attachment's text for local team extraction.
   file: {
-    readText: (p) => ipcRenderer.invoke("bitbot:file:readText", { path: p }),
+    readText: (p) => invoke("bitbot:file:readText", { path: p }),
   },
-  cnStatus: () => ipcRenderer.invoke("bitbot:cn:status"),
-  cnInboundStatus: () => ipcRenderer.invoke("bitbot:cn:inbound:status"),
+  cnStatus: () => invoke("bitbot:cn:status"),
+  cnInboundStatus: () => invoke("bitbot:cn:inbound:status"),
   pairing: {
-    state: () => ipcRenderer.invoke("bitbot:pairing:state"),
-    token: () => ipcRenderer.invoke("bitbot:pairing:token"),
-    copy: (what) => ipcRenderer.invoke("bitbot:pairing:copy", what),
-    setLan: (enabled) => ipcRenderer.invoke("bitbot:pairing:lan", enabled),
-    code: (payload) => ipcRenderer.invoke("bitbot:pairing:code", payload),
+    state: () => invoke("bitbot:pairing:state"),
+    token: () => invoke("bitbot:pairing:token"),
+    copy: (what) => invoke("bitbot:pairing:copy", what),
+    setLan: (enabled) => invoke("bitbot:pairing:lan", enabled),
+    code: (payload) => invoke("bitbot:pairing:code", payload),
   },
   /* 机器人管理：渠道列表 / 扫码关联 / 开关 / 解除。
    * 渲染层永远拿不到凭据明文 —— 列表只回 masked 尾 4 位。 */
   channel: {
-    list: () => ipcRenderer.invoke("bitbot:channel:list"),
-    beginBind: (payload) => ipcRenderer.invoke("bitbot:channel:begin-bind", payload || {}),
-    setEnabled: (payload) => ipcRenderer.invoke("bitbot:channel:set-enabled", payload || {}),
-    unbind: (payload) => ipcRenderer.invoke("bitbot:channel:unbind", payload || {}),
+    list: () => invoke("bitbot:channel:list"),
+    beginBind: (payload) => invoke("bitbot:channel:begin-bind", payload || {}),
+    setEnabled: (payload) => invoke("bitbot:channel:set-enabled", payload || {}),
+    unbind: (payload) => invoke("bitbot:channel:unbind", payload || {}),
   },
   // A3-14 跨网中转设置：get 只回掩码视图，save 把两把凭证交给主进程的
   // secret vault（渲染端拿不到明文，也不会把明文写回 DOM）。
   relaySettings: {
-    get: () => ipcRenderer.invoke("bitbot:relay:settings:get"),
-    save: (patch) => ipcRenderer.invoke("bitbot:relay:settings:save", patch || {}),
-    disable: () => ipcRenderer.invoke("bitbot:relay:settings:disable"),
+    get: () => invoke("bitbot:relay:settings:get"),
+    save: (patch) => invoke("bitbot:relay:settings:save", patch || {}),
+    disable: () => invoke("bitbot:relay:settings:disable"),
     // A3-18：跨网配对串（含 client_token 明文）。刻意与 get 分开：
     // get 那条路永远只有掩码，只有用户显式点「生成」才会走到这里。
-    bootstrap: () => ipcRenderer.invoke("bitbot:relay:bootstrap"),
+    bootstrap: () => invoke("bitbot:relay:bootstrap"),
   },
   // A2-5 设备花名册：只读列出已登记设备（含最近活跃），吊销走主进程写同一份文件。
   devices: {
-    list: () => ipcRenderer.invoke("bitbot:devices:list"),
-    revoke: (deviceId) => ipcRenderer.invoke("bitbot:devices:revoke", deviceId),
+    list: () => invoke("bitbot:devices:list"),
+    revoke: (deviceId) => invoke("bitbot:devices:revoke", deviceId),
   },
-  productStatus: () => ipcRenderer.invoke("bitbot:product:status"),
+  productStatus: () => invoke("bitbot:product:status"),
   ota: {
-    check: () => ipcRenderer.invoke("bitbot:ota:check"),
-    download: () => ipcRenderer.invoke("bitbot:ota:download"),
-    restart: () => ipcRenderer.invoke("bitbot:ota:restart"),
-    status: () => ipcRenderer.invoke("bitbot:app:updateStatus"),
+    check: () => invoke("bitbot:ota:check"),
+    download: () => invoke("bitbot:ota:download"),
+    restart: () => invoke("bitbot:ota:restart"),
+    status: () => invoke("bitbot:app:updateStatus"),
   },
   // GP-94: renderer asks Host to open an external link (system browser only).
   links: {
-    open: (payload) => ipcRenderer.invoke("bitbot:links:open", payload || {}),
-    auditPath: () => ipcRenderer.invoke("bitbot:links:auditPath"),
+    open: (payload) => invoke("bitbot:links:open", payload || {}),
+    auditPath: () => invoke("bitbot:links:auditPath"),
+  },
+  /* 微信公众号（G-32）：配置 + 工作台。渲染层只调这些动作，
+     不自己拼请求、不自己判「发成功」。 */
+  botAbilities: {
+    get: (botId) => invoke("bitbot:bot:abilities:get", botId),
+    save: (payload) => invoke("bitbot:bot:abilities:save", payload),
+  },
+  /* 连接：账号级的授权与凭证都在这层（跟 GitHub 卡同一口径），
+     Bot 只声明用哪个连接，不再各存一份 AppID/AppSecret。 */
+  connections: {
+    list: () => invoke("bitbot:conn:list"),
+    save: (payload) => invoke("bitbot:conn:save", payload || {}),
+    test: (payload) => invoke("bitbot:conn:test", payload || {}),
+  },
+  /* 公众号贴图：模板 + 文本 → PNG。spec 见 hosts/shared/wx_card.js。 */
+  cards: {
+    render: (payload) => invoke("bitbot:card:render", payload || {}),
+  },
+  wx: {
+    status: () => invoke("bitbot:wx:status"),
+    save: (patch) => invoke("bitbot:wx:save", patch || {}),
+    list: () => invoke("bitbot:wx:list"),
+    article: (id) => invoke("bitbot:wx:article", String(id || "")),
+    run: (payload) => invoke("bitbot:wx:run", payload || {}),
   },
   secrets: {
-    status: () => ipcRenderer.invoke("bitbot:secrets:status"),
-    set: (patch) => ipcRenderer.invoke("bitbot:secrets:set", patch || {}),
-    probeLlm: () => ipcRenderer.invoke("bitbot:secrets:probeLlm"),
+    status: () => invoke("bitbot:secrets:status"),
+    set: (patch) => invoke("bitbot:secrets:set", patch || {}),
+    probeLlm: () => invoke("bitbot:secrets:probeLlm"),
     probeCnChannels: () =>
-      ipcRenderer.invoke("bitbot:secrets:probeCnChannels"),
-    runGate: () => ipcRenderer.invoke("bitbot:secrets:runGate"),
+      invoke("bitbot:secrets:probeCnChannels"),
+    runGate: () => invoke("bitbot:secrets:runGate"),
     // GP-99/100/101/102 (§8.3): the secure card's submit path. The reply is a
     // handle + mask; the value is never read back.
-    submit: (payload) => ipcRenderer.invoke("bitbot:secrets:submit", payload || {}),
-    vault: () => ipcRenderer.invoke("bitbot:secrets:vault"),
-    remove: (name) => ipcRenderer.invoke("bitbot:secrets:remove", String(name || "")),
+    submit: (payload) => invoke("bitbot:secrets:submit", payload || {}),
+    vault: () => invoke("bitbot:secrets:vault"),
+    remove: (name) => invoke("bitbot:secrets:remove", String(name || "")),
   },
   // GP-106/107 (§8.5): read-only account-managed privacy status; no setter.
   privacy: {
-    status: () => ipcRenderer.invoke("bitbot:privacy:status"),
+    status: () => invoke("bitbot:privacy:status"),
+  },
+  /* 阶段 3 的通用管线：界面可以逐个把 `bitbot.x.y()` 换成
+     `bitbot.runtime.call("x.y", …)`，换一个走一个，不必一次全切。
+     enabled=false 时 call 直接回 runtime_not_configured，绝不静默回落到 IPC
+     冒充成功 —— 回落是调用方的决定，不是管线的。 */
+  runtime: {
+    info: () => ({
+      enabled: runtimeClient.enabled,
+      url: runtimeClient.url,
+      transport: runtimeClient.transport,
+      bridged_channels: Object.keys(CHANNEL_TO_METHOD).length,
+    }),
+    call: (method, ...args) => runtimeClient.call(method, ...args),
+    subscribe: (handler, opts) => runtimeClient.subscribe(handler, opts),
+    health: () => runtimeClient.health(),
   },
 });

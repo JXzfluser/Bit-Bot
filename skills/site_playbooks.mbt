@@ -2,6 +2,7 @@
 /// CM-0507: site-playbooks — match site, Read first, then Dispatch snippet.
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct SitePlaybook {
   name : String
   /// Host substring that matches a target site (e.g. "airbnb.com").
@@ -10,7 +11,7 @@ pub(all) struct SitePlaybook {
   /// Deep-link / stop-rule snippet handed to computerUse child task.
   snippet : String
   stop_rules : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend SitePlaybook with Eq::{equal, not_equal}
@@ -95,12 +96,13 @@ pub fn SitePlaybookCatalog::was_read(
 
 ///|
 /// Prepared computerUse child-task payload after Read-first.
+#derive(Eq, Debug)
 pub(all) struct PlaybookDispatchSnippet {
   playbook_name : String
   snippet : String
   read_first : Bool
   child_task_prompt : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend PlaybookDispatchSnippet with Eq::{equal, not_equal}
@@ -140,6 +142,7 @@ pub fn SitePlaybookCatalog::prepare_dispatch(
 ///|
 /// CM-2111: site-playbooks catalog family enum (22 sites).
 /// Enum members match loader keys 1:1.
+#derive(Eq, Debug)
 pub(all) enum SitePlaybookId {
   Airbnb
   Bestbuy
@@ -163,7 +166,7 @@ pub(all) enum SitePlaybookId {
   United
   Ups
   Usps
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend SitePlaybookId with Eq::{equal, not_equal}

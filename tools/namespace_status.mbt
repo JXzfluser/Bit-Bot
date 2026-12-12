@@ -6,11 +6,12 @@ pub fn may_call_namespace(status : @connectors.ConnectorStatus) -> Bool {
 
 ///|
 /// CM-0903: needsAuth → do not retry call; surface connect-card hint.
+#derive(Eq, Debug)
 pub(all) enum AuthGateOutcome {
   Proceed
   ShowConnectCard(namespace_~ : String, reason~ : String)
   Refuse(reason~ : String)
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend AuthGateOutcome with Eq::{equal, not_equal}
@@ -58,11 +59,12 @@ pub fn DynamicCatalog::call_gated(
 
 ///|
 /// CM-2134: grant-flow steps after NeedsGrant refuse.
+#derive(Eq, Debug)
 pub(all) enum GrantFlowStep {
   RefusedNeedsGrant(namespace_~ : String, reason~ : String)
   GrantCardPending(namespace_~ : String)
   GrantedReady(namespace_~ : String)
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend GrantFlowStep with Eq::{equal, not_equal}

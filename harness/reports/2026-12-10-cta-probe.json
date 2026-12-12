@@ -1,0 +1,207 @@
+{
+  "generated_at": "2026-12-11T13:11:33.255Z",
+  "product_file": "hosts/shared/wechat_pipeline.js",
+  "product_sha1": "06abefd59a4c66b0e526eaf5ad4fba85690f5c40",
+  "proposed_line": "const CTA_PATTERNS = [/选\\s*A\\s*\\/\\s*B/i, /A\\s*还是\\s*B/, /回复\\s*A/, /扣\\s*1/, /选\\s*[ABC]\\b/, /^\\s*\\*{0,2}A\\*{0,2}[.．、:：)）]\\s*(?:先|再|把|给|用|写|跑|改|查|补|砍|发|回|选|做|看|试|停|加|删|换|列|标|挂|关|挪|重跑|挑|拆|合|移|调|存|留|统计|整理)[^\\n]{8,}[\\s\\S]{0,240}?^\\s*\\*{0,2}B\\*{0,2}[.．、:：)）]\\s*(?:先|再|把|给|用|写|跑|改|查|补|砍|发|回|选|做|看|试|停|加|删|换|列|标|挂|关|挪|重跑|挑|拆|合|移|调|存|留|统计|整理)[^\\n]{8,}/m];",
+  "current_line": "const CTA_PATTERNS = [/选\\s*A\\s*\\/\\s*B/i, /A\\s*还是\\s*B/, /回复\\s*A/, /扣\\s*1/, /选\\s*[ABC]\\b/, /^\\s*\\*{0,2}A\\*{0,2}[.．、:：)）]\\s*(?:先|再|把|给|用|写|跑|改|查|补|砍|发|回|选|做|看|试|停|加|删|换|列|标|挂|关|挪|重跑|挑|拆|合|移|调|存|留|统计|整理)[^\\n]{8,}[\\s\\S]{0,240}?^\\s*\\*{0,2}B\\*{0,2}[.．、:：)）]\\s*(?:先|再|把|给|用|写|跑|改|查|补|砍|发|回|选|做|看|试|停|加|删|换|列|标|挂|关|挪|重跑|挑|拆|合|移|调|存|留|统计|整理)[^\\n]{8,}/m];",
+  "real_total": 9,
+  "real_after_pass": 9,
+  "synthetic_total": 8,
+  "synthetic_matched": 8,
+  "known_issues": [
+    {
+      "id": "mention-a",
+      "note": "当前产品已经放行：/选\\s*[ABC]\\b/ 会命中「没选 B」。不是本次补丁引入；若要修，需要单独收紧「选 A/B」的负向语境，风险比放宽 A./B. 更高。",
+      "before_cta_blocked": false,
+      "after_cta_blocked": false,
+      "after_ok": true,
+      "after_blockers": []
+    }
+  ],
+  "ok": true,
+  "real": [
+    {
+      "file": "harness/reports/content-sandbox/sandbox-2026-12-10T14-47-27-996Z-h3.1-stats/draft-1.md",
+      "title": "两次回滚后，我为什么还留着这版 Skill",
+      "before_ok": true,
+      "after_ok": true,
+      "before_blockers": [],
+      "after_blockers": [],
+      "before_cta_blocked": false,
+      "after_cta_blocked": false,
+      "after_other_blockers": []
+    },
+    {
+      "file": "harness/reports/content-sandbox/sandbox-2026-12-10T14-47-27-996Z-h3.1-stats/draft-2.md",
+      "title": "两次回滚后，我为什么还留着这版 Skill",
+      "before_ok": true,
+      "after_ok": true,
+      "before_blockers": [],
+      "after_blockers": [],
+      "before_cta_blocked": false,
+      "after_cta_blocked": false,
+      "after_other_blockers": []
+    },
+    {
+      "file": "harness/reports/content-sandbox/sandbox-2026-12-10T14-47-27-996Z-h3.1-stats/draft-3.md",
+      "title": "两次回滚后，我为什么还留着这版 Skill",
+      "before_ok": true,
+      "after_ok": true,
+      "before_blockers": [],
+      "after_blockers": [],
+      "before_cta_blocked": false,
+      "after_cta_blocked": false,
+      "after_other_blockers": []
+    },
+    {
+      "file": "harness/reports/content-sandbox/sandbox-2026-12-10T14-53-05-235Z-thin-shell/draft-1.md",
+      "title": "124 个方法的运行时，我把三端 UI 做成薄壳",
+      "before_ok": true,
+      "after_ok": true,
+      "before_blockers": [],
+      "after_blockers": [],
+      "before_cta_blocked": false,
+      "after_cta_blocked": false,
+      "after_other_blockers": []
+    },
+    {
+      "file": "harness/reports/content-sandbox/sandbox-2026-12-10T14-53-05-235Z-thin-shell/draft-2.md",
+      "title": "124 个方法撑起三端，我把 UI 做成薄壳",
+      "before_ok": true,
+      "after_ok": true,
+      "before_blockers": [],
+      "after_blockers": [],
+      "before_cta_blocked": false,
+      "after_cta_blocked": false,
+      "after_other_blockers": []
+    },
+    {
+      "file": "harness/reports/content-sandbox/sandbox-2026-12-10T14-53-05-235Z-thin-shell/draft-3.md",
+      "title": "124 个方法的运行时，我把三端 UI 做成薄壳",
+      "before_ok": true,
+      "after_ok": true,
+      "before_blockers": [],
+      "after_blockers": [],
+      "before_cta_blocked": false,
+      "after_cta_blocked": false,
+      "after_other_blockers": []
+    },
+    {
+      "file": "harness/reports/content-sandbox/sandbox-2026-12-10T14-53-05-206Z-zero-topics/draft-1.md",
+      "title": "我的 Bot 卡在 0 条选题：缺的不是模型",
+      "before_ok": true,
+      "after_ok": true,
+      "before_blockers": [],
+      "after_blockers": [],
+      "before_cta_blocked": false,
+      "after_cta_blocked": false,
+      "after_other_blockers": []
+    },
+    {
+      "file": "harness/reports/content-sandbox/sandbox-2026-12-10T14-53-05-206Z-zero-topics/draft-2.md",
+      "title": "我的 Bot 卡在 0 条选题：2 篇存量稿的实测",
+      "before_ok": true,
+      "after_ok": true,
+      "before_blockers": [],
+      "after_blockers": [],
+      "before_cta_blocked": false,
+      "after_cta_blocked": false,
+      "after_other_blockers": []
+    },
+    {
+      "file": "harness/reports/content-sandbox/sandbox-2026-12-10T14-53-05-206Z-zero-topics/draft-3.md",
+      "title": "我的 Bot 卡在 0 条选题，问题不在模型",
+      "before_ok": true,
+      "after_ok": true,
+      "before_blockers": [],
+      "after_blockers": [],
+      "before_cta_blocked": false,
+      "after_cta_blocked": false,
+      "after_other_blockers": []
+    }
+  ],
+  "synthetic": [
+    {
+      "id": "dot-choice",
+      "expect": "pass",
+      "before_cta_blocked": false,
+      "after_cta_blocked": false,
+      "after_ok": true,
+      "after_blockers": [],
+      "matched": true
+    },
+    {
+      "id": "colon-choice",
+      "expect": "pass",
+      "before_cta_blocked": false,
+      "after_cta_blocked": false,
+      "after_ok": true,
+      "after_blockers": [],
+      "matched": true
+    },
+    {
+      "id": "enum-choice",
+      "expect": "pass",
+      "before_cta_blocked": false,
+      "after_cta_blocked": false,
+      "after_ok": true,
+      "after_blockers": [],
+      "matched": true
+    },
+    {
+      "id": "only-a",
+      "expect": "block",
+      "before_cta_blocked": true,
+      "after_cta_blocked": true,
+      "after_ok": false,
+      "after_blockers": [
+        "no_ab_cta"
+      ],
+      "matched": true
+    },
+    {
+      "id": "only-b",
+      "expect": "block",
+      "before_cta_blocked": true,
+      "after_cta_blocked": true,
+      "after_ok": false,
+      "after_blockers": [
+        "no_ab_cta"
+      ],
+      "matched": true
+    },
+    {
+      "id": "short-list",
+      "expect": "block",
+      "before_cta_blocked": true,
+      "after_cta_blocked": true,
+      "after_ok": false,
+      "after_blockers": [
+        "no_ab_cta"
+      ],
+      "matched": true
+    },
+    {
+      "id": "stock-a",
+      "expect": "block",
+      "before_cta_blocked": true,
+      "after_cta_blocked": true,
+      "after_ok": false,
+      "after_blockers": [
+        "no_ab_cta"
+      ],
+      "matched": true
+    },
+    {
+      "id": "plain-list-long",
+      "expect": "block",
+      "before_cta_blocked": true,
+      "after_cta_blocked": true,
+      "after_ok": false,
+      "after_blockers": [
+        "no_ab_cta"
+      ],
+      "matched": true
+    }
+  ]
+}

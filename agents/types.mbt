@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum SubagentType {
   Executor
   Browser
@@ -9,7 +10,7 @@ pub(all) enum SubagentType {
   /// CM-1204: watchVideo / videoReview — video path in, conclusion out.
   WatchVideo
   Custom(name~ : String)
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend SubagentType with Eq::{not_equal, equal}
@@ -31,13 +32,14 @@ pub fn SubagentType::label(self : SubagentType) -> String {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct TaskRequest {
   id : String
   prompt : String
   subagent : SubagentType
   parent_turn_id : String?
   deadline_ms : Int64?
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend TaskRequest with Eq::{not_equal, equal}
@@ -46,12 +48,13 @@ pub extend TaskRequest with Eq::{not_equal, equal}
 pub extend TaskRequest with Debug::{to_repr}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct Teammate {
   id : String
   role : String
   subagent : SubagentType
   active : Bool
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend Teammate with Eq::{not_equal, equal}

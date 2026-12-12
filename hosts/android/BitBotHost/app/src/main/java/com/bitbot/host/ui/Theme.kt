@@ -31,45 +31,45 @@ import androidx.compose.ui.unit.sp
  * 这里按这套语法做，不是照抄某一款 App 的像素（也不声称和任何 App 视觉一致）。
  */
 object BitBotPalette {
-  /** 唯一强调色：蓝。浅色用实色，深色底上换成更亮的同色系，保证对比度。 */
-  val Accent = Color(0xFF1D6FE0)
-  val AccentOnDark = Color(0xFF7FB2FF)
-  val AccentSoftLight = Color(0xFFDFEBFF)
-  val AccentSoftDark = Color(0xFF173055)
+  /** 唯一强调色：近黑（和桌面版同一套中性画布，不再用蓝色）。 */
+  val Accent = Color(0xFF1C1C1C)
+  val AccentOnDark = Color(0xFFF5F5F5)
+  val AccentSoftLight = Color(0xFFF2F3F5)
+  val AccentSoftDark = Color(0xFF2A2A2A)
 
-  val CanvasLight = Color(0xFFFFFFFF)
-  val CanvasDark = Color(0xFF0C0D10)
-  val RaisedLight = Color(0xFFF1F3F6)
-  val RaisedDark = Color(0xFF1D1F22)
-  val TextLight = Color(0xFF14161A)
-  val TextDark = Color(0xFFE8EAEC)
-  val MutedLight = Color(0xFF5A6270)
-  val MutedDark = Color(0xFF98A1AE)
-  val LineLight = Color(0xFFD9DADC)
-  val LineDark = Color(0xFF46484A)
+  val CanvasLight = Color(0xFFFCFCFC)
+  val CanvasDark = Color(0xFF121212)
+  val RaisedLight = Color(0xFFF2F2F2)
+  val RaisedDark = Color(0xFF1D1D1D)
+  val TextLight = Color(0xFF1C1C1C)
+  val TextDark = Color(0xFFF5F5F5)
+  val MutedLight = Color(0xFF6B6B6B)
+  val MutedDark = Color(0xFFA3A3A3)
+  val LineLight = Color(0xFFE5E5E5)
+  val LineDark = Color(0xFF3A3A3A)
 
-  val DangerLight = Color(0xFFBE3E36)
-  val DangerDark = Color(0xFFF1877F)
+  val DangerLight = Color(0xFFB3403A)
+  val DangerDark = Color(0xFFC0554D)
 
   /** 状态点：没连上就是中性灰，连上了才是强调色 —— 不用绿色吓人。 */
-  val DotIdleLight = Color(0xFFB9C0CB)
-  val DotIdleDark = Color(0xFF5F6874)
+  val DotIdleLight = Color(0xFFB9B9B9)
+  val DotIdleDark = Color(0xFF5F5F5F)
 }
 
 private val BitBotLightScheme =
   lightColorScheme(
     primary = BitBotPalette.Accent,
-    onPrimary = Color.White,
+    onPrimary = Color(0xFFFCFCFC),
     primaryContainer = BitBotPalette.AccentSoftLight,
-    onPrimaryContainer = Color(0xFF0F3369),
+    onPrimaryContainer = BitBotPalette.TextLight,
     secondary = BitBotPalette.Accent,
-    onSecondary = Color.White,
+    onSecondary = Color(0xFFFCFCFC),
     secondaryContainer = BitBotPalette.AccentSoftLight,
-    onSecondaryContainer = Color(0xFF0F3369),
+    onSecondaryContainer = BitBotPalette.TextLight,
     tertiary = BitBotPalette.Accent,
-    onTertiary = Color.White,
+    onTertiary = Color(0xFFFCFCFC),
     tertiaryContainer = BitBotPalette.AccentSoftLight,
-    onTertiaryContainer = Color(0xFF0F3369),
+    onTertiaryContainer = BitBotPalette.TextLight,
     background = BitBotPalette.CanvasLight,
     onBackground = BitBotPalette.TextLight,
     surface = BitBotPalette.CanvasLight,
@@ -77,50 +77,50 @@ private val BitBotLightScheme =
     surfaceVariant = BitBotPalette.RaisedLight,
     onSurfaceVariant = BitBotPalette.MutedLight,
     surfaceContainerLowest = Color(0xFFFFFFFF),
-    surfaceContainerLow = Color(0xFFF7F8FA),
-    surfaceContainer = Color(0xFFF2F4F7),
-    surfaceContainerHigh = Color(0xFFEBEEF3),
-    surfaceContainerHighest = Color(0xFFE3E7ED),
-    inverseSurface = Color(0xFF1B1E24),
-    inverseOnSurface = Color(0xFFF2F4F7),
+    surfaceContainerLow = Color(0xFFF7F7F7),
+    surfaceContainer = Color(0xFFF2F2F2),
+    surfaceContainerHigh = Color(0xFFEAEAEA),
+    surfaceContainerHighest = Color(0xFFE3E3E3),
+    inverseSurface = Color(0xFF1C1C1C),
+    inverseOnSurface = Color(0xFFF5F5F5),
     outline = BitBotPalette.LineLight,
-    outlineVariant = Color(0xFFE6E9EF),
+    outlineVariant = Color(0xFFEAEAEA),
     error = BitBotPalette.DangerLight,
     onError = Color.White,
-    errorContainer = Color(0xFFFBE6E4),
-    onErrorContainer = Color(0xFF7A201B),
+    errorContainer = Color(0xFFFAE9E7),
+    onErrorContainer = Color(0xFF8F332D),
     scrim = Color(0xFF000000),
   )
 
 private val BitBotDarkScheme =
   darkColorScheme(
     primary = BitBotPalette.AccentOnDark,
-    onPrimary = Color(0xFF062048),
+    onPrimary = Color(0xFF0E0E0E),
     primaryContainer = BitBotPalette.AccentSoftDark,
-    onPrimaryContainer = Color(0xFFD3E5FF),
+    onPrimaryContainer = BitBotPalette.TextDark,
     secondary = BitBotPalette.AccentOnDark,
-    onSecondary = Color(0xFF062048),
+    onSecondary = Color(0xFF0E0E0E),
     secondaryContainer = BitBotPalette.AccentSoftDark,
-    onSecondaryContainer = Color(0xFFD3E5FF),
+    onSecondaryContainer = BitBotPalette.TextDark,
     tertiary = BitBotPalette.AccentOnDark,
-    onTertiary = Color(0xFF062048),
+    onTertiary = Color(0xFF0E0E0E),
     tertiaryContainer = BitBotPalette.AccentSoftDark,
-    onTertiaryContainer = Color(0xFFD3E5FF),
+    onTertiaryContainer = BitBotPalette.TextDark,
     background = BitBotPalette.CanvasDark,
     onBackground = BitBotPalette.TextDark,
     surface = BitBotPalette.CanvasDark,
     onSurface = BitBotPalette.TextDark,
     surfaceVariant = BitBotPalette.RaisedDark,
     onSurfaceVariant = BitBotPalette.MutedDark,
-    surfaceContainerLowest = Color(0xFF07080A),
-    surfaceContainerLow = Color(0xFF0F1115),
-    surfaceContainer = Color(0xFF14161A),
-    surfaceContainerHigh = Color(0xFF1B1E24),
-    surfaceContainerHighest = Color(0xFF23272E),
-    inverseSurface = Color(0xFFE9EBF0),
-    inverseOnSurface = Color(0xFF1B1E24),
+    surfaceContainerLowest = Color(0xFF070707),
+    surfaceContainerLow = Color(0xFF0F0F0F),
+    surfaceContainer = Color(0xFF141414),
+    surfaceContainerHigh = Color(0xFF1D1D1D),
+    surfaceContainerHighest = Color(0xFF242424),
+    inverseSurface = Color(0xFFF5F5F5),
+    inverseOnSurface = Color(0xFF1C1C1C),
     outline = BitBotPalette.LineDark,
-    outlineVariant = Color(0xFF272C34),
+    outlineVariant = Color(0xFF2A2A2A),
     error = BitBotPalette.DangerDark,
     onError = Color(0xFF430F0D),
     errorContainer = Color(0xFF5C1E1A),
@@ -141,15 +141,18 @@ data class BitBotExtras(
 
 private val ExtrasLight =
   BitBotExtras(
-    userBubble = BitBotPalette.AccentSoftLight,
-    onUserBubble = Color(0xFF0F3369),
+    /* 和 PC 浅色对齐：用户气泡是近黑实底 + 白字，不是浅灰。
+       浅灰在手机上看起来像「系统提示」，不像「我发的」。 */
+    userBubble = BitBotPalette.Accent,
+    onUserBubble = Color.White,
     dotIdle = BitBotPalette.DotIdleLight,
   )
 
 private val ExtrasDark =
   BitBotExtras(
-    userBubble = BitBotPalette.AccentSoftDark,
-    onUserBubble = Color(0xFFD3E5FF),
+    /* 和 PC 暗色对齐：绿底 + 白字。 */
+    userBubble = Color(0xFF0E9F5A),
+    onUserBubble = Color.White,
     dotIdle = BitBotPalette.DotIdleDark,
   )
 

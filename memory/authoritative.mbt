@@ -2,12 +2,13 @@
 /// CM-2145: Memory API is authoritative for profile writes; box ordinary files are NOT.
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ProfileWriteSource {
   /// Official Memory API / store update path.
   MemoryApi
   /// Ordinary file under the box filesystem (e.g. /workspace/notes.txt) — not authoritative.
   BoxOrdinaryFile(path~ : String)
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend ProfileWriteSource with Eq::{equal, not_equal}
@@ -24,11 +25,12 @@ pub fn ProfileWriteSource::is_authoritative(self : ProfileWriteSource) -> Bool {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct AuthoritativeProfileWrite {
   key : String
   value : String
   source : ProfileWriteSource
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend AuthoritativeProfileWrite with Eq::{equal, not_equal}

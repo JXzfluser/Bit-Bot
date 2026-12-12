@@ -1,0 +1,250 @@
+{
+  "meta": {
+    "capturedAt": "2026-12-02T13:14:53.844Z",
+    "via": "cold-start Electron (_electron.launch, 隔离 user-data-dir)",
+    "openedRow": "Bit Bot好，那你在侧栏手动建群「公众号内容",
+    "viewport": {
+      "w": 1440,
+      "h": 858
+    },
+    "bodyClass": "grok-ui force-light",
+    "msgCount": 11,
+    "stateRestored": true,
+    "note": "冷启动新进程 → 点开一条真 DM → 量对话面；cmd-view 不参与（欢迎态/指挥台不是契约面）"
+  },
+  "topbarH": 56,
+  "sidebarW": 320,
+  "navFooter": {
+    "w": 320,
+    "h": 124
+  },
+  "frameW": 960,
+  "frameInsetLeft": 30,
+  "frameInsetRight": 85,
+  "frameMaxW": 960,
+  "frameGap": "0px",
+  "frameDisplay": "flex",
+  "contentColMaxW": 845,
+  "composerFrameW": 960,
+  "composerCard": {
+    "w": 845,
+    "h": 48
+  },
+  "composerRadius": 22,
+  "composerBorderW": 0.5,
+  "composerBorder": "rgba(28, 28, 28, 0.1)",
+  "composerBg": "rgb(255, 255, 255)",
+  "composerPadding": "0px",
+  "composerRow": {
+    "w": 844,
+    "h": 48
+  },
+  "composerRowRadius": 18,
+  "composerText": {
+    "size": "15px",
+    "lh": "24px"
+  },
+  "pillH": 32,
+  "pillRadius": 0,
+  "pillName": {
+    "size": "14px",
+    "weight": "600",
+    "color": "rgb(28, 28, 28)"
+  },
+  "searchRowH": 34,
+  "sessRowH": 58,
+  "sessRowGap": null,
+  "sessRows": 23,
+  "sessRowsVisible": 1,
+  "sessList": {
+    "h": 58,
+    "display": "block",
+    "position": "relative",
+    "height": "58px",
+    "maxHeight": "none",
+    "overflow": "visible",
+    "gap": "normal",
+    "rowGap": "normal"
+  },
+  "sessRowRects": [
+    {
+      "cls": "agent-item sess-row v16-active",
+      "top": 96,
+      "bottom": 154,
+      "h": 58,
+      "position": "relative",
+      "display": "flex",
+      "marginTop": "0px",
+      "marginBottom": "2px"
+    },
+    {
+      "cls": "agent-item sess-row",
+      "top": 0,
+      "bottom": 0,
+      "h": 0,
+      "position": "relative",
+      "display": "none",
+      "marginTop": "0px",
+      "marginBottom": "2px"
+    },
+    {
+      "cls": "agent-item sess-row",
+      "top": 0,
+      "bottom": 0,
+      "h": 0,
+      "position": "relative",
+      "display": "none",
+      "marginTop": "0px",
+      "marginBottom": "2px"
+    }
+  ],
+  "roomRowH": 58,
+  "roomRowRadius": 12,
+  "roomAvatarSize": 36,
+  "roomAvatarRadius": 10,
+  "roomRowGap": 2,
+  "roomRowsVisible": 3,
+  "sessAvatarRadius": 10,
+  "botGroupHead": {
+    "h": 0,
+    "display": "none"
+  },
+  "roomHead": {
+    "h": 28,
+    "display": "flex",
+    "size": "12px",
+    "weight": "500"
+  },
+  "headAudit": {
+    "total": 5,
+    "hidden": 5
+  },
+  "sessRowRadius": 12,
+  "sessAvatarSize": 36,
+  "sessName": {
+    "size": "14px",
+    "weight": "500"
+  },
+  "sessMeta": {
+    "size": "12.5px",
+    "weight": "400",
+    "color": "rgba(28, 28, 28, 0.52)"
+  },
+  "sendSize": {
+    "w": 34,
+    "h": 34
+  },
+  "attachSize": 28,
+  "voiceSize": 26,
+  "userBubble": {
+    "radius": 16,
+    "maxW": 560,
+    "bg": "rgb(237, 237, 238)",
+    "fontSize": "15px",
+    "fontWeight": "400",
+    "lineHeight": "24.375px",
+    "padding": "10px 16px"
+  },
+  "assistantBody": {
+    "radius": 16,
+    "bg": "rgb(247, 247, 245)",
+    "maxW": 560,
+    "fontSize": "15px",
+    "lineHeight": "24.375px",
+    "padding": "10px 16px"
+  },
+  "dmSenderHead": {
+    "h": 0,
+    "display": "none"
+  },
+  "rowGap": 0,
+  "rowRhythm": {
+    "gap": 0,
+    "bodyGap": 0,
+    "marginTop": "0px",
+    "marginBottom": "0px",
+    "paddingTop": "0px",
+    "paddingBottom": "0px"
+  },
+  "rowRects": [
+    {
+      "cls": "msg user",
+      "top": 358,
+      "bottom": 403,
+      "h": 44,
+      "bodyTop": 358,
+      "bodyBottom": 403,
+      "kids": [
+        "role:0",
+        "body bb-md:44",
+        "msg-actions:26",
+        "msg-status:0",
+        "v16-msg-time v16-user-time:15"
+      ]
+    },
+    {
+      "cls": "msg assistant",
+      "top": 403,
+      "bottom": 545,
+      "h": 143,
+      "bodyTop": 403,
+      "bodyBottom": 545,
+      "kids": [
+        "role:0",
+        "msg-grok-head:0",
+        "body bb-md:143",
+        "msg-actions:30"
+      ]
+    },
+    {
+      "cls": "msg user",
+      "top": 545,
+      "bottom": 589,
+      "h": 44,
+      "bodyTop": 545,
+      "bodyBottom": 589,
+      "kids": [
+        "role:0",
+        "body bb-md:44",
+        "msg-actions:26",
+        "msg-status:0",
+        "v16-msg-time v16-user-time:15"
+      ]
+    },
+    {
+      "cls": "msg assistant stale-receipt",
+      "top": 589,
+      "bottom": 713,
+      "h": 124,
+      "bodyTop": 589,
+      "bodyBottom": 713,
+      "kids": [
+        "role:0",
+        "msg-grok-head:0",
+        "body bb-md:124"
+      ]
+    },
+    {
+      "cls": "msg user",
+      "top": 713,
+      "bottom": 758,
+      "h": 44,
+      "bodyTop": 713,
+      "bodyBottom": 758,
+      "kids": [
+        "role:0",
+        "body bb-md:44",
+        "msg-actions:26",
+        "msg-status:0",
+        "v16-msg-time v16-user-time:15"
+      ]
+    }
+  ],
+  "identityAvatar": {
+    "w": 24,
+    "h": 24
+  },
+  "frameBg": "rgba(0, 0, 0, 0)",
+  "bodyBg": "rgb(252, 252, 252)",
+  "fontStack": "-apple-system, \"system-ui\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei\", sans-serif"
+}

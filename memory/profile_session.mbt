@@ -1,8 +1,9 @@
 ///|
 /// CM-0301: session boundary; profile facts persist across sessions.
+#derive(Eq, Debug)
 pub(all) struct SessionId {
   value : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend SessionId with Eq::{equal, not_equal}

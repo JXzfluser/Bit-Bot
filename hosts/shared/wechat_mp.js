@@ -1,0 +1,451 @@
+"use strict";
+
+/**
+ * 公众号开放接口（**唯一一份**）。
+ *
+ * 为什么单独成文件：自动化的后两段（发布 / 取数）只能走官方接口，而这套接口的
+ * 坑不像 HTTP：token 两小时过期、40001 要静默重取一次、40164 是出口 IP 没进
+ * 白名单、48001 是「你这个号根本没用这个接口的权限」。这些错误每一步都必须
+ * **如实**告诉调用方，不能退化成「发布成功」——发公众号不可回滚。
+ *
+ * 三条硬规矩：
+ *   1. 没配 AppID/Secret ⇒ capabilities 返回 none，写操作返回 dry_run，
+ *      绝不伪造 media_id / publish_id。
+ *   2. token 走 stable_token 并落盘缓存；40001/40014/42001 只重试一次。
+ *   3. 任何写接口失败都保留微信原始 errcode/errmsg，外加一句人话 hint。
+ */
+
+const fs = require("fs");
+const path = require("path");
+
+const DEFAULT_BASE = "https://api.weixin.qq.com";
+
+/** 微信错误码 → 人话。没收录的码原样透出 errmsg，不猜。 */
+const ERR_HINTS = {
+  40001: "access_token 无效或已过期（会自动重取一次）",
+  40014: "access_token 不合法（会自动重取一次）",
+  42001: "access_token 过期（会自动重取一次）",
+  40164: "当前出口 IP 不在公众号后台的 IP 白名单里：设置与开发 → 基本配置 → IP 白名单",
+  48001: "这个接口没有授权给当前账号：未认证订阅号不支持草稿/发布接口",
+  45009: "接口调用超过当日上限，明天再试或降低频率",
+  44002: "提交的内容为空",
+  40007: "media_id 不存在或已失效（草稿可能已被删除）",
+  40003: "openid 不合法",
+  45003: "标题超出长度限制",
+  45004: "摘要超出长度限制",
+  45005: "内容超出长度限制",
+  45110: "作者名超出长度限制",
+  53503: "该草稿尚未通过审核或已被下线",
+};
+
+const TOKEN_ERRCODES = new Set([40001, 40014, 42001]);
+
+function emptyDir(dir) {
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+  } catch (_) {
+    /* 目录已存在或权限不足：后续写入会暴露真实原因，这里不吞错 */
+  }
+}
+
+/**
+ * @param {object} opts
+ * @param {string} opts.dataRoot 缓存目录的父目录（<dataRoot>/wechat-mp/）
+ * @param {object} [opts.env]
+ * @param {Function} [opts.fetchImpl] 测试注入
+ * @param {Function} [opts.now] 返回毫秒时间戳，测试注入
+ */
+/**
+ * 凭证从哪来：先环境变量，再「连接应用」的落盘配置。
+ *
+ * 缘起（2026-12-05 真机）：用户在「设置 → 连接应用 → 微信公众号」里填了
+ * AppID/AppSecret，界面显示已连接；但 AppID 落在 data/desktop/connections.json、
+ * Secret 落在 data/desktop/connection-secrets.json，而运行期只读 process.env ⇒
+ * 状态一直报「未配置」、拉历史文章返回 wechat_no_credentials。
+ * 这里把两条来源收成一份：env 优先（CI/脚本仍可用），没 env 就读连接表。
+ */
+function resolveCredentials(env, dataRoot) {
+  const e = env || {};
+  const appidEnv = String(e.BITBOT_WX_MP_APPID || "").trim();
+  const secretEnv = String(e.BITBOT_WX_MP_SECRET || "").trim();
+  if (appidEnv && secretEnv) return { appid: appidEnv, secret: secretEnv, source: "env" };
+  let appid = "";
+  let secret = "";
+  try {
+    const conn = JSON.parse(fs.readFileSync(path.join(dataRoot, "desktop", "connections.json"), "utf8"));
+    const cfg = (((conn && conn.items) || {}).wechat_mp || {}).config || {};
+    appid = String(cfg.appid || "").trim();
+  } catch (_) { /* 没有连接表：当作没配 */ }
+  try {
+    const sec = JSON.parse(fs.readFileSync(path.join(dataRoot, "desktop", "connection-secrets.json"), "utf8"));
+    secret = String((((sec || {}).wechat_mp) || {}).secret || "").trim();
+  } catch (_) { /* 同上 */ }
+  const source = appid && secret ? "store" : "none";
+  return { appid: appidEnv || appid, secret: secretEnv || secret, source };
+}
+
+function createWechatMp(opts = {}) {
+  const dataRoot = opts.dataRoot;
+  if (!dataRoot) throw new Error("wechat_mp: dataRoot 必填");
+  const env = opts.env || process.env;
+  const doFetch = opts.fetchImpl || globalThis.fetch;
+  const now = opts.now || (() => Date.now());
+
+  const base = String(env.BITBOT_WX_MP_API_BASE || DEFAULT_BASE).replace(/\/+$/, "");
+  const resolved = resolveCredentials(env, dataRoot);
+  const appid = resolved.appid;
+  const secret = resolved.secret;
+  const dryRunEnv = String(env.BITBOT_WX_MP_DRY_RUN || "").toLowerCase();
+  const explicitlyDry = ["1", "true", "yes", "on"].includes(dryRunEnv);
+
+  const cacheDir = path.join(dataRoot, "wechat-mp");
+  const tokenFile = path.join(cacheDir, "token.json");
+
+  /* token 在内存里也留一份：一次进程里连着发三篇，不该读三次盘。 */
+  let tokenCache = null;
+
+  function readTokenFile() {
+    try {
+      const raw = JSON.parse(fs.readFileSync(tokenFile, "utf8"));
+      if (raw && raw.access_token && raw.expires_at) return raw;
+    } catch (_) {
+      /* 没有缓存或损坏：当作没有 */
+    }
+    return null;
+  }
+
+  function writeTokenFile(tok) {
+    emptyDir(cacheDir);
+    try {
+      fs.writeFileSync(tokenFile, JSON.stringify(tok, null, 2), { mode: 0o600 });
+    } catch (_) {
+      /* 缓存写不进去不影响本次调用，下次重新取 token 即可 */
+    }
+  }
+
+  function hasCredentials() {
+    return Boolean(appid && secret);
+  }
+
+  function hintFor(errcode) {
+    const h = ERR_HINTS[errcode];
+    return h || "";
+  }
+
+  async function httpJson(url, init) {
+    const res = await doFetch(url, init);
+    const text = await res.text();
+    let body = null;
+    try {
+      body = JSON.parse(text);
+    } catch (_) {
+      return { ok: false, errcode: -1, errmsg: "非 JSON 响应：" + text.slice(0, 200) };
+    }
+    return body;
+  }
+
+  /** 取 token：优先缓存，过期前 5 分钟强制换新。force=true 直接走 force_refresh。 */
+  async function token(opts2 = {}) {
+    if (!hasCredentials()) {
+      return { ok: false, code: "no_credentials", hint: "没配 AppID/Secret，只能干跑" };
+    }
+    const force = Boolean(opts2.force);
+    if (!force) {
+      const mem = tokenCache || readTokenFile();
+      if (mem && mem.expires_at - 5 * 60 * 1000 > now()) {
+        tokenCache = mem;
+        return { ok: true, access_token: mem.access_token, cached: true };
+      }
+    }
+    const url = base + "/cgi-bin/stable_token";
+    const body = await httpJson(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        grant_type: "client_credential",
+        appid,
+        secret,
+        force_refresh: force,
+      }),
+    });
+    if (body && body.access_token) {
+      const tok = {
+        access_token: body.access_token,
+        expires_at: now() + Math.max(60, Number(body.expires_in) || 7200) * 1000,
+        at: new Date(now()).toISOString(),
+      };
+      tokenCache = tok;
+      writeTokenFile(tok);
+      return { ok: true, access_token: tok.access_token, cached: false };
+    }
+    const code = Number((body && body.errcode) || -1);
+    return {
+      ok: false,
+      code: code || "token_failed",
+      errcode: code,
+      errmsg: (body && body.errmsg) || "",
+      hint: hintFor(code) || "取 access_token 失败",
+    };
+  }
+
+  function invalidateToken() {
+    tokenCache = null;
+    try {
+      fs.unlinkSync(tokenFile);
+    } catch (_) {
+      /* 已经没了 */
+    }
+  }
+
+  /**
+   * 调一个带 access_token 的接口。
+   * @param {string} pathname 例如 /cgi-bin/draft/add
+   * @param {{method?:string, body?:object, query?:object}} a
+   */
+  async function call(pathname, a = {}) {
+    if (!hasCredentials()) {
+      return {
+        ok: false,
+        code: "no_credentials",
+        hint: "没配 AppID/Secret：这次只能干跑，不会真的调微信",
+        dry_run: true,
+        would: { path: pathname, method: a.method || "GET", body: a.body || null },
+      };
+    }
+    const first = await token({});
+    if (!first.ok) return first;
+
+    const run = async (accessToken) => {
+      const qs = new URLSearchParams(Object.assign({ access_token: accessToken }, a.query || {}));
+      const url = base + pathname + "?" + qs.toString();
+      const init = { method: a.method || (a.body ? "POST" : "GET") };
+      if (a.body !== undefined) {
+        init.headers = { "Content-Type": "application/json" };
+        init.body = JSON.stringify(a.body);
+      }
+      const body = await httpJson(url, init);
+      return body || { errcode: -1, errmsg: "空响应" };
+    };
+
+    let body = await run(first.access_token);
+    if (TOKEN_ERRCODES.has(Number(body.errcode))) {
+      /* 只重试一次：真过期就换新 token；换完还错说明是别的问题，别循环。 */
+      invalidateToken();
+      const second = await token({ force: true });
+      if (!second.ok) return second;
+      body = await run(second.access_token);
+    }
+    const code = Number(body.errcode || 0);
+    if (code === 0) {
+      return { ok: true, data: body, errcode: 0, errmsg: body.errmsg || "ok" };
+    }
+    return {
+      ok: false,
+      errcode: code,
+      errmsg: body.errmsg || "",
+      code,
+      hint: hintFor(code) || "接口返回错误，原始 errmsg 见 errmsg",
+    };
+  }
+
+  /** 这个账号现在到底能干什么。只做只读探测，不产生任何写副作用。 */
+  async function capabilities() {
+    if (!hasCredentials()) {
+      return {
+        level: "none",
+        can_draft: false,
+        can_publish: false,
+        can_read_stats: false,
+        dry_run: true,
+        hint: "没配 BITBOT_WX_MP_APPID / BITBOT_WX_MP_SECRET",
+      };
+    }
+    /* 干跑就是「一个字节都不发」：连 token 都不取。
+       取 token 会打网络，还会把「凭证错」和「干跑」两件事混成一条 40013。 */
+    if (explicitlyDry) {
+      return {
+        level: "configured",
+        can_draft: false,
+        can_publish: false,
+        can_read_stats: false,
+        dry_run: true,
+        hint: "干跑中：AppID/AppSecret 已填但未验证；关掉干跑后点「测试连接」才会真的取 token",
+      };
+    }
+    const t = await token({});
+    if (!t.ok) {
+      return {
+        level: "none",
+        can_draft: false,
+        can_publish: false,
+        can_read_stats: false,
+        dry_run: explicitlyDry,
+        errcode: t.errcode,
+        hint: t.hint,
+      };
+    }
+    return {
+      level: "token",
+      can_draft: !explicitlyDry,
+      can_publish: !explicitlyDry,
+      can_read_stats: !explicitlyDry,
+      dry_run: explicitlyDry,
+      hint: explicitlyDry
+        ? "BITBOT_WX_MP_DRY_RUN 已打开：能取 token，但写操作一律干跑"
+        : "草稿/发布/统计是否真的可用取决于账号认证状态与 IP 白名单；第一次先只发草稿",
+    };
+  }
+
+  /* ---- 写接口 ---------------------------------------------------------- */
+
+  async function draftAdd(articles) {
+    const list = (Array.isArray(articles) ? articles : [articles]).map((a) =>
+      Object.assign({ need_open_comment: 1, only_fans_can_comment: 0 }, a),
+    );
+    const payload = { articles: list };
+    if (explicitlyDry) {
+      return { ok: true, dry_run: true, would: { path: "/cgi-bin/draft/add", body: payload } };
+    }
+    const r = await call("/cgi-bin/draft/add", { method: "POST", body: payload });
+    if (!r.ok) return r;
+    return { ok: true, media_id: (r.data && r.data.media_id) || "", raw: r.data };
+  }
+
+  async function draftList(offset = 0, count = 20, noContent = 1) {
+    const r = await call("/cgi-bin/draft/batchget", {
+      method: "POST",
+      body: { offset, count, no_content: noContent },
+    });
+    if (!r.ok) return r;
+    return {
+      ok: true,
+      total: Number((r.data && r.data.total_count) || 0),
+      items: (r.data && r.data.item) || [],
+    };
+  }
+
+  async function draftGet(mediaId) {
+    const r = await call("/cgi-bin/draft/get", { method: "POST", body: { media_id: mediaId } });
+    if (!r.ok) return r;
+    return { ok: true, item: (r.data && r.data.news_item) || [], raw: r.data };
+  }
+
+  async function freepublishSubmit(mediaId) {
+    if (explicitlyDry) {
+      return {
+        ok: true,
+        dry_run: true,
+        would: { path: "/cgi-bin/freepublish/submit", body: { media_id: mediaId } },
+      };
+    }
+    const r = await call("/cgi-bin/freepublish/submit", { method: "POST", body: { media_id: mediaId } });
+    if (!r.ok) return r;
+    return {
+      ok: true,
+      publish_id: (r.data && r.data.publish_id) || "",
+      msg_data_id: (r.data && r.data.msg_data_id) || "",
+      raw: r.data,
+    };
+  }
+
+  async function freepublishGet(publishId) {
+    const r = await call("/cgi-bin/freepublish/get", {
+      method: "POST",
+      body: { publish_id: publishId },
+    });
+    if (!r.ok) return r;
+    const d = r.data || {};
+    /* publish_status: 0 成功 1 发布中 2 原创失败 3 常规失败 4 平台审核不通过 5 成功后用户删除 6 成功后系统封禁 */
+    return {
+      ok: true,
+      status: Number(d.publish_status),
+      article_id: d.article_id || "",
+      fail_idx: d.fail_idx || [],
+      raw: d,
+    };
+  }
+
+  /**
+   * 永久图片素材（草稿封面要用 thumb_media_id，来源只能是素材库）。
+   * 走 multipart，不手动拼 boundary —— 那是最容易把中文文件名写坏的一步。
+   */
+  async function addMaterialImage(filePath, filename) {
+    if (!hasCredentials()) {
+      return { ok: false, code: "no_credentials", dry_run: true, hint: "没配 AppID/Secret" };
+    }
+    if (!fs.existsSync(filePath)) return { ok: false, code: "no_file", hint: "文件不存在：" + filePath };
+    if (explicitlyDry) {
+      return { ok: true, dry_run: true, would: { path: "/cgi-bin/material/add_material?type=image", file: filePath } };
+    }
+    const t = await token({});
+    if (!t.ok) return t;
+    const name = filename || path.basename(filePath);
+    const buf = fs.readFileSync(filePath);
+    const form = new FormData();
+    form.append("media", new Blob([buf]), name);
+    const url =
+      base + "/cgi-bin/material/add_material?type=image&access_token=" + encodeURIComponent(t.access_token);
+    const body = await httpJson(url, { method: "POST", body: form });
+    const code = Number((body && body.errcode) || 0);
+    if (code !== 0) {
+      return { ok: false, errcode: code, errmsg: (body && body.errmsg) || "", hint: hintFor(code) };
+    }
+    return { ok: true, media_id: body.media_id, url: body.url || "", raw: body };
+  }
+
+  /** 已发布文章列表（群发记录）。只读，用来做「历史内容」。 */
+  async function freepublishList(offset = 0, count = 20, noContent = 1) {
+    const r = await call("/cgi-bin/freepublish/batchget", {
+      method: "POST",
+      body: { offset: offset, count: count, no_content: noContent },
+    });
+    if (!r.ok) return r;
+    return {
+      ok: true,
+      total: Number((r.data && r.data.total_count) || 0),
+      items: (r.data && r.data.item) || [],
+      raw: r.data,
+    };
+  }
+
+  /** 图文数据（需要认证账号）。日期窗口最长 30 天。 */
+  async function articleSummary(beginDate, endDate) {
+    const r = await call("/datacube/getarticlesummary", {
+      method: "POST",
+      body: { begin_date: beginDate, end_date: endDate },
+    });
+    if (!r.ok) return r;
+    return { ok: true, list: (r.data && r.data.list) || [], raw: r.data };
+  }
+
+  /** 文章详细数据（阅读/分享/收藏），按文章聚合。窗口最长 30 天。 */
+  async function articleTotal(beginDate, endDate) {
+    const r = await call("/datacube/getarticletotal", {
+      method: "POST",
+      body: { begin_date: beginDate, end_date: endDate },
+    });
+    if (!r.ok) return r;
+    return { ok: true, list: (r.data && r.data.list) || [], raw: r.data };
+  }
+
+  return {
+    hasCredentials,
+    token,
+    invalidateToken,
+    call,
+    capabilities,
+    draftAdd,
+    draftList,
+    addMaterialImage,
+    draftGet,
+    freepublishSubmit,
+    freepublishGet,
+    articleSummary,
+    articleTotal,
+    freepublishList,
+    paths: { cacheDir, tokenFile },
+    base,
+  };
+}
+
+module.exports = { createWechatMp, resolveCredentials, ERR_HINTS, TOKEN_ERRCODES };

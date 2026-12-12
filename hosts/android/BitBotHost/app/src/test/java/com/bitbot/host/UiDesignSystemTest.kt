@@ -60,6 +60,12 @@ class UiDesignSystemTest {
     TurnBridge.setTurnToken("seed-token")
   }
 
+  private fun openChatTab() {
+    compose.waitForIdle()
+    compose.runOnUiThread { compose.activity.openChat() }
+    compose.waitForIdle()
+  }
+
   private fun openCredentials() {
     val direct = compose.onAllNodesWithText("凭证").fetchSemanticsNodes().isNotEmpty()
     if (direct) {
@@ -88,17 +94,20 @@ class UiDesignSystemTest {
 
   @Test
   fun T1_未配对时界面直接说出连接状态() {
-    compose.onNodeWithText("未配对", substring = true).assertExists()
+    // 首屏是工作区；未配对的原文是「还没连接桌面」，比「未配对」更像人话。
+    compose.onNodeWithText("还没连接桌面", substring = true).assertExists()
   }
 
   @Test
   fun T2_发送是图标按钮不再是文字按钮() {
+    openChatTab()
     compose.onNode(hasContentDescription("发送")).assertExists()
     compose.onNodeWithText("发送").assertDoesNotExist()
   }
 
   @Test
   fun T3_顶栏不把凭证和能力裸摆成两个文字按钮() {
+    openChatTab()
     compose.onNodeWithText("凭证").assertDoesNotExist()
     compose.onNodeWithText("能力").assertDoesNotExist()
   }
@@ -110,6 +119,7 @@ class UiDesignSystemTest {
 
   @Test
   fun T5_凭证面板用人话标签不暴露环境变量名() {
+    openChatTab()
     openCredentials()
     compose.onAllNodesWithText("BITBOT_HOST_URL").assertCountEquals(0)
     compose.onAllNodesWithText("BITBOT_TURN_TOKEN").assertCountEquals(0)
@@ -119,6 +129,7 @@ class UiDesignSystemTest {
 
   @Test
   fun T6_聊天行不再给每句话打角色标签() {
+    openChatTab()
     sendMessage("你好呀")
     // 消息本体必须在
     compose.onNodeWithText("你好呀").assertExists()

@@ -2,12 +2,13 @@
 /// CM-2158: box package install (apt/npm/…) must go through Shell (kernel-contract).
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum PackageManager {
   Apt
   Npm
   Pip
   Cargo
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend PackageManager with Eq::{equal, not_equal}

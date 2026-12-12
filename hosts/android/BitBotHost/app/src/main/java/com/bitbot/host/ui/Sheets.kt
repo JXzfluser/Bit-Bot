@@ -76,24 +76,37 @@ internal fun BitBotSheet(
   }
 }
 
-/** 更多：把「凭证」「能力」这两个裸文字入口收进来，顶栏只留状态和一个键。 */
+/** 更多：配对、凭证、审批、清空。能力清单不再出现在日常菜单里。 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MenuSheet(
   paired: Boolean,
   hostLabel: String?,
   onCredentials: () -> Unit,
-  onCapabilities: () -> Unit,
   onApprovals: () -> Unit,
   onPairing: () -> Unit,
   onClearChat: () -> Unit,
   onDismiss: () -> Unit,
-) {
+  /**
+   * 手机工作区：桌面上的 Bot / 群组 / 任务。默认空实现是为了不打爆既有调用点。
+   */
+  onWorkspace: (() -> Unit)? = null,
+  /**
+   * 指挥台：底部「指挥」页之外，菜单里也留一条 —— 手机上最常做的是
+   * 「它还在跑吗 / 停掉」，从菜单一步就到，不用先切页签再点一条任务。
+   */
+  onTaskCommand: (() -> Unit)? = null,
+ ) {
   BitBotSheet(onDismiss = onDismiss) {
     SheetHeader(title = "Bit Bot", subtitle = if (paired) "已配对 · ${hostLabel ?: "桌面"}" else "还没配对桌面大脑", onClose = onDismiss)
     Spacer(Modifier.height(BitBotSpace.xs))
+    if (onWorkspace != null) {
+      SheetActionRow(title = "对话列表", detail = "桌面上的 Bot 和群组", onClick = onWorkspace)
+    }
+    if (onTaskCommand != null) {
+      SheetActionRow(title = "指挥任务", detail = "插话 / 改向 / 刹停 / 换人", onClick = onTaskCommand)
+    }
     SheetActionRow(title = "凭证", detail = "配对地址与配对令牌", onClick = onCredentials)
-    SheetActionRow(title = "能力", detail = "国内渠道 / 设备 / 定时", onClick = onCapabilities)
     // 手机上也能**批**(B-6):之前手机只能看审批卡,点不动。
     SheetActionRow(title = "审批", detail = "这台机器上等着批的操作", onClick = onApprovals)
     SheetActionRow(
@@ -233,52 +246,6 @@ fun CredentialsSheet(
   }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun CapabilitiesSheet(
-  actions: List<Pair<String, String>>,
-  enabled: Boolean,
-  onPick: (String) -> Unit,
-  onDismiss: () -> Unit,
-  templates: List<String> = emptyList(),
-  onPickTemplate: (String) -> Unit = {},
-) {
-  BitBotSheet(onDismiss = onDismiss) {
-    SheetHeader(
-      title = "能力",
-      subtitle = "点了就把这一句发给桌面大脑；没接上的会如实报错，不假装成功",
-      onClose = onDismiss,
-    )
-    Column(Modifier.padding(horizontal = BitBotSpace.sm)) {
-      actions.forEach { (label, turn) ->
-        SheetActionRow(title = label, detail = turn, enabled = enabled, onClick = { onPick(turn) })
-      }
-      if (templates.isNotEmpty()) {
-        Spacer(Modifier.height(BitBotSpace.md))
-        Text(
-          "全部指令模板（${templates.size}）",
-          style = MaterialTheme.typography.titleMedium,
-          modifier = Modifier.padding(horizontal = BitBotSpace.lg, vertical = BitBotSpace.xs),
-        )
-        Text(
-          "点一条填进输入框；带 = 或空格的模板还要补参数，不直接发",
-          style = MaterialTheme.typography.labelSmall,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-          modifier = Modifier.padding(horizontal = BitBotSpace.lg, vertical = BitBotSpace.xs),
-        )
-        templates.forEach { template ->
-          SheetActionRow(
-            title = template,
-            detail = "填入输入框",
-            enabled = enabled,
-            onClick = { onPickTemplate(template) },
-          )
-        }
-      }
-    }
-  }
-}
-
 /** 桌面卡片：选中的那台用 accent 描边，没生成配对码的直接标红说明。 */
 @Composable
 private fun DesktopCard(
@@ -334,6 +301,12 @@ fun PairingSheet(
   onPortChange: (String) -> Unit,
   redeemState: PairingRedeemState,
   onScan: () -> Unit,
+  /**
+   * 扫码配对：桌面「移动端远程控制」里的 App 码。
+   * 默认空实现是为了不打爆既有调用点与既有 UI 单测 —— 不传就是老版面。
+   */
+  onScanQr: () -> Unit = {},
+  qrNotice: String? = null,
   onRedeem: () -> Unit,
   onOpenCredentials: () -> Unit,
   onDismiss: () -> Unit,
@@ -352,10 +325,25 @@ fun PairingSheet(
   BitBotSheet(onDismiss = onDismiss) {
     SheetHeader(
       title = "连接 Desktop",
-      subtitle = "同一 Wi-Fi 里自动找，找到就点一下，再输桌面上那 6 位码",
+      subtitle = "扫桌面的 App 码自动配对（手机不在同一个 Wi-Fi 也行）；也可以在同一 Wi-Fi 里自动找",
       onClose = onDismiss,
     )
     Column(Modifier.padding(horizontal = BitBotSpace.lg), verticalArrangement = Arrangement.spacedBy(BitBotSpace.md)) {
+      // 扫码是第一条路：它同时把「地址 + 一次性码」带进来，跨网也能配。
+      // 局域网扫描保留为第二条路 —— 没有摄像头、或桌面还没生成码时仍能走。
+      PrimaryPillButton(text = "扫桌面二维码连接", onClick = onScanQr, fillWidth = true)
+      if (!qrNotice.isNullOrBlank()) {
+        Text(
+          qrNotice,
+          style = MaterialTheme.typography.bodySmall,
+          color = if (qrNotice.contains("成功") || qrNotice.contains("配对中")) scheme.primary else scheme.error,
+        )
+      }
+      Text(
+        "桌面「账户 → 移动端远程控制」里点「生成配对码」，码会变成可扫的 App 码。",
+        style = MaterialTheme.typography.bodySmall,
+        color = scheme.onSurfaceVariant,
+      )
       when (scanState) {
         PairingScanState.Idle -> {
           Column {

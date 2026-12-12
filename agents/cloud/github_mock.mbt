@@ -1,9 +1,10 @@
 ///|
 /// Mock PR comment stored by the GitHub mock (CM-1304).
+#derive(Eq, Debug)
 pub(all) struct MockPrComment {
   pr : String
   body : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend MockPrComment with Eq::{equal, not_equal}
@@ -12,10 +13,11 @@ pub extend MockPrComment with Eq::{equal, not_equal}
 pub extend MockPrComment with Debug::{to_repr}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct MockPrDiff {
   pr : String
   diff : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend MockPrDiff with Eq::{equal, not_equal}

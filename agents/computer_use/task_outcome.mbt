@@ -1,10 +1,11 @@
 ///|
 /// CM-1202: Task computerUse returns a wrapped structured outcome only
 /// (no raw click/keystroke stream to the parent).
+#derive(Eq, Debug)
 pub(all) struct TaskComputerUseReport {
   task_id : String
   outcome : ComputerUseOutcome
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend TaskComputerUseReport with Eq::{equal, not_equal}

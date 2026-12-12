@@ -3,6 +3,7 @@
 /// Only an explicit user ask (or Host approval card) counts as permission.
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum PermissionClaimSource {
   /// User explicitly asked for the irreversible action in this turn.
   ExplicitUserAsk
@@ -12,7 +13,7 @@ pub(all) enum PermissionClaimSource {
   MemoryRecall
   /// Planner decomposition step that lists the action.
   TaskDecomposition
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend PermissionClaimSource with Eq::{equal, not_equal}
@@ -42,12 +43,13 @@ pub fn PermissionClaimSource::is_valid_approval_source(
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum PermissionClaimVerdict {
   /// Source may proceed to Host approval / escalate path.
   MaySeekApproval
   /// Negative: not permission — stay at draft / need explicit ask.
   NotPermission(reason~ : String)
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend PermissionClaimVerdict with Eq::{equal, not_equal}

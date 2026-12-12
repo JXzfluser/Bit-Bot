@@ -5,10 +5,11 @@
 
 ///|
 /// One numeric series for a structured chart.
+#derive(Eq, Debug)
 pub(all) struct ChartSeries {
   label : String
   values : Array[Int32]
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend ChartSeries with Eq::{equal, not_equal}
@@ -18,6 +19,7 @@ pub extend ChartSeries with Debug::{to_repr}
 
 ///|
 /// Structured chart spec (title + categories + series).
+#derive(Eq, Debug)
 pub(all) struct StructuredChart {
   title : String
   /// Category / x-axis labels.
@@ -25,7 +27,7 @@ pub(all) struct StructuredChart {
   series : Array[ChartSeries]
   /// Suggested output filename under /workspace/agent-tools/.
   filename : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend StructuredChart with Eq::{equal, not_equal}
@@ -59,6 +61,7 @@ pub fn StructuredChart::validate(
 
 ///|
 /// Result of chart generation: path on disk under /workspace.
+#derive(Eq, Debug)
 pub(all) struct GeneratedChartArtifact {
   path : String
   title : String
@@ -66,7 +69,7 @@ pub(all) struct GeneratedChartArtifact {
   on_disk : Bool
   /// Structured payload echo for contract checks.
   structured_summary : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend GeneratedChartArtifact with Eq::{equal, not_equal}

@@ -314,6 +314,11 @@ function llmEnv(port) {
     ...process.env,
     PATH: `${process.env.HOME || ""}/.moon/bin:${process.env.PATH || ""}`,
     MOONBIT_NEW_NATIVE: "0",
+    /* provider 钉死 deepseek：全局 BITBOT_LLM_* 只对 env_key 就是这组名字的
+       provider 生效（deepseek），别的 provider（agnes/qwen/…）用自己的
+       BITBOT_LLM_<ID>_* 且**不许**被全局名盖住。本机 active.json 选中 agnes 时
+       不钉 provider 就会读成「密钥没配置」。 */
+    BITBOT_LLM_PROVIDER: "deepseek",
     BITBOT_LLM_BASE_URL: `http://127.0.0.1:${port}/v1`,
     BITBOT_LLM_API_KEY: "au-stub-key",
     BITBOT_LLM_MODEL: "au-stub-model",

@@ -1,0 +1,79 @@
+# 已核实的事实
+
+每条带日期与来源；没有来源的不要写进来。
+## 项目
+- 2026-12-09：运行时 HTTP 面 124 个方法；`goal` 工具已在真实回合中被 Bot 调用，
+  能 `list`、`block` 并写 evidence。来源：`docs/goal-loop.md`、`data/goals/goals.json`。
+- 2026-12-09：代码门禁 `moon test` 460/460、runtime prove 293/0、pipeline 83/0、
+  `gate --all` 33/33。来源：本机执行记录。
+- 2026-12-04：两篇真实文章已跑过流水线；其中《Agent 接手周报后，我每周省下 90 分钟》
+  正文 653 字、人味分 84、审稿无 blocker。来源：`data/wechat-mp/articles/`。
+- 2026-12-10：H2 3 条 brief × 3 次，基线 8/9 过审、降级候选 1/6，正式 Skill 未变。来源：`harness/reports/2026-12-10-h2.md`。
+- 2026-12-11：H3.3 v2 合并候选/基线证据后 20×3 候选 1.0/3727.68、60/60、0 下降、0 漂移，总分 +8.92% 未到 +10%（差 36.91），`keep=false`；门禁可达性显示无失败 run，需均分 188.23。H3.4 加“标题闸（≤22 字、阿拉伯数字/结果词）+人味闸（短句 30%、引语、口语、问句、时间）+固定改写”，v2 候选两次 robust 通过（基线 0.8333→候选 0.9667、总分 3340.99→3765；确认 0.8→0.9333、3252.66→3678.35，均 1 个下降），release 变体第三次 0.9167 被拒；正式 Skill 从 `83095d5c...` 写回 `4d966ac0...`。第 17 轮新增 `eval_generate --confirm`：同一候选连跑两轮 20×3，两次都 keep 才允许 `--apply`；`check_harness` 119/0，未跑真实 120 次双跑。来源：`...-v2-result.md`、`...-h3.4-human-detail-v2.md`、`...-v2-confirm.md`、`...-h3.4-release.md`、`2026-12-11-h3-confirm-tool.md`。
+- 2026-12-11：`scripts/approval_pack.js` 只读生成三项审批包；真实稿/CTA/选题均为 `ready_to_apply`，真实 data、产品代码、正式 Skill 未写。来源：`harness/reports/2026-12-11-approval-pack.md`。第 18 轮新增 `scripts/approval_rehearse.js`：真实稿/选题只在临时 dataRoot 执行，article `rehearsed_pass`（review current、design、draft sha1 `8e7986...`）、topics 3/3、文章数 2→2；CTA `evidence_checked` 9/9、8/8、仅改一行；真实 `data/wechat-mp` 树 hash 和产品 sha1 前后一致；`check_harness` 128/0。来源：`harness/reports/2026-12-11-approval-rehearse-round.md`。
+- 2026-12-10：H2.1 生成评测 20 条 brief × 3 次（60 次）；基线门禁通过 35/60
+  （0.5833），总分 2496.34，人味均分 76.78；数字漂移 blocker 0/60 触发，
+  单测用「facts 只允许 124、正文写 117」验证会拦；A/B 放宽后 0/60 次仍被
+  `no_ab_cta` 拦。来源：`harness/reports/2026-12-10-h2.1.md`。
+- 2026-12-10：`eval_generate.js` 支持 `--tolerance strict|robust|loose`，默认
+  strict；`check_harness` 34/0、`gate --all` 33/33、`moon test` 460/460。
+  用 `/tmp/h3-last-run.json` 回放，strict 拒绝候选，robust/loose 保留候选；
+  当时正式 `wechat-writer/SKILL.md` 未改，后续 H3 拍板后才写回。来源：`harness/reports/auto-iterate-log.md`。
+- 2026-12-10：H3 容差拍板为 A/robust。正式跑 20 条 brief × 3 次：基线
+  门禁 0.6、总分 2532.68、人味 76.73；候选门禁 0.8167、总分 3294.66、
+  人味 88.52；候选 0 次生成失败、0 次数字漂移、0 次 A/B 误拦。唯一
+  下降是 `g06-thin-shell` 33.3% → 0%，正好等于 robust 上限。来源：
+  `harness/reports/2026-12-10-h3.md`。
+- 2026-12-10：H3 候选已写回正式 `harness/skills/wechat-writer/SKILL.md`，
+  sha1 `1bc21155d395a6cae4e19103aeb782ac1cacd264` →
+  `83095d5cc1910dcdb4bb12dfcfe45cd1ac230c42`。写回后复验：公开 20/20、
+  封存 5/5、audit 47/0、check 34/0、moon 460/460、gate 33/33。来源：
+  `harness/reports/2026-12-10-h3.md`、本机验证日志。
+- 2026-12-10：固定封存题 5 条 `eval_wechat --heldback` 通过 5/5，但它验证的是
+  审稿器回归，不是候选生成质量；封存题没有可生成 brief，不能把 5/5 当成
+  候选在封存题上重新生成的证据。来源：`harness/evals/wechat/heldback.jsonl`。
+- 2026-12-10：H3.1 两版均被 robust 回滚：v1 基线 0.85 / 3349.33、候选
+  0.9333 / 3565.99，G06 0→100% 但 G12 66.7→0%；v2 基线 0.8833 / 3430.66、
+  候选 0.95 / 3592，G06/G12 到 100%，G07/G14/G20 掉到 66.7%，并有 1 次数字
+  漂移（G07 的 34）。正式 Skill 未改。来源：
+  `harness/reports/2026-12-10-h3.1-v1-rejected.md`、`...-v2-rejected.md`。
+- 2026-12-10：H3.1 暴露 robust 的统计边界：基线 0.8833 时，候选 0.95 只涨
+  6.7 个百分点，达不到 +10 个百分点门槛；同时 20×3 下单个 brief 的
+  100% → 66.7% 很容易出现，`maxDrops=1` 会放大噪声。没有擅自改规则。
+  来源：`harness/reports/2026-12-10-h3.1-diagnostics.json`。
+## 公众号
+
+- 连接 appid 末四位 `7cd1`，当前 `dry_run=false`，群发确认开启。来源：本机连接配置。
+- 真实文章目录：`data/wechat-mp/articles/`；草稿为 `draft.md`，状态为 `state.json`。
+
+## 未核实 / 待补
+
+- 阅读数据、涨粉、留言、分享的真实回填值。
+- 云服务器部署成本与域名备案路径。
+- 手机端在真实机型上的表现。
+
+## 2026-12-10 北极星与内容链路
+
+- 2026-12-10：北极星周账本 `scripts/north_star.js` 只读 data；待发只算
+  `design/publish` 且当前 `review.ok`、`draft_sha1` 匹配 draft、`article.html` 存在。
+  当前窗口 `2026-12-07 ~ 2026-12-13`：本周待发 `0`、已发 `0`、新建 `0`；
+  存量 `2` 篇（`design` 1 篇缺当前 review 不计待发、`track` 1 篇），选题池 `0`、阅读 `0`。
+- 2026-12-10：当前 1 条未完成目标「本周交付 1 篇能发的稿」状态 `blocked`，
+  预算 `1/12` 轮；卡点是选题池为空、公众号仍是 `dry_run=true`。
+  来源：`data/goals/goals.json`。
+- 2026-12-10：H3.2 v3 20×3 robust 被拒：基线 0.85 / 3373.35、候选 0.9167 / 3553；
+  G01 字数、G13 标题、G14「唯一结论」、G15「万能挡箭牌」失败；正式 Skill 未改。
+- 2026-12-10：3 条选题候选在 `harness/reports/2026-12-10-topic-candidates.md`；
+  没写 `topics.json`，入池需要用户授权。
+- 2026-12-10：内容沙盒候选 1 在临时 dataRoot 里 harness `3/3`、产品 `0/3`（全因 `no_ab_cta`），正式 data 未动。来源：`harness/reports/2026-12-10-content-sandbox.md`。
+- 2026-12-10：3 条选题各 3 次沙盒：原始 brief `6/9`（3 次「唯一」`absolute_claim`），规范 facts/avoid 后 `9/9`，产品仍 `0/9` 且只 `no_ab_cta`。来源：`harness/reports/2026-12-10-sandbox-coverage.md`。
+- 2026-12-10：CTA 补丁预演 `scripts/cta_patch_probe.js`：9 份沙盒草稿补丁后产品 `9/9`，
+  8 条合成正负例 `8/8`；提案未应用，产品代码未改。来源：`harness/reports/2026-12-10-cta-probe.md`。
+- 2026-12-10：`scripts/review_preview.js` 只读预演：唯一 `design` 稿正文 653 字、人味 84、
+  blocker 0、当前 review `missing`，下一步 `review_then_design`；不写 review。来源：`.../2026-12-10-review-preview.md`。
+- 2026-12-10：临时 `dataRoot` 跑 `review → design` 后预演 `ready_now:true`、北极星
+  `ready_now:1`、`ready_this_week:1`；真实 data 未写；该稿已有「选 A 还是 B」，不需要 A/B 补丁。
+## 2026-12-11 对话上下文连续性
+
+- 2026-12-11：上下文断链根因是回合入口把 UI `activeBotId` 当权威，同一 session 换 Bot 后槽位换文件；修复为 DM 标题解析 + Host 再算。`prove_session_identity` 17/0、`prove_session_context_continuity` 5/0（错 Bot 答 FORGOT、纠回答 REMEMBERED）、`gate --all` 34/34。来源：`harness/reports/2026-12-11-session-context-identity.md`。
+- 2026-12-11：公众号 IP 白名单已加 `113.80.15.229`（沿途 `103.121.208.98`），入口是微信开发者平台→我的业务→公众号→基础信息→开发密钥，需管理员扫码。两篇稿均已进草稿箱：第一篇 `media_id=q2WemHPXgiZ-XthM2xoHSDDLWpL9BOGfMye_315veedJapsYlkHpSugtZUoex2u1`，第二篇 `media_id=q2WemHPXgiZ-XthM2xoHSPJAfK-3v9BQuNcwD1oGwGrE3eFNfk6PjxFBjpK879rv`；后台草稿箱 2 篇可见，目标 `g-mxg8khlk-68m9` done，`ready_now=2`、`published_this_week=0`。`wx.js doctor` 已改为识别连接表凭证。来源：`harness/reports/2026-12-11-drafts-published.md`。

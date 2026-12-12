@@ -71,7 +71,9 @@ async function schedule(id, cron, prompt, roomId) {
   // 群回合的实现搬到了共享层(hosts/shared/room_runtime.js)—— 桌面和
   // CLI/移动端必须用同一份,否则一个端把 room 交下去另一个端不交。
   const runtimeJs = fs.readFileSync(path.join(REPO, "hosts/shared/room_runtime.js"), "utf8");
-  const responderBlock = (runtimeJs.match(/async function runResponderTurn[\s\S]{0,4000}?\n  \}/) || [""])[0];
+  /* 4000 字窗口在 runResponderTurn 变长之后直接匹配不到（切片是空串 ⇒ 三条判据
+     全 false ⇒ 假红「没把 room 交下去」）。放宽到 24000 字仍要求「截到函数收尾」。 */
+  const responderBlock = (runtimeJs.match(/async function runResponderTurn[\s\S]{0,24000}?\n  \}/) || [""])[0];
   const threadsRoom = /\n\s*roomId\s*:/.test(responderBlock);
   threadsRoom
     ? ok("T0 群回合把本群 id 交给了效果执行（runTurn opts.roomId 在位）")

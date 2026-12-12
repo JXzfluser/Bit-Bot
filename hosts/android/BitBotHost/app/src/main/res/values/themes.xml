@@ -5,9 +5,9 @@
        Compose 画近黑画布、状态栏却还是白的 —— 一半深一半浅，正是「没做完」的观感。
        这里让窗口底色与状态栏跟着设计系统的中性色走（night 版在 values-night）。 -->
   <style name="Theme.BitBot" parent="@android:style/Theme.Material.Light.NoActionBar">
-    <item name="android:windowBackground">#FFFFFFFF</item>
-    <item name="android:statusBarColor">#FFFFFFFF</item>
-    <item name="android:navigationBarColor">#FFFFFFFF</item>
+    <item name="android:windowBackground">#FFFCFCFC</item>
+    <item name="android:statusBarColor">#FFFCFCFC</item>
+    <item name="android:navigationBarColor">#FFFCFCFC</item>
     <item name="android:windowLightStatusBar">true</item>
     <item name="android:windowLightNavigationBar" tools:targetApi="27">true</item>
   </style>

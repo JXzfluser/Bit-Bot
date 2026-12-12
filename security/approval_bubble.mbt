@@ -1,11 +1,12 @@
 ///|
 /// CM-2162: child NeedApproval report bubbles so parent sees ApprovalCard.
+#derive(Eq, Debug)
 pub(all) struct ApprovalCard {
   id : String
   child_id : String
   summary : String
   visible_to_parent : Bool
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend ApprovalCard with Eq::{equal, not_equal}
@@ -20,12 +21,13 @@ pub fn ApprovalCard::is_visible_to_parent(self : ApprovalCard) -> Bool {
 
 ///|
 /// Child-side NeedApproval report (abstract — no real secrets).
+#derive(Eq, Debug)
 pub(all) struct NeedApprovalReport {
   child_id : String
   request_id : String
   summary : String
   class_label : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend NeedApprovalReport with Eq::{equal, not_equal}

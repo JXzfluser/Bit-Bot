@@ -1,0 +1,177 @@
+{
+  "generated_at": "2026-12-10T14:47:42.017Z",
+  "topic": {
+    "key": "h3.1-stats",
+    "title": "两次回滚后，我为什么还留着这版 Skill",
+    "kind": "判断复盘"
+  },
+  "repeats": 3,
+  "harness_pass": 3,
+  "product_pass": 0,
+  "provider": {
+    "base": "https://api.deepseek.com/v1",
+    "model": "deepseek-chat",
+    "key_present": true
+  },
+  "skill_sha1": "83095d5cc1910dcdb4bb12dfcfe45cd1ac230c42",
+  "results": [
+    {
+      "repeat": 1,
+      "title": "两次回滚后，我为什么还留着这版 Skill",
+      "digest": "两次 20×3 实验里候选总分涨了 4.7%，但单项退化让我回滚；涨分不等于稳定。",
+      "chars": 1032,
+      "humanness": {
+        "score": 88,
+        "ok": true,
+        "reasons": [],
+        "positives": [
+          "有具体数字",
+          "第一人称",
+          "短句多",
+          "有提问",
+          "有具体时间"
+        ],
+        "stats": {
+          "sentences": 52,
+          "avg_len": 22,
+          "sd": 10,
+          "short_ratio": 0.42,
+          "ai_hits": 0
+        }
+      },
+      "product_ok": false,
+      "product_blockers": [
+        {
+          "code": "no_ab_cta",
+          "msg": "文末没有 A/B 选择题（只有「你怎么看」不算）"
+        }
+      ],
+      "harness_ok": true,
+      "harness_blockers": [],
+      "harness_warns": [
+        {
+          "code": "title_not_result",
+          "msg": "标题看不出读者能得到什么（没有数字/结果词）"
+        }
+      ],
+      "drift": [],
+      "cta_widened": true,
+      "draft_file": "/Users/zfl/Downloads/bitbot/harness/reports/content-sandbox/sandbox-2026-12-10T14-47-27-996Z-h3.1-stats/draft-1.md",
+      "temp_root": "/var/folders/2d/yv913_qs7gbb3432whdr3j6c0000gn/T/bitbot-content-h3.1-stats-XP2x76",
+      "usage": {
+        "prompt_tokens": 1769,
+        "completion_tokens": 970,
+        "total_tokens": 2739,
+        "prompt_tokens_details": {
+          "cached_tokens": 1024
+        },
+        "prompt_cache_hit_tokens": 1024,
+        "prompt_cache_miss_tokens": 745
+      }
+    },
+    {
+      "repeat": 2,
+      "title": "两次回滚后，我为什么还留着这版 Skill",
+      "digest": "H3.1 两版候选总分都涨了，v2 比基线高 4.7%，但单项出现全丢和数字漂移，两次都被回滚，正式 Skill 的 sha1 没变。",
+      "chars": 936,
+      "humanness": {
+        "score": 80,
+        "ok": true,
+        "reasons": [],
+        "positives": [
+          "有具体数字",
+          "第一人称",
+          "短句多"
+        ],
+        "stats": {
+          "sentences": 46,
+          "avg_len": 23,
+          "sd": 13,
+          "short_ratio": 0.43,
+          "ai_hits": 0
+        }
+      },
+      "product_ok": false,
+      "product_blockers": [
+        {
+          "code": "no_ab_cta",
+          "msg": "文末没有 A/B 选择题（只有「你怎么看」不算）"
+        }
+      ],
+      "harness_ok": true,
+      "harness_blockers": [],
+      "harness_warns": [
+        {
+          "code": "title_not_result",
+          "msg": "标题看不出读者能得到什么（没有数字/结果词）"
+        }
+      ],
+      "drift": [],
+      "cta_widened": true,
+      "draft_file": "/Users/zfl/Downloads/bitbot/harness/reports/content-sandbox/sandbox-2026-12-10T14-47-27-996Z-h3.1-stats/draft-2.md",
+      "temp_root": "/var/folders/2d/yv913_qs7gbb3432whdr3j6c0000gn/T/bitbot-content-h3.1-stats-ptFIfH",
+      "usage": {
+        "prompt_tokens": 1769,
+        "completion_tokens": 966,
+        "total_tokens": 2735,
+        "prompt_tokens_details": {
+          "cached_tokens": 1536
+        },
+        "prompt_cache_hit_tokens": 1536,
+        "prompt_cache_miss_tokens": 233
+      }
+    },
+    {
+      "repeat": 3,
+      "title": "两次回滚后，我为什么还留着这版 Skill",
+      "digest": "两版候选总分都涨了，v2 比基线高 4.7%，但单项退化仍在，两版都被回滚，正式 Skill 的 sha1 没变。",
+      "chars": 874,
+      "humanness": {
+        "score": 75,
+        "ok": true,
+        "reasons": [],
+        "positives": [
+          "有具体数字",
+          "第一人称",
+          "有具体时间"
+        ],
+        "stats": {
+          "sentences": 35,
+          "avg_len": 29,
+          "sd": 17,
+          "short_ratio": 0.29,
+          "ai_hits": 0
+        }
+      },
+      "product_ok": false,
+      "product_blockers": [
+        {
+          "code": "no_ab_cta",
+          "msg": "文末没有 A/B 选择题（只有「你怎么看」不算）"
+        }
+      ],
+      "harness_ok": true,
+      "harness_blockers": [],
+      "harness_warns": [
+        {
+          "code": "title_not_result",
+          "msg": "标题看不出读者能得到什么（没有数字/结果词）"
+        }
+      ],
+      "drift": [],
+      "cta_widened": true,
+      "draft_file": "/Users/zfl/Downloads/bitbot/harness/reports/content-sandbox/sandbox-2026-12-10T14-47-27-996Z-h3.1-stats/draft-3.md",
+      "temp_root": "/var/folders/2d/yv913_qs7gbb3432whdr3j6c0000gn/T/bitbot-content-h3.1-stats-cz4RE5",
+      "usage": {
+        "prompt_tokens": 1769,
+        "completion_tokens": 871,
+        "total_tokens": 2640,
+        "prompt_tokens_details": {
+          "cached_tokens": 1536
+        },
+        "prompt_cache_hit_tokens": 1536,
+        "prompt_cache_miss_tokens": 233
+      }
+    }
+  ]
+}

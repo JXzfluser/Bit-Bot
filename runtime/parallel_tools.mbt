@@ -3,10 +3,11 @@
 /// (e.g. two WebSearch / Read).
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ToolMutability {
   ReadOnly
   Mutating
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend ToolMutability with Eq::{equal, not_equal}
@@ -15,11 +16,12 @@ pub extend ToolMutability with Eq::{equal, not_equal}
 pub extend ToolMutability with Debug::{to_repr}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct PlannedToolEmit {
   name : String
   args_json : String
   mutability : ToolMutability
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend PlannedToolEmit with Eq::{equal, not_equal}
@@ -29,12 +31,13 @@ pub extend PlannedToolEmit with Debug::{to_repr}
 
 ///|
 /// Result of planning same-turn tool emissions.
+#derive(Eq, Debug)
 pub(all) struct ParallelToolPlan {
   /// Batches that may run concurrently (each batch is one parallel wave).
   parallel_batches : Array[Array[PlannedToolEmit]]
   /// Tools that must run sequentially (mutating or dependent).
   sequential : Array[PlannedToolEmit]
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend ParallelToolPlan with Eq::{equal, not_equal}

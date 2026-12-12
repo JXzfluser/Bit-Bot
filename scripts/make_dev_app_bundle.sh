@@ -48,7 +48,7 @@ if [[ "$(uname -s)" != "Darwin" ]]; then
   exit 0
 fi
 if [[ ! -d "$SRC" ]]; then
-  echo "error: 找不到 $SRC（先在 hosts/desktop 跑 npm install）" >&2
+  echo "error: 找不到 ${SRC}（先在 hosts/desktop 跑 npm install）" >&2
   exit 1
 fi
 if [[ ! -x /usr/libexec/PlistBuddy ]]; then
@@ -135,7 +135,7 @@ check() {
   local key="$1" want="$2" got
   got="$(/usr/libexec/PlistBuddy -c "Print :$key" "$P" 2>/dev/null || echo '<missing>')"
   if [[ "$got" != "$want" ]]; then
-    echo "  ✗ $key 期望「$want」实际「$got」" >&2
+    echo "  ✗ $key 期望「${want}」实际「${got}」" >&2
     fail=1
   else
     echo "  ✓ $key = $got"

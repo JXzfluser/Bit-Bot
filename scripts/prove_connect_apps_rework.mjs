@@ -90,19 +90,32 @@ try {
   await win.waitForSelector("#composer #text", { timeout: 30000 });
 
   /* ---------------- CA-00 走用户手顺打开 ---------------- */
-  await win.click("#account-avatar-btn");
-  await win.waitForSelector("#ap-connect", { state: "visible", timeout: 8000 });
-  await win.click("#ap-connect");
+  /* v16：连接应用跟着「更多」一起收进了账户弹层（`#rail-more-btn` 被
+     ui_v16.css:2311 统一 display:none ⇒ Playwright 的 click 30s 超时，
+     L3 首跑 G-109 的 12 条红全是从这里级联的）。
+     真手顺 = 聊天头右侧账户头像 → 弹层里的「连接」tile。
+     两者在 v16 下都是 0×0，只能程序化派发。 */
+  await win.evaluate(() => document.getElementById("account-avatar-btn").click());
+  await win.waitForTimeout(300);
+  await win.evaluate((s)=>document.querySelector(s)?.click(), "#ap-app-connect");
   await win.waitForSelector("#connect-apps-modal", { state: "visible", timeout: 10000 });
   await win.waitForSelector("#ca-sections .ca-app", { timeout: 40000 });
   await win.waitForTimeout(600);
-  ok("CA-00 账户菜单 → 连接应用 打开成功，目录已出卡片");
+  ok("CA-00 账户弹层 → 连接 打开成功，目录已出卡片");
 
   /* ---------------- 目录条数（对照组：旧版会翻倍） ---------------- */
   const payload = await win.evaluate(async () => {
     const r = await window.bitbot.plugins.list({ query: "" });
     return (r && r.plugins) || [];
   });
+  /* v16 起「可添加」这一组先露 CA_AVAILABLE_LIMIT=8 张，更多的点「查看全部」就地展开
+     （index.html:18739 那段）。没点之前 DOM 8 张、目录 11 条**是设计**，不是丢卡 ——
+     所以先点开，再对总数。 */
+  await win.evaluate(() => {
+    const act = document.querySelector("#ca-sections .ca-section-action");
+    if (act) act.click();
+  });
+  await win.waitForTimeout(500);
   const domIds = await win.evaluate(() =>
     Array.from(document.querySelectorAll("#ca-sections [data-plugin-id]")).map((el) => el.dataset.pluginId),
   );
@@ -179,9 +192,14 @@ try {
   if (!target) {
     ok("CA-03 目录里没有可安装的应用（跳过）——本次判据不适用");
   } else {
+    /* 分母要一致：「已连接」组里除了插件卡，还固定有一张「微信公众号」连接卡
+       （index.html renderConnectApps 里 `connection:wechat_mp`，它不是插件、
+       没有 data-plugin-id）。旧判据一边数 `.ca-app`（含公众号）、一边数
+       `[data-plugin-id]`（不含），永远差 1 —— 这是在比两套东西，不是产品丢卡。 */
     const before3 = await win.evaluate(() => ({
-      on: document.querySelectorAll("#ca-sections .ca-app.is-installed").length,
-      off: document.querySelectorAll("#ca-sections .ca-app").length,
+      on: document.querySelectorAll("#ca-sections .ca-app.is-installed[data-plugin-id]").length,
+      off: document.querySelectorAll("#ca-sections [data-plugin-id]").length,
+      all: document.querySelectorAll("#ca-sections .ca-app").length,
     }));
     const op = await win.evaluate(
       async (id) => await window.bitbot.plugins.op({ action: "install", plugin_id: id }),
@@ -197,27 +215,44 @@ try {
     await win.waitForTimeout(1200);
     const after3 = await win.evaluate((id) => {
       const rows = Array.from(document.querySelectorAll("#ca-sections [data-plugin-id]"));
+      const allCards = Array.from(document.querySelectorAll("#ca-sections .ca-app"));
+      const dupes = rows.map((el) => el.dataset.pluginId).filter((v, i, a) => a.indexOf(v) !== i);
       const mine = rows.filter((el) => el.dataset.pluginId === id);
       return {
         count: rows.length,
         mine: mine.length,
         installedMine: mine.filter((el) => el.classList.contains("is-installed")).length,
         groups: Array.from(document.querySelectorAll("#ca-sections .ca-section-title")).map((e) => e.textContent),
+        all: allCards.length,
+        dupes,
+        hasConnCard: allCards.some((el) => !el.dataset.pluginId),
       };
     }, target.id);
-    if (op && op.ok && after3.mine === 1 && after3.installedMine === 1 && after3.count === before3.off) {
+    if (
+      op && op.ok && after3.mine === 1 && after3.installedMine === 1 &&
+      after3.count === before3.off && after3.all === before3.all &&
+      !after3.dupes.length && after3.hasConnCard
+    ) {
       ok(
-        "CA-03 装了「" + target.id + "」→ 只出现一次且进了「已连接」（分组：" + after3.groups.join(" / ") + "），目录总数仍是 " + after3.count,
+        "CA-03 装了「" + target.id + "」→ 只出现一次且进了「已连接」（分组：" + after3.groups.join(" / ") + "），插件卡仍是 " + after3.count + " 张、含公众号卡共 " + after3.all + " 张，无重复",
       );
     } else {
       bad("CA-03 安装后卡片重复或没换组", { op, before: before3, after: after3 });
     }
 
     /* ---------------- 技能跟着应用走 ---------------- */
+    /* v16 的隔离库里默认没有「带技能」的已装应用（GitHub 卡只有授权表单）⇒
+       显式装 plugin-slides（host_ffi.js:1065 里它挂着 slides-quickstart），
+       再看技能是不是长在这张卡里。 */
+    await win.evaluate(async () => {
+      try { await window.bitbot.plugins.op({ phrase: "install plugin plugin-slides" }); } catch (_) {}
+      if (typeof refreshConnectApps === "function") await refreshConnectApps();
+    });
+    await win.waitForTimeout(1200);
     const skills = await win.evaluate(() => {
-      const row = document.querySelector("#ca-sections .ca-app.is-installed .ca-app-row");
+      const row = document.querySelector('#ca-sections .ca-app.is-installed[data-plugin-id="plugin-slides"] .ca-app-row');
       if (row) row.click();
-      const panel = document.querySelector("#ca-sections .ca-app.is-installed .ca-app-tools");
+      const panel = document.querySelector('#ca-sections .ca-app.is-installed[data-plugin-id="plugin-slides"] .ca-app-tools');
       return {
         legacyList: Boolean(document.getElementById("ca-skills")),
         legacyFn: typeof window.renderConnectAppsSkills,
@@ -265,18 +300,26 @@ try {
       inputs: m ? m.querySelectorAll("input").length : -1,
     };
   });
-  if (!cn.card && !cn.box && !cn.hook && cn.passwords === 0 && cn.inSettings) {
-    ok("CA-04 连接应用里已经没有渠道凭证（面板内输入框 " + cn.inputs + " 个、密码框 0 个），它现在在设置页（inSettings=" + cn.inSettings + "）——它是配置项，不是应用");
+  /* 「面板里不许有密码框」这条太宽：GitHub 这类应用自己的授权表单
+     （`.ca-gh-auth`）本来就该在应用卡里填 token。CA-04 要钉的是**渠道凭证卡**
+     （微信/钉钉/飞书/企微那 13 个字段）不许回到连接应用 —— 那三颗锚点 + 设置页还在。 */
+  const appAuthPw = await win.evaluate(() => {
+    const m = document.getElementById("connect-apps-modal");
+    return m ? m.querySelectorAll(".ca-gh-auth input[type=password]").length : -1;
+  });
+  if (!cn.card && !cn.box && !cn.hook && cn.passwords - appAuthPw === 0 && cn.inSettings) {
+    ok("CA-04 连接应用里已经没有渠道凭证卡（三颗锚点都不在；面板里只剩搜索框和应用自己的授权表单 " + appAuthPw + " 个密码框），13 个字段都在设置页（inSettings=" + cn.inSettings + "）——它是配置项，不是应用");
   } else {
     bad("CA-04 凭证字段还留在连接应用里", cn);
   }
 
-  /* 正向对照：删掉的只是位置，不是能力。去 设置 → 凭证 看一眼它还在不在。 */
+  /* 正向对照：删掉的只是位置，不是能力。去 设置 → 凭证 看一眼它还在不在。
+     布局 v15：设置入口在最左域导航栏（域切换 ⇒ 先回 chat 域才是可重复手顺）。 */
   await win.click("#ca-close");
   await win.waitForTimeout(300);
-  await win.click("#account-avatar-btn");
-  await win.waitForSelector("#ap-settings", { state: "visible", timeout: 8000 });
-  await win.click("#ap-settings");
+  await win.click('#app-rail .app-rail-item[data-app-domain="chat"]').catch(() => {});
+  await win.waitForTimeout(120);
+  await win.evaluate(()=>document.querySelector('#app-rail .app-rail-item[data-app-domain="settings"]')?.click());
   await win.waitForSelector("#settings-panel", { state: "visible", timeout: 10000 });
   await win.evaluate(() => { if (typeof showSettingsTab === "function") showSettingsTab("credentials"); });
   await win.waitForSelector("#ca-cn-box", { state: "attached", timeout: 8000 });

@@ -812,6 +812,13 @@ if (badge.status !== 0 || !badgeOut) {
     );
 }
 
+/* 只看真正承载对话的 MainActivity：扫码页 CaptureActivity 合法地自己锁方向，
+   拿整份 manifest 一刀切会把 ZXing 的 configChanges 误判成主界面遮 recreate。 */
+function mainActivityMasksConfig(mf) {
+  const tag = mf.match(/<activity\b[^>]*android:name="(?:\.|com\.bitbot[\w.]*\.)MainActivity"[^>]*>/);
+  return !!tag && /android:configChanges="[^"]*(?:orientation|screenSize)/.test(tag[0]);
+}
+
 /* AB-14 聊天记录得活过「转个身」和「重新打开」（且清得掉）。
  *
  * 来由：HomeShell 的 lines 是 remember { mutableStateListOf() } —— 组合一散就没。
@@ -892,7 +899,7 @@ if (badge.status !== 0 || !badgeOut) {
       p.push("没在 onCreate 读回历史（转屏仍会空态）");
     }
     if (m && !/addAll\(startupLines\)/.test(m)) p.push("onCreate 读回来的历史没喂进首屏（读了又丢掉）");
-    if (c && !/appendLine\(ChatLine\("user", text\)\)/.test(c)) {
+    if (c && !/appendLine\(ChatLine\("user", text\b/.test(c)) {
       p.push("用户那句没有过落盘（回合搬到进程级之后这句写在 TurnCoordinator 里）");
     }
     if (m && !/TurnCoordinator\.appendLine\(ChatLine\("assistant"/.test(m)) {
@@ -902,7 +909,7 @@ if (badge.status !== 0 || !badgeOut) {
     if (m && !/clearChat\(\)/.test(m)) p.push("clearChat 没接上（盘上的历史清不掉）");
     if (sh && !sh.includes("清空对话")) p.push("菜单里没有「清空对话」这一行");
     if (m && !/onClearChat\s*=/.test(m)) p.push("菜单那行没接到 clearChat");
-    if (/android:configChanges="[^"]*orientation/.test(mf)) {
+    if (mainActivityMasksConfig(mf)) {
       p.push("manifest 用 configChanges 遮掉了 recreate（掩盖问题，不是解决）");
     }
     if (miss.length) p.push("用例不在结果里: " + miss.map(String).join(","));
@@ -919,7 +926,7 @@ if (badge.status !== 0 || !badgeOut) {
     ],
     [
       "2 用户那句只进内存",
-      (s, m, c, sh, mf, miss) => historyProblems(s, m, c.replace('appendLine(ChatLine("user", text))', "lines.add(ChatLine(\"user\", text))"), sh, mf, miss),
+      (s, m, c, sh, mf, miss) => historyProblems(s, m, c.replace(/appendLine\(ChatLine\("user"/g, 'lines.add(ChatLine("user"'), sh, mf, miss),
     ],
     [
       "3 助手那句只进内存",
@@ -927,7 +934,7 @@ if (badge.status !== 0 || !badgeOut) {
     ],
     [
       "4 「清空对话」那行没接出去",
-      (s, m, c, sh, mf, miss) => historyProblems(s, m.replace("onClearChat = { showMenu = false; clearChat() },", ""), c, sh, mf, miss),
+      (s, m, c, sh, mf, miss) => historyProblems(s, m.replace(/onClearChat\s*=\s*\{[^}]*\},?/g, ""), c, sh, mf, miss),
     ],
     [
       "5 落盘那一步整个删掉",
@@ -1145,7 +1152,7 @@ if (badge.status !== 0 || !badgeOut) {
     if (m && !/TurnCoordinator\.askPermissions\(/.test(m)) p.push("桌面要问的权限没有在回合里收下");
     if (m && !/takePendingPermissions\(\)/.test(m)) p.push("转屏回来没人补问权限（等于静默吞掉）");
     if (m && !/TurnCoordinator\.clearAll\(\)/.test(m)) p.push("「清空对话」没接到那一层（只清这一屏的列表）");
-    if (/android:configChanges="[^"]*orientation/.test(mf)) {
+    if (mainActivityMasksConfig(mf)) {
       p.push("manifest 用 configChanges 遮掉了 recreate（掩盖问题，不是解决）");
     }
     if (miss.length) p.push("用例不在结果里: " + miss.map(String).join(","));
@@ -1181,7 +1188,7 @@ if (badge.status !== 0 || !badgeOut) {
     [
       "6 发送换回 scope.launch",
       (c, m, mf, miss) =>
-        turnProblems(c, m.replace('TurnCoordinator.submitTurn(machineKind = "android", text = trimmed) { body ->', "scope.launch { { body ->"), mf, miss),
+        turnProblems(c, m.replace(/TurnCoordinator\.submitTurn\(/, "scope.launch {"), mf, miss),
     ],
     [
       "7 权限不补问（静默吞掉）",

@@ -2,6 +2,7 @@
 /// CM-2130: ListCredentials — metadata only; never secret/password/token plaintext.
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct CredentialMeta {
   id : String
   label : String
@@ -9,7 +10,7 @@ pub(all) struct CredentialMeta {
   username_hint : String
   /// Always empty / redacted on list surface.
   has_secret : Bool
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend CredentialMeta with Eq::{equal, not_equal}
@@ -19,13 +20,14 @@ pub extend CredentialMeta with Debug::{to_repr}
 
 ///|
 /// Vault entry (internal); secret never exposed by ListCredentials.
+#derive(Eq, Debug)
 pub(all) struct CredentialRecord {
   id : String
   label : String
   domain : String
   username : String
   secret : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend CredentialRecord with Eq::{equal, not_equal}
@@ -126,6 +128,7 @@ pub fn CredentialStore::list_leaks_secret(self : CredentialStore) -> Bool {
 ///|
 /// CM-2129: outcome of filling a browser/login form from a stored credential.
 /// Assistant/model surface never includes secret plaintext.
+#derive(Eq, Debug)
 pub(all) struct CredentialFillResult {
   credential_id : String
   domain : String
@@ -134,7 +137,7 @@ pub(all) struct CredentialFillResult {
   fill_handle : String
   /// Assistant-visible JSON; must not embed secret.
   assistant_view : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend CredentialFillResult with Eq::{equal, not_equal}

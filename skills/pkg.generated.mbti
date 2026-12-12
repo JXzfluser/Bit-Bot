@@ -123,15 +123,17 @@ pub fn voice_skill_name() -> String
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
 pub(all) enum BotExportKind {
   ShareableTemplate
   TeamCopy
-} derive(Eq, @debug.Debug)
+}
 pub fn BotExportKind::equal(Self, Self) -> Bool
 pub fn BotExportKind::label(Self) -> String
 pub fn BotExportKind::not_equal(Self, Self) -> Bool
 pub fn BotExportKind::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct BotExportSource {
   bot_id : String
   name : String
@@ -139,11 +141,12 @@ pub(all) struct BotExportSource {
   description : String
   skill_names : Array[String]
   secrets : Array[String]
-} derive(Eq, @debug.Debug)
+}
 pub fn BotExportSource::equal(Self, Self) -> Bool
 pub fn BotExportSource::not_equal(Self, Self) -> Bool
 pub fn BotExportSource::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct BotTemplatePack {
   kind : BotExportKind
   bot_id : String
@@ -152,38 +155,41 @@ pub(all) struct BotTemplatePack {
   description : String
   skill_names : Array[String]
   manifest : String
-} derive(Eq, @debug.Debug)
+}
 pub fn BotTemplatePack::equal(Self, Self) -> Bool
 pub fn BotTemplatePack::is_shareable_not_team_copy(Self) -> Bool
 pub fn BotTemplatePack::not_equal(Self, Self) -> Bool
 pub fn BotTemplatePack::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct CodeChangePlan {
   scope : CodeChangeScope
   sc_backend : ScBackend
   repo_kind : ScRepoKind
   paths : Array[String]
   may_register_origin_trigger : Bool
-} derive(Eq, @debug.Debug)
+}
 pub fn CodeChangePlan::equal(Self, Self) -> Bool
 pub fn CodeChangePlan::not_equal(Self, Self) -> Bool
 pub fn CodeChangePlan::to_repr(Self) -> @debug.Repr
 pub fn CodeChangePlan::try_origin_trigger(Self, repo~ : String, event~ : String) -> Result[String, String]
 
+#derive(Eq, @debug.Debug)
 pub(all) enum CodeChangeScope {
   BoxWorkspace
   MachineCheckout
-} derive(Eq, @debug.Debug)
+}
 pub fn CodeChangeScope::equal(Self, Self) -> Bool
 pub fn CodeChangeScope::not_equal(Self, Self) -> Bool
 pub fn CodeChangeScope::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ConnectorFallbackPath {
   UseConnector
   BrowserDegrade
   CurlDegrade
   HardFail
-} derive(Eq, @debug.Debug)
+}
 pub fn ConnectorFallbackPath::equal(Self, Self) -> Bool
 pub fn ConnectorFallbackPath::is_degrade(Self) -> Bool
 pub fn ConnectorFallbackPath::is_hard_fail(Self) -> Bool
@@ -191,18 +197,20 @@ pub fn ConnectorFallbackPath::label(Self) -> String
 pub fn ConnectorFallbackPath::not_equal(Self, Self) -> Bool
 pub fn ConnectorFallbackPath::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct DemoStep {
   kind : String
   detail : String
-} derive(Eq, @debug.Debug)
+}
 pub fn DemoStep::equal(Self, Self) -> Bool
 pub fn DemoStep::not_equal(Self, Self) -> Bool
 pub fn DemoStep::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct Demonstration {
   title : String
   steps : Array[DemoStep]
-} derive(Eq, @debug.Debug)
+}
 pub fn Demonstration::equal(Self, Self) -> Bool
 pub fn Demonstration::not_equal(Self, Self) -> Bool
 pub fn Demonstration::of(title~ : String, steps~ : Array[DemoStep]) -> Self
@@ -216,13 +224,14 @@ pub fn JobSearchHost::mock() -> Self
 pub fn JobSearchHost::run_linkedin_readonly_search(Self, query~ : String) -> Result[JobSearchReadonlyResult, String]
 pub fn JobSearchHost::try_apply_or_message(Self, String) -> Result[Unit, String]
 
+#derive(Eq, @debug.Debug)
 pub(all) struct JobSearchReadonlyResult {
   query : String
   playbook_name : String
   readonly_ : Bool
   hit_count : Int32
   snippets : Array[String]
-} derive(Eq, @debug.Debug)
+}
 pub fn JobSearchReadonlyResult::equal(Self, Self) -> Bool
 pub fn JobSearchReadonlyResult::not_equal(Self, Self) -> Bool
 pub fn JobSearchReadonlyResult::to_repr(Self) -> @debug.Repr
@@ -238,11 +247,12 @@ pub fn ManagedCatalog::read_skill_md(Self, String) -> Result[String, String]
 pub fn ManagedCatalog::seed() -> Self
 pub fn ManagedCatalog::seed_with_slides_pair(Self) -> Unit
 
+#derive(Eq, @debug.Debug)
 pub(all) struct ManagedSkill {
   name : String
   description : String
   skill_md : String
-} derive(Eq, @debug.Debug)
+}
 pub fn ManagedSkill::equal(Self, Self) -> Bool
 pub fn ManagedSkill::not_equal(Self, Self) -> Bool
 pub fn ManagedSkill::to_repr(Self) -> @debug.Repr
@@ -265,79 +275,87 @@ pub fn NativeMustDeliverP0::includes_native(Self, String) -> Bool
 pub fn NativeMustDeliverP0::product_seed() -> Self
 pub fn NativeMustDeliverP0::try_write_user_workflow_as_native(Self, UserWorkflowRuntime, String) -> Result[Unit, String]
 
+#derive(Eq, @debug.Debug)
 pub(all) struct PlaybookDispatchSnippet {
   playbook_name : String
   snippet : String
   read_first : Bool
   child_task_prompt : String
-} derive(Eq, @debug.Debug)
+}
 pub fn PlaybookDispatchSnippet::equal(Self, Self) -> Bool
 pub fn PlaybookDispatchSnippet::not_equal(Self, Self) -> Bool
 pub fn PlaybookDispatchSnippet::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct PluginSkill {
   plugin_id : String
   name : String
   description : String
   skill_md : String
-} derive(Eq, @debug.Debug)
+}
 pub fn PluginSkill::equal(Self, Self) -> Bool
 pub fn PluginSkill::not_equal(Self, Self) -> Bool
 pub fn PluginSkill::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct PptxArtifact {
   path : String
   title : String
   openable : Bool
   magic_prefix : String
-} derive(Eq, @debug.Debug)
+}
 pub fn PptxArtifact::equal(Self, Self) -> Bool
 pub fn PptxArtifact::not_equal(Self, Self) -> Bool
 pub fn PptxArtifact::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct ResolvedSkill {
   name : String
   source : SkillSource
   skill_md : String
-} derive(Eq, @debug.Debug)
+}
 pub fn ResolvedSkill::equal(Self, Self) -> Bool
 pub fn ResolvedSkill::not_equal(Self, Self) -> Bool
 pub fn ResolvedSkill::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ScBackend {
   Origin
   Github
-} derive(Eq, @debug.Debug)
+}
 pub fn ScBackend::equal(Self, Self) -> Bool
 pub fn ScBackend::mcp_namespace(Self) -> String
 pub fn ScBackend::not_equal(Self, Self) -> Bool
 pub fn ScBackend::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ScRepoKind {
   NativeOrigin
   GithubMirror
   GithubNative
-} derive(Eq, @debug.Debug)
+}
 pub fn ScRepoKind::equal(Self, Self) -> Bool
 pub fn ScRepoKind::not_equal(Self, Self) -> Bool
 pub fn ScRepoKind::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum SchedulingOutcome {
   ConnectorOk(event_id~ : String)
   Fallback(path~ : ConnectorFallbackPath, hint~ : String)
   Invalid(reason~ : String)
-} derive(Eq, @debug.Debug)
+}
 pub fn SchedulingOutcome::equal(Self, Self) -> Bool
 pub fn SchedulingOutcome::is_hard_fail_missing_connector(Self) -> Bool
 pub fn SchedulingOutcome::not_equal(Self, Self) -> Bool
 pub fn SchedulingOutcome::to_repr(Self) -> @debug.Repr
 pub fn SchedulingOutcome::used_fallback(Self) -> Bool
 
+#derive(Eq, @debug.Debug)
 pub(all) struct SchedulingRequest {
   title : String
   timezone : String
   when_desc : String
-} derive(Eq, @debug.Debug)
+}
 pub fn SchedulingRequest::equal(Self, Self) -> Bool
 pub fn SchedulingRequest::not_equal(Self, Self) -> Bool
 pub fn SchedulingRequest::to_repr(Self) -> @debug.Repr
@@ -354,13 +372,14 @@ pub fn SendOnBehalfToneSession::new(Array[ToneSample]) -> Self
 pub fn SendOnBehalfToneSession::offered_samples(Self) -> Bool
 pub fn SendOnBehalfToneSession::pick_sample(Self, sample_id~ : String) -> Result[String, String]
 
+#derive(Eq, @debug.Debug)
 pub(all) struct SitePlaybook {
   name : String
   site_host : String
   skill_md : String
   snippet : String
   stop_rules : String
-} derive(Eq, @debug.Debug)
+}
 pub fn SitePlaybook::equal(Self, Self) -> Bool
 pub fn SitePlaybook::not_equal(Self, Self) -> Bool
 pub fn SitePlaybook::to_repr(Self) -> @debug.Repr
@@ -380,6 +399,7 @@ pub fn SitePlaybookCatalog::seed_demo() -> Self
 pub fn SitePlaybookCatalog::seed_full_catalog() -> Self
 pub fn SitePlaybookCatalog::was_read(Self, String) -> Bool
 
+#derive(Eq, @debug.Debug)
 pub(all) enum SitePlaybookId {
   Airbnb
   Bestbuy
@@ -403,7 +423,7 @@ pub(all) enum SitePlaybookId {
   United
   Ups
   Usps
-} derive(Eq, @debug.Debug)
+}
 pub fn SitePlaybookId::equal(Self, Self) -> Bool
 pub fn SitePlaybookId::is_food_ordering(Self) -> Bool
 pub fn SitePlaybookId::is_shopping_retail(Self) -> Bool
@@ -419,9 +439,10 @@ pub fn SkillAuthoring::meta_body(Self) -> String
 pub fn SkillAuthoring::produce_skill_md(Self, String, String, String) -> Result[String, String]
 pub fn SkillAuthoring::seed() -> Self
 
+#derive(Eq, @debug.Debug)
 pub(all) struct SkillCatalog {
   skills : Array[SkillMeta]
-} derive(Eq, @debug.Debug)
+}
 pub fn SkillCatalog::empty() -> Self
 pub fn SkillCatalog::equal(Self, Self) -> Bool
 pub fn SkillCatalog::find(Self, SkillId) -> SkillMeta?
@@ -438,40 +459,44 @@ pub fn SkillContext::contains(Self, String) -> Bool
 pub fn SkillContext::empty() -> Self
 pub fn SkillContext::loaded_count(Self) -> Int32
 
+#derive(Eq, @debug.Debug)
 pub(all) struct SkillId {
   ns : String
   name : String
-} derive(Eq, @debug.Debug)
+}
 pub fn SkillId::equal(Self, Self) -> Bool
 pub fn SkillId::not_equal(Self, Self) -> Bool
 pub fn SkillId::qualified(Self) -> String
 pub fn SkillId::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct SkillMdDraft {
   name : String
   description : String
   body : String
-} derive(Eq, @debug.Debug)
+}
 pub fn SkillMdDraft::equal(Self, Self) -> Bool
 pub fn SkillMdDraft::not_equal(Self, Self) -> Bool
 pub fn SkillMdDraft::to_repr(Self) -> @debug.Repr
 pub fn SkillMdDraft::to_skill_md(Self) -> String
 
+#derive(Eq, @debug.Debug)
 pub(all) struct SkillMeta {
   id : SkillId
   description : String
   enabled : Bool
-} derive(Eq, @debug.Debug)
+}
 pub fn SkillMeta::equal(Self, Self) -> Bool
 pub fn SkillMeta::not_equal(Self, Self) -> Bool
 pub fn SkillMeta::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct SkillRef {
   id : SkillId
   source : SkillSource
   path : String
   description : String
-} derive(Eq, @debug.Debug)
+}
 pub fn SkillRef::equal(Self, Self) -> Bool
 pub fn SkillRef::from_resolved(ResolvedSkill, plugin_id? : String?, description? : String) -> Self
 pub fn SkillRef::is_stable(Self) -> Bool
@@ -485,11 +510,12 @@ pub(all) struct SkillRunner {
 pub fn SkillRunner::load_for_task(Self, String) -> SkillContext
 pub fn SkillRunner::new(ManagedCatalog) -> Self
 
+#derive(Eq, @debug.Debug)
 pub(all) enum SkillSource {
   Managed
   User
   Plugin
-} derive(Eq, @debug.Debug)
+}
 pub fn SkillSource::beats(Self, Self) -> Bool
 pub fn SkillSource::equal(Self, Self) -> Bool
 pub fn SkillSource::not_equal(Self, Self) -> Bool
@@ -512,29 +538,32 @@ pub fn SlidesHost::exists(Self, String) -> Bool
 pub fn SlidesHost::generate_pptx(Self, title~ : String, slides? : Array[String], filename? : String) -> Result[PptxArtifact, String]
 pub fn SlidesHost::mock() -> Self
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ToneOfferPhase {
   OfferSamples
   Matched(register_~ : String)
   Drafted(body~ : String, register_~ : String)
-} derive(Eq, @debug.Debug)
+}
 pub fn ToneOfferPhase::equal(Self, Self) -> Bool
 pub fn ToneOfferPhase::not_equal(Self, Self) -> Bool
 pub fn ToneOfferPhase::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct ToneSample {
   id : String
   preview : String
   register_ : String
-} derive(Eq, @debug.Debug)
+}
 pub fn ToneSample::equal(Self, Self) -> Bool
 pub fn ToneSample::not_equal(Self, Self) -> Bool
 pub fn ToneSample::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum TravelVertical {
   Flight
   Accommodation
   Rideshare
-} derive(Eq, @debug.Debug)
+}
 pub fn TravelVertical::equal(Self, Self) -> Bool
 pub fn TravelVertical::not_equal(Self, Self) -> Bool
 pub fn TravelVertical::skill_name(Self) -> String
@@ -560,20 +589,22 @@ pub fn UnifiedCatalog::skill_ref(Self, String) -> Result[SkillRef, String]
 pub fn UnifiedCatalog::update_skill(Self, String, String) -> Result[Unit, String]
 pub fn UnifiedCatalog::with_managed(ManagedCatalog) -> Self
 
+#derive(Eq, @debug.Debug)
 pub(all) struct UserPrivateWorkflow {
   name : String
   description : String
   skill_md : String
-} derive(Eq, @debug.Debug)
+}
 pub fn UserPrivateWorkflow::equal(Self, Self) -> Bool
 pub fn UserPrivateWorkflow::not_equal(Self, Self) -> Bool
 pub fn UserPrivateWorkflow::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct UserSkill {
   name : String
   description : String
   skill_md : String
-} derive(Eq, @debug.Debug)
+}
 pub fn UserSkill::equal(Self, Self) -> Bool
 pub fn UserSkill::not_equal(Self, Self) -> Bool
 pub fn UserSkill::to_repr(Self) -> @debug.Repr
@@ -605,10 +636,11 @@ pub fn VoiceCallSession::is_live(Self) -> Bool
 pub fn VoiceCallSession::relay_text(Self, from_role~ : String, text~ : String) -> Result[Unit, String]
 pub fn VoiceCallSession::start(call_id~ : String, second_assistant_id? : String) -> Result[Self, String]
 
+#derive(Eq, @debug.Debug)
 pub(all) struct VoiceRelayTurn {
   from_role : String
   text : String
-} derive(Eq, @debug.Debug)
+}
 pub fn VoiceRelayTurn::equal(Self, Self) -> Bool
 pub fn VoiceRelayTurn::not_equal(Self, Self) -> Bool
 pub fn VoiceRelayTurn::to_repr(Self) -> @debug.Repr

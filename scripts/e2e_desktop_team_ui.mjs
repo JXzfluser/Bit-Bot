@@ -147,7 +147,27 @@ const FIXTURE_FILES = {
         title: "内容生产战队",
         members: ["bot-e2e-a", "bot-e2e-b"],
         created_at: NOW,
-        transcript: [],
+        transcript: [
+          {
+            kind: "final_report",
+            room_id: "room-e2e",
+            task_sig: "room-e2e|team-ui-source",
+            task: "把改动交付成代码",
+            task_title: "代码交付",
+            returned: 1,
+            total: 1,
+            partial: false,
+            sections: [{ bot_id: "bot-e2e-a", name: "Alice", ok: true, summary: "改了 src/add.js" }],
+            artifact: {
+              id: "report-room-e2e-team-ui-source",
+              version: 1,
+              review: "pending",
+              owner_bot: "room",
+              source_workspace: "bot-e2e-a/ws-code",
+            },
+            at: NOW,
+          },
+        ],
         library: [
           { title: "品牌口径手册 v3", kind: "手册" },
           { title: "竞品拆解表", kind: "表格" },
@@ -197,6 +217,46 @@ async function shutdown(app) {
     await win.waitForSelector("#composer #text", { timeout: 30000 });
     await win.waitForTimeout(800);
 
+    /* T-00 参考壳把「常用 / 全部 / 内容」筛选行收进设置，不在侧栏露出；
+       入口不可见时就必须常驻全部 Bot，不能只给用户留置顶那一个。 */
+    const botFilterCounts = async () => win.evaluate(() => {
+      const rows = [...document.querySelectorAll("#bot-list .sess-row")];
+      return {
+        total: rows.length,
+        visible: rows.filter((r) => r.offsetHeight > 0).length,
+        pinned: rows.filter((r) => r.dataset.v16Pinned === "1").length,
+        active: ([...document.querySelectorAll("#v16-object-filters button")].find((b) => b.classList.contains("on")) || {}).textContent || "",
+      };
+    });
+    const common = await botFilterCounts();
+    common.visible === common.total && common.pinned < common.total && common.active.trim() === "常用"
+      ? ok("T-00a 参考壳常驻全部 Bot（" + common.visible + "/" + common.total + "，筛选行已收起）")
+      : bad("T-00a 收起筛选后 Bot 没露全", JSON.stringify(common));
+    await win.evaluate(() => document.querySelector('#v16-object-filters button[data-filter="bots-all"]').click());
+    await win.waitForTimeout(300);
+    const all = await botFilterCounts();
+    all.visible === all.total && all.active.trim().startsWith("全部")
+      ? ok("T-00b 全部仍能看到所有 Bot（" + all.visible + "）")
+      : bad("T-00b 全部筛选丢失 Bot", JSON.stringify(all));
+    await win.evaluate(() => document.querySelector('#v16-object-filters button[data-filter="bots-common"]').click());
+    await win.waitForTimeout(300);
+    const coldWelcome = await win.evaluate(() => {
+      const box = document.querySelector("#welcome-starters");
+      return {
+        welcome: !!document.querySelector("#welcome"),
+        starters: box ? box.querySelectorAll(".ws-btn").length : 0,
+        activeSession: typeof activeSessionId === "undefined" ? "missing" : activeSessionId,
+      };
+    });
+    coldWelcome.welcome && coldWelcome.starters === 4 && coldWelcome.activeSession === null
+      ? ok("T-00c 冷启动落到欢迎页，4 个起步问题，不偷开旧会话")
+      : bad("T-00c 冷启动仍是旧会话/空欢迎页", JSON.stringify(coldWelcome));
+
+    /* v16 把 Bot / 群组拆成两个 tab，#room-list 只在「群组」视图可见。
+       以前这里直接点隐藏行，是门禁自己对布局漂移没跟上的问题。 */
+    await win.evaluate(() => document.querySelector('#v16-object-tabs button[data-view="rooms"]').click());
+    await win.waitForTimeout(700);
+
     /* T-01 侧栏群组行 */
     await win.evaluate(() => refreshSidebarRooms());
     await win.waitForTimeout(500);
@@ -223,8 +283,42 @@ async function shutdown(app) {
       ? ok("T-02 点群行进入该群（banner = " + banner.title + "）")
       : bad("T-02 没进群", JSON.stringify(banner));
 
-    /* T-03 群资料 rail + 分段 tab + 资料库 */
-    await win.click("#room-banner-info");
+    /* T-11 交付物来源工位：R3 的 workspace ref 必须在汇报卡上看得见。
+       不是新面板，只是产物行底部的一行审计信息；长 id 必须完整换行，
+       不能把整行撑出横向滚动。 */
+    const sourceRow = await win.evaluate(() => {
+      const src = document.querySelector("#log .rr-artifact-source");
+      const row = src && src.closest(".rr-deliverable");
+      if (!src || !row) return null;
+      const sr = src.getBoundingClientRect();
+      const rr = row.getBoundingClientRect();
+      const rowCs = getComputedStyle(row);
+      return {
+        text: src.textContent || "",
+        width: Math.round(sr.width),
+        rowWidth: Math.round(rr.width),
+        overflow: row.scrollWidth > row.clientWidth + 1,
+        wrap: rowCs.flexWrap,
+        font: getComputedStyle(src).fontFamily,
+      };
+    });
+    sourceRow && sourceRow.text.includes("bot-e2e-a/ws-code")
+      ? ok("T-11a 汇报卡显示来源工位（" + sourceRow.text + "）")
+      : bad("T-11a 来源工位没有渲染", JSON.stringify(sourceRow));
+    sourceRow && sourceRow.width >= Math.round(sourceRow.rowWidth * 0.9) && sourceRow.wrap === "wrap"
+      ? ok("T-11b 来源工位独占一行（w=" + sourceRow.width + "/" + sourceRow.rowWidth + "）")
+      : bad("T-11b 来源工位没有占满行", JSON.stringify(sourceRow));
+    sourceRow && !sourceRow.overflow
+      ? ok("T-11c 来源工位没有撑出横向溢出")
+      : bad("T-11c 来源工位横向溢出", JSON.stringify(sourceRow));
+
+    /* T-03 群资料 rail + 分段 tab + 资料库
+       v16 把入口收到右侧功能栏 #fn-room；banner 在群聊里是隐藏的。 */
+    await win.evaluate(() => {
+      const fn = document.getElementById("fn-room");
+      if (fn && !fn.disabled && !fn.hidden) { fn.click(); return; }
+      window.__appRailCtx && window.__appRailCtx.openRoomRail && window.__appRailCtx.openRoomRail();
+    });
     await win.waitForTimeout(1200);
     const rail = await win.evaluate(() => {
       const railEl = document.getElementById("room-rail");
@@ -244,8 +338,9 @@ async function shutdown(app) {
       ? ok("T-03c 打开时默认停在「成员」段")
       : bad("T-03c 默认段不对", JSON.stringify(rail));
 
-    /* T-09 团队详情 = 460 浮层（G-28 #4）
-       它不再占网格第三列：位置是 fixed，宽度 460，主列不缩宽。 */
+    /* T-09 团队详情是 320 固定右抽屉（参考壳 2026-12-02）
+       它不占网格第三列：position fixed、宽 320、right 0；
+       从 36 帧栏 + 54 聊天头下沿（top 90）起，主列用 padding-right 让位。 */
     const railBox = await win.evaluate(() => {
       const el = document.getElementById("room-rail");
       const cs = getComputedStyle(el);
@@ -259,15 +354,21 @@ async function shutdown(app) {
         headerH: Math.round(
           parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--header-h")) || 0,
         ),
+        /* 窗口栏去掉后抽屉的起点不再有 36 的常数可写：直接量聊天头下沿。
+           以前写死 90 = 36 窗口栏 + 54 聊天头，窗口栏一没这条就永远红。 */
+        headBottom: Math.round(
+          (document.getElementById("v16-chat-head") || { getBoundingClientRect: () => ({ bottom: 0 }) })
+            .getBoundingClientRect().bottom,
+        ),
         panelW,
       };
     });
-    railBox.position === "fixed" && railBox.width === 460 && railBox.right === 0
-      ? ok("T-09a 团队详情是 460 宽浮层（fixed · w=" + railBox.width + " · right=" + railBox.right + "）")
-      : bad("T-09a 浮层定位/宽度不对", JSON.stringify(railBox));
-    railBox.top === railBox.headerH && railBox.panelW === "0px"
-      ? ok("T-09b 浮层贴着 header 下沿、不占网格列（top=" + railBox.top + " · --panel-w=" + railBox.panelW + "）")
-      : bad("T-09b 浮层位置或列宽不对", JSON.stringify(railBox));
+    railBox.position === "fixed" && railBox.width === 320 && railBox.right === 0
+      ? ok("T-09a 团队详情是 320 固定右抽屉（fixed · w=" + railBox.width + " · right=" + railBox.right + "）")
+      : bad("T-09a 抽屉定位/宽度不对", JSON.stringify(railBox));
+    Math.abs(railBox.top - railBox.headBottom) <= 1 && railBox.panelW === "0px"
+      ? ok("T-09b 抽屉从聊天头下沿起、不占网格列（top=" + railBox.top + " = 头下沿 " + railBox.headBottom + " · --panel-w=" + railBox.panelW + "）")
+      : bad("T-09b 抽屉位置或列宽不对", JSON.stringify(railBox));
 
     /* T-10 成员管理：加人 → 移除 → 下限保护（真写 rooms.json） */
     const members0 = await win.evaluate(() => ({
@@ -382,14 +483,14 @@ async function shutdown(app) {
     const pop = await win.evaluate(() => {
       const p = document.getElementById("mention-pop");
       const r = p.getBoundingClientRect();
-      const ir = document.getElementById("text").getBoundingClientRect();
+      const cr = document.getElementById("composer").getBoundingClientRect();
       return {
         display: p.style.display,
         items: Array.from(p.querySelectorAll(".mention-item")).map((e) => e.textContent || ""),
         bottom: Math.round(r.bottom),
         top: Math.round(r.top),
-        inputTop: Math.round(ir.top),
-        inputLeft: Math.round(ir.left),
+        inputTop: Math.round(cr.top),
+        inputLeft: Math.round(cr.left),
         left: Math.round(r.left),
       };
     });
@@ -399,8 +500,8 @@ async function shutdown(app) {
     pop.items.some((t) => t.includes("全部成员")) && pop.items.some((t) => t.includes("情报侦察员"))
       ? ok("T-04b 候选含「全体」与本群成员")
       : bad("T-04b 候选内容不对", JSON.stringify(pop.items));
-    pop.bottom <= pop.inputTop + 2 && Math.abs(pop.left - pop.inputLeft) <= 2
-      ? ok("T-05 浮层落在输入框正上方、左边缘对齐（bottom " + pop.bottom + " ≤ input.top " + pop.inputTop + "）")
+    pop.bottom <= pop.inputTop - 4 && Math.abs(pop.left - pop.inputLeft) <= 2
+      ? ok("T-05 浮层落在输入卡上沿之上、左边缘对齐（bottom " + pop.bottom + " ≤ card.top " + pop.inputTop + "）")
       : bad("T-05 浮层位置不对", JSON.stringify(pop));
 
     /* T-06 ↑↓ + 回车：插入成员名，且不误发消息 */

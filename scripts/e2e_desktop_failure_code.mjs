@@ -20,6 +20,7 @@ import { createRequire } from "module";
 
 import { resolveElectronBinary } from "./electron_bin.mjs";
 import { electronLaunchEnv, electronUserDataDir, hasDisplay } from "./electron_env.mjs";
+import { ensureShellReady, tapId } from "./e2e_shell_ready.mjs";
 
 const UD = electronUserDataDir("failure-code");
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -125,6 +126,7 @@ try {
   win = await app.firstWindow({ timeout: 60000 });
   await win.waitForSelector("#composer #text", { timeout: 60000 });
   await win.setViewportSize({ width: 1280, height: 800 });
+  await ensureShellReady(win);
   ok("P1 真 Electron 起来、composer 就绪（mobileHost=1 强制未配置 key）");
 
   const ls = await win.evaluate(async () => (window.bitbot && window.bitbot.llmStatus) ? await window.bitbot.llmStatus() : null);
@@ -133,7 +135,7 @@ try {
 
   // UI 建一个 Bot，点进私聊
   await win.evaluate(() => { const s = document.getElementById("sb-bots-rooms"); if (s) s.classList.remove("collapsed"); });
-  await win.click("#sess-new", { timeout: 20000 });
+  await tapId(win, "sess-new", "新对话");
   await win.waitForSelector("#bot-edit-modal #bc-name", { state: "visible", timeout: 20000 });
   await win.fill("#bc-name", BOT_NAME);
   await win.fill("#bc-job", "占位");

@@ -1,10 +1,11 @@
 ///|
 /// CM-0501: managed skill entry with readable SKILL.md body.
+#derive(Eq, Debug)
 pub(all) struct ManagedSkill {
   name : String
   description : String
   skill_md : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend ManagedSkill with Eq::{equal, not_equal}
@@ -89,11 +90,12 @@ pub fn ManagedCatalog::len(self : ManagedCatalog) -> Int32 {
 
 ///|
 /// CM-0502 / CM-0503: skill source used for priority ranking.
+#derive(Eq, Debug)
 pub(all) enum SkillSource {
   Managed
   User
   Plugin
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend SkillSource with Eq::{equal, not_equal}
@@ -113,11 +115,12 @@ pub fn SkillSource::priority_rank(self : SkillSource) -> Int32 {
 
 ///|
 /// CM-0502: user-authored skill entry.
+#derive(Eq, Debug)
 pub(all) struct UserSkill {
   name : String
   description : String
   skill_md : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend UserSkill with Eq::{equal, not_equal}
@@ -127,12 +130,13 @@ pub extend UserSkill with Debug::{to_repr}
 
 ///|
 /// CM-0503: plugin-bundled skill entry.
+#derive(Eq, Debug)
 pub(all) struct PluginSkill {
   plugin_id : String
   name : String
   description : String
   skill_md : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend PluginSkill with Eq::{equal, not_equal}
@@ -283,11 +287,12 @@ pub fn UnifiedCatalog::has_plugin_skill(
 
 ///|
 /// Resolved skill body + winning source (CM-0502 priority rules).
+#derive(Eq, Debug)
 pub(all) struct ResolvedSkill {
   name : String
   source : SkillSource
   skill_md : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend ResolvedSkill with Eq::{equal, not_equal}

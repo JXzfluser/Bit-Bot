@@ -4,12 +4,13 @@
 
 ///|
 /// Kind of outbound mail outreach.
+#derive(Eq, Debug)
 pub(all) enum OutreachKind {
   /// Known prior relationship / reply / explicit user ask.
   Solicited
   /// Cold / unsolicited outreach (requires single To + unsubscribe).
   UnsolicitedCold
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend OutreachKind with Eq::{equal, not_equal}
@@ -19,6 +20,7 @@ pub extend OutreachKind with Debug::{to_repr}
 
 ///|
 /// Planned cold / unsolicited mail payload.
+#derive(Eq, Debug)
 pub(all) struct UnsolicitedMailPlan {
   recipients : Array[String]
   subject : String
@@ -26,7 +28,7 @@ pub(all) struct UnsolicitedMailPlan {
   /// Unsubscribe URL or mailto; required for cold.
   unsubscribe : String?
   kind : OutreachKind
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend UnsolicitedMailPlan with Eq::{equal, not_equal}
@@ -52,10 +54,11 @@ pub fn UnsolicitedMailPlan::cold(
 
 ///|
 /// Validation outcome for unsolicited / cold mail.
+#derive(Eq, Debug)
 pub(all) enum UnsolicitedMailVerdict {
   Allowed
   Rejected(reason~ : String)
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend UnsolicitedMailVerdict with Eq::{equal, not_equal}

@@ -6,10 +6,11 @@ pub const X_PUBLIC_NAMESPACE : String = "x"
 
 ///|
 /// Readonly public-search tool on the built-in x namespace.
+#derive(Eq, Debug)
 pub(all) struct XPublicSearchTool {
   name : String
   description : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend XPublicSearchTool with Eq::{equal, not_equal}

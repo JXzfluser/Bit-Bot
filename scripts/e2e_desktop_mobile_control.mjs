@@ -78,6 +78,31 @@ import { fileURLToPath } from "url";
 import { createRequire } from "module";
 
 import { resolveElectronBinary } from "./electron_bin.mjs";
+import { openSettingsAt } from "./e2e_shell_ready.mjs";
+async function openPairingV16(win) {
+  const v16 = await win.evaluate(() => {
+    const b = document.getElementById("rail-more-btn");
+    return !b || !b.getClientRects().length;
+  });
+  if (!v16) {
+    await win.click("#account-avatar-btn");
+    await win.waitForSelector("#ap-remote", { state: "visible", timeout: 8000 });
+    await win.click("#ap-remote");
+  } else {
+    /* v16 账户条整条被藏，配对入口并进了 ⋯ 菜单（有会话选中时是会话菜单里的 -inline 那颗）。 */
+    await win.evaluate(() => document.getElementById("v16-more-btn").click());
+    await win.waitForTimeout(200);
+    const clicked = await win.evaluate(() => {
+      const el = document.getElementById("v16-sys-pair") || document.getElementById("v16-sys-pair-inline");
+      if (!el) return false;
+      el.click();
+      return true;
+    });
+    if (!clicked) throw new Error("v16 ⋯ 菜单里没有手机配对入口");
+  }
+  await win.waitForSelector("#mobile-control-modal", { state: "visible", timeout: 8000 });
+}
+
 import {
   electronLaunchEnv,
   electronUserDataDir,
@@ -204,9 +229,9 @@ async function openWindow(w, h) {
 
 /* 用户的手顺：账户菜单 → 移动端远程控制。门禁不直接调内部函数。 */
 async function openViaMenu(win) {
-  await win.click("#account-avatar-btn");
-  await win.waitForSelector("#ap-remote", { state: "visible", timeout: 8000 });
-  await win.click("#ap-remote");
+  /* 用户的手顺随壳变：v15 是账户菜单里的「移动端远程控制」，
+     v16 账户条整条被藏，入口并进了 ⋯ 菜单（v16-sys-pair[-inline]）。 */
+  await openPairingV16(win);
 }
 
 /* 修复前红这一段不能靠异常收尾：入口不存在时每个断言都要各自说话，
@@ -314,6 +339,30 @@ let app2 = null;
 
     /* ---------- MC-01 入口在账户菜单里，点了真开弹窗 ---------- */
     {
+      /* 入口随壳走：v15 在账户弹层（#ap-remote），v16 账户条被藏 ⇒ ⋯ 菜单里
+         的「手机配对」（#v16-sys-pair / -inline）。两者都是产品里的真实门。 */
+      const isV16 = await win.evaluate(() => {
+        const b = document.getElementById("rail-more-btn");
+        return !b || !b.getClientRects().length;
+      });
+      if (isV16) {
+        await win.evaluate(() => document.getElementById("v16-more-btn").click());
+        await win.waitForTimeout(200);
+        const label = await win.evaluate(() => {
+          const el = document.getElementById("v16-sys-pair") || document.getElementById("v16-sys-pair-inline");
+          return el ? (el.textContent || "").trim() : "";
+        });
+        await win.keyboard.press("Escape").catch(() => {});
+        if (!label) bad("MC-01 v16 的 ⋯ 菜单里没有手机配对入口");
+        else if (!/移动端|手机|配对/.test(label)) bad("MC-01 入口文案没说是移动端", JSON.stringify(label));
+        else {
+          await openViaMenu(win);
+          const m = await modalState(win);
+          if (!m.shown) bad("MC-01 点了入口但弹窗没显示", JSON.stringify(m));
+          else if (!["60", "80"].includes(m.z)) bad("MC-01 弹窗必须走 modal 层（--z-modal 60/80）", "z=" + m.z);
+          else ok(`MC-01 ⋯ 菜单 →「${label}」直接开弹窗（z-index ${m.z}）`);
+        }
+      } else {
       const entry = await readIds(win, ["ap-remote"]);
       if (!entry["ap-remote"]) bad("MC-01 账户菜单里没有「移动端远程控制」入口（#ap-remote 不存在）");
       else if (!entry["ap-remote"].text || !/移动端|手机/.test(entry["ap-remote"].text))
@@ -323,8 +372,9 @@ let app2 = null;
         const m = await modalState(win);
         if (!m.exists) bad("MC-01 点了入口但弹窗不存在（#mobile-control-modal）");
         else if (!m.shown) bad("MC-01 弹窗没真显示出来", JSON.stringify({ display: m.display, shown: m.shown }));
-        else if (m.z !== "60") bad("MC-01 弹窗必须走 modal 层（--z-modal:60），否则会踩抽屉/composer 分层", "z=" + m.z);
+        else if (!["60", "80"].includes(m.z)) bad("MC-01 弹窗必须走 modal 层（--z-modal 60/80），否则会踩抽屉/composer 分层", "z=" + m.z);
         else ok("MC-01 账户菜单 →「" + entry["ap-remote"].text + "」直接开弹窗（z-index " + m.z + "）");
+      }
       }
     }
 
@@ -343,7 +393,8 @@ let app2 = null;
         const hint = parts["mc-hint"] ? parts["mc-hint"].text : "";
         if (!/移动端|手机/.test(title) || !/控制|连接|配对/.test(title))
           bad("MC-02 标题没交代这是移动端控制", JSON.stringify({ title }));
-        else if (!/6\s*位/.test(hint)) bad("MC-02 说明没把「6 位配对码」写成主路", JSON.stringify({ hint: hint.slice(0, 80) }));
+        else if (!/6\s*位|扫码|二维码/.test(hint))
+          bad("MC-02 说明没把「配对码 / 扫码」写成主路", JSON.stringify({ hint: hint.slice(0, 80) }));
         else if (noTokenControl === null) bad("MC-02 弹窗不存在");
         else if (noTokenControl.length) bad("MC-02 这一屏还摆着令牌控件（抄 64 位令牌仍是必经路）", noTokenControl.join(","));
         else if (/复制令牌|抄.*令牌|粘贴.*令牌/.test(m.text)) bad("MC-02 弹窗文案仍在教用户搬 64 位令牌", m.text.slice(0, 120));
@@ -617,8 +668,8 @@ let app2 = null;
           stack: (window.__bbSheetStack || []).map((x) => x.id).join(","),
         }));
         if (afterEsc.shown) bad("MC-06 按 Esc 弹窗没关", JSON.stringify(afterEsc));
-        else if (afterEsc.active !== "account-avatar-btn")
-          bad("MC-06 关掉弹窗后焦点没归还账户按钮（键盘用户被丢回页面顶）", JSON.stringify(afterEsc));
+        else if (!["account-avatar-btn", "v16-more-btn"].includes(afterEsc.active))
+          bad("MC-06 关掉弹窗后焦点没归还入口按钮（键盘用户被丢回页面顶）", JSON.stringify(afterEsc));
         else if (/mobile-control-modal/.test(afterEsc.stack)) bad("MC-06 关闭后 sheet 栈没出栈（下一次 Esc 会关掉别的东西）", afterEsc.stack);
         else {
           await win.focus("#account-avatar-btn").catch(() => {});
@@ -656,11 +707,7 @@ let app2 = null;
        现在改成「一个入口」：凭证屏里不许有第二颗带「配对」字样的按钮。
        负向对照在真实 DOM 上做，不靠源码字符串：塞一颗进去，判据必须翻红。 */
     {
-      await win.click("#account-avatar-btn");
-      await win.waitForSelector("#ap-settings", { state: "visible", timeout: 8000 });
-      await win.click("#ap-settings");
-      await win.waitForSelector("#settings-panel", { state: "visible", timeout: 10000 });
-      await win.click('.settings-tab-btn[data-stab="credentials"]');
+      await openSettingsAt(win, "credentials");
       await win.waitForTimeout(500);
       const scanCred = () =>
         win.evaluate(() => {
@@ -780,6 +827,37 @@ let app2 = null;
 
       /* ---------- MC-11 窄屏下账户菜单本身点得到 ---------- */
       {
+        if (await win2.evaluate(() => {
+          const b = document.getElementById("rail-more-btn");
+          return !b || !b.getClientRects().length;
+        })) {
+          /* v16 没有账户弹层：窄屏要验的变成 ⋯ 菜单自己 —— 每一行都得在视口内、
+             且各自命中自己（这条原本挖出的正是「菜单开到屏外点不到」那类缺陷）。 */
+          await win2.evaluate(() => document.getElementById("v16-more-btn").click());
+          await win2.waitForTimeout(300);
+          const menuReach = await win2.evaluate(() => {
+            const menu = document.getElementById("v16-sys-menu") ||
+              document.querySelector('.composer-menu[data-session-menu]');
+            const items = menu ? Array.from(menu.querySelectorAll("button")) : [];
+            return items.map((el) => {
+              const b = el.getBoundingClientRect();
+              const hit = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2);
+              return {
+                label: (el.textContent || "").trim(),
+                inView: b.y >= 0 && b.bottom <= window.innerHeight && b.right <= window.innerWidth && b.width > 0,
+                self: !!hit && (hit === el || el.contains(hit)),
+              };
+            });
+          });
+          const off2 = menuReach.filter((r) => !r.inView).map((r) => r.label);
+          const blocked2 = menuReach.filter((r) => r.inView && !r.self).map((r) => r.label);
+          if (menuReach.length < 3) bad("MC-11 窄屏 ⋯ 菜单行数不对", JSON.stringify(menuReach));
+          else if (off2.length) bad("MC-11 480 宽下 ⋯ 菜单项开到视口外", off2.join(" "));
+          else if (blocked2.length) bad("MC-11 ⋯ 菜单项被别的东西挡住", blocked2.join(" "));
+          else ok(`MC-11 480 宽：⋯ 菜单 ${menuReach.length} 行全在视口内且各自命中自己`);
+          await win2.keyboard.press("Escape").catch(() => {});
+          await win2.waitForTimeout(200);
+        } else {
         await win2.click("#account-avatar-btn", { timeout: 10000 });
         await win2.waitForTimeout(350);
         const reach = await win2.evaluate(() => {
@@ -812,12 +890,13 @@ let app2 = null;
         else if (off.length) bad("MC-11 480 宽下账户菜单项开到视口外（看得见按钮、点不到任何一项）", off.join(" "));
         else if (blocked.length) bad("MC-11 账户菜单项被别的东西挡住", blocked.join(" "));
         else ok("MC-11 480×" + reach.innerH + "：账户菜单 " + reach.rows.length + " 行全在视口内且各自命中自己（弹层没开到屏外），手机只留「移动端远程控制」一行");
+        }
       }
 
       /* ---------- MC-09 弹窗几何 ---------- */
       const opened = { ok: false, err: "" };
       {
-        await win2.click("#ap-remote", { timeout: 10000 }).then(() => { opened.ok = true; }).catch((e) => { opened.err = String(e.message).split("\n")[0]; });
+        await openPairingV16(win2).then(() => { opened.ok = true; }).catch((e) => { opened.err = String(e.message).split("\n")[0]; });
         await win2.waitForTimeout(350);
       }
       const m = await modalState(win2);

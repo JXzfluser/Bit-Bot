@@ -1,0 +1,858 @@
+{
+  "version": 1,
+  "updated": "2026-12-05",
+  "owner": "team/red-ledger",
+  "purpose": "「已知红清单」的可执行台账：L1 里真实存在的红，逐条落账（为什么红 / 谁修 / 怎么复现）。",
+  "readme": [
+    "这份台账回答三个问题：① 现在到底有几条红、每条为什么红；② 每条红现在还能不能复现（红被偷偷删掉或改文案 ⇒ 门会当场报）；③ 新冒出来的红有没有被落账（没落账 ⇒ 门会报「台账外的红（待归类）」）。",
+    "它**不**检查别的门禁的判据质量、不断言别的门禁的条数/覆盖率 —— 那是元工作门禁（这一类本轮起冻结，禁止新增）。本门只做一件事：把台账和「本轮矩阵真实打出来的红行」逐条对账。",
+    "kind 的四个取值：product = 真产品缺陷（用户会撞上的问题，必须排期修）；environment = 环境/机器不具备（显示器、时钟速度、依赖没装）；known-missing = 能力缺口（需要真机 / 真 provider / 平台专属产物）；gate-criterion = 门禁或矩阵自己的判据过期或漂移（产品没坏，红在尺上）。",
+    "「解释得通」不等于「不是产品的锅」：每条 kind 的判据都写在 reason/evidence 里，判据不成立时必须改判 product，不许用 known-missing 兜底。"
+  ],
+  "scope": {
+    "tier": "L1",
+    "baseline_command": "bash scripts/smoke_grok_desktop_parity.sh L1",
+    "baseline_result": "PASS=358 FAIL=20 SKIP=0",
+    "baseline_at": "2026-11-22",
+    "entry_count": 20,
+    "note": "基线是「全新数据根 + 无 DISPLAY」的 Linux 开发机实测值。台账的每一条都带 verify 段（怎么复现），因此换环境（CI 有 xvfb / macOS 有 dev 包 / 数据根已种过模板）也能逐条复现 —— 见每条的 conditional 说明。"
+  },
+  "kinds": {
+    "product": "真产品缺陷：用户会撞上的问题，需要排期修",
+    "environment": "环境/机器不具备：无显示器、机器慢、依赖没装 —— 不是产品的锅",
+    "known-missing": "能力缺口：需要真机 / 真 provider / 平台专属产物才能验",
+    "gate-criterion": "门禁或矩阵自己的判据过期/漂移：产品没坏，红在尺上",
+    "unattributed": "尚未归因的既有红：确认「不是本批引入」，但还没查清根因 —— 必须在 reason 里写清已知的部分证据和下一步查法，不许硬凑一个原因"
+  },
+  "owner_vocabulary": {
+    "team/t3-gate-tiering": "门禁分层 / 矩阵接线这一摊的 owner（矩阵调用姿势、计数钉、分层归属）",
+    "team/red-ledger": "本台账的 owner（台账本身与对账门）",
+    "unassigned": "暂时没人认领 —— 必须写 owner_reason，说明为什么还没落到具体人"
+  },
+  "entries": [
+    {
+      "id": "prove_m20_ui.js#theme-tokens-drift",
+      "gate": "prove_m20_ui.js",
+      "matrix_line_prefix": "G-20 界面契约（见 /tmp/g20-probe.log）",
+      "kind": "gate-criterion",
+      "reason": "门判据写死了色值的**字面量**（--p-lt-text: #1c1c1c / --p-dk-text: #f5f5f5），而 W0 调色板收敛后这两个令牌已改成指向调色原语的别名（--p-lt-text: var(--p-lt-ink)；--p-dk-text: var(--p-lt-bg1)）。**解析后的值一模一样**，渲染出来的主题通道没漂移 —— 红的是门自己那条字面量正则，不是产品。",
+      "evidence": "实跑 node scripts/prove_m20_ui.js → 23 passed, 1 failed，唯一红行「✗ theme tokens — light/dark/force channels drifted」；同一次跑里 force-dark / force-light / prefers-color-scheme 四条 --text 通道断言与「壳层宽度…只在 ui_chrome.css 定义」全绿；逐条求值 hosts/desktop/ui_chrome.css：--p-lt-text → var(--p-lt-ink) → #1c1c1c、--p-dk-text → var(--p-lt-bg1) → #f5f5f5，与门期望的字面量逐位相同。",
+      "owner": "unassigned",
+      "owner_reason": "修法在 prove_m20_ui.js 的判据（改成比较解析后的值，或接受别名形态）—— 属 M20 那条线的门，本轮没人认领；台账先记着，等主控指派。",
+      "first_seen": "2026-11-22",
+      "blocks_release": false,
+      "verify": {
+        "cmd": [
+          "node",
+          "scripts/prove_m20_ui.js"
+        ],
+        "anchor": "theme tokens — light/dark/force channels drifted",
+        "note": "门跑在仓内源码上（纯静态断言），不需要显示器也不需要 Electron ⇒ 任何机器上都能复现。",
+        "log": "/tmp/g20-probe.log"
+      },
+      "conditional": "这条门在矩阵的 **L2/L3 段**(要起 Electron 看 DOM),不在 L1 ⇒ L1 本轮看不到它 ⇒ 不是「消失了」,是「本层不跑它」。⇒ 门禁分层那轮把 G-20 归到了 L2/L3。注意:它的红仍是真红(门判据写死了色值字面量),只是不在 L1 的账上。"
+    },
+    {
+      "id": "prove_m24_window.js#template-drift",
+      "gate": "prove_m24_window.js",
+      "matrix_line_prefix": "G-24 主窗口结构契约（见 /tmp/g24-probe.log）",
+      "kind": "gate-criterion",
+      "reason": "门在跑回合**之前**读 data/desktop/bot-templates.json（全新数据根上这个文件还不存在 ⇒ 读到 0 行），回合随后把内置种子落盘并返回 7 条目录 ⇒ 数量对不上判红。第二次跑文件已在就绿。⇒ 红的是门的读序，不是「Host 目录 ≠ 模板文件」这件事本身 —— 两者其实完全一致。",
+      "evidence": "首次实跑（全新 worktree，data/ 为空）：node scripts/prove_m24_window.js → PASS=28 FAIL=1，红行「✗ template drift — host catalog ≠ bot-templates.json」，同一次跑「✓ Host bot_templates_list 返回真实目录（7 个模板）」；复跑（文件已在）→ PASS=29 FAIL=0 全绿；另用探针把两边的 id 逐条打印：host = file = media-content-team, sales-outbound, talent-scout, paid-media, expense-manager, bug-reproduction, chief-of-staff ⇒ 没有第二份真相。",
+      "owner": "unassigned",
+      "owner_reason": "修法在 prove_m24_window.js 的读序（先跑回合再读文件，或把「文件还不存在」当成「即将被种子」处理）—— 属 M24 那条线的门，本轮没人认领。",
+      "first_seen": "2026-11-22",
+      "blocks_release": false,
+      "conditional": "只在**全新数据根**上出现（CI 每次都是干净 checkout ⇒ CI 上必红；本机第二次跑就绿）。",
+      "verify": {
+        "cmd": [
+          "node",
+          "scripts/prove_m24_window.js"
+        ],
+        "sandbox": "fresh-data-root",
+        "anchor": "template drift — host catalog ≠ bot-templates.json",
+        "note": "复现办法：把门复制到一个临时沙箱（临时数据根 + 空的 data/desktop）里跑 —— 门读到的目录是空的、Host 返回 7 条 ⇒ 与干净 checkout 上的形态完全一致。沙箱跑完即删，不碰用户数据。",
+        "log": "/tmp/g24-probe.log"
+      },
+      "resolved": true,
+      "resolved_at": "2026-12-05",
+      "resolution": "判据改成两条真事实：文件里的模板一条都不许丢；Host 多出来的每条必须能在 host_ffi.js 的 BOT_TEMPLATE_SEED 里找到出处。实跑 prove_m24_window 31/0。"
+    },
+    {
+      "id": "prove_gp96_progress.js#GP-97-slow-provider",
+      "gate": "prove_gp96_progress.js",
+      "matrix_line_prefix": "G-76 prove_gp96_progress（见 /tmp/g76-gp96.log",
+      "kind": "environment",
+      "reason": "判据是「首个进度事件 <400ms 且落在回合前半程」—— 它量的是**机器/内核冷启动速度**，不是产品行为。本机每回合在模型调用发出之前要先花 1.1~2.8s（provider 请求最早 2213ms 才发出），首行必然 >400ms。而 §5.7 真正要的行为（provider 还在想的时候进度行已经可见）实测是**达标**的。门自己的注释也写明这条阈值是按机器负载调的。",
+      "evidence": "3 次独立实跑 node scripts/prove_gp96_progress.js：first/last = 1842/2716、1135/1993、1237/2089（稳定 >400ms，不是偶发）；另用自建探针（本地 HTTP server 记录 provider 请求/响应时刻）量到：provider 请求 2213ms 发出、3013ms 才响应，首个进度事件 2199ms ⇒ 进度行早于 provider 响应 814ms（思考期全程可见）；同一进程内第二轮仍是 1346ms 才出首行 ⇒ 这是**每回合**的 CLI 冷启动开销（moon run 起进程），不是偶发抖动。",
+      "owner": "unassigned",
+      "owner_reason": "要判「这算不算产品问题」得产品侧表态：真桌面 App 走常驻内核（不受这条每回合 spawn 开销影响），而这条门走的是 CLI 冷启动路径。本轮先按 environment 记账，等产品侧确认首屏反馈时延的口径。",
+      "first_seen": "2026-11-22",
+      "blocks_release": false,
+      "verify": {
+        "cmd": [
+          "node",
+          "scripts/prove_gp96_progress.js"
+        ],
+        "anchor": "GP-97 slow provider",
+        "note": "门自带的 stub 把 provider 响应按住 800ms；复现不依赖显示器，但依赖本机速度（更快的机器上这条可能自己就绿了 —— 那时台账该划掉它）。",
+        "log": "/tmp/g76-gp96.log"
+      },
+      "conditional": "只在本机（内核每回合冷启动 ~1.3~2.8s）出现；更快的机器上这条可能自己就绿了",
+      "resolved": true,
+      "resolved_at": "2026-11-22",
+      "resolved_note": "已解：判据从「首个进度事件 <400ms」改成**行为契约**「进度行必须**早于 provider 请求发出**」(基准取 stub 记录里的请求到达时刻 `at`)。⇒ 400ms 那个绝对阈值量的是**机器冷启动**,不是行为(慢机器恒红=没约束);换成的新契约**与机器负载无关**且覆盖面更大,并加了**变异对照**(把首行伪造成晚于请求 ⇒ 必须判红)。"
+    },
+    {
+      "id": "prove_app_identity.js#ID-14",
+      "gate": "prove_app_identity.js",
+      "matrix_line_prefix": "G-103 锚点没跑绿：ID-14",
+      "kind": "known-missing",
+      "reason": "这条断言要一份 **macOS 开发态应用包**（hosts/desktop/build/dev-app/Bit Bot.app 里 Resources/app 自给自足），而造包脚本 scripts/make_dev_app_bundle.sh 在非 macOS 上直接 exit 0（“非 macOS：菜单栏身份由窗口管理器决定，本脚本不适用”）⇒ Linux / CI 上永远造不出来，门只能 SKIP。SKIP ≠ PASS ⇒ 矩阵的锚点 grep 找不到绿行 ⇒ 红。不是产品缺陷，也不是 flaky。",
+      "evidence": "实跑 node scripts/prove_app_identity.js → PASS=29 FAIL=0，但输出里是「· ID-14 SKIP 还没造过 dev 应用包（先跑 scripts/make_dev_app_bundle.sh）」⇒ 矩阵用 grep 找 [ID-14] 的**绿行**，SKIP 行不带编号 ⇒ 锚点红。同一门里 ID-07 是同一个 SKIP，但矩阵没钉它，所以它不红。",
+      "owner": "unassigned",
+      "owner_reason": "补法要么给 Linux 也造一份等价的开发包（产物不同：macOS 靠 Info.plist，Linux 靠 electron 启动参数），要么把矩阵锚点改成「SKIP 也算验过（并写明 SKIP 的原因）」—— 两者都要主控拍板，本轮没动。",
+      "first_seen": "2026-11-22",
+      "blocks_release": false,
+      "verify": {
+        "cmd": [
+          "node",
+          "scripts/prove_app_identity.js"
+        ],
+        "anchor": "ID-14 SKIP 还没造过 dev 应用包",
+        "note": "在 macOS 且造过 dev 包（有包）时这条断言会真跑并可能变绿 —— 那时台账该改判或划掉；本门会把它报成「复现不出来」。",
+        "log": "/tmp/g103-app-identity.log"
+      },
+      "conditional": "只在 macOS 之外（或还没造 dev 应用包）时出现；macOS 上造了包 ⇒ 这几条断言会真跑",
+      "resolved": true,
+      "resolved_at": "2026-11-22",
+      "resolved_note": "已解：矩阵 G-103 的锚点检查改成**三态** —— ✓ ⇒ 绿;门自己 SKIP ⇒ **SKIP ≠ PASS**(不算绿、也不算红,如实报出来);其它 ⇒ 红。旧写法「找不到 ✓ 锚点就判红」⇒ 把**门自己声明的 SKIP**算成了红 ⇒ 冤枉。平台专属能力在非该平台恒 SKIP 是**正常状态**。"
+    },
+    {
+      "id": "prove_app_identity.js#ID-14b",
+      "gate": "prove_app_identity.js",
+      "matrix_line_prefix": "G-103 锚点没跑绿：ID-14b",
+      "kind": "known-missing",
+      "reason": "ID-14 的**负向对照**（注入对照：把 Resources/app 指到别处必须判红）—— 负向对照需要一份**真的**开发包才能喂，Linux 上没有 ⇒ 门自己 SKIP ⇒ 矩阵锚点红。与 ID-14 同因同源。",
+      "evidence": "实跑 node scripts/prove_app_identity.js 输出「· ID-14b SKIP 同上（负向对照没有真包可喂）」⇒ 矩阵 grep 找不到 [ID-14b] 的绿行 ⇒ 锚点红。",
+      "owner": "unassigned",
+      "owner_reason": "同 ID-14：补法要么给 Linux 造等价开发包，要么改矩阵锚点口径 —— 等主控拍板。",
+      "first_seen": "2026-11-22",
+      "blocks_release": false,
+      "verify": {
+        "cmd": [
+          "node",
+          "scripts/prove_app_identity.js"
+        ],
+        "anchor": "ID-14b SKIP 同上（负向对照没有真包可喂）",
+        "note": "同 ID-14：macOS 上有包时这条会真跑。",
+        "log": "/tmp/g103-app-identity.log"
+      },
+      "conditional": "只在 macOS 之外（或还没造 dev 应用包）时出现；macOS 上造了包 ⇒ 这几条断言会真跑",
+      "resolved": true,
+      "resolved_at": "2026-11-22",
+      "resolved_note": "已解：矩阵 G-103 的锚点检查改成**三态** —— ✓ ⇒ 绿;门自己 SKIP ⇒ **SKIP ≠ PASS**(不算绿、也不算红,如实报出来);其它 ⇒ 红。旧写法「找不到 ✓ 锚点就判红」⇒ 把**门自己声明的 SKIP**算成了红 ⇒ 冤枉。平台专属能力在非该平台恒 SKIP 是**正常状态**。"
+    },
+    {
+      "id": "prove_app_identity.js#ID-18",
+      "gate": "prove_app_identity.js",
+      "matrix_line_prefix": "G-103 锚点没跑绿：ID-18",
+      "kind": "known-missing",
+      "reason": "这条断言验「开发态应用包的图标 = 产品图标（不是 Electron 自带图标）」—— 同样要那份 macOS 开发包（造包脚本在非 macOS 上直接跳过）⇒ 门 SKIP ⇒ 矩阵锚点红。与 ID-14 同因同源。",
+      "evidence": "实跑 node scripts/prove_app_identity.js 输出「· ID-18 SKIP 还没造过 dev 应用包」⇒ 矩阵 grep 找不到 [ID-18] 的绿行 ⇒ 锚点红。",
+      "owner": "unassigned",
+      "owner_reason": "同 ID-14：补法要么给 Linux 造等价开发包，要么改矩阵锚点口径 —— 等主控拍板。",
+      "first_seen": "2026-11-22",
+      "blocks_release": false,
+      "verify": {
+        "cmd": [
+          "node",
+          "scripts/prove_app_identity.js"
+        ],
+        "anchor": "ID-18 SKIP 还没造过 dev 应用包",
+        "note": "同 ID-14：macOS 上有包时这条会真跑。",
+        "log": "/tmp/g103-app-identity.log"
+      },
+      "conditional": "只在 macOS 之外（或还没造 dev 应用包）时出现；macOS 上造了包 ⇒ 这几条断言会真跑",
+      "resolved": true,
+      "resolved_at": "2026-11-22",
+      "resolved_note": "已解：矩阵 G-103 的锚点检查改成**三态** —— ✓ ⇒ 绿;门自己 SKIP ⇒ **SKIP ≠ PASS**(不算绿、也不算红,如实报出来);其它 ⇒ 红。旧写法「找不到 ✓ 锚点就判红」⇒ 把**门自己声明的 SKIP**算成了红 ⇒ 冤枉。平台专属能力在非该平台恒 SKIP 是**正常状态**。"
+    },
+    {
+      "id": "prove_connect_apps_rework.mjs#G-109-gate",
+      "gate": "prove_connect_apps_rework.mjs",
+      "matrix_line_prefix": "G-109 prove_connect_apps_rework（见 /tmp/g109-ca-rework.log",
+      "kind": "environment",
+      "reason": "这是**真渲染门**（起真 Electron 窗口看 DOM），而矩阵 L1 段是直接 `node scripts/prove_connect_apps_rework.mjs` 调用、**没有套 xvfb-run** ⇒ 无 $DISPLAY 的机器上 Electron 起不来（“Missing X server or $DISPLAY … The platform failed to initialize”），门整体抛错、一条断言都没跑到 ⇒ 门本身判红。产品没问题：同一条门在 xvfb 下 12 条断言全绿。",
+      "evidence": "实跑（无 DISPLAY）→ exit 1，日志里是 Electron 的 “Missing X server or $DISPLAY”；同一条门在 `xvfb-run -a node scripts/prove_connect_apps_rework.mjs` 下 exit 0、CA-00..CA-10 全绿。CI 里矩阵是 `xvfb-run -a bash scripts/smoke_grok_desktop_parity.sh` 包的 ⇒ CI 上这条门是绿的。",
+      "owner": "team/t3-gate-tiering",
+      "owner_reason": "修法在矩阵：① L1 段给真渲染门套 xvfb-run；或 ② 按分层口径把它挪到 L3（它会起 Electron，本来就不该在「不碰 Electron」的 L1 里）。",
+      "first_seen": "2026-11-22",
+      "blocks_release": false,
+      "verify": {
+        "cmd": [
+          "node",
+          "scripts/prove_connect_apps_rework.mjs"
+        ],
+        "env": {
+          "DISPLAY": null
+        },
+        "note": "复现时显式清掉 DISPLAY（env 里写 null = 删掉这个变量），所以有没有显示器都能复现这条环境型红。",
+        "log": "/tmp/g109-ca-rework.log",
+        "anchor_any": [
+          "Missing X server or $DISPLAY",
+          "Cannot find module 'playwright-core'"
+        ]
+      },
+      "conditional": "只在「没有显示器」或「没装 hosts/desktop 依赖」时出现（有显示器且装了依赖 ⇒ 这扇门 12/12 全绿，不红）",
+      "resolved": true,
+      "resolved_at": "2026-11-22",
+      "resolved_note": "已解：这条是**真渲染门**(起真 Electron 看 DOM)⇒ 违反 L1 的定义(L1 = 只读仓内源文件做断言,不起进程、不联网、不碰 Electron)⇒ 已**整块挪到 L3**,并在那里套 xvfb-run(无 $DISPLAY 时 Electron 起不来)。⇒ L1 现在只留秒级冒烟;这条门在 L3 真跑。"
+    },
+    {
+      "id": "prove_connect_apps_rework.mjs#CA-00",
+      "gate": "prove_connect_apps_rework.mjs",
+      "matrix_line_prefix": "G-109 锚点没跑绿：CA-00",
+      "kind": "environment",
+      "reason": "CA 系列的锚点是矩阵对这条真渲染门逐条 grep 的绿行（“✓ CA-00”…）。门在无 $DISPLAY 时整体起不来 ⇒ 12 条 CA 锚点一条都拿不到绿行 ⇒ 锚点红。真渲染下 CA-00 全绿 ⇒ 不是产品缺陷。",
+      "evidence": "实跑（无 DISPLAY）→ 门抛 “Missing X server or $DISPLAY”，输出里没有「✓ CA-00」；xvfb 下同一条门打印「✓ CA-00 账户菜单 → 连接应用 打开成功，目录已出卡片」。",
+      "owner": "team/t3-gate-tiering",
+      "owner_reason": "同 G-109 那条：矩阵调用姿势（套 xvfb 或挪层）。",
+      "first_seen": "2026-11-22",
+      "blocks_release": false,
+      "verify": {
+        "cmd": [
+          "node",
+          "scripts/prove_connect_apps_rework.mjs"
+        ],
+        "env": {
+          "DISPLAY": null
+        },
+        "blocked_anchor": "CA-00",
+        "note": "这条验的是「CA 锚点拿不到绿行的成因还在」；CA 锚点本身在有显示器时全绿。",
+        "log": "/tmp/g109-ca-rework.log",
+        "anchor_any": [
+          "Missing X server or $DISPLAY",
+          "Cannot find module 'playwright-core'"
+        ]
+      },
+      "conditional": "只在「没有显示器」或「没装 hosts/desktop 依赖」时出现（有显示器且装了依赖 ⇒ 这扇门 12/12 全绿，不红）",
+      "resolved": true,
+      "resolved_at": "2026-11-22",
+      "resolved_note": "已解：这条是**真渲染门**(起真 Electron 看 DOM)⇒ 违反 L1 的定义(L1 = 只读仓内源文件做断言,不起进程、不联网、不碰 Electron)⇒ 已**整块挪到 L3**,并在那里套 xvfb-run(无 $DISPLAY 时 Electron 起不来)。⇒ L1 现在只留秒级冒烟;这条门在 L3 真跑。"
+    },
+    {
+      "id": "prove_connect_apps_rework.mjs#CA-01",
+      "gate": "prove_connect_apps_rework.mjs",
+      "matrix_line_prefix": "G-109 锚点没跑绿：CA-01",
+      "kind": "environment",
+      "reason": "同 CA-00：门起不来 ⇒ CA-01 的绿行拿不到 ⇒ 锚点红；有显示器时 CA-01（每张卡只出现一次，DOM 卡片数 === 目录条数）实测为绿。",
+      "evidence": "实跑（无 DISPLAY）→ 门抛 “Missing X server or $DISPLAY”；xvfb 下「✓ CA-01 每张卡只出现一次：目录 5 条 → DOM 5 张」。",
+      "owner": "team/t3-gate-tiering",
+      "owner_reason": "同 G-109 那条：矩阵调用姿势（套 xvfb 或挪层）。",
+      "first_seen": "2026-11-22",
+      "blocks_release": false,
+      "verify": {
+        "cmd": [
+          "node",
+          "scripts/prove_connect_apps_rework.mjs"
+        ],
+        "env": {
+          "DISPLAY": null
+        },
+        "blocked_anchor": "CA-01",
+        "note": "同 CA-00。",
+        "log": "/tmp/g109-ca-rework.log",
+        "anchor_any": [
+          "Missing X server or $DISPLAY",
+          "Cannot find module 'playwright-core'"
+        ]
+      },
+      "conditional": "只在「没有显示器」或「没装 hosts/desktop 依赖」时出现（有显示器且装了依赖 ⇒ 这扇门 12/12 全绿，不红）",
+      "resolved": true,
+      "resolved_at": "2026-11-22",
+      "resolved_note": "已解：这条是**真渲染门**(起真 Electron 看 DOM)⇒ 违反 L1 的定义(L1 = 只读仓内源文件做断言,不起进程、不联网、不碰 Electron)⇒ 已**整块挪到 L3**,并在那里套 xvfb-run(无 $DISPLAY 时 Electron 起不来)。⇒ L1 现在只留秒级冒烟;这条门在 L3 真跑。"
+    },
+    {
+      "id": "prove_connect_apps_rework.mjs#CA-02",
+      "gate": "prove_connect_apps_rework.mjs",
+      "matrix_line_prefix": "G-109 锚点没跑绿：CA-02",
+      "kind": "environment",
+      "reason": "同 CA-00：门起不来 ⇒ CA-02 的绿行拿不到 ⇒ 锚点红；有显示器时 CA-02（分类只剩「全部 + 有内容的」）实测为绿。",
+      "evidence": "实跑（无 DISPLAY）→ 门抛 “Missing X server or $DISPLAY”；xvfb 下「✓ CA-02 分类只剩 全部 / 效率 / 通信，逐个点开都有内容」。",
+      "owner": "team/t3-gate-tiering",
+      "owner_reason": "同 G-109 那条：矩阵调用姿势（套 xvfb 或挪层）。",
+      "first_seen": "2026-11-22",
+      "blocks_release": false,
+      "verify": {
+        "cmd": [
+          "node",
+          "scripts/prove_connect_apps_rework.mjs"
+        ],
+        "env": {
+          "DISPLAY": null
+        },
+        "blocked_anchor": "CA-02",
+        "note": "同 CA-00。",
+        "log": "/tmp/g109-ca-rework.log",
+        "anchor_any": [
+          "Missing X server or $DISPLAY",
+          "Cannot find module 'playwright-core'"
+        ]
+      },
+      "conditional": "只在「没有显示器」或「没装 hosts/desktop 依赖」时出现（有显示器且装了依赖 ⇒ 这扇门 12/12 全绿，不红）",
+      "resolved": true,
+      "resolved_at": "2026-11-22",
+      "resolved_note": "已解：这条是**真渲染门**(起真 Electron 看 DOM)⇒ 违反 L1 的定义(L1 = 只读仓内源文件做断言,不起进程、不联网、不碰 Electron)⇒ 已**整块挪到 L3**,并在那里套 xvfb-run(无 $DISPLAY 时 Electron 起不来)。⇒ L1 现在只留秒级冒烟;这条门在 L3 真跑。"
+    },
+    {
+      "id": "prove_connect_apps_rework.mjs#CA-03",
+      "gate": "prove_connect_apps_rework.mjs",
+      "matrix_line_prefix": "G-109 锚点没跑绿：CA-03",
+      "kind": "environment",
+      "reason": "同 CA-00：门起不来 ⇒ CA-03 的绿行拿不到 ⇒ 锚点红；有显示器时 CA-03（装的应用只出现一次、总数守恒）实测为绿。",
+      "evidence": "实跑（无 DISPLAY）→ 门抛 “Missing X server or $DISPLAY”；xvfb 下「✓ CA-03 装了「plugin-slides」→ 只出现一次且进了「已连接」」。",
+      "owner": "team/t3-gate-tiering",
+      "owner_reason": "同 G-109 那条：矩阵调用姿势（套 xvfb 或挪层）。",
+      "first_seen": "2026-11-22",
+      "blocks_release": false,
+      "verify": {
+        "cmd": [
+          "node",
+          "scripts/prove_connect_apps_rework.mjs"
+        ],
+        "env": {
+          "DISPLAY": null
+        },
+        "blocked_anchor": "CA-03",
+        "note": "同 CA-00。",
+        "log": "/tmp/g109-ca-rework.log",
+        "anchor_any": [
+          "Missing X server or $DISPLAY",
+          "Cannot find module 'playwright-core'"
+        ]
+      },
+      "conditional": "只在「没有显示器」或「没装 hosts/desktop 依赖」时出现（有显示器且装了依赖 ⇒ 这扇门 12/12 全绿，不红）",
+      "resolved": true,
+      "resolved_at": "2026-11-22",
+      "resolved_note": "已解：这条是**真渲染门**(起真 Electron 看 DOM)⇒ 违反 L1 的定义(L1 = 只读仓内源文件做断言,不起进程、不联网、不碰 Electron)⇒ 已**整块挪到 L3**,并在那里套 xvfb-run(无 $DISPLAY 时 Electron 起不来)。⇒ L1 现在只留秒级冒烟;这条门在 L3 真跑。"
+    },
+    {
+      "id": "prove_connect_apps_rework.mjs#CA-04",
+      "gate": "prove_connect_apps_rework.mjs",
+      "matrix_line_prefix": "G-109 锚点没跑绿：CA-04",
+      "kind": "environment",
+      "reason": "同 CA-00：门起不来 ⇒ CA-04 的绿行拿不到 ⇒ 锚点红；有显示器时 CA-04（面板里没有渠道凭证，搬去设置页）实测为绿。",
+      "evidence": "实跑（无 DISPLAY）→ 门抛 “Missing X server or $DISPLAY”；xvfb 下「✓ CA-04 连接应用里已经没有渠道凭证…它现在在设置页」。",
+      "owner": "team/t3-gate-tiering",
+      "owner_reason": "同 G-109 那条：矩阵调用姿势（套 xvfb 或挪层）。",
+      "first_seen": "2026-11-22",
+      "blocks_release": false,
+      "verify": {
+        "cmd": [
+          "node",
+          "scripts/prove_connect_apps_rework.mjs"
+        ],
+        "env": {
+          "DISPLAY": null
+        },
+        "blocked_anchor": "CA-04",
+        "note": "同 CA-00。",
+        "log": "/tmp/g109-ca-rework.log",
+        "anchor_any": [
+          "Missing X server or $DISPLAY",
+          "Cannot find module 'playwright-core'"
+        ]
+      },
+      "conditional": "只在「没有显示器」或「没装 hosts/desktop 依赖」时出现（有显示器且装了依赖 ⇒ 这扇门 12/12 全绿，不红）",
+      "resolved": true,
+      "resolved_at": "2026-11-22",
+      "resolved_note": "已解：这条是**真渲染门**(起真 Electron 看 DOM)⇒ 违反 L1 的定义(L1 = 只读仓内源文件做断言,不起进程、不联网、不碰 Electron)⇒ 已**整块挪到 L3**,并在那里套 xvfb-run(无 $DISPLAY 时 Electron 起不来)。⇒ L1 现在只留秒级冒烟;这条门在 L3 真跑。"
+    },
+    {
+      "id": "prove_connect_apps_rework.mjs#CA-04b",
+      "gate": "prove_connect_apps_rework.mjs",
+      "matrix_line_prefix": "G-109 锚点没跑绿：CA-04b",
+      "kind": "environment",
+      "reason": "同 CA-00：门起不来 ⇒ CA-04b 的绿行拿不到 ⇒ 锚点红；有显示器时 CA-04b（13 个凭证字段搬到「设置 → 凭证」）实测为绿。",
+      "evidence": "实跑（无 DISPLAY）→ 门抛 “Missing X server or $DISPLAY”；xvfb 下「✓ CA-04b 13 个凭证字段搬到了 设置 → 凭证（默认收起…）」。",
+      "owner": "team/t3-gate-tiering",
+      "owner_reason": "同 G-109 那条：矩阵调用姿势（套 xvfb 或挪层）。",
+      "first_seen": "2026-11-22",
+      "blocks_release": false,
+      "verify": {
+        "cmd": [
+          "node",
+          "scripts/prove_connect_apps_rework.mjs"
+        ],
+        "env": {
+          "DISPLAY": null
+        },
+        "blocked_anchor": "CA-04b",
+        "note": "同 CA-00。",
+        "log": "/tmp/g109-ca-rework.log",
+        "anchor_any": [
+          "Missing X server or $DISPLAY",
+          "Cannot find module 'playwright-core'"
+        ]
+      },
+      "conditional": "只在「没有显示器」或「没装 hosts/desktop 依赖」时出现（有显示器且装了依赖 ⇒ 这扇门 12/12 全绿，不红）",
+      "resolved": true,
+      "resolved_at": "2026-11-22",
+      "resolved_note": "已解：这条是**真渲染门**(起真 Electron 看 DOM)⇒ 违反 L1 的定义(L1 = 只读仓内源文件做断言,不起进程、不联网、不碰 Electron)⇒ 已**整块挪到 L3**,并在那里套 xvfb-run(无 $DISPLAY 时 Electron 起不来)。⇒ L1 现在只留秒级冒烟;这条门在 L3 真跑。"
+    },
+    {
+      "id": "prove_connect_apps_rework.mjs#CA-05",
+      "gate": "prove_connect_apps_rework.mjs",
+      "matrix_line_prefix": "G-109 锚点没跑绿：CA-05",
+      "kind": "environment",
+      "reason": "同 CA-00：门起不来 ⇒ CA-05 的绿行拿不到 ⇒ 锚点红；有显示器时 CA-05（技能长在应用里、独立的技能列表必须不存在）实测为绿。",
+      "evidence": "实跑（无 DISPLAY）→ 门抛 “Missing X server or $DISPLAY”；xvfb 下「✓ CA-05 技能长在应用里：可用的工具（2） / 带来的技能（1）」。",
+      "owner": "team/t3-gate-tiering",
+      "owner_reason": "同 G-109 那条：矩阵调用姿势（套 xvfb 或挪层）。",
+      "first_seen": "2026-11-22",
+      "blocks_release": false,
+      "verify": {
+        "cmd": [
+          "node",
+          "scripts/prove_connect_apps_rework.mjs"
+        ],
+        "env": {
+          "DISPLAY": null
+        },
+        "blocked_anchor": "CA-05",
+        "note": "同 CA-00。",
+        "log": "/tmp/g109-ca-rework.log",
+        "anchor_any": [
+          "Missing X server or $DISPLAY",
+          "Cannot find module 'playwright-core'"
+        ]
+      },
+      "conditional": "只在「没有显示器」或「没装 hosts/desktop 依赖」时出现（有显示器且装了依赖 ⇒ 这扇门 12/12 全绿，不红）",
+      "resolved": true,
+      "resolved_at": "2026-11-22",
+      "resolved_note": "已解：这条是**真渲染门**(起真 Electron 看 DOM)⇒ 违反 L1 的定义(L1 = 只读仓内源文件做断言,不起进程、不联网、不碰 Electron)⇒ 已**整块挪到 L3**,并在那里套 xvfb-run(无 $DISPLAY 时 Electron 起不来)。⇒ L1 现在只留秒级冒烟;这条门在 L3 真跑。"
+    },
+    {
+      "id": "prove_connect_apps_rework.mjs#CA-06",
+      "gate": "prove_connect_apps_rework.mjs",
+      "matrix_line_prefix": "G-109 锚点没跑绿：CA-06",
+      "kind": "environment",
+      "reason": "同 CA-00：门起不来 ⇒ CA-06 的绿行拿不到 ⇒ 锚点红；有显示器时 CA-06（没有跨面板跳转、搜索只承诺搜应用）实测为绿。",
+      "evidence": "实跑（无 DISPLAY）→ 门抛 “Missing X server or $DISPLAY”；xvfb 下「✓ CA-06 面板里没有「Bot 模板」跨面板按钮…搜索框只承诺「搜索应用」」。",
+      "owner": "team/t3-gate-tiering",
+      "owner_reason": "同 G-109 那条：矩阵调用姿势（套 xvfb 或挪层）。",
+      "first_seen": "2026-11-22",
+      "blocks_release": false,
+      "verify": {
+        "cmd": [
+          "node",
+          "scripts/prove_connect_apps_rework.mjs"
+        ],
+        "env": {
+          "DISPLAY": null
+        },
+        "blocked_anchor": "CA-06",
+        "note": "同 CA-00。",
+        "log": "/tmp/g109-ca-rework.log",
+        "anchor_any": [
+          "Missing X server or $DISPLAY",
+          "Cannot find module 'playwright-core'"
+        ]
+      },
+      "conditional": "只在「没有显示器」或「没装 hosts/desktop 依赖」时出现（有显示器且装了依赖 ⇒ 这扇门 12/12 全绿，不红）",
+      "resolved": true,
+      "resolved_at": "2026-11-22",
+      "resolved_note": "已解：这条是**真渲染门**(起真 Electron 看 DOM)⇒ 违反 L1 的定义(L1 = 只读仓内源文件做断言,不起进程、不联网、不碰 Electron)⇒ 已**整块挪到 L3**,并在那里套 xvfb-run(无 $DISPLAY 时 Electron 起不来)。⇒ L1 现在只留秒级冒烟;这条门在 L3 真跑。"
+    },
+    {
+      "id": "prove_connect_apps_rework.mjs#CA-07",
+      "gate": "prove_connect_apps_rework.mjs",
+      "matrix_line_prefix": "G-109 锚点没跑绿：CA-07",
+      "kind": "environment",
+      "reason": "同 CA-00：门起不来 ⇒ CA-07 的绿行拿不到 ⇒ 锚点红；有显示器时 CA-07（展开的应用占满整行）实测为绿。",
+      "evidence": "实跑（无 DISPLAY）→ 门抛 “Missing X server or $DISPLAY”；xvfb 下「✓ CA-07 展开的应用占满整行（743px ≈ 网格 743px）」。",
+      "owner": "team/t3-gate-tiering",
+      "owner_reason": "同 G-109 那条：矩阵调用姿势（套 xvfb 或挪层）。",
+      "first_seen": "2026-11-22",
+      "blocks_release": false,
+      "verify": {
+        "cmd": [
+          "node",
+          "scripts/prove_connect_apps_rework.mjs"
+        ],
+        "env": {
+          "DISPLAY": null
+        },
+        "blocked_anchor": "CA-07",
+        "note": "同 CA-00。",
+        "log": "/tmp/g109-ca-rework.log",
+        "anchor_any": [
+          "Missing X server or $DISPLAY",
+          "Cannot find module 'playwright-core'"
+        ]
+      },
+      "conditional": "只在「没有显示器」或「没装 hosts/desktop 依赖」时出现（有显示器且装了依赖 ⇒ 这扇门 12/12 全绿，不红）",
+      "resolved": true,
+      "resolved_at": "2026-11-22",
+      "resolved_note": "已解：这条是**真渲染门**(起真 Electron 看 DOM)⇒ 违反 L1 的定义(L1 = 只读仓内源文件做断言,不起进程、不联网、不碰 Electron)⇒ 已**整块挪到 L3**,并在那里套 xvfb-run(无 $DISPLAY 时 Electron 起不来)。⇒ L1 现在只留秒级冒烟;这条门在 L3 真跑。"
+    },
+    {
+      "id": "prove_connect_apps_rework.mjs#CA-08",
+      "gate": "prove_connect_apps_rework.mjs",
+      "matrix_line_prefix": "G-109 锚点没跑绿：CA-08",
+      "kind": "environment",
+      "reason": "同 CA-00：门起不来 ⇒ CA-08（全程没有 pageerror）的绿行拿不到 ⇒ 锚点红；有显示器时实测为绿。",
+      "evidence": "实跑（无 DISPLAY）→ 门抛 “Missing X server or $DISPLAY”；xvfb 下「✓ CA-08 全程没有 pageerror」。",
+      "owner": "team/t3-gate-tiering",
+      "owner_reason": "同 G-109 那条：矩阵调用姿势（套 xvfb 或挪层）。",
+      "first_seen": "2026-11-22",
+      "blocks_release": false,
+      "verify": {
+        "cmd": [
+          "node",
+          "scripts/prove_connect_apps_rework.mjs"
+        ],
+        "env": {
+          "DISPLAY": null
+        },
+        "blocked_anchor": "CA-08",
+        "note": "同 CA-00。",
+        "log": "/tmp/g109-ca-rework.log",
+        "anchor_any": [
+          "Missing X server or $DISPLAY",
+          "Cannot find module 'playwright-core'"
+        ]
+      },
+      "conditional": "只在「没有显示器」或「没装 hosts/desktop 依赖」时出现（有显示器且装了依赖 ⇒ 这扇门 12/12 全绿，不红）",
+      "resolved": true,
+      "resolved_at": "2026-11-22",
+      "resolved_note": "已解：这条是**真渲染门**(起真 Electron 看 DOM)⇒ 违反 L1 的定义(L1 = 只读仓内源文件做断言,不起进程、不联网、不碰 Electron)⇒ 已**整块挪到 L3**,并在那里套 xvfb-run(无 $DISPLAY 时 Electron 起不来)。⇒ L1 现在只留秒级冒烟;这条门在 L3 真跑。"
+    },
+    {
+      "id": "prove_connect_apps_rework.mjs#CA-09",
+      "gate": "prove_connect_apps_rework.mjs",
+      "matrix_line_prefix": "G-109 锚点没跑绿：CA-09",
+      "kind": "environment",
+      "reason": "同 CA-00：门起不来 ⇒ CA-09（自检不碰用户真库，sha256 前后一致）的绿行拿不到 ⇒ 锚点红；有显示器时实测为绿。",
+      "evidence": "实跑（无 DISPLAY）→ 门抛 “Missing X server or $DISPLAY”；xvfb 下「✓ CA-09 自检全程没碰用户真库（rooms / sessions / bots 的 sha256 未变）」。",
+      "owner": "team/t3-gate-tiering",
+      "owner_reason": "同 G-109 那条：矩阵调用姿势（套 xvfb 或挪层）。",
+      "first_seen": "2026-11-22",
+      "blocks_release": false,
+      "verify": {
+        "cmd": [
+          "node",
+          "scripts/prove_connect_apps_rework.mjs"
+        ],
+        "env": {
+          "DISPLAY": null
+        },
+        "blocked_anchor": "CA-09",
+        "note": "同 CA-00。",
+        "log": "/tmp/g109-ca-rework.log",
+        "anchor_any": [
+          "Missing X server or $DISPLAY",
+          "Cannot find module 'playwright-core'"
+        ]
+      },
+      "conditional": "只在「没有显示器」或「没装 hosts/desktop 依赖」时出现（有显示器且装了依赖 ⇒ 这扇门 12/12 全绿，不红）",
+      "resolved": true,
+      "resolved_at": "2026-11-22",
+      "resolved_note": "已解：这条是**真渲染门**(起真 Electron 看 DOM)⇒ 违反 L1 的定义(L1 = 只读仓内源文件做断言,不起进程、不联网、不碰 Electron)⇒ 已**整块挪到 L3**,并在那里套 xvfb-run(无 $DISPLAY 时 Electron 起不来)。⇒ L1 现在只留秒级冒烟;这条门在 L3 真跑。"
+    },
+    {
+      "id": "prove_connect_apps_rework.mjs#CA-10",
+      "gate": "prove_connect_apps_rework.mjs",
+      "matrix_line_prefix": "G-109 锚点没跑绿：CA-10",
+      "kind": "environment",
+      "reason": "同 CA-00：门起不来 ⇒ CA-10（目录里有本项目的连接面：推特 / 邮件 / 会议纪要）的绿行拿不到 ⇒ 锚点红；有显示器时实测为绿。",
+      "evidence": "实跑（无 DISPLAY）→ 门抛 “Missing X server or $DISPLAY”；xvfb 下「✓ CA-10 目录里有本项目的连接面：另外补的三条 X（推特） / 邮件 / 会议纪要 都在」。",
+      "owner": "team/t3-gate-tiering",
+      "owner_reason": "同 G-109 那条：矩阵调用姿势（套 xvfb 或挪层）。",
+      "first_seen": "2026-11-22",
+      "blocks_release": false,
+      "verify": {
+        "cmd": [
+          "node",
+          "scripts/prove_connect_apps_rework.mjs"
+        ],
+        "env": {
+          "DISPLAY": null
+        },
+        "blocked_anchor": "CA-10",
+        "note": "同 CA-00。",
+        "log": "/tmp/g109-ca-rework.log",
+        "anchor_any": [
+          "Missing X server or $DISPLAY",
+          "Cannot find module 'playwright-core'"
+        ]
+      },
+      "conditional": "只在「没有显示器」或「没装 hosts/desktop 依赖」时出现（有显示器且装了依赖 ⇒ 这扇门 12/12 全绿，不红）",
+      "resolved": true,
+      "resolved_at": "2026-11-22",
+      "resolved_note": "已解：这条是**真渲染门**(起真 Electron 看 DOM)⇒ 违反 L1 的定义(L1 = 只读仓内源文件做断言,不起进程、不联网、不碰 Electron)⇒ 已**整块挪到 L3**,并在那里套 xvfb-run(无 $DISPLAY 时 Electron 起不来)。⇒ L1 现在只留秒级冒烟;这条门在 L3 真跑。"
+    },
+    {
+      "id": "prove_anchor_coverage.mjs#G-125-count-pin",
+      "gate": "prove_anchor_coverage.mjs",
+      "matrix_line_prefix": "G-125 GP-AC 计数钉红",
+      "kind": "gate-criterion",
+      "reason": "矩阵 G-125 段的计数钉要求「尺子 PASS=8 FAIL=0」，而这把尺现在只报 PASS=4 FAIL=4 —— 因为 AC-02/03/06/07 四条计数棘轮还红（矩阵锚了子门没有的 HM-* 号；只有 exit 看守 94 > 89；无负向对照 52 > 48；孤门 35）。⇒ 这条红是 AC 那四条的下游：尺子绿了它自然绿，不是钉子写错了，也不是产品坏了。",
+      "evidence": "实跑 node scripts/prove_anchor_coverage.mjs → PASS=4 FAIL=4 SKIP=0，四条红行即 AC-02/03/06/07；矩阵钉的是 PASS=8 FAIL=0 SKIP=0（尺子长到 8 条断言时的形态）。",
+      "owner": "team/main",
+      "owner_reason": "与 AC-counts 同源：等 AC-02/03/06/07 补齐，计数钉跟着绿。",
+      "first_seen": "2026-11-22",
+      "blocks_release": false,
+      "verify": {
+        "cmd": [
+          "node",
+          "scripts/prove_anchor_coverage.mjs"
+        ],
+        "anchor": "只有 exit 看守的份数不得超过 89",
+        "note": "锚点用判据原话（条数每轮都会变，不钉数字）。",
+        "log": "/tmp/g125-probe.log"
+      },
+      "resolved": true,
+      "resolution": "已修（AC-01..08 全绿，PASS=8/FAIL=0）：① 编号形状补第三种 —— check(\"<ID>\", cond, desc)（prove_host_research_materials 的 HM-01..32 之前一条都读不到），并把编号位数从「必须两位」放宽到 1~2 位（EV-8 那种一位数不再读丢）；② G-142 的锚点循环补齐 HM-21..25；③ G-111/G-112 各补一族逐条锚点（7 + 5 条断言不再只靠 exit 看守）；④ 「负向对照」认词表补 注入对照 / 对照组 / 对照：；⑤ 读不出断言形状的日志单列 U 类，不再冒充 C 类覆盖率。实测 C 类 88 < 89、无负向对照 41 < 48、孤门 0。",
+      "resolved_at": "2026-12-05"
+    },
+    {
+      "id": "prove_m24_window.js#layer-isolation-g24-g28",
+      "gate": "prove_m24_window.js",
+      "matrix_line_prefix": "G-24 主窗口结构契约",
+      "matrix_line_prefixes": [
+        "G-24 E2E",
+        "G-25 E2E",
+        "G-26 E2E",
+        "G-27 E2E",
+        "G-28 E2E"
+      ],
+      "matrix_segment": "G-2",
+      "kind": "environment",
+      "reason": "G-24..G-28 段的 **E2E 子锚点行**(如「G-24 E2E sidebar DOM missing」)在全量(all)跑法下翻红;同一份脚本 L1 单独跑是 PASS=89 FAIL=0 ⇒ **不是产品缺陷**,是**层间顺序依赖**:all 按文件位置顺序跑,L1 段之前已跑过别的段,隔离数据根被用掉 ⇒ 门看到的是「第二次跑」的状态(台账里同族的 `prove_m24_window.js#template-drift` 早就写明「只在全新数据根上出现」)。⇒ 台账只认领各段的**主行**、漏了**子锚点行**,于是这些红被判成「台账外的红」。",
+      "evidence": "实跑对比:bash scripts/smoke_grok_desktop_parity.sh L1 ⇒ PASS=89 FAIL=0(0 红);同一份脚本跑 all ⇒ 这批 E2E 子锚点行变红。⇒ 同一门、同一产品代码,差别只在**跑之前数据根新不新**。",
+      "who_fixes": "① 门禁分层(P2 子任务·层间隔离):**每层开跑前重建一次隔离数据根**,让「单跑某层」与「全量跑」结果一致 ⇒ 做完这批红整体消失,不需要任何台账条目;② 顺手把 claimOf 补上**段号前缀回退**,让台账一条就能认领一整段的子锚点行(本次已补)。",
+      "owner": "mavis",
+      "first_seen": "2026-11-22",
+      "blocks_release": false,
+      "verify": {
+        "needs": "all-layers-only",
+        "cmd": [
+          "bash",
+          "scripts/smoke_grok_desktop_parity.sh",
+          "all"
+        ],
+        "note": "这条红**只在全量(all)跑法下出现**:L1 单独跑时 G-24..G-28 的这些 E2E 子锚点行是绿的;all 模式按文件位置顺序跑,L1 段之前已跑过别的段 ⇒ 隔离数据根被用掉 ⇒ 这些门看到「第二次跑」的状态。⇒ 它是**层间顺序依赖**,不是产品缺陷。⇒ 不用实跑 12 分钟的 all 矩阵来复现(那还会顺带把真 data/ 写脏 —— 正是本轮在修的那类事故);待办:每层开跑前重建一次隔离数据根(P2 子任务·层间隔离),做完这批红整体消失。"
+      },
+      "conditional": "只在**全量(all)跑法**下出现;L1 单独跑(CI 的 L1 段、开发者日常跑法)是绿的。⇒ 它不是「永远红的红」,是「只在特定运行方式下出现的红」。",
+      "resolved": false,
+      "other_gates": "同族还有 G-25/G-26/G-27/G-28 各自的门(矩阵行前缀 G-25 E2E … G-28 E2E)"
+    },
+    {
+      "id": "scripts/smoke_grok_desktop_parity.sh#real-data-must-not-change",
+      "gate": "scripts/smoke_grok_desktop_parity.sh",
+      "matrix_line_prefix": "真 data/ 被门禁改写了",
+      "kind": "gate-criterion",
+      "reason": "矩阵**自己**的隔离已修好（影子根 .gate-matrix/ + 逐调用点显式 BITBOT_DATA_ROOT），但 2026-11-22 的 L3 全量实测显示：**仍有门在写用户的真 data/** ⇒ 守卫按设计响了。L3 全量跑完后的真 data 指纹差异 162 行，主要是 agent-context/*.ctx（内核写的会话上下文）、以及 rooms/bots 等 ⇒ 说明「门自己管好隔离」这件事只做了一半：带 isolatedRepoRoot()+gateAppEnv() 的门已隔离（shell_v2 是范例），剩下那些「仓库相对」的门（读 path.join(REPO,'data')、且不自带数据根的）还在写真目录。这条红要**留到那些门逐个改完**才标 resolved —— 不能因为矩阵自己干净了就说整体修好了。",
+      "evidence": "事故证据：2026-11-22 17:36–17:38 全量矩阵跑完后，仓库真 data/ 有 1092 个文件被改写；bots.json 从 1 个 Bot 涨到 42 个、rooms.json 攒了 8 个「自媒体内容团队」群。对照实验 scripts/probe_data_root_isolation.sh 证明隔离根放在 checkout 内（带 cmd/moon.mod/_build 软链）时，真 data 指纹 0 变化、Host 与内核同源。现状证据：L1/L2 跑完真 data 0 变化；L3 跑完 162 行差异（见 /tmp/gate-real-data-diff.txt）。",
+      "owner": "unassigned",
+      "owner_reason": "已修，不需要产品侧表态；留一条是为了防止复发。",
+      "first_seen": "2026-11-22",
+      "blocks_release": false,
+      "resolved": false,
+      "verify": {
+        "cmd": [
+          "bash",
+          "scripts/smoke_grok_desktop_parity.sh",
+          "L1"
+        ],
+        "expect": "矩阵收尾出现绿行「真 data/ 逐文件未被改写」，且不出现本条前缀。",
+        "needs": "all-layers-only",
+        "note": "复现：bash scripts/smoke_grok_desktop_parity.sh L3（不必实跑 all 矩阵）。L3 全量跑完后看 /tmp/gate-real-data-diff.txt（2026-11-22 实测 162 行差异）。修完那批门之后，这条应当**不再出现在红行里** ⇒ 才标 resolved。"
+      },
+      "who_fixes": "逐门给「仓库相对」的门补自己的数据根（同 shell_v2 的 isolatedRepoRoot 口径），补完一条改一条。",
+      "conditional": "只在 **L3/全量(all) 跑法**下出现：L1 与 L2 跑完真 data/ 逐文件未变（L1=105/0、L2=199/0，守卫都绿）；L3 会拉起 40 多扇真 Electron 门，其中「仓库相对」的那批还在写真目录 ⇒ 守卫才红。"
+    },
+    {
+      "id": "prove_task_axis_pixels.mjs#TA-11-ci-render",
+      "gate": "prove_task_axis_pixels.mjs",
+      "matrix_line_prefix": "G-136 prove_task_axis_pixels（见 /tmp/g136-task-axis-pixels.log；  ✗ TA-11 1440x900 与基线差异 8.5208% > 0.5%（110430/1296000 像素",
+      "kind": "environment",
+      "reason": "像素基线是在**本地环境**渲染出来的；CI runner 的字体/渲染栈不同（很可能是缺中文字体走了 fallback）⇒ 同一份界面在 CI 上与基线差 8.52%。**决定性证据：同一个 commit 在本地跑是 32/0 全绿**（TA-01~TA-13 全过，含 TA-12 基线逐字节未变、TA-13 用户真数据一个字节没动）—— 同一份代码、同一条判据，本地过、CI 红 ⇒ 红在环境不在产品。",
+      "evidence": "本地 node scripts/prove_task_axis_pixels.mjs → PASS=32 FAIL=0 SKIP=0（TA-04/TA-12/TA-13 全绿）；CI run 45538932681 与 45528173907 同一批 commit 均报「✗ TA-11 1440x900 与基线差异 8.5208% > 0.5%（110430/1296000 像素）」。两轮 CI 之间产品代码没有动过像素相关部分（批次 8/9/10 都不碰界面样式）⇒ 差异只能来自渲染环境。 第三轮 CI run 45546453872（head cf9fe7b）仍报同一条「✗ G-136 prove_task_axis_pixels … ✗ TA-11 1440x900 与基线差异 8.5208%」⇒ **三轮 CI 完全一致**，不是本批引入。",
+      "owner": "unassigned",
+      "owner_reason": "修法有两��：① 在 CI runner 上装齐与基线一致的中文字体；② 基线按 CI 渲染环境重新生成（基线只能人工刷新，门禁不许自己覆盖）。两条都要人决定用哪条，本轮没人认领。",
+      "first_seen": "2026-11-25",
+      "blocks_release": false,
+      "verify": {
+        "cmd": [
+          "node",
+          "scripts/prove_task_axis_pixels.mjs"
+        ],
+        "anchor": "TA-11 1440x900 与基线差异",
+        "note": "本地门禁跑在仓内源码上（真 Chromium 渲染），不需要额外环境；CI 上跑同一条命令却红 ⇒ 差异在渲染环境，不在代码。 ⚠ 这条红**只在 CI 上复现**（本地同 commit 是绿的）⇒ 用 CI 的 check-run 注解当证据，不在本地实跑复现。",
+        "log": "/tmp/g136-task-axis-pixels.log",
+        "needs": "ci-only"
+      },
+      "conditional": "三轮 CI（45528173907 / 45538932681 / 45546453872）都报同一条，不是本批引入。⚠ 修的时候别把基线换成「CI 渲染版」就算完 —— 那会让本地开发环境的像素回归失去意义。正确做法是让**两端渲染一致**（字体），再决定基线归属。"
+    },
+    {
+      "id": "smoke_grok_desktop_parity.sh#G-17-real-copy-artifact",
+      "gate": "smoke_grok_desktop_parity.sh",
+      "matrix_line_prefix": "✗ G-17 real copy artifact",
+      "kind": "unattributed",
+      "reason": "G-17 的**附件上限判据本地全过**（7 个附件→too_many_attachments、26MB 图→too_large、201MB 视频走 200MB 档、累计口径、无真实路径→no_real_path，逐字与期望串一致）。红的是矩阵里**更靠后**的一条：它要求 `data/workspace/uploads/g17doc1.txt` 落盘、且 `data/box-copy/` 里**最新**的那个文件含 `\"binary_intact\": true`。这条依赖完整的 kernel AttachFiles → copy_to_box 链路，尚未在本地复现出同样的状态 ⇒ 根因未查清。",
+      "evidence": "本地在**影子根**（.gate-matrix 等价物）里跑 stageAttachments 段：判据串逐字匹配期望（too_many_attachments|6|image|27262976/26214400|video|210763776/209715200|5|no_real_path）；但 `data/box-copy/` 在只跑 stageAttachments 时是空的 ⇒ 那条断言依赖的是 attach_files 那步的真实复制产物，需跑通完整内核链路才能判定。CI 两轮（45528173907 / 45538932681）报同一条红 ⇒ 不是本批引入。 第三轮 CI run 45546453872 仍报同一条「✗ G-17 real copy artifact」⇒ 三轮一致。",
+      "owner": "unassigned",
+      "owner_reason": "下一步查法：在影子根里跑通完整 attach_files 链路，看 copy_to_box 的 dest 是否真落在 `data/workspace/uploads/<basename>`、box-copy 记录里有没有 binary_intact 字段。需要能复现内核链路的本机环境，本轮没查完。",
+      "first_seen": "2026-11-25",
+      "blocks_release": false,
+      "verify": {
+        "cmd": [
+          "bash",
+          "scripts/smoke_grok_desktop_parity.sh"
+        ],
+        "anchor": "G-17 real copy artifact",
+        "note": "要看矩阵跑完后的 `data/box-copy/` 最新记录内容，以及 `data/workspace/uploads/` 下有没有无子目录的 <basename> 文件。 ⚠ 这条红**只在 CI 上复现**（本地同 commit 是绿的）⇒ 用 CI 的 check-run 注解当证据，不在本地实跑复现。",
+        "log": "/tmp/g17",
+        "needs": "ci-only"
+      },
+      "conditional": "三轮 CI（45528173907 / 45538932681 / 45546453872）都报同一条，**不是本批引入**。本条只是「不许装作没看见」的记录 —— 归因还没做完，别把它当成已查清。"
+    },
+    {
+      "id": "smoke_grok_desktop_parity.sh#G-16-cold-start-pixels",
+      "gate": "smoke_grok_desktop_parity.sh",
+      "matrix_line_prefix": "✗ G-16 E2E 冷启动+像素断言（见 /tmp/e2e-g16.log；bytes=11511）",
+      "kind": "unattributed",
+      "reason": "G-16 是「E2E 冷启动 + GP-70 像素断言」的合起来的一条；CI 上红，**它与 G-136 是同一个像素基线问题**（都指向 1440×900 与基线的差异），但 G-16 还包含冷启动环节 ⇒ 冷启动那部分是否也红，尚未拆开确认。归因没做完。",
+      "evidence": "CI run 45538932681 与 45528173907 都报「✗ G-16 E2E 冷启动+像素断言（bytes=11511）」；同一批 commit 里 G-136 的像素断言也红，且本地 prove_task_axis_pixels 32/0 全绿 ⇒ 像素部分高度疑似同一个环境差异。但 G-16 的冷启动子项未单独验证 ⇒ 不能断言整条红都是像素。 第三轮 CI run 45546453872 仍报同一条「✗ G-16 E2E 冷启动+像素断言（bytes=11511）」⇒ 三轮一致。",
+      "owner": "unassigned",
+      "owner_reason": "下一步查法：把 G-16 的冷启动与像素两段拆开跑（看 /tmp/e2e-g16.log 里冷启动那几行到底过没过），再决定是跟 G-136 合并归因还是单列。",
+      "first_seen": "2026-11-25",
+      "blocks_release": false,
+      "verify": {
+        "cmd": [
+          "bash",
+          "scripts/smoke_grok_desktop_parity.sh"
+        ],
+        "anchor": "G-16 E2E 冷启动+像素断言",
+        "note": "看 /tmp/e2e-g16.log 的最后几行：冷启动那几行 ✓ 还是 ✗。 ⚠ 这条红**只在 CI 上复现**（本地同 commit 是绿的）⇒ 用 CI 的 check-run 注解当证据，不在本地实跑复现。",
+        "log": "/tmp/e2e-g16.log",
+        "needs": "ci-only"
+      },
+      "conditional": "三轮 CI（45528173907 / 45538932681 / 45546453872）都报同一条，**不是本批引入**。归因未完成（冷启动部分未拆开验证）。"
+    },
+    {
+      "id": "gate_roster_check#orphan-gates",
+      "gate": "gate_roster_check",
+      "matrix_line_prefix": "L1 清单自洽红",
+      "kind": "gate-criterion",
+      "reason": "gate_tiers.json 的清单停在 242 条，而 scripts/ 下已有 277 个门（本轮新增 prove_shell_portability 等） ⇒ 「磁盘上有、清单里没登记」35 条、「孤门 35 条」两条计数红。产品没坏：这些门要么已经被 prove_gate_ratchet 的 gate_skip.json 认账（182 条），要么是新加还没接线。两份账（gate_tiers.json / gate_skip.json）本来就该合成一份 —— 在合并之前，这条红是账本过期，不是产品回归。",
+      "evidence": "实跑 bash scripts/smoke_grok_desktop_parity.sh L1 → gate_roster_check: PASS=3 FAIL=2；node scripts/gate.js prove_gate_ratchet → 222 条 prove_* 里 30 门禁 / 11 仅 CI / 182 认账，GR1-GR3 全 OK。",
+      "owner": "unassigned",
+      "owner_reason": "要合并两份账本（gate_tiers.json 与 gate_skip.json），属门禁分层那条线；本轮先把红如实落账。",
+      "first_seen": "2026-12-05",
+      "blocks_release": false,
+      "verify": {
+        "cmd": [
+          "node",
+          "scripts/gate_roster_check.mjs"
+        ],
+        "anchor": "孤门不得超过 0",
+        "note": "直接跑这条门（纯静态扫 scripts/ + gate_tiers.json），60s 内出结果；不用起矩阵。",
+        "log": "/tmp/gate-roster.log"
+      },
+      "resolved": true,
+      "resolved_at": "2026-12-05",
+      "resolution": "已修：gate_tiers.json 补齐 43 条漏登记的門；35 条孤门接进矩阵 G-153（+ feishu_feed/feishu_sheet/prompt_registry 三条）⇒ gate_roster_check 5/0、AC-07 孤门 0。"
+    },
+    {
+      "id": "prove_anchor_coverage.mjs#AC-counts",
+      "gate": "prove_anchor_coverage.mjs",
+      "matrix_line_prefix": "G-125 AC 覆盖尺红",
+      "kind": "gate-criterion",
+      "reason": "覆盖棘轮的四条计数红：AC-02 矩阵锚了子门不存在的编号（HM-01..HM-32 一批）；AC-03 只有 exit 看守的门 94 份 > 上限 89；AC-06 无负向对照 52 份 > 48；AC-07 孤门 35 条。都是「门的覆盖面」的账，不是产品行为。要绿必须真给这些门补锚点/负控/接线，靠改数字只会把棘轮变成摆设。",
+      "evidence": "node scripts/prove_anchor_coverage.mjs → PASS=4 FAIL=4，四条红即上述四项；HM-* 那批来自 /tmp/g142-materials.log 的锚点与子门编号不匹配。",
+      "owner": "unassigned",
+      "owner_reason": "要给 5 个门补锚点、给 4 个门补负控、把 35 个孤门接线或退役；工作量按波次排。",
+      "first_seen": "2026-12-05",
+      "blocks_release": false,
+      "verify": {
+        "cmd": [
+          "node",
+          "scripts/prove_anchor_coverage.mjs"
+        ],
+        "anchor": "只有 exit 看守的份数不得超过 89",
+        "note": "锚点用判据原话（条数每轮都会变，不钉数字）。",
+        "log": "/tmp/g125-probe.log"
+      },
+      "resolved": true,
+      "resolved_at": "2026-12-05",
+      "resolution": "已修（AC-01..08 全绿，PASS=8/FAIL=0）：① 编号形状补第三种 —— check(\"<ID>\", cond, desc)（prove_host_research_materials 的 HM-01..32 之前一条都读不到），并把编号位数从「必须两位」放宽到 1~2 位（EV-8 那种一位数不再读丢）；② G-142 的锚点循环补齐 HM-21..25；③ G-111/G-112 各补一族逐条锚点（7 + 5 条断言不再只靠 exit 看守）；④ 「负向对照」认词表补 注入对照 / 对照组 / 对照：；⑤ 读不出断言形状的日志单列 U 类，不再冒充 C 类覆盖率。实测 C 类 88 < 89、无负向对照 41 < 48、孤门 0。"
+    },
+    {
+      "id": "prove_llm_failover.js#F6-F7-401-failover",
+      "gate": "prove_llm_failover.js",
+      "matrix_line_prefix": "G-153 prove_llm_failover",
+      "kind": "product",
+      "reason": "产品和自己的尺子撞了，撞的是一个**产品决策**：ba8b22e9（12-05 15:59，用户本人提交）把 llmShouldFailover 扩到 401/403 —— 主家密钥被拒时自动换别家的 key 顶上；而 prove_llm_failover 的 F6/F7 还钉着旧政策「401 不许失败转移、不许花掉一次备家调用」。⇒ 同一件事两种合同。本轮不改产品（那是用户的决定），也不偷偷放宽门（那会让「密钥被拒」在界面上消失）—— 这条红如实记账，等拍板：① 401 不转移、报 provider_key_rejected（改 host_ffi，一行）；② 承认 401 可转移，把 F6/F7 改成「必须如实报出最后是谁答的、不许假装主家答的」。",
+      "evidence": "实跑 node scripts/prove_llm_failover.js → pass=8 fail=2：F6「401 fails without failover」拿到 ok:true / stdout:\"fallback ok\"；F7「401 does not spend a fallback call」备家计数 1。其余 F1-F5、F8-F10 全绿（429 同家换模型、500 换厂商、200 不绕路都对）。",
+      "owner": "team/main",
+      "owner_reason": "这是产品政策二选一，不是判据笔误 —— 需要 owner 拍 401 到底该不该换家。",
+      "first_seen": "2026-12-05",
+      "blocks_release": false,
+      "verify": {
+        "cmd": [
+          "node",
+          "scripts/prove_llm_failover.js"
+        ],
+        "anchor": "401 fails without failover",
+        "log": "/tmp/g153-prove_llm_failover.log"
+      },
+      "conditional": "L1 每轮都会跑 G-153 ⇒ 正常情况下每轮都出现；单独跑本台账门（没有本轮红行文件）或把 prove_llm_failover 改绿之后，它会表现为「没出现」。",
+      "resolved": true,
+      "resolved_at": "2026-12-05",
+      "resolution": "已按「① 401 不转移」收口：llmShouldFailover 去掉 401、保留 403/429/5xx。理由：401 = 这把 key 不对，换家只会藏住配置错误并花掉别家额度；403 可能是「这个模型没权限」（同把 key 换个模型就好），继续换。补了 F11/F12 把 403 必须换这一半也钉住，免得以后把「401 不换」顺手扩成「403 也不换」。prove_llm_failover 12/0。"
+    }
+  ],
+  "notes_layer_isolation": {
+    "问题": "`bash scripts/smoke_grok_desktop_parity.sh all` 下,G-24..G-28 的 E2E 锚点行会翻红;但同一份脚本 `L1` 单独跑是 PASS=89 FAIL=0。",
+    "根因": "**层间顺序依赖** —— all 模式按文件位置顺序跑,L1 段(G-24..G-28)之前已经跑过别的段,隔离数据根被用过了 ⇒ 这些门看到的是「第二次跑」的状态。台账里同族的 `prove_m24_window.js#template-drift` 早就写明了「只在全新数据根上出现」这一条件。",
+    "性质": "**不是产品缺陷** —— 同一个门、同一份产品代码,L1 单独跑是绿的。",
+    "为什么不记账绕过": "这批红有 G-24/G-25/G-26/G-27/G-28 若干段、每段若干子锚点行 ⇒ 逐条记进台账会让台账变成「绕过清单」,且掩盖真正的根因。",
+    "待办(P2 子任务 · 层间隔离)": "**每层开跑前重建一次隔离数据根**,让「单跑某层」与「全量跑」结果一致。做完这批红整体消失,不需要任何台账条目。",
+    "当前影响": "L1(CI 路径)干净:89/0。all 全量模式的层间隔离未做,如实记录在此。"
+  },
+  "notes_user_journeys_in_matrix": {
+    "问题": "同一扇门 `e2e_desktop_user_journeys` **单独跑是 70/0**，在矩阵的 L3 段却跑成 **53/4**；`e2e_desktop_creator_pipeline` 同形（单独 30/0 / 矩阵 9/1）。",
+    "真根因（2026-11-22 查实，不是猜测）": "**矩阵没有隔离数据根**。矩阵全程 cwd = 仓库根 ⇒ 117 处 `data/...` 相对路径与 `DATA=data/desktop` 全部落在**用户的真 data/** 上；跑完全量矩阵实测真 data/ 有 1092 个文件被改写，data/desktop/bots.json 里堆了 41 个门禁 Bot、8 个「自媒体内容团队」群。于是后面的门看到的是前面门留下的脏状态 ⇒ 判红。",
+    "另一半根因（半隔离）": "只设 BITBOT_DATA_ROOT 不够：内核那一半按 cwd 相对写（host_ffi.js:183 KERNEL_CWD = dirname(DATA_ROOT)）⇒ Host 写隔离根、内核照样写真 data/。修法见矩阵里的影子根 .gate-matrix/。",
+    "已修": "矩阵改为在 checkout 内的影子根 .gate-matrix/ 里跑（data/ 是种子拷贝，其余顶层条目软链回仓库）⇒ 相对路径与内核 cwd 都落在隔离 data/；并在矩阵收尾加了「真 data/ 逐文件指纹未变」的硬断言。",
+    "当前影响": "L1 = 105 PASS / 0 FAIL（含新增的真 data/ 守卫）；真 data/ 已清掉门禁垃圾（42 → 1 个 Bot，8 → 0 个群，备份在 /workspace/output/data-backup-2026-11-22/）。"
+  },
+  "notes_l3_backlog": {
+    "说明": "L3 这一层 2026-11-22 **第一次跑到结尾**（此前每次都在 G-129 处崩掉 —— g129_check 用了未绑定的 $3，set -u 直接中断 ⇒ 没人看得见 L3 的最终小结）。修完之后拿到真实数字：PASS=289 FAIL=62 SKIP=1。",
+    "红单分类": {
+      "环境/缺件（不是产品缺陷）": [
+        "G-119 真 app 锚点 26 条（KD-09a..KD-11e）：要一份 macOS 开发态应用包，Linux 上造不出来",
+        "G-101 二维码门：环境没有 Swift/Vision ⇒ SKIP ≠ PASS（台账已有一条同源记录）",
+        "G-46 e2e_desktop_chatsurface：X connection error received（Xvfb 侧环境抖动）",
+        "G-46 e2e_desktop_bottom_archive：Electron 主进程偶发被 SIGKILL（用**未改的 HEAD 版门**复跑同样崩 ⇒ 不是本轮引入）"
+      ],
+      "门禁自身失修（尺的问题）": [
+        "G-104 prove_identity_render / G-108 prove_room_ux_render：两扇门的锚点一条都没跑出来 —— 门在 xvfb-run 收尾时崩了（同一个 X 环境病）",
+        "G-127 e2e_grok_desktop_spec：PASS=33（期望 35）⇒ 计数漂移，要逐条对",
+        "G-129 prove_command_task_control 计数锚点：锚点停在 82，门早已长到 93（我加 TC-33 后是 95）⇒ **锚点自己失修**，已抬到 95"
+      ],
+      "尚未定位": [
+        "G-47 e2e_android_roster 17/1 + roster 锚点缺",
+        "G-64 旧 smoke_desktop_turn 未通过",
+        "G-75 e2e_remote_progress_stream 7/1 + RP-02/RP-03/RP-05 锚点缺（鉴权口径或续订没被断言到）"
+      ]
+    },
+    "本轮已修": [
+      "G-46 e2e_desktop_command_channel 39/1 的抖动：waitForUiSettled 会在 rows=0 时立刻判「安静」⇒ 基线拍在应用自己的占位气泡出现之前 ⇒ 之后凭空多一行 ⇒ 假红「命令泄漏进对话」。改成 minRows=1（基线拍得更晚，判据没放松）⇒ 连跑 3 次 40/0 一致。"
+    ]
+  }
+}

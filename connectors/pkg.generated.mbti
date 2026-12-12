@@ -21,18 +21,20 @@ pub fn resolve_connector_identity(ConnectorIdentityKind, IdentityRequirement) ->
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
 pub(all) struct ConnectorHandle {
   mcp : McpNamespace
   status : ConnectorStatus
-} derive(Eq, @debug.Debug)
+}
 pub fn ConnectorHandle::equal(Self, Self) -> Bool
 pub fn ConnectorHandle::not_equal(Self, Self) -> Bool
 pub fn ConnectorHandle::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ConnectorIdentityKind {
   AppIdentity
   UserBrowserSession
-} derive(Eq, @debug.Debug)
+}
 pub fn ConnectorIdentityKind::equal(Self, Self) -> Bool
 pub fn ConnectorIdentityKind::label(Self) -> String
 pub fn ConnectorIdentityKind::not_equal(Self, Self) -> Bool
@@ -46,6 +48,7 @@ pub fn ConnectorIdentitySession::ensure(Self, IdentityRequirement) -> IdentityRe
 pub fn ConnectorIdentitySession::is_user_browser(Self) -> Bool
 pub fn ConnectorIdentitySession::new(ConnectorIdentityKind) -> Self
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ConnectorStatus {
   Ready
   Loading
@@ -53,7 +56,7 @@ pub(all) enum ConnectorStatus {
   NeedsGrant
   Error(message~ : String)
   Unavailable
-} derive(Eq, @debug.Debug)
+}
 pub fn ConnectorStatus::equal(Self, Self) -> Bool
 pub fn ConnectorStatus::is_usable(Self) -> Bool
 pub fn ConnectorStatus::not_equal(Self, Self) -> Bool
@@ -76,59 +79,65 @@ pub fn FinanceConnector::new() -> Self
 pub fn FinanceConnector::seed_balance(Self, account_id~ : String, balance~ : String) -> Unit
 pub fn FinanceConnector::seed_stub_tools(Self) -> Unit
 
+#derive(Eq, @debug.Debug)
 pub(all) struct FinanceToolSpec {
   name : String
   description : String
   readonly_ : Bool
-} derive(Eq, @debug.Debug)
+}
 pub fn FinanceToolSpec::equal(Self, Self) -> Bool
 pub fn FinanceToolSpec::not_equal(Self, Self) -> Bool
 pub fn FinanceToolSpec::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum IdentityRequirement {
   AppSufficient
   UserIdentityRequired
-} derive(Eq, @debug.Debug)
+}
 pub fn IdentityRequirement::equal(Self, Self) -> Bool
 pub fn IdentityRequirement::not_equal(Self, Self) -> Bool
 pub fn IdentityRequirement::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum IdentityResolution {
   Proceed(identity~ : ConnectorIdentityKind)
   SwitchToSignedInBrowser(reason~ : String)
-} derive(Eq, @debug.Debug)
+}
 pub fn IdentityResolution::equal(Self, Self) -> Bool
 pub fn IdentityResolution::not_equal(Self, Self) -> Bool
 pub fn IdentityResolution::switched_to_browser(Self) -> Bool
 pub fn IdentityResolution::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct McpNamespace {
   id : String
   display_name : String
   tool_count : Int32
-} derive(Eq, @debug.Debug)
+}
 pub fn McpNamespace::equal(Self, Self) -> Bool
 pub fn McpNamespace::not_equal(Self, Self) -> Bool
 pub fn McpNamespace::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct PluginBundle {
   id : String
   display_name : String
   skills : Array[PluginSkillSpec]
   mcp_namespace : String
   mcp_tools : Array[PluginToolSpec]
-} derive(Eq, @debug.Debug)
+}
 pub fn PluginBundle::equal(Self, Self) -> Bool
 pub fn PluginBundle::not_equal(Self, Self) -> Bool
 pub fn PluginBundle::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct PluginMetadata {
   id : String
   display_name : String
   skills : Array[PluginSkillSpec]
   mcp_namespace : String
   mcp_tools : Array[PluginToolSpec]
-} derive(Eq, @debug.Debug)
+}
 pub fn PluginMetadata::equal(Self, Self) -> Bool
 pub fn PluginMetadata::not_equal(Self, Self) -> Bool
 pub fn PluginMetadata::skill_names(Self) -> Array[String]
@@ -152,48 +161,53 @@ pub fn PluginRegistry::ready_namespaces(Self) -> Array[String]
 pub fn PluginRegistry::seed_demo() -> Self
 pub fn PluginRegistry::uninstall(Self, String) -> Result[String, String]
 
+#derive(Eq, @debug.Debug)
 pub(all) struct PluginSkillSpec {
   name : String
   description : String
   skill_md : String
-} derive(Eq, @debug.Debug)
+}
 pub fn PluginSkillSpec::equal(Self, Self) -> Bool
 pub fn PluginSkillSpec::not_equal(Self, Self) -> Bool
 pub fn PluginSkillSpec::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct PluginToolSpec {
   name : String
   description : String
-} derive(Eq, @debug.Debug)
+}
 pub fn PluginToolSpec::equal(Self, Self) -> Bool
 pub fn PluginToolSpec::not_equal(Self, Self) -> Bool
 pub fn PluginToolSpec::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct UtcRateWindow {
   minute_key : String
   day_key : String
-} derive(Eq, @debug.Debug)
+}
 pub fn UtcRateWindow::equal(Self, Self) -> Bool
 pub fn UtcRateWindow::not_equal(Self, Self) -> Bool
 pub fn UtcRateWindow::of(minute_key~ : String, day_key~ : String) -> Self
 pub fn UtcRateWindow::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum XMcpToolKind {
   Posts
   Bookmarks
   Chat
-} derive(Eq, @debug.Debug)
+}
 pub fn XMcpToolKind::equal(Self, Self) -> Bool
 pub fn XMcpToolKind::label(Self) -> String
 pub fn XMcpToolKind::not_equal(Self, Self) -> Bool
 pub fn XMcpToolKind::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct XMcpToolSpec {
   name : String
   kind : XMcpToolKind
   description : String
   readonly_ : Bool
-} derive(Eq, @debug.Debug)
+}
 pub fn XMcpToolSpec::equal(Self, Self) -> Bool
 pub fn XMcpToolSpec::not_equal(Self, Self) -> Bool
 pub fn XMcpToolSpec::to_repr(Self) -> @debug.Repr
@@ -226,27 +240,30 @@ pub fn XPublicSearchNamespace::search_posts(Self, String) -> Array[(String, Stri
 pub fn XPublicSearchNamespace::seed_post(Self, id~ : String, text~ : String) -> Unit
 pub fn XPublicSearchNamespace::seed_readonly_tools(Self) -> Unit
 
+#derive(Eq, @debug.Debug)
 pub(all) struct XPublicSearchTool {
   name : String
   description : String
-} derive(Eq, @debug.Debug)
+}
 pub fn XPublicSearchTool::equal(Self, Self) -> Bool
 pub fn XPublicSearchTool::not_equal(Self, Self) -> Bool
 pub fn XPublicSearchTool::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum XRateLimitOutcome {
   Allowed(remaining~ : XRateRemaining)
   Refused(reason~ : String, remaining~ : XRateRemaining)
-} derive(Eq, @debug.Debug)
+}
 pub fn XRateLimitOutcome::equal(Self, Self) -> Bool
 pub fn XRateLimitOutcome::is_refused(Self) -> Bool
 pub fn XRateLimitOutcome::not_equal(Self, Self) -> Bool
 pub fn XRateLimitOutcome::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct XRateRemaining {
   per_minute : Int32
   per_day : Int32
-} derive(Eq, @debug.Debug)
+}
 pub fn XRateRemaining::equal(Self, Self) -> Bool
 pub fn XRateRemaining::not_equal(Self, Self) -> Bool
 pub fn XRateRemaining::to_repr(Self) -> @debug.Repr

@@ -1,0 +1,306 @@
+{
+  "date": "2026-12-10",
+  "at": "2026-12-10T15:46:46.434Z",
+  "tolerance": "robust",
+  "repeats": 3,
+  "decision": {
+    "keep": false,
+    "tolerance": "robust",
+    "reason": "整体门禁未达 +10 个百分点（0.85 → 0.9167，需 ≥ 0.9500）"
+  },
+  "baseline": {
+    "gate_pass_rate": 0.85,
+    "total_score": 3373.35,
+    "avg_humanness": 88.52,
+    "errors": []
+  },
+  "candidate": {
+    "gate_pass_rate": 0.9167,
+    "total_score": 3553,
+    "avg_humanness": 89.83,
+    "errors": []
+  },
+  "briefs": [
+    {
+      "id": "g01-weekly-report",
+      "title_hint": "Agent 接手周报后，我每周省下 90 分钟",
+      "base_gate": 1,
+      "cand_gate": 0.3333333333333333,
+      "delta": -0.6667,
+      "base_hum": 88.67,
+      "cand_hum": 93.33,
+      "failed_runs": [
+        {
+          "run": 2,
+          "gate_pass": false,
+          "blockers": [
+            "body_too_short"
+          ],
+          "warns": [],
+          "humanness": 88,
+          "chars": 560,
+          "drift": [],
+          "hits": [],
+          "snippets": []
+        },
+        {
+          "run": 3,
+          "gate_pass": false,
+          "blockers": [
+            "body_too_short"
+          ],
+          "warns": [
+            "numbers_unsourced"
+          ],
+          "humanness": 92,
+          "chars": 594,
+          "drift": [],
+          "hits": [],
+          "snippets": []
+        }
+      ]
+    },
+    {
+      "id": "g02-topic-gate",
+      "title_hint": "选题池空着，我也不让 Bot 开写：一条证据闸口",
+      "base_gate": 0.6666666666666666,
+      "cand_gate": 1,
+      "delta": 0.3333,
+      "base_hum": 87.33,
+      "cand_hum": 84.67,
+      "failed_runs": []
+    },
+    {
+      "id": "g03-evals-not-tools",
+      "title_hint": "跑通目标循环后，我发现 Agent 最缺的是评分器",
+      "base_gate": 1,
+      "cand_gate": 1,
+      "delta": 0,
+      "base_hum": 95,
+      "cand_hum": 94.67,
+      "failed_runs": []
+    },
+    {
+      "id": "g04-goal-object",
+      "title_hint": "目标不是一句话：我把「怎么算完成」写成了对象",
+      "base_gate": 0.6666666666666666,
+      "cand_gate": 1,
+      "delta": 0.3333,
+      "base_hum": 89,
+      "cand_hum": 93.33,
+      "failed_runs": []
+    },
+    {
+      "id": "g05-log-rotation",
+      "title_hint": "228M 的排程日志，我是怎么压到 38M 的",
+      "base_gate": 1,
+      "cand_gate": 1,
+      "delta": 0,
+      "base_hum": 87.67,
+      "cand_hum": 94.67,
+      "failed_runs": []
+    },
+    {
+      "id": "g06-thin-shell",
+      "title_hint": "UI 只是薄壳：我为什么把运行时拆出去",
+      "base_gate": 1,
+      "cand_gate": 1,
+      "delta": 0,
+      "base_hum": 91.67,
+      "cand_hum": 85.33,
+      "failed_runs": []
+    },
+    {
+      "id": "g07-code-gates",
+      "title_hint": "460 个测试、33 条门禁：我为什么还不敢说代码没问题",
+      "base_gate": 1,
+      "cand_gate": 1,
+      "delta": 0,
+      "base_hum": 91.33,
+      "cand_hum": 91.33,
+      "failed_runs": []
+    },
+    {
+      "id": "g08-tool-call-bug",
+      "title_hint": "模型不调工具，不一定是模型笨：一次参数吞掉的排查",
+      "base_gate": 1,
+      "cand_gate": 1,
+      "delta": 0,
+      "base_hum": 88.33,
+      "cand_hum": 90,
+      "failed_runs": []
+    },
+    {
+      "id": "g09-dry-run",
+      "title_hint": "公众号还在干跑：我为什么不让 Agent 伪造一个 media_id",
+      "base_gate": 1,
+      "cand_gate": 1,
+      "delta": 0,
+      "base_hum": 84.67,
+      "cand_hum": 87.33,
+      "failed_runs": []
+    },
+    {
+      "id": "g10-evidence",
+      "title_hint": "没有证据的“已完成”，都是下一次返工",
+      "base_gate": 1,
+      "cand_gate": 1,
+      "delta": 0,
+      "base_hum": 90.67,
+      "cand_hum": 85.67,
+      "failed_runs": []
+    },
+    {
+      "id": "g11-one-step",
+      "title_hint": "一天只推进一步：目标循环为什么不能贪多",
+      "base_gate": 1,
+      "cand_gate": 1,
+      "delta": 0,
+      "base_hum": 90,
+      "cand_hum": 89,
+      "failed_runs": []
+    },
+    {
+      "id": "g12-heldback",
+      "title_hint": "20 条公开题 + 5 条封存题：我为什么不让你看全部考题",
+      "base_gate": 0,
+      "cand_gate": 1,
+      "delta": 1,
+      "base_hum": 90.67,
+      "cand_hum": 91.33,
+      "failed_runs": []
+    },
+    {
+      "id": "g13-h2-sample",
+      "title_hint": "3 条 brief 跑了 3 次：我终于知道 Skill 有没有变好",
+      "base_gate": 1,
+      "cand_gate": 0.6666666666666666,
+      "delta": -0.3333,
+      "base_hum": 85.67,
+      "cand_hum": 94.33,
+      "failed_runs": [
+        {
+          "run": 2,
+          "gate_pass": false,
+          "blockers": [
+            "title_too_long"
+          ],
+          "warns": [],
+          "humanness": 100,
+          "chars": 1085,
+          "drift": [],
+          "hits": [],
+          "snippets": []
+        }
+      ]
+    },
+    {
+      "id": "g14-funnel",
+      "title_hint": "公众号漏斗只有 2/2/1/1：数字少，但比感觉准",
+      "base_gate": 1,
+      "cand_gate": 0.6666666666666666,
+      "delta": -0.3333,
+      "base_hum": 89.33,
+      "cand_hum": 90.33,
+      "failed_runs": [
+        {
+          "run": 3,
+          "gate_pass": false,
+          "blockers": [
+            "absolute_claim"
+          ],
+          "warns": [
+            "title_truncated"
+          ],
+          "humanness": 92,
+          "chars": 845,
+          "drift": [],
+          "hits": [
+            "唯一"
+          ],
+          "snippets": [
+            "不改口径。口径一改，前后就没法比。  我也不打算把阅读当唯一结论。阅读是结果，漏斗是过程，两个一起看才不瞎猜。  文"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "g15-blocked",
+      "title_hint": "Bot 停笔不是失败：空选题池那天它做对了什么",
+      "base_gate": 1,
+      "cand_gate": 0.6666666666666666,
+      "delta": -0.3333,
+      "base_hum": 82.33,
+      "cand_hum": 89,
+      "failed_runs": [
+        {
+          "run": 3,
+          "gate_pass": false,
+          "blockers": [
+            "absolute_claim"
+          ],
+          "warns": [],
+          "humanness": 90,
+          "chars": 1124,
+          "drift": [],
+          "hits": [
+            "万能"
+          ],
+          "snippets": [
+            "停笔，先别急着判它失败。  另外，blocked 也不是万能挡箭牌。如果它每次都 block，却从不写下一步，那还是"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "g16-dont-touch-grader",
+      "title_hint": "别让 Agent 改自己的考卷：一条评测红线",
+      "base_gate": 0.6666666666666666,
+      "cand_gate": 1,
+      "delta": 0.3333,
+      "base_hum": 78.67,
+      "cand_hum": 85,
+      "failed_runs": []
+    },
+    {
+      "id": "g17-no-new-buttons",
+      "title_hint": "我为什么忍住了再加一个按钮",
+      "base_gate": 0.6666666666666666,
+      "cand_gate": 1,
+      "delta": 0.3333,
+      "base_hum": 89,
+      "cand_hum": 93.33,
+      "failed_runs": []
+    },
+    {
+      "id": "g18-one-next-step",
+      "title_hint": "一篇文章只留一个下一步：A/B 不是装饰",
+      "base_gate": 0.6666666666666666,
+      "cand_gate": 1,
+      "delta": 0.3333,
+      "base_hum": 89,
+      "cand_hum": 84,
+      "failed_runs": []
+    },
+    {
+      "id": "g19-provider-fallback",
+      "title_hint": "模型 429 的时候，Agent 应该怎么停下来",
+      "base_gate": 1,
+      "cand_gate": 1,
+      "delta": 0,
+      "base_hum": 94,
+      "cand_hum": 92.67,
+      "failed_runs": []
+    },
+    {
+      "id": "g20-harness-memory",
+      "title_hint": "七份一页纸，才是 Agent 换模型后还记得我的原因",
+      "base_gate": 0.6666666666666666,
+      "cand_gate": 1,
+      "delta": 0.3333,
+      "base_hum": 87.33,
+      "cand_hum": 87.33,
+      "failed_runs": []
+    }
+  ]
+}

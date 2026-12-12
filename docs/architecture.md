@@ -159,6 +159,7 @@ InboundUserMessage
 | [capability-matrix.md](capability-matrix.md) | 对标合同（能力对标维护） |
 | [02](02-module-map.md)–[07](07-directory-conventions.md) | 模块图、映射、契约深挖、生命周期、演进、目录约定 |
 | [adr/](adr/) | 架构决策 |
+| [adr/0015-public-charter-site.md](adr/0015-public-charter-site.md) | 公开章程站 `site/` → `ai-bot.cc`；不是运行时 |
 
 ## 7. 验收挂钩
 

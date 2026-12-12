@@ -28,12 +28,13 @@ pub fn agent_context_key_tools() -> Array[String] {
 /// Role of one history entry. `Observation` is an error or a policy refusal the
 /// model has to see; it travels to the Host as a `tool` message so the Host
 /// contract (user / assistant / tool) stays unchanged.
+#derive(Eq, Debug)
 pub(all) enum AgentRole {
   User
   Assistant
   Tool
   Observation
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend AgentRole with Eq::{equal, not_equal}
@@ -83,6 +84,7 @@ pub fn AgentRole::from_code(code : String) -> AgentRole {
 /// tool (or observation) entry that answers it carries the same id back. The
 /// provider needs both halves to accept the replayed conversation — see
 /// `LoopMessage`.
+#derive(Eq, Debug)
 pub(all) struct AgentHistoryEntry {
   role : AgentRole
   content : String
@@ -91,7 +93,7 @@ pub(all) struct AgentHistoryEntry {
   key : Bool
   call_id : String
   call_args : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend AgentHistoryEntry with Eq::{equal, not_equal}
@@ -105,6 +107,7 @@ pub extend AgentHistoryEntry with Debug::{to_repr}
 /// `duration_ms` is -1 when the Host did not report one; `exit_code` is -1
 /// when the tool output carried none; `timestamp` is a logical stamp because
 /// the kernel has no wall clock.
+#derive(Eq, Debug)
 pub(all) struct AgentToolTrace {
   tool_name : String
   args_json : String
@@ -113,7 +116,7 @@ pub(all) struct AgentToolTrace {
   exit_code : Int32
   error : Bool
   timestamp : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend AgentToolTrace with Eq::{equal, not_equal}
@@ -125,6 +128,7 @@ pub extend AgentToolTrace with Debug::{to_repr}
 /// Session state the agent loop carries across turns: message history,
 /// compacted summary, the plan the model wrote, tool traces and the token
 /// budget that stops the loop.
+#derive(Eq, Debug)
 pub(all) struct AgentContext {
   mut session_id : String
   mut history : Array[AgentHistoryEntry]
@@ -134,7 +138,7 @@ pub(all) struct AgentContext {
   mut budget_tokens : Int32
   mut keep_recent_turns : Int32
   mut compacted : Bool
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend AgentContext with Eq::{equal, not_equal}
@@ -829,11 +833,12 @@ pub fn AgentContext::decode(text : String) -> AgentContext {
 
 ///|
 /// What a TodoWrite call asks the kernel to do with the plan.
+#derive(Eq, Debug)
 pub(all) enum TodoAction {
   Replace(Array[TodoItem])
   MarkDone(String)
   SetStatus(String, String)
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend TodoAction with Eq::{equal, not_equal}

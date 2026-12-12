@@ -132,11 +132,24 @@
   --lightbox-btn: rgba(255, 255, 255, 0.12);
   --lightbox-line: rgba(255, 255, 255, 0.25);
 
-  /* spec §2.1 shell widths */
+  /* spec §2.1 shell widths.
+     并栏后不再有第三条图标列 ⇒ --fnrail-w 已下线（网格四列：appbar|sidebar|main|panel）。
+     谁要用"那条栏的宽度"，用 --appbar-w。 */
   --sidebar-w: 280px;
   --tools-w: 280px;
   --rail-w: 340px;
   --content-max: 760px;
+  /* 输入条自己的上限，和阅读列**解耦**（以前两者共用 --content-max）。
+     为什么要解耦：760 是给**文字**用的（气泡 558.4 = 行的 76.7%，一行 40 来个
+     汉字，再宽眼睛就要横着扫），它同时又被当成输入条的宽度，于是窗口一拉宽，
+     正文列合理地停在 760，输入框也跟着停在 728 —— 在 1440 的窗口里，
+     1108 的面板中间只摆着一条 728 的胶囊，两侧各留 190px，读起来就是"窄"。
+     真源不是这么收的：v15 的 .cbox 贴着面板走（1440 窗口实测 1004px，
+     两侧只剩 22），输入框**比正文列宽**是它的常态。
+     所以：正文列继续 760，输入条单独封顶 1000。面板窄于这个数时（≤1100 的窗口
+     面板只有 768）输入条自然被面板夹住，两侧各 16 —— 也就是真源那档
+     frameWidthVsPane = 0.958 的构图。 */
+  --composer-max: 1000px;
   /* Layout contract v1: fixed header row height (±2px band). */
   --header-h: 56px;
   --sheet-w: 560px;
@@ -963,6 +976,69 @@ body.force-light {
   color: var(--muted);
 }
 
+/* ---- 模型卡：具体模型选择行（G-30 深度优化） ----------------------------
+ * 以前一张卡只有一个模型名（纯文本）⇒ 用户以为这家只有一个模型。
+ * 现在是 select + 刷新：清单来自 /v1/models，界面如实标来源。 */
+.ms-autonote {
+  margin-top: var(--space-2);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  color: var(--muted);
+}
+.ms-card.is-active {
+  border-color: var(--accent);
+}
+.ms-pickrow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.ms-pick-label {
+  font-size: var(--text-xs);
+  color: var(--muted);
+  flex: 0 0 auto;
+}
+/* 选择器要压过 .bb-field 的 padding/height，否则字被裁成半行（实测：
+   body.grok-ui .bb-field 那条是 !important，所以这里也得是，并且保留原生箭头
+   —— 那边的 background 简写 !important 会吃掉自绘的 Chevron。 */
+/* body.grok-ui .bb-field:not(#sb-search) 的权重是 (1,2,1)，光带 #model-modal
+   还不够 —— 加 .ms-card 和 .bb-field 才压得住。 */
+#model-modal .ms-card .ms-select.bb-field {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 32px !important;
+  padding: 0 8px 0 10px !important;
+  font-size: 13px !important;
+  font-family: var(--font-mono);
+  color: var(--ink) !important;
+  text-overflow: ellipsis;
+}
+#model-modal .ms-card .ms-select.bb-field:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.ms-refresh {
+  flex: 0 0 auto;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+.ms-refresh:hover { color: var(--ink); }
+.ms-refresh.is-busy { opacity: 0.5; }
+.ms-source {
+  font-size: var(--text-xs);
+  color: var(--muted);
+  min-height: 1em;
+}
+.ms-source[data-source="live"] { color: var(--ink); }
+
 
 #settings-sheet {
   width: min(760px, 94vw);
@@ -999,8 +1075,11 @@ body.grok-ui #vc-sb-indicator { display: none !important; }
    block below (P2: removed this fully-shadowed duplicate height/background/
    border-bottom block — behaviour unchanged, -3 !important). */
 body.grok-ui #header-actions { gap: 4px !important; }
-body.grok-ui #header-actions > button,
-body.grok-ui #model-entry {
+/* #model-entry 已随并栏搬到左栏，是颗 36×36 的纯图标钮（text label 隐藏）。
+   所以下面两段里针对 `header #model-entry` 的那一半是**死选择器** —— 顶栏里
+   再没有这个元素，留着只会多占 15 个 !important 的预算（T-1 一直在红线上方）。
+   顶栏那半（#header-actions > button）继续留着：它管的是顶栏自己的按钮。 */
+body.grok-ui #header-actions > button {
   background: transparent !important;
   border: 1px solid transparent !important;
   color: var(--muted) !important;
@@ -1009,8 +1088,7 @@ body.grok-ui #model-entry {
   font-size: var(--text-sm) !important;
   font-weight: 500 !important;
 }
-body.grok-ui #header-actions > button:hover,
-body.grok-ui #model-entry:hover { background: var(--accent-soft) !important; color: var(--ink) !important; }
+body.grok-ui #header-actions > button:hover { background: var(--accent-soft) !important; color: var(--ink) !important; }
 
 /* sidebar → clean flat list.  The sidebar's own padding / row shape / section
    labels are declared ONCE in the sidebar parity block at the end of this
@@ -1054,17 +1132,14 @@ body.grok-ui #log { max-width: 760px; margin: 0 auto !important; padding: 28px 1
    The single source now lives in index.html (`#sidebar-toolbar` base rules)
    plus ONE parity block at the end of this file. Do not patch it here. */
 
-/* Header: keep only a quiet model chip; drop the dev panel buttons (电脑 / 能力). */
-body.grok-ui #gp-panel-btn,
+/* Header: 顶栏现在只剩「域标题 + 动作」。能力（#tools-toggle-btn）与电脑
+   （#gp-panel-btn）都搬进了左栏 #app-rail，在那边是正式成员 ⇒ 这里只保留
+   「非 devmode 时不显示能力」这一条门控（devmode 下由下面的 rail 规则解封）。
+   `header #model-entry` 那两段已随模型入口搬走而失效，整段删除 ——
+   死选择器留着只会占 T-1 的 !important 预算。 */
 body.grok-ui #tools-toggle-btn { display: none !important; }
 /* (header height consolidated once at the top; no per-round override) */
 body.grok-ui #header-actions { gap: 4px !important; }
-body.grok-ui #model-entry {
-  background: transparent !important; border: 1px solid transparent !important;
-  color: var(--muted) !important; font-size: var(--text-sm) !important;
-  padding: 6px 10px !important; border-radius: 8px !important;
-}
-body.grok-ui #model-entry:hover { background: var(--accent-soft) !important; color: var(--ink) !important; }
 
 /* "管理 Bot / 应用" reveal control: quiet text link, no dashed box. */
 body.grok-ui .grok-adv-label {
@@ -1132,25 +1207,32 @@ body.grok-ui #turn-progress .tp-dot { background: var(--ink) !important; }
 }
 /* G-28 #37 · grok-ui 首行 header 结构对齐：真源侧栏从窗口顶开始，顶栏只压聊天列
    上方。默认网格 header 占满全宽一行，把侧栏下推了 56px（firstRowTop=143，真源约 95）。
-   改为 agents 占满首列三行、header 只压 main+rail，侧栏即从 y=0 起，对齐真源。 */
+   改为 agents 占满首列三行、header 只压 main+rail，侧栏即从 y=0 起，对齐真源。
+   并栏后只有一条图标列（appbar）⇒ 四列，右侧不再有 fnav。 */
 body.grok-ui {
+  grid-template-columns:
+    var(--appbar-w) var(--sidebar-w) minmax(0, 1fr) var(--panel-w);
   grid-template-areas:
-    "agents header header"
-    "agents main   rail"
-    "agents composer rail";
+    "appbar agents header   header"
+    "appbar agents main     rail"
+    "appbar agents composer rail";
 }
 body.grok-ui header button,
 body.grok-ui header a,
 body.grok-ui header input { -webkit-app-region: no-drag; }
 /* 顶栏唯一的内容：当前对话对象（DM 是 Bot 名，群聊是群名）。
    刻意做成「无边框、无阴影、灰色小字」——它只是给这 56px 一个交代，
-   不该抢对话的注意力。头像 22px、字 13px，居中，最长 60% 宽。
+   不该抢对话的注意力。头像 22px、字 13px，最长 60% 宽。
+   【布局 v15】改为**左对齐**：v15 的 .talk-top 是「头像+名字 …… 右侧动作」，
+   身份贴着内容列左缘；居中的话它悬在对话区正中，而下面的消息全都左起，
+   标题和它统领的内容不在同一条光学竖线上 —— 这正是"顶栏像视频会议标题栏"
+   的来源。右端留给 #header-actions（现在恒空，devmode 时才挂徽章）。
    颜色仍然只走根上的 --bot-avatar（见 updateBotPill 的注释），
    元素级不写字面色值，token-parity 的运行时预算不会被打穿。 */
 body.grok-ui #bot-pill {
   align-items: center;
   gap: 8px;
-  margin: 0 auto;
+  margin: 0;
   padding: 0;
   border: 0;
   background: transparent;
@@ -1212,8 +1294,10 @@ body.grok-ui #voicechat-btn { display: none !important; }
 /* ===== Round 5: Grok sidebar behavior ===== */
 
 /* Model chip leaves the header — model/credential config lives in
-   Settings → 凭证. Header becomes a pure drag strip. */
-body.grok-ui #model-picker { display: none !important; }
+   Settings → 凭证, and the composer's #model-switch-chip is the quick switch.
+   布局 v15：这颗「模型与凭证」入口搬到右侧功能栏 #fn-rail，
+   所以只对 header 里的实例隐藏，不再一刀切掉整个 id。 */
+body.grok-ui header #model-picker { display: none; }
 
 /* 管理 Bot / 应用 + 设置 collapse into the account popup (click avatar). */
 body.grok-ui .grok-adv-label,
@@ -1483,6 +1567,9 @@ body.grok-ui #settings-tabs .settings-tab-btn::before {
 body.grok-ui .settings-tab-btn[data-stab="general"] {
   --g-ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3Cpath d='M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.08a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z'/%3E%3C/svg%3E");
 }
+body.grok-ui .settings-tab-btn[data-stab="account"] {
+  --g-ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2'/%3E%3Ccircle cx='12' cy='7' r='4'/%3E%3C/svg%3E");
+}
 body.grok-ui .settings-tab-btn[data-stab="computer"] {
   --g-ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='2' y='3' width='20' height='14' rx='2' ry='2'/%3E%3Cline x1='8' y1='21' x2='16' y2='21'/%3E%3Cline x1='12' y1='17' x2='12' y2='21'/%3E%3C/svg%3E");
 }
@@ -1494,6 +1581,15 @@ body.grok-ui .settings-tab-btn[data-stab="phone"] {
 }
 body.grok-ui .settings-tab-btn[data-stab="usage"] {
   --g-ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cline x1='18' y1='20' x2='18' y2='10'/%3E%3Cline x1='12' y1='20' x2='12' y2='4'/%3E%3Cline x1='6' y1='20' x2='6' y2='14'/%3E%3C/svg%3E");
+}
+body.grok-ui .settings-tab-btn[data-stab="prompts"] {
+  --g-ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z'/%3E%3Cpolyline points='14 2 14 8 20 8'/%3E%3Cline x1='16' y1='13' x2='8' y2='13'/%3E%3Cline x1='16' y1='17' x2='8' y2='17'/%3E%3C/svg%3E");
+}
+body.grok-ui .settings-tab-btn[data-stab="activity"] {
+  --g-ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='22 12 18 12 15 21 9 3 6 12 2 12'/%3E%3C/svg%3E");
+}
+body.grok-ui .settings-tab-btn[data-stab="keys"] {
+  --g-ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='2' y='6' width='20' height='12' rx='2'/%3E%3Cpath d='M6 10h1M10 10h1M14 10h1M18 10h1M6 14h1M10 14h4M16 14h2'/%3E%3C/svg%3E");
 }
 body.grok-ui .settings-tab-btn[data-stab="updates"] {
   --g-ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='23 4 23 10 17 10'/%3E%3Cpolyline points='1 20 1 14 7 14'/%3E%3Cpath d='M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15'/%3E%3C/svg%3E");
@@ -1593,6 +1689,14 @@ body.grok-ui #st-computer > .gp-label {
 }
 body.grok-ui .settings-tab .gp-select { min-width: 220px; }
 body.grok-ui .settings-tab #gp-account-label { min-width: 180px; }
+/* 账户两行：配置名与邮箱都只占 180px，placeholder 被切掉半个字，邮箱输入框
+   右边还空着一大片。给输入框可增宽、给 profile 下拉固定宽度，两行各就各位。 */
+body.grok-ui .settings-tab .gp-account-row #gp-account-label { flex: 1 1 220px; }
+body.grok-ui .settings-tab .gp-account-switch { flex: 0 0 180px; min-width: 180px; max-width: 180px; }
+body.grok-ui .settings-tab .gp-account-email-row { margin-top: 6px; }
+body.grok-ui .settings-tab .gp-account-email-row #gp-account-email { flex: 1 1 320px; }
+/* 申请入口是表单内容的收尾，不是页首说明：别吃 .st-note 的 -10px。 */
+body.grok-ui .settings-tab .st-apply-note { margin: 10px 0 0 !important; }
 /* 状态行不是控制台：去掉等宽字体与键值堆叠感，只留一句话。
    这三行原来带行内 font:12px/1.5 ui-monospace，行内样式只有 !important 能压；
    改成把行内 font 从 DOM 里摘掉（只剩 margin），这里用普通声明就够。 */
@@ -1629,8 +1733,12 @@ body.grok-ui .bf-label > span {
   color: var(--g-ink) !important;
 }
 
-/* text controls: every input/select/control class shares one skin */
-body.grok-ui .bb-field,
+/* text controls: every input/select/control class shares one skin.
+   #sb-search 除外：侧栏顶部那条检索入口是「灰底 ghost 条」（v15 .search：
+   30 高、无描边、--accent-soft 底、12px），不是一块白底描边的表单控件。
+   它在这套 !important 皮肤里没有位置，用 :not() 让出去，而不是在别处
+   再加一条 !important 反过来压 —— 那只会让 T-1 预算继续涨。 */
+body.grok-ui .bb-field:not(#sb-search),
 body.grok-ui .bb-control,
 body.grok-ui .bf-input,
 body.grok-ui .gp-select {
@@ -1642,7 +1750,7 @@ body.grok-ui .gp-select {
   color: var(--g-ink) !important;
   box-shadow: none !important;
 }
-body.grok-ui .bb-field:focus,
+body.grok-ui .bb-field:not(#sb-search):focus,
 body.grok-ui .bb-control:focus,
 body.grok-ui .bf-input:focus,
 body.grok-ui .gp-select:focus {
@@ -1971,7 +2079,9 @@ body.grok-ui .st-foot {
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
-  margin: 14px -20px -20px -6px;
+  /* 底边不再用负 margin：那 20px 会让 sticky 条上移、把条前最后一行压住
+     （「申请 DeepSeek」在滚到底时被盖掉 6px）。横向仍然拉满。 */
+  margin: 14px -20px 0 -6px;
   padding: 9px 20px 11px 12px;
   background: var(--g-card);
   border-top: 1px solid var(--g-line);
@@ -2244,107 +2354,93 @@ body.grok-ui .bb-cite-item:hover { background: var(--fill); }
    靠后的轮次若再想改这三处，请改这里，不要在中间插新的覆盖层。
    ========================================================================== */
 
-/* --- 侧栏顶部：两个 32px 圆形幽灵按钮，右对齐 ---------------------------- */
-body.grok-ui #sidebar-toolbar {
-  display: flex;
-  justify-content: flex-end;
-  align-items: center;
-  gap: var(--space-2);
-  margin-bottom: var(--space-1);
-  padding: 6px 2px 8px 76px; /* 左边 76px 让开内嵌的红黄绿交通灯 */
-  background: transparent;
-  -webkit-app-region: drag;
-}
-body.grok-ui #sidebar-toolbar > button {
-  flex: 0 0 32px;
-  width: 32px;
-  height: 32px;
-  min-width: 32px;
-  max-width: 32px;
-  padding: 0;
-  border: 1px solid var(--line);
-  border-radius: 50%;
-  background: var(--surface);
-  color: var(--ink);
-  font-size: 16px;
-  font-weight: 500;
-  line-height: 1;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
-  -webkit-app-region: no-drag;
-}
-body.grok-ui #sidebar-toolbar > button:hover { background: var(--accent-soft); }
+/* --- 侧栏顶部：#sidebar-toolbar 的形状在文件末尾的 parity 块里声明一次。
+     这里原来是一份「34px 白底圆钮 + 76px 左内边距」的旧规格，而 parity 块里
+     还有一份，两份同时命中 ⇒ 后一份赢。布局 v15 换成「标题在左 + 26px 幽灵钮」
+     时只改了这里、被后面的覆盖掉了一次，所以这里只留这条指针。 ------------ */
 /* 搜索图标按下时下方才出现真正的输入行（#session-search），按钮自身给一个激活态 */
 body.grok-ui.session-search-open #sidebar-toolbar #sidebar-search-toggle {
   background: var(--accent-soft);
   border-color: var(--accent);
 }
 
-/* --- §4.3 输入框：白 pill 728 × 44 ---------------------------------------
+/* --- §4.3 输入条：白 pill ×42，宽度跟面板不跟正文列 -----------------------
    真源构造：容器 padding 0，三枚 28px 圆钮**绝对定位**浮在胶囊内侧
    （＋ left 12、麦 right 40、发送 right 8），输入区从 44.5 起。
-   所以先清 padding，按钮尺寸才有意义；#composer 自身左右各 16 让 row 落在 728。 */
+   所以先清 padding，按钮尺寸才有意义；#composer 自身左右各 16。
+   宽度上限是 --composer-max（1000），**不是** --content-max —— 理由写在
+   令牌区那条注释里：正文列要窄（一行别太长），输入条要宽（贴着面板走）。 */
 body.grok-ui #composer {
   /* 注意：grid item 上写 `margin: 0 auto` 会让 justify-self:stretch 失效，
      盒子退化成 fit-content（实测宽度只剩 499px）。用 width:100% + center。 */
   width: 100%;
-  max-width: var(--content-max);
+  max-width: var(--composer-max);
   justify-self: center;
   margin: 0;
-  padding: 0 16px 16px;
+  padding: 0 16px var(--space-6);
   background: transparent;
   border: 0;
   box-shadow: none;
   gap: 6px;
 }
+/* 【布局 v15】输入条的形制按 .cbox 重排：42 高、1px 描边、**零投影**、
+   两侧动作是裸图标（不是灰底圆钮）。
+   原来照的是 Grok：44 高 + 0.5px 描边 + **三层投影** + 两枚「浅灰底 + 内描边」
+   圆钮。三层投影让这条输入框浮起来像一张面板卡；灰底圆钮又把两个次要动作
+   （＋ / 麦）画成了和发送键同级的实心钮 ⇒ 一行里三个"按钮"，只有一个该被看见。 */
 body.grok-ui #composer .row {
   position: relative;
   flex-wrap: nowrap;
   align-items: center;
   gap: 0;
-  min-height: 44px;
-  /* 左 44 = ＋ 12 + 28 + 4（真源 fieldLeftInset 44.5）；
-     右 76 = 发送 8 + 28 + 4 + 麦 28 + 8，文字不会钻到按钮底下。 */
-  padding: 0 76px 0 44px;
+  min-height: 42px;
+  /* 左 40 = ＋ 10 + 26 + 4；右 104 = 发送 6 + 28 + 8 + 麦 26 + 8 + 截图 26 + 8，
+     文字不会钻到按钮底下（三个右侧动作都是绝对定位，不占行流）。
+     两个数都由 --space-* 推出来（R4），不写裸值。
+     纵向 10 是"一行呼吸"：42 的胶囊里 1+10+18+10+1 = 40 < 42，min-height 兜住，
+     文字靠 align-items 居中，一行时看不出差别；但输入框被拖高之后，文字不会
+     贴着上边框发糊。（12 会把胶囊撑到 44 —— §4.3 钉的是 42，差 2px 也是差。） */
+  padding: var(--space-4) calc(var(--space-9) * 4 + var(--space-3)) var(--space-4) calc(var(--space-9) + var(--space-7));
   background: var(--surface);
-  border: 0.5px solid color-mix(in srgb, var(--ink) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ink) 12%, transparent);
+  /* 22 而不是 --radius-pill(999)：42 高时浏览器按"半径不得超过半高"把它钳到 21，
+     **像素上和 999 完全一样**（两端半圆）；但输入框拖高到 170 时，999 会把两头
+     拉成两个大圆，＋ / 麦 / 发送 全落在弧线上（截图里就是"＋ 卡在圆角上"）。
+     22 在那种高度下是个正常的圆角矩形。 */
   border-radius: var(--radius-composer);
-  box-shadow:
-    0 2px 8px -1px rgba(0, 0, 0, 0.05),
-    0 1px 2px rgba(0, 0, 0, 0.03),
-    0 0 0 1px rgba(228, 228, 228, 0.04);
+  box-shadow: none;
 }
+/* 聚焦要有反馈：v15 是描边从 .12 加深到 .24。原来这条把 border-color 写成
+   和静止态一模一样的值，等于聚焦时屏幕上什么都没发生。 */
 body.grok-ui #composer .row:focus-within {
-  border-color: color-mix(in srgb, var(--ink) 12%, transparent);
-  box-shadow:
-    0 2px 8px -1px rgba(0, 0, 0, 0.05),
-    0 1px 2px rgba(0, 0, 0, 0.03),
-    0 0 0 1px rgba(228, 228, 228, 0.04);
+  border-color: color-mix(in srgb, var(--ink) 24%, transparent);
+  box-shadow: none;
 }
 body.grok-ui #composer .row textarea,
 body.grok-ui #composer .row input {
   flex: 1 1 auto;
   min-width: 0;
-  height: 20px;
-  min-height: 20px;
+  height: 18px;
+  min-height: 18px;
   max-height: 168px;
   padding: 0;
-  font-size: var(--text-title);
+  /* v15 的输入文字是 13px（.cbox input）。14 在这个行长下偏大，
+     和侧栏 13/12 的两行也差一档。 */
+  font-size: var(--text-md);
   font-weight: 420;
-  line-height: 20px;
+  line-height: 18px;
   color: var(--ink);
 }
-/* 三枚圆钮都脱离行流：28×28、顶上 8（(44-28)/2）。 */
+/* 四枚钮都脱离行流：42 高的行里，26 的侧键贴底 8、28 的发送贴底 7。
+   ⚠️ 是 `bottom` 不是 `top`：输入框被拖高、或长文本 autoGrow 到 160 之后，
+   `top` 会把四枚钮全黏在**上沿**，下面留一整块空白（用户截图里那个"空到底"
+   的胶囊就是这么来的）。贴底之后 42 高时位置一模一样（42−8−26=8、42−7−28=7），
+   变高时四枚钮跟着往下走，和 ChatGPT/Claude 那类多行输入框的手感一致。 */
 body.grok-ui #composer #attach-btn,
+body.grok-ui #composer #shot-btn,
 body.grok-ui #composer #voice-btn,
 body.grok-ui #composer #send {
   position: absolute;
-  top: 8px;
-  width: 28px;
-  height: 28px;
-  min-width: 28px;
   padding: 0;
   border: 0;
   border-radius: var(--radius-pill);
@@ -2353,19 +2449,32 @@ body.grok-ui #composer #send {
   justify-content: center;
 }
 body.grok-ui #composer #attach-btn,
+body.grok-ui #composer #shot-btn,
 body.grok-ui #composer #voice-btn {
-  background: color-mix(in srgb, var(--ink) 6%, transparent);
-  color: color-mix(in srgb, var(--ink) 56%, transparent);
-  box-shadow: 0 0 0 0.5px color-mix(in srgb, var(--ink) 8%, transparent) inset;
+  bottom: 8px;
+  width: 26px;
+  height: 26px;
+  min-width: 26px;
+  /* 裸图标：v15 的 ＋ / 麦 都没有底色（.cbox .plus 是 transparent + --faint）。
+     我们原来是灰底 + 内描边，三枚"按钮"在一行里互相抢。 */
+  background: transparent;
+  color: var(--nav-label);
+  box-shadow: none;
   font-size: var(--text-lg);
 }
-body.grok-ui #composer #attach-btn { left: 12px; }
+body.grok-ui #composer #attach-btn { left: 10px; }
 body.grok-ui #composer #voice-btn { right: 40px; }
+body.grok-ui #composer #shot-btn { right: 72px; }
 body.grok-ui #composer #attach-btn:hover,
+body.grok-ui #composer #shot-btn:hover,
 body.grok-ui #composer #voice-btn:hover { background: var(--accent-soft); color: var(--ink); }
 body.grok-ui #composer .row svg { width: 16px; height: 16px; }
 body.grok-ui #composer #send {
-  right: 8px;
+  bottom: 7px;
+  right: 6px;
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
   background: var(--accent);
   color: var(--accent-ink);
   font-size: 16px;
@@ -2684,18 +2793,54 @@ body.grok-ui #agents {
   padding: 0 12px;
   gap: 0;
 }
-/* G-28 实测：顶部两个圆形按钮 34px、白底无描边（靠 1px 阴影浮起）、
-   间距 10、距右缘 18（容器 12 + 工具栏 6）、距顶 13。 */
-body.grok-ui #sidebar-toolbar { padding: 6px 6px 8px 64px; gap: 10px; }
+/* --- 侧栏顶部：标题在左 + 动作在右（v15 .list-top 规格）------------------
+   v15 的侧栏顶行是「会话 12/650 .......... ⊞ +」：一处路牌，两个动作。
+   旧规格是「34px 白底圆钮右对齐、左边 64/76px 全空」—— 空出来的那块既不是
+   标题也不是拖拽区，只是把动作推到右边、把身份位置浪费掉了。那个左内边距
+   是给 macOS 交通灯让位的（那时侧栏是第一列）；现在最左是 52px 的域导航栏，
+   交通灯压在栏上，侧栏只需让开被它盖住的那 ~18px。 */
+body.grok-ui #sidebar-toolbar {
+  display: flex;
+  justify-content: flex-start;
+  align-items: center;
+  gap: var(--space-2);
+  height: 44px;
+  padding: 0 10px 0 24px;
+  background: transparent;
+  -webkit-app-region: drag;
+}
+/* 路牌：v15 .list-title 是 12px / 650。占满中间，把动作按钮顶到右缘。 */
+body.grok-ui #sidebar-toolbar > .sb-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: var(--text-sm);
+  font-weight: 650;
+  letter-spacing: 0.01em;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 body.grok-ui #sidebar-toolbar > button {
-  flex: 0 0 34px;
-  width: 34px;
-  height: 34px;
-  min-width: 34px;
-  max-width: 34px;
+  flex: 0 0 26px;
+  width: 26px;
+  height: 26px;
+  min-width: 26px;
+  max-width: 26px;
+  padding: 0;
+  /* v15 .icon-btn：无描边、无投影的幽灵钮，hover 才浮出底色。
+     这排动作是常驻的，给它们描边+阴影会让侧栏顶比内容本身更抢眼。 */
   border: 0;
-  font-size: 17px;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.07);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--text-lg);
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: none;
+  -webkit-app-region: no-drag;
 }
 
 /* --- 区块标题：Bot 列表 / 群组 / 会话 一种待遇 --------------------------- */
@@ -2754,6 +2899,24 @@ body.grok-ui #sb-bots-rooms > summary {
 }
 body.grok-ui #sb-bots-rooms > summary:hover { color: var(--nav-label); }
 
+/* --- 侧栏分段路牌：v15 的 .grp 是 11px 静音小字 + 10/8/4 内边距 ------------
+   上面那两处 13/600 是**设置面板的标题**规格（.panel-title 全站共用），
+   放进侧栏就把「BitBot / 群组」做成了标题：两段路牌各自跟下面的列表抢注意力，
+   而它们要说的只是"下一段是什么"。这里在 #agents 范围内单独降一档。
+   覆盖对象写全是因为 `#agents .panel-title > span:first-child` 那条更深的
+   选择器会把字号再顶回 13px。 */
+body.grok-ui #agents .panel-title,
+body.grok-ui #agents .panel-title > span:first-child,
+body.grok-ui #agents .sb-adv-sum,
+body.grok-ui #agents #sb-bots-rooms > summary {
+  margin: 0;
+  padding: 10px 8px 4px;
+  font-size: var(--text-xs);
+  font-weight: 500;
+  color: var(--nav-label);
+  letter-spacing: 0.01em;
+}
+
 /* --- 行：形状与状态都由 index.html 的 .sess-row 一处声明 --------------- */
 /* 这里只清掉列表容器自身的 margin/padding，避免基类把行挤离边缘。 */
 body.grok-ui #bot-list,
@@ -2790,6 +2953,19 @@ body.grok-ui .sess-group {
   color: var(--muted);
   cursor: default;
 }
+/* 组头可点：收起 / 展开这一组的成员。收起时只留「组名 + 人数」。 */
+body.grok-ui .bot-group-head { cursor: pointer; }
+body.grok-ui .bot-group-head:hover { color: var(--text, var(--fg)); }
+body.grok-ui .bot-group-head::before {
+  content: "▾";
+  flex: 0 0 auto;
+  width: 12px;
+  font-size: 10px;
+  line-height: 16px;
+  opacity: .55;
+  transition: transform .12s ease;
+}
+body.grok-ui .bot-group-head.collapsed::before { transform: rotate(-90deg); }
 body.grok-ui .bot-group-head > span,
 body.grok-ui .sess-group {
   font-size: 12px;
@@ -2799,26 +2975,12 @@ body.grok-ui .sess-group {
 }
 body.grok-ui .bot-group-head .cnt { flex: 0 0 auto; opacity: 0.85; }
 
-/* --- §4.2 行内几何（行高 54 = padding 8+8 + 标题 20 + 预览 18）------------
-   容器 #agents 已有 12px 内边距：12 + 行左 8 + 头像 36 + gap 8 = 文字左缘 64。 */
-body.grok-ui .sess-row {
-  padding: 8px;
-  gap: 8px;
-  border-radius: var(--radius-lg);
-}
-/* 行间距 4 只加在相邻行之间：日期/组标题本身已有 6px 下留白，不再叠一层。 */
+/* --- §4.2 行内几何：形状、状态、字号都在 index.html 的 .sess-row 一处声明。
+   这里原来又把 padding / gap / radius 和 name / meta 的字号重写了一遍
+   （16/420/lh20 + 13/lh18 ⇒ 行高 54），跟上面那句"一处声明"自相矛盾，
+   而实际生效的是这一份。布局 v15 把两行字号降到 13 / 12 之后，只改
+   .sess-row 会被这里整个盖回去，所以这份删掉，只留"相邻行之间留 4px"。 */
 body.grok-ui .sess-row + .sess-row { margin-top: 4px; }
-/* 标题 16/420/lh20，预览 13/420/lh18 —— 两行 38 + 上下 16 = 54。 */
-body.grok-ui .sess-row .sess-main .name { font-size: 16px; font-weight: 420; line-height: 20px; }
-body.grok-ui .sess-row .sess-main .meta { font-size: 13px; font-weight: 420; line-height: 18px; margin-top: 0; color: var(--muted); }
-
-/* --- 头像：统一正圆。
-   这里原来是「不规则有机圆团」+ 五组按 id 哈希的圆角变体（.blob-1..4），
-   想复刻截图里「每只 Bot 形状略不同」的手感。代价是一排头像变成六个不同
-   形状，配上六种高饱和底色，读起来像占位图；而设计稿
-   （docs/design/desktop-target/prototype.html）写的是单字头像 + 正圆。
-   形状不再随机：正圆 + 单字，只有颜色随身份变（avatar_palette.js）。 */
-body.grok-ui .sess-avatar { border-radius: 50%; }
 
 /* --- 底部：账户是一枚胶囊，不是一条裸文字 ------------------------------- */
 /* 真源实测：footer 280×52，无分隔线、无阴影，padding `0 16 16`；
@@ -2930,7 +3092,11 @@ body.grok-ui .msg.assistant .body {
   padding: 7px 12px;
   border-radius: var(--radius-bubble);
   background: var(--bot-bubble);
-  font-size: 14px;
+  /* 13px = --text-md，和 composer 输入框、侧栏 Bot 名字同一档；
+     原来是 14px，比 composing 的 13px 大一号 —— 打进去是一号字、bot 回过来
+     变成另一号字，读起来像两套界面。参考图那 14px 是当时的读数，这里按
+     "对话内容跟整体一致"的用户口径收一档，字重/行高/颜色都不动。 */
+  font-size: var(--text-md);
   font-weight: 420;
   line-height: 20px;
 }
@@ -2952,7 +3118,7 @@ body.grok-ui .msg.user {
   border-radius: var(--radius-user);
   background: var(--user-bubble);
   color: var(--on-fill);
-  font-size: 14px;
+  font-size: var(--text-md);
   font-weight: 420;
   line-height: 20px;
   box-shadow:
@@ -2964,7 +3130,7 @@ body.grok-ui .msg.user .body {
   color: var(--on-fill);
   background: transparent;
   padding: 0;
-  font-size: 14px;
+  font-size: var(--text-md);
   font-weight: 420;
   line-height: 20px;
 }
@@ -3134,6 +3300,7 @@ body.grok-ui .ca-app .ca-icon {
   height: 40px;
   font-size: 15px;
   border-radius: 11px;
+  background: var(--av, #c9c9c9);
   box-shadow: none;
 }
 body.grok-ui .ca-app-main { flex: 1 1 auto; min-width: 0; }
@@ -3691,6 +3858,22 @@ body.grok-ui .cn-hint {
 }
 .mc-fallback .mc-actions { display: flex; gap: 6px; flex-wrap: wrap; }
 
+/* 浏览器远程页：一行地址 + 一颗复制。地址可截断，但不换行把卡片撑高。 */
+.mc-console {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  font-size: var(--text-sm); color: var(--muted);
+}
+.mc-console[hidden] { display: none; }
+.mc-console-k { flex: none; }
+.mc-console-url {
+  flex: 1 1 160px; min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: var(--text-xs, 11px); color: var(--ink);
+  padding: 3px 6px; border-radius: 6px;
+  background: var(--surface-2, transparent); border: 1px solid var(--line);
+}
+
 /* 二维码：大、居中、白底安静区（扫码器要求 4 模块白边） */
 .mc-qr-wrap {
   display: grid; place-items: center; min-height: 196px;
@@ -4066,8 +4249,6 @@ body.grok-ui .cn-hint {
 /* B-8 团队指挥台:字号走类型阶 class,渲染层不写行内 font-size
    (行内字号有棘轮门禁 T-3 盯着 —— 收敛目标是 0)。 */
 .cmd-note { font-size: 12px; opacity: .7; }
-.cmd-bucket-title { font-size: 12px; opacity: .75; }
-.cmd-bucket-count { font-size: 20px; font-weight: 700; }
 .cmd-sub { font-size: 12px; opacity: .75; margin-top: 2px; }
 .cmd-line { font-size: 12px; margin-top: 4px; }
 .cmd-room { font-size: 11px; opacity: .6; margin-top: 2px; }
@@ -4084,8 +4265,100 @@ body.grok-ui .cn-hint {
 .cmd-actions { margin-top: 6px; display: flex; gap: 6px; flex-wrap: wrap; }
 
 /* B-8 批 3 续:指挥区(一句输入 + 插话 / 改向)。 */
-.cmd-command { margin-top: 6px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
-.cmd-input { flex: 1 1 220px; min-width: 140px; }
+/* 【批次 13】指挥行改成**一个胶囊输入框 + 框内图标按钮**。
+   原来是「输入框 + 插话(文字按钮) + 改向(文字按钮) + 一行提示」四件挤在一行
+   ⇒ 一张卡被这行撑得很高，而且视觉上像「四个控件」而不是「一件事」。
+   参考图里输入区就是一个 pill：左边 + 号，右边发送箭头，其余都藏在里面。
+   ⇒ 现在：框内左侧输入、右侧两个图标动作、提示移到 hover 时的 title。 */
+.cmd-command {
+  margin-top: var(--space-3);
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  flex-wrap: nowrap;
+  background: var(--bg1);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-4);
+  transition: border-color .14s var(--ease), background .14s var(--ease);
+}
+.cmd-command:focus-within {
+  border-color: color-mix(in srgb, var(--ink) 22%, transparent);
+  background: var(--surface);
+}
+.cmd-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  background: transparent;
+  border: 0;
+  outline: none;
+  padding: var(--space-2) 0;
+  height: auto;
+}
+/* 按钮里的文字：给读屏器和 copy contract 留一份，视觉上收起。 */
+.cmd-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  /* 不写 margin:-1px —— 设计门禁 R4 不许出现不在 --space-* 值域里的间距。
+     absolute + 1px + clip 已经足够藏住它，不需要负边距。 */
+  margin: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+.cmd-command .bb-btn {
+  flex: 0 0 auto;
+  border-radius: 50%;
+  width: 26px;
+  height: 26px;
+  min-width: 26px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+}
+.cmd-command .bb-btn:hover { background: var(--fill); color: var(--ink); }
+/* 等待卡的答复行：输入 + 一个明说动作的按钮 + 一句边界说明。
+   按钮是主色，因为这一屏用户只有一件事要做 —— 回它。 */
+.cmd-command-answer { flex-wrap: wrap; }
+.cmd-command-answer .cmd-input { flex: 1 1 220px; min-width: 0; }
+/* .cmd-command 里所有按钮都被压成图标的透明样式；答复按钮必须**看得出是个按钮**，
+   否则「回答并继续」看起来像输入框里的一句提示（实拍就是这样）。 */
+.cmd-command-answer .cmd-answer-btn,
+.cmd-command-answer .cmd-answer-btn:hover {
+  /* `.cmd-command .bb-btn` 把按钮定成 26×26 的圆（那是图标按钮）；
+     文字按钮必须把这三个量放开，否则字被圆裁掉（实拍只剩半个「答并继」）。 */
+  width: auto; height: auto; min-width: 0; flex: 0 0 auto; white-space: nowrap;
+  background: var(--accent); color: #fff; border: 0;
+  padding: 7px 14px; border-radius: var(--radius-md);
+  font-weight: 500; cursor: pointer;
+  box-shadow: 0 1px 2px rgba(0,0,0,.12);
+}
+.cmd-command-answer .cmd-answer-btn:hover { filter: brightness(1.06); }
+.cmd-command-answer .cmd-note { flex: 1 0 100%; margin-top: 4px; }
+/* 提示文字不再占一行 ⇒ 默认收起，鼠标停在指挥行上才出现。 */
+.cmd-steer-hint {
+  flex: 0 0 100%;
+  order: 9;
+  font-size: var(--text-xs);
+  color: var(--muted);
+  max-height: 0;
+  overflow: hidden;
+  opacity: 0;
+  transition: max-height .16s var(--ease), opacity .16s var(--ease);
+}
+.cmd-command:hover .cmd-steer-hint,
+.cmd-command:focus-within .cmd-steer-hint {
+  max-height: 20px;
+  opacity: 1;
+  padding-top: var(--space-1);
+}
 
 /* B-8:指挥台的提示条 —— 浮在列表上方,不再把任务挤没。 */
 .cmd-note-box { margin-bottom: 8px; }
@@ -4095,3 +4368,515 @@ body.grok-ui .cn-hint {
 
 /* B-8 批 4:「仅记录」标签 —— 这批任务的转录已经滚出视野了。 */
 .cmd-tag { font-size: 11px; opacity: .65; border: 1px solid var(--line); border-radius: 999px; padding: 0 6px; }
+
+/* B-8 批 H/I:值班区与复盘区。 */
+.cmd-sec-title { font-weight: 600; margin-bottom: 6px; }
+.cmd-duty-row, .cmd-review-row { margin-bottom: 6px; }
+
+/* ── P1 批 1:指挥台改骨架(任务为主轴) ─────────────────────────────────────
+   规则(与 docs/design/p1-task-axis-and-mobile-command.md §2.3 一致):
+   · 不写行内 font-size / 十六进制色值 / !important —— 全部走 var(--token);
+   · 一级「要你拍板」(#cmd-active) → 二级四个可点的桶 tab(#cmd-buckets)
+     → 三级按桶分栏(#cmd-detail) → 四级「已完成」折叠(#cmd-done)
+     → 五级「值班」折叠(#cmd-duty)。 */
+/* ── 指挥台 = 和聊天**并列的一级视图**（批次 11：指挥台重做）───────────────
+   缘起：它以前是 #main 里的一个 **flex 项**，塞在聊天流与输入框之间 ⇒
+     · 顶栏还写着「Bit Bot」、底下还挂着「给 Bit Bot 发消息」——
+       一个**任务视图长在聊天区里** ⇒ 跟整体完全不搭；
+     · 宽窗是「挤压」聊天流、窄窗是「浮层」，**宽窄行为还不一致**。
+   ⇒ 现在：绝对定位**铺满主列**、自己滚动 ⇒ 聊天流与输入框都在它下面，
+     宽窄**一致**；顶栏换成指挥台自己的标识（见 body.cmd-view）。
+   ⇒ 定位仍是**全局**：Task 是一等公民，任务属于**用户**而不是某一个群 ——
+     三个群一起跑活儿，「哪件事要我拍板」必须能一屏看完。
+     下沉到每个群 = 回到「先点进群才知道有事」的老路。 */
+.cmd-panel {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  background: var(--bg0);
+  z-index: 4;
+}
+
+/* 内容壳：居中一块，左右留白 ⇒ 卡片不会贴着窗口边，也不会拉满超宽屏。 */
+.cmd-shell {
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 20px 24px 40px;
+}
+
+/* 指挥台自己的顶栏：一行 = 标题 + 范围说明 + 操作。
+   （以前没有顶栏，指挥台的标题是一行普通文字，和整个界面的层级对不上。） */
+.cmd-top {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-4);
+  padding-bottom: var(--space-4);
+  border-bottom: 1px solid var(--line);
+  margin-bottom: var(--space-4);
+}
+.cmd-top-left { flex: 1 1 auto; min-width: 0; }
+.cmd-top-title { font-size: var(--text-lg); font-weight: 700; letter-spacing: -0.01em; }
+.cmd-top-sub {
+  font-size: var(--text-sm);
+  color: var(--muted);
+  margin-top: 3px;
+}
+.cmd-top-actions { display: flex; gap: var(--space-2); flex: 0 0 auto; }
+
+/* 顶栏：指挥台视图时替换聊天对象 pill（见 index.html 的 cmd-top-title）。
+   和 #bot-pill 一样左对齐 —— 两个视图切换时标题不该左右跳。 */
+#cmd-top-title {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  min-width: 0;
+}
+body.cmd-view #bot-pill { display: none; }
+/* [hidden]{display:none!important} 是既有兜底(T-1b) ⇒ 这里必须用 !important 顶开它。 */
+body.cmd-view #cmd-top-title { display: flex !important; }
+/* 指挥台视图 ⇒ **聊天输入框让位**。
+   它是 #main 的 grid item，铺满的指挥台盖不住它（它在 grid 的下一行）⇒ 只能显式让位。
+   （语义也该这样：任务视图里那个「给 Bit Bot 发消息」是聊天的输入框，
+   在这儿出现会让用户以为在指挥台里发消息。） */
+body.cmd-view #composer { display: none !important; }
+.cmd-top-name { font-weight: 600; font-size: var(--text-md); }
+
+/* 【批次 15】侧栏那颗「指挥台」按钮的样式删掉了 ——
+   同一个去处有两个入口（侧栏 + 域导航栏）= 用户要猜该点哪个。
+   ⇒ 入口只留域导航栏那一处，角标也跟着迁到「指挥」这个域上。
+   （下面 .app-rail-badge 是它的新家。） */
+
+/* 「要你拍板」这一段：最要紧的事 ⇒ 标题行带计数，卡片带强调色条。 */
+.cmd-sec-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+.cmd-sec-count { font-size: var(--text-xs); color: var(--muted); font-weight: 600; }
+
+/* 四个状态桶：从「散落的 tab」改成**分段控件**（像邮件客户端的筛选条）。 */
+.cmd-tabs {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  margin-top: var(--space-5);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+.cmd-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: var(--text-sm);
+}
+.cmd-tab-on {
+  background: var(--accent-soft, var(--input-bg));
+  color: var(--ink);
+  font-weight: 600;
+}
+.cmd-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.cmd-head-title { font-weight: 700; }
+.cmd-hint { margin-top: 6px; }
+
+/* 桶 tab —— 以前只有四个数字,现在点得动。 */
+.cmd-tabs { display: flex; gap: var(--space-3); flex-wrap: wrap; margin-top: var(--space-4); }
+.cmd-tab {
+  display: inline-flex; align-items: baseline; gap: var(--space-3);
+  padding: var(--space-2) var(--space-5);
+  border: 1px solid var(--line); border-radius: var(--radius-pill);
+  background: var(--surface); color: var(--muted);
+  font-family: inherit; font-size: var(--text-sm); cursor: pointer;
+}
+.cmd-tab-on { color: var(--ink); border-color: var(--accent); background: var(--accent-soft); }
+.cmd-tab-label { font-size: var(--text-sm); }
+.cmd-tab-count { font-size: var(--text-sm); font-weight: 700; opacity: .75; }
+
+/* 一级:要你拍板。没有待办时整块 hidden(不占屏)。 */
+.cmd-active { margin-top: var(--space-5); }
+
+/* 按桶分栏的列表区。只有选中的那个 section 可见,其余 hidden。 */
+.cmd-sections { margin-top: var(--space-5); }
+.cmd-section { margin-bottom: var(--space-5); }
+.cmd-list { display: flex; flex-direction: column; gap: var(--space-4); }
+
+/* 任务卡:根元素从 div.frame-box 换成 article.cmd-card。
+   批次 11：卡片改成**一行标题 + 一行 meta**（以前标题/标签/成员/群各占一行，
+   一张卡要五行才说完事 ⇒ 一屏放不下几件 ⇒ 「不搭」的另一半）。 */
+.cmd-card {
+  position: relative;
+  border: 1px solid var(--line); border-radius: var(--radius-md);
+  background: var(--surface); padding: var(--space-4) var(--space-5);
+  overflow: hidden;
+}
+/* 「要你拍板」的卡：左侧一道强调色条 ⇒ 扫一眼就知道哪几件等你。 */
+.cmd-card[data-bucket="needs_you"] { border-left: 3px solid var(--danger); }
+.cmd-card[data-bucket="working"] { border-left: 3px solid var(--accent); }
+.cmd-card-head { display: flex; align-items: baseline; gap: var(--space-3); flex-wrap: wrap; }
+.cmd-card-title { font-size: var(--text-md); font-weight: 600; margin: 0; flex: 1 1 auto; min-width: 0; }
+/* meta 一行：状态 · 群 · 成员 */
+/* 「还有 N 件」/「收起」—— 文字按钮，不做成实心按钮：
+   它是**导航**（去哪儿看全量），不是主操作 ⇒ 别跟「插话/改向」抢视觉权重。 */
+/* 【批次 12】成员区：指挥台的**主语**。
+   这一块不是装饰 —— 它回答的是「这个团队里现在有谁、谁在忙、谁卡在等我」，
+   是「可指挥」的落点。⇒ 视觉上要比任务卡更安静但更可扫：
+   头像 + 名字 + 职责 一行，状态在右端。 */
+/* ===== 批次 14：域导航栏（最左窄栏）=====================================
+   参考图那支的关键：最左一条窄栏列的是**领域**，不是三十个功能按钮。
+   我们的侧栏顶部那一排图标装着切布局/搜索/创建/跳视图四种不同性质的入口
+   ⇒ 用户看到的是「四个按钮」，不是「四个去处」。
+
+   这一栏的设计取舍：
+   · 64px 宽（窄窗 48px），图标在上、文字在下 —— 参考图里「创作/设计/工程」
+     就是这个形状：图标 + 文字，让人一眼知道那是**去哪**，不是按一下做什么。
+   · 选中态 = 浅底 + 左侧一道强调条（和指挥台卡片左边的色条同一套语言）。
+   · 「自动化」没有所在群时**禁用**并说清原因 —— 不放假入口。 */
+#app-rail {
+  grid-area: appbar;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  /* 【布局 v15】按 .dom 的节奏重排：容器 8/10 内边距、按钮间距 2（token 档 4）、
+     每格 36×36。原来是 gap 6 + 36 题格 ⇒ 一列 4 颗从头排到 200px 就断了，
+     上下都空。收间距这 2px 不是为了抠像素，是为了让"一组"读起来是一组。 */
+  gap: var(--space-1);
+  /* 顶部安全带：macOS 交通灯（红/黄/绿）浮在这条栏的上方。
+     灯组由 main.js 的 trafficLightPosition {x:8,y:10} 定死 ⇒ 占 y 15..29（钮径 ~14），
+     垂直上正好落在 44px 的顶栏带里（灯心 22 = 带心 22）。
+     品牌块必须整体落到灯组**下面并留出呼吸**（48 = 29 + 19）。
+     第一版只留到 36（= 灯底 + 4），screencapture 抓真窗口一看，品牌块顶边
+     和红/黄两颗只差 2px，读起来还是"贴在一起"——所以按 16 的间距重给。 */
+  padding: calc(var(--space-9) + var(--space-9)) 0 var(--space-4);
+  background: var(--bg1);
+  /* 分隔线**不是** border-right：那会从 y=0 一路画到窗口底，正好从三颗交通灯
+     中间穿过去（用户口径"这两次也太丑了吧"里第一处就是它）。现在把最顶上
+     44px 让给"窗口控制带"（灯组 + 侧栏标题同行），线从带子下沿才开始画 ——
+     左上角是一块干净的带子，而不是"一个被竖线切开的空方块"。 */
+  border-right: 0;
+  /* 并栏后这一列还挂着账户/会话两个弹层（228/280 宽，向右展开）。
+     祖先只要还有 overflow:hidden|auto，它们就会被裁成 52px 的一条 ——
+     所以外层**必须** visible，可滚的区间交给内部 .rail-scroll（见 index.html）。 */
+  overflow: visible;
+}
+/* 顶栏带的下沿（44）＝ 侧栏标题行的高度，两边共一条基准线。 */
+#app-rail::after {
+  content: "";
+  position: absolute;
+  top: 44px;
+  bottom: 0;
+  right: 0;
+  width: 1px;
+  background: var(--line);
+  pointer-events: none;
+}
+/* 品牌：v15 是 36×36 圆角方（radius 10）+ 深底白字，下面留 6。
+   原先是 30px 正圆 —— 正圆在 52px 的窄栏里显得比按钮小一圈，
+   看上去像"头像"而不是"这个应用的标记"。 */
+.app-rail-mark {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-lg);
+  margin-bottom: var(--space-2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--bg0);
+  background: var(--ink);
+  margin-bottom: var(--space-3);
+  flex: 0 0 auto;
+}
+/* 【布局 v15 · 并栏】这一列现在住着三种按钮：
+     .app-rail-item —— 域（aria-current 表达"我在哪"）
+     .fn-item      —— 面板开关 / 资源入口（aria-pressed 表达"开没开"）
+     .mp-btn       —— 模型与凭证入口
+   三者的**几何与静音档必须一模一样**，否则同一列里会读出"两种按钮"。
+   所以几何只写这一处，用 :is() 把三个类名并列 —— 不是各写一份再对齐。 */
+#app-rail :is(.app-rail-item, .fn-item, .mp-btn) {
+  flex: 0 0 auto;
+  width: 36px;
+  height: 36px;
+  /* 【批次 15】角标要绝对定位在图标角上。 */
+  position: relative;
+  padding: 0;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: transparent;
+  /* v15 的静音档是 ink .42；--nav-label 是同一档（muted 与底色混出来的），
+     不新造色值。原来用 --muted(.68) 偏重，一列黑图标看着比内容还抢眼。 */
+  color: var(--nav-label);
+  font-size: var(--text-2xs);
+  line-height: 1.2;
+  cursor: pointer;
+  box-shadow: none;
+  transition: background .14s var(--ease), color .14s var(--ease);
+}
+#app-rail :is(.app-rail-item, .fn-item, .mp-btn) svg { width: 18px; height: 18px; }
+/* 【布局 v15】收成纯图标：36px 一颗按钮，文字标签不进像素（52px 放不下两字），
+   改由 title / aria-label 承载 —— 见 index.html 里每颗按钮上的 data-i18n-title。 */
+#app-rail .app-rail-item > span:not(.app-rail-badge) { display: none; }
+#app-rail :is(.app-rail-item, .fn-item, .mp-btn):hover:not(:disabled) { background: var(--nav-row-hover); color: var(--ink); }
+/* 当前项：v15 是「整格浅底 + 贴在**栏左缘**的 2×16 竖条」（.rbtn.on::before
+   left:-8px，按钮 36 居中在 52 里 ⇒ 竖条正好落在 x=0..2）。
+   并栏前右栏贴的是 right:-8px（它右边就是窗口边）；现在整列只有左缘，
+   所以全部统一贴左 —— "这一侧的边"才有语义。 */
+#app-rail :is(.app-rail-item[aria-current="page"], .fn-item.active, .mp-btn.active) {
+  background: var(--nav-row-hover);
+  color: var(--ink);
+  font-weight: 600;
+}
+#app-rail :is(.app-rail-item[aria-current="page"], .fn-item.active, .mp-btn.active)::before {
+  content: "";
+  position: absolute;
+  left: -8px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 2px;
+  height: 16px;
+  /* 2px 宽的条，--radius-sm(6) 会被浏览器钳到 1px —— 和参考的 2px 圆头一样。 */
+  border-radius: var(--radius-sm);
+  background: var(--ink);
+}
+.app-rail-item:disabled { opacity: .38; cursor: not-allowed; }
+/* 【布局 v15 · 并栏】分隔线不再承担 `margin-top:auto`：
+   并栏后"顶到底"是 .rail-scroll（flex:1）+ .fn-end（flex:0）的分工，
+   线只负责"分开两组"。这里现在有两处用它 —— 域组与工具组之间、
+   设置与账户之间 —— 两处都必须是同一条 20×1 短线。 */
+#app-rail .app-rail-sep {
+  width: 20px;
+  height: 1px;
+  flex: 0 0 1px;
+  margin: var(--space-1) 0;
+  background: var(--line);
+}
+@media (max-width: 900px) {
+  /* 窄窗：栏宽 48 → 44，按钮跟着小一档。
+     角标**不能**跟着藏 —— 「要你拍板几件」在窄窗下更该看得见。 */
+  #app-rail :is(.app-rail-item, .fn-item, .mp-btn) { width: 32px; height: 32px; }
+}
+
+/* 【批次 15】域导航栏「指挥」上的角标：现在有多少件要你拍板。
+   它以前长在侧栏那颗「指挥台」按钮上；入口删掉后迁到**域**上 ——
+   域导航栏是恒在的全局列 ⇒ 全局提醒放在这里，语义更对。 */
+.app-rail-badge {
+  position: absolute;
+  top: 2px;
+  left: 50%;
+  margin-left: var(--space-1);
+  min-width: 16px;
+  height: 16px;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-pill);
+  background: var(--danger);
+  color: var(--bg0);
+  font-size: var(--text-2xs);
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+  pointer-events: none;
+}
+.app-rail-badge[hidden] { display: none; }
+
+.cmd-members {
+  margin: 10px 0 4px;
+}
+.cmd-members-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 6px;
+}
+/* 【批次 13】成员卡：**白底、无边框**，靠留白和分隔线分组。
+   原来是「灰底 + 边框 + 10px 圆角」⇒ 一排下来像一堆小盒子。
+   参考图里成员是「头像 + 名字 + 状态点」，靠**间距**分组，不靠盒子。 */
+.cmd-member {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-3) var(--space-2);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-md);
+  transition: background .14s var(--ease);
+}
+.cmd-member:hover { background: var(--fill); }
+/* 一排成员之间用竖细线分组（而不是给每张卡描边）。 */
+.cmd-members-list {
+  border-top: 1px solid var(--line);
+  padding-top: var(--space-2);
+}
+.cmd-member + .cmd-member { box-shadow: inset 1px 0 0 var(--line); }
+.cmd-member-av {
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--bg0);
+  background: var(--muted);
+}
+.cmd-member-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.cmd-member-name {
+  font-size: 13px;
+  line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cmd-member-job {
+  font-size: 11px;
+  line-height: 1.25;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cmd-member-state {
+  margin-left: auto;
+  flex: 0 0 auto;
+  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  color: var(--muted);
+  background: var(--bg2);
+}
+.cmd-member-state[data-cmd-state="working"] {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.cmd-member-state[data-cmd-state="needs_you"] {
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+}
+
+/* 跨群提醒条：细长一行，只说明「那边也在等你」，不做第二套仪表盘。 */
+.cmd-other-rooms {
+  margin: 8px 0 2px;
+}
+.cmd-other-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 7px 10px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--danger) 28%, var(--line));
+  background: color-mix(in srgb, var(--danger) 7%, transparent);
+}
+.cmd-other-text {
+  font-size: 12px;
+  color: var(--danger);
+}
+.cmd-other-chip {
+  font: inherit;
+  font-size: 12px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--bg1);
+  color: var(--fg);
+  cursor: pointer;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cmd-other-chip:hover { border-color: var(--accent); }
+
+.cmd-empty-scope {
+  margin: 12px 0;
+}
+
+.cmd-link-btn {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: var(--accent);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.cmd-link-btn:hover { opacity: .78; }
+
+.cmd-card-open {
+  margin-left: auto;
+  flex: 0 0 auto;
+  opacity: .72;
+}
+.cmd-card-open:hover { opacity: 1; }
+
+.cmd-card-meta {
+  display: flex; align-items: center; gap: var(--space-3);
+  flex-wrap: wrap; margin-top: 4px;
+  font-size: var(--text-xs); color: var(--muted);
+}
+.cmd-card-meta .cmd-state { flex: 0 0 auto; }
+.cmd-card-room { margin-top: 0; }
+.cmd-card-when { margin-left: auto; opacity: .75; }
+.cmd-state {
+  font-size: var(--text-xs); color: var(--muted);
+  border: 1px solid var(--line); border-radius: var(--radius-pill); padding: 0 6px;
+}
+.cmd-card-room { margin-top: 2px; }
+
+/* 插话旁常驻的小字:下一棒看得见,当前这一轮看不见(诚实边界)。 */
+.cmd-steer-hint { /* 旧规则已被上面的胶囊版取代（批次 13） */ }
+
+/* 折叠区(已完成 / 值班):默认收起,标题行带计数。 */
+.cmd-fold { margin-top: var(--space-6); }
+.cmd-fold-summary {
+  display: flex; align-items: baseline; gap: var(--space-3);
+  cursor: pointer; font-weight: 600; font-size: var(--text-sm);
+  color: var(--muted); list-style: revert;
+}
+.cmd-fold-count { font-size: var(--text-xs); font-weight: 400; opacity: .75; }
+.cmd-fold[open] .cmd-fold-summary { color: var(--ink); }
+
+/* ── P1 批 2:窄窗下指挥台是**浮层**,不许画到浮动输入区底下 ──────────────────
+   #command-panel 是 #main 里的一个 flex 项,而 #main 是一列**固定高度**的盒子。
+   宽窗(>900px)下指挥台装得下,像素零变化 —— 这条规则只在窄窗生效。
+   窄窗(≤900px,产品 minWidth 就是 480)下主列本来就矮:指挥台的内容
+   (批 2 的像素门实测 817px)装不进主列(实测 552px),而 #main 的 flex 项
+   默认**不许**比自己的内容矮 ⇒ 指挥台溢出 #main,直接画到下面那条浮动
+   输入区(composer)底下 ⇒ 底下那截既看不见也点不到(实测 480×720:
+   面板底 855px > 输入区顶 608px,溢出 247px)。
+   ⇒ 窄窗时指挥台改成**浮层**:铺满主列、自己滚动。壳层在窄窗下已经是
+   「rail 当浮层、不挤主列」这条路(layout-contract.md §3.2),指挥台走同一条:
+   既不画到输入区底下,也不把对话挤没。 */
+@media (max-width: 900px) {
+  /* 宽窄**同一套**了：窄窗不再另作浮层（那套规则本来就是为「挤压」打的补丁）。
+     指挥台铺满主列、自己滚动；窄窗下内边距收紧一点。 */
+  .cmd-panel { padding: 0; }
+  .cmd-shell { padding: 12px; }
+}
+
+/* [hidden] 在 .panel-head{display:flex} 面前是无效的 —— 补一条硬规则。 */
+body.grok-ui #sb-bots-rooms > .panel-title[hidden],
+body.grok-ui #sb-bots-rooms > .panel-head[hidden],
+body.grok-ui #room-list .room-group-title:empty { display: none; }

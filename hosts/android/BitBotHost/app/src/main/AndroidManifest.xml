@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+  xmlns:tools="http://schemas.android.com/tools">
   <!-- CM-0705: Host declares dangerous permissions; never pretend-granted without OS dialog. -->
   <uses-permission android:name="android.permission.CAMERA" />
   <uses-permission android:name="android.permission.RECORD_AUDIO" />
@@ -12,6 +13,8 @@
   <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
   <application
     android:allowBackup="true"
+    android:icon="@mipmap/ic_launcher"
+    android:roundIcon="@mipmap/ic_launcher"
     android:label="Bit Bot"
     android:supportsRtl="true"
     android:usesCleartextTraffic="true"
@@ -24,6 +27,23 @@
         <action android:name="android.intent.action.MAIN" />
         <category android:name="android.intent.category.LAUNCHER" />
       </intent-filter>
+      <!-- 系统相机扫 bitbot://pair 直接拉起 App；不用先找「扫码」按钮。 -->
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <category android:name="android.intent.category.BROWSABLE" />
+        <data android:scheme="bitbot" android:host="pair" />
+      </intent-filter>
     </activity>
+    <!-- 扫码：ZXing 的全屏 CaptureActivity。横竖屏都由它自己锁，不继承主界面方向。 -->
+    <activity
+      android:name="com.journeyapps.barcodescanner.CaptureActivity"
+      android:clearTaskOnLaunch="true"
+      android:configChanges="orientation|screenSize"
+      android:exported="false"
+      android:screenOrientation="fullSensor"
+      android:stateNotNeeded="true"
+      android:windowSoftInputMode="stateAlwaysHidden"
+      tools:replace="android:screenOrientation" />
   </application>
 </manifest>

@@ -81,10 +81,11 @@ pub fn webhook_wake_payload(event_id~ : String, summary~ : String) -> String
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
 pub(all) enum ConfirmCardDecision {
   Approve
   Deny
-} derive(Eq, @debug.Debug)
+}
 pub fn ConfirmCardDecision::equal(Self, Self) -> Bool
 pub fn ConfirmCardDecision::not_equal(Self, Self) -> Bool
 pub fn ConfirmCardDecision::to_repr(Self) -> @debug.Repr
@@ -94,10 +95,11 @@ pub(all) struct ConfirmCardGate {
 }
 pub fn ConfirmCardGate::new() -> Self
 
+#derive(Eq, @debug.Debug)
 pub(all) struct CronContext {
   user_tz : String
   expr : String
-} derive(Eq, @debug.Debug)
+}
 pub fn CronContext::cron_body(Self) -> String
 pub fn CronContext::equal(Self, Self) -> Bool
 pub fn CronContext::new(user_tz~ : String, expr~ : String) -> Self
@@ -106,34 +108,37 @@ pub fn CronContext::resolved_tz(Self) -> String
 pub fn CronContext::to_repr(Self) -> @debug.Repr
 pub fn CronContext::validate(Self) -> Result[Unit, String]
 
+#derive(Eq, @debug.Debug)
 pub(all) struct CronPlan {
   expr : String
   timezone : String
   summary : String
   early_minutes : Int32
   late_minutes : Int32
-} derive(Eq, @debug.Debug)
+}
 pub fn CronPlan::equal(Self, Self) -> Bool
 pub fn CronPlan::not_equal(Self, Self) -> Bool
 pub fn CronPlan::start_falls_in_window(Self, offset_minutes~ : Int32) -> Bool
 pub fn CronPlan::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct DestinationLine {
   raw : String
   recipients : Array[String]
   on_empty : String
-} derive(Eq, @debug.Debug)
+}
 pub fn DestinationLine::allows_only(Self, Array[String]) -> Bool
 pub fn DestinationLine::equal(Self, Self) -> Bool
 pub fn DestinationLine::not_equal(Self, Self) -> Bool
 pub fn DestinationLine::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ExternalEventConnector {
   Teams
   Linear
   Sentry
   PagerDuty
-} derive(Eq, @debug.Debug)
+}
 pub fn ExternalEventConnector::equal(Self, Self) -> Bool
 pub fn ExternalEventConnector::is_microsoft_teams(Self) -> Bool
 pub fn ExternalEventConnector::label(Self) -> String
@@ -141,49 +146,54 @@ pub fn ExternalEventConnector::namespace_hint(Self) -> String
 pub fn ExternalEventConnector::not_equal(Self, Self) -> Bool
 pub fn ExternalEventConnector::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ExternalListenerPrep {
   Ready(shape~ : ExternalListenerShape)
   ShowAutoCard(card~ : MissingConnectorAutoCard)
   Invalid(reason~ : String)
-} derive(Eq, @debug.Debug)
+}
 pub fn ExternalListenerPrep::equal(Self, Self) -> Bool
 pub fn ExternalListenerPrep::is_auto_card(Self) -> Bool
 pub fn ExternalListenerPrep::not_equal(Self, Self) -> Bool
 pub fn ExternalListenerPrep::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct ExternalListenerShape {
   connector : ExternalEventConnector
   event_kind : String
   filter_id : String?
   connector_connected : Bool
-} derive(Eq, @debug.Debug)
+}
 pub fn ExternalListenerShape::equal(Self, Self) -> Bool
 pub fn ExternalListenerShape::not_equal(Self, Self) -> Bool
 pub fn ExternalListenerShape::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum GithubEventKind {
   Pr
   Ci
   Review
-} derive(Eq, @debug.Debug)
+}
 pub fn GithubEventKind::equal(Self, Self) -> Bool
 pub fn GithubEventKind::label(Self) -> String
 pub fn GithubEventKind::not_equal(Self, Self) -> Bool
 pub fn GithubEventKind::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct GithubListenerShape {
   event : GithubEventKind
   pr_scope : String?
   user_allowlist : Array[String]
-} derive(Eq, @debug.Debug)
+}
 pub fn GithubListenerShape::equal(Self, Self) -> Bool
 pub fn GithubListenerShape::not_equal(Self, Self) -> Bool
 pub fn GithubListenerShape::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct GroupListener {
   prompt : String
   paths : Array[GroupListenerPath]
-} derive(Eq, @debug.Debug)
+}
 pub fn GroupListener::allows_cron(Self) -> Bool
 pub fn GroupListener::equal(Self, Self) -> Bool
 pub fn GroupListener::new(prompt~ : String, paths~ : Array[GroupListenerPath]) -> Self
@@ -191,6 +201,7 @@ pub fn GroupListener::not_equal(Self, Self) -> Bool
 pub fn GroupListener::to_repr(Self) -> @debug.Repr
 pub fn GroupListener::wake_on(Self, GroupListenerPath) -> String?
 
+#derive(Eq, @debug.Debug)
 pub(all) enum GroupListenerPath {
   Slack(selector~ : String)
   Github(pr_ref~ : String)
@@ -199,48 +210,53 @@ pub(all) enum GroupListenerPath {
   Event(name~ : String)
   Mail(tag~ : String)
   Webhook
-} derive(Eq, @debug.Debug)
+}
 pub fn GroupListenerPath::equal(Self, Self) -> Bool
 pub fn GroupListenerPath::not_equal(Self, Self) -> Bool
 pub fn GroupListenerPath::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct Lifecycle {
   mut state : LifecycleState
   last_run_ms : Int64?
   run_count : Int32
-} derive(Eq, @debug.Debug)
+}
 pub fn Lifecycle::activate(Self) -> Unit
 pub fn Lifecycle::equal(Self, Self) -> Bool
 pub fn Lifecycle::new() -> Self
 pub fn Lifecycle::not_equal(Self, Self) -> Bool
 pub fn Lifecycle::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum LifecycleState {
   Draft
   Active
   Paused
   Retired
-} derive(Eq, @debug.Debug)
+}
 pub fn LifecycleState::equal(Self, Self) -> Bool
 pub fn LifecycleState::not_equal(Self, Self) -> Bool
 pub fn LifecycleState::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum LooseDailyKind {
   WeekdaysDaytime
   IncludeWeekend
   Overnight
-} derive(Eq, @debug.Debug)
+}
 pub fn LooseDailyKind::equal(Self, Self) -> Bool
 pub fn LooseDailyKind::not_equal(Self, Self) -> Bool
 pub fn LooseDailyKind::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct MailInboxListener {
   tag_filter : String?
-} derive(Eq, @debug.Debug)
+}
 pub fn MailInboxListener::equal(Self, Self) -> Bool
 pub fn MailInboxListener::not_equal(Self, Self) -> Bool
 pub fn MailInboxListener::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct MailWakeHeaders {
   message_id : String
   thread_id : String
@@ -248,30 +264,32 @@ pub(all) struct MailWakeHeaders {
   to_address : String
   subject : String
   tags : Array[String]
-} derive(Eq, @debug.Debug)
+}
 pub fn MailWakeHeaders::equal(Self, Self) -> Bool
 pub fn MailWakeHeaders::not_equal(Self, Self) -> Bool
 pub fn MailWakeHeaders::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct MicrosoftTeamsEvent {
   tenant_id : String
   team_id : String
   event_kind : String
   message_id : String
   body : String
-} derive(Eq, @debug.Debug)
+}
 pub fn MicrosoftTeamsEvent::equal(Self, Self) -> Bool
 pub fn MicrosoftTeamsEvent::not_equal(Self, Self) -> Bool
 pub fn MicrosoftTeamsEvent::of(tenant_id~ : String, team_id~ : String, event_kind~ : String, message_id? : String, body? : String) -> Self
 pub fn MicrosoftTeamsEvent::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct MicrosoftTeamsRoutineBinding {
   routine_id : String
   tenant_id : String
   team_id : String
   event_kind : String
   mut armed : Bool
-} derive(Eq, @debug.Debug)
+}
 pub fn MicrosoftTeamsRoutineBinding::as_trigger(Self) -> Trigger
 pub fn MicrosoftTeamsRoutineBinding::equal(Self, Self) -> Bool
 pub fn MicrosoftTeamsRoutineBinding::matches_event(Self, MicrosoftTeamsEvent) -> Bool
@@ -289,88 +307,97 @@ pub fn MicrosoftTeamsTriggerRegistry::empty() -> Self
 pub fn MicrosoftTeamsTriggerRegistry::register(Self, MicrosoftTeamsRoutineBinding) -> Unit
 pub fn MicrosoftTeamsTriggerRegistry::wake_count(Self) -> Int32
 
+#derive(Eq, @debug.Debug)
 pub(all) struct MissingConnectorAutoCard {
   connector : ExternalEventConnector
   namespace_hint : String
   reason : String
   shown : Bool
-} derive(Eq, @debug.Debug)
+}
 pub fn MissingConnectorAutoCard::equal(Self, Self) -> Bool
 pub fn MissingConnectorAutoCard::is_auto_card(Self) -> Bool
 pub fn MissingConnectorAutoCard::not_equal(Self, Self) -> Bool
 pub fn MissingConnectorAutoCard::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum OriginEventKind {
   Pr
   Ci
   Review
-} derive(Eq, @debug.Debug)
+}
 pub fn OriginEventKind::equal(Self, Self) -> Bool
 pub fn OriginEventKind::label(Self) -> String
 pub fn OriginEventKind::not_equal(Self, Self) -> Bool
 pub fn OriginEventKind::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct OriginListenerShape {
   event : OriginEventKind
   repo : String
   repo_kind : OriginRepoKind
   pr_scope : String?
-} derive(Eq, @debug.Debug)
+}
 pub fn OriginListenerShape::equal(Self, Self) -> Bool
 pub fn OriginListenerShape::not_equal(Self, Self) -> Bool
 pub fn OriginListenerShape::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum OriginRepoKind {
   Native
   Mirror
-} derive(Eq, @debug.Debug)
+}
 pub fn OriginRepoKind::equal(Self, Self) -> Bool
 pub fn OriginRepoKind::not_equal(Self, Self) -> Bool
 pub fn OriginRepoKind::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum OriginTriggerEvent {
   PrOpened
   Pushed
   Merged
   Comment
-} derive(Eq, @debug.Debug)
+}
 pub fn OriginTriggerEvent::equal(Self, Self) -> Bool
 pub fn OriginTriggerEvent::from_label(String) -> Result[Self, String]
 pub fn OriginTriggerEvent::label(Self) -> String
 pub fn OriginTriggerEvent::not_equal(Self, Self) -> Bool
 pub fn OriginTriggerEvent::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum PrTerminalState {
   Merged
   Closed
   Open
-} derive(Eq, @debug.Debug)
+}
 pub fn PrTerminalState::equal(Self, Self) -> Bool
 pub fn PrTerminalState::is_terminal(Self) -> Bool
 pub fn PrTerminalState::not_equal(Self, Self) -> Bool
 pub fn PrTerminalState::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct Routine {
   id : String
   title : String
   schedule : Schedule
   lifecycle : Lifecycle
   skill_ref : String?
-} derive(Eq, @debug.Debug)
+}
 pub fn Routine::equal(Self, Self) -> Bool
 pub fn Routine::is_runnable(Self) -> Bool
 pub fn Routine::not_equal(Self, Self) -> Bool
 pub fn Routine::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum RoutineDeliveryDecision {
   StaySilent(store_note~ : String)
   SendToUser(reason~ : String, body~ : String)
-} derive(Eq, @debug.Debug)
+}
 pub fn RoutineDeliveryDecision::equal(Self, Self) -> Bool
 pub fn RoutineDeliveryDecision::not_equal(Self, Self) -> Bool
 pub fn RoutineDeliveryDecision::sends_to_user(Self) -> Bool
 pub fn RoutineDeliveryDecision::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct RoutinePatch {
   name : String?
   prompt : String?
@@ -379,25 +406,27 @@ pub(all) struct RoutinePatch {
   enabled : Bool?
   early_minutes : Int32?
   late_minutes : Int32?
-} derive(Eq, @debug.Debug)
+}
 pub fn RoutinePatch::empty() -> Self
 pub fn RoutinePatch::equal(Self, Self) -> Bool
 pub fn RoutinePatch::not_equal(Self, Self) -> Bool
 pub fn RoutinePatch::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct RoutineRunOutcome {
   notable : Bool
   failure : Bool
   needs_approval : Bool
   needs_user_decision : Bool
   store_note : String
-} derive(Eq, @debug.Debug)
+}
 pub fn RoutineRunOutcome::equal(Self, Self) -> Bool
 pub fn RoutineRunOutcome::not_equal(Self, Self) -> Bool
 pub fn RoutineRunOutcome::quiet_success(store_note~ : String) -> Self
 pub fn RoutineRunOutcome::to_repr(Self) -> @debug.Repr
 pub fn RoutineRunOutcome::with_failure(message~ : String) -> Self
 
+#derive(Eq, @debug.Debug)
 pub(all) struct RoutineSpec {
   id : String
   name : String
@@ -407,7 +436,7 @@ pub(all) struct RoutineSpec {
   enabled : Bool
   early_minutes : Int32
   late_minutes : Int32
-} derive(Eq, @debug.Debug)
+}
 pub fn RoutineSpec::equal(Self, Self) -> Bool
 pub fn RoutineSpec::not_equal(Self, Self) -> Bool
 pub fn RoutineSpec::to_repr(Self) -> @debug.Repr
@@ -432,105 +461,116 @@ pub fn RoutineStore::resume_routine(Self, String) -> Result[Unit, String]
 pub fn RoutineStore::update(Self, String, RoutinePatch) -> Result[Unit, String]
 pub fn RoutineStore::update_with_confirm(Self, ConfirmCardGate, String, RoutinePatch, ConfirmCardDecision) -> RoutineWriteToolResult
 
+#derive(Eq, @debug.Debug)
 pub(all) struct RoutineWriteToolResult {
   ok : Bool
   message : String
   denied : Bool
   fingerprint : String
-} derive(Eq, @debug.Debug)
+}
 pub fn RoutineWriteToolResult::equal(Self, Self) -> Bool
 pub fn RoutineWriteToolResult::not_equal(Self, Self) -> Bool
 pub fn RoutineWriteToolResult::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct Schedule {
   trigger : Trigger
   timezone : String
   enabled : Bool
-} derive(Eq, @debug.Debug)
+}
 pub fn Schedule::equal(Self, Self) -> Bool
 pub fn Schedule::not_equal(Self, Self) -> Bool
 pub fn Schedule::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct SilencePolicy {
   silent_ok : Bool
-} derive(Eq, @debug.Debug)
+}
 pub fn SilencePolicy::always_notify() -> Self
 pub fn SilencePolicy::equal(Self, Self) -> Bool
 pub fn SilencePolicy::not_equal(Self, Self) -> Bool
 pub fn SilencePolicy::silent_ok() -> Self
 pub fn SilencePolicy::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum SlackEventKind {
   Mention
   Keyword
   Message
   Reaction
-} derive(Eq, @debug.Debug)
+}
 pub fn SlackEventKind::equal(Self, Self) -> Bool
 pub fn SlackEventKind::label(Self) -> String
 pub fn SlackEventKind::not_equal(Self, Self) -> Bool
 pub fn SlackEventKind::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct SlackListenerShape {
   event : SlackEventKind
   channel_selector : String
   invited : Bool
   keyword : String?
-} derive(Eq, @debug.Debug)
+}
 pub fn SlackListenerShape::equal(Self, Self) -> Bool
 pub fn SlackListenerShape::not_equal(Self, Self) -> Bool
 pub fn SlackListenerShape::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum TeamsRoutineWake {
   Woke(routine_id~ : String, event_kind~ : String, trigger~ : String)
   Ignored(reason~ : String)
-} derive(Eq, @debug.Debug)
+}
 pub fn TeamsRoutineWake::did_wake(Self) -> Bool
 pub fn TeamsRoutineWake::equal(Self, Self) -> Bool
 pub fn TeamsRoutineWake::not_equal(Self, Self) -> Bool
 pub fn TeamsRoutineWake::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum TerminalWakeReason {
   PrMerged
   PrClosed
   TimedWatchEnded
-} derive(Eq, @debug.Debug)
+}
 pub fn TerminalWakeReason::equal(Self, Self) -> Bool
 pub fn TerminalWakeReason::is_terminal(Self) -> Bool
 pub fn TerminalWakeReason::not_equal(Self, Self) -> Bool
 pub fn TerminalWakeReason::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct TimedWatch {
   routine_id : String
   expires_at_ms : Int64
-} derive(Eq, @debug.Debug)
+}
 pub fn TimedWatch::equal(Self, Self) -> Bool
 pub fn TimedWatch::is_expired(Self, Int64) -> Bool
 pub fn TimedWatch::not_equal(Self, Self) -> Bool
 pub fn TimedWatch::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum Timing {
   Exact
   Flexible
-} derive(Eq, @debug.Debug)
+}
 pub fn Timing::equal(Self, Self) -> Bool
 pub fn Timing::not_equal(Self, Self) -> Bool
 pub fn Timing::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum Trigger {
   Cron(expr~ : String)
   Event(name~ : String)
   Manual
   Interval(seconds~ : Int32)
-} derive(Eq, @debug.Debug)
+}
 pub fn Trigger::equal(Self, Self) -> Bool
 pub fn Trigger::not_equal(Self, Self) -> Bool
 pub fn Trigger::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) struct WebhookPanelSecrets {
   url : String
   key : String
-} derive(Eq, @debug.Debug)
+}
 pub fn WebhookPanelSecrets::assistant_tool_read_key(Self) -> Result[String, String]
 pub fn WebhookPanelSecrets::equal(Self, Self) -> Bool
 pub fn WebhookPanelSecrets::new(url~ : String, key~ : String) -> Self

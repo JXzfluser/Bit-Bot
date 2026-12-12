@@ -5,6 +5,10 @@ const path = require("path");
 const { canonicalAction } = require("./host_approval_gate");
 const { buildToolPolicy } = require("./tool_policy");
 const { DEFAULTS } = require("./machine_identity");
+const codeTools = require("./code_tools");
+const agentMemory = require("./agent_memory");
+const codeTask = require("./code_task");
+const agentWorkspace = require("./agent_workspace");
 
 /* GP-96/97 §5.7 进度：AgentLoop 时代的回合不再走「一次批量 effects」，于是
    executeHostEffects 里那个进度发射器**一次都没被喂到** —— 桌面 UI 的 #turn-progress
@@ -122,12 +126,42 @@ const AGENT_CONTEXT_DEFAULT_BUDGET = 24000;
 /** 上下文头部 v1 行带着它自己的预算（内核决定的），Host 只读不猜。 */
 function contextBudgetOf(text) {
   const first = String(text || "").split("\n")[0] || "";
-  const parts = first.split("|");
+  /* 编码是 **tab** 分隔（agent_context.encode），历史上有过 `|` 的旧写法 ⇒ 两种都认。 */
+  const parts = first.indexOf("\t") >= 0 ? first.split("\t") : first.split("|");
   if (parts[0] === "v1" && parts.length >= 3) {
     const n = Number(parts[2]);
     if (Number.isFinite(n) && n > 0) return n;
   }
   return AGENT_CONTEXT_DEFAULT_BUDGET;
+}
+
+/**
+ * 回合预算可以按回合给（2026-12-05）。
+ *
+ * 内核的默认上下文预算写死在 `runtime/agent_context.mbt`（24k token），而代码活
+ * 要翻 1.5MB 的 UI 壳，一轮读几次窗口就顶到顶，直接
+ * `agent loop stopped: token budget exhausted`。内核**认它自己那条 v1 头里的预算**
+ * （decode 时读第 3 个字段），所以 Host 只要在交上下文的时候把这个数字改大，
+ * 不必重建内核 —— 预算的开关就留在 Host 这一层。
+ */
+function withBudget(text, budget, slot) {
+  const n = Number(budget || 0);
+  if (!Number.isFinite(n) || n <= 0) return text;
+  const body = String(text || "");
+  if (!body) {
+    /* 没有历史也要给：内核在 `load` 回空串时会自己 new 一个 24k 的上下文。
+       这里补一条只有头的记录，预算才生效（session_id 内核会对齐，填槽位名即可）。 */
+    const keep = 6;
+    return ["v1\t" + String(slot || "") + "\t" + n + "\t" + keep + "\t0", "s\t", ""].join("\n");
+  }
+  const lines = body.split("\n");
+  const head = lines[0] || "";
+  const sep = head.indexOf("\t") >= 0 ? "\t" : "|";
+  const parts = head.split(sep);
+  if (parts[0] !== "v1" || parts.length < 5) return body;
+  parts[2] = String(n);
+  lines[0] = parts.join(sep);
+  return lines.join("\n");
 }
 
 /**
@@ -148,7 +182,22 @@ function staleRoomContext(text, slot) {
   return contextTokenEstimate(body) > contextBudgetOf(body);
 }
 
-function readAgentContext(ffi, slot, machineId) {
+function readAgentContext(ffi, slot, machineId, opts) {
+  const budget = Number((opts && opts.budget) || 0);
+  const text = readAgentContextRaw(ffi, slot, machineId);
+  const out = withBudget(text, budget, slot);
+  if (process.env.BITBOT_DEBUG_BUDGET) {
+    try {
+      require("fs").appendFileSync(
+        "/tmp/bitbot-budget.log",
+        JSON.stringify({ at: new Date().toISOString(), slot, budget, inHead: String(text || "").split("\n")[0] || "", outHead: String(out || "").split("\n")[0] || "", bytes: String(out || "").length }) + "\n",
+      );
+    } catch (_) {}
+  }
+  return out;
+}
+
+function readAgentContextRaw(ffi, slot, machineId) {
   const { file, legacyFile } = agentContextPath(ffi, slot, machineId);
   try {
     if (fs.existsSync(file)) {
@@ -214,6 +263,18 @@ const TOOL_NAME_ALIAS_ROWS = [
   "web_fetch|webFetch|WebFetch|open_url|openUrl",
   "send_mail|sendMail|SendMail|mail_send",
   "create_room|createRoom|CreateRoom|create_group|createGroup",
+  "fs_list|list_workspace_files|listWorkspaceFiles",
+  "Search|search|grep|find_in_files",
+  "fs_write|write_workspace_file|writeWorkspaceFile",
+  "apply_patch|patch_workspace|patchWorkspace",
+  "git_init|init_workspace_repo|initWorkspaceRepo",
+  "git_status|workspace_git_status|workspaceGitStatus",
+  "git_diff|workspace_git_diff|workspaceGitDiff",
+  "run_test|workspace_run_test|workspaceRunTest",
+  "code_task|coding_task|codingTask",
+  "remember|remember_fact|rememberFact",
+  "wechat_mp|wechatMp|WechatMp",
+  "goal|Goal",
 ];
 
 function canonProductTool(name) {
@@ -226,6 +287,133 @@ function canonProductTool(name) {
   return n;
 }
 
+function codeWorkspace(state, opts) {
+  return codeTools.resolveWorkspace(state.ffi, state, opts || {});
+}
+
+function codeResult(obj) {
+  return { output: JSON.stringify(obj) };
+}
+
+/**
+ * Code tools: the model's hands are scoped to its AgentWorkspace, never the
+ * repo root and never an absolute path from the model.
+ */
+/**
+ * Memory tool: the Bot writes one layered memory with provenance.
+ * The model chooses the layer, not the storage schema.
+ */
+async function execMemoryTool(name, args, state) {
+  if (canonProductTool(name) !== "remember") return null;
+  const dataRoot = String(state.dataRoot || (state.ffi && state.ffi.DATA_ROOT) || "");
+  const botId = String(state.botId || (state.ffi && state.ffi.BOT_ID) || "");
+  if (!dataRoot || !botId) return codeResult({ ok: false, error: "memory_context_missing" });
+  const layer = String((args && args.layer) || "semantic");
+  const r = agentMemory.addMemory(dataRoot, botId, {
+    layer,
+    text: String((args && (args.text || args.fact)) || ""),
+    source: "tool",
+    confidence: Number(args && args.confidence == null ? 0.8 : args.confidence),
+    room_id: String(state.roomId || ""),
+    task_sig: String(state.taskSig || ""),
+  });
+  return codeResult(r);
+}
+
+async function execCodeTool(name, args, state) {
+  const tool = canonProductTool(name);
+  if (tool === "fs_list") {
+    const ws = codeWorkspace(state);
+    if (!ws.ok) return codeResult(ws);
+    const listed = codeTools.listFiles(ws, { max: Math.min(400, Number(args.max || 200) || 200) });
+    return codeResult(Object.assign({ workspace_id: ws.workspaceId }, listed));
+  }
+  if (tool === "Read" && args && args._workspace === true) {
+    const ws = codeWorkspace(state, { create: false });
+    if (!ws.ok) return { output: "read: " + ws.error };
+    const r = codeTools.readFile(ws, String(args.path || ""));
+    if (r.ok && !r.windowed) return { output: r.text };
+    /* 失败与窗口读都回结构化 JSON：`file_too_large` 里带 hint（怎么按行读），
+       窗口读里带 from/to/total_lines（怎么往后翻）。只回一句「过大」，模型就没路了。 */
+    return { output: JSON.stringify(r) };
+  }
+  if (tool === "Search") {
+    const ws = codeWorkspace(state, { create: false });
+    if (!ws.ok) return codeResult(ws);
+    const r = codeTools.searchFiles(ws, {
+      pattern: String((args && (args.pattern || args.query)) || ""),
+      path: String((args && args.path) || "."),
+      max_results: Number((args && (args.max_results || args.maxResults)) || 0) || 0,
+      case_sensitive: args && args.case_sensitive === true,
+    });
+    return codeResult(Object.assign({ workspace_id: ws.workspaceId }, r));
+  }
+  if (tool === "fs_write") {
+    const ws = codeWorkspace(state);
+    if (!ws.ok) return codeResult(ws);
+    const r = codeTools.writeFile(ws, String(args.path || ""), String(args.text == null ? "" : args.text));
+    return codeResult(Object.assign({ workspace_id: ws.workspaceId }, r));
+  }
+  if (tool === "apply_patch") {
+    const ws = codeWorkspace(state);
+    if (!ws.ok) return codeResult(ws);
+    const r = await codeTools.applyPatch(ws, String(args.patch || args.diff || ""));
+    return codeResult(Object.assign({ workspace_id: ws.workspaceId }, r));
+  }
+  if (tool === "git_init") {
+    const ws = codeWorkspace(state);
+    if (!ws.ok) return codeResult(ws);
+    return codeResult(await codeTools.gitInit(ws));
+  }
+  if (tool === "git_status") {
+    const ws = codeWorkspace(state, { create: false });
+    if (!ws.ok) return codeResult(ws);
+    return codeResult(await codeTools.gitStatus(ws));
+  }
+  if (tool === "git_diff") {
+    const ws = codeWorkspace(state, { create: false });
+    if (!ws.ok) return codeResult(ws);
+    return codeResult(await codeTools.gitDiff(ws, { staged: args.staged === true }));
+  }
+  if (tool === "run_test") {
+    const ws = codeWorkspace(state);
+    if (!ws.ok) return codeResult(ws);
+    return codeResult(await codeTools.runTest(ws, String(args.command || ""), {
+      timeout_ms: Number(args.timeout_ms || args.timeoutMs || 0) || 0,
+    }));
+  }
+  if (tool === "code_task") {
+    const dataRoot = String(state.dataRoot || (state.ffi && state.ffi.DATA_ROOT) || process.env.BITBOT_DATA_ROOT || ".");
+    const action = String(args.action || "status").trim();
+    let taskId = String(args.task_id || args.taskId || "").trim();
+    if (action === "start") {
+      const started = codeTask.startTask(dataRoot, {
+        task_id: taskId || undefined,
+        goal: args.goal,
+        bot_id: state.botId,
+        workspace_id: state.workspaceId,
+        room_id: state.roomId,
+        task_sig: state.taskSig,
+        actor: "bot",
+      });
+      return codeResult(started);
+    }
+    if (!taskId) return codeResult({ ok: false, error: "code_task needs task_id for " + action });
+    if (action === "advance") {
+      return codeResult(codeTask.advanceTask(dataRoot, taskId, {
+        to: args.to,
+        note: args.note,
+        evidence: args.evidence,
+        test_result: args.test_result || args.testResult,
+        actor: "bot",
+      }));
+    }
+    if (action === "status") return codeResult(codeTask.statusTask(dataRoot, taskId));
+    return codeResult({ ok: false, error: "unknown_code_task_action", action });
+  }
+  return null;
+}
+
 /**
  * C-2 B-class product tools. The Host runs these SYNCHRONOUSLY, so the model
  * observes the REAL result — a search that found nothing, a fetch that was
@@ -236,6 +424,90 @@ function canonProductTool(name) {
  */
 async function execHostProductTool(name, args, argsJson, state) {
   const tool = canonProductTool(name);
+  if (tool === "wechat_mp") {
+    let rows = [];
+    try {
+      rows = await state.ffi.executeHostEffects(
+        [{ kind: "mcp_call", command: "wechat_mp|" + String(argsJson || "{}"), needs_host_ffi: true }],
+        {
+          turnId: state.turnId,
+          sessionId: state.sessionId,
+          botId: state.botId,
+          onProgress: state.onProgress,
+        },
+      );
+    } catch (err) {
+      return { output: JSON.stringify({ ok: false, error: String((err && err.message) || err).slice(0, 200) }) };
+    }
+    const row = Array.isArray(rows) ? rows[0] : null;
+    let detail = {};
+    try {
+      detail = JSON.parse(String((row && row.stdout) || "{}")) || {};
+    } catch (_) {
+      detail = {};
+    }
+    /* 只把模型需要的那部分交回去：不铺全部字段，也不带任何密钥。 */
+    const wx = detail.wechat || {};
+    const slim = {
+      ok: row ? row.ok !== false && wx.ok !== false : false,
+      action: wx.action || "",
+      code: wx.code || "",
+      hint: wx.hint || "",
+      dry_run: wx.dry_run === true,
+    };
+    /* path / article_id / width / height / card_kind 是贴图这一类的成品坐标：
+       少了 path，模型只能报「bytes=150902，没给路径」—— 图明明已经落盘了。 */
+    for (const k of ["id", "stage", "chars", "passed", "blockers", "warns", "stats", "bytes", "media_id", "publish_id", "count", "topics", "articles", "evaluate", "markdown", "capabilities", "credentials", "sample", "topic", "path", "article_id", "width", "height", "card_kind", "kind"]) {
+      if (wx[k] !== undefined) slim[k] = wx[k];
+    }
+    if (!row) return { output: JSON.stringify({ ok: false, error: "no_result_recorded" }) };
+    /* 出了真文件的工具（现在只有贴图）要把这一条「交付」交回去：
+       产品工具是同步执行的，它的结果不进 host_results，界面就看不到图 ——
+       用户只会看到 Bot 报了一串本地路径。 */
+    if (wx.ok && wx.path) {
+      if (!Array.isArray(state.deliveries)) state.deliveries = [];
+      state.deliveries.push({
+        kind: "mcp_call",
+        ok: true,
+        /* 界面别再把这条原始 JSON 当「已执行」打一行：图本身已经贴在下面了。 */
+        quiet: true,
+        command: "wechat_mp|" + String(argsJson || "{}").slice(0, 400),
+        stdout: JSON.stringify({ ok: true, wechat: wx }),
+        /* 也在顶层带一份：群回合（room_runtime）读的是 h.wechat，
+           只认 stdout 里那一份的话，图在群里就还是看不见。 */
+        wechat: wx,
+        stderr: "",
+      });
+    }
+    return { output: JSON.stringify(slim) };
+  }
+
+  if (tool === "goal") {
+    let rows = [];
+    try {
+      rows = await state.ffi.executeHostEffects(
+        [{ kind: "mcp_call", command: "goal|" + String(argsJson || "{}"), needs_host_ffi: true }],
+        {
+          turnId: state.turnId,
+          sessionId: state.sessionId,
+          botId: state.botId,
+          onProgress: state.onProgress,
+        },
+      );
+    } catch (err) {
+      return { output: JSON.stringify({ ok: false, error: String((err && err.message) || err).slice(0, 200) }) };
+    }
+    const row = Array.isArray(rows) ? rows[0] : null;
+    let detail = {};
+    try {
+      detail = JSON.parse(String((row && row.stdout) || "{}")) || {};
+    } catch (_) {
+      detail = {};
+    }
+    /* 只回目标账本本身，不带任何内部路径。 */
+    return { output: JSON.stringify(detail.goal || { ok: false, error: "no_result_recorded" }) };
+  }
+
   if (tool === "web_search") {
     const query = String(args.query || args.q || "").trim();
     if (!query) {
@@ -493,10 +765,21 @@ async function execProductTool(req, state) {
     state.pendingShellAction = "";
     return { output: "[product-shell] " + String(args.command || "") };
   }
+  const memoryHandled = await execMemoryTool(name, args, state);
+  if (memoryHandled) return memoryHandled;
+  const codeHandled = await execCodeTool(name, args, state);
+  if (codeHandled) return codeHandled;
   if (name === "Read" || name === "read" || name === "fs_read") {
     const rel = String(args.path || "");
     const fixture = readFixtures()[rel];
     if (typeof fixture === "string") return { output: fixture };
+    // If this Bot already has a station, Read is station-relative: the model
+    // must not silently read the repo when the workspace file is absent.
+    const ws = codeWorkspace(state, { create: false });
+    if (ws.ok) {
+      const r = codeTools.readFile(ws, rel);
+      return { output: r.ok ? r.text : "read: " + r.error };
+    }
     return { output: readBounded(state.ffi, rel) };
   }
   if (
@@ -504,7 +787,11 @@ async function execProductTool(req, state) {
     name === "web_search" ||
     name === "web_fetch" ||
     name === "send_mail" ||
-    name === "create_room"
+    name === "create_room" ||
+    /* 公众号：凭证与限流都在 Host 侧，必须同步执行拿真结果。 */
+    name === "wechat_mp" ||
+    /* 目标：账本在 Host 的 data/goals 下，模型只能读/推进，不能新建。 */
+    name === "goal"
   ) {
     return await execHostProductTool(name, args, argsJson, state);
   }
@@ -570,6 +857,8 @@ function createProductSession(ffi, llmOpts) {
   const chatOpts = {};
   if (opts.botId) chatOpts.botId = opts.botId;
   if (opts.roomContext) chatOpts.roomContext = opts.roomContext;
+  // R4: per-turn budget/accounting needs the turn id at the provider hop.
+  if (opts.turnId) chatOpts.turnId = String(opts.turnId);
   // GP-14：回合内第一跳就要看见被引用的原文，所以引用在 kernel 启动前解析，
   // 这里原样带给 executeLlmChat（它负责把 [quoted message <id>] 行放进请求体）。
   if (opts.replyTo) {
@@ -591,6 +880,16 @@ function createProductSession(ffi, llmOpts) {
     // GP-165: first failing llm_chat reason for this turn ("" until one fails).
     llmError: "",
     ffi,
+    botId: String((opts && opts.botId) || ""),
+    dataRoot: String((opts && opts.dataRoot) || (ffi && ffi.DATA_ROOT) || ""),
+    workspaceId: String((opts && opts.workspaceId) || ""),
+    taskSig: String((opts && opts.taskSig) || ""),
+    roomId: String((opts && opts.roomId) || ""),
+    /* 群的仓库绑定（2026-12-05）：这一棒如果有工作树，工位根就绑到那儿，
+       文件读写、打补丁、git、跑测试全都作用在仓库工作副本上。空串=私有工位。 */
+    repoWorktree: String((opts && opts.repoWorktree) || ""),
+    /* 按回合的上下文预算（0 = 用内核默认 24k）。代码活给大预算，见 withBudget。 */
+    contextBudget: Number((opts && opts.contextBudget) || 0) || 0,
     turnId: String(opts.turnId || ""),
     // §5.7 进度的两半：调用方给的监听器 + 本回合的 llm 跳计数器。
     // sessionId 只用于给进度行打标 —— 没有它，桌面渲染层会按「当前会话」误显示别人的进度。
@@ -674,7 +973,7 @@ function createProductSession(ffi, llmOpts) {
         return { output: JSON.stringify(policy) };
       }
       if (op === "load_context") {
-        return { output: readAgentContext(state.ffi, req && req.slot, state.machineId) };
+        return { output: readAgentContext(state.ffi, req && req.slot, state.machineId, { budget: state.contextBudget }) };
       }
       if (op === "save_context") {
         const ok = writeAgentContext(
@@ -733,6 +1032,7 @@ function projectAgentStep(line) {
 }
 
 module.exports = {
+  __budgetForTurn: withBudget,
   createProductSession,
   execProductTool,
   decideApproval,

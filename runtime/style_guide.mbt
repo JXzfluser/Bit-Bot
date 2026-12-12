@@ -81,11 +81,12 @@ pub fn is_short_enough(text : String) -> Bool {
 
 ///|
 /// Result of sampling a line against the short-concrete style guide.
+#derive(Eq, Debug)
 pub(all) struct StyleGuideSample {
   text : String
   passes : Bool
   reason : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend StyleGuideSample with Eq::{equal, not_equal}

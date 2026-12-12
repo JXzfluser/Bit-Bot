@@ -216,7 +216,7 @@ function createTurnRunner(repoRoot, opts = {}) {
    * Read one kernel FFI request, write one JSON response. Line splitting only.
    */
   function pumpMoonFfi(args, onFfi, opts = {}) {
-    const timeoutMs = opts.timeoutMs || 180000;
+    const timeoutMs = opts.timeoutMs || Number(process.env.BITBOT_KERNEL_TIMEOUT_MS || 180000);
     const onLoop = typeof opts.onLoop === "function" ? opts.onLoop : null;
     return new Promise((resolve, reject) => {
       localSpawns += 1;
@@ -384,11 +384,18 @@ function createTurnRunner(repoRoot, opts = {}) {
     if (ctx.approved) {
       kernelArgs.push("--approved");
     }
+    /* 目标推进回合：显式要求内核走 AgentLoop，不走意图分类。
+       否则「每日目标推进」会被分到 routine_schedule，变成给自己排一条日程。 */
     // GP-14: the replied-to message id travels into the kernel context.
     if (ctx.replyTo) {
       kernelArgs.push("--reply-to", String(ctx.replyTo));
     }
     kernelArgs.push(text);
+    // 未知开关会把后面的位置参数当成自己的值吞掉，所以强制开关必须放在
+    // 正文之后：parser 在末尾看到 `--agent-loop=1` 只跳它自己。
+    if (ctx.agentLoop) {
+      kernelArgs.push("--agent-loop=1");
+    }
 
     const nodeOps = [];
     // GP-14：AgentLoop 在回合内（第一跳）就要把被引用的原文带给模型，所以回复
@@ -418,6 +425,16 @@ function createTurnRunner(repoRoot, opts = {}) {
     }
     const productWire = createProductSession(ffi, {
       botId: ctx.botId,
+      dataRoot: String(ffi && ffi.DATA_ROOT || ""),
+      roomId: String(ctx.roomId || ""),
+      taskSig: String(ctx.taskSig || ""),
+      workspaceId: String(ctx.workspaceId || ""),
+      /* 群的仓库绑定（2026-12-05）：这一棒的工作树。空串 ⇒ 私有工位。
+         只在这一层露出来 —— 内核不需要知道「仓库」这件事。 */
+      repoWorktree: String(ctx.repoWorktree || ""),
+      /* 按回合的上下文预算（0 = 内核默认 24k）。群绑仓库的代码活由编排层放大，
+         理由见 agent_loop_product_wire.withBudget。 */
+      contextBudget: Number(ctx.contextBudget || 0) || 0,
       // B-5: 上下文按机器分槽 —— 机器身份由 Host 提供,内核不参与。
       machineId: String(ctx.machineId || ""),
       // K-2/C-3: the device this turn came from decides how much the model
@@ -439,7 +456,7 @@ function createTurnRunner(repoRoot, opts = {}) {
       onProgress: typeof ctx.onProgress === "function" ? ctx.onProgress : undefined,
     });
     const session = await runKernel(kernelArgs, {
-      timeoutMs: ctx.timeoutMs || 180000,
+      timeoutMs: ctx.timeoutMs || Number(process.env.BITBOT_KERNEL_TIMEOUT_MS || 180000),
       onLoop: ctx.onLoop,
       turnId: String(ctx.turnId || ""),
       onFfi: async (req) => {
@@ -491,6 +508,12 @@ function createTurnRunner(repoRoot, opts = {}) {
     };
     // GP-165：AgentLoop 的出口诚实化。内核的 stop 只有 Final / MaxSteps /
     // Cancelled，没有「Host 模型调用失败」这一档；失败时它只是 Final 地把空
+    /* 产品工具同步执行时产生的交付（贴图等）不在 host_results 里，这里并回去：
+       界面（实时）与消息行的 artifacts[]（刷新后）都靠这一份。 */
+    if (productWire && productWire.state && Array.isArray(productWire.state.deliveries)
+        && productWire.state.deliveries.length && parsed) {
+      parsed.host_results = (parsed.host_results || []).concat(productWire.state.deliveries);
+    }
     // 文本收尾。Host 知道真实原因，就在这里把 ok 改回 false 并带上原因 ——
     // 否则一次 provider 500 会被下游（尤其群协作）当成一次成功回复。
     if (

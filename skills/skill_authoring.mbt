@@ -8,11 +8,12 @@ pub fn skill_authoring_name() -> String {
 
 ///|
 /// Minimal compliant SKILL.md frontmatter + body.
+#derive(Eq, Debug)
 pub(all) struct SkillMdDraft {
   name : String
   description : String
   body : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend SkillMdDraft with Eq::{equal, not_equal}

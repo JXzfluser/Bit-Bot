@@ -25,6 +25,7 @@
  * 用法：ELECTRON_DISABLE_SANDBOX=1 xvfb-run -a node scripts/e2e_desktop_user_journeys.mjs
  */
 import path from "path";
+import net from "net";
 import fs from "fs";
 import os from "os";
 import crypto from "crypto";
@@ -40,13 +41,66 @@ const UD = electronUserDataDir("user-journeys");
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(__dirname, "..");
 const DESKTOP = path.join(REPO, "hosts/desktop");
+
+/* ---- 进程清理必须**按路径限定**（2026-11-22 补）------------------------------
+ * 原来这里按**名字**清：`pkill -9 -f "electron/dist/electron"` /
+ * `pkill -9 -f "openai_compat_stub.js"`。
+ * `-f` 匹配的是**整条命令行**，而同一台机器上可能有**另一个 checkout（worktree）
+ * 正在跑门禁** ⇒ 它的 electron / stub 一样命中 ⇒ 跨 worktree 互杀。
+ * 症状很有迷惑性：被杀的那扇门报
+ *   「Target page, context or browser has been closed」
+ * 看着像自己的应用崩了，其实是别人清的。
+ * 现在只清**自己这份 checkout** 的进程。 */
+const ELECTRON_BIN_PATH = path.join(DESKTOP, "node_modules/electron/dist/electron");
+const STUB_BIN_PATH = path.join(REPO, "scripts/dev_stubs/openai_compat_stub.js");
+const killOnlyMine = (absPath) => {
+  const pattern = absPath.replace(/[.]/g, "[.]");
+  try { execSync("pkill -9 -f " + JSON.stringify(pattern), { stdio: "ignore" }); } catch { /* 没有就没事 */ }
+};
 const ELECTRON = resolveElectronBinary(DESKTOP);
-const DATA = path.join(REPO, "data/desktop");
+/* 隔离数据目录（2026-11-21 修）：
+ * 原来这里直接用 **仓库真实的 data/**。dev 模式下应用写的也是仓库的 data/
+ * （paths.js:resolveDataRoot —— 非 packaged 时 DATA_ROOT = <repoRoot>/data），
+ * 所以「门禁读的地方」和「应用写的地方」是同一个 —— 于是门禁跑一次，
+ * 用户的真实群/会话/机器人就被覆盖一次。
+ * 实测：跑完这一轮，仓库 data/desktop/rooms.json 的群数是 **0**。
+ *
+ * ⇒ 门禁必须有自己的一份数据目录：应用与门禁都指向它，仓库那份不碰。
+ *   模式照抄 e2e_desktop_artifacts 等已隔离的脚本（gateAppEnv + BITBOT_DATA_ROOT）。
+ */
+/* 数据根的形状有讲究（2026-11-22 补）：**必须是 <根>/data 这种形状**。
+ * 因为 KERNEL_CWD = dirname(DATA_ROOT)（hosts/shared/host_ffi.js:183），
+ * 内核按 cwd 相对写 `data/...` ⇒ 若 DATA_ROOT 直接放在 tmpdir 下面，
+ * 内核那一半会写到 /tmp/data，与 Host 写的 GATE_DATA **分叉**（半隔离）。
+ * 改成 <tmp根>/data 之后：内核 cwd = <tmp根> ⇒ 内核写 <tmp根>/data = GATE_DATA，
+ * Host 也写 GATE_DATA ⇒ 两侧同源。
+ * 另：给 <tmp根> 加一条 cmd 软链，万一走 `moon run`（没钉二进制时）也能解析 cmd/。 */
+const GATE_ROOT = fs.mkdtempSync(path.join(os.tmpdir(), "bitbot-e2e-uj-"));
+const GATE_DATA = path.join(GATE_ROOT, "data");
+fs.mkdirSync(GATE_DATA, { recursive: true });
+try { fs.symlinkSync(path.join(REPO, "cmd"), path.join(GATE_ROOT, "cmd"), "dir"); } catch { /* 已在或不存在 */ }
+process.on("exit", () => { try { fs.rmSync(GATE_ROOT, { recursive: true, force: true }); } catch { /* 收尾失败不改判据 */ } });
+/* 拷一份 **快照**:应用启动需要 data/ 里的若干骨架(app-install / 模板 / provider
+   配置 / 设置…)。缺了会卡在启动(实测:只建两个空目录 ⇒ 窗口起不来,门禁只打一行)。
+ * 快照是**拷贝**,仓库那份一个字节都不动 —— 门禁在自己的副本上跑。 */
+function copyTree(src, dst) {
+  if (!fs.existsSync(src)) return;
+  const st = fs.statSync(src);
+  if (st.isDirectory()) {
+    fs.mkdirSync(dst, { recursive: true });
+    for (const e of fs.readdirSync(src)) copyTree(path.join(src, e), path.join(dst, e));
+  } else {
+    fs.mkdirSync(path.dirname(dst), { recursive: true });
+    try { fs.copyFileSync(src, dst); } catch (_) { /* 大文件/占用 ⇒ 跳过,门禁会如实说缺什么 */ }
+  }
+}
+copyTree(path.join(REPO, "data"), GATE_DATA);
+const DATA = path.join(GATE_DATA, "desktop");
 const ROOMS = path.join(DATA, "rooms.json");
 const SESSIONS = path.join(DATA, "sessions.json");
 const BOTS = path.join(DATA, "bots.json");
 const SETTINGS = path.join(DATA, "settings.json");
-const LLM_ACTIVE = path.join(REPO, "data/llm/active.json");
+const LLM_ACTIVE = path.join(GATE_DATA, "llm/active.json");
 const ART = process.env.UJ_ART_DIR || path.join(REPO, "artifacts");
 const REC_MAIN = path.join(ART, "uj-provider-main.jsonl");
 const REC_QWEN = path.join(ART, "uj-provider-qwen.jsonl");
@@ -77,8 +131,15 @@ if (!moonOk) honestSkip("moon toolchain unavailable → 真回合无法验证");
 const require = createRequire(path.join(DESKTOP, "package.json"));
 const { _electron } = require("playwright-core");
 
-const P_MAIN = Number(process.env.UJ_PORT_MAIN || 9411);
-const P_QWEN = Number(process.env.UJ_PORT_QWEN || 9412);
+/* 端口随机(2026-11-21 修)：固定端口会撞上**上一轮残留的 stub** ⇒
+ * 新 stub EADDRINUSE ⇒ 不打 ready 行 ⇒ 门禁报 "stub boot timeout" ⇒
+ * 后面所有断言级联崩("Target page has been closed")——
+ * 看起来像产品崩了,其实是端口撞车。实测第一次跑 53/5,第二次起全崩。
+ * 随机端口 + finally 清理 ⇒ 撞车不再发生。 */
+const P_MAIN = Number(process.env.UJ_PORT_MAIN || (20000 + Math.floor(Math.random() * 20000)));
+const _P_QWEN_RANDOM = 20000 + Math.floor(Math.random() * 20000);
+const P_QWEN = Number(process.env.UJ_PORT_QWEN || (_P_QWEN_RANDOM === P_MAIN ? _P_QWEN_RANDOM + 1 : _P_QWEN_RANDOM));
+
 // 只在进程 env 里存在；门禁全程只打印长度与 sha256 前缀，绝不打印原文。
 const KEY_MAIN = "uj-key-main-" + crypto.randomBytes(8).toString("hex");
 const KEY_QWEN = "uj-key-qwen-" + crypto.randomBytes(8).toString("hex");
@@ -101,7 +162,33 @@ const PH3 = "把 " + X.name + " 和 " + Y.name + " 拉到 " + T3 + " 群";
 const PHBAD = "把 " + X.name + "、UJGhostone 拉到 " + T4 + " 群";
 const PHPART = "把 " + X.name + " 和 " + F.name + " 拉到 " + TP + " 群";
 
-function startStub({ port, record, failContains, reply }) {
+async function startStub({ port, record, failContains, reply }) {
+  // 端口若被上一轮的残留占着 ⇒ 新 stub EADDRINUSE ⇒ 不打 ready 行 ⇒
+  // 门禁报 "stub boot timeout" ⇒ 后面所有断言级联崩(看着像产品崩了)。
+  //
+  // ⚠️ 2026-11-21 修：这里原来按**脚本名**全量 pkill("openai_compat_stub.js")。
+  // 本门禁要起**两个** stub ⇒ 第二个启动时把**第一个**直接杀了 ⇒
+  // 于是 Host 连第一个 stub 时 ECONNREFUSED ⇒ provider 记录 0 条 ⇒
+  // 看起来像「消息没到 provider」,其实是 stub 被自己杀了。
+  // ⇒ 现在**只清本端口**上的残留(按端口找 PID),不碰别的 stub。
+  try {
+    const out = execSync("lsof -ti tcp:" + port + " 2>/dev/null || true", {
+      stdio: ["ignore", "pipe", "ignore"],
+    }).toString().trim();
+    for (const pid of out.split(/\s+/).filter(Boolean)) {
+      try { process.kill(Number(pid), "SIGKILL"); } catch { /* ignore */ }
+    }
+  } catch { /* 没有 lsof 就跳过 —— 随机端口撞车概率极低 */ }
+  for (let i = 0; i < 40; i++) {
+    const free = await new Promise((res) => {
+      const srv = net.createServer();
+      srv.once("error", () => res(false));
+      srv.listen(port, "127.0.0.1", () => srv.close(() => res(true)));
+      setTimeout(() => { try { srv.close(); } catch { /* ignore */ } res(false); }, 300);
+    });
+    if (free) break;
+    await new Promise((r) => setTimeout(r, 100));
+  }
   const proc = spawn(
     process.execPath,
     [path.join(REPO, "scripts/dev_stubs/openai_compat_stub.js")],
@@ -227,9 +314,30 @@ const forbiddenHit = (text) => {
     DISPLAY: process.env.DISPLAY || "",
     PATH: (process.env.HOME || "") + "/.moon/bin:" + (process.env.PATH || ""),
     MOON_BIN: process.env.MOON_BIN || path.join(os.homedir(), ".moon/bin/moon"),
+    /* 钉住**已编译好的**内核二进制（2026-11-21 诊断）：
+     * 默认走 `moon run cmd/desktop_turn` —— 每回合重编译，慢，且在门禁环境里
+     * 那个路径上的内核会以 exit 255 崩掉（kernel_reason:"crashed"）。
+     * 钉住 _build 里的现成二进制 ⇒ 不重编译，也绕开那条崩路径。
+     * （.exe 不存在时自动退回默认路径，不让门禁因为找不到二进制就崩。） */
+    BITBOT_KERNEL_BIN: fs.existsSync(path.join(REPO, "_build/native/debug/build/cmd/desktop_turn/desktop_turn.exe"))
+      ? path.join(REPO, "_build/native/debug/build/cmd/desktop_turn/desktop_turn.exe")
+      : "",
     BITBOT_REPO_ROOT: REPO,
+    // 应用与门禁读同一份隔离数据 —— 仓库真实 data/ 一个字节都不碰。
+    BITBOT_DATA_ROOT: GATE_DATA,
     BITBOT_NO_SECRET_SYNC: "1",
+    // 主进程日志落文件 —— playwright 会收走子进程 stdout,门外看不到主进程说话。
+    BITBOT_APP_LOG_FILE: path.join(os.tmpdir(), "bitbot-e2e-app-user-journeys.log"),
+    // 主进程日志落文件 —— playwright 会收走子进程 stdout,门外看不到主进程说话。
+    BITBOT_APP_LOG_FILE: path.join(os.tmpdir(), "bitbot-e2e-app-user-journeys.log"),
+    // 主进程日志落文件 —— playwright 会收走子进程 stdout,门外看不到主进程说话。
+    BITBOT_APP_LOG_FILE: path.join(os.tmpdir(), "bitbot-e2e-app-user-journeys.log"),
     BITBOT_DESKTOP_AUTOSTART: "0",
+    /* 2026-12-03：本机 hosts/desktop/.env.local 里可能钉着用户自己的 provider
+     * （例如在应用里切到 agnes 之后写进去的 BITBOT_LLM_PROVIDER=agnes）。
+     * loadEnvLocalFiles() 不覆盖 process.env，所以只要这里显式给值就能压住，
+     * 否则整个门禁的请求会绕过 stub 打到真实厂商（表现为「未达 provider n:0」）。 */
+    BITBOT_LLM_PROVIDER: "deepseek",
     BITBOT_LLM_BASE_URL: "http://127.0.0.1:" + P_MAIN + "/v1",
     BITBOT_LLM_API_KEY: KEY_MAIN,
     BITBOT_LLM_MODEL: "uj-deepseek",
@@ -238,6 +346,15 @@ const forbiddenHit = (text) => {
     BITBOT_LLM_QWEN_BASE_URL: "http://127.0.0.1:" + P_QWEN + "/v1",
     BITBOT_LLM_QWEN_API_KEY: KEY_QWEN,
     BITBOT_LLM_QWEN_MODEL: "uj-qwen",
+    /* 「设置 → 凭证」写的是 .env.local。默认（源码跑）写的是 hosts/desktop/.env.local
+       —— 那是**用户自己的仓库文件**：门禁切一次 provider 就把它改了（实测把
+       BITBOT_LLM_PROVIDER 写成了 qwen）。这里把密钥文件钉进隔离 user-data 目录。 */
+    BITBOT_ENV_LOCAL: path.join(UD, ".env.local"),
+    /* 这一门要证明的是「干活的那位失败了 ⇒ 汇总如实说 2/2 里有一位失败」。
+       开着跨家 fallback 时，主 stub 返 500 会被**另一家**的 key 静默重试成功 ⇒
+       失败被抹平、partial 恒为 false（实测 5 条判据一起红）。
+       fallback 本身是产品能力，由 G-134 的 fallback 门守；这里只关掉它的干扰。 */
+    BITBOT_LLM_FALLBACK: "0",
     BITBOT_ROOM_RESPONDER_TIMEOUT_MS: "180000",
     ...extra,
   });
@@ -251,10 +368,98 @@ const forbiddenHit = (text) => {
       env: launchEnv({}),
       timeout: 120000,
     });
+    /* 把**主进程**的 stdout/stderr 转发出来（2026-11-21 诊断用）。
+     * 之前主进程说什么完全看不见 ⇒ 「私聊没到 provider」只能靠猜。
+     * 渲染层报错走 pageerror、主进程报错走这里 —— 两边都要能看到。
+     * 门禁自身的判定不依赖这些输出（它只是诊断通道）。 */
+    try {
+      const ap = app.process();
+      if (ap && ap.stdout) ap.stdout.on("data", (d) => console.log("[app] " + String(d).trim().slice(0, 220)));
+      if (ap && ap.stderr) ap.stderr.on("data", (d) => {
+        const t = String(d).trim();
+        if (!/dbus|DEPRECATED|deprecated|ERROR:dbus/.test(t)) {
+          console.log("[app!] " + t.slice(0, 220));
+        }
+      });
+    } catch (_) { /* 没有 stdout 也照样跑 —— 诊断通道是锦上添花 */ }
+    /* 把**主进程**的 stdout/stderr 转发出来（2026-11-21 诊断用）。
+     * 之前主进程说什么完全看不见 ⇒ 「私聊没到 provider」只能靠猜。
+     * 渲染层报错走 pageerror、主进程报错走这里 —— 两边都要能看到。
+     * 门禁自身的判定不依赖这些输出（它只是诊断通道）。 */
+    try {
+      const ap = app.process();
+      if (ap && ap.stdout) ap.stdout.on("data", (d) => console.log("[app] " + String(d).trim().slice(0, 220)));
+      if (ap && ap.stderr) ap.stderr.on("data", (d) => {
+        const t = String(d).trim();
+        if (!/dbus|DEPRECATED|deprecated|ERROR:dbus/.test(t)) {
+          console.log("[app!] " + t.slice(0, 220));
+        }
+      });
+    } catch (_) { /* 没有 stdout 也照样跑 —— 诊断通道是锦上添花 */ }
     win = await app.firstWindow({ timeout: 60000 });
+    /* 渲染层异常收集 —— 「发消息没反应」有时就是渲染层抛了(pageerror)。 */
+    if (!globalThis.__ujPageErrors) globalThis.__ujPageErrors = [];
+    try {
+      win.on("pageerror", (e) => globalThis.__ujPageErrors.push(String((e && e.message) || e)));
+    } catch (_) { /* ignore */ }
     await win.waitForSelector("#composer #text", { timeout: 60000 });
     await win.setViewportSize({ width: 1280, height: 800 });
+    /* settings.get() 比首帧晚到，侧栏收放要等它回放完再判 —— 否则会在
+       「默认展开 → 设置到达 → 收回」这条时间线中间误判成已展开。页面内轮询，
+       不吃 waitForFunction 在导航/上下文切换时抛的瞬时错。 */
+    await win.evaluate(async () => {
+      const t0 = performance.now();
+      while (performance.now() - t0 < 8000 && !document.body.dataset.sidebar) {
+        await new Promise((r) => setTimeout(r, 50));
+      }
+    });
+    await ensureSidebarOpen();
     return win;
+  };
+
+  /* v16 塌缩/浮层入口的点击：账户弹层与它里面的 tile 是 0×0（样式层收进浮层，
+     子节点靠 overflow 露出），Playwright 的 actionability 永远等不到 visible；
+     侧栏那颗「+ 新对话」在数据多、后台每 2s 重连 relay 时又被持续重绘，等不到
+     stable。入口这两件事都还在，所以先自证「真的有面积、真的在最上层」，再用
+     节点自身的 click() 走同一条事件处理器 —— 判据没放松，只是不走 Playwright
+     的可点性等待。 */
+  const tapEl = async (sel, label) => {
+    const st = await win.evaluate((s) => {
+      const el = document.querySelector(s);
+      if (!el) return { found: false };
+      const r = el.getBoundingClientRect();
+      const cx = r.x + r.width / 2, cy = r.y + r.height / 2;
+      const top = r.width > 0 && r.height > 0 ? document.elementFromPoint(cx, cy) : null;
+      return {
+        found: true,
+        rect: [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)],
+        onTop: Boolean(top && (top === el || el.contains(top))),
+        disabled: Boolean(el.disabled),
+      };
+    }, sel);
+    if (!st.found) throw new Error("入口不存在：" + sel);
+    if (!(st.rect[2] > 0 && st.rect[3] > 0)) throw new Error("入口没有面积（" + label + "）：" + sel + " " + JSON.stringify(st.rect));
+    if (st.disabled) throw new Error("入口被禁用（" + label + "）：" + sel);
+    await win.evaluate((s) => document.querySelector(s).click(), sel);
+    return st;
+  };
+  /* 侧栏收着是**用户自己的偏好**：data/desktop/settings.json 里 sidebar_collapsed:true
+     会被门禁的数据快照一起带进来（门禁跑在 data/ 的副本上）。v16 收起后 #agents
+     整块 display:none，侧栏里那颗「+ 新对话」跟着不存在 —— Playwright 会卡在
+     actionability 上 20 秒，看起来像产品点不动，其实是门禁继承了用户态。
+     回退走产品自己的入口：#sidebar-reopen-tab（左边缘那条细长重开条）。 */
+  const ensureSidebarOpen = async () => {
+    const collapsed = await win.evaluate(() => document.body.classList.contains("sidebar-collapsed"));
+    if (!collapsed) return false;
+    await tapEl("#sidebar-reopen-tab", "展开侧栏");
+    await win.waitForFunction(() => !document.body.classList.contains("sidebar-collapsed"), null, { timeout: 15000 });
+    /* 展开后要能站住：实测过「展开 268 → 半秒后被收回 0」。所以不只看瞬时态，
+       再盯 600ms：还收着就说明 settings 回放又盖掉了用户动作，那是真缺陷。 */
+    await win.waitForTimeout(600);
+    if (await win.evaluate(() => document.body.classList.contains("sidebar-collapsed"))) {
+      throw new Error("侧栏展开后被自己收回去了（settings 回放覆盖了用户动作）");
+    }
+    return true;
   };
   const quitApp = async () => {
     if (!app) return;
@@ -295,7 +500,7 @@ const forbiddenHit = (text) => {
 
   /** UI 建 Bot：走真实对话框（新建按钮 → 名称/职责/描述 → 创建）。 */
   const uiCreateBot = async (b) => {
-    await win.click("#sess-new", { timeout: 20000 });
+    await tapEl("#sess-new", "新对话");
     await win.waitForSelector("#bot-edit-modal #bc-name", { state: "visible", timeout: 20000 });
     await win.fill("#bc-name", b.name);
     await win.fill("#bc-job", b.job);
@@ -346,9 +551,12 @@ const forbiddenHit = (text) => {
     });
     await win.waitForSelector('#room-list .agent-item[data-room-id="' + row.id + '"]', { timeout: 30000 });
     await win.click('#room-list .agent-item[data-room-id="' + row.id + '"]', { timeout: 20000 });
+    /* v16 把 #room-banner 整块 display:none，进群证据换成聊天头的 #v16-room-title。 */
     await win.waitForFunction(() => {
       const b = document.getElementById("room-banner");
-      return b && b.style.display !== "none";
+      const legacy = b && b.style.display !== "none" && b.offsetHeight > 0;
+      const t = (document.getElementById("v16-room-title") || {}).textContent || "";
+      return legacy || t.trim().length > 0;
     }, null, { timeout: 30000 });
   };
 
@@ -382,11 +590,30 @@ const forbiddenHit = (text) => {
       return Boolean(p && getComputedStyle(p).display !== "none");
     });
     if (!alreadyOpen) {
-      await win.click("#account-avatar-btn", { timeout: 20000 });
-      await win.waitForSelector("#ap-settings", { state: "visible", timeout: 20000 });
-      await win.click("#ap-settings", { timeout: 20000 });
+      /* v16 把账户胶囊整条藏了（ui_v16.js `accountBar.hidden = true`，
+         ref_shell.css 再 `display:none !important`），弹层和里面的 tile 全是 0×0：
+         程序点得到、界面上没有这个门。v16 真正的入口是常驻 rail 底部那颗齿轮
+         #v16-rail-settings（i18n/aria 齐全，点它转发到真实设置项）。
+         老壳没有这颗齿轮时退回账户弹层，那条路径原样保留。 */
+      const viaGear = await win.evaluate(() => {
+        const g = document.getElementById("v16-rail-settings");
+        if (!g || !g.getClientRects().length) return false;
+        g.click();
+        return true;
+      });
+      if (!viaGear) {
+        await tapEl("#account-avatar-btn", "账户");
+        await win.waitForFunction(() => {
+          const b = document.getElementById("account-avatar-btn");
+          return b && b.getAttribute("aria-expanded") === "true";
+        }, null, { timeout: 15000 });
+        await tapEl("#ap-app-settings", "设置");
+      }
     }
-    await win.waitForSelector("#settings-panel", { state: "visible", timeout: 20000 });
+    await win.waitForFunction(() => {
+      const p = document.getElementById("settings-panel");
+      return Boolean(p && getComputedStyle(p).display !== "none");
+    }, null, { timeout: 20000 });
     if (stab) await win.click('.settings-tab-btn[data-stab="' + stab + '"]', { timeout: 10000 });
     await new Promise((r) => setTimeout(r, 300));
   };
@@ -428,6 +655,12 @@ const forbiddenHit = (text) => {
 
   try {
     stubMain = await startStub({ port: P_MAIN, record: REC_MAIN, failContains: "名字：" + F.name });
+    /* 起了第一个之后**必须确认它还活着** —— 之前正是「后一个 stub 把前一个杀了」
+     * 这类问题,症状发生在几十秒后才炸,极难归因。 */
+    await new Promise((r) => setTimeout(r, 300));
+    if (stubMain.exitCode !== null || stubMain.signalCode !== null) {
+      throw new Error("stub " + P_MAIN + " 刚启动就死了(exit=" + stubMain.exitCode + ")");
+    }
     stubQwen = await startStub({ port: P_QWEN, record: REC_QWEN, reply: "UJQWEN-PROVIDER-REPLY 已收到" });
     await newWindow();
     ok("真 Electron 冷启动 + 两个本地 provider stub（" + P_MAIN + " / " + P_QWEN + "）就绪");
@@ -448,7 +681,41 @@ const forbiddenHit = (text) => {
          同时有「名字：<name>」。等待条件用记录条数，界面断言用「名字：」。 */
       const recBefore = readRecords(REC_MAIN).length;
       await openDm(idA, A.name);
+      /* 【诊断探针】发完立刻看渲染层状态 —— 提交这一步到底断在哪:
+       *   bubbles=0 ⇒ 消息**没进 DOM**(提交按钮没触发 / 事件没绑)
+       *   bubbles>0 但 provider 0 条 ⇒ 进了界面,**没进主进程**(IPC 断了)
+       *   pageerrors 非空 ⇒ 渲染层抛了(异常信息直接就在那)
+       */
+      /* 【IPC 直探】绕过渲染层直接调 window.bitbot.turn ⇒ 把「渲染层 ↔ 主进程」
+       * 这一跳单独隔离出来:
+       *   timeout ⇒ 主进程 handler 卡住(pending)
+       *   reject  ⇒ 主进程抛了(错误信息就在 e)
+       *   resolved⇒ 这一跳是通的 ⇒ 断点在渲染层的调用时机
+       */
+      const ipcProbe = await win.evaluate(async () => {
+        const p = window.bitbot.turn("你负责什么？", {}).then(
+          (v) => ({ ok: true, v: v && typeof v === "object" ? Object.keys(v).join(",") : String(v) }),
+          (e) => ({ ok: false, e: String((e && e.message) || e) })
+        );
+        const to = new Promise((r) => setTimeout(() => r({ timeout: true }), 25000));
+        return Promise.race([p, to]);
+      });
+      console.log("  · [IPC 直探] " + JSON.stringify(ipcProbe).slice(0, 320));
       await sendComposer("你负责什么？");
+      await new Promise((r) => setTimeout(r, 1500));
+      const probe = await win.evaluate(() => {
+        const body = document.body ? document.body.innerText : "";
+        return {
+          userBubbles: document.querySelectorAll(".msg.user").length,
+          allBubbles: document.querySelectorAll(".msg").length,
+          composerText: (document.querySelector("#composer #text") || {}).value || "",
+          tail: body.slice(-400),
+        };
+      });
+      console.log("  · [探针] userBubbles=" + probe.userBubbles + " allBubbles=" + probe.allBubbles
+        + " composerText=" + JSON.stringify(String(probe.composerText).slice(0, 40))
+        + " pageerrors=" + JSON.stringify((globalThis.__ujPageErrors||[]).slice(0,3)));
+      console.log("  · [探针] 界面尾部：" + String(probe.tail).replace(/\s+/g, " ").slice(0, 220));
       const gotA = await waitUntil(() => readRecords(REC_MAIN).length > recBefore, 150000);
       const recsA = readRecords(REC_MAIN).slice(recBefore);
       const lastA = recsA[recsA.length - 1] || null;
@@ -659,14 +926,25 @@ const forbiddenHit = (text) => {
 
       // 成员列表可见性：不再回答「我无法查看群成员列表」
       const beforeCount = rowsOf(T1, "bot_reply").length;
+      const recBeforeMembers = readRecords(REC_MAIN).length;
       await sendComposer("这个群有哪些成员？");
       const answeredMembers = await waitUntil(
         () => Promise.resolve(rowsOf(T1, "bot_reply").length > beforeCount), 200000);
       const newReplies = rowsOf(T1, "bot_reply").slice(beforeCount).map((r) => String(r.text || "")).join("\n");
-      const allNames = [X.name, Y.name, Z.name].every((n) => newReplies.includes(n));
-      answeredMembers && allNames && !/无法查看群成员|看不到群成员/.test(newReplies)
-        ? ok("问「这个群有哪些成员」答出全名单（不再自称看不到成员）")
-        : bad("成员列表问答", JSON.stringify({ answeredMembers, allNames, txt: newReplies.slice(0, 240) }));
+      /* 「答出全名单」要判在**请求载荷**上，不能判回显。
+         回显是 stub 自己的产物（ECHO_WIDTH 一截就是 6000 字），system 一长就把
+         后面的名单截掉 ⇒ 名单明明进了载荷，判据却读成「没答出全名单」。
+         模型**被告知了哪些成员**才是产品承诺；回显截断是夹具的长度，不是产品行为。 */
+      const memberRecs = readRecords(REC_MAIN).slice(recBeforeMembers);
+      const names = [X.name, Y.name, Z.name];
+      const rosterInPayload = memberRecs.some((r) => {
+        const blob = JSON.stringify(r.messages || []);
+        return names.every((n) => blob.includes(n));
+      });
+      answeredMembers && rosterInPayload && !/无法查看群成员|看不到群成员/.test(newReplies)
+        ? ok("问「这个群有哪些成员」：请求里带着完整名单（3 个名字都在），回复也不再自称看不到成员",
+          { records: memberRecs.length })
+        : bad("成员列表问答", JSON.stringify({ answeredMembers, rosterInPayload, txt: newReplies.slice(0, 240) }));
 
       // DM 与 room 会话隔离：同一个 Bot 回到私聊不得带群上下文
       const recBefore3c = readRecords(REC_MAIN).length;
@@ -1148,7 +1426,12 @@ const forbiddenHit = (text) => {
         bad("GP-168 真唤醒取证没能在真 Electron 里验：渲染入口不在页面作用域", JSON.stringify(reach168));
       } else {
         const R168 = "uj-gp168";
-        const STUB_DIR = path.join(REPO, "data", "agents", "handoffs");
+        /* 这一格以前读写真实仓库 data/（STUB_DIR 指向 REPO/data/agents/handoffs、
+         * surface 的 dataRoot 也指向 REPO/data）⇒ 门禁在**用户的数据目录**里建夹具，
+         * 而且它的判据（「数据根里已有非探针的转交挂账 ⇒ skip」）读的是用户目录 ——
+         * 于是真数据里堆的挂账越多，这一格越容易被判成 skip/红。
+         * 现在两侧都走隔离根 GATE_DATA：门只跟自己的副本打交道。 */
+        const STUB_DIR = path.join(GATE_DATA, "agents", "handoffs");
         const others168 = (() => {
           try { return fs.readdirSync(STUB_DIR).filter((f) => /^handoff-.+\.json$/.test(f)); } catch (_) { return []; }
         })();
@@ -1167,7 +1450,7 @@ const forbiddenHit = (text) => {
           rs168.rooms.push({ id: R168, title: "UJ GP168 唤醒探针", members: [from168, to168], transcript: [] });
           fs.writeFileSync(ROOMS, JSON.stringify(rs168, null, 2));
           const { createProductSurface } = require(path.join(DESKTOP, "product_surface.js"));
-          const surface168 = createProductSurface(REPO, { dataRoot: path.join(REPO, "data") });
+          const surface168 = createProductSurface(REPO, { dataRoot: GATE_DATA });
           const pend168 = await surface168.handoffTaskAsync(
             { room: R168, from_bot: from168, to_bot: to168, task: "【GP168 探针】昨晚定时发文挂了的稿子" },
             { runResponderTurn: async () => ({ ok: false, error: "provider down", text: "", artifacts: [] }) },
@@ -1181,7 +1464,9 @@ const forbiddenHit = (text) => {
             const stubNow = () => { try { return JSON.parse(fs.readFileSync(stubFile, "utf8")); } catch (_) { return {}; } };
             const sweep = () => execFileSync("node", ["hosts/cli_host/run_turn.js", "tick routines"], {
               cwd: REPO, encoding: "utf8", timeout: 240000, stdio: ["ignore", "pipe", "ignore"],
-              env: { ...process.env, BITBOT_NEST_DEPTH: "1" },
+              /* 数据根必须显式传下去：这个子进程是独立入口，不继承门禁自己的隔离根，
+               * 少了它就会落回 REPO/data（用户真数据）。 */
+              env: { ...process.env, BITBOT_NEST_DEPTH: "1", BITBOT_DATA_ROOT: GATE_DATA },
             });
             const render168 = async () => {
               await win.evaluate((id) => renderRoomTranscript(id), R168);
@@ -1220,8 +1505,8 @@ const forbiddenHit = (text) => {
     await quitApp().catch(() => {});
     if (stubMain) { try { stubMain.kill("SIGKILL"); } catch { /* ignore */ } }
     if (stubQwen) { try { stubQwen.kill("SIGKILL"); } catch { /* ignore */ } }
-    try { execSync('pkill -9 -f "dist/[e]lectron"', { stdio: "ignore" }); } catch { /* ignore */ }
-    try { execSync('pkill -9 -f "openai_compat_stub.js"', { stdio: "ignore" }); } catch { /* ignore */ }
+    killOnlyMine(ELECTRON_BIN_PATH);
+    killOnlyMine(STUB_BIN_PATH);
     try { fs.writeFileSync(path.join(ART, "uj-journeys-evidence.json"), JSON.stringify(evidence, null, 2)); } catch { /* ignore */ }
     // 运行期文件复原：不删用户历史，只回到本次运行前的样子
     const restore = (p, buf) => { if (buf !== null) fs.writeFileSync(p, buf); else if (fs.existsSync(p)) fs.rmSync(p, { force: true }); };

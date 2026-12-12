@@ -15,9 +15,10 @@
 /// A shared vocabulary only stays shared if it is actually the one people
 /// use. Three types, all in use, is a vocabulary; seven with four decoys is
 /// a naming collision.
+#derive(Eq, Debug)
 pub(all) struct TurnId {
   value : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend TurnId with Eq::{equal, not_equal}
@@ -26,9 +27,10 @@ pub extend TurnId with Eq::{equal, not_equal}
 pub extend TurnId with Debug::{to_repr}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct SessionId {
   value : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend SessionId with Eq::{equal, not_equal}
@@ -37,9 +39,10 @@ pub extend SessionId with Eq::{equal, not_equal}
 pub extend SessionId with Debug::{to_repr}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct UserId {
   value : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend UserId with Eq::{equal, not_equal}

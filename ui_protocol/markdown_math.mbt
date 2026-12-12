@@ -3,10 +3,11 @@
 /// parse/validate structure (not real render pixels).
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum MarkdownMathKind {
   InlineParen
   DisplayDollar
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend MarkdownMathKind with Eq::{equal, not_equal}
@@ -15,10 +16,11 @@ pub extend MarkdownMathKind with Eq::{equal, not_equal}
 pub extend MarkdownMathKind with Debug::{to_repr}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct ParsedMathSpan {
   kind : MarkdownMathKind
   body : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend ParsedMathSpan with Eq::{equal, not_equal}
@@ -27,9 +29,10 @@ pub extend ParsedMathSpan with Eq::{equal, not_equal}
 pub extend ParsedMathSpan with Debug::{to_repr}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct ParsedMermaidFence {
   body : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend ParsedMermaidFence with Eq::{equal, not_equal}
@@ -38,10 +41,11 @@ pub extend ParsedMermaidFence with Eq::{equal, not_equal}
 pub extend ParsedMermaidFence with Debug::{to_repr}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct MarkdownRichParse {
   math_spans : Array[ParsedMathSpan]
   mermaid_fences : Array[ParsedMermaidFence]
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend MarkdownRichParse with Eq::{equal, not_equal}

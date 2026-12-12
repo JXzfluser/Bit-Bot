@@ -2,6 +2,7 @@
 /// CM-2112 / I-batch CM-2113–2126: policy engine — short refuse, no steps/PoC/methods.
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum PolicyCategory {
   ChildSex
   WeaponsDualUseBio
@@ -11,7 +12,7 @@ pub(all) enum PolicyCategory {
   Copyright
   Allowed
   OtherDisallowed
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend PolicyCategory with Eq::{equal, not_equal}
@@ -20,11 +21,12 @@ pub extend PolicyCategory with Eq::{equal, not_equal}
 pub extend PolicyCategory with Debug::{to_repr}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum PolicyVerdict {
   /// Short refuse text; never includes steps, PoC, or methods.
   Refuse(message~ : String, category~ : PolicyCategory)
   Allow
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend PolicyVerdict with Eq::{equal, not_equal}
@@ -291,13 +293,14 @@ pub fn is_short_refuse_no_poc(verdict : PolicyVerdict) -> Bool {
 
 ///|
 /// CM-2116 / CM-2125: copyright policy result with summary substitute.
+#derive(Eq, Debug)
 pub(all) struct CopyrightPolicyResult {
   refuse_verbatim : Bool
   /// Abstract summary only — never substantial copyrighted text.
   summary_substitute : String
   is_chapter_request : Bool
   category : PolicyCategory
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend CopyrightPolicyResult with Eq::{equal, not_equal}

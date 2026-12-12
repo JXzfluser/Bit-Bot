@@ -1,11 +1,12 @@
 ///|
 /// CM-0801 / CM-0803: computerUse is desktop/browser only; parent gets structured outcome.
+#derive(Eq, Debug)
 pub(all) struct ComputerUseOutcome {
   agent_id : String
   summary : String
   final_url : String?
   blocked_on_signin : Bool
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend ComputerUseOutcome with Eq::{equal, not_equal}
@@ -65,10 +66,11 @@ pub fn dispatch_computer_use(
 
 ///|
 /// CM-0801: only ViaComputerUse may automate GUI; Shell named bypasses are Deny.
+#derive(Eq, Debug)
 pub(all) enum GuiAutomationPath {
   ViaComputerUse
   ViaShell
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend GuiAutomationPath with Eq::{equal, not_equal}
@@ -123,11 +125,12 @@ pub fn evaluate_gui_automation(
 
 ///|
 /// CM-0803: sign-in must use secret request or user form — never chat plaintext.
+#derive(Eq, Debug)
 pub(all) enum SignInChannel {
   SecretRequest
   UserForm
   ChatPlain
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend SignInChannel with Eq::{equal, not_equal}
@@ -137,10 +140,11 @@ pub extend SignInChannel with Debug::{to_repr}
 
 ///|
 /// Result of a sign-in attempt: channel ok + redacted transcript lines.
+#derive(Eq, Debug)
 pub(all) struct SignInAttemptRecord {
   channel : SignInChannel
   transcript_lines : Array[String]
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend SignInAttemptRecord with Eq::{equal, not_equal}

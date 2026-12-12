@@ -3,6 +3,7 @@
 /// Extends Agent Inbox draft reporting without changing CM-2169 send guard.
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct ExecutorParentDraftMessage {
   /// Full draft text embedded for the parent (to / subject / body).
   text : String
@@ -10,7 +11,7 @@ pub(all) struct ExecutorParentDraftMessage {
   /// Executor must not have sent.
   sent : Bool
   stopped_at_draft : Bool
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend ExecutorParentDraftMessage with Eq::{equal, not_equal}

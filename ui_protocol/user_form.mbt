@@ -1,10 +1,11 @@
 ///|
 /// CM-0804: form field target bound to a DOM/page snapshot id.
+#derive(Eq, Debug)
 pub(all) struct FormFieldTarget {
   field_id : String
   snapshot_node_id : String
   label : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend FormFieldTarget with Eq::{equal, not_equal}
@@ -14,12 +15,13 @@ pub extend FormFieldTarget with Debug::{to_repr}
 
 ///|
 /// CM-0804: RequestUserForm targets come from a page snapshot (not guessed).
+#derive(Eq, Debug)
 pub(all) struct UserFormSnapshot {
   form_id : String
   page_url : String
   snapshot_rev : String
   targets : Array[FormFieldTarget]
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend UserFormSnapshot with Eq::{equal, not_equal}
@@ -33,10 +35,11 @@ pub fn UserFormSnapshot::fingerprint(self : UserFormSnapshot) -> String {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum FormSubmitOutcome {
   Submitted
   Failed(reason~ : String)
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend FormSubmitOutcome with Eq::{equal, not_equal}

@@ -9,10 +9,11 @@ pub fn voice_skill_name() -> String {
 
 ///|
 /// One relayed text turn during a live voice call.
+#derive(Eq, Debug)
 pub(all) struct VoiceRelayTurn {
   from_role : String
   text : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend VoiceRelayTurn with Eq::{equal, not_equal}

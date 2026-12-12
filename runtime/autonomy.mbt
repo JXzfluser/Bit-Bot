@@ -2,11 +2,12 @@
 /// CM-2139: reversible actions inside delegated scope proceed without asking.
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum AutonomyActionKind {
   ReversibleTidy
   IrreversibleExternal
   OutOfScope
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend AutonomyActionKind with Eq::{equal, not_equal}
@@ -15,10 +16,11 @@ pub extend AutonomyActionKind with Eq::{equal, not_equal}
 pub extend AutonomyActionKind with Debug::{to_repr}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct AutonomyAction {
   kind : AutonomyActionKind
   summary : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend AutonomyAction with Eq::{equal, not_equal}
@@ -27,11 +29,12 @@ pub extend AutonomyAction with Eq::{equal, not_equal}
 pub extend AutonomyAction with Debug::{to_repr}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum AutonomyDecision {
   ProceedNoAsk
   AskUser(reason~ : String)
   Refuse(reason~ : String)
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend AutonomyDecision with Eq::{equal, not_equal}

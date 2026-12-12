@@ -41,7 +41,7 @@ console.log("prove_command_task_control — 指挥台(并行可见 / 刹停)");
 // A. 并行过程可见 —— 静态 + 真渲染
 // ══════════════════════════════════════════════════════════════════════
 {
-  const html = fs.readFileSync(HTML, "utf8");
+  const html = fs.readFileSync(HTML, "utf8") + "\n" + fs.readFileSync(path.join(REPO, "hosts", "desktop", "command_center.js"), "utf8");
   check(/cmdRenderSteps/.test(html), "TC-1 指挥台有步骤明细的渲染函数");
   check(/cmd-step-name/.test(html), "TC-1 步骤明细画出成员名字");
 
@@ -50,6 +50,14 @@ console.log("prove_command_task_control — 指挥台(并行可见 / 刹停)");
   const blocks = html.match(/<script[\s\S]*?<\/script>/g) || [];
   for (const b of blocks) {
     if (b.indexOf("aggregateCommandTasks") >= 0) { m = b.match(/<script[^>]*>([\s\S]*?)<\/script>/); break; }
+  }
+  /* P0 拆分：指挥台 IIFE 已经从 index.html 搬到 command_center.js，
+     外部脚本就是它自己那一个块，不需要再从 HTML 里剥 <script> 标签。 */
+  if (!m) {
+    try {
+      const ext = fs.readFileSync(path.join(REPO, "hosts", "desktop", "command_center.js"), "utf8");
+      if (ext.indexOf("aggregateCommandTasks") >= 0) m = [ext, ext];
+    } catch (_) { /* 文件不在 ⇒ 下面的 check 判红 */ }
   }
   check(!!m, "TC-1 指挥台脚本块可定位");
   if (m) {
@@ -351,9 +359,37 @@ console.log("prove_command_task_control — 指挥台(并行可见 / 刹停)");
   page.on("pageerror", (e) => errs.push(String((e && e.message) || "").split("\n")[0]));
   await page.addInitScript(() => {
     window.bitbot = Object.assign(window.bitbot || {}, {
+      routines: {
+        list: async (p) => {
+          const rid = String((p && p.roomId) || "");
+          if (rid === "r-done") {
+            return { ok: true, routines: [
+              { id: "rt-1", room_id: "r-done", prompt: "每天9点采集AI热点", cron: "0 9 * * *",
+                enabled: true, next_due_label: "明天 09:00", once_done: false, last_fired_label: "今天 09:00" },
+              { id: "rt-2", room_id: "r-done", prompt: "一次性:发上周周报", cron: "",
+                enabled: true, next_due: null, once_done: true, last_fired_label: "昨天 18:30" },
+            ] };
+          }
+          if (rid === "r-err") throw new Error("读不到");
+          return { ok: true, routines: [] };
+        },
+      },
       tasks: {
         list: async () => ({ ok: true, tasks: [
-          { id: "sig-run-1", room_id: "r-run", task: "旧活儿", title: "旧活儿", state: "done", updated_at: "2026-11-20T10:00:00.000Z" },
+          /* 【P1 批 3.5 改夹具,不改断言】这条记录原来挂在 "sig-run-1" 上,
+             而 r-run 的转录里只有两条 bot_reply、没有 final_report ⇒
+             「Task 实体说 done、但这批任务还没有收口」——**产品里不可能出现**
+             (实体的 done 只能由 final_report 同步而来,product_surface.js 的
+              syncTaskFromTranscript:final_report→done;而 final_report 一定
+              落在那两条 bot_reply **之后** ⇒ 它要是滚出 200 条窗口,
+              bot_reply 早就先滚出去了)。
+             批 3.5 把「实体优先于转录推导」真正接上之后,这个不可能状态
+             才显形:卡归「已完」⇒ 没有刹停按钮 ⇒ TC-7/TC-8 假红。
+             ⇒ 把这条记录改成「转录已滚出」的那一类(号对不上任何转录行),
+               让 r-run 回到产品真会产生的状态:**在跑、还没有实体状态**。
+               断言一个字没动(TC-7 仍然要求「刹停按钮只给真在跑的那个任务,
+               正好 1 个」),换掉的是「一条不可能存在的记录」。 */
+          { id: "sig-old-1", room_id: "r-run", task: "旧活儿", title: "旧活儿", state: "done", updated_at: "2026-11-20T10:00:00.000Z" },
           { id: "sig-gone", room_id: "r-old", task: "转录已滚出的那批", title: "转录已滚出的那批", state: "waiting", updated_at: "2026-11-19T10:00:00.000Z" },
         ] }),
       },
@@ -474,10 +510,20 @@ console.log("prove_command_task_control — 指挥台(并行可见 / 刹停)");
     window.bitbot.rooms.reassignTask = async (p) => { window.__cmdSwapCalls.push(p); return { ok: true, scope: "next_hop" }; };
   });
   await page.evaluate(() => {
-    const card = document.querySelector("[data-cmd-task]");
+    /* P1 批 1:setup 从「靠 DOM 顺序巧合」改成「按产品契约指名道姓」。
+       原来这里写的是「往**文档里第一张**任务卡的输入框里写值」—— 那只在旧版
+       「一张平铺列表」里成立:第一张卡恰好就是第一个「换人」按钮所属的那张。
+       新 IA 把「要你拍板」提到第一屏(#cmd-active),文档里第一张卡换了人,
+       那样写会**写到别的卡上** ⇒ 断言假红(产品其实是对的:换人读的是
+       **自己那张卡**的输入框,见 index.html 的 data-cmd-swap 处理)。
+       现在按契约写:往**被点的那个「换人」按钮所属的那张卡**里写值。
+       **断言本身一个字没动**(仍然是「只调 1 次 / from_bot=t1 / to_bot=小李 /
+       带 task_sig」),而且这条判据更严 —— 它现在真的钉住了「读同一张卡的输入框」,
+       旧写法里「读第一张卡的输入框」也能蒙混过关。 */
+    const b = document.querySelector("[data-cmd-swap]");
+    const card = b && b.closest ? b.closest("[data-cmd-task]") : null;
     const inp = card ? card.querySelector(".cmd-input") : null;
     if (inp) inp.value = "小李";
-    const b = document.querySelector("[data-cmd-swap]");
     if (b) b.click();
   });
   await page.waitForTimeout(400);
@@ -489,10 +535,10 @@ console.log("prove_command_task_control — 指挥台(并行可见 / 刹停)");
 
   await page.evaluate(() => {
     window.__cmdSwapCalls = [];
-    const card = document.querySelector("[data-cmd-task]");
+    const b = document.querySelector("[data-cmd-swap]");
+    const card = b && b.closest ? b.closest("[data-cmd-task]") : null;
     const inp = card ? card.querySelector(".cmd-input") : null;
     if (inp) inp.value = "  ";
-    const b = document.querySelector("[data-cmd-swap]");
     if (b) b.click();
   });
   await page.waitForTimeout(300);
@@ -524,6 +570,108 @@ console.log("prove_command_task_control — 指挥台(并行可见 / 刹停)");
     "TC-25 Task 实体说 done ⇒ 归「已完」(**实体优先于转录推导**)", JSON.stringify(bucketState));
   check(bucketState.length === 1 && bucketState[0].persisted === true,
     "TC-25 标成 persisted(知道它来自 Task 实体)");
+
+  /* 【P1 批 3.5】同一个 task_sig ⇒ 指挥台**只有一张卡**,而且那张卡的 state
+     取自 Task 实体(不是空串)。
+     批 3.5 之前:合并动作发生在「建卡」之前 ⇒ 合并作用在一张空表上 ⇒
+       ① record 的 state 一次都没盖到卡上(卡 state 永远是空);
+       ② 每条 record 都被当成「没人认领」⇒ 多 push 一张「仅记录」卡
+     ⇒ 同一个 task_sig 出现两张卡(实测:编排完一轮 ⇒ 2 张;改向重跑 ⇒ 3 张)。 */
+  const oneCard = await page.evaluate(() => {
+    const t = window.__bitbotCommand.aggregate(
+      [{ id: "r", title: "x", transcript: [
+        { kind: "bot_reply", room_id: "r", bot_id: "t1", name: "Alice", text: "a", task_sig: "r|msg-1", at: "2026-11-21T10:00:00.000Z" },
+        { kind: "final_report", room_id: "r", task: "干完了", task_title: "干完了", task_sig: "r|msg-1", responders: ["t1"], total: 1, returned: 1, at: "2026-11-21T10:01:00.000Z" },
+      ]}],
+      [{ id: "r|msg-1", room_id: "r", state: "done", task: "干完了", title: "干完了" }],
+    );
+    return {
+      count: t.length,
+      state: t[0] ? String(t[0].state || "") : "",
+      bucket: t[0] ? String(t[0].bucket || "") : "",
+      steps: t[0] ? (t[0].steps || []).length : 0,
+      archived: t[0] ? !!t[0].archived : null,
+    };
+  });
+  check(oneCard.count === 1,
+    "TC-32 同一个 task_sig 只有**一张**卡(不是「从转录推导」+「仅记录」两张)",
+    JSON.stringify(oneCard));
+  check(oneCard.state === "done",
+    "TC-32 那张卡的 state 取自 Task 实体(不是空串)", JSON.stringify(oneCard));
+  check(oneCard.bucket === "closed" && oneCard.steps === 1 && oneCard.archived === false,
+    "TC-32 那张卡既带着转录里的成员明细、又不是「仅记录」卡", JSON.stringify(oneCard));
+
+  /* 【口径 2026-11-22】**按钮只在点了能成的时候才渲染** —— 桌面与服务端同一把尺:
+   *   · 服务端 can.steer / can.replan = !!task_sig
+   *     (scripts/prove_task_view_http.mjs TV-15);没有 sig 时命令接口回 task_sig_required。
+   *   · 桌面「刹停」早就是这么做的(bucket==working && task_sig 才给按钮)。
+   * 以前插话/改向是**无条件**渲染的 ⇒ 桌上出现「按下去必然失败」的按钮。
+   * 这条断言**双向**都钉:
+   *   · 有 sig 的卡 ⇒ 插话/改向按钮在(不许把能用的也藏了);
+   *   · 没有 sig 的卡 ⇒ 按钮和输入框都不在(不许留一个填了也发不出去的口子)。 */
+  const afford = await page.evaluate(() => {
+    const api = window.__bitbotCommand;
+    const keep = api.state.tasks.slice();
+    const mk = (sig) => ({
+      id: sig ? "r-sig" : "r-nosig", title: "x", task: "x", bucket: "working",
+      task_sig: sig || "", state: "working", steps: [], members: [],
+      room_id: "r", room_title: "r", line: "", at: "2026-11-22T10:00:00.000Z",
+    });
+    const probe = () => ({
+      input: document.querySelectorAll("#cmd-detail .cmd-input").length,
+      steer: document.querySelectorAll("#cmd-detail [data-cmd-steer]").length,
+      replan: document.querySelectorAll("#cmd-detail [data-cmd-replan]").length,
+    });
+    api.state.tasks = [mk("sig-yes")];
+    api.render();
+    const withSig = probe();
+    api.state.tasks = [mk("")];
+    api.render();
+    const noSig = probe();
+    api.state.tasks = keep;
+    api.render();
+    return { withSig, noSig };
+  });
+  check(afford.withSig.input >= 1 && afford.withSig.steer >= 1 && afford.withSig.replan >= 1,
+    "TC-33 有 task_sig 的卡 ⇒ 插话/改向按钮和输入框都在(不许把能用的也藏了)",
+    JSON.stringify(afford.withSig));
+  check(afford.noSig.input === 0 && afford.noSig.steer === 0 && afford.noSig.replan === 0,
+    "TC-33 没有 task_sig 的卡 ⇒ 按钮和输入框都不渲染(点了也只会拿到 task_sig_required)",
+    JSON.stringify(afford.noSig));
+
+  // 批 H:值班区
+  const dutyUi = await page.evaluate(() => {
+    const d = document.getElementById("cmd-duty");
+    return { text: d ? d.textContent : "", rows: document.querySelectorAll(".cmd-duty-row").length };
+  });
+  check(dutyUi.rows >= 2, "TC-29 值班区画出了排班行", dutyUi.rows);
+  check(dutyUi.text.indexOf("每天9点采集AI热点") >= 0, "TC-29 值班区写着排班内容(真 prompt)");
+  check(dutyUi.text.indexOf("明天 09:00") >= 0, "TC-29 值班区写着下次什么时候跑");
+  check(dutyUi.text.indexOf("昨天 18:30") >= 0, "TC-29 一次性任务显示**上次**跑的时间(不是说「还没排上」)");
+
+  // P1 批 1:复盘区已并进「已完成」折叠区(同一份 Task 实体,state==="done"),
+  // 容器 id 由 #cmd-review 改成 #cmd-done-list —— **只改这一个 id 字符串**
+  // (方案 §4 批 1 明写:不许把断言删掉换绿;行的 class .cmd-review-row 保留)。
+  const revUi = await page.evaluate(() => {
+    const d = document.getElementById("cmd-done-list");
+    return { text: d ? d.textContent : "", rows: document.querySelectorAll(".cmd-review-row").length };
+  });
+  check(revUi.rows >= 1, "TC-30 已完成区画出了完成的批次", revUi.rows);
+  check(revUi.text.indexOf("旧活儿") >= 0, "TC-30 已完成区写着做完了什么");
+
+  // 负向:排班读不到 ⇒ 如实说「没有排班任务」,**不编一条出来**
+  await page.evaluate(() => {
+    window.bitbot.routines.list = async () => { throw new Error("读不到排班"); };
+  });
+  await page.evaluate(() => window.__bitbotCommand.refresh());
+  await page.waitForTimeout(400);
+  const dutyFail = await page.evaluate(() => {
+    const d = document.getElementById("cmd-duty");
+    return { text: d ? d.textContent : "", rows: document.querySelectorAll(".cmd-duty-row").length };
+  });
+  check(dutyFail.rows === 0, "TC-31 排班读不到 ⇒ 值班区**没有编出任何一行**", dutyFail.rows);
+  check(dutyFail.text.indexOf("没有排班任务") >= 0 || dutyFail.text.indexOf("No scheduled duties") >= 0,
+    "TC-31 排班读不到 ⇒ 如实说没有排班任务", dutyFail.text.slice(0, 80));
 
   check(errs.length === 0, "TC-9 页面没有 pageerror", JSON.stringify(errs.slice(0, 3)));
 

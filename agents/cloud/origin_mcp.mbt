@@ -1,12 +1,13 @@
 ///|
 /// CM-0909: cursor-origin MCP surface — Origin native repo/PR/checks.
 /// Distinct from cursor-github (GitHub mirror) MCP.
+#derive(Eq, Debug)
 pub(all) struct OriginRepo {
   id : String
   name : String
   /// Native Origin only — never a GitHub mirror clone.
   native : Bool
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend OriginRepo with Eq::{equal, not_equal}
@@ -15,12 +16,13 @@ pub extend OriginRepo with Eq::{equal, not_equal}
 pub extend OriginRepo with Debug::{to_repr}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct OriginPullRequest {
   number_ : Int32
   title : String
   state : String
   repo_id : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend OriginPullRequest with Eq::{equal, not_equal}
@@ -29,11 +31,12 @@ pub extend OriginPullRequest with Eq::{equal, not_equal}
 pub extend OriginPullRequest with Debug::{to_repr}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct OriginCheck {
   name : String
   status : String
   pr_number : Int32
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend OriginCheck with Eq::{equal, not_equal}

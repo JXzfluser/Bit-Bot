@@ -13,6 +13,7 @@ pub fn linkedin_playbook_skill_name() -> String {
 
 ///|
 /// Result of a readonly LinkedIn / job-search flow.
+#derive(Eq, Debug)
 pub(all) struct JobSearchReadonlyResult {
   query : String
   playbook_name : String
@@ -20,7 +21,7 @@ pub(all) struct JobSearchReadonlyResult {
   readonly_ : Bool
   hit_count : Int32
   snippets : Array[String]
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend JobSearchReadonlyResult with Eq::{equal, not_equal}

@@ -40,6 +40,7 @@ import { fileURLToPath } from "url";
 import { createRequire } from "module";
 
 import { resolveElectronBinary } from "./electron_bin.mjs";
+import { openSettingsAt } from "./e2e_shell_ready.mjs";
 import {
   electronLaunchEnv,
   electronUserDataDir,
@@ -168,11 +169,7 @@ let app = null;
     /* 渠道凭证自 2026-11-07 起在 设置 → 凭证 → 国内通信渠道（它本来就是个配置表单，
      * 写盘口子「保存并热加载」也在这一页 —— 字段和按钮不该分居两个面板）。
      * 门禁照用户手顺走：账户菜单 → 设置 → 凭证 → 展开卡。 */
-    await win.click("#account-avatar-btn");
-    await win.waitForSelector("#ap-settings", { state: "visible", timeout: 8000 });
-    await win.click("#ap-settings");
-    await win.waitForSelector("#settings-panel", { state: "visible", timeout: 10000 });
-    await win.evaluate(() => { if (typeof showSettingsTab === "function") showSettingsTab("credentials"); });
+    await openSettingsAt(win, "credentials");
     await win.waitForSelector("#ca-cn-box", { state: "attached", timeout: 8000 });
     await win.evaluate(() => {
       const b = document.getElementById("ca-cn-box");

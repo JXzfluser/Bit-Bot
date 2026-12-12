@@ -1,9 +1,10 @@
 ///|
 /// Split host-wrapped tool output into trusted vs fenced slices (CAP-072).
+#derive(Eq, Debug)
 pub(all) enum ContentSlice {
   Trusted(text~ : String)
   Fenced(fence~ : UntrustedFence)
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend ContentSlice with Eq::{equal, not_equal}

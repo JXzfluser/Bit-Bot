@@ -7,6 +7,7 @@ pub const MICROSOFT_TEAMS_TRIGGER : String = "microsoftTeams"
 
 ///|
 /// Routine binding for trigger:microsoftTeams.
+#derive(Eq, Debug)
 pub(all) struct MicrosoftTeamsRoutineBinding {
   routine_id : String
   /// Tenant id (CM-1107 scope).
@@ -16,7 +17,7 @@ pub(all) struct MicrosoftTeamsRoutineBinding {
   /// Event kind filter (message / channelMessage / mention / reaction).
   event_kind : String
   mut armed : Bool
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend MicrosoftTeamsRoutineBinding with Eq::{equal, not_equal}
@@ -66,13 +67,14 @@ pub fn MicrosoftTeamsRoutineBinding::as_trigger(
 
 ///|
 /// Inbound Teams event payload (kernel-contract; mirrors CM-1107 scope fields).
+#derive(Eq, Debug)
 pub(all) struct MicrosoftTeamsEvent {
   tenant_id : String
   team_id : String
   event_kind : String
   message_id : String
   body : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend MicrosoftTeamsEvent with Eq::{equal, not_equal}
@@ -105,10 +107,11 @@ pub fn MicrosoftTeamsRoutineBinding::matches_event(
 
 ///|
 /// Wake outcome when a Teams event hits a routine binding.
+#derive(Eq, Debug)
 pub(all) enum TeamsRoutineWake {
   Woke(routine_id~ : String, event_kind~ : String, trigger~ : String)
   Ignored(reason~ : String)
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend TeamsRoutineWake with Eq::{equal, not_equal}

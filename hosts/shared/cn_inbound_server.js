@@ -18,6 +18,12 @@ const p0 = require("./p0_security");
 const deviceKeys = require("./device_keys");
 const { createProductSurfaceRef } = require("./product_surface_ref");
 const { createPairingCodeManager } = require("./desktop_pairing");
+/* P1 批 3：任务视图的**唯一一份**聚合（方案 §3.2.2「聚合逻辑只留一份」）。
+ * 桌面指挥台的渲染层也委派同一个模块（hosts/desktop/index.html 加载
+ * ../shared/task_view.js）⇒ 桌面看到的清单与这里返回的清单**必然一致**。
+ * 这个模块不读盘：读盘是 surface 的事（rooms.json / tasks.json，各一份）。 */
+const taskView = require("./task_view");
+const { renderMobileConsole } = require("./mobile_console");
 
 /**
  * A2-4：把设备鉴权的失败码翻成一句给用户看的话。
@@ -99,6 +105,48 @@ function json(res, code, obj) {
     "Content-Length": Buffer.byteLength(body),
   });
   res.end(body);
+}
+
+/**
+ * 请求是经公网域名进来的（Cloudflare 隧道 / 反向代理）时，配对回执里的
+ * base_url 必须给这个公网地址，而不是桌面自己的局域网 IP。
+ *
+ * 不这么做的后果很具体：手机在蜂窝下扫码配对成功，拿到的 base_url 是
+ * `http://192.168.1.9:18765`，下一步 /v1/turn 一定连不上；用户看到的是
+ * 「配对成功但什么都干不了」。Host 头是客户端实际敲的门，比猜网卡可靠。
+ */
+function requestBaseUrl(req) {
+  const rawHost = String((req && req.headers && req.headers.host) || "").trim();
+  if (!rawHost) return "";
+  const hostOnly = rawHost.replace(/:\d+$/, "").toLowerCase();
+  if (!hostOnly || hostOnly === "localhost" || hostOnly === "127.0.0.1") return "";
+  // IPv4 / IPv6 字面量是局域网或本机，交给 lan_candidates 排序，不用 Host 头。
+  if (/^[0-9.]+$/.test(hostOnly) || hostOnly.includes(":")) return "";
+  // 只有域名才当公网入口；裸主机名（没有点）多半是内网 mDNS，也不采用。
+  if (!hostOnly.includes(".")) return "";
+  const protoHeader = String(
+    (req.headers && (req.headers["x-forwarded-proto"] || req.headers["X-Forwarded-Proto"])) || "",
+  )
+    .split(",")[0]
+    .trim()
+    .toLowerCase();
+  const proto = protoHeader === "http" ? "http" : "https";
+  return `${proto}://${rawHost}`;
+}
+
+/* 手机端「指挥」四条路由的错误码 → HTTP 状态（方案 §3.2.1 写死的那句：
+ *   「参数缺失 400、业务失败 409、找不到任务 404」）。
+ * 码一律来自产品自己（product_surface.js 的四个函数），**不自造**：
+ *   · *_required            ⇒ 400（参数缺失）
+ *   · room_not_found        ⇒ 404（找不到那间群）
+ *   · bot_not_found         ⇒ 404（找不到那个人）
+ *   · same_bot / bot_not_in_room / no_running_task ⇒ 409（业务失败）
+ */
+function taskCommandStatus(code) {
+  const c = String(code || "");
+  if (/_required$/.test(c)) return 400;
+  if (c === "room_not_found" || c === "bot_not_found") return 404;
+  return 409;
 }
 
 /* ---------- 配对落地页（只读）----------
@@ -354,6 +402,308 @@ function html(res, code, body) {
     "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'",
   });
   res.end(buf);
+}
+
+/* 手机远程指挥页是有脚本的（它要发 /v1/turn）。CSP 仍然只开自己：
+ *   script-src 'unsafe-inline'（页面没有外链脚本，也不允许 eval）
+ *   connect-src 'self'（只能回这台桌面，不往第三方发）
+ *   img-src 'none' / frame-src 'none' / base-uri 'none'
+ * 这比把整页塞进 index.html 更安全：唯一多开的是「本页内联脚本 + 回自己」。 */
+function htmlApp(res, code, body) {
+  const buf = Buffer.from(body, "utf8");
+  res.writeHead(code, {
+    "Content-Type": "text/html; charset=utf-8",
+    "Content-Length": buf.length,
+    "Cache-Control": "no-store",
+    "X-Content-Type-Options": "nosniff",
+    "X-Robots-Tag": "noindex, nofollow",
+    "Content-Security-Policy":
+      "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; " +
+      "connect-src 'self'; img-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'",
+  });
+  res.end(buf);
+}
+
+/**
+ * 安装包解析：先找 release 变体，再退回 debug。
+ * 为什么不在路由里写死一条路径：只有 debug 时会**假装**是正式包，
+ * 而「装上去要卸掉才能换 release」这件事用户是最后才知道的。
+ * 这里把变体、版本、字节数都算出来，页面和清单说同一份事实。
+ */
+function resolveApk(repoRoot) {
+  const base = path.join(repoRoot, "hosts", "android", "BitBotHost", "app", "build", "outputs", "apk");
+  const candidates = [
+    { rel: path.join("universal", "release"), file: "app-universal-release.apk", channel: "release" },
+    { rel: "release", file: "app-release.apk", channel: "release" },
+    { rel: path.join("universal", "debug"), file: "app-universal-debug.apk", channel: "debug" },
+    { rel: "debug", file: "app-debug.apk", channel: "debug" },
+  ];
+  for (const c of candidates) {
+    const dir = path.join(base, c.rel);
+    const apkPath = path.join(dir, c.file);
+    if (!fs.existsSync(apkPath)) continue;
+    let version = "";
+    let versionCode = 0;
+    try {
+      const meta = JSON.parse(fs.readFileSync(path.join(dir, "output-metadata.json"), "utf8"));
+      const el = (meta.elements || [])[0] || {};
+      version = String(el.versionName || "");
+      versionCode = Number(el.versionCode || 0);
+    } catch (_) {
+      /* 没 metadata 就用 gradle 里的版本，别让页面因此 500 */
+    }
+    if (!version) {
+      try {
+        const gradle = fs.readFileSync(path.join(repoRoot, "hosts", "android", "BitBotHost", "app", "build.gradle.kts"), "utf8");
+        version = (gradle.match(/versionName\s*=\s*"([^"]+)"/) || [])[1] || "";
+        versionCode = Number((gradle.match(/versionCode\s*=\s*(\d+)/) || [])[1] || 0);
+      } catch (_) {}
+    }
+    const st = fs.statSync(apkPath);
+    return { path: apkPath, channel: c.channel, version, version_code: versionCode, size: st.size, built_at: st.mtime.toISOString() };
+  }
+  return null;
+}
+
+/**
+ * 这个包到底是谁签的。
+ * 为什么必须查：Gradle 里 release 没配 keystore 时会**静默退回 debug 签名**，
+ * 于是产物叫 app-universal-release.apk、却带着 Android Debug 证书 —— 页面若照
+ * 目录名叫「release 签名包」，用户换正式包时才发现要卸载。这里用 apksigner
+ * 读真证书；本机没有 apksigner 就如实说「没核对」，不猜。
+ */
+const apkSignCache = new Map();
+function apksignerPath() {
+  if (process.env.BITBOT_APKSIGNER && fs.existsSync(process.env.BITBOT_APKSIGNER)) {
+    return process.env.BITBOT_APKSIGNER;
+  }
+  const roots = [process.env.ANDROID_HOME, process.env.ANDROID_SDK_ROOT, path.join(os.homedir(), "Library", "Android", "sdk")].filter(Boolean);
+  for (const root of roots) {
+    const bt = path.join(root, "build-tools");
+    try {
+      const versions = fs.readdirSync(bt).sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
+      for (const v of versions) {
+        const p = path.join(bt, v, "apksigner");
+        if (fs.existsSync(p)) return p;
+      }
+    } catch (_) {}
+  }
+  return "";
+}
+function apkSigning(apk) {
+  const key = apk.path + ":" + apk.size + ":" + apk.built_at;
+  if (apkSignCache.has(key)) return apkSignCache.get(key);
+  const bin = apksignerPath();
+  let out = { signed: "unknown", signer_dn: "" };
+  if (bin) {
+    try {
+      const r = require("child_process").spawnSync(bin, ["verify", "--print-certs", apk.path], {
+        encoding: "utf8",
+        timeout: 15000,
+      });
+      const text = String((r.stdout || "") + (r.stderr || ""));
+      const dn = (text.match(/Signer #1 certificate DN:\s*(.+)/) || [])[1] || "";
+      if (dn) out = { signed: /Android Debug/i.test(dn) ? "debug" : "release", signer_dn: dn.trim() };
+    } catch (_) {
+      out = { signed: "unknown", signer_dn: "" };
+    }
+  }
+  apkSignCache.set(key, out);
+  if (apkSignCache.size > 8) apkSignCache.delete(apkSignCache.keys().next().value);
+  return out;
+}
+
+/** sha256 只在 mtime/size 变了才重算：安装页会被手机反复打开，别每次读完 11 MB。 */
+const apkHashCache = new Map();
+function apkSha256(apk) {
+  const key = apk.path + ":" + apk.size + ":" + apk.built_at;
+  if (apkHashCache.has(key)) return apkHashCache.get(key);
+  const hash = crypto.createHash("sha256");
+  const buf = fs.readFileSync(apk.path);
+  hash.update(buf);
+  const hex = hash.digest("hex");
+  apkHashCache.set(key, hex);
+  if (apkHashCache.size > 8) apkHashCache.delete(apkHashCache.keys().next().value);
+  return hex;
+}
+
+/**
+ * 手机安装页：只做三件事 —— 下载 APK、告诉用户下一步、给网页版兜底。
+ * 不放二维码：App 码必须带一次性配对码，码只应出现在桌面那一侧。
+ * 这一页不含任何凭证，公网可打开。
+ */
+function appPageHtml(apk) {
+  const ver = apk && apk.version ? apk.version : "";
+  const mb = apk ? (apk.size / 1048576).toFixed(1) + " MB" : "";
+  const signing = apk ? apkSigning(apk) : { signed: "unknown", signer_dn: "" };
+  const signedKind = signing.signed;
+  const btnLabel = apk ? "下载 APK · " + ver + "（" + mb + "）" : "下载 APK（这台桌面还没构建）";
+  const channelNote =
+    signedKind === "release"
+      ? "release 密钥签名，可覆盖安装后续同签名版本。"
+      : signedKind === "debug"
+        ? "这个包的签名是 Android Debug 密钥（构建时没配正式 keystore）：能装，但要允许未知来源；以后换正式签名包得先卸载这一个。"
+        : "本机没有 apksigner，未能核对这个包的签名。把它当 debug 包对待：换正式签名包前先卸载。";
+  const hostingNote = "安装包由这台桌面托管：桌面关掉、或公网隧道断开，这个链接就下载不了。要长期分发，请把 APK 放到静态托管（见 docs/design/desktop-target/desktop-release.md）。";
+  return (
+    '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">' +
+    '<meta name="viewport" content="width=device-width,initial-scale=1">' +
+    "<title>Bit Bot · 手机 App</title><style>" +
+    ":root{color-scheme:light}body{margin:0;background:#fcfcfc;color:#1c1c1c;" +
+    "font:15px/1.65 -apple-system,'PingFang SC',sans-serif;padding:32px 20px}" +
+    "main{max-width:520px;margin:0 auto}h1{font-size:24px;margin:0 0 6px;letter-spacing:-.2px}" +
+    ".brand{display:inline-block;width:10px;height:10px;border-radius:3px;background:#2f7dff;margin-left:7px;vertical-align:middle}" +
+    ".sub{color:#6b6b6b;margin:0 0 26px}.card{background:#fff;border:1px solid #e5e5e5;" +
+    "border-radius:18px;padding:20px;margin-bottom:14px}" +
+    "a.btn{display:block;text-align:center;background:#1c1c1c;color:#fff;text-decoration:none;" +
+    "font-weight:700;border-radius:999px;padding:13px;margin:14px 0 6px}" +
+    "a.ghost{display:block;text-align:center;color:#1c1c1c;border:1px solid #dcdcdc;background:#fff;" +
+    "text-decoration:none;border-radius:999px;padding:11px;margin-top:10px}" +
+    "ol{margin:0;padding-left:20px}li{margin:8px 0}.note{color:#6b6b6b;font-size:13px}" +
+    "</style></head><body><main><h1>Bit Bot 手机 App<span class=\"brand\"></span></h1>" +
+    '<p class="sub">装一次，扫码连上这台桌面；手机不在同一个 Wi-Fi 也能指挥。</p>' +
+    '<section class="card"><h2>下载安卓版</h2>' +
+    '<a class="btn" href="/app.apk">' + btnLabel + '</a>' +
+    '<p class="note">' + channelNote + '</p>' +
+    '<p class="note">Android 8.0 以上。装不上先删掉浏览器里旧的安装包重新下载。</p>' +
+    "</section><section class=\"card\"><h2>装好后怎么连</h2><ol>" +
+    "<li>桌面打开「设置 → 电脑与权限 → 打开配对面板」。</li>" +
+    "<li>点「生成配对码」，二维码会变成 App 码（带一次性配对码）。</li>" +
+    "<li>手机 App 点「连接 Desktop → 扫桌面二维码连接」，扫那张码。</li>" +
+    "<li>成功后桌面「已登记的设备」会出现这台手机，手机不在同一 Wi-Fi 也能发消息。</li>" +
+    "</ol></section><section class=\"card\"><h2>不装 App 也能用</h2>" +
+    '<p class="note">网页版只做对话指挥，不需要安装。</p>' +
+    '<a class="ghost" href="/m">打开网页版指挥页</a></section>' +
+    '<p class="note">这一页只提供安装包和步骤，不含配对码或访问令牌。</p>' +
+    '<p class="note">' + hostingNote + '</p>' +
+    "</main></body></html>"
+  );
+}
+
+
+/**
+ * 桌面工作区的只读快照：手机连上以后，第一屏要能看见这台桌面上真实存在的
+ * Bot、群组和任务，而不是只给一个默认聊天框。
+ *
+ * 数据源只有 data/desktop/*.json —— 与桌面侧栏读的是同一批文件；这里不复制
+ * 业务逻辑，只做「按 "<Bot 名> · DM" 找到它的 DM 会话并摘一句摘要」这一层投影。
+ * 读坏了就诚实报 workspace_unreadable，不拿空数组假装「桌面上一片空白」。
+ */
+function readDesktopWorkspace(repoRoot) {
+  const dir = path.join(repoRoot, "data", "desktop");
+  const readJson = (name) => {
+    const file = path.join(dir, name);
+    try {
+      return JSON.parse(fs.readFileSync(file, "utf8"));
+    } catch (err) {
+      throw Object.assign(new Error(`desktop_${name}_unreadable`), { cause: err });
+    }
+  };
+  const botsDoc = readJson("bots.json");
+  const sessionsDoc = readJson("sessions.json");
+  const roomsDoc = readJson("rooms.json");
+  const tasksDoc = readJson("tasks.json");
+
+  const bots = Array.isArray(botsDoc.bots) ? botsDoc.bots : [];
+  const sessions = Array.isArray(sessionsDoc.sessions) ? sessionsDoc.sessions : [];
+  const rooms = Array.isArray(roomsDoc.rooms) ? roomsDoc.rooms : [];
+  const tasks = Array.isArray(tasksDoc.tasks) ? tasksDoc.tasks : [];
+  const botNameById = new Map(bots.map((b) => [String(b.id || ""), String(b.name || b.id || "")]));
+
+  const latestSessionByTitle = new Map();
+  for (const row of sessions) {
+    const title = String((row && row.title) || "");
+    if (!title) continue;
+    const prev = latestSessionByTitle.get(title);
+    if (!prev || String(row.updated_at || "") > String(prev.updated_at || "")) {
+      latestSessionByTitle.set(title, row);
+    }
+  }
+
+  const lastText = (messages) => {
+    const list = Array.isArray(messages) ? messages : [];
+    for (let i = list.length - 1; i >= 0; i -= 1) {
+      const m = list[i] || {};
+      const text = String(m.text || m.content || "").trim();
+      if (text) {
+        return {
+          text: text.slice(0, 240),
+          role: String(m.role || m.kind || ""),
+          at: String(m.at || ""),
+          count: list.length,
+        };
+      }
+    }
+    return { text: "", role: "", at: "", count: list.length };
+  };
+
+  const botRows = bots
+    .filter((b) => b && b.id && !b.hidden)
+    .map((b) => {
+      const names = [String(b.name || b.id), String(b.id)];
+      const dm = names
+        .map((n) => latestSessionByTitle.get(`${n} · DM`))
+        .filter(Boolean)
+        .sort((a, z) => String(z.updated_at || "").localeCompare(String(a.updated_at || "")))[0];
+      const last = lastText(dm && dm.messages);
+      return {
+        id: String(b.id),
+        name: String(b.name || b.id),
+        job: String(b.job || "").slice(0, 90),
+        description: String(b.description || "").slice(0, 280),
+        pinned: Boolean(b.pinned),
+        session_id: dm && dm.id ? String(dm.id) : "",
+        session_title: dm && dm.title ? String(dm.title) : "",
+        last_text: last.text,
+        last_role: last.role,
+        last_at: last.at,
+        message_count: last.count,
+      };
+    })
+    .sort((a, z) => Number(z.pinned) - Number(a.pinned) || a.name.localeCompare(z.name, "zh"));
+
+  const roomRows = rooms
+    .filter((r) => r && r.id)
+    .map((r) => {
+      const transcript = Array.isArray(r.transcript) ? r.transcript : [];
+      const last = lastText(transcript);
+      const members = Array.isArray(r.members) ? r.members : [];
+      return {
+        id: String(r.id),
+        title: String(r.title || "未命名群组"),
+        member_count: members.length,
+        member_names: members.map((id) => botNameById.get(String(id)) || String(id)).slice(0, 12),
+        /* 手机「换人」需要**指认到人**：`from_bot` 在 reassignRoomTask 里按 id 认。
+           只给显示名，同名两个人就换错人 —— 所以 id 也一并给出（与桌面同一份名单）。 */
+        member_ids: members.map((id) => String(id)).slice(0, 12),
+        last_text: last.text,
+        last_at: last.at,
+        updated_at: String(r.updated_at || last.at || ""),
+      };
+    })
+    .sort((a, z) => String(z.updated_at || "").localeCompare(String(a.updated_at || "")));
+
+  const taskRows = tasks
+    .filter((t) => t && t.id)
+    .map((t) => ({
+      id: String(t.id),
+      room_id: String(t.room_id || ""),
+      state: String(t.state || ""),
+      task: String(t.task || ""),
+      question: String(t.question || ""),
+      updated_at: String(t.updated_at || t.created_at || ""),
+    }))
+    .sort((a, z) => String(z.updated_at || "").localeCompare(String(a.updated_at || "")));
+
+  return {
+    ok: true,
+    generated_at: new Date().toISOString(),
+    active_session_id: String(sessionsDoc.active_id || ""),
+    counts: { bots: botRows.length, rooms: roomRows.length, tasks: taskRows.length, sessions: sessions.length },
+    bots: botRows.slice(0, 200),
+    rooms: roomRows.slice(0, 100),
+    tasks: taskRows.slice(0, 100),
+  };
 }
 
 function extractDingTalkText(payload) {
@@ -661,6 +1011,37 @@ function createCnInboundServer(opts = {}) {
     deviceStore = deviceKeys.loadDevices(devicesPath);
     return deviceStore;
   }
+
+  /**
+   * 只认设备签名的只读门（/v1/workspace、/v1/session 用）。
+   * 和 /v1/tasks 同口径：登记表非空时不回落共享 bearer —— 手机能看见的是
+   * 这台桌面上的 Bot/群/任务，不是一条不需要配对就能读的公开接口。
+   */
+  function requireDeviceRead(req, res, rawBody) {
+    const auth = deviceKeys.verifyDeviceTurn(deviceStoreNow(), req, rawBody, { nonceStore });
+    if (auth.ok && auth.device_id) deviceKeys.touchDevice(devicesPath, auth.device_id);
+    if (auth.ok) return auth;
+    json(res, 401, {
+      ok: false,
+      error: auth.error || "unauthorized",
+      ...(auth.error !== "unauthorized" ? { device_error: auth.error } : {}),
+      error_description: describeDeviceAuthFailure(auth.error, req),
+      next_step:
+        auth.error === "missing_device_credential"
+          ? "重新配对一次，让这台设备把公钥登记到机器上（之后请求要带设备签名）"
+          : auth.error === "unknown_device"
+            ? "这台设备不在这台机器的登记表里（可能被吊销或配到了另一台机器），请重新配对"
+            : auth.error === "stale_timestamp"
+              ? "设备与这台机器的时间差太大，请校准系统时间后重试"
+              : auth.error === "nonce_reused"
+                ? "这个请求号已经被用过，请重试一次（每次请求要换新 nonce）"
+                : auth.error === "bad_signature"
+                  ? "签名验不过：私钥与登记的公钥不是同一对，请重新配对"
+                  : "请重新配对这台设备",
+    });
+    return null;
+  }
+
   /**
    * A2-1：把 redeem 收到的公钥登进设备表。
    * 只存公钥；id 由公钥指纹派生（同 key 重复配对 → 同一个 id，幂等，不产生第二行）。
@@ -711,7 +1092,15 @@ function createCnInboundServer(opts = {}) {
   }
 
   // 跨端审批的队列住在 surface 里(pending-approvals.jsonl)。
-  const surface = createProductSurfaceRef(repoRoot, path.join(repoRoot, "data"));
+  /* 【P1 批 4 · §3.2.3】surface **优先用调用方注入的那一份**。
+     为什么要注入:desktop 的 surface 是 createProductSurface() 工厂造出来的,
+     它的「在跑的任务表」(_taskScopes / _activeRoomScopes)是**工厂内的内存状态**
+     —— 另建一个实例(旧写法)⇒ HTTP 侧刹停永远命中不到桌面那批在跑的任务
+     (cancelRoomTask 只会回 no_running_task)。
+     注入同一份实例 ⇒ HTTP 与 IPC 共用一张表 ⇒ 刹停真能停掉桌面在跑的那批。
+     没注入时(例如 box_main.js 那条没有 Electron surface 的路径)仍回落
+     createProductSurfaceRef —— 读面照旧可用,只是刹停不到内存里的那批。 */
+  const surface = opts.surface || createProductSurfaceRef(repoRoot, path.join(repoRoot, "data"));
   const logDir = ensureDir(path.join(repoRoot, "data", "routines", "webhooks", "cn-inbound"));
   const pendingPath = path.join(
     repoRoot,
@@ -736,6 +1125,34 @@ function createCnInboundServer(opts = {}) {
   // 加载即抛）；这里延到命中路由、且文件确实存在那一刻才 require，并全程 try/catch，
   // 因此非 Node≥22.5 的运行时只会落到 503，不会拖垮整个模块链。
   const eventLog = opts.eventLog || null;
+  /* 桌面会话库（可选）：给了就把远端回合**真正写进那条会话**。以前 /v1/turn
+     只回执、不落库，于是手机发完、桌面侧栏里一个字都没有 —— 「同一场对话」
+     只是口号。没有这个 store 的部署（门禁/纯网关）行为逐字节不变。 */
+  const desktopSessions = opts.sessions || null;
+  const onSessionAppended = typeof opts.onSessionAppended === "function" ? opts.onSessionAppended : null;
+  /* 只认**已经存在**的桌面会话：手机本地 ad-hoc 的 `remote-web-*` 不是桌面上的
+     那条对话，不该凭空在侧栏里造一条。 */
+  function appendTurnToDesktopSession(sessionId, userText, turn) {
+    if (!desktopSessions || !sessionId) return false;
+    try {
+      const list = desktopSessions.list() || {};
+      const rows = Array.isArray(list.sessions) ? list.sessions : [];
+      if (!rows.some((s) => s && String(s.id) === String(sessionId))) return false;
+      const toStore = [{ role: "user", text: String(userText || "") }];
+      for (const m of (turn && turn.messages) || []) {
+        if (!m || m.role === "user") continue;
+        const text = String(m.text || "").trim();
+        if (!text) continue;
+        toStore.push({ role: "assistant", text });
+      }
+      const res = desktopSessions.appendMessages(String(sessionId), toStore);
+      if (!(res && res.ok)) return false;
+      if (onSessionAppended) { try { onSessionAppended(String(sessionId)); } catch (_) {} }
+      return true;
+    } catch (_) {
+      return false; // 落库失败不改这轮的结果：回执已经发了
+    }
+  }
   const eventsDbPath = opts.eventsDbPath
     ? path.resolve(opts.eventsDbPath)
     : path.join(repoRoot, "data", "events", "desktop-events.sqlite");
@@ -1001,6 +1418,13 @@ function createCnInboundServer(opts = {}) {
       }
 
       if (p === "/health" || p === "/cn/health" || p === "/v1/status") {
+        // 登记表非空 ⇒ /v1/turn 只认设备签名（ADR 0008 + B-4a）。浏览器控制台手里只有口令，
+        // 这时它会「健康检查通过、一发言就 401」。把这件事放进 /health，
+        // 让页面能如实显示，而不是顶着「已连桌面」然后每次都失败。
+        let deviceCount = 0;
+        try {
+          deviceCount = (deviceStoreNow().devices || []).filter((d) => d && !d.revoked_at).length;
+        } catch (_) { deviceCount = 0; }
         json(res, 200, {
           ok: true,
           service: "bitbot-cn-inbound",
@@ -1008,6 +1432,8 @@ function createCnInboundServer(opts = {}) {
           counts: state.counts,
           turn_api: true,
           pretend_cloud: false,
+          device_count: deviceCount,
+          requires_device_credential: deviceCount > 0,
         });
         return;
       }
@@ -1132,6 +1558,723 @@ function createCnInboundServer(opts = {}) {
           return;
         }
         json(res, 404, { ok: false, error: "approval_route_not_found" });
+      }
+
+      // ===== 跨端「看任务」（P1 批 3）=====================================
+      // 手机上第一次能看见「这台机器上正在跑哪些任务、哪件要我拍板」。
+      //
+      // 三条不许越过的线：
+      //   ① 鉴权**只认设备签名**（与 /v1/approvals 同构），不回落共享 bearer ——
+      //      指挥那台机器上的团队，权限比发一轮对话重（方案 §3.2.1 / §3.3）。
+      //   ② **不是新数据源**：Task 实体只有 data/desktop/tasks.json 一份，
+      //      转录只有 data/desktop/rooms.json 一份，聚合只有 hosts/shared/task_view.js 一份。
+      //      这里读的是 surface（跟桌面 IPC 读的是同一批文件），算的是同一个函数。
+      //   ③ **不编**：没有任务就是 count:0 / tasks:[]，不塞一条占位的。
+      if (p === "/v1/tasks") {
+        if (req.method !== "GET" && req.method !== "HEAD") {
+          json(res, 405, { ok: false, error: "method_not_allowed", allow: "GET" });
+          return;
+        }
+        const auth = deviceKeys.verifyDeviceTurn(deviceStoreNow(), req, raw, { nonceStore });
+        if (auth.ok && auth.device_id) deviceKeys.touchDevice(devicesPath, auth.device_id);
+        if (!auth.ok) {
+          // A2-4 同一口径：error 一字不改（既有合同），真原因与下一步放新增字段。
+          json(res, 401, {
+            ok: false,
+            error: auth.error || "unauthorized",
+            ...(auth.error !== "unauthorized"
+              ? { device_error: auth.error }
+              : {}),
+            error_description: describeDeviceAuthFailure(auth.error, req),
+            next_step:
+              auth.error === "missing_device_credential"
+                ? "重新配对一次，让这台设备把公钥登记到机器上（之后请求要带设备签名）"
+                : auth.error === "unknown_device"
+                  ? "这台设备不在这台机器的登记表里（可能被吊销或配到了另一台机器），请重新配对"
+                  : auth.error === "stale_timestamp"
+                    ? "设备与这台机器的时间差太大，请校准系统时间后重试"
+                    : auth.error === "nonce_reused"
+                      ? "这个请求号已经被用过，请重试一次（每次请求要换新 nonce）"
+                      : auth.error === "bad_signature"
+                        ? "签名验不过：私钥与登记的公钥不是同一对，请重新配对"
+                        : "请重新配对这台设备",
+          });
+          return;
+        }
+        if (!surface) {
+          json(res, 503, { ok: false, error: "task_view_unavailable" });
+          return;
+        }
+        // 群面：与桌面 IPC 的 bitbot:rooms:list 走**同一条**读法
+        // （surface.roomsStoreStatus）⇒ 两边看到的是同一批房、同样的转录。
+        let rooms = [];
+        try {
+          const st = surface.roomsStoreStatus();
+          if (!st || st.ok !== true) {
+            json(res, 500, { ok: false, error: (st && st.error) || "rooms_store_unreadable" });
+            return;
+          }
+          const doc = st.rooms || {};
+          rooms = Array.isArray(doc.rooms) ? doc.rooms : [];
+        } catch (e) {
+          json(res, 500, { ok: false, error: "rooms_store_unreadable" });
+          return;
+        }
+        // Task 实体：与桌面 IPC 的 bitbot:tasks:list 走**同一条**读法
+        // （surface.listTasks）⇒ 两边看到的是同一批 Task 记录。
+        let records = [];
+        try {
+          records = surface.listTasks() || [];
+        } catch (_) {
+          records = [];
+        }
+        const updatedById = {};
+        for (const rec of records) {
+          if (rec && rec.id) updatedById[String(rec.id)] = String(rec.updated_at || "");
+        }
+        // 聚合：**唯一一份**（task_view.aggregate）—— 与桌面渲染层同一个函数。
+        const tasks = taskView.aggregate(rooms, records);
+        const items = tasks.map((t) =>
+          taskView.toTaskListItem(t, { updated_at: updatedById[String(t.task_sig || "")] || "" }),
+        );
+        json(res, 200, {
+          ok: true,
+          device_id: auth.device_id,
+          count: items.length,
+          tasks: items,
+        });
+        return;
+      }
+
+      // ===== 手机端「工作区」=========================================
+      // 手机连上之后不是只能对默认 Bot 说话。这里把桌面上真实存在的
+      // Bot / 群组 / 任务一次性交给 App，点哪个 Bot 就用哪个会话发回合。
+      if (p === "/v1/workspace") {
+        if (req.method !== "GET" && req.method !== "HEAD") {
+          json(res, 405, { ok: false, error: "method_not_allowed", allow: "GET" });
+          return;
+        }
+        const auth = requireDeviceRead(req, res, raw);
+        if (!auth) return;
+        try {
+          const snapshot = readDesktopWorkspace(repoRoot);
+          json(res, 200, { ...snapshot, device_id: auth.device_id });
+        } catch (e) {
+          json(res, 503, {
+            ok: false,
+            error: "workspace_unreadable",
+            message: String((e && e.message) || e),
+          });
+        }
+        return;
+      }
+
+      // 给「桌面上还没有 DM 的 Bot」建一条同名会话。手机点它时不伪造一个
+      // mobile- 会话，而是让桌面侧栏真的多出一条「<Bot 名> · DM」。
+      if (p === "/v1/session/create" && req.method === "POST") {
+        const auth = requireDeviceRead(req, res, raw);
+        if (!auth) return;
+        const botId = String((payload && (payload.bot_id || payload.botId)) || "").trim();
+        if (!botId) {
+          json(res, 400, { ok: false, error: "missing bot_id" });
+          return;
+        }
+        if (!surface || typeof surface.sessionCreate !== "function") {
+          json(res, 503, { ok: false, error: "session_create_unavailable" });
+          return;
+        }
+        try {
+          const botsDoc = JSON.parse(
+            fs.readFileSync(path.join(repoRoot, "data", "desktop", "bots.json"), "utf8"),
+          );
+          const bot = (Array.isArray(botsDoc.bots) ? botsDoc.bots : []).find(
+            (b) => b && String(b.id) === botId,
+          );
+          if (!bot) {
+            json(res, 404, { ok: false, error: "bot_not_found" });
+            return;
+          }
+          const title = `${String(bot.name || bot.id)} · DM`;
+          const got = surface.sessionCreate(title);
+          if (!got || got.ok !== true || !got.session) {
+            json(res, 500, {
+              ok: false,
+              error: (got && got.error) || "session_create_failed",
+            });
+            return;
+          }
+          json(res, 200, {
+            ok: true,
+            id: String(got.session.id),
+            title: String(got.session.title || title),
+            device_id: auth.device_id,
+          });
+        } catch (e) {
+          json(res, 500, {
+            ok: false,
+            error: "session_create_failed",
+            message: String((e && e.message) || e),
+          });
+        }
+        return;
+      }
+
+      // 读某个桌面会话的正文（只读）。手机点一个 Bot 后先看它最近说过什么，
+      // 再决定要不要在这条会话里继续 —— 不再只显示手机本地那份聊天记录。
+      if (p === "/v1/session") {
+        if (req.method !== "GET" && req.method !== "HEAD") {
+          json(res, 405, { ok: false, error: "method_not_allowed", allow: "GET" });
+          return;
+        }
+        const auth = requireDeviceRead(req, res, raw);
+        if (!auth) return;
+        const id = String(urlObj.searchParams.get("id") || "").trim();
+        if (!id) {
+          json(res, 400, { ok: false, error: "missing id" });
+          return;
+        }
+        try {
+          /* 会话面只有一个持有者（hosts/desktop/sessions.js）。这里以前直接
+             readFileSync(data/desktop/sessions.json) —— 在 EVENT_ONLY 下那张文件
+             是**永不更新的陈旧副本**，手机看到的是几分钟前、甚至几小时前的对话。
+             ⇒ 走 surface.sessionGet（与桌面侧栏同一份 store、同一套折叠）。 */
+          const got = surface && typeof surface.sessionGet === "function" ? surface.sessionGet(id) : null;
+          const row = got && got.ok ? got.session : null;
+          if (!row || String(row.id) !== id) {
+            json(res, 404, { ok: false, error: "session_not_found" });
+            return;
+          }
+          const messages = (Array.isArray(row.messages) ? row.messages : [])
+            .filter((m) => m && String(m.text || m.content || "").trim())
+            .slice(-200)
+            .map((m) => ({
+              id: String(m.id || ""),
+              role: String(m.role || m.kind || ""),
+              text: String(m.text || m.content || ""),
+              at: String(m.at || ""),
+            }));
+          json(res, 200, {
+            ok: true,
+            id: String(row.id),
+            title: String(row.title || ""),
+            updated_at: String(row.updated_at || ""),
+            messages,
+          });
+        } catch (e) {
+          json(res, 500, { ok: false, error: "session_read_failed", message: String(e && e.message || e) });
+        }
+        return;
+      }
+
+      /* ── 产物：手机看得见成稿（只读） ─────────────────────────────────
+       * Bot 在桌面说「已写到 …」，手机上此前是死句。这里给两条只读路：
+       *   GET /v1/artifacts          → 最近 40 份（id/标题/类型/时间/字数）
+       *   GET /v1/artifact?id=…      → 正文（上限 120k 字符）
+       * 安全口径：**不接受任意路径**。列表给的是数据面里的 artifact_id，
+       * 详情只按 id 在索引里找 —— 外面拿不到 「../」这种口子，
+       * 也读不到 data/artifacts 之外的东西。 */
+      if (p === "/v1/artifacts" || p === "/v1/artifact") {
+        if (req.method !== "GET" && req.method !== "HEAD") {
+          json(res, 405, { ok: false, error: "method_not_allowed", allow: "GET" });
+          return;
+        }
+        const auth = requireDeviceRead(req, res, raw);
+        if (!auth) return;
+        const artRoot = path.join(repoRoot, "data", "artifacts");
+        const readIndex = () => {
+          const out = [];
+          let dirs = [];
+          try {
+            dirs = fs.readdirSync(artRoot, { withFileTypes: true }).filter((d) => d.isDirectory());
+          } catch (_) {
+            return out;
+          }
+          for (const dir of dirs) {
+            let files = [];
+            try {
+              files = fs.readdirSync(path.join(artRoot, dir.name)).filter((f) => f.endsWith(".json"));
+            } catch (_) {
+              continue;
+            }
+            for (const f of files) {
+              if (!/^[A-Za-z0-9._-]+\.json$/.test(f)) continue;
+              try {
+                const doc = JSON.parse(fs.readFileSync(path.join(artRoot, dir.name, f), "utf8"));
+                const versions = Array.isArray(doc.versions) ? doc.versions : [];
+                const cur = versions[Number(doc.current_version || versions.length) - 1] || versions[versions.length - 1] || {};
+                const text = typeof cur.text === "string"
+                  ? cur.text
+                  : typeof cur.content === "string" ? cur.content : "";
+                out.push({
+                  id: String(doc.artifact_id || f.replace(/\.json$/, "")),
+                  title: String(doc.title || f.replace(/\.json$/, "")),
+                  type: String(doc.type || "text/markdown"),
+                  at: String(doc.updated_at || cur.at || doc.created_at || ""),
+                  owner: String(doc.owner_bot || ""),
+                  room_id: String(doc.room_id || ""),
+                  chars: text.length,
+                  text,
+                });
+              } catch (_) {
+                /* 单份坏文件不该让整页空掉 */
+              }
+            }
+          }
+          out.sort((a, b) => String(b.at).localeCompare(String(a.at)));
+          return out;
+        };
+        if (p === "/v1/artifacts") {
+          /* 群名：手机上「群 id」对人没用，能翻成名字就翻 */
+          /* 群面同样只有一个持有者：直接读 rooms.json 在 EVENT_ONLY 下拿到的是
+             陈旧副本（新建的群根本不在里面 ⇒ 手机产物列表全是空群名）。 */
+          let roomName = {};
+          try {
+            const roomsDoc = surface && typeof surface.loadRooms === "function" ? surface.loadRooms() : null;
+            const list = roomsDoc && Array.isArray(roomsDoc.rooms) ? roomsDoc.rooms : [];
+            roomName = Object.fromEntries(list.map((r) => [String(r.id || ""), String(r.title || "")]));
+          } catch (_) {
+            roomName = {};
+          }
+          const rows = readIndex().slice(0, 40).map((a) => ({
+            id: a.id, title: a.title, type: a.type, at: a.at, owner: a.owner, room_id: a.room_id, chars: a.chars,
+            room_title: roomName[a.room_id] || "",
+          }));
+          json(res, 200, { ok: true, count: rows.length, artifacts: rows });
+          return;
+        }
+        const wantId = String(urlObj.searchParams.get("id") || "").trim();
+        if (!wantId || !/^[A-Za-z0-9._-]{1,160}$/.test(wantId)) {
+          json(res, 400, { ok: false, error: "bad_artifact_id" });
+          return;
+        }
+        const row = readIndex().find((a) => a.id === wantId);
+        if (!row) {
+          json(res, 404, { ok: false, error: "artifact_not_found" });
+          return;
+        }
+        /* 产物正文前面那段 `--- artifact: report … ---` 是给机器看的头，
+           手机上读起来像一堆键值垃圾；展示前剥掉，原文不动。 */
+        let body = row.text;
+        if (body.startsWith("---")) {
+          const end = body.indexOf("\n---", 3);
+          if (end > 0) body = body.slice(end + 4).replace(/^\s*\n/, "");
+        }
+        const CAP = 120000;
+        const clipped = body.length > CAP;
+        json(res, 200, {
+          ok: true,
+          id: row.id,
+          title: row.title,
+          type: row.type,
+          at: row.at,
+          owner: row.owner,
+          chars: row.chars,
+          clipped,
+          text: clipped ? body.slice(0, CAP) + "\n\n…（正文过长，手机上只展开前 12 万字符）" : body,
+        });
+        return;
+      }
+
+      // 读某个桌面群组的正文（只读）。手机工作区里能看见 5 个群，但此前
+      // 点不动任何一条 —— 这里给群资料 + 转录，至少让「群」不是一排死行。
+      // 群发言仍走桌面那套 orchestrate（要团队预算/扇出），手机这版不伪造发送。
+      if (p === "/v1/room") {
+        if (req.method !== "GET" && req.method !== "HEAD") {
+          json(res, 405, { ok: false, error: "method_not_allowed", allow: "GET" });
+          return;
+        }
+        const auth = requireDeviceRead(req, res, raw);
+        if (!auth) return;
+        const id = String(urlObj.searchParams.get("id") || "").trim();
+        if (!id) {
+          json(res, 400, { ok: false, error: "missing id" });
+          return;
+        }
+        try {
+          const roomsDoc = surface && typeof surface.loadRooms === "function" ? surface.loadRooms() : null;
+          const botsDoc = JSON.parse(
+            fs.readFileSync(path.join(repoRoot, "data", "desktop", "bots.json"), "utf8"),
+          );
+          const rooms = roomsDoc && Array.isArray(roomsDoc.rooms) ? roomsDoc.rooms : [];
+          const row = rooms.find((r) => r && String(r.id) === id);
+          if (!row) {
+            json(res, 404, { ok: false, error: "room_not_found" });
+            return;
+          }
+          const bots = Array.isArray(botsDoc.bots) ? botsDoc.bots : [];
+          const nameById = new Map(bots.map((b) => [String(b.id || ""), String(b.name || b.id || "")]));
+          const members = (Array.isArray(row.members) ? row.members : []).slice(0, 12).map((mid) => ({
+            id: String(mid),
+            name: String(nameById.get(String(mid)) || mid),
+          }));
+          const messages = (Array.isArray(row.transcript) ? row.transcript : [])
+            .filter((m) => m && String(m.text || m.question || m.error || "").trim())
+            .slice(-200)
+            .map((m) => {
+              const kind = String(m.kind || m.role || "");
+              const role = kind === "user" ? "user" : kind === "bot_reply" ? "assistant" : "system";
+              const author =
+                String(m.name || "").trim() ||
+                (role === "user" ? "你" : role === "system" ? "系统" : nameById.get(String(m.speaker || "")) || String(m.speaker || ""));
+              return {
+                id: String(m.message_id || ""),
+                kind,
+                role,
+                author,
+                text: String(m.text || m.question || m.error || ""),
+                at: String(m.at || ""),
+              };
+            });
+          json(res, 200, {
+            ok: true,
+            id: String(row.id),
+            title: String(row.title || "未命名群组"),
+            members,
+            messages,
+          });
+        } catch (e) {
+          json(res, 500, { ok: false, error: "room_read_failed", message: String(e && e.message || e) });
+        }
+        return;
+      }
+
+      // 手机往群里交一句话：走桌面同一个 orchestrate 入口（不在这里另写扇出），
+      // 立刻 202 返回，正文由群转录异步长出来。手机端轮询 /v1/room 看结果。
+      if (p === "/v1/room/send") {
+        if (req.method !== "POST") {
+          json(res, 405, { ok: false, error: "method_not_allowed", allow: "POST" });
+          return;
+        }
+        const auth = deviceKeys.verifyDeviceTurn(deviceStoreNow(), req, raw, { nonceStore });
+        if (auth.ok && auth.device_id) deviceKeys.touchDevice(devicesPath, auth.device_id);
+        if (!auth.ok) {
+          json(res, 401, {
+            ok: false,
+            error: auth.error || "unauthorized",
+            ...(auth.error !== "unauthorized" ? { device_error: auth.error } : {}),
+            error_description: describeDeviceAuthFailure(auth.error, req),
+            next_step:
+              auth.error === "missing_device_credential"
+                ? "重新配对一次，让这台设备把公钥登记到机器上"
+                : auth.error === "stale_timestamp"
+                  ? "设备与这台机器的时间差太大，请校准系统时间后重试"
+                  : "请重新配对这台设备",
+          });
+          return;
+        }
+        if (!surface || typeof surface.orchestrateRoom !== "function") {
+          json(res, 503, { ok: false, error: "room_send_unavailable" });
+          return;
+        }
+        const body = payload && typeof payload === "object" && !Array.isArray(payload) ? payload : {};
+        const roomId = String(body.room_id || "").trim();
+        const text = String(body.text || "").trim();
+        if (!roomId) {
+          json(res, 400, { ok: false, error: "room_id_required" });
+          return;
+        }
+        if (!text) {
+          json(res, 400, { ok: false, error: "text_required" });
+          return;
+        }
+        try {
+          const roomsDoc = surface && typeof surface.loadRooms === "function" ? surface.loadRooms() : null;
+          const room = ((roomsDoc && Array.isArray(roomsDoc.rooms) ? roomsDoc.rooms : []) || []).find(
+            (r) => r && String(r.id) === roomId,
+          );
+          if (!room) {
+            json(res, 404, { ok: false, error: "room_not_found" });
+            return;
+          }
+          const messageId = "mobile-" + Date.now().toString(36) + "-" + crypto.randomBytes(4).toString("hex");
+          const running = surface.orchestrateRoom({
+            room: roomId,
+            task: text,
+            message_id: messageId,
+          });
+          // 群编排可能跑几分钟；HTTP 只负责「已接下」，正文靠群转录回读。
+          if (running && typeof running.catch === "function") {
+            running.catch((e) => {
+              console.warn("[cn-inbound] room orchestrate failed:", e && e.message ? e.message : e);
+            });
+          }
+          json(res, 202, {
+            ok: true,
+            accepted: true,
+            room_id: roomId,
+            message_id: messageId,
+            device_id: auth.device_id,
+          });
+        } catch (e) {
+          json(res, 500, {
+            ok: false,
+            error: "room_send_failed",
+            message: String((e && e.message) || e),
+          });
+        }
+        return;
+      }
+
+      // ===== 手机端「指挥」（P1 批 4）=====================================
+      // 插话 / 改向 / 刹停 / 换人 —— 走**桌面那同一个 surface 实例**（§3.2.3 (a)），
+      // 调**桌面那四个函数**（§1.3）：语义一个字不改，只是把 IPC 换成 HTTP。
+      //
+      // 五条不许越过的线（方案 §3.2.1 / §3.3）：
+      //   ① 鉴权**只认设备签名**（与 /v1/approvals、/v1/tasks 同构），**不回落共享 bearer**
+      //      —— 指挥那台机器上的团队，权限比发一轮对话重；
+      //   ② `task_sig` 形状是 `<room_id>|<message_id>`（带 `|`）⇒ 路径段必须
+      //      encodeURIComponent（寻址契约在 hosts/shared/task_view.js，**不许另抄一份正则**）；
+      //   ③ 错误码**一律如实回**产品已有的码，**不编**；
+      //   ④ 写操作全部落**可审计**的转录行（task_state/steered|replanned|cancelled|reassigned），
+      //      不静默；
+      //   ⑤ **不是新数据源**：Task 实体只有数据根里那**一份**，转录也只有那**一份**
+      //      （各自一个文件，桌面主进程与入站服务读的是同一批）。
+      {
+        const cmdRoute = taskView.matchTaskSigRoute(p);
+        if (cmdRoute) {
+          if (req.method !== "POST") {
+            json(res, 405, { ok: false, error: "method_not_allowed", allow: "POST" });
+            return;
+          }
+          const auth = deviceKeys.verifyDeviceTurn(deviceStoreNow(), req, raw, { nonceStore });
+          if (auth.ok && auth.device_id) deviceKeys.touchDevice(devicesPath, auth.device_id);
+          if (!auth.ok) {
+            // A2-4 同一口径：错误码一字不改，真原因与下一步放新增字段（不裸返回 code）。
+            json(res, 401, {
+              ok: false,
+              error: auth.error || "unauthorized",
+              ...(auth.error !== "unauthorized" ? { device_error: auth.error } : {}),
+              error_description: describeDeviceAuthFailure(auth.error, req),
+              next_step:
+                auth.error === "missing_device_credential"
+                  ? "重新配对一次，让这台设备把公钥登记到机器上（之后请求要带设备签名）"
+                  : auth.error === "unknown_device"
+                    ? "这台设备不在这台机器的登记表里（可能被吊销或配到了另一台机器），请重新配对"
+                    : auth.error === "stale_timestamp"
+                      ? "设备与这台机器的时间差太大，请校准系统时间后重试"
+                      : auth.error === "nonce_reused"
+                        ? "这个请求号已经被用过，请重试一次（每次请求要换新 nonce）"
+                        : auth.error === "bad_signature"
+                          ? "签名验不过：私钥与登记的公钥不是同一对，请重新配对"
+                          : "请重新配对这台设备",
+            });
+            return;
+          }
+          if (!surface) {
+            json(res, 503, { ok: false, error: "task_command_unavailable" });
+            return;
+          }
+          const body = payload && typeof payload === "object" && !Array.isArray(payload) ? payload : {};
+          const sig = String(cmdRoute.sig || "").trim();
+          const action = String(cmdRoute.action || "");
+          const roomId = String(body.room_id || "").trim();
+
+          /* 参数校验：错误码与**桌面那四个函数自己的校验顺序一致**
+             (product_surface.js 的 steerRoomTask / replanRoomTask /
+              reassignRoomTask / cancelRoomTask)—— 同一份输入，两边同一个码。 */
+          if (!sig) {
+            json(res, 400, { ok: false, error: "task_sig_required", action });
+            return;
+          }
+          if (!roomId) {
+            // 四个动作都要落可审计的转录行（§3.3）⇒ 没有群号就写不了 ⇒ 如实说缺。
+            json(res, 400, { ok: false, error: "room_id_required", action });
+            return;
+          }
+
+          let out = null;
+          try {
+            if (action === "steer") {
+              const text = String(body.text || "").trim();
+              if (!text) {
+                json(res, 400, { ok: false, error: "text_required", action });
+                return;
+              }
+              // 桌面 IPC:bitbot:rooms:task:steer → surface.steerRoomTask(...)
+              out = surface.steerRoomTask(sig, roomId, text);
+            } else if (action === "replan") {
+              const task = String(body.task || "").trim();
+              if (!task) {
+                json(res, 400, { ok: false, error: "task_required", action });
+                return;
+              }
+              // 桌面 IPC:bitbot:rooms:task:replan → surface.replanRoomTask(...)
+              out = surface.replanRoomTask(sig, roomId, task);
+            } else if (action === "cancel") {
+              const reason = String(body.reason || "user_stop").trim() || "user_stop";
+              // 桌面 IPC:bitbot:rooms:task:cancel → surface.cancelRoomTask(...)
+              out = surface.cancelRoomTask(sig, reason);
+            } else if (action === "swap") {
+              const fromBot = String(body.from_bot || "").trim();
+              const toBot = String(body.to_bot || "").trim();
+              if (!fromBot) {
+                json(res, 400, { ok: false, error: "from_bot_required", action });
+                return;
+              }
+              if (!toBot) {
+                json(res, 400, { ok: false, error: "to_bot_required", action });
+                return;
+              }
+              // 桌面 IPC:bitbot:rooms:task:reassign → surface.reassignRoomTask(...)
+              out = surface.reassignRoomTask(sig, roomId, fromBot, toBot);
+            } else {
+              json(res, 404, { ok: false, error: "task_command_not_found" });
+              return;
+            }
+          } catch (e) {
+            json(res, 500, { ok: false, error: "task_command_failed", action });
+            return;
+          }
+
+          if (!out || out.ok !== true) {
+            // 业务失败：如实回产品自己的码 + 对应的 HTTP 状态（参数缺失 400 /
+            // 找不到 404 / 业务失败 409），**不假装**。
+            const code = (out && out.error) || "task_command_failed";
+            json(res, taskCommandStatus(code), {
+              ok: false,
+              error: code,
+              action,
+              task_sig: sig,
+              room_id: roomId,
+            });
+            return;
+          }
+
+          /* 成功：回执按 §3.2.1 的形状（ok / device_id / …），并把产品自己的
+             诚实边界原样带出去（插话是「下一棒看得见」、换人是「下一棒生效」）。 */
+          const reply = {
+            ok: true,
+            device_id: auth.device_id,
+            action,
+            task_sig: sig,
+            room_id: roomId,
+          };
+          if (action === "steer") {
+            reply.scope = out.scope || "";
+            reply.current_turn_sees = out.current_turn_sees === true;
+          } else if (action === "replan") {
+            reply.task = String(out.task || "");
+            reply.message_id = String(out.message_id || "");
+            /* 【§3.2.4】改向的「立刻重跑」—— 桌面侧是 IPC handler 里
+               fire-and-forget 调 surface.orchestrateRoom({force:true})
+               (hosts/desktop/main.js 的 bitbot:rooms:task:replan)。
+               HTTP 侧**必须复刻这一步**，而且必须走**同一个 surface 实例**：
+               否则手机点了「改向」，转录里多了一条 replanned，但**没有人重跑**
+               —— 界面会说谎。 */
+            try {
+              Promise.resolve(
+                surface.orchestrateRoom({
+                  room: roomId,
+                  task: out.task,
+                  message_id: out.message_id,
+                  force: true,
+                }),
+              ).catch(() => { /* 重跑失败会自己落转录，这里不重复报 */ });
+            } catch (_) { /* 同上 */ }
+            reply.restarted = true;
+          } else if (action === "cancel") {
+            reply.cancelled = Number(out.cancelled || 0);
+            /* 桌面 IPC 在停掉之后会补一条 task_state/cancelled 转录行
+               (main.js 的 bitbot:rooms:task:cancel)—— HTTP 侧同样补：
+               没有这一行，Task 实体的状态不会变，指挥台上的这张卡**还停在「在跑」**。 */
+            try {
+              surface.appendRoomTranscript(roomId, {
+                kind: "task_state", room_id: roomId, task_sig: sig,
+                state: "cancelled", reason: String(body.reason || "user_stop").trim() || "user_stop",
+                at: new Date().toISOString(),
+              });
+            } catch (_) { /* 落盘失败不该让「已经停了」变成「没停」 */ }
+          } else if (action === "swap") {
+            reply.from_bot = String(out.from_bot || "");
+            reply.to_bot = String(out.to_bot || "");
+            reply.to_bot_name = String(out.to_bot_name || "");
+            reply.scope = out.scope || "";
+          }
+          json(res, 200, reply);
+          return;
+        }
+      }
+      // 手机安装页 + APK：公网可打开，不含凭证；APK 只从本仓的构建产物读，
+      // 没构建过就诚实 404，不拿一个旧包糊弄。
+      if (p === "/app" || p === "/app/") {
+        if (req.method !== "GET" && req.method !== "HEAD") {
+          json(res, 405, { ok: false, error: "method_not_allowed" });
+          return;
+        }
+        htmlApp(res, 200, appPageHtml(resolveApk(repoRoot)));
+        return;
+      }
+      /* 安装包清单：给「这台桌面现在挂出来的是哪个包」一个可核对的事实。
+         不含凭证，和 /app 一样公开；sha256 用来核对下载有没有被中间层换包。 */
+      if (p === "/app/update.json") {
+        if (req.method !== "GET" && req.method !== "HEAD") {
+          json(res, 405, { ok: false, error: "method_not_allowed", allow: "GET" });
+          return;
+        }
+        const apk = resolveApk(repoRoot);
+        if (!apk) {
+          json(res, 404, { ok: false, error: "android_apk_not_built" });
+          return;
+        }
+        res.writeHead(200, {
+          "Content-Type": "application/json; charset=utf-8",
+          "Cache-Control": "no-store",
+          "X-Content-Type-Options": "nosniff",
+        });
+        res.end(
+          JSON.stringify({
+            ok: true,
+            platform: "android",
+            channel: apk.channel,
+            signed: apkSigning(apk).signed,
+            signer_dn: apkSigning(apk).signer_dn,
+            version: apk.version,
+            version_code: apk.version_code,
+            size: apk.size,
+            sha256: apkSha256(apk),
+            built_at: apk.built_at,
+            url: "/app.apk",
+            hosted_by: "desktop",
+            note:
+              apkSigning(apk).signed === "release"
+                ? "release 密钥签名，可覆盖安装同签名的新版本。"
+                : apkSigning(apk).signed === "debug"
+                  ? "签名是 Android Debug 密钥；换正式签名包前必须先卸载。"
+                  : "本机没有 apksigner，签名未核对；换正式签名包前先卸载。",
+          }),
+        );
+        return;
+      }
+      if (p === "/app.apk") {
+        if (req.method !== "GET" && req.method !== "HEAD") {
+          json(res, 405, { ok: false, error: "method_not_allowed" });
+          return;
+        }
+        const apk = resolveApk(repoRoot);
+        if (!apk) {
+          json(res, 404, { ok: false, error: "android_apk_not_built" });
+          return;
+        }
+        res.writeHead(200, {
+          "Content-Type": "application/vnd.android.package-archive",
+          "Content-Length": apk.size,
+          "Content-Disposition":
+            'attachment; filename="BitBot-' + (apk.version || "apk") + '-' + apk.channel + '.apk"',
+          "Cache-Control": "no-store",
+          "X-Content-Type-Options": "nosniff",
+        });
+        if (req.method === "HEAD") {
+          res.end();
+          return;
+        }
+        fs.createReadStream(apk.path).pipe(res);
+        return;
+      }
+      // 手机浏览器远程指挥页。页面本身不含凭证；token 从 URL fragment 读一次，
+      // 真正的鉴权仍由下面的 /v1/turn 做（这一页不新增任何执行入口）。
+      if ((p === "/m" || p === "/m/" || p === "/remote") && (req.method === "GET" || req.method === "HEAD")) {
+        htmlApp(res, 200, renderMobileConsole({ hostName: os.hostname() }));
+        return;
       }
       // 配对落地页（只读）：桌面「复制配对链接」复制出去的就是这一页。
       // GET / 与 GET /pair 同页 —— 用户常常只粘得到裸地址，别让他撞 404。
@@ -1296,7 +2439,11 @@ function createCnInboundServer(opts = {}) {
           json(res, 400, { ok: false, error: "bad_request" });
           return;
         }
-        if (machineKind !== "android" && machineKind !== "ios") {
+        // "mobile" = 浏览器控制台（/m）按设备身份配对：它同样只交公钥、私钥留浏览器，
+        // 之后每发一个回合都带 x-bitbot-* 签名。和 android/ios 走同一张登记表、
+        // 同一套验签，不为浏览器单开口令后门。
+        // （kind 用 mobile 而不是 web：机器身份/花名册按 kind 归一，web 会掉进 desktop。）
+        if (machineKind !== "android" && machineKind !== "ios" && machineKind !== "mobile") {
           json(res, 400, { ok: false, error: "bad_request" });
           return;
         }
@@ -1337,16 +2484,20 @@ function createCnInboundServer(opts = {}) {
         // 169.254 bottom) instead of raw os.networkInterfaces() enumeration order.
         const actualPort = state.port || port;
         const localHost = host === "0.0.0.0" ? "127.0.0.1" : host;
-        let baseUrl = `http://${localHost}:${actualPort}`;
-        let baseScope = "loopback";
-        try {
-          const ifacesFn = typeof opts.networkInterfaces === "function" ? opts.networkInterfaces : () => os.networkInterfaces() || {};
-          const ranked = rankLanIPv4(ifacesFn());
-          if (ranked.length) {
-            baseUrl = `http://${ranked[0].ip}:${actualPort}`;
-            baseScope = ranked[0].scope || classifyScope(ranked[0].ip);
-          }
-        } catch (_) { /* fallback to loopback */ }
+        // 公网域名优先：手机扫码/在蜂窝下配对时，回执必须给它能走到的地址。
+        const publicBase = requestBaseUrl(req);
+        let baseUrl = publicBase || `http://${localHost}:${actualPort}`;
+        let baseScope = publicBase ? "public" : "loopback";
+        if (!publicBase) {
+          try {
+            const ifacesFn = typeof opts.networkInterfaces === "function" ? opts.networkInterfaces : () => os.networkInterfaces() || {};
+            const ranked = rankLanIPv4(ifacesFn());
+            if (ranked.length) {
+              baseUrl = `http://${ranked[0].ip}:${actualPort}`;
+              baseScope = ranked[0].scope || classifyScope(ranked[0].ip);
+            }
+          } catch (_) { /* fallback to loopback */ }
+        }
         // 地雷（A2-4）：登记表一旦非空，入站就**只认设备凭证**（:854 那条口径）。
         // 这时候还发一把 bearer 给没登记成功的设备，等于让用户走进一个
         // 「配对了但下不了单、连自己下的单也看不见」的洞 —— 回执必须把这件事说在前面。
@@ -1367,6 +2518,10 @@ function createCnInboundServer(opts = {}) {
         // A3-6：中转四栏只在**配齐**时出现（PH-01/PH-02/PH-04），且只在成功回执里（PH-05）。
         const handoff = currentRelayHandoff();
         if (handoff) redeemBody.relay = handoff;
+        // 浏览器控制台（/m）用 omit_turn_token 换登记：它只做设备签名，不该让
+        // 共享 bearer 落进网页里 —— /pair 页那句「别让令牌落到浏览器」在这里同样成立。
+        // 手机 App 不带这个字段，回执形状一字不变。
+        if (payload.omit_turn_token === true) redeemBody.turn_token = "";
         json(res, 200, redeemBody);
         return;
       }
@@ -1462,12 +2617,17 @@ function createCnInboundServer(opts = {}) {
         }
         const enq = await enqueueTurn(machineKind, String(text), {
           session_id: sessionId,
+          // 手机选的是桌面上的哪个 Bot：身份仍由设备凭证决定，bot_id 只是
+          // 「这一轮用谁的会话/人格」，不是可自报的机器身份。
+          bot_id: String((payload && (payload.bot_id || payload.botId)) || "").trim(),
           source: "v1_turn",
           machine_kind: machineKind,
           // B-2 + B-4a: 机器身份来自凭证(设备 id),不是 payload。
           device_id: (auth && auth.device_id) || "",
         });
         const turn = enq.turnResult || { ok: false, error: "no onTurn handler" };
+        /* 回合成功才落库：失败那一轮在桌面上也只是错误卡，不该静默写进历史。 */
+        if (turn && turn.ok) appendTurnToDesktopSession(sessionId, String(text), turn);
         appendJsonl(path.join(logDir, "events.jsonl"), {
           channel: "v1_turn",
           machine_kind: machineKind,
@@ -1770,6 +2930,7 @@ function createCnInboundServer(opts = {}) {
           "GET|POST /wecom/callback",
           "POST /v1/turn",
           "GET /v1/events（事件流：SSE，或 ?format=json 读一次；游标 ?since=<seq>，旧名 ?from_seq=<seq>，需设备凭证）",
+          "GET /v1/tasks（任务清单：这台机器上正在跑/要你拍板的任务，需设备凭证）",
           "GET /v1/pair/discover",
           "POST /v1/pair/redeem",
           "GET /health",
@@ -1880,4 +3041,4 @@ function createCnInboundServer(opts = {}) {
   return { start, stop, status, server, pairingManager, refreshDeviceStore };
 }
 
-module.exports = { createCnInboundServer };
+module.exports = { createCnInboundServer, readDesktopWorkspace };

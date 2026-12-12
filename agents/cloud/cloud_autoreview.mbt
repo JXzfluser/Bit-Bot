@@ -3,11 +3,12 @@
 
 ///|
 /// Pending cloud action awaiting Auto-review / smart-mode approval.
+#derive(Eq, Debug)
 pub(all) struct CloudAgentAction {
   bc_id : String
   action : String
   risk_summary : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend CloudAgentAction with Eq::{equal, not_equal}

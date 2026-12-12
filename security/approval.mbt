@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ApprovalClass {
   Shell
   LocalMachine
@@ -7,7 +8,7 @@ pub(all) enum ApprovalClass {
   ExternalSend
   Purchase
   Destructive
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend ApprovalClass with Eq::{not_equal, equal}
@@ -29,12 +30,13 @@ pub fn ApprovalClass::label(self : ApprovalClass) -> String {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ApprovalDecision {
   Allow
   Deny(reason~ : String)
   NeedUser(reason~ : String)
   Escalate
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend ApprovalDecision with Eq::{not_equal, equal}
@@ -43,13 +45,14 @@ pub extend ApprovalDecision with Eq::{not_equal, equal}
 pub extend ApprovalDecision with Debug::{to_repr}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct ApprovalRequest {
   id : String
   class_ : ApprovalClass
   summary : String
   payload_json : String
   irreversible : Bool
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend ApprovalRequest with Eq::{not_equal, equal}
@@ -59,11 +62,12 @@ pub extend ApprovalRequest with Debug::{to_repr}
 
 ///|
 /// Auto-review style gate.
+#derive(Eq, Debug)
 pub(all) struct ApprovalGate {
   allow_shell : Bool
   allow_external_send : Bool
   auto_allow_reversible : Bool
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend ApprovalGate with Eq::{not_equal, equal}
@@ -154,11 +158,12 @@ pub fn ApprovalGate::evaluate(
 
 ///|
 /// CM-2143 / SEC-06 / PERM-04: terminal state of a send after refuse or expiry.
+#derive(Eq, Debug)
 pub(all) enum SendTerminalState {
   Refused(reason~ : String)
   Expired(reason~ : String)
   Authorized
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend SendTerminalState with Eq::{equal, not_equal}

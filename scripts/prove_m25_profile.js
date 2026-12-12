@@ -166,7 +166,21 @@ function main() {
   searchAt >= 0 && listAt > searchAt
     ? ok("会话面板有搜索框，位于真实会话列表之前（GP-123）")
     : bad("session search", "missing or misplaced");
-  /\.sess-group \{/.test(html) && /sessDayBucket\(s\.updated_at\)/.test(html)
+  /* .sess-group 的样式在 ui_components.css / ui_chrome.css（CSS 已按职责拆分），
+     只在 index.html 里找等于守着一个已经搬走的地址 —— 恒红。 */
+  const shellCss = (() => {
+    const files = new Set();
+    for (const m of html.matchAll(/<link[^>]+href="([^"]+\.css)(?:\?[^"]*)?"/g)) {
+      files.add(path.join(REPO, "hosts/desktop", m[1].replace(/^\.\//, "")));
+    }
+    for (const f of fs.readdirSync(path.join(REPO, "hosts/desktop"))) {
+      if (f.endsWith(".css")) files.add(path.join(REPO, "hosts/desktop", f));
+    }
+    let out = "";
+    for (const f of files) { try { out += fs.readFileSync(f, "utf8"); } catch (_) {} }
+    return out;
+  })();
+  /\.sess-group \{/.test(html + "\n" + shellCss) && /sessDayBucket\(s\.updated_at\)/.test(html)
     ? ok("会话按 updated_at 分 今天 / 昨天 / 更早（不是假分组）")
     : bad("date groups", "sess-group or bucket missing");
   /window\.bitbot\.sessions\.rename\(/.test(html) && /window\.bitbot\.sessions\.delete\(/.test(html)

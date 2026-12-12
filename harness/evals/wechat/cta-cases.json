@@ -1,0 +1,65 @@
+{
+  "version": "2026-12-10",
+  "note": "产品 A/B 判定的回归语料。real_drafts 是已提交的 9 份沙盒草稿；synthetic 用同一份真实草稿正文做底，只替换文末，避免把正文其他 blocker 混进来。只用于 harness 探针，不改产品代码。",
+  "base_draft": "harness/reports/content-sandbox/sandbox-2026-12-10T14-53-05-235Z-thin-shell/draft-1.md",
+  "real_drafts": [
+    "harness/reports/content-sandbox/sandbox-2026-12-10T14-47-27-996Z-h3.1-stats/draft-1.md",
+    "harness/reports/content-sandbox/sandbox-2026-12-10T14-47-27-996Z-h3.1-stats/draft-2.md",
+    "harness/reports/content-sandbox/sandbox-2026-12-10T14-47-27-996Z-h3.1-stats/draft-3.md",
+    "harness/reports/content-sandbox/sandbox-2026-12-10T14-53-05-235Z-thin-shell/draft-1.md",
+    "harness/reports/content-sandbox/sandbox-2026-12-10T14-53-05-235Z-thin-shell/draft-2.md",
+    "harness/reports/content-sandbox/sandbox-2026-12-10T14-53-05-235Z-thin-shell/draft-3.md",
+    "harness/reports/content-sandbox/sandbox-2026-12-10T14-53-05-206Z-zero-topics/draft-1.md",
+    "harness/reports/content-sandbox/sandbox-2026-12-10T14-53-05-206Z-zero-topics/draft-2.md",
+    "harness/reports/content-sandbox/sandbox-2026-12-10T14-53-05-206Z-zero-topics/draft-3.md"
+  ],
+  "synthetic": [
+    {
+      "id": "dot-choice",
+      "expect": "pass",
+      "tail": "A. 先补链接：把 3 个来源挂到选题上，再决定写哪条。\nB. 先砍题：删掉没有来源的题，只留能核对的那条。"
+    },
+    {
+      "id": "colon-choice",
+      "expect": "pass",
+      "tail": "A：先补链接，把 3 个来源挂到选题上。\nB：先砍题，删掉没有来源的题。"
+    },
+    {
+      "id": "enum-choice",
+      "expect": "pass",
+      "tail": "A、先补链接，把 3 个来源挂到选题上。\nB、先砍题，删掉没有来源的题。"
+    },
+    {
+      "id": "only-a",
+      "expect": "block",
+      "tail": "A. 先补链接：把 3 个来源挂到选题上。"
+    },
+    {
+      "id": "only-b",
+      "expect": "block",
+      "tail": "B. 先砍题：删掉没有来源的题。"
+    },
+    {
+      "id": "short-list",
+      "expect": "block",
+      "tail": "A. 这是背景\nB. 这是结论"
+    },
+    {
+      "id": "stock-a",
+      "expect": "block",
+      "tail": "A 股今天涨了，B 股跌了。"
+    },
+    {
+      "id": "plain-list-long",
+      "expect": "block",
+      "tail": "A. 这是第一点，展开说明一下背景和原因。\nB. 这是第二点，展开说明一下结论和影响。"
+    }
+  ],
+  "known_issues": [
+    {
+      "id": "mention-a",
+      "tail": "我选了 A 方案，没选 B。",
+      "note": "当前产品已经放行：/选\\s*[ABC]\\b/ 会命中「没选 B」。不是本次补丁引入；若要修，需要单独收紧「选 A/B」的负向语境，风险比放宽 A./B. 更高。"
+    }
+  ]
+}

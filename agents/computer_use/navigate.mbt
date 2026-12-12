@@ -2,6 +2,7 @@
 /// CM-2160: browser navigate — mock Host/kernel-contract outcome (no real browser).
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct NavigateResult {
   url : String
   /// Public page reached successfully.
@@ -9,7 +10,7 @@ pub(all) struct NavigateResult {
   public_page : Bool
   blocked : Bool
   evidence : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend NavigateResult with Eq::{equal, not_equal}

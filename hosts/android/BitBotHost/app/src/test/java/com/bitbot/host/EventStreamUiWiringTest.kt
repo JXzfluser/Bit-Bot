@@ -74,6 +74,14 @@ class EventStreamUiWiringTest {
     System.setProperty("user.dir", empty.absolutePath)
     TurnBridge.bind(RuntimeEnvironment.getApplication())
     TurnCoordinator.resetForProcessRestart()
+    openChatTab()
+  }
+
+  /** 首屏是工作区；本类断的是聊天页，必须显式走一次「直达聊天」。 */
+  private fun openChatTab() {
+    compose.waitForIdle()
+    compose.runOnUiThread { compose.activity.openChat() }
+    compose.waitForIdle()
   }
 
   @After

@@ -15,13 +15,14 @@ pub fn charter_distinct_desktops() -> Bool {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct SharedBoxCharterCheck {
   shared_fs : Bool
   distinct_desktops : Bool
   agent_a_sees_agent_b_write : Bool
   desktop_a_display : String
   desktop_b_display : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend SharedBoxCharterCheck with Eq::{equal, not_equal}

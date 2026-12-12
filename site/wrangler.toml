@@ -1,0 +1,4 @@
+# Pages 项目只服务这个目录。不要把仓库根目录设成构建根。
+name = "bitbot-charter"
+compatibility_date = "2026-12-12"
+pages_build_output_dir = "."

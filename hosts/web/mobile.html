@@ -1,0 +1,2121 @@
+<!doctype html>
+<html lang="zh-CN" data-app="bitbot-mobile-shell">
+<head>
+<meta charset="utf-8" />
+<link rel="icon" href="data:," />
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1" />
+<meta name="theme-color" content="#0a0c10" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<title>Bit Bot</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#0b1020" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f4f6fb" media="(prefers-color-scheme: light)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Bit Bot">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="icon" href="/icons/icon-192.png">
+<style>
+  :root{
+    --bg:#090b0f;
+    --surface:#11151c;
+    --surface-2:#171d26;
+    --surface-3:#1f2733;
+    --hairline:rgba(255,255,255,.065);
+    --hairline-strong:rgba(255,255,255,.11);
+    --text:#e9eef5;
+    --text-dim:#98a4b3;
+    --text-faint:#636e7c;
+    --accent:#3b82f6;
+    --accent-2:#6366f1;
+    --good:#34d399;
+    --warn:#fbbf24;
+    --bad:#f87171;
+    --r-lg:22px; --r-md:16px; --r-sm:11px;
+    --safe-t:env(safe-area-inset-top,0px);
+    --safe-b:env(safe-area-inset-bottom,0px);
+    --shadow:0 16px 40px rgba(0,0,0,.5);
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%;margin:0}
+  body{
+    background:radial-gradient(120% 55% at 50% -12%, rgba(59,130,246,.11), transparent 62%), var(--bg);
+    color:var(--text);
+    font:15px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue",sans-serif;
+    display:flex;flex-direction:column;overscroll-behavior:none;
+  }
+
+  /* 亮色不是"反色"：底、描边、气泡各给一组真值，免得白底上一片灰糊。 */
+  :root[data-theme="light"]{
+    --bg:#f4f6fb; --surface:#ffffff; --surface-2:#f2f5fa; --surface-3:#e8edf5;
+    --hairline:rgba(15,23,42,.08); --hairline-strong:rgba(15,23,42,.14);
+    --text:#0f172a; --text-dim:#4b556b; --text-faint:#8b95a8;
+    --shadow:0 16px 40px rgba(15,23,42,.10);
+  }
+  :root[data-theme="light"] body{background:radial-gradient(120% 55% at 50% -12%, rgba(59,130,246,.10), transparent 62%), var(--bg)}
+  :root[data-theme="light"] header{background:linear-gradient(to bottom, rgba(255,255,255,.95), rgba(255,255,255,.72))}
+  :root[data-theme="light"] nav{background:rgba(255,255,255,.92)}
+  :root[data-theme="light"] .composer{background:linear-gradient(to top, rgba(255,255,255,.98), rgba(255,255,255,.86))}
+  :root[data-theme="light"] .dot{box-shadow:0 0 0 3px rgba(15,23,42,.05)}
+  :root[data-theme="light"] .bubble code,
+  :root[data-theme="light"] .doc .body code,
+  :root[data-theme="light"] .gate code{background:rgba(15,23,42,.06)}
+  :root[data-theme="light"] .bubble strong{color:#0b1220}
+  :root[data-theme="light"] .aref{background:linear-gradient(180deg,rgba(59,130,246,.08),rgba(59,130,246,.02))}
+  :root[data-theme="light"] .aref .areftop{color:#2563eb}
+  :root[data-theme="light"] .doc .vmore{color:#2563eb}
+  :root[data-theme="light"] .sheet{background:rgba(15,23,42,.35)}
+  :root[data-theme="light"] #toast{background:#fff1f0;color:#8a1f1a;border-color:rgba(248,113,113,.4)}
+  :root[data-theme="light"] .msg.sys .bubble{color:var(--text-dim)}
+  :root[data-theme="light"] .blk{background:#fff1f0;border-color:rgba(248,113,113,.35);color:#8a1f1a}
+  :root[data-theme="light"] .blk.warn{background:#fff8e6;border-color:rgba(180,120,0,.28);color:#7a5200}
+
+  /* ── 顶栏 ─────────────────────────────────────────── */
+  header{
+    position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:8px;
+    padding:calc(8px + var(--safe-t)) 14px 8px;
+    background:linear-gradient(to bottom, rgba(9,11,15,.94), rgba(9,11,15,.66));
+    backdrop-filter:saturate(170%) blur(20px);-webkit-backdrop-filter:saturate(170%) blur(20px);
+    border-bottom:1px solid var(--hairline);
+  }
+  .brand{display:flex;align-items:center;gap:9px;min-width:0;flex:1}
+  .brand .logo{
+    width:30px;height:30px;border-radius:10px;flex:0 0 auto;
+    background:linear-gradient(135deg,var(--accent),var(--accent-2));
+    display:grid;place-items:center;font-weight:700;font-size:14px;color:#fff;
+    box-shadow:0 6px 18px rgba(59,130,246,.34);
+  }
+  .brand h1{margin:0;font-size:17px;font-weight:650;letter-spacing:.1px;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+  .pill{display:inline-flex;align-items:center;gap:6px;padding:5px 9px;border-radius:999px;flex:0 0 auto;
+    background:var(--surface-2);border:1px solid var(--hairline);font-size:11.5px;color:var(--text-dim);white-space:nowrap}
+  .dot{width:6px;height:6px;border-radius:50%;background:var(--text-faint);box-shadow:0 0 0 3px rgba(255,255,255,.04)}
+  .dot.on{background:var(--good);box-shadow:0 0 0 3px rgba(52,211,153,.13)}
+  .dot.off{background:var(--bad);box-shadow:0 0 0 3px rgba(248,113,113,.13)}
+  .icon-btn{width:34px;height:34px;flex:0 0 auto;border-radius:12px;border:1px solid var(--hairline);
+    background:var(--surface-2);color:var(--text);display:grid;place-items:center;
+    padding:0;font-size:17px;font-weight:400}
+  .icon-btn:active{background:var(--surface-3)}
+  #back{font-size:22px;line-height:1;padding-bottom:2px}
+
+  /* 底部导航是 fixed 的：不给 main 留出导航高度，输入区会被压在导航下面 ——
+     看得见、点不到，「发不出去」就是这么来的（真机复现过）。 */
+  main{flex:1;min-height:0;display:flex;flex-direction:column;padding-bottom:calc(58px + var(--safe-b))}
+  .pane{flex:1;min-height:0;display:none;flex-direction:column}
+  .pane.on{display:flex}
+
+  /* ── 分组列表 ─────────────────────────────────────── */
+  .list{flex:1;overflow:auto;padding:12px 14px calc(100px + var(--safe-b));scrollbar-width:none}
+  .list::-webkit-scrollbar{display:none}
+  .section{font-size:11.5px;letter-spacing:.4px;color:var(--text-faint);padding:4px 6px 8px}
+  /* 本周漏斗：四个数一行读完，转化率跟在标签后面，不画假图表 */
+  .funnel{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--hairline);
+    border:1px solid var(--hairline);border-radius:var(--r-md);overflow:hidden}
+  .funnel .fcell{background:var(--surface);padding:11px 4px 9px;text-align:center}
+  .funnel .fnum{font-size:20px;font-weight:650;letter-spacing:-.02em;color:var(--text)}
+  .funnel .fnum.zero{color:var(--text-faint);font-weight:550}
+  .funnel .flabel{margin-top:2px;font-size:11px;color:var(--text-faint)}
+  .funnel .frate{color:var(--text-dim)}
+  .group{background:var(--surface);border:1px solid var(--hairline);border-radius:var(--r-md);overflow:hidden}
+  .row{display:flex;gap:12px;align-items:center;padding:12px 13px;position:relative;
+    transition:background .14s ease}
+  .row:active{background:var(--surface-2)}
+  .row+.row{border-top:1px solid var(--hairline)}
+  .avatar{width:42px;height:42px;border-radius:13px;flex:0 0 auto;display:grid;place-items:center;
+    font-weight:650;font-size:15px;color:#fff;background:linear-gradient(135deg,#3b82f6,#6366f1)}
+  .avatar.a{background:linear-gradient(135deg,#f59e0b,#ef4444)}
+  .avatar.b{background:linear-gradient(135deg,#10b981,#0ea5e9)}
+  .avatar.c{background:linear-gradient(135deg,#8b5cf6,#ec4899)}
+  .avatar.d{background:linear-gradient(135deg,#14b8a6,#22c55e)}
+  .row .txt{min-width:0;flex:1}
+  .row .n{font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+    display:flex;align-items:center;gap:7px}
+  /* 内容线的标题与约束要能看全：单行截断会把「写给谁」和「下一批怎么做」切掉。 */
+  .row.content .n,.row.constraint .n{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;
+    white-space:normal;overflow:hidden;line-height:1.42}
+  .row.constraint .n{font-size:13.5px;font-weight:550;color:var(--text-dim)}
+  .row .m{margin-top:3px;font-size:12.5px;color:var(--text-faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .row .m.bad{color:rgba(248,113,113,.85)}
+  /* 交付失败：一行结论 + 可展开原文。不再把系统错误当正文铺在气泡里。 */
+  .frow{margin:10px 14px;padding:10px 12px;border-radius:14px;border:1px solid rgba(248,113,113,.26);
+    background:rgba(248,113,113,.07);cursor:pointer}
+  .fhead{display:flex;align-items:center;gap:8px}
+  .fdot{flex:0 0 16px;width:16px;height:16px;border-radius:50%;background:rgba(248,113,113,.18);
+    color:var(--bad);font-size:11px;font-weight:700;line-height:16px;text-align:center}
+  .ftitle{font-size:13px;font-weight:600;color:#ffb4b4}
+  .freason{margin-top:5px;font-size:12px;line-height:1.55;color:var(--text-dim);
+    display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .frow.open .freason{-webkit-line-clamp:unset}
+  .ffull{margin-top:8px;padding-top:8px;border-top:1px solid rgba(248,113,113,.18);
+    font-size:12px;line-height:1.65;color:var(--text-dim);white-space:pre-wrap;word-break:break-word}
+  .row .tail{flex:0 0 auto;display:flex;align-items:center;gap:6px;color:var(--text-faint);font-size:11px;
+    font-variant-numeric:tabular-nums}
+  .chev{width:7px;height:7px;border-right:1.6px solid var(--text-faint);border-top:1.6px solid var(--text-faint);
+    transform:rotate(45deg);margin-right:2px}
+
+  /* ── 对话 ─────────────────────────────────────────── */
+  #msgs{flex:1;overflow:auto;padding:14px 14px calc(10px + var(--safe-b));display:flex;flex-direction:column;gap:14px}
+  #msgs{scrollbar-width:none}
+  #msgs::-webkit-scrollbar{display:none}
+  .msg{display:flex;gap:9px;max-width:100%}
+  .msg .who{width:28px;height:28px;border-radius:9px;flex:0 0 auto;margin-top:20px;
+    display:grid;place-items:center;font-size:11.5px;font-weight:650;color:#fff;
+    background:linear-gradient(135deg,#3b82f6,#6366f1)}
+  .msg .col{min-width:0;max-width:100%}
+  .msg .meta{font-size:11.5px;color:var(--text-faint);margin:0 0 5px 2px}
+  .bubble{max-width:100%;padding:11px 14px;border-radius:18px;font-size:15px;line-height:1.68;
+    word-break:break-word;background:var(--surface-2);border:1px solid var(--hairline);
+    border-bottom-left-radius:7px}
+  .msg.user{justify-content:flex-end}
+  .msg.user .bubble{background:linear-gradient(135deg,var(--accent),var(--accent-2));border:none;color:#fff;
+    border-bottom-right-radius:7px;border-bottom-left-radius:18px;box-shadow:0 10px 24px rgba(59,130,246,.2)}
+  .daybar{display:flex;justify-content:center;margin:2px 0 2px}
+  .daybar span{font-size:11px;color:var(--text-faint);background:var(--surface);border:1px solid var(--hairline);
+    padding:3px 10px;border-radius:999px;letter-spacing:.3px}
+  .msg.sys{justify-content:center}
+  .msg.sys .bubble{background:transparent;border:1px dashed var(--hairline-strong);
+    color:var(--text-faint);font-size:12px;border-radius:12px;padding:6px 12px}
+  .bubble p{margin:0 0 10px}
+  .bubble p:last-child{margin-bottom:0}
+  .bubble h4{margin:14px 0 6px;font-size:14.5px;font-weight:650;color:var(--text)}
+  .bubble h4:first-child{margin-top:0}
+  .bubble ul{margin:6px 0;padding-left:18px}
+  .bubble li{margin:3px 0}
+  .bubble code{font:12.5px/1.5 ui-monospace,Menlo,monospace;background:rgba(255,255,255,.07);
+    padding:1px 5px;border-radius:5px}
+  .bubble strong{font-weight:650;color:#fff}
+  .more{margin-top:8px;font-size:12.5px;color:#8fb8ff;background:none;border:none;padding:0}
+  .more.older{display:block;width:100%;margin:0 0 12px;padding:10px;font-size:12.5px;color:var(--text-dim);
+    background:rgba(255,255,255,.05);border:1px solid var(--hairline);border-radius:12px}
+  .row.more-row{justify-content:center;color:var(--text-dim);font-size:13px}
+  .pendingbar{display:flex;align-items:center;gap:8px;margin:6px 14px 12px;padding:10px 12px;
+    border-radius:14px;background:rgba(59,130,246,.10);border:1px solid rgba(59,130,246,.25);
+    color:#a9c7ff;font-size:12.5px}
+  .pendingbar .pdot{width:8px;height:8px;border-radius:50%;background:var(--accent);
+    animation:pulse 1.2s ease-in-out infinite}
+  @keyframes pulse{0%,100%{opacity:.35;transform:scale(.85)}50%{opacity:1;transform:scale(1)}}
+
+  /* 产物正文 */
+  .doc{background:var(--surface);border:1px solid var(--hairline);border-radius:18px;padding:16px 16px 18px}
+  .doc h3{margin:0 0 4px;font-size:16.5px;font-weight:650;line-height:1.4}
+  .doc .sub{font-size:11.5px;color:var(--text-faint);margin-bottom:14px}
+  .doc .body{font-size:14.5px;line-height:1.8;color:var(--text-dim)}
+  .doc .body h4{margin:16px 0 6px;font-size:14.5px;color:var(--text);font-weight:650}
+  .doc .body p{margin:0 0 10px}
+  .aref{margin:6px 0 14px 0;padding:12px 14px;border-radius:14px;border:1px solid rgba(59,130,246,.35);
+    background:linear-gradient(180deg,rgba(59,130,246,.12),rgba(59,130,246,.04))}
+  .aref .areftop{font-size:11.5px;letter-spacing:.3px;color:#8fb8ff}
+  .aref .areftitle{margin-top:5px;font-size:14.5px;line-height:1.5;color:var(--text);white-space:pre-wrap}
+  .aref .arefhint{margin-top:6px;font-size:12px;color:var(--text-faint)}
+  .doc .body hr{border:none;border-top:1px solid var(--hairline);margin:16px 0}
+  .doc .vwrap{margin:-6px 0 12px}
+  .doc .vmore{background:none;border:none;padding:0;color:#8fb8ff;font-size:12.5px;font-family:inherit}
+  .doc .vlist{margin-top:8px;display:flex;flex-direction:column;gap:4px}
+  .doc .vrow{font-size:12.5px;color:var(--text-faint);line-height:1.6}
+  .doc .rarow{display:flex;flex-wrap:wrap;gap:9px;margin-top:14px}
+  /* 四个动作挤一行会把「进公众号草稿箱」竖排成两行字：多于两个就 2×2。 */
+  .doc .rarow.many .rbtn{flex:1 1 calc(50% - 9px);min-width:calc(50% - 9px);line-height:1.35}
+  .doc .rarow .rbtn{color:var(--text-dim);border:1px solid var(--hairline)}
+  .sheet{position:fixed;inset:0;z-index:60;display:flex;align-items:flex-end;background:rgba(0,0,0,.55)}
+  .sheetbox.tall{max-height:92vh}
+  .sheetbox{width:100%;max-height:70vh;overflow:auto;background:var(--surface);border-radius:18px 18px 0 0;
+    padding:16px 16px calc(14px + var(--safe-b));border-top:1px solid var(--hairline)}
+  .sheetbox h3{margin:0 0 12px;font-size:15px;font-weight:650}
+  .sheetlist{display:flex;flex-direction:column}
+  .sheetrow{padding:12px 2px;border-bottom:1px solid var(--hairline)}
+  .sheetrow .n{font-size:14px;color:var(--text)}
+  .sheetrow .m{margin-top:3px;font-size:12px;color:var(--text-faint)}
+  .sheetempty{padding:14px 2px;font-size:13px;color:var(--text-faint)}
+  .sheetcancel{margin-top:10px;padding:12px;text-align:center;font-size:14px;color:var(--text-dim);
+    border:1px solid var(--hairline);border-radius:12px}
+  .doc .rbar{margin-top:16px;padding-top:14px;border-top:1px solid var(--hairline)}
+  .doc .rtip{font-size:12.5px;color:var(--text-faint);margin-bottom:9px}
+  .doc .rnote{font-size:12.5px;color:#ffb0b0;margin:-3px 0 9px;line-height:1.6}
+  .doc .rrow{display:flex;gap:9px}
+  .doc .rbtn{flex:1;padding:10px 12px;border-radius:11px;background:transparent;font-size:14px;font-family:inherit}
+  .doc .rbtn.ok{color:#71dc9d;border:1px solid rgba(113,220,157,.42)}
+  .doc .rbtn.no{color:#ff9b9b;border:1px solid rgba(255,120,120,.38)}
+  .doc .rbtn:disabled{opacity:.45}
+  .doc .rinput{width:100%;margin:9px 0;padding:10px 12px;border-radius:11px;background:rgba(255,255,255,.04);
+    border:1px solid var(--hairline);color:var(--text);font-size:13.5px;font-family:inherit;line-height:1.6;resize:none}
+  .doc .body p.quote{margin:0 0 12px;padding:2px 0 2px 10px;border-left:2px solid rgba(255,255,255,.14);color:var(--text-faint)}
+  .doc .body li{margin:3px 0}
+  .doc .body ul,.doc .body ol{margin:6px 0;padding-left:18px}
+  /* 表格在 390px 上放不下五列：一行一块，列名在左、值在右，值里的 <br> 换行。 */
+  .doc .body .tbl{margin:8px 0 12px;display:flex;flex-direction:column;gap:8px}
+  .doc .body .trow{background:rgba(255,255,255,.03);border:1px solid var(--hairline);border-radius:10px;padding:8px 10px}
+  .doc .body .pair{display:flex;gap:8px;font-size:13.5px;line-height:1.6}
+  .doc .body .pair .k{flex:none;min-width:2.6em;color:var(--text-faint);font-size:12px;padding-top:1px}
+  .doc .body .pair .v{flex:1;min-width:0;color:var(--text-dim);white-space:pre-wrap;word-break:break-word}
+  .doc .body code{font:12.5px/1.5 ui-monospace,Menlo,monospace;background:rgba(255,255,255,.06);padding:1px 5px;border-radius:5px}
+
+  /* ── 输入区 ───────────────────────────────────────── */
+  .composer{display:flex;align-items:flex-end;gap:8px;padding:10px 12px calc(10px + var(--safe-b));
+    border-top:1px solid var(--hairline);
+    background:linear-gradient(to top, rgba(9,11,15,.97), rgba(9,11,15,.84));
+    backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);position:sticky;bottom:0}
+  .composer textarea{flex:1;min-height:42px;max-height:118px;resize:none;padding:11px 15px;
+    border-radius:21px;background:var(--surface-2);border:1px solid var(--hairline);
+    color:var(--text);font:15px/1.5 inherit;outline:none}
+  .composer textarea:focus{border-color:rgba(59,130,246,.45)}
+  .composer textarea:disabled{color:var(--text-faint);font-size:12.5px;line-height:1.45;padding-top:12px}
+  .send{width:42px;height:42px;flex:0 0 auto;border-radius:50%;border:none;
+    background:linear-gradient(135deg,var(--accent),var(--accent-2));color:#fff;
+    display:grid;place-items:center;font-size:17px;box-shadow:0 8px 22px rgba(59,130,246,.3)}
+  .send:disabled{background:var(--surface-3);box-shadow:none;color:var(--text-faint)}
+
+  /* ── 卡片（待批） ─────────────────────────────────── */
+  .card{border:1px solid var(--hairline);border-radius:var(--r-md);background:var(--surface);
+    margin-bottom:10px;overflow:hidden}
+  .card .top{display:flex;gap:10px;align-items:center;padding:13px 14px 0}
+  .card .t{flex:1;min-width:0;font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tag{font-size:10.5px;padding:3px 8px;border-radius:999px;background:var(--surface-2);
+    border:1px solid var(--hairline);color:var(--text-dim);flex:0 0 auto;letter-spacing:.2px}
+  .tag.warn{color:var(--warn);border-color:rgba(251,191,36,.3);background:rgba(251,191,36,.08)}
+  .tag.good{color:var(--good);border-color:rgba(52,211,153,.3);background:rgba(52,211,153,.08)}
+  .card .body{padding:8px 14px 12px;color:var(--text-dim);font-size:12.5px;line-height:1.65;
+    max-height:62px;overflow:hidden}
+  .card .acts{display:flex;gap:8px;padding:0 12px 12px}
+  .card .note{padding:0 14px 13px;font-size:12px;color:var(--text-faint)}
+  .btn{flex:1;padding:10px;border-radius:12px;font-size:13.5px;font-weight:550;
+    border:1px solid var(--hairline);background:var(--surface-2);color:var(--text);text-align:center}
+  .btn:active{background:var(--surface-3)}
+  .btn.primary{border:none;color:#fff;background:linear-gradient(135deg,var(--accent),var(--accent-2));
+    box-shadow:0 6px 18px rgba(59,130,246,.24)}
+  .btn.danger{color:var(--bad);border-color:rgba(248,113,113,.26);background:rgba(248,113,113,.06)}
+
+  .empty{margin:auto;padding:60px 24px;text-align:center;color:var(--text-faint);font-size:13.5px}
+  .empty .glyph{width:58px;height:58px;margin:0 auto 14px;border-radius:19px;
+    background:var(--surface);border:1px solid var(--hairline);
+    display:grid;place-items:center;color:var(--text-faint)}
+
+  /* ── 内容线（公众号 8 段） ─────────────────────────── */
+  .track{display:flex;gap:4px;margin:16px 0 5px}
+  .track .s{flex:1;height:4px;border-radius:3px;background:var(--surface-3)}
+  .track .s.done{background:rgba(59,130,246,.5)}
+  .track .s.on{background:linear-gradient(90deg,var(--accent),var(--accent-2))}
+  .tracklabels{display:flex;justify-content:space-between;font-size:9.5px;color:var(--text-faint);margin-bottom:14px}
+  .blk{margin:9px 0 0;padding:9px 11px;border-radius:10px;font-size:12.5px;line-height:1.55;
+    background:rgba(248,113,113,.07);border:1px solid rgba(248,113,113,.22);color:#ffc9c5}
+  .blk.warn{background:rgba(251,191,36,.06);border-color:rgba(251,191,36,.22);color:#fde2a0}
+  .kv{display:flex;gap:10px;margin:14px 0 2px;text-align:center}
+  .kv div{flex:1;background:var(--surface-2);border:1px solid var(--hairline);border-radius:12px;padding:9px 4px}
+  .kv b{display:block;font-size:17px;font-weight:650}
+  .kv span{font-size:10.5px;color:var(--text-faint)}
+  .hist{margin-top:14px;font-size:12px;color:var(--text-faint);line-height:1.75}
+  /* 对标信号录入：字段少、键盘上就能填完，不做成第二个后台。 */
+  .sheetform{display:flex;flex-direction:column;gap:9px;margin:2px 0 12px}
+  .sheetform input{width:100%;box-sizing:border-box;padding:11px 12px;border-radius:11px;
+    background:var(--surface-2);border:1px solid var(--hairline);color:var(--text);
+    font:14px/1.4 inherit;outline:none}
+  .sheetform input:focus{border-color:rgba(59,130,246,.5)}
+  .sheetform textarea{width:100%;box-sizing:border-box;padding:11px 12px;border-radius:11px;min-height:96px;
+    background:var(--surface-2);border:1px solid var(--hairline);color:var(--text);font:inherit;resize:vertical}
+  .sheetform .two{display:flex;gap:9px}
+  .sheetform .field{display:flex;flex-direction:column;gap:5px;flex:1;min-width:0}
+  .sheetform .two input{flex:1;min-width:0}
+  .sheetform .hint{font-size:11.5px;color:var(--text-faint);line-height:1.5}
+  .sheetform select{width:100%;box-sizing:border-box;padding:11px 12px;border-radius:11px;
+    background:var(--fill);border:1px solid var(--hairline);color:var(--text);font-size:15px;font-family:inherit}
+  .sheetform .check{display:flex;align-items:center;gap:9px;font-size:14px;color:var(--text-dim);padding:2px 0}
+  .sheetform .check input{width:auto;accent-color:#3b82f6}
+  .brieftext{white-space:pre-wrap;word-break:break-word;font:12px/1.62 var(--mono);
+    background:var(--surface-2);border:1px solid var(--hairline);border-radius:11px;
+    padding:11px 12px;max-height:46vh;overflow:auto;margin:2px 0 12px}
+
+  /* ── 底部导航 ─────────────────────────────────────── */
+  nav{position:fixed;left:0;right:0;bottom:0;z-index:25;display:flex;justify-content:space-around;
+    align-items:center;padding:7px 8px calc(7px + var(--safe-b));
+    background:rgba(9,11,15,.9);backdrop-filter:saturate(170%) blur(22px);
+    -webkit-backdrop-filter:saturate(170%) blur(22px);border-top:1px solid var(--hairline)}
+  nav button{position:relative;flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;
+    background:none;border:none;padding:4px 0;color:var(--text-faint);font-size:10.5px;letter-spacing:.2px}
+  nav button svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.7;
+    stroke-linecap:round;stroke-linejoin:round}
+  nav button.on{color:var(--text)}
+  nav button.on svg{stroke:url(#navgrad);fill:none}
+  nav .badge{position:absolute;top:1px;right:27%;min-width:15px;height:15px;padding:0 4px;border-radius:8px;
+    background:var(--bad);color:#fff;font-size:9.5px;line-height:15px;text-align:center;font-weight:600}
+
+  /* ── 连接卡 ───────────────────────────────────────── */
+  .gate{position:fixed;inset:0;z-index:40;display:grid;place-items:center;padding:22px;
+    background:radial-gradient(100% 55% at 50% 0%, rgba(59,130,246,.15), transparent 62%), var(--bg)}
+  .gate .box{width:100%;max-width:420px;background:var(--surface);border:1px solid var(--hairline);
+    border-radius:var(--r-lg);padding:22px;box-shadow:var(--shadow)}
+  .gate .logo{width:46px;height:46px;border-radius:15px;margin-bottom:16px;
+    background:linear-gradient(135deg,var(--accent),var(--accent-2));
+    display:grid;place-items:center;font-weight:700;font-size:20px;color:#fff;
+    box-shadow:0 10px 26px rgba(59,130,246,.32)}
+  .gate h3{margin:0 0 6px;font-size:19px;font-weight:650;letter-spacing:.2px}
+  .gate p{margin:0 0 18px;color:var(--text-dim);font-size:13px;line-height:1.65}
+  .gate code{font:12.5px ui-monospace,Menlo,monospace;background:rgba(255,255,255,.07);padding:1px 5px;border-radius:5px}
+  .gate input{width:100%;padding:12px 14px;border-radius:12px;font:13.5px/1.4 ui-monospace,Menlo,monospace;
+    background:var(--surface-2);border:1px solid var(--hairline);color:var(--text);outline:none}
+  .gate input:focus{border-color:rgba(59,130,246,.5)}
+  .gate .btn{margin-top:12px;width:100%;padding:13px;border-radius:13px;font-size:15px}
+
+  #toast{position:fixed;left:16px;right:16px;bottom:calc(88px + var(--safe-b));z-index:35;
+    padding:12px 14px;border-radius:14px;font-size:13px;line-height:1.5;
+    background:rgba(58,29,31,.97);border:1px solid rgba(248,113,113,.34);color:#ffc9c5;
+    box-shadow:var(--shadow);display:none}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="navgrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#60a5fa"/><stop offset="1" stop-color="#818cf8"/>
+    </linearGradient>
+  </defs>
+</svg>
+
+<header>
+  <button class="icon-btn" id="back" style="display:none" aria-label="返回">‹</button>
+  <div class="brand">
+    <div class="logo" id="brandlogo">B</div>
+    <h1 id="title">Bit Bot</h1>
+  </div>
+  <span class="pill"><span class="dot" id="dot"></span><span id="stat">未连接</span></span>
+  <button class="icon-btn" id="news" aria-label="新建会话">＋</button>
+  <button class="icon-btn" id="menu" aria-label="更多">⋯</button>
+</header>
+
+<main>
+  <div class="pane on" id="pane-sessions"><div class="list" id="list"></div></div>
+  <div class="pane" id="pane-chat">
+    <div id="msgs"></div>
+    <div class="composer" id="composer">
+      <textarea id="text" placeholder="说点什么…" rows="1"></textarea>
+      <button class="send" id="send" aria-label="发送">↑</button>
+    </div>
+  </div>
+  <div class="pane" id="pane-rooms"><div class="list" id="roomlist"></div></div>
+  <div class="pane" id="pane-approvals"><div class="list" id="applist"></div></div>
+  <div class="pane" id="pane-artifacts"><div class="list" id="artlist"></div></div>
+  <div class="pane" id="pane-content"><div class="list" id="contentlist"></div></div>
+</main>
+
+<nav id="tabbar" aria-label="主导航"></nav>
+
+<div class="gate" id="gate">
+  <div class="box">
+    <div class="logo">B</div>
+    <h3>连上你的 Bit Bot</h3>
+    <p>粘贴这台设备的令牌（<code>bbd_</code> 开头）。丢了就在桌面端吊销重发。</p>
+    <input id="token" type="password" placeholder="bbd_…" autocomplete="off" />
+    <button class="btn primary" id="go">连接</button>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script src="/nav.js"></script>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const TOKEN_KEY = "bitbot.mobile.token";
+const KIND_CN = {
+  mail_send: "发邮件", shell: "执行命令", fs_write: "写文件", fs_read: "读文件",
+  http: "联网请求", web_fetch: "抓网页", publish: "发布", deploy: "部署",
+};
+const state = {
+  token: localStorage.getItem(TOKEN_KEY) || "",
+  sessionId: "", busy: false, es: null, tab: "sessions",
+  mode: "session", room: null, botNames: {}, back: "sessions",
+  /* 分页：会话列表一页 200、对话一页 60 条尾巴。数据是追加写的，
+     先给"最近说了什么"，更早的按需再拉 —— 不把几千条一次性铺进 DOM。 */
+  listLimit: 200, listTotal: 0, listHasMore: false,
+  sessionLimit: 60, sessionHasMore: false,
+  /* 产物页：一次拿一批、按时间倒序；以前是逐群拉，8 个群 8 次往返。 */
+  artLimit: 30, artTotal: 0, artHasMore: false,
+  /* 群内发言：发出去就返回，进度与结果全走事件；roomBusy 同时防双击与误发。 */
+  roomBusy: false,
+};
+
+/* ── 小工具 ───────────────────────────────────────── */
+function toast(msg) {
+  const t = $("toast");
+  t.textContent = String(msg || "");
+  t.style.display = msg ? "block" : "none";
+  clearTimeout(toast._t);
+  if (msg) toast._t = setTimeout(() => (t.style.display = "none"), 5000);
+}
+/* 主题：默认跟系统走，用户手动选定后就按他选的来（手机常年在深色和白天之间切）。 */
+const THEME_KEY = "bitbot.theme";
+function themeChoice() { return localStorage.getItem(THEME_KEY) || "auto"; }
+function applyTheme(choice) {
+  const mode = choice || themeChoice();
+  const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+  const resolved = mode === "auto" ? (dark ? "dark" : "light") : mode;
+  document.documentElement.dataset.theme = resolved;
+  return resolved;
+}
+function openMenu() {
+  const sheet = el("div", "sheet");
+  const box = el("div", "sheetbox");
+  box.appendChild(el("h3", "", "设置"));
+  const list = el("div", "sheetlist");
+  const current = themeChoice();
+  const themes = [["auto", "跟随系统"], ["light", "浅色"], ["dark", "深色"]];
+  for (const [value, label] of themes) {
+    const row = el("div", "sheetrow");
+    row.appendChild(el("div", "n", label + (current === value ? " · 当前" : "")));
+    row.onclick = () => {
+      localStorage.setItem(THEME_KEY, value);
+      applyTheme(value);
+      sheet.remove();
+      toast("主题已切换：" + label);
+    };
+    list.appendChild(row);
+  }
+  const outRow = el("div", "sheetrow");
+  outRow.appendChild(el("div", "n", "断开并清除这台设备上的令牌"));
+  outRow.appendChild(el("div", "m", "下次进来要重新粘一次令牌"));
+  outRow.onclick = () => {
+    if (!confirm("断开并清除这台设备上的令牌？")) return;
+    localStorage.removeItem(TOKEN_KEY);
+    if (state.es) state.es.close();
+    location.reload();
+  };
+  list.appendChild(outRow);
+  box.appendChild(list);
+  const cancel = el("div", "sheetcancel", "取消");
+  cancel.onclick = () => sheet.remove();
+  box.appendChild(cancel);
+  sheet.appendChild(box);
+  sheet.onclick = (e) => { if (e.target === sheet) sheet.remove(); };
+  document.body.appendChild(sheet);
+}
+function setStatus(ok, text) {
+  $("dot").className = "dot " + (ok ? "on" : "off");
+  $("stat").textContent = text;
+}
+async function call(method, ...args) {
+  const r = await fetch("/rpc", {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: "Bearer " + state.token },
+    body: JSON.stringify({ method, args }),
+  });
+  const data = await r.json().catch(() => null);
+  if (!r.ok) throw new Error((data && (data.error || data.code)) || "http_" + r.status);
+  const out = data && Object.prototype.hasOwnProperty.call(data, "result") ? data.result : data;
+  if (out && out.ok === false) throw new Error(out.error || "failed");
+  return out;
+}
+function shortTime(iso) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return "";
+  const p2 = (n) => String(n).padStart(2, "0");
+  const hm = p2(d.getHours()) + ":" + p2(d.getMinutes());
+  const now = new Date();
+  if (d.toDateString() === now.toDateString()) return hm;
+  const y = new Date(now.getTime() - 864e5);
+  if (d.toDateString() === y.toDateString()) return "昨天 " + hm;
+  return p2(d.getMonth() + 1) + "-" + p2(d.getDate());
+}
+function initial(name) {
+  const s = String(name || "?").trim();
+  const cjk = s.match(/[\u4e00-\u9fa5]/);
+  if (cjk) return cjk[0];
+  const m = s.match(/[A-Za-z0-9]/);
+  return (m ? m[0] : "?").toUpperCase();
+}
+function hueClass(key) {
+  const s = String(key || "");
+  let h = 0;
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+  return ["", "a", "b", "c", "d"][h % 5];
+}
+function el(tag, cls, text) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text !== undefined) n.textContent = text;
+  return n;
+}
+function emptyBox(glyph, text) {
+  const d = el("div", "empty");
+  d.appendChild(el("div", "glyph", glyph));
+  d.appendChild(document.createTextNode(text));
+  return d;
+}
+function rowsOf(res) {
+  if (!res) return [];
+  if (Array.isArray(res.messages)) return res.messages;
+  if (res.session && Array.isArray(res.session.messages)) return res.session.messages;
+  return [];
+}
+
+/* 轻量 markdown：只认 #/##/###、**粗**、`代码`、- 列表、空行分段。
+   够把群里那种「## 结论」读成人话，又不引入构建链。 */
+/* 产物正文前面那段 YAML（--- artifact: report … ---）是给机器看的，不是给人看的；
+   人打开产物第一眼不该是元数据。表格也得真成形，而不是一屏竖线。 */
+function stripFrontMatter(text) {
+  return String(text || "").replace(/^\uFEFF?---\r?\n[\s\S]*?\r?\n---\r?\n?/, "");
+}
+function renderTable(rows) {
+  const wrap = el("div", "tbl");
+  const head = rows[0] || [];
+  for (const cells of rows.slice(1)) {
+    const row = el("div", "trow");
+    for (let i = 0; i < cells.length; i += 1) {
+      const v = String(cells[i] || "").trim();
+      if (!v || v === "—" || v === "-") continue;
+      const pair = el("div", "pair");
+      pair.appendChild(el("span", "k", inlineText(String(head[i] || "").trim())));
+      const vv = el("span", "v");
+      vv.appendChild(inline(v.replace(/<br\s*\/?>/gi, "\n")));
+      pair.appendChild(vv);
+      row.appendChild(pair);
+    }
+    if (row.childNodes.length) wrap.appendChild(row);
+  }
+  return wrap;
+}
+function renderRich(text) {
+  const frag = document.createDocumentFragment();
+  const lines = stripFrontMatter(text).split("\n");
+  let list = null, para = [];
+  const flushPara = () => {
+    if (!para.length) return;
+    const p = el("p");
+    p.appendChild(inline(para.join("\n")));
+    frag.appendChild(p);
+    para = [];
+  };
+  const flushList = () => { if (list) { frag.appendChild(list); list = null; } };
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i].replace(/\s+$/, "");
+    /* 表格：| a | b |  后跟 |---|---|。窄屏放不下五列，按行拆成"字段: 值"。 */
+    if (/^\s*\|/.test(line) && /^\s*\|?\s*:?-{2,}/.test(lines[i + 1] || "")) {
+      flushPara(); flushList();
+      const cells = (row) => row.trim().replace(/^\|/, "").replace(/\|$/, "").split("|");
+      const rows = [cells(line)];
+      i += 2;
+      while (i < lines.length && /^\s*\|/.test(lines[i])) { rows.push(cells(lines[i])); i += 1; }
+      i -= 1;
+      frag.appendChild(renderTable(rows));
+      continue;
+    }
+    const q = line.match(/^\s*>\s?(.*)$/);
+    if (q) {
+      flushPara(); flushList();
+      const quote = el("p", "quote");
+      quote.appendChild(inline(q[1]));
+      frag.appendChild(quote);
+      continue;
+    }
+    if (isRule(line)) { flushPara(); flushList(); frag.appendChild(el("hr")); continue; }
+    const h = line.match(/^(#{1,6})\s+(.*)$/);
+    if (h) { flushPara(); flushList(); frag.appendChild(el("h4", "", inlineText(h[2]))); continue; }
+    const li = line.match(/^\s*[-*]\s+(.*)$/);
+    const oli = line.match(/^\s*(\d+)[.)]\s+(.*)$/);
+    if (li || oli) {
+      flushPara();
+      if (!list || list.tagName !== (oli ? "OL" : "UL")) { list = el(oli ? "ol" : "ul"); }
+      const item = el("li"); item.appendChild(inline(oli ? oli[2] : li[1])); list.appendChild(item);
+      continue;
+    }
+    if (!line.trim()) { flushPara(); flushList(); continue; }
+    flushList();
+    para.push(line);
+  }
+  flushPara(); flushList();
+  return frag;
+}
+function inlineText(s) { return String(s).replace(/\*\*(.+?)\*\*/g, "$1").replace(/`(.+?)`/g, "$1"); }
+function inline(text) {
+  const frag = document.createDocumentFragment();
+  const re = /(\*\*[^*]+\*\*|`[^`]+`)/g;
+  let last = 0, m;
+  while ((m = re.exec(text))) {
+    if (m.index > last) frag.appendChild(document.createTextNode(text.slice(last, m.index)));
+    const tok = m[0];
+    if (tok.startsWith("**")) frag.appendChild(el("strong", "", tok.slice(2, -2)));
+    else frag.appendChild(el("code", "", tok.slice(1, -1)));
+    last = m.index + tok.length;
+  }
+  if (last < text.length) frag.appendChild(document.createTextNode(text.slice(last)));
+  /* 没配对的 ** 是模型写坏的强调，不是要给用户看的内容 —— 印出来只会像乱码。 */
+  for (const node of [...frag.childNodes]) {
+    if (node.nodeType === 3 && node.textContent.includes("**")) {
+      node.textContent = node.textContent.replace(/\*\*/g, "");
+    }
+  }
+  return frag;
+}
+
+/* 一条 --- 是分隔线，不是三个减号。 */
+function isRule(line) {
+  return /^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/.test(String(line || ""));
+}
+
+/* ── 会话 ─────────────────────────────────────────── */
+async function loadSessions() {
+  const res = await call("sessions.list", { limit: state.listLimit });
+  const list = (res && res.sessions) || [];
+  state.listHasMore = Boolean(res && res.has_more);
+  state.listTotal = Number((res && res.total) || list.length);
+  const box = $("list");
+  box.textContent = "";
+  if (!list.length) { box.appendChild(emptyBox("💬", "还没有会话，点右上角 ＋ 新建")); return; }
+  box.appendChild(el("div", "section", state.listTotal + " 个会话" + (state.listHasMore ? " · 显示最近 " + list.length : "")));
+  const group = el("div", "group");
+  for (const s of list) {
+    const row = el("div", "row");
+    row.appendChild(Object.assign(el("div", "avatar " + hueClass(s.id), initial(s.title))));
+    const txt = el("div", "txt");
+    txt.appendChild(el("div", "n", s.title || "未命名会话"));
+    const preview = String(s.preview || "").replace(/\s+/g, " ").trim();
+    txt.appendChild(el("div", "m", preview || (s.message_count ? s.message_count + " 条消息" : "还没有消息")));
+    row.appendChild(txt);
+    const tail = el("div", "tail");
+    tail.appendChild(el("span", "", shortTime(s.updated_at || s.at)));
+    tail.appendChild(el("span", "chev"));
+    row.appendChild(tail);
+    row.onclick = () => openSession(s.id, s.title).catch((e) => toast(String(e.message || e)));
+    group.appendChild(row);
+  }
+  box.appendChild(group);
+  if (state.listHasMore) {
+    const more = el("div", "row more-row", "加载更多（还有 " + (state.listTotal - list.length) + " 个）");
+    more.onclick = () => {
+      state.listLimit += 200;
+      loadSessions().catch((e) => toast(String(e.message || e)));
+    };
+    const wrap = el("div", "group");
+    wrap.appendChild(more);
+    box.appendChild(wrap);
+  }
+}
+/* 折叠按**渲染高度**判，不按字数：800 字的带标题 markdown 能铺满三屏，
+   1500 字的纯文本可能只有一屏。页面是隐藏态时量不到高度 → 切到 chat 再量一次。 */
+function collapseLongBubbles() {
+  const box = $("msgs");
+  if (!box) return;
+  for (const b of box.querySelectorAll(".bubble")) {
+    if (b.dataset.collapsedChecked) continue;
+    b.dataset.collapsedChecked = "1";
+    if (b.scrollHeight <= 420) continue;
+    const col = b.parentElement;
+    let open = false;
+    const btn = el("button", "more", "展开全文");
+    b.style.maxHeight = "420px";
+    b.style.overflow = "hidden";
+    btn.onclick = () => {
+      open = !open;
+      b.style.maxHeight = open ? "none" : "420px";
+      b.style.overflow = open ? "visible" : "hidden";
+      btn.textContent = open ? "收起" : "展开全文";
+    };
+    col.appendChild(btn);
+  }
+}
+
+function renderMsgs(rows) {
+  const box = $("msgs");
+  box.textContent = "";
+  if (!rows.length) { box.appendChild(emptyBox("✍️", "还没有消息，说点什么")); return; }
+  let prevDay = "";
+  for (const r of rows) {
+    if (!String(r.text || "").trim()) continue;
+    const d = r.at ? new Date(r.at) : null;
+    const day = d && !isNaN(d) ? d.toDateString() : "";
+    if (day && day !== prevDay) {
+      prevDay = day;
+      const bar = el("div", "daybar");
+      bar.appendChild(el("span", "", shortTime(r.at)));
+      box.appendChild(bar);
+    }
+    /* 产物引用：群里贴过来的那份东西，点一下就该看得见全文。 */
+    if (r.kind === "artifact" && r.artifact_id) {
+      const row = el("div", "aref");
+      row.appendChild(el("div", "areftop", "📄 产物"));
+      row.appendChild(el("div", "areftitle", String(r.text || "（无标题）").replace(/^📄\s*/, "")));
+      row.appendChild(el("div", "arefhint", "点开看全文"));
+      row.onclick = () => {
+        showArtifact(r.source_room_id || state.room, r.artifact_id).catch((e) => toast(String(e.message || e)));
+      };
+      box.appendChild(row);
+      continue;
+    }
+    /* 交付失败：不是一句正文，是「这一轮没交出来」。默认只给一行结论，点开看原文。 */
+    if (r.fail && r.fail.failed) {
+      const row = el("div", "frow");
+      const head = el("div", "fhead");
+      head.appendChild(el("span", "fdot", "!"));
+      head.appendChild(el("div", "ftitle", "交付失败" + (r.fail.stage ? " · " + r.fail.stage : "")));
+      row.appendChild(head);
+      if (r.fail.reason) row.appendChild(el("div", "freason", r.fail.reason));
+      const full = el("div", "ffull", String(r.text || ""));
+      full.style.display = "none";
+      row.appendChild(full);
+      row.onclick = () => {
+        const open = full.style.display === "none";
+        full.style.display = open ? "block" : "none";
+        row.classList.toggle("open", open);
+      };
+      box.appendChild(row);
+      continue;
+    }
+    const wrap = el("div", "msg " + (r.role === "user" ? "user" : r.role === "assistant" ? "ai" : "sys"));
+    if (r.role === "assistant") {
+      wrap.appendChild(el("div", "who " + hueClass(r.who || r.name || ""), initial(r.name || "B")));
+    }
+    const col = el("div", "col");
+    if (r.role === "assistant" && r.name && r.name !== "Bit Bot") col.appendChild(el("div", "meta", r.name));
+    const b = el("div", "bubble");
+    if (r.role === "user") b.textContent = String(r.text || "");
+    else b.appendChild(renderRich(r.text));
+    col.appendChild(b);
+    wrap.appendChild(col);
+    box.appendChild(wrap);
+  }
+  if (state.mode === "session" && state.sessionHasMore) {
+    const older = el("button", "more older", "加载更早的消息");
+    older.onclick = () => {
+      state.sessionLimit += 60;
+      older.disabled = true;
+      openSession(state.sessionId, $("title").textContent).catch((e) => toast(String(e.message || e)));
+    };
+    box.insertBefore(older, box.firstChild);
+  }
+  requestAnimationFrame(collapseLongBubbles);
+  box.scrollTop = box.scrollHeight;
+}
+async function openSession(id, title) {
+  state.mode = "session"; state.room = null; state.back = "sessions";
+  setComposer("session");
+  state.sessionId = String(id || "");
+  const res = await call("sessions.get", state.sessionId, { limit: state.sessionLimit });
+  state.sessionHasMore = Boolean(res && res.has_more);
+  renderMsgs(rowsOf(res));
+  $("title").textContent = title || "对话";
+  switchTab("chat", true);
+}
+async function newSession() {
+  const res = await call("sessions.create", ["新会话"]);
+  const id = (res && (res.id || (res.session && res.session.id))) || "";
+  await loadSessions();
+  if (id) await openSession(id, "新会话");
+}
+async function send() {
+  if (state.mode === "room") return sendRoom();
+  const text = $("text").value.trim();
+  if (!text || state.busy || !state.sessionId) return;
+  state.busy = true; $("send").disabled = true; $("text").value = ""; $("text").style.height = "";
+  const rows = rowsOf(await call("sessions.get", state.sessionId, { limit: state.sessionLimit }));
+  rows.push({ role: "user", text });
+  renderMsgs(rows);
+  try {
+    await call("turn", { text, sessionId: state.sessionId });
+  } catch (e) {
+    toast("回合失败：" + String(e.message || e));
+  } finally {
+    try { await openSession(state.sessionId, $("title").textContent); } catch (_) {}
+    state.busy = false; $("send").disabled = false; setStatus(true, "在线");
+  }
+}
+
+/* 群内发言：服务端只接单（rooms.send 立刻回 accepted），进度与结果靠事件。
+   这样锁屏、切后台、进隧道都不会把"这一轮"断在半路 —— 断的只是页面，不是活儿。 */
+function showRoomPending(text) {
+  const box = $("msgs");
+  let bar = document.getElementById("roomPending");
+  if (!bar) {
+    bar = el("div", "pendingbar");
+    bar.id = "roomPending";
+    bar.appendChild(el("span", "pdot"));
+    bar.appendChild(el("span", "ptext"));
+    box.appendChild(bar);
+  }
+  bar.querySelector(".ptext").textContent = text;
+  box.scrollTop = box.scrollHeight;
+}
+function hideRoomPending() {
+  const bar = document.getElementById("roomPending");
+  if (bar) bar.remove();
+}
+/* 发不出去时别把协议码甩到脸上：room_busy 这种是最常见的一种（桌面正跑着这一群）。 */
+function sendErrText(code) {
+  const c = String(code == null ? "" : code).trim();
+  if (/room_busy/i.test(c)) return "这个群还有一轮在跑，等它回来再发";
+  if (/room_not_found/i.test(c)) return "这个群不在了，退出去刷新一下";
+  if (/room_and_text_required/i.test(c)) return "先写点什么";
+  if (/rooms_store_unreadable/i.test(c)) return "读不到群列表，看看运行时还在不在";
+  if (/room_stack_unavailable/i.test(c)) return "群这套还没起来，去桌面端看一眼";
+  return c || "发送失败";
+}
+async function sendRoom() {
+  const text = $("text").value.trim();
+  if (!text || state.roomBusy || !state.room) return;
+  const roomId = state.room.id;
+  state.roomBusy = true;
+  $("text").value = "";
+  $("text").style.height = "";
+  setComposer("room");
+  showRoomPending("已排上，正在挑人…");
+  try {
+    const r = await call("rooms.send", { room_id: roomId, text });
+    if (r && r.ok === false) throw new Error(r.error || "send_failed");
+  } catch (e) {
+    state.roomBusy = false;
+    setComposer("room");
+    hideRoomPending();
+    toast("没发出去 · " + sendErrText(e.message || e));
+  }
+}
+async function refreshRoom(roomId) {
+  const res = await call("rooms.list");
+  const payload = (res && res.rooms) || {};
+  const list = Array.isArray(payload) ? payload : payload.rooms || [];
+  const hit = list.find((r) => r && r.id === roomId);
+  if (!hit) return;
+  if (!state.room || state.room.id !== roomId || state.mode !== "room") return;
+  openRoom(hit);
+}
+
+/* ── 群 ───────────────────────────────────────────── */
+function lastTurn(room) {
+  const tr = room.transcript || [];
+  for (let i = tr.length - 1; i >= 0; i--) if (tr[i] && tr[i].text) return tr[i];
+  return null;
+}
+/* 群在本页只读：看这一轮谁说了什么。群里发言是几十秒的扇出，关页面就断在半路，
+   所以不假装能发 —— 输入框禁掉并写明原因。 */
+/* 以服务端的 running 为准确认「这一轮还在不在跑」：
+   - 在跑 → 跟上，显示 pending（换手机、刷新页面后也看得到）；
+   - 不跑了但本地还挂着 busy → 那一轮已经没了（最常见是运行时被重启，事件永远
+     不会来），把输入区放回来并说清楚，而不是让人对着"还没跑完"一直等。 */
+function syncRoomBusy(room) {
+  if (!room) return;
+  if (room.running) {
+    state.roomBusy = true;
+    setComposer("room");
+    showRoomPending("这个群有一轮在跑");
+    return;
+  }
+  if (state.roomBusy) {
+    state.roomBusy = false;
+    hideRoomPending();
+    setComposer("room");
+    toast("这一轮被重启打断了，没有回执");
+  }
+}
+function openRoom(room) {
+  state.mode = "room"; state.room = room; state.back = "rooms";
+  const tr = room.transcript || [];
+  const nameOf = (id) => state.botNames[id] || id;
+  const tail = tr.slice(-60).map((m) => ({
+    role: m.kind === "user" ? "user" : m.kind === "system" ? "system" : "assistant",
+    name: m.speaker && m.speaker !== "user" ? nameOf(m.speaker) : "",
+    who: m.speaker || "",
+    at: m.at || m.ts || "",
+    fail: m.fail || null,
+    kind: m.kind || "",
+    artifact_id: m.artifact_id || "",
+    source_room_id: m.source_room_id || "",
+    text: String(m.text || ""),
+  }));
+  renderMsgs(tail);
+  $("title").textContent = room.title || room.id;
+  setComposer("room");
+  syncRoomBusy(room);
+  switchTab("chat", true);
+}
+function setComposer(mode) {
+  const ta = $("text"), btn = $("send"), c = $("composer");
+  if (mode === "room") {
+    /* 输入框里的字是用户的，除了「已经发出去」那一下，谁都不许清。这里以前每调一次
+       就 ta.value=""，于是这轮跑完刷新一下、草稿没了 —— 打了一半的字被事件吞掉。 */
+    ta.disabled = Boolean(state.roomBusy);
+    btn.disabled = Boolean(state.roomBusy);
+    c.style.display = "flex";
+    ta.placeholder = state.roomBusy
+      ? "这一轮还没跑完，等它回话"
+      : "发到群里 · 成员各自跑一轮，几十秒到几分钟";
+    ta.style.height = "";
+    return;
+  }
+  if (mode === "readonly") {
+    ta.disabled = true; btn.disabled = true;
+    ta.placeholder = "产物只读预览 · 回到会话才能发言";
+    return;
+  }
+  ta.disabled = false; btn.disabled = false; ta.placeholder = "说点什么…";
+}
+async function loadRooms() {
+  const res = await call("rooms.list");
+  const payload = (res && res.rooms) || {};
+  const list = Array.isArray(payload) ? payload : payload.rooms || [];
+  const box = $("roomlist");
+  box.textContent = "";
+  if (!list.length) { box.appendChild(emptyBox("👥", "还没有群")); return; }
+  box.appendChild(el("div", "section", list.length + " 个工作群"));
+  const group = el("div", "group");
+  for (const r of list) {
+    const row = el("div", "row");
+    row.appendChild(el("div", "avatar " + hueClass(r.id), initial(r.title)));
+    const txt = el("div", "txt");
+    txt.appendChild(el("div", "n", r.title || r.id));
+    const last = lastTurn(r);
+    /* 预览行只说"结果"，不把系统错误原文塞进来当摘要。 */
+    const failed = last && last.fail && last.fail.failed;
+    const who = !failed && last && last.speaker && last.speaker !== "user" ? (state.botNames[last.speaker] || "成员") + " · " : "";
+    const body = failed
+      ? "这一轮没交出来" + (last.fail.stage ? " · " + last.fail.stage : "")
+      : last ? String(last.text).replace(/\s+/g, " ").slice(0, 40) : "还没有发言";
+    const line = el("div", "m" + (failed ? " bad" : ""), (r.members || []).length + " 人 · " + who + body);
+    txt.appendChild(line);
+    row.appendChild(txt);
+    const tail = el("div", "tail");
+    tail.appendChild(el("span", "chev"));
+    row.appendChild(tail);
+    row.onclick = () => openRoom(r);
+    group.appendChild(row);
+  }
+  box.appendChild(group);
+}
+
+/* ── 待批 ─────────────────────────────────────────── */
+async function loadApprovals() {
+  const res = await call("approvals.listPending");
+  const list = (res && (res.pending || res.approvals)) || [];
+  const box = $("applist");
+  box.textContent = "";
+  const live = list.filter((a) => !(a.expires_at && new Date(a.expires_at).getTime() < Date.now()));
+  const badge = $("appbadge");
+  badge.style.display = live.length ? "inline-block" : "none";
+  badge.textContent = String(live.length);
+  if (!list.length) { box.appendChild(emptyBox("✅", "没有待批的事")); return; }
+  box.appendChild(el("div", "section",
+    live.length ? live.length + " 件等你点头" : list.length + " 条待批 · 已全部过期"));
+  for (const a of list) {
+    const expired = a.expires_at && new Date(a.expires_at).getTime() < Date.now();
+    const c = el("div", "card");
+    const top = el("div", "top");
+    top.appendChild(el("div", "t", KIND_CN[a.kind] || a.kind || "待批"));
+    top.appendChild(el("span", "tag " + (expired ? "warn" : ""), expired ? "已过期" : (a.source || "待批")));
+    c.appendChild(top);
+    const cmd = String(a.command || "").split("\n")[0].replace(/\s*\|\s*/g, " · ").slice(0, 200);
+    c.appendChild(el("div", "body", cmd));
+    if (expired) {
+      const note = el("div", "note", "已自动作废，不需要处理");
+      c.appendChild(note);
+    } else {
+      const acts = el("div", "acts");
+      const deny = el("button", "btn danger", "拒绝");
+      deny.onclick = () => decide(a.id, "deny");
+      const allow = el("button", "btn primary", "允许");
+      allow.onclick = () => decide(a.id, "allow_once");
+      acts.appendChild(deny); acts.appendChild(allow);
+      c.appendChild(acts);
+    }
+    box.appendChild(c);
+  }
+}
+async function decide(id, decision) {
+  try { await call("approvals.decide", id, decision); await loadApprovals(); }
+  catch (e) { toast("审批失败：" + String(e.message || e)); }
+}
+
+/* ── 产物 ─────────────────────────────────────────── */
+const REVIEW_CN = { pending: "待审", approved: "已通过", passed: "已通过", blocked: "被拦下", rejected: "已驳回" };
+function hhmm(iso) {
+  const d = iso ? new Date(iso) : null;
+  if (!d || isNaN(d.getTime())) return "";
+  return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+}
+function artDayLabel(iso) {
+  const d = iso ? new Date(iso) : null;
+  if (!d || isNaN(d.getTime())) return "更早";
+  const now = new Date();
+  const same = d.toDateString() === now.toDateString();
+  const y = new Date(now.getTime() - 86400000);
+  if (same) return "今天";
+  if (d.toDateString() === y.toDateString()) return "昨天";
+  return (d.getMonth() + 1) + " 月 " + d.getDate() + " 日";
+}
+async function loadArtifacts() {
+  const box = $("artlist");
+  box.textContent = "";
+  let res = null;
+  try {
+    /* 一次拿全部群：8 个群以前是 8 次往返，手机上要转好几秒；顺序也按群走，
+       最新那份常被压在最下面。现在服务端扫完按时间倒序，壳只管分组。 */
+    res = await call("artifacts.listAll", { limit: state.artLimit });
+  } catch (e) {
+    box.appendChild(emptyBox("📄", "产物没读上来"));
+    toast("读产物失败：" + String(e.message || e));
+    return;
+  }
+  const rows = (res && res.artifacts) || [];
+  state.artTotal = Number((res && res.total) || rows.length);
+  state.artHasMore = Boolean(res && res.has_more);
+  if (!rows.length) { box.appendChild(emptyBox("📄", "还没有产物")); return; }
+  box.appendChild(el("div", "section", state.artTotal + " 份产物 · 最新的在上面"));
+  let curDay = null;
+  let group = null;
+  for (const a of rows) {
+    const day = artDayLabel(a.at);
+    if (day !== curDay) {
+      curDay = day;
+      box.appendChild(el("div", "section", day));
+      group = el("div", "group");
+      box.appendChild(group);
+    }
+    const row = el("div", "row");
+    row.appendChild(el("div", "avatar " + hueClass(a.artifact_id || a.title), initial(a.title)));
+    const txt = el("div", "txt");
+    const titleLine = el("div", "n");
+    titleLine.textContent = String(a.title || a.artifact_id).slice(0, 60);
+    txt.appendChild(titleLine);
+    const st = a.review || "";
+    txt.appendChild(el("div", "m", [
+      a.room_title || a.room_id,
+      "第 " + (a.current_version || 1) + " 版",
+      a.at ? hhmm(a.at) : "",
+      st && st !== "none" ? (REVIEW_CN[st] || st) : "",
+    ].filter(Boolean).join(" · ")));
+    row.appendChild(txt);
+    const tail = el("div", "tail");
+    tail.appendChild(el("span", "chev"));
+    row.appendChild(tail);
+    row.onclick = () => showArtifact(a.room_id, a.artifact_id);
+    group.appendChild(row);
+  }
+  if (state.artHasMore) {
+    const more = el("div", "row more-row", "加载更多（还有 " + Math.max(state.artTotal - rows.length, 0) + " 份）");
+    more.onclick = () => {
+      state.artLimit += 30;
+      loadArtifacts().catch((e) => toast(String(e.message || e)));
+    };
+    const wrap = el("div", "group");
+    wrap.appendChild(more);
+    box.appendChild(wrap);
+  }
+}
+/* 正文第一行常常就是标题，页头已经印过一次，正文里再印一遍是噪音。 */
+function stripLeadingTitle(text, title) {
+  const t = String(title || "").trim();
+  if (!t) return text;
+  const lines = String(text).split("\n");
+  let i = 0;
+  while (i < lines.length && !lines[i].trim()) i++;
+  const first = (lines[i] || "").trim();
+  const bare = first.replace(/^#{1,3}\s+/, "").replace(/[*_`]/g, "").trim();
+  if (bare === t) { lines.splice(i, 1); return lines.join("\n").replace(/^\s*\n/, ""); }
+  return text;
+}
+/* 版本历史默认收起：平时只关心最新那版，想追溯再展开。 */
+function versionList(versions) {
+  const wrap = el("div", "vwrap");
+  const btn = el("button", "vmore", "版本历史（" + versions.length + "）");
+  const list = el("div", "vlist");
+  list.style.display = "none";
+  for (const ver of versions.slice().reverse()) {
+    const text = String(ver.text || "");
+    list.appendChild(el("div", "vrow", [
+      "第 " + (ver.version || "?") + " 版",
+      ver.at ? shortTime(ver.at) : "",
+      ver.by ? ver.by : "",
+      text ? text.length + " 字" : "空",
+    ].filter(Boolean).join(" · ")));
+  }
+  btn.onclick = () => {
+    const open = list.style.display !== "none";
+    list.style.display = open ? "none" : "block";
+    btn.textContent = open ? "版本历史（" + versions.length + "）" : "收起版本历史";
+  };
+  wrap.appendChild(btn);
+  wrap.appendChild(list);
+  return wrap;
+}
+/* "发到群"：产物本身不动，只在目标群留一条带 artifact_id 的引用。 */
+function pickRoom(artifact, sourceRoomId) {
+  const sheet = el("div", "sheet");
+  const box = el("div", "sheetbox");
+  box.appendChild(el("h3", "", "发到哪个群"));
+  const scope = el("div", "sheetlist");
+  box.appendChild(scope);
+  sheet.appendChild(box);
+  document.body.appendChild(sheet);
+  const close = () => sheet.remove();
+  sheet.onclick = (e) => { if (e.target === sheet) close(); };
+  call("rooms.list").then((res) => {
+    const payload = (res && res.rooms) || {};
+    const rooms = Array.isArray(payload) ? payload : payload.rooms || [];
+    if (!rooms.length) { scope.appendChild(el("div", "sheetempty", "还没有群")); return; }
+    for (const room of rooms) {
+      const row = el("div", "sheetrow");
+      row.appendChild(el("div", "n", room.title || room.id));
+      if (sourceRoomId && room.id === sourceRoomId) row.appendChild(el("div", "m", "这份产物就出自这个群"));
+      row.onclick = async () => {
+        close();
+        try {
+          const r = await call("artifacts.share", { room_id: sourceRoomId, artifact_id: artifact.artifact_id, target_room_id: room.id });
+          toast("已发到 " + ((r && r.target_room_title) || room.title || room.id));
+        } catch (e) {
+          toast("没发出去 · " + shareErrText(e.message || e));
+        }
+      };
+      scope.appendChild(row);
+    }
+  }).catch((e) => {
+    scope.appendChild(el("div", "sheetempty", "读不到群列表：" + String(e.message || e)));
+  });
+  const cancel = el("div", "sheetcancel", "取消");
+  cancel.onclick = close;
+  box.appendChild(cancel);
+}
+function shareErrText(code) {
+  const c = String(code == null ? "" : code).trim();
+  if (/artifact_not_found/i.test(c)) return "这份产物不在了";
+  if (/room_not_found/i.test(c)) return "那个群不在了";
+  if (/rooms_store_unreadable/i.test(c)) return "读不到群列表，看看运行时还在不在";
+  return c || "发送失败";
+}
+/* 人对自己产物的表态。以前只有 bot 能评审，人在手机上看完只能干看着 —— 产物验收
+   就得回电脑前。现在通过 / 打回落进同一份 review（打回必须写理由，理由就是 blocking）。 */
+function reviewErrText(code) {
+  const c = String(code == null ? "" : code).trim();
+  if (/review_note_required/i.test(c)) return "打回要写一句为什么";
+  if (/artifact_not_found/i.test(c)) return "这份产物不在了";
+  if (/review_decision_required/i.test(c)) return "没说是通过还是打回";
+  if (/room_and_artifact_required/i.test(c)) return "找不到要评审的产物";
+  if (/blocking_review_cannot_approve/i.test(c)) return "还有没解决的问题，不能通过";
+  return c || "没提交上去";
+}
+function reviewBar(roomId, a) {
+  const wrap = el("div", "rbar");
+  const rv = a.review || {};
+  const st = rv.state || "pending";
+  const note = (rv.blocking && rv.blocking[0]) || "";
+  const tip = el("div", "rtip", st === "approved" ? "你已通过这份产物" : st === "blocked" ? "你打回过这份产物" : "这份产物还没人表态");
+  wrap.appendChild(tip);
+  if (st === "blocked" && note) wrap.appendChild(el("div", "rnote", "理由：" + note));
+  const row = el("div", "rrow");
+  const okBtn = el("button", "rbtn ok", st === "approved" ? "已通过" : "通过");
+  const noBtn = el("button", "rbtn no", st === "blocked" ? "已打回" : "打回");
+  okBtn.disabled = st === "approved";
+  noBtn.disabled = st === "blocked";
+  row.appendChild(okBtn);
+  row.appendChild(noBtn);
+  wrap.appendChild(row);
+  const input = el("textarea", "rinput");
+  input.rows = 2;
+  input.placeholder = "打回要写一句为什么（会原样落在评审里）";
+  input.style.display = "none";
+  wrap.appendChild(input);
+  const confirm = el("button", "rbtn no", "确认打回");
+  confirm.style.display = "none";
+  wrap.appendChild(confirm);
+  const submit = async (decision, why) => {
+    okBtn.disabled = true; noBtn.disabled = true; confirm.disabled = true;
+    try {
+      await call("artifacts.review", { room_id: roomId, artifact_id: a.artifact_id, decision, note: why || "" });
+      toast(decision === "approve" ? "已通过这份产物" : "已打回，理由记下了");
+      const keep = $("msgs").scrollTop;
+      await showArtifact(roomId, a.artifact_id);
+      $("msgs").scrollTop = keep;
+    } catch (e) {
+      okBtn.disabled = st === "approved";
+      noBtn.disabled = st === "blocked";
+      confirm.disabled = false;
+      toast("没提交上去 · " + reviewErrText(e.message || e));
+    }
+  };
+  okBtn.onclick = () => submit("approve", "");
+  noBtn.onclick = () => {
+    input.style.display = "block";
+    confirm.style.display = "block";
+    noBtn.style.display = "none";
+    input.focus();
+  };
+  confirm.onclick = () => {
+    const why = input.value.trim();
+    if (!why) { toast("写一句为什么再打回"); input.focus(); return; }
+    submit("block", why);
+  };
+  return wrap;
+}
+async function showArtifact(roomId, artifactId) {
+  try {
+    const res = await call("artifacts.get", { room_id: roomId, artifact_id: artifactId });
+    const a = res && res.artifact;
+    if (!a) { toast("没读到这份产物"); return; }
+    const v = (a.versions && a.versions[a.versions.length - 1]) || {};
+    const raw = String(v.text || "");
+    const box = $("msgs");
+    box.textContent = "";
+    const doc = el("div", "doc");
+    doc.appendChild(el("h3", "", inlineText(String(a.title || artifactId).slice(0, 80))));
+    const st = (a.review && a.review.state) || "";
+    doc.appendChild(el("div", "sub", ["第 " + (a.current_version || 1) + " 版", REVIEW_CN[st] || st, v.at ? shortTime(v.at) : ""]
+      .filter(Boolean).join(" · ")));
+    /* 一份产物不止"正文"：谁交的、几版、花了多少，决定它值不值得再看一遍。 */
+    const versions = Array.isArray(a.versions) ? a.versions : [];
+    const cost = Number((a.cost && a.cost.usd) || 0);
+    const meta = el("div", "sub", [
+      v.by ? "交稿：" + v.by : (a.owner_bot ? "交稿：" + a.owner_bot : ""),
+      cost > 0 ? "≈$" + cost.toFixed(2) : "",
+    ].filter(Boolean).join(" · "));
+    if (meta.textContent) doc.appendChild(meta);
+    if (versions.length > 1) doc.appendChild(versionList(versions));
+    const body = el("div", "body");
+    const clean = stripFrontMatter(String(raw || ""));
+    body.appendChild(renderRich(stripLeadingTitle(clean, a.title) || "(这一版没有正文)"));
+    doc.appendChild(body);
+    const act = el("div", "rarow");
+    const shareBtn = el("button", "rbtn", "发到群");
+    const copyBtn = el("button", "rbtn", "复制正文");
+    act.appendChild(shareBtn);
+    act.appendChild(copyBtn);
+    doc.appendChild(act);
+    shareBtn.onclick = () => pickRoom(a, roomId);
+    copyBtn.onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(raw || "");
+        toast("正文已复制");
+      } catch (_) {
+        toast("这个浏览器不让复制，试试长按选中");
+      }
+    };
+    doc.appendChild(reviewBar(roomId, a));
+    box.appendChild(doc);
+    $("title").textContent = "产物正文";
+    state.mode = "preview"; state.back = "artifacts";
+    setComposer("readonly");
+    $("composer").style.display = "none";
+    switchTab("chat", true);
+  } catch (e) { toast("读产物失败：" + String(e.message || e)); }
+}
+
+/* ── 连接与事件 ───────────────────────────────────── */
+/* 断线重连后先对齐一次真实状态：服务端会把漏掉的帧补发（Last-Event-ID），
+   但补不了「页面睡着时被浏览器停掉的东西」，所以重连成功就主动拉一次当前视图。 */
+/* ── 内容线：公众号稿子走到哪一段 ─────────────────── */
+const STAGE_CN = { topic: "选题", brief: "Brief", draft: "初稿", review: "审稿",
+  design: "排版", publish: "发布", track: "跟踪", retro: "复盘" };
+
+async function loadContent() {
+  const box = $("contentlist");
+  box.textContent = "";
+  let res = null;
+  try {
+    res = await call("wechat.pipeline.list");
+  } catch (e) {
+    box.appendChild(emptyBox("✍", "内容线没读上来"));
+    toast("读内容线失败：" + String(e.message || e));
+    return;
+  }
+  const rows = (res && res.articles) || [];
+  if (!rows.length) {
+    box.appendChild(emptyBox("✍", "还没有稿子"));
+    box.appendChild(el("div", "section", "在桌面或群里让「公众号主笔」起一篇，这里就能看到进度"));
+    return;
+  }
+  const writing = rows.filter((r) => ["topic", "brief", "draft", "review", "design"].includes(r.stage)).length;
+  box.appendChild(el("div", "section", rows.length + " 篇 · " + writing + " 篇在写"));
+
+  /* 漏斗回答「这周到底走完了几步」，不是再列一遍稿子。 */
+  try {
+    const fn = await call("wechat.pipeline.funnel", { days: 7 });
+    if (fn && fn.ok && Array.isArray(fn.steps) && fn.steps.length) {
+      const grid = el("div", "funnel");
+      for (const st of fn.steps) {
+        const cell = el("div", "fcell");
+        cell.appendChild(el("div", "fnum" + (st.n ? "" : " zero"), String(st.n)));
+        const label = el("div", "flabel", st.label);
+        if (st.rate !== null && st.rate !== undefined) label.appendChild(el("span", "frate", " · " + st.rate + "%"));
+        cell.appendChild(label);
+        grid.appendChild(cell);
+      }
+      box.appendChild(grid);
+      box.appendChild(el("div", "section", fn.summary));
+    }
+  } catch (_) { /* 漏斗读不到不影响看稿 */ }
+
+  /* 选题池：手机上的「选题会」只有一件事可做 —— 把一条立成稿。
+     分数不是热度，是「我有没有一手证据」；所以先给判断，再给按钮。 */
+  try {
+    const tp = await call("wechat.topics.list", {});
+    const list = (tp && tp.topics) || [];
+    const head = el("div", "section", "选题池 · " + list.length + " 条" +
+      (tp && tp.ready ? "（" + tp.ready + " 条可立稿）" : ""));
+    box.appendChild(head);
+    const g = el("div", "group");
+    for (const t of list.slice(0, 6)) {
+      const row = el("div", "row content");
+      row.appendChild(el("div", "avatar " + hueClass(t.id), String(t.score || 0)));
+      const txt = el("div", "txt");
+      txt.appendChild(el("div", "n", String(t.title || "").slice(0, 60)));
+      const why = (t.why || []).filter((w) => !t.kind || !String(w).includes(t.kind)).slice(0, 2).join("；");
+      txt.appendChild(el("div", "m", [t.kind || "类型未定", why].filter(Boolean).join(" · ")));
+      row.appendChild(txt);
+      const tail = el("div", "tail");
+      const go = el("span", "tag " + (t.ready ? "good" : "warn"), "立稿");
+      tail.appendChild(go);
+      row.appendChild(tail);
+      go.onclick = async (e) => {
+        e.stopPropagation();
+        go.textContent = "建立中";
+        try {
+          const r = await call("wechat.topics.promote", { id: t.id });
+          if (!r || r.ok !== true) { toast("没立成：" + ((r && (r.hint || r.error)) || "未知原因")); go.textContent = "立稿"; return; }
+          toast(r.duplicate ? "这条已经立过稿" : "已立稿");
+          await loadContent();
+          showArticle(r.article_id);
+        } catch (err) {
+          toast("没立成：" + String(err.message || err)); go.textContent = "立稿";
+        }
+      };
+      g.appendChild(row);
+    }
+    const addRow = el("div", "row");
+    const at = el("div", "txt");
+    at.appendChild(el("div", "n", list.length ? "＋ 再加一条选题" : "＋ 记下这周第一条选题"));
+    at.appendChild(el("div", "m", "写清「我能拿出什么证据」，比写热点标题有用"));
+    addRow.appendChild(at);
+    addRow.onclick = () => addTopicSheet();
+    g.appendChild(addRow);
+    box.appendChild(g);
+  } catch (_) { /* 选题池读不到不影响看稿 */ }
+
+  /* 周复盘的「下一批约束」比一堆图表有用：它是可执行的那一句。 */
+  try {
+    const wk = await call("wechat.weekly", {});
+    const cons = (wk && wk.constraints) || [];
+    if (cons.length) {
+      const g = el("div", "group");
+      for (const c of cons.slice(0, 2)) {
+        const wrap = el("div", "row constraint");
+        const txt = el("div", "txt");
+        txt.appendChild(el("div", "n", String(c)));
+        wrap.appendChild(txt);
+        g.appendChild(wrap);
+      }
+      box.appendChild(el("div", "section", "下一批约束"));
+      box.appendChild(g);
+    }
+  } catch (_) { /* 复盘拿不到不影响看稿 */ }
+
+  /* 对标信号：粉丝少、阅读高才值得拆。只给倍率与链接，不提供“按题材复刻”。 */
+  try {
+    const sg = await call("wechat.signals.list", { limit: 3 });
+    const list = (sg && sg.signals) || [];
+    box.appendChild(el("div", "section", "对标信号" + (sg && sg.total ? " · " + sg.total + " 条" : "")));
+    const sgGroup = el("div", "group");
+    for (const sig of list) {
+      const row = el("div", "row content");
+      const txt = el("div", "txt");
+      txt.appendChild(el("div", "n", sig.title || sig.url || sig.account));
+      txt.appendChild(el("div", "m", [sig.account, "粉丝 " + fmtNum(sig.followers), "阅读 " + fmtNum(sig.read)]
+        .filter(Boolean).join(" · ")));
+      row.appendChild(txt);
+      const tail = el("div", "tail");
+      tail.appendChild(el("span", "tag good", "×" + sig.ratio));
+      row.appendChild(tail);
+      sgGroup.appendChild(row);
+    }
+    const addRow = el("div", "row");
+    const addTxt = el("div", "txt");
+    addTxt.appendChild(el("div", "n", list.length ? "＋ 再记一条" : "＋ 记一条低粉爆款"));
+    addTxt.appendChild(el("div", "m", "粉丝、阅读、链接；倍率自动算，阅读低于粉丝不收"));
+    addRow.appendChild(addTxt);
+    addRow.onclick = () => addSignalSheet();
+    sgGroup.appendChild(addRow);
+    if (list.length) {
+      const briefRow = el("div", "row");
+      const briefTxt = el("div", "txt");
+      briefTxt.appendChild(el("div", "n", "复制选题参考"));
+      briefTxt.appendChild(el("div", "m", "把倍率、标题钩子与「不可学」整理成一段，粘进选题对话"));
+      briefRow.appendChild(briefTxt);
+      briefRow.onclick = () => openBriefSheet();
+      sgGroup.appendChild(briefRow);
+    }
+    box.appendChild(sgGroup);
+  } catch (_) { /* 信号库读不到不影响看稿 */ }
+
+  const group = el("div", "group");
+  for (const a of rows) {
+    const row = el("div", "row content");
+    row.appendChild(el("div", "avatar " + hueClass(a.id), String(a.stage_cn || "稿").slice(0, 1)));
+    const txt = el("div", "txt");
+    txt.appendChild(el("div", "n", String(a.title || a.id).slice(0, 60)));
+    const bits = [a.stage_cn || a.stage, a.updated_at ? shortTime(a.updated_at) : ""];
+    if (a.blockers) bits.push("审稿卡住 " + a.blockers + " 处");
+    else if (a.review_ok === true) bits.push("审稿通过");
+    else if (a.review_ok === false) bits.push("审稿未过");
+    if (a.humanness != null) bits.push("人味 " + a.humanness);
+    if (a.read) bits.push("阅读 " + a.read);
+    if (a.new_followers) bits.push("涨粉 " + a.new_followers);
+    txt.appendChild(el("div", "m", bits.filter(Boolean).join(" · ")));
+    row.appendChild(txt);
+    const tail = el("div", "tail");
+    const chip = el("span", "tag " + (a.blockers ? "warn" : a.review_ok ? "good" : ""), a.stage_cn || a.stage);
+    tail.appendChild(chip);
+    row.appendChild(tail);
+    row.onclick = () => showArticle(a.id);
+    group.appendChild(row);
+  }
+  box.appendChild(group);
+}
+
+function fmtNum(n) {
+  const v = Number(n) || 0;
+  if (v >= 10000) return (v / 10000).toFixed(v >= 100000 ? 0 : 1) + "万";
+  return String(v);
+}
+
+function signalErrText(code) {
+  const m = {
+    account_required: "账号没填",
+    followers_invalid: "粉丝数要大于 0，倍率才有意义",
+    read_invalid: "阅读数不对",
+    not_a_hit: "阅读低于粉丝数，不算低粉爆款",
+    duplicate_signal: "这条链接已经记过",
+  };
+  return m[code] || code;
+}
+
+/* 录一条对标：只收"粉丝少、阅读高"的样本，宁可少收，不收成大号榜单。 */
+/* 人工放行：理由必填、绑定当前草稿 sha1。放行不是「跳过审稿」，是留一条
+   「谁、为什么」的记录，blocker 仍然原样留在审稿档案里。 */
+/* 数据回填：公众号后台的数字手动抄回来，比等自动同步可靠。
+   只写本地 metrics.json，不改发布状态；填了就算「已发布」进入跟踪。 */
+/* 加选题：只收「标题 + 类型 + 有没有一手证据」。
+   没有证据也能先记，但会被标成不能进 Brief —— 池子不能变成许愿池。 */
+function addTopicSheet() {
+  const sheet = el("div", "sheet");
+  const box = el("div", "sheetbox tall");
+  box.appendChild(el("h3", "", "加一条选题"));
+  const form = el("div", "sheetform");
+  const titleWrap = el("div", "field");
+  titleWrap.appendChild(el("div", "hint", "选题（读者能得到什么）"));
+  const title = document.createElement("input");
+  title.placeholder = "如：接手周报两周，我每周省下 90 分钟";
+  titleWrap.appendChild(title);
+  form.appendChild(titleWrap);
+  const kindWrap = el("div", "field");
+  kindWrap.appendChild(el("div", "hint", "类型"));
+  const kind = document.createElement("select");
+  for (const k of ["未定", "实测", "结果拆解", "判断复盘"]) {
+    const o = document.createElement("option");
+    o.value = k === "未定" ? "" : k; o.textContent = k;
+    kind.appendChild(o);
+  }
+  kindWrap.appendChild(kind);
+  form.appendChild(kindWrap);
+  const ev = document.createElement("label");
+  ev.className = "check";
+  const evi = document.createElement("input"); evi.type = "checkbox";
+  ev.appendChild(evi); ev.appendChild(document.createTextNode("我有一手证据（后台数、实测截图、可回链）"));
+  form.appendChild(ev);
+  const un = document.createElement("label");
+  un.className = "check";
+  const uni = document.createElement("input"); uni.type = "checkbox";
+  un.appendChild(uni); un.appendChild(document.createTextNode("还没实测：只能写边界，不能写结论"));
+  form.appendChild(un);
+  form.appendChild(el("div", "hint", "有证据才排得进 Brief；没证据也能先记，排序靠后。"));
+  const submit = el("button", "btn primary", "存进选题池");
+  form.appendChild(submit);
+  box.appendChild(form);
+  const cancel = el("div", "sheetrow");
+  cancel.appendChild(el("div", "n", "取消"));
+  cancel.onclick = () => sheet.remove();
+  box.appendChild(cancel);
+  sheet.appendChild(box);
+  document.body.appendChild(sheet);
+  sheet.onclick = (e) => { if (e.target === sheet) sheet.remove(); };
+  submit.onclick = async () => {
+    if (title.value.trim().length < 2) { toast("标题至少 2 个字"); return; }
+    submit.disabled = true;
+    try {
+      const r = await call("wechat.topics.add", {
+        title: title.value.trim(), kind: kind.value,
+        evidence: evi.checked, untested: uni.checked,
+      });
+      if (!r || r.ok !== true) { toast("没存上：" + ((r && (r.hint || r.error)) || "未知原因")); return; }
+      sheet.remove();
+      toast(r.duplicate ? "这条已经在池子里" : "已进选题池");
+      await loadContent();
+    } catch (e) { toast("没存上：" + String(e.message || e)); }
+    finally { submit.disabled = false; }
+  };
+}
+
+function metricsSheet(id, last) {
+  const sheet = el("div", "sheet");
+  const box = el("div", "sheetbox tall");
+  box.appendChild(el("h3", "", "回填这篇的数据"));
+  const form = el("div", "sheetform");
+  const field = (label, ph, val) => {
+    const wrap = el("div", "field");
+    wrap.appendChild(el("div", "hint", label));
+    const i = document.createElement("input");
+    i.placeholder = ph; i.inputMode = "numeric";
+    if (val !== undefined && val !== null) i.value = String(val);
+    wrap.appendChild(i);
+    return { wrap, input: i };
+  };
+  const readF = field("阅读数（必填）", "如 420", last && last.read === 0 ? "" : last && last.read);
+  form.appendChild(readF.wrap);
+  const two = el("div", "two");
+  const shareF = field("分享", "0", last ? last.share : "");
+  const commentF = field("留言", "0", last ? last.comment : "");
+  two.appendChild(shareF.wrap); two.appendChild(commentF.wrap); form.appendChild(two);
+  const fansF = field("新增关注", "0", last ? last.new_followers : "");
+  form.appendChild(fansF.wrap);
+  const read = readF.input, share = shareF.input, comment = commentF.input, fans = fansF.input;
+  form.appendChild(el("div", "hint", "数据来自公众号后台「内容分析」。回填后周复盘与漏斗立刻用上。"));
+  const submit = el("button", "btn primary", "存下这次数据");
+  form.appendChild(submit);
+  box.appendChild(form);
+  const cancel = el("div", "sheetrow");
+  cancel.appendChild(el("div", "n", "取消"));
+  cancel.onclick = () => sheet.remove();
+  box.appendChild(cancel);
+  sheet.appendChild(box);
+  document.body.appendChild(sheet);
+  sheet.onclick = (e) => { if (e.target === sheet) sheet.remove(); };
+  submit.onclick = async () => {
+    if (!read.value.trim()) { toast("至少填阅读数"); return; }
+    submit.disabled = true;
+    try {
+      const r = await call("wechat.pipeline.metrics", {
+        id, read: Number(read.value), share: Number(share.value) || 0,
+        comment: Number(comment.value) || 0, new_followers: Number(fans.value) || 0,
+      });
+      if (!r || r.ok !== true) { toast("没存上：" + ((r && (r.hint || r.error)) || "未知原因")); return; }
+      sheet.remove();
+      toast("已回填");
+      await showArticle(id);
+    } catch (e) { toast("没存上：" + String(e.message || e)); }
+    finally { submit.disabled = false; }
+  };
+}
+
+function overrideSheet(id, sha1, blockerCount) {
+  const sheet = el("div", "sheet");
+  const box = el("div", "sheetbox tall");
+  box.appendChild(el("h3", "", "人工放行这一版"));
+  const form = el("div", "sheetform");
+  form.appendChild(el("div", "hint", blockerCount
+    ? "机器审稿还有 " + blockerCount + " 处阻断。放行会把结论改成「通过」，但阻断项与这条理由都会留在审稿记录里。"
+    : "机器审稿本来就过；这里再留一条人工确认。"));
+  const ta = document.createElement("textarea");
+  ta.placeholder = "为什么这一版可以发（至少 10 个字）";
+  form.appendChild(ta);
+  const submit = el("button", "btn primary", "放行并留痕");
+  form.appendChild(submit);
+  box.appendChild(form);
+  const cancel = el("div", "sheetrow");
+  cancel.appendChild(el("div", "n", "取消"));
+  cancel.onclick = () => sheet.remove();
+  box.appendChild(cancel);
+  sheet.appendChild(box);
+  document.body.appendChild(sheet);
+  sheet.onclick = (e) => { if (e.target === sheet) sheet.remove(); };
+  submit.onclick = async () => {
+    submit.disabled = true;
+    try {
+      const r = await call("wechat.pipeline.override", { id, reason: ta.value.trim(), draft_sha1: sha1 });
+      if (!r || r.ok !== true) { toast("没放行：" + ((r && (r.hint || r.error)) || "未知原因")); return; }
+      sheet.remove();
+      toast("已放行，记录在案");
+      await showArticle(id);
+    } catch (e) { toast("没放行：" + String(e.message || e)); }
+    finally { submit.disabled = false; }
+  };
+}
+
+function addSignalSheet() {
+  const sheet = el("div", "sheet");
+  const box = el("div", "sheetbox tall");
+  box.appendChild(el("h3", "", "记一条对标"));
+  const form = el("div", "sheetform");
+  const mk = (ph, inputMode) => {
+    const i = document.createElement("input");
+    i.placeholder = ph;
+    if (inputMode) i.inputMode = inputMode;
+    form.appendChild(i);
+    return i;
+  };
+  const account = mk("账号名（必填）");
+  const two1 = el("div", "two");
+  const fans = document.createElement("input"); fans.placeholder = "粉丝数（必填）"; fans.inputMode = "numeric";
+  const read = document.createElement("input"); read.placeholder = "这篇阅读（必填）"; read.inputMode = "numeric";
+  two1.appendChild(fans); two1.appendChild(read); form.appendChild(two1);
+  const two2 = el("div", "two");
+  const likes = document.createElement("input"); likes.placeholder = "点赞（可选）"; likes.inputMode = "numeric";
+  const date = document.createElement("input"); date.placeholder = "发布时间 如 12-07";
+  two2.appendChild(likes); two2.appendChild(date); form.appendChild(two2);
+  const title = mk("标题（可选）");
+  const url = mk("链接（可选，用来去重）");
+  form.appendChild(el("div", "hint", "倍率 = 阅读 ÷ 粉丝。阅读低于粉丝会被拒收：那不是内容被推，是账号体量。"));
+  const submit = el("button", "btn primary", "存下来");
+  form.appendChild(submit);
+  box.appendChild(form);
+  const cancel = el("div", "sheetrow");
+  cancel.appendChild(el("div", "n", "取消"));
+  cancel.onclick = () => sheet.remove();
+  box.appendChild(cancel);
+  sheet.appendChild(box);
+  document.body.appendChild(sheet);
+  const close = () => sheet.remove();
+  sheet.onclick = (e) => { if (e.target === sheet) close(); };
+  submit.onclick = async () => {
+    submit.disabled = true;
+    try {
+      await call("wechat.signals.ingest", {
+        account: account.value.trim(), followers: Number(fans.value), read: Number(read.value),
+        likes: Number(likes.value) || 0, published_at: date.value.trim(),
+        title: title.value.trim(), url: url.value.trim(),
+      });
+      close();
+      toast("已记下");
+      await loadContent();
+    } catch (e) {
+      toast("没存上：" + signalErrText(String(e.message || e)));
+    } finally {
+      submit.disabled = false;
+    }
+  };
+}
+
+/* 选题参考：内容由服务端按信号算出来（可复现），这里只负责复制/预览。 */
+async function openBriefSheet() {
+  let md = "";
+  try {
+    const r = await call("wechat.signals.brief", { limit: 3 });
+    md = String((r && r.markdown) || "");
+  } catch (e) {
+    toast("拿不到参考：" + String(e.message || e));
+    return;
+  }
+  const sheet = el("div", "sheet");
+  const box = el("div", "sheetbox tall");
+  box.appendChild(el("h3", "", "对标选题参考"));
+  box.appendChild(el("pre", "brieftext", md));
+  const copy = el("button", "btn primary", "复制全文");
+  copy.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(md);
+      toast("已复制，去选题里粘");
+    } catch (_) {
+      const ta = document.createElement("textarea");
+      ta.value = md;
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand("copy"); toast("已复制"); } catch (__) { toast("复制失败，长按选中文字"); }
+      ta.remove();
+    }
+  };
+  box.appendChild(copy);
+  const cancel = el("div", "sheetrow");
+  cancel.appendChild(el("div", "n", "关闭"));
+  cancel.onclick = () => sheet.remove();
+  box.appendChild(cancel);
+  sheet.appendChild(box);
+  document.body.appendChild(sheet);
+  sheet.onclick = (e) => { if (e.target === sheet) sheet.remove(); };
+}
+
+async function showArticle(id) {
+  let res = null;
+  try {
+    res = await call("wechat.pipeline.get", { id });
+  } catch (e) { toast("读稿子失败：" + String(e.message || e)); return; }
+  if (!res || res.ok !== true) { toast("没读到这篇稿子"); return; }
+  const a = res.article || {};
+  const stages = ["topic", "brief", "draft", "review", "design", "publish", "track", "retro"];
+  const idx = Math.max(stages.indexOf(a.stage), 0);
+  const doc = el("div", "doc");
+  doc.appendChild(el("h3", "", inlineText(String(a.title || id).slice(0, 80))));
+  doc.appendChild(el("div", "sub", [a.stage_cn || a.stage, a.updated_at ? shortTime(a.updated_at) : "",
+    (res.draft && res.draft.chars ? res.draft.chars + " 字" : "")].filter(Boolean).join(" · ")));
+
+  const track = el("div", "track");
+  for (let i = 0; i < stages.length; i += 1) {
+    track.appendChild(el("div", "s " + (i < idx ? "done" : i === idx ? "on" : "")));
+  }
+  doc.appendChild(track);
+  const labels = el("div", "tracklabels");
+  labels.appendChild(el("span", "", STAGE_CN[stages[0]]));
+  labels.appendChild(el("span", "", STAGE_CN[stages[idx]] + " ←"));
+  labels.appendChild(el("span", "", STAGE_CN[stages[stages.length - 1]]));
+  doc.appendChild(labels);
+
+  const review = res.review;
+  if (!review) {
+    const hist0 = (res.state && res.state.history) || [];
+    const touched = hist0.some((h) => h && h.stage === "review");
+    const rh = res.review_history || { count: 0 };
+    doc.appendChild(el("div", "blk warn", touched
+      ? (rh.count
+        ? "旧审稿已被改稿作废（review-history 留了 " + rh.count + " 份，最后一份 " + shortTime(rh.last_at || "") + "）；当前稿没有有效审稿。"
+        : "审稿结论文件不在（review.json 缺失）：历史走到过审稿，但这一份不能当作已审。")
+      : "还没审稿：发布前必须有一份和当前稿子 hash 对得上的审稿结论。"));
+  } else {
+    const ok = document.createElement("div");
+    ok.className = "sub";
+    const statsText = review.stats ? review.stats.chars + " 字 / " + review.stats.tables + " 表" : "";
+    ok.textContent = review.overridden
+      ? "人工放行 · " + statsText + "（机器原判未过）"
+      : review.ok ? "审稿通过 · " + statsText
+        : "审稿未过 · " + (review.blockers || []).length + " 处阻断";
+    doc.appendChild(ok);
+    if (review.overridden) {
+      doc.appendChild(el("div", "blk warn", "人工放行 · " + String(review.reason || "") + (review.auto_ok === false ? "（机器审稿原结论：未过）" : "")));
+    }
+    if (review.humanness) {
+      const h = review.humanness;
+      const line = el("div", "sub", "人味 " + h.score + "/100" + (h.ok ? " · 过" : " · 低于 70")
+        + (h.reasons && h.reasons.length ? " · " + h.reasons.join("、") : ""));
+      line.style.color = h.ok ? "var(--good)" : "var(--bad)";
+      doc.appendChild(line);
+    }
+    if (review.overridden) {
+      doc.appendChild(el("div", "sub", "下面是放行前的机器阻断，留档用（不代表现在都过了）："));
+    }
+    for (const b of (review.blockers || []).slice(0, 5)) doc.appendChild(el("div", "blk", "阻断：" + b.msg));
+    for (const w of (review.warns || []).slice(0, 3)) doc.appendChild(el("div", "blk warn", "提醒：" + w.msg));
+  }
+
+  const samples = (res.metrics && res.metrics.samples) || [];
+  const last = samples[samples.length - 1];
+  if (last) {
+    const kv = el("div", "kv");
+    for (const [k, label] of [["read", "阅读"], ["new_followers", "涨粉"], ["comment", "留言"], ["share", "分享"]]) {
+      const cell = el("div");
+      cell.appendChild(el("b", "", String(Number(last[k]) || 0)));
+      cell.appendChild(el("span", "", label));
+      kv.appendChild(cell);
+    }
+    doc.appendChild(kv);
+    if (last.at) doc.appendChild(el("div", "sub", "数据样本：" + shortTime(last.at)));
+  }
+
+  const hist = (res.state && res.state.history) || [];
+  if (hist.length) {
+    const box = el("div", "hist");
+    for (const h of hist.slice(-6).reverse()) {
+      box.appendChild(el("div", "", shortTime(h.at || "") + " · " + (STAGE_CN[h.stage] || h.stage) + (h.note ? " · " + h.note : "")));
+    }
+    doc.appendChild(box);
+  }
+
+  const cover = res.cover || { thumb_media_id: "", cards: 0, cover_cards: 0 };
+  if (cover.cards) {
+    doc.appendChild(el("div", "sub", cover.thumb_media_id
+      ? "封面：已上传 · " + cover.thumb_media_id
+      : "封面：有 " + cover.cover_cards + " 张 cover 图，还没上传到素材库"));
+  }
+
+  /* 写侧：放行 / 推进 / 进草稿箱。三个动作都真的改状态，所以每个按钮都把
+     后果说在按钮上，不做「点了才知道会发生什么」。 */
+  const stagesAll = ["topic", "brief", "draft", "review", "design", "publish", "track", "retro"];
+  const cur = stagesAll.indexOf(a.stage);
+  const nextStage = cur >= 0 && cur + 1 < stagesAll.length ? stagesAll[cur + 1] : "";
+  const canLive = ["publish", "track", "retro"].includes(a.stage);
+  const acts = el("div", "rarow");
+  if (review && review.ok !== true) {
+    const b = el("button", "rbtn", "人工放行");
+    b.onclick = () => overrideSheet(id, (res.draft && res.draft.sha1) || "", (review.blockers || []).length);
+    acts.appendChild(b);
+  }
+  if (nextStage) {
+    const b = el("button", "rbtn", "推进到「" + (STAGE_CN[nextStage] || nextStage) + "」");
+    b.onclick = async () => {
+      b.disabled = true;
+      try {
+        const r = await call("wechat.pipeline.advance", { id, stage: nextStage, note: "手机手动推进" });
+        if (!r || r.ok !== true) { toast("没推进：" + ((r && (r.hint || r.error)) || "未知原因")); return; }
+        toast("已到「" + (STAGE_CN[nextStage] || nextStage) + "」");
+        await showArticle(id);
+      } catch (e) { toast("没推进：" + String(e.message || e)); }
+      finally { b.disabled = false; }
+    };
+    acts.appendChild(b);
+  }
+  if (!cover.thumb_media_id && cover.cover_cards > 0) {
+    const b = el("button", "rbtn", "上传封面");
+    b.onclick = async () => {
+      b.disabled = true;
+      try {
+        const r = await call("wechat.cover.upload", { id });
+        if (!r || r.ok !== true) { toast("没传上：" + ((r && (r.hint || r.error)) || "未知原因")); return; }
+        toast(r.dry_run ? "干跑：不产生 media_id，发布时会用占位封面" : "封面已进素材库");
+        await showArticle(id);
+      } catch (e) { toast("没传上：" + String(e.message || e)); }
+      finally { b.disabled = false; }
+    };
+    acts.appendChild(b);
+  }
+  if (canLive || a.stage === "publish") {
+    const b = el("button", "rbtn", "回填阅读数据");
+    b.onclick = () => metricsSheet(id, last || null);
+    acts.appendChild(b);
+  }
+  if (a.stage === "publish") {
+    const b = el("button", "rbtn", "进公众号草稿箱");
+    b.onclick = async () => {
+      if (!confirm("只写进草稿箱，不会群发。确认执行？")) return;
+      b.disabled = true;
+      try {
+        const r = await call("wechat.publish.draft", { id, confirm: true });
+        if (!r || r.ok !== true) { toast("没进草稿箱：" + ((r && (r.hint || r.error)) || "未知原因")); return; }
+        toast(r.dry_run ? "干跑通过（没配凭证，未真写）" : "已进草稿箱（未群发）");
+        await showArticle(id);
+      } catch (e) { toast("没进草稿箱：" + String(e.message || e)); }
+      finally { b.disabled = false; }
+    };
+    acts.appendChild(b);
+  }
+  if (acts.children.length > 2) acts.classList.add("many");
+  if (acts.children.length) doc.appendChild(acts);
+  doc.appendChild(el("div", "sub", "群发（真发出去）不在手机上做：不可回滚，仍走桌面那条带 AppID 与人工确认的路。"));
+  /* 卡片是这篇稿子的「货」：PNG 在桌面拍好，这里只清点与打包。没有图就把按钮
+     说成「还没有卡片」，不做一个点了才报错的假入口。 */
+  let cards = null;
+  try { cards = await call("wechat.cards.list", { id }); } catch (_) { cards = null; }
+  const nCards = (cards && cards.total) || 0;
+  const act = el("div", "rarow");
+  const exp = el("button", "rbtn", nCards ? "导出素材包（" + nCards + " 张）" : "还没有卡片");
+  if (!nCards) { exp.disabled = true; exp.style.opacity = ".45"; }
+  const copy = el("button", "rbtn", "复制阶段摘要");
+  act.appendChild(exp);
+  act.appendChild(copy);
+  doc.appendChild(act);
+  exp.onclick = async () => {
+    exp.disabled = true;
+    toast("正在打包…");
+    try {
+      const r = await call("wechat.cards.export", { id });
+      if (!r || r.ok !== true) { toast("打包失败：" + ((r && (r.hint || r.error)) || "未知原因")); return; }
+      const bin = atob(r.base64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
+      const blob = new Blob([bytes], { type: "application/zip" });
+      const url = URL.createObjectURL(blob);
+      const aEl = document.createElement("a");
+      aEl.href = url; aEl.download = r.filename || (id + "-素材包.zip");
+      document.body.appendChild(aEl); aEl.click();
+      setTimeout(() => { URL.revokeObjectURL(url); aEl.remove(); }, 1200);
+      toast("已导出 " + r.count + " 张（" + Math.round(r.bytes / 1024) + " KB）");
+    } catch (e) {
+      toast("打包失败：" + String(e.message || e));
+    } finally {
+      exp.disabled = false;
+    }
+  };
+  copy.onclick = async () => {
+    const text = [a.title, a.stage_cn + " · " + shortTime(a.updated_at || ""),
+      review ? (review.ok ? "审稿通过" : "审稿未过：" + (review.blockers || []).map((x) => x.msg).join("；")) : "未审稿"]
+      .join("\n");
+    try { await navigator.clipboard.writeText(text); toast("摘要已复制"); } catch (_) { toast("这个浏览器不让复制"); }
+  };
+
+  const box = $("msgs");
+  box.textContent = "";
+  box.appendChild(doc);
+  $("title").textContent = "内容线";
+  state.mode = "preview"; state.back = "content";
+  setComposer("readonly");
+  $("composer").style.display = "none";
+  switchTab("chat", true);
+}
+
+function resync() {
+  loadApprovals().catch(() => {});
+  /* openRoom 是同步的：这里以前写成 openRoom(...).catch(...)，于是**每次断线重连
+     都在群视图里抛一个 pageerror**（undefined.catch），对齐本身也跟着断了。 */
+  if (state.mode === "room" && state.room) { try { openRoom(state.room); } catch { /* 重连对不上就先不动 */ } }
+  else if (state.mode === "preview") switchTab("artifacts", true);
+  else if (state.mode === "session" && state.sessionId) openSession(state.sessionId, $("title").textContent).catch(() => {});
+  else switchTab(state.tab, true);
+}
+async function subscribe() {
+  if (state.es) { state.es.close(); state.es = null; }
+  /* URL 上只放一次性票：票用过就作废，被日志/历史记下来也没用。 */
+  let ticket = "";
+  try {
+    const t = await call("events.ticket", {});
+    ticket = (t && t.ticket) || "";
+  } catch (_) {
+    ticket = "";
+  }
+  if (!ticket) {
+    /* 换不到票说明运行时还没起来：别就此认输，过两秒再换一次。 */
+    setStatus(false, "连不上");
+    clearTimeout(state.retryTimer);
+    state.retryTimer = setTimeout(() => {
+      if (state.token && !state.es) subscribe();
+    }, 2000);
+    return;
+  }
+  const es = new EventSource("/events?ticket=" + encodeURIComponent(ticket));
+  state.es = es;
+  es.addEventListener("ready", () => {
+    const reconnected = Boolean(state.down);
+    state.down = false;
+    setStatus(true, "在线");
+    if (reconnected) resync();
+  });
+  es.addEventListener("llm-stream", (ev) => {
+    let d = null; try { d = JSON.parse(ev.data); } catch { return; }
+    if (d && d.phase === "start") setStatus(true, "生成中");
+  });
+  /* 另一个壳正在跑一回合时，这条消息不是"失败"，是"排上了"——说清楚排第几。 */
+  es.addEventListener("turn-queued", (ev) => {
+    let d = null; try { d = JSON.parse(ev.data); } catch { return; }
+    if (!d || (state.mode === "session" && d.session_id !== state.sessionId)) return;
+    setStatus(true, d.queue_position > 1 ? "排队中 · 前面 " + (d.queue_position - 1) + " 个" : "排队中");
+  });
+  es.addEventListener("turn-started", (ev) => {
+    let d = null; try { d = JSON.parse(ev.data); } catch { return; }
+    if (!d || (state.mode === "session" && d.session_id !== state.sessionId)) return;
+    setStatus(true, d.queued_ms ? "轮到你了 · 等了 " + Math.round(d.queued_ms / 1000) + "s" : "生成中");
+  });
+  es.addEventListener("sessions-changed", () => { if (state.tab === "sessions") loadSessions().catch(() => {}); });
+  es.addEventListener("room-queued", (ev) => {
+    let d = null; try { d = JSON.parse(ev.data); } catch { return; }
+    if (!state.room || !d || d.room_id !== state.room.id) return;
+    state.roomBusy = true;
+    setComposer("room");
+    showRoomPending("已排上，正在挑人…");
+  });
+  es.addEventListener("room-orchestrating", (ev) => {
+    let d = null; try { d = JSON.parse(ev.data); } catch { return; }
+    if (!state.room || !d || d.room_id !== state.room.id) return;
+    const names = (d.responders || []).map((r) => r.name).filter(Boolean).slice(0, 3).join("、");
+    const more = (d.responders || []).length > 3 ? " 等 " + d.responders.length + " 位" : "";
+    state.roomBusy = true;
+    setComposer("room");
+    showRoomPending(names ? "正在跑：" + names + more : "正在跑…");
+  });
+  es.addEventListener("room-updated", (ev) => {
+    let d = null; try { d = JSON.parse(ev.data); } catch { d = null; }
+    const mine = d && state.room && d.room_id === state.room.id;
+    if (mine) {
+      state.roomBusy = false;
+      hideRoomPending();
+      setComposer("room");
+      refreshRoom(d.room_id).catch(() => {});
+      if (d.ok === false) toast("这一轮没跑成：" + (d.error || "未知原因"));
+      else if (d.total) toast("这一轮跑完了：" + (d.returned || 0) + "/" + d.total + " 人交卷");
+    }
+    if (state.tab === "rooms") loadRooms().catch(() => {});
+    if (state.tab === "artifacts") loadArtifacts().catch(() => {});
+  });
+  /* EventSource 自己重连会拿着已经作废的票 401，所以这里关掉、换票重开。 */
+  es.onerror = () => {
+    state.down = true;
+    setStatus(false, "重连中");
+    try { es.close(); } catch (_) {}
+    if (state.es === es) state.es = null;
+    clearTimeout(state.retryTimer);
+    state.retryTimer = setTimeout(() => {
+      if (state.token && !state.es) subscribe();
+    }, 1500);
+  };
+}
+async function connect() {
+  state.token = $("token").value.trim();
+  if (!state.token) { toast("先填令牌"); return; }
+  try {
+    await fetch("/healthz").then((r) => r.json());
+    setStatus(true, "在线");
+  } catch (e) {
+    setStatus(false, "连不上"); toast("健康检查失败：" + String(e.message || e)); return;
+  }
+  localStorage.setItem(TOKEN_KEY, state.token);
+  $("gate").style.display = "none";
+  subscribe();
+  try {
+    const bl = await call("bots.list");
+    for (const b of (bl && bl.bots) || []) if (b && b.id) state.botNames[b.id] = b.name || b.id;
+  } catch (_) {}
+  try { await loadSessions(); } catch (e) { toast("会话列表失败：" + String(e.message || e)); }
+  try { await loadApprovals(); } catch (_) {}
+}
+
+/* ── 导航 ─────────────────────────────────────────── */
+function switchTab(tab, keepHeader) {
+  state.tab = tab;
+  for (const b of document.querySelectorAll("nav button")) b.classList.toggle("on", b.dataset.tab === tab);
+  for (const p of document.querySelectorAll(".pane")) p.classList.remove("on");
+  $("pane-" + tab).classList.add("on");
+  if (tab === "chat") requestAnimationFrame(collapseLongBubbles);
+  $("back").style.display = tab === "chat" ? "grid" : "none";
+  $("news").style.display = tab === "sessions" ? "grid" : "none";
+  if (tab !== "chat" || !keepHeader) $("title").textContent = tab === "sessions" ? "Bit Bot" : { rooms: "群", approvals: "待批", artifacts: "产物", content: "内容线" }[tab];
+  $("composer").style.display = state.mode === "preview" && tab === "chat" ? "none" : "flex";
+  if (tab === "sessions") loadSessions().catch((e) => toast(String(e.message || e)));
+  if (tab === "rooms") loadRooms().catch((e) => toast(String(e.message || e)));
+  if (tab === "approvals") loadApprovals().catch((e) => toast(String(e.message || e)));
+  if (tab === "artifacts") loadArtifacts().catch((e) => toast(String(e.message || e)));
+  if (tab === "content") loadContent().catch((e) => toast(String(e.message || e)));
+  if (tab !== "chat") state.mode = "session";
+}
+
+$("back").onclick = () => {
+  state.mode = "session";
+  switchTab(state.back || "sessions");
+};
+/* 底栏不再写死在 HTML 里：顺序/文案/图标来自 /nav.js，手机只决定怎么排。 */
+function renderTabbar() {
+  const nav = $("tabbar");
+  if (!nav) return;
+  nav.textContent = "";
+  const navSpec = window.BitBotNav;
+  if (!navSpec || !navSpec.destinations) return;
+  for (const d of navSpec.destinations) {
+    const b = document.createElement("button");
+    b.dataset.tab = d.id;
+    b.title = d.hint || d.label;
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.innerHTML = d.icon;
+    b.appendChild(svg);
+    b.appendChild(document.createTextNode(d.label));
+    if (d.badge) {
+      const badge = document.createElement("span");
+      badge.className = "badge";
+      badge.id = "appbadge";
+      badge.style.display = "none";
+      b.appendChild(badge);
+    }
+    b.onclick = () => switchTab(d.id);
+    nav.appendChild(b);
+  }
+}
+renderTabbar();
+$("news").onclick = () => newSession().catch((e) => toast(String(e.message || e)));
+$("send").onclick = send;
+$("text").addEventListener("input", (e) => {
+  e.target.style.height = "auto";
+  e.target.style.height = Math.min(e.target.scrollHeight, 118) + "px";
+});
+$("text").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey && !/iPhone|iPad|Android/i.test(navigator.userAgent)) {
+    e.preventDefault(); send();
+  }
+});
+$("menu").onclick = openMenu;
+/* 装到主屏幕：壳进离线缓存，/rpc 与 /events 永远走网络（缓存住就是旧答案）。 */
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("/sw.js").catch(() => {});
+}
+applyTheme();
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
+  if (themeChoice() === "auto") applyTheme("auto");
+});
+$("go").onclick = connect;
+$("token").value = state.token;
+if (state.token) connect();
+</script>
+</body>
+</html>

@@ -1,10 +1,11 @@
 ///|
 /// CM-1502: risk level for Auto-review pre-check.
+#derive(Eq, Debug)
 pub(all) enum RiskLevel {
   Low
   Medium
   HighRisk
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend RiskLevel with Eq::{equal, not_equal}
@@ -14,10 +15,11 @@ pub extend RiskLevel with Debug::{to_repr}
 
 ///|
 /// CM-1502: Auto-review verdict — Pass or Block with reason string.
+#derive(Eq, Debug)
 pub(all) enum AutoReviewVerdict {
   Pass
   Block(reason~ : String)
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend AutoReviewVerdict with Eq::{equal, not_equal}
@@ -43,9 +45,10 @@ pub fn AutoReviewVerdict::reason(self : AutoReviewVerdict) -> String? {
 
 ///|
 /// Auto-review gate (CM-1502).
+#derive(Eq, Debug)
 pub(all) struct AutoReviewGate {
   block_high_risk : Bool
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend AutoReviewGate with Eq::{equal, not_equal}
@@ -89,10 +92,11 @@ pub fn AutoReviewGate::block(
 
 ///|
 /// CM-1503: outcome of a smart-mode approval retry.
+#derive(Eq, Debug)
 pub(all) enum SmartModeRetryOutcome {
   RaiseApprovalCard(reason~ : String)
   RejectBypass(reason~ : String)
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend SmartModeRetryOutcome with Eq::{equal, not_equal}

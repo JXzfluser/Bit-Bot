@@ -20,6 +20,16 @@
  */
 
 const nowIso = () => new Date().toISOString();
+const activity = require("./agent_activity");
+
+/** 账本是诊断材料，不是业务数据：写不进去不能改变这一回合的结果。 */
+function recordActivity(dataRoot, input) {
+  try {
+    return activity.appendAction(dataRoot, input);
+  } catch (_) {
+    return null;
+  }
+}
 
 /**
  * 总时限闸。
@@ -91,10 +101,67 @@ async function dispatchRoomTurn(o) {
   // 幂等键:投递 id 优先,没有就现生成一个(新的一次投递 = 新的任务)。
   const messageId = String(opts.messageId || "").trim() || newMessageId("room-msg");
 
+  // Action Graph v0: 房间回合也进账本。账本按 dataRoot 落地；调用方没传时
+  // 回落 surface.dataRoot（product_surface 已暴露），再回落环境变量。
+  const dataRoot = String(
+    opts.dataRoot || (surface && surface.dataRoot) || process.env.BITBOT_DATA_ROOT || "",
+  ).trim();
+  const taskSig = roomId + "|" + messageId;
+  const startedAt = Date.now();
+  const principal = opts.principal && typeof opts.principal === "object"
+    ? opts.principal
+    : { type: "user", id: "" };
+  const finish = (payload) => {
+    const out = payload || {};
+    recordActivity(dataRoot, {
+      kind: "room.turn.end",
+      principal,
+      room_id: roomId,
+      task_sig: taskSig,
+      tool: "room_turn",
+      scope: "room",
+      approval: "none",
+      ok: Boolean(out.ok),
+      duration_ms: Date.now() - startedAt,
+      trace_id: messageId,
+      error: out.error || "",
+      detail: {
+        task: String(text || "").slice(0, 500),
+        total: out.total,
+        returned: out.returned,
+        partial: out.partial,
+        deduped: out.deduped,
+        paused: out.paused,
+        skipped: out.skipped,
+        mode: out.mode,
+      },
+    });
+    return out;
+  };
+  recordActivity(dataRoot, {
+    kind: "room.turn.start",
+    principal,
+    room_id: roomId,
+    task_sig: taskSig,
+    tool: "room_turn",
+    scope: "room",
+    approval: "none",
+    ok: true,
+    trace_id: messageId,
+    detail: { task: String(text || "").slice(0, 500) },
+  });
+
   // 总时限。Host 侧的总闸比渲染层的兜底略短：先由 Host 如实收口,
   // 渲染层那份只是「Host 自己也卡住」时的最后一道防线。
+  /* 整轮总时限（批次 6）：默认从 300s 放大到 **900s**。
+   * 实测（真 MiniMax，五棒流水线）：第一棒（要联网的成员）自己就吃掉 217 秒
+   * ⇒ 整轮 300 秒**必然**撞闸 ⇒ 用户看到的是 `room_turn_timeout`，
+   * 群里一个字也没有 —— 看起来像「我的团队坏了」，其实只是慢。
+   * stub 秒回 ⇒ 300 秒绰绰有余 ⇒ 这个坑在门禁里从来没暴露过。
+   * ⇒ 宁可多等（用户随时可指挥，可以去看别的），也不要默认失败。
+   *   要调回去：BITBOT_ROOM_TURN_DEADLINE_MS。 */
   const deadlineMs = Number(
-    (opts && opts.deadlineMs) || process.env.BITBOT_ROOM_TURN_DEADLINE_MS || 300000,
+    (opts && opts.deadlineMs) || process.env.BITBOT_ROOM_TURN_DEADLINE_MS || 900000,
   );
 
   // 1) 路由:谁该回、怎么回,由 roomTurn 决定(@点名 / 全员 / 成员自决)。
@@ -102,62 +169,80 @@ async function dispatchRoomTurn(o) {
   try {
     routed = surface.roomTurn(roomId, text, now, messageId);
   } catch (e) {
-    return {
+    return finish({
       ok: false,
       error: "rooms_store_unreadable",
       detail: String((e && e.message) || e),
       mode: "host_room_dispatch",
       room_id: roomId,
-    };
+    });
   }
   if (!routed || !routed.ok) {
     // 群不存在 / 转录不可读 —— 如实报错。**不假装消息送到了。**
-    return {
+    return finish({
       ok: false,
       error: (routed && routed.error) || "route_failed",
       mode: "host_room_dispatch",
       room_id: roomId,
       message_id: messageId,
-    };
+    });
   }
 
   const entry = routed.transcript_entry || {};
 
+  /* 同一条投递（同一个 message_id）可能被渠道重试，也可能被“重新执行”复用。
+     后者的语义是“同一件事再跑一遍”，不是“用户又说了一遍”——所以已经落过的
+     user 行不再重复落。账本里仍然会有新的 room.turn.start/end，重跑可见。 */
+  let alreadyRecorded = false;
+  if (messageId && typeof surface.loadRooms === "function") {
+    try {
+      const data = surface.loadRooms();
+      const room = ((data && data.rooms) || []).find((r) => r && r.id === roomId);
+      alreadyRecorded = Boolean(
+        room && (room.transcript || []).some(
+          (e) => e && e.kind === "user" && String(e.message_id || "") === messageId,
+        ),
+      );
+    } catch (_) {
+      alreadyRecorded = false;
+    }
+  }
+
   // 2) 落转录(单一写入点)。
-  if (typeof surface.appendRoomTranscript === "function") {
+  if (!alreadyRecorded && typeof surface.appendRoomTranscript === "function") {
     try {
       const app = surface.appendRoomTranscript(roomId, entry);
       if (app && app.ok === false) {
-        return {
+        return finish({
           ok: false,
           error: app.error || "rooms_store_unreadable",
           mode: "host_room_dispatch",
           room_id: roomId,
           message_id: messageId,
-        };
+        });
       }
     } catch (e) {
-      return {
+      return finish({
         ok: false,
         error: "rooms_store_unreadable",
         detail: String((e && e.message) || e),
         mode: "host_room_dispatch",
         room_id: roomId,
         message_id: messageId,
-      };
+      });
     }
   }
 
   // 3) 扇出 + 汇总。没有这一步,消息就是石沉大海(Q-6 的正身)。
   if (typeof surface.orchestrateRoom !== "function") {
-    return {
+    return finish({
       ok: false,
       error: "orchestrator_unavailable",
       mode: "host_room_dispatch",
       room_id: roomId,
       message_id: messageId,
       note: "the message was routed and recorded, but nothing was asked to answer",
-    };
+    });
   }
 
   let res;
@@ -204,7 +289,7 @@ async function dispatchRoomTurn(o) {
         /* 汇报写不下去也不能把超时吞成成功 */
       }
     }
-    return {
+    return finish({
       ok: false,
       error: timedOut ? "room_turn_timeout" : "orchestrate_failed",
       detail: String((e && e.message) || e),
@@ -212,11 +297,11 @@ async function dispatchRoomTurn(o) {
       room_id: roomId,
       message_id: messageId,
       deadline_ms: deadlineMs,
-    };
+    });
   }
 
   if (!res || res.ok === false) {
-    return {
+    return finish({
       ok: false,
       error: (res && res.error) || "orchestrate_failed",
       mode: "host_room_dispatch",
@@ -226,7 +311,7 @@ async function dispatchRoomTurn(o) {
       note: res && res.note,
       returned: (res && res.returned) || 0,
       total: (res && res.total) || 0,
-    };
+    });
   }
 
   // 4) 顺手捡起「受理成立但这轮没答上」的转交凭据（GP-166）。
@@ -250,7 +335,7 @@ async function dispatchRoomTurn(o) {
   // 5) 如实汇总:N/总,不是「成功」。
   const total = Number(res.total || 0);
   const returned = Number(res.returned || 0);
-  return {
+  return finish({
     ok: true,
     mode: "host_room_dispatch",
     room_id: roomId,
@@ -279,7 +364,7 @@ async function dispatchRoomTurn(o) {
     deliverable: res.deliverable === undefined ? undefined : res.deliverable,
     final_report: res.final_report || null,
     handoff_retry: handoffRetry,
-  };
+  });
 }
 
 module.exports = { dispatchRoomTurn, newMessageId };

@@ -1,10 +1,11 @@
 ///|
 /// CM-0416: parsed destination line from a saved routine prompt.
+#derive(Eq, Debug)
 pub(all) struct DestinationLine {
   raw : String
   recipients : Array[String]
   on_empty : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend DestinationLine with Eq::{equal, not_equal}

@@ -2,6 +2,7 @@
 /// CM-0507: Dispatch site-playbook snippet into a computerUse child task.
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct PlaybookChildTask {
   agent_id : String
   playbook_name : String
@@ -9,7 +10,7 @@ pub(all) struct PlaybookChildTask {
   read_first : Bool
   child_task_prompt : String
   handle : @task.SubagentHandle
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend PlaybookChildTask with Eq::{equal, not_equal}

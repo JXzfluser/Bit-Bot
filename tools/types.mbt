@@ -1,6 +1,7 @@
 ///|
 /// Built-in tool identifiers mirroring the Grok Bot host surface.
 /// Add constructors when new host tools ship; keep names stable.
+#derive(Eq, Debug)
 pub(all) enum BuiltinTool {
   Shell
   Read
@@ -23,7 +24,7 @@ pub(all) enum BuiltinTool {
   DraftExternalMessage
   SendToUser
   WakeParent
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend BuiltinTool with Eq::{not_equal, equal}
@@ -87,13 +88,14 @@ pub fn BuiltinTool::all() -> Array[BuiltinTool] {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct ToolSpec {
   id : String
   description : String
   builtin : BuiltinTool?
   input_schema_json : String
   requires_approval : Bool
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend ToolSpec with Eq::{not_equal, equal}
@@ -102,12 +104,13 @@ pub extend ToolSpec with Eq::{not_equal, equal}
 pub extend ToolSpec with Debug::{to_repr}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ToolResult {
   Ok(output~ : String)
   Err(message~ : String)
   PendingApproval(request_id~ : String)
   Blocked(reason~ : String)
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend ToolResult with Eq::{not_equal, equal}

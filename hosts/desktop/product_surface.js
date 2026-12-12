@@ -10,8 +10,214 @@ const fs = require("fs");
 const path = require("path");
 const { execFileSync } = require("child_process");
 const roomOrchestrator = require("./room_orchestrator");
+/* 打包成 Box 后 product_surface.js 平铺在包根，shared/ 在它下面一层：
+   ../shared/room_delivery 会指到包外（half-box 出厂就 Cannot find module）。
+   ⇒ 先按仓库布局找，找不到再按包内布局找。 */
+function requireLoose(rel) {
+  try { return require("../" + rel); } catch (_) { return require("./" + rel); }
+}
+const roomDelivery = requireLoose("shared/room_delivery");
+const roomWorktree = requireLoose("shared/room_worktree");
+/* Dev 在 hosts/desktop/ 下用 ../shared；Box 是平铺包，shared/ 就在同目录。
+   只写 ../shared 会让打包后的 Box 找不到模块 —— 这里两种拼法都认。 */
+function loadShared(name) {
+  const candidates = ["./shared/" + name, "../shared/" + name];
+  let lastErr = null;
+  for (const spec of candidates) {
+    try { return require(spec); } catch (err) { lastErr = err; }
+  }
+  throw lastErr || new Error("shared_module_not_found: " + name);
+}
+const artifactGraph = loadShared("artifact_graph");
+const artifactReview = loadShared("artifact_review");
+const taskDag = loadShared("task_dag");
+const agentWorkspace = loadShared("agent_workspace");
+const feedIngest = loadShared("feed_ingest");
 const eventMirror = require("./event_mirror_ref").loadEventMirror();
 const eventReadModel = require("./event_mirror_ref").loadEventReadModel();
+
+/**
+ * 群汇报 → 一份**有骨架的文档**（产物契约 v1，见 docs/design/artifacts.md）。
+ *
+ * 以前这里是「把每个成员的正文用 ## 名字 串起来」：一份 6 千字的报告，
+ * 开头没有结论、没有谁卡在哪、目录是一堆成员自己写的小标题。
+ * 打开能读，但读不出「这一轮到底成了没有」。
+ *
+ * 现在的骨架固定为四段，任何团队、任何成员数都长这样：
+ *   frontmatter（机器读：版本/状态/作者/时间）
+ *   # 标题
+ *   > 结论（一句，由 N/总 与完成情况直接算出来，不编）
+ *   ## 交付概览（表格：谁 / 状态 / 交了什么 / 缺口）
+ *   ## 1. 成员 · 状态（正文）
+ *
+ * 纯函数，不碰磁盘：测试和别的入口（导出、分享）可以复用同一份结构。
+ */
+function buildReportDocument(fr, opts) {
+  const o = opts || {};
+  const sections = Array.isArray(fr && fr.sections) ? fr.sections : [];
+  const title = String((fr && (fr.task_title || fr.task)) || "群汇报").replace(/\s+/g, " ").slice(0, 240);
+  const total = Number((fr && fr.total) || sections.length || 0);
+  const returned = Number((fr && fr.returned) || sections.length || 0);
+  /* 「这一棒成了没有」不能只看 turn 有没有回话：群里三位成员都回了，
+     两位在正文里明说「没做成」。只看 ok 会写出一份「3/3 全部完成」的报告，
+     而正文第一句就是「我没做成」—— 那种报告没人敢信。
+     所以状态 = 成员的产出 + 他自述的结论，两者取更保守的那个。 */
+  /* 「这一件我没交出来」的判据只有一份，在 room_orchestrator 里
+     （验收 judgeStage 与这份报告共用）。这里不再维护第二份正则 ——
+     两处口径一旦漂移，就会出现「验收说他没过，报告说他完成」。 */
+  const selfNotDelivered = (t) =>
+    (roomOrchestrator && typeof roomOrchestrator.selfReportsNotDelivered === "function")
+      ? roomOrchestrator.selfReportsNotDelivered(t)
+      : false;
+  const SELF_PART = /(部分完成|做了一半|只完成了一部分|没拿到全部)/;
+  /* 「这一棒交了文件没有」先看结构化证据，再看正文。
+     结构化 = 验收阶段记下的 artifact_path，或成员产出里登记的 artifacts[]；
+     只有它们都空的时候才退回正文正则（老数据没有这两个字段）。
+     凭什么要分先后：正文里出现 `sub-3/xxx.md` 只是**提到**一个路径，
+     不等于文件被写出来过 —— 拿它当交付证据，报告就会把「只说不做」记成交付。 */
+  const rows = sections.map((sec, i) => {
+    const sum = String((sec && sec.summary) || "");
+    const head = sum.slice(0, 400);
+    const staged = stageFiles(sec);
+    const mentioned = filesIn(sum);
+    const files = staged.length ? staged : mentioned;
+    const fileEvidence = staged.length ? "stage" : (mentioned.length ? "text" : "");
+    /* 三态，不是成功/失败两态：成员说「部分完成」和说「没做成」是两件事，
+       混成一个「未完成」会让真的卡住的那一棒被淹没。 */
+    let state = "完成";
+    if (!sec || !sec.ok) state = "未完成";
+    /* 先认「部分完成」：成员常写「结果：部分完成，没做成的部分是…」，
+       先匹配失败词会把一整棒的部分交付误判成完全没做成。 */
+    else if (SELF_PART.test(head)) state = "部分完成";
+    else if (selfNotDelivered(head)) state = "未完成";
+    const ok = state === "完成";
+    return {
+      i,
+      name: String((sec && (sec.name || sec.bot_id)) || "成员"),
+      ok,
+      state,
+      files,
+      fileEvidence,
+      noFile: !files.length,
+      summary: sum,
+      status: state + (files.length ? " · 有文件" : " · 未交文件"),
+    };
+  });
+  const failed = rows.filter((r) => r.state === "未完成").length;
+  const half = rows.filter((r) => r.state === "部分完成").length;
+  const delivered = rows.filter((r) => r.files.length).length;
+  const partial = Boolean(fr && fr.partial) || failed > 0 || half > 0;
+
+  const names = sections
+    .map((s) => String((s && (s.name || s.bot_id)) || "").trim())
+    .filter(Boolean);
+  function oneLine(v, n) { return String(v || "").replace(/\s+/g, " ").trim().slice(0, n); }
+  /* 结构化交付证据：验收记录（stage.artifact_path）+ 登记的产物（artifacts[]）。 */
+  function stageFiles(sec) {
+    const out = [];
+    const push = (v) => {
+      const t = String(v || "").trim();
+      if (!t) return;
+      const base = t.split("/").filter(Boolean).slice(-1)[0] || t;
+      if (out.indexOf(base) < 0) out.push(base);
+    };
+    const st = sec && sec.stage;
+    if (st && st.artifact_path) push(st.artifact_path);
+    const arts = sec && Array.isArray(sec.artifacts) ? sec.artifacts : [];
+    for (const a of arts) {
+      if (!a) continue;
+      push((a && (a.path || a.name || a.title)) || "");
+      if (out.length >= 4) break;
+    }
+    return out.slice(0, 4);
+  }
+  function filesIn(text) {
+    const out = [];
+    const re = /([\w\u4e00-\u9fa5./-]+\.(?:md|markdown|txt|json|csv|html|png|jpg|svg))/g;
+    let m;
+    while ((m = re.exec(String(text || ""))) && out.length < 4) {
+      if (out.indexOf(m[1]) < 0) out.push(m[1]);
+    }
+    return out;
+  }
+
+  const n = rows.length;
+  /* 「回了话」和「交了东西」是两件事：群里三位都回了话，其中一位只是解释
+     自己为什么没做成。结论行必须先说清这一点，否则表格里那列「未交文件」
+     要么没人看，要么看着像措辞问题。 */
+  const noFile = rows.filter((r) => r.noFile).length;
+  const bits = [];
+  if (failed) bits.push(failed + " 位没做成");
+  if (half) bits.push(half + " 位只完成一部分");
+  if (delivered) bits.push(delivered + " 位交了文件");
+  if (noFile) bits.push(noFile + " 位只交了说明、没交文件");
+  const conclusion = partial && bits.length
+    ? "本轮 " + n + " 位成员回了话：" + bits.join("，") +
+      "。谁交了什么、缺在哪里见下表 —— 没做成的部分没有被写成完成。"
+    : "本轮 " + n + " 位成员全部回话" +
+      (delivered ? "，其中 " + delivered + " 位交了文件" : "") +
+      (noFile ? "，" + noFile + " 位只交了说明" : "") + "，细节见下表。";
+
+  const fm = [
+    "---",
+    "artifact: report",
+    "title: " + title,
+    "task: " + oneLine(fr && fr.task, 200),
+    "version: " + String(o.version || 1),
+    "status: " + (partial ? "partial" : "complete"),
+    "authors: [" + names.join(", ") + "]",
+    "updated: " + new Date().toISOString(),
+    "---",
+    "",
+  ];
+
+  const table = [
+    "## 交付概览",
+    "",
+    "| # | 环节 | 状态 | 交付 | 缺口 |",
+    "|---|---|---|---|---|",
+  ];
+  /* 表格里不摆 markdown 语法：单元格里出现 ** 和 ` 只会让表格变脏。 */
+  const plain = (v) => String(v || "").replace(/[*`#>]/g, "").replace(/\s+/g, " ").trim();
+  rows.forEach((r) => {
+    /* 缺口列分三种：没做成（写原因）、完成了但没交文件（写明只交了说明）、
+       完成且交了文件（—）。以前「完成了但没交文件」这一格是空的，
+       等于用留白说「没问题」。 */
+    const gap = !r.ok
+      ? plain(oneLine(r.summary, 48)) || "未说明"
+      : (r.noFile ? "只交了说明，没有文件" : "—");
+    table.push(
+      "| " + (r.i + 1) + " | " + r.name + " | " + r.status + " | " +
+      (r.files.length ? r.files.join("<br>") : "—") + " | " + gap.replace(/\|/g, "/") + " |",
+    );
+  });
+
+  const bodyBlocks = [];
+  rows.forEach((r) => {
+    const sum = String(r.summary || "").trim() || "（无内容）";
+    bodyBlocks.push(
+      "## " + (r.i + 1) + ". " + r.name + " · " + r.status,
+      "",
+      sum,
+      "",
+    );
+  });
+
+  const questions = (Array.isArray(fr && fr.open_questions) ? fr.open_questions : [])
+    .map((q) => String((q && q.question) || q || "").trim())
+    .filter(Boolean);
+  const qBlock = questions.length
+    ? ["## 待你决定", ""].concat(questions.map((q) => "- " + q), [""])
+    : [];
+
+  return fm.concat(
+    ["# " + title, "", "> " + conclusion, ""],
+    table,
+    [""],
+    bodyBlocks,
+    qBlock,
+  ).join("\n");
+}
 
 function createProductSurface(repoRoot, opts = {}) {
   const REPO_ROOT = path.resolve(repoRoot);
@@ -19,6 +225,75 @@ function createProductSurface(repoRoot, opts = {}) {
      code tree: a packaged app's tree is a read-only bundle that gets replaced
      on upgrade. Dev keeps the historical <repo>/data layout. */
   const DATA_ROOT = opts.dataRoot ? path.resolve(opts.dataRoot) : path.join(REPO_ROOT, "data");
+  /* 交付落地（2026-12-05 真跑暴露）——**三条回复路径共用这一份**。
+     实测「公众号内容组」：写作答「已写入 04-review/check-2026-12-05.md」，
+     组长回「文件在我这边看不到」——两句都对，因为文件落在成员私有工位里。
+     成员的工位不该是交付的终点：这一棒**真写出来的文件**搬进群目录，
+     「说写了、实际没有」的路径记成 claimed_missing（自述不算证据）。 */
+  function attachDelivery(row, opts2) {
+    const o = opts2 || {};
+    if (!row || !row.bot_id) return row;
+    /* 绑了仓库 ⇒ 交付是「工作树里的 commit + 补丁」，不是搬文件。
+       注意：同一工作树里多个成员先后收口时，collect 会把当时未提交的改动
+       一起收进去（并行扇出下归属会并到先收口的那一棒）—— 这是已知取舍：
+       宁可补丁完整，也不要为了归属去猜「哪几行是谁写的」。 */
+    if (o.work && o.work.worktree) {
+      try {
+        const c = roomWorktree.collect({
+          worktree: o.work.worktree,
+          roomDir: o.work.roomDir,
+          taskSig: o.taskSig || row.task_sig || "",
+          title: o.title || row.text,
+          branch: o.work.branch,
+        });
+        if (c && c.ok) {
+          row.git = {
+            branch: c.branch || o.work.branch || "",
+            commit: c.commit || "",
+            changed: c.changed || 0,
+            files: c.files || [],
+            stat: c.stat || "",
+          };
+          if (c.patch) {
+            row.files = (Array.isArray(row.files) ? row.files : []).concat([{
+              path: "patches/" + c.patch.name,
+              bytes: c.patch.bytes,
+              abs: c.patch.path,
+            }]);
+          }
+        } else if (c && c.error) {
+          row.git_error = String(c.error);
+        }
+      } catch (err) {
+        row.git_error = String((err && err.message) || err || "collect_failed");
+      }
+      return row;
+    }
+    try {
+      const dl = roomDelivery.mirrorProduced({
+        dataRoot: DATA_ROOT,
+        roomTitle: o.roomTitle || o.roomId || row.room_id || "",
+        botId: row.bot_id,
+        taskSig: o.taskSig || row.task_sig || "",
+      });
+      if (dl && dl.files && dl.files.length) row.files = dl.files;
+      const miss = roomDelivery.missingClaims(row.text, (dl && dl.files) || []);
+      if (miss.length) row.claimed_missing = miss;
+    } catch (_) { /* 搬不动不影响这一棒本身；缺件由 claimed_missing 如实报出 */ }
+    return row;
+  }
+  /* 注意(2026-11-22):这里**刻意不读** BITBOT_DATA_ROOT。
+     门禁隔离由上游一层做够:main.js 用 resolveDataRoot() 算出 dataRoot 显式传进来,
+     而 resolveDataRoot 本身就优先读 BITBOT_DATA_ROOT(见 hosts/desktop/paths.js:113)。
+     ⇒ 本模块自己再读一遍 env 是**多余的**,而且会改掉「调用方没传 dataRoot」时的
+     历史行为(实测:room_orchestration 因此报「complete card — null」)。
+     ⇒ 需要 env 逃生口的模块是 hosts/shared/host_ffi.js(它有明确的 env 级)。 */
+  /* 数据根三级优先级(和 hosts/shared/host_ffi.js 一致):
+     opts.dataRoot > 环境变量 BITBOT_DATA_ROOT > <repo>/data。
+     旧写法只有两级,漏掉环境变量那一级 ⇒ 门禁用 BITBOT_DATA_ROOT 隔离时,
+     这里仍然写**真实 checkout 的 data/** ⇒ 门禁跑完用户的真数据目录被改了
+     (实测:data/desktop/bots.json、data/approvals/queue.jsonl 被门禁改掉)。 */
+
   const DESKTOP_DIR = path.join(DATA_ROOT, "desktop");
   const BOTS_PATH = path.join(DESKTOP_DIR, "bots.json");
   const APPROVAL_RULES_PATH = path.join(DESKTOP_DIR, "approval-rules.json");
@@ -28,6 +303,11 @@ function createProductSurface(repoRoot, opts = {}) {
   const COMPUTER_PATH = path.join(DESKTOP_DIR, "computer.json");
   const LLM_USAGE_PATH = path.join(DESKTOP_DIR, "llm-usage.json");
   const ROOMS_PATH = path.join(DESKTOP_DIR, "rooms.json");
+  /* 2026-11-29 建群失败的根因：模型先建的是 **teammate**（data/agents/
+     teammates.json，id 形如 asst-427983），建群却只查 bots.json ⇒
+     成员明明建好了，create_room 仍逐个 names_not_found。建房前把 teammate
+     物化成同 id 的 Bot（名字/职责一起带过来），两边从此同一份成员索引。 */
+  const TEAMMATES_PATH = path.join(DATA_ROOT, "agents", "teammates.json");
   // Task 实体:指挥台**跨会话**记住「哪些任务还在、暂停了没」。
   // 单写者 = 本模块;多进程按 id 三方合并(照抄 bots.json 的写法)。
   const TASKS_PATH = path.join(DESKTOP_DIR, "tasks.json");
@@ -401,8 +681,41 @@ function createProductSurface(repoRoot, opts = {}) {
     return data;
   }
 
-  /* bots.json 不是事件面（docs/events.md §7 只收了 sessions/rooms/approvals），
-     所以它一度是跨进程「最后写者赢」：3 个进程各建 2 个 Bot，盘上只剩 3 个
+  /** 读 teammate 目录（只读；不存在/坏文件按空表，不把「没有」当成错误）。 */
+  function loadTeammates() {
+    try {
+      if (!fs.existsSync(TEAMMATES_PATH)) return [];
+      const parsed = JSON.parse(fs.readFileSync(TEAMMATES_PATH, "utf8"));
+      return Array.isArray(parsed) ? parsed.filter((x) => x && x.id) : [];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  /** teammate → Bot。id 原样保留（会话、建群引用都用同一个 id）。 */
+  function materializeTeammate(teammate, botsList, at) {
+    const id = String(teammate.id || "").trim();
+    if (!id) return null;
+    const name = String(teammate.name || id).trim() || id;
+    // 同 id 或同名都算已经在册：不为了 teammate 再造一个同名 Bot。
+    let bot = botsList.find((b) => b && (b.id === id || String(b.name || "") === name));
+    if (bot) return bot;
+    const role = String(teammate.role || teammate.job || "").trim();
+    bot = {
+      id,
+      name,
+      role: role || null,
+      job: role || "",
+      description: role || "",
+      prompt: role ? `你是「${name}」。${role}` : "",
+      source: "teammate",
+      created_at: at,
+    };
+    botsList.push(bot);
+    return bot;
+  }
+
+  /* bots.json 不是事件面（docs/events.md §7 只收了 sessions/rooms/approvals），     所以它一度是跨进程「最后写者赢」：3 个进程各建 2 个 Bot，盘上只剩 3 个
      （内建 + 最后那个进程的），另外两个进程紧接着用自己的 Bot 建群就被
      roomCreate 点名 names_not_found —— 用户看到的是「Bot 建好了，群建不起来」。
      写侧改成按 id 三方合并：基底 = 本次 loadBots 读到的那份，ours = 调用方这份，
@@ -530,7 +843,7 @@ function createProductSurface(repoRoot, opts = {}) {
     }
   }
 
-  function botsCreate({ name, job, description, group }) {
+  function botsCreate({ name, job, description, group, prompt }) {
     const data = loadBots();
     const bot = {
       id: generateBotId(),
@@ -538,6 +851,11 @@ function createProductSurface(repoRoot, opts = {}) {
       name: String(name || "").trim() || "New Bot",
       job: String(job || "").trim(),
       description: String(description || "").trim(),
+      /* 岗位 prompt（批次 5）：成员**完整**的岗位职责。
+       * 以前它只躺在共享目录 00-profile/<角色>.md 里 —— 模型看不到 ⇒
+       * 「每条情报要包含哪些字段」「不得凭记忆补数字」这些硬要求，模型
+       * 一次都没收到过 ⇒ 产物质量无从谈起。 */
+      prompt: normalizeBotPrompt(prompt),
       group: normalizeGroup(group),
       avatar: "",
       tags: [],
@@ -556,7 +874,111 @@ function createProductSurface(repoRoot, opts = {}) {
     };
   }
 
-  function botsUpdate({ bot_id, name, job, description, avatar, tags, group }) {
+  /* 岗位 prompt 的白名单与长度上限：它是**给模型看的岗位说明书**，
+     不是任意内容容器 ⇒ 只保留文本、限长、去首尾空白。 */
+  const BOT_PROMPT_MAX_CHARS = 4000;
+  function normalizeBotPrompt(input) {
+    if (input === null || input === undefined || input === "") return "";
+    const s = String(input).replace(/\r\n/g, "\n").trim();
+    if (!s) return "";
+    return s.slice(0, BOT_PROMPT_MAX_CHARS);
+  }
+
+  /* 交付契约（声明式）：{dir?, path?, file?, rules?, expect_file?}。
+   * 只认白名单字段与白名单规则键 —— 契约是**机器输入**，不能带任意内容进来。 */
+  const DELIVERABLE_RULE_KEYS = ["min_chars", "max_chars", "min_items", "max_items"];
+  /* 批次 7 新增的规则键（全部是**确定性判据**，不需要模型）：
+   *   min_urls            —— 完整链接条数下限
+   *   unique_urls         —— 去重后的链接条数下限（同一链接贴 4 次不算 4 条）
+   *   no_broken_urls      —— 不许有坏链（链接里混了全角括号/中文）
+   *   must_include_sections —— 必含**段落**（不只是必含的词）
+   * 这几个键必须进白名单：不在白名单 ⇒ 用户在设置页里配的契约会被静默丢掉。 */
+  const DELIVERABLE_EXTRA_RULE_KEYS = ["min_urls", "unique_urls", "link_check_min"];
+  const DELIVERABLE_FLAG_RULE_KEYS = ["no_broken_urls", "links_must_come_from_upstream", "counts_must_match_upstream", "percentages_must_come_from_upstream", "require_reachable_links", "revisions_must_match_upstream"];
+  function normalizeDeliverable(input) {
+    if (input === null || input === "" || input === "-") return null;
+    if (!input || typeof input !== "object" || Array.isArray(input)) return null;
+    const out = {};
+    const dir = String(input.dir || "").trim();
+    const pathSpec = String(input.path || "").trim();
+    const file = String(input.file || "").trim();
+    if (dir) out.dir = dir.slice(0, 120);
+    if (pathSpec) out.path = pathSpec.slice(0, 200);
+    if (file) out.file = file.slice(0, 120);
+    if (!out.dir && !out.path) return null; // 没有落点 ⇒ 不算契约
+    const rules = {};
+    const r = input.rules || {};
+    for (const k of DELIVERABLE_RULE_KEYS.concat(DELIVERABLE_EXTRA_RULE_KEYS)) {
+      const v = Number(r[k]);
+      if (Number.isFinite(v) && v > 0) rules[k] = Math.floor(v);
+    }
+    for (const k of DELIVERABLE_FLAG_RULE_KEYS) {
+      if (r[k] === true || r[k] === "true") rules[k] = true;
+    }
+    const mi = Array.isArray(r.must_include)
+      ? r.must_include.map((x) => String(x).slice(0, 60)).filter(Boolean).slice(0, 10)
+      : [];
+    if (mi.length) rules.must_include = mi;
+    /* 必含段落：字符串或 {label, min_chars} 两种写法 */
+    if (Array.isArray(r.must_include_sections)) {
+      const ms = r.must_include_sections.map((x) => {
+        if (typeof x === "string") return String(x).slice(0, 60);
+        if (x && typeof x === "object" && !Array.isArray(x)) {
+          const label = String(x.label || "").slice(0, 60);
+          if (!label) return null;
+          const mc = Number(x.min_chars);
+          return Number.isFinite(mc) && mc > 0 ? { label, min_chars: Math.floor(mc) } : label;
+        }
+        return null;
+      }).filter(Boolean).slice(0, 8);
+      if (ms.length) rules.must_include_sections = ms;
+    }
+    if (Object.keys(rules).length) out.rules = rules;
+    if (input.expect_file === true || input.expect_file === "true") out.expect_file = true;
+    /* 流水线顺序（批次 4）：角色在链条里的第几棒。
+     * 内置团队模板是「情报→选题→主笔→审校→复盘」的五棒流水线，角色之间
+     * 靠上游交付物衔接 ⇒ 必须按 order 串行跑，否则后四棒拿不到上游成果
+     * （成员读不了共享目录的文件 ⇒ 只能编）。 */
+    const order = Number(input.order);
+    if (Number.isFinite(order) && order > 0) out.order = Math.floor(order);
+    /* 修订回路（批次 9）：replaces: [{section, upstream}]
+       不在白名单 ⇒ 用户配的回路声明会被静默丢掉。 */
+    if (Array.isArray(input.replaces)) {
+      const reps = input.replaces.map((r) => {
+        if (!r || typeof r !== "object") return null;
+        const section = String(r.section || "").trim().slice(0, 60);
+        const upstream = String(r.upstream || "").trim().slice(0, 60);
+        if (!section || !upstream) return null;
+        const out2 = { section, upstream };
+        /* target_section：覆盖上游的**哪一节**。
+           审校的「可发布候选版本」对应主笔的「正文」—— 名字不一样，
+           不指定就会覆盖落空（实测踩过：回路静默失效）。 */
+        if (r.target_section) out2.target_section = String(r.target_section).slice(0, 60);
+        return out2;
+      }).filter(Boolean).slice(0, 4);
+      if (reps.length) out.replaces = reps;
+    }
+    /* 成品出口（批次 7）：publish: [{dir, file, section|segments}]
+     * 不在白名单 ⇒ 用户配的成品出口会被静默丢掉。 */
+    if (Array.isArray(input.publish)) {
+      const pubs = input.publish.map((p) => {
+        if (!p || typeof p !== "object") return null;
+        const dir = String(p.dir || "").trim().slice(0, 120);
+        const file = String(p.file || "").trim().slice(0, 120);
+        if (!dir && !file) return null;
+        const out2 = { dir, file };
+        if (p.section) out2.section = String(p.section).slice(0, 60);
+        if (Array.isArray(p.sections)) {
+          out2.sections = p.sections.map((x) => String(x || "").slice(0, 60)).filter(Boolean).slice(0, 8);
+        }
+        return out2;
+      }).filter(Boolean).slice(0, 6);
+      if (pubs.length) out.publish = pubs;
+    }
+    return out;
+  }
+
+  function botsUpdate({ bot_id, name, job, description, avatar, tags, group, deliverable, prompt }) {
     const data = loadBots();
     const bot = data.bots.find(b => b.id === bot_id);
     if (!bot) {
@@ -583,6 +1005,21 @@ function createProductSurface(repoRoot, opts = {}) {
     if (name !== undefined) bot.name = String(name || "").trim() || bot.name;
     if (job !== undefined) bot.job = String(job || "").trim();
     if (description !== undefined) bot.description = String(description || "").trim();
+    /* 交付契约：建团时从模板角色的【固定交付】落进来。
+     * 落进成员记录之后，接力时按成员查契约、按契约验收、按契约落盘 ——
+     * 全程只有这一份真相（成员记录里那份）。 */
+    if (deliverable !== undefined) {
+      const dv = normalizeDeliverable(deliverable);
+      if (dv) bot.deliverable = dv;
+      else delete bot.deliverable;
+    }
+    /* 岗位 prompt（批次 5）：模板角色的完整职责写进成员记录 ⇒
+       成员回合时它会进发给模型的 prompt（见 room_orchestrator 的 rolePrompt）。
+       "-" = 清空；未提供 = 不变。 */
+    if (prompt !== undefined) {
+      if (prompt === "-") delete bot.prompt;
+      else bot.prompt = normalizeBotPrompt(prompt);
+    }
     bot.updated_at = nowIso();
 
     saveBots(data);
@@ -871,6 +1308,9 @@ function createProductSurface(repoRoot, opts = {}) {
         rooms_dropped = before
           .filter((r) => r && !kept.has(r.id))
           .map((r) => ({ id: r.id, title: r.title || r.id }));
+        /* 登记**显式删除意图**：级联移除的群行不能在合并时被复活
+         * （见 explicitlyRemovedRoomIds 的注释）。 */
+        for (const r of rooms_dropped) explicitlyRemovedRoomIds.add(String(r.id));
         rooms_removed = rooms_dropped.length;
         saveRooms(rooms);
       }
@@ -923,7 +1363,12 @@ function createProductSurface(repoRoot, opts = {}) {
   }
 
   function decorateBot(bot) {
-    return Object.assign({}, bot, {
+    /* prompt（完整岗位说明书，批次 5）**不随列表下发**：列表是 UI 用的，
+       带上它等于每次侧栏刷新都传几百字 × N 个 Bot ⇒ 纯浪费。
+       需要它的地方（成员回合的 prompt）走盘上读，不走这里。 */
+    const slim = Object.assign({}, bot);
+    delete slim.prompt;
+    return Object.assign(slim, {
       tags: Array.isArray(bot.tags) ? bot.tags : [],
       group: typeof bot.group === "string" ? bot.group : "",
       avatar_data_url: avatarDataUrl(bot),
@@ -1252,6 +1697,42 @@ function createProductSurface(repoRoot, opts = {}) {
     }
   }
 
+  /**
+   * 批准队列的**唯一读取口**（批次 10 续修 P11）。
+   *
+   * 缘起：队列的**渲染**与**决定**读的是**两个不同的真源** ——
+   *   渲染（`pendingApprovals`）在 `BITBOT_EVENT_READ` 开启时读**事件读模型**；
+   *   决定（`approvalDecide`）却仍读**遗留 jsonl**。
+   * ⇒ 界面上**显示**着待批准行，用户点「本次允许 / 拒绝」却拿到
+   *   `approval_not_found` —— **看得见、管不着**（真 provider 第七轮 P11 实测）。
+   *
+   * ⇒ 修法：两边共用**同一个读取函数**，读模型优先、JSON 兜底。
+   *   （**尺子与真源脱钩时改尺子**，不是改产品行为。）
+   */
+  function readApprovalsEntries() {
+    // EVENT_ONLY：读模型为主，遗留文件走自导入路径。
+    if (eventOnlyMode()) {
+      const hit = eventReadModel.readSurfaces(DATA_ROOT);
+      if (hit.ok && !hit.anomalies.length && hit.count > 0) {
+        const raw = hit.approvals || [];
+        // prev 缓存以这次读到的为准（随后的 atomicWrite diff 左半边必须精确）
+        setLastTextFor(PENDING_APPROVALS_PATH, canonicalTextFor("approvals", { approvals: raw }));
+        return JSON.parse(JSON.stringify(raw));
+      }
+      const raw = readApprovalsFileRaw();
+      setLastTextFor(PENDING_APPROVALS_PATH, canonicalTextFor("approvals", { approvals: raw }));
+      return JSON.parse(JSON.stringify(raw));
+    }
+    // EVENT_READ（非 ONLY）：读模型优先，异常时回退 JSON。
+    if (eventReadModel.eventReadEnabled()) {
+      const hit = eventReadModel.readSurfaces(DATA_ROOT);
+      if (hit.ok && !hit.anomalies.length) {
+        return JSON.parse(JSON.stringify(hit.approvals || []));
+      }
+    }
+    return readApprovalsFileRaw();
+  }
+
   function pendingApprovals(nowIsoParam) {
     // T1-05 EVENT_ONLY：读模型为主，遗留文件走自导入路径（同 loadRooms 的分层）。
     if (eventOnlyMode()) {
@@ -1325,6 +1806,42 @@ function createProductSurface(repoRoot, opts = {}) {
     }
   }
 
+  /** 批准队列的写回合并：与 mergeRoomsAgainstDisk 同一条纪律（见那里的注释）。 */
+  function mergeApprovalsAgainstDisk(mine) {
+    const mineList = Array.isArray(mine) ? mine.filter((e) => e && e.id) : [];
+    let disk = null;
+    try { disk = readApprovalsFileRaw(); } catch { disk = null; }
+    if (!Array.isArray(disk)) return mineList;
+    const base = new Map();
+    try {
+      const hit = eventReadModel.readSurfaces(DATA_ROOT);
+      if (hit.ok && !hit.anomalies.length) {
+        for (const e of (hit.approvals || [])) if (e && e.id) base.set(String(e.id), e);
+      }
+    } catch { /* 读不到基线就按「没动过」处理 */ }
+    const mineById = new Map(mineList.map((e) => [String(e.id), e]));
+    const diskById = new Map(disk.filter((e) => e && e.id).map((e) => [String(e.id), e]));
+    const out = [];
+    const seen = new Set();
+    for (const d of disk) {
+      if (!d || !d.id) continue;
+      const id = String(d.id);
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const m = mineById.get(id);
+      if (!m) { out.push(d); continue; }               // 我没写它 ⇒ 保留（别人挂的）
+      const b = base.get(id);
+      out.push(b && JSON.stringify(b) === JSON.stringify(m) ? d : m);
+    }
+    for (const m of mineList) {
+      const id = String(m.id);
+      if (seen.has(id)) continue;
+      seen.add(id);
+      out.push(m);                                       // 我挂的 ⇒ 保留
+    }
+    return out;
+  }
+
   // opts: { scope: "wide" } ⇒ 「总是允许」按**类**放行(kind:*)。
   // 默认走**作用域**规则(kind:<作用域>),窄得多。
   function approvalDecide(id, decision, nowIsoParam, opts) {
@@ -1332,29 +1849,13 @@ function createProductSurface(repoRoot, opts = {}) {
       return { ok: false, error: "invalid_decision", mode: "host_approval_decide" };
     }
 
-    // Load all pending approvals
-    // EVENT_ONLY：读模型为主（fold 保存的是原始行），库空时遗留文件即真源。
-    let entries = [];
-    if (eventOnlyMode()) {
-      const hit = eventReadModel.readSurfaces(DATA_ROOT);
-      if (hit.ok && !hit.anomalies.length && hit.count > 0) {
-        entries = JSON.parse(JSON.stringify(hit.approvals || []));
-      } else {
-        entries = readApprovalsFileRaw();
-      }
-      // prev 缓存以这次读到的为准（随后的 atomicWrite diff 左半边必须精确）
-      setLastTextFor(PENDING_APPROVALS_PATH, canonicalTextFor("approvals", { approvals: entries }));
-    } else {
-      try {
-        if (fs.existsSync(PENDING_APPROVALS_PATH)) {
-          const lines = fs.readFileSync(PENDING_APPROVALS_PATH, "utf8").split("\n").filter(Boolean);
-          entries = lines.map(line => {
-            try { return JSON.parse(line); } catch { return null; }
-          }).filter(Boolean);
-        }
-      } catch {
-        return { ok: false, error: "read_failed", mode: "host_approval_decide" };
-      }
+    // Load all pending approvals —— **必须和界面渲染读同一个真源**
+    // （批次 10 续修 P11：渲染读事件库、决定读 jsonl ⇒ 看得见却点不动）。
+    let entries;
+    try {
+      entries = readApprovalsEntries();
+    } catch {
+      return { ok: false, error: "read_failed", mode: "host_approval_decide" };
     }
 
     const entry = entries.find(e => e.id === id);
@@ -1387,7 +1888,33 @@ function createProductSurface(repoRoot, opts = {}) {
     entry.decided_at = nowIsoParam || nowIso();
 
     // Rewrite pending approvals file
-    atomicWrite(PENDING_APPROVALS_PATH, entries.map(e => JSON.stringify(e)).join("\n") + "\n");
+    /* 三方合并（批次 10 续，P11 的根因之二）：写回是**整面覆盖** ⇒
+     * 并发写下会把**别人刚挂出的行**整批抹掉（实测：真 provider 第七轮里
+     * pending-approvals.jsonl 被写成 0 行，而界面上还显示着那两行）。
+     * ⇒ 与群面同一条判据：**「我这次没写它」不等于「我删了它」** ——
+     *   基线刷新过之后那条判定就不成立（详见 mergeRoomsAgainstDisk 的注释）。
+     * ⇒ 合并规则（按 id）：
+     *   · 两边都有 ⇒ 谁的**不是**基线原样就用谁的（基线原样 = 我没动它）
+     *   · 只有盘上有 ⇒ **保留**（别人挂出的，我不抹）
+     *   · 只有我有 ⇒ **保留**（我挂出的，别人不抹）
+     */
+    const nextEntriesText = mergeApprovalsAgainstDisk(entries).map(e => JSON.stringify(e)).join("\n") + "\n";
+    atomicWrite(PENDING_APPROVALS_PATH, nextEntriesText);
+
+    /* EVENT_READ（非 ONLY）下 `atomicWrite` 写的是**文件**，事件库不更新
+     * ⇒ 渲染（读事件库）仍显示 pending ⇒ 用户点了像没点。
+     * ⇒ 这一面有账时，把 delta **同步提交进事件库**（读改写同一份，不脱钩）。 */
+    if (!eventOnlyMode() && eventReadModel.eventReadEnabled()) {
+      try {
+        const def = eventMirror.surfaceOf(PENDING_APPROVALS_PATH);
+        const hit = eventReadModel.readSurfaces(DATA_ROOT);
+        if (def && hit.ok && !hit.anomalies.length && hit.count > 0) {
+          mirror().commitText(def, canonicalTextFor("approvals", hit), nextEntriesText);
+        }
+      } catch {
+        /* 事件库不可用时静默：文件已经是真源，下一次读会走 JSON 兜底。 */
+      }
+    }
 
     // Log decision
     appendJsonl(APPROVALS_LOG_PATH, {
@@ -2059,6 +2586,19 @@ function createProductSurface(repoRoot, opts = {}) {
   /* rooms.json 的读-改-写基底：本次 requireWritableRooms 交给调用方的那份快照，
      落盘时用来分辨「我删掉的群」和「别的进程刚建的群」。见 saveRooms / mergeRoomsAgainstDisk。 */
   let roomsBaseText = null;
+  /* 本轮**明确删除**的群行 id（批次 10 续修 G-14 新红）。
+   *
+   * 缘起：群面没有独立的「解散群」入口，但**删 Bot 会级联移除成员不足 2 人的群**
+   *   （product_surface 的 botsDelete 里那段 filter）。
+   * ⇒ 而「真删除」与「并发丢更新」在数据上**完全一样**：
+   *   都是「基线里有它、我这次没写它」⇒ 靠数据**分不出来**。
+   * ⇒ 所以删除必须是**显式意图**：谁真的删了，就登记进来；
+   *   合并时按登记册丢弃，没登记的一律保留（那才是并发丢更新）。
+   *
+   * ⇒ 这也是为什么不能简单写成「群面没有删除入口 ⇒ 一律保留」：
+   *   级联删除**就是**一条删除入口。
+   */
+  const explicitlyRemovedRoomIds = new Set();
 
   // 只给「要落盘」的路径用：文件不存在可以当空目录开（还没有群），坏文件不行。
   // EVENT_ONLY 下写侧的基底必须是事件折叠（遗留文件走自导入路径）。
@@ -2112,8 +2652,28 @@ function createProductSurface(repoRoot, opts = {}) {
       seen.add(d.id);
       const m = mine.get(d.id);
       if (!m) {
-        // 我没写回去：基底里有 = 我删的（群面目前没有删除入口，这条为将来留）；基底里没有 = 别人刚建的，不归我删。
-        if (!baseRooms.has(d.id)) merged.push(d);
+        /* 我这次没写它 —— **默认不等于「我删了它」**。
+         *
+         * 缘起（**真 provider 第八轮**：群建起来后**整批消失**，rooms.json 变成
+         * `{"version":1,"rooms":[]}`）：老判定是「基底里有 = 我删的，基底里没有 =
+         * 别人刚建的」⇒ 可 `roomsBaseText` 是**每次写前重读盘**刷新的
+         * （`requireWritableRooms`），于是：
+         *   T0 进程 A 读到 rooms = []（基线 = 空）
+         *   T1 进程 B 建了群 ⇒ 盘上 = [群]
+         *   T2 进程 A **又读了一次**（基线刷新成 [群]），手里的 data 仍是 T0 的旧快照
+         *   T3 进程 A 写回 ⇒ 「基线里有 + 我没写」 ⇒ 被判成「我删的」⇒ **群被抹掉**
+         * ⇒ 「基线刷新过」之后，那条判定就不成立了。
+         *
+         * ⇒ 但「一律保留」也不对：**级联删除**（删 Bot ⇒ 成员不足 2 人的群被移除）
+         *   也会被复活 ⇒ CI 的 G-14 cleanup 会红（真用户看到的症状：
+         *   「我明明把这个群解散了，它又出现了」）。
+         *
+         * ⇒ 而「真删除」与「并发丢更新」在数据上**完全一样**（都是「基线里有、
+         *   我没写」）⇒ **分不出来** ⇒ 所以删除必须是**显式意图**：
+         *   `explicitlyRemovedRoomIds` 登记册里有的 ⇒ 丢弃（真删了）；
+         *   没登记的 ⇒ 保留（那是并发丢更新）。 */
+        if (explicitlyRemovedRoomIds.has(String(d.id))) continue;
+        merged.push(d);
         continue;
       }
       const b = baseRooms.get(d.id);
@@ -2121,8 +2681,9 @@ function createProductSurface(repoRoot, opts = {}) {
     }
     for (const m of data.rooms) {
       if (!m || !m.id || seen.has(m.id)) continue;
-      // 我这轮带了、盘上却没有 = 别的写者删了它；不复活（和 bots 面同一条判据）。
-      if (baseRooms.has(m.id)) continue;
+      /* 我这轮带了、盘上却没有 —— 同样是「基线刷新过」造成的错觉：
+       * 别把它当成「别的写者删了它」。群面没有删除入口 ⇒ **一律保留我的**。
+       * （否则同一颗子弹从另一面打回来：我的群也会被别人的旧快照挤掉。） */
       merged.push(m);
     }
     return { ...data, rooms: merged };
@@ -2277,18 +2838,30 @@ function createProductSurface(repoRoot, opts = {}) {
    *     成员名单），用户在同一次回合里就能看见「群真的建出来了」，侧栏也有成员数。
    * 既有返回形状 {ok,mode,pretend_saved,room} 不变，只新增可选字段。
    */
-  function roomCreate(bots_csv, title) {
+  function roomCreate(bots_csv, title, origin) {
     const data = loadBots();
     const botsList = data.bots;
+    const teammates = loadTeammates();
+    let botsDirty = false;
+    const atBoot = nowIso();
+    const ensureTeammate = (mate) => {
+      const before = botsList.length;
+      const bot = materializeTeammate(mate, botsList, atBoot);
+      if (botsList.length !== before) botsDirty = true;
+      return bot;
+    };
     const nameOf = (id) => {
       const b = botsList.find(x => x && x.id === id);
-      return b ? String(b.name || b.id) : String(id);
+      if (b) return String(b.name || b.id);
+      const t = teammates.find(x => x && x.id === id);
+      return t ? String(t.name || id) : String(id);
     };
 
     // Parse bots_csv
     const memberIds = String(bots_csv || "").split(",").map(s => s.trim()).filter(Boolean);
 
-    // Resolve member IDs/names
+    // Resolve member IDs/names. 先 Bot，再 teammate；teammate 命中就物化成
+    // 同 id 的 Bot，落盘后才建房 —— 解决「成员建好了、建群说找不到」。
     const resolved = [];
     const names_not_found = [];
     for (const idOrName of memberIds) {
@@ -2305,10 +2878,20 @@ function createProductSurface(repoRoot, opts = {}) {
       const bot = botsList.find(b => b.id === idOrName || b.name === idOrName);
       if (bot) {
         if (!resolved.includes(bot.id)) resolved.push(bot.id);
-      } else if (!names_not_found.includes(idOrName)) {
-        names_not_found.push(idOrName);
+        continue;
       }
+      const mate = teammates.find(t => t && (t.id === idOrName || t.name === idOrName));
+      if (mate) {
+        const made = ensureTeammate(mate);
+        if (made && !resolved.includes(made.id)) resolved.push(made.id);
+        continue;
+      }
+      if (!names_not_found.includes(idOrName)) names_not_found.push(idOrName);
     }
+
+    // teammate 一旦被引用就落盘，哪怕这轮最后仍因别人缺失而失败：
+    // 至少下次建群不用再重新物化一遍（失败回执里也能看到已知成员）。
+    if (botsDirty) saveBots(data);
 
     // 负例优先：只要有一个点名说不出来，就不建残群（哪怕剩下的人数已经够 2 个）。
     if (names_not_found.length) {
@@ -2371,6 +2954,7 @@ function createProductSurface(repoRoot, opts = {}) {
       title: finalTitle,
       members: resolved,
       created_at: at,
+      ...(origin && typeof origin === "object" ? { origin } : {}),
       // 确定的建房回执：内核不参与措辞，Host 一次写好，渲染层按 kind 渲染。
       transcript: [{
         kind: "system",
@@ -2403,13 +2987,16 @@ function createProductSurface(repoRoot, opts = {}) {
       const bot = botsData.bots.find(b => b.id === id);
       // 带 job/description:「这个群是不是一支团队」的判据靠它
       // (成员**被赋予了职责** ⇒ 是团队,不是随手拉人聊天)。
+      // 带 prompt（批次 5）：完整岗位职责 ⇒ 成员回合时它会进发给模型的 prompt。
       return bot
         ? {
             id: bot.id, name: bot.name,
             job: String(bot.job || ""),
+            group: String(bot.group || ""),
             description: String(bot.description || ""),
+            prompt: String(bot.prompt || ""),
           }
-        : { id, name: id, job: "", description: "" };
+        : { id, name: id, job: "", group: "", description: "", prompt: "" };
     });
 
     // Parse mentions — GP-51 semantics kept (@Name directed / @everyone all /
@@ -2425,30 +3012,82 @@ function createProductSurface(repoRoot, opts = {}) {
     let responder_policy = "auto_route";
     const namedResponders = [];
     const unknownMentions = [];
+    /* 【批次 15】同名 ⇒ 不许替用户猜。
+       群里有两个都叫「助手」时，旧的写法 `members.find(m => m.name === name)`
+       会**静默挑第一个** ⇒ 用户以为点名了 A，其实是 B 干的（错了还不吭声）。
+       ⇒ 现在：同名命中多个 ⇒ 记 ambiguous_mentions（按未点名处理，不假装定向成功）；
+       带消歧后缀的写法「名字（职责）」⇒ 精确命中那一个（前端在同名时插入的正是它）。 */
+    const ambiguousMentions = [];
     let wantsAll = false;
     let rest = String(text || "");
     while (/^@/.test(rest)) {
       const after = rest.slice(1);
-      const hitMember = members
-        .filter((m) => m.name && after.startsWith(m.name))
-        .sort((a, b) => String(b.name).length - String(a.name).length)[0];
       const tokenMatch = after.match(/^[^\s]+/);
       const token = tokenMatch ? tokenMatch[0] : "";
-      if (!hitMember && token === "everyone") {
-        wantsAll = true;
-        rest = after.slice(token.length).replace(/^\s*/, "");
-        continue;
+
+      /* ① 消歧写法「名字（后缀）」。
+          后缀按 职责 → 分组 → id 尾段 匹配（与前端 botLabel 的取级顺序一致）；
+          后缀可以带空格（成员名带空格是既有语义）⇒ 按**前缀**找，闭括号定长。 */
+      let target = null;
+      let consumed = 0;
+      const dmHits = [];
+      for (const m of members) {
+        const nm = String(m.name || "");
+        if (!nm || !after.startsWith(nm + "（")) continue;
+        const close = after.indexOf("）", nm.length + 1);
+        if (close < 0) continue;
+        const suf = after.slice(nm.length + 1, close);
+        const hit =
+          String(m.job || "").trim() === suf ||
+          String(m.group || "").trim() === suf ||
+          String(m.id || "").endsWith(suf);
+        if (hit) dmHits.push({ m, len: close + 1 });
       }
-      const name = hitMember ? hitMember.name : token;
-      if (!name) break;
-      const target = members.find((m) => m.name === name || m.id === name);
+      if (dmHits.length === 1) {
+        target = dmHits[0].m;
+        consumed = dmHits[0].len;
+      } else if (dmHits.length > 1) {
+        /* 多个都命中这个写法 ⇒ 仍然有歧义 ⇒ 不许挑。 */
+        ambiguousMentions.push(String(token).slice(0, 40));
+        consumed = dmHits[0].len;
+      }
+
+      if (!target && !consumed) {
+        /* ② 老规矩：@everyone / 名字（可带空格）/ id。 */
+        const hitMember = members
+          .filter((m) => m.name && after.startsWith(m.name))
+          .sort((a, b) => String(b.name).length - String(a.name).length)[0];
+        if (!hitMember && token === "everyone") {
+          wantsAll = true;
+          rest = after.slice(token.length).replace(/^\s*/, "");
+          continue;
+        }
+        const name = hitMember ? hitMember.name : token;
+        if (!name) break;
+        const byId = members.find((m) => String(m.id || "") === name);
+        const sameName = members.filter((m) => String(m.name || "") === name);
+        if (byId) {
+          target = byId;
+          consumed = name.length;
+        } else if (sameName.length === 1) {
+          target = sameName[0];
+          consumed = name.length;
+        } else if (sameName.length > 1) {
+          /* 同名 ⇒ 报歧义，不替用户挑（原来是 find ⇒ 静默挑第一个）。 */
+          ambiguousMentions.push(String(name).slice(0, 40));
+          consumed = name.length;
+        } else {
+          if (!wantsAll && unknownMentions.length < 5) {
+            unknownMentions.push(String(name).slice(0, 40));
+          }
+          /* 必须消费掉这段文字：否则 rest 原样不动，while 又从头来过 ⇒ 死循环。 */
+          consumed = name.length;
+        }
+      }
       if (target && !namedResponders.some((x) => x.id === target.id)) {
         namedResponders.push(target);
-      } else if (!target && !wantsAll && unknownMentions.length < 5) {
-        // 打错了 / 不在本群：不能假装定向成功，渲染层要如实说明「按未点名处理」。
-        unknownMentions.push(String(name).slice(0, 40));
       }
-      rest = after.slice(name.length).replace(/^\s*/, "");
+      rest = after.slice(consumed).replace(/^\s*/, "");
     }
     if (wantsAll) {
       responder_policy = "all";
@@ -2470,6 +3109,9 @@ function createProductSurface(repoRoot, opts = {}) {
       responders: responders.map(r => r.id),
       responder_policy,
       unknown_mentions: unknownMentions.length ? unknownMentions : undefined,
+      /* 【批次 15】点名有歧义（群里有两个同名 bot）⇒ 如实说「没指认成功」，
+         不许假装定向到了某一个。渲染层据此提示用户用 id 或带后缀的写法。 */
+      ambiguous_mentions: ambiguousMentions.length ? ambiguousMentions : undefined,
       // Q-5: 一条消息的身份。幂等要认「同一次投递」,不是「同样的文字」——
       // 用户把同一句话再发一遍,那是两条消息、两个任务。
       // 渠道侧(钉钉 msgId / 飞书 message_id)自带稳定 id;桌面/CLI 每次发送新生成。
@@ -2496,18 +3138,49 @@ function createProductSurface(repoRoot, opts = {}) {
   /* Task 状态**只在这里**同步:appendRoomTranscript 是转录的唯一写入口,
      所以这里是唯一能保证「转录与 Task 不分叉」的地方。
      状态来自行本身的 kind —— 不猜、不编。 */
-  function syncTaskFromTranscript(entry) {
+  /* 复盘三件套（批次 2）：整轮用时、每棒用时、返工次数。
+   * 返工次数 = **同一 task_sig 在本群转录里的执行轮次 − 1** ——
+   * 口径写在转录上（唯一真源），不另造计数器：
+   *   第 1 轮跑完 ⇒ 返工 0；同样的任务又跑了一遍 ⇒ 返工 1。
+   * 被驳回后用户让「改向」重跑、或同一批又来一次，都算返工。 */
+  function countRuns(room, sig) {
+    const tx = (room && Array.isArray(room.transcript)) ? room.transcript : [];
+    let n = 0;
+    for (const e of tx) {
+      if (e && e.kind === "final_report" && String(e.task_sig || "") === sig) n++;
+    }
+    return n;
+  }
+
+  function syncTaskFromTranscript(entry, room) {
     if (!entry || !entry.kind) return;
     const sig = String(entry.task_sig || "").trim();
     if (!sig) return;
     const roomId = String(entry.room_id || "");
     if (entry.kind === "final_report") {
+      const stages = Array.isArray(entry.stage_results) ? entry.stage_results : [];
       upsertTask({
         id: sig, room_id: roomId, state: "done",
         task: String(entry.task || ""), title: String(entry.task_title || entry.task || ""),
         total: Number(entry.total || 0), returned: Number(entry.returned || 0),
         partial: entry.partial === true,
         closed_at: nowIso(),
+        /* 复盘数据：跟着 final_report 一起落进 Task 实体 ——
+           指挥台的「已完成」区读的就是这份实体（不新增平行数据源）。 */
+        duration_ms: Number(entry.duration_ms || 0),
+        rework_count: Math.max(0, countRuns(room, sig) - 1),
+        stages: stages.map((x) => ({
+          bot_id: String(x.bot_id || ""), name: String(x.name || ""),
+          ok: x.ok === true, pass: x.pass === true,
+          duration_ms: Number(x.duration_ms || 0),
+          reason: String(x.reason || ""), code: String(x.code || ""),
+          artifact_path: String(x.artifact_path || ""),
+        })),
+        deliverable: entry.deliverable ? {
+          name: String(entry.deliverable.name || ""),
+          path: String(entry.deliverable.path || ""),
+          bytes: Number(entry.deliverable.bytes || 0),
+        } : null,
       });
       return;
     }
@@ -2523,9 +3196,192 @@ function createProductSurface(repoRoot, opts = {}) {
     if (entry.kind === "task_state") {
       if (entry.state === "cancelled") {
         upsertTask({ id: sig, room_id: roomId, state: "cancelled", reason: String(entry.reason || ""), closed_at: nowIso() });
-      } else if (entry.state === "replanned") {
-        upsertTask({ id: sig, room_id: roomId, task: String(entry.task || "") });
+      } else if (entry.state === "replanned" || entry.state === "steered") {
+        /* 【R-12】答完必须**离开 waiting**。
+           以前这里只改 task 文本，state 仍是 waiting、question/waiting_since 原样留着
+           ⇒ 用户答了、任务也重跑了，侧栏和指挥台的「待拍板」数字却一动不动，
+           看起来像「答了没用」（实测：/tmp/probe_loop.js 答完后 state 仍 waiting）。
+           ⇒ 写 running（task_view 的四桶里 = working），并清掉那一问，
+             把答复留档（answered_at / answer）—— 审计要能回答「当时回了什么」。 */
+        /* 【2026-12-06】但 running 只许写在**真的有人在跑**的时候。
+           插话(steer)只是往共享板上留一句给「下一棒」看，本身不重跑；
+           改向(replan)才会立刻 force 重跑。以前两种都无条件写 running ⇒
+           一条**已经收口**的批次被插一句就重新点亮成「在跑」，
+           指挥台上那张带「刹停」的卡再也下不来（实测 GJ-22：点刹停只会得到
+           no_running_task，卡片还是挂着；GJ-23 的复盘里这一批也从「已完成」消失）。
+           ⇒ 结案(done/cancelled/answered)的卡，插话只记账、不改状态。 */
+        const prevRow = loadTasks().tasks.find((t) => t && t.id === sig) || null;
+        const prevState = String((prevRow && prevRow.state) || "");
+        const settled = prevState === "done" || prevState === "cancelled" || prevState === "answered";
+        const patch = {
+          id: sig, room_id: roomId, task: String(entry.task || ""),
+          answered_at: String(entry.at || nowIso()),
+          answer: String(entry.answer || entry.text || entry.task || ""),
+        };
+        if (entry.state === "replanned" || !settled) {
+          patch.state = "running";
+          patch.question = "";
+          patch.waiting_since = "";
+        } else {
+          patch.steered_at = String(entry.at || nowIso());
+          patch.steer_text = String(entry.text || entry.task || "");
+        }
+        upsertTask(patch);
       }
+    }
+  }
+
+  /**
+   * Review Gate v0：让一个 Bot 真读 artifact 当前版本，产出结构化评审。
+   * reviewer 的回复不是“意见”，而是门：pass + blocking 决定能不能 approved。
+   */
+  async function reviewArtifactByBot(payload, deps) {
+    const p = payload || {};
+    const d = deps || {};
+    const roomId = String(p.room_id || p.roomId || "").trim();
+    const artifactId = String(p.artifact_id || p.artifactId || "").trim();
+    const botId = String(p.reviewer_bot_id || p.reviewerBotId || "").trim();
+    if (!roomId || !artifactId) return { ok: false, error: "room_and_artifact_required" };
+    if (!botId) return { ok: false, error: "reviewer_bot_required" };
+    if (typeof d.runResponderTurn !== "function") return { ok: false, error: "reviewer_not_configured" };
+    const artifact = artifactGraph.getArtifact(DATA_ROOT, roomId, artifactId);
+    if (!artifact) return { ok: false, error: "artifact_not_found" };
+    /* 代码类交付物把实现工位写进 source_refs(kind=workspace,id=bot/ws)。
+       评审前先复制一份只读快照到 reviewer 自己的物理工位：作者目录不动，
+       评审者也拿不到写权限。复制失败就如实失败，不能拿正文旧版糊弄评审。 */
+    const sourceWorkspace = artifactReview.reviewWorkspaceRef(artifact);
+    let reviewWorkspaceId = "";
+    let snapshot = null;
+    if (sourceWorkspace) {
+      const currentHash = String((artifact.versions && artifact.versions[artifact.versions.length - 1] || {}).content_hash || "");
+      reviewWorkspaceId = "review-" + artifactId.replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 40)
+        + "-v" + Number(artifact.current_version || 1) + "-" + currentHash.slice(0, 8);
+      snapshot = agentWorkspace.snapshotWorkspace(
+        DATA_ROOT,
+        sourceWorkspace.bot_id,
+        sourceWorkspace.workspace_id,
+        botId,
+        reviewWorkspaceId,
+      );
+      if (!snapshot || !snapshot.ok) {
+        return {
+          ok: false,
+          error: "review_snapshot_failed",
+          detail: String((snapshot && snapshot.error) || "snapshot_failed"),
+          source_workspace: sourceWorkspace,
+        };
+      }
+    }
+    let extra = String(p.extra || "");
+    if (reviewWorkspaceId) {
+      extra = [
+        extra,
+        "评审工位已复制为只读快照：" + reviewWorkspaceId + "。",
+        '先 Read("review-bundle.json") 核对文件清单与 hash，再按文件内容评审；不要写入工位。',
+      ].filter(Boolean).join("\n");
+    }
+    const prompt = artifactReview.buildReviewPrompt(artifact, { extra });
+    let reply;
+    try {
+      reply = await d.runResponderTurn(botId, prompt, {
+        kind: "artifact_review",
+        room: roomId,
+        room_id: roomId,
+        task_sig: String(artifact.task_sig || ""),
+        trace_id: "artifact-review:" + artifactId,
+        workspaceId: reviewWorkspaceId || String(p.workspace_id || p.workspaceId || ""),
+      });
+    } catch (err) {
+      return { ok: false, error: String((err && err.message) || err) };
+    }
+    if (!reply || reply.ok === false) {
+      return { ok: false, error: (reply && reply.error) || "reviewer_failed" };
+    }
+    const text = String((reply && (reply.text || reply.assistant)) || "").trim();
+    const applied = artifactReview.applyReview(DATA_ROOT, roomId, artifactId, text, botId);
+    if (applied && applied.ok && applied.artifact) {
+      /* 评审结果不是只改 artifact：任务图里挂着这个 artifact 的节点也要一起变，
+         否则会同时出现“评审通过”和“任务图 blocked”。 */
+      const sync = taskDag.syncArtifactReview(DATA_ROOT, roomId, artifactId, applied.artifact.review.state);
+      applied.dag_sync = sync;
+    }
+    return Object.assign({
+      reviewer: botId,
+      reply_text: text.slice(0, 800),
+      review_workspace: reviewWorkspaceId,
+      workspace_snapshot: snapshot
+        ? {
+            source: snapshot.source,
+            review: snapshot.review,
+            manifest_hash: snapshot.manifest_hash,
+            files: (snapshot.files || []).length,
+            bytes: snapshot.total_bytes,
+          }
+        : null,
+    }, applied);
+  }
+
+  /**
+   * Artifact Graph v0：final_report 不是“聊天最后一句”，它是一份交付物。
+   * 同一 task_sig 重跑 ⇒ 追加版本；partial / open_questions ⇒ blocked，不冒充完成。
+   */
+  function ingestFinalReport(fr) {
+    try {
+      if (!fr || fr.kind !== "final_report" || !fr.room_id) return null;
+      if (!Number(fr.returned || 0)) return null;
+      const taskSig = String(fr.task_sig || "");
+      if (!taskSig) return null;
+      const artifactId = "report-" + taskSig.replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 80);
+      const existing = artifactGraph.getArtifact(DATA_ROOT, fr.room_id, artifactId);
+      const title = String(fr.task_title || fr.task || "群汇报").slice(0, 240);
+      const sections = Array.isArray(fr.sections) ? fr.sections : [];
+      const body = buildReportDocument(fr, {
+        version: existing ? Number(existing.current_version || 0) + 1 : 1,
+      });
+      const refs = (Array.isArray(fr.artifacts) ? fr.artifacts : [])
+        .map((a) => (typeof a === "string"
+          ? { kind: "file", path: a }
+          : {
+              // 代码交付物的来源工位是 `kind:"workspace"`。以前这里一律改写成
+              // `artifact`，评审快照就找不到源工位，只剩正文可读 —— 审计链断在这里。
+              kind: String((a && a.kind) || "") === "workspace" ? "workspace" : "artifact",
+              id: String((a && (a.id || a.name)) || ""),
+              path: String((a && a.path) || ""),
+            }))
+        .filter((r) => r.id || r.path);
+      const blocking = [];
+      if (fr.partial) blocking.push("本轮有成员未成功（partial）");
+      for (const q of (Array.isArray(fr.open_questions) ? fr.open_questions : [])) {
+        blocking.push("未解疑问：" + String((q && q.question) || q || "").slice(0, 200));
+      }
+      if (!existing) {
+        return artifactGraph.createArtifact(DATA_ROOT, fr.room_id, {
+          artifact_id: artifactId,
+          type: "text/markdown",
+          title,
+          owner_bot: "room",
+          task_sig: taskSig,
+          text: body,
+          source_refs: refs,
+          review: blocking.length
+            ? { state: "blocked", reviewer: "system", blocking, at: new Date().toISOString() }
+            : { state: "pending", at: new Date().toISOString() },
+        });
+      }
+      const added = artifactGraph.addVersion(DATA_ROOT, fr.room_id, artifactId, {
+        by: "room",
+        text: body,
+        source_refs: refs,
+        note: "final_report rerun",
+      });
+      if (added.ok) {
+        artifactGraph.reviewArtifact(DATA_ROOT, fr.room_id, artifactId, blocking.length
+          ? { state: "blocked", reviewer: "system", blocking, at: new Date().toISOString() }
+          : { state: "pending", at: new Date().toISOString() });
+      }
+      return added;
+    } catch (_) {
+      return null;
     }
   }
 
@@ -2540,7 +3396,7 @@ function createProductSurface(repoRoot, opts = {}) {
     // Task 状态在**转录写成功之后**同步 —— 写转录失败就不会留下一个
     // "转录里没有、Task 里有" 的幽灵状态。
     try {
-      syncTaskFromTranscript(entry);
+      syncTaskFromTranscript(entry, room);
     } catch (_) {
       // Task 同步失败**不许**让转录写入变成失败:转录已经是真相了。
     }
@@ -2720,7 +3576,26 @@ function createProductSurface(repoRoot, opts = {}) {
     const r = (rooms.rooms || []).find((x) => x.id === room || x.title === room);
     if (!r) return { ok: false, error: "room_not_found" };
     const bots = (loadBots().bots) || [];
-    const target = bots.find((b) => b.id === toRaw || b.name === toRaw);
+    /* 【批次 15 · 真 bug】原来：bots.find(b => b.id === toRaw || b.name === toRaw)
+       ⇒ **同名时静默挑第一个**。用户看到「换人成功」，却不知道换给了谁
+       —— 群里有两个都叫「助手」时，这一换可能换给了错的那个。
+       ⇒ 现在：**id 优先**（唯一）；按名字命中多个 ⇒ 明确报歧义 + 把候选列出来，
+         让用户指认，而不是替用户猜。 */
+    const byId = bots.filter((b) => String(b.id || "") === toRaw);
+    let target = byId.length ? byId[0] : null;
+    if (!target) {
+      const named = bots.filter((b) => String(b.name || "") === toRaw);
+      if (named.length > 1) {
+        return {
+          ok: false,
+          error: "ambiguous_bot",
+          bot: toRaw,
+          count: named.length,
+          candidates: named.map((b) => ({ id: String(b.id || ""), name: String(b.name || ""), job: String(b.job || "") })),
+        };
+      }
+      target = named.length ? named[0] : null;
+    }
     if (!target) return { ok: false, error: "bot_not_found", bot: toRaw };
     const memberIds = r.members || [];
     if (!memberIds.includes(target.id)) {
@@ -2773,6 +3648,9 @@ function createProductSurface(repoRoot, opts = {}) {
     appendRoomTranscript(room, {
       kind: "task_state", room_id: room, task_sig: key,
       state: "replanned", task: t, prev_message_id: prevMessageId,
+      /* 答复原文单独存一份：重跑时 task 文本会被当成新目标，
+         但「用户当时到底回了什么」要能审计（answered_at/answer 落在 Task 上）。 */
+      answer: t,
       at: new Date().toISOString(),
     });
     return { ok: true, task: t, message_id: prevMessageId };
@@ -2867,12 +3745,61 @@ function createProductSurface(repoRoot, opts = {}) {
   /* 产物正文太短就不落文件：一句「好的」不配占一个 .md。
      这是「没有产物」而不是「产物失败」—— 群里的汇总卡照旧给答复。 */
   const MIN_DELIVERABLE_CHARS = 20;
+  /* 把成员交上来的正文落成交付文件。
+   * 路径来自**契约**（Host 自己算出来的），不是模型给的 ⇒ 不是任意路径写入；
+   * 仍然再挡一层：只允许落在数据根以内（不写用户主目录、不写系统目录）。 */
+  /** 把链接可达性核验结果渲染成能贴进产物的一段话。 */
+  function renderLinkCheckNote(results) {
+    const rows = (results || []).map((r) => {
+      const mark = r.ok ? "可访问" : "打不开";
+      const why = r.ok ? ("HTTP " + r.status) : (r.reason || "unknown");
+      return "  - " + r.url + " —— " + mark + "（" + why + "）";
+    });
+    if (!rows.length) return "";
+    const okN = (results || []).filter((r) => r.ok).length;
+    return "链接可达性（Host 实测 " + new Date().toISOString().slice(0, 10) + "）：" +
+      results.length + " 条里 " + okN + " 条能打开\n" + rows.join("\n");
+  }
+
+  function writeStageDeliverable(targetPath, content) {
+    const p = String(targetPath || "").trim();
+    if (!p) return { ok: false, error: "契约里没写交付路径" };
+    const root = path.resolve(DATA_ROOT);
+    const abs = path.resolve(p);
+    if (!(abs === root || abs.startsWith(root + path.sep))) {
+      return { ok: false, error: "交付路径不在数据根内（" + abs + "），已拒写" };
+    }
+    try {
+      fs.mkdirSync(path.dirname(abs), { recursive: true });
+      const body = String(content || "");
+      fs.writeFileSync(abs, body, "utf8");
+      return { ok: true, path: abs, bytes: Buffer.byteLength(body, "utf8") };
+    } catch (e) {
+      return { ok: false, error: String((e && e.message) || e) };
+    }
+  }
+
   function deliverableFromTurns(input) {
     const o = input || {};
     const turns = Array.isArray(o.turns) ? o.turns : [];
-    const usable = turns.filter((t) => t && t.ok && String(t.text || "").trim());
+    /* 交付内容 = 契约验收通过的**文件正文**（delivered_content）优先，
+       没有契约时才是成员交上来的文本。被驳回的棒 text 已清空 ⇒ 自动不计入。 */
+    const bodyOf = (t) => String((t && (t.delivered_content || t.text)) || "").trim();
+    /* 有棒被驳回 ⇒ **整个产物不落盘**。
+     * 否则会出现「半个状态」：第一棒过了、第二棒被驳回，却把第一棒的内容
+     * 当成完整交付写进文件 —— 用户看到的是一份缺了一半、却标着「已交付」的产物。 */
+    const rejected = turns.find((t) => t && t.rejected);
+    if (rejected) {
+      return {
+        ok: false, error: "stage_rejected",
+        reason: "第 " + (Number(rejected.hop || 0) + 1) + " 棒（" + (rejected.name || rejected.bot_id || "?") +
+          "）未通过验收：" + (rejected.reject_reason || "未通过验收") + " ⇒ 接力已停下，产物不落盘（不留半个状态）",
+        rejected_bot: rejected.bot_id || "",
+      };
+    }
+    const usable = turns.filter((t) => t && t.ok && bodyOf(t));
     if (!usable.length) return { ok: false, error: "no_content" };
-    const chars = usable.reduce((n, t) => n + String(t.text || "").trim().length, 0);
+    const chars = usable.reduce((n, t) => n + bodyOf(t).length, 0);
     if (chars < MIN_DELIVERABLE_CHARS) return { ok: false, error: "too_short", chars };
     try {
       const markdown = roomOrchestrator.composeDeliverable({
@@ -2942,7 +3869,15 @@ function createProductSurface(repoRoot, opts = {}) {
     const bots = (loadBots().bots) || [];
     const resolve = (idOrName) => {
       const b = bots.find(x => x.id === idOrName || x.name === idOrName);
-      return b ? { id: b.id, name: b.name, job: b.job || "", description: b.description || "" } : null;
+      /* deliverable（交付契约）必须一起带上：接力时按**成员**查契约 ——
+         契约存在成员记录里（建团时从模板角色落进来），这一路是它的唯一读入口。
+         prompt（完整岗位说明书）同理：它也得进成员回合的 prompt（批次 5）。 */
+      return b
+        ? {
+            id: b.id, name: b.name, job: b.job || "", description: b.description || "",
+            deliverable: b.deliverable || null, prompt: b.prompt || "",
+          }
+        : null;
     };
     const memberIds = room.members || [];
     const toList = Array.isArray(opts.to)
@@ -2974,6 +3909,22 @@ function createProductSurface(repoRoot, opts = {}) {
       || (directive && directive.message_id)
       || task.toLowerCase();
     const taskSig = room.id + "|" + sigKey;
+    /* 【群 → 仓库绑定】2026-12-05：一个任务一棵工作树，本回合所有成员共用。
+       绑上了 ⇒ 成员的读写落在仓库工作副本里（靠工位 bind_root），
+       这一棒结束在 worktree 里 commit 并导出补丁；用户的工作区不动。
+       没绑 ⇒ 行为与以前完全一致（私有工位 + 产物搬进群目录）。 */
+    let repoWork = null;
+    let repoWorkError = "";
+    try {
+      const binding = roomWorktree.bindingOf(room);
+      if (binding) {
+        const wt = roomWorktree.ensure({ dataRoot: DATA_ROOT, room, taskSig, roomTitle: room.title || room.id });
+        repoWork = wt && wt.ok ? wt : null;
+        if (!wt || !wt.ok) repoWorkError = String((wt && (wt.error || wt.detail)) || "worktree_failed");
+      }
+    } catch (err) {
+      repoWorkError = String((err && err.message) || err || "worktree_failed");
+    }
     if (_orchInflight.has(taskSig)) {
       return { ok: false, error: "orchestrate_recursion", depth: 1, mode: "host_orchestrate_room" };
     }
@@ -3027,9 +3978,21 @@ function createProductSurface(repoRoot, opts = {}) {
     // ⇒ 少一个能力(认领),不该让整个编排失败 —— 失败才会让"团队"变回"广播"都没了。
     const canAskMembers = typeof selectResponders === "function";
 
-    const timeoutMs = Number(deps.timeoutMs || 120000);
+    /* 房间回合的时限（批次 6）：真 provider 下**默认 120 秒不够**。
+     * 实测（真 MiniMax）：第一棒（要联网搜索的成员）**正好 180 秒**被内核
+     * 的请求闸砍掉 ⇒ 用户看到的是「这一棒没有交出任何内容」——
+     * 看起来像模型不会干活，其实只是慢。
+     * stub 秒回 ⇒ 这个坑在门禁里从来没暴露过。
+     * ⇒ 时限可配：BITBOT_ROOM_RESPONDER_TIMEOUT_MS（毫秒）。
+     *   不设就还是 120000 ⇒ 既有行为一字不变。 */
+    const timeoutMs = Number(
+      deps.timeoutMs ||
+        process.env.BITBOT_ROOM_RESPONDER_TIMEOUT_MS ||
+        120000,
+    );
     const decisionTimeoutMs = Number(deps.discretionTimeoutMs || Math.min(timeoutMs, 30000));
     const at = nowIso();
+    const roundStart = Date.now(); /* 整轮用时（复盘：这一批总共花了多久） */
     const withTimeout = withCancelTimeout;
     const candidates = responders.slice();
     // 换人指令:把被换的成员换成新人 —— **下一棒**生效。
@@ -3082,6 +4045,73 @@ function createProductSurface(repoRoot, opts = {}) {
     // 成员被**赋予了职责**(job/description)⇒ 这个群就是一支团队,不是闲聊。
     // ⇒ 团队里的任务走**并行 + 分工**;随手拉几个人聊天仍然走 auto_route。
     //
+    /* ===== Host 找料（批次 10）=====
+     * 真 provider 实测的根因：第一棒自己上网「找 + 核验」，候选一半以上是
+     * 登录墙 ⇒ 换着试 ⇒ 一棒 165~322 次抓取 ⇒ 撞闸 ⇒ 五棒一次没跑完。
+     * ⇒ 找料这件事挪到 Host：搜索 → 探活（剔死链）→ 抓正文 → 贴进 prompt。
+     * 依赖从 roomRuntimeDeps 拿（跟 verifyLinks 一样由 main.js 注入真实现），
+     * 没注入时**不阻断流水线**（老行为不变）。 */
+    /* 【群的今日料】（2026-12-05）：绑了信源就不让模型自己上网找。
+       料由 Host 提前抓好、判重、按时间排好，这里只做「取今天 + 压成预算内的一段话」。
+       没绑信源 / 今天没料 ⇒ 返回 null，老行为（Host 找料 → 模型补搜）不变。 */
+    /* 群的信源绑在 rooms.json 的 room.feeds 上；但 orchestrate 拿到的 room 是
+       引擎侧的副本，只有 id/title/members——**没有 feeds**。2026-12-05 真跑就是
+       卡在这：文件抓好了、库也读到了，feedMaterials 却因为 room.feeds 缺失返回 null。
+       ⇒ 这里按 room_id 回读一次 rooms.json（按 mtime 缓存，不每棒重读大盘）。 */
+    let feedsCache = { at: 0, byRoom: {} };
+    function roomFeeds(room) {
+      const direct = room && Array.isArray(room.feeds) ? room.feeds : null;
+      if (direct && direct.length) return direct;
+      const id = room && (room.id || room.room_id);
+      if (!id) return [];
+      try {
+        const file = path.join(DATA_ROOT, "desktop/rooms.json");
+        const st = require("fs").statSync(file);
+        if (st.mtimeMs !== feedsCache.at) {
+          const all = JSON.parse(require("fs").readFileSync(file, "utf8")).rooms || [];
+          const byRoom = {};
+          for (const r of all) byRoom[r.id] = Array.isArray(r.feeds) ? r.feeds : [];
+          feedsCache = { at: st.mtimeMs, byRoom };
+        }
+        return feedsCache.byRoom[id] || [];
+      } catch (_) {
+        return [];
+      }
+    }
+
+    function feedMaterials(room) {
+      try {
+        const feeds = roomFeeds(room);
+        if (!feeds.length) return null;
+        const got = feedIngest.todayMaterialsFor({
+          dataRoot: DATA_ROOT,
+          room: Object.assign({}, room, { feeds }),
+        });
+        if (process.env.BITBOT_DEBUG_PROMPT) {
+          try {
+            require("fs").appendFileSync("/tmp/bitbot-feed.log",
+              JSON.stringify({ at: new Date().toISOString(), id: room && room.id, feeds: feeds.length,
+                got: got ? got.count : null, dataRoot: DATA_ROOT }) + "\n");
+          } catch (_) {}
+        }
+        if (!got || !got.text) return null;
+        return { text: got.text, count: got.count, shown: got.shown, path: "" };
+      } catch (_) {
+        return null;
+      }
+    }
+
+    async function prepareMaterials(input) {
+      const deps2 = roomRuntimeDeps || {};
+      if (typeof deps2.prepareMaterials === "function") {
+        return await deps2.prepareMaterials(input);
+      }
+      if (deps2.ffi && typeof deps2.ffi.prepareResearchMaterials === "function") {
+        return await deps2.ffi.prepareResearchMaterials(input);
+      }
+      return { ok: false, reason: "prepare_materials_not_available", candidates: [], skipped: 0 };
+    }
+
     // 判据:群里**至少两个成员有职责**。单成员 / 无职责 ⇒ 老行为。
     // 显式覆盖:opts.teamMode = true/false;BITBOT_ROOM_TEAM_MODE=0 全局退回。
     // ===== 团队模式(B-7)=====
@@ -3100,6 +4130,42 @@ function createProductSurface(repoRoot, opts = {}) {
       (r) => String((r && r.job) || "").trim() ||
         String((r && r.description) || "").trim(),
     ).length;
+    /* ===== 流水线（批次 4）=====
+     * 成员契约里带 `order` 的 ⇒ 这支队伍是一条**流水线**（角色之间靠上游交付物
+     * 衔接），不是「各干各的并行分工」。
+     * 内置团队模板正是这种：情报→选题→主笔→审校→复盘。
+     * ⇒ 若按并行分工跑，后四棒**拿不到上游成果**（成员的角色 prompt 明写
+     *   「不得访问本机文件」⇒ 读不到共享目录里刚落盘的文件）⇒ 只能编。
+     * ⇒ 流水线优先于团队模式：按 order 串行跑，每棒把上一棒交的正文递下去。 */
+    /* 【2026-11-29 体验修】用户在一句话里明确「只做前 N 棒」时，流水线必须
+       真的停在那一棒，而不是把没被要求的写稿/审校/排版也全跑一遍。
+       实测：用户写「先不写稿…选题师只出 3 个选题；这一轮不写正文、不排版、
+       不发布」，6 个成员仍然全部开跑，群里堆了 43 条 —— 用户看到的直接后果
+       就是「内容多到无法集中」。宿主在这里按交付契约的 order 截断，模型
+       没有资格把链路继续往下递。 */
+    function pipelineCeilingFromTask(taskText) {
+      const t = String(taskText || "");
+      let cap = null;
+      if (/不写稿|不写正文|不要写稿|先不写稿|不排版|不要排版|别排版/.test(t)) cap = 3;
+      if (/只做|只要|只出|只给|仅做|仅出/.test(t)) {
+        let want = 0;
+        if (/复盘|数据/.test(t)) want = Math.max(want, 1);
+        if (/情报|线索/.test(t)) want = Math.max(want, 2);
+        if (/选题|Brief/i.test(t)) want = Math.max(want, 3);
+        if (want) cap = cap == null ? want : Math.min(cap, want);
+      }
+      return cap;
+    }
+    const pipelineCap = pipelineCeilingFromTask(task);
+    let pipelineBots = roomOrchestrator.pickPipelineOrder(candidates);
+    if (pipelineCap && pipelineBots.length) {
+      const kept = pipelineBots.filter((b) => {
+        const order = Number(b && b.deliverable && b.deliverable.order);
+        return Number.isFinite(order) && order > 0 && order <= pipelineCap;
+      });
+      if (kept.length) pipelineBots = kept;
+    }
+    const isPipeline = pipelineBots.length >= 2;
     const teamMode =
       opts.teamMode === true
         ? true
@@ -3110,7 +4176,9 @@ function createProductSurface(repoRoot, opts = {}) {
             // 无人值守(定时任务到点)**不开团队模式**:
             // 常开机器上没人在旁边 ⇒ 一队人并行 = 成本 ×N 且没人看着。
             // ⇒ 这种场景走「按名册交给第一位」的兜底(如实记下是兜底,不是判断)。
-            !opts.unattended;
+            !opts.unattended &&
+            // 流水线不是「并行分工」——它有明确的先后 ⇒ 不受团队模式影响。
+            !isPipeline;
     let isRelay = responderPolicy === "auto_route" && !teamMode;
     const pendingConfirm = isRelay ? pendingConfirmOf(room, opts.message_id) : null;
 
@@ -3159,7 +4227,9 @@ function createProductSurface(repoRoot, opts = {}) {
       // 团队模式**不问**：成员自己能认领(自决回合就是"谁能干")。
       // ⇒ 问用户是**单助手**语义下的兜底(那个群没有一支成形的队伍);
       // ⇒ 一支有职责的团队,应该让它自己接活,而不是每次都回来问人。
-      if ((route.mode === "unclear" || !route.owner) && !teamMode) {
+      // 流水线**不问**：顺序在建团时定死了（契约里的 order）⇒ 没有「该谁做」
+      // 的不确定性，不该拿这个去烦用户。
+      if ((route.mode === "unclear" || !route.owner) && !teamMode && !isPipeline) {
         const names = roster.map((r) => r.name).join("、");
         const question = route.reason === "two_equally_likely"
           ? "这句话我看两个人都像：{a}、{b}。要谁来做？回一句名字就行。"
@@ -3183,18 +4253,117 @@ function createProductSurface(repoRoot, opts = {}) {
       // ---- 串行接力：一次只跑一个成员，上一棒的产出交给下一棒 ----
       const chain = [];
       const seen = new Set();
-      let current = route.owner;
+      /* 流水线（批次 4）：第一棒按契约 order 走，不是靠模型判「谁该做」——
+         流水线的顺序是**建团时就定死的**，不需要模型再猜一次。 */
+      let current = isPipeline ? pipelineBots[0] : route.owner;
       let prev = null;
       let confirmAnswer = answer && pendingConfirm && pendingConfirm.bot_id ? answer : "";
       let paused = null;
-      const maxHops = Math.max(1, Math.min(
-        Number(deps.maxHops || process.env.BITBOT_ROOM_RELAY_MAX_HOPS || roomOrchestrator.RELAY_MAX_HOPS),
-        roster.length,
-        roomOrchestrator.RELAY_MAX_HOPS,
-      ));
+      /* 流水线：每个角色跑**恰好一次**（上限 = 链条长度），
+         不受 RELAY_MAX_HOPS（=4，五棒流水线会被砍掉最后一棒）限制。 */
+      const maxHops = isPipeline
+        ? pipelineBots.length
+        : Math.max(1, Math.min(
+          Number(deps.maxHops || process.env.BITBOT_ROOM_RELAY_MAX_HOPS || roomOrchestrator.RELAY_MAX_HOPS),
+          roster.length,
+          roomOrchestrator.RELAY_MAX_HOPS,
+        ));
       for (let hop = 0; hop < maxHops && current; hop++) {
         if (seen.has(current.id)) break; // 踢皮球：同一个人不跑第二棒
         seen.add(current.id);
+
+      /* ===== Host 找料（批次 10）=====
+       * 缘起（真 provider 实测，13 轮零产物）：第一棒自己去网上「找 + 逐条核验」，
+       * 而降级搜索给的候选**一半以上是登录墙/付费墙** ⇒ 模型抓到失败就换 URL
+       * 再试 ⇒ 实测一棒 web_fetch 165~322 次 ⇒ 撞 900 秒闸 ⇒ 五棒一次没跑完。
+       *
+       * ⇒ **Host 找料**：搜索 → **逐条探活**（死的直接剔除）→ 抓正文 → 贴进 prompt。
+       *   成员拿到就是「标题 + 可达链接 + 正文」，**web_fetch 次数降到 0**。
+       * ⇒ 只在**第一棒**做一次（后面几棒靠上一棒的成果正文往下走）。
+       * ⇒ 找料失败**不阻断流水线**：如实把失败原因记下，让成员自己想办法
+       *   （老行为不变）—— 但要告诉成员「Host 没拿到料」，免得它以为是没任务。 */
+        let stageMaterials = null;
+        /* 第一棒一律先看群的信源：流水线是这样，接力也是这样。
+           （2026-12-05 实测：接力第一棒 materials_chars=0 ⇒ 成员拿不到今天的料，
+             自己上网搜，产出跑题。isPipeline 这个额外条件就是那次漏料的根因。） */
+        const feedAtHop0 = hop === 0 ? feedMaterials(room) : null;
+        if (hop === 0 && (isPipeline || feedAtHop0)) {
+        /* 群绑了信源 ⇒ 料由 Host 给（今天的新条目），不再让 Host 搜、也不让模型抓。
+           没绑 / 今天没新料 ⇒ 走原来的找料路径。
+           ⚠ 接力（非流水线）只在**真有群信源料**时才替换掉自己的找料：
+             没绑信源的闲聊型接力保持老行为，不被 Host 的搜索结果顶掉。 */
+        const feedM = feedAtHop0;
+        if (feedM) {
+          stageMaterials = feedM;
+          try {
+            if (roomRuntimeDeps && typeof roomRuntimeDeps.setStageFetchMax === "function") {
+              roomRuntimeDeps.setStageFetchMax(0, "Host 已经把群的信源今天的新条目标题/摘要/链接给你了，**这一棒不要再去抓网页**。");
+            }
+            if (roomRuntimeDeps && typeof roomRuntimeDeps.setStageMaterialProvided === "function") {
+              roomRuntimeDeps.setStageMaterialProvided(true, "Host 已经把群的信源今天的新条目给你了，**这一棒不要自己上网搜**；直接用料判断与写作。");
+            }
+          } catch (_) { /* 禁抓/禁搜失败只影响次数，不影响这一棒 */ }
+        } else {
+        const materialQuery = String(task || "").trim();
+        try {
+          const prep = await prepareMaterials({
+            query: materialQuery,
+            roomTitle: room.title || room.name || "",
+            dataRoot: DATA_ROOT,
+            max: 6,
+            bodyChars: 700,
+          });
+          if (prep && prep.ok && Array.isArray(prep.candidates) && prep.candidates.length) {
+            /* 材料已给全 ⇒ **禁掉这一棒的 web_fetch**（确定性约束，不靠模型自觉）。
+               缘起（真 provider 实测 13 轮零产物）：成员自己抓 → 候选一半以上是
+               登录墙 → 换着试 → 一棒 224 次 → 撞 900 秒闸 → 五棒一次没跑完。
+               ⇒ Host 抓过并探活过，成员再抓就是纯浪费。 */
+            try {
+              if (roomRuntimeDeps && typeof roomRuntimeDeps.setStageFetchMax === "function") {
+                roomRuntimeDeps.setStageFetchMax(
+                  0,
+                  "Host 已经把取回并实测可达的材料给你了，**这一棒不需要再抓网页**。" +
+                  "直接用材料写情报卡；材料里抓不到正文的条目标『待核查』即可。",
+                );
+              }
+              /* 搜索**也**禁掉（批次 10 续）：
+                 真 provider 实测第三轮：只禁抓取，模型「搜 → 抓（被拒）→ 再搜」
+                 地循环 ⇒ 600 秒超时、一条没交。 */
+              if (roomRuntimeDeps && typeof roomRuntimeDeps.setStageMaterialProvided === "function") {
+                roomRuntimeDeps.setStageMaterialProvided(
+                  true,
+                  "Host 已经把取回并实测可达的材料给你了，**这一棒不用再上网搜**。" +
+                  "直接用材料写；材料里抓不到正文的条目标『待核查』即可。",
+                );
+              }
+            } catch (_) { /* 禁抓失败不影响这一棒（只是模型可能多抓几次） */ }
+            stageMaterials = {
+              text: prep.candidates
+                .map((c, i) =>
+                  "候选 " + (i + 1) + "：" + (c.title || "(无标题)") + "\n链接：" + c.url + "\n摘录：" +
+                  (c.body || "（正文抓不到，只有标题和链接）"),
+                )
+                .join("\n\n"),
+              count: prep.candidates.length,
+              skipped: prep.skipped || 0,
+              path: prep.path || "",
+            };
+          } else {
+            stageMaterials = {
+              text: "（Host 这次没能取回可用材料：" + String((prep && prep.reason) || "unknown") +
+                "。你可以自己 web_search，但**每次 web_fetch 都要谨慎**——" +
+                "很多站点是登录墙，抓不到会耗掉整轮时间。）",
+              count: 0, skipped: 0, path: "",
+            };
+          }
+        } catch (e) {
+          stageMaterials = {
+            text: "（Host 找料出错：" + String((e && e.message) || e).slice(0, 120) + "。）",
+            count: 0, skipped: 0, path: "",
+          };
+        }
+        }
+      }
         if (typeof deps.onFanout === "function") {
           // 每一棒都播一次：界面上的「工作中」必须跟着**当前这一棒**走。
           // 只播第一棒的话，第二棒在跑时用户还看着第一个人的名字。
@@ -3209,8 +4378,31 @@ function createProductSurface(repoRoot, opts = {}) {
           }
         }
         const boardText = roomBoard.snapshot(room.id).text;
+        /* 这一棒的交付契约（成员记录里那份 / 房间或任务给的）。
+           先解析出来：**prompt 与验收共用同一份**，不会出现「prompt 说的落点」
+           和「验收按的契约」对不上。 */
+        const stageContract = roomOrchestrator.pickStageContract({
+          contract: opts.contract,
+          roomContract: room.contract,
+          bot: current,
+          hop,
+        });
         const prompt = roomOrchestrator.buildRelayPrompt({
-          task, roster, hop, prev, boardText, confirmAnswer, maxHops,
+          task, roster, hop, prev, boardText, confirmAnswer, maxHops, contract: stageContract,
+          /* Host 找料（批次 10 续）：材料**不进编排 prompt**。
+             编排 prompt 整段进内核，内核用它做意图识别（建房句式全文子串匹配）
+             ⇒ 材料是 RSS 标题/正文这种外部中文文本 ⇒ 会被误判成建房
+             ⇒ 实测：第一棒交上来的是内核调试串，第二棒 names_not_found。
+             ⇒ 材料改走 **ctx.materials → roomContext → system 通道**
+                （只进模型请求、不参与内核意图解析）。 */
+          materials: null,
+          /* 编排 prompt 里只带**摘要**（完整正文走 ctx.prevDeliverable → system 通道）。
+             理由有二：
+               ① 编排 prompt 整段进内核，内核拿它做意图识别（建房句式全文子串匹配）
+                  ⇒ 上游成果是外部中文正文，带得越全误判风险越大；
+               ② 以前 2500 字的全文在 prompt 里**和**上一棒正文重复占位。
+             ⇒ 摘要给 600 字足够指路（门禁断言的「园区光伏」就在里面）。 */
+          prevMaxChars: isPipeline ? 600 : 0,
         });
         const promptTokens = roomOrchestrator.estimateTokens(prompt);
         const gate = budget.canStart({ tokens: promptTokens });
@@ -3227,12 +4419,30 @@ function createProductSurface(repoRoot, opts = {}) {
         const ctx = {
           room: room.id, bot_id: current.id, name: current.name,
           job: current.job, description: current.description,
+          task_sig: taskSig,
+          /* 本回合的工作树（群绑了仓库才有）：成员的工具作用在这棵树上。 */
+          repoWorktree: repoWork ? repoWork.worktree : "",
+          work: repoWork ? { repo: repoWork.repo, branch: repoWork.branch, worktree: repoWork.worktree } : null,
           mentioned_names: [], role: "member", relay: true, hop,
           userText: String(task || ""),
           subtask: null, subtasks: [],
+          /* Host 取回的材料（批次 10 续）：走 roomContext/system 通道。 */
+          materials: hop === 0 && stageMaterials ? String(stageMaterials.text || "") : "",
+          /* 上一棒交下来的**成果正文**（批次 11 续）：走 roomContext/system 通道。
+             以前它只走编排 prompt 的「【上一棒】」那一行 ⇒ 被砍到 2500 字
+             （真模型第一棒交 5505 字 ⇒ 第二棒拿到不到一半，等于没拿到上游）。
+             ⇒ 现在完整正文走这条通道；编排 prompt 里只留一段摘要当指路。 */
+          prevDeliverable: prev ? String(prev.text || "") : "",
           shared_board: boardText, board_group_id: room.id,
           previous_turn: prev
-            ? { bot_id: prev.bot_id, name: prev.name, text: clipRoomText(prev.text, 800).text }
+            ? {
+              bot_id: prev.bot_id, name: prev.name,
+              /* 流水线：上一棒的成果正文要完整递下去（下一棒靠它开工）。
+                 完整正文走 ctx.prevDeliverable（system 通道，独立预算）；
+                 这里只留一段**摘要**当索引 —— 以前这里也是 2500 字上限，
+                 会和编排 prompt 里那份重复占位、还各自砍一半。 */
+              text: clipRoomText(prev.text, isPipeline ? 600 : 800).text,
+            }
             : null,
           confirm_answer: confirmAnswer || "",
           cancelPromise: scope.promise,
@@ -3241,6 +4451,25 @@ function createProductSurface(repoRoot, opts = {}) {
         };
         budget.spend({ turns: 1, tokens: promptTokens });
         let res;
+        const stageStart = Date.now();
+        /* 每棒重置抓取额度（批次 6）：额度是**这一棒**的，不是整轮的。
+           依赖来自 surface 上的 roomRuntimeDeps（setRoomRuntimeDeps 登记）——
+           opts.deps 只在显式传参时才有，别指望它。 */
+        try {
+          if (roomRuntimeDeps && typeof roomRuntimeDeps.resetStageFetchBudget === "function") {
+            roomRuntimeDeps.resetStageFetchBudget();
+          }
+          /* 抓取额度复位：**每一棒**都恢复默认。
+             顺序很关键 —— 找料（第一棒）在本棒**开头**做，它会把上限设成 0；
+             这一句在**之后**执行，所以必须跳过第一棒，否则会把禁抓覆盖掉。
+             （第一棒的禁抓由下一棒前的这一次复位还原。） */
+          if (hop > 0 && roomRuntimeDeps && typeof roomRuntimeDeps.setStageFetchMax === "function") {
+            try { roomRuntimeDeps.setStageFetchMax(-1); } catch (_) { /* 恢复失败不判红 */ }
+          }
+          if (hop > 0 && roomRuntimeDeps && typeof roomRuntimeDeps.setStageMaterialProvided === "function") {
+            try { roomRuntimeDeps.setStageMaterialProvided(false); } catch (_) { /* 恢复失败不判红 */ }
+          }
+        } catch (_) { /* 清额度失败不影响这一棒 */ }
         try {
           const out = await withTimeout(
             runResponderTurn(current.id, prompt, ctx).finally(() => forgetRoomScope(scope)),
@@ -3251,14 +4480,242 @@ function createProductSurface(repoRoot, opts = {}) {
           budget.spend({ turns: 0, tokens: roomOrchestrator.estimateTokens(text) });
           res = {
             bot_id: current.id, name: current.name, ok: !!(out && out.ok !== false),
-            text, artifacts: (out && out.artifacts) || [], error: (out && out.error) || null, hop,
+            /* 这一棒**自己**的交付契约（含 publish 出口）—— 批次 10 需要：
+               回路改了上游的小节 ⇒ 要重落上游受影响的成品出口，
+               而 publish 契约在**成员记录**里，不在房间契约里。 */
+            stage_contract: stageContract,
+            text, artifacts: (out && out.artifacts) || [], error: (out && out.error) || null,
+            /* 批次 6：provider 报错了 ⇒ 人话 + 指路（余额不足去充值…）。 */
+            error_hint: (out && out.error_hint) || "",
+            hop,
+            /* 这一棒用时（毫秒）—— 复盘要看得见「谁慢」，
+               不然「一队人把事做完」只有结果、没有过程。 */
+            duration_ms: Math.max(0, Date.now() - stageStart),
           };
         } catch (e) {
           scope.cancel("timeout_or_error");
           res = {
             bot_id: current.id, name: current.name, ok: false, text: "", artifacts: [],
             error: String((e && e.message) || e), cancelled: true, hop,
+            duration_ms: Math.max(0, Date.now() - stageStart),
           };
+        }
+        /* ---- 产物验收：这一棒交上来的是「成果本身」还是「对成果的转述」？----
+         * 缘起见 room_orchestrator.judgeStage 的注释：角色 prompt 早就写死了
+         * 【固定交付】（写哪个文件）与【验收】，但 Host 当时不认这个契约 ——
+         * 于是拿成员那句「已看过上一棒…差异点已标注出处」的**汇报**当成交付落盘
+         *（实测产物只有 882 字节，而两棒成员交的话一字不差）。
+         * ⇒ 有契约时：交付内容取自**成员写下的那个文件**；文件不在/不合格
+         *   ⇒ 这一棒不算交付（ok=false）⇒ 下面那句 `if (!res.ok) break;`
+         *   自然就把**下游接力停掉**（失败不留半个状态）⇒ 产物也不落盘。
+         * ⇒ 没有契约时：一字不改地放行（不误伤普通短任务），只记一个 warn。
+         */
+        {
+          const verdict = roomOrchestrator.judgeStage({
+            text: res.text,
+            contract: stageContract,
+            dataRoot: DATA_ROOT,
+            roomTitle: room.title,
+            botName: current.name,
+          });
+          /* 失败原因要说清**为什么**（批次 6）：验收的默认理由是
+             「这一棒没有交出任何内容」—— 那只说明结果，不说明原因。
+             真 provider 实测：这一棒是被**调用预算**停下的（反复抓同一个
+             页面），原因写在 res.error 里 ⇒ 群里必须说这一句，
+             否则用户只看到「没交出内容」，完全不知道该改什么。 */
+          if (!verdict.pass && res.error && String(verdict.reason || "").indexOf("没有交出任何内容") >= 0) {
+            verdict.reason = String(res.error).slice(0, 240);
+            verdict.reason_from_error = true;
+          }
+          res.stage = verdict;
+          /* Host 内部逻辑（跨棒比对 / 成品出口）崩了 ⇒ 那不是「成员没交出内容」，
+           * 是 **Host 自己的 bug**。两者在用户眼里必须不一样 ——
+           * 否则一次代码错误会被伪装成「成员不行」，用户永远查不出真相。
+           * （本次就是这样发现的：引用了作用域里不存在的变量，报错被吞成
+           *   「这一棒没交出东西」，排查绕了大弯。）
+           * ⇒ 标成 host_internal_error，群里说人话，机器码留档。 */
+          try {
+          /* 跨棒一致性（批次 7）：这一棒除了自证，还要**与上游对得上**。
+           * 为什么（实测）：5 条契约全是「单棒自证」⇒ 链路传递零校验 ⇒
+           *   - 选题 brief 引用了情报卡里根本不存在的链接（无源选题）照样判过；
+           *   - 复盘声称「情报卡 8 条」，实际只有 2 条，也判过。
+           * 这两类都是**纯确定性**能抓的：Host 本来就持有全部上游产物。
+           * ⇒ 比对器放在 orchestrator 层（judgeCrossStage），
+           *    规则由契约声明（links_must_come_from_upstream / counts_must_match_upstream），
+           *    不声明就**一字不改**（契约是 opt-in）。
+           * ⚠️ 位置很要紧：必须在**落盘之前**判 —— 否则会出现「文件已写、
+           *    这一棒却被判红」的半个状态（失败不留半个状态）。 */
+          /* 链接可达性核验（批次 8）：这一棒交的来源，Host **真的去访问一次**。
+           *
+           * 为什么必须做（实测）：契约能判「链接长得对」，判不了「链接是死的」。
+           *   评审里那条无源选题的来源 `https://example.com/audit-notes` ——
+           *   **格式完全正确、纯 ASCII、能过 min_urls**，实测 HTTP 404。
+           *   格式判据对它完全无效 ⇒ 只有真访问才能判。
+           *
+           * 为什么是 Host 做：成员会自己说「我核验过了」—— 那是自证。
+           *   Host 拿着产物去访问，结果写进产物 ⇒ 「核验状态」才名副其实。
+           *
+           * 为什么不阻塞验收：登录墙/付费墙/SPA 都可能打不开，
+           *   打不开 ≠ 产物不合格 ⇒ 核验结果**如实记录**（写进产物 + 转录），
+           *   契约显式要求 require_reachable_links 时才判红。
+           *
+           * 依赖从 roomRuntimeDeps 注入（verifyLinks）：
+           *   - 没注入 ⇒ **一字不改**（门禁/离线环境不会因此变红）
+           *   - 注入的可以是真核验器，也可以是 stub（门禁里可控）
+           */
+          let linkResults = null;
+          if (verdict.pass && stageContract && stageContract.rules &&
+              (stageContract.rules.require_reachable_links || stageContract.rules.link_check_min)) {
+            const delivered = String(
+              (verdict.artifact && verdict.artifact.ok ? verdict.artifact.content : (verdict.content || "")) || "");
+            const urls = roomOrchestrator.extractCleanUrls(delivered);
+            if (urls.length) {
+              const verify = roomRuntimeDeps && typeof roomRuntimeDeps.verifyLinks === "function"
+                ? roomRuntimeDeps.verifyLinks
+                : null;
+              if (verify) {
+                try {
+                  linkResults = await verify(urls);
+                  res.link_check = linkResults;
+                } catch (e) {
+                  /* 核验本身失败 ≠ 产物不合格 —— 如实记下来，别把整棒判红。 */
+                  res.link_check_error = String((e && e.message) || e).slice(0, 160);
+                }
+              } else {
+                res.link_check_skipped = "这一棒没有注入链接核验器（离线环境）—— 链接可达性未核验";
+              }
+            }
+          }
+          if (verdict.pass && linkResults && linkResults.length) {
+            const xs2 = roomOrchestrator.judgeCrossStage({
+              upstream: [],
+              text: "",
+              rules: stageContract.rules,
+              linkResults,
+            });
+            if (!xs2.pass) {
+              verdict.pass = false;
+              verdict.code = xs2.code;
+              verdict.reason = xs2.reason;
+              res.stage = verdict;
+              res.ok = false;
+              res.rejected = true;
+              res.reject_reason = xs2.reason;
+              if (!res.error) res.error = xs2.reason;
+            }
+          }
+          if (verdict.pass && stageContract && stageContract.rules) {
+            /* 串行接力/流水线：上游成果 = 前面几棒已经交付的内容。 */
+            const upstreamTexts = chain
+              .filter((c) => c && c.ok && c.delivered_content)
+              .map((c) => String(c.delivered_content || ""));
+            const xs = roomOrchestrator.judgeCrossStage({
+              upstream: upstreamTexts,
+              text: String(verdict.artifact && verdict.artifact.ok ? verdict.artifact.content : (verdict.content || "")),
+              rules: stageContract.rules,
+              /* 上游实际发生的修订数（批次 9）—— 复盘不许另起数字。 */
+              revisionCount: chain.filter((c) => c && c.revision).length,
+            });
+            if (!xs.pass) {
+              verdict.pass = false;
+              verdict.code = xs.code;
+              verdict.reason = xs.reason;
+              res.stage = verdict;
+              res.ok = false;
+              res.rejected = true;
+              res.reject_reason = xs.reason;
+              if (!res.error) res.error = xs.reason;
+            }
+          }
+          if (verdict.pass && verdict.artifact && verdict.artifact.ok) {
+            /* 通道 A：成员自己写了文件 ⇒ 交付内容 = 那个文件的正文。 */
+            res.delivered_content = verdict.artifact.content;
+            res.delivered_path = verdict.artifact.path;
+            res.delivered_bytes = verdict.artifact.bytes;
+          } else if (verdict.pass && verdict.content) {
+            /* 通道 B：成员在回复里交正文 ⇒ **Host 代写**落成真正的交付文件。
+             * 为什么必须由 Host 写：实测成员**没有写文件的工具**（write_result 是
+             * Gmail 的 MCP 工具）⇒ 角色 prompt 里的「写入 xxx.md」成员兑现不了 ⇒
+             * 它只能交回复文本 ⇒ prompt 又让它「只汇报路径和条数」⇒ 产物成了汇报。 */
+            /* 核验结果**写进产物**（批次 8）：交付物里的来源清单旁边，
+               附一段 Host 实测的可达性 ⇒ 「核验状态」这句话才名副其实。
+               只在真的核验过时才写（没注入核验器 ⇒ 产物一字不变）。 */
+            let contentToWrite = verdict.content;
+            if (Array.isArray(res.link_check) && res.link_check.length) {
+              const note = renderLinkCheckNote(res.link_check);
+              if (note) contentToWrite = String(verdict.content).replace(/\s*$/, "") + "\n\n" + note;
+            }
+            const written = writeStageDeliverable(verdict.target_path, contentToWrite);
+            res.delivered_content = verdict.content;
+            if (written.ok) {
+              res.delivered_path = written.path;
+              res.delivered_bytes = written.bytes;
+            } else if (written.error) {
+              res.stage.warn = "交付文件没写成：" + written.error;
+            }
+          }
+          /* 成品出口（批次 7）：这一棒除了交过程档案，还要**独立交一份成品**。
+           * 为什么（实测）：交付目录里 05-publish/ **是空的** —— 没有任何一棒往
+           * 那儿放东西 ⇒ 用户拿到手的只有一份五棒堆叠的过程档案（正文占 3.2%），
+           * 想发出去得先自己从档案里把正文抠出来。
+           * ⇒ 契约里写 publish: {dir, file, section} ⇒ Host 把那一小节单独落成
+           *    一个**可直接复制**的成品文件。 */
+          if (verdict.pass && res.delivered_content) {
+            const pubs = roomOrchestrator.resolvePublishTargets(stageContract, {
+              /* 不传 date：resolveDeliverablePath 自己用当天日期兜底
+                 （judgeStage 那边也是这么做的 —— 保持一致，别在这儿另起一套日期口径）。 */
+              dataRoot: DATA_ROOT, roomTitle: room.title, botName: current.name,
+            });
+            for (const pub of pubs) {
+              const body = roomOrchestrator.extractPublishBody(res.delivered_content, pub);
+              if (!body) {
+                res.stage.warn = (res.stage.warn ? res.stage.warn + "；" : "") +
+                  "成品出口没取到内容（缺小节「" + (pub.section || (pub.sections || []).join("/")) + "」）";
+                continue;
+              }
+              const wrote = writeStageDeliverable(pub.path, body);
+              if (wrote.ok) {
+                res.published = res.published || [];
+                res.published.push({ path: wrote.path, bytes: wrote.bytes });
+              } else {
+                res.stage.warn = (res.stage.warn ? res.stage.warn + "；" : "") +
+                  "成品没写成：" + wrote.error;
+              }
+            }
+          }
+          } catch (hostErr) {
+            /* Host 自己的逻辑崩了 —— 如实说，别伪装成成员失败。
+               （本次就是这样发现的：引用了作用域里不存在的变量，报错被吞成
+               「这一棒没交出东西」，排查绕了大弯。） */
+            const detail = String((hostErr && hostErr.message) || hostErr);
+            res.ok = false;
+            res.internal_error = true;
+            res.error_code = "host_internal_error";
+            res.error = "Host 内部处理这一棒时出错（" + detail.slice(0, 160) +
+              "）—— 这是产品的问题，不是成员没交出内容";
+            res.reject_reason = res.error;
+            if (res.stage) res.stage.warn = res.error;
+            res.text = "";
+          }
+          if (!verdict.pass) {
+            res.ok = false;
+            res.rejected = true;
+            res.reject_reason = verdict.reason;
+            /* 验收不通过时，失败原因默认被换成验收的那句话
+               （「这一棒没有交出任何内容」）—— 那只说结果、不说原因。
+               真 provider 实测：这一棒是被**调用预算**停下的（反复抓同一个
+               页面），真实原因在 res.error 里 ⇒ 群里必须说这一句，
+               否则用户只看到「没交出内容」，完全不知道该改什么。
+               ⇒ 真实原因优先；机器码另存 error_code，可审计。 */
+            const causeError = res.error;
+            res.error = verdict.reason;
+            if (causeError && String(verdict.reason || "").indexOf("没有交出任何内容") >= 0) {
+              res.error = String(causeError).slice(0, 240);
+              verdict.reason = res.error;
+              verdict.reason_from_error = true;
+            }
+            res.text = ""; // 汇报不算交付：别让它进产物
+          }
         }
         // 转录一行：和扇出路径同 schema（渲染层不变），只是多了 hop。
         const body = clipRoomText(res.text, ROOM_TEXT_MAX);
@@ -3271,38 +4728,256 @@ function createProductSurface(repoRoot, opts = {}) {
         // 也才能在"还没有 final_report"的批次里给出可点的刹停按钮。
         if (taskSig) row.task_sig = taskSig;
         if (body.truncated) row.text_truncated = true;
+        /* 交付落地（2026-12-05 真跑暴露）：成员的工位是私有的，它写出来的文件
+           群里谁都看不见 —— 实测写作说「已写入 04-review/xxx.md」，组长只能回
+           「文件在我这边看不到」。这里把这一棒**真写出来的文件**搬进群目录，
+           并把「说写了、实际没有」的路径记成 claimed_missing（自述不算证据）。 */
+        attachDelivery(row, { roomTitle: room.title || room.id, taskSig, work: repoWork, title: task });
         if (!res.ok) {
-          const why = clipRoomText(res.error || "no_reply", ROOM_REASON_MAX);
+          /* 给用户看的是**人话**（provider 报错了就说清去哪儿改），
+             机器码仍留在 res.error 里可审计。 */
+          const why = clipRoomText(res.error_hint || res.error || "no_reply", ROOM_REASON_MAX);
           row.error = why.text;
+          row.error_code = res.error ? String(res.error).slice(0, 120) : undefined;
           if (why.truncated) row.error_truncated = true;
         }
         appendRoomTranscript(room.id, row);
+        /* 进度可见（批次 6）：每一棒跑完**立刻**在群里留一行。
+         * 缘起（真 provider 实测）：五棒串行、每棒一两分钟 ⇒ 用户发完就
+         * 干等，群里一个字都不动 ⇒ 看起来像卡死了。复盘数据（每棒耗时、
+         * 验收结论）本来就有，只是**发得太晚** —— 整轮结束才给。
+         * ⇒ 这里把同一份数据提前一行一行发出去：谁、多久、过没过。
+         * 数据不新增一套来源，就是这一棒自己的 res/stage。 */
+        try {
+          const st = res.stage || {};
+          appendRoomTranscript(room.id, {
+            kind: "stage_done",
+            room_id: room.id,
+            speaker: res.bot_id,
+            bot_id: res.bot_id,
+            name: res.name,
+            hop,
+            at,
+            duration_ms: res.duration_ms,
+            pass: res.ok && st.pass !== false,
+            reason: st.reason || res.error || "",
+            error_code: res.error ? String(res.error).slice(0, 120) : undefined,
+          });
+        } catch (_) { /* 进度行写不下去不能影响主流程 */ }
         roomBoard.post(
           room.id, "relay", res.bot_id,
           res.ok ? (res.text || "") : "（这一棒没成功）",
           "接力第 " + (hop + 1) + " 棒 · " + res.name,
         );
+        /* 「审校 → 修订」回路（批次 9）：这一棒声明了 replaces ⇒ 用它的小节
+         * **覆盖**上游那一棒的交付物（内存 + 磁盘都更新）。
+         *
+         * 为什么（实测）：以前这条链是单向的 —— 审校提的修改只躺在它的产物里，
+         * 主笔的稿**一个字没变** ⇒ 「提了意见没人执行」。
+         * 逐字对比实测产物：审校说「建议改为『单次推理成本结构变化』」，
+         * 稿子里仍是「推理成本这次真的下了一档」（比被批评的更重）。
+         *
+         * 为什么不是「让主笔重跑」：审校手里**已经有改好的稿**了
+         * （它必须交「可发布候选版本」这一节才能过验收）⇒ 直接用它更准，
+         * 也省一次模型调用，还避免主笔把修改改回去。
+         *
+         * 契约 opt-in：没声明 replaces ⇒ 一字不变。 */
+        if (res.ok && res.delivered_content && stageContract) {
+          const loop = roomOrchestrator.applyRevisionLoop({
+            chain, contract: stageContract, body: res.delivered_content, selfName: res.name,
+          });
+          if (!loop.ok) {
+            /* 声明了却做不到 ⇒ 如实说，不静默放过。 */
+            res.stage.warn = (res.stage.warn ? res.stage.warn + "；" : "") +
+              "修订回路没生效：" + loop.reason;
+          } else if (loop.replaced) {
+            const rp = loop.replaced;
+            const target = chain.find((c) => c && String(c.name || "") === rp.upstream_name);
+            if (target) {
+              target.delivered_content = rp.content;
+              target.revised_by = rp.upstream_from;
+              target.revision = rp.revision;
+              /* 磁盘上那一棒的文件也要更新 —— 否则用户打开的还是旧稿。 */
+              if (target.delivered_path && fs.existsSync(target.delivered_path)) {
+                try {
+                  fs.writeFileSync(target.delivered_path, rp.content, "utf8");
+                  target.revised_on_disk = true;
+                } catch (e) {
+                  res.stage.warn = (res.stage.warn ? res.stage.warn + "；" : "") +
+                    "修订没写回磁盘：" + String((e && e.message) || e).slice(0, 100);
+                }
+              }
+              /* ===== 批次 10：上游的**成品出口**也要跟着改 =====
+               *
+               * 缘起（真实链路跑出来的）：主笔有 publish 出口
+               * `05-publish/{date}-post.md`（内容 = 「正文」那一节）。
+               * 回路把主笔的「正文」节改对了 ⇒ 03-drafts/ 里的稿是改后的 ✓，
+               * 05-publish/final.md（审校自己的成品）也是改后的 ✓
+               * —— **但 post.md 里的正文还是改前的** ✗
+               * ⇒ 用户拿 post.md 直接去发（那才是「可直接发布的正文」的位置），
+               *   **发出去的是审校改之前的版本**。
+               * ⇒ 这就是「提了意见没人执行」在成品出口上的翻版：
+               *   过程档案对了、最终成品没跟上。
+               *
+               * ⇒ 回路改了小节 ⇒ 重新落**受影响**的上游成品出口
+               *   （只有 section 命中的那个出口要重落，其余不动）。 */
+              /* 上游那一棒**自己**的契约（publish 出口在成员记录里，
+                 房间契约里没有 ⇒ 拿错契约 ⇒ 一个出口都匹配不上）。
+                 ⇒ 用回路执行时存下来的 target.stage_contract。 */
+              const upstreamContract = target.stage_contract || null;
+              const pubs2 = roomOrchestrator.resolvePublishTargets(upstreamContract || {}, {
+                dataRoot: DATA_ROOT, roomTitle: room.title, botName: rp.upstream_name,
+              });
+              /* 被改的是上游的**哪一节** = target_section（「正文」）；
+                 rp.section 是**来源**小节（「可发布候选版本」）—— 用错就匹配不上。 */
+              const changedSection = String(rp.target_section || (rp.revision && rp.revision.section) || "");
+              for (const pub of pubs2) {
+                const secs = pub.sections && pub.sections.length ? pub.sections : [pub.section];
+                if (!secs.length) continue;
+                /* 只有**这次被改的那一节**对应的出口要重落。 */
+                const hit = secs.some((sec) => String(sec || "").trim() === changedSection.trim());
+                if (!hit) continue;
+                const body2 = roomOrchestrator.extractPublishBody(rp.content, pub);
+                if (!body2) continue;
+                const wrote2 = writeStageDeliverable(pub.path, body2);
+                if (wrote2.ok) {
+                  res.stage.warn = (res.stage.warn ? res.stage.warn + "；" : "") +
+                    "成品出口已随修订同步更新（" + changedSection + " → " + pub.path + "）";
+                  target.published_resynced = (target.published_resynced || []).concat([pub.path]);
+                } else {
+                  res.stage.warn = (res.stage.warn ? res.stage.warn + "；" : "") +
+                    "成品出口没同步上：" + wrote2.error;
+                }
+              }
+              res.revision_applied = rp.revision;
+            }
+          }
+        }
         chain.push(res);
         if (!res.ok) break; // 这一棒失败：不再往下传（传下去就是拿失败当进度）
         const parsed = roomOrchestrator.parseRelayReply(res.text);
-        // ---- 停点 2：成员说「要先问清楚」。这一轮到此为止，等用户回答后继续。 ----
+        // ---- 停点 2：成员说「要先问清楚」。 ----
+        /* ⚠️ 流水线里**不停整条链**（批次 10 续，真 provider 第十一轮实测）。
+         *
+         * 缘起：第二棒交上来的是合格的选题 brief，但里面写着
+         *   「上一棒的**情报卡 3 全文我没有收到**（群记录中被截断）……
+         *    已向情报侦察员索要卡 3；卡 3 到手后可替换。」
+         * ⇒ 旧的「停点 2」把整条链 break ⇒ **第三棒永远不跑** ⇒ 五棒跑不完。
+         * ⇒ 而**没有人会来补这个料**：用户不知道要补什么，材料也不会自己长出来，
+         *   队里的上游已经交完手了 ⇒ 流水线卡死在第二棒，**永远出不了成品**。
+         *
+         * ⇒ 改成**带着缺口往前走**：记下这一棒的待补信息、**递给下一棒**，
+         *   让它自己绕过去（拿到的部分先写，拿不准的写进它的「仍需确认」）。
+         *   最终报告里如实写明「第 N 棒有未解疑问，已带着疑问继续」。
+         * ⇒ 单棒（对话）行为**一字不变**：那里「停下等用户回答」是对的。 */
         if (parsed.confirm !== null) {
           paused = {
             bot_id: res.bot_id, name: res.name,
             question: clipRoomText(parsed.confirm || "（这位成员没有写清要确认什么）", CONFIRM_MAX_CHARS).text,
           };
           res.needs_confirm = paused.question;
-          break;
+          if (!isPipeline) break;   // 单棒：停 = 等用户回答
         }
         const handoffRaw = parsed.handoff ? String(parsed.handoff) : "";
-        const nextMember = handoffRaw
+        let nextMember = handoffRaw
           ? candidates.find((m) => m.id === handoffRaw || m.name === handoffRaw)
             || candidates.find((m) => m.name && handoffRaw.includes(m.name))
             || null
           : null;
-        res.handoff_to = nextMember ? nextMember.id : "";
+        /* ⚠️ 流水线里**契约 order 优先于模型的交接标记**（批次 10 续，
+         *   真 provider 第十四轮实测抓到的真 bug）。
+         *
+         * 缘起：第一棒（情报侦察员）交完 3 条情报卡，末尾写了一句
+         *   「【交给】内容主笔：把上面候选稿扩写成 1200—1500 字成稿…」
+         * ⇒ 旧的逻辑「模型显式点名时以它为准」⇒ **选题策划师被整棒跳过**
+         *   ⇒ 内容主笔**没拿到 brief** ⇒ 交出来一个只有标题的空壳
+         *   ⇒ 验收判红「「正文」这一节只有标题没有内容」⇒ 五棒跑不完。
+         *
+         * ⇒ 为什么必须改：流水线的顺序是**建团时由角色契约的 order 定死的**，
+         *   不是每轮重新商量的事。情报侦察员**没有资格决定谁写稿** ——
+         *   它的职责是交情报卡；跳过选题策划师，主笔就没有 brief 可写。
+         * ⇒ 契约冲突时**按契约走**，并把「模型想交给谁、契约说该交给谁」
+         *   如实记进这一棒的结果（final_report 里看得见），不是偷偷改。
+         *
+         * ⇒ 非流水线（并行分工 / 对话）行为**一字不变**：那里模型点名是自由的。 */
+        let handoff_conflict = "";
+        if (isPipeline) {
+          /* 契约 order 优先于模型的交接标记（真 provider 第十四轮抓到的真 bug）。
+             判据与理由见 room_orchestrator.resolveNextPipelineMember 的注释。 */
+          const picked = nextMember;
+          const resolved = roomOrchestrator.resolveNextPipelineMember(pipelineBots, current.id, picked);
+          nextMember = resolved.next;
+          handoff_conflict = resolved.conflict || "";
+        }
+        /* 用户明确「不写稿/不排版」时，最后一棒也休想再点名下一位：
+           契约已经截断，模型点名不构成继续往下的理由。 */
+        if (nextMember && pipelineCap) {
+          const nextOrder = Number(nextMember.deliverable && nextMember.deliverable.order);
+          if (Number.isFinite(nextOrder) && nextOrder > pipelineCap) {
+            handoff_conflict = "用户本轮只要求走到第 " + pipelineCap + " 棒；已拦下交给 " + nextMember.name + " 的交接";
+            nextMember = null;
+          }
+        }
+        if (nextMember) res.handoff_to = nextMember.id;
+        else if (handoff_conflict) res.handoff_conflict = handoff_conflict;
+        /* 流水线（批次 4）：按契约 order **自动接棒**。
+         * 为什么不靠模型的交接标记：流水线的顺序在**建团时**就定死了（角色
+         * 契约里的 order），角色 prompt 里也没写交接标记 ⇒ 等模型写标记 = 链路
+         * 断在第一棒（实测：模板团队按并行跑，后四棒拿不到上游成果 ⇒ 只能编）。
+         * 模型**显式点名**时仍以它为准（人永远比契约优先）。 */
+        if (!nextMember && isPipeline) {
+          const at = pipelineBots.findIndex((m) => m.id === current.id);
+          nextMember = at >= 0 && at + 1 < pipelineBots.length ? pipelineBots[at + 1] : null;
+        }
+        if (!res.handoff_to) res.handoff_to = nextMember ? nextMember.id : "";
         if (nextMember && !seen.has(nextMember.id)) {
-          prev = res;
+          /* 递给下一棒的是**成果正文**（通道 A 落盘的文件正文 / 通道 B 成员交的
+             正文），不是它的汇报 —— 汇报对下一棒没有信息量。 */
+          prev = isPipeline && res.delivered_content
+            ? Object.assign({}, res, { text: res.delivered_content })
+            : res;
+          /* 上一棒说「要确认」时，把**缺口如实递给下一棒**（流水线继续的前提）：
+             * 让它知道缺什么、自己绕过去，而不是把缺口烂在这一棒。 */
+          if (res.needs_confirm) {
+            prev = Object.assign({}, prev, {
+              text: String(prev.text || "") +
+                "\n\n【上一棒提出的待补信息】" + res.needs_confirm +
+                "\n（它没能拿到这些。**不要停下来等**——用你手里已有的写，"
+                + "拿不准的地方写进你的「仍需确认」。）",
+            });
+          }
+          /* 把**历史成品清单**也递下去（批次 9）：
+             用户评审提的「这个角度我上个月发过没有？谁查？」——
+             产品以前答不上来（没有地方记着做过什么）。
+             ⇒ 真源是 05-publish/ 里已经产出过的成品，Host 读出来附给它，
+               让它选题时能避开重复的角度。
+             （清单是**已产出过**的作品，不是「已发布到网上」——
+               真正的发布动作要用户点头，产品不替用户发。） */
+          if (isPipeline) {
+            const hist = roomOrchestrator.readPublishedHistory(DATA_ROOT, room.title, { max: 12 });
+            if (hist.length) {
+              const histNote = "【这个团队已经产出过的成品】\n" +
+                hist.map((h) => "- " + h.title).join("\n") +
+                "\n（选角度时避开重复；如果还是要写同一个角度，说明为什么。）";
+              prev = Object.assign({}, prev, { text: String(prev.text || "") + "\n\n" + histNote });
+            }
+          }
+          /* 把**本轮已发生的修订**也递下去（批次 9）：
+             复盘棒要能确定性核对「提了 N 条、执行了几条」——
+             它得先知道上游发生过几次修订。
+             ⇒ 附一段人话说明（成员能读），不是机器字段。 */
+          if (isPipeline && chain.length) {
+            const revs = chain
+              .filter((c) => c && c.revision)
+              .map((c) => ({ by: c.name, section: c.revision.section, to: c.revision.from }));
+            if (revs.length) {
+              const note = "【本轮已执行的修订】\n" +
+                revs.map((r, i) => (i + 1) + ". " + r.by + " 已把「" + r.to +
+                  "」的「" + r.section + "」改成审校后的版本。").join("\n") +
+                "\n（复盘时请按这个条数核对，不要另起数字。）";
+              prev = Object.assign({}, prev, { text: String(prev.text || "") + "\n\n" + note });
+            }
+          }
           current = nextMember;
           confirmAnswer = "";
           continue;
@@ -3340,13 +5015,29 @@ function createProductSurface(repoRoot, opts = {}) {
       // ---- 产物：把接力链合成一份真文件落盘 ----
       const deliverable = deliverableFromTurns({
         room, task, taskSig, at, roomTitle: room.title,
-        turns: chain, mode: "relay",
+        /* 流水线：每一棒是**独立交付物**（各有各的目录）⇒ 并列成交付内容，
+           不适用接力「最后一棒权威」那套。 */
+        turns: chain, mode: isPipeline ? "pipeline" : "relay",
       });
 
       const duplication = roomOrchestrator.duplicateWorkRate(
         chain.map((c) => ({ bot_id: c.bot_id, name: c.name, ok: c.ok, text: c.text })),
         { threshold: Number(deps.duplicateThreshold || roomOrchestrator.DUPLICATE_THRESHOLD) },
       );
+      /* 整轮收尾：**恢复抓取上限到默认**。
+       * 找料模式（第一棒）把上限设成了 0；如果这一轮只有一棒，
+       * 不会走到「hop>0 才恢复」那句 ⇒ 上限会永远停在 0，
+       * **下一轮任务的成员就再也抓不了网页了**。
+       * ⇒ 整轮结束统一复位（幂等，多恢复一次无害）。 */
+      try {
+        if (roomRuntimeDeps && typeof roomRuntimeDeps.setStageFetchMax === "function") {
+          roomRuntimeDeps.setStageFetchMax(-1);
+        }
+        if (roomRuntimeDeps && typeof roomRuntimeDeps.setStageMaterialProvided === "function") {
+          roomRuntimeDeps.setStageMaterialProvided(false);
+        }
+      } catch (_) { /* 复位失败不判红 */ }
+
       const final_report = {
         kind: "final_report", room_id: room.id, responder_policy: responderPolicy,
         task: clipRoomText(task, ROOM_TASK_MAX).text,
@@ -3357,13 +5048,39 @@ function createProductSurface(repoRoot, opts = {}) {
         returned: okChain.length,
         partial: okChain.length < chain.length,
         sections: chain.map((c) => {
-          const sum = clipRoomText(c.ok ? c.text : "(" + (c.error || "no reply") + ")", ROOM_SUMMARY_MAX);
+          const sum = clipRoomText(c.ok ? (c.delivered_content || c.text) : "(" + (c.error || "no reply") + ")", ROOM_SUMMARY_MAX);
           return {
             bot_id: c.bot_id, name: c.name, ok: c.ok,
             summary: sum.text, summary_truncated: sum.truncated || undefined,
             artifacts: c.artifacts || [],
+            /* 验收结论：这一棒交的是成果本身还是转述？过没过、为什么。 */
+            stage: c.stage ? {
+              pass: !!c.stage.pass, code: c.stage.code || "", reason: c.stage.reason || "",
+              warn: c.stage.warn || "", chars: c.stage.chars || 0,
+              artifact_path: c.delivered_path || (c.stage.artifact && c.stage.artifact.path) || "",
+            } : undefined,
+            rejected: !!c.rejected,
+            reject_reason: c.reject_reason || "",
+            /* 流水线里模型想改交接对象、但契约不允许 ⇒ 如实说（不是偷偷改）。 */
+            handoff_conflict: c.handoff_conflict || "",
           };
         }),
+        /* 流水线带着缺口继续时，把**未解疑问**如实报出来（批次 10 续）。
+         * 用户看到的是「第二棒说缺料，但没人会补」⇒ 必须让他知道这件事，
+         * 而不是让成品里凭空少一块、事后才发现。 */
+        open_questions: chain
+          .filter((c) => c && c.needs_confirm)
+          .map((c) => ({ bot_id: c.bot_id, name: c.name, question: String(c.needs_confirm || "") })),
+        /* 验收小结：哪棒过了、哪棒被驳回、为什么 —— 复盘与指挥台直接读这个。 */
+        stage_results: chain.map((c) => ({
+          bot_id: c.bot_id, name: c.name, hop: c.hop, ok: !!c.ok,
+          pass: !!(c.stage && c.stage.pass),
+          duration_ms: Number(c.duration_ms || 0),
+          rejected: !!c.rejected, reason: c.reject_reason || (c.stage && c.stage.reason) || "",
+          code: (c.stage && c.stage.code) || "",
+          chars: (c.stage && c.stage.chars) || 0,
+          artifact_path: c.delivered_path || "",
+        })),
         artifacts: chain.flatMap((c) => c.artifacts || []),
         route: routeOut,
         relay: chainOut,
@@ -3378,8 +5095,32 @@ function createProductSurface(repoRoot, opts = {}) {
         deliverable_skipped: deliverable && !deliverable.ok ? deliverable.error : undefined,
         budget: budget.snapshot(),
         duplication,
+        /* 复盘三件套：整轮用时 / 每棒用时（stage_results[].duration_ms）/
+           返工次数（syncTaskFromTranscript 按同一 task_sig 的执行轮次算）。 */
+        duration_ms: Math.max(0, Date.now() - roundStart),
         at,
       };
+      const reportArtifact = ingestFinalReport(final_report);
+      if (reportArtifact && reportArtifact.ok && reportArtifact.artifact) {
+        final_report.artifact = artifactGraph.reportView(reportArtifact.artifact);
+        /* 群 relay → 任务 DAG：每个 hop 一个节点，前一个 done 才让后一个开始。
+           这不是另存一份进度，而是把“这轮到底走到哪一步”变成可查询的图。 */
+        const dag = taskDag.recordRelayDag(DATA_ROOT, room.id, {
+          task_sig: String(final_report.task_sig || taskSig || ""),
+          relay: Array.isArray(final_report.relay) ? final_report.relay : [],
+          artifact_id: reportArtifact.artifact.artifact_id,
+          artifact_review: reportArtifact.artifact.review.state,
+        });
+        if (dag.ok && dag.dag) {
+          final_report.dag = {
+            id: dag.dag.dag_id,
+            nodes: dag.dag.nodes.length,
+            done: dag.dag.nodes.filter((n) => n.status === "done").length,
+            failed: dag.dag.nodes.filter((n) => n.status === "failed").length,
+            blocked: dag.dag.nodes.filter((n) => n.status === "blocked").length,
+          };
+        }
+      }
       appendRoomTranscript(room.id, final_report);
 
       const notice = [];
@@ -3387,7 +5128,7 @@ function createProductSurface(repoRoot, opts = {}) {
          同一件事说两遍只会把群消息流撑长。系统行只承载**卡里没有的信息** ——
          为什么没产出、预算是怎么停的。 */
       if (deliverable && !deliverable.ok && final_report.deliverable_error) {
-        notice.push("产物没能落盘：" + final_report.deliverable_error);
+        notice.push("产物没能落盘：" + (deliverable.reason || final_report.deliverable_error));
       }
       if (budget.snapshot().exceeded) {
         notice.push("团队预算用尽（" + (budget.snapshot().reason || "exhausted") + "），接力的后续棒次已停止。");
@@ -3418,7 +5159,13 @@ function createProductSurface(repoRoot, opts = {}) {
       let failOpenIncluded = [];
       let failOpenExcluded = [];
       let failOpenTotal = 0;
-      if ((responderPolicy === "bot_discretion" || teamMode) && canAskMembers) {
+      /* 显式点名/全员是**硬约束**：不能再让成员自决把被点名的人筛掉。
+         团队模式下只有 auto_route 才需要成员自决；`mentioned_only` / `all`
+         走调用方已经定好的名单。 */
+      const shouldAskMembers =
+        responderPolicy === "bot_discretion" ||
+        (teamMode && responderPolicy === "auto_route");
+      if (shouldAskMembers && canAskMembers) {
         // 团队模式:也先问一轮成员「要不要答 + 你负责哪一段」。
         // 这是**模型自决**,不是宿主猜 —— 答 NO 的成员本轮不参与。
         let picked = null;
@@ -3427,6 +5174,8 @@ function createProductSurface(repoRoot, opts = {}) {
             room: room.id,
             task,
             candidates: selected.map((r) => Object.assign({}, r)),
+            /* 群绑了仓库 ⇒ 自决回合要带上「这一单改代码」（见 room_runtime）。 */
+            work: repoWork ? { repo: repoWork.repo, branch: repoWork.branch, worktree: repoWork.worktree } : null,
             member_count: memberIds.length,
             // 共享任务板回读：选择回合也能看到别人上一轮干了什么。
             board: roomBoard.snapshot(room.id).text,
@@ -3504,7 +5253,11 @@ function createProductSurface(repoRoot, opts = {}) {
           budget: budget.snapshot(),
           at,
         };
-        appendRoomTranscript(room.id, final_report);
+        const reportArtifact = ingestFinalReport(final_report);
+      if (reportArtifact && reportArtifact.ok && reportArtifact.artifact) {
+        final_report.artifact = artifactGraph.reportView(reportArtifact.artifact);
+      }
+      appendRoomTranscript(room.id, final_report);
         return {
           ok: true, mode: "host_orchestrate_room", skipped: true,
           returned: 0, total: 0, partial: false, final_report,
@@ -3584,6 +5337,82 @@ function createProductSurface(repoRoot, opts = {}) {
       ));
       const results = new Array(selected.length);
       let cursor = 0;
+      /* ===== Host 找料（批次 10 续）—— **并行分工模式**也要 =====
+       *
+       * 缘起（真 provider 实测，P2 就是最常用的用法）：
+       *   「@三个 bot 一起干活」走的是并行分工分支，**不是**流水线
+       *   ⇒ 批次 10 的找料只接在流水线第一棒上 ⇒ 这条路上成员仍自己去抓
+       *   ⇒ 三个 Bot 全部撞「180 秒内调用模型 20 次」，零产出。
+       *
+       * ⇒ 并行分工也要**一轮找一次料，全员共享**：
+       *   并行模式下成员之间没有上下游（各干各的）⇒ 每个人都需要自己找料
+       *   ⇒ 共享同一份材料正合适（同一个任务的料），还省掉重复搜索。
+       * ⇒ 找料失败**不阻断**（老行为不变），如实告诉成员「Host 没拿到料」。
+       */
+      let fanoutMaterials = null;
+      const feedF = feedMaterials(room);
+      try {
+        if (feedF) {
+          fanoutMaterials = feedF;
+          try {
+            if (roomRuntimeDeps && typeof roomRuntimeDeps.setStageFetchMax === "function") {
+              roomRuntimeDeps.setStageFetchMax(0, "Host 已经把群的信源今天的新条目给你了，**这一棒不要再去抓网页**。");
+            }
+            if (roomRuntimeDeps && typeof roomRuntimeDeps.setStageMaterialProvided === "function") {
+              roomRuntimeDeps.setStageMaterialProvided(true, "Host 已经把群的信源今天的新条目给你了，**这一棒不要自己上网搜**；直接用料判断与写作。");
+            }
+          } catch (_) { /* 同上 */ }
+        } else {
+        const prepF = await prepareMaterials({
+          query: String(task || "").trim(),
+          roomTitle: room.title || room.name || "",
+          dataRoot: DATA_ROOT,
+          max: 6,
+          bodyChars: 700,
+        });
+        if (prepF && prepF.ok && Array.isArray(prepF.candidates) && prepF.candidates.length) {
+          fanoutMaterials = {
+            text: prepF.candidates
+              .map((c, i) =>
+                "候选 " + (i + 1) + "：" + (c.title || "(无标题)") + "\n链接：" + c.url + "\n摘录：" +
+                (c.body || "（正文抓不到，只有标题和链接）"),
+              )
+              .join("\n\n"),
+            count: prepF.candidates.length,
+            skipped: prepF.skipped || 0,
+            path: prepF.path || "",
+          };
+          /* 材料给全了 ⇒ **禁掉抓取**（确定性约束，不靠模型自觉）。 */
+          if (roomRuntimeDeps && typeof roomRuntimeDeps.setStageFetchMax === "function") {
+            roomRuntimeDeps.setStageFetchMax(
+              0,
+              "Host 已经把取回并实测可达的材料给你了，**这一棒不需要再抓网页**。" +
+              "直接用材料交成果；材料里抓不到正文的条目标『待核查』即可。",
+            );
+          }
+          /* 搜索**也**禁掉（批次 10 续）：只禁抓取，模型会「搜 → 抓（被拒）→ 再搜」。 */
+          if (roomRuntimeDeps && typeof roomRuntimeDeps.setStageMaterialProvided === "function") {
+            roomRuntimeDeps.setStageMaterialProvided(
+              true,
+              "Host 已经把取回并实测可达的材料给你了，**这一棒不用再上网搜**。" +
+              "直接用材料交成果；材料里抓不到正文的条目标『待核查』即可。",
+            );
+          }
+        } else {
+          fanoutMaterials = {
+            text: "（Host 这次没能取回可用材料：" + String((prepF && prepF.reason) || "unknown") +
+              "。如果你需要自己搜，请**最多搜一次**，不要逐条抓网页——" +
+              "很多站点是登录墙，抓不到会耗掉整轮时间。）",
+            count: 0, skipped: 0, path: "",
+          };
+        }
+        }
+      } catch (e) {
+        fanoutMaterials = {
+          text: "（Host 找料出错：" + String((e && e.message) || e).slice(0, 120) + "。）",
+          count: 0, skipped: 0, path: "",
+        };
+      }
       const runMember = async (r) => {
         const scope = roomCancelScope();
         registerTaskScope(taskSig, scope);
@@ -3598,13 +5427,29 @@ function createProductSurface(repoRoot, opts = {}) {
         // 回读路径：板子在**每次调用前**现读一次 —— 先跑完的成员，进度会出现在
         // 后面才被派到的成员的 prompt 里（同轮协作，不是各说各话）。
         const boardText = roomBoard.snapshot(room.id).text;
-        const prompt = roomOrchestrator.buildResponderPrompt({ task, subtask, boardText });
+        /* 这一棒的交付契约（成员记录里那份 / 房间或任务给的）——
+           与串行接力**同一份**契约，同一套口径（prompt 说的落点 = 验收按的落点）。 */
+        const stageContract = roomOrchestrator.pickStageContract({
+          contract: opts.contract,
+          roomContract: room.contract,
+          bot: r,
+          hop: 0,
+        });
+        const prompt = roomOrchestrator.buildResponderPrompt({
+          task, subtask, boardText, contract: stageContract,
+          work: repoWork ? { repo: repoWork.repo, branch: repoWork.branch, worktree: repoWork.worktree } : null,
+          /* 材料**不进编排 prompt**（会被内核的建房句式误判）⇒ 走 ctx.materials。 */
+          materials: null,
+        });
         const ctx = {
           room: room.id,
           bot_id: r.id,
           name: r.name,
           job: r.job,
           description: r.description,
+          task_sig: taskSig,
+          repoWorktree: repoWork ? repoWork.worktree : "",
+          work: repoWork ? { repo: repoWork.repo, branch: repoWork.branch, worktree: repoWork.worktree } : null,
           mentioned_names: responderPolicy === "bot_discretion"
             ? []
             : selected.map((x) => String((x && x.name) || "")).filter(Boolean),
@@ -3613,6 +5458,8 @@ function createProductSurface(repoRoot, opts = {}) {
           // 用户原话。排程落盘要用它，不能用上面这段编排 prompt（见 host_ffi
           // executeRoutineEffect 的注释：prompt 污染会让定时任务每天重做一次编排）。
           userText: String(task || ""),
+          /* Host 取回的材料（批次 10 续）：走 roomContext/system 通道。 */
+          materials: fanoutMaterials ? String(fanoutMaterials.text || "") : "",
           subtask: subtask ? { id: subtask.id, title: subtask.title } : null,
           subtasks: subs.map(s => ({ id: s.id, title: s.title })),
           shared_board: boardText,
@@ -3633,6 +5480,7 @@ function createProductSurface(repoRoot, opts = {}) {
           };
         }
         budget.spend({ turns: 1, tokens: promptTokens });
+        const stageStart = Date.now();
         try {
           const out = await withTimeout(
             runResponderTurn(r.id, prompt, ctx).finally(() => forgetRoomScope(scope)),
@@ -3641,10 +5489,211 @@ function createProductSurface(repoRoot, opts = {}) {
           );
           const text = String((out && out.text) || "");
           budget.spend({ turns: 0, tokens: roomOrchestrator.estimateTokens(text) });
-          return {
+          const res = {
             bot_id: r.id, name: r.name, ok: !!(out && out.ok !== false),
             text, artifacts: (out && out.artifacts) || [], error: (out && out.error) || null,
+            /* 批次 6：provider 报错了 ⇒ 人话 + 指路。 */
+            error_hint: (out && out.error_hint) || "",
+            duration_ms: Math.max(0, Date.now() - stageStart),
           };
+          /* 验收（批次 1/1.5）：并行分工这条路原本**完全没有验收**——
+             成员交一句「已完成」也会被当成成功，Host 把汇报当成果落盘。
+             ⇒ 与串行接力同一套：不合格的棒不算交付、汇报不进产物。 */
+          const verdict = roomOrchestrator.judgeStage({
+            text: res.text,
+            contract: stageContract,
+            dataRoot: DATA_ROOT,
+            roomTitle: room.title,
+            botName: res.name,
+          });
+          /* Host 内部逻辑（跨棒比对 / 成品出口）崩了 ⇒ 那不是「成员没交出内容」，
+           * 是 **Host 自己的 bug**。两者在用户眼里必须不一样 ——
+           * 否则一次代码错误会被伪装成「成员不行」，用户永远查不出真相。 */
+          try {
+          /* 失败原因要说清**为什么**（批次 6）：验收的默认理由是
+             「这一棒没有交出任何内容」—— 那只说明结果，不说明原因。
+             真 provider 实测：这一棒是被**调用预算**停下的（反复抓同一个
+             页面），原因写在 res.error 里 ⇒ 群里必须说这一句，
+             否则用户只看到「没交出内容」，完全不知道该改什么。 */
+          if (!verdict.pass && res.error && String(verdict.reason || "").indexOf("没有交出任何内容") >= 0) {
+            verdict.reason = String(res.error).slice(0, 240);
+            verdict.reason_from_error = true;
+          }
+          res.stage = verdict;
+          /* 跨棒一致性（批次 7）：这一棒除了自证，还要**与上游对得上**。
+           * 为什么（实测）：5 条契约全是「单棒自证」⇒ 链路传递零校验 ⇒
+           *   - 选题 brief 引用了情报卡里根本不存在的链接（无源选题）照样判过；
+           *   - 复盘声称「情报卡 8 条」，实际只有 2 条，也判过。
+           * 这两类都是**纯确定性**能抓的：Host 本来就持有全部上游产物。
+           * ⇒ 比对器放在 orchestrator 层（judgeCrossStage），
+           *    规则由契约声明（links_must_come_from_upstream / counts_must_match_upstream），
+           *    不声明就**一字不改**（契约是 opt-in）。
+           * ⚠️ 位置很要紧：必须在**落盘之前**判 —— 否则会出现「文件已写、
+           *    这一棒却被判红」的半个状态（失败不留半个状态）。 */
+          /* 链接可达性核验（批次 8）：这一棒交的来源，Host **真的去访问一次**。
+           *
+           * 为什么必须做（实测）：契约能判「链接长得对」，判不了「链接是死的」。
+           *   评审里那条无源选题的来源 `https://example.com/audit-notes` ——
+           *   **格式完全正确、纯 ASCII、能过 min_urls**，实测 HTTP 404。
+           *   格式判据对它完全无效 ⇒ 只有真访问才能判。
+           *
+           * 为什么是 Host 做：成员会自己说「我核验过了」—— 那是自证。
+           *   Host 拿着产物去访问，结果写进产物 ⇒ 「核验状态」才名副其实。
+           *
+           * 为什么不阻塞验收：登录墙/付费墙/SPA 都可能打不开，
+           *   打不开 ≠ 产物不合格 ⇒ 核验结果**如实记录**（写进产物 + 转录），
+           *   契约显式要求 require_reachable_links 时才判红。
+           *
+           * 依赖从 roomRuntimeDeps 注入（verifyLinks）：
+           *   - 没注入 ⇒ **一字不改**（门禁/离线环境不会因此变红）
+           *   - 注入的可以是真核验器，也可以是 stub（门禁里可控）
+           */
+          let linkResults = null;
+          if (verdict.pass && stageContract && stageContract.rules &&
+              (stageContract.rules.require_reachable_links || stageContract.rules.link_check_min)) {
+            const delivered = String(
+              (verdict.artifact && verdict.artifact.ok ? verdict.artifact.content : (verdict.content || "")) || "");
+            const urls = roomOrchestrator.extractCleanUrls(delivered);
+            if (urls.length) {
+              const verify = roomRuntimeDeps && typeof roomRuntimeDeps.verifyLinks === "function"
+                ? roomRuntimeDeps.verifyLinks
+                : null;
+              if (verify) {
+                try {
+                  linkResults = await verify(urls);
+                  res.link_check = linkResults;
+                } catch (e) {
+                  /* 核验本身失败 ≠ 产物不合格 —— 如实记下来，别把整棒判红。 */
+                  res.link_check_error = String((e && e.message) || e).slice(0, 160);
+                }
+              } else {
+                res.link_check_skipped = "这一棒没有注入链接核验器（离线环境）—— 链接可达性未核验";
+              }
+            }
+          }
+          if (verdict.pass && linkResults && linkResults.length) {
+            const xs2 = roomOrchestrator.judgeCrossStage({
+              upstream: [],
+              text: "",
+              rules: stageContract.rules,
+              linkResults,
+            });
+            if (!xs2.pass) {
+              verdict.pass = false;
+              verdict.code = xs2.code;
+              verdict.reason = xs2.reason;
+              res.stage = verdict;
+              res.ok = false;
+              res.rejected = true;
+              res.reject_reason = xs2.reason;
+              if (!res.error) res.error = xs2.reason;
+            }
+          }
+          if (verdict.pass && stageContract && stageContract.rules) {
+            /* 并行分工：**没有上下游关系**（各写各的）⇒ 不做跨棒比对。
+               这个分支里没有串行路径的 chain：修订数就是 0。以前这里照抄了
+               串行那行，只有「单个成员 + 阶段契约」才会走到，一走到就抛
+               ReferenceError，整棒被记成 bot_reply_error（实测：@一个人出图，
+               回复是「chain is not defined」）。 */
+            const upstreamTexts = [];
+            const xs = roomOrchestrator.judgeCrossStage({
+              upstream: upstreamTexts,
+              text: String(verdict.artifact && verdict.artifact.ok ? verdict.artifact.content : (verdict.content || "")),
+              rules: stageContract.rules,
+              revisionCount: 0,
+            });
+            if (!xs.pass) {
+              verdict.pass = false;
+              verdict.code = xs.code;
+              verdict.reason = xs.reason;
+              res.stage = verdict;
+              res.ok = false;
+              res.rejected = true;
+              res.reject_reason = xs.reason;
+              if (!res.error) res.error = xs.reason;
+            }
+          }
+          if (verdict.pass && verdict.artifact && verdict.artifact.ok) {
+            res.delivered_content = verdict.artifact.content;
+            res.delivered_path = verdict.artifact.path;
+            res.delivered_bytes = verdict.artifact.bytes;
+          } else if (verdict.pass && verdict.content) {
+            /* 核验结果**写进产物**（批次 8）：交付物里的来源清单旁边，
+               附一段 Host 实测的可达性 ⇒ 「核验状态」这句话才名副其实。
+               只在真的核验过时才写（没注入核验器 ⇒ 产物一字不变）。 */
+            let contentToWrite = verdict.content;
+            if (Array.isArray(res.link_check) && res.link_check.length) {
+              const note = renderLinkCheckNote(res.link_check);
+              if (note) contentToWrite = String(verdict.content).replace(/\s*$/, "") + "\n\n" + note;
+            }
+            const written = writeStageDeliverable(verdict.target_path, contentToWrite);
+            res.delivered_content = verdict.content;
+            if (written.ok) {
+              res.delivered_path = written.path;
+              res.delivered_bytes = written.bytes;
+            } else if (written.error) {
+              res.stage.warn = "交付文件没写成：" + written.error;
+            }
+          }
+          /* 成品出口（批次 7）：这一棒除了交过程档案，还要**独立交一份成品**。
+           * 为什么（实测）：交付目录里 05-publish/ **是空的** —— 没有任何一棒往
+           * 那儿放东西 ⇒ 用户拿到手的只有一份五棒堆叠的过程档案（正文占 3.2%），
+           * 想发出去得先自己从档案里把正文抠出来。
+           * ⇒ 契约里写 publish: {dir, file, section} ⇒ Host 把那一小节单独落成
+           *    一个**可直接复制**的成品文件。 */
+          if (verdict.pass && res.delivered_content) {
+            const pubs = roomOrchestrator.resolvePublishTargets(stageContract, {
+              /* 不传 date：resolveDeliverablePath 自己用当天日期兜底
+                 （judgeStage 那边也是这么做的 —— 保持一致，别在这儿另起一套日期口径）。 */
+              dataRoot: DATA_ROOT, roomTitle: room.title, botName: res.name,
+            });
+            for (const pub of pubs) {
+              const body = roomOrchestrator.extractPublishBody(res.delivered_content, pub);
+              if (!body) {
+                res.stage.warn = (res.stage.warn ? res.stage.warn + "；" : "") +
+                  "成品出口没取到内容（缺小节「" + (pub.section || (pub.sections || []).join("/")) + "」）";
+                continue;
+              }
+              const wrote = writeStageDeliverable(pub.path, body);
+              if (wrote.ok) {
+                res.published = res.published || [];
+                res.published.push({ path: wrote.path, bytes: wrote.bytes });
+              } else {
+                res.stage.warn = (res.stage.warn ? res.stage.warn + "；" : "") +
+                  "成品没写成：" + wrote.error;
+              }
+            }
+          }
+          } catch (hostErr) {
+            /* Host 自己的逻辑崩了 —— 如实说，别伪装成成员失败。
+               （本次就是这样发现的：引用了作用域里不存在的变量，报错被吞成
+               「这一棒没交出东西」，排查绕了大弯。） */
+            const detail = String((hostErr && hostErr.message) || hostErr);
+            res.ok = false;
+            res.internal_error = true;
+            res.error_code = "host_internal_error";
+            res.error = "Host 内部处理这一棒时出错（" + detail.slice(0, 160) +
+              "）—— 这是产品的问题，不是成员没交出内容";
+            res.reject_reason = res.error;
+            if (res.stage) res.stage.warn = res.error;
+            res.text = "";
+          }
+          if (!verdict.pass) {
+            res.ok = false;
+            res.rejected = true;
+            /* 真实原因优先（批次 6）：验收的话只说结果，真实原因（provider
+               报错了 / 被调用预算停下）在 res.error 里 ⇒ 别把它盖掉。 */
+            const causeError2 = res.error;
+            res.reject_reason = verdict.reason;
+            res.error = verdict.reason;
+            if (causeError2 && String(verdict.reason || "").indexOf("没有交出任何内容") >= 0) {
+              res.error = String(causeError2).slice(0, 240);
+              res.reject_reason = res.error;
+              verdict.reason = res.error;
+            }
+            res.text = ""; // 汇报不算交付
+          }
+          return res;
         } catch (e) {
           // 超时/取消：取消信号已经传给执行层，内核回合会真的停下来。
           scope.cancel("timeout_or_error");
@@ -3678,6 +5727,17 @@ function createProductSurface(repoRoot, opts = {}) {
       const workers = [];
       for (let i = 0; i < Math.min(concurrency, selected.length); i++) workers.push(worker());
       await Promise.all(workers);
+      /* 整轮收尾：**恢复抓取上限到默认**（批次 10 续）。
+       * 并行分工的找料把上限设成了 0；不恢复 ⇒ 下一轮任务成员就再也抓不了网页。
+       * 幂等，多恢复一次无害。 */
+      try {
+        if (roomRuntimeDeps && typeof roomRuntimeDeps.setStageFetchMax === "function") {
+          roomRuntimeDeps.setStageFetchMax(-1);
+        }
+        if (roomRuntimeDeps && typeof roomRuntimeDeps.setStageMaterialProvided === "function") {
+          roomRuntimeDeps.setStageMaterialProvided(false);
+        }
+      } catch (_) { /* 复位失败不判红 */ }
       const settled = results.map((res, i) => res || {
         bot_id: selected[i].id, name: selected[i].name, ok: false, text: "", artifacts: [],
         error: String((res && res.error) || "not_started"),
@@ -3685,6 +5745,16 @@ function createProductSurface(repoRoot, opts = {}) {
       const sections = settled.map((res) => ({
         bot_id: res.bot_id, name: res.name, ok: res.ok, text: res.text,
         artifacts: res.artifacts || [], error: res.error || null, skipped: res.skipped || false,
+        error_hint: res.error_hint || "",
+        /* 验收与交付（批次 4）：并行分工也要有「交的是成果还是转述」的结论，
+           也要有落盘路径 —— 否则复盘看不见、产物拿不到。 */
+        delivered_content: res.delivered_content,
+        delivered_path: res.delivered_path,
+        delivered_bytes: res.delivered_bytes,
+        rejected: !!res.rejected,
+        reject_reason: res.reject_reason || "",
+        stage: res.stage,
+        duration_ms: Number(res.duration_ms || 0),
       }));
       for (const s of sections) {
         // 共享转录的每一行都有界：正文由 bot_reply 行承载，汇报里只留摘要；
@@ -3697,9 +5767,24 @@ function createProductSurface(repoRoot, opts = {}) {
         };
         if (taskSig) entry.task_sig = taskSig;
         if (body.truncated) entry.text_truncated = true;
+        if (s.ok) attachDelivery(entry, { roomTitle: room.title || room.id, taskSig, work: repoWork, title: task });
+        /* 这一棒的产物随转录落库：图不是「群里说了一句」，而是真的挂在
+           这一条发言下。刷新、换端都还在（和 DM 的 artifacts[] 同一口径）。 */
+        if (Array.isArray(s.artifacts) && s.artifacts.length) {
+          entry.artifacts = s.artifacts
+            .filter((a) => a && a.path)
+            .slice(0, 8)
+            .map((a) => ({
+              name: String(a.name || String(a.path).split("/").slice(-1)[0]).slice(0, 120),
+              path: String(a.path),
+              ...(a.kind ? { kind: String(a.kind) } : {}),
+            }));
+        }
         if (!s.ok) {
-          const why = clipRoomText(s.error || "no_reply", ROOM_REASON_MAX);
+          /* 人话优先（批次 6）：余额不足就说「去控制台充值」，不甩 llm_http_402。 */
+          const why = clipRoomText(s.error_hint || s.error || "no_reply", ROOM_REASON_MAX);
           entry.error = why.text;
+          entry.error_code = s.error ? String(s.error).slice(0, 120) : undefined;
           if (why.truncated) entry.error_truncated = true;
         }
         appendRoomTranscript(room.id, entry);
@@ -3750,6 +5835,7 @@ function createProductSurface(repoRoot, opts = {}) {
           const synthTimeout = Math.max(1, Math.min(timeoutMs, budget.remainingMs() || timeoutMs));
           const ctx = {
             room: room.id, bot_id: lead.id, name: lead.name, job: lead.job, description: lead.description,
+            task_sig: taskSig,
             mentioned_names: [], role: "synthesis", lead: true,
             userText: String(task || ""),
             shared_board: boardText, board_group_id: room.id,
@@ -3809,7 +5895,12 @@ function createProductSurface(repoRoot, opts = {}) {
          并行路径没有「最后一棒」，所以按名字并列所有成功成果（mode: parallel）。 */
       const deliverable = deliverableFromTurns({
         room, task, taskSig, at, roomTitle: room.title,
-        turns: sections.map(s => ({ bot_id: s.bot_id, name: s.name, ok: s.ok, text: s.text })),
+        /* 带上验收结论：任一棒被驳回 ⇒ 整个产物不落盘（不留半个状态）。 */
+        turns: sections.map(s => ({
+          bot_id: s.bot_id, name: s.name, ok: s.ok, text: s.text,
+          delivered_content: s.delivered_content,
+          rejected: s.rejected, reject_reason: s.reject_reason,
+        })),
         mode: "parallel",
       });
       const final_report = {
@@ -3820,13 +5911,31 @@ function createProductSurface(repoRoot, opts = {}) {
         responders: selected.map(r => r.id), total, returned,
         partial: returned < total,
         sections: sections.map(s => {
-          const sum = clipRoomText(s.ok ? s.text : `(${s.error || "no reply"})`, ROOM_SUMMARY_MAX);
+          const sum = clipRoomText(s.ok ? (s.delivered_content || s.text) : `(${s.error || "no reply"})`, ROOM_SUMMARY_MAX);
           return {
             bot_id: s.bot_id, name: s.name, ok: s.ok,
             summary: sum.text, summary_truncated: sum.truncated || undefined,
             artifacts: s.artifacts,
+            /* 验收结论（批次 4）：这一棒交的是成果本身还是转述？过没过、为什么。 */
+            stage: s.stage ? {
+              pass: !!s.stage.pass, code: s.stage.code || "", reason: s.stage.reason || "",
+              warn: s.stage.warn || "", chars: s.stage.chars || 0,
+              artifact_path: s.delivered_path || (s.stage.artifact && s.stage.artifact.path) || "",
+            } : undefined,
+            rejected: !!s.rejected,
+            reject_reason: s.reject_reason || "",
           };
         }),
+        /* 验收小结（与串行接力同一套字段）：哪棒过了、哪棒被驳回、为什么。 */
+        stage_results: sections.map(s => ({
+          bot_id: s.bot_id, name: s.name, hop: 0, ok: !!s.ok,
+          pass: !!(s.stage && s.stage.pass),
+          duration_ms: Number(s.duration_ms || 0),
+          rejected: !!s.rejected, reason: s.reject_reason || (s.stage && s.stage.reason) || "",
+          code: (s.stage && s.stage.code) || "",
+          chars: (s.stage && s.stage.chars) || 0,
+          artifact_path: s.delivered_path || "",
+        })),
         artifacts: sections.flatMap(s => s.artifacts || []),
         deliverable: deliverable && deliverable.ok
           ? { name: deliverable.name, path: deliverable.path, bytes: deliverable.bytes }
@@ -3860,6 +5969,10 @@ function createProductSurface(repoRoot, opts = {}) {
         duplication,
         at,
       };
+      const reportArtifact = ingestFinalReport(final_report);
+      if (reportArtifact && reportArtifact.ok && reportArtifact.artifact) {
+        final_report.artifact = artifactGraph.reportView(reportArtifact.artifact);
+      }
       appendRoomTranscript(room.id, final_report);
       // 系统行：综合答案与降级说明要**看得见**（渲染层不认新字段，用系统行承载）。
       // 产物不在这里重复：汇报卡上已有「产物」那一行（文件名 + 大小 + 「打开」）。
@@ -3909,6 +6022,19 @@ function createProductSurface(repoRoot, opts = {}) {
       ok: true, mode: "host_room_runtime_deps",
       has_runner: !!(roomRuntimeDeps && typeof roomRuntimeDeps.runResponderTurn === "function"),
     };
+  }
+
+  /* 【P1 批 3.5】一个房间里**最近一个**任务签名(最后一条带 task_sig 的转录行)。
+   * 交接(转交)的回执要挂到它身上 —— 交接是「这批任务里的一棒」,
+   * 它落在群里时如果不带 task_sig,指挥台就只能给它单开一张
+   * 「没有任务号」的孤儿卡(看着像任务,其实点不动:插话/改向/刹停都拿不到号)。 */
+  function latestRoomTaskSig(room) {
+    const tr = room && Array.isArray(room.transcript) ? room.transcript : [];
+    for (let i = tr.length - 1; i >= 0; i--) {
+      const sig = String((tr[i] || {}).task_sig || "").trim();
+      if (sig) return sig;
+    }
+    return "";
   }
 
   function prepareHandoff(input) {
@@ -3968,6 +6094,9 @@ function createProductSurface(repoRoot, opts = {}) {
       return b ? b.name : id;
     };
     const at = nowIso();
+    // 交接挂在**这个群里最近的那批任务**上(批 3.5):行里带上 task_sig,
+    // 指挥台才能把这次交接并进那张卡,而不是给它单开一张没有任务号的孤儿卡。
+    const taskSig = latestRoomTaskSig(hit);
     const entry = {
       room_id: hit.id,
       kind: "handoff",
@@ -3979,11 +6108,12 @@ function createProductSurface(repoRoot, opts = {}) {
       responder_policy: "handoff_target",
       at,
     };
+    if (taskSig) entry.task_sig = taskSig;
     return {
       ok: true, mode: "host_handoff_task", room: hit.id, title: hit.title,
       from_bot: fromResolved, from_name: nameOf(fromResolved),
       to_bot: toResolved, to_name: nameOf(toResolved),
-      task: taskText, entry, at, rooms, hit,
+      task: taskText, entry, at, rooms, hit, task_sig: taskSig,
     };
   }
 
@@ -4006,15 +6136,47 @@ function createProductSurface(repoRoot, opts = {}) {
     );
     const scope = roomCancelScope();
     const boardText = roomBoard.snapshot(prep.room).text;
+    /* 【交接也要在同一棵工作树里】（2026-12-05 真跑发现的洞）：
+       串行/扇出两条路都带了 repoWorktree，唯独交接没带 —— 接棒的人
+       会退回私有工位，预算也退回 24k，前面那棒改的东西它一个也看不见。
+       这里按**同一个 task_sig** 取工作树（ensure 复用），不另建。 */
+    let handoffRepoWork = null;
+    if (prep.task_sig) {
+      try {
+        const binding = roomWorktree.bindingOf(prep.room);
+        if (binding) {
+          const wt = roomWorktree.ensure({
+            dataRoot: DATA_ROOT,
+            room: prep.room,
+            taskSig: prep.task_sig,
+            roomTitle: prep.room.title || prep.room.id,
+          });
+          handoffRepoWork = wt && wt.ok ? wt : null;
+        }
+      } catch (_) {
+        /* 取不到工作树 ⇒ 退回原行为（私有工位），但不能静默写到用户 checkout */
+      }
+    }
     const prompt = roomOrchestrator.buildResponderPrompt({
       task: prep.task,
       subtask: null,
       boardText,
+      work: handoffRepoWork
+        ? { repo: handoffRepoWork.repo, branch: handoffRepoWork.branch, worktree: handoffRepoWork.worktree }
+        : null,
     });
     const ctx = {
       room: prep.room,
       bot_id: prep.to_bot,
       name: prep.to_name,
+      task_sig: prep.task_sig || "",
+      repoWorktree: handoffRepoWork ? handoffRepoWork.worktree : "",
+      contextBudget: handoffRepoWork
+        ? Number(process.env.BITBOT_REPO_CONTEXT_BUDGET || 96000)
+        : 0,
+      work: handoffRepoWork
+        ? { repo: handoffRepoWork.repo, branch: handoffRepoWork.branch, worktree: handoffRepoWork.worktree }
+        : null,
       mentioned_names: prep.from_bot && prep.from_bot !== "user" ? [prep.from_name] : [],
       role: "handoff_target",
       handoff_from: prep.from_bot,
@@ -4051,6 +6213,12 @@ function createProductSurface(repoRoot, opts = {}) {
         responder_policy: "handoff_target", at,
       };
     if (body.truncated && ok) row.text_truncated = true;
+    if (ok) attachDelivery(row, { roomId: prep.room, taskSig: row.task_sig || "" });
+    // 【P1 批 3.5】带上 task_sig:交接的回复是「这批任务里的一棒」,
+    // 不带号 ⇒ 指挥台只能给它单开一张没有任务号的孤儿卡(点不动)。
+    // 写端补齐(而不是聚合端回退匹配)—— 唯一同步点是 appendRoomTranscript,
+    // 行里有什么,聚合就看见什么。
+    if (prep.task_sig) row.task_sig = prep.task_sig;
     appendRoomTranscript(prep.room, row);
     return {
       // 「这笔转交成立」与「承接方当场答上了」是两件事：
@@ -4207,6 +6375,13 @@ function createProductSurface(repoRoot, opts = {}) {
       handoff_file: path.basename(String(p || "")),
       at: nowIso(),
     };
+    // 【P1 批 3.5】卡住也要带上 task_sig —— 否则它同样会变成一张点不动的孤儿卡。
+    try {
+      const roomsDoc = requireWritableRooms();
+      const hit = (roomsDoc.rooms || []).find((r) => r.id === roomId);
+      const sig = latestRoomTaskSig(hit);
+      if (sig) row.task_sig = sig;
+    } catch (_) { /* 读不到转录就不写号(不编) */ }
     try {
       const app = appendRoomTranscript(roomId, row);
       return !(app && app.ok === false);
@@ -4959,6 +7134,7 @@ function createProductSurface(repoRoot, opts = {}) {
     endTakeover: () => takeoverEnd({}),
 
     // Rooms
+    dataRoot: DATA_ROOT,
     roomCreate,
     roomTurn,
     orchestrateRoom,
@@ -4970,6 +7146,20 @@ function createProductSurface(repoRoot, opts = {}) {
     replanRoomTask,
     latestTaskDirective,
     listTasks,
+    // 手机端工作区：与桌面侧栏同一份 sessions store。手机点一个还没有 DM 的 Bot 时，
+    // 由这里建同名会话，之后 /v1/turn 带着这个 session_id 落进去，桌面侧栏能看见。
+    sessionCreate: (title) =>
+      sessionsStore
+        ? sessionsStore.create(title)
+        : { ok: false, error: "sessions_store_unavailable" },
+    sessionList: () =>
+      sessionsStore
+        ? sessionsStore.list()
+        : { ok: false, error: "sessions_store_unavailable" },
+    sessionGet: (id) =>
+      sessionsStore
+        ? sessionsStore.get(id)
+        : { ok: false, error: "sessions_store_unavailable" },
     upsertTask,
     latestReassignment,
     reassignRoomTask,
@@ -4986,6 +7176,8 @@ function createProductSurface(repoRoot, opts = {}) {
     setRoomRuntimeDeps,
     roomBoardSnapshot: (roomId) => roomBoard.snapshot(roomId),
     appendRoomTranscript,
+    ingestFinalReport,
+    reviewArtifactByBot,
     loadRooms,
     roomsStoreStatus,
     roomLatestReport,
@@ -4993,6 +7185,18 @@ function createProductSurface(repoRoot, opts = {}) {
     roomLibraryAdd,
     roomMembersUpdate,
     roomRename,
+
+    /* 群面 IO 口（给门禁用：确定性重演「旧快照写回」的并发交错）。
+       纯读写，不改行为。 */
+    __roomsIO: {
+      load: loadRooms,
+      save: saveRooms,
+      requireWritable: requireWritableRooms,
+    },
+    /* 批准面写回合并（给门禁用：确定性重演「读-改-写之间被别人插队」）。 */
+    __approvalsIO: {
+      merge: mergeApprovalsAgainstDisk,
+    },
 
     // Account (GP-74) — local profile semantics only
     accountStatus,
@@ -5020,4 +7224,4 @@ function createProductSurface(repoRoot, opts = {}) {
   };
 }
 
-module.exports = { createProductSurface };
+module.exports = { createProductSurface, buildReportDocument };

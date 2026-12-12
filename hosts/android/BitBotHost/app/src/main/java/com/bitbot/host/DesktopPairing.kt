@@ -487,9 +487,16 @@ object DesktopPairing {
    * @param identityContext 用于取/建这台手机的设备身份；null（纯 JVM 测试、老调用方）= 完全保持原形状
    * @return RedeemSuccess with baseUrl, turnToken, baseUrlScope on success, or RedeemFailure on error
    */
-  fun redeemCode(
-    desktopIp: String,
-    desktopPort: Int,
+  /**
+   * Redeem a pairing code against an explicit base URL.
+   *
+   * 这是「扫码跨网」的落点：二维码里给的可能是 `https://bitbot.ai-bot.cc`
+   * （Cloudflare 固定域名），也可能是 `http://192.168.1.9:18765`。
+   * 老入口 [redeemCode] 只是把它包成 `http://ip:port`，两条路共用同一段
+   * 请求体、回执解析与设备公钥登记 —— 不允许出现「局域网配得上、公网配不上」。
+   */
+  fun redeemCodeAtBase(
+    baseUrl: String,
     code: String,
     deviceName: String,
     identityContext: android.content.Context? = TurnBridge.context(),
@@ -497,8 +504,9 @@ object DesktopPairing {
     if (!isValidPairingCode(code)) {
       return Result.failure(IllegalArgumentException("配对码必须是 6 位数字"))
     }
-
-    val url = URL("http://$desktopIp:$desktopPort/v1/pair/redeem")
+    val base = PairLink.normalizeBase(baseUrl)
+      ?: return Result.failure(RedeemFailure.NetworkError("配对地址不合法：需要 http(s)://主机[:端口]"))
+    val url = URL("${base.trimEnd('/')}/v1/pair/redeem")
     // A2-1/A2-3：配对这一步顺带把**这台手机的公钥**交出去（私钥永不出设备）。
     // 有 context 才做：没有身份文件时这里生成一把（生成只发生在配对，签名路径只读不生成）。
     // 身份文件存在但读坏了 ⇒ loadOrCreate 回 null ⇒ 不发公钥：宁可这次不登记设备，
@@ -530,6 +538,35 @@ object DesktopPairing {
     } finally {
       conn.disconnect()
     }
+  }
+
+  fun redeemCode(
+    desktopIp: String,
+    desktopPort: Int,
+    code: String,
+    deviceName: String,
+    identityContext: android.content.Context? = TurnBridge.context(),
+  ): Result<RedeemSuccess> =
+    redeemCodeAtBase("http://$desktopIp:$desktopPort", code, deviceName, identityContext)
+
+  /**
+   * 扫码入口：显式 base URL 兑换 + 落 prefs。
+   * 与 [completePairing] 的区别只有「地址从哪来」——一个是局域网发现，一个是二维码。
+   */
+  fun completePairingAtBase(
+    baseUrl: String,
+    code: String,
+    deviceName: String,
+    identityContext: android.content.Context? = TurnBridge.context(),
+  ): Result<RedeemSuccess> {
+    val result = redeemCodeAtBase(baseUrl, code, deviceName, identityContext)
+    return result.fold(
+      onSuccess = { success -> Result.success(persistPairing(success)) },
+      onFailure = { error ->
+        if (error is RedeemFailure) Result.failure(error)
+        else Result.failure(RedeemFailure.NetworkError(error.message ?: "unknown"))
+      }
+    )
   }
 
   /**

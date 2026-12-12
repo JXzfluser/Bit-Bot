@@ -1,8 +1,9 @@
 ///|
 /// Persistent store key namespace (agent stores mount points).
+#derive(Eq, Debug)
 pub(all) struct StoreKey {
   path : String
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend StoreKey with Eq::{equal, not_equal}
@@ -145,11 +146,12 @@ pub fn StoreMountTable::read(
 
 ///|
 /// Ordinary host file tools — stores are read/written via these, not a private API.
+#derive(Eq, Debug)
 pub(all) enum OrdinaryFileTool {
   Read
   Write
   Shell
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend OrdinaryFileTool with Eq::{equal, not_equal}
@@ -210,11 +212,12 @@ pub fn StoreMountTable::validate_ordinary_tool_path(
 
 ///|
 /// Outcome of store R/W via ordinary file tools.
+#derive(Eq, Debug)
 pub(all) enum OrdinaryStoreIo {
   ReadOk(path~ : String, content~ : String, tool~ : OrdinaryFileTool)
   WriteOk(path~ : String, tool~ : OrdinaryFileTool)
   Rejected(reason~ : String)
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend OrdinaryStoreIo with Eq::{equal, not_equal}
