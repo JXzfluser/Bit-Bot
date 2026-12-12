@@ -402,7 +402,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents #v16-bot-gr
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents #v16-bot-group-title { margin-top: 16px !important; }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents #sb-bots-rooms > summary::-webkit-details-marker { display: none; }
 
-body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents .sess-row:not([data-v16-hidden="1"]):not(.bb-group-hidden) {
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents .sess-row {
   display: flex !important;
   align-items: center;
   gap: 10px;

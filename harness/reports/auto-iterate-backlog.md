@@ -94,9 +94,10 @@
 
 | 优先级 | 任务 | 状态 | 验收标准 | 证据路径 | 负责人/角色 |
 |---|---|---|---|---|---|
-| P0 | PR #35 合入 main | 待 matrix 决策 | 4 条可判定检查已绿；matrix 107 旧红需先定 ratchet | `gh pr checks 35` | 迭代负责人 |
-| P0 | matrix 旧红 ratchet | 阻塞 | 建立 main 失败基线；只拦新红，旧红 107 条逐簇收敛 | `harness/reports/auto-iterate-log.md` 第 25 轮补记② | 测试架构 |
+| P0 | PR #35 合入 main | 待 CI 复核 | 4 条可判定检查已绿；matrix 应走旧红棘轮转绿 | `gh pr checks 35` | 迭代负责人 |
+| P0 | matrix 旧红 ratchet | 已落地 | 基线 108 条；CI 只拦新红，本地仍真实红 | `scripts/matrix_ratchet.js` / `scripts/matrix_known_red.json` | 测试架构 |
 | P0 | APK 繁体用例偶发红 | 待修 | 同 commit 连续 3 次 CI 必过，不靠重跑 | `EventStreamUiWiringTest.kt:170` | Android + 测试 |
+| P0 | 矩阵 108 条旧红逐簇清 | 进行中 | 基线只许缩短；G-108/G-134/G-57 优先 | `scripts/matrix_known_red.json` | 测试架构 |
 | P1 | 本地 Moon 版本要求文档化 | 待做 | README 或开发脚本明确要求 `0.1.20261207+` | D-016 | 文档 |
 | P1 | 公众号内容恢复 | 冻结 | 用户给出可用标准后再开；`published_this_week=0` | `data/wechat-mp/` | 产品 |
 | P2 | 非 DM 会话 `bot_id` 绑定 | 待做 | 非 DM 会话也有稳定身份，不靠标题回退 | D-014 | 内核 |

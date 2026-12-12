@@ -1962,3 +1962,20 @@ Bot 胶囊跟随会话、列表刷新不覆盖当前会话。避免把修复做�
 - 已知红只有 6 条（`e2e_desktop_user_journeys`、`room_orchestration`、`grok_import`、`packaged`、`prove_m51_chatsurface`、`prove_box_two_machines`），其余 101 条是台账没登记的旧红 —— 这是「CI 全绿」当前真正的阻塞，不是本 PR 的改动引入。
 
 结论：本 PR 的 4 条可判定检查（moon / agent-eval / kernel-binary / APK）已绿；`matrix` 是独立的大债务，不能靠继续修本 PR 变绿。下一轮优先给矩阵做「相对 main 的失败基线 ratchet」：只允许旧红集合内的失败，新红立即拦；否则 101 条旧红会永久堵住所有 PR。
+
+### 第 25 轮补记③：给矩阵装旧红棘轮，先把自己引入的那条新红修掉
+
+复盘矩阵红行时发现一条确实是本轮的：`G-39 sess-row shape missing`。上一轮把
+`#agents .sess-row` 的规则改成 `:not([data-v16-hidden])` 后，`prove_m39_micro.js`
+用 `.sess-row {` 抓形状块的尺子就抓不到圆角/无描边声明了。修法是让形状规则保持
+`.sess-row {`，隐藏态用同前缀 + 属性/class 的更高特异性规则压过去，不再改主选择器。
+`prove_m39_micro` 11/0，`prove_ui_tokens` 9/0，`e2e_desktop_token_parity` 5/0。
+
+矩阵要能继续当门，必须回答「107 条旧红怎么办」。本轮落 `scripts/matrix_ratchet.js`：
+
+- 基线 `scripts/matrix_known_red.json` 是首次完整矩阵的 108 条主红行（标题粒度，不含路径/计数/耗时）。
+- 当前红集合 ⊆ 基线 ⇒ CI 退出 0，但每条旧红仍照常打印；基线外出现新红 ⇒ 退出 1。
+- 基线里的项被修掉只报告，不强制改基线；新增锚点会得到新 key，照样会被拦。
+- 只在 CI（`GITHUB_ACTIONS=true`）默认开启；本地跑矩阵仍按真实 FAIL 退出，不掩盖开发体感。
+
+反例已验证：人工加一条「基线外的新红」，棘轮 rc=1 并点名该条。
