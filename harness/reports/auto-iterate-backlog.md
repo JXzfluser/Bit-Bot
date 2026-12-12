@@ -94,7 +94,7 @@
 
 | 优先级 | 任务 | 状态 | 验收标准 | 证据路径 | 负责人/角色 |
 |---|---|---|---|---|---|
-| P0 | PR #35 合入 main | 待 CI 复核 | 4 条可判定检查已绿；matrix 走旧红棘轮，`b14cf2a3` 实测 95 红全部入基线后应转绿 | `gh pr checks 35` | 迭代负责人 |
+| P0 | PR #35 合入 main | CI 全绿，待人拍板合入 | 6 条检查全绿；`mergeable=MERGEABLE`、`mergeStateStatus=CLEAN`，head `5e125309` | `gh pr checks 35`、run `48943415644` | 人 + 迭代负责人 |
 | P0 | matrix 旧红 ratchet | 已落地并修记账 bug | 基线 108 条；`G134_KNOWN_RED` 名字对齐、`keyOf` 剥 rc 尾巴；CI 只拦真新红 | `scripts/matrix_ratchet.js` / `scripts/matrix_known_red.json` / `scripts/smoke_grok_desktop_parity.sh` | 测试架构 |
 | P0 | G-134 子门 rc=5 取证 | 进行中 | 下一轮拿到 `/tmp/g134-prove_template_market_render.log`，判定 Xvfb 抖动还是真红 | `.github/workflows/desktop-parity.yml` artifact 路径 | 测试架构 |
 | P1 | 矩阵重复触发治理 | 已完成 | `feat/**` 不再 push 触发；同 commit 只保留 PR 一条矩阵 | `.github/workflows/desktop-parity.yml` | CI |

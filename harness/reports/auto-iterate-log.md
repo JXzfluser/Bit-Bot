@@ -2025,3 +2025,22 @@ Bot 胶囊跟随会话、列表刷新不覆盖当前会话。避免把修复做�
 - 改成「从第一条 `（见 ` / `（rc=N ；见 ` 起整段砍掉」，并去掉尾部 `红`；锚点括号（如 `（RU-00）`）在证据段之前，仍保留。
 
 验证：7 条真实红行（6 条旧红 + rc=5 的模板门）复跑 `rc=0`；人工加 `G-999 真新红` 仍 `rc=1` 并点名。`prove_gate_ratchet` 35 门全有归属。
+
+### 第 26 轮收口：矩阵终于全绿（1h19m37s）
+
+`5e125309` 的 PR 矩阵完整跑完：`matrix pass 1h19m37s`。六条检查全绿：
+
+| 检查 | 结果 | 耗时 |
+|---|---|---|
+| moon | pass | 51s |
+| agent-eval | pass | 28s |
+| kernel-binary | pass | 26s |
+| prove-matrix | pass | 9s |
+| 编译 APK + 读回包里的事实 | pass | 2m46s |
+| matrix | pass | 1h19m37s |
+
+PR #35 `mergeable=MERGEABLE`、`mergeStateStatus=CLEAN`，head `5e125309`。这是 20 多次 `cancelled` 之后第一次在 PR 上拿到「全绿 + 可合入」的证据。
+
+矩阵本次 `PASS=1273 FAIL=92`，92 条旧红全部落在 108 条基线内；棘轮没有再误报。剩余 92 条是真实旧债，不是本 PR 引入，已进 backlog 按簇清。
+
+下一步只剩人的决定：合入 main，或继续按 G-108/G-134/G-136/G-146 清旧红。内容侧仍冻结，`published_this_week=0`。
