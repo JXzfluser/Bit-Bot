@@ -287,14 +287,16 @@ function cdpList() {
   else bad("D11 i18n keys", miss.join(","));
 }
 
-/* ---- D12 主区只列在办；点一行就地展开历程（第 72 轮改的口径） ---- */
+/* ---- D12 主区：有在办列在办，没有就列最近关掉的；点一行就地展开历程（第 73 轮口径） ---- */
 {
   const idx = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
-  const onlyOpen = /\(issues \|\| \[\]\)\.filter\(\(it\) => !closedOf\(it\)\)/.test(idx);
+  const split = /const openList = all\.filter\(\(it\) => !closedOf\(it\)\)/.test(idx) &&
+    /const closedList = all\.filter\(closedOf\)/.test(idx);
+  const hasOpenGate = /const hasOpen = openList\.length > 0;/.test(idx);
   const opensDetail = /el\.addEventListener\("click", \(\) => openIssueDetail\(Number\(it\.number\)\)\)/.test(idx);
   const chatFromDetail = /T\("imOpenInChat"\)/.test(idx);
-  if (onlyOpen && opensDetail && chatFromDetail) ok("D12 点行开历程，「在对话里打开」才回对话");
-  else bad("D12 main list behaviour", JSON.stringify({ onlyOpen, opensDetail, chatFromDetail }));
+  if (split && hasOpenGate && opensDetail && chatFromDetail) ok("D12 有在办列在办、没有就列最近已关；点行开历程，「在对话里打开」才回对话");
+  else bad("D12 main list behaviour", JSON.stringify({ split, hasOpenGate, opensDetail, chatFromDetail }));
 }
 
 /* ---- D13 评论区 → 历程段落（纯函数，四类都认，commit 能提出来） ---- */
@@ -338,6 +340,45 @@ function cdpList() {
   const fold = /imClosedBtn\.addEventListener\("click"/.test(idx);
   if (hasDetail && viaRuntime && headYield && backRestore && fold) ok("D15 详情在主区内展开：issue.get + 标题让位/还原 + 已关折叠");
   else bad("D15 detail pane", JSON.stringify({ hasDetail, viaRuntime, headYield, backRestore, fold }));
+}
+
+/* ---- D17 在办为 0 但有历史单：说人话，不说这台机器是空的 ---- */
+{
+  const idx = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const noneOnlyWhenNever = /imEmpty\.hidden = all\.length > 0;/.test(idx);
+  const noneNote = /className = "im-none"/.test(idx) && /T\("imNone"\)/.test(idx) && /T\("imRecent"/.test(idx);
+  const recentFive = /closedList\.slice\(0, 5\)/.test(idx);
+  const noDupList = /const dup = !hasOpen;/.test(idx);
+  if (noneOnlyWhenNever && noneNote && recentFive && noDupList)
+    ok("D17 空态只留给「从未建单」；有历史单时给『最近关掉的 5 条』，不重复渲染一份");
+  else bad("D17 empty vs none", JSON.stringify({ noneOnlyWhenNever, noneNote, recentFive, noDupList }));
+}
+
+/* ---- D18 同一件事一处文案：主区折叠与侧栏共用 sbiClosedN ---- */
+{
+  const idx = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const share = /T\("sbiClosedN", \{ n: closedList\.length \}\)/.test(idx);
+  const noOwn = !/imClosedAll/.test(idx);
+  const sideFix = /说一句要什么就能开新单；现有的这些都已经关了/.test(idx);
+  if (share && noOwn && sideFix) ok("D18 已关条数主区/侧栏同一句式；侧栏「都关了」不再说『会出现在这里』");
+  else bad("D18 closed copy", JSON.stringify({ share, noOwn, sideFix }));
+}
+
+/* ---- D19 历程接单段用短标签，正文同标题时不重复一遍 ---- */
+{
+  const idx = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const tl = require(path.join(REPO, "scripts", "issue_loop.js"));
+  const rows = tl.timelineOf([
+    { body: "## Bot 接单：某需求\n\n**类型**：feature　**状态**：已出计划", createdAt: "2026-12-13T10:44:58Z" },
+  ]);
+  const headOk = rows[0] && rows[0].kind === "planned" && rows[0].head === "接单 · feature" && /某需求/.test(rows[0].full || "");
+  const noType = tl.timelineOf([{ body: "## Bot 接单：无类型", createdAt: "2026-12-13T10:44:58Z" }]);
+  const fallback = noType[0] && noType[0].head === "接单";
+  const bodyDup = /const bDup = !bRaw \|\| bRaw === tRaw \|\| bRaw\.startsWith\(tRaw\)/.test(idx);
+  const hover = /h\.title = r\.full;/.test(idx);
+  if (headOk && fallback && bodyDup && hover)
+    ok("D19 接单段 head=「接单 · 类型」（无类型退「接单」）、原文可悬停；正文与标题重复不画第二遍");
+  else bad("D19 timeline head / body dup", JSON.stringify({ headOk, fallback, bodyDup, hover }));
 }
 
 /* ---- D16 详情文案三语齐（缺 key 会把 key 当文案显示） ---- */

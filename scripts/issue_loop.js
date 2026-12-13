@@ -720,17 +720,25 @@ function timelineOf(comments) {
   return (Array.isArray(comments) ? comments : []).map((c) => {
     const body = String((c && c.body) || "");
     const lines = body.split("\n").map((x) => x.trim()).filter(Boolean);
-    const head = (lines[0] || "").replace(/^#+\s*/, "").slice(0, 70);
-    const kind = /证据|关单/.test(head) ? "closed"
-      : /认领|claim/i.test(head) ? "claimed"
-        : /接单|施工|计划/.test(head) ? "planned"
+    const rawHead = (lines[0] || "").replace(/^#+\s*/, "").trim();
+    const kind = /证据|关单/.test(rawHead) ? "closed"
+      : /认领|claim/i.test(rawHead) ? "claimed"
+        : /接单|施工|计划/.test(rawHead) ? "planned"
           : "note";
     const commit = (/commit[：:]\s*`?([0-9a-f]{7,40})/i.exec(body) || [])[1] || "";
+    /* 接单计划的正文是整条需求（标题里也写着），直接拿来当历程第一行等于把
+       标题再说一遍。这里有 `**类型**：feature` 就用「接单 · feature」，
+       没写类型就退成「接单」，原文留在 title 里可悬停看。 */
+    const type = (/\*\*类型\*\*[：:]\s*([^\s*\n]+)/.exec(body) || [])[1] || "";
+    const head = kind === "planned"
+      ? ("接单" + (type ? " · " + type : ""))
+      : rawHead.slice(0, 70);
     return {
       at: String((c && c.createdAt) || ""),
       author: String((c && c.author && c.author.login) || ""),
       kind,
       head,
+      full: rawHead.slice(0, 120),
       commit,
     };
   });

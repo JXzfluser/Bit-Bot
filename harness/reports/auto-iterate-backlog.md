@@ -430,6 +430,9 @@
 | P1 | 主区没有「已关」折叠，15 条历史单只能去侧栏看 | done | 「15 条已关 ▾」+ 展开 15 行（`is-closed` 降透明度）；真机展开 15 行 | `/tmp/k7-back.png`；第 72 轮 | 实现 |
 | P1 | 详情里的外部跳转直连 `window.bitbot.shell.openExternal`，`prove_runtime_parity` 红 | done | 改走归壳 `window.bitbot.openExternal`；D41d 口径改成「三处都归壳、无直连」 | `scripts/prove_issue_desk.js`、`scripts/prove_runtime_parity.js` 15/0；第 72 轮 | 实现 |
 | P2 | 需求视图 pill 借 Bot 绿底 | done | `body.v16-issues-view #bot-pill .bot-pill-avatar` 改 `--chip` 中性底 | `/tmp/k6-detail50.png`；第 72 轮 | 设计 |
-| P1 | 历经第一段 head 是整条需求标题（70 字），与列表标题重复 | next | 接单计划段改短标签「接单 · 类型 feature」，正文留在 GitHub | `scripts/issue_loop.js` `timelineOf` | 产品 |
-| P2 | 侧栏「已关 15 条」与主区「15 条已关」文案不一致 | next | 统一成同一句式，两处共用一条 i18n | `hosts/desktop/index.html` | 实现 |
-| P2 | 在办为 0 时主区先给空态再说已关 | next | 无在办时改「没有在办，下面是最近关掉的 5 条」，空态只在从未建过单时出现 | `renderMain()` | 产品 |
+| P1 | 历经第一段 head 是整条需求标题（70 字），与列表标题重复 | done | 接单计划段改短标签「接单 · 类型 feature」，原文进 `full` 悬停看 | `scripts/issue_loop.js` `timelineOf`；`prove_sidebar_summary` D19 | 产品 |
+| P2 | 侧栏「已关 15 条」与主区「15 条已关」文案不一致 | done | 两处共用 `sbiClosedN`，删自造 `imClosedAll` | `prove_sidebar_summary` D18 | 实现 |
+| P2 | 在办为 0 时主区先给空态再说已关 | done | 空态只在从未建单时出现；无在办给「最近关掉的 5 条」，展开不重复渲染 | `prove_sidebar_summary` D17；`/tmp/n6-list.png` | 产品 |
+| P2 | 详情元信息与历程连成一片，缺分隔 | next | 元信息与「历程」标题间加一条 1px 淡线（不引入新色） | `hosts/desktop/index.html` `.im-detail` | 设计 |
+| P3 | 在办 > 0 时主区顶部没有计数 | next | 主区标题右侧补「在办 N 条」胶囊，与侧栏 pill 同源 | `renderMain()` | 实现 |
+| P1 | 北极星「待发 → 人审批 → 已发」仍差一步人操作 | next | 拿一篇真稿走完「复制正文 → 后台粘贴 → 发表」，记录卡点 | `harness/reports/` | 人 + 产品 |

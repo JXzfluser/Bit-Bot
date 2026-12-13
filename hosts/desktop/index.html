@@ -22374,10 +22374,13 @@
         imOnGitHub: "在 GitHub 看",
         imNoTimeline: "还没有动作记录",
         imClosedFold: "{n} 条已关",
+        imNone: "没有在办的需求",
+        imRecent: "下面是最近关掉的 {n} 条",
+        imCollapse: "收起",
         sbiBack: "回到会话",
         sbiCount: "{open} 未关",
         sbiNoneTitle: "在办的需求为 0",
-        sbiNoneOpen: "说一句要什么，卡片上点「建单」，它就会出现在这里",
+        sbiNoneOpen: "说一句要什么就能开新单；现有的这些都已经关了",
         sbiClosedN: "已关 {n} 条",
         sbiNoRuntime: "运行时还没连上",
         sbiLoadErr: "读不到需求列表",
@@ -24381,10 +24384,13 @@
         imOnGitHub: "在 GitHub 看",
         imNoTimeline: "還沒有動作記錄",
         imClosedFold: "{n} 條已關",
+        imNone: "沒有在辦的需求",
+        imRecent: "下面是最近關掉的 {n} 條",
+        imCollapse: "收起",
         sbiBack: "回到會話",
         sbiCount: "{open} 未關",
         sbiNoneTitle: "在辦的需求為 0",
-        sbiNoneOpen: "說一句要什麼，卡片上點「建單」，它就會出現在這裡",
+        sbiNoneOpen: "說一句要什麼就能開新單；現有的這些都已經關了",
         sbiClosedN: "已關 {n} 條",
         sbiNoRuntime: "執行時還沒連上",
         sbiLoadErr: "讀不到需求清單",
@@ -26384,10 +26390,13 @@
         imOnGitHub: "View on GitHub",
         imNoTimeline: "No activity yet",
         imClosedFold: "{n} closed",
+        imNone: "Nothing in flight",
+        imRecent: "{n} most recent closed below",
+        imCollapse: "Collapse",
         sbiBack: "Back to chats",
         sbiCount: "{open} open",
         sbiNoneTitle: "Nothing in flight",
-        sbiNoneOpen: "Say what you need, tap Create on the card, and it shows up here",
+        sbiNoneOpen: "Say what you need to open a new one; everything here is closed",
         sbiClosedN: "{n} closed",
         sbiNoRuntime: "Runtime is not connected yet",
         sbiLoadErr: "Cannot load requests",
@@ -31684,6 +31693,9 @@
   .im-st { border-radius: 999px; background: var(--chip, #f2efe7); padding: 1px 8px; font-size: 11px; }
   .im-ti { margin-top: 6px; font-size: 14px; line-height: 1.5; color: var(--ink); }
   .im-empty { margin-top: 30px; padding: 0; border: 0; }
+  .im-none { padding: 2px 0 14px; }
+  .im-none-t { font-size: 14px; color: var(--ink); }
+  .im-none-d { margin-top: 4px; font-size: 12px; color: var(--muted); }
   .im-empty-t { font-size: 14px; color: var(--ink); }
   .im-empty-d { margin-top: 6px; font-size: 13px; line-height: 1.7; color: var(--muted); }
   /* 已关折叠：与侧栏同口径（只给计数，不给正文） */
@@ -31834,23 +31846,51 @@
   function renderMain(issues) {
     if (!imList || !imEmpty) return;
     if (imDetailPack) return; /* 详情形态时不重画列表，免得把人正在读的那页冲掉 */
+    const T = (k, v) => (typeof window.t === "function" ? window.t(k, v) : "");
     const closedOf = (it) => String(it.state || "").toUpperCase() === "CLOSED";
-    const openList = (issues || []).filter((it) => !closedOf(it));
-    const closedList = (issues || []).filter(closedOf);
-    imEmpty.hidden = (issues || []).length > 0;
+    const all = issues || [];
+    const openList = all.filter((it) => !closedOf(it));
+    const closedList = all.filter(closedOf);
+    /* 空态只留给「从来没建过单」。有历史单、只是当下没在办时，说「还没有在办
+       的需求」等于把这台机器说成空的 —— 那种情况下直接给最近关掉的几条。 */
+    imEmpty.hidden = all.length > 0;
     imList.textContent = "";
-    for (const it of openList) imList.appendChild(imRowOf(it, false));
+
+    const hasOpen = openList.length > 0;
+    if (hasOpen) {
+      for (const it of openList) imList.appendChild(imRowOf(it, false));
+    } else if (closedList.length) {
+      const note = document.createElement("div");
+      note.className = "im-none";
+      const t1 = document.createElement("div");
+      t1.className = "im-none-t";
+      t1.textContent = T("imNone") || "没有在办的需求";
+      const t2 = document.createElement("div");
+      t2.className = "im-none-d";
+      t2.textContent = T("imRecent", { n: Math.min(5, closedList.length) }) ||
+        ("下面是最近关掉的 " + Math.min(5, closedList.length) + " 条");
+      note.appendChild(t1);
+      note.appendChild(t2);
+      imList.appendChild(note);
+      const shown = imClosedOpen ? closedList : closedList.slice(0, 5);
+      for (const it of shown) imList.appendChild(imRowOf(it, true));
+    }
 
     if (imClosed) imClosed.hidden = closedList.length === 0;
     if (imClosedBtn) {
-      const T = (k, v) => (typeof window.t === "function" ? window.t(k, v) : "");
-      imClosedBtn.textContent = T("imClosedFold", { n: closedList.length }) || (closedList.length + " 条已关");
+      imClosedBtn.textContent = hasOpen
+        ? (T("imClosedFold", { n: closedList.length }) || (closedList.length + " 条已关"))
+        : (imClosedOpen
+          ? (T("imCollapse") || "收起")
+          : (T("sbiClosedN", { n: closedList.length }) || ("已关 " + closedList.length + " 条")));
       imClosedBtn.dataset.open = imClosedOpen ? "1" : "0";
     }
     if (imClosedList) {
-      imClosedList.hidden = !imClosedOpen;
+      /* 没有在办时，已关行已经在主列表里（5 条或全部），这里不再重复一份 */
+      const dup = !hasOpen;
+      imClosedList.hidden = dup || !imClosedOpen;
       imClosedList.textContent = "";
-      if (imClosedOpen) for (const it of closedList) imClosedList.appendChild(imRowOf(it, true));
+      if (!dup && imClosedOpen) for (const it of closedList) imClosedList.appendChild(imRowOf(it, true));
     }
   }
 
@@ -31904,10 +31944,16 @@
     put(T("imTook") || "用时", spent);
     imDetail.appendChild(meta);
 
-    if (pack.body) {
+    /* 单是「标题就是全部」的那种（很多探测单如此），正文再抄一遍只是噪声 */
+    const bRaw = String(pack.body || "").trim();
+    const tRaw = String(pack.title || "").trim();
+    /* GitHub 的 title 就是正文开头那一小段，所以「标题是正文前缀」也算重复 */
+    const bDup = !bRaw || bRaw === tRaw || bRaw.startsWith(tRaw) ||
+      (bRaw.length > 40 && tRaw.startsWith(bRaw.slice(0, 40)));
+    if (bRaw && !bDup) {
       const body = document.createElement("div");
       body.className = "im-dbody";
-      body.textContent = String(pack.body).slice(0, 600);
+      body.textContent = bRaw.slice(0, 600);
       imDetail.appendChild(body);
     }
 
@@ -31934,6 +31980,8 @@
       const h = document.createElement("div");
       h.className = "im-tl-h";
       h.textContent = r.head || "";
+      /* 短标签（接单 · feature）后面挂着原文，鼠标停一下能看全 */
+      if (r.full && r.full !== r.head) h.title = r.full;
       it.appendChild(h);
       const m = document.createElement("div");
       m.className = "im-tl-m";
