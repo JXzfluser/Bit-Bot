@@ -104,13 +104,22 @@ function pageHtml({ title, bodyHtml }) {
     "  body{margin:0;background:#fff;color:#222;}",
     '  #pg{max-width:640px;margin:0 auto;padding:28px 20px 60px;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue",Arial,sans-serif;font-size:16px;line-height:1.85;}',
     "  #pg h1{font-size:24px;line-height:1.45;margin:0 0 20px;font-weight:700;}",
-    "  #hint{position:fixed;left:0;right:0;bottom:0;padding:10px 16px;background:#111;color:#fff;font-size:13px;line-height:1.5;}",
+    /* 标题块不算正文：后台标题是单独一个框，正文里再顶一个 h1 等于重复一遍。
+       设成不可选，⌘A 就只带走正文。 */
+    '  #head{max-width:640px;margin:0 auto;padding:28px 20px 6px;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue",Arial,sans-serif;user-select:none;-webkit-user-select:none;}',
+    "  #head .k{font-size:12px;letter-spacing:.08em;color:#9a9a9a;}",
+    "  #head .k i{font-style:normal;color:#c9c9c9;}",
+    "  #hint{background:#111;color:#fff;font-size:13px;line-height:1.5;padding:12px 20px;user-select:none;-webkit-user-select:none;}",
+    "  #hint .w{max-width:640px;margin:0 auto;}",
     "</style></head><body>",
-    '<div id="pg">',
+    '<div id="hint"><div class="w">⌘A 全选 → ⌘C 复制 → 粘到正文区（下面的标题、这一条提示，都不会跟着复制）</div></div>',
+    '<div id="head">',
+    '<div class="k">标题 <i>· 填到标题框，不进正文</i></div>',
     "<h1>" + escapeHtml(title) + "</h1>",
+    "</div>",
+    '<div id="pg">',
     bodyHtml,
     "</div>",
-    '<div id="hint">⌘A 全选 → ⌘C 复制 → 粘到公众号后台正文区（这一段不会跟着复制）</div>',
     "</body></html>",
   ].join("\n");
 }
@@ -125,6 +134,73 @@ function escapeHtml(s) {
 
 function kb(bytes) {
   return (Math.round((Number(bytes) || 0) / 1024)) + " KB";
+}
+
+function countOf(html, tag) {
+  const m = String(html || "").match(new RegExp("<" + tag + "[\\s>]", "gi"));
+  return m ? m.length : 0;
+}
+
+function textOf(html) {
+  return String(html || "")
+    .replace(/<(script|style)[\s\S]*?<\/\1>/gi, " ")
+    .replace(/<[^>]+>/g, "\n")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&");
+}
+
+/**
+ * 出包自检：这东西是给人双击打开、⌘A 全选、⌘C 粘进后台的。四件事必须为真，
+ * 否则人粘完才发现，代价是稿子发出去带一句「⌘A 全选」（80 轮就在页面上写了
+ * 「这一段不会跟着复制」，其实会——`position:fixed` 不挡选区，只有
+ * `user-select:none` 挡）。
+ *
+ * 1. 提示条/标题块不被复制走 2. 只剩一个标题 3. 没有本地路径、本地图漏网
+ * 4. 正文不露 Markdown 记号，表格一张不少
+ *
+ * 外链图（http/https，比如已经在公众号 CDN 上的 mmbiz 图）不算坏：页面上看得见，
+ * 粘进后台大概率还在，只是没人能离线证明。所以出包，但把它记成一条 warn 让人核一眼。
+ *
+ * @returns {{ ok: boolean, issues: Array<{ code: string, detail: string }>, warns: Array<{ code: string, detail: string }> }}
+ */
+function verifyPaste(pasteHtml, opts) {
+  const html = String(pasteHtml || "");
+  const expectTables = Number((opts && opts.tables) || 0);
+  const issues = [];
+  const warns = [];
+  const add = (code, detail) => issues.push({ code, detail });
+  const warn = (code, detail) => warns.push({ code, detail });
+
+  const hintRule = (html.match(/#hint\{[^}]*\}/) || [""])[0];
+  if (!/user-select:\s*none/.test(hintRule)) add("hint_copyable", "提示条没设 user-select:none，⌘A 会把它一起复制走");
+
+  const headRule = (html.match(/#head\{[^}]*\}/) || [""])[0];
+  if (!/user-select:\s*none/.test(headRule)) add("head_copyable", "标题块没设 user-select:none，粘到正文里会多顶一遍标题");
+
+  const h1 = countOf(html, "h1");
+  if (h1 !== 1) add("h1_count", "标题（h1）应当正好 1 个，实际 " + h1 + " 个");
+
+  const imgSrc = [...html.matchAll(/<img[^>]*\bsrc="([^"]*)"/gi)].map((m) => m[1]);
+  const local = imgSrc.filter((s) => !/^data:/.test(s) && !/^https?:\/\//i.test(s));
+  const remote = imgSrc.filter((s) => /^https?:\/\//i.test(s));
+  if (local.length) add("local_img_left", local.length + " 张图不是内联的 data URI：" + local[0].slice(0, 60));
+  if (remote.length) warn("remote_img", remote.length + " 张图是外链（" + (remote[0].match(/^https?:\/\/([^/]+)/) || [])[1] + "），粘贴时看一眼还在不在");
+
+  if (/file:\/\//.test(html) || /\/Users\//.test(html)) add("abs_path_left", "粘贴页里还留着本机绝对路径");
+
+  const txt = textOf(html);
+  const bold = (txt.match(/\*\*[^\s*]/g) || []).length;
+  const fence = (txt.match(/```/g) || []).length;
+  const pipe = (txt.match(/^\s*\|\s*-{3,}/gm) || []).length;
+  const heading = (txt.match(/^\s*#{2,6}\s/gm) || []).length;
+  if (bold || fence || pipe || heading) {
+    add("md_residue", "正文还露 Markdown 记号（** " + bold + " / ``` " + fence + " / 表格线 " + pipe + " / 小标题 " + heading + "）");
+  }
+
+  const tables = countOf(html, "table");
+  if (expectTables && tables !== expectTables) add("table_drift", "表格 " + expectTables + " → " + tables + " 张，粘过去会缺");
+
+  return { ok: issues.length === 0, issues, warns };
 }
 
 /**
@@ -167,11 +243,16 @@ function buildPackage(opts) {
   fs.mkdirSync(outDir, { recursive: true });
 
   const pastePath = path.join(outDir, "paste.html");
-  fs.writeFileSync(pastePath, pageHtml({ title, bodyHtml }), "utf8");
+  const pasteHtml = pageHtml({ title, bodyHtml });
+  fs.writeFileSync(pastePath, pasteHtml, "utf8");
+  const paste = verifyPaste(pasteHtml, { tables: countOf(html, "table") });
 
   const coverBytes = cover && fs.existsSync(cover) ? fs.statSync(cover).size : 0;
   const checks = {
     review_fresh: fresh,
+    paste_ok: paste.ok,
+    paste_issues: paste.issues,
+    paste_warns: paste.warns,
     images_inlined: inlined.count,
     title_len: title.length,
     title_len_ok: title.length > 0 && title.length <= TITLE_MAX,
@@ -193,7 +274,8 @@ function buildPackage(opts) {
     "",
     "双击打开：" + pastePath,
     "",
-    "页面里 ⌘A 全选 → ⌘C 复制。底部黑条是提示，不会跟着复制。",
+    "页面里 ⌘A 全选 → ⌘C 复制。选中的只有正文：上面那块标题（它要单独填进标题框，别让它进正文）、",
+    "底部黑条提示，都已经设成不可选，不会跟着复制。",
     "",
     "## 2 后台新建图文，粘三块",
     "",
@@ -218,6 +300,8 @@ function buildPackage(opts) {
     "| 项 | 值 |",
     "|---|---|",
     "| 审稿与当前正文一致 | " + (checks.review_fresh ? "是" : "否") + " |",
+    "| 粘贴页自检 | " + (checks.paste_ok ? "过（提示条和标题不随复制、图已内联、无 Markdown 残留）" : "没过：" + checks.paste_issues.map((x) => x.code).join(" / "))
+      + (checks.paste_warns && checks.paste_warns.length ? "；要核一眼：" + checks.paste_warns.map((x) => x.detail).join("；") : "") + " |",
     "| 正文内联图 | " + checks.images_inlined + " 张 |",
     "| 标题字数 | " + checks.title_len + "（上限 " + TITLE_MAX + "） |",
     "| 摘要字数 | " + digest.length + "（上限 " + DIGEST_MAX + "） |",
@@ -244,12 +328,24 @@ function buildPackage(opts) {
   fs.writeFileSync(metaPath, JSON.stringify(metaOut, null, 2), "utf8");
 
   return {
-    ok: true,
+    ok: paste.ok,
+    code: paste.ok ? undefined : "paste_verify_failed",
+    hint: paste.ok ? undefined : "粘贴页自检没过，别让人照着粘：" + paste.issues.map((x) => x.detail).join("；"),
     id,
     dir: outDir,
     files: { paste_html: pastePath, readme: readmePath, meta: metaPath },
     checks,
+    issues: paste.issues,
+    warns: paste.warns,
   };
 }
 
-module.exports = { buildPackage, inlineLocalImages, dropDigestParagraph, tidyInlineCode, TITLE_MAX, DIGEST_MAX };
+module.exports = {
+  buildPackage,
+  verifyPaste,
+  inlineLocalImages,
+  dropDigestParagraph,
+  tidyInlineCode,
+  TITLE_MAX,
+  DIGEST_MAX,
+};

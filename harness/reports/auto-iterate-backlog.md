@@ -500,3 +500,8 @@
 | P2 | 没有厚度数据的老 fixture 会被新排序打乱 | done | `rankRows` 一条 value 都没有时返回原顺序 | B47；B20/B21 未动 | 实现 |
 | P1 | 同一件事在箱里有 3 版（182 / 1025 / 1725 字），人搜标题会挑不过来 | next | 不做字面查重（14 篇相似度无断层）；先让 `wx topic` 把 `meta.topic_id` 写进稿，再按 topic 只留一篇在「等你发」 | `harness/reports/2026-12-14-pick-by-worth.md`「为什么不做语义查重」 | 产品 |
 | P2 | 厚度档边界（1200）是人为的：1186 字味 100 排在 1381 字味 92 之后 | next | 若真实使用里人总改选，再考虑把「人味」提到档前或加「已读优先」；现在先按写明的口径跑 | `D-058` 边界；`wechat_pick.js` `TIERS` | 产品 |
+| P0 | 粘贴页写着「这一段不会跟着复制」，实际 ⌘A 会把它带走（`position:fixed` 不挡选区） | done | `#hint`/`#head` 设 `user-select:none`，提示条改页顶静态；真页选区 1065→1007、`hint_copied false` | `prove_content_workbench` B51/B53（92/0）；`harness/reports/2026-12-14-handoff-first-use.md` | 实现 |
+| P0 | 40164 只说「IP 不在白名单」，不说哪个 IP——人得先去查 | done | `wx.js doctor` 现查出口 IP 并给一句照做的话（`egress_ip` / `do_now`），查不到就说查不到 | B57/B57b/B58；现场 `112.97.84.95` | 实现 |
+| P1 | 粘贴页顶部标题会一起粘进正文，后台标题框再填一遍等于顶两次 | done | 标题块移出 `#pg`、页顶静态标注「填到标题框，不进正文」、同样 `user-select:none` | B51/B53b；`title_in_sel false` | 实现 |
+| P0 | 「粘进公众号编辑器」那一步至今没有任何人验过：表格会不会散、图会不会丢只有真人能答 | next | 有人真粘一次；散了就把散点写回 `wechat_handoff`（表格加 `table-layout` 兜底或改成分段），别猜 | `harness/reports/2026-12-14-handoff-first-use.md` 未完成项 | 人 + 产品 |
+| P2 | `issue_loop` 的 `guessType` 把含「跑」的标题判成 `doc`（连判 5 轮） | next | 按 `--type` 优先、标题只做兜底，补一条单测 | `scripts/issue_loop.js` | 实现 |

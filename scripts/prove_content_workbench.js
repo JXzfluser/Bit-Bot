@@ -502,7 +502,71 @@ function cdpUp() {
   const stale = buildPackage({ dir: art, id: "a1" });
   if (!stale.ok && stale.code === "review_stale") ok("B28 稿子改过没重审：出包被拦（不拿旧结论换新正文）");
   else bad("B28", JSON.stringify(stale));
+
+  /* ── B51~B56 · 粘贴页自检：这东西是给人 ⌘A 全选复制走的 ────────── */
+  const { verifyPaste } = require(path.join(REPO, "hosts/shared/wechat_handoff.js"));
+  fs.writeFileSync(path.join(art, "review.json"), JSON.stringify({ ok: true, draft_sha1: sha1(draft) }));
+  const good = buildPackage({ dir: art, id: "a1" });
+  const goodPaste = good.files ? fs.readFileSync(good.files.paste_html, "utf8") : "";
+  if (/user-select:\s*none/.test((goodPaste.match(/#hint\{[^}]*\}/) || [""])[0])
+    && /user-select:\s*none/.test((goodPaste.match(/#head\{[^}]*\}/) || [""])[0])) {
+    ok("B51 粘贴页的提示条和标题块都不随 ⌘A 复制（只有 user-select:none 挡得住 fixed 层）");
+  } else bad("B51", (goodPaste.match(/#hint\{[^}]*\}|#head\{[^}]*\}/) || [""])[0]);
+  if (good.ok && good.checks.paste_ok === true) ok("B52 好包自检通过，且照常出包");
+  else bad("B52", JSON.stringify({ ok: good.ok, checks: good.checks }));
+
+  /* 把某条规则的 user-select 抹掉，模拟「忘了锁」的坏包 */
+  const stripLock = (html, id) =>
+    html.replace(new RegExp("#" + id + "\\{[^}]*\\}"), (rule) =>
+      rule.replace(/-webkit-user-select:\s*none;?/g, "").replace(/user-select:\s*none;?/g, ""));
+  const loose = stripLock(goodPaste, "hint");
+  const v1 = verifyPaste(loose, { tables: 1 });
+  if (!v1.ok && v1.issues.some((x) => x.code === "hint_copyable")) ok("B53 提示条可复制 → 自检拦下（不让人粘完才发现）");
+  else bad("B53", JSON.stringify(v1.issues));
+
+  const headLoose = verifyPaste(stripLock(goodPaste, "head"), { tables: 1 });
+  if (!headLoose.ok && headLoose.issues.some((x) => x.code === "head_copyable")) {
+    ok("B53b 标题块可复制 → 自检拦下（粘到正文会重复一遍标题）");
+  } else bad("B53b", JSON.stringify(headLoose.issues));
+
+  const mdPaste = goodPaste.replace("</div>", "<p>**这一句是粗体没换</p><p>|---|</p></div>");
+  const v2 = verifyPaste(mdPaste, { tables: 1 });
+  if (!v2.ok && v2.issues.some((x) => x.code === "md_residue")) ok("B54 正文还露 Markdown 记号（** / 表格线）→ 自检拦下");
+  else bad("B54", JSON.stringify(v2.issues));
+
+  const drifted = verifyPaste(goodPaste, { tables: 3 });
+  const absLeft = verifyPaste(goodPaste.replace(/data:image\/png;base64,[^"]*/, "/Users/zfl/a.png"), { tables: 1 });
+  if (!drifted.ok && drifted.issues.some((x) => x.code === "table_drift")
+    && !absLeft.ok && absLeft.issues.some((x) => x.code === "local_img_left")) {
+    ok("B55 表格少了一张 / 图没内联 → 自检能指名道姓说哪一项坏了");
+  } else bad("B55", JSON.stringify({ drifted: drifted.issues, absLeft: absLeft.issues }));
+
+  const badH1 = verifyPaste(goodPaste.replace("<body>", "<body><h1>第二个标题</h1>"), { tables: 1 });
+  if (!badH1.ok && badH1.issues.some((x) => x.code === "h1_count")) ok("B56 粘贴页多出第二个标题 → 自检拦下");
+  else bad("B56", JSON.stringify(badH1.issues));
+
+  /* 已经在公众号 CDN 上的外链图：出包，但记一条 warn 让人核一眼，不假装它一定还在 */
+  const remoteImg = verifyPaste(goodPaste.replace(/src="data:image\/png;base64,[^"]*"/, 'src="http://mmbiz.qpic.cn/a.png"'), { tables: 0 });
+  if (remoteImg.ok && remoteImg.warns.some((x) => x.code === "remote_img")) {
+    ok("B59 外链图（mmbiz）只 warn 不拦：包照出，但写明「粘贴时看一眼还在不在」");
+  } else bad("B59", JSON.stringify({ ok: remoteImg.ok, warns: remoteImg.warns, issues: remoteImg.issues }));
+
   fs.rmSync(tmp2, { recursive: true, force: true });
+}
+
+/* ── B57~B58 · 白名单这一格：把「你去查 IP」变成「加这一条」 ───────── */
+{
+  const acc = require(path.join(REPO, "hosts/shared/wechat_account.js"));
+  const line = acc.doctorLine({ errcode: 40164, ip: "112.97.84.95" });
+  const noIp = acc.doctorLine({ errcode: 40164, ip: "" });
+  if (/112\.97\.84\.95/.test(line) && /IP 白名单/.test(line) && /doctor/.test(line)) {
+    ok("B57 40164 时直接给出口 IP + 后台菜单路径 + 复验命令");
+  } else bad("B57", line);
+  if (/没查到/.test(noIp) && !/\d+\.\d+\.\d+\.\d+/.test(noIp)) ok("B57b 查不到 IP 就说查不到，不编一个出来");
+  else bad("B57b", noIp);
+  if (acc.doctorLine({ errcode: 0, ip: "1.2.3.4" }) === "" && acc.pickIpv4("当前 IP：112.97.84.95 来自于：中国 广东 深圳") === "112.97.84.95") {
+    ok("B58 只在 40164 时开口；能从 ipip 那行字里抽出 IPv4");
+  } else bad("B58", JSON.stringify({ none: acc.doctorLine({ errcode: 0 }), pick: acc.pickIpv4("当前 IP：112.97.84.95 来自于：中国 广东 深圳") }));
 }
 
 /* ── B29~B34 · 首图（本机离线出图） ─────────────────────────── */

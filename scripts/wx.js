@@ -134,6 +134,10 @@ async function main() {
 
   if (cmd === "doctor") {
     const caps = await mp.capabilities();
+    const account = require(path.join(REPO, "hosts/shared/wechat_account.js"));
+    /* 40164 时把当前出口 IP 现查出来：白名单是唯一还得人动手的格子，
+       别让人先自己去查 IP 才敢动手。查不到就空着，doctorLine 会说人话。 */
+    const egress = Number(caps && caps.errcode) === 40164 ? await account.egressIp() : "";
     const hasEnv = Boolean(e.BITBOT_WX_MP_APPID && e.BITBOT_WX_MP_SECRET);
     const label = hasEnv
       ? "环境变量已配置"
@@ -148,6 +152,9 @@ async function main() {
       secret: label,
       capabilities: caps,
       data: pipe.paths.root,
+      ...(Number(caps && caps.errcode) === 40164
+        ? { egress_ip: egress || "（没查到）", do_now: account.doctorLine({ errcode: 40164, ip: egress }) }
+        : {}),
       hint: caps.can_draft
         ? "凭据已通：先 publish 到草稿箱，人看过再 --live"
         : "没有可用凭据：全链路可以干跑（选题/写稿/审稿/排版/复盘都不受影响）",

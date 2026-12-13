@@ -4635,3 +4635,26 @@ D41b2 就是钉这条，防下次有人「顺手把内联改回 CSS」。
 
 **下一轮建议**：① 账号通了 → `cover --file` + `publish` 推本周那篇进箱，真机点一次「我已在后台发表」让 `published_this_week` 动；② 仍不通 → 把「先发这一篇」的下一步做成一次真人可走的手动接力演练（80 轮出的包还没人走过）；③ 顺手收 `guessType` 与「同义稿只留一篇」的 topic 关联（先让 `wx topic` 写进 `meta.topic_id`，再谈查重）。
 
+## 第 84 轮 · 2026-12-14 · 手动接力包第一次被量：⌘A 会带走那句「不会跟着复制」
+
+**三行结论**：上一轮把「先发这一篇」改成按值得发（`a14a2144`，主推变 1381 字那篇）；最大阻塞仍是账号 40164 与「箱外 2 篇只能手动接力、这条路没人走过」；本轮真开一次粘贴页，把「不会跟着复制」这句话验成真的。
+
+**产品判断**：分子这周已达标（`ready_this_week 1`），瓶颈在人点那一下。候选四件按「价值/证据/成本/风险/可验证」排序：A 粘贴页真走一遍（做）、B 40164 直给出口 IP（做，小件）、C 同选题只留一篇（不做，判错会藏真稿）、D `guessType`（不做，只影响 issue 标签）。A/B 都不加库存、不铺新功能，只填「那一下」前面的坑。
+
+**本轮目标**：凡「交给人去走」的产物，Bot 先自己走一遍并留读数。
+
+**任务拆分与改动**
+1. 粘贴页锁定（`hosts/shared/wechat_handoff.js`）：`#hint` 与 `#head` 均 `user-select:none`；标题块移出 `#pg` 提到页顶、标「标题 · 填到标题框，不进正文」；提示条从 `position:fixed` 底栏改页顶静态条（固定层还会压住正文）。
+2. 出包自检（同文件）：新增 `verifyPaste()`——提示条/标题块是否锁定、`h1` 恰好 1 个、图是否全内联、有无本机绝对路径、有无 Markdown 残留、表格张数是否一致；任一不过 `buildPackage` 返回 `paste_verify_failed` + `issues`（文件仍落盘，但不会把人指向它）；已在公众号 CDN 的 `http(s)` 外链图只记 warn 不拦。`README.md` 读数表加「粘贴页自检」一行。
+3. 白名单直给（新 `hosts/shared/wechat_account.js` + `scripts/wx.js`）：`egressIp()` 现查出口 IP（`myip.ipip.net`，4s 超时，失败回空）、`doctorLine()` 拼「加这一条」；`doctor` 在 40164 时多出 `egress_ip` 与 `do_now`，非 40164 不出现。
+4. `scripts/pack-box.sh` 补 `wechat_account.js`。
+5. 用例：`scripts/prove_content_workbench.js` B51–B59（+10 → 92/0）。
+
+**真跑读数**：`paste.html` 选区 **1065 → 1007 字**、`hint_copied false`、`title_in_sel false`、`hint_user_select none`、表格 640 宽（容器 680）不溢出、内联图 `naturalWidth 1200`、Markdown 残留 0；三篇箱外稿重出包全过自检，其中《一个人的内容团队 OS》因 `mmbiz.qpic.cn` 外链图记 1 条 warn。`doctor` 现场 IP `112.97.84.95`（深圳联通）。
+
+**验证**：`prove_content_workbench` **92/0**、`gate --all` **65/65**（40.9s）、`moon test` 460/460、`eval_wechat --all` PASS、`harness_audit` 47/0、`check_harness` 128/0、`prove_box_pack_list` 24/24。北极星不变：`ready_this_week 1 / published_this_week 0 / ready_now 11 / need_you 8 / L2`。
+
+**产物**：`harness/reports/2026-12-14-handoff-first-use.md`、`D-059`、`facts.md` 末条；截图 `/tmp/r84/p84c.png`（改后整页：页顶提示条 + 标题块 + 正文 + 表格）。
+
+**未完成 / 下一轮**：① 账号仍 40164，白名单是人的动作，IP 已递到手上；② 「粘进公众号编辑器」那一步仍无人验过——本轮只证明选出来的是干净正文；③ `guessType` 连判 5 轮错；④ `handoff_why`/`broken_line`/`manual_line` 仍未进 GUI；⑤ 同选题 3 版并存、`meta.topic_id` 未写入。
+
