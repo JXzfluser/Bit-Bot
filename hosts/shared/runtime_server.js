@@ -3863,10 +3863,36 @@ function createRuntimeServer(opts = {}) {
   const { createArtifactIo } = require("./artifact_io");
   const artifactIo = createArtifactIo({ repoRoot: REPO_ROOT, dataRoot: DATA_ROOT });
   const methods = buildMethods({ ...stores, hub, getRunner, getRoomStack, artifactIo, dataRoot: DATA_ROOT });  const startedAt = Date.now();
+  let issueDeskHandler = null;
 
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, "http://localhost");
     const p = url.pathname;
+
+    /* 需求台（D-031）：把 issue 闭环挂到产品自己的 origin 下，页面与接口同一个源。
+       这页能建单、能关单，等于 GitHub 的写权限 —— 只对本机与管理员开，
+       部署到公网时默认关着（403，不静默降级成只读）。 */
+    if (p === "/issue-desk" || p.startsWith("/issue-desk/")) {
+      const addr = String((req.socket && req.socket.remoteAddress) || "");
+      const loop = addr === "127.0.0.1" || addr === "::1" || addr === "::ffff:127.0.0.1";
+      const who = authOf(req);
+      if (!loop && !(who.ok && who.role === "admin")) {
+        return sendJson(res, 403, { ok: false, error: "issue_desk_local_only" });
+      }
+      if (p === "/issue-desk") {
+        // 页面里的 api/* 是相对路径，必须以 / 结尾才对得上
+        res.writeHead(302, { location: "/issue-desk/" });
+        return res.end();
+      }
+      if (!issueDeskHandler) {
+        const { makeDeskHandler } = require(path.join(REPO_ROOT, "scripts", "issue_desk.js"));
+        issueDeskHandler = makeDeskHandler({
+          htmlPath: path.join(__dirname, "..", "web", "issue.html"),
+          mount: "/issue-desk",
+        }).handler;
+      }
+      return issueDeskHandler(req, res);
+    }
 
     if (p === "/healthz" && (req.method === "GET" || req.method === "HEAD")) {
       // 健康检查不鉴权：systemd / 探针要能在没有 token 的情况下判活。

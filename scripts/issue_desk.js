@@ -138,9 +138,20 @@ function localOnly(req) {
   return host === "127.0.0.1" || host === "::1" || host === "::ffff:127.0.0.1";
 }
 
-function createDesk(opts) {
+/** 挂载前缀：挂在产品自己的 origin 下时（/issue-desk/），页面里的相对路径才对得上。 */
+function stripMount(url, mount) {
+  if (!mount) return url;
+  const m = String(mount).replace(/\/$/, "");
+  if (url === m) return "/";
+  if (url.startsWith(m + "/")) return url.slice(m.length);
+  return url;
+}
+
+/** 纯 handler：独立跑（createDesk）和挂进运行时（makeDeskHandler）共用同一份。 */
+function makeDeskHandler(opts) {
   const o = opts || {};
   const htmlPath = o.htmlPath || DEFAULT_HTML;
+  const mount = o.mount || "";
   let cache = { at: 0, data: null, counts: null };
 
   function issuesCached(force) {
@@ -150,8 +161,8 @@ function createDesk(opts) {
     return data;
   }
 
-  const server = http.createServer(async (req, res) => {
-    const url = new URL(req.url, "http://127.0.0.1");
+  const handler = async (req, res) => {
+    const url = new URL(stripMount(req.url, mount), "http://127.0.0.1");
     const p = url.pathname;
 
     if (!localOnly(req)) return sendJson(res, 403, { ok: false, error: "local_only" });
@@ -223,9 +234,15 @@ function createDesk(opts) {
     }
 
     return sendJson(res, 404, { ok: false, error: "not_found", path: p });
-  });
+  };
 
-  return { server, issuesCached, htmlPath };
+  return { handler, issuesCached, htmlPath };
+}
+
+function createDesk(opts) {
+  const built = makeDeskHandler(opts || {});
+  const server = http.createServer(built.handler);
+  return { server, handler: built.handler, issuesCached: built.issuesCached, htmlPath: built.htmlPath };
 }
 
 function main(argv) {
@@ -251,6 +268,6 @@ function main(argv) {
   desk.server.on("error", (e) => { process.stderr.write("需求台起不来：" + e.message + "\n"); process.exit(1); });
 }
 
-module.exports = { shapeIssues, clipboardErrs, createDesk, readIssues, htmlInfo, localOnly };
+module.exports = { shapeIssues, clipboardErrs, createDesk, makeDeskHandler, readIssues, htmlInfo, localOnly, stripMount };
 
 if (require.main === module) main(process.argv.slice(2));

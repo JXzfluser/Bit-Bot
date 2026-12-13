@@ -157,3 +157,13 @@ Box 一开机就 `Cannot find module`，只是没人打完包再 require 一遍�
 占位词、超 8 步/超 3 chip 一律当错——渲染器只画前几个会静默丢）；不过就不渲、不写 meta，
 强渲必须显式 `--force` 并回执 `forced:true`。`coverage` 核图上的词在不在正文里，只报 warn：
 不一致时退回改正文，不改图。验收：`prove_wx_card_spec` V1–V11，进 `gate --all`。
+
+## D-024 本地绿不算绿：门禁要能回答「HEAD 上加载得起来吗」（2026-12-13，第 47 轮）
+症状：`git archive HEAD` 出来后 `node scripts/wx.js card` 第一句就死（`Cannot find module
+'./wechat_draft_box'`）——`wechat_pipeline.js` require 的两个模块工作区有、从没提交过；
+所有门禁都在工作区跑，所以永远是绿的。HEAD 的 `wx_cards.js` 还缺 `renderCardsFromSpec`、
+末尾无条件 `main()`，一 require 就 exit 1。
+决策：新增 `prove_tracked_tree`（从内容 CLI 五个入口走 HEAD 的 require 可达图，只走已跟踪文件），
+断点必须登记在 `harness/tracked_gaps.json`——白名单只准变短，修好不删登记就红。
+不把「全仓 require 全核一遍」当闸：那版 21 条报错里 19 条是测试夹具/生成器字符串的假报，
+假报警的闸只会教人绕过。验收：`prove_tracked_tree` T1–T6，进 `gate --all`。

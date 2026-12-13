@@ -1,18 +1,8 @@
-# 决策记录（最近 7 条：D-024 ~ D-030；更早的 D-001 ~ D-020 见 `decisions-archive.md`）
+# 决策记录（最近 7 条：D-025 ~ D-031；更早的 D-001 ~ D-020 见 `decisions-archive.md`）
 
 > 只写「以后会照着做」的结论：为什么这么定、边界在哪、怎么验证。
 > 新决策追加在末尾，编号递增；超过 80 行就把最老的挪进归档（归档只留痕，不改结论）。
 > 代码注释里提到 D-011 ~ D-015 的地方，去归档里查——编号不变。
-
-## D-024 本地绿不算绿：门禁要能回答「HEAD 上加载得起来吗」（2026-12-13，第 47 轮）
-症状：`git archive HEAD` 出来后 `node scripts/wx.js card` 第一句就死（`Cannot find module
-'./wechat_draft_box'`）——`wechat_pipeline.js` require 的两个模块工作区有、从没提交过；
-所有门禁都在工作区跑，所以永远是绿的。HEAD 的 `wx_cards.js` 还缺 `renderCardsFromSpec`、
-末尾无条件 `main()`，一 require 就 exit 1。
-决策：新增 `prove_tracked_tree`（从内容 CLI 五个入口走 HEAD 的 require 可达图，只走已跟踪文件），
-断点必须登记在 `harness/tracked_gaps.json`——白名单只准变短，修好不删登记就红。
-不把「全仓 require 全核一遍」当闸：那版 21 条报错里 19 条是测试夹具/生成器字符串的假报，
-假报警的闸只会教人绕过。验收：`prove_tracked_tree` T1–T6，进 `gate --all`。
 
 ## D-025 图账本：记录不算图，图要能复核
 
@@ -71,3 +61,13 @@
 页面不存第二份状态；关单证据不合格回 `409`（业务结论），不冒充 500；③ 热加载按「每请求重读 + `/api/version`
 的 mtime+sha1」实现，改文件即生效，不做构建；④ 关单证据的允许目录加 `hosts/web/`（这棵子树干净、属产品界面），
 `hosts/desktop` `hosts/shared` `data/` 仍不许碰。验收：`prove_issue_desk` 22/0，进 `gate --all`。
+
+## D-031 需求台挂到产品自己的 origin：一个进程、一个源，本机/管理员才开（2026-12-13，第 54 轮）
+症状：第 53 轮的需求台是独立一页（127.0.0.1:7788），与产品不同源、产品壳里点不到——「整体闭环」里它仍是外挂。
+决策：① `scripts/issue_desk.js` 抽出 `makeDeskHandler({mount})`，独立跑与挂进运行时共用一份实现；
+② 运行时把 `/issue-desk/` 与 `api/*` 挂在同一 origin，页面改用相对路径，`/issue-desk` 302 到带斜杠；
+③ 这页等于 GitHub 写权限，**只对本机或管理员令牌开**，其余 403 `issue_desk_local_only`，不静默降级成只读；
+④ 产品网页壳顶栏加「需求台」入口；桌面左轨（31k 行 index.html）留到下一轮，先不硬闯。
+前置：`hosts/` 那 373 行更早的未提交改动（llm/runbooks/群重试）先单独入库做干净基线（`c4fa938a`）。
+验收：`prove_issue_desk` 30/0（D14–D17），真起运行时 `/issue-desk/` 200、`api/issues` 返回真数据。
+

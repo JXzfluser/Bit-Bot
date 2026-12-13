@@ -19,7 +19,7 @@ const http = require("http");
 const { spawnSync } = require("child_process");
 
 const REPO = path.resolve(__dirname, "..");
-const { shapeIssues, clipboardErrs, createDesk, localOnly } = require(path.join(REPO, "scripts/issue_desk.js"));
+const { shapeIssues, clipboardErrs, createDesk, localOnly, stripMount, makeDeskHandler } = require(path.join(REPO, "scripts", "issue_desk.js"));
 
 let pass = 0;
 let fail = 0;
@@ -174,6 +174,38 @@ function req(method, p, body) {
   ok("D12 gh 挂了 → 502 并说清楚，不假装空列表", ghFail.status === 502 && ghFail.json && ghFail.json.error === "gh_failed", ghFail.text.slice(0, 120));
 
   ok("D13 只认本机（伪造远端地址判 false）", localOnly({ socket: { remoteAddress: "192.168.1.9" } }) === false && localOnly({ socket: { remoteAddress: "127.0.0.1" } }) === true);
+
+  /* ---- D14–D17 挂进产品 origin（/issue-desk/）---- */
+  ok("D14 前缀剥离：页面路径与接口路径都回到根", stripMount("/issue-desk/", "/issue-desk") === "/" &&
+    stripMount("/issue-desk/api/issues", "/issue-desk") === "/api/issues" &&
+    stripMount("/api/issues", "/issue-desk") === "/api/issues");
+  ok("D14b 没配前缀时原样返回", stripMount("/api/issues", "") === "/api/issues");
+
+  const mounted = makeDeskHandler({ htmlPath: HTML, mount: "/issue-desk" });
+  const mServer = http.createServer(mounted.handler);
+  await new Promise((res) => mServer.listen(0, "127.0.0.1", res));
+  const mBase = "http://127.0.0.1:" + mServer.address().port;
+  const callM = (pth) => new Promise((resolve) => {
+    http.get(mBase + pth, (r) => {
+      const c = []; r.on("data", (d) => c.push(d));
+      r.on("end", () => resolve({ status: r.statusCode, text: Buffer.concat(c).toString("utf8") }));
+    }).on("error", (e) => resolve({ status: 0, text: String(e) }));
+  });
+  fs.writeFileSync(path.join(LOG, "all.json"), JSON.stringify(FIXTURE));
+  const mPage = await callM("/issue-desk/");
+  const mApi = await callM("/issue-desk/api/issues");
+  ok("D15 挂在子路径下页面照常出", mPage.status === 200 && /需求台/.test(mPage.text), String(mPage.status));
+  ok("D15b 挂在子路径下接口照常出（真数据 3 条）", mApi.status === 200 && /"n":39/.test(mApi.text), mApi.text.slice(0, 80));
+  mServer.close();
+
+  const rt = fs.readFileSync(path.join(REPO, "hosts/shared/runtime_server.js"), "utf8");
+  ok("D16 运行时确实挂了 /issue-desk 并传 mount", /makeDeskHandler\(\{[^}]*mount: "\/issue-desk"/.test(rt.replace(/\n/g, " ")));
+  ok("D16b 非本机且非管理员 → 403（部署到公网默认关）", /issue_desk_local_only/.test(rt) && /role === "admin"/.test(rt));
+  ok("D16c /issue-desk 无斜杠时 302（相对路径才不会跑偏）", /location: "\/issue-desk\/"/.test(rt));
+
+  const shell = fs.readFileSync(path.join(REPO, "hosts/web/index.html"), "utf8");
+  const pageHtml = fs.readFileSync(path.join(REPO, "hosts/web/issue.html"), "utf8");
+  ok("D17 产品网页壳里有入口，且页面用相对路径", /href="\/issue-desk\/"/.test(shell) && !/api\(\"\/api\//.test(pageHtml));
 
   desk.server.close();
   process.stdout.write("\nPASS=" + pass + " FAIL=" + fail + "\n");

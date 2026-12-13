@@ -3648,3 +3648,37 @@ HEAD 快照（`git archive HEAD`）同一脚本 58 files 全绿，说明是我�
 
 **下一轮建议**：把「需求台」挂进桌面左轨前，先把 `runtime_server.js` 那 82 行旧改动的来历查清并单独提交；
 再做 `close --auto-evidence`（自己跑门禁填证据，不让人手填 JSON）。
+
+## 第 54 轮（2026-12-13）：需求台挂进产品 origin —— 整体闭环，不再是外挂页
+
+**三问**：上轮需求台做出来了但独立一页（7788 端口）；用户要「体现在整体闭环」；本轮把它挂到运行时自己的
+`/issue-desk/`，同源、同进程、产品壳里有入口，并给这页加本机/管理员闸。
+
+**需求评审**：A 挂进 origin + 安全闸（高价值：闭环真正进产品；强证据：用户原话；中成本；中风险：等于 GitHub 写权限
+→ 用 403 闸兜住；强可验证：D14–D17 + 真起服务）> B 桌面左轨（31k 行、四域导航，风险高，下一轮）> C 聊天建单工具（要改内核）。
+
+**任务拆分（5 步）**
+1. 先把 `hosts/` 373 行更早未提交改动单独入库（`c4fa938a`），拿到干净基线
+2. `issue_desk.js` 抽 `makeDeskHandler({mount})`，页面改相对路径
+3. `runtime_server` 挂 `/issue-desk`：302、403 闸、懒加载
+4. 产品网页壳顶栏加「需求台」入口
+5. `prove_issue_desk` 22→30（D14–D17），真起运行时 curl + 截图
+
+**改动**：`scripts/issue_desk.js`、`scripts/prove_issue_desk.js`、`hosts/shared/runtime_server.js`、
+`hosts/web/index.html`、`hosts/web/issue.html`、`docs/issue-desk.md`、`harness/decisions.md`（D-031，D-024 归档）、
+`harness/facts.md`、`harness/reports/2026-12-13-issue-desk-origin.md`（新）、本文件、`auto-iterate-backlog.md`；
+外加前置提交 `c4fa938a`（桌面侧旧改动）。
+
+**验证（实测）**：`prove_issue_desk` **30/0**；`gate --all` **64/64**；`eval_wechat --all` PASS；
+`harness_audit` 47/0；`check_harness` 128/0。真起运行时：`/issue-desk` 302 → `/issue-desk/` 200 →
+`/issue-desk/api/issues` 真数据 → 未知接口 404。调试踩了两个真 bug：`makeDeskHandler` 返回的是对象
+（`.handler` 忘了取，运行时一请求就 `issueDeskHandler is not a function` 崩）、端口被上一次 timeout 进程占着
+（`EADDRINUSE`），都不是设计问题。
+
+**产物**：`http://<运行时>/issue-desk/`、`hosts/web/issue.html`、#40。
+
+**没做完**：① 桌面左轨（31k 行 index.html、四域导航）没接；② App 内聊天直接建单要改内核工具；
+③ Projects 看板缺 `project` scope。
+
+**下一轮建议**：桌面左轨先做「自动化域里的一个子页」而不是新开一个域（改动面小、可回滚），
+并用 `product_surface` 现成的 view 机制，不碰 31k 行的壳；同时把 `close --auto-evidence` 补上。

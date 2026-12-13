@@ -1,6 +1,6 @@
 # BitBot 自主迭代 Backlog
 
-更新：2026-12-13（第 53 轮：需求台 —— `scripts/issue_desk.js` + `hosts/web/issue.html`，页面真读 label、动作走唯一写者、改文件即热加载；`prove_issue_desk` 22/0，gate 63→64；#39）
+更新：2026-12-13（第 54 轮：需求台挂进产品 origin —— `/issue-desk/` 由运行时直接服务，同源同进程 + 本机/管理员闸；`prove_issue_desk` 22→30，真起服务验证 302/200 真数据；#40；桌面侧 373 行旧改动单独入库 `c4fa938a`）
 
 北极星：Bot 驱动的一个人的内容团队 OS，每周由 Bot 自主推进到「待发、人只审批」的闭环篇数。
 
@@ -8,6 +8,7 @@
 
 | 优先级 | 任务 | 状态 | 验收标准 | 证据 / 产物 | 负责人 |
 | --- | --- | --- | --- | --- | --- |
+| P0 | 需求台挂进产品 origin（/issue-desk/ + 本机管理员闸） | done | 页面与 api 同源、一个进程；`/issue-desk` 302 到带斜杠；非本机非管理员 403；网页壳顶栏有入口；`gate --all` 64/64 | `scripts/issue_desk.js` `makeDeskHandler`、`hosts/shared/runtime_server.js`、`hosts/web/index.html`、`prove_issue_desk` 30/0、`D-031`、#40；第 54 轮 | 产品 + Host |
 | P0 | 需求台：在产品里看/提/领/关 issue + 热加载 | done | 页面阶段全由 label 翻出；三个写动作 spawn `issue_loop`；证据不合格 409 且不关单；改 HTML 靠 `/api/version` 自动 reload；`gate --all` 64/64 | `scripts/issue_desk.js`、`hosts/web/issue.html`、`prove_issue_desk` 22/0、`docs/issue-desk.md`、`D-030`、#39；第 53 轮 | 产品 + Harness |
 | P1 | 需求台挂进桌面左轨（导航单源 + 运行时就一页） | next | `nav.js` 多一个目的地、`runtime_server` 一条静态路由，桌面点得进去；不新增第二套状态 | 卡在 `runtime_server.js` 有 82 行更早未提交改动，需先查清来历单独提交 | 产品 + Host |
 | P1 | GitHub Projects 看板 | blocked | 建 Project 并把 #37/#39/PR #38 挂进去 | 缺 `project` scope，需人 `gh auth refresh -s project` | 用户 |

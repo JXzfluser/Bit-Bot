@@ -182,7 +182,7 @@
   }
 
   async function refresh(first) {
-    const r = await api("/api/issues");
+    const r = await api("api/issues");
     if (!r.ok) {
       $("errBox").innerHTML = '<div class="banner bad">拉不到 issue（' + esc(r.error) + "）：" + esc(r.detail || "") + "</div>";
       return;
@@ -200,7 +200,7 @@
 
   async function doClaim(n) {
     $("detail").insertAdjacentHTML("beforeend", '<div class="banner" id="claimOut">认领中…</div>');
-    const r = await api("/api/claim", { n, round: "desk" });
+    const r = await api("api/claim", { n, round: "desk" });
     const box = $("claimOut");
     if (box) box.outerHTML = '<pre id="claimOut">' + esc((r.out || "") + (r.err ? "\n" + r.err : "")) + "</pre>";
     refresh();
@@ -211,7 +211,7 @@
     if (!title) { $("title").focus(); return; }
     $("openOut").hidden = false;
     $("openOut").textContent = "建单中…";
-    const r = await api("/api/open", { title, body: $("body").value });
+    const r = await api("api/open", { title, body: $("body").value });
     $("openOut").textContent = (r.out || "") + (r.err ? "\n" + r.err : "");
     if (r.ok) { $("title").value = ""; $("body").value = ""; $("openHint").textContent = "已建单，等 Bot 接"; }
     refresh(true);
@@ -230,13 +230,13 @@
     };
     $("closeOut").hidden = false;
     $("closeOut").textContent = "判定中…";
-    const r = await api("/api/close", { n: current, evidence });
+    const r = await api("api/close", { n: current, evidence });
     $("closeOut").textContent = (r.out || "") + (r.err ? "\n" + r.err : "");
     refresh();
   };
 
   async function watchVersion() {
-    const v = await api("/api/version");
+    const v = await api("api/version");
     if (!v.ok) return;
     if (!htmlHash) { htmlHash = v.hash; return; }
     if (v.hash !== htmlHash) location.reload();
