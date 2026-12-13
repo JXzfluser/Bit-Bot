@@ -304,3 +304,13 @@ Box 一开机就 `Cannot find module`，只是没人打完包再 require 一遍�
 症状：侧栏切成「需求」后没有明说的返回（只能再点左轨，读不出等于返回）；空态是一整段话在 267px 里堆三行，还把「一条单都没有」和「单都关了」混着说；角色名会挤掉标题。
 决策：① 头部最左固定 `‹` 回会话，带 `title`/`aria-label`（三语）；② 两种空态一律「主行一句话（发生什么）+ 说明一句话（怎么让它发生）」，主行 13px 墨色、说明 12px 灰；③ 角色 `max-width:42%` 截断、标题优先；④ 已关单只读，不提供「再开工」。验收：`prove_issue_desk` D42b/D42c/D42d（空态两行、`‹` 与 `setView`、角色截断）。
 产物：`hosts/desktop/index.html`、`harness/reports/2026-12-13-issue-desk-polish.md`。
+
+## D-040 关单被拒要说清是哪一条，不许只说「没过」（2026-12-13，第 65 轮）
+症状：`issue_loop close` 失败时界面只有 `out` 末行（`FAIL 60/64 条门禁通过`），人看不出该修哪条，只能去翻日志。
+决策：① `issue_loop` 保持输出首行 `拒绝关单：<code,code>`（已有）；② runtime 在 `rc=2` 时解析成 `codes: []` 随 `{ok:false,error:"evidence_rejected"}` 返回，**不吞原文**（`out` 仍带）；③ 界面优先用 `codes` 去掉 `gate_red:`/`eval_missing:` 前缀点名，拿不到才退回末行；④ 命名到「门禁名」一级即可，暂不下沉到断言名。验收：D40（界面优先 codes、退路末行）/D40c（runtime 解析 `拒绝关单：` 且界面去前缀）；产物 `hosts/shared/runtime_server.js`、`hosts/desktop/index.html`。
+
+## D-041 宽度不够时先退让，再谈好看（2026-12-13，第 66 轮）
+症状：同一张截图里三处「别扭」，量下来都是容器宽度 vs 内容长度没兜底：输入卡工作条 143px（把写作区压成一行）、侧栏头被错误码压成逐字竖排、回到底部按钮压在居中提示上。
+决策：① 短栏里的文字一律 `white-space: nowrap`，可缩的只有「计数/标题」这类，且缩成省略号，**不许逐字折行**；② 机器错误码不直出（`runtime_not_configured` 是给日志看的），界面说人话、原文进 `title`；③ 一条里超过两行的旁注（另有 N 篇、成稿标题）并进 `title`，不占行；④ 动作横排放不下就竖排成右侧窄列，不靠缩字号硬塞；⑤ 两行空态的静态文案写在 HTML 里——`data-i18n` 只在切语言时回填，只挂它会空白。
+坑：绝对定位元素同时给 `left`+`right` 又显式给 `width` 时，`right` 被忽略（过约束），改一侧必须把另一侧设 `auto`（实测 x 877→1187）。
+验收：`prove_issue_desk` D44/D44b、`prove_content_workbench` S3（条高 ≤80px、按钮不拼长标题、动作竖排）。

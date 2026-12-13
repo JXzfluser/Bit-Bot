@@ -1,18 +1,8 @@
-# 决策记录（本文件：D-040 ~ D-051；更早的 D-001 ~ D-039 见 `decisions-archive.md`）
+# 决策记录（本文件：D-042 ~ D-052；更早的 D-001 ~ D-041 见 `decisions-archive.md`）
 
 > 只写「以后会照着做」的结论：为什么这么定、边界在哪、怎么验证。
 > 新决策追加在末尾，编号递增；超过 80 行就把最老的挪进归档（归档只留痕，不改结论）。
 > 代码注释里提到 D-011 ~ D-015 的地方，去归档里查——编号不变。
-
-## D-040 关单被拒要说清是哪一条，不许只说「没过」（2026-12-13，第 65 轮）
-症状：`issue_loop close` 失败时界面只有 `out` 末行（`FAIL 60/64 条门禁通过`），人看不出该修哪条，只能去翻日志。
-决策：① `issue_loop` 保持输出首行 `拒绝关单：<code,code>`（已有）；② runtime 在 `rc=2` 时解析成 `codes: []` 随 `{ok:false,error:"evidence_rejected"}` 返回，**不吞原文**（`out` 仍带）；③ 界面优先用 `codes` 去掉 `gate_red:`/`eval_missing:` 前缀点名，拿不到才退回末行；④ 命名到「门禁名」一级即可，暂不下沉到断言名。验收：D40（界面优先 codes、退路末行）/D40c（runtime 解析 `拒绝关单：` 且界面去前缀）；产物 `hosts/shared/runtime_server.js`、`hosts/desktop/index.html`。
-
-## D-041 宽度不够时先退让，再谈好看（2026-12-13，第 66 轮）
-症状：同一张截图里三处「别扭」，量下来都是容器宽度 vs 内容长度没兜底：输入卡工作条 143px（把写作区压成一行）、侧栏头被错误码压成逐字竖排、回到底部按钮压在居中提示上。
-决策：① 短栏里的文字一律 `white-space: nowrap`，可缩的只有「计数/标题」这类，且缩成省略号，**不许逐字折行**；② 机器错误码不直出（`runtime_not_configured` 是给日志看的），界面说人话、原文进 `title`；③ 一条里超过两行的旁注（另有 N 篇、成稿标题）并进 `title`，不占行；④ 动作横排放不下就竖排成右侧窄列，不靠缩字号硬塞；⑤ 两行空态的静态文案写在 HTML 里——`data-i18n` 只在切语言时回填，只挂它会空白。
-坑：绝对定位元素同时给 `left`+`right` 又显式给 `width` 时，`right` 被忽略（过约束），改一侧必须把另一侧设 `auto`（实测 x 877→1187）。
-验收：`prove_issue_desk` D44/D44b、`prove_content_workbench` S3（条高 ≤80px、按钮不拼长标题、动作竖排）。
 
 ## D-042 正文只在主进程过一遍，绝不回渲染端（2026-12-13，第 67 轮）
 症状：给人用的主键「复制 · 发这一篇」只复制标题；换成复制正文后连踩三层——裸 id 传进 runtime 恒 `article_id_required`、按 IPC 结构读 runtime 返回值得到 `[object Object]`（它只回 preview+sha1）、渲染端 `clipboard.write` 非手势被拒。
@@ -72,3 +62,9 @@
 决策：① 新增 `attestPublished`：只认 `publish` 阶段（或已有 `media_id` 的待发稿），写 `publish_id:"manual-YYYYMMDD"` + `live_at` + `attested{by,at,note}` 并进 `track`；`not_ready` / `removed` / `no_article` 三种拒绝**一个字节都不写**；二次点击 `already:true` 不重写。② 这条路不调微信接口 —— 未认证号 `freepublish` 恒 48001，群发只能人点，人点的那一下就是回执。③ 但它**不许冒充**接口回执：`describeArticle` 对带 `attested.by` 的稿写「人确认已在后台发出」。④ 工作条只在 `level===2 && art.id` 出现这颗键，发完重读即收起，不给第二次误点。⑤ 新写路径必须登记进运行时方法表、岔路口、parity 账本、写方法白名单 —— 门禁红了是设计，不是障碍。⑥ 不在未发表的稿上点它演练成功路径：那是把北极星写成假的，成功路径只在临时数据根上验。
 边界：不自动轮询微信侧是否真的发出（无凭证、也不该猜）；L3 点亮仍缺 north 入参，记完账条子会回到 L1/L2。
 验收：`prove_content_workbench` 27/0（A1–A12）、`prove_runtime_server` 294/0、`prove_runtime_parity` 15/0、`gate --all` 65/65、`moon test` 460/460；真机条子 L2 四键单行不溢出、`wx.attest("no-such-id")` 回 `no_article` 且不落盘。
+
+## D-052 发完之后那一段：板自带北极星数，条子才翻得到 L3（2026-12-14，第 77 轮）
+背景：第 76 轮让「我已在后台发表」能落账，但 `feltLoopView` 在界面里只拿 `board` 调、没有 `north`，`level` 永远停在 L1/L2 —— 人点完账记上了，条子还喊「去发表」；而 `published>=1` 与 `reads>=1` 合成一个 L3，会在没有阅读样本时说「本周已有回填」。
+决策：① 北极星的两个数由 `statusBoard()` 自带（`north:{published_this_week,reads_n,week_from,latest_published}`），口径与 `scripts/north_star.js` 同（本地周一、按 history 跃迁数篇、`funnel(7d)` 阅读样本）；`feltLoopView` 缺 `north` 入参时回落 `board.north`，界面各处不再各算一份。② L3 分两种说法：`reads>=1` 才是「价值回填」，只有 `published` 时说「已发出待回填 / 还差一次阅读回填」，不许冒充回填。③ 阅读数是唯一机器拿不到的数（未认证号 datacube 恒 48001）→ 条子里就地一栏「阅读数 + 记下」，走 `wx.metrics` → `wechat.pipeline.metrics`，回车即提交；运行时没起时如实回 `runtime_unavailable`，不另写一份盘。④ 工作条的「我已在后台发表」改成按「有稿在草稿箱」出现（`copy.canAttest`），不按 `level===2` —— 否则本周发过一篇后环到 L3，箱里剩下那 8 篇再也没有记账入口。⑤ L3 有阅读样本且箱里还有稿时，条子指向**下一篇**（主键复制的是下一篇的正文），不是那篇已发的。
+边界：不自动抓阅读数；`reads_n` 只数「有样本的篇数」，不是阅读总量。
+验收：`prove_content_workbench` 43/0（B1–B16）、`prove_felt_loop` 12/0（F11–F12）、`gate --all` 65/65、`moon test` 460/460；真机（临时数据根）L3 待回填 → 填 320 → 记下 → 翻「价值回填/本周已闭环 1 篇；箱里还有 8 篇」，`metrics.json` 落 `{read:320,source:"manual"}`，`north_star` 与板同读数（已发 1 / 阅读样本 1）。

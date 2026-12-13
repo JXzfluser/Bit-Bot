@@ -50,7 +50,13 @@ function publishHandoffTitle(board) {
  */
 function feltLoopView(board, north) {
   const b = board && typeof board === "object" ? board : null;
-  const n = north && typeof north === "object" ? north : {};
+  /* north 优先认显式入参；没给就用板上自带的那份（statusBoard 已经把
+     「本周发了几篇 / 有几篇阅读样本」算进 north 一起带出来）。
+     这条回落是必需的：条子和欢迎卡都是只拿 board 调的，
+     缺 north 时永远判不到 L3 —— 人发完点一下，界面还停在 L2。 */
+  const n = north && typeof north === "object"
+    ? north
+    : (b && b.north && typeof b.north === "object" ? b.north : {});
   const published = Number(n.published_this_week) || 0;
   const reads = Number(n.reads_n) || 0;
   const need = b && Array.isArray(b.need_you) ? b.need_you : [];
@@ -63,11 +69,20 @@ function feltLoopView(board, north) {
   let level = 1;
   let levelLabel = "L1 · 看见板";
   let nextUnlock = "进箱后催人发一篇";
+  /* 「已发出」和「读过数」是两件事：发出去只证明人做了他那一步，
+     真正的价值回填要有阅读样本。合成一个 L3 会说出「本周已有回填」这种假话，
+     所以同一个层级里分两种说法，等 reads 到了才换「价值回填」。 */
+  const hasReads = reads >= 1;
+  const hasPublished = published >= 1;
 
-  if (published >= 1 || reads >= 1) {
+  if (hasReads) {
     level = 3;
     levelLabel = "L3 · 价值回填";
     nextUnlock = "发下一篇或复盘阅读";
+  } else if (hasPublished) {
+    level = 3;
+    levelLabel = "L3 · 已发出待回填";
+    nextUnlock = "回填一次阅读数";
   } else if (boardOk && waiting > 0 && copyTitle) {
     level = 2;
     levelLabel = "L2 · 人发一篇";
@@ -92,11 +107,27 @@ function feltLoopView(board, north) {
   let welcomeCta = "进入内容工作台";
   let primaryCta = welcomeCta;
 
-  if (level === 3) {
-    stripHeadline = "本周已有回填；可发下一篇或复盘";
-    stripDetail = published ? "本周已发 " + published + " 篇" : "已有阅读样本";
-    youDo = "";
+  if (level === 3 && hasReads) {
+    /* 闭环已经闭上，但箱里还有稿：条子该指向**下一篇**，
+       而不是让「复制正文」继续复制那篇已经发出去的。 */
+    stripHeadline = waiting > 0
+      ? "本周已闭环 " + published + " 篇；箱里还有 " + waiting + " 篇"
+      : "本周已有阅读回填；可发下一篇或复盘";
+    stripDetail = (published ? "本周已发 " + published + " 篇" : "已有阅读样本")
+      + (noiseLine ? " · " + noiseLine : "");
+    youDo = waiting > 0 ? "公众号后台 → 草稿箱 → 搜下一标题 → 发表，发完点「我已在后台发表」。" : "";
     welcomeCta = "进入内容工作台 · 看回填";
+    primaryCta = welcomeCta;
+  } else if (level === 3) {
+    /* 人已经做完他那一步，机器也记上了；现在缺的是「读了多少」这一个人话数字。
+       条子只说这件事，不再重复喊「去发表」—— 那已经完成了。 */
+    const latest = (b && b.north && b.north.latest_published) || null;
+    stripHeadline = "本周已发 " + published + " 篇，还差一次阅读回填";
+    /* 箱里还有几篇已就绪是另一条事实，别让它消失：回填完就能接着发下一篇。 */
+    stripDetail = (latest && latest.title ? "「" + latest.title + "」已发出" : "")
+      + (noiseLine ? (latest && latest.title ? " · " : "") + noiseLine : "");
+    youDo = "公众号后台 → 内容管理 → 看这篇的阅读数，填进下面这一栏。";
+    welcomeCta = "进入内容工作台 · 回填阅读";
     primaryCta = welcomeCta;
   } else if (level === 2) {
     stripHeadline = "本周北极星卡在人发：先发这一篇";
@@ -140,12 +171,27 @@ function feltLoopView(board, north) {
     strip_headline: stripHeadline,
     strip_detail: stripDetail,
     board_ok: boardOk,
+    /* 界面据此决定「回填阅读数」那一栏要不要出现：已发但没样本。 */
+    published_this_week: published,
+    reads_n: reads,
+    needs_reads: level === 3 && !hasReads,
+    /* 这颗键的前提是「有一篇在草稿箱等人点发表」，不是「环停在 L2」。
+       按层级藏键会让第二次发表没有入口：本周发过一篇后环到 L3，
+       箱里那 8 篇就再也记不上账了。 */
+    can_attest: Boolean(copyTitle && waiting > 0 && !(level === 3 && !hasReads)),
+    latest_published: (b && b.north && b.north.latest_published) || null,
   };
 }
 
 function workbenchStripCopy(board, north) {
   const felt = feltLoopView(board, north);
-  const article = pickWorkbenchArticle(board && typeof board === "object" ? board : {});
+  /* 「这篇」是谁，取决于这一步要人做什么：
+     · 要回填阅读 → 刚发出去的那篇（此时 need_you 里那 8 篇不是这一步的对象）
+     · 已经回填完 → 箱里的下一篇（主键「复制正文」要带走的正是它） */
+  const nextUp = pickWorkbenchArticle(board && typeof board === "object" ? board : {});
+  const article = felt.needs_reads && felt.latest_published && felt.latest_published.id
+    ? { id: String(felt.latest_published.id), title: String(felt.latest_published.title || ""), who: "done" }
+    : nextUp;
   if (!felt.board_ok) {
     return {
       headline: felt.strip_headline,
@@ -158,6 +204,9 @@ function workbenchStripCopy(board, north) {
       noiseLine: "",
       welcomeCta: felt.welcome_cta,
       primaryCta: felt.primary_cta,
+      needsReads: Boolean(felt.needs_reads),
+      canAttest: Boolean(felt.can_attest),
+      readsN: felt.reads_n || 0,
     };
   }
   return {
@@ -171,6 +220,9 @@ function workbenchStripCopy(board, north) {
     noiseLine: felt.noise_line,
     welcomeCta: felt.welcome_cta,
     primaryCta: felt.primary_cta,
+    needsReads: Boolean(felt.needs_reads),
+    canAttest: Boolean(felt.can_attest),
+    readsN: felt.reads_n || 0,
   };
 }
 

@@ -4501,6 +4501,12 @@ ipcMain.handle("bitbot:wx:board", async () => {
   }
 });
 
+ipcMain.handle("bitbot:wx:metrics", async (_e, payload) => {
+  /* 阅读回填只在运行时里有一份实现（recordMetrics + 写 metrics.json）；
+     运行时没起时如实回 unavailable，不在这里再写一遍盘 —— 两份实现必然分叉。 */
+  return { ok: false, error: "runtime_unavailable", hint: "运行时没起，先在应用里重启运行时" };
+});
+
 ipcMain.handle("bitbot:wx:attest", async (_e, payload) => {
   const p = payload && typeof payload === "object" ? payload : {};
   const id = String(p.id || "").trim();

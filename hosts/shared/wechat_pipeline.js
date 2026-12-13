@@ -859,6 +859,44 @@ function createWechatPipeline(opts = {}) {
   }
 
   /**
+   * 北极星的两个数：本周进入 track/retro 的篇数、有阅读样本的篇数。
+   *
+   * 口径与 scripts/north_star.js 同一套（本地时区周一 00:00；按 history 里的阶段跃迁
+   * 数篇，一篇只算一次；阅读样本沿用 funnel 的 7 天窗口）。放在板里一起带出去，
+   * 界面就不必各自再算一遍 —— 两处各算一次，早晚会出现两个数并排打脸。
+   */
+  function weekStartMs(ms) {
+    const d = new Date(Number.isFinite(ms) ? ms : now());
+    d.setHours(0, 0, 0, 0);
+    d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+    return d.getTime();
+  }
+
+  function northCounts({ nowMs } = {}) {
+    const end = Number.isFinite(nowMs) ? nowMs : now();
+    const start = weekStartMs(end);
+    const inWeek = (v) => {
+      const t = Date.parse(v || "");
+      return Number.isFinite(t) && t >= start && t <= end;
+    };
+    let published = 0;
+    let latest = null;
+    for (const a of listArticles()) {
+      const hit = (a.history || []).find((h) => h && ["track", "retro"].includes(h.stage) && inWeek(h.at));
+      if (!hit) continue;
+      published += 1;
+      const at = Date.parse(hit.at);
+      if (!latest || at > latest.at) latest = { at, id: a.id, title: a.title };
+    }
+    return {
+      published_this_week: published,
+      reads_n: Number((funnel({ days: 7 }).reads || {}).n) || 0,
+      week_from: new Date(start).toISOString(),
+      latest_published: latest ? { id: latest.id, title: latest.title } : null,
+    };
+  }
+
+  /**
    * 一张人话状态板：一眼知道「你要不要动手、动哪一步」。
    * 双车道：human_draft_box（need_you）≠ machine_ready（本机可推箱）。
    */
@@ -935,6 +973,9 @@ function createWechatPipeline(opts = {}) {
       done,
       articles,
       reality_check,
+      /* 北极星的两个数挂在板上：界面读 level 时不用再单独问一次「本周发了几篇」，
+         也就不会出现「条子说 L2，账本说已发 1 篇」这种两套数。 */
+      north: northCounts(),
       text: lines.join("\n"),
       /* 双车道显式字段：勿把两者都口语成「待发」而不加前缀 */
       human_draft_box_count: needYou.length,
@@ -1124,6 +1165,8 @@ function createWechatPipeline(opts = {}) {
     listArticles,
     describeArticle,
     statusBoard,
+    northCounts,
+    weekStartMs,
     markDeletedFromDraftBox,
     funnel,
     loadArticle,

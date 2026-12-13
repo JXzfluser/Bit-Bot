@@ -457,3 +457,12 @@
 | P2 | 在办 0 时侧栏仍挂「0 未关」胶囊，与主区「0 条不占位」自相矛盾 | next | 0 条时 `hidden`，>0 时文案统一成「N 在办」 | `#sbi-count` / `render()` | 设计 |
 | P2 | 侧栏空态两句、与主区分组标签重复 | next | 窄栏只留「在办的需求为 0」，动作说明只在主区 | `.sbi-none` / `sbiNoneOpen` | 设计 |
 | P2 | 侧栏行距与主区卡片 padding 两套 | next | 侧栏行 8/8/8/5 与主区 11/14 对齐，先量再改 | `.sbi-row` / `.im-row` | 设计 |
+| P0 | 记完账工作条进不了 L3（strip 没有 north 入参） | done | `statusBoard()` 自带 `north{published_this_week,reads_n,latest_published}`，`feltLoopView` 回落 `board.north`；`prove_content_workbench` B1–B3、`prove_felt_loop` F11 | `harness/reports/2026-12-14-reads-backfill.md`；第 77 轮 | 实现 |
+| P0 | 「已发」被当成「已回填」说（无样本也说本周已有回填） | done | L3 拆「已发出待回填 / 价值回填」；`reads=0` 时写「还差一次阅读回填」并给「看阅读数」这一步 | `prove_content_workbench` B4；`prove_felt_loop` F12；`/tmp/p77-final1.png` | 产品 |
+| P0 | 阅读数只有终端/脚本入口，人发完没有任何地方填 | done | 条子就地一栏「阅读数 + 记下」走 `wx.metrics`→`wechat.pipeline.metrics`，回车即提交；运行时未起如实回 unavailable | `prove_content_workbench` B6/B8–B13；真机 320 落 `metrics.json` | 产品 + 实现 |
+| P1 | 本周发过一篇后环到 L3，箱里剩下的稿再没有记账入口 | done | attest 可见条件从 `level===2` 改为 `copy.canAttest`（有稿在草稿箱）；条子指向下一篇 | `prove_content_workbench` B15/B16；真机 attest 106×27 复现 | 实现 |
+| P2 | 条子里的输入框被通用 `input` 拉满 424px，「记下」被顶到最右 | done | `.wb-read` 加 `flex:0 0 auto` + 76×26；`#wb-read-save` 黑底、hover 不跳蓝 | `/tmp/p77-zoom.png`；第 77 轮 | 设计 |
+| P1 | 条子只说「有阅读样本」不说「阅读多少」 | next | L3 带本周这篇的实际阅读数（取 `metrics` 最新样本），说「本周闭环 1 篇，阅读 320」 | `hosts/shared/wechat_human_board.js` | 产品 |
+| P2 | 临时数据根只拷 `wechat-mp` 时侧栏「还没有群组」，内容群进不去 | done | 复验配方补一条：`desktop/rooms.json` 一起拷；已写进报告「坑」 | `harness/reports/2026-12-14-reads-backfill.md` | 实现 |
+| P0 | 生产数据仍「待发 8 / 已发 0」，真机上没有一次成功 attest | next | 人真在后台发一篇 → 点「我已在后台发表」→ 回填阅读数，记录 `publish_id` 与北极星已发 +1 | `harness/reports/` | 人 + 产品 |
+| P2 | 在办 0 时侧栏仍挂「0 未关」胶囊 / 空态两句重复 / 行距两套 | next | 三处一次改完：0 条 `hidden`、空态只留主行、侧栏行距对齐主区 11/14 | `#sbi-count` / `.sbi-none` / `.sbi-row` | 设计 |

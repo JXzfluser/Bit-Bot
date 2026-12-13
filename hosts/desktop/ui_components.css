@@ -821,6 +821,55 @@
   #content-workbench-strip .wb-actions .bb-btn { justify-content: center; padding: 4px 10px; font-size: 12px; }
   #content-workbench-strip #wb-open-draft,
   #content-workbench-strip #wb-copy-title { white-space: nowrap; }
+  /* 回填阅读数这一栏：数字输入 + 一颗键，和上面两行同一起点、同一行高。
+     输入框只收整数，宽度按 5 位留够（「10 万+」也能填成 100000）。 */
+  #content-workbench-strip .wb-metrics {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 6px;
+  }
+  #content-workbench-strip .wb-metrics[hidden] { display: none; }
+  #content-workbench-strip .wb-metrics-label {
+    font-size: 11.5px;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  #content-workbench-strip .wb-read {
+    /* 输入框在别处是被「拉满剩余宽度」的（composer 里就该那样），
+       这里是条子里的一栏，必须按自己的宽度站住，否则 424px 宽、把「记下」推到最右。 */
+    flex: 0 0 auto;
+    width: 76px;
+    height: 26px;
+    padding: 0 8px;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink);
+    background: var(--bg, #fff);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    outline: none;
+  }
+  #content-workbench-strip .wb-read:focus { border-color: var(--ink); }
+  /* 数字框的上下箭头在这种窄条里只会被误点。 */
+  #content-workbench-strip .wb-read::-webkit-inner-spin-button,
+  #content-workbench-strip .wb-read::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+  #content-workbench-strip #wb-read-save {
+    height: 26px;
+    padding: 0 10px;
+    font-size: 11.5px;
+    white-space: nowrap;
+  }
+  /* 条子里的主键是黑底（复制正文就是这个观感）；
+     这颗键跟着条走，hover 也别跳成通栏蓝。 */
+  #content-workbench-strip #wb-read-save,
+  #content-workbench-strip #wb-read-save:hover {
+    background: var(--ink);
+    color: var(--surface);
+    border: 0;
+    box-shadow: none;
+  }
+  #content-workbench-strip #wb-read-save:hover { opacity: .88; }
   /* GP-02: suggested Bot templates in the empty state */
   #welcome .wt-wrap { margin-top: 22px; text-align: center; }
   #welcome .wt-title {

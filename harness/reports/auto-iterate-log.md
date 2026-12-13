@@ -4454,3 +4454,27 @@ D41b2 就是钉这条，防下次有人「顺手把内联改回 CSS」。
 **关单（本轮闭环的证据）**
 - 提交 `9c4bdb66`（15 个文件：6 个 hosts/ + 3 个 scripts/ + 6 个 harness/）→ `issue_loop close 54 --auto-evidence --commit 9c4bdb66` 现跑门禁：65/65、eval PASS、audit 47/0、check 128/0，打印「证据过关：9c4bdb66，门禁 1 组、改动 15 个文件」。
 - `gh issue view 54` → `CLOSED`、label `bot:done`、3 条评论（接单计划 / 第 76 轮认领 / 证据关单）。
+
+## 第 77 轮 · 2026-12-14 · 发完之后那一段：L3 点亮 + 阅读数就地回填
+
+**上一轮完成情况**：第 76 轮 attest 落账（`9c4bdb66`），门禁全绿，`#54` CLOSED。
+**当前最大阻塞**：账能记了，但界面判不到 L3（`feltLoopView` 只拿 board 调、没 north），且「已发」被当成「已回填」说。
+**本轮目标**：板自带北极星数、L3 按有无阅读样本分两种说法、阅读数在条子里就地回填。
+
+**产品判断**：北极星卡在「人发完之后的两个数字」——已发（76 轮解决）与阅读（本轮）。`wechat.pipeline.metrics` 早就存在却没有界面，属于同一类欠债。顺手修掉一个更严重的死路：attest 键原本按 `level===2` 出现，本周发过一篇环到 L3 后，箱里那 8 篇再没有记账入口。
+
+**任务拆分与改动**
+1. `wechat_pipeline.js`：`weekStartMs/northCounts`（口径同 `north_star.js` 的本地周一 + history 跃迁 + `funnel(7d)`），`statusBoard()` 带 `north{...latest_published}`。
+2. `wechat_human_board.js`：`feltLoopView` 回落 `board.north`；L3 分「已发出待回填 / 价值回填」；新增 `needs_reads/can_attest`；`workbenchStripCopy` 按这一步要人做什么选篇（待回填指刚发的、已回填指下一篇）。
+3. `index.html`：`#wb-metrics` 回填栏（阅读数 + 记下 + 回车提交）、`saveWorkbenchReads()`、attest 可见条件改 `copy.canAttest`、三语五句。
+4. `preload.js`：`wx.metrics` + 岔路口；`main.js`：`bitbot:wx:metrics` 未起运行时如实回 unavailable。
+5. `ui_components.css`：回填栏与黑底「记下」，输入框 `flex:0 0 auto`。
+6. 门禁：`prove_content_workbench` B1–B16（43/0）、`prove_felt_loop` F11–F12（12/0）、`prove_runtime_parity` 加 `wx.metrics`。
+
+**验证**：`gate --all` 65/65、`eval_wechat --all` PASS、`harness_audit` 47/0、`check_harness` 128/0、`moon test` 460/460。真机（临时数据根 `/tmp/bb-north`）L3 待回填 → 填 320 → 记下 → 翻「价值回填 / 本周已闭环 1 篇；箱里还有 8 篇」，`metrics.json` 落 `{read:320,source:"manual"}`，`north_star` 与板同读数。
+
+**产物**：`harness/reports/2026-12-14-reads-backfill.md`、`D-052`、截图 `/tmp/p77-final1.png`（待回填）、`/tmp/p77-final2.png`（填数态）、`/tmp/p77-b.png`（回填后）。
+
+**未完成**：生产数据未动（真实账号仍「待发 8 / 已发 0」，等真发一篇）；只回填阅读数；需求台三条观感仍排队。
+
+**下一轮建议**：条子把「阅读 320」这种实际数字说出来；核对 `manual-*` 与周复盘口径；需求台三条观感一次收完。

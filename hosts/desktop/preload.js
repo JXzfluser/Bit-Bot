@@ -181,6 +181,7 @@ const CHANNEL_TO_METHOD = {
   "bitbot:wx:board": "wechat.pipeline.board",
   "bitbot:wx:article": "wechat.pipeline.get",
   "bitbot:wx:attest": "wechat.pipeline.attest",
+  "bitbot:wx:metrics": "wechat.pipeline.metrics",
   "bitbot:daemon:ensure": "daemon.ensure",
   "bitbot:file:readText": "file.readText",
   "bitbot:webfetch": "webfetch",
@@ -831,6 +832,8 @@ contextBridge.exposeInMainWorld("bitbot", {
     run: (payload) => invoke("bitbot:wx:run", payload || {}),
     /* 人发完点一下：把「人确认已发」记进 publish.json 并进 track（不调微信接口）。 */
     attest: (id, opt) => invoke("bitbot:wx:attest", Object.assign({ id: String(id || "") }, opt || {})),
+    /* 人看一眼后台把阅读数填回来：未认证号拿不到 datacube，这个数只能人给。 */
+    metrics: (id, opt) => invoke("bitbot:wx:metrics", Object.assign({ id: String(id || "") }, opt || {})),
   },
   secrets: {
     status: () => invoke("bitbot:secrets:status"),

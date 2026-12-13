@@ -288,7 +288,7 @@ function cdpUp() {
   const main = fs.readFileSync(path.join(REPO, "hosts/desktop/main.js"), "utf8");
   if (/id="wb-attest"/.test(html) && /wbAttestBtn/.test(html)) ok("A7 工作条有一个「我已在后台发表」键");
   else bad("A7", "缺 #wb-attest 或文案键");
-  if (/attBtn\.hidden = !\(art && art\.id && Number\(copy\.level\) === 2\)/.test(html)) ok("A8 只有 L2「轮到你发」时出现");
+  if (/attBtn\.hidden = !\(art && art\.id && copy\.canAttest\)/.test(html)) ok("A8 只在有稿等人点发表时出现（第二次发表也有入口）");
   else bad("A8", "可见条件不在 L2");
   if (/attestWorkbenchPublished/.test(html) && /closest\("#wb-attest"\)/.test(html)) ok("A9 点击走 attestWorkbenchPublished（不另开页面）");
   else bad("A9", "点击未接线");
@@ -299,6 +299,116 @@ function cdpUp() {
   const langs = ["我已在后台发表", "我已在後台發表", "I published it"];
   if (langs.every((t) => html.includes(t))) ok("A12 三语文案齐");
   else bad("A12", "缺语言：" + langs.filter((t) => !html.includes(t)).join(","));
+}
+
+/* ── B· 发完之后那一段：板自己带北极星数，条子才翻得到 L3 ──────────
+   76 轮之前 feltLoopView 只拿 board 调、没有 north，level 永远停在 L1/L2：
+   人点完「我已在后台发表」，条子还喊「去发表」。这里锁住两件事：
+   ① board.north 的两个数与 north_star 同口径；② 已发但没阅读样本时，
+   条子说的是「还差一次阅读回填」，不是「本周已有回填」。 */
+{
+  const os = require("os");
+  const { createWechatPipeline } = require(path.join(REPO, "hosts/shared/wechat_pipeline.js"));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "bb-north-"));
+  const pipe = createWechatPipeline({ dataRoot: tmp, mp: null, now: () => Date.parse("2026-12-14T02:00:00Z") });
+  const dir = pipe.paths.articlesDir;
+  const mk = (id, stage, pub) => {
+    const d = path.join(dir, id);
+    fs.mkdirSync(d, { recursive: true });
+    fs.writeFileSync(path.join(d, "state.json"), JSON.stringify({ id, title: id, stage, history: [], created_at: "2026-12-13T00:00:00Z" }));
+    fs.writeFileSync(path.join(d, "draft.md"), "# hi");
+    if (pub) fs.writeFileSync(path.join(d, "publish.json"), JSON.stringify(pub));
+  };
+  mk("pub1", "publish", { mode: "draft", media_id: "M1", at: "2026-12-13T00:00:00Z" });
+
+  const b0 = pipe.statusBoard();
+  const n0 = b0.north || {};
+  const wk = new Date(n0.week_from || 0);
+  if (n0.published_this_week === 0 && n0.reads_n === 0 && wk.getDay() === 1 && wk.getHours() === 0) {
+    ok("B1 板自带 north：本周已发 0 / 阅读样本 0，周起点是本地周一 00:00");
+  } else bad("B1", JSON.stringify(n0));
+
+  const f0 = feltLoopView(b0);
+  if (f0.level === 2 && !f0.needs_reads) ok("B2 有稿在箱、本周还没发 → L2（不误报已发）");
+  else bad("B2", JSON.stringify({ level: f0.level, needs: f0.needs_reads }));
+
+  pipe.attestPublished("pub1", { by: "owner" });
+  const b1 = pipe.statusBoard();
+  const n1 = b1.north || {};
+  if (n1.published_this_week === 1 && n1.latest_published && n1.latest_published.id === "pub1") {
+    ok("B3 人记完账：本周已发 +1，且带出「刚发的是哪篇」");
+  } else bad("B3", JSON.stringify(n1));
+
+  const f1 = feltLoopView(b1);
+  if (f1.level === 3 && f1.needs_reads && /待回填/.test(f1.level_label)
+      && !/已有阅读回填/.test(f1.strip_headline) && /阅读数/.test(f1.you_do)) {
+    ok("B4 已发未回填：L3 说「还差一次阅读回填」，不冒充已有回填");
+  } else bad("B4", JSON.stringify({ level: f1.level, label: f1.level_label, head: f1.strip_headline, you: f1.you_do }));
+
+  const copy1 = workbenchStripCopy(b1);
+  if (copy1.level === 3 && copy1.needsReads && copy1.article && copy1.article.id === "pub1") {
+    ok("B5 条子指着刚发出去的那篇（不是等人发的那篇）");
+  } else bad("B5", JSON.stringify({ level: copy1.level, needs: copy1.needsReads, art: copy1.article }));
+
+  pipe.recordMetrics("pub1", { read: 120, share: 3 });
+  const b2 = pipe.statusBoard();
+  const f2 = feltLoopView(b2);
+  if ((b2.north || {}).reads_n === 1 && f2.level === 3 && !f2.needs_reads && /价值回填/.test(f2.level_label)) {
+    ok("B6 填进阅读数：north 读到样本，条子翻到「价值回填」且不再要数字");
+  } else bad("B6", JSON.stringify({ north: b2.north, level: f2.level, needs: f2.needs_reads, label: f2.level_label }));
+
+  const b3 = Object.assign({}, b2, { north: Object.assign({}, b2.north, { latest_published: { id: "pub1", title: "pub1" } }) });
+  const nextNeed = [{ id: "pub2", title: "下一篇", in_draft_box: true, who: "you" }];
+  const b4 = Object.assign({}, b3, { need_you: nextNeed });
+  const c4 = workbenchStripCopy(b4);
+  if (c4.level === 3 && c4.canAttest && c4.article && c4.article.id === "pub2" && !c4.needsReads) {
+    ok("B15 本周已闭环、箱里还有稿：条子指向下一篇，且还能记账");
+  } else bad("B15", JSON.stringify({ level: c4.level, can: c4.canAttest, art: c4.article, needs: c4.needsReads }));
+
+  /* 等回填这一刻：箱里明明还有稿，但这一步要人做的是填数字，
+     不能再摆一颗「我已在后台发表」把注意力拉走。 */
+  const c5 = workbenchStripCopy({
+    ok: true,
+    need_you: [{ id: "pub2", title: "下一篇", in_draft_box: true, who: "you" }],
+    bot_doing: [],
+    done: [],
+    north: { published_this_week: 1, reads_n: 0, latest_published: { id: "pub1", title: "pub1" } },
+  });
+  if (c5.level === 3 && !c5.canAttest && c5.article && c5.article.id === "pub1") {
+    ok("B16 等回填时不摆「我已在后台发表」（这一步已经做完了）");
+  } else bad("B16", JSON.stringify({ level: c5.level, can: c5.canAttest, art: c5.article }));
+
+  const l2 = feltLoopView({ ok: true, need_you: [{ id: "x", title: "待发稿" }], bot_doing: [], north: { published_this_week: 0, reads_n: 0 } });
+  if (l2.level === 2) ok("B7 板上 north 为 0 时不越级（L2 仍是 L2）");
+  else bad("B7", String(l2.level));
+  fs.rmSync(tmp, { recursive: true, force: true });
+}
+
+/* ── B· 回填栏的三处接线（静态） ───────────────────────────────── */
+{
+  const html = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const pre = fs.readFileSync(path.join(REPO, "hosts/desktop/preload.js"), "utf8");
+  const main = fs.readFileSync(path.join(REPO, "hosts/desktop/main.js"), "utf8");
+  const css = fs.readFileSync(path.join(REPO, "hosts/desktop/ui_components.css"), "utf8");
+  if (/id="wb-metrics"/.test(html) && /id="wb-read"/.test(html) && /id="wb-read-save"/.test(html)) {
+    ok("B8 条子上有「阅读数 + 记下」一栏（不开弹框、不跳页）");
+  } else bad("B8", "缺 #wb-metrics / #wb-read / #wb-read-save");
+  if (/copy\.needsReads && art && art\.id/.test(html) && /saveWorkbenchReads/.test(html) && /closest\("#wb-read-save"\)/.test(html)) {
+    ok("B9 只在「已发未回填」出现，点击走 saveWorkbenchReads");
+  } else bad("B9", "可见条件或点击未接线");
+  if (/wx\.metrics\(/.test(html) && /ev\.target\.id !== "wb-read"/.test(html)) ok("B10 填完回车即记下");
+  else bad("B10", "回车未接线");
+  if (/metrics:\s*\(id, opt\) => invoke\("bitbot:wx:metrics"/.test(pre) && /"bitbot:wx:metrics": "wechat\.pipeline\.metrics"/.test(pre)) {
+    ok("B11 preload 给 wx.metrics，且走岔路口到运行时");
+  } else bad("B11", "preload 缺 wx.metrics 或没走岔路口");
+  if (/ipcMain\.handle\("bitbot:wx:metrics"/.test(main) && /runtime_unavailable/.test(main)) {
+    ok("B12 运行时没起时如实回 unavailable（不另写一份盘）");
+  } else bad("B12", "主进程缺落回口");
+  if (/\.wb-metrics\b/.test(css) && /\.wb-read\b/.test(css)) ok("B13 回填栏有样式（同起点、同 26 高）");
+  else bad("B13", "缺 .wb-metrics / .wb-read 样式");
+  const langs = ["记下", "記下", "Record"];
+  if (langs.every((t) => html.includes('wbReadSave: "' + t + '"'))) ok("B14 三语文案齐");
+  else bad("B14", "缺语言：" + langs.filter((t) => !html.includes('wbReadSave: "' + t + '"')).join(","));
 }
 
 (async () => {

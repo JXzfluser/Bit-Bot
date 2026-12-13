@@ -2227,6 +2227,14 @@
         </div>
         <div id="wb-detail" class="wb-detail"></div>
         <div id="wb-you-do" class="wb-you-do"></div>
+        <!-- 读了多少是这轮闭环的最后一个数字，也是唯一一个机器拿不到的数：
+             未认证号 datacube 恒 48001，只能人看一眼后台再填。就地填，别再让人回终端。 -->
+        <div id="wb-metrics" class="wb-metrics" hidden>
+          <label class="wb-metrics-label" for="wb-read" data-i18n="wbReadLabel">阅读数</label>
+          <input id="wb-read" class="wb-read" type="number" min="0" step="1" inputmode="numeric"
+                 autocomplete="off" placeholder="0" aria-label="阅读数" data-i18n-aria="wbReadLabel" />
+          <button type="button" id="wb-read-save" class="bb-btn bb-btn-primary" data-i18n="wbReadSave">记下</button>
+        </div>
       </div>
       <!-- 人发一篇真正要带走的是**正文**（粘进公众号编辑器），标题只是辅助搜索。
            所以主键是「复制正文」，标题降成次键。 -->
@@ -10341,6 +10349,10 @@
         attBtn.hidden = true;
         attBtn.disabled = false;
       }
+      const metricsEl = document.getElementById("wb-metrics");
+      if (metricsEl) metricsEl.hidden = true;
+      const readEl = document.getElementById("wb-read");
+      if (readEl) readEl.value = "";
     }
 
     async function refreshWorkbenchStrip() {
@@ -10420,11 +10432,20 @@
         bodyBtn.hidden = !(art && art.id);
         bodyBtn.textContent = typeof wavegT === "function" ? wavegT("wbCopyBodyBtn") : "复制正文";
       }
+      /* 回填栏只在「已发但还没有阅读样本」这一种情形出现：
+         发完 → 条子从「去发表」换成「填阅读数」，人不用回终端。 */
+      const metricsEl = document.getElementById("wb-metrics");
+      const readInput = document.getElementById("wb-read");
+      if (metricsEl) {
+        const wantReads = Boolean(copy.needsReads && art && art.id);
+        metricsEl.hidden = !wantReads;
+        if (!wantReads && readInput) readInput.value = "";
+      }
       const attBtn = document.getElementById("wb-attest");
       if (attBtn) {
-        /* 只在「轮到你发」这一层出现：L2 且有一篇具体的稿。
-           发完点一次就记账、条子重读进 L3，键自然收起 —— 不给第二次误点的机会。 */
-        attBtn.hidden = !(art && art.id && Number(copy.level) === 2);
+        /* 键的前提是「有一篇在草稿箱等人点发表」，不是「环停在 L2」。
+           按层级藏键，本周发过一篇之后（环到 L3）就没有第二次发表的入口了。 */
+        attBtn.hidden = !(art && art.id && copy.canAttest);
         attBtn.textContent = typeof wavegT === "function" ? wavegT("wbAttestBtn") : "我已在后台发表";
         attBtn.disabled = false;
       }
@@ -10621,6 +10642,67 @@
         }
       }
     }
+
+    /* 阅读数是这轮闭环里唯一机器读不到的数（未认证号 datacube 恒 48001）。
+       人看一眼后台，把数字填进来，北极星的「已发 + 阅读」就都齐了。 */
+    async function saveWorkbenchReads() {
+      const strip = document.getElementById("content-workbench-strip");
+      const id = strip && strip.dataset.articleId ? String(strip.dataset.articleId) : "";
+      const input = document.getElementById("wb-read");
+      const btn = document.getElementById("wb-read-save");
+      const raw = input ? String(input.value || "").trim() : "";
+      if (!id) {
+        cmdToast && cmdToast("还没有可记账的稿", "warn");
+        return;
+      }
+      if (!/^\d+$/.test(raw)) {
+        cmdToast && cmdToast(typeof wavegT === "function" ? wavegT("wbReadBad") : "先填一个不小于 0 的整数", "warn");
+        if (input) input.focus();
+        return;
+      }
+      if (!window.bitbot || !window.bitbot.wx || typeof window.bitbot.wx.metrics !== "function") {
+        cmdToast && cmdToast("回填接口不可用", "warn");
+        return;
+      }
+      if (btn && btn.disabled) return;
+      const label = btn ? btn.textContent : "";
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = typeof wavegT === "function" ? wavegT("wbReadDoing") : "记账中…";
+      }
+      try {
+        const r = await window.bitbot.wx.metrics(id, { read: Number(raw) });
+        if (!r || !r.ok) {
+          cmdToast && cmdToast("没记成：" + String((r && (r.hint || r.error)) || "unknown"), "warn");
+          return;
+        }
+        if (input) input.value = "";
+        cmdToast && cmdToast(
+          typeof wavegT === "function"
+            ? String(wavegT("wbReadOk")).replace("{{v}}", String(Number(raw)))
+            : ("记下了 " + Number(raw) + " 阅读 · 这周的闭环齐了"),
+          "ok"
+        );
+        await refreshWorkbenchStrip();
+      } catch (e) {
+        cmdToast && cmdToast("没记成：" + String(e && e.message ? e.message : e), "warn");
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = label || (typeof wavegT === "function" ? wavegT("wbReadSave") : "记下");
+        }
+      }
+    }
+
+    /* 填完数字直接回车即记下，不用挪鼠标去点那颗键。 */
+    document.addEventListener("keydown", (ev) => {
+      if (ev.key !== "Enter") return;
+      if (!ev.target || ev.target.id !== "wb-read") return;
+      ev.preventDefault();
+      saveWorkbenchReads().catch((e) => {
+        cmdToast && cmdToast(String(e && e.message ? e.message : e), "warn");
+      });
+    });
 
     function roomsListFromView(view) {
       /* IPC 常见形状：{ ok, rooms: { version, rooms: [...] } } 或直接数组。 */
@@ -21928,6 +22010,11 @@
         wbAttestDoing: "记账中…",
         wbAttestOk: "已记：这篇算已发 · 接下来记阅读",
         wbAttestAlready: "已记过：这篇在账上了",
+        wbReadLabel: "阅读数",
+        wbReadSave: "记下",
+        wbReadDoing: "记账中…",
+        wbReadOk: "记下了 {{v}} 阅读 · 这周的闭环齐了",
+        wbReadBad: "先填一个不小于 0 的整数",
         wbOpenDraftBtn: "打开成稿",
         runbookEmpty: "还没有场景包",
         runbookRunBtn: "一键开跑",
@@ -23946,6 +24033,11 @@
         wbAttestDoing: "記帳中…",
         wbAttestOk: "已記：這篇算已發 · 接下來記閱讀",
         wbAttestAlready: "已記過：這篇在帳上了",
+        wbReadLabel: "閱讀數",
+        wbReadSave: "記下",
+        wbReadDoing: "記帳中…",
+        wbReadOk: "記下了 {{v}} 閱讀 · 這週的閉環齊了",
+        wbReadBad: "先填一個不小於 0 的整數",
         wbOpenDraftBtn: "打開成稿",
         runbookEmpty: "還沒有場景包",
         runbookRunBtn: "一鍵開跑",
@@ -25959,6 +26051,11 @@
         wbAttestDoing: "Recording…",
         wbAttestOk: "Recorded: counted as published · now tracking reads",
         wbAttestAlready: "Already recorded",
+        wbReadLabel: "Reads",
+        wbReadSave: "Record",
+        wbReadDoing: "Recording…",
+        wbReadOk: "Recorded {{v}} reads · this week's loop is closed",
+        wbReadBad: "Enter a whole number, 0 or more",
         wbOpenDraftBtn: "Open the draft",
         runbookEmpty: "No runbooks yet",
         runbookRunBtn: "Run it",
@@ -29871,6 +29968,13 @@
           const wbAttest = ev.target && ev.target.closest && ev.target.closest("#wb-attest");
           if (wbAttest) {
             attestWorkbenchPublished().catch((e) => {
+              cmdToast && cmdToast(String(e && e.message ? e.message : e), "warn");
+            });
+            return;
+          }
+          const wbReadSave = ev.target && ev.target.closest && ev.target.closest("#wb-read-save");
+          if (wbReadSave) {
+            saveWorkbenchReads().catch((e) => {
               cmdToast && cmdToast(String(e && e.message ? e.message : e), "warn");
             });
             return;
