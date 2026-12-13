@@ -11542,8 +11542,9 @@ function createHostFfi(repoRoot, opts = {}) {
           title: String(args.title || "").trim(),
           kind: String(args.kind || "").trim(),
           topicId: String(args.topic_id || args.topic || "").trim(),
+          form: String(args.form || "").trim(),
         });
-        return { ok: true, action, id: st.id, article: st };
+        return { ok: true, action, id: st.id, form: st.form, article: st };
       });
     }
     if (action === "report") {

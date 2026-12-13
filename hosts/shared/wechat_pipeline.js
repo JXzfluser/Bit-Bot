@@ -132,7 +132,7 @@ function createWechatPipeline(opts = {}) {
 
   /* ---- 建稿 / 阶段推进 ----------------------------------------------- */
 
-  function newArticle({ title, kind, topicId, hook }) {
+  function newArticle({ title, kind, topicId, hook, form }) {
     const day = new Date(now()).toISOString().slice(0, 10).replace(/-/g, "");
     const id = day + "-" + slug(title);
     const dir = articleDir(id);
@@ -141,6 +141,8 @@ function createWechatPipeline(opts = {}) {
       id,
       title: String(title || "").trim(),
       kind: kind || "",
+      /* form = essay（长文，默认）| card（图卡体：一张结构图 + 极短引导） */
+      form: String(form || "essay") === "card" ? "card" : "essay",
       topic_id: topicId || "",
       hook: hook || "",
       stage: "topic",
@@ -249,7 +251,11 @@ function createWechatPipeline(opts = {}) {
     const metaPath = path.join(articleDir(id), "meta.json");
     const ensured = ensureDigest(readJson(metaPath, {}), body);
     if (ensured.filled) writeJson(metaPath, ensured.meta);
-    const result = reviewContent({ title: state.title, body, meta: ensured.meta });
+    const result = reviewContent({
+      title: state.title,
+      body,
+      meta: Object.assign({}, ensured.meta, { form: state.form || ensured.meta.form || "essay" }),
+    });
     const record = Object.assign({}, result, {
       article_id: id,
       draft_sha1: sha1(body),

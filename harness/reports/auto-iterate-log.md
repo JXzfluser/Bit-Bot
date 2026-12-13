@@ -2494,3 +2494,43 @@ gate --all **43/47**（不是全绿，见下）。
 1. 审稿只出 warn 时自动收口（改标题/补摘要），别再拿这类问题打断人。
 2. 给 5 篇裸稿批量补 arch 图（`card` + 归档），把「没配图 5」降到 0。
 3. 「今天」屏露出「等发表 N / 没配图 M / 标题告警 K」，人打开就知道该点哪篇。
+
+---
+
+## 第 35 轮（2026-12-13）：内容「不对」的根在体裁——补上图卡体
+
+**用户的判断是对的，我上一轮交付的形态错了。** 他要的参考形态是「一张彩色结构信息图 + 极短引导文」，
+我给他的是 1031 字长文 + 一张配图：图和文章各说一遍，列表页还挂着 60 字半句。
+更根本的问题在规则层：`reviewContent` 只有一套长文硬指标（正文≥600 字、要有表格或 ≥4 条清单、文末 A/B），
+**任何稿子都会被逼成长文**——图卡体永远过不了审，或者过审了也变成一篇复述。
+
+**本轮改动（体裁是一等公民）**
+1. `hosts/shared/wechat_review.js`：`meta.form` 决定规则。
+   - `card`（图卡体）：正文 80–420 字（>420 提醒「在抢图的活」）；必须配图（审稿时缺图先提醒，硬闸留在 publish）；结尾要有一句问话；不套表格/清单/A-B；人味分底线 55（长文仍是 70）。
+   - `essay`（默认）：原规则一条不动，`body_too_short` 600 字门槛保留。
+   - `stats` 里回报 `form` 与 `cards`，界面/CLI 都能看见这篇是什么体裁。
+2. `hosts/shared/wechat_pipeline.js`：`newArticle({form})` 落 `state.form`，`reviewArticle` 把 form/cards 带进审稿。
+3. `hosts/shared/host_ffi.js`：`new` 透传 `form`，返回里带 `form`。
+4. `cmd/desktop_turn/agent_loop_product_tools.mbt`：`wechat_mp` schema 加 `form`（enum essay/card），
+   description 写清「card=一张结构图承载全部内容，正文只写 80–420 字引导；draft 不要把图的拆解再用文字复述」。
+   内核已重建（`desktop_turn.exe` 11:38）。
+5. `scripts/wx.js`：`new --form card`。
+
+**用新体裁真产出一篇（对照上一轮那一篇）**
+- `20261213-草稿箱堆了-9-篇-5-篇是裸稿`：正文 94 字 / 3 段 / 结尾一句问话；arch 图 1080×1760；
+  `review: ok=true, blockers=[], warns=[]`；`stats{chars:94, form:"card", cards:1}`；摘要「草稿箱里躺着 9 篇等发表的稿子，5 篇一张图都没有。」
+- 对比上一轮的 `20261213-为什么我的稿子进了草稿箱-却一张图都没有`：1031 字正文 + 同一张图，读者要在文里读一遍、在图里再看一遍。
+- 图片：`data/wechat-mp/articles/20261213-草稿箱堆了-9-篇-5-篇是裸稿/cards/arch-01.png`（1080×1760，131KB）
+
+**验证**
+- `moon test`：460/460（改了 .mbt）
+- `moon build --target native`：通过，内核二进制更新时间戳
+- `node scripts/gate.js --all`：**50/50**（99.0s，含 prove_gp96 重编译）
+- `node scripts/eval_wechat.js --all`：PASS（20/20 + 5/5，长文体题库没被放宽）
+- `prove_wechat_pipeline` 新增 W-47…W-53 七条：图卡体能过审 / stats 记体裁 / 不套 600 字 / 超 420 字提醒 /
+  缺图先提醒 / 审稿不因缺图拦死 / 长文 600 字门槛仍在 → 113/0
+
+**还没做**
+- 图卡体的「图」目前仍要人（或 Bot）手写 arch spec；下一步应让 `plan` 直接产出 spec 雏形（题干→6 行主流程 + 断点/代价两栏）。
+- 这篇新稿停在 review，没有 publish（上一轮已进过一篇，避免草稿箱再堆）。
+- 北极星仍 0 篇发表。

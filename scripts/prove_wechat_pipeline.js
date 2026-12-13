@@ -626,6 +626,49 @@ async function main() {
     );
   }
 
+  /* ---- 9b. 体裁：图卡体（card）不该被长文的硬指标拦下 ---------------- */
+  {
+    const cardBody = [
+      "草稿箱里躺着 9 篇等发表的稿子，5 篇一张图都没有。",
+      "",
+      "不是没人写，是流程里少了「出图」这一关：正文写完就进了草稿箱。",
+      "",
+      "图里那条链路断在第 5 步，看一眼就明白。",
+      "",
+      "你的草稿箱里，最近一篇有图吗？",
+    ].join("\n");
+    const card = reviewContent({
+      title: "9 篇待发稿，5 篇一张图都没有",
+      body: cardBody,
+      meta: { form: "card", cards: ["a.png"], digest: "草稿箱里 9 篇待发，5 篇没图。" },
+    });
+    check(card.ok === true, "W-47 图卡体 120 字 + 一张图能过审", JSON.stringify(card.blockers));
+    check(card.stats.form === "card", "W-48 stats 记着体裁", card.stats.form);
+    check(!card.blockers.some((b) => b.code === "body_too_short"), "W-49 图卡体不套 600 字门槛");
+
+    const fat = reviewContent({
+      title: "9 篇待发稿，5 篇一张图都没有",
+      body: cardBody + "\n" + "这段是多余的复述。".repeat(80),
+      meta: { form: "card", cards: ["a.png"], digest: "x" },
+    });
+    check(fat.warns.some((w) => w.code === "card_body_overweight"), "W-50 图卡体正文超 420 字要提示在抢图的活");
+
+    const noCards = reviewContent({
+      title: "9 篇待发稿，5 篇一张图都没有",
+      body: cardBody,
+      meta: { form: "card", digest: "x" },
+    });
+    check(noCards.warns.some((w) => w.code === "no_cards_yet"), "W-51 图卡体没图时先提醒（硬闸在 publish）");
+    check(!noCards.blockers.some((b) => b.code === "no_cards_in_article"), "W-52 审稿阶段不因缺图直接拦死");
+
+    const essay = reviewContent({
+      title: "9 篇待发稿，5 篇一张图都没有",
+      body: cardBody,
+      meta: { form: "essay", digest: "x" },
+    });
+    check(essay.blockers.some((b) => b.code === "body_too_short"), "W-53 长文体 600 字门槛还在（没被放宽）");
+  }
+
   /* ---- 10. 摘要（列表页第一句）不能是小标题或断句残片 ------------------ */
   {
     const root = tmpRoot("digest");

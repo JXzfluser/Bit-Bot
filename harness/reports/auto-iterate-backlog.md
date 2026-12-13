@@ -205,3 +205,15 @@
 | P1 | 5 篇裸稿补 arch 图 | 待做 | `waiting_without_cards` 5→0 | 各稿 `meta.cards` | 内容 + Host |
 | P1 | D1 真发表一篇 | 待拍板（人点发表） | `published_this_week` 0→1；insight 出现阅读样本 | `harness/reports/north-star-latest.md` | 人 |
 | P2 | 「今天」屏露出三行事实 | 待做 | 首屏可见 等发表/没配图/标题告警 | `docs/product/ops-loop.md` §七 | 桌面 |
+
+## 第 35 轮（体裁：图卡体）
+
+| 优先级 | 任务 | 状态 | 验收标准 | 证据路径 | 负责人/角色 |
+|---|---|---|---|---|---|
+| P0 | 体裁 form（card/essay）进审稿 | done | card 体 94 字 + 1 图 → ok=true、0 blocker 0 warn；essay 600 字门槛不变 | `hosts/shared/wechat_review.js`；prove W-47…W-53（113/0） | Host |
+| P0 | 图卡体真产出一篇 | done | 正文 ≤420 字、结尾问句、arch 图归档、摘要整句 | `data/wechat-mp/articles/20261213-草稿箱堆了-9-篇-5-篇是裸稿/` | 迭代负责人 |
+| P0 | 内核 schema 支持 form | done | `wechat_mp.new` 可传 form；moon test 460/460 | `cmd/desktop_turn/agent_loop_product_tools.mbt` | 内核 |
+| P1 | plan 直接给 arch spec 雏形 | 待做 | plan 的每条选题带 `card_spec`（6 行主流程 + 断点/代价），Bot 不用现编 | `wechat_insight.planNext` | Host |
+| P1 | 图卡体的图与正文去重检查 | 待做 | 正文里出现图里的条目名 → warn「别复述图」 | `wechat_review` | Host |
+| P1 | D1 真发表一篇 | 待拍板（人点发表） | `published_this_week` 0→1 | `harness/reports/north-star-latest.md` | 人 |
+| P2 | 5 篇旧裸稿补图 | 待做 | `waiting_without_cards` 5→0 | 各稿 `meta.cards` | 内容 |

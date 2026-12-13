@@ -285,8 +285,8 @@ async function main() {
 
   if (cmd === "new") {
     if (!a.title) return fail("缺 --title");
-    const s = pipe.newArticle({ title: a.title, kind: a.kind || "", topicId: a.topic || "", hook: a.hook || "" });
-    say({ ok: true, id: s.id, stage: s.stage });
+    const s = pipe.newArticle({ title: a.title, kind: a.kind || "", topicId: a.topic || "", hook: a.hook || "", form: a.form || "" });
+    say({ ok: true, id: s.id, stage: s.stage, form: s.form });
     return;
   }
 
