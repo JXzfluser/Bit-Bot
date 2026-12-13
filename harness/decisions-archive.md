@@ -133,3 +133,18 @@ Box 一开机就 `Cannot find module`，只是没人打完包再 require 一遍�
    一遍，并断言包里读得到 6 张卡、认得出一棒、四行短标准拼得出来。
 5. 已知债写进 `scripts/box_pack_baseline.json`（第 44 轮 1 条，第 45 轮已清零：见 D-021），
    **只许缩短**：新死簇红，修好后不删基线也红（僵尸基线等于把伤口藏起来）。
+
+## D-021 平铺包的路径差在打包层改（2026-12-13，第 45 轮）
+`hosts/desktop/*.js` 的 `require("../shared/X")` 在仓库里对，进平铺包就指到包外；
+`room_orchestrator → room_context` 因此被 try/catch 咽成「Bot 没写交接」。
+决策：`scripts/box_relink_shared.js` 打包时只改「包里确有副本」的那几条，源文件不动；
+指不到的留给 `check_box_requires` 红。验收：`prove_box_pack_list` B6。
+
+## D-022 工具链只认「版本够的那一份」，别把 ~/.moon/bin 顶到 PATH 最前（2026-12-13，第 46 轮）
+症状：第 45 轮打包报 172 个 trait 错误、零二进制，源头是脚本开头那句
+`export PATH="${HOME}/.moon/bin:${PATH}"`——不管 PATH 上有没有新版，都换成旧版。
+决策：脚本一律经 `scripts/moon_env.sh`：按 BITBOT_MOON → PATH → BITBOT_MOON_FALLBACKS 找
+**第一个版本 ≥ 0.1.20261207（D-016）**的 moon，换二进制时同步换 MOON_HOME；
+找不到就 exit 2，并打出每份候选的版本（不许再用 172 个假错误替它说话）。
+只跑 node 的脚本走 `bitbot_use_moon_soft`：有新版就用，没有就不动 PATH、不失败。
+验收：`scripts/prove_moon_env.js` S1–S8，进 `gate --all`。

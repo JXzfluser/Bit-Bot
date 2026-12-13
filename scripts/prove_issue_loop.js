@@ -1,0 +1,216 @@
+#!/usr/bin/env node
+"use strict";
+
+/**
+ * 门禁：issue 闭环通道不许有两处说谎。
+ *
+ *   1) 「已出计划」不能是空话 —— 四个角色、验收四条、关单方式都得在评论里；
+ *   2) 「已完成、关闭」不能靠嘴 —— 证据不全（门禁红 / commit 假 / 改了 hosts/）
+ *      必须拒绝关单，且**真的不调 gh issue close**。
+ *
+ * 全程用 mock gh（BITBOT_GH_BIN），一个字节都不发到真 GitHub。
+ */
+
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+const { spawnSync } = require("child_process");
+
+const REPO = path.resolve(__dirname, "..");
+const SCRIPT = path.join(REPO, "scripts/issue_loop.js");
+const {
+  guessType, rolesFor, planComment, needsInfoComment, judgeEvidence, bodyTooThin, PLAN_MARK,
+} = require(SCRIPT);
+
+let pass = 0;
+let fail = 0;
+function ok(name, cond, detail) {
+  if (cond) { pass += 1; process.stdout.write("  ✓ " + name + "\n"); }
+  else { fail += 1; process.stdout.write("  ✗ " + name + (detail ? "  → " + detail : "") + "\n"); }
+}
+
+const TMP = fs.mkdtempSync(path.join(os.tmpdir(), "bitbot-issue-loop-"));
+const MOCK = path.join(TMP, "gh-mock");
+const LOG = path.join(TMP, "ghlog");
+fs.mkdirSync(LOG, { recursive: true });
+
+fs.writeFileSync(MOCK, `#!/usr/bin/env node
+const fs = require("fs");
+const path = require("path");
+const LOG = process.env.BITBOT_GH_MOCK_DIR;
+const args = process.argv.slice(2);
+const rec = (f, s) => fs.appendFileSync(path.join(LOG, f), s + "\\n");
+rec("calls.log", args.join(" "));
+const has = (s) => args.includes(s);
+const val = (s) => { const i = args.indexOf(s); return i >= 0 ? args[i + 1] : ""; };
+const rest = () => args.filter((a) => !a.startsWith("--") && !a.startsWith("-")).join(" ");
+
+if (args[0] === "label" && args[1] === "create") { rec("labels.log", args[2]); process.exit(0); }
+
+if (args[0] === "issue" && args[1] === "list") {
+  const f = has("bot:queued") ? "queued.json" : "all.json";
+  process.stdout.write(fs.readFileSync(path.join(LOG, f), "utf8"));
+  process.exit(0);
+}
+
+if (args[0] === "issue" && args[1] === "view") {
+  const n = args[2];
+  const f = path.join(LOG, "issue-" + n + ".json");
+  if (!fs.existsSync(f)) { process.stderr.write("no issue " + n); process.exit(1); }
+  process.stdout.write(fs.readFileSync(f, "utf8"));
+  process.exit(0);
+}
+
+if (args[0] === "issue" && args[1] === "comment") {
+  const n = args[2];
+  const body = fs.readFileSync(0, "utf8");
+  const dir = path.join(LOG, "comments");
+  fs.mkdirSync(dir, { recursive: true });
+  fs.appendFileSync(path.join(dir, n + ".md"), "\\n---\\n" + body);
+  process.exit(0);
+}
+
+if (args[0] === "issue" && args[1] === "edit") { rec("edits.log", args.join(" ")); process.exit(0); }
+if (args[0] === "issue" && args[1] === "close") { rec("closed.log", args.join(" ")); process.exit(0); }
+if (args[0] === "issue" && args[1] === "create") {
+  const body = fs.readFileSync(0, "utf8");
+  rec("created.log", args.join(" ") + " || body=" + body.length);
+  process.stdout.write("https://github.com/mock/mock/issues/1\\n");
+  process.exit(0);
+}
+process.exit(0);
+`, { mode: 0o755 });
+
+function sh(args, opts) {
+  const o = opts || {};
+  const r = spawnSync("node", [SCRIPT].concat(args), {
+    cwd: REPO,
+    encoding: "utf8",
+    input: o.input,
+    env: Object.assign({}, process.env, { BITBOT_GH_BIN: MOCK, BITBOT_GH_MOCK_DIR: LOG }, o.env || {}),
+  });
+  return { code: r.status === null ? 1 : r.status, out: (r.stdout || "").trim(), err: (r.stderr || "").trim() };
+}
+
+function read(f) {
+  const p = path.join(LOG, f);
+  return fs.existsSync(p) ? fs.readFileSync(p, "utf8") : "";
+}
+
+function resetLogs() {
+  for (const f of ["calls.log", "labels.log", "edits.log", "closed.log", "created.log"]) {
+    const p = path.join(LOG, f);
+    if (fs.existsSync(p)) fs.unlinkSync(p);
+  }
+  const cdir = path.join(LOG, "comments");
+  if (fs.existsSync(cdir)) for (const f of fs.readdirSync(cdir)) fs.unlinkSync(path.join(cdir, f));
+}
+
+function writeFixture(name, obj) {
+  fs.writeFileSync(path.join(LOG, name), JSON.stringify(obj));
+}
+
+const HEAD = spawnSync("git", ["rev-parse", "HEAD"], { cwd: REPO, encoding: "utf8" }).stdout.trim();
+const GOOD_CHANGED = ["scripts/issue_loop.js", "scripts/prove_issue_loop.js", "harness/reports/auto-iterate-log.md"];
+
+function goodEvidence(over) {
+  return Object.assign({
+    issue: 7,
+    commit: HEAD,
+    gates: { prove_issue_loop: { pass: 20, fail: 0 }, gate_all: { pass: 63, fail: 0 } },
+    evals: { eval_wechat: "PASS", harness_audit: "47/0", check_harness: "128/0" },
+    changed: GOOD_CHANGED.slice(),
+    artifacts: ["harness/reports/2026-12-13-issue-loop.md"],
+  }, over || {});
+}
+
+process.stdout.write("prove_issue_loop\n");
+
+/* ---- P1–P8 分类、角色、计划评论 ---- */
+ok("P1 「坏了」判 bug", guessType("草稿箱按钮点了没反应，坏了", "") === "bug");
+ok("P2 「口径写清楚」判 doc", guessType("把 plan 的口径写清楚", "") === "doc");
+ok("P3 其余判 feature", guessType("加一个 issue 入口", "") === "feature");
+ok("P4 feature 四角色齐全且有序", rolesFor("feature").join(",") === "product,arch,eng,qa");
+ok("P5 bug 只要实现+验证", rolesFor("bug").join(",") === "eng,qa");
+ok("P6 未知类型不崩，落回 feature", rolesFor("whatever").length === 4);
+
+const plan = planComment({ number: 7, title: "加一个 issue 入口", body: "每次需求都建 issue，Bot 自动接单处理。", type: "feature" });
+ok("P7 计划里有四个角色行", ["product", "arch", "eng", "qa"].every((r) => plan.includes("| " + r + " |")));
+ok("P7b 计划里有四条验收（含关单闸）", (plan.match(/- \[ \] /g) || []).length === 4 && /gate --all/.test(plan) && /harness\/.*docs\/.*scripts\//.test(plan));
+ok("P7c 计划带幂等标记", plan.includes(PLAN_MARK));
+const planBug = planComment({ number: 8, title: "坏了", body: "点了没反应", type: "bug" });
+ok("P8 bug 计划只排实现+验证", planBug.includes("| eng |") && planBug.includes("| qa |") && !planBug.includes("| product |"));
+ok("P8b 正文太薄能识别", bodyTooThin("帮我弄一下") && !bodyTooThin("把草稿箱里的摘要改成正文里那句，不要机器截断"));
+ok("P8c 退回评论问的是「从什么样变成什么样」", /从什么样变成什么样/.test(needsInfoComment({ body: "帮我弄一下" })));
+
+/* ---- P9–P15 关单闸 ---- */
+const v1 = judgeEvidence(goodEvidence(), { issue: 7, repo: REPO });
+ok("P9 证据齐 → 放行", v1.ok === true, v1.codes.join(","));
+ok("P10 门禁有红 → 拒", (() => { const v = judgeEvidence(goodEvidence({ gates: { gate_all: { pass: 60, fail: 3 } } }), { issue: 7 }); return !v.ok && v.codes.includes("gate_red:gate_all"); })());
+ok("P11 commit 不存在 → 拒", (() => { const v = judgeEvidence(goodEvidence({ commit: "deadbeefdeadbeef" }), { issue: 7 }); return !v.ok && v.codes.includes("commit_unknown"); })());
+ok("P12 改了 hosts/ → 拒", (() => { const v = judgeEvidence(goodEvidence({ changed: GOOD_CHANGED.concat(["hosts/desktop/main.js"]) }), { issue: 7 }); return !v.ok && v.codes.includes("out_of_boundary"); })());
+ok("P13 一个文件都没改 → 拒", (() => { const v = judgeEvidence(goodEvidence({ changed: [] }), { issue: 7 }); return !v.ok && v.codes.includes("no_change"); })());
+ok("P14 缺一项必查 → 拒", (() => { const v = judgeEvidence(goodEvidence({ evals: { eval_wechat: "PASS", harness_audit: "47/0" } }), { issue: 7 }); return !v.ok && v.codes.includes("eval_missing:check_harness"); })());
+ok("P15 issue 号对不上 → 拒", (() => { const v = judgeEvidence(goodEvidence(), { issue: 9 }); return !v.ok && v.codes.includes("issue_mismatch"); })());
+ok("P15b 一条门禁都没跑 → 拒", (() => { const v = judgeEvidence(goodEvidence({ gates: {} }), { issue: 7 }); return !v.ok && v.codes.includes("no_gate"); })());
+
+/* ---- P16–P18 tick ---- */
+const issue7 = { number: 7, title: "加一个 issue 入口", body: "每次需求都建 issue，Bot 自动接单处理，按角色分工，改完关单。", state: "OPEN", labels: [{ name: "bot:queued" }] };
+const issue9 = { number: 9, title: "帮我弄一下", body: "帮我弄一下", state: "OPEN", labels: [{ name: "bot:queued" }] };
+
+resetLogs();
+writeFixture("queued.json", [issue7, issue9]);
+const dry = sh(["tick"]);
+ok("P16 tick 默认 dry-run 不写 GitHub", read("comments/7.md") === "" && read("edits.log") === "" && read("comments/9.md") === "", dry.out);
+ok("P16b dry-run 也会说要出几条计划", /将出计划 1 条/.test(dry.out), dry.out);
+
+resetLogs();
+writeFixture("queued.json", [issue7, issue9]);
+const app = sh(["tick", "--apply"]);
+const c7 = read("comments/7.md");
+const c9 = read("comments/9.md");
+ok("P17 apply 给 #7 发了计划评论", c7.includes(PLAN_MARK), c7.slice(0, 80));
+ok("P17b apply 把 #7 从 queued 挪到 planned 并打角色标签", /issue edit 7/.test(read("edits.log")) && /bot:planned/.test(read("edits.log")) && /role\/product/.test(read("edits.log")) && /--remove-label bot:queued/.test(read("edits.log")), read("edits.log"));
+ok("P17c apply 会先建标签（幂等 --force）", /bot:queued/.test(read("labels.log")), read("labels.log").slice(0, 60));
+ok("P18 薄正文 #9 退回问人，不硬编计划", c9.includes("还开不了工") && !c9.includes(PLAN_MARK), c9.slice(0, 60));
+ok("P18b #9 打 needs-info 标签", /bot:needs-info/.test(read("edits.log")));
+ok("P18c 输出如实报「退回 1 条」", /退回 1 条/.test(app.out), app.out);
+
+/* ---- P19–P20 close 端到端 ---- */
+resetLogs();
+writeFixture("issue-7.json", issue7);
+const evBad = path.join(TMP, "ev-bad.json");
+fs.writeFileSync(evBad, JSON.stringify(goodEvidence({ gates: { gate_all: { pass: 60, fail: 3 } } })));
+const closeBad = sh(["close", "7", "--evidence", evBad]);
+ok("P19 门禁红时 close 返回 2", closeBad.code === 2, closeBad.out);
+ok("P19b 门禁红时**没有**调 gh issue close", read("closed.log") === "", read("closed.log"));
+ok("P19c 把差在哪贴在 issue 里", /证据不全/.test(read("comments/7.md")) && /还有 3 条红/.test(read("comments/7.md")));
+
+resetLogs();
+writeFixture("issue-7.json", issue7);
+const evOK = path.join(TMP, "ev-ok.json");
+fs.writeFileSync(evOK, JSON.stringify(goodEvidence()));
+const closeOK = sh(["close", "7", "--evidence", evOK]);
+ok("P20 证据齐 → close 成功", closeOK.code === 0, closeOK.out);
+ok("P20b 真调了 gh issue close --reason completed", /issue close 7 --reason completed/.test(read("closed.log")), read("closed.log"));
+ok("P20c 关单前打 bot:done", /bot:done/.test(read("edits.log")));
+ok("P20d 证据评论里有 commit 与门禁数", /prove_issue_loop 20\/0/.test(read("comments/7.md")));
+
+/* ---- P21–P22 open / status ---- */
+resetLogs();
+const openDry = sh(["open", "--title", "测试需求", "--body", "每次需求都建 issue，自动接单处理。", "--dry-run"]);
+ok("P21 open dry-run 不建单", read("created.log") === "" && /dry-run/.test(openDry.out), openDry.out);
+ok("P21b open 按类型带角色标签", /role\/product/.test(openDry.out) && /bot:queued/.test(openDry.out), openDry.out);
+
+resetLogs();
+const openReal = sh(["open", "--title", "测试需求", "--body", "每次需求都建 issue，自动接单处理。"]);
+ok("P22 open 真建单（mock）带 title 与标签", /--title 测试需求/.test(read("created.log")) && /--label req,bot:queued,role\/product/.test(read("created.log")), read("created.log"));
+ok("P22b open 正文走 stdin 而不是命令行", /body=20/.test(read("created.log")), read("created.log"));
+
+resetLogs();
+writeFixture("all.json", [{ number: 7, title: "加一个 issue 入口", state: "OPEN", labels: [{ name: "bot:building" }, { name: "role/eng" }] }]);
+const st = sh(["status"]);
+ok("P23 status 按状态与角色列单", /#7/.test(st.out) && /bot:building/.test(st.out) && /eng/.test(st.out), st.out);
+
+process.stdout.write("\nPASS=" + pass + " FAIL=" + fail + "\n");
+process.exit(fail === 0 ? 0 : 1);

@@ -1,23 +1,8 @@
-# 决策记录（最近 8 条：D-021 ~ D-028；更早的 D-001 ~ D-020 见 `decisions-archive.md`）
+# 决策记录（最近 7 条：D-023 ~ D-029；更早的 D-001 ~ D-020 见 `decisions-archive.md`）
 
 > 只写「以后会照着做」的结论：为什么这么定、边界在哪、怎么验证。
 > 新决策追加在末尾，编号递增；超过 80 行就把最老的挪进归档（归档只留痕，不改结论）。
 > 代码注释里提到 D-011 ~ D-015 的地方，去归档里查——编号不变。
-
-## D-021 平铺包的路径差在打包层改（2026-12-13，第 45 轮）
-`hosts/desktop/*.js` 的 `require("../shared/X")` 在仓库里对，进平铺包就指到包外；
-`room_orchestrator → room_context` 因此被 try/catch 咽成「Bot 没写交接」。
-决策：`scripts/box_relink_shared.js` 打包时只改「包里确有副本」的那几条，源文件不动；
-指不到的留给 `check_box_requires` 红。验收：`prove_box_pack_list` B6。
-
-## D-022 工具链只认「版本够的那一份」，别把 ~/.moon/bin 顶到 PATH 最前（2026-12-13，第 46 轮）
-症状：第 45 轮打包报 172 个 trait 错误、零二进制，源头是脚本开头那句
-`export PATH="${HOME}/.moon/bin:${PATH}"`——不管 PATH 上有没有新版，都换成旧版。
-决策：脚本一律经 `scripts/moon_env.sh`：按 BITBOT_MOON → PATH → BITBOT_MOON_FALLBACKS 找
-**第一个版本 ≥ 0.1.20261207（D-016）**的 moon，换二进制时同步换 MOON_HOME；
-找不到就 exit 2，并打出每份候选的版本（不许再用 172 个假错误替它说话）。
-只跑 node 的脚本走 `bitbot_use_moon_soft`：有新版就用，没有就不动 PATH、不失败。
-验收：`scripts/prove_moon_env.js` S1–S8，进 `gate --all`。
 
 ## D-023 出图前先过 spec 闸：空壳不许渲成「成功」，图上字以正文为准（2026-12-13，第 47 轮）
 症状：`{kind:"arch", title:"空壳测一下"}` 也能 exit 0——渲出 1080×1760、内容只占顶部、
@@ -77,3 +62,13 @@
 `--fix-digest` 先写本机再发，`--force-digest` 是显式逃生门（会原样写回后台，必须人有意为之）；
 ② 顺手把本机 4 篇坏摘要修掉：后台有真值的抄后台（它是人已经看过的），否则用正文里那句，挑不出来就留着报；
 ③ 结论：**判据要贴在写入点上，不能只贴在盘点脚本里**——同一份判断，写之前跑才拦得住。验收：`prove_publish_readiness` P19–P23。
+
+## D-029 需求走 issue：Bot 自己接单，但只有门禁能关单（2026-12-13，第 52 轮）
+症状：51 轮下来每条需求只活在对话里。没有编号、没有状态、没有验收物，下一轮开工只能翻
+几千行日志猜「上次做到哪」；更贵的是「做完了」全靠 Bot 自己说，没有一处能被别的会话复跑。
+决策：① 需求一律进 GitHub issue（`scripts/issue_loop.js open`），带 `req`/`bot:queued`/`role/*`；
+② `tick` 出计划就写死四个角色各交什么、四条验收，**不让模型每轮自由发挥验收标准**；
+③ 关单只走 `close --evidence`，证据四种硬东西缺一不可：门禁 `fail=0` 且 `pass>0`、
+`git cat-file -e <sha>` 认、改动全在 `harness/ docs/ scripts/`、三项必查有结果——
+不全就 `rc=2`，只把差在哪贴在 issue 里，不关；④ 通道不 push、不开 PR、不动 `hosts/` `data/`，
+发表/群发仍永远人点。验收：`prove_issue_loop` 40/0，进 `gate --all`（63 道）。

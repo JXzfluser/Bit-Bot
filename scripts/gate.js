@@ -84,6 +84,9 @@ const GATES = {
      toolchain 必红。修掉 PATH 优先级与 stub 泄漏后，它可以稳定跑（33/0），
      现在把它纳入 --all，进度 UI 才算真的被门守着。 */
   prove_gp96_progress: "prove_gp96_progress.js",
+  /* 需求入口（第 52 轮）：issue 通道自己也要被门守着 —— 计划评论不能是空话，
+     关单不能靠嘴。全部走 mock gh，不碰真仓库。40 条断言。 */
+  prove_issue_loop: "prove_issue_loop.js",
 };
 
 function main() {

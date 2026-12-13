@@ -1,0 +1,521 @@
+#!/usr/bin/env node
+"use strict";
+
+/**
+ * 需求进 GitHub issue，Bot 每轮自己接单 —— 但从头到尾只有一个人能关单：门禁。
+ *
+ * 为什么需要这条通道（D-029）：
+ *   以前用户的每条需求只活在对话里，Bot 做完就沉底。没有编号、没有状态、
+ *   没有验收物，下一轮只能靠读几千行日志猜「上次做到哪」。需求要能排队、
+ *   能被别的会话捡起来、能查到「谁答应过什么」，就必须有实体。
+ *
+ * 状态机（都用 label，肉眼在 issue 列表上就能看）：
+ *   bot:queued   刚建，等 Bot 认领
+ *   bot:planned  已出角色分工与验收标准，等某轮开工
+ *   bot:building 某轮已认领并在改代码
+ *   bot:needs-info 正文不足以开工，退回问人
+ *   (closed)     关单 —— close 子命令判过证据才允许
+ *
+ * 谁能关单：只有 `close`，且必须交一份证据 JSON（见 judgeEvidence）。
+ *   · gate 有 fail、commit 不存在、改了 hosts/ 或 data/ —— 一律拒绝（rc=2），
+ *     只把证据贴在 issue 里，不关。
+ *   · 这就是「不说谎」的落点：Bot 没法用一句「已完成」把单关掉。
+ *
+ * 不做的事：不 push、不开 PR、不改 hosts/ 与 data/。代码留在本地提交，
+ * 推不推由人拍板（仓库至今 51 轮未 push 远端，这是既有边界，不是这里改）。
+ *
+ * 用法:
+ *   node scripts/issue_loop.js open --title "<需求>" [--body-file f] [--type feature|bug|doc] [--dry-run]
+ *   node scripts/issue_loop.js tick [--apply] [--issue N]     # 默认只打印，不写 GitHub
+ *   node scripts/issue_loop.js claim <N> [--apply] [--round 52]
+ *   node scripts/issue_loop.js close <N> --evidence ev.json [--dry-run]
+ *   node scripts/issue_loop.js status
+ *   node scripts/issue_loop.js watch --interval 300 [--apply]
+ *
+ * 环境:
+ *   BITBOT_GH_BIN   换掉 gh 二进制（门禁用 mock，永不碰真 GitHub）
+ *   BITBOT_GH_REPO  覆盖仓库（默认从 git remote origin 读，形如 a/b）
+ */
+
+const fs = require("fs");
+const path = require("path");
+const { spawnSync } = require("child_process");
+
+const REPO = path.resolve(__dirname, "..");
+
+const LABELS = {
+  req: { color: "1d76db", desc: "需求入口：这条是用户提的，Bot 要接" },
+  queued: { color: "d4c5f9", desc: "bot:queued 等 Bot 认领" },
+  planned: { color: "c5def5", desc: "bot:planned 已分工，等某轮开工" },
+  building: { color: "fbca04", desc: "bot:building 某轮正在改" },
+  needsInfo: { color: "e99695", desc: "bot:needs-info 正文不足，退回问人" },
+  done: { color: "0e8a16", desc: "bot:done 证据过关后关闭" },
+};
+
+const ROLE_LABEL = {
+  product: { name: "role/product", color: "5319e7" },
+  arch: { name: "role/arch", color: "0052cc" },
+  eng: { name: "role/eng", color: "f9d0c4" },
+  qa: { name: "role/qa", color: "bfd4f2" },
+};
+
+const ROLES_FOR = {
+  feature: ["product", "arch", "eng", "qa"],
+  bug: ["eng", "qa"],
+  doc: ["product", "qa"],
+};
+
+/** 改动能落在哪 —— 与本项目五步法里「只提交 harness/ docs/ scripts/」同一条边界。 */
+const ALLOWED_PREFIXES = ["harness/", "docs/", "scripts/"];
+
+const PLAN_MARK = "<!-- bot:plan -->";
+
+function ghBin() {
+  return process.env.BITBOT_GH_BIN || "gh";
+}
+
+function gh(args, opts) {
+  const options = opts || {};
+  const r = spawnSync(ghBin(), args, {
+    cwd: REPO,
+    encoding: "utf8",
+    input: options.input,
+    timeout: 60000,
+  });
+  return {
+    code: r.status === null ? 1 : r.status,
+    out: (r.stdout || "").trim(),
+    err: (r.stderr || "").trim(),
+  };
+}
+
+function repoSlug() {
+  if (process.env.BITBOT_GH_REPO) return process.env.BITBOT_GH_REPO;
+  const r = spawnSync("git", ["remote", "get-url", "origin"], { cwd: REPO, encoding: "utf8" });
+  const url = (r.stdout || "").trim();
+  const m = url.match(/github\.com[:/]([^/]+)\/([^/.]+)(?:\.git)?$/);
+  return m ? m[1] + "/" + m[2] : "";
+}
+
+/* ---------- 纯函数：分类 / 分工 / 计划评论 ---------- */
+
+/** 需求属于哪一类。只影响默认角色集合，不影响能不能做。 */
+function guessType(title, body) {
+  const t = ((title || "") + "\n" + (body || "")).toLowerCase();
+  if (/坏了|不对|失败|报错|异常|回归|bug|修一下|修复|卡住/.test(t)) return "bug";
+  if (/文档|说明|口径|README|写清楚|规范/.test(t)) return "doc";
+  return "feature";
+}
+
+function rolesFor(type) {
+  return (ROLES_FOR[type] || ROLES_FOR.feature).slice();
+}
+
+function roleLabelNames(roles) {
+  return roles.map((r) => ROLE_LABEL[r].name);
+}
+
+/** 正文够不够开工：少于 20 字就别硬编计划，退回问人。 */
+function bodyTooThin(body) {
+  const t = (body || "").replace(/\s+/g, "");
+  return t.length < 20;
+}
+
+function excerpt(body, max) {
+  const limit = max || 160;
+  const t = (body || "").replace(/\r/g, "").trim();
+  if (!t) return "（正文为空）";
+  return t.length > limit ? t.slice(0, limit) + "…" : t;
+}
+
+/**
+ * 一条 issue 的计划评论。四个角色各交什么，写死在这里——
+ * 不让模型每轮自由发挥「这次我打算这样」，那样验收标准就不固定了。
+ */
+function planComment(issue) {
+  const type = issue.type || guessType(issue.title, issue.body);
+  const roles = issue.roles || rolesFor(type);
+  const rows = {
+    product: ["需求评审：按用户价值/证据强度/成本/风险/可验证性排序，写清本轮做到哪算完", "`harness/reports/auto-iterate-log.md`"],
+    arch: ["判边界：改哪里、不动哪里；要动 `hosts/` `data/` 就写成 blocker，不硬闯", "`harness/decisions.md`"],
+    eng: ["只改 `scripts/` `docs/` `harness/`；附一条能复跑的证明脚本，不以「已验证」交差", "commit + `scripts/prove_*.js`"],
+    qa: ["`gate --all` 全绿 + `eval_wechat`/`harness_audit`/`check_harness` 三项有结果，失败如实贴", "`harness/reports/<日期>-*.md`"],
+  };
+  const table = roles.map((r) => "| " + r + " | " + rows[r][0] + " | " + rows[r][1] + " |").join("\n");
+  return [
+    "## Bot 接单：" + issue.title,
+    "",
+    "**类型**：" + type + "　**状态**：已出计划，等某轮认领",
+    "",
+    "### 这条要解决什么",
+    excerpt(issue.body, 240),
+    "",
+    "### 角色分工",
+    "",
+    "| 角色 | 这一棒要交什么 | 交付在哪 |",
+    "| --- | --- | --- |",
+    table,
+    "",
+    "### 验收（关单前必须全部为真）",
+    "",
+    "- [ ] `gate --all` 全绿（fail = 0）",
+    "- [ ] `eval_wechat --all`、`harness_audit`、`check_harness` 三项都有结果",
+    "- [ ] 改动全在 `harness/` `docs/` `scripts/`（`hosts/` `data/` 不动）",
+    "- [ ] 有 commit 号，且 `git cat-file -e <sha>` 认",
+    "",
+    "### 怎么关",
+    "",
+    "`node scripts/issue_loop.js close <n> --evidence <证据.json>`。",
+    "证据不全就只评论、不关 —— 一句「已完成」关不掉这张单。",
+    "",
+    PLAN_MARK,
+  ].join("\n");
+}
+
+function needsInfoComment(issue) {
+  return [
+    "## 这条还开不了工",
+    "",
+    "正文只有 " + ((issue.body || "").replace(/\s+/g, "").length) + " 字，看不出要做什么。",
+    "",
+    "补一句就够：**你希望哪个界面/哪条链路，从什么样变成什么样**。",
+    "补齐后去掉 `bot:needs-info`、加回 `bot:queued`，下一轮就会接。",
+    "",
+    "<!-- bot:needs-info -->",
+  ].join("\n");
+}
+
+/* ---------- 关单闸 ---------- */
+
+/**
+ * 证据只认四类硬东西：门禁绿、commit 真存在、改动在边界内、三项必查有结果。
+ * 任何一条不成立都拒绝 —— 返回 codes 而不是抛错，调用方据此决定贴什么评论。
+ */
+function judgeEvidence(ev, opts) {
+  const o = opts || {};
+  const repo = o.repo || REPO;
+  const wantIssue = o.issue;
+  const codes = [];
+  const notes = [];
+
+  if (!ev || typeof ev !== "object") {
+    return { ok: false, codes: ["not_an_object"], notes: ["证据不是 JSON 对象"] };
+  }
+
+  if (wantIssue != null && Number(ev.issue) !== Number(wantIssue)) {
+    codes.push("issue_mismatch");
+    notes.push("证据里的 issue=" + ev.issue + "，要关的是 #" + wantIssue);
+  }
+
+  // 1) commit 必须真在仓库里
+  const sha = String(ev.commit || "").trim();
+  if (!/^[0-9a-f]{7,40}$/i.test(sha)) {
+    codes.push("commit_missing");
+    notes.push("没给合法的 commit 号（拿到的是「" + sha + "」）");
+  } else {
+    const r = spawnSync("git", ["cat-file", "-e", sha + "^{commit}"], { cwd: repo, encoding: "utf8" });
+    if (r.status !== 0) {
+      codes.push("commit_unknown");
+      notes.push("commit " + sha + " 在本仓库里不存在");
+    }
+  }
+
+  // 2) 门禁：至少一条，且每条 fail 必须为 0
+  const gates = ev.gates && typeof ev.gates === "object" ? ev.gates : {};
+  const gateNames = Object.keys(gates);
+  if (gateNames.length === 0) {
+    codes.push("no_gate");
+    notes.push("一条门禁结果都没有");
+  }
+  for (const name of gateNames) {
+    const g = gates[name] || {};
+    const fail = Number(g.fail);
+    const passN = Number(g.pass);
+    if (!Number.isFinite(fail) || !Number.isFinite(passN)) {
+      codes.push("gate_unreadable:" + name);
+      notes.push(name + " 的 pass/fail 不是数");
+      continue;
+    }
+    if (fail > 0) {
+      codes.push("gate_red:" + name);
+      notes.push(name + " 还有 " + fail + " 条红");
+    }
+    if (passN <= 0) {
+      codes.push("gate_empty:" + name);
+      notes.push(name + " 一条都没跑");
+    }
+  }
+
+  // 3) 三项必查必须有结果（值随便，但不能缺键；缺键等于没跑）
+  const evals = ev.evals && typeof ev.evals === "object" ? ev.evals : {};
+  for (const k of ["eval_wechat", "harness_audit", "check_harness"]) {
+    if (!evals[k]) {
+      codes.push("eval_missing:" + k);
+      notes.push("缺 " + k + " 的结果");
+    }
+  }
+
+  // 4) 改动：非空，且不许出圈
+  const changed = Array.isArray(ev.changed) ? ev.changed.filter(Boolean) : [];
+  if (changed.length === 0) {
+    codes.push("no_change");
+    notes.push("没列任何改动文件 —— 空手不算做完");
+  }
+  const outside = changed.filter((f) => !ALLOWED_PREFIXES.some((p) => f.startsWith(p)));
+  if (outside.length) {
+    codes.push("out_of_boundary");
+    notes.push("越界改动：" + outside.join(", "));
+  }
+
+  return { ok: codes.length === 0, codes, notes, commit: sha, gates: gateNames, changed: changed.length };
+}
+
+function evidenceComment(issueNumber, ev, verdict) {
+  const head = verdict.ok
+    ? "## 证据过关，关单"
+    : "## 证据不全，单不关";
+  const lines = [head, "", "- commit：`" + (ev.commit || "（无）") + "`"];
+  const gates = ev.gates || {};
+  const gateNames = Object.keys(gates);
+  lines.push("- 门禁：" + (gateNames.length ? gateNames.map((n) => n + " " + (gates[n].pass || 0) + "/" + (gates[n].fail || 0)).join("，") : "（无）"));
+  const evals = ev.evals || {};
+  lines.push("- 必查：" + ["eval_wechat", "harness_audit", "check_harness"].map((k) => k + "=" + (evals[k] || "（缺）")).join("，"));
+  lines.push("- 改动：" + ((ev.changed || []).length ? ev.changed.map((f) => "`" + f + "`").join("、") : "（无）"));
+  if (Array.isArray(ev.artifacts) && ev.artifacts.length) {
+    lines.push("- 产物：" + ev.artifacts.map((f) => "`" + f + "`").join("、"));
+  }
+  if (!verdict.ok) {
+    lines.push("", "**差在哪**：", ...verdict.notes.map((n) => "- " + n));
+    lines.push("", "补上后重跑 `close`，不要用别的理由绕过。");
+  }
+  lines.push("", "<!-- bot:evidence issue=" + issueNumber + " -->");
+  return lines.join("\n");
+}
+
+/* ---------- GitHub 动作 ---------- */
+
+function ensureLabels() {
+  const all = Object.keys(LABELS).map((k) => {
+    const name = k === "needsInfo" ? "bot:needs-info" : "bot:" + k;
+    return { name, color: LABELS[k].color, desc: LABELS[k].desc };
+  });
+  all.push({ name: "req", color: LABELS.req.color, desc: LABELS.req.desc });
+  for (const r of Object.values(ROLE_LABEL)) all.push({ name: r.name, color: r.color, desc: "角色分工：" + r.name });
+  const created = [];
+  for (const l of all) {
+    const r = gh(["label", "create", l.name, "--color", l.color, "--description", l.desc, "--force"]);
+    if (r.code === 0) created.push(l.name);
+  }
+  return created;
+}
+
+function readIssue(n) {
+  const r = gh(["issue", "view", String(n), "--json", "number,title,body,labels,state,url"]);
+  if (r.code !== 0) throw new Error("gh issue view #" + n + " 失败：" + (r.err || r.out));
+  return JSON.parse(r.out);
+}
+
+function labelNamesOf(issue) {
+  return (issue.labels || []).map((l) => (typeof l === "string" ? l : l.name));
+}
+
+function listQueued() {
+  const r = gh(["issue", "list", "--state", "open", "--label", "bot:queued", "--json", "number,title,body,labels,url", "--limit", "50"]);
+  if (r.code !== 0) throw new Error("gh issue list 失败：" + (r.err || r.out));
+  const arr = JSON.parse(r.out || "[]");
+  return Array.isArray(arr) ? arr : [];
+}
+
+function listAll() {
+  const r = gh(["issue", "list", "--state", "all", "--json", "number,title,state,labels,url", "--limit", "100"]);
+  if (r.code !== 0) throw new Error("gh issue list 失败：" + (r.err || r.out));
+  return JSON.parse(r.out || "[]");
+}
+
+function comment(n, body) {
+  const r = gh(["issue", "comment", String(n), "--body-file", "-"], { input: body });
+  if (r.code !== 0) throw new Error("gh issue comment #" + n + " 失败：" + (r.err || r.out));
+  return true;
+}
+
+function editLabels(n, add, remove) {
+  const args = ["issue", "edit", String(n)];
+  if (add && add.length) args.push("--add-label", add.join(","));
+  if (remove && remove.length) args.push("--remove-label", remove.join(","));
+  const r = gh(args);
+  if (r.code !== 0) throw new Error("gh issue edit #" + n + " 失败：" + (r.err || r.out));
+  return true;
+}
+
+function parseArgs(argv) {
+  const out = { _: [] };
+  for (let i = 0; i < argv.length; i += 1) {
+    const a = argv[i];
+    if (a.startsWith("--")) {
+      const key = a.slice(2);
+      const next = argv[i + 1];
+      if (next === undefined || next.startsWith("--")) out[key] = true;
+      else { out[key] = next; i += 1; }
+    } else out._.push(a);
+  }
+  return out;
+}
+
+/* ---------- 子命令 ---------- */
+
+function cmdOpen(args) {
+  const title = String(args.title || "").trim();
+  if (!title) { process.stderr.write("open 需要 --title\n"); return 1; }
+  const body = args["body-file"] ? fs.readFileSync(path.resolve(String(args["body-file"])), "utf8") : String(args.body || "");
+  const type = String(args.type || guessType(title, body));
+  const roles = rolesFor(type);
+  const labels = ["req", "bot:queued"].concat(roleLabelNames(roles));
+  if (args["dry-run"]) {
+    process.stdout.write("[dry-run] gh issue create --title " + JSON.stringify(title) + " --label " + labels.join(",") + "\n");
+    process.stdout.write("类型 " + type + "，角色 " + roles.join("/") + "，正文 " + body.length + " 字\n");
+    return 0;
+  }
+  ensureLabels();
+  const r = gh(["issue", "create", "--title", title, "--body-file", "-", "--label", labels.join(",")], { input: body || "（待补）" });
+  if (r.code !== 0) { process.stderr.write("建单失败：" + (r.err || r.out) + "\n"); return 1; }
+  process.stdout.write(r.out + "\n");
+  return 0;
+}
+
+function cmdTick(args) {
+  const apply = Boolean(args.apply);
+  const only = args.issue ? Number(args.issue) : null;
+  const queued = only ? [readIssue(only)] : listQueued();
+  if (queued.length === 0) { process.stdout.write("没有 bot:queued 的单，收工。\n"); return 0; }
+  if (apply) ensureLabels();
+  let planned = 0;
+  let asked = 0;
+  for (const issue of queued) {
+    const labels = labelNamesOf(issue);
+    if (!labels.includes("bot:queued")) continue;
+    if (bodyTooThin(issue.body)) {
+      process.stdout.write("#" + issue.number + " 正文太薄 → 退回去问人\n");
+      if (apply) {
+        comment(issue.number, needsInfoComment(issue));
+        editLabels(issue.number, ["bot:needs-info"], ["bot:queued"]);
+      }
+      asked += 1;
+      continue;
+    }
+    const type = guessType(issue.title, issue.body);
+    const roles = rolesFor(type);
+    const plan = planComment({ number: issue.number, title: issue.title, body: issue.body, type, roles });
+    process.stdout.write("#" + issue.number + " " + issue.title + " → " + type + " / " + roles.join("+") + "\n");
+    if (apply) {
+      comment(issue.number, plan);
+      editLabels(issue.number, ["bot:planned"].concat(roleLabelNames(roles)), ["bot:queued"]);
+    }
+    planned += 1;
+  }
+  process.stdout.write((apply ? "已出计划 " + planned + " 条" : "（dry-run）将出计划 " + planned + " 条") + "，退回 " + asked + " 条\n");
+  return 0;
+}
+
+function cmdClaim(args) {
+  const n = Number(args._[0]);
+  if (!n) { process.stderr.write("claim 需要 issue 号\n"); return 1; }
+  const issue = readIssue(n);
+  const labels = labelNamesOf(issue);
+  if (issue.state && issue.state.toUpperCase() === "CLOSED") { process.stderr.write("#" + n + " 已关闭\n"); return 2; }
+  if (!labels.includes("bot:planned") && !labels.includes("bot:building")) {
+    process.stderr.write("#" + n + " 还没出计划（没有 bot:planned），先 tick\n");
+    return 2;
+  }
+  const round = String(args.round || "?");
+  if (!args.apply) { process.stdout.write("[dry-run] 认领 #" + n + "（第 " + round + " 轮）\n"); return 0; }
+  comment(n, "## 第 " + round + " 轮认领\n\n开始改。改完贴证据再关单，中途不改主意就一路走完。");
+  editLabels(n, ["bot:building"], ["bot:planned"]);
+  process.stdout.write("已认领 #" + n + "\n");
+  return 0;
+}
+
+function cmdClose(args) {
+  const n = Number(args._[0]);
+  if (!n) { process.stderr.write("close 需要 issue 号\n"); return 1; }
+  const evPath = args.evidence ? path.resolve(String(args.evidence)) : "";
+  if (!evPath || !fs.existsSync(evPath)) { process.stderr.write("close 需要 --evidence <文件>\n"); return 1; }
+  let ev;
+  try { ev = JSON.parse(fs.readFileSync(evPath, "utf8")); }
+  catch (e) { process.stderr.write("证据不是合法 JSON：" + e.message + "\n"); return 2; }
+
+  const verdict = judgeEvidence(ev, { issue: n, repo: REPO });
+  const body = evidenceComment(n, ev, verdict);
+  if (!verdict.ok) {
+    process.stdout.write("拒绝关单：" + verdict.codes.join(", ") + "\n");
+    for (const note of verdict.notes) process.stdout.write("  - " + note + "\n");
+    if (!args["dry-run"]) comment(n, body);
+    return 2;
+  }
+  process.stdout.write("证据过关：" + verdict.commit.slice(0, 8) + "，门禁 " + verdict.gates.length + " 组、改动 " + verdict.changed + " 个文件\n");
+  if (args["dry-run"]) { process.stdout.write("[dry-run] 不写 GitHub\n"); return 0; }
+  comment(n, body);
+  editLabels(n, ["bot:done"], ["bot:building", "bot:planned", "bot:queued"]);
+  const r = gh(["issue", "close", String(n), "--reason", "completed"]);
+  if (r.code !== 0) { process.stderr.write("关单失败：" + (r.err || r.out) + "\n"); return 1; }
+  process.stdout.write("已关闭 #" + n + "\n");
+  return 0;
+}
+
+function cmdStatus() {
+  const all = listAll();
+  if (!all.length) { process.stdout.write("仓库里还没有 issue。\n"); return 0; }
+  for (const it of all) {
+    const labels = labelNamesOf(it);
+    const state = labels.find((l) => l.startsWith("bot:")) || "(无 bot 标签)";
+    const roles = labels.filter((l) => l.startsWith("role/")).map((l) => l.split("/")[1]).join("+") || "-";
+    process.stdout.write("#" + it.number + "  " + String(it.state).padEnd(6) + "  " + String(state).padEnd(15) + "  " + roles.padEnd(22) + "  " + it.title + "\n");
+  }
+  return 0;
+}
+
+function sleepMs(ms) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    try { require("child_process").execFileSync("sleep", [String(Math.max(1, Math.round(ms / 1000)))]); } catch (e) { /* ignore */ }
+    break;
+  }
+}
+
+function cmdWatch(args) {
+  const interval = Math.max(30, Number(args.interval || 300));
+  const apply = Boolean(args.apply);
+  process.stdout.write("监听中：每 " + interval + "s tick 一次" + (apply ? "（会写 GitHub）" : "（dry-run）") + "，Ctrl-C 停\n");
+  for (;;) {
+    try { cmdTick({ apply }); } catch (e) { process.stderr.write("tick 失败：" + e.message + "\n"); }
+    sleepMs(interval * 1000);
+  }
+}
+
+function main(argv) {
+  const sub = argv[0];
+  const args = parseArgs(argv.slice(1));
+  switch (sub) {
+    case "open": return cmdOpen(args);
+    case "tick": return cmdTick(args);
+    case "claim": return cmdClaim(args);
+    case "close": return cmdClose(args);
+    case "status": return cmdStatus();
+    case "watch": return cmdWatch(args);
+    default:
+      process.stdout.write([
+        "用法:",
+        "  open --title \"<需求>\" [--body-file f] [--type feature|bug|doc] [--dry-run]",
+        "  tick [--apply] [--issue N]",
+        "  claim <N> [--apply] [--round 52]",
+        "  close <N> --evidence ev.json [--dry-run]",
+        "  status",
+        "  watch --interval 300 [--apply]",
+        "仓库: " + (repoSlug() || "(未识别，设 BITBOT_GH_REPO)"),
+      ].join("\n") + "\n");
+      return sub ? 1 : 0;
+  }
+}
+
+module.exports = { guessType, rolesFor, roleLabelNames, planComment, needsInfoComment, judgeEvidence, evidenceComment, bodyTooThin, ALLOWED_PREFIXES, PLAN_MARK };
+
+if (require.main === module) process.exit(main(process.argv.slice(2)));

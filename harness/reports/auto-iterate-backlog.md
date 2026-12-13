@@ -1,6 +1,6 @@
 # BitBot 自主迭代 Backlog
 
-更新：2026-12-13（第 51 轮：给《2 次回滚后》补首图走到待发，能发 7→8；撞出 publish 会把本机旧摘要写回后台，加发布前闸 + 修本机 4 篇坏摘要）
+更新：2026-12-13（第 52 轮：需求走 issue —— `scripts/issue_loop.js` 六子命令 + 关单只认证据，`prove_issue_loop` 40/0，gate 62→63；#37 真走完 open→tick→claim→close）
 
 北极星：Bot 驱动的一个人的内容团队 OS，每周由 Bot 自主推进到「待发、人只审批」的闭环篇数。
 
@@ -8,6 +8,8 @@
 
 | 优先级 | 任务 | 状态 | 验收标准 | 证据 / 产物 | 负责人 |
 | --- | --- | --- | --- | --- | --- |
+| P0 | 需求入口：issue 闭环（建单/分工/认领/带证据关单） | done | `open` 打 `req`+`bot:queued`+角色；`tick` 出四角色计划且幂等；`close` 证据不全 `rc=2` 且不调 `gh issue close`；`gate --all` 63/63 | `scripts/issue_loop.js`、`scripts/prove_issue_loop.js` 40/0、`docs/issue-loop.md`、`D-029`、#37 已关闭；第 52 轮 | 产品 + Harness |
+| P0 | `close` 自己跑门禁生成证据（不再手填 JSON） | next | `close --auto-evidence` 直接跑 `gate --all` + 三项必查写证据，人手填的 JSON 只作兜底 | 第 52 轮建议；现在证据是人写的，存在「挑好的贴」空间 | 产品 + Harness |
 | P0 | `plan` 与北极星「待发」口径收口 | next | 两处数一致：同一时刻说「几篇等发表」只出一个数；不一致时说明差在哪（草稿箱 vs 本机） | `wx.js plan` 的「12 篇等发表」vs `north-star-latest.md` 的 7 篇；第 44 轮起挂了 | 产品 + Harness |
 | P0 | 《2 次回滚后，我为什么还留着这版 Skill》补首图 | done | arch spec 过闸（11 词全在正文）、渲 1080×1760、`fit_first_card` 插正文、review/design/publish 走完；后台 `body_imgs` 0→1、草稿仍 10 篇、图在真图床 | `cards/arch-1797150791426.png`、`harness/evals/wechat/card-specs/arch-rollback.json`、`2026-12-13-publish-gate.md`；第 51 轮 | 产品 + 设计 |
 | P0 | publish 前核摘要（挡住「发布成功、门面被换掉」） | done | 本机摘要不成句时 publish 不发（rc=2）；`--fix-digest` 先写本机再发；`--force-digest` 显式逃生；P19–P23 绿 | `scripts/publish_readiness.js` `precheckLocalDigest`、`scripts/wx.js publish`、`prove_publish_readiness` 42/42；`D-028`；第 51 轮 | 产品 + Harness |

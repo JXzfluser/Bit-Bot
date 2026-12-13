@@ -3575,3 +3575,37 @@ HEAD 快照（`git archive HEAD`）同一脚本 58 files 全绿，说明是我�
 - 《Flash…》幽灵稿：删还是补源，仍等人拍板（D-019 只报不删）。
 - `autoDigest` 根因（`hosts/shared/wechat_pipeline.js`）仍超提交边界；现在三处判据 + 发布前闸挡得住伤害，没修源头。
 - 本机图账本 `legacy`（无 spec 侧车）还有一批，本轮补 1 张。
+
+## 第 52 轮（2026-12-13）：需求走 issue —— Bot 自己接单，只有门禁能关单
+
+**三问**：上轮 `c60791ec` 已交（能发 7→8）；最大阻塞没有「需求入口」——每条需求只活在对话里，做完就沉底，
+没编号没状态没验收物；本轮就把入口建起来，并且**用这条需求本身当第一单**。
+
+**需求评审**：A issue 闭环（高价值/强证据/中成本/中风险/强可验证）胜过 B plan 口径（低价值低风险，挪下一轮）
+与 C 幽灵稿逆向导入（高成本，等人拍板）。设计纠偏：用户说「自动关闭」，但自动关单 = 自己给自己发毕业证，
+改成**关单只认证据**。
+
+**任务拆分（6 步）**
+1. 盘点：`gh` 已登录 `JXzfluser`、远端 `JXzfluser/Bit-Bot`，issue 0 个、无自定义标签 → 从零
+2. 写 `scripts/issue_loop.js`：六子命令 + 状态 label + 计划模板写死四角色
+3. 写 `scripts/prove_issue_loop.js`：40 条断言，mock gh 全程
+4. 挂进 `gate --all`（62→63）
+5. 真走一单：#37 open → tick → claim
+6. 跑门禁、写证据、close #37、`docs/issue-loop.md` + D-029 + 本日志 + backlog
+
+**改动**：`scripts/issue_loop.js`（新）、`scripts/prove_issue_loop.js`（新）、`scripts/gate.js`（+1 道）、
+`docs/issue-loop.md`（新）、`harness/decisions.md`（D-029，D-021 归档）、`harness/facts.md`（3 条）、
+`harness/reports/2026-12-13-issue-loop.md`（新）、本文件、`auto-iterate-backlog.md`。
+
+**验证（实测）**：`prove_issue_loop` **40/0**；`gate --all` **63/63**（33.5s）；`eval_wechat --all` PASS；
+`harness_audit` 47/0；`check_harness` 128/0。调试中自己踩了两个坑并修掉：mock gh 与日志目录同名
+（`ENOTDIR`）、两条断言把 `#7`/`body=21` 写死（实际 `issue edit 7`、20 字），都不是产品问题，是测试写错。
+
+**产物**：#37（真 issue，已关闭）、`scripts/issue_loop.js`、`scripts/prove_issue_loop.js`、
+`docs/issue-loop.md`、`harness/reports/2026-12-13-issue-loop.md`。
+
+**没做完**：① `plan` 12 篇 vs 北极星 8 篇两个口径仍并存；② 常驻监听（每 30 分钟轮询）需要系统级定时器，
+未装，等拍板；③ 通道只管本地 commit，不 push 不开 PR，远端仍 51 轮未推。
+
+**下一轮建议**：先做 B（口径收口），再做「issue 里贴的证据能不能被第三个人复跑」——现在证据 JSON 是人写的，
+下一步让 `close` 自己跑 `gate --all` 生成证据，彻底不需要手填。
