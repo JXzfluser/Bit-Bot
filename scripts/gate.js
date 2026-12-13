@@ -68,6 +68,7 @@ const GATES = {
   prove_wx_import: "prove_wx_import.js",
   prove_wx_draft_audit: "prove_wx_draft_audit.js",
   prove_digest: "prove_digest.js",
+  prove_topic_dedup: "prove_topic_dedup.js",
   prove_team_roles: "prove_team_roles.js",
   prove_wechat_tool_payload: "prove_wechat_tool_payload.js",
   /* 进度行（GP-96/97/98）以前没挂进来：脚本存在、没人跑，还因为 HOME 里的老

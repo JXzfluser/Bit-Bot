@@ -19,6 +19,7 @@ const {
   isInDraftBoxForHuman,
   isRemovedFromDraftBox,
 } = require("./wechat_draft_box");
+const { firstHit: dedupHit } = require("./topic_dedup");
 
 const STAGES = ["topic", "brief", "draft", "review", "design", "publish", "track", "retro"];
 
@@ -140,12 +141,25 @@ function createWechatPipeline(opts = {}) {
 
   /* ---- 选题池 -------------------------------------------------------- */
 
+  /**
+   * 入池：一条选题进来先跟「池里的题 + 已经立过的稿」比一遍。
+   * 撞上了照样入池（也许人就是要换个角度），但**必须带上证据说明撞了谁**，
+   * 下游立稿时才有东西可拦，而不是等人翻开草稿箱才发现同一件事写了两遍。
+   */
   function addTopic(topic) {
     const list = readJson(topicsFile, []);
     const item = Object.assign(
       { id: "t" + now().toString(36), at: new Date(now()).toISOString() },
       topic,
     );
+    const pool = list.map((t) => ({ id: t.id, title: t.title, evidence: t.evidence }));
+    for (const a of listArticles()) pool.push({ id: a.id, title: a.title });
+    const hit = dedupHit(item, pool);
+    if (hit) {
+      item.dup_of = hit.hit.id;
+      item.dup_of_title = hit.hit.title;
+      item.dup_reason = hit.why;
+    }
     item.score = scoreTopic(item).score;
     list.push(item);
     writeJson(topicsFile, list);
@@ -181,11 +195,20 @@ function createWechatPipeline(opts = {}) {
 
   /* ---- 建稿 / 阶段推进 ----------------------------------------------- */
 
-  function newArticle({ title, kind, topicId, hook, form }) {
+  function newArticle({ title, kind, topicId, hook, form, allow_dup }) {
     const day = new Date(now()).toISOString().slice(0, 10).replace(/-/g, "");
     const id = day + "-" + slug(title);
     const dir = articleDir(id);
     if (fs.existsSync(path.join(dir, "state.json"))) throw new Error("今天已经有同标题的稿：" + id);
+    /* 立稿前跟已有稿比一遍：同一天两篇同名会撞目录，跨天的同一选题没人拦。
+       真要写第二版（比如换个角度重写），传 allow_dup:true —— 让「我知道它撞了」是显式动作。 */
+    if (!allow_dup) {
+      const hit = dedupHit({ title }, listArticles());
+      if (hit) {
+        throw new Error("这篇跟已有稿《" + hit.hit.title + "》是同一个选题（" + hit.why
+          + "）；换个角度重写请传 allow_dup:true");
+      }
+    }
     const state = {
       id,
       title: String(title || "").trim(),

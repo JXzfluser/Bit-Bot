@@ -15,6 +15,7 @@
  *   node scripts/wx.js publish --id <id>            # 只进草稿箱
  *   node scripts/wx.js publish --id <id> --live --yes   # 真群发（不可撤回）
  *   node scripts/wx.js drafts                       # 列草稿箱（title/media_id）
+ *   node scripts/wx.js dup [--drafts] [--all]       # 本机稿件里哪几篇是同一件事的两个版本
  *   node scripts/wx.js draft-delete --media <id>    # 删草稿箱一篇（不可恢复）
  *   node scripts/wx.js board                        # 人话状态板（催发表 / 无 media_id）
  *   node scripts/wx.js find --title "一篇标题"       # 按标题解析 article id
@@ -158,6 +159,35 @@ async function main() {
     return;
   }
 
+  /* dup：本机稿件（以及 --drafts 时的账号草稿箱）里，哪些篇是同一件事的两个版本。
+     不写不改地只看；判断口径在 hosts/shared/topic_dedup.js。 */
+  if (cmd === "dup") {
+    const dedup = require(path.join(REPO, "hosts/shared/topic_dedup.js"));
+    const items = insight.scanArticles().map((x) => ({ id: x.id, title: x.title, stage: x.stage }));
+    if (a.drafts && mp && mp.configured) {
+      const r = await mp.draftList(0, 20, 1).catch(() => null);
+      for (const it of (r && r.items) || []) {
+        const c = (it && it.content && it.content.news_item && it.content.news_item[0]) || {};
+        items.push({ id: it.media_id || c.title, title: c.title || "", stage: "in_draft_box" });
+      }
+    }
+    const pairs = dedup.findPairs(items, { minLevel: a.all ? "suspect" : "dup" });
+    if (a.json) { say({ ok: true, scanned: items.length, pairs }); return; }
+    const stageOf = new Map(items.map((x) => [x.id, x.stage || "-"]));
+    const L = [];
+    for (const p of pairs) {
+      L.push("[" + p.level + " " + p.score + "] 《" + p.a.title + "》(" + (stageOf.get(p.a.id) || "-") + ")");
+      L.push("            《" + p.b.title + "》(" + (stageOf.get(p.b.id) || "-") + ")");
+      L.push("            " + p.why);
+    }
+    L.push("");
+    L.push("扫了 " + items.length + " 篇，判为同题 " + pairs.filter((p) => p.level === "dup").length + " 对"
+      + (a.all ? "，疑似 " + pairs.filter((p) => p.level === "suspect").length + " 对" : "（加 --all 连疑似一起看）") + "；"
+      + "这里只报事实，不删不改。");
+    process.stdout.write(L.join("\n") + "\n");
+    return;
+  }
+
   if (cmd === "drafts") {
     const r = await mp.draftList(0, 20, 1);
     if (!r.ok) return fail("drafts 失败", r);
@@ -184,6 +214,15 @@ async function main() {
         const mark = row.verdict === "ready" ? "✓ 可发" : row.verdict === "needs_fix" ? "! 先修" : "? 无对照";
         L.push(mark + "  " + row.title);
         if (row.issues.length) L.push("        · " + row.issues.join(" · "));
+      }
+      if (view.duplicates && view.duplicates.length) {
+        L.push("");
+        L.push("同题两版（字面不像，说的是同一件事）：");
+        for (const p of view.duplicates) {
+          L.push("  · 《" + p.a.title + "》");
+          L.push("    《" + p.b.title + "》");
+          L.push("      " + p.why + "（相似度 " + p.score + "）");
+        }
       }
       L.push("");
       for (const line of view.summary) L.push(line);

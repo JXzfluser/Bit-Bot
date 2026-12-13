@@ -18,12 +18,12 @@
  */
 
 const path = require("path");
+const { titleKey, findPairs } = require("./topic_dedup");
 
+/* 标题归一走 topic_dedup.titleKey：它会把「6 步 / 六步」折成同一个写法。
+   账号里的标题是本机稿标题的另一版写法时，也要能配上，否则会被误判成「无对照」。 */
 function normalizeTitle(t) {
-  return String(t || "")
-    .replace(/\s+/g, "")
-    .replace(/[「」“”"'’]/g, "")
-    .toLowerCase();
+  return titleKey(t);
 }
 
 /* 摘要坏句的四种典型形态（都是这套流水线真实产出过的）：
@@ -83,6 +83,20 @@ function auditDrafts(items, articles) {
     };
   });
 
+  /* 同题两版：同一件事躺在草稿箱里两遍，人点开看到的是「这个号在自说自话」。
+     只报事实、不改判定——能不能发还是看图和摘要。 */
+  const duplicates = findPairs(
+    rows.map((r) => ({ id: r.media_id || r.local_id || r.title, title: r.title })),
+    { minLevel: "dup" },
+  );
+  for (const p of duplicates) {
+    for (const row of rows) {
+      if (row.title !== p.a.title && row.title !== p.b.title) continue;
+      const other = row.title === p.a.title ? p.b.title : p.a.title;
+      row.dup_with = (row.dup_with || []).concat([other]);
+    }
+  }
+
   const count = (v) => rows.filter((r) => r.verdict === v).length;
   const ready = count("ready");
   const needsFix = count("needs_fix");
@@ -100,9 +114,19 @@ function auditDrafts(items, articles) {
     if (badDigest) summary.push(badDigest + " 篇摘要不成句：列表页读起来是半句话，读者不会点。");
     const weakTitle = rows.filter((r) => r.issues.indexOf("标题看不出结果") >= 0).length;
     if (weakTitle) summary.push(weakTitle + " 篇标题看不出结果：改成「谁 + 变成了什么」再发。");
+    if (duplicates.length) {
+      /* 说清哪几篇撞了，别让人自己回去翻列表。 */
+      const seen = [];
+      const names = [];
+      for (const p of duplicates) for (const t of [p.a.title, p.b.title]) {
+        if (seen.indexOf(t) < 0) { seen.push(t); names.push("《" + t + "》"); }
+      }
+      summary.push("另有 " + duplicates.length + " 组同题两版（" + names.join(" / ") + "）：读者点开看到同一件事，"
+        + "留一篇发、另一篇并进它或删掉，别两篇都发。");
+    }
   }
 
-  return { ok: true, total: rows.length, ready, needs_fix: needsFix, unknown, rows, summary };
+  return { ok: true, total: rows.length, ready, needs_fix: needsFix, unknown, duplicates, rows, summary };
 }
 
 
@@ -175,4 +199,4 @@ function proposeFixes(rows, articles, opts) {
   };
 }
 
-module.exports = { auditDrafts, proposeFixes, digestIssue, normalizeTitle, __paths: { path } };
+module.exports = { auditDrafts, proposeFixes, digestIssue, normalizeTitle, findPairs, __paths: { path } };
