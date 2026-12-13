@@ -2393,3 +2393,57 @@ gate --all **43/47**（不是全绿，见下）。
 `shortfall:1`（要 2 条只给得出 1 条可开工的，并自己说明原因）。Bot 随后用人话复述依据，
 并主动问「现在按这个选题开稿，还是先去补那 5 篇的图」。
 → **用户要的「接号 → 拉历史 → 诊断 → 规划下一篇」四步，现在都能在项目对话里跑通。**
+
+---
+
+## 第 34 轮（2026-12-13）：按「对话里看到的每一处不顺」逐条修 UI
+
+这轮不再加能力，只做一件事：把真对话里肉眼能看见的毛病一条条修掉，并且每条都落到门禁上。
+
+**① L2 卡片同一句说两遍**
+- 现象：侧栏卡片先写「…核对 → 发表。另有 6 篇在箱，先别动。」，下一行又单独写「另有 6 篇在箱，先别动」。
+- 根因：`wechat_human_board.js` 的 `you_do` 里拼了 `noise_line`，`index.html` 的卡片又单独渲染一次 `noise_line`。
+- 修：`you_do` 只写「你要做什么」这一件事；渲染层再加一层去重兜底（`you_do` 已含该句就不重复渲染）。
+- 门禁：`prove_content_workbench` 新增 U6c「you_do 不再复述 noise_line」→ 12/0。
+
+**② 「另有 6 篇在箱」和 insight 的「等发表 9 篇」互相打脸**
+- 两个数口径不同（6 = 已就绪只等人点发表；9 = 所有等发表含裸稿），并排出现就是矛盾。
+- 修：卡片改说它自己数得清的那件事——「另有 6 篇已就绪，先别动」。
+- 验证：真界面已显示为新措辞（截图核对）。
+
+**③ 进度计数出现「3/1」**
+- 根因：产品工具是 Host 同步执行的，内核给的 `total` 只数了其中一部分动作，`done` 数会超过 `total`。
+- 修：`progress_protocol.js` reducer 收口处 `total = max(total, index)`，读数永远 `index ≤ total`。
+- 门禁：`prove_gp96_progress` 新增 GP-97b「index 不允许大于 total（3/1 → 3/3）」。
+
+**④ 回合结束后还挂着「模型正在回复」**
+- 现象：回复已经出完，底部还留一条「模型正在回复 · ✓ 6」，人分不清到底跑完没。
+- 根因：完成态没换措辞，`progressLabel` 一律用 `label_key`（模型回复）；退场只依赖 `turn_end` 那一帧。
+- 修：完成态改说「这一步已经做完」+ 步数（新增 `progDone` 三语词条：这一步已经做完 / 這一步已經做完 / Done）；
+  完成态自带一次性退场计时，不依赖 `turn_end` 一定到。
+
+**⑤ 六步过程在左边缘竖成一列灰色小字**
+- 现象：一条消息上方竖着「开始处理 / 思考中 / 执行工具 / 执行工具 / 思考中 / 整理回复」六行小字，占高、抢视线、和正文不对齐。
+- 修：整列改成**一条横向进度带**（复用 `turn-progress` 样式，`·` 分隔、超 8 段丢最早的），收工时和进度行一起退场；
+  样式落在 `ui_components.css` 的 `.turn-progress.agent-steps`。
+- 验证：真界面截图 —— 一条虚线带：「开始处理 · 思考中 · 执行工具 · 思考中 · 整理回复」，正文不再被竖列挤压。
+
+**⑥ 顺手修掉两处「门禁自己坏了」的债**
+- `run_moon_turn.js` 把 `$HOME/.moon/bin` 顶在 PATH 最前面，导致调用方指定的 `MOON_BIN=/tmp/moon-full/bin/moon` 被忽略，
+  内核编译必报 `derive/Eq/Debug` 假错。改成 HOME 那份退到末尾兜底。
+- `prove_gp96_progress.js` 失败时直接抛错、不杀 stub，端口被自己上一次的进程占着，下次必报「stub 起不来」。
+  加上 `process.on("exit")` 与失败分支的 `kill`。随后把它**登记进 `gate --all`**（并从 `gate_skip.json` 移除），
+  这条覆盖进度 UI 的门禁从此真的被跑。
+
+**验证**
+- `node scripts/gate.js --all`：**50/50 全绿**（32.0s；本轮新增 `prove_gp96_progress` 入场）
+- `node scripts/prove_content_workbench.js` 12/0；`prove_copy_contract` 15/0；`prove_gp96_progress` 33/0
+- `node scripts/eval_wechat.js --all` PASS；`harness_audit` 47/0；`check_harness` 128/0
+- `node scripts/prove_gate_ratchet.js`：GR1/GR2/GR3 全 OK（242 条 prove_*：门禁 50 · 仅 CI 10 · 认账 181 · 豁免 1）
+- 真对话复验（重启应用后）：卡片不重复、措辞改准、进度带横排、完成态不再说「正在回复」、回复能报出具体标题
+  《为什么我的稿子进了草稿箱，却一张图都没有》并给出下一步。
+
+**这轮没解决的**
+- 账号未认证（48001）→ 历史阅读数据仍只能靠后台导出表导入。
+- 北极星仍 0 篇发表；9 篇待发、5 篇无图。
+- 输入框 placeholder 在「公号主理人」会话里仍写「给 Bit Bot 发消息…」（小瑕疵，记进 backlog）。

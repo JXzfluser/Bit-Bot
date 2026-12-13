@@ -70,7 +70,6 @@
     "prove_gp164_room_library",
     "prove_gp168_handoff_wake",
     "prove_gp93_links",
-    "prove_gp96_progress",
     "prove_host_approval_ui",
     "prove_i18n_render",
     "prove_identity_render",

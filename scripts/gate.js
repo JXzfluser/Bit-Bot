@@ -65,6 +65,10 @@ const GATES = {
   prove_wx_card_cli: "prove_wx_card_cli.js",
   prove_wx_insight: "prove_wx_insight.js",
   prove_wechat_tool_payload: "prove_wechat_tool_payload.js",
+  /* 进度行（GP-96/97/98）以前没挂进来：脚本存在、没人跑，还因为 HOME 里的老
+     toolchain 必红。修掉 PATH 优先级与 stub 泄漏后，它可以稳定跑（33/0），
+     现在把它纳入 --all，进度 UI 才算真的被门守着。 */
+  prove_gp96_progress: "prove_gp96_progress.js",
 };
 
 function main() {

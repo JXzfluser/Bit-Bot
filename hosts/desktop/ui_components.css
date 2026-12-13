@@ -708,6 +708,87 @@
   }
   #welcome .ws-btn:hover { background: var(--accent-soft); border-color: var(--muted); }
   #welcome .ws-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  #welcome .wc-primary {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    margin: 12px 0 8px;
+  }
+  #welcome .wc-primary .ws-primary {
+    width: 100%;
+    justify-content: center;
+    font-weight: 600;
+  }
+  #welcome .wc-link {
+    background: none;
+    border: none;
+    color: var(--muted);
+    font-size: 12px;
+    cursor: pointer;
+    text-align: center;
+    padding: 0;
+  }
+  #welcome .wc-link:hover { color: var(--ink); text-decoration: underline; }
+  #welcome .wc-secondary-label {
+    font-size: 11px;
+    color: var(--muted);
+    margin: 10px 0 6px;
+  }
+  #welcome .wc-options-secondary .ws-btn {
+    opacity: 0.92;
+  }
+  #content-workbench-strip.workbench-strip {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    margin: 0 0 8px;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--surface);
+    font-size: 12px;
+    line-height: 1.45;
+  }
+  #content-workbench-strip.wb-level-2 {
+    border-color: color-mix(in srgb, var(--ink) 22%, var(--line));
+    background: color-mix(in srgb, var(--surface) 88%, var(--ink) 4%);
+  }
+  #content-workbench-strip[hidden] { display: none !important; }
+  #content-workbench-strip .wb-copy { flex: 1; min-width: 0; }
+  #content-workbench-strip .wb-level-row {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  #content-workbench-strip .wb-level {
+    flex-shrink: 0;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    color: var(--muted);
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    padding: 1px 6px;
+  }
+  #content-workbench-strip.wb-level-2 .wb-level {
+    color: var(--ink);
+    border-color: color-mix(in srgb, var(--ink) 28%, var(--line));
+  }
+  #content-workbench-strip .wb-headline { font-weight: 600; color: var(--ink); }
+  #content-workbench-strip .wb-detail,
+  #content-workbench-strip .wb-you-do { color: var(--muted); margin-top: 4px; }
+  #content-workbench-strip .wb-you-do:not([hidden]) { color: var(--ink); }
+  #content-workbench-strip .wb-actions {
+    display: flex;
+    flex-shrink: 0;
+    flex-wrap: wrap;
+    gap: 8px;
+    justify-content: flex-end;
+  }
+  #content-workbench-strip #wb-open-draft,
+  #content-workbench-strip #wb-copy-title { white-space: nowrap; }
   /* GP-02: suggested Bot templates in the empty state */
   #welcome .wt-wrap { margin-top: 22px; text-align: center; }
   #welcome .wt-title {
@@ -3360,3 +3441,19 @@ body.bb-doc-open #main > #doc-pane { display: flex; }
 #doc-pane[data-view="share"] .rr-share-footer { flex: 0 0 auto; margin-top: 14px; padding-top: 0; }
 #doc-pane[data-view="share"] .rr-share-preview iframe { width: 100%; max-width: none; height: 100%; border-radius: 8px; }
 #doc-pane[data-view="share"] .rr-share-preview > pre { height: 100%; max-height: none; }
+
+  /* 步骤进度带：一步一段横排，用 · 分隔（原来是每步一行竖着排）。 */
+  .turn-progress.agent-steps {
+    flex-wrap: wrap;
+    row-gap: 2px;
+    align-items: baseline;
+  }
+  .turn-progress.agent-steps .as-item {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+  .turn-progress.agent-steps .as-item + .as-item::before {
+    content: "·";
+    margin: 0 6px;
+    color: var(--line);
+  }

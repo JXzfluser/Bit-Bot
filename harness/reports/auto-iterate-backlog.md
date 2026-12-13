@@ -178,3 +178,18 @@
 | P1 | D1 真发表一篇并回填 | 待拍板（要人点发表） | `published_this_week` 0→1；insight 出现阅读样本 | `harness/reports/north-star-latest.md` | 人 + 迭代负责人 |
 | P2 | 「今天」屏露出 insight 三行 | 待做 | 首屏可见「等发表 9 / 没配图 5 / 标题告警 2」 | `docs/product/ops-loop.md` §七 | 桌面 |
 | P2 | 历史数据导入路径 | 待拍板 | 用户导出后台表 → `wx.js history --import` → insight 有阅读中位数 | `data/wechat-mp/history.json` | 人（导出）+ Host |
+
+## 第 34 轮（对话与 UI 体验）
+
+| 优先级 | 任务 | 状态 | 验收标准 | 证据路径 | 负责人/角色 |
+|---|---|---|---|---|---|
+| P0 | L2 卡片同一句说两遍 | done | `you_do` 与 `noise_line` 各说一件事；U6c 判据绿 | `wechat_human_board.js`、`index.html`；prove 12/0 | 桌面 + Host |
+| P0 | 「在箱 6」与「等发表 9」口径打架 | done | 卡片改说「另有 N 篇已就绪」，不再与 insight 的 9 并排矛盾 | 真界面截图 | 桌面 |
+| P0 | 进度「3/1」 | done | index ≤ total（GP-97b） | `progress_protocol.js`；prove_gp96 33/0 | 桌面 |
+| P0 | 收工后仍显示「模型正在回复」 | done | 完成态说「这一步已经做完 · ✓N」并自动退场（含丢帧兜底） | `index.html`；progDone 三语 | 桌面 |
+| P0 | 六步竖列灰字 | done | 收成一条横向进度带，收工同退场 | `index.html` + `ui_components.css`；截图 | 桌面 |
+| P0 | 门禁自身不可靠（PATH 顺序 / stub 泄漏 / 未登记） | done | `run_moon_turn` PATH 末尾兜底；stub 必杀；gp96 进 `gate --all` | `gate --all` 50/50 | Harness |
+| P1 | 输入框 placeholder 与实际 Bot 不符 | 待做 | 「公号主理人」会话里不再写「给 Bit Bot 发消息…」 | `index.html` | 桌面 |
+| P1 | 5 篇裸稿补结构图 | 待做 | `waiting_without_cards` 5→0 | `data/wechat-mp/articles/*/meta.json` | 内容 + Host |
+| P1 | 真发表一篇并回填 | 待拍板（要人点发表） | `published_this_week` 0→1 | north-star 报告 | 人 + 迭代负责人 |
+| P2 | 「今天」屏露出三行事实 | 待做 | 首屏可见「等发表 9 / 没配图 5 / 标题告警 2」 | `docs/product/ops-loop.md` | 桌面 |

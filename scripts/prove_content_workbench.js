@@ -1,0 +1,239 @@
+#!/usr/bin/env node
+"use strict";
+
+/**
+ * prove_content_workbench — 内容工作台选房 + strip 文案（不进内核）
+ */
+
+const fs = require("fs");
+const path = require("path");
+const http = require("http");
+const { spawnSync } = require("child_process");
+
+const REPO = path.resolve(__dirname, "..");
+const {
+  pickLiveContentRoom,
+  pickWorkbenchArticle,
+  workbenchStripCopy,
+  publishHandoffTitle,
+  feltLoopView,
+  humanBoardView,
+} = require(path.join(REPO, "hosts/desktop/content_workbench.js"));
+
+let pass = 0;
+let fail = 0;
+const ok = (m) => {
+  pass++;
+  console.log("  ✓ " + m);
+};
+const bad = (m, d) => {
+  fail++;
+  console.log("  ✗ " + m + (d ? " — " + String(d).slice(0, 220) : ""));
+};
+
+console.log("Content workbench proof");
+
+{
+  const hit = pickLiveContentRoom([
+    { id: "a1", title: "归档·旧内容组", members: [1, 2, 3, 4] },
+    { id: "r1", title: "自媒体内容团队", members: [1, 2, 3, 4, 5] },
+  ]);
+  if (hit && hit.roomId === "r1" && /preferred/.test(hit.reason)) ok("U1 优先自媒体内容团队，跳过归档");
+  else bad("U1", JSON.stringify(hit));
+}
+
+{
+  const hit = pickLiveContentRoom([
+    { id: "x", title: "归档工厂", members: [1, 2, 3] },
+    { id: "y", title: "公众号内容工厂", members: [1, 2] },
+  ]);
+  if (hit && hit.roomId === "y") ok("U2 次选公众号内容工厂");
+  else bad("U2", JSON.stringify(hit));
+}
+
+{
+  const hit = pickLiveContentRoom([
+    { id: "z", title: "内容协作室", members: ["a", "b", "c"] },
+    { id: "w", title: "闲聊", members: ["a", "b", "c", "d"] },
+  ]);
+  if (hit && hit.roomId === "z" && hit.reason === "content_title_ge3_members") {
+    ok("U3 标题含「内容」且 ≥3 成员");
+  } else bad("U3", JSON.stringify(hit));
+}
+
+{
+  const hit = pickLiveContentRoom([
+    { id: "a", title: "归档·内容", members: [1, 2, 3, 4] },
+    { id: "b", title: "闲聊", members: [1] },
+  ]);
+  if (hit === null) ok("U4 无可选内容房 → null");
+  else bad("U4", JSON.stringify(hit));
+}
+
+{
+  const art = pickWorkbenchArticle({
+    need_you: [{ id: "art-1", title: "待发甲" }],
+    bot_doing: [{ id: "art-2", title: "推进乙" }],
+  });
+  if (art && art.id === "art-1") ok("U5 打开成稿优先 need_you[0]");
+  else bad("U5", JSON.stringify(art));
+}
+
+{
+  const copy = workbenchStripCopy({
+    ok: true,
+    headline: "有 2 篇已经进了微信草稿箱。",
+    you_do: "打开微信公众号后台 → 草稿箱",
+    need_you: [{ id: "a", title: "稿甲" }, { id: "b", title: "稿乙" }],
+  });
+  if (
+    copy.level === 2 &&
+    /人发|这一篇/.test(copy.headline) &&
+    /稿甲/.test(copy.detail) &&
+    /先别动/.test(copy.detail + copy.youDo + (copy.noiseLine || "")) &&
+    copy.copyTitle === "稿甲" &&
+    /发这一篇/.test(copy.welcomeCta || "") &&
+    !/media_id/i.test(copy.headline + copy.detail + copy.youDo)
+  ) {
+    ok("U6 strip L2 单篇主 CTA + 噪声线且无 media_id");
+  } else bad("U6", JSON.stringify(copy));
+}
+
+{
+  if (typeof feltLoopView !== "function") bad("U6b", "feltLoopView missing");
+  else {
+    const f = feltLoopView({
+      ok: true,
+      need_you: [{ id: "a", title: "一张图看懂我们的 Agent 怎么跑完一件事" }],
+    });
+    if (f.level === 2 && f.copy_title && /发这一篇/.test(f.welcome_cta)) ok("U6b feltLoopView L2");
+    else bad("U6b", JSON.stringify(f));
+  }
+}
+
+{
+  /* U6c：L2 卡片上的「另有 N 篇在箱」只能出现一次。
+     事故：you_do 拼了 noise_line，卡片又单独渲染 noise_line ⇒ 同一句两遍。 */
+  const f = feltLoopView({
+    ok: true,
+    need_you: [
+      { id: "a", title: "一张图看懂我们的 Agent 怎么跑完一件事" },
+      { id: "b", title: "第二篇" },
+      { id: "c", title: "第三篇" },
+    ],
+  });
+  const occurrences = f.noise_line ? String(f.you_do || "").split(f.noise_line).length - 1 : 0;
+  if (occurrences === 0) ok("U6c you_do 不再复述 noise_line");
+  else bad("U6c", JSON.stringify({ you_do: f.you_do, noise_line: f.noise_line }));
+}
+
+{
+  const title = publishHandoffTitle({
+    need_you: [{ id: "a", title: "一张图看懂我们的 Agent" }],
+    bot_doing: [{ id: "b", title: "推进中" }],
+  });
+  const empty = publishHandoffTitle({
+    need_you: [],
+    bot_doing: [{ id: "b", title: "推进中" }],
+  });
+  if (title === "一张图看懂我们的 Agent" && empty === "") ok("U7 人发交接标题只在 need_you 时给出");
+  else bad("U7", JSON.stringify({ title, empty }));
+}
+
+{
+  const view = humanBoardView({
+    ok: true,
+    headline: "有 1 篇已经进了微信草稿箱。",
+    you_do: "打开微信公众号后台",
+    text: "有 1 篇\nmedia_id=SHOULD_NOT_LEAK",
+    need_you: [{ id: "a", title: "稿甲", media_id: "SECRET_MID", who: "you" }],
+    bot_doing: [],
+  });
+  const blob = JSON.stringify(view);
+  if (
+    view.ok &&
+    view.copy_title === "稿甲" &&
+    view.need_you[0] &&
+    view.need_you[0].title === "稿甲" &&
+    !/SECRET_MID/.test(blob) &&
+    !/"media_id"/.test(blob)
+  ) {
+    ok("U8 humanBoardView 剥 media_id");
+  } else bad("U8", blob.slice(0, 280));
+}
+
+{
+  const html = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const hasScript = /content_workbench\.js/.test(html);
+  const hasCta = /welcome-workbench-cta|进入内容工作台/.test(html);
+  const hasStrip = /content-workbench-strip|workbench-strip/.test(html);
+  const hasCopy = /wb-copy-title|复制标题/.test(html);
+  if (hasScript && hasCta && hasStrip && hasCopy) ok("S1 index.html 挂 script + 主 CTA + strip + 复制标题");
+  else bad("S1", JSON.stringify({ hasScript, hasCta, hasStrip, hasCopy }));
+}
+
+{
+  const wxSrc = fs.readFileSync(path.join(REPO, "scripts/wx.js"), "utf8");
+  if (/cmd === "board"/.test(wxSrc) && /humanBoardView/.test(wxSrc)) ok("S2 wx.js 有 board 子命令");
+  else bad("S2", "missing board");
+}
+
+function cdpUp() {
+  return new Promise((resolve) => {
+    const req = http.get("http://127.0.0.1:9333/json/list", { timeout: 800 }, (res) => {
+      res.resume();
+      resolve(res.statusCode === 200);
+    });
+    req.on("error", () => resolve(false));
+    req.on("timeout", () => {
+      req.destroy();
+      resolve(false);
+    });
+  });
+}
+
+(async () => {
+  if (!(await cdpUp())) {
+    console.log("  · L1 skipped (no CDP 9333)");
+  } else {
+    const r = spawnSync(
+      process.execPath,
+      [
+        path.join(REPO, "scripts/sim_user.mjs"),
+        "eval",
+        `(function(){
+          const api=window.__bitbotWorkbench;
+          const cta=document.getElementById('welcome-workbench-cta');
+          const strip=document.getElementById('content-workbench-strip');
+          return {
+            api:!!(api&&api.pickLiveContentRoom),
+            ctaText: cta ? (cta.textContent||'').trim() : '',
+            stripExists: !!strip,
+          };
+        })()`,
+      ],
+      { encoding: "utf8", timeout: 15000 },
+    );
+    let val = null;
+    try {
+      val = JSON.parse(String(r.stdout || "").trim()).value;
+    } catch (_) {
+      val = null;
+    }
+    if (val && val.api) ok("L1 真窗口 __bitbotWorkbench 已挂载");
+    else if (val && val.api === false) {
+      console.log("  · L1 soft: 窗口未热加载 content_workbench.js（需 reload）");
+    } else bad("L1", JSON.stringify(val || { out: r.stdout }));
+    if (val && (val.ctaText || val.stripExists)) {
+      ok("L1b CTA 或 strip 在 DOM 中可见迹象");
+    } else {
+      console.log("  · L1b soft: 欢迎卡可能未展开 " + JSON.stringify(val));
+    }
+  }
+
+  console.log(`prove_content_workbench pass=${pass} fail=${fail}`);
+  process.exit(fail ? 1 : 0);
+})().catch((e) => {
+  console.error("prove_content_workbench ERROR " + ((e && e.stack) || e));
+  process.exit(1);
+});

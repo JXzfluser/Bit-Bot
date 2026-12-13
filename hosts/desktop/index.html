@@ -5,13 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
 <title>Bit Bot 桌面版</title>
 <link rel="icon" type="image/png" href="./build/icon.png"/>
-<link rel="stylesheet" href="./ui_chrome.css?v=20261205d"/>
+<link rel="stylesheet" href="./ui_chrome.css?v=20261212a"/>
 <link rel="stylesheet" href="./vendor/highlight-theme.css"/>
-  <link rel="stylesheet" href="./ui_components.css?v=20261205l"/>
+  <link rel="stylesheet" href="./ui_components.css?v=20261212a"/>
   <link rel="stylesheet" href="./fonts/fonts.css"/>
-  <link rel="stylesheet" href="./ui_v16.css?v=20261205c"/>
-  <link rel="stylesheet" href="./ui_ref_shell.css?v=20261205b"/>
-  <link rel="stylesheet" href="./ui_chat.css?v=20261205e"/>
+  <link rel="stylesheet" href="./ui_v16.css?v=20261212t"/>
+  <link rel="stylesheet" href="./ui_ref_shell.css?v=20261212t"/>
+  <link rel="stylesheet" href="./ui_chat.css?v=20261212t"/>
 </head>
 <body class="grok-ui">
   <!-- 【批次 14】域导航栏（最左一条窄栏）。
@@ -827,6 +827,24 @@
               <span id="sec-llm-key-err" class="st-field-error" hidden></span>
               <div id="sec-llm-key-note" class="st-note" hidden></div>
             </div>
+
+            <!-- 通用采样参数（Cursor / Continue / Cline 同形）：默认够用，自定义端点常要调。 -->
+            <label class="st-form-label" for="sec-llm-temp" data-i18n="llmTempLabel">温度</label>
+            <div class="st-form-ctl">
+              <input id="sec-llm-temp" type="number" min="0" max="2" step="0.1" placeholder="0.3" class="bb-field" style="max-width:7em" />
+              <span class="st-field-hint" data-i18n="llmTempHint">0=更稳，1+=更散；默认 0.3</span>
+            </div>
+            <label class="st-form-label" for="sec-llm-max-tokens" data-i18n="llmMaxLabel">最大 token</label>
+            <div class="st-form-ctl">
+              <input id="sec-llm-max-tokens" type="number" min="0" step="256" placeholder="0=不限" data-i18n-ph="llmMaxPh" class="bb-field" style="max-width:9em" />
+              <span class="st-field-hint" data-i18n="llmMaxHint">留空或不填 = 跟服务商默认走</span>
+            </div>
+            <div class="st-form-label" aria-hidden="true"></div>
+            <div class="st-form-ctl" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+              <button type="button" class="bb-btn bb-btn-sm" id="sec-llm-test" data-i18n="llmTestBtn">测连通</button>
+              <button type="button" class="bb-btn bb-btn-sm" id="sec-llm-save-profile" data-i18n="llmSaveProfileBtn">保存到模型目录</button>
+              <span id="sec-llm-test-status" class="st-field-hint"></span>
+            </div>
           </div>
           <!-- 线以下都不是「接上大脑」的步骤：一个输出过滤开关、一个切渠道才用的折叠。
                放在分隔线下面，主表单就只剩服务商 / 模型 / Base / Key 四栏。 -->
@@ -1200,7 +1218,12 @@
           <div class="bb-sheet-title" data-i18n="mkTitle">模板市场 · Bot 模板</div>
           <button type="button" id="mk-close" class="bb-btn bb-close" data-i18n="settingsClose">关闭</button>
         </div>
-        <div class="bb-sheet-note" data-i18n="mkHint">选择一个模板即可快速创建 Bot。</div>
+        <div class="bb-sheet-note" data-i18n="mkHint">场景包一键开跑；或选 Agent / Team 模板。</div>
+        <div id="mk-tabs" style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap">
+          <button type="button" class="mk-tab is-on" data-mk-tab="runbooks">Runbooks</button>
+          <button type="button" class="mk-tab" data-mk-tab="teams">Teams</button>
+          <button type="button" class="mk-tab" data-mk-tab="agents">Agents</button>
+        </div>
         <div id="mk-meta" class="bb-meta" style="margin-top:8px"></div>
         <div id="mk-grid" class="ca-grid" style="margin-top:10px"></div>
       </div>
@@ -2145,6 +2168,20 @@
          输入框中间，「群资料 / 退出群聊」就飘在对话中间，离输入框一屏远。 -->
     <div id="composer-grip" role="separator" aria-orientation="horizontal" tabindex="0"
          title="拖拽调整输入框高度（双击复位）" aria-label="拖拽调整输入框高度：上下拖拽改变高度，双击复位" data-i18n-aria="composerAriaResize" data-i18n-title="composerTitleResizeHint"></div>
+    <div id="content-workbench-strip" class="workbench-strip" hidden data-article-id="" data-copy-title="" data-level="">
+      <div class="wb-copy">
+        <div class="wb-level-row">
+          <span id="wb-level" class="wb-level" hidden></span>
+          <div id="wb-headline" class="wb-headline"></div>
+        </div>
+        <div id="wb-detail" class="wb-detail"></div>
+        <div id="wb-you-do" class="wb-you-do"></div>
+      </div>
+      <div class="wb-actions">
+        <button type="button" id="wb-copy-title" class="bb-btn bb-btn-primary" data-i18n="wbCopyTitleBtn" hidden>复制 · 发这一篇</button>
+        <button type="button" id="wb-open-draft" class="bb-btn" data-i18n="wbOpenDraftBtn" hidden>打开成稿</button>
+      </div>
+    </div>
     <div id="room-banner" class="bb-banner">
       <!-- 样式全在 CSS（#room-banner 块）：这里不写行内样式，行内样式压过
            样式表，改一次要动两处 —— 早先标题的 700/13px 就是行内写的。 -->
@@ -2218,6 +2255,9 @@
   <script src="./link_discipline.js"></script>
   <!-- GP-96/97: same §5.7 category table the Host emitted progress against. -->
   <script src="./progress_protocol.js"></script>
+  <!-- 人话 board adapter + 内容工作台选房（真源在 hosts/shared）。 -->
+  <script src="../shared/wechat_human_board.js"></script>
+  <script src="./content_workbench.js"></script>
   <!-- KP-03: same failure-code table the Host emits error_code against, so the
        send-failure surface shows a canonical code instead of raw upstream text. -->
   <script src="./failure_codes.js"></script>
@@ -3856,6 +3896,9 @@
         : null;
 
     function progressLabel(st) {
+      // 回合已经结束、进度行还没退场的那 2.5 秒里，不能说「模型正在回复」——
+      // 那句话的语义是「还在干」，跟眼前的完成态正好相反。完成态只报步数。
+      if (!st.active && st.doneCount > 0) return wavegT("progDone");
       // Unknown categories fall back to the generic tool label (never blank).
       const key = st.label_key || "progTool";
       const base = wavegT(key);
@@ -3879,6 +3922,19 @@
       }
       progressEl.style.display = "flex";
       progressEl.dataset.state = st.active ? st.phase : st.doneCount ? "done" : "idle";
+      /* turn_end 有可能丢帧（同一秒里被下一帧覆盖）。完成态自己带一个退场计时，
+         并且只挂一次，避免每条进度帧都排一个 setTimeout。 */
+      if (!st.active && st.doneCount > 0) {
+        if (!progressEl.dataset.retireTimer) {
+          progressEl.dataset.retireTimer = "1";
+          setTimeout(() => {
+            if (progressEl && !progressStore.state.active) progressEl.style.display = "none";
+            if (progressEl) delete progressEl.dataset.retireTimer;
+          }, 2500);
+        }
+      } else if (st.active) {
+        if (progressEl) delete progressEl.dataset.retireTimer;
+      }
       progressTextEl.textContent = progressLabel(st);
       // total 是 kernel 真正交回来的 effect 数；不猜、不用固定动画。
       progressStepEl.textContent =
@@ -3906,6 +3962,9 @@
       // permanent "still running" impression, so the row retires shortly after.
       setTimeout(() => {
         if (progressEl && !progressStore.state.active) progressEl.style.display = "none";
+        /* 进度带和进度行是同一条工作线：收工时一起退场，别留一行「执行工具」在对话里。 */
+        const stepsEl = document.getElementById("agent-step-live");
+        if (stepsEl && !progressStore.state.active) stepsEl.style.display = "none";
       }, 2500);
     }
     if (window.bitbot && window.bitbot.onTurnProgress) {
@@ -3932,10 +3991,14 @@
         row = document.createElement("div");
         row.id = "agent-step-live";
         row.dataset.agentSteps = "live";
+        /* 以前每一步都是独立一行灰色小字（「开始处理 / 思考中 / 执行工具 …」），
+           六步就是左边缘竖着一列小字，既占高度又跟正文抢视觉。现在收成一条
+           横向的进度带：同一行、用 · 分隔，和 turn-progress 同一套样式。 */
+        row.className = "turn-progress agent-steps";
         log.appendChild(row);
       }
-      const el = document.createElement("div");
-      el.className = "bb-note";
+      const el = document.createElement("span");
+      el.className = "as-item";
       el.dataset.agentStep = step.kind === "entry" ? "entry" : String(step.op || "");
       // 措辞走词条，**不**直出内核符号：上一版把 "AgentLoop::run" 和
       // llm_chat / exec_tool 这些 op 名原样写进对话记录，用户读到的是实现细节。
@@ -3947,6 +4010,8 @@
       el.dataset.agentStepKey = stepKey;
       el.textContent = wavegT(stepKey);
       row.appendChild(el);
+      /* 长回合别无限长：超过 8 段就丢最早的，留下的永远贴着「刚发生了什么」。 */
+      while (row.children.length > 8) row.removeChild(row.firstChild);
     }
     if (window.bitbot && window.bitbot.onAgentLoop) {
       window.bitbot.onAgentLoop((step) => projectAgentStepRow(step));
@@ -6921,34 +6986,125 @@
        这行用的是**已经算好的**复盘数据（duration_ms / 验收结论），
        不是新的一套统计。 */
     function renderRoomStageDone(e) {
-      const el = document.createElement("div");
-      el.className = "room-system";
-      el.style.cssText =
-        "display:flex;flex-direction:column;align-items:center;gap:2px;padding:4px 0;color:var(--muted);font-size:var(--text-sm);text-align:center";
+      /* Agency QA Verdict 卡：PASS / FAIL · 第 N/3 次；灰字进度行不够当产品。 */
       const passed = e && e.pass !== false;
       const ms = Number((e && e.duration_ms) || 0);
       const dur = ms > 0 ? (ms >= 1000 ? (ms / 1000).toFixed(1) + "s" : ms + "ms") : "";
       const who = String((e && (e.name || e.bot_id)) || "");
-      const reason = String((e && e.reason) || "").slice(0, 120);
-      el.appendChild(
-        roomSpeakerRow({
-          name: wavegT("roomStageSpeaker"),
-          time: roomTime(e.at),
-        }),
-      );
-      const txt = document.createElement("div");
-      txt.className = "rs-sec-text room-system-text";
-      txt.style.textAlign = "left";
-      txt.textContent =
-        (passed ? "✓ " : "✗ ") + who + (dur ? " · " + dur : "") +
-        (passed ? wavegT("roomStagePass") : (reason ? " · " + reason : wavegT("roomStageFail")));
-      el.appendChild(txt);
-      return el;
+      const hop = Number.isFinite(Number(e && e.hop)) ? Number(e.hop) + 1 : null;
+      const attempt = Math.max(1, Number((e && e.attempt) || 1) || 1);
+      const maxA = Math.max(attempt, Number((e && e.max_attempts) || 3) || 3);
+      const reason = String((e && e.reason) || "").slice(0, 200);
+      const code = String((e && e.code) || "").trim();
+      const evidence = Array.isArray(e && e.evidence)
+        ? e.evidence.map((x) => String(x || "").trim()).filter(Boolean).slice(0, 4)
+        : [];
+      const card = document.createElement("div");
+      card.className = "room-qa-card" + (passed ? " is-pass" : " is-fail");
+      const head = document.createElement("div");
+      head.className = "room-qa-head";
+      head.textContent =
+        (passed ? "【验收】PASS" : "【验收】FAIL") +
+        " · 第 " + attempt + "/" + maxA + " 次" +
+        (hop != null ? " · 第 " + hop + " 棒" : "");
+      card.appendChild(head);
+      const addRow = (k, v, miss) => {
+        if (!v) return;
+        const row = document.createElement("div");
+        row.className = "room-qa-row";
+        const lab = document.createElement("span");
+        lab.className = "room-qa-k";
+        lab.textContent = k;
+        const val = document.createElement("span");
+        val.className = "room-qa-v" + (miss ? " is-miss" : "");
+        val.textContent = v;
+        row.appendChild(lab);
+        row.appendChild(val);
+        card.appendChild(row);
+      };
+      addRow("成员", who || "—");
+      if (dur) addRow("耗时", dur);
+      if (code && code !== "pass" && code !== "fail") addRow("代码", code);
+      if (!passed) addRow("问题", reason || wavegT("roomStageFail"), true);
+      if (evidence.length) addRow("证据", evidence.join(" · "));
+      if (!passed) {
+        const tip = document.createElement("div");
+        tip.className = "room-qa-tip";
+        tip.textContent =
+          attempt >= maxA || (e && e.escalated)
+            ? "已达上限或已升级——改契约/提示词，或回复「重跑第 " + (hop || "N") + " 棒」。"
+            : "质量闸会自动重交（≤" + maxA + "）；只修列出的问题，不要加新功能。";
+        card.appendChild(tip);
+      }
+      if (e && e.at) {
+        const meta = document.createElement("div");
+        meta.className = "room-qa-meta";
+        meta.textContent = roomTime(e.at);
+        card.appendChild(meta);
+      }
+      return roomAppend(card);
     }
 
     function renderRoomSystem(e) {
       // GP-148 §1-J2：建房回执是事实行，不是某个 Bot 说的话——所以不走气泡、
       // 不带头像，只标「系统 + 时间 + 原文」。文案由 Host 写死，这里不改写。
+      const rawSys = String(e.text || "");
+      /* Agency Phase Gate：收工后人闸卡（PENDING_HUMAN），与升级卡同级可见。 */
+      const isGate =
+        e.phase_gate ||
+        rawSys.indexOf("【阶段闸】") >= 0 ||
+        String(e.gate_result || "") === "PENDING_HUMAN";
+      if (isGate) {
+        const card = document.createElement("div");
+        card.className = "room-phase-gate-card";
+        const head = document.createElement("div");
+        head.className = "room-phase-gate-head";
+        head.textContent = t("gateHeadPending");
+        card.appendChild(head);
+        const body = document.createElement("div");
+        body.className = "room-phase-gate-body";
+        body.textContent = rawSys.replace(/^【阶段闸】\s*/, "") || rawSys;
+        card.appendChild(body);
+        const tip = document.createElement("div");
+        tip.className = "room-phase-gate-tip";
+        tip.textContent = t("gateTipHuman");
+        card.appendChild(tip);
+        if (e.at) {
+          const meta = document.createElement("div");
+          meta.className = "room-phase-gate-meta";
+          meta.textContent = roomTime(e.at);
+          card.appendChild(meta);
+        }
+        return roomAppend(card);
+      }
+      /* Agency escalation：质量闸用尽 / 验收停机 ⇒ 升级卡，不能埋进灰色系统小字。 */
+      const isEsc =
+        e.escalated ||
+        rawSys.indexOf("【升级给人】") >= 0 ||
+        /未通过验收|产物没能落盘|接力已停下/.test(rawSys);
+      if (isEsc) {
+        const card = document.createElement("div");
+        card.className = "room-escalate-card";
+        const head = document.createElement("div");
+        head.className = "room-escalate-head";
+        head.textContent = t("gateHeadQuality");
+        card.appendChild(head);
+        const body = document.createElement("div");
+        body.className = "room-escalate-body";
+        body.textContent = rawSys.replace(/^【升级给人】\s*/, "") || rawSys;
+        card.appendChild(body);
+        const tip = document.createElement("div");
+        tip.className = "room-escalate-tip";
+        tip.textContent = t("gateTipRetry");
+        card.appendChild(tip);
+        if (e.at) {
+          const meta = document.createElement("div");
+          meta.className = "room-escalate-meta";
+          meta.textContent = roomTime(e.at);
+          card.appendChild(meta);
+        }
+        return roomAppend(card);
+      }
       const el = document.createElement("div");
       el.className = "room-system";
       // Grok 真机：系统行是**居中**的灰色小字（「2 条消息往来：…」「10月17日
@@ -6968,7 +7124,7 @@
       /* 群综合会把每个成员的答复拼在一行里，未配模型时同一句「收到，正在用
          MoonBit 内核处理」能出现三次，后面还跟着 Host 的执行回执。超长或有回执
          的系统行照样如实保留，但默认折叠，否则一进群就是一屏机器话。 */
-      const sysSplit = roomSplitReceipt(String(e.text || ""));
+      const sysSplit = roomSplitReceipt(rawSys);
       const sysText = sysSplit.head || sysSplit.receipt;
       if (sysSplit.receipt || sysText.length > ROOM_SYSTEM_FOLD_AT) {
         txt.textContent = roomPlainSummary(sysText, 96);
@@ -7689,10 +7845,60 @@
       body.appendChild(btn);
     }
 
+    /** Agency 棒间交接卡：从正文抠【交接】四行，画成可扫的卡。 */
+    function parseRoomHandoff(text) {
+      const raw = String(text || "");
+      const idx = raw.lastIndexOf("【交接】");
+      if (idx < 0) return null;
+      const block = raw.slice(idx);
+      const pick = (label) => {
+        const m = block.match(new RegExp(label + "[：:]\\s*([^\\n]+)"));
+        return m ? String(m[1] || "").trim() : "";
+      };
+      const done = pick("完成了");
+      const evidence = pick("证据在");
+      const missing = pick("还缺");
+      const next = pick("下一棒只做") || pick("交什么") || pick("下一步");
+      if (!(done || evidence || missing || next)) return null;
+      return { done, evidence, missing, next, block: block.slice(0, 1200) };
+    }
+    function roomHandoffCard(ho) {
+      const card = document.createElement("div");
+      card.className = "room-handoff-card";
+      const head = document.createElement("div");
+      head.className = "room-handoff-head";
+      head.textContent = t("handoffHead");
+      card.appendChild(head);
+      const rows = [
+        ["完成了", ho.done],
+        ["证据在", ho.evidence],
+        ["还缺", ho.missing],
+        ["下一棒只做", ho.next],
+      ];
+      for (const [k, v] of rows) {
+        const row = document.createElement("div");
+        row.className = "room-handoff-row";
+        const lab = document.createElement("span");
+        lab.className = "room-handoff-k";
+        lab.textContent = k;
+        const val = document.createElement("span");
+        val.className = "room-handoff-v" + (!v ? " is-miss" : "");
+        val.textContent = v || "（缺）";
+        row.appendChild(lab);
+        row.appendChild(val);
+        card.appendChild(row);
+      }
+      return card;
+    }
     function renderRoomBotReply(e, isError, artifact, isLastArtifact) {
       const full = isError ? "" : String(e.text || "");
+      const handoff = isError ? null : parseRoomHandoff(full);
       const split = roomSplitReceipt(full);
-      const rawHead = split.head;
+      let rawHead = split.head;
+      /* 正文里去掉交接块，避免与交接卡重复刷墙；卡单独置顶。 */
+      if (handoff && handoff.block && rawHead.indexOf("【交接】") >= 0) {
+        rawHead = rawHead.slice(0, rawHead.lastIndexOf("【交接】")).trim();
+      }
       const htmlLike = !isError && roomLooksLikeHtml(rawHead);
       const bodyText = htmlLike ? roomHtmlToReadable(rawHead) : rawHead;
       const el = addMsg("assistant", bodyText, { actions: false });
@@ -7739,6 +7945,7 @@
         body.appendChild(why);
       } else {
         // 人话（head）已经画进气泡；执行回执收进折叠块，首屏不再是一堵墙。
+        if (handoff) body.insertBefore(roomHandoffCard(handoff), body.firstChild);
         if (split.receipt) body.appendChild(roomFoldBlock(wavegT("roomReceipt"), split.receipt));
         if (e.text_truncated) {
           const clip = document.createElement("div");
@@ -8802,6 +9009,9 @@
       setTimeout(landAtRunStart, 0);
       setTimeout(landAtRunStart, 120);
       setTimeout(landAtRunStart, 420);
+      try {
+        if (typeof refreshWorkbenchStrip === "function") refreshWorkbenchStrip().catch(() => {});
+      } catch (_) { /* strip 是表现层 */ }
       /* 【批次 12 + 批次 15 修 bug】指挥台的作用域就是**当前会话** ⇒ 换了群，它的内容必须跟着换。
          原来这里写的是 `typeof cmdRefresh === "function"` —— 但 cmdRefresh 定义在
          **另一个 IIFE**（26630 那个装 cmdOpen/cmdClose 的）⇒ 在本作用域里
@@ -9616,6 +9826,7 @@
       if (roomThread && roomThread.parentNode) roomThread.parentNode.removeChild(roomThread);
       roomThread = null;
       setRoomBanner(false);
+      hideWorkbenchStrip();
       restoreHeaderIdentity();
       // 群没了，群资料面板也就没有内容可显示了：一起关掉，并复位表单，
       // 免得下次开别的群时还残留上一群的输入。
@@ -9727,35 +9938,105 @@
       const map = code && id && TPL_COPY[id] ? TPL_COPY[id][code] : null;
       return map || { name: (tpl && tpl.default_name) || "", job: (tpl && tpl.job) || "", desc: (tpl && tpl.description) || "" };
     }
+    let mkTab = "runbooks";
+    let mkRunbooks = [];
+    async function loadRunbooks() {
+      try {
+        if (window.bitbot && window.bitbot.runbooks && typeof window.bitbot.runbooks.list === "function") {
+          const r = await window.bitbot.runbooks.list();
+          if (r && r.ok && Array.isArray(r.runbooks)) { mkRunbooks = r.runbooks; return; }
+        }
+      } catch (_) { /* fall through */ }
+      /* 桌面没挂 IPC 时：用欢迎卡同款三场景本地兜底。 */
+      mkRunbooks = [
+        { slug: "tonight-one-article", title: "今晚一篇", mode: "Micro", summary: "一篇进草稿箱", scene: "tonight", template_id: "wechat-ops", starter: wavegT("welcomeStarterTonightPrompt") },
+        { slug: "content-week", title: "内容周", mode: "Sprint", summary: "五角色流水线", scene: "content-week", template_id: "media-content-team", starter: wavegT("welcomeStarterWeekPrompt") },
+        { slug: "incident", title: "出事故了", mode: "Incident", summary: "查闸口修一刀", scene: "incident", template_id: "wechat-ops", starter: wavegT("welcomeStarterIncidentPrompt") },
+      ];
+    }
     function renderMarketplace() {
       const grid = document.getElementById("mk-grid");
       if (!grid) return;
       grid.innerHTML = "";
-      if (!mkTemplates.length) {
+      document.querySelectorAll("#mk-tabs .mk-tab").forEach((b) => {
+        b.classList.toggle("is-on", b.getAttribute("data-mk-tab") === mkTab);
+        b.style.cssText =
+          "border:1px solid var(--line);background:" + (b.classList.contains("is-on") ? "var(--accent)" : "transparent") +
+          ";color:" + (b.classList.contains("is-on") ? "var(--accent-ink)" : "var(--ink)") +
+          ";border-radius:6px;padding:4px 10px;font-size:12px;font-weight:600;cursor:pointer";
+      });
+      if (mkTab === "runbooks") {
+        if (!mkRunbooks.length) {
+          const empty = document.createElement("div");
+          empty.style.cssText = "color:var(--muted);font-size:12px";
+          empty.textContent = t("runbookEmpty");
+          grid.appendChild(empty);
+          return;
+        }
+        for (const rb of mkRunbooks) {
+          const card = document.createElement("div");
+          card.className = "ca-card ca-card-stack";
+          card.dataset.runbook = rb.slug || "";
+          const title = document.createElement("div");
+          title.style.cssText = "font-weight:600";
+          title.textContent = (rb.title || rb.slug) + (rb.mode ? " · " + rb.mode : "");
+          card.appendChild(title);
+          const sum = document.createElement("div");
+          sum.style.cssText = "color:var(--muted);font-size:11px;line-height:1.4";
+          sum.textContent = rb.summary || "";
+          card.appendChild(sum);
+          if (rb.duration) {
+            const d = document.createElement("div");
+            d.style.cssText = "color:var(--muted);font-size:11px;margin-top:2px";
+            d.textContent = t("runbookDuration", { v: rb.duration });
+            card.appendChild(d);
+          }
+          if (rb.success) {
+            const s = document.createElement("div");
+            s.style.cssText = "color:var(--ink);font-size:11px;margin-top:4px";
+            s.textContent = t("runbookSuccess", { v: String(rb.success) });
+            card.appendChild(s);
+          }
+          if (Array.isArray(rb.roster) && rb.roster.length) {
+            const always = rb.roster.find((g) => g && String(g.activation || "") === "always") || rb.roster[0];
+            const names = always && Array.isArray(always.agents) ? always.agents : [];
+            if (names.length) {
+              const ro = document.createElement("div");
+              ro.style.cssText = "color:var(--muted);font-size:11px;margin-top:4px;line-height:1.4";
+              ro.textContent = t("runbookRoster", { v: names.join(" → ") });
+              card.appendChild(ro);
+            }
+          }
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.textContent = t("runbookRunBtn");
+          btn.style.cssText =
+            "align-self:flex-start;background:var(--accent);color:var(--accent-ink);border:0;" +
+            "border-radius:6px;padding:5px 10px;font-weight:700;cursor:pointer;font-size:12px;margin-top:6px";
+          btn.addEventListener("click", () => {
+            closeMarketplace();
+            if (typeof runWelcomeScene === "function") {
+              runWelcomeScene(String(rb.scene || ""), String(rb.starter || "")).catch(() => {});
+            }
+          });
+          card.appendChild(btn);
+          grid.appendChild(card);
+        }
+        return;
+      }
+      const filtered = mkTemplates.filter((tpl) => {
+        if (!tpl) return false;
+        if (mkTab === "teams") return tpl.kind === "team" || tpl.category === "Teams";
+        return tpl.kind !== "team" && tpl.category !== "Teams";
+      });
+      if (!filtered.length) {
         const empty = document.createElement("div");
         empty.style.cssText = "color:var(--muted);font-size:12px";
         empty.textContent = wavegT(_mkError ? "mkError" : "mkEmpty");
         grid.appendChild(empty);
         return;
       }
-      // Group by category (order of first appearance) so the sheet reads as a
-      // categorized catalog, not one flat list.
-      const order = [];
-      const groups = {};
-      for (const tpl of mkTemplates) {
-        const cat = (tpl && tpl.category) || "其他";
-        if (!groups[cat]) { groups[cat] = []; order.push(cat); }
-        groups[cat].push(tpl);
-      }
-      for (const cat of order) {
-        const catHead = document.createElement("div");
-        catHead.className = "mk-cat-head";
-        catHead.style.cssText =
-          "grid-column:1/-1;width:100%;font-size:12px;font-weight:700;color:var(--muted);" +
-          "margin:8px 0 2px;letter-spacing:.02em";
-        catHead.textContent = cat;
-        grid.appendChild(catHead);
-        for (const tpl of groups[cat]) {
+      for (const tpl of filtered) {
           const c = tplCopy(tpl);
           const isTeam = tpl && tpl.kind === "team";
           const card = document.createElement("div");
@@ -9777,8 +10058,24 @@
           desc.style.cssText = "color:var(--muted);font-size:11px;line-height:1.4";
           desc.textContent = c.desc || "";
           card.appendChild(desc);
-          // Role templates carry the tutorial's full prompt — surface it so the
-          // template is genuinely rich (viewable/expandable), not just a one-liner.
+          /* 导购：When-to-use + 人设金句（Agency catalog 文化）。 */
+          if (tpl.when_to_use || tpl.vibe) {
+            const guide = document.createElement("div");
+            guide.style.cssText = "font-size:11px;line-height:1.45;margin-top:4px";
+            if (tpl.when_to_use) {
+              const w = document.createElement("div");
+              w.style.cssText = "color:var(--ink)";
+              w.textContent = t("runbookApplies", { v: String(tpl.when_to_use) });
+              guide.appendChild(w);
+            }
+            if (tpl.vibe) {
+              const v = document.createElement("div");
+              v.style.cssText = "color:var(--muted);font-style:italic";
+              v.textContent = "「" + String(tpl.vibe) + "」";
+              guide.appendChild(v);
+            }
+            card.appendChild(guide);
+          }
           if (!isTeam && tpl && tpl.prompt) {
             const det = document.createElement("details");
             det.className = "mk-prompt";
@@ -9807,13 +10104,19 @@
           });
           card.appendChild(btn);
           grid.appendChild(card);
-        }
       }
     }
     // Team template → build the whole team (bots + group + shared workspace with
     // the full role prompts), reusing the same builder as the "组建团队" flow.
-    async function openTeamFromTemplate(tpl) {
+    async function openTeamFromTemplate(tpl, taskOverride) {
       closeMarketplace();
+      /* 与 openBotDmReady 同口径：指挥台/群列表会藏 composer，开跑前回对话面。 */
+      try {
+        document.body.classList.remove("cmd-view");
+        document.body.classList.remove("v16-view-rooms");
+        const composer = document.getElementById("composer");
+        if (composer) { composer.style.display = ""; composer.hidden = false; }
+      } catch (_) { /* ignore */ }
       const roles = Array.isArray(tpl.roles) ? tpl.roles : [];
       if (!roles.length) { cmdToast(t("toastTeamTemplateNoRoles"), "warn"); return; }
       await buildTeamFromBrief({
@@ -9824,8 +10127,313 @@
            以前这里传的是空串 ⇒ 队伍建好了、群里空着、成员回合一次都没被触发
            （用户看到的是「队伍建好了」，然后什么也没发生）。
            不想它现在就跑？群里随时可以刹停/改向 —— 这本来就是可指挥的。 */
-        task: String(tpl.first_task || "").trim(),
+        task: String(taskOverride != null ? taskOverride : tpl.first_task || "").trim(),
       });
+    }
+
+    function workbenchApi() {
+      return (window.__bitbotWorkbench) || null;
+    }
+
+    function hideWorkbenchStrip() {
+      const strip = document.getElementById("content-workbench-strip");
+      if (!strip) return;
+      strip.hidden = true;
+      strip.dataset.articleId = "";
+      strip.dataset.copyTitle = "";
+      strip.dataset.level = "";
+      strip.classList.remove("wb-level-2", "wb-level-3");
+      const levelEl = document.getElementById("wb-level");
+      if (levelEl) {
+        levelEl.hidden = true;
+        levelEl.textContent = "";
+      }
+      const openBtn = document.getElementById("wb-open-draft");
+      if (openBtn) openBtn.hidden = true;
+      const copyBtn = document.getElementById("wb-copy-title");
+      if (copyBtn) copyBtn.hidden = true;
+    }
+
+    async function refreshWorkbenchStrip() {
+      const strip = document.getElementById("content-workbench-strip");
+      if (!strip) return;
+      /* 只在内容群会话显示；DM / 欢迎页不挂这条。 */
+      if (!composerRoom || !composerRoom.id) {
+        hideWorkbenchStrip();
+        return;
+      }
+      const api = workbenchApi();
+      const headlineEl = document.getElementById("wb-headline");
+      const detailEl = document.getElementById("wb-detail");
+      const youDoEl = document.getElementById("wb-you-do");
+      const levelEl = document.getElementById("wb-level");
+      const openBtn = document.getElementById("wb-open-draft");
+      const copyBtn = document.getElementById("wb-copy-title");
+      let board = null;
+      try {
+        if (window.bitbot && window.bitbot.wx && window.bitbot.wx.board) {
+          board = await window.bitbot.wx.board();
+        }
+      } catch (_) {
+        board = { ok: false };
+      }
+      const copy = api && api.workbenchStripCopy
+        ? api.workbenchStripCopy(board)
+        : { headline: "暂时读不到稿件进度", detail: "", youDo: "", article: null, copyTitle: "", level: 1, levelLabel: "L1 · 看见板" };
+      if (headlineEl) headlineEl.textContent = copy.headline || "";
+      if (detailEl) {
+        detailEl.textContent = copy.detail || "";
+        detailEl.hidden = !copy.detail;
+      }
+      if (youDoEl) {
+        youDoEl.textContent = copy.youDo || "";
+        youDoEl.hidden = !copy.youDo;
+      }
+      if (levelEl) {
+        const lab = String(copy.levelLabel || "").trim();
+        levelEl.textContent = lab;
+        levelEl.hidden = !lab;
+        levelEl.dataset.level = String(copy.level || 1);
+      }
+      const art = copy.article;
+      const titleToCopy = String(copy.copyTitle || "").trim();
+      strip.dataset.articleId = art && art.id ? art.id : "";
+      strip.dataset.copyTitle = titleToCopy;
+      strip.dataset.level = String(copy.level || 1);
+      strip.classList.toggle("wb-level-2", Number(copy.level) === 2);
+      strip.classList.toggle("wb-level-3", Number(copy.level) === 3);
+      if (openBtn) {
+        openBtn.hidden = !(art && art.id);
+        openBtn.textContent = art && art.title ? ("打开成稿 · " + art.title.slice(0, 18)) : "打开成稿";
+      }
+      if (copyBtn) {
+        copyBtn.hidden = !titleToCopy;
+        copyBtn.textContent = titleToCopy ? "复制 · 发这一篇" : "复制标题";
+        copyBtn.classList.toggle("bb-btn-primary", Boolean(titleToCopy));
+      }
+      strip.hidden = false;
+    }
+
+    async function copyWorkbenchPublishTitle() {
+      const strip = document.getElementById("content-workbench-strip");
+      const title = strip && strip.dataset.copyTitle ? String(strip.dataset.copyTitle).trim() : "";
+      if (!title) {
+        cmdToast && cmdToast("没有待发标题可复制", "warn");
+        return;
+      }
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(title);
+        } else {
+          const ta = document.createElement("textarea");
+          ta.value = title;
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand("copy");
+          ta.remove();
+        }
+        cmdToast && cmdToast("已复制标题 · 去公众号草稿箱搜索", "ok");
+      } catch (e) {
+        cmdToast && cmdToast("复制失败：" + String(e && e.message ? e.message : e), "warn");
+      }
+    }
+
+    async function openWorkbenchDraft() {
+      const strip = document.getElementById("content-workbench-strip");
+      const id = strip && strip.dataset.articleId ? String(strip.dataset.articleId) : "";
+      if (!id) {
+        cmdToast && cmdToast("还没有可打开的成稿", "warn");
+        return;
+      }
+      if (!window.bitbot || !window.bitbot.wx || !window.bitbot.wx.article) {
+        cmdToast && cmdToast("读稿接口不可用", "warn");
+        return;
+      }
+      const r = await window.bitbot.wx.article(id).catch((e) => ({ ok: false, error: String(e) }));
+      if (!r || !r.ok) {
+        cmdToast && cmdToast("打不开成稿：" + String((r && r.error) || "unknown"), "warn");
+        return;
+      }
+      const hasHtml = Boolean(String(r.html || "").trim());
+      if (!hasHtml && !String(r.draft || "").trim()) {
+        cmdToast && cmdToast("还没有排版稿", "warn");
+        return;
+      }
+      const filePath = hasHtml ? String(r.path_html || "") : String(r.path_draft || "");
+      if (filePath && window.bitbot.openArtifact) {
+        const opened = await window.bitbot.openArtifact(filePath).catch(() => null);
+        if (opened && opened.ok) return;
+      }
+      /* 回退：把正文塞进气泡预览（不发明编辑器）。 */
+      const body = hasHtml ? String(r.html).slice(0, 4000) : String(r.draft || "").slice(0, 4000);
+      addMsg("assistant", "【成稿预览 · " + id + "】\n\n" + body, {});
+    }
+
+    function roomsListFromView(view) {
+      /* IPC 常见形状：{ ok, rooms: { version, rooms: [...] } } 或直接数组。 */
+      if (!view) return [];
+      if (Array.isArray(view)) return view;
+      if (Array.isArray(view.rooms)) return view.rooms;
+      if (view.rooms && Array.isArray(view.rooms.rooms)) return view.rooms.rooms;
+      if (Array.isArray(view.items)) return view.items;
+      return [];
+    }
+
+    async function openContentWorkbench() {
+      const api = workbenchApi();
+      const pick = api && api.pickLiveContentRoom;
+      let rooms = [];
+      try {
+        const view = await window.bitbot.rooms.list();
+        rooms = roomsListFromView(view);
+      } catch (_) {
+        rooms = [];
+      }
+      const hit = pick ? pick(rooms) : null;
+      if (hit && hit.roomId) {
+        const rm = rooms.find((r) => r && String(r.id) === String(hit.roomId))
+          || { id: hit.roomId, title: hit.title, members: [] };
+        clearWelcome && clearWelcome();
+        await openRoomChat(rm);
+        await refreshWorkbenchStrip();
+        return { ok: true, mode: "enter", roomId: hit.roomId };
+      }
+      /* 无内容房：切到组建团队启动句（不静默假房）。 */
+      const prompt = wavegT("welcomeStarterTeamPrompt")
+        || "帮我组建一个内容团队：选题、写作、排版，一起把公众号做起来。";
+      clearWelcome && clearWelcome();
+      if (typeof runWelcomeScene === "function") {
+        await runWelcomeScene("content-week", prompt);
+      } else {
+        await runUserTurn(prompt, {});
+      }
+      return { ok: true, mode: "form_team" };
+    }
+
+    async function refreshWelcomeWorkbenchCta() {
+      const btn = document.getElementById("welcome-workbench-cta");
+      if (!btn || !workbenchApi()) return;
+      let rooms = [];
+      try {
+        const view = await window.bitbot.rooms.list().catch(() => null);
+        rooms = roomsListFromView(view);
+      } catch (_) {
+        rooms = [];
+      }
+      const hit = workbenchApi().pickLiveContentRoom(rooms);
+      let board = null;
+      let needN = 0;
+      try {
+        if (window.bitbot && window.bitbot.wx && window.bitbot.wx.board) {
+          board = await window.bitbot.wx.board();
+          needN = Array.isArray(board && board.need_you) ? board.need_you.length : 0;
+        }
+      } catch (_) {
+        needN = 0;
+        board = null;
+      }
+      const felt = workbenchApi().feltLoopView
+        ? workbenchApi().feltLoopView(board || { ok: false })
+        : null;
+      if (hit) {
+        btn.textContent = (felt && felt.welcome_cta)
+          ? felt.welcome_cta
+          : (needN > 0 ? ("进入内容工作台 · " + needN + " 篇待发") : "进入内容工作台");
+        btn.dataset.mode = "enter";
+        btn.dataset.needYou = String(needN);
+        btn.dataset.level = felt ? String(felt.level) : "";
+      } else {
+        btn.textContent = t("mkTeamBtn");
+        btn.dataset.mode = "form_team";
+        btn.dataset.needYou = "0";
+        btn.dataset.level = "";
+      }
+    }
+
+    /** 欢迎卡场景包：tonight / content-week / incident。点一下就开跑。 */
+    async function runWelcomeScene(scene, promptText) {
+      const prompt = String(promptText || "").trim();
+      clearWelcome && clearWelcome();
+      if (scene === "content-week") {
+        let tpl = null;
+        if (window.bitbot && window.bitbot.templates) {
+          const r = await window.bitbot.templates.list().catch(() => null);
+          const list = (r && r.templates) || [];
+          tpl = list.find((x) => x && x.id === "media-content-team") || null;
+        }
+        if (!tpl) {
+          cmdToast && cmdToast("找不到内容周团队模板", "warn");
+          return;
+        }
+        await openTeamFromTemplate(tpl, prompt || tpl.first_task);
+        return;
+      }
+      /* tonight / incident：绑到带 wechat_mp 的公号主理人，没有就从模板建。 */
+      const bot = await ensureWechatOpsBot();
+      if (!bot) {
+        cmdToast && cmdToast("建不出公号主理人，先检查模板", "warn");
+        return;
+      }
+      await openBotDmReady(bot);
+      if (!prompt) return;
+      await runUserTurn(prompt, {});
+    }
+
+    async function ensureWechatOpsBot() {
+      const view = await window.bitbot.bots.list().catch(() => null);
+      const list = (view && view.bots) || [];
+      const hit = list.find((b) => {
+        if (!b || b.hidden) return false;
+        const tools = (((b.abilities || {}).tools) || []).map(String);
+        if (tools.indexOf("wechat_mp") >= 0) return true;
+        const job = String(b.job || "");
+        const name = String(b.name || "");
+        return /公众号|公号|wechat/i.test(job + name);
+      });
+      if (hit) return hit;
+      if (!window.bitbot.templates || !window.bitbot.templates.create) return null;
+      const tr = await window.bitbot.templates
+        .create({ templateId: "wechat-ops", name: "公号主理人" })
+        .catch(() => null);
+      if (tr && tr.ok && tr.bot) {
+        await refreshBots().catch(() => {});
+        return tr.bot;
+      }
+      return null;
+    }
+
+    async function openBotDmReady(b) {
+      if (!b || !b.id) return;
+      activeBotId = b.id;
+      /* 指挥台 / 群列表视图会把 #composer 藏起来；场景开跑必须回到对话面。 */
+      try {
+        document.body.classList.remove("cmd-view");
+        document.body.classList.remove("v16-view-rooms");
+        const composer = document.getElementById("composer");
+        if (composer) { composer.style.display = ""; composer.hidden = false; }
+      } catch (_) { /* ignore */ }
+      if (composerRoom) exitRoomChat();
+      updateBotPill(b.name || b.id, b.id || b.name, b.avatar_data_url);
+      markPillBot(b.id);
+      const dmTitle = (b.name || b.id) + " · DM";
+      const list = await window.bitbot.sessions.list().catch(() => null);
+      const existing = ((list && list.sessions) || []).find((s) => s.title === dmTitle);
+      if (existing) {
+        const r = await window.bitbot.sessions.setActive(existing.id);
+        if (r && r.ok) {
+          activeSessionId = existing.id;
+          activeSessionTitle = String(existing.title || dmTitle);
+        }
+      } else {
+        const created = await window.bitbot.sessions.create(dmTitle).catch(() => null);
+        if (created && created.ok && created.session) {
+          activeSessionId = created.session.id;
+          activeSessionTitle = String(created.session.title || dmTitle);
+        }
+      }
+      await loadActiveSessionTranscript();
+      const lst = await window.bitbot.sessions.list().catch(() => null);
+      if (lst) renderSessionList(lst);
     }
     // "创建" opens the EXISTING Bot-creation flow, prefilled from the template
     // (localized display), instead of creating silently. Backend ids untouched.
@@ -9852,6 +10460,7 @@
     let _mkError = false;
     async function refreshMarketplace() {
       _mkError = false;
+      await loadRunbooks().catch(() => {});
       if (!window.bitbot || !window.bitbot.templates) {
         _mkError = true;
         mkMsg("");
@@ -9865,6 +10474,17 @@
       mkMsg("");
       renderMarketplace();
     }
+    (function bindMkTabs() {
+      const host = document.getElementById("mk-tabs");
+      if (!host || host.__mkBound) return;
+      host.__mkBound = true;
+      host.addEventListener("click", (ev) => {
+        const btn = ev.target && ev.target.closest && ev.target.closest(".mk-tab");
+        if (!btn) return;
+        mkTab = String(btn.getAttribute("data-mk-tab") || "runbooks");
+        renderMarketplace();
+      });
+    })();
     function openMarketplace(triggerEl) {
       const m = document.getElementById("marketplace-modal");
       if (!m) return;
@@ -10202,6 +10822,16 @@
       if (model && f.BITBOT_LLM_MODEL && f.BITBOT_LLM_MODEL.value !== undefined) {
         model.value = f.BITBOT_LLM_MODEL.value || model.placeholder;
       }
+      /* 采样参数：从 llm status / active 回填，不塞进 .env 明文表。 */
+      try {
+        const ls = window.bitbot.llmStatus ? await window.bitbot.llmStatus() : null;
+        const tempEl = document.getElementById("sec-llm-temp");
+        const maxEl = document.getElementById("sec-llm-max-tokens");
+        if (tempEl && ls && ls.temperature != null) tempEl.value = String(ls.temperature);
+        if (maxEl && ls && ls.max_tokens != null) {
+          maxEl.value = ls.max_tokens > 0 ? String(ls.max_tokens) : "";
+        }
+      } catch (_) { /* ignore */ }
       /* 接入方式：用已保存的 provider / base 反推下拉框，避免「显示 DeepSeek、
          实际连的却是自建网关」这种误导。反推不确定时退回自定义（字段仍可编辑）。 */
       const provEl = document.getElementById("sec-llm-provider");
@@ -10543,6 +11173,20 @@
         if (key && v) patch[key] = v;
       });
       const r = await window.bitbot.secrets.set(patch);
+      /* 温度 / max_tokens 落 active.json（与密钥分开存）。 */
+      try {
+        if (window.bitbot.llmSaveSampling) {
+          const tempEl = document.getElementById("sec-llm-temp");
+          const maxEl = document.getElementById("sec-llm-max-tokens");
+          await window.bitbot.llmSaveSampling({
+            provider_id: provVal || undefined,
+            model: modelVal || undefined,
+            base_url: baseVal || undefined,
+            temperature: tempEl && tempEl.value !== "" ? tempEl.value : undefined,
+            max_tokens: maxEl && maxEl.value !== "" ? maxEl.value : 0,
+          });
+        }
+      } catch (_) { /* 采样失败不挡密钥保存 */ }
       const secStatus = document.getElementById("sec-status");
       if (secStatus) {
         if (r && r.ok) {
@@ -10607,42 +11251,62 @@
       const hour = new Date().getHours();
       const greet = hour < 12 ? "welcomeMorning" : hour < 18 ? "welcomeAfternoon" : "welcomeEvening";
       const hint = hintText || wavegT("welcomeHint");
+      /* 三个场景包（对齐 Agency 的 Micro/Sprint/事故）：点一下发出启动句，
+         不要让用户先想「该说什么」。自己说留给输入框。 */
       const starters = [
-        ["welcomeStarterTeam", "welcomeStarterTeamPrompt"],
-        ["welcomeStarterEdit", "welcomeStarterEditPrompt"],
-        ["welcomeStarterTopics", "welcomeStarterTopicsPrompt"],
-        ["welcomeStarterTeamStatus", "welcomeStarterTeamStatusPrompt"],
+        ["tonight", "welcomeStarterTonight", "welcomeStarterTonightPrompt"],
+        ["content-week", "welcomeStarterWeek", "welcomeStarterWeekPrompt"],
+        ["incident", "welcomeStarterIncident", "welcomeStarterIncidentPrompt"],
       ];
       const esc = (v) =>
         String(v || "")
           .replace(/&/g, "&amp;")
           .replace(/"/g, "&quot;")
           .replace(/</g, "&lt;");
-      const starterHtml = starters
-        .map(([label, prompt]) =>
-          '<button type="button" class="ws-btn" data-prompt="' +
-          esc(wavegT(prompt)) +
-          '">' + esc(wavegT(label)) +
-          "</button>",
-        )
-        .join("");
-      const options = starters.map(([label], index) =>
-        '<button type="button" class="ws-btn" data-prompt="' +
-        esc(wavegT(starters[index][1])) + '">' +
-        '<span class="wc-key" aria-hidden="true">' + "ABCD"[index] + '</span>' +
+      const options = starters.map(([scene, label, prompt], index) =>
+        '<button type="button" class="ws-btn" data-scene="' + scene +
+        '" data-prompt="' + esc(wavegT(prompt)) + '">' +
+        '<span class="wc-key" aria-hidden="true">' + "ABC"[index] + '</span>' +
         '<span class="wc-label">' + esc(wavegT(label)) + '</span>' +
         '</button>').join("");
+      /* Agency Success Metrics：优先吃 runbooks.json；IPC 未就绪时用本地兜底清单。 */
+      const metricItems = (mkRunbooks && mkRunbooks.length)
+        ? mkRunbooks.slice(0, 3).map((rb) => {
+            const t = String((rb && rb.title) || rb.slug || "").trim() || "场景";
+            const s = String((rb && rb.success) || "").trim() || String((rb && rb.summary) || "").trim();
+            return s ? (t + " → " + s) : t;
+          })
+        : [
+            "今晚一篇 → 草稿箱有凭证行",
+            "内容周 → 棒间有【交接】且 ≥1 篇待发",
+            "事故 → 指出卡点 + 今晚一刀",
+          ];
+      const metricsHtml =
+        '<div class="wc-metrics-head">成功标准</div>' +
+        '<ul class="wc-metrics-list">' +
+        metricItems.map((s) => "<li>" + esc(s) + "</li>").join("") +
+        "</ul>";
       return (
         '<div id="welcome">' +
         '<div class="w-greeting" role="status">' + wavegT(greet) + '</div>' +
         '<section id="welcome-card" aria-label="开始对话">' +
         '<div class="wc-head">' +
         '<div class="wc-title">今天想做什么？</div>' +
-        '<div class="wc-sub">选一个最接近的，也可以直接自己说。</div>' +
+        '<div class="wc-sub">L1 看板 → L2 发一篇 → L3 回填阅读；场景包仍可用。</div>' +
         '<button type="button" id="welcome-x" class="wc-x" aria-label="关闭">×</button>' +
         '</div>' +
-        '<div id="welcome-starters" class="wc-options">' + options + '</div>' +
+        '<div class="wc-primary">' +
+        '<button type="button" id="welcome-workbench-cta" class="bb-btn bb-btn-primary ws-primary" data-mode="enter">' +
+        "进入内容工作台" +
+        "</button>" +
+        '<button type="button" id="welcome-dm-link" class="wc-link">先跟 Bit Bot 单聊</button>' +
+        "</div>" +
+        '<div class="wc-secondary-label">场景包</div>' +
+        '<div id="welcome-starters" class="wc-options wc-options-secondary">' + options + '</div>' +
+        '<div id="welcome-success" class="wc-success">' + metricsHtml + '</div>' +
         '<div class="wc-own"><input id="welcome-own" type="text" autocomplete="off" placeholder="输入你自己的回答…" /></div>' +
+        /* Agency Reality Checker 文化：机器做完后，人闸必须可见。 */
+        '<div id="welcome-gate" class="wc-gate" style="display:none;margin-top:10px;padding-top:10px;border-top:1px solid var(--line);font-size:12px;line-height:1.45"></div>' +
         '</section>' +
         '<div id="welcome-cfg" style="display:none">' +
         '<button type="button" id="welcome-cfg-btn" class="bb-btn bb-btn-primary" data-i18n="welcomeCfg">' + wavegT("welcomeCfg") + '</button>' +
@@ -10650,6 +11314,99 @@
         '</div>' +
         '<div id="welcome-templates" class="wt-wrap" style="display:none"></div></div>'
       );
+    }
+
+    function refreshWelcomeSuccessLine() {
+      /* Agency Success Metrics：欢迎页用清单，不只一串「成功标准：…」。 */
+      const el = document.getElementById("welcome-success");
+      if (!el) return;
+      const esc = (v) =>
+        String(v || "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;");
+      const items = (mkRunbooks && mkRunbooks.length)
+        ? mkRunbooks.slice(0, 3).map((rb) => {
+            const t = String((rb && rb.title) || rb.slug || "").trim() || "场景";
+            const s = String((rb && rb.success) || "").trim() || String((rb && rb.summary) || "").trim();
+            return s ? (t + " → " + s) : t;
+          })
+        : [
+            "今晚一篇 → 草稿箱有凭证行",
+            "内容周 → 棒间有【交接】且 ≥1 篇待发",
+            "事故 → 指出卡点 + 今晚一刀",
+          ];
+      el.innerHTML =
+        '<div class="wc-metrics-head">成功标准</div>' +
+        '<ul class="wc-metrics-list">' +
+        items.map((s) => "<li>" + esc(s) + "</li>").join("") +
+        "</ul>";
+    }
+
+    async function fillWelcomeGate() {
+      const box = document.getElementById("welcome-gate");
+      if (!box || !window.bitbot || !window.bitbot.wx || !window.bitbot.wx.board) return;
+      const escHtml = (v) =>
+        String(v || "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      try {
+        await loadRunbooks().catch(() => {});
+        refreshWelcomeSuccessLine();
+        const r = await window.bitbot.wx.board();
+        if (!r || !r.ok) { box.style.display = "none"; box.textContent = ""; return; }
+        const need = Array.isArray(r.need_you) ? r.need_you : [];
+        if (!need.length) { box.style.display = "none"; box.textContent = ""; return; }
+        const api = workbenchApi();
+        const felt = api && api.feltLoopView ? api.feltLoopView(r) : null;
+        const copyTitle = (felt && felt.copy_title)
+          || (api && api.publishHandoffTitle ? api.publishHandoffTitle(r) : "")
+          || String((need[0] && need[0].title) || "");
+        const noiseRaw = felt && felt.noise_line ? felt.noise_line : (need.length > 1 ? ("另有 " + (need.length - 1) + " 篇在箱，先别动") : "");
+        const youDo = (felt && felt.you_do) || String(r.you_do || "打开微信公众号后台 → 草稿箱 → 点发表");
+        /* 同一句事实只说一次：Board 历史上把「另有 N 篇在箱」也拼进 you_do，
+           卡片再单独渲染 noise 就出现两遍。渲染层兜一层，避免旧数据残留时又重复。 */
+        const noise = noiseRaw && String(youDo).includes(noiseRaw) ? "" : noiseRaw;
+        const rc = r.reality_check || (need[0] && need[0].reality_check) || null;
+        let rcHtml = "";
+        if (rc) {
+          const checks = Array.isArray(rc.checks) ? rc.checks : [];
+          const rows = checks.map((c) => {
+            const mark = c && c.ok ? "✓" : "✗";
+            const color = c && c.ok ? "var(--ok, #1a7f37)" : "var(--danger, #b42318)";
+            return '<div style="color:' + color + '">' + mark + " " + escHtml(String((c && c.label) || "")) + "</div>";
+          }).join("");
+          rcHtml =
+            '<div style="margin-top:8px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel,transparent)">' +
+            '<div style="font-weight:600;font-size:12px">【现实核对】' + escHtml(String(rc.verdict || "NEEDS WORK")) + "</div>" +
+            (rc.reason ? '<div style="color:var(--muted);font-size:11px;margin:4px 0 6px">' + escHtml(String(rc.reason)) + "</div>" : "") +
+            rows +
+            "</div>";
+        }
+        box.style.display = "block";
+        box.dataset.copyTitle = copyTitle || "";
+        box.innerHTML =
+          '<div style="font-weight:600;color:var(--ink)">' +
+          escHtml((felt && felt.level_label) || "L2 · 人发一篇") +
+          " · 先发这一篇</div>" +
+          '<div style="color:var(--muted);margin-top:4px">' + escHtml(youDo) + "</div>" +
+          (copyTitle
+            ? '<div style="margin-top:6px;font-size:12px;color:var(--ink)">「' + escHtml(copyTitle) + "」</div>"
+            : "") +
+          (noise
+            ? '<div style="margin-top:4px;font-size:11px;color:var(--muted)">' + escHtml(noise) + "</div>"
+            : "") +
+          (copyTitle
+            ? '<div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">' +
+              '<button type="button" id="welcome-copy-title" class="bb-btn bb-btn-sm bb-btn-primary">复制 · 发这一篇</button>' +
+              "</div>"
+            : "") +
+          rcHtml;
+      } catch (_) {
+        box.style.display = "none";
+      }
     }
 
     // GP-02: one-click suggested Bot templates from the local Host catalog.
@@ -15364,6 +16121,70 @@
         renderLlmModelChips((document.getElementById("sec-llm-preset") || {}).value || "custom");
       });
     }
+    /* 测连通 + 保存自定义配置档（OpenAI 兼容通用做法）。 */
+    const secLlmTest = document.getElementById("sec-llm-test");
+    if (secLlmTest) {
+      secLlmTest.addEventListener("click", async () => {
+        const st = document.getElementById("sec-llm-test-status");
+        if (st) st.textContent = t("llmTesting");
+        secLlmTest.disabled = true;
+        try {
+          const base = ((document.getElementById("sec-llm-base") || {}).value || "").trim();
+          const key = ((document.getElementById("sec-llm-key") || {}).value || "").trim();
+          const r = await (window.bitbot.llmTest
+            ? window.bitbot.llmTest({ base_url: base || undefined, api_key: key || undefined })
+            : { ok: false, error: "no_ipc" });
+          if (st) {
+            st.textContent = r && r.ok
+              ? ("通 · " + (r.count || 0) + " 个模型" + (r.models_sample && r.models_sample[0] ? " · 例 " + r.models_sample[0] : ""))
+              : t("llmTestFail", { v: String((r && (r.hint || r.error)) || "fail") });
+          }
+          if (typeof cmdToast === "function") {
+            cmdToast(r && r.ok ? "模型端点连通" : ("测连通失败：" + String((r && r.error) || "")), r && r.ok ? "ok" : "warn");
+          }
+        } catch (err) {
+          if (st) st.textContent = t("llmTestFail", { v: String((err && err.message) || err) });
+        } finally {
+          secLlmTest.disabled = false;
+        }
+      });
+    }
+    const secLlmSaveProfile = document.getElementById("sec-llm-save-profile");
+    if (secLlmSaveProfile) {
+      secLlmSaveProfile.addEventListener("click", async () => {
+        const st = document.getElementById("sec-llm-test-status");
+        const base = ((document.getElementById("sec-llm-base") || {}).value || "").trim();
+        const model = ((document.getElementById("sec-llm-model") || {}).value || "").trim();
+        const prov = ((document.getElementById("sec-llm-provider") || {}).value || "").trim() || "custom";
+        const temp = ((document.getElementById("sec-llm-temp") || {}).value || "").trim();
+        const maxTok = ((document.getElementById("sec-llm-max-tokens") || {}).value || "").trim();
+        if (!window.bitbot.llmUpsertProvider) {
+          if (st) st.textContent = t("llmSaveUnsupported");
+          return;
+        }
+        secLlmSaveProfile.disabled = true;
+        try {
+          const r = await window.bitbot.llmUpsertProvider({
+            id: prov,
+            label: prov,
+            base_url: base,
+            model,
+            temperature: temp !== "" ? temp : undefined,
+            max_tokens: maxTok !== "" ? maxTok : undefined,
+            activate: true,
+          });
+          if (st) st.textContent = r && r.ok ? t("llmSavedToCatalog", { v: (r.provider && r.provider.id) || "" }) : t("llmFailPrefix", { v: String((r && r.error) || "") });
+          if (typeof cmdToast === "function") {
+            cmdToast(r && r.ok ? "已保存自定义模型配置" : ("保存失败：" + String((r && r.error) || "")), r && r.ok ? "ok" : "warn");
+          }
+          try { await refreshModelPicker(); } catch (_) {}
+        } catch (err) {
+          if (st) st.textContent = t("llmFailPrefix", { v: String((err && err.message) || err) });
+        } finally {
+          secLlmSaveProfile.disabled = false;
+        }
+      });
+    }
     async function refreshInboundUrlStrip() {
       const el = document.getElementById("sec-inbound-url");
       if (!el || !window.bitbot.cnInboundStatus) return;
@@ -16799,7 +17620,8 @@
     }
 
     /* KP-07 · Bot 次要行的正文口径（整份读与 diff 增量读必须同一个算法，
-       否则「就地更新出来的摘要」和「刷新后的摘要」会打架）。 */
+       否则「就地更新出来的摘要」和「刷新后的摘要」会打架）。
+       纯函数真源：hosts/shared/sidebar_summary.js（prove_sidebar_summary 锁口径）。 */
     function botLastTextFromMessages(msgs) {
       const arr = Array.isArray(msgs) ? msgs : [];
       for (let i = arr.length - 1; i >= 0; i--) {
@@ -16808,6 +17630,13 @@
         // 失败/配置告警不适合当"最近在做什么"展示（侧栏会变成一排报错），
         // 跳过它们继续往前找真实内容。
         if (isHostNotice(txt)) continue;
+        // 侧栏摘要与正文同口径：正文里 debug-only 的内核施工行
+        // （Host FFI results applied / 已计划 Host 效果…）不能当摘要露出来。
+        // 用户自己说的话永远照原样，哪怕带调试词（GP-148 同一条规矩）。
+        if (
+          arr[i].role !== "user" &&
+          (DEBUG_LINE_RE.test(String(txt)) || DEBUG_HINT_RE.test(String(txt)))
+        ) continue;
         return String(txt).replace(/\s+/g, " ").trim();
       }
       return "";
@@ -19124,8 +19953,11 @@
             const dry = caps.level === "configured" || caps.dry_run;
             status.dataset.tone = caps.can_publish ? "ok" : "";
             status.textContent = dry
-              ? "干跑中：凭证已填，未验证。关掉「只干跑」再测一次才会真取 token。"
-              : "能力级别 " + (caps.level || "none") + (caps.can_publish ? " · 可发布" : " · 只能进草稿箱或不可用");
+              ? t("wechatDryRunHint")
+              : t("wechatCapLine", {
+                  level: caps.level || "none",
+                  cap: caps.can_publish ? t("wechatCapPublish") : t("wechatCapLimited"),
+                });
           }
         } catch (err) {
           status.dataset.tone = "bad";
@@ -19134,6 +19966,58 @@
           testBtn.disabled = false;
         }
       });
+
+      /* 稿件进度：人话，不甩 media_id。打开面板时拉一次。 */
+      const boardBox = document.createElement("div");
+      boardBox.className = "caw-board";
+      boardBox.innerHTML = "<div class=\"caw-board-loading\"></div>";
+      boardBox.querySelector(".caw-board-loading").textContent = t("cawBoardLoading");
+      box.appendChild(boardBox);
+      (async () => {
+        try {
+          const r = window.bitbot && window.bitbot.wx && window.bitbot.wx.board
+            ? await window.bitbot.wx.board()
+            : null;
+          boardBox.textContent = "";
+          if (!r || !r.ok) {
+            const err = document.createElement("div");
+            err.className = "caw-board-empty";
+            err.textContent = (r && (r.error || r.hint)) || t("cawBoardEmpty");
+            boardBox.appendChild(err);
+            return;
+          }
+          const head = document.createElement("div");
+          head.className = "caw-board-head";
+          head.textContent = r.headline || "";
+          boardBox.appendChild(head);
+          if (r.you_do) {
+            const act = document.createElement("div");
+            act.className = "caw-board-you";
+            act.textContent = t("cawBoardYouDo", { what: r.you_do });
+            boardBox.appendChild(act);
+          }
+          const need = Array.isArray(r.need_you) ? r.need_you : [];
+          if (need.length) {
+            const list = document.createElement("ul");
+            list.className = "caw-board-list";
+            for (const row of need.slice(0, 6)) {
+              const li = document.createElement("li");
+              li.textContent = t("cawBoardRow", {
+                title: row.title || "",
+                status: row.status || t("cawBoardAwaitPublish"),
+              });
+              list.appendChild(li);
+            }
+            boardBox.appendChild(list);
+          }
+        } catch (err) {
+          boardBox.textContent = "";
+          const errEl = document.createElement("div");
+          errEl.className = "caw-board-empty";
+          errEl.textContent = String((err && err.message) || err);
+          boardBox.appendChild(errEl);
+        }
+      })();
 
       const data = caWechatData;
       if (data) {
@@ -20609,6 +21493,32 @@
     let wavegLang = "zh-CN";
     const WAVEG_I18N = {
       "zh-CN": {
+        wbCopyTitleBtn: "复制 · 发这一篇",
+        wbOpenDraftBtn: "打开成稿",
+        runbookEmpty: "还没有场景包",
+        runbookRunBtn: "一键开跑",
+        mkTeamBtn: "组建内容团队",
+        llmTesting: "测连通中…",
+        llmSaveUnsupported: "当前桌面版本不支持保存配置档",
+        llmSavedToCatalog: "已写入模型目录 · {{v}}",
+        llmFailPrefix: "失败 · {{v}}",
+        gateHeadPending: "【阶段闸】PENDING · 等人发表",
+        gateTipHuman: "人闸：草稿箱核对 → 点发表；未点头前机器不得群发。",
+        gateHeadQuality: "【升级给人】质量闸未过",
+        gateTipRetry: "改契约/提示词，或回复「重跑第 N 棒」再试。",
+        handoffHead: "【交接】下一棒只看这四行",
+        runbookDuration: "时长：{{v}}",
+        runbookSuccess: "成功标准：{{v}}",
+        runbookRoster: "花名册：{{v}}",
+        runbookApplies: "适用：{{v}}",
+        llmTestFail: "不通 · {{v}}",
+        llmTempLabel: "温度",
+        llmTempHint: "0=更稳，1+=更散；默认 0.3",
+        llmMaxLabel: "最大 token",
+        llmMaxHint: "留空或不填 = 跟服务商默认走",
+        llmMaxPh: "0=不限",
+        llmTestBtn: "测连通",
+        llmSaveProfileBtn: "保存到模型目录",
 
         teamStartedNow: "已开工：成员正在群里接手这件事",
 
@@ -21649,6 +22559,15 @@
         wechatThumbLabel: "公众号贴图",
         caInsightDefaultPeriod: "最近 30 天",
         caInsightSnapshotLine: "{{period}} 快照 · {{reads}} 阅读 · 非实时",
+        cawBoardLoading: "正在看稿件进度…",
+        cawBoardEmpty: "暂时读不到稿件进度",
+        cawBoardYouDo: "你要做的：{{what}}",
+        cawBoardRow: "「{{title}}」· {{status}}",
+        cawBoardAwaitPublish: "等你发表",
+        wechatDryRunHint: "干跑中：凭证已填，未验证。关掉「只干跑」再测一次才会真取 token。",
+        wechatCapLine: "能力级别 {{level}} · {{cap}}",
+        wechatCapPublish: "可发布",
+        wechatCapLimited: "只能进草稿箱或不可用",
         computerUseScreenshotPrefix: "截图 ",
         crLiveFrameAlt: "电脑实时画面",
         cmdGreeting: "这是你的团队指挥台。",
@@ -21820,11 +22739,17 @@
         apGroupAccount: "账户",
         railMoreTitle: "更多",
         railMoreHint: "低频功能收在这里",
-        welcomeHint: "今天想做什么？写、查、改，或者拉一支团队一起做。",
+        welcomeHint: "今晚一篇、内容周，或者排查事故。点一下就开跑。",
         welcomeLine: "桌面 AI 助手 · MoonBit 内核 · DeepSeek 大脑",
         welcomeMorning: "上午好，我是 Bit Bot。",
         welcomeAfternoon: "下午好，我是 Bit Bot。",
         welcomeEvening: "晚上好，我是 Bit Bot。",
+        welcomeStarterTonight: "今晚一篇",
+        welcomeStarterTonightPrompt: "做一篇公众号结果拆解：一个人的内容团队 OS。要一张 arch 结构图讲清找题到待发。证据用本机已跑通的 wechat_mp 链路，不编阅读量。按闸口走：选题→成稿→审稿→排版→贴图→进草稿箱。不要群发。",
+        welcomeStarterWeek: "内容周",
+        welcomeStarterWeekPrompt: "组建团队：情报侦察员、选题策划师、内容主笔、事实编辑、数据复盘师。按内容工厂闸口跑本周选题到待发，发布等我点头。",
+        welcomeStarterIncident: "出事故了",
+        welcomeStarterIncidentPrompt: "公众号链路出问题了：先查 wechat_mp status 和最近一篇的 review/publish，告诉我卡在哪一闸、缺什么证据，再给一个今晚能做的修复动作。不要群发。",
         welcomeStarterTeam: "拉一个内容团队",
         welcomeStarterTeamPrompt: "帮我组建一个内容团队：选题、写作、排版，一起把公众号做起来。",
         welcomeStarterEdit: "改一篇稿子",
@@ -21922,6 +22847,7 @@
         progApproval: "等你审批",
         progVoice: "正在处理语音",
         progModel: "模型正在回复",
+        progDone: "这一步已经做完",
         progAwaiting: "等待你的回应",
         progFailedSuffix: "未完成",
         progContinuing: "内核继续下一步",
@@ -22532,6 +23458,32 @@
         providerOpenRouterLabel: "OpenRouter",
       },
       "zh-TW": {
+        wbCopyTitleBtn: "複製 · 發這一篇",
+        wbOpenDraftBtn: "打開成稿",
+        runbookEmpty: "還沒有場景包",
+        runbookRunBtn: "一鍵開跑",
+        mkTeamBtn: "組建內容團隊",
+        llmTesting: "測連通中…",
+        llmSaveUnsupported: "目前桌面版本不支援儲存設定檔",
+        llmSavedToCatalog: "已寫入模型目錄 · {{v}}",
+        llmFailPrefix: "失敗 · {{v}}",
+        gateHeadPending: "【階段閘】PENDING · 等人發表",
+        gateTipHuman: "人閘：草稿箱核對 → 點發表；未點頭前機器不得群發。",
+        gateHeadQuality: "【升級給人】品質閘未過",
+        gateTipRetry: "改契約／提示詞，或回覆「重跑第 N 棒」再試。",
+        handoffHead: "【交接】下一棒只看這四行",
+        runbookDuration: "時長：{{v}}",
+        runbookSuccess: "成功標準：{{v}}",
+        runbookRoster: "名冊：{{v}}",
+        runbookApplies: "適用：{{v}}",
+        llmTestFail: "不通 · {{v}}",
+        llmTempLabel: "溫度",
+        llmTempHint: "0=更穩，1+=更散；預設 0.3",
+        llmMaxLabel: "最大 token",
+        llmMaxHint: "留空或不填 = 跟服務商預設走",
+        llmMaxPh: "0=不限",
+        llmTestBtn: "測連通",
+        llmSaveProfileBtn: "存到模型目錄",
 
         teamStartedNow: "已開工：成員正在群裡接手這件事",
 
@@ -23568,6 +24520,15 @@
         wechatThumbLabel: "公眾號貼圖",
         caInsightDefaultPeriod: "最近 30 天",
         caInsightSnapshotLine: "{{period}} 快照 · {{reads}} 閱讀 · 非即時",
+        cawBoardLoading: "正在看稿件進度…",
+        cawBoardEmpty: "暫時讀不到稿件進度",
+        cawBoardYouDo: "你要做的：{{what}}",
+        cawBoardRow: "「{{title}}」· {{status}}",
+        cawBoardAwaitPublish: "等你發表",
+        wechatDryRunHint: "乾跑中：憑證已填，未驗證。關掉「只乾跑」再測一次才會真取 token。",
+        wechatCapLine: "能力級別 {{level}} · {{cap}}",
+        wechatCapPublish: "可發布",
+        wechatCapLimited: "只能進草稿箱或不可用",
         computerUseScreenshotPrefix: "截圖 ",
         crLiveFrameAlt: "電腦即時畫面",
         cmdGreeting: "這是你的團隊指揮台。",
@@ -23744,6 +24705,12 @@
         welcomeMorning: "上午好，我是 Bit Bot。",
         welcomeAfternoon: "下午好，我是 Bit Bot。",
         welcomeEvening: "晚上好，我是 Bit Bot。",
+        welcomeStarterTonight: "今晚一篇",
+        welcomeStarterTonightPrompt: "做一篇公眾號結果拆解：一個人的內容團隊 OS。要一張 arch 結構圖講清找題到待發。證據用本機已跑通的 wechat_mp 鏈路，不編閱讀量。按閘口走：選題→成稿→審稿→排版→貼圖→進草稿箱。不要群發。",
+        welcomeStarterWeek: "內容週",
+        welcomeStarterWeekPrompt: "組建團隊：情報偵察員、選題策劃師、內容主筆、事實編輯、數據復盤師。按內容工廠閘口跑本週選題到待發，發布等我點頭。",
+        welcomeStarterIncident: "出事故了",
+        welcomeStarterIncidentPrompt: "公眾號鏈路出問題了：先查 wechat_mp status 和最近一篇的 review/publish，告訴我卡在哪一閘、缺什麼證據，再給一個今晚能做的修復動作。不要群發。",
         welcomeStarterTeam: "拉一個內容團隊",
         welcomeStarterTeamPrompt: "幫我組建一個內容團隊：選題、寫作、排版，一起把公眾號做起來。",
         welcomeStarterEdit: "改一篇稿子",
@@ -23841,6 +24808,7 @@
         progApproval: "等你核准",
         progVoice: "正在處理語音",
         progModel: "模型正在回覆",
+        progDone: "這一步已經做完",
         progAwaiting: "等待你的回應",
         progFailedSuffix: "未完成",
         progContinuing: "核心繼續下一步",
@@ -24451,6 +25419,32 @@
         providerOpenRouterLabel: "OpenRouter",
       },
       en: {
+        wbCopyTitleBtn: "Copy · publish this one",
+        wbOpenDraftBtn: "Open the draft",
+        runbookEmpty: "No runbooks yet",
+        runbookRunBtn: "Run it",
+        mkTeamBtn: "Build a content team",
+        llmTesting: "Testing…",
+        llmSaveUnsupported: "This desktop build does not support saving profiles",
+        llmSavedToCatalog: "Saved to model catalog · {{v}}",
+        llmFailPrefix: "Failed · {{v}}",
+        gateHeadPending: "[Gate] PENDING · waiting for you to publish",
+        gateTipHuman: "Your gate: check the Drafts box, then publish. Nothing goes out before you say so.",
+        gateHeadQuality: "[Escalated] quality gate not passed",
+        gateTipRetry: "Change the contract or prompt, or reply “rerun hop N” to try again.",
+        handoffHead: "[Handoff] the next hop reads only these four lines",
+        runbookDuration: "Duration: {{v}}",
+        runbookSuccess: "Success: {{v}}",
+        runbookRoster: "Roster: {{v}}",
+        runbookApplies: "When to use: {{v}}",
+        llmTestFail: "Unreachable · {{v}}",
+        llmTempLabel: "Temperature",
+        llmTempHint: "0 = steadier, 1+ = more varied; default 0.3",
+        llmMaxLabel: "Max tokens",
+        llmMaxHint: "Leave empty to use the provider default",
+        llmMaxPh: "0 = no limit",
+        llmTestBtn: "Test connection",
+        llmSaveProfileBtn: "Save to model catalog",
 
         teamStartedNow: "Started: members are picking this up in the group",
 
@@ -25487,6 +26481,15 @@
         wechatThumbLabel: "Official account image",
         caInsightDefaultPeriod: "Last 30 days",
         caInsightSnapshotLine: "{{period}} snapshot · {{reads}} reads · not live",
+        cawBoardLoading: "Checking draft progress…",
+        cawBoardEmpty: "Draft progress is unavailable right now",
+        cawBoardYouDo: "Your move: {{what}}",
+        cawBoardRow: "\"{{title}}\" · {{status}}",
+        cawBoardAwaitPublish: "waiting for you to publish",
+        wechatDryRunHint: "Dry run: credentials saved but unverified. Turn off dry-run and test again to fetch a real token.",
+        wechatCapLine: "Capability level {{level}} · {{cap}}",
+        wechatCapPublish: "can publish",
+        wechatCapLimited: "draft-only or unavailable",
         computerUseScreenshotPrefix: "Screenshot ",
         crLiveFrameAlt: "Live computer screen",
         cmdGreeting: "This is your team command center.",
@@ -25663,6 +26666,12 @@
         welcomeMorning: "Good morning, I'm Bit Bot.",
         welcomeAfternoon: "Good afternoon, I'm Bit Bot.",
         welcomeEvening: "Good evening, I'm Bit Bot.",
+        welcomeStarterTonight: "One article tonight",
+        welcomeStarterTonightPrompt: "Write a WeChat results teardown: our one-person content-team OS. Need one arch diagram from topic to draft box. Use the local wechat_mp pipeline as evidence; do not invent read counts. Gates: topic → draft → review → design → cards → draft box. Do not mass-send.",
+        welcomeStarterWeek: "Content week",
+        welcomeStarterWeekPrompt: "Build a team: scout, producer, writer, fact editor, analyst. Run this week's topics to draft box under content-factory gates. Publish only when I confirm.",
+        welcomeStarterIncident: "Something broke",
+        welcomeStarterIncidentPrompt: "WeChat pipeline is broken: check wechat_mp status and the latest review/publish, tell me which gate failed and what evidence is missing, then one fix I can do tonight. Do not mass-send.",
         welcomeStarterTeam: "Start a content team",
         welcomeStarterTeamPrompt: "Help me set up a content team: research, writing, design — to run my WeChat account together.",
         welcomeStarterEdit: "Edit a draft",
@@ -25760,6 +26769,7 @@
         progApproval: "Waiting for your approval",
         progVoice: "Processing voice",
         progModel: "Model is replying",
+        progDone: "Done",
         progAwaiting: "awaiting you",
         progFailedSuffix: "not completed",
         progContinuing: "Kernel continuing",
@@ -28209,11 +29219,69 @@
           });
         }
         document.addEventListener("click", (ev) => {
+          const wbCta = ev.target && ev.target.closest && ev.target.closest("#welcome-workbench-cta");
+          if (wbCta) {
+            openContentWorkbench().catch((e) => {
+              cmdToast && cmdToast(String(e && e.message ? e.message : e), "warn");
+            });
+            return;
+          }
+          const dmLink = ev.target && ev.target.closest && ev.target.closest("#welcome-dm-link");
+          if (dmLink) {
+            clearWelcome && clearWelcome();
+            ensureWechatOpsBot()
+              .then((bot) => (bot ? openBotDmReady(bot) : null))
+              .catch(() => {});
+            return;
+          }
+          const welcomeCopy = ev.target && ev.target.closest && ev.target.closest("#welcome-copy-title");
+          if (welcomeCopy) {
+            const gate = document.getElementById("welcome-gate");
+            const title = gate && gate.dataset.copyTitle ? String(gate.dataset.copyTitle).trim() : "";
+            if (!title) {
+              cmdToast && cmdToast("没有待发标题可复制", "warn");
+              return;
+            }
+            (async () => {
+              try {
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                  await navigator.clipboard.writeText(title);
+                }
+                cmdToast && cmdToast("已复制标题 · 去公众号草稿箱搜索", "ok");
+              } catch (e) {
+                cmdToast && cmdToast("复制失败：" + String(e && e.message ? e.message : e), "warn");
+              }
+            })();
+            return;
+          }
+          const wbCopy = ev.target && ev.target.closest && ev.target.closest("#wb-copy-title");
+          if (wbCopy) {
+            copyWorkbenchPublishTitle().catch((e) => {
+              cmdToast && cmdToast(String(e && e.message ? e.message : e), "warn");
+            });
+            return;
+          }
+          const wbOpen = ev.target && ev.target.closest && ev.target.closest("#wb-open-draft");
+          if (wbOpen) {
+            openWorkbenchDraft().catch((e) => {
+              cmdToast && cmdToast(String(e && e.message ? e.message : e), "warn");
+            });
+            return;
+          }
           const btn = ev.target && ev.target.closest && ev.target.closest("#welcome-starters .ws-btn");
           if (!btn) return;
+          const scene = String(btn.dataset.scene || "");
+          const prompt = String(btn.dataset.prompt || "");
+          /* 场景包：点一下就行动，不要只填输入框让用户再按发送。 */
+          if (typeof runWelcomeScene === "function") {
+            runWelcomeScene(scene, prompt).catch((e) => {
+              cmdToast && cmdToast(String(e && e.message ? e.message : e), "warn");
+            });
+            return;
+          }
           const input = document.getElementById("text");
           if (!input) return;
-          input.value = String(btn.dataset.prompt || "");
+          input.value = prompt;
           input.focus();
           if (typeof autoGrow === "function") autoGrow();
         });
@@ -28273,9 +29341,15 @@
           log.innerHTML = welcomeMarkup();
           document.querySelectorAll("#bot-list .sess-row.active").forEach((row) => row.classList.remove("active"));
           refreshConfigGate().catch(() => {});
+          fillWelcomeGate().catch(() => {});
+          refreshWelcomeWorkbenchCta().catch(() => {});
         } else {
           await loadActiveSessionTranscript();
           if (log.querySelector(".msg")) clearWelcome();
+          else {
+            fillWelcomeGate().catch(() => {});
+            refreshWelcomeWorkbenchCta().catch(() => {});
+          }
         }
         // Wave G boot: bots sidebar + parity settings + listeners + accelerators.
         try { await refreshBots(); } catch (_) { /* ignore */ }
@@ -28405,6 +29479,7 @@
 
     form.addEventListener("submit", async (ev) => {
       ev.preventDefault();
+      /* C1：整段提交。value 里的换行是内容，禁止在此 split 成多条 user turn。 */
       const text = input.value.trim();
       if (!text && !pendingAttachments.length) return;
       // GP-99/101: credential-shaped text must not become a chat turn.
@@ -28588,7 +29663,11 @@
         if (ev.key === "Enter" || ev.key === "Tab") { ev.preventDefault(); commitMention(); return; }
         if (ev.key === "Escape") { ev.preventDefault(); closeMention(); return; }
       }
-      // Shift+Enter = newline (textarea default); Enter sends; Ctrl/Cmd+Enter sends.
+      /* Shift+Enter = 换行（textarea 默认）；Enter / Ctrl·Cmd+Enter = 整段发送。
+         契约（C1）：提交用 input.value 整段，绝不按行拆成多条 user message。
+         自动化若用 keyboard.type("a\\nb")，每个 \\n 会变成「无 Shift 的 Enter」
+         从而连发——那是驱动反模式，应 fill/粘贴后只按一次 Enter（见 prove_composer_multiline）。 */
+      if (ev.isComposing || ev.keyCode === 229) return;
       if (ev.key === "Enter" && !ev.shiftKey) {
         ev.preventDefault();
         form.requestSubmit();

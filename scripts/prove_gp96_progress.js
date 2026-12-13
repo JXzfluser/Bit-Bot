@@ -97,6 +97,16 @@ async function main() {
     ? ok("GP-97 reducer 走完 2 个 effect 后 phase=finished, doneCount=2")
     : bad("GP-97 reducer", { phase: st.state.phase, doneCount: st.state.doneCount });
 
+  /* 计数不能出现「3/1」：产品工具由 Host 同步执行，done 数会超过内核给的 total。 */
+  {
+    const clamp = protocol.createProgressState();
+    clamp.apply({ phase: "turn_start", total: 1 });
+    clamp.apply({ phase: "start", index: 3, total: 1, kind: "wechat_mp" });
+    clamp.state.total >= clamp.state.index
+      ? ok("GP-97b index 不允许大于 total（3/1 → 3/3）")
+      : bad("GP-97b clamp", { index: clamp.state.index, total: clamp.state.total });
+  }
+
   /* ---- 2) Emitter module: 2×N ordering + total honesty ---- */
   const { createProgressEmitter, existingPathFromResult } = require(path.join(REPO, "hosts/shared/turn_progress.js"));
   const events = [];
@@ -161,6 +171,13 @@ async function main() {
       BITBOT_STUB_RECORD: GP96_STUB_RECORD,
     },
   });
+  /* 探针失败时也要把 stub 收掉：上一版抛错就走，端口被自己上一次的进程占着，
+     下一次跑直接 EADDRINUSE —— 看起来像「stub 起不来」，其实是自己没清干净。 */
+  process.on("exit", () => {
+    try {
+      stub.kill("SIGKILL");
+    } catch (_) {}
+  });
   const stubUp = await new Promise((res) => {
     const t = setTimeout(() => res(false), 8000);
     stub.stdout.on("data", (d) => {
@@ -173,6 +190,9 @@ async function main() {
   });
   if (!stubUp) {
     bad("GP-96 stub 启动", "openai_compat_stub.js 未在 8s 内就绪");
+    try {
+      stub.kill("SIGKILL");
+    } catch (_) {}
     throw new Error("stub unavailable");
   }
 
