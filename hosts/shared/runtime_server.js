@@ -1712,6 +1712,48 @@ const { createDeviceStore } = require("./runtime_devices");
     },
   });
 
+  /* 界面上的「加一个 OpenAI 兼容端点 / 存 sampling / 测连通」三条写路径。
+     以前只有主进程 ipc 有实现，管道这边是空的：preload 已经切到管道，
+     于是点保存没反应 —— 面板看着能用，其实不落盘。这里补齐，实现仍只有一份（ffi）。 */
+  methods.set("llm.upsertProvider", {
+    write: true,
+    run: async (payload) => {
+      const ffi = ffiOf();
+      if (!ffi || typeof ffi.upsertLlmProvider !== "function") return { ok: false, error: "host_too_old" };
+      try {
+        return ffi.upsertLlmProvider(payload || {});
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err) };
+      }
+    },
+  });
+
+  methods.set("llm.saveSampling", {
+    write: true,
+    run: async (payload) => {
+      const ffi = ffiOf();
+      if (!ffi || typeof ffi.saveLlmSampling !== "function") return { ok: false, error: "host_too_old" };
+      try {
+        return ffi.saveLlmSampling(payload || {});
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err) };
+      }
+    },
+  });
+
+  methods.set("llm.test", {
+    write: false,
+    run: async (payload) => {
+      const ffi = ffiOf();
+      if (!ffi || typeof ffi.testLlmConnection !== "function") return { ok: false, error: "host_too_old" };
+      try {
+        return await ffi.testLlmConnection(payload || {});
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err) };
+      }
+    },
+  });
+
   methods.set("llm.catalog", {
     write: false,
     run: async () => {
@@ -1733,6 +1775,31 @@ const { createDeviceStore } = require("./runtime_devices");
         };
       } catch (err) {
         return { ok: false, error: String((err && err.message) || err), pretend_ready: false };
+      }
+    },
+  });
+
+  /* Runbooks：data/desktop/runbooks.json，给模板市场的「场景包」页用。 */
+  methods.set("runbooks.list", {
+    write: false,
+    run: async () => {
+      const roots = [];
+      if (DATA_ROOT) roots.push(path.join(DATA_ROOT, "desktop", "runbooks.json"));
+      if (typeof REPO_ROOT === "string" && REPO_ROOT) roots.push(path.join(REPO_ROOT, "data", "desktop", "runbooks.json"));
+      roots.push(path.join(__dirname, "..", "..", "data", "desktop", "runbooks.json"));
+      let file = "";
+      for (const f of roots) {
+        try {
+          if (fs.existsSync(f)) { file = f; break; }
+        } catch (_) { /* 换下一个 */ }
+      }
+      if (!file) return { ok: false, runbooks: [], error: "runbooks_missing" };
+      try {
+        const raw = JSON.parse(fs.readFileSync(file, "utf8"));
+        const list = Array.isArray(raw) ? raw : raw && raw.runbooks;
+        return { ok: true, runbooks: Array.isArray(list) ? list : [], path: file };
+      } catch (err) {
+        return { ok: false, runbooks: [], error: String((err && err.message) || err) };
       }
     },
   });
@@ -2710,6 +2777,21 @@ const { createDeviceStore } = require("./runtime_devices");
         return p.funnel({ days: p0.days });
       } catch (err) {
         return { ok: false, error: String((err && err.message) || err), steps: [] };
+      }
+    },
+  });
+
+  methods.set("wechat.pipeline.board", {
+    write: false,
+    run: async () => {
+      try {
+        const p = wechatPipeline();
+        if (typeof p.statusBoard !== "function") {
+          return { ok: false, error: "runtime_unavailable", headline: "", articles: [] };
+        }
+        return p.statusBoard();
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err), headline: "", articles: [] };
       }
     },
   });

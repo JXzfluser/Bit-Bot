@@ -298,6 +298,17 @@ function createWechatMp(opts = {}) {
 
   /* ---- 写接口 ---------------------------------------------------------- */
 
+  async function draftUpdate(mediaId, article) {
+    const one = Object.assign({ need_open_comment: 1, only_fans_can_comment: 0 }, article || {});
+    const payload = { media_id: mediaId, index: 0, articles: one };
+    if (explicitlyDry) {
+      return { ok: true, dry_run: true, would: { path: "/cgi-bin/draft/update", body: payload } };
+    }
+    const r = await call("/cgi-bin/draft/update", { method: "POST", body: payload });
+    if (!r.ok) return r;
+    return { ok: true, media_id: mediaId, updated: true, raw: r.data };
+  }
+
   async function draftAdd(articles) {
     const list = (Array.isArray(articles) ? articles : [articles]).map((a) =>
       Object.assign({ need_open_comment: 1, only_fans_can_comment: 0 }, a),
@@ -328,6 +339,19 @@ function createWechatMp(opts = {}) {
     const r = await call("/cgi-bin/draft/get", { method: "POST", body: { media_id: mediaId } });
     if (!r.ok) return r;
     return { ok: true, item: (r.data && r.data.news_item) || [], raw: r.data };
+  }
+
+  /** 从公众号草稿箱删掉一篇（不可恢复；本地 article 目录不动）。 */
+  async function draftDelete(mediaId) {
+    const mid = String(mediaId || "").trim();
+    if (!mid) return { ok: false, code: "no_media_id", error: "缺 media_id" };
+    const payload = { media_id: mid };
+    if (explicitlyDry) {
+      return { ok: true, dry_run: true, would: { path: "/cgi-bin/draft/delete", body: payload } };
+    }
+    const r = await call("/cgi-bin/draft/delete", { method: "POST", body: payload });
+    if (!r.ok) return r;
+    return { ok: true, media_id: mid, deleted: true, raw: r.data };
   }
 
   async function freepublishSubmit(mediaId) {
@@ -393,6 +417,30 @@ function createWechatMp(opts = {}) {
     return { ok: true, media_id: body.media_id, url: body.url || "", raw: body };
   }
 
+  /* 正文插图要用图文 URL，不能用封面的 thumb_media_id。 */
+  async function uploadContentImage(filePath, filename) {
+    if (!hasCredentials()) {
+      return { ok: false, code: "no_credentials", dry_run: true, hint: "没配 AppID/Secret" };
+    }
+    if (!fs.existsSync(filePath)) return { ok: false, code: "no_file", hint: "文件不存在：" + filePath };
+    if (explicitlyDry) {
+      return { ok: true, dry_run: true, would: { path: "/cgi-bin/media/uploadimg", file: filePath }, url: "" };
+    }
+    const t = await token({});
+    if (!t.ok) return t;
+    const name = filename || path.basename(filePath);
+    const buf = fs.readFileSync(filePath);
+    const form = new FormData();
+    form.append("media", new Blob([buf]), name);
+    const url = base + "/cgi-bin/media/uploadimg?access_token=" + encodeURIComponent(t.access_token);
+    const body = await httpJson(url, { method: "POST", body: form });
+    const code = Number((body && body.errcode) || 0);
+    if (code !== 0 || !body.url) {
+      return { ok: false, errcode: code, errmsg: (body && body.errmsg) || "", hint: hintFor(code) || "正文图没拿到 URL" };
+    }
+    return { ok: true, url: body.url, raw: body };
+  }
+
   /** 已发布文章列表（群发记录）。只读，用来做「历史内容」。 */
   async function freepublishList(offset = 0, count = 20, noContent = 1) {
     const r = await call("/cgi-bin/freepublish/batchget", {
@@ -435,7 +483,10 @@ function createWechatMp(opts = {}) {
     call,
     capabilities,
     draftAdd,
+    draftUpdate,
+    uploadContentImage,
     draftList,
+    draftDelete,
     addMaterialImage,
     draftGet,
     freepublishSubmit,

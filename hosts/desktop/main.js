@@ -1421,6 +1421,7 @@ async function runSmokeTurnAndExit() {
       machineKind: "desktop",
       channel: "",
       approved: process.env.BITBOT_DESKTOP_SMOKE_APPROVED === "1",
+      botId: process.env.BITBOT_DESKTOP_SMOKE_BOT || "",
     });
     const evidence = {
       mode: "desktop_electron_smoke_turn",
@@ -2223,6 +2224,27 @@ ipcMain.handle("bitbot:bots:notify", async (_e, payload) => {
     return res;
   } catch (err) {
     return { ok: false, error: String(err && err.message ? err.message : err) };
+  }
+});
+
+/** Agency 风格场景包：data/desktop/runbooks.json → 模板市场 Runbooks 页。 */
+ipcMain.handle("bitbot:runbooks:list", async () => {
+  try {
+    const roots = [
+      DATA_ROOT ? path.join(DATA_ROOT, "desktop", "runbooks.json") : "",
+      REPO_ROOT ? path.join(REPO_ROOT, "data", "desktop", "runbooks.json") : "",
+      path.join(__dirname, "..", "..", "data", "desktop", "runbooks.json"),
+    ].filter(Boolean);
+    let file = "";
+    for (const cand of roots) {
+      if (fs.existsSync(cand)) { file = cand; break; }
+    }
+    if (!file) return { ok: false, runbooks: [], error: "runbooks_missing" };
+    const raw = JSON.parse(fs.readFileSync(file, "utf8"));
+    const list = Array.isArray(raw) ? raw : raw.runbooks;
+    return { ok: true, runbooks: Array.isArray(list) ? list : [], path: file };
+  } catch (err) {
+    return { ok: false, runbooks: [], error: String(err && err.message ? err.message : err) };
   }
 });
 
@@ -4008,6 +4030,8 @@ ipcMain.handle("bitbot:llm:status", async () => {
       label: cfg.label,
       model: cfg.model,
       base_url: cfg.base_url,
+      temperature: cfg.temperature,
+      max_tokens: cfg.max_tokens || 0,
       key_configured: Boolean(cfg.key_configured),
       key_source: cfg.key_source,
       env_local_hint: app.isPackaged ? DESKTOP_ENV_LOCAL : "hosts/desktop/.env.local",
@@ -4069,6 +4093,42 @@ ipcMain.handle("bitbot:llm:catalog", async () => {
       error: String(err && err.message ? err.message : err),
       pretend_ready: false,
     };
+  }
+});
+
+/** 保存自定义 OpenAI 兼容端点到 providers.json（可出现在模型切换菜单）。 */
+ipcMain.handle("bitbot:llm:upsertProvider", async (_e, payload) => {
+  try {
+    if (typeof ffi.upsertLlmProvider !== "function") {
+      return { ok: false, error: "host_too_old" };
+    }
+    return ffi.upsertLlmProvider(payload || {});
+  } catch (err) {
+    return { ok: false, error: String(err && err.message ? err.message : err) };
+  }
+});
+
+/** 持久化 temperature / max_tokens 到 active.json。 */
+ipcMain.handle("bitbot:llm:saveSampling", async (_e, payload) => {
+  try {
+    if (typeof ffi.saveLlmSampling !== "function") {
+      return { ok: false, error: "host_too_old" };
+    }
+    return ffi.saveLlmSampling(payload || {});
+  } catch (err) {
+    return { ok: false, error: String(err && err.message ? err.message : err) };
+  }
+});
+
+/** 测连通：GET {base}/models（通用 OpenAI 兼容）。 */
+ipcMain.handle("bitbot:llm:test", async (_e, payload) => {
+  try {
+    if (typeof ffi.testLlmConnection !== "function") {
+      return { ok: false, error: "host_too_old" };
+    }
+    return await ffi.testLlmConnection(payload || {});
+  } catch (err) {
+    return { ok: false, error: String(err && err.message ? err.message : err) };
   }
 });
 
@@ -4374,6 +4434,10 @@ ipcMain.handle("bitbot:wx:save", async (_e, patch) => {
 ipcMain.handle("bitbot:wx:list", async () => {
   try {
     const pipe = wxPipeline();
+    const { rendererSafeListRow } = require("../shared/wechat_human_board");
+    const { isInDraftBoxForHuman } = require("../shared/wechat_draft_box");
+    const board = typeof pipe.statusBoard === "function" ? pipe.statusBoard() : null;
+    const byId = new Map((board && board.articles ? board.articles : []).map((r) => [r.id, r]));
     const articles = pipe.listArticles().map((a) => {
       let review = null;
       try {
@@ -4383,7 +4447,8 @@ ipcMain.handle("bitbot:wx:list", async () => {
       try {
         pub = JSON.parse(fs.readFileSync(path.join(pipe.paths.articlesDir, a.id, "publish.json"), "utf8"));
       } catch (_) { /* 没发过 */ }
-      return {
+      const human = byId.get(a.id) || (typeof pipe.describeArticle === "function" ? pipe.describeArticle(a) : null);
+      return rendererSafeListRow({
         id: a.id,
         title: a.title,
         stage: a.stage,
@@ -4393,11 +4458,44 @@ ipcMain.handle("bitbot:wx:list", async () => {
         blockers: review ? (review.blockers || []).length : 0,
         warns: review ? (review.warns || []).length : 0,
         has_html: fs.existsSync(path.join(pipe.paths.articlesDir, a.id, "article.html")),
-        media_id: pub.media_id || "",
-        publish_id: pub.publish_id || "",
-      };
+        status: human ? human.status : "",
+        detail: human ? human.detail : "",
+        who: human ? human.who : "",
+        you_do: human ? human.you_do : "",
+        tone: human ? human.tone : "",
+        in_draft_box: isInDraftBoxForHuman(pub),
+        machine_ready: false,
+      });
     });
-    return { ok: true, articles, topics: pipe.rankTopics(), config: wxConfigView() };
+    return {
+      ok: true,
+      articles,
+      topics: pipe.rankTopics(),
+      config: wxConfigView(),
+      board: board
+        ? {
+            headline: board.headline,
+            you_do: board.you_do,
+            need_you: board.need_you,
+            text: board.text,
+            human_draft_box_count: board.human_draft_box_count,
+            machine_ready_count: board.machine_ready_count,
+            lanes: board.lanes,
+          }
+        : null,
+    };
+  } catch (err) {
+    return { ok: false, error: String(err && err.message ? err.message : err) };
+  }
+});
+
+ipcMain.handle("bitbot:wx:board", async () => {
+  try {
+    const pipe = wxPipeline();
+    if (typeof pipe.statusBoard !== "function") {
+      return { ok: false, error: "status_board_unavailable" };
+    }
+    return pipe.statusBoard();
   } catch (err) {
     return { ok: false, error: String(err && err.message ? err.message : err) };
   }
@@ -4419,6 +4517,8 @@ ipcMain.handle("bitbot:wx:article", async (_e, id) => {
       article: art,
       draft: readOr("draft.md"),
       html: readOr("article.html"),
+      path_html: path.join(dir, "article.html"),
+      path_draft: path.join(dir, "draft.md"),
       review: readJsonOr("review.json"),
       meta: readJsonOr("meta.json") || {},
       metrics: readJsonOr("metrics.json") || { samples: [] },
