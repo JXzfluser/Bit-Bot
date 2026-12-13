@@ -41,6 +41,55 @@ const {
 const { boardSafeRow } = require("./wechat_human_board");
 const { isReadyRecord, inspectArticle: inspectReadiness } = require("./wechat_readiness");
 
+/* 摘要从正文重算：只跳标题/图/表格/列表/引用，取第一段人话的第一句。
+   放在模块作用域：CLI 的 drafts --fix 也要用同一份规则，不能有两套。 */
+const DIGEST_SKIP = /^(#{1,6}\s|!\[|\||>|([-*+]|\d+\.)\s)/;
+/* 「数据来源：…」「口径：…」是脚注，不是导语。
+   以前的规则只跳过标题/图/表格，于是列表页摘要变成
+   「数据来源：本机 data/goals/goals.json、harness/reports…」——读者不会点这个。
+   摘要必须是**这篇文章在讲什么**，不是它引用了什么。 */
+const DIGEST_META_PREFIX = /^(数据来源|数据口径|来源|口径|说明|注|备注|引用|参考)[:：]/;
+/* 「先说结论：…」这层壳要剥掉、但后面的正文要留——它不是脚注，是导语。
+   剥标签和丢整行是两件事，别混成一个正则。 */
+const DIGEST_LEADIN = /^(先说结论|结论先说|结论|一句话|摘要|导语)[:：\s]+/;
+
+function autoDigest(body) {
+  const raw = String(body || "");
+  let picked = "";
+  for (const line of raw.split(/\r?\n/)) {
+    const t = line.trim();
+    if (!t || DIGEST_SKIP.test(t) || DIGEST_META_PREFIX.test(t)) continue;
+    /* 顺序：剥「先说结论：」这层壳 → 压空白 → 去掉中文标点前的空格
+       （`**选题**` 这类强调被 stripMd 去掉后会留下「是 选题 。」这种洞）。 */
+    const clean = stripMd(t)
+      .replace(DIGEST_LEADIN, "")
+      .replace(/\s+/g, " ")
+      .replace(/\s+([，。！？；：、」』）])/g, "$1")
+      .replace(/([「『（])\s+/g, "$1")
+      /* `**选题**` 被去掉标记后会在汉字之间留一个空格：中文里汉字之间不该有空格。 */
+      .replace(/([\u4e00-\u9fa5])\s+([\u4e00-\u9fa5])/g, "$1$2")
+      .trim();
+    if (clean.length >= 16) {
+      picked = clean;
+      break;
+    }
+  }
+  if (!picked) picked = stripMd(raw).replace(/\s+/g, " ").trim();
+  if (!picked) return "";
+  /* 按句末收口：60 字内能断句就断句，否则硬切并标省略号。 */
+  const limit = 60;
+  if (picked.length <= limit) return picked;
+  const head = picked.slice(0, limit);
+  const lastStop = Math.max(
+    head.lastIndexOf("。"),
+    head.lastIndexOf("！"),
+    head.lastIndexOf("？"),
+    head.lastIndexOf("；"),
+  );
+  if (lastStop >= 24) return head.slice(0, lastStop + 1);
+  return head.slice(0, limit - 1).replace(/[，、,;；:：\s]+$/, "") + "…";
+}
+
 function createWechatPipeline(opts = {}) {
   const dataRoot = opts.dataRoot;
   if (!dataRoot) throw new Error("wechat_pipeline: dataRoot 必填");
@@ -275,35 +324,7 @@ function createWechatPipeline(opts = {}) {
      还在句子中间被切一刀。这不是排版细节，是读者在列表页看到的第一句话。
      规则：跳过标题/图/表格/列表/引用行，取第一段人话的第一句，
      按句末标点收口，超长才省略。 */
-  const DIGEST_SKIP = /^(#{1,6}\s|!\[|\||>|([-*+]|\d+\.)\s)/;
 
-  function autoDigest(body) {
-    const raw = String(body || "");
-    let picked = "";
-    for (const line of raw.split(/\r?\n/)) {
-      const t = line.trim();
-      if (!t || DIGEST_SKIP.test(t)) continue;
-      const clean = stripMd(t).replace(/\s+/g, " ").trim();
-      if (clean.length >= 16) {
-        picked = clean;
-        break;
-      }
-    }
-    if (!picked) picked = stripMd(raw).replace(/\s+/g, " ").trim();
-    if (!picked) return "";
-    /* 按句末收口：60 字内能断句就断句，否则硬切并标省略号。 */
-    const limit = 60;
-    if (picked.length <= limit) return picked;
-    const head = picked.slice(0, limit);
-    const lastStop = Math.max(
-      head.lastIndexOf("。"),
-      head.lastIndexOf("！"),
-      head.lastIndexOf("？"),
-      head.lastIndexOf("；"),
-    );
-    if (lastStop >= 24) return head.slice(0, lastStop + 1);
-    return head.slice(0, limit - 1).replace(/[，、,;；:：\s]+$/, "") + "…";
-  }
 
   function escapeHtml(s) {
     return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -1052,6 +1073,7 @@ function createWechatPipeline(opts = {}) {
 
 module.exports = {
   createWechatPipeline,
+  autoDigest,
   reviewContent,
   extractDigestFromDraft,
   ensureDigest,

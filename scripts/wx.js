@@ -190,6 +190,48 @@ async function main() {
       process.stdout.write(L.join("\n") + "\n");
       return;
     }
+    /* --fix：给「先修」的稿子出具体改法；默认只算不写，--apply 才动账号。
+       写账号只改摘要（正文、图、封面一律照服务器原样回写），且只动机器产出的稿子。 */
+    if (a.fix) {
+      const { auditDrafts, proposeFixes } = require(path.join(REPO, "hosts/shared/wechat_draft_audit.js"));
+      const { autoDigest } = require(path.join(REPO, "hosts/shared/wechat_pipeline.js"));
+      const arts = insight.scanArticles().map((x) => {
+        let body = "";
+        try { body = fs.readFileSync(path.join(pipe.paths.articlesDir, x.id, "draft.md"), "utf8"); } catch (_) { /* 没正文就按空 */ }
+        return Object.assign({}, x, { body });
+      });
+      const plan = proposeFixes(auditDrafts(items, arts).rows, arts, { autoDigest });
+      if (a.json) { say(plan); return; }
+      const L = [];
+      for (const p of plan.proposals) {
+        if (p.action === "none") continue;
+        L.push("[" + p.action + "] " + p.title);
+        if (p.action === "skip") L.push("        · " + p.why);
+        else {
+          if (p.from || p.to) L.push("        摘要：" + JSON.stringify(p.from).slice(0, 46) + " → " + JSON.stringify(p.to).slice(0, 46));
+          L.push("        · " + p.why);
+        }
+      }
+      L.push("");
+      L.push("能自动改摘要 " + plan.fixable_digest + " 篇；缺图要出图 " + plan.need_card + " 篇；要人看 " + plan.manual + " 篇；不动 " + plan.skipped + " 篇。");
+      if (a.apply) {
+        const done = [];
+        for (const p of plan.proposals) {
+          if (!(p.action.indexOf("digest") >= 0) || !p.to || !p.media_id) continue;
+          const g = await mp.draftGet(p.media_id);
+          const item = g && g.ok && Array.isArray(g.item) ? g.item[0] : null;
+          if (!item) { done.push({ title: p.title, ok: false, error: "读不到草稿原文，没改" }); continue; }
+          const up = await mp.draftUpdate(p.media_id, Object.assign({}, item, { digest: p.to }));
+          done.push({ title: p.title, ok: !!(up && up.ok), digest: p.to, error: up && up.error });
+        }
+        L.push("已写回账号：" + done.filter((d) => d.ok).length + " 篇；失败 " + done.filter((d) => !d.ok).length + " 篇。");
+        for (const d of done) if (!d.ok) L.push("  ✗ " + d.title + " · " + (d.error || "unknown"));
+      } else {
+        L.push("（默认只算不写；确认后加 --apply 才改账号摘要）");
+      }
+      process.stdout.write(L.join("\n") + "\n");
+      return;
+    }
     say({ ok: true, total: r.total, items });
     return;
   }

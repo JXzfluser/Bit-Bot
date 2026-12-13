@@ -31,7 +31,8 @@ function normalizeTitle(t) {
    - 拿小标题开头（「先说结论 草稿箱里…」）
    - 半句切断（没有句末标点，且长度顶到截断位）
    - 太短（<12 字，读者看不出这篇讲什么） */
-const HEADING_WORDS = /^(先说结论|结论|背景|问题|原因|怎么解|一句话|摘要|导语)[\s:：]/;
+/* 「数据来源：…」也属于小标题：它是脚注，不是这篇在讲什么。 */
+const HEADING_WORDS = /^(先说结论|结论|背景|问题|原因|怎么解|一句话|摘要|导语|数据来源|数据口径|来源|口径|说明|注|备注)[\s:：]/;
 
 function digestIssue(digest) {
   const s = String(digest == null ? "" : digest);
@@ -104,4 +105,74 @@ function auditDrafts(items, articles) {
   return { ok: true, total: rows.length, ready, needs_fix: needsFix, unknown, rows, summary };
 }
 
-module.exports = { auditDrafts, digestIssue, normalizeTitle, __paths: { path } };
+
+/**
+ * 给「先修」那几篇出**具体改法**（只算，不写账号）。
+ *
+ * 三条硬规矩：
+ *  1. 本机没有对照稿（后台手写）的，一律不动——那不是机器产出的稿子。
+ *  2. 摘要只用 autoDigest 从**本文正文**重算，不从标题/小标题拼；
+ *     重算结果自己再过一遍 digestIssue，过不了就标 manual，不硬写。
+ *  3. 缺图单独标 need_card：图要按正文结构画，没法自动补，必须走 design 那一棒。
+ *
+ * @param rows     auditDrafts(rows) 的输出 rows
+ * @param articles [{id, title, body, cards, digest, warns}]
+ * @param opts     {autoDigest}
+ */
+function proposeFixes(rows, articles, opts) {
+  const list = Array.isArray(rows) ? rows : [];
+  const arts = Array.isArray(articles) ? articles : [];
+  const byId = new Map();
+  for (const a of arts) if (a && a.id) byId.set(a.id, a);
+  const autoDigest = (opts && typeof opts.autoDigest === "function") ? opts.autoDigest : null;
+
+  const proposals = [];
+  for (const row of list) {
+    const issues = Array.isArray(row.issues) ? row.issues : [];
+    if (!issues.length) { proposals.push({ ...row, action: "none", why: "已经能发" }); continue; }
+    if (!row.local_id) {
+      proposals.push({ ...row, action: "skip", why: "本机没有对照稿（后台手写），不动" });
+      continue;
+    }
+    const a = byId.get(row.local_id) || {};
+    const digestBad = issues.some((i) => String(i).indexOf("摘要") === 0);
+    const needCard = issues.indexOf("一张图都没有") >= 0;
+    let to = "";
+    let why = "";
+    let action = "";
+    if (digestBad) {
+      if (!autoDigest) { action = "manual"; why = "没有 autoDigest，不猜摘要"; }
+      else {
+        const body = String(a.body || "");
+        const cand = body ? String(autoDigest(body) || "").trim() : "";
+        const bad = cand ? digestIssue(cand) : "正文为空";
+        if (cand && !bad) {
+          to = cand;
+          action = needCard ? "digest+card" : "digest";
+          why = "摘要按本文正文重算，重算后能过摘要闸";
+        } else {
+          action = needCard ? "card+manual" : "manual";
+          why = "重算后仍不过：" + bad + "（要人看一眼正文）";
+        }
+      }
+    } else {
+      action = needCard ? "card" : "manual";
+      why = needCard ? "只缺图：按正文结构出一张结构图" : "问题不在摘要也不在图，要人看";
+    }
+    proposals.push({ ...row, action, from: row.digest || "", to, why });
+  }
+
+  const count = (a) => proposals.filter((p) => p.action === a).length;
+  const fixable = proposals.filter((p) => p.action.indexOf("digest") >= 0 && p.to).length;
+  return {
+    ok: true,
+    total: proposals.length,
+    fixable_digest: fixable,
+    need_card: proposals.filter((p) => p.action.indexOf("card") >= 0).length,
+    manual: count("manual") + count("card+manual"),
+    skipped: count("skip"),
+    proposals,
+  };
+}
+
+module.exports = { auditDrafts, proposeFixes, digestIssue, normalizeTitle, __paths: { path } };
