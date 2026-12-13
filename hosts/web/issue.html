@@ -58,10 +58,22 @@
   .banner.bad { background: #fbeae7; color: var(--bad); }
   .banner.ok { background: #eaf2ec; color: var(--accent); }
   .hint { color: var(--dim); font-size: 12px; }
+  /* 装进桌面壳的左侧抽屉时（?embed=1）：外层已经有一条「需求台」bar，
+     这页不再画第二遍标题；抽屉最宽 880，两列太挤，改成单列顺读。 */
+  body.embed header { display: none; }
+  /* 抽屉宽 880：左列收窄到 320，详情在右，别让人为了看详情往下滚半屏。 */
+  body.embed main { grid-template-columns: 320px 1fr; max-width: none; padding: 12px 14px 24px; align-items: start; }
+  body.embed .patrol { padding: 6px 14px; }
+  body.embed #list { max-height: 52vh; }
+  body.embed .col { gap: 10px; }
   .empty { padding: 24px; text-align: center; color: var(--dim); font-size: 13px; }
 </style>
 </head>
 <body>
+<script>
+  /* 只在桌面壳的抽屉里生效：embed=1 时不重复画标题、单列排。 */
+  if (new URLSearchParams(location.search).get("embed") === "1") document.body.classList.add("embed");
+</script>
 <header>
   <h1>需求台</h1>
   <span class="loop">提一句 → 分工 → 开发 → 证据过关才关单</span>

@@ -31189,9 +31189,15 @@
      （hosts/web/issue.html），所以「建单 / 认领 / 关单 / 巡检 / 施工单 / 证据」
      只有一份实现。草稿通过 postMessage 递过去 —— 只填表单，不代点动作。 -->
 <style>
-  #issue-desk-layer { position: fixed; inset: 0; z-index: 9000; display: flex; flex-direction: column;
-    background: #f7f5ef; }
+  /* 从左边推出来的一层，不是把整个界面换掉：右边留蒙层，点蒙层就回去。
+     宽度有上限（860/92vw），否则宽屏上它会看着像「整页跳转」。 */
+  #issue-desk-layer { position: fixed; inset: 0; z-index: 9000; }
   #issue-desk-layer[hidden] { display: none; }
+  .idk-mask { position: absolute; inset: 0; background: rgba(24, 21, 16, .28); }
+  .idk-panel { position: relative; height: 100%; width: min(880px, 92vw); display: flex; flex-direction: column;
+    background: #f7f5ef; border-right: 1px solid #e3ded2; box-shadow: 18px 0 42px rgba(24, 21, 16, .16);
+    animation: idk-in .16s ease-out; }
+  @keyframes idk-in { from { transform: translateX(-14px); opacity: .55; } to { transform: none; opacity: 1; } }
   .idk-bar { display: flex; align-items: center; gap: 10px; padding: 8px 14px;
     border-bottom: 1px solid #e3ded2; background: #fffdf8; font-size: 13px; color: #3a352c; }
   .idk-bar b { font-weight: 600; }
@@ -31206,15 +31212,18 @@
   .idk-hint[hidden] { display: none; }
 </style>
 <div id="issue-desk-layer" hidden>
-  <div class="idk-bar">
-    <b>需求台</b>
-    <span class="idk-sub">提一句 → 分工 → 开发 → 证据过关才关单</span>
-    <span class="idk-spacer"></span>
-    <button type="button" id="idk-open-browser">在浏览器打开</button>
-    <button type="button" id="idk-close">关闭（Esc）</button>
+  <div class="idk-mask" id="idk-mask"></div>
+  <div class="idk-panel">
+    <div class="idk-bar">
+      <b>需求台</b>
+      <span class="idk-sub">提一句 → 分工 → 开发 → 证据过关才关单</span>
+      <span class="idk-spacer"></span>
+      <button type="button" id="idk-open-browser">在浏览器打开</button>
+      <button type="button" id="idk-close">关闭（Esc）</button>
+    </div>
+    <div id="idk-hint" class="idk-hint" hidden></div>
+    <iframe id="issue-desk-frame" title="需求台" src="about:blank"></iframe>
   </div>
-  <div id="idk-hint" class="idk-hint" hidden></div>
-  <iframe id="issue-desk-frame" title="需求台" src="about:blank"></iframe>
 </div>
 <script>
 /* 需求台门：只做三件事 —— 找到运行时地址、把这页装进 iframe、把草稿递过去。
@@ -31264,7 +31273,8 @@
       return;
     }
     say("");
-    const target = base + "/issue-desk/";
+    /* embed=1：那一页自己不再画一遍「需求台」大标题，头部只留这一条。 */
+    const target = base + "/issue-desk/?embed=1";
     if (frame.src !== target) frame.src = target; else postDraft(base, pendingDraft);
   }
 
@@ -31288,6 +31298,8 @@
 
   const closeBtn = document.getElementById("idk-close");
   if (closeBtn) closeBtn.addEventListener("click", closeIssueDesk);
+  const mask = document.getElementById("idk-mask");
+  if (mask) mask.addEventListener("click", closeIssueDesk);
 
   const openBrowser = document.getElementById("idk-open-browser");
   if (openBrowser) openBrowser.addEventListener("click", () => {
@@ -31323,7 +31335,8 @@
     ".bb-icard[data-open='0'] .bic-label{display:none}",
     ".bb-icard[data-open='0'] .bic-btn{display:none}",
     ".bic-head{display:flex;align-items:center;gap:8px;font-size:var(--text-sm,13px);color:var(--muted)}",
-    ".bic-title-tag{font-weight:600;color:var(--ink)}",
+    ".bic-title-tag{flex:0 0 auto;white-space:nowrap;font-weight:600;color:var(--ink)}",
+    ".bic-head .bic-head-info{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}",
     ".bic-x{margin-left:auto;border:0;background:transparent;color:var(--muted);cursor:pointer;font-size:14px;line-height:1}",
     ".bic-label{font-size:var(--text-sm,13px);color:var(--muted)}",
     ".bb-icard input.bic-title{width:100%;border:1px solid var(--line);border-radius:8px;background:var(--input-bg);color:var(--ink);padding:7px 9px;font-size:var(--text-sm,13px)}",
@@ -31372,7 +31385,7 @@
 
     const head = node("div", "bic-head");
     head.appendChild(node("span", "bic-title-tag", "需求卡"));
-    const headInfo = node("span", "", "识别到一条需求 · 确认后建单（不代你点）");
+    const headInfo = node("span", "bic-head-info", "识别到一条需求 · 确认后建单（不代你点）");
     head.appendChild(headInfo);
     const x = node("button", "bic-x", "×");
     x.type = "button";
@@ -31607,6 +31620,13 @@
     const ref = /^#(\d+)$/.exec(raw) || /^(?:跟进|打开|看看)\s*#?(\d+)$/.exec(raw);
     if (ref) {
       const n = Number(ref[1]);
+      /* 同一张单只挂一张卡：已经挂过就把它折起亮一下，不再堆第二张。 */
+      const exist = document.querySelector('.bb-icard[data-has-issue="' + n + '"]');
+      if (exist) {
+        exist.dataset.open = "0";
+        exist.scrollIntoView({ block: "nearest", behavior: "smooth" });
+        return;
+      }
       setTimeout(() => {
         const card = appendCard({ title: "", body: "" });
         if (card && typeof card.__attach === "function") card.__attach(n);
