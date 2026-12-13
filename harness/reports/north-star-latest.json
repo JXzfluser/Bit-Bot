@@ -1,46 +1,78 @@
 {
   "ok": true,
-  "generated_at": "2026-12-12T09:14:09.790Z",
+  "generated_at": "2026-12-13T01:58:49.753Z",
   "week": {
     "from": "2026-12-07",
     "to": "2026-12-13"
   },
   "north_star": {
-    "ready_this_week": 3,
+    "ready_this_week": 7,
     "published_this_week": 0,
-    "created_this_week": 2,
-    "ready_now": 3,
+    "created_this_week": 8,
+    "ready_now": 7,
     "published_now": 1,
     "target_ready_per_week": 1
   },
+  "publish_handoff": {
+    "need_you": 7,
+    "copy_title": "一张图看懂我们的 Agent 怎么跑完一件事",
+    "you_do": "公众号后台 → 草稿箱 → 搜优先标题 → 核对 → 发表。另有 6 篇在箱，先别动。",
+    "track_hint": "发表后：node scripts/wx.js track --title \"一张图看懂我们的 Agent 怎么跑完一件事\" --read <n> --share <n> --comment <n> --followers <n>",
+    "topics_linked": 5,
+    "topics_orphan": 0,
+    "duplicate_title_groups": 0,
+    "felt_level": 2,
+    "felt_level_label": "L2 · 人发一篇",
+    "primary_cta": "发这一篇 · 一张图看懂我们的 Agent …",
+    "noise_line": "另有 6 篇在箱，先别动"
+  },
+  "felt_loop": {
+    "level": 2,
+    "level_label": "L2 · 人发一篇",
+    "next_unlock": "发表后 track 回填阅读",
+    "primary_cta": "发这一篇 · 一张图看懂我们的 Agent …",
+    "welcome_cta": "发这一篇 · 一张图看懂我们的 Agen…",
+    "copy_title": "一张图看懂我们的 Agent 怎么跑完一件事",
+    "waiting": 7,
+    "others_waiting": 6,
+    "noise_line": "另有 6 篇在箱，先别动",
+    "you_do": "公众号后台 → 草稿箱 → 搜优先标题 → 核对 → 发表。另有 6 篇在箱，先别动。",
+    "strip_headline": "本周北极星卡在人发：先发这一篇",
+    "strip_detail": "「一张图看懂我们的 Agent 怎么跑完一件事」 · 另有 6 篇在箱，先别动",
+    "board_ok": true
+  },
   "content": {
-    "topics_total": 3,
-    "topics_ready": 3,
-    "articles_total": 4,
+    "topics_total": 5,
+    "topics_ready": 5,
+    "topics_linked": 5,
+    "topics_orphan": 0,
+    "duplicate_title_groups": 0,
+    "duplicate_titles": [],
+    "articles_total": 10,
     "funnel": {
       "ok": true,
       "window": {
-        "from": "2026-12-05T09:14:09.796Z",
-        "to": "2026-12-12T09:14:09.796Z",
+        "from": "2026-12-06T01:58:49.759Z",
+        "to": "2026-12-13T01:58:49.759Z",
         "days": 7
       },
       "steps": [
         {
           "key": "topic",
           "label": "选题",
-          "n": 2,
+          "n": 8,
           "rate": null
         },
         {
           "key": "draft",
           "label": "成稿",
-          "n": 2,
+          "n": 8,
           "rate": 100
         },
         {
           "key": "review",
           "label": "审稿过",
-          "n": 2,
+          "n": 8,
           "rate": 100
         },
         {
@@ -50,19 +82,39 @@
           "rate": 0
         }
       ],
-      "articles": 2,
-      "topics_pool": 3,
+      "articles": 8,
+      "topics_pool": 5,
       "stale_reviews": 0,
       "reads": {
         "n": 0,
         "median": 0,
         "max": 0
       },
-      "summary": "7 天 2 篇：成稿 2、审稿过 2、发布 0，还没有阅读数据"
+      "summary": "7 天 8 篇：成稿 8、审稿过 8、发布 0，还没有阅读数据"
     }
   },
   "readiness": {
     "ready": [
+      {
+        "id": "20261212-一张图看懂我们的-Agent-怎么跑完一件事",
+        "title": "一张图看懂我们的 Agent 怎么跑完一件事",
+        "stage": "publish"
+      },
+      {
+        "id": "20261212-一个人的内容团队-6-步从找题走到待发",
+        "title": "一个人的内容团队：6 步从找题走到待发",
+        "stage": "publish"
+      },
+      {
+        "id": "20261212-124-个方法的运行时-为什么我把-UI-做成薄壳",
+        "title": "124 个方法的运行时，为什么我把 UI 做成薄壳",
+        "stage": "publish"
+      },
+      {
+        "id": "20261212-我的-Bot-卡在-0-条选题-内容自动化最缺的不是模型",
+        "title": "我的 Bot 卡在 0 条选题：内容自动化最缺的不是模型",
+        "stage": "publish"
+      },
       {
         "id": "20261212-我毙掉-2-篇-AI-稿-改出-3-条审稿规矩",
         "title": "我毙掉 2 篇 AI 稿，改出 3 条审稿规矩",
@@ -79,15 +131,90 @@
         "stage": "publish"
       }
     ],
-    "not_ready": []
+    "not_ready": [
+      {
+        "id": "20261212-一个人的内容团队-OS-稿子从找题走到待发-人只做审批",
+        "title": "6 步：稿子从找题走到待发",
+        "stage": "publish",
+        "issue": "draft_box_removed"
+      },
+      {
+        "id": "20261212-一个人的内容团队-OS",
+        "title": "一个人的内容团队 OS",
+        "stage": "publish",
+        "issue": "draft_box_removed"
+      }
+    ]
   },
   "goals": {
-    "total": 0,
-    "open": 0,
-    "blocked": 0,
-    "top": null
+    "total": 2,
+    "open": 1,
+    "blocked": 1,
+    "top": {
+      "id": "g-mxk88dxx-w81a",
+      "title": "人审并发布 1 篇待发稿，发布后回填阅读",
+      "state": "blocked",
+      "due": "2026-12-15",
+      "success": "north_star 本周「已发/跟踪」≥1，且至少 1 条阅读样本",
+      "next_action": "只发「一张图看懂我们的 Agent 怎么跑完一件事」：Desktop 复制标题 → 公众号草稿箱搜索 → 发表；其余 6 篇先别动。发完告诉我标题或跑 track。",
+      "blocker": "人在公众号后台发表优先稿（L2 单篇）"
+    }
   },
   "articles": [
+    {
+      "id": "20261212-一张图看懂我们的-Agent-怎么跑完一件事",
+      "title": "一张图看懂我们的 Agent 怎么跑完一件事",
+      "stage": "publish",
+      "created_at": "2026-12-12T15:11:01.600Z",
+      "updated_at": "2026-12-12T15:19:32.939Z",
+      "ready": true,
+      "readiness_issue": null
+    },
+    {
+      "id": "20261212-一个人的内容团队-6-步从找题走到待发",
+      "title": "一个人的内容团队：6 步从找题走到待发",
+      "stage": "publish",
+      "created_at": "2026-12-12T14:00:03.114Z",
+      "updated_at": "2026-12-12T14:00:25.491Z",
+      "ready": true,
+      "readiness_issue": null
+    },
+    {
+      "id": "20261212-一个人的内容团队-OS-稿子从找题走到待发-人只做审批",
+      "title": "6 步：稿子从找题走到待发",
+      "stage": "publish",
+      "created_at": "2026-12-12T10:27:11.400Z",
+      "updated_at": "2026-12-12T12:31:40.261Z",
+      "ready": false,
+      "readiness_issue": "draft_box_removed"
+    },
+    {
+      "id": "20261212-一个人的内容团队-OS",
+      "title": "一个人的内容团队 OS",
+      "stage": "publish",
+      "created_at": "2026-12-12T10:11:58.066Z",
+      "updated_at": "2026-12-12T10:12:16.348Z",
+      "ready": false,
+      "readiness_issue": "draft_box_removed"
+    },
+    {
+      "id": "20261212-124-个方法的运行时-为什么我把-UI-做成薄壳",
+      "title": "124 个方法的运行时，为什么我把 UI 做成薄壳",
+      "stage": "publish",
+      "created_at": "2026-12-12T09:47:42.260Z",
+      "updated_at": "2026-12-12T09:48:23.378Z",
+      "ready": true,
+      "readiness_issue": null
+    },
+    {
+      "id": "20261212-我的-Bot-卡在-0-条选题-内容自动化最缺的不是模型",
+      "title": "我的 Bot 卡在 0 条选题：内容自动化最缺的不是模型",
+      "stage": "publish",
+      "created_at": "2026-12-12T09:43:03.706Z",
+      "updated_at": "2026-12-12T15:03:18.328Z",
+      "ready": true,
+      "readiness_issue": null
+    },
     {
       "id": "20261212-我毙掉-2-篇-AI-稿-改出-3-条审稿规矩",
       "title": "我毙掉 2 篇 AI 稿，改出 3 条审稿规矩",
@@ -126,7 +253,9 @@
     }
   ],
   "gaps": [
+    "2 篇停在 design/publish 但不能算待发：《6 步：稿子从找题走到待发》已从微信草稿箱移除；《一个人的内容团队 OS》已从微信草稿箱移除。",
     "本周没有新稿进入「已发/跟踪」（track/retro）。",
+    "1 条目标 blocked，最大卡点：人在公众号后台发表优先稿（L2 单篇）",
     "没有阅读回填样本，价值侧仍无法判断。",
     "人工分钟/篇没有记录，反指标暂时只能用人工点击/填写次数替代。"
   ]

@@ -235,6 +235,22 @@ async function main() {
         + (led.totals.words_not_in_draft ? " / 图字不符 " + led.totals.words_not_in_draft + " 张" : ""));
       if (led.totals.dangling) L.push("        · 悬挂记录指向的文件已被删；「有图」不该靠它撑数（清不清是你的决定）");
       if (led.totals.words_not_in_draft) L.push("        · 图字不符：图上出现了正文没有的词，按稿子的规矩该改正文（`node scripts/wx.js cards` 看细节）");
+      /* 上面这些全是本机口径：本地有图 ≠ 后台有图。第 49 轮核后台真字段发现
+         9 篇草稿正文一张图都没有——图只进了 meta.cards，没进 draft.md。 */
+      const { auditAccount } = require(path.join(REPO, "scripts/publish_readiness.js"));
+      const acc = await auditAccount({ mp });
+      L.push("");
+      if (acc.ok) {
+        L.push("账号侧（后台真字段）：" + acc.total + " 篇里正文有图 " + acc.with_image + " 篇 / 有封面 "
+          + acc.with_thumb + " 篇 / 现在能发 " + acc.ready + " 篇");
+        if (acc.ready !== view.ready) {
+          /* 两个口径并列摆着比藏起来好：本地看 meta.cards 和本地摘要，看不到正文里到底有没有图。 */
+          L.push("        · 本地判 " + view.ready + " 篇、后台判 " + acc.ready + " 篇，以后台为准"
+            + "（本地「有图」数的是 meta.cards 记录；`fit_first_card.js --all` 看该给哪几篇插首图）");
+        }
+      } else {
+        L.push("账号侧（后台真字段）：读不到（" + (acc.hint || acc.code) + "）");
+      }
       L.push("");
       for (const line of view.summary) L.push(line);
       process.stdout.write(L.join("\n") + "\n");

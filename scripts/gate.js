@@ -67,6 +67,7 @@ const GATES = {
   prove_wx_card_spec: "prove_wx_card_spec.js",
   prove_tracked_tree: "prove_tracked_tree.js",
   prove_card_audit: "prove_card_audit.js",
+  prove_publish_readiness: "prove_publish_readiness.js",
   prove_wx_insight: "prove_wx_insight.js",
   prove_wx_import: "prove_wx_import.js",
   prove_wx_draft_audit: "prove_wx_draft_audit.js",

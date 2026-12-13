@@ -153,3 +153,24 @@ node scripts/card_audit.js --write harness/reports/card-ledger.md
 | `invalid_spec` | 侧车 spec 过不了闸 | 修 spec 重渲 |
 
 审计**默认只读**：不改 meta、不动图、不删记录。只报，让人决定。
+
+## 八、图要进正文，不是进 meta
+
+第 49 轮拿后台真字段一核才发现：草稿箱里所有稿子的正文 `<img>` 都是 **0**。图确实画出来了，
+也存在 `meta.cards` 里，但排版只认 `draft.md` 里的 `![alt](path)` 那一行——那一行从来没写过，
+所以 `article.html` 没图，后台自然也没图。人在后台点开看到的还是纯文字长文。
+
+所以判「能不能发」不能看本机，要看后台。两个命令：
+
+```bash
+node scripts/publish_readiness.js        # 只读后台真字段：正文有图? 封面在? 摘要成句? 字数够?
+node scripts/fit_first_card.js --all     # 干跑：哪几篇该把首图插到正文最前面
+node scripts/fit_first_card.js --all --apply
+```
+
+`fit_first_card.js` 只做一件事：在 `draft.md` 最前面插一行 `![](cards/<file>)`，一个字正文都不改。
+优先挑**有 spec 侧车**的那张图（那张的字能对回正文）。写完要自己跑
+`wx.js review` → `wx.js design` → `wx.js publish`——review 的 `draft_sha1` 会变，这是正常的。
+
+`drafts --check` 现在会同时报两个口径：本地的「能发」数的是 `meta.cards`，后台的「能发」数的是正文里真有几张图。
+两个数不一样时**以后台为准**，差额就是「图只进了 meta」。

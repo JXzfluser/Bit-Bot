@@ -329,3 +329,16 @@
 | P2 | `plan` 与北极星「待发」口径不一 | 待做 | `plan` 12 篇 vs 北极星 7 篇：统一或各自写清 | `wechat_insight.local.waiting` vs `north_star.js` | 数据 |
 | P2 | 出口连接词默认「或」（语义应为「且」） | 待做 | 骨架按题给默认 `out_join` | `wx_card.archHtml`、`skeleton` | 设计 |
 | P0 | 干净检出上 `wx.js` 加载不了 | blocked（等人允许 hosts/ 入库） | `git archive HEAD` 后 `wx.js card` 能跑；`tracked_gaps.json` 清零 | `prove_tracked_tree`、`harness/tracked_gaps.json` | 人 + 迭代负责人 |
+
+## 第 49 轮（图要进正文 / 后台口径）
+
+| 优先级 | 任务 | 状态 | 验收标准 | 证据路径 | 负责人/角色 |
+|---|---|---|---|---|---|
+| P0 | 「能发」改按后台真字段判 | done | `publish_readiness` 只看正文字段；没凭证报 no_credentials 不装 ready | `scripts/publish_readiness.js`、`prove_publish_readiness` P1–P8 | 迭代负责人 |
+| P0 | 图进正文（不只进 meta） | done | 7 篇后台正文有图、能发；`fit_first_card` 幂等、默认干跑、优先挑有 spec 的图 | `scripts/fit_first_card.js`、`harness/reports/2026-12-13-account-readiness.md` | 内容 + 迭代负责人 |
+| P0 | 两个口径并列、以后台为准 | done | `drafts --check` 同时报本地/后台，差额点名「图只进了 meta」 | `scripts/wx.js`、prove P8c | Host |
+| P1 | 摘要成句 | done（2 篇） | CTA 稿 40 字成句、9 篇稿摘要 ≥12 字 | `data/…/meta.json`、readiness 报告 | 内容 |
+| P1 | 3 篇后台仍无图 | 待做 | 首篇《一个人的内容团队：6 步…》《2 次回滚后…》补图后带图；《Flash 升了…》补封面+摘要 | `node scripts/publish_readiness.js` | 设计 + 内容 |
+| P1 | `20261212-一个人的内容团队-OS` 后台 media_id 失效 | 待修 | 本地 publish.json 与后台对账，重进草稿箱（避免重复） | 40007 记录、`wx.js publish` | 迭代负责人 |
+| P1 | 同题两版收口 | 待人拍板（D-019 只报不改） | 留一篇发、另一篇并或删 | `wx.js dup --drafts` | 人 |
+| P2 | 遗留 17 张无 spec 的图 | 待做 | 本周要发的每张图都有侧车或标历史图 | `wx.js cards` | 设计 |
