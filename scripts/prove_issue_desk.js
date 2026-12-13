@@ -357,6 +357,17 @@ function req(method, p, body) {
       return seg.indexOf("issue.open") === -1 && seg.indexOf("tick()") !== -1;
     })());
 
+  /* 60 轮真机踩到的坑：卡内 `t` 被输入框变量遮蔽，按钮一点就
+     "Uncaught TypeError: t is not a function"，界面看着正常、其实没反应。
+     所以文案必须走别名 tr，且 IIFE 里不许再出现裸 t("issueCard...。 */
+  ok("D39 卡内文案走别名 tr（不许裸 t：会被输入框变量遮蔽，点了没反应）",
+    /function tr\(key, params\)/.test(shellHtml) && !/(^|[^.\w])t\("issueCard/.test(shellHtml));
+  ok("D39b 正向对照：把一处 tr( 改回 t( ⇒ D39 翻红",
+    (() => {
+      const broken = shellHtml.replace('tr("issueCardClaiming"', 't("issueCardClaiming"');
+      return /(^|[^.\w])t\("issueCard/.test(broken);
+    })());
+
   desk.server.close();
   process.stdout.write("\nPASS=" + pass + " FAIL=" + fail + "\n");
   process.exit(fail === 0 ? 0 : 1);

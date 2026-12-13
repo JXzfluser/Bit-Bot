@@ -31345,6 +31345,10 @@
   ].join("");
   document.head.appendChild(style);
 
+  /* 卡片文案走全局字典：这里必须用别名 tr —— IIFE 内 `t` 会被输入框变量遮蔽，
+     58 轮写 t(...) 时按钮一点就 Uncaught TypeError: t is not a function（卡没反应）。 */
+  function tr(key, params) { return (typeof window.t === "function") ? window.t(key, params) : key; }
+
   function rt() { return (window.bitbot && window.bitbot.runtime) || null; }
   function connected() {
     const r = rt();
@@ -31495,40 +31499,40 @@
       actions.hidden = key === "done" || !key;
       actClaim.hidden = !(key === "queued" || key === "planned");
       actClose.hidden = key !== "building";
-      if (key === "done") actNote.textContent = t("issueCardClosed");
+      if (key === "done") actNote.textContent = tr("issueCardClosed");
     }
 
     actClaim.addEventListener("click", () => {
       if (!num) return;
-      if (!connected()) { actNote.textContent = t("issueCardNoRuntime"); return; }
+      if (!connected()) { actNote.textContent = tr("issueCardNoRuntime"); return; }
       actClaim.disabled = true;
-      actNote.textContent = t("issueCardClaiming");
+      actNote.textContent = tr("issueCardClaiming");
       rt().call("issue.claim", num, "ui").then((res) => {
         actClaim.disabled = false;
-        if (!res || !res.ok) { actNote.textContent = t("issueCardClaimFailed", { err: (res && res.error) || "unknown" }); return; }
-        actNote.textContent = t("issueCardClaimed");
+        if (!res || !res.ok) { actNote.textContent = tr("issueCardClaimFailed", { err: (res && res.error) || "unknown" }); return; }
+        actNote.textContent = tr("issueCardClaimed");
         tick();
-      }).catch((err) => { actClaim.disabled = false; actNote.textContent = t("issueCardClaimFailed", { err: String((err && err.message) || err) }); });
+      }).catch((err) => { actClaim.disabled = false; actNote.textContent = tr("issueCardClaimFailed", { err: String((err && err.message) || err) }); });
     });
 
     actClose.addEventListener("click", () => {
       if (!num) return;
-      if (!connected()) { actNote.textContent = t("issueCardNoRuntime"); return; }
+      if (!connected()) { actNote.textContent = tr("issueCardNoRuntime"); return; }
       actClose.disabled = true;
       /* 关单要现跑全量门禁：先把人话说明白，别让人以为卡死了。 */
-      actNote.textContent = t("issueCardClosing");
+      actNote.textContent = tr("issueCardClosing");
       rt().call("issue.close", num).then((res) => {
         actClose.disabled = false;
         if (!res || !res.ok) {
           actNote.textContent = (res && res.error === "evidence_rejected")
-            ? t("issueCardCloseRejected")
-            : t("issueCardCloseFailed", { err: (res && res.error) || "unknown" });
+            ? tr("issueCardCloseRejected")
+            : tr("issueCardCloseFailed", { err: (res && res.error) || "unknown" });
           tick();
           return;
         }
-        actNote.textContent = t("issueCardClosedOk");
+        actNote.textContent = tr("issueCardClosedOk");
         tick();
-      }).catch((err) => { actClose.disabled = false; actNote.textContent = t("issueCardCloseFailed", { err: String((err && err.message) || err) }); });
+      }).catch((err) => { actClose.disabled = false; actNote.textContent = tr("issueCardCloseFailed", { err: String((err && err.message) || err) }); });
     });
 
     drop.addEventListener("click", () => { stop(); wrap.remove(); });
