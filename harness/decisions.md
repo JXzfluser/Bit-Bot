@@ -1,29 +1,8 @@
-# 决策记录（最近 5 条：D-020 ~ D-024；更早的 D-001 ~ D-019 见 `decisions-archive.md`）
+# 决策记录（最近 7 条：D-021 ~ D-027；更早的 D-001 ~ D-020 见 `decisions-archive.md`）
 
 > 只写「以后会照着做」的结论：为什么这么定、边界在哪、怎么验证。
 > 新决策追加在末尾，编号递增；超过 80 行就把最老的挪进归档（归档只留痕，不改结论）。
 > 代码注释里提到 D-011 ~ D-015 的地方，去归档里查——编号不变。
-
-## D-020 打包后角色卡：同源 JSON，不许靠「开发机读得到」
-
-日期：2026-12-13（第 44 轮）
-
-事实：`loadTeam` 读的是 `<repo>/harness/team`。产品发出去的是 asar / 平铺包，里面没有
-`harness/`，于是**开发态六个角色齐活，用户手里一个都没有**，而我们自己看不出来——
-开发机永远读得到目录。同一张允许清单（`scripts/pack-box.sh`）这轮实测漏了 10 个
-模块（`wechat_review` / `team_roster` / `topic_dedup` / `wechat_insight`…），
-Box 一开机就 `Cannot find module`，只是没人打完包再 require 一遍。
-
-决策：
-1. 角色卡另存一份**同源**派生文件 `hosts/shared/team_cards.json`，由
-   `node scripts/team_roles.js --emit` 从 md 生成；运行时目录读不到才用它。
-2. 回落**只对默认路径**生效：调用方显式给了目录，读不到就是 0 张，不许被包里的副本
-   顶上（否则 `--check` 会把错路径当成功）。
-3. 同源由门禁守：改卡不重跑 `--emit` → `prove_box_pack_list` B4 红。
-4. 打包清单不再靠人盯：`prove_box_pack_list` 真按 `pack-box.sh` 摆一份包再 require
-   一遍，并断言包里读得到 6 张卡、认得出一棒、四行短标准拼得出来。
-5. 已知债写进 `scripts/box_pack_baseline.json`（第 44 轮 1 条，第 45 轮已清零：见 D-021），
-   **只许缩短**：新死簇红，修好后不删基线也红（僵尸基线等于把伤口藏起来）。
 
 ## D-021 平铺包的路径差在打包层改（2026-12-13，第 45 轮）
 `hosts/desktop/*.js` 的 `require("../shared/X")` 在仓库里对，进平铺包就指到包外；
@@ -76,3 +55,14 @@ Box 一开机就 `Cannot find module`，只是没人打完包再 require 一遍�
 120 是因为这个号是「一张图+极短引导」，wechat-writer 的 card 体本就 80–420 字，设 200 是假警报）；
 ② `scripts/fit_first_card.js` 只把首图插到 `draft.md` 最前面（幂等、默认干跑、优先挑有 spec 侧车的图），一个字正文都不改；
 ③ `wx.js drafts --check` 两个口径并列，**以后台为准**。验收：`prove_publish_readiness` P1–P12 进 gate。
+
+## D-027 摘要和标题也是门面：读者第一眼看的是它
+
+症状：后台 10 篇里 3 篇摘要是 `数据来源：docs/…（方。`（autoDigest 挑中「数据来源」行再 40 字硬截，
+截在括号中间）、1 篇摘要是标题重一遍、1 篇标题被砍成「…给做 Agent 的人一」。第 49 轮的判据只量
+「图/封面/字数」，这 4 篇全报「能发」——判据没覆盖读者真看到的那一行。
+决策：① `publish_readiness` 判 ready 再加三项：摘要成句（不念文件名、括号闭合、不是标题复读、
+无前后空白）、标题没被砍断、**本机能对上源**（对不上是幽灵稿，Bot 改不了，不算待发）；
+② 修法只用正文里的一句（优先 `<文章>/digest.txt`，其次 `proposeDigest`），挑不出来就报「要人写」，不编；
+③ 标题只报不改；④ `--apply` 写回账号后必须同步本地 `digest` 与 `media_id`（`draft/update` 可能换 id，
+不回写就制造幽灵稿）。验收：`prove_publish_readiness` P13–P18。

@@ -16,7 +16,7 @@ const os = require("os");
 const path = require("path");
 
 const REPO = path.resolve(__dirname, "..");
-const { judgeNewsItem, auditAccount, formatReport, MIN_CHARS } = require(path.join(REPO, "scripts/publish_readiness.js"));
+const { judgeNewsItem, auditAccount, formatReport, digestIssue, titleIssue, proposeDigest, planFixes, MIN_CHARS } = require(path.join(REPO, "scripts/publish_readiness.js"));
 const { planFit, fitOne } = require(path.join(REPO, "scripts/fit_first_card.js"));
 
 let pass = 0;
@@ -71,10 +71,69 @@ ok("P6 极短引导（130 字）放行", brief.verdict === "ready", JSON.stringi
       ? { ok: true, item: [{ title: "好稿", content: '<img src="https://x/1.png">' + body(300), digest: "一句话说完这件事的结果，读者一眼能懂。", thumb_media_id: "t1" }] }
       : { ok: true, item: [{ title: "裸稿", content: body(300), digest: "一句话说完这件事的结果，读者一眼能懂。", thumb_media_id: "t1" }] }),
   };
-  const acc = await auditAccount({ mp: fakeMp });
+  /* 门禁里不给真 data/：本机源按 media_id 对，没给索引就全成幽灵稿了。 */
+  const acc = await auditAccount({ mp: fakeMp, localIndex: { m1: "art-1", m2: "art-2" } });
   ok("P8 逐篇拉真字段并分层计数", acc.ok && acc.total === 2 && acc.ready === 1 && acc.with_image === 1 && acc.needs_fix === 1, JSON.stringify({ t: acc.total, r: acc.ready, i: acc.with_image }));
   ok("P8b 数自洽（有图 + 有封面都不超过总数，ready ≤ 有图）", acc.with_image <= acc.total && acc.ready <= acc.with_image && acc.ready + acc.needs_fix + acc.unknown === acc.total);
   ok("P8c 报告里两篇都在、裸稿被点名", /好稿/.test(formatReport(acc)) && /裸稿/.test(formatReport(acc)) && /一张图都没有/.test(formatReport(acc)));
+
+  /* ---- P13–P18 门面那一行：摘要/标题也是读者看到的东西，不许蒙混 ---- */
+  const good = { title: "我把 3 端接到一套运行时之后", digest: "三端共用一套运行时，UI 只留展示态，改一处不用同步三处。", content: '<img src="https://x/1.png">' + body(400), thumb_media_id: "t1" };
+  ok("P13 摘要成句 + 标题完整 → ready（不误报）", judgeNewsItem(good).verdict === "ready", JSON.stringify(judgeNewsItem(good).issues));
+
+  const srcDigest = Object.assign({}, good, { digest: "数据来源：docs/runtime-server-deploy.md（方法面 124）。" });
+  ok("P13b 摘要在念文件名 → needs_fix", /念文件名|数据来源/.test(judgeNewsItem(srcDigest).issues.join("|")), judgeNewsItem(srcDigest).issues.join("|"));
+
+  const cutParen = Object.assign({}, good, { digest: "本机 3 周记录（2026-11-16 至 2026-12-0。" });
+  ok("P13c 摘要括号没闭合 → needs_fix", /括号没闭合/.test(judgeNewsItem(cutParen).issues.join("|")), judgeNewsItem(cutParen).issues.join("|"));
+
+  const sameAsTitle = Object.assign({}, good, { title: "我的 Bot 卡在 0 条选题：内容自动化最缺的不是模型", digest: "我的 Bot 卡在 0 条选题：内容自动化最缺的不是模型。" });
+  ok("P13d 摘要只是标题重一遍 → needs_fix", /标题重了一遍/.test(judgeNewsItem(sameAsTitle).issues.join("|")), judgeNewsItem(sameAsTitle).issues.join("|"));
+
+  const padDigest = Object.assign({}, good, { digest: "  三端共用一套运行时，UI 只留展示态，改一处不用同步三处。" });
+  ok("P13e 摘要前后带空格 → needs_fix（列表页会顶格）", /多余空白/.test(judgeNewsItem(padDigest).issues.join("|")), judgeNewsItem(padDigest).issues.join("|"));
+
+  /* 后台真标题：「Flash 升了、搜索开了：给做 Agent 的人一」——自动化砍到上限留下的伤口。 */
+  const cutTitle = Object.assign({}, good, { title: "Flash 升了、搜索开了：给做 Agent 的人一" });
+  ok("P14 标题末字是「一」→ needs_fix 且说「像被砍断」", /砍断/.test(judgeNewsItem(cutTitle).issues.join("|")), judgeNewsItem(cutTitle).issues.join("|"));
+  ok("P14b 短标题（<18 字）以虚词结尾不误报", titleIssue("先说完这件事") === "", titleIssue("先说完这件事"));
+
+  /* ---- P15 摘要提议只从正文挑，不编 ---- */
+  const bodyText = "数据来源：docs/x.md（方。\n\n先说结论：三端共用一套运行时之后，UI 这一层几乎不再存业务状态。\n\n这不是审美。\n";
+  const prop = proposeDigest(bodyText, { title: "三端一套运行时" });
+  ok("P15 提案跳过「数据来源」行、去掉「先说结论：」", prop.digest === "三端共用一套运行时之后，UI 这一层几乎不再存业务状态。", JSON.stringify(prop));
+  ok("P15b 提案自己也过得了摘要闸", digestIssue(prop.digest, {}) === "", digestIssue(prop.digest, {}));
+  const longSentence = "这句话很长很长很长很长很长很长很长很长很长很长，长到超过摘要上限还在继续往后写。";
+  const prop2 = proposeDigest(longSentence, {});
+  ok("P15c 太长在逗号处收句，不以半句结尾", /[。]$/.test(prop2.digest) && prop2.digest.length <= 45, JSON.stringify(prop2));
+  const noSentence = ["![](a.png)", "", "短。", ""].join("\n");
+  ok("P15d 挑不出成句的就返回空串，不硬凑", proposeDigest(noSentence, {}).digest === "");
+
+  /* ---- P16–P17 本机对不上源 = 幽灵稿，不算待发 ---- */
+  const ghostMp = {
+    draftList: async () => ({ ok: true, items: [{ media_id: "ghost" }] }),
+    draftGet: async () => ({ ok: true, item: [{ title: "好标题，句子完整", content: '<img src="https://x/1.png">' + body(300), digest: "这是一句完整的人话摘要，读者一眼能懂。", thumb_media_id: "t1" }] }),
+  };
+  const ghost = await auditAccount({ mp: ghostMp, localIndex: {} });
+  ok("P16 后台有、本机无源 → needs_fix 且点名幽灵稿", ghost.ready === 0 && ghost.orphans === 1 && /幽灵稿/.test(ghost.rows[0].issues.join("|")), JSON.stringify(ghost.rows[0]));
+  ok("P16b 对得上源就不报幽灵稿", acc.orphans === 0);
+
+  /* ---- P18 修法：有源才敢提议，没源就交给人 ---- */
+  const tmpPlan = fs.mkdtempSync(path.join(os.tmpdir(), "faceplan-"));
+  const art = path.join(tmpPlan, "wechat-mp", "articles", "art-1");
+  fs.mkdirSync(art, { recursive: true });
+  fs.writeFileSync(path.join(art, "draft.md"), "数据来源：docs/a.md（方。\n\n把查数、成稿、发群三步交给同一个 Agent，每周能省下 90 分钟。\n");
+  const acc2 = {
+    rows: [
+      { title: "有源的一篇", media_id: "m1", local_id: "art-1", issues: ["摘要在念文件名（「数据来源：…」），读者只会看到一个路径"], digest: "数据来源：docs/a.md（方。" },
+      { title: "没源的一篇", media_id: "m2", local_id: "", issues: ["本机没有这篇的源（后台幽灵稿，Bot 改不了，不算待发）"], digest: "" },
+    ],
+  };
+  const plan = planFixes(acc2, { dataRoot: tmpPlan });
+  ok("P18 有源的给出摘要修法（用正文那句）", plan.plans[0].action === "digest" && plan.plans[0].to === "把查数、成稿、发群三步交给同一个 Agent，每周能省下 90 分钟。", JSON.stringify(plan.plans[0]));
+  ok("P18b 没源的判 manual，不装能改", plan.plans[1].action === "manual" && /人拍板|改不了/.test(plan.plans[1].why), JSON.stringify(plan.plans[1]));
+  ok("P18c 计划只读：draft.md 没被动过", /数据来源/.test(fs.readFileSync(path.join(art, "draft.md"), "utf8")));
+  fs.rmSync(tmpPlan, { recursive: true, force: true });
 
   /* ---- P9–P12 首图接进正文 ---- */
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "fitcard-"));

@@ -238,7 +238,7 @@ async function main() {
       /* 上面这些全是本机口径：本地有图 ≠ 后台有图。第 49 轮核后台真字段发现
          9 篇草稿正文一张图都没有——图只进了 meta.cards，没进 draft.md。 */
       const { auditAccount } = require(path.join(REPO, "scripts/publish_readiness.js"));
-      const acc = await auditAccount({ mp });
+      const acc = await auditAccount({ mp, dataRoot: dataRoot() });
       L.push("");
       if (acc.ok) {
         L.push("账号侧（后台真字段）：" + acc.total + " 篇里正文有图 " + acc.with_image + " 篇 / 有封面 "

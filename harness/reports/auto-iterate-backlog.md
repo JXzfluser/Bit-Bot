@@ -1,6 +1,6 @@
 # BitBot 自主迭代 Backlog
 
-更新：2026-12-12（第 27 轮：新稿《我毙掉 2 篇 AI 稿，改出 3 条审稿规矩》过审 0/0、人味 92，四张贴图齐，真草稿箱 `media_id` 已核验；旧两篇仍冻结）
+更新：2026-12-13（第 50 轮：摘要/标题门面闸 + 幽灵稿判据；真改 3 篇摘要，后台「能发」7 篇但判据已收紧）
 
 北极星：Bot 驱动的一个人的内容团队 OS，每周由 Bot 自主推进到「待发、人只审批」的闭环篇数。
 
@@ -342,3 +342,18 @@
 | P1 | `20261212-一个人的内容团队-OS` 后台 media_id 失效 | 待修 | 本地 publish.json 与后台对账，重进草稿箱（避免重复） | 40007 记录、`wx.js publish` | 迭代负责人 |
 | P1 | 同题两版收口 | 待人拍板（D-019 只报不改） | 留一篇发、另一篇并或删 | `wx.js dup --drafts` | 人 |
 | P2 | 遗留 17 张无 spec 的图 | 待做 | 本周要发的每张图都有侧车或标历史图 | `wx.js cards` | 设计 |
+
+## 第 50 轮后的待办（当前有效）
+
+| 优先级 | 任务 | 状态 | 验收标准 | 证据路径 | 负责人/角色 |
+|---|---|---|---|---|---|
+| P0 | 摘要/标题门面闸 + 幽灵稿判据 | done | 五类摘要毛病、标题砍断、本机无源都判 needs_fix；提案只从正文取句；干跑不动盘 | `scripts/publish_readiness.js`、`prove_publish_readiness` 34/34、`docs/wechat-content/10-face.md`、`D-027` | 产品 + Harness |
+| P0 | 修 3 篇机器摘要 | done | 后台 `draftList` 仍 10 篇、无重复副本；3 篇摘要成句；本地 `meta.digest` 同步 | `harness/reports/2026-12-13-face-line.md`；`node scripts/publish_readiness.js` 现 7 篇 ready | 产品 |
+| P0 | 两篇无图补首图 | next | 各出一张内容相关的 arch 卡（过 spec 闸）→ 插首图 → review/design/publish；后台 ready 7→9 | `wx.js card --file`、`fit_first_card.js`；草稿箱《6 步从找题走到待发》《2 次回滚后…》 | 设计 + 产品 |
+| P0 | 幽灵稿《Flash 升了…》 | blocked（等人） | 人决定删或补源；补源需先走通「后台稿 → 本机 draft.md/meta/publish」逆向导入 | 后台 media_id `q2WemHPXgiZ-XthM2xoHSJk6Oz3eFAScRrN6d_Hq4Wh14JQXTPWNfJvX-uaf5OLe`；本机无源 | 人 + 产品 |
+| P1 | `autoDigest` 根因：挑中「数据来源」行 + 40 字硬截 | next | 生成摘要跳过数据来源行、按句末/括号边界收；单测覆盖截断在括号内 | `hosts/shared/wechat_pipeline.js`（超出提交边界，需扩边界或人拍板） | Harness |
+| P1 | 同题两版收口 | blocked（等人） | 留 `ready` 那篇、另一篇并/删；箱内 10→9 | `drafts --check` duplicates 段；`D-019` 只报不删 | 人 + 产品 |
+| P1 | 干净检出跑通 `wx.js` | blocked（等人） | `hosts/shared/wechat_draft_box.js`、`wechat_readiness.js` 入库后 `git archive HEAD` 可 require | `harness/tracked_gaps.json` 2 条 known | 人 + 运行时 |
+| P2 | 北极星仍 0 篇发表 | blocked（人闸） | 人在后台点发表 1 篇并回填 `wx.js track` | `harness/reports/north-star-latest.md`（7 待发 / 0 已发） | 人 |
+
+> 注：本文件上方的长表是历史轮次账本（第 1–27 轮），保留不动；判断以本节 + `auto-iterate-log.md` 最新一轮为准。
