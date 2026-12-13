@@ -3801,7 +3801,10 @@ preload 暴露 `bitbot.runtime.info()`。`hosts/desktop` 有 4 个未提交改�
 门禁：`prove_issue_desk` 72/0、`prove_issue_loop` 61/0、`prove_runtime_server` 293/0、`gate --all` 64/64、
 `eval_wechat` PASS、`harness_audit` 47/0、`check_harness` 128/0。
 
-**诚实边界**：识别是词表规则，会漏；#45 那句「只看我的筛选」是演示文本，功能没做，会以 not planned 关掉并写明。
+**闭环**：#46（卡片折起）→ `drain` 落施工单 → 贴证据 `close` → 「证据过关：254bf2d5，门禁 4 组、改动 16 个文件」→ 已关 `bot:done`。
+#45 是演示对话建出来的句子（「只看我的筛选」没做），**不以已交付关**：写清缘由后以 `not planned` 关掉 —— 不拿别人的证据冒充。
+
+**诚实边界**：识别是词表规则，会漏；卡片永远可忽略，也可用「提需求」手动出卡。
 
 **产物**：`harness/reports/2026-12-13-chat-issue-card.md`、`/tmp/card-in-chat.png`、`/tmp/card-queued.png`、`/tmp/card-building.png`、`/tmp/card-collapsed.png`、`harness/reports/issue-queue/45.md`。
 
