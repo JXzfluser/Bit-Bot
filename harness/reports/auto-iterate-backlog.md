@@ -245,3 +245,11 @@
 | P1 | 48h 后回填第一张表 | 待做（依赖上一条） | `history --import` 后 insight 有真实阅读样本 | `data/wechat-mp/imports/` | 迭代负责人 |
 | P2 | drafts --check 接进对话 | 待做 | `wechat_mp action=drafts check=true` 可用（需改内核 schema 并重建） | `cmd/desktop_turn/agent_loop_product_tools.mbt` | 内核 + Host |
 | P2 | 团队第 1 棒 missing_handoff 根因 | 待做 | 定位截断 vs provider 失败；缺交接先重试一次 | `data/desktop/tasks.json`（`room-mxlasw6h-g4z4f`） | 迭代负责人 |
+
+## 第 38 轮（按参考图交付一篇）
+
+| 优先级 | 任务 | 状态 | 验收标准 | 证据路径 | 负责人/角色 |
+|---|---|---|---|---|---|
+| P0 | 结构图 + 极短引导真产出一篇 | done | 1080×1760 结构图 + 182 字正文；review ok、0 blocker 0 warn；进草稿箱 | `data/wechat-mp/articles/20261213-一个人的内容团队-六步走到待发/` | 迭代负责人 |
+| P1 | plan/new 直接产出 card_spec | 待做 | plan 的每条选题带 `card_spec`，Bot 不用手写 JSON | `wechat_insight.planNext` / `wechat_pipeline.newArticle` | Host |
+| P1 | 标题首版就过闸 | 待做 | `new` 时按「数字/结果词」生成标题，不再靠事后改 | `wechat_review` title_not_result | Host + Skill |

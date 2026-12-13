@@ -2659,3 +2659,32 @@ gate --all **43/47**（不是全绿，见下）。
 - 那 7 篇「先修」要不要 Bot 动手：补 4 篇图 + 改 6 篇摘要 + 2 篇标题，需要写账号（`draft/update`），得人点头。
 - `drafts --check` 还没接进对话（`wechat_mp action=drafts` 要动内核 schema）。
 - 团队第 1 棒 `missing_handoff` 3/3 的根因（上一轮记下的）仍未定位。
+
+## 第 38 轮（按参考图真的产出一篇：图 + 极短引导）
+
+**这一轮不规划，只交付。** 用户的诉求很直接：按参考文章那种「一张彩色结构图 + 极短引导文」做出来。
+之前一直没做成，原因不是缺版式——`hosts/shared/wx_card.js` 早就有 arch 模板（目标框、编号主流程、核心循环、
+左右两条侧栏、两种出口、总结条），真正缺的是：没有人给它一份真 spec，也没有把「spec → 图 → 稿 → 草稿箱」
+这条命令链一次跑完。
+
+**做法（全部真跑）**
+1. 真 spec：六个角色 + 一个「审稿不过」循环 + 两侧栏（本机记忆 / 外部通道）+ 两种出口 + 总结，
+   与参考图的信息架构同构，但内容是这个项目自己的链路。
+2. `node scripts/wx.js card --file spec.json` → Chrome headless 渲染 1080×1760 PNG（224KB），
+   同时把图登记进 `meta.cards`。版式确定性：同一份 spec 永远同一张图。
+3. 稿子：`new --form card` → `draft`（182 字 / 4 段 / 结尾一句问话）→ `design` → 图 → `review`。
+   首版标题被审稿器判 `title_not_result`（「一个人的内容团队，六步走到待发」看不出读者得到什么），
+   改成「一篇稿只让我做 2 次判断：六步走到待发」后 **ok=true、0 blocker、0 warn**，人味 69。
+4. `cover` 上传封面素材（thumb_media_id 落 meta）→ `publish` 进草稿箱，
+   media_id `q2WemHPXgiZ-XthM2xoHSIs-cFu5_xZorwxZLZD2Mf95UXeP-vfC-YFEE1nLG6DJ`，
+   草稿箱从 9 篇变 10 篇，摘要由 autoDigest 生成：
+   「六步里，人只在两个地方出现：选题过不过、这篇发不发。」
+
+**产物**
+- 图：`data/wechat-mp/articles/20261213-一个人的内容团队-六步走到待发/cards/arch-01.png`（1080×1760）
+- 稿：同目录 `draft.md` / `article.html` / `review.json` / `meta.json`
+- spec：`/tmp/cardspec.json`（同一份可以直接复用、改字再出图）
+
+**还没做**
+- 「plan 直接给 arch spec 雏形」仍然没做：这次 spec 是我手写的。要做到「Bot 自己每天出一张」，
+  下一步必须让 `plan`/`new` 产出 `card_spec`（六行主流程 + 两侧栏 + 循环），否则每次都要人写 JSON。
