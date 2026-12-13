@@ -138,3 +138,19 @@
 | P0 | 4 条红门禁收口 | 待做 | gate 47/47；不留半截通道 | `prove_copy_contract` / `prove_runtime_parity` / `prove_room_relay` / `prove_stage_artifact_contract` | 桌面 + 内核 |
 | P1 | 三屏收口（今天/稿子/草稿箱） | 待做 | 首屏入口 ≤3；稿子屏四图与审稿原文同屏 | `docs/product/one-pager.md` | 桌面 |
 | P1 | 3 个陌生人各发一篇 | 待做 | 3/3 在 30 分钟内拿到可发稿；卡点有复现步骤 | 用户访谈记录 | 产品 |
+
+## 第 30 轮（运营回路：历史 → 诊断 → 计划）
+
+| 优先级 | 任务 | 状态 | 验收标准 | 证据路径 | 负责人/角色 |
+|---|---|---|---|---|---|
+| P0 | 历史 → 诊断 → 计划 三步可调用 | done | `wechat_mp action=history/insight/plan` 与 `wx.js history/insight/plan` 均可用；诊断数能与样本逐一对账 | `hosts/shared/wechat_insight.js`（工作区）；`scripts/prove_wx_insight.js` 15/0；`docs/product/ops-loop.md` | 产品 + 内核 |
+| P0 | 未认证号的历史入口 | done | 接口返回 48001 时如实报错并给导入兜底；导入不冲掉已有历史 | `prove_wx_insight` B1/B2；真账号 `wx.js history` 回 48001 | Host |
+| P0 | LLM 参数面板「点保存没反应」 | done | 四个管道方法有服务端实现；写方法白名单登记；parity 绿 | `hosts/shared/runtime_server.js`（工作区）；`prove_runtime_parity` 15/0；`prove_runtime_server` 293/0 | 桌面 |
+| P1 | SF-04 红是门禁解析错 | done | 按真实语义还原种子文案；交接尾巴只许一份 | `scripts/prove_stage_artifact_contract.js` 109/0 | Harness |
+| P0 | `prove_copy_contract` 收口 | 待做 | 10 处硬编码中文 + 5 处拼句改走三语字典；表单 label/placeholder 挂 `data-i18n` | `hosts/desktop/index.html`；`prove_copy_contract` | 桌面 |
+| P0 | `prove_room_relay` 收口 | 待做 | deliverable 通知只出现一份（C 判据绿） | `hosts/desktop/room_orchestrator.js`；`prove_room_relay` | 桌面 + Host |
+| P0 | 把工作区里的 hosts/ + .mbt 改动入库 | 待拍板 | `wechat_insight.js`、`host_ffi` 三护栏、`preload` 两映射、schema 三动作进版本库 | `git status` 中 hosts/、cmd/ | 人（边界） |
+| P0 | D1 真发表一篇并回填 | 待做（要人点发表） | `published_this_week` 0→1；reading 样本 ≥1；`insight` 从「0 篇」变成有数 | `harness/reports/north-star-latest.md` | 人 + 迭代负责人 |
+| P1 | 三屏收口（今天/稿子/草稿箱） | 待做 | 首屏一条 CTA；稿子屏四图与审稿原文同屏 | `docs/product/one-pager.md` | 桌面 |
+| P2 | 「今天」屏直接露出 insight 三行 | 待做 | 首屏能看到「等发表 N / 没配图 M / 标题告警 K」，不用问模型 | `docs/product/ops-loop.md` §七 | 桌面 |
+| P2 | 发布 48 小时自动催回填 | 待做 | 到期未回填的稿在「草稿箱」屏标红，并给一条 `track` 命令 | `wechat_pipeline` metrics | Host |

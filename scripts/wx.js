@@ -14,7 +14,13 @@
  *   node scripts/wx.js cover --id <id> --file cover.png
  *   node scripts/wx.js publish --id <id>            # 只进草稿箱
  *   node scripts/wx.js publish --id <id> --live --yes   # 真群发（不可撤回）
+ *   node scripts/wx.js drafts                       # 列草稿箱（title/media_id）
+ *   node scripts/wx.js draft-delete --media <id>    # 删草稿箱一篇（不可恢复）
+ *   node scripts/wx.js board                        # 人话状态板（催发表 / 无 media_id）
+ *   node scripts/wx.js find --title "一篇标题"       # 按标题解析 article id
+ *   node scripts/wx.js card --file <spec.json>      # 批渲贴图并写回 meta.cards
  *   node scripts/wx.js track --id <id> --read 312 --share 9 --comment 3 --followers 2
+ *   node scripts/wx.js track --title "一篇标题" --read 312   # 发表后按标题回填
  *   node scripts/wx.js eval --id <id>
  *   node scripts/wx.js report --from 2026-12-01 --to 2026-12-07
  *
@@ -29,6 +35,7 @@ const REPO = path.resolve(__dirname, "..");
 const { parseEnvFile } = require(path.join(REPO, "hosts/shared/host_env"));
 const { createWechatMp } = require(path.join(REPO, "hosts/shared/wechat_mp"));
 const { createWechatPipeline } = require(path.join(REPO, "hosts/shared/wechat_pipeline"));
+const { createWechatInsight } = require(path.join(REPO, "hosts/shared/wechat_insight"));
 
 function env() {
   /* 优先级：真实进程环境 > .env.local（与桌面主进程一致，见 main.js 的
@@ -85,14 +92,42 @@ function build() {
   const e = env();
   const mp = createWechatMp({ dataRoot: dataRoot(), env: e });
   const pipe = createWechatPipeline({ dataRoot: dataRoot(), mp });
-  return { e, mp, pipe };
+  const insight = createWechatInsight({ dataRoot: dataRoot(), mp });
+  return { e, mp, pipe, insight };
+}
+
+/** 标题 → article id：先精确，再包含；多命中取创建最新。 */
+function resolveArticleId(pipe, opts) {
+  const o = opts || {};
+  if (o.id) return { ok: true, id: String(o.id), match: "id" };
+  const title = String(o.title || "").trim();
+  if (!title) return { ok: false, error: "缺 --id 或 --title" };
+  const arts = typeof pipe.listArticles === "function" ? pipe.listArticles() : [];
+  const exact = arts.filter((a) => String((a && a.title) || "").trim() === title);
+  if (exact.length === 1) return { ok: true, id: exact[0].id, match: "exact", title: exact[0].title };
+  if (exact.length > 1) {
+    return { ok: true, id: exact[0].id, match: "exact_newest", title: exact[0].title, candidates: exact.map((a) => a.id) };
+  }
+  const soft = arts.filter((a) => {
+    const t = String((a && a.title) || "").trim();
+    return t && (t.includes(title) || title.includes(t));
+  });
+  if (soft.length === 1) return { ok: true, id: soft[0].id, match: "contains", title: soft[0].title };
+  if (soft.length > 1) {
+    return {
+      ok: false,
+      error: "title_ambiguous",
+      candidates: soft.map((a) => ({ id: a.id, title: a.title })),
+    };
+  }
+  return { ok: false, error: "title_not_found", title };
 }
 
 async function main() {
   const argv = process.argv.slice(2);
   const cmd = argv[0] || "status";
   const a = argMap(argv.slice(1));
-  const { e, mp, pipe } = build();
+  const { e, mp, pipe, insight } = build();
 
   if (cmd === "doctor") {
     const caps = await mp.capabilities();
@@ -123,6 +158,106 @@ async function main() {
     return;
   }
 
+  if (cmd === "drafts") {
+    const r = await mp.draftList(0, 20, 1);
+    if (!r.ok) return fail("drafts 失败", r);
+    const items = (r.items || []).map((it) => {
+      const content = (it && it.content && it.content.news_item && it.content.news_item[0]) || {};
+      return {
+        media_id: it.media_id || "",
+        title: content.title || "",
+        digest: content.digest || "",
+        update_time: it.update_time || 0,
+      };
+    });
+    say({ ok: true, total: r.total, items });
+    return;
+  }
+
+  if (cmd === "board") {
+    const { humanBoardView } = require(path.join(REPO, "hosts/shared/wechat_human_board.js"));
+    const raw = pipe.statusBoard();
+    const view = humanBoardView(raw);
+    if (a.json || a.raw) {
+      say(view);
+      return;
+    }
+    if (view.text) {
+      process.stdout.write(String(view.text).trim() + "\n");
+      return;
+    }
+    process.stdout.write((view.headline || "暂时读不到稿件进度") + "\n");
+    return;
+  }
+
+  if (cmd === "history") {
+    const file = a.import || a.file || "";
+    const r = file ? insight.importHistory(String(file)) : await insight.syncHistory({ days: a.days, pages: a.pages });
+    say(r);
+    if (!r.ok) process.exitCode = 2;
+    return;
+  }
+
+  if (cmd === "insight") {
+    const r = insight.computeInsight();
+    if (a.json) {
+      say(r);
+      return;
+    }
+    process.stdout.write(insight.formatInsight(r) + "\n");
+    return;
+  }
+
+  if (cmd === "plan") {
+    const r = insight.planNext({ n: a.n });
+    if (a.json) {
+      say(r);
+      return;
+    }
+    const L = [];
+    for (let i = 0; i < r.plan.length; i++) {
+      const p = r.plan[i];
+      L.push((i + 1) + ". " + p.title + "（" + p.kind + " · " + p.form + "）");
+      for (const w of p.why || []) L.push("   - " + w);
+    }
+    if (!r.plan.length) L.push("没有可开工的题：先补证据或先发表排队的稿。");
+    L.push("");
+    for (const rule of r.rules || []) L.push("· " + rule);
+    if (r.hint) L.push("\n" + r.hint);
+    process.stdout.write(L.join("\n") + "\n");
+    return;
+  }
+
+  if (cmd === "draft-delete") {
+    const mid = a.media || a["media-id"] || a.media_id || "";
+    if (!mid) return fail("缺 --media <media_id>");
+    if (!a.yes) return fail("草稿箱删除不可恢复：请加 --yes");
+    const r = await mp.draftDelete(mid);
+    let local = null;
+    if (r && r.ok && typeof pipe.markDeletedFromDraftBox === "function") {
+      local = pipe.markDeletedFromDraftBox(mid);
+    }
+    say(Object.assign({}, r, { local }));
+    if (!r.ok) process.exitCode = 2;
+    return;
+  }
+
+  if (cmd === "card") {
+    const file = a.file || a._[0] || "";
+    if (!file) return fail("缺 --file <spec.json>");
+    let spec;
+    try {
+      spec = JSON.parse(fs.readFileSync(file, "utf8"));
+    } catch (err) {
+      return fail("读 spec 失败：" + String((err && err.message) || err));
+    }
+    const { renderCardsFromSpec } = require(path.join(REPO, "scripts/wx_cards.js"));
+    const r = renderCardsFromSpec(spec, { dataRoot: dataRoot() });
+    say(r);
+    if (!r.ok) process.exitCode = 2;
+    return;
+  }
+
   if (cmd === "topic") {
     const sub = a._[0] || "list";
     if (sub === "add") {
@@ -134,10 +269,18 @@ async function main() {
       say(pipe.rankTopics().map((t) => ({
         id: t.id, title: t.title, kind: t.kind, score: t.ranked.score,
         ready: t.ranked.ready, why: t.ranked.why,
+        article_id: t.article_id || null,
       })));
       return;
     }
     return fail("未知 topic 子命令：" + sub);
+  }
+
+  if (cmd === "find") {
+    const r = resolveArticleId(pipe, { id: a.id, title: a.title || a._[0] });
+    say(r);
+    if (!r.ok) process.exitCode = 2;
+    return;
   }
 
   if (cmd === "new") {
@@ -147,8 +290,9 @@ async function main() {
     return;
   }
 
-  const id = a.id;
-  if (!id) return fail("缺 --id");
+  const resolved = resolveArticleId(pipe, { id: a.id, title: a.title });
+  if (!resolved.ok) return fail(resolved.error || "缺 --id 或 --title", resolved);
+  const id = resolved.id;
 
   if (cmd === "draft") {
     const text = a.file ? fs.readFileSync(a.file, "utf8") : fs.readFileSync(0, "utf8");

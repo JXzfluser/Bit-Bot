@@ -2236,3 +2236,68 @@ gate --all **43/47**（不是全绿，见下）。
 
 **下一轮（按顺序）**：先补 4 个服务端方法或把通道撤下（二选一，不留半截）；
 再收 i18n；再看 SF-04 与 room_relay 的重复通知。产品侧第一件事仍是 D1：真发一篇。
+
+### 第 30 轮：把「历史 → 诊断 → 下一篇」做成能跑的一步（并砍掉两条红门禁）
+
+**上一轮目标完成了没有**：部分。one-pager 落了，但 D1「真发表一篇」没做（要人点头），
+四条红门禁只写进 backlog 没动手。**最大未完成项**：产品承诺「用历史数据分析、对话规划下一篇」
+在代码里根本不存在 —— 只有 status/topic/new/draft/review/card/publish，全是「写」的动作，
+没有一步读历史、也没有一步给建议。**这轮做什么最接近北极星**：把这条回路补上，
+否则「运营做到极致」只是口号。
+
+**产品判断（候选 → 选一）**
+1. 三屏收口（今天/稿子/草稿箱）——价值高，但要动 1450 行 index.html，验证成本高。
+2. 接公众号历史 + 诊断 + 计划（`history/insight/plan`）——直接对上用户原话
+   「根据我历史的数据去分析之后通过对话快速规划下一次的内容」；纯增量、可离线验证；
+   **选它**。
+3. 补 4 个 llm/runbooks 服务端方法 —— 顺手做，因为它同时是一条真实坏体验
+   （参数面板点保存没反应）。
+
+**真实核对（关键，不美化）**：`node scripts/wx.js history --days 30` 真打接口返回
+**48001（未认证订阅号不支持发布/数据接口）**。也就是说：这台机器读不到「已发布列表」，
+也读不到 30 天阅读 —— 是账号资质，不是代码。同时 `drafts` 通，草稿箱 8 篇在。
+⇒ 产品必须有第二条历史入口，否则在真账号上第一天就死。
+
+**本轮改动**
+1. 新 `hosts/shared/wechat_insight.js`（**未提交：在 hosts/，按边界留工作区**）：
+   `syncHistory`（freepublishList + 30 天 datacube，超窗留 null 不冒充 0）、
+   `importHistory`（CSV/JSON 导入，未认证号的活路）、`computeInsight`（阅读中位数、
+   带图 vs 不带图实差、待发缺图数、标题告警、发布间隔）、`planNext`（选题池按 score，
+   已挂稿不重复；池子空只给「缺口题」，缺口必须指回真实数字）。
+   接口失败时落 `api_diagnosis`，且不冲掉已导入的历史。
+2. `hosts/shared/host_ffi.js`：`wechat_mp` 新增 `history|insight|plan` 三个分支（同一模块）。
+3. `cmd/desktop_turn/agent_loop_product_tools.mbt`：schema 枚举加三动作 + 描述写清各自回答什么。
+4. `scripts/wx.js`：`history [--import <表>] / insight / plan [--n]` 三条子命令。
+5. `scripts/prove_wx_insight.js`（新，15 条，已挂 `gate --all`）：导入/接口/落诊断/标题尾空格
+   归一/中位数与带图对比逐一对账/空池不编题/三处接线。
+6. `docs/product/ops-loop.md`（新）：回路一页纸，含 48001 这个硬事实与导入兜底。
+7. 顺手收两条红门禁：
+   - `prove_runtime_parity` → 绿：补 `llm.upsertProvider / llm.saveSampling / llm.test /
+     runbooks.list` 四个服务端方法（实现仍只有 ffi 一份），`wx.article` 登记为
+     `wechat.pipeline.get`。这条是真坏功能：preload 已切管道，面板点保存其实什么都不存。
+   - `prove_stage_artifact_contract` → 绿：SF-04 的红是**门禁自己的解析错**（种子里 prompt 是
+     `` `…` + ROLE_HANDOFF_TAIL `` 拼出来的，旧解析用 `` `,\n `` 找收尾，一路滑到下一段代码）。
+     改成按真实语义还原（求值尾巴表达式），并加一条「交接尾巴只许有一份」。
+
+**验证（实跑，不省略失败）**
+- `node scripts/eval_wechat.js --all`：PASS（公开 20/20、封存 5/5）
+- `node scripts/harness_audit.js`：47/0
+- `node scripts/check_harness.js`：128/0
+- `moon test`：460/460（`MOON_HOME=/tmp/moon-full`）
+- `node scripts/gate.js --all`：**46/48**（上轮 43/47 → 收 2 加 1）
+  未通过：`prove_copy_contract`、`prove_room_relay`（都是 12-13 09:58 那条并行改动的遗留，
+  本轮未动；不是新引入）
+- 真账号：`wx.js insight` 输出「已发布 0 篇… 后台接口没给权限（48001）… 5 篇待发稿没配图」；
+  `wx.js plan` 输出 2 条缺口题 + 4 条规则（先发排队稿、每篇一张结构图、48 小时回填）。
+
+**门禁前置条件（记下来，别再踩）**：`gate --all` 里 `prove_runtime_server` 的 doctor 检查
+依赖 PATH 里有 moon；必须先 `export MOON_HOME=/tmp/moon-full PATH="/tmp/moon-full/bin:$PATH"`，
+否则会报「MoonBit 内核：找不到 moon」而红（不是代码问题）。
+
+**未完成 / 下一轮**
+- 用户唯一能让北极星从 0 变 1 的动作仍是 D1：真发一篇并回填。机器不能替人点头。
+- 两条红门禁：`prove_copy_contract`（10 处硬编码中文 + 5 处拼句 + 表单 label 没挂 data-i18n）、
+  `prove_room_relay`（deliverable 通知重复两份）。
+- `wechat_insight` / `host_ffi` / `preload` / `.mbt` 的改动都还在工作区（按提交边界只提
+  harness/docs/scripts）；这意味着**新模块还没进版本库**，需要在允许提交 hosts/ 时补一次。
+- 三屏（今天/稿子/草稿箱）未动；`history` 的自动回填要等账号认证，否则只能手导。

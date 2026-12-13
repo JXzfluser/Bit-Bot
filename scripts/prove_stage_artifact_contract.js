@@ -436,17 +436,59 @@ async function sectionF() {
     JSON.stringify(roles.map((r) => [r.name, /正文完整写在回复里/.test(String(r.prompt || ""))])));
 
   const seedSrc = fs.readFileSync(path.resolve(__dirname, "..", "hosts", "shared", "host_ffi.js"), "utf8");
+  /* 种子里的 prompt 是模板串 + `+ ROLE_HANDOFF_TAIL` 拼出来的。
+     以前这里用 indexOf("`,\n") 找收尾，遇到 "` +" 就一路滑到下一个角色，
+     把代码也当成文案，于是永远「不一致」—— 是门禁的解析错，不是两份真相错。
+     现在按真实语义还原：取第一个未转义反引号，若后面紧跟 + ROLE_HANDOFF_TAIL
+     就补上那段共享尾巴。 */
+  /* 尾巴是按双引号分段拼出来的，不是单个模板串：把那段表达式直接求值，
+     拿到「种子真正会写进 prompt 的字」，而不是再去猜格式。 */
+  let tailText = null;
+  const ti = seedSrc.indexOf("const ROLE_HANDOFF_TAIL");
+  if (ti >= 0) {
+    const eq = seedSrc.indexOf("=", ti);
+    const semi = seedSrc.indexOf(";", eq);
+    const expr = seedSrc.slice(eq + 1, semi);
+    try {
+      tailText = Function("return (" + expr + ")")();
+    } catch (_) {
+      tailText = null;
+    }
+  }
+  const literalAfter = (from) => {
+    let i = from;
+    while (i < seedSrc.length) {
+      if (seedSrc[i] === "`" && seedSrc[i - 1] !== "\\") return i;
+      i++;
+    }
+    return -1;
+  };
   let seedSame = true;
+  let seedWhy = "";
   for (const r of roles) {
     const a = seedSrc.indexOf("name: `" + r.name + "`");
     const ps = seedSrc.indexOf("prompt:", a);
-    const lb = seedSrc.indexOf("`", ps);
-    const le = seedSrc.indexOf("`,\n", lb);
-    const lit = seedSrc.slice(lb + 1, le);
-    if (lit !== r.prompt) { seedSame = false; break; }
+    const lb = literalAfter(ps);
+    const le = lb < 0 ? -1 : literalAfter(lb + 1);
+    if (lb < 0 || le < 0) { seedSame = false; seedWhy = r.name + ": 找不到模板串"; break; }
+    let lit = seedSrc.slice(lb + 1, le);
+    if (/^\s*\+\s*ROLE_HANDOFF_TAIL/.test(seedSrc.slice(le + 1, le + 40))) {
+      if (tailText == null) { seedSame = false; seedWhy = r.name + ": 找不到 ROLE_HANDOFF_TAIL 定义"; break; }
+      lit += tailText;
+    }
+    if (lit !== r.prompt) {
+      let i = 0;
+      while (i < Math.min(lit.length, r.prompt.length) && lit[i] === r.prompt[i]) i++;
+      seedSame = false;
+      seedWhy = r.name + " 第 " + i + " 字起分叉";
+      break;
+    }
   }
-  check("SF-04", seedSame,
-    "SF-04 模板的**两份真相**（host_ffi 种子 ↔ 首次落盘产物）逐字一致（不能各写一份）");
+  /* 尾巴文案只许有一份：抄成两处迟早漂移。 */
+  const tailCopies = (seedSrc.match(/【交接】回复末尾必须有下面四行/g) || []).length;
+  check("SF-04", seedSame && tailCopies === 1,
+    "SF-04 模板的**两份真相**（host_ffi 种子 ↔ 首次落盘产物）逐字一致，且交接尾巴只有一份",
+    JSON.stringify({ seedSame, seedWhy, tailCopies }));
 
   /* F-05/F-06：成员记录带契约 ⇒ 接力自动验收（正例）。 */
   const c = await runRelay({

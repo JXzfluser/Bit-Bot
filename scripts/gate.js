@@ -63,6 +63,7 @@ const GATES = {
   prove_sidebar_summary: "prove_sidebar_summary.js",
   prove_sim_user_wait: "prove_sim_user_wait.js",
   prove_wx_card_cli: "prove_wx_card_cli.js",
+  prove_wx_insight: "prove_wx_insight.js",
 };
 
 function main() {

@@ -134,6 +134,11 @@ const BINDINGS = {
   "plugins.toolToggle": "plugins.toolToggle",
   "daemon.status": "daemon.status",
   "wx.board": "wechat.pipeline.board",
+  "wx.article": "wechat.pipeline.get",
+  llmUpsertProvider: "llm.upsertProvider",
+  llmSaveSampling: "llm.saveSampling",
+  llmTest: "llm.test",
+  "runbooks.list": "runbooks.list",
 };
 
 /* 事件订阅：渲染层的 onXxx 不是"方法"，是 SSE 上的一条事件名。

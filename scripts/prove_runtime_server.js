@@ -994,6 +994,10 @@ async function main() {
       /* I4：目标两个写动作（建/改、推进），都要写作用域。 */
       "goals.set",
       "goals.step",
+      /* 设置页的两条写路径：加/改一个 OpenAI 兼容端点、存 temperature 与
+         max_tokens。实现仍只有 ffi 一份，服务端只是把管道接上。 */
+      "llm.upsertProvider",
+      "llm.saveSampling",
     ];
     const unexpected = writes.map((m) => m.name).filter((n) => !WRITE_ALLOW.includes(n));
     check("写方法只有点过名的那几个", unexpected.length === 0, unexpected);
