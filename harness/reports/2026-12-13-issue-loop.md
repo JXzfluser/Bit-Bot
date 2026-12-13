@@ -42,9 +42,17 @@
 | 建单 | `issue_loop.js open --title … --body-file` | [#37](https://github.com/JXzfluser/Bit-Bot/issues/37)，标签 `req` `bot:queued` + 四角色 |
 | 出计划 | `tick --apply` | 计划评论落地（四角色表 + 四条验收 + 关单方式），`queued → planned` |
 | 认领 | `claim 37 --round 52 --apply` | `planned → building` |
-| 关单 | `close 37 --evidence ev.json` | 证据过关 → 评论 + `bot:done` + 关闭 |
+| 关单 | `close 37 --evidence ev.json` | `rc=0`，证据过关（`faf67a18`，2 组门禁、10 个文件）→ 评论 + `bot:done` + 关闭 |
 
-不是演示数据：这条 issue 就是本轮需求本身。
+不是演示数据：这条 issue 就是本轮需求本身。关单后复核实际状态：
+
+```
+$ gh issue view 37 --json state,labels
+CLOSED  bot:done,req,role/product,role/arch,role/eng,role/qa
+```
+
+顺带说明关单闸真会拒：`close` 拿一份 `gate_all: {pass:60, fail:3}` 的证据去跑，`rc=2`、
+`gh issue close` 一次都没被调用（`prove_issue_loop` P19–P19b 钉住这条）。
 
 ## 五、验证
 

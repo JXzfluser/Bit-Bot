@@ -3601,7 +3601,7 @@ HEAD 快照（`git archive HEAD`）同一脚本 58 files 全绿，说明是我�
 `harness_audit` 47/0；`check_harness` 128/0。调试中自己踩了两个坑并修掉：mock gh 与日志目录同名
 （`ENOTDIR`）、两条断言把 `#7`/`body=21` 写死（实际 `issue edit 7`、20 字），都不是产品问题，是测试写错。
 
-**产物**：#37（真 issue，已关闭）、`scripts/issue_loop.js`、`scripts/prove_issue_loop.js`、
+**产物**：#37（真 issue，`faf67a18` 证据过关后已 CLOSED，标签 `bot:done`）、`scripts/issue_loop.js`、`scripts/prove_issue_loop.js`、
 `docs/issue-loop.md`、`harness/reports/2026-12-13-issue-loop.md`。
 
 **没做完**：① `plan` 12 篇 vs 北极星 8 篇两个口径仍并存；② 常驻监听（每 30 分钟轮询）需要系统级定时器，
