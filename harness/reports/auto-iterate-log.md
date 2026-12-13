@@ -4450,3 +4450,7 @@ D41b2 就是钉这条，防下次有人「顺手把内联改回 CSS」。
 - 真机点成一次成功的 attest（等人在后台发一篇）。
 - 条子进 L3 还缺 `north.published_this_week`：strip 只读 `wx.board()`，下一轮补 north 或直接读 `board.done`。
 - 需求台三条观感 `next` 仍在：在办 0 时侧栏仍挂「0 未关」胶囊、空态两句重复、侧栏行距与主区两套。
+
+**关单（本轮闭环的证据）**
+- 提交 `9c4bdb66`（15 个文件：6 个 hosts/ + 3 个 scripts/ + 6 个 harness/）→ `issue_loop close 54 --auto-evidence --commit 9c4bdb66` 现跑门禁：65/65、eval PASS、audit 47/0、check 128/0，打印「证据过关：9c4bdb66，门禁 1 组、改动 15 个文件」。
+- `gh issue view 54` → `CLOSED`、label `bot:done`、3 条评论（接单计划 / 第 76 轮认领 / 证据关单）。
