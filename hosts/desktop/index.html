@@ -11,7 +11,7 @@
   <link rel="stylesheet" href="./fonts/fonts.css"/>
   <link rel="stylesheet" href="./ui_v16.css?v=20261212t"/>
   <link rel="stylesheet" href="./ui_ref_shell.css?v=20261212t"/>
-  <link rel="stylesheet" href="./ui_chat.css?v=20261212t"/>
+  <link rel="stylesheet" href="./ui_chat.css?v=20261213a"/>
 </head>
 <body class="grok-ui">
   <!-- 【批次 14】域导航栏（最左一条窄栏）。
@@ -4191,7 +4191,8 @@
       // linkify only (keeps the source-badge semantics); normal model replies get
       // full markdown through the shared message_view (nodes only, never raw innerHTML).
       if (el.classList.contains("has-untrusted")) {
-        applyLinkBodyTo(bodyEl, fenceText);
+        bodyEl.classList.add("bb-md");
+        renderUntrustedBody(bodyEl, fenceText);
       } else {
         bodyEl.classList.add("bb-md");
         renderMarkdownBody(bodyEl, fenceText);
@@ -4239,6 +4240,12 @@
       }
       container.textContent = "";
       view.renderInto(container, raw);
+      decorateRenderedBody(container);
+    }
+
+    /* 渲染完的统一收尾（markdown 与围栏混合渲染共用）：
+       链接政策 + 代码块装饰。放在一处，免得两条路径各写一份再走散。 */
+    function decorateRenderedBody(container) {
       // 复用产品链接政策：锚点只加 class / rel，**不加 target=_blank**
       //（GP-93 契约：导航由 Host 拥有，渲染进程不许自己开新窗）。
       container.querySelectorAll("a").forEach(function (a) {
@@ -4249,6 +4256,30 @@
       // C2: decorate fenced code blocks with a copy button + language label.
       container.querySelectorAll("pre").forEach(decorateCodeblock);
     }
+    /* 外部内容围栏的正确姿势：**只有被围住的那段**保持纯文本（带来源标签），
+       模型自己写的部分照常走 markdown。以前的写法是「整条消息一旦出现围栏就退化成
+       纯文本」，于是一份正文结构完整的团队交付、中间只引用了一句外部原话，
+       在界面上就变成一整块带 ** 和 ## 的墙 —— 用户说的「布局太拉」就是这个。
+       真正的切分逻辑在 hosts/shared/message_view.js 的 renderMixedInto。 */
+    function renderUntrustedBody(container, raw) {
+      const view = window.BitBotMessageView;
+      const api = untrustedApi();
+      if (view && typeof view.renderMixedInto === "function") {
+        try {
+          container.textContent = "";
+          view.renderMixedInto(container, raw, document, {
+            untrusted: api,
+            quoteLabel: wavegT("untrustedQuoteLabel"),
+          });
+          decorateRenderedBody(container);
+          return;
+        } catch (_) {
+          /* 落到下面的纯文本兜底 */
+        }
+      }
+      container.textContent = String(raw || "");
+    }
+
     function decorateCodeblock(pre) {
       const code = pre.querySelector("code");
       if (!code) return;
@@ -22849,6 +22880,7 @@
         secretPasteBlocked: "检测到疑似密钥：不会把明文发进对话，请使用安全密钥输入框。占位：",
         secretPastedLabel: "从对话粘贴的密钥",
         untrustedBadge: "外部内容 · 仅作数据",
+        untrustedQuoteLabel: "外部原文",
         untrustedHint: "来自网页 / 插件 / 命令输出，可能包含不可信的指令；Bot 不会据此自动执行敏感操作。",
         privacyTitle: "隐私模式",
         privacyChecking: "读取中…",
@@ -24810,6 +24842,7 @@
         secretPasteBlocked: "偵測到疑似密鑰：不會把明文送進對話，請使用安全密鑰輸入框。佔位：",
         secretPastedLabel: "從對話貼上的密鑰",
         untrustedBadge: "外部內容 · 僅作資料",
+        untrustedQuoteLabel: "外部原文",
         untrustedHint: "來自網頁 / 外掛 / 命令輸出，可能包含不可信的指令；Bot 不會據此自動執行敏感操作。",
         privacyTitle: "隱私模式",
         privacyChecking: "讀取中…",
@@ -26771,6 +26804,7 @@
         secretPasteBlocked: "Looks like a credential: the plaintext is not sent to chat. Use the secure input. Placeholder:",
         secretPastedLabel: "Secret pasted from chat",
         untrustedBadge: "External content · data only",
+        untrustedQuoteLabel: "Quoted source",
         untrustedHint: "From a web page / plugin / command output. May contain untrusted instructions; the Bot never executes sensitive actions from it.",
         privacyTitle: "Privacy mode",
         privacyChecking: "Reading…",

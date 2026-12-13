@@ -217,3 +217,17 @@
 | P1 | 图卡体的图与正文去重检查 | 待做 | 正文里出现图里的条目名 → warn「别复述图」 | `wechat_review` | Host |
 | P1 | D1 真发表一篇 | 待拍板（人点发表） | `published_this_week` 0→1 | `harness/reports/north-star-latest.md` | 人 |
 | P2 | 5 篇旧裸稿补图 | 待做 | `waiting_without_cards` 5→0 | 各稿 `meta.cards` | 内容 |
+
+## 第 36 轮（对话正文排版）
+
+| 优先级 | 任务 | 状态 | 验收标准 | 证据路径 | 负责人/角色 |
+|---|---|---|---|---|---|
+| P0 | 围栏消息不再整条降级 | done | 围栏段纯文本 + 来源标签；围栏外 h2/p/表格照常渲染；`applyLinkBodyTo(bodyEl, fenceText)` 消失 | `hosts/shared/message_view.js` `renderMixedInto`；`scripts/prove_chat_body_layout.js`（30/0） | Host |
+| P0 | 正文排版（行宽/节奏/表格/quote） | done | `#log .msg .body.bb-md` 有 74ch 行宽、段落 12px、表格边框、quote 滚动；CSS 版本号已换 | `hosts/desktop/ui_chat.css`；prove W-82…W-89 | 桌面 |
+| P0 | 两条渲染路径共用收尾 | done | 链接政策/代码装饰只有一份 `decorateRenderedBody` | `hosts/desktop/index.html` | 桌面 |
+| P1 | 团队第 1 棒 3/3 失败根因 | 待做 | 定位是截断还是 provider 失败；缺交接时先重试一次再判死 | `data/desktop/tasks.json`（`room-mxlasw6h-g4z4f`，`missing_handoff`） | 迭代负责人 + Host |
+| P1 | 围栏混排真机复现 | 待做 | 造一条带围栏的真实交付，截图确认 quote 块出现 | 需一次联网检索回合 | 迭代负责人 |
+| P1 | plan 直接给 arch spec 雏形 | 待做 | plan 每条选题带 `card_spec`（6 行主流程 + 断点/代价） | `wechat_insight.planNext` | Host |
+| P1 | 图卡体的图与正文去重检查 | 待做 | 正文出现图里的条目名 → warn「别复述图」 | `wechat_review` | Host |
+| P1 | D1 真发表一篇 | 待拍板（人点发表） | `published_this_week` 0→1 | `harness/reports/north-star-latest.md` | 人 |
+| P2 | 5 篇旧裸稿补图 | 待做 | `waiting_without_cards` 5→0 | 各稿 `meta.cards` | 内容 |

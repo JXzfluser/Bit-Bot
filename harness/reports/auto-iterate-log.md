@@ -2534,3 +2534,68 @@ gate --all **43/47**（不是全绿，见下）。
 - 图卡体的「图」目前仍要人（或 Bot）手写 arch spec；下一步应让 `plan` 直接产出 spec 雏形（题干→6 行主流程 + 断点/代价两栏）。
 - 这篇新稿停在 review，没有 publish（上一轮已进过一篇，避免草稿箱再堆）。
 - 北极星仍 0 篇发表。
+
+## 第 36 轮（对话正文排版：一句话带围栏，整条消息变文字墙）
+
+**上一轮目标完成了吗**：完成了。图卡体已作为一等体裁进审稿（`form`）、真产出一篇 94 字 + 1 图的稿子、
+`gate --all` 50/50、`eval_wechat --all` PASS。但用户看到那一篇之后说的不是「内容好」，而是
+「对话款的内容布局太拉了」——说明卡点从「写不对」移到了「看着不像产品」。
+
+**这轮盘点出的三件事**
+1. 上一轮目标（体裁 + 真产出）完成，验证齐。
+2. 当前最大的未完成项仍是**人点发表**这一下（`published_this_week=0`，草稿箱 9 篇待发）；
+   除此之外新冒出来一个真故障：自媒体内容团队第 1 棒（情报侦察员）3/3 未过 `missing_handoff`，
+   最后一次直接是「模型或服务返回失败」（taxonomy: 团队接力在第一步就停）。
+3. 这轮离北极星最近的动作不是再写一篇，而是**把对话面做成能读的样子**：Bot 驱动的内容团队
+   最终产物是「人看对话审批」，对话读不动，后面每一步都白做。
+
+**产品判断（为什么先修排版）**
+- 用户价值：审批动作发生在对话里，正文可读性直接决定「人只审批」这条闭环跑不跑得起来。
+- 证据强度：强。用户原话「布局太拉」+ 现场 AX 抓到的整段原样 `##`/`**`/`---` 文本墙。
+- 实现成本：低（一个渲染分支 + 一份样式，无内核改动）。
+- 风险：低（围栏语义不变：外部原文仍是纯文本 + 来源标签，硬边界没放宽）。
+- 可验证性：高（可用最小 DOM 假件锁结构；markdown 渲染器本来就是可注入 doc 的）。
+
+**根因（比「CSS 不好看」更靠里一层）**
+`addMsg()` 判 `has-untrusted`：一条消息里**只要出现一处外部内容围栏**，整条正文就被降级成
+纯文本 + 链接（`applyLinkBodyTo`）。于是一份正文结构完整的团队交付、中间只引用了一句外部原话，
+在界面上就是带 `##`、`**`、`---` 的一整块源码。安全边界被画在了「整条消息」上，而它应该画在「围栏那一段」上。
+
+**本轮改动**
+1. `hosts/shared/message_view.js`：新增 `renderMixedInto(container, text, doc, opts)`。
+   按 `untrusted_fence.parse()` 的切片走：`fenced` 段 → `.ub-quote`（纯文本 + 来源标签 + 可滚动）；
+   其余段 → 原有的 `renderInto`（markdown）。返回 `{quoted}`。无围栏时与 `renderInto` 等价。
+2. `hosts/desktop/index.html`：
+   - `addMsg` 的 `has-untrusted` 分支改为 `renderUntrustedBody(bodyEl, fenceText)`，并同样打 `bb-md`；
+   - 新增 `renderUntrustedBody`（委托共享模块，失败才退回纯文本）；
+   - 把「链接政策 + 代码块装饰」抽成 `decorateRenderedBody`，两条渲染路径共用一份（避免再走散）；
+   - 三语补 `untrustedQuoteLabel`（外部原文 / 外部原文 / Quoted source）；
+   - `ui_chat.css` 的缓存版本号 `?v=20261212t → 20261213a`（改了样式不换版本号，Electron 会吃缓存）。
+3. `hosts/desktop/ui_chat.css`：`#log .msg .body.bb-md` 一组排版规则 —— 行宽 74ch、行高 1.78、
+   段落 12px 间距、h1–h4 档位、列表缩进、表格边框/表头底色/横向滚动壳、引用、行内码与代码块、
+   `.ub-quote` 的形状（边框 + 底色 + 460px 上限滚动）。
+4. `scripts/prove_chat_body_layout.js`（新，30 条）+ `scripts/gate.js` 注册 `prove_chat_body_layout`。
+
+**验证（全部实跑，不美化）**
+- `node scripts/prove_chat_body_layout.js`：**30 pass / 0 fail**。
+  覆盖：围栏切块数、quote 正文原样、`<script>` 不成为节点、`**` 不进 markdown、
+  来源标签、围栏外 h2/p 正常、顺序不丢、纯围栏不留空段落、表格 + 横向壳、
+  接线（旧写法 `applyLinkBodyTo(bodyEl, fenceText)` 必须已消失）、样式（行宽/间距/表格/quote）。
+- `node scripts/eval_wechat.js --all`：**PASS**（公开 20/20、封存 5/5）。
+- `node scripts/harness_audit.js`：47 pass / 0 fail。
+- `node scripts/check_harness.js`：128 pass / 0 fail。
+- `node scripts/gate.js --all`（`MOON_HOME=/tmp/moon-full`）：**51/51 通过，26.7s**（新增这一条也进了全量）。
+- 运行时：`super+r` 重载窗口后抓 AX，群内 122 行文本里**没有任何 `**` / `##` / 表格竖线残留**（mdishCount=0），
+  说明 markdown 路径在真机上是通的；围栏混排路径由 30 条门禁锁住（本轮没有真实围栏消息可复现，如实记录）。
+
+**发现的真故障（记进 backlog，下一轮做）**
+- 团队第 1 棒 3/3 未过：`missing_handoff`（要求末段有【交接】四行），最后一次 stage 直接
+  「模型或服务返回失败」，耗时 4.1s / 7.1s —— 太快，不像写完再判不合格，更像**回复被截断或 provider 直接失败**。
+  证据：`data/desktop/tasks.json`（`room-mxlasw6h-g4z4f`，`stages[0].code=missing_handoff`）、
+  群内消息「情报侦察员 回复失败」。
+  产品判断：这条不修，团队接力永远停在第一步，「Bot 自主推到待发」就是空话。
+
+**还没做**
+- D1 真发表一篇（要人点），北极星仍 0。
+- 第 1 棒失败的根因定位（截断 vs provider 报错）与「缺交接时自动重试而不是直接判死」。
+- `plan` 直接给 arch spec 雏形、图与正文去重检查、5 篇旧裸稿补图。
