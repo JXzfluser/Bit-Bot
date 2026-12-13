@@ -260,3 +260,9 @@ Box 一开机就 `Cannot find module`，只是没人打完包再 require 一遍�
 决策：① 卡片是 `#log` 里的原生节点，不是 iframe；② 触发两条：发送时按本地规则识别（不拦发送、卡可忽略）+ 工具条「提需求」；③ 建单走内核方法 `issue.open`（服务端 spawn `issue_loop.js`，不重写 GitHub 读法）；④ 建完折起，状态走 `issue.get` 轮询，关了停；⑤ 没连上运行时就不建单。
 边界：识别是词表规则，不是模型判意图；卡里不设「关单」按钮，关单仍只认证据。
 验收：`prove_issue_desk` 72/0（D28–D35d）、`prove_issue_loop` 61/0（P32 系）、真 App 里建出 #45/#46 并截图。
+
+## D-036 证据不许手填：`close --auto-evidence`（2026-12-13，第 59 轮）
+症状：关单闸只认四件硬东西，但这四件一直是人手写进 JSON 的（我自己前两轮就这么贴的）—— 能挑，就等于没闸。
+决策：`close --auto-evidence` 现跑 `gate --all` + 三项必查，数字从输出解析（`OK 64/64`→0 红、`FAIL 60/64`→4 红、解析不出留空），`changed` 从 commit 读，证据里记 `auto.commands`；施工单模板也改成这条路。手填 `--evidence` 只作兜底。
+边界：命令可用 `BITBOT_*_CMD` 替换（测试缝），拿它绕过等于改证据来源；巡检仍只接单、不自动关单。
+验收：`prove_issue_loop` 71/0（P33–P37b）、真跑 `close 47 --auto-evidence`。

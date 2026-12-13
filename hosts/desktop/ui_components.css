@@ -3487,3 +3487,58 @@ body.bb-doc-open #main > #doc-pane { display: flex; }
     margin: 0 6px;
     color: var(--line);
   }
+
+  /* Bot 私聊空态（第 70 轮）：只说「你在跟谁说话」，不重复全局起步卡。
+     居中、窄栏、一眼看完：头像 → 名字 → 职责 → 一句提示 → 两个可点的开头。 */
+  #dm-empty.dme {
+    margin: clamp(var(--space-9), 8vh, calc(var(--space-9) * 3)) auto;
+    max-width: 400px;
+    padding: var(--space-8) var(--space-7);
+    text-align: center;
+    color: var(--muted);
+  }
+  #dm-empty .dme-ava {
+    width: 44px;
+    height: 44px;
+    margin: 0 auto 12px;
+    border-radius: 12px;
+    display: grid;
+    place-items: center;
+    color: #fff;
+    font: 600 18px/1 var(--font-ui);
+  }
+  #dm-empty .dme-name {
+    font: 600 var(--text-lg)/1.3 var(--font-ui);
+    color: var(--ink);
+    letter-spacing: -0.01em;
+  }
+  #dm-empty .dme-role {
+    margin-top: 6px;
+    font-size: var(--text-sm);
+    line-height: 1.55;
+    color: var(--muted);
+  }
+  #dm-empty .dme-hint {
+    margin-top: 18px;
+    font-size: var(--text-sm);
+    line-height: 1.5;
+    opacity: 0.72;
+  }
+  #dm-empty .dme-starts {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--space-2);
+    margin-top: 10px;
+  }
+  #dm-empty .dme-start {
+    border: 1px solid var(--line);
+    background: var(--surface);
+    color: var(--ink);
+    border-radius: 999px;
+    padding: 6px 14px;
+    font-size: var(--text-sm);
+    line-height: 1.4;
+    cursor: pointer;
+  }
+  #dm-empty .dme-start:hover { background: var(--fill); }

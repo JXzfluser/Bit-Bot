@@ -10811,6 +10811,12 @@
       // "底部常挂 typing 气泡"的假象出现。#log 已被上面的 innerHTML="" 清空，
       // 这里再把散落在 #log 外的指示条复位、并丢弃 streamEl / live 行引用。
       resetTurnIndicators();
+      /* 输入框要说清「在跟谁说话」：DM 用对方名字，群/其它用通用文案。 */
+      try {
+        const dmWho = /^(.+?)\s*·\s*DM$/.exec(String((got.session && got.session.title) || "").trim());
+        const box0 = document.querySelector("#composer #text");
+        if (box0) box0.placeholder = dmWho ? "给 " + dmWho[1].trim() + " 发消息…" : t("placeholder");
+      } catch (_) { /* 拿不到标题就用默认 */ }
       const msgs = got.session.messages || [];
       /* 探活回合不该出现在对话里：`ListMachines` 每起一次 App 就发一次，
          服务端过去还把它落了库（真机量到 60 条里 40 条，某个 DM 24 条全是探活）。
@@ -10831,8 +10837,8 @@
       }
       const realMsgs = msgs.filter((m) => !(m && m.id && probeSkip.has(m.id)));
       if (!realMsgs.length) {
-        /* 整段历史只有探活 ⇒ 等同于空会话，不能留一片空白。 */
-        log.innerHTML = welcomeMarkup();
+        /* 整段历史只有探活 ⇒ 等同于空会话：Bot 私聊给「跟谁说话」，其余给通用欢迎。 */
+        log.innerHTML = (await dmEmptyMarkup(got.session && got.session.title)) || welcomeMarkup();
         refreshConfigGate().catch(() => {});
         return;
       }
@@ -11600,6 +11606,55 @@
         '<div style="margin-top:8px;color:var(--muted);font-size:12px" data-i18n="welcomeCfgNote">' + wavegT("welcomeCfgNote") + '</div>' +
         '</div>' +
         '<div id="welcome-templates" class="wt-wrap" style="display:none"></div></div>'
+      );
+    }
+
+    /* Bot 私聊的空态：不是「今天想做什么」那张全局起步卡，而是「你在跟谁说话」。
+       会话对象只存标题（「X · DM」），没有 bot_id —— 名字回查 bots 列表拿职责与色。
+       取不到就返回 ""，调用方回落通用欢迎态（不猜）。 */
+    async function dmEmptyMarkup(title) {
+      const m = /^(.+?)\s*·\s*DM$/.exec(String(title || "").trim());
+      if (!m) return "";
+      const who = m[1].trim();
+      let bot = null;
+      try {
+        const r = await window.bitbot.surface.read("bots");
+        const list = (r && (r.bots || (r.payload && r.payload.bots))) || [];
+        bot = list.find((b) => b && String(b.name || "").replace(/^★\s*/, "").trim() === who) || null;
+      } catch (_) { /* 读不到就只显示名字 */ }
+      const nameOf = String((bot && bot.name) || who).replace(/^★\s*/, "").trim();
+      const roleSrc = [bot && bot.job, bot && bot.description]
+        .map((x) => String(x || "").trim())
+        .find((x) => x && x !== nameOf) || "";
+      const role = roleSrc
+        .replace(/^你现在是|^你是|^你负责|^负责|^我负责/, "")
+        .split(/[，,。；;\n（(]/)[0]
+        .trim();
+      const hue = ["#6b5bd2", "#2f7a49", "#a2601c", "#3a6ea5", "#a8425b"][
+        Math.abs(nameOf.split("").reduce((a, c) => a + c.charCodeAt(0), 0)) % 5
+      ];
+      /* 起头建议按职责给；点一下只填输入框，不代替人发。 */
+      const seeds = [];
+      if (/情报|选题|线索/.test(role + nameOf)) seeds.push("从今天的信源里挑 3 个选题");
+      if (/写|主笔|稿|文案/.test(role + nameOf)) seeds.push("按最近的 brief 写一篇候选稿");
+      if (/核验|审校|事实|编辑/.test(role + nameOf)) seeds.push("核验这篇稿里的事实与结构");
+      if (/数据|复盘|表现/.test(role + nameOf)) seeds.push("看下这周的数据，哪里掉了");
+      if (/排版|设计|视觉/.test(role + nameOf)) seeds.push("把成稿排成公众号版");
+      if (/运营|公众号|发布/.test(role + nameOf)) seeds.push("把一篇稿推进到待发");
+      if (!seeds.length) seeds.push("说说你想让它做什么");
+      const esc = (v) => String(v || "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+      return (
+        '<div id="dm-empty" class="dme">' +
+          '<div class="dme-ava" style="background:' + hue + '">' + esc(nameOf.slice(0, 1)) + '</div>' +
+          '<div class="dme-name">' + esc(nameOf) + '</div>' +
+          (role ? '<div class="dme-role">' + esc(role) + '</div>' : '') +
+          '<div class="dme-hint">还没聊过。它只做这一件事——起个头试试：</div>' +
+          '<div class="dme-starts">' +
+            seeds.slice(0, 2).map((t) =>
+              '<button type="button" class="dme-start" data-text="' + esc(t) + '">' + esc(t) + '</button>'
+            ).join("") +
+          '</div>' +
+        '</div>'
       );
     }
 
@@ -29648,6 +29703,17 @@
             openWorkbenchDraft().catch((e) => {
               cmdToast && cmdToast(String(e && e.message ? e.message : e), "warn");
             });
+            return;
+          }
+          /* Bot 私聊空态的建议：只填输入框，绝不替人发出去。 */
+          const seed = ev.target && ev.target.closest && ev.target.closest("#dm-empty .dme-start");
+          if (seed) {
+            const box = document.getElementById("text");
+            if (box) {
+              box.value = String(seed.dataset.text || "");
+              box.focus();
+              if (typeof autoGrow === "function") autoGrow();
+            }
             return;
           }
           const btn = ev.target && ev.target.closest && ev.target.closest("#welcome-starters .ws-btn");

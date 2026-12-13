@@ -414,3 +414,6 @@
 | P0 | 探活回合 `ListMachines` 被落库，DM 整屏英文回执（24/24、40/60 条） | done | runtime 落库补 `skipStore`（IPC 早有的口径）；界面按「user + 紧随回执」整串跳过、全跳空回落欢迎态；`prove_sidebar_summary` P1/P2 | `/tmp/g5-dm.png`、`/tmp/g5-bitbot.png`；第 69 轮 | 实现 |
 | P1 | 空 DM 显示 Bit Bot 的全局欢迎语（「晚上好，我是 Bit Bot。」） | next | 空 Bot DM 显示按 Bot 定制的空态（头像 + 名字 + 一句职责 + 一个可点的起步动作） | `hosts/desktop/index.html` `welcomeMarkup()` | 设计 + 实现 |
 | P1 | `sessions.json` 里的探活脏行仍在盘上 | next | 一次性清理脚本（只删 `ListMachines` 回合三连），跑前备份，跑后报删除条数 | `data/desktop/sessions.json` | 实现 + 人确认 |
+| P1 | 空 DM 显示 Bit Bot 的全局欢迎语（「晚上好，我是 Bit Bot。」） | done | `dmEmptyMarkup` 按「X · DM」回查 bots：头像 + 名字 + 职责 + 按职责生成的起头；只填框不发；取不到回落 welcome；placeholder 跟会话；`prove_sidebar_summary` D1–D5（17/0） | `/tmp/i1.png`、`/tmp/i2.png`、`harness/reports/2026-12-13-dm-empty-state.md`；第 70 轮 | 设计 + 实现 |
+| P1 | 会话对象没有 `bot_id`，DM 相关展示全靠标题解析名字 | next | `sessions.create` 落 `bot_id`；空态/placeholder/头像都读 id，标题只作显示 | `hosts/desktop/main.js` sessions、`product_surface.js` | 实现 |
+| P1 | `sessions.json` 里的探活脏行仍在盘上（只在渲染层跳过） | next | 一次性清理脚本（只删 `ListMachines` 回合三连），跑前备份，跑后报删除条数 | `data/desktop/sessions.json` | 实现 + 人确认 |

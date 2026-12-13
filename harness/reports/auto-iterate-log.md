@@ -4208,3 +4208,40 @@ D41b2 就是钉这条，防下次有人「顺手把内联改回 CSS」。
 - `sessions.json` 里的探活脏行没删，只在渲染层跳过（盘上还在、体积没减）。
 - `#to-bottom` 已滚到底仍显示。
 - 北极星：待发 8 / 已发 0；「复制正文 → 后台粘贴 → 发表」这一遍仍需人走。
+
+---
+
+## 第 70 轮：Bot 私聊空态说「你在跟谁说话」（2026-12-13）
+
+**上一轮**：侧栏第二行改成职责、探活回合不入库也不上屏，`gate --all` 65/65，已推送 `47ace047`。
+**当前最大阻塞**：清掉探活后，空的 Bot 私聊露出全局起步页（「晚上好，我是 Bit Bot / 今天想做什么」），输入框还写「给 Bit Bot 发消息…」——空会话不认人。
+**本轮目标**：给 Bot DM 一个认人的空态，并让「在跟谁说话」在标题、空态、输入框三处一致。
+
+**产品判断**：北极星是「人只审批」。审批之外的时间里，人打开某个 Bot 的私聊是要「指派一件事」；给他一张 Bit Bot 的全局起步卡，等于告诉他「这里没有你要找的人」。空态是最便宜的信任位：一句话说清「它是谁、只做什么、可以从哪起头」。
+
+**任务拆分**
+1. `dmEmptyMarkup(title)`：解析「X · DM」→ 回查 bots → 头像/名字/职责/起头
+2. 两处渲染入口接入，取不到回落 `welcomeMarkup()`
+3. 输入框 placeholder 跟会话（`给 X 发消息…`）
+4. 建议只填框不发（人闸在输入框那一步）
+5. 样式（400px 窄栏 + 44px 头像 + 999px 胶囊）+ 门禁 D1–D5
+
+**改动**
+- `hosts/desktop/index.html`：`dmEmptyMarkup`、两处调用点、placeholder 按 DM、`#dm-empty .dme-start` 点击分支
+- `hosts/desktop/ui_components.css`：`#dm-empty` 一组样式
+- `scripts/prove_sidebar_summary.js`：新增 D1–D5（17/0）
+
+**验证（如实）**
+- 公号主理人：`role=公众号运营`、`seeds=["把一篇稿推进到待发"]`、`placeholder=给 公号主理人 发消息…`，`#welcome` 不存在（`/tmp/i1.png`）
+- 情报侦察员：`seeds=["从今天的信源里挑 3 个选题","核验这篇稿里的事实与结构"]`、`placeholder=给 情报侦察员 发消息…`（`/tmp/i2.png`）
+- 点建议：`value` 已填、`focused=true`、`#log` 仍 1 个节点 —— 没有发送
+- `prove_sidebar_summary` **17/0**、`gate --all` **65/65**、`eval_wechat` PASS、`harness_audit` 47/0、`check_harness` 128/0、`moon test` 460/460
+- 无偶发
+
+**产物**：`harness/reports/2026-12-13-dm-empty-state.md`；决策 D-045（D-036 移入归档腾位）。
+
+**未完成 / 下一轮**
+- 会话对象没有 `bot_id`，空态靠标题反查名字（改名/重名会退化）。正解：`sessions.create` 落 `bot_id`，空态与 placeholder 都读它。
+- `sessions.json` 里的探活脏行仍在盘上（只在渲染层跳过）。
+- `#to-bottom` 已滚到底仍显示。
+- 北极星：待发 8 / 已发 0；「复制正文 → 后台粘贴 → 发表」这一遍仍需人走。

@@ -171,6 +171,40 @@ console.log("Sidebar summary proof");
   else bad("P2 探活不上屏", `probeSkip=${probeSkip} fallback=${emptyFallback}`);
 }
 
+/* ---- 第 70 轮：Bot 私聊空态认人，不以 Bit Bot 的欢迎卡代替 ---- */
+{
+  const html = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const css = fs.readFileSync(path.join(REPO, "hosts/desktop/ui_components.css"), "utf8");
+
+  /* D1：DM 空态按标题解析「X · DM」并回查 bots 拿职责。 */
+  const dmFn = /async function dmEmptyMarkup\(title\)/.test(html)
+    && /·\\s\*DM\$/.test(html)
+    && /surface\.read\("bots"\)/.test(html);
+  if (dmFn) ok("D1 dmEmptyMarkup 按「X · DM」解析并回查 bots");
+  else bad("D1 DM 空态", "缺 dmEmptyMarkup / 标题解析 / surface.read(bots)");
+
+  /* D2：取不到就回落通用欢迎态（不猜、不空屏）。 */
+  const fallback = /\(await dmEmptyMarkup\(got\.session && got\.session\.title\)\) \|\| welcomeMarkup\(\)/.test(html);
+  if (fallback) ok("D2 取不到就回落 welcomeMarkup");
+  else bad("D2 空态回落", "缺 || welcomeMarkup() 兜底");
+
+  /* D3：输入框要说清在跟谁说话。 */
+  const ph = /box0\.placeholder = dmWho \? "给 " \+ dmWho\[1\]\.trim\(\) \+ " 发消息…"/.test(html);
+  if (ph) ok("D3 DM 输入框 placeholder 用对方名字");
+  else bad("D3 placeholder", "缺按 DM 标题改 placeholder");
+
+  /* D4：建议只填输入框，绝不替人发（点了不能自己跑一轮）。 */
+  const seedClick = /closest\("#dm-empty \.dme-start"\)/.test(html)
+    && /box\.value = String\(seed\.dataset\.text \|\| ""\)/.test(html);
+  if (seedClick) ok("D4 空态建议只填框不发送");
+  else bad("D4 建议点击", "缺 #dm-empty .dme-start 只填框的分支");
+
+  /* D5：样式存在且窄栏居中。 */
+  const styled = /#dm-empty\.dme\s*\{/.test(css) && /#dm-empty \.dme-start\s*\{/.test(css);
+  if (styled) ok("D5 空态样式（窄栏居中 + 建议胶囊）");
+  else bad("D5 空态样式", "ui_components.css 缺 #dm-empty 规则");
+}
+
 /* ---- L1 真窗口（可选）---- */
 function cdpList() {
   return new Promise((resolve) => {
