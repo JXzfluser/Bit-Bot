@@ -436,3 +436,10 @@
 | P2 | 详情元信息与历程连成一片，缺分隔 | next | 元信息与「历程」标题间加一条 1px 淡线（不引入新色） | `hosts/desktop/index.html` `.im-detail` | 设计 |
 | P3 | 在办 > 0 时主区顶部没有计数 | next | 主区标题右侧补「在办 N 条」胶囊，与侧栏 pill 同源 | `renderMain()` | 实现 |
 | P1 | 北极星「待发 → 人审批 → 已发」仍差一步人操作 | next | 拿一篇真稿走完「复制正文 → 后台粘贴 → 发表」，记录卡点 | `harness/reports/` | 人 + 产品 |
+| P2 | 详情元信息与历程连成一片，缺分隔 | done | `.im-dsep` 1px（`--line` 色，不引新色）；元信息分隔点改 `span + span::before`，删 `metaN` 死变量；真机 y=251 | `prove_sidebar_summary` D20；`/tmp/p74-detail50b.png`；第 74 轮 | 设计 |
+| P1 | 卡片先读编号再读需求；长标题把卡片撑成两三种高 | done | `imRowOf` 标题先入；`.im-ti` clamp 2 行；padding 11/14、行距 6；已关只降标题色不整体降透明 | `prove_sidebar_summary` D20；`/tmp/p74-desk4.png`；第 74 轮 | 产品 + 实现 |
+| P2 | 主区顶部四层小字，第三层与侧栏「在办的需求为 0」重复 | done | `.im-none` 收成一行分组标签「在办 0 条 · 最近关掉的 5 条」；主区上留白 56→34 与侧栏首行齐平 | `prove_sidebar_summary` D20；第 74 轮 | 设计 |
+| P2 | 主区折叠按钮写「已关 15 条」像计数，不像能点 | done | 无在办时按钮改 `imExpandAll`「展开全部 N 条」，侧栏保留「已关 N 条 ▾」；D18 口径改为「按钮说动作、标签说计数」 | `prove_sidebar_summary` D18；第 74 轮 | 产品 |
+| P3 | 在办 > 0 时主区顶部没有计数 | next | 主区标题右侧补「在办 N 条」胶囊，与侧栏 pill 同源 | `renderMain()` | 实现 |
+| P2 | 详情标题长句在 760 宽里断行生硬 | next | 标题 18px 或容器放宽到 800，再判一次 | `.im-dt` / `.im-inner` | 设计 |
+| P1 | 北极星「待发 → 人审批 → 已发」仍差一步人操作 | next | 13 篇全部 publish、正文与 mmbiz 图齐备；需在登录后台的窗口里点一次发表并记录卡点 | `harness/reports/` | 人 + 产品 |

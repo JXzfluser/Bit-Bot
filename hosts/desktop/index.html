@@ -22374,9 +22374,10 @@
         imOnGitHub: "在 GitHub 看",
         imNoTimeline: "还没有动作记录",
         imClosedFold: "{n} 条已关",
-        imNone: "没有在办的需求",
-        imRecent: "下面是最近关掉的 {n} 条",
+        imNone: "在办 0 条",
+        imRecent: "最近关掉的 {n} 条",
         imCollapse: "收起",
+        imExpandAll: "展开全部 {n} 条",
         sbiBack: "回到会话",
         sbiCount: "{open} 未关",
         sbiNoneTitle: "在办的需求为 0",
@@ -24384,9 +24385,10 @@
         imOnGitHub: "在 GitHub 看",
         imNoTimeline: "還沒有動作記錄",
         imClosedFold: "{n} 條已關",
-        imNone: "沒有在辦的需求",
-        imRecent: "下面是最近關掉的 {n} 條",
+        imNone: "在辦 0 條",
+        imRecent: "最近關掉的 {n} 條",
         imCollapse: "收起",
+        imExpandAll: "展開全部 {n} 條",
         sbiBack: "回到會話",
         sbiCount: "{open} 未關",
         sbiNoneTitle: "在辦的需求為 0",
@@ -26390,9 +26392,10 @@
         imOnGitHub: "View on GitHub",
         imNoTimeline: "No activity yet",
         imClosedFold: "{n} closed",
-        imNone: "Nothing in flight",
-        imRecent: "{n} most recent closed below",
+        imNone: "0 open",
+        imRecent: "{n} most recent closed",
         imCollapse: "Collapse",
+        imExpandAll: "Show all {n}",
         sbiBack: "Back to chats",
         sbiCount: "{open} open",
         sbiNoneTitle: "Nothing in flight",
@@ -31679,23 +31682,25 @@
     border-left: 4px solid transparent; border-right: 4px solid transparent; border-top: 4px solid currentColor; }
   .sbi-more-row[data-open="1"]::after { transform: rotate(180deg); }
   .sbi-closed { display: flex; flex-direction: column; }
-  /* 需求台主区：与侧栏同一套留白（56 起头、文字左缘 64），不是另一个产品 */
+  /* 需求台主区：与侧栏同一套留白（顶区同高；正文第一行与侧栏第一行齐平） */
   #issues-main { flex: 1; min-height: 0; overflow: auto; }
   #issues-main[hidden] { display: none; }
-  #issues-main .im-inner { max-width: 760px; margin: 0 auto; padding: 56px 32px 48px; }
+  #issues-main .im-inner { max-width: 760px; margin: 0 auto; padding: 34px 32px 44px; }
   .im-t { font-size: 22px; font-weight: 600; letter-spacing: -0.01em; color: var(--ink); }
   .im-d { margin-top: 8px; font-size: 13px; line-height: 1.7; color: var(--muted); }
-  .im-list { margin-top: 26px; display: flex; flex-direction: column; gap: 8px; }
+  .im-list { margin-top: 20px; display: flex; flex-direction: column; gap: 6px; }
   .im-row { display: block; width: 100%; text-align: left; border: 1px solid var(--line, #e9e4d8);
-    background: transparent; border-radius: 10px; padding: 13px 16px; cursor: pointer; }
+    background: transparent; border-radius: 9px; padding: 11px 14px; cursor: pointer; }
   .im-row:hover { background: var(--input-bg, #f0ece2); }
-  .im-r1 { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
+  .im-ti { font-size: 14px; line-height: 1.55; color: var(--ink);
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  .im-r1 { margin-top: 5px; display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
   .im-st { border-radius: 999px; background: var(--chip, #f2efe7); padding: 1px 8px; font-size: 11px; }
-  .im-ti { margin-top: 6px; font-size: 14px; line-height: 1.5; color: var(--ink); }
   .im-empty { margin-top: 30px; padding: 0; border: 0; }
-  .im-none { padding: 2px 0 14px; }
-  .im-none-t { font-size: 14px; color: var(--ink); }
-  .im-none-d { margin-top: 4px; font-size: 12px; color: var(--muted); }
+  /* 分组标签，不是「这台机器是空的」：与下面那 5 条同一行读下来。 */
+  .im-none { display: flex; align-items: baseline; gap: 6px; padding: 0 2px 8px; }
+  .im-none-t, .im-none-d { font-size: 12px; color: var(--muted); }
+  .im-none-t::after { content: "·"; margin-left: 6px; color: var(--line, #e9e4d8); }
   .im-empty-t { font-size: 14px; color: var(--ink); }
   .im-empty-d { margin-top: 6px; font-size: 13px; line-height: 1.7; color: var(--muted); }
   /* 已关折叠：与侧栏同口径（只给计数，不给正文） */
@@ -31706,7 +31711,7 @@
   .im-closed-btn::after { content: ""; width: 0; height: 0; border-left: 4px solid transparent;
     border-right: 4px solid transparent; border-top: 4px solid currentColor; }
   .im-closed-btn[data-open="1"]::after { transform: rotate(180deg); }
-  .im-row.is-closed { opacity: 0.72; }
+  /* 已关只降标题色，不整体降透明度：降透明度会连边框和正文一起变淡，像禁用项 */
   .im-row.is-closed .im-ti { color: var(--muted); }
 
   /* 详情：标题 → 时间行 → 历程 */
@@ -31719,8 +31724,11 @@
   .im-dst[data-k="done"] { color: #3f7a52; }
   .im-dt { margin-top: 8px; font-size: 18px; font-weight: 600; line-height: 1.45; color: var(--ink); }
   .im-dmeta { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--muted); }
+  .im-dmeta > span + span::before { content: "·"; margin-right: 10px; color: var(--line, #e9e4d8); }
   .im-dbody { margin-top: 14px; font-size: 13px; line-height: 1.7; color: var(--ink); white-space: pre-wrap; }
   .im-sec { margin-top: 24px; font-size: 12px; color: var(--muted); }
+  .im-dsep { height: 1px; margin: 20px 0 0; background: var(--line, #e9e4d8); }
+  .im-dsep + .im-sec { margin-top: 14px; }
   /* 历程：一条竖线 + 段点；不画箭头不画卡片，读起来像日志 */
   .im-tl { margin-top: 10px; position: relative; padding-left: 18px; }
   .im-tl::before { content: ""; position: absolute; left: 4px; top: 6px; bottom: 6px; width: 1px; background: var(--line, #e9e4d8); }
@@ -31823,6 +31831,12 @@
     el.type = "button";
     el.className = "im-row" + (closed ? " is-closed" : "");
     el.dataset.n = String(it.number);
+    /* 标题在上、单号在下：一屏里先读到「这条要什么」，再读到 #52 / 已关。
+       反过来的话五条读下来像在读一盘编号，长标题还会把卡片撑成三种高。 */
+    const ti = document.createElement("div");
+    ti.className = "im-ti";
+    ti.textContent = it.title || "";
+    el.appendChild(ti);
     const r1 = document.createElement("div");
     r1.className = "im-r1";
     const num = document.createElement("span");
@@ -31835,10 +31849,6 @@
       r1.appendChild(chip);
     }
     el.appendChild(r1);
-    const ti = document.createElement("div");
-    ti.className = "im-ti";
-    ti.textContent = it.title || "";
-    el.appendChild(ti);
     el.addEventListener("click", () => openIssueDetail(Number(it.number)));
     return el;
   }
@@ -31882,7 +31892,9 @@
         ? (T("imClosedFold", { n: closedList.length }) || (closedList.length + " 条已关"))
         : (imClosedOpen
           ? (T("imCollapse") || "收起")
-          : (T("sbiClosedN", { n: closedList.length }) || ("已关 " + closedList.length + " 条")));
+          /* 这里是按钮，不是标签：写「展开全部 15 条」才是能点的动作；
+             写「已关 15 条」读起来像一处计数，没人知道能点。 */
+          : (T("imExpandAll", { n: closedList.length }) || ("展开全部 " + closedList.length + " 条")));
       imClosedBtn.dataset.open = imClosedOpen ? "1" : "0";
     }
     if (imClosedList) {
@@ -31931,11 +31943,11 @@
     /* 一行元信息：建单 / 关闭 / 用时。时间全是本机时区，不写 UTC。 */
     const meta = document.createElement("div");
     meta.className = "im-dmeta";
-    let metaN = 0;
     const put = (label, val) => {
       if (!val) return;
       const sp = document.createElement("span");
-      sp.textContent = (metaN++ ? "· " : "") + label + " " + val;
+      /* 分隔点交给 CSS，不在文本里拼：文本里拼会在中英文混排时多出空格 */
+      sp.textContent = label + " " + val;
       meta.appendChild(sp);
     };
     put(T("imCreated") || "建单", imFmt(pack.created_at));
@@ -31956,6 +31968,11 @@
       body.textContent = bRaw.slice(0, 600);
       imDetail.appendChild(body);
     }
+
+    /* 历程与上面的元信息/正文之间要有一条线：长单读下来否则连成一片 */
+    const sep = document.createElement("div");
+    sep.className = "im-dsep";
+    imDetail.appendChild(sep);
 
     /* 历程：评论区实际发生的事，按时间顺序竖排；段点按类型上色。 */
     const sec = document.createElement("div");

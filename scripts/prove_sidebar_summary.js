@@ -354,14 +354,32 @@ function cdpList() {
   else bad("D17 empty vs none", JSON.stringify({ noneOnlyWhenNever, noneNote, recentFive, noDupList }));
 }
 
-/* ---- D18 同一件事一处文案：主区折叠与侧栏共用 sbiClosedN ---- */
+/* ---- D18 同一件事一处口径：条数只有一个来源，按钮说动作、标签说计数 ---- */
 {
   const idx = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
-  const share = /T\("sbiClosedN", \{ n: closedList\.length \}\)/.test(idx);
+  /* 主区那颗是按钮：写「展开全部 15 条」才是动作；写「已关 15 条」像一处计数，
+     没人知道能点。侧栏空间窄，保留「已关 15 条 ▾」。两处数字都取自各自的
+     closedList.length，不另算一份。 */
+  const mainAct = /T\("imExpandAll", \{ n: closedList\.length \}\)/.test(idx);
+  const sideTag = /T\("sbiClosedN", \{ n: closedList\.length \}\)/.test(idx);
   const noOwn = !/imClosedAll/.test(idx);
   const sideFix = /说一句要什么就能开新单；现有的这些都已经关了/.test(idx);
-  if (share && noOwn && sideFix) ok("D18 已关条数主区/侧栏同一句式；侧栏「都关了」不再说『会出现在这里』");
-  else bad("D18 closed copy", JSON.stringify({ share, noOwn, sideFix }));
+  if (mainAct && sideTag && noOwn && sideFix)
+    ok("D18 条数一处来源；主区按钮说「展开全部 N 条」、侧栏标签说「已关 N 条」");
+  else bad("D18 closed copy", JSON.stringify({ mainAct, sideTag, noOwn, sideFix }));
+}
+
+/* ---- D20 卡片先读需求、再读编号；长标题不把卡片撑成三种高 ---- */
+{
+  const idx = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const titleFirst = /el\.appendChild\(ti\);/.test(idx) && idx.indexOf("el.appendChild(ti);") < idx.indexOf('const r1 = document.createElement("div");');
+  const clamp = /\.im-ti \{[^}]*-webkit-line-clamp: 2/.test(idx);
+  const noFade = !/\.im-row\.is-closed \{ opacity/.test(idx);
+  const sep = /className = "im-dsep"/.test(idx);
+  const group = /\.im-none \{ display: flex; align-items: baseline/.test(idx);
+  if (titleFirst && clamp && noFade && sep && group)
+    ok("D20 卡片标题在上、2 行截断、已关只降标题色；详情元信息与历程之间有 1px 线");
+  else bad("D20 row anatomy", JSON.stringify({ titleFirst, clamp, noFade, sep, group }));
 }
 
 /* ---- D19 历程接单段用短标签，正文同标题时不重复一遍 ---- */
@@ -384,9 +402,9 @@ function cdpList() {
 /* ---- D16 详情文案三语齐（缺 key 会把 key 当文案显示） ---- */
 {
   const idx = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
-  const keys = ["imBack", "imCreated", "imClosedAt", "imTook", "imTimeline", "imOpenInChat", "imOnGitHub", "imNoTimeline", "imClosedFold"];
+  const keys = ["imBack", "imCreated", "imClosedAt", "imTook", "imTimeline", "imOpenInChat", "imOnGitHub", "imNoTimeline", "imClosedFold", "imExpandAll"];
   const miss = keys.filter((k) => (idx.match(new RegExp("\\b" + k + ": ", "g")) || []).length < 3);
-  if (!miss.length) ok("D16 详情 9 条文案 cn/tw/en 齐全");
+  if (!miss.length) ok("D16 详情与折叠 " + keys.length + " 条文案 cn/tw/en 齐全");
   else bad("D16 detail i18n", miss.join(","));
 }
 
