@@ -298,3 +298,18 @@
 | P1 | plan 直接给 arch spec 雏形 | 待做 | 每条选题带 `card_spec`（6 行主流程 + 断点/代价） | `wechat_insight.planNext` | Host |
 | P1 | D1 真发表一篇 | 待拍板（人点发表） | `published_this_week` 0→1 | `harness/reports/north-star-latest.md` | 人 |
 | P2 | 5 篇旧裸稿补图 | 待做 | `waiting_without_cards` 5→0 | 各稿 `meta.cards` | 内容 |
+
+## 第 47 轮（出图前的 spec 闸）
+
+| 优先级 | 任务 | 状态 | 验收标准 | 证据路径 | 负责人/角色 |
+|---|---|---|---|---|---|
+| P0 | 空壳 spec 不再渲成「成功」 | done | 空壳 `ok=false`/`code=spec_invalid`；不写 `meta.cards`、不留 png；报清缺哪几项 | `scripts/wx_card_spec.js`、`scripts/wx_cards.js`、`prove_wx_card_spec` V1/V7、D-023 | 迭代负责人 |
+| P0 | 图上的字以正文为准（可机核） | done | `coverage` 报出正文没有的词并指向「改正文」；真卡例 11 词全中 | `wx_card_spec.coverage`、`wx.js card --draft`、prove V9 | 内容 + 迭代负责人 |
+| P0 | `plan --spec` 每条题自带图骨架 | done | 每条 plan 有 `card_spec`（kind=arch、holes≥4），且骨架过不了闸 | `scripts/wx.js plan --spec`、prove V10 | Host |
+| P1 | 三张真卡 spec 入库做回归基线 | done | `harness/evals/wechat/card-specs/*.json` 三份 0 error；28 字 chip 说明只 warn | `harness/evals/wechat/card-specs/`、prove V3 | 设计 |
+| P1 | 静默截断（>8 步 / >3 chip）当错 | done | 超出行数判 `too_many`，不再悄悄丢第 9 步 | `wx_card_spec.validateArch`、prove V5 | 迭代负责人 |
+| P1 | CTA 卡的 3 处措辞与正文不一致 | 只报不改 | goal「一条能跑完的链路」、出口「人点审稿/人点群发」正文里没有原话；要对齐得改正文并重审 | `prove_wx_card_spec` 的 INFO 行；D-019 | 人 + 内容 |
+| P2 | `plan` 与北极星的「待发」口径不一致 | 待做 | `plan` 说 12 篇等发表、北极星说 7 篇：统一到同一口径或各自写清 | `wechat_insight.local.waiting` vs `north_star.js` | 数据 |
+| P2 | 出口连接词默认「或」，语义是「且」时要传 `out_join` | 待做 | 骨架按题给默认 `out_join`（两处点头=且） | `wx_card.archHtml`、`skeleton` | 设计 |
+| P0 | 干净检出上 `wx.js` 加载不了（`wechat_draft_box`/`wechat_readiness` 从没提交） | blocked（等人允许 hosts/ 入库） | `git archive HEAD` 后 `node scripts/wx.js card` 能跑；`tracked_gaps.json` 清零 | `scripts/prove_tracked_tree.js`、`harness/tracked_gaps.json`、`/tmp/bb-head` 复现 | 人 + 迭代负责人 |
+| P0 | HEAD 的 `wx_cards.js` 没有 `renderCardsFromSpec` 且无条件 `main()` | done | 有导出、`require.main === module` 守卫；`wx.js card` 不再一 require 就 exit 1 | `scripts/wx_cards.js` | 迭代负责人 |

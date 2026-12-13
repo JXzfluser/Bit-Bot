@@ -311,6 +311,13 @@ async function main() {
 
   if (cmd === "plan") {
     const r = insight.planNext({ n: a.n });
+    /* --spec：每条计划自带一张图的骨架（结构齐全、内容留洞）。
+     * 这样 Bot 不用现编 6 行 JSON 才能出图——照着正文把洞填掉就行。
+     * 骨架带 `holes` 与 `（待补）` 标记，所以它天然过不了 `card --check`，不会误发。 */
+    if (a.spec) {
+      const { skeleton } = require(path.join(REPO, "scripts/wx_card_spec.js"));
+      r.plan = (r.plan || []).map((p) => Object.assign({}, p, { card_spec: skeleton(p) }));
+    }
     if (a.json) {
       say(r);
       return;
@@ -320,6 +327,9 @@ async function main() {
       const p = r.plan[i];
       L.push((i + 1) + ". " + p.title + "（" + p.kind + " · " + p.form + "）");
       for (const w of p.why || []) L.push("   - " + w);
+      if (p.card_spec) {
+        L.push("   图：标题「" + p.card_spec.title + "」· 强调「" + (p.card_spec.accent || "—") + "」· 还要填 " + (p.card_spec.holes || []).join("/"));
+      }
     }
     if (!r.plan.length) L.push("没有可开工的题：先补证据或先发表排队的稿。");
     L.push("");
@@ -345,16 +355,39 @@ async function main() {
 
   if (cmd === "card") {
     const file = a.file || a._[0] || "";
-    if (!file) return fail("缺 --file <spec.json>");
+    if (!file) return fail("缺 --file <spec.json>（加 --check 只校验、不出图）");
     let spec;
     try {
       spec = JSON.parse(fs.readFileSync(file, "utf8"));
     } catch (err) {
       return fail("读 spec 失败：" + String((err && err.message) || err));
     }
+    const { validateSpec, coverage } = require(path.join(REPO, "scripts/wx_card_spec.js"));
+    const v = validateSpec(spec);
+    /* 图上的字要在正文里找得到：稿子自己写的规矩，机器能核的部分先核掉。
+     * 只报 warn：正文与图的取舍还是人的判断，但「正文没有这个词」必须被看见。 */
+    if (a.draft) {
+      let draft = "";
+      try {
+        draft = fs.readFileSync(a.draft, "utf8");
+      } catch (err) {
+        v.warnings.push({ field: "draft", code: "draft_unreadable", message: "读不到正文：" + String((err && err.message) || err) });
+      }
+      if (draft) v.coverage = (spec.cards || []).map((c, i) => Object.assign({ card: i }, coverage(c, draft)));
+    }
+    if (a.check) {
+      say(v);
+      if (!v.ok) process.exitCode = 2;
+      return;
+    }
+    if (!v.ok) {
+      say({ ok: false, code: "spec_invalid", errors: v.errors, warnings: v.warnings, hint: "先把缺的位填掉；确实要强渲加 --force" });
+      process.exitCode = 2;
+      return;
+    }
     const { renderCardsFromSpec } = require(path.join(REPO, "scripts/wx_cards.js"));
-    const r = renderCardsFromSpec(spec, { dataRoot: dataRoot() });
-    say(r);
+    const r = renderCardsFromSpec(spec, { dataRoot: dataRoot(), force: Boolean(a.force) });
+    say(Object.assign({}, r, { coverage: v.coverage }));
     if (!r.ok) process.exitCode = 2;
     return;
   }

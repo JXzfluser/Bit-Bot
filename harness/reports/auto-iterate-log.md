@@ -3073,6 +3073,34 @@ $ curl /v1/status     → 200 同上
 于是它一直红着。归档不含任何结论改动：D-011 ~ D-015 原样移入 `decisions-archive.md`
 （编号不变，代码注释里的旧编号去归档查），主文件留 D-016 ~ D-020 + 新增 D-021，现在 79 行。
 
+**顺手挖到更大的洞：提交出去的那棵树，公众号 CLI 加载不了**
+
+做上面这件事时顺手验了一下「干净树上能不能跑」。`git archive HEAD` 解到 `/tmp/bb-head`，
+跑 `node scripts/wx.js card`：
+
+```
+Error: Cannot find module './wechat_draft_box'
+Require stack: hosts/shared/wechat_pipeline.js ← scripts/wx.js
+```
+
+`hosts/shared/wechat_draft_box.js`、`wechat_readiness.js` **工作区有、从没提交过**。
+也就是说：本地一切正常，是因为那几个未跟踪文件把洞挡住了；而所有门禁都在工作区跑，
+所以永远绿。这跟第 46 轮那颗雷同源——**本地绿不等于交出去能用**。
+
+再加一层：HEAD 里 `scripts/wx_cards.js` 根本没有 `renderCardsFromSpec`，
+文件末尾还无条件 `main()`，`wx.js card` require 它会立刻 `exit 1`。
+本轮把它拆成 `function renderCardsFromSpec()` + `if (require.main === module) main();`，
+所以这轮提交同时修好了「card 子命令在干净树上必崩」。
+
+新门禁 `scripts/prove_tracked_tree.js`（T1–T6）：从内容 CLI 的五个入口出发，
+顺着 `require("./…")` 走可达图，只走 HEAD 里已跟踪的文件；走到断的就是洞。
+第一版把 HEAD 里所有 require 都核，21 条报错里 19 条是假的（测试夹具里写着
+`require("../shared/Y")`、生成器字符串里拼 `../secret_protocol`）——
+一个 20 条误报的闸等于没有闸，所以改成只走真入口可达图，并把
+「工作区里也不存在」的路径记为 INFO 不计入（那多半是代码生成器拼给别的进程的字符串）。
+剩下的真洞正好两条（`wechat_draft_box`、`wechat_readiness`），登记在
+`harness/tracked_gaps.json`，闸每轮打一行 WARN；补上后必须删登记，否则 T5 红。
+
 **验证（全绿）**
 
 - `prove_box_pack_list` **24/24**；`gate --all` **57/57**（25.8s）
@@ -3180,3 +3208,116 @@ $ /v1/status 200；进程已停
 2. `scripts/moon_env.sh` 只解决"选哪一份"，不解决"机器上没有新版"——真要装 SDK 仍是人的动作。
 3. 产品侧下一个候选（等排）：`plan` 每条选题自带 `card_spec` 雏形（Bot 不用现编 6 行 JSON）；
    图卡与正文互相复述的检查；默认界面切 surface 仍等点头。
+
+## 第 47 轮（2026-12-13）：出图前的 spec 闸 —— 空壳不许渲成「成功」
+
+**三行结论**
+
+- 上一轮：第 46 轮把「无条件把 `~/.moon/bin` 顶到 PATH」这颗雷拆掉，24 个脚本接入版本闸（`c1fea675`）。
+- 当前最大阻塞：北极星仍 0 篇发表（人闸）；机器侧 8 篇可发、1 篇缺图、1 组同题两版。
+- 本轮目标：让「出图」这一步不再产出看起来成功的废图（D-023）。
+
+**产品判断：为什么是它**
+
+「生产出来的内容完全不对」这句反馈，机器侧能查的那一半是：**出图这一步对空壳说 ok**。
+把 `{kind:"arch", title:"空壳测一下"}` 丢给 `renderCardsFromSpec`，它会渲出一张
+1080×1760 的图：标题下面一个写着「用户目标」的绿框、一个写着「起点」的巨大蓝块，
+底部八成是空白——然后 `ok:true`，还把这张 png 写进 `meta.cards`。之后
+`drafts --check` 会把这篇文章算成「有图」。**这类「看起来成了」比失败贵**：
+它一路穿到草稿箱，人点开才发现不对，回头还得查是哪一步骗了谁。
+
+同一类问题在别处也露过头：第 42 轮数组 spec 塌成一个巨型蓝块、本轮又量到
+「写 9 步只画前 8 步」的静默截断。所以这轮不是加功能，是把「成了」这个词的成本抬起来：
+**出图前过闸，过不了就不出图**。
+
+**做了什么**
+
+1. 新增 `scripts/wx_card_spec.js`：
+   - `validateCard/validateSpec` 按渲染器真正会画的那几个字校验（标题、强调词须在标题里、
+     目标、主流程 4–8 步、循环 chip、出口、总结、占位词）；
+   - 字数上限**不拍脑袋**：先拿三张人看过、已进草稿箱的真卡 spec 量了一遍
+     （`/tmp/arch-agent-loop|thin-shell|zero-topics.json`），上限＝实测最大值留余量，
+     「快到边界」只报 warn。这三份已入库 `harness/evals/wechat/card-specs/` 当回归基线。
+   - `skeleton(topic)`：结构齐全、内容全留 `（待补）` 洞 —— 骨架只借形状，不借内容，天然过不了闸。
+   - `coverage(card, draftText)`：图上的词要能在正文里找到（只核名词位，不核说明文字）。
+2. `scripts/wx_cards.js`：`renderCardsFromSpec` 先校验，**不过就不渲、不写 meta**；
+   要强渲必须 `opts.force`，回执带 `forced:true`。CLI 加 `--check` / `--force`。
+3. `scripts/wx.js`：`card --check`（只校验）、`card --draft`（附带图字覆盖）、
+   `plan --spec`（每条计划自带一张图的骨架）。
+4. 新门禁 `scripts/prove_wx_card_spec.js`（V1–V11，30 条）进 `gate --all`。
+5. D-023；D-018 原样移入 `decisions-archive.md`（主文件 68 行）。
+
+**证据（症状 → 修好）**
+
+改之前，空壳 spec 一路绿灯：
+
+```
+$ node -e 'renderCardsFromSpec({id:"probe-hollow",cards:[{kind:"arch",title:"空壳测一下"}]})'
+{ "ok": true,
+  "cards": [{ "name":"hollow.png","kind":"arch","ok":true,
+              "path":".../cards/hollow.png","width":1080,"height":1760 }] }
+meta.cards = [".../cards/hollow.png"]      ← 之后会被算成「有图」
+```
+
+那张图（已看过）：顶端一个 64px 标题、下面一条写着「用户目标」的绿框、再下面一块
+从 320px 一直铺到 1700px 的浅蓝空块，块底孤零零一个「1 起点」。
+
+改之后，同一份 spec 当场被拦，且**什么都不写**：
+
+```
+$ renderCardsFromSpec(空壳)
+ok=false  code=spec_invalid
+message=有 1 张卡还没填好，没有出图：第 1 张缺 accent/goal/lines/outputs/summary
+errors=lines: 主流程一行都没有：图会渲成一个空色块
+meta.cards = null      cards 目录 = (无)
+```
+
+骨架也过不了，但报的是一句人话：
+
+```
+$ node scripts/wx.js card --file /tmp/sk.json --check        → rc=2
+(skeleton) spec_incomplete: 骨架还没填：goal、lines[1..5]、loop[1]、outputs[1]、summary
+                            —— 照着正文把这几个位填掉再出图（骨架只借形状，不借内容）
+```
+
+**真跑一遍「按正文填」的闭环**（不是只跑单测）：拿草稿箱里那篇缺图的
+《一个人的内容团队：6 步从找题走到待发》，从它自己的表里抄步骤名填骨架：
+
+```
+$ node scripts/wx.js plan --spec
+1. 为什么我的稿子进了草稿箱，却一张图都没有（判断复盘 · arch）
+   图：标题「为什么我的稿子进了草稿箱…」· 强调「一张图」· 还要填 lead/goal/lines[*]/loop/outputs/summary
+
+$ node scripts/wx.js card --file /tmp/spec-demo.json --check --draft <该稿 draft.md>
+ok=true  errors=0  warnings=0
+coverage: 图上的 11 个词都能在正文里找到
+
+$ node scripts/wx.js card --file /tmp/spec-demo.json --draft <draft.md>
+1080×1760，146KB（渲到临时 dataRoot，未写真实 data）
+```
+
+成图 `/tmp/arch-gated-demo.png`：6 步彩色链、第 3 步后虚线循环（过不去→退回上一步 /
+旧审稿作废→改一个字就重审）、两出口（选题点头 / 群发点头）、浅黄总结条。
+**图上每个词都来自正文**——这正是那篇稿子自己写的规矩。
+
+顺手量到一个真问题（只报不改，D-019）：现成那张 CTA 卡有 3 个词正文里没有原话
+——goal「一条能跑完的链路」、出口「人点审稿」「人点群发」（正文写的是「审稿点头」「群发点头」）。
+`prove_wx_card_spec` 每次会打一行 INFO 记着；要对齐得改正文并重审，不在这轮擅自动待发稿。
+
+**验证（全绿）**
+
+- `gate --all` **60/60**（新增 `prove_wx_card_spec` 30/30、`prove_tracked_tree` 5/5；`prove_wx_card_cli` 7/0 未回退）
+- `eval_wechat --all` PASS；`harness_audit` **47/0**；`check_harness` **128/0**；`moon test` **460/460**
+- 三张真卡 spec 回归：`arch-agent-loop` 0 error/0 warn、`arch-zero-topics` 0/1、
+  `arch-thin-shell` 0 error/4 warn（28 字 chip 说明只提醒，不拦）
+
+**没做 / 下一轮**
+
+1. 北极星还是 0：草稿箱 8 篇可发，**发表要你点**（L2 主 CTA 仍是《一张图看懂我们的 Agent 怎么跑完一件事》）；
+   阅读数据仍要人从后台导表到 `data/wechat-mp/imports/`。
+2. CTA 卡那 3 处措辞要不要跟正文对齐（改正文→重审→重进箱），等你点头再动。
+3. `plan` 说「12 篇等发表」、北极星说 7 篇——两个口径并存，容易让人以为账本在说谎，下一轮候选。
+4. 骨架的出口连接词默认「或」，两处点头的语义是「且」，得按题给 `out_join`。
+5. **要人拍板**：把 `hosts/shared/wechat_draft_box.js`、`hosts/shared/wechat_readiness.js`
+   入库（属 hosts/，本轮提交边界只含 scripts/ harness/ docs/）。不补这两个，
+   干净检出上 `wx.js` 一加载 `wechat_pipeline` 就崩，`tracked_gaps.json` 那两条也就一直在。

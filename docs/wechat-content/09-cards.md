@@ -97,3 +97,35 @@ node scripts/wx_cards.js /tmp/cards.json
 各画一张卡。三处都改了。
 
 每日 08:00 的日程已经挂到「公众号内容工厂」这个群（`routine-cn-833543`），不再挂私聊 Bot。
+
+## 六、出图前的闸：空壳不许渲成「成功」（2026-12-13）
+
+**症状**：`{kind:"arch", title:"空壳测一下"}` 也能 `exit 0`。渲出来是一张
+1080×1760、内容只占顶部、下面大半是空蓝块、目标框写着「用户目标」的图；
+`ok:true`，还写进 `meta.cards` —— 后面 `drafts --check` 会把它算成「有图」。
+这类「看起来成了」的产物比失败贵：它一路穿到草稿箱，人点开才发现不对。
+
+**现在分两层**：
+
+1. **判据**（`scripts/wx_card_spec.js`）：`validateSpec` / `validateCard` 按
+   渲染器真正画出来的那几个字校验——标题、强调词在不在标题里、目标、主流程 4–8 步、
+   循环 chip、出口、总结；每段的字数按**三张人看过的真卡**实测值定上限
+   （`harness/evals/wechat/card-specs/` 是这三张的 spec，门禁要求它们仍然 0 error）。
+   超过 8 步、超过 3 个 chip 一律算错：渲染器只画前几个，后面的会被**静默丢掉**。
+2. **执行**（`renderCardsFromSpec`）：校验不过就**不渲、不写 meta**，报
+   「第 N 张缺 accent/goal/lines/…」。真要强渲得显式 `--force`，回执里带 `forced:true`。
+
+**图上每个词都要能在正文里找到**：`coverage(card, draftText)` 只核名词性的位
+（目标、步骤名、循环名、出口、总结），不核说明文字（说明允许是正文的压缩）。
+稿子自己写的规矩是「图上的字全部来自正文」，以前只能人肉核，现在能机器核。
+它只报 warn：「正文没有这个词」该退回改正文，而不是改图——这个取舍留给人。
+
+**命令行**：
+
+```
+node scripts/wx.js plan --spec            # 每条计划自带一张图的骨架（结构齐全、内容留洞）
+node scripts/wx.js card --file s.json --check --draft draft.md   # 只校验：缺什么、哪些词正文没有
+node scripts/wx.js card --file s.json --draft draft.md           # 过闸才渲，过不了不出图
+```
+
+骨架带 `（待补）` 标记，天然过不了闸——它只借形状，不借内容；照着正文把洞填掉。
