@@ -263,3 +263,11 @@
 | P1 | 默认界面切到 surface | 待做（等点头） | 默认开 surface，`BITBOT_LEGACY=1` 回旧页；旧页不再新增入口 | `hosts/desktop/main.js:1790` | 迭代负责人 |
 | P1 | 侧栏换「今天/稿件/数据」 | 待做 | 三个入口对应三页，Bot/群列表移出默认导航 | `surface.html` rail | 界面 |
 | P2 | 卡片补「看正文」 | 待做 | 首屏能预览这篇文章的图和正文，不用跳后台 | `wx.article` | 界面 |
+
+## 第 40 轮（角色卡）
+
+| 优先级 | 任务 | 状态 | 验收标准 | 证据路径 | 负责人/角色 |
+|---|---|---|---|---|---|
+| P0 | 六张角色卡 + 校验器 + 门禁 | done | 8/8 步有主责；`team_roles --check` 0 问题；prove 12/0；gate 54/54 | `harness/team/`、`scripts/team_roles.js`、`scripts/prove_team_roles.js` | 迭代负责人 |
+| P1 | 派单时自动带角色卡 | 待做 | 房间派单按 stage 取 `--prompt`，日志里能看到用的是哪张卡 | `hosts/desktop/room_orchestrator.js` | 运行时 |
+| P2 | 角色卡的度量接真数 | 待做 | 每张卡至少一条能从 `data/` 算出来的指标（打回率 / 出图成功率 / 进箱成功率） | `wx.js report` | 数据 |

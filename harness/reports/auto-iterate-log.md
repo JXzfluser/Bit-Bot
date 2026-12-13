@@ -2724,3 +2724,29 @@ gate --all **43/47**（不是全绿，见下）。
 **没做 / 下一轮**
 - 默认界面仍是旧 `index.html`（`BITBOT_SURFACE=1` 才开）。按「慢慢来」，这轮不切默认。
 - 侧栏仍有 7 个 Bot（用户在数据层要求清空），surface 的「对话/指挥/自动化」骨架也还没换成「今天/稿件/数据」。
+
+## 第 40 轮（融进 agency-agents 的角色写法）
+
+**做法判断**：上游是 20 多个 division、几百个角色 md（工程/营销/研究/审核…），照着铺一遍只会回到
+「37 个 Bot」的老路——用户明确要求清空 Bot / 群 Bot。所以只借**写法**，落到本项目**已有的六棒**上：
+
+- 借的结构：frontmatter（name / vibe / tools）+ 身份 / 能力 / 判断 / 成功度量；
+- 换掉的部分：上游的「engagement 25%」「ROI 5:1」这类不可测指标，换成这个仓库里能跑的错误码与脚本；
+- 不做的：不加新角色、不加新窗口、不复制原文（只完整读过 `marketing/marketing-content-creator.md`，
+  其余按 division 归类，卡里写的是分类不是编造的文件名）。
+
+**新增**
+- `harness/team/README.md`：映射表 + 写卡四条硬规矩（一 stage 一主责 / 验收指向真东西 / 卡住就停 / 先证明跨不过六棒）。
+- `harness/team/01-intel.md` … `06-publisher.md`：六张卡，覆盖 `topic brief draft review design publish track retro` 八步。
+- `scripts/team_roles.js`：`--check`（结构 + stage 合法性 + slug 唯一 + 验收可达）、`--json`、`--prompt <slug>`。
+- `scripts/prove_team_roles.js`：12 条（含 4 条负向：缺 slug / stage 不在 STAGES / 验收只剩空话 / 缺必填段）。
+- `scripts/gate.js` 挂上 `prove_team_roles`；`harness/AGENTS.md` 加一行指向 `team/README.md`。
+
+**验证**
+- `team_roles --check` → 6 张卡、0 问题、覆盖 8/8 步
+- `prove_team_roles` → 12 pass / 0 fail
+- `gate --all` → **54/54**；`eval_wechat --all` PASS；`harness_audit` 47/0；`check_harness` 128/0
+
+**没做 / 下一轮**
+- 角色卡还没接到运行时：创建房间/派单时还没有自动带 `--prompt`。下一步把这层接上（`room_orchestrator` 派单时按 stage 取卡）。
+- 六张卡里「成功度量」还偏定性（如「一周 3 条证据」有了，但「审稿打回率」还没有真数）；等有发布数据再补。
