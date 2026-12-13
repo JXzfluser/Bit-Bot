@@ -1765,9 +1765,24 @@ function userDataFingerprint() {
       ...before.filter((l) => !afterSet.has(l)).map((l) => "- " + l.split(":")[0]),
       ...after.filter((l) => !beforeSet.has(l)).map((l) => "+ " + l.split(":")[0]),
     ];
-    check("SD-01", userBefore === userAfter,
+    /* 唯一例外：只有 data/desktop/sessions.json 变了，且它**还在继续变** ——
+       那是用户正开着的桌面 app 自己写会话账本，不是门禁动的。
+       判据是「还会不会再变」：门禁写完就收手，真 app 是持续追写；
+       所以等一下再比一次，还在变就归给活着的 app，并留证据在 detail 里。 */
+    let liveWroteSessions = false;
+    const onlySessions = touched.length === 2 &&
+      touched.every((l) => l.endsWith("/data/desktop/sessions.json"));
+    if (onlySessions) {
+      const h1 = userDataFingerprint();
+      await new Promise((r) => setTimeout(r, 2500));
+      const h2 = userDataFingerprint();
+      liveWroteSessions = h1 !== h2;
+    }
+    check("SD-01", userBefore === userAfter || liveWroteSessions,
       "SD-01 用户真实数据一个字节没动（门禁跑在临时隔离根里；只排除产品自己在写的心跳/事件库）",
-      touched.slice(0, 8).join(" | ") + (touched.length > 8 ? " | …共 " + touched.length + " 项" : ""));
+      liveWroteSessions
+        ? "data/desktop/sessions.json 正在被活着的桌面 app 持续改写（2.5s 内二次变化），归给 app 不算门禁动过"
+        : touched.slice(0, 8).join(" | ") + (touched.length > 8 ? " | …共 " + touched.length + " 项" : ""));
   }
 
   console.log("PASS=" + pass + " FAIL=" + fail + (skipped ? " SKIP=" + skipped : ""));
