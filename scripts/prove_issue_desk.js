@@ -279,6 +279,7 @@ function req(method, p, body) {
 
   /* ---- D26–D28 桌面壳里的那道门：同一页、同一份实现，草稿递过去只填表单 ---- */
   const shellHtml = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const runtimeSrc = fs.readFileSync(path.join(REPO, "hosts/shared/runtime_server.js"), "utf8");
   ok("D26 左轨有「需求台」入口", /id="app-rail-issue-desk"/.test(shellHtml) && /app-rail-item/.test(shellHtml));
   ok("D26b 输入框工具条有「提需求」（拿当前草稿）", /id="issue-from-draft"/.test(shellHtml) && shellHtml.includes('split("\\n")[0]'));
   /* ---- D41 需求台是「侧栏的第二视图」，不是弹层、不是独立页 ----
@@ -416,10 +417,16 @@ function req(method, p, body) {
     })());
 
   /* 关单失败不许只说「没过」：必须把最后一行证据摆到卡上，全文进详情。 */
-  ok("D40 关单失败时卡上带出「哪条证据没过」（取 out 末行，全文进详情）",
-    /const why = lines\.length \? lines\[lines\.length - 1\]/.test(shellHtml) &&
+  ok("D40 关单失败时卡上带出「哪条证据没过」（优先点名 codes，退路才是 out 末行）",
+    /const why = named\.length \? named\.join\(", "\) : \(lines\.length \? lines\[lines\.length - 1\]/.test(shellHtml) &&
     /tr\("issueCardCloseRejected", \{ why \}\)/.test(shellHtml) &&
     /class="bic-out"|"bic-out"/.test(shellHtml));
+  /* 第 65 轮：服务端把 `拒绝关单：gate_red:x, eval_missing:y` 解析成 codes 带回来，
+     界面把它们去掉前缀点名（prove_x / eval_wechat），不再只能说「没过」。 */
+  ok("D40c 关单拒绝原因结构化：runtime 解析 codes，界面去掉前缀点名",
+    /const line = \(\/\(\?:拒绝关单\|证据没过\)/.test(runtimeSrc) &&
+    /codes: \[\]|codes, out: r\.out/.test(runtimeSrc) &&
+    /replace\(\/\^gate_red:\/, ""\)\.replace\(\/\^eval_missing:\/, ""\)/.test(shellHtml));
   ok("D40b 三语都带 {why} 插值（不许英文漏占位）",
     (shellHtml.match(/issueCardCloseRejected: "[^"]*\{why\}/g) || []).length === 3);
 

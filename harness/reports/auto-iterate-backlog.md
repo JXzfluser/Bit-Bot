@@ -397,3 +397,4 @@
 | P2 | 列表里能否直接开工/关单 | hold | 只有复用 `issue.claim/close` 且卡上状态同步才做，否则不做 | — | 产品 |
 | P1 | 行为级门禁：jsdom 里真点一次建单/开工 | next | 卡从输入态折成状态态、按钮真触发 RPC，静态断言退居其次 | 新 `prove_*_behavior.js` | QA |
 | P2 | 北极星仍 0 篇发表 | blocked（人闸） | 人在后台点发表 1 篇并回填 `wx.js track` | `harness/reports/north-star-latest.md` | 人 |
+| P1 | 需求台界面收尾：`‹` 出口 / 两种空态拆成两行 / 关单拒绝点名到门禁名 | done | 头部 `‹` 回会话（三语 `title`/`aria`）；`#sbi-empty` 与 `.sbi-none` 各「主行+说明」两行；角色 `max-width:42%`；`issue.close` rc=2 时 runtime 回 `codes`、界面去前缀点名到门禁名 | `prove_issue_desk` 98/0（D40 改写 + D40c）、`prove_copy_contract` 15/0（新增 4 键三语）、`gate --all` 65/65、`harness/reports/2026-12-13-issue-desk-polish.md`、`/tmp/ui-5-issues.png`、`/tmp/ui-6-expanded.png`、`D-039`/`D-040`；第 65 轮 | 产品 + 实现 |

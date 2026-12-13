@@ -289,6 +289,7 @@
          点左轨「需求台」= 把这一栏从「会话」切到「需求」，再点「对话」切回去。 -->
     <div id="sb-issues" hidden>
       <div class="sbi-head">
+        <button type="button" id="sbi-back" class="sbi-back" title="回到会话" data-i18n-title="sbiBack" aria-label="回到会话" data-i18n-aria="sbiBack">‹</button>
         <span class="sbi-title" data-i18n="sbTitleIssues">需求</span>
         <span class="sbi-count" id="sbi-count"></span>
         <span class="sbi-spacer"></span>
@@ -296,7 +297,10 @@
         <button type="button" id="sbi-browser" class="sbi-link" title="在浏览器打开完整需求台" data-i18n-title="sbiBrowser" data-i18n="sbiBrowserBtn">浏览器</button>
       </div>
       <div id="sbi-list" class="sbi-list"></div>
-      <div id="sbi-empty" class="sbi-empty" hidden data-i18n="sbiEmpty">还没有需求。在对话里说一句要什么，卡片上点「建单」。</div>
+      <div id="sbi-empty" class="sbi-empty" hidden>
+        <div class="sbi-empty-t" data-i18n="sbiEmptyTitle">还没有在办的需求</div>
+        <div class="sbi-empty-d" data-i18n="sbiEmptyDesc">在对话里说一句要什么，卡片上点「建单」</div>
+      </div>
     </div>
     <div id="sidebar-footer">
       <input type="checkbox" id="grok-adv-toggle" hidden />
@@ -22068,9 +22072,12 @@
         sbiRefreshBtn: "刷新",
         sbiBrowser: "在浏览器打开完整需求台",
         sbiBrowserBtn: "浏览器",
-        sbiEmpty: "还没有需求。在对话里说一句要什么，卡片上点「建单」。",
+        sbiEmptyTitle: "还没有在办的需求",
+        sbiEmptyDesc: "在对话里说一句要什么，卡片上点「建单」",
+        sbiBack: "回到会话",
         sbiCount: "{open} 未关",
-        sbiNoneOpen: "没有进行中的需求。在对话里说一句要什么，卡片上点「建单」。",
+        sbiNoneTitle: "在办的需求为 0",
+        sbiNoneOpen: "说一句要什么，卡片上点「建单」，它就会出现在这里",
         sbiClosedN: "已关 {n} 条",
         sbiNoRuntime: "运行时还没连上",
         sbiLoading: "读取中…",
@@ -24057,9 +24064,12 @@
         sbiRefreshBtn: "重新整理",
         sbiBrowser: "在瀏覽器打開完整需求台",
         sbiBrowserBtn: "瀏覽器",
-        sbiEmpty: "還沒有需求。在對話裡說一句要什麼，卡片上點「建單」。",
+        sbiEmptyTitle: "還沒有在辦的需求",
+        sbiEmptyDesc: "在對話裡說一句要什麼，卡片上點「建單」",
+        sbiBack: "回到會話",
         sbiCount: "{open} 未關",
-        sbiNoneOpen: "沒有進行中的需求。在對話裡說一句要什麼，卡片上點「建單」。",
+        sbiNoneTitle: "在辦的需求為 0",
+        sbiNoneOpen: "說一句要什麼，卡片上點「建單」，它就會出現在這裡",
         sbiClosedN: "已關 {n} 條",
         sbiNoRuntime: "執行時還沒連上",
         sbiLoading: "讀取中…",
@@ -26042,9 +26052,12 @@
         sbiRefreshBtn: "Refresh",
         sbiBrowser: "Open the full request desk in a browser",
         sbiBrowserBtn: "Browser",
-        sbiEmpty: "No requests yet. Describe what you need in the chat, then tap Create on the card.",
+        sbiEmptyTitle: "Nothing in flight",
+        sbiEmptyDesc: "Describe what you need in the chat, then tap Create on the card.",
+        sbiBack: "Back to chats",
         sbiCount: "{open} open",
-        sbiNoneOpen: "Nothing in flight. Describe what you need in the chat, then tap Create on the card.",
+        sbiNoneTitle: "Nothing in flight",
+        sbiNoneOpen: "Say what you need, tap Create on the card, and it shows up here",
         sbiClosedN: "{n} closed",
         sbiNoRuntime: "Runtime is not connected yet",
         sbiLoading: "Loading…",
@@ -31242,6 +31255,10 @@
   /* 会话侧那几块由 body.grok-ui.ref-surface 的 !important 规则守着，外部表压不住 ——
      需求视图下由 setView() 直接写内联 !important，切回来再撤（见脚本）。 */
   .sbi-title { font-size: 13px; font-weight: 600; color: var(--ink); }
+  /* 回到会话：这一栏是侧栏的第二视图，得有个明说的出口，不能只靠左轨图标 */
+  .sbi-back { align-self: center; border: 0; background: transparent; color: var(--muted); font: inherit;
+    font-size: 16px; line-height: 1; padding: 1px 4px 2px; border-radius: 5px; cursor: pointer; }
+  .sbi-back:hover { color: var(--ink); background: var(--input-bg, #f0ece2); }
   #sb-issues { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   #sb-issues[hidden] { display: none; }
   .sbi-head { display: flex; align-items: baseline; gap: 8px; padding: 8px 10px 8px; font-size: 11px; color: var(--muted);
@@ -31249,7 +31266,7 @@
   .sbi-spacer { flex: 1; }
   .sbi-link { border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; padding: 2px 4px; border-radius: 5px; }
   .sbi-link:hover { background: var(--input-bg, #f0ece2); color: var(--ink); }
-  .sbi-list { flex: 1; min-height: 0; overflow: auto; padding: 2px 6px 8px; }
+  .sbi-list { flex: 1; min-height: 0; overflow: auto; padding: 2px 6px 8px; scrollbar-width: thin; }
   /* 一行一件：左侧一条状态色条（不靠彩色字，扫一眼就知道哪条在动），
      标题两行截断，第二行只有编号 / 状态 / 谁会做。 */
   .sbi-row { display: block; width: 100%; text-align: left; border: 0; background: transparent;
@@ -31269,9 +31286,11 @@
   .sbi-st.building { color: #8a5f12; background: #fbf0da; }
   .sbi-st.queued, .sbi-st.planned { color: #3c4f86; background: #eaeefb; }
   .sbi-st.needs { color: #a23127; background: #fbeae7; }
-  .sbi-empty { padding: 18px 12px; color: var(--muted); font-size: 12px; line-height: 1.6; }
-  .sbi-none { padding: 14px 10px 6px; color: var(--muted); font-size: 12px; line-height: 1.6; }
-  .sbi-role { margin-left: auto; font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sbi-empty { padding: 16px 12px 12px; }
+  .sbi-empty-t { font-size: 13px; color: var(--ink); }
+  .sbi-empty-d { margin-top: 4px; font-size: 12px; line-height: 1.55; color: var(--muted); }
+  .sbi-none { padding: 14px 12px 10px; }
+  .sbi-role { margin-left: auto; max-width: 42%; font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .sbi-role::before { content: ""; }
   /* 已关的一条折叠行：不占版面 */
   .sbi-more-row { display: flex; align-items: center; gap: 6px; width: 100%; border: 0; background: transparent;
@@ -31337,11 +31356,19 @@
     empty.hidden = lastIssues.length > 0;
 
     list.textContent = "";
-    if (!openList.length) {
+    if (!openList.length && lastIssues.length) {
+      /* 有单、但都关了：主行一句，说明一句。267px 宽的侧栏里，一整段话会堆成三行。 */
       const none = document.createElement("div");
       none.className = "sbi-none";
-      none.textContent = lastIssues.length ? T("sbiNoneOpen") : "";
-      if (none.textContent) list.appendChild(none);
+      const t1 = document.createElement("div");
+      t1.className = "sbi-empty-t";
+      t1.textContent = T("sbiNoneTitle");
+      const t2 = document.createElement("div");
+      t2.className = "sbi-empty-d";
+      t2.textContent = T("sbiNoneOpen");
+      none.appendChild(t1);
+      none.appendChild(t2);
+      list.appendChild(none);
     }
 
     const row = (it) => {
@@ -31470,6 +31497,9 @@
   });
   const chatRail = document.querySelector('[data-app-domain="chat"]');
   if (chatRail) chatRail.addEventListener("click", () => setView("chats"));
+
+  const back = document.getElementById("sbi-back");
+  if (back) back.addEventListener("click", () => setView("chats"));
 
   const refresh = document.getElementById("sbi-refresh");
   if (refresh) refresh.addEventListener("click", load);
@@ -31729,7 +31759,11 @@
           /* 失败要能自证：把「哪条证据没过」最后一行直接摆在卡上，全文放进详情，
              否则界面只会说「没过」，人还得回终端重跑一遍才知道为什么。 */
           const lines = String((res && res.out) || "").split("\n").map((x) => x.trim()).filter(Boolean);
-          const why = lines.length ? lines[lines.length - 1] : ((res && res.error) || "unknown");
+          /* 服务端把「哪条没过」结构化带回来了（gate_red:prove_x / eval_missing:x）。
+             优先点名那几条；拿不到 codes 才退回输出的末行。 */
+          const codes = (res && Array.isArray(res.codes)) ? res.codes : [];
+          const named = codes.map((c) => String(c).replace(/^gate_red:/, "").replace(/^eval_missing:/, ""));
+          const why = named.length ? named.join(", ") : (lines.length ? lines[lines.length - 1] : ((res && res.error) || "unknown"));
           actNote.textContent = (res && res.error === "evidence_rejected")
             ? tr("issueCardCloseRejected", { why })
             : tr("issueCardCloseFailed", { err: why });

@@ -4043,3 +4043,30 @@ D41b2 就是钉这条，防下次有人「顺手把内联改回 CSS」。
 - 不做本地预分配编号（会与 GitHub 真编号打架），2.5s 已是「一次往返 + 进程启动」的下界。
 - 仍欠：隔离 `BITBOT_DATA_ROOT` 的启动说明、失败原因结构化到条款级、jsdom 行为级门禁。
 - 北极星仍 0 篇发表（人闸），本周待发 8。
+
+## 第 65 轮（2026-12-13）：需求台的界面收尾 —— 出口、空态、「没过」要说清是哪条
+
+**上一轮**：64 轮把建单从半分钟压到 2571ms（标签一次 list 只补缺 + runtime 改 async spawn），`#52` 探针单建完即关，gate 65/65。
+**本轮目标**：用户「继续下一步，并修复好布局和 ui」——工程项 + 界面收尾一起做。
+
+**产品判断**：这条主线走到现在，功能都在，剩下的全是「人不看说明书也能用」的问题。本轮只收三处，且都能被门禁钉住：
+① 切到「需求」后没有明说的出口（只能再点左轨图标，而图标没有文字）；② 空态是一整段话，在 267px 里堆三行，还把「一条单都没有」和「单都关了」混着说；③ 关单被拒只回「没过」，人不知道该修哪条。
+
+**改动**
+- `hosts/desktop/index.html`：头部加 `#sbi-back`（`‹` → `setView("chats")`，带 `title`/`aria-label` 三语）；`#sbi-empty` 拆 `.sbi-empty-t/.sbi-empty-d`，`.sbi-none` 同样两行；`.sbi-role{max-width:42%}`；`.sbi-list` 细滚动条；关单失败优先用 `codes` 去前缀点名，退路仍是 `out` 末行。
+- `hosts/shared/runtime_server.js`：`issue.close` 在 `rc=2` 时解析 `拒绝关单：<codes>` → `{ok:false,error:"evidence_rejected",codes,out}`。
+- `scripts/prove_issue_desk.js`：加 `runtimeSrc` 读入；D40 改写为「优先 codes、退路末行」；新增 D40c 同时钉服务端解析与界面去前缀。
+
+**验证**
+- `prove_issue_desk` **98/0**、`prove_copy_contract` **15/0**（新增 4 个键三语齐）。
+- 真机（Electron + runtime 7305 + CDP 9231）：`‹ 需求 0 未关 / 刷新 / 浏览器`；空态「在办的需求为 0 + 一句说明」；已关折叠「已关 15 条 ▾」展开 15 条单行灰字（含 `#52`）；点 `‹` 回到会话。
+- `gate --all` **OK 65/65**（39.1s）、`eval_wechat --all` **EVAL PASS**、`harness_audit` **47/0**、`check_harness` **128/0**。
+- 截图：`/tmp/ui-5-issues.png`（空态 + 折叠）、`/tmp/ui-6-expanded.png`（展开 15 条）。
+
+**产物**：`harness/reports/2026-12-13-issue-desk-polish.md`；决策 D-039（三种「空」与唯一出口）、D-040（拒绝要说到门禁名）；D-031 已挪入 `decisions-archive.md` 腾出行数。
+
+**未完成 / 下一轮建议**
+- 失败明细只到门禁名，没到断言名；要下沉就再解析一次门禁输出（成本中）。
+- 仍欠 jsdom 行为级门禁（真点一次建单/关单，现只有静态断言 + 真机人眼）。
+- 仍欠隔离 `BITBOT_DATA_ROOT` 的启动说明（误指到源码树外会让内核找不到 `moon.mod`）。
+- 北极星仍是本周待发 8 / 已发 0：发表人闸不动，下一轮该回内容线把「待发 8」里至少 1 篇推到可审批。

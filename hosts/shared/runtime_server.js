@@ -435,7 +435,13 @@ const { createDeviceStore } = require("./runtime_devices");
       if (!num) return { ok: false, error: "issue_number_required" };
       /* 现跑门禁取证：本机全量门禁约 35s，加三项必查留足 15 分钟。 */
       const r = await runIssueCliLong(["close", String(num), "--auto-evidence"], 900000);
-      if (r.code === 2) return { ok: false, error: "evidence_rejected", out: r.out };
+      if (r.code === 2) {
+        /* CLI 已经把「哪条没过」写成 `拒绝关单：gate_red:prove_x, eval_missing:...`。
+           把它结构化成 codes 带回去 —— 界面就能点名，而不是只说「没过」再让人翻日志。 */
+        const line = (/(?:拒绝关单|证据没过)：([^\n]+)/.exec(r.out) || [])[1] || "";
+        const codes = line.split(",").map((x) => x.trim()).filter(Boolean);
+        return { ok: false, error: "evidence_rejected", codes, out: r.out };
+      }
       if (r.code !== 0) return { ok: false, error: r.err || r.out || "issue_close_failed", out: r.out };
       return { ok: true, out: r.out };
     }),
