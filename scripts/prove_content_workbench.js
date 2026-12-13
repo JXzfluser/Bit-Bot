@@ -350,9 +350,17 @@ function cdpUp() {
     ok("B5 条子指着刚发出去的那篇（不是等人发的那篇）");
   } else bad("B5", JSON.stringify({ level: copy1.level, needs: copy1.needsReads, art: copy1.article }));
 
-  pipe.recordMetrics("pub1", { read: 120, share: 3 });
+  /* 没有样本时不许挂 0：条子上写「阅读 0」会被读成「这篇没人看」。 */
+  if (n1.reads_n === 0 && n1.reads_value === null) ok("B17 没有阅读样本时不给数字（0 不冒充「没人看」）");
+  else bad("B17", JSON.stringify({ n: n1.reads_n, v: n1.reads_value }));
+
+  pipe.recordMetrics("pub1", { read: 320, share: 3 });
   const b2 = pipe.statusBoard();
   const f2 = feltLoopView(b2);
+  /* 「有回填」不是信息，「读了多少」才是：条子要把 320 说出来。 */
+  if ((b2.north || {}).reads_value === 320 && f2.reads_value === 320 && /阅读 320/.test(f2.strip_headline)) {
+    ok("B18 回填后条子带实际阅读数（「阅读 320」），不只会说「有回填」");
+  } else bad("B18", JSON.stringify({ north: b2.north, v: f2.reads_value, head: f2.strip_headline }));
   if ((b2.north || {}).reads_n === 1 && f2.level === 3 && !f2.needs_reads && /价值回填/.test(f2.level_label)) {
     ok("B6 填进阅读数：north 读到样本，条子翻到「价值回填」且不再要数字");
   } else bad("B6", JSON.stringify({ north: b2.north, level: f2.level, needs: f2.needs_reads, label: f2.level_label }));

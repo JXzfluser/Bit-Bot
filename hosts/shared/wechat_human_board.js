@@ -109,10 +109,15 @@ function feltLoopView(board, north) {
 
   if (level === 3 && hasReads) {
     /* 闭环已经闭上，但箱里还有稿：条子该指向**下一篇**，
-       而不是让「复制正文」继续复制那篇已经发出去的。 */
-    stripHeadline = waiting > 0
-      ? "本周已闭环 " + published + " 篇；箱里还有 " + waiting + " 篇"
-      : "本周已有阅读回填；可发下一篇或复盘";
+       而不是让「复制正文」继续复制那篇已经发出去的。
+       阅读数要是一个真数字：「本周已闭环 1 篇」读者不知道值多大，
+       北极星问的是「有人看了吗」，那就把 320 这种数说出来。 */
+    const readVal = Number(n.reads_value) || 0;
+    stripHeadline = readVal > 0
+      ? "本周闭环 " + published + " 篇 · 阅读 " + readVal + (waiting > 0 ? "，箱里还有 " + waiting + " 篇" : "")
+      : (waiting > 0
+        ? "本周已闭环 " + published + " 篇；箱里还有 " + waiting + " 篇"
+        : "本周已有阅读回填；可发下一篇或复盘");
     stripDetail = (published ? "本周已发 " + published + " 篇" : "已有阅读样本")
       + (noiseLine ? " · " + noiseLine : "");
     youDo = waiting > 0 ? "公众号后台 → 草稿箱 → 搜下一标题 → 发表，发完点「我已在后台发表」。" : "";
@@ -174,6 +179,8 @@ function feltLoopView(board, north) {
     /* 界面据此决定「回填阅读数」那一栏要不要出现：已发但没样本。 */
     published_this_week: published,
     reads_n: reads,
+    /* 最新一条阅读样本的原值（没样本时是 null，别用 0 冒充「没人看」）。 */
+    reads_value: reads > 0 ? (Number(n.reads_value) || null) : null,
     needs_reads: level === 3 && !hasReads,
     /* 这颗键的前提是「有一篇在草稿箱等人点发表」，不是「环停在 L2」。
        按层级藏键会让第二次发表没有入口：本周发过一篇后环到 L3，

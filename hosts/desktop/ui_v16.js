@@ -293,7 +293,8 @@ const tt = (key, zh) => {
   actions.appendChild(shareBtn);
   const syncRoom = () => {
     const real = $("fn-room");
-    roomBtn.hidden = !real || real.hidden || document.body.classList.contains("cmd-view");
+    roomBtn.hidden = !real || real.hidden || document.body.classList.contains("cmd-view")
+      || document.body.classList.contains("v16-issues-view");
     shareBtn.hidden = roomBtn.hidden;
   };
   const roomObserver = new MutationObserver(syncRoom);
@@ -1218,6 +1219,9 @@ const tt = (key, zh) => {
   // 9) Keep the top bar's identity in sync with the real header state.
   let autoRoomId = null;
   const syncIdentity = () => {
+    /* 需求视图占的是同一块正文地：顶栏此刻该说「需求台」，
+       而不是背后那个被隐藏的群。判断放在最外层，下面的分支都看它。 */
+    const inIssues = document.body.classList.contains("v16-issues-view");
     const syncRoomRail = (roomRow, activeRoom, inCmd) => {
       const rail = $("room-rail");
       if (!rail) return;
@@ -1276,7 +1280,9 @@ const tt = (key, zh) => {
       const riLabel = labelFor("群资料", "群資料", "Group info");
       if (riTitle && riTitle.textContent !== riLabel) riTitle.textContent = riLabel;
       const roomName = roomRow.querySelector(".name")?.textContent?.trim() || "";
-      if (roomTitleEl) { roomTitleEl.textContent = roomName; roomTitleEl.hidden = false; }
+      /* 标题藏起来，胶囊（已被 setView 写成「需求台」）就会露出来；
+         两条规则都还在，只是同一时刻只该有一条成立。 */
+      if (roomTitleEl) { roomTitleEl.textContent = roomName; roomTitleEl.hidden = inIssues; }
       const members = (roomRow.dataset.v16Members || "").trim();
       const done = Number(roomRow.dataset.v16Done || 0);
       const total = Number(roomRow.dataset.v16Total || 0);

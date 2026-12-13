@@ -1214,6 +1214,10 @@ body.grok-ui #v16-room-title {
 body.grok-ui #v16-room-title[hidden] { display: none !important; }
 body.grok-ui.v16-room-active #bot-pill { cursor: default; }
 body.grok-ui.v16-room-active #bot-pill .bot-pill-name { display: none !important; }
+/* 需求视图里对象是需求台本身：群还开着（v16-room-active 仍在），但标题已被
+   syncIdentity 藏起，胶囊这时必须把名字露出来 —— 否则顶栏只剩一个 ☰。
+   规则放后面，靠顺序压过上面那条 !important。 */
+body.grok-ui.v16-issues-view #bot-pill .bot-pill-name { display: inline !important; }
 
 /* ── 14. Final pixel pass: match the mockup's avatar, list and message grid ── */
 /* List section labels are two ends, not a middle dot sentence. */

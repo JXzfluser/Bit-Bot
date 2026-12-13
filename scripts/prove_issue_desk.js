@@ -323,8 +323,9 @@ function req(method, p, body) {
   ok("D42c 状态靠左侧色条扫（data-st + border-left-color），不靠彩色字堆信息",
     /\.sbi-row\[data-st="building"\] \{ border-left-color: #d9a441/.test(shellHtml) &&
     /el\.dataset\.st = st\.key/.test(shellHtml));
-  ok("D42d 活单空了说实话（sbiNoneOpen），不是留一块空白",
-    /T\("sbiNoneOpen"\)/.test(shellHtml) && /className = "sbi-none"/.test(shellHtml));
+  ok("D42d 活单空了说实话（一句「在办的需求为 0」），不是留一块空白",
+    /T\("sbiNoneTitle"\)/.test(shellHtml) && /className = "sbi-none"/.test(shellHtml) &&
+    !/sbiNoneOpen/.test(shellHtml));
   ok("D42e 读列表时先给「读取中…」，不让人对着空白猜",
     /window\.t\("sbiLoading"\)/.test(shellHtml) && /sbiLoading: "读取中…"/.test(shellHtml));
 

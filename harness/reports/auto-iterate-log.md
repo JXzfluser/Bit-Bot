@@ -4480,3 +4480,27 @@ D41b2 就是钉这条，防下次有人「顺手把内联改回 CSS」。
 **下一轮建议**：条子把「阅读 320」这种实际数字说出来；核对 `manual-*` 与周复盘口径；需求台三条观感一次收完。
 - 第一次 `close 55 --auto-evidence` 被拒（`gate_red:gate_all`，63/65）：`prove_runtime_server` 的 doctor 找不到 `moon` → 1 阻塞、退出码非 0。**关单取证必须带着 `MOON_HOME=/tmp/moon-full` 与 `PATH` 里的 moon 跑**，否则红的是环境不是代码。带上后 65/65、证据过关、`#55` CLOSED（`issue_loop` 判定类型 `doc`，与 #54 一样是 `guessType` 的口径问题，仍未修）。
 - 说明：`scripts/prove_felt_loop.js` 此前一直是本地未入库文件，本轮随 F11/F12 一并提交 —— 不提交的话干净检出里 `gate --all` 会少这一条。
+
+## 第 78 轮 · 2026-12-14 · 顶栏说「这一屏」；条子说「读了多少」
+
+**上一轮完成情况**：第 77 轮板自带 `north`、L3 分两种说法、阅读数就地回填（`a69262f1`），门禁 65/65，`#55` CLOSED。
+**当前最大阻塞**：界面里「需求台」和「背后开着的群」两条规则同时成立 —— 顶栏画的是群名、「协作与产物」还在；L3 也还只说篇数不说阅读量。
+**本轮目标**：顶栏按视图算 + 侧栏三条观感收口 + 条子带实际阅读数。
+
+**产品判断**：用户从第 66 轮起反复说「左侧顶部和列表显示的都跟整体风格不一致」。上一轮真机复验时撞到现场：点进需求台，顶栏仍是「自媒体内容团队 / 协作与产物」。这不是样式偏好，是两条规则打架（`setView` 说这一屏是需求台，`syncIdentity` 说你背后开着群）。同一屏不再出现互相打脸的两句话，比新增功能更靠近「一个人看得懂的界面」。
+
+**任务拆分与改动**
+1. `hosts/desktop/ui_v16.js`：`syncIdentity()` 顶部算 `inIssues`，房间分支 `roomTitleEl.hidden = inIssues`；`syncRoom()` 隐藏条件加 `v16-issues-view`（「协作与产物 / 分享」不再出现在需求台下）。
+2. `hosts/desktop/index.html`：`setView()` 切视图时请 `__v16SyncIdentity()` 重算；侧栏 `#sbi-count` 0 在办不挂胶囊、文案改「{open} 在办」（三语）、删 `sbiNoneOpen`（三语）、`.sbi-row` 上下 10 + 行间 6、`.sbi-t` 1.55、`.sbi-m` 5。
+3. `hosts/desktop/ui_v16.css`：`body.grok-ui.v16-issues-view #bot-pill .bot-pill-name{display:inline!important}` —— 群开着时胶囊名字被 `v16-room-active` 按着，不放开就只剩 ☰。
+4. `hosts/shared/wechat_pipeline.js`：`northCounts()` 补 `reads_value` / `reads_latest`（无样本给 `null`，不给 0）。
+5. `hosts/shared/wechat_human_board.js`：`feltLoopView()` 有数字时写「本周闭环 N 篇 · 阅读 320」。
+6. 门禁：`prove_sidebar_summary` D24–D27（+4 → 39/0）、`prove_content_workbench` B17–B18（+2 → 45/0）、`prove_issue_desk` D42d/D18 换新口径（100/0）。
+
+**验证**：`gate --all` 65/65、`eval_wechat --all` PASS、`harness_audit` 47/0、`check_harness` 128/0、`moon test` 460/460。真机（隔离根 `/tmp/bb-r78`）：顶栏三态（群名 → ☰ 需求台 → 群名）、`协作与产物` 在需求台下 `hidden`、侧栏胶囊 `display:none`、空态 40 高一句话、在办行 padding 10/10/10/5 + 行间 6 + 元信息 5、三处文字左缘 63；条子「L3 · 价值回填 / 本周闭环 1 篇 · 阅读 320，箱里还有 8 篇」。
+
+**产物**：`harness/reports/2026-12-14-issues-desk-pill-reads.md`、`D-053`、截图 `/tmp/p78-issues.png`（需求台整屏：☰ 需求台 + 一句话空态）、`/tmp/p78-strip.png`（条子带 320）、`/tmp/p78-boot2.png`（修前顶栏挂着群名的现场）。
+
+**未完成**：生产数据仍「待发 8 / 已发 0」，真机还没有一次真实的 attest + 回填；分享/留言/新增关注三格仍无界面；`guessType` 含「跑」判 `doc`（#56 又被判错）。
+
+**下一轮建议**：先把 #56 关掉并把「顶栏按视图算」写进可复用的口径（`syncIdentity` 里任何「按群算」的分支都要问一句视图）；然后回到北极星 —— 逼一次真实发表，或者把「本周闭环」从只报最新一篇扩成一篇一篇列出来。

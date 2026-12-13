@@ -466,3 +466,11 @@
 | P2 | 临时数据根只拷 `wechat-mp` 时侧栏「还没有群组」，内容群进不去 | done | 复验配方补一条：`desktop/rooms.json` 一起拷；已写进报告「坑」 | `harness/reports/2026-12-14-reads-backfill.md` | 实现 |
 | P0 | 生产数据仍「待发 8 / 已发 0」，真机上没有一次成功 attest | next | 人真在后台发一篇 → 点「我已在后台发表」→ 回填阅读数，记录 `publish_id` 与北极星已发 +1 | `harness/reports/` | 人 + 产品 |
 | P2 | 在办 0 时侧栏仍挂「0 未关」胶囊 / 空态两句重复 / 行距两套 | next | 三处一次改完：0 条 `hidden`、空态只留主行、侧栏行距对齐主区 11/14 | `#sbi-count` / `.sbi-none` / `.sbi-row` | 设计 |
+| P1 | 需求台顶栏画的是「背后开着的群」，左栏和主区已经是需求台 | done | `syncIdentity` 算 `inIssues` 藏 `#v16-room-title`、`syncRoom` 收「协作与产物/分享」、`setView` 切视图请 `__v16SyncIdentity` 重算；胶囊名字在需求视图单独放开 | `prove_sidebar_summary` D27；真机三态 `群名 / ☰ 需求台 / 群名`；第 78 轮 | 设计 + 实现 |
+| P2 | 在办 0 时侧栏仍挂「0 未关」胶囊 | done | 0 条时 `count.textContent=""`（`:empty` 隐藏），>0 才写「{open} 在办」（三语） | `prove_sidebar_summary` D24；真机 `display:none`；第 78 轮 | 设计 |
+| P2 | 侧栏空态两句、与主区动作说明重复 | done | 删 `sbiNoneOpen`（三语），窄栏只留「在办的需求为 0」；实测 82 → 40 高 | `prove_sidebar_summary` D25 / `prove_issue_desk` D42d；第 78 轮 | 设计 |
+| P2 | 侧栏行距 8/8/5 与主区卡片 11/14 两套 | done | `.sbi-row` 上下 10 + 行间 6、`.sbi-t` 1.55、`.sbi-m` 5；左缘保持 16（颜色条 3 不算进文字），三处实测 63/63/63 | `prove_sidebar_summary` D26；第 78 轮 | 设计 |
+| P1 | 条子只说「有阅读样本」不说「阅读多少」 | done | `north.reads_value`（本周最新样本原值，无样本 `null` 不给 0）+ `feltLoopView` 写「本周闭环 1 篇 · 阅读 320」 | `prove_content_workbench` B17/B18；`/tmp/p78-strip.png`；第 78 轮 | 产品 |
+| P0 | 生产数据仍「待发 8 / 已发 0」，真机上没有一次真实 attest + 回填 | next | 人真在后台发一篇 → 点「我已在后台发表」→ 回填阅读数，记录 `publish_id` 与北极星 +1 | `harness/reports/` | 人 + 产品 |
+| P2 | `issue_loop` 的 `guessType` 把含「跑」的标题判成 `doc`（#54/#55/#56 都被判错） | next | 改成按 `--type` 优先、标题只做兜底；补一条单测 | `scripts/issue_loop.js` | 实现 |
+| P2 | 分享 / 留言 / 新增关注三格没有界面 | next | `wx.metrics` 形参已支持，条子回填栏扩成一行三格或收进「更多」 | `hosts/desktop/index.html` | 产品 + 设计 |

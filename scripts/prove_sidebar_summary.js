@@ -262,7 +262,7 @@ function cdpList() {
   const idx = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
   const head80 = /\.sbi-head \{[^}]*height: 80px/.test(idx);
   const ico = /\.sbi-ico \{[^}]*width: 28px; height: 28px/.test(idx);
-  const rowPad = /\.sbi-row \{[^}]*padding: 8px 8px 8px 5px/.test(idx);
+  const rowPad = /\.sbi-row \{[^}]*padding: 10px 10px 10px 5px/.test(idx);
   if (head80 && ico && rowPad) ok("D9 需求台顶区 80px + 图标按钮 28 + 行内距 5（正文对齐 63）");
   else bad("D9 issues head spec", JSON.stringify({ head80, ico, rowPad }));
 }
@@ -363,7 +363,8 @@ function cdpList() {
   const mainAct = /T\("imExpandAll", \{ n: closedList\.length \}\)/.test(idx);
   const sideTag = /T\("sbiClosedN", \{ n: closedList\.length \}\)/.test(idx);
   const noOwn = !/imClosedAll/.test(idx);
-  const sideFix = /说一句要什么就能开新单；现有的这些都已经关了/.test(idx);
+  /* 第 78 轮：侧栏不再复读那句动作说明（动作只在主区），折叠行只留计数。 */
+  const sideFix = !/sbiNoneOpen/.test(idx);
   if (mainAct && sideTag && noOwn && sideFix)
     ok("D18 条数一处来源；主区按钮说「展开全部 N 条」、侧栏标签说「已关 N 条」");
   else bad("D18 closed copy", JSON.stringify({ mainAct, sideTag, noOwn, sideFix }));
@@ -488,6 +489,49 @@ function cdpList() {
       bad("L1", e && e.message);
     }
   }
+
+/* ---- D24 第 78 轮：0 在办时不挂「0 未关」，有单才说「N 在办」 ---- */
+{
+  const idx = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  /* 一个 0 被说三遍：胶囊「0 未关」+ 侧栏「在办的需求为 0」+ 主区「0 条不占位」。 */
+  const zeroHidden = /count\.textContent = openList\.length \?/.test(idx);
+  const cn = /sbiCount: "\{open\} 在办",/.test(idx);
+  const tw = /sbiCount: "\{open\} 在辦",/.test(idx);
+  const en = /sbiCount: "\{open\} in flight",/.test(idx);
+  const noZeroWording = !/\{open\} 未关/.test(idx) && !/\{open\} 未關/.test(idx);
+  if (zeroHidden && cn && tw && en && noZeroWording) ok("D24 在办 0 时不挂胶囊，>0 才说「N 在办」（三语一致）");
+  else bad("D24 sidebar count spec", JSON.stringify({ zeroHidden, cn, tw, en, noZeroWording }));
+}
+
+/* ---- D25 侧栏空态只留一句，动作说明只在主区 ---- */
+{
+  const idx = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const gone = !/sbiNoneOpen/.test(idx);
+  const oneLine = /T\("sbiNoneTitle"\)/.test(idx) && !/t2\.className = "sbi-empty-d"/.test(idx);
+  if (gone && oneLine) ok("D25 侧栏空态只留「在办的需求为 0」，不再与主区复读动作说明");
+  else bad("D25 sidebar empty copy", JSON.stringify({ gone, oneLine }));
+}
+
+/* ---- D26 侧栏行与主区卡片同一套节奏（10/10/7 + 行间 6 + 元信息 5） ---- */
+{
+  const idx = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const rowPad = /\.sbi-row \{[^}]*padding: 10px 10px 10px 5px; margin-bottom: 6px/.test(idx);
+  const metaTop = /\.sbi-m \{ margin-top: 5px/.test(idx);
+  const titleLh = /\.sbi-t \{[^}]*line-height: 1\.55/.test(idx);
+  const mainPad = /\.im-row \{[^}]*padding: 11px 14px/.test(idx);
+  const mainMeta = /\.im-r1 \{ margin-top: 5px/.test(idx);
+  if (rowPad && metaTop && titleLh && mainPad && mainMeta) ok("D26 侧栏行距/元信息与主区卡片对齐（上下 10、行间 6、元信息 5；文字左缘仍 16）");
+  else bad("D26 row rhythm", JSON.stringify({ rowPad, metaTop, titleLh, mainPad, mainMeta }));
+}
+
+/* ---- D27 需求视图下顶栏说的是「这一屏是什么」，背景里的群不许改写它 ---- */
+{
+  const idx = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const upd = /function updateBotPill\(name, colorSeed, avatarDataUrl\) \{[\s\S]{0,600}?contains\("v16-issues-view"\)\) return;/.test(idx);
+  const room = /function showRoomInHeader\(rm\) \{[\s\S]{0,1800}?contains\("v16-issues-view"\)\) \{\s*\n\s*headerPillBeforeRoom = null;\s*\n\s*return;/.test(idx);
+  if (upd && room) ok("D27 需求视图下切 Bot / 开群都不改写顶栏（也不留存错误快照）");
+  else bad("D27 header pill guard", JSON.stringify({ upd, room }));
+}
 
   console.log(`prove_sidebar_summary pass=${pass} fail=${fail}`);
   process.exit(fail ? 1 : 0);

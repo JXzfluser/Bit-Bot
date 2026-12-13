@@ -881,16 +881,31 @@ function createWechatPipeline(opts = {}) {
     };
     let published = 0;
     let latest = null;
+    /* 「有几篇有样本」和「这篇读了多少」是两个数：条子只说前者，人看到的还是
+       「有阅读回填」这种没有信息量的句子。这里顺手把最新一条样本的原值带出来。 */
+    let readLatest = null;
     for (const a of listArticles()) {
       const hit = (a.history || []).find((h) => h && ["track", "retro"].includes(h.stage) && inWeek(h.at));
-      if (!hit) continue;
-      published += 1;
-      const at = Date.parse(hit.at);
-      if (!latest || at > latest.at) latest = { at, id: a.id, title: a.title };
+      if (hit) {
+        published += 1;
+        const at = Date.parse(hit.at);
+        if (!latest || at > latest.at) latest = { at, id: a.id, title: a.title };
+      }
+      const samples = (readJson(path.join(articleDir(a.id), "metrics.json"), { samples: [] }) || {}).samples || [];
+      for (const s of samples) {
+        const read = Number(s && s.read) || 0;
+        if (!(read > 0) || !inWeek(s && s.at)) continue;
+        const at = Date.parse(s.at);
+        if (!readLatest || at >= readLatest.at) readLatest = { at, read, id: a.id, title: a.title };
+      }
     }
+    const readsN = Number((funnel({ days: 7 }).reads || {}).n) || 0;
     return {
       published_this_week: published,
-      reads_n: Number((funnel({ days: 7 }).reads || {}).n) || 0,
+      reads_n: readsN,
+      /* 只有「有样本」时才给数：没有样本还挂个 0，会被读成「这篇没人看」。 */
+      reads_value: readsN > 0 && readLatest ? readLatest.read : null,
+      reads_latest: readLatest ? { id: readLatest.id, title: readLatest.title, read: readLatest.read } : null,
       week_from: new Date(start).toISOString(),
       latest_published: latest ? { id: latest.id, title: latest.title } : null,
     };
