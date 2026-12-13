@@ -308,6 +308,22 @@ function req(method, p, body) {
   ok("D41f 卡片能被人从侧栏点名：__bitbotIssueCardUi 暴露 focus(n)",
     /window\.__bitbotIssueCardUi = \{ appendCard, fromDraft, focus \}/.test(shellHtml) &&
     /function focus\(n\)/.test(shellHtml));
+  /* ---- D42 第 63 轮：这一栏默认只放「还要干的活」，历史收起来；状态靠左侧色条看 ---- */
+  ok("D42 活单与已关分组，已关折成一条（openList / closedList / sbi-more-row）",
+    /const openList = lastIssues\.filter\(\(it\) => !closedOf\(it\)\)/.test(shellHtml) &&
+    /const closedList = lastIssues\.filter\(closedOf\)/.test(shellHtml) &&
+    /className = "sbi-more-row"/.test(shellHtml));
+  ok("D42b 已关默认收起，点一下才展开（aria-expanded 同步）",
+    /box\.hidden = true/.test(shellHtml) &&
+    /setAttribute\("aria-expanded", box\.hidden \? "false" : "true"\)/.test(shellHtml));
+  ok("D42c 状态靠左侧色条扫（data-st + border-left-color），不靠彩色字堆信息",
+    /\.sbi-row\[data-st="building"\] \{ border-left-color: #d9a441/.test(shellHtml) &&
+    /el\.dataset\.st = st\.key/.test(shellHtml));
+  ok("D42d 活单空了说实话（sbiNoneOpen），不是留一块空白",
+    /T\("sbiNoneOpen"\)/.test(shellHtml) && /className = "sbi-none"/.test(shellHtml));
+  ok("D42e 读列表时先给「读取中…」，不让人对着空白猜",
+    /window\.t\("sbiLoading"\)/.test(shellHtml) && /sbiLoading: "读取中…"/.test(shellHtml));
+
   ok("D26d 需求不从壳里直接建单（建单只在对话卡片上）", !/\/api\/open/.test(shellHtml) && !/bitbot:issue-draft/.test(shellHtml));
   ok("D26e 运行时没连上时说实话，不装成空列表", /运行时还没连上/.test(shellHtml));
   ok("D27 页面侧只认形状、只赋值（收草稿不执行动作）", /bitbot:issue-draft/.test(pageHtml) && /\$\("title"\)\.value = d\.title/.test(pageHtml)

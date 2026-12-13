@@ -22068,8 +22068,11 @@
         sbiBrowser: "在浏览器打开完整需求台",
         sbiBrowserBtn: "浏览器",
         sbiEmpty: "还没有需求。在对话里说一句要什么，卡片上点「建单」。",
-        sbiCount: "共 {n} · 未关 {open}",
+        sbiCount: "{open} 未关",
+        sbiNoneOpen: "没有进行中的需求。在对话里说一句要什么，卡片上点「建单」。",
+        sbiClosedN: "已关 {n} 条",
         sbiNoRuntime: "运行时还没连上",
+        sbiLoading: "读取中…",
         giTitle: "从 Grok 搬过来",
         giSub: "读本机已安装的 Grok Bot，把 Bot、群和对话搬进来。不联网、不登录，数据不出这台机器。",
         giLoading: "正在读本机 Grok Bot 的数据…",
@@ -24053,8 +24056,11 @@
         sbiBrowser: "在瀏覽器打開完整需求台",
         sbiBrowserBtn: "瀏覽器",
         sbiEmpty: "還沒有需求。在對話裡說一句要什麼，卡片上點「建單」。",
-        sbiCount: "共 {n} · 未關 {open}",
+        sbiCount: "{open} 未關",
+        sbiNoneOpen: "沒有進行中的需求。在對話裡說一句要什麼，卡片上點「建單」。",
+        sbiClosedN: "已關 {n} 條",
         sbiNoRuntime: "執行時還沒連上",
+        sbiLoading: "讀取中…",
         giTitle: "從 Grok 搬過來",
         giSub: "讀本機已安裝的 Grok Bot，把 Bot、群組和對話搬進來。不連網、不登入，資料不離開這台機器。",
         giLoading: "正在讀本機 Grok Bot 的資料…",
@@ -26034,8 +26040,11 @@
         sbiBrowser: "Open the full request desk in a browser",
         sbiBrowserBtn: "Browser",
         sbiEmpty: "No requests yet. Describe what you need in the chat, then tap Create on the card.",
-        sbiCount: "{n} total · {open} open",
+        sbiCount: "{open} open",
+        sbiNoneOpen: "Nothing in flight. Describe what you need in the chat, then tap Create on the card.",
+        sbiClosedN: "{n} closed",
         sbiNoRuntime: "Runtime is not connected yet",
+        sbiLoading: "Loading…",
         giTitle: "Import from Grok",
         giSub: "Reads the Grok Bot already installed on this machine and brings its Bots, groups and conversations over. No network, no sign-in — nothing leaves this machine.",
         giLoading: "Reading local Grok Bot data…",
@@ -31232,14 +31241,22 @@
   .sbi-title { font-size: 13px; font-weight: 600; color: var(--ink); }
   #sb-issues { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   #sb-issues[hidden] { display: none; }
-  .sbi-head { display: flex; align-items: center; gap: 8px; padding: 6px 10px 2px; font-size: 12px; color: var(--muted); }
+  .sbi-head { display: flex; align-items: baseline; gap: 8px; padding: 8px 10px 8px; font-size: 11px; color: var(--muted);
+    border-bottom: 1px solid var(--line, #e9e4d8); }
   .sbi-spacer { flex: 1; }
   .sbi-link { border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; padding: 2px 4px; border-radius: 5px; }
   .sbi-link:hover { background: var(--input-bg, #f0ece2); color: var(--ink); }
   .sbi-list { flex: 1; min-height: 0; overflow: auto; padding: 2px 6px 8px; }
-  .sbi-row { display: block; width: 100%; text-align: left; border: 0; background: transparent; border-radius: 8px; padding: 7px 8px; cursor: pointer; }
+  /* 一行一件：左侧一条状态色条（不靠彩色字，扫一眼就知道哪条在动），
+     标题两行截断，第二行只有编号 / 状态 / 谁会做。 */
+  .sbi-row { display: block; width: 100%; text-align: left; border: 0; background: transparent;
+    border-left: 3px solid transparent; border-radius: 6px; padding: 8px 8px 8px 9px; cursor: pointer; }
   .sbi-row:hover { background: var(--input-bg, #f0ece2); }
-  .sbi-row[aria-current="true"] { background: var(--input-bg, #f0ece2); }
+  .sbi-row[data-st="building"] { border-left-color: #d9a441; }
+  .sbi-row[data-st="queued"], .sbi-row[data-st="planned"] { border-left-color: #95a3cc; }
+  .sbi-row[data-st="needs"] { border-left-color: #c26156; }
+  .sbi-row[data-closed="1"] { border-left-color: transparent; padding-top: 5px; padding-bottom: 5px; }
+  .sbi-row[data-closed="1"] .sbi-t { -webkit-line-clamp: 1; font-size: 12px; }
   .sbi-t { font-size: 13px; line-height: 1.45; color: var(--ink); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .sbi-m { margin-top: 3px; display: flex; gap: 6px; align-items: center; font-size: 11px; color: var(--muted); }
   .sbi-n { font-variant-numeric: tabular-nums; }
@@ -31250,6 +31267,19 @@
   .sbi-st.queued, .sbi-st.planned { color: #3c4f86; background: #eaeefb; }
   .sbi-st.needs { color: #a23127; background: #fbeae7; }
   .sbi-empty { padding: 18px 12px; color: var(--muted); font-size: 12px; line-height: 1.6; }
+  .sbi-none { padding: 14px 10px 6px; color: var(--muted); font-size: 12px; line-height: 1.6; }
+  .sbi-role { margin-left: auto; font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sbi-role::before { content: ""; }
+  /* 已关的一条折叠行：不占版面 */
+  .sbi-more-row { display: flex; align-items: center; gap: 6px; width: 100%; border: 0; background: transparent;
+    color: var(--muted); font: inherit; font-size: 11px; padding: 9px 10px 6px; margin-top: 4px;
+    border-top: 1px solid var(--line, #e9e4d8); cursor: pointer; text-align: left; }
+  .sbi-more-row:hover { color: var(--ink); }
+  /* 折叠箭头用 CSS 三角，不用 ▾ 字形（有的字体会缩成一个点） */
+  .sbi-more-row::after { content: ""; width: 0; height: 0; margin-left: 2px;
+    border-left: 4px solid transparent; border-right: 4px solid transparent; border-top: 4px solid currentColor; }
+  .sbi-more-row[data-open="1"]::after { transform: rotate(180deg); }
+  .sbi-closed { display: flex; flex-direction: column; }
 
 
 </style>
@@ -31295,42 +31325,88 @@
 
   function render(issues) {
     lastIssues = issues || [];
-    list.textContent = "";
-    const open = lastIssues.filter((it) => String(it.state || "").toUpperCase() !== "CLOSED").length;
     const T = (k, v) => (typeof window.t === "function" ? window.t(k, v) : "");
-    count.textContent = lastIssues.length ? T("sbiCount", { n: lastIssues.length, open }) : "";
+    const I = window.__bitbotIssueCard;
+    const closedOf = (it) => String(it.state || "").toUpperCase() === "CLOSED";
+    const openList = lastIssues.filter((it) => !closedOf(it));
+    const closedList = lastIssues.filter(closedOf);
+    count.textContent = lastIssues.length ? T("sbiCount", { n: lastIssues.length, open: openList.length }) : "";
     empty.hidden = lastIssues.length > 0;
-    for (const it of lastIssues) {
+
+    list.textContent = "";
+    if (!openList.length) {
+      const none = document.createElement("div");
+      none.className = "sbi-none";
+      none.textContent = lastIssues.length ? T("sbiNoneOpen") : "";
+      if (none.textContent) list.appendChild(none);
+    }
+
+    const row = (it) => {
+      const closed = closedOf(it);
       /* GitHub 那侧 CLOSED 是终局：label 可能还没统一到 bot:done（比如 #45 是
          not planned 关的，label 停在 bot:building），列表别跟着撒谎。 */
-      const closed = String(it.state || "").toUpperCase() === "CLOSED";
       const st = closed ? { key: "done", text: (stateOf({ labels: ["bot:done"] }).text || "") } : stateOf(it);
-      const row = document.createElement("button");
-      row.dataset.closed = closed ? "1" : "0";
-      row.type = "button";
-      row.className = "sbi-row";
-      row.dataset.n = String(it.number);
-      const t = document.createElement("div");
-      t.className = "sbi-t";
-      t.textContent = it.title || "";
-      const m = document.createElement("div");
-      m.className = "sbi-m";
-      const n = document.createElement("span");
-      n.className = "sbi-n";
-      n.textContent = "#" + it.number;
+      const el = document.createElement("button");
+      el.type = "button";
+      el.className = "sbi-row";
+      el.dataset.n = String(it.number);
+      el.dataset.closed = closed ? "1" : "0";
+      el.dataset.st = st.key || "";
+      const title = document.createElement("div");
+      title.className = "sbi-t";
+      title.textContent = it.title || "";
+      const meta = document.createElement("div");
+      meta.className = "sbi-m";
+      const num = document.createElement("span");
+      num.className = "sbi-n";
+      num.textContent = "#" + it.number;
       const chip = document.createElement("span");
       chip.className = "sbi-st " + (st.key || "");
       chip.textContent = st.text || "";
-      m.appendChild(n);
-      m.appendChild(chip);
-      row.appendChild(t);
-      row.appendChild(m);
-      row.addEventListener("click", () => focusIssue(it.number));
-      list.appendChild(row);
+      meta.appendChild(num);
+      meta.appendChild(chip);
+      const roster = (I && typeof I.rosterOf === "function") ? I.rosterOf(it.labels) : "";
+      if (roster && !closed) {
+        const who = document.createElement("span");
+        who.className = "sbi-role";
+        who.textContent = roster;
+        meta.appendChild(who);
+      }
+      el.appendChild(title);
+      el.appendChild(meta);
+      el.addEventListener("click", () => focusIssue(it.number));
+      return el;
+    };
+
+    for (const it of openList) list.appendChild(row(it));
+
+    /* 已关的不占版面：一条折叠行，点开才列。默认收起 —— 打开这一栏是为了看「还要干什么」，
+       不是为了读历史。 */
+    if (closedList.length) {
+      const more = document.createElement("button");
+      more.type = "button";
+      more.className = "sbi-more-row";
+      more.setAttribute("aria-expanded", "false");
+      more.textContent = T("sbiClosedN", { n: closedList.length });
+      const box = document.createElement("div");
+      box.className = "sbi-closed";
+      box.hidden = true;
+      for (const it of closedList) box.appendChild(row(it));
+      more.addEventListener("click", () => {
+        box.hidden = !box.hidden;
+        more.setAttribute("aria-expanded", box.hidden ? "false" : "true");
+        more.dataset.open = box.hidden ? "0" : "1";
+      });
+      list.appendChild(more);
+      list.appendChild(box);
     }
   }
 
   function load() {
+    /* 第一次进这一栏时先给个「在读」；别让人对着空白列表猜是不是坏了。 */
+    if (!lastIssues.length && !count.textContent && typeof window.t === "function") {
+      count.textContent = window.t("sbiLoading");
+    }
     const rt = window.bitbot && window.bitbot.runtime;
     if (!rt || typeof rt.call !== "function") {
       count.textContent = (typeof window.t === "function" ? window.t("sbiNoRuntime") : "");
