@@ -2337,3 +2337,59 @@ gate --all **43/47**（不是全绿，见下）。
 1. 拍板后把工作区 hosts/ + cmd/ 一次性入库（先 `git status` 核对，不带 data/）。
 2. D1：真发一篇并回填 —— 全部门禁绿，业务仍是 0 篇发表。
 3. 三屏收口：「今天」屏直接露出 insight 三行（等发表 N / 没配图 M / 标题告警 K）。
+
+---
+
+## 第 33 轮（2026-12-13）：把「工具结果到不了模型」这个洞堵上
+
+**上一轮目标完成情况**：第 32 轮的清空重建完成（2 bot / 0 群 / 0 会话），但「在对话里跑通三步」停在第一步：`status` 通，`history` 48001，`insight` 只回空壳。**没完成。**
+
+**本轮定位到的真正根因（不是 MCP 吞参，我之前判断错了）**
+- 内核发给 Host 的命令是 `wechat_mp|{"action":"insight"}`，参数是**正常到位**的（`data/connectors/mcp-calls/calls.jsonl` 里能看到原文）。
+- 洞在 `hosts/shared/agent_loop_product_wire.js` 的 `execHostProductTool`：它把 Host 的返回**按手写白名单**瘦身，
+  白名单里只有 `id/stage/chars/...stats/path/...` 这些老字段。`history/insight/plan` 新算出来的
+  `history/reads/formats/cadence/local/notes/text` 全部被静默丢掉，只留下
+  `{ok, action:"", code:"", hint:"", dry_run:false}` —— 和对话里看到的空壳一模一样。
+- 顺带发现 `runWechatMpAction` 的三个新分支没有回填 `action`，所以空壳里 `action` 是空串。
+- 这是一类债，不是一处漏字段：**加能力 → 模型永远看不见 → 人以为没做**。
+
+**本轮改动**
+1. `hosts/shared/agent_loop_product_wire.js`：白名单整体删掉，换成 `slimWechatPayload()` 预算放行 ——
+   除密钥类键（secret/token/password/cookie/authorization/api_key）外全部透传；字符串超 1200 字、
+   数组超 20 条、总字节超 12KB 才裁，且裁了必须留显式标记（`_truncated` + 尾部「共 N 条」）。
+2. `hosts/shared/host_ffi.js`：`history/insight/plan` 三分支统一 `withAction()` 回填 `action`。
+3. 新门禁 `scripts/prove_wechat_tool_payload.js`（23 条）并挂进 `scripts/gate.js`：假 Host 回包走**真实产品工具链路**，
+   锁 7 件事 —— notes/text 到模型；action 回填；未知「未来字段」能通（防白名单回归）；密钥不出门；
+   超长数组裁剪带标记；有 path 的成品同时进 deliveries；48001 的 code/hint 不被吃掉。
+
+**验证（如实）**
+- `node scripts/prove_wechat_tool_payload.js`：23/0
+- `node scripts/gate.js --all`（`MOON_HOME=/tmp/moon-full`）：**49/49 全绿，25.4s**
+- `node scripts/eval_wechat.js --all`：PASS（公开 20/20、封存 5/5）
+- `node scripts/harness_audit.js` 47/0；`node scripts/check_harness.js` 128/0
+- **真对话验证**（重启应用加载新 Host JS 后，在 Bit Bot 对话框里让 Bot 跑 `status` + `insight`）：
+  `insight` 首次在对话里返回完整数据 ——
+  `history{synced_at,source:"api",published:0,with_read:0,stats_ok:false,stats_reason:48001}`、
+  `reads{sum:null,median:null}`、`formats{with_cards/nо_cards}`、`cadence{...}`、
+  `local{articles:10,waiting:9,waiting_without_cards:5,title_warn:2}`、
+  `notes[]` 三条人话、`text` 人话版全段。**这条通道现在通了。**
+- 未做 `moon test`：本轮没动 `.mbt`（内核二进制未重建）。
+
+**这轮没解决的**
+- 账号仍**未认证** → `freepublish/batchget`、`datacube/*` 恒 48001，历史数据只能靠
+  「后台导出表 + `history --import`」；是否让用户去导出表还没定。
+- 北极星仍 **0 篇发表**；9 篇排队，其中 5 篇裸稿没图。
+- `hosts/` 长期未入库的问题这轮按用户「继续完善」的指令**部分**处理：只提交本轮两个文件 + 新门禁（见下）。
+
+**下一轮建议**
+1. 让 Bot 用同一通道跑 `plan`，把「下一篇写什么」的依据讲成人话（通道已通，只差一次真跑）。
+2. 给那 5 篇裸稿补齐结构图（`card` + `cover` 归档到 `meta.cards`），把「没配图 5」降到 0。
+3. 「今天」屏直接露出 insight 三行，人不用问模型就知道该发哪篇。
+
+**同轮追加验证（plan）**：在同一对话框里接着跑 `wechat_mp action=plan n=2`，返回真实计划 ——
+`rules[4]`（含「本机已有 9 篇等发表：先把最靠前那篇发掉」）、`plan[2]`：
+①「为什么我的稿子进了草稿箱，却一张图都没有」`why:["本机有 5 篇待发稿 cards=0",...]`；
+②「第一篇文章发出去之前，我先把发布回路跑通了」`why:["后台已发布 0 篇：先有一篇，才有数据"]`；
+`shortfall:1`（要 2 条只给得出 1 条可开工的，并自己说明原因）。Bot 随后用人话复述依据，
+并主动问「现在按这个选题开稿，还是先去补那 5 篇的图」。
+→ **用户要的「接号 → 拉历史 → 诊断 → 规划下一篇」四步，现在都能在项目对话里跑通。**

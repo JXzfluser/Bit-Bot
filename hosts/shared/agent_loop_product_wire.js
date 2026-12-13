@@ -414,6 +414,67 @@ async function execCodeTool(name, args, state) {
   return null;
 }
 
+/* 公众号工具结果的「瘦身」规则：白名单已废。
+   以前的写法是手写一份字段白名单（id/stage/chars/...）。工具一加新 action
+   （history/insight/plan），返回的字段不在白名单里就被静默丢掉 —— 模型只看到
+   {ok, action, code, hint, dry_run} 这个空壳，明明 Host 侧已经算出了读数、
+   缺口题和结论。这不只是漏字段，是「加了能力，模型永远看不见」的隐性技术债。
+   现在改成按预算放行：除了密钥类字段，其余都交给模型，只对超长字符串、
+   超长数组和总字节数做裁剪，并且裁剪是显式的（带 _truncated 标记）。 */
+const WECHAT_SECRET_KEY = /secret|token|password|passwd|cookie|authorization|api_?key|appsecret/i;
+
+function slimWechatPayload(src, opts = {}) {
+  const maxStr = Number(opts.maxStr) || 1200;
+  const maxArr = Number(opts.maxArr) || 20;
+  const maxBytes = Number(opts.maxBytes) || 12000;
+  const notes = [];
+  const walk = (value, depth) => {
+    if (value === null || value === undefined) return value;
+    if (typeof value === "string") {
+      if (value.length <= maxStr) return value;
+      notes.push(`string>${maxStr}`);
+      return value.slice(0, maxStr) + `…(共 ${value.length} 字)`;
+    }
+    if (typeof value === "number" || typeof value === "boolean") return value;
+    if (depth >= 6) return "[deep]";
+    if (Array.isArray(value)) {
+      const kept = value.slice(0, maxArr).map((v) => walk(v, depth + 1));
+      if (value.length > maxArr) {
+        notes.push(`array>${maxArr}`);
+        return kept.concat([`…(共 ${value.length} 条)`]);
+      }
+      return kept;
+    }
+    if (typeof value === "object") {
+      const out = {};
+      for (const [k, v] of Object.entries(value)) {
+        if (WECHAT_SECRET_KEY.test(k)) continue;
+        out[k] = walk(v, depth + 1);
+      }
+      return out;
+    }
+    return String(value);
+  };
+  let slimmed = walk(src && typeof src === "object" ? src : {}, 0);
+  let text = JSON.stringify(slimmed);
+  if (new TextEncoder().encode(text).length > maxBytes) {
+    /* 还太大：先丢最长的数组（articles/topics 这类），只留条数。 */
+    const shrunk = {};
+    for (const [k, v] of Object.entries(slimmed)) {
+      if (Array.isArray(v) && v.length > 3) {
+        shrunk[k] = [`…(${v.length} 条，已按体积省略)`];
+        notes.push(`dropped:${k}`);
+      } else {
+        shrunk[k] = v;
+      }
+    }
+    slimmed = shrunk;
+    text = JSON.stringify(slimmed);
+  }
+  if (notes.length) slimmed._truncated = Array.from(new Set(notes));
+  return slimmed;
+}
+
 /**
  * C-2 B-class product tools. The Host runs these SYNCHRONOUSLY, so the model
  * observes the REAL result — a search that found nothing, a fetch that was
@@ -455,10 +516,17 @@ async function execHostProductTool(name, args, argsJson, state) {
       hint: wx.hint || "",
       dry_run: wx.dry_run === true,
     };
-    /* path / article_id / width / height / card_kind 是贴图这一类的成品坐标：
+    /* 按预算放行，不再手写白名单：新 action 的字段要能自动到模型眼前。
+       path/article_id/width/height/card_kind 这些贴图坐标也在其中，
        少了 path，模型只能报「bytes=150902，没给路径」—— 图明明已经落盘了。 */
-    for (const k of ["id", "stage", "chars", "passed", "blockers", "warns", "stats", "bytes", "media_id", "publish_id", "count", "topics", "articles", "evaluate", "markdown", "capabilities", "credentials", "sample", "topic", "path", "article_id", "width", "height", "card_kind", "kind"]) {
-      if (wx[k] !== undefined) slim[k] = wx[k];
+    const passthrough = slimWechatPayload(wx);
+    for (const [k, v] of Object.entries(passthrough)) {
+      if (k === "ok" || k === "action" || k === "code" || k === "hint" || k === "dry_run") continue;
+      slim[k] = v;
+    }
+    /* insight/plan 的人话结论必须原样到模型手里，它才可能照着讲给用户。 */
+    if (typeof slim.text === "string" && slim.text.length > 4000) {
+      slim.text = slim.text.slice(0, 4000) + "…(已截断)";
     }
     if (!row) return { output: JSON.stringify({ ok: false, error: "no_result_recorded" }) };
     /* 出了真文件的工具（现在只有贴图）要把这一条「交付」交回去：
@@ -1033,6 +1101,7 @@ function projectAgentStep(line) {
 
 module.exports = {
   __budgetForTurn: withBudget,
+  __slimWechatPayload: slimWechatPayload,
   createProductSession,
   execProductTool,
   decideApproval,

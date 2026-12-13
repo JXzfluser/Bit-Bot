@@ -64,6 +64,7 @@ const GATES = {
   prove_sim_user_wait: "prove_sim_user_wait.js",
   prove_wx_card_cli: "prove_wx_card_cli.js",
   prove_wx_insight: "prove_wx_insight.js",
+  prove_wechat_tool_payload: "prove_wechat_tool_payload.js",
 };
 
 function main() {

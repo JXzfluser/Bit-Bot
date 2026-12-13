@@ -165,3 +165,16 @@
 | P0 | **修复入库（hosts/ + cmd/）** | 待拍板（最急） | 干净 clone 上 `gate --all` 仍 48/48；不夹带 data/ | `git status` 中 hosts/、cmd/ | 人（边界） |
 | P0 | D1 真发表一篇并回填 | 待做（要人点发表） | `published_this_week` 0→1；`insight` 出现阅读样本 | `harness/reports/north-star-latest.md` | 人 + 迭代负责人 |
 | P1 | 三屏收口 + 首屏露出 insight 三行 | 待做 | 首屏一条 CTA；「等发表 N / 没配图 M / 标题告警 K」不用问模型 | `docs/product/one-pager.md`、`docs/product/ops-loop.md` | 桌面 |
+
+## 第 33 轮（工具结果可见性）
+
+| 优先级 | 任务 | 状态 | 验收标准 | 证据路径 | 负责人/角色 |
+|---|---|---|---|---|---|
+| P0 | 工具结果白名单债（模型看不到新字段） | done | `insight` 在真对话里返回 history/reads/formats/local/notes/text 全量 | `hosts/shared/agent_loop_product_wire.js`；`scripts/prove_wechat_tool_payload.js` 23/0 | Host |
+| P0 | `action` 回填 | done | 三分支返回 `action:"history\|insight\|plan"`，不再是空串 | `hosts/shared/host_ffi.js`；prove B1/B2 | Host |
+| P0 | 门禁覆盖「新字段静默丢失」 | done | 未知字段/数组/密钥/裁剪/交付/失败详情 6 类判据全绿 | `scripts/gate.js` 49/49 | Harness |
+| P1 | 真对话跑 `plan` | 待做 | 对话里回出选题依据（含真实数字），不是空壳 | 应用内对话记录 | 迭代负责人 |
+| P1 | 5 篇裸稿补结构图 | 待做 | `insight.local.waiting_without_cards` 5→0；每篇 `meta.cards` 有真实文件 | `data/wechat-mp/articles/*/meta.json` | 内容 + Host |
+| P1 | D1 真发表一篇并回填 | 待拍板（要人点发表） | `published_this_week` 0→1；insight 出现阅读样本 | `harness/reports/north-star-latest.md` | 人 + 迭代负责人 |
+| P2 | 「今天」屏露出 insight 三行 | 待做 | 首屏可见「等发表 9 / 没配图 5 / 标题告警 2」 | `docs/product/ops-loop.md` §七 | 桌面 |
+| P2 | 历史数据导入路径 | 待拍板 | 用户导出后台表 → `wx.js history --import` → insight 有阅读中位数 | `data/wechat-mp/history.json` | 人（导出）+ Host |
