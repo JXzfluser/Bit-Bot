@@ -4555,3 +4555,30 @@ D41b2 就是钉这条，防下次有人「顺手把内联改回 CSS」。
 **未完成**：白名单未通（`need_you` 仍 9，`published_this_week` 仍 0）；`manual_line` 只进 CLI 板、未上 GUI 条子；`guessType` 含「跑」判 `doc`；long 体自动首图。
 
 **下一轮建议**：① 白名单通了 → `cover` + `publish` 推本周新稿进箱（9→10），真机点一次「我已在后台发表」，让 `published_this_week` 动起来；② 白名单没通 → 用手动接力真走一遍（出包 → 粘 → 发表 → `track` 回填），把「没人走过这条路」的假设换成一条真读数；③ `manual_line` 是否上 GUI 条子，等一次真实使用再定。
+
+## 第 81 轮 · 2026-12-14 · 首图不该由人在每篇稿上临时做一张
+
+**上一轮完成情况**：第 80 轮给箱外稿一条手动接力包（`wx.js handoff`）和 `box/local` 两套交接话术（`ac64ccfd`），门禁全绿。
+**当前最大阻塞**：账号 `40164` 没通，箱外 2 篇进不了草稿箱；同时每篇稿的首图还停在「人临时做一张图塞进 cards/」。
+**本轮目标**：把首图从人手里拿走，让 `design` 自己保证「正文有图」——Bot 才算真能独立把稿推到「可发」。
+
+**产品判断**：`publish_readiness` 第一条是「正文一张图都没有」，而 long 体稿天生没图。2/2 真稿都是人现场做图；80 轮那篇更狠：`cards/arch-01.png` 在磁盘上，`article.html` 里 `<img>` 是 0。白名单通了也发不出去。取舍表里放弃了「接力粘贴保真度预演」（无法复现微信编辑器、证明力弱）、「清箱里的裸稿」（删草稿仍要 API）和「第 3 篇新稿」（箱里已压 9 篇，加库存不闭环）。
+
+**任务拆分与改动**
+1. `hosts/shared/wechat_cover.js`（新）：`layoutTitle` / `wrapByWidth`（只在标点后断、标点分强弱）/ `buildCoverHtml`（深色底、细边框、绝对定位）/ `renderCover`（headless Chrome 出 1200×511@2x；已有封面不覆盖，`--force` 才重出；没 Chrome 回 `no_chrome`）。
+2. `wechat_pipeline.ensureLeadImage` + `renderHtml`：正文没有 `<img>` 才渲封面，`cards/cover-01.png` 排到正文最前；只改 `article.html`、不碰 `draft.md`（否则作废 `review.draft_sha1`）。
+3. 三条 design 入口统一走 `ensureLeadImage`：`scripts/wx.js`、`hosts/desktop/main.js`、`hosts/shared/host_ffi.js`；`wx.js cover --auto` 可单独出图。
+4. `scripts/pack-box.sh` 补 `wechat_handoff.js` / `wechat_cover.js` —— 漏了会变成包内死 require。
+5. `scripts/prove_content_workbench.js` B29–B37（55 → 67）。
+
+**验证**：`prove_content_workbench` 67/0；`prove_box_pack_list` 24/24（补清单前 22/24，B1a/B1c 红：`shared/wechat_pipeline.js→wechat_cover` 死簇）；`gate --all` 65/65（38.7s）；`moon test` 460/460；`eval_wechat --all` PASS；`harness_audit` 47/0；`check_harness` 128/0。
+
+**真跑读数**：《草稿箱堆了 9 篇，5 篇是裸稿》`article.html` 的 `<img>` 0→1，`handoff` 出包 `review_fresh true / images_inlined 1 / title_len 16 / digest 46 字 / cover_ok true / 67 KB / chars 103`；《改了 78 轮界面》重跑 `design` 后 `cover-01.png` 仍只出现 1 次（不重复插）。北极星未变：`ready_this_week 1 / published_this_week 0 / ready_now 11 / need_you 9`；`wx.js doctor` 仍 `40164 / can_draft false`。
+
+**坑**：① `publish_readiness` 数的是 `article.html` 里的 `<img>`，不是 `cards/` 里的文件数；② 往 `draft.md` 插图会改 sha1，把刚过的审稿结论作废；③ 按字宽硬切标题会劈开数量词（「9 / 篇是裸稿」），断行只能落在标点后；④ flex 在超长标题下会把页脚顶进正文，固定版心 + 绝对定位更稳；⑤ 新增 `hosts/shared/*.js` 必须同步 `pack-box.sh`，否则 `prove_box_pack_list` B1a 红；⑥ 三条 design 入口是同一句逻辑抄三份，B37 钉住它们必须一起走。
+
+**产物**：`harness/reports/2026-12-14-lead-image-by-default.md`、`D-056`、`hosts/shared/wechat_cover.js`、真稿首图 `data/wechat-mp/articles/20261213-草稿箱堆了-9-篇-5-篇是裸稿/cards/cover-01.png`。
+
+**未完成**：白名单仍不通（`need_you` 9、`published_this_week` 0）；封面只有一种版式，正文要「结构图/对照图」还得靠 `wx.js card`；手动接力仍没人真走过；`manual_line` 未上 GUI；`guessType` 含「跑」判 `doc` 未修。
+
+**下一轮建议**：① 白名单通了 → `cover --file` + `publish` 推本周新稿进箱（9→10）；② 没通 → 让人真走一遍接力包，换掉「粘贴保真」这条假设；③ 首图按 `kind` 分 2–3 种版式，别让每篇封面长得一样。

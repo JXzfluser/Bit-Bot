@@ -11584,9 +11584,18 @@ function createHostFfi(repoRoot, opts = {}) {
       });
     }
     if (action === "design") {
+      /* 与 CLI / 主进程同一条路：没有图的稿，排版时自己出一张首图。 */
       return wrap(() => {
-        const r = pipe.renderHtml(id);
-        return { ok: true, action, id, bytes: r.bytes, path: path.join(DATA_ROOT, "wechat-mp", "articles", id, "article.html") };
+        const r = pipe.ensureLeadImage(id);
+        return {
+          ok: true,
+          action,
+          id,
+          bytes: r.bytes,
+          cover_generated: r.cover_generated === true,
+          cover_error: r.cover_error || "",
+          path: path.join(DATA_ROOT, "wechat-mp", "articles", id, "article.html"),
+        };
       });
     }
     if (action === "publish") {

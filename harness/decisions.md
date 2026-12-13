@@ -1,14 +1,8 @@
-# 决策记录（本文件：D-044 ~ D-055；更早的 D-001 ~ D-043 见 `decisions-archive.md`）
+# 决策记录（本文件：D-045 ~ D-056；更早的 D-001 ~ D-044 见 `decisions-archive.md`）
 
 > 只写「以后会照着做」的结论：为什么这么定、边界在哪、怎么验证。
 > 新决策追加在末尾，编号递增；超过 80 行就把最老的挪进归档（归档只留痕，不改结论）。
 > 代码注释里提到 D-011 ~ D-015 的地方，去归档里查——编号不变。
-
-## D-044 侧栏第二行说职责；探活回合既不入库也不上屏（2026-12-13，第 69 轮）
-症状：每个 Bot 的第二行要么是名字本身，要么是 `ListMachines: 3 registered…`；点开某个 DM 整屏英文回执（24 条里 24 条）。
-决策：① 同一处样式只许有一套口径 —— 1186 行已定「bot 视图看角色行、`.meta` 让位」，5122 行又写了一段反向的（`display:block/!important`），后写的赢；重复段删掉，不再靠文件顺序决胜负；② 角色行取 `job`，`job` 等于名字或为空时回退 `description` 的第一分句 —— 字段被填成名字是数据现实，界面要能兜；③ **落库口径在两条路径上必须一致**：IPC 有 `skipSession`、runtime 没有，于是探活回合全进 `sessions.json`；服务端补 `skipStore`（`skipSession` 或正文 `ListMachines`）；④ 已经被写脏的历史在渲染层按「user ListMachines + 紧随的机器名/FFI 回执」整串跳过，全跳空时回落欢迎态（不许白屏）。
-边界：不改 `sessions.json`，脏行仍在盘上；空 DM 的欢迎语仍是全局那句，按 Bot 定制另做。
-验收：`prove_sidebar_summary` 12/0（R1 样式唯一、R2 角色回退、P1 服务端 skipStore、P2 界面整串跳过 + 空态回落）；真机 `lm 16→0`、`ffi 8→0`。
 
 ## D-045 空会话要先说「你在跟谁说话」（2026-12-13，第 70 轮）
 症状：清掉探活回执后，空的 Bot 私聊露出全局起步页——「晚上好，我是 Bit Bot / 今天想做什么 / 进入内容工作台」，输入框还写着「给 Bit Bot 发消息…」。
@@ -74,3 +68,9 @@
 决策：① 交接必须分 `mode: box | local`——在箱走一键（搜标题点发表，这是真审批），箱外走手动接力包，不许混着说；② 箱里有稿时永远先点箱里那篇（能一键的 > 要手粘的），本周新稿若也在箱里才由它顶上；③ 箱外稿给 `wx.js handoff` 出的包（`paste.html` 图内联、摘要不进正文、反引号换等宽块 + `README` 三步 + 校验读数），出包前两道闸：无 html 拒、`review.draft_sha1` 对不上当前 draft 拒；④ 箱里 N 篇与本机 M 篇分成两句说，别合并成「待发 N+M 篇」；⑤ 手动接力不计入「待发」口径——北极星要的是「人只审批」，手粘是生产劳动。
 坑：`need_you` 只收已在草稿箱的稿，任何拿 `need_you[0]` 当「这一次的稿」的代码在白名单没通时都会指错；`article.html` 里摘要是一段普通 `<p>`、反引号没渲染，直接粘会重复且露 Markdown。
 验收：`prove_content_workbench` B21–B28（55/0，含 local 模式 `you_do` 含 `paste.html`、`can_attest=false`、出包四闸）；`wx board` 文本板先给箱里那篇、另起一句给箱外那篇。
+
+## D-056 首图是稿子包的一部分，不是正文的一部分；design 必须自带一张（2026-12-14，第 81 轮）
+症状：`publish_readiness` 第一条是「正文一张图都没有」，而 long 体稿天生没图 —— 于是每篇都得有人临时做一张图塞进 `cards/`。到第 80 轮为止 2/2 真稿都是这么来的：只要这一步靠人，Bot 就推不到「可发」，白名单通了也发不出去。第 80 轮那篇《草稿箱堆了 9 篇》更典型：`cards/arch-01.png` 在磁盘上，`article.html` 里 `<img>` 是 0。
+决策：① `design` 收口成 `ensureLeadImage`——正文已有图一张不动；没有图就本机离线渲一张 1200×511@2x（headless Chrome，`cards/cover-01.png`），渲不出来如实回 `no_chrome`，不假装有图；② 首图存在而正文没引用它时由 `renderHtml` 排到最前面——**只改 `article.html`，不碰 `draft.md`**，否则审稿的 `review.draft_sha1` 会被自己作废；③ 同一句话不许在三条 design 入口各写一遍：CLI `wx.js design`、主进程 `main.js`、运行时 `host_ffi.js` 全走 `ensureLeadImage`（`prove_content_workbench` B37 钉住）；④ 新增 `hosts/shared/wechat_cover.js` 必须进 `pack-box.sh` 的 shared 清单，否则包内 `require` 是死簇（`prove_box_pack_list` B1a 会红）。
+坑：按宽度硬切标题会把「9 篇」劈成「9 / 篇是裸稿」——断行只在标点后、按标点强弱排序，不用 flex 排版（页脚会被超长标题顶进正文）。
+验收：`prove_content_workbench` B29–B37（67/0，含真出图 2400×1022、已有图不覆盖、纯文字稿自动补图）；`prove_box_pack_list` 24/24；`gate --all` 65/65；`moon test` 460/460；真稿《草稿箱堆了 9 篇》`<img>` 0→1、`handoff` `images_inlined` 1。

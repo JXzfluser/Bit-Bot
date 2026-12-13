@@ -483,3 +483,9 @@
 | P1 | 箱里 9 篇 + 本机 2 篇被一句「另有 N 篇已就绪」混成一个数 | done | `manual_line` 单起一句「另有 N 篇本机待发（未进箱），要手动接力」；噪声只数箱里 | `prove_content_workbench` B21/B22；`wx board` 文本板；第 80 轮 | 实现 |
 | P1 | 手动接力这条路还没被真人走过一次（粘贴会不会散表、封面尺寸够不够） | next | 真走一遍：出包 → 后台粘贴 → 发表 → `wx.js track --read <n>`，记下耗时与表格/图片是否完好 | `data/wechat-mp/articles/20261213-改了-78-轮界面-北极星还是-0/handoff/README.md` | 人 + 产品 |
 | P2 | `manual_line` 只在 CLI 板出现，GUI 条子看不到箱外稿的出口 | next | 等一次真实使用再决定是否占条子第三行（用户对侧栏行数敏感） | `hosts/shared/wechat_human_board.js`；第 80 轮报告「没做的」 | 产品 + 设计 |
+| P0 | long 体稿没有自动首图，`publish_readiness` 拦在「正文一张图都没有」，每篇都要人临时做图 | done | `design` 走 `ensureLeadImage`：没图就本机离线渲 1200×511@2x（`cards/cover-01.png`）并排进 `article.html`；有图不动；没 Chrome 如实回 `no_chrome` | `prove_content_workbench` B29–B37（67/0）；`prove_box_pack_list` 24/24；真稿 `<img>` 0→1；`harness/reports/2026-12-14-lead-image-by-default.md` | 产品 + 实现 |
+| P1 | 首图只存在于 `cards/`、从没进正文（80 轮那篇 `<img>`=0 就是裸稿） | done | `renderHtml` 把 `cards/cover-01.png` 排到正文最前（只改 `article.html`，不碰 `draft.md`，不作废审稿 sha1） | `prove_content_workbench` B33/B34；真稿 `handoff images_inlined 1` | 实现 |
+| P2 | 新增 `hosts/shared/*.js` 不进 `pack-box.sh` 就是包内死 require | done | 清单补 `wechat_handoff.js` / `wechat_cover.js`；B1a/B1c 复绿 | `prove_box_pack_list` 22/24 → 24/24 | 实现 |
+| P2 | 三条 design 入口（CLI / 主进程 / 运行时）各写一遍同一句逻辑 | done | 全走 `ensureLeadImage`，B37 钉住 | `prove_content_workbench` B37 | 实现 |
+| P2 | 首图只有一种版式（标题 + 体裁 + 日期），复盘/实测/拆解长得一样 | next | 按 `kind` 分 2–3 种版式，颜色与重心不同，仍离线渲 | `hosts/shared/wechat_cover.js` `buildCoverHtml` | 设计 + 实现 |
+| P2 | 正文要「结构图/对照图」时仍得靠 `wx.js card` 或人手做 | next | 把 `card` 的 spec 出图与首图并成一条「图产出」路径，一次 design 出齐 | `scripts/wx.js card` | 实现 |

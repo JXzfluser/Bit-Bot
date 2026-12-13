@@ -485,9 +485,20 @@ async function main() {
   }
 
   if (cmd === "design") {
-    const r = pipe.renderHtml(id);
-    pipe.advance(id, "design", "排版完成");
-    say({ ok: true, id, bytes: r.bytes, html: path.join(pipe.paths.articlesDir, id, "article.html") });
+    /* 没有图就自己出一张首图：`publish_readiness` 第一条是「正文一张图都没有」，
+       靠人临时做图等于 Bot 推不到「可发」。已有图则一张不动。 */
+    const r = pipe.ensureLeadImage(id);
+    pipe.advance(id, "design", r.cover_generated ? "排版完成 + 自动首图" : "排版完成");
+    say({
+      ok: true,
+      id,
+      bytes: r.bytes,
+      cover_generated: r.cover_generated === true,
+      cover: r.cover_path || "",
+      cover_size: r.cover_size || "",
+      cover_error: r.cover_error || "",
+      html: path.join(pipe.paths.articlesDir, id, "article.html"),
+    });
     return;
   }
 
@@ -511,7 +522,29 @@ async function main() {
   }
 
   if (cmd === "cover") {
-    if (!a.file) return fail("缺 --file");
+    /* --auto：本机离线出首图（1200×511 @2x），不联网、不调模型。
+       它是 publish_readiness 的前置（正文要有图、封面要有），靠人临时做图就等于
+       Bot 没法独立把稿推到「可发」。出完要重排一次，article.html 才会带上首图。 */
+    if (a.auto) {
+      const cover = require(path.join(REPO, "hosts/shared/wechat_cover.js"));
+      const r = cover.renderCover({ dir: path.join(pipe.paths.articlesDir, id), force: a.force === true });
+      if (!r.ok) return fail(r.code, r);
+      const re = pipe.renderHtml(id);
+      say({
+        ok: true,
+        id,
+        path: r.path,
+        size: r.w + "×" + r.h,
+        bytes: r.bytes,
+        font_size: r.font_size,
+        lines: r.lines,
+        html_bytes: re.bytes,
+        cover_in_body: re.cover_added,
+        hint: "首图已进 article.html；要上传封面等白名单通了再 wx.js cover --file " + r.path,
+      });
+      return;
+    }
+    if (!a.file) return fail("缺 --file 或 --auto");
     const r = await mp.addMaterialImage(a.file);
     if (r.ok && !r.dry_run) {
       const metaFile = path.join(pipe.paths.articlesDir, id, "meta.json");

@@ -373,6 +373,17 @@ function createWechatPipeline(opts = {}) {
     const body = readFileOr(id, "draft.md", "");
     const meta = readJson(path.join(articleDir(id), "meta.json"), {});
     const out = [];
+    /* 首图是稿子包的一部分，不是正文的一部分：cards/cover-01.png 在、而正文没引用它时，
+       排到最前面。否则读者点开是一屏纯文字，`publish_readiness` 也判「正文一张图都没有」——
+       那条判据查的是 article.html 里的 <img>，不是 cards/ 目录里有几个文件。
+       只动 article.html、不碰 draft.md：改正文会作废审稿结论（review.draft_sha1）。 */
+    const coverFile = path.join(articleDir(id), "cards", "cover-01.png");
+    const coverInBody = /cover-01\.png/.test(body);
+    if (!coverInBody && fs.existsSync(coverFile)) {
+      out.push(
+        `<p style="margin:0 0 20px"><img data-local="${escapeHtml(coverFile)}" alt="封面" style="width:100%;height:auto;display:block" /></p>`,
+      );
+    }
     const lines = body.split(/\r?\n/);
     let i = 0;
     let inList = false;
@@ -442,7 +453,31 @@ function createWechatPipeline(opts = {}) {
       updated_at: new Date(now()).toISOString(),
     }));
     stampStage(id, "design", "排版完成");
-    return { ok: true, html, bytes: Buffer.byteLength(html) };
+    return { ok: true, html, bytes: Buffer.byteLength(html), cover_added: !coverInBody && fs.existsSync(coverFile) };
+  }
+
+  /**
+   * 排版 + 保证有首图。
+   *
+   * 为什么不让「design」只出一份纯文字 html：`publish_readiness` 的第一条就是
+   * 「正文一张图都没有」，而 long 体稿天生没有图——于是每篇都得有人临时做一张图，
+   * 这一步卡住就等于 Bot 推不到「可发」。这里把「没有图就自己出一张」收进设计阶段：
+   * 有图不动、没图才渲封面（离线 headless，不联网）。
+   */
+  function ensureLeadImage(id) {
+    const first = renderHtml(id);
+    if (/<img\b/.test(first.html)) return Object.assign({}, first, { cover_generated: false });
+    let cover = require("./wechat_cover");
+    const made = cover.renderCover({ dir: articleDir(id) });
+    if (!made.ok && made.code !== "cover_exists") {
+      return Object.assign({}, first, { cover_generated: false, cover_error: made.code, cover_hint: made.hint });
+    }
+    const second = renderHtml(id);
+    return Object.assign({}, second, {
+      cover_generated: made.ok === true,
+      cover_path: made.path || "",
+      cover_size: made.ok ? made.w + "×" + made.h : "",
+    });
   }
 
   /**
@@ -1181,6 +1216,7 @@ function createWechatPipeline(opts = {}) {
     reviewArticle,
     overrideReview,
     renderHtml,
+    ensureLeadImage,
     draftPayload,
     publishDraft,
     goLive,

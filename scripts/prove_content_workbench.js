@@ -488,6 +488,107 @@ function cdpUp() {
   fs.rmSync(tmp2, { recursive: true, force: true });
 }
 
+/* ── B29~B34 · 首图（本机离线出图） ─────────────────────────── */
+{
+  const cover = require(path.join(REPO, "hosts/shared/wechat_cover.js"));
+
+  const long = cover.layoutTitle("草稿箱堆了 9 篇，5 篇是裸稿");
+  const longOk = long.lines.length <= 2 && long.lines.length * long.fontSize * 1.2 <= 511 - 166 - 92;
+  if (longOk) ok("B29 长标题两行内收口（" + long.fontSize + "px： " + long.lines.join(" / ") + "）");
+  else bad("B29", JSON.stringify(long));
+  if (long.lines.every((l) => !/^篇/.test(l))) ok("B29b 断行落在标点后，不把「9 篇」劈开");
+  else bad("B29b", JSON.stringify(long.lines));
+
+  const html = cover.buildCoverHtml({ title: "北极星还是 0", kind: "判断复盘", date: "2026-12-14" });
+  if (/北极星还是 0/.test(html) && /判断复盘 · 2026-12-14/.test(html)) ok("B30 封面写标题 + 体裁 + 日期");
+  else bad("B30", "缺标题或页眉");
+  if (!/<img|src=|url\(|@import/.test(html)) ok("B30b 封面不引外部资源（headless 截图不用等网络）");
+  else bad("B30b", "封面里有外链");
+
+  const tmp = fs.mkdtempSync(path.join(require("os").tmpdir(), "bb-cover-"));
+  fs.writeFileSync(path.join(tmp, "meta.json"), JSON.stringify({ title: "改了 78 轮界面，北极星还是 0" }));
+  const chrome = cover.findChrome();
+  if (!chrome) {
+    ok("B31 本机没 Chrome：跳过出图（代码里给 no_chrome 提示，不静默失败）");
+  } else {
+    const r = cover.renderCover({ dir: tmp, date: "2026-12-14" });
+    if (r.ok && r.w === 2400 && r.h === 1022) ok("B31 真出图 2400×1022（1200×511 @2x）");
+    else bad("B31", JSON.stringify(r));
+    const again = cover.renderCover({ dir: tmp, date: "2026-12-14" });
+    if (!again.ok && again.code === "cover_exists") ok("B32 已有首图不覆盖（要重出得 --force）");
+    else bad("B32", JSON.stringify(again));
+    const forced = cover.renderCover({ dir: tmp, date: "2026-12-14", force: true });
+    if (forced.ok) ok("B32b --force 才重出");
+    else bad("B32b", JSON.stringify(forced));
+  }
+  fs.rmSync(tmp, { recursive: true, force: true });
+}
+
+{
+  /* 首图是包的一部分：cards/cover-01.png 在 → article.html 顶上要带它；
+     正文已经引用过就不重复。 */
+  const { createWechatPipeline } = require(path.join(REPO, "hosts/shared/wechat_pipeline.js"));
+  const tmp = fs.mkdtempSync(path.join(require("os").tmpdir(), "bb-coverp-"));
+  const pipe = createWechatPipeline({ dataRoot: tmp, mp: null, now: () => Date.parse("2026-12-14T10:00:00Z") });
+  const a = pipe.newArticle({ title: "封面进不进正文", kind: "实测" });
+  const art = path.join(pipe.paths.articlesDir, a.id);
+  fs.mkdirSync(path.join(art, "cards"), { recursive: true });
+  fs.writeFileSync(path.join(art, "cards", "cover-01.png"), Buffer.alloc(64));
+  fs.writeFileSync(path.join(art, "draft.md"), "第一段正文。\n");
+  const r1 = pipe.renderHtml(a.id);
+  if (r1.cover_added && /<img[^>]+data-local="[^"]*cover-01\.png"/.test(r1.html)) ok("B33 有首图就自动进 article.html 最前面");
+  else bad("B33", JSON.stringify({ added: r1.cover_added, head: r1.html.slice(0, 160) }));
+  fs.writeFileSync(path.join(art, "draft.md"), "![封面](cards/cover-01.png)\n\n第一段正文。\n");
+  const r2 = pipe.renderHtml(a.id);
+  if (!r2.cover_added && (r2.html.match(/cover-01\.png/g) || []).length === 1) ok("B34 正文已经引用了首图就不重复插");
+  else bad("B34", JSON.stringify({ added: r2.cover_added, n: (r2.html.match(/cover-01\.png/g) || []).length }));
+  fs.rmSync(tmp, { recursive: true, force: true });
+}
+
+{
+  /* design 必带首图：没图的稿自己出一张，有图的不动。 */
+  const { createWechatPipeline } = require(path.join(REPO, "hosts/shared/wechat_pipeline.js"));
+  const cover = require(path.join(REPO, "hosts/shared/wechat_cover.js"));
+  const tmp = fs.mkdtempSync(path.join(require("os").tmpdir(), "bb-lead-"));
+  const pipe = createWechatPipeline({ dataRoot: tmp, mp: null, now: () => Date.parse("2026-12-14T10:00:00Z") });
+  const a = pipe.newArticle({ title: "草稿箱堆了 9 篇，5 篇是裸稿", kind: "结果拆解" });
+  pipe.saveDraft(a.id, "第一段正文，没有图。\n");
+  if (!cover.findChrome()) {
+    const r0 = pipe.ensureLeadImage(a.id);
+    if (!r0.cover_generated && r0.cover_error === "no_chrome") ok("B35 没 Chrome 时如实报 no_chrome，不假装出了图");
+    else bad("B35", JSON.stringify({ gen: r0.cover_generated, err: r0.cover_error }));
+  } else {
+    const r0 = pipe.ensureLeadImage(a.id);
+    if (r0.cover_generated && /<img\b/.test(r0.html) && r0.cover_size === "2400×1022") {
+      ok("B35 纯文字稿 design 时自己出一张首图（2400×1022）并进正文");
+    } else bad("B35", JSON.stringify({ gen: r0.cover_generated, size: r0.cover_size }));
+  }
+  fs.rmSync(tmp, { recursive: true, force: true });
+
+  const tmp2 = fs.mkdtempSync(path.join(require("os").tmpdir(), "bb-lead2-"));
+  const pipe2 = createWechatPipeline({ dataRoot: tmp2, mp: null, now: () => Date.parse("2026-12-14T10:00:00Z") });
+  const b = pipe2.newArticle({ title: "已经有图的稿", kind: "实测" });
+  const artB = path.join(pipe2.paths.articlesDir, b.id);
+  fs.mkdirSync(path.join(artB, "cards"), { recursive: true });
+  fs.writeFileSync(path.join(artB, "cards", "arch-01.png"), Buffer.alloc(64));
+  pipe2.saveDraft(b.id, "![结构图](cards/arch-01.png)\n\n正文。\n");
+  const r1 = pipe2.ensureLeadImage(b.id);
+  if (!r1.cover_generated && !fs.existsSync(path.join(artB, "cards", "cover-01.png"))) {
+    ok("B36 正文已经有图：不自作主张再添一张封面");
+  } else bad("B36", JSON.stringify({ gen: r1.cover_generated }));
+  fs.rmSync(tmp2, { recursive: true, force: true });
+}
+
+{
+  /* 三条 design 入口（CLI / 主进程 / 运行时）走同一条「必带首图」的路。 */
+  const mainSrc = fs.readFileSync(path.join(REPO, "hosts/desktop/main.js"), "utf8");
+  const hfSrc = fs.readFileSync(path.join(REPO, "hosts/shared/host_ffi.js"), "utf8");
+  const cliSrc = fs.readFileSync(path.join(REPO, "scripts/wx.js"), "utf8");
+  const uses = (src) => /ensureLeadImage\(/.test(src);
+  if (uses(cliSrc) && uses(mainSrc) && uses(hfSrc)) ok("B37 CLI / 主进程 / 运行时三条 design 入口都走 ensureLeadImage");
+  else bad("B37", JSON.stringify({ cli: uses(cliSrc), main: uses(mainSrc), runtime: uses(hfSrc) }));
+}
+
 /* ── B· 回填栏的三处接线（静态） ───────────────────────────────── */
 {
   const html = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");

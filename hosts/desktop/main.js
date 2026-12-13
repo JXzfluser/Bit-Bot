@@ -4589,8 +4589,10 @@ ipcMain.handle("bitbot:wx:run", async (_e, payload) => {
       return { ok: true, review: pipe.reviewArticle(id) };
     }
     if (action === "design") {
-      const r = pipe.renderHtml(id);
-      return { ok: true, bytes: r.bytes };
+      /* 与 CLI 同一条路：没图的稿自己出一张首图（publish_readiness 第一条就是「正文一张图都没有」）。
+         有图则一张不动。 */
+      const r = pipe.ensureLeadImage(id);
+      return { ok: true, bytes: r.bytes, cover_generated: r.cover_generated === true, cover_error: r.cover_error || "" };
     }
     if (action === "publish") {
       return await pipe.publishDraft(id);

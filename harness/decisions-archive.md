@@ -1,4 +1,4 @@
-# 决策归档（D-001 ~ D-019）
+# 决策归档（D-001 ~ D-044）
 
 > 从 `decisions.md` 移出：主文件有 80 行上限，活着的决策留在主文件。
 > 归档只做留痕，不再更新；要改结论，在主文件写新编号。
@@ -325,3 +325,9 @@ Box 一开机就 `Cannot find module`，只是没人打完包再 require 一遍�
 决策：① 失败卡标题写人话（`第 N 棒没跑通 · 谁 · 第 n/max 次`），机器腔 `【验收】PASS/FAIL` 不许回界面；② 红卡落位后**向前吸收**紧邻的升级卡与「回复失败」成员行（`roomAbsorbFailureNeighbors`），吸收数写 `dataset.absorbed` 便于真机量；③ 汇总卡凡已在上方红卡点过名的失败成员，不再复述原因、不再画接力链（全红时整卡只留「收了几份 / 有没有产物 / 重新执行」）；④ 一份都没收到时不并排写「未收齐（部分完成）」——`收齐 0/1` 已经说完了。
 坑：吸收必须在 `roomAppend` **之后**调用；未进 DOM 时 `previousElementSibling` 恒为 null（首版就死在这，实测 `absorbed=""`）。
 验收：`prove_agency_qa_verdict` 7/0（新增机器腔负向 + 吸收顺序断言）；真机 `esc=0 / qaFail=1 / err=0`，截图 `/tmp/f4.png`。
+
+## D-044 侧栏第二行说职责；探活回合既不入库也不上屏（2026-12-13，第 69 轮）
+症状：每个 Bot 的第二行要么是名字本身，要么是 `ListMachines: 3 registered…`；点开某个 DM 整屏英文回执（24 条里 24 条）。
+决策：① 同一处样式只许有一套口径 —— 1186 行已定「bot 视图看角色行、`.meta` 让位」，5122 行又写了一段反向的（`display:block/!important`），后写的赢；重复段删掉，不再靠文件顺序决胜负；② 角色行取 `job`，`job` 等于名字或为空时回退 `description` 的第一分句 —— 字段被填成名字是数据现实，界面要能兜；③ **落库口径在两条路径上必须一致**：IPC 有 `skipSession`、runtime 没有，于是探活回合全进 `sessions.json`；服务端补 `skipStore`（`skipSession` 或正文 `ListMachines`）；④ 已经被写脏的历史在渲染层按「user ListMachines + 紧随的机器名/FFI 回执」整串跳过，全跳空时回落欢迎态（不许白屏）。
+边界：不改 `sessions.json`，脏行仍在盘上；空 DM 的欢迎语仍是全局那句，按 Bot 定制另做。
+验收：`prove_sidebar_summary` 12/0（R1 样式唯一、R2 角色回退、P1 服务端 skipStore、P2 界面整串跳过 + 空态回落）；真机 `lm 16→0`、`ffi 8→0`。
