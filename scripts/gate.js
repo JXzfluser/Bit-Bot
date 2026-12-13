@@ -109,6 +109,15 @@ function main() {
         encoding: "utf8",
         timeout: 300000,
         maxBuffer: 32 * 1024 * 1024,
+        /* 门禁必须跑在干净环境里：谁在 shell 里 export 过 BITBOT_RUNTIME_PORT /
+           BITBOT_DATA_ROOT（比如正跑着桌面 app 的运行时），那些「自起一个 runtime」
+           的门禁就会撞在同一个端口/数据根上假红（60 轮实测 61/64）。
+           这里统一剥掉 BITBOT_ 前缀：门禁判的是代码，不是我这台机器的运行态。 */
+        env: (() => {
+          const out = {};
+          for (const [k, v] of Object.entries(process.env)) if (!/^BITBOT_/.test(k)) out[k] = v;
+          return out;
+        })(),
       });
       const ms = Date.now() - t0;
       const crash = r.error ? String(r.error.message || r.error) : "";

@@ -380,12 +380,24 @@ const { createDeviceStore } = require("./runtime_devices");
   /* 界面里的闭环动作：开工（认领 + 落施工单）、关单（现跑门禁取证）、巡检一次。
      共同点：都是 spawn `scripts/issue_loop.js` —— 服务端不自己拼 GitHub 调用，
      也不在这里重写「怎么判证据」。关单慢（要现跑全量门禁），超时给足。 */
+  /* 子进程环境要干净：runtime 自己带 BITBOT_RUNTIME_PORT / BITBOT_DATA_ROOT，
+     原样透传会让 `gate --all` 里那些「起一个自己的 runtime」的门禁撞在同一个
+     端口/数据根上，凭空红 3~4 组（60 轮实测：界面点关单 61/64，shell 里 64/64）。
+     只剥 BITBOT_ 前缀；MOON_HOME / PATH / HOME 照旧继承。 */
+  const cleanEnv = () => {
+    const out = {};
+    for (const [k, v] of Object.entries(process.env)) {
+      if (!/^BITBOT_/.test(k)) out[k] = v;
+    }
+    return out;
+  };
+
   const runIssueCliLong = (argv, ms) => {
     const r = spawnSync(process.execPath, [ISSUE_LOOP].concat(argv), {
       cwd: REPO_ROOT,
       encoding: "utf8",
       timeout: ms || 300000,
-      env: process.env,
+      env: cleanEnv(),
     });
     return { code: r.status === null ? 1 : r.status, out: (r.stdout || "").trim(), err: (r.stderr || "").trim() };
   };

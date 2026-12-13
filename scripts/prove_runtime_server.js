@@ -1006,6 +1006,14 @@ async function main() {
       "issue.close",
       "issue.patrol",
     ];
+    /* 60 轮真机踩到的：界面点关单红 61/64、shell 同命令 64/64 ——
+       原因是 spawn 子进程继承了 BITBOT_RUNTIME_PORT / BITBOT_DATA_ROOT，
+       `gate --all` 里自起 runtime 的门禁撞在同一个端口上。子进程环境必须剥 BITBOT_。 */
+    const rsSrc = fs.readFileSync(path.join(REPO, "hosts/shared/runtime_server.js"), "utf8");
+    check("W-ENV issue.* 的子进程环境剥掉 BITBOT_ 前缀（否则门禁撞端口，界面关单假红）",
+      /const cleanEnv = \(\) =>/.test(rsSrc) && /if \(!\/\^BITBOT_\/\.test\(k\)\)/.test(rsSrc) &&
+      /env: cleanEnv\(\)/.test(rsSrc));
+
     const unexpected = writes.map((m) => m.name).filter((n) => !WRITE_ALLOW.includes(n));
     check("写方法只有点过名的那几个", unexpected.length === 0, unexpected);
     check("回合三件套在册", ["turn", "turn.approval", "turn.cancel"].every((n) => names.includes(n)), names);

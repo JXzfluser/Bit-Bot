@@ -31423,6 +31423,11 @@
     detail.hidden = true;
     wrap.appendChild(detail);
 
+    /* 关单失败的原因要留在卡上：detail 每次 tick 都会重建，
+       所以失败输出单独存一份，由 renderDetail 负责贴回去。 */
+    let lastIssue = null;
+    let lastOut = "";
+
     let poll = null;
     let num = 0;
     function stop() { if (poll) { clearInterval(poll); poll = null; } }
@@ -31447,6 +31452,7 @@
         });
         detail.appendChild(open);
       }
+      if (lastOut) detail.appendChild(node("pre", "bic-out", lastOut));
     }
 
     function tick() {
@@ -31454,6 +31460,7 @@
       if (!r || typeof r.call !== "function" || !num) return;
       r.call("issue.get", num).then((res) => {
         if (!res || !res.ok || !res.issue) return;
+        lastIssue = res.issue;
         renderDetail(res.issue);
         if (res.issue.title) headInfo.textContent = "#" + num + " · " + res.issue.title;
         const st = I.stateOf(res.issue.labels);
@@ -31533,9 +31540,9 @@
             ? tr("issueCardCloseRejected", { why })
             : tr("issueCardCloseFailed", { err: why });
           if (lines.length) {
+            lastOut = lines.slice(-8).join("\n");
             detail.hidden = false;
-            const pre = node("pre", "bic-out", lines.slice(-6).join("\n"));
-            detail.appendChild(pre);
+            renderDetail(lastIssue || {});
           }
           tick();
           return;
