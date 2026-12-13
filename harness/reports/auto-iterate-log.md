@@ -2128,3 +2128,111 @@ moon test 460/460（/tmp/moon-full）；gate --all 35/35（修复前 33/35，两
   /v1/turn」作为无人值守通道（需用户授权登记设备，不自行造凭证）。
 - hosts/ 侧改动（wx_card.js / host_ffi.js / index.html / preload.js / main.js 等）按
   提交边界留在工作区，未提交；本轮只提交 harness/、docs/、scripts/。
+
+## 2026-12-12 · 侧栏摘要收口 + 草稿箱去重
+
+**侧栏摘要口径回归（P1 → done）**
+- 真窗口 meta n=14、leak=[]；纯函数真源 `hosts/shared/sidebar_summary.js`
+- `prove_sidebar_summary` 9/0（含 L1）；shot `harness/reports/shots/2026-12-12-sidebar-summary.png`
+- 报告 `harness/reports/2026-12-12-sidebar-summary.md`
+
+**草稿箱去重（P0 → done）**
+- 补 `draftDelete` + `wx.js drafts` / `draft-delete --media --yes`
+- 删 OS v1 + 「6 步：稿子…」近稿；保留终版《一个人的内容团队：6 步从找题走到待发》
+- 草稿箱 9→7；本地 publish.json 标 `deleted_from_draft_box`；未群发
+- `prove_wechat_pipeline` 90/0（W-08b/c）；报告 `harness/reports/2026-12-12-draft-dedup.md`
+
+**下一刀候选**：对标稿对话闭环仍卡 GUI（锁屏历史）；或 Agency/产品面未阻塞项（C2 人闸发布仍 blocked）。
+
+## 2026-12-12 · 对标稿对话闭环收口
+
+- 解锁后在 `sess-fe5f6afc` 确认 arch；首次 review 因 `A（十分钟）` 标记被 blocker；改 `A.`/`B.` 后二次过。
+- 进草稿箱 media_id=`…pZ4A_3r0ofAP`；人味 92；四图齐全；未群发。
+- 报告 `harness/reports/2026-12-12-arch-article-loop.md`；shot `harness/reports/shots/2026-12-12-arch-article-done.png`。
+- 附带：侧栏摘要 prove 9/0、OS 草稿去重 9→7→8（新稿入箱）。
+
+## 2026-12-12 · waitTurn + wx card
+
+1. **sim_user 挂死**：`data-state=done` 被当成仍在忙 → `isTurnIdle` 认 done/隐藏行；prove 4/0；短句 smoke `waited_ms=4041`。
+2. **wx.js card**：`--file` → `renderCardsFromSpec` 写 `meta.cards`；prove 4/0。
+3. 报告：`harness/reports/2026-12-12-sim-wait-and-wx-card.md`。
+
+## 2026-12-12 · 待发口径诚实
+
+- 抽出 `isInDraftBoxForHuman` / `isRemovedFromDraftBox`；board 与 north_star 同谓词。
+- 撤箱稿 who=done「已从草稿箱移除」；ready_now 9→7；need_you 不含两篇 OS 旧稿。
+- `prove_wechat_pipeline` 94/0（W-79b–e）；报告 `harness/reports/2026-12-12-draft-box-honesty.md`。
+
+## 2026-12-12 · digest 回填
+
+- `ensureDigest`：正文「摘要：」→ meta.digest（已有不覆盖）；`reviewArticle` 先回填再审。
+- prove 100/0（W-19b–g）；对标稿重审 `warns=[]`、人味 92。
+- 报告 `harness/reports/2026-12-12-digest-sync.md`。
+
+## 2026-12-13 · 内容工作台脊柱
+
+- Host 切片：`pickLiveContentRoom` + 欢迎主 CTA「进入内容工作台」+ 房内 strip（board / you_do / 打开成稿）。
+- 场景包降为次要；无内容房时 CTA 切「组建内容团队」。
+- prove 9/0；wechat board 门仍 100/0；shot `harness/reports/shots/2026-12-13-content-workbench.png`。
+- Freeze 保持：不搬 230 角色 / NEXUS / 安装器进内核。
+
+## 2026-12-13 · 人发交接
+
+- strip「复制标题」：`publishHandoffTitle` / `#wb-copy-title`；优先 need_you 标题搜草稿箱。
+- `wx.js board`：人话状态板 + `--json`；`humanBoardView` 剥 media_id。
+- prove_content_workbench **12/0**；shot `shots/2026-12-13-publish-handoff.png`；报告 `2026-12-13-publish-handoff.md`。
+- 机器立稿目标 `g-mxk87ji1` / `g-mxk8fin5` → done；人发只留 `g-mxk88dxx` blocked。
+- 北极星仍 published=0；工程不替点发表。
+
+## 2026-12-13 · 全面推进（交接/卫生/播种闸）
+
+- 选题 5/5 挂 `article_id`；北极星新增 `publish_handoff` + 重复组度量。
+- `wx find` / `track --title`；欢迎卡去 media_id、CTA 带待发数、可复制优先标题。
+- `self_drive_day`：待发时不种立稿；误种 `g-mxl5z01e` 已收口。
+- prove：ops 5/0、seed 2/0、workbench 12/0；报告 `2026-12-13-ops-handoff-hygiene.md`。
+- 人发仍 blocked；桌面已重启对齐 board=7。
+
+- 追加：statusBoard `boardSafeRow` 剥 raw media_id；W-79f；pipeline 101/0；`examples/publish-one.md`。
+
+## 2026-12-13 · Architecture deepen（六候选全落地）
+
+- `wechat_readiness` / `wechat_human_board` / `wechat_review`；pipeline 双车道 + markDeleted。
+- wx:list 红action；north_star/self_drive/check_harness 改共用模块；GLOSSARY.md。
+- prove_arch_deepen + pipeline 101/0 + harness 128/0。
+
+### 第 29 轮：先定产品，再谈功能（产品一页纸 + 产品护栏 + 门禁收口）
+
+**用户问题**：项目「完全不知道方向了」，问怎么在这个基础上快速做一个产品。
+
+**判断**：不是没方向，是三个产品挤在一个仓库：底座（MoonBit 内核 + 234 能力矩阵 + 三端）、
+容器（桌面壳的 Bot/群/会话/工作区）、以及唯一跑通的公众号内容闭环。方向要砍出来，
+不是想出来。产出 `docs/product/one-pager.md`：产品定义（一句话题目进 → 可发稿出）、
+给谁（一个人写公众号）、砍什么（不做通用 Agent 平台/多 Bot/多端/多平台分发）、
+两周计划（D1 真发表 → D2–D5 三屏 → D6–D7 三个陌生人各发一篇 → 只修他们的卡点）。
+
+**核对到的事实（写在报告里，不美化）**：本周待发 7 篇、已发 0 篇、阅读样本 0 条；
+`data/wechat-mp/articles` 有 7 篇 publish、其中 5 篇 `cards=0`。产品闭环从未被验证过一次。
+《一张图看懂我们的 Agent 怎么跑完一件事》昨夜已进草稿箱（23:19），但四张图落在公共
+`data/wechat-mp/cards/`，没进这篇稿的 `meta.cards` —— 这正是「图不跟稿」的现场证据。
+
+**本轮改动**：
+1. `hosts/shared/host_ffi.js`（未提交，按边界留工作区）：`card` 不带 id 时返回
+   `warn=card_not_filed` + 明确提示；`publish` 回执带上 `cards` 数量，为 0 时追加
+   `warn=no_cards_in_article`。产品承诺是「正文 + 四张图一起进草稿箱」，现在工具自己会说没做到。
+2. `docs/product/one-pager.md`：产品一页纸。
+3. `scripts/gate.js`：把 12 条已写、已通过、但没挂门禁的 prove 收进 `--all`
+   （35 → 47 条）。这 12 条来自 12-13 09:58 的并行改动，逐条实跑全绿才挂。
+
+**验证**：eval_wechat PASS；harness_audit 47/0；check_harness 128/0；
+gate --all **43/47**（不是全绿，见下）。
+
+**未通过（全部来自 09:58 那条并行改动，尚未收口）**：
+- `prove_copy_contract`：新增「阶段闸 / runbooks / LLM 参数」面板 10 处硬编码中文 + 5 处拼句，
+  静态表单 label（温度/最大 token/测连通）没挂 `data-i18n`。
+- `prove_runtime_parity`：`llm.upsertProvider`、`llm.saveSampling`、`llm.test`、`runbooks.list`
+  四个通道已进 preload 和服务端没有实现；`wx.article` 未登记归属。
+- `prove_room_relay`：deliverable 通知出现两份（C 判据）。
+- `prove_stage_artifact_contract`：SF-04 模板「host_ffi 种子 ↔ 首次落盘产物」不一致。
+
+**下一轮（按顺序）**：先补 4 个服务端方法或把通道撤下（二选一，不留半截）；
+再收 i18n；再看 SF-04 与 room_relay 的重复通知。产品侧第一件事仍是 D1：真发一篇。

@@ -14,8 +14,8 @@
 | P0 | `moon fmt` 工具链漂移 | blocked | 三选一拍板：固定 CI Moon 版本 / 只检查改动文件 ratchet / 全仓迁移；选定后 `moon fmt --check` 绿 | 最新工具链 `/tmp/moon-latest` 可复现；约 11527 处 `} derive(`，分支改动 `.mbt` 108 个 | 用户 + Harness |
 | P0 | 提交并推送 PR #35 修复 | done | 两处修复 + Android 夹具已提交推送；`agent-eval` 绿、APK 全量 250/250 | `03b4f5c8`、`ed8d7cf4`、`ae1fbe0a`；APK 全量本地 BUILD SUCCESSFUL；`moon` 仍 red | 产品 |
 | P0 | 新稿 + 四张贴图 + 真草稿箱 | done | 标题 ≤22 字；正文 ≥600 字、有表格/清单、A/B 在末尾；review `blockers=[]` `warns=[]`、人味 ≥85；cover/point 1080×1440、end 1080×1080；`cover` 拿真 `thumb_media_id`、`publish` 拿真 `media_id`；草稿箱按 `media_id` 可查且无同名重复 | `data/wechat-mp/articles/20261212-我毙掉-2-篇-AI-稿-改出-3-条审稿规矩/`；`scripts/wx_cards.js`；`docs/wechat-content/09-cards.md`；`harness/reports/2026-12-12-wechat-card-loop.md`；review 人味 92、969 字；draft `total=4` 命中、旧版不在 | 产品 + Harness |
-| P1 | 长指令拆分风险复核 | next | 先复现真实粘贴含换行的一段 DM 指令，确认是否只产生一条 user message；若是产品缺陷，改为换行只当内容，并补 `prove` 覆盖 | 本轮用自动化键盘输入发四张卡参数，被拆成 5 条片段，Bot 无法一次拿全参；真实粘贴尚未验证，见报告「还没完成」 | 产品 + Host |
-| P1 | `wx.js card` 子命令 | later | `wx.js card --file <json>` 复用 `wx_cards.js`；不再要求调用方区分 Electron/Chrome | `scripts/wx_cards.js` 已可独立跑；CLI 尚未接线 | Harness |
+| P1 | 长指令拆分风险复核 | done | 粘贴/fill 含换行只产生一条 user message；`Shift+Enter` 换行不发送；`prove_composer_multiline` 绿；归属写入报告 | 复现：粘贴/fill 正确；`keyboard.type` 裸 `\\n` 为自动化反模式；`harness/reports/2026-12-12-composer-multiline.md`；`scripts/prove_composer_multiline.js` | 产品 + Host |
+| P1 | `wx.js card` 子命令 | done | `wx.js card --file <json>` 复用 `wx_cards.js`；不再要求调用方区分 Electron/Chrome | `renderCardsFromSpec`；`prove_wx_card_cli` 4/0；`harness/reports/2026-12-12-sim-wait-and-wx-card.md` | Harness |
 | P2 | 两篇草稿与内容侧 | frozen | 用户已判定成稿不可用；不重写、不立第三篇、不删除；只有用户重新给出可用标准才恢复 | 两篇 `media_id` 保留在草稿箱；`published_this_week=0` | 用户 + 产品 |
 | P0 | 对话上下文断链修复 | done | DM 会话的上下文槽位不因 activeBotId/切会话/重启/迟到列表而改变；Host 从会话标题解析 Bot；真内核复现错 Bot 失忆、纠回后恢复 | `hosts/shared/session_identity.js`、`prove_session_identity` 17/0、`prove_session_context_continuity` 5/0、`harness/reports/2026-12-11-session-context-identity.md`；`gate --all` 34/34 | 产品 + Host |
 | P1 | 非 DM 会话绑定 bot_id | later | 普通会话（标题是首句）在 session store 落 `bot_id`，切 Bot 后上下文不再分槽 | 当前仍依赖调用方 `botId`；ADR 0011 补记、D-014 | Harness |
@@ -113,9 +113,28 @@
 
 | 优先级 | 任务 | 状态 | 验收标准 | 证据路径 | 负责人/角色 |
 |---|---|---|---|---|---|
-| P0 | 对标稿走完对话闭环 | 阻塞（Mac 锁屏） | sess-fe5f6afc 里确认 arch 图后，Bot 真跑成稿→review 无 blocker→四图→cover→publish 进草稿箱；报告含 media_id | `data/wechat-mp/cards/arch-1797072603876.png`、`data/desktop/sessions.json` | 迭代负责人 |
-| P0 | 草稿箱去重 | 待做 | 《一个人的内容团队 OS》v1 与新对标稿只留终版；旧版 draft/delete | `data/wechat-mp/articles/*/publish.json` | 迭代负责人 |
+| P0 | 对标稿走完对话闭环 | done | sess-fe5f6afc 确认 arch 后成稿→review 无 blocker→四图→cover→publish 进草稿箱；报告含 media_id | article `20261212-一张图看懂我们的-Agent-怎么跑完一件事`；media `…pZ4A_3r0ofAP`；人味 92；`harness/reports/2026-12-12-arch-article-loop.md` | 迭代负责人 |
+| P0 | 草稿箱去重 | done | 《一个人的内容团队 OS》v1 与近稿只留终版；旧版 draft/delete | 终版 `…SHN0YbQ…`；删 v1+近稿；`wx.js drafts/draft-delete`；`harness/reports/2026-12-12-draft-dedup.md`；prove 90/0 | 迭代负责人 |
 | P1 | 无人值守对话通道 | 待拍板 | 设备凭证登记后 /v1/turn 可替代 GUI 发消息；不自行造凭证 | `docs/adr/0008-remote-turn-auth-and-sandbox.md` | 人 + 内核 |
 | P1 | decisions.md 归档约定 | 待拍板 | 超 80 行时旧决定移入 archive 且指针可查；不改结论 | `harness/decisions.md`（现 74 行） | 人 |
-| P1 | 侧栏摘要口径回归 | 已修待验 | 重启后侧栏不再出现 Host FFI 施工行；prove 或目检截图 | `hosts/desktop/index.html` botLastTextFromMessages | 桌面 |
-| P2 | wx.js card 子命令 | 待做 | CLI 一条命令出四图并写回 meta.cards | `scripts/wx_cards.js` | 工具 |
+| P1 | 侧栏摘要口径回归 | done | 重启后侧栏不再出现 Host FFI 施工行；prove 绿；目检截图 | `hosts/shared/sidebar_summary.js`；`scripts/prove_sidebar_summary.js`；`harness/reports/2026-12-12-sidebar-summary.md`；shot `harness/reports/shots/2026-12-12-sidebar-summary.png` | 桌面 |
+| P2 | wx.js card 子命令 | done | CLI 一条命令出四图并写回 meta.cards | `wx.js card --file`；`prove_wx_card_cli` 4/0；`2026-12-12-sim-wait-and-wx-card.md` | 工具 |
+| P1 | sim_user waitTurn 挂死 | done | 长回合后 say 在数秒内返回；`done` 算空闲 | `scripts/sim_user.mjs` isTurnIdle；`prove_sim_user_wait` 4/0；smoke waited_ms≈4s | 工具 |
+| P0 | 待发口径诚实（删箱不催发） | done | 标 `deleted_from_draft_box` 的稿不进 need_you / 不算待发 | `wechat_draft_box.js`；prove W-79b–e；ready 9→7；`2026-12-12-draft-box-honesty.md` | 产品 + Host |
+| P1 | digest 回填消假 warn | done | 正文有「摘要：」则 review 无 digest_missing；不覆盖已有 meta | `ensureDigest`；W-19b–g；对标稿重审 warns=[]；`2026-12-12-digest-sync.md` | 产品 + Host |
+| P0 | 内容工作台脊柱 | done | 主 CTA 进内容房；strip 人话 board + 打开成稿；无 media_id；不进内核 | `content_workbench.js`；`prove_content_workbench` 9/0；`2026-12-13-content-workbench.md`；shot | 产品 + Host |
+| P0 | 人发交接（复制标题 + wx board） | done | strip「复制标题」；`wx board` 人话无 media_id；prove 12/0；机器立稿目标收口 | `publishHandoffTitle`；`wx.js board`；`prove_content_workbench` 12/0；`2026-12-13-publish-handoff.md`；shot | 产品 + Host |
+| P0 | 人审发布 1 篇 + track | blocked | 公众号后台点发表；告标题后 `wx track --title` 回填 | `g-mxk88dxx`；`published_this_week` 0→≥1 | 人 + 产品 |
+| P0 | 交接度量 + 选题卫生 | done | north_star `publish_handoff`；选题 5/5 挂稿；`wx find/track --title`；欢迎卡无 media_id | `2026-12-13-ops-handoff-hygiene.md`；prove ops 5/0 | 产品 + Host |
+| P0 | WeChat Host deepen（六候选） | done | readiness/human_board/review 模块；双车道；删箱打标；list 红action | `GLOSSARY.md`；`prove_arch_deepen`；`2026-12-13-arch-deepen.md` | 产品 + Host |
+| P0 | self_drive 待发时不立新稿 | done | 有草稿箱待发时不种「立下一篇」；跳过已挂 article_id 选题 | `self_drive_day.js`；`prove_self_drive_seed` 2/0 | Harness |
+
+## 第 29 轮（产品定调后）
+
+| 优先级 | 任务 | 状态 | 验收标准 | 证据路径 | 负责人/角色 |
+|---|---|---|---|---|---|
+| P0 | D1 真发表一篇并回填 | 待做（要人点发表） | `published_this_week` 0→1；reading 样本 ≥1 | `harness/reports/north-star-latest.md` | 人 + 迭代负责人 |
+| P0 | 图必须跟稿 | 已修待验（host_ffi 未提交） | 新稿 publish 回执 `cards=4`；无 id 渲图返回 `card_not_filed` | `hosts/shared/host_ffi.js` | 桌面 |
+| P0 | 4 条红门禁收口 | 待做 | gate 47/47；不留半截通道 | `prove_copy_contract` / `prove_runtime_parity` / `prove_room_relay` / `prove_stage_artifact_contract` | 桌面 + 内核 |
+| P1 | 三屏收口（今天/稿子/草稿箱） | 待做 | 首屏入口 ≤3；稿子屏四图与审稿原文同屏 | `docs/product/one-pager.md` | 桌面 |
+| P1 | 3 个陌生人各发一篇 | 待做 | 3/3 在 30 分钟内拿到可发稿；卡点有复现步骤 | 用户访谈记录 | 产品 |

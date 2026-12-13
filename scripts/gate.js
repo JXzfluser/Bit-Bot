@@ -51,6 +51,18 @@ const GATES = {
   prove_session_identity: "prove_session_identity.js",
   prove_deploy_assets: "prove_deploy_assets.js",
   prove_public_site: "prove_public_site.js",
+  prove_agency_activation: "prove_agency_activation.js",
+  prove_agency_qa_verdict: "prove_agency_qa_verdict.js",
+  prove_arch_deepen: "prove_arch_deepen.js",
+  prove_chat_type_surface: "prove_chat_type_surface.js",
+  prove_composer_multiline: "prove_composer_multiline.js",
+  prove_content_workbench: "prove_content_workbench.js",
+  prove_felt_loop: "prove_felt_loop.js",
+  prove_publish_handoff_ops: "prove_publish_handoff_ops.js",
+  prove_self_drive_seed: "prove_self_drive_seed.js",
+  prove_sidebar_summary: "prove_sidebar_summary.js",
+  prove_sim_user_wait: "prove_sim_user_wait.js",
+  prove_wx_card_cli: "prove_wx_card_cli.js",
 };
 
 function main() {
