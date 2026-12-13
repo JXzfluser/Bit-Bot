@@ -410,3 +410,7 @@
 | P0 | 一次失败在群里被写成四层、同一句原因读三遍 | done | 红卡标题人话；向前吸收升级卡与「回复失败」行；汇总卡已点名成员不复述、全红不画接力链；`prove_agency_qa_verdict` 7/0（含机器腔负向 + 吸收顺序） | `/tmp/f2.png`、`/tmp/f4.png`、`harness/reports/2026-12-13-room-failure-merge.md`；第 68 轮 | 产品 + 实现 |
 | P1 | 侧栏成员行副标题等于名字（「情报侦察员 / 情报侦察员」） | next | 副标题换成角色一句话职责或最近一次产出，不再重复名字 | `hosts/desktop/index.html` 成员列表渲染 | 设计 + 实现 |
 | P1 | 群聊「下一步」条与红卡仍各留一句「没跑通」 | next | 下一步条只留动作（回复 / 去指挥台），失败事实只在红卡出现一次 | 群聊底部 next-step bar | 实现 |
+| P0 | 侧栏第二行是名字本身或 `ListMachines: 3 registered…` 回执 | done | 删 `ui_v16.css` 5122 反向覆盖（样式只留一套）；`job` 等于名字时回退 `description`；`prove_sidebar_summary` R1/R2 | `/tmp/g2.png`、`harness/reports/2026-12-13-sidebar-role-and-probe.md`；第 69 轮 | 设计 + 实现 |
+| P0 | 探活回合 `ListMachines` 被落库，DM 整屏英文回执（24/24、40/60 条） | done | runtime 落库补 `skipStore`（IPC 早有的口径）；界面按「user + 紧随回执」整串跳过、全跳空回落欢迎态；`prove_sidebar_summary` P1/P2 | `/tmp/g5-dm.png`、`/tmp/g5-bitbot.png`；第 69 轮 | 实现 |
+| P1 | 空 DM 显示 Bit Bot 的全局欢迎语（「晚上好，我是 Bit Bot。」） | next | 空 Bot DM 显示按 Bot 定制的空态（头像 + 名字 + 一句职责 + 一个可点的起步动作） | `hosts/desktop/index.html` `welcomeMarkup()` | 设计 + 实现 |
+| P1 | `sessions.json` 里的探活脏行仍在盘上 | next | 一次性清理脚本（只删 `ListMachines` 回合三连），跑前备份，跑后报删除条数 | `data/desktop/sessions.json` | 实现 + 人确认 |

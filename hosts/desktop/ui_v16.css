@@ -5115,14 +5115,10 @@ body.grok-ui #agents .sess-main .name {
   line-height: 19px !important;
   letter-spacing: -.004em;
 }
-body.grok-ui:not(.v16-view-rooms) #agents .sess-main .meta {
-  display: block !important;
-  max-height: 17px;
-  color: rgba(28, 28, 28, .52) !important;
-  font-size: 12.5px !important;
-  line-height: 17px !important;
-}
-body.grok-ui #agents .sess-main .v16-row-role { display: none !important; }
+/* 第 69 轮：这里原本有一整段（meta display:block + 角色行 display:none，都带
+   !important），把上面 1186 行「bot 视图只看角色」整条反向覆盖 —— 侧栏第二行于是
+   变成内核回执「ListMachines: 3 registered…」或名字本身。规则只留一套，本段删除。 */
+
 body.grok-ui #agents .sess-main .v16-room-preview {
   color: rgba(28, 28, 28, .52) !important;
   font-size: 12.5px !important;

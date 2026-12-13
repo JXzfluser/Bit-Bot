@@ -1,0 +1,241 @@
+#!/usr/bin/env node
+"use strict";
+
+/**
+ * prove_sidebar_summary — 侧栏摘要不漏 Host FFI / 施工行
+ *
+ * 验收（backlog P1「侧栏摘要口径回归」）：
+ *   重启后侧栏不再出现 Host FFI 施工行；与正文 debug-only 同口径；
+ *   用户自己说的话（哪怕带调试词）仍可当摘要。
+ *
+ * 门禁：
+ *   U*  纯函数（hosts/shared/sidebar_summary.js）
+ *   S*  index.html 仍挂同一套跳过逻辑（防漂移）
+ *   L1  真窗口（有 9333 时）：#agents .meta 无 Host FFI 泄漏
+ */
+
+const fs = require("fs");
+const path = require("path");
+const http = require("http");
+
+const REPO = path.resolve(__dirname, "..");
+const {
+  botLastTextFromMessages,
+  isDebugOnlyAssistantText,
+  isHostNotice,
+} = require(path.join(REPO, "hosts", "shared", "sidebar_summary.js"));
+
+let pass = 0;
+let fail = 0;
+const ok = (m) => {
+  pass++;
+  console.log("  ✓ " + m);
+};
+const bad = (m, d) => {
+  fail++;
+  console.log("  ✗ " + m + (d ? " — " + String(d).slice(0, 220) : ""));
+};
+
+console.log("Sidebar summary proof");
+
+/* ---- U1 跳过 Host FFI / 施工行，落到真实回复 ---- */
+{
+  const got = botLastTextFromMessages([
+    { role: "user", text: "帮我看看稿" },
+    { role: "assistant", text: "好，我先读 Brief。" },
+    { role: "assistant", text: "Host FFI results applied: bot_update" },
+    { role: "assistant", text: "已计划 Host 效果（GP-01）。Host 需经渠道 FFI 发送。" },
+  ]);
+  if (got === "好，我先读 Brief。") ok("U1 跳过 FFI/施工行，摘要落到真实回复");
+  else bad("U1", got);
+}
+
+/* ---- U2 用户带调试词仍可当摘要 ---- */
+{
+  const got = botLastTextFromMessages([
+    { role: "assistant", text: "Host FFI results applied: x" },
+    { role: "user", text: "我看到 Host FFI results applied 了吗？" },
+  ]);
+  if (got === "我看到 Host FFI results applied 了吗？") {
+    ok("U2 用户消息带调试词仍展示");
+  } else bad("U2", got);
+}
+
+/* ---- U3 Host 告警不进摘要 ---- */
+{
+  const got = botLastTextFromMessages([
+    { role: "assistant", text: "八段闸口已走完，稿子进了草稿箱。" },
+    { role: "assistant", text: "这次没有完成对话：模型超时" },
+    { role: "assistant", text: "联网搜索未启用：请在设置里打开" },
+  ]);
+  if (got === "八段闸口已走完，稿子进了草稿箱。") ok("U3 Host 告警跳过");
+  else bad("U3", got);
+}
+
+/* ---- U4 空白 / 全 debug → 空串 ---- */
+{
+  const empty = botLastTextFromMessages([]);
+  const allDbg = botLastTextFromMessages([
+    { role: "assistant", text: "booting MoonBit kernel…" },
+    { role: "assistant", text: "[host] ADR 0002 path" },
+  ]);
+  if (empty === "" && allDbg === "") ok("U4 无可用正文时返回空串");
+  else bad("U4", JSON.stringify({ empty, allDbg }));
+}
+
+/* ---- U5 空白折叠 ---- */
+{
+  const got = botLastTextFromMessages([
+    { role: "assistant", text: "第一行\n\n第二行   多空格" },
+  ]);
+  if (got === "第一行 第二行 多空格") ok("U5 空白折叠成单行");
+  else bad("U5", got);
+}
+
+/* ---- U6 分类器口径 ---- */
+{
+  const a = isDebugOnlyAssistantText("Host FFI results applied: ok");
+  const b = isDebugOnlyAssistantText("已计划 Host 效果（CM-0205）。Host 执行。");
+  const c = isDebugOnlyAssistantText("好，我先读 Brief。");
+  const d = isHostNotice("这次没有完成对话：x");
+  const e = isHostNotice("正常回复");
+  if (a && b && !c && d && !e) ok("U6 isDebugOnly / isHostNotice 分类");
+  else bad("U6", JSON.stringify({ a, b, c, d, e }));
+}
+
+/* ---- S1 index.html 仍挂同一套跳过 ---- */
+{
+  const html = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const idx = html.indexOf("function botLastTextFromMessages");
+  const chunk = idx >= 0 ? html.slice(idx, idx + 900) : "";
+  const hasFn = idx >= 0;
+  const skipsNotice = /isHostNotice\(txt\)/.test(chunk);
+  const skipsDebug =
+    /DEBUG_LINE_RE\.test\(String\(txt\)\)/.test(chunk) &&
+    /DEBUG_HINT_RE\.test\(String\(txt\)\)/.test(chunk);
+  const keepsUser = /role !== "user"/.test(chunk);
+  const hasFfiLiteral = /Host FFI results applied/.test(html);
+  if (hasFn && skipsNotice && skipsDebug && keepsUser && hasFfiLiteral) {
+    ok("S1 index.html botLastTextFromMessages 跳过 notice+debug，用户行保留");
+  } else {
+    bad(
+      "S1",
+      JSON.stringify({ hasFn, skipsNotice, skipsDebug, keepsUser, hasFfiLiteral }),
+    );
+  }
+}
+
+/* ---- S2 shared 文件存在且导出齐全 ---- */
+{
+  const shared = fs.readFileSync(
+    path.join(REPO, "hosts/shared/sidebar_summary.js"),
+    "utf8",
+  );
+  if (
+    /botLastTextFromMessages/.test(shared) &&
+    /Host FFI results applied/.test(shared) &&
+    /module\.exports/.test(shared)
+  ) {
+    ok("S2 hosts/shared/sidebar_summary.js 为纯函数真源");
+  } else bad("S2", "shared module missing exports");
+}
+
+/* ---- 第 69 轮：侧栏第二行是职责，不是回执/名字；探活回合不进对话 ---- */
+{
+  const html = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const v16js = fs.readFileSync(path.join(REPO, "hosts/desktop/ui_v16.js"), "utf8");
+  const v16css = fs.readFileSync(path.join(REPO, "hosts/desktop/ui_v16.css"), "utf8");
+  const runtime = fs.readFileSync(path.join(REPO, "hosts/shared/runtime_server.js"), "utf8");
+
+  /* R1：bot 视图第二行是角色行，meta 必须让位；且不许再有「反向覆盖」那一段。 */
+  const metaHidden = /body\.grok-ui:not\(\.v16-view-rooms\) #agents \.sess-main \.meta \{ display: none !important; \}/.test(v16css);
+  const roleShown = /body\.grok-ui #agents \.sess-main \.v16-row-role \{[^}]*font-size/s.test(v16css);
+  const noReverse = !/body\.grok-ui:not\(\.v16-view-rooms\) #agents \.sess-main \.meta \{[^}]*display: block !important/s.test(v16css);
+  if (metaHidden && roleShown && noReverse) ok("R1 bot 视图只有角色行：meta 隐藏、角色行可见、无反向覆盖");
+  else bad("R1 侧栏两行口径", `metaHidden=${metaHidden} roleShown=${roleShown} noReverse=${noReverse}`);
+
+  /* R2：job 被填成名字时回退 description（否则第二行=第一行）。 */
+  const roleFallback = /const pickRole = \(\) => \{/.test(v16js) && /t !== nameTxt/.test(v16js);
+  if (roleFallback) ok("R2 job 等于名字时回退 description");
+  else bad("R2 角色回退", "ui_v16.js 缺 pickRole / nameTxt 比较");
+
+  /* P1：探活回合落库必须被拦住 —— 服务端此前只有 IPC 那条有保护。 */
+  const skipStore = /const skipStore =[\s\S]{0,300}listmachines/i.test(runtime) && /if \(skipStore\) \{/.test(runtime);
+  if (skipStore) ok("P1 runtime 落库尊重 skipSession / ListMachines");
+  else bad("P1 runtime 探活落库", "缺 skipStore 保护");
+
+  /* P2：界面按「user ListMachines + 紧随回执」整串跳过；全跳空时回落欢迎态。 */
+  const probeSkip = /const probeSkip = new Set\(\);/.test(html) && /probeSkip\.has\(m\.id\)/.test(html);
+  const emptyFallback = /const realMsgs = msgs\.filter/.test(html) && /if \(!realMsgs\.length\)/.test(html);
+  if (probeSkip && emptyFallback) ok("P2 界面过滤探活整串 + 空态回落欢迎页");
+  else bad("P2 探活不上屏", `probeSkip=${probeSkip} fallback=${emptyFallback}`);
+}
+
+/* ---- L1 真窗口（可选）---- */
+function cdpList() {
+  return new Promise((resolve) => {
+    const req = http.get("http://127.0.0.1:9333/json/list", { timeout: 800 }, (res) => {
+      let body = "";
+      res.on("data", (c) => (body += c));
+      res.on("end", () => {
+        try {
+          resolve(JSON.parse(body));
+        } catch (_) {
+          resolve(null);
+        }
+      });
+    });
+    req.on("error", () => resolve(null));
+    req.on("timeout", () => {
+      req.destroy();
+      resolve(null);
+    });
+  });
+}
+
+(async () => {
+  const pages = await cdpList();
+  if (!pages || !pages.length) {
+    console.log("  · L1 skipped (no CDP 9333)");
+  } else {
+    try {
+      const { spawnSync } = require("child_process");
+      const r = spawnSync(
+        process.execPath,
+        [
+          path.join(REPO, "scripts/sim_user.mjs"),
+          "eval",
+          `(function(){
+            const metas=[...document.querySelectorAll('#agents .sess-main .meta,#agents .bot-row .meta')]
+              .map(el=>(el.textContent||'').trim()).filter(Boolean);
+            const leak=metas.filter(t=>/Host FFI|已计划 Host|results applied|ADR 0002|moon run cmd\\//.test(t));
+            return {n:metas.length, leak};
+          })()`,
+        ],
+        { encoding: "utf8", timeout: 15000 },
+      );
+      let val = null;
+      try {
+        const out = JSON.parse(String(r.stdout || "").trim() || "{}");
+        val = out && out.value;
+      } catch (_) {
+        val = null;
+      }
+      if (val && Array.isArray(val.leak) && val.leak.length === 0 && val.n > 0) {
+        ok("L1 真窗口侧栏 meta 无 Host FFI 泄漏（n=" + val.n + "）");
+      } else if (val && Array.isArray(val.leak) && val.leak.length === 0 && val.n === 0) {
+        console.log("  · L1 soft: meta 为空（可能未加载 bots）");
+      } else {
+        bad("L1 live leak", JSON.stringify(val || { stdout: r.stdout, err: r.stderr }));
+      }
+    } catch (e) {
+      bad("L1", e && e.message);
+    }
+  }
+
+  console.log(`prove_sidebar_summary pass=${pass} fail=${fail}`);
+  process.exit(fail ? 1 : 0);
+})().catch((e) => {
+  console.error("prove_sidebar_summary ERROR " + ((e && e.stack) || e));
+  process.exit(1);
+});

@@ -609,7 +609,17 @@ const tt = (key, zh) => {
       const b = row.__bot;
       if (!b) return;
       // 真实 job 常是一整段职责说明。能力行只留第一分句，避免把整段话塞进 52 高的行。
-      const rawRole = String(b.job || b.description || labelFor("助手", "助手", "Assistant"))
+      // 第 69 轮：部分角色卡的 job 被填成了名字本身（「情报侦察员」），
+      // 于是第二行和第一行一模一样 —— 这种 job 不算职责，回退到 description。
+      const nameTxt = String(b.name || "").replace(/^★\s*/, "").trim();
+      const pickRole = () => {
+        for (const c of [b.job, b.description]) {
+          const t = String(c || "").trim();
+          if (t && t !== nameTxt) return t;
+        }
+        return "";
+      };
+      const rawRole = (pickRole() || labelFor("助手", "助手", "Assistant"))
         .replace(/^你现在是|^你是|^你负责|^负责|^我负责/, "")
         .split(/[，,。；;\n（(]/)[0]
         .trim();

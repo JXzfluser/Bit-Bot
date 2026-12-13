@@ -4174,3 +4174,37 @@ D41b2 就是钉这条，防下次有人「顺手把内联改回 CSS」。
 - `#to-bottom` 已滚到底仍显示。
 - 「下一步」条与红卡各留一句「没跑通」（前者是动作引导，暂留，观察是否仍冗余）。
 - 北极星：待发 8 / 已发 0；「复制正文 → 后台粘贴 → 发表」这一遍仍需人走。
+
+---
+
+## 第 69 轮：侧栏第二行说职责，探活回合不上屏（2026-12-13）
+
+**上一轮**：群聊失败态收敛成一块（红卡人话标题 + 向前吸收），`gate --all` 65/65，已推送 `03db782c`。
+**当前最大阻塞**：界面层的「结构性噪音」——侧栏第二行是名字或内核回执、DM 里整屏 `ListMachines`，用户每次打开都在读不该读的东西。
+**本轮目标**：把这两处噪音从根上关掉，并用门禁钉住「样式只有一套口径」「两条落库路径同一规则」。
+
+**产品判断**：北极星是「人只审批」。审批的前提是**打开就知道谁在干什么、有没有发生过事**。侧栏第二行是全员可见的第一信息位，却用来重复名字和打印探活回执；DM 是「我跟这个 Bot 的全部往来」，一屏八条英文回执等于把历史清零。这不是美化，是可用性。
+
+**任务拆分**
+1. 删 `ui_v16.css` 5122 的反向覆盖（它把 1186 行整条盖掉）
+2. `pickRole()`：`job` 等于名字/为空 → 回退 `description` 第一分句
+3. `runtime_server.js` 落库补 `skipStore`（IPC 早有，服务端漏）
+4. `index.html` 渲染前整串跳过探活，全跳空回落欢迎态
+5. `prove_sidebar_summary` 加 R1/R2/P1/P2 四条
+
+**改动**
+- `hosts/desktop/ui_v16.css`、`hosts/desktop/ui_v16.js`、`hosts/shared/runtime_server.js`、`hosts/desktop/index.html`、`scripts/prove_sidebar_summary.js`
+
+**验证（如实）**
+- 侧栏 7 个 Bot 第二行全部是职责（`/tmp/g2.png`）：`公号主理人 公众号运营`、`情报侦察员 发现、核验并沉淀可用于选题的公开信息…`
+- 公号主理人 DM：`ListMachines 16→0`、`Host FFI 8→0`，回落欢迎态（`/tmp/g5-dm.png`）；Bit Bot DM 同样 `0/0`（`/tmp/g5-bitbot.png`）
+- `prove_sidebar_summary` **12/0**、`gate --all` **65/65**、`eval_wechat` PASS、`harness_audit` 47/0、`check_harness` 128/0、`moon test` 460/460
+- 本轮 gate 一次过（65/65），无偶发
+
+**产物**：`harness/reports/2026-12-13-sidebar-role-and-probe.md`；决策 D-044（D-035 移入归档腾位）。
+
+**未完成 / 下一轮**
+- 空 DM 仍显示 Bit Bot 的全局欢迎语，应按 Bot 定制（「跟 情报侦察员 说点什么」）。
+- `sessions.json` 里的探活脏行没删，只在渲染层跳过（盘上还在、体积没减）。
+- `#to-bottom` 已滚到底仍显示。
+- 北极星：待发 8 / 已发 0；「复制正文 → 后台粘贴 → 发表」这一遍仍需人走。

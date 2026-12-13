@@ -580,6 +580,17 @@ const { createDeviceStore } = require("./runtime_devices");
         });
         /* 落库：桌面那条 IPC 在 runTurn 之后做同一件事。服务端不做的话，
            回合答得再好，下一次读历史也是空的 —— 这正是"服务会忘事"的形态。 */
+        /* 但探活回合不许进历史：IPC 那条路径早就有 skipSession 保护，服务端漏了，
+           于是每次起 App 的 `ListMachines` 都写进 sessions.json（真机量到 60 条里 40 条），
+           侧栏和对话区被英文回执占满。两条路径必须同一口径。 */
+        const skipStore =
+          Boolean(p.skipSession) ||
+          /^listmachines$/i.test(String(body || "").trim()) ||
+          /^list machines$/i.test(String(body || "").trim());
+        if (skipStore) {
+          result.stored_ids = null;
+          return Object.assign({ turn_id: turnId, queued_ms: queuedMs, skipped_store: true }, result);
+        }
         try {
           const { storeRowsFromResult } = require("./transcript_rules");
           const { rows, withheld } = storeRowsFromResult(body, result);

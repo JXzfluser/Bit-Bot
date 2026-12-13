@@ -10812,7 +10812,26 @@
       // 这里再把散落在 #log 外的指示条复位、并丢弃 streamEl / live 行引用。
       resetTurnIndicators();
       const msgs = got.session.messages || [];
-      if (!msgs.length) {
+      /* 探活回合不该出现在对话里：`ListMachines` 每起一次 App 就发一次，
+         服务端过去还把它落了库（真机量到 60 条里 40 条，某个 DM 24 条全是探活）。
+         这里把「user 发了 ListMachines + 紧随的机器名/FFI 回执」整串跳过。 */
+      const probeSkip = new Set();
+      for (let i = 0; i < msgs.length; i++) {
+        const m = msgs[i];
+        if (!m || m.role !== "user") continue;
+        if (!/^list\s*machines$/i.test(String(m.text || "").trim())) continue;
+        if (m.id) probeSkip.add(m.id);
+        /* 一回合可能落成「user + 正文 + Host FFI 回执」三条，探活要把整串都跳掉。 */
+        for (let j = i + 1; j < msgs.length; j++) {
+          const nx = msgs[j];
+          if (!nx || nx.role === "user") break;
+          if (!/registered|host kinds via|machines_list|host ffi results/i.test(String(nx.text || ""))) break;
+          if (nx.id) probeSkip.add(nx.id);
+        }
+      }
+      const realMsgs = msgs.filter((m) => !(m && m.id && probeSkip.has(m.id)));
+      if (!realMsgs.length) {
+        /* 整段历史只有探活 ⇒ 等同于空会话，不能留一片空白。 */
         log.innerHTML = welcomeMarkup();
         refreshConfigGate().catch(() => {});
         return;
@@ -10841,6 +10860,7 @@
       lastDayKey = "";
       for (const m of msgs) {
         if (!m || !m.text) continue;
+        if (m.id && probeSkip.has(m.id)) continue;
         if (dayKeyOf(m.at) && dayKeyOf(m.at) !== lastDayKey) appendDaySep(m.at);
         const stale =
           m.role === "user" ? null : staleRoomFailure(m.text, roomByTitle);
