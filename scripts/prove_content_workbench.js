@@ -674,6 +674,79 @@ function cdpUp() {
   fs.rmSync(tmp, { recursive: true, force: true });
 }
 
+/* ── B42~B48 · 「先发这一篇」凭什么：按值得发排，不按最新排 ──────────
+   第 83 轮真跑 `wx board`：box 里 8 篇，主推的是 204 字、0 张表、
+   人味 69 那篇，只因它是本周新稿；同一故事在箱里另有 1012 字版，
+   箱里还压着 1381 字 / 人味 92 的。规则改成：厚度档 → 本周新稿 → 人味 → 图表。 */
+{
+  const pick = require(path.join(REPO, "hosts/shared/wechat_pick.js"));
+
+  const row = (id, chars, tone, extra) => Object.assign({
+    id, title: id, who: "you", status: "已在微信草稿箱",
+    value: { chars, imgs: 1, tables: 1, humanness: tone },
+  }, extra || {});
+
+  /* 短稿不抢主推：哪怕它是本周新稿、哪怕它人味更高 */
+  const thinVsThick = [
+    row("短稿", 204, 69),
+    row("长稿", 1381, 92),
+    row("中稿", 900, 100),
+  ];
+  const p1 = pick.pickRow(thinVsThick, { freshId: "短稿" });
+  if (p1 && p1.row.id === "长稿") ok("B42 短稿（204 字）不抢主推，本周新稿也只在本档内加分");
+  else bad("B42", p1 && p1.row.id);
+  const thinEntry = pick.rankRows(thinVsThick, {}).find((e) => e.row.id === "短稿");
+  if (thinEntry && thinEntry.thin && /短稿/.test(pick.whyText(thinEntry))) {
+    ok("B43 短稿被标出来（why 里写明「短稿，箱里只剩它才发」），不是悄悄沉底");
+  } else bad("B43", pick.whyText(thinEntry));
+
+  /* 同档内不再比字数：1507 vs 1495 差 12 个字不该决定谁先发 */
+  const sameTier = [row("甲", 1507, 87), row("乙", 1495, 92)];
+  const p2 = pick.pickRow(sameTier, {});
+  if (p2 && p2.row.id === "乙") ok("B44 同档只认人味：1507 字人味 87 不压过 1495 字人味 92");
+  else bad("B44", p2 && p2.row.id);
+
+  /* 档与档之间才分先后：新稿短一档就不抢 */
+  const freshLower = [row("本周新稿", 400, 95), row("旧稿", 1200, 80)];
+  if (pick.pickRow(freshLower, { freshId: "本周新稿" }).row.id === "旧稿") {
+    ok("B45 本周新稿短一档时不抢主推（新不是唯一理由）");
+  } else bad("B45", "取了新稿");
+  const freshSame = [row("本周新稿", 1250, 90), row("旧稿", 1250, 90)];
+  if (pick.pickRow(freshSame, { freshId: "本周新稿" }).row.id === "本周新稿") {
+    ok("B46 同档同人味时，本周新稿先审（第 79 轮那条理由还在，只是降为加分）");
+  } else bad("B46", "取了旧稿");
+
+  /* 没有 value 的老数据：顺序原样，别让读不到的字段打乱板 */
+  const noValue = [{ id: "老1", title: "老1" }, { id: "老2", title: "老2" }];
+  const r3 = pick.rankRows(noValue, { freshId: "老2" });
+  if (r3.map((e) => e.row.id).join(",") === "老1,老2") ok("B47 没有厚度数据时保持原顺序（老数据不因新规则乱跳）");
+  else bad("B47", r3.map((e) => e.row.id).join(","));
+
+  /* 板文案：主推要能说出理由；噪声列表不许再把主推自己列一遍 */
+  const bWhy = {
+    ok: true,
+    need_you: [
+      { id: "旧A", title: "旧稿 A 标题", who: "you", status: "已在微信草稿箱", value: { chars: 1381, imgs: 1, tables: 1, humanness: 92 } },
+      { id: "旧B", title: "旧稿 B 标题", who: "you", status: "已在微信草稿箱", value: { chars: 900, imgs: 1, tables: 0, humanness: 90 } },
+      { id: "新C", title: "本周新稿标题", who: "you", status: "已在微信草稿箱", value: { chars: 204, imgs: 1, tables: 0, humanness: 69 } },
+    ],
+    bot_doing: [],
+    north: { published_this_week: 0, reads_n: 0, new_ready_this_week: { id: "新C", title: "本周新稿标题" } },
+  };
+  const feltWhy = feltLoopView(bWhy);
+  if (/为什么是这篇：1381 字/.test(humanBoardView(bWhy).text) && feltWhy.copy_title === "旧稿 A 标题") {
+    ok("B48 主推换了篇，板上写明「为什么是这篇」（字数/表/图/人味）");
+  } else bad("B48", JSON.stringify({ t: feltWhy.copy_title, text: humanBoardView(bWhy).text.slice(0, 200) }));
+  const whyText = humanBoardView(bWhy).text;
+  if (whyText.split("旧稿 A 标题").length - 1 === 1) {
+    ok("B49 主推那篇不在「先别动」里重复出现（按 id 扣，不按「跳第一条」扣）");
+  } else bad("B49", whyText);
+  const onlyThin = { ok: true, need_you: [row("孤稿", 120, 60)], bot_doing: [], north: { published_this_week: 0, reads_n: 0 } };
+  const pOnly = require(path.join(REPO, "hosts/shared/wechat_human_board.js")).publishHandoff(onlyThin);
+  if (pOnly && pOnly.id === "孤稿") ok("B50 箱里只剩短稿时仍给一篇（不让人空手而归）");
+  else bad("B50", JSON.stringify(pOnly));
+}
+
 /* ── B· 回填栏的三处接线（静态） ───────────────────────────────── */{
   const html = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
   const pre = fs.readFileSync(path.join(REPO, "hosts/desktop/preload.js"), "utf8");

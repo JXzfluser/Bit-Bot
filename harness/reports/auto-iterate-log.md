@@ -4609,3 +4609,29 @@ D41b2 就是钉这条，防下次有人「顺手把内联改回 CSS」。
 **未完成**：那篇纯文字稿仍在草稿箱（补图要重推、重推要 API，`40164` 未通，看板只做「别点它」）；两篇箱外稿仍等手动接力且无人走过；首图一种版式；`guessType` 含「跑」判 `doc`；分享/留言/关注三格无界面；本轮未 push（远端 `de60fa30`，本地 `2848b42f`）。
 
 **下一轮建议**：① 白名单通了先给纯文字稿补图重推，看 `need_you 9` 是否全部 ready；② 没通就清「同一件事写了三篇」（六步走到待发 3 篇），合并同类稿比再造新稿值；③ 顺手收 `guessType` 那条小债。
+## 第 83 轮 · 2026-12-14 · 「先发这一篇」要能说出理由
+
+**上一轮完成情况**：第 82 轮把「在箱 ≠ 能发」做进流水线（`17ca7e0a`，12 文件），箱里那篇纯文字稿从「等你发」摘出，`need_you 9→8`，门禁全绿。
+**当前最大阻塞**：账号 `40164` 仍未通，本周 `published_this_week` 仍是 0；人那一次点击还没发生。
+**本轮目标**：既然唯一能动的是「那一次点击落在哪篇上」，就把主推从「最新」改成「值得发」，并让它说得出理由。
+
+**产品判断**：北极星这周分母已达标（`ready_this_week 1 / target 1`），卡点在人那一下点。真跑 `wx board` 发现：8 篇里主推的是 **182 字、0 张表、人味 69** 的那篇，只因为它是本周新稿；同一故事在箱里另有 1025 / 1725 字两版，箱里还压着 1381 字（味 92）、1507 字（味 87）。第 79 轮修的是「永远是旧稿」，修歪成「永远是新的那篇」——**换了个错的理由，还是没说理由**。候选取舍：① 语义查重（同一件事 3 篇）——量了三套相似度，真同义 0.16–0.39、真不同 0.21，无断层，硬判会误伤真稿，**否决**；② 再写一篇新稿——箱里已压 8 篇，加库存不闭环，**否决**；③ 补那篇纯文字稿的图——补完仍要 API 重推，`40164` 未通，**留到账号通**。
+
+**任务拆分与改动**
+1. `hosts/shared/wechat_pick.js`（新）：`valueOf / tierOf / whyText / rankRows / pickRow`。厚度档 `<300`（短稿）/ 300 / 600 / 900 / 1200+，**档与档才分先后**（12 个字的差别不配决定谁先发）；档内 本周新稿 → 人味 → 图/表；短稿不当主推（除非只剩短稿）；无 `value` 时保持原顺序。
+2. `wechat_pipeline.describeArticle`：箱里那篇多带 `value{chars,imgs,tables,humanness}`（面闸已算字数/图，表数 `countTables(draft)`，人味取 `review.humanness.score`）。
+3. `wechat_human_board`：`publishHandoff` 走 `pickRow`（无 value 回落「本周新稿优先」，B20 不变）；`feltLoopView` 新增 `handoff_why`；文本板加「为什么是这篇：1381 字 · 1 张表 · 1 张图 · 人味 92」；噪声列表按同一口径排序 + **按 id 扣主推**（原来按「跳第一条」扣，主推换位会把自己再列一遍）。
+4. `hosts/desktop/index.html` 先加载 `wechat_pick.js`；`scripts/pack-box.sh` 补清单；`prove_content_workbench` B42–B50（72 → 81）。
+
+**验证**：`prove_content_workbench` **81/0**；`prove_box_pack_list` 24/24；`prove_felt_loop` 12/0；`prove_publish_readiness` 42/0；`prove_sidebar_summary` 39/0；`gate --all` **65/65（40.8s）**；`moon test` 460/460；`eval_wechat --all` PASS（20/20 + 5/5）；`harness_audit` 47/0；`check_harness` 128/0。
+
+**真跑读数**：主推 182 字那篇 → 《一张图看懂我们的 Agent 怎么跑完一件事》（1381 字 · 1 张表 · 1 张图 · 人味 92），板上多一行理由；7 篇噪声重排后 182 字那篇垫底。北极星未变：`ready 1 / published 0 / ready_now 11 / need_you 8 / L2`；`doctor` 仍 `40164 / can_draft=false`。
+
+**坑**：① 档位边界是人为的——1186 字（味 100）差 14 字落在 900 档，排在 1381 字（味 92）后面，接受但要在决策里写明，别装成自然规律；② 扣主推必须按 id，不能按「跳第一条」；③ `rankRows` 无 value 时必须返回原顺序，否则老 fixture 全红；④ 排序要在 `slim` 之前做（`slim` 只留四个字段，值会丢）；⑤ 浏览器侧不能 `require`，`wechat_pick.js` 要自己挂 `__bitbotWechatPick` 且排在 `wechat_human_board.js` 之前。
+
+**产物**：`harness/reports/2026-12-14-pick-by-worth.md`、`D-058`、`hosts/shared/wechat_pick.js`。
+
+**未完成**：账号 `40164` 未通（`need_you` 8 篇仍等人发、`published_this_week` 0）；那篇纯文字稿仍在箱里发不了；手动接力无人走过；语义查重按数据否决、留待 topic 关联；首图仍一种版式；分享/留言/关注三格无界面；`guessType` 含「跑」判 `doc`（连续 5 轮未修）；本轮未 push（远端 `de60fa30`，本地领先 6 个提交）。
+
+**下一轮建议**：① 账号通了 → `cover --file` + `publish` 推本周那篇进箱，真机点一次「我已在后台发表」让 `published_this_week` 动；② 仍不通 → 把「先发这一篇」的下一步做成一次真人可走的手动接力演练（80 轮出的包还没人走过）；③ 顺手收 `guessType` 与「同义稿只留一篇」的 topic 关联（先让 `wx topic` 写进 `meta.topic_id`，再谈查重）。
+

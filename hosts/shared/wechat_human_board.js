@@ -12,6 +12,15 @@
  * CLI、north_star、工作台 strip、欢迎卡都消费这里的形状。
  */
 
+/* 排序口径单独一份（hosts/shared/wechat_pick.js）：浏览器侧由 index.html 先加载，
+   Node 侧 require。两处都拿不到时退回老规则，绝不因为排序模块缺失就把板弄崩。 */
+function pickModule() {
+  if (typeof module !== "undefined" && module && module.exports) {
+    try { return require("./wechat_pick"); } catch (_) { /* 浏览器/打包副本 */ }
+  }
+  return (typeof globalThis !== "undefined" && globalThis.__bitbotWechatPick) || null;
+}
+
 function shortTitle(title, maxLen) {
   const t = String(title || "").trim();
   const n = Math.max(8, Number(maxLen) || 16);
@@ -48,13 +57,29 @@ function publishHandoff(board) {
   const titled = (row, fallback) => String((row && (row.title || row.id)) || fallback || "").trim();
 
   /* 箱里有稿就是第一优先：那是唯一「人点一下就闭环」的动作。
-     本周新稿若也在箱里，由它顶上（这一周交了哪篇，人先审哪篇）。 */
+     但在箱里点哪一篇，要按「值得发」排，不是按「最新」：
+     第 83 轮真跑 `wx board`，本规则推的是 204 字、0 张表那篇，
+     同一故事在箱里还有 1012 字版、箱里另压着 1650 字 8 张表的。
+     有 value 数据就按厚度排（本周新稿只加分），没有就退回「本周新稿优先」。 */
   if (need.length) {
     const fresh = b.north && b.north.new_ready_this_week;
     const freshId = fresh && fresh.id ? String(fresh.id) : "";
-    const hit = freshId ? need.find((r) => String(r.id) === freshId) : null;
-    const row = hit || need[0];
-    return { id: String(row.id), title: titled(row), mode: "box", fresh: Boolean(hit) };
+    const freshHit = freshId ? need.find((r) => String(r.id) === freshId) : null;
+    const pick = pickModule();
+    let entry = null;
+    if (pick && typeof pick.valueOf === "function") {
+      const hasValue = need.some((r) => pick.valueOf(r).chars > 0);
+      if (hasValue) entry = pick.pickRow(need, { freshId });
+    }
+    const row = entry ? entry.row : (freshHit || need[0]);
+    return {
+      id: String(row.id),
+      title: titled(row),
+      mode: "box",
+      fresh: Boolean(freshId && String(row.id) === freshId),
+      why: entry ? pick.whyText(entry) : "",
+      tier: entry ? entry.tier : 0,
+    };
   }
   /* 箱里空了：只有本机排好版、推不进去的那几篇。这时该给手动接力，不该装作没有。 */
   const local = doing.find((r) => /本机已排版|本机待发/.test(String(r.status || "")));
@@ -223,6 +248,8 @@ function feltLoopView(board, north) {
     primary_cta: primaryCta,
     welcome_cta: welcomeCta,
     copy_title: copyTitle,
+    /* 「先发这一篇」凭什么？字数/表/图/人味。说不出理由的主推，人没法否决它。 */
+    handoff_why: handoff && handoff.why ? handoff.why : "",
     handoff_id: handoff ? handoff.id : "",
     handoff_mode: handoffMode,
     manual_line: manualLine,
@@ -363,8 +390,13 @@ function humanBoardView(board, north) {
       machine_ready_count: 0,
     };
   }
-  const need = Array.isArray(b.need_you) ? b.need_you : [];
+  const needRaw = Array.isArray(b.need_you) ? b.need_you : [];
   const doing = Array.isArray(b.bot_doing) ? b.bot_doing : [];
+  /* 「先别动」那 7 篇也按同一个口径排：人真要多发一篇时，看到的第一个就是下一篇最值的。 */
+  const pickMod = pickModule();
+  const need = pickMod && needRaw.some((r) => pickMod.valueOf(r).chars > 0)
+    ? pickMod.rankRows(needRaw, { freshId: (b.north && b.north.new_ready_this_week && b.north.new_ready_this_week.id) || "" }).map((e) => e.row)
+    : needRaw;
   function slim(row) {
     if (!row || typeof row !== "object") return null;
     return {
@@ -394,21 +426,22 @@ function humanBoardView(board, north) {
     lines.push("");
     lines.push(felt.handoff_mode === "local" ? "这一篇（本机待发，未进草稿箱）：" : "优先标题（可复制搜草稿箱）：");
     lines.push(felt.copy_title);
+    if (felt.handoff_why) lines.push("为什么是这篇：" + felt.handoff_why);
   }
   /* 点在手的那篇若在箱里，从噪声里扣掉；若在本机（没进箱），箱里 9 篇全是噪声，不能白跳一篇。 */
-  const skipFirst = felt.handoff_mode === "box" ? 1 : 0;
+  /* 扣掉点在手的那篇要按 id 扣，不能按「跳第一条」扣：
+     排序把主推换成第 5 条以后，「跳第一条」就会把它自己又列一遍。
+     箱外那篇不在 need_you 里，按 id 扣自然不会误删箱里的稿。 */
+  const namedId = felt.handoff_id || "";
+  const restNeed = needSlim.filter((row) => !namedId || row.id !== namedId);
   if (felt.noise_line) {
     lines.push("");
     lines.push(felt.noise_line + "：");
-    for (let i = skipFirst; i < needSlim.length; i += 1) {
-      lines.push("- 「" + (needSlim[i].title || needSlim[i].id) + "」");
-    }
-  } else if (needSlim.length > skipFirst) {
+    for (const row of restNeed) lines.push("- 「" + (row.title || row.id) + "」");
+  } else if (restNeed.length) {
     lines.push("");
     lines.push("等你发表的稿：");
-    for (let i = skipFirst; i < needSlim.length; i += 1) {
-      lines.push("- 「" + (needSlim[i].title || needSlim[i].id) + "」");
-    }
+    for (const row of restNeed) lines.push("- 「" + (row.title || row.id) + "」");
   }
   /* 缺件的稿已经点了名，不再混进「机器还在做」里数第二遍。 */
   if (brokenRows.length) {

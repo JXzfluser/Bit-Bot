@@ -828,6 +828,11 @@ function createWechatPipeline(opts = {}) {
           },
         };
       }
+      /* 「能发」只是及格线，「值得先发」要另算：第 83 轮 `wx board` 把 204 字、
+         0 张表的那篇推成「先发这一篇」，同一故事在箱里还有 1012 字版。
+         把厚度随行带出去，排序（wechat_pick）才有依据。 */
+      const tone = review && review.humanness && Number(review.humanness.score) > 0
+        ? Number(review.humanness.score) : 0;
       return {
         id,
         title,
@@ -836,6 +841,12 @@ function createWechatPipeline(opts = {}) {
         who: "you",
         you_do: "打开微信公众号后台 → 草稿箱 → 找到这篇 → 点发表/群发",
         tone: "need_you",
+        value: {
+          chars: Number(face.chars) || 0,
+          imgs: Number(face.body_imgs) || 0,
+          tables: countTables(draft),
+          humanness: tone,
+        },
         evidence: { media_id: mid, at: pub.at || "" },
         receipt: "凭证：" + mid,
         reality_check: {
