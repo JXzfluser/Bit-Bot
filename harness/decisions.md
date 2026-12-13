@@ -1,28 +1,8 @@
-# 决策记录（最近 8 条；更早的见 `decisions-archive.md`）
+# 决策记录（最近 5 条：D-016 ~ D-020；更早的 D-001 ~ D-015 见 `decisions-archive.md`）
 
 > 只写「以后会照着做」的结论：为什么这么定、边界在哪、怎么验证。
-> 新决策追加在末尾，编号递增；超过 80 行就把最老的挪进归档。
-
-## D-011 H3.2 先冻结，不再同版 Skill 刷小补丁（2026-12-11）
-H3.1 v1/v2 与 H3.2 v3 连续三次被 robust 拒绝：v3 修回 G06/G07/G12/G20，
-但 G01/G13/G14/G15 导致 4 个 brief 下降，超过 `maxDrops=1`。冻结 H3.2 单点
-候选，直到容差/评审规则拍板或 H3.3 给出可解释方案；正式 Skill 保持 `83095d5c...`。
-
-## D-012 候选生成器只生成，不自动写回（2026-12-11）
-H3.3 候选生成器 v0 只把失败簇写成 `harness/candidates/` 候选，不评估、不写
-正式 Skill、不碰真实 `data/`；是否胜出仍由 20×3 + robust + 封存题决定。
-
-## D-013 H3.4 写回：标题闸 + 人味闸，保留 robust 总分门（2026-12-11）
-H3.4 不降 D-010 门槛，改内容侧补分：标题 ≤22 字且含数字/结果词；正文 ≥30%
-短句 + 至少 1 处引语/口语/问句/时间；固定改写绝对化搭配。20×3+robust 连续
-两次通过（0.8333→0.9667/3765；0.8→0.9333/3678.35，均 1 降），写回
-`4d966ac0...`；release 变体 0.8833→0.9167 被拒，故后续要求同一候选连续 2 次
-robust 通过，已落为 `eval_generate --confirm`。
-## D-014 上下文身份以会话为准，不信任 UI 的 activeBotId（2026-12-11）
-`AgentContext` 槽位是 `<bot>__<session>`；`bitbot:turn` 原先把渲染层 `activeBotId` 当权威。侧栏切会话、重启恢复、迟到列表都能让同一 session 换 Bot，上一轮上下文落在另一个文件，表现为“历史还在、模型失忆”。决策：DM 身份以标题 `<Bot 名> · DM` 为准，Host 回合入口用 `hosts/shared/session_identity.js` 再解析，渲染层 `botId` 只作非 DM 回退；验收为 `prove_session_identity` 17/0（L1）与 `prove_session_context_continuity` 5/0（错 Bot FORGOT、纠回 REMEMBERED）。非 DM 会话尚未落 `bot_id`，作为后续项。
-
-## D-015 公众号发布卡点先查外部配置，不先改代码（2026-12-11）
-`40164` 的根因是出口 IP 不在公众号 API IP 白名单，不是产品代码或凭证解析。发布链路卡住时，先跑 `wx.js doctor` 和一次真实 `cover`，按错误码归因；`40164` 只改外部白名单，不伪造 `thumb_media_id`、不改发布器绕过。微信「开发接口管理」已迁移到微信开发者平台，路径为「我的业务 → 公众号 → 基础信息 → 开发密钥 → API IP 白名单」。同时 `doctor` 只回答有没有凭证，不回显 Secret。
+> 新决策追加在末尾，编号递增；超过 80 行就把最老的挪进归档（归档只留痕，不改结论）。
+> 代码注释里提到 D-011 ~ D-015 的地方，去归档里查——编号不变。
 
 ## D-016 Moon 工具链升级到 0.1.20261207，仓库一次性迁移新语法（2026-12-11）
 CI 一直安装最新 Moon，`moon fmt --check` 因 `} derive(...)` 与 `#derive(...)` 的语法差异变红；本地 `0.1.20261012` 又无法编译新语法。决策：按 CI 的版本迁移，而不是把 CI 钉回旧版（旧版安装包已不可下载）。已用最新 `moon fmt` 迁移 167 个 `.mbt`，并用最新 `moon info` 刷新 21 个 `.mbti`；`moon check`、wasm/native 各 460 测试、`gate --all` 34/34 均以 `MOON_HOME` 指向 `/tmp/moon-full` 验证。副作用：本地旧 `~/.moon/bin` 不能再跑 `moon test`，开发前需安装最新 Moon；`scripts/eval/harness.js` 也不再强行把 `$HOME/.moon/bin` 盖到 `MOON_BIN` 前面。
@@ -88,5 +68,11 @@ Box 一开机就 `Cannot find module`，只是没人打完包再 require 一遍�
 3. 同源由门禁守：改卡不重跑 `--emit` → `prove_box_pack_list` B4 红。
 4. 打包清单不再靠人盯：`prove_box_pack_list` 真按 `pack-box.sh` 摆一份包再 require
    一遍，并断言包里读得到 6 张卡、认得出一棒、四行短标准拼得出来。
-5. 已知债写进 `scripts/box_pack_baseline.json`（当前 1 条：`room_orchestrator → room_context`），
+5. 已知债写进 `scripts/box_pack_baseline.json`（第 44 轮 1 条，第 45 轮已清零：见 D-021），
    **只许缩短**：新死簇红，修好后不删基线也红（僵尸基线等于把伤口藏起来）。
+
+## D-021 平铺包的路径差在打包层改（2026-12-13，第 45 轮）
+`hosts/desktop/*.js` 的 `require("../shared/X")` 在仓库里对，进平铺包就指到包外；
+`room_orchestrator → room_context` 因此被 try/catch 咽成「Bot 没写交接」。
+决策：`scripts/box_relink_shared.js` 打包时只改「包里确有副本」的那几条，源文件不动；
+指不到的留给 `check_box_requires` 红。验收：`prove_box_pack_list` B6。

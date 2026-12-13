@@ -2977,3 +2977,114 @@ node scripts/wx.js drafts --check → 10 篇：可发 8 / 先修 1 / 无对照 1
    修完从 baseline 删掉，让 B1b 从「不僵尸」变成「零死簇」。
 2. 真打一次包（`bash scripts/pack-box.sh`）并 boot 一次，把「能开机」从静态闭包升级成运行时证据。
 3. 同题两版「留哪篇」、`published_this_week=0` 仍卡在同一个地方：需要你点发表。
+
+## 第 45 轮（2026-12-13）：真打一次包、真开机一次 —— 顺手量准「交接写了也判缺」的根因
+
+**三问自答**
+
+- 上一轮（第 44 轮）目标完成：打包清单补齐 10 个模块、角色卡同源 bundle + 16 条门禁，`a1353ba6`。
+  但它留了一条明写着的债：`room_orchestrator → room_context` 在平铺包里指不到。
+- 当前最大未完成项不是「再加一张角色卡」，而是**上一轮的结论一直只有静态证据**：
+  `hosts/dist/box/` 停在 12-05，谁都不知道这台要发给用户的机器到底能不能开起来。
+  而那条债的症状恰好只在「真包」里出现。
+- 这轮最接近北极星：把「打包 → 开机 → 跑一次真实判定」这条路走通，并让**路径这一类**
+  的破损以后不可能再悄悄复发。
+
+**先做那个之前做不了的动作：真打一次包**
+
+`bash scripts/pack-box.sh` 第一次跑直接失败，172 个错误，全是
+`OrdinaryStoreIo does not implement trait Eq` —— 看起来像源码坏了，其实是**用错工具链**：
+
+```
+$ ~/.moon/bin/moon version   → 0.1.20261012
+$ /tmp/moon-full/bin/moon version → 0.1.20261207   ← 仓库要求的（D-016）
+```
+
+`pack-box.sh` 里有一行 `export PATH="${HOME}/.moon/bin:${PATH}"`，无条件把旧工具链顶到最前面。
+于是「机器上装着新版、PATH 里也指定了新版」照样被换掉，包一个二进制都产不出来，
+而错误信息里一个字都没提版本。**这条比上一轮那 10 个死簇更贵**：那 10 个是包打出来了用不起来，
+这条是包根本打不出来，且没有任何人能从报错里看出原因。
+
+修：只有 PATH 上完全没有 `moon` 时才补 `~/.moon/bin`（调用方指定的版本优先）。
+同类写法在 `scripts/` 里还有 10 处（`stage_kernel.sh`、`start-runtime.sh`、`prove_*` 等），
+这轮只改必须用到的这一处，其余记账在 backlog，不顺手扫。
+
+**那条死簇的根因，量出来是「两个方向不可能同时在平铺包里成立」**
+
+```
+<box>/room_orchestrator.js      ← hosts/desktop/room_orchestrator.js
+<box>/shared/room_context.js    ← hosts/shared/room_context.js
+```
+
+- `shared/host_ffi.js` 往上一层找 `<名字>.js`（`../product_surface`）⇒ 根文件**必须**留在包根；
+- `room_orchestrator.js` 往上一层找 shared（`../shared/room_context`）⇒ 从包根出发就是**包外**。
+
+所以「挪目录」修不了（挪了 host_ffi 就瞎），「每个源文件写 try-chain」也只是把同一个坑
+分散到十几处（现在已经有 3 处这么写：`event_mirror_ref`、`team_paths`、`wx_card`，
+漏写的第 4 处就是这次这个）。这层差异是**打包**造成的，就在打包时一次改掉：
+
+新增 `scripts/box_relink_shared.js`：把包根文件里的 `require("../shared/X")` 改成
+`require("./shared/X")`，**只改「包里确实有这份副本」的那些**。指不到的不改，
+留给 `check_box_requires` 报红 —— 否则「漏拷文件」会被伪装成「路径修好了」。
+`pack-box.sh` 在自检前跑它，并再跑一次 `--check` 防有人跳过这步。
+
+**真包里的对照（这就是「症状 → 修好」的证据）**
+
+拿同一个包，只把那一行 require 改回 `../shared/`，跑同一条判定：
+
+```
+=== 改写前（/tmp/box-prerelink） ===
+四行写全 → missing_handoff
+没写交接 → missing_handoff        ← 两种都判缺：模块找不到被 try/catch 咽了
+=== 改写后（/tmp/box-real） ===
+四行写全 → ok
+没写交接 → missing_handoff        ← 真没写的仍然红
+```
+
+这条对照已固化成门禁判据 B6e：以后谁把 relink 摘掉，`prove_box_pack_list` 当场红。
+
+**开机**
+
+```
+$ BITBOT_CN_INBOUND_PORT=18799 BITBOT_ROUTINE_SWEEP_MS=0 bash start.sh
+[box] machine up — kernel=/tmp/box-real/bin/desktop_turn name=Bit Bot Box
+[box] routes: {"dingtalk":…,"feishu":…,"wecom":…,"turn":"http://127.0.0.1:18799/v1/turn"}
+$ curl /health        → 200 {"ok":true,"turn_api":true,…}
+$ curl /v1/status     → 200 同上
+```
+
+`hosts/dist/box/` 也已用这次的工具链重打：`built_at 2026-12-13T07:02:54Z`、`profile=release`、
+`bin/desktop_turn` 在包里。上一轮那句「Box 上到底有没有角色」从此有运行时答案，不再靠推断。
+
+**门禁扩了 8 条（16 → 24）**
+
+- B1 打包层改指共享模块这一步跑得通；B1c 从「反正 B1a/B1b 已经红了」的逃生口改成**严格对账**
+  （那种写法在真出问题时反而通过）。
+- B6a 包根不再有指向包外的 `../shared/`；B6a' `--check` 不再有可改没改；
+- B6b 改写幂等；B6c 包里没有副本时**不改写**；B6c' 漏拷 `room_context` 时自检仍然红；
+- B6d 包内 `room_context.parseHandoffCard` 认得出四行；B6e 包内 `judgeStage`：写全 ok、没写仍红。
+- `scripts/box_pack_baseline.json` 的 `dead` **清零**（第 44 轮那条已修），机制保留：
+  再出现死簇必须当场修，不许往基线里加。
+
+**顺手把一条红了没人管的门修了**
+
+`check_harness` 从 128/0 掉到 126/2，根因是 `harness_audit` 报
+`decisions.md 不超过 80 行（93）`—— 第 44 轮加了 D-020 之后主文件超限，而归档动作写着「待拍板」，
+于是它一直红着。归档不含任何结论改动：D-011 ~ D-015 原样移入 `decisions-archive.md`
+（编号不变，代码注释里的旧编号去归档查），主文件留 D-016 ~ D-020 + 新增 D-021，现在 79 行。
+
+**验证（全绿）**
+
+- `prove_box_pack_list` **24/24**；`gate --all` **57/57**（25.8s）
+- `eval_wechat --all` PASS；`harness_audit` **47/0**；`check_harness` **128/0**；`moon test` **460/460**
+- 真打包两次（`/tmp/box-real` 与 `hosts/dist/box`）均 `exit=0`、76 个 .js / 102 个 require 簇零死簇
+- 真开机一次，`/health` 与 `/v1/status` 都是 200
+
+**没做 / 下一轮**
+
+1. `scripts/` 里剩下 10 处 `PATH="${HOME}/.moon/bin:$PATH"` 同一颗雷（工具链被旧版顶掉），
+   下次谁在那种机器上跑 `stage_kernel.sh` / `start-runtime.sh` 会重演这次的 172 个错误。
+   修法一样（PATH 有 moon 就不覆盖），但一次改 10 个脚本需要各自跑一遍验证，单独一轮做。
+2. 北极星还是 0：草稿箱 8 篇可发，**发表要你点**；阅读数据 0（未认证号 48001，需后台导出表放
+   `data/wechat-mp/imports/`）。
+3. 那 1 组同题两版仍在箱内（机器只摆事实，删哪篇是你的决定，D-019）。

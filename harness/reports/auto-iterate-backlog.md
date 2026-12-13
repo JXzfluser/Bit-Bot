@@ -19,8 +19,11 @@
 | P0 | 选题去重（草稿/已发/池内互查） | done | 入池带 `dup_of`；立稿撞题抛错、要写第二版须 `allow_dup:true`；体检把同题两版单列并说「留一篇发」 | `hosts/shared/topic_dedup.js`（dup/suspect 两层）、`wechat_pipeline.addTopic/newArticle`、`wechat_draft_audit.duplicates`、`wx.js dup`；`prove_topic_dedup` 31/0；真机 13 篇抓 3 对；`D-019`；日志第 43 轮 | 产品 + Harness |
 | P0 | 打包后角色卡可读（`loadTeam` 空） | done | 默认目录读不到时回落同源 `team_cards.json`；包里读得到 6 张卡、认得出一棒；无 bundle 时 0 张不编 | `hosts/shared/team_roster.js`（emit/loadBundle）、`hosts/shared/team_cards.json`、`scripts/team_roles.js --emit`、`scripts/prove_box_pack_list.js` 16/16；`D-020`；日志第 44 轮 | 运行时 |
 | P0 | 打包清单漏 10 个模块（Box 开机 `Cannot find module`） | done | 实战 11 个死 require 簇 → 只剩基线里那 1 条；`pack-box.sh` 缺文件直接拒绝打包 | 实测输出见日志第 44 轮；`scripts/pack-box.sh` 补 `wechat_review/team_roster/topic_dedup/wechat_insight/…` + `team_cards.json` | 运行时 |
-| P0 | `room_orchestrator → room_context` 在平铺包里指不到 | next | 包内零死簇；`box_pack_baseline.json` 的 `dead` 清空后 B1b 仍绿；交接四行写全时 Box 上不再判 `missing_handoff` | 基线：`scripts/box_pack_baseline.json`；根因 `hosts/desktop/room_orchestrator.js:2522` 的 try/catch 把「模块缺失」咽成「没写交接」；需改包布局或 hosts/desktop（越过本轮提交边界） | 运行时 + 内核 |
-| P1 | 真打一次包并 boot（把静态闭包升级成运行时证据） | next | `bash scripts/pack-box.sh` 成功、`start.sh` 起得来、`/v1/turn` 或 doctor 有一次真实回执 | 待跑：需 `moon build --release`，产物 `hosts/dist/box/`（当前停在 12-05） | 运行时 |
+| P0 | `room_orchestrator → room_context` 在平铺包里指不到 | done | 包内零死簇；基线 `dead` 清空后 B1 仍绿；真包里「四行写全」判 `ok`、没写仍判 `missing_handoff` | `scripts/box_relink_shared.js`（只改包里确有副本的那几条）、`pack-box.sh` 自检前跑它、`prove_box_pack_list` B6a–B6e（24/24）；`box_pack_baseline.json` `dead: []`；真包对照见日志第 45 轮；`D-021` | 运行时 + 内核 |
+| P0 | 真打一次包并 boot | done | `pack-box.sh` exit 0；`start.sh` 起得来；`/health`、`/v1/status` 200 | `/tmp/box-real`（开机实测）与 `hosts/dist/box`（`built_at 2026-12-13T07:02:54Z`、`profile=release`）；日志第 45 轮 | 运行时 |
+| P0 | `pack-box.sh` 被旧 Moon 工具链顶掉（172 个 trait 错误） | done | PATH 上有 `moon` 就不覆盖 `~/.moon/bin`；打包 exit 0、真二进制进包 | `scripts/pack-box.sh`；对照 `0.1.20261012`（172 err）vs `0.1.20261207`（exit 0） | Harness |
+| P0 | `decisions.md` 超 80 行（audit 恒红） | done | 主文件 ≤80 行；`harness_audit` 47/0；归档不改结论 | D-011~D-015 原样移入 `harness/decisions-archive.md`；`D-021` | Harness |
+| P1 | `scripts/` 里 10 处 `PATH="${HOME}/.moon/bin:$PATH"` 同一颗雷 | next | 每个脚本「PATH 有 moon 就不覆盖」；各自跑一遍有真实回执 | `stage_kernel.sh`、`start-runtime.sh`、`deploy_local.sh`、`prove_*.sh`；日志第 45 轮记账 | Harness |
 | P1 | 同题两版「留哪篇」建议 | later | 给一条可执行建议（留 review 过、有图的那篇），删除仍由人点；不自动删 | `drafts --check` 的 duplicates 段；`D-019` | 产品 |
 | P1 | 那 1 组真实同题两版 | blocked | 人决定删哪篇后，按 `media_id` 从草稿箱删除，箱内 10 → 9 篇 | 《一个人的内容团队：6 步…》`needs_fix` / 《一篇稿只让我做 2 次判断…》`ready` | 人 + 产品 |
 | P1 | 门禁对墙外站点的硬依赖 | done | 真网络用例按候选取本机可达站点；全不可达时明确 SKIP 并报数，不冒充通过/失败 | `scripts/prove_stage_artifact_contract.js` G3-06（example.com→baidu），109/0 | Harness |
@@ -126,7 +129,7 @@
 | P0 | 对标稿走完对话闭环 | done | sess-fe5f6afc 确认 arch 后成稿→review 无 blocker→四图→cover→publish 进草稿箱；报告含 media_id | article `20261212-一张图看懂我们的-Agent-怎么跑完一件事`；media `…pZ4A_3r0ofAP`；人味 92；`harness/reports/2026-12-12-arch-article-loop.md` | 迭代负责人 |
 | P0 | 草稿箱去重 | done | 《一个人的内容团队 OS》v1 与近稿只留终版；旧版 draft/delete | 终版 `…SHN0YbQ…`；删 v1+近稿；`wx.js drafts/draft-delete`；`harness/reports/2026-12-12-draft-dedup.md`；prove 90/0 | 迭代负责人 |
 | P1 | 无人值守对话通道 | 待拍板 | 设备凭证登记后 /v1/turn 可替代 GUI 发消息；不自行造凭证 | `docs/adr/0008-remote-turn-auth-and-sandbox.md` | 人 + 内核 |
-| P1 | decisions.md 归档约定 | 待拍板 | 超 80 行时旧决定移入 archive 且指针可查；不改结论 | `harness/decisions.md`（现 74 行） | 人 |
+| P1 | decisions.md 归档约定 | done | 超 80 行时旧决定移入 archive 且指针可查；不改结论 | `harness/decisions-archive.md`（D-001~D-015）、主文件 79 行；`harness_audit` 47/0；第 45 轮 | Harness |
 | P1 | 侧栏摘要口径回归 | done | 重启后侧栏不再出现 Host FFI 施工行；prove 绿；目检截图 | `hosts/shared/sidebar_summary.js`；`scripts/prove_sidebar_summary.js`；`harness/reports/2026-12-12-sidebar-summary.md`；shot `harness/reports/shots/2026-12-12-sidebar-summary.png` | 桌面 |
 | P2 | wx.js card 子命令 | done | CLI 一条命令出四图并写回 meta.cards | `wx.js card --file`；`prove_wx_card_cli` 4/0；`2026-12-12-sim-wait-and-wx-card.md` | 工具 |
 | P1 | sim_user waitTurn 挂死 | done | 长回合后 say 在数秒内返回；`done` 算空闲 | `scripts/sim_user.mjs` isTurnIdle；`prove_sim_user_wait` 4/0；smoke waited_ms≈4s | 工具 |
@@ -282,4 +285,4 @@
 | P1 | 派单时自动带角色卡 | done | roomContext 带出 `role` + 四行短标准；认不出不硬套；prove 19/0 | `hosts/shared/team_roster.js`、`room_context.self_prompt` | 运行时 |
 | P2 | 角色卡的度量接真数 | 待做 | 每张卡至少一条能从 `data/` 算出来的指标（打回率 / 出图成功率 / 进箱成功率） | `wx.js report` | 数据 |
 
-| P1 | 打包后仍能读到角色卡 | 待做 | 打包产物里 `harness/team` 可在运行时读到（或编成 JSON），否则角色标准只在开发态生效 | `hosts/dist/box/` | 运行时 |
+| P1 | 打包后仍能读到角色卡 | done | 包内 6 张卡可读（`team_cards.json` 同源 bundle），无 bundle 时 0 张不编 | `hosts/shared/team_cards.json`、`prove_box_pack_list` B2–B5；第 44–45 轮 | 运行时 |

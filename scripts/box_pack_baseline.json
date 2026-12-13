@@ -1,13 +1,5 @@
 {
   "v": 1,
-  "note": "打进包以后指不到文件的 require 簇（已知债）。**只许缩短**：修好一条就必须从这里删掉，否则 prove_box_pack_list 判红（僵尸基线等于把伤口藏起来）。",
-  "dead": [
-    {
-      "from": "room_orchestrator.js",
-      "module": "room_context",
-      "why": "平铺包里 `<box>/room_orchestrator.js` 的 `../shared/room_context` 指到 `<box>/../shared`；桌面包是 asar 整目录，所以开发态永远看不出来。更贵的是这条 require 写在 try/catch 里：模块找不到和「Bot 没写交接」被咽成同一个结果 —— 交接四行写全了，Box 上也照样判 missing_handoff。",
-      "fix": "box 根层那 7 个文件挪进 `<box>/desktop/`（与仓库同形，`../shared` 就地成立），或在 room_orchestrator 里加 `../desktop` 式 try-chain；两者都要动 hosts/desktop/*.js 或包布局，按边界留到下一轮。",
-      "seen": "2026-12-13"
-    }
-  ]
+  "note": "打进包以后指不到文件的 require 簇（已知债）。**只许缩短**：修好一条就必须从这里删掉，否则 prove_box_pack_list 判红（僵尸基线等于把伤口藏起来）。2026-12-13 第 45 轮清零——平铺包里 root→shared 的路径差改由打包层（scripts/box_relink_shared.js）统一改写，源文件保留仓库里正确的相对路径。清零后这条机制继续留着：新出现的死簇必须当场修，不许往这里加。",
+  "dead": []
 }

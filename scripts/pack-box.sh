@@ -32,7 +32,14 @@
 #   bash scripts/pack-box.sh [--out <dir>] [--profile release|debug]
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-export PATH="${HOME}/.moon/bin:${PATH}"
+# moon 从 PATH 上来：调用方可以用自己指定的版本（`PATH=/tmp/moon-x/bin:$PATH`）。
+# 以前这里无条件把 ~/.moon/bin 顶到最前面 —— 机器上那份是旧工具链时，明明 PATH
+# 前面有新版本也会被换掉，于是包直接打不出来：2026-10-12 的 moon 对
+# `pub extend OrdinaryStoreIo with Eq` 报 172 个 trait 错误，一个二进制都没产出，
+# 而错误信息里一个字都没提「你用错版本了」。只有 PATH 上完全没有 moon 时才补默认位置。
+if ! command -v moon >/dev/null 2>&1; then
+  export PATH="${HOME}/.moon/bin:${PATH}"
+fi
 
 OUT=""
 PROFILE="${BITBOT_KERNEL_BUILD:-release}"
@@ -136,6 +143,13 @@ chmod +x "$OUT/start.sh"
 # 构造 product surface 就抛 Cannot find module —— 手机拉待批只能拿到 503
 # approval_queue_unavailable（GP-184 就是这么撞上的）。所以打包收尾把包内每个
 # .js 的相对 require 逐个解析一遍：缺文件当场红，别让半台 Box 出厂。
+#
+# 平铺布局还有第二种破损：包根文件照仓库写法 `require("../shared/X")`，从包根出发
+# 指向**包外**。`room_orchestrator` 找 `room_context` 就是这么写的，而且写在 try/catch
+# 里 —— Box 上交接四行写全了也判 missing_handoff。先在包里把这类路径改指到包内副本
+# （只改包内确实有的），再让自检判「漏拷」。
+node "$ROOT/scripts/box_relink_shared.js" "$OUT"
+node "$ROOT/scripts/box_relink_shared.js" "$OUT" --check
 node "$ROOT/scripts/check_box_requires.js" "$OUT"
 
 # --- manifest -------------------------------------------------------------
