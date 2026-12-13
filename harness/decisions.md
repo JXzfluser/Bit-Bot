@@ -1,14 +1,8 @@
-# 决策记录（本文件：D-045 ~ D-056；更早的 D-001 ~ D-044 见 `decisions-archive.md`）
+# 决策记录（本文件：D-046 ~ D-057；更早的 D-001 ~ D-045 见 `decisions-archive.md`）
 
 > 只写「以后会照着做」的结论：为什么这么定、边界在哪、怎么验证。
 > 新决策追加在末尾，编号递增；超过 80 行就把最老的挪进归档（归档只留痕，不改结论）。
 > 代码注释里提到 D-011 ~ D-015 的地方，去归档里查——编号不变。
-
-## D-045 空会话要先说「你在跟谁说话」（2026-12-13，第 70 轮）
-症状：清掉探活回执后，空的 Bot 私聊露出全局起步页——「晚上好，我是 Bit Bot / 今天想做什么 / 进入内容工作台」，输入框还写着「给 Bit Bot 发消息…」。
-决策：① DM 空态是**认人**页，不是起步页：头像 + 名字 + 一句职责 + 一行「还没聊过」+ 1–2 个按职责生成的起头；② 职责与侧栏同一口径（`job` 等于名字则回退 `description`），两处不许各写一套；③ 起头建议**只填输入框**，绝不代替人发（人闸在输入框那一步）；④ 拿不到 bot 就回落通用欢迎，宁可回到旧页也不猜；⑤ 输入框 placeholder 跟着会话走（`给 X 发消息…`）——「在跟谁说话」要在三个地方一致：标题、空态、输入框。
-边界：会话对象仍没有 `bot_id`，现在靠标题反查名字；正解在 `sessions.create` 落 id，下一轮。
-验收：`prove_sidebar_summary` 17/0（D1–D5）；真机两个 Bot 的 role/seeds/placeholder 各自正确，点建议后 `log` 节点数不变（未发送）。
 
 ## D-046 需求台是「视图」不是「侧栏的第二段列表」（2026-12-13，第 71 轮）
 症状：点「需求台」只把左栏换成需求列表，右侧还挂着上一个 Bot 的私聊空态；顶栏仍写那个 Bot 的名字。于是用户看到的画面是「一个 Bot 的聊天页 + 一列需求」，闭环在界面上没有落点。
@@ -74,3 +68,9 @@
 决策：① `design` 收口成 `ensureLeadImage`——正文已有图一张不动；没有图就本机离线渲一张 1200×511@2x（headless Chrome，`cards/cover-01.png`），渲不出来如实回 `no_chrome`，不假装有图；② 首图存在而正文没引用它时由 `renderHtml` 排到最前面——**只改 `article.html`，不碰 `draft.md`**，否则审稿的 `review.draft_sha1` 会被自己作废；③ 同一句话不许在三条 design 入口各写一遍：CLI `wx.js design`、主进程 `main.js`、运行时 `host_ffi.js` 全走 `ensureLeadImage`（`prove_content_workbench` B37 钉住）；④ 新增 `hosts/shared/wechat_cover.js` 必须进 `pack-box.sh` 的 shared 清单，否则包内 `require` 是死簇（`prove_box_pack_list` B1a 会红）。
 坑：按宽度硬切标题会把「9 篇」劈成「9 / 篇是裸稿」——断行只在标点后、按标点强弱排序，不用 flex 排版（页脚会被超长标题顶进正文）。
 验收：`prove_content_workbench` B29–B37（67/0，含真出图 2400×1022、已有图不覆盖、纯文字稿自动补图）；`prove_box_pack_list` 24/24；`gate --all` 65/65；`moon test` 460/460；真稿《草稿箱堆了 9 篇》`<img>` 0→1、`handoff` `images_inlined` 1。
+
+## D-057 「在箱」不等于「能发」：待发队列只许装能发的稿（2026-12-14，第 82 轮）
+症状：箱里 9 篇「等你发」，其中 1 篇正文 0 张图（纯文字 941 字）。看板把它和其余 8 篇一起算成「已就绪」，人点开只会看到一屏字，然后回问「你说能发，图呢」。
+决策：① 进箱前过一道门面闸（正文有图 / 有封面 / 摘要成句 / 标题没断 / 字数够），过不了的从 need_you 摘出，转「箱里那版缺件」并列进 bot_doing，条子单起一句说「别点它发表」——**宁可少报一篇，不许报一篇发不了的**；② 判据只能对「本机这份就是推上去那份」说话：`article.html` 的 mtime 晚于 `publish.json.at` 2s 即判漂移，同样不算待发，等重推；③ 判据只有一份，放在 `hosts/shared/wechat_face.js`（界面与 CLI 同读），`scripts/publish_readiness.js` require 后原样再导出；④ 新增 shared 文件必须同步 `pack-box.sh` 的 shared 清单。
+边界：本轮不补图重推（`40164` 未通、重推要 API），也不删草稿箱里的稿；只把「能发 / 不能发」说清楚。
+验收：`prove_content_workbench` B38–B41（72/0，含 drift 用例）；`prove_publish_readiness` 42/0 口径不变；`prove_box_pack_list` 24/24；真跑 `need_you 9→8` 且条子点名那 1 篇；`gate --all` 65/65、`moon test` 460/460。

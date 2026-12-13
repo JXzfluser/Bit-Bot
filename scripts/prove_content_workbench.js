@@ -317,7 +317,24 @@ function cdpUp() {
     fs.mkdirSync(d, { recursive: true });
     fs.writeFileSync(path.join(d, "state.json"), JSON.stringify({ id, title: id, stage, history: [], created_at: "2026-12-13T00:00:00Z" }));
     fs.writeFileSync(path.join(d, "draft.md"), "# hi");
-    if (pub) fs.writeFileSync(path.join(d, "publish.json"), JSON.stringify(pub));
+    if (pub) {
+      /* 进箱的那份必须是一份真能发的门面：正文有图、摘要成句、封面在。
+         第 82 轮起「在箱」还要过门面闸，光有 media_id 不够了。 */
+      fs.writeFileSync(
+        path.join(d, "article.html"),
+        '<p><img data-local="cards/arch-01.png" alt="图" src="file:///x.png">'
+          + "把结论摆在最前面：读者第一眼看到的是图、封面、摘要，不是正文字数。".repeat(4)
+          + "</p>\n"
+      );
+      fs.writeFileSync(
+        path.join(d, "meta.json"),
+        JSON.stringify({ title: id, digest: "先发这一篇，发完回来回填阅读数。", thumb_media_id: "thumb-" + id })
+      );
+      fs.writeFileSync(path.join(d, "publish.json"), JSON.stringify(pub));
+      /* mtime 早于推箱：本机这份就是推上去的那份。 */
+      const at = Date.parse(pub.at || "") || 0;
+      if (at) fs.utimesSync(path.join(d, "article.html"), new Date(at - 2000), new Date(at - 2000));
+    }
   };
   mk("pub1", "publish", { mode: "draft", media_id: "M1", at: "2026-12-13T00:00:00Z" });
 
@@ -589,8 +606,75 @@ function cdpUp() {
   else bad("B37", JSON.stringify({ cli: uses(cliSrc), main: uses(mainSrc), runtime: uses(hfSrc) }));
 }
 
-/* ── B· 回填栏的三处接线（静态） ───────────────────────────────── */
 {
+  /* 「箱里有稿」不等于「人点开能发」。第 82 轮在真数据上手核了箱里那 10 篇：
+     1 篇正文 0 张图（纯文字长文），看板却把它算进「9 篇等你发」。
+     人点开只会看到一屏字，然后回问「你说能发，图呢」。 */
+  const { createWechatPipeline } = require(path.join(REPO, "hosts/shared/wechat_pipeline.js"));
+  const { publishHandoff } = require(path.join(REPO, "hosts/shared/wechat_human_board.js"));
+  const tmp = fs.mkdtempSync(path.join(require("os").tmpdir(), "bb-face-"));
+  const NOW = Date.parse("2026-12-14T10:00:00Z");
+  const pipe = createWechatPipeline({ dataRoot: tmp, mp: null, now: () => NOW });
+  const LONG = "这一段先把结论说在前面：读者第一眼看到的是图、封面和摘要这几样东西，不是正文字数。".repeat(4);
+  const put = (id, o) => {
+    const dir = path.join(pipe.paths.articlesDir, id);
+    fs.mkdirSync(path.join(dir, "cards"), { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, "article.html"),
+      "<p>" + (o.img ? '<img data-local="cards/arch-01.png" alt="图" src="file:///x.png">' : "") + LONG + "</p>\n"
+    );
+    fs.writeFileSync(path.join(dir, "meta.json"), JSON.stringify({ title: o.title, digest: o.digest, thumb_media_id: o.thumb }));
+    fs.writeFileSync(path.join(dir, "publish.json"), JSON.stringify({ mode: "draft", media_id: "mid-" + id, at: o.at }));
+    /* 推箱时刻由文件 mtime 判：改在推箱之前 = 本机就是推上去的那份。 */
+    fs.utimesSync(path.join(dir, "article.html"), new Date(o.htmlAt), new Date(o.htmlAt));
+  };
+  const PUSHED = "2026-12-13T08:00:00Z";
+  const pushedMs = Date.parse(PUSHED);
+
+  const g = pipe.newArticle({ title: "这篇真能发", kind: "实测" });
+  put(g.id, {
+    img: true, digest: "六步里，人只在两个地方出现：选题过不过、这篇发不发。", thumb: "thumb-g",
+    title: "这篇真能发", at: PUSHED, htmlAt: pushedMs - 2000,
+  });
+  const bare = pipe.newArticle({ title: "这篇是纯文字", kind: "结果拆解" });
+  put(bare.id, {
+    img: false, digest: "一篇没有图的稿，点开就是满屏的字。", thumb: "thumb-n",
+    title: "这篇是纯文字", at: PUSHED, htmlAt: pushedMs - 2000,
+  });
+  const drift = pipe.newArticle({ title: "推箱后又改过", kind: "实测" });
+  put(drift.id, {
+    img: true, digest: "推箱之后又动过一次排版。", thumb: "thumb-d",
+    title: "推箱后又改过", at: PUSHED, htmlAt: pushedMs + 60000,
+  });
+
+  const board = pipe.statusBoard();
+  const needIds = (board.need_you || []).map((r) => String(r.id));
+  if (needIds.length === 1 && needIds[0] === g.id) ok("B38 箱里那篇纯文字稿不再占「等你发」的名额");
+  else bad("B38", JSON.stringify(needIds));
+
+  const broken = (board.bot_doing || []).filter((r) => /箱里那版缺件/.test(String(r.status || "")));
+  const bareRow = broken.find((r) => String(r.id) === bare.id);
+  if (broken.length === 2 && bareRow && /一张图都没有/.test(String(bareRow.detail || ""))) {
+    ok("B39 缺图的 / 推箱后又改过的都单列「箱里那版缺件」，并说清缺什么");
+  } else bad("B39", JSON.stringify(broken.map((r) => [r.id, r.status, r.detail])));
+
+  const felt = feltLoopView(board);
+  const text = humanBoardView(board).text;
+  if (/2 篇缺件/.test(felt.broken_line) && /别点它发表/.test(felt.broken_line)) {
+    ok("B40 条子另起一句说「箱里另有 N 篇缺件」，不混进「已就绪」");
+  } else bad("B40", JSON.stringify({ line: felt.broken_line }));
+  if (/箱里另有 2 篇缺件/.test(text) && !/3 篇已就绪/.test(text)) {
+    ok("B40b 文本板：缺件的点名，噪声只数真能发的");
+  } else bad("B40b", String(text).slice(0, 400));
+
+  const handoff = publishHandoff(board);
+  if (handoff && handoff.mode === "box" && String(handoff.id) === g.id) ok("B41 交接只指向能发的那篇，不指缺件");
+  else bad("B41", JSON.stringify(handoff));
+
+  fs.rmSync(tmp, { recursive: true, force: true });
+}
+
+/* ── B· 回填栏的三处接线（静态） ───────────────────────────────── */{
   const html = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
   const pre = fs.readFileSync(path.join(REPO, "hosts/desktop/preload.js"), "utf8");
   const main = fs.readFileSync(path.join(REPO, "hosts/desktop/main.js"), "utf8");

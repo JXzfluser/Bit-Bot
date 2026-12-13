@@ -99,6 +99,9 @@ function feltLoopView(board, north) {
   const namedId = handoff ? handoff.id : "";
   const localOnly = doing.filter((r) => r && r.id && String(r.id) !== namedId
     && /本机已排版|本机待发/.test(String(r.status || "")));
+  /* 「箱里有稿」和「箱里那版能发」不是一回事。缺图/缺封面的稿不进 need_you（不占名额），
+     但也不能从板上消失——否则人以为箱里只躺着 8 篇，哪天自己翻到第 9 篇会更困惑。 */
+  const broken = doing.filter((r) => r && /箱里那版缺件/.test(String(r.status || "")));
 
   let level = 1;
   let levelLabel = "L1 · 看见板";
@@ -209,6 +212,9 @@ function feltLoopView(board, north) {
   const manualLine = localOnly.length
     ? "另有 " + localOnly.length + " 篇本机待发（未进箱），要手动接力：跑 wx.js handoff 出包"
     : "";
+  const brokenLine = broken.length
+    ? "箱里另有 " + broken.length + " 篇缺件（纯文字 / 没封面），别点它发表"
+    : "";
 
   return {
     level: level,
@@ -220,6 +226,7 @@ function feltLoopView(board, north) {
     handoff_id: handoff ? handoff.id : "",
     handoff_mode: handoffMode,
     manual_line: manualLine,
+    broken_line: brokenLine,
     waiting: waiting,
     others_waiting: others,
     noise_line: noiseLine,
@@ -261,6 +268,7 @@ function workbenchStripCopy(board, north) {
       levelLabel: felt.level_label,
       noiseLine: "",
       manualLine: "",
+      brokenLine: felt.broken_line || "",
       handoffMode: felt.handoff_mode || "",
       welcomeCta: felt.welcome_cta,
       primaryCta: felt.primary_cta,
@@ -279,6 +287,7 @@ function workbenchStripCopy(board, north) {
     levelLabel: felt.level_label,
     noiseLine: felt.noise_line,
     manualLine: felt.manual_line || "",
+    brokenLine: felt.broken_line || "",
     handoffMode: felt.handoff_mode || "",
     welcomeCta: felt.welcome_cta,
     primaryCta: felt.primary_cta,
@@ -379,6 +388,8 @@ function humanBoardView(board, north) {
     lines.push("");
     lines.push(felt.manual_line);
   }
+  const brokenRows = doingSlim.filter((row) => /箱里那版缺件/.test(String(row.status || "")));
+  const restDoing = doingSlim.filter((row) => !/箱里那版缺件/.test(String(row.status || "")));
   if (felt.copy_title) {
     lines.push("");
     lines.push(felt.handoff_mode === "local" ? "这一篇（本机待发，未进草稿箱）：" : "优先标题（可复制搜草稿箱）：");
@@ -399,11 +410,17 @@ function humanBoardView(board, north) {
       lines.push("- 「" + (needSlim[i].title || needSlim[i].id) + "」");
     }
   }
-  if (doingSlim.length) {
+  /* 缺件的稿已经点了名，不再混进「机器还在做」里数第二遍。 */
+  if (brokenRows.length) {
+    lines.push("");
+    lines.push(felt.broken_line + "：");
+    for (const row of brokenRows) lines.push("- 「" + (row.title || row.id) + "」");
+  }
+  if (restDoing.length) {
     lines.push("");
     lines.push("机器还在做的：");
-    for (let j = 0; j < Math.min(5, doingSlim.length); j += 1) {
-      const row = doingSlim[j];
+    for (let j = 0; j < Math.min(5, restDoing.length); j += 1) {
+      const row = restDoing[j];
       lines.push("- 「" + (row.title || row.id) + "」" + (row.status ? " · " + row.status : ""));
     }
   }

@@ -489,3 +489,9 @@
 | P2 | 三条 design 入口（CLI / 主进程 / 运行时）各写一遍同一句逻辑 | done | 全走 `ensureLeadImage`，B37 钉住 | `prove_content_workbench` B37 | 实现 |
 | P2 | 首图只有一种版式（标题 + 体裁 + 日期），复盘/实测/拆解长得一样 | next | 按 `kind` 分 2–3 种版式，颜色与重心不同，仍离线渲 | `hosts/shared/wechat_cover.js` `buildCoverHtml` | 设计 + 实现 |
 | P2 | 正文要「结构图/对照图」时仍得靠 `wx.js card` 或人手做 | next | 把 `card` 的 spec 出图与首图并成一条「图产出」路径，一次 design 出齐 | `scripts/wx.js card` | 实现 |
+| P0 | 「箱里有稿」被当成「人能发」：9 篇待发里 1 篇正文 0 图（纯文字 941 字），看板算它已就绪 | done | 箱里分支过门面闸，缺件/漂移的转「箱里那版缺件」，`need_you 9→8`；条子单起一句点名 | `prove_content_workbench` B38–B41（72/0）；`wx board`；`harness/reports/2026-12-14-queue-only-publishable.md` | 产品 + 实现 |
+| P1 | 门面判据只在 `scripts/`，界面读不到（要凭证读后台才判得动） | done | 判据搬进 `hosts/shared/wechat_face.js`，`publish_readiness` require + 原样再导出，一份规则两处用 | `prove_publish_readiness` 42/0；`prove_box_pack_list` 24/24 | 实现 |
+| P1 | 本机在推箱后又改过时，本机判据会替后台那版背书（反向撒谎） | done | 比 `article.html` mtime 与 `publish.json.at`：晚于推箱 2s 即判 `face_drift`，转缺件、等重推 | B39（含 drift 用例） | 实现 |
+| P0 | 那篇纯文字稿仍在草稿箱里发不了 | next | `wx.js cover --auto --id <id>` 补首图 → 账号通了 `publish` 重推一版；在此之前看板只说「别点它」 | `data/wechat-mp/articles/20261212-一个人的内容团队-6-步从找题走到待发/` | 人 + 产品 |
+| P1 | 三篇稿讲同一件事（六步从找题走到待发）压在箱里，人去后台会挑不过来 | next | 先按标题/摘要聚类出「同一件事」的组，只留最早一篇在「等你发」，其余降级成噪声或等重写 | `north_star.js --json`（`duplicate_title_groups` 只看标题文字，抓不到这类同义重写） | 产品 |
+| P2 | `issue_loop` 的 `guessType` 把含「跑」的标题判成 `doc` | next | 按 `--type` 优先、标题只做兜底，补一条单测 | `scripts/issue_loop.js` | 实现 |

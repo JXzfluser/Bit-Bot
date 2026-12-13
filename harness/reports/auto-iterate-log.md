@@ -4582,3 +4582,30 @@ D41b2 就是钉这条，防下次有人「顺手把内联改回 CSS」。
 **未完成**：白名单仍不通（`need_you` 9、`published_this_week` 0）；封面只有一种版式，正文要「结构图/对照图」还得靠 `wx.js card`；手动接力仍没人真走过；`manual_line` 未上 GUI；`guessType` 含「跑」判 `doc` 未修。
 
 **下一轮建议**：① 白名单通了 → `cover --file` + `publish` 推本周新稿进箱（9→10）；② 没通 → 让人真走一遍接力包，换掉「粘贴保真」这条假设；③ 首图按 `kind` 分 2–3 种版式，别让每篇封面长得一样。
+
+## 第 82 轮 · 2026-12-14 · 待发的队列里不许有发不了的稿
+
+**上一轮完成情况**：第 81 轮把首图变成 `design` 的固定产物（`2848b42f`，13 文件），门禁全绿。
+**当前最大阻塞**：账号 `40164` 没通，10 篇压在草稿箱等人发；本周 `published_this_week` 仍 0。
+**本轮目标**：别让人点进一篇发不了的稿——「等你发」这个数必须只含真能发的。
+
+**产品判断**：北极星这周分母已达标（`ready_this_week 1 / target 1`），瓶颈不在 Bot 产能，在人那一下点。所以本轮不加库存、不铺新功能。现核 10 篇 in-box 稿发现 1 篇正文 0 图（纯文字 941 字），看板却把它和其余 8 篇一起算成「已就绪」；人点开只会回问「你说能发，图呢」。看板一旦掺进发不了的稿，这个数就废了——理由与前几轮同源：看板不许撒谎。候选取舍里放掉了「首图分版式」（视觉，不在闭环路径上）、「再写第 3 篇」（箱里已压 9 篇，加库存不闭环）、「手动接力预演」（无法复现微信编辑器、证明力弱）。
+
+**任务拆分与改动**
+1. `hosts/shared/wechat_face.js`（新）：门面判据（`judgeNewsItem/titleIssue/digestIssue/normText/plainText` + 三阈值）从 `scripts/publish_readiness.js` 挪进 shared——原来只在终端、还要凭证读后台，界面读不到。
+2. `scripts/publish_readiness.js`：require + 原样再导出，判据只有一份（42/0 未动）。
+3. `wechat_pipeline.describeArticle` 箱里分支：进箱前过门面闸；缺件或「本机在推箱后又改过」→ `who:"bot"` / `status:"箱里那版缺件"` / `detail` 写清缺什么，`evidence` 带 `face_issues/face_drift`。
+4. `wechat_human_board.feltLoopView` 新增 `broken_line`（「箱里另有 N 篇缺件（纯文字 / 没封面），别点它发表」），文本板单起一段点名；缺件稿不再混进「机器还在做」数第二遍；`workbenchStripCopy` 透传 `brokenLine`。
+5. `scripts/pack-box.sh` 补 `wechat_face.js`；`prove_content_workbench` B38–B41（67 → 72），并把 B2 的假 fixture（只有 `state.json`+`publish.json`）补成真能发的一份。
+
+**验证**：`eval_wechat --all` PASS；`harness_audit` 47/0；`check_harness` 128/0；`gate --all` **65/65（41.0s）**；`moon test` 460/460；`prove_content_workbench` **72/0**；`prove_publish_readiness` 42/0；`prove_box_pack_list` 24/24；`prove_felt_loop` 12/0。
+
+**真跑读数**：`wx board` → `need_you 9→8`，新增「箱里另有 1 篇缺件（纯文字 / 没封面），别点它发表：『一个人的内容团队：6 步从找题走到待发』」，噪声 8→7；`north_star --json` → `ready 1 / published 0 / ready_now 11 / need_you 8 / L2`；`wx.js doctor` 仍 `40164 / can_draft false`。10 篇的 `article.html` mtime 全部早于 `publish.json.at` 1–3 秒，本机这份就是推上去的那份。
+
+**坑**：① 「在箱」只证明 `media_id` 在，不证明点开能看到东西；② 判据只能对「本机=推上去那份」说话，mtime 与 `publish.json.at` 比是最省的判断，推箱后又改过的不替后台背书；③ 判据放 `scripts/` 界面读不到，放 shared 才两处共用，新增 shared 文件必须同步 `pack-box.sh`；④ 缺件稿已在 `bot_doing` 里，文本板若再列一遍「机器还在做」会数两次，两处必须互斥。
+
+**产物**：`harness/reports/2026-12-14-queue-only-publishable.md`、`D-057`、`hosts/shared/wechat_face.js`。
+
+**未完成**：那篇纯文字稿仍在草稿箱（补图要重推、重推要 API，`40164` 未通，看板只做「别点它」）；两篇箱外稿仍等手动接力且无人走过；首图一种版式；`guessType` 含「跑」判 `doc`；分享/留言/关注三格无界面；本轮未 push（远端 `de60fa30`，本地 `2848b42f`）。
+
+**下一轮建议**：① 白名单通了先给纯文字稿补图重推，看 `need_you 9` 是否全部 ready；② 没通就清「同一件事写了三篇」（六步走到待发 3 篇），合并同类稿比再造新稿值；③ 顺手收 `guessType` 那条小债。

@@ -19,6 +19,8 @@ const {
   isInDraftBoxForHuman,
   isRemovedFromDraftBox,
 } = require("./wechat_draft_box");
+/* 「这篇在后台长什么样」的判据：与 `scripts/publish_readiness.js` 同一份。 */
+const { judgeNewsItem } = require("./wechat_face");
 const { firstHit: dedupHit } = require("./topic_dedup");
 
 const STAGES = ["topic", "brief", "draft", "review", "design", "publish", "track", "retro"];
@@ -787,8 +789,45 @@ function createWechatPipeline(opts = {}) {
       };
     }
     if (isInDraftBoxForHuman(pub)) {
-      /* Agency Reality Checker：默认 NEEDS WORK，有 media_id 只算机器侧过线。 */
+      /* Agency Reality Checker：默认 NEEDS WORK，有 media_id 只算机器侧过线。
+         —— 但「有 media_id」只证明推进去了，不证明人点开能看到东西。第 82 轮拿
+         本机房里的 10 篇逐篇核：1 篇正文 0 张图（纯文字长文），看板却把它算进
+         「9 篇等你发」。人点开它只会看到一屏字，然后回问「你说能发，图呢」——
+         「待发」这个数一旦掺进发不了的稿，人就不会再信它。 */
       const mid = String(pub.media_id);
+      const meta = readJson(path.join(dir, "meta.json"), {}) || {};
+      const face = judgeNewsItem({
+        title,
+        content: hasHtml ? readFileOr(id, "article.html", "") : "",
+        digest: meta.digest,
+        thumb_media_id: meta.thumb_media_id || pub.thumb_media_id,
+      });
+      /* 推箱之后本机又改过 → 后台那版是本机的旧样子，这套判据不替它背书。
+         只认「改在推箱之前」的那一份：那时本机就是推上去的那份。 */
+      const pushedAt = Date.parse(pub.at || "") || 0;
+      let htmlAt = 0;
+      try { htmlAt = fs.statSync(path.join(dir, "article.html")).mtimeMs; } catch (_) { htmlAt = 0; }
+      const drifted = Boolean(pushedAt && htmlAt && htmlAt > pushedAt + 2000);
+      if (face.verdict !== "ready" || drifted) {
+        const why = face.issues.length
+          ? face.issues.join("；")
+          : "本机在推箱后又改过，后台那版是旧的";
+        return {
+          id,
+          title,
+          status: "箱里那版缺件",
+          detail: why + "。先别占「等你发」的名额——账号通了补图重推一版。",
+          who: "bot",
+          you_do: "",
+          tone: "bot",
+          evidence: {
+            media_id: mid,
+            at: pub.at || "",
+            face_issues: face.issues,
+            face_drift: drifted,
+          },
+        };
+      }
       return {
         id,
         title,
