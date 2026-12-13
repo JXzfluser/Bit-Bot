@@ -3810,3 +3810,26 @@ preload 暴露 `bitbot.runtime.info()`。`hosts/desktop` 有 4 个未提交改�
 
 **下一轮建议**：卡片已经能建单和跟状态，下一步是「闭环也在卡里收口」—— 关单后卡片给出证据摘要 + 复核入口（仍不代点关单）；
 再把 `hosts/desktop/content_workbench.js` 与 `hosts/shared/` 三个未跟踪文件入库，修「干净检出缺模块」。
+
+
+## 第 59 轮（2026-12-13）：证据不许手填
+
+**开头三行**：上一轮把需求做成了对话里的卡片并走完 #46；最大阻塞是「关单证据还是人手写 JSON，能挑好的贴」；
+本轮让 `close` 自己跑门禁、自己解析数字。
+
+**产品判断**：北极星要「人只审批」，前提是**证据不能被做**。前两轮我自己贴 ev-44 / ev-46 就是缺口。
+这轮不铺新功能，只把这一处堵死；顺手把施工单模板的收尾命令也换掉，让后来的单从一开始就走诚实那条路。
+
+**改动**：`scripts/issue_loop.js` 新增 `--auto-evidence`（`buildAutoEvidence` + `parseGate/parseEval/parsePair`）、
+施工单收尾命令改为 `--auto-evidence`；`prove_issue_loop` 加 P33–P37b。
+
+**验证**：`prove_issue_loop` 61→**71/0**、`gate --all` **64/64**、`eval_wechat` PASS、`harness_audit` 47/0、`check_harness` 128/0。
+真跑：本轮 #47 不写任何证据 JSON，直接 `close 47 --auto-evidence`。
+
+**诚实边界**：它只保证「数字来自真实输出、改动来自 commit」，不保证门禁本身够严；`BITBOT_*_CMD` 是测试缝，
+拿它绕过等于自己骗自己；巡检仍不自动关单。
+
+**产物**：`harness/reports/2026-12-13-auto-evidence.md`、`harness/reports/issue-queue/47.md`。
+
+**下一轮建议**：把「门禁本身有多严」往前推一格——`prove_issue_desk` 里那批「壳里必须出现某段字符串」的断言属于
+静态检查，容易自我满足；下一轮给需求卡补一条**行为级**门禁（在 jsdom 里真点一次建单，断言卡从输入态折成状态态）。

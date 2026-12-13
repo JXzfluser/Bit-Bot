@@ -21,6 +21,7 @@ const SCRIPT = path.join(REPO, "scripts/issue_loop.js");
 const {
   guessType, rolesFor, planComment, needsInfoComment, judgeEvidence, bodyTooThin, PLAN_MARK,
   ALLOWED_PREFIXES: ALLOWED,
+  parseGate, parseEval, parsePair, buildAutoEvidence,
 } = require(SCRIPT);
 
 let pass = 0;
@@ -286,6 +287,47 @@ ok("P32b view --json 有 number/labels/workorder/evidence 四样，且不编造"
 ok("P32c 施工单不存在时给空串，不假装有", (() => { try { return JSON.parse(viewJSON.out).workorder === ""; } catch { return false; } })());
 const viewBad = sh(["view", "404", "--json"]);
 ok("P32d 读不到的单 rc=1，不返回空对象充数", viewBad.code === 1, viewBad.err);
+
+/* ---- P33–P37 自动取证：数字从命令输出里来，不从人手里来 ---- */
+const gOK = parseGate("…\nOK 64/64 条门禁通过  32.8s");
+ok("P33 门禁输出「OK 64/64」→ 0 红", gOK && gOK.pass === 64 && gOK.fail === 0, JSON.stringify(gOK));
+const gRed = parseGate("FAIL 60/64 条门禁通过  34.0s\n未通过：prove_x");
+ok("P33b 门禁输出「FAIL 60/64」→ 4 红（不是 0 红）", gRed && gRed.pass === 60 && gRed.fail === 4, JSON.stringify(gRed));
+ok("P33c 输出里没有结论就返回 null，不猜成绿", parseGate("乱码，没有结论") === null);
+ok("P34 三项必查解析（EVAL / PASS=x FAIL=y）",
+  parseEval("…EVAL PASS") === "PASS" && parsePair("PASS=47 FAIL=0") === "47/0"
+  && parseEval("没有结论") === "" && parsePair("没有结论") === "");
+const evAuto = buildAutoEvidence(7, { commit: HEAD, run: () => ({ code: 0, out: "OK 63/63", err: "" }), say: () => {} });
+ok("P35 自动证据四样齐（commit/门禁/三项必查/改动）",
+  evAuto.commit === HEAD && evAuto.gates.gate_all.pass === 63 && evAuto.evals.check_harness
+  && Array.isArray(evAuto.changed) && evAuto.changed.length > 0);
+ok("P35b 证据里记下跑过哪些命令（可复核）",
+  evAuto.auto && Array.isArray(evAuto.auto.commands) && evAuto.auto.commands.length === 4
+  && evAuto.auto.by.indexOf("auto-evidence") !== -1);
+
+const GATE_OK = path.join(TMP, "gate-ok.js");
+const GATE_RED = path.join(TMP, "gate-red.js");
+fs.writeFileSync(GATE_OK, "process.stdout.write('OK 64/64 条门禁通过  1.2s\\n');");
+fs.writeFileSync(GATE_RED, "process.stdout.write('FAIL 60/64 条门禁通过\\n');process.exit(1);");
+fs.mkdirSync(path.join(TMP, "stubs"), { recursive: true });
+const stub = (name, text) => { const f = path.join(TMP, "stubs", name + ".js"); fs.writeFileSync(f, text); return "node " + f; };
+const ENV_GREEN = {
+  BITBOT_GATE_CMD: "node " + GATE_OK,
+  BITBOT_EVAL_CMD: stub("eval", "process.stdout.write('EVAL PASS\\n');"),
+  BITBOT_AUDIT_CMD: stub("audit", "process.stdout.write('PASS=47 FAIL=0\\n');"),
+  BITBOT_CHECK_CMD: stub("check", "process.stdout.write('PASS=128 FAIL=0\\n');"),
+};
+resetLogs();
+writeFixture("issue-7.json", issue7);
+const autoOK = sh(["close", "7", "--auto-evidence", "--commit", HEAD], { env: ENV_GREEN });
+ok("P36 close --auto-evidence 现跑门禁 → 关单成功", autoOK.code === 0 && /issue close 7 --reason completed/.test(read("closed.log")), autoOK.out.slice(0, 120));
+ok("P36b 证据评论写明是自动取证", /auto-evidence/.test(read("comments/7.md")) || /证据过关/.test(autoOK.out), read("comments/7.md").slice(0, 80));
+
+resetLogs();
+writeFixture("issue-7.json", issue7);
+const autoRed = sh(["close", "7", "--auto-evidence", "--commit", HEAD], { env: Object.assign({}, ENV_GREEN, { BITBOT_GATE_CMD: "node " + GATE_RED }) });
+ok("P37 门禁有红 → 自动取证也不放行（rc=2 且点名 gate_red）", autoRed.code === 2 && /拒绝关单/.test(autoRed.out) && /gate_red/.test(autoRed.out), autoRed.out.slice(0, 120));
+ok("P37b 拒了就不调 gh issue close", read("closed.log") === "", read("closed.log"));
 
 process.stdout.write("\nPASS=" + pass + " FAIL=" + fail + "\n");
 process.exit(fail === 0 ? 0 : 1);

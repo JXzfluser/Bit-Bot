@@ -61,6 +61,11 @@ node scripts/issue_loop.js watch --interval 300 --apply
 3. **改动在边界内**：`changed` 非空，且每个都在 `harness/`、`docs/`、`scripts/`、`hosts/web/`、`hosts/shared/`、`hosts/desktop/`。改了 `data/` 或根目录 → `out_of_boundary`。
 4. **三项必查有结果**：`eval_wechat`、`harness_audit`、`check_harness` 三个键缺一个就拒（缺键等于没跑）。
 
+**证据从哪来（第 59 轮起）**：首选 `close <n> --auto-evidence` —— 现跑 `gate --all` 与三项必查，
+数字从命令输出里解析（`OK 64/64`→0 红，`FAIL 60/64`→4 红，解析不出就留空、闸会拒），
+`changed` 从 `git show --name-only <commit>` 读，并在证据里记下 `auto.commands`。
+手写 `--evidence ev.json` 保留作兜底，但它有「挑好的贴」的空间，不是首选。
+
 证据 JSON：
 
 ```json

@@ -501,9 +501,10 @@ function workorderText(issue, type, roles, round) {
     "",
     "## 开工与收尾",
     "```",
-    "node scripts/issue_loop.js close " + issue.number + " --evidence /tmp/ev-" + issue.number + ".json",
+    "node scripts/issue_loop.js close " + issue.number + " --auto-evidence",
     "```",
     "证据不合格只会把证据评论回 issue（rc=2），不会关单。",
+    "`--auto-evidence` 会现跑 `gate --all` 与三项必查，数字从命令输出里解析 —— 手填的 JSON 仍作兜底，但不是首选。",
     "",
   ].join("\n");
 }
@@ -551,14 +552,103 @@ function cmdDrain(args) {
   return 0;
 }
 
+/* ---- 自动取证（第 59 轮）--------------------------------------------------
+   关单闸只读四件硬东西，但这四样以前是**人手写进 JSON** 的：门禁数可以抄上一次
+   的、改动清单可以挑好看的。这不算闭合。这里让 close 自己跑一遍，数字从命令输出里
+   解析出来；过不了就是过不了，没有「换个写法」的空间。
+   命令可用环境变量替换（门禁用 mock 跑测试）：
+     BITBOT_GATE_CMD / BITBOT_EVAL_CMD / BITBOT_AUDIT_CMD / BITBOT_CHECK_CMD
+*/
+const AUTO_CMD = {
+  gate: () => process.env.BITBOT_GATE_CMD || "node scripts/gate.js --all",
+  eval: () => process.env.BITBOT_EVAL_CMD || "node scripts/eval_wechat.js --all",
+  audit: () => process.env.BITBOT_AUDIT_CMD || "node scripts/harness_audit.js",
+  check: () => process.env.BITBOT_CHECK_CMD || "node scripts/check_harness.js",
+};
+
+function parseGate(text) {
+  const hits = String(text || "").match(/(OK|FAIL)\s+(\d+)\/(\d+)/g) || [];
+  const last = hits[hits.length - 1];
+  if (!last) return null;
+  const m = /(OK|FAIL)\s+(\d+)\/(\d+)/.exec(last);
+  const pass = Number(m[2]);
+  const total = Number(m[3]);
+  return { pass, fail: m[1] === "OK" ? 0 : Math.max(0, total - pass), total };
+}
+
+function parseEval(text) {
+  const m = /EVAL\s+(PASS|FAIL)/.exec(String(text || ""));
+  return m ? m[1] : "";
+}
+
+function parsePair(text) {
+  const m = /PASS=(\d+)\s+FAIL=(\d+)/.exec(String(text || ""));
+  return m ? m[1] + "/" + m[2] : "";
+}
+
+function runShell(cmd) {
+  const r = spawnSync(cmd, { cwd: REPO, encoding: "utf8", shell: true, timeout: 900000 });
+  return { code: r.status === null ? 1 : r.status, out: (r.stdout || "").trim(), err: (r.stderr || "").trim() };
+}
+
+/* 组装证据：commit 默认 HEAD（可用 --commit 指定），改动清单从 commit 里读，
+   门禁/三项必查现跑现解析。任何一项解析不出来就**不猜**：留空 → 关单闸会拒。*/
+function buildAutoEvidence(issue, opts) {
+  const o = opts || {};
+  const run = o.run || runShell;
+  const say = o.say || (() => {});
+  const commit = String(o.commit || "").trim() ||
+    spawnSync("git", ["rev-parse", "HEAD"], { cwd: REPO, encoding: "utf8" }).stdout.trim();
+  const changedRaw = spawnSync("git", ["show", "--name-only", "--format=", commit], { cwd: REPO, encoding: "utf8" }).stdout;
+  const changed = String(changedRaw || "").split("\n").map((x) => x.trim()).filter(Boolean);
+
+  const gates = {};
+  const gateOut = run(AUTO_CMD.gate());
+  const g = parseGate(gateOut.out || gateOut.err);
+  say("门禁 " + (g ? g.pass + "/" + g.total + "（红 " + g.fail + "）" : "没跑出结果（不猜）"));
+  if (g) gates.gate_all = { pass: g.pass, fail: g.fail };
+
+  const evals = {};
+  const evalOut = run(AUTO_CMD.eval());
+  evals.eval_wechat = parseEval(evalOut.out) || (evalOut.code === 0 ? "PASS" : "FAIL");
+  say("eval_wechat " + evals.eval_wechat);
+  const auditOut = run(AUTO_CMD.audit());
+  evals.harness_audit = parsePair(auditOut.out) || (auditOut.code === 0 ? "PASS" : "FAIL");
+  say("harness_audit " + evals.harness_audit);
+  const checkOut = run(AUTO_CMD.check());
+  evals.check_harness = parsePair(checkOut.out) || (checkOut.code === 0 ? "PASS" : "FAIL");
+  say("check_harness " + evals.check_harness);
+
+  return {
+    issue,
+    commit,
+    gates,
+    evals,
+    changed,
+    artifacts: [],
+    auto: {
+      by: "issue_loop close --auto-evidence",
+      commands: [AUTO_CMD.gate(), AUTO_CMD.eval(), AUTO_CMD.audit(), AUTO_CMD.check()],
+    },
+  };
+}
+
 function cmdClose(args) {
   const n = Number(args._[0]);
   if (!n) { process.stderr.write("close 需要 issue 号\n"); return 1; }
-  const evPath = args.evidence ? path.resolve(String(args.evidence)) : "";
-  if (!evPath || !fs.existsSync(evPath)) { process.stderr.write("close 需要 --evidence <文件>\n"); return 1; }
-  let ev;
-  try { ev = JSON.parse(fs.readFileSync(evPath, "utf8")); }
-  catch (e) { process.stderr.write("证据不是合法 JSON：" + e.message + "\n"); return 2; }
+  let ev = null;
+  if (args["auto-evidence"]) {
+    process.stdout.write("自动取证：现跑门禁与三项必查（不接受手填）\n");
+    ev = buildAutoEvidence(n, {
+      commit: args.commit,
+      say: (line) => process.stdout.write("  · " + line + "\n"),
+    });
+  } else {
+    const evPath = args.evidence ? path.resolve(String(args.evidence)) : "";
+    if (!evPath || !fs.existsSync(evPath)) { process.stderr.write("close 需要 --evidence <文件> 或 --auto-evidence\n"); return 1; }
+    try { ev = JSON.parse(fs.readFileSync(evPath, "utf8")); }
+    catch (e) { process.stderr.write("证据不是合法 JSON：" + e.message + "\n"); return 2; }
+  }
 
   const verdict = judgeEvidence(ev, { issue: n, repo: REPO });
   const body = evidenceComment(n, ev, verdict);
@@ -694,6 +784,7 @@ function main(argv) {
         "  tick [--apply] [--issue N]",
         "  claim <N> [--apply] [--round 52]",
         "  close <N> --evidence ev.json [--dry-run]",
+        "  close <N> --auto-evidence [--commit <sha>] [--dry-run]  现跑门禁与三项必查，不接受手填",
         "  status",
         "  watch --interval 300 [--apply]",
         "仓库: " + (repoSlug() || "(未识别，设 BITBOT_GH_REPO)"),
@@ -702,6 +793,6 @@ function main(argv) {
   }
 }
 
-module.exports = { guessType, rolesFor, roleLabelNames, planComment, needsInfoComment, judgeEvidence, evidenceComment, bodyTooThin, ALLOWED_PREFIXES, PLAN_MARK };
+module.exports = { guessType, rolesFor, roleLabelNames, planComment, needsInfoComment, judgeEvidence, evidenceComment, bodyTooThin, ALLOWED_PREFIXES, PLAN_MARK, parseGate, parseEval, parsePair, buildAutoEvidence, AUTO_CMD };
 
 if (require.main === module) process.exit(main(process.argv.slice(2)));

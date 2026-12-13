@@ -1,6 +1,7 @@
 # BitBot 自主迭代 Backlog
 
-更新：2026-12-13（第 58 轮：需求入口改成对话内卡片（原生节点非 iframe），识别 + 提需求两条来路，建单走内核 `issue.open`，状态轮询 `issue.get`；`prove_issue_desk` 55→72、`prove_issue_loop` 57→61；#45/#46。
+更新：2026-12-13（第 59 轮：`close --auto-evidence` —— 现跑门禁+三项必查、数字从输出解析、changed 从 commit 读；施工单模板同步；`prove_issue_loop` 61→71；#47。
+旧：2026-12-13（第 58 轮：需求入口改成对话内卡片（原生节点非 iframe），识别 + 提需求两条来路，建单走内核 `issue.open`，状态轮询 `issue.get`；`prove_issue_desk` 55→72、`prove_issue_loop` 57→61；#45/#46。
 旧：2026-12-13（第 57 轮：闭环装进桌面 App —— 左轨「需求台」+ 输入框「提需求」，iframe 复用同源页；`hosts/desktop/` 纳入边界（旧改动先入库 `2b8bf384`）；`prove_issue_desk` 48→55、`prove_issue_loop` 56→57；#44。
 旧：2026-12-13（第 56 轮：施工单与证据进页面（`/api/pack` 只读）+ 修 `guessType` 误判；`prove_issue_desk` 38→48、`prove_issue_loop` 53→56；#42/#43。
 旧：2026-12-13（第 55 轮：巡检 `drain` —— 扫 `bot:queued` 自动分工+认领+落施工单，需求台/运行时每 180s 自动扫；**自动线不关单**；`prove_issue_loop` 44→53、`prove_issue_desk` 30→38；#41）
@@ -18,11 +19,12 @@
 | P0 | 巡检：单进来自动接（分工→认领→施工单），不自动关单 | done | dry-run 不写 GitHub；apply 真改 label 并落 `harness/reports/issue-queue/<n>.md`（四角色+四闸）；已 building 不重复认领；巡检全程不调 `gh issue close`；运行时挂载即启动 | `scripts/issue_loop.js` `drain`、`scripts/issue_desk.js` `startPatrol`、`hosts/web/issue.html` 巡检条、`prove_issue_loop` 53/0、`prove_issue_desk` 38/0、`D-032`、#41；第 55 轮 | 产品 + Host |
 | P0 | 需求台挂进产品 origin（/issue-desk/ + 本机管理员闸） | done | 页面与 api 同源、一个进程；`/issue-desk` 302 到带斜杠；非本机非管理员 403；网页壳顶栏有入口；`gate --all` 64/64 | `scripts/issue_desk.js` `makeDeskHandler`、`hosts/shared/runtime_server.js`、`hosts/web/index.html`、`prove_issue_desk` 30/0、`D-031`、#40；第 54 轮 | 产品 + Host |
 | P0 | 需求台：在产品里看/提/领/关 issue + 热加载 | done | 页面阶段全由 label 翻出；三个写动作 spawn `issue_loop`；证据不合格 409 且不关单；改 HTML 靠 `/api/version` 自动 reload；`gate --all` 64/64 | `scripts/issue_desk.js`、`hosts/web/issue.html`、`prove_issue_desk` 22/0、`docs/issue-desk.md`、`D-030`、#39；第 53 轮 | 产品 + Harness |
+| P0 | 给需求卡补一条行为级门禁（jsdom 真点一次建单） | next | 在 jsdom 里点「建单」，断言卡从输入态折成状态态、状态行出现单号；不再只靠「壳里有这段字符串」 | 现有 D29–D35 是静态断言，容易自我满足 | 产品 + 质量 |
 | P0 | 对话里说一句就建单（`issue_loop open` 接成内核工具） | next | 对话里「提个需求：…」→ 真的建出 issue 并回链接；工具失败要如实说，不假装建了 | 要改内核工具面 + Host 执行；本轮只做到草稿进需求台 | 产品 + 内核 |
 | P1 | `hosts/desktop/content_workbench.js` 等未跟踪文件入库 | next | 干净检出能跑通，不再缺模块 | `harness/tracked_gaps.json` 的 known 项 | Harness |
 | P1 | GitHub Projects 看板 | blocked | 建 Project 并把 #37/#39/PR #38 挂进去 | 缺 `project` scope，需人 `gh auth refresh -s project` | 用户 |
 | P0 | 需求入口：issue 闭环（建单/分工/认领/带证据关单） | done | `open` 打 `req`+`bot:queued`+角色；`tick` 出四角色计划且幂等；`close` 证据不全 `rc=2` 且不调 `gh issue close`；`gate --all` 63/63 | `scripts/issue_loop.js`、`scripts/prove_issue_loop.js` 40/0、`docs/issue-loop.md`、`D-029`、#37 已关闭；第 52 轮 | 产品 + Harness |
-| P0 | `close` 自己跑门禁生成证据（不再手填 JSON） | next | `close --auto-evidence` 直接跑 `gate --all` + 三项必查写证据，人手填的 JSON 只作兜底 | 第 52 轮建议；现在证据是人写的，存在「挑好的贴」空间 | 产品 + Harness |
+| P0 | `close` 自己跑门禁生成证据（不再手填 JSON） | done | `--auto-evidence` 现跑 `gate --all`+三项必查，`FAIL 60/64` 解析成 4 红、解析不出就留空；`changed` 从 commit 读；不合格 rc=2 且不调 close；施工单模板同步 | `scripts/issue_loop.js`、`prove_issue_loop` 71/0（P33–P37b）、`D-036`；#47；第 59 轮 | 产品 + Harness |
 | P0 | `plan` 与北极星「待发」口径收口 | next | 两处数一致：同一时刻说「几篇等发表」只出一个数；不一致时说明差在哪（草稿箱 vs 本机） | `wx.js plan` 的「12 篇等发表」vs `north-star-latest.md` 的 7 篇；第 44 轮起挂了 | 产品 + Harness |
 | P0 | 《2 次回滚后，我为什么还留着这版 Skill》补首图 | done | arch spec 过闸（11 词全在正文）、渲 1080×1760、`fit_first_card` 插正文、review/design/publish 走完；后台 `body_imgs` 0→1、草稿仍 10 篇、图在真图床 | `cards/arch-1797150791426.png`、`harness/evals/wechat/card-specs/arch-rollback.json`、`2026-12-13-publish-gate.md`；第 51 轮 | 产品 + 设计 |
 | P0 | publish 前核摘要（挡住「发布成功、门面被换掉」） | done | 本机摘要不成句时 publish 不发（rc=2）；`--fix-digest` 先写本机再发；`--force-digest` 显式逃生；P19–P23 绿 | `scripts/publish_readiness.js` `precheckLocalDigest`、`scripts/wx.js publish`、`prove_publish_readiness` 42/42；`D-028`；第 51 轮 | 产品 + Harness |
