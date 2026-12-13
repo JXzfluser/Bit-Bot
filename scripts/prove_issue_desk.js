@@ -327,6 +327,28 @@ function req(method, p, body) {
   ok("D35d issue.get / issue.list 是只读方法",
     /methods\.set\("issue\.get",\s*\{\s*write:\s*false/.test(rts) && /methods\.set\("issue\.list",\s*\{\s*write:\s*false/.test(rts));
 
+  /* ---- D36–D37c 第 60 轮：界面里走完闭环（开工 / 关单都在卡上） ---- */
+  ok("D36 卡片有两个闭环动作：开工、关单", /node\("button", "bic-act is-primary", "开工/.test(shellHtml) && /关单（现跑门禁取证）/.test(shellHtml));
+  ok("D36b 动作按状态显隐（待接/已分工→开工，开发中→关单，已关→不给）",
+    /function renderActions\(st\)/.test(shellHtml)
+    && /actClaim\.hidden = !\(key === "queued" \|\| key === "planned"\)/.test(shellHtml)
+    && /actClose\.hidden = key !== "building"/.test(shellHtml)
+    && /actions\.hidden = key === "done"/.test(shellHtml));
+  ok("D36c 开工走内核 issue.claim，关单走 issue.close（不直连 /api/claim、/api/close）",
+    /call\("issue\.claim", num, "ui"\)/.test(shellHtml) && /call\("issue\.close", num\)/.test(shellHtml)
+    && !/\/api\/claim/.test(shellHtml) && !/\/api\/close/.test(shellHtml));
+  ok("D36d 关单先说清要等（约 1 分钟），失败时说人话不放行",
+    /跑门禁取证中…（约 1 分钟/.test(shellHtml) && /evidence_rejected/.test(shellHtml) && /单没关/.test(shellHtml));
+  const rts2 = fs.readFileSync(path.join(REPO, "hosts/shared/runtime_server.js"), "utf8");
+  ok("D37 服务端 issue.claim / issue.close / issue.patrol 三个写方法都在",
+    /methods\.set\("issue\.claim",\s*\{\s*write:\s*true/.test(rts2)
+    && /methods\.set\("issue\.close",\s*\{\s*write:\s*true/.test(rts2)
+    && /methods\.set\("issue\.patrol",\s*\{\s*write:\s*true/.test(rts2));
+  ok("D37b 开工走 drain --issue（会真落施工单，不是光打标签）",
+    /\["drain", "--apply", "--issue", String\(num\)/.test(rts2));
+  ok("D37c 界面关单也走 --auto-evidence（证据不手填）",
+    /\["close", String\(num\), "--auto-evidence"\]/.test(rts2));
+
   desk.server.close();
   process.stdout.write("\nPASS=" + pass + " FAIL=" + fail + "\n");
   process.exit(fail === 0 ? 0 : 1);

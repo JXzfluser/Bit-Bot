@@ -1001,6 +1001,10 @@ async function main() {
       /* 需求通道第 58 轮：对话里的需求卡要能真的建单。只放这一个写方法，
          读侧 issue.get / issue.list 仍是只读，不在这里开口子。 */
       "issue.open",
+      /* 第 60 轮：界面里走闭环要能开工/关单/巡检；三条都是 spawn issue_loop，不新开面。 */
+      "issue.claim",
+      "issue.close",
+      "issue.patrol",
     ];
     const unexpected = writes.map((m) => m.name).filter((n) => !WRITE_ALLOW.includes(n));
     check("写方法只有点过名的那几个", unexpected.length === 0, unexpected);

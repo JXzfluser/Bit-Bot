@@ -21612,6 +21612,15 @@
         issueDesk: "需求台",
         issueDeskTitle: "需求台 · 提一句就建单，Bot 自动接",
         composerTitleIssue: "把正在打的这段话当需求，带进需求台（不代你建单）",
+        issueCardClosed: "已关（bot:done）",
+        issueCardNoRuntime: "运行时还没连上",
+        issueCardClaiming: "开工中…（出分工 + 落施工单）",
+        issueCardClaimed: "已开工",
+        issueCardClaimFailed: "没开成：{err}",
+        issueCardClosing: "跑门禁取证中…（约 1 分钟，别关窗口）",
+        issueCardClosedOk: "已关单，证据在下面",
+        issueCardCloseRejected: "证据没过（门禁红 / 改动不在 commit 里），单没关",
+        issueCardCloseFailed: "没关成：{err}",
         composerTitleSwitchModel: "切换模型",
         composerTitleVoice: "语音输入（Ctrl/Cmd+D）",
         composerTitleVoiceChat: "开始语音对话",
@@ -23581,6 +23590,15 @@
         issueDesk: "需求台",
         issueDeskTitle: "需求台 · 講一句就建單，Bot 自動接",
         composerTitleIssue: "把正在打的這段話當需求，帶進需求台（不代你建單）",
+        issueCardClosed: "已關（bot:done）",
+        issueCardNoRuntime: "執行時還沒連上",
+        issueCardClaiming: "開工中…（出分工 + 落施工單）",
+        issueCardClaimed: "已開工",
+        issueCardClaimFailed: "沒開成：{err}",
+        issueCardClosing: "跑門禁取證中…（約 1 分鐘，別關視窗）",
+        issueCardClosedOk: "已關單，證據在下面",
+        issueCardCloseRejected: "證據沒過（門禁紅 / 改動不在 commit 裡），單沒關",
+        issueCardCloseFailed: "沒關成：{err}",
         composerTitleSwitchModel: "切換模型",
         composerTitleVoice: "語音輸入（Ctrl/Cmd+D）",
         composerTitleVoiceChat: "開始語音對話",
@@ -25546,6 +25564,15 @@
         issueDesk: "Request desk",
         issueDeskTitle: "Request desk · say it once, an issue is opened and the bot picks it up",
         composerTitleIssue: "Take what you are typing as the request and carry it to the desk (it will not submit for you)",
+        issueCardClosed: "Closed (bot:done)",
+        issueCardNoRuntime: "Runtime is not connected yet",
+        issueCardClaiming: "Starting… (plan + work order)",
+        issueCardClaimed: "Started",
+        issueCardClaimFailed: "Could not start: {err}",
+        issueCardClosing: "Running the gates for evidence… (about a minute, keep this window open)",
+        issueCardClosedOk: "Issue closed, evidence below",
+        issueCardCloseRejected: "Evidence rejected (red gate / changed not in commit) — the issue stays open",
+        issueCardCloseFailed: "Could not close: {err}",
         composerTitleSwitchModel: "Switch model",
         composerTitleVoice: "Voice input (Ctrl/Cmd+D)",
         composerTitleVoiceChat: "Start a voice chat",
@@ -31309,6 +31336,12 @@
     ".bic-detail{font-size:var(--text-sm,13px);color:var(--ink);display:flex;flex-direction:column;gap:3px}",
     ".bic-detail code{background:var(--code-bg);border-radius:6px;padding:0 4px;font-size:12px}",
     ".bic-more{border:0;background:transparent;color:var(--accent);cursor:pointer;font-size:var(--text-sm,13px);padding:0}",
+    ".bic-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:2px}",
+    ".bic-act{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:8px;padding:4px 10px;font-size:var(--text-sm,13px);cursor:pointer}",
+    ".bic-act.is-primary{border-color:var(--accent);color:var(--accent)}",
+    ".bic-act[disabled]{opacity:.55;cursor:progress}",
+    ".bic-chip{border-radius:999px;padding:1px 8px;font-size:12px;border:1px solid var(--line);color:var(--muted)}",
+    ".bic-chip.is-live{border-color:var(--accent);color:var(--accent)}",
   ].join("");
   document.head.appendChild(style);
 
@@ -31367,6 +31400,19 @@
     foot.appendChild(state);
     wrap.appendChild(foot);
 
+    /* 建单之后的操作面：界面里就能开工、关单，不用回终端。 */
+    const actions = node("div", "bic-actions");
+    actions.hidden = true;
+    const actClaim = node("button", "bic-act is-primary", "开工（认领 + 施工单）");
+    actClaim.type = "button";
+    const actClose = node("button", "bic-act", "关单（现跑门禁取证）");
+    actClose.type = "button";
+    const actNote = node("span", "bic-state", "");
+    actions.appendChild(actClaim);
+    actions.appendChild(actClose);
+    actions.appendChild(actNote);
+    wrap.appendChild(actions);
+
     const detail = node("div", "bic-detail");
     detail.hidden = true;
     wrap.appendChild(detail);
@@ -31405,6 +31451,7 @@
         renderDetail(res.issue);
         const st = I.stateOf(res.issue.labels);
         say("#" + num + " · " + st.text);
+        renderActions(st);
         if (st.key === "done") stop();
       }).catch(() => {});
     }
@@ -31431,12 +31478,55 @@
         wrap.dataset.open = "0";
         wrap.dataset.hasIssue = String(num);
         say("#" + num + " · 已建，等巡检接");
+        renderActions({ key: "queued" });
         tick();
         poll = setInterval(tick, 5000);
       }).catch((err) => {
         create.disabled = false;
         say("没建成：" + String((err && err.message) || err), true);
       });
+    });
+
+    /* 状态决定「现在能做什么」：待接/已分工 → 开工；开发中 → 关单；已关 → 不给按钮。 */
+    function renderActions(st) {
+      const key = st && st.key;
+      actions.hidden = key === "done" || !key;
+      actClaim.hidden = !(key === "queued" || key === "planned");
+      actClose.hidden = key !== "building";
+      if (key === "done") actNote.textContent = t("issueCardClosed");
+    }
+
+    actClaim.addEventListener("click", () => {
+      if (!num) return;
+      if (!connected()) { actNote.textContent = t("issueCardNoRuntime"); return; }
+      actClaim.disabled = true;
+      actNote.textContent = t("issueCardClaiming");
+      rt().call("issue.claim", num, "ui").then((res) => {
+        actClaim.disabled = false;
+        if (!res || !res.ok) { actNote.textContent = t("issueCardClaimFailed", { err: (res && res.error) || "unknown" }); return; }
+        actNote.textContent = t("issueCardClaimed");
+        tick();
+      }).catch((err) => { actClaim.disabled = false; actNote.textContent = t("issueCardClaimFailed", { err: String((err && err.message) || err) }); });
+    });
+
+    actClose.addEventListener("click", () => {
+      if (!num) return;
+      if (!connected()) { actNote.textContent = t("issueCardNoRuntime"); return; }
+      actClose.disabled = true;
+      /* 关单要现跑全量门禁：先把人话说明白，别让人以为卡死了。 */
+      actNote.textContent = t("issueCardClosing");
+      rt().call("issue.close", num).then((res) => {
+        actClose.disabled = false;
+        if (!res || !res.ok) {
+          actNote.textContent = (res && res.error === "evidence_rejected")
+            ? t("issueCardCloseRejected")
+            : t("issueCardCloseFailed", { err: (res && res.error) || "unknown" });
+          tick();
+          return;
+        }
+        actNote.textContent = t("issueCardClosedOk");
+        tick();
+      }).catch((err) => { actClose.disabled = false; actNote.textContent = t("issueCardCloseFailed", { err: String((err && err.message) || err) }); });
     });
 
     drop.addEventListener("click", () => { stop(); wrap.remove(); });

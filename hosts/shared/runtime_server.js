@@ -377,6 +377,52 @@ const { createDeviceStore } = require("./runtime_devices");
     }),
   });
 
+  /* 界面里的闭环动作：开工（认领 + 落施工单）、关单（现跑门禁取证）、巡检一次。
+     共同点：都是 spawn `scripts/issue_loop.js` —— 服务端不自己拼 GitHub 调用，
+     也不在这里重写「怎么判证据」。关单慢（要现跑全量门禁），超时给足。 */
+  const runIssueCliLong = (argv, ms) => {
+    const r = spawnSync(process.execPath, [ISSUE_LOOP].concat(argv), {
+      cwd: REPO_ROOT,
+      encoding: "utf8",
+      timeout: ms || 300000,
+      env: process.env,
+    });
+    return { code: r.status === null ? 1 : r.status, out: (r.stdout || "").trim(), err: (r.stderr || "").trim() };
+  };
+
+  methods.set("issue.claim", {
+    write: true,
+    run: write(async (n, round) => {
+      const num = Number(n);
+      if (!num) return { ok: false, error: "issue_number_required" };
+      const r = runIssueCliLong(["drain", "--apply", "--issue", String(num), "--round", String(round || "ui")], 180000);
+      if (r.code !== 0) return { ok: false, error: r.err || r.out || "issue_claim_failed" };
+      return { ok: true, out: r.out };
+    }),
+  });
+
+  methods.set("issue.close", {
+    write: true,
+    run: write(async (n) => {
+      const num = Number(n);
+      if (!num) return { ok: false, error: "issue_number_required" };
+      /* 现跑门禁取证：本机全量门禁约 35s，加三项必查留足 15 分钟。 */
+      const r = runIssueCliLong(["close", String(num), "--auto-evidence"], 900000);
+      if (r.code === 2) return { ok: false, error: "evidence_rejected", out: r.out };
+      if (r.code !== 0) return { ok: false, error: r.err || r.out || "issue_close_failed", out: r.out };
+      return { ok: true, out: r.out };
+    }),
+  });
+
+  methods.set("issue.patrol", {
+    write: true,
+    run: write(async (round) => {
+      const r = runIssueCliLong(["drain", "--apply", "--round", String(round || "ui")], 300000);
+      if (r.code !== 0) return { ok: false, error: r.err || r.out || "issue_patrol_failed" };
+      return { ok: true, out: r.out };
+    }),
+  });
+
   methods.set("settings.get", {
     write: false,
     run: async () => {
