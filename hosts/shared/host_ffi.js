@@ -11432,7 +11432,9 @@ function createHostFfi(repoRoot, opts = {}) {
         const file = String(args.file || args.import || "").trim();
         if (file) return withAction(wrap(() => insight.importHistory(file)));
         try {
-          return withAction(await insight.syncHistory({ days: args.days, pages: args.pages }));
+          /* 先认领 data/wechat-mp/imports/ 里的导出表，没有再问后台接口：
+             未认证订阅号的后台接口恒 48001，而人手上有真表。 */
+          return withAction(await insight.syncOrImport({ days: args.days, pages: args.pages }));
         } catch (err) {
           return { ok: false, action, code: "tool_error", hint: String((err && err.message) || err) };
         }

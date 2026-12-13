@@ -231,3 +231,17 @@
 | P1 | 图卡体的图与正文去重检查 | 待做 | 正文出现图里的条目名 → warn「别复述图」 | `wechat_review` | Host |
 | P1 | D1 真发表一篇 | 待拍板（人点发表） | `published_this_week` 0→1 | `harness/reports/north-star-latest.md` | 人 |
 | P2 | 5 篇旧裸稿补图 | 待做 | `waiting_without_cards` 5→0 | 各稿 `meta.cards` | 内容 |
+
+## 第 37 轮（公众号：数据进得来 + 待发看得清）
+
+| 优先级 | 任务 | 状态 | 验收标准 | 证据路径 | 负责人/角色 |
+|---|---|---|---|---|---|
+| P0 | 后台导出表真能读进来 | done | .xlsx / GBK csv / TSV / UTF-8 csv 都能读；汇总行不进库；老 .xls 明确拒绝 | `hosts/shared/table_import.js`；`scripts/prove_wx_import.js`（21/0） | Host |
+| P0 | 导入 → 诊断闭环 | done | 导入后 insight 出中位数/最好最差/发布间隔 | 临时库实测：3 篇、中位数 186、间隔 1 天 | Host |
+| P0 | 丢进 imports/ 就认领 | done | `history` 先读 `data/wechat-mp/imports/` 最新表，没有才问接口 | `wechat_insight.syncOrImport`；prove W-99…W-99d | Host + 对话 |
+| P0 | 草稿箱体检（只读） | done | 9 篇 → 可发 1 / 先修 7 / 无对照 1，每条带理由 | `node scripts/wx.js drafts --check`；`prove_wx_draft_audit.js`（15/0） | 迭代负责人 |
+| P1 | 修那 7 篇（图/摘要/标题） | 待拍板（要写账号） | 4 篇补图 + 6 篇摘要改成整句 + 2 篇标题改成「谁+变成什么」 | `drafts --check` 输出 | 人点头 → Host |
+| P1 | 人发第一篇 | 待拍板（人点发表） | `published_this_week` 0→1；48h 后能导出第一张表 | `harness/reports/north-star-latest.md` | 人 |
+| P1 | 48h 后回填第一张表 | 待做（依赖上一条） | `history --import` 后 insight 有真实阅读样本 | `data/wechat-mp/imports/` | 迭代负责人 |
+| P2 | drafts --check 接进对话 | 待做 | `wechat_mp action=drafts check=true` 可用（需改内核 schema 并重建） | `cmd/desktop_turn/agent_loop_product_tools.mbt` | 内核 + Host |
+| P2 | 团队第 1 棒 missing_handoff 根因 | 待做 | 定位截断 vs provider 失败；缺交接先重试一次 | `data/desktop/tasks.json`（`room-mxlasw6h-g4z4f`） | 迭代负责人 |

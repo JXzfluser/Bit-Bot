@@ -170,6 +170,26 @@ async function main() {
         update_time: it.update_time || 0,
       };
     });
+    /* --check：把这 9 篇过一遍「能不能发」，只读、不改账号。
+       人打开后台只能一篇篇点进去看，这一步把「先修哪几篇、修什么」一次说清。 */
+    if (a.check || a.audit) {
+      const { auditDrafts } = require(path.join(REPO, "hosts/shared/wechat_draft_audit.js"));
+      const view = auditDrafts(items, insight.scanArticles());
+      if (a.json) {
+        say(view);
+        return;
+      }
+      const L = [];
+      for (const row of view.rows) {
+        const mark = row.verdict === "ready" ? "✓ 可发" : row.verdict === "needs_fix" ? "! 先修" : "? 无对照";
+        L.push(mark + "  " + row.title);
+        if (row.issues.length) L.push("        · " + row.issues.join(" · "));
+      }
+      L.push("");
+      for (const line of view.summary) L.push(line);
+      process.stdout.write(L.join("\n") + "\n");
+      return;
+    }
     say({ ok: true, total: r.total, items });
     return;
   }
@@ -192,7 +212,7 @@ async function main() {
 
   if (cmd === "history") {
     const file = a.import || a.file || "";
-    const r = file ? insight.importHistory(String(file)) : await insight.syncHistory({ days: a.days, pages: a.pages });
+    const r = file ? insight.importHistory(String(file)) : await insight.syncOrImport({ days: a.days, pages: a.pages });
     say(r);
     if (!r.ok) process.exitCode = 2;
     return;
