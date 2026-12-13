@@ -71,3 +71,21 @@ CI 一直安装最新 Moon，`moon fmt --check` 因 `} derive(...)` 与 `#derive
 整仓克隆视为冗余，可用 `scripts/prune_room_worktrees.js --apply` 清理。每日入口
 `scripts/self_drive_day.js`：无 open/blocked Goal 时按漏斗补种（人签发布闸 +
 下一篇立稿）；一次会话只推一个 Goal 步骤并留证据。
+
+## D-018 界面转正：默认从「IM 大杂烩」切到「内容团队三页」（2026-12-13）
+症状：项目「不像产品」。证据不是主观感受——`hosts/desktop/index.html` 已长到 31137 行、
+773 个唯一 id、103 个 panel/modal 类、14 个顶层 section；`surface.html`（1322 行）
+是设计稿切出来的干净壳，但被 `main.js` 用 `BITBOT_SURFACE=1` 藏成可选，默认仍开旧页。
+`surface.html` 本身也不是产品：导航是「对话/指挥/自动化 + Bot 37 / 群组 5」，
+且脱离 preload 直接报「启动失败: Cannot read properties of undefined (reading 'bots')」。
+
+决策：
+1. 产品表面定为三页：**今天 / 稿件 / 数据**。今天页只回答一件事——「现在需要你点头的有几件」，
+   其余是机器正在跑什么、卡在哪。不设 Bot 列表、不设群列表（用户已要求清空 Bot/群 Bot）。
+2. surface 转正，旧 `index.html` 退为 `BITBOT_LEGACY=1` 兜底，不再新增入口。
+3. 空状态与卡点按一等公民设计：没有阅读数据、5 篇裸稿没图这类事实，要在首屏说出来，
+   而不是把「待发」做成一个说谎的数字。
+4. 视觉基线见 `docs/product/shell-v1.html`（1440 宽，可直接截图比对）。
+
+不做的：不重构那 31k 行、不为一屏新功能开新面板、不抄横向 IM 形态。
+横向是 Teamily 的战场（有钱、有团队、有 iOS 和媒体），纵向公众号管线才是这里唯一的护城河。
