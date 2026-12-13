@@ -4478,3 +4478,5 @@ D41b2 就是钉这条，防下次有人「顺手把内联改回 CSS」。
 **未完成**：生产数据未动（真实账号仍「待发 8 / 已发 0」，等真发一篇）；只回填阅读数；需求台三条观感仍排队。
 
 **下一轮建议**：条子把「阅读 320」这种实际数字说出来；核对 `manual-*` 与周复盘口径；需求台三条观感一次收完。
+- 第一次 `close 55 --auto-evidence` 被拒（`gate_red:gate_all`，63/65）：`prove_runtime_server` 的 doctor 找不到 `moon` → 1 阻塞、退出码非 0。**关单取证必须带着 `MOON_HOME=/tmp/moon-full` 与 `PATH` 里的 moon 跑**，否则红的是环境不是代码。带上后 65/65、证据过关、`#55` CLOSED（`issue_loop` 判定类型 `doc`，与 #54 一样是 `guessType` 的口径问题，仍未修）。
+- 说明：`scripts/prove_felt_loop.js` 此前一直是本地未入库文件，本轮随 F11/F12 一并提交 —— 不提交的话干净检出里 `gate --all` 会少这一条。
