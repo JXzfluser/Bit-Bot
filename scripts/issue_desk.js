@@ -98,6 +98,55 @@ function runLoop(args, input) {
   return { rc: r.status === null ? 1 : r.status, out: (r.stdout || "").trim(), err: (r.stderr || "").trim() };
 }
 
+/**
+ * 巡检：页面/运行时里那个「自动接单」的手，跑的是 issue_loop drain。
+ *
+ * 边界很重要：自动只到「认领 + 落施工单」，绝不自动关单。
+ * 关单还是 close 那一套证据判定 —— 自己给自己发毕业证的事不做。
+ */
+let patrolState = { at: 0, rc: null, out: "", err: "", claimed: 0, round: "" };
+let patrolTimer = null;
+
+function patrolIntervalSec() {
+  const raw = Number(process.env.BITBOT_ISSUE_PATROL_SEC || 180);
+  return Number.isFinite(raw) && raw >= 30 ? Math.floor(raw) : 180;
+}
+
+function patrolLog(line) {
+  const dir = process.env.BITBOT_PATROL_LOG_DIR;
+  if (!dir) return;
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    fs.appendFileSync(path.join(dir, "issue-patrol.log"), line + "\n", "utf8");
+  } catch (_) { /* 日志写不了不影响巡检本身 */ }
+}
+
+function runPatrol(round) {
+  const tag = String(round || process.env.BITBOT_ROUND || "patrol");
+  const r = runLoop(["drain", "--apply", "--round", tag]);
+  const m = /已接单 (\d+) 张/.exec(r.out || "");
+  patrolState = { at: Date.now(), rc: r.rc, out: r.out, err: r.err, claimed: m ? Number(m[1]) : 0, round: tag };
+  patrolLog(new Date().toISOString() + " round=" + tag + " rc=" + r.rc + " claimed=" + patrolState.claimed + " " + (r.out || r.err || "").replace(/\n/g, " | "));
+  return patrolState;
+}
+
+function startPatrol(opts) {
+  const o = opts || {};
+  if (process.env.BITBOT_ISSUE_PATROL === "0" || o.enabled === false) return null;
+  if (patrolTimer) return patrolTimer;
+  const sec = patrolIntervalSec();
+  patrolTimer = setInterval(() => {
+    try { runPatrol(o.round); } catch (e) { patrolLog("patrol crashed: " + e.message); }
+  }, sec * 1000);
+  if (patrolTimer.unref) patrolTimer.unref();
+  return patrolTimer;
+}
+
+function stopPatrol() {
+  if (patrolTimer) clearInterval(patrolTimer);
+  patrolTimer = null;
+}
+
 function htmlInfo(file) {
   const p = file || process.env.BITBOT_DESK_HTML || DEFAULT_HTML;
   try {
@@ -217,6 +266,16 @@ function makeDeskHandler(opts) {
       return sendJson(res, r.rc === 0 ? 200 : 409, { ok: r.rc === 0, rc: r.rc, out: r.out, err: r.err });
     }
 
+    if (p === "/api/patrol" && req.method === "GET") {
+      return sendJson(res, 200, { ok: true, state: patrolState, intervalSec: patrolIntervalSec(), enabled: Boolean(patrolTimer) });
+    }
+
+    if (p === "/api/patrol" && req.method === "POST") {
+      const st = runPatrol((url.searchParams.get("round") || "desk"));
+      cache = { at: 0, data: null, counts: null };
+      return sendJson(res, st.rc === 0 ? 200 : 502, { ok: st.rc === 0, state: st });
+    }
+
     if (p === "/api/close" && req.method === "POST") {
       let body;
       try { body = await readBody(req); } catch (e) { return sendJson(res, 400, { ok: false, error: e.message }); }
@@ -240,9 +299,11 @@ function makeDeskHandler(opts) {
 }
 
 function createDesk(opts) {
-  const built = makeDeskHandler(opts || {});
+  const o = opts || {};
+  const built = makeDeskHandler(o);
   const server = http.createServer(built.handler);
-  return { server, handler: built.handler, issuesCached: built.issuesCached, htmlPath: built.htmlPath };
+  if (o.patrol !== false) startPatrol({ round: o.round });
+  return { server, handler: built.handler, issuesCached: built.issuesCached, htmlPath: built.htmlPath, stopPatrol };
 }
 
 function main(argv) {
@@ -268,6 +329,6 @@ function main(argv) {
   desk.server.on("error", (e) => { process.stderr.write("需求台起不来：" + e.message + "\n"); process.exit(1); });
 }
 
-module.exports = { shapeIssues, clipboardErrs, createDesk, makeDeskHandler, readIssues, htmlInfo, localOnly, stripMount };
+module.exports = { shapeIssues, clipboardErrs, createDesk, makeDeskHandler, readIssues, htmlInfo, localOnly, stripMount, runPatrol, startPatrol, stopPatrol, patrolIntervalSec };
 
 if (require.main === module) main(process.argv.slice(2));

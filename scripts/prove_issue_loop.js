@@ -20,6 +20,7 @@ const REPO = path.resolve(__dirname, "..");
 const SCRIPT = path.join(REPO, "scripts/issue_loop.js");
 const {
   guessType, rolesFor, planComment, needsInfoComment, judgeEvidence, bodyTooThin, PLAN_MARK,
+  ALLOWED_PREFIXES: ALLOWED,
 } = require(SCRIPT);
 
 let pass = 0;
@@ -111,7 +112,10 @@ function writeFixture(name, obj) {
 }
 
 const HEAD = spawnSync("git", ["rev-parse", "HEAD"], { cwd: REPO, encoding: "utf8" }).stdout.trim();
-const GOOD_CHANGED = ["scripts/issue_loop.js", "scripts/prove_issue_loop.js", "harness/reports/auto-iterate-log.md"];
+const HEAD_FILES = spawnSync("git", ["show", "--name-only", "--format=", HEAD], { cwd: REPO, encoding: "utf8" })
+  .stdout.split("\n").map((x) => x.trim()).filter(Boolean);
+/* 证据清单必须是 HEAD 这次真改过的文件 —— 门禁自己也不许贴假清单 */
+const GOOD_CHANGED = HEAD_FILES.filter((f) => ["harness/", "docs/", "scripts/", "hosts/web/", "hosts/shared/"].some((p) => f.startsWith(p))).slice(0, 6);
 
 function goodEvidence(over) {
   return Object.assign({
@@ -152,6 +156,22 @@ ok("P12 改了 hosts/ → 拒", (() => { const v = judgeEvidence(goodEvidence({ 
 ok("P13 一个文件都没改 → 拒", (() => { const v = judgeEvidence(goodEvidence({ changed: [] }), { issue: 7 }); return !v.ok && v.codes.includes("no_change"); })());
 ok("P14 缺一项必查 → 拒", (() => { const v = judgeEvidence(goodEvidence({ evals: { eval_wechat: "PASS", harness_audit: "47/0" } }), { issue: 7 }); return !v.ok && v.codes.includes("eval_missing:check_harness"); })());
 ok("P15 issue 号对不上 → 拒", (() => { const v = judgeEvidence(goodEvidence(), { issue: 9 }); return !v.ok && v.codes.includes("issue_mismatch"); })());
+/* 证据清单必须真在 commit 里：拿一个只改过 scripts/ 的提交，硬塞一个没改过的文件 */
+const headFiles = spawnSync("git", ["show", "--name-only", "--format=", HEAD], { cwd: REPO, encoding: "utf8" }).stdout;
+const headList = headFiles.split("\n").map((x) => x.trim()).filter(Boolean);
+const fakePath = "scripts/__not_in_this_commit__" + Date.now() + ".js";
+ok("P24 清单里塞了没过手的文件 → 拒", (() => {
+  const v = judgeEvidence(goodEvidence({ changed: (headList.length ? [headList[0]] : ["scripts/issue_loop.js"]).concat([fakePath]) }), { issue: 7 });
+  return !v.ok && v.codes.includes("changed_not_in_commit");
+})());
+ok("P24b 真在 commit 里的清单 → 通过这一条", (() => {
+  if (!headList.length) return true;
+  const v = judgeEvidence(goodEvidence({ changed: [headList[0]] }), { issue: 7 });
+  return !v.codes.includes("changed_not_in_commit");
+})());
+ok("P25 hosts/shared/ 在边界内（运行时接线要许）", ALLOWED.includes("hosts/shared/"));
+ok("P25b hosts/desktop/ 仍在边界外", !ALLOWED.some((p) => "hosts/desktop/main.js".startsWith(p)));
+
 ok("P15b 一条门禁都没跑 → 拒", (() => { const v = judgeEvidence(goodEvidence({ gates: {} }), { issue: 7 }); return !v.ok && v.codes.includes("no_gate"); })());
 
 /* ---- P16–P18 tick ---- */
@@ -211,6 +231,34 @@ resetLogs();
 writeFixture("all.json", [{ number: 7, title: "加一个 issue 入口", state: "OPEN", labels: [{ name: "bot:building" }, { name: "role/eng" }] }]);
 const st = sh(["status"]);
 ok("P23 status 按状态与角色列单", /#7/.test(st.out) && /bot:building/.test(st.out) && /eng/.test(st.out), st.out);
+
+/* ---- P26–P31 巡检 drain：自动到「认领 + 施工单」，绝不到关单 ---- */
+const WORK = path.join(TMP, "workorders");
+resetLogs();
+writeFixture("queued.json", [issue7, issue9]);
+const dDry = sh(["drain", "--round", "55"], { env: { BITBOT_WORKORDER_DIR: WORK } });
+ok("P26 drain 默认 dry-run：不写 GitHub、不落施工单",
+  read("comments/7.md") === "" && read("edits.log") === "" && !fs.existsSync(WORK), dDry.out);
+ok("P26b dry-run 也报「将接单 1 张」", /将接单 1 张/.test(dDry.out), dDry.out);
+
+resetLogs();
+const dRun = sh(["drain", "--apply", "--round", "55"], { env: { BITBOT_WORKORDER_DIR: WORK } });
+const edits7 = read("edits.log");
+ok("P27 apply 认领 #7：打 bot:building、摘掉 bot:planned", /issue edit 7/.test(edits7) && /bot:building/.test(edits7) && /--remove-label bot:planned/.test(edits7), edits7);
+const woFile = path.join(WORK, "7.md");
+ok("P27b 落了施工单 7.md", fs.existsSync(woFile), WORK);
+const woText = fs.existsSync(woFile) ? fs.readFileSync(woFile, "utf8") : "";
+ok("P28 施工单带四个角色与四条关单闸",
+  ["product", "arch", "eng", "qa"].every((r) => woText.includes("**" + r + "**")) && (woText.match(/^\d\. /gm) || []).length >= 4);
+ok("P28b 施工单写明「是施工单，不是完成单」", /施工单，不是完成单/.test(woText), woText.slice(0, 60));
+ok("P29 薄正文 #9 只退回、不落施工单", !fs.existsSync(path.join(WORK, "9.md")) && /bot:needs-info/.test(edits7));
+ok("P30 已 building 的单不会再被认领一次", (() => {
+  resetLogs();
+  writeFixture("issue-7.json", Object.assign({}, issue7, { labels: [{ name: "bot:building" }] }));
+  const again = sh(["drain", "--apply", "--issue", "7", "--round", "55"], { env: { BITBOT_WORKORDER_DIR: WORK } });
+  return /没有 bot:queued/.test(again.out) && read("edits.log") === "";
+})(), read("edits.log"));
+ok("P31 巡检一次 gh issue close 都没调（自动线不关单）", read("closed.log") === "", read("closed.log"));
 
 process.stdout.write("\nPASS=" + pass + " FAIL=" + fail + "\n");
 process.exit(fail === 0 ? 0 : 1);

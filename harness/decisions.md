@@ -1,26 +1,8 @@
-# 决策记录（最近 7 条：D-025 ~ D-031；更早的 D-001 ~ D-020 见 `decisions-archive.md`）
+# 决策记录（最近 5 条：D-027 ~ D-032；更早的 D-001 ~ D-026 见 `decisions-archive.md`）
 
 > 只写「以后会照着做」的结论：为什么这么定、边界在哪、怎么验证。
 > 新决策追加在末尾，编号递增；超过 80 行就把最老的挪进归档（归档只留痕，不改结论）。
 > 代码注释里提到 D-011 ~ D-015 的地方，去归档里查——编号不变。
-
-## D-025 图账本：记录不算图，图要能复核
-
-症状：全箱 `meta.cards` 22 条记录只有 20 个文件（2 条悬挂指向第 42 轮删掉的坏图），
-20 张图里 20 张没有 spec——「8 篇可发」里的「有图」一直不可复核，人只能自己看图猜。
-决策：`scripts/card_audit.js` 做**只读账本**，状态分 `auditable`（有 spec、过闸、字相符）/ `wording_diff`
-/ `words_not_in_draft` / `legacy` / `dangling` / `invalid_spec`；`spec_ok` 与 `auditable` 分开计数。
-出图成功即写 `X.spec.json` 侧车。`coverage()` 分两档：正文有原话→通过；只有名首能在正文找到→`near`（措辞不同）；
-都不是才是 `miss`。理由：全混成一档会天天喊狼来了，人就不看了。验收：`prove_card_audit` C1–C8（含审计前后 data 树 sha1 不变）。
-
-## D-026 图要进正文；「能发」以后台为准
-
-症状：草稿箱 10 篇的正文 `<img>` 全是 0，而 `drafts --check` 说「8 篇可发」。根因：图只进了
-`meta.cards`，排版只认 `draft.md` 的 `![](path)` 行，那行从没写过 → `article.html` 无图 → 后台无图。
-决策：① `scripts/publish_readiness.js` 按后台真字段判（正文有图 + 封面 + 摘要成句 + 字数≥120；
-120 是因为这个号是「一张图+极短引导」，wechat-writer 的 card 体本就 80–420 字，设 200 是假警报）；
-② `scripts/fit_first_card.js` 只把首图插到 `draft.md` 最前面（幂等、默认干跑、优先挑有 spec 侧车的图），一个字正文都不改；
-③ `wx.js drafts --check` 两个口径并列，**以后台为准**。验收：`prove_publish_readiness` P1–P12 进 gate。
 
 ## D-027 摘要和标题也是门面：读者第一眼看的是它
 
@@ -70,4 +52,12 @@
 ④ 产品网页壳顶栏加「需求台」入口；桌面左轨（31k 行 index.html）留到下一轮，先不硬闯。
 前置：`hosts/` 那 373 行更早的未提交改动（llm/runbooks/群重试）先单独入库做干净基线（`c4fa938a`）。
 验收：`prove_issue_desk` 30/0（D14–D17），真起运行时 `/issue-desk/` 200、`api/issues` 返回真数据。
+
+## D-032 巡检只接单、不关单（2026-12-13，第 55 轮）
+症状：前三轮把「提 issue」做通了，但没人接单 —— 每单仍要有人在对话里喊开工，自动化名不副实。
+决策：① `issue_loop drain` 把 tick+claim 合成一轮，顺手落施工单（四角色 + 四条关单闸 + 开工命令）；
+② 需求台/运行时每 180s 自动扫，`/api/patrol` 手动触发，`BITBOT_ISSUE_PATROL=0` 可关；
+③ **自动线止于接单与施工单**，关单仍只走 `close` 的证据判定（P31/D19 钉死巡检不调 `gh issue close`）；
+④ `changed` 清单必须真在 commit 里（`changed_not_in_commit`），门禁自己也不许贴假清单。
+验收：`prove_issue_loop` 53/0、`prove_issue_desk` 38/0、`gate --all` 64/64。
 

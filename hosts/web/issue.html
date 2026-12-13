@@ -35,6 +35,10 @@
   .dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; margin-right: 5px; }
   .s-queued { background: #9a8fb8; } .s-planned { background: #4a7fb5; } .s-building { background: #c08a1e; }
   .s-needs-info { background: #b23b2e; } .s-done { background: #6f6a61; }
+  .patrol { display: flex; gap: 10px; align-items: center; padding: 7px 18px; border-bottom: 1px solid var(--line);
+    font-size: 12px; color: var(--dim); background: #fbfaf6; }
+  .patrol b { color: var(--ink); font-weight: 600; }
+  .patrol button { font: inherit; cursor: pointer; border: 1px solid var(--line); background: #fff; border-radius: 6px; padding: 2px 9px; }
   .chip { font-size: 11px; background: var(--chip); color: var(--dim); border-radius: 999px; padding: 1px 8px; }
   .chip.role { background: #eef3ef; color: #3c6b52; }
   textarea, input[type=text] { width: 100%; border: 1px solid var(--line); border-radius: 8px;
@@ -63,6 +67,10 @@
   <span class="loop">提一句 → 分工 → 开发 → 证据过关才关单</span>
   <span class="counts" id="counts"></span>
 </header>
+<div class="patrol">
+  <span id="patrolText">巡检：读取中…</span>
+  <button id="patrolNow" title="立刻扫一遍 bot:queued，接单并落施工单（不会自动关单）">立即巡检</button>
+</div>
 
 <main>
   <div class="col">
@@ -235,6 +243,29 @@
     refresh();
   };
 
+  function patrolText(st, sec, on) {
+    const lead = on ? "自动巡检 <b>每 " + sec + "s</b> 扫一次待接单（只接单 + 落施工单，不关单）" : "自动巡检没开（BITBOT_ISSUE_PATROL=0），只能手动点";
+    if (!st || !st.at) return lead + " · 还没扫过";
+    const t = new Date(st.at).toTimeString().slice(0, 8);
+    return lead + " · 上次 <b>" + t + "</b>，接单 <b>" + (st.claimed || 0) + "</b> 张" +
+      (st.rc !== 0 ? ' · <span style="color:var(--bad)">上次出错</span>' : "");
+  }
+
+  async function loadPatrol() {
+    const r = await api("api/patrol");
+    if (!r.ok) { $("patrolText").textContent = "巡检状态拉不到：" + (r.error || ""); return; }
+    $("patrolText").innerHTML = patrolText(r.state, r.intervalSec, r.enabled);
+  }
+
+  $("patrolNow").onclick = async () => {
+    $("patrolText").textContent = "巡检中…";
+    const r = await api("api/patrol?round=desk", {});
+    const st = r.state || {};
+    $("patrolText").innerHTML = patrolText(st, Number(r.intervalSec || 0) || 180, true);
+    if (!r.ok) $("patrolText").innerHTML += ' · <span style="color:var(--bad)">' + esc(st.err || "失败") + "</span>";
+    refresh(true);
+  };
+
   async function watchVersion() {
     const v = await api("api/version");
     if (!v.ok) return;
@@ -243,7 +274,8 @@
   }
 
   refresh(true);
-  setInterval(() => refresh(), 3000);
+  loadPatrol();
+  setInterval(() => { refresh(); loadPatrol(); }, 3000);
   setInterval(watchVersion, 1500);
 })();
 </script>

@@ -39,8 +39,19 @@ node scripts/issue_desk.js --port 7788 --open
 - `POST /api/claim` → `issue_loop claim <n> --apply`
 - `POST /api/close` → `issue_loop close <n> --evidence <tmp>`
 - `GET /api/issues` → `gh issue list --json …`
+- `GET /api/patrol` → 巡检状态（间隔、上次跑的时间、接了几张）
+- `POST /api/patrol` → `issue_loop drain --apply`：扫 `bot:queued`、出计划、认领、落施工单
 
 关单判不过时返回 **409**（不是 500）：`rc=2` 是「证据不全、单不关」这个业务结论，不是服务器故障。
+
+## 三之二、巡检：单进来了谁去接
+
+页面顶部那条「自动巡检每 180s 扫一次」不是摆设，它背后是 `issue_loop drain`：
+
+- 进程活着就每 `BITBOT_ISSUE_PATROL_SEC`（默认 180，最小 30）扫一次 `bot:queued`；
+- 接到的单 **出计划 → 打 `bot:building` → 写一张施工单** 到 `harness/reports/issue-queue/<n>.md`（四角色、四条关单闸、开工命令）；
+- **不自动关单**。关单仍然只走 `close` 的证据判定 —— 自动线只到「接单」和「施工单」，毕业证不自己发；
+- 运行时挂载时一起启动（`startPatrol({round:"runtime"})`），日志在 `<data>/desktop/patrol/issue-patrol.log`；`BITBOT_ISSUE_PATROL=0` 可关。
 
 ## 四、热加载
 
@@ -50,16 +61,20 @@ node scripts/issue_desk.js --port 7788 --open
 
 ## 五、门禁
 
-`scripts/prove_issue_desk.js` 22 条，mock gh + 临时端口，一个字节不发真 GitHub：
+`scripts/prove_issue_desk.js` 38 条，mock gh + 临时端口，一个字节不发真 GitHub：
 
 - D1–D3：label → 阶段、角色、计数、空订单不误判「已关」
 - D4–D5：页面 200 且 `no-store`；改 HTML → hash 变、新字节立刻可取（热加载真的热）
 - D6：`/api/issues` 真的调 `gh issue list`
 - D7–D10：建单/认领/关单三条动作真走到 `issue_loop`；不合格证据 **409 且 `gh issue close` 没被调用**
 - D11–D13：未知路径 404、无标题 400、gh 挂了 502 且不假装空列表、只认本机
+- D14–D17：挂进产品 origin（前缀剥离、子路径页面/接口、403、302、壳里入口）
+- D18–D21：巡检状态可读、「立即巡检」真认领并落施工单、一路不调 `gh issue close`、运行时自动启动
 
 ## 六、边界（D-030）
 
-- 关单证据允许的目录从 `harness/ docs/ scripts/` 扩到 **加 `hosts/web/`**：页面属于产品界面，且这棵子树是干净的；`hosts/desktop`、`hosts/shared`、`data/` 仍然不许碰。
+- 关单证据允许的目录：`harness/`、`docs/`、`scripts/`、`hosts/web/`、`hosts/shared/`。`hosts/desktop/`、`data/` 仍然不许碰（那里是大块未提交工作，动了就没法判断边界）。
+- 证据里的 `changed` 清单**必须真在这笔 commit 里**（`git show --name-only` 核），贴一份好看的清单会被 `changed_not_in_commit` 拒掉。
+- 这页挂到运行时 origin 后（`/issue-desk/`），只对本机或管理员令牌开放；公网默认 403，不静默降级成只读。
 - 不 push、不开 PR；点「关单」只改 GitHub issue 状态，不动代码。
 - 「对话里提 issue」目前是页面顶部那个输入框；要让 App 内聊天直接建单，还差把 `issue_loop open` 接成 Bot 的一个工具（核心里加工具，不在本轮）。

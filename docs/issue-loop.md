@@ -36,12 +36,16 @@ node scripts/issue_loop.js claim 37 --round 52 --apply
 # 关单：只认证据
 node scripts/issue_loop.js close 37 --evidence /tmp/ev.json
 
+# 巡检一轮：扫 bot:queued → 出计划 → 直接认领 → 落一张施工单
+node scripts/issue_loop.js drain --round 55          # 默认 dry-run
+node scripts/issue_loop.js drain --apply --round 55  # 施工单写到 harness/reports/issue-queue/<n>.md
+
 # 看板 / 常驻监听
 node scripts/issue_loop.js status
 node scripts/issue_loop.js watch --interval 300 --apply
 ```
 
-每轮固定动作：**开工先 `tick --apply`**。它是幂等的——只处理 `bot:queued`，处理完就换成 `bot:planned`，不会重复刷评论。
+每轮固定动作：**开工先 `drain --apply`**（它把 tick + claim 合成一步，顺手落施工单）；只出计划不认领时用 `tick --apply`。它是幂等的——只处理 `bot:queued`，处理完就换成 `bot:planned`，不会重复刷评论。
 
 ## 三、关单闸（这条是整个通道的价值所在）
 

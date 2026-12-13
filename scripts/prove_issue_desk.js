@@ -19,7 +19,7 @@ const http = require("http");
 const { spawnSync } = require("child_process");
 
 const REPO = path.resolve(__dirname, "..");
-const { shapeIssues, clipboardErrs, createDesk, localOnly, stripMount, makeDeskHandler } = require(path.join(REPO, "scripts", "issue_desk.js"));
+const { shapeIssues, clipboardErrs, createDesk, localOnly, stripMount, makeDeskHandler, patrolIntervalSec } = require(path.join(REPO, "scripts", "issue_desk.js"));
 
 let pass = 0;
 let fail = 0;
@@ -206,6 +206,30 @@ function req(method, p, body) {
   const shell = fs.readFileSync(path.join(REPO, "hosts/web/index.html"), "utf8");
   const pageHtml = fs.readFileSync(path.join(REPO, "hosts/web/issue.html"), "utf8");
   ok("D17 产品网页壳里有入口，且页面用相对路径", /href="\/issue-desk\/"/.test(shell) && !/api\(\"\/api\//.test(pageHtml));
+
+  /* ---- D18–D21 巡检：页面/运行时都自动接单，但不许自动关单 ---- */
+  const WORKDIR = path.join(TMP, "workorders");
+  process.env.BITBOT_WORKORDER_DIR = WORKDIR;
+  process.env.BITBOT_PATROL_LOG_DIR = path.join(TMP, "patrol-log");
+  reset();
+  const QUEUED = [{
+    number: 41, title: "让需求台自己盯单", state: "OPEN",
+    body: "希望每次需求都建 issue，Bot 自动接单并按角色分工推进，改完贴证据再关。", url: "https://x/41",
+    labels: [{ name: "req" }, { name: "bot:queued" }],
+  }];
+  fs.writeFileSync(path.join(LOG, "queued.json"), JSON.stringify(QUEUED));
+  fs.writeFileSync(path.join(LOG, "all.json"), JSON.stringify(QUEUED));
+  fs.writeFileSync(path.join(LOG, "issue-41.json"), JSON.stringify(QUEUED[0]));
+  const pGet = await req("GET", "/api/patrol");
+  ok("D18 巡检状态可读（间隔 + 状态形状）", pGet.status === 200 && pGet.json && pGet.json.intervalSec >= 30 && typeof pGet.json.state === "object", pGet.text.slice(0, 100));
+  const pPost = await req("POST", "/api/patrol?round=55");
+  ok("D18b 「立即巡检」真跑到 drain 并认领了 #41", pPost.status === 200 && /bot:building/.test(read("edits.log")) && pPost.json.state.claimed === 1, pPost.text.slice(0, 600));
+  ok("D18c 巡检落了施工单", fs.existsSync(path.join(WORKDIR, "41.md")), WORKDIR);
+  ok("D19 巡检一路没调 gh issue close（自动线不关单）", read("closed.log") === "", read("closed.log"));
+  ok("D19b 巡检写了日志（可回看哪一轮接了什么）", fs.existsSync(path.join(TMP, "patrol-log", "issue-patrol.log")));
+  ok("D20 页面有巡检条与「立即巡检」按钮", /id="patrolText"/.test(pageHtml) && /id="patrolNow"/.test(pageHtml) && /api\/patrol/.test(pageHtml));
+  ok("D21 运行时挂载时启动巡检（不靠外部 cron）", /startPatrol\(\{ round: "runtime" \}\)/.test(rt));
+  ok("D21b 巡检默认 3 分钟、可用 env 关掉", patrolIntervalSec() === 180 && process.env.BITBOT_ISSUE_PATROL === undefined);
 
   desk.server.close();
   process.stdout.write("\nPASS=" + pass + " FAIL=" + fail + "\n");

@@ -3885,11 +3885,16 @@ function createRuntimeServer(opts = {}) {
         return res.end();
       }
       if (!issueDeskHandler) {
-        const { makeDeskHandler } = require(path.join(REPO_ROOT, "scripts", "issue_desk.js"));
-        issueDeskHandler = makeDeskHandler({
+        const desk = require(path.join(REPO_ROOT, "scripts", "issue_desk.js"));
+        issueDeskHandler = desk.makeDeskHandler({
           htmlPath: path.join(__dirname, "..", "web", "issue.html"),
           mount: "/issue-desk",
         }).handler;
+        /* 巡检跟页面一起醒：进程活着就每 3 分钟扫一次 bot:queued，
+           接单 + 落施工单；关单仍旧只认证，不在这条自动线上。 */
+        process.env.BITBOT_PATROL_LOG_DIR = process.env.BITBOT_PATROL_LOG_DIR
+          || path.join(DATA_ROOT, "desktop", "patrol");
+        desk.startPatrol({ round: "runtime" });
       }
       return issueDeskHandler(req, res);
     }

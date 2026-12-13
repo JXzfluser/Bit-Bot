@@ -3682,3 +3682,35 @@ HEAD 快照（`git archive HEAD`）同一脚本 58 files 全绿，说明是我�
 
 **下一轮建议**：桌面左轨先做「自动化域里的一个子页」而不是新开一个域（改动面小、可回滚），
 并用 `product_surface` 现成的 view 机制，不碰 31k 行的壳；同时把 `close --auto-evidence` 补上。
+
+## 第 55 轮（2026-12-13）：需求进来之后，谁去接
+
+**开头三行**：上一轮把需求台挂进了产品 origin（`eca0b49a`、#40 已关）；最大阻塞是「建单通了但没人接单」——
+每单仍要有人在对话里喊开工；本轮补巡检 `drain`：自动扫描 → 分工 → 认领 → 落施工单，**但不自动关单**。
+
+**盘点**：`issue_loop` 已有 open/tick/claim/close/status/watch，`watch` 只 tick 不认领，且没有谁去起它；
+需求台 `api/*` 四个动作全要人点；`git status` 干净（上一轮已提交）。结论：闭环缺的不是页面，是「手」。
+
+**产品判断（三选一）**：A 巡检 drain（自动接单 + 施工单） / B 桌面左轨入口 / C `hosts/shared` 三个未跟踪文件入库。
+选 A：证据最硬（用户原话「通过 issue 去监听、自动处理」至今没有自动那一半）、成本可控（复用现有 label 状态机）、
+可验证（mock gh 能把「认领了没、关了没」钉死）。B 留到下一轮（31k 行壳，先不硬闯）；C 仍等人拍板。
+
+**改动**：
+- `scripts/issue_loop.js`：`drain` 子命令 + `workorderText`/`workorderDir`；抽 `ROLE_TODO` 给计划评论与施工单共用；
+  边界验收文案补 `hosts/web/` `hosts/shared/`。
+- `scripts/issue_desk.js`：`runPatrol`/`startPatrol`/`stopPatrol`/`patrolIntervalSec`；`GET /api/patrol`、`POST /api/patrol`；
+  `createDesk` 起服务即开巡检；日志可落 `BITBOT_PATROL_LOG_DIR`。
+- `hosts/shared/runtime_server.js`：挂需求台时一起 `startPatrol({round:"runtime"})`，日志进 `<data>/desktop/patrol/`。
+- `hosts/web/issue.html`：顶部巡检条 + 「立即巡检」，显示间隔/上次时间/接单数。
+- 门禁：`prove_issue_loop` 44→**53**（P26–P31）、`prove_issue_desk` 30→**38**（D18–D21）。
+
+**验证**：`gate --all` **64/64**（32.7s）、`eval_wechat --all` PASS、`harness_audit` 47/0、`check_harness` 128/0。
+调试真踩到两处：prove 里 `MOCK_GH_FAIL` 的余波与 `reset()` 顺序（先写夹具再 reset，把 `all.json` 冲掉了），
+以及 `patrolIntervalSec` 忘了解构。都不是设计问题，改了夹具顺序与解构行。
+
+**产物**：`harness/reports/2026-12-13-issue-patrol.md`、`harness/reports/issue-queue/`、`docs/issue-desk.md`、#41。
+
+**没做完**：桌面左轨入口；App 内聊天建单（要进内核工具）；认领后的「开发」仍靠某轮 agent 按施工单动手。
+
+**下一轮建议**：先让巡检在真实运行时跑起来（#41 自己进来自动被接），再决定是否把「按施工单开工」也自动化；
+桌面左轨仍按「自动化域里的子页」做，不新开域。

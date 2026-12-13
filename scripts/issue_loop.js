@@ -28,6 +28,7 @@
  *   node scripts/issue_loop.js open --title "<需求>" [--body-file f] [--type feature|bug|doc] [--dry-run]
  *   node scripts/issue_loop.js tick [--apply] [--issue N]     # 默认只打印，不写 GitHub
  *   node scripts/issue_loop.js claim <N> [--apply] [--round 52]
+ *   node scripts/issue_loop.js drain [--apply] [--round 55] [--issue N]   # 巡检：扫描→分工→认领→落施工单
  *   node scripts/issue_loop.js close <N> --evidence ev.json [--dry-run]
  *   node scripts/issue_loop.js status
  *   node scripts/issue_loop.js watch --interval 300 [--apply]
@@ -66,7 +67,7 @@ const ROLES_FOR = {
 };
 
 /** 改动能落在哪 —— 与本项目五步法里「只提交 harness/ docs/ scripts/」同一条边界。 */
-const ALLOWED_PREFIXES = ["harness/", "docs/", "scripts/", "hosts/web/"];
+const ALLOWED_PREFIXES = ["harness/", "docs/", "scripts/", "hosts/web/", "hosts/shared/"];
 
 const PLAN_MARK = "<!-- bot:plan -->";
 
@@ -132,15 +133,21 @@ function excerpt(body, max) {
  * 一条 issue 的计划评论。四个角色各交什么，写死在这里——
  * 不让模型每轮自由发挥「这次我打算这样」，那样验收标准就不固定了。
  */
+const ROLE_TODO = {
+  product: ["需求评审：按用户价值/证据强度/成本/风险/可验证性排序，写清本轮做到哪算完", "`harness/reports/auto-iterate-log.md`"],
+  arch: ["判边界：改哪里、不动哪里；要动 `hosts/` `data/` 就写成 blocker，不硬闯", "`harness/decisions.md`"],
+  eng: ["只改 `scripts/` `docs/` `harness/`；附一条能复跑的证明脚本，不以「已验证」交差", "commit + `scripts/prove_*.js`"],
+  qa: ["`gate --all` 全绿 + `eval_wechat`/`harness_audit`/`check_harness` 三项有结果，失败如实贴", "`harness/reports/<日期>-*.md`"],
+};
+
+function roleDeliverables(type, roles) {
+  return roles.filter((r) => ROLE_TODO[r]).map((r) => ({ role: r, todo: ROLE_TODO[r][0], art: ROLE_TODO[r][1] }));
+}
+
 function planComment(issue) {
   const type = issue.type || guessType(issue.title, issue.body);
   const roles = issue.roles || rolesFor(type);
-  const rows = {
-    product: ["需求评审：按用户价值/证据强度/成本/风险/可验证性排序，写清本轮做到哪算完", "`harness/reports/auto-iterate-log.md`"],
-    arch: ["判边界：改哪里、不动哪里；要动 `hosts/` `data/` 就写成 blocker，不硬闯", "`harness/decisions.md`"],
-    eng: ["只改 `scripts/` `docs/` `harness/`；附一条能复跑的证明脚本，不以「已验证」交差", "commit + `scripts/prove_*.js`"],
-    qa: ["`gate --all` 全绿 + `eval_wechat`/`harness_audit`/`check_harness` 三项有结果，失败如实贴", "`harness/reports/<日期>-*.md`"],
-  };
+  const rows = ROLE_TODO;
   const table = roles.map((r) => "| " + r + " | " + rows[r][0] + " | " + rows[r][1] + " |").join("\n");
   return [
     "## Bot 接单：" + issue.title,
@@ -160,7 +167,7 @@ function planComment(issue) {
     "",
     "- [ ] `gate --all` 全绿（fail = 0）",
     "- [ ] `eval_wechat --all`、`harness_audit`、`check_harness` 三项都有结果",
-    "- [ ] 改动全在 `harness/` `docs/` `scripts/`（`hosts/` `data/` 不动）",
+    "- [ ] 改动全在 `harness/` `docs/` `scripts/` `hosts/web/` `hosts/shared/`（`hosts/desktop/` `data/` 不动）",
     "- [ ] 有 commit 号，且 `git cat-file -e <sha>` 认",
     "",
     "### 怎么关",
@@ -265,6 +272,21 @@ function judgeEvidence(ev, opts) {
   if (outside.length) {
     codes.push("out_of_boundary");
     notes.push("越界改动：" + outside.join(", "));
+  }
+
+  // 5) 列出来的文件必须真在这个 commit 里 —— 不许「贴一份好看的清单」
+  if (/^[0-9a-f]{7,40}$/i.test(sha) && changed.length) {
+    const shown = spawnSync("git", ["show", "--name-only", "--format=", sha], { cwd: repo, encoding: "utf8" });
+    if (shown.status === 0) {
+      const inCommit = new Set(String(shown.stdout || "").split("\n").map((x) => x.trim()).filter(Boolean));
+      if (inCommit.size) {
+        const missing = changed.filter((f) => !inCommit.has(f));
+        if (missing.length) {
+          codes.push("changed_not_in_commit");
+          notes.push("这些文件不在 " + sha.slice(0, 8) + " 里：" + missing.join(", "));
+        }
+      }
+    }
   }
 
   return { ok: codes.length === 0, codes, notes, commit: sha, gates: gateNames, changed: changed.length };
@@ -434,6 +456,88 @@ function cmdClaim(args) {
   return 0;
 }
 
+/**
+ * 巡检一轮：待接的单 → 出分工 → 直接认领 → 落一张施工单。
+ *
+ * 为什么要「自动认领」而不是等人点：需求进来后如果没人接，issue 就只是
+ * 一块墓碑。认得下的是「开工」，不是「完成」—— 关单仍然只认证据（close）。
+ * 幂等靠 label：认领后 bot:queued 被摘掉，下一次巡检扫不到同一张单。
+ */
+function workorderDir() {
+  return process.env.BITBOT_WORKORDER_DIR || path.join(REPO, "harness", "reports", "issue-queue");
+}
+
+function workorderText(issue, type, roles, round) {
+  const roleLines = roleDeliverables(type, roles)
+    .map((r) => "- **" + r.role + "**：" + r.todo + "（交付物：" + r.art + "）")
+    .join("\n");
+  return [
+    "# #" + issue.number + " " + issue.title,
+    "",
+    "- 类型：" + type + "　轮次：第 " + round + " 轮　来自：" + (issue.url || ""),
+    "- 状态：已认领（`bot:building`）。这张单是施工单，不是完成单。",
+    "",
+    "## 分工",
+    roleLines,
+    "",
+    "## 关单四条（少一条关不掉）",
+    "1. `gate --all` fail = 0 且 pass > 0；",
+    "2. `commit` 在仓库里真实存在（`git cat-file -e`）；",
+    "3. 改动只在 `harness/` `docs/` `scripts/` `hosts/web/` `hosts/shared/`；",
+    "4. 证据里的 `changed` 每个文件都真在这笔 commit 里。",
+    "",
+    "## 开工与收尾",
+    "```",
+    "node scripts/issue_loop.js close " + issue.number + " --evidence /tmp/ev-" + issue.number + ".json",
+    "```",
+    "证据不合格只会把证据评论回 issue（rc=2），不会关单。",
+    "",
+  ].join("\n");
+}
+
+function cmdDrain(args) {
+  const apply = Boolean(args.apply);
+  const round = String(args.round || "?");
+  const only = args.issue ? Number(args.issue) : null;
+  const queued = (only ? [readIssue(only)] : listQueued()).filter((it) => labelNamesOf(it).includes("bot:queued"));
+  if (queued.length === 0) {
+    process.stdout.write("巡检：没有 bot:queued 的单，收工。\n");
+    return 0;
+  }
+  if (apply) ensureLabels();
+  const claimed = [];
+  let asked = 0;
+  for (const issue of queued) {
+    if (bodyTooThin(issue.body)) {
+      process.stdout.write("#" + issue.number + " 正文太薄 → 退回问人（不认领）\n");
+      if (apply) {
+        comment(issue.number, needsInfoComment(issue));
+        editLabels(issue.number, ["bot:needs-info"], ["bot:queued"]);
+      }
+      asked += 1;
+      continue;
+    }
+    const type = guessType(issue.title, issue.body);
+    const roles = rolesFor(type);
+    process.stdout.write("#" + issue.number + " " + issue.title + " → " + type + " / " + roles.join("+") + "\n");
+    if (apply) {
+      comment(issue.number, planComment({ number: issue.number, title: issue.title, body: issue.body, type, roles }));
+      editLabels(issue.number, ["bot:planned"].concat(roleLabelNames(roles)), ["bot:queued"]);
+      comment(issue.number, "## 第 " + round + " 轮认领\n\n巡检自动接单，开始改。改完贴证据再关单。");
+      editLabels(issue.number, ["bot:building"], ["bot:planned"]);
+      const dir = workorderDir();
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, issue.number + ".md"), workorderText(issue, type, roles, round), "utf8");
+    }
+    claimed.push(issue.number);
+  }
+  process.stdout.write(
+    (apply ? "已接单 " + claimed.length + " 张（施工单在 " + workorderDir() + "）" : "（dry-run）将接单 " + claimed.length + " 张")
+    + "，退回 " + asked + " 张\n",
+  );
+  return 0;
+}
+
 function cmdClose(args) {
   const n = Number(args._[0]);
   if (!n) { process.stderr.write("close 需要 issue 号\n"); return 1; }
@@ -498,6 +602,7 @@ function main(argv) {
     case "open": return cmdOpen(args);
     case "tick": return cmdTick(args);
     case "claim": return cmdClaim(args);
+    case "drain": return cmdDrain(args);
     case "close": return cmdClose(args);
     case "status": return cmdStatus();
     case "watch": return cmdWatch(args);
