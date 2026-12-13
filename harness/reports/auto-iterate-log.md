@@ -4504,3 +4504,29 @@ D41b2 就是钉这条，防下次有人「顺手把内联改回 CSS」。
 **未完成**：生产数据仍「待发 8 / 已发 0」，真机还没有一次真实的 attest + 回填；分享/留言/新增关注三格仍无界面；`guessType` 含「跑」判 `doc`（#56 又被判错）。
 
 **下一轮建议**：先把 #56 关掉并把「顶栏按视图算」写进可复用的口径（`syncIdentity` 里任何「按群算」的分支都要问一句视图）；然后回到北极星 —— 逼一次真实发表，或者把「本周闭环」从只报最新一篇扩成一篇一篇列出来。
+
+## 第 79 轮 · 2026-12-14 · 把北极星的分子从 0 推到 1，然后撞上 40164
+
+**上一轮完成情况**：第 78 轮顶栏按视图算、侧栏三条观感收口、条子带阅读数（`57b882c4`），门禁 65/65、`moon test` 460/460，`#56` CLOSED。
+**当前最大阻塞**：`ready_this_week` 长期为 0 —— 十几轮都在改界面，本周没有一篇新稿被推到待发；且「推不进草稿箱」一直被笼统记成「未认证 48001」。
+**本轮目标**：Bot 自己走完 选题→落稿→审稿→排版，把分子 0→1；交接点得到「本周新稿」的名字。
+
+**产品判断**：界面改动有确定回报，量一次像素就知道对了；稿子没有这种即时反馈，卡一步数就不动。最近五轮全在需求台与顶栏，分子却纹丝不动 —— 再改界面，「内容团队 OS」就退化成「界面工程」。所以这一轮一个像素都不动，只产出一篇真稿。
+
+**任务拆分与改动**
+1. 选题与稿：`wx.js topic add`（`tmxm5j1j1`，证据指 `auto-iterate-log.md#第78轮`）→ `new --title "改了 78 轮界面，北极星还是 0" --form long` → 951 字正文（四行对照表 + 四条清单 + A/B，文首「数据来源」）→ 首图 `cards/cover-01.png`（1200×511，深色大字「0」）。
+2. 审稿：`review` → `ok:true`，blocker 0、warn 0，人味分 100（短句比 0.51、sd 16、模板腔 0）。排版 `design` → `article.html` 6188 字节。
+3. 代码（小组件）：`wechat_pipeline.js` 的 `northCounts()` 加 `new_ready_this_week{id,title}`（本周进入 design/publish 且当前仍停在那里的最后一篇）；`wechat_human_board.js` 的 `publishHandoffTitle()` 在 `need_you` 里优先它 —— 箱里 11 篇时人先审这周交的那篇。
+4. 门禁：`prove_content_workbench` B19（north 点名本周新稿）、B20（交接优先新稿）→ 47/0。
+
+**验证**：`north_star.js --json` → `ready_this_week 1`（原 0）、`created_this_week 1`、`ready_now 11`、`topics_orphan 0`，gaps 里「本周没有新稿推进到待发」消失；`gate --all` 65/65（39.4s）、`moon test` 460/460、`eval_wechat --all` PASS、`harness_audit` 47/0、`check_harness` 128/0。
+
+**新阻塞（本轮最重要的读数）**：`wx.js doctor` 给 `capabilities.errcode=40164`「当前出口 IP 不在公众号后台的 IP 白名单里」，`can_draft=false` —— 所以这篇停在 `design`（本机待发），**没进微信草稿箱**。此前把这一步记成「未认证 48001」只对了一半：发布/数据接口确实是资质问题，进草稿箱今天是白名单问题，解锁动作不同（人去后台 设置与开发 → 基本配置 → IP 白名单 加当前出口 IP）。
+
+**坑**：① `design` ≠ 已进箱，账本 ready 不检查封面与草稿箱，报告里必须分开写，别拿账本冒充后台；② 纯文字稿永远进不了箱（`publish_readiness` 要求正文有图 + 封面在），long 体必须同时出首图；③ `wx.js` 的 id 前缀取 UTC 日期（12-14 凌晨生成 `20261213-…`，与历史稿同规律）；④ `wx.js board --json` 是 human_board 形状、不含 `north`，读北极星要用 `north_star.js --json`。
+
+**产物**：`harness/reports/2026-12-14-first-draft-to-ready.md`、`D-054`、稿 `data/wechat-mp/articles/20261213-改了-78-轮界面-北极星还是-0/`（stage=design）、首图 `cards/cover-01.png`。
+
+**未完成**：推箱（`cover` + `publish`）被 40164 挡；本周「已发/跟踪」仍 0（箱里 9 篇等人发）；`guessType` 含「跑」判 `doc` 仍未修。
+
+**下一轮建议**：① 白名单加好后把这篇推进草稿箱（`need_you` 9→10），真机点一次「我已在后台发表」；② 修 `guessType`；③ 给 long 体补自动首图。

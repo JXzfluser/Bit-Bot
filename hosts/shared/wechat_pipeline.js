@@ -881,6 +881,9 @@ function createWechatPipeline(opts = {}) {
     };
     let published = 0;
     let latest = null;
+    /* 本周新推进到「待发」的那一篇：人打开板时该先看到它，而不是箱底压了两周的旧稿。
+       Bot 这一周到底交了什么，就看这一个 id。 */
+    let newReady = null;
     /* 「有几篇有样本」和「这篇读了多少」是两个数：条子只说前者，人看到的还是
        「有阅读回填」这种没有信息量的句子。这里顺手把最新一条样本的原值带出来。 */
     let readLatest = null;
@@ -890,6 +893,11 @@ function createWechatPipeline(opts = {}) {
         published += 1;
         const at = Date.parse(hit.at);
         if (!latest || at > latest.at) latest = { at, id: a.id, title: a.title };
+      }
+      const readyHit = (a.history || []).find((h) => h && ["design", "publish"].includes(h.stage) && inWeek(h.at));
+      if (readyHit && ["design", "publish"].includes(String(a.stage || ""))) {
+        const at = Date.parse(readyHit.at);
+        if (!newReady || at > newReady.at) newReady = { at, id: a.id, title: a.title };
       }
       const samples = (readJson(path.join(articleDir(a.id), "metrics.json"), { samples: [] }) || {}).samples || [];
       for (const s of samples) {
@@ -908,6 +916,8 @@ function createWechatPipeline(opts = {}) {
       reads_latest: readLatest ? { id: readLatest.id, title: readLatest.title, read: readLatest.read } : null,
       week_from: new Date(start).toISOString(),
       latest_published: latest ? { id: latest.id, title: latest.title } : null,
+      /* 本周推到待发的那一篇（仍停在 design/publish 才算；已发出的自然不在这里） */
+      new_ready_this_week: newReady ? { id: newReady.id, title: newReady.title } : null,
     };
   }
 

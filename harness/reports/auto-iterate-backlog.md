@@ -474,3 +474,8 @@
 | P0 | 生产数据仍「待发 8 / 已发 0」，真机上没有一次真实 attest + 回填 | next | 人真在后台发一篇 → 点「我已在后台发表」→ 回填阅读数，记录 `publish_id` 与北极星 +1 | `harness/reports/` | 人 + 产品 |
 | P2 | `issue_loop` 的 `guessType` 把含「跑」的标题判成 `doc`（#54/#55/#56 都被判错） | next | 改成按 `--type` 优先、标题只做兜底；补一条单测 | `scripts/issue_loop.js` | 实现 |
 | P2 | 分享 / 留言 / 新增关注三格没有界面 | next | `wx.metrics` 形参已支持，条子回填栏扩成一行三格或收进「更多」 | `hosts/desktop/index.html` | 产品 + 设计 |
+| P0 | 北极星分子长期为 0：十几轮只改界面，本周没有一篇新稿到待发 | done | 一篇新稿走完 选题→落稿→审稿→排版，`ready_this_week 0→1`（审稿 0 blocker / 0 warn、人味 100、首图在） | `harness/reports/2026-12-14-first-draft-to-ready.md`；`north_star.js --json`；第 79 轮 | 产品 |
+| P1 | 箱里 11 篇时交接不点名「本周新稿」，人先看到的总是旧稿 | done | `north.new_ready_this_week{id,title}` + `publishHandoffTitle` 在 need_you 里优先它 | `prove_content_workbench` B19/B20（47/0）；第 79 轮 | 实现 |
+| P0 | 推箱被 `40164`（出口 IP 不在白名单）挡住，此前误记为「未认证 48001」 | next | 人把当前出口 IP 加进 后台 → 设置与开发 → 基本配置 → IP 白名单；再 `wx.js cover` + `wx.js publish`，`need_you` 9→10 | `wx.js doctor`（`can_draft=false, errcode=40164`）；第 79 轮报告 | 人 + 产品 |
+| P2 | `issue_loop` 的 `guessType` 把含「跑」的标题判成 `doc`（#54/#55/#56 连续判错） | next | 改成按 `--type` 优先、标题只做兜底；补一条单测 | `scripts/issue_loop.js` | 实现 |
+| P2 | long 体稿件没有自动首图，`publish_readiness` 会拦在「正文一张图都没有」 | next | 落稿后自动出一张 1200×511 首图并写进 `cards/` | `scripts/publish_readiness.js`；第 79 轮坑 2 | 实现 |

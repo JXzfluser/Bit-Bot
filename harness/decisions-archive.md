@@ -314,3 +314,8 @@ Box 一开机就 `Cannot find module`，只是没人打完包再 require 一遍�
 决策：① 短栏里的文字一律 `white-space: nowrap`，可缩的只有「计数/标题」这类，且缩成省略号，**不许逐字折行**；② 机器错误码不直出（`runtime_not_configured` 是给日志看的），界面说人话、原文进 `title`；③ 一条里超过两行的旁注（另有 N 篇、成稿标题）并进 `title`，不占行；④ 动作横排放不下就竖排成右侧窄列，不靠缩字号硬塞；⑤ 两行空态的静态文案写在 HTML 里——`data-i18n` 只在切语言时回填，只挂它会空白。
 坑：绝对定位元素同时给 `left`+`right` 又显式给 `width` 时，`right` 被忽略（过约束），改一侧必须把另一侧设 `auto`（实测 x 877→1187）。
 验收：`prove_issue_desk` D44/D44b、`prove_content_workbench` S3（条高 ≤80px、按钮不拼长标题、动作竖排）。
+
+## D-042 正文只在主进程过一遍，绝不回渲染端（2026-12-13，第 67 轮）
+症状：给人用的主键「复制 · 发这一篇」只复制标题；换成复制正文后连踩三层——裸 id 传进 runtime 恒 `article_id_required`、按 IPC 结构读 runtime 返回值得到 `[object Object]`（它只回 preview+sha1）、渲染端 `clipboard.write` 非手势被拒。
+决策：① runtime 的只读方法一律收对象，preload 可能传裸 id，所以入参先归一（`typeof payload === "object" ? payload : {id: payload}`）；② IPC 与 runtime **同一方法必须同一形状**，页面只写一套读法；③ 需要整篇正文时走主进程（`bitbot:copy-article-body` 读文件 + `clipboard.write({text,html})`），正文不进网页内存、不破只读面边界；④ 主键要是「人真正要带走的东西」（正文），标题降次键。
+验收：`prove_content_workbench` S4（主进程双格式、正文不回渲染端）/ S5（三处裸 id 归一）；真机 `pbpaste` + `osascript` 双证据。

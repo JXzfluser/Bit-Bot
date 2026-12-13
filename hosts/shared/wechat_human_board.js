@@ -37,6 +37,14 @@ function publishHandoffTitle(board) {
   if (!art) return "";
   const need = board && Array.isArray(board.need_you) ? board.need_you : [];
   if (!need.length) return "";
+  /* 箱里可能压着十几篇：先推「这一周刚推到待发」的那一篇。
+     Bot 这周交了什么，人就该先审什么；旧稿留在噪声里，别抢这次审批。 */
+  const fresh = board && board.north && board.north.new_ready_this_week;
+  const freshId = fresh && fresh.id ? String(fresh.id) : "";
+  if (freshId) {
+    const hit = need.find((r) => r && String(r.id) === freshId);
+    if (hit) return String(hit.title || hit.id).trim();
+  }
   return String(art.title || "").trim();
 }
 

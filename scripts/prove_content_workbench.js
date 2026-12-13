@@ -389,6 +389,33 @@ function cdpUp() {
   const l2 = feltLoopView({ ok: true, need_you: [{ id: "x", title: "待发稿" }], bot_doing: [], north: { published_this_week: 0, reads_n: 0 } });
   if (l2.level === 2) ok("B7 板上 north 为 0 时不越级（L2 仍是 L2）");
   else bad("B7", String(l2.level));
+
+  /* 北极星数的是「这一周推了几篇到待发」。箱里压着十几篇时，人要审的应该是
+     这一周刚交的那一篇 —— 旧稿退回噪声，否则本周的产出永远排在最后。 */
+  const mkFresh = (id, at) => {
+    const d = path.join(dir, id);
+    fs.mkdirSync(d, { recursive: true });
+    fs.writeFileSync(path.join(d, "state.json"), JSON.stringify({
+      id, title: id, stage: "design", history: [{ at, stage: "design", note: "排版完成" }], created_at: at,
+    }));
+    fs.writeFileSync(path.join(d, "draft.md"), "# hi");
+    fs.writeFileSync(path.join(d, "review.json"), JSON.stringify({ ok: true, blockers: [] }));
+  };
+  mkFresh("fresh1", "2026-12-14T01:00:00Z");
+  const b5 = pipe.statusBoard();
+  const fr = (b5.north || {}).new_ready_this_week;
+  if (fr && fr.id === "fresh1") ok("B19 本周推到待发的那一篇在 north 里点得到名");
+  else bad("B19", JSON.stringify(b5.north));
+
+  const b6 = Object.assign({}, b5, {
+    need_you: [
+      { id: "old1", title: "两周前就躺在箱里的旧稿", who: "you", in_draft_box: true },
+      { id: "fresh1", title: "这周刚推到待发的稿", who: "you", in_draft_box: true },
+    ],
+  });
+  const t6 = publishHandoffTitle(b6);
+  if (/这周刚推到待发/.test(t6)) ok("B20 交接先推本周新稿，旧稿排在噪声里");
+  else bad("B20", t6);
   fs.rmSync(tmp, { recursive: true, force: true });
 }
 
