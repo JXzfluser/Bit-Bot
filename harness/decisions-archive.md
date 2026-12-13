@@ -242,3 +242,9 @@ Box 一开机就 `Cannot find module`，只是没人打完包再 require 一遍�
 ③ **自动线止于接单与施工单**，关单仍只走 `close` 的证据判定（P31/D19 钉死巡检不调 `gh issue close`）；
 ④ `changed` 清单必须真在 commit 里（`changed_not_in_commit`），门禁自己也不许贴假清单。
 验收：`prove_issue_loop` 53/0、`prove_issue_desk` 38/0、`gate --all` 64/64。
+
+## D-033 类型判定先看标题、否定表达不算信号（2026-12-13，第 56 轮）
+症状：巡检自动接 #42 判成 bug/eng+qa，实际是功能需求 —— 正文里「不报错」命中了 bug 词，产品与架构两棒没人接。
+决策：① `guessType` 先匹配标题，标题无信号才看正文；② `不报错/不抛异常/不会失败` 等否定式先摘掉再匹配；③ 分类器改动必须有正反例门禁（P6b–P6d），不靠「看着对」。
+边界：贴错类型的旧施工单不回填，留在库里当反例。
+验收：`prove_issue_loop` 56/0、`gate --all` 64/64。

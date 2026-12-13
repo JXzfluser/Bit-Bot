@@ -188,6 +188,30 @@ console.log("Content workbench proof");
 }
 
 {
+  /* 第 67 轮：人发一篇要带走的是正文。真机踩到两层坑：
+     ① runtime 的 wechat.pipeline.get 只回「preview + sha1」（不回整篇正文是它的边界），
+        界面拿它拼正文只会得到 [object Object]；
+     ② 渲染端 navigator.clipboard.write 在非用户手势下被拒（Write permission denied）。
+     所以正文必须由主进程读文件、主进程写剪贴板，双格式（html 保样式 / text 兜纯文本），
+     正文不回渲染端。 */
+  const mainSrc = fs.readFileSync(path.join(REPO, "hosts/desktop/main.js"), "utf8");
+  const preSrc = fs.readFileSync(path.join(REPO, "hosts/desktop/preload.js"), "utf8");
+  const deskSrc = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const rtSrc = fs.readFileSync(path.join(REPO, "hosts/shared/runtime_server.js"), "utf8");
+  ok("S4 复制正文走主进程：读 article.html + draft.md，双格式写剪贴板",
+    /ipcMain\.handle\("bitbot:copy-article-body"/.test(mainSrc) &&
+    /readOr\("article\.html"\)/.test(mainSrc) &&
+    /readOr\("draft\.md"\)/.test(mainSrc) &&
+    /clipboard\.write\(text \? \{ text, html \}/.test(mainSrc) &&
+    /copyArticleBody: \(articleId\) => invoke\("bitbot:copy-article-body", articleId\)/.test(preSrc) &&
+    /window\.bitbot\.copyArticleBody/.test(deskSrc) &&
+    !/\{ ok: true, id: art\.id[^}]*html: html\.slice/.test(mainSrc));
+  /* IPC 侧 preload 会把 id 当裸参数传进 runtime；不归一就永远 article_id_required。 */
+  ok("S5 runtime 的 pipeline.get/advance/override 兼容裸 id 入参",
+    (rtSrc.match(/const p0 = \(payload && typeof payload === "object"\) \? payload : \{ id: payload \};/g) || []).length === 3);
+}
+
+{
   const wxSrc = fs.readFileSync(path.join(REPO, "scripts/wx.js"), "utf8");
   if (/cmd === "board"/.test(wxSrc) && /humanBoardView/.test(wxSrc)) ok("S2 wx.js 有 board 子命令");
   else bad("S2", "missing board");

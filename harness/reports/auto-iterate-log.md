@@ -4104,3 +4104,37 @@ D41b2 就是钉这条，防下次有人「顺手把内联改回 CSS」。
 - 「未收齐（部分完成）」是裸文本，没和「收齐 0/1」胶囊成层级。
 - 工作条只有「复制标题」，没有「复制正文」——「功能完善好」还差这一块。
 - 北极星仍 0 篇发表（人闸），本周待发 8。
+
+## 第 67 轮（2026-12-13）：输入卡主键换成「复制正文」——人发一篇要带走的是正文
+
+**上一轮**：66 轮按贴图修布局（工作条 143→70px、侧栏头不再竖排），gate 65/65，推送 `e7d3ad01`。
+**当前最大阻塞**：北极星最后一步是人——打开后台→草稿箱→贴正文→发表。而主键「复制 · 发这一篇」**只复制标题**，正文还得人去翻目录。
+**本轮目标**：让「复制正文」一次拿到带样式的正文 + 纯文本，同时不破 runtime 只读面边界。
+
+**产品判断**：这条比继续调外观更值。66 轮是让界面不难看，这一轮是把「Bot 待发 → 人发表」之间最后一个手工断点接上。证据是现成的：工作条主键文案与它实际做的事不一致（说「发这一篇」只给标题）。
+
+**真机踩到三层坑**
+1. `wx.article(id)` 把 id 当裸字符串传进 runtime，handler 收对象 → 永远 `article_id_required`。
+2. runtime 的 `wechat.pipeline.get` 只回 `draft:{chars,preview,sha1}` + `html_bytes`（只读面边界），界面按 IPC 结构读 `r.html`/`r.draft` → `String(对象)` = `[object Object]`，真写进了系统剪贴板。
+3. `navigator.clipboard.write` 在自动化点击下 `Write permission denied`。
+
+**改动**
+- `hosts/shared/runtime_server.js`：`pipeline.get/advance/override` 入参归一（裸 id → `{id}`）。
+- `hosts/desktop/main.js`：新增 `bitbot:copy-article-body`——主进程读 `article.html` + `draft.md`，`clipboard.write({text, html})` 双格式，**正文不回渲染端**；另留 `bitbot:clipboard-write-rich`。
+- `hosts/desktop/preload.js`：暴露 `copyArticleBody` / `clipboardWriteRich`。
+- `hosts/desktop/index.html`：`copyWorkbenchBody()` 首选主进程；按钮改「复制正文（主）/ 复制标题 / 打开成稿」，文案三语；条高保持 70px。
+- `hosts/desktop/ui_components.css`：`.wb-actions-sub` 两键并排，主键独占一行。
+
+**验证**
+- 真机：toast「已复制正文 · 粘到公众号草稿箱即可」；`pbpaste` 读到正文首段；`osascript` 记录里有 `«class HTML»` 且是 `<p style="margin:18px 0…">`；条高 70px（`/tmp/c9.png`）。
+- `prove_content_workbench` **15/0**（新增 S4/S5）。
+- `gate --all`：第一次 **64/65**（`prove_stage_artifact_contract` 并行时红），单跑该条 **109/0**，重跑整闸 **65/65** —— 记为偶发，不美化。
+- `eval_wechat --all` PASS、`harness_audit` 47/0、`check_harness` 128/0。
+
+**产物**：`harness/reports/2026-12-13-copy-article-body.md`；决策 D-042。
+
+**未完成 / 下一轮**
+- `#to-bottom` 已滚到底仍显示（未碰）。
+- 「未收齐（部分完成）」裸文本。
+- `draft.md` 的 `![](cards/xx.png)` markdown 图片语法会进纯文本兜底。
+- 北极星：待发 8 / 已发 0。下一步拿这篇真走「复制正文→后台粘贴→发表」，把「人只点一次」验到系统外。

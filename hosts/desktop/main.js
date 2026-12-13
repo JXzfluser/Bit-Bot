@@ -5538,6 +5538,46 @@ ipcMain.handle("bitbot:saveArtifact", async (_event, artifactPath) => {
 });
 
 /** CHARTER Delivery: open Host attachment with OS handler (pptx/ics/eml/…). */
+/* 复制正文到剪贴板：正文只在主进程读、只在主进程写剪贴板，**不回渲染端**。
+   这样既避开渲染端 clipboard 权限（Write permission denied），也不破坏
+   runtime 只读面「不回整篇正文」的边界（那边只给 preview + sha1）。 */
+ipcMain.handle("bitbot:copy-article-body", async (_event, articleId) => {
+  const id = String(articleId || "").trim();
+  if (!id) return { ok: false, error: "article_id_required" };
+  try {
+    const pipe = wxPipeline();
+    const art = pipe.loadArticle(id);
+    const dir = path.join(pipe.paths.articlesDir, art.id);
+    const readOr = (name) => {
+      try { return fs.readFileSync(path.join(dir, name), "utf8"); } catch (_) { return ""; }
+    };
+    const html = readOr("article.html");
+    const text = readOr("draft.md");
+    if (!html && !text) return { ok: false, error: "empty_article" };
+    clipboard.write(text ? { text, html } : { html });
+    return { ok: true, id: art.id, html_chars: html.length, text_chars: text.length };
+  } catch (err) {
+    return { ok: false, error: String((err && err.message) || err) };
+  }
+});
+
+/* 富文本剪贴板：公众号编辑器要的是**带样式的正文**，navigator.clipboard.write
+   在非用户手势（自动化/CDP）下会被拒（Write permission denied）。
+   Electron 主进程的 clipboard.write 两种格式一起给，不受渲染端权限影响：
+   粘进富文本用 html，粘进纯文本用 text。 */
+ipcMain.handle("bitbot:clipboard-write-rich", async (_event, payload) => {
+  const p = payload && typeof payload === "object" ? payload : {};
+  const html = String(p.html || "");
+  const text = String(p.text || "");
+  if (!html && !text) return { ok: false, error: "nothing_to_copy" };
+  try {
+    clipboard.write(text ? { text, html } : { html });
+    return { ok: true, html: html.length, text: text.length };
+  } catch (err) {
+    return { ok: false, error: String((err && err.message) || err) };
+  }
+});
+
 ipcMain.handle("bitbot:openArtifact", async (_event, artifactPath) => {
   const raw = String(artifactPath || "").trim();
   if (!raw) return { ok: false, error: "empty path", pretend_open: false };

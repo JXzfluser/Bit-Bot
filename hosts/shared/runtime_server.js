@@ -2936,7 +2936,9 @@ const { createDeviceStore } = require("./runtime_devices");
   methods.set("wechat.pipeline.get", {
     write: false,
     run: async (payload) => {
-      const p0 = payload || {};
+      /* IPC 侧（preload 的 invoke）可能把 id 直接当参数传进来，这里一律归一成对象 ——
+         否则 p0.id 取不到，界面只看到 article_id_required。 */
+      const p0 = (payload && typeof payload === "object") ? payload : { id: payload };
       const id = String(p0.id || p0.article_id || "").trim();
       if (!id) return { ok: false, error: "article_id_required" };
       if (!validArticleId(id)) return { ok: false, error: "invalid_article_id" };
@@ -2999,7 +3001,9 @@ const { createDeviceStore } = require("./runtime_devices");
   methods.set("wechat.pipeline.override", {
     write: true,
     run: async (payload) => {
-      const p0 = payload || {};
+      /* IPC 侧（preload 的 invoke）可能把 id 直接当参数传进来，这里一律归一成对象 ——
+         否则 p0.id 取不到，界面只看到 article_id_required。 */
+      const p0 = (payload && typeof payload === "object") ? payload : { id: payload };
       const id = String(p0.id || p0.article_id || "").trim();
       if (!id) return { ok: false, error: "article_id_required" };
       if (!validArticleId(id)) return { ok: false, error: "invalid_article_id" };
@@ -3024,7 +3028,9 @@ const { createDeviceStore } = require("./runtime_devices");
   methods.set("wechat.pipeline.advance", {
     write: true,
     run: async (payload) => {
-      const p0 = payload || {};
+      /* IPC 侧（preload 的 invoke）可能把 id 直接当参数传进来，这里一律归一成对象 ——
+         否则 p0.id 取不到，界面只看到 article_id_required。 */
+      const p0 = (payload && typeof payload === "object") ? payload : { id: payload };
       const id = String(p0.id || p0.article_id || "").trim();
       const stage = String(p0.stage || "").trim();
       if (!id) return { ok: false, error: "article_id_required" };

@@ -403,3 +403,7 @@
 | P1 | `#to-bottom` 已滚到底仍显示、曾压在「未配置 key」提示上 | next | 滚动到底即 `hidden=true`（现为 false）；位置固定在输入卡右上角外侧（已做） | `hosts/desktop/ui_ref_shell.css`、真机 m8 | 实现 |
 | P1 | 工作条只有「复制 · 发这一篇」，没有「复制正文」 | next | 主键旁给「复制正文」，复制的是 `wx.article` 的 draft/html 正文；无正文时置灰并说明 | `hosts/desktop/index.html`、`scripts/wx.js article` | 产品 + 实现 |
 | P2 | 「未收齐（部分完成）」是裸文本，与「收齐 0/1」胶囊无层级 | next | 并进同一行状态说明（胶囊右侧灰字），不再单独一段 | 群协作汇总渲染 | 实现 |
+| P0 | 输入卡主键「复制 · 发这一篇」只复制标题，人拿不到正文 | done | 主进程读 article.html+draft.md、`clipboard.write({text,html})` 双格式；正文不回渲染端；按钮改「复制正文/复制标题/打开成稿」，条高仍 70px；`prove_content_workbench` S4 | `/tmp/c9.png`、`pbcopy`/`osascript` 验证、`harness/reports/2026-12-13-copy-article-body.md`；第 67 轮 | 产品 + 实现 |
+| P0 | `wx.article(id)` 经 runtime 恒 `article_id_required`、正文变 `[object Object]` | done | runtime `pipeline.get/advance/override` 归一裸 id；`prove_content_workbench` S5 钉三处 | `hosts/shared/runtime_server.js`；第 67 轮 | 实现 |
+| P1 | 渲染端 `navigator.clipboard.write` 非手势时 `Write permission denied` | done | 复制走主进程 `clipboard.write`，渲染端只在浏览器版兜底 | `hosts/desktop/main.js`；第 67 轮 | 实现 |
+| P1 | 拿这篇真走一遍「复制正文→后台粘贴→发表」，把「人只点一次」验到系统外 | next | 后台粘贴后段落/字号/图片位置不丢；发表后回填 `wx.js track`，北极星已发 0→1 | `data/wechat-mp/articles/20261213-一个人的内容团队-六步走到待发` | 人 + 产品 |

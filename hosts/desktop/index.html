@@ -2203,9 +2203,14 @@
         <div id="wb-detail" class="wb-detail"></div>
         <div id="wb-you-do" class="wb-you-do"></div>
       </div>
+      <!-- 人发一篇真正要带走的是**正文**（粘进公众号编辑器），标题只是辅助搜索。
+           所以主键是「复制正文」，标题降成次键。 -->
       <div class="wb-actions">
-        <button type="button" id="wb-copy-title" class="bb-btn bb-btn-primary" data-i18n="wbCopyTitleBtn" hidden>复制 · 发这一篇</button>
-        <button type="button" id="wb-open-draft" class="bb-btn" data-i18n="wbOpenDraftBtn" hidden>打开成稿</button>
+        <button type="button" id="wb-copy-body" class="bb-btn bb-btn-primary" data-i18n="wbCopyBodyBtn" hidden>复制正文</button>
+        <div class="wb-actions-sub">
+          <button type="button" id="wb-copy-title" class="bb-btn" data-i18n="wbCopyTitleBtn" hidden>复制标题</button>
+          <button type="button" id="wb-open-draft" class="bb-btn" data-i18n="wbOpenDraftBtn" hidden>打开成稿</button>
+        </div>
       </div>
     </div>
     <div id="room-banner" class="bb-banner">
@@ -10232,6 +10237,11 @@
       if (openBtn) openBtn.hidden = true;
       const copyBtn = document.getElementById("wb-copy-title");
       if (copyBtn) copyBtn.hidden = true;
+      const bodyBtn = document.getElementById("wb-copy-body");
+      if (bodyBtn) {
+        bodyBtn.hidden = true;
+        bodyBtn.disabled = false;
+      }
     }
 
     async function refreshWorkbenchStrip() {
@@ -10301,8 +10311,15 @@
       }
       if (copyBtn) {
         copyBtn.hidden = !titleToCopy;
-        copyBtn.textContent = titleToCopy ? "复制 · 发这一篇" : "复制标题";
-        copyBtn.classList.toggle("bb-btn-primary", Boolean(titleToCopy));
+        copyBtn.textContent = typeof wavegT === "function" ? wavegT("wbCopyTitleBtn") : "复制标题";
+        /* 主键已经换成「复制正文」，标题键不再抢主色。 */
+        copyBtn.classList.remove("bb-btn-primary");
+      }
+      const bodyBtn = document.getElementById("wb-copy-body");
+      if (bodyBtn) {
+        /* 有文章 id 才可能取到正文；没有就整键不出现，不留一个点了报错的键。 */
+        bodyBtn.hidden = !(art && art.id);
+        bodyBtn.textContent = typeof wavegT === "function" ? wavegT("wbCopyBodyBtn") : "复制正文";
       }
       strip.hidden = false;
     }
@@ -10328,6 +10345,96 @@
         cmdToast && cmdToast("已复制标题 · 去公众号草稿箱搜索", "ok");
       } catch (e) {
         cmdToast && cmdToast("复制失败：" + String(e && e.message ? e.message : e), "warn");
+      }
+    }
+
+    /* 人发一篇要带走的是正文：article.html 是**内联样式的正文片段**（不是整页），
+       公众号编辑器粘进去能保住段落与字号。同时写 text/plain 兜住纯文本输入框。 */
+    function stripHtmlToText(html) {
+      return String(html || "")
+        .replace(/<(script|style)[\s\S]*?<\/\1>/gi, "")
+        .replace(/<br\s*\/?>/gi, "\n")
+        .replace(/<\/(p|div|h[1-6]|li)>/gi, "\n")
+        .replace(/<[^>]+>/g, "")
+        .replace(/\n{3,}/g, "\n\n")
+        .trim();
+    }
+
+    async function copyWorkbenchBody() {
+      const strip = document.getElementById("content-workbench-strip");
+      const id = strip && strip.dataset.articleId ? String(strip.dataset.articleId) : "";
+      if (!id) {
+        cmdToast && cmdToast("还没有可复制的正文", "warn");
+        return;
+      }
+      if (!window.bitbot || !window.bitbot.wx || !window.bitbot.wx.article) {
+        cmdToast && cmdToast("读稿接口不可用", "warn");
+        return;
+      }
+      const btn = document.getElementById("wb-copy-body");
+      if (btn && btn.disabled) return;
+      if (btn) btn.disabled = true;
+      try {
+        /* 首选：主进程读文件 + 写剪贴板。runtime 的 wechat.pipeline.get 只回
+           「preview + sha1」（不回整篇正文是它的边界），拿它拼正文只会得到
+           [object Object]；渲染端 clipboard.write 又没有手势会被拒。 */
+        const direct = window.bitbot && window.bitbot.copyArticleBody;
+        if (typeof direct === "function") {
+          const dr = await direct(id);
+          if (!dr || !dr.ok) {
+            cmdToast && cmdToast("读不到正文：" + String((dr && dr.error) || "unknown"), "warn");
+            return;
+          }
+          cmdToast && cmdToast("已复制正文 · 粘到公众号草稿箱即可", "ok");
+          return;
+        }
+        const r = await window.bitbot.wx.article(id).catch((e) => ({ ok: false, error: String(e) }));
+        if (!r || !r.ok) {
+          cmdToast && cmdToast("读不到正文：" + String((r && r.error) || "unknown"), "warn");
+          return;
+        }
+        const html = String(r.html || "").trim();
+        const plain = String(r.draft || "").trim() || stripHtmlToText(html);
+        if (!html && !plain) {
+          cmdToast && cmdToast("这篇还没有正文", "warn");
+          return;
+        }
+        /* 优先走主进程：渲染端的 clipboard.write 在非用户手势下会被拒
+           （Write permission denied），而这条路径是「点了按钮就走」，不该看手势脸色。 */
+        const rich = window.bitbot && window.bitbot.clipboardWriteRich;
+        if (typeof rich === "function" && (html || plain)) {
+          const wr = await rich({ html, text: plain });
+          if (!wr || !wr.ok) {
+            cmdToast && cmdToast("复制失败：" + String((wr && wr.error) || "unknown"), "warn");
+            return;
+          }
+          cmdToast && cmdToast("已复制正文 · 粘到公众号草稿箱即可", "ok");
+          return;
+        }
+        const clip = navigator.clipboard;
+        if (clip && typeof window.ClipboardItem === "function" && html) {
+          /* 双格式：粘进富文本编辑器用 HTML（保样式），粘进纯文本处用 draft。 */
+          await clip.write([
+            new window.ClipboardItem({
+              "text/html": new Blob([html], { type: "text/html" }),
+              "text/plain": new Blob([plain], { type: "text/plain" }),
+            }),
+          ]);
+        } else if (clip && clip.writeText) {
+          await clip.writeText(plain);
+        } else {
+          const ta = document.createElement("textarea");
+          ta.value = plain;
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand("copy");
+          ta.remove();
+        }
+        cmdToast && cmdToast("已复制正文 · 粘到公众号草稿箱即可", "ok");
+      } catch (e) {
+        cmdToast && cmdToast("复制失败：" + String((e && e.message) || e), "warn");
+      } finally {
+        if (btn) btn.disabled = false;
       }
     }
 
@@ -21586,7 +21693,8 @@
     let wavegLang = "zh-CN";
     const WAVEG_I18N = {
       "zh-CN": {
-        wbCopyTitleBtn: "复制 · 发这一篇",
+        wbCopyTitleBtn: "复制标题",
+        wbCopyBodyBtn: "复制正文",
         wbOpenDraftBtn: "打开成稿",
         runbookEmpty: "还没有场景包",
         runbookRunBtn: "一键开跑",
@@ -23580,7 +23688,8 @@
         providerOpenRouterLabel: "OpenRouter",
       },
       "zh-TW": {
-        wbCopyTitleBtn: "複製 · 發這一篇",
+        wbCopyTitleBtn: "複製標題",
+        wbCopyBodyBtn: "複製正文",
         wbOpenDraftBtn: "打開成稿",
         runbookEmpty: "還沒有場景包",
         runbookRunBtn: "一鍵開跑",
@@ -25569,7 +25678,8 @@
         providerOpenRouterLabel: "OpenRouter",
       },
       en: {
-        wbCopyTitleBtn: "Copy · publish this one",
+        wbCopyTitleBtn: "Copy title",
+        wbCopyBodyBtn: "Copy body",
         wbOpenDraftBtn: "Open the draft",
         runbookEmpty: "No runbooks yet",
         runbookRunBtn: "Run it",
@@ -29430,6 +29540,13 @@
                 cmdToast && cmdToast("复制失败：" + String(e && e.message ? e.message : e), "warn");
               }
             })();
+            return;
+          }
+          const wbBody = ev.target && ev.target.closest && ev.target.closest("#wb-copy-body");
+          if (wbBody) {
+            copyWorkbenchBody().catch((e) => {
+              cmdToast && cmdToast(String(e && e.message ? e.message : e), "warn");
+            });
             return;
           }
           const wbCopy = ev.target && ev.target.closest && ev.target.closest("#wb-copy-title");

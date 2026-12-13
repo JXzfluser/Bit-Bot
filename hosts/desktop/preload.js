@@ -226,6 +226,10 @@ contextBridge.exposeInMainWorld("bitbot", {
     invoke("bitbot:readArtifact", artifactPath),
   openArtifact: (artifactPath) =>
     invoke("bitbot:openArtifact", artifactPath),
+  /* 富文本剪贴板：html 保样式、text 兜纯文本 */
+  clipboardWriteRich: (payload) => invoke("bitbot:clipboard-write-rich", payload),
+  /* 复制成稿正文：主进程读文件 + 写剪贴板，正文不回渲染端 */
+  copyArticleBody: (articleId) => invoke("bitbot:copy-article-body", articleId),
   saveArtifact: (artifactPath) =>
     invoke("bitbot:saveArtifact", artifactPath),
   exportText: (filename, content, mime) =>
