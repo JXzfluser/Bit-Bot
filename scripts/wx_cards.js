@@ -27,6 +27,7 @@ const path = require("path");
 const { execFileSync } = require("child_process");
 const { renderCard } = require("../hosts/shared/wx_card");
 const { validateCard } = require("./wx_card_spec.js");
+const { writeSidecar } = require("./card_audit.js");
 
 const ROOT = path.resolve(__dirname, "..");
 const CHROME_CANDIDATES = [
@@ -159,6 +160,10 @@ function renderCardsFromSpec(spec, opts = {}) {
       const list = Array.isArray(meta.cards) ? meta.cards : [];
       if (!list.includes(r.path)) list.push(r.path);
       meta.cards = list;
+      /* 图存下的同时把「按什么画的」存下来（`X.spec.json`）：
+       * 第 47 轮之前 spec 只活在 /tmp，图在、账没了，后面既复核不了也重画不了。 */
+      const side = writeSidecar(r.path, s, { id });
+      out[out.length - 1].spec = side;
     }
   }
   fs.writeFileSync(metaFile, JSON.stringify(meta, null, 2) + "\n");

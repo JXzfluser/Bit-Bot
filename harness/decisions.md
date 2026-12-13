@@ -58,3 +58,12 @@ Box 一开机就 `Cannot find module`，只是没人打完包再 require 一遍�
 断点必须登记在 `harness/tracked_gaps.json`——白名单只准变短，修好不删登记就红。
 不把「全仓 require 全核一遍」当闸：那版 21 条报错里 19 条是测试夹具/生成器字符串的假报，
 假报警的闸只会教人绕过。验收：`prove_tracked_tree` T1–T6，进 `gate --all`。
+
+## D-025 图账本：记录不算图，图要能复核
+
+症状：全箱 `meta.cards` 22 条记录只有 20 个文件（2 条悬挂指向第 42 轮删掉的坏图），
+20 张图里 20 张没有 spec——「8 篇可发」里的「有图」一直不可复核，人只能自己看图猜。
+决策：`scripts/card_audit.js` 做**只读账本**，状态分 `auditable`（有 spec、过闸、字相符）/ `wording_diff`
+/ `words_not_in_draft` / `legacy` / `dangling` / `invalid_spec`；`spec_ok` 与 `auditable` 分开计数。
+出图成功即写 `X.spec.json` 侧车。`coverage()` 分两档：正文有原话→通过；只有名首能在正文找到→`near`（措辞不同）；
+都不是才是 `miss`。理由：全混成一档会天天喊狼来了，人就不看了。验收：`prove_card_audit` C1–C8（含审计前后 data 树 sha1 不变）。

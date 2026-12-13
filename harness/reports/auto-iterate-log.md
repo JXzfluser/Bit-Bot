@@ -3321,3 +3321,66 @@ $ node scripts/wx.js card --file /tmp/spec-demo.json --draft <draft.md>
 5. **要人拍板**：把 `hosts/shared/wechat_draft_box.js`、`hosts/shared/wechat_readiness.js`
    入库（属 hosts/，本轮提交边界只含 scripts/ harness/ docs/）。不补这两个，
    干净检出上 `wx.js` 一加载 `wechat_pipeline` 就崩，`tracked_gaps.json` 那两条也就一直在。
+
+## 第 48 轮（2026-12-13）：图账本 —— 记录 ≠ 有图，有图 ≠ 可复核
+
+**三行结论**
+
+- 上一轮：第 47 轮把「出图前先过 spec 闸」立起来并提交（`6d95ffb7`），空壳不再渲成成功。
+- 当前最大阻塞：北极星仍 0 篇发表（人闸）；机器侧 8 篇可发。机器侧真正的洞是「有图」这个词没人核过。
+- 本轮目标：把「有图」拆成可核的三件事——记录条数 ≠ 文件存在，文件存在 ≠ 有 spec，有 spec ≠ 图上字来自正文。
+
+**产品判断：为什么是它**
+
+第 47 轮刚证明「空壳 spec 也报成功」，本轮一排账就撞上更基础的那层谎：
+全箱 `meta.cards` 有 **22 条记录、文件只有 20 个**——两条指向第 42 轮删掉的坏图（悬挂）；
+剩下 20 张里 **20 张没有 spec**（第 47 轮之前出图只走 `/tmp/*.json`，谁也不知道图上每个词从哪来）。
+也就是说「8 篇可发」里，「有图」这一项此前是**不可复核**的：人点开只能自己看图猜。
+
+不新做功能，只做一个**只读的账本**：每张图必须留下 spec 侧车；审计把「有 spec / 图上字相符 /
+措辞不同 / 图字不符 / 遗留 / 悬挂」分开报，不合并、不美化。
+
+**做了什么**
+
+- 新增 `scripts/card_audit.js`：`auditBox/formatReport`，状态机 `auditable`（有 spec、过闸、字也相符）
+  / `wording_diff`（图上词是正文改写，名首 ≥2 字且 ≥50% 能在正文找到）/ `words_not_in_draft`
+  / `legacy`（图在无 spec）/ `dangling`（记录指向不存在的文件）/ `dup` / `invalid_spec` / `bad_spec`。
+  计数分层：`spec_ok`（有 spec 且过闸）与 `auditable`（字也相符）分开，另有 `near_words` / `miss_words`。**默认只读**。
+- `scripts/wx_cards.js`：渲染成功后写 `X.spec.json` 侧车（`at` / `source:"render"` / `card`）。
+- `scripts/wx_card_spec.js`：`coverage()` 改两档——原文命中即通过；原文没有但名首能在正文找到判 `near`（措辞不同）；否则才是 `miss`。混成一档会天天喊狼来了。
+- `scripts/wx.js`：新增 `cards` 子命令（`--json`）；`drafts --check` 末尾追加一行图账本。
+- 门禁 `scripts/prove_card_audit.js`（C1–C8，20 条，含「审计前后 data 树 sha1 不变」），进 `gate --all`。
+- 真实数据 backfill：把第 47 轮入库的 3 份真 spec 写成对应 png 的侧车（`source` 记来源）。
+
+**实测（可复现）**
+
+| | 记录 | 文件 | 有 spec | 遗留 | 悬挂 | 措辞不同 | 图字不符 |
+|---|---|---|---|---|---|---|---|
+| 改前 | 22 | 20 | 0 | 20 | 2 | — | — |
+| 改后 | 22 | 20 | 3（字相符 0） | 17 | 2 | 5 词 / 1 张 | 12 词 / 3 张 |
+
+三例「图字不符」都核过正文确实没有原话：薄壳稿 8 词（「单写者」「薄壳四件事」「写路径永不走缓存」等
+`grep -c` 为 0）、CTA 稿 3 词（图上「一条能跑完的链路」「人点审稿」「人点群发」，正文是「审稿点头」「群发点头」）、
+0 条选题稿 6 词。按 D-019 只报不改。
+
+**一个真教训（差点漏记）**
+
+加完 `card_audit.js` 后 `gate --all` 从 60 条变 61 条却 **60/61**，红的是一道跟我毫无关系的门：
+`prove_contract_layer` → `CL2 declared but no longer qualifies: connectors/mail/inbound_wake.mbt`。
+HEAD 快照（`git archive HEAD`）同一脚本 58 files 全绿，说明是我工作区里新加的东西撞的。
+根因：我在 `auditArticle` 里用了字段名 `has_draft`，而那道门扫全仓 `.mbt/.mjs/.js` 的符号，
+把 `InboundMailHandler::has_draft` 的裸名当成了「生产调用者」。改名 `draft_present` 后 61/61 全绿。
+**结论：新代码能把不相干的闸撞红——闸必须真跑，不能靠「我这次只加了脚本」推断。**
+
+**验证**
+
+- `node scripts/gate.js --all` → **61/61**（29.6s）；`prove_card_audit` 20/20。
+- `node scripts/eval_wechat.js --all` → PASS；`node scripts/harness_audit.js` → 47/0；`node scripts/check_harness.js` → 128/0；`moon test` → 460/460。
+- 产物：`harness/reports/2026-12-13-card-ledger.md` / `.json`（真实箱审计）；侧车 3 个落在 `data/`（不入库）。
+
+**未完成 / 下一轮**
+
+- 遗留 17 张无 spec 的图：要么补侧车（照正文写 spec 再回填），要么承认它是「历史图」并在 `drafts` 里标出来。建议先补「本周要发的 8 篇」里那几张。
+- 3 张图字不符：改正文（触发重审 + 重进草稿箱）还是接受现状，仍按 D-019 只报不改。
+- `hosts/shared/wechat_draft_box.js`、`wechat_readiness.js` 仍未入库（`tracked_gaps.json` 2 条 known，连续三轮提），干净检出跑不通 `wx.js`。
+- 北极星 0 篇发表，人闸未动；阅读数据仍 0（需人从后台导表）。

@@ -327,20 +327,34 @@ function coverage(card, draftText) {
   pairs(card.lines, LIMITS.linesMax).forEach((n, i) => items.push({ field: "lines[" + (i + 1) + "]", text: n.name }));
   pairs(card.loop, LIMITS.loopMax).forEach((c, i) => items.push({ field: "loop[" + (i + 1) + "]", text: c.name }));
   pairs(card.outputs, LIMITS.outsMax).forEach((o, i) => items.push({ field: "outputs[" + (i + 1) + "]", text: o.name }));
+  /* 两档判：**原话**在正文里没有，但开头至少一半能在正文里找到（「三端入口」对「三端」、
+     「审稿点头」对「人点审稿」）—— 这叫措辞不同，不是图字不符。只有连一个字都对不上
+     才算真的不符。混成一档会让工具天天喊狼来了，最后没人看它。 */
   const misses = [];
+  const near = [];
   for (const it of items) {
     const n = normalize(it.text);
     if (!n) continue;
-    if (!text.includes(n)) misses.push(it);
+    if (text.includes(n)) continue;
+    let hit = 0;
+    for (let k = n.length - 1; k >= 2; k--) {
+      if (text.includes(n.slice(0, k))) { hit = k; break; }
+    }
+    if (hit && hit / n.length >= 0.5) near.push(Object.assign({ hit, ratio: Number((hit / n.length).toFixed(2)) }, it));
+    else misses.push(it);
   }
+  const code = misses.length ? "words_not_in_draft" : near.length ? "wording_diff" : "ok";
   return {
     ok: misses.length === 0,
-    code: misses.length ? "words_not_in_draft" : "ok",
+    code,
     checked: items.length,
     misses,
+    near,
     message: misses.length
       ? "图上有 " + misses.length + " 个词正文里没有：" + misses.map((m) => m.field + "「" + m.text + "」").join("、") + " —— 按稿子的规矩，退回改正文，不要改图"
-      : "图上的 " + items.length + " 个词都能在正文里找到",
+      : near.length
+        ? "图上 " + near.length + " 个词是正文的改写，不是原话：" + near.map((m) => m.field + "「" + m.text + "」").join("、") + "（能对上开头，不算不符）"
+        : "图上的 " + items.length + " 个词都能在正文里找到",
   };
 }
 

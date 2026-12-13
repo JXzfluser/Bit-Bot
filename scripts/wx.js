@@ -224,6 +224,17 @@ async function main() {
           L.push("      " + p.why + "（相似度 " + p.score + "）");
         }
       }
+      /* 图账本补一句：产品里「有图」一直只数 meta 记录条数，那不等于图还在、
+         更不等于图能复核。箱子里 22 条记录里 2 条是悬挂、20 张没有 spec（第 48 轮实测）。 */
+      const { auditBox } = require(path.join(REPO, "scripts/card_audit.js"));
+      const led = auditBox({ dataRoot: dataRoot() });
+      L.push("");
+      L.push("图账本：记录 " + led.totals.records + " 条 / 文件 " + led.totals.files + " 个 / 有 spec "
+        + led.totals.spec_ok + " 张（图字相符 " + led.totals.auditable + "） / 遗留 " + led.totals.legacy + " 张"
+        + (led.totals.dangling ? " / 悬挂 " + led.totals.dangling + " 条" : "")
+        + (led.totals.words_not_in_draft ? " / 图字不符 " + led.totals.words_not_in_draft + " 张" : ""));
+      if (led.totals.dangling) L.push("        · 悬挂记录指向的文件已被删；「有图」不该靠它撑数（清不清是你的决定）");
+      if (led.totals.words_not_in_draft) L.push("        · 图字不符：图上出现了正文没有的词，按稿子的规矩该改正文（`node scripts/wx.js cards` 看细节）");
       L.push("");
       for (const line of view.summary) L.push(line);
       process.stdout.write(L.join("\n") + "\n");
@@ -350,6 +361,18 @@ async function main() {
     }
     say(Object.assign({}, r, { local }));
     if (!r.ok) process.exitCode = 2;
+    return;
+  }
+
+  if (cmd === "cards") {
+    /* 图账本：meta 里写了几条、文件在不在、有没有 spec、字对不对正文。只读。 */
+    const { auditBox, formatReport } = require(path.join(REPO, "scripts/card_audit.js"));
+    const r = auditBox({ dataRoot: dataRoot() });
+    if (a.json) {
+      say(r);
+      return;
+    }
+    process.stdout.write(formatReport(r) + "\n");
     return;
   }
 

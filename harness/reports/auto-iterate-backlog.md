@@ -313,3 +313,19 @@
 | P2 | 出口连接词默认「或」，语义是「且」时要传 `out_join` | 待做 | 骨架按题给默认 `out_join`（两处点头=且） | `wx_card.archHtml`、`skeleton` | 设计 |
 | P0 | 干净检出上 `wx.js` 加载不了（`wechat_draft_box`/`wechat_readiness` 从没提交） | blocked（等人允许 hosts/ 入库） | `git archive HEAD` 后 `node scripts/wx.js card` 能跑；`tracked_gaps.json` 清零 | `scripts/prove_tracked_tree.js`、`harness/tracked_gaps.json`、`/tmp/bb-head` 复现 | 人 + 迭代负责人 |
 | P0 | HEAD 的 `wx_cards.js` 没有 `renderCardsFromSpec` 且无条件 `main()` | done | 有导出、`require.main === module` 守卫；`wx.js card` 不再一 require 就 exit 1 | `scripts/wx_cards.js` | 迭代负责人 |
+
+## 第 48 轮（图账本）
+
+| 优先级 | 任务 | 状态 | 验收标准 | 证据路径 | 负责人/角色 |
+|---|---|---|---|---|---|
+| P0 | 每张图留 spec 侧车，图上字可复核 | done | 出图即落 `X.spec.json`；审计能判「有 spec / 字相符 / 措辞不同 / 图字不符」四态 | `scripts/card_audit.js`、`scripts/wx_cards.js`、`prove_card_audit` C1–C3 | 迭代负责人 |
+| P0 | 记录 ≠ 有图：悬挂要报出来 | done | 22 条记录 / 20 文件时报「悬挂 2」，不把记录数当图片数 | `harness/reports/2026-12-13-card-ledger.md`、prove C4 | 数据 |
+| P0 | 审计只读，不许改 meta/图 | done | 审计前后 `data/` 树 sha1 一致 | `prove_card_audit` C6 | 迭代负责人 |
+| P1 | 「措辞不同」与「图字不符」分两档 | done | 名首能在正文找到判 near（5 词/1 张），否则 miss（12 词/3 张）；不合并成一档 | `wx_card_spec.coverage`、prove C5 | 内容 + 迭代负责人 |
+| P1 | 草稿箱检查顺手带出图账本 | done | `wx.js drafts --check` 末行报记录/文件/有 spec/遗留/悬挂/不符 | `scripts/wx.js` | Host |
+| P1 | 3 张真卡 spec 回填成侧车 | done | 3 张 png 各有 spec，`source` 记 backfill 来源，过 spec 闸 | `data/…/cards/*.spec.json`（不入库）、`harness/evals/wechat/card-specs/` | 设计 |
+| P1 | 遗留 17 张无 spec 的图 | 待做 | 本周要发的 8 篇里每张图都有 spec 或明确标「历史图」，`legacy` 归零或解释清楚 | `node scripts/wx.js cards` | 设计 + 内容 |
+| P1 | 3 张图字不符（薄壳 8 词 / CTA 3 词 / 0 条 6 词） | 只报不改（D-019） | 要么改正文对齐并重审，要么接受现状并在报告里留档 | `harness/reports/2026-12-13-card-ledger.md` | 人 + 内容 |
+| P2 | `plan` 与北极星「待发」口径不一 | 待做 | `plan` 12 篇 vs 北极星 7 篇：统一或各自写清 | `wechat_insight.local.waiting` vs `north_star.js` | 数据 |
+| P2 | 出口连接词默认「或」（语义应为「且」） | 待做 | 骨架按题给默认 `out_join` | `wx_card.archHtml`、`skeleton` | 设计 |
+| P0 | 干净检出上 `wx.js` 加载不了 | blocked（等人允许 hosts/ 入库） | `git archive HEAD` 后 `wx.js card` 能跑；`tracked_gaps.json` 清零 | `prove_tracked_tree`、`harness/tracked_gaps.json` | 人 + 迭代负责人 |

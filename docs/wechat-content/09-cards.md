@@ -129,3 +129,27 @@ node scripts/wx.js card --file s.json --draft draft.md           # 过闸才渲�
 ```
 
 骨架带 `（待补）` 标记，天然过不了闸——它只借形状，不借内容；照着正文把洞填掉。
+
+## 七、图账本：每张图都要能复核
+
+出图成功时，渲染器会在 png 旁边落一份 `X.spec.json`（含 `at` / `source` / 整张卡的 `card`）。
+这份侧车是「这张图是按什么字画出来的」的唯一凭据——没有它，图和正文对不对得上只能靠人眼看。
+
+```bash
+node scripts/wx.js cards            # 全箱图账本（md）
+node scripts/wx.js cards --json      # 同上，给脚本用
+node scripts/card_audit.js --write harness/reports/card-ledger.md
+```
+
+账本把「有图」拆成六种状态，**不合并**：
+
+| 状态 | 含义 | 该怎么办 |
+|---|---|---|
+| `auditable` | 有 spec、过 spec 闸、图上字在正文里都有 | 可发 |
+| `wording_diff` | 图上的词是正文的改写（名首能在正文找到） | 可接受，但尽量对齐原话 |
+| `words_not_in_draft` | 图上词正文里找不到 | 改正文或改图，二者必须一致 |
+| `legacy` | 图在、没有 spec | 照正文补 spec 回填 |
+| `dangling` | `meta.cards` 记录指向不存在的文件 | 删记录（不要只删文件） |
+| `invalid_spec` | 侧车 spec 过不了闸 | 修 spec 重渲 |
+
+审计**默认只读**：不改 meta、不动图、不删记录。只报，让人决定。
