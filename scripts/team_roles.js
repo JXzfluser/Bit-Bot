@@ -159,7 +159,21 @@ function main() {
     console.log(toPrompt(c));
     return;
   }
-  console.log("用法: node scripts/team_roles.js --check | --json | --prompt <slug>");
+  /* --emit：把六张卡压成 `hosts/shared/team_cards.json`，让打包后的 app 也读得到。
+     只写这一份派生文件，不动卡本身；卡改了没重跑 --emit，门禁会红。 */
+  if (argv.includes("--emit")) {
+    const oi = argv.indexOf("--out");
+    const out = oi >= 0 ? path.resolve(argv[oi + 1]) : roster.bundlePath();
+    const bundle = roster.emitBundle(TEAM_DIR);
+    if (!bundle.cards.length) {
+      console.error("team_roles: harness/team 下没有卡，拒绝写空 bundle");
+      process.exit(1);
+    }
+    fs.writeFileSync(out, JSON.stringify(bundle, null, 2) + "\n");
+    console.log(`team_roles: ${bundle.cards.length} 张卡 → ${path.relative(REPO, out)}`);
+    return;
+  }
+  console.log("用法: node scripts/team_roles.js --check | --json | --emit [--out <file>] | --prompt <slug>");
 }
 
 main();

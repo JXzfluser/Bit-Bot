@@ -2912,3 +2912,68 @@ node scripts/wx.js drafts --check → 10 篇：可发 8 / 先修 1 / 无对照 1
 2. 打包后 `loadTeam` 为空（角色标准只在开发态生效）——下一轮最该做，因为它是「产品里没有角色」
    这种「看起来有、实际没有」的债。
 3. `published_this_week` 仍 0：发表必须人点，这条谁也替不了。
+
+---
+
+## 第 44 轮（2026-12-13）：打包后没有角色卡 —— 根因是「打包清单没人守」
+
+**三问自答**
+1. 上一轮目标（同题去重）完成：`prove_topic_dedup` 31/0，真机 13 篇抓 3 对，`31b74ec4` 已提交。
+2. 当前最大未完成项在 backlog 里写着「打包后 `loadTeam` 为空」，但真去查，
+   症状比这条写得严重：**打包清单漏了 10 个模块**，Box 一开机就 `Cannot find module`。
+   开发机永远读得到 `harness/team`，所以「产品里有没有角色」这件事我们从来没验过。
+3. 这轮最接近北极星的动作：不是再加一个角色，而是让「发给用户的那台机器」真的带着角色
+   跑得起来 —— 否则所有内容闭环都只在我的开发机上成立。
+
+**候选（用户价值 / 证据强度 / 成本 / 风险 / 可验证性）**
+| 候选 | 判断 |
+| --- | --- |
+| ① 打包后角色卡可读 + 打包清单门禁 | 选中：证据是实测的 11 个死 require 簇；成本一个 gate + 一个 bundle；只读，不动账号；可写成 16 条门禁 |
+| ② 同题两版「留哪篇」建议 | 价值有，但上轮已说清「删不删是人的事」，再往前一步就是替人做决定，不做 |
+| ③ 默认界面切 surface | 仍需人点头 |
+
+**先量，再改（这轮最重要的一步）**
+不猜「打包少了什么」，而是**按 `pack-box.sh` 的清单真摆一份包**，再跑仓库自带的
+`check_box_requires.js`：
+```
+[pack-box] 11 个 require 簇在包内指不到文件（打完也用不起来）：
+  · room_orchestrator.js → room_context
+  · shared/host_ffi.js → wechat_insight / goal_store / routine_store / routine_log_rotation
+  · shared/room_context.js → team_roster
+  · shared/wechat_pipeline.js → wechat_draft_box / topic_dedup / wechat_review / wechat_human_board / wechat_readiness
+```
+11 条里有 10 条是「真心忘了拷」——包括**角色卡模块本身**（`team_roster.js`）和上两轮
+刚做的 `topic_dedup.js`。也就是说：第 41–43 轮的成果，一行都没进过包。
+
+**做法**
+1. `hosts/shared/team_roster.js`：新增 `emitBundle / loadBundle`，`loadTeam` 在默认目录
+   读不到时回落到同源的 `team_cards.json`；**只对默认路径回落**，显式传了目录读不到就是 0 张
+   （否则 `--check` 会把错路径当成功）。
+2. `scripts/team_roles.js --emit [--out]`：一张卡一行都不改，只压派生文件（不带 `raw`，省 3/4 体积）。
+3. `scripts/pack-box.sh`：清单补齐 10 个模块 + 显式拷 `team_cards.json`（缺文件直接拒绝打包，
+   不让半台 Box 出厂）。
+4. 新门禁 `scripts/prove_box_pack_list.js`（进 `gate --all`）：真摆包、真 require，
+   16 条判据 —— 死簇只许缩短、包里 6 张卡、按名字认得出这一棒、四行短标准拼得出来、
+   bundle 与 md 同源、没有 bundle 时不许编卡。
+5. `scripts/box_pack_baseline.json`：唯一一条已知债（`room_orchestrator → room_context`）写进基线，
+   新死簇红、**僵尸基线也红**。
+
+**剩下那一条为什么留着（诚实记录）**
+`room_orchestrator.js` 的 `require("../shared/room_context")` 在平铺包里指向 `<box>/../shared`，
+桌面包（asar 整目录）能解析，所以开发态永远看不出来。它写在 `try/catch` 里，后果是：
+**交接四行写全了，Box 上也照样判 `missing_handoff`** —— 这正是 backlog 里那条反复出现的
+「团队第 1 棒 missing_handoff」。修它要么把 box 根层 7 个文件挪进 `<box>/desktop/`（改包布局），
+要么在 `room_orchestrator` 里加 try-chain（改 `hosts/desktop/*.js`）——两条都越过本轮
+「只提交 harness/docs/scripts」的边界，所以这轮只把它**量准、写进基线**，下一轮正面修。
+
+**验证**
+- `prove_box_pack_list` **16/16**；`gate --all` **57/57**（31.8s）；`eval_wechat --all` PASS；
+  `harness_audit` 47/0；`check_harness` 128/0；`moon test` 460/460
+- `node scripts/team_roles.js --check` → 6 张卡 0 问题、覆盖 8/8 步（派生文件不影响校验口径）
+- 反证：把包里 `team_cards.json` 拿掉，`loadTeam()` 回 **0 张**，不会凭空长出来（B5）
+
+**没做 / 下一轮**
+1. `room_orchestrator → room_context` 这条债要正面修（包布局 v2 或 try-chain），
+   修完从 baseline 删掉，让 B1b 从「不僵尸」变成「零死簇」。
+2. 真打一次包（`bash scripts/pack-box.sh`）并 boot 一次，把「能开机」从静态闭包升级成运行时证据。
+3. 同题两版「留哪篇」、`published_this_week=0` 仍卡在同一个地方：需要你点发表。

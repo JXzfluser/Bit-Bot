@@ -69,3 +69,24 @@ CI 一直安装最新 Moon，`moon fmt --check` 因 `} derive(...)` 与 `#derive
    让「我知道它撞了」成为一个写下来的动作，而不是嘴上说「换个角度」。
 5. 不做的：不做语义向量判重（成本高、不可解释）；不做自动改写标题来「躲过」判重
    （那是把重复藏起来，不是消掉）。
+
+## D-020 打包后角色卡：同源 JSON，不许靠「开发机读得到」
+
+日期：2026-12-13（第 44 轮）
+
+事实：`loadTeam` 读的是 `<repo>/harness/team`。产品发出去的是 asar / 平铺包，里面没有
+`harness/`，于是**开发态六个角色齐活，用户手里一个都没有**，而我们自己看不出来——
+开发机永远读得到目录。同一张允许清单（`scripts/pack-box.sh`）这轮实测漏了 10 个
+模块（`wechat_review` / `team_roster` / `topic_dedup` / `wechat_insight`…），
+Box 一开机就 `Cannot find module`，只是没人打完包再 require 一遍。
+
+决策：
+1. 角色卡另存一份**同源**派生文件 `hosts/shared/team_cards.json`，由
+   `node scripts/team_roles.js --emit` 从 md 生成；运行时目录读不到才用它。
+2. 回落**只对默认路径**生效：调用方显式给了目录，读不到就是 0 张，不许被包里的副本
+   顶上（否则 `--check` 会把错路径当成功）。
+3. 同源由门禁守：改卡不重跑 `--emit` → `prove_box_pack_list` B4 红。
+4. 打包清单不再靠人盯：`prove_box_pack_list` 真按 `pack-box.sh` 摆一份包再 require
+   一遍，并断言包里读得到 6 张卡、认得出一棒、四行短标准拼得出来。
+5. 已知债写进 `scripts/box_pack_baseline.json`（当前 1 条：`room_orchestrator → room_context`），
+   **只许缩短**：新死簇红，修好后不删基线也红（僵尸基线等于把伤口藏起来）。

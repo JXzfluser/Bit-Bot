@@ -88,11 +88,22 @@ for f in agent_loop_ffi.js agent_loop_product_wire.js agent_loop_stream_stub.js 
          code_tools.js code_task.js llm_budget.js plugin_manifest.js task_dag.js agent_memory.js prompt_registry.js \
          room_delivery.js room_worktree.js bot_abilities.js connections.js wechat_mp.js \
          wechat_pipeline.js wx_card_render.js wx_card.js feed_ingest.js \
+         wechat_insight.js wechat_review.js wechat_readiness.js wechat_human_board.js \
+         wechat_draft_box.js wechat_draft_audit.js topic_dedup.js table_import.js \
+         team_roster.js goal_store.js routine_store.js routine_log_rotation.js \
          client_core/reducer.js; do
   [[ -f "$ROOT/hosts/shared/$f" ]] || { echo "missing shared file: $f" >&2; exit 1; }
   mkdir -p "$(dirname "$OUT/shared/$f")"
   cp -f "$ROOT/hosts/shared/$f" "$OUT/shared/$f"
 done
+
+# --- 角色卡：md 在仓库里，包里带同源的 JSON -------------------------------
+# `harness/team/*.md` 不进包（Box 是平铺的一台机器，没有仓库布局）；
+# team_roster 在目录读不到时用这份 bundle。bundle 由
+# `node scripts/team_roles.js --emit` 生成，和 md 不一致时门禁红。
+[[ -f "$ROOT/hosts/shared/team_cards.json" ]] || {
+  echo "missing hosts/shared/team_cards.json —— 先跑 node scripts/team_roles.js --emit" >&2; exit 1; }
+cp -f "$ROOT/hosts/shared/team_cards.json" "$OUT/shared/team_cards.json"
 
 # --- root/ : what the Host looks up one level up (flat bundle) ------------
 # 包根 = 仓库 hosts/desktop 的那几个文件：平铺包里 host_ffi.js 用 ../<名字> 就能拿到

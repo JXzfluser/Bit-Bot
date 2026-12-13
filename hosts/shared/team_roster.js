@@ -10,14 +10,25 @@
  * 材料、上一棒成果挤掉。所以只取四行，最长 MAX_BRIEF 字。
  *
  * 解析逻辑与 `scripts/team_roles.js --check` 共用这一份，不写第二套。
+ *
+ * 打包后为什么还要读得到（第 44 轮）：产品里的 app 是 asar + 平铺包，`harness/team`
+ * 不在包里 —— 于是「开发态有六个角色，发给用户以后一个都没有」，而我们自己看不出来，
+ * 因为开发机永远读得到目录。现在角色卡另存一份同源的 `team_cards.json`（由
+ * `node scripts/team_roles.js --emit` 生成），目录读不到时用它；两边不一致由
+ * `prove_team_roles` / `prove_box_pack_list` 当场红，不允许悄悄过期。
  */
 const fs = require("fs");
 const path = require("path");
 
 const MAX_BRIEF = 560;
+const BUNDLE_VERSION = 1;
 
 function defaultTeamDir() {
   return path.join(__dirname, "..", "..", "harness", "team");
+}
+
+function bundlePath() {
+  return path.join(__dirname, "team_cards.json");
 }
 
 function parseCard(raw, fileLabel) {
@@ -54,7 +65,44 @@ function parseCard(raw, fileLabel) {
 
 const cache = new Map();
 
+/** 只留运行时会用到的字段：`raw` 是整张卡原文（几 KB），进包只占体积。 */
+function cardForBundle(c) {
+  return {
+    file: c.file,
+    slug: c.slug,
+    name: c.name,
+    stage: c.stage,
+    upstream: c.upstream,
+    emoji: c.emoji,
+    vibe: c.vibe,
+    tools: c.tools,
+    sections: c.sections,
+  };
+}
+
+/** 目录 → 一份可以进包的 bundle（`--emit` 与漂移门禁共用）。 */
+function emitBundle(teamDir) {
+  const dir = path.resolve(teamDir || defaultTeamDir());
+  const cards = fs.readdirSync(dir)
+    .filter((f) => /^\d+.*\.md$/.test(f))
+    .sort()
+    .map((f) => cardForBundle(parseCard(fs.readFileSync(path.join(dir, f), "utf8"), f)));
+  return { v: BUNDLE_VERSION, from: "harness/team", cards };
+}
+
+function loadBundle(file) {
+  try {
+    const j = JSON.parse(fs.readFileSync(file || bundlePath(), "utf8"));
+    if (!j || !Array.isArray(j.cards)) return [];
+    /* 打包后没有 md，`raw` 让依赖它的调用方拿空串而不是 undefined。 */
+    return j.cards.map((c) => Object.assign({ raw: "" }, c));
+  } catch (_) {
+    return [];
+  }
+}
+
 function loadTeam(teamDir) {
+  const explicit = Boolean(teamDir);
   const dir = path.resolve(teamDir || defaultTeamDir());
   if (cache.has(dir)) return cache.get(dir);
   let cards = [];
@@ -64,8 +112,11 @@ function loadTeam(teamDir) {
       .sort()
       .map((f) => parseCard(fs.readFileSync(path.join(dir, f), "utf8"), f));
   } catch (_) {
-    cards = [];  // 打包后的 app 里没有 harness/ —— 没有卡就是没有，不编
+    cards = [];  // 打包后的 app 里没有 harness/ —— 下面用同源的 bundle 补
   }
+  /* 只对「默认路径」回落：调用方显式指定了目录，读不到就该让他看见 0 张，
+     而不是被一份包里的副本悄悄顶上（--check 会把错路径当成功）。 */
+  if (!cards.length && !explicit) cards = loadBundle();
   cache.set(dir, cards);
   return cards;
 }
@@ -156,8 +207,13 @@ function standardsBrief(card) {
 
 module.exports = {
   MAX_BRIEF,
+  BUNDLE_VERSION,
   defaultTeamDir,
+  bundlePath,
   parseCard,
+  cardForBundle,
+  emitBundle,
+  loadBundle,
   loadTeam,
   cardForMember,
   standardsBrief,
