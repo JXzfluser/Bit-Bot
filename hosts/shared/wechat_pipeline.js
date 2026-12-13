@@ -631,6 +631,42 @@ function createWechatPipeline(opts = {}) {
     return r;
   }
 
+  /**
+   * 人在公众号后台点完发表之后的那一下。
+   *
+   * 未认证号 freepublish 恒 48001，群发只能人在后台点；这一步的凭据就是人点的这一下，
+   * 所以不调微信接口，只把「人确认已发」落进 publish.json 并进 track —— 否则北极星的
+   * 「已发」永远要靠人回终端跑 track，闭环就断在最后一步。
+   * 只认 publish 阶段（或已有 media_id 的待发稿）；别的阶段调用不动任何文件。
+   */
+  function attestPublished(id, opt) {
+    const o = opt && typeof opt === "object" ? opt : {};
+    const state = readJson(path.join(articleDir(id), "state.json"), null);
+    if (!state) return { ok: false, code: "no_article", hint: "没有这篇：" + id };
+    const pub = readJson(path.join(articleDir(id), "publish.json"), {});
+    const stage = String(state.stage || "");
+    if (String(pub.publish_id || "").trim() || stage === "track" || stage === "retro") {
+      return { ok: true, already: true, id, stage, publish_id: String(pub.publish_id || "") };
+    }
+    if (isRemovedFromDraftBox(pub)) {
+      return { ok: false, code: "removed", hint: "这篇已从微信草稿箱移除，不能记成已发" };
+    }
+    if (stage !== "publish" && !String(pub.media_id || "").trim()) {
+      return { ok: false, code: "not_ready", hint: "还没进待发：草稿箱里有这篇之后再点「我已在后台发表」" };
+    }
+    const at = String(o.at || new Date(now()).toISOString());
+    const by = String(o.by || "human").slice(0, 40) || "human";
+    const next = Object.assign({}, pub, {
+      mode: "live",
+      publish_id: "manual-" + at.slice(0, 10).replace(/-/g, ""),
+      live_at: at,
+      attested: { by: by, at: at, note: String(o.note || "").slice(0, 200) },
+    });
+    writeJson(path.join(articleDir(id), "publish.json"), next);
+    stampStage(id, "track", "人确认已发（" + by + "），开始记账");
+    return { ok: true, already: false, id, stage: "track", publish_id: next.publish_id, live_at: at };
+  }
+
   /* ---- 跟踪 / 复盘 --------------------------------------------------- */
 
   const DEFAULT_TARGETS = { read48: 300, share_rate: 0.02, new_followers: 2, comments: 3 };
@@ -685,11 +721,14 @@ function createWechatPipeline(opts = {}) {
     const stage = String((a && a.stage) || "");
 
     if (pub.publish_id || stage === "track" || stage === "retro") {
+      /* 人点了「我已在后台发表」记的账不冒充接口回执：没拿到 publish_id 的那种
+         一律写「人确认」，免得第二天回头把 attest 当成微信回执。 */
+      const attested = pub.attested && pub.attested.by ? String(pub.attested.by) : "";
       return {
         id,
         title,
         status: "已发布",
-        detail: "微信侧已发出，等阅读数据回填",
+        detail: attested ? "人确认已在后台发出，等阅读数据回填" : "微信侧已发出，等阅读数据回填",
         who: "done",
         you_do: "",
         tone: "done",
@@ -1079,6 +1118,7 @@ function createWechatPipeline(opts = {}) {
     draftPayload,
     publishDraft,
     goLive,
+    attestPublished,
     recordMetrics,
     evaluate,
     listArticles,

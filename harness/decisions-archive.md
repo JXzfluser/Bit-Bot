@@ -300,3 +300,7 @@ Box 一开机就 `Cannot find module`，只是没人打完包再 require 一遍�
 **坑**：`body.grok-ui.ref-surface:not(...) #agents .v16-grouped-lists` 带 `!important` 且特异性更高，自家 CSS 压不住 —— 临时藏块只能写内联 `display:none!important`。
 **产物**：`hosts/desktop/index.html`、`harness/reports/2026-12-13-sidebar-issues-view.md`。
 
+## D-039 需求台的三种「空」和唯一出口（2026-12-13，第 65 轮）
+症状：侧栏切成「需求」后没有明说的返回（只能再点左轨，读不出等于返回）；空态是一整段话在 267px 里堆三行，还把「一条单都没有」和「单都关了」混着说；角色名会挤掉标题。
+决策：① 头部最左固定 `‹` 回会话，带 `title`/`aria-label`（三语）；② 两种空态一律「主行一句话（发生什么）+ 说明一句话（怎么让它发生）」，主行 13px 墨色、说明 12px 灰；③ 角色 `max-width:42%` 截断、标题优先；④ 已关单只读，不提供「再开工」。验收：`prove_issue_desk` D42b/D42c/D42d（空态两行、`‹` 与 `setView`、角色截断）。
+产物：`hosts/desktop/index.html`、`harness/reports/2026-12-13-issue-desk-polish.md`。

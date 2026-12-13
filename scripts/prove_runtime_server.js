@@ -1005,6 +1005,8 @@ async function main() {
       "issue.claim",
       "issue.close",
       "issue.patrol",
+      /* 人发完点一下：只写这篇文章的 publish.json + state.json，不调微信接口。 */
+      "wechat.pipeline.attest",
     ];
     /* 60 轮真机踩到的：界面点关单红 61/64、shell 同命令 64/64 ——
        原因是 spawn 子进程继承了 BITBOT_RUNTIME_PORT / BITBOT_DATA_ROOT，

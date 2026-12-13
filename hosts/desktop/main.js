@@ -4501,6 +4501,19 @@ ipcMain.handle("bitbot:wx:board", async () => {
   }
 });
 
+ipcMain.handle("bitbot:wx:attest", async (_e, payload) => {
+  const p = payload && typeof payload === "object" ? payload : {};
+  const id = String(p.id || "").trim();
+  if (!id) return { ok: false, code: "no_article", hint: "缺稿件 id" };
+  try {
+    const pipe = wxPipeline();
+    const r = pipe.attestPublished(id, { by: String(p.by || "human"), note: String(p.note || "") });
+    return Object.assign({}, r, { board: r && r.ok ? pipe.statusBoard() : null });
+  } catch (err) {
+    return { ok: false, error: String(err && err.message ? err.message : err) };
+  }
+});
+
 ipcMain.handle("bitbot:wx:article", async (_e, id) => {
   try {
     const pipe = wxPipeline();
@@ -4578,6 +4591,12 @@ ipcMain.handle("bitbot:wx:run", async (_e, payload) => {
     }
     if (action === "live") {
       return await pipe.goLive(id, { confirm: p.confirm === true });
+    }
+    /* 人发完点一下的那条路：不调微信接口，只把「人确认已发」记进 publish.json 并进 track。
+       未认证号 freepublish 恒 48001，群发只能人点；这一步代替「回终端跑 track」。 */
+    if (action === "attest") {
+      const r = pipe.attestPublished(id, { by: String(p.by || "human"), note: String(p.note || "") });
+      return Object.assign({}, r, { board: r && r.ok ? pipe.statusBoard() : null });
     }
     if (action === "track") {
       pipe.recordMetrics(id, {

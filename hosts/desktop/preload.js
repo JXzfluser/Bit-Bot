@@ -180,6 +180,7 @@ const CHANNEL_TO_METHOD = {
   "bitbot:daemon:status": "daemon.status",
   "bitbot:wx:board": "wechat.pipeline.board",
   "bitbot:wx:article": "wechat.pipeline.get",
+  "bitbot:wx:attest": "wechat.pipeline.attest",
   "bitbot:daemon:ensure": "daemon.ensure",
   "bitbot:file:readText": "file.readText",
   "bitbot:webfetch": "webfetch",
@@ -828,6 +829,8 @@ contextBridge.exposeInMainWorld("bitbot", {
     board: () => invoke("bitbot:wx:board"),
     article: (id) => invoke("bitbot:wx:article", String(id || "")),
     run: (payload) => invoke("bitbot:wx:run", payload || {}),
+    /* 人发完点一下：把「人确认已发」记进 publish.json 并进 track（不调微信接口）。 */
+    attest: (id, opt) => invoke("bitbot:wx:attest", Object.assign({ id: String(id || "") }, opt || {})),
   },
   secrets: {
     status: () => invoke("bitbot:secrets:status"),

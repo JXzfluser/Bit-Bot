@@ -4418,3 +4418,35 @@ D41b2 就是钉这条，防下次有人「顺手把内联改回 CSS」。
 **关单与关闭态（本轮闭环的证据）**
 - `issue_loop close 53 --auto-evidence --commit bbb70cec` 现跑门禁后关单：门禁 65/65、eval PASS、audit 47/0、check 128/0；`gh issue view 53` → `CLOSED`、3 条评论（接单计划 / 第 75 轮认领 / 证据关单）。
 - 关单后主区回到「在办 0 条 · 最近关掉的 5 条」、计数胶囊 `hidden=true` 且文本为空、按钮「展开全部 16 条」，侧栏「已关 16 条 ▾」；截图 `/tmp/p75-closed.png`。
+
+## 第 76 轮 · 2026-12-14 · 发完之后的那一下：界面里记账，不回终端
+
+**目标**：北极星连续几周「待发 8 / 已发 0」，缺口是「人发完还要回终端跑 track」。这一轮把这一步做成界面里的一个键。
+
+**产品判断**：`feltLoopView` 的 L2 自己写着 `next_unlock = "发表后 track 回填阅读"`，界面却没有对应动作 —— 闭环断在「请你去发」和「发完告诉我」之间。需求台那几条观感 `next` 不影响北极星，往后排。
+
+**拆分**：
+1. `wechat_pipeline.attestPublished`：只认待发稿，落 `manual-YYYYMMDD` + `attested`，进 `track`；三种拒绝都不动文件。
+2. `wechat.pipeline.attest` 运行时写方法 + 岔路口 `bitbot:wx:attest` + 主进程落回口。
+3. 工作条 L2 第三颗次键「我已在后台发表」；三语各四句；次键按字宽排（`flex:0 0 auto` + `nowrap`）。
+4. `describeArticle` 对 attest 的账写「人确认」，不冒充微信回执。
+5. 门禁：`prove_content_workbench` A1–A12（27/0），parity 账本与写方法白名单各收一条。
+
+**验证（如实）**
+- `gate --all` **65/65**（36.9s）、`moon test` 460/460、`eval_wechat --all` PASS、`harness_audit` 47/0、`check_harness` 128/0
+- `prove_content_workbench` **27/0**、`prove_runtime_server` 294/0、`prove_runtime_parity` 15/0
+- 隔离根：`publish_id=manual-20261214` / `attested.by=owner` / `stage=track` / 二点 `already:true` / `design` 与 `removed` 都拒绝且不写文件 / `statusBoard` 从 `need_you` 挪进 `done`
+- 真机 7305/9231：条子 `L2 · 人发一篇`，四键 `254×25 / 70×27 / 70×27 / 106×27` 单行不溢出；`wx.attest("no-such-id")` → `{code:"no_article"}`（渲染层→岔路口→运行时全通，未写文件）
+- 没做：真机上点成一次成功 attest —— 未发的稿上点就是造假，成功路径只在临时数据根验
+
+**坑**
+- 改 `main.js` / `preload.js` / `runtime_server.js` 必须重启 App **和**运行时；只 reload 会得到「未知动作：attest」。
+- 上一轮遗留 Electron（`/tmp/bb-ud21`）占着 9231，新实例绑不上端口，CDP 问的是旧进程 —— 「改了没生效」先查 `lsof -ti :9231`。
+- 新写方法会同时红 `prove_runtime_server`（白名单）与 `prove_runtime_parity`（绑定账本），按设计补账。
+
+**产物**：`hosts/shared/wechat_pipeline.js`、`hosts/shared/runtime_server.js`、`hosts/desktop/{preload.js,main.js,index.html,ui_components.css}`、`scripts/prove_content_workbench.js`、`scripts/prove_runtime_parity.js`、`scripts/prove_runtime_server.js`、`harness/reports/2026-12-14-publish-attest.md`；截图 `/tmp/p76-strip4.png`。
+
+**未完成 / 下一轮**
+- 真机点成一次成功的 attest（等人在后台发一篇）。
+- 条子进 L3 还缺 `north.published_this_week`：strip 只读 `wx.board()`，下一轮补 north 或直接读 `board.done`。
+- 需求台三条观感 `next` 仍在：在办 0 时侧栏仍挂「0 未关」胶囊、空态两句重复、侧栏行距与主区两套。

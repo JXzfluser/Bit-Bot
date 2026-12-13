@@ -3143,6 +3143,28 @@ const { createDeviceStore } = require("./runtime_devices");
     },
   });
 
+  /* 人在公众号后台点完发表之后的那一下：不调微信接口，只把「人确认已发」落账并进 track。
+     未认证号 freepublish 恒 48001，群发只能人点 —— 这一步就是人闸的回执。 */
+  methods.set("wechat.pipeline.attest", {
+    write: true,
+    run: async (payload) => {
+      const p0 = payload || {};
+      const id = String(p0.id || p0.article_id || "").trim();
+      if (!id) return { ok: false, error: "article_id_required" };
+      if (!validArticleId(id)) return { ok: false, error: "invalid_article_id" };
+      try {
+        const p = wechatPipeline();
+        const r = p.attestPublished(id, { by: String(p0.by || "human"), note: String(p0.note || "") });
+        if (!r.ok) return r;
+        return Object.assign({}, r, { article: wechatRow(p, p.loadArticle(id)), board: p.statusBoard() });
+      } catch (err) {
+        const msg = String((err && err.message) || err);
+        if (/没有这篇/.test(msg)) return { ok: false, error: "article_not_found", id };
+        return { ok: false, error: msg };
+      }
+    },
+  });
+
   methods.set("wechat.cover.upload", {
     write: true,
     run: async (payload) => {

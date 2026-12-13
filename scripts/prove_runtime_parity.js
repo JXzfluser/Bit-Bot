@@ -135,6 +135,7 @@ const BINDINGS = {
   "daemon.status": "daemon.status",
   "wx.board": "wechat.pipeline.board",
   "wx.article": "wechat.pipeline.get",
+  "wx.attest": "wechat.pipeline.attest",
   llmUpsertProvider: "llm.upsertProvider",
   llmSaveSampling: "llm.saveSampling",
   llmTest: "llm.test",

@@ -231,6 +231,76 @@ function cdpUp() {
   });
 }
 
+/* ── A· 人发完点一下：attest 的落盘契约 ───────────────────────────
+   未认证号 freepublish 恒 48001，群发只能人点；这一步的凭据就是人点的那一下。
+   门禁锁三件事：只认待发、二次点击幂等、别的阶段一个字节都不动。 */
+{
+  const os = require("os");
+  const { createWechatPipeline } = require(path.join(REPO, "hosts/shared/wechat_pipeline.js"));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "bb-attest-"));
+  const pipe = createWechatPipeline({ dataRoot: tmp, mp: null, now: () => Date.parse("2026-12-14T10:00:00Z") });
+  const dir = pipe.paths.articlesDir;
+  const mk = (id, stage, pub) => {
+    const d = path.join(dir, id);
+    fs.mkdirSync(d, { recursive: true });
+    fs.writeFileSync(path.join(d, "state.json"), JSON.stringify({ id, title: id, stage, history: [], created_at: "2026-12-13" }));
+    fs.writeFileSync(path.join(d, "draft.md"), "# hi");
+    if (pub) fs.writeFileSync(path.join(d, "publish.json"), JSON.stringify(pub));
+  };
+  mk("ready", "publish", { mode: "draft", media_id: "M1", at: "2026-12-13T00:00:00Z" });
+  mk("early", "design", null);
+  mk("gone", "publish", { mode: "draft", media_id: "M2", deleted_from_draft_box: true });
+
+  const r1 = pipe.attestPublished("ready", { by: "owner" });
+  const pub = JSON.parse(fs.readFileSync(path.join(dir, "ready/publish.json"), "utf8"));
+  const st = JSON.parse(fs.readFileSync(path.join(dir, "ready/state.json"), "utf8"));
+  if (r1.ok && r1.already === false && st.stage === "track" && pub.publish_id === "manual-20261214"
+      && pub.attested && pub.attested.by === "owner" && pub.live_at) {
+    ok("A1 人确认已发：publish_id=manual-* + attested + stage→track");
+  } else bad("A1", JSON.stringify({ r1, st: st.stage, pub }));
+
+  const r2 = pipe.attestPublished("ready", { by: "owner" });
+  if (r2.ok && r2.already === true && r2.publish_id === "manual-20261214") ok("A2 二次点击幂等（already，不重写）");
+  else bad("A2", JSON.stringify(r2));
+
+  if (pipe.attestPublished("early").code === "not_ready" && !fs.existsSync(path.join(dir, "early/publish.json"))) {
+    ok("A3 没进待发的稿点不动，也不写 publish.json");
+  } else bad("A3", "not_ready 未生效或写了文件");
+
+  if (pipe.attestPublished("gone").code === "removed") ok("A4 已从草稿箱移除的稿不能记成已发");
+  else bad("A4", "removed 未生效");
+
+  const desc = pipe.describeArticle(JSON.parse(fs.readFileSync(path.join(dir, "ready/state.json"), "utf8")));
+  if (desc.who === "done" && /人确认/.test(String(desc.detail || ""))) ok("A5 attest 的账不冒充微信回执（详情写「人确认」）");
+  else bad("A5", JSON.stringify(desc));
+
+  const board = pipe.statusBoard();
+  if (Array.isArray(board.done) && board.done.some((x) => x.id === "ready")
+      && !board.need_you.some((x) => x.id === "ready")) ok("A6 记完之后：这片进 done，不再催人发");
+  else bad("A6", JSON.stringify({ done: (board.done || []).map((x) => x.id), need: (board.need_you || []).map((x) => x.id) }));
+  fs.rmSync(tmp, { recursive: true, force: true });
+}
+
+/* ── A· 界面与壳的三处接线（静态） ─────────────────────────────── */
+{
+  const html = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const pre = fs.readFileSync(path.join(REPO, "hosts/desktop/preload.js"), "utf8");
+  const main = fs.readFileSync(path.join(REPO, "hosts/desktop/main.js"), "utf8");
+  if (/id="wb-attest"/.test(html) && /wbAttestBtn/.test(html)) ok("A7 工作条有一个「我已在后台发表」键");
+  else bad("A7", "缺 #wb-attest 或文案键");
+  if (/attBtn\.hidden = !\(art && art\.id && Number\(copy\.level\) === 2\)/.test(html)) ok("A8 只有 L2「轮到你发」时出现");
+  else bad("A8", "可见条件不在 L2");
+  if (/attestWorkbenchPublished/.test(html) && /closest\("#wb-attest"\)/.test(html)) ok("A9 点击走 attestWorkbenchPublished（不另开页面）");
+  else bad("A9", "点击未接线");
+  if (/attest:\s*\(id, opt\) => invoke\("bitbot:wx:attest"/.test(pre) && /"bitbot:wx:attest": "wechat\.pipeline\.attest"/.test(pre)) ok("A10 preload 给 wx.attest，且走岔路口到运行时");
+  else bad("A10", "preload 缺 wx.attest 或没走岔路口");
+  if (/action === "attest"/.test(main) && /attestPublished/.test(main)) ok("A11 主进程 action=attest → pipeline.attestPublished");
+  else bad("A11", "主进程未接 attest");
+  const langs = ["我已在后台发表", "我已在後台發表", "I published it"];
+  if (langs.every((t) => html.includes(t))) ok("A12 三语文案齐");
+  else bad("A12", "缺语言：" + langs.filter((t) => !html.includes(t)).join(","));
+}
+
 (async () => {
   if (!(await cdpUp())) {
     console.log("  · L1 skipped (no CDP 9333)");

@@ -1,13 +1,8 @@
-# 决策记录（本文件：D-039 ~ D-050；更早的 D-001 ~ D-038 见 `decisions-archive.md`）
+# 决策记录（本文件：D-040 ~ D-051；更早的 D-001 ~ D-039 见 `decisions-archive.md`）
 
 > 只写「以后会照着做」的结论：为什么这么定、边界在哪、怎么验证。
 > 新决策追加在末尾，编号递增；超过 80 行就把最老的挪进归档（归档只留痕，不改结论）。
 > 代码注释里提到 D-011 ~ D-015 的地方，去归档里查——编号不变。
-
-## D-039 需求台的三种「空」和唯一出口（2026-12-13，第 65 轮）
-症状：侧栏切成「需求」后没有明说的返回（只能再点左轨，读不出等于返回）；空态是一整段话在 267px 里堆三行，还把「一条单都没有」和「单都关了」混着说；角色名会挤掉标题。
-决策：① 头部最左固定 `‹` 回会话，带 `title`/`aria-label`（三语）；② 两种空态一律「主行一句话（发生什么）+ 说明一句话（怎么让它发生）」，主行 13px 墨色、说明 12px 灰；③ 角色 `max-width:42%` 截断、标题优先；④ 已关单只读，不提供「再开工」。验收：`prove_issue_desk` D42b/D42c/D42d（空态两行、`‹` 与 `setView`、角色截断）。
-产物：`hosts/desktop/index.html`、`harness/reports/2026-12-13-issue-desk-polish.md`。
 
 ## D-040 关单被拒要说清是哪一条，不许只说「没过」（2026-12-13，第 65 轮）
 症状：`issue_loop close` 失败时界面只有 `out` 末行（`FAIL 60/64 条门禁通过`），人看不出该修哪条，只能去翻日志。
@@ -71,3 +66,9 @@
 决策：① 在办计数做成标题右侧胶囊「在办 N 条」，数字取 `openList.length`（与列出来的行同源），在办 0 时 `hidden` + `display:none` 不占位；② 侧栏一行只留「需求 / #N + 状态」两行字，角色名单改挂详情元信息「分工」——窄栏放不下的信息不该截成省略号硬塞；③ 正文只认小标题/有序无序列表/粗体/行内码，**只造 DOM 节点不拼 innerHTML**（需求正文谁都能写）；④ 详情标题加 `text-wrap: balance`：同一条 49 字标题在 696 宽下从 684/198 变成 432/450，末行不再只剩一两个词。
 边界：仍不弹窗、不跳整屏；Markdown 只覆盖这四类，其余按原文纯文本；侧栏不新增第三行（要更多信息去详情）。
 验收：`prove_sidebar_summary` 35/0（新增 D21 计数同源/0 条不占位、D22 侧栏无角色列+详情分工+标题 balance、D23 Markdown 渲染无 innerHTML）、`prove_issue_desk` 100/0、`gate --all` 65/65、`moon test` 460/460；真机 #53 计数「在办 1 条」61px、侧栏 `hasRole=false`、正文 `heads=[要什么,验收] li=3 strong=1 code=3 raw=false`。
+
+## D-051 人发完那一下要能在界面里落账，不许把人赶回终端（2026-12-14，第 76 轮）
+背景：北极星连续几周「待发 8 / 已发 0」。`feltLoopView` 的 L2 自己写着 `next_unlock = "发表后 track 回填阅读"`，界面上却没有对应按钮 —— 人按提示在后台发完，还得回终端跑 `track --title`，闭环断在「请你去发」和「发完告诉我」之间。
+决策：① 新增 `attestPublished`：只认 `publish` 阶段（或已有 `media_id` 的待发稿），写 `publish_id:"manual-YYYYMMDD"` + `live_at` + `attested{by,at,note}` 并进 `track`；`not_ready` / `removed` / `no_article` 三种拒绝**一个字节都不写**；二次点击 `already:true` 不重写。② 这条路不调微信接口 —— 未认证号 `freepublish` 恒 48001，群发只能人点，人点的那一下就是回执。③ 但它**不许冒充**接口回执：`describeArticle` 对带 `attested.by` 的稿写「人确认已在后台发出」。④ 工作条只在 `level===2 && art.id` 出现这颗键，发完重读即收起，不给第二次误点。⑤ 新写路径必须登记进运行时方法表、岔路口、parity 账本、写方法白名单 —— 门禁红了是设计，不是障碍。⑥ 不在未发表的稿上点它演练成功路径：那是把北极星写成假的，成功路径只在临时数据根上验。
+边界：不自动轮询微信侧是否真的发出（无凭证、也不该猜）；L3 点亮仍缺 north 入参，记完账条子会回到 L1/L2。
+验收：`prove_content_workbench` 27/0（A1–A12）、`prove_runtime_server` 294/0、`prove_runtime_parity` 15/0、`gate --all` 65/65、`moon test` 460/460；真机条子 L2 四键单行不溢出、`wx.attest("no-such-id")` 回 `no_article` 且不落盘。

@@ -2235,6 +2235,8 @@
         <div class="wb-actions-sub">
           <button type="button" id="wb-copy-title" class="bb-btn" data-i18n="wbCopyTitleBtn" hidden>复制标题</button>
           <button type="button" id="wb-open-draft" class="bb-btn" data-i18n="wbOpenDraftBtn" hidden>打开成稿</button>
+          <!-- 人发完的那一下：点一次就把「已发」记进账，不用回终端跑 track。 -->
+          <button type="button" id="wb-attest" class="bb-btn" data-i18n="wbAttestBtn" hidden>我已在后台发表</button>
         </div>
       </div>
     </div>
@@ -10334,6 +10336,11 @@
         bodyBtn.hidden = true;
         bodyBtn.disabled = false;
       }
+      const attBtn = document.getElementById("wb-attest");
+      if (attBtn) {
+        attBtn.hidden = true;
+        attBtn.disabled = false;
+      }
     }
 
     async function refreshWorkbenchStrip() {
@@ -10412,6 +10419,14 @@
         /* 有文章 id 才可能取到正文；没有就整键不出现，不留一个点了报错的键。 */
         bodyBtn.hidden = !(art && art.id);
         bodyBtn.textContent = typeof wavegT === "function" ? wavegT("wbCopyBodyBtn") : "复制正文";
+      }
+      const attBtn = document.getElementById("wb-attest");
+      if (attBtn) {
+        /* 只在「轮到你发」这一层出现：L2 且有一篇具体的稿。
+           发完点一次就记账、条子重读进 L3，键自然收起 —— 不给第二次误点的机会。 */
+        attBtn.hidden = !(art && art.id && Number(copy.level) === 2);
+        attBtn.textContent = typeof wavegT === "function" ? wavegT("wbAttestBtn") : "我已在后台发表";
+        attBtn.disabled = false;
       }
       strip.hidden = false;
     }
@@ -10559,6 +10574,52 @@
       /* 回退：把正文塞进气泡预览（不发明编辑器）。 */
       const body = hasHtml ? String(r.html).slice(0, 4000) : String(r.draft || "").slice(0, 4000);
       addMsg("assistant", "【成稿预览 · " + id + "】\n\n" + body, {});
+    }
+
+    /* 人发完点一下：这一步不调微信接口（未认证号 freepublish 恒 48001），
+       只把「人确认已发」记进 publish.json 并进 track —— 否则北极星的「已发」
+       永远要靠人回终端跑 track，闭环断在最后一步。 */
+    async function attestWorkbenchPublished() {
+      const strip = document.getElementById("content-workbench-strip");
+      const id = strip && strip.dataset.articleId ? String(strip.dataset.articleId) : "";
+      if (!id) {
+        cmdToast && cmdToast("还没有可记账的稿", "warn");
+        return;
+      }
+      if (!window.bitbot || !window.bitbot.wx || typeof window.bitbot.wx.attest !== "function") {
+        cmdToast && cmdToast("记账接口不可用", "warn");
+        return;
+      }
+      const btn = document.getElementById("wb-attest");
+      if (btn && btn.disabled) return;
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = typeof wavegT === "function" ? wavegT("wbAttestDoing") : "记账中…";
+      }
+      try {
+        const r = await window.bitbot.wx.attest(id);
+        if (!r || !r.ok) {
+          cmdToast && cmdToast("没记成：" + String((r && (r.hint || r.error)) || "unknown"), "warn");
+          if (btn) {
+            btn.disabled = false;
+            btn.textContent = typeof wavegT === "function" ? wavegT("wbAttestBtn") : "我已在后台发表";
+          }
+          return;
+        }
+        cmdToast && cmdToast(
+          typeof wavegT === "function"
+            ? wavegT(r.already ? "wbAttestAlready" : "wbAttestOk")
+            : (r.already ? "已记过：这篇在账上了" : "已记：这篇算已发"),
+          "ok"
+        );
+        await refreshWorkbenchStrip();
+      } catch (e) {
+        cmdToast && cmdToast("没记成：" + String(e && e.message ? e.message : e), "warn");
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = typeof wavegT === "function" ? wavegT("wbAttestBtn") : "我已在后台发表";
+        }
+      }
     }
 
     function roomsListFromView(view) {
@@ -21863,6 +21924,10 @@
       "zh-CN": {
         wbCopyTitleBtn: "复制标题",
         wbCopyBodyBtn: "复制正文",
+        wbAttestBtn: "我已在后台发表",
+        wbAttestDoing: "记账中…",
+        wbAttestOk: "已记：这篇算已发 · 接下来记阅读",
+        wbAttestAlready: "已记过：这篇在账上了",
         wbOpenDraftBtn: "打开成稿",
         runbookEmpty: "还没有场景包",
         runbookRunBtn: "一键开跑",
@@ -23877,6 +23942,10 @@
       "zh-TW": {
         wbCopyTitleBtn: "複製標題",
         wbCopyBodyBtn: "複製正文",
+        wbAttestBtn: "我已在後台發表",
+        wbAttestDoing: "記帳中…",
+        wbAttestOk: "已記：這篇算已發 · 接下來記閱讀",
+        wbAttestAlready: "已記過：這篇在帳上了",
         wbOpenDraftBtn: "打開成稿",
         runbookEmpty: "還沒有場景包",
         runbookRunBtn: "一鍵開跑",
@@ -25886,6 +25955,10 @@
       en: {
         wbCopyTitleBtn: "Copy title",
         wbCopyBodyBtn: "Copy body",
+        wbAttestBtn: "I published it",
+        wbAttestDoing: "Recording…",
+        wbAttestOk: "Recorded: counted as published · now tracking reads",
+        wbAttestAlready: "Already recorded",
         wbOpenDraftBtn: "Open the draft",
         runbookEmpty: "No runbooks yet",
         runbookRunBtn: "Run it",
@@ -29791,6 +29864,13 @@
           const wbOpen = ev.target && ev.target.closest && ev.target.closest("#wb-open-draft");
           if (wbOpen) {
             openWorkbenchDraft().catch((e) => {
+              cmdToast && cmdToast(String(e && e.message ? e.message : e), "warn");
+            });
+            return;
+          }
+          const wbAttest = ev.target && ev.target.closest && ev.target.closest("#wb-attest");
+          if (wbAttest) {
+            attestWorkbenchPublished().catch((e) => {
               cmdToast && cmdToast(String(e && e.message ? e.message : e), "warn");
             });
             return;

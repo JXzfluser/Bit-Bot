@@ -815,7 +815,9 @@
     gap: 4px;
     align-items: stretch;
   }
-  #content-workbench-strip .wb-actions-sub .bb-btn { flex: 1; padding: 4px 6px; font-size: 11.5px; }
+  /* 三个次键按字宽排、不折行：均分宽度会让「我已在后台发表」断成两行，
+     结果这一格比旁边高 7px，整条按钮看着像没对齐。 */
+  #content-workbench-strip .wb-actions-sub .bb-btn { flex: 0 0 auto; padding: 4px 6px; font-size: 11.5px; white-space: nowrap; }
   #content-workbench-strip .wb-actions .bb-btn { justify-content: center; padding: 4px 10px; font-size: 12px; }
   #content-workbench-strip #wb-open-draft,
   #content-workbench-strip #wb-copy-title { white-space: nowrap; }

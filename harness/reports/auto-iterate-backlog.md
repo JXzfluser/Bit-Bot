@@ -449,3 +449,11 @@
 | P2 | 详情长标题硬断、末行剩一两个词 | done | `.im-dt` 加 `text-wrap: balance`；49 字 696 宽 684/198 → 432/450 | `prove_sidebar_summary` D22；第 75 轮 | 设计 |
 | P2 | 侧栏行距与主区卡片 padding 两套 | next | 侧栏行 8/8/5 与主区 11/14 对齐，先量再改 | `hosts/desktop/index.html` `.sbi-row` | 设计 |
 | P1 | 北极星「待发 → 人审批 → 已发」仍差一步人操作 | next | 13 篇 publish、正文与 mmbiz 图齐备；需在登录后台的窗口里点一次发表并记录卡点 | `harness/reports/` | 人 + 产品 |
+| P0 | 人发完没有地方告诉 Bot 已发，只能回终端跑 track | done | `attestPublished` 只认待发稿、落 `manual-*` + `attested` 并进 track，三种拒绝不动文件；`wechat.pipeline.attest` 写方法 + 岔路口 + 主进程落回口；工作条 L2 第三颗次键「我已在后台发表」；`prove_content_workbench` A1–A12（27/0） | `harness/reports/2026-12-14-publish-attest.md`、`/tmp/p76-strip4.png`；第 76 轮 | 产品 + 实现 |
+| P2 | 工作条次键均分宽度，七字标签断成两行、比旁边高 7px | done | 次键 `flex:0 0 auto` + `white-space:nowrap`；真机四键 `25/27/27/27` 高、单行不溢出 | `hosts/desktop/ui_components.css`；第 76 轮 | 设计 |
+| P2 | attest 的账和微信回执在详情里说同一句话 | done | 带 `attested.by` 的稿写「人确认已在后台发出」，别的一律保留「微信侧已发出」 | `prove_content_workbench` A5；第 76 轮 | 产品 |
+| P1 | 记完账工作条进不了 L3（strip 没有 north 入参） | next | 补 `north.published_this_week` 或直接数 `board.done`，L3「价值回填」要能真的点亮 | `hosts/desktop/index.html` `refreshWorkbenchStrip` | 实现 |
+| P0 | 真机上还没有一次成功的 attest 读数 | next | 等人在后台发一篇后点一次，记录 `publish_id` / 北极星已发 +1 | `harness/reports/` | 人 + 产品 |
+| P2 | 在办 0 时侧栏仍挂「0 未关」胶囊，与主区「0 条不占位」自相矛盾 | next | 0 条时 `hidden`，>0 时文案统一成「N 在办」 | `#sbi-count` / `render()` | 设计 |
+| P2 | 侧栏空态两句、与主区分组标签重复 | next | 窄栏只留「在办的需求为 0」，动作说明只在主区 | `.sbi-none` / `sbiNoneOpen` | 设计 |
+| P2 | 侧栏行距与主区卡片 padding 两套 | next | 侧栏行 8/8/8/5 与主区 11/14 对齐，先量再改 | `.sbi-row` / `.im-row` | 设计 |
