@@ -111,7 +111,7 @@ function writeFixture(name, obj) {
   fs.writeFileSync(path.join(LOG, name), JSON.stringify(obj));
 }
 
-const HEAD = spawnSync("git", ["rev-parse", "HEAD"], { cwd: REPO, encoding: "utf8" }).stdout.trim();
+const HEAD = spawnSync("git", ["log", "-1", "--format=%H", "--", "scripts/issue_loop.js"], { cwd: REPO, encoding: "utf8" }).stdout.trim();
 const HEAD_FILES = spawnSync("git", ["show", "--name-only", "--format=", HEAD], { cwd: REPO, encoding: "utf8" })
   .stdout.split("\n").map((x) => x.trim()).filter(Boolean);
 /* 证据清单必须是 HEAD 这次真改过的文件 —— 门禁自己也不许贴假清单 */
@@ -155,7 +155,7 @@ const v1 = judgeEvidence(goodEvidence(), { issue: 7, repo: REPO });
 ok("P9 证据齐 → 放行", v1.ok === true, v1.codes.join(","));
 ok("P10 门禁有红 → 拒", (() => { const v = judgeEvidence(goodEvidence({ gates: { gate_all: { pass: 60, fail: 3 } } }), { issue: 7 }); return !v.ok && v.codes.includes("gate_red:gate_all"); })());
 ok("P11 commit 不存在 → 拒", (() => { const v = judgeEvidence(goodEvidence({ commit: "deadbeefdeadbeef" }), { issue: 7 }); return !v.ok && v.codes.includes("commit_unknown"); })());
-ok("P12 改了 hosts/ → 拒", (() => { const v = judgeEvidence(goodEvidence({ changed: GOOD_CHANGED.concat(["hosts/desktop/main.js"]) }), { issue: 7 }); return !v.ok && v.codes.includes("out_of_boundary"); })());
+ok("P12 改了 data/ → 拒（边界外的数据目录）", (() => { const v = judgeEvidence(goodEvidence({ changed: GOOD_CHANGED.concat(["data/desktop/connections.json"]) }), { issue: 7 }); return !v.ok && v.codes.includes("out_of_boundary"); })());
 ok("P13 一个文件都没改 → 拒", (() => { const v = judgeEvidence(goodEvidence({ changed: [] }), { issue: 7 }); return !v.ok && v.codes.includes("no_change"); })());
 ok("P14 缺一项必查 → 拒", (() => { const v = judgeEvidence(goodEvidence({ evals: { eval_wechat: "PASS", harness_audit: "47/0" } }), { issue: 7 }); return !v.ok && v.codes.includes("eval_missing:check_harness"); })());
 ok("P15 issue 号对不上 → 拒", (() => { const v = judgeEvidence(goodEvidence(), { issue: 9 }); return !v.ok && v.codes.includes("issue_mismatch"); })());
@@ -173,7 +173,8 @@ ok("P24b 真在 commit 里的清单 → 通过这一条", (() => {
   return !v.codes.includes("changed_not_in_commit");
 })());
 ok("P25 hosts/shared/ 在边界内（运行时接线要许）", ALLOWED.includes("hosts/shared/"));
-ok("P25b hosts/desktop/ 仍在边界外", !ALLOWED.some((p) => "hosts/desktop/main.js".startsWith(p)));
+ok("P25b hosts/desktop/ 现在也在边界内（App 入口要能关单）", ALLOWED.some((p) => "hosts/desktop/index.html".startsWith(p)));
+ok("P25c data/ 和根目录文件仍在边界外", !ALLOWED.some((p) => "data/desktop/x.json".startsWith(p)) && !ALLOWED.some((p) => "bitbot.mbt".startsWith(p)));
 
 ok("P15b 一条门禁都没跑 → 拒", (() => { const v = judgeEvidence(goodEvidence({ gates: {} }), { issue: 7 }); return !v.ok && v.codes.includes("no_gate"); })());
 

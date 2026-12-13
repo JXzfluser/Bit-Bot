@@ -1,6 +1,7 @@
 # BitBot 自主迭代 Backlog
 
-更新：2026-12-13（第 56 轮：施工单与证据进页面（`/api/pack` 只读）+ 修 `guessType` 误判；`prove_issue_desk` 38→48、`prove_issue_loop` 53→56；#42/#43。
+更新：2026-12-13（第 57 轮：闭环装进桌面 App —— 左轨「需求台」+ 输入框「提需求」，iframe 复用同源页；`hosts/desktop/` 纳入边界（旧改动先入库 `2b8bf384`）；`prove_issue_desk` 48→55、`prove_issue_loop` 56→57；#44。
+旧：2026-12-13（第 56 轮：施工单与证据进页面（`/api/pack` 只读）+ 修 `guessType` 误判；`prove_issue_desk` 38→48、`prove_issue_loop` 53→56；#42/#43。
 旧：2026-12-13（第 55 轮：巡检 `drain` —— 扫 `bot:queued` 自动分工+认领+落施工单，需求台/运行时每 180s 自动扫；**自动线不关单**；`prove_issue_loop` 44→53、`prove_issue_desk` 30→38；#41）
 
 北极星：Bot 驱动的一个人的内容团队 OS，每周由 Bot 自主推进到「待发、人只审批」的闭环篇数。
@@ -9,12 +10,14 @@
 
 | 优先级 | 任务 | 状态 | 验收标准 | 证据 / 产物 | 负责人 |
 | --- | --- | --- | --- | --- | --- |
+| P0 | 桌面 App 里能进需求台、能从对话草稿提需求 | done | 左轨有入口、点开整屏面板装同源 `/issue-desk/`；输入框「提需求」把草稿 postMessage 过去只填表单；没连运行时说实话；真 App + CDP 截图 | `hosts/desktop/index.html`、`hosts/web/issue.html`、`prove_issue_desk` 55/0、`D-034`；#44；第 57 轮 | 产品 + Host |
 | P0 | 需求台：施工单与证据进详情页（只读，`?n=` 深链） | done | `/api/pack?n=` 只读文件与评论、不写 GitHub；没施工单不报错；页面有施工单区+复制关单命令+证据卡；`?n=` 直落某单 | `scripts/issue_desk.js` `packOf`、`hosts/web/issue.html`、`prove_issue_desk` 48/0；#42；第 56 轮 | 产品 + Host |
 | P0 | 修 `guessType` 误判：正文「不报错」被当 bug | done | 标题优先、否定式先摘；`prove_issue_loop` P6b–P6d 正反例；旧施工单不回填 | `scripts/issue_loop.js` `typeSignal`、`prove_issue_loop` 56/0、`D-033`；#43；第 56 轮 | 产品 |
 | P0 | 巡检：单进来自动接（分工→认领→施工单），不自动关单 | done | dry-run 不写 GitHub；apply 真改 label 并落 `harness/reports/issue-queue/<n>.md`（四角色+四闸）；已 building 不重复认领；巡检全程不调 `gh issue close`；运行时挂载即启动 | `scripts/issue_loop.js` `drain`、`scripts/issue_desk.js` `startPatrol`、`hosts/web/issue.html` 巡检条、`prove_issue_loop` 53/0、`prove_issue_desk` 38/0、`D-032`、#41；第 55 轮 | 产品 + Host |
 | P0 | 需求台挂进产品 origin（/issue-desk/ + 本机管理员闸） | done | 页面与 api 同源、一个进程；`/issue-desk` 302 到带斜杠；非本机非管理员 403；网页壳顶栏有入口；`gate --all` 64/64 | `scripts/issue_desk.js` `makeDeskHandler`、`hosts/shared/runtime_server.js`、`hosts/web/index.html`、`prove_issue_desk` 30/0、`D-031`、#40；第 54 轮 | 产品 + Host |
 | P0 | 需求台：在产品里看/提/领/关 issue + 热加载 | done | 页面阶段全由 label 翻出；三个写动作 spawn `issue_loop`；证据不合格 409 且不关单；改 HTML 靠 `/api/version` 自动 reload；`gate --all` 64/64 | `scripts/issue_desk.js`、`hosts/web/issue.html`、`prove_issue_desk` 22/0、`docs/issue-desk.md`、`D-030`、#39；第 53 轮 | 产品 + Harness |
-| P1 | 需求台挂进桌面左轨（导航单源 + 运行时就一页） | next | `nav.js` 多一个目的地、`runtime_server` 一条静态路由，桌面点得进去；不新增第二套状态 | 卡在 `runtime_server.js` 有 82 行更早未提交改动，需先查清来历单独提交 | 产品 + Host |
+| P0 | 对话里说一句就建单（`issue_loop open` 接成内核工具） | next | 对话里「提个需求：…」→ 真的建出 issue 并回链接；工具失败要如实说，不假装建了 | 要改内核工具面 + Host 执行；本轮只做到草稿进需求台 | 产品 + 内核 |
+| P1 | `hosts/desktop/content_workbench.js` 等未跟踪文件入库 | next | 干净检出能跑通，不再缺模块 | `harness/tracked_gaps.json` 的 known 项 | Harness |
 | P1 | GitHub Projects 看板 | blocked | 建 Project 并把 #37/#39/PR #38 挂进去 | 缺 `project` scope，需人 `gh auth refresh -s project` | 用户 |
 | P0 | 需求入口：issue 闭环（建单/分工/认领/带证据关单） | done | `open` 打 `req`+`bot:queued`+角色；`tick` 出四角色计划且幂等；`close` 证据不全 `rc=2` 且不调 `gh issue close`；`gate --all` 63/63 | `scripts/issue_loop.js`、`scripts/prove_issue_loop.js` 40/0、`docs/issue-loop.md`、`D-029`、#37 已关闭；第 52 轮 | 产品 + Harness |
 | P0 | `close` 自己跑门禁生成证据（不再手填 JSON） | next | `close --auto-evidence` 直接跑 `gate --all` + 三项必查写证据，人手填的 JSON 只作兜底 | 第 52 轮建议；现在证据是人写的，存在「挑好的贴」空间 | 产品 + Harness |

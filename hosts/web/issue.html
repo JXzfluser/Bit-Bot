@@ -319,6 +319,17 @@
     if (v.hash !== htmlHash) location.reload();
   }
 
+  /* 桌面壳（file:// 页）会把「你刚打的那段话」递过来：只填表单，不代点建单。
+     origin 是 "null"，所以这里只认形状、只做赋值 —— 不执行任何动作。 */
+  window.addEventListener("message", (e) => {
+    const d = e.data || {};
+    if (d.type !== "bitbot:issue-draft") return;
+    if (typeof d.title === "string" && d.title.trim()) $("title").value = d.title.slice(0, 120);
+    if (typeof d.body === "string" && d.body.trim()) $("body").value = d.body.slice(0, 4000);
+    $("title").focus();
+    $("openHint").textContent = "草稿已带过来，确认后点建单";
+  });
+
   refresh(true);
   loadPatrol();
   setInterval(() => { refresh(); loadPatrol(); }, 3000);

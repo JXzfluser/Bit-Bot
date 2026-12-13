@@ -162,6 +162,8 @@ const EVENTS = {
    不被它们稀释。 */
 const SHELL_ONLY = {
   openArtifact: "OS 默认程序打开",
+  openExternal: "交给 OS 浏览器打开外链（服务端没有浏览器）",
+  "runtime.info": "运行时连没连上，读的是主进程 env，是桌面壳自己的判断",
   "badge.set": "Dock/任务栏角标",
   "attachments.pick": "系统文件选择器",
   "pairing.copy": "剪贴板",

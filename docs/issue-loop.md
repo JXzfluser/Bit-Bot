@@ -55,7 +55,7 @@ node scripts/issue_loop.js watch --interval 300 --apply
 
 1. **门禁绿**：证据里至少一组 `gates`，每组 `fail === 0` 且 `pass > 0`（没跑过不算绿）。
 2. **commit 真存在**：`git cat-file -e <sha>^{commit}` 认。
-3. **改动在边界内**：`changed` 非空，且每个都在 `harness/`、`docs/`、`scripts/`。改了 `hosts/`、`data/` → `out_of_boundary`。
+3. **改动在边界内**：`changed` 非空，且每个都在 `harness/`、`docs/`、`scripts/`、`hosts/web/`、`hosts/shared/`、`hosts/desktop/`。改了 `data/` 或根目录 → `out_of_boundary`。
 4. **三项必查有结果**：`eval_wechat`、`harness_audit`、`check_harness` 三个键缺一个就拒（缺键等于没跑）。
 
 证据 JSON：

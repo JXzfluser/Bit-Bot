@@ -66,6 +66,13 @@
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 3.5v4M14.5 3.5v4"/><path d="M6.5 7.5h11v3.2a5.5 5.5 0 0 1-11 0z"/><path d="M12 16.7v3.8"/></svg>
       <span data-i18n="appDomainApps">连接应用</span>
     </button>
+    <!-- 需求台：产品里那条「提一句 → 分工 → 开发 → 证据过关才关单」的闭环。
+         页面本体在 hosts/web/issue.html（运行时同源那一页），这里只开一个门，
+         不复制第二份 UI —— 复制出来的那份一定会和它漂移。 -->
+    <button type="button" class="app-rail-item" id="app-rail-issue-desk" title="需求台 · 提一句就建单，Bot 自动接" aria-label="需求台" data-i18n-title="issueDeskTitle" data-i18n-aria="issueDeskTitle">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4h8a2 2 0 0 1 2 2v14l-3-2-3 2-3-2-3 2V6a2 2 0 0 1 2-2z"/><path d="M9.5 9h5M9.5 12.5h3.5"/></svg>
+      <span data-i18n="issueDesk">需求台</span>
+    </button>
     <!-- v15 的 .dom .sep：域组和工具组之间一条 20×1 的细线。
     没有它，下面那 7 颗工具就是"一长串挂在导航下面的图标"。 -->
     <div class="app-rail-sep" aria-hidden="true"></div>
@@ -2225,6 +2232,11 @@
       <button type="button" id="shot-more-btn" class="cm-btn cm-shot" title="截图：点一下框选；按住 0.5 秒或 ⌥ 点按抓整屏（Esc 取消）" aria-label="截图并作为附件（按住或 ⌥ 点按抓整屏）" data-i18n-title="composerTitleScreenshot" data-i18n-aria="composerAriaScreenshot">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5A2.5 2.5 0 0 1 5.5 6h1.2l1-1.6A1.4 1.4 0 0 1 8.9 3.7h6.2c.5 0 .9.2 1.2.7l1 1.6h1.2A2.5 2.5 0 0 1 21 8.5v8A2.5 2.5 0 0 1 18.5 19h-13A2.5 2.5 0 0 1 3 16.5z"/><circle cx="12" cy="12.5" r="3.4"/></svg>
         <span class="cm-hold" aria-hidden="true"></span>
+      </button>
+      <!-- 提需求：不用先切页面。你正在打的那段话就是需求正文，
+           点了带着草稿一起进需求台，落单后由巡检自动接。 -->
+      <button type="button" id="issue-from-draft" class="cm-btn" title="把这段话提成需求（建 issue，Bot 自动接）" aria-label="提需求" data-i18n-title="composerTitleIssue" data-i18n-aria="composerTitleIssue">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4h8a2 2 0 0 1 2 2v14l-3-2-3 2-3-2-3 2V6a2 2 0 0 1 2-2z"/><path d="M9.5 9h5M9.5 12.5h3.5"/></svg>
       </button>
       <button type="button" id="web-search-toggle" class="cm-btn cm-toggle" aria-pressed="false" title="联网搜索（本轮是否会真的检索网页）" aria-label="联网搜索" data-i18n-title="composerTitleWebSearch" data-i18n-aria="composerAriaWebSearch">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3.5 12h17M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/></svg>
@@ -21595,6 +21607,9 @@
         composerTitleResizeHint: "拖拽调整输入框高度（双击复位）",
         composerTitleScreenshot: "截图：点一下框选；按住 0.5 秒或 ⌥ 点按抓整屏（Esc 取消）",
         composerTitleSendHint: "Enter 发送 · Shift+Enter 换行 · ↑ 调出上一条",
+        issueDesk: "需求台",
+        issueDeskTitle: "需求台 · 提一句就建单，Bot 自动接",
+        composerTitleIssue: "把正在打的这段话当需求，带进需求台（不代你建单）",
         composerTitleSwitchModel: "切换模型",
         composerTitleVoice: "语音输入（Ctrl/Cmd+D）",
         composerTitleVoiceChat: "开始语音对话",
@@ -23561,6 +23576,9 @@
         composerTitleResizeHint: "拖曳調整輸入框高度（雙擊復位）",
         composerTitleScreenshot: "截圖：點一下框選；按住 0.5 秒或 ⌥ 點按抓整屏（Esc 取消）",
         composerTitleSendHint: "Enter 送出 · Shift+Enter 換行 · ↑ 叫出上一則",
+        issueDesk: "需求台",
+        issueDeskTitle: "需求台 · 講一句就建單，Bot 自動接",
+        composerTitleIssue: "把正在打的這段話當需求，帶進需求台（不代你建單）",
         composerTitleSwitchModel: "切換模型",
         composerTitleVoice: "語音輸入（Ctrl/Cmd+D）",
         composerTitleVoiceChat: "開始語音對話",
@@ -25523,6 +25541,9 @@
         composerTitleResizeHint: "Drag to resize the input (double-click to reset)",
         composerTitleScreenshot: "Screenshot: click to drag a region; hold 0.5s or ⌥-click for full screen (Esc cancels)",
         composerTitleSendHint: "Enter to send · Shift+Enter for a new line · ↑ for the previous message",
+        issueDesk: "Request desk",
+        issueDeskTitle: "Request desk · say it once, an issue is opened and the bot picks it up",
+        composerTitleIssue: "Take what you are typing as the request and carry it to the desk (it will not submit for you)",
         composerTitleSwitchModel: "Switch model",
         composerTitleVoice: "Voice input (Ctrl/Cmd+D)",
         composerTitleVoiceChat: "Start a voice chat",
@@ -31133,5 +31154,120 @@
   <!-- B-8 团队指挥台：脚本已抽到 command_center.js（自包含 IIFE，经 window 通信）。 -->
   <script src="./command_center.js?v=20261205g"></script>
   <script src="./ui_v16.js?v=20261205c"></script>
+
+<!-- ── 需求台面板 ────────────────────────────────────────────────
+     一个门、一个 iframe。不复制页面逻辑：打开的是运行时同源那一页
+     （hosts/web/issue.html），所以「建单 / 认领 / 关单 / 巡检 / 施工单 / 证据」
+     只有一份实现。草稿通过 postMessage 递过去 —— 只填表单，不代点动作。 -->
+<style>
+  #issue-desk-layer { position: fixed; inset: 0; z-index: 9000; display: flex; flex-direction: column;
+    background: #f7f5ef; }
+  #issue-desk-layer[hidden] { display: none; }
+  .idk-bar { display: flex; align-items: center; gap: 10px; padding: 8px 14px;
+    border-bottom: 1px solid #e3ded2; background: #fffdf8; font-size: 13px; color: #3a352c; }
+  .idk-bar b { font-weight: 600; }
+  .idk-sub { color: #8a8375; font-size: 12px; }
+  .idk-bar .idk-spacer { flex: 1; }
+  .idk-bar button { font: inherit; font-size: 12px; cursor: pointer; border: 1px solid #d8d2c4;
+    background: #fff; border-radius: 6px; padding: 3px 10px; color: #3a352c; }
+  .idk-bar button:hover { background: #f3efe4; }
+  #issue-desk-frame { flex: 1; width: 100%; border: 0; background: #f7f5ef; }
+  .idk-hint { padding: 10px 14px; font-size: 12px; color: #b23b2e; border-bottom: 1px solid #e3ded2;
+    background: #fdf3f1; }
+  .idk-hint[hidden] { display: none; }
+</style>
+<div id="issue-desk-layer" hidden>
+  <div class="idk-bar">
+    <b>需求台</b>
+    <span class="idk-sub">提一句 → 分工 → 开发 → 证据过关才关单</span>
+    <span class="idk-spacer"></span>
+    <button type="button" id="idk-open-browser">在浏览器打开</button>
+    <button type="button" id="idk-close">关闭（Esc）</button>
+  </div>
+  <div id="idk-hint" class="idk-hint" hidden></div>
+  <iframe id="issue-desk-frame" title="需求台" src="about:blank"></iframe>
+</div>
+<script>
+/* 需求台门：只做三件事 —— 找到运行时地址、把这页装进 iframe、把草稿递过去。
+   页面自己的状态与写动作全在 hosts/web/issue.html + scripts/issue_desk.js 里。 */
+(() => {
+  const layer = document.getElementById("issue-desk-layer");
+  const frame = document.getElementById("issue-desk-frame");
+  const hint = document.getElementById("idk-hint");
+  if (!layer || !frame) return;
+
+  /* 运行时地址只从 preload 的正式入口拿（bitbot.runtime.info()），
+     不猜默认端口 —— 没配就明说没配。 */
+  function runtimeBase() {
+    const rt = window.bitbot && window.bitbot.runtime;
+    if (!rt || typeof rt.info !== "function") return "";
+    const info = rt.info() || {};
+    if (!info.enabled) return "";
+    return String(info.url || "").replace(/\/+$/, "");
+  }
+
+  function say(msg) {
+    if (!hint) return;
+    hint.textContent = msg;
+    hint.hidden = !msg;
+  }
+
+  function postDraft(base, draft) {
+    if (!draft) return;
+    try {
+      frame.contentWindow.postMessage({ type: "bitbot:issue-draft", title: draft.title || "", body: draft.body || "" }, base);
+    } catch (e) { /* 跨域被挡就只打开页面，不硬塞 */ }
+  }
+
+  let pendingDraft = null;
+  frame.addEventListener("load", () => {
+    const base = runtimeBase();
+    if (base && frame.src.indexOf(base) === 0) postDraft(base, pendingDraft);
+  });
+
+  function openIssueDesk(draft) {
+    const base = runtimeBase();
+    pendingDraft = draft || null;
+    layer.hidden = false;
+    if (!base) {
+      say("运行时还没连上：桌面壳要先配上 BITBOT_RUNTIME_URL + TOKEN（设置 → 运行时），这页才有数据。");
+      frame.src = "about:blank";
+      return;
+    }
+    say("");
+    const target = base + "/issue-desk/";
+    if (frame.src !== target) frame.src = target; else postDraft(base, pendingDraft);
+  }
+
+  function closeIssueDesk() { layer.hidden = true; }
+
+  const rail = document.getElementById("app-rail-issue-desk");
+  if (rail) rail.addEventListener("click", () => openIssueDesk(null));
+
+  const fromDraft = document.getElementById("issue-from-draft");
+  if (fromDraft) fromDraft.addEventListener("click", () => {
+    const t = document.getElementById("text");
+    const text = (t && t.value ? t.value : "").trim();
+    openIssueDesk(text ? { title: text.split("\n")[0].slice(0, 90), body: text } : null);
+  });
+
+  const closeBtn = document.getElementById("idk-close");
+  if (closeBtn) closeBtn.addEventListener("click", closeIssueDesk);
+
+  const openBrowser = document.getElementById("idk-open-browser");
+  if (openBrowser) openBrowser.addEventListener("click", () => {
+    const base = runtimeBase();
+    if (base && window.bitbot && typeof window.bitbot.openExternal === "function") {
+      window.bitbot.openExternal(base + "/issue-desk/");
+    } else if (base) {
+      window.open(base + "/issue-desk/", "_blank");
+    }
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !layer.hidden) closeIssueDesk();
+  });
+})();
+</script>
 </body>
 </html>

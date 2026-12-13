@@ -3749,3 +3749,35 @@ C 是硬骨头（补图/摘要闸上一轮已收口，剩余项要人拍板留�
 
 **下一轮建议**：先清 `hosts/desktop` 的未提交改动并决定是否纳入证据边界 —— 不清，桌面入口永远做不进「可验证」；
 清完再做「自动化域里的需求台子页」。分类器已有正反例门禁，短期内不必再动。
+
+## 第 57 轮（2026-12-13）：把需求闭环装进桌面 App（从对话开始）
+
+**开头三行**：前四轮把 issue 闭环做在了 `scripts/` 和 web 壳；最大的问题其实是**入口不在用户天天开的那个 App 里**；
+本轮把它装进桌面 App：左轨「需求台」+ 输入框「提需求」，用真 App 截图验证。
+
+**盘点**：`hosts/desktop/index.html` 四个域（对话 / 自动化 / 连接应用 / 设置），没有需求台；`main.js` 单实例锁；
+preload 暴露 `bitbot.runtime.info()`。`hosts/desktop` 有 4 个未提交改动 + 1 个未跟踪文件。
+`git log` 上一轮 `b2097167`，远端一致。
+
+**产品判断**：用户连续三次说「没体现在我项目里」。复盘：我们做的是浏览器看板（web 壳），不是 App —— 这是判断失误，
+不是用户没看见。本轮唯一该做的事就是把门装进 App；其它（内容线、Projects 看板）都往后排。
+
+**改动**：
+- `hosts/desktop/index.html`：左轨 `#app-rail-issue-desk`、输入框 `#issue-from-draft`、整屏面板 + iframe（同源 `/issue-desk/`）、
+  `postMessage` 递草稿、Esc 关闭；地址只认 `bitbot.runtime.info()`。
+- `hosts/web/issue.html`：收 `bitbot:issue-draft` 只填表单（不执行动作）。
+- `scripts/issue_loop.js`：关单边界加 `hosts/desktop/`（前置：旧改动先单独入库 `2b8bf384`）。
+- 门禁：`prove_issue_desk` 48→**55**（D26–D27b）、`prove_issue_loop` 56→**57**（P25b/P25c）。
+
+**验证（真跑）**：`BITBOT_DISABLE_SINGLE_INSTANCE=1`（用户自己的实例占着单实例锁）+ 独立 `--user-data-dir` 起真 App，
+`--remote-debugging-port=9223`，CDP 点击 → `runtime.info()` `{enabled:true,url:…18815}`、iframe 落在 `/issue-desk/`、
+截图看到「已关 6」与施工单；再把 `#text` 里的一段话点「提需求」→ 草稿进了需求台表单。
+**第一次门禁是红的（60/64，如实记）**：两条测试拿 `rev-parse HEAD` 当证据 commit，被我这轮先提交的干净基线（只动 `hosts/desktop/`）打破 → 改成 `git log -1 -- <path>` 与 HEAD 解耦；CC-05 缺三语词条 → 补齐；`prove_runtime_parity` 里 `openExternal`、`runtime.info` 归属不清 → 写进归壳清单并写理由。
+修完 `gate --all` **64/64**、`eval_wechat` PASS、`harness_audit` 47/0、`check_harness` 128/0。
+
+**产物**：`harness/reports/2026-12-13-desktop-issue-desk.md`、`/tmp/app-desk.png`、`/tmp/app-draft.png`。
+
+**没做完**：自然语言工具建单（要进内核）；`content_workbench.js` 仍未跟踪；巡检接单后的「开发」仍靠某轮 agent。
+
+**下一轮建议**：把 `issue_loop open` 接成内核工具（`bitbot.issue.open`），让「对话里说一句就建单」成真 ——
+这是用户原话里的最后一环；同时补 `content_workbench.js` 入库，修「干净检出缺模块」。

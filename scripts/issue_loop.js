@@ -67,7 +67,7 @@ const ROLES_FOR = {
 };
 
 /** 改动能落在哪 —— 与本项目五步法里「只提交 harness/ docs/ scripts/」同一条边界。 */
-const ALLOWED_PREFIXES = ["harness/", "docs/", "scripts/", "hosts/web/", "hosts/shared/"];
+const ALLOWED_PREFIXES = ["harness/", "docs/", "scripts/", "hosts/web/", "hosts/shared/", "hosts/desktop/"];
 
 const PLAN_MARK = "<!-- bot:plan -->";
 

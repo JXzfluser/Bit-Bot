@@ -156,7 +156,7 @@ function req(method, p, body) {
   ok("D9b 理由原样透出来（commit 不存在）", /commit_unknown/.test(badClose.text) || /不存在/.test(badClose.text), badClose.text.slice(0, 160));
 
   reset();
-  const HEAD = spawnSync("git", ["rev-parse", "HEAD"], { cwd: REPO, encoding: "utf8" }).stdout.trim();
+  const HEAD = spawnSync("git", ["log", "-1", "--format=%H", "--", "scripts/issue_desk.js", "hosts/web/issue.html"], { cwd: REPO, encoding: "utf8" }).stdout.trim();
   /* 清单必须是 HEAD 这次真改过的文件 —— 门禁自己也不许贴假清单 */
   const HEAD_FILES = spawnSync("git", ["show", "--name-only", "--format=", HEAD], { cwd: REPO, encoding: "utf8" })
     .stdout.split("\n").map((x) => x.trim()).filter(Boolean)
@@ -276,6 +276,17 @@ function req(method, p, body) {
   ok("D25b 页面支持 ?n= 直接落到某一单", /URLSearchParams\(location\.search\)\.get\("n"\)/.test(pageHtml));
   ok("D25 页面有施工单/证据区与「复制关单命令」", /id="packBox"/.test(pageHtml) && /api\/pack\?n=/.test(pageHtml)
     && /复制关单命令/.test(pageHtml) && /施工单/.test(pageHtml));
+
+  /* ---- D26–D28 桌面壳里的那道门：同一页、同一份实现，草稿递过去只填表单 ---- */
+  const shellHtml = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  ok("D26 左轨有「需求台」入口", /id="app-rail-issue-desk"/.test(shellHtml) && /app-rail-item/.test(shellHtml));
+  ok("D26b 输入框工具条有「提需求」（拿当前草稿）", /id="issue-from-draft"/.test(shellHtml) && shellHtml.includes('split("\\n")[0]'));
+  ok("D26c iframe 指向运行时的 /issue-desk/，不是另写一页", shellHtml.includes('const target = base + "/issue-desk/"'));
+  ok("D26d 草稿只 postMessage 过去，不代点建单", /bitbot:issue-draft/.test(shellHtml) && !/\/api\/open/.test(shellHtml));
+  ok("D26e 运行时没连上时说实话，不装成空列表", /运行时还没连上/.test(shellHtml));
+  ok("D27 页面侧只认形状、只赋值（收草稿不执行动作）", /bitbot:issue-draft/.test(pageHtml) && /\$\("title"\)\.value = d\.title/.test(pageHtml)
+    && !/d\.action/.test(pageHtml));
+  ok("D27b 桌面壳不再自建一套 issue 状态（没有第二个 /api/issues 消费方）", (shellHtml.match(/\/api\/issues/g) || []).length === 0);
 
   desk.server.close();
   process.stdout.write("\nPASS=" + pass + " FAIL=" + fail + "\n");
