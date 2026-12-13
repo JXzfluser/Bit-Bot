@@ -3775,7 +3775,10 @@ preload 暴露 `bitbot.runtime.info()`。`hosts/desktop` 有 4 个未提交改�
 **第一次门禁是红的（60/64，如实记）**：两条测试拿 `rev-parse HEAD` 当证据 commit，被我这轮先提交的干净基线（只动 `hosts/desktop/`）打破 → 改成 `git log -1 -- <path>` 与 HEAD 解耦；CC-05 缺三语词条 → 补齐；`prove_runtime_parity` 里 `openExternal`、`runtime.info` 归属不清 → 写进归壳清单并写理由。
 修完 `gate --all` **64/64**、`eval_wechat` PASS、`harness_audit` 47/0、`check_harness` 128/0。
 
-**产物**：`harness/reports/2026-12-13-desktop-issue-desk.md`、`/tmp/app-desk.png`、`/tmp/app-draft.png`。
+**闭环（这轮自己走了一遍）**：#44 建单 → `drain` 出四角色计划并落施工单 `issue-queue/44.md` → 贴证据 `close` →
+`证据过关：b3b1ad6e，门禁 3 组、改动 13 个文件` → 已关闭（`bot:done`）。提交 `b3b1ad6e`（推送后 SHA，本地原为 `7a3f3560`）。
+
+**产物**：`harness/reports/2026-12-13-desktop-issue-desk.md`、`/tmp/app-desk.png`、`/tmp/app-draft.png`、`harness/reports/issue-queue/44.md`。
 
 **没做完**：自然语言工具建单（要进内核）；`content_workbench.js` 仍未跟踪；巡检接单后的「开发」仍靠某轮 agent。
 
