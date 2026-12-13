@@ -32,20 +32,39 @@ function pickWorkbenchArticle(board) {
   };
 }
 
-function publishHandoffTitle(board) {
-  const art = pickWorkbenchArticle(board);
-  if (!art) return "";
-  const need = board && Array.isArray(board.need_you) ? board.need_you : [];
-  if (!need.length) return "";
-  /* 箱里可能压着十几篇：先推「这一周刚推到待发」的那一篇。
-     Bot 这周交了什么，人就该先审什么；旧稿留在噪声里，别抢这次审批。 */
-  const fresh = board && board.north && board.north.new_ready_this_week;
-  const freshId = fresh && fresh.id ? String(fresh.id) : "";
-  if (freshId) {
-    const hit = need.find((r) => r && String(r.id) === freshId);
-    if (hit) return String(hit.title || hit.id).trim();
+/**
+ * 这一次交接，点的是哪篇、以及它在哪儿。
+ *   · mode "box"   —— 已在微信草稿箱，人去后台搜标题点发表（真审批，最便宜）
+ *   · mode "local" —— 本机待发，进不了草稿箱（典型 40164 白名单），走 handoff 手动接力包
+ *
+ * 为什么要分：`design` 只证明本机排好版。若这时还喊「去草稿箱搜标题」，
+ * 人打开后台搜不到任何东西 —— 交接在对人撒谎，最后一格永远过不去。
+ */
+function publishHandoff(board) {
+  const b = board && typeof board === "object" ? board : {};
+  if (b.ok === false) return null;
+  const need = (Array.isArray(b.need_you) ? b.need_you : []).filter((r) => r && r.id);
+  const doing = (Array.isArray(b.bot_doing) ? b.bot_doing : []).filter((r) => r && r.id);
+  const titled = (row, fallback) => String((row && (row.title || row.id)) || fallback || "").trim();
+
+  /* 箱里有稿就是第一优先：那是唯一「人点一下就闭环」的动作。
+     本周新稿若也在箱里，由它顶上（这一周交了哪篇，人先审哪篇）。 */
+  if (need.length) {
+    const fresh = b.north && b.north.new_ready_this_week;
+    const freshId = fresh && fresh.id ? String(fresh.id) : "";
+    const hit = freshId ? need.find((r) => String(r.id) === freshId) : null;
+    const row = hit || need[0];
+    return { id: String(row.id), title: titled(row), mode: "box", fresh: Boolean(hit) };
   }
-  return String(art.title || "").trim();
+  /* 箱里空了：只有本机排好版、推不进去的那几篇。这时该给手动接力，不该装作没有。 */
+  const local = doing.find((r) => /本机已排版|本机待发/.test(String(r.status || "")));
+  if (local) return { id: String(local.id), title: titled(local), mode: "local", fresh: true };
+  return null;
+}
+
+function publishHandoffTitle(board) {
+  const h = publishHandoff(board);
+  return h ? h.title : "";
 }
 
 /**
@@ -70,9 +89,16 @@ function feltLoopView(board, north) {
   const need = b && Array.isArray(b.need_you) ? b.need_you : [];
   const doing = b && Array.isArray(b.bot_doing) ? b.bot_doing : [];
   const boardOk = Boolean(b && b.ok !== false);
-  const copyTitle = boardOk ? publishHandoffTitle(b) : "";
+  const handoff = boardOk ? publishHandoff(b) : null;
+  const handoffMode = handoff ? handoff.mode : "";
+  const copyTitle = handoff ? handoff.title : "";
   const waiting = need.length;
-  const others = Math.max(0, waiting - (copyTitle ? 1 : 0));
+  /* 只数「箱里还剩几篇」：点在手上的那篇若在箱里要扣掉，若在本机（还没进箱）就不扣。 */
+  const others = Math.max(0, waiting - (handoffMode === "box" ? 1 : 0));
+  /* 箱里另有稿、而本机还压着排好版推不进去的：这是两件事，各说一句，别合成含糊的「待发 N 篇」。 */
+  const namedId = handoff ? handoff.id : "";
+  const localOnly = doing.filter((r) => r && r.id && String(r.id) !== namedId
+    && /本机已排版|本机待发/.test(String(r.status || "")));
 
   let level = 1;
   let levelLabel = "L1 · 看见板";
@@ -91,7 +117,7 @@ function feltLoopView(board, north) {
     level = 3;
     levelLabel = "L3 · 已发出待回填";
     nextUnlock = "回填一次阅读数";
-  } else if (boardOk && waiting > 0 && copyTitle) {
+  } else if (boardOk && handoff) {
     level = 2;
     levelLabel = "L2 · 人发一篇";
     nextUnlock = "发表后 track 回填阅读";
@@ -143,11 +169,19 @@ function feltLoopView(board, north) {
     welcomeCta = "进入内容工作台 · 回填阅读";
     primaryCta = welcomeCta;
   } else if (level === 2) {
-    stripHeadline = "本周北极星卡在人发：先发这一篇";
-    stripDetail = "「" + copyTitle + "」" + (noiseLine ? " · " + noiseLine : "");
-    /* you_do 只写「这一步你要做什么」。箱里还有几篇是另一条事实，
-       由 noise_line 单独承载 —— 两边都拼一遍，界面上就会出现同一句「另有 N 篇在箱」两次。 */
-    youDo = "公众号后台 → 草稿箱 → 搜优先标题 → 核对 → 发表。";
+    const localMode = handoffMode === "local";
+    /* 同一句「先发这一篇」在两种模式下要走两条完全不同的路：
+       在箱里 → 后台搜标题点发表（真审批）；在本机 → 那条路搜不到，
+       先出接力包再粘。混着说一次，人就白跑一趟后台。 */
+    stripHeadline = localMode
+      ? "这一篇在箱外：先出接力包，再手动粘一篇"
+      : "本周北极星卡在人发：先发这一篇";
+    stripDetail = "「" + copyTitle + "」"
+      + (localMode ? " · 本机待发，未进草稿箱" : "")
+      + (noiseLine ? " · " + noiseLine : "");
+    youDo = localMode
+      ? "跑 wx.js handoff 出接力包 → 双击 paste.html 全选复制 → 后台新建图文粘贴 → 传封面 → 发表。"
+      : "公众号后台 → 草稿箱 → 搜优先标题 → 核对 → 发表。";
     welcomeCta = "发这一篇 · " + shortTitle(copyTitle, 14);
     primaryCta = "发这一篇 · " + shortTitle(copyTitle, 16);
   } else if (doing.length > 0) {
@@ -170,6 +204,12 @@ function feltLoopView(board, north) {
     primaryCta = welcomeCta;
   }
 
+  /* 箱里那 8 篇和「本机推不进去的 1 篇」是两条事实。合成一句「待发 9 篇」就把
+     最容易的一步和最麻烦的一步混成一个数，人没法照着做。 */
+  const manualLine = localOnly.length
+    ? "另有 " + localOnly.length + " 篇本机待发（未进箱），要手动接力：跑 wx.js handoff 出包"
+    : "";
+
   return {
     level: level,
     level_label: levelLabel,
@@ -177,6 +217,9 @@ function feltLoopView(board, north) {
     primary_cta: primaryCta,
     welcome_cta: welcomeCta,
     copy_title: copyTitle,
+    handoff_id: handoff ? handoff.id : "",
+    handoff_mode: handoffMode,
+    manual_line: manualLine,
     waiting: waiting,
     others_waiting: others,
     noise_line: noiseLine,
@@ -217,6 +260,8 @@ function workbenchStripCopy(board, north) {
       level: felt.level,
       levelLabel: felt.level_label,
       noiseLine: "",
+      manualLine: "",
+      handoffMode: felt.handoff_mode || "",
       welcomeCta: felt.welcome_cta,
       primaryCta: felt.primary_cta,
       needsReads: Boolean(felt.needs_reads),
@@ -233,6 +278,8 @@ function workbenchStripCopy(board, north) {
     level: felt.level,
     levelLabel: felt.level_label,
     noiseLine: felt.noise_line,
+    manualLine: felt.manual_line || "",
+    handoffMode: felt.handoff_mode || "",
     welcomeCta: felt.welcome_cta,
     primaryCta: felt.primary_cta,
     needsReads: Boolean(felt.needs_reads),
@@ -328,21 +375,27 @@ function humanBoardView(board, north) {
     lines.push("你要做的：");
     lines.push(felt.you_do);
   }
+  if (felt.manual_line) {
+    lines.push("");
+    lines.push(felt.manual_line);
+  }
   if (felt.copy_title) {
     lines.push("");
-    lines.push("优先标题（可复制搜草稿箱）：");
+    lines.push(felt.handoff_mode === "local" ? "这一篇（本机待发，未进草稿箱）：" : "优先标题（可复制搜草稿箱）：");
     lines.push(felt.copy_title);
   }
+  /* 点在手的那篇若在箱里，从噪声里扣掉；若在本机（没进箱），箱里 9 篇全是噪声，不能白跳一篇。 */
+  const skipFirst = felt.handoff_mode === "box" ? 1 : 0;
   if (felt.noise_line) {
     lines.push("");
     lines.push(felt.noise_line + "：");
-    for (let i = 1; i < needSlim.length; i += 1) {
+    for (let i = skipFirst; i < needSlim.length; i += 1) {
       lines.push("- 「" + (needSlim[i].title || needSlim[i].id) + "」");
     }
-  } else if (needSlim.length > 1) {
+  } else if (needSlim.length > skipFirst) {
     lines.push("");
     lines.push("等你发表的稿：");
-    for (let i = 0; i < needSlim.length; i += 1) {
+    for (let i = skipFirst; i < needSlim.length; i += 1) {
       lines.push("- 「" + (needSlim[i].title || needSlim[i].id) + "」");
     }
   }
@@ -375,6 +428,7 @@ function humanBoardView(board, north) {
 return {
   shortTitle: shortTitle,
   pickWorkbenchArticle: pickWorkbenchArticle,
+  publishHandoff: publishHandoff,
   publishHandoffTitle: publishHandoffTitle,
   feltLoopView: feltLoopView,
   workbenchStripCopy: workbenchStripCopy,

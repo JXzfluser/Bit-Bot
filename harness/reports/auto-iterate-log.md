@@ -4530,3 +4530,28 @@ D41b2 就是钉这条，防下次有人「顺手把内联改回 CSS」。
 **未完成**：推箱（`cover` + `publish`）被 40164 挡；本周「已发/跟踪」仍 0（箱里 9 篇等人发）；`guessType` 含「跑」判 `doc` 仍未修。
 
 **下一轮建议**：① 白名单加好后把这篇推进草稿箱（`need_you` 9→10），真机点一次「我已在后台发表」；② 修 `guessType`；③ 给 long 体补自动首图。
+
+## 第 80 轮 · 2026-12-14 · 账号卡住不等于稿子卡死：给箱外那篇出一条人能走完的路
+
+**上一轮完成情况**：第 79 轮把北极星分子 0→1（一篇真稿到 `design`，审稿 0/0、人味 100、首图在），随后撞上 `errcode 40164`（出口 IP 不在白名单），稿子停在箱外（`675d0a64`）。
+**当前最大阻塞**：账号侧推不进草稿箱，而看板的交接仍只说「后台 → 草稿箱 → 搜优先标题」——箱外那篇根本搜不到，人去后台白跑一趟，最后一格永远过不去。
+**本轮目标**：把「进不了箱」和「稿不存在」分开处理；给箱外那篇一条人能独立走完的路，并让交接按「箱里 / 箱外」说两套话。
+
+**产品判断**：白名单是外部依赖，Bot 修不了；但把它讲成「稿没了」是我们的错。所以本轮不加库存、不动界面，只修交接与出口。**「待发、人只审批」的关键在「审批」**：能一键点的那篇永远优先，手动接力是降级出口，不能算闭环。
+
+**任务拆分与改动**
+1. `hosts/shared/wechat_handoff.js`（新）+ `scripts/wx.js handoff --id`：出 `handoff/{paste.html,README.md,meta.json}`；本地图内联成 data URI、摘要行从正文摘掉、`反引号` 换等宽块、底部提示条不进复制；出包前两道闸（无 html 拒、`review.draft_sha1` 对不上当前 draft 拒 `review_stale`）。
+2. `hosts/shared/wechat_human_board.js`：新增 `publishHandoff(board)` → `{id,title,mode:"box"|"local"}`；`feltLoopView` 带 `handoff_mode / handoff_id / manual_line`；`local` 模式 `you_do` 改走「跑 handoff → 双击 paste.html → 全选复制 → 粘贴 → 传封面」，不再喊「去草稿箱搜」；箱里 N 篇 + 本机 M 篇分成两句话说；文本板标题标签随模式变、噪声列表不再默认跳第一条。
+3. `scripts/prove_content_workbench.js`：B21–B28 → 55/0。
+
+**验证**：`eval_wechat --all` PASS；`harness_audit` 47/0；`check_harness` 128/0；`gate --all` 65/65（38.2s）；`moon test` 460/460；`prove_content_workbench` 55/0；`north_star --json` → `ready_this_week 1 / published_this_week 0 / ready_now 11 / need_you 9`；`wx.js doctor` 仍 `errcode 40164 / can_draft false`。
+
+**真跑读数**：`wx.js handoff --id 20261213-改了-78-轮界面-北极星还是-0` → `review_fresh true · images_inlined 1 · title_len 17 · digest 46 字 · cover 636 KB · chars 1175`，`paste.html` 875 KB；`wx board` 文本板现在先给一键那篇，再单起一句「另有 2 篇本机待发（未进箱），要手动接力：跑 wx.js handoff 出包」。
+
+**坑**：① `need_you` 只收「已在草稿箱」的稿，箱外稿天生不在里面 —— 任何拿 `need_you[0]` 当「这一次的稿」的代码，在白名单没通时都会指错；② 摘要行在 `article.html` 里是普通段落，直接粘会把摘要重复进正文；③ Markdown 反引号在 `article.html` 里没被渲染，粘进后台会露出来；④ `wx.js handoff` 的入参是 `pipe.paths.articlesDir + id`，别用 `dataRoot/wechat-mp` 当 dataRoot（会多拼一层）。
+
+**产物**：`harness/reports/2026-12-14-handoff-for-blocked-account.md`、`D-055`、稿目录下 `handoff/`（paste.html 875 KB / README.md / meta.json）。
+
+**未完成**：白名单未通（`need_you` 仍 9，`published_this_week` 仍 0）；`manual_line` 只进 CLI 板、未上 GUI 条子；`guessType` 含「跑」判 `doc`；long 体自动首图。
+
+**下一轮建议**：① 白名单通了 → `cover` + `publish` 推本周新稿进箱（9→10），真机点一次「我已在后台发表」，让 `published_this_week` 动起来；② 白名单没通 → 用手动接力真走一遍（出包 → 粘 → 发表 → `track` 回填），把「没人走过这条路」的假设换成一条真读数；③ `manual_line` 是否上 GUI 条子，等一次真实使用再定。

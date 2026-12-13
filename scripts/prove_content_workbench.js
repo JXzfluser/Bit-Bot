@@ -419,6 +419,75 @@ function cdpUp() {
   fs.rmSync(tmp, { recursive: true, force: true });
 }
 
+/* ── B· 箱外那篇怎么交接：不许让人去搜一个搜不到的标题 ────────────── */
+{
+  const { buildPackage } = require(path.join(REPO, "hosts/shared/wechat_handoff.js"));
+  const crypto = require("crypto");
+  const sha1 = (t) => crypto.createHash("sha1").update(String(t || "")).digest("hex");
+
+  const bBox = {
+    ok: true,
+    need_you: [
+      { id: "box1", title: "箱里那篇", who: "you" },
+      { id: "box2", title: "箱里第二篇", who: "you" },
+    ],
+    bot_doing: [{ id: "fresh9", title: "本周新稿", who: "bot", status: "本机已排版" }],
+    north: { published_this_week: 0, reads_n: 0, new_ready_this_week: { id: "fresh9", title: "本周新稿" } },
+  };
+  const fBox = feltLoopView(bBox);
+  if (fBox.handoff_mode === "box" && fBox.copy_title === "箱里那篇" && fBox.others_waiting === 1) {
+    ok("B21 箱里有稿时先点箱里那篇（一键就能闭环），本周新稿不抢这次审批");
+  } else bad("B21", JSON.stringify({ mode: fBox.handoff_mode, copy: fBox.copy_title, others: fBox.others_waiting }));
+  if (/1 篇本机待发/.test(fBox.manual_line) && /wx\.js handoff/.test(fBox.manual_line)) {
+    ok("B22 「箱里 1 篇 + 本机还压着 1 篇」说成两件事，且给出手动接力的命令");
+  } else bad("B22", fBox.manual_line);
+
+  const bLocal = {
+    ok: true,
+    need_you: [],
+    bot_doing: [{ id: "fresh9", title: "本周新稿", who: "bot", status: "本机已排版" }],
+    north: { published_this_week: 0, reads_n: 0 },
+  };
+  const fLocal = feltLoopView(bLocal);
+  const copyLocal = workbenchStripCopy(bLocal);
+  if (fLocal.handoff_mode === "local" && fLocal.copy_title === "本周新稿" && /paste\.html/.test(fLocal.you_do) && /全选复制/.test(fLocal.you_do)) {
+    ok("B23 箱里空了只剩本机待发：交接改走手动接力，不再喊「去草稿箱搜标题」");
+  } else bad("B23", JSON.stringify({ mode: fLocal.handoff_mode, copy: fLocal.copy_title, you: fLocal.you_do }));
+  if (!copyLocal.canAttest) ok("B24 没进箱的稿不许点「我已在后台发表」（那是记账，不是发表）");
+  else bad("B24", JSON.stringify({ can: copyLocal.canAttest }));
+
+  const tmp2 = fs.mkdtempSync(path.join(require("os").tmpdir(), "wbh-"));
+  const art = path.join(tmp2, "wechat-mp", "articles", "a1");
+  fs.mkdirSync(path.join(art, "cards"), { recursive: true });
+  const png = path.join(art, "cards", "cover-01.png");
+  fs.writeFileSync(png, Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+  const draft = "# t\n\n摘要：这一行只为摘要框准备。\n\n正文里 \`node scripts/x.js\` 是个命令。\n";
+  fs.writeFileSync(path.join(art, "draft.md"), draft);
+  fs.writeFileSync(path.join(art, "article.html"),
+    '<p><img data-local="' + png + '" /></p>\n<p>摘要：这一行只为摘要框准备。</p>\n<p>正文里 \`node scripts/x.js\` 是个命令。</p>');
+  fs.writeFileSync(path.join(art, "review.json"), JSON.stringify({ ok: true, draft_sha1: sha1(draft) }));
+  fs.writeFileSync(path.join(art, "meta.json"), JSON.stringify({ digest: "一句摘要。" }));
+  fs.writeFileSync(path.join(art, "state.json"), JSON.stringify({ id: "a1", title: "甲稿", stage: "design" }));
+
+  const pack = buildPackage({ dir: art, id: "a1" });
+  const paste = pack.ok ? fs.readFileSync(pack.files.paste_html, "utf8") : "";
+  if (pack.ok && pack.checks.review_fresh && pack.checks.title_len_ok) {
+    ok("B25 handoff 出包：审稿对得上当前正文才给包（对不上就先让人重审）");
+  } else bad("B25", JSON.stringify(pack));
+  if (/data:image\/png;base64,/.test(paste) && !/data-local=/.test(paste)) {
+    ok("B26 粘贴页把本地图内联成 data URI（双击打开就看得见图）");
+  } else bad("B26", paste.slice(0, 200));
+  if (!/摘要：这一行/.test(paste) && /font-family:Menlo/.test(paste)) {
+    ok("B27 摘要行不重复进正文、反引号换成等宽块（粘进后台不露 Markdown 记号）");
+  } else bad("B27", paste.slice(0, 400));
+
+  fs.writeFileSync(path.join(art, "review.json"), JSON.stringify({ ok: true, draft_sha1: "stale" }));
+  const stale = buildPackage({ dir: art, id: "a1" });
+  if (!stale.ok && stale.code === "review_stale") ok("B28 稿子改过没重审：出包被拦（不拿旧结论换新正文）");
+  else bad("B28", JSON.stringify(stale));
+  fs.rmSync(tmp2, { recursive: true, force: true });
+}
+
 /* ── B· 回填栏的三处接线（静态） ───────────────────────────────── */
 {
   const html = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");

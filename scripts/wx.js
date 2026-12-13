@@ -491,6 +491,25 @@ async function main() {
     return;
   }
 
+  /* handoff：本机待发但进不了草稿箱时，出一条人能自己走完的路。
+     账号白名单（40164）是人的活儿，不该让稿子跟着一起卡死。 */
+  if (cmd === "handoff") {
+    const hit = resolveArticleId(pipe, a);
+    if (!hit.ok) return fail(hit.error, hit);
+    const handoff = require(path.join(REPO, "hosts/shared/wechat_handoff.js"));
+    const r = handoff.buildPackage({ dir: path.join(pipe.paths.articlesDir, hit.id), id: hit.id });
+    if (!r.ok) return fail(r.code, r);
+    say({
+      ok: true,
+      id: r.id,
+      dir: r.dir,
+      files: r.files,
+      checks: r.checks,
+      hint: "双击 paste.html 全选复制 → 后台新建图文粘贴 → 传封面 → 发表",
+    });
+    return;
+  }
+
   if (cmd === "cover") {
     if (!a.file) return fail("缺 --file");
     const r = await mp.addMaterialImage(a.file);

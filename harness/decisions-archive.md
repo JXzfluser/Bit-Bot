@@ -319,3 +319,9 @@ Box 一开机就 `Cannot find module`，只是没人打完包再 require 一遍�
 症状：给人用的主键「复制 · 发这一篇」只复制标题；换成复制正文后连踩三层——裸 id 传进 runtime 恒 `article_id_required`、按 IPC 结构读 runtime 返回值得到 `[object Object]`（它只回 preview+sha1）、渲染端 `clipboard.write` 非手势被拒。
 决策：① runtime 的只读方法一律收对象，preload 可能传裸 id，所以入参先归一（`typeof payload === "object" ? payload : {id: payload}`）；② IPC 与 runtime **同一方法必须同一形状**，页面只写一套读法；③ 需要整篇正文时走主进程（`bitbot:copy-article-body` 读文件 + `clipboard.write({text,html})`），正文不进网页内存、不破只读面边界；④ 主键要是「人真正要带走的东西」（正文），标题降次键。
 验收：`prove_content_workbench` S4（主进程双格式、正文不回渲染端）/ S5（三处裸 id 归一）；真机 `pbpaste` + `osascript` 双证据。
+
+## D-043 一次失败只留一块（2026-12-13，第 68 轮）
+症状：同一次失败在群里被写成四层——`【升级给人】质量闸未过` 卡、成员行「回复失败」、`【验收】FAIL · 第 3/3 次 · 第 1 棒` 卡、「停在情报侦察员…」下一步条，同一句原因出现两到三次；用户的原话是「这界面怎么看着那么变扭」。
+决策：① 失败卡标题写人话（`第 N 棒没跑通 · 谁 · 第 n/max 次`），机器腔 `【验收】PASS/FAIL` 不许回界面；② 红卡落位后**向前吸收**紧邻的升级卡与「回复失败」成员行（`roomAbsorbFailureNeighbors`），吸收数写 `dataset.absorbed` 便于真机量；③ 汇总卡凡已在上方红卡点过名的失败成员，不再复述原因、不再画接力链（全红时整卡只留「收了几份 / 有没有产物 / 重新执行」）；④ 一份都没收到时不并排写「未收齐（部分完成）」——`收齐 0/1` 已经说完了。
+坑：吸收必须在 `roomAppend` **之后**调用；未进 DOM 时 `previousElementSibling` 恒为 null（首版就死在这，实测 `absorbed=""`）。
+验收：`prove_agency_qa_verdict` 7/0（新增机器腔负向 + 吸收顺序断言）；真机 `esc=0 / qaFail=1 / err=0`，截图 `/tmp/f4.png`。

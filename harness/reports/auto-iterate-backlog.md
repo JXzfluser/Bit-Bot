@@ -479,3 +479,7 @@
 | P0 | 推箱被 `40164`（出口 IP 不在白名单）挡住，此前误记为「未认证 48001」 | next | 人把当前出口 IP 加进 后台 → 设置与开发 → 基本配置 → IP 白名单；再 `wx.js cover` + `wx.js publish`，`need_you` 9→10 | `wx.js doctor`（`can_draft=false, errcode=40164`）；第 79 轮报告 | 人 + 产品 |
 | P2 | `issue_loop` 的 `guessType` 把含「跑」的标题判成 `doc`（#54/#55/#56 连续判错） | next | 改成按 `--type` 优先、标题只做兜底；补一条单测 | `scripts/issue_loop.js` | 实现 |
 | P2 | long 体稿件没有自动首图，`publish_readiness` 会拦在「正文一张图都没有」 | next | 落稿后自动出一张 1200×511 首图并写进 `cards/` | `scripts/publish_readiness.js`；第 79 轮坑 2 | 实现 |
+| P0 | 白名单未通时，箱外那篇稿没有任何人能走完的出口，交接还喊「去草稿箱搜标题」 | done | `wx.js handoff` 出 `paste.html/README.md/meta.json`（图内联、摘要不重复、反引号换等宽块），交接按 `box/local` 两套话术 | `harness/reports/2026-12-14-handoff-for-blocked-account.md`；`prove_content_workbench` B21–B28（55/0）；第 80 轮 | 产品 |
+| P1 | 箱里 9 篇 + 本机 2 篇被一句「另有 N 篇已就绪」混成一个数 | done | `manual_line` 单起一句「另有 N 篇本机待发（未进箱），要手动接力」；噪声只数箱里 | `prove_content_workbench` B21/B22；`wx board` 文本板；第 80 轮 | 实现 |
+| P1 | 手动接力这条路还没被真人走过一次（粘贴会不会散表、封面尺寸够不够） | next | 真走一遍：出包 → 后台粘贴 → 发表 → `wx.js track --read <n>`，记下耗时与表格/图片是否完好 | `data/wechat-mp/articles/20261213-改了-78-轮界面-北极星还是-0/handoff/README.md` | 人 + 产品 |
+| P2 | `manual_line` 只在 CLI 板出现，GUI 条子看不到箱外稿的出口 | next | 等一次真实使用再决定是否占条子第三行（用户对侧栏行数敏感） | `hosts/shared/wechat_human_board.js`；第 80 轮报告「没做的」 | 产品 + 设计 |
