@@ -16,7 +16,7 @@ const os = require("os");
 const path = require("path");
 
 const REPO = path.resolve(__dirname, "..");
-const { judgeNewsItem, auditAccount, formatReport, digestIssue, titleIssue, proposeDigest, planFixes, MIN_CHARS } = require(path.join(REPO, "scripts/publish_readiness.js"));
+const { judgeNewsItem, auditAccount, formatReport, digestIssue, titleIssue, proposeDigest, planFixes, precheckLocalDigest, MIN_CHARS } = require(path.join(REPO, "scripts/publish_readiness.js"));
 const { planFit, fitOne } = require(path.join(REPO, "scripts/fit_first_card.js"));
 
 let pass = 0;
@@ -134,6 +134,45 @@ ok("P6 极短引导（130 字）放行", brief.verdict === "ready", JSON.stringi
   ok("P18b 没源的判 manual，不装能改", plan.plans[1].action === "manual" && /人拍板|改不了/.test(plan.plans[1].why), JSON.stringify(plan.plans[1]));
   ok("P18c 计划只读：draft.md 没被动过", /数据来源/.test(fs.readFileSync(path.join(art, "draft.md"), "utf8")));
   fs.rmSync(tmpPlan, { recursive: true, force: true });
+
+  /* ---- P19–P22 发布前再核一次：publish 会把本机摘要原样写回后台 ----
+   * 第 51 轮真踩：补完首图 publish，后台摘要从成句退回家机器垃圾，全程没报错。 */
+  const tmpPub = fs.mkdtempSync(path.join(os.tmpdir(), "prepub-"));
+  function seedPub(articleId, meta, draft) {
+    const d = path.join(tmpPub, "wechat-mp", "articles", articleId);
+    fs.mkdirSync(d, { recursive: true });
+    fs.writeFileSync(path.join(d, "meta.json"), JSON.stringify(meta));
+    fs.writeFileSync(path.join(d, "draft.md"), draft);
+    return d;
+  }
+  seedPub("good", { title: "好标题，句子完整", digest: "把查数、成稿、发群三步交给同一个 Agent，每周能省下 90 分钟。" }, "正文\n");
+  const pcOk = precheckLocalDigest("good", { dataRoot: tmpPub });
+  ok("P19 本机摘要成句 → 放行", pcOk.ok === true, JSON.stringify(pcOk));
+
+  seedPub("bad", { title: "2 次回滚后，我为什么还留着这版 Skill", digest: " 2 次回滚后，我为什么还留着这版 Skill 上周，我把同一版 Skill 又跑了一遍：20 条 brief，每条 3" },
+    "上周，我把同一版 Skill 又跑了一遍：20 条 brief，每条 3 次。分数涨了，我还是把它回滚了。\n");
+  const pcBad = precheckLocalDigest("bad", { dataRoot: tmpPub });
+  ok("P20 本机摘要不成句 → 拦住并说清毛病", pcBad.ok === false && pcBad.code === "digest_not_speakable" && /摘要/.test(pcBad.issue), JSON.stringify(pcBad));
+  ok("P20b 拦住的同时给出正文里那句", /把同一版 Skill/.test(pcBad.proposal), pcBad.proposal);
+  ok("P20c 提案自己过闸（不是拿半句换半句）", digestIssue(pcBad.proposal, { title: "2 次回滚后，我为什么还留着这版 Skill" }) === "");
+
+  ok("P21 没有 meta.json → 报 no_meta，不抛异常", precheckLocalDigest("nope", { dataRoot: tmpPub }).code === "no_meta");
+
+  /* P22 真拦在 publish 上：子进程跑 wx.js，退出码 2，且没有走到建稿那一步。 */
+  const cp = require("child_process");
+  const run = cp.spawnSync(process.execPath, [path.join(REPO, "scripts/wx.js"), "publish", "--id", "bad"], {
+    env: Object.assign({}, process.env, { BITBOT_DATA_ROOT: tmpPub }),
+    encoding: "utf8",
+  });
+  ok("P22 publish 被摘要闸拦下（rc=2，不装发布成功）", run.status === 2 && /digest_not_speakable/.test(run.stdout), "rc=" + run.status + " out=" + String(run.stdout).slice(0, 120));
+  ok("P22b 拦下时本机 meta 没被偷偷改过", JSON.parse(fs.readFileSync(path.join(tmpPub, "wechat-mp", "articles", "bad", "meta.json"), "utf8")).digest.startsWith(" 2 次回滚"));
+
+  const runForce = cp.spawnSync(process.execPath, [path.join(REPO, "scripts/wx.js"), "publish", "--id", "bad", "--force-digest"], {
+    env: Object.assign({}, process.env, { BITBOT_DATA_ROOT: tmpPub }),
+    encoding: "utf8",
+  });
+  ok("P23 --force-digest 是显式逃生门（不再卡在摘要闸）", !/digest_not_speakable/.test(runForce.stdout), String(runForce.stdout).slice(0, 120));
+  fs.rmSync(tmpPub, { recursive: true, force: true });
 
   /* ---- P9–P12 首图接进正文 ---- */
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "fitcard-"));

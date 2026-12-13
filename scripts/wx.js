@@ -13,6 +13,8 @@
  *   node scripts/wx.js design --id <id>
  *   node scripts/wx.js cover --id <id> --file cover.png
  *   node scripts/wx.js publish --id <id>            # 只进草稿箱
+ *   node scripts/wx.js publish --id <id> --fix-digest   # 本机摘要不成句时，先用正文那句替换再发
+ *   node scripts/wx.js publish --id <id> --force-digest # 明知摘要不对也要发（会原样写回后台）
  *   node scripts/wx.js publish --id <id> --live --yes   # 真群发（不可撤回）
  *   node scripts/wx.js drafts                       # 列草稿箱（title/media_id）
  *   node scripts/wx.js dup [--drafts] [--all]       # 本机稿件里哪几篇是同一件事的两个版本
@@ -510,6 +512,20 @@ async function main() {
       say(r);
       if (!r.ok) process.exitCode = 2;
       return;
+    }
+    /* publish 会把本机 meta.digest 写回后台。本机那行还是机器垃圾时，这一次
+       会静默覆盖掉后台已经修好的摘要（第 51 轮真踩过），所以先核再发。 */
+    const { precheckLocalDigest, syncLocalDigest } = require(path.join(REPO, "scripts/publish_readiness.js"));
+    const gate = precheckLocalDigest(id, { dataRoot: dataRoot() });
+    if (!gate.ok && a["force-digest"] !== true) {
+      if (a["fix-digest"] === true && gate.proposal) {
+        syncLocalDigest(dataRoot(), id, gate.proposal);
+        process.stderr.write("摘要先写本机：「" + gate.proposal + "」\n");
+      } else {
+        say(gate);
+        process.exitCode = 2;
+        return;
+      }
     }
     const r = await pipe.publishDraft(id);
     say(r);

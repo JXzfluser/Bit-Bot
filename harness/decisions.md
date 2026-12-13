@@ -1,4 +1,4 @@
-# 决策记录（最近 7 条：D-021 ~ D-027；更早的 D-001 ~ D-020 见 `decisions-archive.md`）
+# 决策记录（最近 8 条：D-021 ~ D-028；更早的 D-001 ~ D-020 见 `decisions-archive.md`）
 
 > 只写「以后会照着做」的结论：为什么这么定、边界在哪、怎么验证。
 > 新决策追加在末尾，编号递增；超过 80 行就把最老的挪进归档（归档只留痕，不改结论）。
@@ -66,3 +66,14 @@
 ② 修法只用正文里的一句（优先 `<文章>/digest.txt`，其次 `proposeDigest`），挑不出来就报「要人写」，不编；
 ③ 标题只报不改；④ `--apply` 写回账号后必须同步本地 `digest` 与 `media_id`（`draft/update` 可能换 id，
 不回写就制造幽灵稿）。验收：`prove_publish_readiness` P13–P18。
+
+## D-028 发布前再核一次摘要：publish 会把本机那行写回后台
+
+症状：第 51 轮给《2 次回滚后》补首图，review/design 都过，publish 返回 `ok:true`、草稿仍 10 篇、
+图的 `src` 已在真图床——但后台摘要从「上周，我把同一版 Skill 又跑了一遍…」退回成本机那行机器垃圾
+「 2 次回滚后…每条 3」。根因：`wechat_pipeline.draftPayload` 是 `meta.digest || autoDigest(body)`，
+本机 `meta.json` 里的旧垃圾优先，publish 原样写回。第 50 轮的闸只在「核账号」时看一眼，挡不住写。
+决策：① `publish` 前先过 `precheckLocalDigest(id)`：本机摘要不成句就**不发**（rc=2，打印毛病与正文里那句可用的话），
+`--fix-digest` 先写本机再发，`--force-digest` 是显式逃生门（会原样写回后台，必须人有意为之）；
+② 顺手把本机 4 篇坏摘要修掉：后台有真值的抄后台（它是人已经看过的），否则用正文里那句，挑不出来就留着报；
+③ 结论：**判据要贴在写入点上，不能只贴在盘点脚本里**——同一份判断，写之前跑才拦得住。验收：`prove_publish_readiness` P19–P23。

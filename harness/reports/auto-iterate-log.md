@@ -3514,3 +3514,64 @@ HEAD 快照（`git archive HEAD`）同一脚本 58 files 全绿，说明是我�
 - 两篇无图：出图 → `fit_first_card` → review → design → publish（review 的 `draft_sha1` 会变，必须重审）。
 - 幽灵稿《Flash…》：请人决定删/补源；补源还能顺手把「从后台把稿子接回本机」这条路走通。
 - `autoDigest` 根因修复（需扩提交边界到 `hosts/shared/`）。
+
+---
+
+## 第 51 轮（2026-12-13）：补进来的那篇，和它顺手撞出来的一个洞
+
+**三行结论**
+
+- 上一轮（第 50 轮）：摘要/标题进判据，真修 3 篇机器摘要，后台「能发」7 篇（新判据）。
+- 当前最大阻塞：仍是 0 篇发表（人闸）；往里一层是 3 篇「先修」等着 Bot 自己修，其中 2 篇只差一张正文图。
+- 本轮目标：把《2 次回滚后，我为什么还留着这版 Skill》补到「待发」，并把「补图 → 发布」这条路真跑一遍。
+
+**需求评审（为什么选这个）**
+
+| 候选 | 用户价值 | 证据强度 | 成本 | 风险 | 可验证 |
+|---|---|---|---|---|---|
+| A 给《2 次回滚后》补首图走完 publish | 高（+1 篇真待发） | 强（后台真字段 body_imgs=0） | 中 | 低 | 强（`publish_readiness` + 后台字段） |
+| B 同题两版收口（删/合并） | 高 | 强 | 高 | 需人拍板（D-019） | 中 |
+| C 幽灵稿逆向导入（后台 → 本机源） | 中（一次性场景） | 中 | 高 | 中（可能造出假源） | 中 |
+
+选 A：唯一「Bot 独立能闭环、且直接抬北极星分子」的一项；B 卡在人，C 一次只影响 1 篇、
+且没有第二例证明这条路值得先建。执行中顺带撞出 publish 写回摘要的洞（见下），本轮一并堵上。
+
+**任务拆分与执行**
+
+1. 出图：写 `arch` spec → `wx.js card --check --draft` 过闸（首轮被拦 `accent_not_in_title` + 4 处 `words_not_in_draft`，
+   按「图字不符就改图或改稿」改成正文原话）→ 渲 1080×1760 → 看图改两处（双 chip 折行、半句说明）→ 只留终版。
+   spec 同时进 `harness/evals/wechat/card-specs/arch-rollback.json`，成为出图闸第 4 张真卡基线（首次覆盖双 chip 循环）。
+2. 进正文：`fit_first_card --apply`（首图插 `draft.md` 最前）→ `review`（`draft_sha1` 更新）→ `design` → `publish`
+   （`ok:true`，草稿仍 10 篇、`media_id` 换新已回写 `publish.json`、正文图在真图床）。
+3. **撞洞**：发布后后台摘要从成句退回本机旧垃圾（` 2 次回滚后…每条 3`）。根因 `draftPayload` 是
+   `meta.digest || autoDigest(body)`——本机旧值优先，publish 原样写回。第 50 轮的闸只挡盘点，不挡写入。
+   扫本机：另有 4 篇 `meta.digest` 是坏值，其中正是下一轮要补图的《6 步从找题走到待发》。
+4. 堵洞：`publish_readiness.precheckLocalDigest(id)`（只读）+ `wx.js publish` 前闸（不成句 → rc=2 不发；
+   `--fix-digest` 先写本机再发；`--force-digest` 显式逃生）。本机 4 篇坏摘要一并修掉（后台有真值抄后台，否则用正文那句）。
+5. 门禁：`prove_publish_readiness` 34 → **42 条**（P19–P23：放行/拦住/提案自己过闸/无 meta 不抛/子进程真拦在 publish 上/
+   `--force-digest` 是逃生门）；`prove_wx_card_spec` 30 → **32**（新基线 + V3d）。
+6. 文档与决策：`docs/wechat-content/10-face.md` 增「六、发布前再核一次」「七、验收」；`D-028`。
+
+**数字（后台真字段）**
+
+| 指标 | 第 50 轮末 | 本轮 |
+|---|---:|---:|
+| 草稿箱 | 10 | 10 |
+| 正文有图 | 7 | **8** |
+| 能发 | 7 | **8** |
+| 先修 | 3 | **2** |
+| 本机无源（幽灵稿） | 1 | 1 |
+
+**验证**
+
+- `prove_publish_readiness` **42/42**；`prove_wx_card_spec` **32/32**。
+- `eval_wechat --all` **PASS**；`harness_audit` **47/0**；`check_harness` **128/0**。
+- `gate --all` **62/62**（31.3s）；`moon test` **460/460**。
+- 产物：`harness/reports/2026-12-13-publish-gate.md`、`harness/reports/2026-12-13-publish-gate.json`。
+
+**没做完 / 下一轮建议**
+
+- 《6 步从找题走到待发》：先让人定「同题两版留哪篇」，再决定补不补图（补了会让「能发」到 9，但两篇讲同一件事）。
+- 《Flash…》幽灵稿：删还是补源，仍等人拍板（D-019 只报不删）。
+- `autoDigest` 根因（`hosts/shared/wechat_pipeline.js`）仍超提交边界；现在三处判据 + 发布前闸挡得住伤害，没修源头。
+- 本机图账本 `legacy`（无 spec 侧车）还有一批，本轮补 1 张。

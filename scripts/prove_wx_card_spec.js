@@ -34,7 +34,7 @@ function eq(name, got, want) {
 }
 
 const SPECS = path.join(ROOT, "harness/evals/wechat/card-specs");
-const FIXTURES = ["arch-agent-loop.json", "arch-thin-shell.json", "arch-zero-topics.json"];
+const FIXTURES = ["arch-agent-loop.json", "arch-thin-shell.json", "arch-zero-topics.json", "arch-rollback.json"];
 
 function loadFixture(f) {
   return JSON.parse(fs.readFileSync(path.join(SPECS, f), "utf8"));
@@ -76,6 +76,11 @@ const codes = (r) => (r.errors || []).map((e) => e.code + "@" + e.field);
     const r = validateSpec(loadFixture(f));
     eq("V3 " + f + " 0 error", r.errors.length, 0);
   }
+  /* 前 3 张的循环都是 1 个 chip；这张是第 1 张真渲出来的双 chip 循环，
+     补上「循环讲得清」的那条路（单 chip 只报 warn，双 chip 才算讲清）。 */
+  const twoChip = validateSpec(loadFixture("arch-rollback.json"));
+  ok("V3d 双 chip 循环的真卡也 0 error", twoChip.errors.length === 0 && (loadFixture("arch-rollback.json").cards[0].loop || []).length === 2,
+    JSON.stringify(twoChip.errors));
   const thin = validateSpec(loadFixture("arch-thin-shell.json"));
   ok("V3b 28 字 chip 说明只报 near_limit 不拦", (thin.warnings || []).some((w) => w.code === "near_limit") && thin.errors.length === 0);
 }

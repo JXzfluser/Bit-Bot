@@ -1,6 +1,6 @@
 # BitBot 自主迭代 Backlog
 
-更新：2026-12-13（第 50 轮：摘要/标题门面闸 + 幽灵稿判据；真改 3 篇摘要，后台「能发」7 篇但判据已收紧）
+更新：2026-12-13（第 51 轮：给《2 次回滚后》补首图走到待发，能发 7→8；撞出 publish 会把本机旧摘要写回后台，加发布前闸 + 修本机 4 篇坏摘要）
 
 北极星：Bot 驱动的一个人的内容团队 OS，每周由 Bot 自主推进到「待发、人只审批」的闭环篇数。
 
@@ -8,6 +8,10 @@
 
 | 优先级 | 任务 | 状态 | 验收标准 | 证据 / 产物 | 负责人 |
 | --- | --- | --- | --- | --- | --- |
+| P0 | `plan` 与北极星「待发」口径收口 | next | 两处数一致：同一时刻说「几篇等发表」只出一个数；不一致时说明差在哪（草稿箱 vs 本机） | `wx.js plan` 的「12 篇等发表」vs `north-star-latest.md` 的 7 篇；第 44 轮起挂了 | 产品 + Harness |
+| P0 | 《2 次回滚后，我为什么还留着这版 Skill》补首图 | done | arch spec 过闸（11 词全在正文）、渲 1080×1760、`fit_first_card` 插正文、review/design/publish 走完；后台 `body_imgs` 0→1、草稿仍 10 篇、图在真图床 | `cards/arch-1797150791426.png`、`harness/evals/wechat/card-specs/arch-rollback.json`、`2026-12-13-publish-gate.md`；第 51 轮 | 产品 + 设计 |
+| P0 | publish 前核摘要（挡住「发布成功、门面被换掉」） | done | 本机摘要不成句时 publish 不发（rc=2）；`--fix-digest` 先写本机再发；`--force-digest` 显式逃生；P19–P23 绿 | `scripts/publish_readiness.js` `precheckLocalDigest`、`scripts/wx.js publish`、`prove_publish_readiness` 42/42；`D-028`；第 51 轮 | 产品 + Harness |
+| P0 | 本机 4 篇坏 `meta.digest` | done | 后台有真值抄后台，否则取正文里那句；本机扫描 0 篇坏值 | 日志第 51 轮对照表；`syncLocalDigest` | 产品 |
 | P0 | AE-17 群协作显式点名修复 | done | `mentioned_only` / `all` 不再被成员自决筛空；`bot_discretion` / `auto_route` 不变；AE 全量 26/26 | `hosts/desktop/product_surface.js`；`eval/run.js` 26/0、AE-17 单场景 1/0；本日志第 23 轮 | 产品 + Host |
 | P0 | Android 单测编译修复 | done | 不再依赖 `com.sun.net.httpserver`；`TaskCommandUiWiringTest` 4/4；不改产品默认首屏 | `TaskCommandUiWiringTest.kt`；`compileUniversalDebugUnitTestKotlin` 成功、目标用例 4/4 | Android + 测试 |
 | P0 | Android 27 个既有 UI 失败 | done | 全量 `testUniversalDebugUnitTest` 0 failed；不改默认 `AppTab.Workspace` | `MainActivity.openChat()` + `bitbot://chat`；5 个测试类显式直达聊天；`TaskCommandSheet` 回调回主线程；全量 250/250；日志第 24 轮 | Android + 测试 |
@@ -25,7 +29,7 @@
 | P0 | `decisions.md` 超 80 行（audit 恒红） | done | 主文件 ≤80 行；`harness_audit` 47/0；归档不改结论 | D-011~D-015 原样移入 `harness/decisions-archive.md`；`D-021` | Harness |
 | P1 | `scripts/` 里 10 处 `PATH="${HOME}/.moon/bin:$PATH"` 同一颗雷 | next | 每个脚本「PATH 有 moon 就不覆盖」；各自跑一遍有真实回执 | `stage_kernel.sh`、`start-runtime.sh`、`deploy_local.sh`、`prove_*.sh`；日志第 45 轮记账 | Harness |
 | P1 | 同题两版「留哪篇」建议 | later | 给一条可执行建议（留 review 过、有图的那篇），删除仍由人点；不自动删 | `drafts --check` 的 duplicates 段；`D-019` | 产品 |
-| P1 | 那 1 组真实同题两版 | blocked | 人决定删哪篇后，按 `media_id` 从草稿箱删除，箱内 10 → 9 篇 | 《一个人的内容团队：6 步…》`needs_fix` / 《一篇稿只让我做 2 次判断…》`ready` | 人 + 产品 |
+| P1 | 那 1 组真实同题两版 | blocked | 人决定删哪篇后，按 `media_id` 从草稿箱删除，箱内 10 → 9 篇；**定之前不给《6 步…》补图**（补了能发 8→9，但两篇讲同一件事） | 《6 步从找题走到待发》`needs_fix`（缺图）/《一篇稿只让我做 2 次判断…》`ready`；第 51 轮结论 | 人 + 产品 |
 | P1 | 门禁对墙外站点的硬依赖 | done | 真网络用例按候选取本机可达站点；全不可达时明确 SKIP 并报数，不冒充通过/失败 | `scripts/prove_stage_artifact_contract.js` G3-06（example.com→baidu），109/0 | Harness |
 | P1 | 长指令拆分风险复核 | done | 粘贴/fill 含换行只产生一条 user message；`Shift+Enter` 换行不发送；`prove_composer_multiline` 绿；归属写入报告 | 复现：粘贴/fill 正确；`keyboard.type` 裸 `\\n` 为自动化反模式；`harness/reports/2026-12-12-composer-multiline.md`；`scripts/prove_composer_multiline.js` | 产品 + Host |
 | P1 | `wx.js card` 子命令 | done | `wx.js card --file <json>` 复用 `wx_cards.js`；不再要求调用方区分 Electron/Chrome | `renderCardsFromSpec`；`prove_wx_card_cli` 4/0；`harness/reports/2026-12-12-sim-wait-and-wx-card.md` | Harness |

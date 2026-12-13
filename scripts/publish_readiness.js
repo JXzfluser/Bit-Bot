@@ -318,6 +318,50 @@ function syncLocalDigest(root, localId, digest) {
   return true;
 }
 
+/**
+ * 发布前最后一道：`publish` 会把本机 `meta.digest` 原样写回后台
+ * （`wechat_pipeline.draftPayload` 是 `meta.digest || autoDigest(body)`）。
+ *
+ * 第 51 轮真踩了一次：给《2 次回滚后》补首图 → review → design → publish，
+ * 后台摘要从「上周，我把同一版 Skill 又跑了一遍…」退回成本机那行机器垃圾
+ * 「 2 次回滚后…每条 3」。发布成功了、草稿还在、图也在，只有门面被悄悄换掉，
+ * 没有任何一步报错——正是第 50 轮那道闸要防的东西，走了另一扇门进来。
+ *
+ * 所以判据不能只在「核账号」时用一次，写账号之前必须再看一眼本机那一行。
+ * 只读；要不要改由调用方决定（`syncLocalDigest` 负责写）。
+ */
+function precheckLocalDigest(articleId, opts) {
+  const o = opts || {};
+  const root = o.dataRoot || dataRoot();
+  const dir = path.join(root, "wechat-mp", "articles", String(articleId || ""));
+  const mj = path.join(dir, "meta.json");
+  if (!fs.existsSync(mj)) return { ok: false, code: "no_meta", hint: "本机没有这篇的 meta.json，publish 无从取值" };
+  let meta = {};
+  try { meta = JSON.parse(fs.readFileSync(mj, "utf8")); } catch (err) {
+    return { ok: false, code: "meta_unreadable", hint: "读不懂 meta.json：" + String((err && err.message) || err) };
+  }
+  const digest = String(meta.digest || "");
+  const issue = digestIssue(digest, { title: meta.title || "" });
+  if (!issue) return { ok: true, digest };
+  let body = "";
+  try { body = fs.readFileSync(path.join(dir, "draft.md"), "utf8"); } catch (_) { body = ""; }
+  const prop = body ? proposeDigest(body, { title: meta.title || "", max: DIGEST_MAX }) : null;
+  /* proposeDigest 返回 { digest, source }，这里只要那一行字——直接透传会把
+     `[object Object]` 拼进给人看的提示里（P20b 抓到的）。 */
+  const proposal = prop && prop.digest ? String(prop.digest) : "";
+  return {
+    ok: false,
+    code: "digest_not_speakable",
+    title: String(meta.title || ""),
+    digest,
+    issue,
+    proposal,
+    hint: "这一行发出去就是读者在列表页看到的摘要。" + (proposal
+      ? "正文里有一句能用：「" + proposal + "」——加 --fix-digest 就写本机再发。"
+      : "正文里挑不出一句能当摘要的，先改稿；确实要发加 --force-digest。"),
+  };
+}
+
 async function applyFixes(acc, opts) {
   const o = opts || {};
   const root = o.dataRoot || dataRoot();
@@ -454,5 +498,5 @@ if (require.main === module) main().catch((e) => {
 module.exports = {
   judgeNewsItem, auditAccount, formatReport, digestIssue, titleIssue,
   proposeDigest, planFixes, formatFixes, applyFixes, localIndex,
-  syncLocalMediaId, syncLocalDigest, normText, MIN_CHARS, DIGEST_MAX,
+  syncLocalMediaId, syncLocalDigest, precheckLocalDigest, normText, MIN_CHARS, DIGEST_MAX,
 };

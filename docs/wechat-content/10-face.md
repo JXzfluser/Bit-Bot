@@ -69,3 +69,28 @@ node scripts/publish_readiness.js --fix --apply   # 真改摘要
 `scripts/prove_publish_readiness.js` P1–P18（34 条），其中 P13–P18 是这道门面闸：
 五类摘要毛病各一条、标题砍断一条、短标题不误报一条、提案只从正文挑且自己过闸、
 幽灵稿判 manual、干跑不动盘。
+
+## 六、发布前再核一次：publish 会把本机那行写回后台
+
+`wechat_pipeline.draftPayload` 取的是 `meta.digest || autoDigest(body)` —— **本机 `meta.json` 里
+那行旧摘要在前**。所以账本修好的摘要，只要再跑一次 `publish` 就会被本机旧值覆盖回去。
+
+第 51 轮真踩了一次：给《2 次回滚后》补首图 → review → design → publish，回执 `ok:true`、草稿还是 10 篇、
+图的 `src` 已在真图床，唯独后台摘要从成句退回家机器垃圾。**发布是成功的，门面是被悄悄换掉的。**
+
+所以判据贴在写入点上：
+
+```bash
+node scripts/wx.js publish --id <id>                 # 本机摘要不成句 → 不发，rc=2，打印毛病
+node scripts/wx.js publish --id <id> --fix-digest    # 用正文里那句先写本机，再发
+node scripts/wx.js publish --id <id> --force-digest  # 明知不对也要发（原样写回后台，显式才算）
+```
+
+- 拦截信息里带 `issue`（哪种毛病）与 `proposal`（正文里哪一句能用），只读，不偷偷改盘（P22b）。
+- 挑不出成句时 `proposal` 为空：先改稿，别硬发。
+- 同一份判断（`digestIssue`）被用在三处：盘点账本、`--fix` 计划、publish 前闸。改判据只改一处。
+
+## 七、验收
+
+`scripts/prove_publish_readiness.js` P1–P23（42 条）：P13–P18 门面闸、P19–P23 发布前闸
+（放行 / 拦住 / 提案自己过闸 / 没有 meta 不抛 / 子进程真拦在 publish 上 / `--force-digest` 是逃生门）。
