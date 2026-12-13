@@ -2301,3 +2301,39 @@ gate --all **43/47**（不是全绿，见下）。
 - `wechat_insight` / `host_ffi` / `preload` / `.mbt` 的改动都还在工作区（按提交边界只提
   harness/docs/scripts）；这意味着**新模块还没进版本库**，需要在允许提交 hosts/ 时补一次。
 - 三屏（今天/稿子/草稿箱）未动；`history` 的自动回填要等账号认证，否则只能手导。
+
+### 第 31 轮：48/48 —— 把最后两条红门禁收干净
+
+**上一轮目标完成了没有**：是（历史→诊断→计划三步跑通），但留了两条红。
+**最大未完成项**：`prove_copy_contract`（09:58 那条并行改动的新面板没走字典）与
+`prove_room_relay`（交付通知说两遍）。**这轮做什么最接近北极星**：把门禁清零 ——
+不是为了数字好看，而是这两条红各自对应一处真实的界面/消息噪音。
+
+**改动（都在 hosts/，按边界不提交）**
+1. `hosts/desktop/product_surface.js`：阶段闸系统行删掉「 产物已落盘，见汇报卡。」。
+   汇报卡上已经有那一行（文件名 + 字节 + 打开），转录里再说一遍就是把群消息流撑长；
+   同时删掉随之无用的 `hasArtifact`。→ `prove_room_relay` 30/0。
+2. `hosts/desktop/index.html`：新增 26 个键 × 3 语言（zh-CN / zh-TW / en），把
+   阶段闸头/提示、升级给人、重跑提示、交接头、runbook 四条前缀（时长/成功标准/花名册/适用）、
+   「测连通中…」「不通 ·」「失败 ·」「已写入模型目录 ·」「当前桌面版本不支持保存配置档」、
+   场景包空态/一键开跑/组建内容团队、工作台两个按钮（复制·发这一篇 / 打开成稿）全部改走 `t()`；
+   采样参数表单（温度/最大 token/两条 hint/`0=不限` placeholder/测连通/保存到模型目录）
+   挂上 `data-i18n` / `data-i18n-ph`。→ `prove_copy_contract` 15/0。
+
+**验证**
+- `node scripts/gate.js --all`：**48/48 全绿**（首次清零；上轮 46/48）
+- `node scripts/eval_wechat.js --all`：PASS
+- `node scripts/harness_audit.js` 47/0；`node scripts/check_harness.js` 128/0
+- 内联脚本语法自检：5 个 script 块 `node --check` 全过（改 14500 行级 HTML 后必做）。
+  槽位：`prove_copy_contract` CC-05（685 个 data-i18n 引用三语齐全）、CC-09（en 无中文）、
+  CC-10/CC-11（静态节点 + 负向对照）都在门禁里，不靠目检。
+
+**存量风险（要说清）**：48/48 是**工作区状态**，不是远端状态。这一轮和上轮的修复全在
+`hosts/desktop/{index.html,product_surface.js}`、`hosts/shared/{wechat_insight.js,host_ffi.js,runtime_server.js}`
+与 `cmd/desktop_turn/*.mbt`，按提交边界没入库 —— 干净 clone 上跑门禁仍是红的。
+**这条比任何新功能都急**：需要允许一次 hosts/ + cmd/ 的提交。
+
+**下一轮建议（按顺序）**
+1. 拍板后把工作区 hosts/ + cmd/ 一次性入库（先 `git status` 核对，不带 data/）。
+2. D1：真发一篇并回填 —— 全部门禁绿，业务仍是 0 篇发表。
+3. 三屏收口：「今天」屏直接露出 insight 三行（等发表 N / 没配图 M / 标题告警 K）。

@@ -154,3 +154,14 @@
 | P1 | 三屏收口（今天/稿子/草稿箱） | 待做 | 首屏一条 CTA；稿子屏四图与审稿原文同屏 | `docs/product/one-pager.md` | 桌面 |
 | P2 | 「今天」屏直接露出 insight 三行 | 待做 | 首屏能看到「等发表 N / 没配图 M / 标题告警 K」，不用问模型 | `docs/product/ops-loop.md` §七 | 桌面 |
 | P2 | 发布 48 小时自动催回填 | 待做 | 到期未回填的稿在「草稿箱」屏标红，并给一条 `track` 命令 | `wechat_pipeline` metrics | Host |
+
+## 第 31 轮（门禁清零）
+
+| 优先级 | 任务 | 状态 | 验收标准 | 证据路径 | 负责人/角色 |
+|---|---|---|---|---|---|
+| P0 | `prove_copy_contract` 收口 | done | 新增 26 键 × 3 语言；静态表单挂 data-i18n；渲染器 0 处硬编码中文 | `hosts/desktop/index.html`（工作区）；prove 15/0 | 桌面 |
+| P0 | `prove_room_relay` 收口 | done | 阶段闸系统行不再复述产物；无空白系统行 | `hosts/desktop/product_surface.js`（工作区）；prove 30/0 | 桌面 + Host |
+| P0 | gate 全绿 | done | `gate --all` 48/48 | 28.9s 全跑日志见本轮 log | Harness |
+| P0 | **修复入库（hosts/ + cmd/）** | 待拍板（最急） | 干净 clone 上 `gate --all` 仍 48/48；不夹带 data/ | `git status` 中 hosts/、cmd/ | 人（边界） |
+| P0 | D1 真发表一篇并回填 | 待做（要人点发表） | `published_this_week` 0→1；`insight` 出现阅读样本 | `harness/reports/north-star-latest.md` | 人 + 迭代负责人 |
+| P1 | 三屏收口 + 首屏露出 insight 三行 | 待做 | 首屏一条 CTA；「等发表 N / 没配图 M / 标题告警 K」不用问模型 | `docs/product/one-pager.md`、`docs/product/ops-loop.md` | 桌面 |
