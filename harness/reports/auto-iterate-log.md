@@ -3879,3 +3879,27 @@ preload 暴露 `bitbot.runtime.info()`。`hosts/desktop` 有 4 个未提交改�
 ### 未完成 / 下一轮建议
 `issue.open` 界面发起慢到 60s+、从 `hosts/desktop` 目录启动 App 时 `moon run cmd/desktop_turn` 找不到路径 ——
 这两条是「闭环能用但启动与建单还不够稳」，下一轮先修它们；其次是失败原因结构化、行为级门禁（jsdom 真点一次）。
+
+---
+
+## 第 61 轮（2026-12-13 补）：左侧那层「需求台」从整屏换页改成左侧抽屉
+
+**用户一句**：「界面左侧的弹框还是很奇怪」。
+
+**看到的三件事**：① 点左轨「需求台」是把整个界面换成一页（`inset:0`），不是「从左边推出来的一层」；
+② 头部标题画了两遍（外壳一条 + iframe 里 `issue.html` 自己一条），右上角统计挤成一坨；
+③ 对话里的需求卡，「需求卡」三个字被长标题挤成竖排（`flex-shrink` 没挡住），同一张单还能堆出第二张卡。
+
+**改法**：
+- `.idk-panel` 宽 `min(880px, 92vw)` + 右侧 `.idk-mask` 蒙层（点蒙层关）+ 0.16s 滑入；不是整屏了。
+- iframe 改指 `/issue-desk/?embed=1`；`issue.html` 在 embed 下隐藏自己的 header，`main` 变 `320px 1fr`（880 宽仍两列可读）。
+- `.bic-title-tag` 加 `flex:0 0 auto; white-space:nowrap`；标题走 `.bic-head-info` 单行省略。
+- 同一张单：`#50` 再输一次只把那卡折起滚过来，不再新建。
+- 门禁 `prove_issue_desk` 新增 D41 / D41b / D41c / D41d（各自可翻红），`PASS=89`。
+
+**顺手纠正上一轮一个错判**：上一轮写「从 `hosts/desktop` 目录启动 App 时 `moon run cmd/desktop_turn` 找不到」——
+真因不是启动目录，而是我给 App 设了 `BITBOT_DATA_ROOT=/tmp/app-rtN`（隔离根），内核 cwd = `dirname(DATA_ROOT)` = `/tmp`，
+那里没有 `moon.mod`。真实用户不设隔离根就不会撞。**产品该补的是「隔离运行时说明白」，不是改启动路径**，已改写在 backlog。
+
+**验证**：`gate --all` 64/64；`prove_issue_desk` 89/0；`prove_copy_contract` 15/0；真机截图 `/tmp/left-4-drawer2.png`（抽屉两列）、`/tmp/left-5-cards.png`（卡头不再竖排）。
+

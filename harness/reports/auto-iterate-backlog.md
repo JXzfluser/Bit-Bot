@@ -388,7 +388,7 @@
 | P0 | 界面关单假红（61/64 vs shell 64/64） | done | runtime 与 gate 双侧剥 `BITBOT_`；污染环境下 `gate --all` 仍 64/64 | `prove_runtime_server` W-ENV（294/0） | 实现 + QA |
 | P0 | 关单失败只说「没过」 | done | 卡上带出 out 末行、全文不被 tick 冲掉；三语带 `{why}` | `prove_issue_desk` D40/D40b | 实现 |
 | P0 | `issue.open` 从界面发起慢到 60s+（卡停「在建单…」） | next | 建单 P95 < 10s；超时给「已建但没回执，去 GitHub 看」而不是干等 | `#50` 建单过程、`hosts/shared/runtime_server.js` `issue.open` | 实现 + 架构 |
-| P0 | 从 `hosts/desktop` 目录启动 App 时发消息失败（`moon run cmd/desktop_turn` 找不到） | next | 无论从图标/目录/仓库根启动，moon 的 cwd 都指仓库根；启动说明写进产品文档 | `/tmp/app4b.log` 的 `moon exited 255` | 实现 |
+| P0 | 隔离运行（`BITBOT_DATA_ROOT` 指到源码树外）时发消息只报 `moon exited 255` | next | 内核 cwd = `dirname(DATA_ROOT)`，隔离根里没有 `moon.mod`；要提前说人话「隔离运行跑不了内核回合，用仓库 data 或打包版内核」，并写进启动说明。**上一轮把它误判成「从 hosts/desktop 启动就失败」，真因是这条** | `/tmp/app4b.log`、`hosts/shared/run_moon_turn.js` `KERNEL_CWD` | 实现 |
 | P1 | 失败原因结构化（门禁红 → 哪一条） | next | 卡上能点名「`prove_stage_artifact_contract` SD-01 红」，不是只有末行 | `issue_loop close` 输出解析 | 实现 |
 | P1 | 行为级门禁：jsdom 里真点一次建单/开工 | next | 卡从输入态折成状态态、按钮真触发 RPC，静态断言退居其次 | 新 `prove_*_behavior.js` | QA |
 | P2 | 北极星仍 0 篇发表 | blocked（人闸） | 人在后台点发表 1 篇并回填 `wx.js track` | `harness/reports/north-star-latest.md` | 人 |
