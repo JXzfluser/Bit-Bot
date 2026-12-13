@@ -269,5 +269,7 @@
 | 优先级 | 任务 | 状态 | 验收标准 | 证据路径 | 负责人/角色 |
 |---|---|---|---|---|---|
 | P0 | 六张角色卡 + 校验器 + 门禁 | done | 8/8 步有主责；`team_roles --check` 0 问题；prove 12/0；gate 54/54 | `harness/team/`、`scripts/team_roles.js`、`scripts/prove_team_roles.js` | 迭代负责人 |
-| P1 | 派单时自动带角色卡 | 待做 | 房间派单按 stage 取 `--prompt`，日志里能看到用的是哪张卡 | `hosts/desktop/room_orchestrator.js` | 运行时 |
+| P1 | 派单时自动带角色卡 | done | roomContext 带出 `role` + 四行短标准；认不出不硬套；prove 19/0 | `hosts/shared/team_roster.js`、`room_context.self_prompt` | 运行时 |
 | P2 | 角色卡的度量接真数 | 待做 | 每张卡至少一条能从 `data/` 算出来的指标（打回率 / 出图成功率 / 进箱成功率） | `wx.js report` | 数据 |
+
+| P1 | 打包后仍能读到角色卡 | 待做 | 打包产物里 `harness/team` 可在运行时读到（或编成 JSON），否则角色标准只在开发态生效 | `hosts/dist/box/` | 运行时 |

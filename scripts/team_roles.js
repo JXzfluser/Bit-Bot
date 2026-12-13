@@ -41,47 +41,15 @@ function knownCodes() {
   }
 }
 
-function parseCard(file) {
-  const raw = fs.readFileSync(file, "utf8");
-  const fm = {};
-  let body = raw;
-  const m = raw.match(/^---\n([\s\S]*?)\n---\n?/);
-  if (m) {
-    body = raw.slice(m[0].length);
-    for (const line of m[1].split("\n")) {
-      const kv = line.match(/^([a-z_]+):\s*(.*)$/);
-      if (kv) fm[kv[1]] = kv[2].trim();
-    }
-  }
-  const sections = {};
-  const parts = body.split(/^##\s+/m).slice(1);
-  for (const p of parts) {
-    const nl = p.indexOf("\n");
-    const head = (nl < 0 ? p : p.slice(0, nl)).trim();
-    // 「验收（不过就停）」按前缀归档到「验收」
-    const key = head.startsWith("验收") ? "验收" : head;
-    sections[key] = (nl < 0 ? "" : p.slice(nl + 1)).trim();
-  }
-  return {
-    file: path.relative(REPO, file),
-    slug: fm.slug || "",
-    name: fm.name || "",
-    stage: (fm.stage || "").split(",").map((s) => s.trim()).filter(Boolean),
-    upstream: fm.upstream || "",
-    emoji: fm.emoji || "",
-    vibe: fm.vibe || "",
-    tools: fm.tools || "",
-    sections,
-    raw,
-  };
-}
+const roster = require(path.join(REPO, "hosts", "shared", "team_roster.js"));
 
+/* 解析只有一份（hosts/shared/team_roster.js）：运行时要读同样的卡，
+   这里再写一套 parser 就是两处会漂的实现。 */
 function loadAll() {
-  if (!fs.existsSync(TEAM_DIR)) return [];
-  return fs.readdirSync(TEAM_DIR)
-    .filter((f) => /^\d+.*\.md$/.test(f))
-    .sort()
-    .map((f) => parseCard(path.join(TEAM_DIR, f)));
+  return roster.loadTeam(TEAM_DIR).map((c) => ({
+    ...c,
+    file: path.relative(REPO, path.join(TEAM_DIR, c.file || "")),
+  }));
 }
 
 const REQUIRED_SECTIONS = ["身份", "使命", "输入", "流程", "交付物", "验收", "卡住就停", "不做什么", "沟通风格"];

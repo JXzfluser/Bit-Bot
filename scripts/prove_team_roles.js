@@ -101,5 +101,43 @@ r4.code !== 0 && /缺段落「不做什么」/.test(r4.out) ? ok("负向：缺�
 
 fs.rmSync(tmp, { recursive: true, force: true });
 
+// ---------- 4) 运行时：短标准进 roomContext ----------
+const roster = require(path.join(REPO, "hosts/shared/team_roster.js"));
+const rc = require(path.join(REPO, "hosts/shared/room_context.js"));
+
+const cards = roster.loadTeam();
+cards.length === 6 ? ok("运行时读到六张卡") : bad("运行时读卡数量", cards.length);
+
+const briefIssues = [];
+for (const c of cards) {
+  const b = roster.standardsBrief(c);
+  if (!b) briefIssues.push(c.slug + ":空");
+  else {
+    if (b.length > 600) briefIssues.push(c.slug + ":超长 " + b.length);
+    if (b.indexOf("【本棒标准") !== 0) briefIssues.push(c.slug + ":没有抬头");
+    if (b.indexOf("验收：") < 0) briefIssues.push(c.slug + ":没有验收");
+    if (/[\/、，,；]$/.test(b)) briefIssues.push(c.slug + ":结尾是半句");
+    if (/\{\{|undefined|\[object/.test(b)) briefIssues.push(c.slug + ":有脏字符");
+  }
+}
+briefIssues.length === 0 ? ok("六张卡的短标准都成形（≤600 字、有验收、不是半句）") : bad("短标准有问题", briefIssues.join(" | "));
+
+const hit = roster.cardForMember({ name: "情报侦察员" }, cards);
+hit && hit.slug === "intel" ? ok("按名字能认出这一棒（情报侦察员 → intel）") : bad("名字匹配失败", hit && hit.slug);
+const hitId = roster.cardForMember({ id: "agent-writer", name: "随便" }, cards);
+hitId && hitId.slug === "writer" ? ok("按 id 也能认出（agent-writer → writer）") : bad("id 匹配失败", hitId && hitId.slug);
+roster.cardForMember({ name: "不属于六棒的家伙" }, cards) === null
+  ? ok("对不上卡就是 null（不硬套）") : bad("未知成员被硬套了卡");
+
+const bots = [{ id: "agent-intel", name: "情报侦察员", job: "情报侦察员" }];
+const ctx = rc.buildRoomContext({ room: { id: "r-prove", title: "验证", members: ["agent-intel"] }, bots, botId: "agent-intel" });
+ctx && ctx.role === "intel" && /【本棒标准 · 情报侦察员】/.test(ctx.self_prompt)
+  ? ok("roomContext 带上了这一棒的标准（role=intel）")
+  : bad("roomContext 没带上标准", ctx && ctx.role);
+
+const ctx2 = rc.buildRoomContext({ room: { id: "r-prove2", members: ["x"] }, bots: [{ id: "x", name: "路人甲" }], botId: "x" });
+ctx2 && ctx2.role === "" && !/【本棒标准/.test(ctx2.self_prompt)
+  ? ok("没对上的成员不会被动塞标准") : bad("路人甲也被塞了标准", ctx2 && ctx2.role);
+
 console.log(`\nprove_team_roles: ${PASS} pass, ${FAIL} fail`);
 process.exit(FAIL ? 1 : 0);
