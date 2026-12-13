@@ -21626,6 +21626,7 @@
         issueDeskTitle: "需求台 · 提一句就建单，Bot 自动接",
         composerTitleIssue: "把正在打的这段话当需求，带进需求台（不代你建单）",
         issueCardClosed: "已关（bot:done）",
+        issueCardSlow: "网络慢：单已提交，别重复点（回来会自动变成 #号）",
         issueCardNoRuntime: "运行时还没连上",
         issueCardClaiming: "开工中…（出分工 + 落施工单）",
         issueCardClaimed: "已开工",
@@ -23615,6 +23616,7 @@
         issueDeskTitle: "需求台 · 講一句就建單，Bot 自動接",
         composerTitleIssue: "把正在打的這段話當需求，帶進需求台（不代你建單）",
         issueCardClosed: "已關（bot:done）",
+        issueCardSlow: "網路慢：單已送出，別重複點（回來會自動變成 #號）",
         issueCardNoRuntime: "執行時還沒連上",
         issueCardClaiming: "開工中…（出分工 + 落施工單）",
         issueCardClaimed: "已開工",
@@ -25599,6 +25601,7 @@
         issueDeskTitle: "Request desk · say it once, an issue is opened and the bot picks it up",
         composerTitleIssue: "Take what you are typing as the request and carry it to the desk (it will not submit for you)",
         issueCardClosed: "Closed (bot:done)",
+        issueCardSlow: "Slow network: already submitted — no need to tap again",
         issueCardNoRuntime: "Runtime is not connected yet",
         issueCardClaiming: "Starting… (plan + work order)",
         issueCardClaimed: "Started",
@@ -31667,7 +31670,12 @@
       }
       create.disabled = true;
       say("在建单…");
+      /* 慢网时 GitHub 那一趟可能十几秒。别让人以为没点着去连点 —— 15s 后换成一句话说明，
+         建完仍然自动补成 #号。 */
+      let slowTimer = setTimeout(() => { say(tr("issueCardSlow")); }, 15000);
+      const clearSlow = () => { if (slowTimer) { clearTimeout(slowTimer); slowTimer = null; } };
       rt().call("issue.open", title, body).then((res) => {
+        clearSlow();
         create.disabled = false;
         if (!res || !res.ok || !res.number) {
           say("没建成：" + ((res && res.error) || "unknown") + "（字还在，可以再试）", true);
@@ -31681,6 +31689,7 @@
         tick();
         poll = setInterval(tick, 5000);
       }).catch((err) => {
+        clearSlow();
         create.disabled = false;
         say("没建成：" + String((err && err.message) || err), true);
       });

@@ -329,17 +329,39 @@ function evidenceComment(issueNumber, ev, verdict) {
 
 /* ---------- GitHub 动作 ---------- */
 
-function ensureLabels() {
+function labelsDef() {
   const all = Object.keys(LABELS).map((k) => {
     const name = k === "needsInfo" ? "bot:needs-info" : "bot:" + k;
     return { name, color: LABELS[k].color, desc: LABELS[k].desc };
   });
   all.push({ name: "req", color: LABELS.req.color, desc: LABELS.req.desc });
   for (const r of Object.values(ROLE_LABEL)) all.push({ name: r.name, color: r.color, desc: "角色分工：" + r.name });
+  return all;
+}
+
+/* 以前这里是「11 个标签各跑一次 `gh label create --force`」——串行 11 次网络往返，
+   在慢网里就是十几秒。而又只有建单前会调它，于是「点建单 → 卡半分钟」。
+   现在先 `gh label list` 一次，只补真缺的（正常情况 0 次写入）。 */
+function ensureLabels() {
+  const all = labelsDef();
   const created = [];
+  let known = null;
+  const r = gh(["label", "list", "--limit", "200", "--json", "name,color,description"]);
+  if (r.code === 0) {
+    try {
+      const arr = JSON.parse(r.out || "[]");
+      known = new Map((Array.isArray(arr) ? arr : []).map((l) => [String(l.name), String(l.color || "").toLowerCase()]));
+    } catch (err) {
+      known = null;
+    }
+  }
   for (const l of all) {
-    const r = gh(["label", "create", l.name, "--color", l.color, "--description", l.desc, "--force"]);
-    if (r.code === 0) created.push(l.name);
+    if (known) {
+      const cur = known.get(l.name);
+      if (cur !== undefined && cur === String(l.color).toLowerCase()) continue;
+    }
+    const c = gh(["label", "create", l.name, "--color", l.color, "--description", l.desc, "--force"]);
+    if (c.code === 0) created.push(l.name);
   }
   return created;
 }
@@ -410,8 +432,14 @@ function cmdOpen(args) {
     process.stdout.write("类型 " + type + "，角色 " + roles.join("/") + "，正文 " + body.length + " 字\n");
     return 0;
   }
-  ensureLabels();
-  const r = gh(["issue", "create", "--title", title, "--body-file", "-", "--label", labels.join(",")], { input: body || "（待补）" });
+  /* 建单只花一次网络往返：标签缺失时 gh 会直接拒绝，那时才补齐再重试一次。
+     不要在建单前先同步一遍标签 —— 那是最常见的那半分钟。 */
+  const create = () => gh(["issue", "create", "--title", title, "--body-file", "-", "--label", labels.join(",")], { input: body || "（待补）" });
+  let r = create();
+  if (r.code !== 0 && /label/i.test((r.err || "") + (r.out || ""))) {
+    ensureLabels();
+    r = create();
+  }
   if (r.code !== 0) { process.stderr.write("建单失败：" + (r.err || r.out) + "\n"); return 1; }
   process.stdout.write(r.out + "\n");
   return 0;
@@ -768,6 +796,12 @@ function main(argv) {
   const sub = argv[0];
   const args = parseArgs(argv.slice(1));
   switch (sub) {
+    case "labels": {
+      const created = ensureLabels();
+      const all = labelsDef();
+      process.stdout.write("标签就绪：" + all.length + " 个，新建 " + created.length + " 个" + (created.length ? "（" + created.join(", ") + "）" : "") + "\n");
+      return 0;
+    }
     case "open": return cmdOpen(args);
     case "tick": return cmdTick(args);
     case "claim": return cmdClaim(args);
@@ -785,6 +819,7 @@ function main(argv) {
         "  claim <N> [--apply] [--round 52]",
         "  close <N> --evidence ev.json [--dry-run]",
         "  close <N> --auto-evidence [--commit <sha>] [--dry-run]  现跑门禁与三项必查，不接受手填",
+        "  labels           # 补齐标签（只补缺的，正常 0 次写入）",
         "  status",
         "  watch --interval 300 [--apply]",
         "仓库: " + (repoSlug() || "(未识别，设 BITBOT_GH_REPO)"),

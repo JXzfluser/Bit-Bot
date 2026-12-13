@@ -3996,3 +3996,50 @@ D41b2 就是钉这条，防下次有人「顺手把内联改回 CSS」。
 - `issue.open` 从界面发起慢（P95<10s）—— 现在是「有空位但不快」，下一轮优先。
 - 隔离 `BITBOT_DATA_ROOT` 的启动说明；失败原因结构化到条款级；jsdom 行为级门禁。
 - 北极星仍 0 篇发表（人闸），本周待发 8。
+
+---
+
+## 第 64 轮（2026-12-13）：建单从「卡半分钟」到 2.5s，服务端不再被同步子进程冻住
+
+**上一轮**：需求台默认只放在办的单，布局压紧；backlog 把「`issue.open` 慢（P95<10s）」列 P0。
+**用户**：「继续优化和迭代」。
+**本轮**：拆开那个「半分钟」，两处真因都修掉，并新增一条行为级门禁证明「服务端不再被卡」。
+
+### 1. 诊断（先量，再改）
+- `gh api repos/...` 单次往返实测 **0.87 ~ 1.05s**。
+- `scripts/issue_loop.js` 的 `ensureLabels()` 是「11 个标签各跑一次 `gh label create --force`」，
+  串行 11 次往返 → **10~12s**；而它只在建单前调用。
+- `hosts/shared/runtime_server.js` 的 `runIssueCli` 是 **`spawnSync`**：服务端单线程，
+  子进程跑多久，healthz / 别的卡轮询 / SSE 全部停多久 → 界面是「冻住」而不是「慢」。
+- `open --dry-run` 只要 33ms（没网络），所以慢一定在网络次数与同步阻塞，不在 node 启动。
+
+### 2. 需求评审（三选一）
+| 候选 | 用户价值 | 证据 | 成本 | 风险 | 可验证 |
+|---|---|---|---|---|---|
+| A 建单提速 + 服务端不阻塞 | 高（用户唯一还看得见的卡点） | 60 轮记录 + 本轮实测 | 中 | 低 | 真单计时 + 行为门禁 |
+| B 失败原因结构化到条款级 | 中 | 无新证据 | 中 | 低 | 输出解析 |
+| C jsdom 行为级门禁 | 中 | 自我要求 | 中 | 低 | 新脚本 |
+→ A。B/C 留后。
+
+### 3. 改动
+- `ensureLabels()`：先 `gh label list --limit 200 --json name,color` 一次，只补真缺的（正常 0 次写入）；
+  新增 `issue_loop labels` 子命令可计量。
+- `cmdOpen`：只发一次 `gh issue create`；被 gh 以 label 为由拒绝才补标签重试一次。
+- `runtime_server.js`：`runIssueCli` 改 **async spawn + Promise**（超时 SIGKILL、剥 `BITBOT_`），
+  `runIssueCliLong` 复用；六个调用点（list/view/open/claim/close/patrol）全部 `await`。
+- 测试缝 `BITBOT_ISSUE_LOOP`：门禁可用假 CLI 制造 2s 慢动作。
+- 界面：建单 15s 未回换「网络慢：单已提交，别重复点（回来会自动变成 #号）」，成功/失败清定时器。
+
+### 4. 执行验证（如实记）
+- 度量：`issue_loop labels` **1.44s**（原 11 次 force）；`issue.open` 端到端 **2571ms**（真建 `#52`，
+  随即 `gh issue close 52 --reason "not planned"`，已确认 `CLOSED`）。
+- 新门禁 `prove_runtime_async_issue` **14/0**（已进 `gate --all`）：
+  慢动作在跑时 **healthz 最慢 4ms**；两个 2s 请求并发完成 **2049ms**。
+- `gate --all` **65/65**；`prove_runtime_server` 294/0；`prove_issue_desk` 97/0（D43）；
+  `prove_issue_loop` 71/0；`prove_copy_contract` 15/0；`eval_wechat --all` PASS；`harness_audit` 47/0；`check_harness` 128/0。
+- **诚实说明**：`#52` 是为拿真数字建的探针单，建完即关（not planned）；没有留着充数。
+
+### 5. 没做 / 下一轮
+- 不做本地预分配编号（会与 GitHub 真编号打架），2.5s 已是「一次往返 + 进程启动」的下界。
+- 仍欠：隔离 `BITBOT_DATA_ROOT` 的启动说明、失败原因结构化到条款级、jsdom 行为级门禁。
+- 北极星仍 0 篇发表（人闸），本周待发 8。

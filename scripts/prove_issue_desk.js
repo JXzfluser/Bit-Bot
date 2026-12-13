@@ -324,6 +324,11 @@ function req(method, p, body) {
   ok("D42e 读列表时先给「读取中…」，不让人对着空白猜",
     /window\.t\("sbiLoading"\)/.test(shellHtml) && /sbiLoading: "读取中…"/.test(shellHtml));
 
+  /* 建单慢的时候不能让人以为没点着（第 64 轮：界面卡半分钟的真因是标签同步 + 同步 spawn） */
+  ok("D43 建单超 15s 换一句话（单已提交、别重复点），成功后照旧补 #号",
+    /setTimeout\(\(\) => \{ say\(tr\("issueCardSlow"\)\); \}, 15000\)/.test(shellHtml) &&
+    /clearSlow\(\)/.test(shellHtml) && /issueCardSlow: "网络慢/.test(shellHtml));
+
   ok("D26d 需求不从壳里直接建单（建单只在对话卡片上）", !/\/api\/open/.test(shellHtml) && !/bitbot:issue-draft/.test(shellHtml));
   ok("D26e 运行时没连上时说实话，不装成空列表", /运行时还没连上/.test(shellHtml));
   ok("D27 页面侧只认形状、只赋值（收草稿不执行动作）", /bitbot:issue-draft/.test(pageHtml) && /\$\("title"\)\.value = d\.title/.test(pageHtml)

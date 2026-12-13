@@ -27,7 +27,7 @@ const path = require("path");
 const crypto = require("crypto");
 const { createDeviceStore } = require("./runtime_devices");
 const { createGoalStore } = require("./goal_store");
-const { spawnSync } = require("child_process");
+const { spawn, spawnSync } = require("child_process");
 
 const REPO_ROOT = path.resolve(__dirname, "../..");
 const DATA_ROOT = process.env.BITBOT_DATA_ROOT
@@ -323,20 +323,43 @@ const { createDeviceStore } = require("./runtime_devices");
   /* 需求通道（issue）—— 只把 scripts/issue_loop.js 已经做过的事包成方法，
      不在这里重写「怎么读 GitHub」：一份实现，桌面卡片/网页/CLI 看到的是同一份事实。 */
   const REPO_ROOT = path.resolve(__dirname, "..", "..");
-  const ISSUE_LOOP = path.join(REPO_ROOT, "scripts", "issue_loop.js");
-  const runIssueCli = (argv) => {
-    const r = spawnSync(process.execPath, [ISSUE_LOOP].concat(argv), {
-      cwd: REPO_ROOT,
-      encoding: "utf8",
-      timeout: 120000,
+  /* 测试缝：门禁要能用一个「故意很慢」的假 CLI 来验证服务端不被阻塞，
+     真路径始终是仓库里的 scripts/issue_loop.js。 */
+  const ISSUE_LOOP = process.env.BITBOT_ISSUE_LOOP || path.join(REPO_ROOT, "scripts", "issue_loop.js");
+  /* 这里是 async spawn，不是 spawnSync —— 服务端是单线程：
+     spawnSync 跑多久，整台运行时（别的卡的状态、SSE、healthz、任何 RPC）就停多久。
+     建单/关单这些动作本来就要几秒到几十秒，同步等于把界面冻在那儿。 */
+  const runIssueCli = (argv, ms) => {
+    return new Promise((resolve) => {
+      let out = "";
+      let err = "";
+      let done = false;
+      const finish = (code) => {
+        if (done) return;
+        done = true;
+        resolve({ code, out: out.trim(), err: err.trim() });
+      };
+      const child = spawn(process.execPath, [ISSUE_LOOP].concat(argv), {
+        cwd: REPO_ROOT,
+        env: cleanEnv(),
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+      const timer = setTimeout(() => {
+        try { child.kill("SIGKILL"); } catch (e) { /* 已经退了 */ }
+        err = err || ("timeout after " + (ms || 120000) + "ms");
+        finish(1);
+      }, ms || 120000);
+      child.stdout.on("data", (d) => { out += d; });
+      child.stderr.on("data", (d) => { err += d; });
+      child.on("error", (e) => { clearTimeout(timer); err = String((e && e.message) || e); finish(1); });
+      child.on("close", (code) => { clearTimeout(timer); finish(code === null ? 1 : code); });
     });
-    return { code: r.status === null ? 1 : r.status, out: (r.stdout || "").trim(), err: (r.stderr || "").trim() };
   };
 
   methods.set("issue.list", {
     write: false,
     run: async () => {
-      const r = runIssueCli(["list", "--json"]);
+      const r = await runIssueCli(["list", "--json"]);
       if (r.code !== 0) return { ok: false, error: r.err || r.out || "issue_list_failed", issues: [] };
       try {
         const data = JSON.parse(r.out || "{}");
@@ -352,7 +375,7 @@ const { createDeviceStore } = require("./runtime_devices");
     run: async (n) => {
       const num = Number(n);
       if (!num) return { ok: false, error: "issue_number_required" };
-      const r = runIssueCli(["view", String(num), "--json"]);
+      const r = await runIssueCli(["view", String(num), "--json"]);
       if (r.code !== 0) return { ok: false, error: r.err || r.out || "issue_view_failed", issue: null };
       try {
         return { ok: true, issue: JSON.parse(r.out || "{}") };
@@ -369,7 +392,7 @@ const { createDeviceStore } = require("./runtime_devices");
       const b = String(body || "").trim().slice(0, 8000);
       if (!t) return { ok: false, error: "title_required" };
       if (b.length < 12) return { ok: false, error: "body_too_thin" };
-      const r = runIssueCli(["open", "--title", t, "--body", b]);
+      const r = await runIssueCli(["open", "--title", t, "--body", b]);
       if (r.code !== 0) return { ok: false, error: r.err || r.out || "issue_open_failed" };
       const m = /\/issues\/(\d+)\s*$/.exec(r.out) || /\/issues\/(\d+)/.exec(r.out);
       const url = (r.out.split("\n").filter((x) => x.indexOf("/issues/") !== -1).pop() || "").trim();
@@ -392,22 +415,14 @@ const { createDeviceStore } = require("./runtime_devices");
     return out;
   };
 
-  const runIssueCliLong = (argv, ms) => {
-    const r = spawnSync(process.execPath, [ISSUE_LOOP].concat(argv), {
-      cwd: REPO_ROOT,
-      encoding: "utf8",
-      timeout: ms || 300000,
-      env: cleanEnv(),
-    });
-    return { code: r.status === null ? 1 : r.status, out: (r.stdout || "").trim(), err: (r.stderr || "").trim() };
-  };
+  const runIssueCliLong = (argv, ms) => runIssueCli(argv, ms || 300000);
 
   methods.set("issue.claim", {
     write: true,
     run: write(async (n, round) => {
       const num = Number(n);
       if (!num) return { ok: false, error: "issue_number_required" };
-      const r = runIssueCliLong(["drain", "--apply", "--issue", String(num), "--round", String(round || "ui")], 180000);
+      const r = await runIssueCliLong(["drain", "--apply", "--issue", String(num), "--round", String(round || "ui")], 180000);
       if (r.code !== 0) return { ok: false, error: r.err || r.out || "issue_claim_failed" };
       return { ok: true, out: r.out };
     }),
@@ -419,7 +434,7 @@ const { createDeviceStore } = require("./runtime_devices");
       const num = Number(n);
       if (!num) return { ok: false, error: "issue_number_required" };
       /* 现跑门禁取证：本机全量门禁约 35s，加三项必查留足 15 分钟。 */
-      const r = runIssueCliLong(["close", String(num), "--auto-evidence"], 900000);
+      const r = await runIssueCliLong(["close", String(num), "--auto-evidence"], 900000);
       if (r.code === 2) return { ok: false, error: "evidence_rejected", out: r.out };
       if (r.code !== 0) return { ok: false, error: r.err || r.out || "issue_close_failed", out: r.out };
       return { ok: true, out: r.out };
@@ -429,7 +444,7 @@ const { createDeviceStore } = require("./runtime_devices");
   methods.set("issue.patrol", {
     write: true,
     run: write(async (round) => {
-      const r = runIssueCliLong(["drain", "--apply", "--round", String(round || "ui")], 300000);
+      const r = await runIssueCliLong(["drain", "--apply", "--round", String(round || "ui")], 300000);
       if (r.code !== 0) return { ok: false, error: r.err || r.out || "issue_patrol_failed" };
       return { ok: true, out: r.out };
     }),
