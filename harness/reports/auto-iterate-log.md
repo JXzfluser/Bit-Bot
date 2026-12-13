@@ -3824,7 +3824,9 @@ preload 暴露 `bitbot.runtime.info()`。`hosts/desktop` 有 4 个未提交改�
 施工单收尾命令改为 `--auto-evidence`；`prove_issue_loop` 加 P33–P37b。
 
 **验证**：`prove_issue_loop` 61→**71/0**、`gate --all` **64/64**、`eval_wechat` PASS、`harness_audit` 47/0、`check_harness` 128/0。
-真跑：本轮 #47 不写任何证据 JSON，直接 `close 47 --auto-evidence`。
+真跑：本轮 #47 不写任何证据 JSON，直接 `close 47 --auto-evidence` —— 输出：
+`门禁 64/64（红 0）/ eval_wechat PASS / harness_audit 47/0 / check_harness 128/0` →
+「证据过关：77d6f01e，门禁 1 组、改动 8 个文件」→ 已关闭。
 
 **诚实边界**：它只保证「数字来自真实输出、改动来自 commit」，不保证门禁本身够严；`BITBOT_*_CMD` 是测试缝，
 拿它绕过等于自己骗自己；巡检仍不自动关单。
