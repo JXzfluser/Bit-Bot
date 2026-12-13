@@ -227,6 +227,75 @@ function cdpList() {
   });
 }
 
+/* ---- D6 私聊占位符的两处写入都不能盖回「给 Bit Bot 发消息…」 ---- */
+{
+  const idx = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  /* 第 71 轮踩过：静态 data-i18n-ph 扫描里写了 DM 分支，但同一函数末尾还有一段
+     `inp.placeholder = wavegT(room ? ... : "placeholder")` 后跑，把名字盖回去。
+     两处都按 __dmWho 走才算修好。 */
+  const scanHas = /if \(el\.id === "text" && window\.__dmWho && !document\.body\.classList\.contains\("v16-room-active"\)\)/.test(idx);
+  const tailHas = /if \(inp\) inp\.placeholder = window\.__dmWho && !document\.body\.classList\.contains\("v16-room-active"\)/.test(idx);
+  if (scanHas && tailHas) ok("D6 私聊占位符两处写入都按 __dmWho 走");
+  else bad("D6 placeholder", JSON.stringify({ scanHas, tailHas }));
+}
+
+/* ---- D7 头部第二行不说名字，说职责 ---- */
+{
+  const u = fs.readFileSync(path.join(REPO, "hosts/desktop/ui_v16.js"), "utf8");
+  /* job 被填成名字时（情报侦察员.job === 名字），照抄会写成「名字 · 本机运行」。 */
+  const guard = /b0\.job\.trim\(\) !== String\(b0\.name \|\| ""\)\.trim\(\)/.test(u);
+  if (guard) ok("D7 头部副标题在 job 等于名字时退到 description");
+  else bad("D7 role fallback", "missing job!==name guard");
+}
+
+/* ---- D8 私聊空态垂直居中（不再靠 8vh 顶在上半区） ---- */
+{
+  const c = fs.readFileSync(path.join(REPO, "hosts/desktop/ui_components.css"), "utf8");
+  const center = /#log:has\(> #dm-empty\)\s*\{\s*justify-content:\s*center/.test(c);
+  const noMarginTop = /#dm-empty\.dme\s*\{\s*\n\s*margin:\s*0 auto;/.test(c);
+  if (center && noMarginTop) ok("D8 私聊空态由 #log 垂直居中");
+  else bad("D8 dm empty centering", JSON.stringify({ center, noMarginTop }));
+}
+
+/* ---- D9 需求台顶部与会话视图同高（切视图不跳） ---- */
+{
+  const idx = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const head80 = /\.sbi-head \{[^}]*height: 80px/.test(idx);
+  const ico = /\.sbi-ico \{[^}]*width: 28px; height: 28px/.test(idx);
+  const rowPad = /\.sbi-row \{[^}]*padding: 8px 8px 8px 5px/.test(idx);
+  if (head80 && ico && rowPad) ok("D9 需求台顶区 80px + 图标按钮 28 + 行内距 5（正文对齐 63）");
+  else bad("D9 issues head spec", JSON.stringify({ head80, ico, rowPad }));
+}
+
+/* ---- D10 需求视图右侧有自己的一栏，会话流水/输入框/提示条让位 ---- */
+{
+  const idx = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const hasMain = /<div id="issues-main" hidden>/.test(idx);
+  /* 外层主题表里的 !important 压不住普通 CSS（第 69 轮的坑），所以让位必须是内联。 */
+  const inline = /for \(const sel of \["#v16-sub", "#log", "#composer", "#cfg-strip", "#to-bottom"\]\)/.test(idx);
+  const restore = /else el\.style\.removeProperty\("display"\)/.test(idx);
+  if (hasMain && inline && restore) ok("D10 需求视图右侧自立一栏，会话区内联让位并可还原");
+  else bad("D10 issues main pane", JSON.stringify({ hasMain, inline, restore }));
+}
+
+/* ---- D11 主区文案三语齐（缺 key 时 wavegT 会把 key 当文案显示） ---- */
+{
+  const idx = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const keys = ["imTitle", "imDesc", "imEmptyTitle", "imEmptyDesc"];
+  const miss = keys.filter((k) => (idx.match(new RegExp("\\b" + k + ": ", "g")) || []).length < 3);
+  if (!miss.length) ok("D11 需求台主区 4 条文案 cn/tw/en 齐全");
+  else bad("D11 i18n keys", miss.join(","));
+}
+
+/* ---- D12 主区只列在办，点一行回对话并挂出那张卡 ---- */
+{
+  const idx = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const onlyOpen = /const openList = \(issues \|\| \[\]\)\.filter\(\(it\) => !closedOf\(it\)\);/.test(idx);
+  const back = /el\.addEventListener\("click", \(\) => \{\s*const n = Number\(it\.number\);\s*setView\("chats"\);/.test(idx);
+  if (onlyOpen && back) ok("D12 主区只列在办，点行回对话挂卡");
+  else bad("D12 main list behaviour", JSON.stringify({ onlyOpen, back }));
+}
+
 (async () => {
   const pages = await cdpList();
   if (!pages || !pages.length) {

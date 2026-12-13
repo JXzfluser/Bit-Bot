@@ -417,3 +417,12 @@
 | P1 | 空 DM 显示 Bit Bot 的全局欢迎语（「晚上好，我是 Bit Bot。」） | done | `dmEmptyMarkup` 按「X · DM」回查 bots：头像 + 名字 + 职责 + 按职责生成的起头；只填框不发；取不到回落 welcome；placeholder 跟会话；`prove_sidebar_summary` D1–D5（17/0） | `/tmp/i1.png`、`/tmp/i2.png`、`harness/reports/2026-12-13-dm-empty-state.md`；第 70 轮 | 设计 + 实现 |
 | P1 | 会话对象没有 `bot_id`，DM 相关展示全靠标题解析名字 | next | `sessions.create` 落 `bot_id`；空态/placeholder/头像都读 id，标题只作显示 | `hosts/desktop/main.js` sessions、`product_surface.js` | 实现 |
 | P1 | `sessions.json` 里的探活脏行仍在盘上（只在渲染层跳过） | next | 一次性清理脚本（只删 `ListMachines` 回合三连），跑前备份，跑后报删除条数 | `data/desktop/sessions.json` | 实现 + 人确认 |
+| P1 | `#welcome-card` 不居中（`margin-left:30px` + 定宽 845，贴左 30，右侧空 85） | done | `margin:0 auto; width:auto; max-width:100%`（两处）+ `.w-greeting` margin 归零；真机待补非 DM 空会话复验 | `hosts/desktop/ui_v16.css`；第 71 轮 | 实现 |
+| P0 | 侧栏两个视图顶部高度与列表左缘三处参差（44 vs 80；title 77 / 空态 76 / 折叠行 53） | done | `.sbi-head` 80px、图标按钮 28×28、计数胶囊、空态与折叠行左缘 63；`prove_sidebar_summary` D9 | `/tmp/j29-issues.png`、`harness/reports/2026-12-13-issues-main-pane.md`；第 71 轮 | 设计 + 实现 |
+| P0 | 点「需求台」只换左栏，右侧还挂着上一个会话的私聊空态 | done | 新增 `#issues-main`（标题 + 流转说明 + 在办列表 + 空态）；`setView()` 内联 `!important` 让位 `#log/#composer/#v16-sub/#cfg-strip/#to-bottom` 并还原；pill 改「需求台」；`prove_sidebar_summary` D10–D12 | `/tmp/j29-issues.png`、`/tmp/j30-back.png`；第 71 轮 | 产品 + 实现 |
+| P1 | 私聊 placeholder 被 `wavegLangApply` 末尾第二处写入盖回「给 Bit Bot 发消息…」 | done | 两处都按 `__dmWho`；真机切 en/zh 三轮仍为「给 情报侦察员 发消息…」；`prove_sidebar_summary` D6 | `hosts/desktop/index.html`；第 71 轮 | 实现 |
+| P1 | 头部第二行写成「情报侦察员 · 本机运行」（job 等于名字） | done | `job === name` 时退 `description`；真机 sub 为真职责；D7 | `hosts/desktop/ui_v16.js`；第 71 轮 | 设计 + 实现 |
+| P2 | 私聊空态顶在上半区（下留 400+ 空白） | done | `#log:has(> #dm-empty){justify-content:center}`；真机 gapUp 209 / gapDown 237；D8 | `/tmp/j25-dm.png`；第 71 轮 | 实现 |
+| P1 | 需求视图的 pill 仍是 Bot 绿底 + `☰`，语义不贴 | next | 需求视图给 pill 中性底（或用 ink 图标），与 Bot 身份态区分 | `hosts/desktop/index.html` `setView()`、`ui_v16.css` `#bot-pill` | 设计 |
+| P2 | 左栏空态与主区空态文案重复 | next | 窄栏只留一句「没有在办的需求」，动作说明只在主区 | `.sbi-empty` 渲染 | 产品 |
+| P2 | 主区列表缺「已关」折叠（侧栏有「已关 N 条」） | next | 主区尾部加同口径折叠行，计数与侧栏一致 | `renderMain()` | 实现 |

@@ -266,3 +266,27 @@ Box 一开机就 `Cannot find module`，只是没人打完包再 require 一遍�
 决策：`close --auto-evidence` 现跑 `gate --all` + 三项必查，数字从输出解析（`OK 64/64`→0 红、`FAIL 60/64`→4 红、解析不出留空），`changed` 从 commit 读，证据里记 `auto.commands`；施工单模板也改成这条路。手填 `--evidence` 只作兜底。
 边界：命令可用 `BITBOT_*_CMD` 替换（测试缝），拿它绕过等于改证据来源；巡检仍只接单、不自动关单。
 验收：`prove_issue_loop` 71/0（P33–P37b）、真跑 `close 47 --auto-evidence`。
+
+## D-037　界面闭环的判据是「行为」，不是「壳里有这段字符串」（2026-12-13）
+
+**背景**：第 60 轮把「开工/关单」做进需求卡，静态门禁全绿（`prove_issue_desk` 79/0），真机一点却是死的：
+卡内 `t` 被输入框变量遮蔽，handler 第一句 `t("issueCardClaiming")` 就 `Uncaught TypeError`，按钮连状态都不变。
+同批还踩到两个「环境态冒充产品缺陷」：runtime/gate 的 spawn 子进程继承 `BITBOT_RUNTIME_PORT/DATA_ROOT`，
+`gate --all` 里自起 runtime 的门禁撞端口，界面关单 61/64、shell 同命令 64/64；以及关单失败原因写进 detail 后
+被 5s 一次的 `tick()` 重建冲掉，人只看到「没过」。
+
+**决定**：① 卡片内文案一律走别名 `tr()`（IIFE 里的 `t` 会被输入框遮蔽），门禁禁止裸 `t("issueCard...` 且要正反对照；
+② 所有 spawn 出去跑门禁的子进程（runtime 侧、gate 侧）都剥 `BITBOT_` 前缀——**门禁判的是代码，不是这台机器当前的运行态**；
+③ 失败必须自证：把 `out` 末行摆到卡上、全文进卡级变量由 `renderDetail` 贴回，不许只写「没过」；
+④ `sessions.json` 这类「活着的 App 正在追写」的文件，判据改成「2.5s 内还会再变才算 app 写的」，门禁写完就收手。
+
+**边界**：这几条只保证「界面里点下去真的会发生、失败能看出为什么」，不保证门禁本身够严；静态断言仍是主体，
+行为级门禁（jsdom 里真点一次）还没做。**验证**：`prove_issue_desk` 85/0、`prove_runtime_server` 294/0、
+故意 export `BITBOT_RUNTIME_PORT` 后 `gate --all` 仍 64/64；#50 在界面里点完 建单→开工→关单。
+
+**产物**：`harness/reports/2026-12-13-ui-loop-in-app.md`、`harness/reports/issue-queue/50.md`。
+
+**下一轮建议**：`issue.open` 从界面发起慢到 60s+（卡片停在「在建单…」），且从 `hosts/desktop` 目录启动 App 时
+发消息会因 `moon run cmd/desktop_turn` 找不到路径失败——这两条是「闭环能用但启动/建单环节还不够稳」的第一优先。
+
+---

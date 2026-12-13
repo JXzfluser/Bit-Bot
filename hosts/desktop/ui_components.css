@@ -3490,8 +3490,11 @@ body.bb-doc-open #main > #doc-pane { display: flex; }
 
   /* Bot 私聊空态（第 70 轮）：只说「你在跟谁说话」，不重复全局起步卡。
      居中、窄栏、一眼看完：头像 → 名字 → 职责 → 一句提示 → 两个可点的开头。 */
+  /* 空态在阅读区垂直居中：原来靠 margin-top 8vh 起头，下面留 400+ 空白，
+     整块像被顶到上半区。交给父级居中，四边留白才对称。 */
+  #log:has(> #dm-empty) { justify-content: center; }
   #dm-empty.dme {
-    margin: clamp(var(--space-9), 8vh, calc(var(--space-9) * 3)) auto;
+    margin: 0 auto;
     max-width: 400px;
     padding: var(--space-8) var(--space-7);
     text-align: center;

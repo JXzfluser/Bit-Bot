@@ -293,8 +293,8 @@
         <span class="sbi-title" data-i18n="sbTitleIssues">需求</span>
         <span class="sbi-count" id="sbi-count"></span>
         <span class="sbi-spacer"></span>
-        <button type="button" id="sbi-refresh" class="sbi-link" title="刷新" data-i18n-title="sbiRefresh" data-i18n="sbiRefreshBtn">刷新</button>
-        <button type="button" id="sbi-browser" class="sbi-link" title="在浏览器打开完整需求台" data-i18n-title="sbiBrowser" data-i18n="sbiBrowserBtn">浏览器</button>
+        <button type="button" id="sbi-refresh" class="sbi-ico" title="刷新" data-i18n-title="sbiRefresh" aria-label="刷新" data-i18n-aria="sbiRefresh"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M13 8a5 5 0 1 1-1.6-3.7"/><path d="M13 2.5V5.4h-2.9"/></svg></button>
+        <button type="button" id="sbi-browser" class="sbi-ico" title="在浏览器打开完整需求台" data-i18n-title="sbiBrowser" aria-label="在浏览器打开" data-i18n-aria="sbiBrowser"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M6.5 3.5H3.5v9h9v-3"/><path d="M9 3.5h3.5V7"/><path d="M12.5 3.5 7 9"/></svg></button>
       </div>
       <div id="sbi-list" class="sbi-list"></div>
       <!-- 两行的静态文案必须写在 HTML 里：i18n 只在切语言时回填，
@@ -1716,6 +1716,21 @@
       <button type="button" id="find-prev" class="find-btn" data-i18n-title="findPrev" title="上一个">↑</button>
       <button type="button" id="find-next" class="find-btn" data-i18n-title="findNext" title="下一个">↓</button>
       <button type="button" id="find-close" class="find-btn" data-i18n-title="findClose" title="关闭">×</button>
+    </div>
+    <!-- 需求台主区（第 71 轮）：切到需求视图时，右侧不再残留上一个会话的私聊空态，
+         而是需求台自己的一栏：标题 + 流转说明 + 在办列表。侧栏只是窄目录。 -->
+    <div id="issues-main" hidden>
+      <div class="im-inner">
+        <div class="im-h">
+          <div class="im-t" data-i18n="imTitle">需求台</div>
+          <div class="im-d" data-i18n="imDesc">对话里说一句要什么 → 卡片上点「建单」→ Bot 接单施工 → 证据关单</div>
+        </div>
+        <div id="im-list" class="im-list"></div>
+        <div id="im-empty" class="im-empty" hidden>
+          <div class="im-empty-t" data-i18n="imEmptyTitle">还没有在办的需求</div>
+          <div class="im-empty-d" data-i18n="imEmptyDesc">回到对话说一句你想要的功能或内容，Bot 会给你一张需求卡；点卡上的「建单」，单子就会出现在这里排队。</div>
+        </div>
+      </div>
     </div>
     <div id="log">
       <div id="welcome">
@@ -10814,6 +10829,7 @@
       /* 输入框要说清「在跟谁说话」：DM 用对方名字，群/其它用通用文案。 */
       try {
         const dmWho = /^(.+?)\s*·\s*DM$/.exec(String((got.session && got.session.title) || "").trim());
+        window.__dmWho = dmWho ? dmWho[1].trim() : "";
         const box0 = document.querySelector("#composer #text");
         if (box0) box0.placeholder = dmWho ? "给 " + dmWho[1].trim() + " 发消息…" : t("placeholder");
       } catch (_) { /* 拿不到标题就用默认 */ }
@@ -22339,6 +22355,10 @@
         sbiBrowserBtn: "浏览器",
         sbiEmptyTitle: "还没有在办的需求",
         sbiEmptyDesc: "在对话里说一句要什么，卡片上点「建单」",
+        imTitle: "需求台",
+        imDesc: "对话里说一句要什么 → 卡片上点「建单」→ Bot 接单施工 → 证据关单",
+        imEmptyTitle: "还没有在办的需求",
+        imEmptyDesc: "回到对话说一句你想要的功能或内容，Bot 会给你一张需求卡；点卡上的「建单」，单子就会出现在这里排队。",
         sbiBack: "回到会话",
         sbiCount: "{open} 未关",
         sbiNoneTitle: "在办的需求为 0",
@@ -24333,6 +24353,10 @@
         sbiBrowserBtn: "瀏覽器",
         sbiEmptyTitle: "還沒有在辦的需求",
         sbiEmptyDesc: "在對話裡說一句要什麼，卡片上點「建單」",
+        imTitle: "需求台",
+        imDesc: "對話裡說一句要什麼 → 卡片上點「建單」→ Bot 接單施工 → 證據關單",
+        imEmptyTitle: "還沒有在辦的需求",
+        imEmptyDesc: "回到對話說一句你想要的功能或內容，Bot 會給你一張需求卡；點卡上的「建單」，單子就會出現在這裡排隊。",
         sbiBack: "回到會話",
         sbiCount: "{open} 未關",
         sbiNoneTitle: "在辦的需求為 0",
@@ -26323,6 +26347,10 @@
         sbiBrowserBtn: "Browser",
         sbiEmptyTitle: "Nothing in flight",
         sbiEmptyDesc: "Describe what you need in the chat, then tap Create on the card.",
+        imTitle: "Requests",
+        imDesc: "Say what you need in the chat → tap Create on the card → a Bot takes it → closed with evidence",
+        imEmptyTitle: "Nothing in flight",
+        imEmptyDesc: "Go back to the chat and describe a feature or a piece; the Bot hands you a request card. Tap Create and it queues up here.",
         sbiBack: "Back to chats",
         sbiCount: "{open} open",
         sbiNoneTitle: "Nothing in flight",
@@ -27874,6 +27902,12 @@
         /* #text 的静态 data-i18n-ph 是私聊占位；群还开着时，全局扫描不能
            把「在群里发消息」改回「给 Bit Bot 发消息」。 */
         if (el.id === "text" && document.body.classList.contains("v16-room-active")) k = "roomComposerPh";
+        /* 第 71 轮：i18n 回填会把 DM 的「给 X 发消息…」改回字典里的 Bit Bot 版，
+           切一次语言就丢一次。当前会话是某个 Bot 私聊时，占位符按名字走。 */
+        if (el.id === "text" && window.__dmWho && !document.body.classList.contains("v16-room-active")) {
+          el.setAttribute("placeholder", "给 " + window.__dmWho + " 发消息…");
+          return;
+        }
         if (k) el.setAttribute("placeholder", wavegT(k));
       });
       // Copy contract v1 §6.2: title / aria-label ride the same sweep.
@@ -27898,9 +27932,10 @@
       /* 全局 i18n 扫描不能把群输入框改回私聊占位：打开设置 / 切语言都会跑
          这一遍，之前一律写 placeholder ⇒ 群还在，输入框却写「给 Bit Bot
          发消息」，看起来像被踢出群。 */
-      if (inp) inp.placeholder = wavegT(
-        document.body.classList.contains("v16-room-active") ? "roomComposerPh" : "placeholder",
-      );
+      /* 这段跑在静态扫描之后，会把扫描刚写好的私聊占位再盖回字典版 —— 私聊就按名字说。 */
+      if (inp) inp.placeholder = window.__dmWho && !document.body.classList.contains("v16-room-active")
+        ? "给 " + window.__dmWho + " 发消息…"
+        : wavegT(document.body.classList.contains("v16-room-active") ? "roomComposerPh" : "placeholder");
       const sb = $("send");
       // 发送按钮的图形是内联 SVG 箭头。这里**不能**写 textContent：那会把 svg
       // 连同子节点一起抹掉，按钮退回成一个字符（旧版靠 ::before 拼 "↑" 就是在
@@ -31542,9 +31577,15 @@
   /* 需求视图：占满侧栏本体，和会话列表同一套密度，不新开一个浮层。 */
   /* 会话侧那几块由 body.grok-ui.ref-surface 的 !important 规则守着，外部表压不住 ——
      需求视图下由 setView() 直接写内联 !important，切回来再撤（见脚本）。 */
-  .sbi-title { font-size: 13px; font-weight: 600; color: var(--ink); flex: 0 0 auto; white-space: nowrap; }
-  /* 计数可以缩，但只能缩成省略号，不许逐字折行 */
-  .sbi-count { flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sbi-title { font-size: 13px; font-weight: 600; color: var(--ink); flex: 0 0 auto; white-space: nowrap; letter-spacing: -0.01em; }
+  /* 计数做成胶囊（与会话行的状态 chip 同一套视觉），不再和标题同字号混排 */
+  .sbi-count { flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    background: var(--chip, #f2efe7); color: var(--muted); border-radius: 999px; padding: 1px 8px; font-size: 11px; }
+  .sbi-count:empty { display: none; }
+  /* 图标按钮：28×28 热区，hover 才出现底色（与会话视图的 ⋯ / + 同一手感） */
+  .sbi-ico { flex: 0 0 auto; width: 28px; height: 28px; display: grid; place-items: center; border: 0; background: transparent;
+    color: var(--muted); border-radius: 6px; cursor: pointer; padding: 0; }
+  .sbi-ico:hover { background: var(--input-bg, #f0ece2); color: var(--ink); }
   /* 回到会话：这一栏是侧栏的第二视图，得有个明说的出口，不能只靠左轨图标 */
   .sbi-back { align-self: center; border: 0; background: transparent; color: var(--muted); font: inherit;
     font-size: 16px; line-height: 1; padding: 1px 4px 2px; border-radius: 5px; cursor: pointer; }
@@ -31553,16 +31594,18 @@
   #sb-issues[hidden] { display: none; }
   /* 这一行里任何一项都不许换行：267px 下「需求」被压成竖排就是长错误码挤的，
      错误码已改成说人话（原文进 title），这里再兜一层 nowrap。 */
-  .sbi-head { display: flex; align-items: baseline; flex-wrap: nowrap; gap: 8px; padding: 8px 10px 8px; font-size: 11px; color: var(--muted);
-    border-bottom: 1px solid var(--line, #e9e4d8); }
+  /* 与会话视图的顶部同一高度：切换视图时内容不上下跳，标题不跟计数、按钮挤在一行字号不齐。 */
+  .sbi-head { display: flex; align-items: center; flex-wrap: nowrap; gap: 6px; height: 80px; padding: 0 12px 0 8px;
+    font-size: 11px; color: var(--muted); border-bottom: 0; }
   .sbi-spacer { flex: 1; }
   .sbi-link { flex: 0 0 auto; white-space: nowrap; border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; padding: 2px 4px; border-radius: 5px; }
   .sbi-link:hover { background: var(--input-bg, #f0ece2); color: var(--ink); }
-  .sbi-list { flex: 1; min-height: 0; overflow: auto; padding: 2px 6px 8px; scrollbar-width: thin; }
+  /* 所有行的文字左边缘统一到 20px（容器 9 + 色条 3 + 行内 8）：空态、列表、折叠行对齐 */
+  .sbi-list { flex: 1; min-height: 0; overflow: auto; padding: 2px 8px 10px 8px; scrollbar-width: thin; }
   /* 一行一件：左侧一条状态色条（不靠彩色字，扫一眼就知道哪条在动），
      标题两行截断，第二行只有编号 / 状态 / 谁会做。 */
   .sbi-row { display: block; width: 100%; text-align: left; border: 0; background: transparent;
-    border-left: 3px solid transparent; border-radius: 6px; padding: 8px 8px 8px 9px; cursor: pointer; }
+    border-left: 3px solid transparent; border-radius: 6px; padding: 8px 8px 8px 5px; cursor: pointer; }
   .sbi-row:hover { background: var(--input-bg, #f0ece2); }
   .sbi-row[data-st="building"] { border-left-color: #d9a441; }
   .sbi-row[data-st="queued"], .sbi-row[data-st="planned"] { border-left-color: #95a3cc; }
@@ -31578,15 +31621,15 @@
   .sbi-st.building { color: #8a5f12; background: #fbf0da; }
   .sbi-st.queued, .sbi-st.planned { color: #3c4f86; background: #eaeefb; }
   .sbi-st.needs { color: #a23127; background: #fbeae7; }
-  .sbi-empty { padding: 16px 12px 12px; }
-  .sbi-empty-t { font-size: 13px; color: var(--ink); }
-  .sbi-empty-d { margin-top: 4px; font-size: 12px; line-height: 1.55; color: var(--muted); }
-  .sbi-none { padding: 14px 12px 10px; }
+  .sbi-empty { padding: 10px 12px 12px 8px; }
+  .sbi-empty-t { font-size: 13px; line-height: 1.5; color: var(--ink); }
+  .sbi-empty-d { margin-top: 4px; font-size: 12px; line-height: 1.6; color: var(--muted); }
+  .sbi-none { padding: 10px 12px 10px 8px; }
   .sbi-role { margin-left: auto; max-width: 42%; font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .sbi-role::before { content: ""; }
   /* 已关的一条折叠行：不占版面 */
   .sbi-more-row { display: flex; align-items: center; gap: 6px; width: 100%; border: 0; background: transparent;
-    color: var(--muted); font: inherit; font-size: 11px; padding: 9px 10px 6px; margin-top: 4px;
+    color: var(--muted); font: inherit; font-size: 11px; padding: 10px 12px 6px 8px; margin-top: 6px;
     border-top: 1px solid var(--line, #e9e4d8); cursor: pointer; text-align: left; }
   .sbi-more-row:hover { color: var(--ink); }
   /* 折叠箭头用 CSS 三角，不用 ▾ 字形（有的字体会缩成一个点） */
@@ -31594,6 +31637,26 @@
     border-left: 4px solid transparent; border-right: 4px solid transparent; border-top: 4px solid currentColor; }
   .sbi-more-row[data-open="1"]::after { transform: rotate(180deg); }
   .sbi-closed { display: flex; flex-direction: column; }
+  /* 需求台主区：与侧栏同一套留白（56 起头、文字左缘 64），不是另一个产品 */
+  #issues-main { flex: 1; min-height: 0; overflow: auto; }
+  #issues-main[hidden] { display: none; }
+  #issues-main .im-inner { max-width: 760px; margin: 0 auto; padding: 56px 32px 48px; }
+  .im-t { font-size: 22px; font-weight: 600; letter-spacing: -0.01em; color: var(--ink); }
+  .im-d { margin-top: 8px; font-size: 13px; line-height: 1.7; color: var(--muted); }
+  .im-list { margin-top: 26px; display: flex; flex-direction: column; gap: 8px; }
+  .im-row { display: block; width: 100%; text-align: left; border: 1px solid var(--line, #e9e4d8);
+    background: transparent; border-radius: 10px; padding: 13px 16px; cursor: pointer; }
+  .im-row:hover { background: var(--input-bg, #f0ece2); }
+  .im-r1 { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
+  .im-st { border-radius: 999px; background: var(--chip, #f2efe7); padding: 1px 8px; font-size: 11px; }
+  .im-ti { margin-top: 6px; font-size: 14px; line-height: 1.5; color: var(--ink); }
+  .im-empty { margin-top: 30px; padding: 0; border: 0; }
+  .im-empty-t { font-size: 14px; color: var(--ink); }
+  .im-empty-d { margin-top: 6px; font-size: 13px; line-height: 1.7; color: var(--muted); }
+  /* 需求视图下，右侧让位：会话头（身份行）、会话流水、输入框都收起来 */
+  body.v16-issues-view #v16-sub,
+  body.v16-issues-view #log,
+  body.v16-issues-view #composer { display: none !important; }
 
 
 </style>
@@ -31610,6 +31673,9 @@
   const empty = document.getElementById("sbi-empty");
   const count = document.getElementById("sbi-count");
   const title = document.getElementById("sb-title");
+  const imMain = document.getElementById("issues-main");
+  const imList = document.getElementById("im-list");
+  const imEmpty = document.getElementById("im-empty");
   if (!agents || !box || !list) return;
 
   const CHAT_TITLE = { cn: "会话", tw: "會話", en: "Chats" };
@@ -31637,8 +31703,52 @@
     return { key: "", text: "" };
   }
 
+  /* 主区那一栏：同一个数据源（lastIssues），只说「在办」和一条空态。
+     列表本身仍只看 inbox；已关的都在侧栏的「已关 N 条」里折着。 */
+  function renderMain(issues) {
+    if (!imList || !imEmpty) return;
+    const closedOf = (it) => String(it.state || "").toUpperCase() === "CLOSED";
+    const openList = (issues || []).filter((it) => !closedOf(it));
+    imEmpty.hidden = openList.length > 0;
+    imList.textContent = "";
+    for (const it of openList) {
+      const st = stateOf(it);
+      const el = document.createElement("button");
+      el.type = "button";
+      el.className = "im-row";
+      el.dataset.n = String(it.number);
+      const r1 = document.createElement("div");
+      r1.className = "im-r1";
+      const num = document.createElement("span");
+      num.textContent = "#" + it.number;
+      r1.appendChild(num);
+      if (st.text) {
+        const chip = document.createElement("span");
+        chip.className = "im-st";
+        chip.textContent = st.text;
+        r1.appendChild(chip);
+      }
+      el.appendChild(r1);
+      const ti = document.createElement("div");
+      ti.className = "im-ti";
+      ti.textContent = it.title || "";
+      el.appendChild(ti);
+      el.addEventListener("click", () => {
+        const n = Number(it.number);
+        setView("chats");
+        setTimeout(() => {
+          const ui = window.__bitbotIssueCardUi;
+          if (ui && typeof ui.focus === "function") ui.focus(n);
+        }, 0);
+      });
+      imList.appendChild(el);
+    }
+  }
+
   function render(issues) {
     lastIssues = issues || [];
+    /* 轮询刷新时主区跟着重画（只在需求视图下，避免白算一遍 DOM） */
+    if (imMain && !imMain.hidden) renderMain(lastIssues);
     const T = (k, v) => (typeof window.t === "function" ? window.t(k, v) : "");
     const I = window.__bitbotIssueCard;
     const closedOf = (it) => String(it.state || "").toUpperCase() === "CLOSED";
@@ -31776,6 +31886,40 @@
     const want = view === "issues" ? "issues" : "chats";
     agents.dataset.view = want;
     box.hidden = want !== "issues";
+    /* 右侧跟着走：需求视图下 #log / #composer 让位给 #issues-main，
+       否则点「需求台」只是换了左栏，右边还挂着上一个会话的空态。 */
+    document.body.classList.toggle("v16-issues-view", want === "issues");
+    if (imMain) imMain.hidden = want !== "issues";
+    /* 外层主题表里有 `body.grok-ui... #composer{display:flex!important}`，
+       普通 CSS 压不住（第 69 轮同样的坑），这里一律走内联 !important。 */
+    for (const sel of ["#v16-sub", "#log", "#composer", "#cfg-strip", "#to-bottom"]) {
+      for (const el of document.querySelectorAll(sel)) {
+        if (want === "issues") el.style.setProperty("display", "none", "important");
+        else el.style.removeProperty("display");
+      }
+    }
+    /* 顶栏中间写的是「当前对象」：需求视图下它不是某个 Bot，是需求台本身。 */
+    const pillNameEl = document.querySelector("#bot-pill .bot-pill-name");
+    if (pillNameEl) {
+      if (want === "issues") {
+        if (!pillNameEl.dataset.origName) pillNameEl.dataset.origName = pillNameEl.textContent;
+        pillNameEl.textContent = (window.t && typeof window.t === "function") ? window.t("imTitle") : "需求台";
+        const av = document.querySelector("#bot-pill .bot-pill-avatar");
+        if (av && !av.dataset.origGlyph) {
+          av.dataset.origGlyph = av.textContent || " ";
+          av.textContent = "☰";
+        }
+      } else if (pillNameEl.dataset.origName) {
+        pillNameEl.textContent = pillNameEl.dataset.origName;
+        delete pillNameEl.dataset.origName;
+        const av2 = document.querySelector("#bot-pill .bot-pill-avatar");
+        if (av2 && av2.dataset.origGlyph !== undefined) {
+          av2.textContent = av2.dataset.origGlyph === " " ? "" : av2.dataset.origGlyph;
+          delete av2.dataset.origGlyph;
+        }
+      }
+    }
+    if (want === "issues") renderMain(lastIssues);
     yieldToIssues(want === "issues");
     setTitle((window.t && typeof window.t === "function")
       ? window.t(want === "issues" ? "sbTitleIssues" : "sbTitleConversations")

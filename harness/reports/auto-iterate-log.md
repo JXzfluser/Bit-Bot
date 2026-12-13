@@ -4245,3 +4245,50 @@ D41b2 就是钉这条，防下次有人「顺手把内联改回 CSS」。
 - `sessions.json` 里的探活脏行仍在盘上（只在渲染层跳过）。
 - `#to-bottom` 已滚到底仍显示。
 - 北极星：待发 8 / 已发 0；「复制正文 → 后台粘贴 → 发表」这一遍仍需人走。
+
+---
+
+## 第 71 轮 · 2026-12-13 · 需求台主区 + 界面规格统一
+
+**上一轮**：70 轮把 DM 空态做成认人的一栏（`dmEmptyMarkup` + 按职责起头 + placeholder 跟会话），D1–D5 17/0。
+**当前最大阻塞**：界面本身不闭环 —— 点「需求台」只换左栏，右侧还挂着上一个会话的空态；侧栏两个视图的顶部高度与列表左缘三处参差。
+**本轮目标**：把「需求台」做成右侧有自己一栏的视图，并把侧栏两个视图的顶部/左缘统一到同一套规格。
+
+**产品判断**：用户连续四轮反馈「变扭」。这不是审美偏好，是产品信号：`需求台` 若只是侧栏的第二种内容，用户在右侧看到的仍是「跟某个 Bot 的私聊」，于是「提一句 → 建单 → 接单 → 关单」这条闭环在界面上从来没有一个落点。北极星是「人只审批」，审批之前至少要有一处能让人看见「谁在办、办到哪」。所以本轮不做新功能，把这条链的**容器**先补上。
+
+**任务拆分**
+1. `#welcome-card` 居中（`margin-left:30px` + 定宽 845 → `margin:0 auto`）
+2. `.sbi-head` 44 → 80（与会话视图顶区同高）；文字按钮 → 28×28 图标按钮；计数 → 胶囊；空态/折叠行/列表左缘统一到 63
+3. 新增 `#issues-main`：标题 + 流转说明 + 在办列表 + 空态；`setView()` 内联 `!important` 让位并还原
+4. 修 70 轮回归：placeholder 第二处写入（`wavegLangApply` 末尾）也按 `__dmWho`
+5. 修头部第二行重复名字（`job === name` 时退 `description`）
+6. `#dm-empty` 垂直居中（`#log:has(> #dm-empty)`）
+7. 门禁 D6–D12
+
+**改动**
+- `hosts/desktop/index.html`：`#issues-main` 容器与 `.im-*` 样式、`renderMain()`、`setView()` 让位/还原/pill 改名、`.sbi-*` 规格重排、i18n 两处 placeholder、`im*` 四条三语文案
+- `hosts/desktop/ui_v16.css`：`#welcome-card` 居中两处、`.w-greeting` margin 归零
+- `hosts/desktop/ui_components.css`：`#log:has(> #dm-empty)` 居中 + `#dm-empty` margin 归零
+- `hosts/desktop/ui_v16.js`：`syncIdentity` 的 role 在 `job === name` 时退 `description`
+- `scripts/prove_sidebar_summary.js`：新增 D6–D12（24/0）
+
+**验证（如实）**
+- `prove_sidebar_summary` **24/0**、`gate --all` **65/65**、`eval_wechat --all` PASS、`harness_audit` **47/0**、`check_harness` **128/0**、`moon test` **460/460**
+- 需求视图真机：`imInner=[497,55,760,312]`、`titleX=529`、`composer=none`、`sub=none`、`cfg-strip=none`、`pill=需求台`、`av=☰`、`imT=需求台`
+- 切回会话：`log=flex`、`comp=flex`、`strip=block`、`pill=情报侦察员`、`av=情`、`imHidden=true`
+- 私聊：`ph=给 情报侦察员 发消息…`（切 en/zh 三轮后仍是名字版）、`sub=发现、核验并沉淀可用于选题的公开信息… · 本机运行`、`gapUp=209 / gapDown=237`
+- 截图 `/tmp/j29-issues.png`、`/tmp/j25-dm.png`、`/tmp/j30-back.png`
+
+**坑（写下来免得再踩）**
+- i18n 的 `[data-i18n-ph]` 扫描是**两段**：静态 sweep 之后还有一段 `inp.placeholder = wavegT(...)`。只改前者等于没改，且 `Function.prototype.toString` 看到的分支是真的、运行结果却是假的 —— 这类"源码对、行为不对"只有 hook setter 或加 `window.__phDbg` 才定位得到。
+- 外层主题表里 `#composer{display:flex!important}` 特异性高于 `body.x #composer{display:none!important}`，让位只能走内联 `!important`（与第 69 轮 YIELD 同一结论，已抽成同一段循环）。
+- 字典缺 key 时 `wavegT` 直接把 key 当文案显示，页面出现 `imTitle` 这种字 —— 新文案必须三语齐全，D11 已钉。
+
+**产物**：`harness/reports/2026-12-13-issues-main-pane.md`、决策 D-046。
+
+**未完成 / 下一轮**
+- `#bot-pill` 的 `☰` 仍在 Bot 绿底上，需求视图应换中性底。
+- 左栏空态与主区空态文案重复；窄栏只留一句。
+- `#welcome-card` 居中只在 DM 会话验到，非 DM 空会话未复验。
+- 主区列表缺「已关」折叠（侧栏有）。
+- 北极星：待发 8 / 已发 0；「复制正文 → 后台粘贴 → 发表」仍需人走一遍。

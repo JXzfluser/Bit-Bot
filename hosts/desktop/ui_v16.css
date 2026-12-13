@@ -5900,9 +5900,9 @@ body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #we
   text-align: left;
 }
 body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #welcome #welcome-card {
-  width: 88%;
-  max-width: 845px;
-  margin: 0;
+  width: auto;
+  max-width: 100%;
+  margin: 0 auto;
   padding: 18px 0 0;
   border: .5px solid rgba(28, 28, 28, .11);
   border-radius: 18px;
@@ -6022,12 +6022,15 @@ body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #we
 }
 
 body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #welcome .w-greeting {
-  margin-left: 30px;
+  margin-left: 0;
 }
+/* 第 71 轮：这里原来是「margin-left:30px + 定宽 845」——卡片贴在 960 宽的
+   #welcome 左边，右侧空 85px，看着就是没居中。改成与 #welcome 同宽并居中。 */
 body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #welcome #welcome-card {
-  margin-left: 30px;
-  width: 845px;
-  max-width: calc(100% - 30px);
+  margin-left: auto;
+  margin-right: auto;
+  width: auto;
+  max-width: 100%;
 }
 body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #welcome .wc-head {
   position: relative;
