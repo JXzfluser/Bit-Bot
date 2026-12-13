@@ -610,15 +610,114 @@
     return wrap;
   }
 
+  /* 首屏不是「还没有消息」，是「今天需要你点头的有几件」。
+     数据来自 wx.pipeline.statusBoard（真账：谁在等你、草稿箱几篇、卡在哪）。
+     拿不到板就退回旧提示——不假装有数据。 */
+  function todayDateLine() {
+    const d = new Date();
+    const wd = "日一二三四五六"[d.getDay()];
+    return (d.getMonth() + 1) + " 月 " + d.getDate() + " 日 · 周" + wd;
+  }
+
+  function fillComposer(screen, text) {
+    const input = composerInput(screen);
+    if (!input) return;
+    input.textContent = text;
+    input.focus();
+    try {
+      const r = document.createRange();
+      r.selectNodeContents(input);
+      r.collapse(false);
+      const s = window.getSelection();
+      s.removeAllRanges();
+      s.addRange(r);
+    } catch (_) { /* 光标定位失败不影响输入 */ }
+  }
+
+  function renderTodayCard(thread, board) {
+    thread.innerHTML = "";
+    const box = el("div", "today");
+    box.appendChild(el("div", "today-k", "今天 · " + todayDateLine()));
+
+    const need = Array.isArray(board.need_you) ? board.need_you.filter((x) => x && x.title) : [];
+    const n = need.length;
+    /* 「只有 N 件」只在真少的时候说。9 篇排队不叫「只有」——那是在撒谎。 */
+    const lead = el("div", "today-lead");
+    if (!n) lead.innerHTML = "机器这边没有等你的事。";
+    else if (n === 1) lead.innerHTML = "需要你点头的，只有 <em>1 件</em>。";
+    else lead.innerHTML = "<em>" + n + " 篇</em>在等同一个动作：点发表。";
+    box.appendChild(lead);
+
+    const sub = el("div", "today-sub",
+      !n ? (board.headline || "在下面说一句要写什么，我从选题开始。")
+        : n === 1 ? "其余步骤机器已经跑完。跑不完的会停下来找你，不会假装完成。"
+          : "不是 " + n + " 个决定，是 " + n + " 次同样的点击。发完回来跟我说标题，我回填阅读。");
+    box.appendChild(sub);
+
+    if (n) {
+      const first = need[0];
+      const card = el("div", "today-card");
+      const row = el("div", "today-row");
+      row.appendChild(el("span", "today-tag", "发表"));
+      row.appendChild(el("span", "today-title", String(first.title)));
+      card.appendChild(row);
+      if (first.you_do) card.appendChild(el("div", "today-do", String(first.you_do)));
+      const acts = el("div", "today-acts");
+      const copy = el("button", "today-btn", "复制标题");
+      copy.type = "button";
+      copy.addEventListener("click", () => {
+        navigator.clipboard.writeText(String(first.title || "")).then(() => toast("标题已复制，去后台搜它"));
+      });
+      acts.appendChild(copy);
+      const look = el("button", "today-btn ghost", "让它给我讲讲这篇");
+      look.type = "button";
+      look.addEventListener("click", () => fillComposer(dm, "讲讲《" + String(first.title) + "》这篇：图在哪、正文多长、我发之前该核对什么"));
+      acts.appendChild(look);
+      card.appendChild(acts);
+      box.appendChild(card);
+
+      if (n > 1) {
+        box.appendChild(el("div", "today-more", "另有 " + (n - 1) + " 篇已就绪，发完这篇再说。"));
+      }
+    }
+
+    const chips = el("div", "today-chips");
+    const asks = n
+      ? ["草稿箱还能发几篇？", "这周该发什么？", "给我出一张结构图"]
+      : ["发一篇：为什么我的稿子进了草稿箱却一张图都没有", "这周该发什么？", "草稿箱里现在有什么？"];
+    for (const a of asks) {
+      const b = el("button", "today-chip", a);
+      b.type = "button";
+      b.addEventListener("click", () => fillComposer(dm, a));
+      chips.appendChild(b);
+    }
+    box.appendChild(chips);
+
+    const box_n = Number(board.human_draft_box_count) || 0;
+    if (box_n) box.appendChild(el("div", "today-foot", "草稿箱 " + box_n + " 篇 · 已发表 0 篇 · 这个数不会替你美化"));
+    thread.appendChild(box);
+  }
+
+  async function paintToday(thread) {
+    let board = null;
+    try {
+      const r = await window.bitbot.wx.board();
+      if (r && r.ok !== false) board = r;
+    } catch (_) { /* 没有板就走旧提示 */ }
+    if (board && Array.isArray(board.need_you)) return renderTodayCard(thread, board);
+    const hint = el("div", "sys");
+    hint.innerHTML = "<b>Bit Bot</b> · 还没有消息，直接发一条开始";
+    thread.innerHTML = "";
+    thread.appendChild(hint);
+  }
+
   function renderDmMessages(messages) {
     const thread = threadOf(dm);
     if (!thread) return;
     thread.innerHTML = "";
     const rows = Array.isArray(messages) ? messages : [];
     if (!rows.length) {
-      const hint = el("div", "sys");
-      hint.innerHTML = "<b>Bit Bot</b> · 还没有消息，直接发一条开始";
-      thread.appendChild(hint);
+      paintToday(thread);
       return;
     }
     let lastDay = "";

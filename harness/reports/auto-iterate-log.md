@@ -2688,3 +2688,39 @@ gate --all **43/47**（不是全绿，见下）。
 **还没做**
 - 「plan 直接给 arch spec 雏形」仍然没做：这次 spec 是我手写的。要做到「Bot 自己每天出一张」，
   下一步必须让 `plan`/`new` 产出 `card_spec`（六行主流程 + 两侧栏 + 循环），否则每次都要人写 JSON。
+
+## 第 39 轮（慢打磨：首屏不再说「还没有消息」）
+
+**目标**：不动架构，只把用户每天第一眼看到的那一屏，从「聊天工具的空状态」改成「内容团队的今天」。
+
+**先纠一个我上一轮说错的事实**：我说 surface 打开就报「启动失败：Cannot read properties of undefined
+(reading 'bots')」——那是在裸 Chrome 里打开的结果（没有 preload）。真机验证：`scripts/probe_surface_shot.mjs`
+拉起 Electron，`boot_failed=null`、`console_errors=[]`，界面正常。**上一轮的判断错了，这里更正。**
+
+**工具（新，可复用）**
+`scripts/probe_surface_shot.mjs`：拉起 Electron 拍一张 1440×940 的首屏，顺便报 console 错误和启动失败文案；
+支持 `--surface`（设计壳）、`--data ./data`（用真数据只读拍照）、`--out`。这是「打磨」的卡尺——
+以后每次改界面都能拿到同一尺寸的前后两张图。
+
+**改动**
+1. `hosts/desktop/surface.js`：`renderDmMessages()` 的空会话分支不再写一行灰字，改为
+   `paintToday()` → `window.bitbot.wx.board()` → `renderTodayCard()`。
+   数据全部来自 `wechat.pipeline.statusBoard`（真账），拿不到板就退回旧提示，不假装有数据。
+2. 首屏内容：日期 → 一句结论 → 唯一要你做的事（标题 + 怎么做 + 复制标题 / 让它讲这篇）→
+   「另有 N 篇已就绪」→ 三个可点的示例句（点了直接填进输入框）→ 底部一行真数。
+3. `hosts/desktop/surface.css`：新增 `.today*` 一组（约 100 行），沿用壳子现有色板，没有引入新颜色。
+
+**一个文案上的自我修正**：第一版写「需要你点头的，只有 9 件」——9 篇排队不叫「只有」。
+改成按数量分档：0 件 / 1 件 / N 篇「在等同一个动作：点发表」，副标题写「不是 9 个决定，是 9 次同样的点击」。
+
+**验证（全跑）**
+- `probe_surface_shot --surface --data ./data` → `boot_failed=null`、无 console 错误，截图 `/tmp/today2.png`
+- `eval_wechat.js --all` → PASS
+- `harness_audit.js` → 47/0（修了：decisions.md 撑到 91 行超 80 行上限，把 D-001~D-010 移进
+  `harness/decisions-archive.md`，主文件留最近 8 条 54 行）
+- `check_harness.js` → 128/0
+- `gate.js --all` → 53/53
+
+**没做 / 下一轮**
+- 默认界面仍是旧 `index.html`（`BITBOT_SURFACE=1` 才开）。按「慢慢来」，这轮不切默认。
+- 侧栏仍有 7 个 Bot（用户在数据层要求清空），surface 的「对话/指挥/自动化」骨架也还没换成「今天/稿件/数据」。

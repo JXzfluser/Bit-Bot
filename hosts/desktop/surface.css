@@ -220,3 +220,123 @@ body {
 .context .mem {
   min-height: 48px;
 }
+
+/* ── 首屏「今天」：空会话时替代「还没有消息」 ─────────────────────────
+   一屏只回答一件事：现在需要你点头的有几件。其余是机器跑完的、卡住的。
+   全部数据来自 wx.pipeline.statusBoard，没有数据就不渲染（退回旧提示）。 */
+.today {
+  max-width: 660px;
+  margin: 0 auto;
+  padding: 48px 10px 10px;
+}
+.today-k {
+  font-size: 12px;
+  letter-spacing: .3px;
+  color: var(--muted);
+}
+.today-lead {
+  margin-top: 10px;
+  font-size: 24px;
+  line-height: 1.42;
+  font-weight: 600;
+  letter-spacing: -.3px;
+  color: var(--ink);
+}
+.today-lead em {
+  font-style: normal;
+  border-bottom: 2px solid var(--ink);
+  padding-bottom: 1px;
+}
+.today-sub {
+  margin-top: 9px;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--muted);
+}
+.today-card {
+  margin-top: 22px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 16px 18px 14px;
+  background: var(--bg-side);
+}
+.today-row {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+}
+.today-tag {
+  flex: none;
+  font-size: 11px;
+  line-height: 1.6;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(28, 28, 28, .06);
+  color: var(--ink-2);
+}
+.today-title {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.55;
+  color: var(--ink);
+}
+.today-do {
+  margin-top: 8px;
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: var(--muted);
+}
+.today-acts {
+  display: flex;
+  gap: 8px;
+  margin-top: 13px;
+}
+.today-btn {
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 1;
+  padding: 9px 13px;
+  border-radius: 8px;
+  border: 1px solid var(--ink);
+  background: var(--ink);
+  color: var(--bg);
+  cursor: pointer;
+}
+.today-btn.ghost {
+  background: transparent;
+  color: var(--ink-2);
+  border-color: var(--line);
+}
+.today-btn:hover { opacity: .82; }
+.today-more {
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.today-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 26px;
+}
+.today-chip {
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 1;
+  padding: 9px 12px;
+  border-radius: 99px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.today-chip:hover {
+  border-color: var(--ink-2);
+  color: var(--ink);
+}
+.today-foot {
+  margin-top: 22px;
+  font-size: 11.5px;
+  color: var(--muted);
+  letter-spacing: .2px;
+}

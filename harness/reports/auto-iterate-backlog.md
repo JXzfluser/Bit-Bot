@@ -253,3 +253,13 @@
 | P0 | 结构图 + 极短引导真产出一篇 | done | 1080×1760 结构图 + 182 字正文；review ok、0 blocker 0 warn；进草稿箱 | `data/wechat-mp/articles/20261213-一个人的内容团队-六步走到待发/` | 迭代负责人 |
 | P1 | plan/new 直接产出 card_spec | 待做 | plan 的每条选题带 `card_spec`，Bot 不用手写 JSON | `wechat_insight.planNext` / `wechat_pipeline.newArticle` | Host |
 | P1 | 标题首版就过闸 | 待做 | `new` 时按「数字/结果词」生成标题，不再靠事后改 | `wechat_review` title_not_result | Host + Skill |
+
+## 第 39 轮（慢打磨）
+
+| 优先级 | 任务 | 状态 | 验收标准 | 证据路径 | 负责人/角色 |
+|---|---|---|---|---|---|
+| P0 | 首屏改成「今天要你点几件」 | done | 空会话渲染真账（标题/怎么做/数量分档/示例句）；board 拿不到退回旧提示 | `hosts/desktop/surface.js` `paintToday`；截图 `/tmp/today2.png` | 迭代负责人 |
+| P0 | 拍界面的卡尺 | done | 一条命令拍 1440×940 首屏 + console 错误 + boot_failed | `scripts/probe_surface_shot.mjs` | 迭代负责人 |
+| P1 | 默认界面切到 surface | 待做（等点头） | 默认开 surface，`BITBOT_LEGACY=1` 回旧页；旧页不再新增入口 | `hosts/desktop/main.js:1790` | 迭代负责人 |
+| P1 | 侧栏换「今天/稿件/数据」 | 待做 | 三个入口对应三页，Bot/群列表移出默认导航 | `surface.html` rail | 界面 |
+| P2 | 卡片补「看正文」 | 待做 | 首屏能预览这篇文章的图和正文，不用跳后台 | `wx.article` | 界面 |
