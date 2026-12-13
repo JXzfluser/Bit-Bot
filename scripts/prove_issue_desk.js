@@ -349,6 +349,14 @@ function req(method, p, body) {
   ok("D37c 界面关单也走 --auto-evidence（证据不手填）",
     /\["close", String\(num\), "--auto-evidence"\]/.test(rts2));
 
+  ok("D38 输 `#48` / `跟进 #48` 就挂到那张已有的单上", /wrap\.__attach = \(n\)/.test(shellHtml) && /\^#\(\\d\+\)\$/.test(shellHtml));
+  ok("D38b 跟进不新建单：挂卡只读 issue.get（attach 段里没有 issue.open）",
+    (() => {
+      const i = shellHtml.indexOf("wrap.__attach");
+      const seg = shellHtml.slice(i, i + 900);
+      return seg.indexOf("issue.open") === -1 && seg.indexOf("tick()") !== -1;
+    })());
+
   desk.server.close();
   process.stdout.write("\nPASS=" + pass + " FAIL=" + fail + "\n");
   process.exit(fail === 0 ? 0 : 1);

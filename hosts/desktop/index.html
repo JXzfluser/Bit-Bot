@@ -31367,7 +31367,8 @@
 
     const head = node("div", "bic-head");
     head.appendChild(node("span", "bic-title-tag", "需求卡"));
-    head.appendChild(node("span", "", "识别到一条需求 · 确认后建单（不代你点）"));
+    const headInfo = node("span", "", "识别到一条需求 · 确认后建单（不代你点）");
+    head.appendChild(headInfo);
     const x = node("button", "bic-x", "×");
     x.type = "button";
     x.title = "收起这张卡";
@@ -31449,6 +31450,7 @@
       r.call("issue.get", num).then((res) => {
         if (!res || !res.ok || !res.issue) return;
         renderDetail(res.issue);
+        if (res.issue.title) headInfo.textContent = "#" + num + " · " + res.issue.title;
         const st = I.stateOf(res.issue.labels);
         say("#" + num + " · " + st.text);
         renderActions(st);
@@ -31535,6 +31537,22 @@
       wrap.dataset.open = wrap.dataset.open === "0" ? "1" : "0";
     });
 
+    /* 跟进一张已经存在的单：不新建、不填字，直接把状态挂上来。
+       为的是「先在别处提过，再回到对话里看/推进」这条路不断。 */
+    wrap.__attach = (n) => {
+      const num0 = Number(n);
+      if (!num0) return;
+      num = num0;
+      wrap.dataset.open = "0";
+      wrap.dataset.hasIssue = String(num0);
+      headInfo.textContent = "#" + num0;
+      say("#" + num0);
+      renderActions({ key: "queued" });
+      tick();
+      stop();
+      poll = setInterval(tick, 5000);
+    };
+
     return wrap;
   }
 
@@ -31563,7 +31581,18 @@
   function maybeFromComposer() {
     const t = document.getElementById("text");
     const raw = t ? String(t.value || "").trim() : "";
-    if (!raw || !I.looksLikeRequest(raw)) return;
+    if (!raw) return;
+    /* 跟进一张已有的单：`#48` 或 `跟进 #48` —— 不新建，直接把状态挂到卡上。 */
+    const ref = /^#(\d+)$/.exec(raw) || /^(?:跟进|打开|看看)\s*#?(\d+)$/.exec(raw);
+    if (ref) {
+      const n = Number(ref[1]);
+      setTimeout(() => {
+        const card = appendCard({ title: "", body: "" });
+        if (card && typeof card.__attach === "function") card.__attach(n);
+      }, 80);
+      return;
+    }
+    if (!I.looksLikeRequest(raw)) return;
     setTimeout(() => appendCard(I.draftFromText(raw)), 80);
   }
   document.addEventListener("click", (e) => {
