@@ -407,3 +407,6 @@
 | P0 | `wx.article(id)` 经 runtime 恒 `article_id_required`、正文变 `[object Object]` | done | runtime `pipeline.get/advance/override` 归一裸 id；`prove_content_workbench` S5 钉三处 | `hosts/shared/runtime_server.js`；第 67 轮 | 实现 |
 | P1 | 渲染端 `navigator.clipboard.write` 非手势时 `Write permission denied` | done | 复制走主进程 `clipboard.write`，渲染端只在浏览器版兜底 | `hosts/desktop/main.js`；第 67 轮 | 实现 |
 | P1 | 拿这篇真走一遍「复制正文→后台粘贴→发表」，把「人只点一次」验到系统外 | next | 后台粘贴后段落/字号/图片位置不丢；发表后回填 `wx.js track`，北极星已发 0→1 | `data/wechat-mp/articles/20261213-一个人的内容团队-六步走到待发` | 人 + 产品 |
+| P0 | 一次失败在群里被写成四层、同一句原因读三遍 | done | 红卡标题人话；向前吸收升级卡与「回复失败」行；汇总卡已点名成员不复述、全红不画接力链；`prove_agency_qa_verdict` 7/0（含机器腔负向 + 吸收顺序） | `/tmp/f2.png`、`/tmp/f4.png`、`harness/reports/2026-12-13-room-failure-merge.md`；第 68 轮 | 产品 + 实现 |
+| P1 | 侧栏成员行副标题等于名字（「情报侦察员 / 情报侦察员」） | next | 副标题换成角色一句话职责或最近一次产出，不再重复名字 | `hosts/desktop/index.html` 成员列表渲染 | 设计 + 实现 |
+| P1 | 群聊「下一步」条与红卡仍各留一句「没跑通」 | next | 下一步条只留动作（回复 / 去指挥台），失败事实只在红卡出现一次 | 群聊底部 next-step bar | 实现 |

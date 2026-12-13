@@ -7088,10 +7088,15 @@
       card.className = "room-qa-card" + (passed ? " is-pass" : " is-fail");
       const head = document.createElement("div");
       head.className = "room-qa-head";
-      head.textContent =
-        (passed ? "【验收】PASS" : "【验收】FAIL") +
-        " · 第 " + attempt + "/" + maxA + " 次" +
-        (hop != null ? " · 第 " + hop + " 棒" : "");
+      /* 标题读人话：先说结论（这一棒过没过），再说谁、第几次。
+         原来的「【验收】FAIL · 第 3/3 次 · 第 1 棒」是机器视角，人得自己翻译。 */
+      const hopText = hop != null ? "第 " + hop + " 棒" : "";
+      head.textContent = passed
+        ? (hopText ? hopText + "过了" : "这一棒过了") + (who ? " · " + who : "")
+        : (hopText ? hopText + "没跑通" : "这一棒没跑通") +
+          (who ? " · " + who : "") + " · 第 " + attempt + "/" + maxA + " 次";
+      card.dataset.reason = reason;
+      card.dataset.who = who;
       card.appendChild(head);
       const addRow = (k, v, miss) => {
         if (!v) return;
@@ -7127,9 +7132,45 @@
         meta.textContent = roomTime(e.at);
         card.appendChild(meta);
       }
+      /* 一次失败原来会留下三块：「升级给人」卡、成员行「回复失败」、这张验收卡，
+         同一句原因重复两遍。验收卡是唯一说全（谁 / 哪棒 / 第几次 / 原因 / 下一步）的那块，
+         所以把紧挨在前面、说的是同一件事的两块收进来，只留这一张。 */
+      /* 必须先落位再收：没插进 DOM 时 previousElementSibling 是 null。 */
+      if (!passed) {
+        roomAppend(card);
+        roomAbsorbFailureNeighbors(card, reason, who);
+        return card;
+      }
       return roomAppend(card);
     }
 
+    /* 从后往前最多看 3 个兄弟：只收「升级卡」与「成员 · 回复失败」这两类，
+       遇到其它内容立刻停 —— 不能因为一句相同的话把别人的发言吞掉。 */
+    function roomAbsorbFailureNeighbors(card, reason, who) {
+      const box = card.parentElement || roomThreadEl();
+      const head12 = String(reason || "").slice(0, 12);
+      let absorbed = 0;
+      for (let k = 0; k < 3; k++) {
+        const prev = card.previousElementSibling;
+        if (!prev) break;
+        const cls = String(prev.className || "");
+        const isEsc = /room-escalate-card/.test(cls);
+        const txt = String(prev.textContent || "");
+        const isReplyFail =
+          /room-error/.test(cls) &&
+          (/回复失败|回覆失敗|reply failed/i.test(txt));
+        if (!isEsc && !isReplyFail) break;
+        if (isEsc && head12 && txt.indexOf(head12) < 0) break;
+        if (isReplyFail && who && txt.indexOf(who) < 0) break;
+        prev.remove();
+        absorbed++;
+      }
+      if (absorbed) card.dataset.absorbed = String(absorbed);
+      return absorbed;
+    }
+
+    /* 本轮红卡已经讲过的失败原文（前 12 字）。升级卡若只说同一句，就不再重复。 */
+    let roomRedReasons = [];
     function renderRoomSystem(e) {
       // GP-148 §1-J2：建房回执是事实行，不是某个 Bot 说的话——所以不走气泡、
       // 不带头像，只标「系统 + 时间 + 原文」。文案由 Host 写死，这里不改写。
@@ -7167,6 +7208,10 @@
         e.escalated ||
         rawSys.indexOf("【升级给人】") >= 0 ||
         /未通过验收|产物没能落盘|接力已停下/.test(rawSys);
+      /* 红卡已经写过同一句原因（失败成员 + 括号原文），这张升级卡就是第三次复述。
+         只保留第一次出现的完整信息，动作行仍在红卡上。 */
+      const dupEsc = isEsc && roomRedReasons.some((r) => r && rawSys.indexOf(r) >= 0);
+      if (dupEsc) return null;
       if (isEsc) {
         const card = document.createElement("div");
         card.className = "room-escalate-card";
@@ -8245,7 +8290,7 @@
       const base = s.split("/").pop() || s;
       return base.length > 26 ? base.slice(0, 26) + "…" : base;
     }
-    function renderRoomFinalReport(e) {
+    function renderRoomFinalReport(e, failWho) {
       const el = document.createElement("div");
       const partial = Boolean(e.partial);
       const skipped = Boolean(e.skipped);
@@ -8279,13 +8324,17 @@
             .replace("{r}", String(e.returned == null ? "?" : e.returned))
             .replace("{t}", String(e.total == null ? "?" : e.total));
         head.appendChild(count);
+        const gotN = Number(e.returned == null ? 0 : e.returned);
+        const wantN = Number(e.total == null ? 0 : e.total);
         const state = document.createElement("span");
         state.className = "rr-sec-text";
         // 未收齐永远显示 partial，不写「全部完成」（诚实性合同）。
+        // 一份都没收到时不再并排写「未收齐（部分完成）」——「收齐 0/1」已经说完了。
         state.textContent = skipped
           ? wavegT("roomReportSkipped")
-          : partial ? wavegT("roomReportPartial") : wavegT("roomReportComplete");
-        head.appendChild(state);
+          : (partial && gotN > 0) ? wavegT("roomReportPartial")
+          : (!partial && gotN >= wantN && wantN > 0) ? wavegT("roomReportComplete") : "";
+        if (state.textContent) head.appendChild(state);
         if (e.at) {
           const tm = document.createElement("span");
           tm.className = "rs-time";
@@ -8297,7 +8346,11 @@
       /* 接力链：一步接一步到底走了几棒、谁交给谁、哪一棒没成。
          用户投诉的正是「看不出一堆活是怎么被干完的」——这里把它摆在明面上。 */
       const relay = Array.isArray(e.relay) ? e.relay.filter((h) => h && (h.name || h.bot_id)) : [];
-      if (!soloDelivered && relay.length) {
+      /* 整条接力里每一棒都失败、且每一棒都已经在上方红卡里点过名：这里再画一次
+         链路（「1. 情报侦察员 · 回复失败」）就是第三遍。整卡只留「收了几份 + 有没有产物 + 下一步」。 */
+      const relayAllRed = relay.length > 0 && relay.every((h) =>
+        !h.ok && failWho && failWho.has(String(h.name || roomSpeakerName(h.bot_id) || "")));
+      if (!soloDelivered && relay.length && !relayAllRed) {
         const chain = document.createElement("div");
         chain.className = "rr-relay";
         relay.forEach((h, i) => {
@@ -8326,7 +8379,7 @@
         note.textContent = wavegT("roomReportFailOpen").replace("{n}", String(failOpen));
         body.appendChild(note);
       }
-      if (!soloDelivered && (e.task_title || e.task)) {
+      if (!soloDelivered && !relayAllRed && (e.task_title || e.task)) {
         const task = document.createElement("div");
         task.className = "rr-task";
         /* 任务原文只留一行：用户刚发过，整段抄回来就是把对话撑长一倍。 */
@@ -8348,6 +8401,10 @@
         // 分区摘要里同样会带上执行回执（Host FFI results applied + JSON）。
         // 和 bot 气泡一个尺子：人话留一行，回执折起来，否则汇总卡又是一堵墙。
         const secSplit = roomSplitReceipt(rawSum);
+        const nmText = String((s && s.name) || roomSpeakerName(s && s.bot_id) || "");
+        const alreadyRed = !(s && s.ok) && failWho && failWho.has(nmText);
+        /* 红卡已经写过「谁、哪一棒、为什么」，这里再点一次名就是冗余。 */
+        if (alreadyRed) continue;
         txt.textContent = (s && s.ok)
           ? roomPlainSummary(secSplit.head, 120)
           : roomFailReason(roomStripParen(rawSum)) + (s.summary_truncated ? roomClipNote() : "");
@@ -8956,6 +9013,9 @@
       note.style.cssText = "color:var(--muted);font-size:var(--text-sm);padding:2px 0 4px";
       note.textContent = wavegT("roomTranscriptHead").replace("{n}", String(shown.length));
       box.appendChild(note);
+      /* 这一轮已经用红卡讲过的失败成员：汇总卡再讲一遍原因就是同一句话第二次。 */
+      const failWho = new Set();
+      roomRedReasons = [];
       for (let i = 0; i < shown.length; i++) {
         const e = shown[i];
         if (artifacts[i]) roomLastArtifact = artifacts[i];
@@ -8967,13 +9027,20 @@
           const soloMedia = e.returned === 1 && e.total === 1 && fsecs.length === 1 &&
             Boolean(fsecs[0] && fsecs[0].ok) && !e.deliverable &&
             Array.isArray(e.artifacts) && e.artifacts.length > 0;
-          if (!soloMedia) renderRoomFinalReport(e);
+          if (!soloMedia) renderRoomFinalReport(e, failWho);
         }
         else if (kind === "confirm_request") renderRoomConfirm(e);
         else if (kind === "bot_reply") renderRoomBotReply(e, false, artifacts[i], i === lastArtifactIdx);
         else if (kind === "bot_reply_error") renderRoomBotReply(e, true, null, false);
-        else if (kind === "stage_done") renderRoomStageDone(e);
-        else if (kind === "system") renderRoomSystem(e); // GP-148：建房回执
+        else if (kind === "stage_done") {
+          if (e && e.pass === false) {
+            failWho.add(String(e.name || e.bot_id || ""));
+            const rr = String((e && (e.reason || e.detail || "")) || "").trim();
+            if (rr) roomRedReasons.push(rr.slice(0, 12));
+          }
+          renderRoomStageDone(e);
+        }
+        else if (kind === "system") renderRoomSystem(e); // GP-148：建房回执（被去重时返回 null）
         else renderRoomUser(e); // kind:"user" 与旧式无 kind rows 同为「用户行」
       }
       /* 本轮团队卡：成员、跑到哪、最新产物、待拍板，四个东西挂在同一张
@@ -21705,7 +21772,7 @@
         llmFailPrefix: "失败 · {{v}}",
         gateHeadPending: "【阶段闸】PENDING · 等人发表",
         gateTipHuman: "人闸：草稿箱核对 → 点发表；未点头前机器不得群发。",
-        gateHeadQuality: "【升级给人】质量闸未过",
+        gateHeadQuality: "卡住了 · 质量闸没过 · 等你一句话",
         gateTipRetry: "改契约/提示词，或回复「重跑第 N 棒」再试。",
         handoffHead: "【交接】下一棒只看这四行",
         runbookDuration: "时长：{{v}}",
@@ -22184,7 +22251,7 @@
         roomDeliverableBytes: "{n} 字节",
         roomDeliverableOpen: "打开",
         roomDeliverableOpenFail: "打不开这个产物",
-        roomDeliverableMissing: "这一轮没有产出可用产物（原因见上面的失败记录）。",
+        roomDeliverableMissing: "这一轮没有产出可用产物。",
         roomStartFailed: "未启动",
         roomStartFailedHint: "这次群协作没有启动，成员没有收到任务。",
         sessSearchPh: "搜索会话",
@@ -23700,7 +23767,7 @@
         llmFailPrefix: "失敗 · {{v}}",
         gateHeadPending: "【階段閘】PENDING · 等人發表",
         gateTipHuman: "人閘：草稿箱核對 → 點發表；未點頭前機器不得群發。",
-        gateHeadQuality: "【升級給人】品質閘未過",
+        gateHeadQuality: "卡住了 · 品質閘沒過 · 等你一句話",
         gateTipRetry: "改契約／提示詞，或回覆「重跑第 N 棒」再試。",
         handoffHead: "【交接】下一棒只看這四行",
         runbookDuration: "時長：{{v}}",
@@ -24179,7 +24246,7 @@
         roomDeliverableBytes: "{n} 位元組",
         roomDeliverableOpen: "打開",
         roomDeliverableOpenFail: "打不開這個產出",
-        roomDeliverableMissing: "這一輪沒有產出可用檔案（原因見上面的失敗記錄）。",
+        roomDeliverableMissing: "這一輪沒有產出可用檔案。",
         roomStartFailed: "未啟動",
         roomStartFailedHint: "這次群協作沒有啟動，成員沒有收到任務。",
         sessSearchPh: "搜尋會話",
@@ -25690,7 +25757,7 @@
         llmFailPrefix: "Failed · {{v}}",
         gateHeadPending: "[Gate] PENDING · waiting for you to publish",
         gateTipHuman: "Your gate: check the Drafts box, then publish. Nothing goes out before you say so.",
-        gateHeadQuality: "[Escalated] quality gate not passed",
+        gateHeadQuality: "Stuck · quality gate failed · needs your call",
         gateTipRetry: "Change the contract or prompt, or reply “rerun hop N” to try again.",
         handoffHead: "[Handoff] the next hop reads only these four lines",
         runbookDuration: "Duration: {{v}}",
@@ -26169,7 +26236,7 @@
         roomDeliverableBytes: "{n} bytes",
         roomDeliverableOpen: "Open",
         roomDeliverableOpenFail: "Could not open the deliverable",
-        roomDeliverableMissing: "This round produced no usable deliverable (see the failure rows above).",
+        roomDeliverableMissing: "This round produced no usable deliverable.",
         roomStartFailed: "not started",
         roomStartFailedHint: "This group run never started — no member received the task.",
         sessSearchPh: "Search chats",
