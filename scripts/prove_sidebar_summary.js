@@ -287,13 +287,66 @@ function cdpList() {
   else bad("D11 i18n keys", miss.join(","));
 }
 
-/* ---- D12 主区只列在办，点一行回对话并挂出那张卡 ---- */
+/* ---- D12 主区只列在办；点一行就地展开历程（第 72 轮改的口径） ---- */
 {
   const idx = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
-  const onlyOpen = /const openList = \(issues \|\| \[\]\)\.filter\(\(it\) => !closedOf\(it\)\);/.test(idx);
-  const back = /el\.addEventListener\("click", \(\) => \{\s*const n = Number\(it\.number\);\s*setView\("chats"\);/.test(idx);
-  if (onlyOpen && back) ok("D12 主区只列在办，点行回对话挂卡");
-  else bad("D12 main list behaviour", JSON.stringify({ onlyOpen, back }));
+  const onlyOpen = /\(issues \|\| \[\]\)\.filter\(\(it\) => !closedOf\(it\)\)/.test(idx);
+  const opensDetail = /el\.addEventListener\("click", \(\) => openIssueDetail\(Number\(it\.number\)\)\)/.test(idx);
+  const chatFromDetail = /T\("imOpenInChat"\)/.test(idx);
+  if (onlyOpen && opensDetail && chatFromDetail) ok("D12 点行开历程，「在对话里打开」才回对话");
+  else bad("D12 main list behaviour", JSON.stringify({ onlyOpen, opensDetail, chatFromDetail }));
+}
+
+/* ---- D13 评论区 → 历程段落（纯函数，四类都认，commit 能提出来） ---- */
+{
+  let tl = null;
+  try {
+    const loop = require(path.join(REPO, "scripts/issue_loop.js"));
+    tl = loop.timelineOf([
+      { body: "## Bot 接单：某需求\n\n**类型**：feature", createdAt: "2026-12-13T10:44:58Z", author: { login: "u" } },
+      { body: "## 第 ui 轮认领\n\n巡检自动接单。", createdAt: "2026-12-13T10:45:02Z", author: { login: "u" } },
+      { body: "## 证据过关，关单\n\n- commit：`4d3caf012c6edf737fa5f2650f9c43571199ad76`", createdAt: "2026-12-13T10:46:27Z", author: { login: "u" } },
+      { body: "随口一句记录", createdAt: "2026-12-13T10:50:02Z", author: { login: "u" } },
+    ]);
+  } catch (e) {
+    tl = null;
+  }
+  const kinds = (tl || []).map((x) => x.kind).join(",");
+  const commit = (tl && tl[2] && tl[2].commit) || "";
+  if (kinds === "planned,claimed,closed,note" && /^4d3caf01/.test(commit)) {
+    ok("D13 timelineOf 四类齐全并提取 commit");
+  } else {
+    bad("D13 timelineOf", JSON.stringify({ kinds, commit }));
+  }
+}
+
+/* ---- D14 packIssue 给界面的是「过程」不是「结论」 ---- */
+{
+  const loop = fs.readFileSync(path.join(REPO, "scripts/issue_loop.js"), "utf8");
+  const has = ["created_at:", "closed_at:", "timeline,", "body: String(issue.body"].every((k) => loop.indexOf(k) !== -1);
+  if (has) ok("D14 packIssue 带建单/关闭时间、正文与历程");
+  else bad("D14 packIssue fields", "missing created_at/closed_at/timeline/body");
+}
+
+/* ---- D15 详情就在主区里（列表 ↔ 历程同一块地，不开弹窗） ---- */
+{
+  const idx = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const hasDetail = /<div id="im-detail" class="im-detail" hidden><\/div>/.test(idx);
+  const viaRuntime = /rt\.call\("issue\.get", n\)/.test(idx);
+  const headYield = /const headBox = document\.querySelector\("#issues-main \.im-h"\);/.test(idx);
+  const backRestore = /if \(headBox\) headBox\.hidden = false;/.test(idx);
+  const fold = /imClosedBtn\.addEventListener\("click"/.test(idx);
+  if (hasDetail && viaRuntime && headYield && backRestore && fold) ok("D15 详情在主区内展开：issue.get + 标题让位/还原 + 已关折叠");
+  else bad("D15 detail pane", JSON.stringify({ hasDetail, viaRuntime, headYield, backRestore, fold }));
+}
+
+/* ---- D16 详情文案三语齐（缺 key 会把 key 当文案显示） ---- */
+{
+  const idx = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const keys = ["imBack", "imCreated", "imClosedAt", "imTook", "imTimeline", "imOpenInChat", "imOnGitHub", "imNoTimeline", "imClosedFold"];
+  const miss = keys.filter((k) => (idx.match(new RegExp("\\b" + k + ": ", "g")) || []).length < 3);
+  if (!miss.length) ok("D16 详情 9 条文案 cn/tw/en 齐全");
+  else bad("D16 detail i18n", miss.join(","));
 }
 
 (async () => {

@@ -1726,10 +1726,16 @@
           <div class="im-d" data-i18n="imDesc">对话里说一句要什么 → 卡片上点「建单」→ Bot 接单施工 → 证据关单</div>
         </div>
         <div id="im-list" class="im-list"></div>
+        <div id="im-closed" class="im-closed" hidden>
+          <button type="button" id="im-closed-btn" class="im-closed-btn"></button>
+          <div id="im-closed-list" class="im-list" hidden></div>
+        </div>
         <div id="im-empty" class="im-empty" hidden>
           <div class="im-empty-t" data-i18n="imEmptyTitle">还没有在办的需求</div>
           <div class="im-empty-d" data-i18n="imEmptyDesc">回到对话说一句你想要的功能或内容，Bot 会给你一张需求卡；点卡上的「建单」，单子就会出现在这里排队。</div>
         </div>
+        <!-- 详情：同一个主区里的第二形态（列表 ↔ 历程），不开弹窗不跳整屏 -->
+        <div id="im-detail" class="im-detail" hidden></div>
       </div>
     </div>
     <div id="log">
@@ -22359,6 +22365,15 @@
         imDesc: "对话里说一句要什么 → 卡片上点「建单」→ Bot 接单施工 → 证据关单",
         imEmptyTitle: "还没有在办的需求",
         imEmptyDesc: "回到对话说一句你想要的功能或内容，Bot 会给你一张需求卡；点卡上的「建单」，单子就会出现在这里排队。",
+        imBack: "全部需求",
+        imCreated: "建单",
+        imClosedAt: "关闭",
+        imTook: "用时",
+        imTimeline: "历程",
+        imOpenInChat: "在对话里打开",
+        imOnGitHub: "在 GitHub 看",
+        imNoTimeline: "还没有动作记录",
+        imClosedFold: "{n} 条已关",
         sbiBack: "回到会话",
         sbiCount: "{open} 未关",
         sbiNoneTitle: "在办的需求为 0",
@@ -24357,6 +24372,15 @@
         imDesc: "對話裡說一句要什麼 → 卡片上點「建單」→ Bot 接單施工 → 證據關單",
         imEmptyTitle: "還沒有在辦的需求",
         imEmptyDesc: "回到對話說一句你想要的功能或內容，Bot 會給你一張需求卡；點卡上的「建單」，單子就會出現在這裡排隊。",
+        imBack: "全部需求",
+        imCreated: "建單",
+        imClosedAt: "關閉",
+        imTook: "耗時",
+        imTimeline: "歷程",
+        imOpenInChat: "在對話裡打開",
+        imOnGitHub: "在 GitHub 看",
+        imNoTimeline: "還沒有動作記錄",
+        imClosedFold: "{n} 條已關",
         sbiBack: "回到會話",
         sbiCount: "{open} 未關",
         sbiNoneTitle: "在辦的需求為 0",
@@ -26351,6 +26375,15 @@
         imDesc: "Say what you need in the chat → tap Create on the card → a Bot takes it → closed with evidence",
         imEmptyTitle: "Nothing in flight",
         imEmptyDesc: "Go back to the chat and describe a feature or a piece; the Bot hands you a request card. Tap Create and it queues up here.",
+        imBack: "All requests",
+        imCreated: "Created",
+        imClosedAt: "Closed",
+        imTook: "Took",
+        imTimeline: "Timeline",
+        imOpenInChat: "Open in chat",
+        imOnGitHub: "View on GitHub",
+        imNoTimeline: "No activity yet",
+        imClosedFold: "{n} closed",
         sbiBack: "Back to chats",
         sbiCount: "{open} open",
         sbiNoneTitle: "Nothing in flight",
@@ -31653,6 +31686,49 @@
   .im-empty { margin-top: 30px; padding: 0; border: 0; }
   .im-empty-t { font-size: 14px; color: var(--ink); }
   .im-empty-d { margin-top: 6px; font-size: 13px; line-height: 1.7; color: var(--muted); }
+  /* 已关折叠：与侧栏同口径（只给计数，不给正文） */
+  .im-closed { margin-top: 10px; }
+  .im-closed-btn { display: inline-flex; align-items: center; gap: 6px; border: 0; background: transparent;
+    color: var(--muted); font: inherit; font-size: 12px; padding: 8px 2px; cursor: pointer; }
+  .im-closed-btn:hover { color: var(--ink); }
+  .im-closed-btn::after { content: ""; width: 0; height: 0; border-left: 4px solid transparent;
+    border-right: 4px solid transparent; border-top: 4px solid currentColor; }
+  .im-closed-btn[data-open="1"]::after { transform: rotate(180deg); }
+  .im-row.is-closed { opacity: 0.72; }
+  .im-row.is-closed .im-ti { color: var(--muted); }
+
+  /* 详情：标题 → 时间行 → 历程 */
+  .im-detail { margin-top: 2px; }
+  .im-back { display: inline-flex; align-items: center; gap: 4px; border: 0; background: transparent;
+    color: var(--muted); font: inherit; font-size: 12px; padding: 4px 6px 4px 0; cursor: pointer; margin-bottom: 10px; }
+  .im-back:hover { color: var(--ink); }
+  .im-dhead { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
+  .im-dst { border-radius: 999px; padding: 1px 8px; font-size: 11px; background: var(--chip, #f2efe7); }
+  .im-dst[data-k="done"] { color: #3f7a52; }
+  .im-dt { margin-top: 8px; font-size: 18px; font-weight: 600; line-height: 1.45; color: var(--ink); }
+  .im-dmeta { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--muted); }
+  .im-dbody { margin-top: 14px; font-size: 13px; line-height: 1.7; color: var(--ink); white-space: pre-wrap; }
+  .im-sec { margin-top: 24px; font-size: 12px; color: var(--muted); }
+  /* 历程：一条竖线 + 段点；不画箭头不画卡片，读起来像日志 */
+  .im-tl { margin-top: 10px; position: relative; padding-left: 18px; }
+  .im-tl::before { content: ""; position: absolute; left: 4px; top: 6px; bottom: 6px; width: 1px; background: var(--line, #e9e4d8); }
+  .im-tl.is-empty::before { display: none; }
+  .im-tl.is-empty { padding-left: 0; }
+  .im-tl-i { position: relative; padding: 0 0 16px; }
+  .im-tl-i:last-child { padding-bottom: 0; }
+  .im-tl-i::before { content: ""; position: absolute; left: -17px; top: 5px; width: 7px; height: 7px;
+    border-radius: 999px; background: var(--line, #d9d3c4); }
+  .im-tl-i[data-kind="planned"]::before { background: #95a3cc; }
+  .im-tl-i[data-kind="claimed"]::before { background: #d9a441; }
+  .im-tl-i[data-kind="closed"]::before { background: #3f7a52; }
+  .im-tl-h { font-size: 13px; line-height: 1.5; color: var(--ink); }
+  .im-tl-m { margin-top: 3px; font-size: 11px; color: var(--muted); }
+  .im-acts { margin-top: 26px; display: flex; flex-wrap: wrap; gap: 8px; }
+  .im-act { border: 1px solid var(--line, #e9e4d8); background: transparent; border-radius: 8px;
+    padding: 6px 12px; font: inherit; font-size: 12px; color: var(--ink); cursor: pointer; }
+  .im-act:hover { background: var(--input-bg, #f0ece2); }
+  /* 需求视图的 pill 用中性底：这里不是某个 Bot，别借 Bot 的身份色 */
+  body.v16-issues-view #bot-pill .bot-pill-avatar { background: var(--chip, #f2efe7); color: var(--ink); }
   /* 需求视图下，右侧让位：会话头（身份行）、会话流水、输入框都收起来 */
   body.v16-issues-view #v16-sub,
   body.v16-issues-view #log,
@@ -31676,6 +31752,10 @@
   const imMain = document.getElementById("issues-main");
   const imList = document.getElementById("im-list");
   const imEmpty = document.getElementById("im-empty");
+  const imClosed = document.getElementById("im-closed");
+  const imClosedBtn = document.getElementById("im-closed-btn");
+  const imClosedList = document.getElementById("im-closed-list");
+  const imDetail = document.getElementById("im-detail");
   if (!agents || !box || !list) return;
 
   const CHAT_TITLE = { cn: "会话", tw: "會話", en: "Chats" };
@@ -31703,46 +31783,220 @@
     return { key: "", text: "" };
   }
 
-  /* 主区那一栏：同一个数据源（lastIssues），只说「在办」和一条空态。
-     列表本身仍只看 inbox；已关的都在侧栏的「已关 N 条」里折着。 */
+  /* 主区那一栏：同一个数据源（lastIssues）。在办直接列，已关折一行；
+     点任意一行不是跳回对话，而是就地展开这张单的历程（列表 ↔ 详情同一块地）。 */
+  let imDetailPack = null;
+  let imClosedOpen = false;
+
+  function imFmt(iso) {
+    const raw = String(iso || "");
+    const d = new Date(raw);
+    if (!raw || isNaN(d.getTime())) return "";
+    const p2 = (n) => String(n).padStart(2, "0");
+    return p2(d.getMonth() + 1) + "-" + p2(d.getDate()) + " " + p2(d.getHours()) + ":" + p2(d.getMinutes());
+  }
+  function imSpent(a, b) {
+    const t1 = new Date(String(a || "")).getTime();
+    const t2 = new Date(String(b || "")).getTime();
+    if (!t1 || !t2 || t2 < t1) return "";
+    const m = Math.round((t2 - t1) / 60000);
+    if (m < 1) return "<1 分钟";
+    if (m < 60) return m + " 分钟";
+    const h = Math.floor(m / 60);
+    return h + " 小时" + (m % 60 ? " " + (m % 60) + " 分" : "");
+  }
+  function imRowOf(it, closed) {
+    const st = closed ? stateOf({ labels: ["bot:done"] }) : stateOf(it);
+    const el = document.createElement("button");
+    el.type = "button";
+    el.className = "im-row" + (closed ? " is-closed" : "");
+    el.dataset.n = String(it.number);
+    const r1 = document.createElement("div");
+    r1.className = "im-r1";
+    const num = document.createElement("span");
+    num.textContent = "#" + it.number;
+    r1.appendChild(num);
+    if (st.text) {
+      const chip = document.createElement("span");
+      chip.className = "im-st";
+      chip.textContent = st.text;
+      r1.appendChild(chip);
+    }
+    el.appendChild(r1);
+    const ti = document.createElement("div");
+    ti.className = "im-ti";
+    ti.textContent = it.title || "";
+    el.appendChild(ti);
+    el.addEventListener("click", () => openIssueDetail(Number(it.number)));
+    return el;
+  }
+
   function renderMain(issues) {
     if (!imList || !imEmpty) return;
+    if (imDetailPack) return; /* 详情形态时不重画列表，免得把人正在读的那页冲掉 */
     const closedOf = (it) => String(it.state || "").toUpperCase() === "CLOSED";
     const openList = (issues || []).filter((it) => !closedOf(it));
-    imEmpty.hidden = openList.length > 0;
+    const closedList = (issues || []).filter(closedOf);
+    imEmpty.hidden = (issues || []).length > 0;
     imList.textContent = "";
-    for (const it of openList) {
-      const st = stateOf(it);
-      const el = document.createElement("button");
-      el.type = "button";
-      el.className = "im-row";
-      el.dataset.n = String(it.number);
-      const r1 = document.createElement("div");
-      r1.className = "im-r1";
-      const num = document.createElement("span");
-      num.textContent = "#" + it.number;
-      r1.appendChild(num);
-      if (st.text) {
-        const chip = document.createElement("span");
-        chip.className = "im-st";
-        chip.textContent = st.text;
-        r1.appendChild(chip);
-      }
-      el.appendChild(r1);
-      const ti = document.createElement("div");
-      ti.className = "im-ti";
-      ti.textContent = it.title || "";
-      el.appendChild(ti);
-      el.addEventListener("click", () => {
-        const n = Number(it.number);
-        setView("chats");
-        setTimeout(() => {
-          const ui = window.__bitbotIssueCardUi;
-          if (ui && typeof ui.focus === "function") ui.focus(n);
-        }, 0);
-      });
-      imList.appendChild(el);
+    for (const it of openList) imList.appendChild(imRowOf(it, false));
+
+    if (imClosed) imClosed.hidden = closedList.length === 0;
+    if (imClosedBtn) {
+      const T = (k, v) => (typeof window.t === "function" ? window.t(k, v) : "");
+      imClosedBtn.textContent = T("imClosedFold", { n: closedList.length }) || (closedList.length + " 条已关");
+      imClosedBtn.dataset.open = imClosedOpen ? "1" : "0";
     }
+    if (imClosedList) {
+      imClosedList.hidden = !imClosedOpen;
+      imClosedList.textContent = "";
+      if (imClosedOpen) for (const it of closedList) imClosedList.appendChild(imRowOf(it, true));
+    }
+  }
+
+  function renderDetail(pack) {
+    if (!imDetail) return;
+    const T = (k, v) => (typeof window.t === "function" ? window.t(k, v) : "");
+    imDetail.textContent = "";
+    imDetail.hidden = false;
+    /* 详情是这块地的第二形态：主区标题与流转说明让位，免得一屏两个标题 */
+    const headBox = document.querySelector("#issues-main .im-h");
+    if (headBox) headBox.hidden = true;
+
+    const back = document.createElement("button");
+    back.type = "button";
+    back.className = "im-back";
+    back.textContent = "‹ " + (T("imBack") || "全部需求");
+    back.addEventListener("click", closeIssueDetail);
+    imDetail.appendChild(back);
+
+    const head = document.createElement("div");
+    head.className = "im-dhead";
+    const num = document.createElement("span");
+    num.textContent = "#" + pack.number;
+    head.appendChild(num);
+    const stKey = String(pack.state || "").toUpperCase() === "CLOSED" ? "done" : stateOf({ labels: pack.labels || [] }).key;
+    const chip = document.createElement("span");
+    chip.className = "im-dst";
+    chip.dataset.k = stKey || "";
+    chip.textContent = (String(pack.state || "").toUpperCase() === "CLOSED" ? stateOf({ labels: ["bot:done"] }).text : stateOf({ labels: pack.labels || [] }).text) || String(pack.state || "");
+    head.appendChild(chip);
+    imDetail.appendChild(head);
+
+    const title = document.createElement("div");
+    title.className = "im-dt";
+    title.textContent = pack.title || "";
+    imDetail.appendChild(title);
+
+    /* 一行元信息：建单 / 关闭 / 用时。时间全是本机时区，不写 UTC。 */
+    const meta = document.createElement("div");
+    meta.className = "im-dmeta";
+    let metaN = 0;
+    const put = (label, val) => {
+      if (!val) return;
+      const sp = document.createElement("span");
+      sp.textContent = (metaN++ ? "· " : "") + label + " " + val;
+      meta.appendChild(sp);
+    };
+    put(T("imCreated") || "建单", imFmt(pack.created_at));
+    put(T("imClosedAt") || "关闭", imFmt(pack.closed_at));
+    const spent = imSpent(pack.created_at, pack.closed_at);
+    put(T("imTook") || "用时", spent);
+    imDetail.appendChild(meta);
+
+    if (pack.body) {
+      const body = document.createElement("div");
+      body.className = "im-dbody";
+      body.textContent = String(pack.body).slice(0, 600);
+      imDetail.appendChild(body);
+    }
+
+    /* 历程：评论区实际发生的事，按时间顺序竖排；段点按类型上色。 */
+    const sec = document.createElement("div");
+    sec.className = "im-sec";
+    sec.textContent = T("imTimeline") || "历程";
+    imDetail.appendChild(sec);
+
+    const tl = document.createElement("div");
+    tl.className = "im-tl";
+    const rows = Array.isArray(pack.timeline) ? pack.timeline.slice().sort((a, b) => String(a.at).localeCompare(String(b.at))) : [];
+    if (!rows.length) {
+      tl.className = "im-tl is-empty";
+      const none = document.createElement("div");
+      none.className = "im-tl-m";
+      none.textContent = T("imNoTimeline") || "还没有动作记录";
+      tl.appendChild(none);
+    }
+    for (const r of rows) {
+      const it = document.createElement("div");
+      it.className = "im-tl-i";
+      it.dataset.kind = r.kind || "note";
+      const h = document.createElement("div");
+      h.className = "im-tl-h";
+      h.textContent = r.head || "";
+      it.appendChild(h);
+      const m = document.createElement("div");
+      m.className = "im-tl-m";
+      const bits = [imFmt(r.at), r.author || "", r.commit ? r.commit.slice(0, 8) : ""].filter(Boolean);
+      m.textContent = bits.join(" · ");
+      it.appendChild(m);
+      tl.appendChild(it);
+    }
+    imDetail.appendChild(tl);
+
+    const acts = document.createElement("div");
+    acts.className = "im-acts";
+    const openChat = document.createElement("button");
+    openChat.type = "button";
+    openChat.className = "im-act";
+    openChat.textContent = T("imOpenInChat") || "在对话里打开";
+    openChat.addEventListener("click", () => {
+      const n = Number(pack.number);
+      closeIssueDetail();
+      setView("chats");
+      setTimeout(() => {
+        const ui = window.__bitbotIssueCardUi;
+        if (ui && typeof ui.focus === "function") ui.focus(n);
+      }, 0);
+    });
+    acts.appendChild(openChat);
+    if (pack.url) {
+      const ghBtn = document.createElement("button");
+      ghBtn.type = "button";
+      ghBtn.className = "im-act";
+      ghBtn.textContent = T("imOnGitHub") || "在 GitHub 看";
+      /* 走归壳的 openExternal（与侧栏「浏览器」同一个入口），不直接碰 shell ——
+         门禁口径：外部跳转只许从显式点击出发、且只走一条路。 */
+      ghBtn.addEventListener("click", () => {
+        if (window.bitbot && typeof window.bitbot.openExternal === "function") window.bitbot.openExternal(pack.url);
+        else window.open(pack.url, "_blank");
+      });
+      acts.appendChild(ghBtn);
+    }
+    imDetail.appendChild(acts);
+  }
+
+  function openIssueDetail(n) {
+    const rt = window.bitbot && window.bitbot.runtime;
+    if (!rt || typeof rt.call !== "function") return;
+    rt.call("issue.get", n).then((res) => {
+      if (!res || !res.ok || !res.issue) return;
+      imDetailPack = res.issue;
+      if (imList) imList.hidden = true;
+      if (imClosed) imClosed.hidden = true;
+      if (imEmpty) imEmpty.hidden = true;
+      renderDetail(res.issue);
+    }).catch(() => { /* 读不到就停在列表，不假装打开 */ });
+  }
+
+  function closeIssueDetail() {
+    imDetailPack = null;
+    if (imDetail) { imDetail.hidden = true; imDetail.textContent = ""; }
+    const headBox = document.querySelector("#issues-main .im-h");
+    if (headBox) headBox.hidden = false;
+    if (imList) imList.hidden = false;
+    if (imClosed) imClosed.hidden = false;
+    renderMain(lastIssues);
   }
 
   function render(issues) {
@@ -31890,6 +32144,7 @@
        否则点「需求台」只是换了左栏，右边还挂着上一个会话的空态。 */
     document.body.classList.toggle("v16-issues-view", want === "issues");
     if (imMain) imMain.hidden = want !== "issues";
+    if (want === "issues" && imDetailPack) closeIssueDetail();
     /* 外层主题表里有 `body.grok-ui... #composer{display:flex!important}`，
        普通 CSS 压不住（第 69 轮同样的坑），这里一律走内联 !important。 */
     for (const sel of ["#v16-sub", "#log", "#composer", "#cfg-strip", "#to-bottom"]) {
@@ -31940,6 +32195,12 @@
 
   const back = document.getElementById("sbi-back");
   if (back) back.addEventListener("click", () => setView("chats"));
+
+  /* 已关折叠：同一个按钮开合，展开时按时间倒序铺满整列 */
+  if (imClosedBtn) imClosedBtn.addEventListener("click", () => {
+    imClosedOpen = !imClosedOpen;
+    renderMain(lastIssues);
+  });
 
   const refresh = document.getElementById("sbi-refresh");
   if (refresh) refresh.addEventListener("click", load);

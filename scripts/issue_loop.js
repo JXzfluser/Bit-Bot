@@ -367,7 +367,9 @@ function ensureLabels() {
 }
 
 function readIssue(n) {
-  const r = gh(["issue", "view", String(n), "--json", "number,title,body,labels,state,url"]);
+  /* createdAt/closedAt 只有「看历程」用得上，但多取两个标量不额外发请求；
+     评论仍在 packIssue 里按需拉，巡检路径不受影响。 */
+  const r = gh(["issue", "view", String(n), "--json", "number,title,body,labels,state,url,createdAt,closedAt"]);
   if (r.code !== 0) throw new Error("gh issue view #" + n + " 失败：" + (r.err || r.out));
   return JSON.parse(r.out);
 }
@@ -709,6 +711,32 @@ function cmdStatus() {
 }
 
 /**
+ * 评论 → 历程段落（纯函数，可单测）。
+ *
+ * 一条需求在 GitHub 上的「进度」只由评论区决定：接单计划、认领、证据关单。
+ * 这里只做归类与提取，不补任何推断 —— 认不出的一律 note，界面照原样显示。
+ */
+function timelineOf(comments) {
+  return (Array.isArray(comments) ? comments : []).map((c) => {
+    const body = String((c && c.body) || "");
+    const lines = body.split("\n").map((x) => x.trim()).filter(Boolean);
+    const head = (lines[0] || "").replace(/^#+\s*/, "").slice(0, 70);
+    const kind = /证据|关单/.test(head) ? "closed"
+      : /认领|claim/i.test(head) ? "claimed"
+        : /接单|施工|计划/.test(head) ? "planned"
+          : "note";
+    const commit = (/commit[：:]\s*`?([0-9a-f]{7,40})/i.exec(body) || [])[1] || "";
+    return {
+      at: String((c && c.createdAt) || ""),
+      author: String((c && c.author && c.author.login) || ""),
+      kind,
+      head,
+      commit,
+    };
+  });
+}
+
+/**
  * 结构化读（给桌面壳的卡片用，也给「看全部」页用）。
  *
  * 为什么要有它：卡片在对话里只显示一张单，但「这张单现在到哪一步了」必须
@@ -731,14 +759,20 @@ function packIssue(n, withComments) {
     .map((c) => String((c && c.body) || ""))
     .filter((b) => b.indexOf(mark) !== -1)
     .pop() || "";
+  /* 历程：评论区里实际发生的事，按时间排一遍（不推断）。 */
+  const timeline = timelineOf(comments);
   return {
     number: issue.number,
     title: issue.title,
+    body: String(issue.body || ""),
     state: issue.state,
     url: issue.url,
     labels: labelNamesOf(issue),
+    created_at: String(issue.createdAt || ""),
+    closed_at: String(issue.closedAt || ""),
     workorder,
     evidence,
+    timeline,
   };
 }
 
@@ -828,6 +862,6 @@ function main(argv) {
   }
 }
 
-module.exports = { guessType, rolesFor, roleLabelNames, planComment, needsInfoComment, judgeEvidence, evidenceComment, bodyTooThin, ALLOWED_PREFIXES, PLAN_MARK, parseGate, parseEval, parsePair, buildAutoEvidence, AUTO_CMD };
+module.exports = { timelineOf, guessType, rolesFor, roleLabelNames, planComment, needsInfoComment, judgeEvidence, evidenceComment, bodyTooThin, ALLOWED_PREFIXES, PLAN_MARK, parseGate, parseEval, parsePair, buildAutoEvidence, AUTO_CMD };
 
 if (require.main === module) process.exit(main(process.argv.slice(2)));

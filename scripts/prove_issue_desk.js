@@ -300,10 +300,13 @@ function req(method, p, body) {
   ok("D41c 整仓不再有浮层节点（layer / mask / idk-* / issue-desk-frame 全清）",
     !/issue-desk-layer/.test(shellHtml) && !/idk-mask/.test(shellHtml) &&
     !/idk-panel/.test(shellHtml) && !/issue-desk-frame/.test(shellHtml));
-  ok("D41d 列表只读 issue.list，点一行回对话挂那张卡（openExternal 只在显式点「浏览器」时）",
+  /* 第 72 轮起：点一行不再直接回对话，而是就地展开这张单的历程；外部跳转多了一处
+     （详情的「在 GitHub 看」），所以这里钉的是「三处都归壳、没有直连 shell」而不是数量本身。 */
+  ok("D41d 列表只读 issue.list；外部跳转三处（浏览器 / 详情 GitHub / 卡片）全走归壳 openExternal",
     /rt\.call\("issue\.list"\)/.test(shellHtml) &&
     /ui\.focus\(n\)/.test(shellHtml) &&
-    (shellHtml.match(/openExternal\(/g) || []).length === 2);
+    (shellHtml.match(/openExternal\(/g) || []).length === 3 &&
+    !/bitbot\.shell\.openExternal/.test(shellHtml));
   ok("D41e 视图里 5s 刷新、离开就停（不常驻轮询）",
     /poll = setInterval\(load, 5000\)/.test(shellHtml) && /clearInterval\(poll\)/.test(shellHtml));
   ok("D41f 卡片能被人从侧栏点名：__bitbotIssueCardUi 暴露 focus(n)",

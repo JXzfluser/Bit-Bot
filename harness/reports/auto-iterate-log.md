@@ -4292,3 +4292,44 @@ D41b2 就是钉这条，防下次有人「顺手把内联改回 CSS」。
 - `#welcome-card` 居中只在 DM 会话验到，非 DM 空会话未复验。
 - 主区列表缺「已关」折叠（侧栏有）。
 - 北极星：待发 8 / 已发 0；「复制正文 → 后台粘贴 → 发表」仍需人走一遍。
+
+---
+
+## 第 72 轮 · 2026-12-13 · 需求台：一条单的历程
+
+**上一轮**：71 轮把需求台做成右侧自立一栏（`#issues-main` + 内联让位 + 两屏顶端同高），24/0。
+**当前最大阻塞**：那一栏只有「在办列表 + 空态」，而在办 0 条 —— **容器有了，闭环本身仍然看不见**。
+**本轮目标**：把一条需求从建单到关单的过程（GitHub 评论里的四段）读出来，在主区就地摊开。
+
+**产品判断**：人要不要信「Bot 能替我推进」，取决于能不能三十秒内回答两件事：这张单到哪一步、凭什么算完成。配色是审美，历程是信任，所以本轮做历程，不做继续修饰。选「主区内第二形态」而不是详情弹层，延续 D-046 的边界（不开弹窗、不跳整屏）。
+
+**任务拆分**
+1. `scripts/issue_loop.js`：`packIssue` 补 `created_at/closed_at/body/timeline`；抽纯函数 `timelineOf(comments)` 并导出
+2. `hosts/desktop/index.html`：`#im-detail` + `renderDetail()` + `openIssueDetail()` + `closeIssueDetail()`；点行改为开历程；已关折叠；详情时主区标题让位
+3. 样式：历程竖线 + 四色段点 + 无记录不画线；需求视图 pill 改中性底
+4. 「在 GitHub 看」改走归壳 `openExternal`
+5. 门禁：D12 改口径、新增 D13–D16；`prove_issue_desk` D41d 改口径
+
+**改动**
+- `scripts/issue_loop.js`：`timelineOf()`（导出）、`packIssue` 四字段、`readIssue` 多取 `createdAt/closedAt`
+- `hosts/desktop/index.html`：主区详情（HTML/CSS/JS）、已关折叠、pill 中性底、`openExternal` 归壳
+- `scripts/prove_sidebar_summary.js`：D12 改口径 + D13–D16（28/0）
+- `scripts/prove_issue_desk.js`：D41d 由「恰好 2 处」改为「三处都归壳、无直连 shell」（100/0）
+
+**验证（如实）**
+- `prove_sidebar_summary` **28/0**、`prove_issue_desk` **100/0**、`gate --all` **65/65**、`eval_wechat` PASS、`harness_audit` 47/0、`check_harness` 128/0、`moon test` 460/460
+- 真机：`#im-closed` 按钮「15 条已关」→ 展开 15 行；点 #52（无评论）→ `steps=0`、写「还没有动作记录」；点 #50 → `steps=4`、`kinds=["planned","claimed","closed","closed"]`、第三段 `4d3caf01`；返回 `detail=false / head=false`
+- 截图 `/tmp/k6-detail50.png`、`/tmp/k7-back.png`、`/tmp/k4-detail.png`
+
+**坑**
+- App 起来后不 `location.reload()` 时，DOM 还是上一版 index.html（`#im-closed` 不在），会误判「代码没生效」。
+- `issue.get` 的 RPC 是 `{method,args:[n]}`；用 curl 排查时按 args 传，`params` 会得到 `issue_number_required`。
+- `prove_issue_desk` D41d 数 `openExternal(` 的次数 —— 行为一变就该改口径，别为过门禁绕开归壳。
+
+**产物**：`harness/reports/2026-12-13-issue-timeline.md`、决策 D-047。
+
+**未完成 / 下一轮**
+- 历程第一段 head 是整条需求标题（最长 70 字），可换「接单 · 类型 feature」短标签。
+- 侧栏「已关 15 条」与主区「15 条已关」文案不一致。
+- 在办为 0 时仍先空态再说已关；可改「没有在办，下面是最近关掉的 5 条」。
+- 北极星：待发 8 / 已发 0。
