@@ -1722,7 +1722,11 @@
     <div id="issues-main" hidden>
       <div class="im-inner">
         <div class="im-h">
-          <div class="im-t" data-i18n="imTitle">需求台</div>
+          <div class="im-hrow">
+            <div class="im-t" data-i18n="imTitle">需求台</div>
+            <!-- 在办几条写在标题右边：有单在跑时不用数卡片，没单时连位置都不占 -->
+            <span id="im-count" class="im-count" hidden></span>
+          </div>
           <div class="im-d" data-i18n="imDesc">对话里说一句要什么 → 卡片上点「建单」→ Bot 接单施工 → 证据关单</div>
         </div>
         <div id="im-list" class="im-list"></div>
@@ -22373,7 +22377,9 @@
         imOpenInChat: "在对话里打开",
         imOnGitHub: "在 GitHub 看",
         imNoTimeline: "还没有动作记录",
-        imClosedFold: "{n} 条已关",
+        imClosedFold: "展开已关 {n} 条",
+        imCount: "在办 {n} 条",
+        imRoles: "分工",
         imNone: "在办 0 条",
         imRecent: "最近关掉的 {n} 条",
         imCollapse: "收起",
@@ -24384,7 +24390,9 @@
         imOpenInChat: "在對話裡打開",
         imOnGitHub: "在 GitHub 看",
         imNoTimeline: "還沒有動作記錄",
-        imClosedFold: "{n} 條已關",
+        imClosedFold: "展開已關 {n} 條",
+        imCount: "在辦 {n} 條",
+        imRoles: "分工",
         imNone: "在辦 0 條",
         imRecent: "最近關掉的 {n} 條",
         imCollapse: "收起",
@@ -26391,7 +26399,9 @@
         imOpenInChat: "Open in chat",
         imOnGitHub: "View on GitHub",
         imNoTimeline: "No activity yet",
-        imClosedFold: "{n} closed",
+        imClosedFold: "Show {n} closed",
+        imCount: "{n} open",
+        imRoles: "Owners",
         imNone: "0 open",
         imRecent: "{n} most recent closed",
         imCollapse: "Collapse",
@@ -31670,8 +31680,8 @@
   .sbi-empty-t { font-size: 13px; line-height: 1.5; color: var(--ink); }
   .sbi-empty-d { margin-top: 4px; font-size: 12px; line-height: 1.6; color: var(--muted); }
   .sbi-none { padding: 10px 12px 10px 8px; }
-  .sbi-role { margin-left: auto; max-width: 42%; font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .sbi-role::before { content: ""; }
+  /* 侧栏一行只留两行字：需求 + 编号/状态。谁来做是详情里的信息，
+     塞进 42% 宽的第三列只会被截成「产品 · 架构 · 实现 …」。 */
   /* 已关的一条折叠行：不占版面 */
   .sbi-more-row { display: flex; align-items: center; gap: 6px; width: 100%; border: 0; background: transparent;
     color: var(--muted); font: inherit; font-size: 11px; padding: 10px 12px 6px 8px; margin-top: 6px;
@@ -31686,7 +31696,13 @@
   #issues-main { flex: 1; min-height: 0; overflow: auto; }
   #issues-main[hidden] { display: none; }
   #issues-main .im-inner { max-width: 760px; margin: 0 auto; padding: 34px 32px 44px; }
+  .im-hrow { display: flex; align-items: baseline; gap: 10px; }
+  .im-hrow[hidden] { display: none; }
   .im-t { font-size: 22px; font-weight: 600; letter-spacing: -0.01em; color: var(--ink); }
+  /* 在办计数：与标题同一基线，像一处注脚不像第二个标题；0 条时不占位 */
+  .im-count { border-radius: 999px; background: var(--chip, #f2efe7); color: #6f6a61;
+    font-size: 11px; line-height: 1; padding: 5px 9px; font-variant-numeric: tabular-nums; }
+  .im-count[hidden] { display: none; }
   .im-d { margin-top: 8px; font-size: 13px; line-height: 1.7; color: var(--muted); }
   .im-list { margin-top: 20px; display: flex; flex-direction: column; gap: 6px; }
   .im-row { display: block; width: 100%; text-align: left; border: 1px solid var(--line, #e9e4d8);
@@ -31722,10 +31738,21 @@
   .im-dhead { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
   .im-dst { border-radius: 999px; padding: 1px 8px; font-size: 11px; background: var(--chip, #f2efe7); }
   .im-dst[data-k="done"] { color: #3f7a52; }
-  .im-dt { margin-top: 8px; font-size: 18px; font-weight: 600; line-height: 1.45; color: var(--ink); }
+  /* 标题长句按语义均衡断行：760 宽里 `balance` 让两行差不多长，不再末行剩一两个字 */
+  .im-dt { margin-top: 8px; font-size: 18px; font-weight: 600; line-height: 1.45; color: var(--ink);
+    text-wrap: balance; word-break: break-word; }
   .im-dmeta { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--muted); }
   .im-dmeta > span + span::before { content: "·"; margin-right: 10px; color: var(--line, #e9e4d8); }
-  .im-dbody { margin-top: 14px; font-size: 13px; line-height: 1.7; color: var(--ink); white-space: pre-wrap; }
+  /* 需求原文按 Markdown 排：段落、列表、小标题、粗体、行内码 */
+  .im-dbody { margin-top: 14px; font-size: 13px; line-height: 1.7; color: var(--ink); }
+  .im-dbody p { margin: 0 0 8px; }
+  .im-dbody > :last-child { margin-bottom: 0; }
+  .im-dbody .im-md-h { margin: 14px 0 6px; font-size: 12px; font-weight: 600; color: var(--muted); }
+  .im-dbody .im-md-h:first-child { margin-top: 0; }
+  .im-dbody ul, .im-dbody ol { margin: 0 0 8px; padding-left: 17px; }
+  .im-dbody li { margin: 2px 0; }
+  .im-dbody strong { font-weight: 600; }
+  .im-dbody code { background: var(--chip, #f2efe7); border-radius: 4px; padding: 1px 4px; font-size: 12px; }
   .im-sec { margin-top: 24px; font-size: 12px; color: var(--muted); }
   .im-dsep { height: 1px; margin: 20px 0 0; background: var(--line, #e9e4d8); }
   .im-dsep + .im-sec { margin-top: 14px; }
@@ -31774,6 +31801,7 @@
   const imEmpty = document.getElementById("im-empty");
   const imClosed = document.getElementById("im-closed");
   const imClosedBtn = document.getElementById("im-closed-btn");
+  const imCount = document.getElementById("im-count");
   const imClosedList = document.getElementById("im-closed-list");
   const imDetail = document.getElementById("im-detail");
   if (!agents || !box || !list) return;
@@ -31867,6 +31895,11 @@
     imList.textContent = "";
 
     const hasOpen = openList.length > 0;
+    /* 在办几条：与下面列出来的行同源（openList.length），0 条时连位置都不占。 */
+    if (imCount) {
+      imCount.hidden = !hasOpen;
+      imCount.textContent = hasOpen ? (T("imCount", { n: openList.length }) || ("在办 " + openList.length + " 条")) : "";
+    }
     if (hasOpen) {
       for (const it of openList) imList.appendChild(imRowOf(it, false));
     } else if (closedList.length) {
@@ -31889,7 +31922,7 @@
     if (imClosed) imClosed.hidden = closedList.length === 0;
     if (imClosedBtn) {
       imClosedBtn.textContent = hasOpen
-        ? (T("imClosedFold", { n: closedList.length }) || (closedList.length + " 条已关"))
+        ? (T("imClosedFold", { n: closedList.length }) || ("展开已关 " + closedList.length + " 条"))
         : (imClosedOpen
           ? (T("imCollapse") || "收起")
           /* 这里是按钮，不是标签：写「展开全部 15 条」才是能点的动作；
@@ -31904,6 +31937,59 @@
       imClosedList.textContent = "";
       if (!dup && imClosedOpen) for (const it of closedList) imClosedList.appendChild(imRowOf(it, true));
     }
+  }
+
+  /* 一小块 Markdown：小标题、有序/无序列表、粗体、行内码。
+     只造节点不拼 HTML —— 需求正文谁都能写，不给 innerHTML 开门。 */
+  function imMdInline(el, text) {
+    const re = /(\*\*[^*]+\*\*|`[^`]+`)/g;
+    let last = 0;
+    let m;
+    while ((m = re.exec(text))) {
+      if (m.index > last) el.appendChild(document.createTextNode(text.slice(last, m.index)));
+      const seg = m[0];
+      const node = document.createElement(seg[0] === "`" ? "code" : "strong");
+      node.textContent = seg[0] === "`" ? seg.slice(1, -1) : seg.slice(2, -2);
+      el.appendChild(node);
+      last = m.index + seg.length;
+    }
+    if (last < text.length) el.appendChild(document.createTextNode(text.slice(last)));
+    return el;
+  }
+
+  function imMdInto(box, raw) {
+    let list = null;
+    for (const line of String(raw || "").replace(/\r/g, "").split("\n")) {
+      const t = line.trim();
+      if (!t) { list = null; continue; }
+      const h = /^(#{1,6})\s+(.*)$/.exec(t);
+      if (h) {
+        list = null;
+        const d = document.createElement("div");
+        d.className = "im-md-h";
+        imMdInline(d, h[2]);
+        box.appendChild(d);
+        continue;
+      }
+      const ul = /^[-*]\s+(.*)$/.exec(t);
+      const ol = /^\d+[.)]\s+(.*)$/.exec(t);
+      if (ul || ol) {
+        const kind = ul ? "ul" : "ol";
+        if (!list || list.tagName.toLowerCase() !== kind) {
+          list = document.createElement(kind);
+          box.appendChild(list);
+        }
+        const li = document.createElement("li");
+        imMdInline(li, (ul || ol)[1]);
+        list.appendChild(li);
+        continue;
+      }
+      list = null;
+      const p = document.createElement("p");
+      imMdInline(p, t);
+      box.appendChild(p);
+    }
+    return box;
   }
 
   function renderDetail(pack) {
@@ -31954,6 +32040,10 @@
     put(T("imClosedAt") || "关闭", imFmt(pack.closed_at));
     const spent = imSpent(pack.created_at, pack.closed_at);
     put(T("imTook") || "用时", spent);
+    /* 谁来做：角色名单放在这里，不在侧栏 42% 的窄列里被截成省略号 */
+    const IC = window.__bitbotIssueCard;
+    const roster = (IC && typeof IC.rosterOf === "function") ? IC.rosterOf(pack.labels || []) : "";
+    put(T("imRoles") || "分工", roster);
     imDetail.appendChild(meta);
 
     /* 单是「标题就是全部」的那种（很多探测单如此），正文再抄一遍只是噪声 */
@@ -31965,7 +32055,9 @@
     if (bRaw && !bDup) {
       const body = document.createElement("div");
       body.className = "im-dbody";
-      body.textContent = bRaw.slice(0, 600);
+      /* 需求原文是 Markdown：不渲染就会把 `**类型**`、`## 要什么` 原样摆在纸上，
+         读起来像没排版的源码。只认标题/列表/粗体/行内码，别的照原文。 */
+      imMdInto(body, bRaw.slice(0, 600));
       imDetail.appendChild(body);
     }
 
@@ -32117,12 +32209,9 @@
       meta.appendChild(num);
       meta.appendChild(chip);
       const roster = (I && typeof I.rosterOf === "function") ? I.rosterOf(it.labels) : "";
-      if (roster && !closed) {
-        const who = document.createElement("span");
-        who.className = "sbi-role";
-        who.textContent = roster;
-        meta.appendChild(who);
-      }
+      /* 角色名单不再进侧栏行：273 宽的栏里放不下四个角色，只会被截成省略号。
+         该看「谁来做」的地方是详情顶部那行元信息。 */
+      if (roster && !closed) el.dataset.roster = roster;
       el.appendChild(title);
       el.appendChild(meta);
       el.addEventListener("click", () => focusIssue(it.number));

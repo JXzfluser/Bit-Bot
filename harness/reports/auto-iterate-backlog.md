@@ -443,3 +443,9 @@
 | P3 | 在办 > 0 时主区顶部没有计数 | next | 主区标题右侧补「在办 N 条」胶囊，与侧栏 pill 同源 | `renderMain()` | 实现 |
 | P2 | 详情标题长句在 760 宽里断行生硬 | next | 标题 18px 或容器放宽到 800，再判一次 | `.im-dt` / `.im-inner` | 设计 |
 | P1 | 北极星「待发 → 人审批 → 已发」仍差一步人操作 | next | 13 篇全部 publish、正文与 mmbiz 图齐备；需在登录后台的窗口里点一次发表并记录卡点 | `harness/reports/` | 人 + 产品 |
+| P1 | 在办 > 0 时主区没有「在办 N 条」计数，要看几条得数卡片 | done | 标题右侧胶囊取 `openList.length`；0 条 `hidden`+`display:none` 不占位；真机「在办 1 条」61px | `prove_sidebar_summary` D21；`/tmp/p75-open2.png`；第 75 轮 | 实现 |
+| P2 | 侧栏行第三列角色串被截成「产品 · 架构 · 实现 …」 | done | 去掉 `.sbi-role`，侧栏只留需求 / #N + 状态；分工挂详情元信息「分工」 | `prove_sidebar_summary` D22；第 75 轮 | 设计 |
+| P2 | 详情正文把 `**类型**`、`## 要什么` 摆成源码 | done | `imMdInto` 只认小标题/列表/粗体/行内码，只造节点不用 innerHTML | `prove_sidebar_summary` D23；`/tmp/p75-detail53b.png`；第 75 轮 | 实现 |
+| P2 | 详情长标题硬断、末行剩一两个词 | done | `.im-dt` 加 `text-wrap: balance`；49 字 696 宽 684/198 → 432/450 | `prove_sidebar_summary` D22；第 75 轮 | 设计 |
+| P2 | 侧栏行距与主区卡片 padding 两套 | next | 侧栏行 8/8/5 与主区 11/14 对齐，先量再改 | `hosts/desktop/index.html` `.sbi-row` | 设计 |
+| P1 | 北极星「待发 → 人审批 → 已发」仍差一步人操作 | next | 13 篇 publish、正文与 mmbiz 图齐备；需在登录后台的窗口里点一次发表并记录卡点 | `harness/reports/` | 人 + 产品 |

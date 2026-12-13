@@ -4383,3 +4383,34 @@ D41b2 就是钉这条，防下次有人「顺手把内联改回 CSS」。
 **产物**：`hosts/desktop/index.html`、`scripts/prove_sidebar_summary.js`、`harness/reports/2026-12-13-issue-row-anatomy.md`；截图 `/tmp/p74-desk4.png`（列表）、`/tmp/p74-detail50b.png`（详情）。
 
 **未完成 / 下一轮**：① 在办 > 0 时的「在办 N 条」胶囊仍缺，等真单进来再加（无单可验）；② 北极星那一步还剩人手动点发表 —— 13 篇全部 publish、正文与图都在，需要在登录后台的窗口里点一次；③ 详情标题长句在 760 宽里断得生硬，可考虑标题 20px→18px 或放宽到 800。
+
+## 第 75 轮 · 2026-12-14 · 第一次有单在跑：需求台该怎么说「在办」
+
+**目标**：前 74 轮手里从来没有一条在办的单，所有截图都是「在办 0 · 最近关掉的 5 条」。这一轮让**本轮自己的需求**走完产品自己的路（`open` → `tick` → `claim` → 实现 → 门禁 → `close --auto-evidence`），拿真单 #53 验「在办」这一态。
+
+**产品判断**：用户在会话里反复问「我项目怎么没有体现闭环」——缺的不是功能，是「有单在跑」时的证据。造探针单会污染列表，所以直接把这轮的改动本身做成单。
+
+**拆分**：
+1. `#53` 建单（`issue_loop open --type feature`）→ `tick --apply` 出四角色计划 → `claim --round 75`。
+2. 主区标题右侧「在办 N 条」胶囊，取 `openList.length`；0 条 `hidden`+`display:none` 不占位。
+3. 侧栏行去掉 `sbi-role` 第三列（273 宽里被截成 `产品 · 架构 · 实现 …`），分工改挂详情元信息。
+4. 详情正文按 Markdown 读（小标题 / 列表 / 粗体 / 行内码），只造 DOM 节点、不用 `innerHTML`。
+5. 详情标题 `text-wrap: balance`；主区折叠按钮有在办时改「展开已关 N 条」。
+
+**验证（如实）**
+- 真机 7305/9231：`#im-count` = `在办 1 条`（61px）、侧栏 `hasRole=false`、折叠按钮 `展开已关 15 条`；详情 `#53` `steps=2`、`meta` 含「分工 产品 · 架构 · 实现 · 验证」、正文 `heads=[要什么,验收] li=3 strong=1 code=3 raw=false`
+- balance 实测（同一条 49 字、696 宽、18px/1.45）：`wrap` `[684,198]` → `balance` `[432,450]`，行数与高不变
+- `prove_sidebar_summary` **35/0**（D21/D22/D23 新增、D16 补两条文案）、`prove_issue_desk` 100/0、`prove_runtime_parity` 15/0、`gate --all` **65/65**、`moon test` 460/460、`eval_wechat --all` PASS、`harness_audit` 47/0、`check_harness` 128/0
+- 截图 `/tmp/p75-open.png`、`/tmp/p75-open2.png`、`/tmp/p75-detail53.png`、`/tmp/p75-detail53b.png`
+
+**坑**
+- `.im-dbody` 换块级渲染后必须去掉 `white-space: pre-wrap`，否则子节点间多空行。
+- `renderDetail` 作用域里 `I` 没有绑定，要写 `window.__bitbotIssueCard`。
+- 历程里的「第 75 轮认领」来自 `claim --round 75`，不是脚本推断的。
+
+**产物**：`hosts/desktop/index.html`、`scripts/prove_sidebar_summary.js`、`harness/reports/2026-12-14-issue-open-state.md`、D-050（顺带把 D-038 归档腾行）。
+
+**未完成 / 下一轮**
+- 北极星仍差人手动点发表（13 篇 publish、图齐备）。
+- 关单后再看一次「在办 0 + 已关 16」的关闭态是否回到 74 轮的样子。
+- 侧栏行距与主区卡片 padding 仍是两套。

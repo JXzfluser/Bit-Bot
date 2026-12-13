@@ -382,6 +382,47 @@ function cdpList() {
   else bad("D20 row anatomy", JSON.stringify({ titleFirst, clamp, noFade, sep, group }));
 }
 
+/* ---- D21 在办几条写在标题右边：计数与列表同源，0 条不占位 ---- */
+{
+  const idx = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  /* 计数只能有一个来源：openList.length。另算一份（比如拿 all.length - closed）迟早对不上。 */
+  const chip = /<span id="im-count" class="im-count" hidden><\/span>/.test(idx);
+  const sameSrc = /T\("imCount", \{ n: openList\.length \}\)/.test(idx);
+  const zeroNoSpace = /imCount\.hidden = !hasOpen;/.test(idx) && /\.im-count\[hidden\] \{ display: none; \}/.test(idx);
+  const nearTitle = idx.indexOf('class="im-hrow"') > 0 && idx.indexOf('class="im-hrow"') < idx.indexOf('id="im-count"');
+  if (chip && sameSrc && zeroNoSpace && nearTitle)
+    ok("D21 在办计数在标题右侧、取 openList.length、在办 0 时 display:none 不占位");
+  else bad("D21 open count chip", JSON.stringify({ chip, sameSrc, zeroNoSpace, nearTitle }));
+}
+
+/* ---- D22 侧栏不塞角色串；详情标题按语义均衡断行 ---- */
+{
+  const idx = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  /* 273 宽的侧栏放不下「产品 · 架构 · 实现 · 验收」，塞进去只会被截成省略号；
+     该看分工的地方是详情顶部那行元信息。 */
+  const noRoleCol = !/className = "sbi-role"/.test(idx) && !/\.sbi-role \{/.test(idx);
+  const rosterInDetail = /IC\.rosterOf\(pack\.labels \|\| \[\]\)/.test(idx) && /T\("imRoles"\) \|\| "分工"/.test(idx);
+  const balance = /\.im-dt \{[^}]*text-wrap: balance/.test(idx);
+  if (noRoleCol && rosterInDetail && balance)
+    ok("D22 侧栏行只留需求 + 编号/状态；分工进详情元信息；详情标题 text-wrap:balance");
+  else bad("D22 role column / title balance", JSON.stringify({ noRoleCol, rosterInDetail, balance }));
+}
+
+/* ---- D23 需求原文按 Markdown 读，不把 `**` 与 `##` 摆成源码 ---- */
+{
+  const idx = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const used = /imMdInto\(body, bRaw\.slice\(0, 600\)\)/.test(idx);
+  const noRaw = !/body\.textContent = bRaw\.slice\(0, 600\)/.test(idx);
+  const noPre = !/\.im-dbody \{[^}]*white-space: pre-wrap/.test(idx);
+  const bold = /createElement\(seg\[0\] === "`" \? "code" : "strong"\)/.test(idx);
+  /* 正文谁都能写：只造节点，不给 innerHTML 开门 */
+  const noHtml = !/imMd(In|Into)[\s\S]{0,1600}innerHTML/.test(idx);
+  const head = /className = "im-md-h"/.test(idx);
+  if (used && noRaw && noPre && bold && noHtml && head)
+    ok("D23 需求原文渲染成段落/小标题/列表/粗体；不用 innerHTML；不再 pre-wrap 摆源码");
+  else bad("D23 markdown body", JSON.stringify({ used, noRaw, noPre, bold, noHtml, head }));
+}
+
 /* ---- D19 历程接单段用短标签，正文同标题时不重复一遍 ---- */
 {
   const idx = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
@@ -402,7 +443,7 @@ function cdpList() {
 /* ---- D16 详情文案三语齐（缺 key 会把 key 当文案显示） ---- */
 {
   const idx = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
-  const keys = ["imBack", "imCreated", "imClosedAt", "imTook", "imTimeline", "imOpenInChat", "imOnGitHub", "imNoTimeline", "imClosedFold", "imExpandAll"];
+  const keys = ["imBack", "imCreated", "imClosedAt", "imTook", "imTimeline", "imOpenInChat", "imOnGitHub", "imNoTimeline", "imClosedFold", "imExpandAll", "imCount", "imRoles"];
   const miss = keys.filter((k) => (idx.match(new RegExp("\\b" + k + ": ", "g")) || []).length < 3);
   if (!miss.length) ok("D16 详情与折叠 " + keys.length + " 条文案 cn/tw/en 齐全");
   else bad("D16 detail i18n", miss.join(","));

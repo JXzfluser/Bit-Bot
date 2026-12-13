@@ -290,3 +290,13 @@ Box 一开机就 `Cannot find module`，只是没人打完包再 require 一遍�
 发消息会因 `moon run cmd/desktop_turn` 找不到路径失败——这两条是「闭环能用但启动/建单环节还不够稳」的第一优先。
 
 ---
+
+## D-038 需求台是「侧栏的第二视图」，不是弹层
+
+**定什么**：需求台不浮起来（整屏/抽屉/蒙层都不行），是侧栏第二种内容 —— 左轨在「需求 ↔ 对话」切 `#agents[data-view]`，`#sb-issues` 常驻。
+**为什么**：用户两轮说「弹框还是很奇怪」「不应该弹框吧」。这不是尺寸问题，是层级问题：需求台和「和 Bot 对话」平权，浮层再窄也是在盖住主界面。
+**边界**：侧栏只看有哪些单 + 点一行回对话挂卡；建单/开工/关单只在卡上点（不设第二处状态源）。已关按 GitHub `state` 而非 label 算；列表只读 `issue.list`，视图可见才 5s 轮询。
+**怎么验证**：`prove_issue_desk` D41（常驻 DOM）/D41b（`data-view`+`setView`）/D41b2（让位必须内联 `!important`）/D41c（整仓无浮层节点）/D41d（只读 `issue.list`+`focus`）/D41e（轮询可停）/D41f（暴露 `focus`）。
+**坑**：`body.grok-ui.ref-surface:not(...) #agents .v16-grouped-lists` 带 `!important` 且特异性更高，自家 CSS 压不住 —— 临时藏块只能写内联 `display:none!important`。
+**产物**：`hosts/desktop/index.html`、`harness/reports/2026-12-13-sidebar-issues-view.md`。
+
