@@ -285,6 +285,19 @@
     </details>
     <!-- GP-118 (§2.1): sidebar footer — Hidden Bots entry sits at the BOTTOM,
          with Connect apps / Marketplace / Settings, not between the lists. -->
+    <!-- 需求视图：不是一个弹层，而是侧栏自己的第二种内容。
+         点左轨「需求台」= 把这一栏从「会话」切到「需求」，再点「对话」切回去。 -->
+    <div id="sb-issues" hidden>
+      <div class="sbi-head">
+        <span class="sbi-title" data-i18n="sbTitleIssues">需求</span>
+        <span class="sbi-count" id="sbi-count"></span>
+        <span class="sbi-spacer"></span>
+        <button type="button" id="sbi-refresh" class="sbi-link" title="刷新" data-i18n-title="sbiRefresh" data-i18n="sbiRefreshBtn">刷新</button>
+        <button type="button" id="sbi-browser" class="sbi-link" title="在浏览器打开完整需求台" data-i18n-title="sbiBrowser" data-i18n="sbiBrowserBtn">浏览器</button>
+      </div>
+      <div id="sbi-list" class="sbi-list"></div>
+      <div id="sbi-empty" class="sbi-empty" hidden data-i18n="sbiEmpty">还没有需求。在对话里说一句要什么，卡片上点「建单」。</div>
+    </div>
     <div id="sidebar-footer">
       <input type="checkbox" id="grok-adv-toggle" hidden />
       <label data-i18n="sbLabelManageApps" for="grok-adv-toggle" class="grok-adv-label">管理 Bot / 应用</label>
@@ -22049,6 +22062,14 @@
         sessSearchPh: "搜索会话",
         sbSearchPh: "搜索 Bot / 群组",
         sbTitleConversations: "会话",
+        sbTitleIssues: "需求",
+        sbiRefresh: "刷新",
+        sbiRefreshBtn: "刷新",
+        sbiBrowser: "在浏览器打开完整需求台",
+        sbiBrowserBtn: "浏览器",
+        sbiEmpty: "还没有需求。在对话里说一句要什么，卡片上点「建单」。",
+        sbiCount: "共 {n} · 未关 {open}",
+        sbiNoRuntime: "运行时还没连上",
         giTitle: "从 Grok 搬过来",
         giSub: "读本机已安装的 Grok Bot，把 Bot、群和对话搬进来。不联网、不登录，数据不出这台机器。",
         giLoading: "正在读本机 Grok Bot 的数据…",
@@ -24026,7 +24047,14 @@
         roomStartFailedHint: "這次群協作沒有啟動，成員沒有收到任務。",
         sessSearchPh: "搜尋會話",
         sbSearchPh: "搜尋 Bot / 群組",
-        sbTitleConversations: "會話",
+        sbTitleConversations: "會話",        sbTitleIssues: "需求",
+        sbiRefresh: "重新整理",
+        sbiRefreshBtn: "重新整理",
+        sbiBrowser: "在瀏覽器打開完整需求台",
+        sbiBrowserBtn: "瀏覽器",
+        sbiEmpty: "還沒有需求。在對話裡說一句要什麼，卡片上點「建單」。",
+        sbiCount: "共 {n} · 未關 {open}",
+        sbiNoRuntime: "執行時還沒連上",
         giTitle: "從 Grok 搬過來",
         giSub: "讀本機已安裝的 Grok Bot，把 Bot、群組和對話搬進來。不連網、不登入，資料不離開這台機器。",
         giLoading: "正在讀本機 Grok Bot 的資料…",
@@ -26000,7 +26028,14 @@
         roomStartFailedHint: "This group run never started — no member received the task.",
         sessSearchPh: "Search chats",
         sbSearchPh: "Search Bots / groups",
-        sbTitleConversations: "Chats",
+        sbTitleConversations: "Chats",        sbTitleIssues: "Requests",
+        sbiRefresh: "Refresh",
+        sbiRefreshBtn: "Refresh",
+        sbiBrowser: "Open the full request desk in a browser",
+        sbiBrowserBtn: "Browser",
+        sbiEmpty: "No requests yet. Describe what you need in the chat, then tap Create on the card.",
+        sbiCount: "{n} total · {open} open",
+        sbiNoRuntime: "Runtime is not connected yet",
         giTitle: "Import from Grok",
         giSub: "Reads the Grok Bot already installed on this machine and brings its Bots, groups and conversations over. No network, no sign-in — nothing leaves this machine.",
         giLoading: "Reading local Grok Bot data…",
@@ -31191,51 +31226,51 @@
 <style>
   /* 从左边推出来的一层，不是把整个界面换掉：右边留蒙层，点蒙层就回去。
      宽度有上限（860/92vw），否则宽屏上它会看着像「整页跳转」。 */
-  #issue-desk-layer { position: fixed; inset: 0; z-index: 9000; }
-  #issue-desk-layer[hidden] { display: none; }
-  .idk-mask { position: absolute; inset: 0; background: rgba(24, 21, 16, .28); }
-  .idk-panel { position: relative; height: 100%; width: min(880px, 92vw); display: flex; flex-direction: column;
-    background: #f7f5ef; border-right: 1px solid #e3ded2; box-shadow: 18px 0 42px rgba(24, 21, 16, .16);
-    animation: idk-in .16s ease-out; }
-  @keyframes idk-in { from { transform: translateX(-14px); opacity: .55; } to { transform: none; opacity: 1; } }
-  .idk-bar { display: flex; align-items: center; gap: 10px; padding: 8px 14px;
-    border-bottom: 1px solid #e3ded2; background: #fffdf8; font-size: 13px; color: #3a352c; }
-  .idk-bar b { font-weight: 600; }
-  .idk-sub { color: #8a8375; font-size: 12px; }
-  .idk-bar .idk-spacer { flex: 1; }
-  .idk-bar button { font: inherit; font-size: 12px; cursor: pointer; border: 1px solid #d8d2c4;
-    background: #fff; border-radius: 6px; padding: 3px 10px; color: #3a352c; }
-  .idk-bar button:hover { background: #f3efe4; }
-  #issue-desk-frame { flex: 1; width: 100%; border: 0; background: #f7f5ef; }
-  .idk-hint { padding: 10px 14px; font-size: 12px; color: #b23b2e; border-bottom: 1px solid #e3ded2;
-    background: #fdf3f1; }
-  .idk-hint[hidden] { display: none; }
-</style>
-<div id="issue-desk-layer" hidden>
-  <div class="idk-mask" id="idk-mask"></div>
-  <div class="idk-panel">
-    <div class="idk-bar">
-      <b>需求台</b>
-      <span class="idk-sub">提一句 → 分工 → 开发 → 证据过关才关单</span>
-      <span class="idk-spacer"></span>
-      <button type="button" id="idk-open-browser">在浏览器打开</button>
-      <button type="button" id="idk-close">关闭（Esc）</button>
-    </div>
-    <div id="idk-hint" class="idk-hint" hidden></div>
-    <iframe id="issue-desk-frame" title="需求台" src="about:blank"></iframe>
-  </div>
-</div>
-<script>
-/* 需求台门：只做三件事 —— 找到运行时地址、把这页装进 iframe、把草稿递过去。
-   页面自己的状态与写动作全在 hosts/web/issue.html + scripts/issue_desk.js 里。 */
-(() => {
-  const layer = document.getElementById("issue-desk-layer");
-  const frame = document.getElementById("issue-desk-frame");
-  const hint = document.getElementById("idk-hint");
-  if (!layer || !frame) return;
+  /* 需求视图：占满侧栏本体，和会话列表同一套密度，不新开一个浮层。 */
+  /* 会话侧那几块由 body.grok-ui.ref-surface 的 !important 规则守着，外部表压不住 ——
+     需求视图下由 setView() 直接写内联 !important，切回来再撤（见脚本）。 */
+  .sbi-title { font-size: 13px; font-weight: 600; color: var(--ink); }
+  #sb-issues { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  #sb-issues[hidden] { display: none; }
+  .sbi-head { display: flex; align-items: center; gap: 8px; padding: 6px 10px 2px; font-size: 12px; color: var(--muted); }
+  .sbi-spacer { flex: 1; }
+  .sbi-link { border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; padding: 2px 4px; border-radius: 5px; }
+  .sbi-link:hover { background: var(--input-bg, #f0ece2); color: var(--ink); }
+  .sbi-list { flex: 1; min-height: 0; overflow: auto; padding: 2px 6px 8px; }
+  .sbi-row { display: block; width: 100%; text-align: left; border: 0; background: transparent; border-radius: 8px; padding: 7px 8px; cursor: pointer; }
+  .sbi-row:hover { background: var(--input-bg, #f0ece2); }
+  .sbi-row[aria-current="true"] { background: var(--input-bg, #f0ece2); }
+  .sbi-t { font-size: 13px; line-height: 1.45; color: var(--ink); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .sbi-m { margin-top: 3px; display: flex; gap: 6px; align-items: center; font-size: 11px; color: var(--muted); }
+  .sbi-n { font-variant-numeric: tabular-nums; }
+  .sbi-st { border-radius: 999px; padding: 0 7px; background: var(--chip, #f2efe7); }
+  .sbi-st.done { color: #6f6a61; }
+  .sbi-row[data-closed="1"] .sbi-t { color: var(--muted); }
+  .sbi-st.building { color: #8a5f12; background: #fbf0da; }
+  .sbi-st.queued, .sbi-st.planned { color: #3c4f86; background: #eaeefb; }
+  .sbi-st.needs { color: #a23127; background: #fbeae7; }
+  .sbi-empty { padding: 18px 12px; color: var(--muted); font-size: 12px; line-height: 1.6; }
 
-  /* 运行时地址只从 preload 的正式入口拿（bitbot.runtime.info()），
-     不猜默认端口 —— 没配就明说没配。 */
+
+</style>
+
+<script>
+/* 需求：侧栏的第二视图，不是弹层。
+   点左轨「需求台」→ #agents 从「会话」切到「需求」；点「对话」切回去。
+   列表只读 issue.list；点一行 = 在对话里把那张需求卡挂出来（状态/施工单都在卡上），
+   真正要「建单 / 开工 / 关单」还是在对话里那张卡上点 —— 一处实现，不复制第二份。 */
+(() => {
+  const agents = document.getElementById("agents");
+  const box = document.getElementById("sb-issues");
+  const list = document.getElementById("sbi-list");
+  const empty = document.getElementById("sbi-empty");
+  const count = document.getElementById("sbi-count");
+  const title = document.getElementById("sb-title");
+  if (!agents || !box || !list) return;
+
+  const CHAT_TITLE = { cn: "会话", tw: "會話", en: "Chats" };
+  const ISSUE_TITLE = { cn: "需求", tw: "需求", en: "Requests" };
+
   function runtimeBase() {
     const rt = window.bitbot && window.bitbot.runtime;
     if (!rt || typeof rt.info !== "function") return "";
@@ -31244,79 +31279,140 @@
     return String(info.url || "").replace(/\/+$/, "");
   }
 
-  function say(msg) {
-    if (!hint) return;
-    hint.textContent = msg;
-    hint.hidden = !msg;
+  function setTitle(text) {
+    if (!title) return;
+    title.textContent = text;
   }
 
-  function postDraft(base, draft) {
-    if (!draft) return;
-    try {
-      frame.contentWindow.postMessage({ type: "bitbot:issue-draft", title: draft.title || "", body: draft.body || "" }, base);
-    } catch (e) { /* 跨域被挡就只打开页面，不硬塞 */ }
+  let poll = null;
+  let lastIssues = [];
+
+  function stateOf(issue) {
+    const I = window.__bitbotIssueCard;
+    if (I && typeof I.stateOf === "function") return I.stateOf(issue.labels || []);
+    return { key: "", text: "" };
   }
 
-  let pendingDraft = null;
-  frame.addEventListener("load", () => {
-    const base = runtimeBase();
-    if (base && frame.src.indexOf(base) === 0) postDraft(base, pendingDraft);
-  });
+  function render(issues) {
+    lastIssues = issues || [];
+    list.textContent = "";
+    const open = lastIssues.filter((it) => String(it.state || "").toUpperCase() !== "CLOSED").length;
+    const T = (k, v) => (typeof window.t === "function" ? window.t(k, v) : "");
+    count.textContent = lastIssues.length ? T("sbiCount", { n: lastIssues.length, open }) : "";
+    empty.hidden = lastIssues.length > 0;
+    for (const it of lastIssues) {
+      /* GitHub 那侧 CLOSED 是终局：label 可能还没统一到 bot:done（比如 #45 是
+         not planned 关的，label 停在 bot:building），列表别跟着撒谎。 */
+      const closed = String(it.state || "").toUpperCase() === "CLOSED";
+      const st = closed ? { key: "done", text: (stateOf({ labels: ["bot:done"] }).text || "") } : stateOf(it);
+      const row = document.createElement("button");
+      row.dataset.closed = closed ? "1" : "0";
+      row.type = "button";
+      row.className = "sbi-row";
+      row.dataset.n = String(it.number);
+      const t = document.createElement("div");
+      t.className = "sbi-t";
+      t.textContent = it.title || "";
+      const m = document.createElement("div");
+      m.className = "sbi-m";
+      const n = document.createElement("span");
+      n.className = "sbi-n";
+      n.textContent = "#" + it.number;
+      const chip = document.createElement("span");
+      chip.className = "sbi-st " + (st.key || "");
+      chip.textContent = st.text || "";
+      m.appendChild(n);
+      m.appendChild(chip);
+      row.appendChild(t);
+      row.appendChild(m);
+      row.addEventListener("click", () => focusIssue(it.number));
+      list.appendChild(row);
+    }
+  }
 
-  function openIssueDesk(draft) {
-    const base = runtimeBase();
-    pendingDraft = draft || null;
-    layer.hidden = false;
-    if (!base) {
-      say("运行时还没连上：桌面壳要先配上 BITBOT_RUNTIME_URL + TOKEN（设置 → 运行时），这页才有数据。");
-      frame.src = "about:blank";
+  function load() {
+    const rt = window.bitbot && window.bitbot.runtime;
+    if (!rt || typeof rt.call !== "function") {
+      count.textContent = (typeof window.t === "function" ? window.t("sbiNoRuntime") : "");
+      empty.hidden = false;
       return;
     }
-    say("");
-    /* embed=1：那一页自己不再画一遍「需求台」大标题，头部只留这一条。 */
-    const target = base + "/issue-desk/?embed=1";
-    if (frame.src !== target) frame.src = target; else postDraft(base, pendingDraft);
+    rt.call("issue.list").then((res) => {
+      if (!res || !res.ok || !Array.isArray(res.issues)) {
+        count.textContent = (res && res.error) ? String(res.error) : "";
+        return;
+      }
+      render(res.issues);
+    }).catch((err) => {
+      count.textContent = String((err && err.message) || err);
+    });
   }
 
-  function closeIssueDesk() { layer.hidden = true; }
+  function focusIssue(n) {
+    const ui = window.__bitbotIssueCardUi;
+    if (ui && typeof ui.focus === "function") ui.focus(n);
+    setView("chats");
+  }
+
+  /* 这些块在会话视图里各自由 CSS 摆布，需求视图下必须整块让位。
+     外部表里 body.grok-ui.ref-surface:not(...) 那几条带 !important 且特异性更高，
+     普通 CSS 压不住，只能写内联 !important；切回来把内联撤掉、交还原样式。 */
+  const YIELD = [
+    "#agents > .v16-sb-top", "#sb-search-row", "#sb-bots-rooms", "#hidden-bots-lab",
+    "#agents-lab", "#sb-more", "#sidebar-footer", "#sidebar-search-toggle", "#sess-new",
+  ];
+  function yieldToIssues(on) {
+    for (const sel of YIELD) {
+      for (const el of document.querySelectorAll(sel)) {
+        if (on) el.style.setProperty("display", "none", "important");
+        else el.style.removeProperty("display");
+      }
+    }
+  }
+
+  function setView(view) {
+    const want = view === "issues" ? "issues" : "chats";
+    agents.dataset.view = want;
+    box.hidden = want !== "issues";
+    yieldToIssues(want === "issues");
+    setTitle((window.t && typeof window.t === "function")
+      ? window.t(want === "issues" ? "sbTitleIssues" : "sbTitleConversations")
+      : (want === "issues" ? ISSUE_TITLE.cn : CHAT_TITLE.cn));
+    if (poll) { clearInterval(poll); poll = null; }
+    if (want === "issues") {
+      load();
+      poll = setInterval(load, 5000);
+    }
+  }
 
   const rail = document.getElementById("app-rail-issue-desk");
-  if (rail) rail.addEventListener("click", () => openIssueDesk(null));
+  if (rail) rail.addEventListener("click", () => {
+    setView(agents.dataset.view === "issues" ? "chats" : "issues");
+  });
+  const chatRail = document.querySelector('[data-app-domain="chat"]');
+  if (chatRail) chatRail.addEventListener("click", () => setView("chats"));
+
+  const refresh = document.getElementById("sbi-refresh");
+  if (refresh) refresh.addEventListener("click", load);
+
+  const browser = document.getElementById("sbi-browser");
+  if (browser) browser.addEventListener("click", () => {
+    const base = runtimeBase();
+    if (!base) return;
+    if (window.bitbot && typeof window.bitbot.openExternal === "function") window.bitbot.openExternal(base + "/issue-desk/");
+    else window.open(base + "/issue-desk/", "_blank");
+  });
 
   const fromDraft = document.getElementById("issue-from-draft");
   if (fromDraft) fromDraft.addEventListener("click", () => {
     const t = document.getElementById("text");
     const text = (t && t.value ? t.value : "").trim();
-    /* 第 58 轮：入口改成对话里的卡片 —— 不再把整屏页面推给人。 */
     const ui = window.__bitbotIssueCardUi;
-    if (ui && typeof ui.fromDraft === "function") {
-      ui.fromDraft(text);
-      return;
-    }
-    openIssueDesk(text ? { title: text.split("\n")[0].slice(0, 90), body: text } : null);
+    if (ui && typeof ui.fromDraft === "function") ui.fromDraft(text);
   });
 
-  const closeBtn = document.getElementById("idk-close");
-  if (closeBtn) closeBtn.addEventListener("click", closeIssueDesk);
-  const mask = document.getElementById("idk-mask");
-  if (mask) mask.addEventListener("click", closeIssueDesk);
-
-  const openBrowser = document.getElementById("idk-open-browser");
-  if (openBrowser) openBrowser.addEventListener("click", () => {
-    const base = runtimeBase();
-    if (base && window.bitbot && typeof window.bitbot.openExternal === "function") {
-      window.bitbot.openExternal(base + "/issue-desk/");
-    } else if (base) {
-      window.open(base + "/issue-desk/", "_blank");
-    }
-  });
-
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && !layer.hidden) closeIssueDesk();
-  });
-
-  /* 「看全部」还要能开这一页 —— 卡片只显示一张单，列表仍然只有一处。 */
-  window.__bitbotIssueDeskUi = { open: openIssueDesk };
+  /* 「看全部」还要能从别处打开 —— 保持旧入口，但开的是侧栏视图，不是浮层。 */
+  window.__bitbotIssueDeskUi = { open: () => setView("issues"), close: () => setView("chats"), reload: load };
 })();
 </script>
 <script>
@@ -31608,7 +31704,23 @@
     appendCard(I.draftFromText(raw));
   }
 
-  window.__bitbotIssueCardUi = { appendCard, fromDraft };
+  /* 从侧栏点一条需求：已经挂过就展开它，没挂过就建一张空卡再挂上。
+     不新建单、不改状态 —— 只是把人送到那张卡上。 */
+  function focus(n) {
+    const num = Number(n);
+    if (!num) return;
+    const exist = document.querySelector('.bb-icard[data-has-issue="' + num + '"]');
+    if (exist) {
+      exist.dataset.open = "1";
+      exist.scrollIntoView({ block: "center", behavior: "smooth" });
+      return;
+    }
+    const card = appendCard({ title: "", body: "" });
+    if (card && typeof card.__attach === "function") card.__attach(num);
+    card.dataset.open = "0";
+  }
+
+  window.__bitbotIssueCardUi = { appendCard, fromDraft, focus };
 
   /* 识别：发送那一刻读一遍输入框（捕获阶段，赶在发送逻辑清空之前）。
      只做「多给一张卡」，不改发送行为 —— 卡可以忽略。 */

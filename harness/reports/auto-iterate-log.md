@@ -3903,3 +3903,52 @@ preload 暴露 `bitbot.runtime.info()`。`hosts/desktop` 有 4 个未提交改�
 
 **验证**：`gate --all` 64/64；`prove_issue_desk` 89/0；`prove_copy_contract` 15/0；真机截图 `/tmp/left-4-drawer2.png`（抽屉两列）、`/tmp/left-5-cards.png`（卡头不再竖排）。
 
+
+---
+
+## 第 62 轮（2026-12-13）：需求台不再是弹层，改成侧栏的第二种视图
+
+**上一轮**：需求台做成左侧抽屉（`4ba2ab30`），能开、能点、能关单，`prove_issue_desk` 89/0。
+**用户**：「怎么感觉界面左侧的弹框还是很奇怪啊」→「不应该弹框吧，继续优化好」。
+**本轮**：抽屉、整屏、蒙层全删，需求台变成侧栏里常驻的一块（左轨「需求」↔「对话」切换），不再有任何浮层。
+
+### 1. 盘点
+- `#issue-desk-layer` / `#issue-desk-frame` / `.idk-*` 只剩「弹层」，这就是用户反复说「奇怪」的东西；
+- 对话里的需求卡（58 轮）已经承载了全部写动作（建单/开工/关单），所以侧栏只需要做「看一眼有哪些单」；
+- `issue.list` 返回里带 `state`（`OPEN`/`CLOSED`），可以纠正「label 过期就撒谎」那一类显示错。
+
+### 2. 需求评审（三选一）
+| 候选 | 用户价值 | 证据 | 成本 | 风险 | 可验证 |
+|---|---|---|---|---|---|
+| A 需求台 = 侧栏第二视图 | 高（直接回应两次「不要弹框」） | 用户原话 ×2 | 中 | 低 | DOM 断言 + 截图 |
+| B 列表里直接开工/关单 | 中 | 无用户要求 | 中 | 高（两处状态源） | 中 |
+| C 列表按状态分组/筛未关 | 低 | 只是我自己看截图觉得乱 | 低 | 低 | 低 |
+→ 选 A。B 明确不做（写动作只留卡上一处）。C 记进 backlog。
+
+### 3. 改动
+- 删浮层 DOM/CSS：`#issue-desk-layer`、`#issue-desk-frame`、`.idk-mask/.idk-panel/.idk-bar/.idk-hint` 整段。
+- `#agents` 内加 `#sb-issues`：标题「需求」+ `共 N · 未关 M` + 刷新 + 浏览器 + `#sbi-list` + 空态。
+- 新 IIFE：`setView(issues|chats)` 写 `#agents[data-view]`；`yieldToIssues(on)` 给会话侧九块写**内联 `display:none !important`**，切回来 `removeProperty`；
+  `load()` 走 `rt.call("issue.list")` 渲染 `.sbi-row`（标题两行 + `#号` + 状态徽标）；视图可见时 5s 刷新、离开即停。
+- 点一行 → `window.__bitbotIssueCardUi.focus(n)`：已挂过就展开滚过去，没挂过建卡再挂；然后自动回「会话」视图。
+- 卡片 IIFE 暴露 `focus`；新增 i18n 键 `sbTitleIssues` + `sbiRefresh/sbiRefreshBtn/sbiBrowser/sbiBrowserBtn/sbiEmpty/sbiCount/sbiNoRuntime`（三语）。
+- 已关以 GitHub 为准：`state=CLOSED` → 徽标「已关」+ 标题淡一行（#45 是 not planned 关的、label 停在 `bot:building`，之前显示成「开发中」）。
+
+### 4. 执行验证（如实记）
+- `prove_issue_desk` **91/0**（原 D26c/D26d/D30/D41/D41b–D41d 六条针对 iframe/抽屉的断言重写成侧栏口径，新增 D41b2「让位必须内联 important」）。
+- `prove_copy_contract` **15/0**（第一版红 3 条：脚本里硬编码中文、`title`/空态没挂 `data-i18n*` —— 全改走字典）。
+- `gate --all` 第一次 **63/64**：`prove_issue_desk` FAIL=1（D41b 还在盯已被删掉的 CSS 规则）。修完单跑 91/0，复跑整闸见下。
+- 真机（Electron + runtime 7301，CDP）：点左轨 → 侧栏「需求 共 14 · 未关 0」14 行真实单；点第 2 行 → 回会话视图、对话里挂出 #50 卡。
+  截图 `/tmp/sb-4-issues.png`（视图切换后侧栏）、`/tmp/sb-5-list.png`（列表）、`/tmp/sb-6-card.png`（点行回对话挂卡）。
+
+### 5. 踩到的真坑（值得写进常识）
+`#sb-bots-rooms` 用 CSS 隐藏不掉。第一版写完截图，会话列表原样还在。查 CSSOM 才看清：
+`body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents .v16-grouped-lists` 这条带 `!important`、
+特异性远高于我的规则，外部表怎么写都输。结论：**这类页面里要临时藏块，只能写内联 `!important`，别在自家 `<style>` 里加选择器打架**。
+D41b2 就是钉这条，防下次有人「顺手把内联改回 CSS」。
+
+### 6. 未完成 / 下一轮建议
+- 列表不能直接开工/关单（有意）。若用户要，行内加动作但必须复用 `issue.claim/close`。
+- 列表未按状态分组、没有「只看未关」开关。
+- 仍欠：`issue.open` 从界面发起慢（P95<10s）、隔离 `BITBOT_DATA_ROOT` 的启动说明、失败原因结构化、jsdom 行为级门禁。
+- 北极星仍是 0 篇发表（人闸），本周待发 8。

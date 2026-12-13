@@ -281,27 +281,34 @@ function req(method, p, body) {
   const shellHtml = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
   ok("D26 左轨有「需求台」入口", /id="app-rail-issue-desk"/.test(shellHtml) && /app-rail-item/.test(shellHtml));
   ok("D26b 输入框工具条有「提需求」（拿当前草稿）", /id="issue-from-draft"/.test(shellHtml) && shellHtml.includes('split("\\n")[0]'));
-  ok("D26c iframe 指向运行时的 /issue-desk/，不是另写一页",
-    shellHtml.includes('const target = base + "/issue-desk/?embed=1"'));
-
-  /* ---- D41 需求台是「左侧抽屉」，不是把整个界面换成一页 ----
-     用户原话：「界面左侧的弹框还是很奇怪」。上一版 layer 是 inset:0 整屏、头部还画了两遍
-     （外壳一条 + iframe 里一条）。判据钉在：宽度有上限 + 有蒙层 + iframe 带 embed，
-     embed 下那一页不再画自己的 header。 */
-  ok("D41 需求台是左侧抽屉：宽度有上限 + 右侧蒙层（不是整屏换页）",
-    /\.idk-panel \{[^}]*width: min\(880px, 92vw\)/.test(shellHtml) &&
-    /\.idk-mask \{\s*position: absolute/.test(shellHtml) &&
-    /id="idk-mask"/.test(shellHtml));
-  ok("D41b 点蒙层能关、Esc 也有出口", /idk-mask"\)\;\.idk-mask|mask\.addEventListener\("click", closeIssueDesk\)/.test(shellHtml));
-  {
-    const issueHtml = fs.readFileSync(path.join(__dirname, "..", "hosts", "web", "issue.html"), "utf8");
-    ok("D41c 装进抽屉时那一页不再画第二遍标题（body.embed header 隐藏）",
-      /body\.embed header \{ display: none; \}/.test(issueHtml) &&
-      /get\("embed"\) === "1"/.test(issueHtml));
-    ok("D41d 抽屉宽度 880 下两列仍可读（左列收到 320，不是挤成一列）",
-      /body\.embed main \{ grid-template-columns: 320px 1fr/.test(issueHtml));
-  }
-  ok("D26d 草稿只 postMessage 过去，不代点建单", /bitbot:issue-draft/.test(shellHtml) && !/\/api\/open/.test(shellHtml));
+  /* ---- D41 需求台是「侧栏的第二视图」，不是弹层、不是独立页 ----
+     用户原话两次：「左侧的弹框还是很奇怪」「不应该弹框吧」。判据钉在 DOM 结构上：
+     侧栏里有一块常驻列表、切换靠 #agents[data-view]、整仓再没有浮层节点。 */
+  ok("D41 需求台常驻在侧栏里：一块 #sb-issues 挂在 #agents 内",
+    /<aside id="agents"[\s\S]{0,20000}id="sb-issues"/.test(shellHtml) &&
+    /<div id="sbi-list"/.test(shellHtml) && /<div id="sbi-empty"/.test(shellHtml));
+  ok("D41b 切换靠 #agents[data-view] + setView()，不是 layer/iframe/抽屉",
+    /agents\.dataset\.view = want/.test(shellHtml) &&
+    /yieldToIssues\(want === "issues"\)/.test(shellHtml) &&
+    !/issue-desk-frame/.test(shellHtml));
+  /* 会话侧块的 display 由 body.grok-ui.ref-surface:not(...) 带 !important 守着，
+     外部表特异性更高、写 CSS 压不住 —— 必须内联 important，否则切过去还看得见会话列表。 */
+  ok("D41b2 让位靠内联 important（不是靠我们自己的 CSS 规则）",
+    /setProperty\("display", "none", "important"\)/.test(shellHtml) &&
+    /style\.removeProperty\("display"\)/.test(shellHtml));
+  ok("D41c 整仓不再有浮层节点（layer / mask / idk-* / issue-desk-frame 全清）",
+    !/issue-desk-layer/.test(shellHtml) && !/idk-mask/.test(shellHtml) &&
+    !/idk-panel/.test(shellHtml) && !/issue-desk-frame/.test(shellHtml));
+  ok("D41d 列表只读 issue.list，点一行回对话挂那张卡（openExternal 只在显式点「浏览器」时）",
+    /rt\.call\("issue\.list"\)/.test(shellHtml) &&
+    /ui\.focus\(n\)/.test(shellHtml) &&
+    (shellHtml.match(/openExternal\(/g) || []).length === 2);
+  ok("D41e 视图里 5s 刷新、离开就停（不常驻轮询）",
+    /poll = setInterval\(load, 5000\)/.test(shellHtml) && /clearInterval\(poll\)/.test(shellHtml));
+  ok("D41f 卡片能被人从侧栏点名：__bitbotIssueCardUi 暴露 focus(n)",
+    /window\.__bitbotIssueCardUi = \{ appendCard, fromDraft, focus \}/.test(shellHtml) &&
+    /function focus\(n\)/.test(shellHtml));
+  ok("D26d 需求不从壳里直接建单（建单只在对话卡片上）", !/\/api\/open/.test(shellHtml) && !/bitbot:issue-draft/.test(shellHtml));
   ok("D26e 运行时没连上时说实话，不装成空列表", /运行时还没连上/.test(shellHtml));
   ok("D27 页面侧只认形状、只赋值（收草稿不执行动作）", /bitbot:issue-draft/.test(pageHtml) && /\$\("title"\)\.value = d\.title/.test(pageHtml)
     && !/d\.action/.test(pageHtml));
@@ -326,8 +333,8 @@ function req(method, p, body) {
 
   ok("D29 桌面壳加载的是同一份口径（../shared/issue_card.js）",
     /<script src="\.\.\/shared\/issue_card\.js"><\/script>/.test(shellHtml) && /window\.__bitbotIssueCardUi/.test(shellHtml));
-  ok("D30 「提需求」先走卡片，不再直推整屏页",
-    /ui\.fromDraft\(text\)/.test(shellHtml) && shellHtml.indexOf("ui.fromDraft(text)") < shellHtml.indexOf("openIssueDesk(text ?"));
+  ok("D30 「提需求」走卡片，壳里没有第二个建单入口",
+    /ui\.fromDraft\(text\)/.test(shellHtml) && !/openIssueDesk/.test(shellHtml));
   ok("D31 发送时识别只读输入框、不拦发送（捕获阶段 + setTimeout）",
     /closest\("#send"\)/.test(shellHtml) && /setTimeout\(\(\) => appendCard/.test(shellHtml) && /e\.isComposing/.test(shellHtml));
   ok("D32 建单走内核对接口 issue.open，不另开 HTTP 面",

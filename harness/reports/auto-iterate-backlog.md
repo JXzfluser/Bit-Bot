@@ -390,5 +390,10 @@
 | P0 | `issue.open` 从界面发起慢到 60s+（卡停「在建单…」） | next | 建单 P95 < 10s；超时给「已建但没回执，去 GitHub 看」而不是干等 | `#50` 建单过程、`hosts/shared/runtime_server.js` `issue.open` | 实现 + 架构 |
 | P0 | 隔离运行（`BITBOT_DATA_ROOT` 指到源码树外）时发消息只报 `moon exited 255` | next | 内核 cwd = `dirname(DATA_ROOT)`，隔离根里没有 `moon.mod`；要提前说人话「隔离运行跑不了内核回合，用仓库 data 或打包版内核」，并写进启动说明。**上一轮把它误判成「从 hosts/desktop 启动就失败」，真因是这条** | `/tmp/app4b.log`、`hosts/shared/run_moon_turn.js` `KERNEL_CWD` | 实现 |
 | P1 | 失败原因结构化（门禁红 → 哪一条） | next | 卡上能点名「`prove_stage_artifact_contract` SD-01 红」，不是只有末行 | `issue_loop close` 输出解析 | 实现 |
+| P0 | 需求台「弹层态」（整屏 / 抽屉 / 蒙层）全部退役 | done | 整仓无 `#issue-desk-layer` / `idk-*` / `issue-desk-frame`；`#agents` 内常驻 `#sb-issues`；点左轨在「需求／会话」间切 | `prove_issue_desk` D41/D41b/D41b2–D41f（91/0）、`harness/reports/2026-12-13-sidebar-issues-view.md`、`/tmp/sb-4-issues.png` | 产品 + 实现 |
+| P1 | 需求台让位块被外部 `!important` 压住 | done | `yieldToIssues()` 写内联 `display:none!important`、切回 `removeProperty`；D41b2 正反对照 | `hosts/desktop/index.html`、`prove_issue_desk` D41b2 | 实现 |
+| P1 | 已关单按 GitHub `state` 显示，不跟过期 label | done | `state=CLOSED` → 「已关」+ 标题变淡；`未关` 计数用 state 算 | `#45`（not planned 关、label 停在 `bot:building`） | 实现 |
+| P2 | 需求列表没有「只看未关」/按状态分组 | next | 列表头一个开关，默认全部；未关置顶 | `hosts/desktop/index.html` `#sbi-list` | 产品 |
+| P2 | 列表里能否直接开工/关单 | hold | 只有复用 `issue.claim/close` 且卡上状态同步才做，否则不做 | — | 产品 |
 | P1 | 行为级门禁：jsdom 里真点一次建单/开工 | next | 卡从输入态折成状态态、按钮真触发 RPC，静态断言退居其次 | 新 `prove_*_behavior.js` | QA |
 | P2 | 北极星仍 0 篇发表 | blocked（人闸） | 人在后台点发表 1 篇并回填 `wx.js track` | `harness/reports/north-star-latest.md` | 人 |
