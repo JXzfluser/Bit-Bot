@@ -3609,3 +3609,11 @@ HEAD 快照（`git archive HEAD`）同一脚本 58 files 全绿，说明是我�
 
 **下一轮建议**：先做 B（口径收口），再做「issue 里贴的证据能不能被第三个人复跑」——现在证据 JSON 是人写的，
 下一步让 `close` 自己跑 `gate --all` 生成证据，彻底不需要手填。
+
+**补记（同日，用户问「怎么没体现在我的项目上」）**：此前 52 轮全部只在本地分支，远端一个字节没有。
+处理：`git push` 的 https 443 直连不通（`Failed to connect` / `Empty reply`），SSH 那把 key 属于
+`zhufl02_onewo`，对 `JXzfluser/Bit-Bot` 无权限；只有 api.github.com 通。所以走 `scripts/push_via_api.js`
+（先把本地提交时区归一到 +0000 使 SHA 与 GitHub 一致，再逐个 blob/tree/commit 重放）推 30 个提交：
+317 次 API 调用，远端 tip 与本地 `30d88667` **完全一致**，`scripts/issue_loop.js` 21KB 在远端可读；
+另开 PR #38（base `main`）。旧分支备份在 `backup/pre-utc-rewrite-mxlltxfg`。
+
