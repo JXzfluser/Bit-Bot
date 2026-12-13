@@ -2321,8 +2321,15 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer .v16-comp
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer #to-bottom {
   left: 50% !important;
   right: auto !important;
-  bottom: calc(100% + 6px) !important;
-  transform: translateX(-50%) !important;
+  /* 居中浮在输入卡正上方会撞上「尚未配置 key」提示条（那条也居中，宽度 640px），
+     +6px 时像提示的下拉箭头、+12px 时直接压字。挪到输入卡右上角外侧：
+     不与任何居中的提示条抢位置，也不进消息流的正文。 */
+  bottom: calc(100% + 8px) !important;
+  /* 同时给了 left 和 right、又显式给了 width 时，right 会被忽略（过约束）——
+     所以 left 必须回到 auto，否则它还是居中。 */
+  left: auto !important;
+  right: 18px !important;
+  transform: none !important;
   width: 24px !important;
   height: 24px !important;
   min-width: 24px !important;

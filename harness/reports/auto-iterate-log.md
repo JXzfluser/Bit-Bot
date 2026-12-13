@@ -4070,3 +4070,37 @@ D41b2 就是钉这条，防下次有人「顺手把内联改回 CSS」。
 - 仍欠 jsdom 行为级门禁（真点一次建单/关单，现只有静态断言 + 真机人眼）。
 - 仍欠隔离 `BITBOT_DATA_ROOT` 的启动说明（误指到源码树外会让内核找不到 `moon.mod`）。
 - 北极星仍是本周待发 8 / 已发 0：发表人闸不动，下一轮该回内容线把「待发 8」里至少 1 篇推到可审批。
+
+## 第 66 轮（2026-12-13）：用户贴图后修「输入卡那条」和「侧栏头竖排」
+
+**上一轮**：65 轮收需求台界面（`‹` 出口、两行空态、关单点名到门禁名），gate 65/65，已推送 `bef0dfec`。
+**当前最大阻塞**：界面里还有「不读说明书会皱眉」的地方——用户直接贴图，指出输入框里那坨和左侧竖排的字。
+**本轮目标**：把贴图里三处真布局故障修掉，并各留一条门禁，别下轮又长回来。
+
+**产品判断**：功能不缺，缺的是「宽度不够时怎么退」。三处都是同一个病：容器宽 267px / 687px，内容长度不可控，没有兜底。
+这类问题不能被 UI 审美讨论盖过去——它有可测量的症状（条高 143px、头部两行、按钮压字），所以按「量到的数字」修，而不是重画。
+
+**真机复现（runtime 7305 + CDP 9231，进「自媒体内容团队」）**
+- `#content-workbench-strip` 高 **143px**，把 `#composer` 撑到 232px；`#composer textarea` 只剩一行。
+- 侧栏头 `.sbi-head` 两行：「需求」「刷新」「浏览器」逐字竖排——`issue.list` 的错误码 `runtime_not_configured` 被当正文写进 `#sbi-count`。
+- 侧栏左侧整片空白：`#sbi-empty` 两行只挂 `data-i18n`、没写静态中文，i18n 未跑就是空。
+- `#to-bottom` 居中浮在输入卡正上方，正好压在「尚未配置大模型 key」那条提示下沿，看起来像那条提示的下拉箭头。
+
+**改动**
+- `index.html`：`.sbi-head/nowrap`、`.sbi-title/.sbi-link` 不收缩、`.sbi-count` 只能省略号；错误码改说人话（新键 `sbiLoadErr` 三语）+ 原文进 `title`；空态两行补回静态中文；工作条 `打开成稿` 只写动作、标题进 `title`，旁注并进结论 `title`，`youDo` 单行。
+- `ui_components.css`：工作条从「卡片」退回「输入卡顶部一条分隔线 + 两行」；`.wb-level-row` nowrap、`.wb-headline` 单行省略、`.wb-actions` 竖排。
+- `ui_ref_shell.css`：`#to-bottom` 挪到输入卡右上角外侧。踩到 **过约束**：同时给 `left`+`right` 又给 `width` 时 `right` 被忽略，补 `left:auto` 才生效（实测 x 877→1187）。
+
+**验证**
+- 真机：工作条 143 → 86 → **70px**，composer 232 → 157px；侧栏头一行；手工把 `#sbi-count` 塞 `runtime_not_configured` 后仍是 `…`。
+- 新门禁：`prove_issue_desk` **100/0**（D44 头部抗压、D44b 空态静态文案）；`prove_content_workbench` **13/0**（S3 工作条两行）。
+- `gate --all` **OK 65/65**（37.5s）、`eval_wechat --all` **EVAL PASS**、`harness_audit` **47/0**、`check_harness` **128/0**。
+- 截图：`/tmp/m3.png`（中间态 86px）、`/tmp/m5-sidebar.png`（侧栏抗压）、`/tmp/m8.png`（最终 70px + 右上角 ↓）。
+
+**产物**：`harness/reports/2026-12-13-composer-strip-density.md`；决策 D-041（宽度不够时的三条退让规则 + 过约束坑）。
+
+**未完成 / 下一轮**
+- `#to-bottom` 已滚到底仍显示（`hidden=false`），本轮只解决压字，没查显示条件 → backlog。
+- 「未收齐（部分完成）」是裸文本，没和「收齐 0/1」胶囊成层级。
+- 工作条只有「复制标题」，没有「复制正文」——「功能完善好」还差这一块。
+- 北极星仍 0 篇发表（人闸），本周待发 8。

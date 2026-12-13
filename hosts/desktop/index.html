@@ -297,6 +297,8 @@
         <button type="button" id="sbi-browser" class="sbi-link" title="在浏览器打开完整需求台" data-i18n-title="sbiBrowser" data-i18n="sbiBrowserBtn">浏览器</button>
       </div>
       <div id="sbi-list" class="sbi-list"></div>
+      <!-- 两行的静态文案必须写在 HTML 里：i18n 只在切语言时回填，
+           光挂 data-i18n 会让这一栏在「没连上运行时」时整块空白。 -->
       <div id="sbi-empty" class="sbi-empty" hidden>
         <div class="sbi-empty-t" data-i18n="sbiEmptyTitle">还没有在办的需求</div>
         <div class="sbi-empty-d" data-i18n="sbiEmptyDesc">在对话里说一句要什么，卡片上点「建单」</div>
@@ -10258,13 +10260,22 @@
       const copy = api && api.workbenchStripCopy
         ? api.workbenchStripCopy(board)
         : { headline: "暂时读不到稿件进度", detail: "", youDo: "", article: null, copyTitle: "", level: 1, levelLabel: "L1 · 看见板" };
-      if (headlineEl) headlineEl.textContent = copy.headline || "";
+      if (headlineEl) {
+        headlineEl.textContent = copy.headline || "";
+        /* 「另有 N 篇在箱，先别动」这类旁注不占行：并进结论的 title，
+           hover 能看到，条只留「结论 + 人这一步」两行。 */
+        const note = String(copy.detail || "").trim();
+        if (note) headlineEl.title = String(copy.headline || "") + " · " + note;
+        else headlineEl.removeAttribute("title");
+      }
       if (detailEl) {
-        detailEl.textContent = copy.detail || "";
-        detailEl.hidden = !copy.detail;
+        detailEl.textContent = "";
+        detailEl.hidden = true;
       }
       if (youDoEl) {
         youDoEl.textContent = copy.youDo || "";
+        if (copy.youDo) youDoEl.title = String(copy.youDo);
+        else youDoEl.removeAttribute("title");
         youDoEl.hidden = !copy.youDo;
       }
       if (levelEl) {
@@ -10282,7 +10293,11 @@
       strip.classList.toggle("wb-level-3", Number(copy.level) === 3);
       if (openBtn) {
         openBtn.hidden = !(art && art.id);
-        openBtn.textContent = art && art.title ? ("打开成稿 · " + art.title.slice(0, 18)) : "打开成稿";
+        /* 按钮只写动作；标题长度不可控（「打开成稿 · 一篇稿只让我做 2 次判断…」
+           会把整条挤爆），完整标题进 title。 */
+        openBtn.textContent = typeof wavegT === "function" ? wavegT("wbOpenDraftBtn") : "打开成稿";
+        if (art && art.title) openBtn.title = String(art.title);
+        else openBtn.removeAttribute("title");
       }
       if (copyBtn) {
         copyBtn.hidden = !titleToCopy;
@@ -22080,6 +22095,7 @@
         sbiNoneOpen: "说一句要什么，卡片上点「建单」，它就会出现在这里",
         sbiClosedN: "已关 {n} 条",
         sbiNoRuntime: "运行时还没连上",
+        sbiLoadErr: "读不到需求列表",
         sbiLoading: "读取中…",
         giTitle: "从 Grok 搬过来",
         giSub: "读本机已安装的 Grok Bot，把 Bot、群和对话搬进来。不联网、不登录，数据不出这台机器。",
@@ -24072,6 +24088,7 @@
         sbiNoneOpen: "說一句要什麼，卡片上點「建單」，它就會出現在這裡",
         sbiClosedN: "已關 {n} 條",
         sbiNoRuntime: "執行時還沒連上",
+        sbiLoadErr: "讀不到需求清單",
         sbiLoading: "讀取中…",
         giTitle: "從 Grok 搬過來",
         giSub: "讀本機已安裝的 Grok Bot，把 Bot、群組和對話搬進來。不連網、不登入，資料不離開這台機器。",
@@ -26060,6 +26077,7 @@
         sbiNoneOpen: "Say what you need, tap Create on the card, and it shows up here",
         sbiClosedN: "{n} closed",
         sbiNoRuntime: "Runtime is not connected yet",
+        sbiLoadErr: "Cannot load requests",
         sbiLoading: "Loading…",
         giTitle: "Import from Grok",
         giSub: "Reads the Grok Bot already installed on this machine and brings its Bots, groups and conversations over. No network, no sign-in — nothing leaves this machine.",
@@ -31254,17 +31272,21 @@
   /* 需求视图：占满侧栏本体，和会话列表同一套密度，不新开一个浮层。 */
   /* 会话侧那几块由 body.grok-ui.ref-surface 的 !important 规则守着，外部表压不住 ——
      需求视图下由 setView() 直接写内联 !important，切回来再撤（见脚本）。 */
-  .sbi-title { font-size: 13px; font-weight: 600; color: var(--ink); }
+  .sbi-title { font-size: 13px; font-weight: 600; color: var(--ink); flex: 0 0 auto; white-space: nowrap; }
+  /* 计数可以缩，但只能缩成省略号，不许逐字折行 */
+  .sbi-count { flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   /* 回到会话：这一栏是侧栏的第二视图，得有个明说的出口，不能只靠左轨图标 */
   .sbi-back { align-self: center; border: 0; background: transparent; color: var(--muted); font: inherit;
     font-size: 16px; line-height: 1; padding: 1px 4px 2px; border-radius: 5px; cursor: pointer; }
   .sbi-back:hover { color: var(--ink); background: var(--input-bg, #f0ece2); }
   #sb-issues { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   #sb-issues[hidden] { display: none; }
-  .sbi-head { display: flex; align-items: baseline; gap: 8px; padding: 8px 10px 8px; font-size: 11px; color: var(--muted);
+  /* 这一行里任何一项都不许换行：267px 下「需求」被压成竖排就是长错误码挤的，
+     错误码已改成说人话（原文进 title），这里再兜一层 nowrap。 */
+  .sbi-head { display: flex; align-items: baseline; flex-wrap: nowrap; gap: 8px; padding: 8px 10px 8px; font-size: 11px; color: var(--muted);
     border-bottom: 1px solid var(--line, #e9e4d8); }
   .sbi-spacer { flex: 1; }
-  .sbi-link { border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; padding: 2px 4px; border-radius: 5px; }
+  .sbi-link { flex: 0 0 auto; white-space: nowrap; border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; padding: 2px 4px; border-radius: 5px; }
   .sbi-link:hover { background: var(--input-bg, #f0ece2); color: var(--ink); }
   .sbi-list { flex: 1; min-height: 0; overflow: auto; padding: 2px 6px 8px; scrollbar-width: thin; }
   /* 一行一件：左侧一条状态色条（不靠彩色字，扫一眼就知道哪条在动），
@@ -31445,7 +31467,11 @@
     }
     rt.call("issue.list").then((res) => {
       if (!res || !res.ok || !Array.isArray(res.issues)) {
-        count.textContent = (res && res.error) ? String(res.error) : "";
+        /* 错误码是给日志看的（runtime_not_configured 这种一串会把这行撑爆、
+           把「需求」「刷新」压成竖排），这里只说人话，原文进 title。 */
+        const code = (res && res.error) ? String(res.error) : "";
+        count.textContent = typeof window.t === "function" ? window.t("sbiLoadErr") : "";
+        count.title = code;
         return;
       }
       render(res.issues);

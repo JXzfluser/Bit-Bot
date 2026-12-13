@@ -738,21 +738,25 @@
   #welcome .wc-options-secondary .ws-btn {
     opacity: 0.92;
   }
+  /* 这条横条长在输入框里（composer 顶部），高度每多 10px 就把写作区压窄 10px。
+     所以只留两行：① 档位 + 一句话结论 + 两个动作；② 人这一步要做什么。
+     细节（还有几篇在箱）靠 title 提示，不再各占一行把块撑成 143px。 */
   #content-workbench-strip.workbench-strip {
     display: flex;
     align-items: flex-start;
     gap: 10px;
-    margin: 0 0 8px;
-    padding: 10px 12px;
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    background: var(--surface);
+    margin: 0 0 6px;
+    padding: 8px 10px 6px;
+    border: 0;
+    border-top: 1px solid var(--line);
+    border-radius: 0;
+    background: transparent;
     font-size: 12px;
     line-height: 1.45;
   }
   #content-workbench-strip.wb-level-2 {
-    border-color: color-mix(in srgb, var(--ink) 22%, var(--line));
-    background: color-mix(in srgb, var(--surface) 88%, var(--ink) 4%);
+    border-top-color: color-mix(in srgb, var(--ink) 30%, var(--line));
+    background: color-mix(in srgb, var(--surface) 92%, var(--ink) 3%);
   }
   #content-workbench-strip[hidden] { display: none !important; }
   #content-workbench-strip .wb-copy { flex: 1; min-width: 0; }
@@ -760,7 +764,8 @@
     display: flex;
     align-items: baseline;
     gap: 8px;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
+    min-width: 0;
   }
   #content-workbench-strip .wb-level {
     flex-shrink: 0;
@@ -776,17 +781,35 @@
     color: var(--ink);
     border-color: color-mix(in srgb, var(--ink) 28%, var(--line));
   }
-  #content-workbench-strip .wb-headline { font-weight: 600; color: var(--ink); }
+  /* 结论一行到底：换行会让「档位」和「结论」各占一行，整块立刻长高。 */
+  #content-workbench-strip .wb-headline {
+    flex: 1;
+    min-width: 0;
+    font-weight: 600;
+    color: var(--ink);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  /* 细节与「你这一步」各占一行但都只占一行：全文进 title，hover 才展开。 */
   #content-workbench-strip .wb-detail,
-  #content-workbench-strip .wb-you-do { color: var(--muted); margin-top: 4px; }
+  #content-workbench-strip .wb-you-do {
+    color: var(--muted);
+    margin-top: 2px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
   #content-workbench-strip .wb-you-do:not([hidden]) { color: var(--ink); }
+  /* 动作竖排在右侧窄列：两个按钮横排会把左列结论挤成两行（687px 里放不下）。 */
   #content-workbench-strip .wb-actions {
     display: flex;
+    flex-direction: column;
     flex-shrink: 0;
-    flex-wrap: wrap;
-    gap: 8px;
-    justify-content: flex-end;
+    gap: 4px;
+    align-items: stretch;
   }
+  #content-workbench-strip .wb-actions .bb-btn { justify-content: center; padding: 4px 10px; font-size: 12px; }
   #content-workbench-strip #wb-open-draft,
   #content-workbench-strip #wb-copy-title { white-space: nowrap; }
   /* GP-02: suggested Bot templates in the empty state */

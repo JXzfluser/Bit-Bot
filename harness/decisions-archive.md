@@ -234,3 +234,11 @@ Box 一开机就 `Cannot find module`，只是没人打完包再 require 一遍�
 ④ 产品网页壳顶栏加「需求台」入口；桌面左轨（31k 行 index.html）留到下一轮，先不硬闯。
 前置：`hosts/` 那 373 行更早的未提交改动（llm/runbooks/群重试）先单独入库做干净基线（`c4fa938a`）。
 验收：`prove_issue_desk` 30/0（D14–D17），真起运行时 `/issue-desk/` 200、`api/issues` 返回真数据。
+
+## D-032 巡检只接单、不关单（2026-12-13，第 55 轮）
+症状：前三轮把「提 issue」做通了，但没人接单 —— 每单仍要有人在对话里喊开工，自动化名不副实。
+决策：① `issue_loop drain` 把 tick+claim 合成一轮，顺手落施工单（四角色 + 四条关单闸 + 开工命令）；
+② 需求台/运行时每 180s 自动扫，`/api/patrol` 手动触发，`BITBOT_ISSUE_PATROL=0` 可关；
+③ **自动线止于接单与施工单**，关单仍只走 `close` 的证据判定（P31/D19 钉死巡检不调 `gh issue close`）；
+④ `changed` 清单必须真在 commit 里（`changed_not_in_commit`），门禁自己也不许贴假清单。
+验收：`prove_issue_loop` 53/0、`prove_issue_desk` 38/0、`gate --all` 64/64。

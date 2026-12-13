@@ -173,6 +173,21 @@ console.log("Content workbench proof");
 }
 
 {
+  /* 第 66 轮：输入卡里那条「先发这一篇」原来 143px 高、按钮横排且把标题拼进
+     按钮文字（「打开成稿 · 一篇稿只让我做 2 次判断…」），687px 里挤成三行。
+     钉住三条：① 按钮只写动作、标题进 title；② 旁注并进结论的 title、不占行；
+     ③ 两个动作竖排在右侧窄列（横排会把左列结论挤断行）。 */
+  const desk = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const css = fs.readFileSync(path.join(REPO, "hosts/desktop/ui_components.css"), "utf8");
+  const stripCss = css.slice(css.indexOf("#content-workbench-strip.workbench-strip"));
+  ok("S3 输入卡工作条只留两行：按钮不拼长标题、旁注进 title、动作竖排",
+    !/"打开成稿 · " \+ art\.title\.slice/.test(desk) &&
+    /headlineEl\.title = String\(copy\.headline \|\| ""\) \+ " · " \+ note/.test(desk) &&
+    /flex-direction: column/.test(stripCss) &&
+    /\.wb-headline \{[\s\S]{0,220}white-space: nowrap/.test(stripCss));
+}
+
+{
   const wxSrc = fs.readFileSync(path.join(REPO, "scripts/wx.js"), "utf8");
   if (/cmd === "board"/.test(wxSrc) && /humanBoardView/.test(wxSrc)) ok("S2 wx.js 有 board 子命令");
   else bad("S2", "missing board");

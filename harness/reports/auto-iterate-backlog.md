@@ -398,3 +398,8 @@
 | P1 | 行为级门禁：jsdom 里真点一次建单/开工 | next | 卡从输入态折成状态态、按钮真触发 RPC，静态断言退居其次 | 新 `prove_*_behavior.js` | QA |
 | P2 | 北极星仍 0 篇发表 | blocked（人闸） | 人在后台点发表 1 篇并回填 `wx.js track` | `harness/reports/north-star-latest.md` | 人 |
 | P1 | 需求台界面收尾：`‹` 出口 / 两种空态拆成两行 / 关单拒绝点名到门禁名 | done | 头部 `‹` 回会话（三语 `title`/`aria`）；`#sbi-empty` 与 `.sbi-none` 各「主行+说明」两行；角色 `max-width:42%`；`issue.close` rc=2 时 runtime 回 `codes`、界面去前缀点名到门禁名 | `prove_issue_desk` 98/0（D40 改写 + D40c）、`prove_copy_contract` 15/0（新增 4 键三语）、`gate --all` 65/65、`harness/reports/2026-12-13-issue-desk-polish.md`、`/tmp/ui-5-issues.png`、`/tmp/ui-6-expanded.png`、`D-039`/`D-040`；第 65 轮 | 产品 + 实现 |
+| P0 | 输入卡「先发这一篇」工作条把写作区压成一行（143px） | done | 条高 ≤80px（实测 70px）；按钮不拼标题、旁注进 title、动作竖排；`prove_content_workbench` S3 | `hosts/desktop/ui_components.css`、`hosts/desktop/index.html`、`/tmp/m8.png`；第 66 轮 | 产品 + 实现 |
+| P0 | 侧栏头被错误码压成竖排、空态整片空白 | done | 头部一行到底（`.sbi-head` nowrap + `sbi-count` 省略号）；错误码说人话、原文进 title；空态两行有静态中文；`prove_issue_desk` D44/D44b | `/tmp/m5-sidebar.png`、`harness/reports/2026-12-13-composer-strip-density.md`；第 66 轮 | 实现 |
+| P1 | `#to-bottom` 已滚到底仍显示、曾压在「未配置 key」提示上 | next | 滚动到底即 `hidden=true`（现为 false）；位置固定在输入卡右上角外侧（已做） | `hosts/desktop/ui_ref_shell.css`、真机 m8 | 实现 |
+| P1 | 工作条只有「复制 · 发这一篇」，没有「复制正文」 | next | 主键旁给「复制正文」，复制的是 `wx.article` 的 draft/html 正文；无正文时置灰并说明 | `hosts/desktop/index.html`、`scripts/wx.js article` | 产品 + 实现 |
+| P2 | 「未收齐（部分完成）」是裸文本，与「收齐 0/1」胶囊无层级 | next | 并进同一行状态说明（胶囊右侧灰字），不再单独一段 | 群协作汇总渲染 | 实现 |
