@@ -6,7 +6,9 @@ set -euo pipefail
 echo "NOTE: start-bitbot Host UI path is demoted. Prefer scripts/start-desktop.sh." >&2
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-export PATH="${HOME}/.moon/bin:${PATH}"
+# 工具链只认版本够的那一份（D-022）；旧版会把新语法报成 trait 错误。
+. "$ROOT/scripts/moon_env.sh"
+bitbot_use_moon || exit 2
 # Prefer local Ollama when serving (deployed on this machine).
 if curl -fsS --max-time 1 "${BITBOT_OLLAMA_URL:-http://127.0.0.1:11434}/api/tags" >/dev/null 2>&1; then
   export BITBOT_OLLAMA_URL="${BITBOT_OLLAMA_URL:-http://127.0.0.1:11434}"

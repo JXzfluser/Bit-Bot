@@ -286,3 +286,15 @@
 | P2 | 角色卡的度量接真数 | 待做 | 每张卡至少一条能从 `data/` 算出来的指标（打回率 / 出图成功率 / 进箱成功率） | `wx.js report` | 数据 |
 
 | P1 | 打包后仍能读到角色卡 | done | 包内 6 张卡可读（`team_cards.json` 同源 bundle），无 bundle 时 0 张不编 | `hosts/shared/team_cards.json`、`prove_box_pack_list` B2–B5；第 44–45 轮 | 运行时 |
+
+## 第 46 轮（工具链版本闸）
+
+| 优先级 | 任务 | 状态 | 验收标准 | 证据路径 | 负责人/角色 |
+|---|---|---|---|---|---|
+| P0 | 脚本别再无条件把 `~/.moon/bin` 顶到 PATH 最前 | done | 24 个脚本接入 `moon_env.sh`；版本 < 门槛当场 exit 2 并打版本；prove 15/15；gate 58/58 | `scripts/moon_env.sh`、`scripts/prove_moon_env.js`、D-022 | 迭代负责人 |
+| P0 | 迁移后用新脚本真打一次包、真开一次机 | done | `pack-box` 出 release 包（built_at 2026-12-13T07:13:36Z）；`/health` `/v1/status` 200 | `hosts/dist/box`、`/tmp/box-boot46.log` | 运行时 |
+| P1 | 机器上没有合规 moon 时的「装哪一版」 | 待做（人装 SDK） | 新机器照 D-016 装 ≥0.1.20261207；或 `BITBOT_MOON` 指过去 | `scripts/moon_env.sh` 的错误提示 | 人 |
+| P1 | 默认界面切到 surface | 待做（等点头） | 默认开 surface，`BITBOT_LEGACY=1` 回旧页 | `hosts/desktop/main.js` | 迭代负责人 |
+| P1 | plan 直接给 arch spec 雏形 | 待做 | 每条选题带 `card_spec`（6 行主流程 + 断点/代价） | `wechat_insight.planNext` | Host |
+| P1 | D1 真发表一篇 | 待拍板（人点发表） | `published_this_week` 0→1 | `harness/reports/north-star-latest.md` | 人 |
+| P2 | 5 篇旧裸稿补图 | 待做 | `waiting_without_cards` 5→0 | 各稿 `meta.cards` | 内容 |

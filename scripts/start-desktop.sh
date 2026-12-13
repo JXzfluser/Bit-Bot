@@ -23,7 +23,11 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-export PATH="${HOME}/.moon/bin:${PATH}"
+# 默认用用户安装的 moon。本机若同时有更新的编译器，设 BITBOT_MOON_BIN 指向那个可执行文件，
+# 避免旧 moon 在启动时重编内核并把它编崩。
+# 工具链只认版本够的那一份（D-022）；旧版会把新语法报成 trait 错误。
+. "$ROOT/scripts/moon_env.sh"
+bitbot_use_moon || exit 2
 DESKTOP_DIR="$ROOT/hosts/desktop"
 
 if ! command -v moon >/dev/null 2>&1; then
@@ -85,6 +89,21 @@ fi
 echo "[desktop] MoonBit=$(moon version 2>/dev/null | head -1 || true) target=${BITBOT_MOON_TARGET:-native}"
 echo "[desktop] launching Electron from hosts/desktop…"
 
+# 常驻内核若走 `moon run`，源码比二进制新时会边起边编，槽位易 exit 1（kernel_crashed）。
+# 有现成 desktop_turn.exe 就直挂 BITBOT_KERNEL_BIN，跳过 moon 包装。
+if [[ -z "${BITBOT_KERNEL_BIN:-}" ]]; then
+  for cand in \
+    "$ROOT/_build/native/debug/build/cmd/desktop_turn/desktop_turn.exe" \
+    "$ROOT/_build/native/release/build/cmd/desktop_turn/desktop_turn.exe"
+  do
+    if [[ -x "$cand" ]]; then
+      export BITBOT_KERNEL_BIN="$cand"
+      echo "[desktop] BITBOT_KERNEL_BIN=$BITBOT_KERNEL_BIN"
+      break
+    fi
+  done
+fi
+
 # ① 净化环境。**合并之后剔**，不能先剔后并（会把污染变量又加回来）。
 CLEAN_ENV=(env)
 for v in ELECTRON_RUN_AS_NODE NODE_OPTIONS HTTP_PROXY HTTPS_PROXY ALL_PROXY \
@@ -110,6 +129,13 @@ if [[ "$SAFE" == "1" ]]; then
   # "UD?: unbound variable"），所以这里必须写 ${UD} 而不是 $UD。
   echo "[desktop] 受限环境：启用 --no-sandbox --disable-gpu（独立 user-data-dir=${UD}）"
   echo "[desktop] 注：这是降级形态，不等于日常双击 Bit Bot.app 的启动路径"
+fi
+
+# 模拟用户操作窗口时用：只在显式给端口时打开本机调试口，scripts/sim_user.mjs 靠它
+# 在真窗口里打字、点发送、截图。默认不开。
+if [[ -n "${BITBOT_DESKTOP_DEBUG_PORT:-}" ]]; then
+  SAFE_ARGS+=("--remote-debugging-port=${BITBOT_DESKTOP_DEBUG_PORT}")
+  echo "[desktop] 已打开本机调试口 127.0.0.1:${BITBOT_DESKTOP_DEBUG_PORT}（仅用于模拟用户操作）"
 fi
 
 LOG="${BITBOT_DESKTOP_LOG:-/tmp/bitbot-desktop-boot.log}"

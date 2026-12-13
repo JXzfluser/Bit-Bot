@@ -1,18 +1,8 @@
-# 决策记录（最近 5 条：D-016 ~ D-020；更早的 D-001 ~ D-015 见 `decisions-archive.md`）
+# 决策记录（最近 5 条：D-018 ~ D-022；更早的 D-001 ~ D-017 见 `decisions-archive.md`）
 
 > 只写「以后会照着做」的结论：为什么这么定、边界在哪、怎么验证。
 > 新决策追加在末尾，编号递增；超过 80 行就把最老的挪进归档（归档只留痕，不改结论）。
 > 代码注释里提到 D-011 ~ D-015 的地方，去归档里查——编号不变。
-
-## D-016 Moon 工具链升级到 0.1.20261207，仓库一次性迁移新语法（2026-12-11）
-CI 一直安装最新 Moon，`moon fmt --check` 因 `} derive(...)` 与 `#derive(...)` 的语法差异变红；本地 `0.1.20261012` 又无法编译新语法。决策：按 CI 的版本迁移，而不是把 CI 钉回旧版（旧版安装包已不可下载）。已用最新 `moon fmt` 迁移 167 个 `.mbt`，并用最新 `moon info` 刷新 21 个 `.mbti`；`moon check`、wasm/native 各 460 测试、`gate --all` 34/34 均以 `MOON_HOME` 指向 `/tmp/moon-full` 验证。副作用：本地旧 `~/.moon/bin` 不能再跑 `moon test`，开发前需安装最新 Moon；`scripts/eval/harness.js` 也不再强行把 `$HOME/.moon/bin` 盖到 `MOON_BIN` 前面。
-
-## D-017 自驱动内容协同：冻结叠加，砍冗余，Goal 空转必补种（2026-12-12）
-产品身份固定为「Bot/群 Bot 打真产出」。本阶段冻结：官网打磨、新端/上云/商店、
-无关矩阵抬升、不推动北极星的 Skill 刷分。房间 `data/workspace/*/work/*` 嵌套
-整仓克隆视为冗余，可用 `scripts/prune_room_worktrees.js --apply` 清理。每日入口
-`scripts/self_drive_day.js`：无 open/blocked Goal 时按漏斗补种（人签发布闸 +
-下一篇立稿）；一次会话只推一个 Goal 步骤并留证据。
 
 ## D-018 界面转正：默认从「IM 大杂烩」切到「内容团队三页」（2026-12-13）
 症状：项目「不像产品」。证据不是主观感受——`hosts/desktop/index.html` 已长到 31137 行、
@@ -76,3 +66,12 @@ Box 一开机就 `Cannot find module`，只是没人打完包再 require 一遍�
 `room_orchestrator → room_context` 因此被 try/catch 咽成「Bot 没写交接」。
 决策：`scripts/box_relink_shared.js` 打包时只改「包里确有副本」的那几条，源文件不动；
 指不到的留给 `check_box_requires` 红。验收：`prove_box_pack_list` B6。
+
+## D-022 工具链只认「版本够的那一份」，别把 ~/.moon/bin 顶到 PATH 最前（2026-12-13，第 46 轮）
+症状：第 45 轮打包报 172 个 trait 错误、零二进制，源头是脚本开头那句
+`export PATH="${HOME}/.moon/bin:${PATH}"`——不管 PATH 上有没有新版，都换成旧版。
+决策：脚本一律经 `scripts/moon_env.sh`：按 BITBOT_MOON → PATH → BITBOT_MOON_FALLBACKS 找
+**第一个版本 ≥ 0.1.20261207（D-016）**的 moon，换二进制时同步换 MOON_HOME；
+找不到就 exit 2，并打出每份候选的版本（不许再用 172 个假错误替它说话）。
+只跑 node 的脚本走 `bitbot_use_moon_soft`：有新版就用，没有就不动 PATH、不失败。
+验收：`scripts/prove_moon_env.js` S1–S8，进 `gate --all`。

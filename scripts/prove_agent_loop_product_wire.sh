@@ -4,23 +4,15 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
-export PATH="${HOME}/.moon/bin:${PATH}"
+# 工具链只认版本够的那一份（D-022）。
+. "$ROOT/scripts/moon_env.sh"
+bitbot_use_moon_soft || true
 export MOONBIT_NEW_NATIVE=0
 
 node "$ROOT/scripts/prove_agent_loop_product_wire.js"
 
-MOON="${MOON:-}"
-if [[ -z "$MOON" ]]; then
-  if command -v moon >/dev/null 2>&1; then
-    MOON="$(command -v moon)"
-  elif [[ -x "${HOME}/.moon/bin/moon" ]]; then
-    MOON="${HOME}/.moon/bin/moon"
-  fi
-fi
-if [[ -z "$MOON" ]]; then
-  echo "FAIL moon=absent; cannot re-run runtime regression"
-  exit 1
-fi
+bitbot_use_moon || { echo "FAIL moon=absent-or-too-old; cannot re-run runtime regression"; exit 1; }
+MOON="$BITBOT_MOON_BIN"
 # moon 的模块解析偶尔在并发/半截缓存下报假错（见 scripts/lib/moon_build_locked.sh）。
 source "$ROOT/scripts/lib/moon_build_locked.sh"
 moon_test_locked /tmp/wp_moon_test_runtime.log -p runtime

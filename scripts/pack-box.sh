@@ -37,9 +37,9 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 # 前面有新版本也会被换掉，于是包直接打不出来：2026-10-12 的 moon 对
 # `pub extend OrdinaryStoreIo with Eq` 报 172 个 trait 错误，一个二进制都没产出，
 # 而错误信息里一个字都没提「你用错版本了」。只有 PATH 上完全没有 moon 时才补默认位置。
-if ! command -v moon >/dev/null 2>&1; then
-  export PATH="${HOME}/.moon/bin:${PATH}"
-fi
+# 工具链只认版本够的那一份（D-022）；旧版会把新语法报成 trait 错误。
+. "$ROOT/scripts/moon_env.sh"
+bitbot_use_moon || exit 2
 
 OUT=""
 PROFILE="${BITBOT_KERNEL_BUILD:-release}"

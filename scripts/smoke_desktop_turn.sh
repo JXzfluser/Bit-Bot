@@ -3,6 +3,9 @@
 set -eEuo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
+# 工具链只认版本够的那一份（D-022）：本脚本 `moon run` 直接吃 PATH。
+. "$ROOT/scripts/moon_env.sh"
+bitbot_use_moon_soft || true
 MOON_TARGET="${BITBOT_MOON_TARGET:-native}"
 
 # computer_use 的原生 OS act 只有在「有窗口管理器、窗口能被枚举」时才谈得上真驱动；

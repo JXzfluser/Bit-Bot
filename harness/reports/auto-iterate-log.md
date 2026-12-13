@@ -3088,3 +3088,95 @@ $ curl /v1/status     → 200 同上
 2. 北极星还是 0：草稿箱 8 篇可发，**发表要你点**；阅读数据 0（未认证号 48001，需后台导出表放
    `data/wechat-mp/imports/`）。
 3. 那 1 组同题两版仍在箱内（机器只摆事实，删哪篇是你的决定，D-019）。
+
+## 第 46 轮（2026-12-13）：工具链版本闸 —— 别让 172 个假错误替「你用错版本了」说话
+
+**三行结论**
+
+- 上一轮：第 45 轮真打了一次包、真开机了一次，把「交接写了也判缺」在打包层修掉（`787f2134`）。
+- 当前最大阻塞：北极星仍是 0 篇发表（人闸），机器侧 7 篇待发；阅读数据 0，价值侧判不了。
+- 本轮目标：把「谁在这台机器上跑构建都会得到 172 个假错误」这颗雷一次拆掉（D-022）。
+
+**产品判断：为什么这轮不做新功能**
+
+第 45 轮踩到的不是一次偶发失败，是一个**会重复发生的错误信息**：`pack-box.sh` 无条件
+把 `~/.moon/bin` 顶到 PATH 最前，本机那份是 0.1.20261012，编不动这棵树，于是
+`OrdinaryStoreIo does not implement trait Eq` 刷了 172 行、零二进制产出，而报错里
+**一个字都没提版本**。当时只修了必须用的那一个脚本，同类写法还残在 20 个脚本里
+（`stage_kernel.sh`、`start-runtime.sh`、`prove_kernel_binary.sh`、`pack-desktop.sh`…）。
+这不是"H3 之外的杂活"：北极星的前置是「产品真能装上、真能跑起来」，而在这台机器上
+**连构建都不一定起得来，且失败长得像源码坏了**。成本低、可验证、不留技术债，选它。
+
+**做了什么**
+
+1. 新增 `scripts/moon_env.sh`：候选顺序 `BITBOT_MOON` → `BITBOT_MOON_BIN` → PATH 上的
+   `moon` → `BITBOT_MOON_FALLBACKS`（默认 `~/.moon/bin/moon` 与 `/tmp/moon-full/bin/moon`），
+   **只认版本 ≥ 0.1.20261207（D-016）**的那一份；换二进制时同步换 `MOON_HOME`
+   （否则会读到另一份的半截模块缓存）；都不行就 exit 2 并逐条打出「哪份、什么版本」。
+2. 两种接法：真要用 moon 的脚本 `bitbot_use_moon || exit 2`；只跑 node、以前顺手 prepend
+   过的脚本 `bitbot_use_moon_soft || true`（有新版就用，没有不动 PATH、不失败）。
+3. 迁移 **24 个 shell 脚本**（21 个 `export PATH="${HOME}/.moon/bin:${PATH}"` + 3 个漏网：
+   `run_live_provider_pilot.sh`、`smoke_grok_desktop_parity.sh` 用的是不带花括号的写法；
+   `smoke_desktop_turn.sh` 压根没设 PATH，`moon run` 只能靠外部环境）。迁移用一次性脚本
+   做**精确锚点**替换（锚点不唯一就不改，宁可不改也不写半截），23 处命中、0 残留。
+4. 新增门禁 `scripts/prove_moon_env.js`（S1–S8，15 条断言），进 `gate --all`。
+5. 决策 D-022；D-016/D-017 原样移入 `decisions-archive.md`（主文件 77 行，未超 80）。
+
+**证据（症状 → 修好）**
+
+旧工具链直跑，报的是「属性不认」，不是「版本不对」：
+
+```
+$ ~/.moon/bin/moon check
+Warning (invalid_attribute): unknown attribute derive     ← 0.1.20261012 不认 #derive
+```
+
+同一个吃 moon 的脚本，改前会挑到旧版、改后挑到合规版本并真跑通：
+
+```
+$ bash scripts/host_mobile_stub.sh
+[moon_env] 0.1.20261207 @ /tmp/moon-full/bin (need >= 0.1.20261207)
+{"ok":true,...,"machines":[...desktop/ios/android...]}
+[host_mobile_stub] ok: desktop+ios+android present           (1.27s)
+```
+
+失败路径也不再是 172 行假错误（两条都是秒级、可读、不改磁盘）：
+
+```
+$ BITBOT_MOON_MIN=9.9.9 bash scripts/stage_kernel.sh
+error: 需要 moon >= 9.9.9（D-016 迁到这版语法），本机没有可用的：
+  /Users/zfl/.moon/bin/moon -> 0.1.20261012
+  /tmp/moon-full/bin/moon -> 0.1.20261207
+rc=2
+
+$ BITBOT_MOON_FALLBACKS=/nope PATH=/usr/bin:/bin bash scripts/pack-box.sh --out /tmp/pack-should-fail
+error: 需要 moon >= 0.1.20261207 …  /nope -> 不存在       rc=2，且没有留下半截产物目录
+```
+
+改完打包脚本后**真打了一次包、真开了一次机**（不是只跑语法检查）：
+
+```
+$ bash scripts/pack-box.sh
+[moon_env] 0.1.20261207 @ /tmp/moon-full/bin (need >= 0.1.20261207)
+[box-relink] 5 处 ../shared/… 改指到包内副本，涉及 2 个包根文件
+[pack-box] require 自检通过：76 个 .js、102 个 require 簇
+manifest: built_at 2026-12-13T07:13:36Z profile=release
+
+$ BITBOT_CN_INBOUND_PORT=18801 bash start.sh   → /health 200 {"ok":true,"turn_api":true}
+$ /v1/status 200；进程已停
+```
+
+**验证**
+
+- `gate --all` **58/58**（新加 `prove_moon_env` 15/15；`prove_box_pack_list` 24/24 未回退）
+- `eval_wechat --all` PASS；`harness_audit` **47/0**；`check_harness` **128/0**；`moon test` **460/460**
+- `bash -n` 全部 `scripts/*.sh` 通过；无脚本再出现 `export PATH=.../.moon/bin`
+
+**没做 / 下一轮**
+
+1. 北极星仍 0 篇：草稿箱 7 篇等人点发表（`north-star-latest.md` 的 L2 主 CTA 是
+   《一张图看懂我们的 Agent 怎么跑完一件事》）；阅读数据仍要人从后台导表到
+   `data/wechat-mp/imports/`。这两件都不是 Bot 能替人做的。
+2. `scripts/moon_env.sh` 只解决"选哪一份"，不解决"机器上没有新版"——真要装 SDK 仍是人的动作。
+3. 产品侧下一个候选（等排）：`plan` 每条选题自带 `card_spec` 雏形（Bot 不用现编 6 行 JSON）；
+   图卡与正文互相复述的检查；默认界面切 surface 仍等点头。

@@ -4,7 +4,9 @@
 # 另断言 deny / expired / never / ask-priority 不产生副作用（GP-21/22/23/36）。
 set -u
 cd "$(dirname "$0")/.." || exit 1
-export PATH="$HOME/.moon/bin:$PATH"
+# 工具链只认版本够的那一份（D-022）；没有也能 skip，只是别把旧版顶到最前。
+. "$(cd "$(dirname "$0")" && pwd)/moon_env.sh"
+bitbot_use_moon_soft || true
 
 # ---- 数据根隔离（2026-11-22，事故驱动）--------------------------------------
 # 事故：跑完全量矩阵之后，**仓库真 data/** 有 1092 个文件在 17:36–17:38 被改写

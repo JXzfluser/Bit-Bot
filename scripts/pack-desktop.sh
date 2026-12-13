@@ -24,7 +24,9 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 DESKTOP="$ROOT/hosts/desktop"
 RESOURCES="$DESKTOP/resources"
-export PATH="${HOME}/.moon/bin:${PATH}"
+# 工具链只认版本够的那一份（D-022）；旧版会把新语法报成 trait 错误。
+. "$ROOT/scripts/moon_env.sh"
+bitbot_use_moon || exit 2
 
 if ! command -v moon >/dev/null 2>&1; then
   echo "error: moon not found on PATH" >&2

@@ -74,6 +74,7 @@ const GATES = {
      少拷一个文件在开发机上看不出来。这道门真按清单摆一份包再 require 一遍，
      并检查「包里读得到六张角色卡」。 */
   prove_box_pack_list: "prove_box_pack_list.js",
+  prove_moon_env: "prove_moon_env.js",
   prove_wechat_tool_payload: "prove_wechat_tool_payload.js",
   /* 进度行（GP-96/97/98）以前没挂进来：脚本存在、没人跑，还因为 HOME 里的老
      toolchain 必红。修掉 PATH 优先级与 stub 泄漏后，它可以稳定跑（33/0），
