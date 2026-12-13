@@ -264,5 +264,28 @@ ok("P30 已 building 的单不会再被认领一次", (() => {
 })(), read("edits.log"));
 ok("P31 巡检一次 gh issue close 都没调（自动线不关单）", read("closed.log") === "", read("closed.log"));
 
+/* ---- P32–P33 结构化读：卡片要的是形状，不是一段人话 ---- */
+resetLogs();
+writeFixture("all.json", [issue7, { number: 9, title: "薄", state: "OPEN", url: "https://x/9", labels: [{ name: "bot:needs-info" }] }]);
+writeFixture("issue-7.json", issue7);
+const listJSON = sh(["list", "--json"]);
+const listOK = listJSON.code === 0 && (() => {
+  try { const d = JSON.parse(listJSON.out); return Array.isArray(d.issues) && d.issues[0].number === 7 && d.issues[0].labels.indexOf("bot:queued") !== -1; } catch { return false; }
+})();
+ok("P32 list --json 给出 issues 数组（卡片/页面同一份形状）", listOK, listJSON.out.slice(0, 60));
+const EMPTY_WO = path.join(TMP, "wo-empty");
+fs.mkdirSync(EMPTY_WO, { recursive: true });
+const viewJSON = sh(["view", "7", "--json"], { env: { BITBOT_WORKORDER_DIR: EMPTY_WO } });
+const viewOK = viewJSON.code === 0 && (() => {
+  try {
+    const d = JSON.parse(viewJSON.out);
+    return d.number === 7 && Array.isArray(d.labels) && typeof d.workorder === "string" && typeof d.evidence === "string" && d.state === "OPEN";
+  } catch { return false; }
+})();
+ok("P32b view --json 有 number/labels/workorder/evidence 四样，且不编造", viewOK, viewJSON.out.slice(0, 80));
+ok("P32c 施工单不存在时给空串，不假装有", (() => { try { return JSON.parse(viewJSON.out).workorder === ""; } catch { return false; } })());
+const viewBad = sh(["view", "404", "--json"]);
+ok("P32d 读不到的单 rc=1，不返回空对象充数", viewBad.code === 1, viewBad.err);
+
 process.stdout.write("\nPASS=" + pass + " FAIL=" + fail + "\n");
 process.exit(fail === 0 ? 0 : 1);

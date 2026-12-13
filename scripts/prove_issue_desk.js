@@ -288,6 +288,45 @@ function req(method, p, body) {
     && !/d\.action/.test(pageHtml));
   ok("D27b 桌面壳不再自建一套 issue 状态（没有第二个 /api/issues 消费方）", (shellHtml.match(/\/api\/issues/g) || []).length === 0);
 
+  /* ---- D28–D35 第 58 轮：需求卡在对话里，不是页面的缩略图 ---- */
+  const card = require(path.join(REPO, "hosts/shared/issue_card.js"));
+  ok("D28 识别：一句「帮我加一个…」认成需求", card.looksLikeRequest("帮我加一个只看我的筛选，列表太长") === true);
+  ok("D28b 提问不算需求（「今天天气怎么样？」不弹卡）",
+    card.looksLikeRequest("今天天气怎么样？") === false && card.looksLikeRequest("为什么这里会这样？") === false);
+  ok("D28c 否定式不误判成 bug 需求（「不报错」仍在需求里）",
+    card.looksLikeRequest("加一个施工单入口到列表里，没施工单的单不报错") === true);
+  const d1 = card.draftFromText("- 帮我加一个只看我的筛选\n背景：列表太长，滚动费劲");
+  ok("D28d 草稿只搬原话：标题取首行去列表符，正文是全文",
+    d1.title === "帮我加一个只看我的筛选" && d1.body.indexOf("背景：列表太长") !== -1);
+  ok("D28e 五个状态都有人话", ["queued", "planned", "building", "needs-info", "done"]
+    .every((k) => card.stateOf(["bot:" + k]).text === card.BOT_STATE[k]));
+  const sum = card.summary({ number: 45, labels: ["bot:building", "role/product", "role/eng"], workorder: "x", evidence: "" });
+  ok("D28f 摘要只写有出处的行（状态/分工/施工单）",
+    sum[0].indexOf("开发中") !== -1 && sum[1].indexOf("产品") !== -1 && sum.some((l) => l.indexOf("issue-queue/45.md") !== -1));
+  ok("D28g 没有证据就不编证据行", card.summary({ number: 45, labels: ["bot:queued"] }).every((l) => l.indexOf("证据") === -1));
+
+  ok("D29 桌面壳加载的是同一份口径（../shared/issue_card.js）",
+    /<script src="\.\.\/shared\/issue_card\.js"><\/script>/.test(shellHtml) && /window\.__bitbotIssueCardUi/.test(shellHtml));
+  ok("D30 「提需求」先走卡片，不再直推整屏页",
+    /ui\.fromDraft\(text\)/.test(shellHtml) && shellHtml.indexOf("ui.fromDraft(text)") < shellHtml.indexOf("openIssueDesk(text ?"));
+  ok("D31 发送时识别只读输入框、不拦发送（捕获阶段 + setTimeout）",
+    /closest\("#send"\)/.test(shellHtml) && /setTimeout\(\(\) => appendCard/.test(shellHtml) && /e\.isComposing/.test(shellHtml));
+  ok("D32 建单走内核对接口 issue.open，不另开 HTTP 面",
+    /call\("issue\.open", title, body\)/.test(shellHtml) && !/\/api\/open/.test(shellHtml));
+  ok("D33 没连上运行时就不建单、且把话说清",
+    /运行时还没连上：[^"]*设置 → 运行时/.test(shellHtml));
+  ok("D34 建完单状态自己走：issue.get 轮询 + 关了就停",
+    /call\("issue\.get", num\)/.test(shellHtml) && /if \(st\.key === "done"\) stop\(\)/.test(shellHtml));
+  ok("D35 卡片是原生节点，不是嵌一个页面（卡片代码里 0 个 iframe）",
+    !/bb-icard[\s\S]{0,4000}createElement\("iframe"\)/.test(shellHtml));
+  const rts = fs.readFileSync(path.join(REPO, "hosts/shared/runtime_server.js"), "utf8");
+  ok("D35b 服务端有 issue.open / issue.get / issue.list 三个方法",
+    /methods\.set\("issue\.open"/.test(rts) && /methods\.set\("issue\.get"/.test(rts) && /methods\.set\("issue\.list"/.test(rts));
+  ok("D35c issue.open 是写方法（不能拿只读通道改 GitHub）",
+    /methods\.set\("issue\.open",\s*\{\s*write:\s*true/.test(rts));
+  ok("D35d issue.get / issue.list 是只读方法",
+    /methods\.set\("issue\.get",\s*\{\s*write:\s*false/.test(rts) && /methods\.set\("issue\.list",\s*\{\s*write:\s*false/.test(rts));
+
   desk.server.close();
   process.stdout.write("\nPASS=" + pass + " FAIL=" + fail + "\n");
   process.exit(fail === 0 ? 0 : 1);

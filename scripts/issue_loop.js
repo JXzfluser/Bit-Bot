@@ -590,6 +590,72 @@ function cmdStatus() {
   return 0;
 }
 
+/**
+ * 结构化读（给桌面壳的卡片用，也给「看全部」页用）。
+ *
+ * 为什么要有它：卡片在对话里只显示一张单，但「这张单现在到哪一步了」必须
+ * 与 GitHub 上的标签、施工单文件、证据评论是同一份事实 —— 所以这里只读
+ * 不推断：labels 原样给，workorder 直接读文件，evidence 取最后一条带标记的评论。
+ */
+function packIssue(n, withComments) {
+  const issue = readIssue(n);
+  let comments = [];
+  if (withComments) {
+    const r = gh(["issue", "view", String(n), "--json", "comments"]);
+    if (r.code === 0) {
+      try { comments = JSON.parse(r.out).comments || []; } catch { comments = []; }
+    }
+  }
+  const woPath = path.join(workorderDir(), n + ".md");
+  const workorder = fs.existsSync(woPath) ? fs.readFileSync(woPath, "utf8") : "";
+  const mark = "bot:evidence issue=" + n;
+  const evidence = comments
+    .map((c) => String((c && c.body) || ""))
+    .filter((b) => b.indexOf(mark) !== -1)
+    .pop() || "";
+  return {
+    number: issue.number,
+    title: issue.title,
+    state: issue.state,
+    url: issue.url,
+    labels: labelNamesOf(issue),
+    workorder,
+    evidence,
+  };
+}
+
+function cmdView(args) {
+  const n = Number(args._[0]);
+  if (!n) { process.stderr.write("view 需要 issue 号\n"); return 1; }
+  try {
+    const pack = packIssue(n, true);
+    if (args.json) { process.stdout.write(JSON.stringify(pack, null, 2) + "\n"); return 0; }
+    process.stdout.write("#" + pack.number + "  " + pack.state + "  " + pack.labels.join(",") + "  " + pack.title + "\n");
+    return 0;
+  } catch (err) {
+    process.stderr.write(String((err && err.message) || err) + "\n");
+    return 1;
+  }
+}
+
+function cmdList(args) {
+  try {
+    const all = listAll().map((it) => ({
+      number: it.number,
+      title: it.title,
+      state: it.state,
+      url: it.url,
+      labels: labelNamesOf(it),
+    }));
+    if (args.json) { process.stdout.write(JSON.stringify({ issues: all }, null, 2) + "\n"); return 0; }
+    process.stdout.write(all.length ? all.map((it) => "#" + it.number + "  " + it.title).join("\n") + "\n" : "仓库里还没有 issue。\n");
+    return 0;
+  } catch (err) {
+    process.stderr.write(String((err && err.message) || err) + "\n");
+    return 1;
+  }
+}
+
 function sleepMs(ms) {
   const end = Date.now() + ms;
   while (Date.now() < end) {
@@ -618,6 +684,8 @@ function main(argv) {
     case "drain": return cmdDrain(args);
     case "close": return cmdClose(args);
     case "status": return cmdStatus();
+    case "view": return cmdView(args);
+    case "list": return cmdList(args);
     case "watch": return cmdWatch(args);
     default:
       process.stdout.write([

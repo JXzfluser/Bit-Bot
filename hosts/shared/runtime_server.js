@@ -27,6 +27,7 @@ const path = require("path");
 const crypto = require("crypto");
 const { createDeviceStore } = require("./runtime_devices");
 const { createGoalStore } = require("./goal_store");
+const { spawnSync } = require("child_process");
 
 const REPO_ROOT = path.resolve(__dirname, "../..");
 const DATA_ROOT = process.env.BITBOT_DATA_ROOT
@@ -317,6 +318,63 @@ const { createDeviceStore } = require("./runtime_devices");
         return { ok: false, error: String((err && err.message) || err), tasks: [] };
       }
     },
+  });
+
+  /* 需求通道（issue）—— 只把 scripts/issue_loop.js 已经做过的事包成方法，
+     不在这里重写「怎么读 GitHub」：一份实现，桌面卡片/网页/CLI 看到的是同一份事实。 */
+  const REPO_ROOT = path.resolve(__dirname, "..", "..");
+  const ISSUE_LOOP = path.join(REPO_ROOT, "scripts", "issue_loop.js");
+  const runIssueCli = (argv) => {
+    const r = spawnSync(process.execPath, [ISSUE_LOOP].concat(argv), {
+      cwd: REPO_ROOT,
+      encoding: "utf8",
+      timeout: 120000,
+    });
+    return { code: r.status === null ? 1 : r.status, out: (r.stdout || "").trim(), err: (r.stderr || "").trim() };
+  };
+
+  methods.set("issue.list", {
+    write: false,
+    run: async () => {
+      const r = runIssueCli(["list", "--json"]);
+      if (r.code !== 0) return { ok: false, error: r.err || r.out || "issue_list_failed", issues: [] };
+      try {
+        const data = JSON.parse(r.out || "{}");
+        return { ok: true, issues: Array.isArray(data.issues) ? data.issues : [] };
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err), issues: [] };
+      }
+    },
+  });
+
+  methods.set("issue.get", {
+    write: false,
+    run: async (n) => {
+      const num = Number(n);
+      if (!num) return { ok: false, error: "issue_number_required" };
+      const r = runIssueCli(["view", String(num), "--json"]);
+      if (r.code !== 0) return { ok: false, error: r.err || r.out || "issue_view_failed", issue: null };
+      try {
+        return { ok: true, issue: JSON.parse(r.out || "{}") };
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err), issue: null };
+      }
+    },
+  });
+
+  methods.set("issue.open", {
+    write: true,
+    run: write(async (title, body) => {
+      const t = String(title || "").trim().slice(0, 120);
+      const b = String(body || "").trim().slice(0, 8000);
+      if (!t) return { ok: false, error: "title_required" };
+      if (b.length < 12) return { ok: false, error: "body_too_thin" };
+      const r = runIssueCli(["open", "--title", t, "--body", b]);
+      if (r.code !== 0) return { ok: false, error: r.err || r.out || "issue_open_failed" };
+      const m = /\/issues\/(\d+)\s*$/.exec(r.out) || /\/issues\/(\d+)/.exec(r.out);
+      const url = (r.out.split("\n").filter((x) => x.indexOf("/issues/") !== -1).pop() || "").trim();
+      return { ok: true, number: m ? Number(m[1]) : 0, url };
+    }),
   });
 
   methods.set("settings.get", {

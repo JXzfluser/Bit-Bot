@@ -1,0 +1,128 @@
+"use strict";
+
+/**
+ * 对话里的需求卡：**识别**与**呈形**的口径就这一个文件。
+ *
+ * 为什么要抽出来：卡片最容易变成「一个页面缩成一小块」—— 那就还是页面。
+ * 这里只留三件事，且都是纯函数（门禁能直接测，不看 UI）：
+ *   1) looksLikeRequest：这句话像不像一条需求（宁可多认，卡片可忽略）；
+ *   2) draftFromText：这句话怎么变成卡片里的标题 + 正文（只搬字，不编造）；
+ *   3) summary：一张单现在到哪一步（**只读标签/施工单/证据**，不做推断）。
+ *
+ * 桌面壳与 prove 脚本共用这一份：改口径只改这里。
+ */
+
+(function (root, factory) {
+  if (typeof module !== "undefined" && module.exports) {
+    module.exports = factory();
+  } else {
+    root.__bitbotIssueCard = factory();
+  }
+})(typeof window !== "undefined" ? window : globalThis, function () {
+  /* 「像一条需求」的词。带疑问的（吗/？/怎么）不算：那是在问，不是在要。
+     否定式先摘掉再匹配，避免「不报错」这类把功能说成 bug。 */
+  const REQ_SIGNALS = [
+    "帮我", "给我", "加一个", "加个", "做一个", "做个", "改成", "换成", "补一个",
+    "支持", "希望", "需求", "要能", "能不能做", "修一下", "坏了", "不生效",
+    "点了没反应", "跑不起来", "报错", "优化一下", "整理成",
+  ];
+  const NEGATED = ["不报错", "不会失败", "不抛异常"];
+
+  function stripNegated(text) {
+    let s = String(text || "");
+    for (const n of NEGATED) s = s.split(n).join(" ");
+    return s;
+  }
+
+  function looksLikeRequest(text) {
+    const raw = String(text || "").trim();
+    if (raw.length < 8) return false;
+    if (raw.length > 4000) return false;
+    const s = stripNegated(raw);
+    /* 纯提问不算需求：末尾问号 / 「吗」「怎么」开头且没有要求词。 */
+    const asks = /[?？]\s*$/.test(s) || /^(怎么|为什么|为啥|是不是|能不能|可以吗)/.test(s);
+    const hit = REQ_SIGNALS.some((w) => s.indexOf(w) !== -1);
+    if (!hit) return false;
+    if (asks && !/(帮我|给我|加一个|做一个|改成|补一个|修一下)/.test(s)) return false;
+    return true;
+  }
+
+  /* 只搬用户原话：标题取第一个非空行（去掉列表符号，≤90），正文是全文（≤4000）。
+     不替人扩写验收标准 —— 那是分工那一棒的事。 */
+  function draftFromText(text) {
+    const body = String(text || "").trim().slice(0, 4000);
+    const firstLine = body.split("\n").map((l) => l.trim()).filter(Boolean)[0] || "";
+    const title = firstLine.replace(/^[-*+·\d.、)\s]+/, "").slice(0, 90);
+    return { title, body };
+  }
+
+  const BOT_STATE = {
+    queued: "待接",
+    planned: "已分工",
+    building: "开发中",
+    "needs-info": "等你补",
+    done: "已关",
+  };
+  const ROLE_CN = { product: "产品", arch: "架构", eng: "实现", qa: "验证" };
+
+  function botLabel(labels) {
+    const arr = (labels || []).map((l) => (typeof l === "string" ? l : l && l.name));
+    return arr.find((n) => typeof n === "string" && n.indexOf("bot:") === 0) || "";
+  }
+
+  function stateOf(labels) {
+    const bot = botLabel(labels);
+    const key = bot ? bot.slice(4) : "";
+    return { key, text: BOT_STATE[key] || (key ? key : "已建") };
+  }
+
+  function rosterOf(labels) {
+    const arr = (labels || []).map((l) => (typeof l === "string" ? l : l && l.name));
+    const roles = arr.filter((n) => typeof n === "string" && n.indexOf("role/") === 0).map((n) => n.slice(5));
+    if (!roles.length) return "";
+    return roles.map((r) => ROLE_CN[r] || r).join(" · ");
+  }
+
+  function evidenceBits(evidence) {
+    const s = String(evidence || "");
+    if (!s) return { commit: "", gates: 0, changed: 0 };
+    const commit = (/\"commit\"\s*:\s*\"([0-9a-f]{7,40})\"/.exec(s) || [])[1] || "";
+    const gates = (s.match(/\"(pass|fail)\"\s*:/g) || []).length;
+    const changed = (/\"changed\"\s*:\s*\[([\s\S]*?)\]/.exec(s) || ["", ""])[1].split(",").filter((x) => x.trim()).length;
+    return { commit, gates: gates ? Math.round(gates / 2) : 0, changed };
+  }
+
+  /* 卡片详情区的几行话 —— 每一行都必须能在数据里找到出处。
+     workorder 只有「有/没有 + 路径」，不把整张施工单塞进对话。 */
+  function summary(issue) {
+    const it = issue || {};
+    const lines = [];
+    const st = stateOf(it.labels);
+    lines.push("状态：" + st.text);
+    const roster = rosterOf(it.labels);
+    if (roster) lines.push("分工：" + roster);
+    if (it.workorder) {
+      lines.push("施工单：已有（harness/reports/issue-queue/" + it.number + ".md）");
+    } else if (it.labels && botLabel(it.labels) === "bot:queued") {
+      lines.push("施工单：还没出（巡检扫到才会落）");
+    }
+    const bits = evidenceBits(it.evidence);
+    if (bits.commit) {
+      lines.push("证据：" + bits.commit + (bits.gates ? " · 门禁 " + bits.gates + " 组" : "") + (bits.changed ? " · 改动 " + bits.changed + " 个文件" : ""));
+    }
+    return lines;
+  }
+
+  return {
+    REQ_SIGNALS,
+    BOT_STATE,
+    ROLE_CN,
+    looksLikeRequest,
+    draftFromText,
+    stateOf,
+    rosterOf,
+    summary,
+    evidenceBits,
+    botLabel,
+  };
+});

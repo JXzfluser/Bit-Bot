@@ -2269,6 +2269,8 @@
   <script src="./progress_protocol.js"></script>
   <!-- 人话 board adapter + 内容工作台选房（真源在 hosts/shared）。 -->
   <script src="../shared/wechat_human_board.js"></script>
+  <!-- 第 58 轮：对话里的需求卡口径（识别 / 草稿 / 状态摘要），与 prove 共用一份。 -->
+  <script src="../shared/issue_card.js"></script>
   <script src="./content_workbench.js"></script>
   <!-- KP-03: same failure-code table the Host emits error_code against, so the
        send-failure surface shows a canonical code instead of raw upstream text. -->
@@ -31248,6 +31250,12 @@
   if (fromDraft) fromDraft.addEventListener("click", () => {
     const t = document.getElementById("text");
     const text = (t && t.value ? t.value : "").trim();
+    /* 第 58 轮：入口改成对话里的卡片 —— 不再把整屏页面推给人。 */
+    const ui = window.__bitbotIssueCardUi;
+    if (ui && typeof ui.fromDraft === "function") {
+      ui.fromDraft(text);
+      return;
+    }
     openIssueDesk(text ? { title: text.split("\n")[0].slice(0, 90), body: text } : null);
   });
 
@@ -31267,6 +31275,217 @@
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && !layer.hidden) closeIssueDesk();
   });
+
+  /* 「看全部」还要能开这一页 —— 卡片只显示一张单，列表仍然只有一处。 */
+  window.__bitbotIssueDeskUi = { open: openIssueDesk };
+})();
+</script>
+<script>
+/* 第 58 轮：对话里的需求卡。
+   口径（识别 / 草稿 / 状态摘要）在 ../shared/issue_card.js；
+   这里只负责「长什么样」和「建单后状态跟着走」。
+   一条硬规矩：卡片不是页面的缩略图 —— 建单是点卡片上的按钮，读完状态就把人放走。 */
+(function () {
+  const I = window.__bitbotIssueCard;
+  if (!I) return;
+
+  const style = document.createElement("style");
+  style.textContent = [
+    ".bb-icard{max-width:var(--content-max,720px);margin:10px 0 14px;border:1px solid var(--line);border-radius:var(--radius-md,12px);background:var(--surface);padding:12px 14px;display:flex;flex-direction:column;gap:8px}",
+    ".bb-icard[data-open='0'] .bic-input{display:none}",
+    ".bb-icard[data-open='0'] .bic-label{display:none}",
+    ".bb-icard[data-open='0'] .bic-btn{display:none}",
+    ".bic-head{display:flex;align-items:center;gap:8px;font-size:var(--text-sm,13px);color:var(--muted)}",
+    ".bic-title-tag{font-weight:600;color:var(--ink)}",
+    ".bic-x{margin-left:auto;border:0;background:transparent;color:var(--muted);cursor:pointer;font-size:14px;line-height:1}",
+    ".bic-label{font-size:var(--text-sm,13px);color:var(--muted)}",
+    ".bb-icard input.bic-title{width:100%;border:1px solid var(--line);border-radius:8px;background:var(--input-bg);color:var(--ink);padding:7px 9px;font-size:var(--text-sm,13px)}",
+    ".bb-icard textarea.bic-body{width:100%;min-height:74px;resize:vertical;border:1px solid var(--line);border-radius:8px;background:var(--input-bg);color:var(--ink);padding:7px 9px;font-size:var(--text-sm,13px);font-family:inherit}",
+    ".bic-foot{display:flex;align-items:center;gap:8px;flex-wrap:wrap}",
+    ".bic-btn{border:1px solid var(--line);background:var(--bg0);color:var(--ink);border-radius:8px;padding:5px 11px;font-size:var(--text-sm,13px);cursor:pointer}",
+    ".bic-btn.bic-primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}",
+    ".bic-state{font-size:var(--text-sm,13px);color:var(--muted)}",
+    ".bic-state.is-bad{color:var(--danger)}",
+    ".bic-detail{font-size:var(--text-sm,13px);color:var(--ink);display:flex;flex-direction:column;gap:3px}",
+    ".bic-detail code{background:var(--code-bg);border-radius:6px;padding:0 4px;font-size:12px}",
+    ".bic-more{border:0;background:transparent;color:var(--accent);cursor:pointer;font-size:var(--text-sm,13px);padding:0}",
+  ].join("");
+  document.head.appendChild(style);
+
+  function rt() { return (window.bitbot && window.bitbot.runtime) || null; }
+  function connected() {
+    const r = rt();
+    if (!r || typeof r.info !== "function") return false;
+    try { return !!r.info().enabled; } catch { return false; }
+  }
+  function logEl() { return document.getElementById("log"); }
+  function node(tag, cls, text) {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text !== undefined) n.textContent = text;
+    return n;
+  }
+
+  /* 一张卡：head（谁说的）+ 可改的标题/正文 + 建单/忽略 + 状态详情。 */
+  function buildCard(draft) {
+    const wrap = node("div", "bb-icard");
+    wrap.dataset.open = "1";
+    wrap.dataset.hasIssue = "0";
+
+    const head = node("div", "bic-head");
+    head.appendChild(node("span", "bic-title-tag", "需求卡"));
+    head.appendChild(node("span", "", "识别到一条需求 · 确认后建单（不代你点）"));
+    const x = node("button", "bic-x", "×");
+    x.type = "button";
+    x.title = "收起这张卡";
+    head.appendChild(x);
+    wrap.appendChild(head);
+
+    const tLabel = node("div", "bic-label", "标题（一句话说清要什么）");
+    const t = node("input", "bic-title bic-input");
+    t.type = "text";
+    t.maxLength = 120;
+    t.value = (draft && draft.title) || "";
+    const bLabel = node("div", "bic-label", "正文（现在的样子 → 想要的样子，越具体越少来回）");
+    const b = node("textarea", "bic-body bic-input");
+    b.rows = 3;
+    b.maxLength = 4000;
+    b.value = (draft && draft.body) || "";
+    wrap.appendChild(tLabel);
+    wrap.appendChild(t);
+    wrap.appendChild(bLabel);
+    wrap.appendChild(b);
+
+    const foot = node("div", "bic-foot");
+    const create = node("button", "bic-btn bic-primary", "建单");
+    create.type = "button";
+    const drop = node("button", "bic-btn", "忽略");
+    drop.type = "button";
+    const state = node("span", "bic-state", "");
+    foot.appendChild(create);
+    foot.appendChild(drop);
+    foot.appendChild(state);
+    wrap.appendChild(foot);
+
+    const detail = node("div", "bic-detail");
+    detail.hidden = true;
+    wrap.appendChild(detail);
+
+    let poll = null;
+    let num = 0;
+    function stop() { if (poll) { clearInterval(poll); poll = null; } }
+    function say(text, bad) {
+      state.textContent = text || "";
+      state.classList.toggle("is-bad", !!bad);
+    }
+
+    function renderDetail(issue) {
+      detail.hidden = false;
+      while (detail.firstChild) detail.removeChild(detail.firstChild);
+      for (const line of I.summary(issue)) {
+        const row = node("div", "");
+        row.textContent = line;
+        detail.appendChild(row);
+      }
+      if (issue && issue.url) {
+        const open = node("button", "bic-more", "在 GitHub 打开");
+        open.type = "button";
+        open.addEventListener("click", () => {
+          if (window.bitbot && typeof window.bitbot.openExternal === "function") window.bitbot.openExternal(issue.url);
+        });
+        detail.appendChild(open);
+      }
+    }
+
+    function tick() {
+      const r = rt();
+      if (!r || typeof r.call !== "function" || !num) return;
+      r.call("issue.get", num).then((res) => {
+        if (!res || !res.ok || !res.issue) return;
+        renderDetail(res.issue);
+        const st = I.stateOf(res.issue.labels);
+        say("#" + num + " · " + st.text);
+        if (st.key === "done") stop();
+      }).catch(() => {});
+    }
+
+    create.addEventListener("click", () => {
+      const title = String(t.value || "").trim();
+      const body = String(b.value || "").trim();
+      if (!title) { say("标题还空着", true); t.focus(); return; }
+      if (body.length < 12) { say("正文太薄：写清「从什么样变成什么样」再建单", true); b.focus(); return; }
+      if (!connected()) {
+        /* 没连上就直说，不假装建了：卡还在，字没丢。 */
+        say("运行时还没连上：设置 → 运行时配上 URL + TOKEN，这张卡就能建单", true);
+        return;
+      }
+      create.disabled = true;
+      say("在建单…");
+      rt().call("issue.open", title, body).then((res) => {
+        create.disabled = false;
+        if (!res || !res.ok || !res.number) {
+          say("没建成：" + ((res && res.error) || "unknown") + "（字还在，可以再试）", true);
+          return;
+        }
+        num = res.number;
+        wrap.dataset.open = "0";
+        wrap.dataset.hasIssue = String(num);
+        say("#" + num + " · 已建，等巡检接");
+        tick();
+        poll = setInterval(tick, 5000);
+      }).catch((err) => {
+        create.disabled = false;
+        say("没建成：" + String((err && err.message) || err), true);
+      });
+    });
+
+    drop.addEventListener("click", () => { stop(); wrap.remove(); });
+    x.addEventListener("click", () => {
+      if (wrap.dataset.hasIssue === "0") { stop(); wrap.remove(); return; }
+      wrap.dataset.open = wrap.dataset.open === "0" ? "1" : "0";
+    });
+
+    return wrap;
+  }
+
+  function appendCard(draft) {
+    const log = logEl();
+    if (!log) return null;
+    const card = buildCard(draft);
+    log.appendChild(card);
+    log.scrollTop = log.scrollHeight;
+    return card;
+  }
+
+  function fromDraft(text) {
+    const raw = String(text || "").trim();
+    if (!raw) {
+      appendCard({ title: "", body: "" });
+      return;
+    }
+    appendCard(I.draftFromText(raw));
+  }
+
+  window.__bitbotIssueCardUi = { appendCard, fromDraft };
+
+  /* 识别：发送那一刻读一遍输入框（捕获阶段，赶在发送逻辑清空之前）。
+     只做「多给一张卡」，不改发送行为 —— 卡可以忽略。 */
+  function maybeFromComposer() {
+    const t = document.getElementById("text");
+    const raw = t ? String(t.value || "").trim() : "";
+    if (!raw || !I.looksLikeRequest(raw)) return;
+    setTimeout(() => appendCard(I.draftFromText(raw)), 80);
+  }
+  document.addEventListener("click", (e) => {
+    const hit = e.target && e.target.closest ? e.target.closest("#send") : null;
+    if (hit) maybeFromComposer();
+  }, true);
+  document.addEventListener("keydown", (e) => {
+    const t = document.getElementById("text");
+    if (!t || e.target !== t) return;
+    if (e.key !== "Enter" || e.shiftKey || e.isComposing) return;
+    maybeFromComposer();
+  }, true);
 })();
 </script>
 </body>

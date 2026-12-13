@@ -3784,3 +3784,26 @@ preload 暴露 `bitbot.runtime.info()`。`hosts/desktop` 有 4 个未提交改�
 
 **下一轮建议**：把 `issue_loop open` 接成内核工具（`bitbot.issue.open`），让「对话里说一句就建单」成真 ——
 这是用户原话里的最后一环；同时补 `content_workbench.js` 入库，修「干净检出缺模块」。
+
+
+## 第 58 轮（2026-12-13）：需求卡长在对话里
+
+**开头三行**：上一轮把整屏需求台搬进了 App；最大阻塞是「入口仍是一页，不是对话」；本轮把入口改成对话流里的卡片。
+
+**产品判断**：用户那句「应该是对话场景，识别好，给张卡片填内容，而不是独立一个页面」是标准的入口设计判断 ——
+我们一直在解决「在哪打开」，用户要的是「不离开对话」。这一轮只做这一件事，不动内容线。
+
+**改动**：`hosts/shared/issue_card.js`（新，纯函数口径）+ 桌面壳原生卡片（识别/提需求两条来路、建单、折起、状态轮询）+
+`runtime_server.js` 的 `issue.open/issue.get/issue.list` + `issue_loop.js` 的 `view/list --json`。
+
+**验证**：真起运行时 18816 + 真 App（CDP 9224）。发一句话 → 卡出现（标题/正文已填）→ 点建单 → **#45**；
+`drain --round 58` 后卡片自己变「#45 · 开发中 + 施工单路径」；「提需求」按钮出卡建单 → **#46**，折起只剩状态。
+门禁：`prove_issue_desk` 72/0、`prove_issue_loop` 61/0、`prove_runtime_server` 293/0、`gate --all` 64/64、
+`eval_wechat` PASS、`harness_audit` 47/0、`check_harness` 128/0。
+
+**诚实边界**：识别是词表规则，会漏；#45 那句「只看我的筛选」是演示文本，功能没做，会以 not planned 关掉并写明。
+
+**产物**：`harness/reports/2026-12-13-chat-issue-card.md`、`/tmp/card-in-chat.png`、`/tmp/card-queued.png`、`/tmp/card-building.png`、`/tmp/card-collapsed.png`、`harness/reports/issue-queue/45.md`。
+
+**下一轮建议**：卡片已经能建单和跟状态，下一步是「闭环也在卡里收口」—— 关单后卡片给出证据摘要 + 复核入口（仍不代点关单）；
+再把 `hosts/desktop/content_workbench.js` 与 `hosts/shared/` 三个未跟踪文件入库，修「干净检出缺模块」。

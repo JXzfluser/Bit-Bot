@@ -49,6 +49,9 @@ node scripts/issue_loop.js watch --interval 300 --apply
 
 每轮固定动作：**开工先 `drain --apply`**（它把 tick + claim 合成一步，顺手落施工单）；只出计划不认领时用 `tick --apply`。它是幂等的——只处理 `bot:queued`，处理完就换成 `bot:planned`，不会重复刷评论。
 
+- 内核对接口：`issue.open`（写）、`issue.get`、`issue.list`（只读），实现只是 spawn 本脚本，
+  读侧给 `--json` 形状（`view <n> --json` 带 labels / workorder / evidence）。
+
 ## 三、关单闸（这条是整个通道的价值所在）
 
 `close` 不读「说得对不对」，只读四件硬东西。任何一条不成立 → `rc=2`，把差在哪贴在 issue 里，**不关**：
