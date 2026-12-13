@@ -193,3 +193,15 @@
 | P1 | 5 篇裸稿补结构图 | 待做 | `waiting_without_cards` 5→0 | `data/wechat-mp/articles/*/meta.json` | 内容 + Host |
 | P1 | 真发表一篇并回填 | 待拍板（要人点发表） | `published_this_week` 0→1 | north-star 报告 | 人 + 迭代负责人 |
 | P2 | 「今天」屏露出三行事实 | 待做 | 首屏可见「等发表 9 / 没配图 5 / 标题告警 2」 | `docs/product/ops-loop.md` | 桌面 |
+
+## 第 34 轮（真对话推稿 + 体验修复）
+
+| 优先级 | 任务 | 状态 | 验收标准 | 证据路径 | 负责人/角色 |
+|---|---|---|---|---|---|
+| P0 | 对话推完一篇到待发 | done | state.history topic→draft→review→design→publish 五段齐；thumb_media_id 非空；cards 归档 | `data/wechat-mp/articles/20261213-为什么我的稿子进了草稿箱-却一张图都没有/` | 迭代负责人 |
+| P0 | 列表页摘要坏句 | done | 摘要整句、无前导空格、不拿小标题当正文、句末收口 | `hosts/shared/wechat_pipeline.js` autoDigest；prove W-35…W-39 | Host |
+| P0 | 进度条收工不退场 | done | 迟到帧不再点亮「这一步已经做完 ✓ N」 | `hosts/desktop/index.html`；prove_gp96 35/0 | 桌面 |
+| P1 | 审稿只 warn 时自动收口 | 待做 | 标题无结果词/缺摘要 → Bot 直接改完再发布，不再问人 | `wechat_pipeline.reviewArticle` + prompt | Host + Skill |
+| P1 | 5 篇裸稿补 arch 图 | 待做 | `waiting_without_cards` 5→0 | 各稿 `meta.cards` | 内容 + Host |
+| P1 | D1 真发表一篇 | 待拍板（人点发表） | `published_this_week` 0→1；insight 出现阅读样本 | `harness/reports/north-star-latest.md` | 人 |
+| P2 | 「今天」屏露出三行事实 | 待做 | 首屏可见 等发表/没配图/标题告警 | `docs/product/ops-loop.md` §七 | 桌面 |

@@ -15,244 +15,31 @@
 
 const fs = require("fs");
 const path = require("path");
-const crypto = require("crypto");
+const {
+  isInDraftBoxForHuman,
+  isRemovedFromDraftBox,
+} = require("./wechat_draft_box");
 
 const STAGES = ["topic", "brief", "draft", "review", "design", "publish", "track", "retro"];
 
-/** 标题/正文里的硬红线。命中即 blocker：这些不是文风问题，是会被限流或违反广告法。 */
-const BANNED_TITLE_WORDS = ["震惊", "速看", "必看", "惊呆", "紧急通知", "删前速看", "史上最", "全网最"];
-const BANNED_ABSOLUTE = ["100%", "百分之百", "最便宜", "最好用", "第一名", "唯一", "绝对", "永久免费", "包治", "万能"];
-const CTA_PATTERNS = [/选\s*A\s*\/\s*B/i, /A\s*还是\s*B/, /回复\s*A/, /扣\s*1/, /选\s*[ABC]\b/, /^\s*\*{0,2}A\*{0,2}[.．、:：)）]\s*(?:先|再|把|给|用|写|跑|改|查|补|砍|发|回|选|做|看|试|停|加|删|换|列|标|挂|关|挪|重跑|挑|拆|合|移|调|存|留|统计|整理)[^\n]{8,}[\s\S]{0,240}?^\s*\*{0,2}B\*{0,2}[.．、:：)）]\s*(?:先|再|把|给|用|写|跑|改|查|补|砍|发|回|选|做|看|试|停|加|删|换|列|标|挂|关|挪|重跑|挑|拆|合|移|调|存|留|统计|整理)[^\n]{8,}/m];
-
-function sha1(text) {
-  return crypto.createHash("sha1").update(String(text || ""), "utf8").digest("hex");
-}
-
-function stripMd(md) {
-  return String(md || "")
-    .replace(/```[\s\S]*?```/g, " ")
-    .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/[#>*_`|-]/g, " ")
-    .replace(/\s+/g, " ");
-}
-
-function paragraphs(md) {
-  return String(md || "")
-    .split(/\n\s*\n/)
-    .map((p) => p.trim())
-    .filter((p) => p && !/^#{1,6}\s/.test(p) && !/^\|/.test(p));
-}
-
-function countTables(md) {
-  const m = String(md || "").match(/^\s*\|[^\n]*\|\s*$/gm) || [];
-  /* 表头 + 分隔行 + n 行：按 ≥3 行连续成表算一张。 */
-  let tables = 0;
-  let run = 0;
-  for (const line of String(md || "").split(/\r?\n/)) {
-    if (/^\s*\|.*\|\s*$/.test(line)) run += 1;
-    else {
-      if (run >= 3) tables += 1;
-      run = 0;
-    }
-  }
-  if (run >= 3) tables += 1;
-  return tables + (m.length && !tables ? 1 : 0);
-}
-
-function countLists(md) {
-  return (String(md || "").match(/^\s*(?:[-*+]|\d+\.)\s+\S/gm) || []).length;
-}
-
-/**
- * 审稿规则：纯函数，输入标题 + 正文 + meta，输出 blocker / warn。
- * 规则要能解释（code + 人话），否则作者只会觉得「机器在找茬」。
- */
-/**
- * 人味分（0–100）：不是"像不像人写的"，而是"读者会不会觉得这是模板"。
- *
- * 刻意做成可解释的启发式，而不是再调一次模型：
- *   · 扣分项是模板腔（首先/其次/综上/赋能/闭环）、句长过于均匀、满篇长句；
- *   · 加分项是具体（数字、时间、地点）、第一人称、短句、口语、提问。
- * 分数只用来当发布前的硬闸门（<70 打回），不替代人判断。
- */
-const AI_PHRASES = [
-  /综上所述/g, /总而言之/g, /总的来说/g, /值得注意的是/g, /不难发现/g,
-  /在当今/g, /随着[^。！？]{0,15}(发展|进步|普及)/g, /赋能/g, /抓手/g, /闭环/g,
-  /维度/g, /层面/g, /助力/g, /打造/g, /深度融合/g, /持续发力/g,
-  /首先[^。！？]{0,30}其次/g, /第一[，、][^。！？]{0,30}第二/g,
-];
-
-function humannessScore({ title, body }) {
-  /* 这里不能复用 stripMd：它会把换行一起压成空格，整篇变成几个 50 字的长句，
-     人味分于是误伤所有用短段写作的稿子。只去标记，保留段落边界。 */
-  const text = String(body || "")
-    .replace(/```[\s\S]*?```/g, " ")
-    .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/[#>*_`|]/g, " ");
-  const parts = String(text || "")
-    .split(/[。！？!?；;\n]+/)
-    .map((s) => s.trim())
-    .filter((s) => s.length >= 4);
-  const lens = parts.map((s) => s.length);
-  const n = lens.length || 1;
-  const avg = lens.reduce((a, b) => a + b, 0) / n;
-  const variance = lens.reduce((a, b) => a + (b - avg) * (b - avg), 0) / n;
-  const sd = Math.sqrt(variance);
-  const shortRatio = lens.filter((l) => l <= 18).length / n;
-
-  let score = 52;
-  const reasons = [];
-  const positives = [];
-
-  const digits = (String(text).match(/\d/g) || []).length;
-  if (digits >= 8) { score += 10; positives.push("有具体数字"); }
-  else if (digits >= 3) { score += 5; positives.push("有少量数字"); }
-  else reasons.push("几乎没有数字");
-
-  const firstPerson = (String(text).match(/我|我们/g) || []).length;
-  if (firstPerson >= 4) { score += 8; positives.push("第一人称"); }
-
-  if (shortRatio >= 0.3) { score += 10; positives.push("短句多"); }
-  else if (shortRatio <= 0.1) { score -= 8; reasons.push("没有短句"); }
-
-  if ((String(text).match(/[“”「」『』]/g) || []).length >= 2) { score += 4; positives.push("有引语"); }
-  if (/其实|说白了|老实说|我试过|踩过|直说|不瞒你|讲真|踩坑/.test(text)) { score += 8; positives.push("口语"); }
-  if ((String(text).match(/[？?]/g) || []).length >= 1) { score += 3; positives.push("有提问"); }
-  if (/(\d{4}年|\d+\s*(分钟|小时|天|个月)|上周|昨天|今天|上个月|本周)/.test(text)) { score += 5; positives.push("有具体时间"); }
-
-  let aiHits = 0;
-  for (const re of AI_PHRASES) {
-    const m = String(text).match(re);
-    if (m) aiHits += m.length;
-  }
-  if (aiHits) {
-    score -= Math.min(aiHits * 5, 30);
-    reasons.push(`${aiHits} 处模板腔`);
-  }
-  if (avg > 40) { score -= 10; reasons.push(`句子平均 ${Math.round(avg)} 字`); }
-  if (sd < 6 && lens.length >= 10) { score -= 6; reasons.push("句长几乎一样"); }
-
-  score = Math.max(0, Math.min(100, Math.round(score)));
-  return {
-    score,
-    ok: score >= 70,
-    reasons,
-    positives,
-    stats: { sentences: lens.length, avg_len: Math.round(avg), sd: Math.round(sd), short_ratio: Number(shortRatio.toFixed(2)), ai_hits: aiHits },
-  };
-}
-
-function reviewContent({ title, body, meta }) {
-  const blockers = [];
-  const warns = [];
-  const t = String(title || "").trim();
-  const b = String(body || "");
-  const chars = stripMd(b).replace(/\s/g, "").length;
-  const paras = paragraphs(b);
-
-  if (!t) blockers.push({ code: "title_missing", msg: "没有标题" });
-  else {
-    if (t.length > 32) blockers.push({ code: "title_too_long", msg: `标题 ${t.length} 字，超过 32 字` });
-    else if (t.length > 24) warns.push({ code: "title_truncated", msg: `标题 ${t.length} 字，列表页约 24 字就截断` });
-    const bad = BANNED_TITLE_WORDS.find((w) => t.includes(w));
-    if (bad) blockers.push({ code: "title_clickbait", msg: `标题含诱导词「${bad}」` });
-    if (!/\d/.test(t) && !/结果|结论|清单|对照|几步|个坑|判断|值不值|怎么/.test(t)) {
-      warns.push({ code: "title_not_result", msg: "标题看不出读者能得到什么（没有数字/结果词）" });
-    }
-  }
-
-  if (chars < 600) blockers.push({ code: "body_too_short", msg: `正文 ${chars} 字，低于 600 字撑不住一篇` });
-  if (chars > 4000) warns.push({ code: "body_too_long", msg: `正文 ${chars} 字，公众号长文完读率会掉` });
-
-  const head = paras.slice(0, 3);
-  if (head.length && head.every((p) => stripMd(p).length > 120)) {
-    blockers.push({ code: "lead_buried", msg: "前 3 段每段都超过 120 字，开头没给结论" });
-  }
-
-  const tables = countTables(b);
-  const lists = countLists(b);
-  if (!tables && lists < 4) {
-    blockers.push({ code: "no_shareable", msg: "没有表格，清单也不足 4 条：缺少可截图转发的东西" });
-  }
-
-  const tail = b.slice(-320);
-  if (!CTA_PATTERNS.some((re) => re.test(tail))) {
-    blockers.push({ code: "no_ab_cta", msg: "文末没有 A/B 选择题（只有「你怎么看」不算）" });
-  }
-
-  const abs = BANNED_ABSOLUTE.find((w) => b.includes(w));
-  if (abs) blockers.push({ code: "absolute_claim", msg: `正文含绝对化用语「${abs}」，广告法风险` });
-
-  /*
-   * 数字要有出处。两种合规写法，二选一：
-   *   a) 文首写「数据来源：…」——整篇的取数口径声明一次；
-   *   b) 逐个数字后面跟 [src:…]（60 字内）。
-   * 只写「后台」两个字不算：那是口号，不是可回链的证据。
-   */
-  const declaredSource = /数据来源\s*[:：]/.test(b);
-  if (!declaredSource) {
-    const hits = [];
-    const re = /\d[\d,.]{2,}%?/g;
-    let m;
-    while ((m = re.exec(b)) && hits.length < 4) {
-      const near = b.slice(Math.max(0, m.index - 60), m.index + 60);
-      if (!/\[src:[^\]]+\]/.test(near)) hits.push(m[0]);
-    }
-    if (hits.length >= 2) {
-      warns.push({
-        code: "numbers_unsourced",
-        msg: `${hits.length} 处三位以上数字既没有文首「数据来源」，也没有就近 [src:…]（如 ${hits.slice(0, 3).join("、")}）`,
-      });
-    }
-  }
-  if (b.includes("未实测") && !/不适合|边界|没验证|仅限/.test(b)) {
-    warns.push({ code: "untested_without_boundary", msg: "写了「未实测」，但没交代边界或不适用谁" });
-  }
-
-  if (!meta || !String(meta.digest || "").trim()) {
-    warns.push({ code: "digest_missing", msg: "没有摘要（digest），列表页会用正文前几行" });
-  }
-
-  /* 人味分是硬闸门：读者划走往往不是因为观点错，而是因为一眼看出是模板。
-     低于 70 直接 blocker，理由要能指到具体扣分项，不能只说"不够自然"。 */
-  const humanness = humannessScore({ title: t, body: b });
-  if (!humanness.ok) {
-    blockers.push({
-      code: "humanness_low",
-      msg: `人味分 ${humanness.score}/100（低于 70）${humanness.reasons.length ? "：" + humanness.reasons.slice(0, 3).join("、") : ""}`,
-    });
-  }
-
-  return {
-    ok: blockers.length === 0,
-    blockers,
-    warns,
-    humanness,
-    stats: { chars, paragraphs: paras.length, tables, lists },
-  };
-}
-
-/**
- * 选题打分：不是「热不热」，而是「我能不能写出一手证据」。
- * 分数只用来排序，不用来做决定 —— 决定永远由人拍板。
- */
-function scoreTopic(topic) {
-  const t = topic || {};
-  let score = 0;
-  const why = [];
-  const kind = String(t.kind || "");
-  if (kind === "实测") { score += 3; why.push("一手实测，最难被抄"); }
-  else if (kind === "结果拆解") { score += 2; why.push("结果拆解，可给模板"); }
-  else if (kind === "判断复盘") { score += 2; why.push("判断复盘，能沉淀口径"); }
-  else why.push("类型未定，先归到三类稿之一");
-  if (t.evidence) { score += 2; why.push("有可回链证据"); }
-  else why.push("证据待补，不能进 Brief");
-  if (Number(t.heat) > 0) { score += 1; why.push(`外部热度 ${t.heat}`); }
-  if (t.untested) { score -= 2; why.push("标了未实测：只能写边界，不能写结论"); }
-  return { score, why, ready: Boolean(t.evidence) && Boolean(kind) };
-}
+const {
+  BANNED_TITLE_WORDS,
+  BANNED_ABSOLUTE,
+  CTA_PATTERNS,
+  findBannedAbsolute,
+  sha1,
+  stripMd,
+  paragraphs,
+  countTables,
+  countLists,
+  humannessScore,
+  extractDigestFromDraft,
+  ensureDigest,
+  reviewContent,
+  scoreTopic,
+} = require("./wechat_review");
+const { boardSafeRow } = require("./wechat_human_board");
+const { isReadyRecord, inspectArticle: inspectReadiness } = require("./wechat_readiness");
 
 function createWechatPipeline(opts = {}) {
   const dataRoot = opts.dataRoot;
@@ -426,17 +213,48 @@ function createWechatPipeline(opts = {}) {
     return { ok: true, sha1: sha1(markdown) };
   }
 
+  /* 改标题：目录 id 不动，只改 state/meta；旧审稿作废（标题进审稿闸口）。 */
+  function setTitle(id, title) {
+    const next = String(title || "").trim();
+    if (!next) return { ok: false, code: "title_missing", hint: "标题不能空" };
+    if ([...next].length > 32) return { ok: false, code: "title_too_long", hint: "标题超过 32 字" };
+    const state = loadArticle(id);
+    const prev = String(state.title || "");
+    state.title = next;
+    state.updated_at = new Date(now()).toISOString();
+    saveArticle(state);
+    const metaPath = path.join(articleDir(id), "meta.json");
+    const meta = readJson(metaPath, {});
+    meta.title = next;
+    writeJson(metaPath, meta);
+    const reviewFile = path.join(articleDir(id), "review.json");
+    if (fs.existsSync(reviewFile)) {
+      try {
+        const histDir = path.join(articleDir(id), "review-history");
+        fs.mkdirSync(histDir, { recursive: true });
+        const stamp = new Date(now()).toISOString().replace(/[:.]/g, "-");
+        fs.renameSync(reviewFile, path.join(histDir, stamp + ".json"));
+      } catch (_) {
+        try { fs.unlinkSync(reviewFile); } catch (_e) { /* ignore */ }
+      }
+    }
+    return { ok: true, id, title: next, previous: prev };
+  }
+
   /* ---- 审稿 ---------------------------------------------------------- */
 
   function reviewArticle(id) {
     const state = loadArticle(id);
     const body = readFileOr(id, "draft.md", "");
-    const meta = readJson(path.join(articleDir(id), "meta.json"), {});
-    const result = reviewContent({ title: state.title, body, meta });
+    const metaPath = path.join(articleDir(id), "meta.json");
+    const ensured = ensureDigest(readJson(metaPath, {}), body);
+    if (ensured.filled) writeJson(metaPath, ensured.meta);
+    const result = reviewContent({ title: state.title, body, meta: ensured.meta });
     const record = Object.assign({}, result, {
       article_id: id,
       draft_sha1: sha1(body),
       at: new Date(now()).toISOString(),
+      digest_filled: ensured.filled || undefined,
     });
     writeJson(path.join(articleDir(id), "review.json"), record);
     stampStage(id, "review", result.ok ? "审稿通过" : "审稿有问题");
@@ -445,8 +263,59 @@ function createWechatPipeline(opts = {}) {
 
   /* ---- 排版 ---------------------------------------------------------- */
 
+  /* 摘要（列表页那两行字）以前是 `stripMd(body).slice(0, 60)`：
+     正文第一行是「## 先说结论」，剥掉井号后摘要就变成
+     「 先说结论 草稿箱里堆着 9 篇…」—— 前面带空格、拿小标题当正文、
+     还在句子中间被切一刀。这不是排版细节，是读者在列表页看到的第一句话。
+     规则：跳过标题/图/表格/列表/引用行，取第一段人话的第一句，
+     按句末标点收口，超长才省略。 */
+  const DIGEST_SKIP = /^(#{1,6}\s|!\[|\||>|([-*+]|\d+\.)\s)/;
+
+  function autoDigest(body) {
+    const raw = String(body || "");
+    let picked = "";
+    for (const line of raw.split(/\r?\n/)) {
+      const t = line.trim();
+      if (!t || DIGEST_SKIP.test(t)) continue;
+      const clean = stripMd(t).replace(/\s+/g, " ").trim();
+      if (clean.length >= 16) {
+        picked = clean;
+        break;
+      }
+    }
+    if (!picked) picked = stripMd(raw).replace(/\s+/g, " ").trim();
+    if (!picked) return "";
+    /* 按句末收口：60 字内能断句就断句，否则硬切并标省略号。 */
+    const limit = 60;
+    if (picked.length <= limit) return picked;
+    const head = picked.slice(0, limit);
+    const lastStop = Math.max(
+      head.lastIndexOf("。"),
+      head.lastIndexOf("！"),
+      head.lastIndexOf("？"),
+      head.lastIndexOf("；"),
+    );
+    if (lastStop >= 24) return head.slice(0, lastStop + 1);
+    return head.slice(0, limit - 1).replace(/[，、,;；:：\s]+$/, "") + "…";
+  }
+
   function escapeHtml(s) {
     return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+
+  function inlineHtml(s) {
+    return escapeHtml(s).replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+  }
+
+  function resolveLocalImage(id, src) {
+    const raw = String(src || "").trim();
+    if (!raw || /^https?:\/\//.test(raw)) return "";
+    const candidates = [];
+    if (path.isAbsolute(raw)) candidates.push(raw);
+    candidates.push(path.resolve(articleDir(id), raw));
+    candidates.push(path.join(articleDir(id), "cards", path.basename(raw)));
+    candidates.push(path.join(root, "cards", path.basename(raw)));
+    return candidates.find((p) => fs.existsSync(p)) || "";
   }
 
   /** 极简 markdown → 公众号可粘贴 HTML（内联样式，不用 class，微信会剥）。 */
@@ -472,9 +341,9 @@ function createWechatPipeline(opts = {}) {
         out.push(
           '<section style="overflow-x:auto;margin:18px 0"><table style="border-collapse:collapse;width:100%;font-size:14px">',
           "<thead><tr>",
-          head.map((h) => `<th style="border:1px solid #e6e6e6;padding:8px;background:#fafafa;text-align:left">${escapeHtml(h)}</th>`).join(""),
+          head.map((h) => `<th style="border:1px solid #e6e6e6;padding:8px;background:#fafafa;text-align:left">${inlineHtml(h)}</th>`).join(""),
           "</tr></thead><tbody>",
-          rows.map((r) => "<tr>" + r.map((c) => `<td style="border:1px solid #e6e6e6;padding:8px;vertical-align:top">${escapeHtml(c)}</td>`).join("") + "</tr>").join(""),
+          rows.map((r) => "<tr>" + r.map((c) => `<td style="border:1px solid #e6e6e6;padding:8px;vertical-align:top">${inlineHtml(c)}</td>`).join("") + "</tr>").join(""),
           "</tbody></table></section>",
         );
         continue;
@@ -483,20 +352,35 @@ function createWechatPipeline(opts = {}) {
       if (h) {
         flushList();
         const size = h[1].length === 1 ? 20 : h[1].length === 2 ? 18 : 16;
-        out.push(`<h${h[1].length} style="font-size:${size}px;line-height:1.5;margin:26px 0 12px;font-weight:700">${escapeHtml(h[2])}</h${h[1].length}>`);
+        out.push(`<h${h[1].length} style="font-size:${size}px;line-height:1.5;margin:26px 0 12px;font-weight:700">${inlineHtml(h[2])}</h${h[1].length}>`);
         i += 1;
         continue;
       }
       const li = line.match(/^\s*(?:[-*+]|\d+\.)\s+(.*)$/);
       if (li) {
         if (!inList) { out.push('<ul style="padding-left:20px;margin:12px 0">'); inList = true; }
-        out.push(`<li style="margin:6px 0;line-height:1.75">${escapeHtml(li[1])}</li>`);
+        out.push(`<li style="margin:6px 0;line-height:1.75">${inlineHtml(li[1])}</li>`);
         i += 1;
         continue;
       }
-      if (!line.trim()) { flushList(); i += 1; continue; }
+      if (!line.trim() || /^\s*-{3,}\s*$/.test(line)) { flushList(); i += 1; continue; }
+      const img = line.match(/^\s*!\[([^\]]*)\]\(([^)]+)\)\s*$/);
+      if (img) {
+        flushList();
+        const local = resolveLocalImage(id, img[2]);
+        const alt = inlineHtml(img[1]);
+        if (local) {
+          out.push(`<p style="margin:18px 0"><img data-local="${escapeHtml(local)}" alt="${alt}" style="width:100%;height:auto;display:block" /></p>`);
+        } else if (/^https?:\/\//.test(img[2].trim())) {
+          out.push(`<p style="margin:18px 0"><img src="${escapeHtml(img[2].trim())}" alt="${alt}" style="width:100%;height:auto;display:block" /></p>`);
+        } else {
+          out.push(`<p style="margin:14px 0;line-height:1.85;font-size:16px;color:#2b2b2b">${inlineHtml(line)}</p>`);
+        }
+        i += 1;
+        continue;
+      }
       flushList();
-      out.push(`<p style="margin:14px 0;line-height:1.85;font-size:16px;color:#2b2b2b">${escapeHtml(line)}</p>`);
+      out.push(`<p style="margin:14px 0;line-height:1.85;font-size:16px;color:#2b2b2b">${inlineHtml(line)}</p>`);
       i += 1;
     }
     flushList();
@@ -504,7 +388,7 @@ function createWechatPipeline(opts = {}) {
     writeFile(id, "article.html", html);
     writeJson(path.join(articleDir(id), "meta.json"), Object.assign({}, meta, {
       title: loadArticle(id).title,
-      digest: meta.digest || stripMd(body).slice(0, 60),
+      digest: meta.digest || autoDigest(body),
       updated_at: new Date(now()).toISOString(),
     }));
     stampStage(id, "design", "排版完成");
@@ -585,13 +469,45 @@ function createWechatPipeline(opts = {}) {
     return {
       title: state.title,
       author: meta.author || "",
-      digest: meta.digest || stripMd(readFileOr(id, "draft.md", "")).slice(0, 60),
+      digest: meta.digest || autoDigest(readFileOr(id, "draft.md", "")),
       content: html,
       content_source_url: meta.source_url || "",
       thumb_media_id: meta.thumb_media_id || "",
       need_open_comment: 1,
       only_fans_can_comment: 0,
     };
+  }
+
+  /* 排版时本地图先记 data-local。进草稿箱前换成微信图文 URL，否则正文里看不到图。 */
+  async function inlineContentImages(html) {
+    const re = /data-local="([^"]+)"/g;
+    const files = [];
+    let m;
+    while ((m = re.exec(html))) {
+      if (!files.includes(m[1])) files.push(m[1]);
+    }
+    if (!files.length) return { ok: true, html };
+    let dry = false;
+    try {
+      const caps = mp && (await mp.capabilities());
+      dry = Boolean(caps && caps.dry_run);
+    } catch (_) {
+      dry = false;
+    }
+    if (dry || !mp || typeof mp.uploadContentImage !== "function") return { ok: true, html };
+    let out = html;
+    for (const file of files) {
+      const up = await mp.uploadContentImage(file);
+      if (!up || !up.ok || !up.url) {
+        return {
+          ok: false,
+          code: "image_upload",
+          hint: (up && (up.hint || up.errmsg)) || "正文图上传失败：" + path.basename(file),
+        };
+      }
+      out = out.split(`data-local="${file}"`).join(`src="${up.url}"`);
+    }
+    return { ok: true, html: out };
   }
 
   /**
@@ -605,6 +521,10 @@ function createWechatPipeline(opts = {}) {
     if (review.draft_sha1 !== sha1(draft)) return { ok: false, code: "stale_review", hint: "稿子改过，重新审一次" };
     if (!mp) return { ok: false, code: "no_client", hint: "没挂公众号客户端" };
     const payload = draftPayload(id);
+    const inlined = await inlineContentImages(payload.content);
+    if (!inlined.ok) return inlined;
+    payload.content = inlined.html;
+    writeFile(id, "article.html", inlined.html);
     if (!payload.thumb_media_id) {
       /* 干跑模式没有素材库，也就永远拿不到真 media_id。这时允许一个显式
          标注的占位值，让「推进 → 草稿箱」这条本地链路能走完；请求本身不会
@@ -614,7 +534,11 @@ function createWechatPipeline(opts = {}) {
       if (caps && caps.dry_run) payload.thumb_media_id = "DRY_RUN_COVER";
       else return { ok: false, code: "no_thumb", hint: "草稿必须带封面素材：先上传封面，把 thumb_media_id 写进 meta.json" };
     }
-    const r = await mp.draftAdd([payload]);
+    const existing = readJson(path.join(articleDir(id), "publish.json"), null);
+    const existingId = existing && existing.media_id && existing.mode !== "live" ? existing.media_id : "";
+    const r = existingId && typeof mp.draftUpdate === "function"
+      ? await mp.draftUpdate(existingId, payload)
+      : await mp.draftAdd([payload]);
     if (r.ok && !r.dry_run) {
       writeJson(path.join(articleDir(id), "publish.json"), {
         mode: "draft",
@@ -622,6 +546,20 @@ function createWechatPipeline(opts = {}) {
         at: new Date(now()).toISOString(),
       });
       stampStage(id, "publish", "草稿已进公众号草稿箱");
+    }
+    /* 给人看的回执：状态用人话，凭证给 media_id，方便对话里对账与样片落盘。 */
+    if (r && r.ok) {
+      const mid = String(r.media_id || "").trim();
+      r.human = {
+        status: r.dry_run ? "干跑：本机记了草稿推进，未上传微信" : "已在微信草稿箱",
+        you_do: r.dry_run
+          ? "配好 AppID/AppSecret 后再 publish 一次"
+          : "打开微信公众号后台 → 草稿箱 → 找到这篇 → 点发表/群发（未确认前不要群发）",
+        media_id: mid,
+        line: mid
+          ? (r.dry_run ? "干跑凭证：" : "凭证：") + mid
+          : "凭证未返回（检查 dry_run / 微信错误）",
+      };
     }
     return r;
   }
@@ -680,6 +618,243 @@ function createWechatPipeline(opts = {}) {
       .map((d) => readJson(path.join(articlesDir, d, "state.json"), null))
       .filter(Boolean)
       .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+  }
+
+  /**
+   * 给人看的进度，不甩 media_id / stage 英文码。
+   * who: "you" = 现在轮到人；"bot" = 机器继续干；"done" = 这条已闭环。
+   */
+  function describeArticle(a) {
+    const id = a && a.id ? String(a.id) : "";
+    const title = String((a && a.title) || id || "未命名").trim();
+    const dir = id ? articleDir(id) : "";
+    const draft = id ? readFileOr(id, "draft.md", "") : "";
+    const hasHtml = id ? fs.existsSync(path.join(dir, "article.html")) : false;
+    const review = id ? readJson(path.join(dir, "review.json"), null) : null;
+    const pub = id ? readJson(path.join(dir, "publish.json"), {}) : {};
+    const stage = String((a && a.stage) || "");
+
+    if (pub.publish_id || stage === "track" || stage === "retro") {
+      return {
+        id,
+        title,
+        status: "已发布",
+        detail: "微信侧已发出，等阅读数据回填",
+        who: "done",
+        you_do: "",
+        tone: "done",
+      };
+    }
+    /* 去重/撤箱后本地仍留 media_id 历史；不能再报「已在草稿箱、等你发表」。 */
+    if (isRemovedFromDraftBox(pub)) {
+      return {
+        id,
+        title,
+        status: "已从草稿箱移除",
+        detail: "微信草稿箱已删除，本地留档；不再等人发表",
+        who: "done",
+        you_do: "",
+        tone: "done",
+        evidence: {
+          media_id: String(pub.media_id || ""),
+          deleted_from_draft_box: true,
+          at: pub.deleted_at || pub.at || "",
+        },
+      };
+    }
+    if (isInDraftBoxForHuman(pub)) {
+      /* Agency Reality Checker：默认 NEEDS WORK，有 media_id 只算机器侧过线。 */
+      const mid = String(pub.media_id);
+      return {
+        id,
+        title,
+        status: "已在微信草稿箱",
+        detail: "Bot 写完、审过、排好版，并推进到公众号草稿箱了",
+        who: "you",
+        you_do: "打开微信公众号后台 → 草稿箱 → 找到这篇 → 点发表/群发",
+        tone: "need_you",
+        evidence: { media_id: mid, at: pub.at || "" },
+        receipt: "凭证：" + mid,
+        reality_check: {
+          verdict: "NEEDS WORK",
+          reason: "机器链路完成；人尚未在公众号后台点发表",
+          checks: [
+            { ok: true, label: "草稿箱有 media_id" },
+            { ok: !!String(title || "").trim(), label: "标题可见" },
+            { ok: true, label: "未自动群发" },
+            { ok: false, label: "人已点发表" },
+          ],
+        },
+      };
+    }
+    if (stage === "publish") {
+      return {
+        id,
+        title,
+        status: "本机待发",
+        detail: "排版过了，但还没推进到微信草稿箱",
+        who: "bot",
+        you_do: "",
+        tone: "bot",
+      };
+    }
+    if (review && review.ok === false) {
+      const first = (review.blockers || [])[0];
+      return {
+        id,
+        title,
+        status: "审稿没过",
+        detail: first && first.msg ? String(first.msg) : "还有硬门槛没过",
+        who: "bot",
+        you_do: "",
+        tone: "bot",
+      };
+    }
+    if (hasHtml && review && review.ok) {
+      return {
+        id,
+        title,
+        status: "本机已排版",
+        detail: "还没推进到微信草稿箱",
+        who: "bot",
+        you_do: "",
+        tone: "bot",
+      };
+    }
+    if (String(draft || "").trim().length >= 200) {
+      return {
+        id,
+        title,
+        status: "初稿写好了",
+        detail: "下一步是审稿 / 排版",
+        who: "bot",
+        you_do: "",
+        tone: "bot",
+      };
+    }
+    return {
+      id,
+      title,
+      status: "刚立题",
+      detail: "还没有可用正文",
+      who: "bot",
+      you_do: "",
+      tone: "bot",
+    };
+  }
+
+  /**
+   * 微信草稿箱删除成功后：本地 publish.json 打 deleted_from_draft_box，
+   * 与 statusBoard / north_star 同口径（幂等）。
+   */
+  function markDeletedFromDraftBox(mediaId, { at } = {}) {
+    const mid = String(mediaId || "").trim();
+    if (!mid) return { ok: false, error: "no_media_id" };
+    const arts = listArticles();
+    const hits = [];
+    for (const a of arts) {
+      const pub = readJson(path.join(articleDir(a.id), "publish.json"), {});
+      if (String(pub.media_id || "").trim() !== mid) continue;
+      if (pub.deleted_from_draft_box === true) {
+        hits.push({ id: a.id, already: true });
+        continue;
+      }
+      const next = Object.assign({}, pub, {
+        deleted_from_draft_box: true,
+        deleted_at: at || new Date(now()).toISOString(),
+      });
+      writeJson(path.join(articleDir(a.id), "publish.json"), next);
+      hits.push({ id: a.id, already: false });
+    }
+    return { ok: true, media_id: mid, articles: hits };
+  }
+
+  /**
+   * 一张人话状态板：一眼知道「你要不要动手、动哪一步」。
+   * 双车道：human_draft_box（need_you）≠ machine_ready（本机可推箱）。
+   */
+  function statusBoard() {
+    const rawList = listArticles();
+    const articles = rawList.map(describeArticle).map(boardSafeRow);
+    const needYou = articles.filter((r) => r.who === "you");
+    const botDoing = articles.filter((r) => r.who === "bot");
+    const done = articles.filter((r) => r.who === "done");
+    let machineReadyCount = 0;
+    for (const a of rawList) {
+      const check = inspectReadiness({ readFileOr }, a);
+      if (check.machine_ready) machineReadyCount += 1;
+    }
+    let headline = "现在没有稿件。";
+    let you_do = "";
+    if (needYou.length) {
+      headline =
+        "有 " +
+        needYou.length +
+        " 篇已经进了微信草稿箱。机器这边做完了，只差你在公众号后台点一下发表。";
+      you_do =
+        "打开微信公众号后台 → 草稿箱 → 任选一篇核对后点「发表」。发完回来跟我说标题即可，我会回填阅读。";
+    } else if (botDoing.length) {
+      headline = "有 " + botDoing.length + " 篇机器还在推进，你现在不用动手。";
+    } else if (done.length) {
+      headline = "近期稿件都已发布，等阅读数据。";
+    }
+    const lines = [];
+    lines.push(headline);
+    if (you_do) {
+      lines.push("");
+      lines.push("你要做的：");
+      lines.push(you_do);
+    }
+    if (needYou.length) {
+      lines.push("");
+      lines.push("等你发表的稿：");
+      for (const r of needYou) lines.push("- 「" + r.title + "」");
+    }
+    if (botDoing.length) {
+      lines.push("");
+      lines.push("机器还在做的：");
+      for (const r of botDoing.slice(0, 5)) {
+        lines.push("- 「" + r.title + "」· " + r.status + (r.detail ? "（" + r.detail + "）" : ""));
+      }
+    }
+    /* 板级现实核对：有待发表稿 ⇒ 默认 NEEDS WORK（对齐 Agency Reality Checker）。 */
+    let reality_check = null;
+    if (needYou.length) {
+      const sample = needYou[0].reality_check || null;
+      reality_check = sample || {
+        verdict: "NEEDS WORK",
+        reason: "有稿在草稿箱，等人发表",
+        checks: [
+          { ok: true, label: "草稿箱有待发稿 ×" + needYou.length },
+          { ok: false, label: "人已点发表" },
+        ],
+      };
+    } else if (done.length && !botDoing.length) {
+      reality_check = {
+        verdict: "READY",
+        reason: "近期稿件已发布",
+        checks: [{ ok: true, label: "已发布 ×" + done.length }],
+      };
+    }
+
+    return {
+      ok: true,
+      headline,
+      you_do,
+      need_you: needYou,
+      bot_doing: botDoing,
+      done,
+      articles,
+      reality_check,
+      text: lines.join("\n"),
+      /* 双车道显式字段：勿把两者都口语成「待发」而不加前缀 */
+      human_draft_box_count: needYou.length,
+      machine_ready_count: machineReadyCount,
+      lanes: {
+        human_draft_box: needYou.map((r) => ({ id: r.id, title: r.title })),
+        machine_ready_count: machineReadyCount,
+      },
+    };
   }
 
   /**
@@ -847,6 +1022,7 @@ function createWechatPipeline(opts = {}) {
     advance,
     stampStage,
     saveDraft,
+    setTitle,
     reviewArticle,
     overrideReview,
     renderHtml,
@@ -856,6 +1032,9 @@ function createWechatPipeline(opts = {}) {
     recordMetrics,
     evaluate,
     listArticles,
+    describeArticle,
+    statusBoard,
+    markDeletedFromDraftBox,
     funnel,
     loadArticle,
     readFileOr,
@@ -868,9 +1047,13 @@ function createWechatPipeline(opts = {}) {
 module.exports = {
   createWechatPipeline,
   reviewContent,
+  extractDigestFromDraft,
+  ensureDigest,
   humannessScore,
   scoreTopic,
   STAGES,
   BANNED_TITLE_WORDS,
   BANNED_ABSOLUTE,
+  isInDraftBoxForHuman,
+  isRemovedFromDraftBox,
 };

@@ -3922,18 +3922,30 @@
       }
       progressEl.style.display = "flex";
       progressEl.dataset.state = st.active ? st.phase : st.doneCount ? "done" : "idle";
-      /* turn_end 有可能丢帧（同一秒里被下一帧覆盖）。完成态自己带一个退场计时，
-         并且只挂一次，避免每条进度帧都排一个 setTimeout。 */
+      /* 完成态必须**退干净**：收工后再来的进度帧（心跳/迟到帧）不能把它重新点亮。
+         以前只有 retireTimer，一个迟到的帧就会把它画回来，然后一直停在
+         「这一步已经做完 ✓ 9」——看着像还有事没做完。现在退场后打 retired 标记，
+         只有下一轮真的 active 才允许重新出现。 */
       if (!st.active && st.doneCount > 0) {
+        if (progressEl.dataset.retired === "1") {
+          progressEl.style.display = "none";
+          progressTextEl.textContent = "";
+          progressStepEl.textContent = "";
+          return;
+        }
         if (!progressEl.dataset.retireTimer) {
           progressEl.dataset.retireTimer = "1";
           setTimeout(() => {
-            if (progressEl && !progressStore.state.active) progressEl.style.display = "none";
+            if (progressEl && !progressStore.state.active) {
+              progressEl.style.display = "none";
+              progressEl.dataset.retired = "1";
+            }
             if (progressEl) delete progressEl.dataset.retireTimer;
           }, 2500);
         }
       } else if (st.active) {
         if (progressEl) delete progressEl.dataset.retireTimer;
+        if (progressEl) delete progressEl.dataset.retired;
       }
       progressTextEl.textContent = progressLabel(st);
       // total 是 kernel 真正交回来的 effect 数；不猜、不用固定动画。
@@ -3961,7 +3973,11 @@
       // §5.7 is about progress while working; once finished it must not leave a
       // permanent "still running" impression, so the row retires shortly after.
       setTimeout(() => {
-        if (progressEl && !progressStore.state.active) progressEl.style.display = "none";
+        if (progressEl && !progressStore.state.active) {
+          progressEl.style.display = "none";
+          /* 和 renderProgressRow 共用同一个退场标记：收工后不允许迟到帧再点亮。 */
+          progressEl.dataset.retired = "1";
+        }
         /* 进度带和进度行是同一条工作线：收工时一起退场，别留一行「执行工具」在对话里。 */
         const stepsEl = document.getElementById("agent-step-live");
         if (stepsEl && !progressStore.state.active) stepsEl.style.display = "none";

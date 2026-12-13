@@ -409,6 +409,17 @@ async function main() {
     ? ok("GP-97 host_ffi.js: host_continuing 事件在 delivery 之前")
     : bad("GP-97 continuing emission", "missing host_continuing raw event");
 
+  /* ---- 7) 完成态必须退干净（第 33 轮 UI 修复的接线） ----
+     事故：回合结束后迟到的心跳帧把进度行重新点亮成「这一步已经做完 ✓ 9」，
+     然后一直停在那里——看着像还有事没做完。修法是退场后打 retired 标记，
+     只有下一轮 active 才允许重新出现。这里锁住这条规则没被后来的人删掉。 */
+  /dataset\.retired\s*=\s*"1"/.test(html) && /dataset\.retired\s*===\s*"1"/.test(html)
+    ? ok("GP-97 完成态退场：retired 标记写入 + 迟到帧短路")
+    : bad("GP-97 retire rule", "missing retired marker in index.html");
+  /if\s*\(st\.active\)\s*\{[\s\S]{0,120}delete\s+progressEl\.dataset\.retired/.test(html)
+    ? ok("GP-97 新一轮 active 清掉 retired，进度行能重新出现")
+    : bad("GP-97 retire reset", "active turn does not clear retired");
+
   console.log("\n" + PASS + " passed, " + FAIL + " failed");
   process.exit(FAIL > 0 ? 1 : 0);
 }
