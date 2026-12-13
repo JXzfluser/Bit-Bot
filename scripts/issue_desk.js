@@ -89,6 +89,78 @@ function readIssues() {
   catch (e) { const err = new Error("gh 返回不是 JSON：" + e.message); err.code = "gh_bad_json"; throw err; }
 }
 
+/**
+ * 施工单 + 证据：巡检接单后落的那张单，和关单时留下的那份证据，都让人在页面上看得到。
+ *
+ * 为什么不是再存一份状态：施工单本来就是文件（`harness/reports/issue-queue/<n>.md`），
+ * 证据本来就是 issue 里的一条评论（带 `<!-- bot:evidence issue=n -->`）。这里只读，不写。
+ */
+function workorderDir() {
+  return process.env.BITBOT_WORKORDER_DIR || path.join(REPO, "harness", "reports", "issue-queue");
+}
+
+function workorderOf(n) {
+  const file = path.join(workorderDir(), String(n) + ".md");
+  try {
+    const text = fs.readFileSync(file, "utf8");
+    return { exists: true, path: path.relative(REPO, file), text, mtime: Math.round(fs.statSync(file).mtimeMs) };
+  } catch (_) {
+    return { exists: false, path: path.relative(REPO, file), text: "" };
+  }
+}
+
+const EVIDENCE_MARK = /<!--\s*bot:evidence issue=(\d+)\s*-->/;
+
+/** 从 issue 评论里捞最后一份证据（关单成功与否都贴，靠标题里的字判过的没）。 */
+function evidenceOf(comments) {
+  const list = Array.isArray(comments) ? comments : [];
+  for (let i = list.length - 1; i >= 0; i -= 1) {
+    const body = String((list[i] && list[i].body) || "");
+    const m = EVIDENCE_MARK.exec(body);
+    if (!m) continue;
+    const line = (label) => {
+      const hit = new RegExp("- " + label + "：(.+)").exec(body);
+      return hit ? hit[1].trim() : "";
+    };
+    const gatesRaw = line("门禁");
+    const gates = {};
+    for (const part of gatesRaw.split("，").map((x) => x.trim()).filter(Boolean)) {
+      const g = /^(\S+)\s+(\d+)\/(\d+)$/.exec(part);
+      if (g) gates[g[1]] = { pass: Number(g[2]), fail: Number(g[3]) };
+    }
+    return {
+      ok: /证据过关，关单/.test(body),
+      commit: (line("commit") || "").replace(/`/g, ""),
+      gates,
+      evals: line("必查"),
+      changed: (line("改动").match(/`[^`]+`/g) || []).map((x) => x.slice(1, -1)),
+      artifacts: (line("产物").match(/`[^`]+`/g) || []).map((x) => x.slice(1, -1)),
+      at: (list[i] && list[i].createdAt) || "",
+      body,
+    };
+  }
+  return null;
+}
+
+function packOf(n) {
+  const r = runGh(["issue", "view", String(n), "--json", "number,title,state,labels,comments,url"]);
+  if (r.code !== 0) {
+    const e = new Error(r.err || r.out || "gh issue view 失败");
+    e.code = "gh_failed";
+    throw e;
+  }
+  const raw = JSON.parse(r.out || "{}");
+  const labels = (raw.labels || []).map((l) => (typeof l === "string" ? l : l.name));
+  return {
+    n: Number(raw.number || n),
+    title: raw.title || "",
+    closed: String(raw.state).toUpperCase() === "CLOSED",
+    stage: labels.find((l) => STAGE_LABEL[l]) ? STAGE_LABEL[labels.find((l) => STAGE_LABEL[l])].key : null,
+    workorder: workorderOf(n),
+    evidence: evidenceOf(raw.comments),
+  };
+}
+
 /** 跑 issue_loop 的子命令，把 rc / stdout / stderr 原样交回页面（不替它编结果）。 */
 function runLoop(args, input) {
   const r = spawnSync(process.execPath, [LOOP].concat(args), {
@@ -266,6 +338,16 @@ function makeDeskHandler(opts) {
       return sendJson(res, r.rc === 0 ? 200 : 409, { ok: r.rc === 0, rc: r.rc, out: r.out, err: r.err });
     }
 
+    if (p === "/api/pack" && req.method === "GET") {
+      const n = Number(url.searchParams.get("n"));
+      if (!n) return sendJson(res, 400, { ok: false, error: "need_issue_number" });
+      try {
+        return sendJson(res, 200, { ok: true, pack: packOf(n) });
+      } catch (e) {
+        return sendJson(res, 502, { ok: false, error: e.code || "gh_failed", detail: String(e.message || e) });
+      }
+    }
+
     if (p === "/api/patrol" && req.method === "GET") {
       return sendJson(res, 200, { ok: true, state: patrolState, intervalSec: patrolIntervalSec(), enabled: Boolean(patrolTimer) });
     }
@@ -329,6 +411,6 @@ function main(argv) {
   desk.server.on("error", (e) => { process.stderr.write("需求台起不来：" + e.message + "\n"); process.exit(1); });
 }
 
-module.exports = { shapeIssues, clipboardErrs, createDesk, makeDeskHandler, readIssues, htmlInfo, localOnly, stripMount, runPatrol, startPatrol, stopPatrol, patrolIntervalSec };
+module.exports = { shapeIssues, clipboardErrs, createDesk, makeDeskHandler, readIssues, htmlInfo, localOnly, stripMount, runPatrol, startPatrol, stopPatrol, patrolIntervalSec, workorderOf, evidenceOf, packOf, workorderDir };
 
 if (require.main === module) main(process.argv.slice(2));

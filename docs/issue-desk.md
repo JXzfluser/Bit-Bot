@@ -39,6 +39,7 @@ node scripts/issue_desk.js --port 7788 --open
 - `POST /api/claim` → `issue_loop claim <n> --apply`
 - `POST /api/close` → `issue_loop close <n> --evidence <tmp>`
 - `GET /api/issues` → `gh issue list --json …`
+- `GET /api/pack?n=<n>` → 一条单的「包」：施工单（读 `harness/reports/issue-queue/<n>.md`）+ 证据（读 issue 评论里的 `<!-- bot:evidence issue=n -->`）
 - `GET /api/patrol` → 巡检状态（间隔、上次跑的时间、接了几张）
 - `POST /api/patrol` → `issue_loop drain --apply`：扫 `bot:queued`、出计划、认领、落施工单
 
@@ -52,6 +53,16 @@ node scripts/issue_desk.js --port 7788 --open
 - 接到的单 **出计划 → 打 `bot:building` → 写一张施工单** 到 `harness/reports/issue-queue/<n>.md`（四角色、四条关单闸、开工命令）；
 - **不自动关单**。关单仍然只走 `close` 的证据判定 —— 自动线只到「接单」和「施工单」，毕业证不自己发；
 - 运行时挂载时一起启动（`startPatrol({round:"runtime"})`），日志在 `<data>/desktop/patrol/issue-patrol.log`；`BITBOT_ISSUE_PATROL=0` 可关。
+
+## 三之三、施工单与证据都在页面上
+
+巡检把单接走之后，人在页面上能看见 Bot 打算怎么做，以及上次交了什么：
+
+- 点开一单，详情下面就是**施工单全文**（四角色分工 + 四条关单闸 + 开工命令），可折叠，附「复制关单命令」；
+- 已关的单多一张**证据卡**：commit、各组门禁的 pass/fail、改了哪几个文件、产物几项；
+- 两样都是**只读**：施工单读文件、证据读 issue 评论，页面不另存一份状态（`/api/pack` 全程不写 GitHub）。
+- 没有施工单的单不报错，只写一句「巡检接单时会落一张到 …」——没做就是没做，不装作有。
+- 支持 `?n=41` 深链：从聊天里贴个链接过来，落地就是那一单。
 
 ## 四、热加载
 

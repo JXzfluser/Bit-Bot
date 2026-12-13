@@ -1,6 +1,7 @@
 # BitBot 自主迭代 Backlog
 
-更新：2026-12-13（第 55 轮：巡检 `drain` —— 扫 `bot:queued` 自动分工+认领+落施工单，需求台/运行时每 180s 自动扫；**自动线不关单**；`prove_issue_loop` 44→53、`prove_issue_desk` 30→38；#41）
+更新：2026-12-13（第 56 轮：施工单与证据进页面（`/api/pack` 只读）+ 修 `guessType` 误判；`prove_issue_desk` 38→48、`prove_issue_loop` 53→56；#42/#43。
+旧：2026-12-13（第 55 轮：巡检 `drain` —— 扫 `bot:queued` 自动分工+认领+落施工单，需求台/运行时每 180s 自动扫；**自动线不关单**；`prove_issue_loop` 44→53、`prove_issue_desk` 30→38；#41）
 
 北极星：Bot 驱动的一个人的内容团队 OS，每周由 Bot 自主推进到「待发、人只审批」的闭环篇数。
 
@@ -8,6 +9,8 @@
 
 | 优先级 | 任务 | 状态 | 验收标准 | 证据 / 产物 | 负责人 |
 | --- | --- | --- | --- | --- | --- |
+| P0 | 需求台：施工单与证据进详情页（只读，`?n=` 深链） | done | `/api/pack?n=` 只读文件与评论、不写 GitHub；没施工单不报错；页面有施工单区+复制关单命令+证据卡；`?n=` 直落某单 | `scripts/issue_desk.js` `packOf`、`hosts/web/issue.html`、`prove_issue_desk` 48/0；#42；第 56 轮 | 产品 + Host |
+| P0 | 修 `guessType` 误判：正文「不报错」被当 bug | done | 标题优先、否定式先摘；`prove_issue_loop` P6b–P6d 正反例；旧施工单不回填 | `scripts/issue_loop.js` `typeSignal`、`prove_issue_loop` 56/0、`D-033`；#43；第 56 轮 | 产品 |
 | P0 | 巡检：单进来自动接（分工→认领→施工单），不自动关单 | done | dry-run 不写 GitHub；apply 真改 label 并落 `harness/reports/issue-queue/<n>.md`（四角色+四闸）；已 building 不重复认领；巡检全程不调 `gh issue close`；运行时挂载即启动 | `scripts/issue_loop.js` `drain`、`scripts/issue_desk.js` `startPatrol`、`hosts/web/issue.html` 巡检条、`prove_issue_loop` 53/0、`prove_issue_desk` 38/0、`D-032`、#41；第 55 轮 | 产品 + Host |
 | P0 | 需求台挂进产品 origin（/issue-desk/ + 本机管理员闸） | done | 页面与 api 同源、一个进程；`/issue-desk` 302 到带斜杠；非本机非管理员 403；网页壳顶栏有入口；`gate --all` 64/64 | `scripts/issue_desk.js` `makeDeskHandler`、`hosts/shared/runtime_server.js`、`hosts/web/index.html`、`prove_issue_desk` 30/0、`D-031`、#40；第 54 轮 | 产品 + Host |
 | P0 | 需求台：在产品里看/提/领/关 issue + 热加载 | done | 页面阶段全由 label 翻出；三个写动作 spawn `issue_loop`；证据不合格 409 且不关单；改 HTML 靠 `/api/version` 自动 reload；`gate --all` 64/64 | `scripts/issue_desk.js`、`hosts/web/issue.html`、`prove_issue_desk` 22/0、`docs/issue-desk.md`、`D-030`、#39；第 53 轮 | 产品 + Harness |

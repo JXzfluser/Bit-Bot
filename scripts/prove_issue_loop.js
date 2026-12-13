@@ -137,6 +137,9 @@ ok("P3 其余判 feature", guessType("加一个 issue 入口", "") === "feature"
 ok("P4 feature 四角色齐全且有序", rolesFor("feature").join(",") === "product,arch,eng,qa");
 ok("P5 bug 只要实现+验证", rolesFor("bug").join(",") === "eng,qa");
 ok("P6 未知类型不崩，落回 feature", rolesFor("whatever").length === 4);
+ok("P6b 标题没信号时看正文（「按钮坏了」仍判 bug）", guessType("草稿箱那个按钮", "点了没反应，坏了") === "bug");
+ok("P6c 正文里的否定表达不算 bug 信号", guessType("需求台：把施工单与证据摆到页面上", "没施工单的单不报错，也不抛异常") === "feature");
+ok("P6d 标题优先于正文：标题说坏了就是 bug", guessType("草稿箱按钮点了没反应，坏了", "希望补一个只读的施工单面板与证据区") === "bug");
 
 const plan = planComment({ number: 7, title: "加一个 issue 入口", body: "每次需求都建 issue，Bot 自动接单处理。", type: "feature" });
 ok("P7 计划里有四个角色行", ["product", "arch", "eng", "qa"].every((r) => plan.includes("| " + r + " |")));

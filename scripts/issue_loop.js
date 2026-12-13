@@ -101,11 +101,24 @@ function repoSlug() {
 /* ---------- 纯函数：分类 / 分工 / 计划评论 ---------- */
 
 /** 需求属于哪一类。只影响默认角色集合，不影响能不能做。 */
+/**
+ * 类型从**标题**先看：那是需求自己的话。
+ * 正文只作兜底 —— 阶段说明里写「不报错」「不会失败」很正常，
+ * 拼在一起匹配会把功能需求判成 bug，而巡检是按类型自动分工的（D-033）。
+ */
+const BUG_WORDS = /坏了|不对|失败|报错|异常|回归|bug|修一下|修复|卡住/;
+const DOC_WORDS = /文档|说明|口径|README|写清楚|规范/;
+const NEGATED = /(不|别|不会|不再|没|没有|避免)\s*(抛|出|会|再)?\s*(报错|失败|卡住|异常)/g;
+
+function typeSignal(text) {
+  const t = String(text || "").toLowerCase().replace(NEGATED, "（否定）");
+  if (BUG_WORDS.test(t)) return "bug";
+  if (DOC_WORDS.test(t)) return "doc";
+  return "";
+}
+
 function guessType(title, body) {
-  const t = ((title || "") + "\n" + (body || "")).toLowerCase();
-  if (/坏了|不对|失败|报错|异常|回归|bug|修一下|修复|卡住/.test(t)) return "bug";
-  if (/文档|说明|口径|README|写清楚|规范/.test(t)) return "doc";
-  return "feature";
+  return typeSignal(title) || typeSignal(body) || "feature";
 }
 
 function rolesFor(type) {

@@ -19,7 +19,7 @@ const http = require("http");
 const { spawnSync } = require("child_process");
 
 const REPO = path.resolve(__dirname, "..");
-const { shapeIssues, clipboardErrs, createDesk, localOnly, stripMount, makeDeskHandler, patrolIntervalSec } = require(path.join(REPO, "scripts", "issue_desk.js"));
+const { shapeIssues, clipboardErrs, createDesk, localOnly, stripMount, makeDeskHandler, patrolIntervalSec, workorderOf, evidenceOf } = require(path.join(REPO, "scripts", "issue_desk.js"));
 
 let pass = 0;
 let fail = 0;
@@ -157,9 +157,13 @@ function req(method, p, body) {
 
   reset();
   const HEAD = spawnSync("git", ["rev-parse", "HEAD"], { cwd: REPO, encoding: "utf8" }).stdout.trim();
+  /* 清单必须是 HEAD 这次真改过的文件 —— 门禁自己也不许贴假清单 */
+  const HEAD_FILES = spawnSync("git", ["show", "--name-only", "--format=", HEAD], { cwd: REPO, encoding: "utf8" })
+    .stdout.split("\n").map((x) => x.trim()).filter(Boolean)
+    .filter((f) => ["harness/", "docs/", "scripts/", "hosts/web/", "hosts/shared/"].some((p) => f.startsWith(p)));
   const goodClose = await req("POST", "/api/close", { n: 39, evidence: { issue: 39, commit: HEAD,
     gates: { gate_all: { pass: 63, fail: 0 } }, evals: { eval_wechat: "PASS", harness_audit: "82/0", check_harness: "128/0" },
-    changed: ["scripts/issue_desk.js", "hosts/web/issue.html"] } });
+    changed: HEAD_FILES.length ? HEAD_FILES : ["scripts/issue_desk.js"] } });
   ok("D10 证据合格 → 200 并真的关单", goodClose.status === 200 && /issue close 39/.test(read("closed.log")), goodClose.text.slice(0, 160));
 
   const bad = await req("GET", "/api/nope");
@@ -230,6 +234,48 @@ function req(method, p, body) {
   ok("D20 页面有巡检条与「立即巡检」按钮", /id="patrolText"/.test(pageHtml) && /id="patrolNow"/.test(pageHtml) && /api\/patrol/.test(pageHtml));
   ok("D21 运行时挂载时启动巡检（不靠外部 cron）", /startPatrol\(\{ round: "runtime" \}\)/.test(rt));
   ok("D21b 巡检默认 3 分钟、可用 env 关掉", patrolIntervalSec() === 180 && process.env.BITBOT_ISSUE_PATROL === undefined);
+
+  /* ---- D22–D26 施工单与证据：巡检落的那张单、关单留的那份证据，页面上看得见 ---- */
+  ok("D22 施工单能读（路径 + 正文）", (() => {
+    const w = workorderOf(41);
+    return w.exists === true && /# #41/.test(w.text) && /关单四条/.test(w.text) && w.path.endsWith("41.md");
+  })());
+  ok("D22b 没接单就没有施工单，也不抛", (() => {
+    const w = workorderOf(9999);
+    return w.exists === false && w.text === "";
+  })());
+
+  const EV_BODY = [
+    "## 证据过关，关单", "",
+    "- commit：`deadbeefcafe`",
+    "- 门禁：gate_all 64/0，prove_issue_desk 38/0",
+    "- 必查：eval_wechat=PASS，harness_audit=47/0，check_harness=128/0",
+    "- 改动：`scripts/issue_desk.js`、`hosts/web/issue.html`",
+    "- 产物：`harness/reports/issue-queue/41.md`", "",
+    "<!-- bot:evidence issue=41 -->",
+  ].join("\n");
+  const evOK = evidenceOf([{ body: "普通评论" }, { body: EV_BODY, createdAt: "2026-12-13T10:00:00Z" }]);
+  ok("D23 证据从评论里翻出来（commit/门禁/改动/产物）",
+    evOK && evOK.ok === true && evOK.commit === "deadbeefcafe" && evOK.gates.gate_all.pass === 64
+      && evOK.changed.length === 2 && evOK.artifacts.length === 1, JSON.stringify(evOK && evOK.gates));
+  ok("D23b 「证据不全」的那条也认得出来，不会当成过关",
+    (() => { const e = evidenceOf([{ body: "## 证据不全，单不关\n\n- commit：`x`\n\n<!-- bot:evidence issue=41 -->" }]); return e && e.ok === false; })());
+  ok("D23c 没有证据评论 → null，不瞎编", evidenceOf([{ body: "普通评论" }]) === null);
+
+  reset();
+  fs.writeFileSync(path.join(LOG, "issue-41.json"), JSON.stringify({
+    number: 41, title: "让需求台自己盯单", state: "CLOSED", url: "https://x/41",
+    labels: [{ name: "bot:done" }, { name: "req" }], comments: [{ body: EV_BODY }],
+  }));
+  const packOK = await req("GET", "/api/pack?n=41");
+  ok("D24 /api/pack 同时给出施工单与证据", packOK.status === 200 && packOK.json.pack.workorder.exists === true
+    && packOK.json.pack.evidence.commit === "deadbeefcafe", packOK.text.slice(0, 120));
+  ok("D24b 读 pack 不写 GitHub（没 comment/edit/close）",
+    read("comments.log") === "" && read("edits.log") === "" && read("closed.log") === "");
+  ok("D24c 缺单号 → 400，不乱猜", (await req("GET", "/api/pack")).status === 400);
+  ok("D25b 页面支持 ?n= 直接落到某一单", /URLSearchParams\(location\.search\)\.get\("n"\)/.test(pageHtml));
+  ok("D25 页面有施工单/证据区与「复制关单命令」", /id="packBox"/.test(pageHtml) && /api\/pack\?n=/.test(pageHtml)
+    && /复制关单命令/.test(pageHtml) && /施工单/.test(pageHtml));
 
   desk.server.close();
   process.stdout.write("\nPASS=" + pass + " FAIL=" + fail + "\n");

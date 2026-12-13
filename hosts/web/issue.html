@@ -100,6 +100,7 @@
       <h2>详情</h2>
       <div class="pad" id="detail"><div class="empty">左边选一条</div></div>
     </div>
+    <div class="box" id="packBox"><div class="hint" style="padding:10px 18px">施工单与证据会显示在这里</div></div>
     <div class="box" id="closeBox" hidden>
       <h2>关单：只认证据</h2>
       <div class="pad">
@@ -183,10 +184,51 @@
     $("evCommit").value = "";
     $("evPass").value = ""; $("evFail").value = "0";
     $("evChanged").value = "";
+    $("packBox").innerHTML = '<div class="hint">读施工单…</div>';
+    loadPack(it.n);
     const claim = $("claimBtn");
     if (claim) claim.onclick = () => doClaim(it.n);
     const tg = $("closeToggle");
     if (tg) tg.onclick = () => { $("closeBox").hidden = false; $("evCommit").focus(); };
+  }
+
+  let packSeq = 0;
+  async function loadPack(n) {
+    const seq = ++packSeq;
+    const r = await api("api/pack?n=" + n);
+    if (seq !== packSeq) return;
+    const box = $("packBox");
+    if (!box) return;
+    if (!r.ok) { box.innerHTML = '<div class="hint">施工单读不到：' + esc(r.error || "") + "</div>"; return; }
+    const pk = r.pack || {};
+    const wo = pk.workorder || {};
+    const ev = pk.evidence;
+    const parts = [];
+
+    if (wo.exists) {
+      parts.push('<details open><summary>施工单 <span class="hint">' + esc(wo.path) + "</span></summary>" +
+        '<pre style="background:#fbf9f4;color:#3a352c;border:1px solid #e8e4dc;max-height:320px">' + esc(wo.text) + "</pre>" +
+        '<button type="button" id="copyClose">复制关单命令</button></details>');
+    } else {
+      parts.push('<div class="hint">还没有施工单 —— 巡检接单时会落一张到 <code>harness/reports/issue-queue/' + n + ".md</code>。</div>");
+    }
+
+    if (ev) {
+      const gates = Object.entries(ev.gates || {}).map(([k, v]) => k + " " + v.pass + "/" + v.fail).join("，");
+      parts.push('<div class="box" style="margin-top:10px"><h2>证据' + (ev.ok ? "（过关）" : "（不全）") + "</h2><div class=\"pad\">" +
+        '<div class="hint">commit：<code>' + esc(ev.commit || "（无）") + "</code></div>" +
+        '<div class="hint">门禁：' + esc(gates || "（无）") + "</div>" +
+        '<div class="hint">改动 ' + (ev.changed || []).length + " 个文件" +
+        ((ev.artifacts || []).length ? "　·　产物 " + ev.artifacts.length + " 项" : "") + "</div></div></div>");
+    }
+    box.innerHTML = parts.join("");
+    const cp = $("copyClose");
+    if (cp) {
+      cp.onclick = async () => {
+        const cmd = "node scripts/issue_loop.js close " + n + " --evidence /tmp/ev-" + n + ".json";
+        try { await navigator.clipboard.writeText(cmd); cp.textContent = "已复制：" + cmd; } catch (_) { cp.textContent = cmd; }
+      };
+    }
   }
 
   async function refresh(first) {
@@ -200,6 +242,10 @@
     $("counts").innerHTML = countsText(r.counts);
     render();
     if (first || (current && !all.some((x) => x.n === current))) {
+      /* ?n=41 直接落到某一条：从聊天里贴个链接过来就能对着那一单说话 */
+      const want = Number(new URLSearchParams(location.search).get("n"));
+      const picked = want && all.find((x) => x.n === want);
+      if (picked) { select(picked.n); return; }
       const firstOpen = all.find((x) => !x.closed) || all[0];
       if (firstOpen && !current) select(firstOpen.n);
       else if (current && !all.some((x) => x.n === current)) { current = null; $("detail").innerHTML = '<div class="empty">这条不在了</div>'; }
