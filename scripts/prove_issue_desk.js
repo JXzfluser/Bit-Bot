@@ -368,6 +368,14 @@ function req(method, p, body) {
       return /(^|[^.\w])t\("issueCard/.test(broken);
     })());
 
+  /* 关单失败不许只说「没过」：必须把最后一行证据摆到卡上，全文进详情。 */
+  ok("D40 关单失败时卡上带出「哪条证据没过」（取 out 末行，全文进详情）",
+    /const why = lines\.length \? lines\[lines\.length - 1\]/.test(shellHtml) &&
+    /tr\("issueCardCloseRejected", \{ why \}\)/.test(shellHtml) &&
+    /class="bic-out"|"bic-out"/.test(shellHtml));
+  ok("D40b 三语都带 {why} 插值（不许英文漏占位）",
+    (shellHtml.match(/issueCardCloseRejected: "[^"]*\{why\}/g) || []).length === 3);
+
   desk.server.close();
   process.stdout.write("\nPASS=" + pass + " FAIL=" + fail + "\n");
   process.exit(fail === 0 ? 0 : 1);

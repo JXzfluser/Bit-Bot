@@ -21619,7 +21619,7 @@
         issueCardClaimFailed: "没开成：{err}",
         issueCardClosing: "跑门禁取证中…（约 1 分钟，别关窗口）",
         issueCardClosedOk: "已关单，证据在下面",
-        issueCardCloseRejected: "证据没过（门禁红 / 改动不在 commit 里），单没关",
+        issueCardCloseRejected: "证据没过（门禁红 / 改动不在 commit 里），单没关：{why}",
         issueCardCloseFailed: "没关成：{err}",
         composerTitleSwitchModel: "切换模型",
         composerTitleVoice: "语音输入（Ctrl/Cmd+D）",
@@ -23597,7 +23597,7 @@
         issueCardClaimFailed: "沒開成：{err}",
         issueCardClosing: "跑門禁取證中…（約 1 分鐘，別關視窗）",
         issueCardClosedOk: "已關單，證據在下面",
-        issueCardCloseRejected: "證據沒過（門禁紅 / 改動不在 commit 裡），單沒關",
+        issueCardCloseRejected: "證據沒過（門禁紅 / 改動不在 commit 裡），單沒關：{why}",
         issueCardCloseFailed: "沒關成：{err}",
         composerTitleSwitchModel: "切換模型",
         composerTitleVoice: "語音輸入（Ctrl/Cmd+D）",
@@ -25571,7 +25571,7 @@
         issueCardClaimFailed: "Could not start: {err}",
         issueCardClosing: "Running the gates for evidence… (about a minute, keep this window open)",
         issueCardClosedOk: "Issue closed, evidence below",
-        issueCardCloseRejected: "Evidence rejected (red gate / changed not in commit) — the issue stays open",
+        issueCardCloseRejected: "Evidence rejected (red gate / changed not in commit) — the issue stays open: {why}",
         issueCardCloseFailed: "Could not close: {err}",
         composerTitleSwitchModel: "Switch model",
         composerTitleVoice: "Voice input (Ctrl/Cmd+D)",
@@ -31337,6 +31337,7 @@
     ".bic-detail code{background:var(--code-bg);border-radius:6px;padding:0 4px;font-size:12px}",
     ".bic-more{border:0;background:transparent;color:var(--accent);cursor:pointer;font-size:var(--text-sm,13px);padding:0}",
     ".bic-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:2px}",
+    ".bic-out{margin:6px 0 0;padding:6px 8px;border-radius:6px;background:var(--input-bg);color:var(--muted);font-size:12px;line-height:1.5;white-space:pre-wrap}",
     ".bic-act{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:8px;padding:4px 10px;font-size:var(--text-sm,13px);cursor:pointer}",
     ".bic-act.is-primary{border-color:var(--accent);color:var(--accent)}",
     ".bic-act[disabled]{opacity:.55;cursor:progress}",
@@ -31524,9 +31525,18 @@
       rt().call("issue.close", num).then((res) => {
         actClose.disabled = false;
         if (!res || !res.ok) {
+          /* 失败要能自证：把「哪条证据没过」最后一行直接摆在卡上，全文放进详情，
+             否则界面只会说「没过」，人还得回终端重跑一遍才知道为什么。 */
+          const lines = String((res && res.out) || "").split("\n").map((x) => x.trim()).filter(Boolean);
+          const why = lines.length ? lines[lines.length - 1] : ((res && res.error) || "unknown");
           actNote.textContent = (res && res.error === "evidence_rejected")
-            ? tr("issueCardCloseRejected")
-            : tr("issueCardCloseFailed", { err: (res && res.error) || "unknown" });
+            ? tr("issueCardCloseRejected", { why })
+            : tr("issueCardCloseFailed", { err: why });
+          if (lines.length) {
+            detail.hidden = false;
+            const pre = node("pre", "bic-out", lines.slice(-6).join("\n"));
+            detail.appendChild(pre);
+          }
           tick();
           return;
         }
