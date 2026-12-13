@@ -207,3 +207,21 @@ Box 一开机就 `Cannot find module`，只是没人打完包再 require 一遍�
 `--fix-digest` 先写本机再发，`--force-digest` 是显式逃生门（会原样写回后台，必须人有意为之）；
 ② 顺手把本机 4 篇坏摘要修掉：后台有真值的抄后台（它是人已经看过的），否则用正文里那句，挑不出来就留着报；
 ③ 结论：**判据要贴在写入点上，不能只贴在盘点脚本里**——同一份判断，写之前跑才拦得住。验收：`prove_publish_readiness` P19–P23。
+
+## D-029 需求走 issue：Bot 自己接单，但只有门禁能关单（2026-12-13，第 52 轮）
+症状：51 轮下来每条需求只活在对话里。没有编号、没有状态、没有验收物，下一轮开工只能翻
+几千行日志猜「上次做到哪」；更贵的是「做完了」全靠 Bot 自己说，没有一处能被别的会话复跑。
+决策：① 需求一律进 GitHub issue（`scripts/issue_loop.js open`），带 `req`/`bot:queued`/`role/*`；
+② `tick` 出计划就写死四个角色各交什么、四条验收，**不让模型每轮自由发挥验收标准**；
+③ 关单只走 `close --evidence`，证据四种硬东西缺一不可：门禁 `fail=0` 且 `pass>0`、
+`git cat-file -e <sha>` 认、改动全在 `harness/ docs/ scripts/`、三项必查有结果——
+不全就 `rc=2`，只把差在哪贴在 issue 里，不关；④ 通道不 push、不开 PR、不动 `hosts/` `data/`，
+发表/群发仍永远人点。验收：`prove_issue_loop` 40/0，进 `gate --all`（63 道）。
+
+## D-030 需求台放进产品里：页面只消费真 label，动作只走唯一写者（2026-12-13，第 53 轮）
+症状：第 52 轮把 issue 通道做出来了，但它只活在命令行——用户在产品界面上「看不见」，等于没交付。
+决策：① 新增 `scripts/issue_desk.js`（只绑 127.0.0.1）+ `hosts/web/issue.html`：列表/阶段/角色全部由
+`gh issue list` 的 label 翻出来，前端不自己推断；② 建单/认领/关单三个动作一律 spawn `issue_loop`，
+页面不存第二份状态；关单证据不合格回 `409`（业务结论），不冒充 500；③ 热加载按「每请求重读 + `/api/version`
+的 mtime+sha1」实现，改文件即生效，不做构建；④ 关单证据的允许目录加 `hosts/web/`（这棵子树干净、属产品界面），
+`hosts/desktop` `hosts/shared` `data/` 仍不许碰。验收：`prove_issue_desk` 22/0，进 `gate --all`。

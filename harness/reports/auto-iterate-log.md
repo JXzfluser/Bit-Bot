@@ -3835,3 +3835,47 @@ preload 暴露 `bitbot.runtime.info()`。`hosts/desktop` 有 4 个未提交改�
 
 **下一轮建议**：把「门禁本身有多严」往前推一格——`prove_issue_desk` 里那批「壳里必须出现某段字符串」的断言属于
 静态检查，容易自我满足；下一轮给需求卡补一条**行为级**门禁（在 jsdom 里真点一次建单，断言卡从输入态折成状态态）。
+
+---
+
+## 第 60 轮（2026-12-13）：界面里走完闭环——建单 / 开工 / 关单三步都在需求卡上点完
+
+**开头三行**：上一轮完成：自动取证（`close --auto-evidence`）落地，手填证据被堵，#47 真关。
+当前最大阻塞：闭环卡在「只能建单，开工/关单还得回终端」，且静态门禁盖不住「点了没反应」。
+本轮目标：把三步搬进卡片，真机点一遍，把沿路的假绿/假红查干净。
+
+### 1. 盘点
+`harness/reports/` 最新三份是 57/58/59 轮的桌面需求台、对话卡、自动取证；backlog 里 59 轮条目仍写着
+「界面里只能建单」；`facts` 最后一条把 52–59 串在一起；`git log` 到 `6d059684`（59 轮收口）为止干净，
+`git status` 有 `scripts/check_harness.js`、`scripts/north_star.js` 等他处改动（本轮不动）。
+
+### 2. 需求评审
+候选三条：A 界面内开工/关单；B 建单慢的体验；C 失败原因结构化。按「用户价值 / 证据强度 / 成本 / 风险 / 可验证性」
+排序，A 明显第一：用户连说三轮「在界面走闭环」，且 A 的证据可以当场截屏。B 作为 A 的下游在同一轮里被撞见，
+降级为下一轮第一优先（因为它的根因要在 A 修完才看得清）。C 只做了最小版（末行贴出来）。
+
+**验收标准**：卡片上「开工」真跑 `drain --apply --issue` 并落施工单；「关单」真跑 `close --auto-evidence`，
+失败要说清为什么；已关后动作条收起；`#48` 能从对话里挂上来跟进。
+
+### 3. 规划下发
+- 服务端：`issue.claim` / `issue.close` / `issue.patrol` 三个写方法，全部 spawn `issue_loop.js`（不重写判据）。
+- 卡片：`.bic-actions` 动作条按五态显隐；建单后先给「待接」；`tick()` 每 5s 刷新。
+- 文案：三套字典加 9 个键（带 `{err}` / `{why}` 插值），过 `prove_copy_contract`。
+- 跟进：`#48` / `跟进 #48` 挂卡（只读，不新建）。
+- 门禁：`prove_issue_desk` 新增 D36–D40b，`prove_runtime_server` 新增 W-ENV。
+
+### 4. 执行验证（如实记）
+- `prove_issue_desk` 81 → 83 → **85/0**；`prove_issue_loop` 71/0；`prove_runtime_server` 293 → **294/0**；`prove_copy_contract` 15/0。
+- `eval_wechat --all` PASS；`harness_audit` 47/0；`check_harness` 128/0；`gate --all` **64/64**（含「故意 export BITBOT_RUNTIME_PORT」的环境）。
+- 真机：#48 卡里建单 → `#50` 挂卡 → 点「开工」→ 施工单 `harness/reports/issue-queue/50.md` → 点「关单」→ 约 100s → **#50 CLOSED / bot:done**（截图 `/tmp/loop-f-card.png` … `/tmp/loop-j-closed.png`）。
+- **红过的**：SD-01 因用户自己的桌面 App 追写 `data/desktop/sessions.json` 偶发红（已改判据）；
+  界面关单假红 61/64（根因是 spawn 继承 `BITBOT_` 端口变量，已双侧剥掉）。
+
+### 5. 提交与产物
+`1514197e`（动作条 + 三个写方法）、`2d78d392`（`#48` 跟进）、`f7e55fb6`（SD-01 判据）、`79efc227`（`t` 遮蔽修复 + D39）、
+`91b5a409`（失败自证 + D40）、`4d3caf01`（`BITBOT_` 剥离 + W-ENV）。报告 `harness/reports/2026-12-13-ui-loop-in-app.md`；
+决策 `D-037`；施工单 `issue-queue/48.md`、`49.md`、`50.md`。关闭：#48 / #49 / #50（界面里点完）/ #51（重复）。
+
+### 未完成 / 下一轮建议
+`issue.open` 界面发起慢到 60s+、从 `hosts/desktop` 目录启动 App 时 `moon run cmd/desktop_turn` 找不到路径 ——
+这两条是「闭环能用但启动与建单还不够稳」，下一轮先修它们；其次是失败原因结构化、行为级门禁（jsdom 真点一次）。

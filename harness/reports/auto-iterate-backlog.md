@@ -378,3 +378,17 @@
 | P2 | 北极星仍 0 篇发表 | blocked（人闸） | 人在后台点发表 1 篇并回填 `wx.js track` | `harness/reports/north-star-latest.md`（7 待发 / 0 已发） | 人 |
 
 > 注：本文件上方的长表是历史轮次账本（第 1–27 轮），保留不动；判断以本节 + `auto-iterate-log.md` 最新一轮为准。
+
+## 第 60 轮后的待办（当前有效）
+
+| 优先级 | 任务 | 状态 | 验收标准 | 证据路径 | 负责人/角色 |
+|---|---|---|---|---|---|
+| P0 | 界面闭环：建单→开工→关单三步都在卡上点完 | done | 卡上「开工」「关单」真调用 `issue.claim/issue.close`；状态按五态显隐；已关收动作条 | `hosts/desktop/index.html`、`harness/reports/2026-12-13-ui-loop-in-app.md`、#50 | 产品 + 实现 |
+| P0 | 卡内 `t` 被遮蔽致按钮点了没反应 | done | 文案走 `tr()`；门禁禁裸 `t("issueCard...` 且正反对照 | `prove_issue_desk` D39/D39b（85/0） | 实现 |
+| P0 | 界面关单假红（61/64 vs shell 64/64） | done | runtime 与 gate 双侧剥 `BITBOT_`；污染环境下 `gate --all` 仍 64/64 | `prove_runtime_server` W-ENV（294/0） | 实现 + QA |
+| P0 | 关单失败只说「没过」 | done | 卡上带出 out 末行、全文不被 tick 冲掉；三语带 `{why}` | `prove_issue_desk` D40/D40b | 实现 |
+| P0 | `issue.open` 从界面发起慢到 60s+（卡停「在建单…」） | next | 建单 P95 < 10s；超时给「已建但没回执，去 GitHub 看」而不是干等 | `#50` 建单过程、`hosts/shared/runtime_server.js` `issue.open` | 实现 + 架构 |
+| P0 | 从 `hosts/desktop` 目录启动 App 时发消息失败（`moon run cmd/desktop_turn` 找不到） | next | 无论从图标/目录/仓库根启动，moon 的 cwd 都指仓库根；启动说明写进产品文档 | `/tmp/app4b.log` 的 `moon exited 255` | 实现 |
+| P1 | 失败原因结构化（门禁红 → 哪一条） | next | 卡上能点名「`prove_stage_artifact_contract` SD-01 红」，不是只有末行 | `issue_loop close` 输出解析 | 实现 |
+| P1 | 行为级门禁：jsdom 里真点一次建单/开工 | next | 卡从输入态折成状态态、按钮真触发 RPC，静态断言退居其次 | 新 `prove_*_behavior.js` | QA |
+| P2 | 北极星仍 0 篇发表 | blocked（人闸） | 人在后台点发表 1 篇并回填 `wx.js track` | `harness/reports/north-star-latest.md` | 人 |
