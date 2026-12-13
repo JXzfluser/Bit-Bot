@@ -468,7 +468,7 @@ body.grok-ui #composer .v16-composer-card .row { padding-bottom: 42px; }
 }
 
 body.grok-ui #room-banner { display: none !important; }
-body.grok-ui #log .body,
+/* 正文走 --font-chat（文件末尾阅读列 token）；身份头仍用 UI 字族 */
 body.grok-ui #log .msg-grok-head { font-family: var(--font-ui); }
 
 /* ── 8. Settings: 880×600, 200px nav, six real pages ─────────────────────── */
@@ -1720,6 +1720,31 @@ body.grok-ui #app-rail #account-avatar-btn {
   font-size: 12px; padding: 5px 8px; border-radius: 7px; cursor: pointer;
 }
 .caw-open:hover { background: var(--surface-2); color: var(--ink); }
+.caw-board {
+  margin: 12px 0 4px;
+  padding: 10px 11px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+.caw-board-loading,
+.caw-board-empty { color: var(--muted); }
+.caw-board-head { font-weight: 600; color: var(--ink); margin-bottom: 6px; }
+.caw-board-you {
+  margin: 6px 0 4px;
+  padding: 8px 9px;
+  border-radius: 8px;
+  background: #fff8e8;
+  color: #7a4b00;
+}
+.caw-board-list {
+  margin: 8px 0 0;
+  padding-left: 1.15em;
+  color: var(--ink-2);
+}
+.caw-board-list li { margin: 3px 0; }
 .caw-stats {
   display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px; margin: 12px 0 8px;
@@ -1791,6 +1816,171 @@ body.grok-ui #log .room-thread .msg {
 }
 /* 群回复不要再套 558.4 的 DM 气泡栅格：群线程本身就是 640，套两层只会
    让每条消息缩在左边、右边留一条空带。 */
+/* Agency Phase Gate — 收工等人发表 */
+body.grok-ui #log .room-phase-gate-card {
+  margin: 8px 0 12px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--accent, #2563eb) 40%, var(--line));
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--accent, #2563eb) 8%, transparent);
+  text-align: left;
+}
+body.grok-ui #log .room-phase-gate-head {
+  font-weight: 700;
+  font-size: 12.5px;
+  color: var(--accent, #2563eb);
+  margin-bottom: 6px;
+}
+body.grok-ui #log .room-phase-gate-body {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--ink);
+  word-break: break-word;
+}
+body.grok-ui #log .room-phase-gate-tip {
+  margin-top: 6px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+body.grok-ui #log .room-phase-gate-meta {
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+body.grok-ui #log .room-escalate-card {
+  margin: 8px 0 12px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--danger, #b42318) 35%, var(--line));
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--danger, #b42318) 8%, transparent);
+  text-align: left;
+}
+body.grok-ui #log .room-escalate-head {
+  font-weight: 700;
+  font-size: 12.5px;
+  color: var(--danger, #b42318);
+  margin-bottom: 6px;
+}
+body.grok-ui #log .room-escalate-body {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--ink);
+  word-break: break-word;
+}
+body.grok-ui #log .room-escalate-tip {
+  margin-top: 6px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+body.grok-ui #log .room-escalate-meta {
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+/* Agency Success Metrics on welcome */
+body.grok-ui #welcome-success.wc-success,
+body.grok-ui .wc-success {
+  margin-top: 8px;
+  font-size: 11.5px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+body.grok-ui .wc-metrics-head {
+  font-weight: 650;
+  font-size: 11.5px;
+  color: var(--ink);
+  margin-bottom: 4px;
+  letter-spacing: 0.02em;
+}
+body.grok-ui .wc-metrics-list {
+  margin: 0;
+  padding-left: 1.15em;
+}
+body.grok-ui .wc-metrics-list li {
+  margin: 2px 0;
+}
+
+/* Agency QA Verdict（handoff-templates PASS/FAIL） */
+body.grok-ui #log .room-qa-card {
+  margin: 8px 0 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  text-align: left;
+  background: color-mix(in srgb, var(--panel, #fff) 92%, transparent);
+}
+body.grok-ui #log .room-qa-card.is-pass {
+  border-color: color-mix(in srgb, var(--ok, #1a7f37) 40%, var(--line));
+  background: color-mix(in srgb, var(--ok, #1a7f37) 7%, transparent);
+}
+body.grok-ui #log .room-qa-card.is-fail {
+  border-color: color-mix(in srgb, var(--danger, #b42318) 32%, var(--line));
+  background: color-mix(in srgb, var(--danger, #b42318) 6%, transparent);
+}
+body.grok-ui #log .room-qa-head {
+  font-weight: 700;
+  font-size: 12.5px;
+  margin-bottom: 6px;
+  color: var(--ink);
+}
+body.grok-ui #log .room-qa-card.is-pass .room-qa-head { color: var(--ok, #1a7f37); }
+body.grok-ui #log .room-qa-card.is-fail .room-qa-head { color: var(--danger, #b42318); }
+body.grok-ui #log .room-qa-row {
+  display: grid;
+  grid-template-columns: 3.5em 1fr;
+  gap: 6px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  margin-top: 3px;
+}
+body.grok-ui #log .room-qa-k {
+  color: var(--muted);
+  font-weight: 600;
+}
+body.grok-ui #log .room-qa-v { color: var(--ink); word-break: break-word; }
+body.grok-ui #log .room-qa-v.is-miss { color: var(--danger, #b42318); }
+body.grok-ui #log .room-qa-tip {
+  margin-top: 6px;
+  font-size: 11.5px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+body.grok-ui #log .room-qa-meta {
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+body.grok-ui #log .room-handoff-card {
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+body.grok-ui #log .room-handoff-head {
+  font-weight: 650;
+  font-size: 12px;
+  color: var(--ink);
+  margin-bottom: 6px;
+}
+body.grok-ui #log .room-handoff-row {
+  display: grid;
+  grid-template-columns: 5.5em 1fr;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 1.45;
+  margin-top: 3px;
+}
+body.grok-ui #log .room-handoff-k {
+  color: var(--muted);
+  font-weight: 600;
+}
+body.grok-ui #log .room-handoff-v { color: var(--ink); word-break: break-word; }
+body.grok-ui #log .room-handoff-v.is-miss { color: var(--danger, #b42318); }
+
 body.grok-ui #log .room-thread .msg.assistant.room-reply {
   display: block;
 }
@@ -2385,12 +2575,8 @@ body.grok-ui #log .msg.user.room-user .rs-policy { display: none; }
    三条 20×1 细线就悬空了，远看像三条没画完的破折号。整组收起。 */
 body.grok-ui #app-rail .app-rail-sep { display: none; }
 
-/* 消息流下沿正好切在 composer 上边框：半行字被硬裁掉，像排版坏了。
-   只淡出最后 16px，让滚动边缘收住；卡片底部（离边 14px）不受影响。 */
-body.grok-ui #log {
-  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent 100%);
-  mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent 100%);
-}
+/* 不再用 mask 淡出裁切正文：实测会把最后一行字「咬掉一半」，
+   像排版坏了。滚动与 composer 间距改由 #main padding 承担。 */
 
 
 /* ── 2026-11-29 与豆包对齐 ────────────────────────────────────────────────
@@ -7243,3 +7429,205 @@ body.grok-ui .v16-sys-menu button {
 }
 body.grok-ui .v16-sys-menu button:hover,
 body.grok-ui .v16-sys-menu button:focus-visible { background: var(--nav-row-hover); outline: none; }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   Chat reading surface v2 — 单一真相源（压过文件中段互相打架的 14.5/15/15.5）
+   对齐 v16：正文 15 / 1.72 · 阅读列 ≤720 · 用户气泡浅底 · 中文优先字族
+   ═══════════════════════════════════════════════════════════════════════════ */
+body.grok-ui {
+  --font-chat: "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Source Han Sans SC",
+    "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Microsoft YaHei", sans-serif;
+  --chat-size: 15px;
+  --chat-leading: 1.72;
+  --chat-measure: 720px;
+  --chat-user-max: 520px;
+  --chat-para-gap: 0.72em;
+}
+/* 阅读列：群线程 / 私聊 / 输入卡对齐同一宽度 */
+body.grok-ui #log,
+body.grok-ui #log .room-thread,
+body.grok-ui #composer {
+  max-width: min(100%, var(--chat-measure)) !important;
+}
+body.grok-ui #log {
+  padding-bottom: 12px;
+}
+body.grok-ui #log .room-thread { gap: 20px !important; }
+
+/* 助手正文：产品阅读档（含侧栏展开态的高特异选择器，避免又跳回 15.5） */
+body.grok-ui #log .msg.assistant .body,
+body.grok-ui #log .msg.assistant .body.bb-md,
+body.grok-ui #log .body.bb-md,
+body.grok-ui #log .rs-sec-text,
+body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #log .msg.assistant:not(.room-report):not(.room-confirm):not(.room-error):not(.room-reply):not(.media):not(.debug-only):not(:has(.room-speaker)) > .body,
+body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #log .msg.user:not(.room-user) > .body {
+  font-family: var(--font-chat) !important;
+  font-size: var(--chat-size) !important;
+  line-height: var(--chat-leading) !important;
+  font-weight: 400 !important;
+  letter-spacing: 0.012em;
+  color: var(--ink) !important;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  overflow-wrap: break-word;
+  white-space: normal;
+}
+body.grok-ui #log .msg.assistant:not(.room-report):not(.room-confirm):not(.room-error):not(.media):not(.debug-only) > .body {
+  max-width: min(640px, 100%) !important;
+  width: min(640px, 100%);
+}
+
+/* Markdown 块节奏 */
+body.grok-ui #log .bb-md p {
+  margin: 0 0 var(--chat-para-gap) !important;
+}
+body.grok-ui #log .bb-md p:last-child { margin-bottom: 0 !important; }
+body.grok-ui #log .bb-md h1,
+body.grok-ui #log .bb-md h2,
+body.grok-ui #log .bb-md h3,
+body.grok-ui #log .bb-md h4 {
+  font-family: var(--font-chat) !important;
+  color: var(--ink) !important;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+  overflow-wrap: break-word;
+}
+body.grok-ui #log .bb-md h1 {
+  font-size: 1.2em !important;
+  font-weight: 650 !important;
+  line-height: 1.32 !important;
+  margin: 0 0 0.65em !important;
+}
+body.grok-ui #log .bb-md h2 {
+  font-size: 1.1em !important;
+  font-weight: 620 !important;
+  line-height: 1.38 !important;
+  margin: 1.15em 0 0.5em !important;
+}
+body.grok-ui #log .bb-md h3 {
+  font-size: 1.04em !important;
+  font-weight: 600 !important;
+  line-height: 1.42 !important;
+  margin: 1em 0 0.4em !important;
+}
+body.grok-ui #log .bb-md h4 {
+  font-size: 1em !important;
+  font-weight: 600 !important;
+  margin: 0.9em 0 0.35em !important;
+}
+body.grok-ui #log .bb-md ul,
+body.grok-ui #log .bb-md ol {
+  margin: 0.3em 0 0.85em !important;
+  padding-left: 1.35em !important;
+}
+body.grok-ui #log .bb-md li {
+  margin: 0.22em 0 !important;
+  line-height: var(--chat-leading) !important;
+}
+body.grok-ui #log .bb-md li::marker { color: var(--muted); }
+body.grok-ui #log .bb-md strong { font-weight: 650 !important; color: var(--ink) !important; }
+body.grok-ui #log .bb-md a.msg-link,
+body.grok-ui #log .bb-md a {
+  color: color-mix(in srgb, var(--accent) 70%, var(--ink));
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2.5px;
+}
+body.grok-ui #log .bb-md blockquote {
+  margin: 0.65em 0 !important;
+  padding: 0.3em 0 0.3em 0.85em !important;
+  border-left: 3px solid color-mix(in srgb, var(--ink) 16%, transparent) !important;
+  background: transparent !important;
+  border-radius: 0 !important;
+  color: var(--ink-2, var(--muted)) !important;
+  font-size: 0.97em !important;
+}
+body.grok-ui #log .bb-md :not(pre) > code {
+  font-family: var(--font-mono) !important;
+  font-size: 0.86em !important;
+  padding: 0.1em 0.36em;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--ink) 6%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--ink) 8%, transparent);
+}
+body.grok-ui #log .bb-md pre.bb-codeblock,
+body.grok-ui #log .bb-md pre {
+  margin: 0.75em 0 !important;
+  padding: 11px 13px !important;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--ink) 4%, var(--surface)) !important;
+  border: 1px solid var(--line);
+  font-family: var(--font-mono) !important;
+  font-size: 12.5px !important;
+  line-height: 1.55 !important;
+  overflow-x: auto;
+  white-space: pre-wrap;
+}
+body.grok-ui #log .bb-md hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 1.1em 0;
+}
+body.grok-ui #log .bb-md table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  font-size: 13px !important;
+  line-height: 1.55 !important;
+  margin: 0.75em 0 !important;
+  border-collapse: collapse;
+}
+
+/* 用户气泡：浅底深字、按内容收缩（压过中段黑底/14.5 规则） */
+body.grok-ui #log .msg.user .body,
+body.grok-ui #log .msg.user.room-user .body {
+  font-family: var(--font-chat) !important;
+  font-size: var(--chat-size) !important;
+  line-height: 1.65 !important;
+  font-weight: 400 !important;
+  letter-spacing: 0.012em;
+  width: fit-content !important;
+  max-width: min(78%, var(--chat-user-max)) !important;
+  padding: 10px 14px !important;
+  border-radius: 14px 14px 5px 14px !important;
+  background: color-mix(in srgb, var(--ink) 6%, var(--surface)) !important;
+  color: var(--ink) !important;
+  box-shadow: none !important;
+}
+body.grok-ui #log .msg.user .body *,
+body.grok-ui #log .msg.user.room-user .body * {
+  color: inherit !important;
+}
+body.grok-ui #log .msg.user:not(.room-user) {
+  margin-left: auto;
+}
+
+/* 群/卡组件跟同一阅读字族，避免「正文中文、卡上 Latin」割裂 */
+body.grok-ui #log .room-qa-card,
+body.grok-ui #log .room-handoff-card,
+body.grok-ui #log .room-escalate-card,
+body.grok-ui #log .room-phase-gate-card,
+body.grok-ui #welcome-success,
+body.grok-ui #welcome-card {
+  font-family: var(--font-chat);
+}
+body.grok-ui #log .room-speaker .rs-name {
+  font-family: var(--font-chat);
+  font-size: 13px !important;
+  font-weight: 600;
+}
+body.grok-ui #log .room-speaker .rs-time,
+body.grok-ui #log .room-speaker .v16-rs-role {
+  font-size: 12px !important;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 输入框与正文同族 */
+body.grok-ui #composer .v16-composer-card .row textarea,
+body.grok-ui #composer #text,
+body.grok-ui #composer textarea#text {
+  font-family: var(--font-chat) !important;
+  font-size: var(--chat-size) !important;
+  line-height: 1.55 !important;
+  letter-spacing: 0.012em;
+}

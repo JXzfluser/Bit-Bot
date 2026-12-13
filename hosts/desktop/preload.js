@@ -148,6 +148,9 @@ const CHANNEL_TO_METHOD = {
   "bitbot:llm:status": "llm.status",
   "bitbot:llm:catalog": "llm.catalog",
   "bitbot:llm:models": "llm.models",
+  "bitbot:llm:upsertProvider": "llm.upsertProvider",
+  "bitbot:llm:saveSampling": "llm.saveSampling",
+  "bitbot:llm:test": "llm.test",
   "bitbot:llm:extractTeam": "llm.extractTeam",
   "bitbot:llm:budget": "llm.budget",
   "bitbot:cn:status": "cn.status",
@@ -175,6 +178,8 @@ const CHANNEL_TO_METHOD = {
   "bitbot:prompts": "prompts",
   "bitbot:dags": "dags",
   "bitbot:daemon:status": "daemon.status",
+  "bitbot:wx:board": "wechat.pipeline.board",
+  "bitbot:wx:article": "wechat.pipeline.get",
   "bitbot:daemon:ensure": "daemon.ensure",
   "bitbot:file:readText": "file.readText",
   "bitbot:webfetch": "webfetch",
@@ -196,6 +201,7 @@ const CHANNEL_TO_METHOD = {
   "bitbot:voice:ingest": "voice.ingest",
   "bitbot:skills:list": "skills.list",
   "bitbot:templates:list": "templates.list",
+  "bitbot:runbooks:list": "runbooks.list",
   "bitbot:templates:create": "templates.create",
   "bitbot:computer:state": "computer.state",
   "bitbot:artifacts:reviewByBot": "artifacts.reviewByBot",
@@ -357,6 +363,9 @@ contextBridge.exposeInMainWorld("bitbot", {
   templates: {
     list: () => invoke("bitbot:templates:list"),
     create: (payload) => invoke("bitbot:templates:create", payload || {}),
+  },
+  runbooks: {
+    list: () => invoke("bitbot:runbooks:list"),
   },
   approvals: {
     rule: (patch) => invoke("bitbot:approvals:rule", patch),
@@ -736,6 +745,9 @@ contextBridge.exposeInMainWorld("bitbot", {
   /* 某家 provider 的模型清单（实时 /models → 6h 缓存 → 目录兜底）。 */
   llmModels: (provider, opts) =>
     invoke("bitbot:llm:models", { provider, force: Boolean(opts && opts.force) }),
+  llmUpsertProvider: (payload) => invoke("bitbot:llm:upsertProvider", payload || {}),
+  llmSaveSampling: (payload) => invoke("bitbot:llm:saveSampling", payload || {}),
+  llmTest: (payload) => invoke("bitbot:llm:test", payload || {}),
   // G-31: build-team-from-URL — fetch a page, extract a team via live LLM, scaffold workspace.
   webfetch: (url) => invoke("bitbot:webfetch", { url }),
   llmExtractTeam: (text) => invoke("bitbot:llm:extractTeam", { text }),
@@ -809,6 +821,7 @@ contextBridge.exposeInMainWorld("bitbot", {
     status: () => invoke("bitbot:wx:status"),
     save: (patch) => invoke("bitbot:wx:save", patch || {}),
     list: () => invoke("bitbot:wx:list"),
+    board: () => invoke("bitbot:wx:board"),
     article: (id) => invoke("bitbot:wx:article", String(id || "")),
     run: (payload) => invoke("bitbot:wx:run", payload || {}),
   },

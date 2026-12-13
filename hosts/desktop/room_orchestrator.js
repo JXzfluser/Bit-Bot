@@ -483,6 +483,23 @@ function buildRelayPrompt(input) {
    * 「把 X 拉进 Y 群」⇒ 这一棒直接去建房了（实测 names_not_found）。
    * ⇒ 岗位 prompt 走 roomContext（只进模型请求，不参与内核意图解析）。
    * 见 hosts/shared/room_context.js 的 self_prompt。 */
+  /* Agency activation prompts：短激活帧（不做完整岗位复读，避免建房误判）。
+     Evidence over claims · 不超范围 · 质量闸 ≤3。 */
+  {
+    const nextName = (() => {
+      if (!roster.length) return "";
+      const rest = roster.slice(hop + 1);
+      const n = rest.find((m) => m && (m.name || m.id));
+      return n ? String(n.name || n.id) : "";
+    })();
+    lines.push(
+      "【激活】你是第 " + (hop + 1) + "/" + maxHops + " 棒执行者。" +
+      "只交本棒【固定交付】的成果本身；证据优于自述；契约要求时末尾必须有【交接】四行。" +
+      "不要超出本棒职责，也不要替下一棒做。" +
+      "质量闸最多重交 3 次，仍不过会升级给人。" +
+      (nextName ? (" 下一棒：" + nextName + "。") : " 若能收尾就收尾。"),
+    );
+  }
   lines.push(
     "这一轮只有你在做这件事（第 " + (hop + 1) + " 棒，最多 " + maxHops + " 棒）。群里其他成员不会同时开工，所以不用抢、也不用替他们做。",
   );
@@ -2497,6 +2514,34 @@ function checkContentRules(content, rules, what) {
       return { pass: false, code: "missing_content", items, reason: what + "里缺少「" + String(need) + "」" };
     }
   }
+  /* Agency handoff：契约 require_handoff ⇒ 末尾【交接】四行必须齐，
+     「还缺」不许写「无」。缺卡或空还缺 = 下一棒看不到可开工输入。 */
+  if (r.require_handoff) {
+    let handoff = null;
+    try {
+      handoff = require("../shared/room_context").parseHandoffCard(text);
+    } catch (_) {
+      handoff = null;
+    }
+    if (!handoff) {
+      return {
+        pass: false,
+        code: "missing_handoff",
+        items,
+        reason: what + "末尾缺少【交接】四行（完成了 / 证据在 / 还缺 / 下一棒只做）—— 下一棒只看这四行开工",
+      };
+    }
+    if (!handoff.complete) {
+      return {
+        pass: false,
+        code: "missing_handoff",
+        items,
+        reason: handoff.weak_missing
+          ? what + "【交接】里「还缺」不能写「无」—— 写清下一棒真正缺什么"
+          : what + "【交接】四行不完整（需要：完成了、证据在、还缺、下一棒只做）",
+      };
+    }
+  }
   /* must_include_sections：**必含的段落**（不只是必含的词）。
    * 为什么要有它：`must_include: ["来源"]` 只要正文出现「来源」两个字就过 ——
    * 实测「只写『来源』二字 + 200 字废话」能过验收。
@@ -2603,7 +2648,15 @@ function pickStageContract(input) {
       continue;
     }
     const d = c.deliverable || c;
-    if (d && (d.path || d.dir)) return Object.assign({}, d, { rules: d.rules || c.rules || {} });
+    if (d && (d.path || d.dir)) {
+      const rules = Object.assign({}, d.rules || c.rules || {});
+      /* 流水线棒（有 order）默认要【交接】四行 —— 存量群成员契约可能还没
+         带 require_handoff；Agency handoff 文化不该只对新模板生效。 */
+      if (Number.isFinite(Number(d.order)) && rules.require_handoff == null) {
+        rules.require_handoff = true;
+      }
+      return Object.assign({}, d, { rules });
+    }
   }
   return null;
 }
