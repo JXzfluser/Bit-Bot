@@ -1,0 +1,256 @@
+#!/usr/bin/env node
+"use strict";
+
+/**
+ * 需求台：把 issue 闭环搬进产品界面（D-030）。
+ *
+ * 为什么不做成第二个 GitHub 客户端：用户要的是「在这个产品里，一句话提需求 →
+ * 编排 → 开发 → 关单」，不是再去看一眼 GitHub。所以这一页只做四件事，
+ * 四件事都直连 `scripts/issue_loop.js`（唯一写者），不另存一份状态：
+ *
+ *   1. 看：`gh issue list` 的真实状态（label → 阶段、角色），不缓存超过 2s；
+ *   2. 提：一句话 + 正文 → 建 issue（带 req / bot:queued / 角色标签）；
+ *   3. 领：认领某单（bot:planned → bot:building）；
+ *   4. 关：交证据，服务端判，判不过就不关（判据在 issue_loop 里，这里不重写）。
+ *
+ * 热加载：页面每次 GET 都从磁盘重读，`/api/version` 给出 mtime+hash，
+ * 前端发现变了就自己 reload。改 HTML 不用重启、不用构建。
+ *
+ * 边界：只绑 127.0.0.1；不 push、不开 PR；不碰 hosts/ 与 data/。
+ *
+ * 用法:
+ *   node scripts/issue_desk.js [--port 7788] [--open]
+ *   环境：BITBOT_GH_BIN（门禁用 mock）、BITBOT_DESK_HTML（换页面路径）
+ */
+
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+const http = require("http");
+const crypto = require("crypto");
+const { spawnSync } = require("child_process");
+
+const REPO = path.resolve(__dirname, "..");
+const LOOP = path.join(REPO, "scripts/issue_loop.js");
+const DEFAULT_HTML = path.join(REPO, "hosts", "web", "issue.html");
+const CACHE_MS = 2000;
+
+const STAGE_LABEL = {
+  "bot:queued": { key: "queued", text: "待接" },
+  "bot:planned": { key: "planned", text: "已分工" },
+  "bot:building": { key: "building", text: "开发中" },
+  "bot:needs-info": { key: "needs-info", text: "要你补一句" },
+  "bot:done": { key: "done", text: "已关" },
+};
+
+function ghBin() { return process.env.BITBOT_GH_BIN || "gh"; }
+
+function runGh(args) {
+  const r = spawnSync(ghBin(), args, { cwd: REPO, encoding: "utf8", timeout: 60000 });
+  return { code: r.status === null ? 1 : r.status, out: (r.stdout || "").trim(), err: (r.stderr || "").trim() };
+}
+
+/** 把 GitHub 的 issue 列表压成页面要的形状。纯函数，门禁直接调。 */
+function shapeIssues(raw) {
+  const list = Array.isArray(raw) ? raw : [];
+  return list.map((it) => {
+    const labels = (it.labels || []).map((l) => (typeof l === "string" ? l : l.name));
+    const stageLabel = labels.find((l) => STAGE_LABEL[l]);
+    const stage = stageLabel ? STAGE_LABEL[stageLabel].key : (String(it.state).toUpperCase() === "CLOSED" ? "done" : "queued");
+    const text = stageLabel ? STAGE_LABEL[stageLabel].text : (stage === "done" ? "已关" : "待接");
+    return {
+      n: it.number,
+      title: it.title,
+      url: it.url || "",
+      closed: String(it.state).toUpperCase() === "CLOSED",
+      stage,
+      stageText: text,
+      roles: labels.filter((l) => l.startsWith("role/")).map((l) => l.slice(5)),
+      body: (it.body || "").slice(0, 1200),
+      updated: it.updatedAt || "",
+    };
+  }).sort((a, b) => (a.closed === b.closed ? b.n - a.n : (a.closed ? 1 : -1)));
+}
+
+function clipboardErrs(summary) {
+  const counts = { queued: 0, planned: 0, building: 0, "needs-info": 0, done: 0 };
+  for (const it of summary) counts[it.stage] = (counts[it.stage] || 0) + 1;
+  return counts;
+}
+
+function readIssues() {
+  const r = runGh(["issue", "list", "--state", "all", "--json", "number,title,state,body,labels,url,updatedAt", "--limit", "60"]);
+  if (r.code !== 0) {
+    const e = new Error(r.err || r.out || "gh issue list 失败");
+    e.code = "gh_failed";
+    throw e;
+  }
+  try { return shapeIssues(JSON.parse(r.out || "[]")); }
+  catch (e) { const err = new Error("gh 返回不是 JSON：" + e.message); err.code = "gh_bad_json"; throw err; }
+}
+
+/** 跑 issue_loop 的子命令，把 rc / stdout / stderr 原样交回页面（不替它编结果）。 */
+function runLoop(args, input) {
+  const r = spawnSync(process.execPath, [LOOP].concat(args), {
+    cwd: REPO, encoding: "utf8", input, timeout: 180000,
+    env: Object.assign({}, process.env),
+  });
+  return { rc: r.status === null ? 1 : r.status, out: (r.stdout || "").trim(), err: (r.stderr || "").trim() };
+}
+
+function htmlInfo(file) {
+  const p = file || process.env.BITBOT_DESK_HTML || DEFAULT_HTML;
+  try {
+    const buf = fs.readFileSync(p);
+    return { ok: true, file: p, mtime: Math.round(fs.statSync(p).mtimeMs), hash: crypto.createHash("sha1").update(buf).digest("hex").slice(0, 12), body: buf };
+  } catch (e) {
+    return { ok: false, file: p, error: e.message };
+  }
+}
+
+function sendJson(res, code, obj) {
+  const body = Buffer.from(JSON.stringify(obj));
+  res.writeHead(code, { "content-type": "application/json; charset=utf-8", "content-length": body.length, "cache-control": "no-store" });
+  res.end(body);
+}
+
+function readBody(req, limit) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    req.on("data", (c) => {
+      size += c.length;
+      if (size > (limit || 256 * 1024)) { reject(new Error("body_too_large")); req.destroy(); return; }
+      chunks.push(c);
+    });
+    req.on("end", () => {
+      const raw = Buffer.concat(chunks).toString("utf8");
+      if (!raw.trim()) return resolve({});
+      try { resolve(JSON.parse(raw)); } catch (e) { reject(new Error("body_not_json")); }
+    });
+    req.on("error", reject);
+  });
+}
+
+/** 只认本机：这个面板能建单、能关单，不该被局域网里的人碰到。 */
+function localOnly(req) {
+  const host = String(req.socket.remoteAddress || "");
+  return host === "127.0.0.1" || host === "::1" || host === "::ffff:127.0.0.1";
+}
+
+function createDesk(opts) {
+  const o = opts || {};
+  const htmlPath = o.htmlPath || DEFAULT_HTML;
+  let cache = { at: 0, data: null, counts: null };
+
+  function issuesCached(force) {
+    if (!force && cache.data && Date.now() - cache.at < CACHE_MS) return cache.data;
+    const data = readIssues();
+    cache = { at: Date.now(), data, counts: clipboardErrs(data) };
+    return data;
+  }
+
+  const server = http.createServer(async (req, res) => {
+    const url = new URL(req.url, "http://127.0.0.1");
+    const p = url.pathname;
+
+    if (!localOnly(req)) return sendJson(res, 403, { ok: false, error: "local_only" });
+
+    if (p === "/" || p === "/issue-desk") {
+      const info = htmlInfo(htmlPath);
+      if (!info.ok) return sendJson(res, 500, { ok: false, error: "page_missing", detail: info.error });
+      res.writeHead(200, {
+        "content-type": "text/html; charset=utf-8",
+        "content-length": info.body.length,
+        "cache-control": "no-store",
+        "x-content-type-options": "nosniff",
+      });
+      return res.end(req.method === "HEAD" ? undefined : info.body);
+    }
+
+    /* 前端靠它判「页面刚被改过」：mtime+hash 变一次就 reload 一次。 */
+    if (p === "/api/version") {
+      const info = htmlInfo(htmlPath);
+      return sendJson(res, 200, { ok: info.ok, mtime: info.mtime || 0, hash: info.hash || "", file: info.file });
+    }
+
+    if (p === "/api/issues") {
+      try {
+        const data = issuesCached(url.searchParams.get("fresh") === "1");
+        return sendJson(res, 200, { ok: true, issues: data, counts: clipboardErrs(data) });
+      } catch (e) {
+        return sendJson(res, 502, { ok: false, error: e.code || "gh_failed", detail: String(e.message || e) });
+      }
+    }
+
+    if (p === "/api/open" && req.method === "POST") {
+      let body;
+      try { body = await readBody(req); } catch (e) { return sendJson(res, 400, { ok: false, error: e.message }); }
+      const title = String(body.title || "").trim();
+      if (!title) return sendJson(res, 400, { ok: false, error: "need_title" });
+      const tmp = path.join(os.tmpdir(), "issue-desk-" + Date.now() + ".md");
+      fs.writeFileSync(tmp, String(body.body || ""));
+      const r = runLoop(["open", "--title", title, "--body-file", tmp]);
+      try { fs.unlinkSync(tmp); } catch (_) { /* 清理失败不影响结果 */ }
+      cache = { at: 0, data: null, counts: null };
+      return sendJson(res, r.rc === 0 ? 200 : 502, { ok: r.rc === 0, rc: r.rc, out: r.out, err: r.err });
+    }
+
+    if (p === "/api/claim" && req.method === "POST") {
+      let body;
+      try { body = await readBody(req); } catch (e) { return sendJson(res, 400, { ok: false, error: e.message }); }
+      const n = Number(body.n);
+      if (!n) return sendJson(res, 400, { ok: false, error: "need_issue_number" });
+      const r = runLoop(["claim", String(n), "--round", String(body.round || "desk"), "--apply"]);
+      cache = { at: 0, data: null, counts: null };
+      return sendJson(res, r.rc === 0 ? 200 : 409, { ok: r.rc === 0, rc: r.rc, out: r.out, err: r.err });
+    }
+
+    if (p === "/api/close" && req.method === "POST") {
+      let body;
+      try { body = await readBody(req); } catch (e) { return sendJson(res, 400, { ok: false, error: e.message }); }
+      const n = Number(body.n);
+      if (!n) return sendJson(res, 400, { ok: false, error: "need_issue_number" });
+      const ev = body.evidence;
+      if (!ev || typeof ev !== "object") return sendJson(res, 400, { ok: false, error: "need_evidence" });
+      const tmp = path.join(os.tmpdir(), "issue-ev-" + n + "-" + Date.now() + ".json");
+      fs.writeFileSync(tmp, JSON.stringify(ev, null, 2));
+      const r = runLoop(["close", String(n), "--evidence", tmp]);
+      try { fs.unlinkSync(tmp); } catch (_) { /* 同上 */ }
+      cache = { at: 0, data: null, counts: null };
+      // rc=2 是「证据不全，单不关」——不是服务器故障，不能说成 500。
+      return sendJson(res, r.rc === 0 ? 200 : (r.rc === 2 ? 409 : 502), { ok: r.rc === 0, rc: r.rc, out: r.out, err: r.err });
+    }
+
+    return sendJson(res, 404, { ok: false, error: "not_found", path: p });
+  });
+
+  return { server, issuesCached, htmlPath };
+}
+
+function main(argv) {
+  const args = {};
+  for (let i = 0; i < argv.length; i += 1) {
+    if (argv[i].startsWith("--")) {
+      const k = argv[i].slice(2);
+      const v = argv[i + 1];
+      if (v === undefined || v.startsWith("--")) args[k] = true;
+      else { args[k] = v; i += 1; }
+    }
+  }
+  const port = Number(args.port || 7788);
+  const desk = createDesk({});
+  desk.server.listen(port, "127.0.0.1", () => {
+    const addr = desk.server.address();
+    process.stdout.write("需求台 http://127.0.0.1:" + addr.port + "  （改 hosts/web/issue.html 会自动刷新，不用重启）\n");
+    if (args.open) {
+      const url = "http://127.0.0.1:" + addr.port;
+      spawnSync("open", [url], { stdio: "ignore" });
+    }
+  });
+  desk.server.on("error", (e) => { process.stderr.write("需求台起不来：" + e.message + "\n"); process.exit(1); });
+}
+
+module.exports = { shapeIssues, clipboardErrs, createDesk, readIssues, htmlInfo, localOnly };
+
+if (require.main === module) main(process.argv.slice(2));

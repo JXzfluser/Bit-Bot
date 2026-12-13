@@ -3617,3 +3617,34 @@ HEAD 快照（`git archive HEAD`）同一脚本 58 files 全绿，说明是我�
 317 次 API 调用，远端 tip 与本地 `30d88667` **完全一致**，`scripts/issue_loop.js` 21KB 在远端可读；
 另开 PR #38（base `main`）。旧分支备份在 `backup/pre-utc-rewrite-mxlltxfg`。
 
+## 第 53 轮（2026-12-13）：需求台 —— 把 issue 闭环做成产品里的页面
+
+**三问**：上轮 issue 通道建成并关了 #37；但用户在产品里看不见（「怎么没体现在我的项目上」）——看不见等于没交付；
+本轮把它做成页面：提一句 → 分工 → 开发 → 证据过关才关单。
+
+**需求评审**：A 需求台（高价值：把第 52 轮的能力变成可点的界面；强证据：用户原话 + 截图；中成本；中风险：会写 GitHub；
+强可验证：22 条门禁）胜过 B Projects 看板（缺 `project` scope，要人浏览器授权）与 C App 内聊天建单（要改核心工具）。
+
+**任务拆分（6 步）**
+1. 盘点：`product_surface.js` 7360 行、`runtime_server.js` 6802 行且有 82 行更早未提交改动 → 不硬闯
+2. `scripts/issue_desk.js`：六个路由，写动作一律 spawn `issue_loop`（唯一写者）
+3. `hosts/web/issue.html`：计数/列表/详情/关单表单/提需求
+4. 热加载：每请求重读 + `/api/version` 的 mtime+sha1，前端自动 reload
+5. `prove_issue_desk` 22 条（mock gh + 临时端口），挂进 `gate --all`（63→64）
+6. 真起服务 + headless Chrome 截图；建 #39 走一遍 open→tick→claim
+
+**改动**：`scripts/issue_desk.js`（新）、`hosts/web/issue.html`（新）、`scripts/prove_issue_desk.js`（新）、
+`scripts/gate.js`（+1 道）、`scripts/issue_loop.js`（证据目录加 `hosts/web/`）、`docs/issue-desk.md`（新）、
+`harness/decisions.md`（D-030，D-023 归档）、`harness/facts.md`（并入 2026-12-13 那条）、
+`harness/reports/2026-12-13-issue-desk.md`（新）、本文件、`auto-iterate-backlog.md`。
+
+**验证（实测）**：`prove_issue_desk` **22/0**；`gate --all` **64/64**（33.9s）；`eval_wechat --all` PASS；
+`harness_audit` 47/0；`check_harness` 128/0。本机服务截图：待接 0 / 已分工 0 / 开发中 1（#39，四角色）/ 已关 1（#37）。
+
+**产物**：`node scripts/issue_desk.js --port 7788`（http://127.0.0.1:7788）、`hosts/web/issue.html`、#39。
+
+**没做完**：① Projects 看板缺 `project` scope，需人 `gh auth refresh -s project`；② App 内聊天直接建单要改核心工具；
+③ 需求台还没挂进桌面左轨（`runtime_server.js` 有 82 行更早未提交改动，一动会混进来）。
+
+**下一轮建议**：把「需求台」挂进桌面左轨前，先把 `runtime_server.js` 那 82 行旧改动的来历查清并单独提交；
+再做 `close --auto-evidence`（自己跑门禁填证据，不让人手填 JSON）。

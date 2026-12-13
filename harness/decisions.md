@@ -1,17 +1,8 @@
-# 决策记录（最近 7 条：D-023 ~ D-029；更早的 D-001 ~ D-020 见 `decisions-archive.md`）
+# 决策记录（最近 7 条：D-024 ~ D-030；更早的 D-001 ~ D-020 见 `decisions-archive.md`）
 
 > 只写「以后会照着做」的结论：为什么这么定、边界在哪、怎么验证。
 > 新决策追加在末尾，编号递增；超过 80 行就把最老的挪进归档（归档只留痕，不改结论）。
 > 代码注释里提到 D-011 ~ D-015 的地方，去归档里查——编号不变。
-
-## D-023 出图前先过 spec 闸：空壳不许渲成「成功」，图上字以正文为准（2026-12-13，第 47 轮）
-症状：`{kind:"arch", title:"空壳测一下"}` 也能 exit 0——渲出 1080×1760、内容只占顶部、
-底部大半是空蓝块、目标框写着「用户目标」的图，`ok:true`，还写进 `meta.cards`；
-`drafts --check` 随后把它算成「有图」。这类「看起来成了」的产物比失败贵。
-决策：渲染前过 `scripts/wx_card_spec.js` 的判据（字段齐、长度按三张真卡实测上限、
-占位词、超 8 步/超 3 chip 一律当错——渲染器只画前几个会静默丢）；不过就不渲、不写 meta，
-强渲必须显式 `--force` 并回执 `forced:true`。`coverage` 核图上的词在不在正文里，只报 warn：
-不一致时退回改正文，不改图。验收：`prove_wx_card_spec` V1–V11，进 `gate --all`。
 
 ## D-024 本地绿不算绿：门禁要能回答「HEAD 上加载得起来吗」（2026-12-13，第 47 轮）
 症状：`git archive HEAD` 出来后 `node scripts/wx.js card` 第一句就死（`Cannot find module
@@ -72,3 +63,11 @@
 `git cat-file -e <sha>` 认、改动全在 `harness/ docs/ scripts/`、三项必查有结果——
 不全就 `rc=2`，只把差在哪贴在 issue 里，不关；④ 通道不 push、不开 PR、不动 `hosts/` `data/`，
 发表/群发仍永远人点。验收：`prove_issue_loop` 40/0，进 `gate --all`（63 道）。
+
+## D-030 需求台放进产品里：页面只消费真 label，动作只走唯一写者（2026-12-13，第 53 轮）
+症状：第 52 轮把 issue 通道做出来了，但它只活在命令行——用户在产品界面上「看不见」，等于没交付。
+决策：① 新增 `scripts/issue_desk.js`（只绑 127.0.0.1）+ `hosts/web/issue.html`：列表/阶段/角色全部由
+`gh issue list` 的 label 翻出来，前端不自己推断；② 建单/认领/关单三个动作一律 spawn `issue_loop`，
+页面不存第二份状态；关单证据不合格回 `409`（业务结论），不冒充 500；③ 热加载按「每请求重读 + `/api/version`
+的 mtime+sha1」实现，改文件即生效，不做构建；④ 关单证据的允许目录加 `hosts/web/`（这棵子树干净、属产品界面），
+`hosts/desktop` `hosts/shared` `data/` 仍不许碰。验收：`prove_issue_desk` 22/0，进 `gate --all`。

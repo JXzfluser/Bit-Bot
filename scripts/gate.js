@@ -87,6 +87,9 @@ const GATES = {
   /* 需求入口（第 52 轮）：issue 通道自己也要被门守着 —— 计划评论不能是空话，
      关单不能靠嘴。全部走 mock gh，不碰真仓库。40 条断言。 */
   prove_issue_loop: "prove_issue_loop.js",
+  /* 需求台（第 53 轮）：页面上看到的阶段/角色必须来自真 label，四个动作必须真走到
+     issue_loop，热加载必须真热。22 条，mock gh + 临时端口。 */
+  prove_issue_desk: "prove_issue_desk.js",
 };
 
 function main() {

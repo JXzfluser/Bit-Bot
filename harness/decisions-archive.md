@@ -148,3 +148,12 @@ Box 一开机就 `Cannot find module`，只是没人打完包再 require 一遍�
 找不到就 exit 2，并打出每份候选的版本（不许再用 172 个假错误替它说话）。
 只跑 node 的脚本走 `bitbot_use_moon_soft`：有新版就用，没有就不动 PATH、不失败。
 验收：`scripts/prove_moon_env.js` S1–S8，进 `gate --all`。
+
+## D-023 出图前先过 spec 闸：空壳不许渲成「成功」，图上字以正文为准（2026-12-13，第 47 轮）
+症状：`{kind:"arch", title:"空壳测一下"}` 也能 exit 0——渲出 1080×1760、内容只占顶部、
+底部大半是空蓝块、目标框写着「用户目标」的图，`ok:true`，还写进 `meta.cards`；
+`drafts --check` 随后把它算成「有图」。这类「看起来成了」的产物比失败贵。
+决策：渲染前过 `scripts/wx_card_spec.js` 的判据（字段齐、长度按三张真卡实测上限、
+占位词、超 8 步/超 3 chip 一律当错——渲染器只画前几个会静默丢）；不过就不渲、不写 meta，
+强渲必须显式 `--force` 并回执 `forced:true`。`coverage` 核图上的词在不在正文里，只报 warn：
+不一致时退回改正文，不改图。验收：`prove_wx_card_spec` V1–V11，进 `gate --all`。

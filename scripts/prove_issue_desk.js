@@ -1,0 +1,185 @@
+#!/usr/bin/env node
+"use strict";
+
+/**
+ * 门禁：需求台（scripts/issue_desk.js + hosts/web/issue.html）。
+ *
+ * 要钉住的三件事：
+ *   1. 页面上看到的阶段/角色是真的从 GitHub label 翻出来的，不是前端编的；
+ *   2. 四个动作都真的走到 `issue_loop`（建单/认领/关单），关单判不过就**不关**；
+ *   3. 热加载是真的：改 HTML 文件 → /api/version 的 hash 变 → 页面拿到的字节也变。
+ *
+ * 全程 mock gh（BITBOT_GH_BIN），不碰真 GitHub；服务器只绑 127.0.0.1、用完即关。
+ */
+
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+const http = require("http");
+const { spawnSync } = require("child_process");
+
+const REPO = path.resolve(__dirname, "..");
+const { shapeIssues, clipboardErrs, createDesk, localOnly } = require(path.join(REPO, "scripts/issue_desk.js"));
+
+let pass = 0;
+let fail = 0;
+function ok(name, cond, detail) {
+  if (cond) { pass += 1; process.stdout.write("  ✓ " + name + "\n"); }
+  else { fail += 1; process.stdout.write("  ✗ " + name + (detail ? "  → " + detail : "") + "\n"); }
+}
+
+const TMP = fs.mkdtempSync(path.join(os.tmpdir(), "bitbot-desk-"));
+const MOCK = path.join(TMP, "gh-mock");
+const LOG = path.join(TMP, "ghlog");
+fs.mkdirSync(LOG, { recursive: true });
+
+fs.writeFileSync(MOCK, `#!/usr/bin/env node
+const fs = require("fs");
+const path = require("path");
+const LOG = process.env.BITBOT_GH_MOCK_DIR;
+const a = process.argv.slice(2);
+const rec = (f, s) => fs.appendFileSync(path.join(LOG, f), s + "\\n");
+rec("calls.log", a.join(" "));
+const val = (k) => { const i = a.indexOf(k); return i >= 0 ? a[i + 1] : ""; };
+if (process.env.MOCK_GH_FAIL === "1") { process.stderr.write("gh: Not logged in"); process.exit(1); }
+if (a[0] === "label") process.exit(0);
+if (a[0] === "issue" && a[1] === "list") { process.stdout.write(fs.readFileSync(path.join(LOG, "all.json"), "utf8")); process.exit(0); }
+if (a[0] === "issue" && a[1] === "view") {
+  const f = path.join(LOG, "issue-" + a[2] + ".json");
+  if (!fs.existsSync(f)) { process.stderr.write("no issue"); process.exit(1); }
+  process.stdout.write(fs.readFileSync(f, "utf8")); process.exit(0);
+}
+if (a[0] === "issue" && a[1] === "comment") { fs.readFileSync(0, "utf8"); rec("comments.log", "comment " + a[2]); process.exit(0); }
+if (a[0] === "issue" && a[1] === "edit") { rec("edits.log", a.join(" ")); process.exit(0); }
+if (a[0] === "issue" && a[1] === "close") { rec("closed.log", a.join(" ")); process.exit(0); }
+if (a[0] === "issue" && a[1] === "create") { fs.readFileSync(0, "utf8"); rec("created.log", a.join(" ")); process.stdout.write("https://github.com/mock/mock/issues/99\\n"); process.exit(0); }
+process.exit(0);
+`, { mode: 0o755 });
+
+function read(f) {
+  const p = path.join(LOG, f);
+  return fs.existsSync(p) ? fs.readFileSync(p, "utf8") : "";
+}
+function reset() {
+  for (const f of fs.readdirSync(LOG)) fs.unlinkSync(path.join(LOG, f));
+}
+
+const FIXTURE = [
+  { number: 37, title: "需求入口：每条需求建 issue", state: "CLOSED", body: "用户原话…", url: "https://x/37",
+    labels: [{ name: "bot:done" }, { name: "role/product" }, { name: "role/eng" }], updatedAt: "2026-12-13T10:00:00Z" },
+  { number: 39, title: "需求台：在产品里闭环", state: "OPEN", body: "对话提 issue，编排，热加载。", url: "https://x/39",
+    labels: [{ name: "bot:planned" }, { name: "role/eng" }, { name: "role/qa" }], updatedAt: "2026-12-13T11:00:00Z" },
+  { number: 40, title: "还没人接的一条", state: "OPEN", body: "", url: "https://x/40",
+    labels: [{ name: "bot:needs-info" }], updatedAt: "2026-12-13T09:00:00Z" },
+];
+
+process.stdout.write("prove_issue_desk\n");
+
+/* ---- D1–D3 数据形状（纯函数） ---- */
+const shaped = shapeIssues(FIXTURE);
+ok("D1 label → 阶段（未关闭按编号倒序在前，已关闭沉底）", shaped.map((s) => s.stage).join(",") === "needs-info,planned,done", shaped.map((s) => s.stage).join(","));
+const s39 = shaped.find((x) => x.n === 39);
+ok("D1b 角色从 role/* 翻出来", s39.roles.join("+") === "eng+qa", s39.roles.join("+"));
+ok("D1c 未关闭的排在已关闭前面", shaped[shaped.length - 1].closed === true && shaped[0].closed === false);
+ok("D2 计数对得上", (() => { const c = clipboardErrs(shaped); return c.planned === 1 && c["needs-info"] === 1 && c.done === 1; })());
+ok("D3 没有 label 的开单算待接，不会算成已关", shapeIssues([{ number: 1, title: "x", state: "OPEN", labels: [] }])[0].stage === "queued");
+ok("D3b 空列表不抛", Array.isArray(shapeIssues(null)) && shapeIssues(null).length === 0);
+
+/* ---- D4–D10 真起一个服务 ---- */
+const HTML = path.join(TMP, "issue.html");
+fs.writeFileSync(HTML, "<!doctype html><title>需求台</title><h1>v1</h1>");
+fs.writeFileSync(path.join(LOG, "all.json"), JSON.stringify(FIXTURE));
+fs.writeFileSync(path.join(LOG, "issue-39.json"), JSON.stringify(FIXTURE[1]));
+
+process.env.BITBOT_GH_BIN = MOCK;
+process.env.BITBOT_GH_MOCK_DIR = LOG;
+
+const desk = createDesk({ htmlPath: HTML });
+let base = "";
+
+function req(method, p, body) {
+  return new Promise((resolve) => {
+    const u = new URL(base + p);
+    const data = body ? JSON.stringify(body) : null;
+    const r = http.request({ hostname: u.hostname, port: u.port, path: u.pathname + u.search, method,
+      headers: data ? { "content-type": "application/json", "content-length": Buffer.byteLength(data) } : {} }, (res) => {
+      const chunks = [];
+      res.on("data", (c) => chunks.push(c));
+      res.on("end", () => {
+        const text = Buffer.concat(chunks).toString("utf8");
+        let json = null;
+        try { json = JSON.parse(text); } catch (_) { json = null; }
+        resolve({ status: res.statusCode, text, json, headers: res.headers });
+      });
+    });
+    r.on("error", (e) => resolve({ status: 0, text: String(e), json: null }));
+    if (data) r.write(data);
+    r.end();
+  });
+}
+
+(async () => {
+  await new Promise((res) => desk.server.listen(0, "127.0.0.1", res));
+  base = "http://127.0.0.1:" + desk.server.address().port;
+
+  const page = await req("GET", "/");
+  ok("D4 GET / 返回页面本体", page.status === 200 && /需求台/.test(page.text) && /no-store/.test(page.headers["cache-control"] || ""), String(page.status));
+  ok("D4b 页面不可缓存（改了就能看见）", /no-store/.test(page.headers["cache-control"] || ""));
+
+  const v1 = await req("GET", "/api/version");
+  fs.writeFileSync(HTML, "<!doctype html><title>需求台</title><h1>v2 热改过了</h1>");
+  const v2 = await req("GET", "/api/version");
+  const page2 = await req("GET", "/");
+  ok("D5 改 HTML → hash 变（热加载信号）", v1.json && v2.json && v1.json.hash !== v2.json.hash, (v1.json && v1.json.hash) + " vs " + (v2.json && v2.json.hash));
+  ok("D5b 改完不用重启就拿到新字节", /v2 热改过了/.test(page2.text));
+
+  reset();
+  fs.writeFileSync(path.join(LOG, "all.json"), JSON.stringify(FIXTURE));
+  const list = await req("GET", "/api/issues");
+  ok("D6 /api/issues 真的调 gh 并把阶段/角色带出来", list.status === 200 && list.json && list.json.issues.length === 3 && list.json.counts.planned === 1, String(list.status));
+  ok("D6b 调的是 gh issue list（不是自己编）", /issue list/.test(read("calls.log")), read("calls.log"));
+
+  const open = await req("POST", "/api/open", { title: "把需求台接进产品", body: "对话提 issue，然后编排。" });
+  ok("D7 建单真的走到 issue_loop open", open.status === 200 && /issue create/.test(read("created.log")), (open.json && open.json.err) || open.text.slice(0, 120));
+  ok("D7b 建单带 req/bot:queued 与角色标签", /req,bot:queued,role\/product/.test(read("created.log")), read("created.log"));
+
+  reset();
+  fs.writeFileSync(path.join(LOG, "all.json"), JSON.stringify(FIXTURE));
+  fs.writeFileSync(path.join(LOG, "issue-39.json"), JSON.stringify(FIXTURE[1]));
+  const claim = await req("POST", "/api/claim", { n: 39, round: "desk" });
+  ok("D8 认领真改标签（planned → building）", claim.status === 200 && /bot:building/.test(read("edits.log")) && /--remove-label bot:planned/.test(read("edits.log")), (claim.json && claim.json.out) || claim.text.slice(0, 120));
+
+  reset();
+  fs.writeFileSync(path.join(LOG, "issue-39.json"), JSON.stringify(FIXTURE[1]));
+  const badClose = await req("POST", "/api/close", { n: 39, evidence: { issue: 39, commit: "deadbeefdeadbeef", gates: { gate_all: { pass: 63, fail: 0 } }, evals: { eval_wechat: "PASS", harness_audit: "1/0", check_harness: "1/0" }, changed: ["scripts/issue_desk.js"] } });
+  ok("D9 证据不合格 → 409，且**没有**关单", badClose.status === 409 && read("closed.log") === "", badClose.status + " closed=" + read("closed.log"));
+  ok("D9b 理由原样透出来（commit 不存在）", /commit_unknown/.test(badClose.text) || /不存在/.test(badClose.text), badClose.text.slice(0, 160));
+
+  reset();
+  const HEAD = spawnSync("git", ["rev-parse", "HEAD"], { cwd: REPO, encoding: "utf8" }).stdout.trim();
+  const goodClose = await req("POST", "/api/close", { n: 39, evidence: { issue: 39, commit: HEAD,
+    gates: { gate_all: { pass: 63, fail: 0 } }, evals: { eval_wechat: "PASS", harness_audit: "82/0", check_harness: "128/0" },
+    changed: ["scripts/issue_desk.js", "hosts/web/issue.html"] } });
+  ok("D10 证据合格 → 200 并真的关单", goodClose.status === 200 && /issue close 39/.test(read("closed.log")), goodClose.text.slice(0, 160));
+
+  const bad = await req("GET", "/api/nope");
+  ok("D11 未知路径 404 而不是 200", bad.status === 404);
+  const noTitle = await req("POST", "/api/open", { body: "只有正文" });
+  ok("D11b 没有标题 → 400，不乱建单", noTitle.status === 400 && /need_title/.test(noTitle.text));
+
+  process.env.MOCK_GH_FAIL = "1";
+  reset();
+  const ghFail = await req("GET", "/api/issues");
+  delete process.env.MOCK_GH_FAIL;
+  ok("D12 gh 挂了 → 502 并说清楚，不假装空列表", ghFail.status === 502 && ghFail.json && ghFail.json.error === "gh_failed", ghFail.text.slice(0, 120));
+
+  ok("D13 只认本机（伪造远端地址判 false）", localOnly({ socket: { remoteAddress: "192.168.1.9" } }) === false && localOnly({ socket: { remoteAddress: "127.0.0.1" } }) === true);
+
+  desk.server.close();
+  process.stdout.write("\nPASS=" + pass + " FAIL=" + fail + "\n");
+  process.exit(fail === 0 ? 0 : 1);
+})().catch((e) => {
+  process.stdout.write("  ✗ 崩了：" + (e && e.stack || e) + "\n");
+  process.stdout.write("\nPASS=" + pass + " FAIL=" + (fail + 1) + "\n");
+  process.exit(1);
+});

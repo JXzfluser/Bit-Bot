@@ -1,6 +1,6 @@
 # BitBot 自主迭代 Backlog
 
-更新：2026-12-13（第 52 轮：需求走 issue —— `scripts/issue_loop.js` 六子命令 + 关单只认证据，`prove_issue_loop` 40/0，gate 62→63；#37 真走完 open→tick→claim→close）
+更新：2026-12-13（第 53 轮：需求台 —— `scripts/issue_desk.js` + `hosts/web/issue.html`，页面真读 label、动作走唯一写者、改文件即热加载；`prove_issue_desk` 22/0，gate 63→64；#39）
 
 北极星：Bot 驱动的一个人的内容团队 OS，每周由 Bot 自主推进到「待发、人只审批」的闭环篇数。
 
@@ -8,6 +8,9 @@
 
 | 优先级 | 任务 | 状态 | 验收标准 | 证据 / 产物 | 负责人 |
 | --- | --- | --- | --- | --- | --- |
+| P0 | 需求台：在产品里看/提/领/关 issue + 热加载 | done | 页面阶段全由 label 翻出；三个写动作 spawn `issue_loop`；证据不合格 409 且不关单；改 HTML 靠 `/api/version` 自动 reload；`gate --all` 64/64 | `scripts/issue_desk.js`、`hosts/web/issue.html`、`prove_issue_desk` 22/0、`docs/issue-desk.md`、`D-030`、#39；第 53 轮 | 产品 + Harness |
+| P1 | 需求台挂进桌面左轨（导航单源 + 运行时就一页） | next | `nav.js` 多一个目的地、`runtime_server` 一条静态路由，桌面点得进去；不新增第二套状态 | 卡在 `runtime_server.js` 有 82 行更早未提交改动，需先查清来历单独提交 | 产品 + Host |
+| P1 | GitHub Projects 看板 | blocked | 建 Project 并把 #37/#39/PR #38 挂进去 | 缺 `project` scope，需人 `gh auth refresh -s project` | 用户 |
 | P0 | 需求入口：issue 闭环（建单/分工/认领/带证据关单） | done | `open` 打 `req`+`bot:queued`+角色；`tick` 出四角色计划且幂等；`close` 证据不全 `rc=2` 且不调 `gh issue close`；`gate --all` 63/63 | `scripts/issue_loop.js`、`scripts/prove_issue_loop.js` 40/0、`docs/issue-loop.md`、`D-029`、#37 已关闭；第 52 轮 | 产品 + Harness |
 | P0 | `close` 自己跑门禁生成证据（不再手填 JSON） | next | `close --auto-evidence` 直接跑 `gate --all` + 三项必查写证据，人手填的 JSON 只作兜底 | 第 52 轮建议；现在证据是人写的，存在「挑好的贴」空间 | 产品 + Harness |
 | P0 | `plan` 与北极星「待发」口径收口 | next | 两处数一致：同一时刻说「几篇等发表」只出一个数；不一致时说明差在哪（草稿箱 vs 本机） | `wx.js plan` 的「12 篇等发表」vs `north-star-latest.md` 的 7 篇；第 44 轮起挂了 | 产品 + Harness |
