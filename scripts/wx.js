@@ -24,6 +24,7 @@
  *   node scripts/wx.js card --file <spec.json>      # 批渲贴图并写回 meta.cards
  *   node scripts/wx.js track --id <id> --read 312 --share 9 --comment 3 --followers 2
  *   node scripts/wx.js track --title "一篇标题" --read 312   # 发表后按标题回填
+ *   node scripts/wx.js link --id <id> --url "<后台复制的那条链接>"  # 核实发表并记下 url
  *   node scripts/wx.js eval --id <id>
  *   node scripts/wx.js report --from 2026-12-01 --to 2026-12-07
  *
@@ -632,6 +633,34 @@ async function main() {
     }
     const r = await pipe.publishDraft(id);
     say(r);
+    if (!r.ok) process.exitCode = 2;
+    return;
+  }
+
+  if (cmd === "link") {
+    /* 人把后台「复制链接」的那一条粘进来：打开看一眼、标题与正文都对上才记成已发。 */
+    const wechatLink = require(path.join(REPO, "hosts/shared/wechat_link.js"));
+    const expect = pipe.linkExpect(id);
+    if (!expect.title) return fail("没有这篇：" + (id || "（缺 --id）"));
+    const url = wechatLink.pickUrl(String(a.url || ""));
+    if (!url) return fail("没从这段话里看出文章链接（只认 mp.weixin.qq.com/s/…）");
+    const v = await wechatLink.verify(url, { expectSample: expect.sample });
+    if (!v.ok) {
+      say(Object.assign({ id, local_title: expect.title, sample: expect.sample }, v));
+      process.exitCode = 2;
+      return;
+    }
+    const r = pipe.recordLink(id, {
+      url: v.url,
+      url_title: v.title,
+      url_biz: v.biz,
+      url_mid: v.mid,
+      url_idx: v.idx,
+      sample_found: v.sample_found,
+      title_same: wechatLink.sameTitle(expect.title, v.title),
+      at: v.at,
+    });
+    say(Object.assign({ local_title: expect.title, url_title: v.title, bytes: v.bytes }, r));
     if (!r.ok) process.exitCode = 2;
     return;
   }

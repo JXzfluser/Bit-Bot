@@ -1,13 +1,8 @@
-# 决策记录（本文件：D-054 ~ D-065；更早的 D-001 ~ D-053 见 `decisions-archive.md`）
+# 决策记录（本文件：D-055 ~ D-066；更早的 D-001 ~ D-054 见 `decisions-archive.md`）
 
 > 只写「以后会照着做」的结论：为什么这么定、边界在哪、怎么验证。
 > 新决策追加在末尾，编号递增；超过 80 行就把最老的挪进归档（归档只留痕，不改结论）。
 > 代码注释里提到 D-011 ~ D-015 的地方，去归档里查——编号不变。
-
-## D-054 北极星只能由 Bot 自己推到「待发」；最后一格卡在账号白名单（2026-12-14，第 79 轮）
-症状：78 轮之后 `ready_this_week` 仍是 0 —— 界面上每一屏都改得动，本周却没有一篇新稿被推上去；`wx.js doctor` 给 `errcode 40164`（出口 IP 不在公众号后台白名单），此前几轮笼统记成「未认证 48001」。
-决策：① 北极星分子只认「本周新进入 design/publish 且审稿对得上」，所以每轮至少要有一篇新稿走完 选题→落稿→审稿→排版，只改界面不算推进；② 箱里压着多篇时，交接先推本周新稿（`north.new_ready_this_week`），旧稿退回噪声 —— Bot 这周交了哪篇，人先审哪篇；③ 推箱被 40164 挡住是账号侧动作，代码不绕：报错原文照抄，下一步由人去后台加白名单。
-验收：`prove_content_workbench` B19（north 点名本周新稿）/ B20（交接优先新稿）；`ready_this_week` 0→1（`north_star.js --json`）；`gate --all` 65/65。
 
 ## D-055 账号卡住不等于稿子卡死；箱外的稿不许喊「去草稿箱搜」（2026-12-14，第 80 轮）
 症状：白名单（`40164`）让稿子停在 `design`，看板照旧说「后台 → 草稿箱 → 搜优先标题」——人打开后台搜不到任何东西，只能回问一句「稿呢」。根因是 `publishHandoff` 只认 `need_you`，而箱外稿天生不在 `need_you` 里。
@@ -74,3 +69,9 @@
 决策：① `wechat_face.js` 新增 `imgAudit()`（`total/ok/nosrc`，只认有非空 `src` 的），`judgeNewsItem` 用 `img_nosrc` 出问题项「N 张图只有本地路径、没有可直接显示的地址（粘进公众号是空图）」，不再「有标签就算有图」；② 复制这条路线上，剪贴板里必须是「图已经跟着走」的那一版：`bitbot:copy-article-body` 先走 `wechat_handoff.inlineLocalImages()` 把 `data-local` 内联成 data URI 再写剪贴板，并回 `images / images_missing`；③ `inlineLocalImages` 不再静默吞失败的图 —— 读不到或后缀不认识就记进 `missing`，由条子 toast 说出来（「1 张图找不到（cover-01.png）——粘过去这里是空的，粘完手动插一张」），而不是让人到编辑器里发现空白；④ 成功时 toast 也报数（「已复制正文 · 带 1 张图」），让「图跟没跟着走」成为可见事实；⑤ 回执不能压在刚点的东西上：`cmdToast` 在条子可见时按条子上沿抬位置（量到 731–765 正好压住 667–797 的条子），收起时清掉行内 `bottom`。
 边界：不假装能把 data URI 提升成 mmbiz 地址（上传要素材库 + 白名单，仍 40164）；微信编辑器是否接受粘贴进来的 base64 图未在本账号验过 —— UI 只承诺「剪贴板里图不是空的」，不承诺「后台一定有图」；箱里 11 篇的 `src` 是推箱时换的 mmbiz，本改动不动它们（重渲会改 mtime 触发 `face_drift`）。
 验收：`node -e` 直调 `judgeNewsItem`：data-local → `needs_fix` + 「空图」，mmbiz → `ready`，`imgAudit('<img src><img data-local><img>')` → `{total:3,ok:1,nosrc:2}`；真机 1440（重启 Electron）`window.bitbot.copyArticleBody("20261213-改了-78-轮界面-北极星还是-0")` → `{images:1, images_missing:[], html_chars:872584}`，剪贴板 `«class HTML» 874308` 字节；点「复制正文」toast「已复制正文 · 带 1 张图 · 直接粘进公众号草稿箱」，toast 625–659 与条子 667 起无重叠（overlap 0）；`prove_content_workbench` B93/B94/B95/B96 → 134/0；`gate --all` 66/66、`moon test` 460/460。
+
+## D-066 闭环的最后一步要认「人手里那样东西」，发表要有可查的地址（2026-12-15，第 91 轮）
+背景：北极星分子是「人只审批」的闭环篇数，而这一步一直有两个洞。① 回填框是 `<input type="number">` + `/^\d+$/`：人从后台抄来的是「阅读 1.2万 · 在看 23」，`type=number` 会把这类文本直接吞成空值（粘下去看起来什么都没发生），硬填也被「先填一个不小于 0 的整数」打回 —— 闭环唯一的门，认不出人手里的东西就等于焊死。② 「我已在后台发表」记的是人说的话（`attested.by = "human"`），`publish.json` 里没有地址可查；而人发完本来就会「复制链接」。
+决策：① 新增 `hosts/shared/wechat_reads.js`：认标签（阅读/在看/评论/关注/点赞）、认单位（万/亿/k/千）、认千分位与全角，`1.2万` 标 `approx`、`1万+` 标 `at_least` —— 约数不冒充精确值；认不出就明说「粘后台那一行就行」，不猜。② 新增 `hosts/shared/wechat_link.js`：从一段分享文案里抠出 `mp.weixin.qq.com/s/…`，打开后比两处 —— 标题（归一化后相等或互相包含）+ 正文中段 24 字样本；**标题都对不上一律不写盘**（粘错一条不许把别人的地址钉进这篇的账本），标题对、样本没命中则只落 url 当证据、仍等人点确认。③ 同一个框两种粘法、两种说法：待发表时叫「发表回执 / 粘链接核实」，已发待回填时叫「阅读数 / 记下」；键名与提示跟着「认成什么」变（认成链接才显示「核实」），先告诉人认成了什么，再等人按。④ 核实走运行时（`wechat.pipeline.link`，写白名单只放这一个），主进程留一份同逻辑兜底；网络不在渲染层。
+边界：**阅读数抓不到** —— 本轮实测公开文章页 3–4MB，`og:title`/`msg_title`/`biz/mid/idx` 都在，`read_num` 不在（由 `getappmsgext` 带签名 + cookie 现取）。所以链接只负责「发出去的是哪一篇」，阅读数仍由人给。核实要联网，抓不到就如实说「没验成」，不许在没验成时记成已发。
+验收：真链 `https://mp.weixin.qq.com/s/yyCkwH3sO359BZ4K_s5MJg` → `{ok:true,title:…,biz:MzIzNjc1NzUzMw==,sample_found:true,bytes:4227231}`，故意给错样本 → `false`；临时运行时 `wechat.pipeline.link` 端到端 → `attested:true` + `publish.json.url` 落盘；真机粘别人的链接点「核实」→ toast「这条链接是《…》，不是这篇 —— 没记」且 `publish.json` 未变；`prove_content_workbench` B97–B101 → 139/0；`gate --all` 66/66、`moon test` 460/460。

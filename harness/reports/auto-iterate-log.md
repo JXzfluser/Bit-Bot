@@ -4895,3 +4895,35 @@ check_harness            128/0
 **产物**：`harness/reports/2026-12-15-paste-integrity.md`；`D-065`（并把 `D-053` 挪进归档，`decisions.md` 仍 76 行 = D-054 ~ D-065）；`facts.md` 事实并入末条（仍 79 行）；`auto-iterate-backlog.md` 追加 4 行（2 done / 2 next）。
 
 **未完成 / 下一轮**：① 等一次真实回填；② 白名单通了做 `cover --force` + 整批重推（一次消两个 backlog）；③ 候选 B 先做可行性验证：拿任意公开 `mp.weixin.qq.com/s/…` 页面看 `read_num` 在不在 HTML 里。
+
+## 第 91 轮 · 2026-12-15 · 闭环最后一步要认「人手里那样东西」
+
+**三行结论**
+- 上一轮：把「粘得过去」变成待发判据（3 篇只有 `data-local` 的图不再算有图）。
+- 最大阻塞：闭环最后一步的两个口径都对着「机器想要的格式」——回填框 `type=number` + 只收整数（粘「阅读 1.2万 · 在看 23」被洗成空值），「我已在后台发表」只记一句话、账本没有可查的地址。
+- 本轮：这一栏改成认人手里那样东西（后台那一行数 / 发完复制的那条链接），链接要打开核实标题与正文、对得上才记账。
+
+**开局读数**：`2d5d8750`，本地领先远端 14 个提交。北极星 `ready_this_week 1 / published_this_week 1 / need_you 7 / ready_now 10`，`felt_level` 从「L3 · 已发出待回填」变成「L3 · 价值回填」——已发那篇 `metrics.json` 多了一条 `{read:1, source:"manual", at:"2026-12-15T15:29:39.023Z"}`。本轮没有往真实数据根写任何 metrics，这条不是本轮代码写的。
+
+**需求评审（四候选）**：A 回填框认「人眼那一行」（价值高/证据强/成本低）→ 选；B 粘链接 → 打开核实是哪一篇 + 账本落 url（价值高/证据强/中成本）→ 选（与 A 合成「一个框两种粘法」）；C 贴链接自动抓 `read_num` → 本轮实测掉（不可行，见下）；D 条子外露 `wip_line` → 不做。
+
+**改动**
+1. `hosts/shared/wechat_reads.js`（新）：`parse()` 认标签/单位/千分位/全角；`1.2万` 标 `approx`、`1万+` 标 `at_least`；无标签多数字只把第一个当阅读。`describe()` 给界面一句话。
+2. `hosts/shared/wechat_link.js`（新）：`pickUrl/cleanUrl/isArticleUrl/squash/sameTitle/sampleOf/metaOf/verify` —— 正文取中段 24 字样本（微信把段落拆开、插图隔断，整段比必然失配）。
+3. `wechat_pipeline.js`：`linkExpect(id)` + `recordLink(id, ev)`；**标题对不上不写盘**，标题对、样本没命中只落 url 不记已发，两处都对上才 `mode:"live"` + `attested.by:"human+link"` + 进 `track`。
+4. `runtime_server.js`：写方法 `wechat.pipeline.link`（网络在服务端）；`main.js`/`preload.js`：`bitbot:wx:link` 兜底 + `wx.link`；岔路口表与 parity 绑定表同步。
+5. `index.html`：`type="number"` → `type="text"`；`#wb-read-hint` 边粘边认；键名跟着识别结果变（认成链接才显示「核实」）；待发表时这一栏改称「发表回执 / 粘链接核实」；三语词条补齐。
+6. `ui_components.css`：输入框 76 → 188px、`.wb-read-hint`、版本号 `20261215a → b`。
+7. `wx.js link --id --url`；`pack-box.sh` 清单补两个新模块；门禁 B97–B101。
+
+**实测：阅读数抓不到**（这条比代码重要）。仓库里 4 条真链接全部 HTTP 200、页面 3–4MB，`og:title` / `msg_title` / `biz/mid/idx` 都在，`read_num` 不在（`getappmsgext` 带签名 + cookie 现取）。所以「贴链接自动回填阅读数」判为不可行，链接只负责「发出去的是哪一篇」。
+
+**验证**：`prove_content_workbench` 139/0（B97–B101）；`gate --all` 66/66（42.0s）；`moon test` 460/460；`eval_wechat --all` PASS；`harness_audit` 47/0；`check_harness` 128/0。真机（Electron 重启、运行时重启到 137 methods）：空 → 键「记下」；`阅读 1.2万 · 在看 23` → `= 阅读 12000 · 在看 23（约数）`（155px 不截断）；粘链接 → `认成链接 · 去核实是哪一篇` + 键变「核实」；`abc` → 黄字「没认出数字 · 粘后台那一行就行」+ 键回「记下」；粘**别人的**链接点「核实」→ toast「这条链接是《阿里视频合体首作…》，不是这篇 —— 没记」且该篇 `publish.json` 一个字没写。临时数据根 + 临时运行时端到端：`{verified:true, attested:true, sample_found:true}` + `publish.json.url` 落盘、`state.stage → track`；「只对上标题」分支 `attested:false` 只落 url。
+
+**本轮踩到并修掉的三处**：① 真机点「核实」时 toast 用 `warn` 传参但读取的是 `is-warn`（探针读错，不是 bug）；② 「乱写」分支没把键名重置回「记下」，留着「核实」会让人以为按下去是核实；③ 提示文案过长被 ellipsis 截断 —— 缩成「认成链接 · 去核实是哪一篇」。
+
+**边界**：微信公开页抓不到阅读数（实测 4 条）；核实要联网，没验成不记已发；只认 `mp.weixin.qq.com`；已发那篇的 `url` 仍空（等人粘一次，本轮没替它编）；箱里 7 篇仍是 12-13 冻结版，重推仍被 `40164` 挡。未 push。
+
+**下一轮建议**：① 等人给已发那篇粘一次链接（账本才有地址；若提示「不是这篇」说明被删/被改，要如实降级）；② url 有了就给条子一颗「打开链接」（走壳 `openExternal`）；③ `evaluate()` 把没填的 `share/comment/new_followers` 当 0（运行时强制补 0），「不知道」与「0」要分开 —— `null` 不参与达标判断；④ 箱内 7 篇重推通道。
+
+**产物**：`harness/reports/2026-12-15-link-evidence.md`、`D-066`、`hosts/shared/wechat_reads.js`、`hosts/shared/wechat_link.js`、截图 `/tmp/r91/band2.png`。

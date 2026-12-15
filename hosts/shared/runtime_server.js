@@ -3143,6 +3143,50 @@ const { createDeviceStore } = require("./runtime_devices");
     },
   });
 
+  /* 人把「发出去的那条链接」粘进来（第 91 轮）：打开看一眼，标题 + 正文样本
+     两处都对得上才记成已发并落 url。没验成如实回，不替人断言「发了」。
+     阅读数抓不到（`read_num` 不在公开页 HTML 里，要签名 + cookie），别在这里假装能抓。 */
+  methods.set("wechat.pipeline.link", {
+    write: true,
+    run: async (payload) => {
+      const p0 = payload && typeof payload === "object" ? payload : {};
+      const id = String(p0.id || p0.article_id || "").trim();
+      if (!id) return { ok: false, error: "article_id_required" };
+      if (!validArticleId(id)) return { ok: false, error: "invalid_article_id" };
+      const text = String(p0.text || p0.url || "").trim();
+      if (!text) return { ok: false, code: "no_url", hint: "先粘一条文章链接" };
+      try {
+        const link = require("./wechat_link");
+        const pipe = wechatPipeline();
+        const url = link.pickUrl(text);
+        if (!url) return { ok: false, code: "no_url", hint: "没从这段话里看出链接（只认 mp.weixin.qq.com/s/…）" };
+        const expect = pipe.linkExpect(id);
+        const v = await link.verify(url, { expectSample: expect.sample });
+        if (!v.ok) return Object.assign({ ok: false, id }, v);
+        const titleSame = link.sameTitle(expect.title, v.title);
+        const r = pipe.recordLink(id, {
+          url: v.url,
+          url_title: v.title,
+          url_biz: v.biz,
+          url_mid: v.mid,
+          url_idx: v.idx,
+          sample_found: v.sample_found,
+          title_same: titleSame,
+          at: v.at,
+        });
+        return Object.assign({}, r, {
+          ok: Boolean(r && r.ok),
+          local_title: expect.title,
+          url_title: v.title,
+          bytes: v.bytes,
+          board: r && r.ok ? pipe.statusBoard() : null,
+        });
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err) };
+      }
+    },
+  });
+
   /* 人在公众号后台点完发表之后的那一下：不调微信接口，只把「人确认已发」落账并进 track。
      未认证号 freepublish 恒 48001，群发只能人点 —— 这一步就是人闸的回执。 */
   methods.set("wechat.pipeline.attest", {

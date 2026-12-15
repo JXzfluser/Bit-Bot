@@ -4507,6 +4507,46 @@ ipcMain.handle("bitbot:wx:metrics", async (_e, payload) => {
   return { ok: false, error: "runtime_unavailable", hint: "运行时没起，先在应用里重启运行时" };
 });
 
+ipcMain.handle("bitbot:wx:link", async (_e, payload) => {
+  /* 人把「发出去的那条链接」粘过来：主进程去打开看一眼（渲染层没网），
+     标题 + 正文样本两处都对得上，才把这篇记成已发并落 url。
+     没验成一律如实回，不在这里替人断言「发了」。 */
+  const p = payload && typeof payload === "object" ? payload : {};
+  const id = String(p.id || "").trim();
+  const text = String(p.text || "").trim();
+  if (!id) return { ok: false, code: "no_article", hint: "缺稿件 id" };
+  if (!text) return { ok: false, code: "no_url", hint: "先粘一条文章链接" };
+  try {
+    const link = require("../shared/wechat_link");
+    const pipe = wxPipeline();
+    const url = link.pickUrl(text);
+    if (!url) return { ok: false, code: "no_url", hint: "没从这段话里看出链接（只认 mp.weixin.qq.com/s/…）" };
+    const expect = pipe.linkExpect(id);
+    const v = await link.verify(url, { expectSample: expect.sample });
+    if (!v.ok) return Object.assign({ ok: false, id }, v);
+    const titleSame = link.sameTitle(expect.title, v.title);
+    const r = pipe.recordLink(id, {
+      url: v.url,
+      url_title: v.title,
+      url_biz: v.biz,
+      url_mid: v.mid,
+      url_idx: v.idx,
+      sample_found: v.sample_found,
+      title_same: titleSame,
+      at: v.at,
+    });
+    return Object.assign({}, r, {
+      ok: Boolean(r && r.ok),
+      local_title: expect.title,
+      url_title: v.title,
+      bytes: v.bytes,
+      board: r && r.ok ? pipe.statusBoard() : null,
+    });
+  } catch (err) {
+    return { ok: false, error: String(err && err.message ? err.message : err) };
+  }
+});
+
 ipcMain.handle("bitbot:wx:attest", async (_e, payload) => {
   const p = payload && typeof payload === "object" ? payload : {};
   const id = String(p.id || "").trim();

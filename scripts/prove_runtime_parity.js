@@ -137,6 +137,7 @@ const BINDINGS = {
   "wx.article": "wechat.pipeline.get",
   "wx.attest": "wechat.pipeline.attest",
   "wx.metrics": "wechat.pipeline.metrics",
+  "wx.link": "wechat.pipeline.link",
   llmUpsertProvider: "llm.upsertProvider",
   llmSaveSampling: "llm.saveSampling",
   llmTest: "llm.test",

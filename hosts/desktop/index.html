@@ -7,7 +7,7 @@
 <link rel="icon" type="image/png" href="./build/icon.png"/>
 <link rel="stylesheet" href="./ui_chrome.css?v=20261212a"/>
 <link rel="stylesheet" href="./vendor/highlight-theme.css"/>
-  <link rel="stylesheet" href="./ui_components.css?v=20261215a"/>
+  <link rel="stylesheet" href="./ui_components.css?v=20261215b"/>
   <link rel="stylesheet" href="./fonts/fonts.css"/>
   <link rel="stylesheet" href="./ui_v16.css?v=20261212t"/>
   <link rel="stylesheet" href="./ui_ref_shell.css?v=20261212t"/>
@@ -2238,12 +2238,15 @@
         </div>
         <div id="wb-detail" class="wb-detail"></div>
         <div id="wb-you-do" class="wb-you-do"></div>
-        <!-- 读了多少是这轮闭环的最后一个数字，也是唯一一个机器拿不到的数：
-             未认证号 datacube 恒 48001，只能人看一眼后台再填。就地填，别再让人回终端。 -->
+        <!-- 闭环的最后一步只有人能做：看后台、把数交回来。所以这个框要认**人手里那样东西**——
+             要么是后台那一行「阅读 1.2万 · 在看 23」，要么是发完之后「复制链接」得到的地址。
+             以前这里是 type=number + 只收整数：粘「阅读 1.2万」会被浏览器吞成空值，
+             粘链接直接被打回「先填一个不小于 0 的整数」。门就等于焊死在这。 -->
         <div id="wb-metrics" class="wb-metrics" hidden>
-          <label class="wb-metrics-label" for="wb-read" data-i18n="wbReadLabel">阅读数</label>
-          <input id="wb-read" class="wb-read" type="number" min="0" step="1" inputmode="numeric"
-                 autocomplete="off" placeholder="0" aria-label="阅读数" data-i18n-aria="wbReadLabel" />
+          <label class="wb-metrics-label" id="wb-metrics-label" for="wb-read" data-i18n="wbReadLabel">阅读数</label>
+          <input id="wb-read" class="wb-read" type="text" autocomplete="off" spellcheck="false"
+                 aria-label="回填阅读数或文章链接" data-i18n-aria="wbReadLabel" />
+          <span id="wb-read-hint" class="wb-read-hint" aria-live="polite"></span>
           <button type="button" id="wb-read-save" class="bb-btn bb-btn-primary" data-i18n="wbReadSave">记下</button>
         </div>
       </div>
@@ -2344,6 +2347,10 @@
   <script src="../shared/wechat_pick.js"></script>
   <!-- 产线闸（在制品上限）：界面不带它也能跑，但那样 wip_frozen 会是假的 false。 -->
   <script src="../shared/wechat_wip.js"></script>
+  <!-- 回填框认「人眼看到的那一行」：1.2万 / 千分位 / 带标签的整段（第 92 轮）。 -->
+  <script src="../shared/wechat_reads.js"></script>
+  <!-- 发表回执认「发出去的那条链接」：标题 + 正文样本两处对得上才算（第 91 轮）。 -->
+  <script src="../shared/wechat_link.js"></script>
   <script src="../shared/wechat_human_board.js"></script>
   <!-- 第 58 轮：对话里的需求卡口径（识别 / 草稿 / 状态摘要），与 prove 共用一份。 -->
   <script src="../shared/issue_card.js"></script>
@@ -10545,14 +10552,29 @@
         bodyBtn.hidden = !wantBody;
         bodyBtn.textContent = typeof wavegT === "function" ? wavegT("wbCopyBodyBtn") : "复制正文";
       }
-      /* 回填栏只在「已发但还没有阅读样本」这一种情形出现：
-         发完 → 条子从「去发表」换成「填阅读数」，人不用回终端。 */
+      /* 回填栏出现两种时候：① 已发、还差阅读数；② 箱里有稿、等人发表 ——
+         第二种是把「我已在后台发表」换成更结实的一步：发完把链接粘进来，Bot 去核实。
+         同一个框，两种说法，栏位不多占一行。 */
       const metricsEl = document.getElementById("wb-metrics");
       const readInput = document.getElementById("wb-read");
+      const metricsLabel = document.getElementById("wb-metrics-label");
+      const saveBtn = document.getElementById("wb-read-save");
       if (metricsEl) {
         const wantReads = Boolean(copy.needsReads && art && art.id);
-        metricsEl.hidden = !wantReads;
-        if (!wantReads && readInput) readInput.value = "";
+        const wantLink = Boolean(!wantReads && copy.canAttest && art && art.id);
+        metricsEl.hidden = !(wantReads || wantLink);
+        if (!wantReads && !wantLink && readInput) {
+          readInput.value = "";
+          setWorkbenchReadHint("");
+        }
+        const T = (k, d) => (typeof wavegT === "function" ? wavegT(k) : d);
+        if (readInput) {
+          readInput.placeholder = wantReads
+            ? T("wbReadPh", "37 / 阅读 1.2万 · 在看 23")
+            : T("wbLinkPh", "发表后把文章链接粘这里");
+        }
+        if (metricsLabel) metricsLabel.textContent = wantReads ? T("wbReadLabel", "阅读数") : T("wbLinkLabel", "发表回执");
+        if (saveBtn) saveBtn.textContent = wantReads ? T("wbReadSave", "记下") : T("wbLinkSave", "核实");
       }
       const attBtn = document.getElementById("wb-attest");
       if (attBtn) {
@@ -10770,8 +10792,9 @@
       }
     }
 
-    /* 阅读数是这轮闭环里唯一机器读不到的数（未认证号 datacube 恒 48001）。
-       人看一眼后台，把数字填进来，北极星的「已发 + 阅读」就都齐了。 */
+    /* 闭环最后一步只有人能做：看后台、把东西交回来。这个框接受两样东西——
+       后台那一行（「阅读 1.2万 · 在看 23」/「37」）或者发完之后复制的那条文章链接。
+       认成链接就去核实「发出去的是不是这一篇」，认成数就记账；认不出才吭声。 */
     async function saveWorkbenchReads() {
       const strip = document.getElementById("content-workbench-strip");
       const id = strip && strip.dataset.articleId ? String(strip.dataset.articleId) : "";
@@ -10782,8 +10805,16 @@
         cmdToast && cmdToast("还没有可记账的稿", "warn");
         return;
       }
-      if (!/^\d+$/.test(raw)) {
-        cmdToast && cmdToast(typeof wavegT === "function" ? wavegT("wbReadBad") : "先填一个不小于 0 的整数", "warn");
+      const linkMod = typeof window.__bitbotWechatLink === "object" ? window.__bitbotWechatLink : null;
+      const url = raw && linkMod ? linkMod.pickUrl(raw) : "";
+      if (url) {
+        await submitWorkbenchLink(id, raw, btn);
+        return;
+      }
+      const readsMod = typeof window.__bitbotWechatReads === "object" ? window.__bitbotWechatReads : null;
+      const p = readsMod ? readsMod.parse(raw) : (/^\d+$/.test(raw) ? { ok: true, read: Number(raw), share: null, approx: false, at_least: false } : { ok: false });
+      if (!raw || !p || !p.ok) {
+        cmdToast && cmdToast(typeof wavegT === "function" ? wavegT("wbReadBad") : "没认出阅读数：直接粘后台那一行（例：阅读 1.2万 · 在看 23）", "warn");
         if (input) input.focus();
         return;
       }
@@ -10798,16 +10829,26 @@
         btn.textContent = typeof wavegT === "function" ? wavegT("wbReadDoing") : "记账中…";
       }
       try {
-        const r = await window.bitbot.wx.metrics(id, { read: Number(raw) });
+        /* 只交代「认出来的那几项」；约数（1.2万）如实标 approx，
+           别人回头算分享率时才知道 12000 不是精确值。 */
+        const payload = { read: p.read };
+        if (typeof p.share === "number") payload.share = p.share;
+        if (typeof p.comment === "number") payload.comment = p.comment;
+        if (typeof p.new_followers === "number") payload.new_followers = p.new_followers;
+        if (p.approx) payload.approx = true;
+        if (p.at_least) payload.at_least = true;
+        const r = await window.bitbot.wx.metrics(id, payload);
         if (!r || !r.ok) {
           cmdToast && cmdToast("没记成：" + String((r && (r.hint || r.error)) || "unknown"), "warn");
           return;
         }
         if (input) input.value = "";
+        setWorkbenchReadHint("");
+        const said = readsMod ? readsMod.describe(p) : String(p.read);
         cmdToast && cmdToast(
           typeof wavegT === "function"
-            ? String(wavegT("wbReadOk")).replace("{{v}}", String(Number(raw)))
-            : ("记下了 " + Number(raw) + " 阅读 · 这周的闭环齐了"),
+            ? String(wavegT("wbReadOk")).replace("{{v}}", said)
+            : ("记下了 " + said + " · 这周的闭环齐了"),
           "ok"
         );
         await refreshWorkbenchStrip();
@@ -10820,6 +10861,89 @@
         }
       }
     }
+
+    /* 认成链接就走这一条：Bot 打开链接看标题与正文,对得上才算这篇发出去了。 */
+    async function submitWorkbenchLink(id, text, btn) {
+      if (!window.bitbot || !window.bitbot.wx || typeof window.bitbot.wx.link !== "function") {
+        cmdToast && cmdToast("核实接口不可用（重启应用）", "warn");
+        return;
+      }
+      if (btn && btn.disabled) return;
+      const label = btn ? btn.textContent : "";
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = typeof wavegT === "function" ? wavegT("wbLinkDoing") : "核实中…";
+      }
+      try {
+        const r = await window.bitbot.wx.link(id, text);
+        const input = document.getElementById("wb-read");
+        if (!r || !r.ok) {
+          cmdToast && cmdToast("没核实成：" + String((r && (r.hint || r.error)) || "unknown"), "warn");
+          return;
+        }
+        if (input) input.value = "";
+        setWorkbenchReadHint("");
+        if (r.attested) {
+          cmdToast && cmdToast("核实到：标题一致 · 正文对得上 · 这篇记为已发", "ok");
+        } else if (r.verified) {
+          cmdToast && cmdToast("链接记到账上了 ·《" + String(r.url_title || "") + "》", "ok");
+        } else {
+          cmdToast && cmdToast(String(r.hint || "链接对不上这篇"), "warn");
+        }
+        await refreshWorkbenchStrip();
+      } catch (e) {
+        cmdToast && cmdToast("没核实成：" + String(e && e.message ? e.message : e), "warn");
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = label || "记下";
+        }
+      }
+    }
+
+    /* 输入时就告诉人「我认成了什么」：认成数 → 等于多少；认成链接 → 去核实；
+       认不出 → 提示该粘什么。别等人按下去才说不对。 */
+    function setWorkbenchReadHint(text, tone) {
+      const hint = document.getElementById("wb-read-hint");
+      if (!hint) return;
+      hint.textContent = text || "";
+      hint.classList.toggle("is-warn", tone === "warn");
+    }
+
+    function previewWorkbenchReadInput() {
+      const input = document.getElementById("wb-read");
+      const raw = input ? String(input.value || "").trim() : "";
+      /* 键名跟着「认成什么」走：认成链接就是「核实」，认成数就是「记下」。
+         同一栏两个用途时，最怕的是按钮说着另一件事。 */
+      const btn = document.getElementById("wb-read-save");
+      const T = (k, d) => (typeof wavegT === "function" ? wavegT(k) : d);
+      const setBtn = (k, d) => {
+        if (btn && !btn.disabled) btn.textContent = T(k, d);
+      };
+      if (!raw) {
+        setBtn("wbReadSave", "记下");
+        return setWorkbenchReadHint("");
+      }
+      const linkMod = typeof window.__bitbotWechatLink === "object" ? window.__bitbotWechatLink : null;
+      if (linkMod && linkMod.pickUrl(raw)) {
+        setBtn("wbLinkSave", "核实");
+        return setWorkbenchReadHint("认成链接 · 去核实是哪一篇");
+      }
+      const readsMod = typeof window.__bitbotWechatReads === "object" ? window.__bitbotWechatReads : null;
+      const p = readsMod ? readsMod.parse(raw) : null;
+      if (p && p.ok) setBtn("wbReadSave", "记下");
+      if (p && p.ok) return setWorkbenchReadHint("= " + readsMod.describe(p).replace("（页面显示的是约数）", "（约数）").replace("（页面显示「+」，是下限）", "（下限）"));
+      if (/^\d+$/.test(raw)) return setWorkbenchReadHint("= 阅读 " + Number(raw));
+      setBtn("wbReadSave", "记下");
+      setWorkbenchReadHint("没认出数字 · 粘后台那一行就行", "warn");
+    }
+
+    /* 边粘边认：认成数就显示「= 阅读 12000」，认成链接就说去核实，
+       认不出立刻提示该粘什么（按下去才报错等于让人多试一次）。 */
+    document.addEventListener("input", (ev) => {
+      if (!ev.target || ev.target.id !== "wb-read") return;
+      previewWorkbenchReadInput();
+    });
 
     /* 填完数字直接回车即记下，不用挪鼠标去点那颗键。 */
     document.addEventListener("keydown", (ev) => {
@@ -22159,7 +22283,12 @@
         wbReadSave: "记下",
         wbReadDoing: "记账中…",
         wbReadOk: "记下了 {{v}} 阅读 · 这周的闭环齐了",
-        wbReadBad: "先填一个不小于 0 的整数",
+        wbReadBad: "没认出阅读数：直接粘后台那一行（例：阅读 1.2万 · 在看 23）",
+        wbReadPh: "37 / 阅读 1.2万 · 在看 23",
+        wbLinkLabel: "发表回执",
+        wbLinkPh: "发表后把文章链接粘这里",
+        wbLinkSave: "核实",
+        wbLinkDoing: "核实中…",
         wbOpenDraftBtn: "打开成稿",
         runbookEmpty: "还没有场景包",
         runbookRunBtn: "一键开跑",
@@ -24181,7 +24310,12 @@
         wbReadSave: "記下",
         wbReadDoing: "記帳中…",
         wbReadOk: "記下了 {{v}} 閱讀 · 這週的閉環齊了",
-        wbReadBad: "先填一個不小於 0 的整數",
+        wbReadBad: "沒認出閱讀數：直接黏後台那一行（例：閱讀 1.2萬 · 在看 23）",
+        wbReadPh: "37 / 閱讀 1.2萬 · 在看 23",
+        wbLinkLabel: "發表回執",
+        wbLinkPh: "發表後把文章連結黏這裡",
+        wbLinkSave: "核實",
+        wbLinkDoing: "核實中…",
         wbOpenDraftBtn: "打開成稿",
         runbookEmpty: "還沒有場景包",
         runbookRunBtn: "一鍵開跑",
@@ -26198,7 +26332,12 @@
         wbReadSave: "Record",
         wbReadDoing: "Recording…",
         wbReadOk: "Recorded {{v}} reads · this week's loop is closed",
-        wbReadBad: "Enter a whole number, 0 or more",
+        wbReadBad: "Could not read a number: paste the line you see in the backend",
+        wbReadPh: "37 or the whole line from the backend",
+        wbLinkLabel: "Publish receipt",
+        wbLinkPh: "Paste the article link after publishing",
+        wbLinkSave: "Verify",
+        wbLinkDoing: "Verifying…",
         wbOpenDraftBtn: "Open the draft",
         runbookEmpty: "No runbooks yet",
         runbookRunBtn: "Run it",

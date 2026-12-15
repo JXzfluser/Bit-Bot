@@ -1315,7 +1315,128 @@ function cdpUp() {
     }
   }
 
-  console.log(`prove_content_workbench pass=${pass} fail=${fail}`);
+  /* ── B97 · 回填框要认人眼看到的那一行 ───────────────────────────
+   第 91/92 轮现场：这里是 `<input type="number">` + `/^\d+$/`。人从后台抄过来的是
+   「阅读 1.2万 · 在看 23」，type=number 会把这类文本直接吞成空值（粘下去看起来
+   什么都没发生），硬填也被「先填一个不小于 0 的整数」打回。闭环最后一步的门，
+   认不出人手里的东西就等于焊死。 */
+{
+  const reads = require(path.join(REPO, "hosts/shared/wechat_reads.js"));
+  const a = reads.parse("阅读 1.2万 · 在看 23");
+  const b = reads.parse("37");
+  const c = reads.parse("1,234");
+  const d = reads.parse("1万+");
+  const e = reads.parse("关注 7 · 阅读 900");
+  const f = reads.parse("别的东西");
+  const good =
+    a.ok && a.read === 12000 && a.share === 23 && a.approx === true &&
+    b.ok && b.read === 37 && b.approx === false &&
+    c.ok && c.read === 1234 &&
+    d.ok && d.read === 10000 && d.at_least === true &&
+    e.ok && e.read === 900 && e.new_followers === 7 &&
+    f.ok === false;
+  if (good) ok("B97 认「阅读 1.2万 · 在看 23」/ 千分位 / 万+ / 带标签（约数与下限如实标）");
+  else bad("B97", JSON.stringify({ a, b, c, d, e, f }));
+}
+
+/* ── B98 · 链接怎么从一段分享文案里抠出来 ─────────────────────── */
+{
+  const link = require(path.join(REPO, "hosts/shared/wechat_link.js"));
+  const u1 = link.pickUrl("看看这篇 https://mp.weixin.qq.com/s/yyCkwH3sO359BZ4K_s5MJg?scene=21#rd 挺有意思");
+  const u2 = link.pickUrl("https://example.com/s/abc");
+  const u3 = link.isArticleUrl("https://mp.weixin.qq.com/s/yyCkwH3sO359BZ4K_s5MJg");
+  const t1 = link.sameTitle("一张图看懂我们的 Agent 怎么跑完一件事", "一张图看懂我们的Agent怎么跑完一件事！");
+  const t2 = link.sameTitle("一张图看懂我们的 Agent 怎么跑完一件事", "完全不相干的标题");
+  const src = "前" + "这是一段正文用来取样本窗口".repeat(3) + "后";
+  const s = link.sampleOf(src);
+  const good =
+    u1 === "https://mp.weixin.qq.com/s/yyCkwH3sO359BZ4K_s5MJg" &&
+    u2 === "" && u3 === true && t1 === true && t2 === false &&
+    s.length === 24 && link.squash(src).indexOf(s) >= 0;
+  if (good) ok("B98 从分享文案里抠出文章地址（去 scene/#rd，非公众号域名一律不认）");
+  else bad("B98", JSON.stringify({ u1, u2, u3, t1, t2, s }));
+}
+
+/* ── B99 · 链接核实通过才记账，没验成不记已发 ───────────────────
+   账本里「已发」原来是人的一句话（attested.by = "human"），没有地址可查。
+   现在粘一条链接：标题对得上 + 正文样本在页面里 ⇒ 记已发并落 url；
+   只有标题对得上 ⇒ 只落 url 当证据，仍等人点确认。绝不替人断言发了。 */
+{
+  const os = require("os");
+  const { createWechatPipeline } = require(path.join(REPO, "hosts/shared/wechat_pipeline.js"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "bb-link-"));
+  const mk = (id, title, draft) => {
+    const dir = path.join(root, "wechat-mp", "articles", id);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, "state.json"), JSON.stringify({ id, title, stage: "publish", history: [] }));
+    fs.writeFileSync(path.join(dir, "publish.json"), JSON.stringify({ mode: "box", media_id: "m-" + id }));
+    fs.writeFileSync(path.join(dir, "draft.md"), draft || "正文样本");
+    return dir;
+  };
+  const good = mk("a-good", "一张图看懂这件事怎么跑完", "这是一段够长的正文，用来取中段二十四字做样本窗口，确保能对上页面。");
+  const hair = mk("a-hair", "只对上标题的那篇", "同样有一段正文，但这次样本不会在页面里出现，所以只该落 url。");
+  const pipe = createWechatPipeline({ dataRoot: root, mp: null });
+  const exp = pipe.linkExpect("a-good");
+  const url = "https://mp.weixin.qq.com/s/yyCkwH3sO359BZ4K_s5MJg";
+  const r1 = pipe.recordLink("a-good", { url, url_title: "一张图看懂这件事怎么跑完", sample_found: true });
+  const r2 = pipe.recordLink("a-hair", { url, url_title: "只对上标题的那篇", sample_found: false });
+  const bad1 = pipe.recordLink("a-good", { url: "https://example.com/x", url_title: "x", sample_found: true });
+  const bad2 = pipe.recordLink("a-hair", { url, url_title: "完全不是这篇的标题", sample_found: true });
+  const pub2After = JSON.parse(fs.readFileSync(path.join(hair, "publish.json"), "utf8"));
+  const pub1 = JSON.parse(fs.readFileSync(path.join(good, "publish.json"), "utf8"));
+  const pub2 = JSON.parse(fs.readFileSync(path.join(hair, "publish.json"), "utf8"));
+  const st1 = JSON.parse(fs.readFileSync(path.join(good, "state.json"), "utf8"));
+  const goodCase =
+    exp.sample.length >= 12 &&
+    r1.ok && r1.attested === true && r1.verified === true &&
+    pub1.mode === "live" && pub1.url === url && pub1.attested.by === "human+link" &&
+    pub1.url_sample_found === true && st1.stage === "track";
+  const hairCase = r2.ok && r2.attested === false && r2.verified === false && pub2.url === url && !pub2.publish_id && /没敢|没记成已发|确认/.test(r2.hint);
+  const badCase = bad1.ok === false && bad1.code === "not_article";
+  /* 标题对不上时一个字都不许写盘：粘错一条别把别人的地址钉进这篇的账本。 */
+  const mismatchCase = bad2.ok === false && bad2.code === "title_mismatch" && !pub2After.url_mismatch_guard && pub2After.url === url;
+  if (goodCase && hairCase && badCase && mismatchCase) {
+    ok("B99 链接核实通过才记已发并落 url；只对上标题只留档；地址或标题不对一律不写盘");
+  } else bad("B99", JSON.stringify({ exp: exp.sample, r1, r2, bad1, bad2, pub1, pub2, pub2After }));
+}
+
+/* ── B100 · 界面这一栏的接线（静态） ─────────────────────────── */
+{
+  const html = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const main = fs.readFileSync(path.join(REPO, "hosts/desktop/main.js"), "utf8");
+  const pre = fs.readFileSync(path.join(REPO, "hosts/desktop/preload.js"), "utf8");
+  const css = fs.readFileSync(path.join(REPO, "hosts/desktop/ui_components.css"), "utf8");
+  const noNumberInput = !/id="wb-read"[^>]*type="number"/.test(html);
+  const loaded = /shared\/wechat_reads\.js/.test(html) && /shared\/wechat_link\.js/.test(html);
+  const wired =
+    /ipcMain\.handle\("bitbot:wx:link"/.test(main) &&
+    /link\.pickUrl/.test(main) &&
+    /pipe\.recordLink/.test(main) &&
+    /link: \(id, text\) => invoke\("bitbot:wx:link"/.test(pre) &&
+    /id="wb-read-hint"/.test(html) &&
+    /\.wb-read-hint/.test(css) &&
+    /ui_components\.css\?v=20261215b/.test(html);
+  const copy3 =
+    (html.match(/wbReadPh:/g) || []).length === 3 &&
+    (html.match(/wbLinkPh:/g) || []).length === 3 &&
+    (html.match(/wbLinkSave:/g) || []).length === 3;
+  if (noNumberInput && loaded && wired && copy3) {
+    ok("B100 回填框不再是 number 输入；两种模块都加载；IPC/preload/提示/三语词条齐");
+  } else bad("B100", JSON.stringify({ noNumberInput, loaded, wired, copy3 }));
+}
+
+/* ── B101 · 边粘边认：别等人按下去才说不对 ───────────────────── */
+{
+  const html = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const hasPreview = /function previewWorkbenchReadInput/.test(html) && /ev\.target\.id !== "wb-read"\) return;\s*\n\s*previewWorkbenchReadInput\(\)/.test(html);
+  const hasLinkBranch = /linkMod\.pickUrl\(raw\)/.test(html) && /submitWorkbenchLink/.test(html);
+  const labelSwitches = /wbLinkLabel/.test(html) && /wbMetricsLabel|wb-metrics-label/.test(html) && /copy\.canAttest/.test(html);
+  if (hasPreview && hasLinkBranch && labelSwitches) {
+    ok("B101 粘进来就显示「认成了什么」；待发表时这一栏换说法（发表回执 → 粘链接核实）");
+  } else bad("B101", JSON.stringify({ hasPreview, hasLinkBranch, labelSwitches }));
+}
+
+console.log(`prove_content_workbench pass=${pass} fail=${fail}`);
   process.exit(fail ? 1 : 0);
 })().catch((e) => {
   console.error("prove_content_workbench ERROR " + ((e && e.stack) || e));

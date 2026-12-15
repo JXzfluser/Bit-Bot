@@ -871,8 +871,9 @@
   #content-workbench-strip .wb-actions .bb-btn { justify-content: center; padding: 4px 10px; font-size: 12px; }
   #content-workbench-strip #wb-open-draft,
   #content-workbench-strip #wb-copy-title { white-space: nowrap; }
-  /* 回填阅读数这一栏：数字输入 + 一颗键，和上面两行同一起点、同一行高。
-     输入框只收整数，宽度按 5 位留够（「10 万+」也能填成 100000）。 */
+  /* 回填这一栏：一个框收两样东西——后台那一行数（「阅读 1.2万 · 在看 23」）
+     或者发完之后复制的那条链接。宽度按「看得出自己粘的是什么」留，
+     旁边那行小字是「我认成了什么」，比事后弹个错更省一次重试。 */
   #content-workbench-strip .wb-metrics {
     display: flex;
     align-items: center;
@@ -889,7 +890,7 @@
     /* 输入框在别处是被「拉满剩余宽度」的（composer 里就该那样），
        这里是条子里的一栏，必须按自己的宽度站住，否则 424px 宽、把「记下」推到最右。 */
     flex: 0 0 auto;
-    width: 76px;
+    width: 188px;
     height: 26px;
     padding: 0 8px;
     font-size: 12px;
@@ -899,8 +900,21 @@
     border: 1px solid var(--line);
     border-radius: 6px;
     outline: none;
+    text-overflow: ellipsis;
   }
   #content-workbench-strip .wb-read:focus { border-color: var(--ink); }
+  #content-workbench-strip .wb-read::placeholder { color: var(--muted); opacity: .8; }
+  /* 「我认成了什么」：默认灰，认不出才黄。认链接时这句是唯一的预告，别省。 */
+  #content-workbench-strip .wb-read-hint {
+    font-size: 11px;
+    color: var(--muted);
+    white-space: nowrap;
+    max-width: 300px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  #content-workbench-strip .wb-read-hint.is-warn { color: var(--warn, #a06a00); }
+  #content-workbench-strip .wb-read-hint:empty { display: none; }
   /* 数字框的上下箭头在这种窄条里只会被误点。 */
   #content-workbench-strip .wb-read::-webkit-inner-spin-button,
   #content-workbench-strip .wb-read::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }

@@ -20,7 +20,9 @@ const {
   isRemovedFromDraftBox,
 } = require("./wechat_draft_box");
 /* 「这篇在后台长什么样」的判据：与 `scripts/publish_readiness.js` 同一份。 */
-const { judgeNewsItem } = require("./wechat_face");
+const { judgeNewsItem, plainText: facePlainText } = require("./wechat_face");
+/* 「发出去的那条链接」是不是这一篇：标题 + 正文样本两处对得上才算。 */
+const wechatLink = require("./wechat_link");
 const { firstHit: dedupHit } = require("./topic_dedup");
 
 const STAGES = ["topic", "brief", "draft", "review", "design", "publish", "track", "retro"];
@@ -705,6 +707,99 @@ function createWechatPipeline(opts = {}) {
     return { ok: true, already: false, id, stage: "track", publish_id: next.publish_id, live_at: at };
   }
 
+  /**
+   * 核实一条链接时需要的本地事实：标题 + 一段够唯一的正文样本。
+   * 样本从 draft.md 取（推箱改的是 article.html 的排版，字还是这些字），
+   * 取中段 24 字——微信正文会把段落拆开、插图隔断，整段比必然失配。
+   */
+  function linkExpect(id) {
+    const state = readJson(path.join(articleDir(id), "state.json"), null);
+    const title = String((state && state.title) || "").trim();
+    const draft = readFileOr(id, "draft.md", "");
+    return { id, title, sample: wechatLink.sampleOf(facePlainText(draft)) };
+  }
+
+  /**
+   * 人把「发出去的那条链接」粘过来，核实通过才记账。
+   *
+   * 为什么要有这一条（第 91 轮）：`attestPublished` 记的是人说的话（attested.by = "human"），
+   * 账本里没有一个能回头查的地址。人发完本来就会「复制链接」，那就让这一步带证据：
+   *   · 标题对得上 + 正文样本在页面里  ⇒ 这篇确实发出去了，落 url 并记成已发；
+   *   · 标题对得上、样本没命中      ⇒ 只落 url 当证据，不记已发（仍走 attest，人が确认）。
+   * 任何「没验成」都不许记成已发 —— 与 D-063/D-065 同一条：账本不许写自己不知道的事。
+   *
+   * @param {string} id
+   * @param {{url:string, url_title?:string, url_biz?:string, url_mid?:string, url_idx?:string,
+   *          sample_found?:boolean, title_same?:boolean, at?:string}} ev
+   */
+  function recordLink(id, ev) {
+    const o = ev && typeof ev === "object" ? ev : {};
+    const state = readJson(path.join(articleDir(id), "state.json"), null);
+    if (!state) return { ok: false, code: "no_article", hint: "没有这篇：" + id };
+    const url = String(o.url || "").trim();
+    if (!wechatLink.isArticleUrl(url)) {
+      return { ok: false, code: "not_article", hint: "这不是公众号文章地址（只认 mp.weixin.qq.com/s/…）" };
+    }
+    const pub = readJson(path.join(articleDir(id), "publish.json"), {});
+    const at = String(o.at || new Date(now()).toISOString());
+    const titleSame = o.title_same === undefined ? wechatLink.sameTitle(state.title, o.url_title) : !!o.title_same;
+    const sampleFound = !!o.sample_found;
+    /* 标题都对不上就先别写盘：粘错一条别把别人的地址钉进这篇的账本。
+       只把「我看到的标题」回给界面，让人自己发现粘错了。 */
+    if (!titleSame) {
+      return {
+        ok: false,
+        code: "title_mismatch",
+        id,
+        url: url,
+        url_title: String(o.url_title || ""),
+        local_title: String(state.title || ""),
+        hint: "这条链接是《" + String(o.url_title || "（没读到标题）") + "》，不是这篇 —— 没记",
+      };
+    }
+    const verified = titleSame && sampleFound;
+    const next = Object.assign({}, pub, {
+      url: url,
+      url_title: String(o.url_title || "").slice(0, 200),
+      url_biz: String(o.url_biz || "").slice(0, 80),
+      url_mid: String(o.url_mid || "").slice(0, 40),
+      url_idx: String(o.url_idx || "").slice(0, 8),
+      url_checked_at: at,
+      url_title_same: titleSame,
+      url_sample_found: sampleFound,
+    });
+    const already = !!String(pub.publish_id || "").trim();
+    if (!already && verified) {
+      next.mode = "live";
+      next.publish_id = "manual-" + at.slice(0, 10).replace(/-/g, "");
+      next.live_at = at;
+      next.attested = { by: "human+link", at: at, note: "链接核实：" + url };
+    }
+    writeJson(path.join(articleDir(id), "publish.json"), next);
+    if (!already && verified) {
+      stampStage(id, "track", "人给了链接、标题与正文都对上了：开始记账");
+    } else if (!already) {
+      stampStage(id, String(state.stage || "publish"), "人给了链接，但正文没对上：只留档，不记已发");
+    }
+    return {
+      ok: true,
+      id,
+      url: url,
+      verified: verified,
+      attested: !already && verified,
+      already: already,
+      title_same: titleSame,
+      sample_found: sampleFound,
+      url_title: String(o.url_title || ""),
+      publish_id: String(next.publish_id || ""),
+      hint: verified
+        ? ""
+        : titleSame
+          ? "链接记下了，但正文里找不到这篇的字：还没敢记成已发，确认后在下面点「我已在后台发表」"
+          : "这条链接的标题和这篇对不上，没记",
+    };
+  }
+
   /* ---- 跟踪 / 复盘 --------------------------------------------------- */
 
   const DEFAULT_TARGETS = { read48: 300, share_rate: 0.02, new_followers: 2, comments: 3 };
@@ -1283,6 +1378,8 @@ function createWechatPipeline(opts = {}) {
     publishDraft,
     goLive,
     attestPublished,
+    linkExpect,
+    recordLink,
     recordMetrics,
     evaluate,
     listArticles,
