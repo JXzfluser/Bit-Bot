@@ -966,6 +966,114 @@ function cdpUp() {
   } else bad("B76b", "缺 UMD 包装");
 }
 
+/* ── B77~B80 · 条子认得出「哪一篇」：作品卡 + 主键随通道 ─────────────
+   第 88 轮真机（1440×851）看群聊：条子上写着「先发这一篇」，屏幕上却没有
+   那篇的名字 —— 人得先点「复制标题」粘到别处，才知道自己在审批什么；
+   主键又永远是「复制正文」，可这一篇就在草稿箱里，正文早在后台，复制没去处。
+   审批的第一步是认得出对象，第二步才是做那件唯一该做的事。 */
+{
+  const thick = (t) => ({ id: t, title: t, who: "you", value: { chars: 1381, tables: 1, imgs: 1, humanness: 92 } });
+
+  const cBox = workbenchStripCopy({
+    ok: true,
+    need_you: [thick("一张图看懂我们的 Agent 怎么跑完一件事")],
+    bot_doing: [],
+    north: { published_this_week: 0, reads_n: 0 },
+  });
+  if (
+    cBox.title === "一张图看懂我们的 Agent 怎么跑完一件事"
+    && /1381 字/.test(cBox.why)
+    && cBox.primary === "title"
+  ) {
+    ok("B77 箱里那篇：条子当场给出标题 + 为什么是这篇，主键是「复制标题」");
+  } else bad("B77", JSON.stringify({ t: cBox.title, why: cBox.why, p: cBox.primary }));
+
+  const cLocal = workbenchStripCopy({
+    ok: true,
+    need_you: [],
+    bot_doing: [{ id: "x1", title: "本周新稿", who: "bot", status: "本机已排版" }],
+    north: { published_this_week: 0, reads_n: 0 },
+  });
+  if (cLocal.primary === "body" && cLocal.title === "本周新稿") {
+    ok("B78 本机待发那篇：主键回到「复制正文」（人要靠它把正文粘进编辑器）");
+  } else bad("B78", JSON.stringify({ p: cLocal.primary, t: cLocal.title }));
+
+  const cPending = workbenchStripCopy({
+    ok: true,
+    need_you: [thick("下一篇")],
+    bot_doing: [],
+    north: { published_this_week: 1, reads_n: 0, latest_published: { id: "pub1", title: "已发那篇" } },
+  });
+  if (cPending.needsReads && cPending.primary === "none") {
+    ok("B79 等回填这一刻不摆发表主键（这一步没有「复制」可做，只留回填栏）");
+  } else bad("B79", JSON.stringify({ needs: cPending.needsReads, p: cPending.primary }));
+
+  const cDead = workbenchStripCopy({ ok: false });
+  if (cDead.primary === "none" && cDead.title === "" && cDead.why === "") {
+    ok("B80 读不到板时不留半张作品卡（标题 / 理由 / 主键都给空）");
+  } else bad("B80", JSON.stringify({ t: cDead.title, why: cDead.why, p: cDead.primary }));
+
+  /* 条子只能有一个「这一篇」。真机（第 88 轮）：屏幕上写《一张图看懂…》（厚度第一），
+     「打开成稿 / 复制正文 / 缩略图」却指向 need_you[0] 那篇 182 字六步稿 ——
+     两把选稿器各挑各的，人点下去才发现拿错稿。 */
+  const twoRow = workbenchStripCopy({
+    ok: true,
+    need_you: [
+      { id: "six-step", title: "一篇稿只让我做 2 次判断：六步走到待发", who: "you", value: { chars: 182, imgs: 1, humanness: 69 } },
+      { id: "one-pic", title: "一张图看懂我们的 Agent 怎么跑完一件事", who: "you", value: { chars: 1381, tables: 1, imgs: 1, humanness: 92 } },
+    ],
+    bot_doing: [],
+    north: { published_this_week: 0, reads_n: 0 },
+  });
+  if (
+    twoRow.article && twoRow.article.id === "one-pic"
+    && twoRow.title === "一张图看懂我们的 Agent 怎么跑完一件事"
+    && twoRow.copyTitle === twoRow.title
+  ) {
+    ok("B87 条子的标题 / 缩略图 / 复制正文 / 打开成稿打的是同一篇（厚度第一那篇，不是 need_you[0]）");
+  } else bad("B87", JSON.stringify({ art: twoRow.article, t: twoRow.title, c: twoRow.copyTitle }));
+}
+
+/* ── B81~B86 · 作品卡的三处接线（静态） ────────────────────────── */
+{
+  const html = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const pre = fs.readFileSync(path.join(REPO, "hosts/desktop/preload.js"), "utf8");
+  const main = fs.readFileSync(path.join(REPO, "hosts/desktop/main.js"), "utf8");
+  const css = fs.readFileSync(path.join(REPO, "hosts/desktop/ui_components.css"), "utf8");
+
+  if (['id="wb-piece"', 'id="wb-thumb"', 'id="wb-piece-title"', 'id="wb-piece-why"'].every((x) => html.includes(x))) {
+    ok("B81 条子上有作品卡（缩略图 + 标题 + 为什么是这篇）");
+  } else bad("B81", "缺 wb-piece 一组节点");
+
+  if (
+    /class="wb-actions-main"/.test(html)
+    && /id="wb-copy-title" class="bb-btn bb-btn-primary"/.test(html)
+    && /id="wb-copy-body" class="bb-btn bb-btn-primary"/.test(html)
+  ) {
+    ok("B82 两颗候选键同处主键位、同为主色（换通道只换显示哪颗，黑键不挪窝）");
+  } else bad("B82", "主键位不是 wb-actions-main 或两颗键不是同一视觉等级");
+
+  if (/copy\.primary/.test(html) && !/copyBtn\.classList\.remove\("bb-btn-primary"\)/.test(html)) {
+    ok("B83 显示哪颗键由 copy.primary 决定（旧版把「复制标题」强制降级的那行已删）");
+  } else bad("B83", "主键仍写死，或旧降级代码还在");
+
+  if (
+    /cover:\s*\(id\) => invoke\("bitbot:wx:cover"/.test(pre)
+    && /ipcMain\.handle\("bitbot:wx:cover"/.test(main)
+    && /"cards", "cover-01\.png"/.test(main)
+  ) {
+    ok("B84 缩略图走主进程、只认 cover-01.png（不开放任意路径读图）");
+  } else bad("B84", "缺 wx.cover 接线，或读图路径不唯一");
+
+  if (/\.wb-thumb\s*\{[^}]*width:\s*96px[^}]*height:\s*41px/.test(css) && /object-fit:\s*cover/.test(css)) {
+    ok("B85 缩略图 96×41 等比裁切（首图 1200×511 的缩法，不拉变形）");
+  } else bad("B85", "缺 .wb-thumb 尺寸或 object-fit");
+
+  if (/pieceEl\.hidden = true/.test(html) && /wbThumbCache\.id = ""/.test(html) && /strip\.dataset\.articleId !== id/.test(html)) {
+    ok("B86 收起时清干净、换稿时不贴错脸（异步回来的图只认当前那一篇）");
+  } else bad("B86", "缺清理或竞态保护");
+}
+
 /* ── B· 回填栏的三处接线（静态） ───────────────────────────────── */{
   const html = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
   const pre = fs.readFileSync(path.join(REPO, "hosts/desktop/preload.js"), "utf8");

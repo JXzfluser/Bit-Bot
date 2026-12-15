@@ -554,6 +554,32 @@ async function main() {
       const cover = require(path.join(REPO, "hosts/shared/wechat_cover.js"));
       const r = cover.renderCover({ dir: path.join(pipe.paths.articlesDir, id), force: a.force === true });
       if (!r.ok) return fail(r.code, r);
+      /* 已进箱的稿：后台那版正文是推箱那一刻冻住的。这里再排一次会把
+         article.html 写晚（mtime > publish.json.at），门面闸随即判
+         「箱里那版缺件」—— 为了补一张首图，反而把最好发的那篇从「等你发」
+         名单里踢出去（第 88 轮现场踩到：一张图看懂… 8 → 7，主推换成 1507 字那篇）。
+         所以已在箱的稿只出图、不动正文；要改正文得等它有重推的路。 */
+      let pushed = false;
+      try {
+        const pub = JSON.parse(fs.readFileSync(path.join(pipe.paths.articlesDir, id, "publish.json"), "utf8"));
+        pushed = Boolean(pub && pub.media_id);
+      } catch (_) { /* 没推过 */ }
+      if (pushed) {
+        say({
+          ok: true,
+          id,
+          path: r.path,
+          size: r.w + "×" + r.h,
+          bytes: r.bytes,
+          font_size: r.font_size,
+          lines: r.lines,
+          html_bytes: 0,
+          cover_in_body: false,
+          warn: "这篇已在草稿箱：只出图、不改本机正文（改正文会让它在板上变成「箱里那版缺件」）。要把它重推一版，等出口 IP 白名单通了再来。",
+          hint: "首图已就绪：cards/cover-01.png。条子上会显示它；后台那版封面要重推才换。",
+        });
+        return;
+      }
       const re = pipe.renderHtml(id);
       say({
         ok: true,

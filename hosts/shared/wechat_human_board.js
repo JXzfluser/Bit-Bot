@@ -313,15 +313,38 @@ function feltLoopView(board, north) {
   };
 }
 
+/* 条子的主键只有一个位置，放「这一步真正要做的那件事」：
+   · 箱里那篇（mode=box）→ 人下一步是去后台搜到它 → 复制标题
+   · 本机待发（mode=local）→ 人下一步是把正文粘进编辑器 → 复制正文
+   · 等回填阅读数 → 这一步没有发表动作，两颗都不给（只留回填栏）
+   旧版不分通道，永远把「复制正文」做成最大最黑的键：箱里那篇正文早在后台，
+   复制一遍没有去处，反而把「我已在后台发表」挤成最右的次键。 */
+function stripPrimaryOf(felt) {
+  if (felt.needs_reads) return "none";
+  const mode = String(felt.handoff_mode || "");
+  if (mode === "box") return "title";
+  if (mode === "local") return "body";
+  return felt.can_attest ? "title" : "body";
+}
+
 function workbenchStripCopy(board, north) {
   const felt = feltLoopView(board, north);
   /* 「这篇」是谁，取决于这一步要人做什么：
      · 要回填阅读 → 刚发出去的那篇（此时 need_you 里那 8 篇不是这一步的对象）
      · 已经回填完 → 箱里的下一篇（主键「复制正文」要带走的正是它） */
   const nextUp = pickWorkbenchArticle(board && typeof board === "object" ? board : {});
+  /* 条子只能认一篇：标题、缩略图、复制正文、打开成稿必须打的是同一篇。
+     第 88 轮真机暴露：`pickWorkbenchArticle` 取 `need_you[0]`（未排序第一条），
+     `publishHandoff` 取厚度排序第一名 —— 屏幕上写《一张图看懂…》，
+     「打开成稿」打开的却是 182 字那篇六步稿。和第 87 轮 D-062 同一类：
+     一个界面里不许有两个「这一篇」。所以有交接就以交接为准。
+     这一篇进了箱才有「人点一下发表」这回事，它有 id 就该由它当主角。 */
+  const handoffArt = felt.handoff_id
+    ? { id: String(felt.handoff_id), title: String(felt.copy_title || "").trim(), who: "you" }
+    : null;
   const article = felt.needs_reads && felt.latest_published && felt.latest_published.id
     ? { id: String(felt.latest_published.id), title: String(felt.latest_published.title || ""), who: "done" }
-    : nextUp;
+    : (handoffArt || nextUp);
   if (!felt.board_ok) {
     return {
       headline: felt.strip_headline,
@@ -329,6 +352,11 @@ function workbenchStripCopy(board, north) {
       youDo: "",
       article: null,
       copyTitle: "",
+      /* 「先发这一篇」必须当场说是哪一篇：标题 + 为什么是这篇都进条子，
+         只留在「复制标题」按钮后面等于让人先点一下才知道自己在审批什么。 */
+      title: "",
+      why: "",
+      primary: "none",
       level: felt.level,
       levelLabel: felt.level_label,
       noiseLine: "",
@@ -348,6 +376,9 @@ function workbenchStripCopy(board, north) {
     youDo: felt.you_do,
     article: felt.level === 2 || (article && article.id) ? article : article,
     copyTitle: felt.copy_title,
+    title: String(felt.copy_title || "").trim(),
+    why: String(felt.handoff_why || "").trim(),
+    primary: stripPrimaryOf(felt),
     level: felt.level,
     levelLabel: felt.level_label,
     noiseLine: felt.noise_line,

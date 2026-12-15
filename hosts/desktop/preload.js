@@ -834,6 +834,8 @@ contextBridge.exposeInMainWorld("bitbot", {
     attest: (id, opt) => invoke("bitbot:wx:attest", Object.assign({ id: String(id || "") }, opt || {})),
     /* 人看一眼后台把阅读数填回来：未认证号拿不到 datacube，这个数只能人给。 */
     metrics: (id, opt) => invoke("bitbot:wx:metrics", Object.assign({ id: String(id || "") }, opt || {})),
+    /* 首图缩略图：主进程读 cards/cover-01.png 回 data URL（条子上认得出是哪一篇） */
+    cover: (id) => invoke("bitbot:wx:cover", String(id || "")),
   },
   secrets: {
     status: () => invoke("bitbot:secrets:status"),

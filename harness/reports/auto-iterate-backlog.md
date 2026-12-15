@@ -526,3 +526,8 @@
 | P1 | `prove_wechat_pipeline` 常年 111/2 红却没人发现，因为它不在 `gate --all` 里 | done | fixture 补正文图 + 封面 + 摘要（82 轮门面闸是真因，闸没错）；补进 gate（65 → 66）并从认账名单删 | 113/0；`gate --all` 66/66；`prove_gate_ratchet` GR2 OK；第 87 轮 | 实现 |
 | P1 | 8 篇箱内稿的正文是 12-13 冻住的：本机改字不改后台，改了就 `face_drift` 变缺件 | next | 先有一条能重推的路（白名单通或换通道），再动箱内文字；在那之前只改箱外稿 | `data/wechat-mp/articles/*/publish.json`（`at` 07:59–08:33）；第 87 轮报告「没做的」 | 人 + 实现 |
 | P2 | 正文里带本机路径 / 稿件 id / 轮次号（14 篇里 4 篇，主推 1 处） | next | 若有了重推通道再加对外口径闸（warn 级），否则判脏了也只能看着 | 第 87 轮报告候选 B | 产品 |
+| P0 | 条子说「先发这一篇」却不显示是哪一篇；主键「复制正文」在 box 通道里没有去处 | done | 加作品卡（封面 96×41 + 标题 12.5/500 + 为什么是这篇）+ 主键随通道（box→复制标题 / local→复制正文 / 等回填→无）；真机 1440 读数为证 | `harness/reports/2026-12-15-strip-piece.md`；`prove_content_workbench` B77–B87（124/0）；`/tmp/r88/strip88.png` | Bot（第 88 轮） |
+| P0 | 条子标题来自 `publishHandoff`（厚度第一），`打开成稿 / 复制正文 / 缩略图` 却指向 `pickWorkbenchArticle` 的 `need_you[0]` —— 审批 A、动手改 B | done | `workbenchStripCopy.article` 改以 `felt.handoff_id` 为准，四处共用同一 id；D-063 | `wechat_human_board.js`；B87 | Bot（第 88 轮） |
+| P0 | `wx.js cover --auto` 会把已推箱的稿重排正文 → 门面闸判「箱里那版缺件」→ 稿子从待发名单消失（真跑 8 → 7） | done | 已推箱稿只出图不动正文（`cover_in_body:false` + warn）；本轮误改正文已还原、mtime 复原 | `scripts/wx.js` cover 段；`wx.js board` 回到 8 篇 | Bot（第 88 轮） |
+| P1 | 箱内 8 篇首图/封面仍是 12-13 旧版式，85 轮的新版式只覆盖箱外稿 | next | 做 `wx.js republish --all`（先 `cover` 出图、再整批重推），前提是白名单通了；在此之前单篇只出图不改正文 | `data/wechat-mp/articles/*/cards/cover-01.png` 仅 3 篇有 | Bot（下一轮） |
+| P2 | 条子上「另有 N 篇已就绪」只在 hover 的 title 里，看不见 | next | 若有空间，收成一行可见胶囊（仍不上侧栏、不占两行） | `strategy: strip_detail` 现只并进 `headline.title` | 设计 |

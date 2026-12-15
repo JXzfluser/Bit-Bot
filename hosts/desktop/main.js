@@ -5588,6 +5588,30 @@ ipcMain.handle("bitbot:copy-article-body", async (_event, articleId) => {
   }
 });
 
+/* 首图缩略图：条子上要让人一眼认出「先发这一篇」到底是哪一篇。渲染层没有
+   仓库路径，只能由主进程读 cards/cover-01.png 并回 data URL —— 只认这一张图，
+   不开放任意路径读图。超过 4MB 就不回（条子不需要那么大的图）。 */
+ipcMain.handle("bitbot:wx:cover", async (_event, articleId) => {
+  const id = String(articleId || "").trim();
+  if (!id) return { ok: false, error: "article_id_required" };
+  try {
+    const pipe = wxPipeline();
+    const art = pipe.loadArticle(id);
+    const file = path.join(pipe.paths.articlesDir, art.id, "cards", "cover-01.png");
+    const buf = fs.readFileSync(file);
+    if (!buf.length) return { ok: false, error: "empty_cover" };
+    if (buf.length > 4 * 1024 * 1024) return { ok: false, error: "cover_too_large", bytes: buf.length };
+    return {
+      ok: true,
+      id: art.id,
+      bytes: buf.length,
+      data_url: "data:image/png;base64," + buf.toString("base64"),
+    };
+  } catch (err) {
+    return { ok: false, error: String((err && err.message) || err) };
+  }
+});
+
 /* 富文本剪贴板：公众号编辑器要的是**带样式的正文**，navigator.clipboard.write
    在非用户手势（自动化/CDP）下会被拒（Write permission denied）。
    Electron 主进程的 clipboard.write 两种格式一起给，不受渲染端权限影响：

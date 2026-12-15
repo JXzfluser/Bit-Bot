@@ -4816,3 +4816,33 @@ check_harness            128/0
 3. P1：`meta.topic_id` 写通（候选 C），把 8 篇按「同一件事」收敛给一次选择。
 4. 观察：若下一轮仍 0，卡点就不是「Bot 产得太多」，而是「这 8 篇没有一篇是他想署名的」——那时该换选题，不是放宽冻结。
 
+
+## 第 88 轮 · 2026-12-15 · 条子认得出「哪一篇」：作品卡 + 主键随通道
+
+**三行结论**：① 第 87 轮产线冻结已收口（`51df3576` + `34c61fc1`，gate 66/66），队列 8 篇、本周已发 0；② 最大阻塞没变——人在后台点的那一下还没发生，而条子连「是哪一篇」都说不出来；③ 本轮不碰产能，只把条子补成「认得出对象 + 只留一个该做的动作」。
+
+**产品判断**。用户第 88 轮新增硬约束「每一轮的功能必须结合 UX 和 UI 的设计」。真机 1440×851 读数：条子说「先发这一篇」却不显示标题，主键是「复制正文」——可这一篇就在草稿箱里，正文早在后台，复制没去处；真正该点的「我已在后台发表」被挤到最右的次键。四候选（A 作品卡 / B 主键随通道 / C 外露 channel_line / D 批量重出箱内首图）按价值·证据·成本·风险·可验证排序，选 A+B：它们说的是同一件事——先让人知道自己审批的是什么，再只给那一下。
+
+**改动**：
+- `wechat_human_board.js`：`workbenchStripCopy` 增 `title / why / primary`，新增 `stripPrimaryOf(felt)`（box→title / local→body / 等回填→none）；**`article` 改以 `felt.handoff_id` 为准**。
+- `index.html`：`#wb-piece = #wb-thumb + #wb-piece-title + #wb-piece-why`；`ensureWorkbenchThumb()` 按 id 缓存；主键位收成 `.wb-actions-main` 里两颗互斥键（都主色，换通道只换显示哪颗）。
+- `ui_components.css`：`.wb-thumb` 96×41 `object-fit:cover`、`.wb-piece-title` 12.5px/500（结论仍是唯一 600，两行别抢同一耳）、`.wb-piece-why` 11.5px 灰。
+- `preload.js` `wx.cover(id)` + `main.js` `bitbot:wx:cover`：只读 `cards/cover-01.png`，回 data URL，>4MB 拒。
+- `wx.js cover --auto`：稿已在箱就只出图不动正文。
+- `prove_content_workbench` B77–B87 → **124/0**。
+
+**真机读数**：`pieceTitle=一张图看懂我们的 Agent 怎么跑完一件事`、`pieceWhy=1381 字 · 1 张表 · 1 张图 · 人味 92`、`thumb=96x41 / natural 2400x1022`、`primary=title`、可见键「复制标题 / 打开成稿 / 我已在后台发表」、条高 74→98px、标题 373px 单行不截断。
+
+**踩到的两个坑（都写进 D-063）**：
+1. 加作品卡照出老毛病：条子的标题来自 `publishHandoff`（厚度第一 =《一张图看懂…》），`打开成稿 / 复制正文 / 缩略图` 却指向 `pickWorkbenchArticle` 的 `need_you[0]`（182 字六步稿）。人一直在审批 A、动手改 B。→ 统一到 `felt.handoff_id`。
+2. `wx.js cover --auto` 顺手把首图排进 `article.html`，正文明晚于 `publish.json.at` 2s → 门面闸判「箱里那版缺件」→ 真跑把主推篇从待发名单挤出去（8 → 7，主推换成 1507 字那篇）。已改成已推箱稿只出图不动正文；本轮误改的正文已还原（去掉插入的 `<p>`，mtime 复原到推箱那一刻），板回到 8 篇、主推回到 1381 字那篇。
+
+**验证**：`gate --all` **66/66**（45.7s）、`prove_content_workbench` 124/0、`moon test` 460/460、`eval_wechat --all` PASS（public 20/20、heldback 5/5）、`harness_audit` 47/0、`check_harness` 128/0。
+
+**产物**：`harness/reports/2026-12-15-strip-piece.md`（候选评审表、改动表、读数、两个坑）、截图 `/tmp/r88/strip88.png` 与 `/tmp/r88/full88.png`（临时件）。
+
+**账本**：`decisions.md` D-051 挪进 `decisions-archive.md`（归档 369 → 375 行，本文件 71 → 76 行，仍在 80 行内），新增 D-063（头同步为「D-052 ~ D-063 / D-001 ~ D-051」）；`facts.md` 两条新事实并入末条长行（仍 79 行）。
+
+**没做的**：箱内 8 篇首图/封面仍是 12-13 旧版式（要重推，被 40164 挡）；「粘进公众号编辑器」仍无人验；GUI 仍不外露 `channel_line / wip_line`；`state.topic_id` 仍未写。
+
+**下一轮建议**：① 人真发一篇 → 点 attest → 回填阅读，把北极星分子从 0 推到 1；② 白名单通了做 `wx.js republish --all`（先出图再重推）把箱内 8 篇换脸；③ 条子上「另有 N 篇已就绪」从 hover 提到可见胶囊。

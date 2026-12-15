@@ -2219,11 +2219,22 @@
          输入框中间，「群资料 / 退出群聊」就飘在对话中间，离输入框一屏远。 -->
     <div id="composer-grip" role="separator" aria-orientation="horizontal" tabindex="0"
          title="拖拽调整输入框高度（双击复位）" aria-label="拖拽调整输入框高度：上下拖拽改变高度，双击复位" data-i18n-aria="composerAriaResize" data-i18n-title="composerTitleResizeHint"></div>
-    <div id="content-workbench-strip" class="workbench-strip" hidden data-article-id="" data-copy-title="" data-level="">
+    <div id="content-workbench-strip" class="workbench-strip" hidden data-article-id="" data-copy-title="" data-level="" data-primary="">
       <div class="wb-copy">
         <div class="wb-level-row">
           <span id="wb-level" class="wb-level" hidden></span>
           <div id="wb-headline" class="wb-headline"></div>
+        </div>
+        <!-- 「先发这一篇」到底是哪一篇：缩略图 + 标题 + 为什么是这篇。
+             没有这一块，人在群里只看到一句「先发这一篇」，得先点「复制标题」
+             粘到某处才知道自己在审批什么 —— 审批的第一步是认得出对象。
+             缺首图时整块退成两行纯文字，不留一个空框。 -->
+        <div id="wb-piece" class="wb-piece" hidden>
+          <img id="wb-thumb" class="wb-thumb" alt="" hidden />
+          <div class="wb-piece-text">
+            <div id="wb-piece-title" class="wb-piece-title"></div>
+            <div id="wb-piece-why" class="wb-piece-why"></div>
+          </div>
         </div>
         <div id="wb-detail" class="wb-detail"></div>
         <div id="wb-you-do" class="wb-you-do"></div>
@@ -2236,12 +2247,15 @@
           <button type="button" id="wb-read-save" class="bb-btn bb-btn-primary" data-i18n="wbReadSave">记下</button>
         </div>
       </div>
-      <!-- 人发一篇真正要带走的是**正文**（粘进公众号编辑器），标题只是辅助搜索。
-           所以主键是「复制正文」，标题降成次键。 -->
+      <!-- 主键位只有一个位置，放「这一步真正要做的那件事」：箱里那篇复制标题
+           去后台搜，本机待发那篇复制正文去粘。两颗都写在这一行里互斥显示，
+           黑键就永远不会被挤到角落、也不会为一个走不通的动作占着主位。 -->
       <div class="wb-actions">
-        <button type="button" id="wb-copy-body" class="bb-btn bb-btn-primary" data-i18n="wbCopyBodyBtn" hidden>复制正文</button>
+        <div class="wb-actions-main">
+          <button type="button" id="wb-copy-title" class="bb-btn bb-btn-primary" data-i18n="wbCopyTitleBtn" hidden>复制标题</button>
+          <button type="button" id="wb-copy-body" class="bb-btn bb-btn-primary" data-i18n="wbCopyBodyBtn" hidden>复制正文</button>
+        </div>
         <div class="wb-actions-sub">
-          <button type="button" id="wb-copy-title" class="bb-btn" data-i18n="wbCopyTitleBtn" hidden>复制标题</button>
           <button type="button" id="wb-open-draft" class="bb-btn" data-i18n="wbOpenDraftBtn" hidden>打开成稿</button>
           <!-- 人发完的那一下：点一次就把「已发」记进账，不用回终端跑 track。 -->
           <button type="button" id="wb-attest" class="bb-btn" data-i18n="wbAttestBtn" hidden>我已在后台发表</button>
@@ -10332,6 +10346,48 @@
       return (window.__bitbotWorkbench) || null;
     }
 
+    /* 首图缩略图：渲染层不知道仓库在哪，只能请主进程读
+       data/wechat-mp/articles/<id>/cards/cover-01.png 并回 data URL。
+       按 id 缓存 —— 条子每次刷新都取一遍会把 20 万字符的 base64 反复搬。 */
+    const wbThumbCache = { id: "", url: "" };
+    async function ensureWorkbenchThumb(id) {
+      const img = document.getElementById("wb-thumb");
+      const strip = document.getElementById("content-workbench-strip");
+      if (!img) return;
+      if (!id) {
+        img.hidden = true;
+        img.removeAttribute("src");
+        wbThumbCache.id = "";
+        wbThumbCache.url = "";
+        return;
+      }
+      if (wbThumbCache.id === id && wbThumbCache.url) {
+        img.src = wbThumbCache.url;
+        img.hidden = false;
+        return;
+      }
+      img.hidden = true;
+      img.removeAttribute("src");
+      const read = window.bitbot && window.bitbot.wx ? window.bitbot.wx.cover : null;
+      if (typeof read !== "function") return;
+      let r = null;
+      try {
+        r = await read(id);
+      } catch (_) {
+        r = null;
+      }
+      /* 期间可能已经换成另一篇：只认还是它的时候才贴上去。 */
+      if (!strip || strip.dataset.articleId !== id) return;
+      if (r && r.ok && r.data_url) {
+        wbThumbCache.id = id;
+        wbThumbCache.url = r.data_url;
+        img.src = r.data_url;
+        img.hidden = false;
+      } else {
+        img.hidden = true;
+      }
+    }
+
     function hideWorkbenchStrip() {
       const strip = document.getElementById("content-workbench-strip");
       if (!strip) return;
@@ -10363,6 +10419,17 @@
       if (metricsEl) metricsEl.hidden = true;
       const readEl = document.getElementById("wb-read");
       if (readEl) readEl.value = "";
+      const pieceEl = document.getElementById("wb-piece");
+      if (pieceEl) pieceEl.hidden = true;
+      const thumbEl = document.getElementById("wb-thumb");
+      if (thumbEl) {
+        thumbEl.hidden = true;
+        thumbEl.removeAttribute("src");
+      }
+      const pieceTitleEl = document.getElementById("wb-piece-title");
+      if (pieceTitleEl) pieceTitleEl.textContent = "";
+      const pieceWhyEl = document.getElementById("wb-piece-why");
+      if (pieceWhyEl) pieceWhyEl.textContent = "";
     }
 
     async function refreshWorkbenchStrip() {
@@ -10416,12 +10483,34 @@
         levelEl.dataset.level = String(copy.level || 1);
       }
       const art = copy.article;
-      const titleToCopy = String(copy.copyTitle || "").trim();
+      const titleToCopy = String(copy.copyTitle || copy.title || "").trim();
+      const whyText = String(copy.why || "").trim();
+      /* 作品卡：条子上一眼看到「这一篇」是哪一篇。标题与「为什么是这篇」
+         都只占一行（全文进 title），缺一篇就整块不摆 —— 空框比没有更糟。 */
+      const pieceEl = document.getElementById("wb-piece");
+      const pieceTitleEl = document.getElementById("wb-piece-title");
+      const pieceWhyEl = document.getElementById("wb-piece-why");
+      if (pieceTitleEl) {
+        pieceTitleEl.textContent = titleToCopy;
+        pieceTitleEl.hidden = !titleToCopy;
+        if (titleToCopy) pieceTitleEl.title = titleToCopy;
+        else pieceTitleEl.removeAttribute("title");
+      }
+      if (pieceWhyEl) {
+        pieceWhyEl.textContent = whyText;
+        pieceWhyEl.hidden = !whyText;
+        if (whyText) pieceWhyEl.title = whyText;
+        else pieceWhyEl.removeAttribute("title");
+      }
+      if (pieceEl) pieceEl.hidden = !(titleToCopy || whyText);
       strip.dataset.articleId = art && art.id ? art.id : "";
       strip.dataset.copyTitle = titleToCopy;
       strip.dataset.level = String(copy.level || 1);
       strip.classList.toggle("wb-level-2", Number(copy.level) === 2);
       strip.classList.toggle("wb-level-3", Number(copy.level) === 3);
+      /* 首图缩略图：主进程读 cards/cover-01.png 回 data URL（渲染层拿不到仓库路径）。
+         异步，且只在还是同一篇时才写回去，免得快速切稿时贴错脸。 */
+      ensureWorkbenchThumb(art && art.id ? String(art.id) : "");
       if (openBtn) {
         openBtn.hidden = !(art && art.id);
         /* 按钮只写动作；标题长度不可控（「打开成稿 · 一篇稿只让我做 2 次判断…」
@@ -10430,16 +10519,21 @@
         if (art && art.title) openBtn.title = String(art.title);
         else openBtn.removeAttribute("title");
       }
+      /* 主键位跟着通道走：箱里那篇 → 复制标题（去后台搜），本机待发 → 复制正文，
+         等回填 → 两颗都不摆（这一步没有发表动作）。 */
+      const primary = String(copy.primary || "body");
+      let wantTitle = primary === "title" && Boolean(titleToCopy);
+      let wantBody = primary === "body" && Boolean(art && art.id);
+      if (!wantTitle && !wantBody && art && art.id && primary !== "none") wantBody = true;
+      strip.dataset.primary = primary;
       if (copyBtn) {
-        copyBtn.hidden = !titleToCopy;
+        copyBtn.hidden = !wantTitle;
         copyBtn.textContent = typeof wavegT === "function" ? wavegT("wbCopyTitleBtn") : "复制标题";
-        /* 主键已经换成「复制正文」，标题键不再抢主色。 */
-        copyBtn.classList.remove("bb-btn-primary");
       }
       const bodyBtn = document.getElementById("wb-copy-body");
       if (bodyBtn) {
         /* 有文章 id 才可能取到正文；没有就整键不出现，不留一个点了报错的键。 */
-        bodyBtn.hidden = !(art && art.id);
+        bodyBtn.hidden = !wantBody;
         bodyBtn.textContent = typeof wavegT === "function" ? wavegT("wbCopyBodyBtn") : "复制正文";
       }
       /* 回填栏只在「已发但还没有阅读样本」这一种情形出现：
