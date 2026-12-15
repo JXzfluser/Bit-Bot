@@ -505,3 +505,10 @@
 | P1 | 粘贴页顶部标题会一起粘进正文，后台标题框再填一遍等于顶两次 | done | 标题块移出 `#pg`、页顶静态标注「填到标题框，不进正文」、同样 `user-select:none` | B51/B53b；`title_in_sel false` | 实现 |
 | P0 | 「粘进公众号编辑器」那一步至今没有任何人验过：表格会不会散、图会不会丢只有真人能答 | next | 有人真粘一次；散了就把散点写回 `wechat_handoff`（表格加 `table-layout` 兜底或改成分段），别猜 | `harness/reports/2026-12-14-handoff-first-use.md` 未完成项 | 人 + 产品 |
 | P2 | `issue_loop` 的 `guessType` 把含「跑」的标题判成 `doc`（连判 5 轮） | next | 按 `--type` 优先、标题只做兜底，补一条单测 | `scripts/issue_loop.js` | 实现 |
+| P1 | 三种体裁的首图版面一模一样：判断复盘 / 结果拆解 / 实测在草稿箱缩略图里是一排同款深色块 | done | 按 kind 出三版（数字压右下被裁 / 数字置顶暖黄 / 居中双线青灰角标），重心与主色都不同；真稿重出 73 KB 首图并重出粘贴包 | `prove_content_workbench` B60–B61（98/0）；`harness/reports/2026-12-15-cover-by-kind.md`；`/tmp/r85/{review,test,breakdown}` | 设计 + 实现 |
+| P1 | `deriveMark` 算出的「巨大数字」传进 `buildCoverHtml` 却从未渲染——79 轮那张「巨大 0」是人手做的图 | done | `mark` 真渲（460px 压右下、被右缘裁），无数字不留空框、空 kind 落默认版；渲染与读数同源走 `coverLayout()` | B62/B62b/B63/B64 | 实现 |
+| P2 | `renderCover` 用默认参数另算一遍 `layoutTitle` 只为打印，改版后会「渲 76px、报 92px」 | done | 读数改走 `coverLayout()`，一处计算两处用 | B64；`wx.js cover --auto` 真跑读数一致 | 实现 |
+| P1 | `prove_runtime_server` 随机取 18000–18899、`prove_box_two_machines` 随机取 18700–19099，区间重叠会撞口（本轮首次 `gate --all` 64/65） | done | 改成 `net.listen(0)` 让内核分空口；改后单跑 294/0、`gate --all` 65/65 | 第 85 轮首次 64/65 → 单跑 294/0 → 改后 65/65；`facts.md` 末条 | 实现 |
+| P2 | `prove_box_two_machines` 仍随机取 18700–19099 | next | 同法改成内核分空口 | `scripts/prove_box_two_machines.js:183` | 实现 |
+| P0 | 箱里 8 篇的首图仍是旧版式：本地改 `cards/` 不改后台，要重推才生效 | next | 白名单通了重跑 `wx.js cover --id <id> --force` → `renderHtml` → `publish`；在此之前看板不宣称箱里是新图 | `data/wechat-mp/articles/*/cards/cover-01.png` | 人 + 实现 |
+| P1 | 出口 IP 24 小时内从 `112.97.84.95` 变 `112.97.80.78`，白名单这条路径会自己失效，却仍被当成默认发布通道 | next | 把 `channel`（`paste` / `draft`）显式进 `feltLoopView` 与看板文案，`doctor` 口气改成「这条路会反复失效，主通道是本机出包 + 人粘」 | `wechat_human_board.js` `feltLoopView`；`wechat_account.js` `doctorLine` | 产品 + 实现 |

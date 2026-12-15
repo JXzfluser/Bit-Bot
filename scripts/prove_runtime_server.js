@@ -23,7 +23,22 @@ const path = require("path");
 const http = require("http");
 
 const REPO = path.resolve(__dirname, "..");
-const PORT = 18000 + Math.floor(Math.random() * 900);
+/* 端口不能随机撞：同一批门禁里 prove_box_two_machines 也随机取 18700–19099，
+ *  两边都随机就有概率起在同一口上——2026-12-15 第 85 轮 gate --all 就这样掉过一次
+ *  （prove_runtime_server 报错、单跑 294/0、再跑 65/65）。改成让内核给空口。 */
+let PORT = 0;
+
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const srv = require("net").createServer();
+    srv.unref();
+    srv.on("error", reject);
+    srv.listen(0, "127.0.0.1", () => {
+      const p = srv.address().port;
+      srv.close(() => resolve(p));
+    });
+  });
+}
 const TOKEN = "probe-" + Math.random().toString(16).slice(2);
 
 let pass = 0;
@@ -142,6 +157,7 @@ function startServer(env) {
 }
 
 async function main() {
+  PORT = await freePort();
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "bitbot-runtime-gate-"));
   const dataRoot = path.join(tmp, "data");
   fs.mkdirSync(path.join(dataRoot, "desktop"), { recursive: true });

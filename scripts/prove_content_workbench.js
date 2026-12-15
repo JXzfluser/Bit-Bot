@@ -606,6 +606,46 @@ function cdpUp() {
 }
 
 {
+  /* 首图版式要按体裁分开：草稿箱缩略图里一排一模一样的深色块，等于没有封面。
+     `deriveMark` 从第 79 轮就在算一个巨大数字，可 buildCoverHtml 从来没渲染过它——
+     那张「巨大 0」是人手做的图。这里把这条断头路焊上。 */
+  const cover = require(path.join(REPO, "hosts/shared/wechat_cover.js"));
+  const T = "改了 78 轮界面，北极星还是 0";
+  const hReview = cover.buildCoverHtml({ title: T, kind: "判断复盘", date: "2026-12-15" });
+  const hTest = cover.buildCoverHtml({ title: T, kind: "实测", date: "2026-12-15" });
+  const hBreak = cover.buildCoverHtml({ title: T, kind: "结果拆解", date: "2026-12-15" });
+
+  if (cover.coverTheme("判断复盘").key === "review" && cover.coverTheme("实测").key === "test" && cover.coverTheme("结果拆解").key === "breakdown") {
+    ok("B60 三种真体裁各归一版（判断复盘 / 实测 / 结果拆解）");
+  } else bad("B60", JSON.stringify(["判断复盘", "实测", "结果拆解", ""].map((k) => cover.coverTheme(k).key)));
+
+  const accents = new Set([hReview, hTest, hBreak].map((h) => (h.match(/#(?:f2f2f2|e8b04b|7fb2a8)/) || [""])[0]));
+  if (accents.size === 3 && hReview !== hTest && hTest !== hBreak && hReview !== hBreak) {
+    ok("B61 三版颜色、重心都不同（不是换一行页眉就算分体裁）");
+  } else bad("B61", JSON.stringify([...accents]));
+
+  if (/class="mk"[^>]*>78</.test(hReview) && /bottom:-168px/.test(hReview)) ok("B62 巨大数字真的渲出来了（压右下、被裁），不再是死参数");
+  else bad("B62", (hReview.match(/class="mk"[^>]*>[^<]*/) || ["缺 mk"])[0]);
+
+  const noDigit = cover.buildCoverHtml({ title: "Agent 接手周报后，我每周省下时间", kind: "实测" });
+  if (!/class="mk"/.test(noDigit) && /class="tt"/.test(noDigit) && /top:166px/.test(noDigit)) {
+    ok("B62b 标题没数字：不出空数字框，实测版退回常规纵向节奏");
+  } else bad("B62b", (noDigit.match(/top:\d+px/g) || []).slice(0, 2).join(","));
+
+  const emptyKind = cover.buildCoverHtml({ title: T, kind: "", date: "2026-12-15" });
+  if (cover.coverTheme("").key === "review" && /class="tt"/.test(emptyKind) && /2026-12-15/.test(emptyKind)) {
+    ok("B63 没体裁（14 篇里真有 1 篇）不空版面，落到复盘版，日期照留");
+  } else bad("B63", emptyKind.slice(0, 120));
+
+  const fit = ["判断复盘", "实测", "结果拆解"].every((k) => {
+    const p = cover.coverLayout({ title: T, kind: k });
+    return p.lay.lines.length <= 2 && p.lay.lines.length * p.lay.fontSize * 1.2 <= 511 - p.top - 26;
+  });
+  if (fit) ok("B64 三版标题都在两行内收口，不压页脚（511 − 起排 − 页脚）");
+  else bad("B64", JSON.stringify(["判断复盘", "实测", "结果拆解"].map((k) => { const p = cover.coverLayout({ title: T, kind: k }); return [p.theme.key, p.top, p.lay.fontSize, p.lay.lines.length]; })));
+}
+
+{
   /* 首图是包的一部分：cards/cover-01.png 在 → article.html 顶上要带它；
      正文已经引用过就不重复。 */
   const { createWechatPipeline } = require(path.join(REPO, "hosts/shared/wechat_pipeline.js"));

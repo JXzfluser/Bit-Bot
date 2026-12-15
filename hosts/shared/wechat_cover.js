@@ -146,17 +146,38 @@ function layoutTitle(title, opt) {
   const width = (opt && opt.width) || COVER_W;
   const pad = (opt && opt.padding) || 88;
   const inner = width - pad * 2;
+  /* 版式不同、标题起排位置不同：数字压在顶上时，标题得从 236 才起排。 */
+  const top = (opt && opt.top) || 166;
+  const avail = (opt && opt.avail) || COVER_H - top - 110;
+  const sizes = (opt && opt.sizes) || [92, 84, 76, 64, 56, 48, 42];
   const text = String(title || "").replace(/\s+/g, " ").trim();
   if (!text) return { fontSize: 64, lines: [""] };
-  for (const fs of [92, 84, 76, 64, 56, 48, 42]) {
+  for (const fs of sizes) {
     const cap = Math.max(1, Math.floor(inner / fs));
     const lines = wrapByWidth(text, cap);
-    /* 两行也要塞得进版面：166 起排，页脚上沿在 511-64-26 */
-    if (lines.length <= 2 && lines.length * fs * 1.2 <= 511 - 166 - 92) return { fontSize: fs, lines };
+    /* 两行也要塞得进版面：页脚上沿在 511-64-26 */
+    if (lines.length <= 2 && lines.length * fs * 1.2 <= avail) return { fontSize: fs, lines };
   }
   const fs = 40;
   const cap = Math.max(1, Math.floor(inner / fs));
   return { fontSize: fs, lines: wrapByWidth(text, cap).slice(0, 3) };
+}
+
+/** 三种体裁三种版面：公众号草稿箱的缩略图很小，一排一模一样的深色块等于没有封面。
+ *  真数据里 `state.kind` 本来就有「判断复盘 / 实测 / 结果拆解」，到第 84 轮却只改页眉文字，
+ *  版面一个像素没动——所以这里按体裁换重心、换颜色。 */
+const THEMES = {
+  review: { key: "review", accent: "#f2f2f2", top: 166, kkTop: 106, sizes: [92, 84, 76, 64, 56, 48, 42] },
+  test: { key: "test", accent: "#e8b04b", top: 236, kkTop: 196, sizes: [68, 60, 52, 44], bar: false },
+  breakdown: { key: "breakdown", accent: "#7fb2a8", top: 190, kkTop: 106, sizes: [76, 68, 60, 52, 46], center: true, rules: true },
+};
+
+function coverTheme(kind) {
+  const k = String(kind || "");
+  if (/实测|测试/.test(k)) return THEMES.test;
+  if (/拆解|结构|清单/.test(k)) return THEMES.breakdown;
+  /* 复盘 / 判断 / 空：都落到同一版，宁可一样，也不要空版面 */
+  return THEMES.review;
 }
 
 function esc(s) {
@@ -170,12 +191,37 @@ function esc(s) {
 /** 封面 HTML：只依赖系统字体，不引外部资源（headless 截图时才不会等网络）。
  *  版面用绝对定位而不是 flex：flex 在标题超长时会把页脚顶进正文，
  *  目测过一版「北极星还是 0」的页脚压在标题下沿上。 */
+/** 版面方案：buildCoverHtml 与 renderCover 的读数都从这里来，避免「渲的是 A、报的是 B」。 */
+function coverLayout(opt) {
+  const o = opt || {};
+  const theme = coverTheme(o.kind);
+  const mark = o.mark !== undefined ? String(o.mark == null ? "" : o.mark) : deriveMark(o.title);
+  const hasMark = !!mark;
+  /* 实测版把数字压在顶上，没数字时不能留个洞：退回常规纵向节奏 */
+  const top = theme.key === "test" && !hasMark ? THEMES.review.top : theme.top;
+  const kkTop = theme.key === "test" && !hasMark ? THEMES.review.kkTop : theme.kkTop;
+  const lay = layoutTitle(o.title, {
+    width: o.width || COVER_W,
+    padding: o.padding || 88,
+    top,
+    sizes: theme.sizes,
+  });
+  return { theme, mark, hasMark, top, kkTop, lay };
+}
+
 function buildCoverHtml(opt) {
   const o = opt || {};
-  const lay = layoutTitle(o.title, { width: o.width || COVER_W, padding: o.padding || 88 });
+  const { theme, mark, hasMark, top, kkTop, lay } = coverLayout(o);
   const kicker = [o.kind, o.date].filter(Boolean).join(" · ");
   const footer = o.footer || "一个人的内容团队 OS";
   const right = o.right || "";
+
+  const mkCss = {
+    review: "position:absolute;right:-46px;bottom:-168px;font-size:460px;line-height:.78;font-weight:800;letter-spacing:-.05em;color:rgba(255,255,255,.12)",
+    test: "position:absolute;left:88px;top:52px;font-size:128px;line-height:1;font-weight:800;letter-spacing:-.02em;color:" + theme.accent,
+    breakdown: "position:absolute;right:88px;top:100px;font-size:30px;line-height:1;font-weight:700;letter-spacing:.04em;color:" + theme.accent,
+  }[theme.key];
+
   return [
     "<!doctype html><html><head><meta charset=\"utf-8\">",
     "<style>",
@@ -183,13 +229,18 @@ function buildCoverHtml(opt) {
     "html,body{margin:0;padding:0;width:" + COVER_W + "px;height:" + COVER_H + "px;overflow:hidden;background:#0f0f0f}",
     "body{font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif}",
     ".frame{position:absolute;left:28px;top:28px;right:28px;bottom:28px;border:1px solid #262626}",
-    ".bar{position:absolute;left:88px;top:86px;width:44px;height:4px;background:#f2f2f2}",
-    ".kk{position:absolute;left:88px;top:106px;right:88px;font-size:22px;line-height:1.3;letter-spacing:.06em;color:#8d8d8d;font-weight:600}",
-    ".tt{position:absolute;left:88px;top:166px;right:88px;font-size:" + lay.fontSize + "px;line-height:1.2;letter-spacing:-.02em;color:#f7f7f7;font-weight:800}",
+    ".bar{position:absolute;left:88px;top:86px;width:44px;height:4px;background:" + theme.accent + "}",
+    ".kk{position:absolute;left:88px;top:" + kkTop + "px;right:88px;font-size:22px;line-height:1.3;letter-spacing:.06em;color:#8d8d8d;font-weight:600}",
+    ".tt{position:absolute;left:88px;top:" + top + "px;right:88px;font-size:" + lay.fontSize + "px;line-height:1.2;letter-spacing:-.02em;color:#f7f7f7;font-weight:800" + (theme.center ? ";text-align:center" : "") + "}",
+    theme.rules ? ".r1{position:absolute;left:88px;right:88px;top:154px;height:1px;background:#2e2e2e}.r2{position:absolute;left:88px;right:88px;top:412px;height:1px;background:#2e2e2e}" : "",
     ".ft{position:absolute;left:88px;right:88px;bottom:64px;display:flex;justify-content:space-between;align-items:flex-end;font-size:20px;line-height:1.3;color:#6f6f6f;font-weight:500}",
     "</style></head><body><div class=\"frame\"></div>",
-    "<div class=\"bar\"></div><div class=\"kk\">" + esc(kicker) + "</div>",
+    theme.bar === false ? "" : "<div class=\"bar\"></div>",
+    hasMark ? "<div class=\"mk\" style=\"" + mkCss + "\">" + esc(mark) + "</div>" : "",
+    theme.rules ? "<div class=\"r1\"></div>" : "",
+    "<div class=\"kk\">" + esc(kicker) + "</div>",
     "<div class=\"tt\">" + lay.lines.map(esc).join("<br>") + "</div>",
+    theme.rules ? "<div class=\"r2\"></div>" : "",
     "<div class=\"ft\"><span>" + esc(footer) + "</span><span>" + esc(right) + "</span></div>",
     "</body></html>",
   ].join("");
@@ -228,14 +279,16 @@ function renderCover(opt) {
   const chrome = o.chromePath || findChrome();
   if (!chrome) return { ok: false, code: "no_chrome", hint: "本机没有 Chrome/Chromium，出不了图；可用 wx.js cover --file 传现成的" };
 
-  const html = buildCoverHtml({
+  const coverOpt = {
     title,
     kind: o.kind || state.kind || meta.kind || "",
     date: o.date || (meta.updated_at ? String(meta.updated_at).slice(0, 10) : ""),
     right: o.right || "",
     mark: o.mark !== undefined ? o.mark : deriveMark(title),
     footer: o.footer,
-  });
+  };
+  const html = buildCoverHtml(coverOpt);
+  const plan = coverLayout(coverOpt);
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "bb-cover-"));
   const tmpHtml = path.join(tmpDir, "cover.html");
   const tmpPng = path.join(tmpDir, "cover.png");
@@ -273,8 +326,10 @@ function renderCover(opt) {
       w: size.w,
       h: size.h,
       bytes: buf.length,
-      font_size: layoutTitle(title).fontSize,
-      lines: layoutTitle(title).lines,
+      theme: plan.theme.key,
+      mark: plan.mark,
+      font_size: plan.lay.fontSize,
+      lines: plan.lay.lines,
       title: String(title),
     };
   } finally {
@@ -290,6 +345,8 @@ module.exports = {
   layoutTitle,
   wrapByWidth,
   deriveMark,
+  coverTheme,
+  coverLayout,
   buildCoverHtml,
   readPngSize,
   renderCover,

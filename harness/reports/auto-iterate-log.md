@@ -4658,3 +4658,43 @@ D41b2 就是钉这条，防下次有人「顺手把内联改回 CSS」。
 
 **未完成 / 下一轮**：① 账号仍 40164，白名单是人的动作，IP 已递到手上；② 「粘进公众号编辑器」那一步仍无人验过——本轮只证明选出来的是干净正文；③ `guessType` 连判 5 轮错；④ `handoff_why`/`broken_line`/`manual_line` 仍未进 GUI；⑤ 同选题 3 版并存、`meta.topic_id` 未写入。
 
+## 第 85 轮 · 2026-12-15 · 首图按体裁出三版：把「巨大数字」从死参数变成真版面
+
+**目标**：北极星分子（`published_this_week`）连续 0，产能（`ready_this_week` 1/1）已达标。真正卡的是「人去草稿箱点发表」那一下；而那个列表里 Bot 唯一的门面是封面缩略图——先让门面有脸。
+
+**三行结论**
+
+- 上一轮完成：第 84 轮把「交给人走的那条路」自己走了一遍，修掉「⌘A 会带走那句『不会跟着复制』」，`doctor` 直给出口 IP（`282802bf`，未 push）。
+- 当前最大阻塞：`published_this_week` 连续 0，且出口 IP 24 小时内从 `112.97.84.95` 变 `112.97.80.78`——白名单这条路会自己失效，不该再当默认路径。
+- 本轮目标：把首图从「一种版式」改成按体裁三版，并让 `deriveMark` 算出的大数字第一次真的渲出来。
+
+**产品判断（四候选 → 选 A）**
+
+A 首图分体裁（价值中高 / 证据强 / 成本中 / 风险低 / 可验证强）→ **做**；B `meta.topic_id` 写通（14 篇 meta 全无该字段，只对新稿生效，救不了存量）→ 推后；C 粘贴页真人验收（只有人能答）→ 阻塞在人；D `guessType` 判错（只影响 issue 标签）→ 不值一次轮次。
+
+选 A 的理由不是便宜，而是：人挑稿时唯一看得到的 Bot 产出就是那张缩略图，三种体裁长得一模一样等于 Bot 在后台列表里没有脸。
+
+**执行前摸到的三条硬事实**
+
+① `state.kind` 真实分布 = 判断复盘 5 / 结果拆解 6 / 实测 2 / 空 1。② `buildCoverHtml` 第 85 轮前只把 kind 拼进页眉 22px 小字，四个定位块一个像素都不随体裁变。③ `deriveMark` 从第 79 轮起算数字、`mark` 一路传进去却从未渲染——那张「巨大 0 被右缘裁掉」是 `image_gen` 手做塞进 `cards/` 的，管线的人天花板一直低于人手一次。
+
+**改动**
+
+- `hosts/shared/wechat_cover.js`：`THEMES` + `coverTheme()`；三版版面（`review` 数字 460px 压右下被裁 / `test` 数字 128px 置顶暖黄居中下移 / `breakdown` 标题居中 + 上下双线 + 青灰角标）；`deriveMark` 真渲；无数字不留空框、空 kind 落 `review`；`coverLayout()` 让渲染与读数同源；标题可用高度 `511-top-92` → `511-top-110`。
+- `scripts/prove_runtime_server.js`：端口从 `18000+random(900)` 改内核分空口（与 `prove_box_two_machines` 的 18700–19099 会撞）。
+- `scripts/prove_content_workbench.js`：B60–B64 六条。
+- `harness/decisions.md`：新增 `D-060`；`D-048` 挪进 `decisions-archive.md`（主文件 76 行、归档 357 行）。
+
+**验收**
+
+三版真渲看图（`/tmp/r85/{review,test,breakdown}/cards/cover-01.png`）；真稿《草稿箱堆了 9 篇，5 篇是裸稿》重出首图 73 KB（2400×1022，巨大 9 压右下）→ `article.html` 重排带首图 → 粘贴包重出 `paste_ok true / images_inlined 1 / chars 103`。
+
+`prove_content_workbench` **98/0**、`gate --all` **65/65**（117.8s）、`moon test` 460/460、`eval_wechat --all` PASS、`harness_audit` 47/0、`check_harness` 128/0。
+
+**如实记一次失败**：本轮首次 `gate --all` 是 **64/65**（未过 `prove_runtime_server`），单跑它 294/0，第二次 `gate --all` 65/65；根因是两套门禁随机端口区间重叠，已改成内核分空口，改后单跑 294/0、整批 65/65。不用「重跑就绿了」搪塞。
+
+**坑**：① 报数和渲染必须同一份计算，否则「渲 76px、报 92px」这种读数撒谎比不报更坏；② `2×68×1.2=163.2` 贴着 `165` 过线，看着合规、渲出来压页脚；③ accent 短横会压在置顶数字上（第一版 0 的顶部被一道 4px 白线穿过）；④ 不从标题猜体裁——猜错是印在封面上给所有人看的错；⑤ 人手做的更好的封面（79 轮那张 650 KB 的「巨大 0」）不覆盖。
+
+**产物**：`harness/reports/2026-12-15-cover-by-kind.md`、`D-060`、`facts.md` 末条；图 `/tmp/r85/review|test|breakdown/cards/cover-01.png`、真稿 `data/wechat-mp/articles/20261213-草稿箱堆了-9-篇-5-篇是裸稿/cards/cover-01.png`（73 KB）。
+
+**未完成 / 下一轮**：① 箱里 8 篇首图仍是旧版式，本地改了不生效，要白名单通了重推；②「粘进编辑器」仍未真人验过；③ 出口 IP 24 小时就变，产品应把发布通道显式写成「本机出包 + 人粘」（`channel` 进 `feltLoopView` 与看板，并改 `doctor` 口气）；④ `prove_box_two_machines` 仍随机端口；⑤ `guessType` / `meta.topic_id` / `handoff_why` GUI 外露仍排队。
