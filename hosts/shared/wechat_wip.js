@@ -1,5 +1,12 @@
 "use strict";
 
+(function (root, factory) {
+  if (typeof module !== "undefined" && module.exports) {
+    module.exports = factory();
+  } else {
+    root.__bitbotWechatWip = factory();
+  }
+})(typeof window !== "undefined" ? window : globalThis, function () {
 /**
  * 在制品上限（WIP cap）：积压到阈值、本周又一篇没发时，停手。
  *
@@ -18,6 +25,11 @@
  *     积压期的产能就是该花在这些上面。
  *   - 人明确要写新稿时 `--force` 就过。规则是让「我知道队列已经满了」变成显式动作，
  *     不是把路堵死。
+ *
+ * 界面也要这份口径（`index.html` 先加载本文件、挂 `__bitbotWechatWip`）：
+ * 渲染层不 require，拿不到模块时 `feltLoopView` 会退回「没冻结」——
+ * 那是一个会说假话的字段（实际冻结、界面报 false）。所以按 `wechat_pick.js`
+ * 同样的 UMD 写，两处同一份判据。
  */
 
 const WIP_CAP = 5;
@@ -68,4 +80,5 @@ function gateFromBoard(board) {
   return gateOf({ needYou, publishedThisWeek: Number(north.published_this_week) || 0 });
 }
 
-module.exports = { WIP_CAP, gateOf, lineOf, gateFromBoard };
+return { WIP_CAP, gateOf, lineOf, gateFromBoard };
+});

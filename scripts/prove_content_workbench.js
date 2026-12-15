@@ -950,6 +950,20 @@ function cdpUp() {
   if (/wechat\.topics\.promote[\s\S]{0,900}wipGate\(\)/.test(rtSrc) && /p0\.force !== true/.test(rtSrc)) {
     ok("B75b 运行时 promote（桌面点选题立稿）走同一道闸");
   } else bad("B75b", "runtime promote 没接闸");
+
+  /* 渲染层不 require：模块得在 index.html 里先于 human_board 加载，
+     否则 feltLoopView 拿不到口径、`wip_frozen` 会是一个假的 false（实际冻结、界面报没冻结）。 */
+  const idx = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const iWip = idx.indexOf("shared/wechat_wip.js");
+  const iBoard = idx.indexOf("shared/wechat_human_board.js");
+  if (iWip > 0 && iBoard > 0 && iWip < iBoard) {
+    ok("B76 界面先加载 wechat_wip.js 再加载 human_board（否则 wip_frozen 说假话）");
+  } else bad("B76", JSON.stringify({ wip: iWip, board: iBoard }));
+  /* UMD 双出口：CJS 与 window 各一个挂点名 */
+  const wipSrc = fs.readFileSync(path.join(REPO, "hosts/shared/wechat_wip.js"), "utf8");
+  if (/__bitbotWechatWip\s*=\s*factory\(\)/.test(wipSrc) && /module\.exports\s*=\s*factory\(\)/.test(wipSrc)) {
+    ok("B76b wechat_wip.js 是 UMD（Node 走 module.exports，界面走 __bitbotWechatWip）");
+  } else bad("B76b", "缺 UMD 包装");
 }
 
 /* ── B· 回填栏的三处接线（静态） ───────────────────────────────── */{
