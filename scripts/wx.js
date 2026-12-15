@@ -666,15 +666,14 @@ async function main() {
   }
 
   if (cmd === "track") {
-    const metrics = a.file
-      ? JSON.parse(fs.readFileSync(a.file, "utf8"))
-      : {
-          read: Number(a.read) || 0,
-          share: Number(a.share) || 0,
-          comment: Number(a.comment) || 0,
-          new_followers: Number(a.followers) || 0,
-          source: a.source || "manual",
-        };
+    /* 只把命令行真给了的项写进账本：没给的不补 0（第 92 轮，D-067）。 */
+    const metrics = a.file ? JSON.parse(fs.readFileSync(a.file, "utf8")) : { source: a.source || "manual" };
+    if (!a.file) {
+      for (const [key, raw] of [["read", a.read], ["share", a.share], ["comment", a.comment], ["new_followers", a.followers]]) {
+        const n = Number(raw);
+        if (raw !== undefined && raw !== null && raw !== "" && Number.isFinite(n) && n >= 0) metrics[key] = Math.round(n);
+      }
+    }
     say(pipe.recordMetrics(id, metrics));
     return;
   }

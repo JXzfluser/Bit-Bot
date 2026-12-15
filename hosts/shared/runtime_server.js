@@ -3125,12 +3125,15 @@ const { createDeviceStore } = require("./runtime_devices");
         const n = Number(v);
         return Number.isFinite(n) && n >= 0 ? Math.round(n) : null;
       };
-      const metrics = {
-        read: num(p0.read), share: num(p0.share), comment: num(p0.comment), new_followers: num(p0.new_followers),
-        source: String(p0.source || "manual"),
-      };
-      if (metrics.read === null) return { ok: false, error: "read_required", hint: "至少填阅读数；其余可留空" };
-      for (const k of ["share", "comment", "new_followers"]) if (metrics[k] === null) metrics[k] = 0;
+      /* 没填的项不写键、也不补 0：人只给了阅读数，账本就不该长出
+         「在看 0 / 留言 0」——那是没人观察过的数（第 92 轮，D-067）。
+         判据层（evaluate / weeklyReport）靠 sample.fields 分辨「填了 0」与「没填」。 */
+      const metrics = { source: String(p0.source || "manual") };
+      for (const k of ["read", "share", "comment", "new_followers"]) {
+        const v = num(p0[k]);
+        if (v !== null) metrics[k] = v;
+      }
+      if (metrics.read === undefined) return { ok: false, error: "read_required", hint: "至少填阅读数；其余可留空" };
       try {
         const p = wechatPipeline();
         const r = p.recordMetrics(id, metrics);

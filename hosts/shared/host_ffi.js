@@ -11673,12 +11673,22 @@ function createHostFfi(repoRoot, opts = {}) {
     }
     if (action === "track") {
       return wrap(() => {
-        const sample = {
-          read: Number(args.read || 0) || 0,
-          share: Number(args.share || 0) || 0,
-          comment: Number(args.comment || 0) || 0,
-          new_followers: Number(args.followers || args.new_followers || 0) || 0,
+        /* 只把人真给的项交下去：缺的不补 0（第 92 轮，D-067）。 */
+        const pick = (k, ...names) => {
+          for (const n2 of names) {
+            const raw = args[n2];
+            const v = Number(raw);
+            if (raw !== undefined && raw !== null && raw !== "" && Number.isFinite(v) && v >= 0) return { [k]: Math.round(v) };
+          }
+          return {};
         };
+        const sample = Object.assign(
+          { source: String(args.source || "manual") },
+          pick("read", "read"),
+          pick("share", "share"),
+          pick("comment", "comment"),
+          pick("new_followers", "followers", "new_followers"),
+        );
         pipe.recordMetrics(id, sample);
         const ev = pipe.evaluate(id);
         return { ok: true, action, id, sample, evaluate: ev };

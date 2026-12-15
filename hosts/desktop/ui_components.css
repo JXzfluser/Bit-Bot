@@ -791,6 +791,24 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
+  /* 数据窗口胶囊：靠右、比档位更弱，只陈述「多久了」这件事。
+     到点（due）时换成提醒色 —— 那是唯一该催的时刻。 */
+  #content-workbench-strip .wb-window {
+    flex-shrink: 0;
+    margin-left: auto;
+    font-size: 10px;
+    letter-spacing: 0.02em;
+    color: var(--muted);
+    border: 1px dashed var(--line);
+    border-radius: 999px;
+    padding: 1px 7px;
+    white-space: nowrap;
+  }
+  #content-workbench-strip .wb-window[data-state="due"] {
+    color: var(--warn, #a06a00);
+    border-color: color-mix(in srgb, var(--warn, #a06a00) 45%, var(--line));
+    border-style: solid;
+  }
   /* 细节与「你这一步」各占一行但都只占一行：全文进 title，hover 才展开。 */
   #content-workbench-strip .wb-detail,
   #content-workbench-strip .wb-you-do {

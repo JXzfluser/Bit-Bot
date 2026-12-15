@@ -114,10 +114,12 @@ function feltLoopView(board, north) {
   /* north 优先认显式入参；没给就用板上自带的那份（statusBoard 已经把
      「本周发了几篇 / 有几篇阅读样本」算进 north 一起带出来）。
      这条回落是必需的：条子和欢迎卡都是只拿 board 调的，
-     缺 north 时永远判不到 L3 —— 人发完点一下，界面还停在 L2。 */
-  const n = north && typeof north === "object"
-    ? north
-    : (b && b.north && typeof b.north === "object" ? b.north : {});
+     缺 north 时永远判不到 L3 —— 人发完点一下，界面还停在 L2。
+     两处字段**合并**而不是二选一：调用方（`scripts/north_star.js`）只带
+     published_this_week / reads_n 两个数，`reads_value` 与窗口信息在板里，
+     旧写法让 CLI 那条路永远说不出「阅读 1」，同一个账本出现两个读数。 */
+  const boardNorth = b && b.north && typeof b.north === "object" ? b.north : {};
+  const n = Object.assign({}, boardNorth, north && typeof north === "object" ? north : {});
   const published = Number(n.published_this_week) || 0;
   const reads = Number(n.reads_n) || 0;
   const need = b && Array.isArray(b.need_you) ? b.need_you : [];
@@ -136,6 +138,24 @@ function feltLoopView(board, north) {
   /* 「箱里有稿」和「箱里那版能发」不是一回事。缺图/缺封面的稿不进 need_you（不占名额），
      但也不能从板上消失——否则人以为箱里只躺着 8 篇，哪天自己翻到第 9 篇会更困惑。 */
   const broken = doing.filter((r) => r && /箱里那版缺件/.test(String(r.status || "")));
+
+  /* 数据窗口：这篇是哪一刻真出去的、48 小时到了没有。
+     条子要说出来，否则「阅读 1」会被当成这篇的成绩 —— 它其实是发出 7 小时的噪声。
+     窗口在 pipeline 里算一份（`northCounts.latest_published`），这里只负责说人话。 */
+  const lp = (b && b.north && b.north.latest_published) || null;
+  const winState = lp && lp.window_state ? String(lp.window_state) : "";
+  const winH = Number(lp && lp.remain_h) || 0;
+  const winOver = Number(lp && lp.over_h) || 0;
+  const winSpan = Number(lp && lp.window_h) || 48;
+  const windowChip = winState === "waiting"
+    ? "数据窗口 " + winH + "h"
+    : (winState === "due" ? "该回填了" : "");
+  const windowLine = winState === "waiting"
+    ? "数据窗口 · 还有 " + winH + " 小时（发出不满 " + winSpan + " 小时，阅读数还会长，别当成绩）"
+    : (winState === "due"
+      ? "数据窗口已到 · 发出约 " + (winSpan + winOver) + " 小时，现在回填的就是这篇的成绩"
+      : "");
+
 
   let level = 1;
   let levelLabel = "L1 · 看见板";
@@ -187,8 +207,11 @@ function feltLoopView(board, north) {
        阅读数要是一个真数字：「本周已闭环 1 篇」读者不知道值多大，
        北极星问的是「有人看了吗」，那就把 320 这种数说出来。 */
     const readVal = Number(n.reads_value) || 0;
+    /* 「阅读 1」在发出 7 小时时不是成绩，是还没长开：同一个数后面要跟一句「还在长」，
+       否则人拿它去和「阅读 320」比，会以为这篇写废了。 */
+    const growing = winState === "waiting" ? "（还在长）" : "";
     stripHeadline = readVal > 0
-      ? "本周闭环 " + published + " 篇 · 阅读 " + readVal + (waiting > 0 ? "，箱里还有 " + waiting + " 篇" : "")
+      ? "本周闭环 " + published + " 篇 · 阅读 " + readVal + growing + (waiting > 0 ? "，箱里还有 " + waiting + " 篇" : "")
       : (waiting > 0
         ? "本周已闭环 " + published + " 篇；箱里还有 " + waiting + " 篇"
         : "本周已有阅读回填；可发下一篇或复盘");
@@ -201,11 +224,17 @@ function feltLoopView(board, north) {
     /* 人已经做完他那一步，机器也记上了；现在缺的是「读了多少」这一个人话数字。
        条子只说这件事，不再重复喊「去发表」—— 那已经完成了。 */
     const latest = (b && b.north && b.north.latest_published) || null;
-    stripHeadline = "本周已发 " + published + " 篇，还差一次阅读回填";
+    /* 窗口没到就别催：这时候回填的数字只会让人误判这篇。说清「什么时候填才有意义」，
+       同时保留「现在也能填」的入口（人可能正好在后台）。 */
+    stripHeadline = winState === "waiting"
+      ? "本周已发 " + published + " 篇 · 数据还在长（" + winH + " 小时后回填才算数）"
+      : "本周已发 " + published + " 篇，还差一次阅读回填";
     /* 箱里还有几篇已就绪是另一条事实，别让它消失：回填完就能接着发下一篇。 */
     stripDetail = (latest && latest.title ? "「" + latest.title + "」已发出" : "")
       + (noiseLine ? (latest && latest.title ? " · " : "") + noiseLine : "");
-    youDo = "公众号后台 → 内容管理 → 看这篇的阅读数，填进下面这一栏。";
+    youDo = winState === "waiting"
+      ? "现在想填也行（后台那一行粘进来）；" + winSpan + " 小时后填的才是这篇的成绩。"
+      : "公众号后台 → 内容管理 → 看这篇的阅读数，填进下面这一栏。";
     welcomeCta = "进入内容工作台 · 回填阅读";
     primaryCta = welcomeCta;
   } else if (level === 2) {
@@ -295,6 +324,13 @@ function feltLoopView(board, north) {
     wip_line: wipLine,
     manual_line: manualLine,
     broken_line: brokenLine,
+    /* 数据窗口：条子上靠右那颗小胶囊（「数据窗口 47h」/「该回填了」）+ 一句完整说法。
+       只放 hover 里等于没有（P2 的老毛病），所以 chip 是真文本。 */
+    window_state: winState,
+    window_h: winState === "waiting" ? winH : (winState === "due" ? winOver : null),
+    window_span_h: winSpan,
+    window_chip: windowChip,
+    window_line: windowLine,
     waiting: waiting,
     others_waiting: others,
     noise_line: noiseLine,
@@ -385,6 +421,9 @@ function workbenchStripCopy(board, north) {
       needsReads: Boolean(felt.needs_reads),
       canAttest: Boolean(felt.can_attest),
       readsN: felt.reads_n || 0,
+      windowState: felt.window_state || "",
+      windowChip: felt.window_chip || "",
+      windowLine: felt.window_line || "",
     };
   }
   return {
@@ -410,6 +449,9 @@ function workbenchStripCopy(board, north) {
     needsReads: Boolean(felt.needs_reads),
     canAttest: Boolean(felt.can_attest),
     readsN: felt.reads_n || 0,
+    windowState: felt.window_state || "",
+    windowChip: felt.window_chip || "",
+    windowLine: felt.window_line || "",
   };
 }
 
@@ -500,6 +542,8 @@ function humanBoardView(board, north) {
   const lines = [];
   lines.push(felt.level_label);
   if (felt.strip_headline) lines.push(felt.strip_headline);
+  /* 数据窗口在终端板上也要能读：「阅读 1」离开「发出 7 小时」这个前提就没人看得懂。 */
+  if (felt.window_line) lines.push(felt.window_line);
   if (felt.you_do) {
     lines.push("");
     lines.push("你要做的：");

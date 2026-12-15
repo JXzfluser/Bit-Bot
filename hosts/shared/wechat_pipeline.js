@@ -804,30 +804,137 @@ function createWechatPipeline(opts = {}) {
 
   const DEFAULT_TARGETS = { read48: 300, share_rate: 0.02, new_followers: 2, comments: 3 };
 
+  /* 「48 小时」是这个系统的时钟：阅读、在看、留言都要时间长大。
+     发出 7 小时就下结论，等于拿噪声当事实 —— 而人第一次真回填时
+     （2026-12-15 23:29，发出 7 小时后）账本里只有「阅读 1」，
+     拿它去对 48 小时的 300 阅读目标，结论必然是「全不达标」。
+     窗口只在这里算一份，别处不许各自再算。 */
+  const DATA_WINDOW_H = 48;
+
+  /* 这篇是哪一刻真出去的：人给的链接核实成功会写 live_at；
+     只有「人点了已发」时看 attested.at；再退一步是推箱时间 at（那只是进箱）。 */
+  function publishTimeOf(id) {
+    const pub = readJson(path.join(articleDir(id), "publish.json"), {}) || {};
+    const raw = String(pub.live_at || (pub.attested && pub.attested.at) || pub.at || "").trim();
+    const ms = Date.parse(raw);
+    if (!Number.isFinite(ms)) return null;
+    return { ms, at: new Date(ms).toISOString(), by: String((pub.attested && pub.attested.by) || "") };
+  }
+
+  /**
+   * 数据窗口：发出后 48 小时内「还太早」，到点才叫「该回填了」。
+   * 返回 state = waiting | due | no_publish。
+   */
+  function dataWindow(id, opts) {
+    const t = publishTimeOf(id);
+    const nowMs = Number.isFinite(opts && opts.nowMs) ? opts.nowMs : now();
+    if (!t) {
+      return {
+        state: "no_publish", window_h: DATA_WINDOW_H,
+        published_at: null, due_at: null, remain_h: null, over_h: null,
+      };
+    }
+    const dueMs = t.ms + DATA_WINDOW_H * 3600000;
+    const remainMs = dueMs - nowMs;
+    return {
+      state: remainMs > 0 ? "waiting" : "due",
+      window_h: DATA_WINDOW_H,
+      published_at: t.at,
+      due_at: new Date(dueMs).toISOString(),
+      /* 向上取整：还剩 46.2 小时要说「还有 47 小时」，不能说「还有 46」让人以为能提前看。 */
+      remain_h: remainMs > 0 ? Math.max(1, Math.floor(remainMs / 3600000)) : null,
+      over_h: remainMs <= 0 ? Math.max(0, Math.floor(-remainMs / 3600000)) : null,
+    };
+  }
+
   function recordMetrics(id, metrics) {
     const prev = readJson(path.join(articleDir(id), "metrics.json"), { samples: [] });
-    const sample = Object.assign({ at: new Date(now()).toISOString() }, metrics);
+    /* 记下「这一条里哪几项是人真给的」：以后谁也分不清「填了 0」和「没填」，
+       除非写的时候留痕。缺的项一律不写键，别补 0。 */
+    const src = metrics && typeof metrics === "object" ? metrics : {};
+    const fields = ["read", "share", "comment", "new_followers"].filter(
+      (k) => src[k] !== undefined && src[k] !== null && src[k] !== "" && Number.isFinite(Number(src[k])),
+    );
+    const sample = Object.assign({ at: new Date(now()).toISOString() }, src, { fields });
     prev.samples.push(sample);
     writeJson(path.join(articleDir(id), "metrics.json"), prev);
     stampStage(id, "track", "开始记录数据");
-    return { ok: true, samples: prev.samples.length };
+    return { ok: true, samples: prev.samples.length, fields };
   }
 
-  function evaluate(id, targets) {
+  const METRIC_KEYS = ["read", "share", "comment", "new_followers"];
+
+  /**
+   * 一条样本里哪几项算「观测值」。
+   * 92 轮起 `recordMetrics` 会写 `fields`（人真给了哪些键），照它认最准。
+   * 更早的样本没有这个标记，而那时候缺的项会被补成 0（运行时强制补），
+   * 所以旧样本里 share/comment/new_followers 的 **0 不能当观测**；
+   * 非 0 的数倒只可能是人填的（旧代码不会替人编非零）。
+   * read 例外：它一直是必填项。
+   */
+  function knownFieldsOf(sample) {
+    const s = sample && typeof sample === "object" ? sample : {};
+    if (Array.isArray(s.fields)) return new Set(s.fields.map(String));
+    const out = new Set();
+    if (s.read !== undefined && s.read !== null && s.read !== "" && Number.isFinite(Number(s.read))) out.add("read");
+    for (const k of ["share", "comment", "new_followers"]) {
+      const n = Number(s[k]);
+      if (Number.isFinite(n) && n > 0) out.add(k);
+    }
+    return out;
+  }
+
+  /**
+   * 「这周这篇做到了吗」要回答三件事，而不是一个 0/4：
+   * ① 有没有数据（没填 ≠ 填了 0）——没填的那一项是 unknown，不参与判死；
+   * ② 现在能不能判——发出不到 48 小时，任何结论都是噪声（pending）；
+   * ③ 已知的那几项各自过没过。
+   * 旧版把 `Number(last.share) || 0` 当事实：人只填了阅读，账本立刻长出
+   * 三个没人观察过的 0，周复盘据此写出「留言全为 0」的约束去管下一批稿。
+   */
+  function evaluate(id, targets, opts) {
     const goal = Object.assign({}, DEFAULT_TARGETS, targets || {});
     const m = readJson(path.join(articleDir(id), "metrics.json"), { samples: [] });
     const last = m.samples[m.samples.length - 1];
     if (!last) return { ok: false, code: "no_metrics", hint: "还没数据" };
-    const read = Number(last.read) || 0;
-    const share = Number(last.share) || 0;
-    const rate = read > 0 ? share / read : 0;
+    const win = dataWindow(id, opts);
+    /* 只认「真的有人填过」的数：空串 / null / undefined / 非数字都不是 0。 */
+    const num = (v) => {
+      if (v === undefined || v === null || v === "") return null;
+      const n = Number(v);
+      return Number.isFinite(n) && n >= 0 ? n : null;
+    };
+    const known = knownFieldsOf(last);
+    const read = known.has("read") ? num(last.read) : null;
+    const share = known.has("share") ? num(last.share) : null;
+    const followers = known.has("new_followers") ? num(last.new_followers) : null;
+    const comment = known.has("comment") ? num(last.comment) : null;
+    const rate = read !== null && read > 0 && share !== null ? share / read : null;
+    const check = (key, got, want, pass) => ({
+      key, got, want,
+      state: got === null ? "unknown" : "known",
+      pass: pass === true,
+    });
     const checks = [
-      { key: "read48", got: read, want: goal.read48, pass: read >= goal.read48 },
-      { key: "share_rate", got: Number(rate.toFixed(4)), want: goal.share_rate, pass: rate >= goal.share_rate },
-      { key: "new_followers", got: Number(last.new_followers) || 0, want: goal.new_followers, pass: (Number(last.new_followers) || 0) >= goal.new_followers },
-      { key: "comments", got: Number(last.comment) || 0, want: goal.comments, pass: (Number(last.comment) || 0) >= goal.comments },
+      check("read48", read, goal.read48, read !== null && read >= goal.read48),
+      check("share_rate", rate === null ? null : Number(rate.toFixed(4)), goal.share_rate, rate !== null && rate >= goal.share_rate),
+      check("new_followers", followers, goal.new_followers, followers !== null && followers >= goal.new_followers),
+      check("comments", comment, goal.comments, comment !== null && comment >= goal.comments),
     ];
-    return { ok: true, passed: checks.filter((c) => c.pass).length, total: checks.length, checks, targets: goal };
+    const unknown = checks.filter((c) => c.state === "unknown").map((c) => c.key);
+    return {
+      ok: true,
+      passed: checks.filter((c) => c.pass === true).length,
+      total: checks.length,
+      known_total: checks.length - unknown.length,
+      unknown,
+      /* 窗口没到：0/4 不是「没做到」，是「还看不到」。调用方先看 pending 再说话。 */
+      pending: win.state === "waiting",
+      window: win,
+      sample_at: String(last.at || ""),
+      checks,
+      targets: goal,
+    };
   }
 
   function listArticles() {
@@ -1089,6 +1196,9 @@ function createWechatPipeline(opts = {}) {
       }
     }
     const readsN = Number((funnel({ days: 7 }).reads || {}).n) || 0;
+    /* 最新那篇的时间事实一起带出去：条子要能说「数据窗口还有 47 小时」，
+       而不是把「发出 7 小时的阅读 1」当成这篇的成绩。 */
+    const latestWin = latest ? dataWindow(latest.id, { nowMs: end }) : null;
     return {
       published_this_week: published,
       reads_n: readsN,
@@ -1096,7 +1206,16 @@ function createWechatPipeline(opts = {}) {
       reads_value: readsN > 0 && readLatest ? readLatest.read : null,
       reads_latest: readLatest ? { id: readLatest.id, title: readLatest.title, read: readLatest.read } : null,
       week_from: new Date(start).toISOString(),
-      latest_published: latest ? { id: latest.id, title: latest.title } : null,
+      latest_published: latest
+        ? Object.assign({ id: latest.id, title: latest.title }, {
+          published_at: latestWin.published_at,
+          due_at: latestWin.due_at,
+          window_state: latestWin.state,
+          remain_h: latestWin.remain_h,
+          over_h: latestWin.over_h,
+          window_h: latestWin.window_h,
+        })
+        : null,
       /* 本周推到待发的那一篇（仍停在 design/publish 才算；已发出的自然不在这里） */
       new_ready_this_week: newReady ? { id: newReady.id, title: newReady.title } : null,
     };
@@ -1292,24 +1411,33 @@ function createWechatPipeline(opts = {}) {
     const rows = all.map((a) => {
       const m = readJson(path.join(articleDir(a.id), "metrics.json"), { samples: [] });
       const last = m.samples[m.samples.length - 1] || {};
+      /* 没填的项留 null：复盘是「下一批怎么改」的依据，凭空补 0
+         会让报告写出「留言全为 0，每篇文末必须留 A/B 选择」这种没人观察过的结论。 */
+      const num = (v) => {
+        if (v === undefined || v === null || v === "") return null;
+        const n = Number(v);
+        return Number.isFinite(n) && n >= 0 ? n : null;
+      };
+      const kf = knownFieldsOf(last);
       return {
         id: a.id, title: a.title, kind: a.kind, stage: a.stage,
-        read: Number(last.read) || 0,
-        share: Number(last.share) || 0,
-        comment: Number(last.comment) || 0,
-        followers: Number(last.new_followers) || 0,
+        read: kf.has("read") ? num(last.read) : null,
+        share: kf.has("share") ? num(last.share) : null,
+        comment: kf.has("comment") ? num(last.comment) : null,
+        followers: kf.has("new_followers") ? num(last.new_followers) : null,
+        window: dataWindow(a.id),
       };
     });
     /* 「已发布」以有没有数据样本为准：阶段可能还停在 publish（数据没回），
        也可能停在 track。用阶段名判断会把「发了但没回传」算成没发。 */
     const published = rows.filter((r) => r.read > 0 || r.stage === "track" || r.stage === "retro");
-    const sorted = published.slice().sort((a, b) => b.read - a.read);
+    const sorted = published.slice().sort((a, b) => (Number(b.read) || 0) - (Number(a.read) || 0));
     const byKind = {};
     for (const r of published) {
       const k = r.kind || "未分类";
       byKind[k] = byKind[k] || { n: 0, read: 0 };
       byKind[k].n += 1;
-      byKind[k].read += r.read;
+      byKind[k].read += Number(r.read) || 0;
     }
     const constraints = [];
     const top = sorted[0];
@@ -1321,7 +1449,20 @@ function createWechatPipeline(opts = {}) {
       const avg = v.n ? Math.round(v.read / v.n) : 0;
       if (avg < 100 && v.n >= 2) constraints.push(`「${k}」类平均 ${avg} 阅读：下一批同类不超过 1 篇。`);
     }
-    if (published.every((r) => r.comment === 0)) constraints.push("留言全为 0：每篇文末必须留 A/B 选择题，并在下一篇回应上一轮投票。");
+    /* 「留言全为 0」是个只能由**观测**支撑的结论：null（没人填）不参与。
+       旧版把没填的留言补成 0，本周唯一一篇就被判成「留言全为 0」，
+       于是下一批被要求「每篇文末留 A/B 选择题」—— 依据是一片空白。 */
+    if (published.length && published.every((r) => r.comment === 0)) {
+      constraints.push("留言全为 0：每篇文末必须留 A/B 选择题，并在下一篇回应上一轮投票。");
+    }
+    /* 没填的项要说出来，免得「没有约束」被读成「各项都好」。 */
+    const unfilled = [];
+    for (const [key, label] of [["share", "分享"], ["comment", "留言"], ["followers", "新增关注"]]) {
+      const n = published.filter((r) => r[key] === null).length;
+      if (n > 0) unfilled.push(`${label} ${n} 篇未填`);
+    }
+    /* 数据窗口没到的那几篇：读数只代表「刚发出去几小时」，不参与判断。 */
+    const pending = rows.filter((r) => r.window && r.window.state === "waiting");
     /* 外部约束（例如对标信号）由调用方给：pipeline 不认识信号库，
        但报告必须把这条也印进 markdown，不能只活在返回值里。 */
     for (const c of Array.isArray(extra_constraints) ? extra_constraints : []) {
@@ -1333,21 +1474,34 @@ function createWechatPipeline(opts = {}) {
       articles: rows.length, published: published.length,
       top: top || null, bottom: bottom || null,
       by_kind: byKind, constraints,
-      markdown: renderReportMarkdown({ rows, sorted, byKind, constraints, from, to }),
+      unfilled: unfilled,
+      pending: pending.map((r) => ({ id: r.id, remain_h: r.window.remain_h })),
+      markdown: renderReportMarkdown({ rows, sorted, byKind, constraints, from, to, unfilled, pending }),
     };
   }
 
-  function renderReportMarkdown({ rows, sorted, byKind, constraints, from, to }) {
+  function renderReportMarkdown({ rows, sorted, byKind, constraints, from, to, unfilled, pending }) {
     const lines = [];
     lines.push(`# 周复盘 ${from || ""}${to ? " ~ " + to : ""}`.trim());
     lines.push("");
     lines.push(`共 ${rows.length} 篇，其中已拿到数据 ${rows.filter((r) => r.read > 0).length} 篇。`);
+    const blocked = Array.isArray(pending) ? pending : [];
+    const blank = Array.isArray(unfilled) ? unfilled : [];
+    if (blocked.length || blank.length) {
+      /* 「没数据」和「数据不好」必须分开写，否则下一批会照着一张空表改稿。 */
+      const bits = [];
+      if (blocked.length) bits.push(`数据窗口未到 ${blocked.length} 篇（发出不足 48 小时，读数不参与判断）`);
+      if (blank.length) bits.push(blank.join("、") + "（未填的不当 0）");
+      lines.push("");
+      lines.push("> " + bits.join("；") + "。");
+    }
     lines.push("");
     if (sorted.length) {
       lines.push("| 文章 | 类型 | 阅读 | 分享 | 留言 | 新增关注 |");
       lines.push("|---|---|---:|---:|---:|---:|");
+      const cell = (v) => (v === null || v === undefined ? "未填" : v);
       for (const r of sorted) {
-        lines.push(`| ${r.title} | ${r.kind || "-"} | ${r.read} | ${r.share} | ${r.comment} | ${r.followers} |`);
+        lines.push(`| ${r.title} | ${r.kind || "-"} | ${cell(r.read)} | ${cell(r.share)} | ${cell(r.comment)} | ${cell(r.followers)} |`);
       }
       lines.push("");
     }
@@ -1382,6 +1536,9 @@ function createWechatPipeline(opts = {}) {
     recordLink,
     recordMetrics,
     evaluate,
+    dataWindow,
+    publishTimeOf,
+    DATA_WINDOW_H,
     listArticles,
     describeArticle,
     statusBoard,

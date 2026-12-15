@@ -726,6 +726,18 @@ async function main() {
       /* 数据回填：阅读是必填，其余缺省 0；漏斗立刻能看见中位数。 */
       const noRead = await rpc("wechat.pipeline.metrics", { id: a.id });
       check(noRead.json && noRead.json.result && noRead.json.result.error === "read_required", "回填没阅读数 → read_required", noRead.json);
+      /* 只给阅读数：没填的不许补 0（第 92 轮，D-067）。
+         「在看 0 / 留言 0」是没人观察过的数，补了就会长成「留言全为 0」的结论。 */
+      const onlyRead = await rpc("wechat.pipeline.metrics", { id: a.id, read: "5", share: "", comment: null });
+      const orSample = JSON.parse(fs.readFileSync(path.join(dataRoot, "wechat-mp", "articles", a.id, "metrics.json"), "utf8")).samples.slice(-1)[0];
+      check(
+        onlyRead.json && onlyRead.json.result && onlyRead.json.result.ok === true
+        && orSample.read === 5 && orSample.share === undefined && orSample.comment === undefined
+        && Array.isArray(orSample.fields) && orSample.fields.join(",") === "read",
+        "回填只给阅读数 → 账本不多长在看/留言（没填 ≠ 0）",
+        orSample,
+      );
+
       const met = await rpc("wechat.pipeline.metrics", { id: a.id, read: "420", share: "7", comment: "2", new_followers: "3" });
       const mr = (met.json && met.json.result) || {};
       check(mr.ok === true && mr.article && mr.article.read === 420 && mr.article.stage === "track", "回填后进跟踪阶段并带阅读数", mr.error || mr.article);

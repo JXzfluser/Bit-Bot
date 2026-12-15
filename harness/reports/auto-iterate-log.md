@@ -4927,3 +4927,36 @@ check_harness            128/0
 **下一轮建议**：① 等人给已发那篇粘一次链接（账本才有地址；若提示「不是这篇」说明被删/被改，要如实降级）；② url 有了就给条子一颗「打开链接」（走壳 `openExternal`）；③ `evaluate()` 把没填的 `share/comment/new_followers` 当 0（运行时强制补 0），「不知道」与「0」要分开 —— `null` 不参与达标判断；④ 箱内 7 篇重推通道。
 
 **产物**：`harness/reports/2026-12-15-link-evidence.md`、`D-066`、`hosts/shared/wechat_reads.js`、`hosts/shared/wechat_link.js`、截图 `/tmp/r91/band2.png`。
+
+## 第 92 轮 · 2026-12-15 · 48 小时是这个系统的时钟
+
+**三行结论**
+- 上一轮：回填框认「人手里那样东西」（一行数 / 一条链接），链接核实标题+正文才记账（`e40e97eb`）。
+- 最大阻塞：账本把「没填」当「0」——人只填「阅读 1」，运行时补出三个没人观察过的 0，周复盘据此写出「留言全为 0，每篇文末必须留 A/B 选择题」；同时发出 7 小时的读数被拿去对 48 小时的 300 目标，判「0/4 全不达标」。
+- 本轮：48 小时做成唯一时间口径——没填是 unknown、窗口没到是 pending，条子靠右一颗真文本胶囊说「还有 47 小时」。
+
+**开局读数**：`e40e97eb`，本地领先远端 15 个提交。北极星 `ready_this_week 1 / published_this_week 1 / need_you 7 / ready_now 10 / reads_n 1 / L3 · 价值回填`。工作区另有别的会话在改 `scripts/north_star.js`（拆到 `wechat_readiness.js`）+ `data/` 大批改动，本轮一个字节没碰。
+
+**需求评审（四候选）**：A「48 小时数据窗口」价值高/证据强/成本中/风险中/可验证强 → **选**；B 同义稿判重（`duplicate_title_groups` 恒 0，3 篇「六步」同义稿没被认出）→ 记 backlog；C 已发那篇补 `url` → 依赖人粘一次，不替它编；D 箱内 7 篇重推封面 → 仍被 `40164` 挡，不做。
+
+**产品判断（改前实测，真实数据根）**：`weeklyReport` 只产出「留言全为 0：每篇文末必须留 A/B 选择题」这一条约束，而留言根本没人看过；`evaluate` 对已发那篇立刻 0/4（`share_rate 0 / followers 0 / comments 0` 全是补的）。这是 91 轮同一类病的另一面：上一轮修「人手里的格式认不出」，这一轮修「人没说的事被当成事实」。
+
+**改动**（自己直接做，未硬拆 agent）
+1. `wechat_pipeline.js`：`DATA_WINDOW_H=48`、`publishTimeOf`、`dataWindow`（`waiting|due|no_publish`，`remain_h` 向下取整至少 1）；`recordMetrics` 写 `fields`、缺项不写键；`knownFieldsOf`（旧样本的 0 不算观测、非 0 仍算、`read` 例外）；`evaluate` 出 `state/unknown[]/known_total/pending/window`；`weeklyReport` 未填留 `null`、约束只写观测、「留言全为 0」要求每篇都观测到 0、新增 `unfilled/pending`、markdown 写「未填」；`northCounts.latest_published` 带窗口字段；导出 `dataWindow/publishTimeOf/DATA_WINDOW_H`。
+2. 四条写入口不再补 0：`runtime_server.js`（`wechat.pipeline.metrics`）、`main.js`（`track`）、`host_ffi.js`（`track`）、`scripts/wx.js track`。
+3. `wechat_human_board.js`：`north` 与 `board.north` 合并（CLI 那条路原来永远说不出「阅读 1」）；新增 `window_state/window_h/window_chip/window_line`；有样本时 headline 加「（还在长）」；窗口未到且未回填时 headline 换「数据还在长（47 小时后回填才算数）」、`you_do` 换「现在想填也行…」；终端板多印一行窗口说明。
+4. `index.html`：`#wb-window` 胶囊 + 渲染；回填栏空着且窗口未到时提示「现在填也行；满 48 小时后填的才算成绩」（`wbWindowNote` 记住，清空后回得来）；三语 `wbWindowSoon`；CSS 版本 `20261215c`。
+5. `ui_components.css`：`.wb-window` 虚线胶囊靠右 + `[data-state="due"]` 换 `--warn` 实线。
+6. 门禁：`prove_content_workbench` 新增 B102–B107（→145/0），B4/B100 断言随口径更新；`prove_runtime_server` 新增「只给阅读数 → 账本不多长在看/留言」（→295/0）。
+
+**验证**：`gate --all` **66/66**、`prove_content_workbench` **145/0**、`prove_runtime_server` **295/0**、`prove_wechat_pipeline` 113/0、`moon test` 460/460、`eval_wechat --all` PASS、`harness_audit` 47/0、`check_harness` 128/0。
+
+**本轮踩到的环境坑（如实记）**：收尾复跑时 `prove_gp96_progress` 报 `FATAL Error: moon exited 255`（`Cannot load the standard-library module manifest in /private/tmp/moon-full/lib/core; Missing dependency manifest moon.mod`），同一命令 20 分钟前还是绿的——查下来 `/tmp/moon-full` 的 `include/moonbit.h` 与 `lib/core/moon.mod` 都不见了（工具链目录被部分清掉，不是代码回归）。处理：用官方安装脚本把同版本 `0.1.20261207` 重装一份到 `/tmp`，再整体替换 `/tmp/moon-full`；随后 `moon test` 460/460、`gate --all` **66/66**（104.4s）复绿。安装脚本顺手往 `~/.zshrc` 写了一行 `export PATH="/tmp/moon-fix/home/bin:$PATH"`，已删掉该行（用户 shell 配置不留痕）。
+
+**真机（1440×851，Electron 39246 / 运行时 7305 重启）**：真实数据根条子「本周闭环 1 篇 · 阅读 1（还在长），箱里还有 7 篇」+ 胶囊「数据窗口 47h」（`waiting`、虚线灰、`title` 给完整说法）；临时数据根（`data-r92` + 运行时 7315 + App 9431）窗口未到且未回填 → headline「数据还在长（46 小时后回填才算数）」、提示「现在填也行；满 48 小时后填的才算成绩」，粘 `37` 提示变「= 阅读 37」、清空回到那句话；夹具把 `live_at` 挪到 3 天前 → 胶囊「该回填了」`rgb(160,106,0)` 实线、headline「还差一次阅读回填」、提示位空着。
+
+**没做的**：没改写那条历史样本（`{read:1,share:0,comment:0,new_followers:0}` 原样留着，只按「旧样本的 0 不算观测」读）；窗口到期不自动回填；已发那篇 `url` 仍空；箱里 7 篇旧封面仍需重推；`scripts/north_star.js` 里 `feltNorth` 仍只带两个数（别的会话在改，本轮只在 board 侧合并）。
+
+**产物**：`harness/reports/2026-12-15-data-window.md`；`D-067`（`D-055` 挪进归档，`decisions.md` 78 行 = D-056~D-067）；`facts.md` 79 行（并入末条）；截图 `/tmp/r92/strip.png`、`/tmp/r92/real-full.png`、`/tmp/r92/strip-right.png`；夹具 `data-r92/`（临时）。
+
+**下一轮建议**：① 同义稿判重（精确标题比对认不出 3 篇「六步」稿）；② 人粘一次已发那篇的链接 → 补 `url` → 条子上给「打开链接」（走壳 `openExternal`）；③ 把 `north_star.js` 的 `feltNorth` 也带上 `reads_value`（等别的会话落地后）。

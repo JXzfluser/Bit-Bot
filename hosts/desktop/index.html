@@ -7,7 +7,7 @@
 <link rel="icon" type="image/png" href="./build/icon.png"/>
 <link rel="stylesheet" href="./ui_chrome.css?v=20261212a"/>
 <link rel="stylesheet" href="./vendor/highlight-theme.css"/>
-  <link rel="stylesheet" href="./ui_components.css?v=20261215b"/>
+  <link rel="stylesheet" href="./ui_components.css?v=20261215c"/>
   <link rel="stylesheet" href="./fonts/fonts.css"/>
   <link rel="stylesheet" href="./ui_v16.css?v=20261212t"/>
   <link rel="stylesheet" href="./ui_ref_shell.css?v=20261212t"/>
@@ -2224,6 +2224,10 @@
         <div class="wb-level-row">
           <span id="wb-level" class="wb-level" hidden></span>
           <div id="wb-headline" class="wb-headline"></div>
+          <!-- 数据窗口：这篇发出多久了、48 小时到了没有。
+               「阅读 1」在发出 7 小时时不是成绩，是还没长开；这颗胶囊把时间说出来，
+               到点后自己变成「该回填了」。只进 hover 等于没有（P2 的老毛病），所以是真文本。 -->
+          <span id="wb-window" class="wb-window" hidden></span>
         </div>
         <!-- 「先发这一篇」到底是哪一篇：缩略图 + 标题 + 为什么是这篇。
              没有这一块，人在群里只看到一句「先发这一篇」，得先点「复制标题」
@@ -10357,6 +10361,9 @@
        data/wechat-mp/articles/<id>/cards/cover-01.png 并回 data URL。
        按 id 缓存 —— 条子每次刷新都取一遍会把 20 万字符的 base64 反复搬。 */
     const wbThumbCache = { id: "", url: "" };
+    /* 回填栏的静态提示（「满 48 小时后填的才算成绩」）：输入框清空时要能回到它，
+       否则人删掉一个字就只能看到一片空白，以为这一栏不知道该干什么。 */
+    let wbWindowNote = "";
     async function ensureWorkbenchThumb(id) {
       const img = document.getElementById("wb-thumb");
       const strip = document.getElementById("content-workbench-strip");
@@ -10493,6 +10500,18 @@
         levelEl.hidden = !lab;
         levelEl.dataset.level = String(copy.level || 1);
       }
+      /* 数据窗口胶囊：真文本，不塞进 headline 的 title 里。
+         文字本身由板给（「数据窗口 47h」/「该回填了」），这里只负责摆。 */
+      const winEl = document.getElementById("wb-window");
+      if (winEl) {
+        const chip = String(copy.windowChip || "").trim();
+        winEl.textContent = chip;
+        winEl.hidden = !chip;
+        winEl.dataset.state = String(copy.windowState || "");
+        const line = String(copy.windowLine || "").trim();
+        if (line) winEl.title = line;
+        else winEl.removeAttribute("title");
+      }
       const art = copy.article;
       const titleToCopy = String(copy.copyTitle || copy.title || "").trim();
       const whyText = String(copy.why || "").trim();
@@ -10565,6 +10584,7 @@
         metricsEl.hidden = !(wantReads || wantLink);
         if (!wantReads && !wantLink && readInput) {
           readInput.value = "";
+          wbWindowNote = "";
           setWorkbenchReadHint("");
         }
         const T = (k, d) => (typeof wavegT === "function" ? wavegT(k) : d);
@@ -10575,6 +10595,15 @@
         }
         if (metricsLabel) metricsLabel.textContent = wantReads ? T("wbReadLabel", "阅读数") : T("wbLinkLabel", "发表回执");
         if (saveBtn) saveBtn.textContent = wantReads ? T("wbReadSave", "记下") : T("wbLinkSave", "核实");
+        /* 窗口没到、这一栏又空着时，先说清「什么时候填才有意义」。
+           不留一句「现在就填」的暗示：发出 7 小时的数字会被读成这篇的成绩。
+           输入框一有内容，这条静态提示就让位给「认成了什么」。 */
+        wbWindowNote = wantReads && copy.windowState === "waiting"
+          ? T("wbWindowSoon", "现在填也行；满 48 小时后填的才算成绩")
+          : "";
+        if (wbWindowNote && readInput && !String(readInput.value || "").trim()) {
+          setWorkbenchReadHint(wbWindowNote);
+        }
       }
       const attBtn = document.getElementById("wb-attest");
       if (attBtn) {
@@ -10922,7 +10951,7 @@
       };
       if (!raw) {
         setBtn("wbReadSave", "记下");
-        return setWorkbenchReadHint("");
+        return setWorkbenchReadHint(wbWindowNote || "");
       }
       const linkMod = typeof window.__bitbotWechatLink === "object" ? window.__bitbotWechatLink : null;
       if (linkMod && linkMod.pickUrl(raw)) {
@@ -22285,6 +22314,7 @@
         wbReadOk: "记下了 {{v}} 阅读 · 这周的闭环齐了",
         wbReadBad: "没认出阅读数：直接粘后台那一行（例：阅读 1.2万 · 在看 23）",
         wbReadPh: "37 / 阅读 1.2万 · 在看 23",
+        wbWindowSoon: "现在填也行；满 48 小时后填的才算成绩",
         wbLinkLabel: "发表回执",
         wbLinkPh: "发表后把文章链接粘这里",
         wbLinkSave: "核实",
@@ -24312,6 +24342,7 @@
         wbReadOk: "記下了 {{v}} 閱讀 · 這週的閉環齊了",
         wbReadBad: "沒認出閱讀數：直接黏後台那一行（例：閱讀 1.2萬 · 在看 23）",
         wbReadPh: "37 / 閱讀 1.2萬 · 在看 23",
+        wbWindowSoon: "現在填也行；滿 48 小時後填的才算成績",
         wbLinkLabel: "發表回執",
         wbLinkPh: "發表後把文章連結黏這裡",
         wbLinkSave: "核實",
@@ -26334,6 +26365,7 @@
         wbReadOk: "Recorded {{v}} reads · this week's loop is closed",
         wbReadBad: "Could not read a number: paste the line you see in the backend",
         wbReadPh: "37 or the whole line from the backend",
+        wbWindowSoon: "You can fill it now; only the number at the 48-hour mark counts",
         wbLinkLabel: "Publish receipt",
         wbLinkPh: "Paste the article link after publishing",
         wbLinkSave: "Verify",

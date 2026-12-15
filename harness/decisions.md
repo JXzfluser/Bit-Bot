@@ -1,14 +1,8 @@
-# 决策记录（本文件：D-055 ~ D-066；更早的 D-001 ~ D-054 见 `decisions-archive.md`）
+# 决策记录（本文件：D-056 ~ D-067；更早的 D-001 ~ D-055 见 `decisions-archive.md`）
 
 > 只写「以后会照着做」的结论：为什么这么定、边界在哪、怎么验证。
 > 新决策追加在末尾，编号递增；超过 80 行就把最老的挪进归档（归档只留痕，不改结论）。
 > 代码注释里提到 D-011 ~ D-015 的地方，去归档里查——编号不变。
-
-## D-055 账号卡住不等于稿子卡死；箱外的稿不许喊「去草稿箱搜」（2026-12-14，第 80 轮）
-症状：白名单（`40164`）让稿子停在 `design`，看板照旧说「后台 → 草稿箱 → 搜优先标题」——人打开后台搜不到任何东西，只能回问一句「稿呢」。根因是 `publishHandoff` 只认 `need_you`，而箱外稿天生不在 `need_you` 里。
-决策：① 交接必须分 `mode: box | local`——在箱走一键（搜标题点发表，这是真审批），箱外走手动接力包，不许混着说；② 箱里有稿时永远先点箱里那篇（能一键的 > 要手粘的），本周新稿若也在箱里才由它顶上；③ 箱外稿给 `wx.js handoff` 出的包（`paste.html` 图内联、摘要不进正文、反引号换等宽块 + `README` 三步 + 校验读数），出包前两道闸：无 html 拒、`review.draft_sha1` 对不上当前 draft 拒；④ 箱里 N 篇与本机 M 篇分成两句说，别合并成「待发 N+M 篇」；⑤ 手动接力不计入「待发」口径——北极星要的是「人只审批」，手粘是生产劳动。
-坑：`need_you` 只收已在草稿箱的稿，任何拿 `need_you[0]` 当「这一次的稿」的代码在白名单没通时都会指错；`article.html` 里摘要是一段普通 `<p>`、反引号没渲染，直接粘会重复且露 Markdown。
-验收：`prove_content_workbench` B21–B28（55/0，含 local 模式 `you_do` 含 `paste.html`、`can_attest=false`、出包四闸）；`wx board` 文本板先给箱里那篇、另起一句给箱外那篇。
 
 ## D-056 首图是稿子包的一部分，不是正文的一部分；design 必须自带一张（2026-12-14，第 81 轮）
 症状：`publish_readiness` 第一条是「正文一张图都没有」，而 long 体稿天生没图 —— 于是每篇都得有人临时做一张图塞进 `cards/`。到第 80 轮为止 2/2 真稿都是这么来的：只要这一步靠人，Bot 就推不到「可发」，白名单通了也发不出去。第 80 轮那篇《草稿箱堆了 9 篇》更典型：`cards/arch-01.png` 在磁盘上，`article.html` 里 `<img>` 是 0。
@@ -75,3 +69,9 @@
 决策：① 新增 `hosts/shared/wechat_reads.js`：认标签（阅读/在看/评论/关注/点赞）、认单位（万/亿/k/千）、认千分位与全角，`1.2万` 标 `approx`、`1万+` 标 `at_least` —— 约数不冒充精确值；认不出就明说「粘后台那一行就行」，不猜。② 新增 `hosts/shared/wechat_link.js`：从一段分享文案里抠出 `mp.weixin.qq.com/s/…`，打开后比两处 —— 标题（归一化后相等或互相包含）+ 正文中段 24 字样本；**标题都对不上一律不写盘**（粘错一条不许把别人的地址钉进这篇的账本），标题对、样本没命中则只落 url 当证据、仍等人点确认。③ 同一个框两种粘法、两种说法：待发表时叫「发表回执 / 粘链接核实」，已发待回填时叫「阅读数 / 记下」；键名与提示跟着「认成什么」变（认成链接才显示「核实」），先告诉人认成了什么，再等人按。④ 核实走运行时（`wechat.pipeline.link`，写白名单只放这一个），主进程留一份同逻辑兜底；网络不在渲染层。
 边界：**阅读数抓不到** —— 本轮实测公开文章页 3–4MB，`og:title`/`msg_title`/`biz/mid/idx` 都在，`read_num` 不在（由 `getappmsgext` 带签名 + cookie 现取）。所以链接只负责「发出去的是哪一篇」，阅读数仍由人给。核实要联网，抓不到就如实说「没验成」，不许在没验成时记成已发。
 验收：真链 `https://mp.weixin.qq.com/s/yyCkwH3sO359BZ4K_s5MJg` → `{ok:true,title:…,biz:MzIzNjc1NzUzMw==,sample_found:true,bytes:4227231}`，故意给错样本 → `false`；临时运行时 `wechat.pipeline.link` 端到端 → `attested:true` + `publish.json.url` 落盘；真机粘别人的链接点「核实」→ toast「这条链接是《…》，不是这篇 —— 没记」且 `publish.json` 未变；`prove_content_workbench` B97–B101 → 139/0；`gate --all` 66/66、`moon test` 460/460。
+
+## D-067 「48 小时」是这个系统的时钟：没填不是 0，太早不是没达标（2026-12-15，第 92 轮）
+背景：北极星分子是「人只审批」的闭环篇数，判断这一篇好不好，靠的是 `metrics.json` 那几条样本。而这条链上有两个假事实。① 人只填了「阅读 1」，运行时把没填的分享/留言/关注一律补 0 —— 于是周复盘写出「留言全为 0：每篇文末必须留 A/B 选择题」，拿一片空白去管下一批稿。② 唯一一次真实回填发生在发出 7 小时后，`evaluate` 立刻拿这 1 次阅读去对 48 小时的 300 阅读目标，0/4「全不达标」。补出来的 0 和太早的读数，都是账本里没人观察过的事实。
+决策：① 记数只记人真给的：`recordMetrics` 把 `fields`（哪几项真给了）写进样本，缺的项不写键；运行时 / 主进程 / FFI / CLI 四条入口都不再补 0。② 判据分三态：`evaluate` 每项标 `known|unknown`，`unknown[]` 单列，`passed` 只数真达标的；旧样本（没有 `fields`）里 `share/comment/new_followers` 的 0 一律不算观测（那时缺项会被补 0），非 0 仍算。③ 时间口径统一在 `dataWindow(id)` 一处：`live_at` → `attested.at` → 推箱 `at`，48 小时内 `waiting`、到点 `due`；`evaluate.pending = waiting`，调用方先看它再说话。④ 周复盘只写观测得到的约束（「留言全为 0」要求每篇都观测到 0），并把 `unfilled` / `pending` 与 markdown 里的「未填」写明。⑤ 条子上靠右一颗真文本胶囊：`数据窗口 47h` / `该回填了`（到点才换 warn 色），回填栏空着且窗口未到时提示「现在填也行；满 48 小时后填的才算成绩」，清空输入后回到这句话。⑥ `feltLoopView` 的 `north` 与 `board.north` 合并而不是二选一：`north_star.js` 只喂两个数，旧写法让 CLI 这条路永远说不出「阅读 1」，一个账本两个读数。
+边界：不改写历史样本（那条 `{read:1,share:0,comment:0,new_followers:0}` 原样留着，只按「旧样本的 0 不算观测」读）；窗口到期不自动回填（公开页抓不到 `read_num`，91 轮已实测）；`48` 是产品判断，要改只改 `DATA_WINDOW_H`；北极星分子仍按「发出」计，窗口只影响判断、不影响历史计数。
+验收：`prove_content_workbench` B102–B107 → 145/0；`prove_runtime_server` 295/0（新增「只给阅读数 → 账本不多长在看/留言」）；`gate --all` 66/66、`moon test` 460/460；真实数据根 `evaluate` → `{pending:true, unknown:[share_rate,new_followers,comments], remain_h:47}`，`weeklyReport` 的约束从「留言全为 0」变成空 + `unfilled` 三项；真机条子「数据窗口 47h」（虚线灰）→ 夹具到期后「该回填了」（`rgb(160,106,0)` 实线）。

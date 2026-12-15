@@ -357,9 +357,13 @@ function cdpUp() {
   } else bad("B3", JSON.stringify(n1));
 
   const f1 = feltLoopView(b1);
+  /* 第 92 轮起这一格的口气随数据窗口变：刚发出去时说「数据还在长」，
+     窗口过了才说「还差一次阅读回填」。两种都不许冒充「已有阅读回填」。 */
   if (f1.level === 3 && f1.needs_reads && /待回填/.test(f1.level_label)
-      && !/已有阅读回填/.test(f1.strip_headline) && /阅读数/.test(f1.you_do)) {
-    ok("B4 已发未回填：L3 说「还差一次阅读回填」，不冒充已有回填");
+      && !/已有阅读回填/.test(f1.strip_headline)
+      && /(数据还在长|还差一次阅读回填)/.test(f1.strip_headline)
+      && /填/.test(f1.you_do)) {
+    ok("B4 已发未回填：L3 说「还差一次回填」，数据窗口未到时说清还要等（不说「已有回填」）");
   } else bad("B4", JSON.stringify({ level: f1.level, label: f1.level_label, head: f1.strip_headline, you: f1.you_do }));
 
   const copy1 = workbenchStripCopy(b1);
@@ -1415,7 +1419,12 @@ function cdpUp() {
     /link: \(id, text\) => invoke\("bitbot:wx:link"/.test(pre) &&
     /id="wb-read-hint"/.test(html) &&
     /\.wb-read-hint/.test(css) &&
-    /ui_components\.css\?v=20261215b/.test(html);
+    (function () {
+      /* 样式改了就换版本号，否则读缓存会「改好了没生效」（第 89 轮踩过）。
+         不写死某一版：比 91 轮那版新即可。 */
+      const m = /ui_components\.css\?v=(\d{8}[a-z])/.exec(html);
+      return Boolean(m && m[1] >= "20261215b");
+    })();
   const copy3 =
     (html.match(/wbReadPh:/g) || []).length === 3 &&
     (html.match(/wbLinkPh:/g) || []).length === 3 &&
@@ -1434,6 +1443,187 @@ function cdpUp() {
   if (hasPreview && hasLinkBranch && labelSwitches) {
     ok("B101 粘进来就显示「认成了什么」；待发表时这一栏换说法（发表回执 → 粘链接核实）");
   } else bad("B101", JSON.stringify({ hasPreview, hasLinkBranch, labelSwitches }));
+}
+
+/* ── B102 · 数据窗口：48 小时是这个系统的时钟 ─────────────────── */
+{
+  const os = require("os");
+  const { createWechatPipeline } = require(path.join(REPO, "hosts/shared/wechat_pipeline.js"));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "bb-window-"));
+  const NOW = Date.parse("2026-12-15T10:00:00Z");
+  const pipe = createWechatPipeline({ dataRoot: tmp, mp: null, now: () => NOW });
+  const mk = (id, pub) => {
+    const d = path.join(pipe.paths.articlesDir, id);
+    fs.mkdirSync(d, { recursive: true });
+    fs.writeFileSync(path.join(d, "state.json"), JSON.stringify({ id, title: id, stage: "track", history: [], created_at: "2026-12-15" }));
+    fs.writeFileSync(path.join(d, "publish.json"), JSON.stringify(pub));
+  };
+  /* 刚发 7 小时 / 过了 2 小时到点 / 8 小时前已到点 / 没发出去 */
+  mk("fresh", { mode: "live", live_at: "2026-12-15T03:00:00.000Z" });
+  mk("almost", { mode: "live", live_at: "2026-12-13T12:00:00.000Z" });
+  mk("passed", { mode: "live", live_at: "2026-12-13T02:00:00.000Z" });
+  mk("draftonly", { mode: "draft", media_id: "M1", at: "2026-12-13T00:00:00.000Z" });
+
+  const wFresh = pipe.dataWindow("fresh");
+  const wAlmost = pipe.dataWindow("almost");
+  const wPassed = pipe.dataWindow("passed");
+  const wDraft = pipe.dataWindow("draftonly");
+  const okAll = wFresh.state === "waiting" && wFresh.remain_h === 41
+    && wAlmost.state === "waiting" && wAlmost.remain_h === 2
+    && wPassed.state === "due" && wPassed.over_h === 8
+    && wDraft.state === "due"
+    && wFresh.window_h === 48 && /2026-12-17T03:00:00/.test(String(wFresh.due_at));
+  if (okAll) ok("B102 窗口按「真发出去的时刻」算：还剩 41h / 2h、过点 8h；没 live_at 退到推箱时间");
+  else bad("B102", JSON.stringify({ fresh: wFresh, almost: wAlmost, passed: wPassed, draft: wDraft }));
+}
+
+/* ── B103 · 没填 ≠ 0：账本只认人真给的项 ─────────────────────── */
+{
+  const os = require("os");
+  const { createWechatPipeline } = require(path.join(REPO, "hosts/shared/wechat_pipeline.js"));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "bb-unknown-"));
+  const NOW = Date.parse("2026-12-18T10:00:00Z"); /* 窗口早过了，只看数据 */
+  const pipe = createWechatPipeline({ dataRoot: tmp, mp: null, now: () => NOW });
+  const d = path.join(pipe.paths.articlesDir, "onlyread");
+  fs.mkdirSync(d, { recursive: true });
+  fs.writeFileSync(path.join(d, "state.json"), JSON.stringify({ id: "onlyread", title: "只填了阅读", stage: "track", history: [], created_at: "2026-12-15" }));
+  fs.writeFileSync(path.join(d, "publish.json"), JSON.stringify({ mode: "live", live_at: "2026-12-15T00:00:00.000Z" }));
+
+  const r1 = pipe.recordMetrics("onlyread", { read: 1 });
+  const e1 = pipe.evaluate("onlyread");
+  const onlyRead = e1.unknown.length === 3 && e1.unknown.includes("share_rate")
+    && e1.unknown.includes("comments") && e1.unknown.includes("new_followers")
+    && e1.known_total === 1 && e1.checks[0].got === 1 && e1.checks[0].state === "known";
+
+  /* 人真填了 0（见过「分享 0」）要算观测：不能和「没填」混成一个数。 */
+  const r2 = pipe.recordMetrics("onlyread", { read: 12, share: 0, comment: 0, new_followers: 0 });
+  const e2 = pipe.evaluate("onlyread");
+  const zeroIsReal = e2.unknown.length === 0 && e2.known_total === 4 && e2.checks[3].got === 0 && e2.checks[3].state === "known";
+
+  /* 旧样本（第 92 轮之前写的，没有 fields）里被补出来的 0 不能当观测；
+     但非 0 的数是人填的，仍算已知。 */
+  fs.writeFileSync(path.join(d, "metrics.json"), JSON.stringify({ samples: [{ at: "2026-12-15T01:00:00.000Z", read: 1, share: 0, comment: 0, new_followers: 0, source: "manual" }] }));
+  const e3 = pipe.evaluate("onlyread");
+  const legacy = e3.unknown.length === 3 && e3.checks[0].got === 1;
+  fs.writeFileSync(path.join(d, "metrics.json"), JSON.stringify({ samples: [{ at: "2026-12-15T01:00:00.000Z", read: 40, share: 6, comment: 2, new_followers: 0 }] }));
+  const e4 = pipe.evaluate("onlyread");
+  const legacyNonZero = e4.unknown.length === 1 && e4.unknown[0] === "new_followers" && e4.checks[1].got === 0.15;
+
+  if (r1.fields.join(",") === "read" && onlyRead && r2.fields.length === 4 && zeroIsReal && legacy && legacyNonZero) {
+    ok("B103 只填阅读 → 其余三项 unknown；真填 0 算观测；旧样本补出来的 0 不当事实");
+  } else bad("B103", JSON.stringify({ f1: r1.fields, e1: e1.checks, f2: r2.fields, e2: e2.checks, e3: e3.unknown, e4: e4.unknown }));
+}
+
+/* ── B104 · 窗口没到不判死：pending 先于 0/4 ──────────────────── */
+{
+  const os = require("os");
+  const { createWechatPipeline } = require(path.join(REPO, "hosts/shared/wechat_pipeline.js"));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "bb-pending-"));
+  const NOW = Date.parse("2026-12-15T10:00:00Z");
+  const pipe = createWechatPipeline({ dataRoot: tmp, mp: null, now: () => NOW });
+  const d = path.join(pipe.paths.articlesDir, "young");
+  fs.mkdirSync(d, { recursive: true });
+  fs.writeFileSync(path.join(d, "state.json"), JSON.stringify({ id: "young", title: "刚发", stage: "track", history: [], created_at: "2026-12-15" }));
+  fs.writeFileSync(path.join(d, "publish.json"), JSON.stringify({ mode: "live", live_at: "2026-12-15T03:00:00.000Z" }));
+  pipe.recordMetrics("young", { read: 1, share: 0, comment: 0, new_followers: 0 });
+  const early = pipe.evaluate("young");
+  /* 同一条数据、48 小时之后再看：pending 应该消失，结论才成立。 */
+  const later = pipe.evaluate("young", null, { nowMs: NOW + 48 * 3600000 });
+  if (early.pending === true && early.window.state === "waiting" && early.passed === 0
+      && later.pending === false && later.window.state === "due" && later.window.over_h === 7) {
+    ok("B104 发出 7 小时：pending（0/4 不是「没做到」）；过 48 小时才落到结论");
+  } else bad("B104", JSON.stringify({ early: { p: early.pending, w: early.window }, later: { p: later.pending, w: later.window } }));
+}
+
+/* ── B105 · 周复盘不许凭空写约束 ─────────────────────────────── */
+{
+  const os = require("os");
+  const { createWechatPipeline } = require(path.join(REPO, "hosts/shared/wechat_pipeline.js"));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "bb-report-"));
+  const NOW = Date.parse("2026-12-15T10:00:00Z");
+  const pipe = createWechatPipeline({ dataRoot: tmp, mp: null, now: () => NOW });
+  const mk = (id, live_at) => {
+    const d = path.join(pipe.paths.articlesDir, id);
+    fs.mkdirSync(d, { recursive: true });
+    fs.writeFileSync(path.join(d, "state.json"), JSON.stringify({ id, title: id, stage: "track", history: [], created_at: "2026-12-15" }));
+    fs.writeFileSync(path.join(d, "publish.json"), JSON.stringify({ mode: "live", live_at }));
+  };
+  mk("a", "2026-12-15T03:00:00.000Z");
+  pipe.recordMetrics("a", { read: 1 });
+  const r1 = pipe.weeklyReport({ from: "2026-12-15", to: "2026-12-15" });
+  const noFake = !r1.constraints.some((c) => /留言全为 0/.test(c))
+    && r1.unfilled.length === 3
+    && r1.pending.length === 1 && r1.pending[0].remain_h === 41
+    && /未填的不当 0/.test(r1.markdown) && /数据窗口未到 1 篇/.test(r1.markdown)
+    && /\| a \| - \| 1 \| 未填 \| 未填 \| 未填 \|/.test(r1.markdown);
+  /* 人真填了「留言 0」才该出那条约束。 */
+  pipe.recordMetrics("a", { read: 30, share: 2, comment: 0, new_followers: 1 });
+  const r2 = pipe.weeklyReport({ from: "2026-12-15", to: "2026-12-15" });
+  const realZero = r2.constraints.some((c) => /留言全为 0/.test(c)) && r2.unfilled.length === 0;
+  if (noFake && realZero) ok("B105 没填留言就不写「留言全为 0」；真填 0 才写；markdown 把未填写成「未填」");
+  else bad("B105", JSON.stringify({ c1: r1.constraints, u1: r1.unfilled, p1: r1.pending, md: r1.markdown.slice(0, 260), c2: r2.constraints }));
+}
+
+/* ── B106 · 条子把「数据窗口」说出来（界面 + 数据源） ─────────── */
+{
+  const os = require("os");
+  const { createWechatPipeline } = require(path.join(REPO, "hosts/shared/wechat_pipeline.js"));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "bb-chip-"));
+  const NOW = Date.parse("2026-12-15T10:00:00Z");
+  const pipe = createWechatPipeline({ dataRoot: tmp, mp: null, now: () => NOW });
+  const d = path.join(pipe.paths.articlesDir, "young");
+  fs.mkdirSync(d, { recursive: true });
+  fs.writeFileSync(path.join(d, "state.json"), JSON.stringify({
+    id: "young", title: "刚发那篇", stage: "track", created_at: "2026-12-15",
+    history: [{ stage: "track", at: "2026-12-15T09:00:00.000Z", note: "人确认已发" }],
+  }));
+  fs.writeFileSync(path.join(d, "publish.json"), JSON.stringify({ mode: "live", live_at: "2026-12-15T03:00:00.000Z", publish_id: "manual-20261215" }));
+  pipe.recordMetrics("young", { read: 1 });
+  const board = pipe.statusBoard();
+  const felt = feltLoopView(board);
+  const copy = workbenchStripCopy(board);
+  const dataOk = felt.window_state === "waiting" && felt.window_chip === "数据窗口 41h"
+    && /还有 41 小时/.test(felt.window_line)
+    && /还在长/.test(felt.strip_headline)
+    && copy.windowChip === "数据窗口 41h" && Boolean(copy.windowLine);
+
+  const html = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const css = fs.readFileSync(path.join(REPO, "hosts/desktop/ui_components.css"), "utf8");
+  const wired = /id="wb-window"/.test(html)
+    && /getElementById\("wb-window"\)/.test(html)
+    && /copy\.windowChip/.test(html) && /copy\.windowLine/.test(html)
+    && /\.wb-window/.test(css) && /data-state="due"/.test(css)
+    && (html.match(/wbWindowSoon:/g) || []).length === 3
+    && /wbWindowNote/.test(html);
+  if (dataOk && wired) ok("B106 条子靠右一颗「数据窗口 41h」真文本胶囊（不只在 hover），三语齐");
+  else bad("B106", JSON.stringify({ felt: { s: felt.window_state, chip: felt.window_chip, line: felt.window_line, head: felt.strip_headline }, copy: { chip: copy.windowChip, line: copy.windowLine }, wired }));
+}
+
+/* ── B107 · 一个账本不许两个读数 ─────────────────────────────── */
+{
+  const os = require("os");
+  const { createWechatPipeline } = require(path.join(REPO, "hosts/shared/wechat_pipeline.js"));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "bb-onenumber-"));
+  const NOW = Date.parse("2026-12-15T10:00:00Z");
+  const pipe = createWechatPipeline({ dataRoot: tmp, mp: null, now: () => NOW });
+  const d = path.join(pipe.paths.articlesDir, "p1");
+  fs.mkdirSync(d, { recursive: true });
+  fs.writeFileSync(path.join(d, "state.json"), JSON.stringify({
+    id: "p1", title: "一篇", stage: "track", created_at: "2026-12-15",
+    history: [{ stage: "track", at: "2026-12-15T08:00:00.000Z" }],
+  }));
+  fs.writeFileSync(path.join(d, "publish.json"), JSON.stringify({ mode: "live", live_at: "2026-12-15T04:00:00.000Z" }));
+  pipe.recordMetrics("p1", { read: 88 });
+  const board = pipe.statusBoard();
+  /* CLI 那条路（north_star.js）只喂两个数；板里还有 reads_value。
+     合并前：条子说不出「阅读 88」，同一个账本两个读数。 */
+  const cli = feltLoopView(board, { published_this_week: 1, reads_n: 1 });
+  const gui = feltLoopView(board);
+  const same = cli.reads_value === 88 && gui.reads_value === 88
+    && /阅读 88/.test(cli.strip_headline) && /阅读 88/.test(gui.strip_headline)
+    && cli.window_chip === gui.window_chip;
+  if (same) ok("B107 north 入参只带两个数时不再覆盖板里的 reads_value/窗口：CLI 与 GUI 读同一个数");
+  else bad("B107", JSON.stringify({ cli: cli.strip_headline, gui: gui.strip_headline, v1: cli.reads_value, v2: gui.reads_value }));
 }
 
 console.log(`prove_content_workbench pass=${pass} fail=${fail}`);

@@ -4647,13 +4647,13 @@ ipcMain.handle("bitbot:wx:run", async (_e, payload) => {
       return Object.assign({}, r, { board: r && r.ok ? pipe.statusBoard() : null });
     }
     if (action === "track") {
-      pipe.recordMetrics(id, {
-        read: Number(p.read) || 0,
-        share: Number(p.share) || 0,
-        comment: Number(p.comment) || 0,
-        new_followers: Number(p.followers) || 0,
-        source: "manual",
-      });
+      /* 只写人真给的项：没给的不补 0（第 92 轮，D-067）。 */
+      const metrics = { source: "manual" };
+      for (const [key, raw] of [["read", p.read], ["share", p.share], ["comment", p.comment], ["new_followers", p.followers]]) {
+        const n = Number(raw);
+        if (raw !== undefined && raw !== null && raw !== "" && Number.isFinite(n) && n >= 0) metrics[key] = Math.round(n);
+      }
+      pipe.recordMetrics(id, metrics);
       return { ok: true, evaluate: pipe.evaluate(id) };
     }
     if (action === "report") {
