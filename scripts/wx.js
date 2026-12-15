@@ -155,9 +155,7 @@ async function main() {
       ...(Number(caps && caps.errcode) === 40164
         ? { egress_ip: egress || "（没查到）", do_now: account.doctorLine({ errcode: 40164, ip: egress }) }
         : {}),
-      hint: caps.can_draft
-        ? "凭据已通：先 publish 到草稿箱，人看过再 --live"
-        : "没有可用凭据：全链路可以干跑（选题/写稿/审稿/排版/复盘都不受影响）",
+      hint: account.capsLine({ can_draft: caps.can_draft, errcode: caps.errcode }),
     });
     return;
   }

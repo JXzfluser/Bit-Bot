@@ -105,9 +105,14 @@ function repoSlug() {
  * 类型从**标题**先看：那是需求自己的话。
  * 正文只作兜底 —— 阶段说明里写「不报错」「不会失败」很正常，
  * 拼在一起匹配会把功能需求判成 bug，而巡检是按类型自动分工的（D-033）。
+ *
+ * 「口径」「说明」两个词从信号里拿掉了。第 79–84 轮报告一直记的是「含『跑』的标题
+ * 判成 doc」，可 #54/#55/#56 三张单的标题里一个「跑」都没有：判错的是**正文**——
+ * 三张单的验收段分别写了「口径」「口径」「说明」。这两个词是写需求的人的日常用词，
+ * 不是「这次要产出一份文档」的证据。真要做文档的单，标题会说「文档 / README / 写清楚」。
  */
 const BUG_WORDS = /坏了|不对|失败|报错|异常|回归|bug|修一下|修复|卡住/;
-const DOC_WORDS = /文档|说明|口径|README|写清楚|规范/;
+const DOC_WORDS = /文档|readme|写清楚|规范/;
 const NEGATED = /(不|别|不会|不再|没|没有|避免)\s*(抛|出|会|再)?\s*(报错|失败|卡住|异常)/g;
 
 function typeSignal(text) {
@@ -117,7 +122,10 @@ function typeSignal(text) {
   return "";
 }
 
-function guessType(title, body) {
+/** 显式 --type 永远压过猜；标题压过正文；都没信号才当 feature。 */
+function guessType(title, body, explicit) {
+  const given = String(explicit || "").trim().toLowerCase();
+  if (given) return given;
   return typeSignal(title) || typeSignal(body) || "feature";
 }
 
@@ -426,7 +434,7 @@ function cmdOpen(args) {
   const title = String(args.title || "").trim();
   if (!title) { process.stderr.write("open 需要 --title\n"); return 1; }
   const body = args["body-file"] ? fs.readFileSync(path.resolve(String(args["body-file"])), "utf8") : String(args.body || "");
-  const type = String(args.type || guessType(title, body));
+  const type = guessType(title, body, args.type);
   const roles = rolesFor(type);
   const labels = ["req", "bot:queued"].concat(roleLabelNames(roles));
   if (args["dry-run"]) {

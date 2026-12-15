@@ -512,3 +512,12 @@
 | P2 | `prove_box_two_machines` 仍随机取 18700–19099 | next | 同法改成内核分空口 | `scripts/prove_box_two_machines.js:183` | 实现 |
 | P0 | 箱里 8 篇的首图仍是旧版式：本地改 `cards/` 不改后台，要重推才生效 | next | 白名单通了重跑 `wx.js cover --id <id> --force` → `renderHtml` → `publish`；在此之前看板不宣称箱里是新图 | `data/wechat-mp/articles/*/cards/cover-01.png` | 人 + 实现 |
 | P1 | 出口 IP 24 小时内从 `112.97.84.95` 变 `112.97.80.78`，白名单这条路径会自己失效，却仍被当成默认发布通道 | next | 把 `channel`（`paste` / `draft`）显式进 `feltLoopView` 与看板文案，`doctor` 口气改成「这条路会反复失效，主通道是本机出包 + 人粘」 | `wechat_human_board.js` `feltLoopView`；`wechat_account.js` `doctorLine` | 产品 + 实现 |
+
+| P0 | `wx.js doctor` 在 40164 时给「把这一个 IP 加进白名单」，被读成「加白名单才能发」；出口 IP 24h 内从 .84.95 变 .80.78 | done | `doctorLine` 顺序改为「发表不需要它：箱里稿去后台点发表 / 本机稿 handoff 出包」→「想让 Bot 直接推箱（可选）：加这个 IP」；用例 B65–B69 | `harness/reports/2026-12-15-channel-two-doors.md`；`prove_content_workbench` 104/0；`D-061`；第 86 轮 | 产品 |
+| P1 | `can_draft=false` 一律说「没有可用凭据」，把「凭据好、IP 被挡」说成凭据没配（现场 AppID/Secret 显示「连接表已配置」） | done | 新增 `wechat_account.capsLine()` 三态：已通 / 凭据是通的但 IP 不在白名单 / 真没凭据；`wx.js doctor` 的 `hint` 改走它 | B70；真跑 `doctor` 输出「凭据是通的…」；第 86 轮 | 实现 |
+| P1 | 板从来不说「这一篇从哪条路进公众号」，也不说发表要不要 API | done | `feltLoopView` 增 `channel`(box/paste/空) + `channel_line`（「发表这一步不用 API：…」），CLI 板打在「为什么是这篇」之后；GUI 不外露（侧栏行数敏感） | B65–B68；真跑 `wx board` L2 那一行；`D-061`；第 86 轮 | 产品 + 实现 |
+| P1 | `issue_loop` 的 `guessType` 连续 5 轮把需求判成 `doc`，报告一直记错原因（「含『跑』」） | done | 真因是**正文**里的「口径」「说明」：两词移出 `DOC_WORDS`，`--type` 显式优先（`guessType(t,b,explicit)`），`cmdOpen` 传 `args.type` | 用例 P6e–P6h；`prove_issue_loop` 71→75/0；第 86 轮 | 实现 |
+| P2 | `prove_box_two_machines` 仍随机取 18700–19099，与别的门禁区间重叠会撞口 | done | 同 85 轮做法改 `net.listen(0)` 内核分空口 | `prove_box_two_machines` 24/24；`gate --all` 65/65；第 86 轮 | 实现 |
+| P0 | 北极星分子仍 0：8 篇待发全在箱里，人还没点那一下 | next | 人在后台发一篇 → 点「我已在后台发表」→ 回填阅读数，北极星 +1 | `north_star.js --json`（现 `ready 1 / published 0 / need_you 8 / L2`） | 人 + 产品 |
+| P1 | `channel_line` 只在 CLI 板与字段里，GUI 条子还没有位置 | next | 若真机上人反复回终端看这条路，再考虑占第三行；现在按用户对侧栏行数的敏感度先不外露 | `wechat_human_board.js` `feltLoopView`；第 86 轮「没做的」 | 产品 + 设计 |
+| P1 | 若下一轮 `published_this_week` 仍为 0，说明话术不是卡点，人对「发公众号」本身没动力 | next | 先量：doctor/board 口径改后是否有人动手；真不动就换选题与激励，不再叠加看板文案 | 第 86 轮 log「下一步」 | 产品 |

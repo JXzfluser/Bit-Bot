@@ -241,6 +241,18 @@ function feltLoopView(board, north) {
     ? "箱里另有 " + broken.length + " 篇缺件（纯文字 / 没封面），别点它发表"
     : "";
 
+  /* 通道这一格：「这一篇」此刻从哪条路进公众号。
+     box = 已在草稿箱，人去后台点发表；paste = 本机没进箱，得先出包再粘。
+     这句存在的理由不是解释机制，是拆掉一个误解：多轮报告把「加出口 IP 白名单」
+     写成了前置条件，可 12-14 到 12-15 那个 IP 已经自己变过一次——发表这一步
+     从来不需要 API，说清楚人今天就能发。 */
+  const channel = !boardOk || !handoff ? "" : (handoffMode === "local" ? "paste" : "box");
+  const channelLine = channel === "box"
+    ? "发表这一步不用 API：箱里那篇直接去后台点发表（Bot 推不推得进箱不影响这一步）"
+    : (channel === "paste"
+      ? "发表这一步不用 API：这篇没进箱，先 node scripts/wx.js handoff 出包，再手动粘一篇"
+      : "");
+
   return {
     level: level,
     level_label: levelLabel,
@@ -252,6 +264,10 @@ function feltLoopView(board, north) {
     handoff_why: handoff && handoff.why ? handoff.why : "",
     handoff_id: handoff ? handoff.id : "",
     handoff_mode: handoffMode,
+    /* 这一篇走哪条路进公众号（box=后台点发表 / paste=出包再粘），以及一句「不用 API」。
+       只进 CLI 文本板与字段：用户对侧栏行数敏感，GUI 条子暂不外露（同 manual_line）。 */
+    channel: channel,
+    channel_line: channelLine,
     manual_line: manualLine,
     broken_line: brokenLine,
     waiting: waiting,
@@ -427,6 +443,7 @@ function humanBoardView(board, north) {
     lines.push(felt.handoff_mode === "local" ? "这一篇（本机待发，未进草稿箱）：" : "优先标题（可复制搜草稿箱）：");
     lines.push(felt.copy_title);
     if (felt.handoff_why) lines.push("为什么是这篇：" + felt.handoff_why);
+    if (felt.channel_line) lines.push(felt.channel_line);
   }
   /* 点在手的那篇若在箱里，从噪声里扣掉；若在本机（没进箱），箱里 9 篇全是噪声，不能白跳一篇。 */
   /* 扣掉点在手的那篇要按 id 扣，不能按「跳第一条」扣：

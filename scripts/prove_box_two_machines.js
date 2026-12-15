@@ -20,6 +20,7 @@
 
 const fs = require("fs");
 const http = require("http");
+const net = require("net");
 const os = require("os");
 const path = require("path");
 const { spawn, execFileSync } = require("child_process");
@@ -34,6 +35,18 @@ const bad = (n, d) => { fail += 1; console.error("FAIL", n, d || ""); };
 const check = (c, n, d) => (c ? ok(n) : bad(n, d));
 
 const ANSWER = "Box 在。收到你从手机发来的消息。";
+
+/** 让内核分一个空口：listen(0) 拿到的端口，趁还没被别的进程抢。 */
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const srv = net.createServer();
+    srv.once("error", reject);
+    srv.listen(0, "127.0.0.1", () => {
+      const p = srv.address().port;
+      srv.close(() => resolve(p));
+    });
+  });
+}
 
 function sseText(text) {
   return `data: ${JSON.stringify({ choices: [{ delta: { content: text } }] })}\n\ndata: [DONE]\n\n`;
@@ -180,7 +193,9 @@ async function waitForHealth(port, ms) {
 
   // ---- 3. 起 Box(从打包目录,不是仓库) ----------------------------------
   const stub = await startStub();
-  const port = 18700 + Math.floor(Math.random() * 400);
+  /* 端口交给内核分：以前这里随机取 18700–19099，与 prove_runtime_server 的
+     18000–18899 区间重叠，两扇门同时开时会撞口（85 轮那次 64/65 就是这么来的）。 */
+  const port = await freePort();
   const child = spawn("node", [path.join(boxDir, "shared", "box_main.js")], {
     cwd: boxDir,
     env: {

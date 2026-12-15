@@ -4698,3 +4698,46 @@ A 首图分体裁（价值中高 / 证据强 / 成本中 / 风险低 / 可验证
 **产物**：`harness/reports/2026-12-15-cover-by-kind.md`、`D-060`、`facts.md` 末条；图 `/tmp/r85/review|test|breakdown/cards/cover-01.png`、真稿 `data/wechat-mp/articles/20261213-草稿箱堆了-9-篇-5-篇是裸稿/cards/cover-01.png`（73 KB）。
 
 **未完成 / 下一轮**：① 箱里 8 篇首图仍是旧版式，本地改了不生效，要白名单通了重推；②「粘进编辑器」仍未真人验过；③ 出口 IP 24 小时就变，产品应把发布通道显式写成「本机出包 + 人粘」（`channel` 进 `feltLoopView` 与看板，并改 `doctor` 口气）；④ `prove_box_two_machines` 仍随机端口；⑤ `guessType` / `meta.topic_id` / `handoff_why` GUI 外露仍排队。
+
+## 第 86 轮 · 2026-12-15 · 发表不需要 API：把「可选加速」从门槛位置上拿下来
+
+- 上一轮完成情况：首图按体裁出三版、`deriveMark` 真渲、门禁端口改内核分配（`9a3299bd`），`gate --all` 65/65、`moon test` 460/460、`prove_content_workbench` 98/0。
+- 当前最大阻塞：`published_this_week` 连续为 0；但 8 篇待发全在草稿箱里，人不需要 API 就能发——阻塞在「人不知道自己只要点一下」。
+- 本轮目标：把「要不要先弄白名单」这层从产品里拆出来，顺序改成「发表不需要它 → 想加再加」。
+
+**产品判断（四候选，选 A）**
+
+| 候选 | 用户价值 | 证据强度 | 成本 | 风险 | 可验证 | 结论 |
+|---|---|---|---|---|---|---|
+| A 通道口径分层（doctor 顺序 + `capsLine` + `channel_line`） | 高：直接指着人那一步 | 强：doctor 原文 + IP 24h 变两次 + `published` 连 0 | 小 | 低（只改话术与字段） | 真跑 + 6 条用例 | **选** |
+| B `meta.topic_id` 写通 | 中：解决同题三版 | 中 | 中 | 中（只对新稿生效） | 需造稿 | 推后 |
+| C 箱里 8 篇首图重推 | 中 | 中 | 需白名单 | 高（依赖会失效的通道） | 无法本地验 | 推后（等通道） |
+| D 粘贴页真人验收 | 高 | 强 | 0（但要人） | — | 只有人能答 | 不动（不是 Bot 能做的） |
+
+**真因纠正**：第 79–84 轮报告连写「含『跑』的标题判成 doc」是错的。#54/#55/#56 标题单独测全是 `feature`，触发 `DOC_WORDS` 的是**正文**里的「口径」「口径」「说明」（验收段日常用词）。按旧记录修「跑」永远修不好。
+
+**改动**
+
+1. `hosts/shared/wechat_account.js`：`doctorLine` 顺序改为「发表不需要它（两条现成路径）→ 想让 Bot 直接推箱（可选）：加这个 IP」；新增 `capsLine()`，把 `can_draft=false` 拆成「凭据没配」与「凭据好、IP 被挡」。
+2. `scripts/wx.js`：doctor 的 `hint` 改走 `capsLine`。
+3. `hosts/shared/wechat_human_board.js`：`feltLoopView` 增 `channel`（box/paste/空）+ `channel_line`（「发表这一步不用 API：…」）；CLI 板打印在「为什么是这篇」之后；GUI 条子不外露（用户对侧栏行数敏感，同 `manual_line`/`broken_line`）。
+4. `scripts/issue_loop.js`：`DOC_WORDS` 收窄（去「口径」「说明」）；`guessType(title, body, explicit)` 显式类型压过猜测；`cmdOpen` 传 `args.type`。
+5. `scripts/prove_content_workbench.js`：B65–B70（box/paste/板未就绪三态、文本顺序、doctor 顺序、三态 capsLine）。
+6. `scripts/prove_issue_loop.js`：P6e–P6h（正文「口径」「说明」不判 doc、真要文档仍判 doc、`--type` 优先）。
+7. `scripts/prove_box_two_machines.js`：端口改 `net.listen(0)`（补掉第 85 轮列出的同类债）。
+
+**验证（如实）**
+
+- `prove_issue_loop` 71→**75/0**；`prove_content_workbench` 98→**104/0**；`gate --all` **65/65**（116.9s）；`moon test` **460/460**；`eval_wechat --all` **PASS**；`harness_audit` **47/0**；`check_harness` **128/0**。无红、无跳过。
+- 真跑 `wx.js doctor`：`egress_ip 112.97.80.78`（12-14 是 .84.95）、`do_now` 顺序如上、`hint` ＝「凭据是通的…」。
+- 真跑 `wx.js board`：L2 打出「发表这一步不用 API：箱里那篇直接去后台点发表（Bot 推不推得进箱不影响这一步）」。
+
+**harness 容量**：`decisions.md` 76 行（D-050 ~ D-061，新增 D-061，D-049 挪进归档）；`decisions-archive.md` 363 行（D-001 ~ D-049）；`facts.md` 79 行（第 86 轮事实并入末条长行，不新增行）。
+
+**未完成 / 下一轮建议**
+
+1. P0：人真在后台发一篇 → 点「我已在后台发表」→ 回填阅读，北极星 +1（只有人能答）。
+2. P0：「粘进公众号编辑器」那步仍无人验（表格会不会散、图会不会丢）。
+3. P1：箱里 8 篇首图仍旧版式，需重推（依赖一条会失效的通道，优先级随之下降）。
+4. P1：`meta.topic_id` 写通，再按 topic 只留一篇在「等你发」。
+5. 观察：若下一轮仍 `published_this_week 0`，说明问题不在话术而在人对「发公众号」这件事本身没有动力——那时该换的是激励与选题，不是再改一版看板文案。

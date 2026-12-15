@@ -141,6 +141,16 @@ ok("P6 未知类型不崩，落回 feature", rolesFor("whatever").length === 4);
 ok("P6b 标题没信号时看正文（「按钮坏了」仍判 bug）", guessType("草稿箱那个按钮", "点了没反应，坏了") === "bug");
 ok("P6c 正文里的否定表达不算 bug 信号", guessType("需求台：把施工单与证据摆到页面上", "没施工单的单不报错，也不抛异常") === "feature");
 ok("P6d 标题优先于正文：标题说坏了就是 bug", guessType("草稿箱按钮点了没反应，坏了", "希望补一个只读的施工单面板与证据区") === "bug");
+/* 连判 5 轮的真因：#54/#55/#56 的标题里没有「跑」，判错的是**正文**——
+   三张单的验收段写了「口径」「口径」「说明」。这两个词是写需求的人的日常用词，
+   不是「这次要产出一份文档」的证据。 */
+ok("P6e 正文写了「口径」不判 doc（#54/#55 就是这么被判错的）",
+  guessType("人发完这一篇，界面里没有地方告诉 Bot 已发", "验收口径：条子要点得亮，真机截图两张。") === "feature");
+ok("P6f 正文写了「说明」不判 doc（#56 就是这么被判错的）",
+  guessType("需求台顶栏说的是那一屏；工作条要把阅读数说出来", "侧栏行距说明一次，别两套。") === "feature");
+ok("P6g 真要写文档仍判 doc（标题说「文档」）", guessType("补一份 handoff 文档", "") === "doc");
+ok("P6h 显式 --type 压过猜（正文再像 bug 也听人的）",
+  guessType("草稿箱那格", "点了没反应，坏了", "doc") === "doc");
 
 const plan = planComment({ number: 7, title: "加一个 issue 入口", body: "每次需求都建 issue，Bot 自动接单处理。", type: "feature" });
 ok("P7 计划里有四个角色行", ["product", "arch", "eng", "qa"].every((r) => plan.includes("| " + r + " |")));

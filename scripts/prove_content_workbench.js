@@ -851,6 +851,58 @@ function cdpUp() {
   else bad("B50", JSON.stringify(pOnly));
 }
 
+/* ── B65~B68 · 通道这一格：发表这一步不用 API ─────────────────────
+   第 84 轮把出口 IP 现查出来之后，「加白名单」被读成了发表的前置条件。
+   可 12-14 是 112.97.84.95、12-15 就是 112.97.80.78 —— 24 小时内自己失效过一次。
+   板要先把「这一篇从哪条路进公众号」说出来，且不许把 API 说成门槛。 */
+{
+  const quiet = (title) => ({ id: title, title, who: "you", status: "已在微信草稿箱" });
+  const boxBoard = { ok: true, need_you: [quiet("箱里那篇")], bot_doing: [], north: { published_this_week: 0, reads_n: 0 } };
+  const fBox = feltLoopView(boxBoard);
+  if (fBox.channel === "box" && /不用 API/.test(fBox.channel_line) && /后台点发表/.test(fBox.channel_line)) {
+    ok("B65 箱里那篇：通道写 box，并直说「发表这一步不用 API」");
+  } else bad("B65", JSON.stringify({ c: fBox.channel, l: fBox.channel_line }));
+
+  const localBoard = {
+    ok: true,
+    need_you: [],
+    bot_doing: [{ id: "本机稿", title: "本机排好版那篇", who: "bot", status: "本机已排版，未进箱" }],
+    north: { published_this_week: 0, reads_n: 0 },
+  };
+  const fLocal = feltLoopView(localBoard);
+  if (fLocal.channel === "paste" && /不用 API/.test(fLocal.channel_line) && /handoff/.test(fLocal.channel_line)) {
+    ok("B66 本机那篇：通道写 paste，给的是 handoff 出包，不是「去后台搜」");
+  } else bad("B66", JSON.stringify({ c: fLocal.channel, l: fLocal.channel_line }));
+
+  const fDead = feltLoopView({ ok: false });
+  if (fDead.channel === "" && fDead.channel_line === "") ok("B67 读不到板时不说通道（宁缺，不猜一条路给人走）");
+  else bad("B67", JSON.stringify({ c: fDead.channel, l: fDead.channel_line }));
+
+  /* 板文本里这句要挨着「为什么是这篇」出现，人才会一起读到 */
+  const txt = humanBoardView(boxBoard).text;
+  if (/为什么是这篇|优先标题/.test(txt) && /不用 API/.test(txt) && txt.indexOf("不用 API") < txt.indexOf("下一解锁")) {
+    ok("B68 CLI 板把「不用 API」写在交接之后、解锁提示之前");
+  } else bad("B68", txt.slice(0, 400));
+}
+
+/* ── B69~B70 · 40164 不许把「可选加速」讲成门槛 ─────────────────── */
+{
+  const acc = require(path.join(REPO, "hosts/shared/wechat_account.js"));
+  const line = acc.doctorLine({ errcode: 40164, ip: "112.97.80.78" });
+  /* 顺序也算验收：先说不必，再说可选 */
+  if (line.indexOf("发表不需要它") >= 0 && line.indexOf("发表不需要它") < line.indexOf("IP 白名单")) {
+    ok("B69 40164 先说「发表不需要它」，再说加白名单（可选）");
+  } else bad("B69", line);
+
+  const blocked = acc.capsLine({ can_draft: false, errcode: 40164 });
+  const noCred = acc.capsLine({ can_draft: false, errcode: 0 });
+  const fine = acc.capsLine({ can_draft: true, errcode: 0 });
+  if (/凭据是通的/.test(blocked) && !/没有可用凭据/.test(blocked)
+    && /没有可用凭据/.test(noCred) && /publish/.test(fine)) {
+    ok("B70 「凭据没配」与「凭据好、IP 被挡」分开说，不再让人去翻 AppID/Secret");
+  } else bad("B70", JSON.stringify({ blocked, noCred, fine }));
+}
+
 /* ── B· 回填栏的三处接线（静态） ───────────────────────────────── */{
   const html = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
   const pre = fs.readFileSync(path.join(REPO, "hosts/desktop/preload.js"), "utf8");
