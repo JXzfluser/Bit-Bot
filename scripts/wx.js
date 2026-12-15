@@ -465,8 +465,28 @@ async function main() {
 
   if (cmd === "new") {
     if (!a.title) return fail("缺 --title");
+    /* 产线闸（第 87 轮）：箱里积压到上限、本周一篇没发时，不建新稿。
+       继续产新稿会把「要挑的名单」变长，那一下点击只会更远。
+       人明确要写就 --force；改存量（落稿/审稿/排版/出包/重推）不走这道闸。
+       点名哪一篇必须走板的同一份口径：`need_you[0]` 是未排序的原始第一条
+       （182 字那篇），板上主推却是排序后的另一篇 —— 两处各点一次就是两篇。 */
+    const wip = require(path.join(REPO, "hosts/shared/wechat_wip.js"));
+    const gate = pipe.wipGate();
+    if (gate.frozen && a.force !== true) {
+      const { feltLoopView } = require(path.join(REPO, "hosts/shared/wechat_human_board.js"));
+      const felt = feltLoopView(pipe.statusBoard());
+      say({
+        ok: false,
+        code: "wip_frozen",
+        gate,
+        do_now: felt.wip_line || wip.lineOf(gate, {}),
+        exits: gate.exits,
+      });
+      process.exitCode = 2;
+      return;
+    }
     const s = pipe.newArticle({ title: a.title, kind: a.kind || "", topicId: a.topic || "", hook: a.hook || "", form: a.form || "" });
-    say({ ok: true, id: s.id, stage: s.stage, form: s.form });
+    say({ ok: true, id: s.id, stage: s.stage, form: s.form, wip_frozen: gate.frozen === true });
     return;
   }
 

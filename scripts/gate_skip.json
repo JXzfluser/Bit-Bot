@@ -180,7 +180,6 @@
     "prove_vault_keychain",
     "prove_w0_no_visual_change",
     "prove_w3_device_trust",
-    "prove_wechat_pipeline",
     "prove_window_bridge"
   ],
   "exempt": {

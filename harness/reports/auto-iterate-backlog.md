@@ -521,3 +521,8 @@
 | P0 | 北极星分子仍 0：8 篇待发全在箱里，人还没点那一下 | next | 人在后台发一篇 → 点「我已在后台发表」→ 回填阅读数，北极星 +1 | `north_star.js --json`（现 `ready 1 / published 0 / need_you 8 / L2`） | 人 + 产品 |
 | P1 | `channel_line` 只在 CLI 板与字段里，GUI 条子还没有位置 | next | 若真机上人反复回终端看这条路，再考虑占第三行；现在按用户对侧栏行数的敏感度先不外露 | `wechat_human_board.js` `feltLoopView`；第 86 轮「没做的」 | 产品 + 设计 |
 | P1 | 若下一轮 `published_this_week` 仍为 0，说明话术不是卡点，人对「发公众号」本身没动力 | next | 先量：doctor/board 口径改后是否有人动手；真不动就换选题与激励，不再叠加看板文案 | 第 86 轮 log「下一步」 | 产品 |
+| P0 | 待发队列只涨不消：七轮加「让人愿意点发表」的东西，`published_this_week` 一直 0，队列 1 → 8 | done | 在制品上限：`need_you ≥ 5` 且本周 0 篇即冻结建新稿；`--force` 强开留痕、发一篇自动解冻；只拦新稿不拦存量 | `hosts/shared/wechat_wip.js`；`prove_content_workbench` B71–B75b（111/0）；真跑 `new` → `wip_frozen` 退出码 2；`D-062`；第 87 轮 | 产品 |
+| P1 | 产线闸第一版用 `need_you[0]` 点名，点到的是未排序的 182 字那篇，板上主推却是 1381 字那篇 | done | 点名走 `feltLoopView().wip_line`，与板同源；判据只从 `gateFromBoard(statusBoard())` 数 | `prove_content_workbench` B73；真跑 `do_now` 已指到主推；第 87 轮 | 实现 |
+| P1 | `prove_wechat_pipeline` 常年 111/2 红却没人发现，因为它不在 `gate --all` 里 | done | fixture 补正文图 + 封面 + 摘要（82 轮门面闸是真因，闸没错）；补进 gate（65 → 66）并从认账名单删 | 113/0；`gate --all` 66/66；`prove_gate_ratchet` GR2 OK；第 87 轮 | 实现 |
+| P1 | 8 篇箱内稿的正文是 12-13 冻住的：本机改字不改后台，改了就 `face_drift` 变缺件 | next | 先有一条能重推的路（白名单通或换通道），再动箱内文字；在那之前只改箱外稿 | `data/wechat-mp/articles/*/publish.json`（`at` 07:59–08:33）；第 87 轮报告「没做的」 | 人 + 实现 |
+| P2 | 正文里带本机路径 / 稿件 id / 轮次号（14 篇里 4 篇，主推 1 处） | next | 若有了重推通道再加对外口径闸（warn 级），否则判脏了也只能看着 | 第 87 轮报告候选 B | 产品 |

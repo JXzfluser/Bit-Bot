@@ -58,6 +58,10 @@ const GATES = {
   prove_chat_type_surface: "prove_chat_type_surface.js",
   prove_composer_multiline: "prove_composer_multiline.js",
   prove_content_workbench: "prove_content_workbench.js",
+  /* 第 87 轮补进 gate：它 113 条断言、常年 2 条红（82 轮门面闸接进 statusBoard 后
+     fixture 没跟上），却不在 gate 里，于是一直没人发现。红着的门禁不进 gate，
+     等于没有这条门禁。 */
+  prove_wechat_pipeline: "prove_wechat_pipeline.js",
   prove_felt_loop: "prove_felt_loop.js",
   prove_publish_handoff_ops: "prove_publish_handoff_ops.js",
   prove_self_drive_seed: "prove_self_drive_seed.js",

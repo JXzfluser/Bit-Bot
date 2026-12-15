@@ -903,6 +903,55 @@ function cdpUp() {
   } else bad("B70", JSON.stringify({ blocked, noCred, fine }));
 }
 
+/* ── B71~B75 · 在制品上限：积压时不产新稿 ───────────────────────────
+   第 79→86 轮：待发 1 → 8，发表一直是 0。七轮都在加「让人愿意点发表」的东西，
+   队列只涨不消。继续产新稿是把「要挑的名单」变长，不是把环闭上。
+   规则只要两个数（箱里几篇、本周发几篇），且必须能解冻、必须能强开。 */
+{
+  const wip = require(path.join(REPO, "hosts/shared/wechat_wip.js"));
+  const g = (n, p) => wip.gateOf({ needYou: n, publishedThisWeek: p });
+  const matrix = [
+    [8, 0, true], [5, 0, true], [4, 0, false], [0, 0, false], [8, 1, false], [5, 2, false],
+  ];
+  const wrong = matrix.filter(([n, p, want]) => g(n, p).frozen !== want);
+  if (wrong.length === 0) ok("B71 冻结只看两个数：箱里 ≥5 且本周 0 篇；发过一篇立刻解冻");
+  else bad("B71", JSON.stringify(wrong.map(([n, p, w]) => [n, p, g(n, p).frozen, w])));
+
+  const line = wip.lineOf(g(8, 0), { title: "一张图看懂我们的 Agent 怎么跑完一件事" });
+  if (/冻结/.test(line) && /8 篇/.test(line) && /一张图看懂/.test(line) && /--force/.test(line)) {
+    ok("B72 冻结那句话点到具体那一篇，并给出 --force 这条明确出路");
+  } else bad("B72", line);
+
+  /* 没有主推标题时不许瞎点名（点错名字，人去后台搜不到） */
+  const noName = wip.lineOf(g(8, 0), {});
+  if (/冻结/.test(noName) && !/《/.test(noName)) ok("B72b 没有主推就不点名（宁缺，不点错）");
+  else bad("B72b", noName);
+
+  /* 板上的数只有一个来源：gateFromBoard 从 statusBoard 的形状里数，不许调用方自己数 */
+  const fake = { ok: true, need_you: [{ id: "a" }, { id: "b" }, { id: "c" }, { id: "d" }, { id: "e" }], north: { published_this_week: 0 } };
+  const fromBoard = wip.gateFromBoard(fake);
+  if (fromBoard.frozen === true && fromBoard.need_you === 5) ok("B73 gateFromBoard 直接吃 statusBoard 形状，不另算一遍");
+  else bad("B73", JSON.stringify(fromBoard));
+
+  /* 板文本里这句要落在「下一解锁」之前，人才不会读完解锁提示就走 */
+  const five = ["a", "b", "c", "d", "e"].map((k) => ({ id: k, title: "箱里第 " + k + " 篇", who: "you", status: "已在微信草稿箱" }));
+  const txt = humanBoardView({ ok: true, need_you: five, bot_doing: [], north: { published_this_week: 0, reads_n: 0 } }).text;
+  const idxWip = txt.indexOf("冻结");
+  if (idxWip > 0 && idxWip < txt.indexOf("下一解锁")) ok("B74 箱里够 5 篇且本周 0 篇时，CLI 板自己报产线冻结");
+  else bad("B74", txt.slice(0, 300));
+
+  /* 接线：两条建稿入口都要过闸，且都要留 --force / force 这条路 */
+  const wxSrc = fs.readFileSync(path.join(REPO, "scripts/wx.js"), "utf8");
+  const rtSrc = fs.readFileSync(path.join(REPO, "hosts/shared/runtime_server.js"), "utf8");
+  const newBlock = (wxSrc.split('cmd === "new"')[1] || "").slice(0, 1400);
+  if (/wipGate\(\)/.test(newBlock) && /wip_frozen/.test(newBlock) && /a\.force !== true/.test(newBlock)) {
+    ok("B75a wx.js new 过闸，--force 可强开");
+  } else bad("B75a", newBlock.slice(0, 200));
+  if (/wechat\.topics\.promote[\s\S]{0,900}wipGate\(\)/.test(rtSrc) && /p0\.force !== true/.test(rtSrc)) {
+    ok("B75b 运行时 promote（桌面点选题立稿）走同一道闸");
+  } else bad("B75b", "runtime promote 没接闸");
+}
+
 /* ── B· 回填栏的三处接线（静态） ───────────────────────────────── */{
   const html = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
   const pre = fs.readFileSync(path.join(REPO, "hosts/desktop/preload.js"), "utf8");

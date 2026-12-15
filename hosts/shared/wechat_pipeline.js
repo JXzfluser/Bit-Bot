@@ -42,6 +42,7 @@ const {
   scoreTopic,
 } = require("./wechat_review");
 const { boardSafeRow } = require("./wechat_human_board");
+const wip = require("./wechat_wip");
 const { isReadyRecord, inspectArticle: inspectReadiness } = require("./wechat_readiness");
 
 /* 摘要从正文重算：只跳标题/图/表格/列表/引用，取第一段人话的第一句。
@@ -1098,6 +1099,17 @@ function createWechatPipeline(opts = {}) {
   }
 
   /**
+   * 产线闸：积压到上限、本周一篇没发时，不该再建新稿（第 87 轮）。
+   *
+   * 判据放 `wechat_wip.js`，这里只负责把板上的两个数喂进去 —— 调用方
+   * （`wx.js new`、运行时 `wechat.topics.promote`）不该自己再数一遍，
+   * 否则「板说 8 篇、闸说 7 篇」这种两套数迟早会出来。
+   */
+  function wipGate() {
+    return wip.gateFromBoard(statusBoard());
+  }
+
+  /**
    * 本周漏斗：选题 → 成稿 → 审稿通过 → 发布，再加一条阅读中位数。
    *
    * 为什么按**文章**算而不是按阶段名算：阶段是当前状态，稿子发出去以后
@@ -1276,6 +1288,7 @@ function createWechatPipeline(opts = {}) {
     listArticles,
     describeArticle,
     statusBoard,
+    wipGate,
     northCounts,
     weekStartMs,
     markDeletedFromDraftBox,

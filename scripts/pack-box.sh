@@ -97,6 +97,7 @@ for f in agent_loop_ffi.js agent_loop_product_wire.js agent_loop_stream_stub.js 
          wechat_pipeline.js wx_card_render.js wx_card.js feed_ingest.js \
          wechat_insight.js wechat_review.js wechat_readiness.js wechat_human_board.js \
          wechat_handoff.js wechat_face.js wechat_cover.js wechat_pick.js wechat_account.js \
+         wechat_wip.js \
          wechat_draft_box.js wechat_draft_audit.js topic_dedup.js table_import.js \
          team_roster.js goal_store.js routine_store.js routine_log_rotation.js \
          client_core/reducer.js; do

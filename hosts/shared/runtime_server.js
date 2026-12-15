@@ -3281,8 +3281,22 @@ const { createDeviceStore } = require("./runtime_devices");
       const p0 = payload || {};
       const id = String(p0.id || p0.topic_id || "").trim();
       if (!id) return { ok: false, error: "topic_id_required" };
+      /* 产线闸（第 87 轮）：这条路径和 `wx.js new` 一样会建新稿，
+         积压到上限又一篇没发时同样该停手；要写就显式 force。 */
+      const pipe = wechatPipeline();
+      const gate = pipe.wipGate();
+      if (gate.frozen && p0.force !== true) {
+        const wip = require("./wechat_wip");
+        return {
+          ok: false,
+          error: "wip_frozen",
+          gate,
+          do_now: wip.lineOf(gate, {}),
+          exits: gate.exits,
+        };
+      }
       try {
-        const r = wechatPipeline().promoteTopic(id, { title: p0.title });
+        const r = pipe.promoteTopic(id, { title: p0.title });
         return Object.assign({ ok: true }, r);
       } catch (err) {
         const msg = String((err && err.message) || err);

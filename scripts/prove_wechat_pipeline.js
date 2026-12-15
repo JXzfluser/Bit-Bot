@@ -573,6 +573,16 @@ async function main() {
     check(before.ok === true && /机器还在推进|没有稿件|本机/.test(before.headline + before.text), "W-76 没进草稿箱时不催人发表", before.headline);
     check((before.need_you || []).length === 0, "W-77 无 media_id 时 need_you 为空", before.need_you);
     const dir = path.join(bRoot, "wechat-mp", "articles", a1.id);
+    /* 第 82 轮把门面闸接进 statusBoard 之后，这份 fixture 就再也过不了闸：
+       正文 0 张图、meta 里没有封面 → 判「箱里那版缺件」→ need_you 空。
+       闸是对的（人点开确实是纯文字），错的是 fixture：补一张正文图和一个封面。 */
+    const htmlPath = path.join(dir, "article.html");
+    fs.writeFileSync(htmlPath, '<p><img src="cards/cover-01.png" alt="首图"></p>' + fs.readFileSync(htmlPath, "utf8"));
+    const metaPath = path.join(dir, "meta.json");
+    const meta0 = JSON.parse(fs.readFileSync(metaPath, "utf8"));
+    meta0.thumb_media_id = "THUMB_FAKE_FOR_BOARD";
+    meta0.digest = "这篇讲一条链路怎么把稿子推到待发，人只做两次判断";
+    fs.writeFileSync(metaPath, JSON.stringify(meta0, null, 2));
     fs.writeFileSync(path.join(dir, "publish.json"), JSON.stringify({ mode: "draft", media_id: "MEDIA_FAKE_FOR_BOARD", at: new Date().toISOString() }));
     pipeB.stampStage(a1.id, "publish", "测试进草稿箱");
     const after = pipeB.statusBoard();

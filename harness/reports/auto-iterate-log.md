@@ -4741,3 +4741,78 @@ A 首图分体裁（价值中高 / 证据强 / 成本中 / 风险低 / 可验证
 3. P1：箱里 8 篇首图仍旧版式，需重推（依赖一条会失效的通道，优先级随之下降）。
 4. P1：`meta.topic_id` 写通，再按 topic 只留一篇在「等你发」。
 5. 观察：若下一轮仍 `published_this_week 0`，说明问题不在话术而在人对「发公众号」这件事本身没有动力——那时该换的是激励与选题，不是再改一版看板文案。
+
+## 第 87 轮 · 2026-12-15 · 产线冻结：不许拿产出冒充进展
+
+**三行结论**
+
+- 上一轮完成情况：第 86 轮把「白名单」从门槛位置拿下来（`d8f7c8dc`），门禁 65/65、`moon test` 460/460。
+- 当前最大阻塞：`published_this_week` 连续为 0，而 8 篇待发全在箱里、人不需要 API；七轮在给「愿不愿意点」加东西，队列 1 → 8。
+- 本轮目标：不再产新稿——积压到上限又一篇没发时，Bot 自己拒绝建新稿，并顺手收掉一条常年红着却没人发现的门禁。
+
+**产品判断（四候选评审）**
+
+| 候选 | 用户价值 | 证据 | 成本 | 风险 | 可验证 | 结论 |
+|---|---|---|---|---|---|---|
+| A 产线冻结（在制品上限） | 高：止住「稿越多、要挑的越多」 | 强：14 篇 / 8 待发 / 2 周 0 发表 | 低 | 低（`--force` 可强开） | 强 | **做** |
+| B 对外口径闸（正文里的本机路径 / 稿件 id） | 中低 | 强但小：14 篇里 4 篇有内部痕迹 | 低 | 中：判脏了又改不了（在箱、重推被 40164 挡） | 强 | 推后 |
+| C `meta.topic_id` 写通、按选题收敛 8 篇 | 中：8 → 6 | 中：`state.topic_id` 早在、从没被写 | 中低 | 低 | 中 | 推后（只对新稿生效） |
+| D 分发素材（朋友圈 / 群转发） | 中 | 弱：动机假设 | 中 | 中 | 弱 | 推后 |
+
+选 A 的理由不是它最好，是**它是唯一一条不改产品表面、却能改变后续每一轮行为的路**。不冻的话下一轮还会产第 15 篇。
+
+**判据与边界**
+
+- `need_you ≥ 5` 且 `published_this_week === 0` ⇒ 冻结建新稿（`hosts/shared/wechat_wip.js`，`WIP_CAP = 5`）。
+- 数只有一个来源 `gateFromBoard(statusBoard())`。开工时第一版用 `need_you[0]` 点名，真跑点到了 182 字那篇（未排序的第一条），而板上主推是 1381 字那篇——**两处各点一次就是两篇稿**，已改成走 `feltLoopView().wip_line`。
+- 只拦建新稿；改存量（落稿 / 审稿 / design / 出包 / 重推）一律不拦。`--force` 强开并返回 `wip_frozen: true` 留痕；本周真发一篇自动解冻。
+- 两条建稿入口都过闸：`wx.js new`、运行时 `wechat.topics.promote`。GUI 条子不显示冻结行（用户对侧栏行数敏感，同 `manual_line`）。
+
+**真跑**
+
+- `node scripts/wx.js new --title "测试冻结不该建稿"` → `ok:false`、`code=wip_frozen`、`gate.need_you 8 / published_this_week 0`、`do_now` 点到《一张图看懂我们的 Agent 怎么跑完一件事》、退出码 2。
+- `node scripts/wx.js board` 尾多一行（在「下一解锁」之前）：「产线已冻结：箱里 8 篇一件没发（本周已发 0 篇）。先把《…》发出去，再写新的。确实要写新稿：加 --force。」
+- `--force` 真放行（建完即删，队列回 14 篇），返回 `wip_frozen: true`；空数据根（`need_you 0`）不冻结。
+
+**顺手收的账：一条红着的门禁**
+
+`prove_wechat_pipeline` 开工时 **111/2 红**（`W-78 / W-79`）。用 `git stash` 对基线复跑确认：**本轮之前就红**。真因是第 82 轮门面闸接进 `statusBoard()` 后，那份 fixture 正文 0 图、`meta` 无封面 → 判「箱里那版缺件」→ `need_you` 永远空。**闸是对的，错的是 fixture。** 补一张正文图 + 封面 + 摘要 → 113/0。
+它一直红却没人发现，因为它不在 `gate --all` 里（挂在 `gate_skip.json` 认账名单）。本轮补进 gate（65 → 66），并从认账名单删掉；`prove_gate_ratchet` 的 GR2 随即要求「已登记的不许再留在名单里」，一并清掉。
+
+**改动**
+
+| 文件 | 改了什么 |
+|---|---|
+| `hosts/shared/wechat_wip.js` | 新增：`WIP_CAP / gateOf / lineOf / gateFromBoard` |
+| `hosts/shared/wechat_pipeline.js` | 新增 `wipGate()`，随工厂导出 |
+| `hosts/shared/wechat_human_board.js` | `feltLoopView` 增 `wip_frozen` / `wip_line`；CLI 板打印，GUI 不外露 |
+| `scripts/wx.js` | `new` 过闸（`--force` 强开），拒时 `code=wip_frozen` + `do_now` + `exits`，退出码 2 |
+| `hosts/shared/runtime_server.js` | `wechat.topics.promote` 过同一道闸（`force: true` 可强开） |
+| `scripts/pack-box.sh` | shared 清单补 `wechat_wip.js` |
+| `scripts/gate.js` / `gate_skip.json` | 补 `prove_wechat_pipeline`（65 → 66）、从认账名单删 |
+| `scripts/prove_wechat_pipeline.js` | fixture 补正文图 + 封面 + 摘要；111/2 → 113/0 |
+| `scripts/prove_content_workbench.js` | B71–B75b 六条 → 104/0 → 111/0 |
+
+**验证**
+
+```
+gate --all               66/66   120.7s
+prove_content_workbench  104 → 111/0
+prove_wechat_pipeline    111/2 → 113/0
+prove_box_pack_list      24/24
+prove_gate_ratchet       GR1/GR2/GR3 OK（257 条：门禁 66 · 仅 CI 10 · 认账 180 · 豁免 1）
+moon test                460/460
+eval_wechat --all        PASS（public 20/20、heldback 5/5）
+harness_audit            47/0
+check_harness            128/0
+```
+
+**harness 容量**：`decisions.md` 76 行（D-051 ~ D-062，新增 D-062、D-050 挪进归档）；`decisions-archive.md` 369 行（D-001 ~ D-050）；`facts.md` 79 行（第 87 轮事实并入末条长行，不新增行）。
+
+**未完成 / 下一轮建议**
+
+1. P0：北极星分子仍 0，那一下点击只有人能点。冻结只是不再添乱。
+2. P0：8 篇箱内稿的正文是 12-13 冻住的（`publish.json.at` 07:59–08:33）。本机改字不改后台，改了就 `face_drift` 变缺件——要改箱内稿，得先有一条能重推的路。
+3. P1：`meta.topic_id` 写通（候选 C），把 8 篇按「同一件事」收敛给一次选择。
+4. 观察：若下一轮仍 0，卡点就不是「Bot 产得太多」，而是「这 8 篇没有一篇是他想署名的」——那时该换选题，不是放宽冻结。
+

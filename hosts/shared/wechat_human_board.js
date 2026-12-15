@@ -21,6 +21,15 @@ function pickModule() {
   return (typeof globalThis !== "undefined" && globalThis.__bitbotWechatPick) || null;
 }
 
+/* 产线闸口径单独一份（hosts/shared/wechat_wip.js），理由同上：拿不到就当作没冻结，
+   绝不因为一个新模块缺失就把整块板弄崩。 */
+function gateModule() {
+  if (typeof module !== "undefined" && module && module.exports) {
+    try { return require("./wechat_wip"); } catch (_) { /* 浏览器/打包副本 */ }
+  }
+  return (typeof globalThis !== "undefined" && globalThis.__bitbotWechatWip) || null;
+}
+
 function shortTitle(title, maxLen) {
   const t = String(title || "").trim();
   const n = Math.max(8, Number(maxLen) || 16);
@@ -253,6 +262,16 @@ function feltLoopView(board, north) {
       ? "发表这一步不用 API：这篇没进箱，先 node scripts/wx.js handoff 出包，再手动粘一篇"
       : "");
 
+  /* 产线这一格：积压到上限、本周一篇没发时，Bot 自己停手。
+     它和「先发这一篇」说的是同一件事的两个面：一个催人，一个认账——
+     稿子已经够多了，再产新的只是把要挑的名单变长。 */
+  const wip = gateModule();
+  const wipGate = wip && boardOk
+    ? wip.gateOf({ needYou: waiting, publishedThisWeek: published })
+    : null;
+  const wipFrozen = Boolean(wipGate && wipGate.frozen);
+  const wipLine = wipGate ? wip.lineOf(wipGate, { title: copyTitle }) : "";
+
   return {
     level: level,
     level_label: levelLabel,
@@ -268,6 +287,9 @@ function feltLoopView(board, north) {
        只进 CLI 文本板与字段：用户对侧栏行数敏感，GUI 条子暂不外露（同 manual_line）。 */
     channel: channel,
     channel_line: channelLine,
+    /* 产线是否冻结（第 87 轮）：同样只进 CLI 文本板，GUI 条子不外露。 */
+    wip_frozen: wipFrozen,
+    wip_line: wipLine,
     manual_line: manualLine,
     broken_line: brokenLine,
     waiting: waiting,
@@ -473,6 +495,10 @@ function humanBoardView(board, north) {
       const row = restDoing[j];
       lines.push("- 「" + (row.title || row.id) + "」" + (row.status ? " · " + row.status : ""));
     }
+  }
+  if (felt.wip_line) {
+    lines.push("");
+    lines.push(felt.wip_line);
   }
   if (felt.next_unlock) {
     lines.push("");
