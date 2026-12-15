@@ -4960,3 +4960,28 @@ check_harness            128/0
 **产物**：`harness/reports/2026-12-15-data-window.md`；`D-067`（`D-055` 挪进归档，`decisions.md` 78 行 = D-056~D-067）；`facts.md` 79 行（并入末条）；截图 `/tmp/r92/strip.png`、`/tmp/r92/real-full.png`、`/tmp/r92/strip-right.png`；夹具 `data-r92/`（临时）。
 
 **下一轮建议**：① 同义稿判重（精确标题比对认不出 3 篇「六步」稿）；② 人粘一次已发那篇的链接 → 补 `url` → 条子上给「打开链接」（走壳 `openExternal`）；③ 把 `north_star.js` 的 `feltNorth` 也带上 `reads_value`（等别的会话落地后）。
+
+## 第 93 轮 · 2026-12-16 · 审批要的是一句话，不是体检报告
+
+**三行结论**：上一轮 48 小时成了时钟（没填 unknown、窗口未到 pending）；当前最大阻塞是条子能说「多厚、发出多久」却说不出「这篇讲什么」；本轮把 `meta.json.digest` 搬上作品卡，标题与厚度行之间多一行「一句话 ·」，只在待审批这一步出现。
+
+**盘点**：tip `d41f3bb0`，领先远端 16 个提交未 push；工作区 70 条别的会话的改动没碰；北极星 `ready 1 / published 1 / need_you 7 / reads_n 1 / L3`、`window_state waiting / remain_h 46`。
+
+**产品判断（候选与取舍）**：
+- A「审批这一格给一句话」→ 选。证据：14/14 篇 `meta.digest` 都在盘上（22–46 字），而作品卡只有「1507 字 · 1 张表 · 1 张图 · 人味 87」——0 句「这篇讲什么」。成本低、风险低、可验证（条子读数）。
+- B「同义稿判重」→ 本轮不做，记 backlog。量了 14 篇标题两两相似度：0.78（6 步从找题走到待发 ↔ 内容团队 OS）/ 0.70（↔ 6 步：稿子从找题走到待发）/ 0.40（↔ 两 次判断六步走到待发）/ 0.18（9 篇待发稿 ↔ 草稿箱堆了 9 篇）；**连续、没有断层**，与 D-058 在正文上量到的一致。更关键：那 3 篇高分的现在都不在箱里（design+已删 / 已删 / 缺件），箱里 7 篇两两最高 0.25 —— 没有可修的真实对象。真判重要走选题层（`state.topic_id` 至今没写）。
+- C「已发那篇补 url + 打开链接」→ 依赖人粘一次，不做。
+
+**改动**：① `wechat_pipeline.briefOf()`（digest → 去 Markdown 的正文第一句 8–60 字 → 空），`describeArticle` 四个分支带 `brief/brief_src`；② `wechat_human_board`：`publishHandoff`（box/local 两路）带 `brief/briefSrc`、`feltLoopView` 出 `handoff_brief*`、`workbenchStripCopy` 出 `brief` 且 `pieceDone` 时给空、CLI 板多印一行「一句话：…」；③ `index.html` 作品卡加 `#wb-piece-brief-row`（标签 + 引用行），标签走 `wavegT` 兜底，三语 `wbBriefTag/wbBriefTagDraft`，CSS 版本 `20261216a → 20261216b`；④ `ui_components.css`：`.wb-brief-row / .wb-brief-tag（10px 无框 + 尾随「·」）/ .wb-piece-brief（12px、左 2px 竖线、两行截断）` + `.wb-piece-done .wb-brief-row{display:none}`；⑤ 门禁 B108–B111（145 → **149/0**）。
+
+**验证**：`gate --all` **66/66**（40.6s）、`prove_content_workbench` **149/0**、`moon test` 460/460、`eval_wechat --all` PASS、`harness_audit` 47/0、`check_harness` 128/0。
+
+**真机（1440×851，Electron 与运行时按最新源码重启）**：条子「本周闭环 1 篇 · 阅读 1（还在长），箱里还有 7 篇」/ 标题《我的 Bot 卡在 0 条选题…》/ **「一句话 · 卡住我的不是模型能力，是选题这一步没有证据。」**（`brief_src=digest`，行 `[544,707,477,19]`）/ 厚度行 1507 字 · 1 张表 · 1 张图 · 人味 87 / 胶囊「数据窗口 46h」；条子整体 `[534,654,687,145]`；`wb-piece-done` 切换时引用行 `display` flex → none → flex；`ui_components.css?v=20261216b` 已加载。
+
+**踩到的坑（如实记）**：标签第一版写成 `T("wbBriefTag")`，而该函数里 `const T = (k, d) => …` 声明在函数中段 → 撞 TDZ，整条 `refreshWorkbenchStrip` 抛 `ReferenceError: T is not defined`，条子停在上一次的样子（DOM 在、文本在，`rowHidden:true`、几何全 0）。B92 的 `node --check` 照样绿——语法没错，错在暂时性死区。处理：改 `wavegT()` 兜底 + 新增 **B111** 按函数体顺序查「`const T` 之前有没有裸 `T(`」。
+
+**没做的**：同义稿判重（见上，改记账在 backlog）；`north_star.js` 的 `duplicate_title_groups` 仍只比精确标题（别的会话在改该文件，未碰）；已发那篇 `url` 仍空、条子上没有「打开链接」；摘要不替代正文判断，也不自动生成；「粘进公众号编辑器」整段实操仍未真验（D-065 边界）。
+
+**产物**：`harness/reports/2026-12-16-approve-in-one-line.md`；`D-068`（`D-056` 挪进归档，`decisions.md` 78 行 = D-057~D-068，归档 404 行 = D-001~D-056）；`facts.md` 79 行（并入末条）；截图 `/tmp/r93/strip93b.png`、`/tmp/r93/full2.png`。
+
+**下一轮建议**：① 选题层判重（把 `topic_id` 落成字段，同选题多稿自动标同族）；② 量「条子被渲染过几次」——12 天 7 篇待发 0 次点击发表，先分清「没打开」还是「打开了不发」；③ 12-17 15:02 窗口到期后回填，那才是这篇的成绩。

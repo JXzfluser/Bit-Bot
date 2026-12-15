@@ -1,6 +1,6 @@
-# 决策归档（D-001 ~ D-055）
+# 决策归档（D-001 ~ D-056）
 
-> 从 `decisions.md` 移出：主文件有 80 行上限，活着的决策留在主文件（当前 D-056 ~ D-067）。
+> 从 `decisions.md` 移出：主文件有 80 行上限，活着的决策留在主文件（当前 D-057 ~ D-068）。
 > 归档只做留痕，不再更新；要改结论，在主文件写新编号。
 
 # 已拍板的决定
@@ -396,3 +396,9 @@ Box 一开机就 `Cannot find module`，只是没人打完包再 require 一遍�
 决策：① 交接必须分 `mode: box | local`——在箱走一键（搜标题点发表，这是真审批），箱外走手动接力包，不许混着说；② 箱里有稿时永远先点箱里那篇（能一键的 > 要手粘的），本周新稿若也在箱里才由它顶上；③ 箱外稿给 `wx.js handoff` 出的包（`paste.html` 图内联、摘要不进正文、反引号换等宽块 + `README` 三步 + 校验读数），出包前两道闸：无 html 拒、`review.draft_sha1` 对不上当前 draft 拒；④ 箱里 N 篇与本机 M 篇分成两句说，别合并成「待发 N+M 篇」；⑤ 手动接力不计入「待发」口径——北极星要的是「人只审批」，手粘是生产劳动。
 坑：`need_you` 只收已在草稿箱的稿，任何拿 `need_you[0]` 当「这一次的稿」的代码在白名单没通时都会指错；`article.html` 里摘要是一段普通 `<p>`、反引号没渲染，直接粘会重复且露 Markdown。
 验收：`prove_content_workbench` B21–B28（55/0，含 local 模式 `you_do` 含 `paste.html`、`can_attest=false`、出包四闸）；`wx board` 文本板先给箱里那篇、另起一句给箱外那篇。
+
+## D-056 首图是稿子包的一部分，不是正文的一部分；design 必须自带一张（2026-12-14，第 81 轮）
+症状：`publish_readiness` 第一条是「正文一张图都没有」，而 long 体稿天生没图 —— 于是每篇都得有人临时做一张图塞进 `cards/`。到第 80 轮为止 2/2 真稿都是这么来的：只要这一步靠人，Bot 就推不到「可发」，白名单通了也发不出去。第 80 轮那篇《草稿箱堆了 9 篇》更典型：`cards/arch-01.png` 在磁盘上，`article.html` 里 `<img>` 是 0。
+决策：① `design` 收口成 `ensureLeadImage`——正文已有图一张不动；没有图就本机离线渲一张 1200×511@2x（headless Chrome，`cards/cover-01.png`），渲不出来如实回 `no_chrome`，不假装有图；② 首图存在而正文没引用它时由 `renderHtml` 排到最前面——**只改 `article.html`，不碰 `draft.md`**，否则审稿的 `review.draft_sha1` 会被自己作废；③ 同一句话不许在三条 design 入口各写一遍：CLI `wx.js design`、主进程 `main.js`、运行时 `host_ffi.js` 全走 `ensureLeadImage`（`prove_content_workbench` B37 钉住）；④ 新增 `hosts/shared/wechat_cover.js` 必须进 `pack-box.sh` 的 shared 清单，否则包内 `require` 是死簇（`prove_box_pack_list` B1a 会红）。
+坑：按宽度硬切标题会把「9 篇」劈成「9 / 篇是裸稿」——断行只在标点后、按标点强弱排序，不用 flex 排版（页脚会被超长标题顶进正文）。
+验收：`prove_content_workbench` B29–B37（67/0，含真出图 2400×1022、已有图不覆盖、纯文字稿自动补图）；`prove_box_pack_list` 24/24；`gate --all` 65/65；`moon test` 460/460；真稿《草稿箱堆了 9 篇》`<img>` 0→1、`handoff` `images_inlined` 1。

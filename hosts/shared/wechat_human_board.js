@@ -87,12 +87,25 @@ function publishHandoff(board) {
       mode: "box",
       fresh: Boolean(freshId && String(row.id) === freshId),
       why: entry ? pick.whyText(entry) : "",
+      /* 「这篇讲什么」的一句话（发表时那张小卡片的摘要；没有就退回正文第一句）。
+         审批要的是这一句，不是字数/表/图。 */
+      brief: String((row && row.brief) || "").trim(),
+      briefSrc: String((row && row.brief_src) || "").trim(),
       tier: entry ? entry.tier : 0,
     };
   }
   /* 箱里空了：只有本机排好版、推不进去的那几篇。这时该给手动接力，不该装作没有。 */
   const local = doing.find((r) => /本机已排版|本机待发/.test(String(r.status || "")));
-  if (local) return { id: String(local.id), title: titled(local), mode: "local", fresh: true };
+  if (local) {
+    return {
+      id: String(local.id),
+      title: titled(local),
+      mode: "local",
+      fresh: true,
+      brief: String((local && local.brief) || "").trim(),
+      briefSrc: String((local && local.brief_src) || "").trim(),
+    };
+  }
   return null;
 }
 
@@ -313,6 +326,9 @@ function feltLoopView(board, north) {
     copy_title: copyTitle,
     /* 「先发这一篇」凭什么？字数/表/图/人味。说不出理由的主推，人没法否决它。 */
     handoff_why: handoff && handoff.why ? handoff.why : "",
+    /* 「这篇讲什么」：一句人话。缺摘要时 board 里标 `brief_desc = draft`，界面照实说。 */
+    handoff_brief: handoff && handoff.brief ? handoff.brief : "",
+    handoff_brief_src: handoff && handoff.briefSrc ? handoff.briefSrc : "",
     handoff_id: handoff ? handoff.id : "",
     handoff_mode: handoffMode,
     /* 这一篇走哪条路进公众号（box=后台点发表 / paste=出包再粘），以及一句「不用 API」。
@@ -424,6 +440,8 @@ function workbenchStripCopy(board, north) {
       windowState: felt.window_state || "",
       windowChip: felt.window_chip || "",
       windowLine: felt.window_line || "",
+      brief: "",
+      briefSrc: "",
     };
   }
   return {
@@ -452,6 +470,11 @@ function workbenchStripCopy(board, north) {
     windowState: felt.window_state || "",
     windowChip: felt.window_chip || "",
     windowLine: felt.window_line || "",
+    /* 这一格只在「待审批」时出现：卡片上此刻要人做的是「这篇发不发」，
+       所以给一句话。等这一步变成「回填阅读数」，卡片的主角是已发那篇的成绩，
+       再摆一句摘要只是挤占 —— 那时给空。 */
+    brief: publishedArt ? "" : String(felt.handoff_brief || "").trim(),
+    briefSrc: publishedArt ? "" : String(felt.handoff_brief_src || "").trim(),
   };
 }
 
@@ -560,6 +583,11 @@ function humanBoardView(board, north) {
     lines.push(felt.handoff_mode === "local" ? "这一篇（本机待发，未进草稿箱）：" : "优先标题（可复制搜草稿箱）：");
     lines.push(felt.copy_title);
     if (felt.handoff_why) lines.push("为什么是这篇：" + felt.handoff_why);
+    /* 一句话摘要：终端板也要能回答「这篇讲什么」。缺摘要时说清是正文第一句。 */
+    if (felt.handoff_brief) {
+      lines.push((felt.handoff_brief_src === "draft" ? "一句话（正文第一句，这篇没填摘要）：" : "一句话：")
+        + felt.handoff_brief);
+    }
     if (felt.channel_line) lines.push(felt.channel_line);
   }
   /* 点在手的那篇若在箱里，从噪声里扣掉；若在本机（没进箱），箱里 9 篇全是噪声，不能白跳一篇。 */

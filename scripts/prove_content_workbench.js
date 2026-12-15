@@ -1626,6 +1626,117 @@ function cdpUp() {
   else bad("B107", JSON.stringify({ cli: cli.strip_headline, gui: gui.strip_headline, v1: cli.reads_value, v2: gui.reads_value }));
 }
 
+/* ── B108 · 审批要的是「这篇讲什么」，不是「多重」 ─────────────── */
+{
+  const os = require("os");
+  const { createWechatPipeline } = require(path.join(REPO, "hosts/shared/wechat_pipeline.js"));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "bb-brief-"));
+  const pipe = createWechatPipeline({ dataRoot: tmp, mp: null, now: () => Date.parse("2026-12-15T02:00:00Z") });
+  const mk = (id, digest, draft) => {
+    const d = path.join(pipe.paths.articlesDir, id);
+    fs.mkdirSync(d, { recursive: true });
+    fs.writeFileSync(path.join(d, "state.json"), JSON.stringify({ id, title: "稿 " + id, stage: "publish", history: [], created_at: "2026-12-14T00:00:00Z" }));
+    fs.writeFileSync(path.join(d, "draft.md"), draft);
+    fs.writeFileSync(
+      path.join(d, "article.html"),
+      '<p><img data-local="cards/arch-01.png" alt="图" src="file:///x.png">'
+        + "读者第一眼看到的是图、封面、摘要，不是正文字数。".repeat(8)
+        + "</p>\n"
+    );
+    const meta = { title: "稿 " + id, thumb_media_id: "thumb-" + id };
+    if (digest) meta.digest = digest;
+    fs.writeFileSync(path.join(d, "meta.json"), JSON.stringify(meta));
+    fs.writeFileSync(path.join(d, "publish.json"), JSON.stringify({ mode: "draft", media_id: "M-" + id, at: "2026-12-14T00:00:00Z" }));
+    if (id === "a") fs.utimesSync(path.join(d, "article.html"), new Date("2026-12-13T23:00:00Z"), new Date("2026-12-13T23:00:00Z"));
+  };
+  mk("a", "卡住我的不是模型能力，是选题这一步没有证据。", "# 标题\n\n正文第一句在这里，但摘要已经填了，不该用它。\n");
+  const board = pipe.statusBoard();
+  const rowA = (board.need_you || []).find((r) => r.id === "a") || {};
+  const felt = feltLoopView(board);
+  const copy = workbenchStripCopy(board);
+  const fromDigest = rowA.brief_src === "digest"
+    && /选题这一步没有证据/.test(rowA.brief || "")
+    && /选题这一步没有证据/.test(felt.handoff_brief || "")
+    && /选题这一步没有证据/.test(copy.brief || "");
+
+  /* 没填摘要：退回正文第一句，并**标出来**是退回的，不冒充摘要。 */
+  const pipe2 = createWechatPipeline({ dataRoot: fs.mkdtempSync(path.join(os.tmpdir(), "bb-brief2-")), mp: null, now: () => Date.parse("2026-12-15T02:00:00Z") });
+  const d2 = path.join(pipe2.paths.articlesDir, "b");
+  fs.mkdirSync(d2, { recursive: true });
+  fs.writeFileSync(path.join(d2, "state.json"), JSON.stringify({ id: "b", title: "稿 b", stage: "publish", history: [], created_at: "2026-12-14T00:00:00Z" }));
+  fs.writeFileSync(path.join(d2, "draft.md"), "# 标题\n\n上周四晚上，我毙了两篇已经排好版的公众号稿。后面还有正文。\n");
+  fs.writeFileSync(path.join(d2, "meta.json"), JSON.stringify({ title: "稿 b" }));
+  const b2 = pipe2.statusBoard();
+  const rows2 = (b2.need_you || []).concat(b2.bot_doing || []).find((r) => r.id === "b") || {};
+  const draftFallback = rows2.brief_src === "draft" && /我毙了两篇/.test(rows2.brief || "");
+  if (fromDigest && draftFallback) ok("B108 一句话取自 meta.digest（22–46 字）；没填摘要退回正文第一句并标成「正文首句」");
+  else bad("B108", JSON.stringify({ digest: { src: rowA.brief_src, brief: rowA.brief }, felt: felt.handoff_brief, copy: copy.brief, draft: { src: rows2.brief_src, brief: rows2.brief } }));
+}
+
+/* ── B109 · 这一格只在「待审批」出现：抄数的时候不摆摘要 ──────── */
+{
+  const os = require("os");
+  const { createWechatPipeline } = require(path.join(REPO, "hosts/shared/wechat_pipeline.js"));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "bb-brief3-"));
+  const pipe = createWechatPipeline({ dataRoot: tmp, mp: null, now: () => Date.parse("2026-12-15T02:00:00Z") });
+  const d = path.join(pipe.paths.articlesDir, "c");
+  fs.mkdirSync(d, { recursive: true });
+  fs.writeFileSync(path.join(d, "state.json"), JSON.stringify({
+    id: "c", title: "已发那篇", stage: "track", history: [{ stage: "track", at: "2026-12-15T00:00:00.000Z" }], created_at: "2026-12-14T00:00:00Z",
+  }));
+  fs.writeFileSync(path.join(d, "meta.json"), JSON.stringify({ title: "已发那篇", digest: "这篇已经发出去了，等阅读数。" }));
+  fs.writeFileSync(path.join(d, "publish.json"), JSON.stringify({ mode: "live", live_at: "2026-12-15T00:00:00.000Z", publish_id: "manual-x" }));
+  const copy = workbenchStripCopy(pipe.statusBoard());
+  /* 这一步要人做的是「抄后台的阅读数」，卡片主角是成绩；摘要此时出现只是挤占。 */
+  if (copy.needsReads && copy.pieceDone && copy.brief === "" && copy.briefSrc === "") {
+    ok("B109 回填那一步卡片不摆摘要（那时要人抄数）；待审批时才给一句话");
+  } else bad("B109", JSON.stringify({ needsReads: copy.needsReads, done: copy.pieceDone, brief: copy.brief, src: copy.briefSrc }));
+}
+
+/* ── B110 · 一句话这一格的接线（静态） ─────────────────────────── */
+{
+  const html = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const css = fs.readFileSync(path.join(REPO, "hosts/desktop/ui_components.css"), "utf8");
+  const dom = /id="wb-piece-brief"/.test(html)
+    && /id="wb-piece-brief-row"/.test(html)
+    && /id="wb-piece-brief-tag"/.test(html)
+    && /getElementById\("wb-piece-brief"\)/.test(html)
+    && /copy\.brief/.test(html) && /copy\.briefSrc/.test(html)
+    && /copy\.pieceDone/.test(html);
+  const style = /#content-workbench-strip \.wb-brief-row/.test(css)
+    && /#content-workbench-strip \.wb-piece-brief/.test(css)
+    && /-webkit-line-clamp:\s*2/.test(css)
+    /* 已发那篇的卡上这一格必须能藏掉（真机验过 flex → none → flex）。 */
+    && /\.wb-piece-done \.wb-brief-row/.test(css);
+  const i18n = (html.match(/wbBriefTag:/g) || []).length === 3
+    && (html.match(/wbBriefTagDraft:/g) || []).length === 3;
+  /* 改样式必须换版本号：第 89 轮踩过「CSS 改了、浏览器读缓存，看起来没生效」。
+     不写死日期，只要求不早于本轮。 */
+  const ver = (html.match(/ui_components\.css\?v=(\d{8}[a-z])/) || [])[1] || "";
+  const fresh = /^\d{8}[a-z]$/.test(ver) && ver >= "20261216a";
+  if (dom && style && i18n && fresh) ok("B110 条子上「一句话」这一格接线齐：标签 + 两行截断 + 已发时隐藏 + 三语 + CSS 版本换新");
+  else bad("B110", JSON.stringify({ dom, style, i18n, ver, fresh }));
+}
+
+/* ── B111 · refresh 里不许在 `const T =` 之前用 T()（TDZ） ──────── */
+{
+  /* 第 93 轮真机踩到：把「一句话」的标签写成 T("wbBriefTag")，而这个函数里
+     `const T = (k, d) => …` 在**后面**才声明 —— 整条 refresh 抛 ReferenceError，
+     条子停在上一次的样子（新加的一格永远不出现），B92 的语法检查也照样绿：
+     语法没错，错在暂时性死区。所以这里按函数体顺序查一遍。 */
+  const html = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const start = html.indexOf("async function refreshWorkbenchStrip()");
+  const end = html.indexOf("async function copyWorkbenchPublishTitle", start);
+  const body = start >= 0 && end > start ? html.slice(start, end) : "";
+  const decl = body.indexOf("const T = ");
+  const beforeDecl = decl >= 0 ? body.slice(0, decl) : body;
+  const offenders = beforeDecl.match(/(?<![A-Za-z0-9_$.])T\(/g) || [];
+  const usesWaveg = /wavegT\("wbBriefTag"\)/.test(body) || /wavegT\(key\)/.test(body);
+  if (body && decl >= 0 && offenders.length === 0 && usesWaveg) {
+    ok("B111 refresh 里没有在 `const T` 之前调 T()（TDZ）；「一句话」标签走 wavegT 兜底");
+  } else bad("B111", JSON.stringify({ found: Boolean(body), decl, offenders: offenders.length, usesWaveg }));
+}
+
 console.log(`prove_content_workbench pass=${pass} fail=${fail}`);
   process.exit(fail ? 1 : 0);
 })().catch((e) => {

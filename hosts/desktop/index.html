@@ -7,7 +7,7 @@
 <link rel="icon" type="image/png" href="./build/icon.png"/>
 <link rel="stylesheet" href="./ui_chrome.css?v=20261212a"/>
 <link rel="stylesheet" href="./vendor/highlight-theme.css"/>
-  <link rel="stylesheet" href="./ui_components.css?v=20261215c"/>
+  <link rel="stylesheet" href="./ui_components.css?v=20261216b"/>
   <link rel="stylesheet" href="./fonts/fonts.css"/>
   <link rel="stylesheet" href="./ui_v16.css?v=20261212t"/>
   <link rel="stylesheet" href="./ui_ref_shell.css?v=20261212t"/>
@@ -2237,6 +2237,15 @@
           <img id="wb-thumb" class="wb-thumb" alt="" hidden />
           <div class="wb-piece-text">
             <div id="wb-piece-title" class="wb-piece-title"></div>
+            <!-- 一句话：这一格回答「这篇讲什么」。
+                 卡上原来只有「1507 字 · 1 张表 · 1 张图 · 人味 87」——那是体检报告，
+                 不是能审批的东西。摘要本来就在 meta.json（发表小卡片那一句，22–46 字），
+                 5 秒能读完，所以它就是「人只审批」该看的东西。
+                 没填摘要时退回正文第一句，标签跟着改成「一句话（正文首句）」，不冒充摘要。 -->
+            <div id="wb-piece-brief-row" class="wb-brief-row" hidden>
+              <span id="wb-piece-brief-tag" class="wb-brief-tag" data-i18n="wbBriefTag">一句话</span>
+              <span id="wb-piece-brief" class="wb-piece-brief"></span>
+            </div>
             <div id="wb-piece-why" class="wb-piece-why"></div>
           </div>
         </div>
@@ -10448,6 +10457,13 @@
       if (pieceTitleEl) pieceTitleEl.textContent = "";
       const pieceWhyEl = document.getElementById("wb-piece-why");
       if (pieceWhyEl) pieceWhyEl.textContent = "";
+      const briefRowEl = document.getElementById("wb-piece-brief-row");
+      if (briefRowEl) briefRowEl.hidden = true;
+      const briefEl = document.getElementById("wb-piece-brief");
+      if (briefEl) {
+        briefEl.textContent = "";
+        briefEl.removeAttribute("title");
+      }
     }
 
     async function refreshWorkbenchStrip() {
@@ -10532,6 +10548,29 @@
         if (whyText) pieceWhyEl.title = whyText;
         else pieceWhyEl.removeAttribute("title");
       }
+      /* 一句话：只在「待审批」这一步出现（板已经这么给，这里只负责摆）。
+         缺摘要时标签说实话，不把正文首句说成摘要。 */
+      const briefRowEl2 = document.getElementById("wb-piece-brief-row");
+      const briefEl2 = document.getElementById("wb-piece-brief");
+      const briefTagEl = document.getElementById("wb-piece-brief-tag");
+      const briefText = String(copy.brief || "").trim();
+      if (briefEl2) {
+        briefEl2.textContent = briefText;
+        briefEl2.hidden = !briefText;
+        if (briefText) briefEl2.title = briefText;
+        else briefEl2.removeAttribute("title");
+      }
+      if (briefTagEl) {
+        /* 这里在 `const T = …` 之前，直接调 T 会撞 TDZ（整条 refresh 抛错、条子停在上一次的样子）。
+           所以走 wavegT：字典没就绪时它自己兜底返回键名。 */
+        const wantDraft = String(copy.briefSrc || "") === "draft";
+        const key = wantDraft ? "wbBriefTagDraft" : "wbBriefTag";
+        const said = typeof wavegT === "function" ? wavegT(key) : "";
+        briefTagEl.textContent = said && said !== key
+          ? said
+          : (wantDraft ? "一句话（正文首句）" : "一句话");
+      }
+      if (briefRowEl2) briefRowEl2.hidden = !(briefText && !copy.pieceDone);
       if (pieceEl) {
         pieceEl.hidden = !(titleToCopy || whyText);
         /* 已发那篇的卡说的是「这条闭环已经出去了，等你抄数」，
@@ -22315,6 +22354,8 @@
         wbReadBad: "没认出阅读数：直接粘后台那一行（例：阅读 1.2万 · 在看 23）",
         wbReadPh: "37 / 阅读 1.2万 · 在看 23",
         wbWindowSoon: "现在填也行；满 48 小时后填的才算成绩",
+        wbBriefTag: "一句话",
+        wbBriefTagDraft: "一句话（正文首句）",
         wbLinkLabel: "发表回执",
         wbLinkPh: "发表后把文章链接粘这里",
         wbLinkSave: "核实",
@@ -24343,6 +24384,8 @@
         wbReadBad: "沒認出閱讀數：直接黏後台那一行（例：閱讀 1.2萬 · 在看 23）",
         wbReadPh: "37 / 閱讀 1.2萬 · 在看 23",
         wbWindowSoon: "現在填也行；滿 48 小時後填的才算成績",
+        wbBriefTag: "一句話",
+        wbBriefTagDraft: "一句話（正文首句）",
         wbLinkLabel: "發表回執",
         wbLinkPh: "發表後把文章連結黏這裡",
         wbLinkSave: "核實",
@@ -26366,6 +26409,8 @@
         wbReadBad: "Could not read a number: paste the line you see in the backend",
         wbReadPh: "37 or the whole line from the backend",
         wbWindowSoon: "You can fill it now; only the number at the 48-hour mark counts",
+        wbBriefTag: "In one line",
+        wbBriefTagDraft: "In one line (first sentence of the draft)",
         wbLinkLabel: "Publish receipt",
         wbLinkPh: "Paste the article link after publishing",
         wbLinkSave: "Verify",

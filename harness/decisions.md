@@ -1,14 +1,8 @@
-# 决策记录（本文件：D-056 ~ D-067；更早的 D-001 ~ D-055 见 `decisions-archive.md`）
+# 决策记录（本文件：D-057 ~ D-068；更早的 D-001 ~ D-056 见 `decisions-archive.md`）
 
 > 只写「以后会照着做」的结论：为什么这么定、边界在哪、怎么验证。
 > 新决策追加在末尾，编号递增；超过 80 行就把最老的挪进归档（归档只留痕，不改结论）。
 > 代码注释里提到 D-011 ~ D-015 的地方，去归档里查——编号不变。
-
-## D-056 首图是稿子包的一部分，不是正文的一部分；design 必须自带一张（2026-12-14，第 81 轮）
-症状：`publish_readiness` 第一条是「正文一张图都没有」，而 long 体稿天生没图 —— 于是每篇都得有人临时做一张图塞进 `cards/`。到第 80 轮为止 2/2 真稿都是这么来的：只要这一步靠人，Bot 就推不到「可发」，白名单通了也发不出去。第 80 轮那篇《草稿箱堆了 9 篇》更典型：`cards/arch-01.png` 在磁盘上，`article.html` 里 `<img>` 是 0。
-决策：① `design` 收口成 `ensureLeadImage`——正文已有图一张不动；没有图就本机离线渲一张 1200×511@2x（headless Chrome，`cards/cover-01.png`），渲不出来如实回 `no_chrome`，不假装有图；② 首图存在而正文没引用它时由 `renderHtml` 排到最前面——**只改 `article.html`，不碰 `draft.md`**，否则审稿的 `review.draft_sha1` 会被自己作废；③ 同一句话不许在三条 design 入口各写一遍：CLI `wx.js design`、主进程 `main.js`、运行时 `host_ffi.js` 全走 `ensureLeadImage`（`prove_content_workbench` B37 钉住）；④ 新增 `hosts/shared/wechat_cover.js` 必须进 `pack-box.sh` 的 shared 清单，否则包内 `require` 是死簇（`prove_box_pack_list` B1a 会红）。
-坑：按宽度硬切标题会把「9 篇」劈成「9 / 篇是裸稿」——断行只在标点后、按标点强弱排序，不用 flex 排版（页脚会被超长标题顶进正文）。
-验收：`prove_content_workbench` B29–B37（67/0，含真出图 2400×1022、已有图不覆盖、纯文字稿自动补图）；`prove_box_pack_list` 24/24；`gate --all` 65/65；`moon test` 460/460；真稿《草稿箱堆了 9 篇》`<img>` 0→1、`handoff` `images_inlined` 1。
 
 ## D-057 「在箱」不等于「能发」：待发队列只许装能发的稿（2026-12-14，第 82 轮）
 症状：箱里 9 篇「等你发」，其中 1 篇正文 0 张图（纯文字 941 字）。看板把它和其余 8 篇一起算成「已就绪」，人点开只会看到一屏字，然后回问「你说能发，图呢」。
@@ -75,3 +69,10 @@
 决策：① 记数只记人真给的：`recordMetrics` 把 `fields`（哪几项真给了）写进样本，缺的项不写键；运行时 / 主进程 / FFI / CLI 四条入口都不再补 0。② 判据分三态：`evaluate` 每项标 `known|unknown`，`unknown[]` 单列，`passed` 只数真达标的；旧样本（没有 `fields`）里 `share/comment/new_followers` 的 0 一律不算观测（那时缺项会被补 0），非 0 仍算。③ 时间口径统一在 `dataWindow(id)` 一处：`live_at` → `attested.at` → 推箱 `at`，48 小时内 `waiting`、到点 `due`；`evaluate.pending = waiting`，调用方先看它再说话。④ 周复盘只写观测得到的约束（「留言全为 0」要求每篇都观测到 0），并把 `unfilled` / `pending` 与 markdown 里的「未填」写明。⑤ 条子上靠右一颗真文本胶囊：`数据窗口 47h` / `该回填了`（到点才换 warn 色），回填栏空着且窗口未到时提示「现在填也行；满 48 小时后填的才算成绩」，清空输入后回到这句话。⑥ `feltLoopView` 的 `north` 与 `board.north` 合并而不是二选一：`north_star.js` 只喂两个数，旧写法让 CLI 这条路永远说不出「阅读 1」，一个账本两个读数。
 边界：不改写历史样本（那条 `{read:1,share:0,comment:0,new_followers:0}` 原样留着，只按「旧样本的 0 不算观测」读）；窗口到期不自动回填（公开页抓不到 `read_num`，91 轮已实测）；`48` 是产品判断，要改只改 `DATA_WINDOW_H`；北极星分子仍按「发出」计，窗口只影响判断、不影响历史计数。
 验收：`prove_content_workbench` B102–B107 → 145/0；`prove_runtime_server` 295/0（新增「只给阅读数 → 账本不多长在看/留言」）；`gate --all` 66/66、`moon test` 460/460；真实数据根 `evaluate` → `{pending:true, unknown:[share_rate,new_followers,comments], remain_h:47}`，`weeklyReport` 的约束从「留言全为 0」变成空 + `unfilled` 三项；真机条子「数据窗口 47h」（虚线灰）→ 夹具到期后「该回填了」（`rgb(160,106,0)` 实线）。
+
+## D-068 审批要的是一句话，不是体检报告（2026-12-16，第 93 轮）
+背景：北极星分子是「人只审批」的闭环篇数，人这一步的动作是「看一篇，决定发不发」。条子上的作品卡给了封面、标题、`1507 字 · 1 张表 · 1 张图 · 人味 87` —— 全是**关于稿子的元数据**，没有一句「这篇讲什么」。7 篇待发并排摆在一个不会打开全文的人面前，等于让他凭字数投票。而摘要一直都在盘上（`meta.json.digest`，就是公众号小卡片那一句）：14/14 篇都有，22–46 字，5 秒读完。它从没被搬上过任何界面。
+决策：① 「一句话」是一个独立字段，不是界面自己截标题：`describeArticle` 带出 `brief / brief_src`，取自 `meta.digest`；没填摘要时退回正文第一句并标 `src="draft"`，标签写「一句话（正文首句）」，**不冒充摘要**；都没有就留空，不编。② 这一格只在「待审批」这一步出现：回填阅读数时卡片的主角是成绩（`pieceDone`），摘要会被 CSS 与 JS 两道藏掉。③ 条子布局：标题 → `一句话 · 引用行`（左侧 2px 竖线、12px、最多两行、全文进 `title`）→ 厚度行；标签不带框（右上已有「数据窗口」胶囊，再加一颗会让人以为都能点）。④ CLI 板同印一行「一句话：…」，终端也要能回答「这篇讲什么」。⑤ 三个字一句话也能否掉一篇：这一格的作用是让「不发」有依据，不是让人读完全文。
+边界：`digest` 是发表时的小卡片摘要，与标题、首图同属门面 —— 它不能替代正文质量判断（人真要否决内容还得打开成稿）；不自动生成摘要（生成本身就是写稿的活，且会让「摘要」和「正文」脱钩）。
+坑：`refreshWorkbenchStrip` 里 `const T = (k, d) => …` 声明在函数中段，在它之前调 `T()` 会撞 TDZ、整条 refresh 抛 `ReferenceError` 而条子停在上一次的样子 —— B92 的语法检查照样绿（语法没错，错在暂时性死区）。新加这一格时踩到了，已改成 `wavegT()` 兜底，并由 B111 按函数体顺序锁住。
+验收：`prove_content_workbench` B108–B111 → 149/0；`gate --all` 66/66、`moon test` 460/460；真机 1440×851 条子读数：`一句话 · 卡住我的不是模型能力，是选题这一步没有证据。`（`brief_src=digest`，行 `[544,707,477,17]`），`wb-piece-done` 切换时 `display` flex → none → flex。

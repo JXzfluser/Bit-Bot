@@ -862,6 +862,49 @@
     text-overflow: ellipsis;
   }
   #content-workbench-strip .wb-piece-why[hidden] { display: none; }
+  /* 一句话：审批要的是「这篇讲什么」，不是「多重」。
+     10px 的小标签 + 12px 正文（最多两行），左侧一条 2px 竖线把它和
+     标题/厚度行分开 —— 视觉上这是「引用」，不是又一行元数据。
+     标签不压正文：正文最多两行，超出按行截断（全文进 title）。 */
+  #content-workbench-strip .wb-brief-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    margin-top: 3px;
+    min-width: 0;
+  }
+  #content-workbench-strip .wb-brief-row[hidden] { display: none; }
+  /* 标签不做成带框的胶囊：条子右上的「数据窗口 46h」已经是一颗胶囊，
+     这里再来一颗方框，人第一眼会以为两个都能点。只留 10px 的字。 */
+  #content-workbench-strip .wb-brief-tag {
+    flex: 0 0 auto;
+    font-size: 10px;
+    line-height: 17px;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  #content-workbench-strip .wb-brief-tag::after {
+    content: "·";
+    margin-left: 3px;
+    opacity: 0.6;
+  }
+  #content-workbench-strip .wb-piece-brief {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: 12px;
+    line-height: 17px;
+    color: var(--ink);
+    border-left: 2px solid color-mix(in srgb, var(--ink) 18%, transparent);
+    padding-left: 6px;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  #content-workbench-strip .wb-piece-brief[hidden] { display: none; }
+  /* 已发那篇的卡：这一格是「抄数」，不再摆摘要（摘要留在 hover 里）。 */
+  #content-workbench-strip .wb-piece-done .wb-brief-row { display: none; }
   /* 「这张卡是已发那篇、等你抄数」：理由行换成 accent 一点点，
      跟「1381 字 · 1 张表」那种挑稿口径分开 —— 人不用读字就知道对象变了。 */
   /* 这批页面的 token 表里没有 --ok（surface_base.css 没被这一页加载），

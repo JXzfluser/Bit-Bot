@@ -950,6 +950,34 @@ function createWechatPipeline(opts = {}) {
    * 给人看的进度，不甩 media_id / stage 英文码。
    * who: "you" = 现在轮到人；"bot" = 机器继续干；"done" = 这条已闭环。
    */
+  /**
+   * 「这篇讲什么」——一句话，给审批用。
+   *
+   * 条子上原来只有字数 / 表 / 图 / 人味：全是**关于稿子的元数据**，一句「这篇讲什么」
+   * 都没有。人要在 7 篇里挑一篇发，看到的是「1507 字 · 1 张表 · 1 张图 · 人味 87」——
+   * 这不是能审批的东西，是体检报告。而摘要（`meta.digest`）本来就在盘上：
+   * 那是发表时填进公众号小卡片的那一句，22–46 字，5 秒能读完。
+   *
+   * 没有摘要时不编：退回正文第一句，并标 `src="draft"`，界面据此说实话。
+   */
+  function briefOf(dir, draft) {
+    const meta = dir ? readJson(path.join(dir, "meta.json"), {}) || {} : {};
+    const digest = String(meta.digest || "").replace(/\s+/g, " ").trim();
+    if (digest) return { text: digest, src: "digest" };
+    const plain = String(draft || "")
+      .replace(/```[\s\S]*?```/g, " ")
+      .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
+      .replace(/<[^>]+>/g, " ")
+      .replace(/^#{1,6}\s*/gm, "")
+      .replace(/[*_`>|~-]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (!plain) return { text: "", src: "none" };
+    const hit = plain.match(/^[^。！？!?]{8,60}[。！？!?]?/);
+    const first = String((hit ? hit[0] : plain.slice(0, 60)) || "").trim();
+    return { text: first, src: first ? "draft" : "none" };
+  }
+
   function describeArticle(a) {
     const id = a && a.id ? String(a.id) : "";
     const title = String((a && a.title) || id || "未命名").trim();
@@ -959,6 +987,8 @@ function createWechatPipeline(opts = {}) {
     const review = id ? readJson(path.join(dir, "review.json"), null) : null;
     const pub = id ? readJson(path.join(dir, "publish.json"), {}) : {};
     const stage = String((a && a.stage) || "");
+    /* 一句话摘要随行带出去：条子要能说「这篇讲什么」，不是只能说「多重」。 */
+    const brief = id ? briefOf(dir, draft) : { text: "", src: "none" };
 
     if (pub.publish_id || stage === "track" || stage === "retro") {
       /* 人点了「我已在后台发表」记的账不冒充接口回执：没拿到 publish_id 的那种
@@ -969,6 +999,8 @@ function createWechatPipeline(opts = {}) {
         title,
         status: "已发布",
         detail: attested ? "人确认已在后台发出，等阅读数据回填" : "微信侧已发出，等阅读数据回填",
+        brief: brief.text,
+        brief_src: brief.src,
         who: "done",
         you_do: "",
         tone: "done",
@@ -1041,6 +1073,8 @@ function createWechatPipeline(opts = {}) {
         title,
         status: "已在微信草稿箱",
         detail: "Bot 写完、审过、排好版，并推进到公众号草稿箱了",
+        brief: brief.text,
+        brief_src: brief.src,
         who: "you",
         you_do: "打开微信公众号后台 → 草稿箱 → 找到这篇 → 点发表/群发",
         tone: "need_you",
@@ -1070,6 +1104,8 @@ function createWechatPipeline(opts = {}) {
         title,
         status: "本机待发",
         detail: "排版过了，但还没推进到微信草稿箱",
+        brief: brief.text,
+        brief_src: brief.src,
         who: "bot",
         you_do: "",
         tone: "bot",
@@ -1093,6 +1129,8 @@ function createWechatPipeline(opts = {}) {
         title,
         status: "本机已排版",
         detail: "还没推进到微信草稿箱",
+        brief: brief.text,
+        brief_src: brief.src,
         who: "bot",
         you_do: "",
         tone: "bot",
