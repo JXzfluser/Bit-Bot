@@ -1142,6 +1142,74 @@ function cdpUp() {
   } else bad("B92", JSON.stringify(broken.slice(0, 2)));
 }
 
+/* ── B93~B95 · 粘得过去才算待发 ──────────────────────────────────
+   第 90 轮现场：本机稿正文里的图是 `<img data-local="/abs/x.png">`，没有 src。
+   条子上主键就是「复制正文」，人复制 → 粘进公众号编辑器 → 图位是空白，
+   而且当场看不出来（编辑器不会报错）。「待发」这个数如果掺进这种稿，
+   人第一次照做就会怀疑整条链路。 */
+{
+  const handoff = require(path.join(REPO, "hosts/shared/wechat_handoff.js"));
+  const tmp = fs.mkdtempSync(path.join(require("os").tmpdir(), "bb-img-"));
+  const png = path.join(tmp, "cover-01.png");
+  // 1x1 透明 PNG
+  fs.writeFileSync(
+    png,
+    Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+      "base64",
+    ),
+  );
+  const html = '<p><img data-local="' + png + '" alt="" /></p><p>正文</p>';
+  const a = handoff.inlineLocalImages(html);
+  const b = handoff.inlineLocalImages('<p><img data-local="' + path.join(tmp, "gone.png") + '"></p>');
+  const inlined = /src="data:image\/png;base64,[A-Za-z0-9+/=]+"/.test(a.html) && !/data-local=/.test(a.html);
+  const missOk = b.count === 0 && b.missing.length === 1 && /gone\.png$/.test(b.missing[0]);
+  if (a.count === 1 && inlined && a.missing.length === 0 && missOk) {
+    ok("B93 本地图内联成 data URI（缺的那张记进 missing，不静默吞）");
+  } else bad("B93", JSON.stringify({ count: a.count, inlined, missOk, missing: b.missing }));
+}
+{
+  const face = require(path.join(REPO, "hosts/shared/wechat_face.js"));
+  const body = "<p>" + "字".repeat(200) + "</p>";
+  const base = { title: "一张图看懂这件事怎么跑完", digest: "Bot 自己跑完一条线，人只点发表。", thumb_media_id: "t1" };
+  const dl = face.judgeNewsItem(Object.assign({}, base, { content: '<p><img data-local="/tmp/x/c.png"></p>' + body }));
+  const mm = face.judgeNewsItem(Object.assign({}, base, { content: '<p><img src="http://mmbiz.qpic.cn/a.png"></p>' + body }));
+  const au = face.imgAudit('<img src="a"><img data-local="b"><img>');
+  const dlRed = dl.verdict === "needs_fix" && /空图/.test(dl.issues.join("|")) && dl.img_nosrc === 1;
+  const mmGreen = mm.verdict === "ready" && mm.img_ok === 1;
+  const auOk = au.total === 3 && au.ok === 1 && au.nosrc === 2;
+  if (dlRed && mmGreen && auOk) {
+    ok("B94 数「粘得过去」的图，不数标签（data-local 判缺件，mmbiz 仍绿）");
+  } else bad("B94", JSON.stringify({ dl: dl.issues, mm: mm.issues, au }));
+}
+{
+  const main = fs.readFileSync(path.join(REPO, "hosts/desktop/main.js"), "utf8");
+  const html = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const wires =
+    /wechat_handoff"\)\.inlineLocalImages/.test(main) &&
+    /images_missing/.test(main) &&
+    /images_missing/.test(html) &&
+    /张图找不到/.test(html) &&
+    /带 " \+ imgN \+ " 张图/.test(html);
+  if (wires) ok("B95 复制链路把图数和缺图带出来（主进程内联 → 条子 toast 说实话）");
+  else bad("B95", JSON.stringify({ main: /inlineLocalImages/.test(main), html: /images_missing/.test(html) }));
+}
+
+/* ── B96 · 回执不能压在刚点的那个东西上 ────────────────────────────
+   第 90 轮真机量到：条子占 667–797，toast 固定 bottom:92px 落在 731–765，
+   正好压在条子中间那两行字上。回执的意义是「看见结果」，压住刚点的地方
+   等于没看见。修法：条子在时按它的上沿抬 toast，收起时清掉行内位置。 */
+{
+  const html = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const seg = (html.match(/function cmdToast[\s\S]{0,1400}/) || [""])[0];
+  const okLift =
+    /content-workbench-strip/.test(seg) &&
+    /innerHeight - r\.top \+ 8/.test(seg) &&
+    /el\.style\.bottom = ""/.test(seg);
+  if (okLift) ok("B96 toast 抬到条子上沿之外（收起时清掉行内位置）");
+  else bad("B96", JSON.stringify({ hasStrip: /content-workbench-strip/.test(seg), len: seg.length }));
+}
+
 /* ── B81~B86 · 作品卡的三处接线（静态） ────────────────────────── */
 {
   const html = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");

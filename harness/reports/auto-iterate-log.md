@@ -4872,3 +4872,26 @@ check_harness            128/0
 **没做的**：没替人填阅读数（真实数据根 `metrics.json` 仍空，`published_this_week 1 / reads_n 0`）；箱内 8 篇首图仍旧版式（等白名单）；「粘进公众号编辑器」仍无人验；「另有 N 篇」仍只在悬停。
 
 **下一轮建议**：① 等真实回填那一下（后台抄数 → 填 → 记下），L3 推到「价值回填」，本轮已证明会翻到下一篇；② 白名单通了做 `wx.js republish --all`（先 `cover --force` 再整批重推）；③ 把「人真粘一次」做成可执行核对清单 + 回执。
+
+## 第 90 轮 · 2026-12-15 · 粘得过去才算待发
+
+**三行结论**：上一轮把 L3 回填那一步收成「只认已发那篇」（`1de0cbf2`），真机 + 临时数据根都验过「回填 → 翻下一篇」；当前最大阻塞仍是「人回填一次阅读数」（`reads_n 0`），而人真正要做的「复制正文 → 粘进公众号」这一步里藏着假账——3 篇的图只有本地路径，粘过去是空白；本轮把「粘得过去」变成待发的判据，并把复制/回执两处 UX 修到「图跟没跟着走」看得见。
+
+**盘点**：`north_star --json` 与 89 轮收尾一致（`published_this_week 1 / need_you 7 / ready_now 10 / reads_n 0 / L3`），git 干净（只有别的会话的 M）。逐篇数 14 篇 `article.html` 的 `<img>`：已发那篇、`20261213-改了-78-轮界面`、`20261213-草稿箱堆了-9-篇` 各 1 张图只有 `data-local` 没有 `src`；其余 11 篇 `src` 是推箱时换的 mmbiz。
+
+**产品判断**：「待发」必须是「人粘过去能成篇」。`wechat_face.js` 用 `/<img\b/` 数标签、`inlineContentImages` 干跑时原样返回 —— 两者叠加让「标签在、图是空」一路绿灯进「等你发」，这与 `D-063` 是同一种假账（记在账本另一栏）。四候选按 用户价值/证据强度/成本/风险/可验证性 排序，选 A（复制链路不丢图 + 判据改「能显示的图」），B（贴文章链接自动抓阅读数）记 backlog 待做可行性验证，C（箱内 7 篇重推）仍被 40164 挡，D（「本周目标已达成」胶囊）价值低不做。
+
+**任务拆分与改动**（自己直接做，未硬拆 agent）：
+1. `hosts/shared/wechat_face.js`：新增 `imgAudit()`（只认非空、非 `data-local:` 的 `src`）；`judgeNewsItem` 在 `img_nosrc>0` 时出「N 张图只有本地路径、没有可直接显示的地址（粘进公众号是空图）」；返回 `img_ok / img_nosrc`。箱内 11 篇仍绿，`need_you` 不变。
+2. `hosts/shared/wechat_handoff.js`：`inlineLocalImages` 多返回 `missing`（路径没了 / 后缀不认识不静默吞）。
+3. `hosts/desktop/main.js`：`bitbot:copy-article-body` 先内联再写剪贴板，回 `images / images_missing`。
+4. `hosts/desktop/index.html`：复制 toast 三态（带 N 张图 / N 张图找不到 + 文件名 / 旧文案）；`cmdToast` 在条子可见时按条子上沿抬位置，收起时清掉行内 `bottom`。
+5. `scripts/prove_content_workbench.js`：新增 **B93**（内联成 data URI、missing 留痕）、**B94**（数能显示的图：data-local→needs_fix、mmbiz→ready、`imgAudit` 3/1/2）、**B95**（复制链路接线静态）、**B96**（toast 抬升静态）→ 130 → **134/0**。
+
+**验证**：真机（重启 Electron 加载新 main.js）`copyArticleBody("20261213-改了-78-轮界面-北极星还是-0")` → `{images:1, images_missing:[], html_chars:872584}`，剪贴板 `«class HTML» 874308` 字节；箱内稿 → `images:0`（图已是 mmbiz）。点「复制正文」toast = 「已复制正文 · 带 1 张图 · 直接粘进公众号草稿箱」（warn=false）。改前 toast 731–765 压住条子 667–797（重叠 34px），改后 625–659、**重叠 0**。门禁：`gate --all` **66/66**（43.4s）、`prove_content_workbench` **134/0**、`moon test` 460/460、`eval_wechat --all` PASS、`harness_audit` 47/0、`check_harness` 128/0；`wx.js board` 与 `north_star --json` 计数无回归。
+
+**坑/边界**：微信编辑器是否吃粘贴进来的 base64 图，本账号未验（要登录后台发文）——UI 只承诺「剪贴板里图不是空的」，已写进 `D-065` 边界；data URI 升 mmbiz 需素材库上传，仍被 40164 挡；箱内 11 篇没动（重渲会改 mtime 触发 `face_drift`）。
+
+**产物**：`harness/reports/2026-12-15-paste-integrity.md`；`D-065`（并把 `D-053` 挪进归档，`decisions.md` 仍 76 行 = D-054 ~ D-065）；`facts.md` 事实并入末条（仍 79 行）；`auto-iterate-backlog.md` 追加 4 行（2 done / 2 next）。
+
+**未完成 / 下一轮**：① 等一次真实回填；② 白名单通了做 `cover --force` + 整批重推（一次消两个 backlog）；③ 候选 B 先做可行性验证：拿任意公开 `mp.weixin.qq.com/s/…` 页面看 `read_num` 在不在 HTML 里。

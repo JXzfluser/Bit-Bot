@@ -5578,11 +5578,34 @@ ipcMain.handle("bitbot:copy-article-body", async (_event, articleId) => {
     const readOr = (name) => {
       try { return fs.readFileSync(path.join(dir, name), "utf8"); } catch (_) { return ""; }
     };
-    const html = readOr("article.html");
+    const rawHtml = readOr("article.html");
     const text = readOr("draft.md");
-    if (!html && !text) return { ok: false, error: "empty_article" };
+    if (!rawHtml && !text) return { ok: false, error: "empty_article" };
+    /* 第 90 轮：本机稿正文里的 `<img data-local="/abs/path">` 没有 src，粘进
+       公众号编辑器就是一块空白 —— 人按条子照做，丢的是图，当场还看不出来。
+       剪贴板里必须是「图已经跟着走」的那一版：本地图内联成 data URI。 */
+    let html = rawHtml;
+    let images = 0;
+    let imagesMissing = [];
+    if (rawHtml && /data-local=/.test(rawHtml)) {
+      try {
+        const inlined = require("../shared/wechat_handoff").inlineLocalImages(rawHtml);
+        html = inlined.html;
+        images = Number(inlined.count) || 0;
+        imagesMissing = Array.isArray(inlined.missing) ? inlined.missing : [];
+      } catch (_) {
+        html = rawHtml;
+      }
+    }
     clipboard.write(text ? { text, html } : { html });
-    return { ok: true, id: art.id, html_chars: html.length, text_chars: text.length };
+    return {
+      ok: true,
+      id: art.id,
+      html_chars: html.length,
+      text_chars: text.length,
+      images,
+      images_missing: imagesMissing.map((p) => path.basename(String(p))),
+    };
   } catch (err) {
     return { ok: false, error: String((err && err.message) || err) };
   }

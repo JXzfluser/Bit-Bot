@@ -49,22 +49,31 @@ function mimeOf(file) {
   return "";
 }
 
-/** 把 data-local 换成本地图片的 data URI：双击打开的 HTML 里图要看得见。 */
+/**
+ * 把 data-local 换成本地图片的 data URI：双击打开的 HTML 里图要看得见。
+ * 换不动的（路径没了、后缀不认识）不静默吞掉 —— 记进 missing，让调用方
+ * 能告诉人「这张图粘过去是空的」，而不是让人事后在编辑器里发现空白。
+ */
 function inlineLocalImages(html) {
   let count = 0;
+  const missing = [];
   const out = String(html || "").replace(/data-local="([^"]+)"/g, (whole, file) => {
     const mime = mimeOf(file);
-    if (!mime) return whole;
+    if (!mime) {
+      if (!missing.includes(file)) missing.push(file);
+      return whole;
+    }
     let buf = null;
     try {
       buf = fs.readFileSync(file);
     } catch (_) {
+      if (!missing.includes(file)) missing.push(file);
       return whole;
     }
     count += 1;
     return 'src="data:' + mime + ";base64," + buf.toString("base64") + '"';
   });
-  return { html: out, count };
+  return { html: out, count, missing };
 }
 
 /** 摘要那一行是给公号摘要框用的，正文里再出现一次就是重复。 */

@@ -10626,6 +10626,20 @@
             cmdToast && cmdToast("读不到正文：" + String((dr && dr.error) || "unknown"), "warn");
             return;
           }
+          /* 第 90 轮：复制这一步要说得清「图跟没跟着走」。本机稿的图是
+             `<img data-local>`，主进程已经内联成 data URI 再进剪贴板；
+             缺的那张说出来，别让人到编辑器里才发现空白。 */
+          const imgN = Number(dr.images) || 0;
+          const missN = Array.isArray(dr.images_missing) ? dr.images_missing.length : 0;
+          if (missN) {
+            const names = dr.images_missing.slice(0, 2).join("、");
+            cmdToast && cmdToast("已复制正文，但 " + missN + " 张图找不到（" + names + "）——粘过去这里是空的，粘完手动插一张", "warn");
+            return;
+          }
+          if (imgN > 0) {
+            cmdToast && cmdToast("已复制正文 · 带 " + imgN + " 张图 · 直接粘进公众号草稿箱", "ok");
+            return;
+          }
           cmdToast && cmdToast("已复制正文 · 粘到公众号草稿箱即可", "ok");
           return;
         }
@@ -12815,6 +12829,20 @@
       if (!el) return;
       el.textContent = String(msg || "");
       el.classList.toggle("warn", kind === "warn");
+      /* 第 90 轮现场：条子在输入框上方，而 toast 固定 bottom:92px —— 正好压在
+         条子中间那两行字上（量到 toast 731–765，条子 667–797）。回执的意义
+         是「看见结果」，压住刚点的那个东西等于没看见。条子在的时候把它顶到
+         条子上沿之外；条子收起就把行内位置清掉，回到默认 92。 */
+      const strip = document.getElementById("content-workbench-strip");
+      let lifted = false;
+      if (strip && !strip.hidden) {
+        const r = strip.getBoundingClientRect();
+        if (r.height > 0 && r.top > 40) {
+          el.style.bottom = Math.max(12, Math.round(window.innerHeight - r.top + 8)) + "px";
+          lifted = true;
+        }
+      }
+      if (!lifted) el.style.bottom = "";
       el.hidden = false;
       clearTimeout(cmdToastTimer);
       cmdToastTimer = setTimeout(() => {

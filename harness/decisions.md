@@ -1,14 +1,8 @@
-# 决策记录（本文件：D-053 ~ D-064；更早的 D-001 ~ D-052 见 `decisions-archive.md`）
+# 决策记录（本文件：D-054 ~ D-065；更早的 D-001 ~ D-053 见 `decisions-archive.md`）
 
 > 只写「以后会照着做」的结论：为什么这么定、边界在哪、怎么验证。
 > 新决策追加在末尾，编号递增；超过 80 行就把最老的挪进归档（归档只留痕，不改结论）。
 > 代码注释里提到 D-011 ~ D-015 的地方，去归档里查——编号不变。
-
-## D-053 顶栏说「这一屏是什么」；工作条把阅读数说出来（2026-12-14，第 78 轮）
-背景：需求台是侧栏第二视图 + 右侧自立主区，但顶栏仍由 `syncIdentity` 按「有没有群」算 —— 群还开着（`v16-room-active` 一直在）时就照旧画群名和「协作与产物」，左栏和主区已经是需求台。用户原话「左侧顶部和列表显示的都跟整体风格不一致」，指的就是这一屏两条规则同时成立。另一半：L3 只说「本周已闭环 1 篇」，不说这篇读了多少 —— 北极星问的是「有人看了吗」，只报篇数等于没回答。
-决策：① 视图是「这一屏的对象」，优先级高于「背后开着哪个群」：`syncIdentity` 里算一次 `inIssues`，需求视图下把 `#v16-room-title` 藏起（胶囊被 setView 写成「需求台」，自然露出来）、`协作与产物/分享` 一并收起；`setView` 每次切进切出都请 `__v16SyncIdentity` 重算，避免回来时标题是空的。② 胶囊名字在 `v16-room-active` 下是被 `display:none !important` 按住的，需求视图要单独放开一行 —— 否则顶栏只剩一个 ☰。③ `north` 补 `reads_value`（本周最新一条阅读样本的原值），**没有样本时给 `null` 不给 0**：0 会被读成「这篇没人看」，是另一种假账。④ 侧栏三条观感一次收：0 在办不挂胶囊、空态只留一句、行距对齐主区（上下 10 / 行间 6 / 元信息 5），文字左缘仍钉在 16（与空态、折叠行同一条线，颜色条占的 3px 不算进文字）。
-边界：不改 `issue_loop` 的 `guessType`（含「跑」判 `doc`，本轮 #56 又被判成 doc）；不自动抓阅读数。
-验收：`gate --all` 65/65、`prove_sidebar_summary` 39/0（D24–D27）、`prove_content_workbench` 45/0（B17–B18）、`prove_issue_desk` 100/0、`moon test` 460/460；真机三态顶栏（群名 / ☰ 需求台 / 群名）+ 侧栏左缘 63/63/63 + 条子「本周闭环 1 篇 · 阅读 320，箱里还有 8 篇」。
 
 ## D-054 北极星只能由 Bot 自己推到「待发」；最后一格卡在账号白名单（2026-12-14，第 79 轮）
 症状：78 轮之后 `ready_this_week` 仍是 0 —— 界面上每一屏都改得动，本周却没有一篇新稿被推上去；`wx.js doctor` 给 `errcode 40164`（出口 IP 不在公众号后台白名单），此前几轮笼统记成「未认证 48001」。
@@ -74,3 +68,9 @@
 决策：① `needs_reads` 时新增 `publishedArt`（取 `north.latest_published`）当主角，`article / title / why` 三处同源；② 已发那篇的 `why` 不再是厚度（挑稿口径），而是「已发出 · 阅读数待回填」，界面按 `pieceDone` 给绿字；③ `copyTitle` 给空 —— 这一步没有「复制」可做，别把下一篇的标题挂在嘴上；④ 拿不到 `latest_published` 就退回挑稿口径（宁可显示厚度，也不冒充「已发出」）；⑤ 闭环闭上后 `detail` 用 `noiseNext`（「另有 N 篇已就绪」不带「先别动」），否则与 `you_do`「去发下一篇」并排打架。
 边界：不替人填阅读数、也不猜后台数字（未认证号 datacube 恒 48001）；`latest_published` 只有 `id/title`，不给已发篇编厚度；箱里 7 篇仍是 12-13 冻结版，改字要等重推通道。
 验收：真机 1440 读 `pieceTitle=一张图看懂我们的 Agent 怎么跑完一件事`、`pieceWhy=已发出 · 阅读数待回填`（computed `rgb(31,122,69)`）、`articleId` 指向已发那篇、`primary none`；临时数据根 `recordMetrics(read:37)` 后翻 `L3 · 价值回填`、卡片换下一篇、`primary title`；`prove_content_workbench` B88/B88b/B89/B90/B91 → 130/0。
+
+## D-065 「粘得过去」是待发的一部分：数能显示的图，不数 img 标签（2026-12-15，第 90 轮）
+背景：北极星分子是「人只审批」的闭环篇数，而人审批那一步的动作是「复制正文 → 粘进公众号编辑器」。第 90 轮逐篇数了 14 篇的图：3 篇的 `<img>` 只有 `data-local="/abs/x.png"`、没有 `src` —— 粘进编辑器就是一块空白，编辑器不报错、当场看不见，人第一次照做就会怀疑整条链路。而 `wechat_face.js` 一直用 `/<img\b/` 数标签，有标签就算「有图」；`inlineContentImages` 在干跑/没挂客户端时又原样返回（不换 mmbiz 地址），于是「标签在、图是空」的组合能一路绿灯进「等你发」。这是 D-063 同类的假账，只是记在账本的另一栏。
+决策：① `wechat_face.js` 新增 `imgAudit()`（`total/ok/nosrc`，只认有非空 `src` 的），`judgeNewsItem` 用 `img_nosrc` 出问题项「N 张图只有本地路径、没有可直接显示的地址（粘进公众号是空图）」，不再「有标签就算有图」；② 复制这条路线上，剪贴板里必须是「图已经跟着走」的那一版：`bitbot:copy-article-body` 先走 `wechat_handoff.inlineLocalImages()` 把 `data-local` 内联成 data URI 再写剪贴板，并回 `images / images_missing`；③ `inlineLocalImages` 不再静默吞失败的图 —— 读不到或后缀不认识就记进 `missing`，由条子 toast 说出来（「1 张图找不到（cover-01.png）——粘过去这里是空的，粘完手动插一张」），而不是让人到编辑器里发现空白；④ 成功时 toast 也报数（「已复制正文 · 带 1 张图」），让「图跟没跟着走」成为可见事实；⑤ 回执不能压在刚点的东西上：`cmdToast` 在条子可见时按条子上沿抬位置（量到 731–765 正好压住 667–797 的条子），收起时清掉行内 `bottom`。
+边界：不假装能把 data URI 提升成 mmbiz 地址（上传要素材库 + 白名单，仍 40164）；微信编辑器是否接受粘贴进来的 base64 图未在本账号验过 —— UI 只承诺「剪贴板里图不是空的」，不承诺「后台一定有图」；箱里 11 篇的 `src` 是推箱时换的 mmbiz，本改动不动它们（重渲会改 mtime 触发 `face_drift`）。
+验收：`node -e` 直调 `judgeNewsItem`：data-local → `needs_fix` + 「空图」，mmbiz → `ready`，`imgAudit('<img src><img data-local><img>')` → `{total:3,ok:1,nosrc:2}`；真机 1440（重启 Electron）`window.bitbot.copyArticleBody("20261213-改了-78-轮界面-北极星还是-0")` → `{images:1, images_missing:[], html_chars:872584}`，剪贴板 `«class HTML» 874308` 字节；点「复制正文」toast「已复制正文 · 带 1 张图 · 直接粘进公众号草稿箱」，toast 625–659 与条子 667 起无重叠（overlap 0）；`prove_content_workbench` B93/B94/B95/B96 → 134/0；`gate --all` 66/66、`moon test` 460/460。

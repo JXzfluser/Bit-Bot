@@ -537,3 +537,7 @@
 | P0 | 阅读数回填至今没在真实数据上发生（`metrics.json` 仅 1 篇旧稿，`reads_n 0`） | next | 人看一眼后台 → 条子填 → 记下；填完自动翻下一篇（本轮临时数据根已验证会翻、`primary` 回到「复制标题」） | `data/wechat-mp/articles/*/metrics.json`；`north_star.js --json` 现 `published_this_week 1 / reads_n 0` | 人 + 产品 |
 | P1 | 箱内 7 篇首图/封面仍是 12-13 旧版式，要重推才生效；`republish --all` 还没有 | next | 白名单通了再做：`cover --force` 逐篇出图 → 整批 `publish`；之前单篇只出图不改正文 | `data/wechat-mp/articles/*/cards/cover-01.png` 仅 4 篇有 | 人 + 实现 |
 | P2 | 样式改了但 `?v=` 版本号没换 → 浏览器读缓存，「已经改好」其实没生效（第 89 轮踩过一次） | next | 出一条改 CSS 的检查项：改 `ui_components.css`/`ui_v16.css` 必须同时换 `index.html` 里的版本号 | 第 89 轮 绿字不出现 → 换 `20261212a → 20261215a` 才生效 | 实现 |
+| P0 | 「复制正文」把只有 `data-local` 的图原样放进剪贴板 —— 粘进公众号是空白，编辑器不报错、当场看不出来（3/14 篇中招） | done | 复制链路先 `inlineLocalImages` 内联成 data URI；失败记 `missing` 并由 toast 说出文件名 | 真机 `images:1` / 剪贴板 `«class HTML» 874308`；`prove_content_workbench` B93 | Bot（第 90 轮） |
+| P0 | 门面闸数 `<img>` 标签不数能显示的图，干跑推箱时「标签在、图是空」能绿进「等你发」 | done | `imgAudit()` 只认非空 `src`，`img_nosrc>0` 判缺件；`judgeNewsItem` 返回 `img_ok/img_nosrc` | `wechat_face.js`；B94；箱内 11 篇仍 `need_you 7` 无回归 | Bot（第 90 轮） |
+| P1 | 回执 toast 固定 `bottom:92px`，正好压住条子中间那两行字 | done | 条子可见时按上沿抬 toast，收起清行内位置 | 真机 731–765/667–797 → 625–659，重叠 0；B96 | Bot（第 90 轮） |
+| P1 | 阅读数只能靠人看后台手填；若给一次文章链接就能自动抓 `read_num`，「回填」摩擦会降到一次粘贴 | next | 先验可行性：拿任意公开 `mp.weixin.qq.com/s/…` 看 `read_num` 是否在 HTML 里；再决定是否做「贴链接回填」 | 尚未做；`north_star --json` 现 `reads_n 0` | 实现（下一轮） |

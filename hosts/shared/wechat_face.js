@@ -74,6 +74,27 @@ function plainText(html) {
 }
 
 /**
+ * 数「粘得过去」的图，不是数标签。
+ * `<img data-local="/abs/x.png">` 没有 src —— 公众号编辑器里就是一块空白，
+ * 人点开只会看到图位，而且当场发现不了。干跑/没挂客户端时推箱不会把
+ * data-local 换成 mmbiz 地址（inlineContentImages 直接原样返回），
+ * 这时「有 <img> 就算有图」就是假绿。
+ * @returns {{total:number, ok:number, nosrc:number}}
+ */
+function imgAudit(html) {
+  const tags = String(html || "").match(/<img\b[^>]*>/gi) || [];
+  let ok = 0;
+  let nosrc = 0;
+  tags.forEach((tag) => {
+    const m = tag.match(/\bsrc\s*=\s*["']([^"']*)["']/i);
+    const src = m ? String(m[1]).trim() : "";
+    if (src && !/^data-local:/i.test(src)) ok += 1;
+    else nosrc += 1;
+  });
+  return { total: tags.length, ok, nosrc };
+}
+
+/**
  * 判一篇草稿的门面。纯函数，方便门禁用 fixture 打。
  * @param {{title?:string, content?:string, digest?:string, thumb_media_id?:string}} ni
  */
@@ -82,6 +103,7 @@ function judgeNewsItem(ni, opts) {
   const n = ni || {};
   const content = String(n.content || "");
   const bodyImgs = (content.match(/<img\b/gi) || []).length;
+  const imgs = imgAudit(content);
   const chars = plainText(content).length;
   const hasThumb = Boolean(String(n.thumb_media_id || "").trim());
   const digest = String(n.digest || "");
@@ -90,6 +112,11 @@ function judgeNewsItem(ni, opts) {
   const ti = titleIssue(title);
   if (ti) issues.push(ti);
   if (!bodyImgs) issues.push("正文一张图都没有（人点开是纯文字）");
+  else if (imgs.nosrc) {
+    issues.push(
+      imgs.nosrc + " 张图只有本地路径、没有可直接显示的地址（粘进公众号是空图）"
+    );
+  }
   if (!hasThumb) issues.push("没有封面（点发表会报 no_thumb）");
   const di = digestIssue(digest, { title });
   if (di) issues.push(di);
@@ -99,6 +126,8 @@ function judgeNewsItem(ni, opts) {
     verdict: issues.length ? "needs_fix" : "ready",
     issues,
     body_imgs: bodyImgs,
+    img_ok: imgs.ok,
+    img_nosrc: imgs.nosrc,
     has_thumb: hasThumb,
     digest_len: digest.trim().length,
     digest,
@@ -114,5 +143,6 @@ module.exports = {
   digestIssue,
   titleIssue,
   plainText,
+  imgAudit,
   judgeNewsItem,
 };
