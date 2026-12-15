@@ -7,7 +7,7 @@
 <link rel="icon" type="image/png" href="./build/icon.png"/>
 <link rel="stylesheet" href="./ui_chrome.css?v=20261212a"/>
 <link rel="stylesheet" href="./vendor/highlight-theme.css"/>
-  <link rel="stylesheet" href="./ui_components.css?v=20261212a"/>
+  <link rel="stylesheet" href="./ui_components.css?v=20261215a"/>
   <link rel="stylesheet" href="./fonts/fonts.css"/>
   <link rel="stylesheet" href="./ui_v16.css?v=20261212t"/>
   <link rel="stylesheet" href="./ui_ref_shell.css?v=20261212t"/>
@@ -10420,7 +10420,11 @@
       const readEl = document.getElementById("wb-read");
       if (readEl) readEl.value = "";
       const pieceEl = document.getElementById("wb-piece");
-      if (pieceEl) pieceEl.hidden = true;
+      if (pieceEl) {
+        pieceEl.hidden = true;
+        /* 换会话 / 换房间时把「已发出」那层说法也摘掉，免得下一篇带着绿字出场。 */
+        pieceEl.classList.remove("wb-piece-done");
+      }
       const thumbEl = document.getElementById("wb-thumb");
       if (thumbEl) {
         thumbEl.hidden = true;
@@ -10502,7 +10506,12 @@
         if (whyText) pieceWhyEl.title = whyText;
         else pieceWhyEl.removeAttribute("title");
       }
-      if (pieceEl) pieceEl.hidden = !(titleToCopy || whyText);
+      if (pieceEl) {
+        pieceEl.hidden = !(titleToCopy || whyText);
+        /* 已发那篇的卡说的是「这条闭环已经出去了，等你抄数」，
+           理由行换成 accent，不再用「1381 字 · 1 张表」那种挑稿口径。 */
+        pieceEl.classList.toggle("wb-piece-done", Boolean(copy.pieceDone));
+      }
       strip.dataset.articleId = art && art.id ? art.id : "";
       strip.dataset.copyTitle = titleToCopy;
       strip.dataset.level = String(copy.level || 1);

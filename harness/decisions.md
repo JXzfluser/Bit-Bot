@@ -1,14 +1,8 @@
-# 决策记录（本文件：D-052 ~ D-063；更早的 D-001 ~ D-051 见 `decisions-archive.md`）
+# 决策记录（本文件：D-053 ~ D-064；更早的 D-001 ~ D-052 见 `decisions-archive.md`）
 
 > 只写「以后会照着做」的结论：为什么这么定、边界在哪、怎么验证。
 > 新决策追加在末尾，编号递增；超过 80 行就把最老的挪进归档（归档只留痕，不改结论）。
 > 代码注释里提到 D-011 ~ D-015 的地方，去归档里查——编号不变。
-
-## D-052 发完之后那一段：板自带北极星数，条子才翻得到 L3（2026-12-14，第 77 轮）
-背景：第 76 轮让「我已在后台发表」能落账，但 `feltLoopView` 在界面里只拿 `board` 调、没有 `north`，`level` 永远停在 L1/L2 —— 人点完账记上了，条子还喊「去发表」；而 `published>=1` 与 `reads>=1` 合成一个 L3，会在没有阅读样本时说「本周已有回填」。
-决策：① 北极星的两个数由 `statusBoard()` 自带（`north:{published_this_week,reads_n,week_from,latest_published}`），口径与 `scripts/north_star.js` 同（本地周一、按 history 跃迁数篇、`funnel(7d)` 阅读样本）；`feltLoopView` 缺 `north` 入参时回落 `board.north`，界面各处不再各算一份。② L3 分两种说法：`reads>=1` 才是「价值回填」，只有 `published` 时说「已发出待回填 / 还差一次阅读回填」，不许冒充回填。③ 阅读数是唯一机器拿不到的数（未认证号 datacube 恒 48001）→ 条子里就地一栏「阅读数 + 记下」，走 `wx.metrics` → `wechat.pipeline.metrics`，回车即提交；运行时没起时如实回 `runtime_unavailable`，不另写一份盘。④ 工作条的「我已在后台发表」改成按「有稿在草稿箱」出现（`copy.canAttest`），不按 `level===2` —— 否则本周发过一篇后环到 L3，箱里剩下那 8 篇再也没有记账入口。⑤ L3 有阅读样本且箱里还有稿时，条子指向**下一篇**（主键复制的是下一篇的正文），不是那篇已发的。
-边界：不自动抓阅读数；`reads_n` 只数「有样本的篇数」，不是阅读总量。
-验收：`prove_content_workbench` 43/0（B1–B16）、`prove_felt_loop` 12/0（F11–F12）、`gate --all` 65/65、`moon test` 460/460；真机（临时数据根）L3 待回填 → 填 320 → 记下 → 翻「价值回填/本周已闭环 1 篇；箱里还有 8 篇」，`metrics.json` 落 `{read:320,source:"manual"}`，`north_star` 与板同读数（已发 1 / 阅读样本 1）。
 
 ## D-053 顶栏说「这一屏是什么」；工作条把阅读数说出来（2026-12-14，第 78 轮）
 背景：需求台是侧栏第二视图 + 右侧自立主区，但顶栏仍由 `syncIdentity` 按「有没有群」算 —— 群还开着（`v16-room-active` 一直在）时就照旧画群名和「协作与产物」，左栏和主区已经是需求台。用户原话「左侧顶部和列表显示的都跟整体风格不一致」，指的就是这一屏两条规则同时成立。另一半：L3 只说「本周已闭环 1 篇」，不说这篇读了多少 —— 北极星问的是「有人看了吗」，只报篇数等于没回答。
@@ -74,3 +68,9 @@
 决策：① `workbenchStripCopy` 的 `article` 优先取 `felt.handoff_id`（有交接就以交接为准，只有没有交接时才退到 `pickWorkbenchArticle`）；② 标题、缩略图、复制正文、打开成稿四处共用同一个 id，标题直接进条子（`title` / `why` / `primary` 三个字段），不再只活在「复制标题」按钮后面；③ 主键位只有一个，按通道二选一：`mode=box` → 复制标题（去后台搜到它），`mode=local` → 复制正文（粘进编辑器），等回填 → 两颗都不摆；④ 已进草稿箱的稿，`wx.js cover --auto` 只出图、不改本机正文 —— 正文明晚于 `publish.json.at` 就被门面闸判「箱里那版缺件」（真跑：主推篇 8 → 7 篇，主推换成 1507 字那篇）。
 边界：不做「自动挑最值得发的那一篇」之外的智能重排（排序权仍在 `wechat_pick`）；不做多稿并排；缩略图只读 `cards/cover-01.png`，不开放任意路径读图；箱内 8 篇的首图与封面要换，得等重推通道（白名单）通了才生效。
 验收：真机 1440×851 条子读出 `pieceTitle=一张图看懂我们的 Agent 怎么跑完一件事`、`pieceWhy=1381 字 · 1 张表 · 1 张图 · 人味 92`、`thumb=96x41 / 2400x1022`、`primary=title`、可见键「复制标题 / 打开成稿 / 我已在后台发表」、条高 98px；`prove_content_workbench` B77–B87 → 124/0；`gate --all` 66/66；`wx.js cover --auto` 对已推箱稿输出 `cover_in_body:false` 且 `article.html` mtime 不动。
+
+## D-064 回填那一步的主角是「已发那篇」，不是「下一篇」（2026-12-15，第 89 轮）
+背景：人 23:02 点了「我已在后台发表」，环走到 L3「已发出待回填」。真机条子上：封面是《一张图看懂…》（已发那篇），标题与「1507 字 · 1 张表 · 人味 87」却是《我的 Bot 卡在 0 条选题…》（下一篇），`dataset.articleId` 指已发那篇。同一张卡两个对象 —— `D-063` 说一个界面只能有一个「这一篇」，第 88 轮修的是「标题 vs 动作」，这次是「已发 vs 下一篇」。
+决策：① `needs_reads` 时新增 `publishedArt`（取 `north.latest_published`）当主角，`article / title / why` 三处同源；② 已发那篇的 `why` 不再是厚度（挑稿口径），而是「已发出 · 阅读数待回填」，界面按 `pieceDone` 给绿字；③ `copyTitle` 给空 —— 这一步没有「复制」可做，别把下一篇的标题挂在嘴上；④ 拿不到 `latest_published` 就退回挑稿口径（宁可显示厚度，也不冒充「已发出」）；⑤ 闭环闭上后 `detail` 用 `noiseNext`（「另有 N 篇已就绪」不带「先别动」），否则与 `you_do`「去发下一篇」并排打架。
+边界：不替人填阅读数、也不猜后台数字（未认证号 datacube 恒 48001）；`latest_published` 只有 `id/title`，不给已发篇编厚度；箱里 7 篇仍是 12-13 冻结版，改字要等重推通道。
+验收：真机 1440 读 `pieceTitle=一张图看懂我们的 Agent 怎么跑完一件事`、`pieceWhy=已发出 · 阅读数待回填`（computed `rgb(31,122,69)`）、`articleId` 指向已发那篇、`primary none`；临时数据根 `recordMetrics(read:37)` 后翻 `L3 · 价值回填`、卡片换下一篇、`primary title`；`prove_content_workbench` B88/B88b/B89/B90/B91 → 130/0。

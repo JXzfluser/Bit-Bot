@@ -4846,3 +4846,29 @@ check_harness            128/0
 **没做的**：箱内 8 篇首图/封面仍是 12-13 旧版式（要重推，被 40164 挡）；「粘进公众号编辑器」仍无人验；GUI 仍不外露 `channel_line / wip_line`；`state.topic_id` 仍未写。
 
 **下一轮建议**：① 人真发一篇 → 点 attest → 回填阅读，把北极星分子从 0 推到 1；② 白名单通了做 `wx.js republish --all`（先出图再重推）把箱内 8 篇换脸；③ 条子上「另有 N 篇已就绪」从 hover 提到可见胶囊。
+
+---
+
+## 第 89 轮 · 2026-12-15 · 回填那一步，卡片说的必须是「你抄的那篇」
+
+**三行结论**：上一轮 88 轮把条子做成作品卡（封面 + 标题 + 为什么是这篇）、主键随通道，gate 66/66；当前最大阻塞换了人 —— 本周北极星已从 0 推到 1（人 23:02 点了「我已在后台发表」），但环走到 L3 之后「已发篇」与「下一篇」挤在同一张卡里；本轮目标是把这一步的条子收成一篇，并把「回填完翻到下一篇」用真数据跑通。
+
+**现场（开局真机读数）**：`publish.json` 变 `mode:live` + `publish_id:manual-20261215`、`attested.at 15:02:46Z`；`north_star` `ready_this_week 1 / published_this_week 1 / ready_now 10 / need_you 7`；`felt.level 3 · 已发出待回填`、`needs_reads true`。条子真值：`pieceTitle 《我的 Bot 卡在 0 条选题…》`（1507 字 · 下一篇）、`article.id 20261212-一张图看懂…`（已发那篇）、封面是已发那篇的图 —— 一张卡两个对象，`D-063` 的第三次复发（这次是「已发 vs 下一篇」）。
+
+**需求评审（四候选）**：A L3 条子只认一篇 + 理由换「已发出 · 阅读数待回填」（价值高 / 证据强 / 成本低）；B 「回填完翻到下一篇」端到端复验（77 轮只在外地数据根验过一次）；C 箱内 8 篇重出首图（高价值但被 40164 白名单挡着）；D 「另有 N 篇」可见胶囊（价值低）。选 **A + B**，顺手收掉 `detail` 在闭环闭上后仍说「先别动」与 `you_do`「去发下一篇」打架。
+
+**改动**：`wechat_human_board.js` 新增 `publishedArt`（`needs_reads` 时以 `latest_published` 为主角），`article / title / why` 三处同源、`copyTitle` 给空、新增 `pieceDone`；新增 `noiseNext`（闭环闭上时不再说「先别动」）。`index.html` 按 `pieceDone` 切 `wb-piece-done`、收起时摘掉、`ui_components.css` 版本号 `20261212a → 20261215a`。`ui_components.css` 加 `.wb-piece-done .wb-piece-why { color: var(--ok, #1f7a45) }`。`prove_content_workbench` 新增 B88 / B88b / B89 / B90（标题与 `article` 同源的不变式，四状态）/ B91（静态接线）/ B92（整页内联脚本逐段 `node --check`）→ 124 → **130/0**。
+
+**两个坑**：① 在 `hideWorkbenchStrip` 里补清理时多声明了一次 `const pieceEl`（88 轮已有），整段内联脚本 SyntaxError —— 界面连群列表都不出来，而所有静态接线门禁照样全绿；⇒ 新增 B92「整页脚本必须能解析」。② `var(--ok)` 在这页是空的（`surface_base.css` 没被加载，token 来自 `ui_chrome.css`），自定义属性计算期失效不退回上一条规则、而是取继承值，绿字变正文黑；⇒ 改 `var(--ok, #1f7a45)`，并把 CSS 版本号换掉（不换版本号读缓存，永远看不到生效）。
+
+**真机验收（1440×851）**：`pieceTitle 一张图看懂我们的 Agent 怎么跑完一件事`、`pieceWhy 已发出 · 阅读数待回填`（computed `rgb(31,122,69)`）、`thumb 96×41 / 2400×1022`、`dataset.articleId` = 已发那篇、`primary none`、可见键 `["记下","打开成稿"]`、条高 130；空值点「记下」被拦（toast「先填一个不小于 0 的整数」），`metrics.json` 未生成。
+
+**端到端（临时数据根 `/tmp/r89/data`，`cp -Rp` 保 mtime）**：BEFORE=已发待回填/卡片已发篇 → `recordMetrics(read:37)` → AFTER=`L3 · 价值回填`、「本周闭环 1 篇 · 阅读 37，箱里还有 7 篇」、detail 不再「先别动」、卡片翻到《我的 Bot 卡在 0 条选题…》、`primary title`。
+
+**验证**：`gate --all` **66/66**（47.6s）、`prove_content_workbench` **130/0**、`moon test` 460/460、`eval_wechat --all` PASS、`harness_audit` 47/0、`check_harness` 128/0。
+
+**产物**：`harness/reports/2026-12-15-l3-backfill-strip.md`；截图 `/tmp/r89/strip88.png`（改后；改前那张被同名覆盖，只剩上面的读数 JSON）、整屏 `/tmp/r89/full88.png`（临时件）；探针 `/tmp/r89/{lib,strip,look,cls,css,guard,reload}.mjs`。
+
+**没做的**：没替人填阅读数（真实数据根 `metrics.json` 仍空，`published_this_week 1 / reads_n 0`）；箱内 8 篇首图仍旧版式（等白名单）；「粘进公众号编辑器」仍无人验；「另有 N 篇」仍只在悬停。
+
+**下一轮建议**：① 等真实回填那一下（后台抄数 → 填 → 记下），L3 推到「价值回填」，本轮已证明会翻到下一篇；② 白名单通了做 `wx.js republish --all`（先 `cover --force` 再整批重推）；③ 把「人真粘一次」做成可执行核对清单 + 回执。

@@ -1,6 +1,6 @@
-# 决策归档（D-001 ~ D-051）
+# 决策归档（D-001 ~ D-052）
 
-> 从 `decisions.md` 移出：主文件有 80 行上限，活着的决策留在主文件（当前 D-052 ~ D-063）。
+> 从 `decisions.md` 移出：主文件有 80 行上限，活着的决策留在主文件（当前 D-053 ~ D-064）。
 > 归档只做留痕，不再更新；要改结论，在主文件写新编号。
 
 # 已拍板的决定
@@ -373,3 +373,9 @@ Box 一开机就 `Cannot find module`，只是没人打完包再 require 一遍�
 决策：① 新增 `attestPublished`：只认 `publish` 阶段（或已有 `media_id` 的待发稿），写 `publish_id:"manual-YYYYMMDD"` + `live_at` + `attested{by,at,note}` 并进 `track`；`not_ready` / `removed` / `no_article` 三种拒绝**一个字节都不写**；二次点击 `already:true` 不重写。② 这条路不调微信接口 —— 未认证号 `freepublish` 恒 48001，群发只能人点，人点的那一下就是回执。③ 但它**不许冒充**接口回执：`describeArticle` 对带 `attested.by` 的稿写「人确认已在后台发出」。④ 工作条只在 `level===2 && art.id` 出现这颗键，发完重读即收起，不给第二次误点。⑤ 新写路径必须登记进运行时方法表、岔路口、parity 账本、写方法白名单 —— 门禁红了是设计，不是障碍。⑥ 不在未发表的稿上点它演练成功路径：那是把北极星写成假的，成功路径只在临时数据根上验。
 边界：不自动轮询微信侧是否真的发出（无凭证、也不该猜）；L3 点亮仍缺 north 入参，记完账条子会回到 L1/L2。
 验收：`prove_content_workbench` 27/0（A1–A12）、`prove_runtime_server` 294/0、`prove_runtime_parity` 15/0、`gate --all` 65/65、`moon test` 460/460；真机条子 L2 四键单行不溢出、`wx.attest("no-such-id")` 回 `no_article` 且不落盘。
+
+## D-052 发完之后那一段：板自带北极星数，条子才翻得到 L3（2026-12-14，第 77 轮）
+背景：第 76 轮让「我已在后台发表」能落账，但 `feltLoopView` 在界面里只拿 `board` 调、没有 `north`，`level` 永远停在 L1/L2 —— 人点完账记上了，条子还喊「去发表」；而 `published>=1` 与 `reads>=1` 合成一个 L3，会在没有阅读样本时说「本周已有回填」。
+决策：① 北极星的两个数由 `statusBoard()` 自带（`north:{published_this_week,reads_n,week_from,latest_published}`），口径与 `scripts/north_star.js` 同（本地周一、按 history 跃迁数篇、`funnel(7d)` 阅读样本）；`feltLoopView` 缺 `north` 入参时回落 `board.north`，界面各处不再各算一份。② L3 分两种说法：`reads>=1` 才是「价值回填」，只有 `published` 时说「已发出待回填 / 还差一次阅读回填」，不许冒充回填。③ 阅读数是唯一机器拿不到的数（未认证号 datacube 恒 48001）→ 条子里就地一栏「阅读数 + 记下」，走 `wx.metrics` → `wechat.pipeline.metrics`，回车即提交；运行时没起时如实回 `runtime_unavailable`，不另写一份盘。④ 工作条的「我已在后台发表」改成按「有稿在草稿箱」出现（`copy.canAttest`），不按 `level===2` —— 否则本周发过一篇后环到 L3，箱里剩下那 8 篇再也没有记账入口。⑤ L3 有阅读样本且箱里还有稿时，条子指向**下一篇**（主键复制的是下一篇的正文），不是那篇已发的。
+边界：不自动抓阅读数；`reads_n` 只数「有样本的篇数」，不是阅读总量。
+验收：`prove_content_workbench` 43/0（B1–B16）、`prove_felt_loop` 12/0（F11–F12）、`gate --all` 65/65、`moon test` 460/460；真机（临时数据根）L3 待回填 → 填 320 → 记下 → 翻「价值回填/本周已闭环 1 篇；箱里还有 8 篇」，`metrics.json` 落 `{read:320,source:"manual"}`，`north_star` 与板同读数（已发 1 / 阅读样本 1）。

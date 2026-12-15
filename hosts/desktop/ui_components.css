@@ -844,6 +844,11 @@
     text-overflow: ellipsis;
   }
   #content-workbench-strip .wb-piece-why[hidden] { display: none; }
+  /* 「这张卡是已发那篇、等你抄数」：理由行换成 accent 一点点，
+     跟「1381 字 · 1 张表」那种挑稿口径分开 —— 人不用读字就知道对象变了。 */
+  /* 这批页面的 token 表里没有 --ok（surface_base.css 没被这一页加载），
+     直接 var(--ok) 会在计算期失效、退回继承色 —— 必须带兜底值。 */
+  #content-workbench-strip .wb-piece-done .wb-piece-why { color: var(--ok, #1f7a45); }
   #content-workbench-strip .wb-actions-main { display: flex; }
   #content-workbench-strip .wb-actions-main .bb-btn { flex: 1 1 auto; }
   /* 动作竖排在右侧窄列：两个按钮横排会把左列结论挤成两行（687px 里放不下）。 */

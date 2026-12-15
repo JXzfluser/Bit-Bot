@@ -1034,6 +1034,114 @@ function cdpUp() {
   } else bad("B87", JSON.stringify({ art: twoRow.article, t: twoRow.title, c: twoRow.copyTitle }));
 }
 
+/* ── B88~B92 · 回填那一步，卡片说的必须是「你抄的那篇」 ─────────────
+   第 89 轮真机（1440×851，人刚点「我已在后台发表」）：条子标题写「本周已发
+   1 篇，还差一次阅读回填」，卡片却是《我的 Bot 卡在 0 条选题…》+「1507 字 ·
+   1 张表」，封面是《一张图看懂…》—— 人不知道该抄哪篇的数。D-063 说一个界面
+   只能有一个「这一篇」，这条把「已发那篇」也算进去。 */
+{
+  const pub = (extra) => Object.assign({
+    ok: true,
+    need_you: [
+      { id: "next-1", title: "我的 Bot 卡在 0 条选题：内容自动化最缺的不是模型", who: "you", value: { chars: 1507, tables: 1, imgs: 1, humanness: 87 } },
+    ],
+    bot_doing: [],
+    north: {
+      published_this_week: 1, reads_n: 0,
+      latest_published: { id: "went-out", title: "一张图看懂我们的 Agent 怎么跑完一件事" },
+    },
+  }, extra || {});
+
+  const cBack = workbenchStripCopy(pub());
+  if (
+    cBack.needsReads
+    && cBack.title === "一张图看懂我们的 Agent 怎么跑完一件事"
+    && cBack.why === "已发出 · 阅读数待回填"
+    && cBack.article && cBack.article.id === "went-out"
+    && cBack.pieceDone === true
+    && cBack.copyTitle === ""
+  ) {
+    ok("B88 等回填时卡片说的是已发那篇（标题 / 理由 / 打开成稿同一篇，不再借下一篇的厚度）");
+  } else bad("B88", JSON.stringify({ t: cBack.title, why: cBack.why, art: cBack.article, d: cBack.pieceDone }));
+
+  /* 板里没给 latest_published（老数据根 / 换账本口径）时不许编一篇：
+     退回交接那篇的挑稿口径，宁可显示厚度也不显示「已发出 · 待回填」这种假话。 */
+  const cBackNoLatest = workbenchStripCopy(pub({ north: { published_this_week: 1, reads_n: 0 } }));
+  if (
+    cBackNoLatest.needsReads
+    && cBackNoLatest.pieceDone === false
+    && cBackNoLatest.title === "我的 Bot 卡在 0 条选题：内容自动化最缺的不是模型"
+    && /1507 字/.test(cBackNoLatest.why)
+  ) {
+    ok("B88b 拿不到「已发那篇」时退回挑稿口径（不冒充已发出）");
+  } else bad("B88b", JSON.stringify({ t: cBackNoLatest.title, why: cBackNoLatest.why, d: cBackNoLatest.pieceDone }));
+
+  /* 阅读数填完 → 环闭上 → 卡片必须换成下一篇，且主键回到「复制标题」。 */
+  const cClosed = workbenchStripCopy(pub({ north: { published_this_week: 1, reads_n: 1, reads_value: 320, latest_published: { id: "went-out", title: "一张图看懂我们的 Agent 怎么跑完一件事" } } }));
+  if (
+    !cClosed.needsReads
+    && cClosed.article && cClosed.article.id === "next-1"
+    && cClosed.title === "我的 Bot 卡在 0 条选题：内容自动化最缺的不是模型"
+    && cClosed.primary === "title"
+    && cClosed.pieceDone === false
+    && /阅读 320/.test(cClosed.headline)
+    && !/先别动/.test(cClosed.detail)
+  ) {
+    ok("B89 回填之后条子翻到下一篇、主键回到「复制标题」，且不再说「先别动」");
+  } else bad("B89", JSON.stringify({ t: cClosed.title, art: cClosed.article, p: cClosed.primary, d: cClosed.detail, h: cClosed.headline }));
+
+  /* 不变式：只要卡片上有对象，标题就必须是那个对象的标题。
+     这一条不针对某个状态，专抓「两把选稿器各挑各的」这一类复发。 */
+  const states = [
+    ["箱里待发", { ok: true, need_you: [{ id: "a1", title: "甲稿", who: "you", value: { chars: 900, humanness: 80 } }], bot_doing: [], north: { published_this_week: 0, reads_n: 0 } }],
+    ["本机待发", { ok: true, need_you: [], bot_doing: [{ id: "b1", title: "乙稿", who: "bot", status: "本机已排版" }], north: { published_this_week: 0, reads_n: 0 } }],
+    ["等回填", pub()],
+    ["闭环完成", pub({ north: { published_this_week: 1, reads_n: 1, reads_value: 12, latest_published: { id: "went-out", title: "一张图看懂我们的 Agent 怎么跑完一件事" } } })],
+  ];
+  const clash = states.filter(([, b]) => {
+    const s = workbenchStripCopy(b);
+    return s.article && s.article.id && s.title && s.title !== String(s.article.title || "").trim();
+  });
+  if (!clash.length) {
+    ok("B90 四个状态都不出现「标题说 A、卡片是 B」（标题与 article 同源的不变式）");
+  } else bad("B90", JSON.stringify(clash.map(([n]) => n)));
+}
+
+/* ── B91 · 已发那篇的卡片在界面上换个说法（静态接线） ─────────── */
+{
+  const html = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const css = fs.readFileSync(path.join(REPO, "hosts/desktop/ui_components.css"), "utf8");
+  const toggles = /classList\.toggle\("wb-piece-done",\s*Boolean\(copy\.pieceDone\)\)/.test(html);
+  const cleans = /classList\.remove\("wb-piece-done"\)/.test(html);
+  const styled = /\.wb-piece-done \.wb-piece-why\s*\{[^}]*color:\s*var\(--ok,\s*#[0-9a-f]{6}\)/.test(css);
+  if (toggles && cleans && styled) {
+    ok("B91 已发那篇的理由行换色（绿字=已发出，收起时清干净）");
+  } else bad("B91", JSON.stringify({ toggles, cleans, styled }));
+}
+
+/* ── B92 · 整页脚本必须能解析 ────────────────────────────────────
+   第 89 轮现场：在 `hideWorkbenchStrip` 里补清理时多声明了一个 `pieceEl`
+   （同一作用域里已有一个），整段内联脚本直接 SyntaxError —— 界面上去连
+   群列表都不出来了，而所有静态接线门禁照样全绿（它们只查字符串在不在）。
+   「能解析」是比「有没有那句话」更前置的一件事，必须自己有一条闸。 */
+{
+  const html = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const blocks = [...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+  const tmp = path.join(require("os").tmpdir(), "bb-inline-check");
+  fs.mkdirSync(tmp, { recursive: true });
+  const broken = [];
+  blocks.forEach((code, i) => {
+    if (!code.trim()) return;
+    const f = path.join(tmp, "blk" + i + ".js");
+    fs.writeFileSync(f, code);
+    const r = spawnSync(process.execPath, ["--check", f], { encoding: "utf8" });
+    if (r.status !== 0) broken.push({ i, err: String(r.stderr || "").split("\n").slice(0, 2).join(" ") });
+  });
+  if (blocks.length && !broken.length) {
+    ok("B92 index.html 的内联脚本能解析（" + blocks.length + " 段，解析失败会让整页停摆）");
+  } else bad("B92", JSON.stringify(broken.slice(0, 2)));
+}
+
 /* ── B81~B86 · 作品卡的三处接线（静态） ────────────────────────── */
 {
   const html = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");

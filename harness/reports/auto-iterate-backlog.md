@@ -531,3 +531,9 @@
 | P0 | `wx.js cover --auto` 会把已推箱的稿重排正文 → 门面闸判「箱里那版缺件」→ 稿子从待发名单消失（真跑 8 → 7） | done | 已推箱稿只出图不动正文（`cover_in_body:false` + warn）；本轮误改正文已还原、mtime 复原 | `scripts/wx.js` cover 段；`wx.js board` 回到 8 篇 | Bot（第 88 轮） |
 | P1 | 箱内 8 篇首图/封面仍是 12-13 旧版式，85 轮的新版式只覆盖箱外稿 | next | 做 `wx.js republish --all`（先 `cover` 出图、再整批重推），前提是白名单通了；在此之前单篇只出图不改正文 | `data/wechat-mp/articles/*/cards/cover-01.png` 仅 3 篇有 | Bot（下一轮） |
 | P2 | 条子上「另有 N 篇已就绪」只在 hover 的 title 里，看不见 | next | 若有空间，收成一行可见胶囊（仍不上侧栏、不占两行） | `strategy: strip_detail` 现只并进 `headline.title` | 设计 |
+| P0 | L3 回填那一步的卡片有两个对象：图是已发那篇的封面，标题与「1507 字 · 1 张表」却是下一篇 —— 人不知道该抄哪篇的阅读数（D-063 第三次复发） | done | `needs_reads` 时 `article / title / why` 三处同源（`publishedArt` 取 `latest_published`），理由换「已发出 · 阅读数待回填」+ 绿字，`copyTitle` 给空；B88/B88b/B90 钉住 | `harness/reports/2026-12-15-l3-backfill-strip.md`；`prove_content_workbench` 124→130；真机 `pieceTitle=一张图看懂…`、`computed rgb(31,122,69)` | Bot（第 89 轮） |
+| P1 | 闭环闭上（阅读数已填）后条子同时说「去发下一篇」与「另有 6 篇已就绪，先别动」 | done | 新增 `noiseNext`（不带「先别动」），只在 `hasReads` 分支用；B89 钉住 | `wechat_human_board.js`；临时数据根真跑 `L3 · 价值回填` 读数为证 | Bot（第 89 轮） |
+| P0 | 界面多声明一个 `const` 就整页停摆（群列表都不出来），静态接线门禁全绿也发现不了 | done | 新增 B92：`index.html` 七段内联脚本逐段 `node --check`；本轮由它抓到 | `prove_content_workbench` B92；第 89 轮现场 | Bot（第 89 轮） |
+| P0 | 阅读数回填至今没在真实数据上发生（`metrics.json` 仅 1 篇旧稿，`reads_n 0`） | next | 人看一眼后台 → 条子填 → 记下；填完自动翻下一篇（本轮临时数据根已验证会翻、`primary` 回到「复制标题」） | `data/wechat-mp/articles/*/metrics.json`；`north_star.js --json` 现 `published_this_week 1 / reads_n 0` | 人 + 产品 |
+| P1 | 箱内 7 篇首图/封面仍是 12-13 旧版式，要重推才生效；`republish --all` 还没有 | next | 白名单通了再做：`cover --force` 逐篇出图 → 整批 `publish`；之前单篇只出图不改正文 | `data/wechat-mp/articles/*/cards/cover-01.png` 仅 4 篇有 | 人 + 实现 |
+| P2 | 样式改了但 `?v=` 版本号没换 → 浏览器读缓存，「已经改好」其实没生效（第 89 轮踩过一次） | next | 出一条改 CSS 的检查项：改 `ui_components.css`/`ui_v16.css` 必须同时换 `index.html` 里的版本号 | 第 89 轮 绿字不出现 → 换 `20261212a → 20261215a` 才生效 | 实现 |

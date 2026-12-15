@@ -172,6 +172,9 @@ function feltLoopView(board, north) {
      这里数的是「已经能发、只等你点发表」的那几篇。两个数并排出现（6 vs 9）就互相矛盾。
      ⇒ 这里只说它自己数得清的那件事：还有几篇已就绪。 */
   const noiseLine = others > 0 ? "另有 " + others + " 篇已就绪，先别动" : "";
+  /* 闭环闭上（阅读数已填）之后「先别动」就成了假话：那时下一步正是发下一篇。
+     同一句在两种状态下必须换口气，否则条子上「去发下一篇」与「先别动」并排。 */
+  const noiseNext = others > 0 ? "另有 " + others + " 篇已就绪" : "";
   let youDo = "";
   let stripHeadline = "";
   let stripDetail = "";
@@ -190,7 +193,7 @@ function feltLoopView(board, north) {
         ? "本周已闭环 " + published + " 篇；箱里还有 " + waiting + " 篇"
         : "本周已有阅读回填；可发下一篇或复盘");
     stripDetail = (published ? "本周已发 " + published + " 篇" : "已有阅读样本")
-      + (noiseLine ? " · " + noiseLine : "");
+      + (noiseNext ? " · " + noiseNext : "");
     youDo = waiting > 0 ? "公众号后台 → 草稿箱 → 搜下一标题 → 发表，发完点「我已在后台发表」。" : "";
     welcomeCta = "进入内容工作台 · 看回填";
     primaryCta = welcomeCta;
@@ -342,9 +345,22 @@ function workbenchStripCopy(board, north) {
   const handoffArt = felt.handoff_id
     ? { id: String(felt.handoff_id), title: String(felt.copy_title || "").trim(), who: "you" }
     : null;
-  const article = felt.needs_reads && felt.latest_published && felt.latest_published.id
-    ? { id: String(felt.latest_published.id), title: String(felt.latest_published.title || ""), who: "done" }
-    : (handoffArt || nextUp);
+  /* 「已发出待回填」这一步，人要交代的是**发出去的那一篇**读了多少：
+     卡片、缩略图、打开成稿都得打在它身上，标题与理由也必须是它。
+     第 89 轮真机：卡片图是《一张图看懂…》的封面、标题却是《我的 Bot 卡在
+     0 条选题…》+「1507 字 · 1 张表」—— 同一张卡上两个对象，人不知道该抄哪篇的数。
+     D-063 定的规矩是「一个界面里只能有一个这一篇」，这里把自己也算了进去。 */
+  const publishedArt = felt.needs_reads && felt.latest_published && felt.latest_published.id
+    ? { id: String(felt.latest_published.id), title: String(felt.latest_published.title || "").trim(), who: "done" }
+    : null;
+  const article = publishedArt || handoffArt || nextUp;
+  /* 已发那篇的「为什么」不再是厚度（那是挑稿的依据），而是这一步要人做的事。 */
+  const pieceTitle = publishedArt
+    ? publishedArt.title
+    : String(felt.copy_title || "").trim();
+  const pieceWhy = publishedArt
+    ? "已发出 · 阅读数待回填"
+    : String(felt.handoff_why || "").trim();
   if (!felt.board_ok) {
     return {
       headline: felt.strip_headline,
@@ -356,6 +372,7 @@ function workbenchStripCopy(board, north) {
          只留在「复制标题」按钮后面等于让人先点一下才知道自己在审批什么。 */
       title: "",
       why: "",
+      pieceDone: false,
       primary: "none",
       level: felt.level,
       levelLabel: felt.level_label,
@@ -374,10 +391,13 @@ function workbenchStripCopy(board, north) {
     headline: felt.strip_headline,
     detail: felt.strip_detail,
     youDo: felt.you_do,
-    article: felt.level === 2 || (article && article.id) ? article : article,
-    copyTitle: felt.copy_title,
-    title: String(felt.copy_title || "").trim(),
-    why: String(felt.handoff_why || "").trim(),
+    article: article,
+    copyTitle: publishedArt ? "" : felt.copy_title,
+    title: pieceTitle,
+    why: pieceWhy,
+    /* 「这张卡说的是已发的那篇」——界面据此把理由行换成「已发出」的颜色，
+       不再用正文厚度那种挑稿口径。 */
+    pieceDone: Boolean(publishedArt),
     primary: stripPrimaryOf(felt),
     level: felt.level,
     levelLabel: felt.level_label,
