@@ -156,7 +156,7 @@ body {
 }
 .file.clickable {
   cursor: pointer;
-  border-radius: 7px;
+  border-radius: var(--radius-md);
 }
 .file.clickable:hover {
   background: var(--surface-2);
@@ -256,7 +256,7 @@ body {
 .today-card {
   margin-top: 22px;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--radius-xl);
   padding: 16px 18px 14px;
   background: var(--bg-side);
 }
@@ -270,7 +270,7 @@ body {
   font-size: var(--fs-12);
   line-height: var(--lh-24);
   padding: 1px 6px;
-  border-radius: 4px;
+  border-radius: var(--radius-md);
   background: rgba(28, 28, 28, .06);
   color: var(--ink-2);
 }
@@ -296,7 +296,7 @@ body {
   font-size: var(--fs-13);
   line-height: 1;
   padding: 9px 13px;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   border: 1px solid var(--ink);
   background: var(--ink);
   color: var(--bg);
@@ -324,7 +324,7 @@ body {
   font-size: var(--fs-13);
   line-height: 1;
   padding: 9px 12px;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   border: 1px solid var(--line);
   background: transparent;
   color: var(--ink-2);

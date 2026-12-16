@@ -118,7 +118,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) ::-webkit-scrollbar
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) ::-webkit-scrollbar-track { background: transparent; }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) ::-webkit-scrollbar-thumb {
   background: rgba(28, 28, 28, 0.16);
-  border-radius: 3px;
+  border-radius: var(--radius-md);
 }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) ::-webkit-scrollbar-thumb:hover { background: rgba(28, 28, 28, 0.28); }
 
@@ -168,7 +168,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #app-rail .app-rail
   height: 24px !important;
   min-width: 24px !important;
   margin: 0 0 10px !important;
-  border-radius: 7px !important;
+  border-radius: var(--radius-md) !important;
   background: var(--ref-solid) !important;
   color: var(--ref-on-solid) !important;
   font-size: var(--fs-12) !important;
@@ -199,7 +199,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #app-rail .app-rail
   flex: 0 0 28px !important;
   padding: 0 !important;
   border: 0 !important;
-  border-radius: 8px !important;
+  border-radius: var(--radius-md) !important;
   background: rgba(255, 255, 255, 0.75) !important;
   box-shadow: 0 0 0 0.5px var(--ref-border) !important;
   color: var(--ref-ink-2) !important;
@@ -257,7 +257,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents {
   border-right: 0.5px solid var(--ref-edge) !important;
   border-top: 0.5px solid var(--ref-edge) !important;
   border-left: 0.5px solid var(--ref-edge) !important;
-  border-radius: 12px 0 0 0 !important;
+  border-radius: var(--radius-xl) 0 0 0 !important;
   overflow: hidden !important;
 }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main {
@@ -275,7 +275,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main {
   background: var(--ref-app) !important;
   border: 0 !important;
   border-top: 0.5px solid var(--ref-edge) !important;
-  border-radius: 0 12px 0 0 !important;
+  border-radius: 0 var(--radius-xl) 0 0 !important;
   overflow: hidden !important;
 }
 /* 屏幕很矮时卡底不需要圆角；参考只在左下/左上做 12，这里顶角对齐即可 */
@@ -301,7 +301,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents #sb-search-
   height: 32px !important;
   padding: 0 12px !important;
   border: 0 !important;
-  border-radius: 999px !important;
+  border-radius: var(--radius-pill) !important;
   background: var(--ref-inset) !important;
   box-shadow: none !important;
 }
@@ -343,7 +343,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents #sess-new {
   min-width: 32px !important;
   padding: 0 !important;
   border: 0 !important;
-  border-radius: 999px !important;
+  border-radius: var(--radius-pill) !important;
   background: transparent !important;
   box-shadow: none !important;
   color: var(--ref-ink-2) !important;
@@ -416,7 +416,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents .sess-row {
   padding: 8px !important;
   margin: 0 0 2px !important;
   border: 0 !important;
-  border-radius: 10px !important;
+  border-radius: var(--radius-xl) !important;
   background: transparent !important;
   box-shadow: none !important;
   text-align: left;
@@ -438,7 +438,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents .sess-avata
   width: 36px !important;
   height: 36px !important;
   flex: 0 0 36px !important;
-  border-radius: 10px !important;
+  border-radius: var(--radius-xl) !important;
   font-size: var(--fs-12) !important;
   font-weight: var(--fw-600) !important;
   color: #fff !important;
@@ -446,7 +446,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents .sess-avata
   box-shadow: none !important;
 }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents .sess-avatar svg { width: 16px !important; height: 16px !important; }
-body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents .sess-avatar.is-brand { border-radius: 10px !important; }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents .sess-avatar.is-brand { border-radius: var(--radius-xl) !important; }
 /* RoomAvatar：2×2 色块，p-2px / gap-1.5px / 每格 3px 圆角 */
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents .sess-avatar.v16-room-mosaic {
   grid-template-rows: 1fr 1fr !important;
@@ -456,7 +456,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents .sess-avata
   gap: 1.5px;
   padding: 2px !important;
   background: var(--ref-raised) !important;
-  border-radius: 10px !important;
+  border-radius: var(--radius-xl) !important;
   overflow: hidden;
 }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents .v16-mosaic-cell {
@@ -465,7 +465,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents .v16-mosaic
   display: block;
   min-width: 0;
   min-height: 0;
-  border-radius: 3px;
+  border-radius: var(--radius-md);
   background: var(--av, #c9c9c9);
 }
 
@@ -566,7 +566,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-chat-head #bot
   width: 28px !important;
   height: 28px !important;
   flex: 0 0 28px !important;
-  border-radius: 8px !important;
+  border-radius: var(--radius-md) !important;
   font-size: var(--fs-12) !important;
 }
 /* 群头像：DM 不显示，群聊里是 32 的 2×2。这一段之前被写坏过一次 ——
@@ -582,7 +582,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-chat-head:has(
   height: 32px;
   padding: 2px;
   flex: 0 0 32px;
-  border-radius: 9px;
+  border-radius: var(--radius-md);
   background: var(--ref-raised);
   color: transparent;
   overflow: hidden;
@@ -591,7 +591,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-chat-head #v16
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-chat-head #v16-room-avatar .v16-mosaic-cell {
   min-height: 0 !important;
   height: 100% !important;
-  border-radius: 3px !important;
+  border-radius: var(--radius-md) !important;
   background: var(--av, #c9c9c9);
 }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-chat-head #v16-room-title {
@@ -628,7 +628,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-chat-head .v16
   min-height: 28px;
   padding: 0 10px !important;
   border: 0 !important;
-  border-radius: 8px !important;
+  border-radius: var(--radius-md) !important;
   background: transparent !important;
   box-shadow: none !important;
   color: var(--ref-ink-2) !important;
@@ -714,7 +714,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-chat-head .v16
   height: 28px !important;
   padding: 0 8px !important;
   border: 0 !important;
-  border-radius: 8px !important;
+  border-radius: var(--radius-md) !important;
   background: transparent !important;
   box-shadow: none !important;
   color: var(--ref-ink-2) !important;
@@ -737,7 +737,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-chat-head .v16
   height: 28px !important;
   padding: 0 10px !important;
   border: 0 !important;
-  border-radius: 8px !important;
+  border-radius: var(--radius-md) !important;
   background: transparent !important;
   box-shadow: none !important;
   color: var(--ref-ink-2) !important;
@@ -833,7 +833,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.user.room
   margin: 0 0 0 auto !important;
   padding: 10px 16px !important;
   border: 0 !important;
-  border-radius: 18px !important;
+  border-radius: var(--radius-xl) !important;
   background: var(--ref-user-bubble) !important;
   color: var(--ref-user-ink) !important;
   font-size: var(--chat-size, 15px) !important;
@@ -883,7 +883,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .v16-rs-avatar
   width: 20px !important;
   height: 20px !important;
   flex: 0 0 20px !important;
-  border-radius: 6px !important;
+  border-radius: var(--radius-md) !important;
   font-size: var(--fs-11) !important;
   font-weight: var(--fw-600) !important;
   color: #fff !important;
@@ -914,7 +914,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.assistant
   margin: 0 !important;
   padding: 10px 16px !important;
   border: 0 !important;
-  border-radius: 18px !important;
+  border-radius: var(--radius-xl) !important;
   background: var(--ref-card) !important;
   color: var(--ref-ink) !important;
   font-size: var(--chat-size, 15px) !important;
@@ -937,7 +937,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .room-expand-b
   height: 26px;
   padding: 0 10px !important;
   border: 0 !important;
-  border-radius: 999px !important;
+  border-radius: var(--radius-pill) !important;
   background: var(--ref-hover) !important;
   color: var(--ref-ink-2) !important;
   font-size: var(--fs-12) !important;
@@ -951,7 +951,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .rr-artifact-c
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .room-confirm,
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .rr-sec {
   border: 0.5px solid var(--ref-border) !important;
-  border-radius: 16px !important;
+  border-radius: var(--radius-xl) !important;
   background: var(--ref-surface-strong) !important;
   box-shadow: 0 2px 8px -1px rgb(0 0 0 / 0.05) !important;
 }
@@ -980,7 +980,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer {
   padding: 8px !important;
   background: var(--ref-composer) !important;
   border: 0.5px solid transparent !important;
-  border-radius: 22px !important;
+  border-radius: var(--radius-pill) !important;
   box-shadow: var(--ref-shadow-composer) !important;
   transform: none !important;
   z-index: 5;
@@ -1040,7 +1040,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer :is(#atta
   min-width: 28px !important;
   padding: 0 !important;
   border: 0 !important;
-  border-radius: 999px !important;
+  border-radius: var(--radius-pill) !important;
   background: transparent !important;
   box-shadow: none !important;
   color: var(--ref-ink-2) !important;
@@ -1172,7 +1172,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #room-rail .ri-tabs
   margin: 0 16px 12px !important;
   padding: 3px !important;
   gap: 3px !important;
-  border-radius: 999px !important;
+  border-radius: var(--radius-pill) !important;
   background: var(--ref-inset) !important;
 }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #room-rail .ri-tab {
@@ -1180,7 +1180,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #room-rail .ri-tab 
   height: 28px !important;
   padding: 0 8px !important;
   border: 0 !important;
-  border-radius: 999px !important;
+  border-radius: var(--radius-pill) !important;
   background: transparent !important;
   color: var(--ref-ink-2) !important;
   font-size: var(--fs-13) !important;
@@ -1222,7 +1222,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y)[data-sidebar="colla
 }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y)[data-sidebar="collapsed"] #agents { display: none !important; }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y)[data-sidebar="collapsed"] #main {
-  border-radius: 12px 0 0 0 !important;
+  border-radius: var(--radius-xl) 0 0 0 !important;
   border-left: 0.5px solid var(--ref-edge) !important;
 }
 /* 2026-12：参考壳把整条 #v16-topbar 隐藏了，重开条原本住在里面 —— 收起侧栏
@@ -1238,7 +1238,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y)[data-sidebar="colla
   top: auto !important;
   width: 28px !important;
   height: 28px !important;
-  border-radius: 8px !important;
+  border-radius: var(--radius-md) !important;
   background: rgba(255, 255, 255, 0.82) !important;
   box-shadow: 0 0 0 0.5px var(--ref-border), 0 1px 2px rgba(0, 0, 0, 0.06) !important;
   color: var(--ref-ink-2) !important;
@@ -1267,11 +1267,11 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).cmd-view #v16-chat-
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) :is(#mention-pop, .v16-menu, #rail-more-popup, .bb-menu) {
   background: var(--ref-surface-strong) !important;
   border: 0.5px solid var(--ref-border) !important;
-  border-radius: 12px !important;
+  border-radius: var(--radius-xl) !important;
   box-shadow: var(--ref-shadow-popover) !important;
 }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #mention-pop .mention-item {
-  border-radius: 8px !important;
+  border-radius: var(--radius-md) !important;
   padding: 7px 8px !important;
   color: var(--ref-ink);
   font-size: var(--fs-13) !important;
@@ -1431,7 +1431,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).cmd-view #cmd-dock 
   max-width: var(--ref-column) !important;
   margin: 0 auto !important;
   height: 56px !important;
-  border-radius: 22px !important;
+  border-radius: var(--radius-pill) !important;
   padding: 0 6px 0 16px !important;
   background: var(--ref-composer) !important;
   border: 0.5px solid var(--ref-border) !important;
@@ -1446,7 +1446,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).cmd-view #cmd-dock 
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).cmd-view :is(.cmd-overview, .cmd-work, .cmd-duty-card, .cmd-side-card) {
   background: var(--ref-surface-strong) !important;
   border: 0.5px solid var(--ref-border) !important;
-  border-radius: 18px !important;
+  border-radius: var(--radius-xl) !important;
   box-shadow: 0 2px 8px -1px rgb(0 0 0 / 0.04) !important;
 }
 /* 卡标题：15/600、行高 20，和聊天头一致 */
@@ -1491,7 +1491,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).cmd-view :is(.cmd-o
   padding: 0 10px !important;
   /* hairline 在白卡上几乎看不见，ghost 按钮的边要再实一档才像个按钮 */
   border: 0.5px solid var(--ref-border-strong) !important;
-  border-radius: 8px !important;
+  border-radius: var(--radius-md) !important;
   background: transparent !important;
   color: var(--ref-ink) !important;
   font-size: var(--fs-13) !important;
@@ -1511,7 +1511,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).cmd-view .cmd-ov-ch
   min-height: 28px !important;
   padding: 0 12px !important;
   border: 0 !important;
-  border-radius: 8px !important;
+  border-radius: var(--radius-md) !important;
   background: var(--ref-solid) !important;
   color: var(--ref-on-solid) !important;
   font-size: var(--fs-13) !important;
@@ -1533,7 +1533,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).cmd-view .cmd-ov-me
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).cmd-view .cmd-other-row {
   background: transparent !important;
   border: 0.5px solid var(--ref-border) !important;
-  border-radius: 10px !important;
+  border-radius: var(--radius-xl) !important;
   color: var(--ref-ink-2) !important;
   font-size: var(--fs-13) !important;
   min-height: 40px !important;
@@ -1554,7 +1554,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).cmd-view .cmd-other
    选中底，别让一条直角色带横穿白卡。 */
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).cmd-view .cmd-ov-metric.is-on {
   background: var(--ref-hover) !important;
-  border-radius: 8px !important;
+  border-radius: var(--radius-md) !important;
 }
 /* 指挥台的头不该挂 DM 的身份：站在指挥台上、手里没有群时，出现的是
    「Bit Bot 团队指挥台 / 通用助手·本机运行」，而下面却是某个群的统计。
@@ -1633,7 +1633,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #mention-pop {
   padding: 4px !important;
   min-width: 232px !important;
   max-height: 300px !important;
-  border-radius: 12px !important;
+  border-radius: var(--radius-xl) !important;
 }
 /* 提示行必须留在滚动区之外：300 的上限装不下 5 行 + 提示，末行会被切掉。 */
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #mention-pop .mention-list {
@@ -1645,7 +1645,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #mention-pop .menti
   height: 36px !important;
   padding: 0 8px !important;
   gap: 8px !important;
-  border-radius: 8px !important;
+  border-radius: var(--radius-md) !important;
   font-size: var(--fs-13) !important;
 }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #mention-pop .mention-item .m-at { display: none !important; }
@@ -1681,7 +1681,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #mention-pop .menti
   min-width: 16px;
   padding: 3px 4px !important;
   border: 0.5px solid var(--ref-border) !important;
-  border-radius: 4px !important;
+  border-radius: var(--radius-md) !important;
   background: var(--ref-hover) !important;
   color: var(--ref-ink-2) !important;
   text-align: center;
@@ -1707,7 +1707,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.user > .b
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.user.room-user > .body.bb-md {
   max-width: min(80%, 34rem) !important;
   padding: 9px 14px !important;
-  border-radius: 18px !important;
+  border-radius: var(--radius-xl) !important;
   font-size: var(--chat-size, 15px) !important;
   line-height: var(--lh-24) !important;
 }
@@ -1814,7 +1814,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .room-run-card
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .room-run-card .rrc-task { font-size: var(--fs-13) !important; line-height: var(--lh-20) !important; color: var(--ref-ink-2) !important; }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .room-run-card .rrc-btn {
   border: 0.5px solid var(--ref-border-strong) !important;
-  border-radius: 999px !important;
+  border-radius: var(--radius-pill) !important;
   padding: 4px 11px !important;
   font-size: var(--fs-12) !important;
   color: var(--ref-ink-2) !important;
@@ -1834,7 +1834,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #room-rail .ri-add-
   margin: 12px 0 0 !important;
   padding: 9px 10px !important;
   border: 0.5px dashed var(--ref-border-strong) !important;
-  border-radius: 999px !important;
+  border-radius: var(--radius-pill) !important;
   background: transparent !important;
   color: var(--ref-ink-2) !important;
   font-size: var(--fs-13) !important;
@@ -1866,7 +1866,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #room-rail .v16-ri-
 }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #room-rail .v16-ri-task-state {
   padding: 2px 7px !important;
-  border-radius: 999px !important;
+  border-radius: var(--radius-pill) !important;
   background: var(--ref-hover) !important;
   color: var(--ref-ink-2) !important;
   font-size: var(--fs-12) !important;
@@ -1876,7 +1876,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #room-rail .v16-ri-
    的弱化，行上悬停再回到全实。 */
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #room-rail .ri-member-del {
   opacity: 0.3 !important;
-  border-radius: 999px !important;
+  border-radius: var(--radius-pill) !important;
 }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #room-rail .ri-member:hover .ri-member-del,
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #room-rail .ri-member-del:focus-visible {
@@ -1945,7 +1945,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #gp-panel .gp-x {
   height: 26px;
   padding: 0;
   border: 0;
-  border-radius: 7px;
+  border-radius: var(--radius-md);
   background: transparent;
   color: var(--ref-ink-2);
   font-size: var(--fs-12);
@@ -1963,7 +1963,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #gp-panel .gp-tab {
   height: 26px;
   padding: 0 10px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   background: transparent;
   color: var(--ref-ink-2);
   font-size: var(--fs-12);
@@ -1988,7 +1988,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #gp-panel .gp-body 
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #gp-panel .gp-card {
   padding: 12px;
   border: 0.5px solid var(--ref-edge);
-  border-radius: 10px;
+  border-radius: var(--radius-xl);
   background: var(--ref-panel);
 }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #gp-panel .gp-card-head {
@@ -2025,7 +2025,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #gp-panel :is(input
   min-width: 0;
   padding: 0 9px;
   border: 0.5px solid var(--ref-border);
-  border-radius: 7px;
+  border-radius: var(--radius-md);
   background: var(--ref-inset);
   color: var(--ref-ink);
   font-size: var(--fs-12);
@@ -2041,7 +2041,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #gp-panel .bb-btn {
   min-height: 30px;
   padding: 0 12px;
   border: 0.5px solid var(--ref-border);
-  border-radius: 7px;
+  border-radius: var(--radius-md);
   background: var(--ref-raised);
   color: var(--ref-ink);
   font-size: var(--fs-12);
@@ -2082,7 +2082,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #gp-panel .gp-picks
   padding: 0 9px;
   /* 白底 + 描边，而不是灰底：二十多个药丸铺开时灰底会糊成一片 */
   border: 0.5px solid var(--ref-border) !important;
-  border-radius: 999px !important;
+  border-radius: var(--radius-pill) !important;
   background: var(--ref-surface-strong) !important;
   color: var(--ref-ink-2) !important;
   font-size: var(--fs-12) !important;
@@ -2130,7 +2130,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #gp-panel #approval
   margin: 0;
   padding: 8px;
   border: 0.5px solid var(--ref-edge);
-  border-radius: 7px;
+  border-radius: var(--radius-md);
   background: var(--ref-inset);
   color: var(--ref-ink-2);
   font: var(--fs-12)/var(--lh-20) var(--font-mono);
@@ -2139,7 +2139,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #gp-panel #approval
   height: 22px;
   padding: 0 7px;
   border: 0.5px solid var(--ref-border);
-  border-radius: 5px;
+  border-radius: var(--radius-md);
   background: var(--ref-raised);
   color: var(--ref-ink);
   font: var(--fw-500) var(--fs-12)/1 var(--font-ui);
@@ -2191,7 +2191,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer .cm-bar >
   min-width: 28px !important;
   padding: 0 !important;
   border: 0.5px solid transparent !important;
-  border-radius: 999px !important;
+  border-radius: var(--radius-pill) !important;
   background: transparent !important;
   box-shadow: none !important;
   color: var(--ref-ink-2) !important;
@@ -2291,7 +2291,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer .cm-bar >
   height: 24px !important;
   margin: 0 34px 0 auto !important;
   padding: 0 10px !important;
-  border-radius: 999px !important;
+  border-radius: var(--radius-pill) !important;
   font-size: var(--fs-12) !important;
 }
 
@@ -2356,7 +2356,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer .cm-bar .
   max-width: 176px !important;
   padding: 0 6px 0 8px !important;
   border: 0.5px solid var(--ref-border) !important;
-  border-radius: 999px !important;
+  border-radius: var(--radius-pill) !important;
   background: transparent !important;
   box-shadow: none !important;
   color: var(--ref-ink-2) !important;
@@ -2408,7 +2408,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer .cm-bar >
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer .cm-shot .cm-hold {
   position: absolute;
   inset: 0;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   border: 1.5px solid var(--ref-ink);
   opacity: 0;
   pointer-events: none;
@@ -2456,7 +2456,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer .cm-menu 
   flex-direction: column;
   background: var(--ref-panel);
   border: 1px solid var(--ref-border);
-  border-radius: 16px;
+  border-radius: var(--radius-xl);
   box-shadow: var(--ref-shadow-popover);
   overflow: hidden;
 }
@@ -2475,7 +2475,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer .cm-menu-
   color: var(--ref-ink);
   background: var(--ref-inset);
   border: 1px solid transparent;
-  border-radius: 9px;
+  border-radius: var(--radius-md);
   outline: none;
 }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer .cm-menu-filter:focus {
@@ -2497,7 +2497,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer .cm-mrow 
   height: 34px;
   padding: 0 8px;
   border: 0;
-  border-radius: 9px;
+  border-radius: var(--radius-md);
   background: transparent;
   color: var(--ref-ink);
   font-size: var(--fs-13);
@@ -2554,7 +2554,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer .cm-menu-
   height: 30px;
   padding: 0 6px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: transparent;
   color: var(--ref-ink-2);
   font-size: var(--fs-12);
@@ -2773,7 +2773,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).cmd-view #cmd-overv
   justify-content: center !important;
   gap: 5px !important;
   border: 0.5px solid var(--ref-border) !important;
-  border-radius: 10px !important;
+  border-radius: var(--radius-xl) !important;
 }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).cmd-view #cmd-overview .cmd-ov-metric + .cmd-ov-metric {
   border-top: 0.5px solid var(--ref-border) !important;
@@ -2825,7 +2825,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).cmd-view .cmd-card-
 /* 指挥台 · 点左侧 Bot 时的落点：在「团队成员」里把它亮一下，不跳去单聊 */
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).cmd-view .cmd-member.is-focus {
   background: var(--ref-hover) !important;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent);
 }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).cmd-view .cmd-sec-count.is-warn {

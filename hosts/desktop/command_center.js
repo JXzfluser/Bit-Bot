@@ -943,7 +943,9 @@
         var st = m.status || "idle";
         html += '<div class="cmd-member" data-cmd-member="' + cmdEsc(m.id) + '" data-cmd-member-status="' + cmdEsc(st) + '" data-order="' + cmdEsc(String(m.order || "")) + '">';
         if (m.order) html += '<span class="cmd-member-step" aria-hidden="true">' + cmdEsc(String(m.order)) + "</span>";
-        html += '<span class="cmd-member-av" aria-hidden="true">' + cmdEsc(String(m.name || "?").slice(0, 1)) + "</span>";
+        var mavCol = "";
+        try { if (typeof window.avatarColorFor === "function") mavCol = window.avatarColorFor(m.id || m.name || "?"); } catch (_) { mavCol = ""; }
+        html += '<span class="cmd-member-av"' + (mavCol ? ' style="--av:' + cmdEsc(mavCol) + '"' : "") + ' aria-hidden="true">' + cmdEsc(String(m.name || "?").slice(0, 1)) + "</span>";
         html += '<span class="cmd-member-main">';
         /* 【批次 15】显示名用统一标签（同名 ⇒ 带消歧后缀），不是裸名字。 */
         html += '<span class="cmd-member-name">' + cmdEsc(m.label || m.name) + "</span>";

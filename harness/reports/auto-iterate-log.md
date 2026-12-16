@@ -5286,3 +5286,11 @@ check_harness            128/0
 - 改动/产物：`hosts/desktop/index.html`、`hosts/desktop/*.css`（surface/surface_base/ui_chat/ui_chrome/ui_components/ui_ref_shell/ui_v16）、`scripts/prove_sidebar_summary.js`、`scripts/prove_chat_type_surface.js`（本地修改，该文件在另一会话未跟踪状态，未 stage）、`harness/reports/2026-12-16-typography-tokens.md`、`harness/reports/shots/2026-12-16-r110-typo-dm.png`、`harness/decisions.md`、`harness/decisions-archive.md`、`harness/facts.md`、backlog、本日志。
 - 验证：真机 222 可见元素：字号 15/12/13/11（+20 标题），字重 400/500/600，行高主体 24/20/16，字体全 PingFang SC；设置面板 10.5px 消灭；L-1 折叠未回退（ch144/ov hidden/lh24）。`eval_wechat --all` PASS、`harness_audit` 47/0、`check_harness` 128/0、`prove_copy_contract` 15/0、`prove_content_workbench` 149/0、`gate --all` 66/66、`moon test` 460/460。
 - 未完成 / 下一轮建议：① S-1/S-2/S-3 圆角 3 档 + 头像 2 档 + 图标 2 档 ② S-4/S-5 消息容器族 + 按钮层级 ③ C-3 状态色语义 token ④ L-4 宽屏消息列 / L-5 术语表 ⑤ 旧账（P0-6 待拍板、P1-7 余项、英文化、#45、12-17 回填、push）。
+\n
+## 第 111 轮（2026-12-16）· 第二轮走查 S-1/S-2/S-3：圆角三档 + 头像两档 + 图标两档
+- 上一轮：110 轮排版 Token 收敛（提交 `e118385c`）。当前最大阻塞：一屏 10 种圆角、头像 5 形态且成员灰圆不配色、图标 16×15/17/15/14 混用、侧栏箭头是 9px 字符 ▾。本轮目标：三组设计基础统一并真机复验。
+- 产品判断：排版 Token 之后紧接着收圆角/头像/图标，是同一套「设计系统底座」；头像统一彩色的圆角方块 + `--av` 配色，让同一成员在侧栏/聊天/指挥台看起来是同一个人。
+- 任务拆分：① 圆角变量统一 + 771 处 border-radius 字面量按区间映射 ② 头像 36/24 两档 + `command_center.js` 成员头像补 `--av` ③ 图标 16/13 两档（内联块加 `:not(#id)` 提权压过 ref_shell）④ `.sb-caret-btn` 改 CSS 三角 ⑤ 真机复验 + 截图 + 报告 + D-086。
+- 改动/产物：`hosts/desktop/index.html`、`hosts/desktop/*.css`、`hosts/desktop/command_center.js`、`harness/reports/2026-12-16-radius-avatar-icons.md`、`harness/reports/shots/2026-12-16-r111-radius-avatar.png`、`harness/reports/shots/2026-12-16-r111-command-avatars.png`、`harness/decisions.md`、`harness/decisions-archive.md`、`harness/facts.md`、backlog、本日志。
+- 验证：真机圆角 `8/12/999` 三档为主；侧栏头像全 `36/r12`；指挥台成员头像 `24/r8` 彩色（取 `--av`）；可见 SVG 仅 `16×16 ×13` + `13×13 ×2`；`eval_wechat --all` PASS、`harness_audit` 47/0、`check_harness` 128/0、`prove_copy_contract` 15/0、`prove_content_workbench` 149/0、`gate --all` 66/66、`moon test` 460/460。
+- 未完成 / 下一轮建议：① S-4/S-5 消息容器归并 + 按钮层级 ② C-3 状态色语义 token ③ L-4 宽屏消息列 / L-5 术语表 ④ 旧账（P0-6 待拍板、P1-7、英文化、#45、12-17 回填、push）。

@@ -166,15 +166,15 @@
   --space-9: 24px;
 
   /* radius */
-  --radius-xs: 4px;
-  --radius-sm: 6px;
+  --radius-xs: 8px;
+  --radius-sm: 8px;
   --radius-md: 8px;
-  --radius-lg: 10px;
+  --radius-lg: 12px;
   --radius-xl: 12px;
-  --radius-2xl: 14px;
-  --radius-bubble: 18px;
-  --radius-user: 18px;
-  --radius-composer: 22px;
+  --radius-2xl: 12px;
+  --radius-bubble: 12px;
+  --radius-user: 12px;
+  --radius-composer: 12px;
   --radius-pill: 999px;
 
   /* type */
@@ -791,14 +791,14 @@ body.force-light {
   padding: 3px;
   background: #f4f4f5;
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   margin-top: 10px;
 }
 #settings-tabs .settings-tab-btn {
   background: transparent;
   border: 0;
   box-shadow: none;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   padding: 6px 14px;
   color: var(--muted);
   font-weight: var(--fw-600);
@@ -930,7 +930,7 @@ body.force-light {
   font-size: var(--text-xs);
   font-weight: var(--fw-600);
   padding: 2px 8px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   border: 1px solid var(--line);
   color: var(--muted);
   background: var(--accent-soft);
@@ -1084,7 +1084,7 @@ body.grok-ui #header-actions > button {
   border: 1px solid transparent !important;
   color: var(--muted) !important;
   padding: 6px 10px !important;
-  border-radius: 8px !important;
+  border-radius: var(--radius-md) !important;
   font-size: var(--text-sm) !important;
   font-weight: var(--fw-500) !important;
 }
@@ -1108,7 +1108,7 @@ body.grok-ui:has(#grok-adv-toggle:checked) #hidden-bots-lab { display: block !im
   display: block; text-align: center; cursor: pointer;
   color: var(--muted); font-size: var(--text-xs);
   padding: 8px; margin: 8px 0;
-  border: 1px dashed var(--line); border-radius: 8px;
+  border: 1px dashed var(--line); border-radius: var(--radius-md);
 }
 .grok-adv-label:hover { background: var(--accent-soft); color: var(--ink); }
 
@@ -1168,12 +1168,12 @@ body.grok-ui #cfg-strip {
      浅灰），浅字压浅底 → 整行看不见，只剩「去配置」按钮浮在一条白块上。
      换 --fill（浅色下≈f4f4f5，几乎同值；暗色下跟着主题变深）。 */
   background: var(--fill) !important; border: 1px solid var(--line) !important;
-  border-radius: 10px !important; color: var(--muted) !important;
+  border-radius: var(--radius-xl) !important; color: var(--muted) !important;
   font-size: var(--fs-13) !important; padding: 8px 12px !important; text-align: center !important;
 }
 body.grok-ui #cfg-strip-btn {
   background: var(--accent) !important; color: var(--accent-ink) !important;
-  border-radius: 8px !important; font-weight: var(--fw-600) !important; box-shadow: none !important;
+  border-radius: var(--radius-md) !important; font-weight: var(--fw-600) !important; box-shadow: none !important;
 }
 
 /* Kernel progress chip: subtle centered muted line, no dashed pill. */
@@ -1553,7 +1553,7 @@ body.grok-ui #settings-tabs .settings-tab-btn {
   color: var(--g-ink);
   text-align: left;
   padding: 9px 12px;
-  border-radius: 10px;
+  border-radius: var(--radius-xl);
   font-size: var(--fs-13);
   font-weight: var(--fw-500);
 }
@@ -1746,7 +1746,7 @@ body.grok-ui .bf-input,
 body.grok-ui .gp-select {
   background: var(--g-card) !important;
   border: 1px solid var(--g-line) !important;
-  border-radius: 10px !important;
+  border-radius: var(--radius-xl) !important;
   padding: 8px 12px !important;
   font-size: var(--fs-13) !important;
   color: var(--g-ink) !important;
@@ -1765,7 +1765,7 @@ body.grok-ui .gp-select:focus {
 body.grok-ui .gp-chip {
   background: var(--g-card) !important;
   border: 1px solid var(--g-line) !important;
-  border-radius: 999px !important;
+  border-radius: var(--radius-pill) !important;
   padding: 6px 14px !important;
   font-size: var(--fs-13) !important;
   font-weight: var(--fw-500) !important;
@@ -1803,7 +1803,7 @@ body.grok-ui .ca-chip {
   padding: 0 12px;
   background: color-mix(in srgb, var(--ink) 6%, transparent);
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   font-size: var(--fs-13);
   font-weight: var(--fw-400);
   line-height: var(--lh-24);
@@ -1821,7 +1821,7 @@ body.grok-ui .ca-chip.ca-more.expanded { background: color-mix(in srgb, var(--in
 body.grok-ui .bb-sheet:not(.ca-dialog) button:not(.bb-btn):not(.bb-close) {
   font-size: var(--fs-13);
   font-weight: var(--fw-500) !important;
-  border-radius: 999px !important;
+  border-radius: var(--radius-pill) !important;
 }
 
 /* normalize stray inline 11/12px note text up to the 13px caption level */
@@ -1840,7 +1840,7 @@ body.grok-ui .bb-sheet div[style*="font-weight: var(--fw-600);font-size: var(--f
 /* -- 10.4 Content cards: grouped white cards inside sheets (Grok rhythm) --- */
 body.grok-ui .st-card {
   border: 1px solid var(--g-line) !important;
-  border-radius: 12px !important;
+  border-radius: var(--radius-xl) !important;
   padding: 16px 18px !important;
   margin: 0 0 14px !important;
   background: var(--g-card) !important;
@@ -1891,7 +1891,7 @@ body.grok-ui .st-tag {
   line-height: var(--lh-16);
   padding: 0 8px;
   border: 1px solid var(--g-line);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   color: var(--g-sub);
   vertical-align: 2px;
 }
@@ -1929,7 +1929,7 @@ body.grok-ui .st-adv[open] > summary { margin-bottom: 12px; }
 body.grok-ui .st-readout {
   padding: 10px 12px;
   border: 1px dashed var(--g-line);
-  border-radius: 10px;
+  border-radius: var(--radius-xl);
   color: var(--g-sub);
   font: var(--text-sm)/1.5 var(--font-mono);
   word-break: break-all;
@@ -1974,7 +1974,7 @@ body.grok-ui .st-conn-dot {
   width: 8px;
   height: 8px;
   border: 1.5px solid var(--g-sub);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: transparent;
 }
 body.grok-ui .st-conn-dot[data-state="ok"] { border-color: var(--g-ink); background: var(--g-ink); }
@@ -2043,7 +2043,7 @@ body.grok-ui .st-chip {
   line-height: var(--lh-24);
   padding: 0 9px;
   border: 1px solid var(--g-line);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: transparent;
   color: var(--g-sub);
   cursor: pointer;
@@ -2117,7 +2117,7 @@ body.grok-ui .st-step-no {
   width: 20px;
   height: 20px;
   border: 1px solid var(--g-ink);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   color: var(--g-ink);
   font: var(--text-xs)/20px var(--font-mono);
   text-align: center;
@@ -3214,7 +3214,7 @@ body.grok-ui .ca-search {
   height: 32px;
   padding: 0 8px 0 12px;
   border: 0.5px solid color-mix(in srgb, var(--ink) 8%, transparent);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--surface);
 }
 body.grok-ui .ca-search-ic {
@@ -3284,7 +3284,7 @@ body.grok-ui .ca-grid {
 body.grok-ui .ca-app {
   min-width: 0;
   padding: 12px;
-  border-radius: 16px;
+  border-radius: var(--radius-xl);
 }
 body.grok-ui .ca-app:hover { background: color-mix(in srgb, var(--ink) 4%, transparent); }
 body.grok-ui .ca-app.is-installed > .ca-app-row { cursor: pointer; }
@@ -3301,7 +3301,7 @@ body.grok-ui .ca-app .ca-icon {
   width: 40px;
   height: 40px;
   font-size: var(--fs-15);
-  border-radius: 11px;
+  border-radius: var(--radius-xl);
   background: var(--av, #c9c9c9);
   box-shadow: none;
 }
@@ -3329,7 +3329,7 @@ body.grok-ui .ca-add {
   min-width: 80px;
   padding: 0 12px;
   border: 0;
-  border-radius: 13px;
+  border-radius: var(--radius-xl);
   background: color-mix(in srgb, var(--ink) 6%, transparent);
   color: var(--ink);
   font-size: var(--fs-12);
@@ -3382,7 +3382,7 @@ body.grok-ui .ca-tool-btn {
   height: 22px;
   padding: 0 8px;
   border: 0;
-  border-radius: 11px;
+  border-radius: var(--radius-xl);
   background: color-mix(in srgb, var(--ink) 6%, transparent);
   color: color-mix(in srgb, var(--ink) 68%, transparent);
   font-size: var(--fs-12);
@@ -3486,7 +3486,7 @@ body.grok-ui .ca-app-skill-desc {
 body.grok-ui .ca-cn { margin: 8px 0 4px; }
 body.grok-ui .ca-cn-box {
   border: 0.5px solid color-mix(in srgb, var(--ink) 12%, transparent);
-  border-radius: 14px;
+  border-radius: var(--radius-xl);
   background: var(--surface);
   overflow: hidden;
 }
@@ -3558,7 +3558,7 @@ body.grok-ui .ca-cn-line {
   z-index: 70;
   max-width: min(520px, calc(100vw - 32px));
   padding: 8px 14px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--text);
   color: var(--surface);
   font-size: var(--text-sm);
@@ -3777,7 +3777,7 @@ body.grok-ui .ca-cn-line {
   color: var(--danger-ink);
   background: var(--danger-bg);
   border: 1px solid var(--danger-line);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   padding: 1px 8px;
   font-size: var(--text-xs);
 }
@@ -3826,7 +3826,7 @@ body.grok-ui .cn-hint {
 .mc-heading { display: flex; align-items: flex-start; gap: 10px; min-width: 0; }
 .mc-heading-ic {
   flex: none; width: 32px; height: 32px; display: grid; place-items: center;
-  border: 1px solid var(--line); border-radius: 9px; color: var(--ink);
+  border: 1px solid var(--line); border-radius: var(--radius-md); color: var(--ink);
   background: var(--surface);
 }
 .mc-heading-tx { min-width: 0; }
@@ -3838,14 +3838,14 @@ body.grok-ui .cn-hint {
 
 .mc-card-ic {
   flex: none; width: 24px; height: 24px; display: grid; place-items: center;
-  border-radius: 7px; border: 1px solid var(--line); color: var(--muted);
+  border-radius: var(--radius-md); border: 1px solid var(--line); color: var(--muted);
 }
 .mc-card-note { margin: 0; font-size: var(--text-sm); line-height: var(--lh-20); color: var(--muted); }
 
 /* 状态一行：点 + 真话 + 一个动作，不堆按钮 */
 .mc-state {
   display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
-  padding: 9px 10px; border-radius: 8px;
+  padding: 9px 10px; border-radius: var(--radius-md);
   background: var(--surface); border: 1px solid var(--line);
 }
 .mc-state .mc-status { flex: 1 1 160px; min-width: 0; }
@@ -3872,14 +3872,14 @@ body.grok-ui .cn-hint {
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
   font-size: var(--text-xs, 11px); color: var(--ink);
-  padding: 3px 6px; border-radius: 6px;
+  padding: 3px 6px; border-radius: var(--radius-md);
   background: var(--surface-2, transparent); border: 1px solid var(--line);
 }
 
 /* 二维码：大、居中、白底安静区（扫码器要求 4 模块白边） */
 .mc-qr-wrap {
   display: grid; place-items: center; min-height: 196px;
-  padding: 14px; border-radius: 10px;
+  padding: 14px; border-radius: var(--radius-xl);
   border: 1px solid var(--line); background: var(--p-lt-solid);
 }
 .mc-qr { width: 168px; height: 168px; display: grid; place-items: center; }
@@ -3890,7 +3890,7 @@ body.grok-ui .cn-hint {
 .mc-qr-empty[hidden] { display: none; }
 
 /* 6 位码：主区里降为紧凑一行，不再是第二个大卡片 */
-.mc-code-inline { padding: 8px 10px; border-radius: 8px; border: 1px dashed var(--line); }
+.mc-code-inline { padding: 8px 10px; border-radius: var(--radius-md); border: 1px dashed var(--line); }
 .mc-code-inline .pc-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .mc-code-inline .pc-hint { margin: 6px 0 0; font-size: var(--text-xs, 11px); color: var(--muted); line-height: var(--lh-20); }
 .mc-code-inline .pc-display { margin-top: 6px; }
@@ -3901,11 +3901,11 @@ body.grok-ui .cn-hint {
 .mc-ch-list { display: flex; flex-direction: column; gap: 8px; }
 .mc-ch {
   display: flex; align-items: center; gap: 10px;
-  padding: 10px; border-radius: 9px;
+  padding: 10px; border-radius: var(--radius-md);
   background: var(--surface); border: 1px solid var(--line);
 }
 .mc-ch-ic {
-  flex: none; width: 30px; height: 30px; border-radius: 8px;
+  flex: none; width: 30px; height: 30px; border-radius: var(--radius-md);
   display: grid; place-items: center;
   font-size: var(--fs-13); font-weight: var(--fw-600); color: var(--p-lt-solid);
 }
@@ -3956,14 +3956,14 @@ body.grok-ui .cn-hint {
 }
 .mc2-item {
   display: flex; align-items: center; gap: 8px; width: 100%;
-  padding: 9px 8px; border: 1px solid transparent; border-radius: 9px;
+  padding: 9px 8px; border: 1px solid transparent; border-radius: var(--radius-md);
   background: transparent; color: var(--ink); text-align: left; cursor: pointer;
 }
 .mc2-item:hover { background: var(--surface); }
 .mc2-item.is-active { background: var(--surface); border-color: var(--line); }
 .mc2-item-ic {
   flex: none; width: 26px; height: 26px; display: grid; place-items: center;
-  border-radius: 7px; border: 1px solid var(--line); color: var(--muted);
+  border-radius: var(--radius-md); border: 1px solid var(--line); color: var(--muted);
 }
 .mc2-item-tx { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .mc2-item-tx b { font-size: var(--text-sm); font-weight: var(--fw-600); }
@@ -3973,11 +3973,11 @@ body.grok-ui .cn-hint {
 .mc2-panel[hidden] { display: none; }
 .mc2-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .mc2-badge {
-  font-size: var(--text-xs, 11px); padding: 2px 8px; border-radius: 999px;
+  font-size: var(--text-xs, 11px); padding: 2px 8px; border-radius: var(--radius-pill);
   border: 1px solid var(--line); color: var(--muted); background: var(--surface);
 }
 .mc2-badge[data-state="on"] { color: var(--accent); border-color: var(--accent); }
-.mc2-string { padding: 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); }
+.mc2-string { padding: 10px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); }
 .mc2-advanced { margin-top: 4px; }
 .mc2-form { display: grid; gap: 6px; margin: 8px 0; }
 .mc2-form label { display: grid; grid-template-columns: 88px 1fr; align-items: center; gap: 6px; }
@@ -4023,13 +4023,13 @@ body.grok-ui .cn-hint {
 }
 .bm-item {
   display: flex; align-items: center; gap: 9px; width: 100%;
-  padding: 9px 8px; border: 1px solid transparent; border-radius: 10px;
+  padding: 9px 8px; border: 1px solid transparent; border-radius: var(--radius-xl);
   background: transparent; color: var(--ink); text-align: left; cursor: pointer;
 }
 .bm-item:hover { background: var(--surface); }
 .bm-item.is-active { background: var(--surface); border-color: var(--line); }
 .bm-item-ic {
-  flex: none; width: 28px; height: 28px; border-radius: 8px;
+  flex: none; width: 28px; height: 28px; border-radius: var(--radius-md);
   display: grid; place-items: center;
   font-size: var(--fs-12); font-weight: var(--fw-600); color: var(--p-lt-solid);
 }
@@ -4047,14 +4047,14 @@ body.grok-ui .cn-hint {
 .bm-item-tx { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1 1 auto; }
 .bm-item-tx b { font-size: var(--text-sm); font-weight: var(--fw-600); }
 .bm-item-tx small { font-size: var(--text-xs, 11px); color: var(--muted); }
-.bm-dot { flex: none; width: 6px; height: 6px; border-radius: 999px; background: var(--line); }
+.bm-dot { flex: none; width: 6px; height: 6px; border-radius: var(--radius-pill); background: var(--line); }
 .bm-dot[data-state="on"] { background: var(--accent); }
 .bm-dot[data-state="na"] { background: transparent; border: 1px solid var(--line); }
 
 .bm-detail { min-width: 0; display: flex; flex-direction: column; gap: 10px; }
 .bm-detail-head { display: flex; align-items: center; gap: 10px; }
 .bm-avatar {
-  flex: none; width: 34px; height: 34px; border-radius: 10px;
+  flex: none; width: 34px; height: 34px; border-radius: var(--radius-xl);
   display: grid; place-items: center; font-size: var(--fs-13); font-weight: var(--fw-600); color: var(--p-lt-solid);
 }
 .bm-detail-tx { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1 1 auto; }
@@ -4065,12 +4065,12 @@ body.grok-ui .cn-hint {
 .bm-switch { display: inline-flex; align-items: center; gap: 7px; cursor: pointer; font-size: var(--text-xs, 11px); color: var(--muted); }
 .bm-switch input { position: absolute; opacity: 0; width: 0; height: 0; }
 .bm-switch-ui {
-  width: 34px; height: 20px; border-radius: 999px; background: var(--line);
+  width: 34px; height: 20px; border-radius: var(--radius-pill); background: var(--line);
   position: relative; transition: background .15s; flex: none;
 }
 .bm-switch-ui::after {
   content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px;
-  border-radius: 999px; background: var(--p-lt-solid); transition: transform .15s;
+  border-radius: var(--radius-pill); background: var(--p-lt-solid); transition: transform .15s;
 }
 .bm-switch input:checked + .bm-switch-ui { background: var(--accent); }
 .bm-switch input:checked + .bm-switch-ui::after { transform: translateX(14px); }
@@ -4080,7 +4080,7 @@ body.grok-ui .cn-hint {
 .bm-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .bm-card-title { font-size: var(--text-sm); font-weight: var(--fw-600); }
 .bm-badge {
-  font-size: var(--text-xs, 11px); padding: 2px 8px; border-radius: 999px;
+  font-size: var(--text-xs, 11px); padding: 2px 8px; border-radius: var(--radius-pill);
   border: 1px solid var(--line); color: var(--muted); background: var(--surface);
 }
 .bm-badge[data-state="on"] { color: var(--accent); border-color: var(--accent); }
@@ -4089,7 +4089,7 @@ body.grok-ui .cn-hint {
 .bm-bind { display: grid; grid-template-columns: 196px 1fr; gap: 14px; margin-top: 10px; align-items: start; }
 .bm-qr-wrap {
   display: grid; place-items: center; min-height: 196px; padding: 12px;
-  border-radius: 10px; border: 1px solid var(--line); background: var(--p-lt-solid);
+  border-radius: var(--radius-xl); border: 1px solid var(--line); background: var(--p-lt-solid);
 }
 .bm-qr { width: 172px; height: 172px; display: grid; place-items: center; }
 .bm-qr[hidden] { display: none; }
@@ -4154,7 +4154,7 @@ body.grok-ui .cn-hint {
 .gi-sheet .bb-sheet-head { flex: 0 0 auto; }
 .gi-heading { display: flex; gap: 10px; align-items: flex-start; }
 .gi-heading-ic {
-  width: 30px; height: 30px; border-radius: 9px; flex: 0 0 auto;
+  width: 30px; height: 30px; border-radius: var(--radius-md); flex: 0 0 auto;
   display: grid; place-items: center;
   background: var(--accent-soft); color: var(--accent);
 }
@@ -4226,7 +4226,7 @@ body.grok-ui .cn-hint {
 .gi-item.is-locked:hover, .gi-item.is-blocked:hover { background: transparent; }
 
 .gi-badge {
-  flex: 0 0 auto; font-size: var(--fs-12); padding: 1px 6px; border-radius: 999px;
+  flex: 0 0 auto; font-size: var(--fs-12); padding: 1px 6px; border-radius: var(--radius-pill);
   border: 1px solid var(--line); color: var(--muted); white-space: nowrap;
 }
 .gi-badge.is-done { color: var(--accent); border-color: var(--accent-soft); background: var(--accent-soft); }
@@ -4369,7 +4369,7 @@ body.grok-ui .cn-hint {
 .bb-btn-xs { padding: 1px 6px; font-size: var(--fs-12); flex: 0 0 auto; }
 
 /* B-8 批 4:「仅记录」标签 —— 这批任务的转录已经滚出视野了。 */
-.cmd-tag { font-size: var(--fs-12); opacity: .65; border: 1px solid var(--line); border-radius: 999px; padding: 0 6px; }
+.cmd-tag { font-size: var(--fs-12); opacity: .65; border: 1px solid var(--line); border-radius: var(--radius-pill); padding: 0 6px; }
 
 /* B-8 批 H/I:值班区与复盘区。 */
 .cmd-sec-title { font-weight: var(--fw-600); margin-bottom: 6px; }
@@ -4763,7 +4763,7 @@ body.cmd-view #composer { display: none !important; }
   flex: 0 0 auto;
   font-size: var(--fs-12);
   padding: 2px 7px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   color: var(--muted);
   background: var(--bg2);
 }
@@ -4786,7 +4786,7 @@ body.cmd-view #composer { display: none !important; }
   gap: 6px;
   flex-wrap: wrap;
   padding: 7px 10px;
-  border-radius: 10px;
+  border-radius: var(--radius-xl);
   border: 1px solid color-mix(in srgb, var(--danger) 28%, var(--line));
   background: color-mix(in srgb, var(--danger) 7%, transparent);
 }
@@ -4798,7 +4798,7 @@ body.cmd-view #composer { display: none !important; }
   font: inherit;
   font-size: var(--fs-12);
   padding: 2px 8px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   border: 1px solid var(--line);
   background: var(--bg1);
   color: var(--fg);

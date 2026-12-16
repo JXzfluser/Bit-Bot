@@ -417,7 +417,7 @@
         </div>
       </div>
     </div>
-    <div id="permission" style="display:none;margin:12px 16px;padding:12px;border:1px solid var(--warn-line);background:var(--warn-bg);border-radius:8px">
+    <div id="permission" style="display:none;margin:12px 16px;padding:12px;border:1px solid var(--warn-line);background:var(--warn-bg);border-radius: var(--radius-md)">
       <div data-i18n="sbTitleDevicePermission" class="title" style="font-weight: var(--fw-600);color:var(--warn-ink)">设备权限</div>
       <div class="detail" id="permission-detail" style="margin-top:6px;color:var(--muted);font: var(--fs-12)/var(--lh-16) ui-monospace,monospace"></div>
       <div class="actions" style="margin-top:10px;display:flex;gap:8px">
@@ -1620,7 +1620,7 @@
       </div>
       <div id="agent-info-sections" style="margin-top:10px;display:flex;flex-wrap:wrap;gap:6px"></div>
       <div id="agent-info-meta" style="margin-top:8px;color:var(--muted);font: var(--fs-12)/var(--lh-16) ui-monospace,monospace"></div>
-      <div id="agent-delete-confirm" style="display:none;margin-top:10px;padding:8px;border:1px solid var(--danger);border-radius:6px;background:var(--danger-bg)">
+      <div id="agent-delete-confirm" style="display:none;margin-top:10px;padding:8px;border:1px solid var(--danger);border-radius: var(--radius-md);background:var(--danger-bg)">
         <div data-i18n="stBotDeleteConfirmNote" style="color:var(--danger-ink);font-size: var(--fs-13)">确认永久删除（CM-1907 · 非设置项）</div>
         <div style="margin-top:8px;display:flex;gap:8px">
           <button data-i18n="riRemoveConfirm" type="button" id="agent-delete-confirm-btn" class="bb-btn bb-btn-sm bb-btn-danger">确认删除</button>
@@ -1632,7 +1632,7 @@
     <div id="bot-delete-dialog" class="bb-modal">
       <div class="bb-sheet bb-sheet-sm">
         <div data-i18n="botDeleteTitle" id="bot-delete-title" class="bb-sheet-title">删除 Bot</div>
-        <div id="bot-delete-advise" class="bb-note" style="margin-top:8px;color:var(--warn-ink);background:var(--warn-bg);border:1px solid var(--warn-line);border-radius:var(--radius-md);padding:8px"></div>
+        <div id="bot-delete-advise" class="bb-note" style="margin-top:8px;color:var(--warn-ink);background:var(--warn-bg);border:1px solid var(--warn-line);border-radius: var(--radius-md);padding:8px"></div>
         <div id="bot-delete-warn" class="bb-note" style="margin-top:8px;color:var(--danger-ink);font-size:var(--text-md)"></div>
         <div class="bb-actions">
           <button type="button" id="bot-delete-cancel-btn" class="bb-btn"></button>
@@ -1792,7 +1792,7 @@
         <button data-i18n="cnWecom" type="button" id="cn-wecom" class="bb-btn bb-btn-sm">发企微</button>
       </div>
     </div>
-    <details class="lab" data-lab style="margin-top:16px;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--bg0)">
+    <details class="lab" data-lab style="margin-top:16px;border:1px solid var(--line);border-radius: var(--radius-md);padding:8px 10px;background:var(--bg0)">
       <summary data-i18n="tpConnectorsSummary" style="cursor:pointer;color:var(--muted);font-size: var(--fs-12)">海外 Connectors（Slack/Gmail · 非本阶段主路径）</summary>
       <div class="machine-item" style="margin-top:8px">
         <div data-i18n="tpConnectorsSub" class="name">Slack / Gmail / Outlook 连接器</div>
@@ -1820,7 +1820,7 @@
         <button data-i18n="prefLocal" type="button" id="pref-local" class="bb-btn bb-btn-sm">关闭本地执行</button>
       </div>
     </div>
-    <details class="lab" data-lab style="margin:12px 0;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--bg0)">
+    <details class="lab" data-lab style="margin:12px 0;border:1px solid var(--line);border-radius: var(--radius-md);padding:8px 10px;background:var(--bg0)">
       <summary data-i18n="tpChannelsSummary" style="cursor:pointer;color:var(--muted);font-size: var(--fs-12)">海外渠道实验室（Slack/Gmail · 非产品主路径）</summary>
       <div class="machine-item" style="margin-top:8px">
         <div data-i18n="tpChannelsSub" class="name">Slack / Teams 出站 + 认领</div>
@@ -3505,7 +3505,7 @@
           } else {
             const div = document.createElement("div");
             div.style.cssText =
-              "margin:8px 0;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--bg1);text-align:center;font-family:IBM Plex Serif,Georgia,serif";
+              "margin:8px 0;padding:10px;border:1px solid var(--line);border-radius: var(--radius-md);background:var(--bg1);text-align:center;font-family:IBM Plex Serif,Georgia,serif";
             div.textContent = "$$" + (s.body || "") + "$$";
             body.appendChild(div);
           }
@@ -3513,7 +3513,7 @@
         for (const f of payload.mermaid_fences || []) {
           const pre = document.createElement("pre");
           pre.style.cssText =
-            "margin:8px 0;padding:10px;border:1px dashed var(--line);border-radius:8px;background:var(--side);white-space:pre-wrap;font: var(--fs-12)/var(--lh-16) ui-monospace,monospace;color:var(--ink)";
+            "margin:8px 0;padding:10px;border:1px dashed var(--line);border-radius: var(--radius-md);background:var(--side);white-space:pre-wrap;font: var(--fs-12)/var(--lh-16) ui-monospace,monospace;color:var(--ink)";
           pre.textContent = f.body || "";
           body.appendChild(pre);
         }
@@ -5804,7 +5804,7 @@
           (opt.style === "Primary" || opt.style === "Danger"
             ? "var(--accent)"
             : "var(--accent-soft)") +
-          ";color:var(--accent-ink);border:0;border-radius:6px;padding:6px 10px;font-weight: var(--fw-600);cursor:pointer";
+          ";color:var(--accent-ink);border:0;border-radius: var(--radius-md);padding:6px 10px;font-weight: var(--fw-600);cursor:pointer";
         if (opt.style === "Danger") btn.style.background = "var(--danger)";
         btn.addEventListener("click", () => {
           const choice = String(opt.id || opt.label || "");
@@ -10410,7 +10410,7 @@
         b.style.cssText =
           "border:1px solid var(--line);background:" + (b.classList.contains("is-on") ? "var(--accent)" : "transparent") +
           ";color:" + (b.classList.contains("is-on") ? "var(--accent-ink)" : "var(--ink)") +
-          ";border-radius:6px;padding:4px 10px;font-size: var(--fs-12);font-weight: var(--fw-600);cursor:pointer";
+          ";border-radius: var(--radius-md);padding:4px 10px;font-size: var(--fs-12);font-weight: var(--fw-600);cursor:pointer";
       });
       if (mkTab === "runbooks") {
         if (!mkRunbooks.length) {
@@ -10459,7 +10459,7 @@
           btn.textContent = t("runbookRunBtn");
           btn.style.cssText =
             "align-self:flex-start;background:var(--accent);color:var(--accent-ink);border:0;" +
-            "border-radius:6px;padding:5px 10px;font-weight: var(--fw-600);cursor:pointer;font-size: var(--fs-12);margin-top:6px";
+            "border-radius: var(--radius-md);padding:5px 10px;font-weight: var(--fw-600);cursor:pointer;font-size: var(--fs-12);margin-top:6px";
           btn.addEventListener("click", () => {
             closeMarketplace();
             if (typeof runWelcomeScene === "function") {
@@ -10534,7 +10534,7 @@
             const pre = document.createElement("pre");
             pre.style.cssText =
               "max-height:140px;overflow:auto;white-space:pre-wrap;font-size: var(--fs-11);line-height: var(--lh-20);" +
-              "background:var(--code-bg);color:var(--ink);padding:6px;border-radius:6px;margin:4px 0 0";
+              "background:var(--code-bg);color:var(--ink);padding:6px;border-radius: var(--radius-md);margin:4px 0 0";
             pre.textContent = tpl.prompt;
             det.appendChild(pre);
             card.appendChild(det);
@@ -10544,7 +10544,7 @@
           btn.textContent = isTeam ? wavegT("mkCreateTeam") : wavegT("mkCreate");
           btn.style.cssText =
             "align-self:flex-start;background:var(--accent);color:var(--accent-ink);border:0;" +
-            "border-radius:6px;padding:5px 10px;font-weight: var(--fw-600);cursor:pointer;font-size: var(--fs-12)";
+            "border-radius: var(--radius-md);padding:5px 10px;font-weight: var(--fw-600);cursor:pointer;font-size: var(--fs-12)";
           btn.addEventListener("click", () => {
             if (isTeam) openTeamFromTemplate(tpl);
             else openBotFormFromTemplate(tpl);
@@ -12477,7 +12477,7 @@
             return '<div style="color:' + color + '">' + mark + " " + escHtml(String((c && c.label) || "")) + "</div>";
           }).join("");
           rcHtml =
-            '<div style="margin-top:8px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel,transparent)">' +
+            '<div style="margin-top:8px;padding:8px 10px;border:1px solid var(--line);border-radius: var(--radius-md);background:var(--panel,transparent)">' +
             '<div style="font-weight: var(--fw-600);font-size: var(--fs-12)">【现实核对】' + escHtml(String(rc.verdict || "NEEDS WORK")) + "</div>" +
             (rc.reason ? '<div style="color:var(--muted);font-size: var(--fs-12);margin:4px 0 6px">' + escHtml(String(rc.reason)) + "</div>" : "") +
             rows +
@@ -13898,7 +13898,7 @@
       box.setAttribute("aria-modal", "true");
       box.style.cssText =
         "background:var(--surface);color:var(--ink);border:1px solid var(--line);" +
-        "border-radius:var(--radius-xl,12px);box-shadow:var(--shadow-modal,0 12px 40px rgba(0,0,0,.12));" +
+        "border-radius: var(--radius-xl,12px);box-shadow:var(--shadow-modal,0 12px 40px rgba(0,0,0,.12));" +
         "padding:18px;width:min(560px,92vw);display:flex;flex-direction:column;gap:9px;";
 
       const title = document.createElement("div");
@@ -13920,7 +13920,7 @@
       ta.placeholder = t("phPasteTutorialHere");
       ta.style.cssText =
         "width:100%;box-sizing:border-box;resize:vertical;background:var(--input-bg);" +
-        "color:var(--ink);border:1px solid var(--line);border-radius:var(--radius-md,8px);" +
+        "color:var(--ink);border:1px solid var(--line);border-radius: var(--radius-md,8px);" +
         "padding:10px;font: var(--fs-13)/var(--lh-20) inherit;";
 
       const foot = document.createElement("div");
@@ -13929,13 +13929,13 @@
       cancel.type = "button";
       cancel.textContent = t("commonCancel");
       cancel.style.cssText =
-        "padding:6px 14px;border-radius:var(--radius-md,8px);border:1px solid var(--line);" +
+        "padding:6px 14px;border-radius: var(--radius-md,8px);border:1px solid var(--line);" +
         "background:transparent;color:var(--ink);cursor:pointer;font:inherit;";
       const ok = document.createElement("button");
       ok.type = "button";
       ok.textContent = t("builderActionStart");
       ok.style.cssText =
-        "padding:6px 14px;border-radius:var(--radius-md,8px);border:1px solid var(--accent);" +
+        "padding:6px 14px;border-radius: var(--radius-md,8px);border:1px solid var(--accent);" +
         "background:var(--accent);color:var(--accent-ink);" +
         "cursor:pointer;font:inherit;font-weight: var(--fw-600);";
       foot.appendChild(cancel);
@@ -32616,15 +32616,15 @@
   .sbi-title { font-size: var(--fs-13); font-weight: var(--fw-600); color: var(--ink); flex: 0 0 auto; white-space: nowrap; letter-spacing: -0.01em; }
   /* 计数做成胶囊（与会话行的状态 chip 同一套视觉），不再和标题同字号混排 */
   .sbi-count { flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-    background: var(--chip, #f2efe7); color: var(--muted); border-radius: 999px; padding: 1px 8px; font-size: var(--fs-12); }
+    background: var(--chip, #f2efe7); color: var(--muted); border-radius: var(--radius-pill); padding: 1px 8px; font-size: var(--fs-12); }
   .sbi-count:empty { display: none; }
   /* 图标按钮：28×28 热区，hover 才出现底色（与会话视图的 ⋯ / + 同一手感） */
   .sbi-ico { flex: 0 0 auto; width: 28px; height: 28px; display: grid; place-items: center; border: 0; background: transparent;
-    color: var(--muted); border-radius: 6px; cursor: pointer; padding: 0; }
+    color: var(--muted); border-radius: var(--radius-md); cursor: pointer; padding: 0; }
   .sbi-ico:hover { background: var(--input-bg, #f0ece2); color: var(--ink); }
   /* 回到会话：这一栏是侧栏的第二视图，得有个明说的出口，不能只靠左轨图标 */
   .sbi-back { align-self: center; border: 0; background: transparent; color: var(--muted); font: inherit;
-    font-size: var(--fs-15); line-height: 1; padding: 1px 4px 2px; border-radius: 5px; cursor: pointer; }
+    font-size: var(--fs-15); line-height: 1; padding: 1px 4px 2px; border-radius: var(--radius-md); cursor: pointer; }
   .sbi-back:hover { color: var(--ink); background: var(--input-bg, #f0ece2); }
   #sb-issues { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   #sb-issues[hidden] { display: none; }
@@ -32661,20 +32661,20 @@
   }
   body.grok-ui #log .msg.user.msg-long .msg-fold-btn {
     align-self: flex-start; margin: 2px 0 0 6px; padding: 2px 8px; border: 1px solid var(--line, #e3e3e3);
-    border-radius: 999px; background: transparent; color: var(--muted, #888); font: inherit; font-size: var(--fs-12); cursor: pointer;
+    border-radius: var(--radius-pill); background: transparent; color: var(--muted, #888); font: inherit; font-size: var(--fs-12); cursor: pointer;
   }
   body.grok-ui #log .msg.user.msg-long .msg-fold-btn:hover { color: var(--ink, #1d1d1f); }
   /* 第 106 轮（走查 P0-2）：侧栏 ＋ 改成带菜单（新建对话 / 新建 Bot），title 不再
      说「新对话」却弹「新建 Bot」。 */
   #sess-new-menu { position: fixed; z-index: 2600; display: flex; flex-direction: column;
     min-width: 148px; padding: 4px; background: #fff; border: 1px solid var(--line, #e3e3e3);
-    border-radius: 10px; box-shadow: 0 8px 28px rgba(0, 0, 0, .14); }
+    border-radius: var(--radius-xl); box-shadow: 0 8px 28px rgba(0, 0, 0, .14); }
   #sess-new-menu[hidden] { display: none !important; }
   #mention-hint { font-size: var(--fs-12); color: var(--muted, #6b6b70); padding: 4px 10px 0; }
   #mention-hint[hidden] { display: none !important; }
   /* 第 106 轮（走查 P1-4）：工作条折叠 */
   #content-workbench-strip .wb-fold { margin-left: auto; flex: none; background: transparent; border: 1px solid var(--line, #e3e3e3);
-    color: var(--muted, #6b6b70); font-size: var(--fs-12); line-height: 1; padding: 4px 8px; border-radius: 6px; cursor: pointer; }
+    color: var(--muted, #6b6b70); font-size: var(--fs-12); line-height: 1; padding: 4px 8px; border-radius: var(--radius-md); cursor: pointer; }
   #content-workbench-strip .wb-fold:hover { color: var(--ink, #1d1d1f); border-color: var(--ink, #999); }
   #content-workbench-strip.is-folded #wb-piece,
   #content-workbench-strip.is-folded #wb-detail,
@@ -32682,7 +32682,7 @@
   #content-workbench-strip.is-folded #wb-metrics,
   #content-workbench-strip.is-folded #wb-piece-brief-row { display: none !important; }
   #sess-new-menu .sess-new-menu-item { all: unset; box-sizing: border-box; cursor: pointer;
-    padding: 8px 10px; border-radius: 7px; font-size: var(--fs-13); color: var(--ink, #1d1d1f);
+    padding: 8px 10px; border-radius: var(--radius-md); font-size: var(--fs-13); color: var(--ink, #1d1d1f);
     display: flex; align-items: center; gap: 8px; }
   /* 第 109 轮（第二轮布局样式走查）：L-1 折叠长消息的 overflow 被 ui_ref_shell 的
      `overflow: visible !important` 压过 → 隐藏内容仍撑出 1192px 幻影滚动；此处同权重钉死。
@@ -32713,14 +32713,14 @@
   .sbi-head { display: flex; align-items: center; flex-wrap: nowrap; gap: 6px; height: 80px; padding: 0 12px 0 8px;
     font-size: var(--fs-12); color: var(--muted); border-bottom: 0; }
   .sbi-spacer { flex: 1; }
-  .sbi-link { flex: 0 0 auto; white-space: nowrap; border: 0; background: transparent; color: var(--muted); font: inherit; font-size: var(--fs-12); cursor: pointer; padding: 2px 4px; border-radius: 5px; }
+  .sbi-link { flex: 0 0 auto; white-space: nowrap; border: 0; background: transparent; color: var(--muted); font: inherit; font-size: var(--fs-12); cursor: pointer; padding: 2px 4px; border-radius: var(--radius-md); }
   .sbi-link:hover { background: var(--input-bg, #f0ece2); color: var(--ink); }
   /* 所有行的文字左边缘统一到 20px（容器 9 + 色条 3 + 行内 8）：空态、列表、折叠行对齐 */
   .sbi-list { flex: 1; min-height: 0; overflow: auto; padding: 2px 8px 10px 8px; scrollbar-width: thin; }
   /* 一行一件：左侧一条状态色条（不靠彩色字，扫一眼就知道哪条在动），
      标题两行截断，第二行只有编号 / 状态 / 谁会做。 */
   .sbi-row { display: block; width: 100%; text-align: left; border: 0; background: transparent;
-    border-left: 3px solid transparent; border-radius: 6px; padding: 10px 10px 10px 5px; margin-bottom: 6px;
+    border-left: 3px solid transparent; border-radius: var(--radius-md); padding: 10px 10px 10px 5px; margin-bottom: 6px;
     cursor: pointer; }
   .sbi-row:hover { background: var(--input-bg, #f0ece2); }
   .sbi-row[data-st="building"] { border-left-color: #d9a441; }
@@ -32732,7 +32732,7 @@
   .sbi-t { font-size: var(--fs-13); line-height: var(--lh-20); color: var(--ink); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .sbi-m { margin-top: 5px; display: flex; gap: 6px; align-items: center; font-size: var(--fs-12); color: var(--muted); }
   .sbi-n { font-variant-numeric: tabular-nums; }
-  .sbi-st { border-radius: 999px; padding: 0 7px; background: var(--chip, #f2efe7); }
+  .sbi-st { border-radius: var(--radius-pill); padding: 0 7px; background: var(--chip, #f2efe7); }
   .sbi-st.done { color: #6f6a61; }
   .sbi-st.review { color: #6a4bc4; }
   .sbi-row[data-closed="1"] .sbi-t { color: var(--muted); }
@@ -32763,18 +32763,18 @@
   .im-hrow[hidden] { display: none; }
   .im-t { font-size: var(--fs-20); font-weight: var(--fw-600); letter-spacing: -0.01em; color: var(--ink); }
   /* 在办计数：与标题同一基线，像一处注脚不像第二个标题；0 条时不占位 */
-  .im-count { border-radius: 999px; background: var(--chip, #f2efe7); color: #6f6a61;
+  .im-count { border-radius: var(--radius-pill); background: var(--chip, #f2efe7); color: #6f6a61;
     font-size: var(--fs-12); line-height: 1; padding: 5px 9px; font-variant-numeric: tabular-nums; }
   .im-count[hidden] { display: none; }
   .im-d { margin-top: 8px; font-size: var(--fs-13); line-height: var(--lh-24); color: var(--muted); }
   .im-list { margin-top: 20px; display: flex; flex-direction: column; gap: 6px; }
   .im-row { display: block; width: 100%; text-align: left; border: 1px solid var(--line, #e9e4d8);
-    background: transparent; border-radius: 9px; padding: 11px 14px; cursor: pointer; }
+    background: transparent; border-radius: var(--radius-md); padding: 11px 14px; cursor: pointer; }
   .im-row:hover { background: var(--input-bg, #f0ece2); }
   .im-ti { font-size: var(--fs-13); line-height: var(--lh-20); color: var(--ink);
     display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
   .im-r1 { margin-top: 5px; display: flex; align-items: center; gap: 8px; font-size: var(--fs-12); color: var(--muted); }
-  .im-st { border-radius: 999px; background: var(--chip, #f2efe7); padding: 1px 8px; font-size: var(--fs-12); }
+  .im-st { border-radius: var(--radius-pill); background: var(--chip, #f2efe7); padding: 1px 8px; font-size: var(--fs-12); }
   .im-empty { margin-top: 30px; padding: 0; border: 0; }
   /* 分组标签，不是「这台机器是空的」：与下面那 5 条同一行读下来。 */
   .im-none { display: flex; align-items: baseline; gap: 6px; padding: 0 2px 8px; }
@@ -32787,7 +32787,7 @@
   .im-grp-t { font-weight: var(--fw-600); }
   .im-grp-n { font-variant-numeric: tabular-nums; opacity: .75; }
   /* 读不到列表：说清楚是「没读到」而不是「没有」，并给出下一步动作 */
-  .im-err { margin-top: 30px; padding: 14px 16px; border: 1px solid var(--line, #e9e4d8); border-radius: 9px; }
+  .im-err { margin-top: 30px; padding: 14px 16px; border: 1px solid var(--line, #e9e4d8); border-radius: var(--radius-md); }
   .im-err-t { font-size: var(--fs-13); color: var(--ink); }
   .im-err-d { margin-top: 6px; font-size: var(--fs-13); line-height: var(--lh-24); color: var(--muted); }
   .im-empty-t { font-size: var(--fs-13); color: var(--ink); }
@@ -32809,7 +32809,7 @@
     color: var(--muted); font: inherit; font-size: var(--fs-12); padding: 4px 6px 4px 0; cursor: pointer; margin-bottom: 10px; }
   .im-back:hover { color: var(--ink); }
   .im-dhead { display: flex; align-items: center; gap: 8px; font-size: var(--fs-12); color: var(--muted); }
-  .im-dst { border-radius: 999px; padding: 1px 8px; font-size: var(--fs-12); background: var(--chip, #f2efe7); }
+  .im-dst { border-radius: var(--radius-pill); padding: 1px 8px; font-size: var(--fs-12); background: var(--chip, #f2efe7); }
   .im-dst[data-k="done"] { color: #3f7a52; }
   .im-dst[data-k="review"] { color: #6a4bc4; }
   /* 标题长句按语义均衡断行：760 宽里 `balance` 让两行差不多长，不再末行剩一两个字 */
@@ -32826,7 +32826,7 @@
   .im-dbody ul, .im-dbody ol { margin: 0 0 8px; padding-left: 17px; }
   .im-dbody li { margin: 2px 0; }
   .im-dbody strong { font-weight: var(--fw-600); }
-  .im-dbody code { background: var(--chip, #f2efe7); border-radius: 4px; padding: 1px 4px; font-size: var(--fs-12); }
+  .im-dbody code { background: var(--chip, #f2efe7); border-radius: var(--radius-md); padding: 1px 4px; font-size: var(--fs-12); }
   .im-sec { margin-top: 24px; font-size: var(--fs-12); color: var(--muted); }
   .im-dsep { height: 1px; margin: 20px 0 0; background: var(--line, #e9e4d8); }
   .im-dsep + .im-sec { margin-top: 14px; }
@@ -32838,14 +32838,14 @@
   .im-tl-i { position: relative; padding: 0 0 16px; }
   .im-tl-i:last-child { padding-bottom: 0; }
   .im-tl-i::before { content: ""; position: absolute; left: -17px; top: 5px; width: 7px; height: 7px;
-    border-radius: 999px; background: var(--line, #d9d3c4); }
+    border-radius: var(--radius-pill); background: var(--line, #d9d3c4); }
   .im-tl-i[data-kind="planned"]::before { background: #95a3cc; }
   .im-tl-i[data-kind="claimed"]::before { background: #d9a441; }
   .im-tl-i[data-kind="closed"]::before { background: #3f7a52; }
   .im-tl-h { font-size: var(--fs-13); line-height: var(--lh-20); color: var(--ink); }
   .im-tl-m { margin-top: 3px; font-size: var(--fs-12); color: var(--muted); }
   .im-acts { margin-top: 26px; display: flex; flex-wrap: wrap; gap: 8px; }
-  .im-act { border: 1px solid var(--line, #e9e4d8); background: transparent; border-radius: 8px;
+  .im-act { border: 1px solid var(--line, #e9e4d8); background: transparent; border-radius: var(--radius-md);
     padding: 6px 12px; font: inherit; font-size: var(--fs-12); color: var(--ink); cursor: pointer; }
   .im-act:hover { background: var(--input-bg, #f0ece2); }
   /* 需求视图的 pill 用中性底：这里不是某个 Bot，别借 Bot 的身份色 */
@@ -32866,6 +32866,44 @@
   body.grok-ui { --font-ui: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif; }
   body.grok-ui, body.grok-ui button, body.grok-ui input, body.grok-ui textarea, body.grok-ui select { font-family: var(--font-chat, var(--font-ui)); }
   body.grok-ui #sess-new { font-size: var(--fs-13); }
+  /* 第 111 轮（第二轮走查 S-1/S-2/S-3）：圆角 3 档（--radius-md 8 控件 / --radius-xl 12 卡片 /
+     --radius-pill 999 胶囊）；头像 2 档（36 / 24，统一圆角方块、统一用 --av 配色）；
+     图标 2 档（16 / 13），侧栏折叠箭头改 CSS 三角不再用 ▾ 字符。 */
+  :root { --av-36: 36px; --av-24: 24px; --icon-16: 16px; --icon-13: 13px; }
+  body.grok-ui #agents .sess-avatar {
+    width: var(--av-36) !important; height: var(--av-36) !important; flex: 0 0 var(--av-36) !important;
+    border-radius: var(--radius-xl) !important; font-size: var(--fs-12) !important;
+  }
+  body.grok-ui #v16-chat-head #v16-room-avatar {
+    width: var(--av-36); height: var(--av-36); flex: 0 0 var(--av-36); border-radius: var(--radius-xl);
+  }
+  body.grok-ui #log .msg-grok-avatar,
+  body.grok-ui #log .v16-rs-avatar,
+  body.grok-ui #log .room-speaker .v16-rs-avatar {
+    width: var(--av-24) !important; height: var(--av-24) !important; flex: 0 0 var(--av-24) !important;
+    border-radius: var(--radius-md) !important; font-size: var(--fs-12) !important;
+  }
+  body.grok-ui .cmd-member-av,
+  body.grok-ui .cmd-ov-av {
+    width: var(--av-24); height: var(--av-24); flex: 0 0 var(--av-24);
+    border-radius: var(--radius-md); background: var(--av, var(--muted)); color: #fff;
+    font-size: var(--fs-11); font-weight: var(--fw-600);
+  }
+  /* 注意：内联 style 在文档序里早于外链 css，同等权重会被压过 → 这里多带一个 :not(#id) 提权。 */
+  body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y):not(#bb-t111) #app-rail .app-rail-item svg,
+  body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y):not(#bb-t111) #composer .cm-bar > .cm-btn svg,
+  body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y):not(#bb-t111) #composer .cm-bar > #send svg {
+    width: var(--icon-16) !important; height: var(--icon-16) !important;
+  }
+  body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y):not(#bb-t111) .sb-search-ic svg,
+  body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y):not(#bb-t111) .v16-model-chip svg {
+    width: var(--icon-13) !important; height: var(--icon-13) !important;
+  }
+  body.grok-ui #agents #sb-bots-rooms > summary > .sb-caret-btn { font-size: 0 !important; }
+  body.grok-ui .sb-caret-btn::before {
+    content: ""; display: inline-block; width: 0; height: 0;
+    border-left: 4px solid transparent; border-right: 4px solid transparent; border-top: 5px solid currentColor;
+  }
 </style>
 
 <script>
@@ -33551,7 +33589,7 @@
   style.textContent = [
     /* 第 94 轮：卡和消息列、输入卡同一条 704px 中轴（原来 margin 左右 0 ⇒ 贴左：
        1126 的主区里卡在 334、消息在 522、输入卡在 525 —— 同一个对话三种左边）。 */
-    ".bb-icard{width:100%;max-width:var(--content-max,720px);margin:10px auto 14px;border:1px solid var(--line);border-radius:var(--radius-md,12px);background:var(--surface);padding:12px 14px;display:flex;flex-direction:column;gap:8px}",
+    ".bb-icard{width:100%;max-width:var(--content-max,720px);margin:10px auto 14px;border:1px solid var(--line);border-radius: var(--radius-md,12px);background:var(--surface);padding:12px 14px;display:flex;flex-direction:column;gap:8px}",
     ".bb-icard[data-open='0'] .bic-input{display:none}",
     ".bb-icard[data-open='0'] .bic-label{display:none}",
     ".bb-icard[data-open='0'] .bic-btn{display:none}",
@@ -33563,24 +33601,24 @@
     ".bic-head .bic-head-info{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}",
     ".bic-x{margin-left:0;border:0;background:transparent;color:var(--muted);cursor:pointer;font-size: var(--fs-13);line-height: 1}",
     ".bic-label{font-size:var(--text-sm,13px);color:var(--muted)}",
-    ".bb-icard input.bic-title{width:100%;border:1px solid var(--line);border-radius:8px;background:var(--input-bg);color:var(--ink);padding:7px 9px;font-size:var(--text-sm,13px)}",
-    ".bb-icard textarea.bic-body{width:100%;min-height:74px;resize:vertical;border:1px solid var(--line);border-radius:8px;background:var(--input-bg);color:var(--ink);padding:7px 9px;font-size:var(--text-sm,13px);font-family:inherit}",
+    ".bb-icard input.bic-title{width:100%;border:1px solid var(--line);border-radius: var(--radius-md);background:var(--input-bg);color:var(--ink);padding:7px 9px;font-size:var(--text-sm,13px)}",
+    ".bb-icard textarea.bic-body{width:100%;min-height:74px;resize:vertical;border:1px solid var(--line);border-radius: var(--radius-md);background:var(--input-bg);color:var(--ink);padding:7px 9px;font-size:var(--text-sm,13px);font-family:inherit}",
     ".bic-foot{display:flex;align-items:center;gap:8px;flex-wrap:wrap}",
-    ".bic-btn{border:1px solid var(--line);background:var(--bg0);color:var(--ink);border-radius:8px;padding:5px 11px;font-size:var(--text-sm,13px);cursor:pointer}",
+    ".bic-btn{border:1px solid var(--line);background:var(--bg0);color:var(--ink);border-radius: var(--radius-md);padding:5px 11px;font-size:var(--text-sm,13px);cursor:pointer}",
     ".bic-btn.bic-primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}",
     ".bic-state{font-size:var(--text-sm,13px);color:var(--muted)}",
     ".bic-state.is-bad{color:var(--danger)}",
     ".bic-detail{font-size:var(--text-sm,13px);color:var(--ink);display:flex;flex-direction:column;gap:3px}",
-    ".bic-detail code{background:var(--code-bg);border-radius:6px;padding:0 4px;font-size: var(--fs-12)}",
+    ".bic-detail code{background:var(--code-bg);border-radius: var(--radius-md);padding:0 4px;font-size: var(--fs-12)}",
     /* 「在 GitHub 打开」是自己一行的小链接：.bic-detail 是 flex 列，按钮默认 stretch
        成 674px 通栏、字居中 —— 像一枚被拉宽的按钮。靠左、按字宽站住。 */
     ".bic-more{align-self:flex-start;border:0;background:transparent;color:var(--accent);cursor:pointer;font-size:var(--text-sm,13px);padding:0}",
     ".bic-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:2px}",
-    ".bic-out{margin:6px 0 0;padding:6px 8px;border-radius:6px;background:var(--input-bg);color:var(--muted);font-size: var(--fs-12);line-height: var(--lh-20);white-space:pre-wrap}",
-    ".bic-act{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:8px;padding:4px 10px;font-size:var(--text-sm,13px);cursor:pointer}",
+    ".bic-out{margin:6px 0 0;padding:6px 8px;border-radius: var(--radius-md);background:var(--input-bg);color:var(--muted);font-size: var(--fs-12);line-height: var(--lh-20);white-space:pre-wrap}",
+    ".bic-act{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius: var(--radius-md);padding:4px 10px;font-size:var(--text-sm,13px);cursor:pointer}",
     ".bic-act.is-primary{border-color:var(--accent);color:var(--accent)}",
     ".bic-act[disabled]{opacity:.55;cursor:progress}",
-    ".bic-chip{flex:0 0 auto;white-space:nowrap;border-radius:999px;padding:1px 8px;font-size: var(--fs-12);line-height: var(--lh-20);border:1px solid var(--line);color:var(--muted)}",
+    ".bic-chip{flex:0 0 auto;white-space:nowrap;border-radius: var(--radius-pill);padding:1px 8px;font-size: var(--fs-12);line-height: var(--lh-20);border:1px solid var(--line);color:var(--muted)}",
     ".bic-chip[hidden]{display:none}",
     ".bic-chip[data-st='building']{border-color:color-mix(in srgb,var(--warn,#a06a00) 45%,var(--line));color:var(--warn,#a06a00)}",
     ".bic-chip[data-st='done']{color:var(--muted)}",
@@ -33590,7 +33628,7 @@
     ".bic-last .bic-last-t{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
     ".bic-last .bic-last-m{flex:0 0 auto;font-variant-numeric:tabular-nums;opacity:.8}",
     ".bic-last .bic-last-m::before{content:\"·\";margin-right:6px;opacity:.6}",
-    ".bic-dot{flex:0 0 auto;width:6px;height:6px;border-radius:50%;background:var(--muted);opacity:.5}",
+    ".bic-dot{flex:0 0 auto;width:6px;height:6px;border-radius: 50%;background:var(--muted);opacity:.5}",
     ".bic-dot[data-k='planned']{background:#95a3cc;opacity:1}",
     ".bic-dot[data-k='claimed']{background:#d9a441;opacity:1}",
     ".bic-dot[data-k='closed']{background:#3f7a52;opacity:1}",
