@@ -506,6 +506,27 @@ function req(method, p, body) {
     card.summary({ number: 45, state: "CLOSED", labels: ["bot:building"], workorder: "x" })
       .some((l) => l.indexOf("issue-queue/45.md") !== -1));
 
+  /* ---- D48 第 97 轮：四态分组（对标 todos.dev 看板）---- */
+  const mix = [
+    { number: 1, labels: ["bot:queued"] },
+    { number: 2, labels: ["bot:planned"] },
+    { number: 3, labels: ["bot:building"] },
+    { number: 4, labels: ["bot:needs-info"] },
+    { number: 5, state: "CLOSED", labels: ["bot:building"] },
+    { number: 6, labels: ["bot:done"] },
+  ];
+  const g = card.groupsOf(mix);
+  ok("D48 四态归类：待接 / 施工中 / 等你补 / 已关（CLOSED 优先 done）",
+    g.todo.map((x) => x.number).join() === "1"
+      && g.doing.map((x) => x.number).join() === "2,3"
+      && g.blocked.map((x) => x.number).join() === "4"
+      && g.done.map((x) => x.number).join() === "5,6");
+  ok("D48b 分组保持输入顺序、空输入给四个空桶",
+    card.groupsOf(mix).todo[0] === mix[0] &&
+      JSON.stringify(card.groupsOf([])) === JSON.stringify({ todo: [], doing: [], blocked: [], done: [] }));
+  ok("D48c 四态文案齐全（待接/施工中/等你补/已关）",
+    card.GROUPS.map((x) => x.text).join() === "待接,施工中,等你补,已关");
+
   desk.server.close();
   process.stdout.write("\nPASS=" + pass + " FAIL=" + fail + "\n");
   process.exit(fail === 0 ? 0 : 1);

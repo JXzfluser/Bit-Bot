@@ -122,13 +122,38 @@
     return lines;
   }
 
+  const GROUPS = [
+    { key: "todo", text: "待接" },
+    { key: "doing", text: "施工中" },
+    { key: "blocked", text: "等你补" },
+    { key: "done", text: "已关" },
+  ];
+
+  /* 四态分组（对标 todos.dev 看板：待开始 / 执行中 / 待确认 / 已完成）。
+     只做归类，不推断：口径与 stateOf 同源；返回四个桶，保持输入顺序。
+     planned/building 都算「施工中」；needs-info 单独「等你补」；未知开放态落待接。 */
+  function groupsOf(issues) {
+    const buckets = { todo: [], doing: [], blocked: [], done: [] };
+    for (const it of issues || []) {
+      const st = stateOf(it);
+      let key = "todo";
+      if (st.key === "done") key = "done";
+      else if (st.key === "planned" || st.key === "building") key = "doing";
+      else if (st.key === "needs-info") key = "blocked";
+      buckets[key].push(it);
+    }
+    return buckets;
+  }
+
   return {
     REQ_SIGNALS,
     BOT_STATE,
     ROLE_CN,
+    GROUPS,
     looksLikeRequest,
     draftFromText,
     stateOf,
+    groupsOf,
     rosterOf,
     summary,
     evidenceBits,

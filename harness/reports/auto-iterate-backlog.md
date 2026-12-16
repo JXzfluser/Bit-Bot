@@ -568,3 +568,8 @@
 
 | P0 | 已关卡详情挂着 queued 待办承诺：#52/#51 CLOSED + 残留 queued + 无施工单，`summary()` 仍出「施工单：还没出（巡检扫到才会落）」 | done | `summary()` 先取 `stateOf(it)`，`st.key==='done'` 不出「还没出」行；有 workorder 仍出「已有」；在办 queued 路径不变 | 真机：#52 只剩分工+链接、#45 仍出「已有」；`prove_issue_desk` D47–D47c → 114/0；`D-071` | Bot（第 96 轮） |
 | P1 | 已关卡在对话流里无法摘除：和在办卡混在 `#log`，× 只切折叠；需要区分「从流中收起」与「关单」，源单仍在需求台 | next | 已定口径：本地收起只影响当前流（DOM 临时件，reload 本就清空），不回写 GitHub；收起后需求台与 issue 历史不动；收起动作不删卡数据 | 第 96 轮真机：两张已关卡常驻聊天流；× 行为见 `index.html` 卡片 IIFE | 实现（下一轮） |
+
+| P1 | 对标 todos.dev 四态看板：需求台开放单按「待接 / 施工中 / 等你补」分组，非空组出计数小标题；纯口径 `groupsOf` 已落地（D48），界面排版未接 | next | `renderMain` 调 `groupsOf` 分桶渲染；0 组省略不占位（守 D24 不重复挂 0）；已关仍走现有折叠；在办计数口径不变 | `hosts/shared/issue_card.js` `groupsOf`/`GROUPS`；`docs/ux/todos-dev-borrow-analysis.md` §3 B1；`prove_issue_desk` D48 | 实现（下一轮） |
+| P2 | 进展时间线补时间戳 + 耗时 + 状态图标（对标 todos Activity 流）：详情时间轴与对话流进展都可取相对时间/耗时 | next | `timelineOf` 条目带时间；流上进展行显示相对时间与耗时；状态图标按 queued/planned/building/done 区分 | 分析文档 §2 P4；72 轮 `timelineOf` | 实现 |
+| P1 | 需求线补「待确认 / 待审核」关口：等人验收的可见态；评估独立 AI 审核角色进团队（对标 todos 两道关口 + 独立审核） | next | 新增待确认态归类；条子/需求卡显示「等人验收」；审核与关单分开；不自动合并 | 分析文档 §3 B3；北极星「人只审批」 | 产品 + 实现 |
+| P2 | 交付物内联预览：需求侧 diff / 文档 / 媒体在应用内直接看，不只给 GitHub 链接 | later | 复用成稿预览通道；只读预览入口；外链仍走 openExternal | 分析文档 §2 P7 | 实现 |

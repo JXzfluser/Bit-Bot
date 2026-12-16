@@ -5065,3 +5065,27 @@ check_harness            128/0
 **环境注记**：`gate --all` 不带 `MOON_HOME=/tmp/moon-full PATH="/tmp/moon-full/bin:$HOME/.moon/bin:$PATH"` 时，`prove_runtime_server` doctor 报「找不到 moon」、`prove_gp96_progress` 撞旧工具链编译错——PATH 问题，非本轮改动。
 
 **下一轮建议**：① 已关卡从对话流本地摘除的口径（摘除≠关单，源单留需求台）；② 需求卡 reload 重建（消息历史 / issue 列表口径）；③ 选题层判重 `state.topic_id`；④ 2026-12-17T15:02Z 窗口到期回填阅读数。
+
+
+## 第 97 轮 · 2026-12-16 · 对标 todos.dev：UX/UI 拆解 + 四态分组纯口径落地
+
+**三行结论**：上一轮 96 轮修掉已关卡残留待办行（`02cb7b83`，未 push）；本轮应「研究 todos.dev 的 UX/UI、梳理可借鉴功能」，拆解出 9 个模式并按价值/证据/成本/风险/可验证排序；当前最大阻塞是需求台只有「在办/已关」两态，看不到单子卡在哪个关口。本轮落地四态分组纯口径 `groupsOf`（门禁 D48），界面排版放下一轮。
+
+**盘点**：tip `02cb7b83`，领先远端 20 个提交；工作区别的会话改动未碰；基线门禁 eval PASS、harness_audit 47/0、check_harness 128/0；运行时 :7305 本轮中途掉线（`issue.list/get` 经桥接回 `runtime_unreachable / Failed to fetch`，直连无监听），真机列表复验待恢复，代码改动以门禁 fixture 为准。
+
+**产品判断（对标 → 证据 → 取舍）**：采集 todos.dev 落地演示（Zen 话题 151–153 任务卡 + Activity 时间线 + 底部四态看板）与 FAQ。候选：A「四态分组看板」（高价值：对齐人只审批；强证据：开放单标签 queued/planned/building/needs-info 现成；中成本；中风险；可验证：分桶门禁）→ 先落纯口径；B「时间戳/耗时/状态图标」（中高价值，中成本，P2）；C「待确认/独立审核关口」（高价值，中高成本，P1）；D「话题/项目分组」（高成本架构活，later）；E「交付物内联预览」（P2）；F「用量额度」（later）；G「空态按状态具体化」（随 A）。刻意不借鉴：外部 CLI 编排层、SaaS 账号/云沙箱、窄栏塞角色名单（76 轮决策）。
+
+**改动**：
+1. `hosts/shared/issue_card.js`：新增 `groupsOf(issues)` 与 `GROUPS` 文案表（待接/施工中/等你补/已关）；归类与 `stateOf` 同源，CLOSED 优先 done；planned/building→施工中，needs-info→等你补，queued/未知→待接；四桶保序、不写盘。
+2. `docs/ux/todos-dev-borrow-analysis.md`：9 模式拆解 + 现状证据位置 + 排序表 + 本轮落地 + 刻意不借鉴 + 下一轮建议。
+门禁：`prove_issue_desk` +3（D48 混合归类、D48b 顺序/空桶、D48c 文案齐全）→ **117/0**。
+
+**验证**：`gate --all`（带 MoonBit PATH）**66/66**（45.3s）、`prove_issue_desk` 117/0、`prove_sidebar_summary` 39/0、`prove_content_workbench` 149/0、`prove_issue_loop` 75/0、`moon test` **460/460**、`eval_wechat --all` PASS、`harness_audit` 47/0、`check_harness` 128/0。
+
+**没做的**：未改 `renderMain` 列表结构（两态门禁 D12/D21/D24 保持原样）；未接界面分组渲染（运行时掉线，留待下一轮真机复验）；不做外部 CLI 编排 / SaaS 账号 / 云沙箱；别的会话文件一字未动。
+
+**产物**：`docs/ux/todos-dev-borrow-analysis.md`；`hosts/shared/issue_card.js` `groupsOf`；`D-072`（`D-060` 挪归档）；`facts.md` 79 行并入末条。
+
+**环境注记**：运行时 :7305 本轮掉线，桥接 `runtime_unreachable`；需求台侧栏「读不到需求列表」、主区回落空态是诚实兜底，非代码缺陷。`gate --all` 不带 MoonBit PATH 时 `prove_runtime_server`/`prove_gp96_progress` 报 PATH 假红。
+
+**下一轮建议**：① B1 界面排版：`renderMain` 接 `groupsOf`，非空组出小标题/胶囊，0 组省略；② B3 待确认关口 + 独立审核评估；③ B2 时间戳/耗时补齐；④ 运行时恢复后补真机复验。
