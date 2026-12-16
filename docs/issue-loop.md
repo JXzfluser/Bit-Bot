@@ -10,6 +10,7 @@
 | `bot:queued` | 刚建，等 Bot 接 | `open` |
 | `bot:planned` | 已出角色分工与验收标准 | `tick` |
 | `bot:building` | 某轮已认领，正在改 | `claim` |
+| `bot:review` | 证据已交，待验收（验收与关单分开，第 104–105 轮） | `submit` |
 | `bot:needs-info` | 正文太薄，退回问人 | `tick` |
 | `(closed)` | 证据过关，已关 | `close` |
 
@@ -35,7 +36,10 @@ node scripts/issue_loop.js tick --apply
 # 某轮认领
 node scripts/issue_loop.js claim 37 --round 52 --apply
 
-# 关单：只认证据
+# 交验收：证据过关 → 摘 building/planned/queued、加 bot:review、贴证据评论，不关单（第 105 轮）
+node scripts/issue_loop.js submit 37 --auto-evidence [--commit <sha>] [--dry-run]
+
+# 关单：只认证据（可从任意在办态包括 bot:review 直接关，并摘掉 bot:review）
 node scripts/issue_loop.js close 37 --evidence /tmp/ev.json
 
 # 巡检一轮：扫 bot:queued → 出计划 → 直接认领 → 落一张施工单

@@ -339,5 +339,48 @@ const autoRed = sh(["close", "7", "--auto-evidence", "--commit", HEAD], { env: O
 ok("P37 门禁有红 → 自动取证也不放行（rc=2 且点名 gate_red）", autoRed.code === 2 && /拒绝关单/.test(autoRed.out) && /gate_red/.test(autoRed.out), autoRed.out.slice(0, 120));
 ok("P37b 拒了就不调 gh issue close", read("closed.log") === "", read("closed.log"));
 
+/* ---- 第 105 轮：submit = 交验收（摘 building 加 bot:review，贴证据评论，不关单） ---- */
+resetLogs();
+writeFixture("issue-7.json", issue7);
+const subOK = sh(["submit", "7", "--auto-evidence", "--commit", HEAD], { env: ENV_GREEN });
+ok("P38 submit --auto-evidence → 加 bot:review、摘 building/planned/queued、不关单",
+  subOK.code === 0
+    && /issue edit 7 .*--add-label bot:review/.test(read("edits.log"))
+    && /--remove-label bot:building,bot:planned,bot:queued/.test(read("edits.log"))
+    && read("closed.log") === ""
+    && /已提交验收：#7/.test(subOK.out),
+  subOK.out.slice(0, 160) + " | edits=" + read("edits.log").trim());
+ok("P38b submit 也贴证据评论（评论里带 auto-evidence 取证）",
+  /auto-evidence|证据/.test(read("comments/7.md")));
+
+resetLogs();
+writeFixture("issue-7.json", issue7);
+const subRed = sh(["submit", "7", "--auto-evidence", "--commit", HEAD], { env: Object.assign({}, ENV_GREEN, { BITBOT_GATE_CMD: "node " + GATE_RED }) });
+ok("P39 门禁有红 → 拒绝交验收（rc=2、点名 gate_red、不摘标不加 review、不关单）",
+  subRed.code === 2 && /拒绝交验收/.test(subRed.out) && /gate_red/.test(subRed.out)
+    && read("edits.log") === "" && read("closed.log") === "",
+  subRed.out.slice(0, 140));
+
+resetLogs();
+writeFixture("issue-7.json", issue7);
+const subDry = sh(["submit", "7", "--auto-evidence", "--commit", HEAD, "--dry-run"], { env: ENV_GREEN });
+ok("P40 submit --dry-run 不写 GitHub（无 edit / 无评论 / 无 close），输出说明会置待验收",
+  subDry.code === 0 && read("edits.log") === "" && read("closed.log") === "" && read("comments/7.md") === ""
+    && /待验收/.test(subDry.out),
+  subDry.out.slice(0, 140));
+
+const usageOut = sh([]);
+ok("P40b 用法里有 submit 两行（--evidence / --auto-evidence）",
+  /submit <N> --evidence/.test(usageOut.out) && /submit <N> --auto-evidence/.test(usageOut.out));
+
+resetLogs();
+writeFixture("issue-7.json", issue7);
+const closeFromReview = sh(["close", "7", "--auto-evidence", "--commit", HEAD], { env: ENV_GREEN });
+ok("P40c close 行为不变：从任意在办态（含 review）仍可证据关单，并摘掉 bot:review",
+  closeFromReview.code === 0
+    && /issue close 7 --reason completed/.test(read("closed.log"))
+    && /--remove-label bot:building,bot:planned,bot:queued,bot:review/.test(read("edits.log")),
+  read("edits.log").trim());
+
 process.stdout.write("\nPASS=" + pass + " FAIL=" + fail + "\n");
 process.exit(fail === 0 ? 0 : 1);

@@ -13,6 +13,7 @@
  *   bot:queued   刚建，等 Bot 认领
  *   bot:planned  已出角色分工与验收标准，等某轮开工
  *   bot:building 某轮已认领并在改代码
+ *   bot:review   证据已交，待验收（submit 写入；验收与关单分开）
  *   bot:needs-info 正文不足以开工，退回问人
  *   (closed)     关单 —— close 子命令判过证据才允许
  *
@@ -707,6 +708,40 @@ function cmdClose(args) {
   return 0;
 }
 
+/* 第 105 轮（D-079 后续）：submit = 交验收。证据过关后摘 building/planned/queued、加 bot:review，
+   贴证据评论，**不关单** —— 验收与关单分开；close 仍可从 review 直接关（行为不变）。 */
+function cmdSubmit(args) {
+  const n = Number(args._[0]);
+  if (!n) { process.stderr.write("submit 需要 issue 号\n"); return 1; }
+  let ev = null;
+  if (args["auto-evidence"]) {
+    process.stdout.write("自动取证：现跑门禁与三项必查（不接受手填）\n");
+    ev = buildAutoEvidence(n, {
+      commit: args.commit,
+      say: (line) => process.stdout.write("  · " + line + "\n"),
+    });
+  } else {
+    const evPath = args.evidence ? path.resolve(String(args.evidence)) : "";
+    if (!evPath || !fs.existsSync(evPath)) { process.stderr.write("submit 需要 --evidence <文件> 或 --auto-evidence\n"); return 1; }
+    try { ev = JSON.parse(fs.readFileSync(evPath, "utf8")); }
+    catch (e) { process.stderr.write("证据不是合法 JSON：" + e.message + "\n"); return 2; }
+  }
+  const verdict = judgeEvidence(ev, { issue: n, repo: REPO });
+  const body = evidenceComment(n, ev, verdict);
+  if (!verdict.ok) {
+    process.stdout.write("拒绝交验收：" + verdict.codes.join(", ") + "\n");
+    for (const note of verdict.notes) process.stdout.write("  - " + note + "\n");
+    if (!args["dry-run"]) comment(n, body);
+    return 2;
+  }
+  process.stdout.write("证据过关：" + verdict.commit.slice(0, 8) + "，门禁 " + verdict.gates.length + " 组、改动 " + verdict.changed + " 个文件\n");
+  if (args["dry-run"]) { process.stdout.write("[dry-run] 不写 GitHub（会置为待验收 bot:review，不关单）\n"); return 0; }
+  comment(n, body);
+  editLabels(n, ["bot:review"], ["bot:building", "bot:planned", "bot:queued"]);
+  process.stdout.write("已提交验收：#" + n + " → 待验收（bot:review，未关单）\n");
+  return 0;
+}
+
 function cmdStatus() {
   const all = listAll();
   if (!all.length) { process.stdout.write("仓库里还没有 issue。\n"); return 0; }
@@ -857,6 +892,7 @@ function main(argv) {
     case "tick": return cmdTick(args);
     case "claim": return cmdClaim(args);
     case "drain": return cmdDrain(args);
+    case "submit": return cmdSubmit(args);
     case "close": return cmdClose(args);
     case "status": return cmdStatus();
     case "view": return cmdView(args);
@@ -869,6 +905,8 @@ function main(argv) {
         "  tick [--apply] [--issue N]",
         "  claim <N> [--apply] [--round 52]",
         "  close <N> --evidence ev.json [--dry-run]",
+        "  submit <N> --evidence ev.json [--dry-run]               证据过关 → 摘 building 加 bot:review（待验收），不关单",
+        "  submit <N> --auto-evidence [--commit <sha>] [--dry-run]",
         "  close <N> --auto-evidence [--commit <sha>] [--dry-run]  现跑门禁与三项必查，不接受手填",
         "  labels           # 补齐标签（只补缺的，正常 0 次写入）",
         "  status",

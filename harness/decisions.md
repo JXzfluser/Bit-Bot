@@ -1,15 +1,8 @@
-# 决策记录（本文件：D-068 ~ D-079；更早的 D-001 ~ D-067 见 `decisions-archive.md`）
+# 决策记录（本文件：D-069 ~ D-080；更早的 D-001 ~ D-068 见 `decisions-archive.md`）
 
 > 只写「以后会照着做」的结论：为什么这么定、边界在哪、怎么验证。
 > 新决策追加在末尾，编号递增；超过 80 行就把最老的挪进归档（归档只留痕，不改结论）。
 > 代码注释里提到 D-011 ~ D-015 的地方，去归档里查——编号不变。
-
-## D-068 审批要的是一句话，不是体检报告（2026-12-16，第 93 轮）
-背景：北极星分子是「人只审批」的闭环篇数，人这一步的动作是「看一篇，决定发不发」。条子上的作品卡给了封面、标题、`1507 字 · 1 张表 · 1 张图 · 人味 87` —— 全是**关于稿子的元数据**，没有一句「这篇讲什么」。7 篇待发并排摆在一个不会打开全文的人面前，等于让他凭字数投票。而摘要一直都在盘上（`meta.json.digest`，就是公众号小卡片那一句）：14/14 篇都有，22–46 字，5 秒读完。它从没被搬上过任何界面。
-决策：① 「一句话」是一个独立字段，不是界面自己截标题：`describeArticle` 带出 `brief / brief_src`，取自 `meta.digest`；没填摘要时退回正文第一句并标 `src="draft"`，标签写「一句话（正文首句）」，**不冒充摘要**；都没有就留空，不编。② 这一格只在「待审批」这一步出现：回填阅读数时卡片的主角是成绩（`pieceDone`），摘要会被 CSS 与 JS 两道藏掉。③ 条子布局：标题 → `一句话 · 引用行`（左侧 2px 竖线、12px、最多两行、全文进 `title`）→ 厚度行；标签不带框（右上已有「数据窗口」胶囊，再加一颗会让人以为都能点）。④ CLI 板同印一行「一句话：…」，终端也要能回答「这篇讲什么」。⑤ 三个字一句话也能否掉一篇：这一格的作用是让「不发」有依据，不是让人读完全文。
-边界：`digest` 是发表时的小卡片摘要，与标题、首图同属门面 —— 它不能替代正文质量判断（人真要否决内容还得打开成稿）；不自动生成摘要（生成本身就是写稿的活，且会让「摘要」和「正文」脱钩）。
-坑：`refreshWorkbenchStrip` 里 `const T = (k, d) => …` 声明在函数中段，在它之前调 `T()` 会撞 TDZ、整条 refresh 抛 `ReferenceError` 而条子停在上一次的样子 —— B92 的语法检查照样绿（语法没错，错在暂时性死区）。新加这一格时踩到了，已改成 `wavegT()` 兜底，并由 B111 按函数体顺序锁住。
-验收：`prove_content_workbench` B108–B111 → 149/0；`gate --all` 66/66、`moon test` 460/460；真机 1440×851 条子读数：`一句话 · 卡住我的不是模型能力，是选题这一步没有证据。`（`brief_src=digest`，行 `[544,707,477,17]`），`wb-piece-done` 切换时 `display` flex → none → flex。
 
 ## D-069 对话面只有一条中轴：卡、消息、输入卡、通知都在 525（2026-12-16，第 94 轮）
 背景：用户贴 1440×837 整屏说「布局乱」。CDP 实测不是观感：同一个对话四种左边（需求卡 334 / 消息列 522 / 输入卡 525 / 未配 key 通知 605），一条 `#banner.err.collapsed` 透明却占 44px，需求卡把「已关」说两遍（脚 `#56 · 已关` + 详情 `状态：已关`）、「在 GitHub 打开」被 flex 列拉成 674px 通栏居中，条子主键 24.5px 比次键 26.5px 矮。
@@ -76,3 +69,9 @@
 决策：① `issue_card.js`：`BOT_STATE.review="待验收"`；`GROUPS` 五态「待接/施工中/待验收/等你补/已关」（review 插在 doing 后）；`groupsOf` 返回五桶，`CLOSED` 仍优先 `done`；② 界面四处上色：侧栏色条 `.sbi-row[data-st="review"]` #7a5bd6、侧栏胶囊 `.sbi-st.review`、详情胶囊 `.im-dst[data-k="review"]` #6a4bc4、对话卡 `.bic-chip[data-st='review']`；主区两处分组循环加 `review`；③ `issue_loop.js` LABELS 加 `review`（色 b48ae0）+ close 摘标列表加 `bot:review`；④ **不**给自关单加人工闸：`close` 行为不变，`bot:review` 留给后续 `submit`/独立审核写路径。
 边界：本轮不新增写 `bot:review` 的子命令；真实 GitHub 暂无 `bot:review` 单，标签由 `issue_loop` 标签表在首次使用时建。
 验收：真机 `stateOf({labels:['bot:review']})`→`{key:'review',text:'待验收'}`；Chrome fixture 需求台四组含 `review:待验收/1`、侧栏 #66 行紫条+「待验收」、详情胶囊 `data-k=review`；`prove_issue_desk` 135→140/0（D48 系列改五态 + D54–D54e）；`gate --all` 66/66；`moon test` 460/460。
+
+## D-080 交验收是独立一步（submit），与关单分开（第 105 轮）
+- `issue_loop submit <n> --auto-evidence|--evidence` 复用 `close` 的证据闸；过了 → 贴证据评论 + 摘 building/planned/queued 加 `bot:review`，**不调 `gh issue close`**；不过 rc=2 贴评论不摘标。
+- `close` 行为不变（证据过关仍直接 `bot:done` + 关单，可从 review 直接关并摘 `bot:review`）；不给 Bot 自关单加人工闸。
+- 独立审核角色先不拆 `role/reviewer`（单人 + Bot，审核人就是用户）；等有「除用户外的人验收」再评估。
+- 验证：prove_issue_loop P38–P40c（75→81/0）；docs/issue-loop.md 状态机表与命令段同步。

@@ -5239,3 +5239,10 @@ check_harness            128/0
 **产物**：`harness/reports/2026-12-16-review-gate-state.md`；`D-079`（`D-067` 挪归档，主文件 78 行）；`facts.md` 79 行并入末条；截图 `harness/reports/shots/2026-12-16-r104-desk-review-group.png`。
 
 **下一轮建议**：① `issue_loop submit <n>` 写路径（摘 building 加 `bot:review`、贴证据评论、不关单）+ 独立审核角色口径文档；② 真机演练「回复 情报侦察员」是否真重跑；③ 明日 12-17 23:02 数据窗口到期回填阅读数；④ 服务端关单清残留 `bot:*` 标签（需拍板）。
+## 第 105 轮（2026-12-16）· issue_loop submit：待验收态的写路径（验收与关单分开）
+- 上一轮：104 轮补了 bot:review 五态 + 上色 + 标签表（提交 8f81ae1b）。当前最大阻塞：bot:review 无写路径，永远是空态。本轮目标：新增 `submit` 子命令。
+- 产品判断：验收与关单分开，`submit` 证据过关 → 贴证据评论 + 摘 building/planned/queued 加 `bot:review`、**不关单**；`close` 行为不变；拒绝 rc=2 贴评论不摘标。独立审核角色先不拆 `role/reviewer`（审核人就是用户）。
+- 任务拆分：① cmdSubmit + 分发 + 用法（issue_loop.js）② P38–P40c 行为门禁（prove_issue_loop.js 75→81）③ docs/issue-loop.md 状态机表与命令段 ④ 报告 + D-080（D-068 归档）+ facts 并入末行 + backlog 两行新 next。
+- 改动/产物：`scripts/issue_loop.js`、`scripts/prove_issue_loop.js`、`docs/issue-loop.md`、`harness/reports/2026-12-16-issue-submit-review.md`、`harness/decisions.md`（D-069 ~ D-080）、`harness/decisions-archive.md`（D-001 ~ D-068）、`harness/facts.md`、`harness/reports/auto-iterate-backlog.md`、本日志。
+- 验证：prove_issue_loop 81/0；eval_wechat --all PASS；harness_audit 47/0；check_harness 128/0；gate --all 66/66（45.1s）；moon test 460/460。
+- 未完成 / 下一轮建议：① 需求台/对话卡「交验收」入口（现在只有 CLI，UX 断点）② `issue_loop status` 单列 bot:review 计数 ③ 真机演练「回复 情报侦察员」是否真重跑 ④ 12-17 23:02 数据窗口到期回填阅读数 ⑤ 服务端清 #45 残留 bot:building 需拍板 ⑥ push 待用户发话。
