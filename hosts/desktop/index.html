@@ -516,6 +516,10 @@
               <summary class="cmd-fold-summary"><span data-i18n="cmdDuty">定时任务</span><span class="cmd-fold-count" id="cmd-duty-count"></span></summary>
               <div id="cmd-duty-list" class="cmd-list"></div>
             </details>
+            <details id="cmd-artifacts" class="cmd-fold cmd-side-card cmd-artifacts-card" open>
+              <summary class="cmd-fold-summary"><span data-i18n="cmdArtifactsTitle">最近成稿</span><span class="cmd-fold-count" id="cmd-artifacts-count"></span></summary>
+              <div id="cmd-artifacts-list" class="cmd-list"></div>
+            </details>
 
             <section id="cmd-settled" class="cmd-settled cmd-side-card" hidden>
               <div class="cmd-sec-head">
@@ -2148,11 +2152,15 @@
          「详情」的内容就是上面的 ri-head（群名 + 关闭），所以 tab 取这三段，
          顺序沿用稿子（资料库第三）也沿用现有 rail 的自上而下顺序。 -->
     <div class="ri-tabs" role="tablist" aria-label="群资料分区" data-i18n-aria="roomAriaInfoSection">
-      <button type="button" class="ri-tab" id="ri-tab-members" role="tab" data-tab="members" aria-controls="ri-panel-members" aria-selected="true" data-i18n="riMembers">成员</button>
+      <button type="button" class="ri-tab" id="ri-tab-artifacts" role="tab" data-tab="artifacts" aria-controls="ri-panel-artifacts" aria-selected="true" data-i18n="riArtifacts">产物</button>
+      <button type="button" class="ri-tab" id="ri-tab-members" role="tab" data-tab="members" aria-controls="ri-panel-members" aria-selected="false" data-i18n="riMembers">成员</button>
       <button type="button" class="ri-tab" id="ri-tab-routines" role="tab" data-tab="routines" aria-controls="ri-panel-routines" aria-selected="false" data-i18n="riRoutines">定时任务</button>
       <button type="button" class="ri-tab" id="ri-tab-library" role="tab" data-tab="library" aria-controls="ri-panel-library" aria-selected="false" data-i18n="riLibrary">资料库</button>
     </div>
-    <div class="ri-panel" id="ri-panel-members" data-panel="members" role="tabpanel" aria-labelledby="ri-tab-members">
+    <div class="ri-panel" id="ri-panel-artifacts" data-panel="artifacts" role="tabpanel" aria-labelledby="ri-tab-artifacts">
+      <div id="ri-artifact-list"></div>
+    </div>
+    <div class="ri-panel" id="ri-panel-members" data-panel="members" role="tabpanel" aria-labelledby="ri-tab-members" hidden>
       <div id="ri-member-list"></div>
       <!-- G-28 #4：成员管理的反馈行常驻面板内（不塞进临时表单），
            加人 / 移人的拒绝原因必须看得见。 -->
@@ -4474,6 +4482,7 @@
       } else {
         bodyEl.classList.add("bb-md");
         renderMarkdownBody(bodyEl, fenceText);
+        if (role === "assistant") decorateArtifactCard(el, bodyEl, fenceText);
       }
       // GP-14: quote chip when this row itself was a reply to another message.
       if (opts && opts.replyToText) {
@@ -4512,6 +4521,100 @@
       log.appendChild(el);
       log.scrollTop = log.scrollHeight;
       return el;
+    }
+
+    /* 第 116 轮（走查 NU-02）：回复里提到成稿文件时，不再只留一串不能点的路径。
+       识别 `articles/<slug>.md` / `.../articles/<slug>/article.html`，在消息气泡末尾
+       挂一张产物卡：预览成稿（应用内弹窗）、在浏览器打开。绝对路径在正文里收成文件名。 */
+    function decorateArtifactCard(el, bodyEl, text) {
+      if (!el || !bodyEl) return;
+      const raw = String(text || "");
+      const htmlMatch = raw.match(/\/[^\s`"'“”()（）]+?\/articles\/[^\s`"'“”()（）]+?\/article\.html/);
+      const mdMatch = raw.match(/articles\/[^\s`"'“”()（）]+?\.md/);
+      if (!htmlMatch && !mdMatch) return;
+      let slug = "";
+      if (htmlMatch) {
+        const m = htmlMatch[0].match(/\/articles\/([^/]+)\/article\.html$/);
+        if (m) slug = m[1];
+      }
+      if (!slug && mdMatch) {
+        const m = mdMatch[0].match(/articles\/(.+)\.md$/);
+        if (m) slug = m[1];
+      }
+      if (!slug) return;
+      const htmlAbs = htmlMatch ? htmlMatch[0] : "";
+      const mdRel = mdMatch ? mdMatch[0] : ("articles/" + slug + ".md");
+      if (bodyEl.querySelector('.bb-artifact-card[data-artifact-id="' + String(slug).replace(/"/g, '\\"') + '"]')) return;
+      if (htmlAbs) {
+        try {
+          const walker = document.createTreeWalker(bodyEl, NodeFilter.SHOW_TEXT);
+          let n = walker.nextNode();
+          while (n) {
+            if (n.nodeValue && n.nodeValue.indexOf(htmlAbs) >= 0) n.nodeValue = n.nodeValue.split(htmlAbs).join("article.html");
+            n = walker.nextNode();
+          }
+        } catch (_) {}
+      }
+      const card = document.createElement("div");
+      card.className = "bb-artifact-card";
+      card.dataset.artifactId = slug;
+      const icon = document.createElement("div");
+      icon.className = "bac-icon";
+      icon.setAttribute("aria-hidden", "true");
+      icon.textContent = wavegT("artifactFileIcon");
+      card.appendChild(icon);
+      const main = document.createElement("div");
+      main.className = "bac-main";
+      const kicker = document.createElement("div");
+      kicker.className = "bac-kicker";
+      kicker.textContent = wavegT("artifactKicker");
+      main.appendChild(kicker);
+      const titleEl = document.createElement("div");
+      titleEl.className = "bac-title";
+      const pretty = slug.replace(/^\d{8}-/, "").replace(/-/g, " ").trim() || "未命名成稿";
+      titleEl.textContent = pretty;
+      main.appendChild(titleEl);
+      const meta = document.createElement("div");
+      meta.className = "bac-meta";
+      meta.textContent = (htmlAbs ? "已排版 · " : "") + "可预览";
+      main.appendChild(meta);
+      card.appendChild(main);
+      const acts = document.createElement("div");
+      acts.className = "bac-actions";
+      const preview = document.createElement("button");
+      preview.type = "button";
+      preview.className = "bac-btn bac-primary";
+      preview.textContent = wavegT("artifactPreview");
+      preview.addEventListener("click", () => {
+        if (htmlAbs && typeof window.__bbOpenWxArticlePreview === "function") {
+          window.__bbOpenWxArticlePreview(slug, titleEl.textContent || pretty).catch(() => {});
+        } else if (typeof openArtifactLightboxByPath === "function") {
+          openArtifactLightboxByPath(mdRel, titleEl.textContent || pretty);
+        }
+      });
+      acts.appendChild(preview);
+      if (htmlAbs && window.bitbot && typeof window.bitbot.openArtifact === "function") {
+        const open = document.createElement("button");
+        open.type = "button";
+        open.className = "bac-btn";
+        open.textContent = wavegT("artifactOpenBrowser");
+        open.addEventListener("click", () => {
+          try { window.bitbot.openArtifact(htmlAbs); } catch (_) {}
+        });
+        acts.appendChild(open);
+      }
+      card.appendChild(acts);
+      bodyEl.appendChild(card);
+      /* 用内容工作台的真实标题替换从 slug 推出来的临时标题（拿到就拿，拿不到不挡预览）。 */
+      try {
+        if (window.bitbot && window.bitbot.wx && typeof window.bitbot.wx.list === "function") {
+          window.bitbot.wx.list().then((res) => {
+            const list = (res && res.articles) || [];
+            const hit = list.find((a) => a && String(a.id) === slug);
+            if (hit && hit.title) titleEl.textContent = String(hit.title);
+          }).catch(() => {});
+        }
+      } catch (_) {}
     }
 
     // Replica C1/C2: safe markdown rendering for model replies.
@@ -6210,7 +6313,59 @@
         }
       }
       reconcileChildren(box, desired);
+      renderRecentSessions(rows);
       renderUnreadMarks();
+    }
+
+    /* 第 116 轮（走查 NU-10）：Bot 视图里直接给一小段「最近对话」，
+       新建的会话（不是 DM）在侧栏就能看到、点得回来。群组视图下 CSS 隐藏它。 */
+    function renderRecentSessions(rows) {
+      const botList = document.getElementById("bot-list");
+      if (!botList || !botList.parentNode) return;
+      let box = document.getElementById("sb-recent-sessions");
+      if (!box) {
+        box = document.createElement("div");
+        box.id = "sb-recent-sessions";
+        box.className = "sb-recent";
+        botList.parentNode.insertBefore(box, botList.nextSibling);
+      }
+      const list = (Array.isArray(rows) ? rows : [])
+        .filter((s) => s && s.id && !/\s·\s*DM\s*$/i.test(String(s.title || "")))
+        /* 空白测试会话不占侧栏；当前刚新建的那条（哪怕 0 条消息）留着。 */
+        .filter((s) => String(s.id) === String(activeSessionId || "") || Number(s.message_count || 0) > 0)
+        .slice()
+        .sort((a, b) => String(b.updated_at || "").localeCompare(String(a.updated_at || "")))
+        .slice(0, 4);
+      box.textContent = "";
+      box.hidden = !list.length;
+      if (!list.length) return;
+      const head = document.createElement("div");
+      head.className = "sb-recent-head";
+      head.textContent = wavegT("sbRecentChats");
+      box.appendChild(head);
+      for (const s of list) {
+        const row = document.createElement("button");
+        row.type = "button";
+        row.className = "sb-recent-row" + (String(s.id) === String(activeSessionId || "") ? " active" : "");
+        row.dataset.sessionId = String(s.id);
+        const nm = document.createElement("span");
+        nm.className = "sb-recent-name";
+        const rawTitle = String(s.title || wavegT("newChat"));
+        const isDefault = /^(新建对话|新對話|New chat)$/i.test(rawTitle.trim());
+        const pv = String(s.preview || "").replace(/\s+/g, " ").trim();
+        nm.textContent = (isDefault && pv) ? (pv.length > 20 ? pv.slice(0, 20) + "…" : pv) : rawTitle;
+        row.appendChild(nm);
+        const tm = document.createElement("span");
+        tm.className = "sb-recent-time";
+        const when = String(s.updated_at || "");
+        const d = when ? new Date(when) : null;
+        tm.textContent = d && !Number.isNaN(d.getTime())
+          ? (d.getMonth() + 1) + "/" + d.getDate()
+          : "";
+        row.appendChild(tm);
+        row.addEventListener("click", () => { activateSessionById(String(s.id)).catch(() => {}); });
+        box.appendChild(row);
+      }
     }
 
     /* KP-07 · 会话行只有一个画法：新建走这里，复用也走这里，两条路画出来的
@@ -6796,6 +6951,25 @@
       if (composerRoom && composerRoom.id) return "room:" + String(composerRoom.id);
       return "s:" + String(activeSessionId || "none");
     };
+    /* 第 116 轮（走查 NU-10）：每个 Bot 记住「上次在聊的会话」。
+       新建对话建的会话标题是「新建对话」，不叫 `Bit Bot · DM`，以前点 Bit Bot
+       按标题精确匹配 ⇒ 永远回到旧 DM，新会话像丢了。 */
+    const BOT_LAST_SESSION_KEY = "bitbot.lastSessionByBot.v1";
+    function readBotSessionMap() {
+      try {
+        const o = JSON.parse(localStorage.getItem(BOT_LAST_SESSION_KEY) || "{}");
+        return (o && typeof o === "object" && !Array.isArray(o)) ? o : {};
+      } catch (_) { return {}; }
+    }
+    function rememberBotSession(botId, sid) {
+      if (!botId || !sid) return;
+      try {
+        const o = readBotSessionMap();
+        o[String(botId)] = String(sid);
+        localStorage.setItem(BOT_LAST_SESSION_KEY, JSON.stringify(o));
+      } catch (_) {}
+    }
+    window.__bbRememberBotSession = rememberBotSession;
     /* 对话渲染完（群转录 / 私聊转录）各调一次：把记着的需求卡挂回来。卡是添头，失败不打断渲染。 */
     function restoreIssueCards() {
       try {
@@ -9574,7 +9748,7 @@
       // 群资料面板只跟着当前打开的群；没有群就没有可管理的东西（面板本身
       // 也只在群聊 banner 出现时才有入口），这里静默返回而不是弹一句废话。
       if (!composerRoom || !composerRoom.id) return;
-      if (roomRailId !== composerRoom.id) setRoomRailTab("members"); // 换个群回到第一段
+      if (roomRailId !== composerRoom.id) setRoomRailTab("artifacts"); // 第 116 轮：入口叫「协作与产物」，先给成稿
       roomRailId = composerRoom.id;
       setPanel("room");
       await refreshRoomRail();
@@ -9628,9 +9802,122 @@
     }
     async function refreshRoomRail() {
       if (!roomRailId) return;
+      await renderRoomRailArtifacts();
       await renderRoomRailMembers();
       await renderRoomRailRoutines();
       await renderRoomRailLibrary();
+    }
+    /* ---- 第 116 轮（走查 NU-05）：群「协作与产物」里真的能看到产物 ----------
+       成稿由内容工作台写进 data/wechat-mp/articles/<id>/article.html；
+       这里读 wx.list() 的真实清单，预览复用群成稿弹窗（把 data-local 图片换成 data URL）。 */
+    function wxArticlePaths(id) {
+      let root = "";
+      try {
+        root = decodeURIComponent(String((window.location && window.location.pathname) || ""))
+          .replace(/\/hosts\/desktop\/index\.html$/, "");
+      } catch (_) { root = ""; }
+      const safeId = String(id || "");
+      return {
+        htmlAbs: root ? root + "/data/wechat-mp/articles/" + safeId + "/article.html" : "",
+        mdRel: "articles/" + safeId + ".md",
+      };
+    }
+    async function openWxArticlePreview(id, title) {
+      const p = wxArticlePaths(id);
+      if (!p.htmlAbs || !window.bitbot || typeof window.bitbot.readArtifact !== "function") return;
+      let art = null;
+      try { art = await window.bitbot.readArtifact(p.htmlAbs); } catch (_) { art = null; }
+      if (!art || art.ok === false || art.text == null) {
+        if (typeof openArtifactLightboxByPath === "function") openArtifactLightboxByPath(p.mdRel, title || id);
+        return;
+      }
+      let html = String(art.text || "");
+      const locals = [...new Set([...html.matchAll(/data-local="([^"]+)"/g)].map((m) => m[1]))];
+      for (const lp of locals) {
+        try {
+          const ir = await window.bitbot.readArtifact(lp);
+          if (ir && ir.ok && ir.data_url) html = html.split('data-local="' + lp + '"').join('src="' + ir.data_url + '"');
+        } catch (_) { /* 单张图读不到就留 alt */ }
+      }
+      let doc = null;
+      try { doc = new DOMParser().parseFromString(html, "text/html"); } catch (_) { doc = null; }
+      const body = doc && doc.body ? doc.body : null;
+      const text = body ? String(body.textContent || "").replace(/\s+/g, " ").trim() : "";
+      const sections = body ? body.querySelectorAll("h2").length : 0;
+      const chars = body ? String(body.textContent || "").replace(/\s+/g, "").length : 0;
+      const finalTitle = String(title || "").trim() || (text ? text.slice(0, 28) : String(id || "成稿"));
+      if (typeof roomOpenArtifact === "function") {
+        roomOpenArtifact({ html, title: finalTitle, text, sections, chars, path: "wechat-mp/articles/" + String(id || "") + "/article.html" });
+      } else if (typeof openArtifactLightboxByPath === "function") {
+        openArtifactLightboxByPath(p.htmlAbs, finalTitle);
+      }
+    }
+    window.__bbOpenWxArticlePreview = openWxArticlePreview;
+    async function renderRoomRailArtifacts() {
+      const host = document.getElementById("ri-artifact-list");
+      if (!host) return;
+      const api = window.bitbot && window.bitbot.wx && window.bitbot.wx.list;
+      if (typeof api !== "function") {
+        const e0 = document.createElement("div");
+        e0.className = "ri-empty";
+        e0.textContent = wavegT("riArtifactsUnavailable");
+        host.textContent = "";
+        host.appendChild(e0);
+        return;
+      }
+      let res = null;
+      try { res = await api(); } catch (_) { res = null; }
+      const rows = (res && res.ok !== false && Array.isArray(res.articles)) ? res.articles.slice(0, 8) : null;
+      host.textContent = "";
+      if (!rows) {
+        const e1 = document.createElement("div");
+        e1.className = "ri-empty";
+        e1.textContent = wavegT("riArtifactsUnavailable");
+        host.appendChild(e1);
+        return;
+      }
+      if (!rows.length) {
+        const e2 = document.createElement("div");
+        e2.className = "ri-empty";
+        e2.textContent = wavegT("riArtifactsEmpty");
+        host.appendChild(e2);
+        return;
+      }
+      for (const a of rows) {
+        const id = String((a && a.id) || "");
+        const title = String((a && a.title) || id || "");
+        const row = document.createElement("div");
+        row.className = "ri-item";
+        const nm = document.createElement("div");
+        nm.className = "ri-name";
+        nm.textContent = title;
+        row.appendChild(nm);
+        const meta = document.createElement("div");
+        meta.className = "ri-meta";
+        meta.textContent = [String((a && (a.status || a.stage_cn || a.stage)) || ""), String((a && a.created_at) || "").slice(0, 10)].filter(Boolean).join(" · ");
+        row.appendChild(meta);
+        const act = document.createElement("div");
+        act.className = "ri-row";
+        const view = document.createElement("button");
+        view.type = "button";
+        view.className = "bb-btn bb-btn-primary";
+        view.textContent = wavegT("roomArtPreview");
+        view.addEventListener("click", () => { openWxArticlePreview(id, title).catch(() => {}); });
+        act.appendChild(view);
+        const pathObj = wxArticlePaths(id);
+        if (pathObj.htmlAbs && window.bitbot && typeof window.bitbot.openArtifact === "function") {
+          const open = document.createElement("button");
+          open.type = "button";
+          open.className = "bb-btn";
+          open.textContent = wavegT("riLibOpen");
+          open.addEventListener("click", async () => {
+            try { await window.bitbot.openArtifact(pathObj.htmlAbs); } catch (_) {}
+          });
+          act.appendChild(open);
+        }
+        row.appendChild(act);
+        host.appendChild(row);
+      }
     }
     /* G-28 #4「团队详情抽屉 · 成员管理」的渲染与写入口。
        成员行 = 头像 + 名字/职责 + 移除；移除在只剩 2 人时置灰（2 人是群聊
@@ -9674,7 +9961,10 @@
       const parts = desc.split(/[。\n]/).map((s) => s.trim()).filter(Boolean);
       const pick = parts.find((p) => p.length > 6 && !/^你是/.test(p)) || "";
       if (!pick) return "";
-      return pick.length > 56 ? pick.slice(0, 56) + "…" : pick;
+      const plainPick = (typeof window.__bbPlainBotCopy === "function")
+        ? window.__bbPlainBotCopy(pick)
+        : pick.replace(/按\s*voice\.md\s*的语气/gi, "按语气规范").replace(/\s*voice\.md\s*/gi, "语气规范").replace(/\s*\bbriefs?\b\s*/gi, "选题单");
+      return plainPick.length > 56 ? plainPick.slice(0, 56) + "…" : plainPick;
     }
     async function renderRoomRailMembers() {
       const host = document.getElementById("ri-member-list");
@@ -11674,7 +11964,10 @@
       resetTurnIndicators();
       /* 输入框要说清「在跟谁说话」：DM 用对方名字，群/其它用通用文案。 */
       try {
-        const dmWho = /^(.+?)\s*·\s*DM$/.exec(String((got.session && got.session.title) || "").trim());
+        const sessTitle = String((got.session && got.session.title) || "").trim();
+        const dmMatch = /^(.+?)\s*·\s*DM$/.exec(sessTitle);
+        const isBlankTitle = /^(新建对话|新對話|New chat)$/i.test(sessTitle);
+        const dmWho = dmMatch || (isBlankTitle ? ["", "Bit Bot"] : null);
         window.__dmWho = dmWho ? dmWho[1].trim() : "";
         const box0 = document.querySelector("#composer #text");
         if (box0) box0.placeholder = dmWho ? "给 " + dmWho[1].trim() + " 发消息…" : t("placeholder");
@@ -13359,6 +13652,26 @@
       } catch (_) {}
     }
 
+    /* 第 116 轮（走查 NU-10）：默认标题「新建对话」在第一句发出后改成一句 18 字短标题，
+       历史列表里认得出是哪次对话（不改用户自定义标题）。 */
+    async function maybeAutoTitleSession(text) {
+      const cur = String(activeSessionTitle || "").trim();
+      if (!activeSessionId || !/^(新建对话|新對話|New chat)$/i.test(cur)) return;
+      let t = String(text || "").replace(/\s+/g, " ").trim();
+      if (!t) return;
+      t = t.split(/[。！？!?\n]/)[0].replace(/^(你好|请|帮我|给我|我想|我要)/, "").trim() || t;
+      t = t.slice(0, 18).trim();
+      if (!t || !window.bitbot.sessions.rename) return;
+      try {
+        const r = await window.bitbot.sessions.rename(activeSessionId, t);
+        if (r && r.ok !== false) {
+          activeSessionTitle = t;
+          await refreshSessions();
+        }
+      } catch (_) { /* 改名失败不影响对话 */ }
+    }
+    window.__bbMaybeAutoTitleSession = maybeAutoTitleSession;
+
     async function refreshSessions() {
       if (!window.bitbot.sessions) return;
       // KP-07 · 整份重画走 surface.read：回包带 rev，Host 那侧本窗口的基线也
@@ -14213,6 +14526,9 @@
           userEl.dataset.clientMid = String(sendCmd.client_msg_id);
           paintSendState(userEl, sendCmd);
         }
+        if (!settingsAction) {
+          try { window.__bbMaybeAutoTitleSession && window.__bbMaybeAutoTitleSession(text); } catch (_) {}
+        }
       }
       sendBtn.disabled = true;
       if (turnCancelBtn) turnCancelBtn.hidden = false;
@@ -14228,7 +14544,7 @@
            是「它一开始就没超时」，而界面确实先说过「没等到回执」。 */
         if (settled.corrected) {
           const lateS = Math.max(0, Math.round((Number(cmd.settled_at_ms) - Number(cmd.sent_at_ms)) / 1000));
-          sendNote(userEl, wavegT("sendLateNote") + " " + lateS + "s");
+          sendNote(userEl, wavegT("sendLateNote"));
         }
         if (cmd.state === SEND_STATE.Durable) attachMessageActions(userEl, "user", text);
         // 落库指针和自己那条对不上时，真 id 仍要挂上（Reply/反应 得有据可指），
@@ -18937,6 +19253,7 @@
       const title = String(session.title || "");
       let botId = botIdForDmTitle(title);
       let botName = String(title.match(/^(.*?)\s*·\s*(?:DM|对话)\s*$/i)?.[1] || "").trim();
+      if (!botName && /^(新建对话|新對話|New chat)$/i.test(title.trim())) botName = "Bit Bot";
       if (!botName) return;
       if (!botId) {
         let list = (botState && Array.isArray(botState.bots) && botState.bots) || [];
@@ -18952,7 +19269,9 @@
           if (hit.name) botName = String(hit.name);
         }
       }
-      if (!botId || botId === activeBotId) return;
+      if (!botId) return;
+      /* 即使 activeBotId 已经是它，也要把头部胶囊对齐：reload 后变量可能是默认值，
+         显示层还停在上一轮点开的 Bot（新用户走查 NU-01/10 的头像/标题错位）。 */
       activeBotId = botId;
       const info = botInfoById[botId] || {};
       try {
@@ -18977,6 +19296,8 @@
           .trim();
       }
       if (!role) role = "bot";
+      if (typeof window.__bbPlainBotCopy === "function") role = window.__bbPlainBotCopy(role);
+      else role = String(role).replace(/按\s*voice\.md\s*的语气/gi, "按语气规范").replace(/\s*voice\.md\s*/gi, "语气规范").replace(/\s*\bbriefs?\b\s*/gi, "选题单");
       const tags = Array.isArray(b && b.tags) ? b.tags : [];
       return (
         role +
@@ -19445,8 +19766,12 @@
       const dmTitle = (b.name || b.id) + " · DM";
       (async () => {
         const list = await window.bitbot.sessions.list().catch(() => null);
-        const existing = ((list && list.sessions) || []).find((s) => s.title === dmTitle);
+        const allRows = (list && list.sessions) || [];
+        const map = readBotSessionMap();
+        const remembered = map[String(b.id)] ? allRows.find((s) => String(s.id) === String(map[String(b.id)])) : null;
+        const existing = remembered || allRows.find((s) => s.title === dmTitle);
         if (existing) {
+          rememberBotSession(b.id, existing.id);
           const r = await window.bitbot.sessions.setActive(existing.id);
           if (r && r.ok) {
             activeSessionId = existing.id;
@@ -19460,6 +19785,7 @@
           }
           activeSessionId = created.session.id;
           activeSessionTitle = String(created.session.title || dmTitle);
+          rememberBotSession(b.id, created.session.id);
         }
         await loadActiveSessionTranscript();
         const lst = await window.bitbot.sessions.list();
@@ -19695,7 +20021,7 @@
         chip.textContent = "#" + t;
         tagsEl.appendChild(chip);
       }
-      descEl.textContent = bot.description || "";
+      descEl.textContent = (typeof window.__bbPlainBotCopy === "function") ? window.__bbPlainBotCopy(bot.description || "") : (bot.description || "");
       if (notifyEl) {
         notifyEl.disabled = false;
         notifyEl.checked = d.notifications !== false;
@@ -23033,6 +23359,12 @@
         bmOpenWecom: "去企业微信关联",
         mcManagerHint: "要让群里同事直接找机器人说话，去机器人管理。",
         newChat: "新建对话",
+        newChatGroup: "新建群聊",
+        artifactFileIcon: "文",
+        artifactKicker: "成稿产物",
+        artifactPreview: "预览成稿",
+        artifactOpenBrowser: "浏览器打开",
+        sbRecentChats: "最近对话",
         chats: "会话",
         bots: "Bot 列表",
         newBot: "新建 Bot",
@@ -23083,7 +23415,7 @@
         failSendPrefix: "发送失败：",
         sendUnmatchedNote: "落库回来的不是这一条，先别当已送达",
         sendExpiredNote: "等太久没回执，这条还没确认",
-        sendLateNote: "这条其实送到了，回执迟了",
+        sendLateNote: "已确认送达，刚才只是确认慢了一点",
         failProviderUnconfigured: "未配置模型",
         failEmptyText: "消息内容为空",
         failKernelJson: "内核返回无法解析",
@@ -23732,6 +24064,7 @@
         cmdActiveTitle: "要你拍板",
         cmdRunningTitle: "在跑的",
         cmdDoneTitle: "已完成",
+        cmdArtifactsTitle: "最近成稿",
         cmdMoreCount: "还有 {n} 件",
         appRailAria: "主导航",
         appDomainChat: "对话",
@@ -24053,6 +24386,9 @@
         riFormSave: "添加",
         riFormCancel: "取消",
         riLibrary: "资料库",
+        riArtifacts: "产物",
+        riArtifactsEmpty: "还没有成稿产物",
+        riArtifactsUnavailable: "读不到成稿列表",
         riLibEmpty: "这个群还没有资料库。",
         riLibUnreadable: "资料库读取失败（群存储不可读）。",
         riLibOpen: "打开",
@@ -25116,6 +25452,12 @@
         bmOpenWecom: "去企業微信關聯",
         mcManagerHint: "要讓群組同事直接找機器人說話，去機器人管理。",
         newChat: "新對話",
+        newChatGroup: "新建群聊",
+        artifactFileIcon: "文",
+        artifactKicker: "成稿產物",
+        artifactPreview: "預覽成稿",
+        artifactOpenBrowser: "瀏覽器開啟",
+        sbRecentChats: "最近對話",
         chats: "工作",
         bots: "Bot 清單",
         newBot: "新建立 Bot",
@@ -25166,7 +25508,7 @@
         failSendPrefix: "發送失敗：",
         sendUnmatchedNote: "落庫回來的不是這一條，先別當已送達",
         sendExpiredNote: "等太久沒回執，這條還沒確認",
-        sendLateNote: "這條其實送到了，回執遲了",
+        sendLateNote: "已確認送達，剛才只是確認慢了一點",
         failProviderUnconfigured: "未設定模型",
         failEmptyText: "訊息內容為空",
         failKernelJson: "內核返回無法解析",
@@ -25810,6 +26152,7 @@
         cmdActiveTitle: "要你拍板",
         cmdRunningTitle: "在跑的",
         cmdDoneTitle: "已完成",
+        cmdArtifactsTitle: "最近成稿",
         cmdMoreCount: "還有 {n} 件",
         appRailAria: "主導航",
         appDomainChat: "對話",
@@ -26131,6 +26474,9 @@
         riFormSave: "新增",
         riFormCancel: "取消",
         riLibrary: "資料庫",
+        riArtifacts: "產物",
+        riArtifactsEmpty: "還沒有成稿產物",
+        riArtifactsUnavailable: "讀不到成稿列表",
         riLibEmpty: "這個群還沒有資料庫。",
         riLibUnreadable: "資料庫讀取失敗（群儲存不可讀）。",
         riLibOpen: "開啟",
@@ -27194,6 +27540,12 @@
         bmOpenWecom: "Link via WeCom",
         mcManagerHint: "To let teammates in a chat talk to a bot, open Bots.",
         newChat: "New chat",
+        newChatGroup: "New group chat",
+        artifactFileIcon: "Doc",
+        artifactKicker: "Draft artifact",
+        artifactPreview: "Preview draft",
+        artifactOpenBrowser: "Open in browser",
+        sbRecentChats: "Recent chats",
         chats: "Chats",
         bots: "Bots",
         newBot: "New Bot",
@@ -27244,7 +27596,7 @@
         failSendPrefix: "Send failed: ",
         sendUnmatchedNote: "The stored row is not this one — not marked delivered",
         sendExpiredNote: "No receipt yet — this message is unconfirmed",
-        sendLateNote: "This one did arrive — the receipt was late by",
+        sendLateNote: "Delivered — confirmation just took a moment longer",
         failProviderUnconfigured: "No model configured",
         failEmptyText: "Message is empty",
         failKernelJson: "Kernel returned unparseable output",
@@ -27888,6 +28240,7 @@
         cmdActiveTitle: "Needs you",
         cmdRunningTitle: "Running",
         cmdDoneTitle: "Completed",
+        cmdArtifactsTitle: "Recent drafts",
         cmdMoreCount: "{n} more",
         appRailAria: "Main navigation",
         appDomainChat: "Chat",
@@ -28209,6 +28562,9 @@
         riFormSave: "Add",
         riFormCancel: "Cancel",
         riLibrary: "Library",
+        riArtifacts: "Artifacts",
+        riArtifactsEmpty: "No drafts yet",
+        riArtifactsUnavailable: "Could not read drafts",
         riLibEmpty: "This group has no library yet.",
         riLibUnreadable: "Library could not be read (group store unreadable).",
         riLibOpen: "Open",
@@ -30199,8 +30555,13 @@
       if (composerRoom) exitRoomChat();
       const r = await window.bitbot.sessions.setActive(sid);
       if (!r || !r.ok) return;
+      let list0 = null;
+      try { list0 = await window.bitbot.sessions.list(); } catch (_) { list0 = null; }
       coldHome = false;
       activeSessionId = sid;
+      const srow = (list0 && list0.sessions || []).find((x) => x && String(x.id) === String(sid));
+      const bId = (srow && (botIdForDmTitle(srow.title) || (/^(新建对话|新對話|New chat)$/i.test(String(srow.title||"").trim()) ? activeBotId || "agent-bit" : ""))) || "";
+      if (bId) rememberBotSession(bId, sid);
       delete unreadBySession[sid];
       const total = Object.values(unreadBySession).reduce((a, b) => a + b, 0);
       if (window.bitbot.badge) await window.bitbot.badge.set(total).catch(() => {});
@@ -30902,12 +31263,28 @@
         // 会话是点进 Bot 之后才有的产物），但作为程序化能力保留——E2E 门禁
         // 的"干净会话"夹具走这里，不再占用 UI 按钮。
         const startBlankSession = async () => {
+          /* 第 116 轮（走查 NU-01）：不管从群聊还是单聊点「新建对话」，先彻底退出群态，
+             否则会出现「正文是 Bit Bot 欢迎语、聊天头却写着群名、输入框提示在群里发消息」。 */
+          if (composerRoom) exitRoomChat();
           const created = await window.bitbot.sessions.create(wavegT("newChat"));
           if (created && created.ok) {
             coldHome = false;
             muteLlmStream = false;
             activeSessionId = created.session.id;
             activeSessionTitle = String(created.session.title || "");
+            activeBotId = "agent-bit";
+            if (window.__bbRememberBotSession) window.__bbRememberBotSession("agent-bit", activeSessionId);
+            try {
+              const bbRow = document.querySelector('#bot-list .sess-row[data-agent-id="agent-bit"]');
+              const bb = (bbRow && bbRow.__bot) || { id: "agent-bit", name: "Bit Bot" };
+              updateBotPill(bb.name || "Bit Bot", bb.id || "agent-bit", bb.avatar_data_url);
+              markPillBot(bb.id || "agent-bit");
+            } catch (_) { /* 头部身份是表现层，失败不挡新会话 */ }
+            try { window.__dmWho = "Bit Bot"; } catch (_) {}
+            document.body.classList.remove("v16-room-active");
+            try { if (typeof window.__v16SyncIdentity === "function") window.__v16SyncIdentity(); } catch (_) {}
+            const boxNew = document.querySelector("#composer #text");
+            if (boxNew) boxNew.placeholder = "给 Bit Bot 发消息…";
             log.innerHTML = welcomeMarkup(wavegT("chatCreatedHint"));
             await refreshSessions();
             await refreshConfigGate();
@@ -30936,6 +31313,10 @@
                 m.appendChild(b);
               };
               mk("newChat", "新建对话", () => { startBlankSession(); });
+              mk("newChatGroup", "新建群聊", () => {
+                if (typeof window.__bbOpenGroupCreate === "function") window.__bbOpenGroupCreate();
+                else if (typeof openGroupCreate === "function") openGroupCreate();
+              });
               mk("newBot", "新建 Bot", () => { openBotCreateForm(); });
               document.body.appendChild(m);
               document.addEventListener("click", (ev) => {
@@ -33594,7 +33975,10 @@
     put(T("imTook") || "用时", spent);
     /* 谁来做：角色名单放在这里，不在侧栏 42% 的窄列里被截成省略号 */
     const IC = window.__bitbotIssueCard;
-    const roster = (IC && typeof IC.rosterOf === "function") ? IC.rosterOf(pack.labels || []) : "";
+    let roster = (IC && typeof IC.rosterOf === "function") ? IC.rosterOf(pack.labels || []) : "";
+    if (IC && typeof IC.isContentIssue === "function" && IC.isContentIssue(pack)) {
+      roster = (typeof IC.contentRoster === "function" ? IC.contentRoster() : "选题 · 主笔 · 审校 · 排版");
+    }
     put(T("imRoles") || "分工", roster);
     imDetail.appendChild(meta);
 
@@ -33665,11 +34049,12 @@
       setView("chats");
       setTimeout(() => {
         const ui = window.__bitbotIssueCardUi;
-        if (ui && typeof ui.focus === "function") ui.focus(n);
+        if (ui && typeof ui.openInChat === "function") ui.openInChat(n);
+        else if (ui && typeof ui.focus === "function") ui.focus(n);
       }, 0);
     });
     acts.appendChild(openChat);
-    if (pack.url) {
+    if (pack.url && !(IC && typeof IC.isContentIssue === "function" && IC.isContentIssue(pack))) {
       const ghBtn = document.createElement("button");
       ghBtn.type = "button";
       ghBtn.className = "im-act";
@@ -33968,7 +34353,11 @@
     ".bb-icard{width:100%;max-width:var(--content-max,720px);margin:10px auto 14px;border:1px solid var(--line);border-radius: var(--radius-md,12px);background:var(--surface);padding:12px 14px;display:flex;flex-direction:column;gap:8px}",
     ".bb-icard[data-open='0'] .bic-input{display:none}",
     ".bb-icard[data-open='0'] .bic-label{display:none}",
-    ".bb-icard[data-open='0'] .bic-btn{display:none}",
+    /* 第 116 轮（新用户走查 NU-03）：默认收成一行，但「建单 / 忽略」留在原地可点；
+       「修改」才展开表单。表单不再每轮抢在回复前面盖住对话。 */
+    ".bb-icard:not([data-open='0']) .bic-edit{display:none}",
+    ".bic-edit{margin-left:2px;border:0;background:transparent;color:var(--accent);cursor:pointer;font-size:var(--fs-13);padding:2px 4px;border-radius:6px}",
+    ".bic-edit:hover{background:var(--hover,var(--input-bg))}",
     /* 挂上单之后草稿表单就死了：标题/正文输入框与标签不许再露（即便 open 被翻开）。 */
     ".bb-icard[data-has-issue]:not([data-has-issue='0']) .bic-input{display:none}",
     ".bb-icard[data-has-issue]:not([data-has-issue='0']) .bic-label{display:none}",
@@ -34088,12 +34477,14 @@
   /* 一张卡：head（谁说的）+ 可改的标题/正文 + 建单/忽略 + 状态详情。 */
   function buildCard(draft) {
     const wrap = node("div", "bb-icard");
-    wrap.dataset.open = "1";
+    wrap.dataset.open = "0";
     wrap.dataset.hasIssue = "0";
 
     const head = node("div", "bic-head");
     head.appendChild(node("span", "bic-title-tag", "需求卡"));
-    const headInfo = node("span", "bic-head-info", "识别到一条需求 · 确认后建单（不代你点）");
+    const draftTitle = String((draft && draft.title) || "").trim();
+    const headInfo = node("span", "bic-head-info", draftTitle ? "需求：" + draftTitle : "识别到一条需求 · 确认后建单（不代你点）");
+    if (draft && draft.body) headInfo.title = String(draft.body);
     head.appendChild(headInfo);
     /* 第 94 轮：状态只写一处。挂上单之后它是头里的一颗胶囊（已关 / 开发中 / 待接），
        原来脚上一行「#56 · 已关」+ 详情再一行「状态：已关」，同一件事说两遍。 */
@@ -34104,6 +34495,14 @@
     x.type = "button";
     x.title = "收起这张卡";
     head.appendChild(x);
+    const edit = node("button", "bic-edit", "修改");
+    edit.type = "button";
+    edit.title = "展开修改标题和正文";
+    edit.addEventListener("click", () => {
+      wrap.dataset.open = wrap.dataset.open === "0" ? "1" : "0";
+      if (wrap.dataset.open === "1") { try { t.focus(); } catch (_) {} }
+    });
+    head.appendChild(edit);
     wrap.appendChild(head);
 
     const tLabel = node("div", "bic-label", "标题（一句话说清要什么）");
@@ -34219,7 +34618,7 @@
         });
         detail.appendChild(inDesk);
       }
-      if (issue && issue.url) {
+      if (issue && issue.url && !(I && typeof I.isContentIssue === "function" && I.isContentIssue(issue))) {
         const open = node("button", "bic-more", "在 GitHub 打开");
         open.type = "button";
         open.addEventListener("click", () => {
@@ -34423,6 +34822,32 @@
 
   window.__bitbotIssueCardUi = { appendCard, fromDraft, focus, restore };
 
+  /* 第 116 轮（走查 NU-09）：需求详情点「在对话里打开」要回到建单时那个会话，
+     不是当前碰巧打开的那个（比如需求台是在群里打开的）。卡记录按对话键存了
+     `s:<sessionId>`，这里按单号反查出源会话并切过去。 */
+  async function openInChat(n) {
+    const num = Number(n);
+    if (!num) return;
+    let sid = "";
+    try {
+      const all = readCardStore();
+      for (const key of Object.keys(all)) {
+        const list = Array.isArray(all[key]) ? all[key] : [];
+        if (list.some((e) => Number(e && e.num) === num) && /^s:/.test(key)) {
+          sid = key.slice(2);
+          break;
+        }
+      }
+    } catch (_) { sid = ""; }
+    if (sid && sid !== "none") {
+      try {
+        if (typeof window.activateSessionById === "function") await window.activateSessionById(sid);
+      } catch (_) { /* 切不过去时留在当前对话，卡仍会挂出来 */ }
+    }
+    focus(num);
+  }
+  window.__bitbotIssueCardUi.openInChat = openInChat;
+
   /* 识别：发送那一刻读一遍输入框（捕获阶段，赶在发送逻辑清空之前）。
      只做「多给一张卡」，不改发送行为 —— 卡可以忽略。 */
   function maybeFromComposer() {
@@ -34447,6 +34872,22 @@
       return;
     }
     if (!I.looksLikeRequest(raw)) return;
+    /* 第 116 轮（走查 NU-03）：一次对话里已经有未处理的草稿卡 ⇒ 只更新它，不再叠第二张；
+       已经有建好的卡（上一轮刚建单）而这句只是继续追问/要全文 ⇒ 不再自动弹新卡。 */
+    const pending = document.querySelector('.bb-icard[data-has-issue="0"]');
+    const issued = document.querySelector('.bb-icard:not([data-has-issue="0"])');
+    if (issued && /^(请|继续|把|再|然后|另外|还有|给|直接|就按|好的|嗯)/.test(raw)) return;
+    if (pending) {
+      const d = I.draftFromText(raw);
+      const ti = pending.querySelector("input.bic-title");
+      const bo = pending.querySelector("textarea.bic-body");
+      const hi = pending.querySelector(".bic-head-info");
+      if (ti) ti.value = d.title;
+      if (bo) bo.value = d.body;
+      if (hi) { hi.textContent = d.title ? "需求：" + d.title : "识别到一条需求 · 确认后建单（不代你点）"; hi.title = d.body || ""; }
+      pending.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      return;
+    }
     setTimeout(() => appendCard(I.draftFromText(raw)), 80);
   }
   document.addEventListener("click", (e) => {
@@ -34461,5 +34902,33 @@
   }, true);
 })();
 </script>
+<style id="bb-round116-css">
+/* ---- 第 116 轮（新用户走查 NU-02/05/10） ---- */
+.bb-artifact-card{display:flex;align-items:center;gap:12px;width:100%;margin:12px 0 4px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface);box-sizing:border-box}
+.bac-icon{flex:0 0 auto;width:34px;height:34px;border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,var(--surface));border:1px solid color-mix(in srgb,var(--accent) 28%,var(--line))}
+.bac-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.bac-kicker{font-size:var(--fs-12,12px);color:var(--accent);font-weight:600}
+.bac-title{font-size:var(--text-sm,13px);color:var(--ink);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bac-meta{font-size:var(--fs-12,12px);color:var(--muted)}
+.bac-actions{flex:0 0 auto;display:flex;gap:6px;align-items:center}
+.bac-btn{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:8px;padding:5px 10px;font-size:var(--fs-12,12px);cursor:pointer;white-space:nowrap}
+.bac-btn:hover{border-color:var(--accent);color:var(--accent)}
+.bac-btn.bac-primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+#sb-recent-sessions{margin:4px 0 8px;padding:0 2px}
+body.v16-view-rooms #sb-recent-sessions,body.v16-issues-view #sb-recent-sessions{display:none!important}
+.sb-recent-head{font-size:var(--fs-12,12px);color:var(--muted);padding:4px 8px 2px}
+.sb-recent-row{display:flex;align-items:center;gap:8px;width:100%;border:0;background:transparent;color:var(--ink);text-align:left;padding:6px 8px;border-radius:8px;cursor:pointer;font-size:var(--text-sm,13px)}
+.sb-recent-row:hover,.sb-recent-row.active{background:var(--hover,var(--input-bg))}
+.sb-recent-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sb-recent-time{flex:0 0 auto;font-size:var(--fs-12,12px);color:var(--muted)}
+.cmd-art-row{display:flex;align-items:center;gap:8px;padding:7px 2px;border-bottom:1px solid var(--line)}
+.cmd-art-row:last-child{border-bottom:0}
+.cmd-art-main{flex:1;min-width:0}
+.cmd-art-title{font-size:var(--text-sm,13px);color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cmd-art-meta{font-size:var(--fs-12,12px);color:var(--muted);margin-top:2px}
+#room-rail .ri-tabs{display:flex;gap:4px;flex-wrap:nowrap;overflow-x:auto}
+#room-rail .ri-tab{white-space:nowrap}
+@media (max-width:900px){.bac-actions{flex-direction:column;align-items:stretch}}
+</style>
 </body>
 </html>

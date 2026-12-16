@@ -178,6 +178,7 @@ const CHANNEL_TO_METHOD = {
   "bitbot:prompts": "prompts",
   "bitbot:dags": "dags",
   "bitbot:daemon:status": "daemon.status",
+  "bitbot:wx:list": "wechat.pipeline.list",
   "bitbot:wx:board": "wechat.pipeline.board",
   "bitbot:wx:article": "wechat.pipeline.get",
   "bitbot:wx:attest": "wechat.pipeline.attest",

@@ -47,14 +47,26 @@
     return true;
   }
 
-  /* 只搬用户原话：标题取第一个非空行（去掉列表符号，≤90），正文是全文（≤4000）。
+  /* 只搬用户原话：标题取第一个非空行（去掉列表符号，压成一句短标题 ≤24 字），正文是全文（≤4000）。
+     大段提问直接当标题会被 GitHub / 侧栏截成半句话；标题只留首句，细节留在正文里。
      不替人扩写验收标准 —— 那是分工那一棒的事。 */
   function draftFromText(text) {
     const body = String(text || "").trim().slice(0, 4000);
     const firstLine = body.split("\n").map((l) => l.trim()).filter(Boolean)[0] || "";
-    const title = firstLine.replace(/^[-*+·\d.、)\s]+/, "").slice(0, 90);
+    let first = firstLine.replace(/^[-*+·\d.、)\s]+/, "").trim();
+    first = first.split(/[。！？!?]/)[0].trim();
+    const title = first.length > 24 ? first.slice(0, 24).trim() : first;
     return { title, body };
   }
+
+  /* 内容侧需求：标题/正文说的是文章、成稿、公众号这类事时，分工不该沿用研发四棒
+     （产品/架构/实现/验证），也不该把用户往 GitHub 上带。纯函数，两处界面共用。 */
+  function isContentIssue(issue) {
+    const it = issue || {};
+    const text = String(it.title || "") + " " + String(it.body || "");
+    return /文章|成稿|稿子|稿件|公众号|推文|选题|排版|封面|审校|主笔|写作|内容|草稿|发布|推文|长文|文案/.test(text);
+  }
+  function contentRoster() { return "选题 · 主笔 · 审校 · 排版"; }
 
   const BOT_STATE = {
     queued: "待接",
@@ -85,7 +97,8 @@
     return { key, text: BOT_STATE[key] || (key ? key : "已建") };
   }
 
-  function rosterOf(labels) {
+  function rosterOf(labels, issue) {
+    if (issue && isContentIssue(issue)) return contentRoster();
     const arr = (labels || []).map((l) => (typeof l === "string" ? l : l && l.name));
     const roles = arr.filter((n) => typeof n === "string" && n.indexOf("role/") === 0).map((n) => n.slice(5));
     if (!roles.length) return "";
@@ -108,7 +121,7 @@
     const lines = [];
     const st = stateOf(it);
     lines.push("状态：" + st.text);
-    const roster = rosterOf(it.labels);
+    const roster = rosterOf(it.labels, it);
     if (roster) lines.push("分工：" + roster);
     if (it.workorder) {
       lines.push("施工单：已有（harness/reports/issue-queue/" + it.number + ".md）");
@@ -160,6 +173,8 @@
     stateOf,
     groupsOf,
     rosterOf,
+    isContentIssue,
+    contentRoster,
     summary,
     evidenceBits,
     botLabel,

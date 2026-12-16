@@ -1370,6 +1370,57 @@
          只在本次停留期间生效，刷新/重开再回到有内容的那一桶。 */
       CMD_STATE.tabTouched = false;
       cmdRender();
+      try { await renderCmdArtifacts(); } catch (_) { /* 成稿列表是侧卡，读不到不挡指挥台 */ }
+    }
+
+    /* 第 116 轮（走查 NU-05）：指挥台右侧也摆出最近成稿，不再让用户去猜成稿在哪。
+       数据只读 wx.list()；预览复用消息里同一套成稿弹窗。 */
+    async function renderCmdArtifacts() {
+      var host = document.getElementById("cmd-artifacts-list");
+      var cnt = document.getElementById("cmd-artifacts-count");
+      var fold = document.getElementById("cmd-artifacts");
+      if (!host) return;
+      var api = window.bitbot && window.bitbot.wx && window.bitbot.wx.list;
+      host.textContent = "";
+      if (typeof api !== "function") { if (fold) fold.hidden = true; return; }
+      var res = null;
+      try { res = await api(); } catch (_) { res = null; }
+      var rows = (res && res.ok !== false && Array.isArray(res.articles)) ? res.articles.slice(0, 4) : null;
+      if (!rows || !rows.length) { if (fold) fold.hidden = true; if (cnt) cnt.textContent = ""; return; }
+      if (fold) fold.hidden = false;
+      if (cnt) cnt.textContent = String(rows.length);
+      for (var i = 0; i < rows.length; i++) {
+        (function (a) {
+          var id = String((a && a.id) || "");
+          var title = String((a && a.title) || id || "");
+          var row = document.createElement("div");
+          row.className = "cmd-art-row";
+          var main = document.createElement("div");
+          main.className = "cmd-art-main";
+          var t = document.createElement("div");
+          t.className = "cmd-art-title";
+          t.textContent = title;
+          main.appendChild(t);
+          var m = document.createElement("div");
+          m.className = "cmd-art-meta";
+          m.textContent = [String((a && (a.status || a.stage_cn || a.stage)) || ""), String((a && a.created_at) || "").slice(0, 10)].filter(Boolean).join(" · ");
+          main.appendChild(m);
+          row.appendChild(main);
+          var btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "bb-btn bb-btn-sm bb-btn-primary";
+          btn.textContent = cmdT("roomArtPreview");
+          btn.addEventListener("click", function () {
+            if (typeof window.__bbOpenWxArticlePreview === "function") { window.__bbOpenWxArticlePreview(id, title).catch(function () {}); return; }
+            var root = "";
+            try { root = decodeURIComponent(String((window.location && window.location.pathname) || "")).replace(/\/hosts\/desktop\/index\.html$/, ""); } catch (e) { root = ""; }
+            var p = root ? root + "/data/wechat-mp/articles/" + id + "/article.html" : "";
+            if (p && typeof window.openArtifactLightboxByPath === "function") window.openArtifactLightboxByPath(p, title);
+          });
+          row.appendChild(btn);
+          host.appendChild(row);
+        })(rows[i]);
+      }
     }
 
     /* ===== 批次 14：域导航栏 ==============================================

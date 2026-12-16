@@ -629,13 +629,13 @@
 | P1 | 一轮走查 P1-7 残余：提示词无版本 4 按钮、用量重复「1 个型号」、更新/用量工程口吻、权限矩阵与云端电脑过重 | done（第 114 轮） | 无版本隐藏多余按钮；用量只报请求数；说明改用户语言；审批矩阵/云端电脑/重置折进 details | `shots/2026-12-16-r114-settings-computer.png` | Bot |
 | P1 | 一轮走查 P1-2 残余：指挥台摘要「已答」与任务桶「已完」打架 | done（第 114 轮） | cmdScope 改「已完」取 counts.closed；真机 1 件已完 = 已完 1 | `shots/2026-12-16-r114-command.png` | Bot |
 | P2 | 一轮走查 P2-1/P2-2 残余：删除 toast 0 计数矛盾、模板重名、自动化残留 | done（第 114 轮） | riRemovedPlain；模板重名加「 2」；riRoutinesHostNote 改「指挥台」 | `hosts/desktop/index.html` | Bot |
-| P2 | 一轮走查 P2-3：成员简介夹 brief / voice.md 黑话 | next | 在渲染/种子层做人话映射（数据是 gitignored 运行文件，未硬改） | `data/desktop/bots.json`、`ui_v16.js` | 产品 + 实现 |
+| P2 | 一轮走查 P2-3：成员简介夹 brief / voice.md 黑话 | done（第 116 轮） | 渲染层 `plainBotCopy` 映射 brief→选题单、voice.md→语气规范（不改 gitignored 数据）；侧栏/群成员/详情一致 | `shots/2026-12-16-r116-home.png` | 产品 + 实现 |
 | P2 | 一轮走查 P2-4：需求台内部研发工单 | next | 新用户环境清空或演示数据，需拍板 | `data/`、需求台 | 产品拍板 |
 | P2 | 一轮走查 P2-1：定时任务没有编辑（只能删了重建） | next | 需 Host routines 更新接口 + 抽屉表单回填 | `hosts/desktop/index.html`、Host API | 实现 |
 
-| P0 | 新用户走查 NU-01：群聊里点「新建对话」后头/placeholder 仍是群聊（混合态） | next | 新建后切换到 Bit Bot 单聊视图：头/placeholder/高亮一致 | `harness/reports/2026-12-16-new-user-ux-walk.md`；`shots/2026-12-16-ux-walk-15-newchat-mix.png` | 实现 |
-| P0 | 新用户走查 NU-02：成稿回复只给内部路径，无可点击预览/打开入口 | next | 回复内渲染产物卡（预览成稿按钮打开 article.html），不显示 `/Users/` 绝对路径 | `shots/2026-12-16-ux-walk-10-draft-reply.png` | 设计 + 实现 |
-| P1 | 新用户走查 NU-03/04：需求卡先于回复且标题取整段 prompt；内容需求仍用研发分工/GitHub | next | 需求卡后置或折叠、标题截 24 字；内容需求改用内容分工并隐藏 GitHub | `shots/2026-12-16-ux-walk-05-sent.png`、`09-drafting.png`、`14-issue-detail.png` | 产品 + 实现 |
-| P1 | 新用户走查 NU-05：「协作与产物」打开的是群资料，无产物列表；指挥台无新成稿 | next | 补产物 tab/入口，能列出最近成稿并预览；需产品拍板面板位置 | `shots/2026-12-16-ux-walk-12-room-panel.png`、`13-command.png` | 产品拍板 |
-| P2 | 新用户走查 NU-06/07/08/09：回执文案、首屏默认群聊+简介黑话、＋菜单缺新建群聊、需求深链落群聊 | next | 文案人话化；简介映射；＋菜单补新建群聊；issue 记住来源 session | `shots/2026-12-16-ux-walk-01-home.png`、`02-newmenu.png`、`06-reply.png`、`14-issue-detail.png` | 实现 |
-| P0 | 新用户走查 NU-10：新建对话会话不进侧栏，刷新后消失（点 Bit Bot 回旧对话） | next | 侧栏/单聊加会话历史，刷新后可回到新建会话并恢复消息 | `shots/2026-12-16-ux-walk-16-session-missing.png`；`sessions.list/get` | 实现 |
+| P0 | 新用户走查 NU-01：群聊里点「新建对话」后头/placeholder 仍是群聊（混合态） | done（第 116 轮） | `startBlankSession` 先 `exitRoomChat()`，切 Bot 视图、头部胶囊/placeholder/高亮对齐 Bit Bot；真机 rooms=false/active=false/ph=给 Bit Bot 发消息… | `shots/2026-12-16-r116-newchat.png` | 实现 |
+| P0 | 新用户走查 NU-02：成稿回复只给内部路径，无可点击预览/打开入口 | done（第 116 轮） | 回复末尾渲染成稿产物卡（预览成稿/浏览器打开），绝对路径收成 article.html；预览弹窗含 data URL 封面图 | `shots/2026-12-16-r116-artifact-card.png`、`r116-artifact-preview.png` | 设计 + 实现 |
+| P1 | 新用户走查 NU-03/04：需求卡先于回复且标题取整段 prompt；内容需求仍用研发分工/GitHub | done（第 116 轮） | 默认折叠一行保留建单/忽略+修改、已有草稿复用不叠卡、追问跳过弹卡；标题首句≤24 字；内容需求显示「选题·主笔·审校·排版」并隐藏 GitHub（#57 已验证） | `prove_issue_desk` 140/0；`shots/2026-12-16-r116-artifact-card.png` | 产品 + 实现 |
+| P1 | 新用户走查 NU-05：「协作与产物」打开的是群资料，无产物列表；指挥台无新成稿 | done（第 116 轮） | 群右侧默认「产物」tab 列最近 8 篇可预览/打开；指挥台侧卡「最近成稿」列最近 4 篇；`wx.list` 接运行时 `wechat.pipeline.list` | `shots/2026-12-16-r116-room-rail.png`；`prove_runtime_parity` 15/0 | 产品 + 实现 |
+| P2 | 新用户走查 NU-06/07/08/09：回执文案、首屏默认群聊+简介黑话、＋菜单缺新建群聊、需求深链落群聊 | done（第 116 轮） | 延迟回执改「已确认送达…」；brief/voice.md 展示层映射「选题单/语气规范」；＋菜单补新建群聊；需求在对话里打开按卡记录切回来源会话 sess-15f5b9a6 | `shots/2026-12-16-r116-home.png`；`prove_session_identity` 17/0、`prove_copy_contract` 15/0 | 实现 |
+| P0 | 新用户走查 NU-10：新建对话会话不进侧栏，刷新后消失（点 Bit Bot 回旧对话） | done（第 116 轮） | Bot 视图加「最近对话」只列有消息的非 DM 会话；每 Bot 记住上次会话（localStorage）；首句自动改 18 字短标题；刷新后点头像/会话可回 sess-15f5b9a6 并恢复 4 条消息 | `shots/2026-12-16-r116-home.png`；`sessions.list/get` | 实现 |

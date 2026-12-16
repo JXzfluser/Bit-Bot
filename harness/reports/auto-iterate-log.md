@@ -5328,3 +5328,20 @@ check_harness            128/0
 - 产物：`harness/reports/2026-12-16-new-user-ux-walk.md`、`harness/reports/shots/2026-12-16-ux-walk-01..16*.png`、本日志、backlog、facts。
 - 验证：本轮未改代码/Skill；真机操作 + 文件落盘核验（article.html 7053B、draft.md 3582B）。`eval_wechat.js --all` PASS（heldback 5/5）、`harness_audit.js` PASS=47 FAIL=0、`check_harness.js` PASS=128 FAIL=0。
 - 未完成 / 下一轮建议：① 修 NU-10 新建会话刷新即丢 ② 修 NU-01 群聊新建对话混合态 ③ 修 NU-02 成稿产物卡 + 预览（同时去掉绝对路径）③ NU-03/NU-04 需求卡与内容分工 ④ NU-05 需产品拍板产物面板位置 ⑤ 旧账（P0-6、P2-1、P2-3、P2-4、push）。
+
+## 第 116 轮（2026-12-16）· 新用户走查 NU-01~NU-10 全面修复（含 3 个 P0）+ 推送
+- 上一轮完成：115 轮完成新用户端到端走查并记录 NU-01~NU-10（提交 `4f990643`）。当前最大阻塞：新用户刚聊完刷新找不回会话、成稿只有裸路径无预览入口、群聊新建对话混合态。
+- 本轮目标：把 NU-01~NU-10 逐项修完、真机复验并跑门禁，确认整体没问题后推送分支。
+- 产品判断：3 个 P0 都是「核心价值闭环」断点（聊完 → 找回 → 看到产物），先修；P1 降噪与语境错位紧随；P2 文案/入口顺手收口。UI 上不新增大面板：会话放回 Bot 视图「最近对话」小段，成稿入口挂在消息气泡末尾的产物卡与群右侧「产物」tab。
+- 任务拆分与落地：
+  ① NU-01：`startBlankSession` 先 `exitRoomChat()`，切回 Bot 视图、重置 `activeBotId=agent-bit`、更新头部胶囊/`__dmWho`/placeholder（给 Bit Bot 发消息…），移除 `v16-room-active`；真机验证 rooms=false/active=false/ph 正确。
+  ② NU-02：消息渲染新增 `decorateArtifactCard`，识别 `articles/<slug>.md` 与 `.../article.html` 在助手消息末尾挂「成稿产物」卡（预览成稿/浏览器打开），正文绝对路径收成 `article.html`；预览复用群成稿弹窗并把 `data-local` 封面读成 data URL；真机预览 1150 字/6 小节/封面图可见。
+  ③ NU-03/04：`issue_card.js` 标题压成首句≤24 字（保留 D28d）、新增 `isContentIssue/contentRoster`；需求卡默认折叠一行保留「建单/忽略」+「修改」，已有草稿复用不叠卡，已建单后的追问不自动弹卡；内容需求 #57 详情显示「选题 · 主笔 · 审校 · 排版」且隐藏 GitHub；`prove_issue_desk` 140/0。
+  ④ NU-05：群右侧面板新增「产物」tab（默认展开）列 `wx.list()` 最近 8 篇成稿，可预览/打开；指挥台侧卡「最近成稿」列最近 4 篇；preload 增加 `bitbot:wx:list → wechat.pipeline.list`，`prove_runtime_parity` 15/0。
+  ⑤ NU-06~09：延迟回执三语改「已确认送达，刚才只是确认慢了一点」；`plainBotCopy` 展示层映射 brief→选题单、voice.md→语气规范；`#sess-new-menu` 补「新建群聊」（三语 key newChatGroup）；需求台「在对话里打开」按卡记录 `s:<sessionId>` 切回来源会话（#57 → sess-15f5b9a6）再 focus。
+  ⑥ NU-10：Bot 视图新增「最近对话」小段（只列有消息的非 DM 会话，当前新建的 0 消息也留；默认标题用消息预览当短名更易认）；每个 Bot 记住上次会话 `bitbot.lastSessionByBot.v1`；`selectBotForChat` 优先上次会话；首句发送后自动把「新建对话」改成 18 字内短标题；`applySessionChatIdentity` 对默认标题按 Bit Bot 对齐并强制同步胶囊，修复 reload 后头部仍停在上一个 Bot。
+- 修正记录：NU-10 原写「UI 无入口」不准确，实际 `#ab-sessions-btn` 历史弹层里可见；已在走查报告与 backlog 收窄为「主侧栏看不到 + 入口隐蔽 + 点 Bit Bot 回旧对话」。
+- 真机证据：`harness/reports/shots/2026-12-16-r116-home.png`（Bot 视图+最近对话+简介人话）、`r116-newchat.png`（群聊新建后单聊态）、`r116-artifact-card.png`（消息成稿产物卡+内容分工）、`r116-artifact-preview.png`（成稿弹窗封面图）、`r116-room-rail.png`（群右侧产物 tab）。
+- 验证：`eval_wechat.js --all` PASS（heldback 5/5）；`harness_audit.js` PASS=47 FAIL=0；`check_harness.js` PASS=128 FAIL=0；`moon test` 460/460；`gate.js --all` 65/66（唯一失败 `prove_publish_handoff_ops` 为既存数据态：`data/wechat-mp/topics.json` 中 `tmxq96yhq` 未挂 `article_id`，与本轮改动无关；基线中此前为 `prove_stage_artifact_contract` 并发偶发，本轮该条通过）。专项：`prove_issue_desk` 140/0、`prove_copy_contract` 15/0、`prove_sidebar_summary` 47/0、`prove_session_identity` 17/0、`prove_runtime_parity` 15/0。
+- 产物：`hosts/desktop/index.html`、`ui_v16.js`、`command_center.js`、`preload.js`、`hosts/shared/issue_card.js`、`scripts/prove_runtime_parity.js`、走查报告更正、日志/backlog/facts、5 张 r116 截图。
+- 未完成 / 下一轮建议：① `prove_publish_handoff_ops` 的 orphan 选题 `tmxq96yhq` 需产品确认挂哪篇或从选题池摘掉（数据在 gitignored `data/`，本轮未动）② 需求台内部研发工单演示数据（P2-4）与定时任务编辑接口（P2-1）③ P0-6 排版角色仍待拍板 ④ 本轮改动完成后按用户要求 push `feat/b8-duty-review`。

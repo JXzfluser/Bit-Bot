@@ -573,6 +573,12 @@ const tt = (key, zh) => {
     const text = String(s || "").replace(/\s+/g, " ").trim();
     return text.length > max ? text.slice(0, max).replace(/[，。,.!?；;：:]+$/, "") + "…" : text;
   };
+  /* 第 116 轮（走查 NU-07）：成员简介里的内部文件名说人话（展示层映射，不改 store）。 */
+  const plainBotCopy = (s) => String(s || "")
+    .replace(/按\s*voice\.md\s*的语气/gi, "按语气规范")
+    .replace(/\s*voice\.md\s*/gi, "语气规范")
+    .replace(/\s*\bbriefs?\b\s*/gi, "选题单");
+  window.__bbPlainBotCopy = plainBotCopy;
   const rowTime = (iso) => {
     const d = iso ? new Date(iso) : null;
     if (!d || Number.isNaN(d.getTime())) return "";
@@ -617,7 +623,7 @@ const tt = (key, zh) => {
         }
         return "";
       };
-      const rawRole = (pickRole() || labelFor("助手", "助手", "Assistant"))
+      const rawRole = plainBotCopy((pickRole() || labelFor("助手", "助手", "Assistant")))
         .replace(/^你现在是|^你是|^你负责|^负责|^我负责/, "")
         .split(/[，,。；;\n（(]/)[0]
         .trim();
@@ -1302,7 +1308,7 @@ const tt = (key, zh) => {
          头部第二行写成「情报侦察员 · 本机运行」，跟上面的名字重复一遍。
          job 等于名字时退到 description（真职责）。 */
       const b0 = botRow && botRow.__bot;
-      const role = b0 ? ((b0.job && b0.job.trim() !== String(b0.name || "").trim() ? b0.job : "") || b0.description || b0.job) : "";
+      const role = plainBotCopy(b0 ? ((b0.job && b0.job.trim() !== String(b0.name || "").trim() ? b0.job : "") || b0.description || b0.job) : "");
       /* The model now has its own pill in the header; repeating it here made
          the title line a second status area. Role + where it runs is enough. */
       sub.textContent = oneLine(role || (job === "Bit Bot" ? labelFor("通用助手", "通用助手", "General assistant") : labelFor("当前对话", "目前對話", "Current chat")), 18) +
@@ -1314,6 +1320,7 @@ const tt = (key, zh) => {
      IIFE）。它关掉指挥台、设好 composerRoom 之后，这里必须再跑一次身份
      同步，否则 body 还停在对话视图，群 banner/群资料抽屉都 display:none。 */
   window.__v16SyncIdentity = syncIdentity;
+  window.__bbOpenGroupCreate = () => { try { openGroupCreate(); } catch (_) {} };
   /* 身份行是渲染时按当前语言拼好的字符串（角色 + · + 本机运行），
      sweep 翻不了带变量的句子 ⇒ 切语言时重算一次。 */
   window.addEventListener("bitbot:lang", () => {
@@ -1538,7 +1545,7 @@ const tt = (key, zh) => {
       }
       const role = document.createElement("span");
       role.className = "v16-bm-role";
-      role.textContent = oneLine(b.job || b.description || "", 24) || "—";
+      role.textContent = oneLine(plainBotCopy(b.job || b.description || ""), 24) || "—";
       nameWrap.append(nm, role);
       botTd.append(av, nameWrap);
       const jobTd = document.createElement("td");
@@ -1758,7 +1765,7 @@ const tt = (key, zh) => {
       nm.textContent = b.name || b.id;
       const job = document.createElement("span");
       job.className = "v16-gc-job";
-      job.textContent = oneLine(b.job || b.description || "", 40);
+      job.textContent = oneLine(plainBotCopy(b.job || b.description || ""), 40);
       main.append(nm, job);
       const add = document.createElement("button");
       add.type = "button";
@@ -1851,7 +1858,7 @@ const tt = (key, zh) => {
       /* 「我」本来就有名字，再挂一个圆角「我」头像会读成「我 我」。 */
       if (name !== "我") head.insertBefore(av, head.firstChild);
       if (!bot) return;
-      const roleText = oneLine(bot.job || bot.description || "", 18);
+      const roleText = oneLine(plainBotCopy(bot.job || bot.description || ""), 18);
       if (!roleText) return;
       /* 「公众号数据复盘」+「公众号数据复盘师」是同一件事，两段名字并排只会让
          每一行消息头多一块粗体噪音。角色只在真的能补充身份时显示（如 kkk 的头条主编）。 */
@@ -1880,7 +1887,7 @@ const tt = (key, zh) => {
           av.classList.add("v16-letter-avatar");
         }
       }
-      const roleText = oneLine((bot && (bot.job || bot.description)) || (name === "Bit Bot" ? labelFor("通用助手", "通用助手", "General assistant") : ""), 16);
+      const roleText = oneLine(plainBotCopy((bot && (bot.job || bot.description)) || (name === "Bit Bot" ? labelFor("通用助手", "通用助手", "General assistant") : "")), 16);
       let role = head.querySelector(".v16-msg-role");
       if (!roleText) { if (role) role.remove(); return; }
       if (!role) {

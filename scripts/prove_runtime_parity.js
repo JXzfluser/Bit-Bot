@@ -133,6 +133,7 @@ const BINDINGS = {
   "plugins.manifest.uninstall": "plugins.manifest",
   "plugins.toolToggle": "plugins.toolToggle",
   "daemon.status": "daemon.status",
+  "wx.list": "wechat.pipeline.list",
   "wx.board": "wechat.pipeline.board",
   "wx.article": "wechat.pipeline.get",
   "wx.attest": "wechat.pipeline.attest",
