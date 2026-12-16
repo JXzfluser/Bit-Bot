@@ -576,3 +576,6 @@
 
 | P1 | 需求台四态分组上屏：开放单按 待接 / 施工中 / 等你补 分组，非空组出组头+条数，0 组省略 | done | `renderMain` 走 `groupsOf`；`.im-grp` 组头；未分组兜底不吞单；`imCount` 仍取 `openList.length` | fixture 渲染：待接1/施工中2/等你补1、已关折 1 条；`prove_issue_desk` D49–D49b → 121/0 | Bot（第 98 轮） |
 | P0 | 读不到需求列表时主区回落成「还没有在办的需求」：侧栏说读不到、主区说空，同一屏两处口径打架 | done | 新增 `#im-err`；no_runtime/非 ok/catch 三路走 `setLoadErr`；错误时压掉空态；读到一次清错误态；三语 `imErrHint` | 错误态 `#im-err` 显示且空态 hidden；真空列表仍显示空态；D49c–D49d；截图 `2026-12-16-r98-desk-load-error.png` | Bot（第 98 轮） |
+
+| P1 | 已关需求卡在对话流里摘不掉：已挂单的 × 只切折叠，不能「从对话里收起」（与草稿的「忽略」不是一回事） | done | 卡片记 `curSt`；已关时 × 走 `dismissCard()`（`stop()`+`wrap.remove()`，不调 runtime、不回写 GitHub、不改单）；在办/草稿行为不变；× title 随状态说人话；三语 `issueCardDismiss` | 真机 #56：chip 已关 → 点 × 后 `.bb-icard` 0 张；需求台「最近关掉的 5 条」仍有 #56；`prove_issue_desk` D50/D50b/D50d/D50e → 126/0；截图 `2026-12-16-r99-card-closed.png` | Bot（第 99 轮） |
+| P1 | 需求卡上只有「在 GitHub 打开」，没有回产品内的路：想回看那张单得去侧栏需求台翻 | done | 详情加「在需求台查看」→ `__bitbotIssueDeskUi.detail(n)`（`setView("issues")` + `openIssueDetail(n)`，详情态下 `renderMain` 提前返回不被轮询冲掉）；三语 `issueCardInDesk` | 真机：点击后 view=issues、`#im-detail` 显示 #56（建单/关闭/用时）；D50c；截图 `2026-12-16-r99-desk-detail.png` | Bot（第 99 轮） |

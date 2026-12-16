@@ -22420,6 +22420,8 @@
         issueDeskTitle: "需求台 · 提一句就建单，Bot 自动接",
         composerTitleIssue: "把正在打的这段话当需求，带进需求台（不代你建单）",
         issueCardClosed: "已关（bot:done）",
+        issueCardDismiss: "从对话里收起（单还在需求台）",
+        issueCardInDesk: "在需求台查看",
         issueCardSlow: "网络慢：单已提交，别重复点（回来会自动变成 #号）",
         issueCardNoRuntime: "运行时还没连上",
         issueCardClaiming: "开工中…（出分工 + 落施工单）",
@@ -24451,6 +24453,8 @@
         issueDeskTitle: "需求台 · 講一句就建單，Bot 自動接",
         composerTitleIssue: "把正在打的這段話當需求，帶進需求台（不代你建單）",
         issueCardClosed: "已關（bot:done）",
+        issueCardDismiss: "從對話裡收起（單還在需求台）",
+        issueCardInDesk: "在需求台查看",
         issueCardSlow: "網路慢：單已送出，別重複點（回來會自動變成 #號）",
         issueCardNoRuntime: "執行時還沒連上",
         issueCardClaiming: "開工中…（出分工 + 落施工單）",
@@ -26477,6 +26481,8 @@
         issueDeskTitle: "Request desk · say it once, an issue is opened and the bot picks it up",
         composerTitleIssue: "Take what you are typing as the request and carry it to the desk (it will not submit for you)",
         issueCardClosed: "Closed (bot:done)",
+        issueCardDismiss: "Dismiss from chat (the issue stays in the desk)",
+        issueCardInDesk: "View in request desk",
         issueCardSlow: "Slow network: already submitted — no need to tap again",
         issueCardNoRuntime: "Runtime is not connected yet",
         issueCardClaiming: "Starting… (plan + work order)",
@@ -32997,7 +33003,19 @@
   });
 
   /* 「看全部」还要能从别处打开 —— 保持旧入口，但开的是侧栏视图，不是浮层。 */
-  window.__bitbotIssueDeskUi = { open: () => setView("issues"), close: () => setView("chats"), reload: load };
+  /* detail(n)：从对话里的需求卡跳进需求台的某张单详情（先切视图再取单；
+     取单期间列表照常渲染，取到后 openIssueDetail 会占住主区）。 */
+  window.__bitbotIssueDeskUi = {
+    open: () => setView("issues"),
+    close: () => setView("chats"),
+    reload: load,
+    detail: (n) => {
+      const num = Number(n);
+      if (!num) return;
+      setView("issues");
+      openIssueDetail(num);
+    },
+  };
 })();
 </script>
 <script>
@@ -33135,6 +33153,7 @@
        所以失败输出单独存一份，由 renderDetail 负责贴回去。 */
     let lastIssue = null;
     let lastOut = "";
+    let curSt = "";
 
     let poll = null;
     let num = 0;
@@ -33150,7 +33169,15 @@
       chip.hidden = !chip.textContent;
       foot.hidden = true;
       foot.querySelectorAll(".bic-btn").forEach((b) => { b.hidden = true; });
+      curSt = (st && st.key) || "";
+      /* 第 99 轮：已关的卡，× 是「从对话里收起」（本地摘掉，不回写、不动需求台）；
+         在办/草稿仍是折叠或丢弃。title 跟着说人话，免得以为 × 会关单。 */
+      x.title = curSt === "done" ? tr("issueCardDismiss") : "收起这张卡";
     }
+
+    /* 从对话流里摘掉这张卡：只动当前 DOM，不关单、不删数据、不回写 GitHub。
+       单子仍在需求台「已关」里，点得回来。 */
+    function dismissCard() { stop(); wrap.remove(); }
 
     function renderDetail(issue) {
       detail.hidden = false;
@@ -33161,6 +33188,16 @@
         const row = node("div", "");
         row.textContent = line;
         detail.appendChild(row);
+      }
+      if (issue && issue.number) {
+        /* 第 99 轮：卡里能直达需求台那张单的详情 —— 收起卡之后，人知道去哪儿找它。 */
+        const inDesk = node("button", "bic-more", tr("issueCardInDesk"));
+        inDesk.type = "button";
+        inDesk.addEventListener("click", () => {
+          const desk = window.__bitbotIssueDeskUi;
+          if (desk && typeof desk.detail === "function") desk.detail(Number(issue.number));
+        });
+        detail.appendChild(inDesk);
       }
       if (issue && issue.url) {
         const open = node("button", "bic-more", "在 GitHub 打开");
@@ -33282,9 +33319,11 @@
       }).catch((err) => { actClose.disabled = false; actNote.textContent = tr("issueCardCloseFailed", { err: String((err && err.message) || err) }); });
     });
 
-    drop.addEventListener("click", () => { stop(); wrap.remove(); });
+    drop.addEventListener("click", () => dismissCard());
     x.addEventListener("click", () => {
-      if (wrap.dataset.hasIssue === "0") { stop(); wrap.remove(); return; }
+      if (wrap.dataset.hasIssue === "0") { dismissCard(); return; }
+      /* 已关：× = 从对话里收起（摘掉这张卡，单还在需求台）；在办：× 仍然只是折叠。 */
+      if (curSt === "done") { dismissCard(); return; }
       wrap.dataset.open = wrap.dataset.open === "0" ? "1" : "0";
     });
 

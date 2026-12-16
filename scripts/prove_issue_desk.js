@@ -545,6 +545,29 @@ function req(method, p, body) {
   ok("D49d 负向对照：把错误分支的 setLoadErr 拿掉 ⇒ D49c 翻红",
     !/if \(!res \|\| !res\.ok \|\| !Array\.isArray\(res\.issues\)\) \{[\s\S]{0,400}count\.textContent = typeof window\.t === "function" \? window\.t\("sbiLoadErr"\) : "";\s*count\.title = code;\s*return;/.test(shellHtml));
 
+  /* ---- D50 第 99 轮：已关需求卡可从对话流收起（本地摘除 ≠ 关单）+ 卡片直达需求台详情 ---- */
+  ok("D50 已关单卡 × = 从对话里收起（摘掉卡）；在办/草稿的 × 仍走折叠或丢弃",
+    /if \(curSt === "done"\) \{ dismissCard\(\); return; \}/.test(shellHtml)
+      && /function dismissCard\(\) \{ stop\(\); wrap\.remove\(\); \}/.test(shellHtml)
+      && /if \(wrap\.dataset\.hasIssue === "0"\) \{ dismissCard\(\); return; \}/.test(shellHtml)
+      && /wrap\.dataset\.open = wrap\.dataset\.open === "0" \? "1" : "0";/.test(shellHtml));
+  ok("D50b × 的 title 跟着状态说人话（已关 = 从对话里收起），三语 issueCardDismiss 齐全",
+    /x\.title = curSt === "done" \? tr\("issueCardDismiss"\) : "收起这张卡";/.test(shellHtml)
+      && (shellHtml.match(/issueCardDismiss: "/g) || []).length === 3);
+  ok("D50c 卡片详情能直达需求台某张单：__bitbotIssueDeskUi.detail(n) + 「在需求台查看」按钮，三语齐全",
+    /detail: \(n\) => \{/.test(shellHtml)
+      && /setView\("issues"\);\s*openIssueDetail\(num\);/.test(shellHtml)
+      && /const inDesk = node\("button", "bic-more", tr\("issueCardInDesk"\)\);/.test(shellHtml)
+      && /desk\.detail\(Number\(issue\.number\)\);/.test(shellHtml)
+      && (shellHtml.match(/issueCardInDesk: "/g) || []).length === 3);
+  ok("D50d 收起 ≠ 关单：dismissCard 只停轮询 + 摘 DOM，不调 runtime、不回写 GitHub",
+    /function dismissCard\(\) \{ stop\(\); wrap\.remove\(\); \}/.test(shellHtml)
+      && !/function dismissCard\(\) \{[^}]*rt\(\)/.test(shellHtml)
+      && /drop\.addEventListener\("click", \(\) => dismissCard\(\)\);/.test(shellHtml));
+  ok("D50e curSt 由 showState 写入（否则已关卡的 × 永远走折叠），初始为空",
+    /let curSt = "";/.test(shellHtml)
+      && /curSt = \(st && st\.key\) \|\| "";/.test(shellHtml));
+
   desk.server.close();
   process.stdout.write("\nPASS=" + pass + " FAIL=" + fail + "\n");
   process.exit(fail === 0 ? 0 : 1);

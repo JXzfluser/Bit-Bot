@@ -1,6 +1,6 @@
-# 决策归档（D-001 ~ D-061）
+# 决策归档（D-001 ~ D-062）
 
-> 从 `decisions.md` 移出：主文件有 80 行上限，活着的决策留在主文件（当前 D-062 ~ D-073）。
+> 从 `decisions.md` 移出：主文件有 80 行上限，活着的决策留在主文件（当前 D-063 ~ D-074）。
 > 归档只做留痕，不再更新；要改结论，在主文件写新编号。
 
 # 已拍板的决定
@@ -432,3 +432,9 @@ Box 一开机就 `Cannot find module`，只是没人打完包再 require 一遍�
 决策：① 顺序固定为「先说发表不用它、再说加白名单（可选）」：`doctorLine` 第一句就是「发表不需要它」并给出两条现在就能走的路（箱里稿去后台点发表 / 本机稿 handoff 出包再粘）；② `wechat_account.capsLine()` 把 `can_draft=false` 拆成「凭据没配」与「凭据好、IP 被挡」两句，后者不再说「没有可用凭据」；③ `feltLoopView` 增 `channel`（`box`/`paste`）与 `channel_line`（一句「发表这一步不用 API」+ 这条路怎么走），CLI 板打印在「为什么是这篇」之后；GUI 条子暂不外露（用户对侧栏行数敏感，同 `manual_line`/`broken_line`）。
 边界：不承诺白名单一定能加通，也不劝人放弃这条通道；不做「自动加白名单」（Bot 没有后台权限，也不该有）。通道只认两条，不新增第三条。
 验收：真跑 `wx.js doctor`（`do_now` 顺序如上、`hint` ＝「凭据是通的…」）；`wx.js board` 在 L2 打出「发表这一步不用 API：箱里那篇直接去后台点发表」；`prove_content_workbench` B65–B70 → 104/0；`gate --all` 65/65、`moon test` 460/460、`eval_wechat --all` PASS、`harness_audit` 47/0、`check_harness` 128/0。
+
+## D-062 积压到上限又一篇没发，就停手：不许拿产出冒充进展（2026-12-15，第 87 轮）
+症状：第 79 轮把待发推到 1 篇之后，第 80–86 轮每轮都在加「让人愿意点发表」的东西——交接包、首图、门面闸、排序、粘贴页自检、通道口径。七轮下来待发 1 → 8，`published_this_week` 一直是 0。继续产新稿只会把「人要挑的名单」变长，那一下点击反而更远。
+决策：① 判据只有两个数——`need_you ≥ 5` 且 `published_this_week === 0` 即冻结建新稿（`hosts/shared/wechat_wip.js`，`WIP_CAP = 5`）；② 数只有一个来源 `gateFromBoard(statusBoard())`，调用方不许自己数（`need_you[0]` 是未排序第一条，板上主推是另一篇，两处各点一次就是两篇稿）；③ 只拦建新稿，改存量（落稿/审稿/design/出包/重推）一律不拦；④ `--force` 强开且返回 `wip_frozen: true` 留痕，本周真发一篇即自动解冻；⑤ 两条建稿入口都过闸：`wx.js new` 与运行时 `wechat.topics.promote`。
+边界：冻结不解释成「产品做完了」，它是产能转向存量；不做「自动降低阈值」这类自适应（阈值被人为调低就不再是闸）。GUI 条子不显示冻结行（用户对侧栏行数敏感）。
+验收：真跑 `wx.js new` → `code=wip_frozen` + `do_now` 点到主推那篇 + 退出码 2；`--force` 放行且留痕；空数据根不冻结；`wx.js board` 尾多一行冻结；`prove_content_workbench` B71–B75b → 111/0；`prove_wechat_pipeline` 111/2 → 113/0 并补进 `gate --all`（65 → 66）。

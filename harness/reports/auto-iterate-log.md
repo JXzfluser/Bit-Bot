@@ -5114,3 +5114,28 @@ check_harness            128/0
 **环境注记**：运行时 :7305 本轮已重启（devtoken）；`:9231` Electron 为既有进程。`window.bitbot` 是 contextBridge 冻结对象，页面内不可 monkeypatch —— fixture 复验走隔离 Chrome + `addInitScript` stub。`gate --all` 不带 MoonBit PATH 时 `prove_runtime_server`/`prove_gp96_progress` 报 PATH 假红。
 
 **下一轮建议**：① B3 待确认关口（需求线「等人验收」态 + 独立审核评估）；② B2 时间线时间戳/耗时/状态图标；③ 已关卡从对话流收起口径；④ 需求卡 reload 重建；⑤ 2026-12-17T15:02Z 窗口到期回填阅读数。
+
+
+## 第 99 轮 · 2026-12-16 · 已关需求卡从对话流收起（≠ 关单）+ 卡片直达需求台详情
+
+**三行结论**：上一轮 98 轮把四态分组上屏并补了读失败诚实态（`f403dea4`，领先远端 22 个提交，未 push）；当前最大阻塞是已关需求卡挂在对话流里摘不掉（× 只切折叠）且卡与需求台之间没有路；本轮 × 对已关卡改成「从对话里收起」（本地摘 DOM，不关单、不回写），卡片详情加「在需求台查看」直达需求台那张单，门禁 D50–D50e（126/0），真机三步复验。
+
+**盘点**：tip `f403dea4`；工作区别的会话改动仍在（74 条，未碰）；`north_star.js --json`：本周已发 1 篇、阅读 1（还在长，数据窗口 26h，due 2026-12-17T15:02Z）、等待 7 篇、箱内 1 篇缺件；需求侧 19 条全 CLOSED；Electron :9231 与运行时 :7305 均在线。真机现状截图（1440×853，对话视图）核对：94/98 轮的布局修正都还在。
+
+**产品判断**：候选 A「已关需求卡从对话流收起 + 需求台深链」（96 轮 backlog P1，证据强：代码里 × 对已挂单只翻 dataset.open；真机可复验）→ 选；B「需求卡 reload 后重建」（更大，要先定「哪条消息算一张卡」+ 已收起标记口径）→ 下一轮；C「B3 待确认关口」（给定 Bot 自关单加人工闸会拖住自治；要加的是独立审核角色，先设计再落）；D「B2 时间线」（详情时间轴已有绝对时间/用时，剩下对话流进展行，P2）。评审口径：只动卡片 IIFE 的 × / 详情与 `__bitbotIssueDeskUi` 出口；不改需求台列表结构、不动关单链路。
+
+**改动**：
+1. `hosts/desktop/index.html`：卡片 IIFE 新增 `curSt` 与 `dismissCard()`（`stop()` + `wrap.remove()`，无任何 runtime 调用）；已关卡 × 走 `dismissCard()`，在办/草稿不变；`×` title 已关 =「从对话里收起（单还在需求台）」；详情加「在需求台查看」按钮 → `__bitbotIssueDeskUi.detail(n)`；需求台 UI 出口增 `detail(n)`（`setView("issues")` + `openIssueDetail(num)`）；三语新增 `issueCardDismiss` / `issueCardInDesk`。
+2. `scripts/prove_issue_desk.js`：D50 / D50b / D50c / D50d（负向：`dismissCard` 里不许有 `rt()`）/ D50e → **126/0**（121 → 126）。
+
+**验证**：`gate --all`（带 MoonBit PATH）**66/66**（45.3s）、`prove_issue_desk` 126/0、`prove_sidebar_summary` 39/0、`prove_content_workbench` 149/0、`prove_m42_stream` 12/0、`prove_issue_loop` 75/0、`moon test` **460/460**、`eval_wechat` PASS、`harness_audit` 47/0、`check_harness` 128/0。
+
+**真机复验**（Electron :9231，真实数据 #56）：挂卡 → chip `已关`/done、× title「从对话里收起（单还在需求台）」、详情「分工 · 在需求台查看 · 在 GitHub 打开」、动作区 hidden；点 × → `.bb-icard` 1→0，切需求台 #56 仍在「最近关掉的 5 条」且 `#im-err` hidden；重新挂卡点「在需求台查看」→ view=issues、`#im-detail` 显示 #56（建单 12-14 01:10 / 关闭 12-14 01:12 / 用时）。
+
+**没做的**：不做持久化「已收起」标记（reload 后卡本来不重建，留给 reload 重建那轮定口径）；不收需求台里的单；不加二次确认（单可找回）。
+
+**产物**：`harness/reports/2026-12-16-closed-card-dismiss.md`；`D-074`（`D-062` 挪归档）；`facts.md` 79 行并入末条；截图 `harness/reports/shots/2026-12-16-r99-card-closed.png`、`2026-12-16-r99-desk-after-dismiss.png`、`2026-12-16-r99-desk-detail.png`。
+
+**环境注记**：`__bitbotIssueCardUi.focus(n)` 在切视图同一拍调用偶尔读到卡尚未挂上（下一拍再看即有），复验时等一拍即可；`issue.get` 走 GitHub，约 1–2s 返回。
+
+**下一轮建议**：① 需求卡 reload 后重建（先定口径 + 已收起标记）；② B3 待确认/待审核关口设计（独立审核角色，不拖慢自治）；③ B2 对话流进展行相对时间/耗时；④ 明日 23:02 数据窗口到期后回填阅读数；⑤ 服务端关单清残留 `bot:*` 标签（需拍板）。
