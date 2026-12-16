@@ -5270,3 +5270,11 @@ check_harness            128/0
 - 验证：真机 reload：DM 时间 `12-14 00:00` 与 `00:00`；1486 字消息折叠 144px ↔ 展开 1798px ↔ 收回 144px。`prove_copy_contract` 15/0、`prove_content_workbench` 149/0、`prove_m33_grokchrome` 8/0、`eval_wechat --all` PASS、`harness_audit` 47/0、`check_harness` 128/0、`gate --all` 66/66、`moon test` 460/460。
 - 未完成：P0-6 加排版角色（待拍板）、P1-2 余项、P1-7 余项、P1-8 其余英文化、P2-3/2-4/2-6/2-7 遗留隐藏按钮。
 - 下一轮建议：① P1-2 顶栏已答/已完口径 + 成员待命应显失败 ② P1-7 余项（权限矩阵折叠 / 提示词空版本藏按钮 / 用量文案）③ P2-3 简介去黑话 ④ 打包版复走 P2-6。
+
+## 第 109 轮（2026-12-16）· 第二轮布局样式走查（WorkBuddy 清单）P0 + 布局/组件修复
+- 上一轮：108 轮修完消息时间/长消息折叠/成员上限说明/欢迎示例（提交 `91b6c8b2`）。当前最大阻塞：第二轮走查 P0 L-1——108 轮折叠 CSS 被 ui_ref_shell 的 `overflow:visible !important` 压过，长消息隐藏内容仍撑出 1192px 幻影高度（`#log sh 1874/ch 708`，滚到底最后一条 bottom -431）；另有 820px 窄窗侧栏挤压、提示条被按钮压字/浮动 ↓ 压提示条、主按钮无 hover、深色错误色不达 AA。本轮目标：P0 + L-2/L-3/S-6/C-2 修实并真机复验。
+- 产品判断：先把「会话看不见/被挤没」这类阻断级问题清零，再谈设计系统统一；字体/圆角/头像/图标/消息容器属全站系统性改造，单列下一轮专项，避免一轮内撒大网引入回归。
+- 任务拆分：① L-1 折叠框同权重 `overflow:hidden !important` ② L-2 ≤1100px 侧栏默认收起（不写设置、不抢用户手动作）③ L-3 提示条 flex+ellipsis、to-bottom 归位输入卡右下 ④ S-6 主按钮 hover/active ⑤ C-2 深色 danger 提亮到 #d9766d（≈5.9:1）⑥ 报告 + 真机截图 + D-084。
+- 改动/产物：`hosts/desktop/index.html`、`hosts/desktop/ui_chrome.css`、`harness/reports/2026-12-16-layout-style-fixes.md`、`harness/reports/shots/2026-12-16-r109-layout-fix.png`、`harness/reports/shots/2026-12-16-r109-narrow-820.png`、`harness/decisions.md`、`harness/decisions-archive.md`、`harness/facts.md`、backlog、本日志。
+- 验证：真机 reload `#log sh 1874→709`、长消息 `.body ch144 ov:hidden`、last bottom 683；820×640 `sidebar=collapsed/#agents w0/#composer w704/无横向滚动`、恢复 1440 自动展开；`#cfg-strip` 文字 ellipsis、提示条与按钮/↓ 不重叠。`eval_wechat --all` PASS、`harness_audit` 47/0、`check_harness` 128/0、`prove_copy_contract` 15/0、`prove_content_workbench` 149/0、`gate --all` 66/66、`moon test` 460/460。
+- 未完成 / 下一轮建议：① T-1/T-2 排版 Token（5 档字号/3 档行高/3 档字重/PingFang SC 优先）② S-1/S-2/S-3 圆角 3 档 + 头像 2 档 + 图标 2 档 ③ S-4/S-5 消息容器族 + 按钮层级 ④ C-3 状态色语义 token ⑤ L-4 宽屏消息列 / L-5 术语表 ⑥ 旧账（P0-6 排版角色待拍板、P1-7 余项、英文化、#45 残留、12-17 回填、push 待发话）。

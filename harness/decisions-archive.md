@@ -1,6 +1,6 @@
-# 决策归档（D-001 ~ D-071）
+# 决策归档（D-001 ~ D-072）
 
-> 从 `decisions.md` 移出：主文件有 80 行上限，活着的决策留在主文件（当前 D-072 ~ D-083）。
+> 从 `decisions.md` 移出：主文件有 80 行上限，活着的决策留在主文件（当前 D-073 ~ D-084）。
 > 归档只做留痕，不再更新；要改结论，在主文件写新编号。
 
 # 已拍板的决定
@@ -493,3 +493,9 @@ Box 一开机就 `Cannot find module`，只是没人打完包再 require 一遍�
 决策：`summary()` 先取 `stateOf(it)`；已关（`st.key==='done'`）不再出「还没出」行；有 workorder 仍出「已有」；在办 queued 无施工单的老路径不变。
 边界：服务端历史残留标签不在本轮回写（写 GitHub 需人拍板，记 P2）；不改卡片信息量；不把「从流中收起已关卡」并入本轮（口径另记 P1）。
 验收：真机 #52 详情只剩分工 + 链接、#45 仍出「已有」；`prove_issue_desk` D47–D47c（114/0）、`gate --all` 66/66、`moon test` 460/460。
+
+## D-072 看板四态归类口径：待接 / 施工中 / 等你补 / 已关（对标 todos.dev，2026-12-16，第 97 轮）
+背景：需求台原来只有「在办 / 已关」两态，开放单内部 queued/planned/building/needs-info 不再分组，人一眼看不出单子卡在哪一关。对标 todos.dev 四态看板（待开始 / 执行中 / 待确认 / 已完成）。
+决策：共享 `groupsOf(issues)` 按 `stateOf` 同源归类——CLOSED 优先 done；planned/building → 施工中；needs-info → 等你补；queued/未知开放态 → 待接；四桶保序、不写盘。界面分组排版是下一轮的事：本轮只落纯口径与门禁，不动 `renderMain` 两态结构。
+边界：不引入外部 Coding Agent CLI 编排层；不做 SaaS 账号 / 云沙箱；角色名单仍不塞回窄栏（76 轮）；0 计数组省略不重复挂胶囊（守 78 轮 D24）。
+验收：`prove_issue_desk` D48–D48c（117/0）、`gate --all` 66/66、`moon test` 460/460；界面验收待运行时恢复后补。

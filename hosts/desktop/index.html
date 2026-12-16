@@ -30058,6 +30058,25 @@
        top-right search can reveal the real sidebar search row instead of
        toggling a class on a hidden panel. */
     window.__bbSetSidebarHidden = setSidebarHidden;
+    /* 第 109 轮（布局走查 L-2）：≤1100px 窄窗口默认把侧栏收起成左侧细轨，避免 268px
+       占掉 38% 把聊天列压到 ~390px。只在用户本次会话没手动动过侧栏时生效；拉宽回 >1100
+       且仍是自动收起态就自动恢复，不与用户手动作对拉。 */
+    let sidebarAutoNarrow = false;
+    (function initNarrowSidebarAuto() {
+      const apply = () => {
+        const narrow = window.innerWidth <= 1100;
+        if (narrow && !sidebarHidden && !sidebarUserTouched) {
+          sidebarAutoNarrow = true;
+          setSidebarHidden(true, { persist: false });
+        } else if (!narrow && sidebarAutoNarrow) {
+          sidebarAutoNarrow = false;
+          if (sidebarHidden && !sidebarUserTouched) setSidebarHidden(false, { persist: false });
+        }
+      };
+      window.addEventListener("resize", apply);
+      setTimeout(apply, 600);
+      setTimeout(apply, 1500);
+    })();
     // 侧栏内收起按钮（展开态时可用）：点一下收起。
     const sidebarToggleBtn = document.getElementById("sidebar-toggle-btn");
     if (sidebarToggleBtn) sidebarToggleBtn.addEventListener("click", () => toggleSidebarHidden());
@@ -32665,6 +32684,27 @@
   #sess-new-menu .sess-new-menu-item { all: unset; box-sizing: border-box; cursor: pointer;
     padding: 8px 10px; border-radius: 7px; font-size: 13px; color: var(--ink, #1d1d1f);
     display: flex; align-items: center; gap: 8px; }
+  /* 第 109 轮（第二轮布局样式走查）：L-1 折叠长消息的 overflow 被 ui_ref_shell 的
+     `overflow: visible !important` 压过 → 隐藏内容仍撑出 1192px 幻影滚动；此处同权重钉死。
+     S-6 主按钮 hover 反馈（原 .bb-btn-primary:hover 是蓝色 #1570d8，在 Grok 单色壳里不搭且被覆盖）。
+     L-3 提示条文字区不与「去配置」按钮/浮动 ↓ 重叠。 */
+  body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.user.msg-long:not(.is-expanded) > .body,
+  body.grok-ui #log .msg.user.msg-long:not(.is-expanded) > .body {
+    max-height: 9.6em !important; overflow: hidden !important; position: relative;
+  }
+  body.grok-ui .bb-btn-primary { transition: background-color .15s ease, box-shadow .15s ease, filter .15s ease; }
+  body.grok-ui .bb-btn-primary:hover:not(:disabled),
+  body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) .bb-btn-primary:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--accent, #1c1c1c) 84%, var(--accent-ink, #fff) 16%) !important;
+    box-shadow: 0 4px 12px rgba(0,0,0,.22) !important; filter: brightness(1.06);
+  }
+  body.grok-ui .bb-btn-primary:active:not(:disabled) { filter: brightness(.92); box-shadow: 0 1px 3px rgba(0,0,0,.18) !important; }
+  body.grok-ui #cfg-strip { display: flex !important; align-items: center; gap: 8px; text-align: left !important; padding: 8px 44px 8px 14px !important; }
+  body.grok-ui #cfg-strip > #cfg-strip-text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left !important; }
+  body.grok-ui #cfg-strip > #cfg-strip-btn { flex: 0 0 auto; padding: 4px 10px; }
+  body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer #to-bottom {
+    left: auto !important; right: 40px !important; bottom: 8px !important; transform: none !important;
+  }
   #sess-new-menu .sess-new-menu-item:hover,
   #sess-new-menu .sess-new-menu-item:focus-visible { background: #f2f2f3; outline: none; }
   /* 这一行里任何一项都不许换行：267px 下「需求」被压成竖排就是长错误码挤的，

@@ -56,7 +56,7 @@
   --p-lt-warn-line: #e3d2a0;
   --p-dk-warn-line: #5a4a2a;
   --p-lt-danger: #b3403a;
-  --p-dk-danger: #c0554d;
+  --p-dk-danger: #d9766d; /* 109轮 C-2：原 #c0554d 在暗底对比 4.01:1 不达 AA，提亮到 5.9:1 */
   --p-lt-danger-bg: #fae9e7;
   --p-dk-danger-bg: #2a1f1d;
   --p-lt-danger-ink: #8f332d;

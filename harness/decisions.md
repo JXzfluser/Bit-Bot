@@ -1,14 +1,8 @@
-# 决策记录（本文件：D-072 ~ D-083；更早的 D-001 ~ D-071 见 `decisions-archive.md`）
+# 决策记录（本文件：D-073 ~ D-084；更早的 D-001 ~ D-072 见 `decisions-archive.md`）
 
 > 只写「以后会照着做」的结论：为什么这么定、边界在哪、怎么验证。
 > 新决策追加在末尾，编号递增；超过 80 行就把最老的挪进归档（归档只留痕，不改结论）。
 > 代码注释里提到 D-011 ~ D-015 的地方，去归档里查——编号不变。
-
-## D-072 看板四态归类口径：待接 / 施工中 / 等你补 / 已关（对标 todos.dev，2026-12-16，第 97 轮）
-背景：需求台原来只有「在办 / 已关」两态，开放单内部 queued/planned/building/needs-info 不再分组，人一眼看不出单子卡在哪一关。对标 todos.dev 四态看板（待开始 / 执行中 / 待确认 / 已完成）。
-决策：共享 `groupsOf(issues)` 按 `stateOf` 同源归类——CLOSED 优先 done；planned/building → 施工中；needs-info → 等你补；queued/未知开放态 → 待接；四桶保序、不写盘。界面分组排版是下一轮的事：本轮只落纯口径与门禁，不动 `renderMain` 两态结构。
-边界：不引入外部 Coding Agent CLI 编排层；不做 SaaS 账号 / 云沙箱；角色名单仍不塞回窄栏（76 轮）；0 计数组省略不重复挂胶囊（守 78 轮 D24）。
-验收：`prove_issue_desk` D48–D48c（117/0）、`gate --all` 66/66、`moon test` 460/460；界面验收待运行时恢复后补。
 
 ## D-073 需求台按四态分组渲染；读不到列表是「错」不是「空」（2026-12-16，第 98 轮）
 背景：97 轮只落了 `groupsOf` 纯口径，需求台主区仍把开放单平铺；另外运行时掉线时侧栏说「读不到需求列表」、主区却回落成「还没有在办的需求 + 上手说明」，把读失败说成空的（97 轮真机截图即此）。
@@ -75,3 +69,10 @@
 - 决策：`clockOf` 今天的消息写 `HH:MM`，非今天写 `MM-DD HH:MM`；用户消息 >480 字默认折 6 行渐隐 + 「展开全文（{n} 字）」按钮，点开变完整；群资料成员上限追加「当前 {used}/{n}，还能再加 {left} 位（比如「排版」）」/「已满 {n} 位」；暂不新增第 6 位流水线角色（改角色契约需拍板）。
 - 边界：不改消息数据；不改群成员上限（6 不变）；模板 description 更新只对新模板创建生效。
 - 验证：真机 reload（DM `12-14 00:00` / `00:00`；1486 字消息 144px↔1798px）；`gate --all` 66/66、`moon test` 460/460。
+
+## D-084 折叠消息必须同时钉死 overflow；窄窗自动收侧栏不写设置；主按钮 hover 走单色混合（第 109 轮）
+- 背景：第二轮布局样式走查 L-1 是 108 轮折叠 CSS 的回归——`ui_ref_shell.css` 的 `body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.user > .body { overflow: visible !important }` 权重更高，把 `overflow:hidden` 压回 visible，隐藏内容撑出 1192px 幻影高度，滚到底最后一条消息跑到视口外（整片空白）。另 L-2 820px 下侧栏 268px 占 38%；L-3 提示条被「去配置」/浮动 ↓ 压字；S-6 主按钮 hover 走的蓝色 #1570d8 在单色壳里不搭；C-2 深色错误色 #c0554d 对比 4.01:1。
+- 决策：折叠框 `overflow:hidden !important` + `max-height:9.6em !important` 用同权重选择器保底（改 `ui_ref_shell` 的可见性规则时先复跑 L-1）；≤1100px 首次进入自动 `setSidebarHidden(true,{persist:false})`，用户手动作优先，拉宽自动恢复；`#cfg-strip` 改 flex + 文字 ellipsis + 右 44px 留白，`#to-bottom` 归位输入卡右下 (right:40,bottom:8)；主按钮 hover 用 `color-mix(accent 84%, accent-ink 16%)` + 阴影，不用蓝色；暗色 `--p-dk-danger` 提亮到 `#d9766d`。
+- 边界：不改用户设置里的侧栏偏好；不改 button 结构；字体/圆角/头像/图标/消息容器等系统统一不在本轮做（见 backlog）。
+- 验证：真机 reload `#log sh 1874→709`、`.body {ch144, overflow:hidden}`、last bottom 683；Emulation 820×640 `sidebar=collapsed, #agents w0, #composer w704`、恢复 1440 自动展开；`gate --all` 66/66、`moon test` 460/460。
+
