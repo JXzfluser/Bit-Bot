@@ -5089,3 +5089,28 @@ check_harness            128/0
 **环境注记**：运行时 :7305 本轮掉线，桥接 `runtime_unreachable`；需求台侧栏「读不到需求列表」、主区回落空态是诚实兜底，非代码缺陷。`gate --all` 不带 MoonBit PATH 时 `prove_runtime_server`/`prove_gp96_progress` 报 PATH 假红。
 
 **下一轮建议**：① B1 界面排版：`renderMain` 接 `groupsOf`，非空组出小标题/胶囊，0 组省略；② B3 待确认关口 + 独立审核评估；③ B2 时间戳/耗时补齐；④ 运行时恢复后补真机复验。
+
+
+## 第 98 轮 · 2026-12-16 · 需求台四态分组上屏 + 读不到列表不再假装「空」
+
+**三行结论**：上一轮 97 轮对标 todos.dev 落四态纯口径 `groupsOf`（`64067f24`，未 push）；当前最大阻塞是开放单在需求台平铺看不出卡在哪一关，且运行时掉线时侧栏说「读不到需求列表」、主区却回落成「还没有在办的需求」；本轮 `renderMain` 接 `groupsOf` 分组渲染 + 新增 `#im-err` 错误态，门禁 D49–D49d（121/0），隔离 Chrome fixture 与 Electron 真机双复验。
+
+**盘点**：tip `64067f24`，领先远端 21 个提交；工作区别的会话 74 条改动未碰；基线 eval PASS、harness_audit 47/0、check_harness 128/0；Electron :9231 在（pid 3588），运行时 :7305 掉线 → 本轮用 `scripts/start-runtime.sh`（devtoken / 7305）重启恢复（methods=137，issue.list 200）。
+
+**产品判断**：候选 A「需求台接四态分组」（97 轮分析 §3 B1，高价值/强证据/中成本/可验证）→ 选；B「读不到列表的诚实错误态」（同一画面实测：97 轮真机截图里侧栏与主区口径打架，低成本/低风险/可验证）→ 一并做；C「待确认关口 B3」（需要新数据口径，下一轮产品设计）；D「时间线 B2」（下一轮）。评审口径：只动 `renderMain` 的开放单分支与 `load()` 错误分支；`imCount` 仍取 `openList.length`，D12/D21/D24 口径不变。
+
+**改动**：
+1. `hosts/desktop/index.html`：`#im-err` 容器 + `.im-grp` 组头 / `.im-err` 样式；`renderMain` 走 `groupsOf` 分 待接 / 施工中 / 等你补 三组（非空组出组头+条数，0 组省略，未分组兜底直画不吞单）；`imLoadErr` + `paintLoadErr` + `setLoadErr`（no_runtime / 非 ok / catch 三路）；错误时压掉空态、读到一次清错误态；三语 `imErrHint`。
+2. `scripts/prove_issue_desk.js`：D49 分组渲染 / D49b 兜底 / D49c 错误态 / D49d 负向对照 → **121/0**（117 → 121）。
+
+**验证**：`gate --all`（带 MoonBit PATH）**66/66**（44.9s）、`prove_issue_desk` 121/0、`prove_sidebar_summary` 39/0、`prove_content_workbench` 149/0、`prove_m42_stream` 12/0、`prove_issue_loop` 75/0、`moon test` **460/460**、`eval_wechat` PASS、`harness_audit` 47/0、`check_harness` 128/0。
+
+**复验**：隔离 Chrome + `window.bitbot` stub（真实数据全已关、无开放单）：三组头 `todo:待接/1` `doing:施工中/2` `blocked:等你补/1`，行 4，已关折 1 条，0 组不渲染；错误态 `#im-err` 显示且空态 hidden；真空列表仍显示空态。Electron 真机（运行时恢复后 reload）：`在办 0 条 · 最近关掉的 5 条`、行 5、`#im-err` hidden。
+
+**没做的**：不改已关折叠/详情/在办计数口径；不加新请求；不改服务端；别的会话文件一字未动。
+
+**产物**：`harness/reports/2026-12-16-issue-desk-four-groups.md`；`D-073`（`D-061` 挪归档）；`facts.md` 79 行并入末条；截图 `harness/reports/shots/2026-12-16-r98-desk-four-groups.png`、`2026-12-16-r98-desk-load-error.png`。
+
+**环境注记**：运行时 :7305 本轮已重启（devtoken）；`:9231` Electron 为既有进程。`window.bitbot` 是 contextBridge 冻结对象，页面内不可 monkeypatch —— fixture 复验走隔离 Chrome + `addInitScript` stub。`gate --all` 不带 MoonBit PATH 时 `prove_runtime_server`/`prove_gp96_progress` 报 PATH 假红。
+
+**下一轮建议**：① B3 待确认关口（需求线「等人验收」态 + 独立审核评估）；② B2 时间线时间戳/耗时/状态图标；③ 已关卡从对话流收起口径；④ 需求卡 reload 重建；⑤ 2026-12-17T15:02Z 窗口到期回填阅读数。

@@ -1,6 +1,6 @@
-# 决策归档（D-001 ~ D-060）
+# 决策归档（D-001 ~ D-061）
 
-> 从 `decisions.md` 移出：主文件有 80 行上限，活着的决策留在主文件（当前 D-061 ~ D-072）。
+> 从 `decisions.md` 移出：主文件有 80 行上限，活着的决策留在主文件（当前 D-062 ~ D-073）。
 > 归档只做留痕，不再更新；要改结论，在主文件写新编号。
 
 # 已拍板的决定
@@ -426,3 +426,9 @@ Box 一开机就 `Cannot find module`，只是没人打完包再 require 一遍�
 决策：① 首图按体裁分三版：判断复盘＝巨大数字压右下、被右缘裁切（人手那张的版式，水印 12% 白）；实测＝数字大号置顶、暖黄 `#e8b04b`、标题下移；结果拆解＝标题居中、上下双细线、青灰 `#7fb2a8` 小数字做角标——三种重心、三种颜色，缩略图里一眼分得开；② `deriveMark` 真渲出来，标题没数字就不留空框（实测版退回常规纵向节奏），空 kind 落复盘版，不空版面；③ 版面计算收进 `coverLayout()`，`buildCoverHtml` 与 `renderCover` 的读数同源——不再出现「渲的是 A、报的是 B」；④ 标题可用高度从 `511-top-92` 收到 `511-top-110`，否则实测版会挑一个刚好顶到页脚的字号；⑤ 已有 `cards/cover-01.png` 不覆盖，要重出必须 `--force`。
 边界：不猜体裁——`kind` 读 `state.kind`，空就是空，宁可落默认版也不从标题里编一个体裁（编错了印在封面上更丢人）。三版都是纯 CSS 绝对定位、系统字体、不联网，仍 1200×511@2x。人手做的更好的封面（如第 79 轮那张 650 KB 的「巨大 0」）不强行覆盖。
 验收：真渲三版看图（`/tmp/r85/{review,test,breakdown}/cards/cover-01.png`）；真稿《草稿箱堆了 9 篇，5 篇是裸稿》重出首图（73 KB，巨大 9 压右下）→ 重排 `article.html` → 重出粘贴包自检 `paste_ok true`、1 张内联图、摘要 12–40 字；`prove_content_workbench` B60–B64 → 98/0；`gate --all` 65/65、`moon test` 460/460、`eval_wechat --all` PASS、`harness_audit` 47/0、`check_harness` 128/0。
+
+## D-061 通道要分层：发表不需要 API，白名单只是「让 Bot 自己推箱」的可选加速（2026-12-15，第 86 轮）
+症状：`publishHandoff` 早就分了 `box/local`，`you_do` 也分了两条路，但「要不要先弄白名单」这一层从没说清。第 84 轮起 `wx.js doctor` 在 40164 时直接给出口 IP + 「把这一个 IP 加进白名单」，读起来就是发表的前置；`hint` 更硬，`can_draft=false` 一律说「没有可用凭据」——而 AppID/Secret 明明显示「连接表已配置」，人被指向去翻一个本来正确的格子。同期出口 IP 在 24 小时内从 112.97.84.95 变成 112.97.80.78，这条快捷通道自己会失效。结果 `published_this_week` 连续多轮为 0，而卡点其实只有后台那一次点击。
+决策：① 顺序固定为「先说发表不用它、再说加白名单（可选）」：`doctorLine` 第一句就是「发表不需要它」并给出两条现在就能走的路（箱里稿去后台点发表 / 本机稿 handoff 出包再粘）；② `wechat_account.capsLine()` 把 `can_draft=false` 拆成「凭据没配」与「凭据好、IP 被挡」两句，后者不再说「没有可用凭据」；③ `feltLoopView` 增 `channel`（`box`/`paste`）与 `channel_line`（一句「发表这一步不用 API」+ 这条路怎么走），CLI 板打印在「为什么是这篇」之后；GUI 条子暂不外露（用户对侧栏行数敏感，同 `manual_line`/`broken_line`）。
+边界：不承诺白名单一定能加通，也不劝人放弃这条通道；不做「自动加白名单」（Bot 没有后台权限，也不该有）。通道只认两条，不新增第三条。
+验收：真跑 `wx.js doctor`（`do_now` 顺序如上、`hint` ＝「凭据是通的…」）；`wx.js board` 在 L2 打出「发表这一步不用 API：箱里那篇直接去后台点发表」；`prove_content_workbench` B65–B70 → 104/0；`gate --all` 65/65、`moon test` 460/460、`eval_wechat --all` PASS、`harness_audit` 47/0、`check_harness` 128/0。

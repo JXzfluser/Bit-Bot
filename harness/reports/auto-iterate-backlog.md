@@ -573,3 +573,6 @@
 | P2 | 进展时间线补时间戳 + 耗时 + 状态图标（对标 todos Activity 流）：详情时间轴与对话流进展都可取相对时间/耗时 | next | `timelineOf` 条目带时间；流上进展行显示相对时间与耗时；状态图标按 queued/planned/building/done 区分 | 分析文档 §2 P4；72 轮 `timelineOf` | 实现 |
 | P1 | 需求线补「待确认 / 待审核」关口：等人验收的可见态；评估独立 AI 审核角色进团队（对标 todos 两道关口 + 独立审核） | next | 新增待确认态归类；条子/需求卡显示「等人验收」；审核与关单分开；不自动合并 | 分析文档 §3 B3；北极星「人只审批」 | 产品 + 实现 |
 | P2 | 交付物内联预览：需求侧 diff / 文档 / 媒体在应用内直接看，不只给 GitHub 链接 | later | 复用成稿预览通道；只读预览入口；外链仍走 openExternal | 分析文档 §2 P7 | 实现 |
+
+| P1 | 需求台四态分组上屏：开放单按 待接 / 施工中 / 等你补 分组，非空组出组头+条数，0 组省略 | done | `renderMain` 走 `groupsOf`；`.im-grp` 组头；未分组兜底不吞单；`imCount` 仍取 `openList.length` | fixture 渲染：待接1/施工中2/等你补1、已关折 1 条；`prove_issue_desk` D49–D49b → 121/0 | Bot（第 98 轮） |
+| P0 | 读不到需求列表时主区回落成「还没有在办的需求」：侧栏说读不到、主区说空，同一屏两处口径打架 | done | 新增 `#im-err`；no_runtime/非 ok/catch 三路走 `setLoadErr`；错误时压掉空态；读到一次清错误态；三语 `imErrHint` | 错误态 `#im-err` 显示且空态 hidden；真空列表仍显示空态；D49c–D49d；截图 `2026-12-16-r98-desk-load-error.png` | Bot（第 98 轮） |

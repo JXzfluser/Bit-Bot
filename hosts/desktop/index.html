@@ -1738,6 +1738,8 @@
           <div class="im-empty-t" data-i18n="imEmptyTitle">还没有在办的需求</div>
           <div class="im-empty-d" data-i18n="imEmptyDesc">回到对话说一句你想要的功能或内容，Bot 会给你一张需求卡；点卡上的「建单」，单子就会出现在这里排队。</div>
         </div>
+        <!-- 读不到列表是「错」，不是「空」：运行时掉线时不许把主区说成「还没有在办的需求」 -->
+        <div id="im-err" class="im-err" hidden></div>
         <!-- 详情：同一个主区里的第二形态（列表 ↔ 历程），不开弹窗不跳整屏 -->
         <div id="im-detail" class="im-detail" hidden></div>
       </div>
@@ -22887,6 +22889,7 @@
         sbiClosedN: "已关 {n} 条",
         sbiNoRuntime: "运行时还没连上",
         sbiLoadErr: "读不到需求列表",
+        imErrHint: "列表不是空的：运行时没连上或暂时读不到。点左上角刷新重试。",
         sbiLoading: "读取中…",
         giTitle: "从 Grok 搬过来",
         giSub: "读本机已安装的 Grok Bot，把 Bot、群和对话搬进来。不联网、不登录，数据不出这台机器。",
@@ -24916,6 +24919,7 @@
         sbiClosedN: "已關 {n} 條",
         sbiNoRuntime: "執行時還沒連上",
         sbiLoadErr: "讀不到需求清單",
+        imErrHint: "清單不是空的：執行時沒連上或暫時讀不到。點左上角重新整理重試。",
         sbiLoading: "讀取中…",
         giTitle: "從 Grok 搬過來",
         giSub: "讀本機已安裝的 Grok Bot，把 Bot、群組和對話搬進來。不連網、不登入，資料不離開這台機器。",
@@ -26941,6 +26945,7 @@
         sbiClosedN: "{n} closed",
         sbiNoRuntime: "Runtime is not connected yet",
         sbiLoadErr: "Cannot load requests",
+        imErrHint: "The list is not empty: the runtime is offline or unreachable right now. Hit refresh at the top left to retry.",
         sbiLoading: "Loading…",
         giTitle: "Import from Grok",
         giSub: "Reads the Grok Bot already installed on this machine and brings its Bots, groups and conversations over. No network, no sign-in — nothing leaves this machine.",
@@ -32260,6 +32265,16 @@
   .im-none { display: flex; align-items: baseline; gap: 6px; padding: 0 2px 8px; }
   .im-none-t, .im-none-d { font-size: 12px; color: var(--muted); }
   .im-none-t::after { content: "·"; margin-left: 6px; color: var(--line, #e9e4d8); }
+  /* 第 98 轮：开放单按四态分组（对标 todos.dev 看板）。组头只说「这一组有几条」，
+     0 条的组根本不渲染 —— 不把 0 挂出来（守 78 轮 D24 的口径）。 */
+  .im-grp { display: flex; align-items: baseline; gap: 6px; margin: 12px 2px 0; font-size: 12px; color: var(--muted); }
+  .im-grp:first-child { margin-top: 0; }
+  .im-grp-t { font-weight: 600; }
+  .im-grp-n { font-variant-numeric: tabular-nums; opacity: .75; }
+  /* 读不到列表：说清楚是「没读到」而不是「没有」，并给出下一步动作 */
+  .im-err { margin-top: 30px; padding: 14px 16px; border: 1px solid var(--line, #e9e4d8); border-radius: 9px; }
+  .im-err-t { font-size: 14px; color: var(--ink); }
+  .im-err-d { margin-top: 6px; font-size: 13px; line-height: 1.7; color: var(--muted); }
   .im-empty-t { font-size: 14px; color: var(--ink); }
   .im-empty-d { margin-top: 6px; font-size: 13px; line-height: 1.7; color: var(--muted); }
   /* 已关折叠：与侧栏同口径（只给计数，不给正文） */
@@ -32342,6 +32357,7 @@
   const imMain = document.getElementById("issues-main");
   const imList = document.getElementById("im-list");
   const imEmpty = document.getElementById("im-empty");
+  const imErr = document.getElementById("im-err");
   const imClosed = document.getElementById("im-closed");
   const imClosedBtn = document.getElementById("im-closed-btn");
   const imCount = document.getElementById("im-count");
@@ -32378,6 +32394,29 @@
      点任意一行不是跳回对话，而是就地展开这张单的历程（列表 ↔ 详情同一块地）。 */
   let imDetailPack = null;
   let imClosedOpen = false;
+  /* 读不到 issue.list 时记下原因码：主区说「读不到」而不是回落成「还没有在办的需求」 */
+  let imLoadErr = "";
+  function paintLoadErr() {
+    if (!imErr) return;
+    if (!imLoadErr) { imErr.hidden = true; imErr.textContent = ""; return; }
+    const T = (k) => (typeof window.t === "function" ? window.t(k) : "");
+    imErr.textContent = "";
+    const t1 = document.createElement("div");
+    t1.className = "im-err-t";
+    t1.textContent = T("sbiLoadErr") || "读不到需求列表";
+    const t2 = document.createElement("div");
+    t2.className = "im-err-d";
+    t2.textContent = T("imErrHint") || "列表不是空的：运行时没连上或暂时读不到。点左上角刷新重试。";
+    imErr.appendChild(t1);
+    imErr.appendChild(t2);
+    imErr.hidden = false;
+  }
+  function setLoadErr(code) {
+    imLoadErr = String(code || "error");
+    if (count) { count.textContent = (typeof window.t === "function" ? window.t("sbiLoadErr") : ""); count.title = imLoadErr; }
+    if (imEmpty) imEmpty.hidden = true;
+    paintLoadErr();
+  }
 
   function imFmt(iso) {
     const raw = String(iso || "");
@@ -32435,6 +32474,8 @@
     /* 空态只留给「从来没建过单」。有历史单、只是当下没在办时，说「还没有在办
        的需求」等于把这台机器说成空的 —— 那种情况下直接给最近关掉的几条。 */
     imEmpty.hidden = all.length > 0;
+    if (imLoadErr) imEmpty.hidden = true;
+    paintLoadErr();
     imList.textContent = "";
 
     const hasOpen = openList.length > 0;
@@ -32444,7 +32485,35 @@
       imCount.textContent = hasOpen ? (T("imCount", { n: openList.length }) || ("在办 " + openList.length + " 条")) : "";
     }
     if (hasOpen) {
-      for (const it of openList) imList.appendChild(imRowOf(it, false));
+      /* 第 98 轮：开放单按四态分组渲染（待接 / 施工中 / 等你补），对标 todos.dev 看板；
+         0 条的组省略不占位（不把 0 挂出来，守 D24 的思路）。归类口径在共享 groupsOf。 */
+      const I = window.__bitbotIssueCard;
+      const buckets = (I && typeof I.groupsOf === "function")
+        ? I.groupsOf(openList)
+        : { todo: openList, doing: [], blocked: [] };
+      const gLabel = {};
+      if (I && Array.isArray(I.GROUPS)) for (const g of I.GROUPS) gLabel[g.key] = g.text;
+      for (const key of ["todo", "doing", "blocked"]) {
+        const bucket = buckets[key] || [];
+        if (!bucket.length) continue;
+        const head = document.createElement("div");
+        head.className = "im-grp";
+        head.dataset.grp = key;
+        const nameEl = document.createElement("span");
+        nameEl.className = "im-grp-t";
+        nameEl.textContent = gLabel[key] || key;
+        const numEl = document.createElement("span");
+        numEl.className = "im-grp-n";
+        numEl.textContent = String(bucket.length);
+        head.appendChild(nameEl);
+        head.appendChild(numEl);
+        imList.appendChild(head);
+        for (const it of bucket) imList.appendChild(imRowOf(it, false));
+      }
+      /* 兜底：没落进前三个桶的开放单（比如 OPEN 但标签写 bot:done 的脏数据）也要画出来，不吞单 */
+      const placed = new Set();
+      for (const key of ["todo", "doing", "blocked"]) for (const it of (buckets[key] || [])) placed.add(it);
+      for (const it of openList) if (!placed.has(it)) imList.appendChild(imRowOf(it, false));
     } else if (closedList.length) {
       const note = document.createElement("div");
       note.className = "im-none";
@@ -32685,6 +32754,7 @@
       if (imList) imList.hidden = true;
       if (imClosed) imClosed.hidden = true;
       if (imEmpty) imEmpty.hidden = true;
+      if (imErr) imErr.hidden = true;
       renderDetail(res.issue);
     }).catch(() => { /* 读不到就停在列表，不假装打开 */ });
   }
@@ -32701,6 +32771,8 @@
 
   function render(issues) {
     lastIssues = issues || [];
+    /* 读到一次就清掉「读不到」的标记：错误态不该赖着不走 */
+    if (imLoadErr) { imLoadErr = ""; if (count) count.title = ""; }
     /* 轮询刷新时主区跟着重画（只在需求视图下，避免白算一遍 DOM） */
     if (imMain && !imMain.hidden) renderMain(lastIssues);
     const T = (k, v) => (typeof window.t === "function" ? window.t(k, v) : "");
@@ -32794,6 +32866,7 @@
     if (!rt || typeof rt.call !== "function") {
       count.textContent = (typeof window.t === "function" ? window.t("sbiNoRuntime") : "");
       empty.hidden = false;
+      setLoadErr("no_runtime");
       return;
     }
     rt.call("issue.list").then((res) => {
@@ -32801,13 +32874,13 @@
         /* 错误码是给日志看的（runtime_not_configured 这种一串会把这行撑爆、
            把「需求」「刷新」压成竖排），这里只说人话，原文进 title。 */
         const code = (res && res.error) ? String(res.error) : "";
-        count.textContent = typeof window.t === "function" ? window.t("sbiLoadErr") : "";
-        count.title = code;
+        /* 第 98 轮：读不到 ≠ 没有 —— 主区同步进错误态，不再回落成「还没有在办的需求」。 */
+        setLoadErr(code || "error");
         return;
       }
       render(res.issues);
     }).catch((err) => {
-      count.textContent = String((err && err.message) || err);
+      setLoadErr(String((err && err.message) || err));
     });
   }
 

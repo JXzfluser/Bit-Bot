@@ -527,6 +527,24 @@ function req(method, p, body) {
   ok("D48c 四态文案齐全（待接/施工中/等你补/已关）",
     card.GROUPS.map((x) => x.text).join() === "待接,施工中,等你补,已关");
 
+  /* ---- D49 第 98 轮：需求台接四态分组 + 读不到列表时主区不再假装「空」 ---- */
+  ok("D49 主区开放单按 groupsOf 分组渲染：非空组出组头（待接/施工中/等你补），0 组省略",
+    /const buckets = \(I && typeof I\.groupsOf === "function"\)/.test(shellHtml)
+      && /\.im-grp \{ display: flex; align-items: baseline/.test(shellHtml)
+      && /if \(!bucket\.length\) continue;/.test(shellHtml)
+      && /for \(const key of \["todo", "doing", "blocked"\]\)/.test(shellHtml));
+  ok("D49b 分组兜底：没落进前三桶的开放单也画出来（不吞单）",
+    /for \(const it of openList\) if \(!placed\.has\(it\)\) imList\.appendChild\(imRowOf\(it, false\)\);/.test(shellHtml));
+  ok("D49c 读不到 ≠ 没有：主区有 #im-err，加载失败走 setLoadErr、有错时不显示空态、读到后清掉",
+    /<div id="im-err" class="im-err" hidden><\/div>/.test(shellHtml)
+      && /if \(imLoadErr\) imEmpty\.hidden = true;/.test(shellHtml)
+      && /setLoadErr\(code \|\| "error"\);/.test(shellHtml)
+      && /if \(imLoadErr\) \{ imLoadErr = ""; if \(count\) count\.title = ""; \}/.test(shellHtml)
+      && (shellHtml.match(/imErrHint: "/g) || []).length === 3);
+  /* 负向对照：没有 error 态时主区会被 imEmpty 当空——确认错误分支真的挂了 setLoadErr */
+  ok("D49d 负向对照：把错误分支的 setLoadErr 拿掉 ⇒ D49c 翻红",
+    !/if \(!res \|\| !res\.ok \|\| !Array\.isArray\(res\.issues\)\) \{[\s\S]{0,400}count\.textContent = typeof window\.t === "function" \? window\.t\("sbiLoadErr"\) : "";\s*count\.title = code;\s*return;/.test(shellHtml));
+
   desk.server.close();
   process.stdout.write("\nPASS=" + pass + " FAIL=" + fail + "\n");
   process.exit(fail === 0 ? 0 : 1);
