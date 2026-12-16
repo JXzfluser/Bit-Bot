@@ -7,7 +7,8 @@
   "author": "Bit Bot",
   "main": "main.js",
   "scripts": {
-    "start": "electron .",
+    "start": "bash ../../scripts/start-desktop.sh",
+    "start:raw": "electron .",
     "pack": "electron-builder --dir",
     "dist": "electron-builder",
     "dist:mac": "electron-builder --mac",

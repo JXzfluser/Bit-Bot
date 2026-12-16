@@ -34930,5 +34930,61 @@ body.v16-view-rooms #sb-recent-sessions,body.v16-issues-view #sb-recent-sessions
 #room-rail .ri-tab{white-space:nowrap}
 @media (max-width:900px){.bac-actions{flex-direction:column;align-items:stretch}}
 </style>
+<style id="bb-round117-css">
+/* ---- 第 117 轮：应用外壳降噪 ---- */
+/* 左侧栏：64px 只放图标，文字标签不露 2px 残边（原 span width:2px overflow:visible 会把
+   「对话 / 指挥台」拖成一条竖渣，视觉上就是一团乱）。 */
+body.grok-ui.ref-surface #app-rail#app-rail .rail-scroll > .app-rail-item > span:not(.app-rail-badge) { display: none !important; width: 0 !important; max-width: 0 !important; font-size: 0 !important; overflow: hidden !important; }
+body.grok-ui.ref-surface #app-rail#app-rail .app-rail-item { overflow: hidden !important; }
+/* 输入框：只保留「输入行 + 工具条」的简洁白卡；工作条不再挤在卡里。 */
+body.grok-ui #composer > #content-workbench-strip { display: none !important; }
+body.grok-ui #composer { border-radius: var(--radius-2xl, 24px) !important; }
+body.grok-ui #composer .row { min-height: 36px !important; }
+/* 内容工作条：搬到输入框上方后是一张独立轻卡，宽度/中轴与输入框一致；
+   折叠态收成一行（按钮横排），不再把输入区撑成一块大白板。 */
+body.grok-ui #main > #content-workbench-strip.workbench-strip {
+  display: flex !important;
+  align-items: center !important;
+  gap: 10px !important;
+  width: calc(100% - 40px) !important;
+  max-width: var(--ref-column, 52rem) !important;
+  margin: 0 auto 8px !important;
+  padding: 8px 12px !important;
+  border: 1px solid var(--line) !important;
+  border-radius: 14px !important;
+  background: var(--surface) !important;
+  box-sizing: border-box !important;
+  box-shadow: none !important;
+}
+body.grok-ui #main > #content-workbench-strip.workbench-strip[hidden] { display: none !important; }
+body.grok-ui #main > #content-workbench-strip .wb-copy { flex: 1 1 auto; min-width: 0; }
+body.grok-ui #main > #content-workbench-strip .wb-actions {
+  flex: 0 0 auto;
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  gap: 6px !important;
+}
+body.grok-ui #main > #content-workbench-strip .wb-actions-main,
+body.grok-ui #main > #content-workbench-strip .wb-actions-sub {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  gap: 4px !important;
+}
+body.grok-ui #main > #content-workbench-strip .wb-actions .bb-btn {
+  height: 28px;
+  padding: 0 10px;
+  font-size: var(--fs-12);
+  white-space: nowrap;
+}
+@media (max-width: 1000px) {
+  body.grok-ui #main > #content-workbench-strip .wb-actions-sub { display: none !important; }
+}
+/* 窄窗沿用旧的 44px 导航列，别把主列再挤掉 20px。 */
+@media (max-width: 900px) {
+  body.grok-ui.ref-surface { --ref-rail-w: 44px !important; }
+}
+</style>
 </body>
 </html>

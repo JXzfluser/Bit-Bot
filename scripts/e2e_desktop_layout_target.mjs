@@ -94,10 +94,10 @@ const NARROW_SIDEBAR_MAX = 200;
    var(--appbar-w) var(--sidebar-w) minmax(0,1fr) var(--panel-w)）：
    宽屏 64px、窄屏（≤900）48px。它不是浮层 ⇒ 所有「主列还剩多少」的账都要算它。
    同时它自己也受检：贴左缘、宽度对、不许压住别的区。 */
-const APP_RAIL_W_WIDE = 46;
-const APP_RAIL_W_NARROW = 46;
+const APP_RAIL_W_WIDE = 64;
+const APP_RAIL_W_NARROW = 64;
 /* v16 真壳的几何（ui_ref_shell.css :root --ref-rail-w / --ref-sidebar-w /
-   --ref-head-h，设计源 PlacesRail 46 / ConversationSidebar 268 / ChatThreadView 54）。
+   --ref-head-h，设计源 PlacesRail 64（第 117 轮加宽以对齐交通灯）/ ConversationSidebar 268 / ChatThreadView 54）。
    上一版壳是 64 / 280 / 56 —— L3 第一次真跑之前，尺子一直拿旧数当期望值，
    于是 1440 一档就能量出上百条「header h=0 / agents 268 ≠ 280」的假红。 */
 const SIDEBAR_W = 268;

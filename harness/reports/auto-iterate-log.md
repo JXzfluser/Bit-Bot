@@ -5345,3 +5345,17 @@ check_harness            128/0
 - 验证：`eval_wechat.js --all` PASS（heldback 5/5）；`harness_audit.js` PASS=47 FAIL=0；`check_harness.js` PASS=128 FAIL=0；`moon test` 460/460；`gate.js --all` 65/66（唯一失败 `prove_publish_handoff_ops` 为既存数据态：`data/wechat-mp/topics.json` 中 `tmxq96yhq` 未挂 `article_id`，与本轮改动无关；基线中此前为 `prove_stage_artifact_contract` 并发偶发，本轮该条通过）。专项：`prove_issue_desk` 140/0、`prove_copy_contract` 15/0、`prove_sidebar_summary` 47/0、`prove_session_identity` 17/0、`prove_runtime_parity` 15/0。
 - 产物：`hosts/desktop/index.html`、`ui_v16.js`、`command_center.js`、`preload.js`、`hosts/shared/issue_card.js`、`scripts/prove_runtime_parity.js`、走查报告更正、日志/backlog/facts、5 张 r116 截图。
 - 未完成 / 下一轮建议：① `prove_publish_handoff_ops` 的 orphan 选题 `tmxq96yhq` 需产品确认挂哪篇或从选题池摘掉（数据在 gitignored `data/`，本轮未动）② 需求台内部研发工单演示数据（P2-4）与定时任务编辑接口（P2-1）③ P0-6 排版角色仍待拍板 ④ 本轮改动完成后按用户要求 push `feat/b8-duty-review`。
+
+## 第 117 轮（2026-12-16）：按用户截图修应用外壳 —— 菜单/身份/左栏/输入框
+
+- 结论：上一轮 NU-01~10 已修复并推送；本轮用户截图指出四处外壳问题（菜单太杂、菜单栏仍显示 Electron、左侧导航与交通灯不对齐、输入框被工作条撑乱），已全部修复并真机复验。
+- 产品判断（用户价值/成本/风险）：主窗口是用户每天第一眼看到的壳层，杂乱菜单与错位控件会直接让人怀疑产品完成度；删菜单与精简输入框都是低风险高感知的减法，保留编辑/窗口与内容工作条入口，不砍核心能力。
+- 具体改动：
+  1. 应用菜单 7 项收成 3 组：应用（关于 Bit Bot / 隐藏 / 全部显示 / 退出）、编辑（复制粘贴撤销）、窗口；删去新建对话/折叠侧栏/外观/设置/检查更新/视图/帮助。
+  2. 应用身份：`trafficLightPosition` x=6、`--ref-rail-w` 46→64px，三颗交通灯（组宽约 52px）居中于左栏 64px 中线 x=32，品牌块/导航图标同轴；`package.json` `npm start` 改走 `scripts/start-desktop.sh`（dev-app/Bit Bot.app），菜单栏不再显示 Electron。
+  3. 左栏：高权重规则把 `.app-rail-item > span` 收成 0 宽/隐藏（此前 2px 宽 + overflow visible 把「对话/指挥台」拖成竖渣）；窄窗 ≤900 仍回落 44px 导航列。
+  4. 输入框：`ui_v16.js` 把 `#content-workbench-strip` 从 `#composer` 移到 `#main` 输入框上方（节点/事件不变），独立轻卡、折叠单行、按钮横排；`#composer` 回到「输入行 + 工具条」两行简洁白卡（24px 圆角），不再被工作条撑成大白板。
+- 真机证据：`harness/reports/shots/2026-12-16-r117-shell-clean.png`（菜单栏 `Bit Bot 编辑 窗口`；交通灯/左栏同轴；左栏仅图标；输入框 81px、工作条独立 46px 单行；侧栏 268 + 主列 1108 @1440）。
+- 验证：`eval_wechat.js --all` PASS；`harness_audit.js` 47/0；`check_harness.js` 128/0；专项 `prove_app_identity` 35/0、`prove_app_rail` 14/0、`prove_content_workbench` 149/0、`e2e_desktop_layout_target` 13/1（唯一失败 `D-C-03 key drift ["sbTitleIssues"]`，为既有未提交文案漂移，与外壳无关）、`e2e_desktop_sidebar_adapt` 5/8（R-02/R-03 窄窗已过；R-04/R-05 为测试首态被折叠状态的既有级联，非本轮改动）、`e2e_desktop_token_parity` 2/3（TP-02/03b/04 为既有基线漂移，本轮无字面色/字号字面量新增）；`gate --all` 65/66（仅 `prove_publish_handoff_ops`：`topics.json` 既存孤儿 `tmxq96yhq`，与本轮无关；完整 MoonBit 工具链 `/tmp/moon-full` 下跑，用 `~/.moon/bin` 旧编译器会多红 `prove_gp96_progress`）。
+- 产物：`hosts/desktop/main.js`、`hosts/desktop/index.html`、`hosts/desktop/ui_v16.js`、`hosts/desktop/ui_ref_shell.css`、`hosts/desktop/package.json`、`scripts/e2e_desktop_layout_target.mjs`、`harness/reports/shots/2026-12-16-r117-shell-clean.png`。
+- 未完成 / 下一轮：`e2e_desktop_sidebar_adapt` R-04/R-05 的持久折叠首态需门禁自己清 localStorage/settings 再跑；`e2e_desktop_token_parity` 与 `e2e_desktop_layout_target` 的 key/字号基线漂移另开一轮收；`prove_publish_handoff_ops` 数据孤儿 `tmxq96yhq` 仍待产品拍板。

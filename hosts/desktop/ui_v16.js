@@ -958,6 +958,18 @@ const tt = (key, zh) => {
     }
   }
 
+  // 8a) 第 117 轮：内容工作条不再塞进输入卡。输入框回到「一行字 + 一排工具」
+  //     的简洁胶囊；工作条挪到输入框上方，作为一张独立的轻卡（折叠时一行）。
+  //     节点与事件一个不改，只换父节点 —— 页面里所有 getElementById("content-workbench-strip")
+  //     的读写仍然命中同一份 DOM。
+  {
+    const wbStrip = $("content-workbench-strip");
+    if (wbStrip && composer && composer.parentElement && wbStrip.parentElement === composer) {
+      composer.parentElement.insertBefore(wbStrip, composer);
+      wbStrip.classList.add("wb-outside-composer");
+    }
+  }
+
   // 8b) The current object is the row matching the real header identity.
   //     No new state: the ring follows the same name the header already shows.
   const groupGlyph = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.1"/><path d="M3.6 18.6c0-3 2.4-5.3 5.4-5.3s5.4 2.3 5.4 5.3"/><path d="M15.3 5.1a3.1 3.1 0 0 1 0 6.1"/><path d="M16.7 13.3c2.1.4 3.7 2.3 3.7 4.8"/></svg>`;

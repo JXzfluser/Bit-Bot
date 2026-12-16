@@ -1753,7 +1753,7 @@ function createWindow() {
     height: Math.min(900, work.height),
     minWidth: 480,
     minHeight: 420,
-    title: "Bit Bot Desktop",
+    title: "Bit Bot",
     icon: path.join(__dirname, "build", "icon.png"),
     // Grok-parity chrome: no native title bar; traffic lights float inset over
     // the top strip (the in-app header stays as the drag region).
@@ -1766,11 +1766,11 @@ function createWindow() {
        和侧栏那行标题（也是 44 高）同一条基准线。
        CSS 那边按这里的数值预留 `#app-rail` 的顶部安全带（见 ui_chrome.css），
        两边任一处改了另一个就得跟着改，所以数值只写这里 + 那条 padding。 */
-    /* 用户二次口径：三个窗口按钮还要更靠左、更紧凑，并且和左侧对齐。
-       x 收到 8：灯组左缘贴到左栏图标线；y 保持 15：灯心 22 与 44px 顶栏
-       （侧栏标题 / 会话标题同一行）的垂直中线对齐。灯距是 macOS 固定的，
-       Electron 只能移动整组，不能单独压缩。 */
-    trafficLightPosition: { x: 8, y: 15 },
+    /* 第 117 轮：左栏加宽到 64px（见 ui_ref_shell.css --ref-rail-w），
+       三个交通灯按 macOS 固定组宽约 52px 居中放进这一列：x=6 ⇒ 6..58，
+       组心 32 = 64px 栏心，和下方品牌块/导航图标同一条中线。
+       y 保持 15：灯底 29，比品牌块顶 38 留 9px 空气。 */
+    trafficLightPosition: { x: 6, y: 15 },
     /* macOS：窗口未聚焦时，第一次点击只激活窗口，不会传给页面 ——
        用户会看到“点了没反应，第二次才行”。侧栏、搜索、加号都受这个影响。
        打开 acceptFirstMouse 后，第一次点击直接落到按钮上。 */
@@ -6726,26 +6726,22 @@ app.whenReady().then(async () => {
     zh: {
       appName: "Bit Bot",
       about: "关于 Bit Bot",
-      newChat: "新对话",
-      toggleSidebar: "折叠/展开侧边栏",
-      appearance: "外观",
-      light: "浅色", dark: "深色", system: "跟随系统",
-      settings: "设置…", checkUpdates: "检查更新…", quit: "退出 Bit Bot",
-      edit: "编辑", view: "视图", reload: "重新加载", devTools: "开发者工具",
-      resetZoom: "重置缩放", zoomIn: "放大", zoomOut: "缩小", fullscreen: "进入/退出全屏",
-      window: "窗口", help: "帮助", openDataDir: "打开用户数据目录",
+      hide: "隐藏 Bit Bot",
+      hideOthers: "隐藏其他",
+      unhide: "全部显示",
+      quit: "退出 Bit Bot",
+      edit: "编辑",
+      window: "窗口",
     },
     en: {
       appName: "Bit Bot",
       about: "About Bit Bot",
-      newChat: "New Chat",
-      toggleSidebar: "Toggle Sidebar",
-      appearance: "Appearance",
-      light: "Light", dark: "Dark", system: "System",
-      settings: "Settings…", checkUpdates: "Check for Updates…", quit: "Quit Bit Bot",
-      edit: "Edit", view: "View", reload: "Reload", devTools: "Developer Tools",
-      resetZoom: "Reset Zoom", zoomIn: "Zoom In", zoomOut: "Zoom Out", fullscreen: "Toggle Full Screen",
-      window: "Window", help: "Help", openDataDir: "Open User Data Folder",
+      hide: "Hide Bit Bot",
+      hideOthers: "Hide Others",
+      unhide: "Show All",
+      quit: "Quit Bit Bot",
+      edit: "Edit",
+      window: "Window",
     },
   };
   // 菜单标签不写死：按 language 取（zh / en，对齐内核 AskLanguage 的 Zh/En）。
@@ -6756,75 +6752,32 @@ app.whenReady().then(async () => {
   // 只有明确是 en* 才用英文，其余（缺值 / 未知值 / zh*）一律中文。
   const menuLangOf = (lang) => (/^\s*en/i.test(String(lang || "")) ? "en" : "zh");
 
+  /* 第 117 轮（用户走查）：应用菜单只保留系统级必须的三组 ——
+     应用（关于 / 隐藏 / 退出）、编辑（复制粘贴撤销，输入框依赖它）、窗口。
+     新建对话 / 折叠侧栏 / 外观 / 设置 / 检查更新 / 视图 / 帮助 都已收进
+     界面自己的入口；再在菜单栏重复一遍只会显得杂乱。
+     注意：macOS 第一项标题由启动 bundle 的 CFBundleName 决定，
+     因此必须用 scripts/start-desktop.sh（dev-app/Bit Bot.app）或打包版启动。 */
   const buildAppMenu = (lang) => {
     const t = MENU_I18N[menuLangOf(lang)] || MENU_I18N.zh;
+    const appMenu = {
+      label: t.appName,
+      submenu: [
+        { label: t.about, role: "about" },
+        { type: "separator" },
+        { label: t.hide, role: "hide" },
+        { label: t.hideOthers, role: "hideOthers" },
+        { label: t.unhide, role: "unhide" },
+        { type: "separator" },
+        { role: "quit", label: t.quit },
+      ],
+    };
     return Menu.buildFromTemplate([
-      {
-        label: t.appName,
-        submenu: [
-          { label: t.about, role: "about" },
-          { type: "separator" },
-          { label: t.newChat, accelerator: "CmdOrCtrl+N", click: newChat },
-          { label: t.toggleSidebar, accelerator: "CmdOrCtrl+B", click: toggleSidebar },
-          { type: "separator" },
-          {
-            label: t.appearance,
-            submenu: [
-              { label: t.light, click: () => setAppearance("light") },
-              { label: t.dark, click: () => setAppearance("dark") },
-              { label: t.system, click: () => setAppearance("system") },
-            ],
-          },
-          { type: "separator" },
-          { label: t.settings, accelerator: "CmdOrCtrl+,", click: openSettings },
-          { label: t.checkUpdates, click: checkForUpdates },
-          { type: "separator" },
-          { role: "quit", label: t.quit },
-        ],
-      },
+      ...(process.platform === "darwin"
+        ? [appMenu]
+        : [{ label: t.appName, submenu: [{ label: t.about, role: "about" }, { type: "separator" }, { role: "quit", label: t.quit }] }]),
       { role: "editMenu", label: t.edit },
-      {
-        label: t.view,
-        submenu: [
-          {
-            label: t.reload,
-            accelerator: "CmdOrCtrl+R",
-            click: () => {
-              /* 代码换了就整进程重启，没换才只是重载界面。
-                 为什么不能一律 relaunch：改一行 CSS 也要重启太粗暴；为什么不能一律 reload：
-                 主进程模块（product_surface.js 等）改了之后 reload 出来的还是旧行为，
-                 用户会以为「改了没生效」。 */
-              const decision = reloadDecision(MAIN_CODE_STAMP_AT_BOOT, MAIN_CODE_DIRS);
-              if (decision.action === "restart") {
-                app.relaunch();
-                app.exit(0);
-                return;
-              }
-              const w = BrowserWindow.getFocusedWindow() || BrowserWindow.getAllWindows()[0];
-              if (w) w.reload();
-            },
-          },
-          { role: "toggleDevTools", label: t.devTools },
-          { type: "separator" },
-          { role: "resetZoom", label: t.resetZoom },
-          { role: "zoomIn", label: t.zoomIn },
-          { role: "zoomOut", label: t.zoomOut },
-          { type: "separator" },
-          { role: "togglefullscreen", label: t.fullscreen },
-        ],
-      },
       { role: "windowMenu", label: t.window },
-      {
-        label: t.help,
-        submenu: [
-          {
-            label: t.openDataDir,
-            click: () => { try { shell.openPath(app.getPath("userData")); } catch (_) { /* ignore */ } },
-          },
-          { type: "separator" },
-          { label: t.about, role: "about" },
-        ],
-      },
     ]);
   };
 
