@@ -5294,3 +5294,11 @@ check_harness            128/0
 - 改动/产物：`hosts/desktop/index.html`、`hosts/desktop/*.css`、`hosts/desktop/command_center.js`、`harness/reports/2026-12-16-radius-avatar-icons.md`、`harness/reports/shots/2026-12-16-r111-radius-avatar.png`、`harness/reports/shots/2026-12-16-r111-command-avatars.png`、`harness/decisions.md`、`harness/decisions-archive.md`、`harness/facts.md`、backlog、本日志。
 - 验证：真机圆角 `8/12/999` 三档为主；侧栏头像全 `36/r12`；指挥台成员头像 `24/r8` 彩色（取 `--av`）；可见 SVG 仅 `16×16 ×13` + `13×13 ×2`；`eval_wechat --all` PASS、`harness_audit` 47/0、`check_harness` 128/0、`prove_copy_contract` 15/0、`prove_content_workbench` 149/0、`gate --all` 66/66、`moon test` 460/460。
 - 未完成 / 下一轮建议：① S-4/S-5 消息容器归并 + 按钮层级 ② C-3 状态色语义 token ③ L-4 宽屏消息列 / L-5 术语表 ④ 旧账（P0-6 待拍板、P1-7、英文化、#45、12-17 回填、push）。
+
+## 第 112 轮（2026-12-16）· 第二轮走查 S-4/S-5：主按钮跟着关键动作走 + 消息容器收成三种语言
+- 上一轮：111 轮圆角/头像/图标统一（提交 `71c7f23f`）。当前最大阻塞：L3 工作条主次按钮倒置（「复制标题」实心、「我已在后台发表」描边）；「这一轮的结果不对？」整行描边像按钮、重跑按钮无边框；失败卡/通知卡圆角 8、内边距 10×12 与下一步卡 12/12×14 不一。
+- 产品判断：按钮层级=「这一步真正该点的那一个」唯一实心；容器语言收成气泡/卡片/轻行三种就够，不再每类消息一套几何。
+- 任务拆分：① `refreshWorkbenchStrip` 按 attest 可见性切换主按钮类 ② 卡片族统一 12px 圆角 + 12×14 内边距 ③ 重跑行去边框退轻行、按钮改 26px 描边胶囊带 hover ④ 真机采样 + 截图 + 报告 + D-087。
+- 改动/产物：`hosts/desktop/index.html`、`hosts/desktop/ui_v16.css`、`harness/reports/2026-12-16-msg-containers-buttons.md`、`harness/reports/shots/2026-12-16-r112-msg-containers.png`、`harness/decisions.md`、`harness/decisions-archive.md`、`harness/facts.md`、backlog、本日志。
+- 验证：真机 `.room-qa-card` 12px/12×14；`.rr-rerun` border 0、按钮 26px/1px 描边/999 胶囊；截图 L3 工作条「我已在后台发表」实心、「复制标题」描边。`eval_wechat --all` PASS、`harness_audit` 47/0、`check_harness` 128/0、`prove_copy_contract` 15/0、`prove_content_workbench` 149/0、`gate --all` 66/66、`moon test` 460/460。
+- 未完成 / 下一轮建议：① C-3 状态色语义 token + 次级文字透明度收一档 ② L-4 宽屏消息列 / L-5 术语表 ③ 旧账（P0-6 待拍板、P1-7、英文化、#45、12-17 回填、push）。

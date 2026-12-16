@@ -10889,6 +10889,14 @@
         attBtn.textContent = typeof wavegT === "function" ? wavegT("wbAttestBtn") : "我已在后台发表";
         attBtn.disabled = false;
       }
+      /* 第 112 轮（走查 S-4）：一个区域只留一个实心主按钮 —— 能点「我已在后台发表」时
+         它才是流程的关键一步（实心）；「复制标题/复制正文」退为描边次级。发表入口不在时
+         复制键回到主位。 */
+      const wbHasAttest = !!(attBtn && !attBtn.hidden);
+      const wbTitleBtn = document.getElementById("wb-copy-title");
+      const wbBodyBtn = document.getElementById("wb-copy-body");
+      [wbTitleBtn, wbBodyBtn].forEach((el) => { if (el) el.classList.toggle("bb-btn-primary", !wbHasAttest); });
+      if (attBtn) attBtn.classList.toggle("bb-btn-primary", wbHasAttest);
       strip.hidden = false;
     }
 
@@ -32903,6 +32911,23 @@
   body.grok-ui .sb-caret-btn::before {
     content: ""; display: inline-block; width: 0; height: 0;
     border-left: 4px solid transparent; border-right: 4px solid transparent; border-top: 5px solid currentColor;
+  }
+  /* 第 112 轮（第二轮走查 S-4/S-5）：消息容器统一「卡片 / 气泡 / 轻行」三种语言：
+     - 卡片（失败卡/下一步卡/通知卡）统一 padding 12px 14px + 圆角 --radius-xl；
+     - 「这一轮的结果不对？」退成不带边框的轻行，只有右侧「重新执行」是明确的描边次级按钮。 */
+  body.grok-ui #log .room-qa-card,
+  body.grok-ui #log .host-notice-card { padding: 12px 14px !important; border-radius: var(--radius-xl) !important; }
+  body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y):not(#bb-t112) #log .room-report .rr-deliverable.rr-rerun {
+    min-height: 0 !important; margin-top: 2px !important; padding: 2px 0 !important;
+    border: 0 !important; border-radius: 0 !important; background: transparent !important;
+  }
+  body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y):not(#bb-t112) #log .room-report .rr-rerun .rr-deliverable-open {
+    height: 26px !important; padding: 0 10px !important; border: 1px solid var(--line, #e3e3e3) !important;
+    border-radius: var(--radius-pill) !important; background: var(--surface, #fff) !important; color: var(--muted) !important;
+  }
+  body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y):not(#bb-t112) #log .room-report .rr-rerun .rr-deliverable-open:hover {
+    background: color-mix(in srgb, var(--ink, #1c1c1c) 7%, var(--surface, #fff)) !important;
+    border-color: color-mix(in srgb, var(--ink, #1c1c1c) 24%, var(--line, #e3e3e3)) !important; color: var(--ink, #1c1c1c) !important;
   }
 </style>
 

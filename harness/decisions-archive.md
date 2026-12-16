@@ -1,6 +1,6 @@
-# 决策归档（D-001 ~ D-074）
+# 决策归档（D-001 ~ D-075）
 
-> 从 `decisions.md` 移出：主文件有 80 行上限，活着的决策留在主文件（当前 D-075 ~ D-086）。
+> 从 `decisions.md` 移出：主文件有 80 行上限，活着的决策留在主文件（当前 D-076 ~ D-087）。
 > 归档只做留痕，不再更新；要改结论，在主文件写新编号。
 
 # 已拍板的决定
@@ -512,3 +512,9 @@ Box 一开机就 `Cannot find module`，只是没人打完包再 require 一遍�
 验收：真机 #56 挂卡 → chip 已关 / × title 收起 → 点 × 后 `.bb-icard` 0 张、需求台「最近关掉的 5 条」仍有 #56；点「在需求台查看」→ view=issues、`#im-detail` 显示 #56 详情；`prove_issue_desk` D50–D50e（121→126/0）、`gate --all` 66/66、`moon test` 460/460。
 
 \n
+
+## D-075 对话卡只给「最近一条进展」一行，完整历程留在需求台（2026-12-16，第 100 轮）
+背景：issue.get 的 `timeline` 一直有（接单/认领/关单 + 时间 + commit），但只有需求台详情在读；对话里的卡只说状态/分工，说不出「最近动了什么、什么时候」。对标 todos.dev B2（进展带时间戳+耗时+状态图标）。
+决策：① 卡片详情取 `timeline` 按 `at` 排序的最后一条，渲染一行 `.bic-last`：色点（`data-k` = planned `#95a3cc` / claimed `#d9a441` / closed `#3f7a52`，与需求台 `.im-tl-i` 同一套）+「最近进展 · head · commit 8 位」+「MM-DD HH:mm」；`created_at` 与 `closed_at` 都有时再拼「全程 X」。② 时间/耗时函数 `bicFmt` / `bicSpent` 与需求台 `imFmt` / `imSpent` 同口径（本机时区、分钟/小时）。③ `full` 只进 `row.title`，正文不放原文；`timeline` 为空时不出行（不编「暂无进展」）。
+边界：不把整条历程搬进对话流（卡片只多 1 行）；不改需求台详情时间轴；不动 `issue_loop`/服务端；「相对时间」不做（绝对时间与需求台一致）。
+验收：真机 #56 → `最近进展 · 证据过关，关单 57b882c4` / `12-14 01:12 · 全程 2 分钟` / dot `closed`；fixture 在办单 #63 → `第 100 轮认领` / 无「全程」/ dot `claimed`；无 timeline 不出行；`prove_issue_desk` D51–D51d（126→130/0）、`gate --all` 66/66、`moon test` 460/460。

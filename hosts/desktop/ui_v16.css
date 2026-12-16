@@ -1909,9 +1909,9 @@ body.grok-ui .wc-metrics-list li {
 /* Agency QA Verdict（handoff-templates PASS/FAIL） */
 body.grok-ui #log .room-qa-card {
   margin: 8px 0 12px;
-  padding: 10px 12px;
+  padding: 12px 14px;
   border: 1px solid var(--line);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-xl);
   text-align: left;
   background: color-mix(in srgb, var(--panel, #fff) 92%, transparent);
 }
@@ -1969,9 +1969,9 @@ body.grok-ui #log .room-qa-example {
 }
 body.grok-ui #log .host-notice-card {
   margin: 8px 0 12px;
-  padding: 10px 12px;
+  padding: 12px 14px;
   border: 1px solid color-mix(in srgb, #b7791f 35%, var(--line));
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-xl);
   background: color-mix(in srgb, #b7791f 7%, transparent);
 }
 body.grok-ui #log .host-notice-card .hn-title { font-weight: var(--fw-600); font-size: var(--fs-13); color: #8a5a12; }
