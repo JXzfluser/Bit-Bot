@@ -5262,3 +5262,11 @@ check_harness            128/0
 - 验证：真机 reload：默认可见页签 6 个、高级组高 0；点开三项展开；`#gi-details` 折叠；凭证页滚到底最后一段底 632 / 保存条顶 646；账户页「已配置：大模型」；模板选「公众号运营」→ `公号主理人 2`。`prove_copy_contract` 15/0、`prove_m43_settings` 8/0、`prove_m33_grokchrome` 8/0、`prove_content_workbench` 149/0、`eval_wechat --all` PASS、`harness_audit` 47/0、`check_harness` 128/0、`gate --all` 66/66、`moon test` 460/460。
 - 未完成：P0-6、P1-2 余项、P1-7 余项（凭证页/权限矩阵/提示词/用量/更新）、P1-8 其余英文化、P2-3~2-7。
 - 下一轮建议：① P0-6 建队角色与上限说明 ② P2-5 消息时间 `00:00` 真因 ③ P2-7 启动层旧示例清理 ④ 其余英文化。
+
+## 第 108 轮（2026-12-16）· 走查清单续修：消息时间/长消息折叠 + 成员上限说明 + 启动层旧示例
+- 上一轮：107 轮设置面板分常用/高级 + 模板重名（提交 `64497d6f`）。当前最大阻塞：走查 P2-5 时间 00:00 与超长消息、P0-6 成员上限说明、P2-7 启动层旧示例。本轮目标：把这三项用最小改动修实并真机复验。
+- 产品判断：`00:00` 查实不是没取到时间（`2026-12-13T16:00:04Z` = 本地 12-14 00:00），只改显示规则不改数据；长消息折叠用 480 字阈值、6 行渐隐；P0-6 先做诚实说明（加第 6 位排版角色涉及 5 棒流水线契约，留待拍板）。
+- 改动：`hosts/desktop/ui_v16.js`（`clockOf` 非今天带 `MM-DD HH:MM`）；`hosts/desktop/index.html`（`addMsg` 用户 >480 字 `.msg-long` + 「展开全文（{n} 字）」按钮与 CSS；群资料 `riLimitNote` 追加「当前 {used}/{n}，还能再加 {left} 位（比如「排版」）」/「已满 {n} 位」；三语 `riMemberRoomLeft`/`riMemberFullHint`/`msgFoldExpand`/`msgFoldCollapse`；静态 `welcomeHint` 去旧示例）；`hosts/shared/host_ffi.js`（自媒体团队模板 description 补 5 岗位与排版说明、上限 6）。
+- 验证：真机 reload：DM 时间 `12-14 00:00` 与 `00:00`；1486 字消息折叠 144px ↔ 展开 1798px ↔ 收回 144px。`prove_copy_contract` 15/0、`prove_content_workbench` 149/0、`prove_m33_grokchrome` 8/0、`eval_wechat --all` PASS、`harness_audit` 47/0、`check_harness` 128/0、`gate --all` 66/66、`moon test` 460/460。
+- 未完成：P0-6 加排版角色（待拍板）、P1-2 余项、P1-7 余项、P1-8 其余英文化、P2-3/2-4/2-6/2-7 遗留隐藏按钮。
+- 下一轮建议：① P1-2 顶栏已答/已完口径 + 成员待命应显失败 ② P1-7 余项（权限矩阵折叠 / 提示词空版本藏按钮 / 用量文案）③ P2-3 简介去黑话 ④ 打包版复走 P2-6。

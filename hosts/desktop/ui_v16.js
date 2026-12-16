@@ -1900,7 +1900,12 @@ const tt = (key, zh) => {
     if (!iso) return "";
     const d = new Date(iso);
     if (!Number.isFinite(d.getTime())) return "";
-    return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+    const hm = String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+    /* 第 108 轮（走查 P2-5）：凌晨 00:00 的旧消息只写「00:00」看着像没取到时间的占位符。
+       不是今天的消息带上月-日（MM-DD HH:MM），今天仍只写时刻。 */
+    const now = new Date();
+    if (d.toDateString() === now.toDateString()) return hm;
+    return String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0") + " " + hm;
   };
   const decorateDmTimes = () => {
     document.querySelectorAll("#log .msg.assistant .msg-grok-head").forEach((head) => {

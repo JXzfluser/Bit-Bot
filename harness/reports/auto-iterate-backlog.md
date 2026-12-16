@@ -602,3 +602,10 @@
 | P2 | 走查 P2-7：启动层「选题、写作、排版」旧示例与隐藏遗留按钮 | next | 文案与实际一致；清理重复隐藏节点 | `hosts/desktop/index.html` | 实现 |
 | P1 | 走查 P1-7 余项 / P1-8 其余英文化：凭证页可选接线、权限矩阵、提示词无版本仍露按钮、用量「1 个型号」重复、更新页设计说明 | next | 见报告 `2026-12-16-settings-ia-and-bot-template.md` | `hosts/desktop/index.html` | 实现 |
 | P2 | 走查 P2-3/2-4：简介黑话 brief/voice.md、需求台内部工单 | next | 简介改人话；新用户环境需求台演示数据 | `hosts/desktop/index.html`、`data/workspace/` | 产品 + 实现 |
+| P1 | 走查 P2-5：消息时间 `00:00` 像占位符、超长用户提示词铺满气泡 | done | `clockOf` 非今天带 `MM-DD HH:MM`（真因：旧消息本地正好是 00:00，并非取不到时间）；用户消息 >480 字折 6 行 + 「展开全文（N 字）」 | 真机 DM：`12-14 00:00` / `00:00`；1486 字消息 144px↔1798px；截图 `2026-12-16-r108-dm-fold.png` | Bot（第 108 轮） |
+| P1 | 走查 P0-6：群成员上限不解释剩余名额与「排版」 | done（说明侧） | 群资料：「群聊最多可有 6 位成员。当前 5/6，还能再加 1 位（比如「排版」）。」；模板 description 补 5 岗位 + 排版说明 | 三语 + 代码路径；`prove_copy_contract` 15/0 | Bot（第 108 轮） |
+| P2 | 走查 P2-7：启动/欢迎层遗留「选题、写作、排版」「能力面板」旧示例 | done | 静态 `welcomeHint` 对齐实际欢迎语 | `hosts/desktop/index.html` | Bot（第 108 轮） |
+| P0 | 走查 P0-6 续：真正新增第 6 位「排版编辑」角色 | next | 需先拍板：是否改 5 棒流水线顺序与角色契约（host_ffi roles + 门禁） | `hosts/shared/host_ffi.js` | 产品拍板 |
+| P1 | 走查 P1-2 余项：顶栏「已答 N」与「已完」口径、成员「待命」应显失败、成员简介截断 | next | 顶栏计数口径统一；失败成员状态显失败；简介不截断 | `hosts/desktop/index.html`、`command_center.js` | 实现 |
+| P1 | 走查 P1-7 余项：权限矩阵折叠、提示词空版本藏按钮、用量「1 个型号」重复、更新页设计说明、凭证页可选接线 | next | 见报告 `2026-12-16-msg-fold-and-limits.md` | `hosts/desktop/index.html` | 实现 |
+| P2 | 走查 P2-3/2-4/2-6/2-7：简介黑话、需求台内部工单、打包版复走、隐藏重复导航按钮 | next | 见报告 | `hosts/desktop/index.html`、`data/workspace/` | 产品 + 实现 |

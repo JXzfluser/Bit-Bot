@@ -1756,7 +1756,7 @@
       <div id="welcome">
         <div class="w-brand">Bit Bot</div>
         <div class="w-line" data-i18n="welcomeLine">桌面 AI 助手 · MoonBit 内核 · DeepSeek 大脑</div>
-        <div class="w-hint" data-i18n="welcomeHint">输入消息开始 · 左侧管理会话 · 「能力」打开渠道与机器面板 · 说「组建团队：选题、写作、排版」一次拉起一支队伍</div>
+        <div class="w-hint" data-i18n="welcomeHint">今晚一篇、内容周，或者排查事故。点一下就开跑。</div>
         <div id="welcome-cfg" style="margin-top:16px;display:none">
           <button type="button" id="welcome-cfg-btn" class="bb-btn bb-btn-primary" data-i18n="welcomeCfg">配置 DeepSeek / 渠道凭证</button>
           <div style="margin-top:8px;color:var(--muted);font-size:12px" data-i18n="welcomeCfgNote">密钥开放配置，不写死在安装包里</div>
@@ -4419,6 +4419,20 @@
       if (opts && opts.reactions) renderReactions(el, opts.reactions);
       // GP-14: Reply affordance on every bubble that has a durable store id.
       if (opts && opts.mid && opts.actions !== false) attachMessageActions(el, role, text);
+      /* 第 108 轮（走查 P2-5）：超长用户消息（如贴进来的定时任务提示词）默认折成
+         6 行，给「展开全文（N 字）」按钮，不再把会话撑成好几屏。 */
+      if (role === "user" && String(text || "").length > 480) {
+        el.classList.add("msg-long");
+        const fb = document.createElement("button");
+        fb.type = "button";
+        fb.className = "msg-fold-btn";
+        fb.textContent = t("msgFoldExpand", { n: String(text || "").length });
+        fb.addEventListener("click", () => {
+          const on = el.classList.toggle("is-expanded");
+          fb.textContent = on ? wavegT("msgFoldCollapse") : t("msgFoldExpand", { n: String(text || "").length });
+        });
+        el.appendChild(fb);
+      }
       // Grok-style: delivery status indicator for user messages
       if (role === "user") {
         const st = document.createElement("div");
@@ -9681,7 +9695,12 @@
           job.hidden = true;
         }
       }
-      if (limit) limit.textContent = t("riLimitNote", { n: ROOM_MEMBER_MAX });
+      if (limit) {
+        limit.textContent = t("riLimitNote", { n: ROOM_MEMBER_MAX }) + " " +
+          (members.length < ROOM_MEMBER_MAX
+            ? t("riMemberRoomLeft", { used: String(members.length), n: String(ROOM_MEMBER_MAX), left: String(ROOM_MEMBER_MAX - members.length) })
+            : t("riMemberFullHint", { n: String(ROOM_MEMBER_MAX) }));
+      }
       if (addBtn) {
         const full = members.length >= ROOM_MEMBER_MAX;
         addBtn.disabled = full;
@@ -23821,6 +23840,10 @@
         gpRoomNew: "新建群组（选 2–6 个 Bot，名称可改）",
         riMembers: "成员",
         riLimitNote: "群聊最多可有 {n} 位成员。",
+        riMemberRoomLeft: "当前 {used}/{n}，还能再加 {left} 位（比如「排版」）。",
+        riMemberFullHint: "已满 {n} 位。",
+        msgFoldExpand: "展开全文（{n} 字）",
+        msgFoldCollapse: "收起",
         riRoutines: "定时任务",
         riRoutinesEmpty: "暂无定时任务",
         riRoutinesHostNote: "本群 0 条；另有 {n} 条 Bot 级定时任务，在「自动化」里查看",
@@ -25873,6 +25896,10 @@
         gpRoomNew: "新建立群組（選 2–6 個 Bot，名稱可改）",
         riMembers: "成員",
         riLimitNote: "群聊最多可有 {n} 位成員。",
+        riMemberRoomLeft: "目前 {used}/{n}，還能再加 {left} 位（例如「排版」）。",
+        riMemberFullHint: "已滿 {n} 位。",
+        msgFoldExpand: "展開全文（{n} 字）",
+        msgFoldCollapse: "收起",
         riRoutines: "定時任務",
         riRoutinesEmpty: "暫無定時任務",
         riRoutinesHostNote: "本群 0 條；另有 {n} 條 Bot 級定時任務，在「自動化」裡查看",
@@ -27925,6 +27952,10 @@
         gpRoomNew: "New group (pick 2–6 bots, name editable)",
         riMembers: "Members",
         riLimitNote: "Group chats can have up to {n} members.",
+        riMemberRoomLeft: "Currently {used}/{n}; {left} spot left (e.g. for a layout editor).",
+        riMemberFullHint: "Full ({n}).",
+        msgFoldExpand: "Show full text ({n} chars)",
+        msgFoldCollapse: "Collapse",
         riRoutines: "Scheduled tasks",
         riRoutinesEmpty: "No scheduled tasks yet",
         riRoutinesHostNote: "None in this team; {n} bot-level scheduled task(s) live under Automation",
@@ -32603,6 +32634,17 @@
   .st-adv-details > summary::-webkit-details-marker { display: none; }
   .st-adv-details > summary::before { content: "▸ "; font-size: 10px; }
   .st-adv-details[open] > summary::before { content: "▾ "; }
+  /* 第 108 轮（走查 P2-5）：超长用户消息默认折 6 行，可展开。 */
+  body.grok-ui #log .msg.user.msg-long:not(.is-expanded) .body {
+    max-height: 9.6em; overflow: hidden; position: relative;
+    -webkit-mask-image: linear-gradient(to bottom, #000 70%, transparent);
+            mask-image: linear-gradient(to bottom, #000 70%, transparent);
+  }
+  body.grok-ui #log .msg.user.msg-long .msg-fold-btn {
+    align-self: flex-start; margin: 2px 0 0 6px; padding: 2px 8px; border: 1px solid var(--line, #e3e3e3);
+    border-radius: 999px; background: transparent; color: var(--muted, #888); font: inherit; font-size: 12px; cursor: pointer;
+  }
+  body.grok-ui #log .msg.user.msg-long .msg-fold-btn:hover { color: var(--ink, #1d1d1f); }
   /* 第 106 轮（走查 P0-2）：侧栏 ＋ 改成带菜单（新建对话 / 新建 Bot），title 不再
      说「新对话」却弹「新建 Bot」。 */
   #sess-new-menu { position: fixed; z-index: 2600; display: flex; flex-direction: column;
