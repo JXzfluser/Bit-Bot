@@ -23360,6 +23360,8 @@
         mcManagerHint: "要让群里同事直接找机器人说话，去机器人管理。",
         newChat: "新建对话",
         newChatGroup: "新建群聊",
+        v16MenuGroupSession: "会话",
+        v16MenuGroupBot: "Bot",
         artifactFileIcon: "文",
         artifactKicker: "成稿产物",
         artifactPreview: "预览成稿",
@@ -25453,6 +25455,8 @@
         mcManagerHint: "要讓群組同事直接找機器人說話，去機器人管理。",
         newChat: "新對話",
         newChatGroup: "新建群聊",
+        v16MenuGroupSession: "會話",
+        v16MenuGroupBot: "Bot",
         artifactFileIcon: "文",
         artifactKicker: "成稿產物",
         artifactPreview: "預覽成稿",
@@ -27541,6 +27545,8 @@
         mcManagerHint: "To let teammates in a chat talk to a bot, open Bots.",
         newChat: "New chat",
         newChatGroup: "New group chat",
+        v16MenuGroupSession: "Session",
+        v16MenuGroupBot: "Bot",
         artifactFileIcon: "Doc",
         artifactKicker: "Draft artifact",
         artifactPreview: "Preview draft",
@@ -30645,7 +30651,18 @@
       if (reopenEl) {
         if (!reopenEl.__bbHome) reopenEl.__bbHome = reopenEl.parentElement;
         if (hidden) {
-          if (reopenEl.parentElement !== document.body) document.body.appendChild(reopenEl);
+          /* 第 118 轮：收起态的「展开」不再是一颗浮在左下角的散按钮 ——
+             把它放进左轨图标列的第一格，和对话/指挥台同一套 28px 网格。 */
+          const scroller = document.querySelector("#app-rail .rail-scroll");
+          if (scroller) {
+            /* 品牌块保持在最上；展开钮排在它下面、第一个导航图标上面。 */
+            const firstItem = scroller.querySelector(".app-rail-item");
+            if (reopenEl.parentElement !== scroller || reopenEl.nextElementSibling !== firstItem) {
+              scroller.insertBefore(reopenEl, firstItem);
+            }
+          } else if (reopenEl.parentElement !== document.body) {
+            document.body.appendChild(reopenEl);
+          }
         } else if (reopenEl.__bbHome && reopenEl.parentElement !== reopenEl.__bbHome) {
           reopenEl.__bbHome.appendChild(reopenEl);
         }
@@ -34291,7 +34308,13 @@
     setView(agents.dataset.view === "issues" ? "chats" : "issues");
   });
   const chatRail = document.querySelector('[data-app-domain="chat"]');
-  if (chatRail) chatRail.addEventListener("click", () => setView("chats"));
+  if (chatRail) chatRail.addEventListener("click", () => {
+    setView("chats");
+    /* 收起态点「对话」= 回到会话列表：顺手把侧栏展开，少一颗专门的按钮。 */
+    if (document.body.dataset.sidebar === "collapsed" && typeof window.__bbSetSidebarHidden === "function") {
+      window.__bbSetSidebarHidden(false);
+    }
+  });
 
   const back = document.getElementById("sbi-back");
   if (back) back.addEventListener("click", () => setView("chats"));
@@ -34981,10 +35004,57 @@ body.grok-ui #main > #content-workbench-strip .wb-actions .bb-btn {
 @media (max-width: 1000px) {
   body.grok-ui #main > #content-workbench-strip .wb-actions-sub { display: none !important; }
 }
-/* 窄窗沿用旧的 44px 导航列，别把主列再挤掉 20px。 */
-@media (max-width: 900px) {
-  body.grok-ui.ref-surface { --ref-rail-w: 44px !important; }
+/* ---- 第 118 轮 ---- */
+/* 第 117 轮曾给 ≤900 窄窗回落 44px 导航列；布局合同（layout-contract §3.1/
+   e2e_desktop_layout_target APP_RAIL_W_NARROW）钉的是三档窄窗都 64px，
+   回落会让主列/聊天头/侧栏贴边整串断言翻红 —— 撤掉，窄宽同轴。 */
+/* 收起态「展开侧栏」并入左轨图标列：不再是左下角浮按钮。 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y)[data-sidebar="collapsed"] #app-rail .rail-scroll > #sidebar-reopen-tab {
+  position: static !important;
+  left: auto !important; right: auto !important; top: auto !important; bottom: auto !important;
+  transform: none !important;
+  width: 28px !important; height: 28px !important; min-height: 28px !important;
+  margin: 0 !important;
+  border: 0 !important; border-radius: var(--radius-md) !important;
+  background: transparent !important; box-shadow: none !important;
+  display: flex !important; align-items: center !important; justify-content: center !important;
+  color: var(--muted) !important;
 }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y)[data-sidebar="collapsed"] #app-rail .rail-scroll > #sidebar-reopen-tab:hover {
+  background: var(--hover, #f2f2f3) !important; color: var(--ink) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y)[data-sidebar="collapsed"] #app-rail .rail-scroll > #sidebar-reopen-tab svg { width: 16px !important; height: 16px !important; }
+/* 聊天头标题居中：身份块绝对居中，动作按钮靠右不受影响。 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-chat-head { position: relative !important; }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-chat-head .v16-id-block {
+  position: absolute !important; left: 50% !important; transform: translateX(-50%) !important;
+  flex: 0 1 auto !important; align-items: center !important;
+  max-width: min(62%, 620px) !important; text-align: center !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-chat-head .v16-id-top { justify-content: center !important; }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-chat-head #v16-sub { text-align: center !important; }
+/* 绝对居中的标题块会自成堆叠上下文、盖住右侧动作钮（真机点击被劫持实测）：
+   动作区提层保证永远点得到；标题块压在下层。 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-chat-head .v16-id-block { z-index: 1 !important; }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-chat-head .v16-actions { margin-left: auto !important; position: relative !important; z-index: 2 !important; }
+/* ≤700 的窄窗正文列只有四百多像素，居中块必然和动作区打架 —— 回落左对齐。 */
+@media (max-width: 700px) {
+  body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-chat-head .v16-id-block {
+    position: static !important; transform: none !important;
+    flex: 1 1 auto !important; align-items: flex-start !important;
+    max-width: none !important; text-align: left !important;
+  }
+  body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-chat-head .v16-id-top { justify-content: flex-start !important; }
+  body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-chat-head #v16-sub { text-align: left !important; }
+}
+/* ⋯ 会话菜单：紧凑两行项（主标题+小字说明），分组标题不再露内部键。 */
+body.grok-ui .composer-menu[data-session-menu] { padding: 6px !important; display: flex !important; flex-direction: column !important; gap: 2px !important; }
+body.grok-ui .composer-menu[data-session-menu] > button {
+  display: flex !important; flex-direction: column !important; align-items: flex-start !important;
+  gap: 2px !important; padding: 7px 10px !important; border-radius: var(--radius-md) !important;
+  text-align: left !important;
+}
+body.grok-ui .composer-menu[data-session-menu] .v16-menu-label { font-size: var(--fs-13) !important; font-weight: var(--fw-500) !important; }
 </style>
 </body>
 </html>

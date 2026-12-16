@@ -643,3 +643,7 @@
 | P1 | 用户截图走查 R117-02：左侧导航与交通灯不对齐、图标旁文字残边 | done（第 117 轮） | `--ref-rail-w` 46→64px，交通灯 x=6 居中于 x=32 中线；高权重隐藏 `.app-rail-item > span`（width 0）；窄窗 ≤900 保持 44px；真机 64px 栏 / 图标中心 32 / 灯组中心约 32 | `shots/2026-12-16-r117-shell-clean.png` | 设计 + 实现 |
 | P1 | 用户截图走查 R117-03：输入框被内容工作条撑成乱团 | done（第 117 轮） | 工作条从 `#composer` 移到 `#main` 输入框上方独立轻卡、折叠单行、按钮横排；`#composer` 恢复两行简洁白卡（81px、24px 圆角）；`prove_content_workbench` 149/0 | `shots/2026-12-16-r117-shell-clean.png` | 设计 + 实现 |
 | P2 | 门禁健康：`e2e_desktop_token_parity` 与 `layout_target` key 漂移、sidebar_adapt 持久折叠首态 | next | 门禁自身清理状态/基线对齐，不混进产品改动 | `e2e_desktop_token_parity`、`e2e_desktop_sidebar_adapt` 输出 | 实现 |
+| P1 | 用户截图走查 R118-01：Edit/Window 菜单英文系统模板 + ⋯ 弹层露内部键 | done（第 118 轮） | 显式中文 role 模板；tt() 缺键兜底中文；三语补 v16MenuGroupSession/Bot；macOS 注入自动填充/听写/表情如实记录为系统行为 | `shots/2026-12-16-r118-menu-center.png`；osascript 菜单复验 | 实现 |
+| P1 | 用户截图走查 R118-02：收起态左下浮散按钮 + 左栏不协调 | done（第 118 轮） | reopen 并入左轨品牌块下首格 28px 网格；点「对话」图标亦可展开；底部只留齿轮 | `shots/2026-12-16-r118-rail-collapsed.png`；prove_app_rail 14/0 | 设计 + 实现 |
+| P1 | 用户截图走查 R118-03：聊天头标题居中 + 窄窗点击被劫持 | done（第 118 轮） | 绝对居中 + 动作区 z2/标题 z1；≤700 回落左对齐；⋯ 菜单 gap2 收紧 | layout_target 13/1、sidebar_adapt 5/3（均既存失败） | 设计 + 实现 |
+| P2 | 门禁合同对齐：窄窗导航栏 44 vs 64 两把尺子各钉各的 | done（第 118 轮） | 撤 ≤900 44px 回落；sidebar_adapt 常量 52/44→64/64 与 layout_target 同合同 | 两门禁复跑回基线 | 实现 |

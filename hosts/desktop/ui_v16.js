@@ -14,7 +14,12 @@
    之后 sweep 也改不回来（它只认 data-i18n，不认“已经写进去的中文”）。 */
 const tt = (key, zh) => {
   try {
-    if (typeof window.wavegT === "function") return window.wavegT(key) || zh;
+    if (typeof window.wavegT === "function") {
+      const v = window.wavegT(key);
+      /* wavegT 缺键时返回键名本身 —— 以前直接 return 会把
+         「v16MenuGroupSession」这种内部键当标题显示给用户。 */
+      if (v && v !== key) return v;
+    }
   } catch (_) {}
   return zh;
 };
