@@ -5311,3 +5311,10 @@ check_harness            128/0
 - 验证：真机 左轨文字可见、cfg-strip hidden、消息列 832、工具条 2 可见+弹层 4 项、⋯ 菜单 6 项分组、模板 jargon=false+二次确认、连接应用跳转卡可见、指挥台 2 指标+4 桶。`eval_wechat --all` PASS、`harness_audit` 47/0、`check_harness` 128/0、`prove_copy_contract` 15/0、`prove_agency_qa_verdict` 12/0、`gate --all` 66/66、`moon test` 460/460。
 - 同轮补充：L-A/R-5 失败卡示范话术收进 `<details>`「更多方式与示范话术」（三语键）；R-1 群抽屉「Bot 级定时任务在指挥台 →」`#ri-go-cmd-duty` 直达并展开指挥台值班折叠。
 - 未完成 / 下一轮：① 旧账（P0-6 待拍板、P1-7/P1-8、#45、12-17 回填、push）。
+## 第 114 轮（2026-12-16）· 三份走查清单逐条对账 + 残余 UI 修复
+- 上一轮：113 轮第三轮走查减法（`677ac6f7`）。最大阻塞：三份清单存在过期项与半修项。
+- 产品判断：先逐条对账再修，避免重复修已生效项（如侧栏搜索实际已可用、语言已隐藏、⋯ 菜单已 6 项）。
+- 改动：命令台摘要口径改为「已完」并取 counts.closed；提示词无版本隐藏 4 个无效按钮；用量按型号去掉重复「1 个型号」；用量/更新说明去工程口吻；电脑与权限的逐项审批矩阵与云端电脑/重置折进 details；删除定时任务 0 历史时用无计数文案；新建 Bot 模板重名自动加序号；riRoutinesHostNote 残留「自动化」改「指挥台」。
+- 产物：`hosts/desktop/index.html`、`hosts/desktop/command_center.js`、`harness/reports/2026-12-16-walkthrough-audit.md`、`shots/2026-12-16-r114-{command,settings-computer}.png`。
+- 验证：真机 指挥台摘要/桶口径一致；设置两个高级 details 默认收起；`#sb-search` 实测过滤 1/8 行。`eval_wechat --all` PASS、`harness_audit` 47/0、`check_harness` 128/0、`prove_copy_contract` 15/0、`gate --all` 65/66（prove_stage_artifact_contract 并发偶发，单跑 109/0）、`moon test` 460/460。
+- 未完成 / 下一轮：① P2-3 简介黑话在 gitignored 数据/渲染映射 ② P2-4 需求台内部工单（需拍板）③ P2-1 定时任务编辑需后端接口 ④ P0-6 排版角色待拍板。

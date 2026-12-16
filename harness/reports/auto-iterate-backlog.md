@@ -626,4 +626,10 @@
 | P1 | 第三轮走查 L-A/R-5：失败卡同屏 5 种推进方式 | done（第 113 轮） | 推荐动作 + `<details>`「更多方式与示范话术」；prove_agency_qa_verdict 12/0 | `hosts/desktop/index.html` | Bot |
 | P1 | 第三轮走查 R-1：群抽屉只看群级定时任务，Bot 级只在指挥台 | done（第 113 轮） | 抽屉加 `#ri-go-cmd-duty` 直达指挥台并展开值班卡折叠 | `hosts/desktop/index.html` | Bot |
 | P1 | 二轮走查 T-2 残余 / C-1 / C-3 | done（第 113 轮） | C-3 语义色 token（浅/深）+ C-1 次级文字收 --muted 一档 | `hosts/desktop/index.html` | Bot |
+| P1 | 一轮走查 P1-7 残余：提示词无版本 4 按钮、用量重复「1 个型号」、更新/用量工程口吻、权限矩阵与云端电脑过重 | done（第 114 轮） | 无版本隐藏多余按钮；用量只报请求数；说明改用户语言；审批矩阵/云端电脑/重置折进 details | `shots/2026-12-16-r114-settings-computer.png` | Bot |
+| P1 | 一轮走查 P1-2 残余：指挥台摘要「已答」与任务桶「已完」打架 | done（第 114 轮） | cmdScope 改「已完」取 counts.closed；真机 1 件已完 = 已完 1 | `shots/2026-12-16-r114-command.png` | Bot |
+| P2 | 一轮走查 P2-1/P2-2 残余：删除 toast 0 计数矛盾、模板重名、自动化残留 | done（第 114 轮） | riRemovedPlain；模板重名加「 2」；riRoutinesHostNote 改「指挥台」 | `hosts/desktop/index.html` | Bot |
+| P2 | 一轮走查 P2-3：成员简介夹 brief / voice.md 黑话 | next | 在渲染/种子层做人话映射（数据是 gitignored 运行文件，未硬改） | `data/desktop/bots.json`、`ui_v16.js` | 产品 + 实现 |
+| P2 | 一轮走查 P2-4：需求台内部研发工单 | next | 新用户环境清空或演示数据，需拍板 | `data/`、需求台 | 产品拍板 |
+| P2 | 一轮走查 P2-1：定时任务没有编辑（只能删了重建） | next | 需 Host routines 更新接口 + 抽屉表单回填 | `hosts/desktop/index.html`、Host API | 实现 |
 

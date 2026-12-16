@@ -1,6 +1,6 @@
-# 决策归档（D-001 ~ D-076）
+# 决策归档（D-001 ~ D-077）
 
-> 从 `decisions.md` 移出：主文件有 80 行上限，活着的决策留在主文件（当前 D-077 ~ D-088）。
+> 从 `decisions.md` 移出：主文件有 80 行上限，活着的决策留在主文件（当前 D-078 ~ D-089）。
 > 归档只做留痕，不再更新；要改结论，在主文件写新编号。
 
 # 已拍板的决定
@@ -526,4 +526,8 @@ Box 一开机就 `Cannot find module`，只是没人打完包再 require 一遍�
 边界：不解析消息文本判卡（不把普通聊天当卡）；不跨对话恢复；不动 `renderRoomTranscript`（它只清 `.room-thread`，卡是 #log 的兄弟节点，重绘不冲掉）。
 验收：真机群 `room-mxlasw6h-g4z4f`：focus(56) → 记录 `{room:…:[{num:56,at}]}` → reload 自动回 #56（chip 已关、最近进展在）→ 点 × 记录 `{}` → reload 0 张；假记录 `s:other-session`/`room:other-room` 不串对话、`restore()` 重复调不堆卡；`prove_issue_desk` D52–D52e（130→135/0）、`gate --all` 66/66、`moon test` 460/460。
 
-
+## D-077 侧栏 Bot 行第二行去重去噪：不重复名字、不露探活/定时任务回执（2026-12-16，第 102 轮）
+背景：94 轮投诉的「布局乱」在侧栏还有三处残留（真机 DOM 实测）：① 5 个内容团队成员的 job 被填成名字（`情报侦察员.job==="情报侦察员"`），`botRoleLine` 照抄 ⇒ 行里「名字 / 名字」叠两行；② 公号主理人 DM 里全是探活回合，`botLastTextFromMessages` 把 `ListMachines: 3 registered…` 当最近摘要 ⇒ 行里一串宿主回执；③ Bit Bot 行把 `［定时任务 …］这一轮到点没跑完：routine_bot_dispatch_failed…` 当摘要。
+决策：① `botRoleLineText(b,isHidden)`（纯函数，`hosts/shared/sidebar_summary.js`；index.html `botRoleLine` 同口径）：job 去空白后等于名字（剥 ★）或为空 ⇒ 退回 description 首分句（剥「你是/你负责」、按标点断），都没有才 `bot`，标签/` · hidden` 照旧；② `isProbeText(t)` = `/^ListMachines(\s*:|\s*$)/`，`botLastTextFromMessages` 跳过（探活问句与回执都跳过）；③ `isHostNotice` 加 `^[［\[]定时任务`（系统回执，原文仍在私聊流水里可查）。
+边界：不改 DM 正文渲染（探活整串跳过是第 69 轮既有行为）；不清 `sessions.json` 脏行（另一条 backlog）；不把 routine 失败隐藏到丢信息——只不让它当侧栏身份行。
+验收：真机群聊视图 reload：Bit Bot→`接着改已有稿子，不要新…`、公号主理人→`公众号运营`、5 成员各出 description 首句；`prove_sidebar_summary` 39→47/0（U7–U11、S3–S5）；`gate --all` 66/66；`moon test` 460/460。

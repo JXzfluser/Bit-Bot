@@ -660,8 +660,9 @@
              原来它挂在「通用」页，一个有 5 个选项的下拉 + 两颗按钮 + 一张规则
              列表，跟外观/语言挤在一起，看着像开发面板。现在形状统一成逐项三档，
              跟「本地执行」摆在同一页 —— 审批只有一个地方。 -->
-        <div class="gp-label"><span data-i18n="approvalRulesTitle">其它动作的审批</span><span class="gp-hint" data-i18n="approvalRulesHint">发送消息、发邮件、购买这类动作要不要先问</span></div>
-        <div id="gp-approval-rules">
+        <details class="st-adv-details" id="st-approval-adv">
+          <summary><span data-i18n="approvalRulesTitle">其它动作的审批</span><span class="gp-hint" data-i18n="approvalRulesHint">发送消息、发邮件、购买这类动作要不要先问</span></summary>
+          <div id="gp-approval-rules" style="margin-top:8px">
           <div class="gp-lorule">
             <span class="gp-lorule-name" data-i18n="ruleChannelSend">发送消息</span>
             <button type="button" class="gp-chip" data-lokind="channel_send" data-lodecision="follow" data-i18n="followMaster">跟随</button>
@@ -696,7 +697,10 @@
         <!-- 更细的规则：三档 chip 只能表达 `<kind>:*`。别的 pattern（更细的匹配、
              团队锁定的条目）没法用 chip 表示，就在这一行如实列出来，能删的给删除
              按钮。没有这类规则时整块不占位。 -->
-        <div id="gp-rules-list" style="margin-top:8px"></div>
+          <div id="gp-rules-list" style="margin-top:8px"></div>
+        </details>
+        <details class="st-adv-details" id="st-computer-adv">
+          <summary data-i18n="stComputerAdvSummary">云端电脑与网络（高级）</summary>
         <div class="gp-label" data-i18n="routeTraffic">让 Bot 的云端流量经本机路由</div>
         <div class="gp-row">
           <button type="button" class="bb-btn bb-btn-sm" id="gp-route-toggle">—</button>
@@ -706,6 +710,7 @@
           <button type="button" class="bb-btn bb-btn-sm" id="gp-update-computer" data-i18n="updateComputerBtn">更新云端电脑</button>
           <button type="button" class="bb-btn bb-btn-sm" id="gp-reset-computer" data-i18n="resetComputerBtn">重置云端电脑</button>
         </div>
+        </details>
         <!-- 更新是宿主的「两次确认」协议：第一次只是把方案摆出来，第二三次才真执行。
              结果写在这一行里，不再往对话里塞 "Update Computer · awaiting_confirm_1"
              这种英文协议串（用户看不懂，还会误以为已经更新完了）。 -->
@@ -714,7 +719,7 @@
       </div>
       <div id="st-usage" class="settings-tab settings-tab-pane" style="display:none">
         <div class="st-title" data-i18n="tabUsage">用量与账单</div>
-        <div data-i18n="stUsageNote" class="st-note">本周真实 LLM 用量；数字全部来自 llm-usage.json，无数据即空态，不造假</div>
+        <div data-i18n="stUsageNote" class="st-note">本周真实调用统计；没有数据时留空，不估算。</div>
         <div class="st-card st-budget-card">
           <div class="st-card-title" data-i18n="budgetTitle">今日模型预算</div>
           <div id="st-budget"></div>
@@ -765,7 +770,7 @@
       </div>
       <div id="st-updates" class="settings-tab settings-tab-pane" style="display:none">
         <div class="st-title" data-i18n="tabUpdates">更新</div>
-        <div data-i18n="stUpdatesNote" class="st-note">版本信息、更新源与安装都在这一页；桌面外壳不再另设「更新」入口。</div>
+        <div data-i18n="stUpdatesNote" class="st-note">应用更新不会重置你的文件和对话；更新源只在企业内网/私有分发时需要改。</div>
         <div class="st-card">
           <div data-i18n="stCurrentVersion" class="st-card-title">当前版本</div>
           <div id="st-updates-state" style="color:var(--muted);font: var(--fs-12)/var(--lh-20) ui-monospace,monospace"></div>
@@ -3131,14 +3136,23 @@
       promptVersions = Array.isArray(list.versions) ? list.versions : [];
       const sel = document.getElementById("st-prompt-version");
       if (!sel) return;
+      const setPromptActionVisible = (on) => {
+        ["st-prompt-load", "st-prompt-eval", "st-prompt-promote", "st-prompt-rollback"].forEach((id) => {
+          const el = document.getElementById(id);
+          if (el) el.hidden = !on;
+        });
+      };
       sel.textContent = "";
       if (!promptVersions.length) {
         const opt = document.createElement("option");
         opt.value = ""; opt.textContent = wavegT("promptNoVersion");
         sel.appendChild(opt);
+        /* 第 114 轮（一轮走查 P1-7）：没有版本时不再摆 4 个按不动的按钮，只留保存。 */
+        setPromptActionVisible(false);
         renderPromptVersion("");
         return;
       }
+      setPromptActionVisible(true);
       for (const v of promptVersions) {
         const opt = document.createElement("option");
         opt.value = v.id;
@@ -3311,7 +3325,7 @@
       const mcard = usageEl("div", "usage-card");
       const mh = usageEl("div", "usage-card-head");
       mh.appendChild(usageEl("div", "usage-card-title", wavegT("usageByModel")));
-      mh.appendChild(usageEl("div", "usage-card-sub", rows.length + " " + wavegT("usageModelsCount")));
+      mh.appendChild(usageEl("div", "usage-card-sub", usageNum(rows.reduce((n, r) => n + (r.requests || 0), 0)) + " " + wavegT("usageReq")));
       mcard.appendChild(mh);
       const groups = [];
       for (const r of rows) {
@@ -3334,7 +3348,7 @@
         gHead.appendChild(usageEl(
           "span",
           "usage-group-stat",
-          g.rows.length + " " + wavegT("usageModelsCount") + " · " + usageNum(g.requests) + " " + wavegT("usageReq"),
+          usageNum(g.requests) + " " + wavegT("usageReq"),
         ));
         gEl.appendChild(gHead);
         g.rows.sort((a, b) => (b.requests || 0) - (a.requests || 0));
@@ -9893,7 +9907,7 @@
           if (others.length) {
             const note = document.createElement("div");
             note.className = "ri-meta ri-routines-hostnote";
-            note.textContent = (typeof wavegT === "function" ? wavegT("riRoutinesHostNote") : "本群 0 条；另有 {n} 条 Bot 级定时任务，在「自动化」里查看").replace("{n}", String(others.length));
+            note.textContent = (typeof wavegT === "function" ? wavegT("riRoutinesHostNote") : "本群 0 条；另有 {n} 条 Bot 级定时任务，在「指挥台」里查看").replace("{n}", String(others.length));
             host.appendChild(note);
           }
         } catch (_) { /* 读不到就不多说 */ }
@@ -10208,10 +10222,11 @@
       }
       if (res && res.ok) {
         const kept = (res && res.history_kept) || {};
-        railRoutineStatus(t("riRemoved", {
-          n: Number(kept.drafts || 0),
-          m: Number(kept.fire_lines || 0),
-        }));
+        const nKept = Number(kept.drafts || 0);
+        const mKept = Number(kept.fire_lines || 0);
+        railRoutineStatus(nKept || mKept
+          ? t("riRemoved", { n: nKept, m: mKept })
+          : t("riRemovedPlain"));
         await renderRoomRailRoutines();
         return;
       }
@@ -12706,7 +12721,14 @@
               document.getElementById("bc-job").value = t.job;
               document.getElementById("bc-desc").value = t.description;
               if (!document.getElementById("bc-name").value) {
-                document.getElementById("bc-name").value = t.default_name || t.job.split(" ")[0];
+                let tplName = String(t.default_name || t.job.split(" ")[0] || "");
+                /* 第 114 轮（一轮走查 P2-2）：已有同名 Bot（如「公号主理人」）时加序号，不直接撞名。 */
+                try {
+                  const existing = Array.from(document.querySelectorAll("#bot-list .agent-item"))
+                    .map((el) => String(el.querySelector(".sbi-t") ? el.querySelector(".sbi-t").textContent : el.textContent || "").trim());
+                  if (existing.includes(tplName)) tplName += " 2";
+                } catch (_) {}
+                document.getElementById("bc-name").value = tplName;
               }
               /* 记住「这次是从哪个模板来的」：创建时必须走
                  bot_create_from_template，否则模板的手册与能力包不会被挂上，
@@ -23596,6 +23618,7 @@
         agentStepTool: "执行工具",
         agentStepApproval: "等待你确认",
         agentStepDeliver: "整理回复",
+        stComputerAdvSummary: "云端电脑与网络（高级）",
         approvalRulesTitle: "其它动作的审批",
         approvalRulesHint: "发送消息、发邮件、购买这类动作要不要先问",
         allowAuto: "自动允许",
@@ -23733,10 +23756,10 @@
         cmdGoChat: "去对话安排",
         cmdOverviewRoom: "当前团队",
         cmdAllTeams: "全部团队",
-        cmdScope: "{r} 位成员 · {t} 件事 · {a} 件已答 · {n} 件待你",
+        cmdScope: "{r} 位成员 · {t} 件事 · {a} 件已完 · {n} 件待你",
         cmdExpand: "展开",
         cmdUnnamedRoom: "未命名群",
-        cmdScopeAll: "{r} 个群 · {t} 件事 · {a} 件已答 · {n} 件待你",
+        cmdScopeAll: "{r} 个群 · {t} 件事 · {a} 件已完 · {n} 件待你",
         cmdAnsweredBefore: "前 {n} 个问题已答。",
         cmdAfterAnswer: "回答这一问后，流程继续。",
         cmdEmptyWorking: "没有在跑的任务。",
@@ -24022,7 +24045,7 @@
         msgFoldCollapse: "收起",
         riRoutines: "定时任务",
         riRoutinesEmpty: "暂无定时任务",
-        riRoutinesHostNote: "本群 0 条；另有 {n} 条 Bot 级定时任务，在「自动化」里查看",
+        riRoutinesHostNote: "本群 0 条；另有 {n} 条 Bot 级定时任务，在「指挥台」里查看",
         riRoutinesUnreadable: "读不到定时任务（存储不可用），没有当成「没有」。",
         riAdd: "＋ 添加定时任务",
         riFormPh: "例如：每天早上9点把审核通过的稿子发到群里",
@@ -24073,6 +24096,7 @@
         riRemove: "删除",
         riRemoveConfirm: "确认删除",
         riRemoveHint: "删除这条定时任务；要按两下确认，历史草稿和触发记录不会跟着销毁",
+        riRemovedPlain: "已删除这条定时任务，不再触发。",
         riRemoved: "已删除这条定时任务（历史草稿 {n} 份、触发记录 {m} 行留作审计，不再触发）",
         riRemoveFailed: "删除失败：{e}",
         riOff: "已暂停",
@@ -25672,6 +25696,7 @@
         agentStepTool: "執行工具",
         agentStepApproval: "等待你確認",
         agentStepDeliver: "整理回覆",
+        stComputerAdvSummary: "雲端電腦與網路（進階）",
         approvalRulesTitle: "其他動作的審批",
         approvalRulesHint: "傳送訊息、寄郵件、購買這類動作要不要先問",
         allowAuto: "自動允許",
@@ -25809,10 +25834,10 @@
         cmdGoChat: "去對話安排",
         cmdOverviewRoom: "當前團隊",
         cmdAllTeams: "全部團隊",
-        cmdScope: "{r} 位成員 · {t} 件事 · {a} 件已答 · {n} 件待你",
+        cmdScope: "{r} 位成員 · {t} 件事 · {a} 件已完 · {n} 件待你",
         cmdExpand: "展開",
         cmdUnnamedRoom: "未命名群",
-        cmdScopeAll: "{r} 個群 · {t} 件事 · {a} 件已答 · {n} 件待你",
+        cmdScopeAll: "{r} 個群 · {t} 件事 · {a} 件已完 · {n} 件待你",
         cmdAnsweredBefore: "前 {n} 個問題已答。",
         cmdAfterAnswer: "回答這一問後，流程繼續。",
         cmdEmptyWorking: "沒有在跑的任務。",
@@ -26098,7 +26123,7 @@
         msgFoldCollapse: "收起",
         riRoutines: "定時任務",
         riRoutinesEmpty: "暫無定時任務",
-        riRoutinesHostNote: "本群 0 條；另有 {n} 條 Bot 級定時任務，在「自動化」裡查看",
+        riRoutinesHostNote: "本群 0 條；另有 {n} 條 Bot 級定時任務，在「指揮台」裡查看",
         riRoutinesUnreadable: "讀不到定時任務（儲存不可用），沒有當成「沒有」。",
         riAdd: "＋ 新增定時任務",
         riFormPh: "例如：每天早上9點把審核通過的稿子發到群裡",
@@ -26149,6 +26174,7 @@
         riRemove: "刪除",
         riRemoveConfirm: "確認刪除",
         riRemoveHint: "刪除這條定時任務；要按兩下確認，歷史草稿和觸發記錄不會跟著銷毀",
+        riRemovedPlain: "已刪除這條定時任務，不再觸發。",
         riRemoved: "已刪除這條定時任務（歷史草稿 {n} 份、觸發記錄 {m} 行留作審計，不再觸發）",
         riRemoveFailed: "刪除失敗：{e}",
         riOff: "已暫停",
@@ -26772,8 +26798,8 @@
         stUpdateSource: "更新來源",
         stUpdateSourceHint: "留空走預設更新來源；企業內網／私有分發填自己的目錄。",
         stUpdateSourceUrl: "更新來源 URL",
-        stUpdatesNote: "版本資訊、更新來源與安裝都在這一頁；桌面外殼不再另設「更新」入口。",
-        stUsageNote: "本週真實 LLM 用量；數字全部來自 llm-usage.json，無資料即空態，不造假",
+        stUpdatesNote: "應用更新不會重置你的檔案和對話；更新來源只在企業內網/私有分發時需要改。",
+        stUsageNote: "本週真實呼叫統計；沒有資料時留空，不估算。",
         teammatesMeta: "本機的持久化儲存",
         tmCreate: "新建隊友",
         tmListChannels: "列出頻道",
@@ -27748,6 +27774,7 @@
         agentStepTool: "Running a tool",
         agentStepApproval: "Waiting for your approval",
         agentStepDeliver: "Writing the reply",
+        stComputerAdvSummary: "Cloud computer & network (advanced)",
         approvalRulesTitle: "Approval for other actions",
         approvalRulesHint: "Whether sending, mailing and purchases ask first",
         allowAuto: "Allow automatically",
@@ -27885,10 +27912,10 @@
         cmdGoChat: "Go to chat",
         cmdOverviewRoom: "Current team",
         cmdAllTeams: "All teams",
-        cmdScope: "{r} members · {t} tasks · {a} answered · {n} need you",
+        cmdScope: "{r} members · {t} tasks · {a} done · {n} need you",
         cmdExpand: "Expand",
         cmdUnnamedRoom: "Unnamed group",
-        cmdScopeAll: "{r} groups · {t} tasks · {a} answered · {n} need you",
+        cmdScopeAll: "{r} groups · {t} tasks · {a} done · {n} need you",
         cmdAnsweredBefore: "{n} earlier questions answered.",
         cmdAfterAnswer: "Answer this one and the run continues.",
         cmdEmptyWorking: "Nothing running right now.",
@@ -28225,6 +28252,7 @@
         riRemove: "Delete",
         riRemoveConfirm: "Confirm delete",
         riRemoveHint: "Delete this schedule; it takes two clicks, and drafts and fire history are kept",
+        riRemovedPlain: "Schedule deleted; it will not fire again.",
         riRemoved: "Schedule deleted; its {n} draft(s) and {m} fire record(s) are still kept",
         riRemoveFailed: "Could not delete: {e}",
         riOff: "Paused",
@@ -28848,7 +28876,7 @@
         stUpdateSource: "Update source",
         stUpdateSourceHint: "Leave blank to use the default update source; for an intranet or a private distribution, put your own directory here.",
         stUpdateSourceUrl: "Update source URL",
-        stUpdatesNote: "Version info, update source and install all live on this page; the desktop shell no longer has a separate “Update” entry.",
+        stUpdatesNote: "App updates never reset your files or conversations; the update source only matters for private distribution.",
         stUsageNote: "This week's real LLM usage; every number comes from llm-usage.json — empty when there's no data, never faked",
         teammatesMeta: "Durable local storage",
         tmCreate: "New teammate",
@@ -33248,6 +33276,10 @@
     font-size: var(--fs-12, 12px); line-height: var(--lh-16, 16px); color: var(--ink); cursor: pointer;
   }
   body.grok-ui .ri-all-duty:hover { background: var(--surface-2, #f2f2f3); }
+  /* 第 114 轮：提示词无版本时收起多余动作按钮；高级折叠摘要样式 */
+  body.grok-ui #st-prompts .st-prompt-actions button[hidden],
+  body.grok-ui #st-prompts .st-prompt-row button[hidden] { display: none !important; }
+  body.grok-ui .st-adv-details > summary { cursor: pointer; font-size: var(--fs-12); line-height: var(--lh-20); color: var(--muted); padding: 6px 0; }
 </style>
 
 <script>

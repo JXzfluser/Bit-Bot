@@ -806,7 +806,8 @@
       var kicker = sc.kind === "room" ? cmdT("cmdOverviewRoom") : cmdT("cmdTitle");
       var summary = cmdTp("cmdScope", {
         r: String(memberCount), t: String(tasks.length),
-        a: String(answered), n: String(counts.needs_you),
+        /* 第 114 轮（一轮走查 P1-2）：口径跟任务桶一致，用「已完」不再用「已答」，避免同屏 0 已答 / 1 已完打架。 */
+        a: String(counts.closed), n: String(counts.needs_you),
       });
       /* 顶栏副标题和总览卡必须说同一个团队、同一组数字。
          左边的群可以切 team，顶部若还写实际聊天群，就会出现「顶栏一个群、
