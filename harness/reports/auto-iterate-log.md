@@ -5318,3 +5318,13 @@ check_harness            128/0
 - 产物：`hosts/desktop/index.html`、`hosts/desktop/command_center.js`、`harness/reports/2026-12-16-walkthrough-audit.md`、`shots/2026-12-16-r114-{command,settings-computer}.png`。
 - 验证：真机 指挥台摘要/桶口径一致；设置两个高级 details 默认收起；`#sb-search` 实测过滤 1/8 行。`eval_wechat --all` PASS、`harness_audit` 47/0、`check_harness` 128/0、`prove_copy_contract` 15/0、`gate --all` 65/66（prove_stage_artifact_contract 并发偶发，单跑 109/0）、`moon test` 460/460。
 - 未完成 / 下一轮：① P2-3 简介黑话在 gitignored 数据/渲染映射 ② P2-4 需求台内部工单（需拍板）③ P2-1 定时任务编辑需后端接口 ④ P0-6 排版角色待拍板。
+
+## 第 115 轮（2026-12-16）· 新用户首次使用端到端模拟走查（真实对话 + 真实成稿）
+- 上一轮：114 轮三份走查对账与残余修复（提交 `0dbb8d17`）。最大阻塞：前几轮都是「老用户找问题」，没有从第一次使用的真实路径验证核心价值闭环。
+- 本轮目标：以新用户身份在本地桌面端从首屏走到真实产出：首屏 → 新建对话 → 提需求 → 得到策划包 → 要求成稿 → 建单 → 需求台，记录体验与卡点。
+- 实际完成：在单聊 `sess-15f5b9a6` 发出真实需求「为公众号策划一篇今晚能发的文章：一个人用 AI 也能做出小产品」，得到 3 标题 + 大纲 + 开头 200 字 + 3 条待核实事实，并诚实报出公众号 IP 白名单阻断（can_draft=false）；追问后生成 1160 字成稿，审稿通过、封面已生成，`data/wechat-mp/articles/20261216-一个人用-AI-做出小产品-我踩了-4-个坑/` 落盘完整（article.html/draft.md/review.json/cards）；在需求卡点「建单」生成 #57，需求台可见，需求详情可打开（异步加载较慢）；测试用空会话已清理，需求 #57 保留为证据（可按需关闭）。
+- 新发现（按优先级，详见走查报告）：NU-01 P0 群聊视图点「新建对话」后正文是单聊欢迎语但头仍是群名、placeholder 仍是「在群里发消息… @ 提及成员」（混合态）；NU-02 P0 成稿只给 `articles/…md（工位内）` 与 `/Users/zfl/.../article.html` 纯文本，无预览/打开按钮，指挥台与「协作与产物」均找不到；NU-03 P1 每轮先弹需求卡表单且标题预填整段提问（建单后标题被截断）；NU-04 P1 内容需求仍用研发分工「产品·架构·实现·验证」+ GitHub 入口；NU-05 P1 「协作与产物」打开的是群资料（成员+任务）无产物列表；NU-06 P2 发送回执文案「这条其实送到了，回执迟了 11s」技术口吻；NU-07 P2 首屏默认 5 Bot 群聊 + 简介黑话；NU-08 P2 ＋菜单缺「新建群聊」；NU-09 P2 需求详情「在对话里打开」落到群聊；NU-10 P0 新建对话会话不进侧栏，刷新后点 Bit Bot 回旧对话，新会话 sess-15f5b9a6 的 4 条消息只能通过 API 找回。
+- 亮点：回复质量高（标题/大纲/开头/事实核查/下一步都具体）；卡点诚实且给一步修复；建单与需求台链路通；本地产物完整。
+- 产物：`harness/reports/2026-12-16-new-user-ux-walk.md`、`harness/reports/shots/2026-12-16-ux-walk-01..16*.png`、本日志、backlog、facts。
+- 验证：本轮未改代码/Skill；真机操作 + 文件落盘核验（article.html 7053B、draft.md 3582B）。`eval_wechat.js --all` PASS（heldback 5/5）、`harness_audit.js` PASS=47 FAIL=0、`check_harness.js` PASS=128 FAIL=0。
+- 未完成 / 下一轮建议：① 修 NU-10 新建会话刷新即丢 ② 修 NU-01 群聊新建对话混合态 ③ 修 NU-02 成稿产物卡 + 预览（同时去掉绝对路径）③ NU-03/NU-04 需求卡与内容分工 ④ NU-05 需产品拍板产物面板位置 ⑤ 旧账（P0-6、P2-1、P2-3、P2-4、push）。

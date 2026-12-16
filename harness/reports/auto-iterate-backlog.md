@@ -633,3 +633,9 @@
 | P2 | 一轮走查 P2-4：需求台内部研发工单 | next | 新用户环境清空或演示数据，需拍板 | `data/`、需求台 | 产品拍板 |
 | P2 | 一轮走查 P2-1：定时任务没有编辑（只能删了重建） | next | 需 Host routines 更新接口 + 抽屉表单回填 | `hosts/desktop/index.html`、Host API | 实现 |
 
+| P0 | 新用户走查 NU-01：群聊里点「新建对话」后头/placeholder 仍是群聊（混合态） | next | 新建后切换到 Bit Bot 单聊视图：头/placeholder/高亮一致 | `harness/reports/2026-12-16-new-user-ux-walk.md`；`shots/2026-12-16-ux-walk-15-newchat-mix.png` | 实现 |
+| P0 | 新用户走查 NU-02：成稿回复只给内部路径，无可点击预览/打开入口 | next | 回复内渲染产物卡（预览成稿按钮打开 article.html），不显示 `/Users/` 绝对路径 | `shots/2026-12-16-ux-walk-10-draft-reply.png` | 设计 + 实现 |
+| P1 | 新用户走查 NU-03/04：需求卡先于回复且标题取整段 prompt；内容需求仍用研发分工/GitHub | next | 需求卡后置或折叠、标题截 24 字；内容需求改用内容分工并隐藏 GitHub | `shots/2026-12-16-ux-walk-05-sent.png`、`09-drafting.png`、`14-issue-detail.png` | 产品 + 实现 |
+| P1 | 新用户走查 NU-05：「协作与产物」打开的是群资料，无产物列表；指挥台无新成稿 | next | 补产物 tab/入口，能列出最近成稿并预览；需产品拍板面板位置 | `shots/2026-12-16-ux-walk-12-room-panel.png`、`13-command.png` | 产品拍板 |
+| P2 | 新用户走查 NU-06/07/08/09：回执文案、首屏默认群聊+简介黑话、＋菜单缺新建群聊、需求深链落群聊 | next | 文案人话化；简介映射；＋菜单补新建群聊；issue 记住来源 session | `shots/2026-12-16-ux-walk-01-home.png`、`02-newmenu.png`、`06-reply.png`、`14-issue-detail.png` | 实现 |
+| P0 | 新用户走查 NU-10：新建对话会话不进侧栏，刷新后消失（点 Bit Bot 回旧对话） | next | 侧栏/单聊加会话历史，刷新后可回到新建会话并恢复消息 | `shots/2026-12-16-ux-walk-16-session-missing.png`；`sessions.list/get` | 实现 |
