@@ -595,3 +595,10 @@
 | P1 | 走查 P2-2/2-3：新建 Bot 重名「公号主理人」、简介黑话 `brief/voice.md` | next | 模板名去重、简介改人话、缺排版模板 | `hosts/desktop/index.html` | 实现 |
 | P1 | 走查 P1-2 余项 / P2-5：顶栏「已答」口径、成员待命应显失败、时间 `00:00` 真因、长提示词折叠 | next | 见报告 | `hosts/desktop/index.html`、`command_center.js` | 实现 |
 | P2 | 走查 P2-4/2-6/2-7：需求台内部工单、并发跳变、隐藏遗留文案 | next | 见报告 | `hosts/desktop/index.html` | 产品 + 实现 |
+| P1 | 走查 P1-7a/b/c/d/e：设置 9 页签开发者混排、Grok 迁移在常规页、底栏压正文、用量/账本命名、账户「登录」与「已配置：llm」 | done | 常用 6 页 + 「高级（调试）」折叠组（提示词/运行日志/快捷键）；迁移收进 details；底栏留白 14px；账户文案白话（已配置：大模型） | 真机：默认可见 6 页签、高级组高 0、凭证页底 632/条顶 646、账户页新文案；gate 66/66；截图 `2026-12-16-r107-settings-general.png` | Bot（第 107 轮） |
+| P1 | 走查 P2-2：模板「公众号运营」预填「公号主理人」重名、副标题指路不存在的「编辑资料」 | done | 选模板查已有名，重名自动加序号；副标题改「创建后在左侧 Bot 列表点它」 | 真机 `bc-name=公号主理人 2`，副标题新文案 | Bot（第 107 轮） |
+| P0 | 走查 P0-6：建队未覆盖「排版」、成员上限 6 只剩 1 位 | next | 决策：补排版角色或建队说明；上限文案说清；真机走查 | `hosts/shared/host_ffi.js`、`hosts/desktop/index.html` | 产品 + 实现 |
+| P1 | 走查 P2-5：消息时间 `00:00` 真因 + 长提示词折叠 | next | 时间取消息 `at`；超长用户消息折叠；真机 DM 验证 | `hosts/desktop/index.html` | 实现 |
+| P2 | 走查 P2-7：启动层「选题、写作、排版」旧示例与隐藏遗留按钮 | next | 文案与实际一致；清理重复隐藏节点 | `hosts/desktop/index.html` | 实现 |
+| P1 | 走查 P1-7 余项 / P1-8 其余英文化：凭证页可选接线、权限矩阵、提示词无版本仍露按钮、用量「1 个型号」重复、更新页设计说明 | next | 见报告 `2026-12-16-settings-ia-and-bot-template.md` | `hosts/desktop/index.html` | 实现 |
+| P2 | 走查 P2-3/2-4：简介黑话 brief/voice.md、需求台内部工单 | next | 简介改人话；新用户环境需求台演示数据 | `hosts/desktop/index.html`、`data/workspace/` | 产品 + 实现 |

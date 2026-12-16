@@ -539,11 +539,16 @@
         <button type="button" class="settings-tab-btn" data-stab="account" data-i18n="tabAccount">账户</button>
         <button type="button" class="settings-tab-btn" data-stab="computer" data-i18n="tabComputer">电脑与权限</button>
         <button type="button" class="settings-tab-btn" data-stab="credentials" data-i18n="tabCredentials">凭证</button>
-        <button type="button" class="settings-tab-btn" data-stab="usage" data-i18n="tabUsage">用量与账单</button>
-        <button type="button" class="settings-tab-btn" data-stab="prompts" data-i18n="tabPrompts">提示词</button>
-        <button type="button" class="settings-tab-btn" data-stab="activity" data-i18n="tabActivity">动作账本</button>
-        <button type="button" class="settings-tab-btn" data-stab="keys" data-i18n="tabKeys">快捷键</button>
+        <button type="button" class="settings-tab-btn" data-stab="usage" data-i18n="tabUsage">用量</button>
         <button type="button" class="settings-tab-btn" data-stab="updates" data-i18n="tabUpdates">更新</button>
+        <!-- 第 107 轮（走查 P1-7）：设置面板不再把 9 个开发者页签一视同仁地铺开。
+             常用 6 页在上面；提示词/运行日志/快捷键收进「高级（调试）」，默认折叠。 -->
+        <button type="button" id="settings-adv-toggle" class="settings-adv-toggle" aria-expanded="false" aria-controls="settings-adv-group" data-i18n="settingsAdvToggle">高级（调试）</button>
+        <div id="settings-adv-group" class="settings-adv-group" hidden>
+          <button type="button" class="settings-tab-btn settings-tab-adv" data-stab="prompts" data-i18n="tabPrompts">提示词</button>
+          <button type="button" class="settings-tab-btn settings-tab-adv" data-stab="activity" data-i18n="tabActivity">运行日志</button>
+          <button type="button" class="settings-tab-btn settings-tab-adv" data-stab="keys" data-i18n="tabKeys">快捷键</button>
+        </div>
       </div>
       <div id="settings-meta" style="margin-top:8px;color:var(--muted);font:12px/1.4 ui-monospace,monospace"></div>
       <div id="settings-anchors" style="margin-top:10px;display:none;flex-wrap:wrap;gap:6px"></div>
@@ -551,11 +556,11 @@
         <!-- 账户从「常规」里独立成一页：它原来只是常规页中间的一段，页签点进去
              既没有自己的标题、也不换页，看起来就是「点了没反应」。 -->
         <div class="st-title" data-i18n="tabAccount">账户</div>
-        <div class="gp-label"><span data-i18n="accountSection">账户（本地 profile）</span></div>
+        <div class="gp-label"><span data-i18n="accountSection">本机配置档案</span></div>
         <div class="gp-row gp-account-row">
           <input class="bb-control" id="gp-account-label" type="text" data-i18n-ph="accountLabelPlaceholder" placeholder="配置名（如「个人」「工作」）" />
-          <button type="button" class="bb-btn bb-btn-sm" id="gp-account-signin" data-i18n="accountSignInBtn">登录</button>
-          <button type="button" class="bb-btn bb-btn-sm" id="gp-account-signout" data-i18n="accountSignOutBtn">退出登录</button>
+          <button type="button" class="bb-btn bb-btn-sm" id="gp-account-signin" data-i18n="accountSignInBtn">启用这份配置</button>
+          <button type="button" class="bb-btn bb-btn-sm" id="gp-account-signout" data-i18n="accountSignOutBtn">停用当前配置</button>
           <select id="gp-account-switch" class="gp-select gp-account-switch"></select>
         </div>
         <div class="gp-row gp-account-email-row">
@@ -609,13 +614,16 @@
         </div>
         <div id="waveg-settings-status" style="margin-top:8px"></div>
 
-        <!-- M53d：把本机 Grok Bot 里的 Bot / 群 / 对话搬进来。入口放常规页，
-             因为它改的是「我的数据」，不是某个渠道或凭证。 -->
-        <div class="gp-label" data-i18n="giGroupData">数据</div>
-        <div class="gp-row" style="align-items:center">
-          <button type="button" class="bb-btn bb-btn-sm" id="gi-open" data-i18n="giOpen">从 Grok 搬过来…</button>
-          <span class="st-note" style="margin:0" data-i18n="giOpenHint">读本机已安装的 Grok Bot，把 Bot、群和对话搬进来。不联网、不登录。</span>
-        </div>
+        <!-- M53d：把本机 Grok Bot 里的 Bot / 群 / 对话搬进来。
+             第 107 轮（走查 P1-7）：常规页是给新用户看的，竞品迁移工具不该铺在最上面。
+             收进折叠的「从旧版 Grok Bot 迁移」，不删能力。 -->
+        <details class="st-adv-details" id="gi-details">
+          <summary data-i18n="giAdvSummary">从旧版 Grok Bot 迁移数据（可选）</summary>
+          <div class="gp-row" style="align-items:center;margin-top:8px">
+            <button type="button" class="bb-btn bb-btn-sm" id="gi-open" data-i18n="giOpen">从 Grok 搬过来…</button>
+            <span class="st-note" style="margin:0" data-i18n="giOpenHint">读本机已安装的 Grok Bot，把 Bot、群和对话搬进来。不联网、不登录。</span>
+          </div>
+        </details>
       </div>
       <div id="st-computer" class="settings-tab settings-tab-pane" style="display:none">
         <div class="st-title" data-i18n="tabComputer">电脑与权限</div>
@@ -2593,6 +2601,13 @@
       } else if (metaEl) {
         metaEl.textContent = "";
       }
+      const advGroup = document.getElementById("settings-adv-group");
+      const advToggle = document.getElementById("settings-adv-toggle");
+      const isAdv = ["prompts", "activity", "keys"].includes(key);
+      if (isAdv && advGroup) {
+        advGroup.hidden = false;
+        if (advToggle) advToggle.setAttribute("aria-expanded", "true");
+      }
       document.querySelectorAll("#settings-tabs .settings-tab-btn").forEach((b) => {
         b.classList.toggle("active", b.dataset.stab === key);
       });
@@ -2610,6 +2625,20 @@
     document.querySelectorAll("#settings-tabs .settings-tab-btn").forEach((b) => {
       b.addEventListener("click", () => showSettingsTab(b.dataset.stab));
     });
+    /* 第 107 轮（走查 P1-7）：高级页签默认折叠；展开后点收起，若当前正停在高级页就回常规。 */
+    (function initSettingsAdvToggle() {
+      const tg = document.getElementById("settings-adv-toggle");
+      const grp = document.getElementById("settings-adv-group");
+      if (!tg || !grp) return;
+      tg.addEventListener("click", () => {
+        const open = grp.hidden;
+        grp.hidden = !open;
+        tg.setAttribute("aria-expanded", open ? "true" : "false");
+        if (!open && ["prompts", "activity", "keys"].includes(settingsActiveTab)) {
+          showSettingsTab("general");
+        }
+      });
+    })();
     // GP-70 (M7): Computer tab actions go through the real kernel chain.
     // 但**不写进对话**：这些是设置面板里的操作，结果回显在本面板里
     // （runUserTurn 的 settingsAction 分支负责接管）。
@@ -2770,6 +2799,16 @@
         .catch(paintIdle);
     }
     // ----- GP-74 Account panel (local profile only, never a fake remote) -----
+    /* 第 107 轮（走查 P1-7）：「已配置：llm」只有开发者看得懂。把来源机器名换成用户话；
+       未知名字原样显示，不猜。 */
+    function accountCredLabel(name) {
+      const map = {
+        llm: wavegT("credNameLlm"), slack: "Slack", gmail: "Gmail", outlook: "Outlook",
+        dingtalk: wavegT("credNameDingtalk"), feishu: wavegT("credNameFeishu"),
+        wecom: wavegT("credNameWecom"), tavily: wavegT("credNameSearch"),
+      };
+      return map[name] || String(name || "");
+    }
     async function refreshAccountPanel() {
       const state = document.getElementById("gp-account-state");
       const sel = document.getElementById("gp-account-switch");
@@ -2781,7 +2820,7 @@
       } catch (_) { /* offline: leave state text honest below */ }
       const p = (r && r.payload) || {};
       const srcs = p.credential_sources || [];
-      const on = srcs.filter(s => s.configured).map(s => s.name);
+      const on = srcs.filter(s => s.configured).map(s => accountCredLabel(s.name));
       if (p.signed_in && p.active) {
         state.textContent =
           wavegT("accountSignedIn")
@@ -11389,6 +11428,24 @@
       if (typeof bfRenderAvatar === "function") bfRenderAvatar((n && n.value) || "");
       /* 记住模板：创建时必须用模板路径，否则手册与能力包全丢。 */
       window.__bfTemplateId = String((tpl && tpl.id) || "");
+      /* 第 107 轮（走查 P2-2）：模板预填的名字与已有 Bot 重名（如「公号主理人」）
+         ⇒ 自动加序号，不让人一点创建就撞名。 */
+      try {
+        if (n && window.bitbot && window.bitbot.bots && window.bitbot.bots.list) {
+          const base = n.value.trim();
+          window.bitbot.bots.list().then((res) => {
+            const list = (res && (res.bots || (res.payload && res.payload.bots))) || [];
+            const names = new Set(list.map((b) => b && b.name));
+            if (!base || !names.has(base)) return;
+            let k = 2;
+            while (names.has(base + " " + k)) k++;
+            if (n.value.trim() !== base) return; // 用户已改过名，不覆盖
+            n.value = base + " " + k;
+            if (typeof bfSyncDescCount === "function") bfSyncDescCount();
+            if (typeof bfRenderAvatar === "function") bfRenderAvatar(n.value);
+          }).catch(() => {});
+        }
+      } catch (_) {}
     }
     let _mkError = false;
     async function refreshMarketplace() {
@@ -22070,8 +22127,8 @@
           let p = {};
           try { p = JSON.parse(acctHost.stdout || "{}"); } catch (_) { p = {}; }
           const srcs = p.credential_sources || [];
-          const on = srcs.filter((s) => s.configured).map((s) => s.name);
-          const off = srcs.filter((s) => !s.configured).map((s) => s.name);
+          const on = srcs.filter((s) => s.configured).map((s) => accountCredLabel(s.name));
+          const off = srcs.filter((s) => !s.configured).map((s) => accountCredLabel(s.name));
           addMsg(
             "assistant",
             (p.signed_in && p.active
@@ -23182,7 +23239,7 @@
         commonDelete: "删除",
         botEditTitle: "编辑资料",
         botCreateTitle: "新建 Bot",
-        bfSubCreate: "写清它负责什么、按什么方式做事；创建后可在「编辑资料」补头像与标签。",
+        bfSubCreate: "写清它负责什么、按什么方式做事；创建后在左侧 Bot 列表点它，就能补头像和标签。",
         bfSubEdit: "改动会立即写入本机 store，侧栏与 Bot 设置同步生效。",
         bfSecIdentity: "身份",
         bfAvatarHint: "留空则用首字生成",
@@ -24023,19 +24080,26 @@
         mentionHintClose: "关闭",
         rAttach: "已接收 {n} 个附件，Host 正在把每个真实路径复制进工作区（GP-11）。",
         rAttachOne: "已接收附件 {path}，Host 正在复制进工作区（GP-11）。",
-        accountSection: "账户（本地 profile）",
+        accountSection: "本机配置档案",
         accountLabelPlaceholder: "配置名（如「个人」「工作」）",
-        accountSignInBtn: "登录",
-        accountSignOutBtn: "登出",
-        accountSwitchTo: "切换 profile…",
-        accountNone: "暂无本地 profile",
-        accountSignedIn: "当前 profile「{n}」· 已配置凭证：{src}",
-        accountNoCred: "无任何已配置凭证（相关功能保持关闭）",
-        accountNotSigned: "还没有本地 profile · 填个名字点「登录」新建一套",
-        accountSignedOut: "已登出本地 profile「{n}」（凭证保留在本机）。",
+        accountSignInBtn: "启用这份配置",
+        accountSignOutBtn: "停用当前配置",
+        accountSwitchTo: "切换配置…",
+        accountNone: "暂无本机配置",
+        accountSignedIn: "当前配置「{n}」· 已接上的能力：{src}",
+        accountNoCred: "还没有接上任何能力（相关功能保持关闭）",
+        accountNotSigned: "还没有本机配置 · 填个名字点「启用这份配置」新建一份",
+        accountSignedOut: "已停用本机配置「{n}」（凭证保留在本机）。",
+        settingsAdvToggle: "高级（调试）",
+        giAdvSummary: "从旧版 Grok Bot 迁移数据（可选）",
+        credNameLlm: "大模型",
+        credNameDingtalk: "钉钉",
+        credNameFeishu: "飞书",
+        credNameWecom: "企业微信",
+        credNameSearch: "联网搜索",
         accountCredOn: "已配置",
         accountCredOff: "未配置",
-        accountNeedsLabel: "请先填写 profile 名再登录。",
+        accountNeedsLabel: "请先填写配置名，再点「启用这份配置」。",
         accountFail: "账户操作被拒：{e}",
         rUpdStatus: "安装状态：v{v}（{pkg}）· {safe}。",
         rTakeover: "接管中 — 你正在直接操作本机屏幕，完成后点「我操作完了」。",
@@ -24075,9 +24139,9 @@
         tabAccount: "账户",
         tabComputer: "电脑与权限",
         tabCredentials: "模型与凭证",
-        tabUsage: "用量与账单",
+        tabUsage: "用量",
         tabPrompts: "提示词",
-        tabActivity: "动作账本",
+        tabActivity: "运行日志",
         stActivityNote: "只追加、不可改写的只读账本：谁、在哪个房间、做了什么、花了多久、成功还是失败。最新 100 条。",
         actLoading: "读取中…",
         actEmpty: "还没有动作记录",
@@ -25231,7 +25295,7 @@
         commonDelete: "刪除",
         botEditTitle: "編輯資料",
         botCreateTitle: "新增 Bot",
-        bfSubCreate: "寫清它負責什麼、用什麼方式做事；建立後可在「編輯資料」補頭像與標籤。",
+        bfSubCreate: "寫清它負責什麼、用什麼方式做事；建立後在左側 Bot 列表點它，就能補頭像和標籤。",
         bfSubEdit: "改動會立即寫入本機 store，側欄與 Bot 設定同步生效。",
         bfSecIdentity: "身份",
         bfAvatarHint: "留空則用首字產生",
@@ -26068,19 +26132,26 @@
         mentionHintClose: "關閉",
         rAttach: "已接收 {n} 個附件，Host 正把每個真實路徑複製進工作區（GP-11）。",
         rAttachOne: "已接收附件 {path}，Host 正複製進工作區（GP-11）。",
-        accountSection: "帳戶（本機 profile）",
-        accountLabelPlaceholder: "配置名（如「个人」「工作」）",
-        accountSignInBtn: "登入",
-        accountSignOutBtn: "登出",
-        accountSwitchTo: "切換 profile…",
-        accountNone: "尚無本機 profile",
-        accountSignedIn: "目前 profile「{n}」· 已設定憑證：{src}",
-        accountNoCred: "無任何已設定憑證（相關功能保持關閉）",
-        accountNotSigned: "尚無本機 profile · 填個名字按「登入」新建一套",
-        accountSignedOut: "已登出本機 profile「{n}」（憑證保留在本機）。",
+        accountSection: "本機設定檔案",
+        accountLabelPlaceholder: "設定名（如「个人」「工作」）",
+        accountSignInBtn: "啟用這份設定",
+        accountSignOutBtn: "停用目前設定",
+        accountSwitchTo: "切換設定…",
+        accountNone: "尚無本機設定",
+        accountSignedIn: "目前設定「{n}」· 已接上的能力：{src}",
+        accountNoCred: "還沒有接上任何能力（相關功能保持關閉）",
+        accountNotSigned: "尚無本機設定 · 填個名字按「啟用這份設定」新建一份",
+        accountSignedOut: "已停用本機設定「{n}」（憑證保留在本機）。",
+        settingsAdvToggle: "進階（偵錯）",
+        giAdvSummary: "從舊版 Grok Bot 遷移資料（可選）",
+        credNameLlm: "大模型",
+        credNameDingtalk: "釘釘",
+        credNameFeishu: "飛書",
+        credNameWecom: "企業微信",
+        credNameSearch: "聯網搜尋",
         accountCredOn: "已設定",
         accountCredOff: "未設定",
-        accountNeedsLabel: "請先填寫 profile 名再登入。",
+        accountNeedsLabel: "請先填寫設定名，再按「啟用這份設定」。",
         accountFail: "帳戶操作被拒：{e}",
         rUpdStatus: "安裝狀態：v{v}（{pkg}）· {safe}。",
         rTakeover: "接管中 — 你正在直接操作本機螢幕，完成後點「我操作完了」。",
@@ -26120,9 +26191,9 @@
         tabAccount: "帳戶",
         tabComputer: "電腦與權限",
         tabCredentials: "模型與憑證",
-        tabUsage: "用量與帳單",
+        tabUsage: "用量",
         tabPrompts: "提示詞",
-        tabActivity: "動作帳本",
+        tabActivity: "執行日誌",
         stActivityNote: "只追加、不可改寫的唯讀帳本：誰、在哪個房間、做了什麼、花了多久、成功還是失敗。最新 100 條。",
         actLoading: "讀取中…",
         actEmpty: "還沒有動作記錄",
@@ -27276,7 +27347,7 @@
         commonDelete: "Delete",
         botEditTitle: "Edit Profile",
         botCreateTitle: "Create new Bot",
-        bfSubCreate: "Say what it owns and how it should work; after creating, add an avatar and tags in Edit Profile.",
+        bfSubCreate: "Say what it owns and how it works; once created, click it in the Bot list on the left to add an avatar and tags.",
         bfSubEdit: "Changes are written to the local store immediately and show up in the sidebar.",
         bfSecIdentity: "Identity",
         bfAvatarHint: "Blank uses the initial",
@@ -28113,19 +28184,26 @@
         mentionHintClose: "close",
         rAttach: "Accepted {n} attachment(s); Host copies each real path into the workspace (GP-11).",
         rAttachOne: "Accepted attachment {path}; Host copies it into the workspace (GP-11).",
-        accountSection: "Account (local profile)",
+        accountSection: "Local profiles",
         accountLabelPlaceholder: "profile name (e.g. Personal / Work)",
-        accountSignInBtn: "Sign in",
-        accountSignOutBtn: "Sign out",
+        accountSignInBtn: "Use this profile",
+        accountSignOutBtn: "Stop using",
         accountSwitchTo: "Switch profile…",
         accountNone: "no local profiles yet",
-        accountSignedIn: "Profile «{n}» · credentials: {src}",
-        accountNoCred: "no credentials configured (dependent features stay off)",
-        accountNotSigned: "No local profile · type a name and press Sign in to create one",
-        accountSignedOut: "Signed out of local profile «{n}» (credentials stay on this machine).",
+        accountSignedIn: "Profile «{n}» · connected: {src}",
+        accountNoCred: "nothing connected yet (dependent features stay off)",
+        accountNotSigned: "No local profile · type a name and press Use this profile to create one",
+        accountSignedOut: "Stopped using local profile «{n}» (credentials stay on this machine).",
+        settingsAdvToggle: "Advanced (debug)",
+        giAdvSummary: "Migrate data from the old Grok Bot (optional)",
+        credNameLlm: "LLM",
+        credNameDingtalk: "DingTalk",
+        credNameFeishu: "Feishu",
+        credNameWecom: "WeCom",
+        credNameSearch: "Web search",
         accountCredOn: "configured",
         accountCredOff: "missing",
-        accountNeedsLabel: "Type a profile name before signing in.",
+        accountNeedsLabel: "Type a profile name, then press Use this profile.",
         accountFail: "Account action refused: {e}",
         rUpdStatus: "Install state: v{v} ({pkg}) · {safe}.",
         rTakeover: "Take over — you control this screen; hit 「I'm done」 when finished.",
@@ -28165,9 +28243,9 @@
         tabAccount: "Account",
         tabComputer: "Computer & permissions",
         tabCredentials: "Models & credentials",
-        tabUsage: "Usage & Billing",
+        tabUsage: "Usage",
         tabPrompts: "Prompts",
-        tabActivity: "Action log",
+        tabActivity: "Run log",
         stActivityNote: "A read-only log: who did what, in which room, how long it took, and whether it worked. Latest 100.",
         actLoading: "Loading…",
         actEmpty: "No actions recorded yet",
@@ -32509,6 +32587,22 @@
      !important（三个 id）；同权重再钉一次，筛选才真的生效。 */
   body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents #bot-list .sess-row[hidden],
   body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents #room-list .sess-row[hidden] { display: none !important; }
+  /* 第 107 轮（走查 P1-7）：设置面板常用/高级分组 + 常规页迁移折叠 + 底部条不压最后一行。 */
+  #settings-adv-group[hidden] { display: none !important; }
+  #settings-tabs .settings-adv-toggle { display: flex; align-items: center; gap: 6px; width: 100%;
+    margin: 8px 0 2px; padding: 8px 12px 4px; background: transparent; border: 0; box-shadow: none;
+    border-top: 1px dashed var(--g-line, #e3e3e3); border-radius: 0; color: var(--g-sub, #888);
+    font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
+  #settings-tabs .settings-adv-toggle::before { content: "▸"; font-size: 10px; line-height: 1; }
+  #settings-tabs .settings-adv-toggle[aria-expanded="true"]::before { content: "▾"; }
+  #settings-tabs .settings-adv-toggle:hover { color: var(--g-ink, #1d1d1f); }
+  #settings-adv-group { display: flex; flex-direction: column; gap: 2px; }
+  body.grok-ui #settings-sheet .settings-tab > :last-child:not(.st-foot) { margin-bottom: 22px; }
+  .st-adv-details { margin-top: 16px; padding-top: 10px; border-top: 1px solid var(--line, #e3e3e3); }
+  .st-adv-details > summary { cursor: pointer; color: var(--muted, #888); font-size: 13px; list-style: none; }
+  .st-adv-details > summary::-webkit-details-marker { display: none; }
+  .st-adv-details > summary::before { content: "▸ "; font-size: 10px; }
+  .st-adv-details[open] > summary::before { content: "▾ "; }
   /* 第 106 轮（走查 P0-2）：侧栏 ＋ 改成带菜单（新建对话 / 新建 Bot），title 不再
      说「新对话」却弹「新建 Bot」。 */
   #sess-new-menu { position: fixed; z-index: 2600; display: flex; flex-direction: column;

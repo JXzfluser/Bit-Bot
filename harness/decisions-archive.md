@@ -1,6 +1,6 @@
-# 决策归档（D-001 ~ D-069）
+# 决策归档（D-001 ~ D-070）
 
-> 从 `decisions.md` 移出：主文件有 80 行上限，活着的决策留在主文件（当前 D-070 ~ D-081）。
+> 从 `decisions.md` 移出：主文件有 80 行上限，活着的决策留在主文件（当前 D-071 ~ D-082）。
 > 归档只做留痕，不再更新；要改结论，在主文件写新编号。
 
 # 已拍板的决定
@@ -481,3 +481,9 @@ Box 一开机就 `Cannot find module`，只是没人打完包再 require 一遍�
 决策：① 对话面只有一条中轴：`--content-max`（44rem=704）居中，卡 `width:100%;margin:10px auto`；`#log` `scrollbar-gutter:stable both-edges` 抹掉 6px 滚动条带来的 3px 偏；`#cfg-strip` 与列同宽同轴；`#banner.collapsed{display:none}` —— 收起就是真的不占位。② 需求卡状态只写一处：头里一颗 `.bic-chip`（`data-st` 只管颜色），`renderDetail()` 跳过 `状态：` 行，挂单后草稿那一脚（建单/忽略）收起；链接与出处行先说话，按钮按字宽靠左。③ 同组按钮等高（26px）；文案/信息量不动（93 轮的「一句话」保留）。
 边界：不重排条子与卡的信息量；不碰需求台视图内部（本来就与列同轴）；需求卡 reload 后从消息历史重建属数据层（记 backlog）；`scripts/north_star.js` 等别的会话在改的文件一字未动。
 验收：真机 1440×853 四块同落 525/704、`#banner` 0×0、chip `已关`、链接 `[540,226.8,82.3,16.5]`、条子按钮 26/26/26；`prove_m42_stream` 12/0（+4）、`prove_issue_desk` 105/0（+5，含 D45b 负向对照）、`gate --all` 66/66、`moon test` 460/460。
+
+## D-070 已关单以 state=CLOSED 为准：标签残留只作参考（2026-12-16，第 95 轮）
+背景：运行时 `issue.get` 里 #45/#52/#51 都是 CLOSED，但 labels 还留 bot:building / bot:queued。对话卡 `tick()` 原来只认 labels，已关单被标「开发中/待接」还留着开工/关单按钮；需求台列表三处早已认 state 兜底，对话卡与共享摘要漏了。
+决策：① 共享 `stateOf` 兼容 labels 数组与 issue 对象，`state==="CLOSED"` 优先回 done/已关，残留 bot 标签不再说话；老数组入参路径不变。② 挂上单后草稿表单（标题/正文输入框与标签）无条件藏起，已挂卡再次点开保持折叠，不露出空表单。
+边界：服务端关单时清理残留 bot 标签是后端收口（另记 backlog P2）；UI 侧按 state 兜底，不拦历史数据；不改需求台既有口径与卡片信息量。
+验收：真机 #45/#52 芯片 `已关`/done、动作区 hidden、二次 focus 不展开；`prove_issue_desk` D46–D46f（111/0）、`gate --all` 66/66、`moon test` 460/460。

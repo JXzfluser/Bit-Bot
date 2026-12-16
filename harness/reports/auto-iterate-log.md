@@ -5254,3 +5254,11 @@ check_harness            128/0
 - 验证：真机 reload：搜索「情报」仅「情」可见；`#sess-new` 弹出两项菜单；⋯ 菜单 `clientHeight 442 === scrollHeight 442`；DM `host-notice-card` 2 张、明文 `kernel_crashed` 0；群聊红卡白话原因 + 「详情（技术信息）」折叠。`prove_copy_contract` 15/0、`prove_m33_grokchrome` 8/0、`prove_agency_qa_verdict` 12/0、`prove_content_workbench` 149/0、`eval_wechat --all` PASS、`harness_audit` 47/0、`check_harness` 128/0、`gate --all` 66/66、`moon test` 460/460。
 - 未完成：P0-6、P1-2 余项、P1-7、P1-8 其余英文化、P2-2/3/4/5/6/7；`main.js`/`host_ffi.js` 改动需重启 Electron 才在真机生效。
 - 下一轮建议：① P1-7 设置页信息架构（常用/高级分栏 + footer 遮挡）② P0-6 建队模板补「排版」③ P2-2 新建 Bot 表单去重名 ④ 其余英文化。
+
+## 第 107 轮（2026-12-16）· 走查清单续修：设置面板信息架构 + 模板重名
+- 上一轮：106 轮修走查 13 条并提交 `325def73`。当前最大阻塞：设置面板=开发者控制台（P1-7）、新建 Bot 重名（P2-2）。本轮目标：把新用户最常看的设置页与新建表单改成人话，能一键看懂。
+- 产品判断：不删开发者能力，只做「常用/高级」分层与文案白话化；模板重名自动加序号，不阻塞创建。
+- 改动：`hosts/desktop/index.html`（设置页签分常用 6 页 + 「高级（调试）」折叠组含 提示词/运行日志/快捷键；`showSettingsTab` 自动展开高级组；Grok 迁移收进 `<details id="gi-details">`；底部保存条留白；账户文案「启用这份配置/停用当前配置/本机配置档案」；`accountCredLabel` 把 llm 等机器名映成「大模型」；`用量与账单`→`用量`、`动作账本`→`运行日志`；模板重名自动 `名字 2`；`bfSubCreate` 指向左侧 Bot 列表；三语字典同步）、`scripts/prove_m33_grokchrome.js`（English option 断言允许属性）。
+- 验证：真机 reload：默认可见页签 6 个、高级组高 0；点开三项展开；`#gi-details` 折叠；凭证页滚到底最后一段底 632 / 保存条顶 646；账户页「已配置：大模型」；模板选「公众号运营」→ `公号主理人 2`。`prove_copy_contract` 15/0、`prove_m43_settings` 8/0、`prove_m33_grokchrome` 8/0、`prove_content_workbench` 149/0、`eval_wechat --all` PASS、`harness_audit` 47/0、`check_harness` 128/0、`gate --all` 66/66、`moon test` 460/460。
+- 未完成：P0-6、P1-2 余项、P1-7 余项（凭证页/权限矩阵/提示词/用量/更新）、P1-8 其余英文化、P2-3~2-7。
+- 下一轮建议：① P0-6 建队角色与上限说明 ② P2-5 消息时间 `00:00` 真因 ③ P2-7 启动层旧示例清理 ④ 其余英文化。
