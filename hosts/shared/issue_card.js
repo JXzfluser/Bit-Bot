@@ -70,7 +70,14 @@
     return arr.find((n) => typeof n === "string" && n.indexOf("bot:") === 0) || "";
   }
 
-  function stateOf(labels) {
+  function stateOf(issue) {
+    /* 兼容两种入参：labels 数组（老调用）或 issue 对象（带 state/labels）。
+       已关以 GitHub 状态为准：CLOSED 时标签残留（building/queued）不代表还在办，
+       否则对话卡会把已关单标成「开发中」还留着开工/关单按钮。 */
+    const labels = Array.isArray(issue) ? issue : (issue && issue.labels) || [];
+    if (!Array.isArray(issue) && String((issue && issue.state) || "").toUpperCase() === "CLOSED") {
+      return { key: "done", text: BOT_STATE.done };
+    }
     const bot = botLabel(labels);
     const key = bot ? bot.slice(4) : "";
     return { key, text: BOT_STATE[key] || (key ? key : "已建") };
@@ -97,7 +104,7 @@
   function summary(issue) {
     const it = issue || {};
     const lines = [];
-    const st = stateOf(it.labels);
+    const st = stateOf(it);
     lines.push("状态：" + st.text);
     const roster = rosterOf(it.labels);
     if (roster) lines.push("分工：" + roster);

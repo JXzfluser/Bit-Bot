@@ -32370,7 +32370,7 @@
 
   function stateOf(issue) {
     const I = window.__bitbotIssueCard;
-    if (I && typeof I.stateOf === "function") return I.stateOf(issue.labels || []);
+    if (I && typeof I.stateOf === "function") return I.stateOf(issue);
     return { key: "", text: "" };
   }
 
@@ -32944,6 +32944,9 @@
     ".bb-icard[data-open='0'] .bic-input{display:none}",
     ".bb-icard[data-open='0'] .bic-label{display:none}",
     ".bb-icard[data-open='0'] .bic-btn{display:none}",
+    /* 挂上单之后草稿表单就死了：标题/正文输入框与标签不许再露（即便 open 被翻开）。 */
+    ".bb-icard[data-has-issue]:not([data-has-issue='0']) .bic-input{display:none}",
+    ".bb-icard[data-has-issue]:not([data-has-issue='0']) .bic-label{display:none}",
     ".bic-head{display:flex;align-items:center;gap:8px;font-size:var(--text-sm,13px);color:var(--muted)}",
     ".bic-title-tag{flex:0 0 auto;white-space:nowrap;font-weight:600;color:var(--ink)}",
     ".bic-head .bic-head-info{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}",
@@ -33107,7 +33110,7 @@
         lastIssue = res.issue;
         renderDetail(res.issue);
         if (res.issue.title) headInfo.textContent = "#" + num + " · " + res.issue.title;
-        const st = I.stateOf(res.issue.labels);
+        const st = I.stateOf(res.issue);
         showState(st);
         renderActions(st);
         if (st.key === "done") stop();
@@ -33256,7 +33259,8 @@
     if (!num) return;
     const exist = document.querySelector('.bb-icard[data-has-issue="' + num + '"]');
     if (exist) {
-      exist.dataset.open = "1";
+      /* 已挂单的卡不翻草稿表单：只滚到它跟前，保持折叠。 */
+      if (exist.dataset.hasIssue === "0") exist.dataset.open = "1";
       exist.scrollIntoView({ block: "center", behavior: "smooth" });
       return;
     }

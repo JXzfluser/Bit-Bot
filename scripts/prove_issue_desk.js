@@ -473,6 +473,29 @@ function req(method, p, body) {
   ok("D45e 「在 GitHub 打开」按字宽靠左（flex 列里不许 stretch 成 674px 通栏）",
     /\.bic-more\{align-self:flex-start;/.test(shellHtml));
 
+  /* ---- D46 第 95 轮：已关单以 state=CLOSED 为准，标签残留只作参考 ---- */
+  /* 真机 issue.get：#45/#52/#51 都是 CLOSED，但 labels 还留 bot:building / bot:queued。
+     对话卡 tick 原来只读 labels ⇒ 已关单在对话里标「开发中/待接」，还留着开工/关单按钮。 */
+  ok("D46 CLOSED + 残留 building 标签 ⇒ 状态认「已关」（#45 场景）",
+    card.stateOf({ state: "CLOSED", labels: ["bot:building", "role/product"] }).key === "done"
+      && card.stateOf({ state: "CLOSED", labels: ["bot:building"] }).text === card.BOT_STATE.done);
+  ok("D46b CLOSED + 残留 queued 标签 ⇒ 状态认「已关」（#52/#51 场景）",
+    card.stateOf({ state: "CLOSED", labels: ["bot:queued"] }).key === "done");
+  ok("D46c 数组入参向后兼容：纯 labels 数组仍按标签判（CLOSED 语义不渗进老调用）",
+    card.stateOf(["bot:building"]).key === "building"
+      && card.stateOf(["bot:queued"]).key === "queued");
+  const sumClosed = card.summary({ number: 45, state: "CLOSED", labels: ["bot:building", "role/product", "role/eng"] });
+  ok("D46d 摘要对已关残留标签写「已关」，不再写「开发中」",
+    sumClosed[0].indexOf("已关") !== -1 && sumClosed[0].indexOf("开发中") === -1);
+  const sharedSrc = fs.readFileSync(path.join(REPO, "hosts/shared/issue_card.js"), "utf8");
+  ok("D46e 对话卡 tick 传整包 issue（认 state），共享 stateOf 先判 CLOSED",
+    /I\.stateOf\(res\.issue\)/.test(shellHtml)
+      && /String\(\(issue && issue\.state\) \|\| ""\)\.toUpperCase\(\) === "CLOSED"/.test(sharedSrc));
+  ok("D46f 挂上单后草稿表单不再露：CSS 护住输入框/标签；再点已挂的卡保持折叠",
+    /\.bb-icard\[data-has-issue\]:not\(\[data-has-issue='0'\]\) \.bic-input\{display:none\}/.test(shellHtml)
+      && /\.bb-icard\[data-has-issue\]:not\(\[data-has-issue='0'\]\) \.bic-label\{display:none\}/.test(shellHtml)
+      && /if \(exist\.dataset\.hasIssue === "0"\) exist\.dataset\.open = "1"/.test(shellHtml));
+
   desk.server.close();
   process.stdout.write("\nPASS=" + pass + " FAIL=" + fail + "\n");
   process.exit(fail === 0 ? 0 : 1);

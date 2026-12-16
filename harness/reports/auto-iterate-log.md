@@ -5013,3 +5013,30 @@ check_harness            128/0
 **产物**：`harness/reports/2026-12-16-chat-layout-unify.md`；`D-069`（`D-057` 挪进归档，`decisions.md` 78 行 = D-058~D-069，归档 410 行 = D-001~D-057）；`facts.md` 79 行（并入末条）；截图 `/tmp/r94/final_full.png`、`/tmp/r94/final_cards.png`、`/tmp/r94/comp2.png`、`/tmp/r94/issues.png`。
 
 **下一轮建议**：① 需求卡 reload 后能重建（从消息历史或 issue 列表）；② 选题层判重（`state.topic_id`）；③ 2026-12-17T15:02Z 窗口到期后回填那篇阅读数，看 48h 口径的真实产出。
+
+## 第 95 轮 · 2026-12-16 · 已关单别再标「开发中」：状态以 state=CLOSED 为准
+
+**三行结论**：上一轮 94 轮把群聊四块统一到 704 中轴（`2a07eb7e`，未 push）；当前最大阻塞是 `issue.get` 里 #45/#52/#51 都是 CLOSED 却残留 `bot:building`/`bot:queued` 标签，对话卡只认标签 ⇒ 已关单被标「开发中/待接」还留着错按钮；本轮 CLOSED 优先兜底，顺带堵住已挂卡再次点开露出空草稿表单的 UI 窟窿。
+
+**盘点**：tip `2a07eb7e`，领先远端 18 个提交；工作区 50 未跟踪 / 7 删除 / 17 修改（别的会话，未碰）；基线门禁 `eval_wechat` PASS、`harness_audit` 47/0、`check_harness` 128/0；issue.list 17 条全 CLOSED，其中 3 条标签残留。
+
+**产品判断**：候选 A「已关单以 state=CLOSED 为准，标签残留只作参考」（高价值：已关单在对话里不再误导；强证据：运行时 3 条残留 + 代码路径两处兜底、对话卡漏修；低成本；低风险；可验证：门禁 + 真机挂 #45/#52）→ 选；B「需求卡 reload 重建」（成本与口径未定，留 backlog next）；C「同义稿判重 topic_id」（后端管线，下一轮）。评审口径：共享 `stateOf` 兼容数组/对象，老调用不破坏；服务端标签清理是历史数据，UI 侧兜底不拦。
+
+**改动**：
+1. `hosts/shared/issue_card.js`：`stateOf` 兼容 labels 数组 / issue 对象；`state==="CLOSED"` 优先回 `done/已关`；`summary()` 传整包 `it`；
+2. `hosts/desktop/index.html`：需求台包装 `stateOf(issue)` 传整包；对话卡 `tick()` 改 `I.stateOf(res.issue)`；
+3. 卡片 `<style>`：挂上单（`data-has-issue` 非 0）后草稿输入框/标签无条件藏起，open 被翻开也不露；
+4. `focus(n)`：已挂单的卡不再被强制展开，只滚到跟前保持折叠；未挂草稿卡仍可翻开。
+门禁：`prove_issue_desk` +6（D46、D46b、D46c、D46d、D46e、D46f）→ **111/0**。
+
+**验证**：`gate --all`（带 MoonBit PATH）**66/66**（50.7s）、`prove_issue_desk` 111/0、`moon test` **460/460**、`eval_wechat --all` PASS、`harness_audit` 47/0、`check_harness` 128/0。
+
+**真机（1440×853，reload 后挂单）**：#45（CLOSED+building 残留）芯片 `已关`/`data-st=done`、动作区 hidden、输入框 `display:none`；#52（CLOSED+queued 残留）同；二次 `focus(45)` 不展开；需求台列表已关行回归「已关」；未挂草稿卡输入框仍可见（向后兼容）。
+
+**没做的**：不清理服务端残留标签（历史数据，另记）；不动需求台既有口径；不改卡片信息量；别的会话文件一字未动。
+
+**产物**：`harness/reports/2026-12-16-closed-issue-state.md`；`D-070`（`D-058` 挪归档，decisions 78 行 = D-059~D-070，archive 416 行 = D-001~D-058）；`facts.md` 79 行并入末条；截图 `harness/reports/shots/2026-12-16-r95-closed-stale-cards.png`。
+
+**环境注记**：`gate --all` 不带 `MOON_HOME=/tmp/moon-full PATH="/tmp/moon-full/bin:$HOME/.moon/bin:$PATH"` 时，`prove_runtime_server` doctor 报「找不到 moon」、`prove_gp96_progress` 撞旧工具链编译错——PATH 问题，非本轮改动。
+
+**下一轮建议**：① 服务端关单时清理残留 `bot:*` 标签；② 需求卡 reload 重建（消息历史 / issue 列表口径）；③ 选题层判重 `state.topic_id`；④ 2026-12-17T15:02Z 窗口到期回填阅读数。
