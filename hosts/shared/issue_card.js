@@ -110,7 +110,9 @@
     if (roster) lines.push("分工：" + roster);
     if (it.workorder) {
       lines.push("施工单：已有（harness/reports/issue-queue/" + it.number + ".md）");
-    } else if (it.labels && botLabel(it.labels) === "bot:queued") {
+    } else if (st.key !== "done" && it.labels && botLabel(it.labels) === "bot:queued") {
+      /* 已关单不再挂「巡检扫到才会落」这种待办承诺：#52/#51 是 CLOSED 但标签残留
+         queued、且从未落施工单，照 queued 口径会在已关卡上写一句还在排队。 */
       lines.push("施工单：还没出（巡检扫到才会落）");
     }
     const bits = evidenceBits(it.evidence);

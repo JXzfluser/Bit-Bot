@@ -496,6 +496,16 @@ function req(method, p, body) {
       && /\.bb-icard\[data-has-issue\]:not\(\[data-has-issue='0'\]\) \.bic-label\{display:none\}/.test(shellHtml)
       && /if \(exist\.dataset\.hasIssue === "0"\) exist\.dataset\.open = "1"/.test(shellHtml));
 
+  /* ---- D47 第 96 轮：已关单别再挂「施工单还没出」的待办承诺 ---- */
+  const sumClosedNoWo = card.summary({ number: 52, state: "CLOSED", labels: ["bot:queued"], workorder: "" });
+  ok("D47 已关 + 残留 queued + 无施工单 ⇒ 详情不再写「还没出」（#52/#51 场景）",
+    sumClosedNoWo.every((l) => l.indexOf("还没出") === -1));
+  ok("D47b 向后兼容：在办 queued 无施工单仍出「还没出」行",
+    card.summary({ number: 48, labels: ["bot:queued"] }).some((l) => l.indexOf("还没出") !== -1));
+  ok("D47c 已关但有施工单仍出「已有」行（#45 场景）",
+    card.summary({ number: 45, state: "CLOSED", labels: ["bot:building"], workorder: "x" })
+      .some((l) => l.indexOf("issue-queue/45.md") !== -1));
+
   desk.server.close();
   process.stdout.write("\nPASS=" + pass + " FAIL=" + fail + "\n");
   process.exit(fail === 0 ? 0 : 1);

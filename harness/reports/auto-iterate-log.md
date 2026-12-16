@@ -5040,3 +5040,28 @@ check_harness            128/0
 **环境注记**：`gate --all` 不带 `MOON_HOME=/tmp/moon-full PATH="/tmp/moon-full/bin:$HOME/.moon/bin:$PATH"` 时，`prove_runtime_server` doctor 报「找不到 moon」、`prove_gp96_progress` 撞旧工具链编译错——PATH 问题，非本轮改动。
 
 **下一轮建议**：① 服务端关单时清理残留 `bot:*` 标签；② 需求卡 reload 重建（消息历史 / issue 列表口径）；③ 选题层判重 `state.topic_id`；④ 2026-12-17T15:02Z 窗口到期回填阅读数。
+
+
+## 第 96 轮 · 2026-12-16 · 已关单别再挂「施工单还没出」的待办承诺
+
+**三行结论**：上一轮 95 轮把已关单芯片口径修成 CLOSED 优先（`8ea417d0`，未 push）；当前最大阻塞是已关卡详情行还在说 queued 时代的话——#52/#51 是 CLOSED、标签残留 `bot:queued`、从未落施工单，卡上却挂「施工单：还没出（巡检扫到才会落）」；本轮 `summary()` 对已关单跳过该待办行，有施工单的已关卡仍出「已有」，在办路径不变。
+
+**盘点**：tip `8ea417d0`，领先远端 19 个提交；工作区 74 条别的会话改动未碰；基线门禁 `eval_wechat` PASS、`harness_audit` 47/0、`check_harness` 128/0；运行时 :7305 与 Electron :9231 都在；issue.list 17 条全 CLOSED，#45 building / #52/#51 queued 三条残留。
+
+**产品判断**：候选 A「已关单详情不再挂 queued 待办行」（高价值：已关单不该再承诺排队；强证据：运行时三条残留 + 真机 #52 卡上该行可见；低成本；低风险；可验证：门禁 D47 + 真机 #52 行消失、#45 保留）→ 选；B「已关卡可从对话流本地摘除」（口径未定：摘除≠关单，记 backlog P1）；C「历史残留标签回写 GitHub 归 bot:done」（写远端 issue，需人拍板，记 P2）；D「选题层判重 topic_id」（后端管线，留 backlog）。评审口径：只动共享 `summary()` 的一行条件，`stateOf` 已在 95 轮兼容对象/数组，老调用不破坏。
+
+**改动**：
+1. `hosts/shared/issue_card.js`：`summary()` 施工单缺省时先取 `stateOf(it)`，`st.key === "done"` 不出「还没出」行；`it.workorder` 有值仍出「已有」；在办 queued 无施工单老路径不变。
+门禁：`prove_issue_desk` +3（D47 已关无施工单不出待办行、D47b 在办 queued 向后兼容、D47c 已关有施工单仍出「已有」）→ **114/0**。
+
+**验证**：`gate --all`（带 MoonBit PATH）**66/66**（42.9s）、`prove_issue_desk` 114/0、`prove_content_workbench` 149/0、`prove_issue_loop` 75/0、`moon test` **460/460**、`eval_wechat --all` PASS、`harness_audit` 47/0、`check_harness` 128/0。
+
+**真机（1440×853，reload 后 focus(52)/focus(45)）**：#52 详情只剩「分工：产品 · 架构 · 实现 · 验证」+ 链接，待办行消失，芯片 `已关`/done；#45 仍出「施工单：已有（…/45.md）」；在办 queued 路径门禁回归未破。
+
+**没做的**：不清理服务端残留标签（历史数据，另记）；不让已关卡从流中摘除（口径未定，记 backlog）；不动需求台既有口径与卡片信息量；别的会话文件一字未动。
+
+**产物**：`harness/reports/2026-12-16-closed-card-stale-workorder.md`；`D-071`（`D-059` 挪归档）；`facts.md` 79 行并入末条；截图 `harness/reports/shots/2026-12-16-r96-closed-card-no-stale-workorder.png`。
+
+**环境注记**：`gate --all` 不带 `MOON_HOME=/tmp/moon-full PATH="/tmp/moon-full/bin:$HOME/.moon/bin:$PATH"` 时，`prove_runtime_server` doctor 报「找不到 moon」、`prove_gp96_progress` 撞旧工具链编译错——PATH 问题，非本轮改动。
+
+**下一轮建议**：① 已关卡从对话流本地摘除的口径（摘除≠关单，源单留需求台）；② 需求卡 reload 重建（消息历史 / issue 列表口径）；③ 选题层判重 `state.topic_id`；④ 2026-12-17T15:02Z 窗口到期回填阅读数。

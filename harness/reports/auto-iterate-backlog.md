@@ -565,3 +565,6 @@
 | P0 | 已关单在对话卡里被标成「开发中/待接」：#45/#52/#51 都是 CLOSED 但 labels 残留 bot:building/queued，对话卡 tick 只认标签，还留着开工/关单按钮 | done | `stateOf` 兼容数组/对象，`state===CLOSED` 优先回 done；tick 传整包 issue；summary 传整包 | 真机：#45/#52 芯片 `已关`/done、动作区 hidden；`prove_issue_desk` D46–D46e → 111/0 | Bot（第 95 轮） |
 | P1 | 已挂单的卡第二次点开露出空标题/正文草稿框：`focus` 对已存在卡无条件 `open=1`，挂上单后表单已死 | done | CSS `[data-has-issue]:not([data-has-issue='0'])` 藏输入框/标签；`focus` 已挂卡不强制展开，只滚到跟前折叠 | 真机：二次 focus `open=0`、输入框 `display:none`；D46f | Bot（第 95 轮） |
 | P2 | 服务端关单时不清残留 `bot:*` 标签（#45 building、#52/#51 queued 是历史残留） | next | 关单收口把 bot 标签归到 `bot:done`；UI 侧已按 state 兜底，历史数据不拦 | `issue.get` 三条残留；D-070 边界段 | 实现（下一轮） |
+
+| P0 | 已关卡详情挂着 queued 待办承诺：#52/#51 CLOSED + 残留 queued + 无施工单，`summary()` 仍出「施工单：还没出（巡检扫到才会落）」 | done | `summary()` 先取 `stateOf(it)`，`st.key==='done'` 不出「还没出」行；有 workorder 仍出「已有」；在办 queued 路径不变 | 真机：#52 只剩分工+链接、#45 仍出「已有」；`prove_issue_desk` D47–D47c → 114/0；`D-071` | Bot（第 96 轮） |
+| P1 | 已关卡在对话流里无法摘除：和在办卡混在 `#log`，× 只切折叠；需要区分「从流中收起」与「关单」，源单仍在需求台 | next | 已定口径：本地收起只影响当前流（DOM 临时件，reload 本就清空），不回写 GitHub；收起后需求台与 issue 历史不动；收起动作不删卡数据 | 第 96 轮真机：两张已关卡常驻聊天流；× 行为见 `index.html` 卡片 IIFE | 实现（下一轮） |
