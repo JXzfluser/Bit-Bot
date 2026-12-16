@@ -10,6 +10,9 @@
 body.grok-ui #log {
   max-width: min(100%, var(--chat-measure, 720px)) !important;
   padding: 22px 20px 16px !important;
+  /* 第 94 轮：滚动条 6px 只吃右边 ⇒ #log 的居中列比 #composer 偏 3px
+     （实测消息 522 / 输入卡 525）。两边都留槽，同一条 704px 中轴。 */
+  scrollbar-gutter: stable both-edges;
 }
 body.grok-ui #log .msg { margin-bottom: 18px; }
 

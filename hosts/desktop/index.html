@@ -5,13 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
 <title>Bit Bot 桌面版</title>
 <link rel="icon" type="image/png" href="./build/icon.png"/>
-<link rel="stylesheet" href="./ui_chrome.css?v=20261212a"/>
+<link rel="stylesheet" href="./ui_chrome.css?v=20261216c"/>
 <link rel="stylesheet" href="./vendor/highlight-theme.css"/>
-  <link rel="stylesheet" href="./ui_components.css?v=20261216b"/>
+  <link rel="stylesheet" href="./ui_components.css?v=20261216c"/>
   <link rel="stylesheet" href="./fonts/fonts.css"/>
   <link rel="stylesheet" href="./ui_v16.css?v=20261212t"/>
   <link rel="stylesheet" href="./ui_ref_shell.css?v=20261212t"/>
-  <link rel="stylesheet" href="./ui_chat.css?v=20261213a"/>
+  <link rel="stylesheet" href="./ui_chat.css?v=20261216c"/>
 </head>
 <body class="grok-ui">
   <!-- 【批次 14】域导航栏（最左一条窄栏）。
@@ -32938,14 +32938,16 @@
 
   const style = document.createElement("style");
   style.textContent = [
-    ".bb-icard{max-width:var(--content-max,720px);margin:10px 0 14px;border:1px solid var(--line);border-radius:var(--radius-md,12px);background:var(--surface);padding:12px 14px;display:flex;flex-direction:column;gap:8px}",
+    /* 第 94 轮：卡和消息列、输入卡同一条 704px 中轴（原来 margin 左右 0 ⇒ 贴左：
+       1126 的主区里卡在 334、消息在 522、输入卡在 525 —— 同一个对话三种左边）。 */
+    ".bb-icard{width:100%;max-width:var(--content-max,720px);margin:10px auto 14px;border:1px solid var(--line);border-radius:var(--radius-md,12px);background:var(--surface);padding:12px 14px;display:flex;flex-direction:column;gap:8px}",
     ".bb-icard[data-open='0'] .bic-input{display:none}",
     ".bb-icard[data-open='0'] .bic-label{display:none}",
     ".bb-icard[data-open='0'] .bic-btn{display:none}",
     ".bic-head{display:flex;align-items:center;gap:8px;font-size:var(--text-sm,13px);color:var(--muted)}",
     ".bic-title-tag{flex:0 0 auto;white-space:nowrap;font-weight:600;color:var(--ink)}",
     ".bic-head .bic-head-info{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}",
-    ".bic-x{margin-left:auto;border:0;background:transparent;color:var(--muted);cursor:pointer;font-size:14px;line-height:1}",
+    ".bic-x{margin-left:0;border:0;background:transparent;color:var(--muted);cursor:pointer;font-size:14px;line-height:1}",
     ".bic-label{font-size:var(--text-sm,13px);color:var(--muted)}",
     ".bb-icard input.bic-title{width:100%;border:1px solid var(--line);border-radius:8px;background:var(--input-bg);color:var(--ink);padding:7px 9px;font-size:var(--text-sm,13px)}",
     ".bb-icard textarea.bic-body{width:100%;min-height:74px;resize:vertical;border:1px solid var(--line);border-radius:8px;background:var(--input-bg);color:var(--ink);padding:7px 9px;font-size:var(--text-sm,13px);font-family:inherit}",
@@ -32956,14 +32958,18 @@
     ".bic-state.is-bad{color:var(--danger)}",
     ".bic-detail{font-size:var(--text-sm,13px);color:var(--ink);display:flex;flex-direction:column;gap:3px}",
     ".bic-detail code{background:var(--code-bg);border-radius:6px;padding:0 4px;font-size:12px}",
-    ".bic-more{border:0;background:transparent;color:var(--accent);cursor:pointer;font-size:var(--text-sm,13px);padding:0}",
+    /* 「在 GitHub 打开」是自己一行的小链接：.bic-detail 是 flex 列，按钮默认 stretch
+       成 674px 通栏、字居中 —— 像一枚被拉宽的按钮。靠左、按字宽站住。 */
+    ".bic-more{align-self:flex-start;border:0;background:transparent;color:var(--accent);cursor:pointer;font-size:var(--text-sm,13px);padding:0}",
     ".bic-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:2px}",
     ".bic-out{margin:6px 0 0;padding:6px 8px;border-radius:6px;background:var(--input-bg);color:var(--muted);font-size:12px;line-height:1.5;white-space:pre-wrap}",
     ".bic-act{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:8px;padding:4px 10px;font-size:var(--text-sm,13px);cursor:pointer}",
     ".bic-act.is-primary{border-color:var(--accent);color:var(--accent)}",
     ".bic-act[disabled]{opacity:.55;cursor:progress}",
-    ".bic-chip{border-radius:999px;padding:1px 8px;font-size:12px;border:1px solid var(--line);color:var(--muted)}",
-    ".bic-chip.is-live{border-color:var(--accent);color:var(--accent)}",
+    ".bic-chip{flex:0 0 auto;white-space:nowrap;border-radius:999px;padding:1px 8px;font-size:11.5px;line-height:1.45;border:1px solid var(--line);color:var(--muted)}",
+    ".bic-chip[hidden]{display:none}",
+    ".bic-chip[data-st='building']{border-color:color-mix(in srgb,var(--warn,#a06a00) 45%,var(--line));color:var(--warn,#a06a00)}",
+    ".bic-chip[data-st='done']{color:var(--muted)}",
   ].join("");
   document.head.appendChild(style);
 
@@ -32995,6 +33001,11 @@
     head.appendChild(node("span", "bic-title-tag", "需求卡"));
     const headInfo = node("span", "bic-head-info", "识别到一条需求 · 确认后建单（不代你点）");
     head.appendChild(headInfo);
+    /* 第 94 轮：状态只写一处。挂上单之后它是头里的一颗胶囊（已关 / 开发中 / 待接），
+       原来脚上一行「#56 · 已关」+ 详情再一行「状态：已关」，同一件事说两遍。 */
+    const chip = node("span", "bic-chip");
+    chip.hidden = true;
+    head.appendChild(chip);
     const x = node("button", "bic-x", "×");
     x.type = "button";
     x.title = "收起这张卡";
@@ -33056,11 +33067,21 @@
       state.textContent = text || "";
       state.classList.toggle("is-bad", !!bad);
     }
+    /* 挂上单之后：状态进头的胶囊（data-st 只管颜色），草稿那一脚（建单/忽略）收起。 */
+    function showState(st) {
+      chip.textContent = (st && st.text) || "";
+      chip.dataset.st = (st && st.key) || "";
+      chip.hidden = !chip.textContent;
+      foot.hidden = true;
+      foot.querySelectorAll(".bic-btn").forEach((b) => { b.hidden = true; });
+    }
 
     function renderDetail(issue) {
       detail.hidden = false;
       while (detail.firstChild) detail.removeChild(detail.firstChild);
       for (const line of I.summary(issue)) {
+        /* 「状态：已关」在头里胶囊上；详情只留出处行（分工 / 施工单 / 证据）。 */
+        if (/^状态：/.test(line)) continue;
         const row = node("div", "");
         row.textContent = line;
         detail.appendChild(row);
@@ -33074,6 +33095,8 @@
         detail.appendChild(open);
       }
       if (lastOut) detail.appendChild(node("pre", "bic-out", lastOut));
+      /* 只剩空壳就不占位（flex gap 会把空 div 也算出一格）。 */
+      detail.hidden = !detail.childElementCount;
     }
 
     function tick() {
@@ -33085,7 +33108,7 @@
         renderDetail(res.issue);
         if (res.issue.title) headInfo.textContent = "#" + num + " · " + res.issue.title;
         const st = I.stateOf(res.issue.labels);
-        say("#" + num + " · " + st.text);
+        showState(st);
         renderActions(st);
         if (st.key === "done") stop();
       }).catch(() => {});
@@ -33117,7 +33140,7 @@
         num = res.number;
         wrap.dataset.open = "0";
         wrap.dataset.hasIssue = String(num);
-        say("#" + num + " · 已建，等巡检接");
+        showState({ key: "queued", text: "已建，等巡检接" });
         renderActions({ key: "queued" });
         tick();
         poll = setInterval(tick, 5000);
@@ -33198,7 +33221,7 @@
       wrap.dataset.open = "0";
       wrap.dataset.hasIssue = String(num0);
       headInfo.textContent = "#" + num0;
-      say("#" + num0);
+      showState({ key: "", text: "#" + num0 });
       renderActions({ key: "queued" });
       tick();
       stop();

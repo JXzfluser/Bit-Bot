@@ -449,6 +449,30 @@ function req(method, p, body) {
   ok("D40b 三语都带 {why} 插值（不许英文漏占位）",
     (shellHtml.match(/issueCardCloseRejected: "[^"]*\{why\}/g) || []).length === 3);
 
+  /* ---- D45 第 94 轮：对话界面统一检查（用户贴图：布局乱） ---- */
+  /* 卡原来 margin 左右 0：1126 的主区里卡在 334、消息列 522、输入卡 525
+     —— 同一个对话三种左边。改 width:100% + margin auto 落回 704 中轴。 */
+  ok("D45 需求卡落回阅读列中轴（width:100% + margin:10px auto 14px）",
+    /\.bb-icard\{width:100%;max-width:var\(--content-max,720px\);margin:10px auto 14px;/.test(shellHtml));
+  ok("D45b 负向对照：margin 改回左右 0 ⇒ D45 翻红",
+    !/\.bb-icard\{width:100%;max-width:var\(--content-max,720px\);margin:10px auto 14px;/
+      .test(shellHtml.replace("margin:10px auto 14px", "margin:10px 0 14px")));
+  /* 状态只写一处：挂上单后是头里一颗胶囊（已关 / 开发中 / 待接），
+     详情不再重复「状态：…」，草稿那一脚（建单/忽略）收起。 */
+  ok("D45c 状态只在头里一颗胶囊：showState 写 chip + 收起 foot + 详情跳过「状态：」行",
+    /const chip = node\("span", "bic-chip"\)/.test(shellHtml)
+    && /function showState\(st\)/.test(shellHtml)
+    && /chip\.dataset\.st = \(st && st\.key\) \|\| ""/.test(shellHtml)
+    && /foot\.hidden = true/.test(shellHtml)
+    && /if \(\/\^状态：\/\.test\(line\)\) continue;/.test(shellHtml)
+    && !/say\("#" \+ num \+ " · " \+ st\.text\)/.test(shellHtml));
+  ok("D45d 头里胶囊排在 × 前、× 靠 headInfo 的 flex:1 顶到右边（不再 margin-left:auto）",
+    /head\.appendChild\(chip\);[\s\S]{0,120}const x = node\("button", "bic-x", "×"\)/.test(shellHtml)
+    && /\.bic-x\{margin-left:0;/.test(shellHtml)
+    && /\.bic-chip\[hidden\]\{display:none\}/.test(shellHtml));
+  ok("D45e 「在 GitHub 打开」按字宽靠左（flex 列里不许 stretch 成 674px 通栏）",
+    /\.bic-more\{align-self:flex-start;/.test(shellHtml));
+
   desk.server.close();
   process.stdout.write("\nPASS=" + pass + " FAIL=" + fail + "\n");
   process.exit(fail === 0 ? 0 : 1);

@@ -927,9 +927,10 @@
     align-items: stretch;
   }
   /* 三个次键按字宽排、不折行：均分宽度会让「我已在后台发表」断成两行，
-     结果这一格比旁边高 7px，整条按钮看着像没对齐。 */
-  #content-workbench-strip .wb-actions-sub .bb-btn { flex: 0 0 auto; padding: 4px 6px; font-size: 11.5px; white-space: nowrap; }
-  #content-workbench-strip .wb-actions .bb-btn { justify-content: center; padding: 4px 10px; font-size: 12px; }
+     结果这一格比旁边高 7px，整条按钮看着像没对齐。
+     第 94 轮：主键 24.5px、次键 26.5px 两排不一样高 ⇒ 统一 26px（跟「核实」同高）。 */
+  #content-workbench-strip .wb-actions-sub .bb-btn { flex: 0 0 auto; height: 26px; padding: 0 8px; font-size: 11.5px; line-height: 1; white-space: nowrap; }
+  #content-workbench-strip .wb-actions .bb-btn { justify-content: center; height: 26px; padding: 0 10px; font-size: 12px; line-height: 1; }
   #content-workbench-strip #wb-open-draft,
   #content-workbench-strip #wb-copy-title { white-space: nowrap; }
   /* 回填这一栏：一个框收两样东西——后台那一行数（「阅读 1.2万 · 在看 23」）
@@ -1722,6 +1723,10 @@
     max-height: 120px;
     box-shadow: none;
   }
+  /* 第 94 轮：成功回执 2.4 秒后加 .collapsed，但 #banner.err 的 padding / margin
+     与它同权重、又出现在后面 ⇒ max-height:0 挡不住 padding，透明条仍占 44px，
+     把整条聊天往下顶（实测 #log 起点 106，本该 62）。收起就是真的收起。 */
+  #banner.collapsed { display: none; }
   #log {
     flex: 1;
     overflow: auto;

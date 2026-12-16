@@ -1161,7 +1161,9 @@ body.grok-ui #sidebar-settings-btn:hover { background: var(--accent-soft) !impor
 
 /* No-key warning: slim neutral inline notice instead of a big tan callout. */
 body.grok-ui #cfg-strip {
-  margin: 0 auto 10px !important; max-width: 760px !important;
+  /* 第 94 轮：这条通知原来随字宽缩成 543px 的居中胶囊（x 605），而输入卡是 704（x 525）
+     —— 同一列上下两块，左缘对不上。跟阅读列同宽同轴（--content-max=704）。 */
+  margin: 0 auto 10px !important; max-width: var(--content-max) !important; width: 100% !important;
   /* 原来是写死的 f8f8f8：暗色下这块仍然是浅底，而文字走 --muted（暗色里是
      浅灰），浅字压浅底 → 整行看不见，只剩「去配置」按钮浮在一条白块上。
      换 --fill（浅色下≈f4f4f5，几乎同值；暗色下跟着主题变深）。 */

@@ -4985,3 +4985,31 @@ check_harness            128/0
 **产物**：`harness/reports/2026-12-16-approve-in-one-line.md`；`D-068`（`D-056` 挪进归档，`decisions.md` 78 行 = D-057~D-068，归档 404 行 = D-001~D-056）；`facts.md` 79 行（并入末条）；截图 `/tmp/r93/strip93b.png`、`/tmp/r93/full2.png`。
 
 **下一轮建议**：① 选题层判重（把 `topic_id` 落成字段，同选题多稿自动标同族）；② 量「条子被渲染过几次」——12 天 7 篇待发 0 次点击发表，先分清「没打开」还是「打开了不发」；③ 12-17 15:02 窗口到期后回填，那才是这篇的成绩。
+
+## 第 94 轮 · 2026-12-16 · 对话界面统一检查：同一条中轴、看不见的占位、说两遍的状态
+
+**三行结论**：上一轮 93 轮把「一句话」搬上作品卡（`fcd7f595`，未 push）；当前最大阻塞是用户贴图说「对话界面的布局怎么显示那么乱」——实测同一对话四种左边（卡 334 / 消息 522 / 输入卡 525 / 通知 605）+ 透明 44px 启动回执占位 + 卡内状态说两遍；本轮统一到 704px 中轴（525），清掉占位，卡内去重，条子按钮等高，并补门禁。
+
+**盘点**：tip `fcd7f595`，领先远端 17 个提交；工作区 70 条别的会话的改动没碰；北极星不变（`ready_this_week 1 / published_this_week 1 / need_you 7 / reads_n 1 / felt_level 3`）；`#banner` 现为 `err.collapsed` 且 opacity 0 却占 44px；窗口 `waiting / 27h`。
+
+**产品判断（用户目标 → 证据 → 取舍）**：用户是产品经理本人，贴了 1440×837 整屏截图说「布局乱」。不靠观感，用 CDP 量了每块盒子的 x/宽（见报告 §1 表）：四种左边 + 隐形占位 + 重复状态 + 拉伸链接 + 按钮不等高，都是可测的事实。候选：A「对话面统一到一条中轴并清掉隐形占位」（高价值/强证据/低成本/低风险/可验证）→ 选；B「把整条条子重排成审批卡」（价值有但推翻 93 轮刚定的结构，本轮不做）；C「需求卡 reload 后不重建」（数据层，另记）。需求经架构口径自审：只动 CSS/内联 `<style>`/卡片渲染函数，不碰数据契约（`issue_card.js` 的 `summary()` 不动，D28f 仍绿）。
+
+**改动**：
+1. `hosts/desktop/index.html` 卡片 `<style>`：`.bb-icard{width:100%;max-width:var(--content-max,720px);margin:10px auto 14px}`（原来 `margin:10px 0 14px` 贴左 334）；
+2. `ui_chat.css`：`body.grok-ui #log{scrollbar-gutter:stable both-edges}`（6px 滚动条只吃右边 ⇒ 消息列 522 vs 输入卡 525，现同 525）；
+3. `ui_components.css`：`#banner.collapsed{display:none}`（`#banner.err` 同权重在后、padding 盖过 `max-height:0`，透明条仍占 44px；现 `#log` 起点 106→54.5）；
+4. `ui_chrome.css`：`#cfg-strip` `max-width:760px!important` → `var(--content-max)!important; width:100%!important`（605/543 → 525/704）；
+5. `index.html` 卡片脚本：头里 `.bic-chip` 状态胶囊（`已关`/`开发中`/`待接`，`data-st` 只管颜色）、`showState()` 写 chip + `foot.hidden=true`、`renderDetail()` 跳过 `状态：` 行且空 detail 不占位、`.bic-x{margin-left:0}`、`.bic-more{align-self:flex-start}`、`create` 成功与 `__attach` 改走 `showState`；`.bic-chip` 旧 CSS 加 `[hidden]{display:none}` 与 `data-st` 两态；
+6. `ui_components.css`：条子按钮 `height:26px` 统一（主 24.5 / 次 26.5 → 26，与「核实」同高）；
+7. CSS 版本统一 `20261216c`（chrome / components / chat）。
+门禁：`scripts/prove_m42_stream.js` +4（`#log` 留槽、卡居中、`#banner.collapsed` 在 `#banner.err` 之后、`#cfg-strip` 同宽）→ 12/0；`scripts/prove_issue_desk.js` +5（D45、D45b 负向对照、D45c 状态一颗胶囊、D45d chip/x 顺序、D45e 链接靠左）→ 105/0。
+
+**验证**：`gate --all` **66/66**（46.0s）、`prove_m42_stream` 12/0、`prove_issue_desk` 105/0、`prove_content_workbench` 149/0、`moon test` 460/460、`eval_wechat --all` PASS、`harness_audit` 47/0、`check_harness` 128/0。
+
+**真机（1440×853；Electron `:9231` 按最新源码 reload + 进群）**：卡 `[525,164.7,704,91.6]`（挂 #56 的）+ `[525,280.3,704,250.7]`（草稿卡），消息列 `x=525`，输入卡 `[525,611.1,704,231.9]`，通知 `[525,564.4,704,36.8]`，`#banner` `0×0`；chip `已关`（`data-st="done"`）、详情 `分工：产品 · 架构 · 实现 · 验证` + `在 GitHub 打开`（`[540,226.8,82.3,16.5]`，不再 674 通栏）、`foot.hidden=true`；条子主键 26 / 次键 26 / 核实键 26；需求台视图与 DM 视图不受影响。
+
+**没做的**：不重排条子与卡的信息量（93 轮刚定的「一句话」保留）；不碰需求台视图内部（本来就与列同轴）；需求卡 reload 后从消息历史重建（数据层，记 backlog）；别的会话的（`north_star.js` / `check_harness.js` / `review_preview.js` / `site/*` / `data/*`）一字未动。
+
+**产物**：`harness/reports/2026-12-16-chat-layout-unify.md`；`D-069`（`D-057` 挪进归档，`decisions.md` 78 行 = D-058~D-069，归档 410 行 = D-001~D-057）；`facts.md` 79 行（并入末条）；截图 `/tmp/r94/final_full.png`、`/tmp/r94/final_cards.png`、`/tmp/r94/comp2.png`、`/tmp/r94/issues.png`。
+
+**下一轮建议**：① 需求卡 reload 后能重建（从消息历史或 issue 列表）；② 选题层判重（`state.topic_id`）；③ 2026-12-17T15:02Z 窗口到期后回填那篇阅读数，看 48h 口径的真实产出。
