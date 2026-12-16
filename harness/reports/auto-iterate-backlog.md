@@ -611,7 +611,8 @@
 | P2 | 走查 P2-3/2-4/2-6/2-7：简介黑话、需求台内部工单、打包版复走、隐藏重复导航按钮 | next | 见报告 | `hosts/desktop/index.html`、`data/workspace/` | 产品 + 实现 |
 | P0 | 二轮走查 L-1：Bit Bot 会话整片空白（折叠长消息 overflow:visible 撑出 1192px 幻影高度） | done | 折叠框同权重 `overflow:hidden !important`；`#log sh 1874→709`，最后一条落在视口内 | 真机 reload；`shots/2026-12-16-r109-layout-fix.png`；报告 `2026-12-16-layout-style-fixes.md` | Bot（第 109 轮） |
 | P1 | 二轮走查 L-2/L-3/S-6/C-2：窄窗侧栏、提示条压字/↓按钮重叠、主按钮 hover、深色错误色 AA | done | ≤1100px 自动收起（不改设置、不抢手动作）；提示条 ellipsis+避让；主按钮 hover/active；`--p-dk-danger #d9766d` | 820×640：`sidebar=collapsed/#agents w0/#composer w704`；`shots/2026-12-16-r109-narrow-820.png`；gate 66/66 | Bot（第 109 轮） |
-| P1 | 二轮走查 T-1/T-2：字号 9 档/行高 19 种/字重 420·650/字体族三套 | next | 定 Design Token：5 档字号(11/12/13/15/20)、3 档行高(16/20/24)、3 档字重(400/500/600)、中文 PingFang SC 优先；逐组件替换 + 截图回归 | `hosts/desktop/*.css`、`index.html` 内联样式 | 设计 + 实现 |
+| P1 | 二轮走查 T-1/T-2：字号 9 档/行高 19 种/字重 420·650/字体族三套 | done（第 110 轮） | 定 Design Token：5 档字号(11/12/13/15/20)、3 档行高(16/20/24)、3 档字重(400/500/600)、中文 PingFang SC 优先；逐组件替换 + 截图回归 | `hosts/desktop/*.css`、`index.html` 内联样式 | 设计 + 实现 |
 | P1 | 二轮走查 S-1/S-2/S-3：圆角 10 种、头像 5 形态、图标 3 档+字符箭头 | next | 圆角收 3 档(8/12/999)、头像 2 档(36/24 同形态同色系)、图标 2 档(16/13)，▾/+ 换 SVG | `ui_v16.css`、`ui_ref_shell.css`、`index.html` | 设计 + 实现 |
 | P1 | 二轮走查 S-4/S-5：会话 6 种消息容器、L3 卡片主次按钮倒置、「重新执行」无边框 | next | 消息容器归并（系统提示/气泡/失败卡/通知卡），主操作实心、次操作描边、文字操作给描边或 hover 底 | `ui_v16.css`、`index.html` renderRoomStageDone/L3 卡片 | 设计 + 实现 |
 | P2 | 二轮走查 C-3/L-4/L-5：状态色无体系、宽屏 704 留白、术语六词一物 | next | ok/warn/danger/info 语义 token（浅/深）；消息列宽屏适度放宽；统一术语表（群聊/团队/协作面板），空分组不渲染，计数口径对齐 | `hosts/desktop/*.css`、i18n 三语字典 | 产品 + 实现 |
+| P1 | 二轮走查 T-1/T-2 续：残余 `line-height:1` 单行控件与小徽标 11–15px | accepted | 单行图标/胶囊用 1 属刻意例外，不再强拉成 16/20/24；新组件一律用 Token | 真机 222 元素分布见 `2026-12-16-typography-tokens.md` | Bot（第 110 轮） |

@@ -375,7 +375,7 @@
               <button type="button" class="bb-btn bb-btn-sm" id="gp-recover-btn" style="display:none" data-i18n="gpRecover">恢复云端电脑</button>
               <select id="gp-computer-state" class="gp-select" style="display:none"></select>
             </div>
-            <div id="gp-computer-status" style="margin-top:6px;color:var(--muted);font:11px/1.4 ui-monospace,monospace"></div>
+            <div id="gp-computer-status" style="margin-top:6px;color:var(--muted);font: var(--fs-12)/var(--lh-16) ui-monospace,monospace"></div>
           </div>
           <div id="gp-group">
             <section class="gp-card">
@@ -418,8 +418,8 @@
       </div>
     </div>
     <div id="permission" style="display:none;margin:12px 16px;padding:12px;border:1px solid var(--warn-line);background:var(--warn-bg);border-radius:8px">
-      <div data-i18n="sbTitleDevicePermission" class="title" style="font-weight:700;color:var(--warn-ink)">设备权限</div>
-      <div class="detail" id="permission-detail" style="margin-top:6px;color:var(--muted);font:12px/1.4 ui-monospace,monospace"></div>
+      <div data-i18n="sbTitleDevicePermission" class="title" style="font-weight: var(--fw-600);color:var(--warn-ink)">设备权限</div>
+      <div class="detail" id="permission-detail" style="margin-top:6px;color:var(--muted);font: var(--fs-12)/var(--lh-16) ui-monospace,monospace"></div>
       <div class="actions" style="margin-top:10px;display:flex;gap:8px">
         <button data-i18n="permissionDismiss" type="button" id="permission-dismiss" class="bb-btn bb-btn-sm">关闭卡片</button>
       </div>
@@ -550,7 +550,7 @@
           <button type="button" class="settings-tab-btn settings-tab-adv" data-stab="keys" data-i18n="tabKeys">快捷键</button>
         </div>
       </div>
-      <div id="settings-meta" style="margin-top:8px;color:var(--muted);font:12px/1.4 ui-monospace,monospace"></div>
+      <div id="settings-meta" style="margin-top:8px;color:var(--muted);font: var(--fs-12)/var(--lh-16) ui-monospace,monospace"></div>
       <div id="settings-anchors" style="margin-top:10px;display:none;flex-wrap:wrap;gap:6px"></div>
       <div id="st-account" class="settings-tab settings-tab-pane" style="display:none">
         <!-- 账户从「常规」里独立成一页：它原来只是常规页中间的一段，页签点进去
@@ -711,7 +711,7 @@
              结果写在这一行里，不再往对话里塞 "Update Computer · awaiting_confirm_1"
              这种英文协议串（用户看不懂，还会误以为已经更新完了）。 -->
         <div id="st-computer-action" class="st-note" hidden></div>
-        <div id="st-computer-state" style="margin-top:8px;color:var(--muted);font:12px/1.5 ui-monospace,monospace"></div>
+        <div id="st-computer-state" style="margin-top:8px;color:var(--muted);font: var(--fs-12)/var(--lh-20) ui-monospace,monospace"></div>
       </div>
       <div id="st-usage" class="settings-tab settings-tab-pane" style="display:none">
         <div class="st-title" data-i18n="tabUsage">用量与账单</div>
@@ -769,7 +769,7 @@
         <div data-i18n="stUpdatesNote" class="st-note">版本信息、更新源与安装都在这一页；桌面外壳不再另设「更新」入口。</div>
         <div class="st-card">
           <div data-i18n="stCurrentVersion" class="st-card-title">当前版本</div>
-          <div id="st-updates-state" style="color:var(--muted);font:12px/1.5 ui-monospace,monospace"></div>
+          <div id="st-updates-state" style="color:var(--muted);font: var(--fs-12)/var(--lh-20) ui-monospace,monospace"></div>
           <div class="gp-row" style="margin-top:10px">
             <button type="button" class="bb-btn bb-btn-sm bb-btn-primary" id="gp-check-updates" data-i18n="checkUpdatesBtn">检查更新</button>
             <button type="button" class="bb-btn bb-btn-sm" id="gp-restart-update" data-i18n="restartUpdateBtn" disabled>重启并安装</button>
@@ -1570,7 +1570,7 @@
               <div id="mc-relay-bootstrap-box" class="mc2-string" style="display:none">
                 <p class="mc-note" data-i18n="mcRelayBootstrapNote">把下面整段复制到手机「配对 → 跨网配对」里。它含这台桌面的手机凭证，请当密码对待，别发到群里。</p>
                 <textarea id="mc-relay-bootstrap-text" class="bb-control" readonly rows="3"
-                  style="width:100%;font:12px/1.4 ui-monospace,monospace;resize:vertical"></textarea>
+                  style="width:100%;font: var(--fs-12)/var(--lh-16) ui-monospace,monospace;resize:vertical"></textarea>
                 <div class="mc-actions">
                   <button type="button" id="mc-relay-bootstrap-copy" class="bb-btn bb-btn-sm" data-i18n="mcRelayBootstrapCopy">复制</button>
                 </div>
@@ -1612,16 +1612,16 @@
 
     <div id="agent-info-panel" class="bb-card bb-inset" style="display:none">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
-        <div data-i18n="agentInfoTitle" class="title" style="font-weight:700" id="agent-info-title">代理信息</div>
+        <div data-i18n="agentInfoTitle" class="title" style="font-weight: var(--fw-600)" id="agent-info-title">代理信息</div>
         <div style="display:flex;gap:6px">
           <button data-i18n="menuDelete" type="button" id="agent-delete-btn" class="bb-btn bb-btn-sm bb-btn-danger-soft">删除…</button>
           <button data-i18n="modalActionClose" type="button" id="agent-info-close" class="bb-btn bb-btn-sm">关闭</button>
         </div>
       </div>
       <div id="agent-info-sections" style="margin-top:10px;display:flex;flex-wrap:wrap;gap:6px"></div>
-      <div id="agent-info-meta" style="margin-top:8px;color:var(--muted);font:12px/1.4 ui-monospace,monospace"></div>
+      <div id="agent-info-meta" style="margin-top:8px;color:var(--muted);font: var(--fs-12)/var(--lh-16) ui-monospace,monospace"></div>
       <div id="agent-delete-confirm" style="display:none;margin-top:10px;padding:8px;border:1px solid var(--danger);border-radius:6px;background:var(--danger-bg)">
-        <div data-i18n="stBotDeleteConfirmNote" style="color:var(--danger-ink);font-size:13px">确认永久删除（CM-1907 · 非设置项）</div>
+        <div data-i18n="stBotDeleteConfirmNote" style="color:var(--danger-ink);font-size: var(--fs-13)">确认永久删除（CM-1907 · 非设置项）</div>
         <div style="margin-top:8px;display:flex;gap:8px">
           <button data-i18n="riRemoveConfirm" type="button" id="agent-delete-confirm-btn" class="bb-btn bb-btn-sm bb-btn-danger">确认删除</button>
           <button data-i18n="bcCancel" type="button" id="agent-delete-cancel-btn" class="bb-btn bb-btn-sm">取消</button>
@@ -1759,7 +1759,7 @@
         <div class="w-hint" data-i18n="welcomeHint">今晚一篇、内容周，或者排查事故。点一下就开跑。</div>
         <div id="welcome-cfg" style="margin-top:16px;display:none">
           <button type="button" id="welcome-cfg-btn" class="bb-btn bb-btn-primary" data-i18n="welcomeCfg">配置 DeepSeek / 渠道凭证</button>
-          <div style="margin-top:8px;color:var(--muted);font-size:12px" data-i18n="welcomeCfgNote">密钥开放配置，不写死在安装包里</div>
+          <div style="margin-top:8px;color:var(--muted);font-size: var(--fs-12)" data-i18n="welcomeCfgNote">密钥开放配置，不写死在安装包里</div>
         </div>
       </div>
     </div>
@@ -1793,7 +1793,7 @@
       </div>
     </div>
     <details class="lab" data-lab style="margin-top:16px;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--bg0)">
-      <summary data-i18n="tpConnectorsSummary" style="cursor:pointer;color:var(--muted);font-size:12px">海外 Connectors（Slack/Gmail · 非本阶段主路径）</summary>
+      <summary data-i18n="tpConnectorsSummary" style="cursor:pointer;color:var(--muted);font-size: var(--fs-12)">海外 Connectors（Slack/Gmail · 非本阶段主路径）</summary>
       <div class="machine-item" style="margin-top:8px">
         <div data-i18n="tpConnectorsSub" class="name">Slack / Gmail / Outlook 连接器</div>
         <div data-i18n="connectorsMeta" class="meta" id="connectors-meta">降级保留 · 主渠道见上方国内钉钉/飞书/企微</div>
@@ -1821,7 +1821,7 @@
       </div>
     </div>
     <details class="lab" data-lab style="margin:12px 0;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--bg0)">
-      <summary data-i18n="tpChannelsSummary" style="cursor:pointer;color:var(--muted);font-size:12px">海外渠道实验室（Slack/Gmail · 非产品主路径）</summary>
+      <summary data-i18n="tpChannelsSummary" style="cursor:pointer;color:var(--muted);font-size: var(--fs-12)">海外渠道实验室（Slack/Gmail · 非产品主路径）</summary>
       <div class="machine-item" style="margin-top:8px">
         <div data-i18n="tpChannelsSub" class="name">Slack / Teams 出站 + 认领</div>
         <div data-i18n="channelsMeta" class="meta" id="channels-meta">降级 · 主路径是上方钉钉/飞书/企微</div>
@@ -1859,8 +1859,8 @@
     <div class="machine-item" id="webhook-panel" role="region" aria-label="Webhook 触发面板" data-i18n-aria="webhookAriaPanel">
       <div data-i18n="tpWebhookSub" class="name">定时任务触发 (CM-0411)</div>
       <div data-i18n="webhookMeta" class="meta" id="webhook-meta">打开面板 · 用户复制 URL/密钥 · 工具不可见密钥</div>
-      <div id="webhook-url" style="margin-top:6px;color:var(--muted);font:11px/1.4 ui-monospace,monospace;word-break:break-all"></div>
-      <div id="webhook-key" style="margin-top:4px;color:var(--muted);font:11px/1.4 ui-monospace,monospace;word-break:break-all"></div>
+      <div id="webhook-url" style="margin-top:6px;color:var(--muted);font: var(--fs-12)/var(--lh-16) ui-monospace,monospace;word-break:break-all"></div>
+      <div id="webhook-key" style="margin-top:4px;color:var(--muted);font: var(--fs-12)/var(--lh-16) ui-monospace,monospace;word-break:break-all"></div>
       <div style="margin-top:8px;display:flex;flex-direction:column;gap:6px">
         <button data-i18n="whOpen" type="button" id="wh-open" class="bb-btn bb-btn-sm bb-btn-primary">打开回调面板</button>
         <button data-i18n="bmCopy" type="button" id="wh-copy-url" class="bb-btn bb-btn-sm">复制链接</button>
@@ -2059,7 +2059,7 @@
     <div class="cv-preview" id="cv-preview"></div>
     <div class="panel-title" data-i18n="brActions">操作</div>
     <div class="gp-row" id="cv-actions"></div>
-    <div style="padding:10px 0 4px;color:var(--muted);font-size:11px" data-i18n="cvNote">详情只读本机会话 store，改动走既有操作。</div>
+    <div style="padding:10px 0 4px;color:var(--muted);font-size: var(--fs-12)" data-i18n="cvNote">详情只读本机会话 store，改动走既有操作。</div>
   </aside>
   <aside id="bot-rail">
     <div class="br-head">
@@ -2096,7 +2096,7 @@
     <div id="br-mem-status" class="br-memory-empty"></div>
     <div class="panel-title" data-i18n="brActions">操作</div>
     <div class="gp-row" id="br-actions"></div>
-    <div style="padding:10px 0 4px;color:var(--muted);font-size:11px" data-i18n="brRailNote">设置改动即时写入本地 store，与侧栏同步。</div>
+    <div style="padding:10px 0 4px;color:var(--muted);font-size: var(--fs-12)" data-i18n="brRailNote">设置改动即时写入本地 store，与侧栏同步。</div>
   </aside>
   <aside id="computer-rail">
     <div class="cr-head">
@@ -2191,12 +2191,12 @@
     <div id="voicechat-bar" class="bb-banner" style="display:none;align-items:stretch;flex-direction:column">
       <div style="display:flex;align-items:center;gap:10px">
         <span class="vc-pulse"></span>
-        <span style="font-weight:700" data-i18n="voiceChatLive">语音对话</span>
-        <span id="vc-timer" style="color:var(--muted);font:12px ui-monospace,monospace">00:00</span>
+        <span style="font-weight: var(--fw-600)" data-i18n="voiceChatLive">语音对话</span>
+        <span id="vc-timer" style="color:var(--muted);font: var(--fs-12) ui-monospace,monospace">00:00</span>
         <span style="flex:1"></span>
         <button type="button" id="vc-end-btn" class="bb-btn bb-btn-danger" data-i18n="vcEnd">结束通话</button>
       </div>
-      <div id="vc-caption" style="margin-top:6px;color:var(--muted);font-size:12px"></div>
+      <div id="vc-caption" style="margin-top:6px;color:var(--muted);font-size: var(--fs-12)"></div>
       <div style="display:flex;gap:6px;margin-top:8px">
         <input class="bb-control" id="vc-relay-input" type="text" placeholder="转述给 Bot…"  data-i18n-ph="vcRelayPh" style="flex:1" />
         <button type="button" id="vc-relay-btn" class="bb-btn bb-btn-primary" data-i18n="vcRelayBtn">发送</button>
@@ -3513,7 +3513,7 @@
         for (const f of payload.mermaid_fences || []) {
           const pre = document.createElement("pre");
           pre.style.cssText =
-            "margin:8px 0;padding:10px;border:1px dashed var(--line);border-radius:8px;background:var(--side);white-space:pre-wrap;font:12px/1.4 ui-monospace,monospace;color:var(--ink)";
+            "margin:8px 0;padding:10px;border:1px dashed var(--line);border-radius:8px;background:var(--side);white-space:pre-wrap;font: var(--fs-12)/var(--lh-16) ui-monospace,monospace;color:var(--ink)";
           pre.textContent = f.body || "";
           body.appendChild(pre);
         }
@@ -3522,7 +3522,7 @@
         }
       }
       const meta = document.createElement("div");
-      meta.style.cssText = "margin-top:6px;color:var(--muted);font:11px/1.4 ui-monospace,monospace";
+      meta.style.cssText = "margin-top:6px;color:var(--muted);font: var(--fs-12)/var(--lh-16) ui-monospace,monospace";
       meta.textContent =
         "CM-2103 · html_iframe=" +
         String(framed) +
@@ -5804,7 +5804,7 @@
           (opt.style === "Primary" || opt.style === "Danger"
             ? "var(--accent)"
             : "var(--accent-soft)") +
-          ";color:var(--accent-ink);border:0;border-radius:6px;padding:6px 10px;font-weight:700;cursor:pointer";
+          ";color:var(--accent-ink);border:0;border-radius:6px;padding:6px 10px;font-weight: var(--fw-600);cursor:pointer";
         if (opt.style === "Danger") btn.style.background = "var(--danger)";
         btn.addEventListener("click", () => {
           const choice = String(opt.id || opt.label || "");
@@ -10410,12 +10410,12 @@
         b.style.cssText =
           "border:1px solid var(--line);background:" + (b.classList.contains("is-on") ? "var(--accent)" : "transparent") +
           ";color:" + (b.classList.contains("is-on") ? "var(--accent-ink)" : "var(--ink)") +
-          ";border-radius:6px;padding:4px 10px;font-size:12px;font-weight:600;cursor:pointer";
+          ";border-radius:6px;padding:4px 10px;font-size: var(--fs-12);font-weight: var(--fw-600);cursor:pointer";
       });
       if (mkTab === "runbooks") {
         if (!mkRunbooks.length) {
           const empty = document.createElement("div");
-          empty.style.cssText = "color:var(--muted);font-size:12px";
+          empty.style.cssText = "color:var(--muted);font-size: var(--fs-12)";
           empty.textContent = t("runbookEmpty");
           grid.appendChild(empty);
           return;
@@ -10425,22 +10425,22 @@
           card.className = "ca-card ca-card-stack";
           card.dataset.runbook = rb.slug || "";
           const title = document.createElement("div");
-          title.style.cssText = "font-weight:600";
+          title.style.cssText = "font-weight: var(--fw-600)";
           title.textContent = (rb.title || rb.slug) + (rb.mode ? " · " + rb.mode : "");
           card.appendChild(title);
           const sum = document.createElement("div");
-          sum.style.cssText = "color:var(--muted);font-size:11px;line-height:1.4";
+          sum.style.cssText = "color:var(--muted);font-size: var(--fs-12);line-height: var(--lh-16)";
           sum.textContent = rb.summary || "";
           card.appendChild(sum);
           if (rb.duration) {
             const d = document.createElement("div");
-            d.style.cssText = "color:var(--muted);font-size:11px;margin-top:2px";
+            d.style.cssText = "color:var(--muted);font-size: var(--fs-12);margin-top:2px";
             d.textContent = t("runbookDuration", { v: rb.duration });
             card.appendChild(d);
           }
           if (rb.success) {
             const s = document.createElement("div");
-            s.style.cssText = "color:var(--ink);font-size:11px;margin-top:4px";
+            s.style.cssText = "color:var(--ink);font-size: var(--fs-12);margin-top:4px";
             s.textContent = t("runbookSuccess", { v: String(rb.success) });
             card.appendChild(s);
           }
@@ -10449,7 +10449,7 @@
             const names = always && Array.isArray(always.agents) ? always.agents : [];
             if (names.length) {
               const ro = document.createElement("div");
-              ro.style.cssText = "color:var(--muted);font-size:11px;margin-top:4px;line-height:1.4";
+              ro.style.cssText = "color:var(--muted);font-size: var(--fs-12);margin-top:4px;line-height: var(--lh-16)";
               ro.textContent = t("runbookRoster", { v: names.join(" → ") });
               card.appendChild(ro);
             }
@@ -10459,7 +10459,7 @@
           btn.textContent = t("runbookRunBtn");
           btn.style.cssText =
             "align-self:flex-start;background:var(--accent);color:var(--accent-ink);border:0;" +
-            "border-radius:6px;padding:5px 10px;font-weight:700;cursor:pointer;font-size:12px;margin-top:6px";
+            "border-radius:6px;padding:5px 10px;font-weight: var(--fw-600);cursor:pointer;font-size: var(--fs-12);margin-top:6px";
           btn.addEventListener("click", () => {
             closeMarketplace();
             if (typeof runWelcomeScene === "function") {
@@ -10478,7 +10478,7 @@
       });
       if (!filtered.length) {
         const empty = document.createElement("div");
-        empty.style.cssText = "color:var(--muted);font-size:12px";
+        empty.style.cssText = "color:var(--muted);font-size: var(--fs-12)";
         empty.textContent = wavegT(_mkError ? "mkError" : "mkEmpty");
         grid.appendChild(empty);
         return;
@@ -10497,18 +10497,18 @@
           icon.style.setProperty("--av", avatarColorFor(tpl.id || tpl.default_name));
           head.appendChild(icon);
           const title = document.createElement("div");
-          title.style.cssText = "min-width:0;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis";
+          title.style.cssText = "min-width:0;font-weight: var(--fw-600);white-space:nowrap;overflow:hidden;text-overflow:ellipsis";
           title.textContent = c.name ? (c.name + (c.job ? " · " + c.job : "")) : (c.job || tpl.id);
           head.appendChild(title);
           card.appendChild(head);
           const desc = document.createElement("div");
-          desc.style.cssText = "color:var(--muted);font-size:11px;line-height:1.4";
+          desc.style.cssText = "color:var(--muted);font-size: var(--fs-12);line-height: var(--lh-16)";
           desc.textContent = c.desc || "";
           card.appendChild(desc);
           /* 导购：When-to-use + 人设金句（Agency catalog 文化）。 */
           if (tpl.when_to_use || tpl.vibe) {
             const guide = document.createElement("div");
-            guide.style.cssText = "font-size:11px;line-height:1.45;margin-top:4px";
+            guide.style.cssText = "font-size: var(--fs-12);line-height: var(--lh-20);margin-top:4px";
             if (tpl.when_to_use) {
               const w = document.createElement("div");
               w.style.cssText = "color:var(--ink)";
@@ -10526,14 +10526,14 @@
           if (!isTeam && tpl && tpl.prompt) {
             const det = document.createElement("details");
             det.className = "mk-prompt";
-            det.style.cssText = "font-size:11px;color:var(--muted)";
+            det.style.cssText = "font-size: var(--fs-12);color:var(--muted)";
             const sm = document.createElement("summary");
             sm.style.cssText = "cursor:pointer;margin-top:2px";
             sm.textContent = t("jobActionViewFullPrompt");
             det.appendChild(sm);
             const pre = document.createElement("pre");
             pre.style.cssText =
-              "max-height:140px;overflow:auto;white-space:pre-wrap;font-size:10px;line-height:1.45;" +
+              "max-height:140px;overflow:auto;white-space:pre-wrap;font-size: var(--fs-11);line-height: var(--lh-20);" +
               "background:var(--code-bg);color:var(--ink);padding:6px;border-radius:6px;margin:4px 0 0";
             pre.textContent = tpl.prompt;
             det.appendChild(pre);
@@ -10544,7 +10544,7 @@
           btn.textContent = isTeam ? wavegT("mkCreateTeam") : wavegT("mkCreate");
           btn.style.cssText =
             "align-self:flex-start;background:var(--accent);color:var(--accent-ink);border:0;" +
-            "border-radius:6px;padding:5px 10px;font-weight:700;cursor:pointer;font-size:12px";
+            "border-radius:6px;padding:5px 10px;font-weight: var(--fw-600);cursor:pointer;font-size: var(--fs-12)";
           btn.addEventListener("click", () => {
             if (isTeam) openTeamFromTemplate(tpl);
             else openBotFormFromTemplate(tpl);
@@ -12355,11 +12355,11 @@
         '<div id="welcome-success" class="wc-success">' + metricsHtml + '</div>' +
         '<div class="wc-own"><input id="welcome-own" type="text" autocomplete="off" placeholder="输入你自己的回答…" /></div>' +
         /* Agency Reality Checker 文化：机器做完后，人闸必须可见。 */
-        '<div id="welcome-gate" class="wc-gate" style="display:none;margin-top:10px;padding-top:10px;border-top:1px solid var(--line);font-size:12px;line-height:1.45"></div>' +
+        '<div id="welcome-gate" class="wc-gate" style="display:none;margin-top:10px;padding-top:10px;border-top:1px solid var(--line);font-size: var(--fs-12);line-height: var(--lh-20)"></div>' +
         '</section>' +
         '<div id="welcome-cfg" style="display:none">' +
         '<button type="button" id="welcome-cfg-btn" class="bb-btn bb-btn-primary" data-i18n="welcomeCfg">' + wavegT("welcomeCfg") + '</button>' +
-        '<div style="margin-top:8px;color:var(--muted);font-size:12px" data-i18n="welcomeCfgNote">' + wavegT("welcomeCfgNote") + '</div>' +
+        '<div style="margin-top:8px;color:var(--muted);font-size: var(--fs-12)" data-i18n="welcomeCfgNote">' + wavegT("welcomeCfgNote") + '</div>' +
         '</div>' +
         '<div id="welcome-templates" class="wt-wrap" style="display:none"></div></div>'
       );
@@ -12478,23 +12478,23 @@
           }).join("");
           rcHtml =
             '<div style="margin-top:8px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel,transparent)">' +
-            '<div style="font-weight:600;font-size:12px">【现实核对】' + escHtml(String(rc.verdict || "NEEDS WORK")) + "</div>" +
-            (rc.reason ? '<div style="color:var(--muted);font-size:11px;margin:4px 0 6px">' + escHtml(String(rc.reason)) + "</div>" : "") +
+            '<div style="font-weight: var(--fw-600);font-size: var(--fs-12)">【现实核对】' + escHtml(String(rc.verdict || "NEEDS WORK")) + "</div>" +
+            (rc.reason ? '<div style="color:var(--muted);font-size: var(--fs-12);margin:4px 0 6px">' + escHtml(String(rc.reason)) + "</div>" : "") +
             rows +
             "</div>";
         }
         box.style.display = "block";
         box.dataset.copyTitle = copyTitle || "";
         box.innerHTML =
-          '<div style="font-weight:600;color:var(--ink)">' +
+          '<div style="font-weight: var(--fw-600);color:var(--ink)">' +
           escHtml((felt && felt.level_label) || "L2 · 人发一篇") +
           " · 先发这一篇</div>" +
           '<div style="color:var(--muted);margin-top:4px">' + escHtml(youDo) + "</div>" +
           (copyTitle
-            ? '<div style="margin-top:6px;font-size:12px;color:var(--ink)">「' + escHtml(copyTitle) + "」</div>"
+            ? '<div style="margin-top:6px;font-size: var(--fs-12);color:var(--ink)">「' + escHtml(copyTitle) + "」</div>"
             : "") +
           (noise
-            ? '<div style="margin-top:4px;font-size:11px;color:var(--muted)">' + escHtml(noise) + "</div>"
+            ? '<div style="margin-top:4px;font-size: var(--fs-12);color:var(--muted)">' + escHtml(noise) + "</div>"
             : "") +
           (copyTitle
             ? '<div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">' +
@@ -13903,17 +13903,17 @@
 
       const title = document.createElement("div");
       title.textContent = t("linkErrorUnreadable");
-      title.style.cssText = "font-weight:600;font-size:14px;color:var(--ink);";
+      title.style.cssText = "font-weight: var(--fw-600);font-size: var(--fs-13);color:var(--ink);";
 
       const why = document.createElement("div");
       why.textContent = meta.reason || "抓取失败";
-      why.style.cssText = "font-size:12px;line-height:1.5;color:var(--muted,rgba(28,28,28,.68));";
+      why.style.cssText = "font-size: var(--fs-12);line-height: var(--lh-20);color:var(--muted,rgba(28,28,28,.68));";
 
       const hint = document.createElement("div");
       hint.textContent = meta.url
         ? "可以把教程正文粘在下面，我按正文搭团队；也可以点「取消」，把这条链接当普通消息发出去。"
         : "可以把正文粘在下面，我按正文搭团队；点「取消」放弃。";
-      hint.style.cssText = "font-size:12px;line-height:1.5;color:var(--muted,rgba(28,28,28,.68));";
+      hint.style.cssText = "font-size: var(--fs-12);line-height: var(--lh-20);color:var(--muted,rgba(28,28,28,.68));";
 
       const ta = document.createElement("textarea");
       ta.rows = 10;
@@ -13921,7 +13921,7 @@
       ta.style.cssText =
         "width:100%;box-sizing:border-box;resize:vertical;background:var(--input-bg);" +
         "color:var(--ink);border:1px solid var(--line);border-radius:var(--radius-md,8px);" +
-        "padding:10px;font:13px/1.5 inherit;";
+        "padding:10px;font: var(--fs-13)/var(--lh-20) inherit;";
 
       const foot = document.createElement("div");
       foot.style.cssText = "display:flex;gap:8px;justify-content:flex-end;margin-top:2px;";
@@ -13937,7 +13937,7 @@
       ok.style.cssText =
         "padding:6px 14px;border-radius:var(--radius-md,8px);border:1px solid var(--accent);" +
         "background:var(--accent);color:var(--accent-ink);" +
-        "cursor:pointer;font:inherit;font-weight:600;";
+        "cursor:pointer;font:inherit;font-weight: var(--fw-600);";
       foot.appendChild(cancel);
       foot.appendChild(ok);
       box.appendChild(title);
@@ -22525,7 +22525,7 @@
         row.className = "kv";
         row.style.cssText = "display:flex;gap:8px;align-items:center;margin:2px 0";
         const label = document.createElement("span");
-        label.style.cssText = "color:var(--muted);font-size:12px";
+        label.style.cssText = "color:var(--muted);font-size: var(--fs-12)";
         // Readable Chinese title; the raw pattern/enum stays only as a tooltip
         // (advanced info), never as the visible label in product mode.
         label.textContent =
@@ -31721,7 +31721,7 @@
         if (skillsCache && skillsCache.raw && skillsCache.raw.summary_text) {
           const sum = document.createElement("div");
           sum.style.cssText =
-            "color:var(--muted);font-size:10px;letter-spacing:.04em;padding:2px 8px 4px";
+            "color:var(--muted);font-size: var(--fs-11);letter-spacing:.04em;padding:2px 8px 4px";
           sum.textContent = skillsCache.raw.summary_text;
           menuEl.appendChild(sum);
         }
@@ -31730,7 +31730,7 @@
           .slice(0, 12);
         if (!hits.length) {
           const div = document.createElement("div");
-          div.style.cssText = "color:var(--muted);font-size:11px;padding:4px 8px";
+          div.style.cssText = "color:var(--muted);font-size: var(--fs-12);padding:4px 8px";
           div.textContent = skillsCache && skillsCache.error ? t("caSkillUnavailable") + ": " + skillsCache.error : t("skillNoMatch");
           menuEl.appendChild(div);
           // GP-135: guide a missing Skill to Connect apps (plugin skills ship
@@ -31754,7 +31754,7 @@
         for (const src of ["user", "plugin", "managed"]) {
           if (!groups[src].length) continue;
           const head = document.createElement("div");
-          head.style.cssText = "color:var(--muted);font-size:10px;letter-spacing:.04em;text-transform:uppercase;padding:4px 8px 0";
+          head.style.cssText = "color:var(--muted);font-size: var(--fs-11);letter-spacing:.04em;text-transform:uppercase;padding:4px 8px 0";
           head.textContent = SKILL_SOURCE_LABEL[src];
           menuEl.appendChild(head);
           for (const s of groups[src]) {
@@ -32613,10 +32613,10 @@
   /* 需求视图：占满侧栏本体，和会话列表同一套密度，不新开一个浮层。 */
   /* 会话侧那几块由 body.grok-ui.ref-surface 的 !important 规则守着，外部表压不住 ——
      需求视图下由 setView() 直接写内联 !important，切回来再撤（见脚本）。 */
-  .sbi-title { font-size: 13px; font-weight: 600; color: var(--ink); flex: 0 0 auto; white-space: nowrap; letter-spacing: -0.01em; }
+  .sbi-title { font-size: var(--fs-13); font-weight: var(--fw-600); color: var(--ink); flex: 0 0 auto; white-space: nowrap; letter-spacing: -0.01em; }
   /* 计数做成胶囊（与会话行的状态 chip 同一套视觉），不再和标题同字号混排 */
   .sbi-count { flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-    background: var(--chip, #f2efe7); color: var(--muted); border-radius: 999px; padding: 1px 8px; font-size: 11px; }
+    background: var(--chip, #f2efe7); color: var(--muted); border-radius: 999px; padding: 1px 8px; font-size: var(--fs-12); }
   .sbi-count:empty { display: none; }
   /* 图标按钮：28×28 热区，hover 才出现底色（与会话视图的 ⋯ / + 同一手感） */
   .sbi-ico { flex: 0 0 auto; width: 28px; height: 28px; display: grid; place-items: center; border: 0; background: transparent;
@@ -32624,7 +32624,7 @@
   .sbi-ico:hover { background: var(--input-bg, #f0ece2); color: var(--ink); }
   /* 回到会话：这一栏是侧栏的第二视图，得有个明说的出口，不能只靠左轨图标 */
   .sbi-back { align-self: center; border: 0; background: transparent; color: var(--muted); font: inherit;
-    font-size: 16px; line-height: 1; padding: 1px 4px 2px; border-radius: 5px; cursor: pointer; }
+    font-size: var(--fs-15); line-height: 1; padding: 1px 4px 2px; border-radius: 5px; cursor: pointer; }
   .sbi-back:hover { color: var(--ink); background: var(--input-bg, #f0ece2); }
   #sb-issues { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   #sb-issues[hidden] { display: none; }
@@ -32642,16 +32642,16 @@
   #settings-tabs .settings-adv-toggle { display: flex; align-items: center; gap: 6px; width: 100%;
     margin: 8px 0 2px; padding: 8px 12px 4px; background: transparent; border: 0; box-shadow: none;
     border-top: 1px dashed var(--g-line, #e3e3e3); border-radius: 0; color: var(--g-sub, #888);
-    font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
-  #settings-tabs .settings-adv-toggle::before { content: "▸"; font-size: 10px; line-height: 1; }
+    font: inherit; font-size: var(--fs-12); text-align: left; cursor: pointer; }
+  #settings-tabs .settings-adv-toggle::before { content: "▸"; font-size: var(--fs-11); line-height: 1; }
   #settings-tabs .settings-adv-toggle[aria-expanded="true"]::before { content: "▾"; }
   #settings-tabs .settings-adv-toggle:hover { color: var(--g-ink, #1d1d1f); }
   #settings-adv-group { display: flex; flex-direction: column; gap: 2px; }
   body.grok-ui #settings-sheet .settings-tab > :last-child:not(.st-foot) { margin-bottom: 22px; }
   .st-adv-details { margin-top: 16px; padding-top: 10px; border-top: 1px solid var(--line, #e3e3e3); }
-  .st-adv-details > summary { cursor: pointer; color: var(--muted, #888); font-size: 13px; list-style: none; }
+  .st-adv-details > summary { cursor: pointer; color: var(--muted, #888); font-size: var(--fs-13); list-style: none; }
   .st-adv-details > summary::-webkit-details-marker { display: none; }
-  .st-adv-details > summary::before { content: "▸ "; font-size: 10px; }
+  .st-adv-details > summary::before { content: "▸ "; font-size: var(--fs-11); }
   .st-adv-details[open] > summary::before { content: "▾ "; }
   /* 第 108 轮（走查 P2-5）：超长用户消息默认折 6 行，可展开。 */
   body.grok-ui #log .msg.user.msg-long:not(.is-expanded) .body {
@@ -32661,7 +32661,7 @@
   }
   body.grok-ui #log .msg.user.msg-long .msg-fold-btn {
     align-self: flex-start; margin: 2px 0 0 6px; padding: 2px 8px; border: 1px solid var(--line, #e3e3e3);
-    border-radius: 999px; background: transparent; color: var(--muted, #888); font: inherit; font-size: 12px; cursor: pointer;
+    border-radius: 999px; background: transparent; color: var(--muted, #888); font: inherit; font-size: var(--fs-12); cursor: pointer;
   }
   body.grok-ui #log .msg.user.msg-long .msg-fold-btn:hover { color: var(--ink, #1d1d1f); }
   /* 第 106 轮（走查 P0-2）：侧栏 ＋ 改成带菜单（新建对话 / 新建 Bot），title 不再
@@ -32670,11 +32670,11 @@
     min-width: 148px; padding: 4px; background: #fff; border: 1px solid var(--line, #e3e3e3);
     border-radius: 10px; box-shadow: 0 8px 28px rgba(0, 0, 0, .14); }
   #sess-new-menu[hidden] { display: none !important; }
-  #mention-hint { font-size: 12px; color: var(--muted, #6b6b70); padding: 4px 10px 0; }
+  #mention-hint { font-size: var(--fs-12); color: var(--muted, #6b6b70); padding: 4px 10px 0; }
   #mention-hint[hidden] { display: none !important; }
   /* 第 106 轮（走查 P1-4）：工作条折叠 */
   #content-workbench-strip .wb-fold { margin-left: auto; flex: none; background: transparent; border: 1px solid var(--line, #e3e3e3);
-    color: var(--muted, #6b6b70); font-size: 12px; line-height: 1; padding: 4px 8px; border-radius: 6px; cursor: pointer; }
+    color: var(--muted, #6b6b70); font-size: var(--fs-12); line-height: 1; padding: 4px 8px; border-radius: 6px; cursor: pointer; }
   #content-workbench-strip .wb-fold:hover { color: var(--ink, #1d1d1f); border-color: var(--ink, #999); }
   #content-workbench-strip.is-folded #wb-piece,
   #content-workbench-strip.is-folded #wb-detail,
@@ -32682,7 +32682,7 @@
   #content-workbench-strip.is-folded #wb-metrics,
   #content-workbench-strip.is-folded #wb-piece-brief-row { display: none !important; }
   #sess-new-menu .sess-new-menu-item { all: unset; box-sizing: border-box; cursor: pointer;
-    padding: 8px 10px; border-radius: 7px; font-size: 13px; color: var(--ink, #1d1d1f);
+    padding: 8px 10px; border-radius: 7px; font-size: var(--fs-13); color: var(--ink, #1d1d1f);
     display: flex; align-items: center; gap: 8px; }
   /* 第 109 轮（第二轮布局样式走查）：L-1 折叠长消息的 overflow 被 ui_ref_shell 的
      `overflow: visible !important` 压过 → 隐藏内容仍撑出 1192px 幻影滚动；此处同权重钉死。
@@ -32711,9 +32711,9 @@
      错误码已改成说人话（原文进 title），这里再兜一层 nowrap。 */
   /* 与会话视图的顶部同一高度：切换视图时内容不上下跳，标题不跟计数、按钮挤在一行字号不齐。 */
   .sbi-head { display: flex; align-items: center; flex-wrap: nowrap; gap: 6px; height: 80px; padding: 0 12px 0 8px;
-    font-size: 11px; color: var(--muted); border-bottom: 0; }
+    font-size: var(--fs-12); color: var(--muted); border-bottom: 0; }
   .sbi-spacer { flex: 1; }
-  .sbi-link { flex: 0 0 auto; white-space: nowrap; border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; padding: 2px 4px; border-radius: 5px; }
+  .sbi-link { flex: 0 0 auto; white-space: nowrap; border: 0; background: transparent; color: var(--muted); font: inherit; font-size: var(--fs-12); cursor: pointer; padding: 2px 4px; border-radius: 5px; }
   .sbi-link:hover { background: var(--input-bg, #f0ece2); color: var(--ink); }
   /* 所有行的文字左边缘统一到 20px（容器 9 + 色条 3 + 行内 8）：空态、列表、折叠行对齐 */
   .sbi-list { flex: 1; min-height: 0; overflow: auto; padding: 2px 8px 10px 8px; scrollbar-width: thin; }
@@ -32728,9 +32728,9 @@
   .sbi-row[data-st="queued"], .sbi-row[data-st="planned"] { border-left-color: #95a3cc; }
   .sbi-row[data-st="needs"] { border-left-color: #c26156; }
   .sbi-row[data-closed="1"] { border-left-color: transparent; padding-top: 5px; padding-bottom: 5px; }
-  .sbi-row[data-closed="1"] .sbi-t { -webkit-line-clamp: 1; font-size: 12px; }
-  .sbi-t { font-size: 13px; line-height: 1.55; color: var(--ink); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-  .sbi-m { margin-top: 5px; display: flex; gap: 6px; align-items: center; font-size: 11px; color: var(--muted); }
+  .sbi-row[data-closed="1"] .sbi-t { -webkit-line-clamp: 1; font-size: var(--fs-12); }
+  .sbi-t { font-size: var(--fs-13); line-height: var(--lh-20); color: var(--ink); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .sbi-m { margin-top: 5px; display: flex; gap: 6px; align-items: center; font-size: var(--fs-12); color: var(--muted); }
   .sbi-n { font-variant-numeric: tabular-nums; }
   .sbi-st { border-radius: 999px; padding: 0 7px; background: var(--chip, #f2efe7); }
   .sbi-st.done { color: #6f6a61; }
@@ -32740,14 +32740,14 @@
   .sbi-st.queued, .sbi-st.planned { color: #3c4f86; background: #eaeefb; }
   .sbi-st.needs { color: #a23127; background: #fbeae7; }
   .sbi-empty { padding: 10px 12px 12px 8px; }
-  .sbi-empty-t { font-size: 13px; line-height: 1.5; color: var(--ink); }
-  .sbi-empty-d { margin-top: 4px; font-size: 12px; line-height: 1.6; color: var(--muted); }
+  .sbi-empty-t { font-size: var(--fs-13); line-height: var(--lh-20); color: var(--ink); }
+  .sbi-empty-d { margin-top: 4px; font-size: var(--fs-12); line-height: var(--lh-24); color: var(--muted); }
   .sbi-none { padding: 10px 12px 10px 8px; }
   /* 侧栏一行只留两行字：需求 + 编号/状态。谁来做是详情里的信息，
      塞进 42% 宽的第三列只会被截成「产品 · 架构 · 实现 …」。 */
   /* 已关的一条折叠行：不占版面 */
   .sbi-more-row { display: flex; align-items: center; gap: 6px; width: 100%; border: 0; background: transparent;
-    color: var(--muted); font: inherit; font-size: 11px; padding: 10px 12px 6px 8px; margin-top: 0;
+    color: var(--muted); font: inherit; font-size: var(--fs-12); padding: 10px 12px 6px 8px; margin-top: 0;
     border-top: 1px solid var(--line, #e9e4d8); cursor: pointer; text-align: left; }
   .sbi-more-row:hover { color: var(--ink); }
   /* 折叠箭头用 CSS 三角，不用 ▾ 字形（有的字体会缩成一个点） */
@@ -32761,41 +32761,41 @@
   #issues-main .im-inner { max-width: 760px; margin: 0 auto; padding: 34px 32px 44px; }
   .im-hrow { display: flex; align-items: baseline; gap: 10px; }
   .im-hrow[hidden] { display: none; }
-  .im-t { font-size: 22px; font-weight: 600; letter-spacing: -0.01em; color: var(--ink); }
+  .im-t { font-size: var(--fs-20); font-weight: var(--fw-600); letter-spacing: -0.01em; color: var(--ink); }
   /* 在办计数：与标题同一基线，像一处注脚不像第二个标题；0 条时不占位 */
   .im-count { border-radius: 999px; background: var(--chip, #f2efe7); color: #6f6a61;
-    font-size: 11px; line-height: 1; padding: 5px 9px; font-variant-numeric: tabular-nums; }
+    font-size: var(--fs-12); line-height: 1; padding: 5px 9px; font-variant-numeric: tabular-nums; }
   .im-count[hidden] { display: none; }
-  .im-d { margin-top: 8px; font-size: 13px; line-height: 1.7; color: var(--muted); }
+  .im-d { margin-top: 8px; font-size: var(--fs-13); line-height: var(--lh-24); color: var(--muted); }
   .im-list { margin-top: 20px; display: flex; flex-direction: column; gap: 6px; }
   .im-row { display: block; width: 100%; text-align: left; border: 1px solid var(--line, #e9e4d8);
     background: transparent; border-radius: 9px; padding: 11px 14px; cursor: pointer; }
   .im-row:hover { background: var(--input-bg, #f0ece2); }
-  .im-ti { font-size: 14px; line-height: 1.55; color: var(--ink);
+  .im-ti { font-size: var(--fs-13); line-height: var(--lh-20); color: var(--ink);
     display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-  .im-r1 { margin-top: 5px; display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
-  .im-st { border-radius: 999px; background: var(--chip, #f2efe7); padding: 1px 8px; font-size: 11px; }
+  .im-r1 { margin-top: 5px; display: flex; align-items: center; gap: 8px; font-size: var(--fs-12); color: var(--muted); }
+  .im-st { border-radius: 999px; background: var(--chip, #f2efe7); padding: 1px 8px; font-size: var(--fs-12); }
   .im-empty { margin-top: 30px; padding: 0; border: 0; }
   /* 分组标签，不是「这台机器是空的」：与下面那 5 条同一行读下来。 */
   .im-none { display: flex; align-items: baseline; gap: 6px; padding: 0 2px 8px; }
-  .im-none-t, .im-none-d { font-size: 12px; color: var(--muted); }
+  .im-none-t, .im-none-d { font-size: var(--fs-12); color: var(--muted); }
   .im-none-t::after { content: "·"; margin-left: 6px; color: var(--line, #e9e4d8); }
   /* 第 98 轮：开放单按四态分组（对标 todos.dev 看板）。组头只说「这一组有几条」，
      0 条的组根本不渲染 —— 不把 0 挂出来（守 78 轮 D24 的口径）。 */
-  .im-grp { display: flex; align-items: baseline; gap: 6px; margin: 12px 2px 0; font-size: 12px; color: var(--muted); }
+  .im-grp { display: flex; align-items: baseline; gap: 6px; margin: 12px 2px 0; font-size: var(--fs-12); color: var(--muted); }
   .im-grp:first-child { margin-top: 0; }
-  .im-grp-t { font-weight: 600; }
+  .im-grp-t { font-weight: var(--fw-600); }
   .im-grp-n { font-variant-numeric: tabular-nums; opacity: .75; }
   /* 读不到列表：说清楚是「没读到」而不是「没有」，并给出下一步动作 */
   .im-err { margin-top: 30px; padding: 14px 16px; border: 1px solid var(--line, #e9e4d8); border-radius: 9px; }
-  .im-err-t { font-size: 14px; color: var(--ink); }
-  .im-err-d { margin-top: 6px; font-size: 13px; line-height: 1.7; color: var(--muted); }
-  .im-empty-t { font-size: 14px; color: var(--ink); }
-  .im-empty-d { margin-top: 6px; font-size: 13px; line-height: 1.7; color: var(--muted); }
+  .im-err-t { font-size: var(--fs-13); color: var(--ink); }
+  .im-err-d { margin-top: 6px; font-size: var(--fs-13); line-height: var(--lh-24); color: var(--muted); }
+  .im-empty-t { font-size: var(--fs-13); color: var(--ink); }
+  .im-empty-d { margin-top: 6px; font-size: var(--fs-13); line-height: var(--lh-24); color: var(--muted); }
   /* 已关折叠：与侧栏同口径（只给计数，不给正文） */
   .im-closed { margin-top: 10px; }
   .im-closed-btn { display: inline-flex; align-items: center; gap: 6px; border: 0; background: transparent;
-    color: var(--muted); font: inherit; font-size: 12px; padding: 8px 2px; cursor: pointer; }
+    color: var(--muted); font: inherit; font-size: var(--fs-12); padding: 8px 2px; cursor: pointer; }
   .im-closed-btn:hover { color: var(--ink); }
   .im-closed-btn::after { content: ""; width: 0; height: 0; border-left: 4px solid transparent;
     border-right: 4px solid transparent; border-top: 4px solid currentColor; }
@@ -32806,28 +32806,28 @@
   /* 详情：标题 → 时间行 → 历程 */
   .im-detail { margin-top: 2px; }
   .im-back { display: inline-flex; align-items: center; gap: 4px; border: 0; background: transparent;
-    color: var(--muted); font: inherit; font-size: 12px; padding: 4px 6px 4px 0; cursor: pointer; margin-bottom: 10px; }
+    color: var(--muted); font: inherit; font-size: var(--fs-12); padding: 4px 6px 4px 0; cursor: pointer; margin-bottom: 10px; }
   .im-back:hover { color: var(--ink); }
-  .im-dhead { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
-  .im-dst { border-radius: 999px; padding: 1px 8px; font-size: 11px; background: var(--chip, #f2efe7); }
+  .im-dhead { display: flex; align-items: center; gap: 8px; font-size: var(--fs-12); color: var(--muted); }
+  .im-dst { border-radius: 999px; padding: 1px 8px; font-size: var(--fs-12); background: var(--chip, #f2efe7); }
   .im-dst[data-k="done"] { color: #3f7a52; }
   .im-dst[data-k="review"] { color: #6a4bc4; }
   /* 标题长句按语义均衡断行：760 宽里 `balance` 让两行差不多长，不再末行剩一两个字 */
-  .im-dt { margin-top: 8px; font-size: 18px; font-weight: 600; line-height: 1.45; color: var(--ink);
+  .im-dt { margin-top: 8px; font-size: var(--fs-20); font-weight: var(--fw-600); line-height: var(--lh-20); color: var(--ink);
     text-wrap: balance; word-break: break-word; }
-  .im-dmeta { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--muted); }
+  .im-dmeta { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 14px; font-size: var(--fs-12); color: var(--muted); }
   .im-dmeta > span + span::before { content: "·"; margin-right: 10px; color: var(--line, #e9e4d8); }
   /* 需求原文按 Markdown 排：段落、列表、小标题、粗体、行内码 */
-  .im-dbody { margin-top: 14px; font-size: 13px; line-height: 1.7; color: var(--ink); }
+  .im-dbody { margin-top: 14px; font-size: var(--fs-13); line-height: var(--lh-24); color: var(--ink); }
   .im-dbody p { margin: 0 0 8px; }
   .im-dbody > :last-child { margin-bottom: 0; }
-  .im-dbody .im-md-h { margin: 14px 0 6px; font-size: 12px; font-weight: 600; color: var(--muted); }
+  .im-dbody .im-md-h { margin: 14px 0 6px; font-size: var(--fs-12); font-weight: var(--fw-600); color: var(--muted); }
   .im-dbody .im-md-h:first-child { margin-top: 0; }
   .im-dbody ul, .im-dbody ol { margin: 0 0 8px; padding-left: 17px; }
   .im-dbody li { margin: 2px 0; }
-  .im-dbody strong { font-weight: 600; }
-  .im-dbody code { background: var(--chip, #f2efe7); border-radius: 4px; padding: 1px 4px; font-size: 12px; }
-  .im-sec { margin-top: 24px; font-size: 12px; color: var(--muted); }
+  .im-dbody strong { font-weight: var(--fw-600); }
+  .im-dbody code { background: var(--chip, #f2efe7); border-radius: 4px; padding: 1px 4px; font-size: var(--fs-12); }
+  .im-sec { margin-top: 24px; font-size: var(--fs-12); color: var(--muted); }
   .im-dsep { height: 1px; margin: 20px 0 0; background: var(--line, #e9e4d8); }
   .im-dsep + .im-sec { margin-top: 14px; }
   /* 历程：一条竖线 + 段点；不画箭头不画卡片，读起来像日志 */
@@ -32842,11 +32842,11 @@
   .im-tl-i[data-kind="planned"]::before { background: #95a3cc; }
   .im-tl-i[data-kind="claimed"]::before { background: #d9a441; }
   .im-tl-i[data-kind="closed"]::before { background: #3f7a52; }
-  .im-tl-h { font-size: 13px; line-height: 1.5; color: var(--ink); }
-  .im-tl-m { margin-top: 3px; font-size: 11px; color: var(--muted); }
+  .im-tl-h { font-size: var(--fs-13); line-height: var(--lh-20); color: var(--ink); }
+  .im-tl-m { margin-top: 3px; font-size: var(--fs-12); color: var(--muted); }
   .im-acts { margin-top: 26px; display: flex; flex-wrap: wrap; gap: 8px; }
   .im-act { border: 1px solid var(--line, #e9e4d8); background: transparent; border-radius: 8px;
-    padding: 6px 12px; font: inherit; font-size: 12px; color: var(--ink); cursor: pointer; }
+    padding: 6px 12px; font: inherit; font-size: var(--fs-12); color: var(--ink); cursor: pointer; }
   .im-act:hover { background: var(--input-bg, #f0ece2); }
   /* 需求视图的 pill 用中性底：这里不是某个 Bot，别借 Bot 的身份色 */
   body.v16-issues-view #bot-pill .bot-pill-avatar { background: var(--chip, #f2efe7); color: var(--ink); }
@@ -32856,6 +32856,16 @@
   body.v16-issues-view #composer { display: none !important; }
 
 
+  /* 第 110 轮（第二轮走查 T-1/T-2）：全站排版 Token —— 字号 5 档 / 行高 3 档 / 字重 3 档，
+     中文界面 PingFang SC 优先。上面所有组件已改为引用这些变量；新组件只准用这五/三档。 */
+  :root {
+    --fs-11: 11px; --fs-12: 12px; --fs-13: 13px; --fs-15: 15px; --fs-20: 20px;
+    --lh-16: 16px; --lh-20: 20px; --lh-24: 24px;
+    --fw-400: 400; --fw-500: 500; --fw-600: 600;
+  }
+  body.grok-ui { --font-ui: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif; }
+  body.grok-ui, body.grok-ui button, body.grok-ui input, body.grok-ui textarea, body.grok-ui select { font-family: var(--font-chat, var(--font-ui)); }
+  body.grok-ui #sess-new { font-size: var(--fs-13); }
 </style>
 
 <script>
@@ -33549,9 +33559,9 @@
     ".bb-icard[data-has-issue]:not([data-has-issue='0']) .bic-input{display:none}",
     ".bb-icard[data-has-issue]:not([data-has-issue='0']) .bic-label{display:none}",
     ".bic-head{display:flex;align-items:center;gap:8px;font-size:var(--text-sm,13px);color:var(--muted)}",
-    ".bic-title-tag{flex:0 0 auto;white-space:nowrap;font-weight:600;color:var(--ink)}",
+    ".bic-title-tag{flex:0 0 auto;white-space:nowrap;font-weight: var(--fw-600);color:var(--ink)}",
     ".bic-head .bic-head-info{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}",
-    ".bic-x{margin-left:0;border:0;background:transparent;color:var(--muted);cursor:pointer;font-size:14px;line-height:1}",
+    ".bic-x{margin-left:0;border:0;background:transparent;color:var(--muted);cursor:pointer;font-size: var(--fs-13);line-height: 1}",
     ".bic-label{font-size:var(--text-sm,13px);color:var(--muted)}",
     ".bb-icard input.bic-title{width:100%;border:1px solid var(--line);border-radius:8px;background:var(--input-bg);color:var(--ink);padding:7px 9px;font-size:var(--text-sm,13px)}",
     ".bb-icard textarea.bic-body{width:100%;min-height:74px;resize:vertical;border:1px solid var(--line);border-radius:8px;background:var(--input-bg);color:var(--ink);padding:7px 9px;font-size:var(--text-sm,13px);font-family:inherit}",
@@ -33561,22 +33571,22 @@
     ".bic-state{font-size:var(--text-sm,13px);color:var(--muted)}",
     ".bic-state.is-bad{color:var(--danger)}",
     ".bic-detail{font-size:var(--text-sm,13px);color:var(--ink);display:flex;flex-direction:column;gap:3px}",
-    ".bic-detail code{background:var(--code-bg);border-radius:6px;padding:0 4px;font-size:12px}",
+    ".bic-detail code{background:var(--code-bg);border-radius:6px;padding:0 4px;font-size: var(--fs-12)}",
     /* 「在 GitHub 打开」是自己一行的小链接：.bic-detail 是 flex 列，按钮默认 stretch
        成 674px 通栏、字居中 —— 像一枚被拉宽的按钮。靠左、按字宽站住。 */
     ".bic-more{align-self:flex-start;border:0;background:transparent;color:var(--accent);cursor:pointer;font-size:var(--text-sm,13px);padding:0}",
     ".bic-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:2px}",
-    ".bic-out{margin:6px 0 0;padding:6px 8px;border-radius:6px;background:var(--input-bg);color:var(--muted);font-size:12px;line-height:1.5;white-space:pre-wrap}",
+    ".bic-out{margin:6px 0 0;padding:6px 8px;border-radius:6px;background:var(--input-bg);color:var(--muted);font-size: var(--fs-12);line-height: var(--lh-20);white-space:pre-wrap}",
     ".bic-act{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:8px;padding:4px 10px;font-size:var(--text-sm,13px);cursor:pointer}",
     ".bic-act.is-primary{border-color:var(--accent);color:var(--accent)}",
     ".bic-act[disabled]{opacity:.55;cursor:progress}",
-    ".bic-chip{flex:0 0 auto;white-space:nowrap;border-radius:999px;padding:1px 8px;font-size:11.5px;line-height:1.45;border:1px solid var(--line);color:var(--muted)}",
+    ".bic-chip{flex:0 0 auto;white-space:nowrap;border-radius:999px;padding:1px 8px;font-size: var(--fs-12);line-height: var(--lh-20);border:1px solid var(--line);color:var(--muted)}",
     ".bic-chip[hidden]{display:none}",
     ".bic-chip[data-st='building']{border-color:color-mix(in srgb,var(--warn,#a06a00) 45%,var(--line));color:var(--warn,#a06a00)}",
     ".bic-chip[data-st='done']{color:var(--muted)}",
     ".bic-chip[data-st='review']{border-color:color-mix(in srgb,#7a5bd6 45%,var(--line));color:#6a4bc4}",
     /* 第 100 轮：最近一条进展（类型点 + 一句话 + 时间/耗时），配色与需求台历程同一套 */
-    ".bic-last{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted);min-width:0}",
+    ".bic-last{display:flex;align-items:center;gap:6px;font-size: var(--fs-13);color:var(--muted);min-width:0}",
     ".bic-last .bic-last-t{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
     ".bic-last .bic-last-m{flex:0 0 auto;font-variant-numeric:tabular-nums;opacity:.8}",
     ".bic-last .bic-last-m::before{content:\"·\";margin-right:6px;opacity:.6}",

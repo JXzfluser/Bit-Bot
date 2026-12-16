@@ -5278,3 +5278,11 @@ check_harness            128/0
 - 改动/产物：`hosts/desktop/index.html`、`hosts/desktop/ui_chrome.css`、`harness/reports/2026-12-16-layout-style-fixes.md`、`harness/reports/shots/2026-12-16-r109-layout-fix.png`、`harness/reports/shots/2026-12-16-r109-narrow-820.png`、`harness/decisions.md`、`harness/decisions-archive.md`、`harness/facts.md`、backlog、本日志。
 - 验证：真机 reload `#log sh 1874→709`、长消息 `.body ch144 ov:hidden`、last bottom 683；820×640 `sidebar=collapsed/#agents w0/#composer w704/无横向滚动`、恢复 1440 自动展开；`#cfg-strip` 文字 ellipsis、提示条与按钮/↓ 不重叠。`eval_wechat --all` PASS、`harness_audit` 47/0、`check_harness` 128/0、`prove_copy_contract` 15/0、`prove_content_workbench` 149/0、`gate --all` 66/66、`moon test` 460/460。
 - 未完成 / 下一轮建议：① T-1/T-2 排版 Token（5 档字号/3 档行高/3 档字重/PingFang SC 优先）② S-1/S-2/S-3 圆角 3 档 + 头像 2 档 + 图标 2 档 ③ S-4/S-5 消息容器族 + 按钮层级 ④ C-3 状态色语义 token ⑤ L-4 宽屏消息列 / L-5 术语表 ⑥ 旧账（P0-6 排版角色待拍板、P1-7 余项、英文化、#45 残留、12-17 回填、push 待发话）。
+
+## 第 110 轮（2026-12-16）· 第二轮走查 T-1/T-2：全站排版 Token（5 档字号 / 3 档行高 / 3 档字重 / PingFang SC 优先）
+- 上一轮：109 轮修完 P0 L-1 空白会话、L-2/L-3、S-6、C-2（提交 `6237486b`）。当前最大阻塞：一屏 9 档字号（5 档小数）、27 种字号/字重/行高组合、字重 420/650、字体族 Plus Jakarta 优先。
+- 产品判断：排版是最底层的设计系统，先定 Token 再逐组件收敛，后续圆角/头像/图标/状态色才有共同底座；不删除任何层级，只把离群值归并到 5/3/3 档。
+- 任务拆分：① `:root` 定义 `--fs-*`/`--lh-*`/`--fw-*` 与 PingFang SC 优先 `--font-ui` ② 脚本按区间映射批量收敛 957 字号 + 486 字重 + 449 行高 + 65 处 `font:` 简写 ③ 修 `--chat-leading`/`--leading` 继承泄漏 ④ 更新 2 条门禁断言 ⑤ 真机复验 + 截图 + 报告 + D-085。
+- 改动/产物：`hosts/desktop/index.html`、`hosts/desktop/*.css`（surface/surface_base/ui_chat/ui_chrome/ui_components/ui_ref_shell/ui_v16）、`scripts/prove_sidebar_summary.js`、`scripts/prove_chat_type_surface.js`（本地修改，该文件在另一会话未跟踪状态，未 stage）、`harness/reports/2026-12-16-typography-tokens.md`、`harness/reports/shots/2026-12-16-r110-typo-dm.png`、`harness/decisions.md`、`harness/decisions-archive.md`、`harness/facts.md`、backlog、本日志。
+- 验证：真机 222 可见元素：字号 15/12/13/11（+20 标题），字重 400/500/600，行高主体 24/20/16，字体全 PingFang SC；设置面板 10.5px 消灭；L-1 折叠未回退（ch144/ov hidden/lh24）。`eval_wechat --all` PASS、`harness_audit` 47/0、`check_harness` 128/0、`prove_copy_contract` 15/0、`prove_content_workbench` 149/0、`gate --all` 66/66、`moon test` 460/460。
+- 未完成 / 下一轮建议：① S-1/S-2/S-3 圆角 3 档 + 头像 2 档 + 图标 2 档 ② S-4/S-5 消息容器族 + 按钮层级 ③ C-3 状态色语义 token ④ L-4 宽屏消息列 / L-5 术语表 ⑤ 旧账（P0-6 待拍板、P1-7 余项、英文化、#45、12-17 回填、push）。

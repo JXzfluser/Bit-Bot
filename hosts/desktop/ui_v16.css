@@ -60,8 +60,8 @@ body.grok-ui #v16-topbar .v16-ws {
   flex: 1 1 auto;
   min-width: 0;
   color: var(--ink);
-  font-size: 13px;
-  font-weight: 650;
+  font-size: var(--fs-13);
+  font-weight: var(--fw-600);
   letter-spacing: .01em;
   white-space: nowrap;
   overflow: hidden;
@@ -73,7 +73,7 @@ body.grok-ui #v16-topbar #sess-new {
   border: 0; border-radius: 50%;
   background: transparent;
   color: var(--ink);
-  font-size: 20px; font-weight: 300; line-height: 1;
+  font-size: var(--fs-20); font-weight: var(--fw-400); line-height: 1;
   display: inline-flex; align-items: center; justify-content: center;
 }
 body.grok-ui #v16-topbar #sess-new:hover { background: var(--accent-soft); }
@@ -88,13 +88,13 @@ body.grok-ui #v16-topbar .v16-id-top { display: flex; align-items: center; gap: 
 body.grok-ui #v16-topbar #bot-pill {
   max-width: min(62vw, 520px);
   color: var(--ink);
-  font-size: 14px;
-  font-weight: 600;
+  font-size: var(--fs-13);
+  font-weight: var(--fw-600);
   gap: 8px;
 }
 body.grok-ui #v16-topbar #bot-pill .bot-pill-avatar {
   width: 28px; height: 28px; flex-basis: 28px;
-  font-size: 12px;
+  font-size: var(--fs-12);
   border-radius: 50%;
 }
 body.grok-ui #v16-topbar #cmd-top-title {
@@ -102,14 +102,14 @@ body.grok-ui #v16-topbar #cmd-top-title {
 }
 body.grok-ui #v16-topbar #cmd-top-title[hidden] { display: none !important; }
 body.grok-ui #v16-topbar #cmd-top-title .cmd-top-name {
-  color: var(--ink); font-size: 14px; font-weight: 650;
+  color: var(--ink); font-size: var(--fs-13); font-weight: var(--fw-600);
 }
 body.grok-ui #v16-topbar .v16-sub {
   padding-left: 36px;
   color: var(--muted);
-  font-size: 12px;
-  font-weight: 400;
-  line-height: 16px;
+  font-size: var(--fs-12);
+  font-weight: var(--fw-400);
+  line-height: var(--lh-16);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -136,8 +136,8 @@ body.grok-ui #v16-topbar .v16-room-btn {
   border-radius: 8px;
   background: var(--surface);
   color: var(--ink);
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--fs-12);
+  font-weight: var(--fw-600);
 }
 body.grok-ui #v16-topbar .v16-room-btn:hover { background: var(--accent-soft); }
 body.grok-ui #v16-topbar .v16-room-btn[hidden] { display: none !important; }
@@ -168,8 +168,8 @@ body.grok-ui #app-rail .rail-scroll > .app-rail-item {
   gap: 4px;
   border-radius: 9px;
   color: var(--muted);
-  font-size: 10px;
-  line-height: 1.2;
+  font-size: var(--fs-11);
+  line-height: var(--lh-16);
 }
 body.grok-ui #app-rail .rail-scroll > .app-rail-item svg { width: 19px; height: 19px; }
 body.grok-ui #app-rail .rail-scroll > .app-rail-item > span:not(.app-rail-badge) {
@@ -221,14 +221,14 @@ body.grok-ui #app-rail #account-avatar-btn {
 body.grok-ui #app-rail #account-avatar-btn:hover { background: var(--nav-row-hover); }
 body.grok-ui #app-rail #account-avatar-circle {
   width: 28px; height: 28px;
-  font-size: 12px;
+  font-size: var(--fs-12);
   border-radius: 50%;
 }
 body.grok-ui #app-rail #account-name-label {
   display: block;
   max-width: 44px;
-  font-size: 10px;
-  line-height: 1.2;
+  font-size: var(--fs-11);
+  line-height: var(--lh-16);
   color: var(--muted);
   white-space: nowrap;
   overflow: hidden;
@@ -272,7 +272,7 @@ body.grok-ui #v16-object-tabs button {
   border: 0;
   background: transparent;
   color: var(--muted);
-  font: 600 12px/1 var(--font-ui);
+  font: var(--fw-600) var(--fs-12)/1 var(--font-ui);
   text-align: left;
   cursor: pointer;
 }
@@ -284,7 +284,7 @@ body.grok-ui #v16-object-tabs button.on::after {
   height: 2px; background: var(--ink); border-radius: 2px;
 }
 body.grok-ui #v16-object-tabs button:last-of-type.on::after { left: 32px; right: 20px; }
-body.grok-ui #v16-object-tabs b { margin-left: 5px; font-weight: 650; color: var(--ink); }
+body.grok-ui #v16-object-tabs b { margin-left: 5px; font-weight: var(--fw-600); color: var(--ink); }
 body.grok-ui #v16-object-tabs .v16-manage {
   flex: 0 0 auto;
   width: auto; height: 24px;
@@ -294,7 +294,7 @@ body.grok-ui #v16-object-tabs .v16-manage {
   border-radius: 6px;
   background: var(--surface);
   color: var(--muted);
-  font-size: 11px; font-weight: 500;
+  font-size: var(--fs-12); font-weight: var(--fw-500);
   text-align: center;
 }
 body.grok-ui #v16-object-tabs .v16-manage:hover { background: var(--accent-soft); color: var(--ink); }
@@ -316,10 +316,10 @@ body.grok-ui #agents .sess-row {
 body.grok-ui #agents .sess-row + .sess-row { margin-top: 1px; }
 body.grok-ui #agents .sess-avatar {
   width: 32px; height: 32px; flex-basis: 32px;
-  font-size: 13px;
+  font-size: var(--fs-13);
 }
-body.grok-ui #agents .sess-main .name { font-size: 13px; font-weight: 600; line-height: 18px; }
-body.grok-ui #agents .sess-main .meta { font-size: 11.5px; line-height: 16px; }
+body.grok-ui #agents .sess-main .name { font-size: var(--fs-13); font-weight: var(--fw-600); line-height: var(--lh-20); }
+body.grok-ui #agents .sess-main .meta { font-size: var(--fs-12); line-height: var(--lh-16); }
 body.grok-ui #sidebar-footer { display: none !important; }
 body.grok-ui #v16-listfoot {
   position: sticky;
@@ -335,7 +335,7 @@ body.grok-ui #v16-listfoot .v16-newbot {
   border-radius: 9px;
   background: var(--surface);
   color: var(--muted);
-  font-size: 12px; font-weight: 600;
+  font-size: var(--fs-12); font-weight: var(--fw-600);
   display: flex; align-items: center; justify-content: center; gap: 6px;
 }
 body.grok-ui #v16-listfoot .v16-newbot:hover { background: var(--accent-soft); color: var(--ink); }
@@ -400,7 +400,7 @@ body.grok-ui #composer .v16-composer-card .row {
   box-shadow: none !important;
 }
 body.grok-ui #composer .v16-composer-card .row:focus-within { border: 0 !important; box-shadow: none !important; }
-body.grok-ui #composer .v16-composer-card .row textarea { font-size: 14px; line-height: 20px; min-height: 20px; }
+body.grok-ui #composer .v16-composer-card .row textarea { font-size: var(--fs-13); line-height: var(--lh-20); min-height: 20px; }
 body.grok-ui #composer .v16-composer-card #attach-btn { left: 10px; bottom: 18px; }
 body.grok-ui #composer .v16-composer-card #voice-btn { right: 52px; bottom: 18px; }
 body.grok-ui #composer .v16-composer-card #send { width: 32px; height: 32px; right: 10px; bottom: 14px; }
@@ -415,12 +415,12 @@ body.grok-ui #composer .v16-model-chip {
   border-radius: 6px;
   background: transparent;
   color: var(--muted);
-  font-size: 11.5px;
-  font-weight: 500;
+  font-size: var(--fs-12);
+  font-weight: var(--fw-500);
   display: inline-flex; align-items: center; gap: 3px;
 }
 body.grok-ui #composer .v16-model-chip:hover { background: var(--accent-soft); color: var(--ink); }
-body.grok-ui #composer .v16-model-chip::after { content: "⌄"; font-size: 10px; }
+body.grok-ui #composer .v16-model-chip::after { content: "⌄"; font-size: var(--fs-11); }
 body.grok-ui #composer #attachment-strip[hidden] { display: none !important; }
 
 /* ── 6. Narrow windows: keep the same three regions, no extra chrome ─────── */
@@ -484,8 +484,8 @@ body.grok-ui #settings-sheet .bb-sheet-head {
 }
 body.grok-ui #settings-sheet .bb-sheet-title {
   display: block !important;
-  font-size: 16px !important;
-  font-weight: 650 !important;
+  font-size: var(--fs-15) !important;
+  font-weight: var(--fw-600) !important;
 }
 body.grok-ui #settings-sheet #settings-tabs { padding: 4px 10px; }
 body.grok-ui #settings-sheet > .settings-tab {
@@ -502,15 +502,15 @@ body.grok-ui #st-keys .hk-row {
 }
 body.grok-ui #st-keys kbd {
   flex: 0 0 176px;
-  font: 11px/1.4 ui-monospace, monospace;
+  font: var(--fs-12)/var(--lh-16) ui-monospace, monospace;
   color: var(--muted);
   background: var(--fill);
   border: 1px solid var(--line);
   border-radius: 5px;
   padding: 4px 8px;
 }
-body.grok-ui #st-keys .hk-desc { color: var(--ink); font-size: 13px; }
-body.grok-ui #settings-panel .st-title { font-size: 17px; font-weight: 650; }
+body.grok-ui #st-keys .hk-desc { color: var(--ink); font-size: var(--fs-13); }
+body.grok-ui #settings-panel .st-title { font-size: var(--fs-20); font-weight: var(--fw-600); }
 
 /* ── 9. Command center: one task axis, no duplicated tab strip ────────────── */
 body.grok-ui #v16-cmd-block {
@@ -523,15 +523,15 @@ body.grok-ui #v16-cmd-block {
 body.grok-ui #v16-cmd-block[hidden] { display: none !important; }
 body.grok-ui #v16-cmd-block .cmd-top-title {
   color: var(--ink);
-  font-size: 14px;
-  font-weight: 650;
-  line-height: 20px;
+  font-size: var(--fs-13);
+  font-weight: var(--fw-600);
+  line-height: var(--lh-20);
   white-space: nowrap;
 }
 body.grok-ui #v16-cmd-block #cmd-top-sub {
   color: var(--muted);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: var(--fs-12);
+  line-height: var(--lh-16);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -602,7 +602,7 @@ body.grok-ui.cmd-view #command-panel .cmd-member-main { min-width: 0; }
 body.grok-ui.cmd-view #command-panel .cmd-member-job { color: var(--muted); }
 body.grok-ui.cmd-view #command-panel .cmd-member-state {
   margin-left: auto;
-  font-size: 11px;
+  font-size: var(--fs-12);
   padding: 3px 8px;
   border-radius: 999px;
 }
@@ -616,7 +616,7 @@ body.grok-ui.cmd-view #command-panel #cmd-detail .cmd-section[data-bucket="worki
 body.grok-ui.cmd-view #command-panel #cmd-detail .cmd-section[data-bucket="waiting"],
 body.grok-ui.cmd-view #command-panel #cmd-detail .cmd-section[data-bucket="closed"] { display: none !important; }
 body.grok-ui.cmd-view #command-panel #cmd-detail .cmd-section > .cmd-sec-title {
-  font-size: 15px;
+  font-size: var(--fs-15);
   margin: 8px 0 8px;
 }
 body.grok-ui.cmd-view #command-panel .cmd-card {
@@ -627,7 +627,7 @@ body.grok-ui.cmd-view #command-panel .cmd-card {
   background: transparent;
 }
 body.grok-ui.cmd-view #command-panel .cmd-card-head { align-items: baseline; }
-body.grok-ui.cmd-view #command-panel .cmd-card-title { font-size: 14px; }
+body.grok-ui.cmd-view #command-panel .cmd-card-title { font-size: var(--fs-13); }
 body.grok-ui.cmd-view #command-panel .cmd-card-meta { margin-top: 2px; }
 body.grok-ui.cmd-view #command-panel .cmd-steps,
 body.grok-ui.cmd-view #command-panel .cmd-command { display: none !important; }
@@ -638,8 +638,8 @@ body.grok-ui.cmd-view #command-panel .cmd-command-answer { display: flex !import
 body.grok-ui.cmd-view #command-panel .cmd-line {
   margin-top: 6px;
   color: var(--ink);
-  font-size: 13px;
-  line-height: 1.6;
+  font-size: var(--fs-13);
+  line-height: var(--lh-24);
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -707,7 +707,7 @@ body.grok-ui #v16-object-tabs button {
   flex: 0 0 auto;
   height: 30px;
   padding: 0;
-  font-size: 12.5px;
+  font-size: var(--fs-13);
   text-align: left;
 }
 body.grok-ui #v16-object-tabs button:last-of-type { padding-left: 0; }
@@ -737,11 +737,11 @@ body.grok-ui #v16-object-filters button {
   border: 0;
   background: transparent;
   color: var(--muted);
-  font: 500 11.5px/22px var(--font-ui);
+  font: var(--fw-500) var(--fs-12)/var(--lh-24) var(--font-ui);
   cursor: pointer;
   white-space: nowrap;
 }
-body.grok-ui #v16-object-filters button.on { color: var(--ink); font-weight: 650; }
+body.grok-ui #v16-object-filters button.on { color: var(--ink); font-weight: var(--fw-600); }
 body.grok-ui #v16-object-filters button:hover { color: var(--ink); }
 body.grok-ui #v16-object-filters .v16-room-new {
   margin-left: auto;
@@ -773,17 +773,17 @@ body.grok-ui:not(.v16-view-rooms) #agents .sess-row {
 }
 body.grok-ui:not(.v16-view-rooms) #agents .sess-avatar {
   width: 28px; height: 28px; flex-basis: 28px;
-  font-size: 12px;
+  font-size: var(--fs-12);
   border-radius: 8px;
 }
-body.grok-ui #agents .sess-main .name { font-size: 13px; line-height: 18px; }
-body.grok-ui #agents .sess-main .meta { font-size: 11px; line-height: 15px; }
+body.grok-ui #agents .sess-main .name { font-size: var(--fs-13); line-height: var(--lh-20); }
+body.grok-ui #agents .sess-main .meta { font-size: var(--fs-12); line-height: var(--lh-16); }
 body.grok-ui #agents .sess-row .v16-row-time {
   margin-left: auto;
   align-self: flex-start;
   padding: 3px 0 0 6px;
   color: var(--muted);
-  font: 11px/15px var(--font-ui);
+  font: var(--fs-12)/var(--lh-16) var(--font-ui);
   white-space: nowrap;
   pointer-events: none;
 }
@@ -798,7 +798,7 @@ body.grok-ui #bot-list.v16-bots-common::before {
   position: absolute;
   top: 3px; left: 6px;
   color: var(--muted);
-  font: 10.5px/16px var(--font-ui);
+  font: var(--fs-11)/var(--lh-16) var(--font-ui);
   letter-spacing: .01em;
   pointer-events: none;
 }
@@ -810,7 +810,7 @@ body.grok-ui #bot-list.v16-bots-common .sess-row.v16-all-start::before {
   position: absolute;
   top: -22px; left: -2px;
   color: var(--muted);
-  font: 10.5px/16px var(--font-ui);
+  font: var(--fs-11)/var(--lh-16) var(--font-ui);
   pointer-events: none;
 }
 body.grok-ui #bot-list.v16-bots-content::before,
@@ -831,24 +831,24 @@ body.grok-ui #log .room-speaker .v16-rs-avatar {
   border-radius: 6px;
   background: color-mix(in srgb, var(--rs-avatar, var(--ink)) 15%, transparent);
   color: var(--rs-avatar, var(--ink));
-  font-size: 10px; font-weight: 650;
+  font-size: var(--fs-11); font-weight: var(--fw-600);
 }
-body.grok-ui #log .room-speaker .rs-name { font-size: 12px; font-weight: 600; }
-body.grok-ui #log .room-speaker .v16-rs-role { color: var(--muted); font-size: 10.5px; }
-body.grok-ui #log .room-speaker .rs-time { margin-left: 2px; color: var(--muted); font-size: 10.5px; }
+body.grok-ui #log .room-speaker .rs-name { font-size: var(--fs-12); font-weight: var(--fw-600); }
+body.grok-ui #log .room-speaker .v16-rs-role { color: var(--muted); font-size: var(--fs-11); }
+body.grok-ui #log .room-speaker .rs-time { margin-left: 2px; color: var(--muted); font-size: var(--fs-11); }
 body.grok-ui #log .room-speaker .rs-state,
-body.grok-ui #log .room-speaker .rs-policy { color: var(--muted); font-size: 10.5px; }
+body.grok-ui #log .room-speaker .rs-policy { color: var(--muted); font-size: var(--fs-11); }
 body.grok-ui #agents .sess-main .v16-room-preview {
   color: var(--muted);
-  font-size: 11px;
-  line-height: 15px;
+  font-size: var(--fs-12);
+  line-height: var(--lh-16);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 body.grok-ui.v16-view-rooms #agents .sess-avatar {
   width: 32px; height: 32px; flex-basis: 32px;
-  font-size: 13px;
+  font-size: var(--fs-13);
 }
 
 /* Chat copy: 15px / 1.75, 640 column. */
@@ -861,7 +861,7 @@ body.grok-ui #log .msg.assistant:not(.room-report):not(.room-confirm):not(.room-
   max-width: min(640px, 100%) !important;
   width: min(640px, 100%);
 }
-body.grok-ui #log .body { font-size: 15px; line-height: 1.75; }
+body.grok-ui #log .body { font-size: var(--fs-15); line-height: var(--lh-24); }
 body.grok-ui #log .body p { margin: 0 0 10px; }
 body.grok-ui #log .body p:last-child { margin-bottom: 0; }
 body.grok-ui #log .body ul,
@@ -888,7 +888,7 @@ body.grok-ui #settings-sheet #settings-tabs .v16-settings-foot {
   margin-top: auto;
   padding: 12px 8px 2px;
   color: var(--muted);
-  font: 10.5px/16px var(--font-ui);
+  font: var(--fs-11)/var(--lh-16) var(--font-ui);
   border-top: 1px solid var(--line);
 }
 
@@ -937,13 +937,13 @@ body.grok-ui .v16-bm-modal .v16-bm-head {
   padding: 0 20px;
   border-bottom: 1px solid var(--line);
 }
-body.grok-ui .v16-bm-modal .v16-bm-title { font-size: 16px; font-weight: 650; line-height: 22px; }
-body.grok-ui .v16-bm-modal .v16-bm-sub { color: var(--muted); font-size: 11px; line-height: 16px; }
+body.grok-ui .v16-bm-modal .v16-bm-title { font-size: var(--fs-15); font-weight: var(--fw-600); line-height: var(--lh-24); }
+body.grok-ui .v16-bm-modal .v16-bm-sub { color: var(--muted); font-size: var(--fs-12); line-height: var(--lh-16); }
 body.grok-ui .v16-bm-modal .v16-bm-x {
   width: 28px; height: 28px;
   border: 0; border-radius: 7px;
   background: transparent; color: var(--muted);
-  font-size: 18px; cursor: pointer;
+  font-size: var(--fs-20); cursor: pointer;
 }
 body.grok-ui .v16-bm-modal .v16-bm-x:hover { background: var(--nav-row-hover); color: var(--ink); }
 body.grok-ui .v16-bm-modal .v16-bm-tools {
@@ -959,7 +959,7 @@ body.grok-ui .v16-bm-modal #v16-bm-q {
   border-radius: 7px;
   background: var(--fill);
   color: var(--ink);
-  font: 12px/30px var(--font-ui);
+  font: var(--fs-12)/var(--lh-24) var(--font-ui);
   outline: none;
 }
 body.grok-ui .v16-bm-modal #v16-bm-q:focus { border-color: var(--ink); background: var(--surface); }
@@ -967,10 +967,10 @@ body.grok-ui .v16-bm-modal .v16-bm-seg { display: flex; align-items: center; gap
 body.grok-ui .v16-bm-modal .v16-bm-seg button {
   height: 24px; padding: 0;
   border: 0; background: transparent;
-  color: var(--muted); font: 500 11.5px/24px var(--font-ui);
+  color: var(--muted); font: var(--fw-500) var(--fs-12)/var(--lh-24) var(--font-ui);
   cursor: pointer;
 }
-body.grok-ui .v16-bm-modal .v16-bm-seg button.on { color: var(--ink); font-weight: 650; }
+body.grok-ui .v16-bm-modal .v16-bm-seg button.on { color: var(--ink); font-weight: var(--fw-600); }
 body.grok-ui .v16-bm-modal .v16-bm-tablewrap { overflow: auto; }
 body.grok-ui .v16-bm-modal .v16-bm-table {
   width: 100%;
@@ -984,7 +984,7 @@ body.grok-ui .v16-bm-modal .v16-bm-table th {
   background: var(--surface);
   border-bottom: 1px solid var(--line);
   color: var(--muted);
-  font: 500 10.5px/34px var(--font-ui);
+  font: var(--fw-500) var(--fs-11)/var(--lh-24) var(--font-ui);
   text-align: left;
 }
 body.grok-ui .v16-bm-modal .v16-bm-table th:first-child,
@@ -998,7 +998,7 @@ body.grok-ui .v16-bm-modal .v16-bm-table td {
   padding: 0 12px;
   border-bottom: 1px solid var(--line);
   color: var(--ink);
-  font-size: 12px;
+  font-size: var(--fs-12);
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -1011,20 +1011,20 @@ body.grok-ui .v16-bm-modal .v16-bm-avatar {
   width: 26px; height: 26px; margin-right: 10px;
   border-radius: 7px;
   background: var(--accent-soft); color: var(--bot-avatar, var(--ink));
-  font-size: 12px; font-weight: 650; vertical-align: middle;
+  font-size: var(--fs-12); font-weight: var(--fw-600); vertical-align: middle;
 }
 body.grok-ui .v16-bm-modal .v16-bm-namewrap { display: inline-flex; flex-direction: column; gap: 1px; vertical-align: middle; max-width: 170px; overflow: hidden; }
-body.grok-ui .v16-bm-modal .v16-bm-name { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12.5px; font-weight: 600; line-height: 17px; }
+body.grok-ui .v16-bm-modal .v16-bm-name { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--fs-13); font-weight: var(--fw-600); line-height: var(--lh-20); }
 body.grok-ui .v16-bm-modal .v16-bm-pin {
   height: 16px; padding: 0 5px;
   border-radius: 4px;
   background: var(--fill); color: var(--muted);
-  font-size: 9.5px; font-weight: 500; line-height: 16px;
+  font-size: var(--fs-11); font-weight: var(--fw-500); line-height: var(--lh-16);
 }
-body.grok-ui .v16-bm-modal .v16-bm-role { display: block; max-width: 170px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--muted); font-size: 10.5px; line-height: 15px; }
+body.grok-ui .v16-bm-modal .v16-bm-role { display: block; max-width: 170px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--muted); font-size: var(--fs-11); line-height: var(--lh-16); }
 body.grok-ui .v16-bm-modal .v16-bm-job,
 body.grok-ui .v16-bm-modal .v16-bm-time,
-body.grok-ui .v16-bm-modal .v16-bm-state { color: var(--muted); font-size: 11.5px; }
+body.grok-ui .v16-bm-modal .v16-bm-state { color: var(--muted); font-size: var(--fs-12); }
 body.grok-ui .v16-bm-modal .v16-bm-caps { display: block; overflow: hidden; white-space: nowrap; }
 body.grok-ui .v16-bm-modal .v16-bm-tag {
   display: inline-flex; align-items: center; vertical-align: middle; margin-right: 4px;
@@ -1032,7 +1032,7 @@ body.grok-ui .v16-bm-modal .v16-bm-tag {
   border-radius: 4px;
   background: var(--fill);
   color: var(--ink);
-  font-size: 10px; font-weight: 500;
+  font-size: var(--fs-11); font-weight: var(--fw-500);
   white-space: nowrap;
 }
 body.grok-ui .v16-bm-modal .v16-bm-state { color: var(--ink); }
@@ -1064,7 +1064,7 @@ body.grok-ui .v16-bm-modal .v16-bm-badge {
   height: 22px; padding: 0 8px;
   border-radius: 999px;
   background: var(--accent-soft); color: var(--accent-ink, var(--ink));
-  font-size: 10.5px; font-weight: 600;
+  font-size: var(--fs-11); font-weight: var(--fw-600);
 }
 body.grok-ui .v16-bm-modal .v16-bm-badge::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
 body.grok-ui .v16-bm-modal .v16-bm-badge.off { background: var(--fill); color: var(--muted); }
@@ -1073,14 +1073,14 @@ body.grok-ui .v16-bm-modal .v16-bm-foot {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
   padding: 0 18px;
   border-top: 1px solid var(--line);
-  color: var(--muted); font-size: 11px;
+  color: var(--muted); font-size: var(--fs-12);
 }
 body.grok-ui .v16-bm-modal .v16-bm-actions { display: flex; align-items: center; gap: 8px; }
 body.grok-ui .v16-bm-modal .v16-bm-actions button {
   height: 30px; padding: 0 12px;
   border: 1px solid var(--line); border-radius: 7px;
   background: var(--surface); color: var(--muted);
-  font: 500 11.5px/30px var(--font-ui); cursor: pointer;
+  font: var(--fw-500) var(--fs-12)/var(--lh-24) var(--font-ui); cursor: pointer;
 }
 body.grok-ui .v16-bm-modal .v16-bm-actions button:hover { background: var(--nav-row-hover); color: var(--ink); }
 body.grok-ui .v16-bm-modal .v16-bm-actions button.primary { border-color: var(--ink); background: var(--ink); color: var(--surface); }
@@ -1109,43 +1109,43 @@ body.grok-ui #v16-gc-modal .v16-gc-body {
 }
 body.grok-ui #v16-gc-modal .v16-gc-field { display: flex; flex-direction: column; gap: 6px; }
 body.grok-ui #v16-gc-modal .v16-gc-field span,
-body.grok-ui #v16-gc-modal .v16-gc-field small { color: var(--muted); font: 10.5px/14px var(--font-ui); }
+body.grok-ui #v16-gc-modal .v16-gc-field small { color: var(--muted); font: var(--fs-11)/var(--lh-16) var(--font-ui); }
 body.grok-ui #v16-gc-modal #v16-gc-name {
   height: 34px; padding: 0 10px;
   border: 1px solid var(--line); border-radius: 7px;
   background: var(--fill); color: var(--ink);
-  font: 13px/34px var(--font-ui); outline: none;
+  font: var(--fs-13)/var(--lh-24) var(--font-ui); outline: none;
 }
 body.grok-ui #v16-gc-modal #v16-gc-name:focus { border-color: var(--ink); background: var(--surface); }
 body.grok-ui #v16-gc-modal .v16-gc-members-head {
   display: flex; align-items: center; justify-content: space-between;
-  color: var(--muted); font: 10.5px/16px var(--font-ui);
+  color: var(--muted); font: var(--fs-11)/var(--lh-16) var(--font-ui);
 }
-body.grok-ui #v16-gc-modal .v16-gc-members-head b { color: var(--ink); font-weight: 600; }
+body.grok-ui #v16-gc-modal .v16-gc-members-head b { color: var(--ink); font-weight: var(--fw-600); }
 body.grok-ui #v16-gc-modal .v16-gc-chips {
   display: flex; align-items: center; flex-wrap: wrap; gap: 6px;
   min-height: 26px;
 }
-body.grok-ui #v16-gc-modal .v16-gc-empty { color: var(--muted); font: 11px/24px var(--font-ui); }
+body.grok-ui #v16-gc-modal .v16-gc-empty { color: var(--muted); font: var(--fs-12)/var(--lh-24) var(--font-ui); }
 body.grok-ui #v16-gc-modal .v16-gc-chip {
   display: inline-flex; align-items: center; gap: 4px;
   height: 24px; padding: 0 4px 0 9px;
   border-radius: 6px;
   background: var(--fill);
   color: var(--ink);
-  font: 11px/24px var(--font-ui);
+  font: var(--fs-12)/var(--lh-24) var(--font-ui);
 }
 body.grok-ui #v16-gc-modal .v16-gc-chip button {
   width: 16px; height: 16px; padding: 0;
   border: 0; border-radius: 50%; background: transparent;
-  color: var(--muted); font: 13px/16px var(--font-ui); cursor: pointer;
+  color: var(--muted); font: var(--fs-13)/var(--lh-16) var(--font-ui); cursor: pointer;
 }
 body.grok-ui #v16-gc-modal .v16-gc-chip button:hover { background: var(--line); color: var(--ink); }
 body.grok-ui #v16-gc-modal .v16-gc-search input {
   width: 100%; height: 34px; padding: 0 10px;
   border: 1px solid var(--line); border-radius: 7px;
   background: var(--fill); color: var(--ink);
-  font: 12px/34px var(--font-ui); outline: none;
+  font: var(--fs-12)/var(--lh-24) var(--font-ui); outline: none;
   box-sizing: border-box;
 }
 body.grok-ui #v16-gc-modal .v16-gc-search input:focus { border-color: var(--ink); background: var(--surface); }
@@ -1164,29 +1164,29 @@ body.grok-ui #v16-gc-modal .v16-gc-row .v16-bm-avatar { margin-right: 0; flex: 0
 body.grok-ui #v16-gc-modal .v16-gc-main {
   min-width: 0; display: flex; flex-direction: column; gap: 1px;
 }
-body.grok-ui #v16-gc-modal .v16-gc-name { font-size: 12.5px; font-weight: 600; line-height: 17px; }
+body.grok-ui #v16-gc-modal .v16-gc-name { font-size: var(--fs-13); font-weight: var(--fw-600); line-height: var(--lh-20); }
 body.grok-ui #v16-gc-modal .v16-gc-job {
-  color: var(--muted); font-size: 10.5px; line-height: 15px;
+  color: var(--muted); font-size: var(--fs-11); line-height: var(--lh-16);
   overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
 }
 body.grok-ui #v16-gc-modal .v16-gc-add {
   margin-left: auto; flex: 0 0 auto;
   height: 22px; padding: 0 2px;
   border: 0; background: transparent;
-  color: var(--ink); font: 500 11px/22px var(--font-ui);
+  color: var(--ink); font: var(--fw-500) var(--fs-12)/var(--lh-24) var(--font-ui);
   cursor: pointer;
 }
 body.grok-ui #v16-gc-modal .v16-gc-add:hover { text-decoration: underline; }
 body.grok-ui #v16-gc-modal .v16-gc-add:disabled { color: var(--muted); text-decoration: none; cursor: not-allowed; }
-body.grok-ui #v16-gc-modal .v16-gc-noresult { padding: 24px 0; text-align: center; color: var(--muted); font-size: 11px; }
-body.grok-ui #v16-gc-modal .v16-gc-status { min-height: 16px; color: var(--muted); font: 11px/16px var(--font-ui); }
+body.grok-ui #v16-gc-modal .v16-gc-noresult { padding: 24px 0; text-align: center; color: var(--muted); font-size: var(--fs-12); }
+body.grok-ui #v16-gc-modal .v16-gc-status { min-height: 16px; color: var(--muted); font: var(--fs-12)/var(--lh-16) var(--font-ui); }
 body.grok-ui #v16-gc-modal .v16-gc-create { border-color: var(--ink) !important; background: var(--ink) !important; color: var(--surface) !important; }
 body.grok-ui #v16-gc-modal .v16-gc-create:disabled { border-color: var(--line) !important; background: var(--fill) !important; color: var(--muted) !important; cursor: not-allowed; }
 
 body.grok-ui:not(.v16-view-rooms) #agents .sess-main .meta { display: none !important; }
 body.grok-ui #agents .sess-main .v16-row-role {
-  font-size: 11px;
-  line-height: 15px;
+  font-size: var(--fs-12);
+  line-height: var(--lh-16);
   color: var(--muted);
   white-space: nowrap;
   overflow: hidden;
@@ -1205,7 +1205,7 @@ body.grok-ui .v16-bm-modal .v16-bm-badge.off {
 }
 body.grok-ui #v16-room-title {
   color: var(--ink);
-  font: 600 14px/20px var(--font-ui);
+  font: var(--fw-600) var(--fs-13)/var(--lh-20) var(--font-ui);
   max-width: 220px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1223,7 +1223,7 @@ body.grok-ui.v16-issues-view #bot-pill .bot-pill-name { display: inline !importa
 /* List section labels are two ends, not a middle dot sentence. */
 body.grok-ui #bot-list.v16-bots-all::before,
 body.grok-ui #bot-list.v16-bots-common::before {
-  font-size: 11px;
+  font-size: var(--fs-12);
   letter-spacing: .02em;
 }
 body.grok-ui #bot-list.v16-bots-all::after,
@@ -1232,13 +1232,13 @@ body.grok-ui #bot-list.v16-bots-common::after {
   position: absolute;
   top: 3px; right: 6px;
   color: var(--faint);
-  font: 11px/16px var(--font-ui);
+  font: var(--fs-12)/var(--lh-16) var(--font-ui);
   letter-spacing: .02em;
   pointer-events: none;
 }
 body.grok-ui #bot-list.v16-bots-all .sess-row.v16-all-start::before,
 body.grok-ui #bot-list.v16-bots-common .sess-row.v16-all-start::before {
-  font-size: 11px;
+  font-size: var(--fs-12);
   letter-spacing: .02em;
 }
 body.grok-ui #bot-list.v16-bots-all .sess-row.v16-all-start::after,
@@ -1247,7 +1247,7 @@ body.grok-ui #bot-list.v16-bots-common .sess-row.v16-all-start::after {
   position: absolute;
   top: -22px; right: 2px;
   color: var(--faint);
-  font: 11px/16px var(--font-ui);
+  font: var(--fs-12)/var(--lh-16) var(--font-ui);
   letter-spacing: .02em;
   pointer-events: none;
 }
@@ -1338,8 +1338,8 @@ body.grok-ui #log .msg-grok-avatar {
   color: var(--av, #72563b);
 }
 body.grok-ui #log .msg-grok-avatar svg { width: 18px; height: 18px; }
-body.grok-ui #log .msg-grok-name { font-size: 13px; font-weight: 600; color: var(--ink); }
-body.grok-ui #log .v16-msg-role { color: var(--muted); font-size: 11px; line-height: 15px; white-space: nowrap; }
+body.grok-ui #log .msg-grok-name { font-size: var(--fs-13); font-weight: var(--fw-600); color: var(--ink); }
+body.grok-ui #log .v16-msg-role { color: var(--muted); font-size: var(--fs-12); line-height: var(--lh-16); white-space: nowrap; }
 body.grok-ui #log .msg.user { max-width: 520px; margin-bottom: 22px; }
 
 /* Tighten real markdown lists: the product's 32px list gutter + item rhythm
@@ -1371,7 +1371,7 @@ body.grok-ui #bot-list .sess-avatar.is-brand::before,
 body.grok-ui #v16-topbar .bot-pill-avatar.is-brand::before,
 body.grok-ui #room-list .sess-avatar.is-brand::before {
   content: "B";
-  font: 600 12px/1 var(--ui-font, -apple-system, "SF Pro Text", sans-serif);
+  font: var(--fw-600) var(--fs-12)/1 var(--ui-font, -apple-system, "SF Pro Text", sans-serif);
   letter-spacing: 0;
 }
 
@@ -1397,12 +1397,12 @@ body.grok-ui #app-rail #account-avatar-circle {
   color: var(--ink) !important;
   border: 1px solid var(--line) !important;
   box-shadow: none !important;
-  font-weight: 400;
+  font-weight: var(--fw-400);
 }
 
 /* Group rail header follows the mockup's quiet title + X, not a form button. */
 body.grok-ui #room-rail .ri-head { padding: 16px 16px 10px; }
-body.grok-ui #room-rail #ri-title { font-size: 13px; font-weight: 600; color: var(--ink); }
+body.grok-ui #room-rail #ri-title { font-size: var(--fs-13); font-weight: var(--fw-600); color: var(--ink); }
 body.grok-ui #room-rail #ri-close {
   width: 28px; height: 28px;
   padding: 0;
@@ -1412,7 +1412,7 @@ body.grok-ui #room-rail #ri-close {
   font-size: 0;
   display: grid; place-items: center;
 }
-body.grok-ui #room-rail #ri-close::after { content: "×"; font-size: 16px; line-height: 1; }
+body.grok-ui #room-rail #ri-close::after { content: "×"; font-size: var(--fs-15); line-height: 1; }
 body.grok-ui #room-rail #ri-close:hover { background: var(--surface-2); color: var(--ink); }
 body.grok-ui #room-list .sess-avatar.v16-group-avatar {
   background: #f5f3f0 !important;
@@ -1453,7 +1453,7 @@ body.grok-ui #composer .v16-composer-card #attach-btn {
   border-radius: 50%;
   background: var(--surface);
   color: var(--muted);
-  font-size: 17px;
+  font-size: var(--fs-20);
   line-height: 1;
 }
 body.grok-ui #composer .v16-composer-card #attach-btn:hover {
@@ -1474,9 +1474,9 @@ body.grok-ui #composer .v16-composer-card .row { align-items: flex-start; }
 body.grok-ui #log .v16-msg-time {
   margin-left: 8px;
   color: var(--muted);
-  font-size: 11px;
-  line-height: 15px;
-  font-weight: 400;
+  font-size: var(--fs-12);
+  line-height: var(--lh-16);
+  font-weight: var(--fw-400);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -1486,17 +1486,17 @@ body.grok-ui #log .msg.user > .v16-user-time {
   right: 2px;
   bottom: -18px;
   color: var(--muted);
-  font-size: 11px;
-  line-height: 15px;
-  font-weight: 400;
+  font-size: var(--fs-12);
+  line-height: var(--lh-16);
+  font-weight: var(--fw-400);
   font-variant-numeric: tabular-nums;
 }
 body.grok-ui #log .msg-day-sep {
   margin: 26px 0 16px;
   color: var(--muted);
-  font-size: 11px;
-  line-height: 16px;
-  font-weight: 400;
+  font-size: var(--fs-12);
+  line-height: var(--lh-16);
+  font-weight: var(--fw-400);
   font-variant-numeric: tabular-nums;
 }
 body.grok-ui #bot-pill .bot-pill-avatar.v16-group-pill {
@@ -1520,13 +1520,13 @@ body.grok-ui #ri-member-list .ri-member {
 }
 body.grok-ui #ri-member-list .ri-member .ri-job {
   max-width: 228px;
-  font-size: 11px;
-  line-height: 16px;
+  font-size: var(--fs-12);
+  line-height: var(--lh-16);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-body.grok-ui #ri-member-list .ri-member .ri-name { font-size: 13px; line-height: 18px; }
+body.grok-ui #ri-member-list .ri-member .ri-name { font-size: var(--fs-13); line-height: var(--lh-20); }
 body.grok-ui #ri-member-list .ri-member-del { opacity: 0; width: 24px; height: 24px; }
 body.grok-ui #ri-member-list .ri-member:hover .ri-member-del { opacity: 1; }
 
@@ -1536,8 +1536,8 @@ body.grok-ui #log .room-system .room-system-text {
   max-width: 600px;
   margin: 0 auto;
   text-align: center;
-  font-size: 11px;
-  line-height: 16px;
+  font-size: var(--fs-12);
+  line-height: var(--lh-16);
 }
 
 /* Read-only task summary in group info (real tasks.json rows). Matches the
@@ -1553,8 +1553,8 @@ body.grok-ui .v16-ri-tasks-head {
   gap: 8px;
   margin-bottom: 6px;
   color: var(--muted);
-  font-size: 11px;
-  line-height: 16px;
+  font-size: var(--fs-12);
+  line-height: var(--lh-16);
 }
 body.grok-ui .v16-ri-tasks-count { color: var(--muted); font-variant-numeric: tabular-nums; }
 body.grok-ui .v16-ri-task {
@@ -1570,20 +1570,20 @@ body.grok-ui .v16-ri-task-state {
   margin-top: 1px;
   padding: 1px 5px;
   border-radius: 4px;
-  font-size: 10px;
-  line-height: 16px;
-  font-weight: 500;
+  font-size: var(--fs-11);
+  line-height: var(--lh-16);
+  font-weight: var(--fw-500);
 }
 body.grok-ui .v16-ri-task-state.done { background: #eaf3ea; color: #2f6b35; }
 body.grok-ui .v16-ri-task-state.waiting { background: #fdf1df; color: #8a5a15; }
 body.grok-ui .v16-ri-task-main { min-width: 0; }
 body.grok-ui .v16-ri-task-name {
   color: var(--ink);
-  font-size: 12px;
-  line-height: 17px;
-  font-weight: 500;
+  font-size: var(--fs-12);
+  line-height: var(--lh-20);
+  font-weight: var(--fw-500);
 }
-body.grok-ui .v16-ri-task-date { color: var(--muted); font-size: 10px; line-height: 15px; }
+body.grok-ui .v16-ri-task-date { color: var(--muted); font-size: var(--fs-11); line-height: var(--lh-16); }
 
 /* Group info follows the design's flat reading order: 成员 → 任务.
    The editable routine/library tabs remain in the DOM for the later function
@@ -1596,8 +1596,8 @@ body.grok-ui .v16-ri-members-head {
   gap: 8px;
   margin: 4px 0 2px;
   color: var(--muted);
-  font-size: 11px;
-  line-height: 16px;
+  font-size: var(--fs-12);
+  line-height: var(--lh-16);
 }
 body.grok-ui .v16-ri-members-count { color: var(--muted); font-variant-numeric: tabular-nums; }
 
@@ -1622,14 +1622,14 @@ body.grok-ui .v16-ri-artifact:hover { background: var(--fill); }
 body.grok-ui .v16-ri-artifact-icon {
   flex: 0 0 auto;
   color: var(--muted);
-  font-size: 13px;
-  line-height: 17px;
+  font-size: var(--fs-13);
+  line-height: var(--lh-20);
 }
 body.grok-ui .v16-ri-artifact-main { min-width: 0; }
 body.grok-ui .v16-ri-artifact-name {
   color: var(--ink);
-  font-size: 12px;
-  line-height: 17px;
+  font-size: var(--fs-12);
+  line-height: var(--lh-20);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1707,21 +1707,21 @@ body.grok-ui #app-rail #account-avatar-btn {
   border-radius: 10px;
   display: grid; place-items: center;
   background: color-mix(in srgb, #07c160 12%, var(--surface));
-  color: #078b48; font-size: 15px; font-weight: 700;
+  color: #078b48; font-size: var(--fs-15); font-weight: var(--fw-600);
 }
 .caw-copy { min-width: 0; flex: 1 1 auto; }
 .caw-title-row { display: flex; align-items: center; gap: 7px; }
-.caw-title { font-size: 14px; font-weight: 600; color: var(--ink); }
+.caw-title { font-size: var(--fs-13); font-weight: var(--fw-600); color: var(--ink); }
 .caw-badge {
-  font-size: 10px; line-height: 16px; padding: 0 7px;
+  font-size: var(--fs-11); line-height: var(--lh-16); padding: 0 7px;
   border-radius: 999px; color: #078b48;
   background: color-mix(in srgb, #07c160 13%, transparent);
   white-space: nowrap;
 }
-.caw-sub { margin-top: 2px; color: var(--muted); font-size: 11.5px; line-height: 16px; }
+.caw-sub { margin-top: 2px; color: var(--muted); font-size: var(--fs-12); line-height: var(--lh-16); }
 .caw-open {
   border: 0; background: transparent; color: var(--ink-2);
-  font-size: 12px; padding: 5px 8px; border-radius: 7px; cursor: pointer;
+  font-size: var(--fs-12); padding: 5px 8px; border-radius: 7px; cursor: pointer;
 }
 .caw-open:hover { background: var(--surface-2); color: var(--ink); }
 .caw-board {
@@ -1730,12 +1730,12 @@ body.grok-ui #app-rail #account-avatar-btn {
   border-radius: 10px;
   background: var(--surface-2);
   color: var(--ink-2);
-  font-size: 12.5px;
-  line-height: 1.55;
+  font-size: var(--fs-13);
+  line-height: var(--lh-20);
 }
 .caw-board-loading,
 .caw-board-empty { color: var(--muted); }
-.caw-board-head { font-weight: 600; color: var(--ink); margin-bottom: 6px; }
+.caw-board-head { font-weight: var(--fw-600); color: var(--ink); margin-bottom: 6px; }
 .caw-board-you {
   margin: 6px 0 4px;
   padding: 8px 9px;
@@ -1759,26 +1759,26 @@ body.grok-ui #app-rail #account-avatar-btn {
   padding: 8px 9px;
   min-width: 0;
 }
-.caw-metric-v { font-size: 18px; line-height: 22px; font-weight: 650; color: var(--ink); font-variant-numeric: tabular-nums; }
-.caw-metric-l { font-size: 10.5px; color: var(--muted); margin-top: 1px; }
-.caw-metric-h { font-size: 10px; color: var(--faint); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.caw-metric-v { font-size: var(--fs-20); line-height: var(--lh-24); font-weight: var(--fw-600); color: var(--ink); font-variant-numeric: tabular-nums; }
+.caw-metric-l { font-size: var(--fs-11); color: var(--muted); margin-top: 1px; }
+.caw-metric-h { font-size: var(--fs-11); color: var(--faint); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .caw-source {
   display: flex; align-items: center; justify-content: space-between; gap: 10px;
-  padding-top: 2px; color: var(--faint); font-size: 10.5px; line-height: 15px;
+  padding-top: 2px; color: var(--faint); font-size: var(--fs-11); line-height: var(--lh-16);
 }
 .caw-source > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .caw-toggle {
   border: 0; background: transparent; color: var(--ink-2);
-  font-size: 11.5px; padding: 4px 6px; border-radius: 6px; cursor: pointer; white-space: nowrap;
+  font-size: var(--fs-12); padding: 4px 6px; border-radius: 6px; cursor: pointer; white-space: nowrap;
 }
 .caw-toggle:hover { background: var(--surface-2); color: var(--ink); }
 .caw-detail { margin-top: 9px; padding-top: 10px; border-top: 1px solid var(--line); max-height: 292px; overflow: auto; padding-right: 4px; }
-.caw-detail-title { font-size: 11.5px; font-weight: 600; color: var(--ink); margin-bottom: 7px; }
+.caw-detail-title { font-size: var(--fs-12); font-weight: var(--fw-600); color: var(--ink); margin-bottom: 7px; }
 .caw-detail-title-2 { margin-top: 12px; }
 .caw-rec { margin-bottom: 8px; }
-.caw-rec-title { font-size: 12.5px; font-weight: 600; color: var(--ink-2); line-height: 19px; }
-.caw-rec-detail { font-size: 11.5px; color: var(--muted); line-height: 18px; margin-top: 1px; }
-.caw-top { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font-size: 11.5px; line-height: 21px; color: var(--ink-2); }
+.caw-rec-title { font-size: var(--fs-13); font-weight: var(--fw-600); color: var(--ink-2); line-height: var(--lh-20); }
+.caw-rec-detail { font-size: var(--fs-12); color: var(--muted); line-height: var(--lh-20); margin-top: 1px; }
+.caw-top { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font-size: var(--fs-12); line-height: var(--lh-24); color: var(--ink-2); }
 .caw-top > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .caw-top > span:last-child { flex: 0 0 auto; color: var(--muted); font-variant-numeric: tabular-nums; }
 
@@ -1830,25 +1830,25 @@ body.grok-ui #log .room-phase-gate-card {
   text-align: left;
 }
 body.grok-ui #log .room-phase-gate-head {
-  font-weight: 700;
-  font-size: 12.5px;
+  font-weight: var(--fw-600);
+  font-size: var(--fs-13);
   color: var(--accent, #2563eb);
   margin-bottom: 6px;
 }
 body.grok-ui #log .room-phase-gate-body {
-  font-size: 12.5px;
-  line-height: 1.5;
+  font-size: var(--fs-13);
+  line-height: var(--lh-20);
   color: var(--ink);
   word-break: break-word;
 }
 body.grok-ui #log .room-phase-gate-tip {
   margin-top: 6px;
-  font-size: 11.5px;
+  font-size: var(--fs-12);
   color: var(--muted);
 }
 body.grok-ui #log .room-phase-gate-meta {
   margin-top: 4px;
-  font-size: 11px;
+  font-size: var(--fs-12);
   color: var(--muted);
 }
 
@@ -1861,25 +1861,25 @@ body.grok-ui #log .room-escalate-card {
   text-align: left;
 }
 body.grok-ui #log .room-escalate-head {
-  font-weight: 700;
-  font-size: 12.5px;
+  font-weight: var(--fw-600);
+  font-size: var(--fs-13);
   color: var(--danger, #b42318);
   margin-bottom: 6px;
 }
 body.grok-ui #log .room-escalate-body {
-  font-size: 12.5px;
-  line-height: 1.5;
+  font-size: var(--fs-13);
+  line-height: var(--lh-20);
   color: var(--ink);
   word-break: break-word;
 }
 body.grok-ui #log .room-escalate-tip {
   margin-top: 6px;
-  font-size: 11.5px;
+  font-size: var(--fs-12);
   color: var(--muted);
 }
 body.grok-ui #log .room-escalate-meta {
   margin-top: 4px;
-  font-size: 11px;
+  font-size: var(--fs-12);
   color: var(--muted);
 }
 
@@ -1887,13 +1887,13 @@ body.grok-ui #log .room-escalate-meta {
 body.grok-ui #welcome-success.wc-success,
 body.grok-ui .wc-success {
   margin-top: 8px;
-  font-size: 11.5px;
+  font-size: var(--fs-12);
   color: var(--muted);
-  line-height: 1.45;
+  line-height: var(--lh-20);
 }
 body.grok-ui .wc-metrics-head {
-  font-weight: 650;
-  font-size: 11.5px;
+  font-weight: var(--fw-600);
+  font-size: var(--fs-12);
   color: var(--ink);
   margin-bottom: 4px;
   letter-spacing: 0.02em;
@@ -1924,8 +1924,8 @@ body.grok-ui #log .room-qa-card.is-fail {
   background: color-mix(in srgb, var(--danger, #b42318) 6%, transparent);
 }
 body.grok-ui #log .room-qa-head {
-  font-weight: 700;
-  font-size: 12.5px;
+  font-weight: var(--fw-600);
+  font-size: var(--fs-13);
   margin-bottom: 6px;
   color: var(--ink);
 }
@@ -1935,37 +1935,37 @@ body.grok-ui #log .room-qa-row {
   display: grid;
   grid-template-columns: 3.5em 1fr;
   gap: 6px;
-  font-size: 12.5px;
-  line-height: 1.45;
+  font-size: var(--fs-13);
+  line-height: var(--lh-20);
   margin-top: 3px;
 }
 body.grok-ui #log .room-qa-k {
   color: var(--muted);
-  font-weight: 600;
+  font-weight: var(--fw-600);
 }
 body.grok-ui #log .room-qa-v { color: var(--ink); word-break: break-word; }
 body.grok-ui #log .room-qa-v.is-miss { color: var(--danger, #b42318); }
 body.grok-ui #log .room-qa-why {
-  font-size: 12.5px;
-  line-height: 1.5;
+  font-size: var(--fs-13);
+  line-height: var(--lh-20);
   color: var(--ink);
   margin: 2px 0 6px;
 }
 body.grok-ui #log .room-qa-raw {
   margin-top: 4px;
-  font-size: 12px;
+  font-size: var(--fs-12);
 }
 body.grok-ui #log .room-qa-raw > summary {
   cursor: pointer;
   color: var(--muted);
-  font-size: 11.5px;
+  font-size: var(--fs-12);
   user-select: none;
 }
 body.grok-ui #log .room-qa-example {
   margin-top: 4px;
-  font-size: 11.5px;
+  font-size: var(--fs-12);
   color: var(--muted);
-  line-height: 1.45;
+  line-height: var(--lh-20);
 }
 body.grok-ui #log .host-notice-card {
   margin: 8px 0 12px;
@@ -1974,22 +1974,22 @@ body.grok-ui #log .host-notice-card {
   border-radius: 8px;
   background: color-mix(in srgb, #b7791f 7%, transparent);
 }
-body.grok-ui #log .host-notice-card .hn-title { font-weight: 700; font-size: 12.5px; color: #8a5a12; }
-body.grok-ui #log .host-notice-card .hn-sub { font-size: 12px; color: var(--ink); margin-top: 4px; line-height: 1.45; }
+body.grok-ui #log .host-notice-card .hn-title { font-weight: var(--fw-600); font-size: var(--fs-13); color: #8a5a12; }
+body.grok-ui #log .host-notice-card .hn-sub { font-size: var(--fs-12); color: var(--ink); margin-top: 4px; line-height: var(--lh-20); }
 body.grok-ui #log .host-notice-card .hn-acts { margin-top: 6px; }
-body.grok-ui #log .host-notice-card .hn-raw { margin-top: 6px; font-size: 11.5px; color: var(--muted); }
+body.grok-ui #log .host-notice-card .hn-raw { margin-top: 6px; font-size: var(--fs-12); color: var(--muted); }
 body.grok-ui #log .host-notice-card .hn-raw > summary { cursor: pointer; user-select: none; }
-body.grok-ui #log .host-notice-card .hn-raw-text { white-space: pre-wrap; word-break: break-word; font-size: 11px; margin: 6px 0 0; color: var(--muted); }
-body.grok-ui #log .host-notice-card .hn-meta { margin-top: 4px; font-size: 11px; color: var(--muted); }
+body.grok-ui #log .host-notice-card .hn-raw-text { white-space: pre-wrap; word-break: break-word; font-size: var(--fs-12); margin: 6px 0 0; color: var(--muted); }
+body.grok-ui #log .host-notice-card .hn-meta { margin-top: 4px; font-size: var(--fs-12); color: var(--muted); }
 body.grok-ui #log .room-qa-tip {
   margin-top: 6px;
-  font-size: 11.5px;
+  font-size: var(--fs-12);
   color: var(--muted);
-  line-height: 1.45;
+  line-height: var(--lh-20);
 }
 body.grok-ui #log .room-qa-meta {
   margin-top: 4px;
-  font-size: 11px;
+  font-size: var(--fs-12);
   color: var(--muted);
 }
 
@@ -2001,8 +2001,8 @@ body.grok-ui #log .room-handoff-card {
   background: color-mix(in srgb, var(--accent) 8%, transparent);
 }
 body.grok-ui #log .room-handoff-head {
-  font-weight: 650;
-  font-size: 12px;
+  font-weight: var(--fw-600);
+  font-size: var(--fs-12);
   color: var(--ink);
   margin-bottom: 6px;
 }
@@ -2010,13 +2010,13 @@ body.grok-ui #log .room-handoff-row {
   display: grid;
   grid-template-columns: 5.5em 1fr;
   gap: 6px;
-  font-size: 12px;
-  line-height: 1.45;
+  font-size: var(--fs-12);
+  line-height: var(--lh-20);
   margin-top: 3px;
 }
 body.grok-ui #log .room-handoff-k {
   color: var(--muted);
-  font-weight: 600;
+  font-weight: var(--fw-600);
 }
 body.grok-ui #log .room-handoff-v { color: var(--ink); word-break: break-word; }
 body.grok-ui #log .room-handoff-v.is-miss { color: var(--danger, #b42318); }
@@ -2063,26 +2063,26 @@ body.grok-ui #log .room-confirm .rc-head {
 }
 body.grok-ui #log .room-confirm .rc-title {
   color: var(--danger-ink, var(--danger));
-  font-size: 12px;
-  font-weight: 700;
+  font-size: var(--fs-12);
+  font-weight: var(--fw-600);
   letter-spacing: .02em;
 }
 body.grok-ui #log .room-confirm .rc-who {
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--fs-12);
   white-space: nowrap;
 }
 body.grok-ui #log .room-confirm .rc-q {
   color: var(--ink);
-  font-size: 14.5px;
-  line-height: 1.75;
-  font-weight: 500;
+  font-size: var(--fs-15);
+  line-height: var(--lh-24);
+  font-weight: var(--fw-500);
 }
 body.grok-ui #log .room-confirm .rc-hint {
   margin-top: 10px;
   color: var(--muted);
-  font-size: 11.5px;
-  line-height: 1.6;
+  font-size: var(--fs-12);
+  line-height: var(--lh-24);
 }
 body.grok-ui #log .room-confirm .rc-cands {
   display: flex;
@@ -2097,7 +2097,7 @@ body.grok-ui #log .room-confirm .rc-cand {
   border-radius: 999px;
   padding: 4px 10px;
   font: inherit;
-  font-size: 12px;
+  font-size: var(--fs-12);
   cursor: pointer;
 }
 body.grok-ui #log .room-confirm .rc-cand:hover { border-color: var(--accent); color: var(--ink); }
@@ -2117,12 +2117,12 @@ body.grok-ui #log .room-report .body {
   padding: 16px 18px;
 }
 body.grok-ui #log .room-report .rr-head { margin-bottom: 8px; }
-body.grok-ui #log .room-report .rr-title { font-weight: 650; color: var(--ink); }
-body.grok-ui #log .room-report .rr-count { color: var(--muted); margin-left: 8px; font-size: 12px; }
+body.grok-ui #log .room-report .rr-title { font-weight: var(--fw-600); color: var(--ink); }
+body.grok-ui #log .room-report .rr-count { color: var(--muted); margin-left: 8px; font-size: var(--fs-12); }
 body.grok-ui #log .room-report .rr-sec { padding: 7px 0; border-top: 1px solid var(--line); }
 body.grok-ui #log .room-report .rr-sec:first-of-type { border-top: 0; }
-body.grok-ui #log .room-report .rr-sec-name { font-weight: 600; font-size: 12.5px; }
-body.grok-ui #log .room-report .rr-sec-text { color: var(--ink-2); font-size: 13px; line-height: 1.7; }
+body.grok-ui #log .room-report .rr-sec-name { font-weight: var(--fw-600); font-size: var(--fs-13); }
+body.grok-ui #log .room-report .rr-sec-text { color: var(--ink-2); font-size: var(--fs-13); line-height: var(--lh-24); }
 
 /* HTML 降级提示与源稿折叠：告诉用户「这不是乱码，源稿还在」 */
 body.grok-ui #log .rr-html-note {
@@ -2134,12 +2134,12 @@ body.grok-ui #log .rr-html-note {
   border-radius: 6px;
   background: var(--fill);
   color: var(--muted);
-  font-size: 10.5px;
-  line-height: 16px;
+  font-size: var(--fs-11);
+  line-height: var(--lh-16);
 }
-body.grok-ui #log .rr-html-note::before { content: "HTML"; color: var(--ink-2); font-weight: 700; font-size: 9.5px; letter-spacing: .04em; }
+body.grok-ui #log .rr-html-note::before { content: "HTML"; color: var(--ink-2); font-weight: var(--fw-600); font-size: var(--fs-11); letter-spacing: .04em; }
 body.grok-ui #log .rr-fold { margin-top: 10px; }
-body.grok-ui #log .rr-fold-sum { color: var(--muted); font-size: 11.5px; cursor: pointer; }
+body.grok-ui #log .rr-fold-sum { color: var(--muted); font-size: var(--fs-12); cursor: pointer; }
 body.grok-ui #log .rr-fold-body {
   max-height: 260px;
   overflow: auto;
@@ -2147,7 +2147,7 @@ body.grok-ui #log .rr-fold-body {
   padding: 10px 12px;
   background: var(--code-bg);
   border-radius: 8px;
-  font: 11.5px/1.6 var(--font-mono);
+  font: var(--fs-12)/var(--lh-24) var(--font-mono);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -2162,7 +2162,7 @@ body.grok-ui #log .room-long:not(.room-expanded) .room-body-inner {
 body.grok-ui #log .room-long .room-long-lead {
   font-size: var(--text-sm);
   color: var(--ink);
-  line-height: 1.65;
+  line-height: var(--lh-24);
   overflow-wrap: anywhere;
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -2181,15 +2181,15 @@ body.grok-ui #log .room-long-toggle {
   background: transparent;
   color: var(--muted);
   font: inherit;
-  font-size: 12px;
-  font-weight: 500;
+  font-size: var(--fs-12);
+  font-weight: var(--fw-500);
   letter-spacing: .01em;
   cursor: pointer;
   padding: 4px 9px;
   border-radius: 6px;
 }
 body.grok-ui #log .room-long-toggle:hover { color: var(--ink); background: color-mix(in srgb, var(--fill) 78%, var(--ink) 8%); }
-body.grok-ui #log .room-long-toggle::after { content: "↓"; font-size: 11px; color: var(--muted); }
+body.grok-ui #log .room-long-toggle::after { content: "↓"; font-size: var(--fs-12); color: var(--muted); }
 
 /* 3 · 指挥台：先答「现在卡在哪」，再给人看团队 */
 body.grok-ui.cmd-view #command-panel .cmd-shell {
@@ -2205,9 +2205,9 @@ body.grok-ui.cmd-view #command-panel #cmd-active .cmd-sec-head {
   border-bottom: 0;
 }
 body.grok-ui.cmd-view #command-panel #cmd-active .cmd-sec-title {
-  font-size: 13px;
+  font-size: var(--fs-13);
   color: var(--muted);
-  font-weight: 600;
+  font-weight: var(--fw-600);
   letter-spacing: .01em;
 }
 body.grok-ui.cmd-view #command-panel #cmd-active-list .cmd-card {
@@ -2220,16 +2220,16 @@ body.grok-ui.cmd-view #command-panel #cmd-active-list .cmd-card {
 }
 body.grok-ui.cmd-view #command-panel #cmd-active .cmd-card-head { align-items: flex-start; gap: 12px; }
 body.grok-ui.cmd-view #command-panel #cmd-active .cmd-card-title {
-  font-size: 17px;
-  line-height: 1.55;
-  font-weight: 650;
+  font-size: var(--fs-20);
+  line-height: var(--lh-20);
+  font-weight: var(--fw-600);
   letter-spacing: -.01em;
 }
 body.grok-ui.cmd-view #command-panel #cmd-active .cmd-card-meta {
   margin-top: 8px;
   gap: 10px;
   color: var(--muted);
-  font-size: 11.5px;
+  font-size: var(--fs-12);
 }
 body.grok-ui.cmd-view #command-panel #cmd-active .cmd-card-open,
 body.grok-ui.cmd-view #command-panel .cmd-card-answer {
@@ -2239,8 +2239,8 @@ body.grok-ui.cmd-view #command-panel .cmd-card-answer {
   border-radius: 8px;
   height: 30px;
   padding: 0 12px;
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--fs-12);
+  font-weight: var(--fw-600);
   opacity: 1;
 }
 body.grok-ui.cmd-view #command-panel #cmd-active .cmd-card-open:hover,
@@ -2256,12 +2256,12 @@ body.grok-ui.cmd-view #command-panel #cmd-standby:not([hidden]) {
   border-radius: 12px;
   background: var(--surface);
   color: var(--muted);
-  font-size: 13px;
+  font-size: var(--fs-13);
 }
 body.grok-ui.cmd-view #command-panel #cmd-standby:not([hidden])::before {
   content: "✓";
   color: var(--accent);
-  font-weight: 700;
+  font-weight: var(--fw-600);
 }
 body.grok-ui.cmd-view #command-panel #cmd-detail .cmd-section[data-bucket="needs_you"],
 body.grok-ui.cmd-view #command-panel #cmd-detail .cmd-section[data-bucket="needs_you"]:not([hidden]) {
@@ -2295,8 +2295,8 @@ body.grok-ui.cmd-view #command-panel .cmd-member-step {
   border-radius: 50%;
   border: 1px solid var(--line);
   color: var(--muted);
-  font-size: 10px;
-  font-weight: 600;
+  font-size: var(--fs-11);
+  font-weight: var(--fw-600);
   font-variant-numeric: tabular-nums;
 }
 body.grok-ui.cmd-view #command-panel .cmd-member[data-cmd-member-status="needs_you"] .cmd-member-step {
@@ -2329,7 +2329,7 @@ body.grok-ui.cmd-view #command-panel .cmd-answered-row {
 }
 body.grok-ui.cmd-view #command-panel .cmd-answered-time {
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--fs-12);
   font-variant-numeric: tabular-nums;
 }
 body.grok-ui.cmd-view #command-panel .cmd-answered-q {
@@ -2338,7 +2338,7 @@ body.grok-ui.cmd-view #command-panel .cmd-answered-q {
   white-space: nowrap;
   text-overflow: ellipsis;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--fs-12);
 }
 body.grok-ui.cmd-view #command-panel .cmd-answered-a {
   min-width: 0;
@@ -2347,13 +2347,13 @@ body.grok-ui.cmd-view #command-panel .cmd-answered-a {
   text-overflow: ellipsis;
   text-align: right;
   color: var(--ink);
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--fs-12);
+  font-weight: var(--fw-600);
 }
-body.grok-ui.cmd-view #command-panel .cmd-member-av { width: 24px; height: 24px; font-size: 11px; }
-body.grok-ui.cmd-view #command-panel .cmd-member-name { font-size: 12.5px; }
-body.grok-ui.cmd-view #command-panel .cmd-member-job { font-size: 10.5px; }
-body.grok-ui.cmd-view #command-panel .cmd-member-state { padding: 2px 6px; font-size: 10.5px; }
+body.grok-ui.cmd-view #command-panel .cmd-member-av { width: 24px; height: 24px; font-size: var(--fs-12); }
+body.grok-ui.cmd-view #command-panel .cmd-member-name { font-size: var(--fs-13); }
+body.grok-ui.cmd-view #command-panel .cmd-member-job { font-size: var(--fs-11); }
+body.grok-ui.cmd-view #command-panel .cmd-member-state { padding: 2px 6px; font-size: var(--fs-11); }
 
 @media (max-width: 900px) {
   body.grok-ui #log { padding: 20px 16px 10px !important; }
@@ -2367,8 +2367,8 @@ body.grok-ui.cmd-view #command-panel #cmd-active-context:not([hidden]) {
   display: block;
   margin: -2px 0 10px;
   color: var(--muted);
-  font-size: 12px;
-  line-height: 1.6;
+  font-size: var(--fs-12);
+  line-height: var(--lh-24);
 }
 body.grok-ui.cmd-view #command-panel #cmd-active-context::before {
   content: "↳";
@@ -2407,8 +2407,8 @@ body.grok-ui[data-panel="room"] #composer {
 body.grok-ui #log .msg.user.room-user .body {
   max-width: min(558px, 100%);
   padding: 8px 12px;
-  font-size: 14px;
-  line-height: 20px;
+  font-size: var(--fs-13);
+  line-height: var(--lh-20);
   background: var(--user-bubble);
   color: var(--on-fill);
   border-radius: 12px;
@@ -2441,7 +2441,7 @@ body.grok-ui #room-list .v16-archive-sum {
   padding: 0 10px;
   border-radius: 8px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--fs-12);
   cursor: pointer;
   list-style: none;
   user-select: none;
@@ -2451,7 +2451,7 @@ body.grok-ui #room-list .v16-archive-sum:hover { background: color-mix(in srgb, 
 body.grok-ui #room-list .v16-archive-ic {
   display: inline-block;
   width: 10px;
-  font-size: 10px;
+  font-size: var(--fs-11);
   transition: transform .15s ease;
 }
 body.grok-ui #room-list .v16-archive-fold[open] .v16-archive-ic { transform: rotate(90deg); }
@@ -2479,41 +2479,41 @@ body.grok-ui #log { overflow-anchor: none; }
    ========================================================================== */
 body.grok-ui #log .bb-md {
   white-space: normal;
-  font-size: 15.5px;
-  line-height: 1.7;
-  font-weight: 420;
+  font-size: var(--fs-15);
+  line-height: var(--lh-24);
+  font-weight: var(--fw-400);
 }
 body.grok-ui #log .bb-md p { margin: 0 0 14px; }
 body.grok-ui #log .bb-md h1 {
-  font-size: 20px;
-  line-height: 1.36;
-  font-weight: 650;
+  font-size: var(--fs-20);
+  line-height: var(--lh-16);
+  font-weight: var(--fw-600);
   letter-spacing: -0.01em;
   margin: 0 0 10px;
 }
 body.grok-ui #log .bb-md h2 {
-  font-size: 17px;
-  line-height: 1.45;
-  font-weight: 620;
+  font-size: var(--fs-20);
+  line-height: var(--lh-20);
+  font-weight: var(--fw-600);
   margin: 24px 0 8px;
 }
 body.grok-ui #log .bb-md h3 {
-  font-size: 15.5px;
-  line-height: 1.5;
-  font-weight: 600;
+  font-size: var(--fs-15);
+  line-height: var(--lh-20);
+  font-weight: var(--fw-600);
   margin: 18px 0 6px;
 }
 body.grok-ui #log .bb-md h4 {
-  font-size: 15px;
-  line-height: 1.5;
-  font-weight: 600;
+  font-size: var(--fs-15);
+  line-height: var(--lh-20);
+  font-weight: var(--fw-600);
   margin: 16px 0 6px;
 }
 body.grok-ui #log .bb-md ul,
 body.grok-ui #log .bb-md ol { margin: 2px 0 14px; padding-left: 1.35em; }
-body.grok-ui #log .bb-md li { margin: 0 0 6px; line-height: 1.7; }
+body.grok-ui #log .bb-md li { margin: 0 0 6px; line-height: var(--lh-24); }
 body.grok-ui #log .bb-md li:last-child { margin-bottom: 0; }
-body.grok-ui #log .bb-md strong { font-weight: 600; color: var(--ink); }
+body.grok-ui #log .bb-md strong { font-weight: var(--fw-600); color: var(--ink); }
 body.grok-ui #log .bb-md blockquote {
   margin: 14px 0;
   padding: 8px 12px;
@@ -2523,11 +2523,11 @@ body.grok-ui #log .bb-md blockquote {
   color: var(--ink-2);
 }
 body.grok-ui #log .bb-md table {
-  font-size: 13.5px;
-  line-height: 1.55;
+  font-size: var(--fs-13);
+  line-height: var(--lh-20);
   margin: 14px 0;
 }
-body.grok-ui #log .bb-md th { font-weight: 600; }
+body.grok-ui #log .bb-md th { font-weight: var(--fw-600); }
 
 body.grok-ui #log .room-thread { gap: 18px; }
 body.grok-ui #log .room-thread .msg { margin-top: 0 !important; margin-bottom: 0 !important; }
@@ -2573,8 +2573,8 @@ body.grok-ui #v16-more-btn {
   color: color-mix(in srgb, var(--ink) 66%, transparent);
 }
 #account-popup .ap-tile-tx {
-  font-size: 11.5px;
-  line-height: 14px;
+  font-size: var(--fs-12);
+  line-height: var(--lh-16);
   white-space: nowrap;
 }
 
@@ -2603,8 +2603,8 @@ body.grok-ui #log .msg.user.room-user .body {
   width: fit-content;
   max-width: min(78%, 520px);
   padding: 10px 15px;
-  font-size: 14.5px;
-  line-height: 1.62;
+  font-size: var(--fs-15);
+  line-height: var(--lh-24);
   border-radius: 14px;
 }
 body.grok-ui #log .msg.user.room-user .body > p:last-child { margin-bottom: 0; }
@@ -2639,27 +2639,27 @@ body.grok-ui #composer { max-width: min(720px, 100%) !important; }
 
 /* 正文：15px / 1.7，标题只做 17/16/15.5 的轻阶梯；豆包不是大标题排版。 */
 body.grok-ui #log .bb-md {
-  font-size: 15px;
-  line-height: 1.7;
-  font-weight: 400;
+  font-size: var(--fs-15);
+  line-height: var(--lh-24);
+  font-weight: var(--fw-400);
   color: var(--ink);
 }
 body.grok-ui #log .bb-md h1 {
-  font-size: 17px;
-  line-height: 1.45;
-  font-weight: 600;
+  font-size: var(--fs-20);
+  line-height: var(--lh-20);
+  font-weight: var(--fw-600);
   margin: 0 0 12px;
 }
 body.grok-ui #log .bb-md h2 {
-  font-size: 16px;
-  line-height: 1.5;
-  font-weight: 600;
+  font-size: var(--fs-15);
+  line-height: var(--lh-20);
+  font-weight: var(--fw-600);
   margin: 20px 0 8px;
 }
 body.grok-ui #log .bb-md h3 {
-  font-size: 15.5px;
-  line-height: 1.5;
-  font-weight: 600;
+  font-size: var(--fs-15);
+  line-height: var(--lh-20);
+  font-weight: var(--fw-600);
   margin: 16px 0 6px;
 }
 body.grok-ui #log .bb-md p { margin: 0 0 10px; }
@@ -2682,9 +2682,9 @@ body.grok-ui #log .msg.user.room-user .body {
   max-width: min(72%, 560px);
   padding: 9px 13px;
   border-radius: 12px;
-  font-size: 14.5px;
-  line-height: 1.62;
-  font-weight: 400;
+  font-size: var(--fs-15);
+  line-height: var(--lh-24);
+  font-weight: var(--fw-400);
 }
 body.grok-ui #log .msg.user .body * { color: inherit !important; }
 body.grok-ui #log .msg.user .body > p:last-child { margin-bottom: 0; }
@@ -2692,7 +2692,7 @@ body.grok-ui #log .msg.user .body > p:last-child { margin-bottom: 0; }
 /* 身份行/时间统一压到 12px，别抢正文。 */
 body.grok-ui #log .msg .meta,
 body.grok-ui #log .msg .msg-meta,
-body.grok-ui #log .msg .room-speaker { font-size: 12px; color: var(--muted); }
+body.grok-ui #log .msg .room-speaker { font-size: var(--fs-12); color: var(--muted); }
 
 /* ── 弹框：893×615 这类窄窗必须完整落在视口内，内部自己滚 ─────────── */
 @media (max-width: 1100px), (max-height: 760px) {
@@ -2778,7 +2778,7 @@ body.grok-ui .bb-modal.bb-raise { z-index: 90 !important; }
     width: auto !important;
     min-width: 0;
     padding: 6px 10px;
-    font-size: 12px;
+    font-size: var(--fs-12);
     white-space: nowrap;
   }
   body.grok-ui #settings-sheet #settings-tabs .v16-settings-foot { display: none !important; }
@@ -2843,8 +2843,8 @@ body.grok-ui #composer #composer-more[hidden] { display: none !important; }
 body.grok-ui #composer #composer-more .cm-title {
   padding: 6px 10px 5px;
   color: var(--faint);
-  font-size: 11px;
-  font-weight: 600;
+  font-size: var(--fs-12);
+  font-weight: var(--fw-600);
   letter-spacing: .02em;
 }
 body.grok-ui #composer #composer-more .cm-item {
@@ -2881,20 +2881,20 @@ body.grok-ui #composer #composer-more .cm-copy {
   flex-direction: column;
   gap: 2px;
 }
-body.grok-ui #composer #composer-more .cm-copy b { font-size: 13px; font-weight: 600; line-height: 1.35; }
+body.grok-ui #composer #composer-more .cm-copy b { font-size: var(--fs-13); font-weight: var(--fw-600); line-height: var(--lh-16); }
 body.grok-ui #composer #composer-more .cm-copy em {
   font-style: normal;
-  font-size: 11px;
-  line-height: 1.4;
+  font-size: var(--fs-12);
+  line-height: var(--lh-16);
   color: var(--muted);
 }
 body.grok-ui #composer #composer-more .cm-state {
   flex: 0 0 auto;
   margin-left: 4px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--fs-12);
 }
-body.grok-ui #composer #composer-more .cm-item[aria-pressed="true"] .cm-state { color: var(--ink); font-weight: 600; }
+body.grok-ui #composer #composer-more .cm-item[aria-pressed="true"] .cm-state { color: var(--ink); font-weight: var(--fw-600); }
 body.grok-ui #composer #composer-more .cm-sep {
   height: 1px;
   margin: 4px 8px;
@@ -2918,7 +2918,7 @@ body.grok-ui #computer-rail .cr-link {
   background: transparent;
   color: var(--muted);
   font: inherit;
-  font-size: 11.5px;
+  font-size: var(--fs-12);
   padding: 4px 6px;
   border-radius: 6px;
   cursor: pointer;
@@ -2932,17 +2932,17 @@ body.grok-ui #computer-rail .cr-icon-btn {
   border-radius: 7px;
   background: transparent;
   color: var(--muted);
-  font-size: 16px;
+  font-size: var(--fs-15);
   line-height: 1;
   cursor: pointer;
 }
 body.grok-ui #computer-rail .cr-icon-btn:hover { background: var(--accent-soft); color: var(--ink); }
-body.grok-ui #computer-rail .panel-title { font-size: 14px; font-weight: 650; }
+body.grok-ui #computer-rail .panel-title { font-size: var(--fs-13); font-weight: var(--fw-600); }
 body.grok-ui #computer-rail .cr-purpose {
   margin: 5px 0 0;
   color: var(--muted);
-  font-size: 11.5px;
-  line-height: 1.55;
+  font-size: var(--fs-12);
+  line-height: var(--lh-20);
 }
 body.grok-ui #computer-rail .cr-bots { padding: 10px 16px 0 !important; }
 body.grok-ui #computer-rail .cr-frame {
@@ -2982,18 +2982,18 @@ body.grok-ui #computer-rail .cr-empty-ic {
   background: var(--surface);
   color: var(--muted);
 }
-body.grok-ui #computer-rail .cr-frame-empty b { color: var(--ink); font-size: 12.5px; font-weight: 600; }
+body.grok-ui #computer-rail .cr-frame-empty b { color: var(--ink); font-size: var(--fs-13); font-weight: var(--fw-600); }
 body.grok-ui #computer-rail .cr-frame-empty em {
   max-width: 220px;
   font-style: normal;
-  font-size: 11px;
-  line-height: 1.5;
+  font-size: var(--fs-12);
+  line-height: var(--lh-20);
 }
 body.grok-ui #computer-rail .cr-meta {
   padding: 7px 16px 0;
   color: var(--muted);
-  font-size: 11px;
-  line-height: 1.5;
+  font-size: var(--fs-12);
+  line-height: var(--lh-20);
 }
 body.grok-ui #computer-rail .cr-section-head {
   display: flex;
@@ -3001,30 +3001,30 @@ body.grok-ui #computer-rail .cr-section-head {
   justify-content: space-between;
   padding: 14px 16px 0;
   color: var(--ink);
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--fs-12);
+  font-weight: var(--fw-600);
 }
-body.grok-ui #computer-rail .cr-section-hint { color: var(--faint); font-size: 10.5px; font-weight: 400; }
+body.grok-ui #computer-rail .cr-section-hint { color: var(--faint); font-size: var(--fs-11); font-weight: var(--fw-400); }
 body.grok-ui #computer-rail .cr-activity {
   display: flex;
   flex-direction: column;
   gap: 7px;
   padding: 7px 16px 0;
   color: var(--muted);
-  font-size: 11.5px;
-  line-height: 1.5;
+  font-size: var(--fs-12);
+  line-height: var(--lh-20);
 }
 body.grok-ui #computer-rail .cr-act-row { display: flex; align-items: baseline; gap: 7px; }
 body.grok-ui #computer-rail .cr-act-time {
   flex: 0 0 auto;
   color: var(--faint);
-  font-size: 10.5px;
+  font-size: var(--fs-11);
   font-variant-numeric: tabular-nums;
 }
 body.grok-ui #computer-rail .cr-act-what { color: var(--ink); flex: 0 0 auto; }
 body.grok-ui #computer-rail .cr-act-detail { color: var(--muted); min-width: 0; }
 body.grok-ui #computer-rail .cr-actions { padding: 10px 16px 12px !important; }
-body.grok-ui #computer-rail .cr-leave-note { padding: 0 16px 14px; color: var(--faint); font-size: 10.5px; line-height: 1.5; }
+body.grok-ui #computer-rail .cr-leave-note { padding: 0 16px 14px; color: var(--faint); font-size: var(--fs-11); line-height: var(--lh-20); }
 
 /* ui_chrome 把 #voicechat-btn 全局隐藏了（它原本是 composer 胶囊里的按钮）；
    plus 菜单里的“语音对话”是另一处入口，必须显式恢复。 */
@@ -3142,8 +3142,8 @@ body.grok-ui #composer .v16-composer-card .row {
 }
 body.grok-ui #composer .v16-composer-card .row textarea {
   min-height: 24px;
-  font-size: 16px;
-  line-height: 24px;
+  font-size: var(--fs-15);
+  line-height: var(--lh-24);
   color: var(--ink);
 }
 body.grok-ui #composer .v16-composer-card .row textarea::placeholder {
@@ -3162,7 +3162,7 @@ body.grok-ui #composer .v16-composer-card #attach-btn {
   border-radius: 8px;
   background: transparent !important;
   color: var(--ink);
-  font-size: 22px;
+  font-size: var(--fs-20);
 }
 body.grok-ui #composer .v16-composer-card #attach-btn::after {
   content: "";
@@ -3191,8 +3191,8 @@ body.grok-ui #composer .v16-model-chip {
   border-radius: 8px;
   background: #eef3ff;
   color: #2b6de8;
-  font-size: 13px;
-  font-weight: 500;
+  font-size: var(--fs-13);
+  font-weight: var(--fw-500);
   gap: 4px;
 }
 body.grok-ui #composer .v16-model-chip:hover {
@@ -3202,7 +3202,7 @@ body.grok-ui #composer .v16-model-chip:hover {
 body.grok-ui #composer .v16-model-chip::after {
   content: "⌄";
   color: #7b95c9;
-  font-size: 10px;
+  font-size: var(--fs-11);
 }
 
 body.grok-ui #composer .v16-composer-card #voice-btn {
@@ -3288,8 +3288,8 @@ body.grok-ui #log .msg.user > .body {
   max-width: 520px !important;
   padding: 9px 14px;
   border-radius: 12px;
-  font-size: 14.5px;
-  line-height: 1.62;
+  font-size: var(--fs-15);
+  line-height: var(--lh-24);
 }
 body.grok-ui #log .msg.user > .v16-user-time {
   top: -18px;
@@ -3349,8 +3349,8 @@ body.grok-ui #log .msg.user { margin-right: 40px !important; }
   margin-top: 8px;
 }
 .ca-gh-status {
-  font-size: 12px;
-  line-height: 1.5;
+  font-size: var(--fs-12);
+  line-height: var(--lh-20);
   padding: 8px 10px;
   border-radius: 9px;
   background: #f6f7f9;
@@ -3362,7 +3362,7 @@ body.grok-ui #log .msg.user { margin-right: 40px !important; }
 .ca-gh-field { display: flex; align-items: center; gap: 8px; }
 .ca-gh-field label {
   flex: 0 0 auto;
-  font-size: 12px;
+  font-size: var(--fs-12);
   color: #4b5563;
   min-width: 32px;
 }
@@ -3375,7 +3375,7 @@ body.grok-ui #log .msg.user { margin-right: 40px !important; }
   background: #fff;
   color: #111827;
   font: inherit;
-  font-size: 13px;
+  font-size: var(--fs-13);
   padding: 9px 10px;
   outline: none;
 }
@@ -3384,12 +3384,12 @@ body.grok-ui #log .msg.user { margin-right: 40px !important; }
 .ca-gh-title:focus,
 .ca-gh-body:focus { border-color: #7aa2f7; box-shadow: 0 0 0 3px rgba(59,130,246,.12); }
 .ca-gh-title { height: 38px; }
-.ca-gh-body { resize: vertical; min-height: 84px; line-height: 1.55; }
+.ca-gh-body { resize: vertical; min-height: 84px; line-height: var(--lh-20); }
 .ca-gh-auto {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 12px;
+  font-size: var(--fs-12);
   color: #4b5563;
   user-select: none;
 }
@@ -3400,8 +3400,8 @@ body.grok-ui #log .msg.user { margin-right: 40px !important; }
   border-radius: 10px;
   background: #1f6feb;
   color: #fff;
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--fs-13);
+  font-weight: var(--fw-600);
   padding: 9px 14px;
   cursor: pointer;
 }
@@ -3411,13 +3411,13 @@ body.grok-ui #log .msg.user { margin-right: 40px !important; }
   border-radius: 10px;
   background: #fff;
   color: #374151;
-  font-size: 12px;
+  font-size: var(--fs-12);
   padding: 8px 11px;
   cursor: pointer;
 }
 .ca-gh-result {
-  font-size: 12px;
-  line-height: 1.55;
+  font-size: var(--fs-12);
+  line-height: var(--lh-20);
   border-radius: 9px;
   padding: 9px 10px;
   background: #f6f7f9;
@@ -3425,7 +3425,7 @@ body.grok-ui #log .msg.user { margin-right: 40px !important; }
 }
 .ca-gh-result[data-tone="ok"] { background: #eef8f1; color: #1d6b3a; }
 .ca-gh-result[data-tone="bad"] { background: #fff4f2; color: #a63b2a; }
-.ca-gh-result a { color: #1f6feb; text-decoration: none; font-weight: 600; }
+.ca-gh-result a { color: #1f6feb; text-decoration: none; font-weight: var(--fw-600); }
 .ca-gh-group { margin-top: 4px; }
 .ca-gh-group.bad { color: #a63b2a; }
 .ca-gh-open-group {
@@ -3434,13 +3434,13 @@ body.grok-ui #log .msg.user { margin-right: 40px !important; }
   border-radius: 7px;
   background: #f3f7ff;
   color: #1f6feb;
-  font-size: 11px;
+  font-size: var(--fs-12);
   padding: 2px 7px;
   cursor: pointer;
 }
 .ca-gh-tools-mini {
-  font-size: 11.5px;
-  line-height: 1.5;
+  font-size: var(--fs-12);
+  line-height: var(--lh-20);
   color: #6b7280;
   padding: 8px 0 2px;
   border-top: 1px dashed #eceef2;
@@ -3450,7 +3450,7 @@ body.grok-ui #log .msg.user { margin-right: 40px !important; }
 .ca-gh-pr > summary {
   cursor: pointer;
   list-style: none;
-  font-size: 12px;
+  font-size: var(--fs-12);
   color: #4b5563;
   padding: 2px 0;
 }
@@ -3465,20 +3465,20 @@ body.grok-ui #log .msg.user { margin-right: 40px !important; }
   border-radius: 10px;
   background: #fff;
   font: inherit;
-  font-size: 12.5px;
+  font-size: var(--fs-13);
   padding: 8px 10px;
   outline: none;
 }
 .ca-gh-pr-input { height: 34px; }
-.ca-gh-pr-body { resize: vertical; min-height: 68px; line-height: 1.5; }
+.ca-gh-pr-body { resize: vertical; min-height: 68px; line-height: var(--lh-20); }
 .ca-gh-pr-create {
   align-self: flex-start;
   border: 0;
   border-radius: 9px;
   background: #1f6feb;
   color: #fff;
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--fs-12);
+  font-weight: var(--fw-600);
   padding: 7px 12px;
   cursor: pointer;
 }
@@ -3517,22 +3517,22 @@ body.grok-ui.cmd-view #cmd-overview .cmd-ov-head {
   gap: 16px;
 }
 body.grok-ui.cmd-view #cmd-overview .cmd-ov-kicker {
-  font-size: 10px;
-  font-weight: 700;
+  font-size: var(--fs-11);
+  font-weight: var(--fw-600);
   letter-spacing: .12em;
   text-transform: uppercase;
   color: var(--muted);
 }
 body.grok-ui.cmd-view #cmd-overview .cmd-ov-title {
   margin-top: 3px;
-  font-size: 21px;
-  line-height: 1.2;
-  font-weight: 650;
+  font-size: var(--fs-20);
+  line-height: var(--lh-16);
+  font-weight: var(--fw-600);
   letter-spacing: -.01em;
 }
 body.grok-ui.cmd-view #cmd-overview .cmd-ov-sub {
   margin-top: 5px;
-  font-size: 12px;
+  font-size: var(--fs-12);
   color: var(--muted);
 }
 body.grok-ui.cmd-view #cmd-overview .cmd-ov-chat {
@@ -3543,7 +3543,7 @@ body.grok-ui.cmd-view #cmd-overview .cmd-ov-chat {
   border-radius: 9px;
   background: var(--bg1);
   color: var(--ink);
-  font-size: 12px;
+  font-size: var(--fs-12);
   cursor: pointer;
 }
 body.grok-ui.cmd-view #cmd-overview .cmd-ov-chat:hover { background: var(--fill); }
@@ -3573,7 +3573,7 @@ body.grok-ui.cmd-view #cmd-overview .cmd-ov-metric.is-on {
   border-color: color-mix(in srgb, var(--accent) 42%, var(--line));
 }
 body.grok-ui.cmd-view #cmd-overview .cmd-ov-label {
-  font-size: 12px;
+  font-size: var(--fs-12);
   color: var(--muted);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -3581,9 +3581,9 @@ body.grok-ui.cmd-view #cmd-overview .cmd-ov-label {
 }
 body.grok-ui.cmd-view #cmd-overview .cmd-ov-value {
   flex: 0 0 auto;
-  font-size: 19px;
+  font-size: var(--fs-20);
   line-height: 1;
-  font-weight: 650;
+  font-weight: var(--fw-600);
   font-variant-numeric: tabular-nums;
 }
 body.grok-ui.cmd-view #cmd-overview .cmd-ov-metric[data-tone="danger"] .cmd-ov-value { color: var(--danger); }
@@ -3626,11 +3626,11 @@ body.grok-ui.cmd-view #command-panel .cmd-work-heading {
   gap: 8px;
 }
 body.grok-ui.cmd-view #command-panel .cmd-work-title {
-  font-size: 14px;
-  font-weight: 650;
+  font-size: var(--fs-13);
+  font-weight: var(--fw-600);
 }
 body.grok-ui.cmd-view #command-panel .cmd-work-count {
-  font-size: 11px;
+  font-size: var(--fs-12);
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
@@ -3648,14 +3648,14 @@ body.grok-ui.cmd-view #command-panel #cmd-buckets .cmd-tab {
   border-radius: 8px;
   background: transparent;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--fs-12);
   gap: 5px;
 }
 body.grok-ui.cmd-view #command-panel #cmd-buckets .cmd-tab:hover { background: var(--fill); color: var(--ink); }
 body.grok-ui.cmd-view #command-panel #cmd-buckets .cmd-tab-on {
   background: var(--accent-soft, var(--input-bg));
   color: var(--ink);
-  font-weight: 600;
+  font-weight: var(--fw-600);
 }
 body.grok-ui.cmd-view #command-panel #cmd-detail { margin-top: 12px; }
 body.grok-ui.cmd-view #command-panel .cmd-section { margin: 0; }
@@ -3683,9 +3683,9 @@ body.grok-ui.cmd-view #command-panel .cmd-standby:not([hidden]) {
   border-radius: 10px;
   background: color-mix(in srgb, #2f9e62 6%, var(--surface));
   color: color-mix(in srgb, #2f9e62 70%, var(--ink));
-  font-size: 12px;
+  font-size: var(--fs-12);
 }
-body.grok-ui.cmd-view #command-panel .cmd-standby:not([hidden])::before { content: "✓"; font-weight: 700; }
+body.grok-ui.cmd-view #command-panel .cmd-standby:not([hidden])::before { content: "✓"; font-weight: var(--fw-600); }
 body.grok-ui.cmd-view #command-panel .cmd-empty-state:not([hidden]) {
   padding: 26px 16px 22px;
   border: 0;
@@ -3705,10 +3705,10 @@ body.grok-ui.cmd-view #command-panel .cmd-empty-ic {
   border-radius: 50%;
   background: var(--fill);
   color: var(--muted);
-  font-size: 19px;
+  font-size: var(--fs-20);
 }
-body.grok-ui.cmd-view #command-panel .cmd-empty-title { font-size: 14px; font-weight: 650; }
-body.grok-ui.cmd-view #command-panel .cmd-empty-desc { font-size: 12px; color: var(--muted); max-width: 360px; }
+body.grok-ui.cmd-view #command-panel .cmd-empty-title { font-size: var(--fs-13); font-weight: var(--fw-600); }
+body.grok-ui.cmd-view #command-panel .cmd-empty-desc { font-size: var(--fs-12); color: var(--muted); max-width: 360px; }
 body.grok-ui.cmd-view #command-panel .cmd-empty-cta {
   margin-top: 6px;
   padding: 7px 13px;
@@ -3716,13 +3716,13 @@ body.grok-ui.cmd-view #command-panel .cmd-empty-cta {
   border-radius: 9px;
   background: var(--accent-soft, var(--input-bg));
   color: var(--accent);
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--fs-12);
+  font-weight: var(--fw-600);
   cursor: pointer;
 }
 body.grok-ui.cmd-view #command-panel .cmd-empty-cta:hover { background: color-mix(in srgb, var(--accent) 14%, var(--surface)); }
 body.grok-ui.cmd-view #command-panel .cmd-work-done { margin-top: 10px; }
-body.grok-ui.cmd-view #command-panel .cmd-work-done .cmd-fold-summary { font-size: 12px; }
+body.grok-ui.cmd-view #command-panel .cmd-work-done .cmd-fold-summary { font-size: var(--fs-12); }
 
 /* 右栏：人 / 自动化 / 刚答过 —— 固定成三张信息卡，不再和任务抢宽度 */
 body.grok-ui.cmd-view #command-panel .cmd-side-card {
@@ -3733,7 +3733,7 @@ body.grok-ui.cmd-view #command-panel .cmd-side-card {
   background: var(--surface);
 }
 body.grok-ui.cmd-view #command-panel .cmd-side-card .cmd-sec-head { margin-bottom: 9px; }
-body.grok-ui.cmd-view #command-panel .cmd-side-card .cmd-sec-title { font-size: 13px; }
+body.grok-ui.cmd-view #command-panel .cmd-side-card .cmd-sec-title { font-size: var(--fs-13); }
 body.grok-ui.cmd-view #command-panel #cmd-members { margin: 0; }
 body.grok-ui.cmd-view #command-panel #cmd-members-list {
   display: flex !important;
@@ -3762,7 +3762,7 @@ body.grok-ui.cmd-view #command-panel .cmd-duty-card .cmd-fold-summary::-webkit-d
 body.grok-ui.cmd-view #command-panel .cmd-duty-card .cmd-fold-summary::before {
   content: "▸";
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--fs-12);
 }
 body.grok-ui.cmd-view #command-panel .cmd-duty-card[open] .cmd-fold-summary::before { content: "▾"; }
 body.grok-ui.cmd-view #command-panel #cmd-duty-list { margin-top: 10px; gap: 6px; }
@@ -3773,8 +3773,8 @@ body.grok-ui.cmd-view #command-panel #cmd-duty-list .frame-box {
   padding: 8px 9px;
   margin: 0;
 }
-body.grok-ui.cmd-view #command-panel #cmd-duty-list .cmd-line { font-size: 12px; line-height: 1.4; }
-body.grok-ui.cmd-view #command-panel #cmd-duty-list .cmd-sub { font-size: 11px; margin-top: 3px; }
+body.grok-ui.cmd-view #command-panel #cmd-duty-list .cmd-line { font-size: var(--fs-12); line-height: var(--lh-16); }
+body.grok-ui.cmd-view #command-panel #cmd-duty-list .cmd-sub { font-size: var(--fs-12); margin-top: 3px; }
 body.grok-ui.cmd-view #command-panel #cmd-settled-list { gap: 5px; }
 body.grok-ui.cmd-view #command-panel .cmd-settled .cmd-answered-row {
   padding: 7px 8px;
@@ -3815,7 +3815,7 @@ body.grok-ui.cmd-view #command-panel #cmd-detail .cmd-empty {
   border-radius: 10px;
   background: var(--bg1);
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--fs-12);
   padding: 12px 14px;
 }
 /* 当前选中的指标要有明确锚点，而不是一层几乎看不出的浅灰。 */
@@ -3828,11 +3828,11 @@ body.grok-ui.cmd-view #cmd-overview .cmd-ov-actions { display: flex; gap: 7px; a
 body.grok-ui.cmd-view #cmd-overview .cmd-ov-ghost {
   height: 30px; padding: 0 11px;
   border: 1px solid var(--line); border-radius: 9px;
-  background: transparent; color: var(--muted); font-size: 12px; cursor: pointer;
+  background: transparent; color: var(--muted); font-size: var(--fs-12); cursor: pointer;
 }
 body.grok-ui.cmd-view #cmd-overview .cmd-ov-ghost:hover { color: var(--ink); background: var(--fill); }
 body.grok-ui.cmd-view #cmd-overview .cmd-ov-chat {
-  background: var(--ink); color: var(--bg0); border-color: transparent; font-weight: 600;
+  background: var(--ink); color: var(--bg0); border-color: transparent; font-weight: var(--fw-600);
 }
 body.grok-ui.cmd-view #cmd-overview .cmd-ov-chat:hover { background: var(--ink-2); }
 body.grok-ui.cmd-view #command-panel .cmd-work-done[open] .cmd-fold-summary { margin-bottom: 6px; }
@@ -3841,8 +3841,8 @@ body.grok-ui.cmd-view #command-panel .cmd-work-done .cmd-review-row {
   border-radius: 0; background: transparent; padding: 9px 2px;
 }
 body.grok-ui.cmd-view #command-panel .cmd-work-done .cmd-review-row:first-child { border-top: 0; }
-body.grok-ui.cmd-view #command-panel .cmd-work-done .cmd-line { font-size: 12.5px; line-height: 1.45; }
-body.grok-ui.cmd-view #command-panel .cmd-work-done .cmd-sub { font-size: 11px; margin-top: 3px; }
+body.grok-ui.cmd-view #command-panel .cmd-work-done .cmd-line { font-size: var(--fs-13); line-height: var(--lh-20); }
+body.grok-ui.cmd-view #command-panel .cmd-work-done .cmd-sub { font-size: var(--fs-12); margin-top: 3px; }
 
 /* 「要你拍板」只在首屏那张红色卡出现一次；桶里的同名分区收起，避免同一问
    在首屏和任务列表里各画一遍。点这个 tab 时首屏会展开全部待办。 */
@@ -3874,7 +3874,7 @@ body.grok-ui.cmd-view #room-list .agent-item.sess-row.is-cmd-scope {
   box-shadow: inset 3px 0 0 var(--accent);
 }
 body.grok-ui.cmd-view #room-list .agent-item.sess-row.is-cmd-scope .name {
-  font-weight: 650;
+  font-weight: var(--fw-600);
   color: var(--ink);
 }
 body.grok-ui.cmd-view #room-list .agent-item.sess-row.is-cmd-scope .meta {
@@ -3893,7 +3893,7 @@ body.grok-ui.cmd-view #cmd-overview .cmd-ov-icon {
   border-radius: 50%;
   background: transparent;
   color: var(--muted);
-  font-size: 15px;
+  font-size: var(--fs-15);
   line-height: 1;
   cursor: pointer;
 }
@@ -3926,8 +3926,8 @@ body.grok-ui.cmd-view #command-panel #cmd-duty-list .cmd-duty-group-name {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 11px;
-  font-weight: 650;
+  font-size: var(--fs-12);
+  font-weight: var(--fw-600);
   color: var(--muted);
 }
 body.grok-ui.cmd-view #command-panel #cmd-duty-list .cmd-duty-config-btn {
@@ -3937,7 +3937,7 @@ body.grok-ui.cmd-view #command-panel #cmd-duty-list .cmd-duty-config-btn {
   border-radius: 6px;
   background: transparent;
   color: var(--accent);
-  font-size: 10.5px;
+  font-size: var(--fs-11);
   cursor: pointer;
 }
 body.grok-ui.cmd-view #command-panel #cmd-duty-list .cmd-duty-config-btn:hover {
@@ -3945,8 +3945,8 @@ body.grok-ui.cmd-view #command-panel #cmd-duty-list .cmd-duty-config-btn:hover {
 }
 body.grok-ui.cmd-view #command-panel #cmd-duty-list .cmd-duty-empty {
   color: var(--muted);
-  font-size: 12px;
-  line-height: 1.5;
+  font-size: var(--fs-12);
+  line-height: var(--lh-20);
 }
 body.grok-ui.cmd-view #command-panel #cmd-duty-list .cmd-duty-config {
   display: flex;
@@ -3958,7 +3958,7 @@ body.grok-ui.cmd-view #command-panel #cmd-duty-list .cmd-duty-config {
 }
 body.grok-ui.cmd-view #command-panel #cmd-duty-list .cmd-duty-config-label {
   flex: 0 0 auto;
-  font-size: 11px;
+  font-size: var(--fs-12);
   color: var(--muted);
 }
 body.grok-ui.cmd-view #command-panel #cmd-duty-list .cmd-duty-select {
@@ -3969,7 +3969,7 @@ body.grok-ui.cmd-view #command-panel #cmd-duty-list .cmd-duty-select {
   border-radius: 8px;
   background: var(--surface);
   color: var(--ink);
-  font-size: 11.5px;
+  font-size: var(--fs-12);
   padding: 0 6px;
 }
 body.grok-ui.cmd-view #command-panel #cmd-duty-list .cmd-duty-config-go {
@@ -3980,8 +3980,8 @@ body.grok-ui.cmd-view #command-panel #cmd-duty-list .cmd-duty-config-go {
   border-radius: 8px;
   background: var(--accent-soft, var(--input-bg));
   color: var(--accent);
-  font-size: 11.5px;
-  font-weight: 600;
+  font-size: var(--fs-12);
+  font-weight: var(--fw-600);
   cursor: pointer;
 }
 body.grok-ui.cmd-view #command-panel #cmd-duty-list .cmd-duty-config-go:hover {
@@ -4005,20 +4005,20 @@ body.grok-ui.cmd-view #command-panel #cmd-duty-list .cmd-duty-config-go:hover {
   border-radius: 10px;
   background: #eef8f1;
   color: #1d6b3a;
-  font: 700 12px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+  font: var(--fw-600) var(--fs-12)/1 ui-monospace, SFMono-Regular, Menlo, monospace;
   letter-spacing: .02em;
 }
 .ca-gh-auth-headtext { min-width: 0; }
 .ca-gh-auth-name {
-  font-size: 13px;
-  font-weight: 650;
+  font-size: var(--fs-13);
+  font-weight: var(--fw-600);
   color: var(--ink);
-  line-height: 1.3;
+  line-height: var(--lh-16);
 }
 .ca-gh-auth-desc {
   margin-top: 3px;
-  font-size: 11.5px;
-  line-height: 1.55;
+  font-size: var(--fs-12);
+  line-height: var(--lh-20);
   color: #6b7280;
 }
 .ca-gh-auth-actions {
@@ -4035,8 +4035,8 @@ body.grok-ui.cmd-view #command-panel #cmd-duty-list .cmd-duty-config-go:hover {
   border-radius: 8px;
   background: #fff;
   color: #374151;
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--fs-12);
+  font-weight: var(--fw-600);
   cursor: pointer;
 }
 .ca-gh-auth-refresh:hover { background: #f6f7f9; }
@@ -4044,8 +4044,8 @@ body.grok-ui.cmd-view #command-panel #cmd-duty-list .cmd-duty-config-go:hover {
 .ca-gh-auth-hint {
   flex: 1 1 180px;
   min-width: 0;
-  font-size: 11px;
-  line-height: 1.5;
+  font-size: var(--fs-12);
+  line-height: var(--lh-20);
   color: #8b93a1;
 }
 
@@ -4075,8 +4075,8 @@ body.grok-ui #log .room-thread-empty {
   min-height: min(34vh, 280px);
   padding: 24px 16px !important;
   text-align: center;
-  font-size: 14px;
-  line-height: 1.7;
+  font-size: var(--fs-13);
+  line-height: var(--lh-24);
   color: var(--muted);
 }
 
@@ -4115,7 +4115,7 @@ body.grok-ui.cmd-view #cmd-overview .cmd-ov-metric.is-zero .cmd-ov-value,
 body.grok-ui.cmd-view #cmd-overview .cmd-ov-metric.is-zero .cmd-ov-label {
   color: var(--muted);
 }
-body.grok-ui.cmd-view #cmd-overview .cmd-ov-metric.is-zero .cmd-ov-value { font-weight: 600; }
+body.grok-ui.cmd-view #cmd-overview .cmd-ov-metric.is-zero .cmd-ov-value { font-weight: var(--fw-600); }
 
 /* 跨群提醒现在在 shell 级：宽度和两栏总宽一致，边距不再叠在 main-col 里。 */
 body.grok-ui.cmd-view #cmd-other-rooms { margin: -2px 0 0; }
@@ -4128,24 +4128,24 @@ body.grok-ui.cmd-view #command-panel #cmd-duty .cmd-fold-count {
   border-radius: 999px;
   background: var(--fill);
   color: var(--muted);
-  font-size: 10.5px;
-  font-weight: 600;
+  font-size: var(--fs-11);
+  font-weight: var(--fw-600);
   font-variant-numeric: tabular-nums;
 }
 body.grok-ui.cmd-view #command-panel #cmd-duty-list .cmd-duty-scope {
   padding: 1px 1px 7px;
   color: var(--muted);
-  font-size: 11px;
-  line-height: 1.45;
+  font-size: var(--fs-12);
+  line-height: var(--lh-20);
   letter-spacing: .01em;
   font-variant-numeric: tabular-nums;
 }
 
 /* 分组头：名字 / 归档徽标 / 管理，一行内不抢。 */
 body.grok-ui.cmd-view #command-panel #cmd-duty-list .cmd-duty-group-name {
-  font-size: 11.5px;
+  font-size: var(--fs-12);
   color: var(--ink-2, var(--ink));
-  font-weight: 600;
+  font-weight: var(--fw-600);
 }
 body.grok-ui.cmd-view #command-panel #cmd-duty-list .cmd-duty-arch-badge {
   flex: 0 0 auto;
@@ -4154,16 +4154,16 @@ body.grok-ui.cmd-view #command-panel #cmd-duty-list .cmd-duty-arch-badge {
   border: 1px solid color-mix(in srgb, var(--line) 80%, transparent);
   border-radius: 4px;
   color: var(--muted);
-  font-size: 9px;
-  line-height: 15px;
-  font-weight: 500;
+  font-size: var(--fs-11);
+  line-height: var(--lh-16);
+  font-weight: var(--fw-500);
 }
 body.grok-ui.cmd-view #command-panel #cmd-duty-list .cmd-duty-group.is-archived .cmd-duty-group-name {
   color: var(--muted);
 }
 body.grok-ui.cmd-view #command-panel #cmd-duty-list .cmd-duty-config-btn {
   padding: 2px 6px;
-  font-size: 11px;
+  font-size: var(--fs-12);
 }
 
 /* 底部只剩一个明确动作，不再有和上方任务无关的 select。 */
@@ -4178,7 +4178,7 @@ body.grok-ui.cmd-view #command-panel #cmd-duty-list .cmd-duty-config-go {
   flex: 1 1 auto;
   padding: 0 10px;
   border-radius: 8px;
-  font-size: 11.5px;
+  font-size: var(--fs-12);
 }
 
 /* 成员名单：去掉 6 张各自带框的小卡，改成一条有分隔线的清单。 */
@@ -4199,8 +4199,8 @@ body.grok-ui.cmd-view #command-panel .cmd-member-main {
 }
 body.grok-ui.cmd-view #command-panel #cmd-members-list .cmd-member-job {
   max-width: none !important;
-  font-size: 10.5px;
-  line-height: 1.35;
+  font-size: var(--fs-11);
+  line-height: var(--lh-16);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -4210,7 +4210,7 @@ body.grok-ui.cmd-view #command-panel #cmd-members-list .cmd-member-state {
   border-radius: 999px;
   background: var(--fill);
   color: var(--muted);
-  font-size: 10px;
+  font-size: var(--fs-11);
 }
 
 /* 空闲状态不再占掉一整行的高度；它只是一个当前团队的状态，不是主视觉。 */
@@ -4266,26 +4266,26 @@ body.grok-ui #log .rr-artifact-head {
 }
 body.grok-ui #log .rr-artifact-kicker {
   color: var(--accent);
-  font-size: 11px;
-  font-weight: 700;
+  font-size: var(--fs-12);
+  font-weight: var(--fw-600);
   letter-spacing: .04em;
 }
 body.grok-ui #log .rr-artifact-meta {
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--fs-12);
   white-space: nowrap;
 }
 body.grok-ui #log .rr-artifact-title {
   color: var(--ink);
-  font-size: 17px;
-  line-height: 1.45;
-  font-weight: 700;
+  font-size: var(--fs-20);
+  line-height: var(--lh-20);
+  font-weight: var(--fw-600);
 }
 body.grok-ui #log .rr-artifact-dek {
   margin-top: 3px;
   color: var(--muted);
-  font-size: 12px;
-  line-height: 1.55;
+  font-size: var(--fs-12);
+  line-height: var(--lh-20);
 }
 body.grok-ui #log .rr-artifact-frame {
   display: block;
@@ -4311,7 +4311,7 @@ body.grok-ui #log .rr-artifact-btn {
   background: var(--surface-2);
   color: var(--ink-2);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--fs-12);
   cursor: pointer;
 }
 body.grok-ui #log .rr-artifact-btn:hover { border-color: var(--accent); color: var(--ink); }
@@ -4319,15 +4319,15 @@ body.grok-ui #log .rr-artifact-btn-main {
   background: var(--accent);
   border-color: var(--accent);
   color: #fff;
-  font-weight: 600;
+  font-weight: var(--fw-600);
 }
 body.grok-ui #log .rr-artifact-btn-main:hover { background: var(--accent-strong, var(--accent)); color: #fff; }
 body.grok-ui #log .rr-artifact-path {
   margin-top: 8px;
   color: var(--muted);
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 10.5px;
-  line-height: 1.45;
+  font-size: var(--fs-11);
+  line-height: var(--lh-20);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -4349,15 +4349,15 @@ body.grok-ui #log .room-confirm .rc-ctx-row {
 body.grok-ui #log .room-confirm .rc-ctx-label {
   flex: 0 0 78px;
   color: var(--muted);
-  font-size: 11.5px;
-  line-height: 1.6;
+  font-size: var(--fs-12);
+  line-height: var(--lh-24);
 }
 body.grok-ui #log .room-confirm .rc-ctx-value {
   flex: 1;
   min-width: 0;
   color: var(--ink-2);
-  font-size: 12px;
-  line-height: 1.6;
+  font-size: var(--fs-12);
+  line-height: var(--lh-24);
 }
 body.grok-ui #log .room-confirm .rc-artifact {
   display: flex;
@@ -4372,20 +4372,20 @@ body.grok-ui #log .room-confirm .rc-artifact {
 body.grok-ui #log .room-confirm .rc-artifact-copy { flex: 1; min-width: 0; }
 body.grok-ui #log .room-confirm .rc-artifact-kicker {
   color: var(--muted);
-  font-size: 10.5px;
+  font-size: var(--fs-11);
 }
 body.grok-ui #log .room-confirm .rc-artifact-title {
   color: var(--ink);
-  font-size: 12.5px;
-  line-height: 1.45;
-  font-weight: 600;
+  font-size: var(--fs-13);
+  line-height: var(--lh-20);
+  font-weight: var(--fw-600);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 body.grok-ui #log .room-confirm .rc-artifact-meta {
   color: var(--muted);
-  font-size: 10.5px;
+  font-size: var(--fs-11);
 }
 body.grok-ui #log .room-confirm .rc-artifact-open {
   flex: 0 0 auto;
@@ -4396,14 +4396,14 @@ body.grok-ui #log .room-confirm .rc-artifact-open {
   background: var(--surface);
   color: var(--accent);
   font: inherit;
-  font-size: 11.5px;
-  font-weight: 600;
+  font-size: var(--fs-12);
+  font-weight: var(--fw-600);
   cursor: pointer;
 }
 body.grok-ui #log .room-confirm .rc-q-label {
   margin-top: 9px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--fs-12);
   letter-spacing: .02em;
 }
 body.grok-ui #log .room-confirm .rc-q { margin-top: 3px; }
@@ -4416,8 +4416,8 @@ body.grok-ui #log .room-confirm .rc-impact {
   border-radius: 0 8px 8px 0;
   background: color-mix(in srgb, var(--accent) 7%, var(--surface));
   color: var(--ink-2);
-  font-size: 12px;
-  line-height: 1.6;
+  font-size: var(--fs-12);
+  line-height: var(--lh-24);
 }
 body.grok-ui #log .room-confirm .rc-impact-label {
   flex: 0 0 auto;
@@ -4437,8 +4437,8 @@ body.grok-ui #log .room-confirm .rc-choice {
   background: color-mix(in srgb, var(--accent) 7%, var(--surface));
   color: var(--ink);
   font: inherit;
-  font-size: 12.5px;
-  line-height: 1.4;
+  font-size: var(--fs-13);
+  line-height: var(--lh-16);
   text-align: left;
   cursor: pointer;
 }
@@ -4449,8 +4449,8 @@ body.grok-ui #log .room-confirm .rc-choice:hover {
 body.grok-ui #log .room-confirm .rc-choice-hint {
   margin-top: 6px;
   color: var(--muted);
-  font-size: 11px;
-  line-height: 1.5;
+  font-size: var(--fs-12);
+  line-height: var(--lh-20);
 }
 
 body.grok-ui .rr-artifact-sheet {
@@ -4471,10 +4471,10 @@ body.grok-ui .rr-artifact-modal-copy { flex: 1; min-width: 0; }
 body.grok-ui .rr-artifact-modal-copy h2 {
   margin: 2px 0 4px;
   color: var(--ink);
-  font-size: 19px;
-  line-height: 1.35;
+  font-size: var(--fs-20);
+  line-height: var(--lh-16);
 }
-body.grok-ui .rr-artifact-modal-meta { color: var(--muted); font-size: 12px; }
+body.grok-ui .rr-artifact-modal-meta { color: var(--muted); font-size: var(--fs-12); }
 body.grok-ui .rr-artifact-modal-tools {
   display: flex;
   align-items: center;
@@ -4487,7 +4487,7 @@ body.grok-ui .rr-artifact-modal-path {
   min-width: 0;
   color: var(--muted);
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 10.5px;
+  font-size: var(--fs-11);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -4508,7 +4508,7 @@ body.grok-ui .rr-modal-close {
   border-radius: 50%;
   background: transparent;
   color: var(--muted);
-  font-size: 20px;
+  font-size: var(--fs-20);
   line-height: 1;
   cursor: pointer;
 }
@@ -4523,10 +4523,10 @@ body.grok-ui .rr-share-sheet {
   padding: 20px 22px;
 }
 body.grok-ui .rr-share-head { display: flex; align-items: flex-start; gap: 12px; }
-body.grok-ui .rr-share-title { color: var(--ink); font-size: 17px; font-weight: 700; }
-body.grok-ui .rr-share-sub { margin-top: 3px; color: var(--muted); font-size: 12px; line-height: 1.55; }
+body.grok-ui .rr-share-title { color: var(--ink); font-size: var(--fs-20); font-weight: var(--fw-600); }
+body.grok-ui .rr-share-sub { margin-top: 3px; color: var(--muted); font-size: var(--fs-12); line-height: var(--lh-20); }
 body.grok-ui .rr-share-section { display: flex; flex-direction: column; gap: 6px; }
-body.grok-ui .rr-share-label { color: var(--muted); font-size: 11px; }
+body.grok-ui .rr-share-label { color: var(--muted); font-size: var(--fs-12); }
 body.grok-ui .rr-share-seg { display: flex; flex-wrap: wrap; gap: 6px; }
 body.grok-ui .rr-share-seg-btn {
   padding: 6px 12px;
@@ -4535,17 +4535,17 @@ body.grok-ui .rr-share-seg-btn {
   background: var(--surface);
   color: var(--ink-2);
   font: inherit;
-  font-size: 12.5px;
+  font-size: var(--fs-13);
   cursor: pointer;
 }
 body.grok-ui .rr-share-seg-btn.is-active {
   border-color: var(--accent);
   background: var(--accent-soft);
   color: var(--ink);
-  font-weight: 600;
+  font-weight: var(--fw-600);
 }
 body.grok-ui .rr-share-seg-btn:disabled { opacity: .45; cursor: default; }
-body.grok-ui .rr-share-meta { color: var(--muted); font-size: 12px; }
+body.grok-ui .rr-share-meta { color: var(--muted); font-size: var(--fs-12); }
 body.grok-ui .rr-share-preview {
   flex: 1;
   min-height: 190px;
@@ -4560,8 +4560,8 @@ body.grok-ui .rr-share-pre {
   margin: 0;
   color: var(--ink-2);
   font-family: inherit;
-  font-size: 12.5px;
-  line-height: 1.75;
+  font-size: var(--fs-13);
+  line-height: var(--lh-24);
   white-space: pre-wrap;
   word-break: break-word;
 }
@@ -4572,9 +4572,9 @@ body.grok-ui .rr-share-frame {
   border-radius: 8px;
   background: #fff;
 }
-body.grok-ui .rr-share-empty { color: var(--muted); font-size: 13px; padding: 28px 0; text-align: center; }
+body.grok-ui .rr-share-empty { color: var(--muted); font-size: var(--fs-13); padding: 28px 0; text-align: center; }
 body.grok-ui .rr-share-footer { display: flex; align-items: center; gap: 8px; }
-body.grok-ui .rr-share-status { color: var(--ok-ink, var(--accent)); font-size: 12px; }
+body.grok-ui .rr-share-status { color: var(--ok-ink, var(--accent)); font-size: var(--fs-12); }
 body.grok-ui #log .room-confirm .rc-decision {
   margin-top: 4px;
   padding: 9px 13px;
@@ -4582,21 +4582,21 @@ body.grok-ui #log .room-confirm .rc-decision {
   background: color-mix(in srgb, var(--accent) 8%, var(--surface));
   border-left: 3px solid var(--accent);
   color: var(--ink);
-  font-size: 15px;
-  line-height: 1.65;
-  font-weight: 600;
+  font-size: var(--fs-15);
+  line-height: var(--lh-24);
+  font-weight: var(--fw-600);
 }
 body.grok-ui #log .room-confirm .rc-original-label {
   margin-top: 10px;
   color: var(--muted);
-  font-size: 10.5px;
+  font-size: var(--fs-11);
 }
 body.grok-ui #log .room-confirm .rc-q-original {
   margin-top: 2px;
   color: var(--muted);
-  font-size: 12px;
-  line-height: 1.65;
-  font-weight: 400;
+  font-size: var(--fs-12);
+  line-height: var(--lh-24);
+  font-weight: var(--fw-400);
 }
 body.grok-ui .rr-artifact-sheet { height: min(88vh, 820px); }
 body.grok-ui .rr-artifact-modal-tools .bb-btn {
@@ -4617,12 +4617,12 @@ body.grok-ui #v16-object-tabs button {
   border-radius: 6px;
   background: transparent;
   color: var(--muted);
-  font: 500 12.5px/28px var(--font-ui);
+  font: var(--fw-500) var(--fs-13)/var(--lh-24) var(--font-ui);
 }
 body.grok-ui #v16-object-tabs button.on {
   background: color-mix(in srgb, var(--ink) 7%, transparent);
   color: var(--ink);
-  font-weight: 600;
+  font-weight: var(--fw-600);
 }
 body.grok-ui #v16-object-tabs button:not(.on) { opacity: .62; }
 body.grok-ui #v16-object-tabs button.on::after,
@@ -4638,11 +4638,11 @@ body.grok-ui #v16-object-filters {
 body.grok-ui #v16-object-filters .v16-filter-seg { gap: 10px; }
 body.grok-ui #v16-object-filters .v16-filter-seg button {
   color: var(--faint);
-  font-weight: 500;
+  font-weight: var(--fw-500);
 }
 body.grok-ui #v16-object-filters .v16-filter-seg button.on {
   color: var(--ink);
-  font-weight: 600;
+  font-weight: var(--fw-600);
 }
 body.grok-ui #v16-object-filters .v16-filter-seg button:not(.on) { opacity: .56; }
 body.grok-ui #v16-object-filters .v16-manage,
@@ -4655,7 +4655,7 @@ body.grok-ui #v16-object-filters .v16-room-new {
   border-radius: 6px;
   background: transparent;
   color: var(--muted);
-  font: 600 14px/24px var(--font-ui);
+  font: var(--fw-600) var(--fs-13)/var(--lh-24) var(--font-ui);
 }
 body.grok-ui #v16-object-filters .v16-manage:hover,
 body.grok-ui #v16-object-filters .v16-room-new:hover {
@@ -4678,7 +4678,7 @@ body.grok-ui:not(.v16-view-rooms) #agents .sess-avatar {
   width: 26px;
   height: 26px;
   flex-basis: 26px;
-  font-size: 11px;
+  font-size: var(--fs-12);
 }
 body.grok-ui #agents .sess-row.active,
 body.grok-ui #agents .sess-row.v16-active {
@@ -4686,12 +4686,12 @@ body.grok-ui #agents .sess-row.v16-active {
 }
 body.grok-ui #agents .sess-row.active::before,
 body.grok-ui #agents .sess-row.v16-active::before { display: none !important; }
-body.grok-ui #agents .sess-main .name { font-size: 13px; line-height: 18px; }
+body.grok-ui #agents .sess-main .name { font-size: var(--fs-13); line-height: var(--lh-20); }
 body.grok-ui #agents .sess-main .v16-row-role,
-body.grok-ui #agents .sess-main .v16-room-preview { font-size: 11px; line-height: 15px; }
+body.grok-ui #agents .sess-main .v16-room-preview { font-size: var(--fs-12); line-height: var(--lh-16); }
 body.grok-ui #agents .sess-row .v16-row-time {
   padding-top: 2px;
-  font: 10.5px/14px var(--font-ui);
+  font: var(--fs-11)/var(--lh-16) var(--font-ui);
 }
 
 /* 底部「新建」从描边按钮降为一条文字动作。 */
@@ -4707,8 +4707,8 @@ body.grok-ui #v16-listfoot .v16-newbot {
   justify-content: flex-start;
   padding: 0 8px;
   color: var(--muted);
-  font-size: 12px;
-  font-weight: 500;
+  font-size: var(--fs-12);
+  font-weight: var(--fw-500);
 }
 body.grok-ui #v16-listfoot .v16-newbot:hover {
   background: var(--nav-row-hover);
@@ -4722,7 +4722,7 @@ body.grok-ui #room-list .v16-archive-sum {
   min-height: 30px;
   margin: 0 4px;
   padding: 0 8px;
-  font-size: 11.5px;
+  font-size: var(--fs-12);
 }
 body.grok-ui #room-list .v16-archive-ic,
 body.grok-ui #room-list .v16-archive-n { display: none; }
@@ -4743,8 +4743,8 @@ body.grok-ui #bot-list .bot-group-head {
   min-height: 28px;
   padding: 0 8px;
   margin: 6px 4px 0;
-  font-size: 12px;
-  font-weight: 500;
+  font-size: var(--fs-12);
+  font-weight: var(--fw-500);
   letter-spacing: 0;
   color: var(--muted);
   cursor: pointer;
@@ -4769,13 +4769,13 @@ body.grok-ui #bot-list .bot-group-head > span:first-child {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  font-size: 12px;
+  font-size: var(--fs-12);
 }
 body.grok-ui #bot-list .bot-group-head .cnt {
   display: inline;
   margin-left: auto;
   flex: 0 0 auto;
-  font-size: 11px;
+  font-size: var(--fs-12);
   opacity: .6;
 }
 body.grok-ui #bot-list.v16-bots-common .bot-group-head,
@@ -4801,17 +4801,17 @@ body.grok-ui #v16-topbar .v16-id-block {
 body.grok-ui #v16-topbar .v16-sub {
   padding-left: 0;
   max-width: min(38vw, 300px);
-  font-size: 11.5px;
-  line-height: 16px;
+  font-size: var(--fs-12);
+  line-height: var(--lh-16);
   text-align: left;
 }
 body.grok-ui #v16-topbar #bot-pill .bot-pill-avatar {
   width: 26px; height: 26px; flex-basis: 26px;
-  font-size: 11px;
+  font-size: var(--fs-12);
 }
 body.grok-ui #v16-topbar #bot-pill .bot-pill-name {
-  font-size: 13.5px;
-  font-weight: 600;
+  font-size: var(--fs-13);
+  font-weight: var(--fw-600);
   letter-spacing: -.005em;
 }
 
@@ -4836,15 +4836,15 @@ body.grok-ui #log .msg.assistant:not(.room-report):not(.room-confirm):not(.room-
 }
 body.grok-ui #log .msg.assistant:not(.room-report):not(.room-confirm):not(.room-error):not(.media):not(.debug-only):not(:has(.room-speaker)) > .msg-grok-head .msg-grok-avatar {
   width: 20px; height: 20px; flex-basis: 20px;
-  font-size: 10px;
+  font-size: var(--fs-11);
 }
 body.grok-ui #log .msg.assistant:not(.room-report):not(.room-confirm):not(.room-error):not(.media):not(.debug-only):not(:has(.room-speaker)) > .msg-grok-head .msg-grok-avatar svg {
   width: 13px; height: 13px;
 }
 body.grok-ui #log .msg.assistant:not(.room-report):not(.room-confirm):not(.room-error):not(.media):not(.debug-only):not(:has(.room-speaker)) > .msg-grok-head .v16-msg-time {
   margin-left: 1px;
-  font-size: 10.5px;
-  line-height: 20px;
+  font-size: var(--fs-11);
+  line-height: var(--lh-20);
 }
 body.grok-ui #log .msg.assistant:not(.room-report):not(.room-confirm):not(.room-error):not(.media):not(.debug-only):not(:has(.room-speaker)) > .body {
   grid-column: 2 !important;
@@ -4856,8 +4856,8 @@ body.grok-ui #log .msg.assistant:not(.room-report):not(.room-confirm):not(.room-
    read as prose, not as a sequence of separated blocks; 1.75 opened a visible
    gutter between every paragraph and made a short answer look long. */
 body.grok-ui #log .body {
-  font-size: 15.5px;
-  line-height: 1.68;
+  font-size: var(--fs-15);
+  line-height: var(--lh-24);
   letter-spacing: -.002em;
   color: var(--ink);
 }
@@ -4868,9 +4868,9 @@ body.grok-ui #log .body ol {
   margin: 4px 0 12px;
   padding-left: 22px;
 }
-body.grok-ui #log .body li { margin: 0 0 3px; line-height: 1.62; }
+body.grok-ui #log .body li { margin: 0 0 3px; line-height: var(--lh-24); }
 body.grok-ui #log .body li:last-child { margin-bottom: 0; }
-body.grok-ui #log .body strong { font-weight: 600; }
+body.grok-ui #log .body strong { font-weight: var(--fw-600); }
 
 /* User turn: 15 / 1.6 on the same 14px radius, 10/14 padding. The old 12px
    radius with 9/13 padding was a quarter-step tighter than the reply beside
@@ -4880,15 +4880,15 @@ body.grok-ui #log .msg.user:not(.room-user) .body {
   padding: 10px 14px;
   border-radius: 14px;
   background: #f3f4f6 !important;
-  font-size: 15px;
-  line-height: 1.6;
+  font-size: var(--fs-15);
+  line-height: var(--lh-24);
 }
 body.grok-ui #log .msg.user:not(.room-user) .body > p:last-child { margin-bottom: 0; }
 body.grok-ui #log .msg.user:not(.room-user) > .v16-user-time {
   top: auto;
   right: 2px;
   bottom: -17px;
-  font-size: 10.5px;
+  font-size: var(--fs-11);
 }
 
 /* One rhythm for both speakers: 22px between turns, no second margin from
@@ -4917,8 +4917,8 @@ body.grok-ui #composer .v16-composer-card .row {
   padding: 6px 92px 40px 12px !important;
 }
 body.grok-ui #composer .v16-composer-card .row textarea {
-  font-size: 15.5px;
-  line-height: 24px;
+  font-size: var(--fs-15);
+  line-height: var(--lh-24);
   min-height: 24px;
 }
 body.grok-ui #composer .v16-composer-card #attach-btn { bottom: 8px; }
@@ -5060,19 +5060,19 @@ body.grok-ui #v16-topbar #bot-pill { gap: 9px; }
 body.grok-ui #v16-topbar #bot-pill .bot-pill-avatar {
   width: 24px; height: 24px; flex-basis: 24px;
   border-radius: 7px;
-  font-size: 10.5px;
+  font-size: var(--fs-11);
 }
 body.grok-ui #v16-topbar #bot-pill .bot-pill-name {
-  font-size: 14px;
-  font-weight: 500;
+  font-size: var(--fs-13);
+  font-weight: var(--fw-500);
   letter-spacing: -.006em;
 }
 body.grok-ui #v16-topbar .v16-sub {
   padding-left: 0;
   max-width: min(34vw, 300px);
   color: rgba(28, 28, 28, .54);
-  font-size: 11.5px;
-  line-height: 16px;
+  font-size: var(--fs-12);
+  line-height: var(--lh-16);
   text-align: left;
 }
 body.grok-ui #v16-topbar .v16-actions { gap: 8px; }
@@ -5089,7 +5089,7 @@ body.grok-ui #v16-topbar .v16-model-chip.v16-head-model {
   border-radius: 999px;
   background: #fff;
   color: var(--ink);
-  font: 500 12.5px/30px var(--font-ui);
+  font: var(--fw-500) var(--fs-13)/var(--lh-24) var(--font-ui);
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -5104,7 +5104,7 @@ body.grok-ui #v16-topbar .v16-model-chip.v16-head-model:hover {
 body.grok-ui #v16-topbar .v16-model-chip.v16-head-model::after {
   content: "⌄";
   color: rgba(28, 28, 28, .45);
-  font-size: 10px;
+  font-size: var(--fs-11);
 }
 
 /* Search is a pill in the contact rail, not a boxed form field. */
@@ -5121,11 +5121,11 @@ body.grok-ui #agents #sb-search-row .bb-field {
   border: 0 !important;
   border-radius: 999px !important;
   background: transparent !important;
-  font-size: 12.5px !important;
+  font-size: var(--fs-13) !important;
 }
 body.grok-ui #sb-search-row .sb-search-ic { left: 11px; color: rgba(28, 28, 28, .48); }
 body.grok-ui #v16-object-tabs { margin: 0 4px 4px; }
-body.grok-ui #v16-object-tabs button { height: 30px; font-size: 12.5px; }
+body.grok-ui #v16-object-tabs button { height: 30px; font-size: var(--fs-13); }
 body.grok-ui #v16-object-filters { margin: 0 4px 4px; }
 
 /* Contact rows: 58 high, 36 face, name at 14/500, one preview line, time on
@@ -5147,12 +5147,12 @@ body.grok-ui.v16-view-rooms #agents .sess-avatar {
   height: 36px !important;
   flex-basis: 36px !important;
   border-radius: 10px !important;
-  font-size: 12.5px !important;
+  font-size: var(--fs-13) !important;
 }
 body.grok-ui #agents .sess-main .name {
-  font-size: 14px !important;
-  font-weight: 500 !important;
-  line-height: 19px !important;
+  font-size: var(--fs-13) !important;
+  font-weight: var(--fw-500) !important;
+  line-height: var(--lh-20) !important;
   letter-spacing: -.004em;
 }
 /* 第 69 轮：这里原本有一整段（meta display:block + 角色行 display:none，都带
@@ -5161,13 +5161,13 @@ body.grok-ui #agents .sess-main .name {
 
 body.grok-ui #agents .sess-main .v16-room-preview {
   color: rgba(28, 28, 28, .52) !important;
-  font-size: 12.5px !important;
-  line-height: 17px !important;
+  font-size: var(--fs-13) !important;
+  line-height: var(--lh-20) !important;
 }
 body.grok-ui #agents .sess-row .v16-row-time {
   padding-top: 4px !important;
   color: rgba(28, 28, 28, .46) !important;
-  font: 11.5px/15px var(--font-ui) !important;
+  font: var(--fs-12)/var(--lh-16) var(--font-ui) !important;
 }
 body.grok-ui #agents .sess-row.active,
 body.grok-ui #agents .sess-row.v16-active {
@@ -5191,7 +5191,7 @@ body.grok-ui #log .msg.assistant:not(.room-report):not(.room-confirm):not(.room-
   width: min(640px, 100%) !important;
   max-width: min(640px, 100%) !important;
 }
-body.grok-ui #log .body { font-size: 15.5px; line-height: 1.7; }
+body.grok-ui #log .body { font-size: var(--fs-15); line-height: var(--lh-24); }
 body.grok-ui #log { padding: 32px 26px 18px !important; gap: 26px !important; }
 
 /* Your own turn is the only filled neutral in the white skin: a soft paper
@@ -5201,8 +5201,8 @@ body.grok-ui #log .msg.user:not(.room-user) .body {
   border-radius: 18px !important;
   background: #f2f3f4 !important;
   color: #1c1c1c !important;
-  font-size: 15px;
-  line-height: 1.6;
+  font-size: var(--fs-15);
+  line-height: var(--lh-24);
 }
 body.grok-ui #log .msg.user:not(.room-user) .body code {
   background: rgba(28, 28, 28, .07);
@@ -5232,8 +5232,8 @@ body.grok-ui #composer .v16-composer-card .row {
   padding: 18px 94px 18px 48px !important;
 }
 body.grok-ui #composer .v16-composer-card .row textarea {
-  font-size: 15.5px;
-  line-height: 24px;
+  font-size: var(--fs-15);
+  line-height: var(--lh-24);
   min-height: 24px;
 }
 body.grok-ui #composer .v16-composer-card #attach-btn { left: 14px; bottom: 15px; width: 30px; height: 30px; }
@@ -5277,8 +5277,8 @@ body.grok-ui #v16-topbar #v16-object-tabs button {
   height: 28px;
   padding: 0 10px;
   border-radius: 999px;
-  font-size: 12.5px;
-  font-weight: 500;
+  font-size: var(--fs-13);
+  font-weight: var(--fw-500);
 }
 body.grok-ui #v16-topbar #v16-object-tabs button.on {
   background: rgba(28, 28, 28, .065);
@@ -5309,8 +5309,8 @@ body.grok-ui #v16-topbar #bot-pill .bot-pill-avatar {
   border-radius: 9px;
 }
 body.grok-ui #v16-topbar #bot-pill .bot-pill-name {
-  font-size: 13.5px;
-  font-weight: 600;
+  font-size: var(--fs-13);
+  font-weight: var(--fw-600);
 }
 body.grok-ui #v16-topbar .v16-sub { margin-left: 2px; }
 
@@ -5426,8 +5426,8 @@ body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #ap
   gap: 10px;
   border-radius: 9px;
   color: rgba(28, 28, 28, .6);
-  font-size: 12.5px;
-  font-weight: 500;
+  font-size: var(--fs-13);
+  font-weight: var(--fw-500);
   line-height: 1;
 }
 body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #app-rail .app-rail-item:hover {
@@ -5449,7 +5449,7 @@ body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #ap
 }
 body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #app-rail .app-rail-item span:not(.app-rail-badge) {
   display: inline !important;
-  font-size: 12.5px;
+  font-size: var(--fs-13);
 }
 body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #app-rail .app-rail-item[aria-current="page"]::before,
 body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #app-rail .app-rail-item.active::before {
@@ -5465,7 +5465,7 @@ body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #ap
   padding: 0;
   border-radius: 50%;
   font-size: 0;
-  line-height: 0;
+  line-height: var(--lh-16);
 }
 body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #app-rail .fn-end {
   position: static;
@@ -5503,18 +5503,18 @@ body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #ap
 body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #app-rail #account-avatar-circle {
   width: 24px;
   height: 24px;
-  line-height: 24px;
-  font-size: 10.5px;
+  line-height: var(--lh-24);
+  font-size: var(--fs-11);
 }
 body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #app-rail #account-name-label {
   display: inline !important;
   font-size: 0 !important;
-  font-weight: 500;
+  font-weight: var(--fw-500);
   color: rgba(28, 28, 28, .6);
 }
 body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #app-rail #account-name-label::after {
   content: "账户";
-  font-size: 12.5px;
+  font-size: var(--fs-13);
 }
 body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #app-rail #ab-sessions-btn {
   display: none !important;
@@ -5537,8 +5537,8 @@ body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #v1
   height: 20px;
   padding: 0 8px;
   border-radius: 999px;
-  font-size: 11.5px;
-  line-height: 20px;
+  font-size: var(--fs-12);
+  line-height: var(--lh-20);
 }
 body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #v16-object-filters #v16-room-new {
   display: none !important;
@@ -5572,8 +5572,8 @@ body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #v1
   border-radius: 9px;
 }
 body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #v16-topbar #bot-pill .bot-pill-name {
-  font-size: 15.5px;
-  font-weight: 600;
+  font-size: var(--fs-15);
+  font-weight: var(--fw-600);
   letter-spacing: -.01em;
 }
 
@@ -5612,13 +5612,13 @@ body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #v1
   background: transparent !important;
   box-shadow: none !important;
   color: rgba(28, 28, 28, .45);
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 24px;
+  font-size: var(--fs-12);
+  font-weight: var(--fw-500);
+  line-height: var(--lh-24);
 }
 body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #v16-object-tabs button.on {
   color: var(--ink);
-  font-weight: 600;
+  font-weight: var(--fw-600);
   background: transparent !important;
 }
 
@@ -5691,8 +5691,8 @@ body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #sb
   padding: 0 8px !important;
   align-items: center;
   color: var(--ink-secondary);
-  font-size: 12px;
-  font-weight: 500;
+  font-size: var(--fs-12);
+  font-weight: var(--fw-500);
   letter-spacing: .01em;
 }
 body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #room-list {
@@ -5733,8 +5733,8 @@ body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #v1
   border-radius: 7px;
 }
 body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #v16-topbar #bot-pill .bot-pill-name {
-  font-size: 14px;
-  font-weight: 600;
+  font-size: var(--fs-13);
+  font-weight: var(--fw-600);
   letter-spacing: 0;
 }
 body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #sidebar-search-toggle {
@@ -5753,7 +5753,7 @@ body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #v1
   border-radius: 999px;
   background: #fff;
   color: var(--ink-secondary);
-  font: 500 12.5px/30px var(--font-ui);
+  font: var(--fw-500) var(--fs-13)/var(--lh-24) var(--font-ui);
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -5803,8 +5803,8 @@ body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #lo
   max-width: 560px !important;
   border-radius: 16px !important;
   padding: 10px 16px !important;
-  font-size: 15px !important;
-  line-height: 1.625 !important;
+  font-size: var(--fs-15) !important;
+  line-height: var(--lh-24) !important;
 }
 body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #log .msg.assistant:not(.room-report):not(.room-confirm):not(.room-error):not(.room-reply):not(.media):not(.debug-only):not(:has(.room-speaker)) > .body {
   background: #f7f7f5 !important;
@@ -5847,8 +5847,8 @@ body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #co
   min-height: 24px;
   max-height: 24px;
   padding: 0 !important;
-  line-height: 24px !important;
-  font-size: 15px !important;
+  line-height: var(--lh-24) !important;
+  font-size: var(--fs-15) !important;
 }
 body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #composer .v16-composer-card #attach-btn {
   left: 12px;
@@ -5878,7 +5878,7 @@ body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #v1
   align-items: center;
   margin-left: 10px;
   color: var(--ink);
-  font: 600 13px/1 var(--font-ui);
+  font: var(--fw-600) var(--fs-13)/1 var(--font-ui);
   letter-spacing: -.01em;
   white-space: nowrap;
 }
@@ -5935,8 +5935,8 @@ body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #we
   border-radius: 16px;
   background: #f7f7f5;
   color: var(--ink);
-  font-size: 15px;
-  line-height: 1.625;
+  font-size: var(--fs-15);
+  line-height: var(--lh-24);
   text-align: left;
 }
 body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #welcome #welcome-card {
@@ -5955,16 +5955,16 @@ body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #we
 }
 body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #welcome .wc-title {
   color: var(--ink);
-  font-size: 16.5px;
-  font-weight: 600;
-  line-height: 1.35;
+  font-size: var(--fs-15);
+  font-weight: var(--fw-600);
+  line-height: var(--lh-16);
   letter-spacing: -.01em;
 }
 body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #welcome .wc-sub {
   margin-top: 4px;
   color: var(--ink-secondary);
-  font-size: 13.5px;
-  line-height: 1.5;
+  font-size: var(--fs-13);
+  line-height: var(--lh-20);
 }
 body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #welcome #welcome-starters.wc-options {
   display: block !important;
@@ -5985,8 +5985,8 @@ body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #we
   border-radius: 0;
   background: #fff;
   color: var(--ink);
-  font-size: 14.5px;
-  font-weight: 450;
+  font-size: var(--fs-15);
+  font-weight: var(--fw-400);
   text-align: left;
 }
 body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #welcome .wc-options .ws-btn:hover {
@@ -6002,8 +6002,8 @@ body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #we
   border-radius: 6px;
   background: #f1f1ef;
   color: var(--ink-secondary);
-  font-size: 11px;
-  font-weight: 600;
+  font-size: var(--fs-12);
+  font-weight: var(--fw-600);
   line-height: 1;
 }
 body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #welcome .wc-label {
@@ -6025,7 +6025,7 @@ body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #we
   border: 0;
   background: transparent;
   color: var(--ink);
-  font: 450 14px/46px var(--font-ui);
+  font: var(--fw-400) var(--fs-13)/var(--lh-24) var(--font-ui);
   outline: none;
 }
 body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #welcome #welcome-own::placeholder {
@@ -6054,7 +6054,7 @@ body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #we
 }
 body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #welcome #welcome-own {
   height: 44px;
-  line-height: 44px;
+  line-height: var(--lh-24);
 }
 body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #welcome #welcome-templates,
 body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #welcome #welcome-templates.wt-wrap {
@@ -6085,8 +6085,8 @@ body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #we
   border-radius: 50%;
   background: transparent;
   color: #8e8e8e;
-  font-size: 18px;
-  line-height: 24px;
+  font-size: var(--fs-20);
+  line-height: var(--lh-24);
   cursor: pointer;
 }
 body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #welcome .wc-x:hover {
@@ -6130,9 +6130,9 @@ body.grok-ui.cmd-view[data-sidebar="expanded"] #v16-cmd-block {
   align-items: flex-start;
 }
 body.grok-ui.cmd-view[data-sidebar="expanded"] #v16-cmd-block .cmd-top-title {
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 20px;
+  font-size: var(--fs-13);
+  font-weight: var(--fw-600);
+  line-height: var(--lh-20);
 }
 
 /* Rail → footer, same three rows as the ChatView footer. */
@@ -6186,8 +6186,8 @@ body.grok-ui.cmd-view[data-sidebar="expanded"] #app-rail .app-rail-item {
   gap: 10px;
   border-radius: 9px;
   color: rgba(28, 28, 28, .6);
-  font-size: 12.5px;
-  font-weight: 500;
+  font-size: var(--fs-13);
+  font-weight: var(--fw-500);
   line-height: 1;
 }
 body.grok-ui.cmd-view[data-sidebar="expanded"] #app-rail .app-rail-item:hover {
@@ -6206,7 +6206,7 @@ body.grok-ui.cmd-view[data-sidebar="expanded"] #app-rail .app-rail-item svg {
 }
 body.grok-ui.cmd-view[data-sidebar="expanded"] #app-rail .app-rail-item span:not(.app-rail-badge) {
   display: inline !important;
-  font-size: 12.5px;
+  font-size: var(--fs-13);
 }
 body.grok-ui.cmd-view[data-sidebar="expanded"] #app-rail #cmd-nav-badge {
   position: absolute;
@@ -6310,7 +6310,7 @@ body.grok-ui.cmd-view #cmd-dock #cmd-dock-input {
   border: 0;
   background: transparent;
   color: var(--ink);
-  font: 15px/48px inherit;
+  font: var(--fs-15)/var(--lh-24) inherit;
   outline: none;
 }
 body.grok-ui.cmd-view #cmd-dock #cmd-dock-input::placeholder { color: #9b9b98; }
@@ -6347,8 +6347,8 @@ body.grok-ui.cmd-view[data-sidebar="expanded"] #app-rail #cmd-nav-badge {
   height: 16px;
   padding: 0 4px;
   border-radius: 8px;
-  font-size: 10px;
-  line-height: 16px;
+  font-size: var(--fs-11);
+  line-height: var(--lh-16);
 }
 
 /* Identity follows the 960 column's 30px inset, not the pane edge. */
@@ -6392,8 +6392,8 @@ body.grok-ui.cmd-view[data-sidebar="expanded"] #command-panel .cmd-greeting {
   border-radius: 16px;
   background: #f7f7f5;
   color: var(--ink);
-  font-size: 15px;
-  line-height: 1.625;
+  font-size: var(--fs-15);
+  line-height: var(--lh-24);
   align-self: flex-start;
 }
 body.grok-ui.cmd-view #command-panel .cmd-shell {
@@ -6469,13 +6469,13 @@ body.grok-ui.cmd-view #cmd-overview .cmd-ov-kicker {
 }
 body.grok-ui.cmd-view #cmd-overview .cmd-ov-title {
   margin-top: 0;
-  font-size: 17px;
-  line-height: 23px;
-  font-weight: 600;
+  font-size: var(--fs-20);
+  line-height: var(--lh-24);
+  font-weight: var(--fw-600);
 }
 body.grok-ui.cmd-view #cmd-overview .cmd-ov-sub {
   margin-top: 4px;
-  font-size: 13px;
+  font-size: var(--fs-13);
 }
 body.grok-ui.cmd-view #cmd-overview .cmd-ov-chat {
   height: 24px;
@@ -6483,7 +6483,7 @@ body.grok-ui.cmd-view #cmd-overview .cmd-ov-chat {
   border: 0;
   background: transparent;
   color: #8e8e8e;
-  font-size: 12px;
+  font-size: var(--fs-12);
 }
 body.grok-ui.cmd-view #cmd-overview .cmd-ov-chat:hover {
   background: rgba(28, 28, 28, .055);
@@ -6511,12 +6511,12 @@ body.grok-ui.cmd-view #cmd-overview .cmd-ov-metric.is-on {
   background: #f7f7f5;
 }
 body.grok-ui.cmd-view #cmd-overview .cmd-ov-label {
-  font-size: 14px;
+  font-size: var(--fs-13);
   color: var(--ink);
 }
 body.grok-ui.cmd-view #cmd-overview .cmd-ov-value {
-  font-size: 16px;
-  font-weight: 600;
+  font-size: var(--fs-15);
+  font-weight: var(--fw-600);
 }
 
 body.grok-ui.cmd-view #cmd-overview .cmd-ov-metric {
@@ -6582,7 +6582,7 @@ body.grok-ui.cmd-view #v16-topbar .v16-task-pill {
   border-radius: 999px;
   background: var(--surface);
   color: var(--ink-secondary);
-  font: 500 12.5px/30px var(--font-ui);
+  font: var(--fw-500) var(--fs-13)/var(--lh-24) var(--font-ui);
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -6623,8 +6623,8 @@ body.grok-ui.cmd-view #cmd-overview .cmd-ov-chat {
   border-radius: 999px;
   background: var(--ink);
   color: var(--bg0);
-  font-size: 12px;
-  font-weight: 500;
+  font-size: var(--fs-12);
+  font-weight: var(--fw-500);
   white-space: nowrap;
 }
 body.grok-ui.cmd-view #cmd-overview .cmd-ov-chat:hover {
@@ -6676,8 +6676,8 @@ body.grok-ui.cmd-view[data-sidebar="expanded"] #app-rail #account-avatar-circle 
   width: 24px !important;
   height: 24px !important;
   flex: 0 0 24px !important;
-  line-height: 24px !important;
-  font-size: 10.5px !important;
+  line-height: var(--lh-24) !important;
+  font-size: var(--fs-11) !important;
 }
 body.grok-ui.cmd-view[data-sidebar="expanded"] #app-rail #account-name-label {
   display: inline !important;
@@ -6686,7 +6686,7 @@ body.grok-ui.cmd-view[data-sidebar="expanded"] #app-rail #account-name-label {
 }
 body.grok-ui.cmd-view[data-sidebar="expanded"] #app-rail #account-name-label::after {
   content: "账户";
-  font-size: 12.5px;
+  font-size: var(--fs-13);
 }
 
 /* Text links still need a 24px hit target. */
@@ -6927,7 +6927,7 @@ body.grok-ui #log .room-report .rr-sec-name {
   display: block !important;
   margin-bottom: 3px !important;
   color: var(--muted) !important;
-  font-size: 12px !important;
+  font-size: var(--fs-12) !important;
 }
 body.grok-ui #log .room-report .rr-sec-text {
   /* 这条以前是 display:block!important —— 把汇总卡里每人的摘要整段摊开，
@@ -7141,29 +7141,29 @@ html {
 /* 正文：群聊和私聊同一档，不再一个 15、一个 15.5。 */
 body.grok-ui #log .body,
 body.grok-ui #log .body.bb-md {
-  font-size: 15.5px;
-  line-height: 1.6;
+  font-size: var(--fs-15);
+  line-height: var(--lh-24);
   overflow-wrap: break-word;
 }
 body.grok-ui #log .bb-md h1 {
-  font-size: 18px;
-  line-height: 1.25;
-  font-weight: 650;
+  font-size: var(--fs-20);
+  line-height: var(--lh-16);
+  font-weight: var(--fw-600);
   margin: 0 0 12px;
   letter-spacing: -0.01em;
   text-wrap: balance;
 }
 body.grok-ui #log .bb-md h2 {
-  font-size: 16.5px;
-  line-height: 1.35;
-  font-weight: 620;
+  font-size: var(--fs-15);
+  line-height: var(--lh-16);
+  font-weight: var(--fw-600);
   margin: 22px 0 8px;
   text-wrap: balance;
 }
 body.grok-ui #log .bb-md h3 {
-  font-size: 15.5px;
-  line-height: 1.45;
-  font-weight: 600;
+  font-size: var(--fs-15);
+  line-height: var(--lh-20);
+  font-weight: var(--fw-600);
   margin: 16px 0 6px;
   text-wrap: balance;
 }
@@ -7173,8 +7173,8 @@ body.grok-ui #log .bb-md h3 {
   overflow-wrap: break-word;
 }
 body.grok-ui #log .bb-md table {
-  font-size: 13px;
-  line-height: 1.55;
+  font-size: var(--fs-13);
+  line-height: var(--lh-20);
 }
 
 /* 聊天元信息：时间、日期、发言人、线程数量，统一 12px 并锁数字宽度。 */
@@ -7185,93 +7185,93 @@ body.grok-ui #log .room-thread-head,
 body.grok-ui .v16-row-time,
 body.grok-ui #v16-sub,
 body.grok-ui #cmd-top-sub {
-  font-size: 12px;
-  line-height: 1.45;
+  font-size: var(--fs-12);
+  line-height: var(--lh-20);
   font-variant-numeric: tabular-nums;
 }
 body.grok-ui #log .rs-name {
-  font-size: 13px;
-  line-height: 1.35;
-  font-weight: 600;
+  font-size: var(--fs-13);
+  line-height: var(--lh-16);
+  font-weight: var(--fw-600);
 }
 body.grok-ui #log .room-speaker .rs-name {
-  font-size: 13px;
-  line-height: 1.35;
-  font-weight: 600;
+  font-size: var(--fs-13);
+  line-height: var(--lh-16);
+  font-weight: var(--fw-600);
 }
 body.grok-ui #log .room-speaker .rs-time,
 body.grok-ui #log .room-speaker .v16-rs-role,
 body.grok-ui #log .room-speaker .rs-state,
 body.grok-ui #log .room-speaker .rs-policy {
-  font-size: 12px;
-  line-height: 1.45;
+  font-size: var(--fs-12);
+  line-height: var(--lh-20);
 }
 body.grok-ui #log .room-speaker .v16-rs-avatar {
-  font-size: 12px;
+  font-size: var(--fs-12);
   line-height: 1;
 }
 body.grok-ui #log .room-system .room-system-text {
-  font-size: 12px;
-  line-height: 1.55;
+  font-size: var(--fs-12);
+  line-height: var(--lh-20);
 }
 body.grok-ui #log .rr-fold-sum {
-  font-size: 12px;
-  line-height: 1.45;
+  font-size: var(--fs-12);
+  line-height: var(--lh-20);
 }
 body.grok-ui #log .rr-fold-body {
-  font: 12px/1.55 var(--font-mono);
+  font: var(--fs-12)/var(--lh-20) var(--font-mono);
 }
 body.grok-ui #log .msg.user.room-user .body {
-  font-size: 15.5px;
-  line-height: 1.6;
+  font-size: var(--fs-15);
+  line-height: var(--lh-24);
 }
 /* 展开态曾用 !important 把私聊锁在 15px；同一段正文在收起态却是 15.5，
    字号随侧栏状态变化。这里按完整选择器覆盖，保持 15.5 / 1.6 一档。 */
 body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #log .msg.assistant:not(.room-report):not(.room-confirm):not(.room-error):not(.room-reply):not(.media):not(.debug-only):not(:has(.room-speaker)) > .body,
 body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #log .msg.user:not(.room-user) > .body {
-  font-size: 15.5px !important;
-  line-height: 1.6 !important;
+  font-size: var(--fs-15) !important;
+  line-height: var(--lh-24) !important;
 }
 body.grok-ui #log .msg.user:not(.room-user) > .v16-user-time {
-  font-size: 12px;
-  line-height: 1.45;
+  font-size: var(--fs-12);
+  line-height: var(--lh-20);
 }
 body.grok-ui #log .msg.user:not(.room-user) > .body {
-  font-size: 15.5px;
-  line-height: 1.6;
+  font-size: var(--fs-15);
+  line-height: var(--lh-24);
 }
 body.grok-ui #log .stale-raw summary {
-  font-size: 12px;
-  line-height: 1.45;
+  font-size: var(--fs-12);
+  line-height: var(--lh-20);
 }
 body.grok-ui #log .stale-raw .bb-md {
-  font-size: 13px;
-  line-height: 1.6;
+  font-size: var(--fs-13);
+  line-height: var(--lh-24);
 }
 /* 收起侧栏只有 48px 宽，4 个中文字的导航标签被压到 10px。
    收到 11.5px/1.3，仍不换行，但不再是脚注大小。 */
 body.grok-ui #app-rail .app-rail-item > span {
-  font-size: 11.5px;
-  line-height: 1.3;
+  font-size: var(--fs-12);
+  line-height: var(--lh-16);
   letter-spacing: -0.01em;
 }
 body.grok-ui #v16-topbar .v16-sub {
-  font-size: 12px;
-  line-height: 1.45;
+  font-size: var(--fs-12);
+  line-height: var(--lh-20);
 }
 body.grok-ui #room-list .v16-room-preview {
-  font-size: 12px;
-  line-height: 1.45;
+  font-size: var(--fs-12);
+  line-height: var(--lh-20);
 }
 body.grok-ui #room-list .v16-archive-sum {
-  font-size: 12px;
+  font-size: var(--fs-12);
 }
 body.grok-ui #agents .sess-main .v16-room-preview {
-  font-size: 12px !important;
-  line-height: 17px !important;
+  font-size: var(--fs-12) !important;
+  line-height: var(--lh-20) !important;
 }
 body.grok-ui #agents .sess-row .v16-row-time {
-  font: 12px/15px var(--font-ui) !important;
+  font: var(--fs-12)/var(--lh-16) var(--font-ui) !important;
 }
 /* 侧栏预览和时间在深色下仍是浅色主题的 rgba(28,28,28,.52)，等于黑底黑字。 */
 body.grok-ui.force-dark #agents .sess-main .v16-room-preview,
@@ -7281,27 +7281,27 @@ body.grok-ui.force-dark #v16-topbar .v16-sub {
 }
 body.grok-ui #room-list .agent-item .meta,
 body.grok-ui #session-list .agent-item .meta {
-  font-size: 12px;
-  line-height: 1.45;
+  font-size: var(--fs-12);
+  line-height: var(--lh-20);
 }
 body.grok-ui #log .room-long-toggle,
 body.grok-ui #log .msg-expand,
 body.grok-ui .room-report .rr-deliverable-label,
 body.grok-ui .room-report .rr-deliverable-meta,
 body.grok-ui .room-report .rr-deliverable-open {
-  font-size: 12px;
-  line-height: 1.45;
+  font-size: var(--fs-12);
+  line-height: var(--lh-20);
 }
 body.grok-ui .room-report .rr-deliverable-open { font-variant-numeric: tabular-nums; }
 
 /* 指挥台小字：9/10/10.5/11/11.5 的散点全部落到 12px 或 13px。 */
 body.grok-ui.cmd-view #command-panel .cmd-member-name {
-  font-size: 13px;
-  line-height: 1.45;
+  font-size: var(--fs-13);
+  line-height: var(--lh-20);
 }
 body.grok-ui.cmd-view #command-panel #cmd-members-list .cmd-member-job {
-  font-size: 12px;
-  line-height: 1.4;
+  font-size: var(--fs-12);
+  line-height: var(--lh-16);
   white-space: normal;
   overflow: hidden;
   text-overflow: clip;
@@ -7311,45 +7311,45 @@ body.grok-ui.cmd-view #command-panel #cmd-members-list .cmd-member-job {
 }
 body.grok-ui.cmd-view #command-panel #cmd-members-list .cmd-member-state,
 body.grok-ui.cmd-view #command-panel .cmd-member-av {
-  font-size: 12px;
-  line-height: 1.35;
+  font-size: var(--fs-12);
+  line-height: var(--lh-16);
 }
 body.grok-ui.cmd-view #command-panel #cmd-duty-list .cmd-duty-group-name,
 body.grok-ui.cmd-view #command-panel #cmd-duty-list .cmd-duty-config-btn,
 body.grok-ui.cmd-view #command-panel #cmd-duty-list .cmd-duty-config-go,
 body.grok-ui.cmd-view #command-panel #cmd-duty-list .cmd-sub,
 body.grok-ui.cmd-view #command-panel #cmd-duty-list .cmd-duty-scope {
-  font-size: 12px;
-  line-height: 1.45;
+  font-size: var(--fs-12);
+  line-height: var(--lh-20);
 }
 body.grok-ui.cmd-view #command-panel #cmd-duty-list .cmd-duty-arch-badge {
-  font-size: 12px;
-  line-height: 16px;
-  font-weight: 500;
+  font-size: var(--fs-12);
+  line-height: var(--lh-16);
+  font-weight: var(--fw-500);
 }
 body.grok-ui.cmd-view #command-panel .cmd-work-count,
 body.grok-ui.cmd-view #command-panel #cmd-buckets,
 body.grok-ui.cmd-view #command-panel .cmd-sec-count,
 body.grok-ui.cmd-view #command-panel #cmd-duty .cmd-fold-count {
-  font-size: 12px;
-  line-height: 1.45;
+  font-size: var(--fs-12);
+  line-height: var(--lh-20);
   font-variant-numeric: tabular-nums;
 }
 body.grok-ui.cmd-view #command-panel .cmd-card-meta .cmd-card-room,
 body.grok-ui.cmd-view #command-panel .cmd-card-meta .cmd-card-who,
 body.grok-ui.cmd-view #command-panel .cmd-state {
-  font-size: 12px;
-  line-height: 1.45;
+  font-size: var(--fs-12);
+  line-height: var(--lh-20);
 }
 body.grok-ui.cmd-view #command-panel .cmd-link-btn {
-  font-size: 12px;
-  line-height: 1.45;
+  font-size: var(--fs-12);
+  line-height: var(--lh-20);
 }
 body.grok-ui.cmd-view #command-panel .cmd-sec-title,
 body.grok-ui.cmd-view #command-panel .cmd-side-card .cmd-sec-title,
 body.grok-ui.cmd-view #command-panel .cmd-fold-summary {
-  font-size: 14px;
-  font-weight: 600;
+  font-size: var(--fs-13);
+  font-weight: var(--fw-600);
 }
 
 /* 标题只做平衡换行；描述用 pretty，避免最后一行剩一两个字。 */
@@ -7425,7 +7425,7 @@ body.grok-ui.cmd-view.sidebar-collapsed #v16-cmd-block {
   gap: 9px !important;
 }
 body.grok-ui.cmd-view.sidebar-collapsed #v16-cmd-block .cmd-top-title {
-  line-height: 20px !important;
+  line-height: var(--lh-20) !important;
 }
 
 /* 收起态如果继续沿用 960 中轴，56 rail 与内容之间会留下 242px 空白，看起来
@@ -7462,7 +7462,7 @@ body.grok-ui .v16-sys-menu button {
   border-radius: 7px;
   background: transparent;
   color: var(--ink);
-  font: 500 12.5px/30px var(--font-ui);
+  font: var(--fw-500) var(--fs-13)/var(--lh-24) var(--font-ui);
   text-align: left;
   cursor: pointer;
 }
@@ -7477,7 +7477,7 @@ body.grok-ui {
   --font-chat: "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Source Han Sans SC",
     "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Microsoft YaHei", sans-serif;
   --chat-size: 15px;
-  --chat-leading: 1.72;
+  --chat-leading: 1.6; /* 110轮：15px × 1.6 = 24px，对齐 --lh-24 */
   --chat-measure: 720px;
   --chat-user-max: 520px;
   --chat-para-gap: 0.72em;
@@ -7503,7 +7503,7 @@ body.grok-ui[data-sidebar="expanded"]:has(#app-rail[data-app-domain="chat"]) #lo
   font-family: var(--font-chat) !important;
   font-size: var(--chat-size) !important;
   line-height: var(--chat-leading) !important;
-  font-weight: 400 !important;
+  font-weight: var(--fw-400) !important;
   letter-spacing: 0.012em;
   color: var(--ink) !important;
   -webkit-font-smoothing: antialiased;
@@ -7533,25 +7533,25 @@ body.grok-ui #log .bb-md h4 {
 }
 body.grok-ui #log .bb-md h1 {
   font-size: 1.2em !important;
-  font-weight: 650 !important;
-  line-height: 1.32 !important;
+  font-weight: var(--fw-600) !important;
+  line-height: var(--lh-16) !important;
   margin: 0 0 0.65em !important;
 }
 body.grok-ui #log .bb-md h2 {
   font-size: 1.1em !important;
-  font-weight: 620 !important;
-  line-height: 1.38 !important;
+  font-weight: var(--fw-600) !important;
+  line-height: var(--lh-16) !important;
   margin: 1.15em 0 0.5em !important;
 }
 body.grok-ui #log .bb-md h3 {
   font-size: 1.04em !important;
-  font-weight: 600 !important;
-  line-height: 1.42 !important;
+  font-weight: var(--fw-600) !important;
+  line-height: var(--lh-20) !important;
   margin: 1em 0 0.4em !important;
 }
 body.grok-ui #log .bb-md h4 {
   font-size: 1em !important;
-  font-weight: 600 !important;
+  font-weight: var(--fw-600) !important;
   margin: 0.9em 0 0.35em !important;
 }
 body.grok-ui #log .bb-md ul,
@@ -7564,7 +7564,7 @@ body.grok-ui #log .bb-md li {
   line-height: var(--chat-leading) !important;
 }
 body.grok-ui #log .bb-md li::marker { color: var(--muted); }
-body.grok-ui #log .bb-md strong { font-weight: 650 !important; color: var(--ink) !important; }
+body.grok-ui #log .bb-md strong { font-weight: var(--fw-600) !important; color: var(--ink) !important; }
 body.grok-ui #log .bb-md a.msg-link,
 body.grok-ui #log .bb-md a {
   color: color-mix(in srgb, var(--accent) 70%, var(--ink));
@@ -7597,8 +7597,8 @@ body.grok-ui #log .bb-md pre {
   background: color-mix(in srgb, var(--ink) 4%, var(--surface)) !important;
   border: 1px solid var(--line);
   font-family: var(--font-mono) !important;
-  font-size: 12.5px !important;
-  line-height: 1.55 !important;
+  font-size: var(--fs-13) !important;
+  line-height: var(--lh-20) !important;
   overflow-x: auto;
   white-space: pre-wrap;
 }
@@ -7611,8 +7611,8 @@ body.grok-ui #log .bb-md table {
   display: block;
   max-width: 100%;
   overflow-x: auto;
-  font-size: 13px !important;
-  line-height: 1.55 !important;
+  font-size: var(--fs-13) !important;
+  line-height: var(--lh-20) !important;
   margin: 0.75em 0 !important;
   border-collapse: collapse;
 }
@@ -7622,8 +7622,8 @@ body.grok-ui #log .msg.user .body,
 body.grok-ui #log .msg.user.room-user .body {
   font-family: var(--font-chat) !important;
   font-size: var(--chat-size) !important;
-  line-height: 1.65 !important;
-  font-weight: 400 !important;
+  line-height: var(--lh-24) !important;
+  font-weight: var(--fw-400) !important;
   letter-spacing: 0.012em;
   width: fit-content !important;
   max-width: min(78%, var(--chat-user-max)) !important;
@@ -7652,12 +7652,12 @@ body.grok-ui #welcome-card {
 }
 body.grok-ui #log .room-speaker .rs-name {
   font-family: var(--font-chat);
-  font-size: 13px !important;
-  font-weight: 600;
+  font-size: var(--fs-13) !important;
+  font-weight: var(--fw-600);
 }
 body.grok-ui #log .room-speaker .rs-time,
 body.grok-ui #log .room-speaker .v16-rs-role {
-  font-size: 12px !important;
+  font-size: var(--fs-12) !important;
   font-variant-numeric: tabular-nums;
 }
 
@@ -7667,6 +7667,6 @@ body.grok-ui #composer #text,
 body.grok-ui #composer textarea#text {
   font-family: var(--font-chat) !important;
   font-size: var(--chat-size) !important;
-  line-height: 1.55 !important;
+  line-height: var(--lh-20) !important;
   letter-spacing: 0.012em;
 }

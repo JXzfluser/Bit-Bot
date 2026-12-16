@@ -519,7 +519,7 @@ function cdpList() {
   const idx = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
   const rowPad = /\.sbi-row \{[^}]*padding: 10px 10px 10px 5px; margin-bottom: 6px/.test(idx);
   const metaTop = /\.sbi-m \{ margin-top: 5px/.test(idx);
-  const titleLh = /\.sbi-t \{[^}]*line-height: 1\.55/.test(idx);
+  const titleLh = /\.sbi-t \{[^}]*line-height: (?:1\.55|var\(--lh-20\))/.test(idx);
   const mainPad = /\.im-row \{[^}]*padding: 11px 14px/.test(idx);
   const mainMeta = /\.im-r1 \{ margin-top: 5px/.test(idx);
   if (rowPad && metaTop && titleLh && mainPad && mainMeta) ok("D26 侧栏行距/元信息与主区卡片对齐（上下 10、行间 6、元信息 5；文字左缘仍 16）");
