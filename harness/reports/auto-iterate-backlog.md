@@ -579,3 +579,5 @@
 
 | P1 | 已关需求卡在对话流里摘不掉：已挂单的 × 只切折叠，不能「从对话里收起」（与草稿的「忽略」不是一回事） | done | 卡片记 `curSt`；已关时 × 走 `dismissCard()`（`stop()`+`wrap.remove()`，不调 runtime、不回写 GitHub、不改单）；在办/草稿行为不变；× title 随状态说人话；三语 `issueCardDismiss` | 真机 #56：chip 已关 → 点 × 后 `.bb-icard` 0 张；需求台「最近关掉的 5 条」仍有 #56；`prove_issue_desk` D50/D50b/D50d/D50e → 126/0；截图 `2026-12-16-r99-card-closed.png` | Bot（第 99 轮） |
 | P1 | 需求卡上只有「在 GitHub 打开」，没有回产品内的路：想回看那张单得去侧栏需求台翻 | done | 详情加「在需求台查看」→ `__bitbotIssueDeskUi.detail(n)`（`setView("issues")` + `openIssueDetail(n)`，详情态下 `renderMain` 提前返回不被轮询冲掉）；三语 `issueCardInDesk` | 真机：点击后 view=issues、`#im-detail` 显示 #56（建单/关闭/用时）；D50c；截图 `2026-12-16-r99-desk-detail.png` | Bot（第 99 轮） |
+
+| P2 | 对标 todos.dev B2：对话卡上的进展没有时间戳/状态图标/耗时，timeline 只有需求台详情在读 | done | `renderDetail` 取 `timeline` 最后一条 → `.bic-last` 一行：`.bic-dot[data-k]` 三色点（同 `.im-tl-i`）+ `最近进展 · head · commit8` + `MM-DD HH:mm` + 已关加 `全程 X`；`full` 只进 title；无 timeline 不出行；三语 `issueCardLatest` | 真机 #56：`最近进展 · 证据过关，关单 57b882c4 / 12-14 01:12 · 全程 2 分钟` dot closed；fixture 在办 #63：`第 100 轮认领 / 12-16 18:02` dot claimed 无全程；D51–D51d → 130/0；截图 `2026-12-16-r100-card-latest.png` | Bot（第 100 轮） |

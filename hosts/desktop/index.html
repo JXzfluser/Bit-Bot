@@ -22421,6 +22421,7 @@
         composerTitleIssue: "把正在打的这段话当需求，带进需求台（不代你建单）",
         issueCardClosed: "已关（bot:done）",
         issueCardDismiss: "从对话里收起（单还在需求台）",
+        issueCardLatest: "最近进展",
         issueCardInDesk: "在需求台查看",
         issueCardSlow: "网络慢：单已提交，别重复点（回来会自动变成 #号）",
         issueCardNoRuntime: "运行时还没连上",
@@ -24454,6 +24455,7 @@
         composerTitleIssue: "把正在打的這段話當需求，帶進需求台（不代你建單）",
         issueCardClosed: "已關（bot:done）",
         issueCardDismiss: "從對話裡收起（單還在需求台）",
+        issueCardLatest: "最近進展",
         issueCardInDesk: "在需求台查看",
         issueCardSlow: "網路慢：單已送出，別重複點（回來會自動變成 #號）",
         issueCardNoRuntime: "執行時還沒連上",
@@ -26482,6 +26484,7 @@
         composerTitleIssue: "Take what you are typing as the request and carry it to the desk (it will not submit for you)",
         issueCardClosed: "Closed (bot:done)",
         issueCardDismiss: "Dismiss from chat (the issue stays in the desk)",
+        issueCardLatest: "Latest",
         issueCardInDesk: "View in request desk",
         issueCardSlow: "Slow network: already submitted — no need to tap again",
         issueCardNoRuntime: "Runtime is not connected yet",
@@ -33064,12 +33067,40 @@
     ".bic-chip[hidden]{display:none}",
     ".bic-chip[data-st='building']{border-color:color-mix(in srgb,var(--warn,#a06a00) 45%,var(--line));color:var(--warn,#a06a00)}",
     ".bic-chip[data-st='done']{color:var(--muted)}",
+    /* 第 100 轮：最近一条进展（类型点 + 一句话 + 时间/耗时），配色与需求台历程同一套 */
+    ".bic-last{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted);min-width:0}",
+    ".bic-last .bic-last-t{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
+    ".bic-last .bic-last-m{flex:0 0 auto;font-variant-numeric:tabular-nums;opacity:.8}",
+    ".bic-last .bic-last-m::before{content:\"·\";margin-right:6px;opacity:.6}",
+    ".bic-dot{flex:0 0 auto;width:6px;height:6px;border-radius:50%;background:var(--muted);opacity:.5}",
+    ".bic-dot[data-k='planned']{background:#95a3cc;opacity:1}",
+    ".bic-dot[data-k='claimed']{background:#d9a441;opacity:1}",
+    ".bic-dot[data-k='closed']{background:#3f7a52;opacity:1}",
   ].join("");
   document.head.appendChild(style);
 
   /* 卡片文案走全局字典：这里必须用别名 tr —— IIFE 内 `t` 会被输入框变量遮蔽，
      58 轮写 t(...) 时按钮一点就 Uncaught TypeError: t is not a function（卡没反应）。 */
   function tr(key, params) { return (typeof window.t === "function") ? window.t(key, params) : key; }
+
+  /* 第 100 轮：卡片上的时间与耗时，口径与需求台详情一致（本机时区 MM-DD HH:mm / 分钟·小时）。 */
+  function bicFmt(iso) {
+    const raw = String(iso || "");
+    const d = new Date(raw);
+    if (!raw || isNaN(d.getTime())) return "";
+    const p2 = (n) => String(n).padStart(2, "0");
+    return p2(d.getMonth() + 1) + "-" + p2(d.getDate()) + " " + p2(d.getHours()) + ":" + p2(d.getMinutes());
+  }
+  function bicSpent(a, b) {
+    const t1 = new Date(String(a || "")).getTime();
+    const t2 = new Date(String(b || "")).getTime();
+    if (!t1 || !t2 || t2 < t1) return "";
+    const m = Math.round((t2 - t1) / 60000);
+    if (m < 1) return "<1 分钟";
+    if (m < 60) return m + " 分钟";
+    const h = Math.floor(m / 60);
+    return h + " 小时" + (m % 60 ? " " + (m % 60) + " 分" : "");
+  }
 
   function rt() { return (window.bitbot && window.bitbot.runtime) || null; }
   function connected() {
@@ -33187,6 +33218,26 @@
         if (/^状态：/.test(line)) continue;
         const row = node("div", "");
         row.textContent = line;
+        detail.appendChild(row);
+      }
+      /* 第 100 轮：最近一条进展（类型点 + 一句话 + 时间 · 全程耗时）—— 在对话里知道这单刚发生了什么；
+         完整「历程」留在需求台详情（下面那颗「在需求台查看」直达）。只取 head，原文（full）放 title。 */
+      const tl = Array.isArray(issue && issue.timeline) ? issue.timeline.slice().sort((a, b) => String(a.at).localeCompare(String(b.at))) : [];
+      const last = tl.length ? tl[tl.length - 1] : null;
+      if (last) {
+        const row = node("div", "bic-last");
+        const dot = node("span", "bic-dot");
+        dot.dataset.k = last.kind || "note";
+        row.appendChild(dot);
+        const t = node("span", "bic-last-t", tr("issueCardLatest") + " · " + (last.head || "") + (last.commit ? " " + String(last.commit).slice(0, 8) : ""));
+        row.appendChild(t);
+        if (last.full && last.full !== last.head) row.title = last.full;
+        const tail = [];
+        const when = bicFmt(last.at);
+        if (when) tail.push(when);
+        const spent = bicSpent(issue.created_at, issue.closed_at);
+        if (spent) tail.push("全程 " + spent);
+        if (tail.length) row.appendChild(node("span", "bic-last-m", tail.join(" · ")));
         detail.appendChild(row);
       }
       if (issue && issue.number) {

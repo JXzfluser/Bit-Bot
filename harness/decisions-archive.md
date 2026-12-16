@@ -1,6 +1,6 @@
-# 决策归档（D-001 ~ D-062）
+# 决策归档（D-001 ~ D-063）
 
-> 从 `decisions.md` 移出：主文件有 80 行上限，活着的决策留在主文件（当前 D-063 ~ D-074）。
+> 从 `decisions.md` 移出：主文件有 80 行上限，活着的决策留在主文件（当前 D-064 ~ D-075）。
 > 归档只做留痕，不再更新；要改结论，在主文件写新编号。
 
 # 已拍板的决定
@@ -438,3 +438,9 @@ Box 一开机就 `Cannot find module`，只是没人打完包再 require 一遍�
 决策：① 判据只有两个数——`need_you ≥ 5` 且 `published_this_week === 0` 即冻结建新稿（`hosts/shared/wechat_wip.js`，`WIP_CAP = 5`）；② 数只有一个来源 `gateFromBoard(statusBoard())`，调用方不许自己数（`need_you[0]` 是未排序第一条，板上主推是另一篇，两处各点一次就是两篇稿）；③ 只拦建新稿，改存量（落稿/审稿/design/出包/重推）一律不拦；④ `--force` 强开且返回 `wip_frozen: true` 留痕，本周真发一篇即自动解冻；⑤ 两条建稿入口都过闸：`wx.js new` 与运行时 `wechat.topics.promote`。
 边界：冻结不解释成「产品做完了」，它是产能转向存量；不做「自动降低阈值」这类自适应（阈值被人为调低就不再是闸）。GUI 条子不显示冻结行（用户对侧栏行数敏感）。
 验收：真跑 `wx.js new` → `code=wip_frozen` + `do_now` 点到主推那篇 + 退出码 2；`--force` 放行且留痕；空数据根不冻结；`wx.js board` 尾多一行冻结；`prove_content_workbench` B71–B75b → 111/0；`prove_wechat_pipeline` 111/2 → 113/0 并补进 `gate --all`（65 → 66）。
+
+## D-063 一个界面里只能有一个「这一篇」（2026-12-15，第 88 轮）
+背景：第 88 轮给条子加作品卡（封面 + 标题 + 为什么是这篇），一加就把老毛病照出来了：条子上写《一张图看懂…》（`publishHandoff` 按厚度排第一），`打开成稿 / 复制正文 / 缩略图` 却打向 `need_you[0]` 那篇 182 字六步稿（`pickWorkbenchArticle` 取未排序第一条）。人点下去拿错稿，才发现自己一直在审批 A、动手改 B。与 D-062 同源：两处各挑各的「这一篇」。
+决策：① `workbenchStripCopy` 的 `article` 优先取 `felt.handoff_id`（有交接就以交接为准，只有没有交接时才退到 `pickWorkbenchArticle`）；② 标题、缩略图、复制正文、打开成稿四处共用同一个 id，标题直接进条子（`title` / `why` / `primary` 三个字段），不再只活在「复制标题」按钮后面；③ 主键位只有一个，按通道二选一：`mode=box` → 复制标题（去后台搜到它），`mode=local` → 复制正文（粘进编辑器），等回填 → 两颗都不摆；④ 已进草稿箱的稿，`wx.js cover --auto` 只出图、不改本机正文 —— 正文明晚于 `publish.json.at` 就被门面闸判「箱里那版缺件」（真跑：主推篇 8 → 7 篇，主推换成 1507 字那篇）。
+边界：不做「自动挑最值得发的那一篇」之外的智能重排（排序权仍在 `wechat_pick`）；不做多稿并排；缩略图只读 `cards/cover-01.png`，不开放任意路径读图；箱内 8 篇的首图与封面要换，得等重推通道（白名单）通了才生效。
+验收：真机 1440×851 条子读出 `pieceTitle=一张图看懂我们的 Agent 怎么跑完一件事`、`pieceWhy=1381 字 · 1 张表 · 1 张图 · 人味 92`、`thumb=96x41 / 2400x1022`、`primary=title`、可见键「复制标题 / 打开成稿 / 我已在后台发表」、条高 98px；`prove_content_workbench` B77–B87 → 124/0；`gate --all` 66/66；`wx.js cover --auto` 对已推箱稿输出 `cover_in_body:false` 且 `article.html` mtime 不动。

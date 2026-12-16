@@ -568,6 +568,27 @@ function req(method, p, body) {
     /let curSt = "";/.test(shellHtml)
       && /curSt = \(st && st\.key\) \|\| "";/.test(shellHtml));
 
+  /* ---- D51 第 100 轮：对话卡显示「最近进展」（类型点 + 一句话 + 时间 · 全程耗时）---- */
+  ok("D51 卡片详情取 timeline 排序后的最后一条：类型点 + 「最近进展 · head · commit」",
+    /const tl = Array\.isArray\(issue && issue\.timeline\) \? issue\.timeline\.slice\(\)\.sort/.test(shellHtml)
+      && /const last = tl\.length \? tl\[tl\.length - 1\] : null;/.test(shellHtml)
+      && /dot\.dataset\.k = last\.kind \|\| "note";/.test(shellHtml)
+      && /tr\("issueCardLatest"\) \+ " · " \+ \(last\.head \|\| ""\) \+ \(last\.commit \? " " \+ String\(last\.commit\)\.slice\(0, 8\) : ""\)/.test(shellHtml));
+  ok("D51b 时间与全程耗时：bicFmt / bicSpent 口径与需求台一致，closed_at 才出「全程」",
+    /function bicFmt\(iso\)/.test(shellHtml)
+      && /function bicSpent\(a, b\)/.test(shellHtml)
+      && /const spent = bicSpent\(issue\.created_at, issue\.closed_at\);/.test(shellHtml)
+      && /if \(spent\) tail\.push\("全程 " \+ spent\);/.test(shellHtml));
+  ok("D51c 配色与需求台历程同一套（planned/claimed/closed 三色点），三语 issueCardLatest 齐全",
+    /\.bic-dot\[data-k='planned'\]\{background:#95a3cc/.test(shellHtml)
+      && /\.bic-dot\[data-k='claimed'\]\{background:#d9a441/.test(shellHtml)
+      && /\.bic-dot\[data-k='closed'\]\{background:#3f7a52/.test(shellHtml)
+      && (shellHtml.match(/issueCardLatest: "/g) || []).length === 3);
+  ok("D51d 负向对照：卡片正文只放 head，不把 full 原文整段贴进流里（full 只做 title）",
+    /if \(last\.full && last\.full !== last\.head\) row\.title = last\.full;/.test(shellHtml)
+      && !/bic-last-t[^\n]*last\.full/.test(shellHtml)
+      && !/node\("[a-z]+", "[^"]*", [^\n]*last\.full/.test(shellHtml));
+
   desk.server.close();
   process.stdout.write("\nPASS=" + pass + " FAIL=" + fail + "\n");
   process.exit(fail === 0 ? 0 : 1);

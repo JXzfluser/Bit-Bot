@@ -5139,3 +5139,26 @@ check_harness            128/0
 **环境注记**：`__bitbotIssueCardUi.focus(n)` 在切视图同一拍调用偶尔读到卡尚未挂上（下一拍再看即有），复验时等一拍即可；`issue.get` 走 GitHub，约 1–2s 返回。
 
 **下一轮建议**：① 需求卡 reload 后重建（先定口径 + 已收起标记）；② B3 待确认/待审核关口设计（独立审核角色，不拖慢自治）；③ B2 对话流进展行相对时间/耗时；④ 明日 23:02 数据窗口到期后回填阅读数；⑤ 服务端关单清残留 `bot:*` 标签（需拍板）。
+
+
+## 第 100 轮 · 2026-12-16 · 对话卡显示「最近进展」：类型色点 + 一句话 + 时间 · 全程耗时
+
+**三行结论**：上一轮 99 轮已关需求卡可从对话流收起 + 卡片直达需求台详情（`856bbafa`，领先远端 23 提交，未 push）；当前最大阻塞是对话里的卡只说状态/分工，说不出「这单最近动了什么、什么时候」（timeline 只有需求台详情在读）；本轮卡片详情加一行「最近进展」（色点 + head + commit + 时间，已关再带全程耗时），门禁 D51–D51d（130/0），真机 + 在办单 fixture 双复验。
+
+**盘点**：tip `856bbafa`；工作区别的会话改动 74 条未碰；`north_star.js --json`：本周已发 1 篇、阅读 1（还在长，窗口 26h，due 2026-12-17T15:02Z）、等待 7、箱内 1 篇缺件；需求侧 19 条全 CLOSED；Electron :9231 / 运行时 :7305 在线；`issue.get #56` 实测返回 3 条 timeline（planned 17:11:04Z / claimed 17:11:10Z / closed 17:12:31Z + commit 57b882c4），卡片此前完全不读。
+
+**产品判断**：候选 A「对话卡显示最近一条进展」（todos.dev B2 的对话流那一半；数据现成、证据强、卡片只多 1 行）→ 选；B「需求卡 reload 重建」（要先定「哪条消息算一张卡」+ 与 99 轮收起对齐的本地标记，下一轮专门设计）；C「B3 待确认关口」（不给定 Bot 自关单加人工闸，需先设计独立审核角色）；D「需求台时间轴相对时间」（可选，详情已有绝对时间/用时）。评审口径：只动卡片 IIFE 的 `renderDetail` 与样式/字典；不改需求台详情时间轴、不动 `issue_loop`/服务端。
+
+**改动**：
+1. `hosts/desktop/index.html`：卡片 `renderDetail` 取 `timeline` 按 `at` 排序最后一条 → 新行 `.bic-last`（`.bic-dot[data-k]` 三色点同需求台：planned `#95a3cc`/claimed `#d9a441`/closed `#3f7a52` + `最近进展 · head · commit8` + `MM-DD HH:mm` + 已关加 `全程 X`），`full` 只进 `row.title`；新增 `bicFmt`/`bicSpent`（口径同需求台 `imFmt`/`imSpent`）；三语 `issueCardLatest`。
+2. `scripts/prove_issue_desk.js`：D51 / D51b / D51c / D51d（负向：正文不许放 `full`）→ **130/0**（126 → 130）。
+
+**验证**：`prove_issue_desk` 130/0、`prove_sidebar_summary` 39/0、`prove_content_workbench` 149/0、`moon test` **460/460**、`eval_wechat` PASS、`harness_audit` 47/0、`check_harness` 128/0、`gate --all`：第 1 次 **65/66**（`prove_stage_artifact_contract` 红，单跑 PASS=109/0，该门禁不读 index.html）→ 第 2、3 次均 **66/66**（41.3s / 46.4s）⇒ 判并行抖动，如实记录不复跑掩盖。
+
+**真机复验**（Electron :9231，#56 真实数据）：`.bic-last` 文本 `最近进展 · 证据过关，关单 57b882c4` + `12-14 01:12 · 全程 2 分钟`（`::before` 分隔点 `·`）、dot `closed`；详情顺序 分工 → 最近进展 → 在需求台查看 → 在 GitHub 打开。隔离 Chrome fixture 在办单 #63（planned→claimed，无 closed_at）：`最近进展 · 第 100 轮认领` / `12-16 18:02` / dot `claimed` / **无全程** / 动作区可见；无 timeline 的单不出行。
+
+**没做的**：不把整条历程搬进对话流；不改需求台详情时间轴；不做相对时间；无 timeline 不编「暂无进展」行。
+
+**产物**：`harness/reports/2026-12-16-card-latest-progress.md`；`D-075`（`D-063` 挪归档）；`facts.md` 79 行并入末条；截图 `harness/reports/shots/2026-12-16-r100-card-latest.png`、`2026-12-16-r100-card-inflight.png`。
+
+**下一轮建议**：① 需求卡 reload 后重建（先定口径 + 已收起标记）；② B3 待确认关口设计（独立审核角色）；③ 需求台详情时间轴相对时间（可选）；④ 明日 12-17 23:02 窗口到期回填阅读数；⑤ 服务端关单清残留 `bot:*` 标签（需拍板）。
