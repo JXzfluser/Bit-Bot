@@ -133,9 +133,14 @@
         var rid = String(roomId || "");
         if (!groupById[rid]) {
           var rm = byId[rid] || {};
+          /* 第 106 轮（走查 P0-5）：host 级（未归属任何群）的任务单独成组，
+             名字说人话；不挂「管理」按钮（它不属于某个群）。 */
+          var title = rid === "__host__"
+            ? cmdT("cmdDutyHostGroup")
+            : String(rm.title || rid || "—");
           groupById[rid] = {
-            id: rid,
-            title: String(rm.title || rid || "—"),
+            id: rid === "__host__" ? "" : rid,
+            title: title,
             rows: [],
           };
           groups.push(groupById[rid]);
@@ -405,6 +410,13 @@
       /* answered = 「这一问当年答过、但没走完」。它进 closed 桶，但**不能**顶着
          「已完」——那是「做成了」的意思。徽标改说「已答」，进度行说清没出产物。 */
       var isAnswered = String(t.state || "") === "answered";
+      /* 第 106 轮（走查 P1-2）：关掉但收齐数不够（例：已完 0/1）不能顶着「已完」——
+         那是「做成了」的意思，改成「未完成」，与进度行说的一致。 */
+      var notDelivered = t.bucket === "closed" && !isAnswered
+        && Number(t.returned || 0) < Number(t.total || 0);
+      var badgeText = isAnswered
+        ? cmdT("cmdAnsweredState")
+        : (notDelivered ? cmdT("cmdNotDelivered") : cmdBucketLabel(t.bucket));
       /* 【批次 11 修 bug】line 原来先看 t.needs_you，没有就无条件写「在跑」。
          但 bucket=needs_you 有**两条来源**：state=waiting（显式等用户）或 needs_you 非空。
          前一种 needs_you 是 null ⇒ 卡片顶上贴着「需要你拍板」，下面却写着「在跑」——
@@ -448,7 +460,7 @@
         '<div class="cmd-card-head">' +
         '<h4 class="cmd-card-title">' + cmdEsc(String(title).slice(0, 120)) + "</h4>" +
         '<span class="cmd-state" data-cmd-state="' + cmdEsc(t.bucket || "") + '">' +
-        cmdEsc(isAnswered ? cmdT("cmdAnsweredState") : cmdBucketLabel(t.bucket)) + "</span>" +
+        cmdEsc(badgeText) + "</span>" +
         /* 「打开群」放在标题行右端：跟状态徽标并排 ⇒ 不占额外行高，
            也不会把 meta 行挤到换行（meta 行本来要放群 · 成员 · 时间）。 */
         /* 等待卡已经有「回答并继续」这条主路径 ⇒ 不再并排一个「去回答」：
@@ -1306,6 +1318,12 @@
 
         // 值班(批 H):逐房读排班。读不到就当没有 —— **不编排班**。
         var dutyByRoom = {};
+        var byIdRoom = function (list, id) {
+          for (var bi = 0; bi < (list || []).length; bi++) {
+            if (String((list[bi] && list[bi].id) || "") === String(id || "")) return true;
+          }
+          return false;
+        };
         try {
           var rApi = window.bitbot && window.bitbot.routines && window.bitbot.routines.list;
           if (typeof rApi === "function") {
@@ -1319,6 +1337,24 @@
                 }
               } catch (_) { /* 这个房读不到就跳过,别的房照常 */ }
             }
+          }
+          /* 第 106 轮（走查 P0-5）：再读一次「全部」，把 room_id 为空 / 指向 Bot 的
+             host 级任务（例如 routine-cn-342950）也归进来看得见 —— 它们在盘上
+             enabled:true，界面以前却报「全部 0 条」。 */
+          if (typeof rApi === "function") {
+            try {
+              var rAll = await rApi({ all: true });
+              if (rAll && rAll.ok !== false && Array.isArray(rAll.routines)) {
+                for (var ai = 0; ai < rAll.routines.length; ai++) {
+                  var ar = rAll.routines[ai] || {};
+                  var arid = String(ar.room_id || "");
+                  if (arid && byIdRoom(rooms, arid)) continue; /* 已有群分组的，走上面那条 */
+                  var key = arid || "__host__";
+                  if (!dutyByRoom[key]) dutyByRoom[key] = [];
+                  dutyByRoom[key].push(ar);
+                }
+              }
+            } catch (_) { /* 读不到全部就只显示按群读到的 */ }
           }
         } catch (_) { dutyByRoom = {}; }
         CMD_STATE.duty = dutyByRoom;

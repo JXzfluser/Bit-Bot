@@ -1945,6 +1945,42 @@ body.grok-ui #log .room-qa-k {
 }
 body.grok-ui #log .room-qa-v { color: var(--ink); word-break: break-word; }
 body.grok-ui #log .room-qa-v.is-miss { color: var(--danger, #b42318); }
+body.grok-ui #log .room-qa-why {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--ink);
+  margin: 2px 0 6px;
+}
+body.grok-ui #log .room-qa-raw {
+  margin-top: 4px;
+  font-size: 12px;
+}
+body.grok-ui #log .room-qa-raw > summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 11.5px;
+  user-select: none;
+}
+body.grok-ui #log .room-qa-example {
+  margin-top: 4px;
+  font-size: 11.5px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+body.grok-ui #log .host-notice-card {
+  margin: 8px 0 12px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, #b7791f 35%, var(--line));
+  border-radius: 8px;
+  background: color-mix(in srgb, #b7791f 7%, transparent);
+}
+body.grok-ui #log .host-notice-card .hn-title { font-weight: 700; font-size: 12.5px; color: #8a5a12; }
+body.grok-ui #log .host-notice-card .hn-sub { font-size: 12px; color: var(--ink); margin-top: 4px; line-height: 1.45; }
+body.grok-ui #log .host-notice-card .hn-acts { margin-top: 6px; }
+body.grok-ui #log .host-notice-card .hn-raw { margin-top: 6px; font-size: 11.5px; color: var(--muted); }
+body.grok-ui #log .host-notice-card .hn-raw > summary { cursor: pointer; user-select: none; }
+body.grok-ui #log .host-notice-card .hn-raw-text { white-space: pre-wrap; word-break: break-word; font-size: 11px; margin: 6px 0 0; color: var(--muted); }
+body.grok-ui #log .host-notice-card .hn-meta { margin-top: 4px; font-size: 11px; color: var(--muted); }
 body.grok-ui #log .room-qa-tip {
   margin-top: 6px;
   font-size: 11.5px;

@@ -588,3 +588,10 @@
 | P1 | 待验收态的写路径（`issue_loop submit`：摘 building 加 bot:review、贴证据评论不关单）与独立审核角色评估 | done | 新增 `submit` 子命令（dry-run 可验）；`close` 可从 review 关并摘标；审核口径先写成文档不动状态机 | `scripts/issue_loop.js`（cmdSubmit）、`prove_issue_loop` P38–P40c 81/0、`docs/issue-loop.md`、`harness/reports/2026-12-16-issue-submit-review.md` | 产品 + 实现 | 新增 `submit` 子命令（dry-run 可验）；`close` 可从 review 关并摘标；审核口径先写成文档不动状态机 | `scripts/issue_loop.js`、`prove_issue_loop` | 产品 + 实现 |
 | P1 | 需求台/对话卡没有「交验收」入口：`submit` 只有 CLI，人看不到也点不到 | next | 需求台详情或对话卡在 `bot:building` 态给「交验收」按钮/命令提示（三语），dry-run 或弹确认后调 runtime/CLI；`prove_issue_desk`/`prove_content_workbench` 加断言 | `hosts/desktop/index.html`、`scripts/prove_issue_desk.js` | 产品 + 实现 |
 | P2 | `issue_loop status` 看板未单列 `bot:review` 计数（五态已上色） | next | status 输出加「待验收 N 条」并列出单号；prove_issue_loop 加断言 | `scripts/issue_loop.js`、`scripts/prove_issue_loop.js` | 实现 |
+| P0 | 走查清单 P0-1/2/3/4/5：失败卡黑话、新建入口误导、key 提示矛盾、DM 原始报错、Bot 级定时任务不可见 | done | 见报告逐项 | 真机：红卡白话+折叠详情、`#sess-new` 菜单两项、DM 通知卡 2 张明文 0、搜索结果仅命中 1 行、⋯ 菜单 442/442；`gate --all` 66/66 | Bot（第 106 轮） |
+| P1 | 走查清单 P1-1/4/5/6/8/9/10 + P2-1：组头重名、工作条不可收、@ 无提示、已连接三种叫法、搜索不过滤、菜单截断、定时文案矛盾 | done | 见报告 | 真机 reload 逐项；`prove_copy_contract` 15/0 | Bot（第 106 轮） |
+| P0 | 走查 P1-7：设置 9 页签开发者控制台、footer 遮正文、「已配置：llm」等 | next | 设置页分「常用/高级」两栏；footer 不再压正文；开发者项收进「高级」；「登录=创建 profile」改名；三语；`prove_copy_contract` 绿 | `hosts/desktop/index.html`、`harness/reports/2026-12-16-walkthrough-fixes.md` | 产品 + 实现 |
+| P0 | 走查 P0-6：建队未覆盖「排版」角色、群成员上限 6 只剩 1 位 | next | 建队模板含排版角色或说明；上限文案说清；真机走查 | `hosts/desktop/index.html` | 产品 + 实现 |
+| P1 | 走查 P2-2/2-3：新建 Bot 重名「公号主理人」、简介黑话 `brief/voice.md` | next | 模板名去重、简介改人话、缺排版模板 | `hosts/desktop/index.html` | 实现 |
+| P1 | 走查 P1-2 余项 / P2-5：顶栏「已答」口径、成员待命应显失败、时间 `00:00` 真因、长提示词折叠 | next | 见报告 | `hosts/desktop/index.html`、`command_center.js` | 实现 |
+| P2 | 走查 P2-4/2-6/2-7：需求台内部工单、并发跳变、隐藏遗留文案 | next | 见报告 | `hosts/desktop/index.html` | 产品 + 实现 |

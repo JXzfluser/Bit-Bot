@@ -10960,6 +10960,37 @@ function createHostFfi(repoRoot, opts = {}) {
   }
 
   /**
+   * 第 106 轮（走查 P0-5）：全部定时任务 —— 包括 room_id 为空 / 指向 Bot 的
+   * host 级任务（如 routine-cn-342950）。指挥台的「自动化」原来只按群读，
+   * 于是一条真在跑、真失败的 host 级任务在界面上是「0 条」。
+   * 只读取、只报事实：room_id 原样带出，调用方自己决定怎么归组。
+   */
+  function listAllRoutines() {
+    const tz = routineTimezone();
+    const routines = loadRoutines()
+      .filter((r) => r && typeof r === "object")
+      .map((r) => ({
+        id: r.id,
+        room_id: String(r.room_id || ""),
+        bot_id: String(r.bot_id || ""),
+        cron: r.cron,
+        prompt: r.prompt || "",
+        enabled: r.enabled !== false,
+        lifecycle: r.lifecycle || "active",
+        next_due: r.next_due || null,
+        updated_at: r.updated_at || null,
+        last_fired_at: r.last_fired_at || null,
+        schedule_error: r.schedule_error || null,
+        once_done: r.once_done === true,
+        archived: Boolean(r.archived_at),
+        archived_at: r.archived_at || null,
+        next_due_label: r.next_due ? wallClockLabel(r.next_due, tz) : null,
+        last_fired_label: r.last_fired_at ? wallClockLabel(r.last_fired_at, tz) : null,
+      }));
+    return { ok: true, routines, timezone: tz };
+  }
+
+  /**
    * GP-158「群里的定时任务管得了」— 面板上的暂停 / 继续。
    * GP-161 同一个入口多接受一个 action:"remove"（删除见 removeRoomRoutine）。
    *
@@ -29391,6 +29422,7 @@ publish / publishDraft 成功后，回复里**必须单独一行**写出工具�
        「余额不足要说的是人话，不是 llm_http_402」这条判据。 */
     llmProviderHint,
     listRoomRoutines,
+    listAllRoutines,
     routineLifecycle,
     routineApprovalOwners,
     connectorsStatusReport,

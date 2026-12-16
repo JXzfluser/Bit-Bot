@@ -138,7 +138,7 @@ else bad("i18n CN/EN mixing", missing.join("; "));
 // 语言选择器里的 "English" 是各语言原生名（在 zh 段中也应显示为 "English"）。
 if (/<option value="zh-CN">简体中文<\/option>/.test(html)
   && /<option value="zh-TW">繁體中文<\/option>/.test(html)
-  && /<option value="en">English<\/option>/.test(html)) {
+  && /<option value="en">English[^<]*<\/option>/.test(html)) {
   ok("语言选择器保留各语言原生名（English / 简体中文 / 繁體中文）");
 } else {
   bad("language dropdown", "native names lost");

@@ -215,7 +215,7 @@
       <span class="sb-title" id="sb-title" data-i18n="sbTitleConversations">会话</span>
       <button type="button" id="sidebar-toggle-btn" title="收起侧栏" aria-label="收起或展开侧栏" aria-expanded="true" data-i18n-title="railActionCollapse" data-i18n-aria="railActionToggleSidebar"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg></button>
       <button type="button" id="sidebar-search-toggle" title="搜索 Bot / 群组 (Ctrl/Cmd+K)" aria-label="搜索 Bot 或群组" data-i18n-aria="searchAria" data-i18n-title="railActionSearch"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.6 15.6L21 21"/></svg></button>
-      <button type="button" id="sess-new" title="新对话 (Ctrl/Cmd+N)" aria-label="新对话" data-i18n-title="railActionNewChat" data-i18n-aria="railActionNewChatAria">+</button>
+      <button type="button" id="sess-new" title="新建（对话 / Bot）" aria-label="新建" aria-haspopup="menu" data-i18n-title="railActionNewChat" data-i18n-aria="railActionNewChatAria">+</button>
       <!-- 【批次 15】这里原来有一颗「指挥台」按钮 —— 现在**删掉了**。
            域导航栏已经有「指挥」这个域 ⇒ 同一个去处有两个入口 = 用户要猜该点哪个。
            ⇒ 入口只留一个（域导航栏），角标也跟着迁过去了。
@@ -588,7 +588,7 @@
             <option value="system" data-i18n="followSystem">跟随系统</option>
             <option value="zh-CN">简体中文</option>
             <option value="zh-TW">繁體中文</option>
-            <option value="en">English</option>
+            <option value="en" data-i18n="langOptionEn">English（部分界面暂未翻译）</option>
           </select>
         </div>
         <div class="gp-label"><span data-i18n="timezone">Bot 时区</span><span class="gp-hint" data-i18n="timezoneHint">定时任务按这个时区计算</span></div>
@@ -1087,7 +1087,7 @@
         <button type="button" id="ca-close" class="bb-btn bb-close" data-i18n="caClose">关闭</button>
         <div class="ca-head">
           <div class="bb-sheet-title ca-title" data-i18n="caTitle">连接应用</div>
-          <div class="ca-sub" data-i18n="caSubtitle">把 Bit Bot 接到你已经在用的工具上；不用的随时断开。</div>
+          <div class="ca-sub" data-i18n="caSubtitle">把 Bit Bot 接到你已经在用的工具上；不用的随时断开。「已连接」里有预置的示例连接，点开可逐项查看或断开。</div>
         </div>
         <div class="ca-search-row">
           <label class="ca-search">
@@ -2155,7 +2155,7 @@
         <button type="button" id="ri-routine-add" class="bb-btn bb-btn-sm" data-i18n="riAdd">＋ 添加定时任务</button>
       </div>
       <div class="ri-form" id="ri-form">
-        <textarea id="ri-text" class="bb-control" rows="3" data-i18n-ph="riFormPh" placeholder="例如：每天早上9点把审核通过的稿子发到我的邮箱"></textarea>
+        <textarea id="ri-text" class="bb-control" rows="3" data-i18n-ph="riFormPh" placeholder="例如：每天早上9点把审核通过的稿子发到群里"></textarea>
         <div class="ri-meta" data-i18n="riFormHint">按群内 Bot 的说法写时间和要做的事，确认后就出现在上面的列表里。</div>
         <div id="ri-form-msg" class="ri-err" role="status"></div>
         <div class="ri-row">
@@ -2226,6 +2226,9 @@
         <div class="wb-level-row">
           <span id="wb-level" class="wb-level" hidden></span>
           <div id="wb-headline" class="wb-headline"></div>
+          <!-- 第 106 轮（走查 P1-4）：工作条常驻占了输入框近一半高度。给一枚明确的
+               收起/展开，把整条压成一行（只留「为什么是这篇 + 标题」），状态记在本机。 -->
+          <button type="button" id="wb-fold" class="wb-fold" aria-expanded="true" title="收起工作条" data-i18n-title="wbFoldTitleCollapse" data-i18n="wbFoldCollapse">收起</button>
           <!-- 数据窗口：这篇发出多久了、48 小时到了没有。
                「阅读 1」在发出 7 小时时不是成绩，是还没长开；这颗胶囊把时间说出来，
                到点后自己变成「该回填了」。只进 hover 等于没有（P2 的老毛病），所以是真文本。 -->
@@ -4281,6 +4284,55 @@
     /* 探活回合（ListMachines 问句 / 回执）不是对话，不当侧栏摘要（第 102 轮，口径同 sidebar_summary.js）。 */
     function isProbeText(t) {
       return /^ListMachines(\s*:|\s*$)/.test(String(t || "").trim());
+    }
+
+    /* 第 106 轮（走查 P0-4）：宿主/内核的定时任务失败回执 → 状态卡（不是 Bot 的话）。 */
+    function appendHostNoticeCard(m) {
+      const raw = String((m && m.text) || "");
+      const card = document.createElement("div");
+      card.className = "msg assistant host-notice-card";
+      if (m && m.id) card.dataset.mid = String(m.id);
+      const taskId = (raw.match(/routine-[\w-]+/) || [""])[0];
+      const crashed = /kernel_crashed/.test(raw);
+      const title = document.createElement("div");
+      title.className = "hn-title";
+      title.textContent = t("hostNoticeTitle");
+      const sub = document.createElement("div");
+      sub.className = "hn-sub";
+      sub.textContent = (taskId ? t("hostNoticeTaskPrefix", { task: taskId }) : "") +
+        t(crashed ? "hostNoticeSubCrashed" : "hostNoticeSubFailed");
+      const acts = document.createElement("div");
+      acts.className = "hn-acts";
+      const again = document.createElement("button");
+      again.type = "button";
+      again.className = "bb-btn bb-btn-sm hn-retry";
+      again.textContent = t("hostNoticeRetry");
+      again.addEventListener("click", () => {
+        try { if (typeof runUserTurn === "function") runUserTurn("补跑", {}); } catch (_) { /* 发送链路不在也保留卡片 */ }
+      });
+      acts.appendChild(again);
+      const det = document.createElement("details");
+      det.className = "hn-raw";
+      const sm = document.createElement("summary");
+      sm.textContent = t("hostNoticeRawSummary");
+      const pre = document.createElement("pre");
+      pre.className = "hn-raw-text";
+      pre.textContent = raw;
+      det.appendChild(sm);
+      det.appendChild(pre);
+      card.appendChild(title);
+      card.appendChild(sub);
+      card.appendChild(acts);
+      card.appendChild(det);
+      if (m && m.at) {
+        const meta = document.createElement("div");
+        meta.className = "hn-meta";
+        meta.textContent = roomTime(m.at);
+        card.appendChild(meta);
+      }
+      log.appendChild(card);
+      log.scrollTop = log.scrollHeight;
+      return card;
     }
 
     function addMsg(role, text, opts) {
@@ -7170,6 +7222,27 @@
        缘起：五棒串行、真 provider 每棒一两分钟 ⇒ 群里一个字不动 ⇒ 像卡死。
        这行用的是**已经算好的**复盘数据（duration_ms / 验收结论），
        不是新的一套统计。 */
+    /* 第 106 轮（走查 P0-1）：把失败代码翻成一句人话（谁卡了、卡在哪）。 */
+    function hopFailPlain(code, reason, who) {
+      const name = who || "这一棒";
+      const c = String(code || "").toLowerCase();
+      if (c === "missing_handoff") {
+        return name + " 交回的内容没按约定在末尾写「交接」四行（完成了 / 证据在 / 还缺 / 下一棒只做），下一棒没法接着干。";
+      }
+      if (/timeout|timed_out/.test(c)) return name + " 超时了，这一棒没在限定时间内交回结果。";
+      if (/missing_key|no_key|unauthorized|auth/.test(c)) return "模型凭证没配好或不被接受，" + name + " 没法开工。";
+      if (/rate_limit|429/.test(c)) return "模型服务这会儿限流了，" + name + " 没跑完。";
+      const r = String(reason || "").trim();
+      if (r) return name + " 这一棒没交出可用的结果：" + r.slice(0, 120);
+      return name + " 这一棒没交出可用的结果。";
+    }
+    /* 一句可以直接照着回的示范话术（点「回复 X」后粘/改着用）。 */
+    function hopFailExample(code, who) {
+      if (String(code || "").toLowerCase() === "missing_handoff") {
+        return "可以这样回「回复 " + (who || "成员") + "」：请把这一棒的结果重写一遍，末尾按四行写——完成了 / 证据在 / 还缺 / 下一棒只做。";
+      }
+      return "也可以点下面「回复 " + (who || "成员") + "」，用一句话说清要它改什么，再发一次。";
+    }
     function renderRoomStageDone(e) {
       /* Agency QA Verdict 卡：PASS / FAIL · 第 N/3 次；灰字进度行不够当产品。 */
       const passed = e && e.pass !== false;
@@ -7198,7 +7271,15 @@
       card.dataset.reason = reason;
       card.dataset.who = who;
       card.appendChild(head);
-      const addRow = (k, v, miss) => {
+      /* 第 106 轮（走查 P0-1）：失败卡第一句先给普通人能懂的话（谁卡了 / 卡在哪），
+         协议原文、内部代码、耗时全部收进可展开的「详情（技术信息）」。 */
+      if (!passed) {
+        const why = document.createElement("div");
+        why.className = "room-qa-why";
+        why.textContent = hopFailPlain(code, reason, who);
+        card.appendChild(why);
+      }
+      const addRow = (hostEl, k, v, miss) => {
         if (!v) return;
         const row = document.createElement("div");
         row.className = "room-qa-row";
@@ -7210,14 +7291,24 @@
         val.textContent = v;
         row.appendChild(lab);
         row.appendChild(val);
-        card.appendChild(row);
+        hostEl.appendChild(row);
       };
-      addRow("成员", who || "—");
-      if (dur) addRow("耗时", dur);
-      if (code && code !== "pass" && code !== "fail") addRow("代码", code);
-      if (!passed) addRow("问题", reason || wavegT("roomStageFail"), true);
-      if (evidence.length) addRow("证据", evidence.join(" · "));
-      if (!passed) {
+      if (passed) {
+        addRow(card, "成员", who || "—");
+        if (dur) addRow(card, "耗时", dur);
+        if (evidence.length) addRow(card, "证据", evidence.join(" · "));
+      } else {
+        const rawBox = document.createElement("details");
+        rawBox.className = "room-qa-raw";
+        const rawSum = document.createElement("summary");
+        rawSum.textContent = t("roomQaRawSummary");
+        rawBox.appendChild(rawSum);
+        addRow(rawBox, "成员", who || "—");
+        if (dur) addRow(rawBox, "耗时", dur);
+        if (code && code !== "pass" && code !== "fail") addRow(rawBox, "代码", code);
+        addRow(rawBox, "问题", reason || wavegT("roomStageFail"), true);
+        if (evidence.length) addRow(rawBox, "证据", evidence.join(" · "));
+        card.appendChild(rawBox);
         const tip = document.createElement("div");
         tip.className = "room-qa-tip";
         tip.textContent =
@@ -7225,6 +7316,10 @@
             ? "已达上限或已升级——改契约/提示词后，点下面「回复 " + (who || "成员") + "」再交代一次。"
             : "质量闸会自动重交（≤" + maxA + "）；只修列出的问题，不要加新功能。";
         card.appendChild(tip);
+        const example = document.createElement("div");
+        example.className = "room-qa-example";
+        example.textContent = hopFailExample(code, who);
+        card.appendChild(example);
       }
       if (e && e.at) {
         const meta = document.createElement("div");
@@ -9072,9 +9167,37 @@
       box.focus();
       try { box.setSelectionRange(box.value.length, box.value.length); } catch (_) {}
       try { box.dispatchEvent(new Event("input", { bubbles: true })); } catch (_) {}
+      try { showMentionHint(box, mention, String(name || "").trim()); } catch (_) {}
       try {
         document.getElementById("composer").scrollIntoView({ block: "nearest" });
       } catch (_) {}
+    }
+    /* 第 106 轮（走查 P1-5）：只把「@名字 」塞进输入框，用户看不出已经填了东西，
+       回车就发出一条只有 @ 的空消息。填完在输入框下面明说下一步：补一句要它做什么。 */
+    function showMentionHint(box, mention, name) {
+      const host = box && (box.closest(".row") || box.parentNode);
+      if (!host) return;
+      let hint = document.getElementById("mention-hint");
+      if (!hint) {
+        hint = document.createElement("div");
+        hint.id = "mention-hint";
+        hint.className = "mention-hint";
+        hint.setAttribute("role", "status");
+        host.appendChild(hint);
+      }
+      hint.dataset.mention = mention;
+      const msg = typeof wavegT === "function" ? wavegT("mentionHint") : "mentionHint";
+      hint.textContent = (msg && msg !== "mentionHint" ? msg : "已填入 @{name}：在后面补一句要它做什么，再按回车发送").replace("{name}", name || "");
+      hint.hidden = !(String(box.value || "").trim() === mention.trim());
+      if (!hint.dataset.wired) {
+        hint.dataset.wired = "1";
+        const upd = () => {
+          const v = String(box.value || "").trim();
+          hint.hidden = !(v && v === String(hint.dataset.mention || "").trim());
+        };
+        box.addEventListener("input", upd);
+        box.addEventListener("keydown", (ev) => { if (ev.key === "Escape") hint.hidden = true; });
+      }
     }
 
     async function renderRoomTranscript(roomId) {
@@ -9637,6 +9760,18 @@
         empty.className = "ri-empty";
         empty.textContent = wavegT("riRoutinesEmpty");
         host.appendChild(empty);
+        /* 第 106 轮（走查 P0-5）：本群没有，不代表盘上没有 —— 可能是 host 级任务。
+           如实说一句并指出去处，别让「暂无定时任务」与报错点名的任务打架。 */
+        try {
+          const allRes = await window.bitbot.routines.list({ all: true });
+          const others = ((allRes && allRes.routines) || []).filter((r) => r && r.archived !== true && !r.room_id);
+          if (others.length) {
+            const note = document.createElement("div");
+            note.className = "ri-meta ri-routines-hostnote";
+            note.textContent = (typeof wavegT === "function" ? wavegT("riRoutinesHostNote") : "本群 0 条；另有 {n} 条 Bot 级定时任务，在「自动化」里查看").replace("{n}", String(others.length));
+            host.appendChild(note);
+          }
+        } catch (_) { /* 读不到就不多说 */ }
       }
       for (const r of liveRows) {
         const item = document.createElement("div");
@@ -10489,6 +10624,27 @@
       }
     }
 
+    /* 第 106 轮（走查 P1-4）：工作条折叠 —— 记住用户的选择；收起后只留头部一行。 */
+    (function initWorkbenchStripFold() {
+      const strip0 = document.getElementById("content-workbench-strip");
+      const btn0 = document.getElementById("wb-fold");
+      if (!strip0 || !btn0) return;
+      const KEY = "bitbot.wbStripFolded.v1";
+      const paint = (folded) => {
+        strip0.classList.toggle("is-folded", !!folded);
+        btn0.setAttribute("aria-expanded", folded ? "false" : "true");
+        btn0.textContent = t(folded ? "wbFoldExpand" : "wbFoldCollapse");
+        btn0.title = t(folded ? "wbFoldTitleExpand" : "wbFoldTitleCollapse");
+      };
+      let folded = false;
+      try { folded = localStorage.getItem(KEY) === "1"; } catch (_) {}
+      paint(folded);
+      btn0.addEventListener("click", () => {
+        folded = !strip0.classList.contains("is-folded");
+        try { localStorage.setItem(KEY, folded ? "1" : "0"); } catch (_) {}
+        paint(folded);
+      });
+    })();
     async function refreshWorkbenchStrip() {
       const strip = document.getElementById("content-workbench-strip");
       if (!strip) return;
@@ -11426,6 +11582,13 @@
           row.querySelector(".body").appendChild(p);
           continue;
         }
+        /* 第 106 轮（走查 P0-4）：定时任务没跑完的内核回执（routine_bot_dispatch_failed /
+           kernel_crashed / pid=…）原来按普通正文铺在会话里。改成状态卡：一句人话 +
+           [立即补跑] + 原始码折叠进「查看详情」。 */
+        if (m.role !== "user" && isHostNotice(m.text) && /没跑完|kernel_crashed|routine_bot_dispatch_failed/.test(String(m.text || ""))) {
+          appendHostNoticeCard(m);
+          continue;
+        }
         addMsg(m.role === "user" ? "user" : "assistant", m.text, {
           // G-28: every restored DM bot reply gets the same Grok-style avatar
           // + sender name as a live reply, so history and streaming match —
@@ -11592,6 +11755,10 @@
          输入框是空的、盘上却有 key，用户很容易以为留空会把已配的密钥清掉，
          或者反过来以为留空点保存就等于删掉它。
          文案不套括号：这句话现在落在输入框下面单独一行，不是嵌在字段名里。 */
+      try {
+        const llmFld = f.BITBOT_LLM_API_KEY;
+        if (llmFld) window.__bbVaultKeyPresent = Boolean(llmFld.present);
+      } catch (_) { /* 缺字段就保持原值 */ }
       SECRET_KEY_ROWS.forEach(function (r) {
         const el = document.getElementById(r.mask);
         if (!el) return;
@@ -16605,6 +16772,18 @@
           const ls = await window.bitbot.llmStatus();
           keyed = Boolean(ls && ls.key_configured);
         }
+        /* 第 106 轮（走查 P0-3）：提示条只信 llmStatus，而设置页的「API Key 已配置
+           ****52e8」来自 secrets.status（同一份 .env.local）。两边一旦读到的时机不同，
+           就会同屏说「没配」和「已配且已连接」。这里把 secrets 里那把 key 也算进来：
+           任一处说配了，提示条就不再喊没配。 */
+        if (!keyed && window.bitbot.secrets && window.bitbot.secrets.status) {
+          try {
+            const sec = await window.bitbot.secrets.status();
+            const fld = sec && sec.fields && sec.fields.BITBOT_LLM_API_KEY;
+            keyed = Boolean(fld && fld.present);
+            if (fld && fld.present) window.__bbVaultKeyPresent = true;
+          } catch (_) { /* 读不到就维持 llmStatus 的结论 */ }
+        }
         if (window.bitbot.cnStatus) {
           const cn = await window.bitbot.cnStatus();
           anyCn = Boolean(cn && cn.any_live_ready);
@@ -16945,7 +17124,9 @@
       if (!dot || !title || !sub) return;
       const provider = String((llm && llm.provider_id) || "").trim();
       const model = String((llm && llm.model) || "").trim();
-      const hasKey = !!(llm && llm.key_configured);
+      /* 第 106 轮（走查 P0-3）：同一份 key 的两个读取面（llmStatus / secrets）取并，
+         设置页结论区与提示条读同一口径，不再自相矛盾。 */
+      const hasKey = !!(llm && llm.key_configured) || window.__bbVaultKeyPresent === true;
       dot.dataset.state = provider && hasKey ? "ok" : "miss";
       /* 第二行只在**有话说**的时候出现：接好了就光一行「DeepSeek · deepseek-chat」，
          端点值下面 Base URL 那栏本来就写着，不必在这里再念一遍。异常态才展开
@@ -18711,7 +18892,10 @@
             applyBotGroupCollapse(document.getElementById("bot-list"));
           });
           const label = document.createElement("span");
-          label.textContent = g;
+          /* 第 106 轮（走查 P1-1）：群聊协作里已有一行同名的「自媒体内容团队」，
+             这里再来一行同名组头，新用户分不清哪个是群、哪个是成员表。组头改说「成员」。 */
+          label.textContent = g + " · " + (typeof wavegT === "function" && wavegT("groupMembersSuffix") !== "groupMembersSuffix" ? wavegT("groupMembersSuffix") : "成员");
+          label.dataset.groupLabel = g;
           const cntEl = document.createElement("span");
           cntEl.className = "cnt";
           head.appendChild(label);
@@ -20396,13 +20580,13 @@
       if (plugin.installed) {
         const added = document.createElement("span");
         added.className = "ca-added";
-        added.textContent = plugin.id === "plugin-github" ? "已安装" : wavegT("caAdded");
+        added.textContent = wavegT("caAdded");
         row.appendChild(added);
       } else {
         const add = document.createElement("button");
         add.type = "button";
         add.className = "ca-add";
-        const addLabel = plugin.id === "plugin-github" ? "连接" : wavegT("caAdd");
+        const addLabel = wavegT("caAdd");
         add.textContent = addLabel;
         add.addEventListener("click", async (ev) => {
           ev.stopPropagation();
@@ -20415,7 +20599,11 @@
           } else {
             add.disabled = false;
             add.textContent = addLabel;
-            caMsg(wavegT("caOpFailed") + ": " + ((r && (r.error || r.refused)) || "unknown"));
+            const why = wavegT("caOpFailed") + ": " + ((r && (r.error || r.refused)) || "unknown");
+            caMsg(why);
+            /* 第 106 轮（走查 P1-6）：添加失败原来只写到列表上方的小字里，还在视口外，
+               看起来像点了没反应。失败走一次 toast，按钮旁也留住文字。 */
+            try { if (typeof cmdToast === "function") cmdToast(shownName + " 没添加成功：" + ((r && (r.error || r.refused)) || "unknown"), "warn"); } catch (_) {}
           }
         });
         row.appendChild(add);
@@ -22494,8 +22682,10 @@
         railActionConnectApps: "连接应用 · 插件（Cmd/Ctrl+Shift+M）",
         railActionExpand: "展开侧栏",
         railActionMarketplace: "模板市场 · Bot 模板",
-        railActionNewChat: "新对话 (Ctrl/Cmd+N)",
-        railActionNewChatAria: "新对话",
+        railActionNewChat: "新建（对话 / Bot）",
+        railActionNewChatAria: "新建",
+        groupMembersSuffix: "成员",
+        mentionHint: "已填入 @{name}：在后面补一句要它做什么，再按回车发送",
         railActionSearch: "搜索 Bot / 群组 (Ctrl/Cmd+K)",
         railActionToggleBotList: "折叠/展开",
         railActionToggleBotListAria: "折叠或展开 Bot 列表",
@@ -23208,6 +23398,8 @@
         cmdCancel: "刹停",
         cmdDuty: "自动化",
         cmdDutyEmpty: "还没有定时任务。可以先建一个。",
+        cmdDutyHostGroup: "Bot 定时任务（未归属团队）",
+        cmdNotDelivered: "未完成",
         cmdDutyConfig: "管理",
         cmdDutyPickRoom: "选择团队",
         cmdDutyGoConfig: "管理当前团队定时任务",
@@ -23574,9 +23766,10 @@
         riLimitNote: "群聊最多可有 {n} 位成员。",
         riRoutines: "定时任务",
         riRoutinesEmpty: "暂无定时任务",
+        riRoutinesHostNote: "本群 0 条；另有 {n} 条 Bot 级定时任务，在「自动化」里查看",
         riRoutinesUnreadable: "读不到定时任务（存储不可用），没有当成「没有」。",
         riAdd: "＋ 添加定时任务",
-        riFormPh: "例如：每天早上9点把审核通过的稿子发到我的邮箱",
+        riFormPh: "例如：每天早上9点把审核通过的稿子发到群里",
         riFormHint: "按群内 Bot 的说法写时间和要做的事，确认后就出现在上面的列表里。",
         riFormSave: "添加",
         riFormCancel: "取消",
@@ -23624,10 +23817,22 @@
         riRemove: "删除",
         riRemoveConfirm: "确认删除",
         riRemoveHint: "删除这条定时任务；要按两下确认，历史草稿和触发记录不会跟着销毁",
-        riRemoved: "已删除这条定时任务；它的 {n} 份历史草稿、{m} 行触发记录仍保留着",
+        riRemoved: "已删除这条定时任务（历史草稿 {n} 份、触发记录 {m} 行留作审计，不再触发）",
         riRemoveFailed: "删除失败：{e}",
         riOff: "已暂停",
-        riTzNote: "触发时刻按 Bot 时区 {tz} 计算。",
+        riTzNote: "触发时刻按你的时区（{tz}）计算。",
+        hostNoticeTitle: "定时任务这一轮到点没跑完",
+        hostNoticeTaskPrefix: "任务 {task} · ",
+        hostNoticeSubCrashed: "内核异常退出 · 日程没停，下次到点还会再跑",
+        hostNoticeSubFailed: "本轮中途失败 · 日程没停，下次到点还会再跑",
+        hostNoticeRetry: "立即补跑",
+        hostNoticeRawSummary: "查看详情（原始信息）",
+        roomQaRawSummary: "详情（技术信息）",
+        wbFoldCollapse: "收起",
+        wbFoldExpand: "展开",
+        wbFoldTitleCollapse: "收起工作条",
+        wbFoldTitleExpand: "展开工作条",
+        langOptionEn: "English（部分界面暂未翻译）",
         riCronError: "排程无法解析：{c}",
         riCronUnreachable: "这个排程在未来没有触发时刻：{c}",
         riIntervalShort: "间隔至少 5 分钟，未写入调度。",
@@ -23959,7 +24164,7 @@
         caLocalWorking: "处理中…",
 
         caSearchPh: "搜索应用",
-        caSubtitle: "把 Bit Bot 接到你已经在用的工具上；不用的随时断开。",
+        caSubtitle: "把 Bit Bot 接到你已经在用的工具上；不用的随时断开。「已连接」里有预置的示例连接，点开可逐项查看或断开。",
         caGroupConnected: "已连接 · {n}",
         caGroupAvailable: "可添加 · {n}",
         caToolCount: "{n} 个工具",
@@ -23976,7 +24181,7 @@
         caNoMatch: "该分类暂无应用。",
         caViewAll: "查看全部",
         caCollapse: "收起",
-        caAdded: "已添加",
+        caAdded: "已连接",
         caAdding: "正在添加…",
         caSkillUser: "我的 / 学习",
         caSkillPlugin: "插件",
@@ -24527,8 +24732,10 @@
         railActionConnectApps: "連接應用程式 · 外掛（Cmd/Ctrl+Shift+M）",
         railActionExpand: "展開側欄",
         railActionMarketplace: "模板市集 · Bot 模板",
-        railActionNewChat: "新對話 (Ctrl/Cmd+N)",
-        railActionNewChatAria: "新對話",
+        railActionNewChat: "新建（對話 / Bot）",
+        railActionNewChatAria: "新建",
+        groupMembersSuffix: "成員",
+        mentionHint: "已填入 @{name}：在後面補一句要它做什麼，再按 Enter 傳送",
         railActionSearch: "搜尋 Bot / 群組 (Ctrl/Cmd+K)",
         railActionToggleBotList: "摺疊/展開",
         railActionToggleBotListAria: "摺疊或展開 Bot 清單",
@@ -25236,6 +25443,8 @@
         cmdCancel: "煞停",
         cmdDuty: "自動化",
         cmdDutyEmpty: "還沒有定時任務。可以先建立一個。",
+        cmdDutyHostGroup: "Bot 定時任務（未歸屬團隊）",
+        cmdNotDelivered: "未完成",
         cmdDutyConfig: "管理",
         cmdDutyPickRoom: "選擇團隊",
         cmdDutyGoConfig: "管理目前團隊的定時任務",
@@ -25602,9 +25811,10 @@
         riLimitNote: "群聊最多可有 {n} 位成員。",
         riRoutines: "定時任務",
         riRoutinesEmpty: "暫無定時任務",
+        riRoutinesHostNote: "本群 0 條；另有 {n} 條 Bot 級定時任務，在「自動化」裡查看",
         riRoutinesUnreadable: "讀不到定時任務（儲存不可用），沒有當成「沒有」。",
         riAdd: "＋ 新增定時任務",
-        riFormPh: "例如：每天早上9點把審核通過的稿子發到我的信箱",
+        riFormPh: "例如：每天早上9點把審核通過的稿子發到群裡",
         riFormHint: "按群內 Bot 的說法寫時間和要做的事，確認後就出現在上面的清單裡。",
         riFormSave: "新增",
         riFormCancel: "取消",
@@ -25652,10 +25862,22 @@
         riRemove: "刪除",
         riRemoveConfirm: "確認刪除",
         riRemoveHint: "刪除這條定時任務；要按兩下確認，歷史草稿和觸發記錄不會跟著銷毀",
-        riRemoved: "已刪除這條定時任務；它的 {n} 份歷史草稿、{m} 行觸發記錄仍保留著",
+        riRemoved: "已刪除這條定時任務（歷史草稿 {n} 份、觸發記錄 {m} 行留作審計，不再觸發）",
         riRemoveFailed: "刪除失敗：{e}",
         riOff: "已暫停",
-        riTzNote: "觸發時刻按 Bot 時區 {tz} 計算。",
+        riTzNote: "觸發時刻按你的時區（{tz}）計算。",
+        hostNoticeTitle: "定時任務這一輪到點沒跑完",
+        hostNoticeTaskPrefix: "任務 {task} · ",
+        hostNoticeSubCrashed: "核心異常退出 · 日程沒停，下次到點還會再跑",
+        hostNoticeSubFailed: "本輪中途失敗 · 日程沒停，下次到點還會再跑",
+        hostNoticeRetry: "立即補跑",
+        hostNoticeRawSummary: "查看詳情（原始資訊）",
+        roomQaRawSummary: "詳情（技術資訊）",
+        wbFoldCollapse: "收起",
+        wbFoldExpand: "展開",
+        wbFoldTitleCollapse: "收起工作條",
+        wbFoldTitleExpand: "展開工作條",
+        langOptionEn: "English（部分介面暫未翻譯）",
         riCronError: "排程無法解析：{c}",
         riCronUnreachable: "這個排程在未來沒有觸發時刻：{c}",
         riIntervalShort: "間隔至少 5 分鐘，未寫入排程。",
@@ -25987,7 +26209,7 @@
         caLocalWorking: "處理中…",
 
         caSearchPh: "搜尋應用",
-        caSubtitle: "把 Bit Bot 接到你已經在用的工具上；不用的隨時斷開。",
+        caSubtitle: "把 Bit Bot 接到你已經在用的工具上；不用的隨時斷開。「已連線」裡有預置的示例連線，點開可逐項查看或中斷。",
         caGroupConnected: "已連接 · {n}",
         caGroupAvailable: "可新增 · {n}",
         caToolCount: "{n} 個工具",
@@ -26004,7 +26226,7 @@
         caNoMatch: "此分類暫無應用。",
         caViewAll: "查看全部",
         caCollapse: "收起",
-        caAdded: "已新增",
+        caAdded: "已連線",
         caAdding: "正在新增…",
         caSkillUser: "我的 / 學習",
         caSkillPlugin: "外掛",
@@ -26555,8 +26777,10 @@
         railActionConnectApps: "Connect apps · plugins (Cmd/Ctrl+Shift+M)",
         railActionExpand: "Expand the sidebar",
         railActionMarketplace: "Template market · bot templates",
-        railActionNewChat: "New chat (Ctrl/Cmd+N)",
-        railActionNewChatAria: "New chat",
+        railActionNewChat: "New (chat / Bot)",
+        railActionNewChatAria: "New",
+        groupMembersSuffix: "members",
+        mentionHint: "Inserted @{name}: add what you want it to do, then press Enter",
         railActionSearch: "Search bots and groups (Ctrl/Cmd+K)",
         railActionToggleBotList: "Collapse/expand",
         railActionToggleBotListAria: "Collapse or expand the bot list",
@@ -27264,6 +27488,8 @@
         cmdCancel: "Stop",
         cmdDuty: "Automation",
         cmdDutyEmpty: "No scheduled tasks yet. Create one.",
+        cmdDutyHostGroup: "Bot scheduled tasks (no team)",
+        cmdNotDelivered: "Not delivered",
         cmdDutyConfig: "Manage",
         cmdDutyPickRoom: "Team",
         cmdDutyGoConfig: "Manage this team's scheduled tasks",
@@ -27630,6 +27856,7 @@
         riLimitNote: "Group chats can have up to {n} members.",
         riRoutines: "Scheduled tasks",
         riRoutinesEmpty: "No scheduled tasks yet",
+        riRoutinesHostNote: "None in this team; {n} bot-level scheduled task(s) live under Automation",
         riRoutinesUnreadable: "Scheduled tasks could not be read (store unavailable) — not treated as empty.",
         riAdd: "+ Add scheduled task",
         riFormPh: "e.g. Every day at 9am email the approved drafts to me",
@@ -27684,6 +27911,18 @@
         riRemoveFailed: "Could not delete: {e}",
         riOff: "Paused",
         riTzNote: "Fire times use the bot timezone {tz}.",
+        hostNoticeTitle: "This scheduled run didn't finish",
+        hostNoticeTaskPrefix: "Task {task} · ",
+        hostNoticeSubCrashed: "the engine exited unexpectedly · the schedule is still on, it will try again next time",
+        hostNoticeSubFailed: "the run failed partway · the schedule is still on, it will try again next time",
+        hostNoticeRetry: "Run it now",
+        hostNoticeRawSummary: "See details (raw)",
+        roomQaRawSummary: "Details (technical)",
+        wbFoldCollapse: "Collapse",
+        wbFoldExpand: "Expand",
+        wbFoldTitleCollapse: "Collapse the work strip",
+        wbFoldTitleExpand: "Expand the work strip",
+        langOptionEn: "English (some screens not translated yet)",
         riCronError: "Cron cannot be parsed: {c}",
         riCronUnreachable: "This schedule never fires in the future: {c}",
         riIntervalShort: "Intervals must be at least 5 minutes; nothing was stored.",
@@ -28015,7 +28254,7 @@
         caLocalWorking: "Working…",
 
         caSearchPh: "Search apps",
-        caSubtitle: "Connect Bit Bot to the tools you already use — disconnect any time.",
+        caSubtitle: "Connect Bit Bot to the tools you already use — disconnect any time. Preset demo connections are listed under Connected.",
         caGroupConnected: "Connected · {n}",
         caGroupAvailable: "Available · {n}",
         caToolCount: "{n} tools",
@@ -28032,7 +28271,7 @@
         caNoMatch: "No apps in this category.",
         caViewAll: "View all",
         caCollapse: "Collapse",
-        caAdded: "Added",
+        caAdded: "Connected",
         caAdding: "Adding…",
         caSkillUser: "Mine / learned",
         caSkillPlugin: "Plugins",
@@ -30305,15 +30544,38 @@
         };
         window.bbUi = Object.assign(window.bbUi || {}, { newSession: startBlankSession });
         if (newBtn) {
-          newBtn.addEventListener("click", async () => {
-            // G-28 · 对齐 Grok Bot：Grok 顶部的 ＋ 是「新建 Bot」，不是新对话
-            // —— Grok 没有独立的"会话"概念，会话是点进某个 Bot 之后才有的产物。
-            if (document.body.classList.contains("grok-ui")) {
-              openBotCreateForm();
-              return;
+          /* 第 106 轮（走查 P0-2）：原来 title 写「新对话」、点下去却弹「新建 Bot」。
+             改成 ＋ 弹一个小菜单：新建对话 / 新建 Bot —— 两个动作都名实相符。 */
+          const openNewMenu = () => {
+            let m = document.getElementById("sess-new-menu");
+            if (m && !m.hidden) { m.hidden = true; return; }
+            if (!m) {
+              m = document.createElement("div");
+              m.id = "sess-new-menu";
+              m.setAttribute("role", "menu");
+              const mk = (key, fallback, fn) => {
+                const b = document.createElement("button");
+                b.type = "button";
+                b.className = "sess-new-menu-item";
+                b.setAttribute("role", "menuitem");
+                b.dataset.i18n = key;
+                b.textContent = typeof wavegT === "function" && wavegT(key) !== key ? wavegT(key) : fallback;
+                b.addEventListener("click", (ev) => { ev.stopPropagation(); m.hidden = true; fn(); });
+                m.appendChild(b);
+              };
+              mk("newChat", "新建对话", () => { startBlankSession(); });
+              mk("newBot", "新建 Bot", () => { openBotCreateForm(); });
+              document.body.appendChild(m);
+              document.addEventListener("click", (ev) => {
+                if (!m.hidden && !(ev.target && ev.target.closest && (ev.target.closest("#sess-new-menu") || ev.target.closest("#sess-new")))) m.hidden = true;
+              });
             }
-            await startBlankSession();
-          });
+            const r = newBtn.getBoundingClientRect();
+            m.style.left = Math.round(r.left) + "px";
+            m.style.top = Math.round(r.bottom + 6) + "px";
+            m.hidden = false;
+          };
+          newBtn.addEventListener("click", (ev) => { ev.stopPropagation(); openNewMenu(); });
         }
         document.addEventListener("click", (ev) => {
           const wbCta = ev.target && ev.target.closest && ev.target.closest("#welcome-workbench-cta");
@@ -32238,6 +32500,37 @@
   .sbi-back:hover { color: var(--ink); background: var(--input-bg, #f0ece2); }
   #sb-issues { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   #sb-issues[hidden] { display: none; }
+  /* 第 106 轮（走查 P1-9）：`.agent-item` 等行有作者样式 display:flex，UA 的
+     [hidden]{display:none} 被压过 ⇒ applySidebarFilter 设了 hidden 也照样显示。
+     这里对筛选相关容器统一兜底，搜索才真的过滤。 */
+  #bot-list [hidden], #room-list [hidden], #hidden-bot-list [hidden], #bot-strip [hidden],
+  #bot-list .bot-group-head[hidden] { display: none !important; }
+  /* 上面那条仍压不过 ui_ref_shell 里 body.grok-ui.ref-surface… #agents .sess-row 的
+     !important（三个 id）；同权重再钉一次，筛选才真的生效。 */
+  body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents #bot-list .sess-row[hidden],
+  body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents #room-list .sess-row[hidden] { display: none !important; }
+  /* 第 106 轮（走查 P0-2）：侧栏 ＋ 改成带菜单（新建对话 / 新建 Bot），title 不再
+     说「新对话」却弹「新建 Bot」。 */
+  #sess-new-menu { position: fixed; z-index: 2600; display: flex; flex-direction: column;
+    min-width: 148px; padding: 4px; background: #fff; border: 1px solid var(--line, #e3e3e3);
+    border-radius: 10px; box-shadow: 0 8px 28px rgba(0, 0, 0, .14); }
+  #sess-new-menu[hidden] { display: none !important; }
+  #mention-hint { font-size: 12px; color: var(--muted, #6b6b70); padding: 4px 10px 0; }
+  #mention-hint[hidden] { display: none !important; }
+  /* 第 106 轮（走查 P1-4）：工作条折叠 */
+  #content-workbench-strip .wb-fold { margin-left: auto; flex: none; background: transparent; border: 1px solid var(--line, #e3e3e3);
+    color: var(--muted, #6b6b70); font-size: 12px; line-height: 1; padding: 4px 8px; border-radius: 6px; cursor: pointer; }
+  #content-workbench-strip .wb-fold:hover { color: var(--ink, #1d1d1f); border-color: var(--ink, #999); }
+  #content-workbench-strip.is-folded #wb-piece,
+  #content-workbench-strip.is-folded #wb-detail,
+  #content-workbench-strip.is-folded #wb-you-do,
+  #content-workbench-strip.is-folded #wb-metrics,
+  #content-workbench-strip.is-folded #wb-piece-brief-row { display: none !important; }
+  #sess-new-menu .sess-new-menu-item { all: unset; box-sizing: border-box; cursor: pointer;
+    padding: 8px 10px; border-radius: 7px; font-size: 13px; color: var(--ink, #1d1d1f);
+    display: flex; align-items: center; gap: 8px; }
+  #sess-new-menu .sess-new-menu-item:hover,
+  #sess-new-menu .sess-new-menu-item:focus-visible { background: #f2f2f3; outline: none; }
   /* 这一行里任何一项都不许换行：267px 下「需求」被压成竖排就是长错误码挤的，
      错误码已改成说人话（原文进 title），这里再兜一层 nowrap。 */
   /* 与会话视图的顶部同一高度：切换视图时内容不上下跳，标题不跟计数、按钮挤在一行字号不齐。 */

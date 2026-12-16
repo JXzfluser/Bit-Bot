@@ -5246,3 +5246,11 @@ check_harness            128/0
 - 改动/产物：`scripts/issue_loop.js`、`scripts/prove_issue_loop.js`、`docs/issue-loop.md`、`harness/reports/2026-12-16-issue-submit-review.md`、`harness/decisions.md`（D-069 ~ D-080）、`harness/decisions-archive.md`（D-001 ~ D-068）、`harness/facts.md`、`harness/reports/auto-iterate-backlog.md`、本日志。
 - 验证：prove_issue_loop 81/0；eval_wechat --all PASS；harness_audit 47/0；check_harness 128/0；gate --all 66/66（45.1s）；moon test 460/460。
 - 未完成 / 下一轮建议：① 需求台/对话卡「交验收」入口（现在只有 CLI，UX 断点）② `issue_loop status` 单列 bot:review 计数 ③ 真机演练「回复 情报侦察员」是否真重跑 ④ 12-17 23:02 数据窗口到期回填阅读数 ⑤ 服务端清 #45 残留 bot:building 需拍板 ⑥ push 待用户发话。
+
+## 第 106 轮（2026-12-16）· WorkBuddy 走查清单逐项修复（UX/UI）
+- 上一轮：105 轮 issue_loop submit 写路径（本地 29 提交未 push）。当前最大阻塞：新用户走查清单 P0-1~P0-6、P1-1~P1-10、P2-1~P2-7 计 23 条界面问题未修。本轮目标：能一轮闭环的先修完并真机复验。
+- 产品判断：走查清单是真实新用户第一手证据，P0/P1 优先；不新增功能，只修诚实态/可达性/文案/布局。
+- 改动：`hosts/desktop/index.html`（P0-1 失败卡白话+折叠技术信息、P0-2 `#sess-new` 菜单、P0-3 vault key 兜底、P0-4 `appendHostNoticeCard`、P0-5 群资料空态提示、P1-1 组头改「团队名 · 成员」、P1-4 `#wb-fold` 工作条折叠、P1-5 `#mention-hint`、P1-6 连接应用统一「已连接」+失败 toast、P1-8 English 选项提示、P1-9 搜索过滤 CSS 同权重覆盖、P2-1 群资料定时文案；新增文案全部入三语字典）、`ui_v16.css`（红卡/通知卡样式）、`ui_components.css`（`.composer-menu max-height: min(72vh,560px)`）、`command_center.js`（未完成徽标）、`main.js` / `hosts/shared/host_ffi.js`（`routines:list {all:true}` + `listAllRoutines`）、`scripts/prove_m33_grokchrome.js`（English 断言放宽）。
+- 验证：真机 reload：搜索「情报」仅「情」可见；`#sess-new` 弹出两项菜单；⋯ 菜单 `clientHeight 442 === scrollHeight 442`；DM `host-notice-card` 2 张、明文 `kernel_crashed` 0；群聊红卡白话原因 + 「详情（技术信息）」折叠。`prove_copy_contract` 15/0、`prove_m33_grokchrome` 8/0、`prove_agency_qa_verdict` 12/0、`prove_content_workbench` 149/0、`eval_wechat --all` PASS、`harness_audit` 47/0、`check_harness` 128/0、`gate --all` 66/66、`moon test` 460/460。
+- 未完成：P0-6、P1-2 余项、P1-7、P1-8 其余英文化、P2-2/3/4/5/6/7；`main.js`/`host_ffi.js` 改动需重启 Electron 才在真机生效。
+- 下一轮建议：① P1-7 设置页信息架构（常用/高级分栏 + footer 遮挡）② P0-6 建队模板补「排版」③ P2-2 新建 Bot 表单去重名 ④ 其余英文化。

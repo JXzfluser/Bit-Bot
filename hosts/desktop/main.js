@@ -3771,6 +3771,9 @@ ipcMain.handle("bitbot:rooms:orchestrate", async (_e, payload) => {
 ipcMain.handle("bitbot:routines:list", async (_e, payload) => {
   const roomId = String((payload && payload.roomId) || "");
   try {
+    /* 第 106 轮（走查 P0-5）：{all:true} 读全部（含 room_id 为空 / Bot 级任务），
+       指挥台「自动化」用它把 host 级任务也算进「全部 N 条」。 */
+    if (payload && payload.all === true) return ffi.listAllRoutines();
     return ffi.listRoomRoutines(roomId);
   } catch (err) {
     return {

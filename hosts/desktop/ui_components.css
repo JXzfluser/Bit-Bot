@@ -2371,7 +2371,7 @@
   .composer-menu {
     position: absolute; bottom: 72px; left: 20px; z-index: 40;
     background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg);
-    padding: 8px; max-height: 280px; overflow: auto; min-width: 260px;
+    padding: 8px; max-height: min(72vh, 560px); overflow: auto; min-width: 260px;
     display: flex; flex-direction: column; gap: 4px;
     box-shadow: 0 8px 24px rgba(0,0,0,0.12);
   }
