@@ -398,61 +398,58 @@ const tt = (key, zh) => {
     const barBottom = (top.getBoundingClientRect().bottom || 56);
     menu.style.top = Math.max(r.bottom + 8, barBottom + 8) + "px";
     menu.style.transform = "none";
-    const add = (label, fn) => {
+    /* 第 113 轮（走查 R-7）：⋯ 菜单从 12 项平铺减到 6 项，按「会话 / 更多 / 危险」分组。
+       删除与其它入口重复的项：模板市场（侧栏/账户弹层）、连接应用（左轨/账户）、
+       设置（左轨齿轮）、快捷键（设置→高级）、移动端远程控制（设置→电脑与权限）、
+       新建任务（左轨指挥台），以及顶栏已有入口的「电脑」。 */
+    const baseBtns = Array.from(menu.querySelectorAll(":scope > button"));
+    const pickBase = (label) => baseBtns.find((b) => b.textContent.trim() === label) || null;
+    const renameBtn = pickBase(tt("sessRename", "重命名"));
+    const deleteBtn = pickBase(tt("sessDelete", "删除"));
+    const convBtn = pickBase(tt("cvTitle", "对话详情"));
+    menu.innerHTML = "";
+    const group = (title) => {
+      const g = document.createElement("div");
+      g.className = "v16-menu-group";
+      g.textContent = title;
+      menu.appendChild(g);
+    };
+    const item = (id, label, sub, fn, cls) => {
       const b = document.createElement("button");
       b.type = "button";
-      b.textContent = label;
+      b.id = id || "";
+      if (cls) b.className = cls;
+      b.setAttribute("role", "menuitem");
+      const main = document.createElement("span");
+      main.className = "v16-menu-label";
+      main.textContent = label;
+      b.appendChild(main);
+      if (sub) {
+        const sm = document.createElement("span");
+        sm.className = "v16-menu-sub";
+        sm.textContent = sub;
+        b.appendChild(sm);
+      }
       b.addEventListener("click", () => { menu.remove(); fn(); });
       menu.appendChild(b);
+      return b;
     };
-    const settingsReal = document.querySelector('#rail-more-popup .app-rail-item[data-app-domain="settings"]');
-    const settingsLabel = (settingsReal && settingsReal.textContent.trim()) || "设置";
-    const keysTab = document.querySelector('#settings-tabs [data-stab="keys"]');
-    const keysLabel = (keysTab && keysTab.textContent.trim()) || "快捷键";
-    /* 系统入口也放进这张菜单：有会话选中时 ⋯ 走的是会话菜单，
-       而 v16 把「模板市场 / 连接应用 / 管理 Bot」的常驻入口全藏了 ——
-       只挂在「没选中会话」的那条分支上，用户平时根本看不到它们。 */
-    const sysItem = (id, label, fn) => {
-      const b = document.createElement("button");
-      b.type = "button";
-      b.id = id;
-      b.textContent = label;
-      b.addEventListener("click", () => { menu.remove(); fn(); });
-      menu.appendChild(b);
-    };
-    sysItem("v16-sys-templates-inline", tt("marketplace", "模板市场"), () => {
-      const real = $("marketplace-btn");
-      if (real) real.click();
-    });
-    sysItem("v16-sys-connect-inline", tt("connectApps", "连接应用"), () => {
-      const real = $("connect-apps-btn");
-      if (real) real.click();
-    });
-    sysItem("v16-sys-manage-inline", tt("v16ManageBots", "管理 Bot"), () => openV16BotManager(moreBtn));
-    /* 画布（本对话的产物面板）在 v16 里同样没有门：它只剩 #composer-more 里那颗
-       cm-legacy 兼容节点，而 ui_v16.css 把那条整排 display:none 了。 */
-    sysItem("v16-sys-canvas-inline", tt("canvasLabel", "画布"), () => {
+    group(tt("v16MenuGroupSession", "会话"));
+    if (renameBtn) item("v16-menu-rename", tt("sessRename", "重命名"), "", () => renameBtn.click());
+    if (convBtn) item("v16-menu-detail", tt("cvTitle", "对话详情"), "", () => convBtn.click());
+    item("v16-sys-canvas-inline", tt("canvasLabel", "画布"), "把本对话的成稿和附件铺成一面墙（只读）", () => {
       const real = $("canvas-open-btn");
       if (real) real.click();
     });
-    /* 手机配对（移动端远程控制）在 v16 也没有门：它原本挂在账户弹层的
-       #ap-remote 上，而账户条整条被藏成 0×0。 */
-    sysItem("v16-sys-pair-inline", tt("apRemote", "移动端远程控制"), () => {
-      if (typeof window.openMobileControl === "function") window.openMobileControl(moreBtn);
-    });
-    add(settingsLabel, () => { if (settingsReal) settingsReal.click(); });
-    add(keysLabel, () => {
-      if (settingsReal) settingsReal.click();
-      window.setTimeout(() => document.querySelector('#settings-panel [data-stab="keys"]')?.click(), 180);
-    });
-    /* 2026-12-02：参考壳的聊天头只留一颗主按钮；分享与电脑收进「更多」，
-       入口仍在、行为仍是原来那两个真实按钮。 */
     const shareReal = document.querySelector('.v16-share-btn');
-    if (shareReal && !shareReal.hidden) add("分享对话", () => shareReal.click());
-    const monitorReal = document.querySelector('#v16-topbar .v16-head-icon[title="电脑"]');
-    if (monitorReal) add("电脑", () => monitorReal.click());
-    if (!document.body.classList.contains("cmd-view")) {
-      add("新建任务", () => document.getElementById("app-rail-command")?.click());
+    if (shareReal && !shareReal.hidden) item("v16-menu-share", tt("roomShare", "分享"), "", () => shareReal.click());
+    group(tt("v16MenuGroupBot", "Bot"));
+    item("v16-sys-manage-inline", tt("v16ManageBots", "管理 Bot"), "改名 / 头像 / 新建与隐藏", () => openV16BotManager(moreBtn));
+    if (deleteBtn) {
+      const sep = document.createElement("div");
+      sep.className = "v16-menu-sep";
+      menu.appendChild(sep);
+      item("v16-menu-delete", tt("sessDelete", "删除"), "", () => deleteBtn.click(), "is-danger");
     }
   });
   // Settings nav footer: the real product version + the only workspace this

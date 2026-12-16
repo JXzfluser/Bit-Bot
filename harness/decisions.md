@@ -1,14 +1,8 @@
-# 决策记录（本文件：D-076 ~ D-087；更早的 D-001 ~ D-075 见 `decisions-archive.md`）
+# 决策记录（本文件：D-077 ~ D-088；更早的 D-001 ~ D-076 见 `decisions-archive.md`）
 
 > 只写「以后会照着做」的结论：为什么这么定、边界在哪、怎么验证。
 > 新决策追加在末尾，编号递增；超过 80 行就把最老的挪进归档（归档只留痕，不改结论）。
 > 代码注释里提到 D-011 ~ D-015 的地方，去归档里查——编号不变。
-
-## D-076 需求卡按对话记在本地、渲染完就挂回来；收起 = 从记录里删掉（2026-12-16，第 101 轮）
-背景：挂过的需求卡是 DOM 临时件，reload 即散（94 轮实测 reload 后 0 张）。卡挂在 #log 上，而 #log 随群/私聊切换整块重绘 ⇒ 记录必须带「哪个对话」。
-决策：① 对话标识 `window.__bitbotChatKey()` = 群 `room:<composerRoom.id>` / 私聊 `s:<activeSessionId>`，与这两个变量同作用域定义；② 本地库 `bitbot.issueCards.v1` 按对话键存 `[{num, at}]`（只存单号与时间，不存标题正文；同号去重、cap 30、localStorage 读写包 try/catch）；③ 记的时机：`__attach`（focus / `#N`）与建单成功；删的时机：`dismissCard()` 先 `forgetCard(num)` 再摘 DOM（收起过的不再回来）；④ 恢复时机三处：`openRoomChat` 转录渲染后、`loadActiveSessionTranscript` 末尾、其空会话早退分支 —— 都走 `restoreIssueCards()` → `__bitbotIssueCardUi.restore()`；⑤ `restore()` 只 `appendCard` + `__attach`（不调 runtime、不写盘，状态/进展由 tick 现读），已有同号卡跳过。
-边界：不解析消息文本判卡（不把普通聊天当卡）；不跨对话恢复；不动 `renderRoomTranscript`（它只清 `.room-thread`，卡是 #log 的兄弟节点，重绘不冲掉）。
-验收：真机群 `room-mxlasw6h-g4z4f`：focus(56) → 记录 `{room:…:[{num:56,at}]}` → reload 自动回 #56（chip 已关、最近进展在）→ 点 × 记录 `{}` → reload 0 张；假记录 `s:other-session`/`room:other-room` 不串对话、`restore()` 重复调不堆卡；`prove_issue_desk` D52–D52e（130→135/0）、`gate --all` 66/66、`moon test` 460/460。
 
 ## D-077 侧栏 Bot 行第二行去重去噪：不重复名字、不露探活/定时任务回执（2026-12-16，第 102 轮）
 背景：94 轮投诉的「布局乱」在侧栏还有三处残留（真机 DOM 实测）：① 5 个内容团队成员的 job 被填成名字（`情报侦察员.job==="情报侦察员"`），`botRoleLine` 照抄 ⇒ 行里「名字 / 名字」叠两行；② 公号主理人 DM 里全是探活回合，`botLastTextFromMessages` 把 `ListMachines: 3 registered…` 当最近摘要 ⇒ 行里一串宿主回执；③ Bit Bot 行把 `［定时任务 …］这一轮到点没跑完：routine_bot_dispatch_failed…` 当摘要。
@@ -76,3 +70,10 @@
 - 决策：L3 工作条运行时按 `attBtn.hidden` 定主按钮——发表入口可见时「我已在后台发表」实心、复制键退描边；否则复制键回主位。卡片族（失败卡/通知卡/下一步卡）统一 `padding:12px 14px` + `var(--radius-xl)`；「这一轮的结果不对？」去边框退透明轻行，右侧「重新执行」为 26px 描边胶囊（`--radius-pill`、1px `--line`、hover 底色+边框）；用户消息保持气泡。
 - 边界：不删任何失败/重跑信息，不改文案 key；静态 HTML 主按钮类由 JS 状态切换，不写死。
 - 验证：真机采样 `.room-qa-card`/`.room-next` 12px/12×14、`.rr-rerun` border 0、按钮 26px 描边胶囊；`gate --all` 66/66、`moon test` 460/460。
+
+
+## D-088 第三轮走查：入口做减法、术语一物一名、模板去黑话并二次确认（第 113 轮）
+- 背景：第三轮《功能布局与冗余功能》走查——定时任务 4 入口、模板 2 套、⋯ 菜单 12 项中 6 项重复、输入区 6 控件重叠、key 提示条与设置矛盾。
+- 决策：⋯ 菜单只留会话操作 + 管理 Bot + 画布（带说明）+ 危险项；输入区上传/截图/提需求/联网收进「附件与更多」弹层（id 不改，处理器复用）；模板市场改中文 tab 并去内部协议词 + 二次确认；连接应用与国内通信渠道互加跳转；隐藏未完成语言；术语统一为「指挥台 / 协作与产物 / 定时任务 / 团队成员」；列宽 704→832；`#cfg-strip` 改 hidden 收口；新增 `--st-*` 语义色并把次级文字透明度收 `--muted` 一档。
+- 边界：不改写门禁锁定的失败卡提示文案；不删 DOM id 与后端契约；Bot 级定时任务仍由指挥台聚合。
+- 验证：真机抽样 6 项；`gate --all` 66/66、`moon test` 460/460、`prove_copy_contract` 15/0。

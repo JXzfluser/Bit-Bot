@@ -857,9 +857,9 @@
         '<button type="button" class="cmd-ov-chat" data-cmd-goto-chat data-i18n="cmdGoChat">' + cmdEsc(cmdT("cmdGoChat")) + '</button>' +
         '</div></div>' +
         '<div class="cmd-ov-metrics">' +
-        metric("needs_you", cmdT("cmdNeedsYou"), counts.needs_you, "danger", null) +
-        metric("working", cmdT("cmdWorking"), counts.working, "accent", null) +
-        metric("duty", cmdT("appDomainAutomation"), dutyCount, "muted", "duty") +
+        /* 第 113 轮（走查 R-6）：任务桶计数只由下面一排 tab 报一次，
+           总览卡不再重复「需要你拍板 / 在跑」，只留定时任务与成员两个入口。 */
+        metric("duty", cmdT("cmdDuty"), dutyCount, "muted", "duty") +
         metric("members", cmdT("cmdMembers"), memberCount, "muted", "members") +
         '</div>';
       host.innerHTML = html;

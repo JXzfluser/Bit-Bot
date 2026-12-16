@@ -1,6 +1,6 @@
-# 决策归档（D-001 ~ D-075）
+# 决策归档（D-001 ~ D-076）
 
-> 从 `decisions.md` 移出：主文件有 80 行上限，活着的决策留在主文件（当前 D-076 ~ D-087）。
+> 从 `decisions.md` 移出：主文件有 80 行上限，活着的决策留在主文件（当前 D-077 ~ D-088）。
 > 归档只做留痕，不再更新；要改结论，在主文件写新编号。
 
 # 已拍板的决定
@@ -518,3 +518,12 @@ Box 一开机就 `Cannot find module`，只是没人打完包再 require 一遍�
 决策：① 卡片详情取 `timeline` 按 `at` 排序的最后一条，渲染一行 `.bic-last`：色点（`data-k` = planned `#95a3cc` / claimed `#d9a441` / closed `#3f7a52`，与需求台 `.im-tl-i` 同一套）+「最近进展 · head · commit 8 位」+「MM-DD HH:mm」；`created_at` 与 `closed_at` 都有时再拼「全程 X」。② 时间/耗时函数 `bicFmt` / `bicSpent` 与需求台 `imFmt` / `imSpent` 同口径（本机时区、分钟/小时）。③ `full` 只进 `row.title`，正文不放原文；`timeline` 为空时不出行（不编「暂无进展」）。
 边界：不把整条历程搬进对话流（卡片只多 1 行）；不改需求台详情时间轴；不动 `issue_loop`/服务端；「相对时间」不做（绝对时间与需求台一致）。
 验收：真机 #56 → `最近进展 · 证据过关，关单 57b882c4` / `12-14 01:12 · 全程 2 分钟` / dot `closed`；fixture 在办单 #63 → `第 100 轮认领` / 无「全程」/ dot `claimed`；无 timeline 不出行；`prove_issue_desk` D51–D51d（126→130/0）、`gate --all` 66/66、`moon test` 460/460。
+
+
+## D-076 需求卡按对话记在本地、渲染完就挂回来；收起 = 从记录里删掉（2026-12-16，第 101 轮）
+背景：挂过的需求卡是 DOM 临时件，reload 即散（94 轮实测 reload 后 0 张）。卡挂在 #log 上，而 #log 随群/私聊切换整块重绘 ⇒ 记录必须带「哪个对话」。
+决策：① 对话标识 `window.__bitbotChatKey()` = 群 `room:<composerRoom.id>` / 私聊 `s:<activeSessionId>`，与这两个变量同作用域定义；② 本地库 `bitbot.issueCards.v1` 按对话键存 `[{num, at}]`（只存单号与时间，不存标题正文；同号去重、cap 30、localStorage 读写包 try/catch）；③ 记的时机：`__attach`（focus / `#N`）与建单成功；删的时机：`dismissCard()` 先 `forgetCard(num)` 再摘 DOM（收起过的不再回来）；④ 恢复时机三处：`openRoomChat` 转录渲染后、`loadActiveSessionTranscript` 末尾、其空会话早退分支 —— 都走 `restoreIssueCards()` → `__bitbotIssueCardUi.restore()`；⑤ `restore()` 只 `appendCard` + `__attach`（不调 runtime、不写盘，状态/进展由 tick 现读），已有同号卡跳过。
+边界：不解析消息文本判卡（不把普通聊天当卡）；不跨对话恢复；不动 `renderRoomTranscript`（它只清 `.room-thread`，卡是 #log 的兄弟节点，重绘不冲掉）。
+验收：真机群 `room-mxlasw6h-g4z4f`：focus(56) → 记录 `{room:…:[{num:56,at}]}` → reload 自动回 #56（chip 已关、最近进展在）→ 点 × 记录 `{}` → reload 0 张；假记录 `s:other-session`/`room:other-room` 不串对话、`restore()` 重复调不堆卡；`prove_issue_desk` D52–D52e（130→135/0）、`gate --all` 66/66、`moon test` 460/460。
+
+

@@ -616,3 +616,14 @@
 | P1 | 二轮走查 S-4/S-5：会话 6 种消息容器、L3 卡片主次按钮倒置、「重新执行」无边框 | done（第 112 轮） | 消息容器归并（系统提示/气泡/失败卡/通知卡），主操作实心、次操作描边、文字操作给描边或 hover 底 | `ui_v16.css`、`index.html` renderRoomStageDone/L3 卡片 | 设计 + 实现 |
 | P2 | 二轮走查 C-3/L-4/L-5：状态色无体系、宽屏 704 留白、术语六词一物 | next | ok/warn/danger/info 语义 token（浅/深）；消息列宽屏适度放宽；统一术语表（群聊/团队/协作面板），空分组不渲染，计数口径对齐 | `hosts/desktop/*.css`、i18n 三语字典 | 产品 + 实现 |
 | P1 | 二轮走查 T-1/T-2 续：残余 `line-height:1` 单行控件与小徽标 11–15px | accepted | 单行图标/胶囊用 1 属刻意例外，不再强拉成 16/20/24；新组件一律用 Token | 真机 222 元素分布见 `2026-12-16-typography-tokens.md` | Bot（第 110 轮） |
+
+| P0 | 第三轮走查 R-12：大脑 key 提示条与设置「已配置」矛盾且闪变 | done（第 113 轮） | `#cfg-strip` 改 hidden + `:not([hidden])` 排版；真机 hidden=true 不可见 | `hosts/desktop/index.html` | Bot |
+| P0 | 第三轮走查 R-7：⋯ 菜单 12 项 6 项重复、无分组 | done（第 113 轮） | 6 项分组（会话/Bot/危险），画布带说明，删掉重复入口 | `hosts/desktop/ui_v16.js`；`shots/2026-12-16-r113-menu.png` | Bot |
+| P0 | 第三轮走查 R-8：输入区 6 个控件重叠、语义错位 | done（第 113 轮） | 可见只剩 模型/附件与更多/语音；上传/截图/提需求/联网进弹层 | `hosts/desktop/index.html`；`shots/2026-12-16-r113-composer.png` | Bot |
+| P0 | 第三轮走查 R-4：两套模板体系无说明、英文 tab、内部协议词、一键开跑无确认 | done（第 113 轮） | 中文 tab + 关系说明 + `mkPlainText` 去黑话 + 二次确认 | `shots/2026-12-16-r113-market.png` | Bot |
+| P0 | 第三轮走查 R-3：连接应用与国内通信渠道互不相通 | done（第 113 轮） | 双向跳转卡/按钮 | `shots/2026-12-16-r113-connect.png` | Bot |
+| P1 | 第三轮走查 R-9/R-11/L-C/L-G/R-6/R-10/R-2 | done（第 113 轮） | 设置保持 6+高级、更新源折叠；隐藏未完成语言；左轨文字可见；列宽 832；指挥台 2 指标；团队成员组头；术语统一 | 真机采样 + `shots/2026-12-16-r113-command.png` | Bot |
+| P1 | 第三轮走查 L-A/R-5：失败卡同屏 5 种推进方式 | done（第 113 轮） | 推荐动作 + `<details>`「更多方式与示范话术」；prove_agency_qa_verdict 12/0 | `hosts/desktop/index.html` | Bot |
+| P1 | 第三轮走查 R-1：群抽屉只看群级定时任务，Bot 级只在指挥台 | done（第 113 轮） | 抽屉加 `#ri-go-cmd-duty` 直达指挥台并展开值班卡折叠 | `hosts/desktop/index.html` | Bot |
+| P1 | 二轮走查 T-2 残余 / C-1 / C-3 | done（第 113 轮） | C-3 语义色 token（浅/深）+ C-1 次级文字收 --muted 一档 | `hosts/desktop/index.html` | Bot |
+

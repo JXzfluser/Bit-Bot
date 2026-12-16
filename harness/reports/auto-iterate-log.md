@@ -5302,3 +5302,12 @@ check_harness            128/0
 - 改动/产物：`hosts/desktop/index.html`、`hosts/desktop/ui_v16.css`、`harness/reports/2026-12-16-msg-containers-buttons.md`、`harness/reports/shots/2026-12-16-r112-msg-containers.png`、`harness/decisions.md`、`harness/decisions-archive.md`、`harness/facts.md`、backlog、本日志。
 - 验证：真机 `.room-qa-card` 12px/12×14；`.rr-rerun` border 0、按钮 26px/1px 描边/999 胶囊；截图 L3 工作条「我已在后台发表」实心、「复制标题」描边。`eval_wechat --all` PASS、`harness_audit` 47/0、`check_harness` 128/0、`prove_copy_contract` 15/0、`prove_content_workbench` 149/0、`gate --all` 66/66、`moon test` 460/460。
 - 未完成 / 下一轮建议：① C-3 状态色语义 token + 次级文字透明度收一档 ② L-4 宽屏消息列 / L-5 术语表 ③ 旧账（P0-6 待拍板、P1-7、英文化、#45、12-17 回填、push）。
+\n
+## 第 113 轮（2026-12-16）· 第三轮走查《功能布局与冗余功能》全面减法 + 二轮剩余项
+- 上一轮：112 轮 S-4/S-5 主按钮层级 + 消息容器（`7ed7249c`）。最大阻塞：入口/名字/模板/控件过多且有互相矛盾的 key 提示。
+- 产品判断：做减法优先——重复入口删掉、术语一物一名、控件收敛、开发者项折叠、模板去黑话并二次确认。
+- 改动：R-12 key 条改 hidden 收口（根因 109 轮 `display:flex !important`）；R-7 ⋯ 菜单 12→6 项分组；R-8 输入区 6→2 可见（「附件与更多」弹层）；R-4 模板市场中文化/去黑话/二次确认；R-3 连接应用↔国内渠道双向跳转；R-11 隐藏未完成语言；R-10 成员组头改「团队成员」；L-C 左轨露出文字；L-G 列宽 704→832；R-6 指挥台指标去重 + 需求空态；R-2 术语统一（指挥台/协作与产物/定时任务）；R-9 更新源折叠。
+- 产物：`hosts/desktop/index.html`、`hosts/desktop/ui_v16.js`、`hosts/desktop/command_center.js`、`harness/reports/2026-12-16-functional-dedup.md`、`shots/2026-12-16-r113-{menu,composer,market,connect,command}.png`。
+- 验证：真机 左轨文字可见、cfg-strip hidden、消息列 832、工具条 2 可见+弹层 4 项、⋯ 菜单 6 项分组、模板 jargon=false+二次确认、连接应用跳转卡可见、指挥台 2 指标+4 桶。`eval_wechat --all` PASS、`harness_audit` 47/0、`check_harness` 128/0、`prove_copy_contract` 15/0、`prove_agency_qa_verdict` 12/0、`gate --all` 66/66、`moon test` 460/460。
+- 同轮补充：L-A/R-5 失败卡示范话术收进 `<details>`「更多方式与示范话术」（三语键）；R-1 群抽屉「Bot 级定时任务在指挥台 →」`#ri-go-cmd-duty` 直达并展开指挥台值班折叠。
+- 未完成 / 下一轮：① 旧账（P0-6 待拍板、P1-7/P1-8、#45、12-17 回填、push）。
