@@ -4788,7 +4788,7 @@ function createProductSurface(repoRoot, opts = {}) {
                     "【升级给人】第 " + (hop + 1) + " 棒「" + (res.name || "") +
                     "」质量闸重试 " + attemptsUsed + "/3 仍未过：" +
                     String(res.reject_reason || res.error || "未通过") +
-                    "。请你改契约/提示词，或回复「重跑第 " + (hop + 1) + " 棒」再试。",
+                    "。请你改契约/提示词，然后在群里回复一句再试。",
                   at: new Date().toISOString(),
                   escalated: true,
                   hop,

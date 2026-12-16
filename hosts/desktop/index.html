@@ -7222,7 +7222,7 @@
         tip.className = "room-qa-tip";
         tip.textContent =
           attempt >= maxA || (e && e.escalated)
-            ? "已达上限或已升级——改契约/提示词，或回复「重跑第 " + (hop || "N") + " 棒」。"
+            ? "已达上限或已升级——改契约/提示词后，点下面「回复 " + (who || "成员") + "」再交代一次。"
             : "质量闸会自动重交（≤" + maxA + "）；只修列出的问题，不要加新功能。";
         card.appendChild(tip);
       }
@@ -9003,14 +9003,15 @@
           ? wavegT("roomNextPendingAfter").replace("{name}", who)
           : wavegT("roomNextPending"))
         : who
-          ? wavegT(failed.length ? "roomNextStoppedBad" : "roomNextStopped").replace("{name}", who)
+          ? wavegT("roomNextStopped").replace("{name}", who)
           : wavegT("roomNextStopped").replace("{name}", "—");
       text.appendChild(line);
 
       if (failed.length) {
         const why = document.createElement("div");
         why.className = "rn-hint";
-        why.textContent = wavegT("roomNextFailedHint").replace("{names}", failed.join("、"));
+        /* 第 103 轮：失败事实只在红卡（QA 判决卡）说一次；这里只给动作，不再复读「没跑通/报错」。 */
+        why.textContent = wavegT("roomNextFailedHint");
         text.appendChild(why);
       }
       bar.appendChild(text);
@@ -22410,7 +22411,7 @@
         gateHeadPending: "【阶段闸】PENDING · 等人发表",
         gateTipHuman: "人闸：草稿箱核对 → 点发表；未点头前机器不得群发。",
         gateHeadQuality: "卡住了 · 质量闸没过 · 等你一句话",
-        gateTipRetry: "改契约/提示词，或回复「重跑第 N 棒」再试。",
+        gateTipRetry: "改契约/提示词后，在下面回复一句再试。",
         handoffHead: "【交接】下一棒只看这四行",
         runbookDuration: "时长：{{v}}",
         runbookSuccess: "成功标准：{{v}}",
@@ -22764,10 +22765,9 @@
         roomNextSpoken: "{n} 位发言",
         roomNextFailedCount: "{n} 位失败",
         roomNextStopped: "停在 {name}，接下来由你定。",
-        roomNextStoppedBad: "停在 {name}，有人报错没交上，接下来由你定。",
         roomNextPending: "有一条等你拍板，点头才往下走。",
         roomNextPendingAfter: "停在 {name}，有一条等你拍板，点头才往下走。",
-        roomNextFailedHint: "{names} 没跑通，可以在下面点它的名字重派一次。",
+        roomNextFailedHint: "重派这一棒：点右侧「回复」，或在下面点它的名字。",
         roomNextReply: "回复 {name}",
         roomNextApprove: "去拍板",
         roomNextArtifact: "看本轮产物",
@@ -24444,7 +24444,7 @@
         gateHeadPending: "【階段閘】PENDING · 等人發表",
         gateTipHuman: "人閘：草稿箱核對 → 點發表；未點頭前機器不得群發。",
         gateHeadQuality: "卡住了 · 品質閘沒過 · 等你一句話",
-        gateTipRetry: "改契約／提示詞，或回覆「重跑第 N 棒」再試。",
+        gateTipRetry: "改契約／提示詞後，在下面回覆一句再試。",
         handoffHead: "【交接】下一棒只看這四行",
         runbookDuration: "時長：{{v}}",
         runbookSuccess: "成功標準：{{v}}",
@@ -24798,10 +24798,9 @@
         roomNextSpoken: "{n} 位發言",
         roomNextFailedCount: "{n} 位失敗",
         roomNextStopped: "停在 {name}，接下來由你定。",
-        roomNextStoppedBad: "停在 {name}，有人報錯沒交上，接下來由你定。",
         roomNextPending: "有一條等你拍板，點頭才往下走。",
         roomNextPendingAfter: "停在 {name}，有一條等你拍板，點頭才往下走。",
-        roomNextFailedHint: "{names} 沒跑通，可以在下面點它的名字重派一次。",
+        roomNextFailedHint: "重派這一棒：點右側「回覆」，或在下面點它的名字。",
         roomNextReply: "回覆 {name}",
         roomNextApprove: "去拍板",
         roomNextArtifact: "看本輪產物",
@@ -26473,7 +26472,7 @@
         gateHeadPending: "[Gate] PENDING · waiting for you to publish",
         gateTipHuman: "Your gate: check the Drafts box, then publish. Nothing goes out before you say so.",
         gateHeadQuality: "Stuck · quality gate failed · needs your call",
-        gateTipRetry: "Change the contract or prompt, or reply “rerun hop N” to try again.",
+        gateTipRetry: "Change the contract or prompt, then reply below to try again.",
         handoffHead: "[Handoff] the next hop reads only these four lines",
         runbookDuration: "Duration: {{v}}",
         runbookSuccess: "Success: {{v}}",
@@ -26827,10 +26826,9 @@
         roomNextSpoken: "{n} spoke",
         roomNextFailedCount: "{n} failed",
         roomNextStopped: "Stopped at {name} — your call.",
-        roomNextStoppedBad: "Stopped at {name}; one member failed. Your call.",
         roomNextPending: "One decision is waiting for you.",
         roomNextPendingAfter: "Stopped at {name}; one decision is waiting for you.",
-        roomNextFailedHint: "{names} did not finish — tap a name to send it again.",
+        roomNextFailedHint: "To retry this hop: click “Reply” on the right, or click the name below.",
         roomNextReply: "Reply to {name}",
         roomNextApprove: "Decide",
         roomNextArtifact: "This round's deliverable",
