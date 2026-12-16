@@ -1,6 +1,6 @@
-# 决策归档（D-001 ~ D-063）
+# 决策归档（D-001 ~ D-064）
 
-> 从 `decisions.md` 移出：主文件有 80 行上限，活着的决策留在主文件（当前 D-064 ~ D-075）。
+> 从 `decisions.md` 移出：主文件有 80 行上限，活着的决策留在主文件（当前 D-065 ~ D-076）。
 > 归档只做留痕，不再更新；要改结论，在主文件写新编号。
 
 # 已拍板的决定
@@ -444,3 +444,9 @@ Box 一开机就 `Cannot find module`，只是没人打完包再 require 一遍�
 决策：① `workbenchStripCopy` 的 `article` 优先取 `felt.handoff_id`（有交接就以交接为准，只有没有交接时才退到 `pickWorkbenchArticle`）；② 标题、缩略图、复制正文、打开成稿四处共用同一个 id，标题直接进条子（`title` / `why` / `primary` 三个字段），不再只活在「复制标题」按钮后面；③ 主键位只有一个，按通道二选一：`mode=box` → 复制标题（去后台搜到它），`mode=local` → 复制正文（粘进编辑器），等回填 → 两颗都不摆；④ 已进草稿箱的稿，`wx.js cover --auto` 只出图、不改本机正文 —— 正文明晚于 `publish.json.at` 就被门面闸判「箱里那版缺件」（真跑：主推篇 8 → 7 篇，主推换成 1507 字那篇）。
 边界：不做「自动挑最值得发的那一篇」之外的智能重排（排序权仍在 `wechat_pick`）；不做多稿并排；缩略图只读 `cards/cover-01.png`，不开放任意路径读图；箱内 8 篇的首图与封面要换，得等重推通道（白名单）通了才生效。
 验收：真机 1440×851 条子读出 `pieceTitle=一张图看懂我们的 Agent 怎么跑完一件事`、`pieceWhy=1381 字 · 1 张表 · 1 张图 · 人味 92`、`thumb=96x41 / 2400x1022`、`primary=title`、可见键「复制标题 / 打开成稿 / 我已在后台发表」、条高 98px；`prove_content_workbench` B77–B87 → 124/0；`gate --all` 66/66；`wx.js cover --auto` 对已推箱稿输出 `cover_in_body:false` 且 `article.html` mtime 不动。
+
+## D-064 回填那一步的主角是「已发那篇」，不是「下一篇」（2026-12-15，第 89 轮）
+背景：人 23:02 点了「我已在后台发表」，环走到 L3「已发出待回填」。真机条子上：封面是《一张图看懂…》（已发那篇），标题与「1507 字 · 1 张表 · 人味 87」却是《我的 Bot 卡在 0 条选题…》（下一篇），`dataset.articleId` 指已发那篇。同一张卡两个对象 —— `D-063` 说一个界面只能有一个「这一篇」，第 88 轮修的是「标题 vs 动作」，这次是「已发 vs 下一篇」。
+决策：① `needs_reads` 时新增 `publishedArt`（取 `north.latest_published`）当主角，`article / title / why` 三处同源；② 已发那篇的 `why` 不再是厚度（挑稿口径），而是「已发出 · 阅读数待回填」，界面按 `pieceDone` 给绿字；③ `copyTitle` 给空 —— 这一步没有「复制」可做，别把下一篇的标题挂在嘴上；④ 拿不到 `latest_published` 就退回挑稿口径（宁可显示厚度，也不冒充「已发出」）；⑤ 闭环闭上后 `detail` 用 `noiseNext`（「另有 N 篇已就绪」不带「先别动」），否则与 `you_do`「去发下一篇」并排打架。
+边界：不替人填阅读数、也不猜后台数字（未认证号 datacube 恒 48001）；`latest_published` 只有 `id/title`，不给已发篇编厚度；箱里 7 篇仍是 12-13 冻结版，改字要等重推通道。
+验收：真机 1440 读 `pieceTitle=一张图看懂我们的 Agent 怎么跑完一件事`、`pieceWhy=已发出 · 阅读数待回填`（computed `rgb(31,122,69)`）、`articleId` 指向已发那篇、`primary none`；临时数据根 `recordMetrics(read:37)` 后翻 `L3 · 价值回填`、卡片换下一篇、`primary title`；`prove_content_workbench` B88/B88b/B89/B90/B91 → 130/0。

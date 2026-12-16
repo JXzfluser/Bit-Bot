@@ -5162,3 +5162,24 @@ check_harness            128/0
 **产物**：`harness/reports/2026-12-16-card-latest-progress.md`；`D-075`（`D-063` 挪归档）；`facts.md` 79 行并入末条；截图 `harness/reports/shots/2026-12-16-r100-card-latest.png`、`2026-12-16-r100-card-inflight.png`。
 
 **下一轮建议**：① 需求卡 reload 后重建（先定口径 + 已收起标记）；② B3 待确认关口设计（独立审核角色）；③ 需求台详情时间轴相对时间（可选）；④ 明日 12-17 23:02 窗口到期回填阅读数；⑤ 服务端关单清残留 `bot:*` 标签（需拍板）。
+
+## 第 101 轮 · 2026-12-16 · 需求卡按对话记本地、reload / 切回就挂回来
+
+**三行结论**：上一轮（100，`c1204b8b`）对话卡显示「最近进展」一行 ／ 最大阻塞：挂过的卡是 DOM 临时件，reload 即散 ／ 本轮：按对话记 `{num,at}` 到本地、三处渲染后自动 `restore()`、收起即忘。
+
+**产品判断**：卡挂在 `#log` 上，而 `#log` 随群/私聊切换整块重绘 —— 解法不是把卡塞进会话存储，而是记「哪个对话挂过哪张单」，真相永远回到 `issue.get`（与 D-075 同一条原则：本地只存指针，不抄状态）。收起 = 忘掉，符合 99 轮「已关 × = 收起」的语义。
+
+**改动**（`hosts/desktop/index.html`、`scripts/prove_issue_desk.js`）：
+- 主 IIFE：`window.__bitbotChatKey()`（`room:<composerRoom.id>` / `s:<activeSessionId>`，与 `composerRoom` 同作用域）+ `restoreIssueCards()`（try 转调 `__bitbotIssueCardUi.restore`）；`openRoomChat` 转录渲染后、`loadActiveSessionTranscript` 末尾与空会话早退分支各调一次。
+- 卡片 IIFE：`CARD_STORE="bitbot.issueCards.v1"`、`cardKey/readCardStore/writeCardStore/rememberCard(cap 30)/forgetCard`；`__attach` 与建单成功各 `rememberCard`；`dismissCard` 先 `forgetCard` 再摘；`restore()` 同号跳过、只 `appendCard`+`__attach`（不调 runtime、不写盘）；出口加 `restore`。
+- 门禁：D41f/D50/D50d 跟上新签名；新增 D52/D52b/D52c/D52d/D52e（130 → **135/0**）。
+
+**真机复验（Electron :9231，1440×853，群 `自媒体内容团队` = `room:room-mxlasw6h-g4z4f`）**：focus(56) → 记录 `{"room:room-mxlasw6h-g4z4f":[{"num":56,"at":"2026-12-16T13:05:25.470Z"}]}` → **reload** 后 `.bb-icard[data-has-issue="56"]` 自动在流里（chip `已关`、`最近进展 · 证据过关，关单 57b882c4 / 12-14 01:12 · 全程 2 分钟`）→ 点 × 记录 `{}` → **reload** 0 张；塞 `s:other-session`/`room:other-room` 假记录 → `restore1:0 restore2:0`，卡数 1、不串对话不堆卡。测后已清空本地记录与卡片。
+
+**验证**：`prove_issue_desk` 135/0；`gate --all` 66/66（47.0s）；`moon test` 460/460；`prove_content_workbench` 149/0；`eval_wechat --all` PASS；`harness_audit` 47/0；`check_harness` 128/0。
+
+**没做的**：不解析消息文本判卡；不跨对话恢复；不动 `renderRoomTranscript`；不把卡塞进 transcript 文件。
+
+**产物**：`harness/reports/2026-12-16-card-restore-by-chat.md`；`D-076`（`D-064` 挪归档，主文件 78 行 / 归档 452 行）；`facts.md` 79 行并入末条；截图 `harness/reports/shots/2026-12-16-r101-card-restored-after-reload.png`、`2026-12-16-r101-after-dismiss-no-return.png`。
+
+**下一轮建议**：① B3 待确认关口（独立审核角色评估，不给定 Bot 自关单加人工闸）；② 需求台详情时间轴相对时间（可选）；③ 服务端关单清残留 `bot:*` 标签（需拍板）；④ 明日 12-17 23:02 窗口到期回填阅读数；⑤ 观察项：挂回的卡在流尾，长转录需滚到底才看得到，真机反馈「看不到」再考虑顶部提示。

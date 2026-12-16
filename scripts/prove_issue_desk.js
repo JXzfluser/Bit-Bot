@@ -310,7 +310,7 @@ function req(method, p, body) {
   ok("D41e 视图里 5s 刷新、离开就停（不常驻轮询）",
     /poll = setInterval\(load, 5000\)/.test(shellHtml) && /clearInterval\(poll\)/.test(shellHtml));
   ok("D41f 卡片能被人从侧栏点名：__bitbotIssueCardUi 暴露 focus(n)",
-    /window\.__bitbotIssueCardUi = \{ appendCard, fromDraft, focus \}/.test(shellHtml) &&
+    /window\.__bitbotIssueCardUi = \{ appendCard, fromDraft, focus, restore \}/.test(shellHtml) &&
     /function focus\(n\)/.test(shellHtml));
   /* ---- D42 第 63 轮：这一栏默认只放「还要干的活」，历史收起来；状态靠左侧色条看 ---- */
   ok("D42 活单与已关分组，已关折成一条（openList / closedList / sbi-more-row）",
@@ -548,7 +548,7 @@ function req(method, p, body) {
   /* ---- D50 第 99 轮：已关需求卡可从对话流收起（本地摘除 ≠ 关单）+ 卡片直达需求台详情 ---- */
   ok("D50 已关单卡 × = 从对话里收起（摘掉卡）；在办/草稿的 × 仍走折叠或丢弃",
     /if \(curSt === "done"\) \{ dismissCard\(\); return; \}/.test(shellHtml)
-      && /function dismissCard\(\) \{ stop\(\); wrap\.remove\(\); \}/.test(shellHtml)
+      && /function dismissCard\(\) \{ if \(num\) forgetCard\(num\); stop\(\); wrap\.remove\(\); \}/.test(shellHtml)
       && /if \(wrap\.dataset\.hasIssue === "0"\) \{ dismissCard\(\); return; \}/.test(shellHtml)
       && /wrap\.dataset\.open = wrap\.dataset\.open === "0" \? "1" : "0";/.test(shellHtml));
   ok("D50b × 的 title 跟着状态说人话（已关 = 从对话里收起），三语 issueCardDismiss 齐全",
@@ -560,8 +560,8 @@ function req(method, p, body) {
       && /const inDesk = node\("button", "bic-more", tr\("issueCardInDesk"\)\);/.test(shellHtml)
       && /desk\.detail\(Number\(issue\.number\)\);/.test(shellHtml)
       && (shellHtml.match(/issueCardInDesk: "/g) || []).length === 3);
-  ok("D50d 收起 ≠ 关单：dismissCard 只停轮询 + 摘 DOM，不调 runtime、不回写 GitHub",
-    /function dismissCard\(\) \{ stop\(\); wrap\.remove\(\); \}/.test(shellHtml)
+  ok("D50d 收起 ≠ 关单：dismissCard 只忘本地记录 + 停轮询 + 摘 DOM，不调 runtime、不回写 GitHub",
+    /function dismissCard\(\) \{ if \(num\) forgetCard\(num\); stop\(\); wrap\.remove\(\); \}/.test(shellHtml)
       && !/function dismissCard\(\) \{[^}]*rt\(\)/.test(shellHtml)
       && /drop\.addEventListener\("click", \(\) => dismissCard\(\)\);/.test(shellHtml));
   ok("D50e curSt 由 showState 写入（否则已关卡的 × 永远走折叠），初始为空",
@@ -588,6 +588,33 @@ function req(method, p, body) {
     /if \(last\.full && last\.full !== last\.head\) row\.title = last\.full;/.test(shellHtml)
       && !/bic-last-t[^\n]*last\.full/.test(shellHtml)
       && !/node\("[a-z]+", "[^"]*", [^\n]*last\.full/.test(shellHtml));
+
+  /* ---- D52 第 101 轮：需求卡按对话记在本地，reload / 切回同一个对话时挂回来 ---- */
+  ok("D52 对话标识 __bitbotChatKey：群 room:<id> / 私聊 s:<sessionId>，与 composerRoom/activeSessionId 同作用域",
+    /window\.__bitbotChatKey = function \(\) \{/.test(shellHtml)
+      && /if \(composerRoom && composerRoom\.id\) return "room:" \+ String\(composerRoom\.id\);/.test(shellHtml)
+      && /return "s:" \+ String\(activeSessionId \|\| "none"\);/.test(shellHtml)
+      && /function restoreIssueCards\(\)/.test(shellHtml));
+  ok("D52b 存储口径：bitbot.issueCards.v1 只存 {num, at}，挂卡（__attach / 建单成功）记、收起（dismissCard）忘",
+    /const CARD_STORE = "bitbot\.issueCards\.v1";/.test(shellHtml)
+      && /list\.push\(\{ num: n, at: new Date\(\)\.toISOString\(\) \}\);/.test(shellHtml)
+      && !/list\.push\(\{ num: n,[^}]*title/.test(shellHtml)
+      && /rememberCard\(num0\);/.test(shellHtml)
+      && /rememberCard\(num\);/.test(shellHtml)
+      && /forgetCard\(num\);/.test(shellHtml));
+  ok("D52c 三个恢复时机都挂了 restoreIssueCards：群转录后、私聊转录末尾、私聊空会话早退分支；restore 对外暴露",
+    /await renderRoomTranscript\(rm\.id\);\s*restoreIssueCards\(\);/.test(shellHtml)
+      && /if \(convRailId\) refreshConvRail\(\)\.catch\(\(\) => \{\}\);\s*restoreIssueCards\(\);/.test(shellHtml)
+      && /refreshConfigGate\(\)\.catch\(\(\) => \{\}\);\s*restoreIssueCards\(\);\s*return;/.test(shellHtml)
+      && /window\.__bitbotIssueCardUi = \{ appendCard, fromDraft, focus, restore \};/.test(shellHtml));
+  ok("D52d restore 不堆重复卡（已有同号跳过）、不调 runtime、不写盘（只 appendCard + __attach）",
+    /if \(document\.querySelector\('\.bb-icard\[data-has-issue="/.test(shellHtml)
+      && /const card = appendCard\(\{ title: "", body: "" \}\);\s*if \(card && typeof card\.__attach === "function"\) \{ card\.__attach\(num\); n \+= 1; \}/.test(shellHtml)
+      && !/function restore\(\) \{[\s\S]{0,900}rt\(\)/.test(shellHtml)
+      && !/function restore\(\) \{[\s\S]{0,900}issue\.open/.test(shellHtml));
+  ok("D52e 负向对照：收起过的不会再回来 —— dismissCard 里必须先 forgetCard 再移除卡",
+    /function dismissCard\(\) \{ if \(num\) forgetCard\(num\); stop\(\); wrap\.remove\(\); \}/.test(shellHtml)
+      && !/function dismissCard\(\) \{ stop\(\); wrap\.remove\(\); \}/.test(shellHtml));
 
   desk.server.close();
   process.stdout.write("\nPASS=" + pass + " FAIL=" + fail + "\n");

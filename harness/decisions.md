@@ -1,14 +1,8 @@
-# 决策记录（本文件：D-064 ~ D-075；更早的 D-001 ~ D-063 见 `decisions-archive.md`）
+# 决策记录（本文件：D-065 ~ D-076；更早的 D-001 ~ D-064 见 `decisions-archive.md`）
 
 > 只写「以后会照着做」的结论：为什么这么定、边界在哪、怎么验证。
 > 新决策追加在末尾，编号递增；超过 80 行就把最老的挪进归档（归档只留痕，不改结论）。
 > 代码注释里提到 D-011 ~ D-015 的地方，去归档里查——编号不变。
-
-## D-064 回填那一步的主角是「已发那篇」，不是「下一篇」（2026-12-15，第 89 轮）
-背景：人 23:02 点了「我已在后台发表」，环走到 L3「已发出待回填」。真机条子上：封面是《一张图看懂…》（已发那篇），标题与「1507 字 · 1 张表 · 人味 87」却是《我的 Bot 卡在 0 条选题…》（下一篇），`dataset.articleId` 指已发那篇。同一张卡两个对象 —— `D-063` 说一个界面只能有一个「这一篇」，第 88 轮修的是「标题 vs 动作」，这次是「已发 vs 下一篇」。
-决策：① `needs_reads` 时新增 `publishedArt`（取 `north.latest_published`）当主角，`article / title / why` 三处同源；② 已发那篇的 `why` 不再是厚度（挑稿口径），而是「已发出 · 阅读数待回填」，界面按 `pieceDone` 给绿字；③ `copyTitle` 给空 —— 这一步没有「复制」可做，别把下一篇的标题挂在嘴上；④ 拿不到 `latest_published` 就退回挑稿口径（宁可显示厚度，也不冒充「已发出」）；⑤ 闭环闭上后 `detail` 用 `noiseNext`（「另有 N 篇已就绪」不带「先别动」），否则与 `you_do`「去发下一篇」并排打架。
-边界：不替人填阅读数、也不猜后台数字（未认证号 datacube 恒 48001）；`latest_published` 只有 `id/title`，不给已发篇编厚度；箱里 7 篇仍是 12-13 冻结版，改字要等重推通道。
-验收：真机 1440 读 `pieceTitle=一张图看懂我们的 Agent 怎么跑完一件事`、`pieceWhy=已发出 · 阅读数待回填`（computed `rgb(31,122,69)`）、`articleId` 指向已发那篇、`primary none`；临时数据根 `recordMetrics(read:37)` 后翻 `L3 · 价值回填`、卡片换下一篇、`primary title`；`prove_content_workbench` B88/B88b/B89/B90/B91 → 130/0。
 
 ## D-065 「粘得过去」是待发的一部分：数能显示的图，不数 img 标签（2026-12-15，第 90 轮）
 背景：北极星分子是「人只审批」的闭环篇数，而人审批那一步的动作是「复制正文 → 粘进公众号编辑器」。第 90 轮逐篇数了 14 篇的图：3 篇的 `<img>` 只有 `data-local="/abs/x.png"`、没有 `src` —— 粘进编辑器就是一块空白，编辑器不报错、当场看不见，人第一次照做就会怀疑整条链路。而 `wechat_face.js` 一直用 `/<img\b/` 数标签，有标签就算「有图」；`inlineContentImages` 在干跑/没挂客户端时又原样返回（不换 mmbiz 地址），于是「标签在、图是空」的组合能一路绿灯进「等你发」。这是 D-063 同类的假账，只是记在账本的另一栏。
@@ -76,3 +70,9 @@
 决策：① 卡片详情取 `timeline` 按 `at` 排序的最后一条，渲染一行 `.bic-last`：色点（`data-k` = planned `#95a3cc` / claimed `#d9a441` / closed `#3f7a52`，与需求台 `.im-tl-i` 同一套）+「最近进展 · head · commit 8 位」+「MM-DD HH:mm」；`created_at` 与 `closed_at` 都有时再拼「全程 X」。② 时间/耗时函数 `bicFmt` / `bicSpent` 与需求台 `imFmt` / `imSpent` 同口径（本机时区、分钟/小时）。③ `full` 只进 `row.title`，正文不放原文；`timeline` 为空时不出行（不编「暂无进展」）。
 边界：不把整条历程搬进对话流（卡片只多 1 行）；不改需求台详情时间轴；不动 `issue_loop`/服务端；「相对时间」不做（绝对时间与需求台一致）。
 验收：真机 #56 → `最近进展 · 证据过关，关单 57b882c4` / `12-14 01:12 · 全程 2 分钟` / dot `closed`；fixture 在办单 #63 → `第 100 轮认领` / 无「全程」/ dot `claimed`；无 timeline 不出行；`prove_issue_desk` D51–D51d（126→130/0）、`gate --all` 66/66、`moon test` 460/460。
+
+## D-076 需求卡按对话记在本地、渲染完就挂回来；收起 = 从记录里删掉（2026-12-16，第 101 轮）
+背景：挂过的需求卡是 DOM 临时件，reload 即散（94 轮实测 reload 后 0 张）。卡挂在 #log 上，而 #log 随群/私聊切换整块重绘 ⇒ 记录必须带「哪个对话」。
+决策：① 对话标识 `window.__bitbotChatKey()` = 群 `room:<composerRoom.id>` / 私聊 `s:<activeSessionId>`，与这两个变量同作用域定义；② 本地库 `bitbot.issueCards.v1` 按对话键存 `[{num, at}]`（只存单号与时间，不存标题正文；同号去重、cap 30、localStorage 读写包 try/catch）；③ 记的时机：`__attach`（focus / `#N`）与建单成功；删的时机：`dismissCard()` 先 `forgetCard(num)` 再摘 DOM（收起过的不再回来）；④ 恢复时机三处：`openRoomChat` 转录渲染后、`loadActiveSessionTranscript` 末尾、其空会话早退分支 —— 都走 `restoreIssueCards()` → `__bitbotIssueCardUi.restore()`；⑤ `restore()` 只 `appendCard` + `__attach`（不调 runtime、不写盘，状态/进展由 tick 现读），已有同号卡跳过。
+边界：不解析消息文本判卡（不把普通聊天当卡）；不跨对话恢复；不动 `renderRoomTranscript`（它只清 `.room-thread`，卡是 #log 的兄弟节点，重绘不冲掉）。
+验收：真机群 `room-mxlasw6h-g4z4f`：focus(56) → 记录 `{room:…:[{num:56,at}]}` → reload 自动回 #56（chip 已关、最近进展在）→ 点 × 记录 `{}` → reload 0 张；假记录 `s:other-session`/`room:other-room` 不串对话、`restore()` 重复调不堆卡；`prove_issue_desk` D52–D52e（130→135/0）、`gate --all` 66/66、`moon test` 460/460。

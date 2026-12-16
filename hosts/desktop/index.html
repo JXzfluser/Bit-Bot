@@ -6610,6 +6610,19 @@
 
     /* ---- M29 (§2.4) group chat entry ---- */
     let composerRoom = null;
+    /* 第 101 轮：当前对话的稳定标识 —— 需求卡按「哪个对话」记（群 room:<id> / 私聊 s:<sessionId>），
+       reload 或切回同一个对话时挂回来。只读这两个变量，不写盘。 */
+    window.__bitbotChatKey = function () {
+      if (composerRoom && composerRoom.id) return "room:" + String(composerRoom.id);
+      return "s:" + String(activeSessionId || "none");
+    };
+    /* 对话渲染完（群转录 / 私聊转录）各调一次：把记着的需求卡挂回来。卡是添头，失败不打断渲染。 */
+    function restoreIssueCards() {
+      try {
+        const ui = window.__bitbotIssueCardUi;
+        if (ui && typeof ui.restore === "function") ui.restore();
+      } catch (_) {}
+    }
     function roomBannerBits(rm) {
       const n = (rm.members || []).length;
       // 路由规则是"用法说明"，不是常驻信息：塞在 banner 里跟群名抢一行，
@@ -9202,6 +9215,7 @@
       // 真实、持久的群 transcript（rooms.json）——空群如实说「还没有消息」，不造历史。
       await loadRoomBotNames();
       await renderRoomTranscript(rm.id);
+      restoreIssueCards();
       /* 切群时群资料面板若开着，必须把 roomRailId 一起切到当前群再刷新。
          之前只调 refreshRoomRail()，roomRailId 仍指向上一个群，
          于是中心已是新群、右栏成员还是旧群。 */
@@ -11330,6 +11344,7 @@
         /* 整段历史只有探活 ⇒ 等同于空会话：Bot 私聊给「跟谁说话」，其余给通用欢迎。 */
         log.innerHTML = (await dmEmptyMarkup(got.session && got.session.title)) || welcomeMarkup();
         refreshConfigGate().catch(() => {});
+        restoreIssueCards();
         return;
       }
       let roomByTitle = {};
@@ -11468,6 +11483,7 @@
       }
       // G-23: keep the conversation-details rail in sync with the store.
       if (convRailId) refreshConvRail().catch(() => {});
+      restoreIssueCards();
     }
 
     /* ── 密钥栏的粘贴卫生（LK）────────────────────────────────────────
@@ -33109,6 +33125,43 @@
     try { return !!r.info().enabled; } catch { return false; }
   }
   function logEl() { return document.getElementById("log"); }
+
+  /* 第 101 轮：挂过的需求卡按「哪个对话」记在本地（bitbot.issueCards.v1）。
+     reload / 切回这个对话时挂回来；「从对话里收起」（dismissCard）会把它从记录里删掉，
+     收起过的不再回来。只存单号与时间，不存标题正文 —— 真相永远从 issue.get 读。 */
+  const CARD_STORE = "bitbot.issueCards.v1";
+  function cardKey() {
+    try { return (typeof window.__bitbotChatKey === "function" && window.__bitbotChatKey()) || "default"; }
+    catch (_) { return "default"; }
+  }
+  function readCardStore() {
+    try {
+      const raw = localStorage.getItem(CARD_STORE);
+      const o = raw ? JSON.parse(raw) : {};
+      return (o && typeof o === "object" && !Array.isArray(o)) ? o : {};
+    } catch (_) { return {}; }
+  }
+  function writeCardStore(o) {
+    try { localStorage.setItem(CARD_STORE, JSON.stringify(o)); } catch (_) { /* 隐私模式忽略 */ }
+  }
+  function rememberCard(num) {
+    const n = Number(num); if (!n) return;
+    const all = readCardStore();
+    const key = cardKey();
+    const list = Array.isArray(all[key]) ? all[key].filter((e) => Number(e && e.num) !== n) : [];
+    list.push({ num: n, at: new Date().toISOString() });
+    all[key] = list.slice(-30);
+    writeCardStore(all);
+  }
+  function forgetCard(num) {
+    const n = Number(num); if (!n) return;
+    const all = readCardStore();
+    const key = cardKey();
+    if (!Array.isArray(all[key])) return;
+    const next = all[key].filter((e) => Number(e && e.num) !== n);
+    if (next.length) all[key] = next; else delete all[key];
+    writeCardStore(all);
+  }
   function node(tag, cls, text) {
     const n = document.createElement(tag);
     if (cls) n.className = cls;
@@ -33208,7 +33261,7 @@
 
     /* 从对话流里摘掉这张卡：只动当前 DOM，不关单、不删数据、不回写 GitHub。
        单子仍在需求台「已关」里，点得回来。 */
-    function dismissCard() { stop(); wrap.remove(); }
+    function dismissCard() { if (num) forgetCard(num); stop(); wrap.remove(); }
 
     function renderDetail(issue) {
       detail.hidden = false;
@@ -33304,6 +33357,7 @@
         num = res.number;
         wrap.dataset.open = "0";
         wrap.dataset.hasIssue = String(num);
+        rememberCard(num);
         showState({ key: "queued", text: "已建，等巡检接" });
         renderActions({ key: "queued" });
         tick();
@@ -33386,6 +33440,7 @@
       num = num0;
       wrap.dataset.open = "0";
       wrap.dataset.hasIssue = String(num0);
+      rememberCard(num0);
       headInfo.textContent = "#" + num0;
       showState({ key: "", text: "#" + num0 });
       renderActions({ key: "queued" });
@@ -33432,7 +33487,25 @@
     card.dataset.open = "0";
   }
 
-  window.__bitbotIssueCardUi = { appendCard, fromDraft, focus };
+  /* 把当前对话记着的卡挂回来（reload / 切回该对话时由 restoreIssueCards 调）：
+     已有同号的跳过（不堆第二张）；只挂单号，状态由 tick 从 issue.get 现读。 */
+  function restore() {
+    const log = logEl();
+    if (!log) return 0;
+    const all = readCardStore();
+    const list = Array.isArray(all[cardKey()]) ? all[cardKey()] : [];
+    let n = 0;
+    for (const e of list) {
+      const num = Number(e && e.num);
+      if (!num) continue;
+      if (document.querySelector('.bb-icard[data-has-issue="' + num + '"]')) continue;
+      const card = appendCard({ title: "", body: "" });
+      if (card && typeof card.__attach === "function") { card.__attach(num); n += 1; }
+    }
+    return n;
+  }
+
+  window.__bitbotIssueCardUi = { appendCard, fromDraft, focus, restore };
 
   /* 识别：发送那一刻读一遍输入框（捕获阶段，赶在发送逻辑清空之前）。
      只做「多给一张卡」，不改发送行为 —— 卡可以忽略。 */
