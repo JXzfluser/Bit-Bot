@@ -1,6 +1,6 @@
-# 决策归档（D-001 ~ D-064）
+# 决策归档（D-001 ~ D-065）
 
-> 从 `decisions.md` 移出：主文件有 80 行上限，活着的决策留在主文件（当前 D-065 ~ D-076）。
+> 从 `decisions.md` 移出：主文件有 80 行上限，活着的决策留在主文件（当前 D-066 ~ D-077）。
 > 归档只做留痕，不再更新；要改结论，在主文件写新编号。
 
 # 已拍板的决定
@@ -450,3 +450,9 @@ Box 一开机就 `Cannot find module`，只是没人打完包再 require 一遍�
 决策：① `needs_reads` 时新增 `publishedArt`（取 `north.latest_published`）当主角，`article / title / why` 三处同源；② 已发那篇的 `why` 不再是厚度（挑稿口径），而是「已发出 · 阅读数待回填」，界面按 `pieceDone` 给绿字；③ `copyTitle` 给空 —— 这一步没有「复制」可做，别把下一篇的标题挂在嘴上；④ 拿不到 `latest_published` 就退回挑稿口径（宁可显示厚度，也不冒充「已发出」）；⑤ 闭环闭上后 `detail` 用 `noiseNext`（「另有 N 篇已就绪」不带「先别动」），否则与 `you_do`「去发下一篇」并排打架。
 边界：不替人填阅读数、也不猜后台数字（未认证号 datacube 恒 48001）；`latest_published` 只有 `id/title`，不给已发篇编厚度；箱里 7 篇仍是 12-13 冻结版，改字要等重推通道。
 验收：真机 1440 读 `pieceTitle=一张图看懂我们的 Agent 怎么跑完一件事`、`pieceWhy=已发出 · 阅读数待回填`（computed `rgb(31,122,69)`）、`articleId` 指向已发那篇、`primary none`；临时数据根 `recordMetrics(read:37)` 后翻 `L3 · 价值回填`、卡片换下一篇、`primary title`；`prove_content_workbench` B88/B88b/B89/B90/B91 → 130/0。
+
+## D-065 「粘得过去」是待发的一部分：数能显示的图，不数 img 标签（2026-12-15，第 90 轮）
+背景：北极星分子是「人只审批」的闭环篇数，而人审批那一步的动作是「复制正文 → 粘进公众号编辑器」。第 90 轮逐篇数了 14 篇的图：3 篇的 `<img>` 只有 `data-local="/abs/x.png"`、没有 `src` —— 粘进编辑器就是一块空白，编辑器不报错、当场看不见，人第一次照做就会怀疑整条链路。而 `wechat_face.js` 一直用 `/<img\b/` 数标签，有标签就算「有图」；`inlineContentImages` 在干跑/没挂客户端时又原样返回（不换 mmbiz 地址），于是「标签在、图是空」的组合能一路绿灯进「等你发」。这是 D-063 同类的假账，只是记在账本的另一栏。
+决策：① `wechat_face.js` 新增 `imgAudit()`（`total/ok/nosrc`，只认有非空 `src` 的），`judgeNewsItem` 用 `img_nosrc` 出问题项「N 张图只有本地路径、没有可直接显示的地址（粘进公众号是空图）」，不再「有标签就算有图」；② 复制这条路线上，剪贴板里必须是「图已经跟着走」的那一版：`bitbot:copy-article-body` 先走 `wechat_handoff.inlineLocalImages()` 把 `data-local` 内联成 data URI 再写剪贴板，并回 `images / images_missing`；③ `inlineLocalImages` 不再静默吞失败的图 —— 读不到或后缀不认识就记进 `missing`，由条子 toast 说出来（「1 张图找不到（cover-01.png）——粘过去这里是空的，粘完手动插一张」），而不是让人到编辑器里发现空白；④ 成功时 toast 也报数（「已复制正文 · 带 1 张图」），让「图跟没跟着走」成为可见事实；⑤ 回执不能压在刚点的东西上：`cmdToast` 在条子可见时按条子上沿抬位置（量到 731–765 正好压住 667–797 的条子），收起时清掉行内 `bottom`。
+边界：不假装能把 data URI 提升成 mmbiz 地址（上传要素材库 + 白名单，仍 40164）；微信编辑器是否接受粘贴进来的 base64 图未在本账号验过 —— UI 只承诺「剪贴板里图不是空的」，不承诺「后台一定有图」；箱里 11 篇的 `src` 是推箱时换的 mmbiz，本改动不动它们（重渲会改 mtime 触发 `face_drift`）。
+验收：`node -e` 直调 `judgeNewsItem`：data-local → `needs_fix` + 「空图」，mmbiz → `ready`，`imgAudit('<img src><img data-local><img>')` → `{total:3,ok:1,nosrc:2}`；真机 1440（重启 Electron）`window.bitbot.copyArticleBody("20261213-改了-78-轮界面-北极星还是-0")` → `{images:1, images_missing:[], html_chars:872584}`，剪贴板 `«class HTML» 874308` 字节；点「复制正文」toast「已复制正文 · 带 1 张图 · 直接粘进公众号草稿箱」，toast 625–659 与条子 667 起无重叠（overlap 0）；`prove_content_workbench` B93/B94/B95/B96 → 134/0；`gate --all` 66/66、`moon test` 460/460。

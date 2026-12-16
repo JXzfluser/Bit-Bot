@@ -23,6 +23,8 @@ const {
   botLastTextFromMessages,
   isDebugOnlyAssistantText,
   isHostNotice,
+  isProbeText,
+  botRoleLineText,
 } = require(path.join(REPO, "hosts", "shared", "sidebar_summary.js"));
 
 let pass = 0;
@@ -531,6 +533,74 @@ function cdpList() {
   const room = /function showRoomInHeader\(rm\) \{[\s\S]{0,1800}?contains\("v16-issues-view"\)\) \{\s*\n\s*headerPillBeforeRoom = null;\s*\n\s*return;/.test(idx);
   if (upd && room) ok("D27 需求视图下切 Bot / 开群都不改写顶栏（也不留存错误快照）");
   else bad("D27 header pill guard", JSON.stringify({ upd, room }));
+}
+
+/* ---- 第 102 轮：侧栏 Bot 行第二行去重去噪（不重复名字、不露探活回执/定时任务回执） ---- */
+{
+  /* U7 探活回合不进摘要：ListMachines 问句与回执整对跳过，落到上一条真实正文 */
+  const got = botLastTextFromMessages([
+    { role: "user", text: "接着改已有稿子，不要新建" },
+    { role: "user", text: "ListMachines" },
+    { role: "assistant", text: "ListMachines: 3 registered (desktop + ios + android). Host kinds via @box_host." },
+  ]);
+  const allProbe = botLastTextFromMessages([
+    { role: "user", text: "ListMachines" },
+    { role: "assistant", text: "ListMachines: 3 registered (desktop + ios + android)." },
+  ]);
+  if (got === "接着改已有稿子，不要新建" && allProbe === "" && isProbeText("ListMachines") && isProbeText("ListMachines: 1") && !isProbeText("ListMachines 挺好用的")) {
+    ok("U7 探活回合（ListMachines 问句/回执）不进侧栏摘要；全是探活时给空");
+  } else bad("U7 probe skip", JSON.stringify({ got, allProbe }));
+
+  /* U8 job 等于名字 → 退回 description 第一分句（不再「名字/名字」两行叠字） */
+  const r1 = botRoleLineText(
+    { name: "情报侦察员", job: "情报侦察员", description: "发现、核验并沉淀可用于选题的公开信息，不写成稿、不替用户下结论", tags: [] },
+    false,
+  );
+  if (r1 === "发现、核验并沉淀可用于选题的公开信息") ok("U8 job === 名字时退回 description 首分句");
+  else bad("U8 role fallback", r1);
+
+  /* U9 真职责照旧（不误伤） */
+  const r2 = botRoleLineText({ name: "公号主理人", job: "公众号运营", description: "把公众号一条线跑完…", tags: [] }, false);
+  if (r2 === "公众号运营") ok("U9 真 job 原样显示");
+  else bad("U9 job kept", r2);
+
+  /* U10 标签与隐藏标记仍拼在后面；都没有给 bot；★ 前缀不影响比较 */
+  const r3 = botRoleLineText({ name: "★ 写手", job: "写手", description: "你负责写稿，按 voice.md", tags: ["内容", "写作"] }, true);
+  const r4 = botRoleLineText({ name: "空", job: "", description: "", tags: [] }, false);
+  if (r3 === "写稿 · #内容 #写作 · hidden" && r4 === "bot") ok("U10 标签/隐藏标记保留；全空给 bot；★ 与「你负责」都剥掉");
+  else bad("U10 role extras", JSON.stringify({ r3, r4 }));
+
+  /* U11 定时任务没跑通的系统回执不进摘要（全角/半角方括号两种写法） */
+  const got11 = botLastTextFromMessages([
+    { role: "user", text: "接着改已有稿子" },
+    { role: "assistant", text: "［定时任务 routine-cn-342950］这一轮到点没跑完：routine_bot_dispatch_failed: kernel_crashed" },
+    { role: "assistant", text: "[定时任务 routine-cn-342950] 这一轮到点没跑完：x" },
+  ]);
+  if (got11 === "接着改已有稿子" && isHostNotice("［定时任务 x］y") && isHostNotice("[定时任务 x] y") && !isHostNotice("定时任务这个功能挺好")) {
+    ok("U11 定时任务失败回执当 Host 通知跳过（正文照旧可查）");
+  } else bad("U11 routine notice", JSON.stringify({ got11 }));
+
+  /* S3 index.html 挂同一口径：isProbeText + 定时任务回执 + 在 botLastTextFromMessages 里调用 */
+  const html = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const idxFn = html.indexOf("function botLastTextFromMessages");
+  const chunkFn = idxFn >= 0 ? html.slice(idxFn, idxFn + 1100) : "";
+  const hasProbeCall = /if \(isProbeText\(txt\)\) continue;/.test(chunkFn);
+  const hasProbeDef = /function isProbeText\(t\) \{[\s\S]{0,160}ListMachines/.test(html);
+  const noticeRoutine = /function isHostNotice\(t\) \{[\s\S]{0,220}\[［\\\[\]定时任务/.test(html);
+  if (hasProbeCall && hasProbeDef && noticeRoutine) ok("S3 index.html 同口径：探活跳过 + 定时任务回执算通知");
+  else bad("S3 index.html probe/notice", JSON.stringify({ hasProbeCall, hasProbeDef, noticeRoutine }));
+
+  /* S4 index.html botRoleLine 不再照抄 job：job === name 退 description */
+  const iRole = html.indexOf("function botRoleLine(b, isHidden)");
+  const chunkRole = iRole >= 0 ? html.slice(iRole, iRole + 1200) : "";
+  const roleGuard = /let role = job && job !== name \? job : "";/.test(chunkRole) && /if \(!role && desc\)/.test(chunkRole);
+  if (roleGuard) ok("S4 index.html botRoleLine：job === 名字退回 description 首分句");
+  else bad("S4 index.html role fallback", JSON.stringify({ iRole, roleGuard }));
+
+  /* S5 shared 真源导出齐全 */
+  const shared = fs.readFileSync(path.join(REPO, "hosts/shared/sidebar_summary.js"), "utf8");
+  if (/isProbeText,/.test(shared) && /botRoleLineText,/.test(shared)) ok("S5 sidebar_summary.js 导出 isProbeText / botRoleLineText");
+  else bad("S5 shared exports", "missing isProbeText / botRoleLineText");
 }
 
   console.log(`prove_sidebar_summary pass=${pass} fail=${fail}`);

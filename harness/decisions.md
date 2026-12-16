@@ -1,14 +1,8 @@
-# 决策记录（本文件：D-065 ~ D-076；更早的 D-001 ~ D-064 见 `decisions-archive.md`）
+# 决策记录（本文件：D-066 ~ D-077；更早的 D-001 ~ D-065 见 `decisions-archive.md`）
 
 > 只写「以后会照着做」的结论：为什么这么定、边界在哪、怎么验证。
 > 新决策追加在末尾，编号递增；超过 80 行就把最老的挪进归档（归档只留痕，不改结论）。
 > 代码注释里提到 D-011 ~ D-015 的地方，去归档里查——编号不变。
-
-## D-065 「粘得过去」是待发的一部分：数能显示的图，不数 img 标签（2026-12-15，第 90 轮）
-背景：北极星分子是「人只审批」的闭环篇数，而人审批那一步的动作是「复制正文 → 粘进公众号编辑器」。第 90 轮逐篇数了 14 篇的图：3 篇的 `<img>` 只有 `data-local="/abs/x.png"`、没有 `src` —— 粘进编辑器就是一块空白，编辑器不报错、当场看不见，人第一次照做就会怀疑整条链路。而 `wechat_face.js` 一直用 `/<img\b/` 数标签，有标签就算「有图」；`inlineContentImages` 在干跑/没挂客户端时又原样返回（不换 mmbiz 地址），于是「标签在、图是空」的组合能一路绿灯进「等你发」。这是 D-063 同类的假账，只是记在账本的另一栏。
-决策：① `wechat_face.js` 新增 `imgAudit()`（`total/ok/nosrc`，只认有非空 `src` 的），`judgeNewsItem` 用 `img_nosrc` 出问题项「N 张图只有本地路径、没有可直接显示的地址（粘进公众号是空图）」，不再「有标签就算有图」；② 复制这条路线上，剪贴板里必须是「图已经跟着走」的那一版：`bitbot:copy-article-body` 先走 `wechat_handoff.inlineLocalImages()` 把 `data-local` 内联成 data URI 再写剪贴板，并回 `images / images_missing`；③ `inlineLocalImages` 不再静默吞失败的图 —— 读不到或后缀不认识就记进 `missing`，由条子 toast 说出来（「1 张图找不到（cover-01.png）——粘过去这里是空的，粘完手动插一张」），而不是让人到编辑器里发现空白；④ 成功时 toast 也报数（「已复制正文 · 带 1 张图」），让「图跟没跟着走」成为可见事实；⑤ 回执不能压在刚点的东西上：`cmdToast` 在条子可见时按条子上沿抬位置（量到 731–765 正好压住 667–797 的条子），收起时清掉行内 `bottom`。
-边界：不假装能把 data URI 提升成 mmbiz 地址（上传要素材库 + 白名单，仍 40164）；微信编辑器是否接受粘贴进来的 base64 图未在本账号验过 —— UI 只承诺「剪贴板里图不是空的」，不承诺「后台一定有图」；箱里 11 篇的 `src` 是推箱时换的 mmbiz，本改动不动它们（重渲会改 mtime 触发 `face_drift`）。
-验收：`node -e` 直调 `judgeNewsItem`：data-local → `needs_fix` + 「空图」，mmbiz → `ready`，`imgAudit('<img src><img data-local><img>')` → `{total:3,ok:1,nosrc:2}`；真机 1440（重启 Electron）`window.bitbot.copyArticleBody("20261213-改了-78-轮界面-北极星还是-0")` → `{images:1, images_missing:[], html_chars:872584}`，剪贴板 `«class HTML» 874308` 字节；点「复制正文」toast「已复制正文 · 带 1 张图 · 直接粘进公众号草稿箱」，toast 625–659 与条子 667 起无重叠（overlap 0）；`prove_content_workbench` B93/B94/B95/B96 → 134/0；`gate --all` 66/66、`moon test` 460/460。
 
 ## D-066 闭环的最后一步要认「人手里那样东西」，发表要有可查的地址（2026-12-15，第 91 轮）
 背景：北极星分子是「人只审批」的闭环篇数，而这一步一直有两个洞。① 回填框是 `<input type="number">` + `/^\d+$/`：人从后台抄来的是「阅读 1.2万 · 在看 23」，`type=number` 会把这类文本直接吞成空值（粘下去看起来什么都没发生），硬填也被「先填一个不小于 0 的整数」打回 —— 闭环唯一的门，认不出人手里的东西就等于焊死。② 「我已在后台发表」记的是人说的话（`attested.by = "human"`），`publish.json` 里没有地址可查；而人发完本来就会「复制链接」。
@@ -76,3 +70,9 @@
 决策：① 对话标识 `window.__bitbotChatKey()` = 群 `room:<composerRoom.id>` / 私聊 `s:<activeSessionId>`，与这两个变量同作用域定义；② 本地库 `bitbot.issueCards.v1` 按对话键存 `[{num, at}]`（只存单号与时间，不存标题正文；同号去重、cap 30、localStorage 读写包 try/catch）；③ 记的时机：`__attach`（focus / `#N`）与建单成功；删的时机：`dismissCard()` 先 `forgetCard(num)` 再摘 DOM（收起过的不再回来）；④ 恢复时机三处：`openRoomChat` 转录渲染后、`loadActiveSessionTranscript` 末尾、其空会话早退分支 —— 都走 `restoreIssueCards()` → `__bitbotIssueCardUi.restore()`；⑤ `restore()` 只 `appendCard` + `__attach`（不调 runtime、不写盘，状态/进展由 tick 现读），已有同号卡跳过。
 边界：不解析消息文本判卡（不把普通聊天当卡）；不跨对话恢复；不动 `renderRoomTranscript`（它只清 `.room-thread`，卡是 #log 的兄弟节点，重绘不冲掉）。
 验收：真机群 `room-mxlasw6h-g4z4f`：focus(56) → 记录 `{room:…:[{num:56,at}]}` → reload 自动回 #56（chip 已关、最近进展在）→ 点 × 记录 `{}` → reload 0 张；假记录 `s:other-session`/`room:other-room` 不串对话、`restore()` 重复调不堆卡；`prove_issue_desk` D52–D52e（130→135/0）、`gate --all` 66/66、`moon test` 460/460。
+
+## D-077 侧栏 Bot 行第二行去重去噪：不重复名字、不露探活/定时任务回执（2026-12-16，第 102 轮）
+背景：94 轮投诉的「布局乱」在侧栏还有三处残留（真机 DOM 实测）：① 5 个内容团队成员的 job 被填成名字（`情报侦察员.job==="情报侦察员"`），`botRoleLine` 照抄 ⇒ 行里「名字 / 名字」叠两行；② 公号主理人 DM 里全是探活回合，`botLastTextFromMessages` 把 `ListMachines: 3 registered…` 当最近摘要 ⇒ 行里一串宿主回执；③ Bit Bot 行把 `［定时任务 …］这一轮到点没跑完：routine_bot_dispatch_failed…` 当摘要。
+决策：① `botRoleLineText(b,isHidden)`（纯函数，`hosts/shared/sidebar_summary.js`；index.html `botRoleLine` 同口径）：job 去空白后等于名字（剥 ★）或为空 ⇒ 退回 description 首分句（剥「你是/你负责」、按标点断），都没有才 `bot`，标签/` · hidden` 照旧；② `isProbeText(t)` = `/^ListMachines(\s*:|\s*$)/`，`botLastTextFromMessages` 跳过（探活问句与回执都跳过）；③ `isHostNotice` 加 `^[［\[]定时任务`（系统回执，原文仍在私聊流水里可查）。
+边界：不改 DM 正文渲染（探活整串跳过是第 69 轮既有行为）；不清 `sessions.json` 脏行（另一条 backlog）；不把 routine 失败隐藏到丢信息——只不让它当侧栏身份行。
+验收：真机群聊视图 reload：Bit Bot→`接着改已有稿子，不要新…`、公号主理人→`公众号运营`、5 成员各出 description 首句；`prove_sidebar_summary` 39→47/0（U7–U11、S3–S5）；`gate --all` 66/66；`moon test` 460/460。

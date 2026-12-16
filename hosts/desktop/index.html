@@ -4274,7 +4274,13 @@
     // main.js 的「联网搜索未启用」）不是 Bot 在说话，不该戴 Bot 头像+发送者名。
     // 这两类是内核写死的前缀，可枚举；其余真实回复/「已完成」确认仍带头像。
     function isHostNotice(t) {
-      return /^(这次没有完成对话|联网搜索未启用)/.test(String(t || ""));
+      // 第 102 轮：定时任务没跑通的回执（［定时任务 …］）同属回执，不当侧栏摘要。
+      return /^(这次没有完成对话|联网搜索未启用|[［\[]定时任务)/.test(String(t || ""));
+    }
+
+    /* 探活回合（ListMachines 问句 / 回执）不是对话，不当侧栏摘要（第 102 轮，口径同 sidebar_summary.js）。 */
+    function isProbeText(t) {
+      return /^ListMachines(\s*:|\s*$)/.test(String(t || "").trim());
     }
 
     function addMsg(role, text, opts) {
@@ -18492,6 +18498,7 @@
         // 失败/配置告警不适合当"最近在做什么"展示（侧栏会变成一排报错），
         // 跳过它们继续往前找真实内容。
         if (isHostNotice(txt)) continue;
+        if (isProbeText(txt)) continue;
         // 侧栏摘要与正文同口径：正文里 debug-only 的内核施工行
         // （Host FFI results applied / 已计划 Host 效果…）不能当摘要露出来。
         // 用户自己说的话永远照原样，哪怕带调试词（GP-148 同一条规矩）。
@@ -18545,11 +18552,25 @@
       } catch (_) { /* 胶囊是表现层，身份先于它 */ }
     }
 
-    /* 没有对话摘要时的次要行：职责 + 标签 +（隐藏标记）。 */
+    /* 没有对话摘要时的次要行：职责 + 标签 +（隐藏标记）。
+       第 102 轮：job 被填成名字（情报侦察员.job === 情报侦察员）时照抄会叠成
+       「名字 / 名字」两行 —— 与 ui_v16.js pickRole 同口径，退回 description 首分句。
+       纯函数真源：hosts/shared/sidebar_summary.js 的 botRoleLineText（prove_sidebar_summary 锁）。 */
     function botRoleLine(b, isHidden) {
-      const tags = Array.isArray(b.tags) ? b.tags : [];
+      const name = String((b && b.name) || "").replace(/^★\s*/, "").trim();
+      const job = String((b && b.job) || "").trim();
+      const desc = String((b && b.description) || "").trim();
+      let role = job && job !== name ? job : "";
+      if (!role && desc) {
+        role = desc
+          .replace(/^你现在是|^你是|^你负责|^负责|^我负责/, "")
+          .split(/[，,。；;\n（(]/)[0]
+          .trim();
+      }
+      if (!role) role = "bot";
+      const tags = Array.isArray(b && b.tags) ? b.tags : [];
       return (
-        (b.job || "bot") +
+        role +
         (tags.length ? " · " + tags.map((t) => "#" + t).join(" ") : "") +
         (isHidden ? " · hidden" : "")
       );

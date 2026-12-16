@@ -5183,3 +5183,23 @@ check_harness            128/0
 **产物**：`harness/reports/2026-12-16-card-restore-by-chat.md`；`D-076`（`D-064` 挪归档，主文件 78 行 / 归档 452 行）；`facts.md` 79 行并入末条；截图 `harness/reports/shots/2026-12-16-r101-card-restored-after-reload.png`、`2026-12-16-r101-after-dismiss-no-return.png`。
 
 **下一轮建议**：① B3 待确认关口（独立审核角色评估，不给定 Bot 自关单加人工闸）；② 需求台详情时间轴相对时间（可选）；③ 服务端关单清残留 `bot:*` 标签（需拍板）；④ 明日 12-17 23:02 窗口到期回填阅读数；⑤ 观察项：挂回的卡在流尾，长转录需滚到底才看得到，真机反馈「看不到」再考虑顶部提示。
+
+## 第 102 轮 · 2026-12-16 · 侧栏 Bot 行第二行去重去噪
+
+**三行结论**：上一轮（101，`95bd1436`）需求卡按对话记本地、reload 自动挂回 ／ 最大阻塞（UX）：94 轮投诉的乱在左栏还剩三处——5 个成员「名字 / 名字」、公号主理人 `ListMachines: 3 registered…`、Bit Bot `［定时任务…］routine_bot_dispatch_failed…` ／ 本轮：统一「Bot 行第二行说什么」的纯函数口径并同步 index.html，真机 7 行全部读通。
+
+**需求评审**：候选 A 侧栏第二行去重去噪（价值高·证据强·成本低·风险低·可验证高）／B B3 待确认关口（价值中高·成本中高）／C 下一步条与红卡复读「没跑通」（小活）。选 A：三处是同一缺口——v16 头部与角色行 69 轮已有「job===name 退 description」的规矩，侧栏 `botRoleLine` 与 `botLastTextFromMessages` 没跟上。
+
+**根因**：`bots.json` 5 成员 `job === name`；`sessions.json` 公号主理人 DM 24 条全是探活三连、Bit Bot DM 末尾是定时任务失败回执，都不在既有的 `isHostNotice` / `DEBUG_LINE_RE` 覆盖里。
+
+**改动**：`hosts/shared/sidebar_summary.js`（入库）加 `isProbeText` + `isHostNotice` 定时任务分支 + `botRoleLineText`；`hosts/desktop/index.html` 同口径改 `isHostNotice`/新增 `isProbeText`/`botLastTextFromMessages`/`botRoleLine`；`scripts/prove_sidebar_summary.js` 加 U7–U11、S3–S5（39 → 47/0）。
+
+**真机复验（Electron :9231，群聊视图 reload）**：Bit Bot→`接着改已有稿子，不要新…`；公号主理人→`公众号运营`；情报侦察员→`发现、核验并沉淀可用于选题的公开信息`（行内截断）；数据复盘师→`只读分析自己的内容表现与改进方向`；事实编辑→`发布前的事实核验、结构检查与风格审校`；内容主笔→`把已批准的 brief 写成候选稿`；选题策划师→`从已核验的线索里挑题、定角度、产出 brief`。
+
+**验证**：`prove_sidebar_summary` 47/0；`gate --all` 首跑 65/66（`prove_stage_artifact_contract` 红，单跑 PASS=109/0，重跑 66/66 · 42.2s，与 100 轮同型并行抖动）；`moon test` 460/460；`prove_content_workbench` 149/0；`prove_issue_desk` 135/0；`eval_wechat --all` PASS；`harness_audit` 47/0；`check_harness` 128/0。
+
+**没做的**：不清 `sessions.json` 探活脏行；不改 DM 正文渲染；不隐藏 routine 失败事实。
+
+**产物**：`harness/reports/2026-12-16-sidebar-bot-subline.md`；`D-077`（`D-065` 挪归档，主文件 78 行）；`facts.md` 79 行并入末条；截图 `harness/reports/shots/2026-12-16-r102-sidebar-before.png`、`2026-12-16-r102-sidebar-after.png`。
+
+**下一轮建议**：① B3 待确认/待审核关口（P1）；② 群聊「下一步」条与红卡复读「没跑通」（小活）；③ 明日 12-17 23:02 数据窗口到期回填阅读数；④ 服务端关单清残留 `bot:*` 标签（需拍板）；⑤ 观察项：侧栏 `12-13` 时间列对无对话 Bot 是否该显示。
