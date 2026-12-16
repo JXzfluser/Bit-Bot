@@ -1,14 +1,8 @@
-# 决策记录（本文件：D-067 ~ D-078；更早的 D-001 ~ D-066 见 `decisions-archive.md`）
+# 决策记录（本文件：D-068 ~ D-079；更早的 D-001 ~ D-067 见 `decisions-archive.md`）
 
 > 只写「以后会照着做」的结论：为什么这么定、边界在哪、怎么验证。
 > 新决策追加在末尾，编号递增；超过 80 行就把最老的挪进归档（归档只留痕，不改结论）。
 > 代码注释里提到 D-011 ~ D-015 的地方，去归档里查——编号不变。
-
-## D-067 「48 小时」是这个系统的时钟：没填不是 0，太早不是没达标（2026-12-15，第 92 轮）
-背景：北极星分子是「人只审批」的闭环篇数，判断这一篇好不好，靠的是 `metrics.json` 那几条样本。而这条链上有两个假事实。① 人只填了「阅读 1」，运行时把没填的分享/留言/关注一律补 0 —— 于是周复盘写出「留言全为 0：每篇文末必须留 A/B 选择题」，拿一片空白去管下一批稿。② 唯一一次真实回填发生在发出 7 小时后，`evaluate` 立刻拿这 1 次阅读去对 48 小时的 300 阅读目标，0/4「全不达标」。补出来的 0 和太早的读数，都是账本里没人观察过的事实。
-决策：① 记数只记人真给的：`recordMetrics` 把 `fields`（哪几项真给了）写进样本，缺的项不写键；运行时 / 主进程 / FFI / CLI 四条入口都不再补 0。② 判据分三态：`evaluate` 每项标 `known|unknown`，`unknown[]` 单列，`passed` 只数真达标的；旧样本（没有 `fields`）里 `share/comment/new_followers` 的 0 一律不算观测（那时缺项会被补 0），非 0 仍算。③ 时间口径统一在 `dataWindow(id)` 一处：`live_at` → `attested.at` → 推箱 `at`，48 小时内 `waiting`、到点 `due`；`evaluate.pending = waiting`，调用方先看它再说话。④ 周复盘只写观测得到的约束（「留言全为 0」要求每篇都观测到 0），并把 `unfilled` / `pending` 与 markdown 里的「未填」写明。⑤ 条子上靠右一颗真文本胶囊：`数据窗口 47h` / `该回填了`（到点才换 warn 色），回填栏空着且窗口未到时提示「现在填也行；满 48 小时后填的才算成绩」，清空输入后回到这句话。⑥ `feltLoopView` 的 `north` 与 `board.north` 合并而不是二选一：`north_star.js` 只喂两个数，旧写法让 CLI 这条路永远说不出「阅读 1」，一个账本两个读数。
-边界：不改写历史样本（那条 `{read:1,share:0,comment:0,new_followers:0}` 原样留着，只按「旧样本的 0 不算观测」读）；窗口到期不自动回填（公开页抓不到 `read_num`，91 轮已实测）；`48` 是产品判断，要改只改 `DATA_WINDOW_H`；北极星分子仍按「发出」计，窗口只影响判断、不影响历史计数。
-验收：`prove_content_workbench` B102–B107 → 145/0；`prove_runtime_server` 295/0（新增「只给阅读数 → 账本不多长在看/留言」）；`gate --all` 66/66、`moon test` 460/460；真实数据根 `evaluate` → `{pending:true, unknown:[share_rate,new_followers,comments], remain_h:47}`，`weeklyReport` 的约束从「留言全为 0」变成空 + `unfilled` 三项；真机条子「数据窗口 47h」（虚线灰）→ 夹具到期后「该回填了」（`rgb(160,106,0)` 实线）。
 
 ## D-068 审批要的是一句话，不是体检报告（2026-12-16，第 93 轮）
 背景：北极星分子是「人只审批」的闭环篇数，人这一步的动作是「看一篇，决定发不发」。条子上的作品卡给了封面、标题、`1507 字 · 1 张表 · 1 张图 · 人味 87` —— 全是**关于稿子的元数据**，没有一句「这篇讲什么」。7 篇待发并排摆在一个不会打开全文的人面前，等于让他凭字数投票。而摘要一直都在盘上（`meta.json.digest`，就是公众号小卡片那一句）：14/14 篇都有，22–46 字，5 秒读完。它从没被搬上过任何界面。
@@ -76,3 +70,9 @@
 决策：① `roomNextStepBar` 失败行改用 `roomNextStopped`（不再用 `roomNextStoppedBad`，三语键删）；`roomNextFailedHint` 改成只给动作的句子（`重派这一棒：点右侧「回复」，或在下面点它的名字。`），不复读失败、不拼名字；头部的 `0 位发言 · 1 位失败` 计数保留。② 红卡升级提示改指真按钮：`…点下面「回复 {who}」再交代一次。`；升级卡 `gateTipRetry` 三语改为「改契约/提示词后，在下面回复一句再试。」；后端 `product_surface.js` 升级行尾句同改（`【升级给人】` 开头不变）。③ 判据：`重跑第`/`rerun hop` 在 index.html 与 product_surface.js 归零。
 边界：不实现新的「重跑一棒」能力、不动状态机；后端文案改动需 App 重启才作用于新写进转录的升级行，界面渲染即时生效。
 验收：真机群聊 reload：下一步条 `停在 情报侦察员，接下来由你定。` + `重派这一棒：点右侧「回复」，或在下面点它的名字。`，红卡提示含 `点下面「回复 情报侦察员」再交代一次`；`prove_agency_qa_verdict` 7→12/0；`gate --all` 66/66；`moon test` 460/460。
+
+## D-079 需求线补「待验收」态 bot:review：五态分组 + 四处上色 + 标签表；关单仍可直接自关（2026-12-16，第 104 轮）
+背景：todos.dev 借鉴清单 B3（待确认/待审核关口）——需求线状态机缺「证据已交、等人验收」这一格；`close --auto-evidence` 证据过关即自关（自实现自关单）。
+决策：① `issue_card.js`：`BOT_STATE.review="待验收"`；`GROUPS` 五态「待接/施工中/待验收/等你补/已关」（review 插在 doing 后）；`groupsOf` 返回五桶，`CLOSED` 仍优先 `done`；② 界面四处上色：侧栏色条 `.sbi-row[data-st="review"]` #7a5bd6、侧栏胶囊 `.sbi-st.review`、详情胶囊 `.im-dst[data-k="review"]` #6a4bc4、对话卡 `.bic-chip[data-st='review']`；主区两处分组循环加 `review`；③ `issue_loop.js` LABELS 加 `review`（色 b48ae0）+ close 摘标列表加 `bot:review`；④ **不**给自关单加人工闸：`close` 行为不变，`bot:review` 留给后续 `submit`/独立审核写路径。
+边界：本轮不新增写 `bot:review` 的子命令；真实 GitHub 暂无 `bot:review` 单，标签由 `issue_loop` 标签表在首次使用时建。
+验收：真机 `stateOf({labels:['bot:review']})`→`{key:'review',text:'待验收'}`；Chrome fixture 需求台四组含 `review:待验收/1`、侧栏 #66 行紫条+「待验收」、详情胶囊 `data-k=review`；`prove_issue_desk` 135→140/0（D48 系列改五态 + D54–D54e）；`gate --all` 66/66；`moon test` 460/460。

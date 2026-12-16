@@ -49,6 +49,7 @@ const LABELS = {
   queued: { color: "d4c5f9", desc: "bot:queued 等 Bot 认领" },
   planned: { color: "c5def5", desc: "bot:planned 已分工，等某轮开工" },
   building: { color: "fbca04", desc: "bot:building 某轮正在改" },
+  review: { color: "b48ae0", desc: "bot:review 证据已交，待验收（验收与关单分开）" },
   needsInfo: { color: "e99695", desc: "bot:needs-info 正文不足，退回问人" },
   done: { color: "0e8a16", desc: "bot:done 证据过关后关闭" },
 };
@@ -699,7 +700,7 @@ function cmdClose(args) {
   process.stdout.write("证据过关：" + verdict.commit.slice(0, 8) + "，门禁 " + verdict.gates.length + " 组、改动 " + verdict.changed + " 个文件\n");
   if (args["dry-run"]) { process.stdout.write("[dry-run] 不写 GitHub\n"); return 0; }
   comment(n, body);
-  editLabels(n, ["bot:done"], ["bot:building", "bot:planned", "bot:queued"]);
+  editLabels(n, ["bot:done"], ["bot:building", "bot:planned", "bot:queued", "bot:review"]);
   const r = gh(["issue", "close", String(n), "--reason", "completed"]);
   if (r.code !== 0) { process.stderr.write("关单失败：" + (r.err || r.out) + "\n"); return 1; }
   process.stdout.write("已关闭 #" + n + "\n");

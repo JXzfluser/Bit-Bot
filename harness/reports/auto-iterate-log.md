@@ -5221,3 +5221,21 @@ check_harness            128/0
 **产物**：`harness/reports/2026-12-16-failure-copy-single-source.md`；`D-078`（`D-066` 挪归档，主文件 78 行）；`facts.md` 79 行并入末条；截图 `harness/reports/shots/2026-12-16-r103-before.png`、`2026-12-16-r103-after.png`。
 
 **下一轮建议**：① B3 待确认/待审核关口（先定口径：审核角色评估，不给定 Bot 自关单加人工闸）；② 真机演练「回复 情报侦察员」发出去后这一棒会不会真的重跑（要一条真跑证据）；③ 明日 12-17 23:02 数据窗口到期回填阅读数；④ 服务端关单清残留 `bot:*` 标签（需拍板）。
+
+## 第 104 轮 · 2026-12-16 · 需求线补「待验收」关口（B3 · bot:review）
+
+**三行结论**：上一轮（103，`928e94ab`）群聊失败态只说一次并撤掉死指令 ／ 最大阻塞：todos.dev 借鉴清单最后一块 B3「待确认/待审核」——需求线状态机缺「证据已交、等人验收」一格 ／ 本轮：新增 `bot:review`=待验收 —— 共享纯口径 + 五态分组 + 四处界面元素上色 + 标签表与关单摘标。
+
+**需求评审**：A B3 待验收态口径+界面+标签表（价值高·证据强·成本中·风险低·可验证高）／B 真机演练「回复 情报侦察员」是否重跑（需真发消息跑回合，下一轮单独做）／C 时间轴相对时间（后排）。选 A；口径先定：验收与关单分开、不给 Bot 自关单加人工闸，`close` 行为保持不变。
+
+**改动**：`hosts/shared/issue_card.js`（BOT_STATE.review、GROUPS 五态、groupsOf 五桶）；`hosts/desktop/index.html`（主区循环两处加 review；`.sbi-row[data-st="review"]` #7a5bd6、`.sbi-st.review`、`.im-dst[data-k="review"]`、`.bic-chip[data-st='review']`）；`scripts/issue_loop.js`（LABELS 加 review b48ae0；close 摘标加 bot:review）；`scripts/prove_issue_desk.js`（D48 系列改五态 + D54–D54e，135 → **140/0**）。
+
+**验证**：真机 reload：`stateOf({labels:['bot:review']})` → `{key:"review",text:"待验收"}`，`GROUPS` = 待接,施工中,待验收,等你补,已关。Chrome fixture（5 单含 1 张 `bot:review`）：需求台四组 `todo:待接/1`、`doing:施工中/1`、`review:待验收/1`、`blocked:等你补/1`；侧栏 #66 紫条 + 「待验收」；`detail(66)` 胶囊 `待验收` `data-k=review`。截图 `2026-12-16-r104-desk-review-group.png`（红条是 fixture 桩噪声）。
+
+**门禁**：`prove_issue_desk` 140/0；`prove_issue_loop` 75/0；`prove_sidebar_summary` 47/0；`gate --all` 66/66（44.5s）；`moon test` 460/460；`eval_wechat --all` PASS；`harness_audit` 47/0；`check_harness` 128/0。
+
+**没做的**：没加写 `bot:review` 的子命令（`submit`）；`close` 流程不变；真实 GitHub 暂无 `bot:review` 单。
+
+**产物**：`harness/reports/2026-12-16-review-gate-state.md`；`D-079`（`D-067` 挪归档，主文件 78 行）；`facts.md` 79 行并入末条；截图 `harness/reports/shots/2026-12-16-r104-desk-review-group.png`。
+
+**下一轮建议**：① `issue_loop submit <n>` 写路径（摘 building 加 `bot:review`、贴证据评论、不关单）+ 独立审核角色口径文档；② 真机演练「回复 情报侦察员」是否真重跑；③ 明日 12-17 23:02 数据窗口到期回填阅读数；④ 服务端关单清残留 `bot:*` 标签（需拍板）。

@@ -32255,6 +32255,7 @@
     cursor: pointer; }
   .sbi-row:hover { background: var(--input-bg, #f0ece2); }
   .sbi-row[data-st="building"] { border-left-color: #d9a441; }
+  .sbi-row[data-st="review"] { border-left-color: #7a5bd6; }
   .sbi-row[data-st="queued"], .sbi-row[data-st="planned"] { border-left-color: #95a3cc; }
   .sbi-row[data-st="needs"] { border-left-color: #c26156; }
   .sbi-row[data-closed="1"] { border-left-color: transparent; padding-top: 5px; padding-bottom: 5px; }
@@ -32264,6 +32265,7 @@
   .sbi-n { font-variant-numeric: tabular-nums; }
   .sbi-st { border-radius: 999px; padding: 0 7px; background: var(--chip, #f2efe7); }
   .sbi-st.done { color: #6f6a61; }
+  .sbi-st.review { color: #6a4bc4; }
   .sbi-row[data-closed="1"] .sbi-t { color: var(--muted); }
   .sbi-st.building { color: #8a5f12; background: #fbf0da; }
   .sbi-st.queued, .sbi-st.planned { color: #3c4f86; background: #eaeefb; }
@@ -32340,6 +32342,7 @@
   .im-dhead { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
   .im-dst { border-radius: 999px; padding: 1px 8px; font-size: 11px; background: var(--chip, #f2efe7); }
   .im-dst[data-k="done"] { color: #3f7a52; }
+  .im-dst[data-k="review"] { color: #6a4bc4; }
   /* 标题长句按语义均衡断行：760 宽里 `balance` 让两行差不多长，不再末行剩一两个字 */
   .im-dt { margin-top: 8px; font-size: 18px; font-weight: 600; line-height: 1.45; color: var(--ink);
     text-wrap: balance; word-break: break-word; }
@@ -32537,7 +32540,7 @@
         : { todo: openList, doing: [], blocked: [] };
       const gLabel = {};
       if (I && Array.isArray(I.GROUPS)) for (const g of I.GROUPS) gLabel[g.key] = g.text;
-      for (const key of ["todo", "doing", "blocked"]) {
+      for (const key of ["todo", "doing", "review", "blocked"]) {
         const bucket = buckets[key] || [];
         if (!bucket.length) continue;
         const head = document.createElement("div");
@@ -32556,7 +32559,7 @@
       }
       /* 兜底：没落进前三个桶的开放单（比如 OPEN 但标签写 bot:done 的脏数据）也要画出来，不吞单 */
       const placed = new Set();
-      for (const key of ["todo", "doing", "blocked"]) for (const it of (buckets[key] || [])) placed.add(it);
+      for (const key of ["todo", "doing", "review", "blocked"]) for (const it of (buckets[key] || [])) placed.add(it);
       for (const it of openList) if (!placed.has(it)) imList.appendChild(imRowOf(it, false));
     } else if (closedList.length) {
       const note = document.createElement("div");
@@ -33102,6 +33105,7 @@
     ".bic-chip[hidden]{display:none}",
     ".bic-chip[data-st='building']{border-color:color-mix(in srgb,var(--warn,#a06a00) 45%,var(--line));color:var(--warn,#a06a00)}",
     ".bic-chip[data-st='done']{color:var(--muted)}",
+    ".bic-chip[data-st='review']{border-color:color-mix(in srgb,#7a5bd6 45%,var(--line));color:#6a4bc4}",
     /* 第 100 轮：最近一条进展（类型点 + 一句话 + 时间/耗时），配色与需求台历程同一套 */
     ".bic-last{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted);min-width:0}",
     ".bic-last .bic-last-t{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",

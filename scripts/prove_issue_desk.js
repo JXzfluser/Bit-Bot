@@ -514,25 +514,27 @@ function req(method, p, body) {
     { number: 4, labels: ["bot:needs-info"] },
     { number: 5, state: "CLOSED", labels: ["bot:building"] },
     { number: 6, labels: ["bot:done"] },
+    { number: 7, labels: ["bot:review"] },
   ];
   const g = card.groupsOf(mix);
-  ok("D48 四态归类：待接 / 施工中 / 等你补 / 已关（CLOSED 优先 done）",
+  ok("D48 五态归类：待接 / 施工中 / 待验收 / 等你补 / 已关（CLOSED 优先 done）",
     g.todo.map((x) => x.number).join() === "1"
       && g.doing.map((x) => x.number).join() === "2,3"
+      && g.review.map((x) => x.number).join() === "7"
       && g.blocked.map((x) => x.number).join() === "4"
       && g.done.map((x) => x.number).join() === "5,6");
-  ok("D48b 分组保持输入顺序、空输入给四个空桶",
+  ok("D48b 分组保持输入顺序、空输入给五个空桶",
     card.groupsOf(mix).todo[0] === mix[0] &&
-      JSON.stringify(card.groupsOf([])) === JSON.stringify({ todo: [], doing: [], blocked: [], done: [] }));
-  ok("D48c 四态文案齐全（待接/施工中/等你补/已关）",
-    card.GROUPS.map((x) => x.text).join() === "待接,施工中,等你补,已关");
+      JSON.stringify(card.groupsOf([])) === JSON.stringify({ todo: [], doing: [], review: [], blocked: [], done: [] }));
+  ok("D48c 五态文案齐全（待接/施工中/待验收/等你补/已关）",
+    card.GROUPS.map((x) => x.text).join() === "待接,施工中,待验收,等你补,已关");
 
   /* ---- D49 第 98 轮：需求台接四态分组 + 读不到列表时主区不再假装「空」 ---- */
-  ok("D49 主区开放单按 groupsOf 分组渲染：非空组出组头（待接/施工中/等你补），0 组省略",
+  ok("D49 主区开放单按 groupsOf 分组渲染：非空组出组头（待接/施工中/待验收/等你补），0 组省略",
     /const buckets = \(I && typeof I\.groupsOf === "function"\)/.test(shellHtml)
       && /\.im-grp \{ display: flex; align-items: baseline/.test(shellHtml)
       && /if \(!bucket\.length\) continue;/.test(shellHtml)
-      && /for \(const key of \["todo", "doing", "blocked"\]\)/.test(shellHtml));
+      && /for \(const key of \["todo", "doing", "review", "blocked"\]\)/.test(shellHtml));
   ok("D49b 分组兜底：没落进前三桶的开放单也画出来（不吞单）",
     /for \(const it of openList\) if \(!placed\.has\(it\)\) imList\.appendChild\(imRowOf\(it, false\)\);/.test(shellHtml));
   ok("D49c 读不到 ≠ 没有：主区有 #im-err，加载失败走 setLoadErr、有错时不显示空态、读到后清掉",
@@ -615,6 +617,34 @@ function req(method, p, body) {
   ok("D52e 负向对照：收起过的不会再回来 —— dismissCard 里必须先 forgetCard 再移除卡",
     /function dismissCard\(\) \{ if \(num\) forgetCard\(num\); stop\(\); wrap\.remove\(\); \}/.test(shellHtml)
       && !/function dismissCard\(\) \{ stop\(\); wrap\.remove\(\); \}/.test(shellHtml));
+
+  /* ---- D54 第 104 轮：B3「待验收」关口（bot:review）—— 口径 + 界面 + 标签表 ---- */
+  {
+    const stR = card.stateOf({ labels: ["bot:review"] });
+    const stRC = card.stateOf({ state: "CLOSED", labels: ["bot:review"] });
+    const sumR = card.summary({ number: 9, labels: ["bot:review"] }).join(" ");
+    ok("D54 bot:review → 状态「待验收」；CLOSED 优先 done；卡片摘要写「状态：待验收」",
+      stR.key === "review" && stR.text === "待验收" && stRC.key === "done" && /状态：待验收/.test(sumR));
+
+    const loopSrc = fs.readFileSync(path.join(REPO, "scripts/issue_loop.js"), "utf8");
+    ok("D54b 标签表有 bot:review（待验收），关单时会把 bot:review 一并摘掉",
+      /review: \{ color: "[0-9a-f]+", desc: "bot:review[^"]*待验收/.test(loopSrc)
+        && /editLabels\(n, \["bot:done"\], \["bot:building", "bot:planned", "bot:queued", "bot:review"\]\)/.test(loopSrc));
+
+    ok("D54c 界面三处给 review 上色：侧栏条/侧栏胶囊/详情胶囊/对话卡胶囊",
+      /\.sbi-row\[data-st="review"\] \{ border-left-color: #7a5bd6; \}/.test(shellHtml)
+        && /\.sbi-st\.review \{ color: #6a4bc4; \}/.test(shellHtml)
+        && /\.im-dst\[data-k="review"\] \{ color: #6a4bc4; \}/.test(shellHtml)
+        && /\.bic-chip\[data-st='review'\]\{/.test(shellHtml));
+
+    ok("D54d 主区五态组都在渲染循环里（todo/doing/review/blocked 两处：出组头 + 兜底 placed）",
+      (shellHtml.match(/\["todo", "doing", "review", "blocked"\]/g) || []).length === 2);
+
+    /* 负向：把 review 从 GROUPS 拿掉 / 把 review 桶删掉 ⇒ D48 系列必红（证明断言有牙） */
+    const noReview = Object.assign({}, card, { GROUPS: card.GROUPS.filter((g) => g.key !== "review") });
+    ok("D54e 负向对照：GROUPS 少了 review 时五态文案断言会红",
+      noReview.GROUPS.map((x) => x.text).join() !== "待接,施工中,待验收,等你补,已关");
+  }
 
   desk.server.close();
   process.stdout.write("\nPASS=" + pass + " FAIL=" + fail + "\n");
