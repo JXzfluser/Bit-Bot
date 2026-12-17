@@ -5450,3 +5450,16 @@ check_harness            128/0
 - 真机复验（重启 Electron，CDP 9231，pid 95633）：`runWelcomeScene('tonight', …)` 弹出「今晚一篇 · 开始前确认」+「先不开始 / 开始」按钮（`shots/2026-12-17-r123-scene-confirm.png`），点「先不开始」弹窗关闭且未发送；侧栏搜索「情报」后最近对话可见 0/4（修复前恒 4）；`#loop-approval-allow` 文案为「允许继续」；侧栏 Bot 行 meta = 通用助手 / 公众号运营 / 发现、核验并沉淀可用于选题的公开信息 / 只读分析自己的内容表现与改进方向。
 - 验证：`gate --all` **65/66**（唯一红既存 `prove_publish_handoff_ops` 孤儿 tmxq96yhq）；`prove_copy_contract` PASS=15 FAIL=0；`prove_content_workbench` 149/0；`prove_issue_desk` 140/0；`prove_agency_qa_verdict` 12/0；`prove_client_core` 52/0；`prove_sidebar_summary` 47/0；`eval_wechat --all` EVAL PASS；`harness_audit` 47/0；`check_harness` 128/0；`moon test` 460/460。
 - 未完成 / 下一轮：① F-08 需求台页（独立 issue-desk 页面）加「说一句你想做什么」入口、统一「施工中/开发中」状态词、走查示例卡 #57 移出/标注；② F-09「删除」二步确认真机再核一次命中与可见性（第 120 轮已实现 `.is-confirming`/「确认删除？」）；③ F-11 群聊术语密度（人味 87 / 数据窗口 2h / 收齐 0/1 / 交接四行 / 内核继续下一步 1/1）继续收口；④ F-01 失败卡技术细节默认折叠；⑤ 孤儿 `tmxq96yhq` 仍待产品拍板。
+
+## 第 124 轮（2026-12-17）：第六轮走查收尾（F-08 需求台入口 + 状态统一 + F-11 术语子集）
+- 三行结论：上一轮 123 轮已提交 `0393eae7`，修掉 F-01~F-07/F-10/F-12/F-13，门禁 65/66（仅既存 `prove_publish_handoff_ops` 孤儿）；最大阻塞是 F-08 需求台「让用户去对话说」却没有入口、同页「施工中 / 开发中」两套词；本轮补上需求台直达对话按钮、统一施工中、收掉「内核继续下一步 / 改契约/提示词」等黑话，真机复验通过，门禁仍 65/66、其余全绿。
+- 产品判断候选：A 只改文案不动入口（F-08 用户仍无路可走，不做）；B 需求台加真入口 + 状态词统一 + 低风险术语子集（价值高、证据来自第六轮走查 F-08/F-11、成本低、风险可控：同步 2 个门禁字面量）；C 连「人味 87 / 收齐 N/N / 交接四行」一起改（被 `prove_content_workbench` / `prove_gp143_orchestration` / 调度协议标签钉住，牵涉大，放下一轮）。选 B。
+- 具体改动：
+  1. **F-08 需求台入口**（`hosts/desktop/index.html`）：`issues-main` 头部加主按钮 `#im-go-chat`「说一句你想做什么」（三语 `imGoChat`），点击 `setView("chats")` 并聚焦 `#text`；`.im-actions` CSS。
+  2. **F-08 状态词统一**：`hosts/shared/issue_card.js` `BOT_STATE.building` 与 `scripts/issue_desk.js` `bot:building` 文案「开发中」→「施工中」，与分组头「施工中」一致；同步 `scripts/prove_issue_desk.js` D28f/D46d 两处断言。
+  3. **F-11 子集**（`hosts/desktop/index.html`）：`progContinuing`「内核继续下一步 / 核心繼續下一步 / Kernel continuing」→「继续做下一步 / 繼續做下一步 / Continuing to the next step」；红卡升级提示「已达上限或已升级——改契约/提示词后…」→「已达重试上限——在下面点「回复 X」再说一次要怎么做。」；`gateTipRetry` 三语改「改完要求后，在下面回复一句再试。」；同步 `scripts/prove_agency_qa_verdict.js` 的 tipReal/gateCn/gateTw/gateEn 与负向注入串。
+  4. **F-09 复核**：删除二步确认代码在位（`index.html` `dl.dataset.armed` + `.is-confirming` + `deleteConfirm` 4 秒复位）；真机当前会话只有 2 条非持久化消息、操作条只渲染「复制」，未触发删除按钮渲染路径，留待有真消息的会话复测。
+  5. **#57 走查示例卡**：属于本地 `data/` 里的历史需求数据而非源码文案，不改产品代码，交产品决定是否清理。
+- 真机复验（重启 Electron，CDP 9231，pid 95633）：点需求台轨 → `v16-issues-view=true`、`#im-go-chat` 文案「说一句你想做什么」可见（`shots/2026-12-17-r124-issue-desk-go-chat.png`）；点它后回到对话视图且 `document.activeElement.id === "text"`。
+- 验证：`gate --all` **65/66**（唯一红既存 `prove_publish_handoff_ops` 孤儿 tmxq96yhq）；`prove_copy_contract` 15/0；`prove_agency_qa_verdict` 12/0；`prove_issue_desk` 140/0；`eval_wechat --all` EVAL PASS；`harness_audit` 47/0；`check_harness` 128/0；`moon test` 460/460。
+- 未完成 / 下一轮：① F-11 余项「人味 N / 数据窗口 2h / 收齐 N/N / 交接四行 / 第 3/3 次」——需逐一核对 `prove_content_workbench` / `prove_gp143_orchestration` / 协议解析后改口语化展示层；② F-09 用真实消息会话真机复测删除二步确认；③ 孤儿 `tmxq96yhq` 仍待产品拍板。

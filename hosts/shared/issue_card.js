@@ -71,7 +71,7 @@
   const BOT_STATE = {
     queued: "待接",
     planned: "已分工",
-    building: "开发中",
+    building: "施工中",
     /* 第 104 轮：待验收（对标 todos.dev「待确认」）—— 证据已交、等验收，验收与关单分开。 */
     review: "待验收",
     "needs-info": "等你补",

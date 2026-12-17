@@ -669,3 +669,8 @@
 | P1 | 第六轮 F-09：删除无二次确认/toast（120 轮已实现，待真机复核命中） | next | 真机复核二步确认可见性与命中区域，必要时放大确认态 | 走查 F-09；`e2e_desktop_*` | 实现 |
 | P2 | 第六轮 F-11：群聊术语密度（人味 87/数据窗口 2h/收齐 0/1/交接四行/内核继续下一步 1/1） | next | 逐项换白话并同步门禁字面量 | 走查 F-11 | 产品 + 实现 |
 | P2 | 第六轮 F-01 尾巴：失败 QA 卡技术细节默认折叠 | next | 技术详情 `<details>` 折叠，只留结论与下一步 | 走查 F-01 | 实现 |
+| P1 | 第六轮 F-08：需求台无「去对话」入口、施工中/开发中两套词 | done（第 124 轮） | 需求台头部加「说一句你想做什么」主按钮回对话并聚焦输入框（三语 imGoChat）；`BOT_STATE.building` 与 `issue_desk.js` 统一「施工中」 | 真机 CDP：`v16-issues-view=true`、按钮可见、点击后 focus=text；`shots/2026-12-17-r124-issue-desk-go-chat.png`；`prove_issue_desk` 140/0 | 实现 |
+| P2 | 第六轮 F-11（部分）：内核继续下一步 / 改契约提示词 等黑话 | done（第 124 轮） | `progContinuing` 三语改「继续做下一步」；升级提示与 `gateTipRetry` 改「改完要求后，在下面回复一句再试」；`prove_agency_qa_verdict` 同步 | `prove_agency_qa_verdict` 12/0；`prove_copy_contract` 15/0 | 实现 |
+| P2 | 第六轮 F-11 余项：人味 87 / 数据窗口 2h / 收齐 0/1 / 交接四行 / 第 3/3 次 | next | 只改展示层口语化，同步 `prove_content_workbench` / `prove_gp143_orchestration` 断言，协议标签不动 | 走查 F-11 | 产品 + 实现 |
+| P2 | 第六轮 F-09：删除二步确认真机复核（当前会话仅 2 条非持久化消息，未见删除按钮） | next | 用有真实持久化消息的会话复测 `.is-confirming`/4s 复位/二点才删 | 走查 F-09；`index.html` 删除按钮逻辑 | 实现 |
+| P2 | 走查示例卡 #57（历史需求）留在本地需求台 | next | 属本地 data 数据非源码；产品决定清理或标注 | 走查 F-08 | 产品 |

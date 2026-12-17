@@ -38,7 +38,7 @@ const CACHE_MS = 2000;
 const STAGE_LABEL = {
   "bot:queued": { key: "queued", text: "待接" },
   "bot:planned": { key: "planned", text: "已分工" },
-  "bot:building": { key: "building", text: "开发中" },
+  "bot:building": { key: "building", text: "施工中" },
   "bot:needs-info": { key: "needs-info", text: "要你补一句" },
   "bot:done": { key: "done", text: "已关" },
 };

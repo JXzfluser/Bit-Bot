@@ -354,7 +354,7 @@ function req(method, p, body) {
     .every((k) => card.stateOf(["bot:" + k]).text === card.BOT_STATE[k]));
   const sum = card.summary({ number: 45, labels: ["bot:building", "role/product", "role/eng"], workorder: "x", evidence: "" });
   ok("D28f 摘要只写有出处的行（状态/分工/施工单）",
-    sum[0].indexOf("开发中") !== -1 && sum[1].indexOf("产品") !== -1 && sum.some((l) => l.indexOf("issue-queue/45.md") !== -1));
+    sum[0].indexOf("施工中") !== -1 && sum[1].indexOf("产品") !== -1 && sum.some((l) => l.indexOf("issue-queue/45.md") !== -1));
   ok("D28g 没有证据就不编证据行", card.summary({ number: 45, labels: ["bot:queued"] }).every((l) => l.indexOf("证据") === -1));
 
   ok("D29 桌面壳加载的是同一份口径（../shared/issue_card.js）",
@@ -485,8 +485,8 @@ function req(method, p, body) {
     card.stateOf(["bot:building"]).key === "building"
       && card.stateOf(["bot:queued"]).key === "queued");
   const sumClosed = card.summary({ number: 45, state: "CLOSED", labels: ["bot:building", "role/product", "role/eng"] });
-  ok("D46d 摘要对已关残留标签写「已关」，不再写「开发中」",
-    sumClosed[0].indexOf("已关") !== -1 && sumClosed[0].indexOf("开发中") === -1);
+  ok("D46d 摘要对已关残留标签写「已关」，不再写「施工中」",
+    sumClosed[0].indexOf("已关") !== -1 && sumClosed[0].indexOf("施工中") === -1);
   const sharedSrc = fs.readFileSync(path.join(REPO, "hosts/shared/issue_card.js"), "utf8");
   ok("D46e 对话卡 tick 传整包 issue（认 state），共享 stateOf 先判 CLOSED",
     /I\.stateOf\(res\.issue\)/.test(shellHtml)

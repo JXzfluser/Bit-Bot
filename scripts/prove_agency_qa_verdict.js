@@ -108,10 +108,10 @@ if (/room-qa-card\.is-pass/.test(css) && /room-qa-card\.is-fail/.test(css) && /w
   else bad("R103 dead command", JSON.stringify({ deadCn, deadEn }));
 
   /* 4) 红卡升级提示与升级卡提示都指向下面真实存在的「回复 X」按钮 / 回复一句 */
-  const tipReal = /已达上限或已升级——改契约\/提示词后，点下面「回复 " \+ \(who \|\| "成员"\) \+ "」再交代一次。/.test(html);
-  const gateCn = /gateTipRetry: "改契约\/提示词后，在下面回复一句再试。",/.test(html);
-  const gateTw = /gateTipRetry: "改契約／提示詞後，在下面回覆一句再試。",/.test(html);
-  const gateEn = /gateTipRetry: "Change the contract or prompt, then reply below to try again.",/.test(html);
+  const tipReal = /已达重试上限——在下面点「回复 " \+ \(who \|\| "成员"\) \+ "」再说一次要怎么做。/.test(html);
+  const gateCn = /gateTipRetry: "改完要求后，在下面回复一句再试。",/.test(html);
+  const gateTw = /gateTipRetry: "改完要求後，在下面回覆一句再試。",/.test(html);
+  const gateEn = /gateTipRetry: "Adjust the request, then reply below to try again.",/.test(html);
   if (tipReal && gateCn && gateTw && gateEn) ok("第 103 轮：红卡升级提示指向「回复 {who}」按钮；升级卡 gateTipRetry 三语改成真实动作");
   else bad("R103 red-card tip", JSON.stringify({ tipReal, gateCn, gateTw, gateEn }));
 
@@ -121,7 +121,7 @@ if (/room-qa-card\.is-pass/.test(css) && /room-qa-card\.is-fail/.test(css) && /w
   else bad("R103 escalation line", JSON.stringify({ escLine }));
 
   /* 负向：把死命令塞回去，判据必须红 */
-  const reinjected = html.replace("改契约/提示词后，在下面回复一句再试。", "改契约/提示词，或回复「重跑第 N 棒」再试。");
+  const reinjected = html.replace("改完要求后，在下面回复一句再试。", "改完要求，或回复「重跑第 N 棒」再试。");
   if (/重跑第/.test(reinjected)) ok("INJ：塞回「重跑第 N 棒」后死命令判据会红");
   else bad("INJ R103", "死命令判据没牙");
 }

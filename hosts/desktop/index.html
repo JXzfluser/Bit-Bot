@@ -1752,6 +1752,9 @@
             <span id="im-count" class="im-count" hidden></span>
           </div>
           <div class="im-d" data-i18n="imDesc">对话里说一句要什么 → 卡片上点「建单」→ Bot 接单施工 → 证据关单</div>
+          <div class="im-actions">
+            <button type="button" id="im-go-chat" class="bb-btn bb-btn-primary bb-btn-sm" data-i18n="imGoChat">说一句你想做什么</button>
+          </div>
         </div>
         <div id="im-list" class="im-list"></div>
         <div id="im-closed" class="im-closed" hidden>
@@ -7668,7 +7671,7 @@
         tip.className = "room-qa-tip";
         tip.textContent =
           attempt >= maxA || (e && e.escalated)
-            ? "已达上限或已升级——改契约/提示词后，点下面「回复 " + (who || "成员") + "」再交代一次。"
+            ? "已达重试上限——在下面点「回复 " + (who || "成员") + "」再说一次要怎么做。"
             : "质量闸会自动重交（≤" + maxA + "）；只修列出的问题，不要加新功能。";
         card.appendChild(tip);
         /* 第 113 轮（走查 L-A）：失败卡默认只说一句推荐动作（上面的 tip），
@@ -23318,7 +23321,7 @@
         gateHeadPending: "【阶段闸】PENDING · 等人发表",
         gateTipHuman: "人闸：草稿箱核对 → 点发表；未点头前机器不得群发。",
         gateHeadQuality: "卡住了 · 质量闸没过 · 等你一句话",
-        gateTipRetry: "改契约/提示词后，在下面回复一句再试。",
+        gateTipRetry: "改完要求后，在下面回复一句再试。",
         handoffHead: "【交接】下一步只看这四行",
         runbookDuration: "时长：{{v}}",
         runbookSuccess: "成功标准：{{v}}",
@@ -23848,6 +23851,7 @@
         sbiEmptyDesc: "在对话里说一句要什么，卡片上点「建单」",
         imTitle: "需求台",
         imDesc: "在对话里说你要什么 → 点卡片上的「建单」→ Bot 排工去做 → 做完拿证据给你看，才算完成",
+        imGoChat: "说一句你想做什么",
         imEmptyTitle: "还没有在办的需求",
         imEmptyDesc: "回到对话说一句你想要的功能或内容，Bot 会给你一张需求卡；点卡上的「建单」，单子就会出现在这里排队。",
         imBack: "全部需求",
@@ -24779,7 +24783,7 @@
         progDone: "这一步已经做完",
         progAwaiting: "等待你的回应",
         progFailedSuffix: "未完成",
-        progContinuing: "内核继续下一步",
+        progContinuing: "继续做下一步",
         attachTooLarge: "附件被拒绝：{name} 超过 25MB（文档/图片/音频上限）。",
         attachTooLargeVideo: "附件被拒绝：{name} 超过 200MB（视频上限）。",
         attachNoPath: "附件被拒绝：剪贴板内容没有真实磁盘路径（不伪造路径）。",
@@ -25432,7 +25436,7 @@
         gateHeadPending: "【階段閘】PENDING · 等人發表",
         gateTipHuman: "人閘：草稿箱核對 → 點發表；未點頭前機器不得群發。",
         gateHeadQuality: "卡住了 · 品質閘沒過 · 等你一句話",
-        gateTipRetry: "改契約／提示詞後，在下面回覆一句再試。",
+        gateTipRetry: "改完要求後，在下面回覆一句再試。",
         handoffHead: "【交接】下一步只看這四行",
         runbookDuration: "時長：{{v}}",
         runbookSuccess: "成功標準：{{v}}",
@@ -25961,6 +25965,7 @@
         sbiEmptyDesc: "在對話裡說一句要什麼，卡片上點「建單」",
         imTitle: "需求台",
         imDesc: "在對話裡說你要什麼 → 點卡片上的「建單」→ Bot 排工去做 → 做完拿證據給你看，才算完成",
+        imGoChat: "說一句你想做什麼",
         imEmptyTitle: "還沒有在辦的需求",
         imEmptyDesc: "回到對話說一句你想要的功能或內容，Bot 會給你一張需求卡；點卡上的「建單」，單子就會出現在這裡排隊。",
         imBack: "全部需求",
@@ -26888,7 +26893,7 @@
         progDone: "這一步已經做完",
         progAwaiting: "等待你的回應",
         progFailedSuffix: "未完成",
-        progContinuing: "核心繼續下一步",
+        progContinuing: "繼續做下一步",
         attachTooLarge: "附件被拒絕：{name} 超過 25MB（檔案/圖片/音訊上限）。",
         attachTooLargeVideo: "附件被拒絕：{name} 超過 200MB（影片上限）。",
         attachNoPath: "附件被拒絕：剪貼板內容沒有真實磁碟路徑（不偽造路徑）。",
@@ -27541,7 +27546,7 @@
         gateHeadPending: "[Gate] PENDING · waiting for you to publish",
         gateTipHuman: "Your gate: check the Drafts box, then publish. Nothing goes out before you say so.",
         gateHeadQuality: "Stuck · quality gate failed · needs your call",
-        gateTipRetry: "Change the contract or prompt, then reply below to try again.",
+        gateTipRetry: "Adjust the request, then reply below to try again.",
         handoffHead: "[Handoff] the next step reads only these four lines",
         runbookDuration: "Duration: {{v}}",
         runbookSuccess: "Success: {{v}}",
@@ -28070,6 +28075,7 @@
         sbiEmptyDesc: "Describe what you need in the chat, then tap Create on the card.",
         imTitle: "Requests",
         imDesc: "Say what you need in chat → tap Create on the card → a Bot gets to work → done once the evidence checks out",
+        imGoChat: "Say what you want done",
         imEmptyTitle: "Nothing in flight",
         imEmptyDesc: "Go back to the chat and describe a feature or a piece; the Bot hands you a request card. Tap Create and it queues up here.",
         imBack: "All requests",
@@ -28997,7 +29003,7 @@
         progDone: "Done",
         progAwaiting: "awaiting you",
         progFailedSuffix: "not completed",
-        progContinuing: "Kernel continuing",
+        progContinuing: "Continuing to the next step",
         attachTooLarge: "Attachment refused: {name} exceeds the 25MB limit (doc/image/audio).",
         attachTooLargeVideo: "Attachment refused: {name} exceeds the 200MB video limit.",
         attachNoPath: "Attachment refused: clipboard item has no real disk path (never fabricated).",
@@ -33633,6 +33639,7 @@
   .im-r1 { margin-top: 5px; display: flex; align-items: center; gap: 8px; font-size: var(--fs-12); color: var(--muted); }
   .im-st { border-radius: var(--radius-pill); background: var(--chip, #f2efe7); padding: 1px 8px; font-size: var(--fs-12); }
   .im-empty { margin-top: 30px; padding: 0; border: 0; }
+  .im-actions { margin-top: 10px; display: flex; gap: 8px; }
   /* 分组标签，不是「这台机器是空的」：与下面那 5 条同一行读下来。 */
   .im-none { display: flex; align-items: baseline; gap: 6px; padding: 0 2px 8px; }
   .im-none-t, .im-none-d { font-size: var(--fs-12); color: var(--muted); }
@@ -34557,6 +34564,13 @@
   const rail = document.getElementById("app-rail-issue-desk");
   if (rail) rail.addEventListener("click", () => {
     setView(agents.dataset.view === "issues" ? "chats" : "issues");
+  });
+  /* 第 124 轮（走查 F-08）：说明里让用户「去对话说一句」，这里就给一颗真入口。 */
+  const imGoChat = document.getElementById("im-go-chat");
+  if (imGoChat) imGoChat.addEventListener("click", () => {
+    setView("chats");
+    const ta = document.getElementById("text");
+    if (ta) { try { ta.focus(); } catch (_) {} }
   });
   const chatRail = document.querySelector('[data-app-domain="chat"]');
   if (chatRail) chatRail.addEventListener("click", () => {
