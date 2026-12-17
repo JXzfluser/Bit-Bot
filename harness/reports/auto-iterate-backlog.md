@@ -693,7 +693,7 @@
 | P1 | 助理包 v1 后续⑤：助理会话的回合带上 `assistant.style/skills`（当前回合仍走默认内核） | next | 会话带 `assistant.id` 时，turn 入口注入对应助理包 style/skills（或 hooks/mcp 授权面），无包会话不变 | 第 128 轮日志未完成项；`applySessionChatIdentity` | 产品 + 实现 |
 | P0 | 新用户走查（第 129 轮）：「授权并启用」一键授予全部权限，与「权限逐项授予」文案矛盾，危险权限无白话确认 | next | 启用前弹白话权限确认：逐项列出（读你的文件/联网/在本机运行命令…），可只勾部分或取消；只授予勾选项 | 第 129 轮真机 `shots/2026-12-17-r129-pack-enabled.png`；`docs/assistant-pack-v1.md` §1 | 产品 + 实现 |
 | P1 | 新用户走查（第 129 轮）：`routines`（晚间复盘 21:00）安装后界面不可见、不进定时任务 | next | 助理包行展示 routine 摘要（如「每天 21:00 晚间复盘」），启用时询问是否注册，停用/卸载摘除 | 第 129 轮真机；`docs/assistant-pack-v1.md` §5 | 产品 + 实现 |
-| P2 | 新用户走查（第 129 轮）：已装包行显示内部 id + 版本偏吵；示例包「每日复盘」可作回归样例 | next | 行标题改「名字 · 版本」，id 收到悬停 title；示例包纳入门禁 E9 已做 | `shots/2026-12-17-r129-pack-installed.png`；`prove_assistant_pack` E9 | 实现 |
+| P2 | 新用户走查（第 129 轮）：已装包行显示内部 id + 版本偏吵；示例包「每日复盘」可作回归样例 | done（第 131 轮） | 行标题改「名字 · 版本」，id 收到悬停 title；E11 钉住标题不含 id 插值 | `shots/2026-12-17-r131-row-title-tooltip.png`；`prove_assistant_pack` E11 | 实现 |
 | P0 | 新用户走查（第 129 轮）：「授权并启用」一键授予全部权限，与「权限逐项授予」文案矛盾 | done（第 130 轮） | 启用前弹 `#ca-perm-modal` 白话权限确认：逐项 checkbox（默认勾选）、只授予勾选项、少勾拦下并提示、可「先不启用」/Esc/点遮罩取消；无权限包给直接启用说明；三语 6 键 | 真机 `shots/2026-12-17-r130-perm-confirm.png` / `r130-perm-enabled.png`；`prove_assistant_pack` 48/0；gate 66/67 | 实现 |
 | P2 | 新用户走查（第 129 轮）：助理包行不显示定时安排 | done（第 130 轮） | `caRoutineWhen`/`caRoutineSummary` 把 cron 说成「每天 21:00 / 每周一 09:00」；内置/已装行都显示「定时：…」；三语 `caRoutineLabel` | 真机行文本；`prove_assistant_pack` E10d | 实现 |
-| P1 | 助理包定时真正接入定时任务 | next | 启用带 routines 的包时按行摘要确认是否注册到 routines；停用/卸载摘除；不默认自动跑 | 第 130 轮日志未完成项；`docs/assistant-pack-v1.md` §5 | 产品 + 实现 |
+| P1 | 助理包定时真正接入定时任务 | next | 启用带 routines 的包时按行摘要确认是否注册到 routines；停用/卸载摘除；不默认自动跑。**前置阻塞（产品拍板）**：现有 routines 是 room 作用域（`host_ffi.listRoomRoutines`/`roomId` 必填），需先定 routine 触发落到哪个助理会话/群；再做启用注册、停用/卸载摘除、UI 确认 | 第 131 轮日志未完成项；`docs/assistant-pack-v1.md` §5；`hosts/shared/host_ffi.js` listRoomRoutines | 产品 + 实现 |

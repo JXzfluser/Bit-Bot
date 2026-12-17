@@ -192,6 +192,12 @@ function main() {
     html.includes("caRoutineSummary(packInfo)") && html.includes("caRoutineSummary(p)") && html.includes('caRoutineLabel: "定时："'),
     "E10d pack rows show human-readable routine summary");
 
+  /* 5f) 第 131 轮：已装包行标题只留「名字 · 版本」，内部 id 收到悬停提示 */
+  check(html.includes('name.textContent = p.name + (p.version ? "  ·  " + p.version : "")') &&
+    html.includes('name.title = String(p.id || "")') &&
+    !/name\.textContent = p\.name \+ "  ·  " \+ p\.id/.test(html),
+    "E11 installed row title shows name + version only; id kept in tooltip");
+
   /* 6) 打包清单 */
   const pack = fs.readFileSync(path.join(ROOT, "scripts/pack-box.sh"), "utf8");
   check(pack.includes("assistant_pack.js") && pack.includes("hosts/shared/assistant_packs"), "F1 pack-box copies module + builtin packs dir");

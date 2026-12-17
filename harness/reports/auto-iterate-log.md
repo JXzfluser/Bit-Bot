@@ -5536,3 +5536,13 @@ check_harness            128/0
 - 真机复验（Electron CDP 9231）：已装「每日复盘」行显示「角色：复盘教练 · 已启用 · 能做什么：读你的文件 · 定时：晚间复盘 · 每天 21:00」，内置「内容团队」显示「定时：每周选题 · 每周一 09:00」；点「停用」→「授权并启用」弹出权限确认（`shots/2026-12-17-r130-perm-confirm.png`）；取消勾选点「允许并启用」→ 弹层不关、提示「要启用它，需要把列出的权限都允许…」、列表仍「未启用」；勾回再点 → 弹层关闭、行变「已启用」+「用它开聊 / 停用 / 卸载」（`shots/2026-12-17-r130-perm-enabled.png`）。
 - 验证：`gate --all` **66/67**（唯一红既存 `prove_publish_handoff_ops` 孤儿 tmxq96yhq；`prove_assistant_pack` 48/0）；`prove_copy_contract` 15/0；`eval_wechat --all` EVAL PASS；`harness_audit` 47/0；`check_harness` 128/0；`moon test` 460/460。
 - 未完成 / 下一轮：① routines 真正注册进定时任务（启用时按 row 摘要确认/默认不自动跑；停用/卸载摘除）；② 助理会话回合带上 `assistant.style/skills`；③ 已装行标题收掉内部 id（只留名字+版本）；④ P0 权限与运行账本可视化；⑤ Bot 生成助理包草稿闭环；⑥ 本地导出/导入分享。
+
+## 第 131 轮（2026-12-17）：已装包行标题收掉内部 id（只留名字 · 版本，id 进悬停）
+- 三行结论：上一轮 130 轮已提交 `ef19a8bc`（权限逐项确认 + 定时白话摘要），门禁 66/67（仅既存孤儿）；当前最大阻塞仍是助理包 routines 尚未真正接入调度（触发进哪个会话/群的映射设计未拍板）；本轮先清掉已装包行裸露内部 id 的 P2 界面问题，真机确认标题与悬停分层正确，门禁维持 66/67（`prove_assistant_pack` 49/0）。
+- 产品判断候选：A 直接把 routines 接进调度器（跨 runtime/ffi/UI，且缺「routine 触发落到哪个助理会话或群」的产品决策，风险中）；B 助理会话回合注入 style/skills（动内核 prompt 组装，风险中）；C 已装包行标题收起内部 id（证据=129 轮走查截图，成本极低、风险低、可真机验证）。选 C，A/B 留待下一轮。
+- 具体改动：
+  1. `hosts/desktop/index.html` `renderLocalPlugins`：行标题由「名称 · id 版本」改为「名称 · 版本」（版本缺失时不拼分隔符），内部 `id` 写入悬停 `title`；非助理插件同样受益。
+  2. `docs/assistant-pack-v1.md` §4 补第 131 轮展示约定；`prove_assistant_pack.js` 新增 E11（标题不含 id 插值、存在 `name.title = String(p.id || "")`），49/0。
+- 真机复验（Electron CDP 9231）：连接应用 → 本地插件包，已装「每日复盘」行可见标题为「每日复盘  ·  1.0.0」，悬停 `title` 为 `example.daily-review`（`shots/2026-12-17-r131-row-title-tooltip.png`）；验证后已停桌面端。
+- 验证：`gate --all` **66/67**（唯一红既存 `prove_publish_handoff_ops` 孤儿 tmxq96yhq；`prove_assistant_pack` 49/0）；`prove_copy_contract` 15/0；`eval_wechat --all` EVAL PASS；`harness_audit` 47/0；`check_harness` 128/0；`moon test` 460/460。
+- 未完成 / 下一轮：① routines 真正注册进定时任务（先拍板：routine 触发落到哪个助理会话/群；启用时按摘要确认、默认不自动跑；停用/卸载摘除）；② 助理会话回合带上 `assistant.style/skills`；③ P0 权限与运行账本可视化；④ Bot 生成助理包草稿闭环；⑤ 本地导出/导入分享。

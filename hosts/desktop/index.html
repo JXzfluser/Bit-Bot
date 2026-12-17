@@ -22174,7 +22174,9 @@
         info.style.flex = "1";
         const name = document.createElement("div");
         name.style.fontWeight = "600";
-        name.textContent = p.name + "  ·  " + p.id + "  " + p.version;
+        /* 第 131 轮：标题只留「名字 · 版本」，内部 id 收到悬停提示，不裸露给新用户。 */
+        name.textContent = p.name + (p.version ? "  ·  " + p.version : "");
+        name.title = String(p.id || "");
         const meta = document.createElement("div");
         meta.className = "ca-sub";
         meta.style.marginTop = "2px";
