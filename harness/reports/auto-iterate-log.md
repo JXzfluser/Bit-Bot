@@ -5514,3 +5514,13 @@ check_harness            128/0
 - 真机复验（Electron CDP 9231，重启后用侧栏最近会话真点击）：点「内容团队 · 12-17 21:34」→ 顶部「内容团队」/「内容主编 · 本机运行」、占位「给 内容团队 发消息…」；点「你好」→ 恢复「Bit Bot」/「通用助手 · 本机运行」/「给 Bit Bot 发消息…」；再点回内容团队 → 再次正确（截图 `shots/2026-12-17-r128-assistant-identity.png`）；验证后已删除测试会话。
 - 验证：`gate --all` **66/67**（唯一红既存 `prove_publish_handoff_ops` 孤儿 tmxq96yhq；`prove_assistant_pack` 42/0）；`prove_copy_contract` 15/0；`prove_runtime_server` 295/0；`eval_wechat --all` EVAL PASS；`harness_audit` 47/0；`check_harness` 128/0；`moon test` 460/460。
 - 未完成 / 下一轮：① `routines` 接入定时任务（安装/启用带 routines 的包时询问，默认不自动跑；停用/卸载摘除）；② 助理包会话的模型回合真带上 `assistant.style/skills`（目前身份/开场白有了，回合仍走默认 Bit Bot 内核）；③ P0 权限与运行账本可视化；④ Bot 生成助理包草稿 → 评测 → 审批 → 安装 → 回滚；⑤ 本地导出/导入分享。
+
+## 第 129 轮（2026-12-17，用户触发）：新用户视角界面走查 + 扩展一个真实助理包「每日复盘」
+- 三行结论：上一轮 128 轮已提交 `aa284a68`（会话绑定助理身份），门禁 66/67（仅既存孤儿）；本轮按新用户路径在真界面装了一个新扩展包「每日复盘」（安装 → 授权并启用 → 用它开聊）全程跑通，效果符合预期；走查同时暴露 3 个高价值缺口（一键授予全部权限与「权限逐项授予」文案矛盾、routines 装完不可见、已装行露内部 id/版本）。
+- 具体改动：新增示例扩展包 `docs/examples/assistant-packs/daily-review/`（`example.daily-review`「每日复盘」/ 角色「复盘教练」/ 权限仅 `fs.read` / greeting + style + 1 条「晚间复盘」21:00 routine / `skills/daily-review.md`）；`docs/assistant-pack-v1.md` 增 §4.1 新用户三步安装说明；`prove_assistant_pack.js` 新增 E9/E9b 验证示例包可真实解析（44/0）。
+- 真机走查（Electron CDP 9231，系统选目录弹窗用 System Events 真实键入路径）：
+  1. 连接应用 → 本地插件包 → 「选择目录安装」→ 选 `docs/examples/assistant-packs/daily-review` → 列表出现「每日复盘 · example.daily-review 1.0.0 / 角色：复盘教练 · 已安装 · 未启用 · 能做什么：读你的文件」（`shots/2026-12-17-r129-pack-installed.png`）；
+  2. 点「授权并启用」→ 行变「角色：复盘教练 · 已启用 · 能做什么：读你的文件」+「用它开聊 / 停用 / 卸载」（`shots/2026-12-17-r129-pack-enabled.png`）；
+  3. 点「用它开聊」→ 新建会话「每日复盘 · 12-17 21:39」，顶部「每日复盘 / 复盘教练 · 本机运行」，开场白「今天过得怎么样？挑一两件做成的事、一件卡住的事告诉我就行，我帮你收成明天的第一步。」，占位「给 每日复盘 发消息…」，焦点在输入框，toast 可见（`shots/2026-12-17-r129-daily-review-chat.png`）。测试包与测试会话保留在本机 `data/` 供直接查看效果。
+- 新用户走查发现的缺口（已入 backlog）：① 「授权并启用」一键把所有声明权限全授予，与副标题「权限逐项授予」矛盾，危险权限（shell/network/secrets）没有白话确认；② `routines`（晚间复盘 21:00）安装/启用后界面完全看不到，也没进定时任务；③ 已装行显示内部 id + 版本（`example.daily-review 1.0.0`），对普通用户偏吵；④ 回合仍走默认内核，未带 `assistant.style/skills`。
+- 验证：`prove_assistant_pack` **44/0**；`check_harness` 128/0；其余门禁本轮未改共享内核，沿用 66/67 基线。

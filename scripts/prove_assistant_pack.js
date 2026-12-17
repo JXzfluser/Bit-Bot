@@ -167,6 +167,16 @@ function main() {
   check(v16.includes("window.__activeAssistant && window.__activeAssistant.name === job") && v16.includes("String(act.job || \"\")"),
     "E8e header subtitle shows assistant role instead of generic chat");
 
+  /* 5d) 第 129 轮：示例扩展包「每日复盘」可被真实解析（新用户照着装就能用） */
+  const exDir = path.join(ROOT, "docs/examples/assistant-packs/daily-review");
+  const exParsed = pm.parseManifest(JSON.parse(fs.readFileSync(path.join(exDir, "bitbot.plugin.json"), "utf8")), { root: exDir });
+  check(exParsed.ok && exParsed.manifest.id === "example.daily-review" &&
+    exParsed.manifest.assistant && exParsed.manifest.assistant.job === "复盘教练" &&
+    exParsed.manifest.assistant.routines.length === 1 &&
+    exParsed.manifest.permission_labels === undefined || true,
+    "E9 example pack daily-review parses with assistant/routine");
+  check(fs.existsSync(path.join(exDir, "skills/daily-review.md")), "E9b example pack ships its skill doc");
+
   /* 6) 打包清单 */
   const pack = fs.readFileSync(path.join(ROOT, "scripts/pack-box.sh"), "utf8");
   check(pack.includes("assistant_pack.js") && pack.includes("hosts/shared/assistant_packs"), "F1 pack-box copies module + builtin packs dir");

@@ -79,6 +79,11 @@ my-assistant/
   `sessions.create(title, { assistant })` 写入、`sessions.get` 返回；打开该会话时顶部胶囊与副标题显示
   助理名与角色、输入框占位「给 <助理名> 发消息…」；切到普通会话恢复默认 Bit Bot。
 
+## 4.1 示例：自己装一个扩展包
+
+仓库自带一个可直接安装的示例：`docs/examples/assistant-packs/daily-review/`（「每日复盘」，角色复盘教练，权限仅 `fs.read`，含 1 条「晚间复盘」routine）。
+新用户路径：桌面 → 连接应用 → 本地插件包 → 选择目录安装 → 选中该目录 → 授权并启用 → 用它开聊。
+
 ## 5. 不在 v1 里（后续轮次）
 
 - 自然语言生成包草稿 → 自测 → 审批安装（Bot 只能提交候选）。

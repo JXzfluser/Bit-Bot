@@ -691,3 +691,6 @@
 | P1 | 助理包 v1 后续④：开聊后顶部/输入框仍显示「Bit Bot · 通用助手 / 给 Bit Bot 发消息…」 | next | 会话记住所属助理包（id/name/job/avatar），标题栏与输入框占位随助理切换；无包会话保持 Bit Bot | 第 127 轮真机截图 `shots/2026-12-17-r127-pack-chat-opened.png` | 产品 + 实现 |
 | P1 | 助理包 v1 后续④：会话绑定助理身份（顶部名称/角色 + 输入框占位） | done（第 128 轮） | `sessions.create(title,{assistant:{id,name,job}})` 持久化；`applySessionChatIdentity` 助理分支设胶囊/`__activeAssistant`；`loadActiveSessionTranscript` 占位「给 <助理名> 发消息…」；`ui_v16` 副标题用助理角色；刷新 Bot 不回滚、切回普通会话恢复 Bit Bot | 真机三步切换验证 `shots/2026-12-17-r128-assistant-identity.png`；`prove_assistant_pack` 42/0；gate 66/67 | 实现 |
 | P1 | 助理包 v1 后续⑤：助理会话的回合带上 `assistant.style/skills`（当前回合仍走默认内核） | next | 会话带 `assistant.id` 时，turn 入口注入对应助理包 style/skills（或 hooks/mcp 授权面），无包会话不变 | 第 128 轮日志未完成项；`applySessionChatIdentity` | 产品 + 实现 |
+| P0 | 新用户走查（第 129 轮）：「授权并启用」一键授予全部权限，与「权限逐项授予」文案矛盾，危险权限无白话确认 | next | 启用前弹白话权限确认：逐项列出（读你的文件/联网/在本机运行命令…），可只勾部分或取消；只授予勾选项 | 第 129 轮真机 `shots/2026-12-17-r129-pack-enabled.png`；`docs/assistant-pack-v1.md` §1 | 产品 + 实现 |
+| P1 | 新用户走查（第 129 轮）：`routines`（晚间复盘 21:00）安装后界面不可见、不进定时任务 | next | 助理包行展示 routine 摘要（如「每天 21:00 晚间复盘」），启用时询问是否注册，停用/卸载摘除 | 第 129 轮真机；`docs/assistant-pack-v1.md` §5 | 产品 + 实现 |
+| P2 | 新用户走查（第 129 轮）：已装包行显示内部 id + 版本偏吵；示例包「每日复盘」可作回归样例 | next | 行标题改「名字 · 版本」，id 收到悬停 title；示例包纳入门禁 E9 已做 | `shots/2026-12-17-r129-pack-installed.png`；`prove_assistant_pack` E9 | 实现 |
