@@ -1179,8 +1179,11 @@ function readDaemonStatus() {
   };
 }
 
-function ensureRoutineDaemon() {
-  if (!DAEMON_AUTOSTART) {
+function ensureRoutineDaemon(opts) {
+  /* 第 137 轮（G-07）：一键开启必须真的能开。DAEMON_AUTOSTART 只管开机自动拉；
+     人手点「一键开启」时走 manual:true，不受自动启动开关拦。 */
+  const manual = !!(opts && opts.manual);
+  if (!DAEMON_AUTOSTART && !manual) {
     return { ok: false, skipped: true, reason: "BITBOT_ROUTINE_DAEMON_AUTOSTART=0" };
   }
   if (routineDaemonChild && !routineDaemonChild.killed) {
@@ -4027,11 +4030,16 @@ ipcMain.handle("bitbot:daemon:status", async () => {
     child_pid: routineDaemonChild && !routineDaemonChild.killed
       ? routineDaemonChild.pid
       : null,
+    /* 第 137 轮（G-07）：界面黄条只认这两个实时值，不拿 daemon-status.json 里
+       可能过期的 daemon:true 唬人；GP-170 桌面兜底扫描也开着时任务照样按时跑，
+       黄条只在「守护没起 + 桌面兜底也停了」才报。 */
+    alive: routineDaemonAlive(),
+    desktop_sweep: Boolean(desktopSweepTimer),
   };
 });
 
 ipcMain.handle("bitbot:daemon:ensure", async () => {
-  const res = ensureRoutineDaemon();
+  const res = ensureRoutineDaemon({ manual: true });
   // 手动拉起 daemon 之后重新分工：daemon 在跑就不再让主进程定时器抢。
   syncWakeSource();
   return res;

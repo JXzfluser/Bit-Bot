@@ -641,9 +641,72 @@ function humanBoardView(board, north) {
   };
 }
 
+/** 第 137 轮（第八轮走查 G-06）：「待发」全站唯一定义 + 逐篇状态清单。
+ * 待发 = 可发但未发：draft_box（已进微信草稿箱）+ local_ready（本机已排版/本机待发）。
+ * 其余状态照样列出来（缺件 / 还在写 / 已发布 / 已从草稿箱移除），但绝不计进「待发」数。
+ * 看板、欢迎页主按钮、指挥台、今日卡都消费同一个函数 —— 全站只有一个数。 */
+function pendingStateOf(r) {
+  const row = r && typeof r === "object" ? r : {};
+  const who = String(row.who || "");
+  const st = String(row.status || "");
+  if (/已从草稿箱移除/.test(st)) return { state: "removed", label: "已从草稿箱移除", bucket: "done" };
+  if (/已发布/.test(st) || who === "done") return { state: "published", label: "已发布", bucket: "done" };
+  if (/已在微信草稿箱/.test(st)) return { state: "draft_box", label: "已进微信草稿箱", bucket: "pending" };
+  if (/本机已排版|本机待发/.test(st)) return { state: "local_ready", label: "本机已排版", bucket: "pending" };
+  if (/缺件|审稿没过/.test(st)) return { state: "broken", label: "缺件", bucket: "blocked" };
+  if (who === "you") return { state: "draft_box", label: "已进微信草稿箱", bucket: "pending" };
+  return { state: "writing", label: "还在写", bucket: "writing" };
+}
+
+function pendingInventory(board) {
+  const b = board && typeof board === "object" ? board : {};
+  let rows = Array.isArray(b.articles) ? b.articles.slice() : [];
+  if (!rows.length) {
+    const push = (list) => { if (Array.isArray(list)) rows = rows.concat(list); };
+    push(b.need_you); push(b.bot_doing); push(b.done);
+  }
+  const items = [];
+  for (const r of rows) {
+    if (!r || typeof r !== "object") continue;
+    const st = pendingStateOf(r);
+    const id = String(r.id || "");
+    if (!id && !r.title) continue;
+    items.push({
+      id: id,
+      title: String(r.title || id || "未命名").trim(),
+      state: st.state,
+      label: st.label,
+      bucket: st.bucket,
+      raw_status: String(r.status || ""),
+      detail: String(r.detail || ""),
+      you_do: String(r.you_do || ""),
+    });
+  }
+  const order = { pending: 0, blocked: 1, writing: 2, done: 3 };
+  items.sort((a, b2) => (order[a.bucket] - order[b2.bucket]));
+  const pending = items.filter((x) => x.bucket === "pending");
+  const count = (st) => items.filter((x) => x.state === st).length;
+  const inv = {
+    ok: true,
+    total: pending.length,
+    pending: pending,
+    items: items,
+    draft_box: count("draft_box"),
+    local_ready: count("local_ready"),
+    broken: count("broken"),
+    writing: count("writing"),
+    published: count("published"),
+    removed: count("removed"),
+  };
+  inv.summary = "可发但未发：已进微信草稿箱 " + inv.draft_box + " · 本机已排版 " + inv.local_ready;
+  return inv;
+}
+
 return {
   shortTitle: shortTitle,
   pickWorkbenchArticle: pickWorkbenchArticle,
+  pendingInventory: pendingInventory,
+  pendingStateOf: pendingStateOf,
   publishHandoff: publishHandoff,
   publishHandoffTitle: publishHandoffTitle,
   feltLoopView: feltLoopView,

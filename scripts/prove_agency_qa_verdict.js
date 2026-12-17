@@ -266,6 +266,76 @@ if (/room-qa-card\.is-pass/.test(css) && /room-qa-card\.is-fail/.test(css) && /w
   } else {
     bad("G-04 draft/strip", JSON.stringify({ noInnerScroll, toolsTop, autoFold, compactFold }));
   }
+
+  /* ===== 第 137 轮（第八轮走查 G-05 / G-06 / G-07） ===== */
+  const ccJs = fs.readFileSync(path.join(REPO, "hosts/desktop/command_center.js"), "utf8");
+  const surfaceJs = fs.readFileSync(path.join(REPO, "hosts/desktop/surface.js"), "utf8");
+  const mainJs = fs.readFileSync(path.join(REPO, "hosts/desktop/main.js"), "utf8");
+  const hbMod = require(path.join(REPO, "hosts/shared/wechat_human_board.js"));
+  const rnMod = require(path.join(REPO, "hosts/shared/routine_name.js"));
+
+  /* G-05：主 CTA 打开待发清单；群聊首屏旧失败轮折叠成「历史 N 轮没跑通」 */
+  const pendingSheetHtml = html.indexOf('id="pending-sheet"') >= 0 && html.indexOf('id="routine-sheet"') >= 0;
+  const ctaOpensPending = /dataset\.mode === "pending"[\s\S]{0,140}openPendingSheet\(\)/.test(html) && /查看待发清单 · /.test(html);
+  const oldFailFold = /const oldFails = \[\]/.test(html) && /classList\.add\("room-old-fails"\)|className = "room-old-fails"/.test(html)
+    && /t\("roomOldFailsSummary", \{ n: String\(oldRounds\) \}\)/.test(html) && /renderRoomStageDone\(oe, oldBody\)/.test(html)
+    && /\.room-old-fails/.test(fs.readFileSync(path.join(REPO, "hosts/desktop/ui_v16.css"), "utf8"));
+  if (pendingSheetHtml && ctaOpensPending && oldFailFold) {
+    ok("G-05：欢迎主 CTA 改成打开待发清单（不再落进旧红卡群聊），旧失败轮折叠成「历史 N 轮没跑通」折叠组");
+  } else {
+    bad("G-05 CTA / old failures", JSON.stringify({ pendingSheetHtml, ctaOpensPending, oldFailFold }));
+  }
+
+  /* G-06：待发唯一定义 = 可发但未发（draft_box + local_ready），四态列清；全站同一份数据同一个数 */
+  const invSample = hbMod.pendingInventory({
+    articles: [
+      { id: "a", title: "草稿箱稿", who: "you", status: "已在微信草稿箱" },
+      { id: "b", title: "本机排版稿", who: "bot", status: "本机已排版（还没推进草稿箱）" },
+      { id: "c", title: "缺件稿", who: "you", status: "箱里那版缺件" },
+      { id: "d", title: "已发稿", who: "done", status: "已发布" },
+      { id: "e", title: "在写稿", who: "bot", status: "初稿写好了" },
+    ],
+  });
+  const labelsSample = invSample.items.map((x) => x.label).join(",");
+  const invOk = invSample.total === 2 && invSample.draft_box === 1 && invSample.local_ready === 1
+    && invSample.broken === 1 && invSample.published === 1 && invSample.writing === 1
+    && /已进微信草稿箱/.test(labelsSample) && /本机已排版/.test(labelsSample) && /缺件/.test(labelsSample) && /已发布/.test(labelsSample);
+  const oneSource = /function pendingInventoryOf\(board\)/.test(html)
+    && /hb && typeof hb\.pendingInventory === "function"\) return hb\.pendingInventory/.test(html)
+    && /pendingInventoryOf\(board \|\| \{ ok: false \}\)/.test(html)
+    && /hb && typeof hb\.pendingInventory === "function"\) inv = hb\.pendingInventory\(board\)/.test(ccJs)
+    && /hb && typeof hb\.pendingInventory === "function"\) inv = hb\.pendingInventory\(board\)/.test(surfaceJs)
+    && !/articles\.slice\(0, 4\)/.test(ccJs)
+    && /查看全部待发（/.test(ccJs)
+    && /__bbOpenPendingSheet/.test(ccJs);
+  if (invOk && oneSource) {
+    ok("G-06：「待发」= 可发但未发（草稿箱+本机已排版），逐篇列清已发布/已进微信草稿箱/本机已排版/缺件；欢迎页/指挥台/今日卡/待发清单共用 pendingInventory，同一个 N");
+  } else {
+    bad("G-06 pending inventory", JSON.stringify({ invOk, oneSource, labelsSample }));
+  }
+
+  /* G-07：定时任务白话名、真实清单页、守护未开黄条 + 一键开启 */
+  const plainName = rnMod.routinePlainName({ prompt: "接着改已有稿子，不要新建：id 是 2026-12-12-abcd 那篇，按审稿意见改" });
+  const plainName2 = rnMod.routinePlainName({ prompt: "每天 21:00 做一次今日复盘，总结今天做成的事" });
+  const nameOk = plainName === "改一遍已有稿子" && plainName2 === "每日复盘" && !/id\s*是/.test(plainName);
+  const ccName = /function cmdRoutineName\(r\)/.test(ccJs) && /var dutyName = cmdRoutineName\(r2\)/.test(ccJs);
+  const railName = /prompt\.textContent = routinePlainNameOf\(r\)/.test(html);
+  const allSheet = /data-cmd-all-routines="1"/.test(ccJs) && /window\.__bbOpenRoutineSheet\(\)/.test(ccJs)
+    && /window\.__bbOpenRoutineSheet = openRoutineSheet/.test(html)
+    && /id="routine-sheet"/.test(html) && /rs-group/.test(html) && /routinePlainNameOf\(r\)/.test(html);
+  const daemonWarn = /daemonWarnOff: "定时任务没开启，任务不会按时跑"/.test(html) && /daemonWarnTurnOn: "一键开启"/.test(html) && /t\("daemonWarnOff"\)/.test(html)
+    && /st\.desktop_sweep === true/.test(html) && /desktop_sweep: Boolean\(desktopSweepTimer\)/.test(mainJs)
+    && /ensureRoutineDaemon\(\{ manual: true \}\)/.test(mainJs)
+    && /window\.__bbRenderDaemonWarn = renderDaemonWarn/.test(html)
+    && /window\.__bbRenderDaemonWarn\(document\.getElementById\("cmd-daemon-warn"\)\)/.test(ccJs)
+    && /renderDaemonWarn\(warn\)\.catch/.test(html)
+    && /alive: routineDaemonAlive\(\)/.test(mainJs)
+    && /id="cmd-daemon-warn"/.test(html);
+  if (nameOk && ccName && railName && allSheet && daemonWarn) {
+    ok("G-07：定时任务用白话任务名（「改一遍已有稿子」/「每日复盘」）；「查看全部定时任务」开真实清单页；routine daemon 未跑时黄条「定时任务现在不会按时跑 · 一键开启」");
+  } else {
+    bad("G-07 routines", JSON.stringify({ nameOk, ccName, railName, allSheet, daemonWarn, plainName, plainName2 }));
+  }
 }
 
 console.log(fail ? ("FAIL=" + fail + " PASS=" + pass) : ("PASS=" + pass + " FAIL=0"));

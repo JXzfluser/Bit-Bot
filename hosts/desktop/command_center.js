@@ -115,6 +115,16 @@
      * P1 批 1:值班是「未来的事」⇒ 降级成面板末尾的**折叠区**(D-6),
      * 行仍然写进 #cmd-duty-list;折叠区标题与计数在 <summary> 上。
      */
+    function cmdRoutineName(r) {
+      try {
+        var api = window.__bitbotRoutineName;
+        if (api && typeof api.routinePlainName === "function") return api.routinePlainName(r || {});
+      } catch (_) {}
+      var row = r || {};
+      var raw = String(row.name || row.title || row.prompt || row.id || cmdT("cmdDutyUntitled")).replace(/\s+/g, " ").trim();
+      return raw.length > 22 ? raw.slice(0, 22) + "…" : raw;
+    }
+
     function cmdRenderDuty(byRoom) {
       var host = document.getElementById("cmd-duty-list");
       if (!host) return;
@@ -230,12 +240,9 @@
              现在标题优先用任务名，没有就只取提示词开头一小段；全文放 title（悬停可看）；
              排程转人话（每天 / 每小时 / 每周 / 每月）。 */
           var promptRaw = String(r2.prompt || "").replace(/\s+/g, " ").trim();
-          var dutyName = String(r2.name || r2.title || "").trim();
-          if (!dutyName) {
-            dutyName = promptRaw
-              ? (promptRaw.length > 22 ? promptRaw.slice(0, 22) + "…" : promptRaw)
-              : String(r2.id || cmdT("cmdDutyUntitled"));
-          }
+          /* 第 137 轮（G-07）：标题说白话任务名，不再把提示词原文（含「id 是 2026…」）
+             当标题摆出来；原文仍在 title 悬停里可核对。 */
+          var dutyName = cmdRoutineName(r2);
           var cronRaw = String(r2.cron || "").trim();
           var cronHuman = cronRaw === "@daily" ? cmdT("cronDaily")
             : cronRaw === "@hourly" ? cmdT("cronHourly")
@@ -251,15 +258,17 @@
         html += "</div>";
       }
 
-      /* 不再用一个和上方分组无关的「选群 → 去配置」。
-         这里只留一个明确动作：管理**当前团队**的定时任务；
-         别的团队由各自分组头上的「管理」进入。 */
-      if (sc.kind === "room" && scId) {
-        html += '<div class="cmd-duty-config">' +
-          '<button type="button" class="cmd-duty-config-go" data-cmd-room-routines="' + cmdEsc(scId) + '">' +
-          cmdEsc(cmdT("cmdDutyGoConfig")) + "</button></div>";
-      }
+      /* 第 137 轮（G-07）：「查看全部定时任务」打开真实清单页（所有群 + host 级），
+         不再落回某个群聊；单个群仍由分组头的「管理」进入。 */
+      html += '<div class="cmd-duty-config">' +
+        '<button type="button" class="cmd-duty-config-go" data-cmd-all-routines="1">' +
+        cmdEsc(cmdT("cmdDutyGoConfig")) + "</button></div>";
       host.innerHTML = html;
+      try {
+        if (typeof window.__bbRenderDaemonWarn === "function") {
+          window.__bbRenderDaemonWarn(document.getElementById("cmd-daemon-warn"));
+        }
+      } catch (_) { /* 守护状态读不到就不画黄条 */ }
     }
 
     /**
@@ -1452,22 +1461,43 @@
       try { await renderCmdArtifacts(); } catch (_) { /* 成稿列表是侧卡，读不到不挡指挥台 */ }
     }
 
-    /* 第 116 轮（走查 NU-05）：指挥台右侧也摆出最近成稿，不再让用户去猜成稿在哪。
-       数据只读 wx.list()；预览复用消息里同一套成稿弹窗。 */
+    /* 第 137 轮（第八轮走查 G-06）：右侧卡改成全站同一份「待发清单」——
+       数字和欢迎主按钮、待发清单、今日卡共用 pendingInventory(board)；
+       标题条数就是那个 N，点底部按钮打开同一份待发清单。 */
     async function renderCmdArtifacts() {
       var host = document.getElementById("cmd-artifacts-list");
       var cnt = document.getElementById("cmd-artifacts-count");
       var fold = document.getElementById("cmd-artifacts");
       if (!host) return;
-      var api = window.bitbot && window.bitbot.wx && window.bitbot.wx.list;
+      var wx = window.bitbot && window.bitbot.wx;
+      var boardApi = wx && wx.board;
+      var listApi = wx && wx.list;
       host.textContent = "";
-      if (typeof api !== "function") { if (fold) fold.hidden = true; return; }
-      var res = null;
-      try { res = await api(); } catch (_) { res = null; }
-      var rows = (res && res.ok !== false && Array.isArray(res.articles)) ? res.articles.slice(0, 4) : null;
-      if (!rows || !rows.length) { if (fold) fold.hidden = true; if (cnt) cnt.textContent = ""; return; }
+      if (typeof boardApi !== "function" && typeof listApi !== "function") { if (fold) fold.hidden = true; return; }
+      var inv = null;
+      try {
+        var board = typeof boardApi === "function" ? await boardApi() : null;
+        if (board && board.ok !== false) {
+          var hb = window.__bitbotHumanBoard;
+          if (hb && typeof hb.pendingInventory === "function") inv = hb.pendingInventory(board);
+        }
+      } catch (_) { inv = null; }
+      if (!inv && typeof listApi === "function") {
+        try {
+          var res = await listApi();
+          var hb2 = window.__bitbotHumanBoard;
+          if (res && res.ok !== false && Array.isArray(res.articles) && hb2 && typeof hb2.pendingInventory === "function") {
+            inv = hb2.pendingInventory({ articles: res.articles });
+          }
+        } catch (_) { inv = null; }
+      }
+      if (!inv) { if (fold) fold.hidden = true; if (cnt) cnt.textContent = ""; return; }
+      if (!inv.total && !inv.broken && !inv.writing && !inv.published) {
+        if (fold) fold.hidden = true; if (cnt) cnt.textContent = ""; return;
+      }
       if (fold) fold.hidden = false;
-      if (cnt) cnt.textContent = String(rows.length);
+      if (cnt) cnt.textContent = String(inv.total);
+      var rows = (inv.pending || []).slice(0, 6);
       for (var i = 0; i < rows.length; i++) {
         (function (a) {
           var id = String((a && a.id) || "");
@@ -1482,7 +1512,7 @@
           main.appendChild(t);
           var m = document.createElement("div");
           m.className = "cmd-art-meta";
-          m.textContent = [String((a && (a.status || a.stage_cn || a.stage)) || ""), String((a && a.created_at) || "").slice(0, 10)].filter(Boolean).join(" · ");
+          m.textContent = [String((a && a.label) || ""), String((a && a.you_do) || "")].filter(Boolean).join(" · ");
           main.appendChild(m);
           row.appendChild(main);
           var btn = document.createElement("button");
@@ -1500,6 +1530,26 @@
           host.appendChild(row);
         })(rows[i]);
       }
+      var foot = document.createElement("div");
+      foot.className = "cmd-art-foot";
+      var sum = document.createElement("div");
+      sum.className = "cmd-art-sum";
+      var bits = ["可发但未发 " + inv.total + " 篇"];
+      if (inv.draft_box || inv.local_ready) bits.push("已进微信草稿箱 " + inv.draft_box + " · 本机已排版 " + inv.local_ready);
+      if (inv.broken) bits.push("缺件 " + inv.broken);
+      if (inv.writing) bits.push("还在写 " + inv.writing);
+      if (inv.published) bits.push("已发布 " + inv.published);
+      sum.textContent = bits.join(" · ");
+      foot.appendChild(sum);
+      var all = document.createElement("button");
+      all.type = "button";
+      all.className = "bb-btn bb-btn-sm cmd-art-all";
+      all.textContent = "查看全部待发（" + inv.total + "）";
+      all.addEventListener("click", function () {
+        if (typeof window.__bbOpenPendingSheet === "function") window.__bbOpenPendingSheet();
+      });
+      foot.appendChild(all);
+      host.appendChild(foot);
     }
 
     /* ===== 批次 14：域导航栏 ==============================================
@@ -1838,7 +1888,13 @@
           await cmdRefresh();
           return;
         }
-        /* 定时任务：分组头和底部按钮都走同一条 data-cmd-room-routines，
+        /* 第 137 轮（G-07）：「查看全部定时任务」→ 真实清单页。 */
+        var allRoutinesBtn = t.closest ? t.closest("[data-cmd-all-routines]") : null;
+        if (allRoutinesBtn) {
+          if (typeof window.__bbOpenRoutineSheet === "function") window.__bbOpenRoutineSheet();
+          return;
+        }
+        /* 定时任务：分组头的「管理」仍走 data-cmd-room-routines，
            落点是**那个群**的「定时任务」页签，不再经过一个无关的选群框。 */
         var routinesBtn = t.closest ? t.closest("[data-cmd-room-routines]") : null;
         if (routinesBtn) {

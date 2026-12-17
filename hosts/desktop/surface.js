@@ -662,22 +662,31 @@
     box.appendChild(el("div", "today-k", "今天 · " + todayDateLine()));
 
     const need = Array.isArray(board.need_you) ? board.need_you.filter((x) => x && x.title) : [];
-    const n = need.length;
+    /* 第 137 轮（G-06）：今日卡上的数也走全站唯一的 pendingInventory（可发但未发）。 */
+    let inv = null;
+    try {
+      const hb = window.__bitbotHumanBoard;
+      if (hb && typeof hb.pendingInventory === "function") inv = hb.pendingInventory(board);
+    } catch (_) { inv = null; }
+    const n = inv ? inv.total : need.length;
+    const pendingRows = inv ? inv.pending : [];
     /* 「只有 N 件」只在真少的时候说。9 篇排队不叫「只有」——那是在撒谎。 */
     const lead = el("div", "today-lead");
     if (!n) lead.innerHTML = "机器这边没有等你的事。";
     else if (n === 1) lead.innerHTML = "需要你点头的，只有 <em>1 件</em>。";
-    else lead.innerHTML = "<em>" + n + " 篇</em>在等同一个动作：点发表。";
+    else lead.innerHTML = "<em>" + n + " 篇待发</em>在等同一个动作：点发表。";
     box.appendChild(lead);
 
     const sub = el("div", "today-sub",
       !n ? (board.headline || "在下面说一句要写什么，我从选题开始。")
         : n === 1 ? "其余步骤机器已经跑完。跑不完的会停下来找你，不会假装完成。"
-          : "不是 " + n + " 个决定，是 " + n + " 次同样的点击。发完回来跟我说标题，我回填阅读。");
+          : (inv ? "可发但未发：已进微信草稿箱 " + inv.draft_box + " 篇、本机已排版 " + inv.local_ready + " 篇。" : "")
+            + "不是 " + n + " 个决定，是 " + n + " 次同样的点击。发完回来跟我说标题，我回填阅读。");
     box.appendChild(sub);
 
     if (n) {
-      const first = need[0];
+      const first = need[0] || pendingRows[0] || null;
+      if (!first) { /* 没有可展示的第一篇就不画卡片 */ } else {
       const card = el("div", "today-card");
       const row = el("div", "today-row");
       row.appendChild(el("span", "today-tag", "发表"));
@@ -699,7 +708,8 @@
       box.appendChild(card);
 
       if (n > 1) {
-        box.appendChild(el("div", "today-more", "另有 " + (n - 1) + " 篇已就绪，发完这篇再说。"));
+        box.appendChild(el("div", "today-more", "待发共 " + n + " 篇（已进微信草稿箱 " + (inv ? inv.draft_box : 0) + " · 本机已排版 " + (inv ? inv.local_ready : 0) + "），发完这篇还有 " + (n - 1) + " 篇。"));
+      }
       }
     }
 
@@ -715,8 +725,8 @@
     }
     box.appendChild(chips);
 
-    const box_n = Number(board.human_draft_box_count) || 0;
-    if (box_n) box.appendChild(el("div", "today-foot", "草稿箱 " + box_n + " 篇 · 已发表 0 篇 · 这个数不会替你美化"));
+    const box_n = inv ? inv.total : (Number(board.human_draft_box_count) || 0);
+    if (box_n) box.appendChild(el("div", "today-foot", "待发 " + box_n + " 篇（已进微信草稿箱 " + (inv ? inv.draft_box : box_n) + " · 本机已排版 " + (inv ? inv.local_ready : 0) + "） · 已发布 " + (inv ? inv.published : 0) + " 篇 · 这个数不会替你美化"));
     thread.appendChild(box);
   }
 

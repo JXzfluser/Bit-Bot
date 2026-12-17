@@ -514,10 +514,11 @@
 
             <details id="cmd-duty" class="cmd-fold cmd-side-card cmd-duty-card" open>
               <summary class="cmd-fold-summary"><span data-i18n="cmdDuty">定时任务</span><span class="cmd-fold-count" id="cmd-duty-count"></span></summary>
+              <div id="cmd-daemon-warn" class="daemon-warn" hidden></div>
               <div id="cmd-duty-list" class="cmd-list"></div>
             </details>
             <details id="cmd-artifacts" class="cmd-fold cmd-side-card cmd-artifacts-card" open>
-              <summary class="cmd-fold-summary"><span data-i18n="cmdArtifactsTitle">最近成稿</span><span class="cmd-fold-count" id="cmd-artifacts-count"></span></summary>
+              <summary class="cmd-fold-summary"><span data-i18n="cmdArtifactsTitle">待发清单</span><span class="cmd-fold-count" id="cmd-artifacts-count"></span></summary>
               <div id="cmd-artifacts-list" class="cmd-list"></div>
             </details>
 
@@ -530,6 +531,32 @@
             </section>
           </aside>
         </div>
+      </div>
+    </div>
+    <!-- 第 137 轮（第八轮走查 G-05/G-06）：待发清单 —— 全站唯一定义的「待发 N 篇」点开就是这 N 篇。 -->
+    <div id="pending-sheet" class="bb-modal bb-raise" role="dialog" aria-modal="true" aria-labelledby="pending-sheet-title">
+      <div class="bb-sheet bb-sheet-lg ps-sheet">
+        <div class="bb-sheet-head">
+          <div class="bb-sheet-title" id="pending-sheet-title" data-i18n="pendingSheetTitle">待发清单</div>
+          <button type="button" id="pending-sheet-close" class="bb-btn bb-btn-sm" data-i18n="pendingSheetClose">关闭</button>
+        </div>
+        <div id="pending-sheet-summary" class="ps-summary"></div>
+        <div id="pending-sheet-body" class="ps-body"></div>
+        <div class="ps-foot">
+          <button type="button" id="pending-sheet-room" class="bb-btn bb-btn-sm" data-i18n="pendingSheetRoom">去内容群聊接着做</button>
+          <button type="button" id="pending-sheet-refresh" class="bb-btn bb-btn-sm" data-i18n="pendingSheetRefresh">刷新</button>
+        </div>
+      </div>
+    </div>
+    <!-- 第 137 轮（第八轮走查 G-07）：全部定时任务清单页（不是落回群聊）。 -->
+    <div id="routine-sheet" class="bb-modal bb-raise" role="dialog" aria-modal="true" aria-labelledby="routine-sheet-title">
+      <div class="bb-sheet bb-sheet-lg rs-sheet">
+        <div class="bb-sheet-head">
+          <div class="bb-sheet-title" id="routine-sheet-title" data-i18n="routineSheetTitle">全部定时任务</div>
+          <button type="button" id="routine-sheet-close" class="bb-btn bb-btn-sm" data-i18n="routineSheetClose">关闭</button>
+        </div>
+        <div id="routine-sheet-warn" class="daemon-warn" hidden></div>
+        <div id="routine-sheet-body" class="rs-body"></div>
       </div>
     </div>
     <div id="settings-panel" class="bb-modal" role="dialog" aria-modal="true" aria-labelledby="settings-title">
@@ -2431,6 +2458,7 @@
   <!-- 发表回执认「发出去的那条链接」：标题 + 正文样本两处对得上才算（第 91 轮）。 -->
   <script src="../shared/wechat_link.js"></script>
   <script src="../shared/wechat_human_board.js"></script>
+  <script src="../shared/routine_name.js"></script>
   <!-- 第 58 轮：对话里的需求卡口径（识别 / 草稿 / 状态摘要），与 prove 共用一份。 -->
   <script src="../shared/issue_card.js"></script>
   <script src="./content_workbench.js"></script>
@@ -7673,7 +7701,7 @@
       if (!saved || !saved.ok) return { ok: false, error: (saved && saved.error) || "draft_failed" };
       return { ok: true, id: made.id, title: art.title };
     }
-    function renderRoomStageDone(e) {
+    function renderRoomStageDone(e, hostEl) {
       /* Agency QA Verdict 卡：PASS / FAIL · 第 N/3 次；灰字进度行不够当产品。 */
       const passed = e && e.pass !== false;
       const ms = Number((e && e.duration_ms) || 0);
@@ -7868,6 +7896,9 @@
          同一句原因重复两遍。验收卡是唯一说全（谁 / 哪棒 / 第几次 / 原因 / 下一步）的那块，
          所以把紧挨在前面、说的是同一件事的两块收进来，只留这一张。 */
       /* 必须先落位再收：没插进 DOM 时 previousElementSibling 是 null。 */
+      /* 第 137 轮（G-05）：旧失败轮折叠组把自己的容器传进来，卡就挂进折叠组里，
+         不再往主会话流里铺。 */
+      if (hostEl) { hostEl.appendChild(card); return card; }
       if (!passed) {
         roomAppend(card);
         roomAbsorbFailureNeighbors(card, reason, who);
@@ -9789,10 +9820,25 @@
       /* 这一轮已经用红卡讲过的失败成员：汇总卡再讲一遍原因就是同一句话第二次。 */
       const failWho = new Set();
       roomRedReasons = [];
+      /* 第 137 轮（第八轮走查 G-05）：旧失败轮折叠成「历史 N 轮没跑通」。
+         轮次按用户消息切分（一条用户消息起一轮）；只把最新一轮的失败卡留在首屏，
+         更早轮次的失败卡收进一个默认收起的折叠组（展开后仍是原来完整的卡）。 */
+      let roundNo = 0;
+      const roundOf = entries.map((e) => {
+        if (String((e && e.kind) || "") === "user") roundNo += 1;
+        return roundNo;
+      });
+      const latestRound = roundNo;
+      const shownOffset = entries.length - shown.length;
+      const oldFails = [];
       for (let i = 0; i < shown.length; i++) {
         const e = shown[i];
         if (artifacts[i]) roomLastArtifact = artifacts[i];
         const kind = String((e && e.kind) || "");
+        if (kind === "stage_done" && e && e.pass === false && latestRound > 0 && (roundOf[shownOffset + i] || 0) < latestRound) {
+          oldFails.push(e);
+          continue;
+        }
         if (kind === "final_report") {
           /* 一位成员、交的是一套图：那条发言下面已经画了图。
              再挂一张「汇总：收齐 1/1」只是把同一件事说两遍。 */
@@ -9821,6 +9867,23 @@
          之外；这张卡只负责让用户不用手动翻。 */
       const runCard = roomRunCard(entries, artifacts, lastArtifactIdx);
       if (runCard) box.insertBefore(runCard, note.nextSibling);
+      if (oldFails.length) {
+        const oldRounds = new Set(oldFails.map((e) => {
+          const idx = entries.indexOf(e);
+          return idx >= 0 ? (roundOf[idx] || 0) : 0;
+        })).size;
+        const det = document.createElement("details");
+        det.className = "room-old-fails";
+        const sum = document.createElement("summary");
+        sum.className = "room-old-fails-sum";
+        sum.textContent = t("roomOldFailsSummary", { n: String(oldRounds) });
+        det.appendChild(sum);
+        const oldBody = document.createElement("div");
+        oldBody.className = "room-old-fails-body";
+        for (const oe of oldFails) renderRoomStageDone(oe, oldBody);
+        det.appendChild(oldBody);
+        box.insertBefore(det, runCard ? runCard.nextSibling : note.nextSibling);
+      }
       const nextBar = roomNextStepBar(entries, lastArtifactIdx >= 0 ? artifacts[lastArtifactIdx] : null);
       if (nextBar) box.appendChild(nextBar);
       return entries;
@@ -10448,7 +10511,8 @@
         item.className = "ri-item" + (r.enabled === false ? " ri-item-off" : "");
         const prompt = document.createElement("div");
         prompt.className = "ri-prompt";
-        prompt.textContent = r.prompt || r.id;
+        prompt.textContent = routinePlainNameOf(r);
+        if (r.prompt) prompt.title = String(r.prompt).replace(/\s+/g, " ").trim();
         item.appendChild(prompt);
         const meta = document.createElement("div");
         meta.className = "ri-meta";
@@ -10536,7 +10600,8 @@
         item.className = "ri-item ri-item-archived";
         const prompt = document.createElement("div");
         prompt.className = "ri-prompt";
-        prompt.textContent = r.prompt || r.id;
+        prompt.textContent = routinePlainNameOf(r);
+        if (r.prompt) prompt.title = String(r.prompt).replace(/\s+/g, " ").trim();
         item.appendChild(prompt);
         const meta = document.createElement("div");
         meta.className = "ri-meta";
@@ -11228,6 +11293,294 @@
     function workbenchApi() {
       return (window.__bitbotWorkbench) || null;
     }
+
+    /* ---- 第 137 轮（第八轮走查 G-05/G-06/G-07）---------------------------------
+       G-06：「待发」全站唯一定义 = 可发但未发（已进微信草稿箱 + 本机已排版）。
+       欢迎主按钮、指挥台、今日卡、待发清单都调同一个 pendingInventoryOf(board)。 */
+    function pendingInventoryOf(board) {
+      try {
+        const hb = window.__bitbotHumanBoard;
+        if (hb && typeof hb.pendingInventory === "function") return hb.pendingInventory(board || {});
+      } catch (_) { /* 走下面兜底 */ }
+      const b0 = board && typeof board === "object" ? board : {};
+      const rows = [];
+      for (const k of ["need_you", "bot_doing", "done"]) {
+        if (Array.isArray(b0[k])) rows.push(...b0[k]);
+      }
+      const items = rows.filter((r) => r && (r.id || r.title)).map((r) => {
+        const st = String(r.status || "");
+        const who = String(r.who || "");
+        const box = /已在微信草稿箱/.test(st) || who === "you";
+        const local = /本机已排版|本机待发/.test(st);
+        return {
+          id: String(r.id || ""), title: String(r.title || r.id || "未命名").trim(),
+          state: box ? "draft_box" : (local ? "local_ready" : (who === "done" ? "published" : "writing")),
+          label: box ? "已进微信草稿箱" : (local ? "本机已排版" : (who === "done" ? "已发布" : "还在写")),
+          bucket: (box || local) ? "pending" : (who === "done" ? "done" : "writing"),
+          raw_status: st, detail: String(r.detail || ""), you_do: String(r.you_do || ""),
+        };
+      });
+      const pending = items.filter((x) => x.bucket === "pending");
+      const cnt = (st) => items.filter((x) => x.state === st).length;
+      const inv = {
+        ok: true, total: pending.length, pending, items,
+        draft_box: cnt("draft_box"), local_ready: cnt("local_ready"), broken: cnt("broken"),
+        writing: cnt("writing"), published: cnt("published"), removed: cnt("removed"),
+      };
+      inv.summary = "可发但未发：已进微信草稿箱 " + inv.draft_box + " · 本机已排版 " + inv.local_ready;
+      return inv;
+    }
+
+    function routinePlainNameOf(r) {
+      try {
+        const api = window.__bitbotRoutineName;
+        if (api && typeof api.routinePlainName === "function") return api.routinePlainName(r || {});
+      } catch (_) { /* 兜底 */ }
+      const row = r || {};
+      const raw = String(row.name || row.title || row.prompt || row.id || "定时任务").replace(/\s+/g, " ").trim();
+      return raw.length > 18 ? raw.slice(0, 17) + "…" : raw;
+    }
+
+    /* G-05/G-06：欢迎主按钮点开的「待发清单」——点数字看到的就是那 N 篇。 */
+    async function openPendingSheet() {
+      const modal = document.getElementById("pending-sheet");
+      const title = document.getElementById("pending-sheet-title");
+      const summary = document.getElementById("pending-sheet-summary");
+      const body = document.getElementById("pending-sheet-body");
+      if (!modal || !body) return;
+      modal.style.display = "flex";
+      body.textContent = t("pendingSheetLoading");
+      let board = null;
+      try {
+        if (window.bitbot && window.bitbot.wx && window.bitbot.wx.board) board = await window.bitbot.wx.board();
+      } catch (_) { board = null; }
+      if (!board || board.ok === false) {
+        if (title) title.textContent = t("pendingSheetTitle");
+        if (summary) summary.textContent = "";
+        body.textContent = t("pendingSheetUnreadable");
+        return;
+      }
+      const inv = pendingInventoryOf(board);
+      if (title) title.textContent = t("pendingSheetTitleN", { n: String(inv.total) });
+      if (summary) summary.textContent = t("pendingSheetSummaryNote", { s: inv.summary });
+      body.textContent = "";
+      const section = (label, rows, cls) => {
+        if (!rows.length) return;
+        const sec = document.createElement("section");
+        sec.className = "ps-section " + (cls || "");
+        const h = document.createElement("div");
+        h.className = "ps-sec-head";
+        h.textContent = t("pendingSecHead", { label: label, n: String(rows.length) });
+        sec.appendChild(h);
+        for (const it of rows) {
+          const row = document.createElement("div");
+          row.className = "ps-row";
+          row.dataset.state = it.state || "";
+          const main = document.createElement("div");
+          main.className = "ps-main";
+          const tEl = document.createElement("div");
+          tEl.className = "ps-title";
+          tEl.textContent = it.title;
+          main.appendChild(tEl);
+          const meta = document.createElement("div");
+          meta.className = "ps-meta";
+          meta.textContent = it.label + (it.detail ? " · " + it.detail : "") + (it.you_do ? " · " + it.you_do : "");
+          main.appendChild(meta);
+          row.appendChild(main);
+          const chip = document.createElement("span");
+          chip.className = "ps-chip ps-chip-" + (it.state || "writing");
+          chip.textContent = it.label;
+          row.appendChild(chip);
+          if (it.id && typeof window.__bbOpenWxArticlePreview === "function") {
+            const b = document.createElement("button");
+            b.type = "button";
+            b.className = "bb-btn bb-btn-sm";
+            b.textContent = t("pendingPreviewBtn");
+            b.addEventListener("click", () => {
+              window.__bbOpenWxArticlePreview(it.id, it.title).catch(() => {});
+            });
+            row.appendChild(b);
+          }
+          sec.appendChild(row);
+        }
+        body.appendChild(sec);
+      };
+      section(t("pendingSecPending"), inv.pending || [], "ps-pending");
+      if (!inv.total) {
+        const empty = document.createElement("div");
+        empty.className = "ps-empty";
+        empty.textContent = t("pendingEmpty");
+        body.appendChild(empty);
+      }
+      section(t("pendingSecBlocked"), (inv.items || []).filter((x) => x.bucket === "blocked"), "ps-blocked");
+      section(t("pendingSecWriting"), (inv.items || []).filter((x) => x.bucket === "writing"), "ps-writing");
+      section(t("pendingSecDone"), (inv.items || []).filter((x) => x.bucket === "done"), "ps-done");
+    }
+    window.__bbOpenPendingSheet = openPendingSheet;
+
+    /* G-07：定时器没开启时的黄条 + 一键开启。只认主进程的 alive（daemon.status）。 */
+    async function renderDaemonWarn(el) {
+      if (!el) return;
+      if (!window.bitbot || !window.bitbot.daemon || typeof window.bitbot.daemon.status !== "function") {
+        el.hidden = true;
+        return;
+      }
+      let st = null;
+      try { st = await window.bitbot.daemon.status(); } catch (_) { st = null; }
+      if (!st || st.ok === false) { el.hidden = true; return; }
+      const alive = st.alive === true || !!st.child_pid || st.desktop_sweep === true;
+      if (alive) { el.hidden = true; el.textContent = ""; return; }
+      el.hidden = false;
+      el.dataset.alive = "0";
+      el.textContent = "";
+      const tx = document.createElement("span");
+      tx.className = "dw-text";
+      tx.textContent = t("daemonWarnOff");
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "bb-btn bb-btn-sm dw-btn";
+      btn.textContent = t("daemonWarnTurnOn");
+      btn.addEventListener("click", async () => {
+        if (btn.disabled) return;
+        btn.disabled = true;
+        btn.textContent = t("daemonWarnTurningOn");
+        let r = null;
+        try { r = await window.bitbot.daemon.ensure(); } catch (_) { r = null; }
+        await new Promise((res) => setTimeout(res, 600));
+        if (r && r.ok) {
+          if (typeof cmdToast === "function") cmdToast(t("daemonWarnOnToast"));
+          await renderDaemonWarn(el);
+        } else {
+          btn.disabled = false;
+          btn.textContent = t("daemonWarnTurnOn");
+          if (typeof cmdToast === "function") cmdToast(t("daemonWarnFail", { r: (r && (r.reason || r.error)) || t("daemonUnknownReason") }), "warn");
+        }
+      });
+      el.appendChild(tx);
+      el.appendChild(btn);
+    }
+    window.__bbRenderDaemonWarn = renderDaemonWarn;
+
+    /* G-07：「查看全部定时任务」打开的是这份真实清单页，不再落回群聊。 */
+    async function openRoutineSheet() {
+      const modal = document.getElementById("routine-sheet");
+      const body = document.getElementById("routine-sheet-body");
+      const warn = document.getElementById("routine-sheet-warn");
+      if (!modal || !body) return;
+      modal.style.display = "flex";
+      body.textContent = t("routineSheetLoading");
+      renderDaemonWarn(warn).catch(() => {});
+      let routines = [];
+      let rooms = [];
+      try {
+        const r = window.bitbot && window.bitbot.routines && window.bitbot.routines.list
+          ? await window.bitbot.routines.list({ all: true })
+          : null;
+        routines = (r && Array.isArray(r.routines)) ? r.routines : [];
+      } catch (_) { routines = []; }
+      try {
+        const rv = window.bitbot && window.bitbot.rooms && window.bitbot.rooms.list
+          ? await window.bitbot.rooms.list()
+          : null;
+        rooms = roomsListFromView(rv);
+      } catch (_) { rooms = []; }
+      const roomById = {};
+      for (const rm of rooms) if (rm && rm.id) roomById[String(rm.id)] = rm;
+      const groups = [];
+      const byKey = {};
+      for (const rr of routines) {
+        if (!rr || rr.archived === true) continue;
+        const rid = String(rr.room_id || "__host__");
+        if (!byKey[rid]) {
+          byKey[rid] = {
+            id: rid === "__host__" ? "" : rid,
+            title: rid === "__host__" ? t("cmdDutyHostGroup")
+              : String((roomById[rid] && roomById[rid].title) || t("routineSheetRoomFallback")),
+            rows: [],
+          };
+          groups.push(byKey[rid]);
+        }
+        byKey[rid].rows.push(rr);
+      }
+      body.textContent = "";
+      if (!groups.length) {
+        const empty = document.createElement("div");
+        empty.className = "rs-empty";
+        empty.textContent = t("routineSheetEmpty");
+        body.appendChild(empty);
+        return;
+      }
+      for (const g of groups) {
+        const sec = document.createElement("section");
+        sec.className = "rs-group";
+        const h = document.createElement("div");
+        h.className = "rs-group-head";
+        h.textContent = t("routineSheetGroupLine", { t: g.title, n: String(g.rows.length) });
+        sec.appendChild(h);
+        for (const r of g.rows) {
+          const row = document.createElement("div");
+          row.className = "rs-row" + (r.enabled === false ? " is-off" : "");
+          const main = document.createElement("div");
+          main.className = "rs-main";
+          const nm = document.createElement("div");
+          nm.className = "rs-name";
+          nm.textContent = routinePlainNameOf(r);
+          const rawPrompt = String(r.prompt || "").replace(/\s+/g, " ").trim();
+          if (rawPrompt) nm.title = rawPrompt;
+          main.appendChild(nm);
+          const meta = document.createElement("div");
+          meta.className = "rs-meta";
+          const bits = [];
+          if (r.enabled === false) bits.push(t("routineSheetPaused"));
+          if (r.next_due_label) bits.push(t("routineSheetNext", { t: r.next_due_label }));
+          else if (r.once_done && r.last_fired_label) bits.push(t("routineSheetDoneAt", { t: r.last_fired_label }));
+          else if (r.once_done) bits.push(t("routineSheetDone"));
+          else bits.push(t("routineSheetNever"));
+          if (r.cron) bits.push(String(r.cron));
+          meta.textContent = bits.join(" · ");
+          main.appendChild(meta);
+          row.appendChild(main);
+          if (g.id) {
+            const go = document.createElement("button");
+            go.type = "button";
+            go.className = "bb-btn bb-btn-sm rs-go";
+            go.textContent = t("routineSheetManage");
+            go.addEventListener("click", async () => {
+              modal.style.display = "none";
+              try {
+                const ctx = window.__appRailCtx;
+                if (typeof window.__bitbotOpenRoom === "function" && roomById[g.id]) await window.__bitbotOpenRoom(roomById[g.id]);
+                if (ctx && typeof ctx.openRoomRail === "function") await Promise.resolve(ctx.openRoomRail());
+                if (ctx && typeof ctx.setRoomRailTab === "function") ctx.setRoomRailTab("routines");
+              } catch (_) { /* 失败就留在原处 */ }
+            });
+            row.appendChild(go);
+          }
+          sec.appendChild(row);
+        }
+        body.appendChild(sec);
+      }
+    }
+    window.__bbOpenRoutineSheet = openRoutineSheet;
+
+    /* 绑定待发/定时任务清单的关闭、刷新、去群聊按钮（弹层已在 DOM 里）。 */
+    try {
+      const ps = document.getElementById("pending-sheet");
+      const psClose = document.getElementById("pending-sheet-close");
+      if (psClose) psClose.addEventListener("click", () => { if (ps) ps.style.display = "none"; });
+      if (ps) ps.addEventListener("click", (ev) => { if (ev.target === ps) ps.style.display = "none"; });
+      const psRefresh = document.getElementById("pending-sheet-refresh");
+      if (psRefresh) psRefresh.addEventListener("click", () => { openPendingSheet().catch(() => {}); });
+      const psRoom = document.getElementById("pending-sheet-room");
+      if (psRoom) psRoom.addEventListener("click", () => {
+        if (ps) ps.style.display = "none";
+        openContentWorkbench().catch(() => {});
+      });
+      const rs = document.getElementById("routine-sheet");
+      const rsClose = document.getElementById("routine-sheet-close");
+      if (rsClose) rsClose.addEventListener("click", () => { if (rs) rs.style.display = "none"; });
+      if (rs) rs.addEventListener("click", (ev) => { if (ev.target === rs) rs.style.display = "none"; });
+    } catch (_) { /* 弹层不在也不拦主流程 */ }
 
     /* 首图缩略图：渲染层不知道仓库在哪，只能请主进程读
        data/wechat-mp/articles/<id>/cards/cover-01.png 并回 data URL。
@@ -11984,15 +12337,20 @@
       const felt = workbenchApi().feltLoopView
         ? workbenchApi().feltLoopView(board || { ok: false })
         : null;
+      /* 第 137 轮（第八轮走查 G-05/G-06）：主 CTA 不再落进旧红卡扎堆的群聊；
+         数字改读全站唯一定义 pendingInventoryOf(board)（可发但未发），
+         点它直接打开待发清单看这 N 篇。 */
+      const inv = pendingInventoryOf(board || { ok: false });
+      const pendingN = inv && inv.ok !== false ? Number(inv.total) || 0 : needN;
       if (hit) {
-        /* 第 123 轮（走查 F-01）：它落的是最近一次团队群聊，不是另一个工作台页面，
-           按钮上如实说「打开最近的内容群聊」，别让新用户以为是空工作台。 */
-        btn.textContent = needN > 0
-          ? ("打开最近的内容群聊 · " + needN + " 篇待发")
+        btn.textContent = pendingN > 0
+          ? ("查看待发清单 · " + pendingN + " 篇待发")
           : "打开最近的内容群聊";
-        btn.title = "回到上一次内容团队的群聊，接着做或重新说一句";
-        btn.dataset.mode = "enter";
-        btn.dataset.needYou = String(needN);
+        btn.title = pendingN > 0
+          ? "打开待发清单：点开就是这 " + pendingN + " 篇（已进草稿箱 / 本机已排版）"
+          : "回到上一次内容团队的群聊，接着做或重新说一句";
+        btn.dataset.mode = pendingN > 0 ? "pending" : "enter";
+        btn.dataset.needYou = String(pendingN);
         btn.dataset.level = felt ? String(felt.level) : "";
       } else {
         btn.textContent = t("mkTeamBtn");
@@ -24712,6 +25070,41 @@
         cmdDutyUnknownTime: "（时间未知）",
         cmdDutyScope: "当前团队 {s} 条 · 全部 {t} 条",
         cmdDutyTotal: "全部 {t} 条",
+
+        pendingSheetTitle: "待发清单",
+        pendingSheetTitleN: "待发清单 · {n} 篇待发",
+        pendingSheetClose: "关闭",
+        pendingSheetRoom: "去内容群聊接着做",
+        pendingSheetRefresh: "刷新",
+        pendingSheetLoading: "正在读取稿件…",
+        pendingSheetUnreadable: "暂时读不到稿件进度。先去内容群聊看看，或稍后点刷新。",
+        pendingSheetSummaryNote: "{s}。下面把所有稿件状态列全，只有「待发」计进这个数。",
+        pendingSecHead: "{label}（{n}）",
+        pendingSecPending: "待发 · 可发但未发",
+        pendingSecBlocked: "缺件 · 补图/补封面后才算",
+        pendingSecWriting: "还在写",
+        pendingSecDone: "已发布 / 已归档",
+        pendingEmpty: "现在没有待发的稿子。去内容群聊说一句要写什么。",
+        pendingPreviewBtn: "看稿",
+        daemonWarnOff: "定时任务没开启，任务不会按时跑",
+        daemonWarnTurnOn: "一键开启",
+        daemonWarnTurningOn: "正在开启…",
+        daemonWarnOnToast: "定时器已开启，任务会按时跑。",
+        daemonWarnFail: "没开起来：{r}",
+        daemonUnknownReason: "未知原因",
+        routineSheetTitle: "全部定时任务",
+        routineSheetClose: "关闭",
+        routineSheetLoading: "正在读取定时任务…",
+        routineSheetEmpty: "现在没有定时任务。",
+        routineSheetManage: "去管理",
+        routineSheetPaused: "已暂停",
+        routineSheetNext: "下次 {t}",
+        routineSheetDoneAt: "已完成 {t}",
+        routineSheetDone: "已完成",
+        routineSheetNever: "还没排上",
+        routineSheetRoomFallback: "群聊",
+        routineSheetGroupLine: "{t} · {n} 条",
+        roomOldFailsSummary: "历史 {n} 轮没跑通（点开看）",
         cmdArchivedBadge: "已归档",
         cmdReview: "复盘",
         cmdReviewEmpty: "还没有完成的批次",
@@ -24760,7 +25153,7 @@
         cmdActiveTitle: "要你拍板",
         cmdRunningTitle: "在跑的",
         cmdDoneTitle: "已完成",
-        cmdArtifactsTitle: "最近成稿",
+        cmdArtifactsTitle: "待发清单",
         cmdMoreCount: "还有 {n} 件",
         appRailAria: "主导航",
         appDomainChat: "对话",
@@ -26860,7 +27253,7 @@
         cmdFailedState: "沒跑通",
         cmdDutyConfig: "管理",
         cmdDutyPickRoom: "選擇團隊",
-        cmdDutyGoConfig: "管理目前團隊的定時任務",
+        cmdDutyGoConfig: "查看全部定時任務",
         cmdDutyNext: "下次",
         cmdDutyDone: "上次",
         cmdDutyNever: "還沒跑過",
@@ -26868,6 +27261,41 @@
         cmdDutyUnknownTime: "（時間未知）",
         cmdDutyScope: "目前團隊 {s} 條 · 全部 {t} 條",
         cmdDutyTotal: "全部 {t} 條",
+
+        pendingSheetTitle: "待發清單",
+        pendingSheetTitleN: "待發清單 · {n} 篇待發",
+        pendingSheetClose: "關閉",
+        pendingSheetRoom: "去內容群聊接著做",
+        pendingSheetRefresh: "重新整理",
+        pendingSheetLoading: "正在讀取稿件…",
+        pendingSheetUnreadable: "暫時讀不到稿件進度。先去內容群聊看看，或稍後點重新整理。",
+        pendingSheetSummaryNote: "{s}。下面把所有稿件狀態列全，只有「待發」計進這個數。",
+        pendingSecHead: "{label}（{n}）",
+        pendingSecPending: "待發 · 可發但未發",
+        pendingSecBlocked: "缺件 · 補圖/補封面後才算",
+        pendingSecWriting: "還在寫",
+        pendingSecDone: "已發佈 / 已歸檔",
+        pendingEmpty: "現在沒有待發的稿子。去內容群聊說一句要寫什麼。",
+        pendingPreviewBtn: "看稿",
+        daemonWarnOff: "定時任務沒開啟，任務不會按時跑",
+        daemonWarnTurnOn: "一鍵開啟",
+        daemonWarnTurningOn: "正在開啟…",
+        daemonWarnOnToast: "定時器已開啟，任務會按時跑。",
+        daemonWarnFail: "沒開起來：{r}",
+        daemonUnknownReason: "未知原因",
+        routineSheetTitle: "全部定時任務",
+        routineSheetClose: "關閉",
+        routineSheetLoading: "正在讀取定時任務…",
+        routineSheetEmpty: "現在沒有定時任務。",
+        routineSheetManage: "去管理",
+        routineSheetPaused: "已暫停",
+        routineSheetNext: "下次 {t}",
+        routineSheetDoneAt: "已完成 {t}",
+        routineSheetDone: "已完成",
+        routineSheetNever: "還沒排上",
+        routineSheetRoomFallback: "群聊",
+        routineSheetGroupLine: "{t} · {n} 條",
+        roomOldFailsSummary: "歷史 {n} 輪沒跑通（點開看）",
         cmdArchivedBadge: "已歸檔",
         cmdReview: "復盤",
         cmdReviewEmpty: "還沒有完成的批次",
@@ -26916,7 +27344,7 @@
         cmdActiveTitle: "要你拍板",
         cmdRunningTitle: "在跑的",
         cmdDoneTitle: "已完成",
-        cmdArtifactsTitle: "最近成稿",
+        cmdArtifactsTitle: "待發清單",
         cmdMoreCount: "還有 {n} 件",
         appRailAria: "主導航",
         appDomainChat: "對話",
@@ -29016,7 +29444,7 @@
         cmdFailedState: "Failed",
         cmdDutyConfig: "Manage",
         cmdDutyPickRoom: "Team",
-        cmdDutyGoConfig: "Manage this team's scheduled tasks",
+        cmdDutyGoConfig: "View all scheduled tasks",
         cmdDutyNext: "Next",
         cmdDutyDone: "Last",
         cmdDutyNever: "Never ran",
@@ -29024,6 +29452,41 @@
         cmdDutyUnknownTime: "(time unknown)",
         cmdDutyScope: "This team {s} · all {t}",
         cmdDutyTotal: "All teams {t}",
+
+        pendingSheetTitle: "Pending posts",
+        pendingSheetTitleN: "Pending posts · {n}",
+        pendingSheetClose: "Close",
+        pendingSheetRoom: "Back to the content group",
+        pendingSheetRefresh: "Refresh",
+        pendingSheetLoading: "Loading posts…",
+        pendingSheetUnreadable: "Can't read post progress right now. Open the content group or try Refresh.",
+        pendingSheetSummaryNote: "{s}. All post states are listed below; only Pending counts toward this number.",
+        pendingSecHead: "{label} ({n})",
+        pendingSecPending: "Pending · ready but unpublished",
+        pendingSecBlocked: "Missing pieces · fix before publishing",
+        pendingSecWriting: "Still writing",
+        pendingSecDone: "Published / Archived",
+        pendingEmpty: "No pending posts right now. Tell the content group what to write.",
+        pendingPreviewBtn: "Preview",
+        daemonWarnOff: "Scheduled tasks are off — they won't run on time",
+        daemonWarnTurnOn: "Turn on",
+        daemonWarnTurningOn: "Starting…",
+        daemonWarnOnToast: "Scheduler is on; tasks will run on time.",
+        daemonWarnFail: "Couldn't start: {r}",
+        daemonUnknownReason: "unknown reason",
+        routineSheetTitle: "All scheduled tasks",
+        routineSheetClose: "Close",
+        routineSheetLoading: "Loading scheduled tasks…",
+        routineSheetEmpty: "No scheduled tasks yet.",
+        routineSheetManage: "Manage",
+        routineSheetPaused: "Paused",
+        routineSheetNext: "Next {t}",
+        routineSheetDoneAt: "Done {t}",
+        routineSheetDone: "Done",
+        routineSheetNever: "Not scheduled yet",
+        routineSheetRoomFallback: "Group",
+        routineSheetGroupLine: "{t} · {n}",
+        roomOldFailsSummary: "{n} earlier runs failed (click to view)",
         cmdArchivedBadge: "Archived",
         cmdReview: "Review",
         cmdReviewEmpty: "Nothing completed yet",
@@ -29072,7 +29535,7 @@
         cmdActiveTitle: "Needs you",
         cmdRunningTitle: "Running",
         cmdDoneTitle: "Completed",
-        cmdArtifactsTitle: "Recent drafts",
+        cmdArtifactsTitle: "Pending posts",
         cmdMoreCount: "{n} more",
         appRailAria: "Main navigation",
         appDomainChat: "Chat",
@@ -32193,7 +32656,10 @@
         document.addEventListener("click", (ev) => {
           const wbCta = ev.target && ev.target.closest && ev.target.closest("#welcome-workbench-cta");
           if (wbCta) {
-            openContentWorkbench().catch((e) => {
+            const act = wbCta.dataset.mode === "pending"
+              ? openPendingSheet()
+              : openContentWorkbench();
+            Promise.resolve(act).catch((e) => {
               cmdToast && cmdToast(String(e && e.message ? e.message : e), "warn");
             });
             return;
