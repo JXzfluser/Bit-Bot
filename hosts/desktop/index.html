@@ -1144,6 +1144,20 @@
         <div id="ca-meta" class="ca-meta" role="status" aria-live="polite"></div>
       </div>
     </div>
+    <!-- 第 130 轮：启用助理/插件前的白话权限确认 —— 逐项列出，勾了才授权。 -->
+    <div id="ca-perm-modal" class="bb-modal bb-raise" role="dialog" aria-modal="true" aria-labelledby="ca-perm-title">
+      <div class="bb-sheet bb-sheet-sm">
+        <div class="bb-sheet-title" id="ca-perm-title" data-i18n="caPermTitle">允许这个助理使用这些权限？</div>
+        <div id="ca-perm-target" class="bb-note"></div>
+        <div class="bb-sheet-note" data-i18n="caPermIntro">启用前逐项确认它要用的能力；只授权你勾选的，不想给就点「先不启用」。</div>
+        <div id="ca-perm-list" class="ca-perm-list"></div>
+        <div id="ca-perm-hint" class="bb-sheet-note ca-perm-hint" role="status" aria-live="polite"></div>
+        <div class="bb-actions">
+          <button type="button" id="ca-perm-cancel" class="bb-btn" data-i18n="caPermCancel">先不启用</button>
+          <button type="button" id="ca-perm-ok" class="bb-btn bb-btn-primary" data-i18n="caPermOk">允许并启用</button>
+        </div>
+      </div>
+    </div>
     <!-- GP-120/121 (§2.2/§2.3): Edit Profile / Create Bot dialog. Fields match
          the reference: 名称 / 标签 / 描述 / 头像 (create also asks Job). The
          renderer only collects text — the Host store is written by the kernel's
@@ -21971,6 +21985,88 @@
       const k = CA_PERM_KEYS[String(p || "")];
       return k ? wavegT(k) : String(p || "");
     }
+    /* 第 130 轮：把 cron 说成人话（只认常见的每天/每周；认不出原样显示不瞎猜）。 */
+    function caRoutineWhen(cron) {
+      const raw = String(cron || "").trim();
+      const p = raw.split(/\s+/);
+      if (p.length !== 5) return raw;
+      const [mi, hr, dom, mon, dow] = p;
+      if (!/^\d+$/.test(mi) || !/^\d+$/.test(hr)) return raw;
+      const hh = String(hr).padStart(2, "0");
+      const mm = String(mi).padStart(2, "0");
+      const at = hh + ":" + mm;
+      if (dom === "*" && mon === "*" && dow === "*") {
+        return wavegLang === "en" ? "Daily " + at : "每天 " + at;
+      }
+      if (dom === "*" && mon === "*" && /^[0-6]$/.test(dow)) {
+        const d = Number(dow);
+        if (wavegLang === "en") return ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d] + " " + at;
+        const w = ["日", "一", "二", "三", "四", "五", "六"][d];
+        return "每周" + w + " " + at;
+      }
+      return raw;
+    }
+    function caRoutineSummary(pack) {
+      const rs = pack && pack.assistant && Array.isArray(pack.assistant.routines) ? pack.assistant.routines : [];
+      if (!rs.length) return "";
+      return rs.map((r) => String(r.title || "") + " · " + caRoutineWhen(r.cron)).join("；");
+    }
+    /* 第 130 轮：启用前白话权限确认（Promise 返回 { allowed, permissions }）。 */
+    function openCaPermConfirm(p) {
+      return new Promise((resolve) => {
+        const modal = document.getElementById("ca-perm-modal");
+        const list = document.getElementById("ca-perm-list");
+        const hint = document.getElementById("ca-perm-hint");
+        const target = document.getElementById("ca-perm-target");
+        const okBtn = document.getElementById("ca-perm-ok");
+        const cancelBtn = document.getElementById("ca-perm-cancel");
+        if (!modal || !list) { resolve({ allowed: true, permissions: p.permissions || [] }); return; }
+        const perms = Array.isArray(p.permissions) ? p.permissions : [];
+        const job = p.assistant && p.assistant.job ? " · " + p.assistant.job : "";
+        if (target) target.textContent = (p.name || p.id) + job;
+        list.textContent = "";
+        if (!perms.length) {
+          const none = document.createElement("div");
+          none.className = "ca-sub";
+          none.textContent = wavegT("caPermNone");
+          list.appendChild(none);
+        }
+        const boxes = [];
+        for (const perm of perms) {
+          const row = document.createElement("label");
+          row.className = "ca-perm-row";
+          const cb = document.createElement("input");
+          cb.type = "checkbox";
+          cb.value = String(perm);
+          cb.checked = true;
+          cb.addEventListener("change", () => { if (hint) hint.textContent = ""; });
+          const tx = document.createElement("span");
+          tx.textContent = caPermPlain(perm);
+          row.append(cb, tx);
+          list.appendChild(row);
+          boxes.push(cb);
+        }
+        if (hint) hint.textContent = "";
+        const done = (res) => {
+          modal.style.display = "none";
+          document.removeEventListener("keydown", onKey, true);
+          resolve(res);
+        };
+        const onKey = (ev) => { if (ev.key === "Escape") { ev.preventDefault(); done({ allowed: false, permissions: [] }); } };
+        document.addEventListener("keydown", onKey, true);
+        okBtn.onclick = () => {
+          const picked = boxes.filter((b) => b.checked).map((b) => String(b.value));
+          if (picked.length < perms.length) {
+            if (hint) hint.textContent = wavegT("caPermRequireAll");
+            return;
+          }
+          done({ allowed: true, permissions: picked });
+        };
+        cancelBtn.onclick = () => done({ allowed: false, permissions: [] });
+        modal.style.display = "flex";
+        modal.onclick = (ev) => { if (ev.target === modal) done({ allowed: false, permissions: [] }); };
+      });
+    }
     /* 第 127 轮：用助理包开一条新对话 —— 新会话 + 开场白落进对话 + 回到输入框。 */
     async function openAssistantPackChat(p) {
       if (!p || !p.id) return;
@@ -22050,6 +22146,8 @@
         if (p.description) bits.push(p.description);
         if (job) bits.push(wavegT("caBuiltinJob") + job);
         if (perms) bits.push(wavegT("caBuiltinPerms") + perms);
+        const rsSum = caRoutineSummary(p);
+        if (rsSum) bits.push(wavegT("caRoutineLabel") + rsSum);
         desc.textContent = bits.join(" · ");
         info.append(name, desc);
         row.appendChild(info);
@@ -22086,9 +22184,11 @@
           ? packInfo.permission_labels.join(" / ")
           : ((p.permissions || []).map(caPermPlain).join(" / ") || "—");
         const job = packInfo && packInfo.assistant && packInfo.assistant.job ? packInfo.assistant.job : "";
+        const rsSum = caRoutineSummary(packInfo);
         meta.textContent = (job ? wavegT("caBuiltinJob") + job + "  ·  " : "") +
           (p.enabled ? wavegT("caLocalEnabled") : wavegT("caLocalDisabled")) +
-          "  ·  " + wavegT("caBuiltinPerms") + plainPerms;
+          "  ·  " + wavegT("caBuiltinPerms") + plainPerms +
+          (rsSum ? "  ·  " + wavegT("caRoutineLabel") + rsSum : "");
         info.append(name, meta);
         const actions = document.createElement("div");
         actions.style.display = "flex";
@@ -22103,13 +22203,17 @@
           main.disabled = true;
           caLocalMsg(wavegT("caLocalWorking"));
           try {
-            const r = p.enabled
-              ? await window.bitbot.plugins.manifest.disable({ id: p.id })
-              : await (async () => {
-                  const g = await window.bitbot.plugins.manifest.grant({ id: p.id, permissions: p.permissions || [] });
-                  if (!g || !g.ok) return g;
-                  return window.bitbot.plugins.manifest.enable({ id: p.id });
-                })();
+            let r;
+            if (p.enabled) {
+              r = await window.bitbot.plugins.manifest.disable({ id: p.id });
+            } else {
+              /* 第 130 轮：启用前逐项白话确认，只授予用户勾选的权限。 */
+              const ans = await openCaPermConfirm(p);
+              if (!ans || !ans.allowed) { main.disabled = false; return; }
+              const g = await window.bitbot.plugins.manifest.grant({ id: p.id, permissions: ans.permissions });
+              if (g && g.ok) r = await window.bitbot.plugins.manifest.enable({ id: p.id });
+              else r = g;
+            }
             if (!r || !r.ok) caLocalMsg((r && r.error) || "plugin_failed");
             await refreshLocalPlugins();
           } catch (err) {
@@ -24094,6 +24198,13 @@
         caPackChat: "用它开聊",
         caPackChatOpening: "已开好这个助理的对话，直接说要做什么。",
         caPackChatFail: "没开成对话，请再试一次。",
+        caPermTitle: "允许这个助理使用这些权限？",
+        caPermIntro: "启用前逐项确认它要用的能力；只授权你勾选的，不想给就点「先不启用」。",
+        caPermOk: "允许并启用",
+        caPermCancel: "先不启用",
+        caPermNone: "它不需要额外权限，直接启用就行。",
+        caPermRequireAll: "要启用它，需要把列出的权限都允许；不想给就点「先不启用」。",
+        caRoutineLabel: "定时：",
         sessToday: "今天",
         sessYesterday: "昨天",
         sessEarlier: "更早",
@@ -26221,6 +26332,13 @@
         caPackChat: "用它開聊",
         caPackChatOpening: "已開好這個助理的對話，直接說要做什麼。",
         caPackChatFail: "沒開成對話，請再試一次。",
+        caPermTitle: "允許這個助理使用這些權限？",
+        caPermIntro: "啟用前逐項確認它要用的能力；只授權你勾選的，不想給就點「先不啟用」。",
+        caPermOk: "允許並啟用",
+        caPermCancel: "先不啟用",
+        caPermNone: "它不需要額外權限，直接啟用就行。",
+        caPermRequireAll: "要啟用它，需要把列出的權限都允許；不想給就點「先不啟用」。",
+        caRoutineLabel: "定時：",
         sessToday: "今天",
         sessYesterday: "昨天",
         sessEarlier: "更早",
@@ -28344,6 +28462,13 @@
         caPackChat: "Chat with it",
         caPackChatOpening: "Opened a chat for this assistant — just say what you need.",
         caPackChatFail: "Couldn't open a chat. Please try again.",
+        caPermTitle: "Allow this assistant to use these permissions?",
+        caPermIntro: "Confirm each capability before enabling; only what you tick is granted. Not comfortable? Tap Not now.",
+        caPermOk: "Allow and enable",
+        caPermCancel: "Not now",
+        caPermNone: "It needs no extra permissions — enable it directly.",
+        caPermRequireAll: "To enable it, all listed permissions must be allowed. If not, tap Not now.",
+        caRoutineLabel: "Schedule: ",
         sessToday: "Today",
         sessYesterday: "Yesterday",
         sessEarlier: "Earlier",

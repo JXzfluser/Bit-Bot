@@ -177,6 +177,21 @@ function main() {
     "E9 example pack daily-review parses with assistant/routine");
   check(fs.existsSync(path.join(exDir, "skills/daily-review.md")), "E9b example pack ships its skill doc");
 
+  /* 5e) 第 130 轮：启用前白话权限逐项确认 + 定时说人话 */
+  check(html.includes('id="ca-perm-modal"') && html.includes("function openCaPermConfirm(p)") &&
+    html.includes("cb.checked = true") && html.includes('id="ca-perm-list"'),
+    "E10a permission confirm dialog exists with per-permission checkboxes");
+  check(html.includes("const picked = boxes.filter((b) => b.checked)") &&
+    html.includes('if (picked.length < perms.length)') && html.includes('wavegT("caPermRequireAll")') &&
+    html.includes("window.bitbot.plugins.manifest.grant({ id: p.id, permissions: ans.permissions })"),
+    "E10b only ticked permissions are granted; partial selection is refused with plain hint");
+  check(html.includes("if (!ans || !ans.allowed) { main.disabled = false; return; }") &&
+    html.includes('caPermOk: "允许并启用"') && html.includes('caPermCancel: "先不启用"'),
+    "E10c cancel does not grant or enable");
+  check(html.includes("function caRoutineWhen(cron)") && html.includes("function caRoutineSummary(pack)") &&
+    html.includes("caRoutineSummary(packInfo)") && html.includes("caRoutineSummary(p)") && html.includes('caRoutineLabel: "定时："'),
+    "E10d pack rows show human-readable routine summary");
+
   /* 6) 打包清单 */
   const pack = fs.readFileSync(path.join(ROOT, "scripts/pack-box.sh"), "utf8");
   check(pack.includes("assistant_pack.js") && pack.includes("hosts/shared/assistant_packs"), "F1 pack-box copies module + builtin packs dir");
