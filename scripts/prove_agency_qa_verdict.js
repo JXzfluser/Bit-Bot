@@ -40,7 +40,7 @@ if (/kind:\s*"stage_done"[\s\S]{0,800}attempt:/.test(surface)
 if (/className = "room-qa-card"/.test(html)
   && /这?一?步过了|步过了/.test(html)
   && /没跑通/.test(html)
-  && /第 " \+ attempt \+ "\/" \+ maxA/.test(html)) {
+  && /已试 " \+ attempt \+ " 次|第 " \+ attempt \+ " 次尝试/.test(html)) {
   ok("renderRoomStageDone 画 Agency QA Verdict 卡（人话标题）");
 } else {
   bad("renderRoomStageDone", "room-qa-card / 人话 PASS/FAIL / attempt 文案缺失");

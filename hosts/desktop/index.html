@@ -7625,7 +7625,10 @@
       head.textContent = passed
         ? (hopText ? hopText + "过了" : "这一步过了") + (who ? " · " + who : "")
         : (hopText ? hopText + "没跑通" : "这一步没跑通") +
-          (who ? " · " + who : "") + " · 第 " + attempt + "/" + maxA + " 次";
+          (who ? " · " + who : "") +
+          (attempt >= maxA
+            ? " · 已试 " + attempt + " 次，到上限了"
+            : " · 第 " + attempt + " 次尝试（最多 " + maxA + " 次）");
       card.dataset.reason = reason;
       card.dataset.who = who;
       card.appendChild(head);
@@ -23750,7 +23753,7 @@
         roomRerunFailed: "重新执行失败",
         roomTranscriptReadFail: "群聊记录暂时读不到（存储不可读）—— 这不代表群里没有消息，恢复后历史仍在。",
         roomReportHead: "群协作汇总",
-        roomReportCount: "收齐 {r}/{t}",
+        roomReportCount: "交回 {r}/{t} 份",
         roomReportPartial: "未收齐（部分完成）",
         roomReportComplete: "已全部收齐",
         roomReportNone: "无人应答",
@@ -25865,7 +25868,7 @@
         roomRerunFailed: "重新執行失敗",
         roomTranscriptReadFail: "群聊記錄暫時讀不到（儲存不可讀）—— 這不代表群裡沒有訊息，恢復後歷史仍在。",
         roomReportHead: "群協作彙總",
-        roomReportCount: "收齊 {r}/{t}",
+        roomReportCount: "交回 {r}/{t} 份",
         roomReportPartial: "未收齊（部分完成）",
         roomReportComplete: "已全部收齊",
         roomReportNone: "無人應答",
@@ -27975,7 +27978,7 @@
         roomRerunFailed: "Run again failed",
         roomTranscriptReadFail: "Room history is unreadable right now (store unavailable) — that does not mean the room is empty; the messages come back when it recovers.",
         roomReportHead: "Group report",
-        roomReportCount: "collected {r}/{t}",
+        roomReportCount: "returned {r}/{t}",
         roomReportPartial: "incomplete (partial)",
         roomReportComplete: "all collected",
         roomReportNone: "no responders",

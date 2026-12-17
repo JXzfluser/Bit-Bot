@@ -5463,3 +5463,13 @@ check_harness            128/0
 - 真机复验（重启 Electron，CDP 9231，pid 95633）：点需求台轨 → `v16-issues-view=true`、`#im-go-chat` 文案「说一句你想做什么」可见（`shots/2026-12-17-r124-issue-desk-go-chat.png`）；点它后回到对话视图且 `document.activeElement.id === "text"`。
 - 验证：`gate --all` **65/66**（唯一红既存 `prove_publish_handoff_ops` 孤儿 tmxq96yhq）；`prove_copy_contract` 15/0；`prove_agency_qa_verdict` 12/0；`prove_issue_desk` 140/0；`eval_wechat --all` EVAL PASS；`harness_audit` 47/0；`check_harness` 128/0；`moon test` 460/460。
 - 未完成 / 下一轮：① F-11 余项「人味 N / 数据窗口 2h / 收齐 N/N / 交接四行 / 第 3/3 次」——需逐一核对 `prove_content_workbench` / `prove_gp143_orchestration` / 协议解析后改口语化展示层；② F-09 用真实消息会话真机复测删除二步确认；③ 孤儿 `tmxq96yhq` 仍待产品拍板。
+
+## 第 125 轮（2026-12-17）：第六轮走查收尾（F-11 群聊计数/尝试次数 + F-09 真机复核）
+- 三行结论：上一轮 124 轮已提交 `fc64ed66`（需求台入口 + 施工中统一 + F-11 子集），门禁 65/66（仅既存 `prove_publish_handoff_ops` 孤儿）；最大阻塞是群聊里还剩「第 3/3 次」「收齐 0/1」等机器视角计数，F-09 删除二步确认未在真消息会话复测；本轮把 QA 失败卡尝试次数与群汇报计数改人话、真机在真实持久化会话复测删除二步确认生效，门禁仍 65/66、其余全绿。
+- 产品判断候选：A 把「人味 87 / 数据窗口 2h」一起改（落在 `hosts/shared/wechat_pick.js` / `wechat_human_board.js`，属于本轮禁止 stage 的 `wechat_*.js`，且被 `prove_content_workbench` B106 字面量钉住 → 放下一轮请产品拍板）；B 改 `index.html` 内的「第 3/3 次 / 收齐 r/t」并真机复核 F-09（价值高、成本低、可验证）；C 连协议标签「交接四行」一起改（解析依赖「下一棒只做」等标签，风险高，不做）。选 B。
+- 具体改动：
+  1. **F-11 QA 失败卡尝试次数**（`hosts/desktop/index.html` `renderRoomStageDone`）：失败标题由「… · 第 3/3 次」改为到上限时「已试 N 次，到上限了」、未到上限时「第 N 次尝试（最多 M 次）」；同步 `scripts/prove_agency_qa_verdict.js` 标题断言（`已试 " + attempt + " 次|第 " + attempt + " 次尝试`）。
+  2. **F-11 群汇报计数**（`hosts/desktop/index.html` `roomReportCount`）：三语「收齐 {r}/{t}」→ cn/tw「交回 {r}/{t} 份」、en「returned {r}/{t}」，与指挥台「已交回 r/t」口径一致。
+  3. **F-09 真机复核**：打开真实持久化会话 `sess-d057c404`（标题「你好」，4 条消息），操作条渲染 `↩回复 / 😊反应 / ⧉复制 / 🗑删除` 共 4 条删除按钮；点一次立即变「🗑确认删除？」+ `class="is-confirming"` + `data-armed="1"`（截图 `shots/2026-12-17-r125-delete-confirm.png`），未点第二次、未删数据。
+- 验证：`gate --all` **65/66**（唯一红既存 `prove_publish_handoff_ops` 孤儿 tmxq96yhq）；`prove_copy_contract` 15/0；`prove_agency_qa_verdict` 12/0；`eval_wechat --all` EVAL PASS；`harness_audit` 47/0；`check_harness` 128/0；`moon test` 460/460。（单跑 `prove_m29_roomchat` 在本机 43/2，失败项为 preload rooms API / per-entry transcript 环境态，与本轮无关，gate 内通过。）
+- 未完成 / 下一轮：① F-11 余项「人味 N / 数据窗口 Nh」在 `hosts/shared/wechat_pick.js`、`wechat_human_board.js`（本轮边界禁 stage `wechat_*.js`，且 `prove_content_workbench` B106 断言 `数据窗口 41h`），需产品拍板放开边界后同步改展示层白话；②「交接四行 / 下一棒只做」属群交接协议标签，改需同时改 prompt 与解析；③ 孤儿 `tmxq96yhq` 仍待产品拍板；④ `data/` 里走查示例卡 #57 待产品决定清理。

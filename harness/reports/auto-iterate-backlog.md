@@ -674,3 +674,8 @@
 | P2 | 第六轮 F-11 余项：人味 87 / 数据窗口 2h / 收齐 0/1 / 交接四行 / 第 3/3 次 | next | 只改展示层口语化，同步 `prove_content_workbench` / `prove_gp143_orchestration` 断言，协议标签不动 | 走查 F-11 | 产品 + 实现 |
 | P2 | 第六轮 F-09：删除二步确认真机复核（当前会话仅 2 条非持久化消息，未见删除按钮） | next | 用有真实持久化消息的会话复测 `.is-confirming`/4s 复位/二点才删 | 走查 F-09；`index.html` 删除按钮逻辑 | 实现 |
 | P2 | 走查示例卡 #57（历史需求）留在本地需求台 | next | 属本地 data 数据非源码；产品决定清理或标注 | 走查 F-08 | 产品 |
+| P2 | 第六轮 F-11：QA 失败卡「第 3/3 次」与群汇报「收齐 r/t」 | done（第 125 轮） | 失败卡改「已试 N 次，到上限了 / 第 N 次尝试（最多 M 次）」；`roomReportCount` 三语改「交回 {r}/{t} 份 / returned {r}/{t}」；同步 `prove_agency_qa_verdict` 断言 | `prove_agency_qa_verdict` 12/0；`prove_copy_contract` 15/0 | 实现 |
+| P2 | 第六轮 F-09：删除二步确认真机复核 | done（第 125 轮） | 真实会话 sess-d057c404 复测：4 条删除按钮，一点变「🗑确认删除？」+ is-confirming + data-armed=1（未二点、未删数据） | `shots/2026-12-17-r125-delete-confirm.png`；真机 CDP 采样 | 实现 |
+| P2 | 第六轮 F-11 余项：「人味 87 / 数据窗口 2h」展示层白话 | next | 需改 `hosts/shared/wechat_pick.js` / `wechat_human_board.js`（本轮边界禁 stage `wechat_*.js`）并同步 `prove_content_workbench` B106 字面量，待产品拍板 | 走查 F-11；prove_content_workbench:1585 | 产品 + 实现 |
+| P2 | 群交接协议标签「交接四行 / 下一棒只做」 | next | 改需同步 prompt、解析与 fixture，影响面大，单独立项 | 走查 F-11；prove_stage_artifact_contract | 产品 + 实现 |
+| P2 | 走查示例卡 #57 与孤儿题材 tmxq96yhq | next | 均为本地 data 数据，待产品拍板清理 | 走查 F-08；prove_publish_handoff_ops | 产品 |
