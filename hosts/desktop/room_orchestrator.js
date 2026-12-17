@@ -2407,6 +2407,8 @@ function judgeStage(input) {
     out.chars = art.chars;
     const verdict = checkContentRules(art.content, rules, "交付文件");
     if (!verdict.pass) { out.pass = false; out.code = verdict.code; out.reason = verdict.reason; out.items = verdict.items; return out; }
+    if (verdict.warn) out.warn = verdict.warn;
+    if (verdict.soft_handoff) out.soft_handoff = verdict.soft_handoff;
     /* 文件在、字数够，但汇报里的数字可能与文件对不上（2026-12-05）。 */
     const claims = verifyClaims({ text, content: art.content, artifact: art, targetPath: target });
     if (!claims.pass) { out.pass = false; out.code = claims.code; out.reason = claims.reason; return out; }
@@ -2444,6 +2446,8 @@ function judgeStage(input) {
   }
   const verdict = checkContentRules(text, rules, "交付内容");
   if (!verdict.pass) { out.pass = false; out.code = verdict.code; out.reason = verdict.reason; out.items = verdict.items; return out; }
+  if (verdict.warn) out.warn = verdict.warn;
+  if (verdict.soft_handoff) out.soft_handoff = verdict.soft_handoff;
   const claimsText = verifyClaims({ text, content: text, artifact: null, targetPath: target });
   if (!claimsText.pass) { out.pass = false; out.code = claimsText.code; out.reason = claimsText.reason; return out; }
   out.content = text;
@@ -2514,31 +2518,37 @@ function checkContentRules(content, rules, what) {
       return { pass: false, code: "missing_content", items, reason: what + "里缺少「" + String(need) + "」" };
     }
   }
-  /* Agency handoff：契约 require_handoff ⇒ 末尾【交接】四行必须齐，
-     「还缺」不许写「无」。缺卡或空还缺 = 下一棒看不到可开工输入。 */
+  /* 收尾四行（原 Agency handoff）—— 第 133 轮（第七轮价值走查 P0-1）改为软约定：
+     没按格式收尾不再把整棒判死，正文照常验收/落盘，只在 warn 里说明缺收尾。
+     只有 Host 自己的交接解析模块读不到（打包缺文件）才硬失败 —— 那是产品 bug。 */
+  let softHandoff = null;
   if (r.require_handoff) {
     let handoff = null;
+    let parserMissing = false;
     try {
       handoff = require("../shared/room_context").parseHandoffCard(text);
     } catch (_) {
-      handoff = null;
+      parserMissing = true;
     }
-    if (!handoff) {
+    if (parserMissing) {
       return {
         pass: false,
-        code: "missing_handoff",
+        code: "handoff_parser_missing",
         items,
-        reason: what + "末尾缺少【交接】四行（完成了 / 证据在 / 还缺 / 下一棒只做）—— 下一棒只看这四行开工",
+        reason: "Host 读不到交接解析模块（room_context）——打包缺文件，这是产品的问题",
       };
     }
-    if (!handoff.complete) {
-      return {
-        pass: false,
-        code: "missing_handoff",
-        items,
-        reason: handoff.weak_missing
-          ? what + "【交接】里「还缺」不能写「无」—— 写清下一棒真正缺什么"
-          : what + "【交接】四行不完整（需要：完成了、证据在、还缺、下一棒只做）",
+    if (!handoff) {
+      softHandoff = {
+        kind: "missing",
+        warn: what + "末尾没写收尾四行（完成了 / 证据在 / 还缺 / 下一步只做）；正文照常保留。",
+      };
+    } else if (!handoff.complete) {
+      softHandoff = {
+        kind: handoff.weak_missing ? "weak_missing" : "incomplete",
+        warn: handoff.weak_missing
+          ? what + "收尾里「还缺」写成了无；正文照常保留。"
+          : what + "收尾四行不完整；正文照常保留。",
       };
     }
   }
@@ -2617,6 +2627,9 @@ function checkContentRules(content, rules, what) {
           (broken[0].why || "链接格式坏了") + "）—— 来源要写成一行一个、URL 只出现一次",
       };
     }
+  }
+  if (softHandoff) {
+    return { pass: true, code: "ok", items, warn: softHandoff.warn, soft_handoff: softHandoff.kind };
   }
   return { pass: true, code: "ok", items };
 }

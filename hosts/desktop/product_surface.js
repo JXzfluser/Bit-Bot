@@ -4711,11 +4711,27 @@ function createProductSurface(repoRoot, opts = {}) {
             attemptsUsed < 3
           ) {
             attemptsUsed += 1;
-            const fixPrompt =
-              String(prompt || "") +
-              "\n\n【质量闸重试 " + attemptsUsed + "/3】上一份验收失败：" +
-              String(verdict.reason || verdict.code || "未通过") +
-              "。请按岗位【固定交付】与契约整份重交；条数/小节必须达标；末尾带【交接】四行。不要道歉，直接交产物。";
+            /* 第 133 轮（第七轮价值走查 P0-1）：重试要**换策略**，不再同一句话连撞 3 次。 */
+            const fixPrompt = (() => {
+              const code = String(verdict.code || "");
+              const why = String(verdict.reason || verdict.code || "未通过");
+              if (code === "missing_handoff") {
+                if (attemptsUsed === 2) {
+                  return String(prompt || "") +
+                    "\n\n【补交 2/3 · 只补收尾】正文已经写好，保留它不要重写。只在末尾另起一段补上：\n【交接】\n完成了：…\n证据在：…\n还缺：…（写清真正缺什么，不要写无）\n下一棒只做：…\n不要道歉，不要重问。";
+                }
+                return String(prompt || "") +
+                  "\n\n【补交 3/3 · 换个写法】先把最终产物完整写出，最后固定另起一段写：\n【交接】\n完成了：…\n证据在：…\n还缺：…\n下一棒只做：…\n只输出产物本身和这四行，不要再解释过程。";
+              }
+              if (attemptsUsed === 2) {
+                return String(prompt || "") +
+                  "\n\n【质量闸重试 2/3】上一份只差这一处：" + why +
+                  "。只改这一处，其余保持原样，整份重交；不要道歉，直接交产物。";
+              }
+              return String(prompt || "") +
+                "\n\n【质量闸重试 3/3 · 换个做法】上一份仍没过：" + why +
+                "。这版只交成品本身，按岗位【固定交付】逐项补齐，不要把过程说明当成交付；篇幅宁短勿空。";
+            })();
             try {
               if (roomRuntimeDeps && typeof roomRuntimeDeps.resetStageFetchBudget === "function") {
                 try { roomRuntimeDeps.resetStageFetchBudget(); } catch (_) {}
@@ -4761,6 +4777,14 @@ function createProductSurface(repoRoot, opts = {}) {
             res.ok = false;
             res.rejected = true;
             res.reject_reason = verdict.reason;
+            /* 第 133 轮（第七轮价值走查 P0-1）：判失败也保留已生成内容 ——
+               res.text 仍清空（汇报不算交付，不进产物），但把最后一份正文
+               存进 failed_draft，群里失败卡可展开查看/复制，不让用户 10 秒后什么都没有。 */
+            const draftNow = String(res.text || "").trim();
+            if (draftNow) {
+              res.failed_draft = draftNow.slice(0, 4000);
+              res.failed_draft_truncated = draftNow.length > 4000;
+            }
             /* 验收不通过时，失败原因默认被换成验收的那句话
                （「这一棒没有交出任何内容」）—— 那只说结果、不说原因。
                真 provider 实测：这一棒是被**调用预算**停下的（反复抓同一个
@@ -4859,6 +4883,12 @@ function createProductSurface(repoRoot, opts = {}) {
             evidence: evidence.slice(0, 6),
             escalated: !!res.escalated,
             error_code: res.error ? String(res.error).slice(0, 120) : undefined,
+            /* 第 133 轮：收尾四行改为软约定后，把「正文保留、只缺收尾」如实带出来。 */
+            soft_handoff: st.soft_handoff || undefined,
+            warn: st.warn || undefined,
+            /* 第 133 轮：判失败也保留已生成内容，失败卡里可展开看/复制。 */
+            draft: res.failed_draft || undefined,
+            draft_truncated: res.failed_draft_truncated || undefined,
           });
         } catch (_) { /* 进度行写不下去不能影响主流程 */ }
         roomBoard.post(

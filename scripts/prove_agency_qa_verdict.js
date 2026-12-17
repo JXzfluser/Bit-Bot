@@ -91,9 +91,10 @@ if (/room-qa-card\.is-pass/.test(css) && /room-qa-card\.is-fail/.test(css) && /w
   const nextUsesPlain = /wavegT\("roomNextStopped"\)\.replace\("\{name\}", who\)/.test(bar) && !/roomNextStoppedBad/.test(bar);
   const noBadKey = !/roomNextStoppedBad/.test(html);
   /* 2) 失败提示只给动作：不复读「没跑通/报错」，三语齐 */
-  const hintCn = /roomNextFailedHint: "重派这一步：点右侧「回复」再交代一次。",/.test(html);
-  const hintTw = /roomNextFailedHint: "重派這一步：點右側「回覆」再交代一次。",/.test(html);
-  const hintEn = /roomNextFailedHint: "To retry this step: click “Reply” on the right and say what you want done.",/.test(html);
+  /* 第 133 轮（走查 P0-1）：提示改成「一键重来」，不再出现「重派」行话。 */
+  const hintCn = /roomNextFailedHint: "点右侧「让它重写一次」就能重来。",/.test(html);
+  const hintTw = /roomNextFailedHint: "點右側「讓它重寫一次」就能重來。",/.test(html);
+  const hintEn = /roomNextFailedHint: "Click “Ask it to rewrite once” on the right to try again.",/.test(html);
   const noRestate = !/roomNextFailedHint: "[^"]*(没跑通|沒跑通|报错|報錯|did not finish)/.test(html);
   if (nextUsesPlain && noBadKey && hintCn && hintTw && hintEn && noRestate) {
     ok("第 103 轮：下一步条失败时不复读失败（只用 roomNextStopped；提示只留「重派」动作，三语齐）");
@@ -108,7 +109,8 @@ if (/room-qa-card\.is-pass/.test(css) && /room-qa-card\.is-fail/.test(css) && /w
   else bad("R103 dead command", JSON.stringify({ deadCn, deadEn }));
 
   /* 4) 红卡升级提示与升级卡提示都指向下面真实存在的「回复 X」按钮 / 回复一句 */
-  const tipReal = /已达重试上限——在下面点「回复 " \+ \(who \|\| "成员"\) \+ "」再说一次要怎么做。/.test(html);
+  /* 第 133 轮（走查 P0-1）：失败卡 tip 改指向「让它重写一次」一键按钮。 */
+  const tipReal = /试了 " \+ attempt \+ " 次还是没跑通。点下面「让它重写一次」再来一遍。/.test(html);
   const gateCn = /gateTipRetry: "改完要求后，在下面回复一句再试。",/.test(html);
   const gateTw = /gateTipRetry: "改完要求後，在下面回覆一句再試。",/.test(html);
   const gateEn = /gateTipRetry: "Adjust the request, then reply below to try again.",/.test(html);
@@ -124,6 +126,45 @@ if (/room-qa-card\.is-pass/.test(css) && /room-qa-card\.is-fail/.test(css) && /w
   const reinjected = html.replace("改完要求后，在下面回复一句再试。", "改完要求，或回复「重跑第 N 棒」再试。");
   if (/重跑第/.test(reinjected)) ok("INJ：塞回「重跑第 N 棒」后死命令判据会红");
   else bad("INJ R103", "死命令判据没牙");
+}
+
+/* ---- 第 133 轮（第七轮实际使用价值走查 P0-1）：一句话 → 成稿 软约定 + 保留已生成 + 一键重试 ---- */
+{
+  const orch = fs.readFileSync(path.join(REPO, "hosts/desktop/room_orchestrator.js"), "utf8");
+  const soft = /soft_handoff/.test(orch) && /code:\s*"handoff_parser_missing"/.test(orch)
+    && !/code:\s*"missing_handoff"/.test(orch.split("function checkContentRules")[1] || "");
+  if (soft) ok("P0-1 编排层：缺收尾只记 soft_handoff（不再判 missing_handoff）；解析器缺失才硬失败");
+  else bad("P0-1 soft handoff", JSON.stringify({ soft }));
+
+  const keep = /res\.failed_draft\s*=\s*draftNow\.slice\(0,\s*4000\)/.test(surface)
+    && /draft:\s*res\.failed_draft/.test(surface)
+    && /soft_handoff:\s*st\.soft_handoff/.test(surface);
+  if (keep) ok("P0-1 执行层：失败保留 failed_draft，stage_done 带 soft_handoff / draft");
+  else bad("P0-1 keep draft", JSON.stringify({ keep }));
+
+  const strat = /【补交 2\/3 · 只补收尾】/.test(surface) && /【补交 3\/3 · 换个写法】/.test(surface)
+    && /【质量闸重试 3\/3 · 换个做法】/.test(surface) && /attemptsUsed === 2/.test(surface);
+  if (strat) ok("P0-1 重试换策略：attempt 2/3 用不同提示，不再同一句话连撞 3 次");
+  else bad("P0-1 retry strategy", JSON.stringify({ strat }));
+
+  const ui = /function roomRetryFailedStage/.test(html) && /room-qa-retry/.test(html)
+    && /room-qa-draft/.test(html) && /roomFailRetryPrompt:/.test(html)
+    && /roomFailDraftTitle:/.test(html);
+  if (ui) ok("P0-1 界面：失败卡一键「让它重写一次」+ 已生成内容折叠可复制");
+  else bad("P0-1 failure card UI", JSON.stringify({ ui }));
+
+  const jargon = /重派/.test(html);
+  const handoffHeadLeak = /handoffHead: "[^"]*(【交接】|交接|下一棒)/.test(html);
+  const exampleLeak = /hopFailExample[\s\S]{0,400}(下一棒|【交接】)/.test(html);
+  if (!jargon && !handoffHeadLeak && !exampleLeak) ok("P0-1 界面不再出现「交接 / 下一棒 / 重派」行话");
+  else bad("P0-1 UI jargon", JSON.stringify({ jargon, handoffHeadLeak, exampleLeak }));
+
+  /* 三语键集一致：三处都要有 roomFailRetryOnce / roomFailRetryPrompt / roomFailDraftTitle */
+  const kCount = (k) => (html.match(new RegExp(k + ":", "g")) || []).length;
+  const three = kCount("roomFailRetryOnce") === 3 && kCount("roomFailRetryPrompt") === 3
+    && kCount("roomFailDraftTitle") === 3 && kCount("roomFailDraftCopy") === 3;
+  if (three) ok("P0-1 新增三语键在 zh-CN / zh-TW / en 三处齐全");
+  else bad("P0-1 i18n keys", JSON.stringify({ once: kCount("roomFailRetryOnce"), prompt: kCount("roomFailRetryPrompt"), title: kCount("roomFailDraftTitle") }));
 }
 
 console.log(fail ? ("FAIL=" + fail + " PASS=" + pass) : ("PASS=" + pass + " FAIL=0"));

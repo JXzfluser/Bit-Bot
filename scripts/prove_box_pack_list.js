@@ -208,26 +208,53 @@ try {
     JSON.stringify(h) + (r7.stderr || "").slice(0, 160));
 
   /* B6e：症状级的证据。真打一次包时在 Box 里跑过同一段对照：
-     改写前「四行写全」也判 missing_handoff（模块找不到被 try/catch 咽掉），
-     改写后同一段文字判 ok，而真没写交接的仍然红。这里把它固化成判据，
-     以后谁把 relink 那一步摘了，这条会当场红。 */
+     改写前「四行写全」也判 missing_handoff（模块找不到被 try/catch 咽掉）。
+     第 133 轮（第七轮价值走查 P0-1）起，四行交接由硬门槛改为**软约定**：
+       四行写全 → ok（无 soft_handoff）
+       没写四行 → 仍 pass:true，只记 soft_handoff=missing（正文保留，不整轮判死）
+       包内缺 room_context → 仍硬失败 handoff_parser_missing（漏拷文件不能被伪装成通过）
+     以后谁把 relink 那一步摘了，B6e 仍会当场红。 */
   const gateProbe = `
     const m = require(${JSON.stringify(path.join(tmp, "room_orchestrator.js"))});
     const full = "这一棒把 3 条选题的证据补齐了，每条的来源与数字都写进了产物。\\n\\n【交接】\\n"
       + "完成了：3 条选题的证据补齐\\n证据在：harness/reports/x.md\\n还缺：第 4 条的一手数据\\n下一棒只做：写成 300 字初稿";
     const none = "这一棒把 3 条选题的证据补齐了，每条的来源与数字都写进了产物。";
     const c = { path: "out.md", rules: { require_handoff: true } };
+    const jf = m.judgeStage({ text: full, contract: c });
+    const jn = m.judgeStage({ text: none, contract: c });
     console.log(JSON.stringify({
-      full: m.judgeStage({ text: full, contract: c }).code,
-      none: m.judgeStage({ text: none, contract: c }).code,
+      full: jf.code, fullPass: !!jf.pass, fullSoft: jf.soft_handoff || "",
+      none: jn.code, nonePass: !!jn.pass, noneSoft: jn.soft_handoff || "", noneWarn: !!jn.warn,
     }));
   `;
   const r8 = spawnSync(process.execPath, ["-e", gateProbe], { encoding: "utf8" });
   let v = {};
   try { v = JSON.parse((r8.stdout || "").trim().split("\n").pop()); } catch (_) { v = {}; }
-  ok("B6e 包内 judgeStage：四行写全判 ok、没写仍判 missing_handoff",
-    v.full === "ok" && v.none === "missing_handoff",
+  ok("B6e 包内 judgeStage：四行写全判 ok、没写四行也放行（软约定 soft_handoff=missing）",
+    v.full === "ok" && v.fullPass === true && !v.fullSoft
+      && v.none === "ok" && v.nonePass === true && v.noneSoft === "missing" && v.noneWarn === true,
     JSON.stringify(v) + (r8.stderr || "").slice(0, 200));
+
+  /* B6e'：漏拷 room_context 的包仍要硬失败，不能因为改软约定被顺手放过。 */
+  const holey2 = fs.mkdtempSync(path.join(os.tmpdir(), "bitbot-hole2-"));
+  try {
+    fs.cpSync(tmp, holey2, { recursive: true });
+    fs.rmSync(path.join(holey2, "shared", "room_context.js"));
+    const probe2 = `
+      const m = require(${JSON.stringify(path.join(holey2, "room_orchestrator.js"))});
+      const c = { path: "out.md", rules: { require_handoff: true } };
+      const j = m.judgeStage({ text: "只有正文，没有任何收尾。", contract: c });
+      console.log(JSON.stringify({ pass: !!j.pass, code: j.code }));
+    `;
+    const r9 = spawnSync(process.execPath, ["-e", probe2], { encoding: "utf8" });
+    let v2 = {};
+    try { v2 = JSON.parse((r9.stdout || "").trim().split("\n").pop()); } catch (_) { v2 = {}; }
+    ok("B6e' 漏拷 room_context 时仍硬失败（handoff_parser_missing）",
+      v2.pass === false && v2.code === "handoff_parser_missing",
+      JSON.stringify(v2) + (r9.stderr || "").slice(0, 200));
+  } finally {
+    fs.rmSync(holey2, { recursive: true, force: true });
+  }
 } finally {
   fs.rmSync(tmp, { recursive: true, force: true });
 }

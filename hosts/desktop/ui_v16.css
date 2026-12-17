@@ -1992,6 +1992,33 @@ body.grok-ui #log .room-qa-meta {
   font-size: var(--fs-12);
   color: var(--muted);
 }
+/* 第 133 轮（第七轮价值走查 P0-1）：失败卡一键重写 + 已生成内容折叠。 */
+body.grok-ui #log .room-qa-retry {
+  margin-top: 8px;
+}
+body.grok-ui #log .room-qa-draft {
+  margin-top: 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  padding: 6px 10px;
+  background: color-mix(in srgb, var(--ink) 3%, transparent);
+}
+body.grok-ui #log .room-qa-draft > summary {
+  cursor: pointer;
+  font-size: var(--fs-12);
+  color: var(--ink);
+  user-select: none;
+}
+body.grok-ui #log .room-qa-draft-body {
+  margin: 6px 0;
+  max-height: 240px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: var(--fs-12);
+  line-height: var(--lh-20);
+  color: var(--ink);
+}
 
 body.grok-ui #log .room-handoff-card {
   margin: 0 0 10px;

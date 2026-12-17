@@ -7604,7 +7604,7 @@
       const name = who || "这一步";
       const c = String(code || "").toLowerCase();
       if (c === "missing_handoff") {
-        return name + " 交回的内容没按约定在末尾写「交接」四行（完成了 / 证据在 / 还缺 / 下一棒只做），下一步没法接着干。";
+        return name + " 交回的内容末尾少了收尾说明（做完了什么、依据在哪、还缺什么、下一步做什么）；内容已经保留在卡里。";
       }
       if (/timeout|timed_out/.test(c)) return name + " 超时了，这一步没在限定时间内交回结果。";
       if (/missing_key|no_key|unauthorized|auth/.test(c)) return "模型凭证没配好或不被接受，" + name + " 没法开工。";
@@ -7616,9 +7616,19 @@
     /* 一句可以直接照着回的示范话术（点「回复 X」后粘/改着用）。 */
     function hopFailExample(code, who) {
       if (String(code || "").toLowerCase() === "missing_handoff") {
-        return "可以这样回「回复 " + (who || "成员") + "」：请把这一步的结果重写一遍，末尾按四行写——完成了 / 证据在 / 还缺 / 下一棒只做。";
+        return "也可以点下面「回复 " + (who || "成员") + "」，用一句话说清要它怎么改，再发一次。";
       }
       return "也可以点下面「回复 " + (who || "成员") + "」，用一句话说清要它改什么，再发一次。";
+    }
+    /* 第 133 轮（第七轮价值走查 P0-1）：点「让它重写一次」不用用户抄话术 ——
+       直接替用户把「重新交一次」这句话发进群里，让这一棒按格式再交一遍。 */
+    function roomRetryFailedStage(who) {
+      const promptText = wavegT("roomFailRetryPrompt");
+      if (typeof sendRoomTurn === "function" && composerRoom && composerRoom.id) {
+        return sendRoomTurn(promptText).catch(() => {});
+      }
+      if (who) roomPrefillMention(who);
+      return Promise.resolve();
     }
     function renderRoomStageDone(e) {
       /* Agency QA Verdict 卡：PASS / FAIL · 第 N/3 次；灰字进度行不够当产品。 */
@@ -7693,9 +7703,47 @@
         tip.className = "room-qa-tip";
         tip.textContent =
           attempt >= maxA || (e && e.escalated)
-            ? "已达重试上限——在下面点「回复 " + (who || "成员") + "」再说一次要怎么做。"
+            ? "试了 " + attempt + " 次还是没跑通。点下面「让它重写一次」再来一遍。"
             : "质量闸会自动重交（≤" + maxA + "）；只修列出的问题，不要加新功能。";
         card.appendChild(tip);
+        /* 第 133 轮（第七轮价值走查 P0-1）：失败卡只给一个动作 —— 一键「让它重写一次」，
+           不让用户自己抄话术、也不用自己 @ 人。 */
+        const retryBtn = document.createElement("button");
+        retryBtn.type = "button";
+        retryBtn.className = "bb-btn bb-btn-sm bb-btn-primary room-qa-retry";
+        retryBtn.textContent = wavegT("roomFailRetryOnce");
+        retryBtn.addEventListener("click", async () => {
+          if (retryBtn.disabled) return;
+          retryBtn.disabled = true;
+          const old = retryBtn.textContent;
+          retryBtn.textContent = wavegT("roomFailRetrying");
+          try { await roomRetryFailedStage(who); }
+          finally { retryBtn.disabled = false; retryBtn.textContent = old; }
+        });
+        card.appendChild(retryBtn);
+        /* 第 133 轮：判失败也保留已生成内容 —— 展开就能看、能复制，不再「10 秒后什么都没有」。 */
+        const draft = String((e && e.draft) || "");
+        if (draft) {
+          const fold = document.createElement("details");
+          fold.className = "room-qa-draft";
+          const sum = document.createElement("summary");
+          sum.textContent = wavegT("roomFailDraftTitle") + "（" + draft.length + " 字）";
+          fold.appendChild(sum);
+          const pre = document.createElement("pre");
+          pre.className = "room-qa-draft-body";
+          pre.textContent = draft;
+          fold.appendChild(pre);
+          const copy = document.createElement("button");
+          copy.type = "button";
+          copy.className = "bb-btn bb-btn-sm";
+          copy.textContent = wavegT("roomFailDraftCopy");
+          copy.addEventListener("click", async (ev) => {
+            ev.preventDefault();
+            try { await navigator.clipboard.writeText(draft); copy.textContent = wavegT("roomFailDraftCopied"); } catch (_) {}
+          });
+          fold.appendChild(copy);
+          card.appendChild(fold);
+        }
         /* 第 113 轮（走查 L-A）：失败卡默认只说一句推荐动作（上面的 tip），
            示范话术与其它走法收进「更多方式」，同屏不再铺 5 条路。 */
         const more = document.createElement("details");
@@ -9518,8 +9566,18 @@
         const b = document.createElement("button");
         b.type = "button";
         b.className = "rn-btn primary";
-        b.textContent = wavegT("roomNextReply").replace("{name}", last.name);
-        b.addEventListener("click", () => roomPrefillMention(last.name));
+        if (failed.length) {
+          /* 第 133 轮（第七轮价值走查 P0-1）：失败时主按钮直接一键重来，不再只预填 @名字。 */
+          b.textContent = wavegT("roomFailRetryOnce");
+          b.addEventListener("click", async () => {
+            if (b.disabled) return;
+            b.disabled = true;
+            try { await roomRetryFailedStage(last.name); } finally { b.disabled = false; }
+          });
+        } else {
+          b.textContent = wavegT("roomNextReply").replace("{name}", last.name);
+          b.addEventListener("click", () => roomPrefillMention(last.name));
+        }
         actions.appendChild(b);
       }
       if (lastArtifact) {
@@ -10866,7 +10924,7 @@
         .replace(/`?media_id`?/g, "草稿编号")
         .replace(/→arch→/g, "→排版→")
         .replace(/wechat_mp/g, "微信公众号")
-        .replace(/【交接】/g, "交接摘要");
+        .replace(/【交接】/g, "这一步的收尾");
     }
     function renderMarketplace() {
       const grid = document.getElementById("mk-grid");
@@ -23632,7 +23690,7 @@
         gateTipHuman: "人闸：草稿箱核对 → 点发表；未点头前机器不得群发。",
         gateHeadQuality: "卡住了 · 质量闸没过 · 等你一句话",
         gateTipRetry: "改完要求后，在下面回复一句再试。",
-        handoffHead: "【交接】下一步只看这四行",
+        handoffHead: "这一步交出来的四条信息",
         runbookDuration: "时长：{{v}}",
         runbookSuccess: "成功标准：{{v}}",
         runbookRoster: "花名册：{{v}}",
@@ -24022,8 +24080,14 @@
         roomNextStopped: "停在 {name}，接下来由你定。",
         roomNextPending: "有一条等你拍板，点头才往下走。",
         roomNextPendingAfter: "停在 {name}，有一条等你拍板，点头才往下走。",
-        roomNextFailedHint: "重派这一步：点右侧「回复」再交代一次。",
+        roomNextFailedHint: "点右侧「让它重写一次」就能重来。",
         roomNextReply: "回复 {name}",
+        roomFailRetryOnce: "让它重写一次",
+        roomFailRetrying: "正在让它重写…",
+        roomFailRetryPrompt: "请把刚才的结果重新交一次：直接给成品，末尾写清四行——完成了什么、依据在哪、还缺什么、下一步做什么。不要重问，直接交稿。",
+        roomFailDraftTitle: "它已经写出来的内容",
+        roomFailDraftCopy: "复制",
+        roomFailDraftCopied: "已复制",
         roomNextApprove: "去拍板",
         roomNextArtifact: "看本轮产物",
         roomNextCommand: "去指挥台",
@@ -25776,7 +25840,7 @@
         gateTipHuman: "人閘：草稿箱核對 → 點發表；未點頭前機器不得群發。",
         gateHeadQuality: "卡住了 · 品質閘沒過 · 等你一句話",
         gateTipRetry: "改完要求後，在下面回覆一句再試。",
-        handoffHead: "【交接】下一步只看這四行",
+        handoffHead: "這一步交出來的四條資訊",
         runbookDuration: "時長：{{v}}",
         runbookSuccess: "成功標準：{{v}}",
         runbookRoster: "名冊：{{v}}",
@@ -26166,8 +26230,14 @@
         roomNextStopped: "停在 {name}，接下來由你定。",
         roomNextPending: "有一條等你拍板，點頭才往下走。",
         roomNextPendingAfter: "停在 {name}，有一條等你拍板，點頭才往下走。",
-        roomNextFailedHint: "重派這一步：點右側「回覆」再交代一次。",
+        roomNextFailedHint: "點右側「讓它重寫一次」就能重來。",
         roomNextReply: "回覆 {name}",
+        roomFailRetryOnce: "讓它重寫一次",
+        roomFailRetrying: "正在讓它重寫…",
+        roomFailRetryPrompt: "請把剛才的結果重新交一次：直接給成品，末尾寫清四行——完成了什麼、依據在哪、還缺什麼、下一步做什麼。不要重問，直接交稿。",
+        roomFailDraftTitle: "它已經寫出來的內容",
+        roomFailDraftCopy: "複製",
+        roomFailDraftCopied: "已複製",
         roomNextApprove: "去拍板",
         roomNextArtifact: "看本輪產物",
         roomNextCommand: "去指揮台",
@@ -27915,7 +27985,7 @@
         gateTipHuman: "Your gate: check the Drafts box, then publish. Nothing goes out before you say so.",
         gateHeadQuality: "Stuck · quality gate failed · needs your call",
         gateTipRetry: "Adjust the request, then reply below to try again.",
-        handoffHead: "[Handoff] the next step reads only these four lines",
+        handoffHead: "What this step leaves for the next one",
         runbookDuration: "Duration: {{v}}",
         runbookSuccess: "Success: {{v}}",
         runbookRoster: "Roster: {{v}}",
@@ -28305,8 +28375,14 @@
         roomNextStopped: "Stopped at {name} — your call.",
         roomNextPending: "One decision is waiting for you.",
         roomNextPendingAfter: "Stopped at {name}; one decision is waiting for you.",
-        roomNextFailedHint: "To retry this step: click “Reply” on the right and say what you want done.",
+        roomNextFailedHint: "Click “Ask it to rewrite once” on the right to try again.",
         roomNextReply: "Reply to {name}",
+        roomFailRetryOnce: "Ask it to rewrite once",
+        roomFailRetrying: "Asking it to rewrite…",
+        roomFailRetryPrompt: "Please hand in the previous result again: give the finished piece directly, then end with four lines — what is done, where the evidence is, what is still missing, and what comes next. Don't ask again; just deliver it.",
+        roomFailDraftTitle: "What it already wrote",
+        roomFailDraftCopy: "Copy",
+        roomFailDraftCopied: "Copied",
         roomNextApprove: "Decide",
         roomNextArtifact: "This round's deliverable",
         roomNextCommand: "Open command center",
