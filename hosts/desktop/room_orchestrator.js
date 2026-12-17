@@ -1536,31 +1536,68 @@ function countDeliverableItems(content) {
 function extractUrlTokens(content) {
   const s = String(content || "");
   const out = [];
-  /* markdown 链接 `[文字](url)` 会把两个 URL 连成一个 token ——
-   * 实测那行坏链接抽出来是：
-   *   "https://openai.com/...）与开源推理框架](https://openai.com/...）与开源推理框架)"
-   * ⇒ 先在 `](` 处切开，再逐段抽 URL。
-   * 切完仍会带上 markdown 的收尾 `)` / `]` ⇒ 后面逐条剥掉。 */
-  const segs = String(s).split(/\]\(/);
-  const raws = [];
-  for (const seg of segs) {
-    const m = seg.match(/https?:\/\/[^\s]+/g);
-    if (m) for (const x of m) raws.push(x);
-  }
-  for (const tok of raws) {
-    /* markdown 的收尾 `)` / `]` 是句法，不是 URL 的一部分 */
+  /* 第 135 轮（第八轮走查 G-01）：**先按 Markdown 语法拆**，再扫裸 URL。
+   * 实测误杀：主笔交的是正常 Markdown 链接
+   *   `[https://www.qbitai.com/…/516713.html](https://www.qbitai.com/…/516713.html)`。文中两段引语…
+   * 旧逻辑按 `](` 硬切后，第二段 URL 会一直吞到后面的中文句号和文字
+   * （`。、文、中、两`），把一篇完整成稿判成「2 条坏链接」。
+   * ⇒ 规则改成：
+   *   1) `[文字](目标)` 只校验括号里的**目标**；目标含非 ASCII 才是坏链
+   *      （G2-04 那种 `[url）与中文](url）与中文)` 仍判红）；整段从待扫文本里扣掉。
+   *   2) 剩下的裸 URL 遇到非 ASCII 字符就截断（中文标点/文字是句子，不是 URL），
+   *      再剥掉句尾的 ASCII 标点；截断后不像一个完整 http(s) 链接才判坏。
+   * 这样正常中文散文里的链接不再被误杀，真格式坏链仍能被抓出来。 */
+  const stripTrail = (u) => {
+    let t = String(u || "");
+    while (/[.,;:!?)\]}`'"<>]$/.test(t)) t = t.slice(0, -1);
+    return t;
+  };
+  const looksHttp = (t) => /^https?:\/\/[A-Za-z0-9.-]+(\.[A-Za-z]{2,}|localhost)(:\d+)?([\/?#][\x21-\x7E]*)?$/.test(t);
+  let rest = s;
+  /* 1) Markdown 链接（含 `[文字](url)` 与 `[url](url)`）。 */
+  rest = rest.replace(/\[([^\]]*)\]\(([^)]*)\)/g, (whole, label, dest) => {
+    const rawDest = String(dest || "").trim();
+    const url = stripTrail(rawDest);
+    /* `[url](url)` 写法里，方括号内也是一条 URL：它若被中文污染也如实记一条坏链
+       （正常的 `[url](url)` 方括号内是纯 ASCII，不重复计数，避免 min_urls 翻倍）。 */
+    const lab = String(label || "").trim();
+    if (/^https?:\/\//i.test(lab)) {
+      const labBad = lab.match(/[^\x00-\x7F]/g);
+      if (labBad) {
+        out.push({
+          raw: "[" + lab + "]", url: stripTrail(lab), ok: false,
+          why: "链接里混进了非 ASCII 字符（" + Array.from(new Set(labBad)).slice(0, 4).join("、") +
+            "）—— 这是坏链，不是完整链接",
+        });
+      }
+    }
+    if (rawDest) {
+      const nonAscii = rawDest.match(/[^\x00-\x7F]/g);
+      if (nonAscii) {
+        out.push({
+          raw: whole, url: url || rawDest, ok: false,
+          why: "链接里混进了非 ASCII 字符（" + Array.from(new Set(nonAscii)).slice(0, 4).join("、") +
+            "）—— 这是坏链，不是完整链接",
+        });
+      } else if (/^https?:\/\//i.test(url)) {
+        if (looksHttp(url)) out.push({ raw: whole, url, ok: true, why: "" });
+        else out.push({ raw: whole, url, ok: false, why: "链接格式不完整" });
+      } else if (url) {
+        out.push({ raw: whole, url, ok: false, why: "链接不是完整的 http(s) 地址" });
+      }
+    }
+    return " ";
+  });
+  /* 2) 裸 URL：到第一个非 ASCII 字符就断（中文标点/文字不属于 URL）。 */
+  const bare = rest.match(/https?:\/\/[^\s]+/g) || [];
+  for (const tok of bare) {
     let t = tok;
-    while (t.endsWith(")") || t.endsWith("]")) t = t.slice(0, -1);
+    const cut = t.search(/[^\x21-\x7E]/);
+    if (cut >= 0) t = t.slice(0, cut);
+    t = stripTrail(t);
     if (!t) continue;
-    const nonAscii = t.match(/[^\x00-\x7F]/g);
     out.push({
-      raw: tok,
-      url: t,
-      ok: !nonAscii,
-      why: nonAscii
-        ? "链接里混进了非 ASCII 字符（" + Array.from(new Set(nonAscii)).slice(0, 4).join("、") +
-          "）—— 这是坏链，不是完整链接"
-        : "",
+      raw: tok, url: t, ok: looksHttp(t), why: looksHttp(t) ? "" : "链接格式不完整",
     });
   }
   return out;

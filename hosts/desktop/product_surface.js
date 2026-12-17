@@ -2975,7 +2975,7 @@ function createProductSurface(repoRoot, opts = {}) {
     };
   }
 
-  function roomTurn(room_id, text, now, message_id) {
+  function roomTurn(room_id, text, now, message_id, opts) {
     const rooms = requireWritableRooms();
     const room = rooms.rooms.find(r => r.id === room_id);
     if (!room) {
@@ -3123,6 +3123,16 @@ function createProductSurface(repoRoot, opts = {}) {
     // final_report.responders 才是结果。
     if (responder_policy === "bot_discretion" || responder_policy === "auto_route") {
       transcript_entry.responders_are_candidates = true;
+    }
+    /* 第 135 轮（第八轮走查 G-02）：卡片上的一键重写是系统动作，不是用户发的消息。
+       internal=true ⇒ 落成系统行（不带用户气泡），原文留在 internal_prompt 里可审计。 */
+    if (opts && opts.internal) {
+      const note = String(opts.note || "").trim() || "已请团队把上一步重写一次（自动重试）。";
+      transcript_entry.kind = "system";
+      transcript_entry.speaker = "host";
+      transcript_entry.internal_prompt = transcript_entry.text;
+      transcript_entry.internal = true;
+      transcript_entry.text = note;
     }
 
     return {
@@ -4702,7 +4712,7 @@ function createProductSurface(repoRoot, opts = {}) {
           const retryable = {
             too_many_items: 1, too_few_items: 1, missing_section: 1, empty_section: 1,
             missing_content: 1, too_short: 1, claimed_items_mismatch: 1,
-            missing_handoff: 1,
+            missing_handoff: 1, broken_urls: 1, too_few_urls: 1, too_few_unique_urls: 1,
           };
           let attemptsUsed = 1;
           while (

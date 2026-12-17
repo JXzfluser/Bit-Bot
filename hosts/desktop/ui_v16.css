@@ -1996,6 +1996,11 @@ body.grok-ui #log .room-qa-meta {
 body.grok-ui #log .room-qa-retry {
   margin-top: 8px;
 }
+/* 第 135 轮（第八轮走查 G-01）：失败卡有草稿时，「用这篇」在主位，重写次位。 */
+body.grok-ui #log .room-qa-adopt {
+  margin-top: 8px;
+  margin-right: 6px;
+}
 body.grok-ui #log .room-qa-draft {
   margin-top: 8px;
   border: 1px solid var(--line);

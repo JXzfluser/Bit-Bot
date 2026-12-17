@@ -40,7 +40,7 @@ if (/kind:\s*"stage_done"[\s\S]{0,800}attempt:/.test(surface)
 if (/className = "room-qa-card"/.test(html)
   && /这?一?步过了|步过了/.test(html)
   && /没跑通/.test(html)
-  && /已试 " \+ attempt \+ " 次|第 " \+ attempt \+ " 次尝试/.test(html)) {
+  && /试了 " \+ maxA \+ " 次，到上限了|试了 " \+ attempt \+ " 次，先停下/.test(html)) {
   ok("renderRoomStageDone 画 Agency QA Verdict 卡（人话标题）");
 } else {
   bad("renderRoomStageDone", "room-qa-card / 人话 PASS/FAIL / attempt 文案缺失");
@@ -110,7 +110,7 @@ if (/room-qa-card\.is-pass/.test(css) && /room-qa-card\.is-fail/.test(css) && /w
 
   /* 4) 红卡升级提示与升级卡提示都指向下面真实存在的「回复 X」按钮 / 回复一句 */
   /* 第 133 轮（走查 P0-1）：失败卡 tip 改指向「让它重写一次」一键按钮。 */
-  const tipReal = /试了 " \+ attempt \+ " 次还是没跑通。点下面「让它重写一次」再来一遍。/.test(html);
+  const tipReal = /试了 " \+ maxA \+ " 次还是没跑通。点下面「让它重写一次」再来一遍。/.test(html);
   const gateCn = /gateTipRetry: "改完要求后，在下面回复一句再试。",/.test(html);
   const gateTw = /gateTipRetry: "改完要求後，在下面回覆一句再試。",/.test(html);
   const gateEn = /gateTipRetry: "Adjust the request, then reply below to try again.",/.test(html);
@@ -165,6 +165,56 @@ if (/room-qa-card\.is-pass/.test(css) && /room-qa-card\.is-fail/.test(css) && /w
     && kCount("roomFailDraftTitle") === 3 && kCount("roomFailDraftCopy") === 3;
   if (three) ok("P0-1 新增三语键在 zh-CN / zh-TW / en 三处齐全");
   else bad("P0-1 i18n keys", JSON.stringify({ once: kCount("roomFailRetryOnce"), prompt: kCount("roomFailRetryPrompt"), title: kCount("roomFailDraftTitle") }));
+}
+
+/* ---- 第 135 轮（第八轮实际使用走查 G-01 / G-02）：坏链不再误杀 + 草稿一键可用 + 重试口径统一 ---- */
+{
+  const orch = fs.readFileSync(path.join(REPO, "hosts/desktop/room_orchestrator.js"), "utf8");
+  /* G-01：解析器先按 Markdown 拆 [文字](目标)，裸 URL 遇非 ASCII 截断再判 */
+  const markdownAware = /\[([^\]]*)\]\(([^)]*)\)/g.test(orch) && /stripTrail/.test(orch)
+    && /到第一个非 ASCII 字符就断/.test(orch);
+  if (markdownAware) ok("G-01 链接校验：先拆 Markdown 链接、裸 URL 遇中文截断，正常中文散文里的链接不再误杀");
+  else bad("G-01 url parser", JSON.stringify({ markdownAware }));
+
+  /* G-01 行为：真实成稿里的链接形态（URL 后紧跟中文句号与文字）不再算坏链 */
+  let ro = null;
+  try { ro = require(path.join(REPO, "hosts/desktop/room_orchestrator.js")); } catch (_) {}
+  const realShape = "事实依据：`[https://www.qbitai.com/2026/12/516713.html](https://www.qbitai.com/2026/12/516713.html)`。文中两段引语原样取自该文。";
+  const contract = { dir: "05-publish", file: "{date}-r135-check.md", rules: { min_chars: 80, must_include: ["事实依据"], min_urls: 1, no_broken_urls: true, must_include_sections: [{ label: "正文", min_chars: 40 }, "事实依据", "仍需确认"] } };
+  const bodyOk = "正文\n\n" + "通用大模型是地基，不是整栋楼。".repeat(6) + "\n\n事实依据\n\n" + realShape + "\n\n仍需确认\n\n" + "S0/S1/S2 三层划分是否为自有术语、MEET2027 演讲日期需与主办方页面核对。".repeat(2);
+  const bodyBad = bodyOk.replace(realShape, "事实依据：[https://openai.com/x）与中文](https://openai.com/x）与中文) 以及正常说明文字凑够这一节的长度要求。");
+  let vOk = null, vBad = null;
+  try {
+    vOk = ro && ro.judgeStage ? ro.judgeStage({ text: bodyOk, contract, dataRoot: "/tmp/r135-gate", roomTitle: "t", botName: "内容主笔" }) : null;
+    vBad = ro && ro.judgeStage ? ro.judgeStage({ text: bodyBad, contract, dataRoot: "/tmp/r135-gate", roomTitle: "t", botName: "内容主笔" }) : null;
+  } catch (_) {}
+  if (vOk && vOk.pass === true && vBad && vBad.pass === false) ok("G-01 行为：正常 Markdown 链接放行，真带中文的坏链仍判红");
+  else bad("G-01 url behavior", JSON.stringify({ ok: vOk && { pass: vOk.pass, code: vOk.code, reason: vOk.reason }, bad: vBad && { pass: vBad.pass, code: vBad.code } }));
+
+  /* G-01：坏链/链接数问题纳入质量闸重试（没到上限别停）；失败卡有「用这篇·存为草稿」 */
+  const retryLinks = /missing_handoff: 1, broken_urls: 1, too_few_urls: 1, too_few_unique_urls: 1/.test(surface);
+  const adopt = /roomFailAdoptDraft/.test(html) && /roomAdoptDraftToWx/.test(html)
+    && /roomDraftArticle/.test(html) && /action: "draft"/.test(html) && /room-qa-adopt/.test(css);
+  if (retryLinks && adopt) ok("G-01：坏链类问题自动重试到上限；失败卡带草稿时主按钮「用这篇 · 存为草稿」落进产物");
+  else bad("G-01 adopt/retry", JSON.stringify({ retryLinks, adopt }));
+
+  /* G-02：统一 n/m 口径 + 一键重写走系统行不当用户消息 */
+  const unified = /stoppedEarly/.test(html) && /hitCeiling/.test(html)
+    && /试了 " \+ maxA \+ " 次，到上限了/.test(html)
+    && /试了 " \+ attempt \+ " 次，先停下/.test(html)
+    && !/第 " \+ attempt \+ " 次尝试（最多 "/.test(html);
+  const sysRetry = /sendRoomTurn\(promptText, \{ internal: true, note \}\)/.test(html)
+    && /if \(!o\.internal\) renderRoomUser/.test(html)
+    && /transcript_entry\.kind = "system"/.test(surface)
+    && /internal: Boolean\(opts\.internal\)/.test(fs.readFileSync(path.join(REPO, "hosts/shared/room_dispatch.js"), "utf8"));
+  if (unified && sysRetry) ok("G-02：次数口径统一（试了 n 次/上限 m/为什么先停）；一键重写落系统行而非用户气泡");
+  else bad("G-02 retry copy/system row", JSON.stringify({ unified, sysRetry }));
+
+  const kCount = (k) => (html.match(new RegExp(k + ":", "g")) || []).length;
+  const adoptKeys = ["roomFailAdoptDraft", "roomFailAdopting", "roomFailAdopted", "roomFailAdoptedToast", "roomFailAdoptFailed"];
+  const three = adoptKeys.every((k) => kCount(k) === 3);
+  if (three) ok("G-01 新增三语键在 zh-CN / zh-TW / en 三处齐全");
+  else bad("G-01 i18n keys", JSON.stringify(adoptKeys.map((k) => [k, kCount(k)])));
 }
 
 console.log(fail ? ("FAIL=" + fail + " PASS=" + pass) : ("PASS=" + pass + " FAIL=0"));

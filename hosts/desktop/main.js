@@ -3720,6 +3720,8 @@ ipcMain.handle("bitbot:rooms:orchestrate", async (_e, payload) => {
       text,
       messageId: String((payload && payload.message_id) || ""),
       force: Boolean(payload && payload.force),
+      internal: Boolean(payload && payload.internal),
+      note: String((payload && payload.note) || ""),
       deps: {
         runResponderTurn: runRoomResponderTurn,
         selectResponders: selectRoomResponders,

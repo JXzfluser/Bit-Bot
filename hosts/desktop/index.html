@@ -7625,10 +7625,53 @@
     function roomRetryFailedStage(who) {
       const promptText = wavegT("roomFailRetryPrompt");
       if (typeof sendRoomTurn === "function" && composerRoom && composerRoom.id) {
-        return sendRoomTurn(promptText).catch(() => {});
+        /* 第 135 轮（第八轮走查 G-02）：一起重写是卡片触发的系统动作——
+           internal=true ⇒ 群里落系统行，不再伪装成用户自己发的一条消息。 */
+        const note = "已请 " + (who || "团队") + " 把上一步重写一次（自动重试，等新结果）。";
+        return sendRoomTurn(promptText, { internal: true, note }).catch(() => {});
       }
       if (who) roomPrefillMention(who);
       return Promise.resolve();
+    }
+    /* 第 135 轮（第八轮走查 G-01）：失败卡里的成稿可以一键「用这篇」——
+       从草稿里取标题与正文，经现有公众号管线落成一篇本机草稿（进产物列表）。
+       取不到小节就整份存，宁可直接能用也不丢内容。 */
+    function roomDraftArticle(draft) {
+      const raw = String(draft || "").trim();
+      if (!raw) return null;
+      let title = "";
+      let m = raw.match(/^\s*题\s*\d+[｜|]\s*\*{0,2}([^*\n（(]{2,40})/m);
+      if (m) title = String(m[1] || "").trim();
+      if (!title) {
+        m = raw.match(/^#{1,3}\s*([^\n#]{2,40})$/m);
+        if (m) title = String(m[1] || "").replace(/\*\*/g, "").trim();
+      }
+      if (!title) {
+        m = raw.match(/^\s*(?:标题|题目)[：:]\s*([^\n]{2,40})/m);
+        if (m) title = String(m[1] || "").trim();
+      }
+      title = title.replace(/[“”"]/g, "").replace(/\s+/g, " ").trim();
+      if (!title) title = "群聊成稿 " + new Date().toISOString().slice(5, 16).replace("T", " ");
+      let body = "";
+      const bm = raw.match(/(?:^|\n)##\s*正文\s*\n([\s\S]*?)(?=\n##\s|$)/);
+      if (bm) body = String(bm[1] || "").trim();
+      if (!body) body = raw;
+      return { title, body };
+    }
+    async function roomAdoptDraftToWx(draft) {
+      const art = roomDraftArticle(draft);
+      if (!art) return { ok: false, error: "empty_draft" };
+      const api = window.bitbot && window.bitbot.wx && window.bitbot.wx.run;
+      if (typeof api !== "function") return { ok: false, error: "wx_unavailable" };
+      let made = await api({ action: "new", title: art.title });
+      if (!made || !made.ok || !made.id) {
+        const alt = art.title + " · " + new Date().toISOString().slice(5, 16).replace("T", " ");
+        made = await api({ action: "new", title: alt });
+      }
+      if (!made || !made.ok || !made.id) return { ok: false, error: (made && made.error) || "new_failed" };
+      const saved = await api({ action: "draft", id: made.id, markdown: "# " + art.title + "\n\n" + art.body });
+      if (!saved || !saved.ok) return { ok: false, error: (saved && saved.error) || "draft_failed" };
+      return { ok: true, id: made.id, title: art.title };
     }
     function renderRoomStageDone(e) {
       /* Agency QA Verdict 卡：PASS / FAIL · 第 N/3 次；灰字进度行不够当产品。 */
@@ -7651,13 +7694,20 @@
       /* 标题读人话：先说结论（这一棒过没过），再说谁、第几次。
          原来的「【验收】FAIL · 第 3/3 次 · 第 1 棒」是机器视角，人得自己翻译。 */
       const hopText = hop != null ? "第 " + hop + " 步" : "";
+      /* 第 135 轮（第八轮走查 G-02）：次数口径统一成「试了 n 次（上限 m）」——
+         没到上限就停下来的，明确说"先停下"以及为什么，不再写「第 2 次尝试（最多 3 次）」
+         却跟着「试了 2 次还是没跑通」自相矛盾。 */
+      const stoppedEarly = !passed && attempt < maxA && !!(e && e.escalated);
+      const hitCeiling = !passed && attempt >= maxA;
       head.textContent = passed
         ? (hopText ? hopText + "过了" : "这一步过了") + (who ? " · " + who : "")
         : (hopText ? hopText + "没跑通" : "这一步没跑通") +
           (who ? " · " + who : "") +
-          (attempt >= maxA
-            ? " · 已试 " + attempt + " 次，到上限了"
-            : " · 第 " + attempt + " 次尝试（最多 " + maxA + " 次）");
+          (hitCeiling
+            ? " · 试了 " + maxA + " 次，到上限了"
+            : stoppedEarly
+              ? " · 试了 " + attempt + " 次，先停下（重试修不了这种问题）"
+              : " · 第 " + attempt + " 次没跑通（会自动再试，最多 " + maxA + " 次）");
       card.dataset.reason = reason;
       card.dataset.who = who;
       card.appendChild(head);
@@ -7702,15 +7752,48 @@
         const tip = document.createElement("div");
         tip.className = "room-qa-tip";
         tip.textContent =
-          attempt >= maxA || (e && e.escalated)
-            ? "试了 " + attempt + " 次还是没跑通。点下面「让它重写一次」再来一遍。"
-            : "质量闸会自动重交（≤" + maxA + "）；只修列出的问题，不要加新功能。";
+          stoppedEarly
+            ? "试了 " + attempt + " 次，这个问题自动重试修不了，所以先停下了。可以点下面「让它重写一次」再试一遍。"
+            : hitCeiling
+              ? "试了 " + maxA + " 次还是没跑通。点下面「让它重写一次」再来一遍。"
+              : "质量闸会自动重交（最多 " + maxA + " 次）；只修列出的问题，不要加新功能。";
         card.appendChild(tip);
-        /* 第 133 轮（第七轮价值走查 P0-1）：失败卡只给一个动作 —— 一键「让它重写一次」，
-           不让用户自己抄话术、也不用自己 @ 人。 */
+        /* 第 133 轮（第七轮价值走查 P0-1）：失败卡一键「让它重写一次」。
+           第 135 轮（G-01）：若手里已有一份成稿，先把「用这篇 · 存为草稿」放主位——
+           稿子能用就先落进产物，重写放次位。 */
+        const draftText = String((e && e.draft) || "");
+        let adoptBtn = null;
+        if (draftText) {
+          adoptBtn = document.createElement("button");
+          adoptBtn.type = "button";
+          adoptBtn.className = "bb-btn bb-btn-sm bb-btn-primary room-qa-adopt";
+          adoptBtn.textContent = wavegT("roomFailAdoptDraft");
+          adoptBtn.addEventListener("click", async () => {
+            if (adoptBtn.disabled) return;
+            adoptBtn.disabled = true;
+            const old = adoptBtn.textContent;
+            adoptBtn.textContent = wavegT("roomFailAdopting");
+            try {
+              const r = await roomAdoptDraftToWx(draftText);
+              if (r && r.ok) {
+                adoptBtn.textContent = wavegT("roomFailAdopted");
+                if (typeof cmdToast === "function") cmdToast(wavegT("roomFailAdoptedToast"));
+                try { await renderRoomRailArtifacts(); } catch (_) {}
+              } else {
+                adoptBtn.textContent = old;
+                if (typeof cmdToast === "function") cmdToast(wavegT("roomFailAdoptFailed"), "error");
+              }
+            } catch (_) {
+              adoptBtn.textContent = old;
+              if (typeof cmdToast === "function") cmdToast(wavegT("roomFailAdoptFailed"), "error");
+            }
+            adoptBtn.disabled = false;
+          });
+          card.appendChild(adoptBtn);
+        }
         const retryBtn = document.createElement("button");
         retryBtn.type = "button";
-        retryBtn.className = "bb-btn bb-btn-sm bb-btn-primary room-qa-retry";
+        retryBtn.className = "bb-btn bb-btn-sm" + (draftText ? "" : " bb-btn-primary") + " room-qa-retry";
         retryBtn.textContent = wavegT("roomFailRetryOnce");
         retryBtn.addEventListener("click", async () => {
           if (retryBtn.disabled) return;
@@ -10748,14 +10831,19 @@
         );
       });
     }
-    async function sendRoomTurn(text) {
+    async function sendRoomTurn(text, opts) {
+      const o = opts || {};
       const roomId = composerRoom ? composerRoom.id : "";
       if (!roomId) return;
       sendBtn.disabled = true;
       let outcome = null;
       try {
-        renderRoomUser({ kind: "user", text, at: new Date().toISOString() });
-        const res = await roomOrchestrateWithDeadline({ room_id: roomId, text });
+        /* 第 135 轮（G-02）：卡片的一键重写用 internal=true，不画用户气泡，
+           落盘也由 Host 写成 system 行（见 product_surface.roomTurn）。 */
+        if (!o.internal) renderRoomUser({ kind: "user", text, at: new Date().toISOString() });
+        const payload = { room_id: roomId, text };
+        if (o.internal) { payload.internal = true; payload.note = String(o.note || ""); }
+        const res = await roomOrchestrateWithDeadline(payload);
         if (!res || !res.ok) {
           outcome = { kind: "error", reason: roomOpFailReason(res && res.error) };
         } else if (res.deduped) {
@@ -24088,6 +24176,11 @@
         roomFailDraftTitle: "它已经写出来的内容",
         roomFailDraftCopy: "复制",
         roomFailDraftCopied: "已复制",
+        roomFailAdoptDraft: "用这篇 · 存为草稿",
+        roomFailAdopting: "正在存为草稿…",
+        roomFailAdopted: "已存为草稿 · 去产物看",
+        roomFailAdoptedToast: "已把这篇成稿存进本机草稿，可在产物里查看。",
+        roomFailAdoptFailed: "没存成草稿，稍后再试一次。",
         roomNextApprove: "去拍板",
         roomNextArtifact: "看本轮产物",
         roomNextCommand: "去指挥台",
@@ -26244,6 +26337,11 @@
         roomFailDraftTitle: "它已經寫出來的內容",
         roomFailDraftCopy: "複製",
         roomFailDraftCopied: "已複製",
+        roomFailAdoptDraft: "用這篇 · 存為草稿",
+        roomFailAdopting: "正在存為草稿…",
+        roomFailAdopted: "已存為草稿 · 去產物看",
+        roomFailAdoptedToast: "已把這篇成稿存進本機草稿，可在產物裡查看。",
+        roomFailAdoptFailed: "沒存成草稿，稍後再試一次。",
         roomNextApprove: "去拍板",
         roomNextArtifact: "看本輪產物",
         roomNextCommand: "去指揮台",
@@ -28395,6 +28493,11 @@
         roomFailDraftTitle: "What it already wrote",
         roomFailDraftCopy: "Copy",
         roomFailDraftCopied: "Copied",
+        roomFailAdoptDraft: "Use this piece · save as draft",
+        roomFailAdopting: "Saving as draft…",
+        roomFailAdopted: "Saved as draft · open deliverables",
+        roomFailAdoptedToast: "Saved this finished piece as a local draft — see deliverables.",
+        roomFailAdoptFailed: "Couldn't save the draft. Try again in a moment.",
         roomNextApprove: "Decide",
         roomNextArtifact: "This round's deliverable",
         roomNextCommand: "Open command center",
