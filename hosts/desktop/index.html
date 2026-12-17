@@ -21916,6 +21916,7 @@
     /* 本地插件包（manifest v1）：与远端 MCP 应用市场分开。
        安装只复制目录、不执行 hook；启用前必须逐项授权 manifest 声明的权限。 */
     let caLocalPlugins = [];
+    let caAssistantPacks = [];
     function caLocalMsg(text) {
       const el = document.getElementById("ca-local-meta");
       if (el) el.textContent = text || "";
@@ -21928,6 +21929,54 @@
     function caPermPlain(p) {
       const k = CA_PERM_KEYS[String(p || "")];
       return k ? wavegT(k) : String(p || "");
+    }
+    /* 第 127 轮：用助理包开一条新对话 —— 新会话 + 开场白落进对话 + 回到输入框。 */
+    async function openAssistantPackChat(p) {
+      if (!p || !p.id) return;
+      try {
+        const now = new Date();
+        const pad = (n) => String(n).padStart(2, "0");
+        const tag = pad(now.getMonth() + 1) + "-" + pad(now.getDate()) + " " + pad(now.getHours()) + ":" + pad(now.getMinutes());
+        const title = p.name + " · " + tag;
+        const created = await window.bitbot.sessions.create(title).catch(() => null);
+        if (!created || !created.ok || !created.session) {
+          cmdToast && cmdToast(wavegT("caPackChatFail"), "warn");
+          return;
+        }
+        activeSessionId = created.session.id;
+        activeSessionTitle = String(created.session.title || title);
+        const greet = p.assistant && p.assistant.greeting ? String(p.assistant.greeting) : "";
+        if (greet && window.bitbot.sessions && window.bitbot.sessions.append) {
+          await window.bitbot.sessions.append(activeSessionId, [{ role: "assistant", text: greet }]).catch(() => null);
+        }
+        const closeBtn = document.getElementById("ca-close");
+        if (closeBtn) closeBtn.click();
+        /* 从群聊/指挥台里点「用它开聊」时先把群上下文退掉，否则标题还停在旧群。 */
+        try {
+          if (typeof composerRoom !== "undefined" && composerRoom && typeof exitRoomChat === "function") exitRoomChat();
+          document.body.classList.remove("cmd-view");
+          document.body.classList.remove("v16-view-rooms");
+          document.body.classList.remove("v16-room-active");
+          const composer = document.getElementById("composer");
+          if (composer) { composer.style.display = ""; composer.hidden = false; }
+        } catch (_) {}
+        if (typeof setView === "function") setView("chats");
+        await loadActiveSessionTranscript();
+        if (typeof refreshSessions === "function") await refreshSessions().catch(() => {});
+        const inp = document.getElementById("text");
+        if (inp) inp.focus();
+        cmdToast && cmdToast(wavegT("caPackChatOpening"));
+      } catch (err) {
+        cmdToast && cmdToast(wavegT("caPackChatFail"), "warn");
+      }
+    }
+    function caPackChatBtn(p) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "bb-btn bb-btn-sm";
+      b.textContent = wavegT("caPackChat");
+      b.addEventListener("click", () => { b.disabled = true; openAssistantPackChat(p).finally(() => { b.disabled = false; }); });
+      return b;
     }
     function renderBuiltinPacks(packs) {
       const host = document.getElementById("ca-builtin-packs");
@@ -21951,7 +22000,9 @@
         desc.className = "ca-sub";
         desc.style.marginTop = "2px";
         const job = p.assistant && p.assistant.job ? p.assistant.job : "";
-        const perms = (p.permissions || []).map(caPermPlain).join(" / ");
+        const perms = (p.permission_labels && p.permission_labels.length
+          ? p.permission_labels
+          : (p.permissions || []).map(caPermPlain)).join(" / ");
         const bits = [];
         if (p.description) bits.push(p.description);
         if (job) bits.push(wavegT("caBuiltinJob") + job);
@@ -21959,6 +22010,7 @@
         desc.textContent = bits.join(" · ");
         info.append(name, desc);
         row.appendChild(info);
+        if (p.enabled && p.assistant) row.appendChild(caPackChatBtn(p));
         host.appendChild(row);
       }
     }
@@ -21985,13 +22037,21 @@
         const meta = document.createElement("div");
         meta.className = "ca-sub";
         meta.style.marginTop = "2px";
-        const perms = (p.permissions || []).join(" / ") || "—";
-        meta.textContent = (p.enabled ? wavegT("caLocalEnabled") : wavegT("caLocalDisabled")) +
-          "  ·  " + wavegT("caLocalPerms") + " " + perms;
+        /* 第 127 轮：已装包也用白话权限 + 显示角色/能力（来自 assistant.packs 合并视图）。 */
+        const packInfo = caAssistantPacks.find((x) => x && x.id === p.id) || null;
+        const plainPerms = packInfo && Array.isArray(packInfo.permission_labels) && packInfo.permission_labels.length
+          ? packInfo.permission_labels.join(" / ")
+          : ((p.permissions || []).map(caPermPlain).join(" / ") || "—");
+        const job = packInfo && packInfo.assistant && packInfo.assistant.job ? packInfo.assistant.job : "";
+        meta.textContent = (job ? wavegT("caBuiltinJob") + job + "  ·  " : "") +
+          (p.enabled ? wavegT("caLocalEnabled") : wavegT("caLocalDisabled")) +
+          "  ·  " + wavegT("caBuiltinPerms") + plainPerms;
         info.append(name, meta);
         const actions = document.createElement("div");
         actions.style.display = "flex";
         actions.style.gap = "6px";
+        actions.style.alignItems = "center";
+        if (p.enabled && packInfo && packInfo.assistant) actions.appendChild(caPackChatBtn(packInfo));
         const main = document.createElement("button");
         main.type = "button";
         main.className = "bb-btn bb-btn-sm";
@@ -22055,9 +22115,8 @@
           const ap = window.bitbot.assistant && window.bitbot.assistant.packs
             ? await window.bitbot.assistant.packs()
             : null;
-          const builtin = (ap && ap.ok && Array.isArray(ap.packs))
-            ? ap.packs.filter((p) => p && p.builtin)
-            : [];
+          caAssistantPacks = (ap && ap.ok && Array.isArray(ap.packs)) ? ap.packs : [];
+          const builtin = caAssistantPacks.filter((p) => p && p.builtin);
           renderBuiltinPacks(builtin);
         } catch (_) { /* 内置包列表失败不挡本地包管理 */ }
         caLocalMsg("");
@@ -23989,6 +24048,9 @@
         caPermShell: "在本机运行命令",
         caPermMcp: "连接外部服务",
         caPermSecrets: "使用你保存的密钥",
+        caPackChat: "用它开聊",
+        caPackChatOpening: "已开好这个助理的对话，直接说要做什么。",
+        caPackChatFail: "没开成对话，请再试一次。",
         sessToday: "今天",
         sessYesterday: "昨天",
         sessEarlier: "更早",
@@ -26113,6 +26175,9 @@
         caPermShell: "在本機執行命令",
         caPermMcp: "連接外部服務",
         caPermSecrets: "使用你儲存的密鑰",
+        caPackChat: "用它開聊",
+        caPackChatOpening: "已開好這個助理的對話，直接說要做什麼。",
+        caPackChatFail: "沒開成對話，請再試一次。",
         sessToday: "今天",
         sessYesterday: "昨天",
         sessEarlier: "更早",
@@ -28233,6 +28298,9 @@
         caPermShell: "run commands on this machine",
         caPermMcp: "connect to external services",
         caPermSecrets: "use your saved keys",
+        caPackChat: "Chat with it",
+        caPackChatOpening: "Opened a chat for this assistant — just say what you need.",
+        caPackChatFail: "Couldn't open a chat. Please try again.",
         sessToday: "Today",
         sessYesterday: "Yesterday",
         sessEarlier: "Earlier",

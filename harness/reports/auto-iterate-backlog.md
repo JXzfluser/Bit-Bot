@@ -686,3 +686,6 @@
 | P1 | 千人千面 P0：权限与运行账本可视化 | next | 每次包/助理动作记审计（谁、何时、用何权限、结果），界面可查、可撤回 | 第 126 轮需求探索 | 产品 + 实现 |
 | P1 | 千人千面 P1：Bot 生成助理包草稿 → 自测 → 审批 → 安装 → 回滚 | next | 先只允许 skills/routines/cards；草稿存候选目录，人审批后走 `plugins.manifest` 安装 | 第 126 轮需求探索 | 产品 + 实现 |
 | P2 | 千人千面 P2：助理包本地导出/导入分享 | next | 目录打包 zip 导出，导入先校验 manifest + 预览权限 | 第 126 轮需求探索 | 实现 |
+| P1 | 助理包 v1 后续①：已装用户包行用白话权限 + 展示角色/能力 | done（第 127 轮） | `renderLocalPlugins` 读 `caAssistantPacks` 的 `permission_labels`/`assistant.job`，行副标题「角色 · 状态 · 能做什么：白话」 | 真机 CDP；`prove_assistant_pack` E5；gate 66/67 | 实现 |
+| P1 | 助理包 v1 后续②：内置/已装包「用它开聊」 | done（第 127 轮） | 启用助理包显示按钮：新建「助理名 · MM-DD HH:mm」会话 + `assistant.greeting` 落开场白 + 关弹层 + 退旧群上下文 + 聚焦输入框 + toast；三语 3 键 | 真机 CDP：新会话/弹层隐藏/开场白/焦点 `shots/2026-12-17-r127-pack-chat-*.png`；`prove_assistant_pack` 36/0 | 实现 |
+| P1 | 助理包 v1 后续④：开聊后顶部/输入框仍显示「Bit Bot · 通用助手 / 给 Bit Bot 发消息…」 | next | 会话记住所属助理包（id/name/job/avatar），标题栏与输入框占位随助理切换；无包会话保持 Bit Bot | 第 127 轮真机截图 `shots/2026-12-17-r127-pack-chat-opened.png` | 产品 + 实现 |

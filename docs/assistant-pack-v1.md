@@ -72,6 +72,9 @@ my-assistant/
   `{ ok, version: 1, packs: [...], builtin_count, installed_count }`，每项含
   `id/name/version/description/builtin/enabled/permissions/permission_labels/skills/evals/assistant`。
 - 桌面端在「连接应用 → 本地插件包」上方展示「内置助理包」只读列表（名称、做什么、白话权限）。
+- 第 127 轮：已装的用户包行同样用白话权限 + 显示角色；启用的助理包（内置或已装）带「用它开聊」：
+  新建一条以「助理名 · 月-日 时:分」命名的会话，把 `assistant.greeting` 作为开场白落进对话，
+  退出旧群/指挥台上下文并回到输入框。
 
 ## 5. 不在 v1 里（后续轮次）
 

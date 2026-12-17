@@ -139,6 +139,16 @@ function main() {
   const html = fs.readFileSync(path.join(ROOT, "hosts/desktop/index.html"), "utf8");
   check(html.includes('id="ca-builtin-packs"') && html.includes("caBuiltinTitle") && html.includes("window.bitbot.assistant.packs") && html.includes("caPermFsRead") && html.includes("caPermSecrets"), "E4 desktop surface renders builtin packs with plain permissions");
 
+  /* 5b) 第 127 轮：已装包白话权限 + 角色；「用它开聊」入口 */
+  check(html.includes("permission_labels") && html.includes("caAssistantPacks.find") && html.includes('wavegT("caBuiltinJob")'),
+    "E5 installed pack row uses plain permission labels + role");
+  check(html.includes("async function openAssistantPackChat") && html.includes("window.bitbot.sessions.create(title)") &&
+    html.includes('window.bitbot.sessions.append(activeSessionId, [{ role: "assistant", text: greet }])') &&
+    html.includes('document.getElementById("ca-close")') && html.includes('caPackChat: "用它开聊"'),
+    "E6 chat-with-pack opens fresh session with greeting and closes sheet");
+  check(html.includes("exitRoomChat()") && html.includes("v16-room-active") && html.includes("v16-view-rooms"),
+    "E7 chat-with-pack exits stale room context before switching view");
+
   /* 6) 打包清单 */
   const pack = fs.readFileSync(path.join(ROOT, "scripts/pack-box.sh"), "utf8");
   check(pack.includes("assistant_pack.js") && pack.includes("hosts/shared/assistant_packs"), "F1 pack-box copies module + builtin packs dir");
