@@ -5691,3 +5691,13 @@ check_harness            128/0
   ③ H-05：欢迎页点「今晚一篇」→ 确认「开始」→ 1.5s 后 `window.__bbGetActiveSessionId()` 为 `sess-0afc7269`，标题「公号主理人 · 今晚一篇 12-17 23:34」，落盘 `assistant:{id:"bot-5b6dd3",name:"公号主理人",job:"公众号运营"}`，输入框占位「给 公号主理人 发消息…」；等 14s 回复正常落 2 条；截图 `shots/2026-12-17-r141-scene-assistant.png`；测试会话 `sess-0afc7269` 已通过 `sessions.delete` 删除；验证后已停桌面端与守护。
 - 验证：`gate --all` **66/67**（唯一红既存 `prove_publish_handoff_ops` 数据孤儿；`prove_agency_qa_verdict` 36/0、`prove_copy_contract` 16/0）；`eval_wechat --all` EVAL PASS；`harness_audit` 47/0；`check_harness` 128/0；`moon test` 460/460；内联 script `vm.Script` 8 blocks 全通过。
 - 未完成 / 下一轮（走查路线第 139 轮）：① 用当前构建复测 H-09/G-08 崩溃自恢复（138 轮已实现并 `kill -9` 真机验证，第九轮旧专用实例停在 `2011a176` 未带），确认 GPU/Network service 崩溃后重启是否出现「已恢复，刚才那轮中断，可以接着跑」+「去接着跑」回原会话，且启动无 18765 端口冲突；② 第六轮 F-09 删除二步确认等历史 P2 仍只在旧会话量过，可顺手复核；③ 助理包 routines 接调度的作用域仍待产品拍板。
+
+## 第 142 轮（2026-12-17）：第九轮电脑操作走查 H-09/G-08 复测 —— 当前构建强杀两次均出现恢复条并回到原会话、启动无 18765 冲突
+- 三行结论：上一轮 141 轮已提交 `aa3f4191`（H-04/H-05/H-07），门禁 66/67（仅既存孤儿 `prove_publish_handoff_ops`）；本轮开始前第九轮走查 H-09 记录旧专用实例第 5 次崩溃（GPU exit 15 + Network service crashed）且未带 138 轮的崩溃自恢复改动；本轮用当前构建（HEAD `aa3f4191`）真机连续 `kill -9` 两次后重启复测：两次都出现恢复条「已恢复，刚才那轮中断，可以接着跑」+「去接着跑」，点击后回到 `sess-2282725c`（`公号主理人 · 今晚一篇 12-17 22:42`）且恢复条收起；启动日志 `crash-recovery detected previous unclean exit`、`cn-inbound listening=true port=18765`，无 `EADDRINUSE`。本轮无代码改动，只补回归证据与日志/backlog。
+- 产品判断候选：A 只复测 H-09/G-08（走查路线第 139 轮指定，138 轮已实现，旧实例未带）；B 顺手改恢复逻辑（无证据说明需要改）；C 推进助理包 routines 接调度（作用域仍待产品拍板）。选 A。
+- 具体改动：无源码改动；新增两张真机截图 `harness/reports/shots/2026-12-17-r142-recovery-bar.png`（恢复条可见）、`2026-12-17-r142-recovery-retest.png`（点击「去接着跑」后回到会话）；更新 `auto-iterate-backlog.md` 将 H-09 登记 done。
+- 真机复验（Electron CDP 9231，`start-desktop.sh` 启动，`BITBOT_DESKTOP_SWEEP_MS=0`）：
+  ① 先打开 `sess-2282725c` 并确认 `data/desktop/run_state.json` 记录 `running:true,pid:60288,active_session:"sess-2282725c"`；`kill -9 60288` 后重启（pid 60823）→ boot 日志第 6 行 `crash-recovery detected previous unclean exit at=2026-12-17T15:36:47.877Z`、第 18 行 `cn-inbound listening=true port=18765` 无 `EADDRINUSE`；页面 `#recovery-bar` 显示 `已恢复，刚才那轮中断，可以接着跑去接着跑知道了`，点击 `#recovery-go` 后 `__bbGetActiveSessionId()` 从 `null` 变为 `sess-2282725c`、恢复条 `hidden=true`、会话转录 2 条可见。
+  ② 再次 `kill -9 60823` 后重启（pid 61344）→ 恢复条再次出现（`shots/2026-12-17-r142-recovery-bar.png`），点击「去接着跑」后回到 `sess-2282725c`、恢复条收起（`shots/2026-12-17-r142-recovery-retest.png`）；`run_state.json` 仍带 `active_session:"sess-2282725c"`。验证后已停桌面端与守护。
+- 验证：本轮无源码改动；真机两次强杀恢复复测通过；`check_harness` 128/0、`harness_audit` 47/0；门禁沿用上一轮 66/67（唯一红既存 `prove_publish_handoff_ops` 数据孤儿）。
+- 未完成 / 下一轮：① 第九轮 H-01~H-09（除 H-08 未列）与 G-05/G-06/G-07 均已收口；② 助理包 routines 真正接入调度的作用域（room 作用域 vs 助理会话）仍待产品拍板；③ 历史 P2：群交接协议标签、F-11 人味/数据窗口白话、走查示例卡 #57 与孤儿题材 tmxq96yhq 清理仍待产品拍板。
