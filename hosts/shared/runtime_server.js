@@ -1062,6 +1062,7 @@ const { createDeviceStore } = require("./runtime_devices");
         if (op === "enable") return pluginManifest.setEnabled(dataRoot, p.id, true);
         if (op === "disable") return pluginManifest.setEnabled(dataRoot, p.id, false);
         if (op === "uninstall") return pluginManifest.uninstallPlugin(dataRoot, p.id);
+        if (op === "audit") return pluginManifest.readAudit(dataRoot, Number(p.limit) || 20);
         return { ok: false, error: "unknown_plugin_op", op };
       } catch (err) {
         return { ok: false, error: String((err && err.message) || err) };

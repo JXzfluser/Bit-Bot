@@ -241,7 +241,45 @@ function installPlugin(dataRoot, sourceDir, opts) {
     manifest: m,
   };
   writeRecord(dataRoot, record);
+  writeAudit(dataRoot, { action: "install", id: m.id, name: m.name, ok: true });
   return { ok: true, plugin: record };
+}
+
+/* 第 132 轮：动作审计账本（只读可查）。安装 / 授权 / 启用 / 停用 / 卸载都落一条
+   JSONL，界面只做最近动作展示；审计写失败不阻塞主操作，读失败也不抛给界面。 */
+const AUDIT_FILE = "audit.jsonl";
+const AUDIT_CAP = 200;
+
+function auditPath(dataRoot) { return path.join(String(dataRoot || "."), "plugins", AUDIT_FILE); }
+
+function writeAudit(dataRoot, entry) {
+  try {
+    if (!dataRoot) return;
+    const file = auditPath(dataRoot);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const row = Object.assign({ at: nowIso() }, entry);
+    let rows = fs.existsSync(file)
+      ? fs.readFileSync(file, "utf8").split(/\n/).filter(Boolean)
+      : [];
+    rows.push(JSON.stringify(row));
+    if (rows.length > AUDIT_CAP) rows = rows.slice(rows.length - AUDIT_CAP);
+    fs.writeFileSync(file, rows.join("\n") + "\n", "utf8");
+  } catch (_) { /* 审计失败不影响主流程 */ }
+}
+
+function readAudit(dataRoot, limit) {
+  const n = Math.max(1, Math.min(Number(limit) || 20, 100));
+  try {
+    const file = auditPath(dataRoot);
+    if (!fs.existsSync(file)) return { ok: true, events: [] };
+    const rows = fs.readFileSync(file, "utf8")
+      .split(/\n/).filter(Boolean)
+      .map((line) => { try { return JSON.parse(line); } catch (_) { return null; } })
+      .filter(Boolean);
+    return { ok: true, events: rows.slice(-n).reverse() };
+  } catch (err) {
+    return { ok: false, events: [], error: String((err && err.message) || err) };
+  }
 }
 
 function recordPath(dataRoot, id) { return path.join(pluginRoot(dataRoot, id), "install.json"); }
@@ -286,33 +324,43 @@ function listPlugins(dataRoot) {
 
 function grantPermissions(dataRoot, id, permissions) {
   const rec = readRecord(dataRoot, id);
-  if (!rec) return { ok: false, error: "plugin_not_found" };
+  if (!rec) { writeAudit(dataRoot, { action: "grant", id: String(id || ""), ok: false, error: "plugin_not_found" }); return { ok: false, error: "plugin_not_found" }; }
   for (const p of Array.isArray(permissions) ? permissions : []) {
     const s = String(p || "").trim();
-    if (!rec.manifest.permissions.includes(s)) return { ok: false, error: "permission_not_declared", permission: s };
+    if (!rec.manifest.permissions.includes(s)) {
+      writeAudit(dataRoot, { action: "grant", id: rec.id, name: rec.manifest.name, ok: false, error: "permission_not_declared", permission: s });
+      return { ok: false, error: "permission_not_declared", permission: s };
+    }
     if (!rec.granted.includes(s)) rec.granted.push(s);
   }
   writeRecord(dataRoot, rec);
+  writeAudit(dataRoot, { action: "grant", id: rec.id, name: rec.manifest.name, permissions: rec.granted, ok: true });
   return { ok: true, plugin: { id: rec.id, granted: rec.granted, enabled: rec.enabled } };
 }
 
 function setEnabled(dataRoot, id, enabled) {
   const rec = readRecord(dataRoot, id);
-  if (!rec) return { ok: false, error: "plugin_not_found" };
+  const action = enabled ? "enable" : "disable";
+  if (!rec) { writeAudit(dataRoot, { action, id: String(id || ""), ok: false, error: "plugin_not_found" }); return { ok: false, error: "plugin_not_found" }; }
   if (enabled) {
     for (const p of rec.manifest.permissions) {
-      if (!rec.granted.includes(p)) return { ok: false, error: "permissions_not_granted", missing: p };
+      if (!rec.granted.includes(p)) {
+        writeAudit(dataRoot, { action, id: rec.id, name: rec.manifest.name, ok: false, error: "permissions_not_granted", missing: p });
+        return { ok: false, error: "permissions_not_granted", missing: p };
+      }
     }
   }
   rec.enabled = Boolean(enabled);
   writeRecord(dataRoot, rec);
+  writeAudit(dataRoot, { action, id: rec.id, name: rec.manifest.name, ok: true });
   return { ok: true, plugin: { id: rec.id, enabled: rec.enabled, granted: rec.granted } };
 }
 
 function uninstallPlugin(dataRoot, id) {
   const rec = readRecord(dataRoot, id);
-  if (!rec) return { ok: false, error: "plugin_not_found" };
+  if (!rec) { writeAudit(dataRoot, { action: "uninstall", id: String(id || ""), ok: false, error: "plugin_not_found" }); return { ok: false, error: "plugin_not_found" }; }
   fs.rmSync(pluginRoot(dataRoot, id), { recursive: true, force: true });
+  writeAudit(dataRoot, { action: "uninstall", id: rec.id, name: rec.manifest.name, ok: true });
   return { ok: true, id };
 }
 
@@ -326,4 +374,5 @@ module.exports = {
   setEnabled,
   uninstallPlugin,
   readRecord,
+  readAudit,
 };

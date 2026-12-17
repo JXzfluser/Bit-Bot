@@ -3409,6 +3409,26 @@ body.grok-ui .ca-perm-row {
 }
 body.grok-ui .ca-perm-row input { accent-color: var(--ink); }
 body.grok-ui .ca-perm-hint { min-height: 18px; color: color-mix(in srgb, var(--ink) 64%, transparent); }
+body.grok-ui .ca-audit-block { margin-top: 14px; }
+body.grok-ui .ca-audit-head {
+  font-size: var(--fs-12);
+  font-weight: var(--fw-600, 600);
+  color: color-mix(in srgb, var(--ink) 56%, transparent);
+  margin-bottom: 6px;
+}
+body.grok-ui .ca-audit-list { display: flex; flex-direction: column; gap: 6px; }
+body.grok-ui .ca-audit-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: var(--fs-12);
+  color: color-mix(in srgb, var(--ink) 72%, transparent);
+}
+body.grok-ui .ca-audit-tx { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.grok-ui .ca-audit-status { flex: 0 0 auto; font-size: var(--fs-11); }
+body.grok-ui .ca-audit-status.ok { color: color-mix(in srgb, #16a34a 80%, var(--ink)); }
+body.grok-ui .ca-audit-status.fail { color: color-mix(in srgb, #dc2626 80%, var(--ink)); }
 body.grok-ui .ca-tool-btn {
   flex: 0 0 auto;
   height: 22px;

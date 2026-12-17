@@ -116,9 +116,22 @@ function main() {
   pm.setEnabled(dataRoot, "com.example.assist", true);
   const merged2 = ap.listPacks(dataRoot);
   check(merged2.packs.find((p) => p.id === "com.example.assist").enabled === true, "D5 enabled state reflected");
+  const audit1 = pm.readAudit(dataRoot, 20);
+  check(audit1.ok && audit1.events.length >= 3, "F1 audit records install/grant/enable", JSON.stringify(audit1.events));
+  const actions1 = audit1.events.map((e) => e.action);
+  check(actions1.includes("install") && actions1.includes("grant") && actions1.includes("enable") &&
+    audit1.events[0].action === "enable" && audit1.events[0].ok === true,
+    "F2 audit newest-first with plain action + ok flag");
   pm.uninstallPlugin(dataRoot, "com.example.assist");
   const merged3 = ap.listPacks(dataRoot);
   check(merged3.packs.length === 1 && merged3.installed_count === 0, "D6 uninstall removes pack from merged view");
+  const audit2 = pm.readAudit(dataRoot, 20);
+  check(audit2.events[0].action === "uninstall" && audit2.events[0].ok === true, "F3 uninstall audited");
+  /* 坏行不拖垮读取：往账本里塞一条无法解析的行，其余记录仍要返回。 */
+  const auditFile = path.join(dataRoot, "plugins", "audit.jsonl");
+  fs.appendFileSync(auditFile, "{not-json}\n", "utf8");
+  const audit3 = pm.readAudit(dataRoot, 20);
+  check(audit3.ok && audit3.events.every((e) => e && e.action), "F4 corrupt audit line skipped, valid rows kept");
 
   /* 坏内置包不拖垮列表 */
   const badDir = path.join(tmp, "bad-builtin");
@@ -197,6 +210,15 @@ function main() {
     html.includes('name.title = String(p.id || "")') &&
     !/name\.textContent = p\.name \+ "  ·  " \+ p\.id/.test(html),
     "E11 installed row title shows name + version only; id kept in tooltip");
+
+  /* 5g) 第 132 轮：动作审计账本（install/grant/enable/disable/uninstall 落账，界面只读） */
+  check(rt.includes('op === "audit"') && rt.includes("readAudit"), "E12a runtime audit op wired");
+  check(mainSrc.includes('op === "audit"') && mainSrc.includes("readAudit"), "E12b desktop IPC audit op wired");
+  check(preload.includes("audit: (limit) => invoke"), "E12c preload audit API wired");
+  check(html.includes('id="ca-audit-list"') && html.includes("renderCaAudit") &&
+    html.includes('caAuditTitle: "最近动作"') && html.includes('caAuditTitle: "最近動作"') &&
+    html.includes('caAuditTitle: "Recent actions"'),
+    "E12d audit surface renders recent actions in three languages");
 
   /* 6) 打包清单 */
   const pack = fs.readFileSync(path.join(ROOT, "scripts/pack-box.sh"), "utf8");

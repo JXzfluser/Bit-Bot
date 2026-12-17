@@ -132,6 +132,7 @@ const BINDINGS = {
   "plugins.manifest.enable": "plugins.manifest",
   "plugins.manifest.disable": "plugins.manifest",
   "plugins.manifest.uninstall": "plugins.manifest",
+  "plugins.manifest.audit": "plugins.manifest",
   "plugins.toolToggle": "plugins.toolToggle",
   "daemon.status": "daemon.status",
   "wx.list": "wechat.pipeline.list",

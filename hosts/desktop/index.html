@@ -1139,6 +1139,10 @@
           <div id="ca-builtin-packs" class="ca-builtin-packs"></div>
           <div id="ca-local-list" class="ca-local-list"></div>
           <div id="ca-local-meta" class="ca-meta" role="status" aria-live="polite"></div>
+          <div id="ca-audit" class="ca-audit-block">
+            <div class="ca-audit-head" data-i18n="caAuditTitle">最近动作</div>
+            <div id="ca-audit-list" class="ca-audit-list"></div>
+          </div>
         </div>
         </div><!-- /.ca-scroll -->
         <div id="ca-meta" class="ca-meta" role="status" aria-live="polite"></div>
@@ -22155,6 +22159,45 @@
         host.appendChild(row);
       }
     }
+    /* 第 132 轮：助理包动作审计账本（只读展示最近 N 条）。 */
+    const CA_AUDIT_ACTIONS = {
+      install: "caAuditInstall", grant: "caAuditGrant", enable: "caAuditEnable",
+      disable: "caAuditDisable", uninstall: "caAuditUninstall",
+    };
+    function caAuditTime(iso) {
+      try {
+        const d = new Date(String(iso || ""));
+        if (isNaN(d.getTime())) return String(iso || "");
+        const pad = (n) => String(n).padStart(2, "0");
+        return pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + " " + pad(d.getHours()) + ":" + pad(d.getMinutes());
+      } catch (_) { return String(iso || ""); }
+    }
+    function renderCaAudit(events) {
+      const host = document.getElementById("ca-audit-list");
+      if (!host) return;
+      host.textContent = "";
+      if (!Array.isArray(events) || !events.length) {
+        const empty = document.createElement("div");
+        empty.className = "ca-sub";
+        empty.textContent = wavegT("caAuditEmpty");
+        host.appendChild(empty);
+        return;
+      }
+      for (const ev of events.slice(0, 8)) {
+        const row = document.createElement("div");
+        row.className = "ca-audit-row";
+        const labelKey = CA_AUDIT_ACTIONS[ev.action] || "caAuditInstall";
+        const who = ev.name || ev.id || "";
+        const status = document.createElement("span");
+        status.className = "ca-audit-status " + (ev.ok ? "ok" : "fail");
+        status.textContent = ev.ok ? wavegT("caAuditOk") : wavegT("caAuditFail");
+        const tx = document.createElement("span");
+        tx.className = "ca-audit-tx";
+        tx.textContent = caAuditTime(ev.at) + " · " + wavegT(labelKey) + (who ? " · " + who : "");
+        row.append(tx, status);
+        host.appendChild(row);
+      }
+    }
     function renderLocalPlugins() {
       const host = document.getElementById("ca-local-list");
       if (!host) return;
@@ -22270,6 +22313,10 @@
         } catch (_) { /* 内置包列表失败不挡本地包管理 */ }
         caLocalMsg("");
         renderLocalPlugins();
+        try {
+          const ar = await window.bitbot.plugins.manifest.audit(8);
+          renderCaAudit(ar && ar.ok ? ar.events : []);
+        } catch (_) { renderCaAudit([]); }
       } catch (err) {
         caLocalMsg(String((err && err.message) || err));
       }
@@ -24207,6 +24254,15 @@
         caPermNone: "它不需要额外权限，直接启用就行。",
         caPermRequireAll: "要启用它，需要把列出的权限都允许；不想给就点「先不启用」。",
         caRoutineLabel: "定时：",
+        caAuditTitle: "最近动作",
+        caAuditInstall: "安装",
+        caAuditGrant: "授权",
+        caAuditEnable: "启用",
+        caAuditDisable: "停用",
+        caAuditUninstall: "卸载",
+        caAuditOk: "成功",
+        caAuditFail: "失败",
+        caAuditEmpty: "还没有动作记录。",
         sessToday: "今天",
         sessYesterday: "昨天",
         sessEarlier: "更早",
@@ -26341,6 +26397,15 @@
         caPermNone: "它不需要額外權限，直接啟用就行。",
         caPermRequireAll: "要啟用它，需要把列出的權限都允許；不想給就點「先不啟用」。",
         caRoutineLabel: "定時：",
+        caAuditTitle: "最近動作",
+        caAuditInstall: "安裝",
+        caAuditGrant: "授權",
+        caAuditEnable: "啟用",
+        caAuditDisable: "停用",
+        caAuditUninstall: "解除安裝",
+        caAuditOk: "成功",
+        caAuditFail: "失敗",
+        caAuditEmpty: "還沒有動作記錄。",
         sessToday: "今天",
         sessYesterday: "昨天",
         sessEarlier: "更早",
@@ -28471,6 +28536,15 @@
         caPermNone: "It needs no extra permissions — enable it directly.",
         caPermRequireAll: "To enable it, all listed permissions must be allowed. If not, tap Not now.",
         caRoutineLabel: "Schedule: ",
+        caAuditTitle: "Recent actions",
+        caAuditInstall: "Install",
+        caAuditGrant: "Grant",
+        caAuditEnable: "Enable",
+        caAuditDisable: "Disable",
+        caAuditUninstall: "Uninstall",
+        caAuditOk: "Done",
+        caAuditFail: "Failed",
+        caAuditEmpty: "No actions recorded yet.",
         sessToday: "Today",
         sessYesterday: "Yesterday",
         sessEarlier: "Earlier",

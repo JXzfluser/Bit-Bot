@@ -683,7 +683,8 @@
 | P1 | 助理包 v1 后续①：已装用户包行用白话权限 + 展示角色/能力 | next | `renderLocalPlugins` 接 `assistant.packs()` 的 `permission_labels`/`assistant.job`，不再裸露 `fs.read` 等键 | 第 126 轮日志未完成项 | 实现 |
 | P1 | 助理包 v1 后续②：内置/已装包「用这个助理开聊」 | next | 一键新建会话/群聊，把 `assistant.job/greeting/skills` 喂给会话；先确认再创建 | 第 126 轮日志未完成项 | 实现 |
 | P1 | 助理包 v1 后续③：`routines` 接入定时任务（启用时询问，默认不自动跑） | next | 安装/启用带 routines 的包时弹确认，确认后注册到 routines；停用/卸载时摘除 | 第 126 轮日志未完成项；`docs/assistant-pack-v1.md` §5 | 实现 |
-| P1 | 千人千面 P0：权限与运行账本可视化 | next | 每次包/助理动作记审计（谁、何时、用何权限、结果），界面可查、可撤回 | 第 126 轮需求探索 | 产品 + 实现 |
+| P1 | 千人千面 P0：权限与运行账本可视化（v1 只读账本） | done（第 132 轮） | 安装/授权/启用/停用/卸载落 `dataRoot/plugins/audit.jsonl`（时间、动作、包名、授予权限、成功/失败），界面「最近动作」只读展示最近 8 条；坏行跳过不拖垮读取；parity 账本登记 `plugins.manifest.audit` | `shots/2026-12-17-r132-audit-ledger.png`；`prove_assistant_pack` F1–F4/E12；`prove_runtime_parity` 15/0 | 实现 |
+| P2 | 审计账本 v2：从记录直接回退（撤回授权 / 一键停用） | next | v1 只读，回退走既有停用/卸载；后续评估在审计行加「撤回」动作并回写授权/启用状态 | 第 132 轮日志未完成项 | 产品 + 实现 |
 | P1 | 千人千面 P1：Bot 生成助理包草稿 → 自测 → 审批 → 安装 → 回滚 | next | 先只允许 skills/routines/cards；草稿存候选目录，人审批后走 `plugins.manifest` 安装 | 第 126 轮需求探索 | 产品 + 实现 |
 | P2 | 千人千面 P2：助理包本地导出/导入分享 | next | 目录打包 zip 导出，导入先校验 manifest + 预览权限 | 第 126 轮需求探索 | 实现 |
 | P1 | 助理包 v1 后续①：已装用户包行用白话权限 + 展示角色/能力 | done（第 127 轮） | `renderLocalPlugins` 读 `caAssistantPacks` 的 `permission_labels`/`assistant.job`，行副标题「角色 · 状态 · 能做什么：白话」 | 真机 CDP；`prove_assistant_pack` E5；gate 66/67 | 实现 |

@@ -5546,3 +5546,15 @@ check_harness            128/0
 - 真机复验（Electron CDP 9231）：连接应用 → 本地插件包，已装「每日复盘」行可见标题为「每日复盘  ·  1.0.0」，悬停 `title` 为 `example.daily-review`（`shots/2026-12-17-r131-row-title-tooltip.png`）；验证后已停桌面端。
 - 验证：`gate --all` **66/67**（唯一红既存 `prove_publish_handoff_ops` 孤儿 tmxq96yhq；`prove_assistant_pack` 49/0）；`prove_copy_contract` 15/0；`eval_wechat --all` EVAL PASS；`harness_audit` 47/0；`check_harness` 128/0；`moon test` 460/460。
 - 未完成 / 下一轮：① routines 真正注册进定时任务（先拍板：routine 触发落到哪个助理会话/群；启用时按摘要确认、默认不自动跑；停用/卸载摘除）；② 助理会话回合带上 `assistant.style/skills`；③ P0 权限与运行账本可视化；④ Bot 生成助理包草稿闭环；⑤ 本地导出/导入分享。
+
+## 第 132 轮（2026-12-17）：助理包动作审计账本 v1（install/grant/enable/disable/uninstall 落账，界面只读）
+- 三行结论：上一轮 131 轮已提交 `ca2a7434`（已装行收内部 id），门禁 66/67（仅既存孤儿）；当前最大阻塞仍是助理会话回合走默认内核、routines 未接调度；本轮先把「权限与运行账本」P0 做成自包含 v1：包动作落本地 JSONL，界面「最近动作」只读可查，门禁 66/67（`prove_assistant_pack` 57/0、`prove_runtime_parity` 15/0）。
+- 产品判断候选：A 审计账本 v1（不碰内核，记录谁/何时/何权限/结果，界面只读；价值=新用户信任、证据=126 轮需求探索与 129 轮走查；成本低、风险低、可门禁+真机验证）；B 回合注入 style/skills（动内核 prompt 组装链，风险中）；C routines 接调度（目标会话映射未拍板）。选 A，B/C 留后。
+- 具体改动：
+  1. `hosts/shared/plugin_manifest.js`：新增 `writeAudit/readAudit`（`dataRoot/plugins/audit.jsonl`，上限 200 行；读时坏行跳过；审计写失败不阻塞主操作）；install/grant/enable/disable/uninstall 成功与失败路径都落账（动作、id、name、授予权限、ok、error/permission/missing）；导出 `readAudit`。
+  2. 接线：`runtime_server.js` 与 `main.js` 的 `plugins.manifest` 分发加 `op:"audit"`；`preload.js` 加 `manifest.audit(limit)`。
+  3. 界面：连接应用 → 本地插件包底部加「最近动作」区块（`#ca-audit-list`，最近 8 条；时间 `MM-DD HH:mm` · 动作白话 · 包名；成功/失败分色；空态提示）；`ui_chrome.css` 配套行样式；三语 9 键（标题/5 动作/成功/失败/空态）。
+  4. 门禁：`prove_assistant_pack.js` F1–F4（落账动作齐全、最新在前、卸载入账、坏行跳过）+ E12a–d（runtime/IPC/preload/三语界面接线）；`prove_runtime_parity.js` 登记 `plugins.manifest.audit`；`docs/assistant-pack-v1.md` §4 补账本说明。
+- 真机复验（Electron CDP 9231）：空态「还没有动作记录。」→ 停用「每日复盘」→ 授权并启用（权限确认弹层正常 `flex`）→ 审计区出现「停用 · 每日复盘 成功 / 授权 · 每日复盘 成功 / 启用 · 每日复盘 成功」，最新在前；落盘 `data/plugins/audit.jsonl` 形状 `{at,action,id,name,permissions,ok}`（`shots/2026-12-17-r132-audit-ledger.png`）；验证后已停桌面端。
+- 验证：`gate --all` **66/67**（唯一红既存 `prove_publish_handoff_ops` 孤儿 tmxq96yhq；`prove_assistant_pack` 57/0、`prove_runtime_parity` 15/0）；`prove_copy_contract` 15/0；`eval_wechat --all` EVAL PASS；`harness_audit` 47/0；`check_harness` 128/0；`moon test` 460/460。
+- 未完成 / 下一轮：① routines 真正注册进定时任务（先拍板触发目标会话/群；启用注册、停用/卸载摘除）；② 助理会话回合带上 `assistant.style/skills`；③ 审计账本 v2：从记录直接回退（撤回授权/一键停用）；④ Bot 生成助理包草稿闭环；⑤ 本地导出/导入分享。
