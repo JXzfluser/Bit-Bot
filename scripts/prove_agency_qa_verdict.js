@@ -336,6 +336,114 @@ if (/room-qa-card\.is-pass/.test(css) && /room-qa-card\.is-fail/.test(css) && /w
   } else {
     bad("G-07 routines", JSON.stringify({ nameOk, ccName, railName, allSheet, daemonWarn, plainName, plainName2 }));
   }
+
+
+  /* ===== 第 138 轮（第八轮走查 G-08 / G-09 / G-10） ===== */
+  const teMod = require(path.join(REPO, "hosts/shared/turn_evidence.js"));
+  const atcMod = require(path.join(REPO, "hosts/shared/assistant_turn_context.js"));
+  const ipMod = require(path.join(REPO, "hosts/shared/issue_progress.js"));
+  const preloadJs = fs.readFileSync(path.join(REPO, "hosts/desktop/preload.js"), "utf8");
+  const issueLoopJs = fs.readFileSync(path.join(REPO, "scripts/issue_loop.js"), "utf8");
+  const runtimeJs = fs.readFileSync(path.join(REPO, "hosts/shared/runtime_server.js"), "utf8");
+
+  /* G-08：崩溃自恢复（非正常退出检测 + 子进程崩溃通知 + 恢复条 + 上次位置 + 端口等待重试） */
+  const crashMain = /app\.on\("child-process-gone"/.test(mainJs)
+    && /app\.on\("render-process-gone"/.test(mainJs)
+    && /function initCrashRecovery\(\)/.test(mainJs)
+    && /writeRunState\(\{ running: false/.test(mainJs)
+    && /function waitPortRelease\(port, timeoutMs\)/.test(mainJs)
+    && /EADDRINUSE/.test(mainJs)
+    && /bitbot:recovery:take/.test(mainJs) && /bitbot:recovery:markActive/.test(mainJs);
+  const crashPreload = /recovery: \{[\s\S]{0,400}take: \(\) => invoke\("bitbot:recovery:take"\)/.test(preloadJs)
+    && /onNotice: \(cb\)/.test(preloadJs);
+  const crashUi = /id = "recovery-bar"/.test(html) && /recoveryTitle: "已恢复，刚才那轮中断，可以接着跑"/.test(html)
+    && /recoveryChildTitle: "刚才界面进程崩了一下，已自动恢复；中断那轮可以接着跑"/.test(html)
+    && /recoveryResume: "去接着跑"/.test(html)
+    && /window\.__bbMarkActive = function/.test(html)
+    && /active_room: composerRoom && composerRoom\.id/.test(html)
+    && /R\.take\(\)\.then/.test(html)
+    && /\.recovery-bar \{/.test(html);
+  if (crashMain && crashPreload && crashUi) {
+    ok("G-08：崩溃自恢复 —— 非正常退出写 run_state 并在下次启动提示「已恢复，刚才那轮中断，可以接着跑」；GPU/渲染子进程崩溃记一笔并通知页面；记录上次群聊/会话可一键回去；启动先等 18765 释放并退避重试 listen");
+  } else {
+    bad("G-08 crash recovery", JSON.stringify({ crashMain, crashPreload, crashUi }));
+  }
+
+  /* G-09：助理回复依据 + 助理包 style/skills/routines 真正注入 + 诚实规则 */
+  const evSample = teMod.turnEvidenceFromResult({
+    host_results: [
+      { kind: "fs_read", ok: true, command: "data/wechat-mp/config.json" },
+      { kind: "wechat_mp", ok: true, stdout: JSON.stringify({ action: "status" }) },
+      { kind: "mcp_call", ok: false, error: "denied" },
+    ],
+  });
+  const evEmpty = teMod.turnEvidenceFromResult({ host_results: [] });
+  const evOk = evSample.items.length === 3 && evSample.items[0].kind === "fs_read"
+    && evSample.items[1].kind === "wechat" && evSample.items[2].ok === false
+    && evEmpty.items.length === 0;
+  const prefix = atcMod.buildAssistantTurnPrefix(
+    { id: "builtin.media-content-team", name: "内容团队", job: "内容主编" },
+    {
+      id: "builtin.media-content-team",
+      name: "内容团队",
+      skills: ["skills/content-team.md"],
+      assistant: { style: "先给结论，短句", routines: [{ title: "每周选题", cron: "0 9 * * 1" }] },
+    },
+  );
+  const prefixOk = /先给结论，短句/.test(prefix) && /skills\/content-team\.md/.test(prefix)
+    && /每周选题/.test(prefix) && /不要声称已经替用户设置好定时任务/.test(prefix)
+    && /只有本轮真的调用了工具/.test(prefix) && /不要编造已经检查过的东西/.test(prefix);
+  const evWiredMain = /turnEvidenceFromResult\(result\)/.test(mainJs) && /toStore\[i\]\.evidence = ev/.test(mainJs)
+    && /buildAssistantTurnPrefix\(ameta, pack\)/.test(mainJs)
+    && mainJs.includes('const prefix = buildAssistantTurnPrefix(ameta, pack)') && mainJs.includes('turnText = prefix + "\\n\\n[用户这轮说的]\\n" + turnText')
+    && /let turnText = String\(text \|\| ""\)/.test(mainJs);
+  const sessionsJs = fs.readFileSync(path.join(REPO, "hosts/desktop/sessions.js"), "utf8");
+  const evPersist = /row\.evidence = \{ items: evItems, count: evItems\.length \}/.test(sessionsJs);
+  const mainJsEv = fs.readFileSync(path.join(REPO, "hosts/desktop/main.js"), "utf8");
+  const evIpc = /bitbot:sessions:append[\s\S]{0,1400}evidence: \{[\s\S]{0,400}kind: String\(it\.kind/.test(mainJsEv);
+  const evUi = /function renderMsgEvidence\(rowEl, ev\)/.test(html)
+    && /if \(m\.role !== "user" && m\.evidence\) renderMsgEvidence\(restoredRow, m\.evidence\)/.test(html)
+    && /evidenceNone: "依据：这一轮没有读文件，也没有调用连接或命令"/.test(html)
+    && /msg-evidence/.test(html);
+  if (evOk && prefixOk && evWiredMain && evUi && evPersist && evIpc) {
+    ok("G-09：每条助理回复落库带「依据」（读了哪些文件/调了哪个连接/是否失败；没调用就明说没有）；助理包会话真正注入 style/skills/routines + 诚实规则（没真查不许说我去查）");
+  } else {
+    bad("G-09 evidence / assistant context", JSON.stringify({ evOk, prefixOk, evWiredMain, evUi, evPersist, evIpc, prefix }));
+  }
+
+  /* G-10：在办需求进度说明 + 催办/取消 */
+  const p57 = ipMod.issueProgressOf({
+    number: 57, state: "OPEN", created_at: "2026-12-16T14:56:53Z",
+    labels: ["bot:building", "req"],
+    timeline: [
+      { at: "2026-12-16T14:59:43Z", author: "JXzfluser", kind: "planned", head: "接单 · feature" },
+      { at: "2026-12-16T14:59:47Z", author: "JXzfluser", kind: "claimed", head: "第 runtime 轮认领" },
+    ],
+  }, Date.parse("2026-12-17T22:25:00+08:00"));
+  const pRecent = ipMod.issueProgressOf({
+    number: 58, state: "OPEN", created_at: "2026-12-17T21:00:00+08:00",
+    labels: ["bot:building"], timeline: [{ at: "2026-12-17T21:01:00+08:00", kind: "claimed", head: "认领" }],
+  }, Date.parse("2026-12-17T22:25:00+08:00"));
+  const pClosed = ipMod.issueProgressOf({ number: 56, state: "CLOSED", labels: ["bot:done"] }, Date.now());
+  const progOk = p57.status === "waiting_start" && p57.stale === true && p57.next === "nudge_or_cancel"
+    && pRecent.status === "starting" && pClosed.status === "closed";
+  const progUi = /window\.__bitbotIssueProgress/.test(html) && /function enrichRowProgress\(rowEl, it\)/.test(html)
+    && /line\.className = "im-prog"/.test(html) && /className = "im-progcard"/.test(html)
+    && /issueCall\("issue\.nudge", Number\(pack\.number\)\)/.test(html)
+    && /issueCall\("issue\.cancel", Number\(pack\.number\)\)/.test(html)
+    && /imProg_waiting_start: "已认领，还没开始动手"/.test(html)
+    && /imNudge: "催一下"/.test(html) && /imCancel: "取消这单"/.test(html)
+    && /issue_progress\.js/.test(html);
+  const progBackend = /case "nudge": return cmdNudge\(args\)/.test(issueLoopJs)
+    && /case "cancel": return cmdCancel\(args\)/.test(issueLoopJs)
+    && /function cmdNudge\(args\)/.test(issueLoopJs) && /function cmdCancel\(args\)/.test(issueLoopJs)
+    && /methods\.set\("issue\.nudge"/.test(runtimeJs) && /methods\.set\("issue\.cancel"/.test(runtimeJs)
+    && /method === "issue\.nudge"/.test(mainJs) && /method === "issue\.cancel"/.test(mainJs);
+  if (progOk && progUi && progBackend) {
+    ok("G-10：在办需求显示当前进度（#57 →「已认领，还没开始动手」+ 最近动作 + 下一步）；详情卡可「催一下」/二次确认「取消这单」，CLI/runtime/本地 IPC 三路打通");
+  } else {
+    bad("G-10 issue progress", JSON.stringify({ progOk, progUi, progBackend, p57, pRecent }));
+  }
 }
 
 console.log(fail ? ("FAIL=" + fail + " PASS=" + pass) : ("PASS=" + pass + " FAIL=0"));

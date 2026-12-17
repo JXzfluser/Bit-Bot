@@ -2459,6 +2459,7 @@
   <script src="../shared/wechat_link.js"></script>
   <script src="../shared/wechat_human_board.js"></script>
   <script src="../shared/routine_name.js"></script>
+  <script src="../shared/issue_progress.js"></script>
   <!-- 第 58 轮：对话里的需求卡口径（识别 / 草稿 / 状态摘要），与 prove 共用一份。 -->
   <script src="../shared/issue_card.js"></script>
   <script src="./content_workbench.js"></script>
@@ -7060,6 +7061,17 @@
       if (composerRoom && composerRoom.id) return "room:" + String(composerRoom.id);
       return "s:" + String(activeSessionId || "none");
     };
+    /* 第 138 轮（G-08）：把「上次停在哪」交给主进程落盘，崩溃重启后能回到这里。 */
+    window.__bbMarkActive = function () {
+      try {
+        const rec = window.bitbot && window.bitbot.recovery;
+        if (!rec || typeof rec.markActive !== "function") return;
+        rec.markActive({
+          active_room: composerRoom && composerRoom.id ? String(composerRoom.id) : "",
+          active_session: activeSessionId ? String(activeSessionId) : "",
+        });
+      } catch (_) { /* 记录失败不影响当前页面 */ }
+    };
     /* 第 116 轮（走查 NU-10）：每个 Bot 记住「上次在聊的会话」。
        新建对话建的会话标题是「新建对话」，不叫 `Bit Bot · DM`，以前点 Bit Bot
        按标题精确匹配 ⇒ 永远回到旧 DM，新会话像丢了。 */
@@ -9945,6 +9957,7 @@
         members: Array.isArray(rm.members) ? rm.members.slice() : [],
         library: Array.isArray(rm.library) ? rm.library.slice() : [],
       };
+      try { window.__bbMarkActive(); } catch (_) {}
       // 进了群就不再是欢迎页：让进度行和流式输出恢复。
       coldHome = false;
       muteLlmStream = false;
@@ -12615,6 +12628,53 @@
       };
     }
 
+    function renderMsgEvidence(rowEl, ev) {
+      try {
+        if (!rowEl || !ev || typeof ev !== "object") return;
+        const body = rowEl.querySelector && rowEl.querySelector(".body");
+        if (!body) return;
+        const items = Array.isArray(ev.items) ? ev.items : [];
+        if (!items.length) {
+          const none = document.createElement("div");
+          none.className = "msg-evidence is-none";
+          none.textContent = wavegT("evidenceNone");
+          body.appendChild(none);
+          return;
+        }
+        const kindKey = {
+          fs_read: "evidenceKindFsRead",
+          fs_list: "evidenceKindFsList",
+          wechat: "evidenceKindWechat",
+          mcp: "evidenceKindMcp",
+          search: "evidenceKindSearch",
+          shell: "evidenceKindShell",
+        };
+        const counts = {};
+        for (const it of items) {
+          const k = String((it && it.kind) || "other");
+          counts[k] = (counts[k] || 0) + 1;
+        }
+        const parts = Object.keys(counts).map((k) => wavegT(kindKey[k] || "evidenceKindOther") + " ×" + counts[k]);
+        const det = document.createElement("details");
+        det.className = "msg-evidence";
+        const sum = document.createElement("summary");
+        sum.textContent = t("evidencePrefix", { s: parts.join(" · ") });
+        det.appendChild(sum);
+        const list = document.createElement("div");
+        list.className = "msg-evidence-list";
+        for (const it of items) {
+          const line = document.createElement("div");
+          line.className = "msg-evidence-item" + (it && it.ok === false ? " is-fail" : "");
+          const mark = it && it.ok === false ? "✗" : "✓";
+          const label = wavegT(kindKey[String((it && it.kind) || "other")] || "evidenceKindOther");
+          const detail = String((it && it.detail) || "");
+          line.textContent = mark + " " + label + (detail ? " · " + detail : "") + (it && it.ok === false ? " · " + wavegT("evidenceFail") : "");
+          list.appendChild(line);
+        }
+        det.appendChild(list);
+        body.appendChild(det);
+      } catch (_) { /* 依据画不出来不影响正文 */ }
+    }
     async function loadActiveSessionTranscript() {
       const got = await window.bitbot.sessions.get(activeSessionId);
       if (!got || !got.ok || !got.session) return;
@@ -12748,7 +12808,7 @@
           appendHostNoticeCard(m);
           continue;
         }
-        addMsg(m.role === "user" ? "user" : "assistant", m.text, {
+        const restoredRow = addMsg(m.role === "user" ? "user" : "assistant", m.text, {
           // G-28: every restored DM bot reply gets the same Grok-style avatar
           // + sender name as a live reply, so history and streaming match —
           // except host failure/config notices (not the Bot speaking).
@@ -12761,6 +12821,7 @@
           // GP-M31: reactions restored from the same store row.
           reactions: m.reactions || null,
         });
+        if (m.role !== "user" && m.evidence) renderMsgEvidence(restoredRow, m.evidence);
         /* M52b：这一轮的产物在刷新后重建。以前它们只活在渲染层内存里 ——
            「发图 → 重启 → 图没了」，而库里那条回复还在，看起来像被吞了。
            先问 Host 文件还在不在：不在就如实写一行「已不在本机」，不画一张
@@ -12813,6 +12874,7 @@
       // G-23: keep the conversation-details rail in sync with the store.
       if (convRailId) refreshConvRail().catch(() => {});
       restoreIssueCards();
+      try { window.__bbMarkActive(); } catch (_) {}
     }
 
     /* ── 密钥栏的粘贴卫生（LK）────────────────────────────────────────
@@ -25105,6 +25167,45 @@
         routineSheetRoomFallback: "群聊",
         routineSheetGroupLine: "{t} · {n} 条",
         roomOldFailsSummary: "历史 {n} 轮没跑通（点开看）",
+        recoveryTitle: "已恢复，刚才那轮中断，可以接着跑",
+        recoveryChildTitle: "刚才界面进程崩了一下，已自动恢复；中断那轮可以接着跑",
+        recoveryResume: "去接着跑",
+        recoveryLater: "知道了",
+        evidencePrefix: "依据：{s}",
+        evidenceNone: "依据：这一轮没有读文件，也没有调用连接或命令",
+        evidenceKindFsRead: "读文件",
+        evidenceKindFsList: "看目录",
+        evidenceKindWechat: "公众号连接",
+        evidenceKindMcp: "外部连接",
+        evidenceKindSearch: "联网搜索",
+        evidenceKindShell: "运行命令",
+        evidenceKindOther: "工具",
+        evidenceFail: "没成功",
+        imProgLoading: "正在看进度…",
+        imProgUnknown: "暂无进度",
+        imProg_waiting_start: "已认领，还没开始动手",
+        imProg_starting: "刚接单，等 Bot 开工",
+        imProg_building: "施工中，等 Bot 交第一版",
+        imProg_review: "等验收",
+        imProg_queued: "排队中",
+        imProg_cancelled: "已取消",
+        imProg_closed: "已关闭",
+        imProgressTitle: "当前进度",
+        imLastAction: "最近动作：{who} · {head}（{when}）",
+        imNextStep: "下一步",
+        imNextLine: "下一步：{next}",
+        imNext_wait: "等 Bot 按施工单往下做；没新进展可以催一下",
+        imNext_nudge_or_cancel: "等 Bot 出第一版；已经等太久了，可以催一下或取消",
+        imNext_review: "等验收结果",
+        imNext_closed: "已结束",
+        imNext_cancelled: "已取消",
+        imNudge: "催一下",
+        imNudgeOk: "已催办，Bot 会看到这条提醒。",
+        imNudgeFail: "催办没发出去：{e}",
+        imCancel: "取消这单",
+        imCancelConfirm: "再点一次确认取消",
+        imCancelOk: "已取消并关闭这条需求。",
+        imCancelFail: "取消失败：{e}",
         cmdArchivedBadge: "已归档",
         cmdReview: "复盘",
         cmdReviewEmpty: "还没有完成的批次",
@@ -27296,6 +27397,45 @@
         routineSheetRoomFallback: "群聊",
         routineSheetGroupLine: "{t} · {n} 條",
         roomOldFailsSummary: "歷史 {n} 輪沒跑通（點開看）",
+        recoveryTitle: "已恢復，剛才那輪中斷，可以接著跑",
+        recoveryChildTitle: "剛才介面進程崩了一下，已自動恢復；中斷那輪可以接著跑",
+        recoveryResume: "去接著跑",
+        recoveryLater: "知道了",
+        evidencePrefix: "依據：{s}",
+        evidenceNone: "依據：這一輪沒有讀檔案，也沒有呼叫連線或命令",
+        evidenceKindFsRead: "讀檔案",
+        evidenceKindFsList: "看目錄",
+        evidenceKindWechat: "公眾號連線",
+        evidenceKindMcp: "外部連線",
+        evidenceKindSearch: "聯網搜尋",
+        evidenceKindShell: "執行命令",
+        evidenceKindOther: "工具",
+        evidenceFail: "沒成功",
+        imProgLoading: "正在看進度…",
+        imProgUnknown: "暫無進度",
+        imProg_waiting_start: "已認領，還沒開始動手",
+        imProg_starting: "剛接單，等 Bot 開工",
+        imProg_building: "施工中，等 Bot 交第一版",
+        imProg_review: "等驗收",
+        imProg_queued: "排隊中",
+        imProg_cancelled: "已取消",
+        imProg_closed: "已關閉",
+        imProgressTitle: "目前進度",
+        imLastAction: "最近動作：{who} · {head}（{when}）",
+        imNextStep: "下一步",
+        imNextLine: "下一步：{next}",
+        imNext_wait: "等 Bot 按施工單往下做；沒新進展可以催一下",
+        imNext_nudge_or_cancel: "等 Bot 出第一版；已經等太久了，可以催一下或取消",
+        imNext_review: "等驗收結果",
+        imNext_closed: "已結束",
+        imNext_cancelled: "已取消",
+        imNudge: "催一下",
+        imNudgeOk: "已催辦，Bot 會看到這條提醒。",
+        imNudgeFail: "催辦沒發出去：{e}",
+        imCancel: "取消這單",
+        imCancelConfirm: "再點一次確認取消",
+        imCancelOk: "已取消並關閉這條需求。",
+        imCancelFail: "取消失敗：{e}",
         cmdArchivedBadge: "已歸檔",
         cmdReview: "復盤",
         cmdReviewEmpty: "還沒有完成的批次",
@@ -29487,6 +29627,45 @@
         routineSheetRoomFallback: "Group",
         routineSheetGroupLine: "{t} · {n}",
         roomOldFailsSummary: "{n} earlier runs failed (click to view)",
+        recoveryTitle: "Recovered after a crash — the interrupted run can continue",
+        recoveryChildTitle: "The UI process crashed briefly and recovered; the interrupted run can continue",
+        recoveryResume: "Continue it",
+        recoveryLater: "Got it",
+        evidencePrefix: "Evidence: {s}",
+        evidenceNone: "Evidence: no files read and no connections or commands called this turn",
+        evidenceKindFsRead: "Read file",
+        evidenceKindFsList: "List folder",
+        evidenceKindWechat: "WeChat connection",
+        evidenceKindMcp: "External connection",
+        evidenceKindSearch: "Web search",
+        evidenceKindShell: "Run command",
+        evidenceKindOther: "Tool",
+        evidenceFail: "failed",
+        imProgLoading: "Checking progress…",
+        imProgUnknown: "No progress yet",
+        imProg_waiting_start: "Claimed, but work has not started yet",
+        imProg_starting: "Just claimed — waiting for the bot to start",
+        imProg_building: "In progress — waiting for the first version",
+        imProg_review: "Waiting for review",
+        imProg_queued: "Queued",
+        imProg_cancelled: "Cancelled",
+        imProg_closed: "Closed",
+        imProgressTitle: "Current progress",
+        imLastAction: "Latest action: {who} · {head} ({when})",
+        imNextStep: "Next step",
+        imNextLine: "Next step: {next}",
+        imNext_wait: "Waiting for the bot to follow the work order; nudge it if nothing moves",
+        imNext_nudge_or_cancel: "Waiting for the first version; it has been a while — nudge or cancel",
+        imNext_review: "Waiting for review results",
+        imNext_closed: "Finished",
+        imNext_cancelled: "Cancelled",
+        imNudge: "Nudge",
+        imNudgeOk: "Nudged — the bot will see this reminder.",
+        imNudgeFail: "Could not send nudge: {e}",
+        imCancel: "Cancel this",
+        imCancelConfirm: "Click again to confirm cancel",
+        imCancelOk: "Cancelled and closed this request.",
+        imCancelFail: "Cancel failed: {e}",
         cmdArchivedBadge: "Archived",
         cmdReview: "Review",
         cmdReviewEmpty: "Nothing completed yet",
@@ -30759,6 +30938,8 @@
        以前它们没法翻：t 只在 index.html 的作用域里，于是「这是「X」的团队
        指挥台」这类带变量的句子只能中文硬编码。 */
     try { window.bitbotT = t; } catch (_) { /* 极端情况下没有 window，不该影响启动 */ }
+    /* 第 138 轮：需求台/恢复条等独立脚本按 window.t 取词，这里统一暴露同一份。 */
+    try { window.t = t; } catch (_) { /* ignore */ }
     function wavegResolveLang(code) {
       if (code === "system" || code === "auto" || !code) {
         const nav = String(navigator.language || "").toLowerCase();
@@ -35152,6 +35333,43 @@
     const h = Math.floor(m / 60);
     return h + " 小时" + (m % 60 ? " " + (m % 60) + " 分" : "");
   }
+  const imPackCache = {};
+  let nowTick = Date.now();
+  function progressOfPack(pack) {
+    const P = window.__bitbotIssueProgress;
+    if (P && typeof P.issueProgressOf === "function") return P.issueProgressOf(pack, nowTick);
+    return { status: "queued", stale: false, last: null, next: "wait", age_hours: 0 };
+  }
+  function progressLineText(pr) {
+    const T = (k, v) => (typeof window.t === "function" ? window.t(k, v) : "");
+    return T("imProg_" + (pr && pr.status ? pr.status : "queued")) || "";
+  }
+  function isOpenIssue(it) { return String((it && it.state) || "").toUpperCase() !== "CLOSED"; }
+  function enrichRowProgress(rowEl, it) {
+    if (!rowEl || !isOpenIssue(it)) return;
+    const n = Number(it.number);
+    if (!n) return;
+    const line = document.createElement("div");
+    line.className = "im-prog";
+    line.textContent = (typeof window.t === "function" ? window.t("imProgLoading") : "") || "";
+    rowEl.appendChild(line);
+    const paint = (pack) => {
+      const pr = progressOfPack(pack);
+      line.textContent = progressLineText(pr);
+      line.dataset.status = String(pr.status || "");
+    };
+    if (imPackCache[n]) { paint(imPackCache[n]); return; }
+    issueCall("issue.get", n).then((res) => {
+      if (res && res.ok && res.issue) {
+        imPackCache[n] = res.issue;
+        paint(res.issue);
+      } else {
+        line.textContent = (typeof window.t === "function" ? window.t("imProgUnknown") : "") || "";
+      }
+    }).catch(() => {
+      line.textContent = (typeof window.t === "function" ? window.t("imProgUnknown") : "") || "";
+    });
+  }
   function imRowOf(it, closed) {
     const st = closed ? stateOf({ labels: ["bot:done"] }) : stateOf(it);
     const el = document.createElement("button");
@@ -35177,6 +35395,7 @@
     }
     el.appendChild(r1);
     el.addEventListener("click", () => openIssueDetail(Number(it.number)));
+    if (!closed) enrichRowProgress(el, it);
     return el;
   }
 
@@ -35378,6 +35597,93 @@
     put(T("imRoles") || "分工", roster);
     imDetail.appendChild(meta);
 
+    /* 第 138 轮（G-10）：当前进度卡 —— 最近动作 / 下一步 / 催一下 / 取消这单。 */
+    {
+      const pr = progressOfPack(pack);
+      const card = document.createElement("div");
+      card.className = "im-progcard";
+      card.dataset.status = String(pr.status || "");
+      const head = document.createElement("div");
+      head.className = "im-progcard-h";
+      head.textContent = T("imProgressTitle");
+      card.appendChild(head);
+      const cur = document.createElement("div");
+      cur.className = "im-progcard-cur";
+      cur.textContent = progressLineText(pr);
+      card.appendChild(cur);
+      if (pr.last) {
+        const la = document.createElement("div");
+        la.className = "im-progcard-line";
+        la.textContent = T("imLastAction", {
+          who: String(pr.last.author || ""),
+          head: String(pr.last.head || ""),
+          when: imFmt(pr.last.at),
+        }) || String(pr.last.head || "");
+        card.appendChild(la);
+      }
+      const nx = document.createElement("div");
+      nx.className = "im-progcard-line";
+      nx.textContent = T("imNextLine", { next: T("imNext_" + String(pr.next || "wait")) });
+      card.appendChild(nx);
+      if (String(pack.state || "").toUpperCase() !== "CLOSED") {
+        const acts = document.createElement("div");
+        acts.className = "im-progcard-acts";
+        const nudge = document.createElement("button");
+        nudge.type = "button";
+        nudge.className = "im-act im-prog-nudge";
+        nudge.textContent = T("imNudge");
+        nudge.addEventListener("click", () => {
+          if (nudge.disabled) return;
+          nudge.disabled = true;
+          issueCall("issue.nudge", Number(pack.number)).then((res) => {
+            if (res && res.ok) {
+              delete imPackCache[Number(pack.number)];
+              if (typeof cmdToast === "function") cmdToast(T("imNudgeOk"), "ok");
+              openIssueDetail(Number(pack.number));
+            } else {
+              if (typeof cmdToast === "function") cmdToast(T("imNudgeFail", { e: String((res && res.error) || "") }), "warn");
+            }
+          }).catch((err) => {
+            if (typeof cmdToast === "function") cmdToast(T("imNudgeFail", { e: String((err && err.message) || err) }), "warn");
+          }).finally(() => { nudge.disabled = false; });
+        });
+        acts.appendChild(nudge);
+        const cancel = document.createElement("button");
+        cancel.type = "button";
+        cancel.className = "im-act im-prog-cancel";
+        cancel.textContent = T("imCancel");
+        let armed = false;
+        let armTimer = null;
+        cancel.addEventListener("click", () => {
+          if (!armed) {
+            armed = true;
+            cancel.textContent = T("imCancelConfirm");
+            armTimer = setTimeout(() => { armed = false; cancel.textContent = T("imCancel"); }, 4000);
+            return;
+          }
+          if (armTimer) clearTimeout(armTimer);
+          cancel.disabled = true;
+          issueCall("issue.cancel", Number(pack.number)).then((res) => {
+            if (res && res.ok) {
+              delete imPackCache[Number(pack.number)];
+              if (typeof cmdToast === "function") cmdToast(T("imCancelOk"), "ok");
+              closeIssueDetail();
+              load();
+            } else {
+              if (typeof cmdToast === "function") cmdToast(T("imCancelFail", { e: String((res && res.error) || "") }), "warn");
+              cancel.disabled = false;
+            }
+          }).catch((err) => {
+            if (typeof cmdToast === "function") cmdToast(T("imCancelFail", { e: String((err && err.message) || err) }), "warn");
+            cancel.disabled = false;
+          });
+        });
+        acts.appendChild(cancel);
+        card.appendChild(acts);
+      }
+      imDetail.appendChild(card);
+    }
+
     /* 单是「标题就是全部」的那种（很多探测单如此），正文再抄一遍只是噪声 */
     const bRaw = String(pack.body || "").trim();
     const tRaw = String(pack.title || "").trim();
@@ -35469,6 +35775,7 @@
   function openIssueDetail(n) {
     issueCall("issue.get", n).then((res) => {
       if (!res || !res.ok || !res.issue) return;
+      imPackCache[n] = res.issue;
       imDetailPack = res.issue;
       if (imList) imList.hidden = true;
       if (imClosed) imClosed.hidden = true;
@@ -36473,6 +36780,119 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #app-rail#app-rail 
 /* 第 120 轮（走查 W-12）：指挥台卡片里已有「回答 / 插话」输入框时，
    底部那条「给团队安排任务」不再同屏摆第二个 —— 一屏一个主输入框。 */
 body.grok-ui.cmd-view:has(#cmd-detail .cmd-input) #cmd-dock { display: none !important; }
+</style>
+<script>
+/* 第 138 轮（G-08）：崩溃/强制退出后的恢复提示条。
+   不打断当前页面：顶部一条轻提示「已恢复，刚才那轮中断，可以接着跑」，可去上次群聊/会话，
+   也可点「知道了」收起来。 */
+(function () {
+  const R = window.bitbot && window.bitbot.recovery;
+  if (!R) return;
+  let cur = null;
+  let bar = null;
+  const T = (k) => { try { return typeof window.t === "function" ? window.t(k) : k; } catch (_) { return k; } };
+  function ensureBar() {
+    if (bar && document.body.contains(bar)) return bar;
+    bar = document.createElement("div");
+    bar.id = "recovery-bar";
+    bar.className = "recovery-bar";
+    bar.hidden = true;
+    const txt = document.createElement("div");
+    txt.className = "recovery-text";
+    txt.id = "recovery-text";
+    const acts = document.createElement("div");
+    acts.className = "recovery-acts";
+    const go = document.createElement("button");
+    go.type = "button";
+    go.className = "bb-btn bb-btn-sm bb-btn-primary";
+    go.id = "recovery-go";
+    go.textContent = T("recoveryResume");
+    go.addEventListener("click", () => resume());
+    const ok = document.createElement("button");
+    ok.type = "button";
+    ok.className = "bb-btn bb-btn-sm";
+    ok.id = "recovery-ok";
+    ok.textContent = T("recoveryLater");
+    ok.addEventListener("click", () => hide());
+    acts.appendChild(go);
+    acts.appendChild(ok);
+    bar.appendChild(txt);
+    bar.appendChild(acts);
+    document.body.appendChild(bar);
+    return bar;
+  }
+  function hide() {
+    cur = null;
+    if (bar) bar.hidden = true;
+    try { R.dismiss && R.dismiss(); } catch (_) {}
+  }
+  function show(info, live) {
+    cur = info || {};
+    const b = ensureBar();
+    const txt = b.querySelector("#recovery-text");
+    if (txt) txt.textContent = T(live ? "recoveryChildTitle" : "recoveryTitle");
+    const go = b.querySelector("#recovery-go");
+    if (go) go.style.display = (cur.active_room || cur.active_session) ? "" : "none";
+    b.hidden = false;
+  }
+  async function resume() {
+    const info = cur;
+    if (!info) return;
+    hide();
+    try {
+      if (info.active_room && typeof window.__bitbotOpenRoom === "function" && window.bitbot.rooms && typeof window.bitbot.rooms.list === "function") {
+        const rv = await window.bitbot.rooms.list();
+        const list = rv && rv.ok ? ((rv.rooms && rv.rooms.rooms) || rv.rooms) : null;
+        const rm = Array.isArray(list) ? list.find((r) => r && String(r.id) === String(info.active_room)) : null;
+        if (rm) { window.__bitbotOpenRoom(rm); return; }
+      }
+      if (info.active_session && window.bitbot.sessions && typeof window.bitbot.sessions.setActive === "function") {
+        await window.bitbot.sessions.setActive(info.active_session);
+        /* 侧栏会话行带着 data-session-id：直接点回它，比 reload 更稳（reload 会按
+           localStorage 里 lastRoom 又落回群聊）。找不到这一行才退回 reload。 */
+        try {
+          const sid = String(info.active_session).replace(/"/g, '\\"');
+          const row = document.querySelector('.sess-row[data-session-id="' + sid + '"]');
+          if (row) { row.click(); return; }
+        } catch (_) {}
+        try { location.reload(); return; } catch (_) {}
+      }
+    } catch (_) { /* 回不去就留在当前页，不报错弹窗 */ }
+  }
+  try {
+    if (R.onNotice) R.onNotice((payload) => { if (payload && payload.kind === "child_recovered") show(cur || {}, true); });
+  } catch (_) {}
+  const boot = () => {
+    if (typeof R.take !== "function") return;
+    R.take().then((info) => { if (info && info.crashed) show(info, false); }).catch(() => {});
+  };
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
+  else boot();
+})();
+</script>
+<style>
+/* 第 138 轮（G-08/G-09/G-10）：恢复条、回复依据、需求进度卡 */
+.recovery-bar { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 9999; display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-radius: 12px; border: 1px solid var(--line, #e5dfd0); background: var(--surface, #fff); box-shadow: 0 8px 28px rgba(0,0,0,.14); font-size: 13px; color: var(--ink, #222); max-width: min(760px, 92vw); }
+.recovery-bar[hidden] { display: none; }
+.recovery-text { flex: 1; line-height: 1.4; }
+.recovery-acts { display: flex; gap: 8px; flex: 0 0 auto; }
+.msg-evidence { margin-top: 8px; font-size: 12px; color: var(--muted, #777); }
+.msg-evidence summary { cursor: pointer; list-style: none; user-select: none; }
+.msg-evidence summary::-webkit-details-marker { display: none; }
+.msg-evidence summary::before { content: "▸ "; }
+.msg-evidence[open] summary::before { content: "▾ "; }
+.msg-evidence.is-none { opacity: .85; }
+.msg-evidence-list { margin-top: 5px; padding: 6px 8px; border-radius: 8px; background: var(--surface-2, #f6f4ee); }
+.msg-evidence-item { line-height: 1.55; word-break: break-all; }
+.msg-evidence-item.is-fail { color: #b4542a; }
+.im-prog { margin-top: 5px; font-size: 12px; color: var(--muted, #777); line-height: 1.4; }
+.im-prog[data-status="waiting_start"] { color: #a35a1d; }
+.im-progcard { margin-top: 14px; padding: 12px 14px; border: 1px solid var(--line, #e9e4d8); border-radius: 12px; background: var(--surface-2, #faf8f3); }
+.im-progcard-h { font-size: 12px; font-weight: 600; color: var(--muted, #777); letter-spacing: .02em; }
+.im-progcard-cur { margin-top: 4px; font-size: 14px; font-weight: 600; color: var(--ink, #222); }
+.im-progcard[data-status="waiting_start"] .im-progcard-cur { color: #a35a1d; }
+.im-progcard-line { margin-top: 4px; font-size: 13px; color: var(--ink, #222); line-height: 1.5; }
+.im-progcard-acts { margin-top: 10px; display: flex; gap: 8px; }
 </style>
 </body>
 </html>

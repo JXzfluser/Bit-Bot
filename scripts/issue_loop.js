@@ -742,6 +742,37 @@ function cmdSubmit(args) {
   return 0;
 }
 
+function cmdNudge(args) {
+  const n = Number(args._[0]);
+  if (!n) { process.stderr.write("nudge 需要 issue 号\n"); return 1; }
+  try {
+    comment(n, "催一下：这条需求在办很久没有新进展。请 Bot 尽快给出下一步，或者说明卡在哪。");
+    if (args.json) process.stdout.write(JSON.stringify({ ok: true, number: n }) + "\n");
+    else process.stdout.write("已催办：#" + n + "\n");
+    return 0;
+  } catch (err) {
+    process.stderr.write(String(err && err.message ? err.message : err) + "\n");
+    return 1;
+  }
+}
+
+function cmdCancel(args) {
+  const n = Number(args._[0]);
+  if (!n) { process.stderr.write("cancel 需要 issue 号\n"); return 1; }
+  try {
+    comment(n, "已取消：用户手动取消了这条需求，不再继续做。");
+    editLabels(n, ["bot:cancelled"], ["bot:queued", "bot:planned", "bot:building", "bot:review"]);
+    const r = gh(["issue", "close", String(n), "--reason", "not planned"]);
+    if (r.code !== 0) throw new Error("gh issue close #" + n + " 失败：" + (r.err || r.out));
+    if (args.json) process.stdout.write(JSON.stringify({ ok: true, number: n }) + "\n");
+    else process.stdout.write("已取消并关闭：#" + n + "\n");
+    return 0;
+  } catch (err) {
+    process.stderr.write(String(err && err.message ? err.message : err) + "\n");
+    return 1;
+  }
+}
+
 function cmdStatus() {
   const all = listAll();
   if (!all.length) { process.stdout.write("仓库里还没有 issue。\n"); return 0; }
@@ -894,6 +925,8 @@ function main(argv) {
     case "drain": return cmdDrain(args);
     case "submit": return cmdSubmit(args);
     case "close": return cmdClose(args);
+    case "nudge": return cmdNudge(args);
+    case "cancel": return cmdCancel(args);
     case "status": return cmdStatus();
     case "view": return cmdView(args);
     case "list": return cmdList(args);

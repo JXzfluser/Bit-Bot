@@ -20,6 +20,7 @@ const {
 const fs = require("fs");
 const path = require("path");
 const os = require("os");
+const net = require("net");
 
 /* 主进程日志落文件（可选）：设 BITBOT_APP_LOG_FILE 时，console.* 同时写进那个文件。
  * 为什么需要它：门禁用 playwright 起 Electron 时，playwright 会把子进程的 stdout
@@ -227,6 +228,8 @@ const agentWorkspace = require("../shared/agent_workspace");
 const artifactGraph = require("../shared/artifact_graph");
 const pluginManifest = require("../shared/plugin_manifest");
 const assistantPack = require("../shared/assistant_pack");
+const { turnEvidenceFromResult } = require("../shared/turn_evidence");
+const { buildAssistantTurnPrefix } = require("../shared/assistant_turn_context");
 const taskDag = require("../shared/task_dag");
 const agentMemory = require("../shared/agent_memory");
 const llmBudget = require("../shared/llm_budget");
@@ -487,6 +490,92 @@ const DATA_ROOT = resolveDataRoot({
   userDataDir: USER_DATA_DIR,
   packaged: Boolean(app.isPackaged) && !IS_DEV_BUILD,
 });
+
+/* ── 第 138 轮（第八轮走查 G-08）：崩溃自恢复 ──────────────────────────
+ * run_state.json 在启动时写 running:true，正常退出在 before-quit 写 running:false；
+ * 进程被 GPU / Network service 崩溃或强杀打断时来不及写 → 下次启动看见 running:true
+ * 就知道「上次非正常退出」，渲染层据此提示「已恢复，刚才那轮中断，可续跑」。
+ * GPU / 网络子进程崩溃（Electron 会自动拉起子进程）时也会记一笔并通知页面。 */
+const RUN_STATE_PATH = path.join(DATA_ROOT, "desktop", "run_state.json");
+let recoveryInfo = null;
+function readRunState() {
+  try { const v = JSON.parse(fs.readFileSync(RUN_STATE_PATH, "utf8")); return v && typeof v === "object" ? v : {}; }
+  catch (_) { return {}; }
+}
+function writeRunState(patch) {
+  try {
+    const dir = path.dirname(RUN_STATE_PATH);
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+    const next = Object.assign(readRunState(), patch || {}, { updated_at: new Date().toISOString() });
+    fs.writeFileSync(RUN_STATE_PATH, JSON.stringify(next));
+    return next;
+  } catch (_) { return null; }
+}
+function pushRecoveryNotice(target, notice) {
+  try {
+    const list = target === "all" ? BrowserWindow.getAllWindows() : (mainWindow ? [mainWindow] : []);
+    for (const w of list) {
+      if (w && !w.isDestroyed() && w.webContents && !w.webContents.isDestroyed()) {
+        w.webContents.send("bitbot:recovery:notice", notice || {});
+      }
+    }
+  } catch (_) { /* 通知失败不影响恢复 */ }
+}
+function initCrashRecovery() {
+  const prev = readRunState();
+  const unclean = Boolean(prev && prev.running === true && Number(prev.pid) !== process.pid);
+  if (unclean) {
+    recoveryInfo = {
+      crashed: true,
+      at: String(prev.updated_at || ""),
+      reason: "unclean_exit",
+      active_room: String(prev.active_room || ""),
+      active_session: String(prev.active_session || ""),
+      child: prev.child_crash || null,
+    };
+    process.stdout.write(`[desktop] crash-recovery detected previous unclean exit at=${recoveryInfo.at}\n`);
+  }
+  writeRunState({
+    running: true,
+    pid: process.pid,
+    started_at: new Date().toISOString(),
+    child_crash: null,
+  });
+}
+function recordChildCrash(kind, details) {
+  const d = details && typeof details === "object" ? details : {};
+  const rec = {
+    kind: String(kind || ""),
+    type: String(d.type || ""),
+    reason: String(d.reason || ""),
+    exitCode: d.exitCode != null ? Number(d.exitCode) : null,
+    at: new Date().toISOString(),
+  };
+  writeRunState({ child_crash: rec });
+  if (!recoveryInfo) recoveryInfo = { crashed: true, at: rec.at, reason: rec.kind + ":" + rec.reason, active_room: "", active_session: "", child: rec };
+  else recoveryInfo = Object.assign({}, recoveryInfo, { child: rec });
+  process.stdout.write(`[desktop] child-process-gone kind=${rec.kind} type=${rec.type} reason=${rec.reason} exit=${rec.exitCode}\n`);
+  pushRecoveryNotice("all", { kind: "child_recovered", child: rec });
+}
+app.on("child-process-gone", (_ev, details) => recordChildCrash("child", details));
+app.on("render-process-gone", (_ev, _wc, details) => {
+  recordChildCrash("renderer", details);
+  try {
+    if (mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents) {
+      mainWindow.webContents.reload();
+    }
+  } catch (_) { /* reload 失败下次手动打开仍会看到崩溃提示 */ }
+});
+ipcMain.handle("bitbot:recovery:take", async () => recoveryInfo || { crashed: false });
+ipcMain.handle("bitbot:recovery:dismiss", async () => { recoveryInfo = null; return { ok: true }; });
+ipcMain.on("bitbot:recovery:markActive", (_e, payload) => {
+  const p = payload && typeof payload === "object" ? payload : {};
+  writeRunState({
+    active_room: String(p.active_room || ""),
+    active_session: String(p.active_session || ""),
+  });
+});
+
 
 /** The root the host modules work from. In dev it IS the source tree.
  *  A packaged install has no source tree, but those modules read `repoRoot` as
@@ -1981,6 +2070,17 @@ ipcMain.handle("bitbot:sessions:append", async (_e, id, messages) => {
         text: String(m.text || ""),
         ...(m.secret_handle ? { secret_handle: String(m.secret_handle) } : {}),
         ...(m.reply_to ? { reply_to: String(m.reply_to) } : {}),
+        ...(m.evidence && typeof m.evidence === "object" && Array.isArray(m.evidence.items)
+          ? {
+              evidence: {
+                items: m.evidence.items.slice(0, 24).filter((it) => it && typeof it === "object").map((it) => ({
+                  kind: String(it.kind || "other").slice(0, 40),
+                  ok: it.ok !== false,
+                  detail: String(it.detail || "").slice(0, 160),
+                })),
+              },
+            }
+          : {}),
       }));
     const res = sessions.appendMessages(String(id || ""), safe);
     broadcastSurface("sessions", sessions.list());
@@ -5230,6 +5330,18 @@ ipcMain.handle("bitbot:issueDesk:call", async (_e, req) => {
       if (r.code !== 0) return { ok: false, error: r.err || r.out || "issue_patrol_failed" };
       return { ok: true, out: r.out };
     }
+    if (method === "issue.nudge") {
+      const num = Number(args[0]);
+      if (!num) return { ok: false, error: "issue_number_required" };
+      const r = await issueDeskRunCli(["nudge", String(num), "--json"]);
+      return r.code === 0 ? { ok: true, number: num } : { ok: false, error: r.err || r.out || "issue_nudge_failed" };
+    }
+    if (method === "issue.cancel") {
+      const num = Number(args[0]);
+      if (!num) return { ok: false, error: "issue_number_required" };
+      const r = await issueDeskRunCli(["cancel", String(num), "--json"]);
+      return r.code === 0 ? { ok: true, number: num } : { ok: false, error: r.err || r.out || "issue_cancel_failed" };
+    }
     return { ok: false, error: "unknown_method:" + method };
   } catch (err) {
     return { ok: false, error: String((err && err.message) || err) };
@@ -5331,7 +5443,23 @@ ipcMain.handle("bitbot:turn", async (_event, text, opts = {}) => {
         initiator: sessionId + ":user:desktop",
       });
     } catch (_) { /* 回合事件绝不影响回合本身 */ }
-    const result = await runner.runTurn(String(text || ""), {
+    /* 第 138 轮（G-09）：助理包会话把 style/skills/routines + 诚实规则注入本轮提示；
+       落库的仍是用户原文，不把系统前缀写进会话。 */
+    let turnText = String(text || "");
+    try {
+      const gotSess = sessions.get(sessionId);
+      const ameta = gotSess && gotSess.ok && gotSess.session && gotSess.session.assistant;
+      if (ameta && ameta.id) {
+        let pack = null;
+        try {
+          const packs = assistantPack.listPacks(DATA_ROOT);
+          pack = (Array.isArray(packs) ? packs : []).find((x) => x && x.id === ameta.id) || null;
+        } catch (_) { pack = null; }
+        const prefix = buildAssistantTurnPrefix(ameta, pack);
+        if (prefix) turnText = prefix + "\n\n[用户这轮说的]\n" + turnText;
+      }
+    } catch (_) { /* 前缀失败不拦回合 */ }
+    const result = await runner.runTurn(turnText, {
       sessionId,
       machineId: resolveMachineId({ kind: "desktop" }),
       machineKind: "desktop",
@@ -5529,6 +5657,14 @@ ipcMain.handle("bitbot:turn", async (_event, text, opts = {}) => {
         }
         if (result && typeof result === "object") result.artifacts_skipped = picked.skipped;
       }
+      /* 第 138 轮（G-09）：这一轮真实调用过什么（读文件/连接/命令）挂到最后一条
+         assistant 行上；没有调用也明说 items:[]，界面据此展示「依据」。 */
+      try {
+        const ev = turnEvidenceFromResult(result);
+        for (let i = toStore.length - 1; i >= 0; i--) {
+          if (toStore[i] && toStore[i].role === "assistant") { toStore[i].evidence = ev; break; }
+        }
+      } catch (_) { /* 依据失败不拦落库 */ }
       const appended = sessions.appendMessages(sessionId, toStore);
       // GP-14: Reply needs the *store* ids, so hand them back in the same order
       // the renderer draws bubbles (user bubble first, then assistant lines).
@@ -5627,7 +5763,17 @@ ipcMain.handle("bitbot:msg:regenerate", async (_e, payload) => {
   if (!prompt) return { ok: false, error: "no_prompt" };
   const rm = sessions.removeMessage(sessionId, entryId);
   if (rm && rm.ok === false) return { ok: false, error: rm.error || "remove_failed" };
-  const result = await runner.runTurn(prompt, {
+  let regenPrompt = prompt;
+  try {
+    const ameta = got.session && got.session.assistant;
+    if (ameta && ameta.id) {
+      let pack = null;
+      try { const packs = assistantPack.listPacks(DATA_ROOT); pack = (Array.isArray(packs) ? packs : []).find((x) => x && x.id === ameta.id) || null; } catch (_) {}
+      const prefix = buildAssistantTurnPrefix(ameta, pack);
+      if (prefix) regenPrompt = prefix + "\n\n[用户这轮说的]\n" + prompt;
+    }
+  } catch (_) {}
+  const result = await runner.runTurn(regenPrompt, {
     sessionId,
     machineId: resolveMachineId({ kind: "desktop" }),
     machineKind: "desktop",
@@ -5642,6 +5788,12 @@ ipcMain.handle("bitbot:msg:regenerate", async (_e, payload) => {
       }
     }
   }
+  try {
+    const ev = turnEvidenceFromResult(result);
+    for (let i = toStore.length - 1; i >= 0; i--) {
+      if (toStore[i] && toStore[i].role === "assistant") { toStore[i].evidence = ev; break; }
+    }
+  } catch (_) {}
   const appended = sessions.appendMessages(sessionId, toStore);
   let assistantIds = [];
   if (appended && appended.ok && appended.session) {
@@ -6141,6 +6293,28 @@ function stopMobileTunnel() {
   mobileTunnelChild = null;
 }
 
+/** 等端口被旧进程释放；返回 true 表示已空闲（或超时，交给 listen 再报错）。 */
+function waitPortRelease(port, timeoutMs) {
+  const deadline = Date.now() + Math.max(0, Number(timeoutMs) || 0);
+  return new Promise((resolve) => {
+    const probe = () => {
+      const sock = net.createConnection({ host: "127.0.0.1", port });
+      let done = false;
+      const finish = (occupied) => {
+        if (done) return;
+        done = true;
+        try { sock.destroy(); } catch (_) {}
+        if (!occupied) return resolve(true);
+        if (Date.now() >= deadline) return resolve(false);
+        setTimeout(probe, 250);
+      };
+      sock.once("connect", () => finish(true));
+      sock.once("error", () => finish(false));
+      setTimeout(() => finish(false), 400);
+    };
+    probe();
+  });
+}
 async function ensureCnInbound() {
   /* 【P1 批 4 · §3.2.3】入站服务必须拿到**桌面这一份 surface**。
      为什么必须注入:_taskScopes / _activeRoomScopes 是 createProductSurface()
@@ -6260,7 +6434,23 @@ async function ensureCnInbound() {
       channelBind: channelBindManager,
     });
   }
-  const started = await cnInbound.start();
+  /* 第 138 轮（G-08）：上次崩溃/强杀后旧进程可能还没放开 18765。先等端口释放，
+     再带退避重试 listen，避免一启动就 EADDRINUSE 崩溃。 */
+  const inboundPort = Number(process.env.BITBOT_CN_INBOUND_PORT || 18765);
+  try { await waitPortRelease(inboundPort, 9000); } catch (_) {}
+  let started = null;
+  let lastListenErr = null;
+  for (let attempt = 0; attempt < 12 && !started; attempt++) {
+    try {
+      started = await cnInbound.start();
+    } catch (err) {
+      lastListenErr = err;
+      if (!/EADDRINUSE/i.test(String((err && err.code) || (err && err.message) || err))) break;
+      process.stderr.write(`[desktop] cn-inbound port ${inboundPort} busy, retry ${attempt + 1}/12\n`);
+      await new Promise((r) => setTimeout(r, 500));
+    }
+  }
+  if (!started) throw lastListenErr || new Error("cn_inbound_start_failed");
   // A3-7（关 R-A3-6e）：入站真的起来了才知道端口 → 这时才拿得到能登记出去的 endpoint。
   // 登记失败只是后台状态（relay 没起、凭证不对），绝不把「手机连不上局域网」连坐。
   try {
@@ -6768,6 +6958,8 @@ ipcMain.handle("bitbot:pairing:lan", async (_e, enabled) => {
 
 
 app.whenReady().then(async () => {
+  // 第 138 轮（G-08）：先读上次退出状态，再写本次 running:true。
+  initCrashRecovery();
   // GP-77: install state on disk for the shared Host `update_status` reader.
   persistAppInstallState();
   // 启动自检：把真实的 app 名字 / 版本 / 菜单语言打出来。macOS 菜单栏标题、
@@ -7031,6 +7223,7 @@ app.whenReady().then(async () => {
  * createWindow 里面。 */
 app.on("before-quit", () => {
   quitRequested = true;
+  writeRunState({ running: false, pid: process.pid, stopped_at: new Date().toISOString() });
   // 手机公网入口跟着桌面一起收；下次启动由 ensureMobileTunnel 自动拉回来。
   // （不是本进程拉起的隧道（脚本常驻）不动，避免抢用户手上的进程。）
   stopMobileTunnel();

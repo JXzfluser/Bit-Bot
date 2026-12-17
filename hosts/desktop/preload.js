@@ -753,6 +753,17 @@ contextBridge.exposeInMainWorld("bitbot", {
     status: () => invoke("bitbot:daemon:status"),
     ensure: () => invoke("bitbot:daemon:ensure"),
   },
+  /* 第 138 轮（G-08）：崩溃恢复提示与上次位置。 */
+  recovery: {
+    take: () => invoke("bitbot:recovery:take"),
+    dismiss: () => invoke("bitbot:recovery:dismiss"),
+    markActive: (payload) => { try { ipcRenderer.send("bitbot:recovery:markActive", payload || {}); } catch (_) {} },
+    onNotice: (cb) => {
+      const handler = (_e, payload) => { try { cb && cb(payload || {}); } catch (_) {} };
+      ipcRenderer.on("bitbot:recovery:notice", handler);
+      return () => ipcRenderer.removeListener("bitbot:recovery:notice", handler);
+    },
+  },
   llmStatus: () => invoke("bitbot:llm:status"),
   llmCatalog: () => invoke("bitbot:llm:catalog"),
   /* 某家 provider 的模型清单（实时 /models → 6h 缓存 → 目录兜底）。 */

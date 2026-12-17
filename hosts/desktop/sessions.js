@@ -616,6 +616,20 @@ function createSessionStore(repoRoot, opts = {}) {
       // GP-102: a secret placeholder row keeps only the Host vault handle, so a
       // reload can rebuild `[REDACTED]` without ever storing the value.
       if (m.secret_handle) row.secret_handle = String(m.secret_handle);
+      /* 第 138 轮（G-09）：这一轮真实调用过什么（读文件/连接/命令）随消息落库，
+         刷新后仍能展示「依据」。只收 kind/ok/detail 三个字段，最多 24 条。 */
+      if (m.evidence && typeof m.evidence === "object" && Array.isArray(m.evidence.items)) {
+        const evItems = [];
+        for (const it of m.evidence.items.slice(0, 24)) {
+          if (!it || typeof it !== "object") continue;
+          evItems.push({
+            kind: String(it.kind || "other").slice(0, 40),
+            ok: it.ok !== false,
+            detail: String(it.detail || "").slice(0, 160),
+          });
+        }
+        row.evidence = { items: evItems, count: evItems.length };
+      }
       // M52b: 这一轮的产物（图片/视频/图表/ics/eml/skill/导出包）。只留四个字段，
       // 路径必须是字符串、名字由 Host 给；渲染层据此在刷新后重建文件卡。
       // 上限与 Host 侧收集器一致（24），这里再截一次是因为 store 不收任意输入。

@@ -1033,6 +1033,9 @@ async function main() {
       "issue.claim",
       "issue.close",
       "issue.patrol",
+      /* 第 138 轮（G-10）：在办需求可催办（评论 @ 人）或取消（标 bot:cancelled + 关单）。 */
+      "issue.nudge",
+      "issue.cancel",
       /* 人发完点一下：只写这篇文章的 publish.json + state.json，不调微信接口。 */
       "wechat.pipeline.attest",
       /* 第 91 轮：人把「发出去的那条链接」粘进来，核实标题+正文后落 url。

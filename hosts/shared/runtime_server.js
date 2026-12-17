@@ -448,6 +448,28 @@ const { createDeviceStore } = require("./runtime_devices");
     }),
   });
 
+  methods.set("issue.nudge", {
+    write: true,
+    run: write(async (n) => {
+      const num = Number(n);
+      if (!num) return { ok: false, error: "issue_number_required" };
+      const r = await runIssueCli(["nudge", String(num), "--json"]);
+      if (r.code !== 0) return { ok: false, error: r.err || r.out || "issue_nudge_failed" };
+      return { ok: true, number: num };
+    }),
+  });
+
+  methods.set("issue.cancel", {
+    write: true,
+    run: write(async (n) => {
+      const num = Number(n);
+      if (!num) return { ok: false, error: "issue_number_required" };
+      const r = await runIssueCli(["cancel", String(num), "--json"]);
+      if (r.code !== 0) return { ok: false, error: r.err || r.out || "issue_cancel_failed" };
+      return { ok: true, number: num };
+    }),
+  });
+
   methods.set("issue.patrol", {
     write: true,
     run: write(async (round) => {
