@@ -2014,10 +2014,16 @@ body.grok-ui #log .room-qa-draft > summary {
   color: var(--ink);
   user-select: none;
 }
+/* 第 136 轮（G-04）：草稿整卡展开，去嵌套滚动（只让会话本身滚）；复制按钮在展开区顶部。 */
+body.grok-ui #log .room-qa-draft-tools {
+  display: flex;
+  justify-content: flex-end;
+  margin: 6px 0 2px;
+}
 body.grok-ui #log .room-qa-draft-body {
-  margin: 6px 0;
-  max-height: 240px;
-  overflow: auto;
+  margin: 4px 0 6px;
+  max-height: none;
+  overflow: visible;
   white-space: pre-wrap;
   word-break: break-word;
   font-size: var(--fs-12);

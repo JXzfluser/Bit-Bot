@@ -217,5 +217,56 @@ if (/room-qa-card\.is-pass/.test(css) && /room-qa-card\.is-fail/.test(css) && /w
   else bad("G-01 i18n keys", JSON.stringify(adoptKeys.map((k) => [k, kCount(k)])));
 }
 
+/* ---- 第 136 轮（第八轮实际使用走查 G-03 / G-04）：开聊必回到对话可见开场白 + 草稿去嵌套滚动 ---- */
+{
+  /* G-03：openAssistantPackChat 在另一个 <script> 作用域，原先 typeof setView 恒 undefined。
+     现在走 IIFE 导出的 window.__bitbotSetView + DOM 兜底，转录前后各切一次并滚到底。 */
+  const start = html.indexOf("async function openAssistantPackChat");
+  const fn = start >= 0 ? html.slice(start, start + 4200) : "";
+  const exported = /window\.__bitbotSetView = setView;/.test(html);
+  const callsGlobal = /window\.__bitbotSetView\("chats"\)/.test(fn);
+  const domFallback = /classList\.remove\("v16-issues-view"\)/.test(fn) && /issues-main/.test(fn)
+    && /removeProperty\("display"\)/.test(fn) && /scrollTop = lg\.scrollHeight/.test(fn);
+  const calledTwice = (fn.match(/ensureChatView\(\);/g) || []).length >= 2;
+  const greetBeforeSwitch = fn.indexOf("sessions.append") >= 0 && fn.indexOf("sessions.append") < fn.indexOf("ensureChatView();");
+  if (exported && callsGlobal && domFallback && calledTwice && greetBeforeSwitch) {
+    ok("G-03：「用它开聊」走真正的 setView（IIFE 导出）+ DOM 兜底，开场白先落盘，切视图在转录前后各一次并滚到底");
+  } else {
+    bad("G-03 open chat view switch", JSON.stringify({ exported, callsGlobal, domFallback, calledTwice, greetBeforeSwitch }));
+  }
+
+  /* G-03 根因：ui_v16.syncIdentity 在没有 activeRoom（composerRoom 为空）时不能按胶囊名字反查群行，
+     否则退出群聊后 restoreHeaderIdentity 把胶囊还原成群名，切视图时又把旧群认回来、重新 openRoomChat。 */
+  const v16js = fs.readFileSync(path.join(REPO, "hosts/desktop/ui_v16.js"), "utf8");
+  const syncStart = v16js.indexOf("const roomRow = activeRoom");
+  const noNameFallback = syncStart >= 0 && /^const roomRow = activeRoom\s*\?/.test(v16js.slice(syncStart, syncStart + 40).replace(/\n\s*/g, " "))
+    && !/const roomRow = \(activeRoom[\s\S]{0,240}\n\s*\|\| \[\.\.\.document\.querySelectorAll\("#room-list \.sess-row"\)\]\.find\(\(row\) => \{/.test(v16js.slice(syncStart, syncStart + 420));
+  const exitsBeforeLoad = fn.indexOf("exitRoomChat()") >= 0 && fn.indexOf("exitRoomChat()") < fn.indexOf("await loadActiveSessionTranscript()");
+  if (noNameFallback && exitsBeforeLoad) {
+    ok("G-03：无活跃群时 syncIdentity 不再按名字误认回旧群（修复开聊后又弹回旧群转录），且先退群再加载新会话");
+  } else {
+    bad("G-03 room fallback", JSON.stringify({ noNameFallback, exitsBeforeLoad }));
+  }
+
+  /* G-03 入口覆盖：内置包、已装包、弹层里的「用它开聊」都走同一个 openAssistantPackChat */
+  const entryCount = (html.match(/openAssistantPackChat\(p\)/g) || []).length;
+  const singleFn = /function caPackChatBtn\(p\)/.test(html) && /openAssistantPackChat\(p\)\.finally/.test(html);
+  if (entryCount >= 1 && singleFn) ok("G-03：所有「用它开聊」入口共用 caPackChatBtn → openAssistantPackChat 一条导航路径");
+  else bad("G-03 entry points", JSON.stringify({ entryCount, singleFn }));
+
+  /* G-04：草稿整卡展开去嵌套滚动；复制按钮在展开区顶部；展开时自动收起底部价值条；收起态压成一行 */
+  const cssTxt = fs.readFileSync(path.join(REPO, "hosts/desktop/ui_v16.css"), "utf8");
+  const noInnerScroll = /body\.grok-ui #log \.room-qa-draft-body \{[^}]*max-height: none;[^}]*overflow: visible;/s.test(cssTxt);
+  const toolsTop = /room-qa-draft-tools/.test(html) && /room-qa-draft-tools/.test(cssTxt)
+    && /tools\.appendChild\(copy\);[\s\S]{0,200}fold\.appendChild\(pre\)/.test(html);
+  const autoFold = /fold\.addEventListener\("toggle"/.test(html) && /classList\.contains\("is-folded"\) && wb\) wb\.click\(\)/.test(html);
+  const compactFold = /#content-workbench-strip\.is-folded \.wb-actions/.test(html) && /workbench-strip\.is-folded \{[^}]*padding: 6px 12px/.test(html);
+  if (noInnerScroll && toolsTop && autoFold && compactFold) {
+    ok("G-04：草稿去 240px 内层滚动（整卡展开）、复制在顶部、展开时自动收起价值回填条、收起态压成一行");
+  } else {
+    bad("G-04 draft/strip", JSON.stringify({ noInnerScroll, toolsTop, autoFold, compactFold }));
+  }
+}
+
 console.log(fail ? ("FAIL=" + fail + " PASS=" + pass) : ("PASS=" + pass + " FAIL=0"));
 process.exit(fail ? 1 : 0);

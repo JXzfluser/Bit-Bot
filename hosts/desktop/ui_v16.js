@@ -1287,11 +1287,18 @@ const tt = (key, zh) => {
     const job = name && name.textContent.trim() ? name.textContent.trim() : "Bit Bot";
     const activeRoom = window.__appRailCtx && typeof window.__appRailCtx.room === "function"
       ? window.__appRailCtx.room() : null;
-    const roomRow = (activeRoom ? [...document.querySelectorAll("#room-list .sess-row")].find((row) => row.dataset.roomId === activeRoom.id) : null)
-      || [...document.querySelectorAll("#room-list .sess-row")].find((row) => {
-        const n = row.querySelector(".name");
-        return n && n.textContent.trim() === job;
-      });
+    /* 第 136 轮（G-03）：没有正在聊的群（composerRoom 为空）时，绝不能拿顶部
+       胶囊的名字去反查群行 —— 开助理会话前胶囊还留着上一个群名，按名字
+       反查会把旧群「认」回来，syncIdentity 顺手点回群组页，旧群重新
+       openRoomChat，刚创建的新会话立刻被顶掉。群行只在真的有 activeRoom
+       时按 id 找（找不到再按名字兜底）。 */
+    const roomRow = activeRoom
+      ? ([...document.querySelectorAll("#room-list .sess-row")].find((row) => row.dataset.roomId === activeRoom.id)
+        || [...document.querySelectorAll("#room-list .sess-row")].find((row) => {
+          const n = row.querySelector(".name");
+          return n && n.textContent.trim() === String(activeRoom.title || job || "");
+        }) || null)
+      : null;
     const roomMeta = roomRow && roomRow.querySelector(".meta");
     const inCmd = document.body.classList.contains("cmd-view");
     /* 存储读不到 ≠ 群不存在。rooms.json 读失败时侧栏会渲染 .room-list-readfail，
