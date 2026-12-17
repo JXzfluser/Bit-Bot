@@ -91,9 +91,9 @@ if (/room-qa-card\.is-pass/.test(css) && /room-qa-card\.is-fail/.test(css) && /w
   const nextUsesPlain = /wavegT\("roomNextStopped"\)\.replace\("\{name\}", who\)/.test(bar) && !/roomNextStoppedBad/.test(bar);
   const noBadKey = !/roomNextStoppedBad/.test(html);
   /* 2) 失败提示只给动作：不复读「没跑通/报错」，三语齐 */
-  const hintCn = /roomNextFailedHint: "重派这一步：点右侧「回复」，或在下面点它的名字。",/.test(html);
-  const hintTw = /roomNextFailedHint: "重派這一步：點右側「回覆」，或在下面點它的名字。",/.test(html);
-  const hintEn = /roomNextFailedHint: "To retry this step: click “Reply” on the right, or click the name below.",/.test(html);
+  const hintCn = /roomNextFailedHint: "重派这一步：点右侧「回复」再交代一次。",/.test(html);
+  const hintTw = /roomNextFailedHint: "重派這一步：點右側「回覆」再交代一次。",/.test(html);
+  const hintEn = /roomNextFailedHint: "To retry this step: click “Reply” on the right and say what you want done.",/.test(html);
   const noRestate = !/roomNextFailedHint: "[^"]*(没跑通|沒跑通|报错|報錯|did not finish)/.test(html);
   if (nextUsesPlain && noBadKey && hintCn && hintTw && hintEn && noRestate) {
     ok("第 103 轮：下一步条失败时不复读失败（只用 roomNextStopped；提示只留「重派」动作，三语齐）");

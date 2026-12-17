@@ -2919,7 +2919,7 @@ function createProductSurface(repoRoot, opts = {}) {
     // Generate title if empty
     if (!title || !title.trim()) {
       const names = resolved.map(nameOf);
-      title = `Group · ${names[0]} + ${names[1]}`;
+      title = `${names[0]} + ${names[1]}`;
     }
     const finalTitle = title.trim();
     const setKey = resolved.slice().sort().join(",");

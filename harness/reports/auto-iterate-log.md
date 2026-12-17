@@ -5432,3 +5432,21 @@ check_harness            128/0
 - 验证：`gate --all` **65/66**（仅既存 `prove_publish_handoff_ops`）；`prove_agency_qa_verdict` 12/0、`prove_agency_activation` 5/0、`prove_room_relay` 30/0、`prove_box_pack_list` 24/24、`prove_chat_body_layout` 30/0、`prove_runtime_server` 295/0、`prove_copy_contract` 15/0；`eval_wechat --all` EVAL PASS；`harness_audit` 47/0；`check_harness` 128/0；`moon test` 460/460。
 - 踩坑记录（门禁健康）：本轮 `prove_stage_artifact_contract` SD-01「用户真实数据一个字节没动」偶发红，根因不是代码改动，而是**本地桌面端正在后台运行**、往 `data/desktop/sessions.json` 写心跳，门禁快照对不上。跑 gate 前先停掉桌面端（`pkill -f "build/dev-app/Bit Bot.app"`）即可稳定 65/66；已写进 backlog 备注，后续轮次照此执行。
 - 未完成 / 下一轮：① `hosts/dist/box` 是未入库的构建副本（不入 git），本地其它入口如仍引用需重建；② 孤儿 `tmxq96yhq` 仍待产品拍板；③ 门禁健康项（token_parity / layout_target / sidebar_adapt 首态）仍延后。
+
+## 第 123 轮（2026-12-17）：第六轮走查 F-01~F-13 修复（第一批：入口诚实 + 场景包确认 + 白话）
+- 三行结论：上一轮 122 轮「棒→步」已提交 `027f89f1`，门禁 65/66（仅既存 `prove_publish_handoff_ops` 孤儿）；最大阻塞是新用户两处 A 级误落点（F-01 主按钮落到 4 天前失败群聊、F-03「今晚一篇」直接代发黑话）；本轮修掉 2 个 A 级 + 8 个 B/C 级，真机复验通过，门禁仍 65/66、其余全绿。
+- 产品判断候选：A 重做真内容工作台页（价值高但成本大、本轮无法收口）；B 入口诚实化 + 场景包先确认新会话 + 文案白话/搜索过滤/命名统一（价值高、证据来自第六轮走查 F-01~F-07/F-10/F-12/F-13、成本低、可验证：真机 CDP + 静态门禁）；C 只改文案不改落点（F-01/F-03 仍误导，不做）。选 B。
+- 具体改动：
+  1. **F-01 入口诚实**（`hosts/desktop/index.html` `refreshWelcomeWorkbenchCta` / `openContentWorkbench`）：落在最近内容群聊时按钮改「打开最近的内容群聊（· N 篇待发）」，进入后 toast 说明「这是上一次内容团队的进度。可以接着做，也可以在下面重新说一句。」不再叫「进入内容工作台」。
+  2. **F-03 场景包确认 + 新会话 + 白话**：`runWelcomeScene` 对 tonight/incident 先弹确认卡（标题/正文/「先不开始 / 开始」三语键 `sceneConfirm*`），确认后才开新会话（标题「公号主理人 · 今晚一篇 MM-DD HH:mm」）并发送改写后的白话 `welcomeStarterTonightPrompt / welcomeStarterIncidentPrompt`（去掉 arch / wechat_mp / 闸口 / 贴图 / 群发黑话，改成「先给选题和提纲，我点头后再写正文」）。
+  3. **F-02**：`roomNextFailedHint` 三语只留一条路「重派这一步：点右侧「回复」再交代一次。」；同步 `prove_agency_qa_verdict.js` 三处断言。
+  4. **F-04**：审批弹层按钮 `Allow/Deny` → 「允许继续 / 先别继续」（三语 `loopAllow/loopDeny`），说明行加前缀「它想执行：」；`sendExpiredNote` 改「还在等你确认，这条还没开始做」。
+  5. **F-05**：`sendLateNote` 三语改「已送达 / Delivered」（不再红色长句）；取消成功时 toast「已停下，没有继续发送。想接着做，再点一次发送或说一句就行。」（`toastTurnStoppedHint` 三语）。
+  6. **F-06**：侧栏搜索同步过滤「最近对话」（`.sb-recent-row` 命中计入 hits，无命中隐藏头部与容器），空态文案改「没有匹配的 Bot、群聊或对话」。
+  7. **F-07**：`gpRoomNew` / `v16NewRoom` 统一「新建群聊 / 新開群聊」；群名默认 `Group · A + B` 改 `A + B`（`product_surface.js`）。
+  8. **F-10**：侧栏 Bot 行摘要职责优先（`patchBotRowDom`：有 `botRoleLine` 就用它，无职责才退回最近对话片段），真机 Bit Bot 显示「通用助手」、公号主理人显示「公众号运营」。
+  9. **F-12**：群「下一步」卡无发言时不再显示「0 位发言」，只显示「1 位失败」。
+  10. **F-13**：`roomInfo` / `v16CollabArtifacts` 统一「群资料 / 群資料 / Group info」，与抽屉标题一致。
+- 真机复验（重启 Electron，CDP 9231，pid 95633）：`runWelcomeScene('tonight', …)` 弹出「今晚一篇 · 开始前确认」+「先不开始 / 开始」按钮（`shots/2026-12-17-r123-scene-confirm.png`），点「先不开始」弹窗关闭且未发送；侧栏搜索「情报」后最近对话可见 0/4（修复前恒 4）；`#loop-approval-allow` 文案为「允许继续」；侧栏 Bot 行 meta = 通用助手 / 公众号运营 / 发现、核验并沉淀可用于选题的公开信息 / 只读分析自己的内容表现与改进方向。
+- 验证：`gate --all` **65/66**（唯一红既存 `prove_publish_handoff_ops` 孤儿 tmxq96yhq）；`prove_copy_contract` PASS=15 FAIL=0；`prove_content_workbench` 149/0；`prove_issue_desk` 140/0；`prove_agency_qa_verdict` 12/0；`prove_client_core` 52/0；`prove_sidebar_summary` 47/0；`eval_wechat --all` EVAL PASS；`harness_audit` 47/0；`check_harness` 128/0；`moon test` 460/460。
+- 未完成 / 下一轮：① F-08 需求台页（独立 issue-desk 页面）加「说一句你想做什么」入口、统一「施工中/开发中」状态词、走查示例卡 #57 移出/标注；② F-09「删除」二步确认真机再核一次命中与可见性（第 120 轮已实现 `.is-confirming`/「确认删除？」）；③ F-11 群聊术语密度（人味 87 / 数据窗口 2h / 收齐 0/1 / 交接四行 / 内核继续下一步 1/1）继续收口；④ F-01 失败卡技术细节默认折叠；⑤ 孤儿 `tmxq96yhq` 仍待产品拍板。

@@ -380,7 +380,7 @@
           <div id="gp-group">
             <section class="gp-card">
               <div class="gp-card-head">
-                <span class="gp-card-title" data-i18n="gpRoomNew">新建群组（选 2–6 个 Bot，名称可改）</span>
+                <span class="gp-card-title" data-i18n="gpRoomNew">新建群聊（选 2–6 个 Bot，名字可以改）</span>
                 <span class="gp-count" id="gp-pick-count">0 / 6</span>
               </div>
               <div class="gp-line">
@@ -2239,8 +2239,8 @@
     <div id="mention-pop" class="mention-pop" role="listbox" aria-label="提及成员" style="display:none" data-i18n-aria="composerAriaMentionMembers"></div>
     <div id="loop-approval" class="loop-approval" hidden data-approval-id="" data-turn-id="" data-action="">
       <div id="loop-approval-detail"></div>
-      <button type="button" id="loop-approval-allow">Allow</button>
-      <button type="button" id="loop-approval-deny">Deny</button>
+      <button type="button" id="loop-approval-allow" data-i18n="loopAllow">允许继续</button>
+      <button type="button" id="loop-approval-deny" data-i18n="loopDeny">先别继续</button>
     </div>
     <!-- M29 (§2.4): sidebar group row → real group chat in the same #log.
          The banner shows which room the composer is aimed at; Exit returns
@@ -2515,6 +2515,8 @@
         if (r && r.had_active_turn === false) {
           setTurnBusy(false);
           if (typeof cmdToast === "function") cmdToast(t("toastNoRunningTurn"), "warn");
+        } else if (typeof cmdToast === "function") {
+          cmdToast(t("toastTurnStoppedHint") || "已停下，没有继续发送。想接着做，再点一次发送或说一句就行。", "info");
         }
       });
     }
@@ -4283,7 +4285,8 @@
       box.dataset.action = String(card.action || "");
       const detail = document.getElementById("loop-approval-detail");
       if (detail) {
-        detail.textContent = String(card.name || "") + " " + String(card.raw_arguments || card.arguments || "");
+        const lead = wavegT("loopApprovalLead") || "它想执行：";
+        detail.textContent = lead + String(card.name || "") + " " + String(card.raw_arguments || card.arguments || "");
       }
     }
     async function answerLoopApproval(decision) {
@@ -6673,6 +6676,19 @@
           el.hidden = !hit;
           if (hit) hits++;
         }
+      }
+      // 第 123 轮（走查 F-06）：最近对话一起过滤，不给「搜了还挂着不相关会话」
+      const recBox = document.getElementById("sb-recent-sessions");
+      if (recBox) {
+        let recShown = 0;
+        for (const el of Array.from(recBox.querySelectorAll(".sb-recent-row"))) {
+          const hit = !q || sbRowText(el).includes(q);
+          el.hidden = !hit;
+          if (hit) { recShown++; hits++; }
+        }
+        const recHead = recBox.querySelector(".sb-recent-head");
+        if (recHead) recHead.hidden = !!q && recShown === 0;
+        recBox.hidden = !!q && recShown === 0;
       }
       // 已隐藏的 Bot 只按名字过滤，不计入命中数（它是管理入口，不是搜索结果）
       const hidBox = document.getElementById("hidden-bot-list");
@@ -9433,8 +9449,10 @@
       top.appendChild(kicker);
       const meta = document.createElement("span");
       meta.className = "rn-meta";
-      const bits = [wavegT("roomNextSpoken").replace("{n}", String(spoke.length))];
+      const bits = [];
+      if (spoke.length) bits.push(wavegT("roomNextSpoken").replace("{n}", String(spoke.length)));
       if (failed.length) bits.push(wavegT("roomNextFailedCount").replace("{n}", String(failed.length)));
+      if (!bits.length) bits.push(wavegT("roomNextSpoken").replace("{n}", "0"));
       meta.textContent = bits.join(" · ");
       top.appendChild(meta);
       text.appendChild(top);
@@ -11739,6 +11757,9 @@
         clearWelcome && clearWelcome();
         await openRoomChat(rm);
         await refreshWorkbenchStrip();
+        if (typeof cmdToast === "function") {
+          cmdToast("这是上一次内容团队的进度。可以接着做，也可以在下面重新说一句。", "info");
+        }
         return { ok: true, mode: "enter", roomId: hit.roomId };
       }
       /* 无内容房：切到组建团队启动句（不静默假房）。 */
@@ -11779,9 +11800,12 @@
         ? workbenchApi().feltLoopView(board || { ok: false })
         : null;
       if (hit) {
-        btn.textContent = (felt && felt.welcome_cta)
-          ? felt.welcome_cta
-          : (needN > 0 ? ("进入内容工作台 · " + needN + " 篇待发") : "进入内容工作台");
+        /* 第 123 轮（走查 F-01）：它落的是最近一次团队群聊，不是另一个工作台页面，
+           按钮上如实说「打开最近的内容群聊」，别让新用户以为是空工作台。 */
+        btn.textContent = needN > 0
+          ? ("打开最近的内容群聊 · " + needN + " 篇待发")
+          : "打开最近的内容群聊";
+        btn.title = "回到上一次内容团队的群聊，接着做或重新说一句";
         btn.dataset.mode = "enter";
         btn.dataset.needYou = String(needN);
         btn.dataset.level = felt ? String(felt.level) : "";
@@ -11793,9 +11817,53 @@
       }
     }
 
-    /** 欢迎卡场景包：tonight / content-week / incident。点一下就开跑。 */
+    /** 第 123 轮（走查 F-03）：场景包先说清要做什么、会开谁的对话，人点头才跑。 */
+    function confirmWelcomeScene(scene) {
+      return new Promise((resolve) => {
+        const old = document.getElementById("bb-scene-confirm");
+        if (old) old.remove();
+        const mask = document.createElement("div");
+        mask.id = "bb-scene-confirm";
+        mask.style.cssText = "position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;";
+        const card = document.createElement("div");
+        card.style.cssText = "width:min(420px,calc(100vw - 48px));background:#1f2126;color:#e8e9ec;border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:20px 20px 16px;box-shadow:0 18px 50px rgba(0,0,0,.45);font-size:14px;line-height:1.65;";
+        const title = document.createElement("div");
+        title.style.cssText = "font-size:15px;font-weight:600;margin-bottom:8px;";
+        title.textContent = wavegT(scene === "incident" ? "sceneConfirmIncidentTitle" : "sceneConfirmTonightTitle");
+        const body = document.createElement("div");
+        body.style.cssText = "color:#b8bcc6;margin-bottom:16px;";
+        body.textContent = wavegT(scene === "incident" ? "sceneConfirmIncidentBody" : "sceneConfirmTonightBody");
+        const row = document.createElement("div");
+        row.style.cssText = "display:flex;justify-content:flex-end;gap:8px;";
+        const cancel = document.createElement("button");
+        cancel.type = "button";
+        cancel.textContent = wavegT("sceneConfirmCancel");
+        cancel.dataset.role = "cancel";
+        cancel.style.cssText = "padding:7px 14px;border-radius:8px;border:1px solid rgba(255,255,255,.16);background:transparent;color:#d6d8de;cursor:pointer;";
+        const ok = document.createElement("button");
+        ok.type = "button";
+        ok.textContent = wavegT("sceneConfirmOk");
+        ok.dataset.role = "ok";
+        ok.style.cssText = "padding:7px 16px;border-radius:8px;border:0;background:#4f7cff;color:#fff;cursor:pointer;font-weight:600;";
+        const done = (v) => { mask.remove(); resolve(v); };
+        cancel.addEventListener("click", () => done(false));
+        ok.addEventListener("click", () => done(true));
+        mask.addEventListener("click", (e) => { if (e.target === mask) done(false); });
+        row.appendChild(cancel); row.appendChild(ok);
+        card.appendChild(title); card.appendChild(body); card.appendChild(row);
+        mask.appendChild(card);
+        document.body.appendChild(mask);
+        ok.focus();
+      });
+    }
+
+    /** 欢迎卡场景包：tonight / content-week / incident。先确认，再开新会话跑。 */
     async function runWelcomeScene(scene, promptText) {
       const prompt = String(promptText || "").trim();
+      if (scene === "tonight" || scene === "incident") {
+        const go = await confirmWelcomeScene(scene);
+        if (!go) return;
+      }
       clearWelcome && clearWelcome();
       if (scene === "content-week") {
         let tpl = null;
@@ -11817,7 +11885,12 @@
         cmdToast && cmdToast("建不出公号主理人，先检查模板", "warn");
         return;
       }
-      await openBotDmReady(bot);
+      /* 每次场景开一条新会话，避免旧对话里的同一条指令被逐字重复看见。 */
+      const now = new Date();
+      const pad = (n) => String(n).padStart(2, "0");
+      const tag = scene === "incident" ? "排查" : "今晚一篇";
+      const freshTitle = (bot.name || bot.id) + " · " + tag + " " + pad(now.getMonth() + 1) + "-" + pad(now.getDate()) + " " + pad(now.getHours()) + ":" + pad(now.getMinutes());
+      await openBotDmReady(bot, { freshTitle });
       if (!prompt) return;
       await runUserTurn(prompt, {});
     }
@@ -11845,7 +11918,7 @@
       return null;
     }
 
-    async function openBotDmReady(b) {
+    async function openBotDmReady(b, opts) {
       if (!b || !b.id) return;
       activeBotId = b.id;
       /* 指挥台 / 群列表视图会把 #composer 藏起来；场景开跑必须回到对话面。 */
@@ -11858,20 +11931,29 @@
       if (composerRoom) exitRoomChat();
       updateBotPill(b.name || b.id, b.id || b.name, b.avatar_data_url);
       markPillBot(b.id);
-      const dmTitle = (b.name || b.id) + " · DM";
-      const list = await window.bitbot.sessions.list().catch(() => null);
-      const existing = ((list && list.sessions) || []).find((s) => s.title === dmTitle);
-      if (existing) {
-        const r = await window.bitbot.sessions.setActive(existing.id);
-        if (r && r.ok) {
-          activeSessionId = existing.id;
-          activeSessionTitle = String(existing.title || dmTitle);
-        }
-      } else {
-        const created = await window.bitbot.sessions.create(dmTitle).catch(() => null);
+      const freshTitle = opts && opts.freshTitle ? String(opts.freshTitle) : "";
+      const dmTitle = freshTitle || ((b.name || b.id) + " · DM");
+      if (freshTitle) {
+        const created = await window.bitbot.sessions.create(freshTitle).catch(() => null);
         if (created && created.ok && created.session) {
           activeSessionId = created.session.id;
-          activeSessionTitle = String(created.session.title || dmTitle);
+          activeSessionTitle = String(created.session.title || freshTitle);
+        }
+      } else {
+        const list = await window.bitbot.sessions.list().catch(() => null);
+        const existing = ((list && list.sessions) || []).find((s) => s.title === dmTitle);
+        if (existing) {
+          const r = await window.bitbot.sessions.setActive(existing.id);
+          if (r && r.ok) {
+            activeSessionId = existing.id;
+            activeSessionTitle = String(existing.title || dmTitle);
+          }
+        } else {
+          const created = await window.bitbot.sessions.create(dmTitle).catch(() => null);
+          if (created && created.ok && created.session) {
+            activeSessionId = created.session.id;
+            activeSessionTitle = String(created.session.title || dmTitle);
+          }
         }
       }
       await loadActiveSessionTranscript();
@@ -19747,9 +19829,11 @@
          没有重名时就是原样的名字（不凭空多出后缀）。 */
       if (nameEl) nameEl.textContent = (b.pinned ? "★ " : "") + sidebarBotLabel(b);
       const metaEl = el.querySelector(".meta");
-      // G-28: 优先显示最近一次对话摘要（Grok 的做法），没有对话史才退回职责。
+      // 第 123 轮（走查 F-10）：职责优先；没有职责才退回最近一次对话摘要，
+      // 免得把某次历史提示词（「接着改已有稿子，不要…」）当成 Bot 的简介挂在侧栏。
       if (metaEl) {
-        const line = lastText ? String(lastText).slice(0, 80) : botRoleLine(b, isHidden);
+        const roleLine = botRoleLine(b, isHidden);
+        const line = roleLine ? String(roleLine).slice(0, 80) : (lastText ? String(lastText).slice(0, 80) : "");
         if (metaEl.textContent !== line) metaEl.textContent = line;
       }
       el.title = b.description || "";
@@ -23472,8 +23556,12 @@
         modelNone: "未配置模型",
         failSendPrefix: "发送失败：",
         sendUnmatchedNote: "落库回来的不是这一条，先别当已送达",
-        sendExpiredNote: "等太久没回执，这条还没确认",
-        sendLateNote: "已确认送达，刚才只是确认慢了一点",
+        sendExpiredNote: "还在等你确认，这条还没开始做",
+        sendLateNote: "已送达",
+        loopAllow: "允许继续",
+        loopDeny: "先别继续",
+        loopApprovalTitle: "这一步要先经你同意",
+        loopApprovalLead: "它想执行：",
         failProviderUnconfigured: "未配置模型",
         failEmptyText: "消息内容为空",
         failKernelJson: "内核返回无法解析",
@@ -23561,7 +23649,7 @@
 
         roomRenameHint: "双击改名（Enter 保存，Esc 取消）",
         roomExit: "退出群聊",
-        roomInfo: "协作与产物",
+        roomInfo: "群资料",
         roomRouteHint: "@Name 定向 · @everyone 全体 · 无 @ 按内容派给一个成员",
         roomComposerPh: "在群里发消息…  @ 提及成员",
         roomTranscriptEmpty: "这是群聊的开始——还没有任何消息。",
@@ -23572,8 +23660,8 @@
         roomStageFail: "没通过",
         roomMe: "我",
         v16ManageBots: "管理 Bot",
-        v16NewRoom: "新建群组",
-        v16CollabArtifacts: "协作与产物",
+        v16NewRoom: "新建群聊",
+        v16CollabArtifacts: "群资料",
         connOn: "已连接",
         connOff: "未连接",
         connDryRun: "干跑",
@@ -23621,7 +23709,7 @@
         roomNextStopped: "停在 {name}，接下来由你定。",
         roomNextPending: "有一条等你拍板，点头才往下走。",
         roomNextPendingAfter: "停在 {name}，有一条等你拍板，点头才往下走。",
-        roomNextFailedHint: "重派这一步：点右侧「回复」，或在下面点它的名字。",
+        roomNextFailedHint: "重派这一步：点右侧「回复」再交代一次。",
         roomNextReply: "回复 {name}",
         roomNextApprove: "去拍板",
         roomNextArtifact: "看本轮产物",
@@ -23831,7 +23919,7 @@
         giNoSource: "没找到本机的 Grok Bot 数据。先确认装过 Grok Bot，并至少登录打开过一次。",
         giScanFailed: "读取失败",
         giApplyFailed: "迁移失败",
-        sbSearchEmpty: "没有匹配的 Bot 或群组",
+        sbSearchEmpty: "没有匹配的 Bot、群聊或对话",
         sessToday: "今天",
         sessYesterday: "昨天",
         sessEarlier: "更早",
@@ -24433,7 +24521,7 @@
         gpNoFrame: "（尚无帧）",
         gpRefreshFrame: "刷新画面",
         gpRecover: "恢复云端电脑",
-        gpRoomNew: "新建群组（选 2–6 个 Bot，名称可改）",
+        gpRoomNew: "新建群聊（选 2–6 个 Bot，名字可以改）",
         riMembers: "成员",
         riLimitNote: "群聊最多可有 {n} 位成员。",
         riMemberRoomLeft: "当前 {used}/{n}，还能再加 {left} 位（比如「排版」）。",
@@ -24585,11 +24673,11 @@
         welcomeAfternoon: "下午好，我是 Bit Bot。",
         welcomeEvening: "晚上好，我是 Bit Bot。",
         welcomeStarterTonight: "今晚一篇",
-        welcomeStarterTonightPrompt: "做一篇公众号结果拆解：一个人的内容团队 OS。要一张 arch 结构图讲清找题到待发。证据用本机已跑通的 wechat_mp 链路，不编阅读量。按闸口走：选题→成稿→审稿→排版→贴图→进草稿箱。不要群发。",
+        welcomeStarterTonightPrompt: "今晚帮我写一篇公众号文章，放进草稿箱，不要群发。主题是「一个人的内容团队 OS」，讲清怎么从找选题一路做到可以发出去。先给我选题和提纲，我点头后再写正文。",
         welcomeStarterWeek: "内容周",
         welcomeStarterWeekPrompt: "组建团队：情报侦察员、选题策划师、内容主笔、事实编辑、数据复盘师。按内容工厂闸口跑本周选题到待发，发布等我点头。",
         welcomeStarterIncident: "出事故了",
-        welcomeStarterIncidentPrompt: "公众号链路出问题了：先查 wechat_mp status 和最近一篇的 review/publish，告诉我卡在哪一闸、缺什么证据，再给一个今晚能做的修复动作。不要群发。",
+        welcomeStarterIncidentPrompt: "公众号这边好像出问题了。帮我查一下最近一篇卡在哪一步、还缺什么，再给一个今晚就能做的修复办法。先别群发。",
         welcomeStarterTeam: "拉一个内容团队",
         welcomeStarterTeamPrompt: "帮我组建一个内容团队：选题、写作、排版，一起把公众号做起来。",
         welcomeStarterEdit: "改一篇稿子",
@@ -25264,6 +25352,13 @@
         toastLlmInferring: "正在用 LLM 反推团队结构…",
         toastNeedLlmKey: "需先在「设置」里配置可用的 LLM 密钥，才能从正文反推团队结构",
         toastNoReadableBody: "没有可读的正文，无法组建团队",
+        toastTurnStoppedHint: "已停下，没有继续发送。想接着做，再点一次发送或说一句就行。",
+        sceneConfirmTonightTitle: "今晚一篇 · 开始前确认",
+        sceneConfirmIncidentTitle: "出事故了 · 开始前确认",
+        sceneConfirmTonightBody: "会打开「公号主理人」的对话，替你发一句：想写一篇公众号文章，先给选题和提纲，你点头后再写正文。写好的稿子只放进草稿箱，不会群发。",
+        sceneConfirmIncidentBody: "会打开「公号主理人」的对话，替你请它查一下最近一篇卡在哪一步、缺什么，再给一个今晚能做的修复办法。先不会群发。",
+        sceneConfirmCancel: "先不开始",
+        sceneConfirmOk: "开始",
         toastNoRunningTurn: "没有在执行的回合",
         toastReadingAttachment: "正在读取附件正文…",
         toastTeamStructureFailed: "无法从正文识别团队结构（{{reason}}），请换个链接或贴正文",
@@ -25575,8 +25670,12 @@
         modelNone: "未設定模型",
         failSendPrefix: "發送失敗：",
         sendUnmatchedNote: "落庫回來的不是這一條，先別當已送達",
-        sendExpiredNote: "等太久沒回執，這條還沒確認",
-        sendLateNote: "已確認送達，剛才只是確認慢了一點",
+        sendExpiredNote: "還在等你確認，這條還沒開始做",
+        sendLateNote: "已送達",
+        loopAllow: "允許繼續",
+        loopDeny: "先別繼續",
+        loopApprovalTitle: "這一步要先經你同意",
+        loopApprovalLead: "它想執行：",
         failProviderUnconfigured: "未設定模型",
         failEmptyText: "訊息內容為空",
         failKernelJson: "內核返回無法解析",
@@ -25664,7 +25763,7 @@
 
         roomRenameHint: "雙擊改名（Enter 儲存，Esc 取消）",
         roomExit: "退出群聊",
-        roomInfo: "協作與產物",
+        roomInfo: "群資料",
         roomRouteHint: "@Name 定向 · @everyone 全體 · 無 @ 依內容派給一位成員",
         roomComposerPh: "在群裡發消息…  @ 提及成員",
         roomTranscriptEmpty: "這是群聊的開始——還沒有任何消息。",
@@ -25675,8 +25774,8 @@
         roomStageFail: "沒通過",
         roomMe: "我",
         v16ManageBots: "管理 Bot",
-        v16NewRoom: "新建群組",
-        v16CollabArtifacts: "協作與產物",
+        v16NewRoom: "新開群聊",
+        v16CollabArtifacts: "群資料",
         connOn: "已連線",
         connOff: "未連線",
         connDryRun: "乾跑",
@@ -25724,7 +25823,7 @@
         roomNextStopped: "停在 {name}，接下來由你定。",
         roomNextPending: "有一條等你拍板，點頭才往下走。",
         roomNextPendingAfter: "停在 {name}，有一條等你拍板，點頭才往下走。",
-        roomNextFailedHint: "重派這一步：點右側「回覆」，或在下面點它的名字。",
+        roomNextFailedHint: "重派這一步：點右側「回覆」再交代一次。",
         roomNextReply: "回覆 {name}",
         roomNextApprove: "去拍板",
         roomNextArtifact: "看本輪產物",
@@ -26531,7 +26630,7 @@
         gpNoFrame: "（尚無影格）",
         gpRefreshFrame: "重新整理影格",
         gpRecover: "復原雲端電腦",
-        gpRoomNew: "新建立群組（選 2–6 個 Bot，名稱可改）",
+        gpRoomNew: "新開群聊（選 2–6 個 Bot，名字可以改）",
         riMembers: "成員",
         riLimitNote: "群聊最多可有 {n} 位成員。",
         riMemberRoomLeft: "目前 {used}/{n}，還能再加 {left} 位（例如「排版」）。",
@@ -26683,11 +26782,11 @@
         welcomeAfternoon: "下午好，我是 Bit Bot。",
         welcomeEvening: "晚上好，我是 Bit Bot。",
         welcomeStarterTonight: "今晚一篇",
-        welcomeStarterTonightPrompt: "做一篇公眾號結果拆解：一個人的內容團隊 OS。要一張 arch 結構圖講清找題到待發。證據用本機已跑通的 wechat_mp 鏈路，不編閱讀量。按閘口走：選題→成稿→審稿→排版→貼圖→進草稿箱。不要群發。",
+        welcomeStarterTonightPrompt: "今晚幫我寫一篇公眾號文章，放進草稿箱，不要群發。主題是「一個人的內容團隊 OS」，講清怎麼從找選題一路做到可以發出去。先給我選題和提綱，我點頭後再寫正文。",
         welcomeStarterWeek: "內容週",
         welcomeStarterWeekPrompt: "組建團隊：情報偵察員、選題策劃師、內容主筆、事實編輯、數據復盤師。按內容工廠閘口跑本週選題到待發，發布等我點頭。",
         welcomeStarterIncident: "出事故了",
-        welcomeStarterIncidentPrompt: "公眾號鏈路出問題了：先查 wechat_mp status 和最近一篇的 review/publish，告訴我卡在哪一閘、缺什麼證據，再給一個今晚能做的修復動作。不要群發。",
+        welcomeStarterIncidentPrompt: "公眾號這邊好像出問題了。幫我查一下最近一篇卡在哪一步、還缺什麼，再給一個今晚就能做的修復辦法。先別群發。",
         welcomeStarterTeam: "拉一個內容團隊",
         welcomeStarterTeamPrompt: "幫我組建一個內容團隊：選題、寫作、排版，一起把公眾號做起來。",
         welcomeStarterEdit: "改一篇稿子",
@@ -27362,6 +27461,13 @@
         toastLlmInferring: "正在用 LLM 反推團隊結構…",
         toastNeedLlmKey: "需先在「設定」裡配置可用的 LLM 密鑰，才能從正文反推團隊結構",
         toastNoReadableBody: "沒有可讀的正文，無法組建團隊",
+        toastTurnStoppedHint: "已停下，沒有繼續傳送。想接著做，再按一次傳送或說一句就行。",
+        sceneConfirmTonightTitle: "今晚一篇 · 開始前確認",
+        sceneConfirmIncidentTitle: "出事故了 · 開始前確認",
+        sceneConfirmTonightBody: "會打開「公號主理人」的對話，替你發一句：想寫一篇公眾號文章，先給選題和提綱，你點頭後再寫正文。寫好的稿子只放進草稿箱，不會群發。",
+        sceneConfirmIncidentBody: "會打開「公號主理人」的對話，替你請它查一下最近一篇卡在哪一步、缺什麼，再給一個今晚就能做的修復辦法。先不會群發。",
+        sceneConfirmCancel: "先不開始",
+        sceneConfirmOk: "開始",
         toastNoRunningTurn: "沒有在執行的回合",
         toastReadingAttachment: "正在讀取附件正文…",
         toastTeamStructureFailed: "無法從正文識別團隊結構（{{reason}}），請換個連結或貼正文",
@@ -27673,8 +27779,12 @@
         modelNone: "No model configured",
         failSendPrefix: "Send failed: ",
         sendUnmatchedNote: "The stored row is not this one — not marked delivered",
-        sendExpiredNote: "No receipt yet — this message is unconfirmed",
-        sendLateNote: "Delivered — confirmation just took a moment longer",
+        sendExpiredNote: "Still waiting for your go-ahead — this has not started yet",
+        sendLateNote: "Delivered",
+        loopAllow: "Allow",
+        loopDeny: "Not now",
+        loopApprovalTitle: "This step needs your OK first",
+        loopApprovalLead: "It wants to run: ",
         failProviderUnconfigured: "No model configured",
         failEmptyText: "Message is empty",
         failKernelJson: "Kernel returned unparseable output",
@@ -27762,7 +27872,7 @@
 
         roomRenameHint: "double-click to rename (Enter saves, Esc cancels)",
         roomExit: "Leave group",
-        roomInfo: "Team workspace",
+        roomInfo: "Group info",
         roomRouteHint: "@Name directed · @everyone all · no @ = routed to one member",
         roomComposerPh: "Message the group… (@Name to direct)",
         roomTranscriptEmpty: "This is the start of the group — no messages yet.",
@@ -27774,7 +27884,7 @@
         roomMe: "Me",
         v16ManageBots: "Manage bots",
         v16NewRoom: "New group",
-        v16CollabArtifacts: "Collaboration & artifacts",
+        v16CollabArtifacts: "Group info",
         connOn: "Connected",
         connOff: "Not connected",
         connDryRun: "Dry run",
@@ -27822,7 +27932,7 @@
         roomNextStopped: "Stopped at {name} — your call.",
         roomNextPending: "One decision is waiting for you.",
         roomNextPendingAfter: "Stopped at {name}; one decision is waiting for you.",
-        roomNextFailedHint: "To retry this step: click “Reply” on the right, or click the name below.",
+        roomNextFailedHint: "To retry this step: click “Reply” on the right and say what you want done.",
         roomNextReply: "Reply to {name}",
         roomNextApprove: "Decide",
         roomNextArtifact: "This round's deliverable",
@@ -28629,7 +28739,7 @@
         gpNoFrame: "(no frames yet)",
         gpRefreshFrame: "Refresh frame",
         gpRecover: "Recover Computer",
-        gpRoomNew: "New group (pick 2–6 bots, name editable)",
+        gpRoomNew: "New group chat (pick 2–6 bots, editable name)",
         riMembers: "Members",
         riLimitNote: "Group chats can have up to {n} members.",
         riMemberRoomLeft: "Currently {used}/{n}; {left} spot left (e.g. for a layout editor).",
@@ -28781,11 +28891,11 @@
         welcomeAfternoon: "Good afternoon, I'm Bit Bot.",
         welcomeEvening: "Good evening, I'm Bit Bot.",
         welcomeStarterTonight: "One article tonight",
-        welcomeStarterTonightPrompt: "Write a WeChat results teardown: our one-person content-team OS. Need one arch diagram from topic to draft box. Use the local wechat_mp pipeline as evidence; do not invent read counts. Gates: topic → draft → review → design → cards → draft box. Do not mass-send.",
+        welcomeStarterTonightPrompt: "Write a WeChat article tonight and put it in the draft box — do not mass-send. Topic: our one-person content-team OS, from finding a topic all the way to publish-ready. Show me the topic and outline first; write the body after I say OK.",
         welcomeStarterWeek: "Content week",
         welcomeStarterWeekPrompt: "Build a team: scout, producer, writer, fact editor, analyst. Run this week's topics to draft box under content-factory gates. Publish only when I confirm.",
         welcomeStarterIncident: "Something broke",
-        welcomeStarterIncidentPrompt: "WeChat pipeline is broken: check wechat_mp status and the latest review/publish, tell me which gate failed and what evidence is missing, then one fix I can do tonight. Do not mass-send.",
+        welcomeStarterIncidentPrompt: "Something looks wrong with our WeChat account. Check where the latest article got stuck and what is missing, then give me one fix I can do tonight. Do not mass-send yet.",
         welcomeStarterTeam: "Start a content team",
         welcomeStarterTeamPrompt: "Help me set up a content team: research, writing, design — to run my WeChat account together.",
         welcomeStarterEdit: "Edit a draft",
@@ -29460,6 +29570,13 @@
         toastLlmInferring: "Using the LLM to infer the team structure…",
         toastNeedLlmKey: "Configure a working LLM key in Settings first to infer a team from the text",
         toastNoReadableBody: "No readable text — can't build a team",
+        toastTurnStoppedHint: "Stopped — nothing more was sent. To continue, press send again or just type a line.",
+        sceneConfirmTonightTitle: "Tonight's article · confirm first",
+        sceneConfirmIncidentTitle: "Something broke · confirm first",
+        sceneConfirmTonightBody: "This opens the chat with the WeChat account-manager bot and sends one message: write a WeChat article tonight, topic and outline first, body after you approve. The draft only goes to the draft box — nothing is mass-sent.",
+        sceneConfirmIncidentBody: "This opens the chat with the WeChat account-manager bot and asks it to check where the latest article got stuck, what is missing, and one fix you can do tonight. Nothing is mass-sent.",
+        sceneConfirmCancel: "Not now",
+        sceneConfirmOk: "Start",
         toastNoRunningTurn: "No turn is running",
         toastReadingAttachment: "Reading the attachment…",
         toastTeamStructureFailed: "Couldn't identify a team structure in the text ({{reason}}) — try another link or paste the text",
