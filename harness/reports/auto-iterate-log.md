@@ -5373,3 +5373,14 @@ check_harness            128/0
 - 真机证据：`harness/reports/shots/2026-12-16-r118-rail-collapsed.png`（收起态左轨：品牌→展开→四域→齿轮同轴 x=32，无浮按钮）、`2026-12-16-r118-menu-center.png`（标题居中 + ⋯ 菜单中文分组「会话/Bot」紧凑两行项）；osascript 读菜单栏 `Apple, Bit Bot, 编辑, 窗口`、编辑项全中文。
 - 验证：`eval_wechat --all` PASS；`harness_audit` 47/0；`check_harness` 128/0；`prove_app_rail` 14/0、`prove_app_identity` 35/0、`prove_copy_contract` 15/0、`prove_content_workbench` 149/0；`e2e_desktop_layout_target` 13/1（D-C-03 key drift sbTitleIssues 既有）、`e2e_desktop_sidebar_adapt` 5/3（R-04/R-05 既有持久折叠首态级联）；`gate --all` 65/66（仅既存 `prove_publish_handoff_ops` 孤儿 tmxq96yhq）；`moon test` 460/460（/tmp/moon-full 工具链）。
 - 未完成 / 下一轮：token_parity 与 D-C-03 基线漂移、sidebar_adapt 首态清理仍属门禁健康轮；macOS 系统注入三项菜单若要去掉需另研 Electron 菜单模型（不阻塞）；孤儿 tmxq96yhq 待产品拍板。
+
+## 第 119 轮（2026-12-17）：待发口径收口 —— plan 与北极星复用同一就绪谓词，区分「可推箱 / 在稿未就绪」
+- 结论：上一轮 118 轮外壳线已完结推送至 `c9dffb8c`；本轮盘点基线 gate 65/66（仅既存孤儿 `prove_publish_handoff_ops`）、audit 47/0、check 128/0。最大阻塞：`wx.js plan` 末尾规则行与北极星「待发」各数各的——insight 只按 stage∈{publish,design} 计数，不查 draft/HTML/审稿/撤箱；北极星走 `wechat_readiness.inspectArticle` 谓词，同一时刻两个数打架（真机 plan 13 vs 北极星 7 的旧记录即此口径差）。本轮目标：insight 复用 readiness 同一谓词，输出 ready / not_ready 两个数，UX 文案区分「可推箱」与「在稿未就绪」。
+- 产品判断：候选 A 需求卡行为级门禁（内部质量，延后）、候选 B 未跟踪模块入库（提交边界阻塞，延后）、候选 C 待发口径收口（用户价值高：两个打架的数正是「半成品」信号；证据强：真机两榜对账；成本中；风险低：只读计数；可验证：prove 断言 + 真机对账）。选 C。验收标准：① 同一 dataRoot 上 insight `local.ready` 与北极星 `readiness.ready` 条数一致、`not_ready` 一致；② plan 规则行只把 machine_ready 叫「可推箱」，未就绪单列「在稿未就绪」；③ 人话板行同步区分；④ 既有无图/标题告警计数不受影响。
+- 具体改动：
+  1. `hosts/shared/wechat_insight.js`：顶部引入 `inspectArticle`；`scanArticles()` 内为每篇搭 pipeline shim（`readFileOr(_id, file, dflt)`，按文章目录读 draft.md/article.html/review.json/publish.json），记录对象加 `ready`、`readiness_issue`；`computeInsight()` 由 waiting 集合筛 `readyNow`，`local` 输出加 `ready`、`not_ready`（`waiting`/`waiting_without_cards`/`missing_digest`/`title_warn` 保留兼容）。
+  2. planNext 规则行三段：ready>0 → 「本机可推箱 N 篇：先把最靠前那篇发掉…」，notReady>0 追加「另有 M 篇在稿未就绪（缺图/排版/审稿或已撤箱），不算待发。」；waiting>0 且 ready=0 → 「本机有 N 篇在稿，但都还不就绪…先把最靠前那篇补齐再发。」；否则「本机没有待发稿：这一篇写完整条链路再停。」`formatInsight()` 板行改为「本机：稿 X 篇，可推箱 N 篇（在稿 Y 篇，其中没配图 Z 篇）」。
+  3. `scripts/prove_wx_insight.js`：夹具 `mkArticle` 支持 `ready` 标记（写 draft.md/article.html/publish.json，review `ok=true`、`draft_sha1=sha1Text(draft)`）；D1 断言 `ready===1 && not_ready===2`；E2b 断言规则行含「可推箱 1 篇」「2 篇在稿未就绪」；E2c 规则行不再出现笼统「等发表」。
+- 真机对账证据：`north_star.js --json` readiness ready=11、not_ready=2（两篇 `draft_box_removed`）；`wx.js insight` 板行「可推箱 11 篇（在稿 13 篇，其中没配图 2 篇）」，13−11=2 与北极星 not_ready 一致；`wx.js plan` 规则行「本机可推箱 11 篇…另有 2 篇在稿未就绪…不算待发。」两榜同一谓词，口径收口。
+- 验证：`prove_wx_insight` 17/0；`eval_wechat --all` PASS；`harness_audit` 47/0；`check_harness` 128/0；`gate --all` 65/66（/tmp/moon-full 工具链；仅既存 `prove_publish_handoff_ops` 孤儿 tmxq96yhq）；`moon test` 460/460。
+- 未完成 / 下一轮：gap 候选 why 文案仍用「待发稿 cards=0」旧称谓，语义指无图在稿，下一轮可顺手对齐；#22 需求卡行为级门禁、#24 未跟踪模块入库、#47 脚本 PATH moon 雷仍延后；token_parity/D-C-03/sidebar_adapt 首态属门禁健康轮；孤儿 tmxq96yhq 待产品拍板。

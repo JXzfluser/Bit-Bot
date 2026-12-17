@@ -15,6 +15,7 @@
 
 const fs = require("fs");
 const path = require("path");
+const { inspectArticle } = require("./wechat_readiness");
 
 function readJson(file, fallback) {
   try {
@@ -466,6 +467,14 @@ function createWechatInsight(opts) {
       const warns = (review && Array.isArray(review.warns) ? review.warns : []).map((w) => w && w.code).filter(Boolean);
       const samples = Array.isArray(metrics && metrics.samples) ? metrics.samples : [];
       const last = samples[samples.length - 1] || {};
+      /* 就绪判定复用 wechat_readiness 的同一谓词（machine_ready），
+         不在 insight 里另写一套 —— 否则 plan 与北极星会再次各数各的。 */
+      const shim = {
+        readFileOr: (_id, file, dflt) => {
+          try { return fs.readFileSync(path.join(dir, file), "utf8"); } catch (_) { return dflt; }
+        },
+      };
+      const ready = inspectArticle(shim, { id: state.id, stage: state.stage });
       out.push({
         id: state.id,
         title: state.title || (meta && meta.title) || state.id,
@@ -480,6 +489,8 @@ function createWechatInsight(opts) {
         blockers: review && Array.isArray(review.blockers) ? review.blockers.length : null,
         warns,
         digest: Boolean(meta && meta.digest),
+        ready: ready.ready,
+        readiness_issue: ready.issue || "",
         read: pickNum(last, ["read"]),
         share: pickNum(last, ["share"]),
       });
@@ -518,6 +529,7 @@ function createWechatInsight(opts) {
     const avg = (rows) => (rows.length ? Math.round(rows.reduce((s, r) => s + Number(r.read || 0), 0) / rows.length) : null);
 
     const waiting = arts.filter((a) => a.stage === "publish" || a.stage === "design");
+    const readyNow = waiting.filter((a) => a.ready === true);
     const noCardDrafts = waiting.filter((a) => a.cards === 0);
     const noDigest = arts.filter((a) => !a.digest).length;
     const titleWarn = arts.filter((a) => (a.warns || []).indexOf("title_not_result") >= 0).length;
@@ -578,6 +590,8 @@ function createWechatInsight(opts) {
       local: {
         articles: arts.length,
         waiting: waiting.length,
+        ready: readyNow.length,
+        not_ready: waiting.length - readyNow.length,
         waiting_without_cards: noCardDrafts.length,
         missing_digest: noDigest,
         title_warn: titleWarn,
@@ -674,9 +688,19 @@ function createWechatInsight(opts) {
     }
 
     const waiting = insight.local.waiting || 0;
-    const queueRule = waiting > 0
-      ? "本机已有 " + waiting + " 篇等发表：先把最靠前那篇发掉，再开新题；不然只是把草稿箱越堆越高。"
-      : "本机没有待发稿：这一篇写完整条链路再停。";
+    const ready = insight.local.ready || 0;
+    const notReady = insight.local.not_ready || 0;
+    /* 「等发表」拆成两个口径：可推箱（machine_ready，过审+有排版+在箱）与在稿未就绪。
+       旧文案把两类都叫「等发表」，plan 说 13、北极星说 7，两个数打架。 */
+    let queueRule;
+    if (ready > 0) {
+      queueRule = "本机可推箱 " + ready + " 篇：先把最靠前那篇发掉，再开新题；不然只是把草稿箱越堆越高。"
+        + (notReady > 0 ? " 另有 " + notReady + " 篇在稿未就绪（缺图/排版/审稿或已撤箱），不算待发。" : "");
+    } else if (waiting > 0) {
+      queueRule = "本机有 " + waiting + " 篇在稿，但都还不就绪（缺图/排版/审稿或已撤箱），先把最靠前那篇补齐再发。";
+    } else {
+      queueRule = "本机没有待发稿：这一篇写完整条链路再停。";
+    }
 
     /* 还不够就如实说：不给凑数的题。 */
     return {
@@ -708,7 +732,7 @@ function createWechatInsight(opts) {
     if (ins.reads.median != null) L.push("阅读中位数 " + ins.reads.median + "，样本 " + ins.history.with_read + " 条。");
     if (ins.best && ins.best.length) L.push("最好的一篇：" + ins.best[0].title + "（" + ins.best[0].read + " 阅读）。");
     if (ins.cadence.median_gap_days != null) L.push("发布间隔中位数 " + ins.cadence.median_gap_days + " 天。");
-    L.push("本机：稿 " + ins.local.articles + " 篇，等发表 " + ins.local.waiting + " 篇，其中没配图 " + ins.local.waiting_without_cards + " 篇。");
+    L.push("本机：稿 " + ins.local.articles + " 篇，可推箱 " + (ins.local.ready || 0) + " 篇（在稿 " + ins.local.waiting + " 篇，其中没配图 " + ins.local.waiting_without_cards + " 篇）。");
     for (const n of ins.notes) L.push("· " + n);
     return L.join("\n");
   }

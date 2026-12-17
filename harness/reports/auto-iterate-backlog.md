@@ -25,7 +25,7 @@
 | P1 | GitHub Projects 看板 | blocked | 建 Project 并把 #37/#39/PR #38 挂进去 | 缺 `project` scope，需人 `gh auth refresh -s project` | 用户 |
 | P0 | 需求入口：issue 闭环（建单/分工/认领/带证据关单） | done | `open` 打 `req`+`bot:queued`+角色；`tick` 出四角色计划且幂等；`close` 证据不全 `rc=2` 且不调 `gh issue close`；`gate --all` 63/63 | `scripts/issue_loop.js`、`scripts/prove_issue_loop.js` 40/0、`docs/issue-loop.md`、`D-029`、#37 已关闭；第 52 轮 | 产品 + Harness |
 | P0 | `close` 自己跑门禁生成证据（不再手填 JSON） | done | `--auto-evidence` 现跑 `gate --all`+三项必查，`FAIL 60/64` 解析成 4 红、解析不出就留空；`changed` 从 commit 读；不合格 rc=2 且不调 close；施工单模板同步 | `scripts/issue_loop.js`、`prove_issue_loop` 71/0（P33–P37b）、`D-036`；#47；第 59 轮 | 产品 + Harness |
-| P0 | `plan` 与北极星「待发」口径收口 | next | 两处数一致：同一时刻说「几篇等发表」只出一个数；不一致时说明差在哪（草稿箱 vs 本机） | `wx.js plan` 的「12 篇等发表」vs `north-star-latest.md` 的 7 篇；第 44 轮起挂了 | 产品 + Harness |
+| P0 | `plan` 与北极星「待发」口径收口 | done（第 119 轮） | 两处数一致：同一谓词 `inspectArticle` 出 ready/not_ready；plan 规则行区分「可推箱 N」与「在稿未就绪 M」，不再笼统「等发表」；真机对账 ready 11 / not_ready 2 与北极星一致 | `hosts/shared/wechat_insight.js`、`scripts/prove_wx_insight.js` 17/0；真机 `wx.js insight`/`wx.js plan`；第 119 轮 | 产品 + Harness |
 | P0 | 《2 次回滚后，我为什么还留着这版 Skill》补首图 | done | arch spec 过闸（11 词全在正文）、渲 1080×1760、`fit_first_card` 插正文、review/design/publish 走完；后台 `body_imgs` 0→1、草稿仍 10 篇、图在真图床 | `cards/arch-1797150791426.png`、`harness/evals/wechat/card-specs/arch-rollback.json`、`2026-12-13-publish-gate.md`；第 51 轮 | 产品 + 设计 |
 | P0 | publish 前核摘要（挡住「发布成功、门面被换掉」） | done | 本机摘要不成句时 publish 不发（rc=2）；`--fix-digest` 先写本机再发；`--force-digest` 显式逃生；P19–P23 绿 | `scripts/publish_readiness.js` `precheckLocalDigest`、`scripts/wx.js publish`、`prove_publish_readiness` 42/42；`D-028`；第 51 轮 | 产品 + Harness |
 | P0 | 本机 4 篇坏 `meta.digest` | done | 后台有真值抄后台，否则取正文里那句；本机扫描 0 篇坏值 | 日志第 51 轮对照表；`syncLocalDigest` | 产品 |
@@ -330,7 +330,7 @@
 | P1 | 三张真卡 spec 入库做回归基线 | done | `harness/evals/wechat/card-specs/*.json` 三份 0 error；28 字 chip 说明只 warn | `harness/evals/wechat/card-specs/`、prove V3 | 设计 |
 | P1 | 静默截断（>8 步 / >3 chip）当错 | done | 超出行数判 `too_many`，不再悄悄丢第 9 步 | `wx_card_spec.validateArch`、prove V5 | 迭代负责人 |
 | P1 | CTA 卡的 3 处措辞与正文不一致 | 只报不改 | goal「一条能跑完的链路」、出口「人点审稿/人点群发」正文里没有原话；要对齐得改正文并重审 | `prove_wx_card_spec` 的 INFO 行；D-019 | 人 + 内容 |
-| P2 | `plan` 与北极星的「待发」口径不一致 | 待做 | `plan` 说 12 篇等发表、北极星说 7 篇：统一到同一口径或各自写清 | `wechat_insight.local.waiting` vs `north_star.js` | 数据 |
+| P2 | `plan` 与北极星的「待发」口径不一致 | done（第 119 轮） | 统一到同一就绪谓词：insight 复用 `wechat_readiness.inspectArticle`，输出 ready/not_ready；文案区分可推箱与在稿未就绪 | `wechat_insight.local.ready/not_ready` 对齐 `north_star.js` readiness；prove 17/0 | 数据 |
 | P2 | 出口连接词默认「或」，语义是「且」时要传 `out_join` | 待做 | 骨架按题给默认 `out_join`（两处点头=且） | `wx_card.archHtml`、`skeleton` | 设计 |
 | P0 | 干净检出上 `wx.js` 加载不了（`wechat_draft_box`/`wechat_readiness` 从没提交） | blocked（等人允许 hosts/ 入库） | `git archive HEAD` 后 `node scripts/wx.js card` 能跑；`tracked_gaps.json` 清零 | `scripts/prove_tracked_tree.js`、`harness/tracked_gaps.json`、`/tmp/bb-head` 复现 | 人 + 迭代负责人 |
 | P0 | HEAD 的 `wx_cards.js` 没有 `renderCardsFromSpec` 且无条件 `main()` | done | 有导出、`require.main === module` 守卫；`wx.js card` 不再一 require 就 exit 1 | `scripts/wx_cards.js` | 迭代负责人 |

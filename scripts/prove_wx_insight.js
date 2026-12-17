@@ -19,6 +19,7 @@ const os = require("os");
 
 const REPO = path.resolve(__dirname, "..");
 const { createWechatInsight } = require(path.join(REPO, "hosts/shared/wechat_insight"));
+const { sha1Text } = require(path.join(REPO, "hosts/shared/wechat_readiness"));
 
 let pass = 0;
 let fail = 0;
@@ -56,14 +57,22 @@ function mkArticle(id, props) {
     digest: p.digest === false ? "" : "一句话说明",
     cards: p.cards ? Array.from({ length: p.cards }, (_, i) => "cards/c" + i + ".png") : [],
   }));
+  const draft = p.ready ? "# " + (p.title || id) + "\n\n正文段落，够过审稿。" : "";
   fs.writeFileSync(path.join(dir, "review.json"), JSON.stringify({
     stats: { chars: p.chars || 900, tables: p.tables || 0, lists: p.lists || 4 },
     humanness: { score: p.humanness || 86 },
     blockers: [],
     warns: p.warn ? [{ code: "title_not_result", level: "warn" }] : [],
+    ok: p.ready === true,
+    draft_sha1: p.ready === true ? sha1Text(draft) : undefined,
   }));
+  if (p.ready) {
+    fs.writeFileSync(path.join(dir, "draft.md"), draft);
+    fs.writeFileSync(path.join(dir, "article.html"), "<p>正文</p>");
+    fs.writeFileSync(path.join(dir, "publish.json"), JSON.stringify({ mode: "draft", media_id: "m-" + id }));
+  }
 }
-mkArticle("a-with-cards", { title: "带图的那篇", cards: 4 });
+mkArticle("a-with-cards", { title: "带图的那篇", cards: 4, ready: true });
 mkArticle("a-no-cards", { title: "没配图的那篇", cards: 0, warn: true });
 mkArticle("a-waiting", { title: "还在等的那篇", cards: 0, stage: "design" });
 
@@ -151,9 +160,11 @@ const ins = createWechatInsight({ dataRoot: root, mp: null });
     d.formats.with_cards.avg_read === 300 &&
     d.formats.no_cards.avg_read === 100 &&
     d.local.waiting_without_cards === 2 &&
+    d.local.ready === 1 &&
+    d.local.not_ready === 2 &&
     d.local.title_warn === 1 &&
     d.notes.length >= 2;
-  if (good) ok("D1 诊断：中位数 200、带图均 300 vs 不带图 100、待发无图 2、标题告警 1");
+  if (good) ok("D1 诊断：中位数 200、带图均 300 vs 不带图 100、待发无图 2、可推箱 1 / 在稿未就绪 2、标题告警 1");
   else bad("D1", JSON.stringify({ h: d.history, r: d.reads, f: d.formats, l: d.local, notes: d.notes.length }));
 
   const text = ins.formatInsight(d);
@@ -171,6 +182,12 @@ const ins = createWechatInsight({ dataRoot: root, mp: null });
   } else bad("E1", JSON.stringify(p.plan.map((x) => [x.source, x.topic_id, x.title])));
   if (/带图均值更高/.test((p.rules || []).join(""))) ok("E2 形态规则引用真实对比数");
   else bad("E2", JSON.stringify(p.rules));
+  /* 口径收口：plan 规则行只把 machine_ready 叫「可推箱」，未就绪单列，不与北极星打架。 */
+  const rulesText = (p.rules || []).join(" ");
+  if (/可推箱 1 篇/.test(rulesText) && /2 篇在稿未就绪/.test(rulesText)) ok("E2b plan 规则行区分可推箱 1 / 在稿未就绪 2");
+  else bad("E2b", rulesText);
+  if (!/等发表/.test(rulesText)) ok("E2c 规则行不再用笼统的「等发表」");
+  else bad("E2c", rulesText);
 }
 
 {
