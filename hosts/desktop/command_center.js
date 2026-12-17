@@ -313,7 +313,7 @@
            数据来自 Task 实体里那几份字段（唯一真源），没有就**不显示**，
            绝不编一个「0 次返工」出来。 */
         var sub = cmdEsc(when) +
-          (rec.total ? " · " + cmdEsc(String(rec.returned || 0) + "/" + String(rec.total)) : "") +
+          (rec.total ? " · " + cmdEsc(cmdT("cmdReturnedLine").replace("{r}", String(rec.returned || 0)).replace("{t}", String(rec.total))) : "") +
           (rec.partial ? " · " + cmdT("cmdPartial") : "");
         if (rec.duration_ms) {
           sub += " · " + cmdT("cmdDuration") + " " + cmdEsc(cmdFmtDur(rec.duration_ms));
@@ -452,7 +452,7 @@
       } else if (t.bucket === "closed") {
         line = isAnswered
           ? cmdT("cmdAnsweredLine")
-          : cmdT("cmdClosed") + " " + t.returned + "/" + t.total;
+          : cmdT("cmdReturnedLine").replace("{r}", String(t.returned || 0)).replace("{t}", String(t.total || 0));
       } else if (t.bucket === "waiting") {
         /* 状态徽标已经在标题行写着「等待」⇒ 卡片里再写一遍就是同一句话说两次，
            卡片白长一行、一屏少放半件事。状态只由徽标承担。 */
