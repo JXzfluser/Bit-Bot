@@ -2050,30 +2050,12 @@ const tt = (key, zh) => {
   send.addEventListener("click", submit);
 })();
 
-/* The welcome card's own answer field is the same input path as the composer:
-   filling it and pressing Enter sends through the real composer, without
-   inventing a second send API. */
+/* H-07：欢迎卡不再有独立回答框（底部输入框是唯一起点），旧回车桥接一并移除。 */
 document.addEventListener("click", (event) => {
   const x = event.target && event.target.closest ? event.target.closest("#welcome-x") : null;
   if (!x) return;
   const card = document.getElementById("welcome-card");
   if (card) card.style.display = "none";
-});
-
-document.addEventListener("keydown", (event) => {
-  const own = event.target;
-  if (!own || own.id !== "welcome-own" || event.key !== "Enter") return;
-  event.preventDefault();
-  const text = String(own.value || "").trim();
-  if (!text) return;
-  const input = document.getElementById("text");
-  const send = document.getElementById("send");
-  if (!input) return;
-  input.value = text;
-  input.dispatchEvent(new Event("input", { bubbles: true }));
-  input.focus();
-  if (typeof window.autoGrow === "function") window.autoGrow();
-  if (send && !send.disabled) send.click();
 });
 
 /* While the command centre is open, any real conversation row is an intent to

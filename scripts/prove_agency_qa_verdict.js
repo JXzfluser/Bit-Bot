@@ -541,6 +541,43 @@ if (/room-qa-card\.is-pass/.test(css) && /room-qa-card\.is-fail/.test(css) && /w
     }
   } catch (e) {
     bad("第 140 轮 H-01/H-02/H-03 断言异常", String(e && e.message ? e.message : e));
+  }
+
+  /* 第 141 轮（第九轮走查 H-04/H-05/H-07）：
+     H-04 一键开启先确认真起来再报成功、失败白话+下一步、env 收进折叠详情；
+     H-05 场景包会话走同一助理身份绑定入口（落盘 assistant、占位按名字、回合仍属该 Bot）；
+     H-07 欢迎卡只留底部一个输入框。 */
+  try {
+    const v16Text = fs.readFileSync(path.join(REPO, "hosts/desktop/ui_v16.js"), "utf8");
+    const cssText = fs.readFileSync(path.join(REPO, "hosts/desktop/ui_v16.css"), "utf8");
+    const h04Main = /error_code: "autostart_off"/.test(mainJs)
+      && /technical_detail: "BITBOT_ROUTINE_DAEMON_AUTOSTART=0"/.test(mainJs)
+      && /if \(!DAEMON_AUTOSTART && !manual\)/.test(mainJs)
+      && /ensureRoutineDaemon\(\{ manual: true \}\)/.test(mainJs);
+    const h04Ui = /const alive2 = !!\(st2 && st2\.ok !== false/.test(html)
+      && /if \(r && r\.ok && alive2\)/.test(html)
+      && /det\.className = "dw-tech"/.test(html)
+      && /rawEl\.className = "dw-tech-raw"/.test(html)
+      && /daemonWarnFail: "定时器没开起来。重启 Bit Bot 后再点一次「一键开启」。"/.test(html)
+      && /daemonWarnFailEnv: "这次启动时定时器被关掉了。重启 Bit Bot 后再点「一键开启」，或去设置里打开定时任务。"/.test(html)
+      && /daemonWarnDetails: "技术详情"/.test(html)
+      && (html.match(/daemonWarnFailEnv:/g) || []).length === 3
+      && /\.daemon-warn \.dw-tech-raw \{/.test(cssText);
+    const h05Ui = /assistantMeta: \{/.test(html)
+      && /assistantMeta \? \{ assistant: assistantMeta \} : null/.test(html)
+      && /const asBot = list\.find\(\(b\) => b && String\(b\.id \|\| ""\) === String\(a\.id \|\| ""\)\)/.test(html)
+      && /if \(asBot\) \{/.test(html)
+      && /updateBotPill\(String\(asBot\.name \|\| a\.name\), asBot\.id, asBot\.avatar_data_url \|\| ""\)/.test(html);
+    const h07Ok = !/id="welcome-own"/.test(html)
+      && !/welcome-own/.test(v16Text)
+      && /底部输入框是唯一起点/.test(html);
+    if (h04Main && h04Ui && h05Ui && h07Ok) {
+      ok("第 141 轮 H-04/H-05/H-07：一键开启以真实存活为准、失败白话+env 进折叠详情；场景包会话绑定 assistant 身份且回合仍归该 Bot；欢迎卡只剩底部一个输入框");
+    } else {
+      bad("第 141 轮 H-04/H-05/H-07", JSON.stringify({ h04Main, h04Ui, h05Ui, h07Ok }));
+    }
+  } catch (e) {
+    bad("第 141 轮 H-04/H-05/H-07 断言异常", String(e && e.message ? e.message : e));
   }}
 
 console.log(fail ? ("FAIL=" + fail + " PASS=" + pass) : ("PASS=" + pass + " FAIL=0"));

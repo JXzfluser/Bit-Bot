@@ -7757,7 +7757,7 @@ body.grok-ui #composer textarea#text {
 
 /* G-07：定时器未开启黄条 + 定时任务清单。 */
 .daemon-warn {
-  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
   padding: 8px 10px; margin: 6px 0 8px;
   border: 1px solid rgba(217, 119, 6, .38);
   background: rgba(254, 243, 199, .72);
@@ -7769,6 +7769,9 @@ body.grok-ui #composer textarea#text {
 .daemon-warn[hidden] { display: none !important; }
 .daemon-warn .dw-text { font-weight: 500; }
 .daemon-warn .dw-btn { border-color: rgba(217, 119, 6, .45); }
+.daemon-warn .dw-tech { flex-basis: 100%; font-size: 11px; color: #92400e; }
+.daemon-warn .dw-tech summary { cursor: pointer; opacity: .85; }
+.daemon-warn .dw-tech-raw { display: block; margin-top: 4px; padding: 6px 8px; border-radius: 6px; background: rgba(255,255,255,.55); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; word-break: break-all; }
 .cmd-art-foot { margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--line, rgba(15, 23, 42, .12)); display: flex; flex-direction: column; gap: 6px; }
 .cmd-art-sum { font-size: 11px; color: var(--muted, #667085); line-height: 1.45; }
 .cmd-art-all { align-self: flex-start; }

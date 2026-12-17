@@ -1296,7 +1296,7 @@ function ensureRoutineDaemon(opts) {
      人手点「一键开启」时走 manual:true，不受自动启动开关拦。 */
   const manual = !!(opts && opts.manual);
   if (!DAEMON_AUTOSTART && !manual) {
-    return { ok: false, skipped: true, reason: "BITBOT_ROUTINE_DAEMON_AUTOSTART=0" };
+    return { ok: false, skipped: true, error_code: "autostart_off", reason: "BITBOT_ROUTINE_DAEMON_AUTOSTART=0", technical_detail: "BITBOT_ROUTINE_DAEMON_AUTOSTART=0" };
   }
   if (routineDaemonChild && !routineDaemonChild.killed) {
     return {
@@ -1312,6 +1312,7 @@ function ensureRoutineDaemon(opts) {
   if (!REPO_ROOT) {
     return {
       ok: false,
+      error_code: "repo_root_unavailable",
       error: "repo_root_unavailable",
       note: "installed layout: no scripts/ to run; desktop in-process sweep takes over",
       fallback: "desktop_sweep",
@@ -1320,6 +1321,7 @@ function ensureRoutineDaemon(opts) {
   if (process.platform === "win32") {
     return {
       ok: false,
+      error_code: "daemon_script_needs_bash",
       error: "daemon_script_needs_bash",
       note: "no /bin/bash on Windows; desktop in-process sweep takes over",
       fallback: "desktop_sweep",
@@ -1327,7 +1329,7 @@ function ensureRoutineDaemon(opts) {
   }
   const script = path.join(REPO_ROOT, "scripts", "host_routine_daemon.sh");
   if (!fs.existsSync(script)) {
-    return { ok: false, error: "missing scripts/host_routine_daemon.sh" };
+    return { ok: false, error_code: "missing_daemon_script", error: "missing scripts/host_routine_daemon.sh" };
   }
   const interval = String(process.env.BITBOT_ROUTINE_INTERVAL_MS || "60000");
   try {
@@ -1379,6 +1381,7 @@ function ensureRoutineDaemon(opts) {
   } catch (err) {
     return {
       ok: false,
+      error_code: "spawn_failed",
       error: String(err && err.message ? err.message : err),
       pretend_daemon: false,
     };
