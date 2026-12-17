@@ -659,3 +659,5 @@
 | P2 | 新用户走查 W-16：需求台说明与团队简介「接单施工/每棒只交草稿」术语 | done（第 121 轮） | imDesc 三语改白话「在对话里说你要什么 → 建单 → Bot 排工去做 → 做完拿证据给你看，才算完成」；团队简介「每棒」→「每位成员」；主理人 prompt 加白话规则（builtin_version 3） | `shots/2026-12-17-r121-issue-desk-plain.png`；prove_copy_contract 15/0 | 实现 |
 | P2 | 指挥台计数口径：概览「已完 10」vs 任务行「已完 0/1」 | done（第 121 轮） | 任务行改「已交回 0/1」（新键 cmdReturnedLine 三语），与概览「件已完」不再打架；真机全部显示已交回 | 真机 CDP 采样 + gate 65/66 | 实现 |
 | P2 | 群聊进度卡「第 N 棒/这一棒/已回 N 棒」仍用内部词 | next | 需同步 prove_agency_qa_verdict / prove_agency_activation 字面量断言，产品拍板后做 | 走查 W-16；两门禁 | 产品 + 实现 |
+| P2 | 群聊进度卡「第 N 棒/这一棒/已回 N 棒/重派这一棒」与群报告/失败原因露「棒」术语 | done（第 122 轮） | 用户可见全部改「步 / 已交回 N 份 / 重派这一步」；交接卡「下一步只做」；升级行/群报告同步；协议标签与 prompt 保持不动；`prove_agency_qa_verdict` 4 处断言同步 | 真机 `wavegT` 实测新文案；`shots/2026-12-17-r122-plain-step.png`；gate 65/66 | 实现 |
+| P2 | 门禁健康：桌面端后台写 `data/desktop/sessions.json` 致 `prove_stage_artifact_contract` SD-01 偶发红 | done（第 122 轮，流程） | 跑 gate 前先停桌面端（`pkill -f "build/dev-app/Bit Bot.app"`）；已记录在案，不改产品代码 | 停掉桌面端后 gate 稳定 65/66（连跑 2 次） | 实现 |

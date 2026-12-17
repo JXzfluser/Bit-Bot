@@ -5418,3 +5418,17 @@ check_harness            128/0
 - 真机复验（重启 Electron，pid 新，CDP 9231）：需求台 `imDesc` 显示新白话（`shots/2026-12-17-r121-issue-desk-plain.png`）、`sbi-count="1 在办"` 正常；指挥台任务行 `.cmd-line` 全部显示「已交回 0/1」、卡片群名「未命名群」不再露 room id；任务卡「已完」徽标未动。
 - 验证：`prove_copy_contract` PASS=15 FAIL=0（三语键集一致、en 无中文）；`gate --all` 65/66（唯一红既存 `prove_publish_handoff_ops` 孤儿 tmxq96yhq）；`eval_wechat --all` EVAL PASS；`harness_audit` 47/0；`check_harness` 128/0；`moon test` 460/460。
 - 未完成 / 下一轮：① 群聊进度卡里的「第 N 棒 / 这一棒 / 已回 N 棒」仍在（被 `prove_agency_qa_verdict` / `prove_agency_activation` 字面量钉住），要改需同步两门禁并确认产品拍板；② `hosts/dist/box` 打包副本未重建（`host_ffi.js` 的 prompt/PLUGIN_NS 改动在打包版需重建后生效）；③ 孤儿 `tmxq96yhq` 仍待拍板。
+
+## 第 122 轮（2026-12-17）：W-16 术语收口（第三批）—— 群聊进度/交接/指挥台用户可见的「棒」全部改「步」
+- 结论：上一轮 121 轮收口已提交 `4478f937`，门禁 65/66（仅既存孤儿 `prove_publish_handoff_ops`）。本轮把 121 轮留的最后一块术语——用户可见的「第 N 棒 / 这一棒 / 下一棒 / 已回 N 棒 / 重派这一棒 / 交接头 / 升级行」——统一改成「步 / 交回 N 份 / 重派这一步」，群报告与失败原因里的「第 N 棒」同步改「第 N 步」；模型面（prompt、交接协议标签「下一棒只做」）保持不动，不破坏解析契约。真机重启复验新文案已加载，门禁回到 65/66，其余全绿。
+- 产品判断候选：A 只改 UI 壳的 i18n 不动后端（价值中，但群报告/升级行仍露「棒」）；B UI 壳 + 失败原因/升级行/群报告全部改「步」，协议标签「下一棒只做」保留（价值高：所有用户可见处一致；风险可控：classifyRoomFailure 不依赖「棒」字，两处门禁断言同步）；C 连协议标签一起改（风险高：room_context 解析、prompt、模板、多门禁 fixture 都要动，收益低）。选 B。
+- 具体改动：
+  1. `hosts/desktop/index.html`：`hopFailPlain`（「这一步」「下一步没法接着干」）、`hopFailExample`（「把这一步的结果重写一遍」）、`renderRoomStageDone` QA 卡标题（「第 N 步过了 / 没跑通」）；交接卡行标签「下一棒只做」→「下一步只做」（解析仍认「下一棒只做」）；三语 i18n：`handoffHead`（【交接】下一步只看这四行 / [Handoff] the next step...）、`roomRunHops`（已交回 {n} 份 / {n} steps returned）、`roomNextFailedHint`（重派这一步… / To retry this step…）、`roomConfirmProgressValue`（已交回 {n} 份 · 停在 {who}）、`cmdSwapped`（下一步会接手）、`cmdSteered`（下一步会看到）、`cmdSteerScopeHint`（下一步会看到，当前这轮看不到）。
+  2. `hosts/desktop/product_surface.js`：被驳回原因「第 N 步（名称）未通过验收」；质量闸升级行「【升级给人】第 N 步「名称」…」。
+  3. `hosts/desktop/room_orchestrator.js`：群报告结论「本轮 N 步接力，M 步交了内容；最终稿由第 X 步（…）交出」「另有 K 步没交上」；过程小节「### 第 N 步 · 名称」。
+  4. `scripts/prove_agency_qa_verdict.js`：同步 4 处字面量断言（步过了 / 重派这一步 / To retry this step / 【升级给人】第 N 步），判据语义不变。
+  5. 保持不动：prompt 与契约解析里的「下一棒只做 / 【交接】四行」协议标签（`room_context.js`、`room_orchestrator.js` prompt、`host_ffi.js`）；`prove_runtime_server` / `prove_box_pack_list` 等用旧字面量做的分类器与解析 fixture 均未受影响（分类器只按「未通过验收」切分）。
+- 真机复验：重启桌面端（注意要用 `pkill -f "build/dev-app/Bit Bot.app"` 停旧实例——旧主进程占着 9231 端口时新实例起不来、CDP 连上的是旧页面）；新实例 html 含「已插话。下一步」，`wavegT` 实测：`cmdSteered=已插话。下一步会看到。`、`cmdSwapped=已换人。下一步会接手。`、`cmdSteerScopeHint=下一步会看到，当前这轮看不到`、`roomRunHops=已交回 {n} 份`、`roomNextFailedHint=重派这一步：…`、`handoffHead=【交接】下一步只看这四行`（`shots/2026-12-17-r122-plain-step.png`）。
+- 验证：`gate --all` **65/66**（仅既存 `prove_publish_handoff_ops`）；`prove_agency_qa_verdict` 12/0、`prove_agency_activation` 5/0、`prove_room_relay` 30/0、`prove_box_pack_list` 24/24、`prove_chat_body_layout` 30/0、`prove_runtime_server` 295/0、`prove_copy_contract` 15/0；`eval_wechat --all` EVAL PASS；`harness_audit` 47/0；`check_harness` 128/0；`moon test` 460/460。
+- 踩坑记录（门禁健康）：本轮 `prove_stage_artifact_contract` SD-01「用户真实数据一个字节没动」偶发红，根因不是代码改动，而是**本地桌面端正在后台运行**、往 `data/desktop/sessions.json` 写心跳，门禁快照对不上。跑 gate 前先停掉桌面端（`pkill -f "build/dev-app/Bit Bot.app"`）即可稳定 65/66；已写进 backlog 备注，后续轮次照此执行。
+- 未完成 / 下一轮：① `hosts/dist/box` 是未入库的构建副本（不入 git），本地其它入口如仍引用需重建；② 孤儿 `tmxq96yhq` 仍待产品拍板；③ 门禁健康项（token_parity / layout_target / sidebar_adapt 首态）仍延后。

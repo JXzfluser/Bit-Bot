@@ -633,10 +633,10 @@ function composeDeliverable(input) {
     ? "本轮 " + done.length + "/" + relay.length + " 位成员交出内容" +
       (failedTurns.length ? "，" + failedTurns.length + " 位没交上（见下表）" : "") + "。" + explainNote
     : done.length
-      ? "本轮 " + relay.length + " 棒接力，" + done.length + " 棒交了内容；最终稿由第 " +
-        (relay.indexOf(done[done.length - 1]) + 1) + " 棒（" +
+      ? "本轮 " + relay.length + " 步接力，" + done.length + " 步交了内容；最终稿由第 " +
+        (relay.indexOf(done[done.length - 1]) + 1) + " 步（" +
         String(done[done.length - 1].name || done[done.length - 1].bot_id || "?") + "）交出。" +
-        (failedTurns.length ? " 另有 " + failedTurns.length + " 棒没交上。" : "") +
+        (failedTurns.length ? " 另有 " + failedTurns.length + " 步没交上。" : "") +
         (explainNote ? " " + explainNote : "")
       : "这一轮没有成员交出可用内容" +
         (explained.length ? "（" + explained.map((r) => String(r.name || r.bot_id || "")).join("、") +
@@ -692,7 +692,7 @@ function composeDeliverable(input) {
         lines.push("## 过程");
         lines.push("");
         for (let i = 0; i < done.length - 1; i++) {
-          lines.push("### 第 " + (i + 1) + " 棒 · " + String(done[i].name || done[i].bot_id || ""));
+          lines.push("### 第 " + (i + 1) + " 步 · " + String(done[i].name || done[i].bot_id || ""));
           lines.push("");
           lines.push(bodyOf(done[i]));
           lines.push("");

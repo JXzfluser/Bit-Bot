@@ -3792,7 +3792,7 @@ function createProductSurface(repoRoot, opts = {}) {
     if (rejected) {
       return {
         ok: false, error: "stage_rejected",
-        reason: "第 " + (Number(rejected.hop || 0) + 1) + " 棒（" + (rejected.name || rejected.bot_id || "?") +
+        reason: "第 " + (Number(rejected.hop || 0) + 1) + " 步（" + (rejected.name || rejected.bot_id || "?") +
           "）未通过验收：" + (rejected.reject_reason || "未通过验收") + " ⇒ 接力已停下，产物不落盘（不留半个状态）",
         rejected_bot: rejected.bot_id || "",
       };
@@ -4785,7 +4785,7 @@ function createProductSurface(repoRoot, opts = {}) {
                   room_id: room.id,
                   speaker: "system",
                   text:
-                    "【升级给人】第 " + (hop + 1) + " 棒「" + (res.name || "") +
+                    "【升级给人】第 " + (hop + 1) + " 步「" + (res.name || "") +
                     "」质量闸重试 " + attemptsUsed + "/3 仍未过：" +
                     String(res.reject_reason || res.error || "未通过") +
                     "。请你改契约/提示词，然后在群里回复一句再试。",

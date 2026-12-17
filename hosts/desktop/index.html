@@ -7563,22 +7563,22 @@
        不是新的一套统计。 */
     /* 第 106 轮（走查 P0-1）：把失败代码翻成一句人话（谁卡了、卡在哪）。 */
     function hopFailPlain(code, reason, who) {
-      const name = who || "这一棒";
+      const name = who || "这一步";
       const c = String(code || "").toLowerCase();
       if (c === "missing_handoff") {
-        return name + " 交回的内容没按约定在末尾写「交接」四行（完成了 / 证据在 / 还缺 / 下一棒只做），下一棒没法接着干。";
+        return name + " 交回的内容没按约定在末尾写「交接」四行（完成了 / 证据在 / 还缺 / 下一棒只做），下一步没法接着干。";
       }
-      if (/timeout|timed_out/.test(c)) return name + " 超时了，这一棒没在限定时间内交回结果。";
+      if (/timeout|timed_out/.test(c)) return name + " 超时了，这一步没在限定时间内交回结果。";
       if (/missing_key|no_key|unauthorized|auth/.test(c)) return "模型凭证没配好或不被接受，" + name + " 没法开工。";
       if (/rate_limit|429/.test(c)) return "模型服务这会儿限流了，" + name + " 没跑完。";
       const r = String(reason || "").trim();
-      if (r) return name + " 这一棒没交出可用的结果：" + r.slice(0, 120);
-      return name + " 这一棒没交出可用的结果。";
+      if (r) return name + " 这一步没交出可用的结果：" + r.slice(0, 120);
+      return name + " 这一步没交出可用的结果。";
     }
     /* 一句可以直接照着回的示范话术（点「回复 X」后粘/改着用）。 */
     function hopFailExample(code, who) {
       if (String(code || "").toLowerCase() === "missing_handoff") {
-        return "可以这样回「回复 " + (who || "成员") + "」：请把这一棒的结果重写一遍，末尾按四行写——完成了 / 证据在 / 还缺 / 下一棒只做。";
+        return "可以这样回「回复 " + (who || "成员") + "」：请把这一步的结果重写一遍，末尾按四行写——完成了 / 证据在 / 还缺 / 下一棒只做。";
       }
       return "也可以点下面「回复 " + (who || "成员") + "」，用一句话说清要它改什么，再发一次。";
     }
@@ -7602,10 +7602,10 @@
       head.className = "room-qa-head";
       /* 标题读人话：先说结论（这一棒过没过），再说谁、第几次。
          原来的「【验收】FAIL · 第 3/3 次 · 第 1 棒」是机器视角，人得自己翻译。 */
-      const hopText = hop != null ? "第 " + hop + " 棒" : "";
+      const hopText = hop != null ? "第 " + hop + " 步" : "";
       head.textContent = passed
-        ? (hopText ? hopText + "过了" : "这一棒过了") + (who ? " · " + who : "")
-        : (hopText ? hopText + "没跑通" : "这一棒没跑通") +
+        ? (hopText ? hopText + "过了" : "这一步过了") + (who ? " · " + who : "")
+        : (hopText ? hopText + "没跑通" : "这一步没跑通") +
           (who ? " · " + who : "") + " · 第 " + attempt + "/" + maxA + " 次";
       card.dataset.reason = reason;
       card.dataset.who = who;
@@ -8549,7 +8549,7 @@
         ["完成了", ho.done],
         ["证据在", ho.evidence],
         ["还缺", ho.missing],
-        ["下一棒只做", ho.next],
+        ["下一步只做", ho.next],
       ];
       for (const [k, v] of rows) {
         const row = document.createElement("div");
@@ -23235,7 +23235,7 @@
         gateTipHuman: "人闸：草稿箱核对 → 点发表；未点头前机器不得群发。",
         gateHeadQuality: "卡住了 · 质量闸没过 · 等你一句话",
         gateTipRetry: "改契约/提示词后，在下面回复一句再试。",
-        handoffHead: "【交接】下一棒只看这四行",
+        handoffHead: "【交接】下一步只看这四行",
         runbookDuration: "时长：{{v}}",
         runbookSuccess: "成功标准：{{v}}",
         runbookRoster: "花名册：{{v}}",
@@ -23554,7 +23554,7 @@
         roomRunKicker: "本轮团队",
         roomRunArtifactInline: "最新成稿",
 
-        roomRunHops: "已回 {n} 棒",
+        roomRunHops: "已交回 {n} 份",
         roomRunPending: "{n} 件待拍板",
         roomRunReview: "去拍板",
         roomRunArtifact: "看最新成稿",
@@ -23621,7 +23621,7 @@
         roomNextStopped: "停在 {name}，接下来由你定。",
         roomNextPending: "有一条等你拍板，点头才往下走。",
         roomNextPendingAfter: "停在 {name}，有一条等你拍板，点头才往下走。",
-        roomNextFailedHint: "重派这一棒：点右侧「回复」，或在下面点它的名字。",
+        roomNextFailedHint: "重派这一步：点右侧「回复」，或在下面点它的名字。",
         roomNextReply: "回复 {name}",
         roomNextApprove: "去拍板",
         roomNextArtifact: "看本轮产物",
@@ -23687,7 +23687,7 @@
         roomPreviewClose: "关闭",
         roomConfirmGoal: "这组的目标",
         roomConfirmProgress: "进度",
-        roomConfirmProgressValue: "已回 {n} 棒 · 停在 {who}",
+        roomConfirmProgressValue: "已交回 {n} 份 · 停在 {who}",
         roomConfirmNow: "现在这版",
         roomConfirmPrev: "上一轮你答了",
         roomConfirmFailed: "本轮没回的成员",
@@ -24083,7 +24083,7 @@
         cmdReviewEmpty: "还没有完成的批次",
         cmdArchived: "只留记录 · 聊天原文已清理",
         cmdSwap: "换人",
-        cmdSwapped: "已换人。下一棒会接手。",
+        cmdSwapped: "已换人。下一步会接手。",
         cmdSwapFailed: "没换成:",
         cmdSwapWho: "可换给",
         cmdSwapAmbiguous: "有 {n} 个都叫「{name}」—— 请用 id 指定（{ids}）",
@@ -24095,7 +24095,7 @@
     cmdAnsweredLine: "答复已记下，这一轮没出产物",
         cmdAnswerHint: "回答完就用它重跑同一件事",
         cmdAnswerPlaceholder: "写下你的答复",
-        cmdSteered: "已插话。下一棒会看到。",
+        cmdSteered: "已插话。下一步会看到。",
         cmdReplanned: "已改向，正在重跑。",
         cmdCmdEmpty: "先写一句。",
         cmdCmdFailed: "没成:",
@@ -24163,7 +24163,7 @@
         cmdEmptyNeedsYou: "没有等你拍板的事。",
         cmdEmptyClosed: "没有已结束的任务。",
         cmdCollapse: "收起",
-        cmdSteerScopeHint: "下一棒会看到，当前这轮看不到",
+        cmdSteerScopeHint: "下一步会看到，当前这轮看不到",
         allowOnce: "本次允许",
         alwaysAllow: "总是允许",
         deny: "拒绝",
@@ -25338,7 +25338,7 @@
         gateTipHuman: "人閘：草稿箱核對 → 點發表；未點頭前機器不得群發。",
         gateHeadQuality: "卡住了 · 品質閘沒過 · 等你一句話",
         gateTipRetry: "改契約／提示詞後，在下面回覆一句再試。",
-        handoffHead: "【交接】下一棒只看這四行",
+        handoffHead: "【交接】下一步只看這四行",
         runbookDuration: "時長：{{v}}",
         runbookSuccess: "成功標準：{{v}}",
         runbookRoster: "名冊：{{v}}",
@@ -25657,7 +25657,7 @@
         roomRunKicker: "本輪團隊",
         roomRunArtifactInline: "最新成稿",
 
-        roomRunHops: "已回 {n} 棒",
+        roomRunHops: "已交回 {n} 份",
         roomRunPending: "{n} 件待拍板",
         roomRunReview: "去拍板",
         roomRunArtifact: "看最新成稿",
@@ -25724,7 +25724,7 @@
         roomNextStopped: "停在 {name}，接下來由你定。",
         roomNextPending: "有一條等你拍板，點頭才往下走。",
         roomNextPendingAfter: "停在 {name}，有一條等你拍板，點頭才往下走。",
-        roomNextFailedHint: "重派這一棒：點右側「回覆」，或在下面點它的名字。",
+        roomNextFailedHint: "重派這一步：點右側「回覆」，或在下面點它的名字。",
         roomNextReply: "回覆 {name}",
         roomNextApprove: "去拍板",
         roomNextArtifact: "看本輪產物",
@@ -25790,7 +25790,7 @@
         roomPreviewClose: "關閉",
         roomConfirmGoal: "這組的目標",
         roomConfirmProgress: "進度",
-        roomConfirmProgressValue: "已回 {n} 棒 · 停在 {who}",
+        roomConfirmProgressValue: "已交回 {n} 份 · 停在 {who}",
         roomConfirmNow: "現在這版",
         roomConfirmPrev: "上一輪你答了",
         roomConfirmFailed: "本輪沒回的成員",
@@ -26181,7 +26181,7 @@
         cmdReviewEmpty: "還沒有完成的批次",
         cmdArchived: "只留紀錄 · 聊天原文已清理",
         cmdSwap: "換人",
-        cmdSwapped: "已換人。下一棒會接手。",
+        cmdSwapped: "已換人。下一步會接手。",
         cmdSwapFailed: "沒換成:",
         cmdSwapWho: "可換給",
         cmdSwapAmbiguous: "有 {n} 個都叫「{name}」—— 請用 id 指定（{ids}）",
@@ -26193,7 +26193,7 @@
     cmdAnsweredLine: "答覆已記下，這一輪沒出產物",
         cmdAnswerHint: "回答完就用它重跑同一件事",
         cmdAnswerPlaceholder: "写下你的答复",
-        cmdSteered: "已插話。下一棒會看到。",
+        cmdSteered: "已插話。下一步會看到。",
         cmdReplanned: "已改向，正在重跑。",
         cmdCmdEmpty: "先寫一句。",
         cmdCmdFailed: "沒成:",
@@ -26261,7 +26261,7 @@
         cmdEmptyNeedsYou: "沒有等你拍板的事。",
         cmdEmptyClosed: "沒有已結束的任務。",
         cmdCollapse: "收起",
-        cmdSteerScopeHint: "下一棒會看到，當前這輪看不到",
+        cmdSteerScopeHint: "下一步會看到，當前這輪看不到",
         allowOnce: "本次允許",
         alwaysAllow: "總是允許",
         deny: "拒絕",
@@ -27436,7 +27436,7 @@
         gateTipHuman: "Your gate: check the Drafts box, then publish. Nothing goes out before you say so.",
         gateHeadQuality: "Stuck · quality gate failed · needs your call",
         gateTipRetry: "Change the contract or prompt, then reply below to try again.",
-        handoffHead: "[Handoff] the next hop reads only these four lines",
+        handoffHead: "[Handoff] the next step reads only these four lines",
         runbookDuration: "Duration: {{v}}",
         runbookSuccess: "Success: {{v}}",
         runbookRoster: "Roster: {{v}}",
@@ -27755,7 +27755,7 @@
         roomRunKicker: "This round",
         roomRunArtifactInline: "Latest artifact",
 
-        roomRunHops: "{n} hops done",
+        roomRunHops: "{n} steps returned",
         roomRunPending: "{n} awaiting you",
         roomRunReview: "Review now",
         roomRunArtifact: "Latest artifact",
@@ -27822,7 +27822,7 @@
         roomNextStopped: "Stopped at {name} — your call.",
         roomNextPending: "One decision is waiting for you.",
         roomNextPendingAfter: "Stopped at {name}; one decision is waiting for you.",
-        roomNextFailedHint: "To retry this hop: click “Reply” on the right, or click the name below.",
+        roomNextFailedHint: "To retry this step: click “Reply” on the right, or click the name below.",
         roomNextReply: "Reply to {name}",
         roomNextApprove: "Decide",
         roomNextArtifact: "This round's deliverable",
@@ -28279,7 +28279,7 @@
         cmdReviewEmpty: "Nothing completed yet",
         cmdArchived: "Record only · chat text cleaned up",
         cmdSwap: "Swap",
-        cmdSwapped: "Swapped. The next hop takes over.",
+        cmdSwapped: "Swapped. The next step takes over.",
         cmdSwapFailed: "Could not swap: ",
         cmdSwapWho: "Swap to",
         cmdSwapAmbiguous: "{n} bots are all called \u201c{name}\u201d — pick one by id ({ids})",
@@ -28291,7 +28291,7 @@
     cmdAnsweredLine: "Answer recorded, nothing produced this round",
         cmdAnswerHint: "It reruns the same task with your answer",
         cmdAnswerPlaceholder: "Type your answer",
-        cmdSteered: "Steered. The next hop will see it.",
+        cmdSteered: "Steered. The next step will see it.",
         cmdReplanned: "Replanned. Re-running.",
         cmdCmdEmpty: "Type something first.",
         cmdCmdFailed: "Failed: ",
@@ -28359,7 +28359,7 @@
         cmdEmptyNeedsYou: "Nothing needs your call.",
         cmdEmptyClosed: "Nothing finished yet.",
         cmdCollapse: "Collapse",
-        cmdSteerScopeHint: "The next hop sees it, the current turn does not",
+        cmdSteerScopeHint: "The next step sees it, the current turn does not",
         allowOnce: "Allow once",
         alwaysAllow: "Always allow",
         deny: "Deny",

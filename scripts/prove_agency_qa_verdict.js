@@ -38,7 +38,7 @@ if (/kind:\s*"stage_done"[\s\S]{0,800}attempt:/.test(surface)
 /* 第 68 轮：标题从机器腔「【验收】FAIL · 第 3/3 次 · 第 1 棒」改成人话
    「第 1 棒没跑通 · 谁 · 第 3/3 次」。断言跟着改口径，并加不许回退到【验收】。 */
 if (/className = "room-qa-card"/.test(html)
-  && /这?一?棒过了|棒过了/.test(html)
+  && /这?一?步过了|步过了/.test(html)
   && /没跑通/.test(html)
   && /第 " \+ attempt \+ "\/" \+ maxA/.test(html)) {
   ok("renderRoomStageDone 画 Agency QA Verdict 卡（人话标题）");
@@ -91,9 +91,9 @@ if (/room-qa-card\.is-pass/.test(css) && /room-qa-card\.is-fail/.test(css) && /w
   const nextUsesPlain = /wavegT\("roomNextStopped"\)\.replace\("\{name\}", who\)/.test(bar) && !/roomNextStoppedBad/.test(bar);
   const noBadKey = !/roomNextStoppedBad/.test(html);
   /* 2) 失败提示只给动作：不复读「没跑通/报错」，三语齐 */
-  const hintCn = /roomNextFailedHint: "重派这一棒：点右侧「回复」，或在下面点它的名字。",/.test(html);
-  const hintTw = /roomNextFailedHint: "重派這一棒：點右側「回覆」，或在下面點它的名字。",/.test(html);
-  const hintEn = /roomNextFailedHint: "To retry this hop: click “Reply” on the right, or click the name below.",/.test(html);
+  const hintCn = /roomNextFailedHint: "重派这一步：点右侧「回复」，或在下面点它的名字。",/.test(html);
+  const hintTw = /roomNextFailedHint: "重派這一步：點右側「回覆」，或在下面點它的名字。",/.test(html);
+  const hintEn = /roomNextFailedHint: "To retry this step: click “Reply” on the right, or click the name below.",/.test(html);
   const noRestate = !/roomNextFailedHint: "[^"]*(没跑通|沒跑通|报错|報錯|did not finish)/.test(html);
   if (nextUsesPlain && noBadKey && hintCn && hintTw && hintEn && noRestate) {
     ok("第 103 轮：下一步条失败时不复读失败（只用 roomNextStopped；提示只留「重派」动作，三语齐）");
@@ -116,7 +116,7 @@ if (/room-qa-card\.is-pass/.test(css) && /room-qa-card\.is-fail/.test(css) && /w
   else bad("R103 red-card tip", JSON.stringify({ tipReal, gateCn, gateTw, gateEn }));
 
   /* 5) 后端升级行同样不再教死命令，且仍以【升级给人】开头（吸收逻辑与红卡去重靠它） */
-  const escLine = /【升级给人】第 " \+ \(hop \+ 1\) \+ " 棒/.test(surface) && /然后在群里回复一句再试。/.test(surface) && !/回复「重跑第/.test(surface);
+  const escLine = /【升级给人】第 " \+ \(hop \+ 1\) \+ " 步/.test(surface) && /然后在群里回复一句再试。/.test(surface) && !/回复「重跑第/.test(surface);
   if (escLine) ok("第 103 轮：后端升级行仍以【升级给人】开头，文案改为「在群里回复一句再试」");
   else bad("R103 escalation line", JSON.stringify({ escLine }));
 
