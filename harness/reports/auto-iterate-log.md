@@ -5648,3 +5648,17 @@ check_harness            128/0
   ③ G-08：对运行中的桌面主进程两次 `kill -9`（pid 709、5051）后重启，boot 日志出现 `crash-recovery detected previous unclean exit`、`cn-inbound listening=true port=18765` 无 `EADDRINUSE`；起始页顶部出现恢复条「已恢复，刚才那轮中断，可以接着跑」+「去接着跑 / 知道了」（`shots/2026-12-17-r138-recovery-bar.png`）；真实点「去接着跑」→ 侧栏 `sess-row[data-session-id="sess-d8086cb1"]` 高亮为 active，主区回到该会话并显示完整历史消息（首次实现只 setActive+reload 会因 `localStorage.lastRoom` 落回群聊，已改为直接点回会话行并复验通过）；验证后已停桌面端（`pkill -f "build/dev-app/Bit Bot.app"`、`pkill -f "host_routine_daemon.sh"`）。
 - 验证：`gate --all` **66/67**（唯一红既存 `prove_publish_handoff_ops` 数据孤儿；`prove_agency_qa_verdict` 33/0、`prove_runtime_server` 295/0、`prove_runtime_parity` 15/0、`prove_issue_loop` 81/0、`prove_issue_desk` 140/0、`prove_assistant_pack` 57/0、`prove_copy_contract` 15/0）；`eval_wechat --all` EVAL PASS；`harness_audit` 47/0；`check_harness` 128/0；`moon test` 460/460。（注：`prove_runtime_server` 的写方法白名单已登记 `issue.nudge/issue.cancel`，`preload` 恢复接口走 `invoke()` 岔路口保持直连 IPC 仅 1 处。）
 - 未完成 / 下一轮：① 第七轮小文案 3 条（「发布前核对：还差几项」→「还差 1 项：去后台点发表」；成功标准「五棒过验收」「media_id」→ 五步/草稿箱里有这篇；需求卡明确「建单=让团队接力做 / 忽略=只是聊一句」）；② 助理包 routines 真正接入调度的作用域（room 作用域 vs 助理会话）仍待产品拍板，继续暂停新增；③ 第八轮 G-01~G-10 至此全部收口，可进入下一轮真机复测/新走查。
+
+## 第 139 轮（2026-12-17）：第七轮走查小文案 3 条 —— 发布前核对直说差项 + 成功标准说人话 + 需求卡讲清建单/忽略
+- 三行结论：上一轮 138 轮已提交 `4a434d17`（G-08/G-09/G-10，第八轮 G-01~G-10 全收口），门禁 66/67（仅既存孤儿 `prove_publish_handoff_ops`）；本轮开始前最大阻塞是第七轮走查遗留的最后 3 条小文案——「发布前核对：还差几项」不说是哪项、成功标准仍甩「五棒过验收」「media_id/凭证」行话、需求卡只有「建单/忽略」两个按钮没说各是什么意思；本轮三条全部改完并真机复验，门禁维持 66/67（`prove_copy_contract` 16/0、`prove_agency_qa_verdict` 34/0）。
+- 产品判断候选：A 第七轮小文案 3 条（走查 backlog 唯一可自主收口的剩余项，直接改善首屏可读性与决策成本）；B 助理包 routines 接调度（作用域仍待产品拍板，暂停）；C 开启新一轮真机走查（先清完已知小文案再走查更干净）。选 A。
+- 具体改动：
+  1. **发布前核对说差项** `hosts/desktop/index.html` 新增 `rcVerdictPlain(rc)`：全过→「都过了」；只差 1 项且是「人已点发表」→「还差 1 项：去公众号后台点发表」；只差 1 项其他→「还差 1 项：<该项>」；差多项→「还差 N 项」；`fillWelcomeGate` 的折叠标题改用它，不再笼统写「还差几项」。
+  2. **成功标准说人话** `mkPlainText` 增加成功标准专用替换：「草稿箱有 `media_id`」→「草稿箱里有这篇」、去掉「对话写出『凭证：…』」、`五棒`→`五步`、去掉「每棒有【交接】」、`未群发/未擅自群发`→「还没群发/没擅自群发」并清理多余分号；欢迎页 `welcomeMarkup`、`refreshWelcomeSuccessLine` 与模板市场 `rb.success` 全部经 `mkPlainText` 再展示。真机文案：「今晚一篇 → 草稿箱里有这篇；还没群发」「内容周 → 五步过验收；至少 1 篇进待发」。
+  3. **需求卡讲清建单/忽略** `buildCard` 的 `.bic-foot` 追加 `.bic-hint`「建单：让团队接力去做 · 忽略：只是聊一句（不留单）」（挂单后随 `foot.hidden=true` 一起收起）；三语键 `issueCardChoiceHint`（zh_cn/zh_tw/en）与 `.bic-hint` 样式。
+  4. 门禁：`scripts/prove_copy_contract.js` 新增 **CC-16**（行为断言 `mkPlainText` 两条输出 + 三语键计数 + `bic-hint` 使用 + `rcVerdictPlain` 接线），16/0；`scripts/prove_agency_qa_verdict.js` 追加第 139 轮断言（`mkPlainText`/`rcVerdictPlain` 行为、卡片 hint 三语与样式、两处欢迎成功标准都走 `mkPlainText`），34/0。
+- 真机复验（Electron CDP 9231，`start-desktop.sh` 启动，切到空会话回欢迎页）：
+  ① 欢迎页 `#welcome-gate` 折叠标题为「发布前核对：还差 1 项：去公众号后台点发表（点开看）」；展开成功标准后读到「今晚一篇 → 草稿箱里有这篇；还没群发」「内容周 → 五步过验收；至少 1 篇进待发」，不再出现五棒/media_id/凭证/交接（`shots/2026-12-17-r139-welcome-plain.png`）。
+  ② 欢迎页插入一张需求卡（`__bitbotIssueCardUi.appendCard`），`.bic-hint` 可见文本「建单：让团队接力去做 · 忽略：只是聊一句（不留单）」，`elementFromPoint` 命中自身（`shots/2026-12-17-r139-card-hint.png`）；未点击真实建单以免改 GitHub。验证后已停桌面端。
+- 验证：`gate --all` **66/67**（唯一红既存 `prove_publish_handoff_ops` 数据孤儿；`prove_copy_contract` 16/0、`prove_agency_qa_verdict` 34/0）；`eval_wechat --all` EVAL PASS；`harness_audit` 47/0；`check_harness` 128/0；`moon test` 460/460。
+- 未完成 / 下一轮：① 助理包 routines 真正接入调度的作用域（room 作用域 vs 助理会话）仍待产品拍板；② 第八轮 G-01~G-10 与第七轮小文案均已收口，下一步建议开启新一轮真机全链路走查（或按产品决定推进 routines 接调度）。

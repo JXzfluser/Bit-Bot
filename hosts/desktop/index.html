@@ -11099,12 +11099,22 @@
     }
     /* 第 113 轮（走查 R-4）：模板卡里不甩内部协议词（publishDraft / media_id / 【交接】）。 */
     function mkPlainText(x) {
+      /* 第 139 轮（第七轮小文案）：成功标准说人话 —— 不甩「五棒/交接/media_id/凭证」行话。 */
       return String(x == null ? "" : x)
         .replace(/`?publishDraft`?/g, "发布到草稿箱")
+        .replace(/草稿箱有\s*`?media_id`?/g, "草稿箱里有这篇")
+        .replace(/；?对话写出「凭证：…」/g, "")
+        .replace(/五棒/g, "五步")
+        .replace(/；?每棒有【交接】/g, "")
+        .replace(/每棒/g, "每步")
         .replace(/`?media_id`?/g, "草稿编号")
         .replace(/→arch→/g, "→排版→")
         .replace(/wechat_mp/g, "微信公众号")
-        .replace(/【交接】/g, "这一步的收尾");
+        .replace(/【交接】/g, "这一步的收尾")
+        .replace(/；?未群发/g, "；还没群发")
+        .replace(/；?未擅自群发/g, "；没擅自群发")
+        .replace(/；{2,}/g, "；")
+        .replace(/^；|；$/g, "");
     }
     function renderMarketplace() {
       const grid = document.getElementById("mk-grid");
@@ -13467,7 +13477,8 @@
       const metricItems = (mkRunbooks && mkRunbooks.length)
         ? mkRunbooks.slice(0, 3).map((rb) => {
             const t = String((rb && rb.title) || rb.slug || "").trim() || "场景";
-            const s = String((rb && rb.success) || "").trim() || String((rb && rb.summary) || "").trim();
+            const sRaw = String((rb && rb.success) || "").trim() || String((rb && rb.summary) || "").trim();
+            const s = mkPlainText(sRaw);
             return s ? (t + " → " + s) : t;
           })
         : [
@@ -13574,7 +13585,8 @@
       const items = (mkRunbooks && mkRunbooks.length)
         ? mkRunbooks.slice(0, 3).map((rb) => {
             const t = String((rb && rb.title) || rb.slug || "").trim() || "场景";
-            const s = String((rb && rb.success) || "").trim() || String((rb && rb.summary) || "").trim();
+            const sRaw = String((rb && rb.success) || "").trim() || String((rb && rb.summary) || "").trim();
+            const s = mkPlainText(sRaw);
             return s ? (t + " → " + s) : t;
           })
         : [
@@ -13587,6 +13599,22 @@
         '<ul class="wc-metrics-list">' +
         items.map((s) => "<li>" + esc(s) + "</li>").join("") +
         "</ul></details>";
+    }
+
+    /* 第 139 轮（第七轮小文案）：发布前核对标题直接说差几项、差哪一步；
+       只差「人已点发表」时给可执行的一句话，不再含糊写「还差几项」。 */
+    function rcVerdictPlain(rc) {
+      const verdictRaw = String((rc && rc.verdict) || "");
+      const checks = Array.isArray(rc && rc.checks) ? rc.checks : [];
+      const failed = checks.filter((c) => c && !c.ok);
+      if (/^pass$/i.test(verdictRaw) || (!failed.length && checks.length)) return "都过了";
+      if (!failed.length) return "还差几项";
+      if (failed.length === 1) {
+        const lab = String(failed[0].label || "").trim();
+        if (/人已点发表/.test(lab)) return "还差 1 项：去公众号后台点发表";
+        return "还差 1 项" + (lab ? "：" + lab : "");
+      }
+      return "还差 " + failed.length + " 项";
     }
 
     async function fillWelcomeGate() {
@@ -13626,8 +13654,7 @@
           }).join("");
           /* 第 120 轮（走查 W-03）：核对清单原来整段摊开占 ~300px，把引导卡顶出首屏。
              现在默认只留一行摘要，点开才看逐项。 */
-          const verdictRaw = String(rc.verdict || "");
-          const verdictPlain = /^pass$/i.test(verdictRaw) ? "都过了" : "还差几项";
+          const verdictPlain = rcVerdictPlain(rc);
           rcHtml =
             '<details class="wc-rc-d" style="margin-top:8px;padding:6px 10px;border:1px solid var(--line);border-radius: var(--radius-md)">' +
             '<summary style="cursor:pointer;font-weight: var(--fw-600);font-size: var(--fs-12)">发布前核对：' + verdictPlain + "（点开看）</summary>" +
@@ -24296,6 +24323,7 @@
         composerTitleIssue: "把正在打的这段话当需求，带进需求台（不代你建单）",
         issueCardClosed: "已关（bot:done）",
         issueCardDismiss: "从对话里收起（单还在需求台）",
+        issueCardChoiceHint: "建单：让团队接力去做 · 忽略：只是聊一句（不留单）",
         issueCardLatest: "最近进展",
         issueCardInDesk: "在需求台查看",
         issueCardSlow: "网络慢：单已提交，别重复点（回来会自动变成 #号）",
@@ -26531,6 +26559,7 @@
         composerTitleIssue: "把正在打的這段話當需求，帶進需求台（不代你建單）",
         issueCardClosed: "已關（bot:done）",
         issueCardDismiss: "從對話裡收起（單還在需求台）",
+        issueCardChoiceHint: "建單：讓團隊接力去做 · 忽略：只是聊一句（不留單）",
         issueCardLatest: "最近進展",
         issueCardInDesk: "在需求台查看",
         issueCardSlow: "網路慢：單已送出，別重複點（回來會自動變成 #號）",
@@ -28761,6 +28790,7 @@
         composerTitleIssue: "Take what you are typing as the request and carry it to the desk (it will not submit for you)",
         issueCardClosed: "Closed (bot:done)",
         issueCardDismiss: "Dismiss from chat (the issue stays in the desk)",
+        issueCardChoiceHint: "Create: the team takes it on together · Ignore: just a quick chat (no ticket)",
         issueCardLatest: "Latest",
         issueCardInDesk: "View in request desk",
         issueCardSlow: "Slow network: already submitted — no need to tap again",
@@ -36081,6 +36111,7 @@
     ".bic-btn{border:1px solid var(--line);background:var(--bg0);color:var(--ink);border-radius: var(--radius-md);padding:5px 11px;font-size:var(--text-sm,13px);cursor:pointer}",
     ".bic-btn.bic-primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}",
     ".bic-state{font-size:var(--text-sm,13px);color:var(--muted)}",
+    ".bic-hint{flex-basis:100%;font-size:var(--fs-12);color:var(--muted);line-height:var(--lh-16)}",
     ".bic-state.is-bad{color:var(--danger)}",
     ".bic-detail{font-size:var(--text-sm,13px);color:var(--ink);display:flex;flex-direction:column;gap:3px}",
     ".bic-detail code{background:var(--code-bg);border-radius: var(--radius-md);padding:0 4px;font-size: var(--fs-12)}",
@@ -36248,6 +36279,9 @@
     foot.appendChild(create);
     foot.appendChild(drop);
     foot.appendChild(state);
+    /* 第 139 轮（第七轮小文案）：两个按钮各是什么意思，写在同一行，不用猜。 */
+    const choiceHint = node("span", "bic-hint", tr("issueCardChoiceHint"));
+    foot.appendChild(choiceHint);
     wrap.appendChild(foot);
 
     /* 建单之后的操作面：界面里就能开工、关单，不用回终端。 */

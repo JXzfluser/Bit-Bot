@@ -444,6 +444,37 @@ if (/room-qa-card\.is-pass/.test(css) && /room-qa-card\.is-fail/.test(css) && /w
   } else {
     bad("G-10 issue progress", JSON.stringify({ progOk, progUi, progBackend, p57, pRecent }));
   }
+
+  /* 第 139 轮（第七轮小文案 3 条）：发布前核对说差几项、成功标准说人话、需求卡讲清建单/忽略 */
+  try {
+    const plainSrc = (html.match(/function mkPlainText\(x\) \{[\s\S]*?\n    \}/) || [])[0] || "";
+    const plainFn = plainSrc ? new Function("return (" + plainSrc + ")")() : null;
+    const tonightTxt = plainFn ? plainFn("草稿箱有 `media_id`；对话写出「凭证：…」；未群发") : "";
+    const weekTxt = plainFn ? plainFn("五棒过验收；每棒有【交接】；至少 1 篇进待发") : "";
+    const plainOk = tonightTxt === "草稿箱里有这篇；还没群发" && !/media_id|凭证|五棒|交接|每棒/.test(tonightTxt)
+      && /五步过验收/.test(weekTxt) && /至少 1 篇进待发/.test(weekTxt) && !/五棒|每棒|【交接】/.test(weekTxt);
+    const rcSrc = (html.match(/function rcVerdictPlain\(rc\) \{[\s\S]*?\n    \}/) || [])[0] || "";
+    const rcFn = rcSrc ? new Function("return (" + rcSrc + ")")() : null;
+    const rcOne = rcFn ? rcFn({ verdict: "NEEDS WORK", checks: [{ ok: true, label: "草稿箱有待发稿 ×9" }, { ok: false, label: "人已点发表" }] }) : "";
+    const rcTwo = rcFn ? rcFn({ verdict: "NEEDS WORK", checks: [{ ok: false, label: "缺封面" }, { ok: false, label: "人已点发表" }] }) : "";
+    const rcPass = rcFn ? rcFn({ verdict: "READY", checks: [{ ok: true, label: "已发布 ×3" }] }) : "";
+    const rcOk = rcOne === "还差 1 项：去公众号后台点发表" && rcTwo === "还差 2 项" && rcPass === "都过了"
+      && /const verdictPlain = rcVerdictPlain\(rc\);/.test(html)
+      && !/verdictPlain = .*还差几项/.test(html);
+    const hintKeys = (html.match(/issueCardChoiceHint:/g) || []).length;
+    const cardOk = /const choiceHint = node\("span", "bic-hint", tr\("issueCardChoiceHint"\)\);/.test(html)
+      && /\.bic-hint\{/.test(html) && hintKeys === 3
+      && /建单：让团队接力去做 · 忽略：只是聊一句/.test(html)
+      && /Create: the team takes it on together · Ignore: just a quick chat/.test(html);
+    const usedPlain = (html.match(/const s = mkPlainText\(sRaw\);/g) || []).length;
+    if (plainOk && rcOk && cardOk && usedPlain >= 2) {
+      ok("第 139 轮小文案：发布前核对只差一项时写「还差 1 项：去公众号后台点发表」；成功标准「五棒/media_id/交接」改人话（五步 / 草稿箱里有这篇）；需求卡讲清「建单=让团队接力做 · 忽略=只是聊一句」");
+    } else {
+      bad("第 139 轮小文案", JSON.stringify({ plainOk, rcOk, cardOk, usedPlain, tonightTxt, weekTxt, rcOne, rcTwo, rcPass, hintKeys }));
+    }
+  } catch (e) {
+    bad("第 139 轮小文案断言异常", String(e && e.message ? e.message : e));
+  }
 }
 
 console.log(fail ? ("FAIL=" + fail + " PASS=" + pass) : ("PASS=" + pass + " FAIL=0"));
