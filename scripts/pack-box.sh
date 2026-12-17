@@ -92,7 +92,7 @@ for f in agent_loop_ffi.js agent_loop_product_wire.js agent_loop_stream_stub.js 
          desktop_pairing.js lan_candidates.js machine_presence.js kernel_server.js event_log.js event_mirror.js event_read_model.js host_env.js \
          effect_kinds.js remote_turn.js effect_gate.js team_paths.js task_view.js mobile_console.js fold_state.js \
          agent_activity.js agent_state.js agent_workspace.js artifact_graph.js artifact_review.js \
-         code_tools.js code_task.js llm_budget.js plugin_manifest.js task_dag.js agent_memory.js prompt_registry.js \
+         code_tools.js code_task.js llm_budget.js plugin_manifest.js assistant_pack.js task_dag.js agent_memory.js prompt_registry.js \
          room_delivery.js room_worktree.js bot_abilities.js connections.js wechat_mp.js \
          wechat_pipeline.js wx_card_render.js wx_card.js feed_ingest.js \
          wechat_insight.js wechat_review.js wechat_readiness.js wechat_human_board.js \
@@ -105,6 +105,12 @@ for f in agent_loop_ffi.js agent_loop_product_wire.js agent_loop_stream_stub.js 
   mkdir -p "$(dirname "$OUT/shared/$f")"
   cp -f "$ROOT/hosts/shared/$f" "$OUT/shared/$f"
 done
+
+# --- 内置助理包（第 126 轮）：listPacks 只读扫描 hosts/shared/assistant_packs ---
+if [[ -d "$ROOT/hosts/shared/assistant_packs" ]]; then
+  mkdir -p "$OUT/shared/assistant_packs"
+  cp -R "$ROOT/hosts/shared/assistant_packs/." "$OUT/shared/assistant_packs/"
+fi
 
 # --- 角色卡：md 在仓库里，包里带同源的 JSON -------------------------------
 # `harness/team/*.md` 不进包（Box 是平铺的一台机器，没有仓库布局）；

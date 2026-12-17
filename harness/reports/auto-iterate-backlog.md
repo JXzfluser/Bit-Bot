@@ -679,3 +679,10 @@
 | P2 | 第六轮 F-11 余项：「人味 87 / 数据窗口 2h」展示层白话 | next | 需改 `hosts/shared/wechat_pick.js` / `wechat_human_board.js`（本轮边界禁 stage `wechat_*.js`）并同步 `prove_content_workbench` B106 字面量，待产品拍板 | 走查 F-11；prove_content_workbench:1585 | 产品 + 实现 |
 | P2 | 群交接协议标签「交接四行 / 下一棒只做」 | next | 改需同步 prompt、解析与 fixture，影响面大，单独立项 | 走查 F-11；prove_stage_artifact_contract | 产品 + 实现 |
 | P2 | 走查示例卡 #57 与孤儿题材 tmxq96yhq | next | 均为本地 data 数据，待产品拍板清理 | 走查 F-08；prove_publish_handoff_ops | 产品 |
+| P0 | 千人千面：助理包 v1 规范 + 只读加载器 + 官方内置「内容团队」包 + 白话权限展示 | done（第 126 轮） | `bitbot.plugin.json` 增可选 `assistant`（白名单 job/style/greeting/cards/routines，未知/可执行字段拒绝）与 `evals`；新建 `assistant_pack.js`（`assistant.packs` 只读合并视图，6 权限白话）；内置 `builtin.media-content-team`；桌面「连接应用 → 本地插件包」展示「内置助理包」只读行；三语 10 键；`pack-box.sh` 拷模块与目录；`docs/assistant-pack-v1.md`；`prove_assistant_pack` 33/0 并登记 gate | 真机 CDP 文本 + `shots/2026-12-17-r126-assistant-packs.png`；gate 66/67；`prove_copy_contract` 15/0；`prove_runtime_server` 295/0；`prove_runtime_parity` 15/0；`prove_box_pack_list` 24/24；`moon test` 460/460 | 实现 |
+| P1 | 助理包 v1 后续①：已装用户包行用白话权限 + 展示角色/能力 | next | `renderLocalPlugins` 接 `assistant.packs()` 的 `permission_labels`/`assistant.job`，不再裸露 `fs.read` 等键 | 第 126 轮日志未完成项 | 实现 |
+| P1 | 助理包 v1 后续②：内置/已装包「用这个助理开聊」 | next | 一键新建会话/群聊，把 `assistant.job/greeting/skills` 喂给会话；先确认再创建 | 第 126 轮日志未完成项 | 实现 |
+| P1 | 助理包 v1 后续③：`routines` 接入定时任务（启用时询问，默认不自动跑） | next | 安装/启用带 routines 的包时弹确认，确认后注册到 routines；停用/卸载时摘除 | 第 126 轮日志未完成项；`docs/assistant-pack-v1.md` §5 | 实现 |
+| P1 | 千人千面 P0：权限与运行账本可视化 | next | 每次包/助理动作记审计（谁、何时、用何权限、结果），界面可查、可撤回 | 第 126 轮需求探索 | 产品 + 实现 |
+| P1 | 千人千面 P1：Bot 生成助理包草稿 → 自测 → 审批 → 安装 → 回滚 | next | 先只允许 skills/routines/cards；草稿存候选目录，人审批后走 `plugins.manifest` 安装 | 第 126 轮需求探索 | 产品 + 实现 |
+| P2 | 千人千面 P2：助理包本地导出/导入分享 | next | 目录打包 zip 导出，导入先校验 manifest + 预览权限 | 第 126 轮需求探索 | 实现 |

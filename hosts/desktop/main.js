@@ -226,6 +226,7 @@ const agentState = require("../shared/agent_state");
 const agentWorkspace = require("../shared/agent_workspace");
 const artifactGraph = require("../shared/artifact_graph");
 const pluginManifest = require("../shared/plugin_manifest");
+const assistantPack = require("../shared/assistant_pack");
 const taskDag = require("../shared/task_dag");
 const agentMemory = require("../shared/agent_memory");
 const llmBudget = require("../shared/llm_budget");
@@ -3619,6 +3620,15 @@ ipcMain.handle("bitbot:dags", async (_e, payload) => {
     return { ok: false, error: "unknown_dag_op", op };
   } catch (err) {
     return { ok: false, error: String((err && err.message) || err) };
+  }
+});
+
+/* 助理包 v1（第 126 轮）：内置 + 已装包的合并视图，权限带白话标签。 */
+ipcMain.handle("bitbot:assistant:packs", async () => {
+  try {
+    return assistantPack.listPacks(DATA_ROOT);
+  } catch (err) {
+    return { ok: false, packs: [], error: String((err && err.message) || err) };
   }
 });
 

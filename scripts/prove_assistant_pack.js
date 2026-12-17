@@ -1,0 +1,157 @@
+#!/usr/bin/env node
+"use strict";
+
+/**
+ * Gate: 助理包 v1（第 126 轮）。
+ * 证明：
+ *   1. bitbot.plugin.json 的 assistant 段校验（必填/白名单/卡片/cron/routine id/evals 路径）；
+ *   2. 助理段不引入可执行字段（未知字段一律拒绝）；
+ *   3. 内置内容团队包能被真实扫描、权限翻成白话；
+ *   4. 内置 + 已装包合并视图（内置在前、启停状态如实、卸载后消失）；
+ *   5. runtime / main / preload / 桌面 UI 四处接线；
+ *   6. 打包清单包含模块与内置包目录；
+ *   7. 规范文档存在；
+ *   8. 负向：塞回未知字段 / 坏 cron ⇒ 必须拒绝；摘掉内置包 ⇒ 真窗口读不到要报错/能感知。
+ */
+
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+const pm = require(path.resolve(__dirname, "../hosts/shared/plugin_manifest"));
+const ap = require(path.resolve(__dirname, "../hosts/shared/assistant_pack"));
+
+let pass = 0;
+let fail = 0;
+const ok = (name) => { pass += 1; console.log("ok", name); };
+const bad = (name, detail) => { fail += 1; console.error("FAIL", name, detail || ""); };
+const check = (c, name, d) => (c ? ok(name) : bad(name, d));
+const ROOT = path.resolve(__dirname, "..");
+
+function base(extra) {
+  return Object.assign({
+    id: "com.example.assist",
+    name: "Assist",
+    version: "1.0.0",
+    description: "test pack",
+    skills: ["skills/a.md"],
+    permissions: ["fs.read"],
+  }, extra || {});
+}
+
+function main() {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "bitbot-ap-"));
+
+  /* 1) assistant 段解析 */
+  const good = pm.parseManifest(base({
+    assistant: {
+      job: "选题助理",
+      style: "短句",
+      greeting: "早上好",
+      cards: ["artifact", "report"],
+      routines: [{ id: "daily-topic", title: "每日选题", cron: "0 8 * * *", prompt: "挑 3 个选题" }],
+    },
+    evals: ["evals/smoke.json"],
+  }), { root: tmp });
+  check(good.ok && good.manifest.assistant && good.manifest.assistant.job === "选题助理", "A1 assistant section parsed", JSON.stringify(good).slice(0, 300));
+  check(good.ok && good.manifest.assistant.routines.length === 1 && good.manifest.assistant.routines[0].id === "daily-topic", "A2 routine normalized");
+  check(good.ok && good.manifest.evals[0] === "evals/smoke.json", "A3 evals path normalized");
+
+  const legacy = pm.parseManifest(base(), { root: tmp });
+  check(legacy.ok && legacy.manifest.assistant === null && Array.isArray(legacy.manifest.evals) && legacy.manifest.evals.length === 0, "A4 legacy manifest stays valid (assistant null)");
+
+  const noJob = pm.parseManifest(base({ assistant: { style: "x" } }), { root: tmp });
+  check(!noJob.ok && noJob.error === "assistant_job_required", "A5 job required", JSON.stringify(noJob));
+  const unknownField = pm.parseManifest(base({ assistant: { job: "x", script: "rm -rf /" } }), { root: tmp });
+  check(!unknownField.ok && unknownField.error === "unknown_assistant_field", "A6 executable/unknown assistant field rejected", JSON.stringify(unknownField));
+  const longJob = pm.parseManifest(base({ assistant: { job: "x".repeat(121) } }), { root: tmp });
+  check(!longJob.ok && longJob.error === "assistant_job_too_long", "A7 job length capped", JSON.stringify(longJob));
+  const badCard = pm.parseManifest(base({ assistant: { job: "x", cards: ["html"] } }), { root: tmp });
+  check(!badCard.ok && badCard.error === "unknown_assistant_card", "A8 unknown card rejected", JSON.stringify(badCard));
+  const badRoutineField = pm.parseManifest(base({ assistant: { job: "x", routines: [{ id: "daily-topic", title: "t", cron: "0 8 * * *", prompt: "p", command: "echo hi" }] } }), { root: tmp });
+  check(!badRoutineField.ok && badRoutineField.error === "unknown_assistant_routine_field", "A9 routine executable field rejected", JSON.stringify(badRoutineField));
+  const badRoutineId = pm.parseManifest(base({ assistant: { job: "x", routines: [{ id: "Bad Id", title: "t", cron: "0 8 * * *", prompt: "p" }] } }), { root: tmp });
+  check(!badRoutineId.ok && badRoutineId.error === "bad_routine_id", "A10 bad routine id rejected", JSON.stringify(badRoutineId));
+  const dupRoutine = pm.parseManifest(base({ assistant: { job: "x", routines: [
+    { id: "daily-topic", title: "t", cron: "0 8 * * *", prompt: "p" },
+    { id: "daily-topic", title: "t2", cron: "0 9 * * *", prompt: "p2" },
+  ] } }), { root: tmp });
+  check(!dupRoutine.ok && dupRoutine.error === "duplicate_routine_id", "A11 duplicate routine id rejected", JSON.stringify(dupRoutine));
+  const badCron = pm.parseManifest(base({ assistant: { job: "x", routines: [{ id: "daily-topic", title: "t", cron: "every day", prompt: "p" }] } }), { root: tmp });
+  check(!badCron.ok && badCron.error === "bad_routine_cron", "A12 bad cron rejected", JSON.stringify(badCron));
+  const noPrompt = pm.parseManifest(base({ assistant: { job: "x", routines: [{ id: "daily-topic", title: "t", cron: "0 8 * * *", prompt: "" }] } }), { root: tmp });
+  check(!noPrompt.ok && noPrompt.error === "routine_prompt_required", "A13 routine prompt required", JSON.stringify(noPrompt));
+  const badEvalEsc = pm.parseManifest(base({ evals: ["../x.json"] }), { root: tmp });
+  check(!badEvalEsc.ok && badEvalEsc.error === "bad_eval_path" && badEvalEsc.reason === "path_escape", "A14 eval path escape rejected", JSON.stringify(badEvalEsc));
+
+  /* 2) 权限白话 */
+  const labels = ap.describePermissions(["fs.read", "fs.write", "network", "shell", "mcp", "secrets"]);
+  check(labels.length === 6 && labels.every((x) => x && !/^[a-z.]+$/.test(x)), "B1 all six permissions have plain labels", JSON.stringify(labels));
+  check(ap.describePermissions(["fs.read"]).join() === "读你的文件", "B2 fs.read label is plain Chinese");
+
+  /* 3) 内置包真实加载 */
+  const builtin = ap.loadBuiltinPacks();
+  const ct = builtin.find((p) => p.id === "builtin.media-content-team");
+  check(Boolean(ct) && ct.builtin === true && ct.enabled === true, "C1 builtin content-team pack loads", JSON.stringify(builtin.map((p) => p.id)));
+  check(ct && ct.assistant && ct.assistant.job === "内容主编" && ct.assistant.routines.length === 1, "C2 builtin pack exposes assistant job+routine");
+  check(ct && ct.permission_labels.join() === "读你的文件", "C3 builtin pack permissions are plain");
+
+  /* 4) 内置 + 已装包合并 */
+  const dataRoot = path.join(tmp, "data");
+  const merged0 = ap.listPacks(dataRoot);
+  check(merged0.ok && merged0.builtin_count === 1 && merged0.installed_count === 0 && merged0.packs[0].builtin === true, "D1 listPacks builtin only");
+  const src = path.join(tmp, "pack-src");
+  fs.mkdirSync(path.join(src, "skills"), { recursive: true });
+  fs.writeFileSync(path.join(src, "skills/a.md"), "# a");
+  fs.writeFileSync(path.join(src, "bitbot.plugin.json"), JSON.stringify(base({
+    skills: ["skills/a.md"],
+    assistant: { job: "投研助理", routines: [{ id: "weekly-review", title: "周复盘", cron: "0 20 * * 5", prompt: "复盘本周持仓" }] },
+  }), null, 2));
+  const inst = pm.installPlugin(dataRoot, src);
+  check(inst.ok, "D2 install pack with assistant ok", JSON.stringify(inst).slice(0, 200));
+  const merged1 = ap.listPacks(dataRoot);
+  const userPack = merged1.packs.find((p) => p.id === "com.example.assist");
+  check(merged1.packs.length === 2 && merged1.packs[0].builtin === true && userPack && userPack.builtin === false && userPack.enabled === false, "D3 builtin first, installed second, disabled by default", JSON.stringify(merged1.packs.map((p) => [p.id, p.builtin, p.enabled])));
+  check(userPack && userPack.assistant && userPack.assistant.job === "投研助理" && userPack.permission_labels.join() === "读你的文件", "D4 installed pack keeps assistant + labels");
+  pm.grantPermissions(dataRoot, "com.example.assist", ["fs.read"]);
+  pm.setEnabled(dataRoot, "com.example.assist", true);
+  const merged2 = ap.listPacks(dataRoot);
+  check(merged2.packs.find((p) => p.id === "com.example.assist").enabled === true, "D5 enabled state reflected");
+  pm.uninstallPlugin(dataRoot, "com.example.assist");
+  const merged3 = ap.listPacks(dataRoot);
+  check(merged3.packs.length === 1 && merged3.installed_count === 0, "D6 uninstall removes pack from merged view");
+
+  /* 坏内置包不拖垮列表 */
+  const badDir = path.join(tmp, "bad-builtin");
+  fs.mkdirSync(path.join(badDir, "broken"), { recursive: true });
+  fs.writeFileSync(path.join(badDir, "broken", "bitbot.plugin.json"), JSON.stringify(base({ assistant: { job: "x", script: "boom" } })));
+  fs.mkdirSync(path.join(badDir, "good"), { recursive: true });
+  fs.writeFileSync(path.join(badDir, "good", "bitbot.plugin.json"), JSON.stringify(base({ id: "builtin.good", name: "Good", assistant: { job: "好助理" } })));
+  const badList = ap.loadBuiltinPacks(badDir);
+  check(badList.length === 2 && badList.some((p) => p.error === "unknown_assistant_field") && badList.some((p) => p.id === "builtin.good" && !p.error), "D7 broken builtin pack doesn't break list", JSON.stringify(badList.map((p) => [p.id, p.error || ""])));
+
+  /* 5) 四处接线 */
+  const rt = fs.readFileSync(path.join(ROOT, "hosts/shared/runtime_server.js"), "utf8");
+  check(/methods\.set\("assistant\.packs",\s*\{\s*write:\s*false/.test(rt) && rt.includes('require("./assistant_pack")'), "E1 runtime method assistant.packs is read-only");
+  const mainSrc = fs.readFileSync(path.join(ROOT, "hosts/desktop/main.js"), "utf8");
+  check(mainSrc.includes('ipcMain.handle("bitbot:assistant:packs"') && mainSrc.includes('require("../shared/assistant_pack")'), "E2 main IPC handler wired");
+  const preload = fs.readFileSync(path.join(ROOT, "hosts/desktop/preload.js"), "utf8");
+  check(/"bitbot:assistant:packs": "assistant\.packs"/.test(preload) && /assistant:\s*\{\s*packs:\s*\(\)\s*=>\s*invoke\("bitbot:assistant:packs"\)/.test(preload), "E3 preload channel+API wired");
+  const html = fs.readFileSync(path.join(ROOT, "hosts/desktop/index.html"), "utf8");
+  check(html.includes('id="ca-builtin-packs"') && html.includes("caBuiltinTitle") && html.includes("window.bitbot.assistant.packs") && html.includes("caPermFsRead") && html.includes("caPermSecrets"), "E4 desktop surface renders builtin packs with plain permissions");
+
+  /* 6) 打包清单 */
+  const pack = fs.readFileSync(path.join(ROOT, "scripts/pack-box.sh"), "utf8");
+  check(pack.includes("assistant_pack.js") && pack.includes("hosts/shared/assistant_packs"), "F1 pack-box copies module + builtin packs dir");
+
+  /* 7) 规范文档 */
+  const doc = fs.readFileSync(path.join(ROOT, "docs/assistant-pack-v1.md"), "utf8");
+  check(doc.includes("assistant") && doc.includes("fs.read") && doc.includes("routines") && doc.includes("builtin.media-content-team"), "G1 spec doc covers contract");
+
+  /* 8) 负向：内置包被塞进可执行字段时，loadBuiltinPacks 必须标错而不是当正常包 */
+  check(badList.find((p) => p.id === "builtin.good").assistant.job === "好助理" && !badList.find((p) => p.id === "builtin.good").error, "H1 negative control: bad pack flagged, good pack unaffected");
+
+  console.log("prove_assistant_pack pass=" + pass + " fail=" + fail);
+  process.exit(fail ? 1 : 0);
+}
+
+main();

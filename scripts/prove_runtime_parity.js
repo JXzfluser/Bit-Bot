@@ -71,6 +71,7 @@ const BINDINGS = {
   cnStatus: "cn.status",
   "plugins.list": "plugins.list",
   "plugins.manifest": "plugins.manifest",
+  "assistant.packs": "assistant.packs",
   "attachments.preview": "attachments.preview",
   "bots.op": "bots.op",
   "bots.setGroup": "bots.setGroup",

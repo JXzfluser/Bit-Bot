@@ -95,6 +95,7 @@ const GATES = {
      issue_loop，热加载必须真热。22 条，mock gh + 临时端口。 */
   prove_issue_desk: "prove_issue_desk.js",
   prove_runtime_async_issue: "prove_runtime_async_issue.js",
+  prove_assistant_pack: "prove_assistant_pack.js",
 };
 
 function main() {

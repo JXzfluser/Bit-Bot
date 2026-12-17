@@ -3377,6 +3377,22 @@ body.grok-ui .ca-tool-desc {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+body.grok-ui .ca-builtin-packs {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 6px 0 10px;
+  padding-bottom: 8px;
+  border-bottom: 0.5px solid color-mix(in srgb, var(--ink) 10%, transparent);
+}
+body.grok-ui .ca-builtin-packs:empty { display: none; }
+body.grok-ui .ca-builtin-head {
+  font-size: var(--fs-12);
+  font-weight: var(--fw-600, 600);
+  color: color-mix(in srgb, var(--ink) 56%, transparent);
+  margin-bottom: 2px;
+}
+body.grok-ui .ca-builtin-row { cursor: default; }
 body.grok-ui .ca-tool-btn {
   flex: 0 0 auto;
   height: 22px;

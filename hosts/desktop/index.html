@@ -1136,6 +1136,7 @@
             </div>
           </div>
           <div class="ca-sub" data-i18n="caLocalSub">装一个带 bitbot.plugin.json 的目录。安装不等于启用，权限逐项授予；不用的随时卸载。</div>
+          <div id="ca-builtin-packs" class="ca-builtin-packs"></div>
           <div id="ca-local-list" class="ca-local-list"></div>
           <div id="ca-local-meta" class="ca-meta" role="status" aria-live="polite"></div>
         </div>
@@ -21919,6 +21920,48 @@
       const el = document.getElementById("ca-local-meta");
       if (el) el.textContent = text || "";
     }
+    /* 第 126 轮（助理包 v1）：内置助理包只读展示 —— 名字、做什么、要什么权限（白话）。 */
+    const CA_PERM_KEYS = {
+      "fs.read": "caPermFsRead", "fs.write": "caPermFsWrite", network: "caPermNet",
+      shell: "caPermShell", mcp: "caPermMcp", secrets: "caPermSecrets",
+    };
+    function caPermPlain(p) {
+      const k = CA_PERM_KEYS[String(p || "")];
+      return k ? wavegT(k) : String(p || "");
+    }
+    function renderBuiltinPacks(packs) {
+      const host = document.getElementById("ca-builtin-packs");
+      if (!host) return;
+      host.textContent = "";
+      if (!Array.isArray(packs) || !packs.length) return;
+      const head = document.createElement("div");
+      head.className = "ca-builtin-head";
+      head.textContent = wavegT("caBuiltinTitle");
+      host.appendChild(head);
+      for (const p of packs) {
+        const row = document.createElement("div");
+        row.className = "ca-tool ca-builtin-row";
+        row.style.alignItems = "flex-start";
+        const info = document.createElement("div");
+        info.style.flex = "1";
+        const name = document.createElement("div");
+        name.style.fontWeight = "600";
+        name.textContent = p.name + "  ·  " + wavegT("caBuiltinBadge");
+        const desc = document.createElement("div");
+        desc.className = "ca-sub";
+        desc.style.marginTop = "2px";
+        const job = p.assistant && p.assistant.job ? p.assistant.job : "";
+        const perms = (p.permissions || []).map(caPermPlain).join(" / ");
+        const bits = [];
+        if (p.description) bits.push(p.description);
+        if (job) bits.push(wavegT("caBuiltinJob") + job);
+        if (perms) bits.push(wavegT("caBuiltinPerms") + perms);
+        desc.textContent = bits.join(" · ");
+        info.append(name, desc);
+        row.appendChild(info);
+        host.appendChild(row);
+      }
+    }
     function renderLocalPlugins() {
       const host = document.getElementById("ca-local-list");
       if (!host) return;
@@ -22008,6 +22051,15 @@
           return;
         }
         caLocalPlugins = Array.isArray(r.plugins) ? r.plugins : [];
+        try {
+          const ap = window.bitbot.assistant && window.bitbot.assistant.packs
+            ? await window.bitbot.assistant.packs()
+            : null;
+          const builtin = (ap && ap.ok && Array.isArray(ap.packs))
+            ? ap.packs.filter((p) => p && p.builtin)
+            : [];
+          renderBuiltinPacks(builtin);
+        } catch (_) { /* 内置包列表失败不挡本地包管理 */ }
         caLocalMsg("");
         renderLocalPlugins();
       } catch (err) {
@@ -23927,6 +23979,16 @@
         giScanFailed: "读取失败",
         giApplyFailed: "迁移失败",
         sbSearchEmpty: "没有匹配的 Bot、群聊或对话",
+        caBuiltinTitle: "内置助理包",
+        caBuiltinBadge: "内置",
+        caBuiltinJob: "角色：",
+        caBuiltinPerms: "能做什么：",
+        caPermFsRead: "读你的文件",
+        caPermFsWrite: "改你的文件",
+        caPermNet: "联网",
+        caPermShell: "在本机运行命令",
+        caPermMcp: "连接外部服务",
+        caPermSecrets: "使用你保存的密钥",
         sessToday: "今天",
         sessYesterday: "昨天",
         sessEarlier: "更早",
@@ -26041,6 +26103,16 @@
         giScanFailed: "讀取失敗",
         giApplyFailed: "搬移失敗",
         sbSearchEmpty: "沒有符合的 Bot 或群組",
+        caBuiltinTitle: "內建助理包",
+        caBuiltinBadge: "內建",
+        caBuiltinJob: "角色：",
+        caBuiltinPerms: "能做什麼：",
+        caPermFsRead: "讀你的檔案",
+        caPermFsWrite: "改你的檔案",
+        caPermNet: "聯網",
+        caPermShell: "在本機執行命令",
+        caPermMcp: "連接外部服務",
+        caPermSecrets: "使用你儲存的密鑰",
         sessToday: "今天",
         sessYesterday: "昨天",
         sessEarlier: "更早",
@@ -28151,6 +28223,16 @@
         giScanFailed: "Read failed",
         giApplyFailed: "Import failed",
         sbSearchEmpty: "No matching Bot or group",
+        caBuiltinTitle: "Built-in assistant packs",
+        caBuiltinBadge: "Built-in",
+        caBuiltinJob: "Role: ",
+        caBuiltinPerms: "Can do: ",
+        caPermFsRead: "read your files",
+        caPermFsWrite: "edit your files",
+        caPermNet: "go online",
+        caPermShell: "run commands on this machine",
+        caPermMcp: "connect to external services",
+        caPermSecrets: "use your saved keys",
         sessToday: "Today",
         sessYesterday: "Yesterday",
         sessEarlier: "Earlier",

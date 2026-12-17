@@ -127,6 +127,7 @@ const { createDeviceStore } = require("./runtime_devices");
   const botAbilities = require("./bot_abilities");
   const { computePrivacyStatus } = require("./privacy_status");
   const pluginManifest = require("./plugin_manifest");
+  const assistantPack = require("./assistant_pack");
   const taskDag = require("./task_dag");
   const agentState = require("./agent_state");
   const agentWorkspace = require("./agent_workspace");
@@ -1064,6 +1065,18 @@ const { createDeviceStore } = require("./runtime_devices");
         return { ok: false, error: "unknown_plugin_op", op };
       } catch (err) {
         return { ok: false, error: String((err && err.message) || err) };
+      }
+    },
+  });
+
+  /* 助理包 v1（第 126 轮）：只读合并视图（内置 + 用户装的包），权限已翻成白话。 */
+  methods.set("assistant.packs", {
+    write: false,
+    run: async () => {
+      try {
+        return assistantPack.listPacks(dataRoot);
+      } catch (err) {
+        return { ok: false, packs: [], error: String((err && err.message) || err) };
       }
     },
   });

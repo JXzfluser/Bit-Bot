@@ -155,6 +155,7 @@ const CHANNEL_TO_METHOD = {
   "bitbot:llm:budget": "llm.budget",
   "bitbot:cn:status": "cn.status",
   "bitbot:plugins": "plugins.manifest",
+  "bitbot:assistant:packs": "assistant.packs",
   "bitbot:plugins:list": "plugins.list",
   "bitbot:plugins:op": "plugins.op",
   "bitbot:plugins:toolToggle": "plugins.toolToggle",
@@ -334,6 +335,9 @@ contextBridge.exposeInMainWorld("bitbot", {
     complete: (payload) => invoke("bitbot:dags", Object.assign({ op: "complete" }, payload || {})),
     retry: (payload) => invoke("bitbot:dags", Object.assign({ op: "retry" }, payload || {})),
     events: (payload) => invoke("bitbot:dags", Object.assign({ op: "events" }, payload || {})),
+  },
+  assistant: {
+    packs: () => invoke("bitbot:assistant:packs"),
   },
   plugins: {
     list: (opts) => invoke("bitbot:plugins:list", opts || {}),

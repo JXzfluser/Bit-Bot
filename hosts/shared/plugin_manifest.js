@@ -20,6 +20,12 @@ const MAX_MANIFEST = 256 * 1024;
 const ID_RE = /^[a-z0-9][a-z0-9._-]{2,79}$/;
 const VERSION_RE = /^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/;
 const PERMISSIONS = new Set(["fs.read", "fs.write", "network", "shell", "mcp", "secrets"]);
+/* 助理包 v1（第 126 轮）：在插件清单上多一段可选的 assistant。
+   它只描述「这个助理是谁、怎么说话、跑什么周期、露哪些卡片」，
+   不引入任何可执行字段 —— 执行仍然只能走 hooks / mcpServers 并显式授权。 */
+const ASSISTANT_FIELDS = new Set(["job", "style", "greeting", "cards", "routines"]);
+const ASSISTANT_CARDS = new Set(["artifact", "approval", "issue", "report"]);
+const ROUTINE_FIELDS = new Set(["id", "title", "cron", "prompt"]);
 
 function nowIso() { return new Date().toISOString(); }
 
@@ -116,6 +122,56 @@ function parseManifest(raw, opts) {
   if ((skills.length || agents.length) && !permissions.includes("fs.read")) {
     return { ok: false, error: "skill_requires_fs_read" };
   }
+  const evals = [];
+  for (const p of list(doc.evals)) {
+    const r = inside(o.root || ".", p);
+    if (!r.ok) return { ok: false, error: "bad_eval_path", reason: r.error, path: r.path };
+    if (evals.includes(r.rel)) return { ok: false, error: "duplicate_eval", path: r.rel };
+    evals.push(r.rel);
+  }
+  let assistant = null;
+  if (doc.assistant != null) {
+    const a = doc.assistant;
+    if (typeof a !== "object" || Array.isArray(a)) return { ok: false, error: "bad_assistant" };
+    for (const k of Object.keys(a)) {
+      if (!ASSISTANT_FIELDS.has(k)) return { ok: false, error: "unknown_assistant_field", field: k };
+    }
+    const job = String(a.job || "").trim();
+    if (!job) return { ok: false, error: "assistant_job_required" };
+    if (job.length > 120) return { ok: false, error: "assistant_job_too_long" };
+    const style = String(a.style || "").trim();
+    if (style.length > 600) return { ok: false, error: "assistant_style_too_long" };
+    const greeting = String(a.greeting || "").trim();
+    if (greeting.length > 300) return { ok: false, error: "assistant_greeting_too_long" };
+    const cards = [];
+    for (const c of list(a.cards)) {
+      const s = String(c || "").trim();
+      if (!ASSISTANT_CARDS.has(s)) return { ok: false, error: "unknown_assistant_card", card: s };
+      if (!cards.includes(s)) cards.push(s);
+    }
+    const routines = [];
+    for (const r0 of list(a.routines)) {
+      if (!r0 || typeof r0 !== "object" || Array.isArray(r0)) return { ok: false, error: "bad_assistant_routine" };
+      for (const k of Object.keys(r0)) {
+        if (!ROUTINE_FIELDS.has(k)) return { ok: false, error: "unknown_assistant_routine_field", field: k };
+      }
+      const id = String(r0.id || "").trim();
+      if (!/^[a-z0-9][a-z0-9-]{1,39}$/.test(id)) return { ok: false, error: "bad_routine_id", id };
+      if (routines.some((x) => x.id === id)) return { ok: false, error: "duplicate_routine_id", id };
+      const title = String(r0.title || "").trim();
+      if (!title) return { ok: false, error: "routine_title_required", id };
+      const cron = String(r0.cron || "").trim();
+      const parts = cron.split(/\s+/);
+      if (parts.length !== 5 || parts.some((p) => !/^[0-9*\/,\-]+$/.test(p))) {
+        return { ok: false, error: "bad_routine_cron", id, cron };
+      }
+      const prompt = String(r0.prompt || "").trim();
+      if (!prompt) return { ok: false, error: "routine_prompt_required", id };
+      if (prompt.length > 800) return { ok: false, error: "routine_prompt_too_long", id };
+      routines.push({ id, title, cron, prompt });
+    }
+    assistant = { job, style, greeting, cards, routines };
+  }
 
   return {
     ok: true,
@@ -130,6 +186,8 @@ function parseManifest(raw, opts) {
       hooks,
       mcpServers,
       permissions,
+      evals,
+      assistant,
     },
   };
 }
@@ -210,7 +268,18 @@ function listPlugins(dataRoot) {
   for (const ent of fs.readdirSync(root, { withFileTypes: true })) {
     if (!ent.isDirectory()) continue;
     const rec = readRecord(dataRoot, ent.name);
-    if (rec) out.push({ id: rec.id, name: rec.manifest.name, version: rec.manifest.version, enabled: rec.enabled, granted: rec.granted, permissions: rec.manifest.permissions });
+    if (rec) {
+      out.push({
+        id: rec.id,
+        name: rec.manifest.name,
+        version: rec.manifest.version,
+        description: rec.manifest.description || "",
+        enabled: rec.enabled,
+        granted: rec.granted,
+        permissions: rec.manifest.permissions,
+        assistant: rec.manifest.assistant || null,
+      });
+    }
   }
   return { ok: true, plugins: out.sort((a, b) => a.id.localeCompare(b.id)) };
 }
