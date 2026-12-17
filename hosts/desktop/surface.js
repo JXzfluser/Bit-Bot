@@ -278,9 +278,19 @@
 
   function taskStatsForRoom(roomId) {
     const rows = state.tasks.filter((t) => t && t.room_id === roomId);
-    const done = rows.filter((t) => t.state === "done").length;
+    /* 第 134 轮（第七轮走查 P0-2）：房间统计与指挥台读同一把尺子 ——
+       成功 = 真交回可用产物（returned>=total）；0/1 份的失败批次算「没跑通」。 */
+    const tv = (typeof window !== "undefined" && window.__bitbotTaskView) || null;
+    const outcome = (t) => {
+      if (tv && typeof tv.outcomeOf === "function") return tv.outcomeOf(t);
+      if (String(t.state || "") === "done") return Number(t.total || 0) > 0 && Number(t.returned || 0) < Number(t.total || 0) ? "failed" : "success";
+      if (String(t.state || "") === "waiting") return "waiting_for_you";
+      return "queued";
+    };
+    const done = rows.filter((t) => outcome(t) === "success").length;
+    const failed = rows.filter((t) => outcome(t) === "failed").length;
     const waiting = rows.filter((t) => t.state === "waiting").length;
-    return { rows, done, waiting, total: rows.length };
+    return { rows, done, failed, waiting, total: rows.length };
   }
 
   function lastTranscriptAt(r) {
@@ -317,8 +327,14 @@
     if (st.waiting > 0) {
       return say("roomSubWaiting", { n: n, k: st.waiting }, n + " 位成员 · " + st.waiting + " 件待拍板");
     }
+    if (st.done > 0 && st.failed > 0) {
+      return say("roomSubMixed", { n: n, a: st.done, k: st.failed }, n + " 位成员 · " + st.done + " 件成功 · " + st.failed + " 件没跑通");
+    }
+    if (st.failed > 0) {
+      return say("roomSubFailed", { n: n, k: st.failed }, n + " 位成员 · " + st.failed + " 件没跑通");
+    }
     if (st.done > 0) {
-      return say("roomSubDone", { n: n, k: st.done }, n + " 位成员 · " + st.done + " 件已完成");
+      return say("roomSubDone", { n: n, k: st.done }, n + " 位成员 · " + st.done + " 件成功");
     }
     return say("roomSubMembers", { n: n }, n + " 位成员");
   }
@@ -328,8 +344,14 @@
     if (st.waiting > 0) {
       return say("roomPreviewWaiting", { k: st.waiting }, "群协作 · " + st.waiting + " 件等你拍板");
     }
+    if (st.done > 0 && st.failed > 0) {
+      return say("roomPreviewMixed", { a: st.done, k: st.failed }, "群协作 · " + st.done + " 件成功 · " + st.failed + " 件没跑通");
+    }
+    if (st.failed > 0) {
+      return say("roomPreviewFailed", { k: st.failed }, "群协作 · " + st.failed + " 件没跑通");
+    }
     if (st.done > 0) {
-      return say("roomPreviewDone", { k: st.done }, "群协作已收齐 · " + st.done + " 件完成");
+      return say("roomPreviewDone", { k: st.done }, "群协作已收齐 · " + st.done + " 件成功");
     }
     return preview(roomLastLine(r) || say("roomEmptyTask", {}, "还没有群任务"), 40);
   }

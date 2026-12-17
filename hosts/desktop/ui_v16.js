@@ -745,6 +745,7 @@ const tt = (key, zh) => {
       row.dataset.v16LastAt = p.at ? String(new Date(p.at).getTime()) : "";
       if (p.members) row.dataset.v16Members = String(p.members);
       row.dataset.v16Done = String(p.done || 0);
+      row.dataset.v16Failed = String(p.failed || 0);
       row.dataset.v16Total = String(p.total || 0);
       row.dataset.v16Waiting = String(p.waiting || 0);
     });
@@ -779,23 +780,34 @@ const tt = (key, zh) => {
         const text = last ? (last.text || last.task_title || "") : "";
         const clean = String(text).replace(/[#*_>`]+/g, "").replace(/\s+/g, " ").trim();
         const ts = allTasks.filter((t) => t && t.room_id === rm.id);
-        const done = ts.filter((t) => t.state === "done").length;
+        /* 第 134 轮（第七轮走查 P0-2）：群胶囊/侧栏预览与指挥台顶部读**同一把尺子** ——
+           task_view.outcomeOf：成功 = 真交回可用产物；0/1 份的失败批次算「没跑通」，
+           不再顶着「已完成」。 */
+        const tv = (typeof window !== "undefined" && window.__bitbotTaskView) || null;
+        const oc = (t) => {
+          if (tv && typeof tv.outcomeOf === "function") return tv.outcomeOf(t);
+          if (String(t.state || "") === "done") return Number(t.total || 0) > 0 && Number(t.returned || 0) < Number(t.total || 0) ? "failed" : "success";
+          if (String(t.state || "") === "waiting") return "waiting_for_you";
+          return "queued";
+        };
+        const success = ts.filter((t) => oc(t) === "success").length;
+        const failed = ts.filter((t) => oc(t) === "failed").length;
         const answered = ts.filter((t) => roomTaskAnswered(t, rm)).length;
         const waiting = Math.max(0, ts.filter((t) => t.state === "waiting").length - answered);
         const total = ts.length;
-        const settled = done + answered;
         let preview = "";
         if (waiting) preview = labelFor(`群协作 · ${waiting} 件等你拍板`, `群協作 · ${waiting} 件等你拍板`, `Group · ${waiting} awaiting you`);
-        else if (total && settled === total) preview = answered
-          ? labelFor(`群协作 · ${total} 件已答完`, `群協作 · ${total} 件已答完`, `Group · ${total} answered`)
-          : labelFor(`群协作已收齐 · ${done} 件完成`, `群協作已收齊 · ${done} 件完成`, `Group · ${done} completed`);
-        else if (total && answered) preview = labelFor(`群协作 · ${answered}/${total} 已答 · ${total - settled} 件在跑`, `群協作 · ${answered}/${total} 已答 · ${total - settled} 件在跑`, `Group · ${answered}/${total} answered · ${total - settled} running`);
-        else if (total) preview = labelFor(`群协作 · ${done}/${total} 收齐`, `群協作 · ${done}/${total} 收齊`, `Group · ${done}/${total} returned`);
+        else if (failed && success) preview = labelFor(`群协作 · ${success} 件成功 · ${failed} 件没跑通`, `群協作 · ${success} 件成功 · ${failed} 件沒跑通`, `Group · ${success} succeeded · ${failed} failed`);
+        else if (failed) preview = labelFor(`群协作 · ${failed} 件没跑通`, `群協作 · ${failed} 件沒跑通`, `Group · ${failed} failed`);
+        else if (total && success === total) preview = labelFor(`群协作已收齐 · ${success} 件成功`, `群協作已收齊 · ${success} 件成功`, `Group · ${success} succeeded`);
+        else if (total && answered) preview = labelFor(`群协作 · ${answered}/${total} 已答 · ${total - success - answered} 件在跑`, `群協作 · ${answered}/${total} 已答 · ${total - success - answered} 件在跑`, `Group · ${answered}/${total} answered · ${total - success - answered} running`);
+        else if (total) preview = labelFor(`群协作 · ${success}/${total} 成功`, `群協作 · ${success}/${total} 成功`, `Group · ${success}/${total} succeeded`);
         roomPreviewById[rm.id] = {
           at,
           text: oneLine(preview || clean, 34),
           members: (rm.members || []).length,
-          done: settled,
+          done: success,
+          failed,
           waiting,
           total,
         };
@@ -1305,14 +1317,16 @@ const tt = (key, zh) => {
       if (roomTitleEl) { roomTitleEl.textContent = roomName; roomTitleEl.hidden = inIssues; }
       const members = (roomRow.dataset.v16Members || "").trim();
       const done = Number(roomRow.dataset.v16Done || 0);
+      const failed = Number(roomRow.dataset.v16Failed || 0);
       const total = Number(roomRow.dataset.v16Total || 0);
       const waiting = Number(roomRow.dataset.v16Waiting || 0);
       let roomSub = labelFor("群聊", "群組", "Group") + " · " +
         (members ? members + labelFor(" 位成员", " 位成員", " members") : (roomMeta && roomMeta.textContent.trim()) || "");
       if (waiting) roomSub = (members || "0") + labelFor(" 位成员", " 位成員", " members") + " · " +
         waiting + labelFor(" 件待拍板", " 件待拍板", " awaiting");
-      else if (total && done === total) roomSub = (members || "0") + labelFor(" 位成员", " 位成員", " members") + " · " +
-        done + labelFor(" 件已完成", " 件已完成", " completed");
+      else if (total && (done || failed)) roomSub = (members || "0") + labelFor(" 位成员", " 位成員", " members") + " · " +
+        done + labelFor(" 件成功", " 件成功", " succeeded") +
+        (failed ? " · " + failed + labelFor(" 件没跑通", " 件沒跑通", " failed") : "");
       sub.textContent = roomSub;
     } else {
       document.body.classList.remove("v16-room-active");

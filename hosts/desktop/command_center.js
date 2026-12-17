@@ -285,6 +285,10 @@
       var sc = CMD_STATE.scope || { kind: "none" };
       var list = (Array.isArray(records) ? records : []).filter(function (x) {
         if (!x || x.state !== "done") return false;
+        /* 第 134 轮（第七轮走查 P0-2）：「已完」只算真产出可用产物的 ——
+           0/1 份的失败批次不再混进「已完成」列表（它们在任务卡的「没跑通」里）。 */
+        var tv = (typeof window !== "undefined" && window.__bitbotTaskView) || null;
+        if (tv && typeof tv.outcomeOf === "function" && tv.outcomeOf(x) !== "success") return false;
         /* 【批次 12】只显示**当前作用域**的已完任务。
            以前是全量（真数据上「已完 54」全挤在这个折叠区里）⇒ 又是跨群混排。 */
         if (sc.kind !== "room") return true;
@@ -424,16 +428,18 @@
         }
       }
       var who = cmdTaskWho(t);
-      /* answered = 「这一问当年答过、但没走完」。它进 closed 桶，但**不能**顶着
-         「已完」——那是「做成了」的意思。徽标改说「已答」，进度行说清没出产物。 */
-      var isAnswered = String(t.state || "") === "answered";
-      /* 第 106 轮（走查 P1-2）：关掉但收齐数不够（例：已完 0/1）不能顶着「已完」——
-         那是「做成了」的意思，改成「未完成」，与进度行说的一致。 */
-      var notDelivered = t.bucket === "closed" && !isAnswered
-        && Number(t.returned || 0) < Number(t.total || 0);
-      var badgeText = isAnswered
-        ? cmdT("cmdAnsweredState")
-        : (notDelivered ? cmdT("cmdNotDelivered") : cmdBucketLabel(t.bucket));
+      /* 第 134 轮（第七轮走查 P0-2）：终态统一为 成功 / 没跑通（在跑 / 等你 由桶给）——
+         口径只读 task_view 算好的 t.outcome，不再在本文件里另判一遍。 */
+      var outcome = String(t.outcome || "");
+      if (!outcome) {
+        if (t.bucket === "closed") outcome = "failed";
+        else if (t.bucket === "working") outcome = "running";
+        else if (t.bucket === "needs_you") outcome = "waiting_for_you";
+        else outcome = "queued";
+      }
+      var badgeText = outcome === "success"
+        ? cmdT("cmdSuccessState")
+        : (outcome === "failed" ? cmdT("cmdFailedState") : cmdBucketLabel(t.bucket));
       /* 【批次 11 修 bug】line 原来先看 t.needs_you，没有就无条件写「在跑」。
          但 bucket=needs_you 有**两条来源**：state=waiting（显式等用户）或 needs_you 非空。
          前一种 needs_you 是 null ⇒ 卡片顶上贴着「需要你拍板」，下面却写着「在跑」——
@@ -450,9 +456,13 @@
           showLine = false;
         }
       } else if (t.bucket === "closed") {
-        line = isAnswered
-          ? cmdT("cmdAnsweredLine")
-          : cmdT("cmdReturnedLine").replace("{r}", String(t.returned || 0)).replace("{t}", String(t.total || 0));
+        if (outcome === "success") {
+          line = cmdT("cmdReturnedLine").replace("{r}", String(t.returned || 0)).replace("{t}", String(t.total || 0));
+        } else {
+          /* 失败单列：一句话原因（谁 + 卡在哪），不再只写「已交回 0/1」。 */
+          var why = String(t.outcome_reason || "").trim();
+          line = why || cmdT("cmdReturnedLine").replace("{r}", String(t.returned || 0)).replace("{t}", String(t.total || 0));
+        }
       } else if (t.bucket === "waiting") {
         /* 状态徽标已经在标题行写着「等待」⇒ 卡片里再写一遍就是同一句话说两次，
            卡片白长一行、一屏少放半件事。状态只由徽标承担。 */
@@ -473,6 +483,7 @@
       } catch (e) { when = ""; }
       return '<article class="cmd-card" data-cmd-task="' + cmdEsc(t.task_sig || t.at) +
         '" data-bucket="' + cmdEsc(t.bucket || "") +
+        '" data-outcome="' + cmdEsc(outcome) +
         '" data-task-sig="' + cmdEsc(t.task_sig || "") + '">' +
         '<div class="cmd-card-head">' +
         '<h4 class="cmd-card-title">' + cmdEsc(String(title).slice(0, 120)) + "</h4>" +
@@ -559,6 +570,28 @@
      * copy contract CC-05 扫的是源码里 data-i18n 属性的取值;拼出来的键名它看不见
      * ⇒ 拼 = 哪天漏了词条也不会有人发现(界面直接显示键名)。
      */
+    /* 第 134 轮（第七轮走查 P0-2）：终态统计只认 task_view 这一把尺子。
+       顶部口径、任务行、群胶囊三处都走它（或同一份 outcome 字段），不再各算各的。 */
+    function cmdOutcomeStats(tasks) {
+      var tv = (typeof window !== "undefined" && window.__bitbotTaskView) || null;
+      if (tv && typeof tv.outcomeStats === "function") return tv.outcomeStats(tasks || []);
+      var out = { total: 0, success: 0, failed: 0, running: 0, waiting_for_you: 0, queued: 0 };
+      var list = tasks || [];
+      out.total = list.length;
+      for (var i = 0; i < list.length; i++) {
+        var t = list[i] || {};
+        var o = String(t.outcome || "");
+        if (!o) {
+          if (t.bucket === "closed") o = "failed";
+          else if (t.bucket === "working") o = "running";
+          else if (t.bucket === "needs_you") o = "waiting_for_you";
+          else o = "queued";
+        }
+        if (Object.prototype.hasOwnProperty.call(out, o)) out[o] += 1;
+      }
+      return out;
+    }
+
     function cmdTabAttr(bucket) {
       if (bucket === "needs_you") return 'data-i18n="cmdNeedsYou"';
       if (bucket === "working") return 'data-i18n="cmdWorking"';
@@ -805,13 +838,9 @@
       if (!host) return;
       var sc = CMD_STATE.scope || { kind: "none" };
       var tasks = CMD_STATE.tasks || [];
-      var counts = { needs_you: 0, working: 0, waiting: 0, closed: 0 };
-      var answered = 0;
-      for (var i = 0; i < tasks.length; i++) {
-        var b = String((tasks[i] && tasks[i].bucket) || "waiting");
-        if (Object.prototype.hasOwnProperty.call(counts, b)) counts[b] += 1;
-        if (tasks[i] && tasks[i].user_answered_at) answered += 1;
-      }
+      /* 第 134 轮（第七轮走查 P0-2）：顶部口径只读 task_view 的终态统计：
+         成功 = 真交回可用产物；没跑通单列；待你 = needs_you。 */
+      var oc = cmdOutcomeStats(tasks);
       var memberCount = (CMD_STATE.members || []).length;
       /* 第 120 轮（走查 W-07）：全局概览时 CMD_STATE.members 恒为空（成员只按当前群算），
          顶部就出现「全部团队 0 位成员」，旁边侧栏却写着团队成员 5 —— 两个数打架。
@@ -843,8 +872,7 @@
       if (sc.kind === "room") {
         summary = cmdTp("cmdScope", {
           r: String(memberCount), t: String(tasks.length),
-          /* 第 114 轮（一轮走查 P1-2）：口径跟任务桶一致，用「已完」不再用「已答」，避免同屏 0 已答 / 1 已完打架。 */
-          a: String(counts.closed), n: String(counts.needs_you),
+          a: String(oc.success), f: String(oc.failed), n: String(oc.waiting_for_you),
         });
       } else {
         /* 第 120 轮（走查 W-07）：全局概览说「几个群」，不说「0 位成员」。 */
@@ -856,10 +884,10 @@
         }
         summary = cmdTp("cmdScopeAll", {
           r: String(sumRoomN), t: String(tasks.length),
-          a: String(counts.closed), n: String(counts.needs_you),
+          a: String(oc.success), f: String(oc.failed), n: String(oc.waiting_for_you),
         });
         /* 顺带补一句成员并集，别让指标卡写着 5、副标题里完全没提。 */
-        if (memberCount) summary = cmdTp("cmdScopeAllWithMembers", { g: String(sumRoomN), r: String(memberCount), t: String(tasks.length), a: String(counts.closed), n: String(counts.needs_you) });
+        if (memberCount) summary = cmdTp("cmdScopeAllWithMembers", { g: String(sumRoomN), r: String(memberCount), t: String(tasks.length), a: String(oc.success), f: String(oc.failed), n: String(oc.waiting_for_you) });
       }
       /* 顶栏副标题和总览卡必须说同一个团队、同一组数字。
          左边的群可以切 team，顶部若还写实际聊天群，就会出现「顶栏一个群、
@@ -1340,18 +1368,16 @@
         try {
           var sub = document.getElementById("cmd-top-sub");
           if (sub) {
-            var needN = 0;
-            var answeredN = 0;
-            for (var q = 0; q < CMD_STATE.tasks.length; q++) {
-              if (!CMD_STATE.tasks[q]) continue;
-              if (CMD_STATE.tasks[q].bucket === "needs_you") needN += 1;
-              if (CMD_STATE.tasks[q].user_answered_at) answeredN += 1;
-            }
+            /* 第 134 轮：这里以前用 answeredN 当「已完」，与总览卡（counts.closed）打架。
+               现在统一走 cmdOutcomeStats —— 顶部只有一组数字。 */
+            var ocSub = cmdOutcomeStats(CMD_STATE.tasks);
+            var needN = ocSub.waiting_for_you;
             if (scope.kind === "room") {
               sub.textContent = cmdTp("cmdScope", {
                 r: members.length,
                 t: CMD_STATE.tasks.length,
-                a: answeredN,
+                a: ocSub.success,
+                f: ocSub.failed,
                 n: needN,
               });
             } else {
@@ -1364,7 +1390,8 @@
               sub.textContent = cmdTp("cmdScopeAll", {
                 r: roomN2,
                 t: CMD_STATE.tasks.length,
-                a: answeredN,
+                a: ocSub.success,
+                f: ocSub.failed,
                 n: needN,
               });
             }
