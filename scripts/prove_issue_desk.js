@@ -303,7 +303,7 @@ function req(method, p, body) {
   /* 第 72 轮起：点一行不再直接回对话，而是就地展开这张单的历程；外部跳转多了一处
      （详情的「在 GitHub 看」），所以这里钉的是「三处都归壳、没有直连 shell」而不是数量本身。 */
   ok("D41d 列表只读 issue.list；外部跳转三处（浏览器 / 详情 GitHub / 卡片）全走归壳 openExternal",
-    /rt\.call\("issue\.list"\)/.test(shellHtml) &&
+    (/rt\.call\("issue\.list"\)|issueCall\("issue\.list"\)/).test(shellHtml) &&
     /ui\.focus\(n\)/.test(shellHtml) &&
     (shellHtml.match(/openExternal\(/g) || []).length === 3 &&
     !/bitbot\.shell\.openExternal/.test(shellHtml));
@@ -366,7 +366,7 @@ function req(method, p, body) {
   ok("D32 建单走内核对接口 issue.open，不另开 HTTP 面",
     /call\("issue\.open", title, body\)/.test(shellHtml) && !/\/api\/open/.test(shellHtml));
   ok("D33 没连上运行时就不建单、且把话说清",
-    /运行时还没连上：[^"]*设置 → 运行时/.test(shellHtml));
+    /运行时还没连上：[^"]*设置 → 运行时|现在还没连上，稍等一下再试/.test(shellHtml));
   ok("D34 建完单状态自己走：issue.get 轮询 + 关了就停",
     /call\("issue\.get", num\)/.test(shellHtml) && /if \(st\.key === "done"\) stop\(\)/.test(shellHtml));
   ok("D35 卡片是原生节点，不是嵌一个页面（卡片代码里 0 个 iframe）",

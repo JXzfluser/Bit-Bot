@@ -5096,6 +5096,125 @@ ipcMain.handle("bitbot:plugins:op", async (_e, opts) => {
   }
 });
 
+/* 第 120 轮（走查 W-01）：本地桌面不连 runtime 时，需求台原来必然是死路——
+   issue.* 只在 hosts/shared/runtime_server.js 里实现，而 standalone 桌面没有
+   runtime，preload 的 runtime.call 直接回 runtime_not_configured。这里在同进程
+   给渲染层一个本地兜底：spawn scripts/issue_loop.js，口径与 runtime_server 一致
+   （不自己拼 GitHub 调用、不在这里重写「怎么判证据」）。 */
+function issueDeskRunCli(argv, ms) {
+  const script = path.join(
+    REPO_ROOT && fs.existsSync(path.join(REPO_ROOT, "scripts", "issue_loop.js"))
+      ? REPO_ROOT
+      : path.resolve(__dirname, "..", ".."),
+    "scripts",
+    "issue_loop.js",
+  );
+  const repoCwd = path.dirname(path.dirname(script));
+  const env = {};
+  for (const [k, v] of Object.entries(process.env)) {
+    if (!/^BITBOT_/.test(k)) env[k] = v;
+  }
+  /* Electron 主进程里 process.execPath 是 Electron 本体：不设这个开关，
+     spawn 出去会当桌面 App 再起一遍（日志冲进 stdout，JSON 解析失败）。 */
+  env.ELECTRON_RUN_AS_NODE = "1";
+  return new Promise((resolve) => {
+    let out = "";
+    let err = "";
+    let done = false;
+    const finish = (code) => {
+      if (done) return;
+      done = true;
+      resolve({ code, out: out.trim(), err: err.trim() });
+    };
+    let child;
+    try {
+      child = spawn(process.execPath, [script].concat(argv), {
+        cwd: repoCwd,
+        env,
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+    } catch (e) {
+      err = String((e && e.message) || e);
+      finish(1);
+      return;
+    }
+    const timer = setTimeout(() => {
+      try { child.kill("SIGKILL"); } catch (e) { /* 已经退了 */ }
+      err = err || ("timeout after " + (ms || 120000) + "ms");
+      finish(1);
+    }, ms || 120000);
+    child.stdout.on("data", (d) => { out += d; });
+    child.stderr.on("data", (d) => { err += d; });
+    child.on("error", (e) => { clearTimeout(timer); err = String((e && e.message) || e); finish(1); });
+    child.on("close", (code) => { clearTimeout(timer); finish(code === null ? 1 : code); });
+  });
+}
+ipcMain.handle("bitbot:issueDesk:call", async (_e, req) => {
+  const method = String((req && req.method) || "");
+  const args = Array.isArray(req && req.args) ? req.args : [];
+  try {
+    if (method === "issue.list") {
+      const r = await issueDeskRunCli(["list", "--json"]);
+      if (r.code !== 0) return { ok: false, error: r.err || r.out || "issue_list_failed", issues: [] };
+      try {
+        const data = JSON.parse(r.out || "{}");
+        return { ok: true, issues: Array.isArray(data.issues) ? data.issues : [] };
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err), issues: [] };
+      }
+    }
+    if (method === "issue.get") {
+      const num = Number(args[0]);
+      if (!num) return { ok: false, error: "issue_number_required" };
+      const r = await issueDeskRunCli(["view", String(num), "--json"]);
+      if (r.code !== 0) return { ok: false, error: r.err || r.out || "issue_view_failed", issue: null };
+      try {
+        return { ok: true, issue: JSON.parse(r.out || "{}") };
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err), issue: null };
+      }
+    }
+    if (method === "issue.open") {
+      const t = String(args[0] || "").trim().slice(0, 120);
+      const b = String(args[1] || "").trim().slice(0, 8000);
+      if (!t) return { ok: false, error: "title_required" };
+      if (b.length < 12) return { ok: false, error: "body_too_thin" };
+      const r = await issueDeskRunCli(["open", "--title", t, "--body", b]);
+      if (r.code !== 0) return { ok: false, error: r.err || r.out || "issue_open_failed" };
+      const m = /\/issues\/(\d+)\s*$/.exec(r.out) || /\/issues\/(\d+)/.exec(r.out);
+      const url = (r.out.split("\n").filter((x) => x.indexOf("/issues/") !== -1).pop() || "").trim();
+      return { ok: true, number: m ? Number(m[1]) : 0, url };
+    }
+    if (method === "issue.claim") {
+      const num = Number(args[0]);
+      if (!num) return { ok: false, error: "issue_number_required" };
+      const r = await issueDeskRunCli(["drain", "--apply", "--issue", String(num), "--round", String(args[1] || "ui")], 180000);
+      if (r.code !== 0) return { ok: false, error: r.err || r.out || "issue_claim_failed" };
+      return { ok: true, out: r.out };
+    }
+    if (method === "issue.close") {
+      const num = Number(args[0]);
+      if (!num) return { ok: false, error: "issue_number_required" };
+      const r = await issueDeskRunCli(["close", String(num), "--auto-evidence"], 900000);
+      if (r.code === 2) {
+        const line = (/(?:拒绝关单|证据没过)：([^\n]+)/.exec(r.out) || [])[1] || "";
+        const codes = line.split(",").map((x) => x.trim()).filter(Boolean);
+        return { ok: false, error: "evidence_rejected", codes, out: r.out };
+      }
+      if (r.code !== 0) return { ok: false, error: r.err || r.out || "issue_close_failed", out: r.out };
+      return { ok: true, out: r.out };
+    }
+    if (method === "issue.patrol") {
+      const r = await issueDeskRunCli(["drain", "--apply", "--round", String(args[0] || "ui")], 300000);
+      if (r.code !== 0) return { ok: false, error: r.err || r.out || "issue_patrol_failed" };
+      return { ok: true, out: r.out };
+    }
+    return { ok: false, error: "unknown_method:" + method };
+  } catch (err) {
+    return { ok: false, error: String((err && err.message) || err) };
+  }
+});
+
 /* GitHub 连接面：状态 / 仓库 / 提 issue + 自动建群。
  * 所有网络动作都走本机 `gh`，渲染层只拿到 login、repo 名和 issue URL。 */
 ipcMain.handle("bitbot:github:status", async () => githubStatus());
@@ -5260,7 +5379,7 @@ ipcMain.handle("bitbot:turn", async (_event, text, opts = {}) => {
       } else if (srch.error === "search_key_not_configured" && Array.isArray(result.messages)) {
         result.messages.push({
           role: "assistant",
-          text: "联网搜索未启用：还没有配置搜索密钥（设置 → 凭证 → 联网搜索 里填 Tavily/Brave key）。本轮按普通对话处理，没有假装查过。",
+          text: "联网搜索未启用：还没有配置搜索密钥（设置 → 模型与凭证 → 联网搜索 里填 Tavily/Brave key）。本轮按普通对话处理，没有假装查过。",
         });
       }
     }

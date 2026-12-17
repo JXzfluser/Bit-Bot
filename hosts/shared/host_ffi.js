@@ -27394,6 +27394,39 @@ publish / publishDraft 成功后，回复里**必须单独一行**写出工具�
           skills: ["meeting-notes"],
           tools: [],
         },
+        // 第 120 轮（走查 W-02）：目录里（约 1058 行）早列了这五家、界面也显示成
+        // 「可添加」，但 install 分支只认上面六个 ⇒ 点「添加」返回 unknown plugin，
+        // 界面还当成功。这里补齐，装的是技能、namespace 留空。
+        "plugin-feishu": {
+          namespace: "",
+          display_name: "飞书",
+          skills: ["feishu-brief"],
+          tools: [],
+        },
+        "plugin-dingtalk": {
+          namespace: "",
+          display_name: "钉钉",
+          skills: ["dingtalk-brief"],
+          tools: [],
+        },
+        "plugin-wecom": {
+          namespace: "",
+          display_name: "企业微信",
+          skills: ["wecom-brief"],
+          tools: [],
+        },
+        "plugin-slack": {
+          namespace: "",
+          display_name: "Slack",
+          skills: ["slack-digest"],
+          tools: [],
+        },
+        "plugin-gmail": {
+          namespace: "",
+          display_name: "Gmail",
+          skills: ["gmail-send"],
+          tools: [],
+        },
       };
       let pluginId = pluginToken;
       let namespace = nsHint || pluginToken;

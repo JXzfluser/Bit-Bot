@@ -135,9 +135,10 @@
           var rm = byId[rid] || {};
           /* 第 106 轮（走查 P0-5）：host 级（未归属任何群）的任务单独成组，
              名字说人话；不挂「管理」按钮（它不属于某个群）。 */
+          /* 第 120 轮（走查 W-07）：群里只剩 group id（room-xxx）时不再把内部 id 甩给用户。 */
           var title = rid === "__host__"
             ? cmdT("cmdDutyHostGroup")
-            : String(rm.title || rid || "—");
+            : String(rm.title || (rid ? cmdT("cmdUnnamedRoom") : "—"));
           groupById[rid] = {
             id: rid === "__host__" ? "" : rid,
             title: title,
@@ -225,11 +226,27 @@
           else if (r2.once_done && r2.last_fired_label) meta = cmdT("cmdDutyDone") + " " + r2.last_fired_label;
           else if (r2.once_done) meta = cmdT("cmdDutyDone") + " " + cmdT("cmdDutyUnknownTime");
           else meta = cmdT("cmdDutyNever");
-          html += '<div class="frame-box cmd-duty-row">' +
-            '<div class="cmd-line">' + cmdEsc(String(r2.prompt || r2.id || "").slice(0, 120)) + "</div>" +
+          /* 第 120 轮（走查 W-07）：定时任务行原来把提示词原文 + `@daily` 直接摆出来。
+             现在标题优先用任务名，没有就只取提示词开头一小段；全文放 title（悬停可看）；
+             排程转人话（每天 / 每小时 / 每周 / 每月）。 */
+          var promptRaw = String(r2.prompt || "").replace(/\s+/g, " ").trim();
+          var dutyName = String(r2.name || r2.title || "").trim();
+          if (!dutyName) {
+            dutyName = promptRaw
+              ? (promptRaw.length > 22 ? promptRaw.slice(0, 22) + "…" : promptRaw)
+              : String(r2.id || cmdT("cmdDutyUntitled"));
+          }
+          var cronRaw = String(r2.cron || "").trim();
+          var cronHuman = cronRaw === "@daily" ? cmdT("cronDaily")
+            : cronRaw === "@hourly" ? cmdT("cronHourly")
+            : cronRaw === "@weekly" ? cmdT("cronWeekly")
+            : cronRaw === "@monthly" ? cmdT("cronMonthly")
+            : cronRaw;
+          html += '<div class="frame-box cmd-duty-row"' + (promptRaw ? ' title="' + cmdEsc(promptRaw) + '"' : '') + '>' +
+            '<div class="cmd-line">' + cmdEsc(dutyName) + "</div>" +
             '<div class="cmd-sub">' + cmdEsc(meta) +
             (r2.enabled === false ? " · " + cmdT("cmdDutyOff") : "") +
-            (r2.cron ? " · " + cmdEsc(r2.cron) : "") + "</div></div>";
+            (cronHuman ? " · " + cmdEsc(cronHuman) : "") + "</div></div>";
         }
         html += "</div>";
       }
@@ -471,7 +488,7 @@
             '" data-i18n="cmdOpenRoom">' + cmdEsc(cmdT("cmdOpenRoom")) + "</button>") +
         "</div>" +
         '<div class="cmd-card-meta">' +
-        '<span class="cmd-card-room">' + cmdEsc(t.room_title || t.room_id) + "</span>" +
+        '<span class="cmd-card-room">' + cmdEsc(t.room_title || (t.room_id && !/^room-/.test(String(t.room_id)) ? t.room_id : cmdT("cmdUnnamedRoom"))) + "</span>" +
         '<span class="cmd-card-who">' + cmdEsc(who ? who : cmdT("cmdMembers")) + "</span>" +
         (t.archived ? ' <span class="cmd-tag" data-i18n="cmdArchived">' + cmdEsc(cmdT("cmdArchived")) + "</span>" : "") +
         (when ? '<span class="cmd-card-when">' + cmdEsc(when) + "</span>" : "") +
@@ -796,6 +813,24 @@
         if (tasks[i] && tasks[i].user_answered_at) answered += 1;
       }
       var memberCount = (CMD_STATE.members || []).length;
+      /* 第 120 轮（走查 W-07）：全局概览时 CMD_STATE.members 恒为空（成员只按当前群算），
+         顶部就出现「全部团队 0 位成员」，旁边侧栏却写着团队成员 5 —— 两个数打架。
+         全局时改成数「所有群里出现过的成员并集」，口径与侧栏一致。 */
+      if (sc.kind !== "room") {
+        try {
+          var seenMem = {};
+          var allRooms = CMD_STATE.rooms || [];
+          for (var mr = 0; mr < allRooms.length; mr++) {
+            var mids = Array.isArray(allRooms[mr] && allRooms[mr].members) ? allRooms[mr].members : [];
+            for (var mj = 0; mj < mids.length; mj++) {
+              var midKey = String(mids[mj] || "");
+              if (midKey) seenMem[midKey] = 1;
+            }
+          }
+          var unionN = Object.keys(seenMem).length;
+          if (unionN) memberCount = unionN;
+        } catch (_) { /* 数不出并集就沿用原值 */ }
+      }
       /* 总览卡是**当前团队**的状态：自动化数也必须按当前团队算。
          侧栏定时任务卡仍列全部团队，并单独写「当前团队 x / 全部 y」，
          否则会出现「当前团队 0 条，指标却写 1」的错位。 */
@@ -804,11 +839,28 @@
       );
       var title = sc.kind === "room" ? String(sc.title || sc.id || "") : cmdT("cmdAllTeams");
       var kicker = sc.kind === "room" ? cmdT("cmdOverviewRoom") : cmdT("cmdTitle");
-      var summary = cmdTp("cmdScope", {
-        r: String(memberCount), t: String(tasks.length),
-        /* 第 114 轮（一轮走查 P1-2）：口径跟任务桶一致，用「已完」不再用「已答」，避免同屏 0 已答 / 1 已完打架。 */
-        a: String(counts.closed), n: String(counts.needs_you),
-      });
+      var summary;
+      if (sc.kind === "room") {
+        summary = cmdTp("cmdScope", {
+          r: String(memberCount), t: String(tasks.length),
+          /* 第 114 轮（一轮走查 P1-2）：口径跟任务桶一致，用「已完」不再用「已答」，避免同屏 0 已答 / 1 已完打架。 */
+          a: String(counts.closed), n: String(counts.needs_you),
+        });
+      } else {
+        /* 第 120 轮（走查 W-07）：全局概览说「几个群」，不说「0 位成员」。 */
+        var seenSumRoom = {};
+        var sumRoomN = 0;
+        for (var sr = 0; sr < tasks.length; sr++) {
+          var srid = String((tasks[sr] && tasks[sr].room_id) || "");
+          if (srid && !seenSumRoom[srid]) { seenSumRoom[srid] = 1; sumRoomN += 1; }
+        }
+        summary = cmdTp("cmdScopeAll", {
+          r: String(sumRoomN), t: String(tasks.length),
+          a: String(counts.closed), n: String(counts.needs_you),
+        });
+        /* 顺带补一句成员并集，别让指标卡写着 5、副标题里完全没提。 */
+        if (memberCount) summary = cmdTp("cmdScopeAllWithMembers", { g: String(sumRoomN), r: String(memberCount), t: String(tasks.length), a: String(counts.closed), n: String(counts.needs_you) });
+      }
       /* 顶栏副标题和总览卡必须说同一个团队、同一组数字。
          左边的群可以切 team，顶部若还写实际聊天群，就会出现「顶栏一个群、
          卡片另一个群」的分裂。 */

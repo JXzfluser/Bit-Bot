@@ -873,4 +873,9 @@ contextBridge.exposeInMainWorld("bitbot", {
     subscribe: (handler, opts) => runtimeClient.subscribe(handler, opts),
     health: () => runtimeClient.health(),
   },
+  /* 第 120 轮（走查 W-01）：本地桌面（不连 runtime）时的需求台兜底。
+     显式单独一条通道：不冒充 runtime，调用方自己决定 runtime 不可用时才走它。 */
+  issueDesk: {
+    call: (method, ...args) => invoke("bitbot:issueDesk:call", { method, args }),
+  },
 });

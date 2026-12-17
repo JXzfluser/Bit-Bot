@@ -464,10 +464,10 @@ const tt = (key, zh) => {
     const f = document.createElement("div");
     f.id = "v16-settings-foot";
     f.className = "v16-settings-foot";
-    f.textContent = "v0.1.0 · " + tt("v16LocalWorkspace", "本地工作区");
+    f.textContent = "v0.1.0";
     f.dataset.v16Foot = "1";
     window.addEventListener("bitbot:lang", () => {
-      try { f.textContent = "v0.1.0 · " + tt("v16LocalWorkspace", "本地工作区"); } catch (_) {}
+      try { f.textContent = "v0.1.0"; } catch (_) {}
     });
     settingsTabsEl.appendChild(f);
   }

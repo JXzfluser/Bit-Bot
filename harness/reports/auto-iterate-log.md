@@ -5384,3 +5384,25 @@ check_harness            128/0
 - 真机对账证据：`north_star.js --json` readiness ready=11、not_ready=2（两篇 `draft_box_removed`）；`wx.js insight` 板行「可推箱 11 篇（在稿 13 篇，其中没配图 2 篇）」，13−11=2 与北极星 not_ready 一致；`wx.js plan` 规则行「本机可推箱 11 篇…另有 2 篇在稿未就绪…不算待发。」两榜同一谓词，口径收口。
 - 验证：`prove_wx_insight` 17/0；`eval_wechat --all` PASS；`harness_audit` 47/0；`check_harness` 128/0；`gate --all` 65/66（/tmp/moon-full 工具链；仅既存 `prove_publish_handoff_ops` 孤儿 tmxq96yhq）；`moon test` 460/460。
 - 未完成 / 下一轮：gap 候选 why 文案仍用「待发稿 cards=0」旧称谓，语义指无图在稿，下一轮可顺手对齐；#22 需求卡行为级门禁、#24 未跟踪模块入库、#47 脚本 PATH moon 雷仍延后；token_parity/D-C-03/sidebar_adapt 首态属门禁健康轮；孤儿 tmxq96yhq 待产品拍板。
+
+## 第 120 轮（2026-12-17）：新用户首次本地操作全链路走查 W-01~W-16 深度优化
+- 结论：上一轮 119 轮待发口径收口已提交 `ba69f35c`；本轮按 WorkBuddy 走查文档《BitBot-新用户首次本地操作全链路走查体验文档-2026-12-17》16 条（W-01~W-16）逐项修复，两条 A 级阻断均已真机闭环：W-01 需求台本地兜底真因是 Electron 主进程 `process.execPath` 是 Electron 本体，spawn 出去的 CLI 被当桌面 App 再起一遍、stdout 混入日志导致 JSON 解析失败——补 `ELECTRON_RUN_AS_NODE=1` 后真机显示「1 在办」；W-02 连接应用可添加组置顶且点飞书「添加」真机成功（可添加 5→4 / 已连接 7→8，toast「飞书 已添加」）。全量门禁 65/66（仅既存孤儿 `prove_publish_handoff_ops`），eval/audit/check/moon test 全绿。
+- 产品判断（PM 视角候选）：A 只补文案（价值低）；B 只修两条 A 级阻断（证据强但首屏体验仍散）；C 走查 16 条按「阻断 → 首屏 → 日常高频 → 术语」全量修并真机复验（用户价值高：这是新用户第一次打开看到的一切；证据强：走查文档逐条有截图/复现；成本中；风险中：文案替换可能碰门禁断言，已逐条同步；可验证：真机采样 + 门禁）。选 C，砍掉纯装饰项，不做 W-16 全量术语替换（仅做最刺眼的三处）。
+- 具体改动：
+  1. **W-01 需求台**：`main.js` 新增 `issueDeskRunCli(argv,ms)`（spawn `process.execPath` 跑 `scripts/issue_loop.js`，cwd 仓库根，剥离 `BITBOT_*` 环境变量，**`ELECTRON_RUN_AS_NODE=1`**，默认超时 120s）与 `ipcMain.handle("bitbot:issueDesk:call")`（issue.list/get/open/claim/close/patrol，close 超时 900s）；`preload.js` 新增 `issueDesk.call`；`index.html` 需求台新增 `issueCall(method,...args)`（runtime 可用走 runtime，否则走本地 IPC），错误态改白话「暂时没读到需求 / 可能是刚启动还没准备好。稍等一下再试——你的对话不会丢。」+「重试」按钮（三语）。
+  2. **W-02 连接应用**：`hosts/shared/host_ffi.js` 安装分支 `PLUGIN_NS` 补 `plugin-feishu/dingtalk/wecom/slack/gmail`（原来点添加即静默失败）；`index.html` 添加/卸载判定改为 `r.ok && !r.refused`，成功弹 toast；「可添加」组提到「已连接」前面。
+  3. **W-03/09/15 引导卡**：副标题改白话「和一群分工的 Bot 一起，把公众号从选题写到发布。」+「不知道从哪开始？点下面一个场景包，或直接说你想做什么。」；「成功标准」改折叠 `<details>`、兜底改白话；发布前核对块折叠；引导卡压缩到 508px（实测可视 706px 一屏放下）；＋ 菜单加「再看一次新手引导」（三语）。
+  4. **W-04 输入区文案**：三语 `composerMoreIssue` →「把这段话变成需求」；联网搜索 title 改「联网搜索：本轮会不会真的去搜网」，状态改「开/关」并加分隔冒号。
+  5. **W-05 启动文案**：`正在启动 MoonBit…` → `正在准备…`；副标改「桌面 AI 助手 · 就在这台电脑上干活」。
+  6. **W-06 空发送**：空内容点发送弹 toast「先说点什么吧，再点发送」并聚焦输入框；发送键空态 `.is-empty` opacity .38（实测通过）。
+  7. **W-07 指挥台口径**：全局 scope 成员数改所有群成员并集；概览「3 个群 · 5 位成员 · 11 件事 · 10 件已完 · 1 件待你」；`room-xxx` 不再露出（duty 行、任务卡 `cmd-card-room` 都兜底「未命名群」——**后半处本轮真机截图后发现并补**）；`@daily` 等 cron 映射「每天/每小时/每周/每月」；归档标签改「只留记录 · 聊天原文已清理」；「其他定时任务」去内部词。
+  8. **W-08 路径文案**：全部「设置 → 凭证 → …」→「设置 → 模型与凭证 → …」（三语），`main.js` 联网搜索提示同步。
+  9. **W-10 权限白话**：设置「电脑操作权限」顶部加一段白话说明「Bot 替你在电脑上做事…之前，默认都会先问你一声…」。
+  10. **W-11 消息操作条**：按钮由纯图标改「图标 + 文字」（回复/反应/重新生成/复制/删除）；删除二步确认（第一次点变「确认删除？」，4 秒未再点复位）；真机实测 4 条消息操作条全部带中文标签。
+  11. **W-12 指挥台双输入框**：卡片里有回答/插话输入框时隐藏底部 dock（`:has(#cmd-detail .cmd-input)`），实测 dock 高 0。
+  12. **W-13 左轨标签**：恢复「图标 + 9px 中文小字」，48×44（需与引用壳层同权重 `body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y)` 才生效，已写进 CSS 注释）。
+  13. **W-14 设置开发者信息**：页脚版本只留 `v0.1.0`；「从旧版导入数据（没有旧版可忽略）」；提示改「旧版 Bit Bot / Grok Bot」。
+  14. **门禁断言同步**：`prove_issue_desk.js` D41d/D33、`prove_sidebar_summary.js` D15 放宽匹配新的本地兜底调用与文案。
+- 真机复验（2026-12-17，本地 Electron CDP 9231，重启 pid 4157）：需求台首屏 `sbi-count="1 在办"`、`imErrHidden=true`、主列表 1 行（`shots/2026-12-17-r120-issue-desk-ok.png`）；连接应用弹窗「可添加·5」置顶、点飞书后「可添加·4 / 已连接·8」+ toast「飞书 已添加」（`...-connect-apps.png`）；引导卡 `wH=508, wBottom=572 < logBottom=760, scrollH=clientH=706, fits=true`（`...-welcome-fits.png`）；指挥台概览「3 个群 · 5 位成员 · 11 件事 · 10 件已完 · 1 件待你」、dock=0、页面无 `room-` 泄漏（`...-command-center.png`）；左轨前 5 项 `48×44 / 9px / display:block`（`...-rail-labels.png`）；空发送 toast「先说点什么吧，再点发送」、`.is-empty` opacity 0.38；消息操作条「↩回复 😊反应 ↺重新生成 ⧉复制 🗑删除」。
+- 验证：`node scripts/gate.js --all` **65/66**（唯一红：既存 `prove_publish_handoff_ops` 孤儿 tmxq96yhq，与 119 轮同）；`node scripts/eval_wechat.js --all` EVAL PASS；`node scripts/harness_audit.js` PASS=47 FAIL=0；`node scripts/check_harness.js` PASS=128 FAIL=0；`moon test` 460/460；专项：`prove_issue_desk` 140/0、`prove_sidebar_summary` 47/0、`prove_copy_contract` 15/0（三语各 2067 键一致）、`prove_app_rail` 14/0、`prove_command_panel`、`prove_command_task_control`、`prove_agency_qa_verdict`、`e2e_desktop_*` 均在 gate 全绿。
+- 未完成 / 下一轮：① W-16 术语密度只做了欢迎卡与指挥台最刺眼几处，「闸口/五棒/交接/选题→Brief→成稿→…」等仍在需求卡与 Bot 首屏回复里，下轮系统收口（注意 `prove_issue_desk` D44b 断言空态静态文案含两句原文，改时同步）；② W-07「任务推进 已完 10 vs 任务行 0/1」计数口径未处理——概览「已完」是任务数、任务行「已完 0/1」是步骤数，建议任务行改「步骤 1/3」或概览改「10 件已完」，二选一让产品拍板；③ 孤儿 `tmxq96yhq` 仍待拍板；④ 本地真机仍以 dev-app 运行，`hosts/shared/host_ffi.js` 改动在打包版需重建后生效。

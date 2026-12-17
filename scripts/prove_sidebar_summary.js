@@ -336,7 +336,7 @@ function cdpList() {
 {
   const idx = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
   const hasDetail = /<div id="im-detail" class="im-detail" hidden><\/div>/.test(idx);
-  const viaRuntime = /rt\.call\("issue\.get", n\)/.test(idx);
+  const viaRuntime = (/rt\.call\("issue\.get", n\)|issueCall\("issue\.get", n\)/).test(idx);
   const headYield = /const headBox = document\.querySelector\("#issues-main \.im-h"\);/.test(idx);
   const backRestore = /if \(headBox\) headBox\.hidden = false;/.test(idx);
   const fold = /imClosedBtn\.addEventListener\("click"/.test(idx);

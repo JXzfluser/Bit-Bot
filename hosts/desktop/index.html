@@ -326,7 +326,7 @@
     </div>
   </aside>
   <div id="main">
-    <pre id="banner" data-i18n="booting">正在启动 MoonBit…</pre>
+    <pre id="banner" data-i18n="booting">正在准备…</pre>
     <div id="approval">
       <div class="title" id="approval-title" data-i18n="approvalTitle">需要审批</div>
       <div class="detail" id="approval-detail"></div>
@@ -621,7 +621,7 @@
              第 107 轮（走查 P1-7）：常规页是给新用户看的，竞品迁移工具不该铺在最上面。
              收进折叠的「从旧版 Grok Bot 迁移」，不删能力。 -->
         <details class="st-adv-details" id="gi-details">
-          <summary data-i18n="giAdvSummary">从旧版 Grok Bot 迁移数据（可选）</summary>
+          <summary data-i18n="giAdvSummary">从旧版导入数据（没有旧版可忽略）</summary>
           <div class="gp-row" style="align-items:center;margin-top:8px">
             <button type="button" class="bb-btn bb-btn-sm" id="gi-open" data-i18n="giOpen">从 Grok 搬过来…</button>
             <span class="st-note" style="margin:0" data-i18n="giOpenHint">读本机已安装的 Grok Bot，把 Bot、群和对话搬进来。不联网、不登录。</span>
@@ -630,6 +630,9 @@
       </div>
       <div id="st-computer" class="settings-tab settings-tab-pane" style="display:none">
         <div class="st-title" data-i18n="tabComputer">电脑与权限</div>
+        <!-- 第 120 轮（走查 W-10）：新用户进这页先看到「跟随/自动允许/先询问」很懵。
+             开头先用一句话说清这套开关是干嘛的，再往下才是工程口径的细则。 -->
+        <div class="st-note" id="st-computer-plain" data-i18n="stComputerPlain">Bot 替你在电脑上做事（跑命令、点软件、发消息）之前，默认都会先问你一声。下面的开关决定还问不问、放多大权；拿不准就保持默认，随时能改回来。</div>
         <!-- 移动端远程控制 = 这台电脑的配对/被控入口，属于"电脑"这一域。
              原来只在账户弹层里，跟"设置"域和侧栏入口重叠；挪到这里后
              账户弹层只管账号，"我去哪"只有域栏和设置页两个出口。 -->
@@ -1465,7 +1468,7 @@
                 <div class="bm-row-tx"><b data-i18n="bmFactCred">凭据</b><small id="bm-fact-cred" data-i18n="bmFactCredNone">还没有存过。</small></div>
               </div>
               <div class="bm-row">
-                <div class="bm-row-tx"><b data-i18n="bmFactWhere">完整字段在哪</b><small data-i18n="bmFactWhereHint">加签密钥、回调 Token 这类高级项在 设置 → 凭证 → 国内通信渠道 里，和这里是同一份配置。</small></div>
+                <div class="bm-row-tx"><b data-i18n="bmFactWhere">完整字段在哪</b><small data-i18n="bmFactWhereHint">加签密钥、回调 Token 这类高级项在 设置 → 模型与凭证 → 国内通信渠道 里，和这里是同一份配置。</small></div>
                 <button type="button" id="bm-open-connect" class="bb-btn bb-btn-sm" data-i18n="bmOpenConnect">去填写</button>
               </div>
             </section>
@@ -1768,7 +1771,7 @@
     <div id="log">
       <div id="welcome">
         <div class="w-brand">Bit Bot</div>
-        <div class="w-line" data-i18n="welcomeLine">桌面 AI 助手 · MoonBit 内核 · DeepSeek 大脑</div>
+        <div class="w-line" data-i18n="welcomeLine">桌面 AI 助手 · 就在这台电脑上干活</div>
         <div class="w-hint" data-i18n="welcomeHint">今晚一篇、内容周，或者排查事故。点一下就开跑。</div>
         <div id="welcome-cfg" style="margin-top:16px;display:none">
           <button type="button" id="welcome-cfg-btn" class="bb-btn bb-btn-primary" data-i18n="welcomeCfg">配置 DeepSeek / 渠道凭证</button>
@@ -2362,14 +2365,14 @@
           <span class="cm-hold" aria-hidden="true"></span>
         </button>
         <div class="cm-more-label" data-i18n="cmMoreActions">更多</div>
-        <button type="button" id="issue-from-draft" class="cm-btn cm-more-item" role="menuitem" title="把正在打的这段话提成需求，带进需求台" data-i18n-title="composerTitleIssue" data-i18n-aria="composerTitleIssue">
+        <button type="button" id="issue-from-draft" class="cm-btn cm-more-item" role="menuitem" title="把正在打的这段话变成一个需求，带进需求台" data-i18n-title="composerTitleIssue" data-i18n-aria="composerTitleIssue">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4h8a2 2 0 0 1 2 2v14l-3-2-3 2-3-2-3 2V6a2 2 0 0 1 2-2z"/><path d="M9.5 9h5M9.5 12.5h3.5"/></svg>
           <span data-i18n="composerMoreIssue">提成需求</span>
         </button>
-        <button type="button" id="web-search-toggle" class="cm-btn cm-toggle cm-more-item" role="menuitemcheckbox" aria-checked="false" aria-pressed="false" title="联网搜索（本轮是否会真的检索网页）" data-i18n-title="composerTitleWebSearch" data-i18n-aria="composerAriaWebSearch">
+        <button type="button" id="web-search-toggle" class="cm-btn cm-toggle cm-more-item" role="menuitemcheckbox" aria-checked="false" aria-pressed="false" title="联网搜索：本轮会不会真的去搜网" data-i18n-title="composerTitleWebSearch" data-i18n-aria="composerAriaWebSearch">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3.5 12h17M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/></svg>
           <span data-i18n="composerMoreWeb">联网搜索</span>
-          <span class="cm-state cm-more-state" data-i18n="toggleOff">关闭</span>
+          <span class="cm-state cm-more-state" data-i18n="toggleOff">关</span>
         </button>
       </div>
       <button type="button" id="voicechat-btn" class="cm-btn" title="语音对话（用语音和 Bot 交流）" aria-label="语音对话" data-i18n-title="composerTitleVoiceChat" data-i18n-aria="composerAriaVoiceChat">
@@ -2526,7 +2529,7 @@
           composerWebSearch = !composerWebSearch;
           wst.setAttribute("aria-pressed", composerWebSearch ? "true" : "false");
           const state = wst.querySelector(".cm-state");
-          if (state) state.textContent = composerWebSearch ? "已开启" : "关闭";
+          if (state) state.textContent = composerWebSearch ? "开" : "关";
           try {
             if (window.bitbot && window.bitbot.settings && window.bitbot.settings.set) {
               window.bitbot.settings.set({ search_default: composerWebSearch });
@@ -2595,7 +2598,7 @@
           const on = wst.getAttribute("aria-pressed") === "true";
           wst.setAttribute("aria-checked", on ? "true" : "false");
           const st = wst.querySelector(".cm-state");
-          if (st) st.textContent = on ? "已开启" : "关闭";
+          if (st) st.textContent = on ? "开" : "关";
         };
         wst.addEventListener("click", () => setTimeout(sync, 0));
         sync();
@@ -4798,13 +4801,36 @@
     // 走 i18n 静态扫描，切语言时 title 跟着换）——按钮本体不能再挂 data-i18n，
     // 那条扫描会直接把 textContent 改写成文字，图标就被冲掉了。
     function iconActionBtn(glyph, i18nKey) {
+      /* 第 120 轮（走查 W-11）：原来只有 ↩ 😊 ⧉ 🗑 ↺ 五个纯符号，猜不出干嘛的。
+         现在图标旁带文字标签：回复 / 反应 / 复制 / 重新生成 / 删除；title 照旧。 */
       const b = document.createElement("button");
       b.type = "button";
       b.dataset.i18nTitle = i18nKey;
       b.title = wavegT(i18nKey);
       b.setAttribute("aria-label", wavegT(i18nKey));
-      b.textContent = glyph;
+      const g = document.createElement("span");
+      g.className = "ma-g";
+      g.setAttribute("aria-hidden", "true");
+      g.textContent = glyph;
+      const l = document.createElement("span");
+      l.className = "ma-l";
+      l.dataset.i18n = i18nKey;
+      l.textContent = wavegT(i18nKey);
+      b.append(g, l);
       return b;
+    }
+    /* 改图标/标签都走这里：按钮里现在是两个 span，直接写 textContent 会把标签冲掉。
+       注意：iconActionBtn 的 data-i18n 挂在 span 上，切语言时静态扫描回填的是标签。 */
+    function setActionGlyph(btn, glyph) {
+      const g = btn && btn.querySelector(".ma-g");
+      if (g) g.textContent = glyph;
+      else if (btn) btn.textContent = glyph;
+    }
+    function setActionLabel(btn, text) {
+      const l = btn && btn.querySelector(".ma-l");
+      if (l) l.textContent = text;
+      else if (btn) btn.textContent = text;
+      if (btn) { btn.title = text; btn.setAttribute("aria-label", text); }
     }
     // Wave M38 的复制逻辑抽成按钮工厂：DM 操作条和群消息 copy-only 条共用
     // 同一段 clipboard / execCommand 回退，不养两份。
@@ -4829,10 +4855,10 @@
           }
         } catch (_) { ok = false; }
         // 图标条的反馈也是图标：✓ 成功 / ✗ 失败，文字进 title（读屏可达）。
-        cp.textContent = ok ? "✓" : "✗";
+        setActionGlyph(cp, ok ? "✓" : "✗");
         cp.title = wavegT(ok ? "copyDone" : "copyFailed");
         setTimeout(() => {
-          cp.textContent = "⧉";
+          setActionGlyph(cp, "⧉");
           cp.title = wavegT("copyAction");
         }, 1200);
       });
@@ -4902,15 +4928,33 @@
          内部会用），缺的只是用户主动删的入口。删完立刻把这一行从 DOM 摘掉，
          会话列表由 main 的 sessions-changed 广播刷新；失败不假装成功。 */
       const dl = iconActionBtn("🗑", "deleteAction");
+      /* 第 120 轮（走查 W-11）：删除是破坏性动作，原来一点就删。
+         现在先变成「确认删除？」，4 秒内再点一次才删，超时自己退回。 */
+      let delArmTimer = null;
       dl.addEventListener("click", async () => {
         if (!window.bitbot || !window.bitbot.messages || !window.bitbot.messages.delete) return;
+        if (dl.dataset.armed !== "1") {
+          dl.dataset.armed = "1";
+          dl.classList.add("is-confirming");
+          setActionLabel(dl, wavegT("deleteConfirm") || "确认删除？");
+          if (delArmTimer) clearTimeout(delArmTimer);
+          delArmTimer = setTimeout(() => {
+            delete dl.dataset.armed;
+            dl.classList.remove("is-confirming");
+            setActionLabel(dl, wavegT("deleteAction") || "删除");
+          }, 4000);
+          return;
+        }
+        if (delArmTimer) { clearTimeout(delArmTimer); delArmTimer = null; }
+        delete dl.dataset.armed;
+        dl.classList.remove("is-confirming");
         const res = await window.bitbot.messages
           .delete({ sessionId: activeSessionId, entryId: el.dataset.mid })
           .catch(() => null);
         if (!res || !res.ok) {
-          dl.textContent = "✗";
+          setActionGlyph(dl, "✗");
           dl.title = wavegT("deleteFailed");
-          setTimeout(() => { dl.textContent = "🗑"; dl.title = wavegT("deleteAction"); }, 1200);
+          setTimeout(() => { setActionGlyph(dl, "🗑"); dl.title = wavegT("deleteAction"); }, 1200);
           return;
         }
         el.remove();
@@ -4925,8 +4969,7 @@
       if (el.dataset.regenerating === "1") return;
       el.dataset.regenerating = "1";
       const btn = el.querySelector('[data-act="regenerate"]');
-      const original = btn ? btn.textContent : "";
-      if (btn) { btn.disabled = true; btn.textContent = wavegT("regenerating"); }
+      if (btn) { btn.disabled = true; setActionLabel(btn, wavegT("regenerating")); btn.dataset.busy = "1"; }
       try {
         const r = await window.bitbot.messages.regenerate({ sessionId: activeSessionId, entryId: mid });
         if (r && r.ok) {
@@ -4944,11 +4987,11 @@
             }
           }
         } else {
-          if (btn) { btn.disabled = false; btn.textContent = original; }
+          if (btn) { btn.disabled = false; setActionLabel(btn, wavegT("regenerateAction")); delete btn.dataset.busy; }
           addMsg("assistant", wavegT("regenerateFailed") + " · " + ((r && r.error) || "unknown"));
         }
       } catch (e) {
-        if (btn) { btn.disabled = false; btn.textContent = original; }
+        if (btn) { btn.disabled = false; setActionLabel(btn, wavegT("regenerateAction")); delete btn.dataset.busy; }
         addMsg("assistant", wavegT("regenerateFailed") + " · " + String(e && e.message ? e.message : e));
       }
       if (el && el.dataset) delete el.dataset.regenerating;
@@ -12738,22 +12781,25 @@
             return s ? (t + " → " + s) : t;
           })
         : [
-            "今晚一篇 → 草稿箱有凭证行",
-            "内容周 → 棒间有【交接】且 ≥1 篇待发",
-            "事故 → 指出卡点 + 今晚一刀",
+            "今晚一篇 → 草稿箱里有一篇能直接审的稿子",
+            "内容周 → 一周的选题和稿子排好，至少 1 篇等你发",
+            "事故 → 说清卡在哪 + 今晚先改哪一件",
           ];
+      /* 第 120 轮（走查 W-03/W-09）：成功标准默认折起来，只留一行可点；
+         原来三条清单把卡撑到 795px，#log 可视只有 706px，下半张直接被裁掉。 */
       const metricsHtml =
-        '<div class="wc-metrics-head">成功标准</div>' +
+        '<details class="wc-success-d"><summary class="wc-metrics-head">成功标准 · 点开看每个场景会做到哪</summary>' +
         '<ul class="wc-metrics-list">' +
         metricItems.map((s) => "<li>" + esc(s) + "</li>").join("") +
-        "</ul>";
+        "</ul></details>";
       return (
         '<div id="welcome">' +
         '<div class="w-greeting" role="status">' + wavegT(greet) + '</div>' +
         '<section id="welcome-card" aria-label="开始对话">' +
         '<div class="wc-head">' +
         '<div class="wc-title">今天想做什么？</div>' +
-        '<div class="wc-sub">L1 看板 → L2 发一篇 → L3 回填阅读；场景包仍可用。</div>' +
+        '<div class="wc-sub">和一群分工的 Bot 一起，把公众号从选题写到发布。</div>' +
+        '<div class="wc-sub wc-sub-step">不知道从哪开始？点下面一个场景包，或直接说你想做什么。</div>' +
         '<button type="button" id="welcome-x" class="wc-x" aria-label="关闭">×</button>' +
         '</div>' +
         '<div class="wc-primary">' +
@@ -12842,15 +12888,15 @@
             return s ? (t + " → " + s) : t;
           })
         : [
-            "今晚一篇 → 草稿箱有凭证行",
-            "内容周 → 棒间有【交接】且 ≥1 篇待发",
-            "事故 → 指出卡点 + 今晚一刀",
+            "今晚一篇 → 草稿箱里有一篇能直接审的稿子",
+            "内容周 → 一周的选题和稿子排好，至少 1 篇等你发",
+            "事故 → 说清卡在哪 + 今晚先改哪一件",
           ];
       el.innerHTML =
-        '<div class="wc-metrics-head">成功标准</div>' +
+        '<details class="wc-success-d"><summary class="wc-metrics-head">成功标准 · 点开看每个场景会做到哪</summary>' +
         '<ul class="wc-metrics-list">' +
         items.map((s) => "<li>" + esc(s) + "</li>").join("") +
-        "</ul>";
+        "</ul></details>";
     }
 
     async function fillWelcomeGate() {
@@ -12888,12 +12934,16 @@
             const color = c && c.ok ? "var(--ok, #1a7f37)" : "var(--danger, #b42318)";
             return '<div style="color:' + color + '">' + mark + " " + escHtml(String((c && c.label) || "")) + "</div>";
           }).join("");
+          /* 第 120 轮（走查 W-03）：核对清单原来整段摊开占 ~300px，把引导卡顶出首屏。
+             现在默认只留一行摘要，点开才看逐项。 */
+          const verdictRaw = String(rc.verdict || "");
+          const verdictPlain = /^pass$/i.test(verdictRaw) ? "都过了" : "还差几项";
           rcHtml =
-            '<div style="margin-top:8px;padding:8px 10px;border:1px solid var(--line);border-radius: var(--radius-md);background:var(--panel,transparent)">' +
-            '<div style="font-weight: var(--fw-600);font-size: var(--fs-12)">【现实核对】' + escHtml(String(rc.verdict || "NEEDS WORK")) + "</div>" +
+            '<details class="wc-rc-d" style="margin-top:8px;padding:6px 10px;border:1px solid var(--line);border-radius: var(--radius-md)">' +
+            '<summary style="cursor:pointer;font-weight: var(--fw-600);font-size: var(--fs-12)">发布前核对：' + verdictPlain + "（点开看）</summary>" +
             (rc.reason ? '<div style="color:var(--muted);font-size: var(--fs-12);margin:4px 0 6px">' + escHtml(String(rc.reason)) + "</div>" : "") +
             rows +
-            "</div>";
+            "</details>";
         }
         box.style.display = "block";
         box.dataset.copyTitle = copyTitle || "";
@@ -17489,7 +17539,7 @@
     apTile("ap-app-support", () => apSupport?.click());
     const apSignout = document.getElementById("ap-signout");
     if (apSignout) apSignout.addEventListener("click", () => {
-      accountPlaceholder("本地单账户版本暂不支持登出；如需清空请从设置 → 凭证删除密钥。");
+      accountPlaceholder("本地单账户版本暂不支持登出；如需清空请从设置 → 模型与凭证 里删除密钥。");
     });
     const credBtn = document.getElementById("cred-settings-btn");
     if (credBtn) {
@@ -18994,7 +19044,7 @@
     if (bmEls.openConnect) {
       bmEls.openConnect.addEventListener("click", () => {
         bmClose();
-        /* 完整字段在 设置 → 凭证 → 国内通信渠道；那里才是写盘口子（保存并热加载）。 */
+        /* 完整字段在 设置 → 模型与凭证 → 国内通信渠道；那里才是写盘口子（保存并热加载）。 */
         openProductCredentials("完整字段在「国内通信渠道」：填完点「保存并热加载」写入");
         const cn = document.getElementById("ca-cn-channels");
         if (cn && cn.scrollIntoView) setTimeout(() => cn.scrollIntoView({ block: "center" }), 60);
@@ -21146,8 +21196,11 @@
           add.disabled = true;
           add.textContent = wavegT("caAdding");
           const r = await window.bitbot.plugins.op({ action: "install", plugin_id: plugin.id });
-          if (r && r.ok) {
+          /* 第 120 轮（走查 W-02）：Host 拒装时回的是 ok:true + refused:true，
+             原来只判 r.ok ⇒ 走成功分支弹「已添加」，列表其实没变，看着像静默失败。 */
+          if (r && r.ok && !r.refused) {
             caMsg(wavegT("caInstalled").replace("{p}", shownName));
+            try { if (typeof cmdToast === "function") cmdToast(shownName + " 已添加", "ok"); } catch (_) {}
             await refreshConnectApps();
           } else {
             add.disabled = false;
@@ -21197,7 +21250,7 @@
           uninstall.disabled = true;
           const r = await window.bitbot.plugins.op({ action: "uninstall", plugin_id: plugin.id });
           uninstall.disabled = false;
-          if (r && r.ok) {
+          if (r && r.ok && !r.refused) {
             caMsg(wavegT("caUninstalled").replace("{p}", shownName));
             await refreshConnectApps();
           } else {
@@ -21393,14 +21446,16 @@
       }
       const installed = list.filter((p) => p.installed);
       const available = list.filter((p) => !p.installed);
-      if (installed.length) {
-        box.appendChild(
-          caSectionEl("__on", wavegT("caGroupConnected").replace("{n}", String(installed.length)), installed, Infinity),
-        );
-      }
+      /* 第 120 轮（走查 W-02）：新手点开连接应用是来「添加」的，可添加组原来排在
+         7 个已连接下面，首屏只看到已经连好的、找不到入口。可添加在前，已连接收后面。 */
       if (available.length) {
         box.appendChild(
           caSectionEl("__off", wavegT("caGroupAvailable").replace("{n}", String(available.length)), available, CA_AVAILABLE_LIMIT),
+        );
+      }
+      if (installed.length) {
+        box.appendChild(
+          caSectionEl("__on", wavegT("caGroupConnected").replace("{n}", String(installed.length)), installed, Infinity),
         );
       }
       if (scroller) scroller.scrollTop = keepY;
@@ -23224,7 +23279,7 @@
         cmMoreActions: "更多",
         composerMoreUpload: "上传文件",
         composerMoreShot: "截图作为附件",
-        composerMoreIssue: "提成需求",
+        composerMoreIssue: "把这段话变成需求",
         composerMoreWeb: "联网搜索",
         composerTitleResizeHint: "拖拽调整输入框高度（双击复位）",
         composerTitleScreenshot: "截图：点一下框选；按住 0.5 秒或 ⌥ 点按抓整屏（Esc 取消）",
@@ -23347,7 +23402,7 @@
         bmFactCredSome: "已存在本地配置（{m}），界面只显示尾号。",
         bmFactCredWechat: "微信这一侧没有可存的机器人凭据。",
         bmFactWhere: "完整字段在哪",
-        bmFactWhereHint: "加签密钥、回调 Token 这类高级项在 设置 → 凭证 → 国内通信渠道 里，和这里是同一份配置。",
+        bmFactWhereHint: "加签密钥、回调 Token 这类高级项在 设置 → 模型与凭证 → 国内通信渠道 里，和这里是同一份配置。",
         bmOpenConnect: "去填写",
         bmUnbind: "解除关联",
         bmUnbindHint: "从这台桌面删掉这个渠道的凭据，随时可以重新扫码。",
@@ -23370,6 +23425,7 @@
         chats: "会话",
         bots: "Bot 列表",
         newBot: "新建 Bot",
+        newGuide: "再看一次新手引导",
         createBot: "新建 Bot",
         bcNamePh: "名称（如 Piper）",
         bcJobPh: "职责（如「产品性能」）",
@@ -23388,11 +23444,11 @@
         mkTabAgents: "Bot 模板",
         runbookConfirmBtn: "再点一次，确认开跑",
         caCrossCnTitle: "钉钉 / 飞书 / 企微 的 Webhook、Token 在哪填？",
-        caCrossCnDesc: "完整字段在「设置 → 凭证 → 国内通信渠道」，和这里是同一份配置。",
+        caCrossCnDesc: "完整字段在「设置 → 模型与凭证 → 国内通信渠道」，和这里是同一份配置。",
         caCrossCnBtn: "去设置填写",
         settingsCnGoConnect: "在「连接应用」里查看应用目录",
         v16TeamMembers: "团队成员",
-        riBotDutyLink: "Bot 级定时任务（含未归属团队）在指挥台 →",
+        riBotDutyLink: "其他定时任务在指挥台 →",
         roomMoreWays: "更多方式与示范话术",
         roomAltReplyHint: "也可以直接在下面回复一句，或点右侧「重新执行」。",
         langSoonNote: "English / 繁體中文 尚未翻全，暂时隐藏，避免半中半英。",
@@ -23726,8 +23782,9 @@
         sbiNoneTitle: "暂无在办需求",
         sbiClosedN: "已关 {n} 条",
         sbiNoRuntime: "运行时还没连上",
-        sbiLoadErr: "读不到需求列表",
-        imErrHint: "列表不是空的：运行时没连上或暂时读不到。点左上角刷新重试。",
+        sbiLoadErr: "暂时没读到需求",
+        imErrHint: "可能是刚启动还没准备好。稍等一下再试——你的对话不会丢。",
+        imRetry: "重试",
         sbiLoading: "读取中…",
         giTitle: "从 Grok 搬过来",
         giSub: "读本机已安装的 Grok Bot，把 Bot、群和对话搬进来。不联网、不登录，数据不出这台机器。",
@@ -23736,7 +23793,7 @@
         giApply: "开始迁移",
         giGroupData: "数据",
         giOpen: "从 Grok 搬过来…",
-        giOpenHint: "读本机已安装的 Grok Bot，把 Bot、群和对话搬进来。不联网、不登录。",
+        giOpenHint: "从这台电脑上的旧版 Bit Bot / Grok Bot 导入 Bot、群和对话。不联网、不登录。",
         giBots: "Bot",
         giRooms: "群",
         giSessions: "对话",
@@ -23850,7 +23907,8 @@
         findNoHits: "没有匹配",
         findCount: "{i}/{n}",
         toBottom: "回到底部",
-        deleteAction: "删除这条消息",
+        deleteAction: "删除",
+        deleteConfirm: "确认删除？",
         artifactGone: "产物已不在本机：{n}",
         canvasOpenBtn: "🖼 画布",
         canvasTitle: "画布",
@@ -24007,7 +24065,8 @@
         cmdCancel: "刹停",
         cmdDuty: "定时任务",
         cmdDutyEmpty: "还没有定时任务。可以先建一个。",
-        cmdDutyHostGroup: "Bot 定时任务（未归属团队）",
+        cmdDutyHostGroup: "其他定时任务",
+        cmdDutyUntitled: "定时任务",
         cmdNotDelivered: "未完成",
         cmdDutyConfig: "管理",
         cmdDutyPickRoom: "选择团队",
@@ -24022,7 +24081,7 @@
         cmdArchivedBadge: "已归档",
         cmdReview: "复盘",
         cmdReviewEmpty: "还没有完成的批次",
-        cmdArchived: "仅记录 · 转录已滚出",
+        cmdArchived: "只留记录 · 聊天原文已清理",
         cmdSwap: "换人",
         cmdSwapped: "已换人。下一棒会接手。",
         cmdSwapFailed: "没换成:",
@@ -24095,6 +24154,7 @@
         cmdExpand: "展开",
         cmdUnnamedRoom: "未命名群",
         cmdScopeAll: "{r} 个群 · {t} 件事 · {a} 件已完 · {n} 件待你",
+        cmdScopeAllWithMembers: "{g} 个群 · {r} 位成员 · {t} 件事 · {a} 件已完 · {n} 件待你",
         cmdAnsweredBefore: "前 {n} 个问题已答。",
         cmdAfterAnswer: "回答这一问后，流程继续。",
         cmdEmptyWorking: "没有在跑的任务。",
@@ -24287,7 +24347,8 @@
         modelFilterAria: "搜索模型",
         modelMenuNote: "额度用完或服务报错时，会自动换到同一家的另一个模型",
         modelManage: "管理模型与密钥…",
-        toggleOff: "关闭",
+        toggleOff: "关",
+        toggleOn: "开",
         modelDefault: "默认",
         canvasLabel: "画布",
         actionSaveAll: "保存全部",
@@ -24511,14 +24572,14 @@
         usageByModel: "按型号分布",
         usageModelsCount: "个型号",
         usageUnreportedRows: "有 {n} 行未上报 tokens，上面的合计不含这些行。",
-        booting: "MoonBit 内核启动中…",
+        booting: "正在准备…",
         bootReady: "内核就绪 · {{n}} 个模块",
         apGroupApps: "应用与更多",
         apGroupAccount: "账户",
         railMoreTitle: "更多",
         railMoreHint: "低频功能收在这里",
         welcomeHint: "今晚一篇、内容周，或者排查事故。点一下就开跑。",
-        welcomeLine: "桌面 AI 助手 · MoonBit 内核 · DeepSeek 大脑",
+        welcomeLine: "桌面 AI 助手 · 就在这台电脑上干活",
         welcomeMorning: "上午好，我是 Bit Bot。",
         welcomeAfternoon: "下午好，我是 Bit Bot。",
         welcomeEvening: "晚上好，我是 Bit Bot。",
@@ -24652,7 +24713,8 @@
         accountNotSigned: "还没有本机配置 · 填个名字点「启用这份配置」新建一份",
         accountSignedOut: "已停用本机配置「{n}」（凭证保留在本机）。",
         settingsAdvToggle: "高级（调试）",
-        giAdvSummary: "从旧版 Grok Bot 迁移数据（可选）",
+        stComputerPlain: "Bot 替你在电脑上做事（跑命令、点软件、发消息）之前，默认都会先问你一声。下面的开关决定还问不问、放多大权；拿不准就保持默认，随时能改回来。",
+        giAdvSummary: "从旧版导入数据（没有旧版可忽略）",
         credNameLlm: "大模型",
         credNameDingtalk: "钉钉",
         credNameFeishu: "飞书",
@@ -25319,7 +25381,7 @@
         cmMoreActions: "更多",
         composerMoreUpload: "上傳檔案",
         composerMoreShot: "截圖作為附件",
-        composerMoreIssue: "提成需求",
+        composerMoreIssue: "把這段話變成需求",
         composerMoreWeb: "聯網搜尋",
         composerTitleResizeHint: "拖曳調整輸入框高度（雙擊復位）",
         composerTitleScreenshot: "截圖：點一下框選；按住 0.5 秒或 ⌥ 點按抓整屏（Esc 取消）",
@@ -25442,7 +25504,7 @@
         bmFactCredSome: "已存在本機設定（{m}），介面只顯示尾號。",
         bmFactCredWechat: "微信這一側沒有可存的機器人憑據。",
         bmFactWhere: "完整欄位在哪",
-        bmFactWhereHint: "加簽密鑰、回呼 Token 這類進階項在 設定 → 憑證 → 國內通訊管道 裡，和這裡是同一份設定。",
+        bmFactWhereHint: "加簽密鑰、回呼 Token 這類進階項在 設定 → 模型與憑證 → 國內通訊管道 裡，和這裡是同一份設定。",
         bmOpenConnect: "去填寫",
         bmUnbind: "解除關聯",
         bmUnbindHint: "從這台桌面刪掉這個渠道的憑據，隨時可以重新掃碼。",
@@ -25465,6 +25527,7 @@
         chats: "工作",
         bots: "Bot 清單",
         newBot: "新建立 Bot",
+        newGuide: "再看一次新手引導",
         createBot: "新建立 Bot",
         bcNamePh: "名稱（如 Piper）",
         bcJobPh: "職責（如「產品效能」）",
@@ -25483,11 +25546,11 @@
         mkTabAgents: "Bot 模板",
         runbookConfirmBtn: "再點一次，確認開跑",
         caCrossCnTitle: "釘釘 / 飛書 / 企微 的 Webhook、Token 在哪填？",
-        caCrossCnDesc: "完整欄位在「設定 → 憑證 → 國內通信渠道」，和這裡是同一份設定。",
+        caCrossCnDesc: "完整欄位在「設定 → 模型與憑證 → 國內通信渠道」，和這裡是同一份設定。",
         caCrossCnBtn: "去設定填寫",
         settingsCnGoConnect: "在「連接應用」裡查看應用目錄",
         v16TeamMembers: "團隊成員",
-        riBotDutyLink: "Bot 級定時任務（含未歸屬團隊）在指揮台 →",
+        riBotDutyLink: "其他定時任務在指揮台 →",
         roomMoreWays: "更多方式與示範話術",
         roomAltReplyHint: "也可以直接在下面回覆一句，或點右側「重新執行」。",
         langSoonNote: "English / 繁體中文 尚未翻全，暫時隱藏，避免半中半英。",
@@ -25820,8 +25883,9 @@
         sbiNoneTitle: "暫無在辦需求",
         sbiClosedN: "已關 {n} 條",
         sbiNoRuntime: "執行時還沒連上",
-        sbiLoadErr: "讀不到需求清單",
-        imErrHint: "清單不是空的：執行時沒連上或暫時讀不到。點左上角重新整理重試。",
+        sbiLoadErr: "暫時沒讀到需求",
+        imErrHint: "可能是剛啟動還沒準備好。稍等一下再試——你的對話不會丟。",
+        imRetry: "重試",
         sbiLoading: "讀取中…",
         giTitle: "從 Grok 搬過來",
         giSub: "讀本機已安裝的 Grok Bot，把 Bot、群組和對話搬進來。不連網、不登入，資料不離開這台機器。",
@@ -25944,7 +26008,8 @@
         findNoHits: "沒有符合",
         findCount: "{i}/{n}",
         toBottom: "回到最底",
-        deleteAction: "刪除這則訊息",
+        deleteAction: "刪除",
+        deleteConfirm: "確認刪除？",
         artifactGone: "產物已不在本機：{n}",
         canvasOpenBtn: "🖼 畫布",
         canvasTitle: "畫布",
@@ -26097,7 +26162,8 @@
         cmdCancel: "煞停",
         cmdDuty: "定時任務",
         cmdDutyEmpty: "還沒有定時任務。可以先建立一個。",
-        cmdDutyHostGroup: "Bot 定時任務（未歸屬團隊）",
+        cmdDutyHostGroup: "其他定時任務",
+        cmdDutyUntitled: "定時任務",
         cmdNotDelivered: "未完成",
         cmdDutyConfig: "管理",
         cmdDutyPickRoom: "選擇團隊",
@@ -26112,7 +26178,7 @@
         cmdArchivedBadge: "已歸檔",
         cmdReview: "復盤",
         cmdReviewEmpty: "還沒有完成的批次",
-        cmdArchived: "僅記錄 · 轉錄已滾出",
+        cmdArchived: "只留紀錄 · 聊天原文已清理",
         cmdSwap: "換人",
         cmdSwapped: "已換人。下一棒會接手。",
         cmdSwapFailed: "沒換成:",
@@ -26185,6 +26251,7 @@
         cmdExpand: "展開",
         cmdUnnamedRoom: "未命名群",
         cmdScopeAll: "{r} 個群 · {t} 件事 · {a} 件已完 · {n} 件待你",
+        cmdScopeAllWithMembers: "{g} 個群 · {r} 位成員 · {t} 件事 · {a} 件已完 · {n} 件待你",
         cmdAnsweredBefore: "前 {n} 個問題已答。",
         cmdAfterAnswer: "回答這一問後，流程繼續。",
         cmdEmptyWorking: "沒有在跑的任務。",
@@ -26377,7 +26444,8 @@
         modelFilterAria: "搜尋模型",
         modelMenuNote: "額度用完或服務報錯時，會自動換到同一家的另一個模型",
         modelManage: "管理模型與金鑰…",
-        toggleOff: "關閉",
+        toggleOff: "關",
+        toggleOn: "開",
         modelDefault: "預設",
         canvasLabel: "畫布",
         actionSaveAll: "儲存全部",
@@ -26601,14 +26669,14 @@
         usageByModel: "依型號分佈",
         usageModelsCount: "個型號",
         usageUnreportedRows: "有 {n} 行未上報 tokens，上面的合計不含這些列。",
-        booting: "MoonBit 核心啟動中…",
+        booting: "正在準備…",
         bootReady: "核心就緒 · {{n}} 個模組",
         apGroupApps: "應用與更多",
         apGroupAccount: "帳戶",
         railMoreTitle: "更多",
         railMoreHint: "低頻功能收在這裡",
         welcomeHint: "今天想做什麼？寫、查、改，或者拉一支團隊一起做。",
-        welcomeLine: "桌面 AI 助手 · MoonBit 核心 · DeepSeek 大腦",
+        welcomeLine: "桌面 AI 助手 · 就在這台電腦上幹活",
         welcomeMorning: "上午好，我是 Bit Bot。",
         welcomeAfternoon: "下午好，我是 Bit Bot。",
         welcomeEvening: "晚上好，我是 Bit Bot。",
@@ -26742,7 +26810,8 @@
         accountNotSigned: "尚無本機設定 · 填個名字按「啟用這份設定」新建一份",
         accountSignedOut: "已停用本機設定「{n}」（憑證保留在本機）。",
         settingsAdvToggle: "進階（偵錯）",
-        giAdvSummary: "從舊版 Grok Bot 遷移資料（可選）",
+        stComputerPlain: "Bot 替你在電腦上做事（跑指令、點軟體、發訊息）之前，預設都會先問你一聲。下面的開關決定還問不問、放多大權；拿不準就保持預設，隨時能改回來。",
+        giAdvSummary: "從舊版匯入資料（沒有舊版可略過）",
         credNameLlm: "大模型",
         credNameDingtalk: "釘釘",
         credNameFeishu: "飛書",
@@ -27532,7 +27601,7 @@
         bmFactCredSome: "Stored locally ({m}); only the last digits are shown.",
         bmFactCredWechat: "There is no bot credential to store on the WeChat side.",
         bmFactWhere: "Where the full fields are",
-        bmFactWhereHint: "Advanced items such as the signing secret and callback token live under Settings → Credentials → China channels; it is the same config.",
+        bmFactWhereHint: "Advanced items such as the signing secret and callback token live under Settings → Models & credentials → China channels; it is the same config.",
         bmOpenConnect: "Fill in",
         bmUnbind: "Unlink",
         bmUnbindHint: "Removes this channel's credential from this desktop. You can scan again any time.",
@@ -27555,6 +27624,7 @@
         chats: "Chats",
         bots: "Bots",
         newBot: "New Bot",
+        newGuide: "Show the intro again",
         createBot: "Create new Bot",
         bcNamePh: "Name (e.g. Piper)",
         bcJobPh: "Job (e.g. Product performance)",
@@ -27573,11 +27643,11 @@
         mkTabAgents: "Bot templates",
         runbookConfirmBtn: "Click again to start",
         caCrossCnTitle: "Where do DingTalk / Feishu / WeCom webhooks and tokens go?",
-        caCrossCnDesc: "Full fields live in Settings → Credentials → China channels, using the same config.",
+        caCrossCnDesc: "Full fields live in Settings → Models & credentials → China channels, using the same config.",
         caCrossCnBtn: "Open settings",
         settingsCnGoConnect: "See the app catalog under Connected apps",
         v16TeamMembers: "Team members",
-        riBotDutyLink: "Bot-level scheduled tasks (incl. unassigned) live in Command →",
+        riBotDutyLink: "Other scheduled tasks live in Command →",
         roomMoreWays: "More ways & example phrasing",
         roomAltReplyHint: "You can also reply below, or click Retry on the right.",
         langSoonNote: "English and Traditional Chinese are not fully translated yet and stay hidden for now.",
@@ -27910,8 +27980,9 @@
         sbiNoneTitle: "Nothing in flight",
         sbiClosedN: "{n} closed",
         sbiNoRuntime: "Runtime is not connected yet",
-        sbiLoadErr: "Cannot load requests",
-        imErrHint: "The list is not empty: the runtime is offline or unreachable right now. Hit refresh at the top left to retry.",
+        sbiLoadErr: "Couldn't load requests for now",
+        imErrHint: "It may still be starting up. Wait a moment and try again — your chats are safe.",
+        imRetry: "Retry",
         sbiLoading: "Loading…",
         giTitle: "Import from Grok",
         giSub: "Reads the Grok Bot already installed on this machine and brings its Bots, groups and conversations over. No network, no sign-in — nothing leaves this machine.",
@@ -28034,7 +28105,8 @@
         findNoHits: "No matches",
         findCount: "{i}/{n}",
         toBottom: "Scroll to bottom",
-        deleteAction: "Delete message",
+        deleteAction: "Delete",
+        deleteConfirm: "Delete this?",
         artifactGone: "This artifact is no longer on this machine: {n}",
         canvasOpenBtn: "🖼 Canvas",
         canvasTitle: "Canvas",
@@ -28187,7 +28259,8 @@
         cmdCancel: "Stop",
         cmdDuty: "Automation",
         cmdDutyEmpty: "No scheduled tasks yet. Create one.",
-        cmdDutyHostGroup: "Bot scheduled tasks (no team)",
+        cmdDutyHostGroup: "Other scheduled tasks",
+        cmdDutyUntitled: "Scheduled task",
         cmdNotDelivered: "Not delivered",
         cmdDutyConfig: "Manage",
         cmdDutyPickRoom: "Team",
@@ -28202,7 +28275,7 @@
         cmdArchivedBadge: "Archived",
         cmdReview: "Review",
         cmdReviewEmpty: "Nothing completed yet",
-        cmdArchived: "Archived · transcript rolled out",
+        cmdArchived: "Record only · chat text cleaned up",
         cmdSwap: "Swap",
         cmdSwapped: "Swapped. The next hop takes over.",
         cmdSwapFailed: "Could not swap: ",
@@ -28275,6 +28348,7 @@
         cmdExpand: "Expand",
         cmdUnnamedRoom: "Unnamed group",
         cmdScopeAll: "{r} groups · {t} tasks · {a} done · {n} need you",
+        cmdScopeAllWithMembers: "{g} groups · {r} members · {t} tasks · {a} done · {n} need you",
         cmdAnsweredBefore: "{n} earlier questions answered.",
         cmdAfterAnswer: "Answer this one and the run continues.",
         cmdEmptyWorking: "Nothing running right now.",
@@ -28468,6 +28542,7 @@
         modelMenuNote: "When quota runs out or a provider errors, this falls back to another model from the same provider",
         modelManage: "Manage models & keys…",
         toggleOff: "Off",
+        toggleOn: "On",
         modelDefault: "Default",
         canvasLabel: "Canvas",
         actionSaveAll: "Save all",
@@ -28691,14 +28766,14 @@
         usageByModel: "By model",
         usageModelsCount: "models",
         usageUnreportedRows: "{n} row(s) reported no tokens; the totals above exclude them.",
-        booting: "booting MoonBit…",
+        booting: "Getting things ready…",
         bootReady: "Runtime ready · {{n}} modules",
         apGroupApps: "Apps & more",
         apGroupAccount: "Account",
         railMoreTitle: "More",
         railMoreHint: "Occasional tools live here",
         welcomeHint: "What do you want to do today? Write, research, edit, or stand up a team.",
-        welcomeLine: "Desktop AI assistant · MoonBit kernel · DeepSeek brain",
+        welcomeLine: "Desktop AI assistant · works right on this computer",
         welcomeMorning: "Good morning, I'm Bit Bot.",
         welcomeAfternoon: "Good afternoon, I'm Bit Bot.",
         welcomeEvening: "Good evening, I'm Bit Bot.",
@@ -28832,7 +28907,8 @@
         accountNotSigned: "No local profile · type a name and press Use this profile to create one",
         accountSignedOut: "Stopped using local profile «{n}» (credentials stay on this machine).",
         settingsAdvToggle: "Advanced (debug)",
-        giAdvSummary: "Migrate data from the old Grok Bot (optional)",
+        stComputerPlain: "Before Bot does something on your computer (running commands, clicking apps, sending messages), it asks you first by default. The switches below decide whether to ask and how much it can do on its own. Keep the defaults if unsure — you can change them anytime.",
+        giAdvSummary: "Import data from an older version (ignore if you don't have one)",
         credNameLlm: "LLM",
         credNameDingtalk: "DingTalk",
         credNameFeishu: "Feishu",
@@ -29550,7 +29626,7 @@
       const mach = document.querySelector("#machines .panel-title");
       if (mach) mach.textContent = wavegT("machines");
       const banner = $("banner");
-      if (banner && /booting MoonBit/.test(banner.textContent)) banner.textContent = wavegT("booting");
+      if (banner && /正在启动 MoonBit|正在準備|正在准备|booting MoonBit|Getting things ready/.test(banner.textContent)) banner.textContent = wavegT("booting");
       const langSel = $("gp-language");
       if (langSel) langSel.value = code || "zh-CN";
       // dynamic writers that bake language at render time
@@ -31335,6 +31411,9 @@
                 else if (typeof openGroupCreate === "function") openGroupCreate();
               });
               mk("newBot", "新建 Bot", () => { openBotCreateForm(); });
+              /* 第 120 轮（走查 W-15）：引导卡一次性、发完第一条就消失，
+                 留一个随时能回去的入口（回到清白的起步卡 + 场景包）。 */
+              mk("newGuide", "再看一次新手引导", () => { startBlankSession(); });
               document.body.appendChild(m);
               document.addEventListener("click", (ev) => {
                 if (!m.hidden && !(ev.target && ev.target.closest && (ev.target.closest("#sess-new-menu") || ev.target.closest("#sess-new")))) m.hidden = true;
@@ -31642,7 +31721,13 @@
       ev.preventDefault();
       /* C1：整段提交。value 里的换行是内容，禁止在此 split 成多条 user turn。 */
       const text = input.value.trim();
-      if (!text && !pendingAttachments.length) return;
+      if (!text && !pendingAttachments.length) {
+        /* 第 120 轮（走查 W-06）：空内容点发送原来什么都不发生，像坏了。
+           给一句人话提示并把光标放回输入框。 */
+        try { if (typeof cmdToast === "function") cmdToast("先说点什么吧，再点发送", "info"); } catch (_) {}
+        try { input.focus(); } catch (_) {}
+        return;
+      }
       // GP-99/101: credential-shaped text must not become a chat turn.
       if (blockSecretPaste(text)) return;
       // G-28 #12：命令不进对话。先认「组队话术」，再认「控制命令」，
@@ -31715,6 +31800,7 @@
       }
       input.value = "";
       autoGrow();
+      syncSendEmpty();
       syncVoiceChatAvailability();
       // GP-14: the replied-to message id goes into the turn context; the Host
       // resolves it to the quoted text for the provider call.
@@ -31753,6 +31839,14 @@
       if (composerManualH) { input.style.height = composerManualH + "px"; return; }
       input.style.height = "auto";
       input.style.height = Math.min(input.scrollHeight, 160) + "px";
+    }
+    /* 第 120 轮（走查 W-06）：没内容时发送键淡一点，让人一眼知道要先打字。 */
+    function syncSendEmpty() {
+      const sb = document.getElementById("send");
+      if (!sb) return;
+      const emptyNow = !String(input.value || "").trim() && !pendingAttachments.length;
+      sb.classList.toggle("is-empty", emptyNow);
+      sb.setAttribute("aria-disabled", emptyNow ? "true" : "false");
     }
     /* composer 顶沿的抓取带：向上拖变高、向下拖变矮，双击/Home 复位到自动。
        高度只活在本次会话里（不写 store）—— 它是窗口尺寸的产物，不是设置项。 */
@@ -31812,6 +31906,7 @@
     })();
     input.addEventListener("input", () => {
       autoGrow();
+      syncSendEmpty();
       updateComposerMenu();
       syncVoiceChatAvailability();
       updateMention();
@@ -33432,6 +33527,28 @@
   .im-err { margin-top: 30px; padding: 14px 16px; border: 1px solid var(--line, #e9e4d8); border-radius: var(--radius-md); }
   .im-err-t { font-size: var(--fs-13); color: var(--ink); }
   .im-err-d { margin-top: 6px; font-size: var(--fs-13); line-height: var(--lh-24); color: var(--muted); }
+  .im-err-retry { margin-top: 12px; border: 1px solid var(--line, #e9e4d8); background: var(--surface, #fff); color: var(--ink, #1f2328); border-radius: var(--radius-md, 10px); padding: 7px 16px; font-size: var(--fs-13); cursor: pointer; }
+  .im-err-retry:hover { background: var(--surface-2, #f2f2f3); }
+  /* 第 120 轮（走查 W-11）：消息操作条改成 图标+文字 小胶囊，破坏性动作确认态标红 */
+  body.grok-ui .msg-actions button { width: auto !important; min-width: 0 !important; height: 24px !important; padding: 0 7px !important; display: inline-flex !important; align-items: center; gap: 3px; border-radius: 7px !important; font-size: 12px !important; line-height: 1 !important; }
+  body.grok-ui .msg-actions .ma-g { font-size: 12px; line-height: 1; }
+  body.grok-ui .msg-actions .ma-l { font-size: 11px; white-space: nowrap; }
+  body.grok-ui .msg-actions button.is-confirming { color: var(--danger, #b42318) !important; background: color-mix(in srgb, var(--danger, #b42318) 10%, transparent) !important; }
+  /* 第 120 轮（走查 W-06）：空内容时发送键淡显，点击仍有提示 */
+  body.grok-ui #composer #send.is-empty { opacity: 0.38; }
+
+  /* 第 120 轮（走查 W-03）：引导卡一屏放得下（1440×851 时 #log 可视高 ~706px）。 */
+  body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #welcome { margin: 10px auto 6px !important; padding: 8px 14px 6px !important; }
+  body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #welcome #welcome-card { padding: 12px 16px !important; }
+  body.grok-ui #welcome .wc-primary { margin: 8px 0 6px !important; gap: 6px !important; }
+  body.grok-ui #welcome .wc-secondary-label { margin: 6px 0 4px !important; }
+  body.grok-ui #welcome .w-greeting { margin: 0 0 4px !important; }
+  body.grok-ui #welcome .wc-sub-step { margin-top: 4px !important; color: var(--muted) !important; font-size: var(--fs-12) !important; }
+  body.grok-ui #welcome .wc-success-d > summary { cursor: pointer; list-style: none; margin-bottom: 0 !important; }
+  body.grok-ui #welcome .wc-success-d > summary::-webkit-details-marker { display: none; }
+  body.grok-ui #welcome .wc-success-d > summary::after { content: " ▾"; color: var(--muted); font-weight: 400; }
+  body.grok-ui #welcome .wc-success-d[open] > summary::after { content: " ▴"; }
+  body.grok-ui #welcome .wc-success-d[open] > summary { margin-bottom: 4px !important; }
   .im-empty-t { font-size: var(--fs-13); color: var(--ink); }
   .im-empty-d { margin-top: 6px; font-size: var(--fs-13); line-height: var(--lh-24); color: var(--muted); }
   /* 已关折叠：与侧栏同口径（只给计数，不给正文） */
@@ -33622,6 +33739,7 @@
   body.grok-ui .cm-more-pop .cm-more-item svg { width: 16px; height: 16px; flex: 0 0 auto; }
   body.grok-ui .cm-more-pop .cm-shot .cm-hold { display: none; }
   body.grok-ui #web-search-toggle[aria-pressed="true"] { color: var(--accent, #1c1c1c); font-weight: var(--fw-600, 600); }
+  body.grok-ui #web-search-toggle .cm-state::before { content: "："; }
   body.grok-ui .cm-more-state { margin-left: auto; font-size: var(--fs-11, 11px); color: var(--muted); }
   body.grok-ui #cm-more-btn[aria-expanded="true"] { background: var(--surface-2, #f2f2f3); }
 
@@ -33714,6 +33832,22 @@
     return String(info.url || "").replace(/\/+$/, "");
   }
 
+  /* 第 120 轮（走查 W-01）：本地桌面不连 runtime 时，需求台不能是死路。
+     runtime 连着就走 runtime.call（一条管线不动）；没连时落到本地 IPC 兜底
+     （main.js bitbot:issueDesk:call 直接 spawn scripts/issue_loop.js）。 */
+  function issueCall(method, ...args) {
+    const b = window.bitbot || {};
+    const rt = b.runtime;
+    const local = b.issueDesk;
+    let on = false;
+    try { on = !!(rt && typeof rt.info === "function" && (rt.info() || {}).enabled); } catch (_) { on = false; }
+    if (rt && typeof rt.call === "function") {
+      if (on || !(local && typeof local.call === "function")) return rt.call(method, ...args);
+    }
+    if (local && typeof local.call === "function") return local.call(method, ...args);
+    return Promise.resolve({ ok: false, error: "no_runtime" });
+  }
+
   function setTitle(text) {
     if (!title) return;
     title.textContent = text;
@@ -33744,9 +33878,15 @@
     t1.textContent = T("sbiLoadErr") || "读不到需求列表";
     const t2 = document.createElement("div");
     t2.className = "im-err-d";
-    t2.textContent = T("imErrHint") || "列表不是空的：运行时没连上或暂时读不到。点左上角刷新重试。";
+    t2.textContent = T("imErrHint") || "可能是刚启动还没准备好。稍等一下再试——你的对话不会丢。";
+    const retry = document.createElement("button");
+    retry.type = "button";
+    retry.className = "im-err-retry";
+    retry.textContent = T("imRetry") || "重试";
+    retry.addEventListener("click", () => { load(); });
     imErr.appendChild(t1);
     imErr.appendChild(t2);
+    imErr.appendChild(retry);
     imErr.hidden = false;
   }
   function setLoadErr(code) {
@@ -34088,9 +34228,7 @@
   }
 
   function openIssueDetail(n) {
-    const rt = window.bitbot && window.bitbot.runtime;
-    if (!rt || typeof rt.call !== "function") return;
-    rt.call("issue.get", n).then((res) => {
+    issueCall("issue.get", n).then((res) => {
       if (!res || !res.ok || !res.issue) return;
       imDetailPack = res.issue;
       if (imList) imList.hidden = true;
@@ -34204,14 +34342,7 @@
     if (!lastIssues.length && !count.textContent && typeof window.t === "function") {
       count.textContent = window.t("sbiLoading");
     }
-    const rt = window.bitbot && window.bitbot.runtime;
-    if (!rt || typeof rt.call !== "function") {
-      count.textContent = (typeof window.t === "function" ? window.t("sbiNoRuntime") : "");
-      empty.hidden = false;
-      setLoadErr("no_runtime");
-      return;
-    }
-    rt.call("issue.list").then((res) => {
+    issueCall("issue.list").then((res) => {
       if (!res || !res.ok || !Array.isArray(res.issues)) {
         /* 错误码是给日志看的（runtime_not_configured 这种一串会把这行撑爆、
            把「需求」「刷新」压成竖排），这里只说人话，原文进 title。 */
@@ -34446,11 +34577,21 @@
     return h + " 小时" + (m % 60 ? " " + (m % 60) + " 分" : "");
   }
 
-  function rt() { return (window.bitbot && window.bitbot.runtime) || null; }
+  function rt() {
+    const b = window.bitbot || {};
+    const r = b.runtime || null;
+    const local = b.issueDesk || null;
+    let on = false;
+    try { on = !!(r && typeof r.info === "function" && (r.info() || {}).enabled); } catch (_) { on = false; }
+    if (on && r && typeof r.call === "function") return r;
+    if (local && typeof local.call === "function") return local;
+    return r;
+  }
   function connected() {
-    const r = rt();
-    if (!r || typeof r.info !== "function") return false;
-    try { return !!r.info().enabled; } catch { return false; }
+    const b = window.bitbot || {};
+    const r = b.runtime;
+    try { if (r && typeof r.info === "function" && r.info().enabled) return true; } catch (_) {}
+    return !!(b.issueDesk && typeof b.issueDesk.call === "function");
   }
   function logEl() { return document.getElementById("log"); }
 
@@ -34676,7 +34817,7 @@
       if (body.length < 12) { say("正文太薄：写清「从什么样变成什么样」再建单", true); b.focus(); return; }
       if (!connected()) {
         /* 没连上就直说，不假装建了：卡还在，字没丢。 */
-        say("运行时还没连上：设置 → 运行时配上 URL + TOKEN，这张卡就能建单", true);
+        say("现在还没连上，稍等一下再试（字还在，不会丢）", true);
         return;
       }
       create.disabled = true;
@@ -35055,6 +35196,35 @@ body.grok-ui .composer-menu[data-session-menu] > button {
   text-align: left !important;
 }
 body.grok-ui .composer-menu[data-session-menu] .v16-menu-label { font-size: var(--fs-13) !important; font-weight: var(--fw-500) !important; }
+</style>
+<style id="bb-round120-css">
+/* 第 120 轮（走查 W-13）：左轨 5 个域原来只有图标没有字，新用户得靠猜。
+   64px 轨里放回「图标 + 9px 小字标签」，一枚 48×44，一列排开。 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #app-rail#app-rail .rail-scroll > .app-rail-item {
+  flex-direction: column !important;
+  width: 48px !important;
+  height: 44px !important;
+  min-height: 44px !important;
+  flex: 0 0 auto !important;
+  gap: 3px !important;
+  padding: 5px 2px 4px !important;
+  overflow: visible !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #app-rail#app-rail .rail-scroll > .app-rail-item > span:not(.app-rail-badge) {
+  display: block !important;
+  width: auto !important;
+  max-width: 100% !important;
+  font-size: 9px !important;
+  line-height: 1.1 !important;
+  overflow: hidden !important;
+  white-space: nowrap !important;
+  text-overflow: ellipsis !important;
+  text-align: center !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #app-rail#app-rail .app-rail-item svg { flex: 0 0 auto !important; }
+/* 第 120 轮（走查 W-12）：指挥台卡片里已有「回答 / 插话」输入框时，
+   底部那条「给团队安排任务」不再同屏摆第二个 —— 一屏一个主输入框。 */
+body.grok-ui.cmd-view:has(#cmd-detail .cmd-input) #cmd-dock { display: none !important; }
 </style>
 </body>
 </html>
