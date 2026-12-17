@@ -230,6 +230,8 @@ const pluginManifest = require("../shared/plugin_manifest");
 const assistantPack = require("../shared/assistant_pack");
 const { turnEvidenceFromResult } = require("../shared/turn_evidence");
 const { buildAssistantTurnPrefix } = require("../shared/assistant_turn_context");
+/* 第 140 轮（H-02）：只读 Shell 审批归类与白话摘要。规则与桌面端共用一份。 */
+const shellApprovalPlan = require("../shared/shell_approval_plan");
 const taskDag = require("../shared/task_dag");
 const agentMemory = require("../shared/agent_memory");
 const llmBudget = require("../shared/llm_budget");
@@ -852,6 +854,27 @@ function setTurnActivity(delta) {
 }
 const approvalGate = createApprovalGate();
 let liveLoopApproval = null;
+/* 第 140 轮（H-02）：用户点过「只读命令本次会话都允许」的会话。
+   只活在本次桌面进程里（重启要重新授权）；只影响归类为只读的 Shell，
+   可写命令永远不会走这条捷径。 */
+const sessionReadonlyGrants = new Map();
+function sessionReadonlyGranted(sessionId) {
+  const sid = String(sessionId || "");
+  if (!sid) return false;
+  if (!sessionReadonlyGrants.has(sid)) return false;
+  sessionReadonlyGrants.set(sid, Date.now());
+  return true;
+}
+function grantSessionReadonly(sessionId) {
+  const sid = String(sessionId || "");
+  if (!sid) return false;
+  sessionReadonlyGrants.set(sid, Date.now());
+  if (sessionReadonlyGrants.size > 200) {
+    const oldest = sessionReadonlyGrants.keys().next().value;
+    if (oldest != null) sessionReadonlyGrants.delete(oldest);
+  }
+  return true;
+}
 const sessions = getSessionStore(REPO_ROOT, { dataRoot: DATA_ROOT });
 const ffi = createHostFfi(REPO_ROOT, { dataRoot: DATA_ROOT, kernelBin: KERNEL_BIN });
 /* 名下的日程要真跑，就必须在这个进程里跑 —— 只有这里拿着模型凭证。
@@ -2081,6 +2104,22 @@ ipcMain.handle("bitbot:sessions:append", async (_e, id, messages) => {
               },
             }
           : {}),
+        ...(m.error_code ? { error_code: String(m.error_code).slice(0, 60) } : {}),
+        ...(m.technical_detail ? { technical_detail: String(m.technical_detail).slice(0, 1200) } : {}),
+        ...(m.retryable === true ? { retryable: true } : {}),
+        ...(m.host_notice === true ? { host_notice: true } : {}),
+        ...(Array.isArray(m.progress_steps) && m.progress_steps.length
+          ? {
+              progress_steps: m.progress_steps.slice(0, 24).filter((st) => st && typeof st === "object").map((st) => ({
+                index: Number(st.index) || 0,
+                category: String(st.category || "").slice(0, 40),
+                label_key: String(st.label_key || "").slice(0, 40),
+                ok: st.ok !== false,
+                awaiting: String(st.awaiting || "").slice(0, 40),
+                error: String(st.error || "").slice(0, 120),
+              })),
+            }
+          : {}),
       }));
     const res = sessions.appendMessages(String(id || ""), safe);
     broadcastSurface("sessions", sessions.list());
@@ -3112,7 +3151,76 @@ function finishLiveLoopApproval(verdict) {
   return pending;
 }
 
-async function resolveProductApproval(req, turnId) {
+/* 第 140 轮（H-01）：runner.runTurn 抛错时也要把用户消息和这一轮落库。
+   以前错误直接冒到 IPC，渲染层 catch 只往当前可见会话写一行英文原文；
+   主进程没有落 user 行，切回原会话就像「刚才那句话消失了」。 */
+function buildTurnFailureResult(err, progressRows, turnId) {
+  const raw = String((err && err.message) ? err.message : err || "turn_failed");
+  const reason = String((err && (err.kernel_reason || err.error_code)) || "");
+  const timeout = reason === "timeout" || /kernel_timeout|moon timed out|timed out/i.test(raw);
+  const crashed = reason === "crashed" || /kernel_crashed/i.test(raw);
+  const code = timeout ? "kernel_timeout" : crashed ? "kernel_crashed" : String((err && err.error_code) || "turn_failed");
+  const doneSteps = [];
+  for (const r of (Array.isArray(progressRows) ? progressRows : [])) {
+    if (!r || r.phase !== "done") continue;
+    doneSteps.push({
+      index: Number(r.index) || 0,
+      category: String(r.category || ""),
+      label_key: String(r.label_key || ""),
+      kind: String(r.kind || ""),
+      ok: r.ok !== false,
+      awaiting: String(r.awaiting || ""),
+      error: String(r.error || "").slice(0, 120),
+    });
+  }
+  const text = timeout
+    ? "等你确认等太久，这条命令先没跑。你的话我留着；点下面「重试」再跑一次就行。"
+    : "这一轮没跑完，你的话我留着。点下面「重试」可以再跑一次。";
+  const msg = {
+    role: "assistant",
+    text,
+    error_code: code,
+    technical_detail: raw + (turnId ? "\nturn=" + turnId : ""),
+    retryable: true,
+    host_notice: true,
+  };
+  if (doneSteps.length) msg.progress_steps = doneSteps;
+  return {
+    ok: false,
+    error: raw,
+    error_code: code,
+    messages: [msg],
+    host_results: [],
+    progress: Array.isArray(progressRows) ? progressRows.slice() : [],
+  };
+}
+
+/* 第 140 轮（H-03）：审批卡标明来自哪个 Bot / 哪个会话，跨会话时不冒充当前会话。 */
+function approvalSourceInfo(sessionId) {
+  const sid = String(sessionId || "");
+  let title = "";
+  let botName = "";
+  try {
+    const got = sessions.get(sid);
+    if (got && got.ok && got.session) {
+      title = String(got.session.title || "").trim();
+      const a = got.session.assistant;
+      if (a && a.name) botName = String(a.name).trim();
+    }
+  } catch (_) { /* 名称只影响展示 */ }
+  const cleaned = title
+    .replace(/\s*·?\s*\d{1,2}[-/]\d{1,2}\s+\d{1,2}:\d{2}.*$/, "")
+    .trim() || title;
+  if (!botName) botName = cleaned.split("·")[0].trim() || "Bot";
+  return {
+    session_id: sid,
+    session_title: title,
+    source_label: cleaned || botName || "这个对话",
+    bot_name: botName,
+  };
+}
+
+async function resolveProductApproval(req, turnId, ctx) {
   const name = String((req && req.name) || "");
   const argsJson = String((req && req.arguments) || "");
   let parsed = {};
@@ -3125,22 +3233,52 @@ async function resolveProductApproval(req, turnId) {
   const action = canonicalAction(name, argsJson);
   const kind = name === "Shell" || name === "shell" ? "shell" : String(name || "").toLowerCase();
   const command = String(shown.command || shown.cmd || "");
+  const sessionId = String((ctx && ctx.sessionId) || "");
   const saved = savedLoopDecision(kind, command);
   if (saved === "allow") {
     approvalGate.record({ turnId, action, source: "saved_rule" });
     return { verdict: "allow" };
   }
   if (saved === "deny") return { verdict: "deny" };
+  let readonly = false;
+  let plainSummary = "";
+  let rawCommand = "";
+  if (kind === "shell") {
+    rawCommand = command;
+    readonly = shellApprovalPlan.isReadOnlyShell(command);
+    plainSummary = readonly
+      ? shellApprovalPlan.plainShellSummary(command)
+      : "执行一条本机命令（可能会改动文件）";
+    /* 用户在本次会话已经点过「只读命令本次会话都允许」：只读命令不再打断。 */
+    if (readonly && sessionReadonlyGranted(sessionId)) {
+      approvalGate.record({ turnId, action, source: "ui" });
+      return { verdict: "allow", auto_readonly_session: true };
+    }
+  }
+  const source = approvalSourceInfo(sessionId);
   const id = "loop-approval-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
   const answered = await new Promise((resolve) => {
-    liveLoopApproval = { id, turnId, action, name, settled: false, resolve };
+    liveLoopApproval = {
+      id,
+      turnId,
+      action,
+      name,
+      readonly,
+      sessionId,
+      settled: false,
+      resolve,
+    };
     broadcast("bitbot:loop-approval", {
       id,
       turnId,
       name,
       arguments: JSON.stringify(shown),
       raw_arguments: argsJson,
+      raw_command: rawCommand,
+      readonly,
+      plain_summary: plainSummary,
       action,
+      ...source,
     });
   });
   if (answered && answered.verdict === "allow") {
@@ -3159,18 +3297,26 @@ ipcMain.handle("bitbot:loop-approval:answer", async (_e, info) => {
   if (!liveLoopApproval || liveLoopApproval.settled || liveLoopApproval.id !== id) {
     return { ok: false, error: "no_card", granted: false };
   }
-  if (decision !== "allow" && decision !== "deny") {
+  const allowedDecisions = ["allow", "deny", "allow_readonly_session"];
+  if (!allowedDecisions.includes(decision)) {
     return { ok: false, error: "bad_decision", granted: false };
   }
-  const turnId = liveLoopApproval.turnId;
-  const action = liveLoopApproval.action;
-  const pending = finishLiveLoopApproval(decision);
+  const pending = liveLoopApproval;
+  if (decision === "allow_readonly_session" && (!pending.readonly || !pending.sessionId)) {
+    return { ok: false, error: "not_readonly", granted: false };
+  }
+  const turnId = pending.turnId;
+  const action = pending.action;
+  if (decision === "allow_readonly_session") grantSessionReadonly(pending.sessionId);
+  const treatAsAllow = decision === "allow" || decision === "allow_readonly_session";
+  const finished = finishLiveLoopApproval(treatAsAllow ? "allow" : "deny");
   return {
-    ok: Boolean(pending),
-    decision,
+    ok: Boolean(finished),
+    decision: treatAsAllow ? "allow" : "deny",
+    requested: decision,
     turnId,
     action,
-    granted: Boolean(pending) && decision === "allow",
+    granted: Boolean(finished) && treatAsAllow,
   };
 });
 
@@ -5459,7 +5605,9 @@ ipcMain.handle("bitbot:turn", async (_event, text, opts = {}) => {
         if (prefix) turnText = prefix + "\n\n[用户这轮说的]\n" + turnText;
       }
     } catch (_) { /* 前缀失败不拦回合 */ }
-    const result = await runner.runTurn(turnText, {
+    let result;
+    try {
+      result = await runner.runTurn(turnText, {
       sessionId,
       machineId: resolveMachineId({ kind: "desktop" }),
       machineKind: "desktop",
@@ -5467,7 +5615,7 @@ ipcMain.handle("bitbot:turn", async (_event, text, opts = {}) => {
       turnId: hostTurnId,
       approved: !!(opts && opts.approved),
       cliApproved: false,
-      requestApproval: (req) => resolveProductApproval(req, hostTurnId),
+      requestApproval: (req) => resolveProductApproval(req, hostTurnId, { sessionId }),
       // Replica C4/C6: composer web-search toggle for this turn.
       search: !!(opts && opts.webSearch),
       // GP-30: which Bot owns this turn — the Host's per-Bot computer-use
@@ -5512,7 +5660,22 @@ ipcMain.handle("bitbot:turn", async (_event, text, opts = {}) => {
       },
       isCancelled: () => cancelState.requested,
       cancelPromise,
-    });
+      });
+    } catch (err) {
+      /* 第 140 轮（H-01）：超时/内核异常也要落库，用户的话和这一轮进度不能消失。 */
+      result = buildTurnFailureResult(err, progressRows, hostTurnId);
+    }
+    /* 有些路径会 resolve 成 ok:false + kernel_timeout 而不是 throw；同样兜底。 */
+    if (result && result.ok === false &&
+        (!Array.isArray(result.messages) || !result.messages.length) &&
+        /kernel_timeout|kernel_crashed|timed out/i.test(String(result.error || result.error_code || ""))) {
+      const fb = buildTurnFailureResult(
+        { message: result.error || result.error_code, error_code: result.error_code },
+        progressRows,
+        hostTurnId,
+      );
+      result = Object.assign({}, result, fb);
+    }
     // Replica C6: surface real search sources on the final assistant line so the
     // renderer can draw citations; a missing key degrades honestly (a note).
     if (result && result.search) {
@@ -5634,7 +5797,24 @@ ipcMain.handle("bitbot:turn", async (_event, text, opts = {}) => {
               withheld.push(String(m.text));
               continue;
             }
-            toStore.push({ role: "assistant", text: m.text });
+            const row = { role: "assistant", text: m.text };
+            /* 第 140 轮（H-01）：失败轮的白话收尾 + 折叠技术详情 + 已完成步骤也落库，
+               刷新/重启后仍能看见，不只剩一句“没跑完”。 */
+            if (m.error_code) row.error_code = String(m.error_code).slice(0, 60);
+            if (m.technical_detail) row.technical_detail = String(m.technical_detail).slice(0, 1200);
+            if (m.retryable === true) row.retryable = true;
+            if (m.host_notice === true) row.host_notice = true;
+            if (Array.isArray(m.progress_steps) && m.progress_steps.length) {
+              row.progress_steps = m.progress_steps.slice(0, 24).map((st) => ({
+                index: Number(st && st.index) || 0,
+                category: String((st && st.category) || "").slice(0, 40),
+                label_key: String((st && st.label_key) || "").slice(0, 40),
+                ok: !st || st.ok !== false,
+                awaiting: String((st && st.awaiting) || "").slice(0, 40),
+                error: String((st && st.error) || "").slice(0, 120),
+              }));
+            }
+            toStore.push(row);
           }
         }
         if (withheld.length && result && typeof result === "object") {

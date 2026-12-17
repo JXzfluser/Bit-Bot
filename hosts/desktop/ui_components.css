@@ -2561,24 +2561,90 @@
   #approval .kv { margin: 2px 0; color: var(--muted); font: var(--text-xs)/1.5 var(--font-mono); }
   #approval .kv b { color: var(--ink); }
   #approval .secret-hint { margin-top: 8px; color: var(--warn); font-size: var(--text-sm); }
-  #loop-approval[hidden] { opacity: 0; pointer-events: none; }
+  /* 第 140 轮（H-02/H-03）：审批条是两层——上面白话+来源+折叠原始命令，下面三个选择。 */
+  #loop-approval[hidden] { display: none !important; }
   #loop-approval {
     display: flex;
+    flex-direction: column;
+    align-items: stretch;
     gap: 8px;
-    align-items: center;
     margin: 0 0 8px;
-    padding: 8px 10px;
+    padding: 10px 12px;
     border: 1px solid var(--warn-line);
     border-radius: var(--radius-md);
     background: var(--warn-bg);
   }
+  #loop-approval .la-main { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  #loop-approval .la-source { color: var(--muted); font-size: var(--text-xs); }
   #loop-approval-detail {
-    flex: 1;
     min-width: 0;
     color: var(--ink);
-    font: var(--text-xs)/1.4 var(--font-mono);
+    font: var(--text-sm)/1.45 var(--font-sans);
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  #loop-approval .la-tech { color: var(--muted); font-size: var(--text-xs); }
+  #loop-approval .la-tech summary { cursor: pointer; user-select: none; }
+  #loop-approval .la-tech pre {
+    margin: 6px 0 0;
+    padding: 8px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--input-bg);
+    color: var(--ink);
+    font: var(--text-xs)/1.5 var(--font-mono);
     white-space: pre-wrap;
     word-break: break-all;
+    max-height: 160px;
+    overflow: auto;
+  }
+  #loop-approval .la-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  #loop-approval .la-actions button {
+    border: 1px solid var(--line);
+    background: var(--surface);
+    color: var(--ink);
+    border-radius: var(--radius-md);
+    padding: 6px 10px;
+    font: inherit;
+    font-size: var(--text-sm);
+    cursor: pointer;
+  }
+  #loop-approval .la-actions button.la-primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--accent-ink);
+    font-weight: var(--fw-600);
+  }
+  #loop-approval .la-actions button.la-deny { color: var(--warn); }
+  #loop-approval .la-actions button[hidden] { display: none !important; }
+  /* 审批来自别的会话：只在顶部轻提示，不在当前对话底部冒充。 */
+  .approval-elsewhere {
+    position: fixed;
+    top: 54px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 9998;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 7px 12px;
+    border: 1px solid var(--warn-line);
+    border-radius: 999px;
+    background: var(--warn-bg);
+    color: var(--ink);
+    font-size: var(--text-sm);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12);
+  }
+  .approval-elsewhere[hidden] { display: none !important; }
+  .approval-elsewhere button {
+    border: 1px solid var(--accent);
+    background: var(--accent);
+    color: var(--accent-ink);
+    border-radius: 999px;
+    padding: 3px 10px;
+    font: inherit;
+    font-size: var(--text-xs);
+    cursor: pointer;
   }
   /* Grok Parity Panel (Wave G) */
   #computer-panel .frame-box { margin-top: 8px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--input-bg); padding: 8px; color: var(--muted); font: var(--text-sm)/1.4 var(--font-mono); }

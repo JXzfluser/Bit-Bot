@@ -428,9 +428,12 @@ async function electronChecks() {
       return;
     }
     const detail = await win.locator("#loop-approval-detail").innerText();
+    const rawText = await win.locator("#loop-approval-raw").textContent();
     const turnId = await win.locator("#loop-approval").getAttribute("data-turn-id");
-    check(detail.includes('"approved":true'), "AU1 card is up while args contain approved", detail);
-    check(detail.includes(markerCmd), "AU1 card shows the shell command", detail);
+    /* 第 140 轮（H-02）：主文是白话，原始命令和参数收进折叠详情。 */
+    check(!detail.includes('"approved":true') && detail.includes("本机命令"), "AU1 card main text is plain-language, not raw args", detail);
+    check(rawText.includes('"approved":true'), "AU1 raw args with approved stay in collapsed details", rawText);
+    check(rawText.includes(markerCmd), "AU1 card details show the shell command", rawText);
     check(Boolean(turnId), "AU1 card carries the turn id");
     check((await win.locator("#send").isDisabled()) === true, "AU1 composer turn still in flight");
     check(!mid.ops.includes("exec_tool"), "AU1 no exec_tool before Allow");

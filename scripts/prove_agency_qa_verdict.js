@@ -475,7 +475,73 @@ if (/room-qa-card\.is-pass/.test(css) && /room-qa-card\.is-fail/.test(css) && /w
   } catch (e) {
     bad("第 139 轮小文案断言异常", String(e && e.message ? e.message : e));
   }
-}
+
+  /* 第 140 轮（第九轮走查 H-01/H-02/H-03）：
+     H-01 超时/异常不丢用户消息、错误只回发起会话、白话+折叠技术详情；
+     H-02 只读 Shell 归类 + 白话摘要 + 一次会话授权（仅这一次 / 本次会话只读都允许 / 不允许）；
+     H-03 审批条标来源、跨会话改顶部轻提示。 */
+  try {
+    const plan = require(path.join(REPO, "hosts/shared/shell_approval_plan.js"));
+    const cmd1 = "ls -la /Users/zfl/Downloads/bitbot/data/wechat-mp 2>/dev/null | head -50";
+    const cmd2 = 'ls -la /Users/zfl/Downloads/bitbot/data 2>&1 | head -30; echo "---"; ls -la /Users/zfl/Downloads/bitbot/data/wechat-mp 2>&1 | head -40';
+    const roOk = plan.isReadOnlyShell(cmd1) === true && plan.isReadOnlyShell(cmd2) === true
+      && plan.isReadOnlyShell("printf au5-ok > /tmp/x.txt") === false
+      && plan.isReadOnlyShell("rm -rf /tmp/x") === false
+      && plan.isReadOnlyShell("find /Users/zfl/Downloads/bitbot/data -name '*.json' -delete") === false
+      && plan.isReadOnlyShell("echo $(whoami)") === false;
+    const plain1 = plan.plainShellSummary(cmd1);
+    const plain2 = plan.plainShellSummary(cmd2);
+    const plainOk140 = plain1 === "data/wechat-mp 里有哪些文件"
+      && plain2 === "data 和 data/wechat-mp 里有哪些文件"
+      && !/\/Users\//.test(plain1 + plain2);
+    const h02Main = /function sessionReadonlyGranted\(/.test(mainJs)
+      && /function grantSessionReadonly\(/.test(mainJs)
+      && /allow_readonly_session/.test(mainJs)
+      && /readonly && sessionReadonlyGranted\(sessionId\)/.test(mainJs)
+      && /plain_summary: plainSummary/.test(mainJs)
+      && /raw_command: rawCommand/.test(mainJs)
+      && /readonly,/.test(mainJs);
+    const h02Ui = /id="loop-approval-allow-session"[^>]*data-i18n="loopAllowReadonlySession"/.test(html)
+      && /id="loop-approval-allow" data-i18n="loopAllow">仅这一次/.test(html)
+      && /answerLoopApproval\("allow_readonly_session"\)/.test(html)
+      && /id="loop-approval-tech"/.test(html) && /id="loop-approval-raw"/.test(html)
+      && /loopReadonlyLead: "它想在你电脑上看一下（只读）："/.test(html)
+      && /loopTechSummary: "查看原始命令"/.test(html)
+      && /loopAllow: "僅這一次"/.test(html) && /loopAllow: "Just this once"/.test(html);
+    const h01Main = /function buildTurnFailureResult\(/.test(mainJs)
+      && /result = buildTurnFailureResult\(err, progressRows, hostTurnId\)/.test(mainJs)
+      && /row\.technical_detail = String\(m\.technical_detail\)/.test(mainJs)
+      && /row\.progress_steps = m\.progress_steps/.test(mainJs)
+      && /row\.technical_detail = String\(m\.technical_detail\)/.test(fs.readFileSync(path.join(REPO, "hosts/desktop/sessions.js"), "utf8"));
+    const h01Ui = /function appendMsgTech\(el, m\)/.test(html)
+      && /const turnSessionId = activeSessionId \? String\(activeSessionId\) : "";/.test(html)
+      && /const sessionStillActive = String\(activeSessionId \|\| ""\) === turnSessionId;/.test(html)
+      && /const stillHere = String\(activeSessionId \|\| ""\) === turnSessionId;/.test(html)
+      && /turnIpcFailedHuman: "这一轮没跑完/.test(html)
+      && /turnIpcFailedHuman: "This turn didn't finish/.test(html)
+      && /if \(replyRole !== "user"\) appendMsgTech\(el, m\);/.test(html)
+      && /if \(m\.role !== "user"\) appendMsgTech\(restoredRow, m\);/.test(html)
+      && /let lastUserPromptForRetry = "";/.test(html)
+      && /runUserTurn\(lastUserPromptForRetry, \{ retryOf: m\.error_code/.test(html);
+    const h03Main = /function approvalSourceInfo\(sessionId\)/.test(mainJs)
+      && /source_label: cleaned \|\| botName \|\| "这个对话"/.test(mainJs)
+      && /\.\.\.source,/.test(mainJs);
+    const h03Ui = /id="approval-elsewhere"/.test(html)
+      && /function loopApprovalActiveSessionId\(\)/.test(html)
+      && /function renderLoopApprovalPlacement\(\)/.test(html)
+      && /window\.__bbGetActiveSessionId = function/.test(html)
+      && /approvalElsewhere: "\{who\} 有 1 条命令等你确认"/.test(html)
+      && /approvalElsewhere: "\{who\} has a command waiting for your approval"/.test(html)
+      && /loopApprovalSource: "来自 \{who\}"/.test(html)
+      && /\.approval-elsewhere \{/.test(fs.readFileSync(path.join(REPO, "hosts/desktop/ui_components.css"), "utf8"));
+    if (roOk && plainOk140 && h02Main && h02Ui && h01Main && h01Ui && h03Main && h03Ui) {
+      ok("第 140 轮 H-01/H-02/H-03：超时/异常仍落用户消息+白话收尾+折叠技术详情与已完成步骤、错误不串会话；只读 Shell 合并归类+白话摘要+「仅这一次/只读本次会话都允许/不允许」；审批条标来源、跨会话顶部轻提示");
+    } else {
+      bad("第 140 轮 H-01/H-02/H-03", JSON.stringify({ roOk, plainOk140, plain1, plain2, h02Main, h02Ui, h01Main, h01Ui, h03Main, h03Ui }));
+    }
+  } catch (e) {
+    bad("第 140 轮 H-01/H-02/H-03 断言异常", String(e && e.message ? e.message : e));
+  }}
 
 console.log(fail ? ("FAIL=" + fail + " PASS=" + pass) : ("PASS=" + pass + " FAIL=0"));
 process.exit(fail ? 1 : 0);

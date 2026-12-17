@@ -616,6 +616,26 @@ function createSessionStore(repoRoot, opts = {}) {
       // GP-102: a secret placeholder row keeps only the Host vault handle, so a
       // reload can rebuild `[REDACTED]` without ever storing the value.
       if (m.secret_handle) row.secret_handle = String(m.secret_handle);
+      /* 第 140 轮（H-01）：失败轮要能说人话 + 折叠技术详情 + 保留已完成步骤。 */
+      if (m.error_code) row.error_code = String(m.error_code).slice(0, 60);
+      if (m.technical_detail) row.technical_detail = String(m.technical_detail).slice(0, 1200);
+      if (m.retryable === true) row.retryable = true;
+      if (m.host_notice === true) row.host_notice = true;
+      if (Array.isArray(m.progress_steps) && m.progress_steps.length) {
+        const steps = [];
+        for (const st of m.progress_steps.slice(0, 24)) {
+          if (!st || typeof st !== "object") continue;
+          steps.push({
+            index: Number(st.index) || 0,
+            category: String(st.category || "").slice(0, 40),
+            label_key: String(st.label_key || "").slice(0, 40),
+            ok: st.ok !== false,
+            awaiting: String(st.awaiting || "").slice(0, 40),
+            error: String(st.error || "").slice(0, 120),
+          });
+        }
+        if (steps.length) row.progress_steps = steps;
+      }
       /* 第 138 轮（G-09）：这一轮真实调用过什么（读文件/连接/命令）随消息落库，
          刷新后仍能展示「依据」。只收 kind/ok/detail 三个字段，最多 24 条。 */
       if (m.evidence && typeof m.evidence === "object" && Array.isArray(m.evidence.items)) {

@@ -2286,10 +2286,26 @@
       <button type="button" id="reply-cancel" class="rb-x" data-i18n="replyCancel">取消</button>
     </div>
     <div id="mention-pop" class="mention-pop" role="listbox" aria-label="提及成员" style="display:none" data-i18n-aria="composerAriaMentionMembers"></div>
-    <div id="loop-approval" class="loop-approval" hidden data-approval-id="" data-turn-id="" data-action="">
-      <div id="loop-approval-detail"></div>
-      <button type="button" id="loop-approval-allow" data-i18n="loopAllow">允许继续</button>
-      <button type="button" id="loop-approval-deny" data-i18n="loopDeny">先别继续</button>
+    <!-- 第 140 轮（H-03）：审批属于发起它的那个会话。人在别的会话时只留顶部轻提示，
+         不把审批条挂在下面冒充当前对话。 -->
+    <div id="approval-elsewhere" class="approval-elsewhere" hidden role="status" aria-live="polite">
+      <span id="approval-elsewhere-text"></span>
+      <button type="button" id="approval-elsewhere-go" data-i18n="approvalGoCheck">去看看</button>
+    </div>
+    <div id="loop-approval" class="loop-approval" hidden data-approval-id="" data-turn-id="" data-action="" data-readonly="0">
+      <div class="la-main">
+        <div id="loop-approval-source" class="la-source"></div>
+        <div id="loop-approval-detail" class="la-detail"></div>
+        <details id="loop-approval-tech" class="la-tech" hidden>
+          <summary data-i18n="loopTechSummary">查看原始命令</summary>
+          <pre id="loop-approval-raw"></pre>
+        </details>
+      </div>
+      <div class="la-actions">
+        <button type="button" id="loop-approval-allow" data-i18n="loopAllow">仅这一次</button>
+        <button type="button" id="loop-approval-allow-session" class="la-primary" data-i18n="loopAllowReadonlySession" hidden>只读命令本次会话都允许</button>
+        <button type="button" id="loop-approval-deny" class="la-deny" data-i18n="loopDeny">不允许</button>
+      </div>
     </div>
     <!-- M29 (§2.4): sidebar group row → real group chat in the same #log.
          The banner shows which room the composer is aimed at; Exit returns
@@ -4320,40 +4336,147 @@
       window.bitbot.onAgentLoop((step) => projectAgentStepRow(step));
     }
 
+    let currentApprovalCard = null;
+    /* 第 140 轮（H-03）：审批卡属于发起它的那个会话。视图在需求台/指挥台/群聊，
+       或当前选中的是另一个会话时，不在底部冒充当前对话的审批。 */
+    function loopApprovalActiveSessionId() {
+      const b = document.body;
+      if (!b) return "";
+      if (b.classList.contains("v16-issues-view") || b.classList.contains("cmd-view") ||
+          b.classList.contains("v16-room-active")) return "";
+      try { if (coldHome) return ""; } catch (_) {}
+      try {
+        if (typeof window.__bbGetActiveSessionId === "function") {
+          return String(window.__bbGetActiveSessionId() || "");
+        }
+      } catch (_) {}
+      const row = document.querySelector(".sess-row.active[data-session-id], .sb-recent-row.active[data-session-id]");
+      return row ? String(row.dataset.sessionId || "") : "";
+    }
+    function renderLoopApprovalPlacement() {
+      const box = document.getElementById("loop-approval");
+      const hint = document.getElementById("approval-elsewhere");
+      if (!box || !hint) return;
+      if (!currentApprovalCard) {
+        box.hidden = true;
+        hint.hidden = true;
+        return;
+      }
+      const origin = String(currentApprovalCard.session_id || "");
+      const active = loopApprovalActiveSessionId();
+      const here = !origin || (!!active && origin === active);
+      if (here) {
+        box.hidden = false;
+        hint.hidden = true;
+        return;
+      }
+      box.hidden = true;
+      const who = String(currentApprovalCard.bot_name || currentApprovalCard.source_label || "Bot");
+      const txt = document.getElementById("approval-elsewhere-text");
+      if (txt) txt.textContent = t("approvalElsewhere", { who });
+      hint.hidden = false;
+    }
     function showLoopApproval(card) {
       const box = document.getElementById("loop-approval");
+      const hint = document.getElementById("approval-elsewhere");
       if (!box) return;
       if (!card || card.clear) {
+        currentApprovalCard = null;
         box.hidden = true;
+        if (hint) hint.hidden = true;
         box.dataset.approvalId = "";
         box.dataset.turnId = "";
         box.dataset.action = "";
         return;
       }
-      box.hidden = false;
+      currentApprovalCard = card;
       box.dataset.approvalId = String(card.id || "");
       box.dataset.turnId = String(card.turnId || "");
       box.dataset.action = String(card.action || "");
+      const readonly = card.readonly === true;
+      box.dataset.readonly = readonly ? "1" : "0";
+      const source = document.getElementById("loop-approval-source");
+      if (source) {
+        source.textContent = card.source_label
+          ? t("loopApprovalSource", { who: String(card.source_label) })
+          : "";
+        source.hidden = !card.source_label;
+      }
       const detail = document.getElementById("loop-approval-detail");
       if (detail) {
-        const lead = wavegT("loopApprovalLead") || "它想执行：";
-        detail.textContent = lead + String(card.name || "") + " " + String(card.raw_arguments || card.arguments || "");
+        if (card.plain_summary) {
+          const lead = t(readonly ? "loopReadonlyLead" : "loopWriteLead");
+          detail.textContent = lead + String(card.plain_summary);
+        } else {
+          detail.textContent = t("loopApprovalLead") + String(card.name || "");
+        }
       }
+      const tech = document.getElementById("loop-approval-tech");
+      const raw = document.getElementById("loop-approval-raw");
+      if (tech && raw) {
+        const parts = [];
+        if (card.raw_command) parts.push("$ " + String(card.raw_command));
+        const rawArgs = String(card.raw_arguments || card.arguments || "");
+        if (rawArgs) parts.push(rawArgs);
+        raw.textContent = parts.join("\n");
+        tech.hidden = !parts.length;
+        tech.open = false;
+      }
+      const allowBtn = document.getElementById("loop-approval-allow");
+      if (allowBtn) allowBtn.textContent = t("loopAllow");
+      const sessionBtn = document.getElementById("loop-approval-allow-session");
+      if (sessionBtn) {
+        sessionBtn.hidden = !readonly;
+        sessionBtn.textContent = t("loopAllowReadonlySession");
+      }
+      const denyBtn = document.getElementById("loop-approval-deny");
+      if (denyBtn) denyBtn.textContent = t("loopDeny");
+      renderLoopApprovalPlacement();
     }
     async function answerLoopApproval(decision) {
       const box = document.getElementById("loop-approval");
+      const hint = document.getElementById("approval-elsewhere");
       const id = box ? String(box.dataset.approvalId || "") : "";
+      currentApprovalCard = null;
       if (box) box.hidden = true;
+      if (hint) hint.hidden = true;
       if (!window.bitbot || !window.bitbot.answerLoopApproval) return;
-      await window.bitbot.answerLoopApproval({ id, decision });
+      return window.bitbot.answerLoopApproval({ id, decision });
+    }
+    async function goToLoopApprovalSession() {
+      const card = currentApprovalCard;
+      const sid = card ? String(card.session_id || "") : "";
+      if (!sid || !window.bitbot || !window.bitbot.sessions) return;
+      try { await window.bitbot.sessions.setActive(sid); } catch (_) {}
+      const safe = (window.CSS && CSS.escape) ? CSS.escape(sid) : sid.replace(/["\\]/g, "\\$&");
+      let row = null;
+      try {
+        row = document.querySelector(
+          '.sess-row[data-session-id="' + safe + '"], .sb-recent-row[data-session-id="' + safe + '"]'
+        );
+      } catch (_) {}
+      if (row) {
+        try { row.click(); } catch (_) {}
+      } else {
+        try { location.reload(); return; } catch (_) {}
+      }
+      setTimeout(renderLoopApprovalPlacement, 180);
     }
     if (window.bitbot && window.bitbot.onLoopApproval) {
       window.bitbot.onLoopApproval((card) => showLoopApproval(card));
     }
     const loopAllowBtn = document.getElementById("loop-approval-allow");
+    const loopAllowSessionBtn = document.getElementById("loop-approval-allow-session");
     const loopDenyBtn = document.getElementById("loop-approval-deny");
     if (loopAllowBtn) loopAllowBtn.addEventListener("click", () => answerLoopApproval("allow"));
+    if (loopAllowSessionBtn) loopAllowSessionBtn.addEventListener("click", () => answerLoopApproval("allow_readonly_session"));
     if (loopDenyBtn) loopDenyBtn.addEventListener("click", () => answerLoopApproval("deny"));
+    const approvalElsewhereGo = document.getElementById("approval-elsewhere-go");
+    if (approvalElsewhereGo) approvalElsewhereGo.addEventListener("click", () => goToLoopApprovalSession());
+    document.addEventListener("click", () => {
+      if (currentApprovalCard) setTimeout(renderLoopApprovalPlacement, 100);
+    }, true);
+    try { window.__bbShowLoopApproval = showLoopApproval; } catch (_) {}
     // end loop approval card
 
     // avatarColorFor() + AVATAR_PALETTE 已抽到 ./avatar_palette.js（P2-4 拆 monolith
@@ -4506,6 +4629,57 @@
       log.appendChild(card);
       log.scrollTop = log.scrollHeight;
       return card;
+    }
+
+    /* 第 140 轮（H-01）：失败轮的技术详情与已完成步骤收进可展开区域；
+       正文只留白话收尾，不把 kernel_timeout 原始英文铺在对话里。 */
+    function turnStepPlain(category) {
+      const c = String(category || "");
+      if (c === "model_reply") return t("turnStepModel");
+      if (c === "tool_activity") return t("turnStepTool");
+      if (c === "approval_request") return t("turnStepApproval");
+      return t("turnStepOther");
+    }
+    function appendMsgTech(el, m) {
+      if (!el || !m) return;
+      const raw = String(m.technical_detail || "");
+      const code = String(m.error_code || "");
+      const steps = Array.isArray(m.progress_steps) ? m.progress_steps : [];
+      if (!raw && !code && !steps.length) return;
+      if (steps.length) {
+        const note = document.createElement("div");
+        note.className = "msg-tech-note";
+        note.textContent = t("turnDoneSteps", { n: String(steps.length) });
+        el.appendChild(note);
+      }
+      const det = document.createElement("details");
+      det.className = "msg-tech";
+      const sm = document.createElement("summary");
+      sm.textContent = t("techDetails");
+      det.appendChild(sm);
+      if (steps.length) {
+        const box = document.createElement("div");
+        box.className = "msg-tech-steps";
+        for (const st of steps) {
+          const row = document.createElement("div");
+          row.className = "msg-tech-step";
+          const done = st && st.ok !== false;
+          row.textContent = turnStepPlain(st && st.category) + " · " +
+            (st && st.awaiting === "approval"
+              ? t("turnStepAwaiting")
+              : done ? t("turnStepDone") : t("turnStepFailed")) +
+            (st && st.error ? "（" + String(st.error).slice(0, 80) + "）" : "");
+          box.appendChild(row);
+        }
+        det.appendChild(box);
+      }
+      if (raw || code) {
+        const pre = document.createElement("pre");
+        pre.className = "msg-tech-raw";
+        pre.textContent = (code ? code + "\n" : "") + raw;
+        det.appendChild(pre);
+      }
+      el.appendChild(det);
     }
 
     function addMsg(role, text, opts) {
@@ -6134,6 +6308,8 @@
     }
 
     let activeSessionId = null;
+    /* 第 140 轮（H-03）：审批条在较早的脚本位置，通过这个 getter 判断当前会话。 */
+    try { window.__bbGetActiveSessionId = function () { return activeSessionId; }; } catch (_) {}
     /* 当前会话的标题。上下文槽位是 <bot>__<session>，而 Bot 身份要从会话
        标题（`<Bot 名> · DM`）恢复 —— 只存 id 不够，切会话/重启后无法判断
        这段对话属于哪个 Bot。 */
@@ -12761,8 +12937,10 @@
       for (const m of msgs) if (m && m.id) byId[m.id] = m;
       // 日期分隔：历史里每一天的第一条消息前插一行居中日期（今天/昨天/…）。
       lastDayKey = "";
+      let lastUserPromptForRetry = "";
       for (const m of msgs) {
         if (!m || !m.text) continue;
+        if (m.role === "user") lastUserPromptForRetry = String(m.text || "");
         if (m.id && probeSkip.has(m.id)) continue;
         if (dayKeyOf(m.at) && dayKeyOf(m.at) !== lastDayKey) appendDaySep(m.at);
         const stale =
@@ -12822,7 +13000,9 @@
           // G-28: every restored DM bot reply gets the same Grok-style avatar
           // + sender name as a live reply, so history and streaming match —
           // except host failure/config notices (not the Bot speaking).
-          speaker: m.role === "user" || isHostNotice(m.text) ? undefined : dmBotInfo(),
+          speaker: m.role === "user" || isHostNotice(m.text) || m.error_code || m.technical_detail || m.host_notice
+            ? undefined
+            : dmBotInfo(),
           // GP-14: durable id + quoted target restored from the session store.
           mid: m.id || "",
           at: m.at || "",
@@ -12831,6 +13011,31 @@
           // GP-M31: reactions restored from the same store row.
           reactions: m.reactions || null,
         });
+        if (m.role !== "user") appendMsgTech(restoredRow, m);
+        /* 第 140 轮（H-01）：失败轮刷新后也能一键重试，不只是本次内存里有按钮。 */
+        if (m.role !== "user" && (m.retryable === true || m.error_code) &&
+            lastUserPromptForRetry && !/^list\s*machines\s*$/i.test(lastUserPromptForRetry)) {
+          const rr = document.createElement("div");
+          rr.className = "turn-recovery";
+          const line = document.createElement("span");
+          line.className = "tr-line";
+          line.textContent = wavegT("turnRetryTitle");
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "tr-btn";
+          btn.textContent = wavegT("turnRetryAction");
+          btn.addEventListener("click", async () => {
+            if (btn.disabled) return;
+            btn.disabled = true;
+            btn.textContent = wavegT("turnRetrying");
+            try { await runUserTurn(lastUserPromptForRetry, { retryOf: m.error_code || "turn_failed" }); }
+            finally { btn.disabled = false; btn.textContent = wavegT("turnRetryAction"); }
+          });
+          rr.appendChild(line);
+          rr.appendChild(btn);
+          log.appendChild(rr);
+          log.scrollTop = log.scrollHeight;
+        }
         if (m.role !== "user" && m.evidence) renderMsgEvidence(restoredRow, m.evidence);
         /* M52b：这一轮的产物在刷新后重建。以前它们只活在渲染层内存里 ——
            「发图 → 重启 → 图没了」，而库里那条回复还在，看起来像被吞了。
@@ -15249,6 +15454,9 @@
           return;
         }
       }
+      /* 第 140 轮（H-01）：这一轮属于发出去时的那个会话。用户中途切走时，
+         结果不能再画进当前可见的另一个会话（以前超时英文错误会串到 Bit Bot 私聊）。 */
+      const turnSessionId = activeSessionId ? String(activeSessionId) : "";
       // 静音流式输出（见 muteLlmStream）：设置操作不产生对话气泡。
       muteLlmStream = settingsAction;
       const settingsSay = (txt) => {
@@ -15377,6 +15585,12 @@
           const dSt = userEl.querySelector(".msg-status .ms-check");
           if (dSt && !dSt.classList.contains("read")) dSt.classList.add("read");
         }
+        const sessionStillActive = String(activeSessionId || "") === turnSessionId;
+        if (!sessionStillActive) {
+          try { await refreshSessions(); } catch (_) {}
+          try { if (typeof cmdToast === "function") cmdToast(t("turnFinishedElsewhere"), "info"); } catch (_) {}
+          return;
+        }
         let assistantCursor = 0;
         if (r && Array.isArray(r.messages)) {
           for (const m of r.messages) {
@@ -15392,9 +15606,11 @@
             const replyRole = m.role || "assistant";
             // 设置操作不回显进对话（见函数顶部 settingsAction 的说明）。
             if (settingsAction) continue;
+            const hostFailure = !!(m && (m.error_code || m.technical_detail || m.host_notice));
             const el = addMsg(replyRole, locText, {
-              speaker: replyRole === "assistant" && !isHostNotice(locText) ? dmBotInfo() : undefined,
+              speaker: replyRole === "assistant" && !isHostNotice(locText) && !hostFailure ? dmBotInfo() : undefined,
             });
+            if (replyRole !== "user") appendMsgTech(el, m);
             if (m && Array.isArray(m.sources)) renderCitations(el, m.sources);
             const aid = storedIds && Array.isArray(storedIds.assistant)
               ? storedIds.assistant[assistantCursor]
@@ -17817,8 +18033,21 @@
           error_code: (e && (e.error_code || e.code)) || "",
           error: msg,
         });
-        // 设置操作出错也只回设置面板：错误原文不该成为一条聊天消息。
-        settingsSay(msg);
+        const stillHere = String(activeSessionId || "") === turnSessionId;
+        if (settingsAction) {
+          // 设置操作出错也只回设置面板：错误原文不该成为一条聊天消息。
+          settingsSay(msg);
+        } else if (stillHere) {
+          /* 第 140 轮（H-01）：IPC 层兜底。正文说人话，原始英文收进折叠详情，
+             并给可点的重试；绝不把英文错误丢到另一个会话里。 */
+          const code = (e && (e.error_code || e.code)) || "turn_failed";
+          const el = addMsg("assistant", t("turnIpcFailedHuman"));
+          appendMsgTech(el, { error_code: code, technical_detail: msg });
+          renderTurnRecovery(text, { ok: false, error_code: code, error: msg });
+        } else {
+          try { await refreshSessions(); } catch (_) {}
+          try { if (typeof cmdToast === "function") cmdToast(t("turnFinishedElsewhere"), "info"); } catch (_) {}
+        }
       } finally {
         muteLlmStream = false;
         // T3-06：这一回合结束了，它的证据不能再记给下一条 —— 否则下一条还没发，
@@ -24509,8 +24738,26 @@
         sendUnmatchedNote: "落库回来的不是这一条，先别当已送达",
         sendExpiredNote: "还在等你确认，这条还没开始做",
         sendLateNote: "已送达",
-        loopAllow: "允许继续",
-        loopDeny: "先别继续",
+        loopAllow: "仅这一次",
+        loopDeny: "不允许",
+        loopAllowReadonlySession: "只读命令本次会话都允许",
+        loopReadonlyLead: "它想在你电脑上看一下（只读）：",
+        loopWriteLead: "它想在你电脑上跑这条命令（可能会改动文件）：",
+        loopApprovalSource: "来自 {who}",
+        loopTechSummary: "查看原始命令",
+        approvalElsewhere: "{who} 有 1 条命令等你确认",
+        approvalGoCheck: "去看看",
+        techDetails: "技术详情",
+        turnDoneSteps: "这一轮已完成 {n} 步",
+        turnStepModel: "模型思考",
+        turnStepTool: "调用工具",
+        turnStepApproval: "确认命令",
+        turnStepOther: "处理",
+        turnStepDone: "完成",
+        turnStepFailed: "没成功",
+        turnStepAwaiting: "在等确认",
+        turnIpcFailedHuman: "这一轮没跑完，你的话我留着。点下面「重试」可以再跑一次。",
+        turnFinishedElsewhere: "这一轮在原会话跑完了，回去就能看到",
         loopApprovalTitle: "这一步要先经你同意",
         loopApprovalLead: "它想执行：",
         failProviderUnconfigured: "未配置模型",
@@ -26745,8 +26992,26 @@
         sendUnmatchedNote: "落庫回來的不是這一條，先別當已送達",
         sendExpiredNote: "還在等你確認，這條還沒開始做",
         sendLateNote: "已送達",
-        loopAllow: "允許繼續",
-        loopDeny: "先別繼續",
+        loopAllow: "僅這一次",
+        loopDeny: "不允許",
+        loopAllowReadonlySession: "唯讀指令本次會話都允許",
+        loopReadonlyLead: "它想在你電腦上看一下（唯讀）：",
+        loopWriteLead: "它想在你電腦上跑這條指令（可能會改動檔案）：",
+        loopApprovalSource: "來自 {who}",
+        loopTechSummary: "查看原始指令",
+        approvalElsewhere: "{who} 有 1 條指令等你確認",
+        approvalGoCheck: "去看看",
+        techDetails: "技術詳情",
+        turnDoneSteps: "這一輪已完成 {n} 步",
+        turnStepModel: "模型思考",
+        turnStepTool: "呼叫工具",
+        turnStepApproval: "確認指令",
+        turnStepOther: "處理",
+        turnStepDone: "完成",
+        turnStepFailed: "沒成功",
+        turnStepAwaiting: "在等確認",
+        turnIpcFailedHuman: "這一輪沒跑完，你的話我留著。點下面「重試」可以再跑一次。",
+        turnFinishedElsewhere: "這一輪在原會話跑完了，回去就能看到",
         loopApprovalTitle: "這一步要先經你同意",
         loopApprovalLead: "它想執行：",
         failProviderUnconfigured: "未設定模型",
@@ -28976,8 +29241,26 @@
         sendUnmatchedNote: "The stored row is not this one — not marked delivered",
         sendExpiredNote: "Still waiting for your go-ahead — this has not started yet",
         sendLateNote: "Delivered",
-        loopAllow: "Allow",
-        loopDeny: "Not now",
+        loopAllow: "Just this once",
+        loopDeny: "Don't allow",
+        loopAllowReadonlySession: "Allow read-only commands for this chat",
+        loopReadonlyLead: "It wants to look at something on your computer (read-only): ",
+        loopWriteLead: "It wants to run this command on your computer (may change files): ",
+        loopApprovalSource: "From {who}",
+        loopTechSummary: "Show raw command",
+        approvalElsewhere: "{who} has a command waiting for your approval",
+        approvalGoCheck: "Go check",
+        techDetails: "Technical details",
+        turnDoneSteps: "{n} step(s) finished this turn",
+        turnStepModel: "Model",
+        turnStepTool: "Tool",
+        turnStepApproval: "Command approval",
+        turnStepOther: "Work",
+        turnStepDone: "done",
+        turnStepFailed: "failed",
+        turnStepAwaiting: "waiting for approval",
+        turnIpcFailedHuman: "This turn didn't finish, but your message is kept. Click Retry below to run it again.",
+        turnFinishedElsewhere: "This turn finished in the original chat — go back to see it",
         loopApprovalTitle: "This step needs your OK first",
         loopApprovalLead: "It wants to run: ",
         failProviderUnconfigured: "No model configured",
@@ -36918,6 +37201,14 @@ body.grok-ui.cmd-view:has(#cmd-detail .cmd-input) #cmd-dock { display: none !imp
 .msg-evidence.is-none { opacity: .85; }
 .msg-evidence-list { margin-top: 5px; padding: 6px 8px; border-radius: 8px; background: var(--surface-2, #f6f4ee); }
 .msg-evidence-item { line-height: 1.55; word-break: break-all; }
+.msg-tech-note { margin-top: 6px; font-size: 12px; color: var(--muted, #777); }
+.msg-tech { margin-top: 6px; font-size: 12px; color: var(--muted, #777); }
+.msg-tech summary { cursor: pointer; user-select: none; }
+.msg-tech summary::before { content: "▸ "; }
+.msg-tech[open] summary::before { content: "▾ "; }
+.msg-tech-steps { margin-top: 5px; padding: 6px 8px; border-radius: 8px; background: var(--surface-2, #f6f4ee); }
+.msg-tech-step { line-height: 1.55; }
+.msg-tech-raw { margin: 6px 0 0; padding: 8px; border-radius: 8px; background: var(--surface-2, #f6f4ee); white-space: pre-wrap; word-break: break-all; font: 12px/1.5 var(--font-mono, ui-monospace, monospace); color: var(--ink, #222); max-height: 180px; overflow: auto; }
 .msg-evidence-item.is-fail { color: #b4542a; }
 .im-prog { margin-top: 5px; font-size: 12px; color: var(--muted, #777); line-height: 1.4; }
 .im-prog[data-status="waiting_start"] { color: #a35a1d; }
