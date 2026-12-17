@@ -5499,3 +5499,18 @@ check_harness            128/0
 - 真机复验（Electron CDP 9231）：点「连接应用」→ `#ca-builtin-packs` 出现「内容团队 · 内置 / …读你的文件 / 用它开聊」（`shots/2026-12-17-r127-pack-chat-button.png`）；点击后新建会话 `内容团队 · 12-17 21:30`，弹层关闭、顶部从旧群「自媒体内容团队」切回 Bit Bot、开场白「今晚想写点什么？我先帮你把选题和提纲列出来。」在对话中、焦点在 `#text`、toast 可见（`shots/2026-12-17-r127-pack-chat-opened.png`）；验证后已删除测试会话，未留脏数据。
 - 验证：`gate --all` **66/67**（唯一红既存 `prove_publish_handoff_ops` 孤儿 tmxq96yhq；`prove_assistant_pack` 36/0）；`prove_copy_contract` 15/0；`eval_wechat --all` EVAL PASS；`harness_audit` 47/0；`check_harness` 128/0；`moon test` 460/460。
 - 未完成 / 下一轮：① 开聊后顶部/输入框仍显示「Bit Bot · 通用助手」「给 Bit Bot 发消息…」，应随助理包显示助理名/角色/占位提示（会话绑定助理身份）；② `routines` 接入定时任务（启用时询问，默认不自动跑）；③ P0 权限与运行账本可视化；④ Bot 生成助理包草稿 → 评测 → 审批 → 安装 → 回滚；⑤ 本地导出/导入分享。
+
+## 第 128 轮（2026-12-17）：助理包会话绑定身份（顶部名称/角色 + 输入框占位随助理切换）
+- 三行结论：上一轮 127 轮已提交 `70b57abc`（已装包白话+角色、「用它开聊」），门禁 66/67（仅既存 `prove_publish_handoff_ops` 孤儿）；最大阻塞是开聊后顶部仍写「Bit Bot · 通用助手」、输入框仍写「给 Bit Bot 发消息…」，用户看不出在跟哪个助理说话；本轮让会话记住所属助理包（`assistant:{id,name,job}`），顶部胶囊/副标题与输入框占位随会话切换，真机三步往返验证通过，门禁仍 66/67（`prove_assistant_pack` 42/0）。
+- 产品判断候选：A `routines` 接入定时任务（调度器改动大、需确认流，放后）；B 会话绑定助理身份（价值高：直接兑现上一轮截图里看到的错位；证据强：127 轮截图 + `applySessionChatIdentity` 现有身份层；成本低：只存三个展示字段、不改 turn 内核；可验证：真机切会话 + 门禁）；C 权限与运行账本（信息架构未定）。选 B。
+- 具体改动：
+  1. **会话存储**（`hosts/desktop/sessions.js`）：新增 `cleanAssistantMeta`（只收 id/name/job，各截 80 字符），`create(title, opts)` 可选写入 `assistant`；不传时行为不变（旧会话/旧调用零影响）。
+  2. **透传**（`runtime_server.js` / `main.js` / `preload.js`）：`sessions.create` 把第二个参数 `opts` 原样传到 sessions.create，preload `create(title, opts)`。
+  3. **开聊写入**（`index.html` `openAssistantPackChat`）：`sessions.create(title, { assistant: { id, name, job } })`。
+  4. **身份应用**（`index.html` `applySessionChatIdentity`）：助理会话先走助理分支 —— `window.__activeAssistant` 记下、顶部胶囊显示助理名、`markPillBot("assistant:<id>")`、`activeBotId` 退回 Bit Bot；切回普通会话清空并恢复默认 Bit Bot。`loadActiveSessionTranscript` 输入框占位对助理会话用「给 <助理名> 发消息…」。
+  5. **头部副标题**（`ui_v16.js` `syncIdentity`）：无对应 Bot 行但当前有 `window.__activeAssistant` 时，副标题用助理角色（「内容主编 · 本机运行」），不退成「当前对话」。
+  6. **两个真机发现并修掉的坑**：① Bot 列表刷新把胶囊拉回主 Bot ⇒ `refreshBots` 的默认回填遇 `dataset.botId` 以 `assistant:` 开头时跳过；② `botState.bots` 为空时找不到默认 Bit Bot ⇒ 助理分支与切回分支都加 `window.bitbot.bots.list()` 兜底。
+  7. **门禁与文档**：`prove_assistant_pack.js` 新增 E8a~E8f（存储/透传/占位/副标题/刷新不回滚），42/0；`docs/assistant-pack-v1.md` §4 补会话绑定说明。
+- 真机复验（Electron CDP 9231，重启后用侧栏最近会话真点击）：点「内容团队 · 12-17 21:34」→ 顶部「内容团队」/「内容主编 · 本机运行」、占位「给 内容团队 发消息…」；点「你好」→ 恢复「Bit Bot」/「通用助手 · 本机运行」/「给 Bit Bot 发消息…」；再点回内容团队 → 再次正确（截图 `shots/2026-12-17-r128-assistant-identity.png`）；验证后已删除测试会话。
+- 验证：`gate --all` **66/67**（唯一红既存 `prove_publish_handoff_ops` 孤儿 tmxq96yhq；`prove_assistant_pack` 42/0）；`prove_copy_contract` 15/0；`prove_runtime_server` 295/0；`eval_wechat --all` EVAL PASS；`harness_audit` 47/0；`check_harness` 128/0；`moon test` 460/460。
+- 未完成 / 下一轮：① `routines` 接入定时任务（安装/启用带 routines 的包时询问，默认不自动跑；停用/卸载摘除）；② 助理包会话的模型回合真带上 `assistant.style/skills`（目前身份/开场白有了，回合仍走默认 Bit Bot 内核）；③ P0 权限与运行账本可视化；④ Bot 生成助理包草稿 → 评测 → 审批 → 安装 → 回滚；⑤ 本地导出/导入分享。

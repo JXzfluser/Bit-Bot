@@ -12099,7 +12099,10 @@
         const sessTitle = String((got.session && got.session.title) || "").trim();
         const dmMatch = /^(.+?)\s*·\s*DM$/.exec(sessTitle);
         const isBlankTitle = /^(新建对话|新對話|New chat)$/i.test(sessTitle);
-        const dmWho = dmMatch || (isBlankTitle ? ["", "Bit Bot"] : null);
+        const asstName = got.session && got.session.assistant && got.session.assistant.name
+          ? String(got.session.assistant.name).trim()
+          : "";
+        const dmWho = asstName ? ["", asstName] : (dmMatch || (isBlankTitle ? ["", "Bit Bot"] : null));
         window.__dmWho = dmWho ? dmWho[1].trim() : "";
         const box0 = document.querySelector("#composer #text");
         if (box0) box0.placeholder = dmWho ? "给 " + dmWho[1].trim() + " 发消息…" : t("placeholder");
@@ -19389,11 +19392,48 @@
        上下文槽位，模型看起来就“失忆”了。 */
     async function applySessionChatIdentity(session) {
       if (!session) return;
+      /* 第 128 轮：助理包会话 —— 顶部胶囊与副标题用助理自己的名字/角色，不冒充某个 Bot。 */
+      if (session.assistant && session.assistant.name) {
+        const a = session.assistant;
+        window.__activeAssistant = { id: String(a.id || ""), name: String(a.name), job: String(a.job || "") };
+        try {
+          updateBotPill(String(a.name), "assistant:" + String(a.id || a.name), "");
+          markPillBot("assistant:" + String(a.id || a.name));
+          let list = (botState && Array.isArray(botState.bots) && botState.bots) || [];
+          if (!list.length) {
+            const view = await window.bitbot.bots.list().catch(() => null);
+            list = (view && Array.isArray(view.bots) && view.bots) || [];
+          }
+          const defBot = list.find((b) => b && /^Bit Bot$/i.test(String(b.name || ""))) || null;
+          if (defBot && defBot.id) activeBotId = String(defBot.id);
+        } catch (_) { /* 胶囊是表现层 */ }
+        return;
+      }
+      const hadAssistant = !!window.__activeAssistant;
+      window.__activeAssistant = null;
       const title = String(session.title || "");
       let botId = botIdForDmTitle(title);
       let botName = String(title.match(/^(.*?)\s*·\s*(?:DM|对话)\s*$/i)?.[1] || "").trim();
       if (!botName && /^(新建对话|新對話|New chat)$/i.test(title.trim())) botName = "Bit Bot";
-      if (!botName) return;
+      if (!botName) {
+        /* 从助理会话切回没有 Bot 归属的普通会话：胶囊别停在助理身上，退回默认 Bit Bot。 */
+        if (hadAssistant) {
+          try {
+            let list = (botState && Array.isArray(botState.bots) && botState.bots) || [];
+            if (!list.length) {
+              const view = await window.bitbot.bots.list().catch(() => null);
+              list = (view && Array.isArray(view.bots) && view.bots) || [];
+            }
+            const defBot = list.find((b) => b && /^Bit Bot$/i.test(String(b.name || ""))) || list[0] || null;
+            if (defBot && defBot.id) {
+              activeBotId = String(defBot.id);
+              updateBotPill(defBot.name || "Bit Bot", defBot.id, defBot.avatar_data_url || "");
+              markPillBot(defBot.id);
+            }
+          } catch (_) { /* 表现层 */ }
+        }
+        return;
+      }
       if (!botId) {
         let list = (botState && Array.isArray(botState.bots) && botState.bots) || [];
         if (!list.length) {
@@ -19658,7 +19698,8 @@
       const pillEl = document.getElementById("bot-pill");
       const shownId = (pillEl && pillEl.dataset && pillEl.dataset.botId) || "";
       const primary = bots.find((x) => x.id === shownId) || bots.find((x) => x.id === (view && view.primary_id)) || bots[0];
-      if (primary) {
+      /* 助理包会话的胶囊记的是 "assistant:<pack id>"，Bot 列表刷新不许把它拉回某个 Bot。 */
+      if (primary && !String(shownId).startsWith("assistant:")) {
         updateBotPill(primary.name || primary.id, primary.id || primary.name, primary.avatar_data_url);
         markPillBot(primary.id);
       }
@@ -21938,7 +21979,9 @@
         const pad = (n) => String(n).padStart(2, "0");
         const tag = pad(now.getMonth() + 1) + "-" + pad(now.getDate()) + " " + pad(now.getHours()) + ":" + pad(now.getMinutes());
         const title = p.name + " · " + tag;
-        const created = await window.bitbot.sessions.create(title).catch(() => null);
+        const created = await window.bitbot.sessions.create(title, {
+          assistant: { id: p.id, name: p.name, job: (p.assistant && p.assistant.job) || "" },
+        }).catch(() => null);
         if (!created || !created.ok || !created.session) {
           cmdToast && cmdToast(wavegT("caPackChatFail"), "warn");
           return;

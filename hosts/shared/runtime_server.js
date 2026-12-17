@@ -688,8 +688,8 @@ const { createDeviceStore } = require("./runtime_devices");
 
   methods.set("sessions.create", {
     write: true,
-    run: write(async (title) => {
-      const r = sessions.create(String(title || "").trim() || "新对话");
+    run: write(async (title, opts) => {
+      const r = sessions.create(String(title || "").trim() || "新对话", opts || null);
       hub.broadcast("sessions-changed", { created: r && r.session ? r.session.id : "" });
       return r;
     }),

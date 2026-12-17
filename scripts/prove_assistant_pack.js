@@ -142,12 +142,30 @@ function main() {
   /* 5b) 第 127 轮：已装包白话权限 + 角色；「用它开聊」入口 */
   check(html.includes("permission_labels") && html.includes("caAssistantPacks.find") && html.includes('wavegT("caBuiltinJob")'),
     "E5 installed pack row uses plain permission labels + role");
-  check(html.includes("async function openAssistantPackChat") && html.includes("window.bitbot.sessions.create(title)") &&
+  check(html.includes("async function openAssistantPackChat") && html.includes("window.bitbot.sessions.create(title, {") &&
     html.includes('window.bitbot.sessions.append(activeSessionId, [{ role: "assistant", text: greet }])') &&
     html.includes('document.getElementById("ca-close")') && html.includes('caPackChat: "用它开聊"'),
     "E6 chat-with-pack opens fresh session with greeting and closes sheet");
   check(html.includes("exitRoomChat()") && html.includes("v16-room-active") && html.includes("v16-view-rooms"),
     "E7 chat-with-pack exits stale room context before switching view");
+
+  /* 5c) 第 128 轮：会话绑定助理身份（存储字段 / IPC 透传 / 头部副标题 / 输入框占位） */
+  const sessSrc = fs.readFileSync(path.join(ROOT, "hosts/desktop/sessions.js"), "utf8");
+  check(sessSrc.includes("function cleanAssistantMeta") && sessSrc.includes("const assistant = cleanAssistantMeta(opts && opts.assistant)") &&
+    sessSrc.includes("...(assistant ? { assistant } : {})"),
+    "E8a session store persists sanitized assistant meta");
+  check(/sessions\.create\(String\(title \|\| ""\)\.trim\(\) \|\| "新对话", opts \|\| null\)/.test(rt), "E8b runtime sessions.create forwards opts");
+  check(mainSrc.includes("ipcMain.handle(\"bitbot:sessions:create\", async (_e, title, opts)") && preload.includes("create: (title, opts) => invoke(\"bitbot:sessions:create\", title, opts || null)"),
+    "E8c IPC + preload forward assistant meta");
+  check(html.includes("window.__activeAssistant = { id: String(a.id || \"\")") && html.includes('updateBotPill(String(a.name), "assistant:"') &&
+    html.includes("const asstName = got.session && got.session.assistant && got.session.assistant.name"),
+    "E8d assistant session drives header pill + composer placeholder");
+  check(html.includes('markPillBot("assistant:" + String(a.id || a.name))') && html.includes('!String(shownId).startsWith("assistant:")') &&
+    html.includes("const hadAssistant = !!window.__activeAssistant;"),
+    "E8f bot-list refresh keeps assistant pill; switching back restores default bot");
+  const v16 = fs.readFileSync(path.join(ROOT, "hosts/desktop/ui_v16.js"), "utf8");
+  check(v16.includes("window.__activeAssistant && window.__activeAssistant.name === job") && v16.includes("String(act.job || \"\")"),
+    "E8e header subtitle shows assistant role instead of generic chat");
 
   /* 6) 打包清单 */
   const pack = fs.readFileSync(path.join(ROOT, "scripts/pack-box.sh"), "utf8");

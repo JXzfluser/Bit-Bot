@@ -547,16 +547,27 @@ function createSessionStore(repoRoot, opts = {}) {
     };
   }
 
-  function create(title) {
+  /* 第 128 轮：会话可记住所属助理包（只存 id/name/job 三个展示字段，不带任何能力/权限）。 */
+  function cleanAssistantMeta(meta) {
+    if (!meta || typeof meta !== "object") return null;
+    const id = String(meta.id || "").trim().slice(0, 80);
+    const name = String(meta.name || "").trim().slice(0, 80);
+    if (!id || !name) return null;
+    return { id, name, job: String(meta.job || "").trim().slice(0, 80) };
+  }
+
+  function create(title, opts) {
     const state = load();
     const at = new Date().toISOString();
     const id = "sess-" + crypto.randomBytes(4).toString("hex");
+    const assistant = cleanAssistantMeta(opts && opts.assistant);
     const sess = {
       id,
       title: String(title || "新对话").trim() || "新对话",
       created_at: at,
       updated_at: at,
       messages: [],
+      ...(assistant ? { assistant } : {}),
     };
     state.sessions.unshift(sess);
     state.active_id = id;

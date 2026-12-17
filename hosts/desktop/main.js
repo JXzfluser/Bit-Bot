@@ -1961,8 +1961,8 @@ ipcMain.handle("bitbot:sessions:list", async () => sessions.list());
 ipcMain.handle("bitbot:surface:read", async (_e, name) =>
   surfaceReadForPeer(String(name || "").trim(), _e && _e.sender));
 ipcMain.handle("bitbot:sessions:get", async (_e, id) => sessions.get(id));
-ipcMain.handle("bitbot:sessions:create", async (_e, title) => {
-  const r = sessions.create(title);
+ipcMain.handle("bitbot:sessions:create", async (_e, title, opts) => {
+  const r = sessions.create(title, opts || null);
   broadcastSurface("sessions", sessions.list());
   return r;
 });

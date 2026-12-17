@@ -247,7 +247,7 @@ contextBridge.exposeInMainWorld("bitbot", {
   sessions: {
     list: () => invoke("bitbot:sessions:list"),
     get: (id) => invoke("bitbot:sessions:get", id),
-    create: (title) => invoke("bitbot:sessions:create", title),
+    create: (title, opts) => invoke("bitbot:sessions:create", title, opts || null),
     setActive: (id) => invoke("bitbot:sessions:setActive", id),
     // GP-102: append value-free rows (secret placeholders carry a handle only).
     append: (id, messages) => invoke("bitbot:sessions:append", id, messages || []),

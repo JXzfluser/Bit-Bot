@@ -1325,7 +1325,11 @@ const tt = (key, zh) => {
          头部第二行写成「情报侦察员 · 本机运行」，跟上面的名字重复一遍。
          job 等于名字时退到 description（真职责）。 */
       const b0 = botRow && botRow.__bot;
-      const role = plainBotCopy(b0 ? ((b0.job && b0.job.trim() !== String(b0.name || "").trim() ? b0.job : "") || b0.description || b0.job) : "");
+      /* 第 128 轮：助理包会话（无对应 Bot 行）用助理自己的角色，不退成「当前对话」。 */
+      const act = window.__activeAssistant && window.__activeAssistant.name === job ? window.__activeAssistant : null;
+      const role = plainBotCopy(act
+        ? String(act.job || "")
+        : (b0 ? ((b0.job && b0.job.trim() !== String(b0.name || "").trim() ? b0.job : "") || b0.description || b0.job) : ""));
       /* The model now has its own pill in the header; repeating it here made
          the title line a second status area. Role + where it runs is enough. */
       sub.textContent = oneLine(role || (job === "Bit Bot" ? labelFor("通用助手", "通用助手", "General assistant") : labelFor("当前对话", "目前對話", "Current chat")), 18) +
