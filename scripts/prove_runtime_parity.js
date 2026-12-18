@@ -304,9 +304,10 @@ function main() {
   const sandboxed = /sandbox:\s*true/.test(fs.readFileSync(path.join(REPO, "hosts", "desktop", "main.js"), "utf8"));
   check("窗口仍是 sandbox:true（所以 preload 不能 require 仓内模块）", sandboxed);
   check("preload 没有 require 仓内共享模块", !/require\(["']\.\.\//.test(preload));
-  check("preload 的运行时配置来自主进程同步口",
-    /sendSync\("bitbot:runtime:config"\)/.test(preload) &&
-    /ipcMain\.on\("bitbot:runtime:config"/.test(
+  check("preload 的运行时配置走异步口（ARCH-04：不再 sendSync 阻塞首屏）",
+    /ipcDirect\("bitbot:runtime:config"\)/.test(preload) &&
+    !/sendSync\(/.test(preload) &&
+    /ipcMain\.handle\("bitbot:runtime:config"/.test(
       fs.readFileSync(path.join(REPO, "hosts", "desktop", "main.js"), "utf8")));
 
   console.log("[6] 订阅的每个事件都得真有人广播");

@@ -7,13 +7,16 @@ const { contextBridge, ipcRenderer, webUtils } = require("electron");
    和几个内建 polyfill 可用）。所以这里就地写一份最小客户端，算法与
    hosts/shared/runtime_client.js 对齐：POST /rpc 带 Bearer；事件先换一次性票，再 GET /events?ticket=。
    共享层那份留给 Node 侧（main / 脚本 / 服务端），两边不互相 require。 */
-/* 配置从主进程同步拿（sandbox 下 process.env 不可靠，主进程才是环境变量的真出处）；
-   主进程还没回话时退回 env，两边都没有就是 disabled。 */
-const RT_CFG = (() => {
-  try {
-    const c = ipcRenderer.sendSync("bitbot:runtime:config");
-    if (c && typeof c === "object") return c;
-  } catch {}
+/* ARCH-04：配置异步从主进程拿（不再 sendSync 阻塞首屏）。preload 评估时先发起
+   读取；首个 invoke / runtime.call 都会 await 同一个 promise，就绪后再决定走
+   HTTP 还是 IPC。sandbox 下 process.env 不可靠，主进程没回话/失败时退回 env，
+   两边都没有就是 disabled（默认行为与改动前一致：原样走 IPC）。 */
+let rtCfg = { url: "", token: "" };
+let rtCfgReady = null;
+let rtCfgSettled = false;
+/* 全文件唯一的直连 IPC 出口：岔路口与异步配置口都走它（门禁数「直连 IPC 1 处」）。 */
+const ipcDirect = (channel, ...args) => ipcRenderer.invoke(channel, ...args);
+function envRuntimeCfg() {
   try {
     return {
       url: (process.env && process.env.BITBOT_RUNTIME_URL) || "",
@@ -22,19 +25,36 @@ const RT_CFG = (() => {
   } catch {
     return { url: "", token: "" };
   }
-})();
-const RUNTIME_URL = String(RT_CFG.url || "").replace(/\/+$/, "");
-const RUNTIME_TOKEN = String(RT_CFG.token || "");
+}
+function normalizeRuntimeCfg(c) {
+  const src = c && typeof c === "object" ? c : envRuntimeCfg();
+  return {
+    url: String(src.url || "").replace(/\/+$/, ""),
+    token: String(src.token || ""),
+  };
+}
+function loadRuntimeConfig() {
+  if (!rtCfgReady) {
+    rtCfgReady = ipcDirect("bitbot:runtime:config")
+      .then((c) => { rtCfg = normalizeRuntimeCfg(c); })
+      .catch(() => { rtCfg = normalizeRuntimeCfg(null); })
+      .then(() => { rtCfgSettled = true; return rtCfg; });
+  }
+  return rtCfgReady;
+}
+loadRuntimeConfig();
 const runtimeClient = {
-  get enabled() { return !!(RUNTIME_URL && RUNTIME_TOKEN); },
-  get url() { return RUNTIME_URL; },
+  get enabled() { return !!(rtCfg.url && rtCfg.token); },
+  get url() { return rtCfg.url; },
   get transport() { return this.enabled ? "http" : "none"; },
+  get settled() { return rtCfgSettled; },
   async call(method, ...args) {
+    await loadRuntimeConfig();
     if (!this.enabled) return { ok: false, error: "runtime_not_configured" };
     try {
-      const resp = await fetch(RUNTIME_URL + "/rpc", {
+      const resp = await fetch(rtCfg.url + "/rpc", {
         method: "POST",
-        headers: { "content-type": "application/json", authorization: "Bearer " + RUNTIME_TOKEN },
+        headers: { "content-type": "application/json", authorization: "Bearer " + rtCfg.token },
         body: JSON.stringify({ method, args }),
       });
       const data = await resp.json().catch(() => null);
@@ -47,16 +67,17 @@ const runtimeClient = {
     }
   },
   async health() {
+    await loadRuntimeConfig();
     if (!this.enabled) return { ok: false, error: "runtime_not_configured" };
     try {
-      const resp = await fetch(RUNTIME_URL + "/healthz");
+      const resp = await fetch(rtCfg.url + "/healthz");
       return { ok: resp.ok, status: resp.status };
     } catch (e) {
       return { ok: false, error: "runtime_unreachable" };
     }
   },
   subscribe(handler, opts) {
-    if (!this.enabled) throw new Error("runtime_not_configured");
+    if (rtCfgSettled && !this.enabled) throw new Error("runtime_not_configured");
     let es = null;
     let closed = false;
     let retry = null;
@@ -69,11 +90,15 @@ const runtimeClient = {
     /* 一次性票：长期 token 只放在 POST 的请求头里，不落 URL。 */
     const open = async () => {
       if (closed) return;
+      await loadRuntimeConfig();
+      if (closed) return;
+      /* 没配运行时：订阅静默结束（不会冒充已连上，也不空转重试）。 */
+      if (!this.enabled) return;
       let ticket = "";
       try {
-        const r = await fetch(RUNTIME_URL + "/rpc", {
+        const r = await fetch(rtCfg.url + "/rpc", {
           method: "POST",
-          headers: { "content-type": "application/json", authorization: "Bearer " + RUNTIME_TOKEN },
+          headers: { "content-type": "application/json", authorization: "Bearer " + rtCfg.token },
           body: JSON.stringify({ method: "events.ticket", args: [{}] }),
         });
         const d = await r.json().catch(() => null);
@@ -85,7 +110,7 @@ const runtimeClient = {
         if (!closed) retry = setTimeout(open, 2000);
         return;
       }
-      es = new EventSource(RUNTIME_URL + "/events?ticket=" + encodeURIComponent(ticket));
+      es = new EventSource(rtCfg.url + "/events?ticket=" + encodeURIComponent(ticket));
       if (names && names.length) names.forEach((n) => es.addEventListener(n, onMsg));
       else es.onmessage = onMsg;
       es.onerror = () => {
@@ -213,13 +238,15 @@ const CHANNEL_TO_METHOD = {
 };
 
 /* 岔路口本身。名字叫 invoke 是为了让 149 个调用点改一个词就换管道；
-   壳专属通道原样落回 ipcRenderer。 */
+   壳专属通道原样落回 ipcRenderer。ARCH-04：先等异步配置就绪再分岔，
+   不靠启动期同步 IPC 抢跑。 */
 function invoke(channel, ...args) {
   const method = CHANNEL_TO_METHOD[channel];
-  if (method && runtimeClient.enabled) {
-    return runtimeClient.call(method, ...args);
-  }
-  return ipcRenderer.invoke(channel, ...args);
+  if (!method) return ipcDirect(channel, ...args);
+  return loadRuntimeConfig().then(() => {
+    if (runtimeClient.enabled) return runtimeClient.call(method, ...args);
+    return ipcDirect(channel, ...args);
+  });
 }
 
 
@@ -884,7 +911,14 @@ contextBridge.exposeInMainWorld("bitbot", {
       url: runtimeClient.url,
       transport: runtimeClient.transport,
       bridged_channels: Object.keys(CHANNEL_TO_METHOD).length,
+      ready: runtimeClient.settled,
     }),
+    /* 需要等配置就绪的调用方 await 这个口（不含 token）。 */
+    ready: () => loadRuntimeConfig().then(() => ({
+      enabled: runtimeClient.enabled,
+      url: runtimeClient.url,
+      transport: runtimeClient.transport,
+    })),
     call: (method, ...args) => runtimeClient.call(method, ...args),
     subscribe: (handler, opts) => runtimeClient.subscribe(handler, opts),
     health: () => runtimeClient.health(),

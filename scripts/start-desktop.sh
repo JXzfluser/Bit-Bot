@@ -91,17 +91,27 @@ echo "[desktop] launching Electron from hosts/desktop…"
 
 # 常驻内核若走 `moon run`，源码比二进制新时会边起边编，槽位易 exit 1（kernel_crashed）。
 # 有现成 desktop_turn.exe 就直挂 BITBOT_KERNEL_BIN，跳过 moon 包装。
+# 若 debug/release 都在，取较新的那个，避免一直用到旧构建。
 if [[ -z "${BITBOT_KERNEL_BIN:-}" ]]; then
+  best=""
   for cand in \
     "$ROOT/_build/native/debug/build/cmd/desktop_turn/desktop_turn.exe" \
     "$ROOT/_build/native/release/build/cmd/desktop_turn/desktop_turn.exe"
   do
     if [[ -x "$cand" ]]; then
-      export BITBOT_KERNEL_BIN="$cand"
-      echo "[desktop] BITBOT_KERNEL_BIN=$BITBOT_KERNEL_BIN"
-      break
+      if [[ -z "$best" || "$cand" -nt "$best" ]]; then
+        best="$cand"
+      fi
     fi
   done
+  if [[ -n "$best" ]]; then
+    export BITBOT_KERNEL_BIN="$best"
+    echo "[desktop] BITBOT_KERNEL_BIN=$BITBOT_KERNEL_BIN"
+    # 源码比二进制新时给出显式警告（不自动编译，避免把编译成本塞回启动路径）。
+    if [[ -n "$(find "$ROOT" -path "$ROOT/_build" -prune -o -name '*.mbt' -newer "$best" -print -quit 2>/dev/null)" ]]; then
+      echo "[desktop] 警告：内核源码比 desktop_turn.exe 新；先跑 moon build --target native 再启动，否则内核是旧逻辑" >&2
+    fi
+  fi
 fi
 
 # ① 净化环境。**合并之后剔**，不能先剔后并（会把污染变量又加回来）。

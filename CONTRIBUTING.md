@@ -37,6 +37,9 @@ node scripts/prove_capability_matrix.mjs
 node scripts/prove_contract_layer.mjs
 node scripts/prove_readiness_ledger.mjs
 node scripts/prove_ui_tokens.js
+node scripts/prove_architecture_health.js
+node scripts/prove_app_identity.js
+node scripts/prove_desktop_start.js
 xvfb-run -a node scripts/e2e_desktop_layout_target.mjs     # 含 480/700/900 窄视口
 xvfb-run -a bash scripts/smoke_grok_desktop_parity.sh      # 全量矩阵
 ```
@@ -60,6 +63,17 @@ xvfb-run -a bash scripts/smoke_grok_desktop_parity.sh      # 全量矩阵
 - 布局只有一个 grid（`body`）+ 一个面板状态源（`body.dataset.panel`）。
   新增面板走 `setPanel()`，不要加第 4 列或 `*-open` class 穷举。
 - 窄视口（≤900px）是单列，rail 是覆盖抽屉；改布局必须同时跑 `D-L-13`。
+
+## 启动与架构纪律（ADR 0016）
+
+- 启动路径不许编译：`bootBanner()` 不 spawn `moon`/内核；`warmKernel()` 只能在
+  `createWindow()` 之后异步调度。详见 `docs/architecture-health.md`。
+- 不新增 `sendSync` / 同步 IPC。
+- `index.html` 内联脚本、`main.js`、`host_ffi.js`、`product_surface.js`、
+  `runtime_server.js` 是棘轮指标，只许降；新逻辑先拆独立模块，再下调
+  `scripts/prove_architecture_health.js` 基线。
+- 不复制初始化块；改 `bootBanner` / `start-desktop.sh` 时同步跑
+  `prove_app_identity.js` 与 `prove_desktop_start.js`。
 
 ## 文档
 

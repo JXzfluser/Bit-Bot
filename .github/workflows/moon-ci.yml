@@ -85,6 +85,12 @@ jobs:
       - name: UI token / debt ratchet
         run: node scripts/prove_ui_tokens.js
 
+      # Startup / architecture debt ratchet (ADR 0016). Locks the boot path
+      # against spawning moon/compilers, freezes new sync IPC, and caps the
+      # giant files / inline scripts so previous fixes cannot regress.
+      - name: Startup / architecture health ratchet
+        run: node scripts/prove_architecture_health.js
+
       # The tool-name alias table is a load-bearing contract: the registry
       # lookup, the policy approval list, the deny list and the Host's
       # router all match on exact strings. When the kernel's copy and the

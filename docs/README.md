@@ -16,6 +16,7 @@
 5. [01-capability-inventory.md](01-capability-inventory.md) — 全量能力原子清单  
 6. [capability-matrix.md](capability-matrix.md) — 对标验收合同（`CM-*`，234 行，能力对标维护）  
 7. [ROADMAP.md](ROADMAP.md) — M0–M7 里程碑  
+8. [architecture-health.md](architecture-health.md) — 启动性能与架构债基线（ADR 0016，`prove_architecture_health.js` 守门）  
 
 深挖（实现期）：
 
@@ -43,6 +44,7 @@ ADR（决策记录，各自独立成立，不互相引用）：
 - [adr/0012-tool-policy-authority.md](adr/0012-tool-policy-authority.md) — 工具策略权威
 - [adr/0013-room-dispatch-and-delivery-idempotency.md](adr/0013-room-dispatch-and-delivery-idempotency.md) — 房间派投与投递幂等
 - [adr/0015-public-charter-site.md](adr/0015-public-charter-site.md) — 公开章程站（`site/`，`ai-bot.cc`）
+- [adr/0016-startup-performance-and-architecture-ratchet.md](adr/0016-startup-performance-and-architecture-ratchet.md) — 启动性能与架构棘轮
 
 选型调研：
 

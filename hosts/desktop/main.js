@@ -43,50 +43,6 @@ if (process.env.BITBOT_APP_LOG_FILE) {
   console.warn = __tee(__origWarn);
   console.error = __tee(__origErr);
 }
-
-/* 主进程日志落文件（可选）：设 BITBOT_APP_LOG_FILE 时，console.* 同时写进那个文件。
- * 为什么需要它：门禁用 playwright 起 Electron 时，playwright 会把子进程的 stdout
- * 收走 —— 主进程说了什么，门外**一个字都看不到**。于是「用户发消息没反应」
- * 这类问题只能靠猜。⇒ 给它一个不依赖门禁的诊断通道:
- *   BITBOT_APP_LOG_FILE=/tmp/app.log electron hosts/desktop/main.js
- * 默认不开（不写盘、不改行为）。 */
-if (process.env.BITBOT_APP_LOG_FILE) {
-  const __logFile = process.env.BITBOT_APP_LOG_FILE;
-  const __origLog = console.log.bind(console);
-  const __origWarn = console.warn.bind(console);
-  const __origErr = console.error.bind(console);
-  const __tee = (fn) => (...args) => {
-    try {
-      fs.appendFileSync(__logFile, args.map((a) => (typeof a === "string" ? a : JSON.stringify(a))).join(" ") + "\n");
-    } catch (_) { /* 落盘失败不许影响主流程 */ }
-    fn(...args);
-  };
-  console.log = __tee(__origLog);
-  console.warn = __tee(__origWarn);
-  console.error = __tee(__origErr);
-}
-
-/* 主进程日志落文件（可选）：设 BITBOT_APP_LOG_FILE 时，console.* 同时写进那个文件。
- * 为什么需要它：门禁用 playwright 起 Electron 时，playwright 会把子进程的 stdout
- * 收走 —— 主进程说了什么，门外**一个字都看不到**。于是「用户发消息没反应」
- * 这类问题只能靠猜。⇒ 给它一个不依赖门禁的诊断通道:
- *   BITBOT_APP_LOG_FILE=/tmp/app.log electron hosts/desktop/main.js
- * 默认不开（不写盘、不改行为）。 */
-if (process.env.BITBOT_APP_LOG_FILE) {
-  const __logFile = process.env.BITBOT_APP_LOG_FILE;
-  const __origLog = console.log.bind(console);
-  const __origWarn = console.warn.bind(console);
-  const __origErr = console.error.bind(console);
-  const __tee = (fn) => (...args) => {
-    try {
-      fs.appendFileSync(__logFile, args.map((a) => (typeof a === "string" ? a : JSON.stringify(a))).join(" ") + "\n");
-    } catch (_) { /* 落盘失败不许影响主流程 */ }
-    fn(...args);
-  };
-  console.log = __tee(__origLog);
-  console.warn = __tee(__origWarn);
-  console.error = __tee(__origErr);
-}
 const { spawn, execFile } = require("child_process");
 const { startBitBotBridge } = require("./bridge_server");
 
@@ -1886,14 +1842,12 @@ function openMicSettingsPane() {
   }
 }
 
-/* 阶段 3：preload 拿运行时配置的唯一通道（同步，因为要在 exposeInMainWorld 之前
-   就决定这个窗口走 HTTP 还是 IPC）。只回这两项，token 不出主进程→preload。 */
-ipcMain.on("bitbot:runtime:config", (event) => {
-  event.returnValue = {
-    url: String(process.env.BITBOT_RUNTIME_URL || ""),
-    token: String(process.env.BITBOT_RUNTIME_TOKEN || ""),
-  };
-});
+/* 阶段 3 / ARCH-04：preload 异步拿运行时配置（不再 sendSync 阻塞首屏）。
+   只回这两项，token 不出主进程→preload。 */
+ipcMain.handle("bitbot:runtime:config", async () => ({
+  url: String(process.env.BITBOT_RUNTIME_URL || ""),
+  token: String(process.env.BITBOT_RUNTIME_TOKEN || ""),
+}));
 
 ipcMain.handle("bitbot:media:mic", async () => {
   const r = await ensureMicrophoneAccess();
@@ -7251,20 +7205,6 @@ app.whenReady().then(async () => {
       app.dock.setIcon(path.join(__dirname, "build", "icon.png"));
     } catch (_) { /* keep the default if the bundled icon is unavailable */ }
   }
-  /* T1-07 的代价实测出来的（本机 macOS，2026-11-12）：dev 态的常驻槽位是
-     `moon run cmd/desktop_turn --target native` 起的，moon 判定目标不新鲜就先编译
-     —— `moon build` 同一目标实测 3 个任务 59.7s（热缓存 0.09s）。这条成本原本整段
-     落在用户发的第一条消息上：boot 门 GP-14 的 45s 往返窗因此红，证据面是「内核 0 条
-     progress、provider stub 0 个请求、池里两个槽位都还在」，sample 抓到的是 clang 在
-     编译。开应用就把空闲槽位起来，让编译和「看界面、打字」重叠；不常驻
-     （BITBOT_KERNEL_RESIDENT=0）时 warmKernel 是空操作，打包态没有编译，也只是提前
-     一次进程创建。 */
-  try {
-    const warmPid = runner.warmKernel();
-    process.stdout.write(`[desktop] kernel_warm_pid=${warmPid || "none"}\n`);
-  } catch (_) {
-    /* 预热起不来不许挡住启动：第一条消息会按老路如实报错 */
-  }
   if (process.env.BITBOT_DESKTOP_SMOKE_TURN !== undefined) {
     return runSmokeTurnAndExit();
   }
@@ -7441,6 +7381,24 @@ app.whenReady().then(async () => {
   // 媒体权限必须在第一个窗口加载页面之前装好，否则首次 getUserMedia 就撞默认拒绝。
   installMediaPermissionPolicy();
   createWindow();
+  /* T1-07 的代价实测出来的（本机 macOS，2026-11-12）：dev 态的常驻槽位是
+     `moon run cmd/desktop_turn --target native` 起的，moon 判定目标不新鲜就先编译
+     —— `moon build` 同一目标实测 3 个任务 59.7s（热缓存 0.09s）。这条成本原本整段
+     落在用户发的第一条消息上：boot 门 GP-14 的 45s 往返窗因此红，证据面是「内核 0 条
+     progress、provider stub 0 个请求、池里两个槽位都还在」，sample 抓到的是 clang 在
+     编译。开应用就把空闲槽位起来，让编译和「看界面、打字」重叠；不常驻
+     （BITBOT_KERNEL_RESIDENT=0）时 warmKernel 是空操作，打包态没有编译，也只是提前
+     一次进程创建。
+     ARCH-01: defer until after the window exists so the first paint/composer is
+     scheduled before the (possible) compiler spawn steals CPU. */
+  setTimeout(() => {
+    try {
+      const warmPid = runner.warmKernel();
+      process.stdout.write(`[desktop] kernel_warm_pid=${warmPid || "none"}\n`);
+    } catch (_) {
+      /* 预热起不来不许挡住启动：第一条消息会按老路如实报错 */
+    }
+  }, 250);
   if (process.env.BITBOT_BRIDGE === "1") {
     startBitBotBridge({
       dataRoot: DATA_ROOT,
@@ -7466,8 +7424,9 @@ app.whenReady().then(async () => {
   process.stdout.write(
     `[desktop] wake-source ${wake && wake.wake_source} interval_ms=${(wake && wake.interval_ms) || 0}\n`,
   );
-  try {
-    const inbound = await ensureCnInbound();
+  /* ARCH-02 启动并行化：inbound 判活/端口等待（waitPortRelease 最长 9s）不再 await
+     挡住后续初始化，与窗口加载并行；'cn-inbound listening=' 仍是 start-desktop.sh 的判据。 */
+  Promise.resolve().then(() => ensureCnInbound()).then((inbound) => {
     process.stdout.write(
       `[desktop] cn-inbound listening=${inbound.listening} port=${inbound.port}\n`,
     );
@@ -7478,11 +7437,11 @@ app.whenReady().then(async () => {
         `${mt.existing ? " existing=true" : ""}${mt.error ? ` error=${mt.error}` : ""}\n`,
       );
     }
-  } catch (err) {
+  }).catch((err) => {
     process.stderr.write(
       `[desktop] cn-inbound failed: ${err && err.message ? err.message : err}\n`,
     );
-  }
+  });
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) {
       createWindow();

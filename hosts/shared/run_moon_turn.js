@@ -923,17 +923,19 @@ function createTurnRunner(repoRoot, opts = {}) {
        reject, the `bitbot:boot` IPC rethrew it, and the renderer's catch-all
        printed the raw "Error invoking remote method 'bitbot:boot'" string in
        a red box — the very first thing an end user saw on launch. Report a
-       failed banner instead of breaking the handshake. */
+       failed banner instead of breaking the handshake.
+       ARCH-01: never spawn moon/kernel on the boot path. The old call ran
+       `runMoon(["run", "cmd/main", ...])`, which both misuse the kernel argv
+       helper and (on a stale/native cache) forced a ~60s compile before the
+       first window could paint. The banner is metadata; describe the target
+       without running it. */
     try {
-      const { stdout, stderr } = await runMoon([
-        "run",
-        "cmd/main",
-        "--target",
-        MOON_TARGET,
-      ]);
+      const kernel = KERNEL_BIN
+        ? KERNEL_BIN
+        : "moon run cmd/desktop_turn --target " + MOON_TARGET;
       return {
         ok: true,
-        banner: stdout.trim() || stderr.trim(),
+        banner: "Bit Bot runtime boot\nkernel: " + kernel,
         target: MOON_TARGET,
         note: "Product brain is MoonBit. Multi-end Host FFI via hosts/shared.",
       };

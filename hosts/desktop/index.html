@@ -2482,6 +2482,8 @@
   <!-- 第 58 轮：对话里的需求卡口径（识别 / 草稿 / 状态摘要），与 prove 共用一份。 -->
   <script src="../shared/issue_card.js"></script>
   <script src="./content_workbench.js"></script>
+  <!-- ARCH-02 / P0-3：机器列表渲染 + 本地缓存（先缓存后刷新），内联字节只降不涨故外移。 -->
+  <script src="./machine_list.js"></script>
   <!-- KP-03: same failure-code table the Host emits error_code against, so the
        send-failure surface shows a canonical code instead of raw upstream text. -->
   <script src="./failure_codes.js"></script>
@@ -24055,36 +24057,9 @@
       });
     }
 
+    /* ARCH-02 / P0-3：实现搬到 ./machine_list.js（渲染 + localStorage 缓存），这里只留委派。 */
     function renderMachines(machines) {
-      if (!Array.isArray(machines) || machines.length === 0) return;
-      machineList.innerHTML = "";
-      for (const m of machines) {
-        const el = document.createElement("div");
-        el.className = "machine-item";
-        el.innerHTML =
-          '<div class="name"></div><div class="meta"></div>';
-        el.querySelector(".name").textContent = m.label || m.id || "?";
-        el.querySelector(".meta").innerHTML =
-          '<span class="kind-pill"></span><span class="st"></span><span class="seen"></span>';
-        el.querySelector(".kind-pill").textContent = m.kind || "?";
-        // 在线不是内核 seed 的固定答案：Host 只在「这台机器真的带着鉴权说过话」
-        // 时才给 last_seen/presence_evidence。有证据就报在线并说清证据是什么时候的；
-        // 没证据就明说没配对过，不借用内核的 disconnected 蒙一下。
-        const st = String(m.status || "").toLowerCase();
-        el.querySelector(".st").textContent =
-          st === "connected" ? t("machineOnline") : t("machineOffline");
-        const seen = el.querySelector(".seen");
-        if (m.last_seen) {
-          const at = Date.parse(String(m.last_seen));
-          const ago = Number.isFinite(at) ? Math.max(0, Math.round((Date.now() - at) / 1000)) : null;
-          if (st === "connected" && ago != null) seen.textContent = " · " + t("machineSeenAgo", { n: ago });
-          else if (ago != null) seen.textContent = " · " + t("machineSeenStale", { n: ago });
-          else seen.textContent = "";
-        } else {
-          seen.textContent = st === "connected" ? "" : " · " + t("machineNeverPaired");
-        }
-        machineList.appendChild(el);
-      }
+      return !!(window.bitbotMachineList && window.bitbotMachineList.render(machines, t));
     }
 
     // ===== Wave G: Grok parity runtime (GP-2x/3x/4x/5x/7x/8x/ATx) =====
@@ -33188,6 +33163,12 @@
 
     async function boot() {
       try {
+        /* ARCH-02 / P0-3：机器列表先用上次缓存立即画一版（毫秒级），不再等
+           boot 末尾那个 ListMachines 回合；回合回来仍走同一个 renderMachines 覆盖。 */
+        try {
+          const mc = window.bitbotMachineList && window.bitbotMachineList.load();
+          if (mc) renderMachines(mc);
+        } catch (_) {}
         const hint = document.getElementById("hotkey-hint");
         if (hint && /Mac|iPhone|iPod|iPad/i.test(navigator.platform || "")) {
           hint.textContent = "⌘⇧Space";
