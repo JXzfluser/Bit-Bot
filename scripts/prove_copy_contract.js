@@ -33,7 +33,11 @@ let PASS = 0, FAIL = 0;
 const ok = (m) => { PASS++; console.log("  ✓ " + m); };
 const bad = (m, d) => { FAIL++; console.log("  ✗ " + m + (d ? " — " + String(d).slice(0, 300) : "")); };
 
-const html = fs.readFileSync(HTML, "utf8");
+const { readUiSource } = require("./lib_ui_source");
+/* 第 151 轮：主脚本外移到 app_main.js（经典脚本）。html = 合并界面源文本（含 app_main.js），
+   rawHtml 仍是 index.html 本体 —— 静态区切分、标签区间扫描这类 HTML 结构判断只用 rawHtml。 */
+const rawHtml = fs.readFileSync(HTML, "utf8");
+const html = readUiSource(REPO);
 const i18nDictSrc = fs.readFileSync(I18N_DICT, "utf8");
 const CJK = /[一-鿿]/;
 
@@ -99,9 +103,9 @@ function dictBlock(lang) {
 const zh = dictBlock("zh-CN"), tw = dictBlock("zh-TW"), en = dictBlock("en");
 
 /* ── 2. 区域切分：静态区 / 渲染器区 ───────────────────────────────────────── */
-const scriptAt = html.search(/<script\b/i);
-const staticHtml = html.slice(0, scriptAt);
-const renderer = html.slice(scriptAt);
+const scriptAt = rawHtml.search(/<script\b/i);
+const staticHtml = rawHtml.slice(0, scriptAt);
+const renderer = rawHtml.slice(scriptAt) + "\n" + html.slice(rawHtml.length);
 const staticSpans = tagSpans(staticHtml);
 
 /* ── CC-01 / CC-02 渲染器硬编码 ──────────────────────────────────────────── */
@@ -142,7 +146,7 @@ else bad("CC-04 静态区每个中文 title / placeholder / aria-label 都挂了
 
 /* ── CC-05 每个 data-i18n* 引用的键三语都得有词条 ───────────────────────── */
 const used = new Set();
-for (const m of html.matchAll(/data-i18n(?:-ph|-aria|-title)?\s*=\s*"([^"]+)"/g)) used.add(m[1]);
+for (const m of rawHtml.matchAll(/data-i18n(?:-ph|-aria|-title)?\s*=\s*"([^"]+)"/g)) used.add(m[1]);
 const missing = [];
 if (zh && tw && en) {
   for (const k of used) {
@@ -538,22 +542,26 @@ if (langMaps.length && langProblems.length === 0) {
   bad("CC-14 按语言分槽的视图映射三语齐全", langProblems.slice(0, 8).join(" | "));
 }
 
-/* ── CC-15 负向对照：删掉一条 en ⇒ CC-14 当场翻红（判据不是恒绿） ──────────── */
+/* ── CC-15 负向对照：删掉一条 en ⇒ CC-14 当场翻红（判据不是恒绿） ────────────
+ * 第 151 轮起改在解析结果上退化，不再对 renderer 源码做「匹配第一处 en: {…}」替换：
+ * 那种做法依赖源码里哪个 en 字面量先出现（主脚本外移 / 文件拼接顺序一变，替换就可能
+ * 落在无关对象上，负向对照假红）。判据本身是 langMapProblems，直接喂它一条被删掉 en 的表。 */
 {
-  let broken = null;
-  for (const mp of langMaps) {
+  const clone = JSON.parse(JSON.stringify(langMaps));
+  let dropped = false;
+  for (const mp of clone) {
     for (const e of mp.entries) {
       if (!e.langs.en) continue;
-      const re = new RegExp("([,\\s])en\\s*:\\s*\\{[^}]*\\}");
-      const m = re.exec(renderer);
-      if (m) { broken = renderer.replace(m[0], m[0].replace("en", "en_removed")); break; }
+      delete e.langs.en;
+      dropped = true;
+      break;
     }
-    if (broken) break;
+    if (dropped) break;
   }
-  if (!broken) {
+  if (!dropped) {
     bad("CC-15 负向对照：删掉一条 en ⇒ CC-14 翻红（判据不是恒绿）", "没找到可删的 en 词条");
   } else {
-    const p2 = langMapProblems(findLangMaps(broken));
+    const p2 = langMapProblems(clone);
     if (p2.length > langProblems.length) {
       ok("CC-15 负向对照：删掉一条 en 词条 ⇒ CC-14 翻红（判据不是恒绿）");
     } else {

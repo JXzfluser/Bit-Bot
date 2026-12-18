@@ -29,6 +29,7 @@
  */
 
 const fs = require("fs");
+const { readUiSource } = require("./lib_ui_source"); /* 第 151 轮：主脚本外移到 app_main.js 后，按界面源文本断言统一读合并源 */
 const os = require("os");
 const path = require("path");
 
@@ -190,7 +191,7 @@ function writeActive(dir, obj) {
 /* ---------- C. 自由字符串切换 ---------- */
 {
   const kernel = fs.readFileSync(path.join(REPO, "cmd/desktop_turn/parity_intents.mbt"), "utf8");
-  const ui = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const ui = readUiSource(REPO);
   /* 内核把 `switch model <id>` 的 id 原样透传给 Host ⇒ 不校验 provider id */
   const passthrough = /low\.has_prefix\("switch model "\)[\s\S]{0,200}"model=" \+ trimmed\[13:\]/.test(kernel);
   if (passthrough) {
@@ -287,7 +288,7 @@ function writeActive(dir, obj) {
 
 /* ---------- D2. UI 侧也要在（provider 支持最常见的半拉子） ---------- */
 {
-  const html = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const html = readUiSource(REPO);
   /* 后端目录里有 minimax，但界面下拉框里没有 ⇒ 用户根本选不到 ⇒
      「支持 MiniMax」只做了一半。这条门钉住「两处都在」。 */
   if (/<option[^>]*value="minimax"/.test(html)) {

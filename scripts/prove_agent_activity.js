@@ -11,6 +11,7 @@
  */
 
 const fs = require("fs");
+const { readUiSource } = require("./lib_ui_source"); /* 第 151 轮：主脚本外移到 app_main.js 后，按界面源文本断言统一读合并源 */
 const os = require("os");
 const path = require("path");
 
@@ -122,7 +123,7 @@ function main() {
   check(afterBad.length === 4, "A16 坏行跳过后仍能读", afterBad.length);
 
   // A17：账本不能只写不读——设置页要能看到真实记录。
-  const idx = fs.readFileSync(path.join(process.cwd(), "hosts/desktop/index.html"), "utf8");
+  const idx = readUiSource(process.cwd());
   check(idx.includes('data-stab="activity"') && idx.includes('window.bitbot.activity.list({ limit: 100 })'), "A17 action ledger UI reads real actions");
 
   console.log("prove_agent_activity pass=" + pass + " fail=" + fail);

@@ -16,11 +16,14 @@ const path = require("path");
 
 const DESKTOP_REL = "hosts/desktop";
 
+/* 第 151 轮：index.html 里约 25,900 行主脚本外移到 app_main.js（经典脚本，同位置同步加载）。
+ * 界面源文本仍然 = 这些文件按加载顺序拼接，按文本断言的门禁不用改。 */
 function readUiSource(repo) {
   const root = repo || path.resolve(__dirname, "..");
   const files = [
     path.join(root, "hosts/desktop/index.html"),
     path.join(root, "hosts/desktop/i18n_dict.js"),
+    path.join(root, "hosts/desktop/app_main.js"),
   ];
   return files.filter((p) => fs.existsSync(p)).map((p) => fs.readFileSync(p, "utf8")).join("\n");
 }

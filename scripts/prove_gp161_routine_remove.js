@@ -24,6 +24,7 @@
  */
 
 const fs = require("fs");
+const { readUiSource } = require("./lib_ui_source"); /* 第 151 轮：主脚本外移到 app_main.js 后，按界面源文本断言统一读合并源 */
 const os = require("os");
 const path = require("path");
 const { createHostFfi } = require("../hosts/shared/host_ffi");
@@ -166,7 +167,7 @@ function pause(roomId, id) {
   /* 接线 + 契约边界 */
   const mainJs = fs.readFileSync(path.join(REPO, "hosts/desktop/main.js"), "utf8");
   const hostSrc = fs.readFileSync(path.join(REPO, "hosts/shared/host_ffi.js"), "utf8");
-  const html = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const html = readUiSource(REPO);
   const kernelSrc = fs.readFileSync(path.join(REPO, "cmd/desktop_turn/turn_json.mbt"), "utf8");
   const intentsSrc = fs.readFileSync(path.join(REPO, "cmd/desktop_turn/parity_intents.mbt"), "utf8");
   const kernelKinds = hostSrc.match(/kind === "routine_[a-z_]+"/g) || [];

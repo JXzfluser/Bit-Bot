@@ -21,6 +21,7 @@
  */
 
 const fs = require("fs");
+const { readUiSource } = require("./lib_ui_source"); /* 第 151 轮：主脚本外移到 app_main.js 后，按界面源文本断言统一读合并源 */
 const os = require("os");
 const path = require("path");
 
@@ -41,7 +42,7 @@ const RUNTIME = read("hosts/shared/room_runtime.js");
 const SURFACE = read("hosts/desktop/product_surface.js");
 const MAIN = read("hosts/desktop/main.js");
 const ORCH = read("hosts/desktop/room_orchestrator.js");
-const INDEX = read("hosts/desktop/index.html");
+const INDEX = readUiSource(REPO);
 const APPROVE = read("scripts/approve.js");
 const PKG = read("hosts/desktop/package.json");
 

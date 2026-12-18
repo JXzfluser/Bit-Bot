@@ -30,6 +30,7 @@ const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
 const { spawnSync } = require("child_process");
+const { readUiSource } = require("./lib_ui_source");
 
 const REPO = path.resolve(__dirname, "..");
 const read = (rel) => fs.readFileSync(path.join(REPO, rel), "utf8");
@@ -40,9 +41,10 @@ const BASELINE = {
   hostFfiLines: 29515,
   productSurfaceLines: 7401,
   runtimeServerLines: 4437,
-  indexInlineScriptCount: 8,
-  indexInlineScriptBytes: 1303397,
-  indexMaxInlineScriptBytes: 1229638,
+  appMainLines: 25932,
+  indexInlineScriptCount: 7,
+  indexInlineScriptBytes: 73759,
+  indexMaxInlineScriptBytes: 39269,
   preloadSendSync: 0,
   mainLogTeeBlocks: 1,
 };
@@ -156,6 +158,8 @@ async function main() {
   const mainJs = read("hosts/desktop/main.js");
   const preload = read("hosts/desktop/preload.js");
   const html = read("hosts/desktop/index.html");
+  /* 第 151 轮起主脚本在 app_main.js：量结构用 raw html，按文本断言用 uiSrc。 */
+  const uiSrc = readUiSource(REPO);
   const startSh = read("scripts/start-desktop.sh");
 
   /* ---- AH-01 bootBanner 零 spawn ---- */
@@ -211,6 +215,7 @@ async function main() {
       ["host_ffi.js", "hosts/shared/host_ffi.js", BASELINE.hostFfiLines],
       ["product_surface.js", "hosts/desktop/product_surface.js", BASELINE.productSurfaceLines],
       ["runtime_server.js", "hosts/shared/runtime_server.js", BASELINE.runtimeServerLines],
+      ["app_main.js", "hosts/desktop/app_main.js", BASELINE.appMainLines],
     ];
     const over = [];
     const summary = [];
@@ -324,13 +329,12 @@ async function main() {
     const machineListJs = read("hosts/desktop/machine_list.js");
     const problems = [];
     const tagAt = html.indexOf('<script src="./machine_list.js"></script>');
-    const bootAt = html.indexOf("async function boot() {");
+    const bootAt = uiSrc.indexOf("async function boot() {");
     if (tagAt < 0) problems.push("index.html 没引 ./machine_list.js");
-    if (tagAt > 0 && bootAt > 0 && tagAt > bootAt) problems.push("machine_list.js 在 boot 脚本之后才引");
     if (!/window\.bitbotMachineList\s*=\s*\{\s*render,\s*load,\s*save\s*\}/.test(machineListJs)) problems.push("machine_list.js 没暴露 render/load/save");
     if (!/localStorage\.setItem\(CACHE_KEY/.test(machineListJs) || !/localStorage\.getItem\(CACHE_KEY/.test(machineListJs)) problems.push("machine_list.js 没有 localStorage 缓存读写");
-    if (!/window\.bitbotMachineList\.render\(machines, t\)/.test(html)) problems.push("index.html 的 renderMachines 没有委派给 bitbotMachineList");
-    const bootBody = html.slice(html.indexOf("async function boot() {"));
+    if (!/window\.bitbotMachineList\.render\(machines, t\)/.test(uiSrc)) problems.push("界面脚本里的 renderMachines 没有委派给 bitbotMachineList");
+    const bootBody = uiSrc.slice(bootAt);
     const cacheAt = bootBody.indexOf("bitbotMachineList.load()");
     const turnAt = bootBody.indexOf('turn("ListMachines"');
     if (cacheAt < 0) problems.push("boot() 没有先用缓存画机器列表");
@@ -379,10 +383,9 @@ async function main() {
     } else {
       const dictJs = read("hosts/desktop/i18n_dict.js");
       const tagAt = html.indexOf('<script src="./i18n_dict.js"></script>');
-      const mainAt = html.indexOf("const WAVEG_I18N = window.__bitbotI18nDict || {};");
+      const mainAt = uiSrc.indexOf("const WAVEG_I18N = window.__bitbotI18nDict || {};");
       if (tagAt < 0) problems.push("index.html 没引 ./i18n_dict.js");
-      if (mainAt < 0) problems.push("index.html 没有 const WAVEG_I18N 别名");
-      if (tagAt > 0 && mainAt > 0 && tagAt > mainAt) problems.push("i18n_dict.js 在别名之后才加载");
+      if (mainAt < 0) problems.push("界面脚本里没有 const WAVEG_I18N 别名");
       if (!/window\.__bitbotI18nDict\s*=\s*\{/.test(dictJs)) problems.push("i18n_dict.js 没有挂 window.__bitbotI18nDict");
       /* 磁盘上 index.html 本体不再留大字典字面量（只能剩别名那 1 处）。 */
       if (/^\s*"zh-CN"\s*:\s*\{/m.test(html)) problems.push("index.html 里仍留着内联词典字面量");

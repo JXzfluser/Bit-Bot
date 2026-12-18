@@ -86,7 +86,9 @@ function turn(text) {
 function main() {
   console.log("M24 §2.1 主窗口结构 proof");
   /* ADR 0016 P1（第 149 轮）：三语词典外移到 hosts/desktop/i18n_dict.js，i18n 键断言读外置词典。 */
-  const html = readText(HTML_PATH) + "\n" + readText(path.join(REPO, "hosts/desktop/i18n_dict.js")) + "\n" + readText(path.join(REPO, "hosts/desktop/ui_components.css"));
+  /* 第 151 轮：index.html 的主脚本外移到 app_main.js —— 断言按界面源文本扫，
+     扫描面 = index.html 本体 + i18n_dict.js + app_main.js + ui_components.css（顺序不变）。 */
+  const html = readText(HTML_PATH) + "\n" + readText(path.join(REPO, "hosts/desktop/i18n_dict.js")) + "\n" + readText(path.join(REPO, "hosts/desktop/app_main.js")) + "\n" + readText(path.join(REPO, "hosts/desktop/ui_components.css"));
   if (!html) {
     bad("index.html", "missing");
     return finish();

@@ -90,6 +90,9 @@ function scriptCodeOf(htmlSrc) {
 const pkg = JSON.parse(read(PKG));
 const main = read(MAIN);
 const html = readUiSource(ROOT); /* ADR 0016 P1（第 149 轮）：三语词典外移到 i18n_dict.js，断言读 index.html + 外置词典。 */
+/* 第 151 轮：index.html 的主脚本外移到 app_main.js（经典脚本）。按「代码里有没有某符号」
+ * 断言的判据要把外移文件一起算进去，否则 ID-10 会把「代码搬走了」误读成「符号没了」。 */
+const appMainCode = dropCommentLines(read("hosts/desktop/app_main.js"));
 const start = read(START);
 const bundler = read(BUNDLER);
 const PRODUCT_NAME = pkg.productName || "";
@@ -331,7 +334,7 @@ if (/^\d+\.\d+\.\d+/.test(String(pkg.version || ""))) {
 
 {
   // 只看代码，不看注释（注释里必须能写这段历史，否则下次没人知道为什么这么改）
-  const htmlCode = scriptCodeOf(html);
+  const htmlCode = scriptCodeOf(html) + "\n" + appMainCode;
   if (!/AgentLoop::run/.test(htmlCode)) {
     ok("ID-10", "代码里不再把内核符号 AgentLoop::run 渲染出去");
   } else {

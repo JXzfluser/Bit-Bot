@@ -1,8 +1,9 @@
 // 成员长报告折叠门禁：默认只留结论摘录，全文进 DOM，展开可见。
 const fs = require("fs");
+const { readUiSource } = require("./lib_ui_source"); /* 第 151 轮：主脚本外移到 app_main.js 后，按界面源文本断言统一读合并源 */
 const path = require("path");
 const root = path.resolve(__dirname, "..");
-const html = fs.readFileSync(path.join(root, "hosts/desktop/index.html"), "utf8");
+const html = readUiSource(root);
 const css = fs.readFileSync(path.join(root, "hosts/desktop/ui_v16.css"), "utf8");
 
 const checks = [];

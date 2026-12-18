@@ -25,6 +25,7 @@ const RUN_ID = Date.now().toString(36) + "-" + process.pid;
  */
 
 const fs = require("fs");
+const { readUiSource } = require("./lib_ui_source"); /* 第 151 轮：主脚本外移到 app_main.js 后，按界面源文本断言统一读合并源 */
 const path = require("path");
 const { spawn } = require("child_process");
 const { asarPathOf } = require("./lib_pack_manifest.js");
@@ -377,7 +378,7 @@ async function main() {
     : bad("GP-96 package files", pkg.build && pkg.build.files);
 
   /* ---- 5) Renderer: i18n keys + lifecycle ---- */
-  const html = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const html = readUiSource(REPO);
   const i18nKeys = ["progTool", "progComputer", "progFiles", "progQuestion", "progApproval", "progVoice", "progModel", "progAwaiting", "progFailedSuffix", "progContinuing"];
   /* 上一版只判「这个 key 在文件里出现过」—— 三份字典里只要有一份写了就算过，
      于是英文/繁体缺词条时门还是绿的（真机上就出现过中文界面挂英文进度行）。

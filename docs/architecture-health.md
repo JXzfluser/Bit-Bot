@@ -8,9 +8,10 @@
 
 | 指标 | 实测 | 归属 | 门禁 |
 |------|------|------|------|
-| `hosts/desktop/index.html` | 30,711 行 / 1,564,166 bytes | 渲染层 | AH-03/AH-04 |
-| 内联 `<script>` 总量 | 1,303,397 bytes（8 块） | 渲染层 | AH-03 |
-| 单个最大内联 `<script>` | 1,229,638 bytes | 渲染层 | AH-04 |
+| `hosts/desktop/index.html` | 4,792 行 / 334,774 bytes | 渲染层（壳） | AH-03/AH-04 |
+| `hosts/desktop/app_main.js` | 25,932 行 / 1,230,400 bytes | 渲染层主脚本（第 151 轮外移） | AH-05 |
+| 内联 `<script>` 总量 | 73,759 bytes（7 块） | 渲染层 | AH-03 |
+| 单个最大内联 `<script>` | 39,269 bytes | 渲染层 | AH-04 |
 | `hosts/desktop/i18n_dict.js` | 6,778 行 / 374,353 bytes | 三语词典（外移） | AH-11 |
 | `hosts/desktop/app_protocol.js` | 3,164 bytes（新） | 渲染层协议 | 记录 |
 | `hosts/desktop/main.js` | 7,509 行 | 主进程 | AH-05 |
@@ -108,6 +109,25 @@ scripts/start-desktop.sh
     引入非等价断言，已回退，留待单独裁剪扫描面。
 13. 产物清理：删除 `hosts/desktop/dist/`（396MB）与 `hosts/android/BitBotHost/app/build/`
     （182MB）两处 gitignored、可再生的构建产物，工作区 2.3GB → 1.7GB。
+
+### 已修复（第 151 轮：P1 第一步 —— index.html 主脚本外移 app_main.js）
+
+14. `hosts/desktop/app_main.js`（新，25,932 行）+ `hosts/desktop/index.html`：原第 2559–28481 行的
+    最大内联脚本块（约 25,900 行 / 1.09MB，`boot()` 与整个渲染层逻辑）整块外移到独立
+    **经典脚本** `<script src="./app_main.js">`（同位置、同步、非 module ⇒ 求值顺序、全局
+    词法作用域、执行时的 DOM 状态与内联完全一致；首版按原样搬移、不重排缩进，避免
+    模板字符串里的缩进被改坏）。`index.html` 30,711 → 4,792 行、1.56MB → 335KB；
+    内联 script 8 块 / 1,303,397 bytes → 7 块 / 73,759 bytes，AH-03/04 基线同步下调；
+    AH-05 新增 `appMainLines: 25932` 棘轮（只许降，后续按功能拆成多个 ESM 模块）。
+    `hosts/desktop/package.json` 打包白名单补 `app_main.js`。
+15. 门禁适配：`scripts/lib_ui_source.js` 的 `readUiSource` 改为按加载顺序拼
+    `index.html + i18n_dict.js + app_main.js`；此前直接 `readFileSync("hosts/desktop/index.html")`
+    的 ~26 个 prove 门禁改走 `readUiSource`（HTML 结构/样式类断言仍用 index.html 本体），
+    逐个与改动前对照结果一致或更绿。三处判据本身做了小修：
+    `prove_app_identity` 的 `scriptCodeOf` 把外移脚本一起算进「代码里有没有该符号」；
+    `prove_copy_contract` 的 CC-15 负向对照改为在解析结果上删 en 槽（原先靠替换 renderer
+    里第一处 `en: {…}`，依赖文件拼接顺序，主脚本外移后会落到无关对象上）；
+    `prove_ui_tokens` 的扫描面显式继续包含 app_main.js，避免 T-2/T-3 因源变短假绿。
 
 ### 尚未修复 / 后续路线
 
