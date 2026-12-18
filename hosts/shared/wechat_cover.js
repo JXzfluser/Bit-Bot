@@ -307,7 +307,7 @@ function renderCover(opt) {
         "--screenshot=" + tmpPng,
         "file://" + tmpHtml,
       ],
-      { timeout: 60000, encoding: "utf8" },
+      { timeout: 20000, encoding: "utf8" },
     );
     if (!fs.existsSync(tmpPng)) {
       return { ok: false, code: "render_failed", hint: "截图没出来：" + String((r && r.stderr) || "").slice(0, 200) };

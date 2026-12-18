@@ -483,22 +483,85 @@ function slimWechatPayload(src, opts = {}) {
  *
  * Nothing here invents success. Every failure path reports the real reason.
  */
+function wechatReadonlyAction(args) {
+  const action = String((args && args.action) || "").trim().toLowerCase();
+  return ["status", "topic_list", "list", "history", "insight", "plan", "review", "report"].includes(action);
+}
+
 async function execHostProductTool(name, args, argsJson, state) {
   const tool = canonProductTool(name);
   if (tool === "wechat_mp") {
+    /* 第 143 轮（I-03）：桌面端先过同一张审批条（只读动作由 Host 静默放行；
+       会改东西的动作弹一次白话确认）。没弹审批就卡住时，超时原因也不会再误报「等确认」。 */
+    let approvedByHost = false;
+    if (typeof state.requestApproval === "function") {
+      try {
+        const verdict = await state.requestApproval({
+          name: "wechat_mp",
+          arguments: String(argsJson || "{}"),
+          turnId: state.turnId,
+        });
+        if (!verdict || verdict.verdict !== "allow") {
+          const cancelled = verdict && verdict.verdict === "cancel";
+          return {
+            output: JSON.stringify({
+              ok: false,
+              action: String((args && args.action) || ""),
+              error: cancelled ? "approval_cancelled" : "user_denied",
+              hint: cancelled
+                ? "用户取消了这次公众号操作；如实告诉用户你停在这里，别换个方式重试。"
+                : "用户没有允许这次公众号操作；如实告诉用户你停在这里，别换个方式重试。",
+            }),
+          };
+        }
+        approvedByHost = true;
+      } catch (err) {
+        return {
+          output: JSON.stringify({
+            ok: false,
+            error: "approval_failed",
+            hint: String((err && err.message) || err).slice(0, 160),
+          }),
+        };
+      }
+    }
     let rows = [];
+    const timeoutMs = Math.max(1000, Number(process.env.BITBOT_WECHAT_TOOL_TIMEOUT_MS || 60000) || 60000);
+    let timer = null;
     try {
-      rows = await state.ffi.executeHostEffects(
+      const run = state.ffi.executeHostEffects(
         [{ kind: "mcp_call", command: "wechat_mp|" + String(argsJson || "{}"), needs_host_ffi: true }],
         {
           turnId: state.turnId,
           sessionId: state.sessionId,
           botId: state.botId,
           onProgress: state.onProgress,
+          read_only: wechatReadonlyAction(args),
+          approved: approvedByHost,
         },
       );
+      const timeout = new Promise((resolve) => {
+        timer = setTimeout(() => resolve([{
+          ok: false,
+          kind: "mcp_call",
+          error: "tool_timeout",
+          stdout: JSON.stringify({
+            ok: false,
+            wechat: {
+              ok: false,
+              action: String((args && args.action) || ""),
+              code: "tool_timeout",
+              hint: "这个公众号动作超过 " + Math.round(timeoutMs / 1000) + " 秒没返回，先停下来了；可以稍后再试一次。",
+            },
+          }),
+        }]), timeoutMs);
+        if (timer && typeof timer.unref === "function") timer.unref();
+      });
+      rows = await Promise.race([run, timeout]);
     } catch (err) {
       return { output: JSON.stringify({ ok: false, error: String((err && err.message) || err).slice(0, 200) }) };
+    } finally {
+      if (timer) clearTimeout(timer);
     }
     const row = Array.isArray(rows) ? rows[0] : null;
     let detail = {};
@@ -963,6 +1026,7 @@ function createProductSession(ffi, llmOpts) {
     // sessionId 只用于给进度行打标 —— 没有它，桌面渲染层会按「当前会话」误显示别人的进度。
     sessionId: String((opts && opts.sessionId) || ""),
     onProgress: typeof opts.onProgress === "function" ? opts.onProgress : null,
+    requestApproval: typeof opts.requestApproval === "function" ? opts.requestApproval : null,
     llmHops: 0,
     hopProgress: _createProgressEmitter
       ? _createProgressEmitter({

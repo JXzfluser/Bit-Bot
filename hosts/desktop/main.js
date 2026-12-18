@@ -232,6 +232,8 @@ const { turnEvidenceFromResult } = require("../shared/turn_evidence");
 const { buildAssistantTurnPrefix } = require("../shared/assistant_turn_context");
 /* 第 140 轮（H-02）：只读 Shell 审批归类与白话摘要。规则与桌面端共用一份。 */
 const shellApprovalPlan = require("../shared/shell_approval_plan");
+/* 第 143 轮（I-03）：公众号工具的动作分级与白话审批摘要。 */
+const wechatApprovalPlan = require("../shared/wechat_approval_plan");
 const taskDag = require("../shared/task_dag");
 const agentMemory = require("../shared/agent_memory");
 const llmBudget = require("../shared/llm_budget");
@@ -872,6 +874,43 @@ function grantSessionReadonly(sessionId) {
   if (sessionReadonlyGrants.size > 200) {
     const oldest = sessionReadonlyGrants.keys().next().value;
     if (oldest != null) sessionReadonlyGrants.delete(oldest);
+  }
+  return true;
+}
+
+/* 第 143 轮（I-03）：公众号工具的用户授权。
+   - 仅这一次：记住这个 turnId，同轮剩下的公众号动作不再逐条问（群发除外）；
+   - 本次会话允许：同时记住 sessionId，后续轮次也不再问（群发仍然每次问）。
+   只存在于当前桌面进程内存里，重启即失效。 */
+const wechatTurnGrants = new Set();
+const wechatSessionGrants = new Map();
+function wechatGrantForTurn(turnId) {
+  const tid = String(turnId || "");
+  return !!tid && wechatTurnGrants.has(tid);
+}
+function wechatGrantForSession(sessionId) {
+  const sid = String(sessionId || "");
+  if (!sid || !wechatSessionGrants.has(sid)) return false;
+  wechatSessionGrants.set(sid, Date.now());
+  return true;
+}
+function grantWechatTurn(turnId) {
+  const tid = String(turnId || "");
+  if (!tid) return false;
+  wechatTurnGrants.add(tid);
+  if (wechatTurnGrants.size > 200) {
+    const oldest = wechatTurnGrants.values().next().value;
+    if (oldest != null) wechatTurnGrants.delete(oldest);
+  }
+  return true;
+}
+function grantWechatSession(sessionId) {
+  const sid = String(sessionId || "");
+  if (!sid) return false;
+  wechatSessionGrants.set(sid, Date.now());
+  if (wechatSessionGrants.size > 200) {
+    const oldest = wechatSessionGrants.keys().next().value;
+    if (oldest != null) wechatSessionGrants.delete(oldest);
   }
   return true;
 }
@@ -3157,7 +3196,7 @@ function finishLiveLoopApproval(verdict) {
 /* 第 140 轮（H-01）：runner.runTurn 抛错时也要把用户消息和这一轮落库。
    以前错误直接冒到 IPC，渲染层 catch 只往当前可见会话写一行英文原文；
    主进程没有落 user 行，切回原会话就像「刚才那句话消失了」。 */
-function buildTurnFailureResult(err, progressRows, turnId) {
+function buildTurnFailureResult(err, progressRows, turnId, extra) {
   const raw = String((err && err.message) ? err.message : err || "turn_failed");
   const reason = String((err && (err.kernel_reason || err.error_code)) || "");
   const timeout = reason === "timeout" || /kernel_timeout|moon timed out|timed out/i.test(raw);
@@ -3176,14 +3215,19 @@ function buildTurnFailureResult(err, progressRows, turnId) {
       error: String(r.error || "").slice(0, 120),
     });
   }
+  /* 第 143 轮（I-03）：超时原因按真实情况说 —— 正在等确认才说「等你确认等太久」，
+     没有弹审批就说「工具卡住了」，不再把所有超时都写成等确认。 */
+  const awaitingApproval = Boolean(extra && extra.awaitingApproval);
   const text = timeout
-    ? "等你确认等太久，这条命令先没跑。你的话我留着；点下面「重试」再跑一次就行。"
+    ? (awaitingApproval
+        ? "等你确认等太久，这条命令先没跑。你的话我留着；点下面「重试」再跑一次就行。"
+        : "这一步卡住了：工具过了很久也没返回，先停下来了。你的话我留着；点下面「重试」再跑一次就行。")
     : "这一轮没跑完，你的话我留着。点下面「重试」可以再跑一次。";
   const msg = {
     role: "assistant",
     text,
     error_code: code,
-    technical_detail: raw + (turnId ? "\nturn=" + turnId : ""),
+    technical_detail: raw + (turnId ? "\nturn=" + turnId : "") + (timeout ? "\nawaiting_approval=" + (awaitingApproval ? "1" : "0") : ""),
     retryable: true,
     host_notice: true,
   };
@@ -3237,15 +3281,32 @@ async function resolveProductApproval(req, turnId, ctx) {
   const kind = name === "Shell" || name === "shell" ? "shell" : String(name || "").toLowerCase();
   const command = String(shown.command || shown.cmd || "");
   const sessionId = String((ctx && ctx.sessionId) || "");
+  let readonly = false;
+  let plainSummary = "";
+  let rawCommand = "";
+  let allowSession = false;
+  let wechatAction = "";
+  /* 第 143 轮（I-03）：公众号工具也会先问人。只读动作静默放行；
+     会改东西的动作只弹一次白话审批（同轮/本会话后续不再逐条问），群发每次都问。 */
+  if (kind === "wechat_mp") {
+    wechatAction = wechatApprovalPlan.normalizeWechatAction(parsed);
+    if (wechatApprovalPlan.isReadonlyWechatAction(parsed)) {
+      approvalGate.record({ turnId, action, source: "readonly" });
+      return { verdict: "allow", auto_readonly: true };
+    }
+    if (wechatAction !== "live" && (wechatGrantForSession(sessionId) || wechatGrantForTurn(turnId))) {
+      approvalGate.record({ turnId, action, source: "wechat_session" });
+      return { verdict: "allow", auto_session: true };
+    }
+    plainSummary = wechatApprovalPlan.plainWechatSummary(parsed);
+    allowSession = true;
+  }
   const saved = savedLoopDecision(kind, command);
   if (saved === "allow") {
     approvalGate.record({ turnId, action, source: "saved_rule" });
     return { verdict: "allow" };
   }
   if (saved === "deny") return { verdict: "deny" };
-  let readonly = false;
-  let plainSummary = "";
-  let rawCommand = "";
   if (kind === "shell") {
     rawCommand = command;
     readonly = shellApprovalPlan.isReadOnlyShell(command);
@@ -3266,6 +3327,9 @@ async function resolveProductApproval(req, turnId, ctx) {
       turnId,
       action,
       name,
+      kind,
+      wechatAction,
+      allowSession,
       readonly,
       sessionId,
       settled: false,
@@ -3275,10 +3339,13 @@ async function resolveProductApproval(req, turnId, ctx) {
       id,
       turnId,
       name,
+      tool_kind: kind,
       arguments: JSON.stringify(shown),
       raw_arguments: argsJson,
       raw_command: rawCommand,
       readonly,
+      allow_session: allowSession,
+      wechat_action: wechatAction,
       plain_summary: plainSummary,
       action,
       ...source,
@@ -3300,7 +3367,7 @@ ipcMain.handle("bitbot:loop-approval:answer", async (_e, info) => {
   if (!liveLoopApproval || liveLoopApproval.settled || liveLoopApproval.id !== id) {
     return { ok: false, error: "no_card", granted: false };
   }
-  const allowedDecisions = ["allow", "deny", "allow_readonly_session"];
+  const allowedDecisions = ["allow", "deny", "allow_readonly_session", "allow_session"];
   if (!allowedDecisions.includes(decision)) {
     return { ok: false, error: "bad_decision", granted: false };
   }
@@ -3308,10 +3375,17 @@ ipcMain.handle("bitbot:loop-approval:answer", async (_e, info) => {
   if (decision === "allow_readonly_session" && (!pending.readonly || !pending.sessionId)) {
     return { ok: false, error: "not_readonly", granted: false };
   }
+  if (decision === "allow_session" && (!pending.allowSession || !pending.sessionId)) {
+    return { ok: false, error: "not_allow_session", granted: false };
+  }
   const turnId = pending.turnId;
   const action = pending.action;
   if (decision === "allow_readonly_session") grantSessionReadonly(pending.sessionId);
-  const treatAsAllow = decision === "allow" || decision === "allow_readonly_session";
+  const treatAsAllow = decision === "allow" || decision === "allow_readonly_session" || decision === "allow_session";
+  if (treatAsAllow && pending.kind === "wechat_mp" && pending.wechatAction !== "live") {
+    grantWechatTurn(pending.turnId);
+    if (decision === "allow_session") grantWechatSession(pending.sessionId);
+  }
   const finished = finishLiveLoopApproval(treatAsAllow ? "allow" : "deny");
   return {
     ok: Boolean(finished),
@@ -5552,6 +5626,7 @@ ipcMain.handle("bitbot:turn", async (_event, text, opts = {}) => {
   // 计数与 finally 里的 -1 必须严格配对：中途抛错时若只有 -1 没有 +1，
   // 会把另一个还在跑的回合的停止按钮一起收掉（并发时表现为「按钮闪一下消失」）。
   let busyMarked = false;
+  let approvalTurnId = "";
   try {
     broadcast("bitbot:llm-stream", {
       phase: "start",
@@ -5572,6 +5647,7 @@ ipcMain.handle("bitbot:turn", async (_event, text, opts = {}) => {
     setTurnActivity(1);
     busyMarked = true;
     const hostTurnId = "desktop-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 6);
+    approvalTurnId = hostTurnId;
     // KP-04：开始构造这一回合 → 起计时槽。enter_epoch_ms 由渲染层按回车的瞬间传来；
     // 首字与落库的时间戳分别在 setLlmStreamHandler 与下面的 finally 里补。
     activeTurnLatency = {
@@ -5666,7 +5742,12 @@ ipcMain.handle("bitbot:turn", async (_event, text, opts = {}) => {
       });
     } catch (err) {
       /* 第 140 轮（H-01）：超时/内核异常也要落库，用户的话和这一轮进度不能消失。 */
-      result = buildTurnFailureResult(err, progressRows, hostTurnId);
+      /* 第 143 轮（I-03）：超时前是否真有一条审批在等用户确认，决定收尾说哪种人话。 */
+      const awaitingApproval = Boolean(liveLoopApproval && liveLoopApproval.turnId === hostTurnId);
+      if (awaitingApproval) {
+        try { finishLiveLoopApproval("cancel"); } catch (_) { /* 清理审批卡 */ }
+      }
+      result = buildTurnFailureResult(err, progressRows, hostTurnId, { awaitingApproval });
     }
     /* 有些路径会 resolve 成 ok:false + kernel_timeout 而不是 throw；同样兜底。 */
     if (result && result.ok === false &&
@@ -5911,6 +5992,7 @@ ipcMain.handle("bitbot:turn", async (_event, text, opts = {}) => {
     // KP-04：无论成功/失败/取消，这一回合的时间线到此为止 → 落 accepted_at_ms 并写一行。
     flushTurnLatency();
     finishLiveLoopApproval("deny");
+    if (approvalTurnId) wechatTurnGrants.delete(approvalTurnId);
     releaseActiveTurnCancel = null;
     if (busyMarked) setTurnActivity(-1);
     if (envPatch) {

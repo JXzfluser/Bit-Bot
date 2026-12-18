@@ -32,11 +32,20 @@ async function renderCardToFile(spec, file) {
     frame: false,
     webPreferences: { offscreen: true, sandbox: true, contextIsolation: true, nodeIntegration: false },
   });
+  /* 第 143 轮（I-03）：离屏截图可能卡在 loadURL/capturePage（尤其 GPU 进程刚异常过）。
+     每一步都设上限，超时就把窗口销毁并返回真实失败，不让整轮挂到 3 分钟超时。 */
+  const stepTimeout = (p, ms, label) => Promise.race([
+    Promise.resolve(p),
+    new Promise((_, reject) => {
+      const t = setTimeout(() => reject(new Error(label + "_timeout")), ms);
+      if (t && typeof t.unref === "function") t.unref();
+    }),
+  ]);
   try {
-    await win.loadURL("data:text/html;charset=utf-8," + encodeURIComponent(html));
+    await stepTimeout(win.loadURL("data:text/html;charset=utf-8," + encodeURIComponent(html)), 15000, "load");
     /* 字体没上屏时 capturePage 会截到回退字形：等两帧。 */
     await new Promise((r) => setTimeout(r, 220));
-    let img = await win.webContents.capturePage({ x: 0, y: 0, width, height });
+    let img = await stepTimeout(win.webContents.capturePage({ x: 0, y: 0, width, height }), 15000, "capture");
     /* retina 上 capturePage 会按 dpr 放大（2160x2880），公众号要的是
        1080x1440：尺寸不符就等比缩回去，保证每天出的图规格一致。 */
     const got = img.getSize();

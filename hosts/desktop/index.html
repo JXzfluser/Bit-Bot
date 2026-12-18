@@ -4405,7 +4405,10 @@
       const detail = document.getElementById("loop-approval-detail");
       if (detail) {
         if (card.plain_summary) {
-          const lead = t(readonly ? "loopReadonlyLead" : "loopWriteLead");
+          const leadKey = readonly
+            ? "loopReadonlyLead"
+            : (card.tool_kind === "wechat_mp" ? "loopWechatLead" : "loopWriteLead");
+          const lead = t(leadKey);
           detail.textContent = lead + String(card.plain_summary);
         } else {
           detail.textContent = t("loopApprovalLead") + String(card.name || "");
@@ -4426,8 +4429,15 @@
       if (allowBtn) allowBtn.textContent = t("loopAllow");
       const sessionBtn = document.getElementById("loop-approval-allow-session");
       if (sessionBtn) {
-        sessionBtn.hidden = !readonly;
-        sessionBtn.textContent = t("loopAllowReadonlySession");
+        const sessionKey = readonly
+          ? "loopAllowReadonlySession"
+          : (card.allow_session ? "loopAllowWechatSession" : "");
+        sessionBtn.hidden = !sessionKey;
+        if (sessionKey) {
+          sessionBtn.dataset.i18n = sessionKey;
+          sessionBtn.dataset.decision = readonly ? "allow_readonly_session" : "allow_session";
+          sessionBtn.textContent = t(sessionKey);
+        }
       }
       const denyBtn = document.getElementById("loop-approval-deny");
       if (denyBtn) denyBtn.textContent = t("loopDeny");
@@ -4469,7 +4479,10 @@
     const loopAllowSessionBtn = document.getElementById("loop-approval-allow-session");
     const loopDenyBtn = document.getElementById("loop-approval-deny");
     if (loopAllowBtn) loopAllowBtn.addEventListener("click", () => answerLoopApproval("allow"));
-    if (loopAllowSessionBtn) loopAllowSessionBtn.addEventListener("click", () => answerLoopApproval("allow_readonly_session"));
+    if (loopAllowSessionBtn) loopAllowSessionBtn.addEventListener("click", () => {
+      if (loopAllowSessionBtn.dataset.decision === "allow_session") return answerLoopApproval("allow_session");
+      return answerLoopApproval("allow_readonly_session");
+    });
     if (loopDenyBtn) loopDenyBtn.addEventListener("click", () => answerLoopApproval("deny"));
     const approvalElsewhereGo = document.getElementById("approval-elsewhere-go");
     if (approvalElsewhereGo) approvalElsewhereGo.addEventListener("click", () => goToLoopApprovalSession());
@@ -24787,11 +24800,13 @@
         modelNone: "未配置模型",
         failSendPrefix: "发送失败：",
         sendUnmatchedNote: "落库回来的不是这一条，先别当已送达",
-        sendExpiredNote: "还在等你确认，这条还没开始做",
+        sendExpiredNote: "还没收到回执，正在等回应",
         sendLateNote: "已送达",
         loopAllow: "仅这一次",
         loopDeny: "不允许",
         loopAllowReadonlySession: "只读命令本次会话都允许",
+        loopAllowWechatSession: "本次会话允许",
+        loopWechatLead: "它想用公众号做这一步：",
         loopReadonlyLead: "它想在你电脑上看一下（只读）：",
         loopWriteLead: "它想在你电脑上跑这条命令（可能会改动文件）：",
         loopApprovalSource: "来自 {who}",
@@ -27043,11 +27058,13 @@
         modelNone: "未設定模型",
         failSendPrefix: "發送失敗：",
         sendUnmatchedNote: "落庫回來的不是這一條，先別當已送達",
-        sendExpiredNote: "還在等你確認，這條還沒開始做",
+        sendExpiredNote: "還沒收到回執，正在等回應",
         sendLateNote: "已送達",
         loopAllow: "僅這一次",
         loopDeny: "不允許",
         loopAllowReadonlySession: "唯讀指令本次會話都允許",
+        loopAllowWechatSession: "本次會話允許",
+        loopWechatLead: "它想用公眾號做這一步：",
         loopReadonlyLead: "它想在你電腦上看一下（唯讀）：",
         loopWriteLead: "它想在你電腦上跑這條指令（可能會改動檔案）：",
         loopApprovalSource: "來自 {who}",
@@ -29294,11 +29311,13 @@
         modelNone: "No model configured",
         failSendPrefix: "Send failed: ",
         sendUnmatchedNote: "The stored row is not this one — not marked delivered",
-        sendExpiredNote: "Still waiting for your go-ahead — this has not started yet",
+        sendExpiredNote: "No receipt yet — still waiting for a response",
         sendLateNote: "Delivered",
         loopAllow: "Just this once",
         loopDeny: "Don't allow",
         loopAllowReadonlySession: "Allow read-only commands for this chat",
+        loopAllowWechatSession: "Allow for this chat",
+        loopWechatLead: "It wants to use WeChat Official Account to: ",
         loopReadonlyLead: "It wants to look at something on your computer (read-only): ",
         loopWriteLead: "It wants to run this command on your computer (may change files): ",
         loopApprovalSource: "From {who}",

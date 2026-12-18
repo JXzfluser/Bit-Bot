@@ -509,7 +509,7 @@ if (/room-qa-card\.is-pass/.test(css) && /room-qa-card\.is-fail/.test(css) && /w
       && /loopTechSummary: "查看原始命令"/.test(html)
       && /loopAllow: "僅這一次"/.test(html) && /loopAllow: "Just this once"/.test(html);
     const h01Main = /function buildTurnFailureResult\(/.test(mainJs)
-      && /result = buildTurnFailureResult\(err, progressRows, hostTurnId\)/.test(mainJs)
+      && /result = buildTurnFailureResult\(err, progressRows, hostTurnId, \{ awaitingApproval \}\)/.test(mainJs)
       && /row\.technical_detail = String\(m\.technical_detail\)/.test(mainJs)
       && /row\.progress_steps = m\.progress_steps/.test(mainJs)
       && /row\.technical_detail = String\(m\.technical_detail\)/.test(fs.readFileSync(path.join(REPO, "hosts/desktop/sessions.js"), "utf8"));
@@ -578,7 +578,64 @@ if (/room-qa-card\.is-pass/.test(css) && /room-qa-card\.is-fail/.test(css) && /w
     }
   } catch (e) {
     bad("第 141 轮 H-04/H-05/H-07 断言异常", String(e && e.message ? e.message : e));
-  }}
+  }
+
+  /* 第 143 轮（第十轮走查 I-03）：
+     公众号工具也走可见审批条（只读静默放行；会改东西的动作一次白话确认 + 仅这一次/本次会话允许/不允许）；
+     超时文案区分「等确认」与「工具卡住」；公众号接口 / 离屏渲染 / 单次工具调用都有上限。 */
+  try {
+    const wplan = require(path.join(REPO, "hosts/shared/wechat_approval_plan.js"));
+    const wire = fs.readFileSync(path.join(REPO, "hosts/shared/agent_loop_product_wire.js"), "utf8");
+    const hffi = fs.readFileSync(path.join(REPO, "hosts/shared/host_ffi.js"), "utf8");
+    const wmp = fs.readFileSync(path.join(REPO, "hosts/shared/wechat_mp.js"), "utf8");
+    const wcard = fs.readFileSync(path.join(REPO, "hosts/shared/wx_card_render.js"), "utf8");
+    const wcover = fs.readFileSync(path.join(REPO, "hosts/shared/wechat_cover.js"), "utf8");
+    const planOk = wplan.isReadonlyWechatAction({ action: "status" }) === true
+      && wplan.isReadonlyWechatAction({ action: "topic_list" }) === true
+      && wplan.isReadonlyWechatAction({ action: "publish" }) === false
+      && wplan.isReadonlyWechatAction({ action: "live" }) === false
+      && /草稿箱/.test(wplan.plainWechatSummary({ action: "publish" }))
+      && /不会群发/.test(wplan.plainWechatSummary({ action: "publish" }))
+      && /不能撤回/.test(wplan.plainWechatSummary({ action: "live" }))
+      && !/\{|\}|\/Users\//.test(wplan.plainWechatSummary({ action: "new", title: "一个人的内容团队 OS" }));
+    const mainI03 = /const wechatApprovalPlan = require\("\.\.\/shared\/wechat_approval_plan"\)/.test(mainJs)
+      && /if \(kind === "wechat_mp"\)/.test(mainJs)
+      && /wechatGrantForSession\(sessionId\) \|\| wechatGrantForTurn\(turnId\)/.test(mainJs)
+      && /allow_session: allowSession/.test(mainJs)
+      && /tool_kind: kind/.test(mainJs)
+      && /const allowedDecisions = \["allow", "deny", "allow_readonly_session", "allow_session"\]/.test(mainJs)
+      && /grantWechatSession\(pending\.sessionId\)/.test(mainJs)
+      && /awaiting_approval=/.test(mainJs)
+      && /这一步卡住了：工具过了很久也没返回/.test(mainJs);
+    const uiI03 = (html.match(/loopAllowWechatSession:/g) || []).length === 3
+      && (html.match(/loopWechatLead:/g) || []).length === 3
+      && /card\.tool_kind === "wechat_mp" \? "loopWechatLead"/.test(html)
+      && /card\.allow_session \? "loopAllowWechatSession"/.test(html)
+      && /answerLoopApproval\("allow_session"\)/.test(html)
+      && /sendExpiredNote: "还没收到回执，正在等回应"/.test(html)
+      && !/sendExpiredNote: "还在等你确认，这条还没开始做"/.test(html)
+      && /sendExpiredNote: "No receipt yet — still waiting for a response"/.test(html);
+    const wireI03 = /requestApproval: typeof opts\.requestApproval === "function" \? opts\.requestApproval : null/.test(wire)
+      && /name: "wechat_mp"/.test(wire)
+      && /error: cancelled \? "approval_cancelled" : "user_denied"/.test(wire)
+      && /BITBOT_WECHAT_TOOL_TIMEOUT_MS/.test(wire)
+      && /read_only: wechatReadonlyAction\(args\)/.test(wire)
+      && /code: "tool_timeout"/.test(wire)
+      && /ffiOpts\.read_only === true/.test(hffi)
+      && /REQUEST_TIMEOUT_MS/.test(wmp)
+      && /AbortSignal\.timeout/.test(wmp)
+      && /stepTimeout\(win\.loadURL/.test(wcard)
+      && /stepTimeout\(win\.webContents\.capturePage/.test(wcard)
+      && /timeout: 20000/.test(wcover);
+    if (planOk && mainI03 && uiI03 && wireI03) {
+      ok("第 143 轮 I-03：公众号工具走可见白话审批（只读静默；新建/存稿/排版/出图/草稿箱首次确认，支持仅这一次/本次会话允许/不允许；群发每次问）；超时区分等确认与工具卡住；接口/离屏渲染/单次工具调用均有超时");
+    } else {
+      bad("第 143 轮 I-03", JSON.stringify({ planOk, mainI03, uiI03, wireI03 }));
+    }
+  } catch (e) {
+    bad("第 143 轮 I-03 断言异常", String(e && e.message ? e.message : e));
+  }
+ }
 
 console.log(fail ? ("FAIL=" + fail + " PASS=" + pass) : ("PASS=" + pass + " FAIL=0"));
 process.exit(fail ? 1 : 0);

@@ -132,9 +132,34 @@ function createWechatMp(opts = {}) {
     return h || "";
   }
 
+  /* 第 143 轮（I-03）：请求微信接口必须带超时。以前没有超时，网络一卡住，
+     整轮就停在那里直到内核 3 分钟超时；现在 20 秒没回就返回一条真实失败。 */
+  const REQUEST_TIMEOUT_MS = Math.max(1000, Number((opts && opts.requestTimeoutMs) || 20000) || 20000);
   async function httpJson(url, init) {
-    const res = await doFetch(url, init);
-    const text = await res.text();
+    let res;
+    try {
+      const reqInit = Object.assign({}, init || {});
+      if (!reqInit.signal && typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function") {
+        reqInit.signal = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+      }
+      res = await doFetch(url, reqInit);
+    } catch (err) {
+      const timedOut = Boolean(err && (err.name === "TimeoutError" || /aborted|timeout/i.test(String(err.message || ""))));
+      return {
+        ok: false,
+        errcode: -2,
+        errmsg: timedOut
+          ? "请求微信接口超过 " + Math.round(REQUEST_TIMEOUT_MS / 1000) + " 秒没返回"
+          : "请求微信接口失败：" + String((err && err.message) || err).slice(0, 160),
+        timeout: timedOut,
+      };
+    }
+    let text = "";
+    try {
+      text = await res.text();
+    } catch (_) {
+      return { ok: false, errcode: -2, errmsg: "读取微信接口响应失败", timeout: true };
+    }
     let body = null;
     try {
       body = JSON.parse(text);
@@ -184,7 +209,7 @@ function createWechatMp(opts = {}) {
       code: code || "token_failed",
       errcode: code,
       errmsg: (body && body.errmsg) || "",
-      hint: hintFor(code) || "取 access_token 失败",
+      hint: hintFor(code) || (body && body.timeout ? String(body.errmsg || "请求微信接口超时，稍后再试") : "取 access_token 失败"),
     };
   }
 

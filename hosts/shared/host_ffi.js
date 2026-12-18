@@ -28021,7 +28021,10 @@ publish / publishDraft 成功后，回复里**必须单独一行**写出工具�
         break;
       }
     }
-    if (!hasMutating) {
+    /* 第 143 轮（I-03）：公众号读状态/列选题这类只读动作也标成 mcp_call，
+       以前会被当成写操作排在同一道闸后面；万一前面一条写卡住，连只读都跟着堵死。
+       由调用方显式标 read_only 的批次不排队，直接并发跑。 */
+    if (!hasMutating || (ffiOpts && ffiOpts.read_only === true)) {
       // 纯读:不入闸 ⇒ 与别的成员真正并发。
       return runEffectBatch(effectList, ffiOpts);
     }
