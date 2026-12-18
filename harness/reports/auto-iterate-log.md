@@ -5763,3 +5763,19 @@ check_harness            128/0
   ③ Host 别名写路径用临时数据根单独探针验证：`__host__` 列表能读到无 `room_id` 的 host 例行；暂停/继续后 `enabled` 与 `lifecycle` 正确切换；删除后列表消失。真实数据未被这次探针写脏。
 - 验证：`prove_agency_qa_verdict` 40/0、`prove_copy_contract` 16/0、`prove_wechat_pipeline` 113/0、`check_harness` 128/0、`harness_audit` 47/0、`moon test` 460/460、`prove_runtime_server` 295/0、`prove_runtime_parity` 15/0；`prove_gp158_routine_pause` 11/0、`prove_gp161_routine_remove` 13/0；共享 JS `node --check` 全部通过。
 - 未完成 / 下一轮：147：I-09 需求台空态闪烁、I-13 成稿统一应用内预览、I-14 tooltip 去内部 bot id、H-06 余「五步过验收」「卡点闸口」白话；群名重复消歧在当前真实数据未复现，助理包 routines 作用域（room 作用域 vs 助理会话）仍待产品拍板。
+
+## 第 147 轮（2026-12-18）：第十轮电脑操作走查 I-09/I-13/I-14 + H-06 —— 需求台加载态去空态闪烁、成稿统一应用内预览、tooltip 去内部 id、残留行话白话化
+- 三行结论：上一轮 146 轮本地提交 `dd215e38`；本轮处理第 147 项：I-09 需求台列表返回前先显示「读取中…」，不再先闪「还没有在办的需求」空态；I-13 群底「打开成稿」复用既有应用内成稿预览弹层，不再通过系统浏览器打开本机 `article.html`；I-14 侧栏群行 tooltip 只保留群名与人数，成员内部 bot id 不再进入原生提示；H-06 清洗层把残留「五步过验收」「卡点闸口」「指出卡点」转成白话。真机复验：需求台先看到「读取中…」，2 秒后才渲染 #57 在办卡；点「打开成稿」后应用内预览弹层出现，iframe 为 `about:srcdoc`，未拉起外部 Chrome。
+- 产品判断候选：A I-09 需求台空态闪烁（走查指定第 147 轮第一项）；B I-13 成稿预览割裂；C I-14 tooltip 内部 id 暴露 + H-06 残留行话。按用户给定顺序三项同轮收口。
+- 具体改动：
+  1. **I-09 加载态与空态隔离** `hosts/desktop/index.html`：需求台 IIFE 新增 `issuesLoaded` 标记与独立 `#im-loading` 节点；列表未回来前隐藏空态、列表和已关折叠，只显示「读取中…」；列表成功返回后再渲染在办/已关分组；错误分支隐藏加载节点并走既有错误块，不把掉线说成空需求。
+  2. **I-13 成稿统一应用内预览** `hosts/desktop/index.html`：`openWorkbenchDraft()` 移除 `window.bitbot.openArtifact(filePath)` 外部浏览器分支，标题优先取 `strip.dataset.copyTitle`，改调既有 `openWxArticlePreview(id, previewTitle)`；正文气泡只作为最后回退。待发清单「看稿」原有应用内预览路径本轮未改。
+  3. **I-14 tooltip 去内部 id** `hosts/desktop/index.html`：侧栏群行不再把 `rm.members` 逐个映射成 `roomBotNames[id] || id` 拼进 tooltip；提示文案改为群名 + 人数，改名相关手势留在群资料面板。
+  4. **H-06 残留行话白话** `hosts/desktop/index.html`：`mkPlainText()` 补映射——「五棒过验收」「五步过验收」→「五步都通过检查」，「卡点闸口」→「卡在哪一步」，「指出卡点」→「指出卡在哪」。后端 `data/desktop/runbooks.json` 内部提示词与旧成功标准本轮未直接改写，UI 白话由清洗层兜底。
+  5. **门禁** `scripts/prove_agency_qa_verdict.js` 追加第 147 轮断言：加载节点/已加载标记/加载中分支、工作条函数体内应用内预览且无 `openArtifact(filePath)`、tooltip 不映射成员 id、H-06 四处清洗替换；旧 139 轮期望同步为「五步都通过检查」。`scripts/prove_copy_contract.js` CC-16 期望同步为新白话短语。`PASS=41 FAIL=0`。
+- 真机复验（Electron dev 包，验证后已停桌面端与后台任务）：
+  ① I-09：进入需求台后 AX 树先出现「读取中…」，空态/列表/已关折叠未先渲染；等待约 2 秒后出现「在办 1 条」与 #57 施工中卡，行内「催一下/取消这单」可见。
+  ② I-13：群聊底部工作条点「打开成稿」后，内部容器「成稿预览」可见，标题「2 次回滚后，我为什么还留着这版 Skill」，摘要「1186 字 · 7 个小节」，文件标签 `article.html`，按钮「关闭 / 复制正文 / 导出 HTML」，预览 iframe 为 `about:srcdoc`；未观察到外部 Chrome 被拉起。
+  ③ I-14/H-06：tooltip 成员 id 暴露与成功标准残留行话由静态门禁断言覆盖；本机原生 tooltip 在当前 AX 树中不直接暴露悬停 title，未做真机悬停截屏。
+- 验证：`prove_agency_qa_verdict` 41/0、`prove_copy_contract` 16/0、`prove_wechat_pipeline` 113/0、`check_harness` 128/0、`harness_audit` 47/0、`moon test` 460/460、`prove_runtime_server` 295/0、`prove_runtime_parity` 15/0；历史既存红项 `prove_publish_handoff_ops` 对应数据孤儿 `tmxq96yhq`，非本轮回归；`prove_command_panel.js` 当前环境缺 Chromium 为 SKIP，不代表渲染断言通过。
+- 未完成 / 下一轮：① 146 轮本地提交远端推送状态需重新复核；② 助理包 routines 作用域（room 作用域 vs 助理会话）仍待产品拍板；③ 群名重复消歧在当前真实数据未复现；④ 历史 P2：群交接协议标签、F-11 人味/数据窗口白话、走查示例卡 #57 与孤儿题材 `tmxq96yhq` 清理仍待拍板。

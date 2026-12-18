@@ -568,7 +568,7 @@ if (langMaps.length && langProblems.length === 0) {
   const hintInDict = (html.match(/issueCardChoiceHint:/g) || []).length === 3;
   const hintUsed = /node\("span", "bic-hint", tr\("issueCardChoiceHint"\)\)/.test(html);
   const verdictUsed = /const verdictPlain = rcVerdictPlain\(rc\);/.test(html) && /还差 1 项：去公众号后台点发表/.test(html);
-  if (a === "草稿箱里有这篇；还没群发" && /五步过验收/.test(b) && !/media_id|凭证|五棒|【交接】/.test(a + b) && hintInDict && hintUsed && verdictUsed) {
+  if (a === "草稿箱里有这篇；还没群发" && /五步都通过检查/.test(b) && !/media_id|凭证|五棒|【交接】/.test(a + b) && hintInDict && hintUsed && verdictUsed) {
     ok("CC-16 第七轮小文案：成功标准说人话（五步 / 草稿箱里有这篇）、发布前核对直说差项、需求卡在建单/忽略旁有道明（三语齐）");
   } else {
     bad("CC-16 第七轮小文案", JSON.stringify({ a, b, hintInDict, hintUsed, verdictUsed }));

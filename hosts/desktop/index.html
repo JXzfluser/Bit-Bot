@@ -1811,6 +1811,9 @@
           <div class="im-empty-t" data-i18n="imEmptyTitle">还没有在办的需求</div>
           <div class="im-empty-d" data-i18n="imEmptyDesc">回到对话说一句你想要的功能或内容，Bot 会给你一张需求卡；点卡上的「建单」，单子就会出现在这里排队。</div>
         </div>
+        <div id="im-loading" class="im-empty" hidden>
+          <div class="im-empty-t" data-i18n="sbiLoading">读取中…</div>
+        </div>
         <!-- 读不到列表是「错」，不是「空」：运行时掉线时不许把主区说成「还没有在办的需求」 -->
         <div id="im-err" class="im-err" hidden></div>
         <!-- 详情：同一个主区里的第二形态（列表 ↔ 历程），不开弹窗不跳整屏 -->
@@ -7181,9 +7184,9 @@
         el.querySelector(".name").textContent = rm.title || rm.id;
         const n = (rm.members || []).length;
         el.querySelector(".meta").textContent = n + " " + wavegT("roomMembers");
-        // 悬浮提示：成员用名字（查不到才退回 id）+ 改名手势说明。
-        el.title = (rm.members || []).map((id) => roomBotNames[id] || id).join(", ") +
-          " · " + wavegT("roomRenameHint");
+        /* 悬浮提示只说群名和人数；成员 id 是内部标识，不进 tooltip，改名入口留在群资料面板。 */
+        const roomTitle = String(rm.title || "").trim();
+        el.title = (roomTitle ? roomTitle + " · " : "") + n + " " + wavegT("roomMembers");
         el.querySelector(".name").addEventListener("dblclick", (ev) => {
           ev.stopPropagation();
           ev.preventDefault();
@@ -11316,6 +11319,10 @@
         .replace(/草稿箱有\s*`?media_id`?/g, "草稿箱里有这篇")
         .replace(/；?对话写出「凭证：…」/g, "")
         .replace(/五棒/g, "五步")
+        .replace(/五棒过验收/g, "五步都通过检查")
+        .replace(/五步过验收/g, "五步都通过检查")
+        .replace(/卡点闸口/g, "卡在哪一步")
+        .replace(/指出卡点/g, "指出卡在哪")
         .replace(/；?每棒有【交接】/g, "")
         .replace(/每棒/g, "每步")
         .replace(/`?media_id`?/g, "草稿编号")
@@ -12374,10 +12381,11 @@
         cmdToast && cmdToast("还没有排版稿", "warn");
         return;
       }
-      const filePath = hasHtml ? String(r.path_html || "") : String(r.path_draft || "");
-      if (filePath && window.bitbot.openArtifact) {
-        const opened = await window.bitbot.openArtifact(filePath).catch(() => null);
-        if (opened && opened.ok) return;
+      /* 群聊成稿统一走应用内预览弹窗，不再另开外部浏览器页面。 */
+      const previewTitle = strip && strip.dataset.copyTitle ? String(strip.dataset.copyTitle).trim() : "";
+      if (typeof openWxArticlePreview === "function") {
+        await openWxArticlePreview(id, previewTitle);
+        return;
       }
       /* 回退：把正文塞进气泡预览（不发明编辑器）。 */
       const body = hasHtml ? String(r.html).slice(0, 4000) : String(r.draft || "").slice(0, 4000);
@@ -35751,6 +35759,7 @@
   const imMain = document.getElementById("issues-main");
   const imList = document.getElementById("im-list");
   const imEmpty = document.getElementById("im-empty");
+  const imLoading = document.getElementById("im-loading");
   const imErr = document.getElementById("im-err");
   const imClosed = document.getElementById("im-closed");
   const imClosedBtn = document.getElementById("im-closed-btn");
@@ -35793,6 +35802,7 @@
 
   let poll = null;
   let lastIssues = [];
+  let issuesLoaded = false;
 
   function stateOf(issue) {
     const I = window.__bitbotIssueCard;
@@ -35831,6 +35841,7 @@
     imLoadErr = String(code || "error");
     if (count) { count.textContent = (typeof window.t === "function" ? window.t("sbiLoadErr") : ""); count.title = imLoadErr; }
     if (imEmpty) imEmpty.hidden = true;
+    if (imLoading) imLoading.hidden = true;
     paintLoadErr();
   }
 
@@ -35996,6 +36007,16 @@
     const T = (k, v) => (typeof window.t === "function" ? window.t(k, v) : "");
     const closedOf = (it) => String(it.state || "").toUpperCase() === "CLOSED";
     const all = issues || [];
+    /* 第一次列表还没回来时，先显示「读取中」，不要先把空态闪一下再换成列表。 */
+    if (!issuesLoaded && !all.length) {
+      if (imEmpty) imEmpty.hidden = true;
+      if (imLoading) imLoading.hidden = false;
+      if (imClosed) imClosed.hidden = true;
+      if (imClosedBtn) imClosedBtn.hidden = true;
+      if (imList) imList.textContent = "";
+      return;
+    }
+    if (imLoading) imLoading.hidden = true;
     const openList = all.filter((it) => !closedOf(it));
     const closedList = all.filter(closedOf);
     /* 空态只留给「从来没建过单」。有历史单、只是当下没在办时，说「还没有在办
@@ -36350,6 +36371,7 @@
 
   function render(issues) {
     lastIssues = issues || [];
+    issuesLoaded = true;
     /* 读到一次就清掉「读不到」的标记：错误态不该赖着不走 */
     if (imLoadErr) { imLoadErr = ""; if (count) count.title = ""; }
     /* 轮询刷新时主区跟着重画（只在需求视图下，避免白算一遍 DOM） */
@@ -36438,6 +36460,12 @@
 
   function load() {
     /* 第一次进这一栏时先给个「在读」；别让人对着空白列表猜是不是坏了。 */
+    if (!lastIssues.length) {
+      issuesLoaded = false;
+      if (imLoading) imLoading.hidden = false;
+      if (imEmpty) imEmpty.hidden = true;
+      if (imList) imList.textContent = "";
+    }
     if (!lastIssues.length && !count.textContent && typeof window.t === "function") {
       count.textContent = window.t("sbiLoading");
     }
@@ -36446,12 +36474,16 @@
         /* 错误码是给日志看的（runtime_not_configured 这种一串会把这行撑爆、
            把「需求」「刷新」压成竖排），这里只说人话，原文进 title。 */
         const code = (res && res.error) ? String(res.error) : "";
+        issuesLoaded = false;
+        if (imLoading) imLoading.hidden = true;
         /* 第 98 轮：读不到 ≠ 没有 —— 主区同步进错误态，不再回落成「还没有在办的需求」。 */
         setLoadErr(code || "error");
         return;
       }
       render(res.issues);
     }).catch((err) => {
+      issuesLoaded = false;
+      if (imLoading) imLoading.hidden = true;
       setLoadErr(String((err && err.message) || err));
     });
   }

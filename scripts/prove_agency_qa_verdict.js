@@ -453,8 +453,10 @@ if (/room-qa-card\.is-pass/.test(css) && /room-qa-card\.is-fail/.test(css) && /w
     const plainFn = plainSrc ? new Function("return (" + plainSrc + ")")() : null;
     const tonightTxt = plainFn ? plainFn("草稿箱有 `media_id`；对话写出「凭证：…」；未群发") : "";
     const weekTxt = plainFn ? plainFn("五棒过验收；每棒有【交接】；至少 1 篇进待发") : "";
+    const incidentTxt = plainFn ? plainFn("指出卡点闸口 + 一个今晚可做修复动作") : "";
     const plainOk = tonightTxt === "草稿箱里有这篇；还没群发" && !/media_id|凭证|五棒|交接|每棒/.test(tonightTxt)
-      && /五步过验收/.test(weekTxt) && /至少 1 篇进待发/.test(weekTxt) && !/五棒|每棒|【交接】/.test(weekTxt);
+      && /五步都通过检查/.test(weekTxt) && /至少 1 篇进待发/.test(weekTxt) && !/五棒|每棒|【交接】/.test(weekTxt)
+      && /卡在哪一步/.test(incidentTxt) && !/卡点闸口/.test(incidentTxt);
     const rcSrc = (html.match(/function rcVerdictPlain\(rc\) \{[\s\S]*?\n    \}/) || [])[0] || "";
     const rcFn = rcSrc ? new Function("return (" + rcSrc + ")")() : null;
     const rcOne = rcFn ? rcFn({ verdict: "NEEDS WORK", checks: [{ ok: true, label: "草稿箱有待发稿 ×9" }, { ok: false, label: "人已点发表" }] }) : "";
@@ -750,6 +752,38 @@ if (/room-qa-card\.is-pass/.test(css) && /room-qa-card\.is-fail/.test(css) && /w
     }
   } catch (e) {
     bad("第 146 轮断言异常", String(e && e.message ? e.message : e));
+  }
+
+  /* 第 147 轮（第十轮走查 I-09/I-13/I-14 + H-06）：
+     需求台先读列表再显示空态；群聊成稿统一应用内预览；侧栏 tooltip 不暴露 bot id；
+     成功标准残留「五步过验收 / 卡点闸口」继续转白话。 */
+  try {
+    const i09Loading = /const imLoading = document\.getElementById\("im-loading"\)/.test(html)
+      && /let issuesLoaded = false;/.test(html)
+      && /if \(!issuesLoaded && !all\.length\)/.test(html)
+      && /if \(imLoading\) imLoading\.hidden = false;/.test(html)
+      && /if \(imLoading\) imLoading\.hidden = true;/.test(html)
+      && /<div id="im-loading" class="im-empty" hidden>/.test(html);
+    const wbStart = html.indexOf("async function openWorkbenchDraft()");
+    const wbBody = wbStart >= 0 ? html.slice(wbStart, html.indexOf("async function attestWorkbenchPublished()", wbStart)) : "";
+    const i13Preview = wbBody.includes("async function openWorkbenchDraft()")
+      && wbBody.includes("await openWxArticlePreview(id, previewTitle)")
+      && wbBody.includes("const previewTitle = strip && strip.dataset.copyTitle")
+      && !wbBody.includes("openArtifact(filePath)");
+    const i14Tooltip = /const roomTitle = String\(rm\.title \|\| ""\)\.trim\(\);/.test(html)
+      && /el\.title = \(roomTitle \? roomTitle \+ " · " : ""\) \+ n \+ " " \+ wavegT\("roomMembers"\);/.test(html)
+      && !/map\(\(id\) => roomBotNames\[id\] \|\| id\)/.test(html);
+    const h06Plain = html.includes('.replace(/五棒过验收/g, "五步都通过检查")')
+      && html.includes('.replace(/五步过验收/g, "五步都通过检查")')
+      && html.includes('.replace(/卡点闸口/g, "卡在哪一步")')
+      && html.includes('.replace(/指出卡点/g, "指出卡在哪")');
+    if (i09Loading && i13Preview && i14Tooltip && h06Plain) {
+      ok("第 147 轮 I-09/I-13/I-14/H-06：需求台加载中不闪空态；成稿统一应用内预览；侧栏 tooltip 不显示 bot id；成功标准残留行话转白话");
+    } else {
+      bad("第 147 轮 I-09/I-13/I-14/H-06", JSON.stringify({ i09Loading, i13Preview, i14Tooltip, h06Plain }));
+    }
+  } catch (e) {
+    bad("第 147 轮断言异常", String(e && e.message ? e.message : e));
   }
  }
 
