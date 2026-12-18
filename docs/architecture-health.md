@@ -153,6 +153,24 @@ scripts/start-desktop.sh
     `prove_issue_desk` 140/0、`prove_design_contract` 通过；存量红：`prove_ui_tokens` 5/4、
     `prove_m24_window` 27/4、`prove_m30_attachpreview` 9/1）。
 
+### 已修复（第 153 轮：清冗余 —— 旧界面壳 / 孤儿脚本 / 误入库探针 / 截图目录）
+
+18. 删除旧 v17 界面壳 `hosts/desktop/surface.{html,js,css}` + `surface_base.css`（4 文件 / 5,129 行 /
+    237KB，只剩 `BITBOT_SURFACE=1` 一个逃生门与两个 prove 的字符串断言）。同步：
+    `main.js` 固定 `loadURL(app_protocol.urlFor("index.html"))`；`package.json` `build.files` 去掉 4 条；
+    `prove_agency_qa_verdict` G-06、`prove_decision_loop` P02-6 去掉对已删 `surface.js` 的断言
+    （其余判据不变，两门仍全绿）；`ui_components.css` / `mobile_console.js` 注释去掉指向
+    `surface_base.css` 的死引用。
+19. 删除无引用孤儿脚本 6 个：`scripts/probe_surface_shot.mjs`、`scripts/probe_contract_gaps.mjs`、
+    `scripts/shot_cmd_panel.js`、`scripts/shot_mentions.js`、`hosts/desktop/shot_cdp.mjs`、
+    `replica/preview/build_preview.js`（逐个全仓 grep 确认零引用、不在 `gate_tiers.json`）。
+20. 把误入库的探针残留 `.ma-probe-21643/`、`.ma-probe-31420/` 从版本库删除
+    （`turn-token` / `devices.json` 4 文件）。清理未跟踪冗余目录：
+    `examples/shots/`（8.9MB 截图）、`docs/design/v16-chat-surface/`（11MB 旧稿 + 截图）、
+    `docs/superpowers/`（旧计划稿）、`.superpowers/`（脑暴临时服务状态）、`uploads/`（临时测试体）。
+    `examples/` 只保留被 `prove_felt_loop` F9 依赖的 `L1-L2-L3.md`、`publish-one.md` 并入库；
+    `GLOSSARY.md` 同样被 F9 读取，一并入库（此前是未跟踪文件 ⇒ 新克隆上 F9 会挂）。
+
 ### 尚未修复 / 后续路线
 
 #### P0（下一迭代优先）

@@ -1894,10 +1894,8 @@ function createWindow() {
       sandbox: true,
     },
   });
-  /* Product priority: the full-featured desktop page is the default. The
-     v17 design surface is opt-in only, until it catches up on real features. */
-  const surfaceFile = process.env.BITBOT_SURFACE === "1" ? "surface.html" : "index.html";
-  win.loadURL(appProtocol.urlFor(surfaceFile));
+  /* v17 旧设计壳 surface.* 已退役（第 153 轮清理），只保留完整功能页。 */
+  win.loadURL(appProtocol.urlFor("index.html"));
   // The window chrome name is the product name set here — the renderer's
   // <title> ("Bit Bot 桌面版") is a document label, not a title-bar owner.
   // Without this, Chromium's page-title-updated overwrite made win.title()

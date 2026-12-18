@@ -126,7 +126,7 @@
 - ~~GP-90/92 预览格式扩展与全屏验收~~（M9 已实现文本族文件卡 + saveArtifact + 全屏查看器，CDP 实测）。
 - ~~GP-93/94/95 官方 §5.6 Markdown/链接纪律（可点击 + 系统浏览器 + 悬停不自动导航）~~（M18 已实现：`link_discipline.js` 政策/渲染同源 + `link_open.js` scheme 门与审计 + IPC 与窗口守卫；`scripts/prove_gp93_links.js` 21 断言 + E2E 十四断言 + smoke G-19。仓库 spec.md 此前无对应行，本轮先补 G-13 行再实现）。
 - ~~GP-96/97/98 官方 §5.7 进度更新（实时显示 Bot 工作进度 + 长时间任务中间更新）~~（M19 已实现：`host_ffi.executeHostEffects` 在每个 effect 边界发 `start/done` 事件，`total` 等于真实 effect 数；`hosts/shared/turn_progress.js` 把事件经 `ctx.onProgress` 交上层（Electron main `broadcast("bitbot:turn-progress")` → renderer `#turn-progress` 实时行；CLI `run_turn` 落 stderr）；`hosts/desktop/progress_protocol.js` 纯协议层（renderer `<script src>` 载为 `window.__bitbotProgress`，main `require` 同文件）定义 7 类 category + kind→category 映射 + reducer；renderer 10 个 prog* i18n 键 ×3 语言；慢 provider 下首个进度事件 42ms 可见（回合 862ms 才结束）；done 事件的 path 只在文件确实存在时才带。`scripts/prove_gp96_progress.js` 30 断言）。
-- ~~renderer E2E（Playwright for Electron）以替掉手工冷启动检查~~（M15 已实现：`scripts/e2e_grok_desktop_boot.mjs` 用 playwright-core `_electron.launch` 自动冷启动 + 断言 + 截图，替掉人工启动肉眼检查；`hosts/desktop/shot_cdp.mjs` 保留为交互调试工具。历史：本轮真机截图曾暴露并修复 3 个问题——body 网格 `min-height:100vh` 推出 composer、never 拒绝按钮条挂起 + "unknown host error"、@非成员静默回退 all）。
+- ~~renderer E2E（Playwright for Electron）以替掉手工冷启动检查~~（M15 已实现：`scripts/e2e_grok_desktop_boot.mjs` 用 playwright-core `_electron.launch` 自动冷启动 + 断言 + 截图，替掉人工启动肉眼检查。历史：本轮真机截图曾暴露并修复 3 个问题——body 网格 `min-height:100vh` 推出 composer、never 拒绝按钮条挂起 + "unknown host error"、@非成员静默回退 all）。
 
 ## Wave G-M（UI 外壳 / i18n / 消息渲染重构，本轮）
 

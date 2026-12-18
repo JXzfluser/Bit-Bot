@@ -270,7 +270,6 @@ if (/room-qa-card\.is-pass/.test(css) && /room-qa-card\.is-fail/.test(css) && /w
 
   /* ===== 第 137 轮（第八轮走查 G-05 / G-06 / G-07） ===== */
   const ccJs = fs.readFileSync(path.join(REPO, "hosts/desktop/command_center.js"), "utf8");
-  const surfaceJs = fs.readFileSync(path.join(REPO, "hosts/desktop/surface.js"), "utf8");
   const mainJs = fs.readFileSync(path.join(REPO, "hosts/desktop/main.js"), "utf8");
   const hbMod = require(path.join(REPO, "hosts/shared/wechat_human_board.js"));
   const rnMod = require(path.join(REPO, "hosts/shared/routine_name.js"));
@@ -305,7 +304,6 @@ if (/room-qa-card\.is-pass/.test(css) && /room-qa-card\.is-fail/.test(css) && /w
     && /hb && typeof hb\.pendingInventory === "function"\) return hb\.pendingInventory/.test(html)
     && /pendingInventoryOf\(board \|\| \{ ok: false \}\)/.test(html)
     && /hb && typeof hb\.pendingInventory === "function"\) inv = hb\.pendingInventory\(board\)/.test(ccJs)
-    && /hb && typeof hb\.pendingInventory === "function"\) inv = hb\.pendingInventory\(board\)/.test(surfaceJs)
     && !/articles\.slice\(0, 4\)/.test(ccJs)
     && /查看全部待发（/.test(ccJs)
     && /__bbOpenPendingSheet/.test(ccJs);

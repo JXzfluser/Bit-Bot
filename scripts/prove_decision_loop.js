@@ -208,7 +208,6 @@ function run(factoryPath, label) {
     const ui = fs.readFileSync(path.join(__dirname, "..", "hosts", "desktop", "ui_v16.js"), "utf8");
     const html = /* ADR 0016 P1（第 149 轮）：三语词典外移到 i18n_dict.js，断言读 index.html + 外置词典。 */
 readUiSource(path.join(__dirname, ".."));
-    const surf = fs.readFileSync(path.join(__dirname, "..", "hosts", "desktop", "surface.js"), "utf8");
     check("P02-5 指挥台：顶部/副标题同用 cmdOutcomeStats；任务行读 outcome 并单列「没跑通」+ 原因；已完成区只收 success",
       (cc.match(/cmdOutcomeStats\(/g) || []).length >= 3
       && /data-outcome="/.test(cc)
@@ -216,8 +215,9 @@ readUiSource(path.join(__dirname, ".."));
       && /outcome_reason/.test(cc)
       && /outcomeOf\(x\) !== "success"/.test(cc),
       JSON.stringify({ ocUses: (cc.match(/cmdOutcomeStats\(/g) || []).length }));
-    check("P02-6 胶囊/侧栏与 surface 房间统计改读同一把尺子（outcomeOf + v16Failed）",
-      /outcomeOf/.test(ui) && /v16Failed/.test(ui) && /outcomeOf/.test(surf));
+    /* 第 153 轮：旧 v17 surface.js 已删除，只保留 v16 界面的同一把尺子断言。 */
+    check("P02-6 胶囊/侧栏与房间统计改读同一把尺子（outcomeOf + v16Failed）",
+      /outcomeOf/.test(ui) && /v16Failed/.test(ui));
     check("P02-7 三语：成功 / 没跑通 / 已结束齐全，顶部口径已去掉「件已完」且带 {f}",
       (html.match(/cmdSuccessState:/g) || []).length === 3
       && (html.match(/cmdFailedState:/g) || []).length === 3

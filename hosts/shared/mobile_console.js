@@ -15,7 +15,7 @@ const path = require("path");
  * 视觉口径（2026-12-05）：和 PC 对话面同一套 token / 同一套消息结构。
  *   - 用户：墨色气泡 18px + 极轻投影，名字/时间在气泡上方右侧（PC 同款）
  *   - Bot：不加气泡边框，头像方块 22 + 名字 13/600 + 时间 11 等宽（PC 同款）
- *   - 圆角/分隔线/灰阶全部取 hosts/desktop/surface_base.css 的语义变量
+ *   - 圆角/分隔线/灰阶全部取与桌面端同一套语义 token
  *   ⇒ 同一句话在两端看起来是同一个产品，而不是「另一个网页」。
  *
  * 安全边界：
@@ -79,7 +79,7 @@ function renderMobileConsole(opts) {
 <meta name="robots" content="noindex,nofollow">
 <title>Bit Bot · 远程指挥</title>
 <style>
-/* ── 与 hosts/desktop/surface_base.css 同一套语义 token ───────────────── */
+/* ── 与桌面端同一套语义 token ───────────────── */
 :root{
   --bg:#ffffff;--surface:#ffffff;--surface-2:#f5f5f5;
   --ink:#1c1c1c;--ink-2:rgba(28,28,28,.76);--muted:rgba(28,28,28,.64);--faint:rgba(28,28,28,.44);
