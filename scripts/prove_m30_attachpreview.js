@@ -29,9 +29,10 @@ const htmlPath = path.join(REPO, "hosts/desktop/index.html");
 /* 第 151 轮：主脚本外移到 app_main.js。HTML 结构（<link> 扫描、style 文本）用 rawHtml，
    代码接线断言用合并后的界面源文本 html。 */
 const { readUiSource } = require("./lib_ui_source");
+const { readMainSource } = require("./lib_main_source");
 const rawHtml = fs.readFileSync(htmlPath, "utf8");
 const html = readUiSource(REPO);
-const mainJs = fs.readFileSync(path.join(REPO, "hosts/desktop/main.js"), "utf8");
+const mainJs = readMainSource(REPO);
 const preloadJs = fs.readFileSync(path.join(REPO, "hosts/desktop/preload.js"), "utf8");
 
 /* 附件 chip 的样式在 ui_components.css（2026-11 起 CSS 按职责拆分），

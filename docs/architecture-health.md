@@ -15,8 +15,8 @@
 | 单个最大内联 `<script>` | 780 bytes | 渲染层 | AH-04 |
 | `hosts/desktop/i18n_dict.js` | 6,778 行 / 374,353 bytes | 三语词典（外移） | AH-11 |
 | `hosts/desktop/app_protocol.js` | 3,164 bytes（新） | 渲染层协议 | 记录 |
-| `hosts/desktop/main.js` | 6,239 行（112 个 handler） | 主进程 | AH-05 |
-| `hosts/desktop/ipc/*.js` | 13 文件 / 1,606 行（装配器 + 12 个域 / 54 个 handler） | 主进程 IPC 域（第 154–156 轮） | AH-12 |
+| `hosts/desktop/main.js` | 5,634 行（95 个 handler） | 主进程 | AH-05 |
+| `hosts/desktop/ipc/*.js` | 17 文件 / 2,319 行（装配器 + 16 个域 / 71 个 handler） | 主进程 IPC 域（第 154–157 轮） | AH-12 |
 | `hosts/shared/host_ffi.js` | 29,515 行 | Host FFI | AH-05 |
 | `hosts/desktop/product_surface.js` | 7,401 行 | 产品面 | AH-05 |
 | `hosts/shared/runtime_server.js` | 4,437 行 | Runtime | AH-05 |
@@ -242,6 +242,38 @@ scripts/start-desktop.sh
     验证：`prove_architecture_health` **23/0**（AH-12 现在检查 12 个域）、
     `prove_assistant_pack` 57/0、`prove_plugin_manifest` 28/1（T27 为存量红）。
 
+### 已修复（第 157 轮：IPC 域第三批 —— media / attachments / ota / account）
+
+28. 再抽 4 个域（17 个 handler），累计 16 个域 / 71 / 166 个 handler：
+    - `ipc/media.js`（3 + 导出口，121 行）：runtime:config、media:mic、media:micSettings；
+      权限白名单 / `installMediaPermissionPolicy` / `ensureMicrophoneAccess` / `openMicSettingsPane`
+      一并搬入，导出 `installPermissionPolicy()` 供 main.js `whenReady` 在首窗加载前调用。
+      无 ctx 依赖（自 require electron 的 session/shell/systemPreferences）。
+    - `ipc/attachments.js`（4 + 辅助，244 行）：attachments:pick / stage、screenshot:capture、
+      attachments:preview；截图块（SHOT_TMP_PREFIX、runShotCmd、grabScreenToFile、
+      captureWholeScreen）与缩略图缩放（scaledPreviewDataUrl）同块搬入。mainWindow →
+      `ctx.getMainWindow()`、sessions.activeId() → `ctx.activeSessionId()`、app.getPath("temp") →
+      `ctx.app`。
+    - `ipc/ota.js`（5 + 导出口，275 行）：product:status、ota:check / download / restart、
+      app:updateStatus；electron-updater 载入、otaState / persistOtaState、update-downloaded
+      监听、hasBakedGithubFeed、persistAppInstallState 随域下沉；main.js 启动/菜单改调
+      `otaIpc.persistAppInstallState()` / `otaIpc.checkForUpdates()`。ctx 增 `resourcesPath`、`isDevBuild`。
+    - `ipc/account.js`（5 + 导出 `runAccountEffect`，73 行）：account:status / signIn / setEmail /
+      signOut / switch；main.js 的 privacy:status 改调 `accountIpc.runAccountEffect(ffi, ...)`。
+    main.js 去掉顶层 `session` / `systemPreferences` 解构与 autoUpdater / otaState /
+    hasBakedGithubFeed / runAccountEffect 等局部；ctx 增 `activeSessionId()` getter。
+    `main.js` 6,239 → **5,634 行**（7510 → 5634，-24.9%）；AH-05 基线收紧到 5634。
+29. 门禁解耦：`prove_app_identity`、`prove_m30_attachpreview`、`prove_runtime_parity`、
+    `prove_architecture_health`（AH-06e）改读 `readMainSource(ROOT/REPO)`。
+    真机探针（Electron + `bitbot://`，隔离 DATA_ROOT）：attachments.preview（缺失路径 → 预期拒绝）、
+    product.status / ota.status / account.status / privacy.status 均 `ok:true`；ota.check 在
+    dev 未打包态如实返回 `residual:true`（OTA check only in packaged app）；runtime.info 正常；
+    无 pageerror。验证：`prove_architecture_health` **23/0**（AH-12 检查 16 个域 / 166 通道）、
+    `prove_app_identity` 29/0、`prove_m30_attachpreview` 9/1（存量红）、`prove_runtime_parity`
+    13/2（存量红：门禁仍数 index.html，主脚本已外移 app_main.js）、`prove_m34_account_actions` 9/0、
+    `prove_m28_usage` 14/0、`prove_m36_voicehotkey` 5/0、`prove_desktop_start` 12/0、
+    `prove_effect_contract` 23/0、`prove_copy_contract` 16/0、`prove_assistant_pack` 57/0。
+
 ### 尚未修复 / 后续路线
 
 #### P0（下一迭代优先）
@@ -260,11 +292,10 @@ scripts/start-desktop.sh
 - **拆 `index.html`**（进行中）：三语词典 374KB 已在第 149 轮外移（内联总量降 22.3%）；
   剩余 1.23MB 最大内联块继续按功能外移（命令台、会话、设置等），保持
   `#banner`/`#machine-list`/i18n 契约；每拆一块同步下调 `prove_architecture_health.js` 基线。
-- **拆 `hosts/desktop/main.js`**（进行中）：第 154–156 轮起了 `ipc/` 域装配器并搬出 12 个域
-  （166 个 handler → 已出 54 个，main.js 7510 → 6239 行）；剩余 112 个 handler 里，能直搬的
-  还有 `ota/account/product/plugins` 相关残段、`media/attachments/screenshot`、`secrets`
-  等；耦合重的是 `sessions/bots/rooms/approvals/pairing-relay-channel`，需要先把内部状态
-  收进子模块或 ctx getter。目标是主进程入口只留编排。
+- **拆 `hosts/desktop/main.js`**（进行中）：第 154–157 轮起了 `ipc/` 域装配器并搬出 16 个域
+  （166 个 handler → 已出 71 个，main.js 7510 → 5634 行）；剩余 95 个 handler 里，能直搬的
+  还有 `secrets` 等；耦合重的是 `sessions/bots/rooms/approvals/pairing-relay-channel`，需要先把
+  内部状态收进子模块或 ctx getter。目标是主进程入口只留编排。
 - **拆 `hosts/shared/host_ffi.js`**：按工具域/会话域/审批域分包，保留现有导出面与
   `prove_runtime_parity.js` IPC 清单。
 - **MoonBit 侧**：`cmd/desktop_turn`（约 12.9k 行，`turn_json.mbt` 约 5.9k 行）把产品

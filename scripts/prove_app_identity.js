@@ -25,6 +25,7 @@
 const fs = require("fs");
 const path = require("path");
 const { readUiSource } = require("./lib_ui_source");
+const { readMainSource } = require("./lib_main_source");
 const { execFileSync } = require("child_process");
 
 const ROOT = path.resolve(__dirname, "..");
@@ -89,6 +90,7 @@ function scriptCodeOf(htmlSrc) {
 
 const pkg = JSON.parse(read(PKG));
 const main = read(MAIN);
+const mainAll = readMainSource(ROOT); /* 第 157 轮：部分 IPC 域已抽到 ipc/*.js，按接线断言读合并源 */
 const html = readUiSource(ROOT); /* ADR 0016 P1（第 149 轮）：三语词典外移到 i18n_dict.js，断言读 index.html + 外置词典。 */
 /* 第 151 轮：index.html 的主脚本外移到 app_main.js（经典脚本）。按「代码里有没有某符号」
  * 断言的判据要把外移文件一起算进去，否则 ID-10 会把「代码搬走了」误读成「符号没了」。 */
@@ -444,7 +446,7 @@ if (/^\d+\.\d+\.\d+/.test(String(pkg.version || ""))) {
     ["DESKTOP_ENV_LOCAL", /const DESKTOP_ENV_LOCAL = app\.isPackaged && USER_DATA_DIR/, /const DESKTOP_ENV_LOCAL = app\.isPackaged && !IS_DEV_BUILD && USER_DATA_DIR/],
     ["otaFeed", /\(app\.isPackaged && hasBakedGithubFeed\(\)\)/, /\(app\.isPackaged && !IS_DEV_BUILD && hasBakedGithubFeed\(\)\)/],
   ];
-  const left = risky.filter(([, bare, guarded]) => bare.test(main) && !guarded.test(main)).map(([n]) => n);
+  const left = risky.filter(([, bare, guarded]) => bare.test(mainAll) && !guarded.test(mainAll)).map(([n]) => n);
   if (!left.length) ok("ID-17", "三处行为分支（资源目录 / userData 的 .env.local / 自动更新）都走 IS_DEV_BUILD");
   else bad("ID-17", "还有分支裸用 app.isPackaged（双击启动时会按安装版走）：" + left.join(", "));
 }

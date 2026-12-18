@@ -31,13 +31,14 @@ const path = require("path");
 const vm = require("vm");
 const { spawnSync } = require("child_process");
 const { readUiSource } = require("./lib_ui_source");
+const { readMainSource } = require("./lib_main_source");
 
 const REPO = path.resolve(__dirname, "..");
 const read = (rel) => fs.readFileSync(path.join(REPO, rel), "utf8");
 
 /* ---- 高水位基线（只许下调；上调须在 PR 说明拆分计划）---- */
 const BASELINE = {
-  mainJsLines: 6239,
+  mainJsLines: 5634,
   hostFfiLines: 29515,
   productSurfaceLines: 7401,
   runtimeServerLines: 4437,
@@ -298,9 +299,10 @@ async function main() {
       bad("AH-06d runtime.call 未配置时行为不对", JSON.stringify(directCall));
     }
 
-    const mainHandlerOk = /ipcMain\.handle\("bitbot:runtime:config"/.test(mainJs) &&
-      !/ipcMain\.on\("bitbot:runtime:config"/.test(mainJs);
-    if (mainHandlerOk) ok("AH-06e main.js 配置口是异步 ipcMain.handle（不再有同步 ipcMain.on）");
+    const mainSrc = readMainSource(REPO);
+    const mainHandlerOk = /ipcMain\.handle\("bitbot:runtime:config"/.test(mainSrc) &&
+      !/ipcMain\.on\("bitbot:runtime:config"/.test(mainSrc);
+    if (mainHandlerOk) ok("AH-06e 主进程配置口是异步 ipcMain.handle（不再有同步 ipcMain.on）");
     else bad("AH-06e main.js 配置口仍是同步监听", "需要 ipcMain.handle(\"bitbot:runtime:config\")");
   }
 

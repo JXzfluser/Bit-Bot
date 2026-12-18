@@ -13,8 +13,6 @@ const {
   nativeTheme,
   Notification,
   clipboard,
-  session,
-  systemPreferences,
   screen,
 } = require("electron");
 const fs = require("fs");
@@ -47,6 +45,9 @@ const { spawn, execFile } = require("child_process");
 const { startBitBotBridge } = require("./bridge_server");
 const appProtocol = require("./app_protocol");
 const ipcDomains = require("./ipc");
+const mediaIpc = require("./ipc/media");
+const otaIpc = require("./ipc/ota");
+const accountIpc = require("./ipc/account");
 
 // A1-2 桥：回合广播 → 持久化事件（docs/events.md §5.2）。布局安全 require：
 // 开发态 ../shared/，Box 平铺包 ./shared/（与 event_mirror_ref 同一条手法）。
@@ -324,30 +325,6 @@ try {
   p0 = require("../shared/p0_security");
 }
 
-let autoUpdater = null;
-try {
-  autoUpdater = require("electron-updater").autoUpdater;
-} catch (_e) {
-  autoUpdater = null;
-}
-
-/**
- * Whether this packaged app carries a baked github publish config (resources/
- * app-update.yml). If so, electron-updater already knows its feed (GitHub
- * Releases) with no env override. This lets us report OTA "feed_configured"
- * honestly instead of conflating it with the optional BITBOT_UPDATE_FEED_URL
- * self-host override.
- */
-function hasBakedGithubFeed() {
-  try {
-    if (!RESOURCES_PATH) return false;
-    const p = path.join(RESOURCES_PATH, "app-update.yml");
-    if (!fs.existsSync(p)) return false;
-    return /provider:\s*['"]?github/i.test(fs.readFileSync(p, "utf8"));
-  } catch (_) {
-    return false;
-  }
-}
 
 /** CN inbound HTTP server (钉钉/飞书/企微 callbacks). */
 let cnInbound = null;
@@ -602,66 +579,6 @@ if (!SRC_ROOT && !KERNEL_BIN) {
   } catch (_) { /* headless */ }
 }
 
-/** Last OTA check result — honest residual until feed + packaged app. */
-const otaState = {
-  last_check: null,
-  last_result: null,
-  update_available: false,
-  update_downloaded: false,
-  error: null,
-};
-
-/**
- * GP-77: persist install + OTA state so the shared Host (`update_status` kind)
- * reads the real values even from the CLI process. Read-only for the Computer
- * stores — app updates never touch data/desktop/computer.json or data/box.
- */
-function persistAppInstallState() {
-  try {
-    const dir = path.join(DATA_ROOT, "desktop");
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(
-      path.join(dir, "app-install.json"),
-      JSON.stringify(
-        {
-          version: app.getVersion ? app.getVersion() : null,
-          packaged: app.isPackaged,
-          updater_loaded: Boolean(autoUpdater),
-          at: new Date().toISOString(),
-        },
-        null,
-        2,
-      ),
-    );
-  } catch (_) { /* dev-run without write perms: update_status reports null */ }
-}
-function persistOtaState() {
-  try {
-    const dir = path.join(DATA_ROOT, "desktop");
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(
-      path.join(dir, "ota-state.json"),
-      JSON.stringify(
-        {
-          last_check: otaState.last_check,
-          last_result: otaState.last_result,
-          update_available: otaState.update_available,
-          update_downloaded: otaState.update_downloaded,
-          error: otaState.error,
-        },
-        null,
-        2,
-      ),
-    );
-  } catch (_) { /* same */ }
-}
-if (autoUpdater) {
-  autoUpdater.on("update-downloaded", (info) => {
-    otaState.update_downloaded = true;
-    otaState.last_result = { version: (info && info.version) || null };
-    persistOtaState();
-  });
-}
 
 /* 密钥文件的位置：开发时就在 hosts/desktop/.env.local（历史布局），装机后
  * 必须是 userData —— app.asar 是只读的，__dirname 在包里指向 asar 内部，
@@ -1592,105 +1509,7 @@ function requestQuit() {
   app.quit();
 }
 
-/* ---------------- 麦克风 / 媒体权限（NotAllowedError 的三层成因） ----------
- * 症状：点麦克风立刻收到 NotAllowedError，渲染端只能打出「麦克风被拒绝」。
- * 这不是渲染端的问题，缺任何一层都还是拒：
- *   1. 会话层 —— Electron 默认不替页面回答 media 权限请求，必须装
- *      setPermissionRequestHandler + setPermissionCheckHandler，否则
- *      getUserMedia 直接失败；
- *   2. 系统层 —— macOS 的 TCC 只有 askForMediaAccess('microphone') 才会真正
- *      弹授权框。用户以前点过「不允许」时状态就是 'denied'，代码再问也不会
- *      再弹，只能引导去系统设置改；
- *   3. 打包层 —— 壳的 Info.plist 必须有 NSMicrophoneUsageDescription（见
- *      package.json build.mac.extendInfo），否则系统静默拒绝。
- * 这里只放行白名单里的权限，其余一律拒：不把 handler 写成恒 true。 */
-const ALLOWED_PERMISSIONS = new Set([
-  "media",                    // getUserMedia({audio:true})
-  "display-capture",          // 电脑操作面板的屏幕共享
-  "notifications",
-  "clipboard-sanitized-write",
-  "fullscreen",
-  "pointerLock",
-]);
-
-function logPerm(line) {
-  try { process.stdout.write("[perm] " + line + "\n"); } catch (_) { /* no-op */ }
-}
-
-function installMediaPermissionPolicy() {
-  try {
-    const ses = session.defaultSession;
-    ses.setPermissionRequestHandler((_wc, permission, callback, details) => {
-      const mediaTypes = (details && details.mediaTypes) || [];
-      const known = ALLOWED_PERMISSIONS.has(permission);
-      const ok = known && (permission !== "media" || mediaTypes.length === 0 ||
-        mediaTypes.includes("audio"));
-      logPerm("request " + permission + " media=" + JSON.stringify(mediaTypes) +
-        " -> " + (ok ? "allow" : "deny"));
-      callback(ok);
-    });
-    ses.setPermissionCheckHandler((_wc, permission, _origin, details) => {
-      if (!ALLOWED_PERMISSIONS.has(permission)) return false;
-      if (permission !== "media") return true;
-      const t = String((details && details.mediaType) || "");
-      return t === "" || t === "audio" || t === "unknown";
-    });
-    logPerm("policy installed（白名单 " + ALLOWED_PERMISSIONS.size + " 项）");
-  } catch (e) {
-    logPerm("policy install failed: " + (e && e.message));
-  }
-}
-
-/* 返回 TCC 的真实状态；只有 not-determined 时才弹系统授权框。
- * 'denied' 不再追问 —— 追问不会弹，只会让用户以为按钮坏了。 */
-async function ensureMicrophoneAccess() {
-  const platform = process.platform;
-  if (platform !== "darwin") return { status: "not-required", platform, canPrompt: false };
-  let status = "unknown";
-  try {
-    status = systemPreferences.getMediaAccessStatus("microphone");
-    if (status === "not-determined") {
-      const granted = await systemPreferences.askForMediaAccess("microphone");
-      status = granted ? "granted" : "denied";
-      logPerm("askForMediaAccess -> " + status);
-    } else {
-      logPerm("microphone status=" + status);
-    }
-  } catch (e) {
-    logPerm("getMediaAccessStatus failed: " + (e && e.message));
-    return { status: "unknown", platform, canPrompt: false, error: String(e && e.message) };
-  }
-  /* canPrompt 的语义要窄：只有 not-determined 才可能弹出系统授权框。
-     denied / restricted 再问也不会弹，渲染端的指引必须是「去系统设置」。 */
-  return {
-    status,
-    platform,
-    canPrompt: status === "not-determined",
-    needsSettings: status === "denied" || status === "restricted",
-  };
-}
-
-function openMicSettingsPane() {
-  try {
-    shell.openExternal("x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone");
-    return { ok: true };
-  } catch (e) {
-    return { ok: false, error: String(e && e.message) };
-  }
-}
-
-/* 阶段 3 / ARCH-04：preload 异步拿运行时配置（不再 sendSync 阻塞首屏）。
-   只回这两项，token 不出主进程→preload。 */
-ipcMain.handle("bitbot:runtime:config", async () => ({
-  url: String(process.env.BITBOT_RUNTIME_URL || ""),
-  token: String(process.env.BITBOT_RUNTIME_TOKEN || ""),
-}));
-
-ipcMain.handle("bitbot:media:mic", async () => {
-  const r = await ensureMicrophoneAccess();
-  return { ok: r.status === "granted" || r.status === "not-required", ...r };
-});
-ipcMain.handle("bitbot:media:micSettings", async () => openMicSettingsPane());
+/* IPC 域 media（运行时配置 / 麦克风权限）→ hosts/desktop/ipc/media.js（第 157 轮抽出） */
 
 function createWindow() {
   // The v16 design is drawn at 1440×900. Start the real client at that
@@ -2598,227 +2417,7 @@ ipcMain.handle("bitbot:settings:set", async (_e, patch) => {
   }
 });
 
-ipcMain.handle("bitbot:attachments:pick", async (_e, payload) => {
-  try {
-    const win = BrowserWindow.getFocusedWindow() || mainWindow;
-    const r = await dialog.showOpenDialog(win, {
-      title: "添加附件",
-      properties: ["openFile", "multiSelections"],
-    });
-    if (r.canceled || !r.filePaths.length) {
-      return { ok: false, canceled: true, paths: [] };
-    }
-    const existing = Number(payload && payload.existing) || 0;
-    const staged = surface.stageAttachments(
-      r.filePaths,
-      sessions.activeId() || "desktop",
-      existing,
-    );
-    return staged;
-  } catch (err) {
-    return { ok: false, error: String(err && err.message ? err.message : err), paths: [] };
-  }
-});
-
-// GP-11: paste / drag-drop arrive as File objects; preload resolves the real
-// paths (webUtils.getPathForFile) and the SAME Host validator stages them —
-// one truth for count/size limits across pick, paste, and drop.
-ipcMain.handle("bitbot:attachments:stage", async (_e, payload) => {
-  try {
-    const paths = Array.isArray(payload && payload.paths) ? payload.paths : [];
-    const existing = Number(payload && payload.existing) || 0;
-    return surface.stageAttachments(
-      paths,
-      sessions.activeId() || "desktop",
-      existing,
-    );
-  } catch (err) {
-    return { ok: false, error: String(err && err.message ? err.message : err), paths: [] };
-  }
-});
-
-/* ---------- 输入框截图（composer 的相机键） ----------
-
-   为什么这件事在 Host 侧做，而不是渲染层用 canvas 截自己：
-   用户要的是「屏幕上看见的东西」，包括别的应用的窗口；渲染层只能截到自己那一块。
-   所以流程是 藏窗口 → 系统级抓屏 → 回来当附件。
-
-   macOS 走 /usr/sbin/screencapture -i：和 ⌘⇧4 是同一个交互（框选、空格切窗口、
-   Esc 取消），用户不需要学第二套。其它平台没有统一的选择器，退化为整屏一帧
-   （desktopCapturer，不引入外部依赖，也不 shell 出去赌某个工具装没装）。
-
-   两条路最后的落点一样：stageAttachments 的同一套限额与类型校验（≤6 个 / 25MB /
-   真 PNG 头），所以「截图」不会成为绕过附件规则的旁门。 */
-
-const SHOT_TMP_PREFIX = "bitbot-shot-";
-
-/* 用 spawn 而不是 execFileSync：screencapture -i 会一直等到用户框完，
-   同步调用会把主进程（连带 IPC）冻住，取消期间的任何反馈都排不上。
-   resolve 只带「命令说过什么」，「文件有没有」由调用方判定 —— 取消时
-   screencapture 退出码是 0 但不会落文件，只看退出码会误判成成功。 */
-function runShotCmd(cmd, args, timeoutMs) {
-  return new Promise((resolve) => {
-    let done = false;
-    let child = null;
-    const finish = (v) => {
-      if (done) return;
-      done = true;
-      try { clearTimeout(timer); } catch (_) { /* noop */ }
-      resolve(v);
-    };
-    const timer = setTimeout(() => {
-      try { if (child) child.kill(); } catch (_) { /* noop */ }
-      finish({ ok: false, error: "timeout" });
-    }, timeoutMs);
-    try {
-      child = spawn(cmd, args, { stdio: "ignore" });
-    } catch (err) {
-      finish({ ok: false, error: String((err && err.message) || err) });
-      return;
-    }
-    child.on("error", (err) => finish({ ok: false, error: String((err && err.message) || err) }));
-    child.on("close", (code) => finish({ ok: code === 0, code }));
-  });
-}
-
-async function grabScreenToFile(target, mode) {
-  if (mode === "screen") return captureWholeScreen(target); // 明确要整屏：别弹框选
-  const plat = process.platform;
-  if (plat === "darwin") {
-    const r = await runShotCmd("/usr/sbin/screencapture", ["-x", "-i", "-t", "png", target], 120000);
-    if (fs.existsSync(target)) return { ok: true };
-    // 没有文件 = 用户按了 Esc，或系统没给屏幕录制权限（macOS 这时不落文件）。
-    return { ok: false, canceled: true, error: r && r.error ? r.error : "canceled" };
-  }
-  if (plat === "linux") {
-    const tools = [
-      ["scrot", ["-s", "-o", target]],
-      ["gnome-screenshot", ["-a", "-f", target]],
-    ];
-    for (const [cmd, args] of tools) {
-      const r = await runShotCmd(cmd, args, 120000);
-      if (fs.existsSync(target)) return { ok: true };
-      if (!r || !r.error) break; // 工具在，但用户取消了 —— 不要再换一个再问一遍
-    }
-  }
-  return captureWholeScreen(target);
-}
-
-async function captureWholeScreen(target) {
-  try {
-    // screen / desktopCapturer 只能在 app ready 之后取，所以在这里 require 而不是顶部
-    // 解构 —— 顶部取会在冷启动时就把 main.js 拽进「ready 之前用 screen」的坑里。
-    const { desktopCapturer, screen } = require("electron");
-    const disp = screen.getPrimaryDisplay();
-    const scale = disp.scaleFactor || 1;
-    const sources = await desktopCapturer.getSources({
-      types: ["screen"],
-      thumbnailSize: {
-        width: Math.round(disp.size.width * scale),
-        height: Math.round(disp.size.height * scale),
-      },
-    });
-    if (!sources || !sources.length) return { ok: false, error: "no_screen_source" };
-    const src = sources.find((s) => String(s.display_id) === String(disp.id)) || sources[0];
-    const png = src.thumbnail.toPNG();
-    if (!png || !png.length) return { ok: false, error: "empty_capture" };
-    fs.writeFileSync(target, png);
-    return { ok: true, mode: "screen" };
-  } catch (err) {
-    return { ok: false, error: String((err && err.message) || err) };
-  }
-}
-
-ipcMain.handle("bitbot:screenshot:capture", async (_e, payload) => {
-  const existing = Number(payload && payload.existing) || 0;
-  const mode = payload && payload.mode === "screen" ? "screen" : "region";
-  const tmp = path.join(app.getPath("temp"), SHOT_TMP_PREFIX + Date.now() + ".png");
-  const win = BrowserWindow.getFocusedWindow() || mainWindow;
-  const wasVisible = !!(win && win.isVisible());
-  try {
-    // macOS 没给屏幕录制权限时，screencapture 不会报错 —— 它会安安静静地只拍到
-    // 一张壁纸。那比失败更糟：用户以为截到了，发出去的是空桌面。所以先说清楚。
-    // 「还没问过」（not-determined）不算拒绝：那一次抓屏本身就会弹系统授权框。
-    if (process.platform === "darwin") {
-      let status = "unknown";
-      try { status = systemPreferences.getMediaAccessStatus("screen"); } catch (_) { status = "unknown"; }
-      if (status === "denied" || status === "restricted") {
-        return { ok: false, error: "screen_permission_denied", permission: status };
-      }
-    }
-    // 先把自己藏起来：不藏的话，抓到的第一屏就是「正在截图的这个应用」。
-    if (win && wasVisible) win.hide();
-    await new Promise((r) => setTimeout(r, 220));
-    let cap = { ok: false, error: "capture_failed" };
-    try {
-      cap = await grabScreenToFile(tmp, mode);
-    } finally {
-      if (win && wasVisible) {
-        win.show();
-        try { win.focus(); } catch (_) { /* noop */ }
-      }
-    }
-    if (!cap || !cap.ok) {
-      return {
-        ok: false,
-        canceled: !!(cap && cap.canceled),
-        error: (cap && cap.error) || "capture_failed",
-      };
-    }
-    let bytes = 0;
-    try { bytes = fs.statSync(tmp).size; } catch (_) { bytes = 0; }
-    if (!bytes) return { ok: false, error: "empty_capture" };
-    const staged = surface.stageAttachments([tmp], sessions.activeId() || "desktop", existing);
-    return Object.assign({ shot_bytes: bytes, mode: (cap && cap.mode) || "region" }, staged);
-  } catch (err) {
-    return { ok: false, error: String((err && err.message) || err) };
-  } finally {
-    // 临时帧不留：真正被引用的那份在 uploads 里，tmp 只是过路。
-    try { fs.unlinkSync(tmp); } catch (_) { /* noop */ }
-  }
-});
-
-// GP-M30 (§5.1 附件在发送前可预览): composer chips show a real thumbnail or
-// kind/bytes from the staged file — read-only over the real bytes.
-// 大图（>2MB）Host 侧只回 kind 不回 data_url —— chip 就只剩一个文件名。
-// 截图动辄 4MB，那是常态不是边界，所以在这里现缩一张小图给缩略图用：
-// 原文件不动，发的还是原图，只是 chip 上能看到内容。
-function scaledPreviewDataUrl(p) {
-  try {
-    const img = nativeImage.createFromPath(String(p || ""));
-    if (img.isEmpty()) return null;
-    const size = img.getSize();
-    const longest = Math.max(size.width, size.height) || 1;
-    const k = Math.min(1, 320 / longest);
-    const small = k < 1
-      ? img.resize({
-          width: Math.max(1, Math.round(size.width * k)),
-          height: Math.max(1, Math.round(size.height * k)),
-          quality: "good",
-        })
-      : img;
-    const jpeg = small.toJPEG(72);
-    if (!jpeg || !jpeg.length) return null;
-    return "data:image/jpeg;base64," + jpeg.toString("base64");
-  } catch (_) {
-    return null;
-  }
-}
-
-ipcMain.handle("bitbot:attachments:preview", async (_e, payload) => {
-  try {
-    const r = surface.attachmentPreview(payload && payload.path);
-    if (r && r.ok && r.kind === "image" && !r.data_url) {
-      const thumb = scaledPreviewDataUrl(payload && payload.path);
-      if (thumb) {
-        return Object.assign({}, r, { data_url: thumb, residual: null, preview_scaled: true });
-      }
-    }
-    return r;
-  } catch (err) {
-    return { ok: false, error: String(err && err.message ? err.message : err) };
-  }
-});
+/* IPC 域 attachments / screenshot（附件选择 / 暂存 / 截图 / 预览）→ hosts/desktop/ipc/attachments.js（第 157 轮抽出） */
 
 ipcMain.handle("bitbot:skills:list", async () => {
   try {
@@ -3858,7 +3457,7 @@ ipcMain.handle("bitbot:secrets:remove", async (_e, name) => {
 ipcMain.handle("bitbot:privacy:status", async () => {
   let account = {};
   try {
-    const st = await runAccountEffect("account_status", "whoami");
+    const st = await accountIpc.runAccountEffect(ffi, "account_status", "whoami");
     const payload = (st && st.payload) || {};
     account = payload.active || {};
     // The local profile has no provider-issued privacy claim, so nothing here
@@ -3936,6 +3535,9 @@ ipcDomains.registerAll({
   ensureRoutineDaemon,
   syncWakeSource,
   routineDaemonAlive,
+  activeSessionId: () => sessions.activeId(),
+  isDevBuild: IS_DEV_BUILD,
+  resourcesPath: RESOURCES_PATH,
   fs,
   path,
 });
@@ -4047,212 +3649,10 @@ ipcMain.handle("bitbot:secrets:probeCnChannels", async () => {
   };
 });
 
-ipcMain.handle("bitbot:product:status", async () => {
-  let llm = null;
-  try {
-    llm =
-      typeof ffi.listLlmCatalog === "function"
-        ? ffi.listLlmCatalog()
-        : { active: ffi.resolveLlmConfig() };
-  } catch (_) {
-    llm = null;
-  }
-  const filingIcp = Boolean(String(process.env.BITBOT_ICP_FILING || "").trim());
-  const filingAlgo = Boolean(
-    String(process.env.BITBOT_ALGORITHM_FILING || "").trim(),
-  );
-  const moderation = process.env.BITBOT_CONTENT_MODERATION === "1";
-  const otaFeed =
-    Boolean(String(process.env.BITBOT_UPDATE_FEED_URL || "").trim()) ||
-    (app.isPackaged && !IS_DEV_BUILD && hasBakedGithubFeed());
-  return {
-    ok: true,
-    desktop_first: true,
-    mobile_deferred: false,
-    mobile_ready: true,
-    llm: llm && llm.active ? llm.active : llm,
-    filing: {
-      icp: filingIcp,
-      algorithm: filingAlgo,
-      residual: !(filingIcp || filingAlgo),
-    },
-    content_moderation: { armed: moderation, residual: !moderation },
-    ota: {
-      feed_configured: otaFeed,
-      updater_loaded: Boolean(autoUpdater),
-      packaged: app.isPackaged,
-      last_check: otaState.last_check,
-      last_result: otaState.last_result,
-      update_available: otaState.update_available,
-      update_downloaded: otaState.update_downloaded,
-      error: otaState.error,
-      residual: !(otaFeed && autoUpdater && app.isPackaged),
-    },
-    pretend_complete: false,
-  };
-});
+/* IPC 域 ota / product（产品状态 / 自动更新 / 安装态）→ hosts/desktop/ipc/ota.js（第 157 轮抽出） */
 
-/** P4 auto-update — real electron-updater against BITBOT_UPDATE_FEED_URL; no pretend. */
-ipcMain.handle("bitbot:ota:check", async () => {
-  const feed = String(process.env.BITBOT_UPDATE_FEED_URL || "").trim();
-  if (!autoUpdater) {
-    otaState.error = "electron-updater not installed";
-    persistOtaState();
-    return {
-      ok: false,
-      residual: true,
-      error: otaState.error,
-      pretend_update: false,
-    };
-  }
-  if (!app.isPackaged) {
-    otaState.error = "OTA check only in packaged app (npm run dist)";
-    persistOtaState();
-    return {
-      ok: false,
-      residual: true,
-      error: otaState.error,
-      pretend_update: false,
-      packaged: false,
-    };
-  }
-  try {
-    // Self-hosted override: explicit generic feed. Otherwise rely on the baked
-    // github provider (GitHub Releases) — no env needed.
-    if (feed) autoUpdater.setFeedURL({ provider: "generic", url: feed });
-    autoUpdater.autoDownload = false;
-    otaState.update_downloaded = false;
-    otaState.last_check = new Date().toISOString();
-    const result = await autoUpdater.checkForUpdates();
-    const info = result && result.updateInfo ? result.updateInfo : null;
-    otaState.last_result = info
-      ? { version: info.version, path: info.path || null }
-      : null;
-    otaState.update_available = Boolean(info);
-    otaState.error = null;
-    persistOtaState();
-    return {
-      ok: true,
-      residual: false,
-      update_available: otaState.update_available,
-      info: otaState.last_result,
-      pretend_update: false,
-    };
-  } catch (err) {
-    otaState.error = String(err && err.message ? err.message : err);
-    persistOtaState();
-    return {
-      ok: false,
-      residual: true,
-      error: otaState.error,
-      pretend_update: false,
-    };
-  }
-});
-
-/** GP-73: download + restart-to-update — only ever real (electron-updater). */
-ipcMain.handle("bitbot:ota:download", async () => {
-  if (!autoUpdater || !app.isPackaged || !otaState.update_available) {
-    return { ok: false, residual: true, error: "no update to download", pretend_update: false };
-  }
-  try {
-    await autoUpdater.downloadUpdate();
-    return { ok: true, residual: false, downloading: true };
-  } catch (err) {
-    return { ok: false, residual: true, error: String(err && err.message ? err.message : err) };
-  }
-});
-ipcMain.handle("bitbot:ota:restart", async () => {
-  if (!autoUpdater || !otaState.update_downloaded) {
-    return { ok: false, residual: true, error: "update not downloaded", pretend_update: false };
-  }
-  setImmediate(() => autoUpdater.quitAndInstall(false, true));
-  return { ok: true, residual: false, restarting: true };
-});
-
-/**
- * GP-A2/A3 — Connect apps panel reads/toggles through the same Host raw
- * handlers the kernel effects use (single durable store, never a fake list).
- */
-/**
- * GP-74 — Account panel reads/writes the LOCAL profile only (same shared-Host
- * path the kernel effects use; single durable store, never a fake identity).
- */
-async function runAccountEffect(kind, command) {
-  try {
-    const results = await ffi.executeHostEffects(
-      [{ kind, command }],
-      { sessionId: "account-panel" },
-    );
-    const hit = (results || []).find((r) => r && r.kind === kind);
-    let payload = {};
-    try {
-      payload = JSON.parse((hit && hit.stdout) || "{}");
-    } catch {
-      payload = {};
-    }
-    return {
-      ok: Boolean(hit && hit.ok),
-      refused: Boolean(payload.refused),
-      payload,
-      error: payload.error || (hit && !hit.ok ? hit.error || "host_failed" : undefined),
-    };
-  } catch (err) {
-    return {
-      ok: false,
-      payload: {},
-      error: String(err && err.message ? err.message : err),
-    };
-  }
-}
-ipcMain.handle("bitbot:account:status", async () =>
-  runAccountEffect("account_status", "whoami"),
-);
-ipcMain.handle("bitbot:account:signIn", async (_e, label) =>
-  runAccountEffect("account_sign_in", String(label || "").trim().replace(/ /g, "+")),
-);
-/* 「我的邮箱」:登记/改一个本地 profile 的收件地址。
-   不走 effect —— 这是**用户自己填的地址**,不是模型产生的意图,
-   让模型去产生"设置邮箱"这种 intent 反而多一条能被别人触发的路。 */
-ipcMain.handle("bitbot:account:setEmail", async (_e, payload) => {
-  try {
-    const label = String((payload && payload.label) || "").trim();
-    const email = String((payload && payload.email) || "").trim();
-    return surface.accountSetEmail(label, email);
-  } catch (err) {
-    return { ok: false, error: String((err && err.message) || err) };
-  }
-});
-ipcMain.handle("bitbot:account:signOut", async () =>
-  runAccountEffect("account_sign_out", "local"),
-);
-ipcMain.handle("bitbot:account:switch", async (_e, label) =>
-  runAccountEffect("account_switch", String(label || "").trim().replace(/ /g, "+")),
-);
-/** GP-77: install/update state for the Updates tab (read-only shared-Host kind). */
-ipcMain.handle("bitbot:app:updateStatus", async () => {
-  try {
-    const results = await ffi.executeHostEffects(
-      [{ kind: "update_status", command: "install" }],
-      { sessionId: "updates-tab" },
-    );
-    const hit = (results || []).find((r) => r && r.kind === "update_status");
-    let payload = {};
-    try {
-      payload = JSON.parse((hit && hit.stdout) || "{}");
-    } catch {
-      payload = {};
-    }
-    return { ok: Boolean(hit && hit.ok), payload, pretend_state: false };
-  } catch (err) {
-    return {
-      ok: false,
-      payload: {},
-      error: String(err && err.message ? err.message : err),
-      pretend_state: false,
-    };
-  }
-});
+/* IPC 域 account（本地 account profile 读写）→ hosts/desktop/ipc/account.js（第 157 轮抽出） */
+/* IPC 域 ota 的 app:updateStatus → hosts/desktop/ipc/ota.js（第 157 轮抽出） */
 
 /* IPC 域 plugins → hosts/desktop/ipc/plugins.js（第 156 轮抽出） */
 
@@ -5919,7 +5319,7 @@ app.whenReady().then(async () => {
   // 第 138 轮（G-08）：先读上次退出状态，再写本次 running:true。
   initCrashRecovery();
   // GP-77: install state on disk for the shared Host `update_status` reader.
-  persistAppInstallState();
+  otaIpc.persistAppInstallState();
   // 启动自检：把真实的 app 名字 / 版本 / 菜单语言打出来。macOS 菜单栏标题、
   // 关于面板、退出项都吃这几个值，出问题（显示 Electron / 37.x / 英文菜单）
   // 一眼可查。
@@ -5989,12 +5389,7 @@ app.whenReady().then(async () => {
       mainWindow.webContents.send("bitbot:menu-open-settings", {});
     }
   };
-  const checkForUpdates = () => {
-    try { autoUpdater.checkForUpdates(); }
-    catch (err) {
-      process.stderr.write(`[desktop] ota check failed: ${err && err.message ? err.message : err}\n`);
-    }
-  };
+  const checkForUpdates = () => otaIpc.checkForUpdates();
 
   // 菜单标签不写死：按 language 取（zh / en，对齐内核 AskLanguage 的 Zh/En）。
   // 语言变化时由渲染端经 "bitbot:menu-relocalize" 通知主进程重建。
@@ -6108,7 +5503,7 @@ app.whenReady().then(async () => {
     );
   }
   // 媒体权限必须在第一个窗口加载页面之前装好，否则首次 getUserMedia 就撞默认拒绝。
-  installMediaPermissionPolicy();
+  mediaIpc.installPermissionPolicy();
   createWindow();
   /* T1-07 的代价实测出来的（本机 macOS，2026-11-12）：dev 态的常驻槽位是
      `moon run cmd/desktop_turn --target native` 起的，moon 判定目标不新鲜就先编译

@@ -15,6 +15,7 @@
 
 const fs = require("fs");
 const path = require("path");
+const { readMainSource } = require("./lib_main_source");
 
 const REPO = path.resolve(__dirname, "..");
 const HTML = path.join(REPO, "hosts", "desktop", "index.html");
@@ -301,14 +302,14 @@ function main() {
   /* 窗口是 sandbox:true —— preload 里 require 仓内模块会直接炸掉整个
      exposeInMainWorld，界面变成「bitbot is undefined」。这条尺子就是为那次
      真踩到的坑立的：口子必须开在 preload 自己身上。 */
-  const sandboxed = /sandbox:\s*true/.test(fs.readFileSync(path.join(REPO, "hosts", "desktop", "main.js"), "utf8"));
+  const mainSrc = readMainSource(REPO);
+  const sandboxed = /sandbox:\s*true/.test(mainSrc);
   check("窗口仍是 sandbox:true（所以 preload 不能 require 仓内模块）", sandboxed);
   check("preload 没有 require 仓内共享模块", !/require\(["']\.\.\//.test(preload));
   check("preload 的运行时配置走异步口（ARCH-04：不再 sendSync 阻塞首屏）",
     /ipcDirect\("bitbot:runtime:config"\)/.test(preload) &&
     !/sendSync\(/.test(preload) &&
-    /ipcMain\.handle\("bitbot:runtime:config"/.test(
-      fs.readFileSync(path.join(REPO, "hosts", "desktop", "main.js"), "utf8")));
+    /ipcMain\.handle\("bitbot:runtime:config"/.test(mainSrc));
 
   console.log("[6] 订阅的每个事件都得真有人广播");
   const notBroadcast = Object.entries(EVENTS)
