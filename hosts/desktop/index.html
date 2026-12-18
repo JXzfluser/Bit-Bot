@@ -11771,6 +11771,28 @@
         body.appendChild(empty);
         return;
       }
+      const sheetRemoveArmed = new Map();
+      async function runSheetRoutineAction(roomId, row, action, btn) {
+        if (btn) btn.disabled = true;
+        let res = null;
+        try {
+          res = await window.bitbot.routines.lifecycle({
+            roomId: roomId || "__host__",
+            id: String(row.id || ""),
+            action,
+          });
+        } catch (err) {
+          res = { ok: false, error: String((err && err.message) || err) };
+        }
+        if (res && res.ok) {
+          await openRoutineSheet();
+          return;
+        }
+        if (btn) {
+          btn.disabled = false;
+          btn.title = String((res && res.error) || "");
+        }
+      }
       for (const g of groups) {
         const sec = document.createElement("section");
         sec.className = "rs-group";
@@ -11797,10 +11819,51 @@
           else if (r.once_done && r.last_fired_label) bits.push(t("routineSheetDoneAt", { t: r.last_fired_label }));
           else if (r.once_done) bits.push(t("routineSheetDone"));
           else bits.push(t("routineSheetNever"));
-          if (r.cron) bits.push(String(r.cron));
+          if (r.cron) bits.push(caRoutineWhen(r.cron));
           meta.textContent = bits.join(" · ");
           main.appendChild(meta);
+          if (rawPrompt) {
+            const prompt = document.createElement("div");
+            prompt.className = "rs-prompt";
+            prompt.textContent = rawPrompt.length > 90 ? rawPrompt.slice(0, 90) + "…" : rawPrompt;
+            main.appendChild(prompt);
+          }
           row.appendChild(main);
+          const acts = document.createElement("div");
+          acts.className = "rs-actions";
+          const paused = r.enabled === false;
+          const pauseBtn = document.createElement("button");
+          pauseBtn.type = "button";
+          pauseBtn.className = "bb-btn bb-btn-sm";
+          pauseBtn.textContent = paused ? t("riResume") : t("riPause");
+          pauseBtn.title = paused ? t("riResume") : t("riPause");
+          pauseBtn.addEventListener("click", () => runSheetRoutineAction(g.id, r, paused ? "resume" : "pause", pauseBtn));
+          acts.appendChild(pauseBtn);
+          const removeBtn = document.createElement("button");
+          removeBtn.type = "button";
+          removeBtn.className = "bb-btn bb-btn-sm bb-btn-danger-soft";
+          removeBtn.textContent = t("riRemove");
+          removeBtn.title = t("riRemoveHint");
+          removeBtn.addEventListener("click", () => {
+            if (sheetRemoveArmed.get(String(r.id || "")) === removeBtn) {
+              sheetRemoveArmed.delete(String(r.id || ""));
+              void runSheetRoutineAction(g.id, r, "remove", removeBtn);
+              return;
+            }
+            sheetRemoveArmed.set(String(r.id || ""), removeBtn);
+            removeBtn.classList.add("bb-btn-danger");
+            removeBtn.classList.remove("bb-btn-danger-soft");
+            removeBtn.textContent = t("riRemoveConfirm");
+            setTimeout(() => {
+              if (sheetRemoveArmed.get(String(r.id || "")) === removeBtn) {
+                sheetRemoveArmed.delete(String(r.id || ""));
+                removeBtn.classList.remove("bb-btn-danger");
+                removeBtn.classList.add("bb-btn-danger-soft");
+                removeBtn.textContent = t("riRemove");
+              }
+            }, 4000);
+          });
+          acts.appendChild(removeBtn);
           if (g.id) {
             const go = document.createElement("button");
             go.type = "button";
@@ -11815,8 +11878,9 @@
                 if (ctx && typeof ctx.setRoomRailTab === "function") ctx.setRoomRailTab("routines");
               } catch (_) { /* 失败就留在原处 */ }
             });
-            row.appendChild(go);
+            acts.appendChild(go);
           }
+          row.appendChild(acts);
           sec.appendChild(row);
         }
         body.appendChild(sec);
@@ -22939,6 +23003,10 @@
     /* 第 130 轮：把 cron 说成人话（只认常见的每天/每周；认不出原样显示不瞎猜）。 */
     function caRoutineWhen(cron) {
       const raw = String(cron || "").trim();
+      if (raw === "@daily") return wavegLang === "en" ? "Daily 00:00" : "每天 00:00";
+      if (raw === "@hourly") return wavegT("cronHourly");
+      if (raw === "@weekly") return wavegT("cronWeekly");
+      if (raw === "@monthly") return wavegT("cronMonthly");
       const p = raw.split(/\s+/);
       if (p.length !== 5) return raw;
       const [mi, hr, dom, mon, dow] = p;
@@ -22960,7 +23028,8 @@
     function caRoutineSummary(pack) {
       const rs = pack && pack.assistant && Array.isArray(pack.assistant.routines) ? pack.assistant.routines : [];
       if (!rs.length) return "";
-      return rs.map((r) => String(r.title || "") + " · " + caRoutineWhen(r.cron)).join("；");
+      return rs.map((r) => String(r.title || "") + " · " + caRoutineWhen(r.cron)).join("；") +
+        (wavegT("caRoutineNotScheduled") ? "（" + wavegT("caRoutineNotScheduled") + "）" : "");
     }
     /* 第 130 轮：启用前白话权限确认（Promise 返回 { allowed, permissions }）。 */
     function openCaPermConfirm(p) {
@@ -25264,6 +25333,7 @@
         caPermNone: "它不需要额外权限，直接启用就行。",
         caPermRequireAll: "要启用它，需要把列出的权限都允许；不想给就点「先不启用」。",
         caRoutineLabel: "定时：",
+        caRoutineNotScheduled: "未接入调度",
         caAuditTitle: "最近动作",
         caAuditInstall: "安装",
         caAuditGrant: "授权",
@@ -25673,6 +25743,7 @@
         cmdScope: "{r} 位成员 · {t} 件事 · {a} 件成功 · {f} 件没跑通 · {n} 件待你",
         cmdExpand: "展开",
         cmdUnnamedRoom: "未命名群",
+        cmdHistoryRoom: "历史任务",
         cmdScopeAll: "{r} 个群 · {t} 件事 · {a} 件成功 · {f} 件没跑通 · {n} 件待你",
         cmdScopeAllWithMembers: "{g} 个群 · {r} 位成员 · {t} 件事 · {a} 件成功 · {f} 件没跑通 · {n} 件待你",
         cmdAnsweredBefore: "前 {n} 个问题已答。",
@@ -27522,6 +27593,7 @@
         caPermNone: "它不需要額外權限，直接啟用就行。",
         caPermRequireAll: "要啟用它，需要把列出的權限都允許；不想給就點「先不啟用」。",
         caRoutineLabel: "定時：",
+        caRoutineNotScheduled: "未接入調度",
         caAuditTitle: "最近動作",
         caAuditInstall: "安裝",
         caAuditGrant: "授權",
@@ -27927,6 +27999,7 @@
         cmdScope: "{r} 位成員 · {t} 件事 · {a} 件成功 · {f} 件沒跑通 · {n} 件待你",
         cmdExpand: "展開",
         cmdUnnamedRoom: "未命名群",
+        cmdHistoryRoom: "歷史任務",
         cmdScopeAll: "{r} 個群 · {t} 件事 · {a} 件成功 · {f} 件沒跑通 · {n} 件待你",
         cmdScopeAllWithMembers: "{g} 個群 · {r} 位成員 · {t} 件事 · {a} 件成功 · {f} 件沒跑通 · {n} 件待你",
         cmdAnsweredBefore: "前 {n} 個問題已答。",
@@ -29776,6 +29849,7 @@
         caPermNone: "It needs no extra permissions — enable it directly.",
         caPermRequireAll: "To enable it, all listed permissions must be allowed. If not, tap Not now.",
         caRoutineLabel: "Schedule: ",
+        caRoutineNotScheduled: "not scheduled",
         caAuditTitle: "Recent actions",
         caAuditInstall: "Install",
         caAuditGrant: "Grant",
@@ -30181,6 +30255,7 @@
         cmdScope: "{r} members · {t} tasks · {a} succeeded · {f} failed · {n} need you",
         cmdExpand: "Expand",
         cmdUnnamedRoom: "Unnamed group",
+        cmdHistoryRoom: "Historical task",
         cmdScopeAll: "{r} groups · {t} tasks · {a} succeeded · {f} failed · {n} need you",
         cmdScopeAllWithMembers: "{g} groups · {r} members · {t} tasks · {a} succeeded · {f} failed · {n} need you",
         cmdAnsweredBefore: "{n} earlier questions answered.",

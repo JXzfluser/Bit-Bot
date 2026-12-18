@@ -49,8 +49,9 @@
  *     写端(orchestrateRoom 的两条 bot_reply)本来就带 task_sig,
  *     补写端也补不出「合并」这一步 ⇒ 只补写端,两张卡照样在。
  */
-function cmdMergeTaskRecords(tasks, records) {
+function cmdMergeTaskRecords(tasks, records, roomById) {
   var list = Array.isArray(records) ? records : [];
+  var rooms = roomById || {};
   if (!list.length) return tasks;
   var byId = {};
   for (var i = 0; i < list.length; i++) {
@@ -80,7 +81,7 @@ function cmdMergeTaskRecords(tasks, records) {
     }
     if (seen) continue;
     tasks.push({
-      room_id: String(rec2.room_id || ""), room_title: "",
+      room_id: String(rec2.room_id || ""), room_exists: !!rooms[String(rec2.room_id || "")], room_title: "",
       steps: [], members: [], member_refs: [], needs_you: null, report: null,
       deliverables: [], task: String(rec2.task || ""),
       task_title: String(rec2.title || rec2.task || ""),
@@ -139,12 +140,27 @@ function taskOutcomeOf(t) {
 /** 失败的一句话原因：取第一根没过闸的棒（人名 + 原因），把内部协议词换成人话。 */
 function cleanOutcomeReason(raw) {
   return String(raw || "")
-    .replace(/【交接】\s*四行/g, "收尾说明")
+    .replace(/【交接】\s*四行/g, "结尾说明")
     .replace(/——\s*下一棒只看这四行开工/g, "")
     .replace(/下一棒/g, "下一步")
+    .replace(/本棒/g, "这一步")
     .replace(/【交接】/g, "")
+    .replace(/坏链接/g, "链接打不开")
+    .replace(/收尾说明/g, "结尾说明")
+    .replace(/交付内容/g, "交回的内容")
+    .replace(/交付物/g, "交回的内容")
     .replace(/\s+/g, " ")
     .trim();
+}
+
+function plainStageReason(s) {
+  var code = String((s && s.code) || "");
+  var reason = cleanOutcomeReason((s && s.reason) || code);
+  if (code === "too_many_items") return "交回的条目超出了上限";
+  if (code === "missing_handoff") return "末尾缺结尾说明";
+  if (code === "claimed_items_mismatch") return "说交回的数量和实际数量对不上";
+  if (code === "broken_urls") return "有链接打不开";
+  return reason;
 }
 
 function taskOutcomeReason(t) {
@@ -156,7 +172,7 @@ function taskOutcomeReason(t) {
   for (var i = 0; i < stages.length; i++) {
     var s = stages[i] || {};
     if (s.pass === false || s.ok === false) {
-      var r = cleanOutcomeReason(s.reason || s.code || "")
+      var r = plainStageReason(s)
         .replace(/（[^（）]*）/g, "")
         .replace(/\([^()]*\)/g, "")
         .trim();
@@ -186,6 +202,10 @@ function outcomeStats(tasks) {
 function aggregateCommandTasks(rooms, taskRecords) {
   var tasks = [];
   var list = Array.isArray(rooms) ? rooms : [];
+  var roomById = {};
+  for (var bi = 0; bi < list.length; bi++) {
+    if (list[bi] && list[bi].id) roomById[String(list[bi].id)] = list[bi];
+  }
   /* 【P1 批 3.5】task_sig ⇒ 卡片。
      task_sig 是这批任务的**幂等键**(product_surface 的 taskSig = <room_id>|<message_id>)
      ⇒ 同一个号永远是**同一批任务** ⇒ 只能有一张卡。
@@ -201,6 +221,7 @@ function aggregateCommandTasks(rooms, taskRecords) {
     function fresh(row) {
       return {
         room_id: String((row && row.room_id) || room.id || ""),
+        room_exists: true,
         room_title: String(room.title || ""),
         steps: [], members: [], member_refs: [], needs_you: null, report: null,
         deliverables: [], task: "", task_title: "", task_sig: "",
@@ -308,7 +329,7 @@ function aggregateCommandTasks(rooms, taskRecords) {
        ⇒ 同一个 task_sig 出现两张卡(一张从转录推导、一张「仅记录」)。
      放在建卡之后 ⇒ 有 task_sig 的卡**就地**被 Task 实体盖上状态,
      只有「转录真的滚出去了」的记录才补一张「仅记录」卡(这才是它的本意)。 */
-  tasks = cmdMergeTaskRecords(tasks, taskRecords);
+  tasks = cmdMergeTaskRecords(tasks, taskRecords, roomById);
   /* 答复判定只在这里做**一次**（2026-12-05）。
      以前它在桌面渲染层（command_center 的 cmdSettleAnsweredNeeds），
      Node/手机侧没有 ⇒ 同一份数据算出两份清单：桌面 0 件待你、task_view 7 件。

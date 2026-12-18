@@ -148,7 +148,7 @@
           /* 第 120 轮（走查 W-07）：群里只剩 group id（room-xxx）时不再把内部 id 甩给用户。 */
           var title = rid === "__host__"
             ? cmdT("cmdDutyHostGroup")
-            : String(rm.title || (rid ? cmdT("cmdUnnamedRoom") : "—"));
+            : String(rm.title || (rid ? cmdT("cmdHistoryRoom") : "—"));
           groupById[rid] = {
             id: rid === "__host__" ? "" : rid,
             title: title,
@@ -508,7 +508,7 @@
             '" data-i18n="cmdOpenRoom">' + cmdEsc(cmdT("cmdOpenRoom")) + "</button>") +
         "</div>" +
         '<div class="cmd-card-meta">' +
-        '<span class="cmd-card-room">' + cmdEsc(t.room_title || (t.room_id && !/^room-/.test(String(t.room_id)) ? t.room_id : cmdT("cmdUnnamedRoom"))) + "</span>" +
+        '<span class="cmd-card-room">' + cmdEsc(t.room_exists === false ? cmdT("cmdHistoryRoom") : (t.room_title || (t.room_id && !/^room-/.test(String(t.room_id)) ? t.room_id : cmdT("cmdUnnamedRoom")))) + "</span>" +
         '<span class="cmd-card-who">' + cmdEsc(who ? who : cmdT("cmdMembers")) + "</span>" +
         (t.archived ? ' <span class="cmd-tag" data-i18n="cmdArchived">' + cmdEsc(cmdT("cmdArchived")) + "</span>" : "") +
         (when ? '<span class="cmd-card-when">' + cmdEsc(when) + "</span>" : "") +
@@ -1390,12 +1390,8 @@
                 n: needN,
               });
             } else {
-              /* 全局概览：说清是「几个群」而不是「几位成员」—— 一个数字都不许含糊。 */
-              var roomN2 = 0, seen2 = {};
-              for (var z = 0; z < CMD_STATE.tasks.length; z++) {
-                var zr = String((CMD_STATE.tasks[z] && CMD_STATE.tasks[z].room_id) || "");
-                if (zr && !seen2[zr]) { seen2[zr] = 1; roomN2 += 1; }
-              }
+              /* 全局概览：群数只按真实存在的群算；历史任务里的旧群 id 不算新群。 */
+              var roomN2 = (CMD_STATE.rooms || []).length;
               sub.textContent = cmdTp("cmdScopeAll", {
                 r: roomN2,
                 t: CMD_STATE.tasks.length,

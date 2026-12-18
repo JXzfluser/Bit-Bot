@@ -5747,3 +5747,19 @@ check_harness            128/0
   ② I-11/I-12：打开「自媒体内容团队」，顶部团队卡显示「5 位成员 · 已走完 2 步」；DOM 扫描 `/Users/zfl`、`/workspace`、`data/workspace`、`L3 ·`、`L2 ·`、`L1 ·`、`数据窗口`、`人味`、`本棒`、`下一棒`、`上一棒` 命中 0 条。
 - 验证：`prove_agency_qa_verdict` 39/0、`prove_copy_contract` 16/0、`prove_wechat_pipeline` 113/0、`check_harness` 128/0、`harness_audit` 47/0、`moon test` 460/460、`prove_runtime_server` 295/0、`prove_runtime_parity` 15/0；共享 JS `node --check` 全部通过。
 - 未完成 / 下一轮：146：I-06 指挥台群数/失败原因/未命名群、I-07 定时任务清单、I-08 每日复盘名实不符与同名；147：I-09 需求台空态闪烁、I-13 成稿统一应用内预览、I-14 tooltip 去内部 bot id、H-06 余「五步过验收」「卡点闸口」白话。
+
+## 第 146 轮（2026-12-18）：第十轮电脑操作走查 I-06/I-07/I-08 —— 历史旧群不冒充真实群、失败原因白话、定时任务清单可操作与助理包例行消歧
+- 三行结论：上一轮 145 轮已提交 `ce9bb282` 并推送；本轮处理第 146 项：I-06 指挥台不再按历史任务里的旧群 ID 去重计数，找不到真实群的历史任务兜底「历史任务」，失败原因按失败码收成白话；I-07 全部定时任务弹窗内可暂停/继续、两下确认删除，并显示提示词摘要；I-08 助理包 manifest 例行标注「未接入调度」，旧稿修改类例行名改为「改旧稿进草稿箱」。真机复验：定时任务弹窗显示白话名、`每天 00:00`、提示词摘要、暂停/删除按钮；助理包「内容团队」「每日复盘」例行行均带「未接入调度」。
+- 产品判断候选：A I-06 指挥台群数/失败原因/未命名群（走查指定第 146 轮第一项）；B I-07 定时任务清单操作与提示词；C I-08 例行名实与同名消歧。按用户给定顺序三项同轮收口。
+- 具体改动：
+  1. **I-06 真实群计数与历史任务兜底** `hosts/shared/task_view.js`：任务聚合时记录 `room_exists`；`cmdMergeTaskRecords` 接收真实群索引，旧群 ID 不再冒充真实群。`hosts/desktop/command_center.js`：全局概览只按真实 `CMD_STATE.rooms.length` 统计群数；找不到真实群的历史任务卡片房间标签显示「历史任务」，不再显示「未命名群」。
+  2. **I-06 失败原因白话** `hosts/shared/task_view.js`：新增 `plainStageReason`，按失败码固定白话——`too_many_items`「交回的条目超出了上限」、`missing_handoff`「末尾缺结尾说明」、`claimed_items_mismatch`「说交回的数量和实际数量对不上」、`broken_urls`「有链接打不开」；`cleanOutcomeReason` 继续去掉交接/棒次/坏链/交付物等内部说法。
+  3. **I-07 定时任务弹窗动作与摘要** `hosts/desktop/index.html`：`routine-sheet` 每行补暂停/继续、两下确认删除、提示词摘要行；host 级例行通过 `__host__` 别名传给既有 `routines.lifecycle`；`@daily` 复用白话 cron 规则显示「每天 00:00」。`hosts/shared/host_ffi.js`：列表与生命周期匹配允许 `__host__` 空群别名；归档不匹配判断同步使用别名兜底。`hosts/desktop/ui_v16.css`：弹窗行内提示词与动作区样式。
+  4. **I-08 例行命名与助理包消歧** `hosts/shared/routine_name.js`：旧稿修改类优先于复盘分类，返回「改旧稿进草稿箱」；`hosts/desktop/index.html`：助理包内置/已装例行摘要后追加「未接入调度」标注，避免和真正进入 host 调度的定时任务同名混淆。
+  5. **门禁** `scripts/prove_agency_qa_verdict.js` 追加第 146 轮断言：真实群计数口径、历史任务 `room_exists` 标记、失败码白话、弹窗动作/提示词/`__host__` 别名、助理包未接入调度标注、例行名归类；旧 G-07 例行名期望值同步为新口径。`PASS=40 FAIL=0`。
+- 真机复验（Electron 启动，验证后已停桌面端与守护；截图 `shots/2026-12-18-r146-routine-sheet.png`、`shots/2026-12-18-r146-assistant-pack.png`）：
+  ① I-07：指挥台右侧「查看全部定时任务」打开弹窗；host 例行显示「改旧稿进草稿箱」「下次 12/19周六 00:00 · 每天 00:00」、提示词摘要与「暂停/删除」；第一下删除按钮武装为「确认删除」，未点第二下，未对真实 `routine-cn-342950` 发起删除/暂停写操作。
+  ② I-08：连接应用弹窗滚到底部，内置「内容团队」例行「每周选题 · 每周一 09:00（未接入调度）」；已装「每日复盘」例行「晚间复盘 · 每天 21:00（未接入调度）」。
+  ③ Host 别名写路径用临时数据根单独探针验证：`__host__` 列表能读到无 `room_id` 的 host 例行；暂停/继续后 `enabled` 与 `lifecycle` 正确切换；删除后列表消失。真实数据未被这次探针写脏。
+- 验证：`prove_agency_qa_verdict` 40/0、`prove_copy_contract` 16/0、`prove_wechat_pipeline` 113/0、`check_harness` 128/0、`harness_audit` 47/0、`moon test` 460/460、`prove_runtime_server` 295/0、`prove_runtime_parity` 15/0；`prove_gp158_routine_pause` 11/0、`prove_gp161_routine_remove` 13/0；共享 JS `node --check` 全部通过。
+- 未完成 / 下一轮：147：I-09 需求台空态闪烁、I-13 成稿统一应用内预览、I-14 tooltip 去内部 bot id、H-06 余「五步过验收」「卡点闸口」白话；群名重复消歧在当前真实数据未复现，助理包 routines 作用域（room 作用域 vs 助理会话）仍待产品拍板。

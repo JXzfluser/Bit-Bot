@@ -317,7 +317,7 @@ if (/room-qa-card\.is-pass/.test(css) && /room-qa-card\.is-fail/.test(css) && /w
   /* G-07：定时任务白话名、真实清单页、守护未开黄条 + 一键开启 */
   const plainName = rnMod.routinePlainName({ prompt: "接着改已有稿子，不要新建：id 是 2026-12-12-abcd 那篇，按审稿意见改" });
   const plainName2 = rnMod.routinePlainName({ prompt: "每天 21:00 做一次今日复盘，总结今天做成的事" });
-  const nameOk = plainName === "改一遍已有稿子" && plainName2 === "每日复盘" && !/id\s*是/.test(plainName);
+  const nameOk = plainName === "改旧稿进草稿箱" && plainName2 === "每日复盘" && !/id\s*是/.test(plainName);
   const ccName = /function cmdRoutineName\(r\)/.test(ccJs) && /var dutyName = cmdRoutineName\(r2\)/.test(ccJs);
   const railName = /prompt\.textContent = routinePlainNameOf\(r\)/.test(html);
   const allSheet = /data-cmd-all-routines="1"/.test(ccJs) && /window\.__bbOpenRoutineSheet\(\)/.test(ccJs)
@@ -332,7 +332,7 @@ if (/room-qa-card\.is-pass/.test(css) && /room-qa-card\.is-fail/.test(css) && /w
     && /alive: routineDaemonAlive\(\)/.test(mainJs)
     && /id="cmd-daemon-warn"/.test(html);
   if (nameOk && ccName && railName && allSheet && daemonWarn) {
-    ok("G-07：定时任务用白话任务名（「改一遍已有稿子」/「每日复盘」）；「查看全部定时任务」开真实清单页；routine daemon 未跑时黄条「定时任务现在不会按时跑 · 一键开启」");
+    ok("G-07：定时任务用白话任务名（「改旧稿进草稿箱」/「每日复盘」）；「查看全部定时任务」开真实清单页；routine daemon 未跑时黄条「定时任务现在不会按时跑 · 一键开启」");
   } else {
     bad("G-07 routines", JSON.stringify({ nameOk, ccName, railName, allSheet, daemonWarn, plainName, plainName2 }));
   }
@@ -715,6 +715,41 @@ if (/room-qa-card\.is-pass/.test(css) && /room-qa-card\.is-fail/.test(css) && /w
     }
   } catch (e) {
     bad("第 145 轮断言异常", String(e && e.message ? e.message : e));
+  }
+
+  /* 第 146 轮（第十轮走查 I-06/I-07/I-08）：
+     群数只按真实存在的群算，历史旧群不冒充新群；全部定时任务弹窗能暂停/继续/删除并看提示词；
+     助理包自带例行不冒充已接入调度，例行名按真实动作归类。 */
+  try {
+    const commandCenter = fs.readFileSync(path.join(REPO, "hosts/desktop/command_center.js"), "utf8");
+    const taskView = fs.readFileSync(path.join(REPO, "hosts/shared/task_view.js"), "utf8");
+    const hostFfi = fs.readFileSync(path.join(REPO, "hosts/shared/host_ffi.js"), "utf8");
+    const routineName = fs.readFileSync(path.join(REPO, "hosts/shared/routine_name.js"), "utf8");
+    const i06Count = /var roomN2 = \(CMD_STATE\.rooms \|\| \[\]\)\.length;/.test(commandCenter)
+      && !/var roomN2 = 0, seen2 = \{\};[\s\S]{0,180}seen2\[zr\] = 1; roomN2 \+= 1;/.test(commandCenter)
+      && /room_exists: !!rooms\[String\(rec2\.room_id \|\| ""\)\]/.test(taskView)
+      && /function plainStageReason\(s\)/.test(taskView)
+      && /t\.room_exists === false \? cmdT\("cmdHistoryRoom"\)/.test(commandCenter)
+      && /String\(r\.room_id \|\| "__host__"\) === want/.test(hostFfi);
+    const i07Sheet = /function runSheetRoutineAction\(roomId, row, action, btn\)/.test(html)
+      && /roomId: roomId \|\| "__host__"/.test(html)
+      && /pauseBtn\.textContent = paused \? t\("riResume"\) : t\("riPause"\)/.test(html)
+      && /runSheetRoutineAction\(g\.id, r, "remove", removeBtn\)/.test(html)
+      && /className = "rs-actions"/.test(html)
+      && /className = "rs-prompt"/.test(html)
+      && /if \(raw === "@daily"\) return/.test(html)
+      && !/String\(r\.cron\)/.test(html);
+    const i08Naming = /caRoutineNotScheduled/.test(html)
+      && /未接入调度/.test(html)
+      && routineName.includes("接着改|改已有|不要新建|修改|润色|重写|按审稿意见改")
+      && routineName.includes("改旧稿进草稿箱");
+    if (i06Count && i07Sheet && i08Naming) {
+      ok("第 146 轮 I-06/I-07/I-08：群数按真实群统计；定时任务弹窗可暂停/继续/删除并显示提示词；助理包例行标注未接入调度，例行名按真实动作归类");
+    } else {
+      bad("第 146 轮 I-06/I-07/I-08", JSON.stringify({ i06Count, i07Sheet, i08Naming }));
+    }
+  } catch (e) {
+    bad("第 146 轮断言异常", String(e && e.message ? e.message : e));
   }
  }
 

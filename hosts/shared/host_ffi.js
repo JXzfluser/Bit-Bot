@@ -10935,7 +10935,7 @@ function createHostFfi(repoRoot, opts = {}) {
     if (!want) return { ok: true, room_id: want, routines: [], timezone: routineTimezone() };
     const tz = routineTimezone();
     const routines = loadRoutines()
-      .filter((r) => r && String(r.room_id || "") === want)
+      .filter((r) => r && String(r.room_id || "__host__") === want)
       .map((r) => ({
         id: r.id,
         cron: r.cron,
@@ -11024,7 +11024,7 @@ function createHostFfi(repoRoot, opts = {}) {
     const before = loadRoutines();
     const row = before.find((r) => r && String(r.id) === rid);
     if (!row) return { ok: false, error: "not_found" };
-    if (String(row.room_id || "") !== want) return { ok: false, error: "room_mismatch" };
+    if (String(row.room_id || "__host__") !== want) return { ok: false, error: "room_mismatch" };
     if (act === "remove") return removeRoomRoutine(want, rid, row);
     if (act === "archive" || act === "unarchive") return archiveRoomRoutine(want, rid, act);
     const kind = act === "pause" ? "routine_pause" : "routine_resume";
@@ -11099,7 +11099,7 @@ function createHostFfi(repoRoot, opts = {}) {
     const rows = loadRoutines();
     const hit = rows.find((r) => r && String(r.id) === rid);
     if (!hit) return { ok: false, error: "not_found" };
-    if (String(hit.room_id || "") !== want) return { ok: false, error: "room_mismatch" };
+    if (String(hit.room_id || "__host__") !== want) return { ok: false, error: "room_mismatch" };
     if (act === "archive") hit.archived_at = now;
     else delete hit.archived_at;
     saveRoutines(rows);
