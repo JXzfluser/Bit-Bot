@@ -5819,6 +5819,15 @@ ipcMain.handle("bitbot:turn", async (_event, text, opts = {}) => {
       !!(opts && opts.skipSession) ||
       /^listmachines$/i.test(rawText) ||
       /^list machines$/i.test(rawText);
+    const retryOf = !!(opts && opts.retryOf);
+    let originalUserMsg = null;
+    if (!skipSession && retryOf) {
+      const gotRetry = sessions.get(sessionId);
+      const retryMsgs = gotRetry && gotRetry.ok && gotRetry.session ? (gotRetry.session.messages || []) : [];
+      for (let i = retryMsgs.length - 1; i >= 0; i--) {
+        if (retryMsgs[i] && retryMsgs[i].role === "user") { originalUserMsg = retryMsgs[i]; break; }
+      }
+    }
     if (!skipSession) {
       const toStore = [];
       // GP-102: never persist the raw composer text if the kernel refused it as
@@ -5846,7 +5855,8 @@ ipcMain.handle("bitbot:turn", async (_event, text, opts = {}) => {
       if (adoptClientId && /^cm-[0-9a-z]{16}$/.test(clientMsgId)) userRow.id = clientMsgId;
       // GP-14: persist which message this turn replied to (kernel-echoed id).
       if (result && result.reply_to) userRow.reply_to = String(result.reply_to);
-      toStore.push(userRow);
+      /* 第 144 轮（I-04）：重试是复跑同一轮，不把同一句用户话再落一行；原用户消息留在库里。 */
+      if (!retryOf) toStore.push(userRow);
       /* KP-08 尾账 #67：被用户按停的这一轮，已经吐到屏上的半句不能凭空消失。
          内核交回的 assistant 文本是空串（增量的全文在 host_ffi 那一侧，取消抢跑赢了
          就把累积丢了），而 Host 是唯一还留着它的地方 —— 上面 latchTurnPartialIfStreaming
@@ -5935,15 +5945,15 @@ ipcMain.handle("bitbot:turn", async (_event, text, opts = {}) => {
       if (appended && appended.ok && appended.session) {
         const rows = appended.session.messages || [];
         const ids = rows.slice(rows.length - toStore.length).map((r) => r.id);
-        result.stored_ids = {
-          user: ids[0] || "",
-          assistant: ids.slice(1),
-        };
+        const retryUserMsgId = retryOf && originalUserMsg && originalUserMsg.id ? String(originalUserMsg.id) : "";
+        result.stored_ids = retryOf
+          ? { user: retryUserMsgId, assistant: ids }
+          : { user: ids[0] || "", assistant: ids.slice(1) };
         /* KP-08 T3-04：乐观台账要的是「落库那条到底成了哪个 id」，不是「第几条」。
            渲染端铸的 id 被采纳时这里原样回同一条（对账相等 → 已送达）；被会话里
            已有的同 id 挡下时回的是 Host 另发的 id —— 界面据此判 unmatched，
            而不是把两条消息并成一条。 */
-        result.echo_entry_id = ids[0] || "";
+        result.echo_entry_id = retryUserMsgId || ids[0] || "";
       }
       broadcastSurface("sessions", sessions.list());
     }

@@ -5717,3 +5717,18 @@ check_harness            128/0
   ④ 不允许：点「不允许」→ 卡片收起，回复「这轮我只查了连接状态，没再重试进草稿箱……群发我一次都没碰」。
 - 验证：`prove_agency_qa_verdict` 37/0、`prove_copy_contract` 16/0、`prove_wechat_pipeline` 113/0、`check_harness` 128/0、`harness_audit` 47/0、`moon test` 460/460、`prove_runtime_server` 295/0（带 MOON 环境）、`prove_runtime_parity` 15/0；内联 script 语法检查通过。
 - 未完成 / 下一轮（走查路线第 144→147）：144：I-04 重试幂等（同句/同超时各 2 份）+ I-05 回执统一/对齐（红 ! 配已送达、失败块错位、已完成 1 步与没跑完同屏）+ I-01 清单看稿被压住 + I-02 先跟 Bit Bot 单聊落到公号主理人；145：I-10 催办取消 + I-11 计数统一 + I-12 群聊去行话；146：I-06/I-07/I-08 指挥台与定时任务清单/命名；147：P2 I-09/I-13/I-14 + H-06 余两处。原「等确认 vs 工具卡住」现由门禁+真机卡路径覆盖，未单独制造内核超时。
+
+## 第 144 轮（2026-12-18）：第十轮电脑操作走查 I-04/I-05/I-01/I-02 —— 重试幂等、回执单一状态、看稿预览不被压住、Bit Bot 单聊落点修正
+- 三行结论：上一轮 143 轮已提交 `f055fc95` 并推送；本轮按走查顺序处理第 144 项：I-04 重试不重复落用户消息并折叠旧失败轮，I-05 回执状态不再互相打架、失败块同列宽对齐，I-01 待发清单「看稿」不再被清单弹窗压住，I-02「先跟 Bit Bot 单聊」不再落到公号主理人 DM；真机复验通过（新建通用空白会话后点击 DM 入口：会话标题「新建对话」、无 assistant 绑定、占位「给 Bit Bot 发消息…」；待发清单打开后点看稿：清单关闭、预览弹窗 `flex`、层级 z=91）。
+- 产品判断候选：A I-04 重试幂等（走查指定第 144 轮第一项）；B I-05 回执/失败块；C I-01/I-02 落点与遮挡。按用户给定顺序选 A→B→C，四项同轮收口。
+- 具体改动：
+  1. **I-04 重试幂等** `hosts/desktop/main.js`：`bitbot:turn` 读取 `opts.retryOf`；重试时先找会话最后一条 user 消息作为原用户消息；`toStore` 不再追加第二条 user 行；回执 `stored_ids.user`/`echo_entry_id` 复用原用户消息 id，只落本轮 assistant 行。`hosts/desktop/index.html`：重试不新增用户气泡、不铸新的乐观台账命令；按原文找回现有用户气泡；旧失败助手行与重试条加 `turn-superseded` 折叠。
+  2. **I-05 回执单一状态/对齐**：去掉回执纠正后叠在绿勾上的「已送达」迟到备注；已送达只保留 ✓✓，未送达/对不上只保留对应 `!`/说明。失败轮步骤说明从「这一轮已完成 N 步」改为「只完成 N 步，没跑完」（三语键 `turnPartialSteps`）；失败助手行标 `turn-failed`；`.turn-recovery` 限定 760px 对话列宽并左对齐，不再漂到消息列左缘。
+  3. **I-01 看稿遮挡** `hosts/desktop/index.html`：`openWxArticlePreview` 先关闭待发清单；`hosts/desktop/ui_v16.css` 把 `#room-artifact-modal` 抬到 z=91，确保预览压在 z=90 的 raise 清单之上。
+  4. **I-02 单聊落点**：欢迎卡「先跟 Bit Bot 单聊」不再调用 `ensureWechatOpsBot/openBotDmReady`，改复用 `window.bbUi.newSession()` 通用空白会话流程，身份回到默认 Bit Bot。
+  5. **门禁** `scripts/prove_agency_qa_verdict.js` 追加第 144 轮断言：Host 重试跳过 user 行、复用原 id；渲染端不新增气泡、折叠旧失败轮；回执无互斥备注；预览关闭清单并 z=91；DM 入口走通用新会话。`PASS=38 FAIL=0`。
+- 真机复验（Electron CDP 9231，备份 `data/desktop/sessions.json` 到 `/tmp/sessions.backup3.json`，结束后恢复；截图 `shots/2026-12-18-r144-preview-visible.png`）：
+  ① I-02：新建空白会话后欢迎卡出现，点 `#welcome-dm-link`；活动会话 `sess-d5f17b0e`，落盘标题「新建对话」、`assistant=null`、消息 0 条，输入框占位「给 Bit Bot 发消息…」，未绑定公号主理人。
+  ② I-01：`__bbOpenPendingSheet()` 后清单 `flex`、16 行；点第一条看稿按钮，1.2s 后清单 `display:none`，`#room-artifact-modal` `flex`，标题「一个人用 AI 做出小产品，我踩了 4 个坑」，computed z-index=91。
+- 验证：`prove_agency_qa_verdict` 38/0、`prove_copy_contract` 16/0、`prove_wechat_pipeline` 113/0、`check_harness` 128/0、`harness_audit` 47/0、`moon test` 460/460、`prove_runtime_server` 295/0、`prove_runtime_parity` 15/0；内联脚本编译检查 8 块 0 语法错误。
+- 未完成 / 下一轮：145：I-10 催办/取消入口 + I-11 计数统一 + I-12 群聊去行话；146：I-06/I-07/I-08 指挥台与定时任务清单/命名；147：I-09 空态闪烁、I-13 成稿统一应用内预览、I-14 tooltip 去内部 id、H-06 余两处白话。

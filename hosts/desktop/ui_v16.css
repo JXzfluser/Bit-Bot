@@ -2788,6 +2788,7 @@ body.grok-ui #log .msg .room-speaker { font-size: var(--fs-12); color: var(--mut
    弹框必须整体抬到顶栏之上。 */
 body.grok-ui .bb-modal { z-index: 80 !important; }
 body.grok-ui .bb-modal.bb-raise { z-index: 90 !important; }
+body.grok-ui #room-artifact-modal { z-index: 91 !important; }
 
 /* 右侧 Sheet 必须真正贴边：上面的窄窗 padding 不能把 100vh 的抽屉往下顶 16px。 */
 @media (max-width: 1100px), (max-height: 760px) {

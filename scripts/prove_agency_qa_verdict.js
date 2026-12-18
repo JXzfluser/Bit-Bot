@@ -635,6 +635,45 @@ if (/room-qa-card\.is-pass/.test(css) && /room-qa-card\.is-fail/.test(css) && /w
   } catch (e) {
     bad("第 143 轮 I-03 断言异常", String(e && e.message ? e.message : e));
   }
+
+  /* 第 144 轮（第十轮走查 I-04/I-05/I-01/I-02）：
+     重试不重复落用户消息；回执状态单一、失败块对齐；看稿预览不被清单压住；
+     「先跟 Bit Bot 单聊」落到通用助手会话。 */
+  try {
+    const mainJs144 = fs.readFileSync(path.join(REPO, "hosts/desktop/main.js"), "utf8");
+    const compCss = fs.readFileSync(path.join(REPO, "hosts/desktop/ui_components.css"), "utf8");
+    const i04Main = /const retryOf = !!\(opts && opts\.retryOf\)/.test(mainJs144)
+      && /if \(!retryOf\) toStore\.push\(userRow\)/.test(mainJs144)
+      && /retryUserMsgId = retryOf && originalUserMsg/.test(mainJs144)
+      && /result\.stored_ids = retryOf/.test(mainJs144)
+      && /result\.echo_entry_id = retryUserMsgId \|\| ids\[0\] \|\| ""/.test(mainJs144);
+    const i04Ui = /const retryOf = !!\(opts && opts\.retryOf\)/.test(html)
+      && /if \(!\(opts && opts\.silentUser\) && !retryOf\)/.test(html)
+      && /existingUserEl = \[\.\.\.log\.querySelectorAll\("\.msg\.user"\)\]/.test(html)
+      && /userEl = existingUserEl/.test(html)
+      && /turn-superseded/.test(html)
+      && /querySelectorAll\("\.turn-failed, \.turn-recovery"\)/.test(html);
+    const i05Ui = !/sendNote\(userEl, wavegT\("sendLateNote"\)\)/.test(html)
+      && /turnPartialSteps/.test(html)
+      && /failedTurn = !!\(raw \|\| code\)/.test(html)
+      && /\.turn-superseded \{ display: none !important; \}/.test(compCss)
+      && /\.msg\.assistant\.turn-failed \.body/.test(compCss)
+      && /\.turn-recovery \{/.test(compCss)
+      && /max-width: 760px/.test(compCss);
+    const i01Ui = /const pendingSheet = document\.getElementById\("pending-sheet"\)/.test(html)
+      && /pendingSheet\.style\.display = "none"/.test(html)
+      && /#room-artifact-modal \{ z-index: 91 !important; \}/.test(css);
+    const i02Ui = /window\.bbUi && typeof window\.bbUi\.newSession === "function"/.test(html)
+      && /Promise\.resolve\(window\.bbUi\.newSession\(\)\)/.test(html)
+      && !/ensureWechatOpsBot\(\)\s*[\s\S]{0,120}openBotDmReady/.test(html);
+    if (i04Main && i04Ui && i05Ui && i01Ui && i02Ui) {
+      ok("第 144 轮 I-04/I-05/I-01/I-02：重试幂等不重复落用户消息并折叠旧失败轮；回执单一状态、失败块同列宽对齐；看稿预览关闭清单并抬高层级；Bit Bot 单聊落点为通用助手会话");
+    } else {
+      bad("第 144 轮 I-04/I-05/I-01/I-02", JSON.stringify({ i04Main, i04Ui, i05Ui, i01Ui, i02Ui }));
+    }
+  } catch (e) {
+    bad("第 144 轮断言异常", String(e && e.message ? e.message : e));
+  }
  }
 
 console.log(fail ? ("FAIL=" + fail + " PASS=" + pass) : ("PASS=" + pass + " FAIL=0"));

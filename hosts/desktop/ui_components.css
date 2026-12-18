@@ -1934,11 +1934,16 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    margin: 8px 0 18px;
+    width: 100%;
+    max-width: 760px;
+    margin: 8px auto 18px;
     padding-left: 2px;
+    box-sizing: border-box;
     color: var(--muted);
     font-size: var(--text-sm);
   }
+  .msg.assistant.turn-failed .body { border-left: 3px solid var(--warn-line); }
+  .turn-superseded { display: none !important; }
   .turn-recovery .tr-btn {
     background: var(--surface);
     color: var(--ink);

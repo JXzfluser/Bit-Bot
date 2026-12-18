@@ -4662,7 +4662,8 @@
       if (steps.length) {
         const note = document.createElement("div");
         note.className = "msg-tech-note";
-        note.textContent = t("turnDoneSteps", { n: String(steps.length) });
+        const failedTurn = !!(raw || code);
+        note.textContent = t(failedTurn ? "turnPartialSteps" : "turnDoneSteps", { n: String(steps.length) });
         el.appendChild(note);
       }
       const det = document.createElement("details");
@@ -10330,6 +10331,10 @@
     }
     async function openWxArticlePreview(id, title) {
       const p = wxArticlePaths(id);
+      /* 第 144 轮（I-01）：待发清单是 z=90 的 raise 弹层，成稿预览是 z=80；
+         先关掉清单，避免预览被压住、点「看稿」屏幕没变化。 */
+      const pendingSheet = document.getElementById("pending-sheet");
+      if (pendingSheet) pendingSheet.style.display = "none";
       if (!p.htmlAbs || !window.bitbot || typeof window.bitbot.readArtifact !== "function") return;
       let art = null;
       try { art = await window.bitbot.readArtifact(p.htmlAbs); } catch (_) { art = null; }
@@ -13066,6 +13071,7 @@
           reactions: m.reactions || null,
         });
         if (m.role !== "user") appendMsgTech(restoredRow, m);
+        if (m.error_code) restoredRow.classList.add("turn-failed");
         /* 第 140 轮（H-01）：失败轮刷新后也能一键重试，不只是本次内存里有按钮。 */
         if (m.role !== "user" && (m.retryable === true || m.error_code) &&
             lastUserPromptForRetry && !/^list\s*machines\s*$/i.test(lastUserPromptForRetry)) {
@@ -15461,6 +15467,8 @@
     function renderTurnRecovery(text, r) {
       const code = turnFailureCode(r);
       if (!code) return;
+      const priorAssistant = [...log.querySelectorAll(".msg.assistant")].pop();
+      if (priorAssistant) priorAssistant.classList.add("turn-failed");
       const row = document.createElement("div");
       row.className = "turn-recovery";
       const line = document.createElement("span");
@@ -15527,11 +15535,20 @@
       // Menu-driven protocol phrases (pin/hide/delete…) stay out of the
       // transcript — Grok's sidebar actions never echo raw commands.
       let userEl = null;
+      const retryOf = !!(opts && opts.retryOf);
+      let existingUserEl = null;
+      if (retryOf) {
+        existingUserEl = [...log.querySelectorAll(".msg.user")].reverse().find((el) => {
+          const b = el.querySelector(".body");
+          return b && b.textContent.trim() === text.trim();
+        }) || null;
+        log.querySelectorAll(".turn-failed, .turn-recovery").forEach((el) => el.classList.add("turn-superseded"));
+      }
       // KP-08 T3-04：这条消息的身份在**发出去之前**就由渲染端铸好（cm-…），
       // Host 落库时采纳它当行 id，回执再把它原样带回来 —— 对账是字符串相等，
       // 不是「按位置猜最后一条是不是我发的」。
       let sendCmd = null;
-      if (!(opts && opts.silentUser)) {
+      if (!(opts && opts.silentUser) && !retryOf) {
         // 会话跨天时先补一行日期分隔，再画这条消息（历史路径同一套 lastDayKey）
         ensureDaySepForNow();
         const shown = text + (opts && opts.approved ? " [approved]" : "");
@@ -15558,6 +15575,9 @@
         if (!settingsAction) {
           try { window.__bbMaybeAutoTitleSession && window.__bbMaybeAutoTitleSession(text); } catch (_) {}
         }
+      } else if (retryOf) {
+        /* 第 144 轮（I-04）：重试复跑同一轮，不新增用户气泡，也不再铸一条乐观台账命令。 */
+        userEl = existingUserEl;
       }
       sendBtn.disabled = true;
       if (turnCancelBtn) turnCancelBtn.hidden = false;
@@ -15568,12 +15588,10 @@
         const settled = sendLedger.settle(sendCmd.client_msg_id, receipt);
         const cmd = settled.cmd || sendCmd;
         paintSendState(userEl, cmd, receipt);
-        /* T3-06：expired 之后回执才到 —— 状态改回 durable/unmatched 的同时，
-           把「迟到了多久」留在屏上。不写这一行，纠正只活在台账里，用户看到的
-           是「它一开始就没超时」，而界面确实先说过「没等到回执」。 */
-        if (settled.corrected) {
-          const lateS = Math.max(0, Math.round((Number(cmd.settled_at_ms) - Number(cmd.sent_at_ms)) / 1000));
-          sendNote(userEl, wavegT("sendLateNote"));
+        /* 第 144 轮（I-05）：回执纠正状态后只保留单一状态——已送达是 ✓✓，未送达是
+           「!」配对应说明；不再在绿勾上再叠一条「已送达」/迟到备注，避免状态自相矛盾。 */
+        if (cmd.state === SEND_STATE.Rejected || cmd.state === SEND_STATE.Unmatched) {
+          // paintSendState 已写对应说明；这里不追加第二条互斥文案。
         }
         if (cmd.state === SEND_STATE.Durable) attachMessageActions(userEl, "user", text);
         // 落库指针和自己那条对不上时，真 id 仍要挂上（Reply/反应 得有据可指），
@@ -15631,6 +15649,18 @@
             error_code: (r && r.error_code) || (cancelledTurn ? "cancelled" : ""),
             error: r ? r.error : "",
           });
+        } else if (retryOf && userEl && delivered) {
+          /* 重试复跑：原用户气泡已经落库，回执回来后只把它从失败/等待态收成已送达。 */
+          const retryUid = String((r && r.echo_entry_id) || (storedIds && storedIds.user) || userEl.dataset.mid || "");
+          if (retryUid) userEl.dataset.mid = retryUid;
+          userEl.classList.remove("msg-send-failed", "msg-send-unknown");
+          const retryChk = userEl.querySelector(".msg-status .ms-check");
+          if (retryChk) {
+            retryChk.textContent = "✓✓";
+            retryChk.classList.add("read");
+            retryChk.classList.remove("failed");
+          }
+          attachMessageActions(userEl, "user", text);
         } else if (storedIds && userEl && storedIds.user) {
           // 核心没装上的老路（打包缺目录时才会走到）：位置回填 + 绿勾照旧，
           // 但这条不在乐观台账里，G-121 的 OP-05 会当场把它判红。
@@ -24815,6 +24845,7 @@
         approvalGoCheck: "去看看",
         techDetails: "技术详情",
         turnDoneSteps: "这一轮已完成 {n} 步",
+        turnPartialSteps: "只完成 {n} 步，没跑完",
         turnStepModel: "模型思考",
         turnStepTool: "调用工具",
         turnStepApproval: "确认命令",
@@ -27073,6 +27104,7 @@
         approvalGoCheck: "去看看",
         techDetails: "技術詳情",
         turnDoneSteps: "這一輪已完成 {n} 步",
+        turnPartialSteps: "只完成 {n} 步，沒跑完",
         turnStepModel: "模型思考",
         turnStepTool: "呼叫工具",
         turnStepApproval: "確認指令",
@@ -29326,6 +29358,7 @@
         approvalGoCheck: "Go check",
         techDetails: "Technical details",
         turnDoneSteps: "{n} step(s) finished this turn",
+        turnPartialSteps: "Only {n} step(s) finished; the turn didn't complete",
         turnStepModel: "Model",
         turnStepTool: "Tool",
         turnStepApproval: "Command approval",
@@ -33236,10 +33269,12 @@
           }
           const dmLink = ev.target && ev.target.closest && ev.target.closest("#welcome-dm-link");
           if (dmLink) {
+            /* 第 144 轮（I-02）：这个入口说的是「先跟 Bit Bot 单聊」，落点必须是通用助手会话，
+               不能再落到公号主理人 DM；复用新建空白会话流程，身份回默认 Bit Bot。 */
             clearWelcome && clearWelcome();
-            ensureWechatOpsBot()
-              .then((bot) => (bot ? openBotDmReady(bot) : null))
-              .catch(() => {});
+            if (window.bbUi && typeof window.bbUi.newSession === "function") {
+              Promise.resolve(window.bbUi.newSession()).catch(() => {});
+            }
             return;
           }
           const welcomeCopy = ev.target && ev.target.closest && ev.target.closest("#welcome-copy-title");
