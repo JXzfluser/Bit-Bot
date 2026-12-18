@@ -21,6 +21,7 @@
 
 const fs = require("fs");
 const path = require("path");
+const { readUiSource } = require("./lib_ui_source");
 const ROOT = path.resolve(__dirname, "..");
 const mv = require(path.join(ROOT, "hosts/shared/message_view.js"));
 const fence = require(path.join(ROOT, "hosts/shared/untrusted_fence.js"));
@@ -157,7 +158,8 @@ const body = [
 
 /* ── ⑥ 接线：不许退回「整条降级」的旧写法 ─────────────────────────── */
 {
-  const html = fs.readFileSync(path.join(ROOT, "hosts/desktop/index.html"), "utf8");
+  const html = /* ADR 0016 P1（第 149 轮）：三语词典外移到 i18n_dict.js，断言读 index.html + 外置词典。 */
+readUiSource(ROOT);
   check("W-77 addMsg 走混合渲染", /has-untrusted[\s\S]{0,120}renderUntrustedBody\(bodyEl, fenceText\)/.test(html));
   check("W-78 旧写法已删除", html.indexOf("applyLinkBodyTo(bodyEl, fenceText)") < 0);
   check("W-79 围栏消息也标 bb-md（拿得到排版）", /has-untrusted[\s\S]{0,120}bodyEl\.classList\.add\("bb-md"\)/.test(html));

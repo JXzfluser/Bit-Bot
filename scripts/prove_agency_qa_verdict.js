@@ -17,6 +17,7 @@ const fs = require("fs");
 const path = require("path");
 
 const REPO = path.resolve(__dirname, "..");
+const { readUiSource } = require("./lib_ui_source");
 let pass = 0, fail = 0;
 const ok = (m) => { pass++; console.log("  ✓ " + m); };
 const bad = (m, d) => { fail++; console.log("  ✗ " + m + (d ? " — " + String(d).slice(0, 200) : "")); };
@@ -24,7 +25,7 @@ const bad = (m, d) => { fail++; console.log("  ✗ " + m + (d ? " — " + String
 console.log("Agency QA Verdict + Success Metrics proof");
 
 const surface = fs.readFileSync(path.join(REPO, "hosts/desktop/product_surface.js"), "utf8");
-const html = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+const html = readUiSource(REPO);
 const css = fs.readFileSync(path.join(REPO, "hosts/desktop/ui_v16.css"), "utf8");
 
 if (/kind:\s*"stage_done"[\s\S]{0,800}attempt:/.test(surface)

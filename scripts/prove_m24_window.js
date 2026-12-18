@@ -85,7 +85,8 @@ function turn(text) {
 
 function main() {
   console.log("M24 §2.1 主窗口结构 proof");
-  const html = readText(HTML_PATH) + "\n" + readText(path.join(REPO, "hosts/desktop/ui_components.css"));
+  /* ADR 0016 P1（第 149 轮）：三语词典外移到 hosts/desktop/i18n_dict.js，i18n 键断言读外置词典。 */
+  const html = readText(HTML_PATH) + "\n" + readText(path.join(REPO, "hosts/desktop/i18n_dict.js")) + "\n" + readText(path.join(REPO, "hosts/desktop/ui_components.css"));
   if (!html) {
     bad("index.html", "missing");
     return finish();

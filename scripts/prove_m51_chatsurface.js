@@ -18,6 +18,7 @@
 
 const fs = require("fs");
 const path = require("path");
+const { readUiSource } = require("./lib_ui_source");
 
 const REPO = path.resolve(__dirname, "..");
 let pass = 0;
@@ -25,7 +26,8 @@ let fail = 0;
 const ok = (m) => { pass++; console.log("  ✓ " + m); };
 const bad = (m, d) => { fail++; console.log("  ✗ " + m + (d ? " — " + String(d).slice(0, 200) : "")); };
 
-const html = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+const html = /* ADR 0016 P1（第 149 轮）：三语词典外移到 i18n_dict.js，断言读 index.html + 外置词典。 */
+readUiSource(REPO);
 /* 样式早就搬出了 index.html（ui_components.css 装组件、ui_v16.css 装覆盖层）。
    只扫 index.html 的样式断言会在「产品搬了家」之后恒假 —— 而真机上日期分隔行
    一直是居中的。⇒ 样式类断言站在这份「真装上屏的 CSS」上量。 */

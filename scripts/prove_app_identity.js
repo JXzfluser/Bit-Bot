@@ -24,6 +24,7 @@
 
 const fs = require("fs");
 const path = require("path");
+const { readUiSource } = require("./lib_ui_source");
 const { execFileSync } = require("child_process");
 
 const ROOT = path.resolve(__dirname, "..");
@@ -88,7 +89,7 @@ function scriptCodeOf(htmlSrc) {
 
 const pkg = JSON.parse(read(PKG));
 const main = read(MAIN);
-const html = read(HTML);
+const html = readUiSource(ROOT); /* ADR 0016 P1（第 149 轮）：三语词典外移到 i18n_dict.js，断言读 index.html + 外置词典。 */
 const start = read(START);
 const bundler = read(BUNDLER);
 const PRODUCT_NAME = pkg.productName || "";

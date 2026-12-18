@@ -16,6 +16,7 @@
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
+const { readUiSource } = require("./lib_ui_source");
 const dag = require(path.resolve(__dirname, "../hosts/shared/task_dag"));
 
 let pass = 0;
@@ -120,7 +121,8 @@ function main() {
   check(relayAgain.ok && relayAgain.existing === true, "T30 relay rerun reuses DAG", JSON.stringify(relayAgain).slice(0, 100));
 
   // T31-T32：任务图不只是数字；汇报卡要能点开看节点。
-  const idx = fs.readFileSync(path.join(process.cwd(), "hosts/desktop/index.html"), "utf8");
+  const idx = /* ADR 0016 P1（第 149 轮）：三语词典外移到 i18n_dict.js，断言读 index.html + 外置词典。 */
+readUiSource(process.cwd());
   check((idx.match(/roomDagShow:/g) || []).length === 3, "T31 DAG labels exist in all 3 locales");
   check(idx.includes('window.bitbot.dags.get({') && idx.includes('rr-dag-detail'), "T32 report card can open DAG nodes");
   check(idx.includes('dagStatusLabel(n.status)') && idx.includes('dagReviewLabel(n.artifact_review)'), "T33 DAG nodes show localized status/review");

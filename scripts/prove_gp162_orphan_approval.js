@@ -29,6 +29,7 @@
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
+const { readUiSource } = require("./lib_ui_source");
 const { createHostFfi } = require("../hosts/shared/host_ffi");
 const { createProductSurface } = require("../hosts/desktop/product_surface");
 
@@ -155,7 +156,8 @@ function owners() {
     : bad("T5 孤立批准行不再可决定（等于把用户仅剩的选择也拿走了）", JSON.stringify(decided).slice(0, 250));
 
   const mainJs = fs.readFileSync(path.join(REPO, "hosts/desktop/main.js"), "utf8");
-  const html = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const html = /* ADR 0016 P1（第 149 轮）：三语词典外移到 i18n_dict.js，断言读 index.html + 外置词典。 */
+readUiSource(REPO);
   const enrich = /bitbot:approvals:listPending[\s\S]{0,1400}routine_gone/.test(mainJs)
     || /routine_gone/.test(mainJs);
   enrich

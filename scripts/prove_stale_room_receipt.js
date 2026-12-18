@@ -2,9 +2,11 @@
    这是反“界面说失败、侧栏却有这个群”的信任修复。 */
 const fs = require("fs");
 const path = require("path");
+const { readUiSource } = require("./lib_ui_source");
 
 const root = path.resolve(__dirname, "..");
-const html = fs.readFileSync(path.join(root, "hosts/desktop/index.html"), "utf8");
+const html = /* ADR 0016 P1（第 149 轮）：三语词典外移到 i18n_dict.js，断言读 index.html + 外置词典。 */
+readUiSource(root);
 
 let pass = 0;
 let fail = 0;

@@ -18,6 +18,7 @@ const fs = require("fs");
 const path = require("path");
 
 const REPO = path.resolve(__dirname, "..");
+const { readUiSource } = require("./lib_ui_source");
 let pass = 0, fail = 0;
 const ok = (m) => { pass++; console.log("  ✓ " + m); };
 const bad = (m) => { fail++; console.log("  ✗ " + m); };
@@ -301,7 +302,9 @@ const ffiSrc = fs.readFileSync(path.join(REPO, "hosts/shared/host_ffi.js"), "utf
   "roomFailNotMember", "roomFailRoomGone", "roomFailEmpty", "roomFailBusy",
   "roomTextClipped", "roomUnknownMention", "roomReportDeduped",
   "roomTranscriptReadFail", "roomListReadFail"]
-  .every((k) => new RegExp(k + ': "').test(html))
+  /* ADR 0016 P1（第 149 轮）：三语词典已外移，i18n 键断言读 index.html + i18n_dict.js；
+     注意不要改 html 本身 —— 负向对照会把 html 写回 index.html 再恢复。 */
+  .every((k) => new RegExp(k + ': "').test(readUiSource(REPO)))
   ? ok("35 个群聊文案在 zh-CN / zh-TW / en 三套 i18n 齐全")
   : bad("i18n keys missing in some locale");
 

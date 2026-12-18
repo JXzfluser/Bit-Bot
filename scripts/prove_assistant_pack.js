@@ -17,6 +17,7 @@
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
+const { readUiSource } = require("./lib_ui_source");
 const pm = require(path.resolve(__dirname, "../hosts/shared/plugin_manifest"));
 const ap = require(path.resolve(__dirname, "../hosts/shared/assistant_pack"));
 
@@ -149,7 +150,8 @@ function main() {
   check(mainSrc.includes('ipcMain.handle("bitbot:assistant:packs"') && mainSrc.includes('require("../shared/assistant_pack")'), "E2 main IPC handler wired");
   const preload = fs.readFileSync(path.join(ROOT, "hosts/desktop/preload.js"), "utf8");
   check(/"bitbot:assistant:packs": "assistant\.packs"/.test(preload) && /assistant:\s*\{\s*packs:\s*\(\)\s*=>\s*invoke\("bitbot:assistant:packs"\)/.test(preload), "E3 preload channel+API wired");
-  const html = fs.readFileSync(path.join(ROOT, "hosts/desktop/index.html"), "utf8");
+  const html = /* ADR 0016 P1（第 149 轮）：三语词典外移到 i18n_dict.js，断言读 index.html + 外置词典。 */
+readUiSource(ROOT);
   check(html.includes('id="ca-builtin-packs"') && html.includes("caBuiltinTitle") && html.includes("window.bitbot.assistant.packs") && html.includes("caPermFsRead") && html.includes("caPermSecrets"), "E4 desktop surface renders builtin packs with plain permissions");
 
   /* 5b) 第 127 轮：已装包白话权限 + 角色；「用它开聊」入口 */

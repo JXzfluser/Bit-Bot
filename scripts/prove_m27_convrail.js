@@ -11,6 +11,7 @@
 
 const fs = require("fs");
 const path = require("path");
+const { readUiSource } = require("./lib_ui_source");
 
 const REPO = path.resolve(__dirname, "..");
 let pass = 0, fail = 0;
@@ -70,7 +71,9 @@ const i18nKeys = ["cvTitle", "cvInfo", "cvLast", "cvOwner", "cvCreated", "cvUpda
   "cvMessages", "cvUserMsgs", "cvBotMsgs", "cvReplies", "cvNone", "cvGone", "cvNote"];
 let i18nOk = true;
 for (const k of i18nKeys) {
-  const hits = (html.match(new RegExp("        " + k + ":\\s*\"", "g")) || []).length;
+  /* ADR 0016 P1（第 149 轮）：三语词典外移后按 index.html + i18n_dict.js 查词条；
+     html 本身保留给后面的负向对照写回/恢复，不能混入词典。 */
+  const hits = (readUiSource(REPO).match(new RegExp("        " + k + ":\\s*\"", "g")) || []).length;
   if (hits < 3) { i18nOk = false; console.log("      key " + k + " locales=" + hits); }
 }
 i18nOk

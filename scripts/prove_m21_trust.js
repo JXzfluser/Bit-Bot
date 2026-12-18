@@ -32,6 +32,7 @@
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
+const { readUiSource } = require("./lib_ui_source");
 const { spawn, spawnSync } = require("child_process");
 const { asarPathOf, fileSetFor } = require("./lib_pack_manifest.js");
 
@@ -86,7 +87,8 @@ async function main() {
   const { computePrivacyStatus } = require(path.join(REPO, "hosts/shared/privacy_status.js"));
 
   /* =============== GP-99: the card is a masked input, not a message ======= */
-  const html = readText(path.join(REPO, "hosts/desktop/index.html"));
+  /* ADR 0016 P1（第 149 轮）：三语词典外移到 i18n_dict.js，断言读 index.html + 外置词典。 */
+  const html = readUiSource(REPO);
   const preload = readText(path.join(REPO, "hosts/desktop/preload.js"));
   const mainJs = readText(path.join(REPO, "hosts/desktop/main.js"));
 

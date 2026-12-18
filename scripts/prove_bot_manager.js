@@ -14,6 +14,7 @@
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
+const { readUiSource } = require("./lib_ui_source");
 const http = require("http");
 
 const ROOT = path.resolve(__dirname, "..");
@@ -89,7 +90,8 @@ function waitFor(pred, ms) {
 async function main() {
   console.log("prove_bot_manager:");
 
-  const html = fs.readFileSync(HTML, "utf8");
+  const html = /* ADR 0016 P1（第 149 轮）：三语词典外移到 i18n_dict.js，断言读 index.html + 外置词典。 */
+readUiSource(ROOT);
   const css = fs.readFileSync(CSS, "utf8");
 
   /* ── 静态：IA 与形态 ───────────────────────────────────────────────── */

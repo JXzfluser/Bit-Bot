@@ -23,6 +23,7 @@
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
+const { readUiSource } = require("./lib_ui_source");
 const { createProductSurface } = require("../hosts/desktop/product_surface");
 const tv = require("../hosts/shared/task_view");
 const { aggregate } = tv;
@@ -205,7 +206,8 @@ function run(factoryPath, label) {
 
     const cc = fs.readFileSync(path.join(__dirname, "..", "hosts", "desktop", "command_center.js"), "utf8");
     const ui = fs.readFileSync(path.join(__dirname, "..", "hosts", "desktop", "ui_v16.js"), "utf8");
-    const html = fs.readFileSync(path.join(__dirname, "..", "hosts", "desktop", "index.html"), "utf8");
+    const html = /* ADR 0016 P1（第 149 轮）：三语词典外移到 i18n_dict.js，断言读 index.html + 外置词典。 */
+readUiSource(path.join(__dirname, ".."));
     const surf = fs.readFileSync(path.join(__dirname, "..", "hosts", "desktop", "surface.js"), "utf8");
     check("P02-5 指挥台：顶部/副标题同用 cmdOutcomeStats；任务行读 outcome 并单列「没跑通」+ 原因；已完成区只收 success",
       (cc.match(/cmdOutcomeStats\(/g) || []).length >= 3

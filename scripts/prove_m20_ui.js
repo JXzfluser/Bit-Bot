@@ -22,6 +22,7 @@
 
 const fs = require("fs");
 const path = require("path");
+const { readUiSource } = require("./lib_ui_source");
 
 const REPO = path.resolve(__dirname, "..");
 const HTML = path.join(REPO, "hosts/desktop/index.html");
@@ -35,7 +36,8 @@ const bad = (n, d) => { FAIL++; console.log("  ✗ " + n + (d ? " — " + String
 
 function main() {
   console.log("M20 UI parity proof");
-  const html = fs.readFileSync(HTML, "utf8") + "\n" + fs.readFileSync(path.join(REPO, "hosts/desktop/ui_components.css"), "utf8");
+  const html = /* ADR 0016 P1（第 149 轮）：三语词典外移到 i18n_dict.js，断言读 index.html + 外置词典。 */
+readUiSource(REPO) + "\n" + fs.readFileSync(path.join(REPO, "hosts/desktop/ui_components.css"), "utf8");
   const chrome = fs.readFileSync(CHROME, "utf8");
   const styled = chrome + "\n" + html;
   const sessions = fs.readFileSync(SESSIONS, "utf8");

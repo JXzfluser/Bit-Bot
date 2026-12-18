@@ -20,6 +20,8 @@
  *   AH-08 start-desktop.sh 选较新内核二进制 + stale 警告，且 bash -n 通过
  *   AH-09 负向对照：注入旧启动/预热写法必须被判红
  *   AH-10 首屏机器列表缓存优先：boot() 开头先画缓存、ListMachines 仍 await 覆盖，实现外移
+ *   AH-11 三语词典 WAVEG_I18N 外移到 i18n_dict.js：index.html 只留同名 const 别名，
+ *        外置脚本先加载；vm 里真跑外置词典校验三语键集与样例键
  *
  * 用法：node scripts/prove_architecture_health.js
  */
@@ -39,8 +41,8 @@ const BASELINE = {
   productSurfaceLines: 7401,
   runtimeServerLines: 4437,
   indexInlineScriptCount: 8,
-  indexInlineScriptBytes: 1677181,
-  indexMaxInlineScriptBytes: 1603422,
+  indexInlineScriptBytes: 1303397,
+  indexMaxInlineScriptBytes: 1229638,
   preloadSendSync: 0,
   mainLogTeeBlocks: 1,
 };
@@ -366,6 +368,45 @@ async function main() {
     } catch (e) { broken = "THREW:" + String(e && e.message); }
     if (broken === null) ok("AH-10b 缓存损坏时 load() 返回 null（不抛错挡启动）");
     else bad("AH-10b 缓存损坏时 load() 行为不对", JSON.stringify(broken));
+  }
+
+  /* ---- AH-11 三语词典外移（P1 拆 index.html 第一步，第 149 轮）---- */
+  {
+    const dictPath = path.join(REPO, "hosts/desktop/i18n_dict.js");
+    const problems = [];
+    if (!fs.existsSync(dictPath)) {
+      bad("AH-11 三语词典外移到 i18n_dict.js 不完整", "缺 hosts/desktop/i18n_dict.js");
+    } else {
+      const dictJs = read("hosts/desktop/i18n_dict.js");
+      const tagAt = html.indexOf('<script src="./i18n_dict.js"></script>');
+      const mainAt = html.indexOf("const WAVEG_I18N = window.__bitbotI18nDict || {};");
+      if (tagAt < 0) problems.push("index.html 没引 ./i18n_dict.js");
+      if (mainAt < 0) problems.push("index.html 没有 const WAVEG_I18N 别名");
+      if (tagAt > 0 && mainAt > 0 && tagAt > mainAt) problems.push("i18n_dict.js 在别名之后才加载");
+      if (!/window\.__bitbotI18nDict\s*=\s*\{/.test(dictJs)) problems.push("i18n_dict.js 没有挂 window.__bitbotI18nDict");
+      /* 磁盘上 index.html 本体不再留大字典字面量（只能剩别名那 1 处）。 */
+      if (/^\s*"zh-CN"\s*:\s*\{/m.test(html)) problems.push("index.html 里仍留着内联词典字面量");
+      if (problems.length) bad("AH-11 三语词典外移不完整", problems.join(" | "));
+      else ok("AH-11 三语词典已外移到 i18n_dict.js（index.html 只留 const WAVEG_I18N 别名，脚本先加载）");
+
+      /* 行为：vm 里真跑外置词典，三语键集一致且样例词条可读。 */
+      const fakeWin = {};
+      try {
+        vm.runInNewContext(dictJs, { window: fakeWin }, { timeout: 2000 });
+      } catch (e) { problems.push("i18n_dict.js 求值抛错：" + String(e && e.message)); }
+      const dict = fakeWin.__bitbotI18nDict;
+      const langs = ["zh-CN", "zh-TW", "en"];
+      if (!dict || !langs.every((l) => dict[l] && typeof dict[l] === "object")) {
+        bad("AH-11a 外置词典缺少三语块", JSON.stringify(dict ? Object.keys(dict) : null));
+      } else {
+        const sets = langs.map((l) => Object.keys(dict[l]).sort());
+        const same = sets[0].length === sets[1].length && sets[0].length === sets[2].length &&
+          sets[0].every((k, i) => sets[1][i] === k && sets[2][i] === k);
+        const sample = dict["zh-CN"].appTitle && dict["zh-TW"].appTitle && dict["en"].appTitle;
+        if (same && sample) ok(`AH-11a 外置词典三语键集一致（各 ${sets[0].length} 键，appTitle 三语齐全）`);
+        else bad("AH-11a 外置词典三语键集/样例不对", JSON.stringify({ same, sample, counts: sets.map((x) => x.length) }));
+      }
+    }
   }
 
   console.log("prove_architecture_health: PASS=" + pass + " FAIL=" + fail);

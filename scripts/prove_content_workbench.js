@@ -11,6 +11,7 @@ const http = require("http");
 const { spawnSync } = require("child_process");
 
 const REPO = path.resolve(__dirname, "..");
+const { readUiSource } = require("./lib_ui_source");
 const {
   pickLiveContentRoom,
   pickWorkbenchArticle,
@@ -163,7 +164,7 @@ console.log("Content workbench proof");
 }
 
 {
-  const html = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const html = readUiSource(REPO);
   const hasScript = /content_workbench\.js/.test(html);
   const hasCta = /welcome-workbench-cta|进入内容工作台/.test(html);
   const hasStrip = /content-workbench-strip|workbench-strip/.test(html);
@@ -177,7 +178,7 @@ console.log("Content workbench proof");
      按钮文字（「打开成稿 · 一篇稿只让我做 2 次判断…」），687px 里挤成三行。
      钉住三条：① 按钮只写动作、标题进 title；② 旁注并进结论的 title、不占行；
      ③ 两个动作竖排在右侧窄列（横排会把左列结论挤断行）。 */
-  const desk = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const desk = readUiSource(REPO);
   const css = fs.readFileSync(path.join(REPO, "hosts/desktop/ui_components.css"), "utf8");
   const stripCss = css.slice(css.indexOf("#content-workbench-strip.workbench-strip"));
   ok("S3 输入卡工作条只留两行：按钮不拼长标题、旁注进 title、动作竖排",
@@ -196,7 +197,7 @@ console.log("Content workbench proof");
      正文不回渲染端。 */
   const mainSrc = fs.readFileSync(path.join(REPO, "hosts/desktop/main.js"), "utf8");
   const preSrc = fs.readFileSync(path.join(REPO, "hosts/desktop/preload.js"), "utf8");
-  const deskSrc = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const deskSrc = readUiSource(REPO);
   const rtSrc = fs.readFileSync(path.join(REPO, "hosts/shared/runtime_server.js"), "utf8");
   ok("S4 复制正文走主进程：读 article.html + draft.md，双格式写剪贴板",
     /ipcMain\.handle\("bitbot:copy-article-body"/.test(mainSrc) &&
@@ -283,7 +284,7 @@ function cdpUp() {
 
 /* ── A· 界面与壳的三处接线（静态） ─────────────────────────────── */
 {
-  const html = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const html = readUiSource(REPO);
   const pre = fs.readFileSync(path.join(REPO, "hosts/desktop/preload.js"), "utf8");
   const main = fs.readFileSync(path.join(REPO, "hosts/desktop/main.js"), "utf8");
   if (/id="wb-attest"/.test(html) && /wbAttestBtn/.test(html)) ok("A7 工作条有一个「我已在后台发表」键");
@@ -957,7 +958,7 @@ function cdpUp() {
 
   /* 渲染层不 require：模块得在 index.html 里先于 human_board 加载，
      否则 feltLoopView 拿不到口径、`wip_frozen` 会是一个假的 false（实际冻结、界面报没冻结）。 */
-  const idx = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const idx = readUiSource(REPO);
   const iWip = idx.indexOf("shared/wechat_wip.js");
   const iBoard = idx.indexOf("shared/wechat_human_board.js");
   if (iWip > 0 && iBoard > 0 && iWip < iBoard) {
@@ -1113,7 +1114,7 @@ function cdpUp() {
 
 /* ── B91 · 已发那篇的卡片在界面上换个说法（静态接线） ─────────── */
 {
-  const html = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const html = readUiSource(REPO);
   const css = fs.readFileSync(path.join(REPO, "hosts/desktop/ui_components.css"), "utf8");
   const toggles = /classList\.toggle\("wb-piece-done",\s*Boolean\(copy\.pieceDone\)\)/.test(html);
   const cleans = /classList\.remove\("wb-piece-done"\)/.test(html);
@@ -1129,7 +1130,7 @@ function cdpUp() {
    群列表都不出来了，而所有静态接线门禁照样全绿（它们只查字符串在不在）。
    「能解析」是比「有没有那句话」更前置的一件事，必须自己有一条闸。 */
 {
-  const html = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const html = readUiSource(REPO);
   const blocks = [...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
   const tmp = path.join(require("os").tmpdir(), "bb-inline-check");
   fs.mkdirSync(tmp, { recursive: true });
@@ -1188,7 +1189,7 @@ function cdpUp() {
 }
 {
   const main = fs.readFileSync(path.join(REPO, "hosts/desktop/main.js"), "utf8");
-  const html = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const html = readUiSource(REPO);
   const wires =
     /wechat_handoff"\)\.inlineLocalImages/.test(main) &&
     /images_missing/.test(main) &&
@@ -1204,7 +1205,7 @@ function cdpUp() {
    正好压在条子中间那两行字上。回执的意义是「看见结果」，压住刚点的地方
    等于没看见。修法：条子在时按它的上沿抬 toast，收起时清掉行内位置。 */
 {
-  const html = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const html = readUiSource(REPO);
   const seg = (html.match(/function cmdToast[\s\S]{0,1400}/) || [""])[0];
   const okLift =
     /content-workbench-strip/.test(seg) &&
@@ -1216,7 +1217,7 @@ function cdpUp() {
 
 /* ── B81~B86 · 作品卡的三处接线（静态） ────────────────────────── */
 {
-  const html = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const html = readUiSource(REPO);
   const pre = fs.readFileSync(path.join(REPO, "hosts/desktop/preload.js"), "utf8");
   const main = fs.readFileSync(path.join(REPO, "hosts/desktop/main.js"), "utf8");
   const css = fs.readFileSync(path.join(REPO, "hosts/desktop/ui_components.css"), "utf8");
@@ -1255,7 +1256,7 @@ function cdpUp() {
 }
 
 /* ── B· 回填栏的三处接线（静态） ───────────────────────────────── */{
-  const html = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const html = readUiSource(REPO);
   const pre = fs.readFileSync(path.join(REPO, "hosts/desktop/preload.js"), "utf8");
   const main = fs.readFileSync(path.join(REPO, "hosts/desktop/main.js"), "utf8");
   const css = fs.readFileSync(path.join(REPO, "hosts/desktop/ui_components.css"), "utf8");
@@ -1406,7 +1407,7 @@ function cdpUp() {
 
 /* ── B100 · 界面这一栏的接线（静态） ─────────────────────────── */
 {
-  const html = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const html = readUiSource(REPO);
   const main = fs.readFileSync(path.join(REPO, "hosts/desktop/main.js"), "utf8");
   const pre = fs.readFileSync(path.join(REPO, "hosts/desktop/preload.js"), "utf8");
   const css = fs.readFileSync(path.join(REPO, "hosts/desktop/ui_components.css"), "utf8");
@@ -1436,7 +1437,7 @@ function cdpUp() {
 
 /* ── B101 · 边粘边认：别等人按下去才说不对 ───────────────────── */
 {
-  const html = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const html = readUiSource(REPO);
   const hasPreview = /function previewWorkbenchReadInput/.test(html) && /ev\.target\.id !== "wb-read"\) return;\s*\n\s*previewWorkbenchReadInput\(\)/.test(html);
   const hasLinkBranch = /linkMod\.pickUrl\(raw\)/.test(html) && /submitWorkbenchLink/.test(html);
   const labelSwitches = /wbLinkLabel/.test(html) && /wbMetricsLabel|wb-metrics-label/.test(html) && /copy\.canAttest/.test(html);
@@ -1587,7 +1588,7 @@ function cdpUp() {
     && /还在长/.test(felt.strip_headline)
     && copy.windowChip === "数据窗口 41h" && Boolean(copy.windowLine);
 
-  const html = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const html = readUiSource(REPO);
   const css = fs.readFileSync(path.join(REPO, "hosts/desktop/ui_components.css"), "utf8");
   const wired = /id="wb-window"/.test(html)
     && /getElementById\("wb-window"\)/.test(html)
@@ -1695,7 +1696,7 @@ function cdpUp() {
 
 /* ── B110 · 一句话这一格的接线（静态） ─────────────────────────── */
 {
-  const html = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const html = readUiSource(REPO);
   const css = fs.readFileSync(path.join(REPO, "hosts/desktop/ui_components.css"), "utf8");
   const dom = /id="wb-piece-brief"/.test(html)
     && /id="wb-piece-brief-row"/.test(html)
@@ -1724,7 +1725,7 @@ function cdpUp() {
      `const T = (k, d) => …` 在**后面**才声明 —— 整条 refresh 抛 ReferenceError，
      条子停在上一次的样子（新加的一格永远不出现），B92 的语法检查也照样绿：
      语法没错，错在暂时性死区。所以这里按函数体顺序查一遍。 */
-  const html = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const html = readUiSource(REPO);
   const start = html.indexOf("async function refreshWorkbenchStrip()");
   const end = html.indexOf("async function copyWorkbenchPublishTitle", start);
   const body = start >= 0 && end > start ? html.slice(start, end) : "";

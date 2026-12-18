@@ -8,9 +8,10 @@
 
 | 指标 | 实测 | 归属 | 门禁 |
 |------|------|------|------|
-| `hosts/desktop/index.html` | 37,476 行 / 1,937,240 bytes | 渲染层 | AH-03/AH-04 |
-| 内联 `<script>` 总量 | 1,677,181 bytes（8 块） | 渲染层 | AH-03 |
-| 单个最大内联 `<script>` | 1,603,422 bytes | 渲染层 | AH-04 |
+| `hosts/desktop/index.html` | 30,707 行 / 1,563,713 bytes | 渲染层 | AH-03/AH-04 |
+| 内联 `<script>` 总量 | 1,303,397 bytes（8 块） | 渲染层 | AH-03 |
+| 单个最大内联 `<script>` | 1,229,638 bytes | 渲染层 | AH-04 |
+| `hosts/desktop/i18n_dict.js` | 6,778 行 / 374,353 bytes | 三语词典（外移） | AH-11 |
 | `hosts/desktop/main.js` | 7,510 行 | 主进程 | AH-05 |
 | `hosts/shared/host_ffi.js` | 29,515 行 | Host FFI | AH-05 |
 | `hosts/desktop/product_surface.js` | 7,401 行 | 产品面 | AH-05 |
@@ -65,6 +66,20 @@ scripts/start-desktop.sh
    独立 JS 并写 `localStorage` 缓存；`boot()` 开头先用缓存立即画一版机器列表，`ListMachines`
    回合仍 `await` 覆盖（e2e 首条消息顺序不变）。内联脚本字节下降，AH-03/AH-04 基线同步下调。
 
+### 已修复（第 149 轮：P1 第一步 —— 拆 index.html 的 i18n 词典）
+
+8. `hosts/desktop/i18n_dict.js`（新）+ `hosts/desktop/index.html`：三语词典
+   `WAVEG_I18N`（374KB 纯数据，zh-CN / zh-TW / en 各 2,239 键）从主内联脚本外移为
+   独立 JS（`window.__bitbotI18nDict`），`index.html` 只保留同名 const 别名
+   `const WAVEG_I18N = window.__bitbotI18nDict || {};`，并在主内联脚本前用
+   `<script src="./i18n_dict.js"></script>` 先加载。内联脚本总量 1,677,181 → 1,303,397
+   bytes、最大单块 1,603,422 → 1,229,638 bytes，AH-03/AH-04 基线同步下调；新增 AH-11/AH-11a
+   在 vm 里真跑外置词典校验三语键集与 `appTitle` 样例。
+9. 静态门禁适配：新增 `scripts/lib_ui_source.js`（`readUiSource` = index.html + i18n_dict.js），
+   把按「界面源文本」断言文案 / i18n 键 / 三语齐全的 ~45 个 prove 门禁与桌面冒烟脚本改为读合并源；
+   只量结构、行数、体积预算的门禁（`prove_architecture_health` 等）仍读 index.html 本体。
+   `hosts/desktop/package.json` 打包白名单补上 `machine_list.js`、`i18n_dict.js`。
+
 ### 尚未修复 / 后续路线
 
 #### P0（下一迭代优先）
@@ -74,9 +89,9 @@ scripts/start-desktop.sh
 
 #### P1（结构性收敛）
 
-- **拆 `index.html`**：把 1.60MB 最大内联块按功能外移到独立 JS 文件（命令台、会话、
-  设置、i18n 等），保持 `#banner`/`#machine-list`/i18n 契约；每拆一块同步下调
-  `prove_architecture_health.js` 基线。
+- **拆 `index.html`**（进行中）：三语词典 374KB 已在第 149 轮外移（内联总量降 22.3%）；
+  剩余 1.23MB 最大内联块继续按功能外移（命令台、会话、设置等），保持
+  `#banner`/`#machine-list`/i18n 契约；每拆一块同步下调 `prove_architecture_health.js` 基线。
 - **拆 `hosts/desktop/main.js`**：窗口/菜单/托盘、IPC 注册、进程启动（daemon、inbound、
   tunnel）分模块；目标把主进程入口压到编排层。
 - **拆 `hosts/shared/host_ffi.js`**：按工具域/会话域/审批域分包，保留现有导出面与

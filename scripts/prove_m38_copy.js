@@ -26,6 +26,7 @@
 
 const fs = require("fs");
 const path = require("path");
+const { readUiSource } = require("./lib_ui_source");
 
 const REPO = path.resolve(__dirname, "..");
 let pass = 0, fail = 0;
@@ -34,7 +35,8 @@ const bad = (m, d) => { fail++; console.log("  ✗ " + m + (d ? " — " + String
 
 console.log("M38 copy / hover-bar / welcome proof");
 
-const html = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+const html = /* ADR 0016 P1（第 149 轮）：三语词典外移到 i18n_dict.js，断言读 index.html + 外置词典。 */
+readUiSource(REPO);
 
 /* 壳层样式早已按职责拆成多个 CSS（ui_chrome / ui_components / ui_v16 …）：
    只在 index.html 里找 `#welcome .w-brand { … }` 会永远找不到 —— 那条断言是

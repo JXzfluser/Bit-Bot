@@ -28,6 +28,7 @@
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
+const { readUiSource } = require("./lib_ui_source");
 const { createHostFfi } = require("../hosts/shared/host_ffi");
 
 let pass = 0, fail = 0;
@@ -186,7 +187,8 @@ async function tick() {
 
   /* ---- 8：面板说人话 ---- */
   const parked = ((ffi.listRoomRoutines("room-gp157").routines) || []).find((x) => x.id === "gp157-now") || {};
-  const html = fs.readFileSync(path.join(__dirname, "..", "hosts/desktop/index.html"), "utf8");
+  const html = /* ADR 0016 P1（第 149 轮）：三语词典外移到 i18n_dict.js，断言读 index.html + 外置词典。 */
+readUiSource(path.join(__dirname, ".."));
   parked.once_done === true && parked.last_fired_label
     ? ok("T9a 面板读得到「已触发的一次性任务」（once_done=true，last_fired_label=" + parked.last_fired_label + "）")
     : bad("T9a listRoomRoutines 没把停车事实报给界面", JSON.stringify(parked));

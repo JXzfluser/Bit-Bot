@@ -1048,7 +1048,8 @@ j=$(turn_json "handoff room no-such-room-xyz to=$hid_b task=nobody hears this")
 echo "$j" | grep -q "room_not_found" && ! echo "$j" | grep -q "unknown host error" && ok "GP-52 未知群 → room_not_found 拒绝，且拒绝原因透传给内核续跑（非 unknown host error）" || bad "GP-52 unknown room"
 # renderer 接线：转交回执必须本地化进群聊气泡（三语字典 + 占位填充）
 node -e '
-const html=require("fs").readFileSync("hosts/desktop/index.html","utf8");
+/* ADR 0016 P1（第 149 轮）：三语词典外移到 i18n_dict.js，计数/断言读 index.html + 外置词典 */
+const html=require("fs").readFileSync("hosts/desktop/index.html","utf8")+"\n"+require("fs").readFileSync("hosts/desktop/i18n_dict.js","utf8");
 const keys=(html.match(/rHandoff:/g)||[]).length;
 const map=html.includes("Task handoff planned") && html.includes("GP-52") && html.includes(String.raw`"rHandoff"`);
 const fill=html.includes(String.raw`key === "rHandoff"`) && html.includes("{from}") && html.includes("{to}") && html.includes("{room}");
@@ -1119,7 +1120,8 @@ delete d.__m14_marker;
 fs.writeFileSync(p,JSON.stringify(d,null,2))"
 # renderer 接线：Account 面板 + Updates 安装态（三语）
 node -e '
-const html=require("fs").readFileSync("hosts/desktop/index.html","utf8");
+/* ADR 0016 P1（第 149 轮）：三语词典外移到 i18n_dict.js，计数/断言读 index.html + 外置词典 */
+const html=require("fs").readFileSync("hosts/desktop/index.html","utf8")+"\n"+require("fs").readFileSync("hosts/desktop/i18n_dict.js","utf8");
 const acct=(html.match(/accountSignedIn:/g)||[]).length>=3 &&
   html.includes("gp-account-state") && html.includes("bitbot.account.status") &&
   html.includes(String.raw`h.kind === "account_status" && h.ok`) &&

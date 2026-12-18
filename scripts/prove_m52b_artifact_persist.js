@@ -23,6 +23,7 @@
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
+const { readUiSource } = require("./lib_ui_source");
 const { collectTurnArtifacts, MAX_PER_TURN } = require("../hosts/desktop/turn_artifacts");
 const { createSessionStore } = require("../hosts/desktop/sessions");
 
@@ -34,7 +35,8 @@ const bad = (m, d) => { fail++; console.log("  ✗ " + m + (d ? " — " + String
 const REPO = path.join(__dirname, "..");
 const MAIN = fs.readFileSync(path.join(REPO, "hosts/desktop/main.js"), "utf8");
 const SESSIONS = fs.readFileSync(path.join(REPO, "hosts/desktop/sessions.js"), "utf8");
-const HTML = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+const HTML = /* ADR 0016 P1（第 149 轮）：三语词典外移到 i18n_dict.js，断言读 index.html + 外置词典。 */
+readUiSource(REPO);
 
 console.log("prove_m52b_artifact_persist — 产物落库");
 

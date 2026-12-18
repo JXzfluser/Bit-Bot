@@ -19,6 +19,7 @@ const http = require("http");
 const { spawnSync } = require("child_process");
 
 const REPO = path.resolve(__dirname, "..");
+const { readUiSource } = require("./lib_ui_source");
 const { shapeIssues, clipboardErrs, createDesk, localOnly, stripMount, makeDeskHandler, patrolIntervalSec, workorderOf, evidenceOf } = require(path.join(REPO, "scripts", "issue_desk.js"));
 
 let pass = 0;
@@ -278,7 +279,7 @@ function req(method, p, body) {
     && /复制关单命令/.test(pageHtml) && /施工单/.test(pageHtml));
 
   /* ---- D26–D28 桌面壳里的那道门：同一页、同一份实现，草稿递过去只填表单 ---- */
-  const shellHtml = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const shellHtml = readUiSource(REPO);
   const runtimeSrc = fs.readFileSync(path.join(REPO, "hosts/shared/runtime_server.js"), "utf8");
   ok("D26 左轨有「需求台」入口", /id="app-rail-issue-desk"/.test(shellHtml) && /app-rail-item/.test(shellHtml));
   ok("D26b 输入框工具条有「提需求」（拿当前草稿）", /id="issue-from-draft"/.test(shellHtml) && shellHtml.includes('split("\\n")[0]'));

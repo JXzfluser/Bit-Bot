@@ -24,6 +24,7 @@
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
+const { readUiSource } = require("./lib_ui_source");
 const { createHostFfi } = require("../hosts/shared/host_ffi");
 
 let pass = 0;
@@ -32,7 +33,8 @@ const ok = (m) => { pass++; console.log("  ✓ " + m); };
 const bad = (m, d) => { fail++; console.log("  ✗ " + m + (d ? " — " + String(d).slice(0, 300) : "")); };
 
 const REPO = path.join(__dirname, "..");
-const HTML = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+const HTML = /* ADR 0016 P1（第 149 轮）：三语词典外移到 i18n_dict.js，断言读 index.html + 外置词典。 */
+readUiSource(REPO);
 /* T2 量的是**装上屏的样式**，而样式早就搬进了 ui_components.css / ui_v16.css
    （products 搬家、尺子没跟 = 恒假红）。只把样式类断言挪到这份合起来的 CSS 上，
    行为类断言仍然量 index.html 里的真实现。 */

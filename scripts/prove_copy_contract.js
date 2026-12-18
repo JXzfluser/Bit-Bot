@@ -26,11 +26,15 @@ const path = require("path");
 
 const REPO = path.resolve(__dirname, "..");
 const HTML = path.join(REPO, "hosts/desktop/index.html");
+/* ADR 0016 P1（第 149 轮）：三语词典 WAVEG_I18N（374KB 纯数据）外移到独立脚本；
+   文案契约门禁的字典解析与键/词条断言改读这份外置脚本。 */
+const I18N_DICT = path.join(REPO, "hosts/desktop/i18n_dict.js");
 let PASS = 0, FAIL = 0;
 const ok = (m) => { PASS++; console.log("  ✓ " + m); };
 const bad = (m, d) => { FAIL++; console.log("  ✗ " + m + (d ? " — " + String(d).slice(0, 300) : "")); };
 
 const html = fs.readFileSync(HTML, "utf8");
+const i18nDictSrc = fs.readFileSync(I18N_DICT, "utf8");
 const CJK = /[一-鿿]/;
 
 /* ── 0. 一次扫描算出所有标签区间（属性值里可能有 '<' 和 '>'，不能靠 lastIndexOf） ── */
@@ -66,13 +70,13 @@ function enclosingTag(spans, pos) {
 }
 
 /* ── 1. 字典块：从 const WAVEG_I18N 起，取三个子对象 ───────────────────────── */
-const DICT_ANCHOR = "const WAVEG_I18N";
-const anchorAt = html.indexOf(DICT_ANCHOR);
+const DICT_ANCHOR = "window.__bitbotI18nDict";
+const anchorAt = i18nDictSrc.indexOf(DICT_ANCHOR);
 if (anchorAt < 0) {
   bad("找到 WAVEG_I18N 字典");
   process.exit(1);
 }
-const dictSrc = html.slice(anchorAt);
+const dictSrc = i18nDictSrc.slice(anchorAt);
 function dictBlock(lang) {
   const re = new RegExp("^\\s*\"?" + lang + "\"?:\\s*\\{", "m");
   const m = re.exec(dictSrc);
@@ -565,7 +569,7 @@ if (langMaps.length && langProblems.length === 0) {
   try { plainFn = plainSrc ? new Function("return (" + plainSrc + ")")() : null; } catch (_) {}
   const a = plainFn ? plainFn("草稿箱有 `media_id`；对话写出「凭证：…」；未群发") : "";
   const b = plainFn ? plainFn("五棒过验收；每棒有【交接】；至少 1 篇进待发") : "";
-  const hintInDict = (html.match(/issueCardChoiceHint:/g) || []).length === 3;
+  const hintInDict = (i18nDictSrc.match(/issueCardChoiceHint:/g) || []).length === 3;
   const hintUsed = /node\("span", "bic-hint", tr\("issueCardChoiceHint"\)\)/.test(html);
   const verdictUsed = /const verdictPlain = rcVerdictPlain\(rc\);/.test(html) && /还差 1 项：去公众号后台点发表/.test(html);
   if (a === "草稿箱里有这篇；还没群发" && /五步都通过检查/.test(b) && !/media_id|凭证|五棒|【交接】/.test(a + b) && hintInDict && hintUsed && verdictUsed) {

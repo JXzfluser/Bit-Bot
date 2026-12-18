@@ -26,6 +26,7 @@
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
+const { readUiSource } = require("./lib_ui_source");
 
 const REPO = path.resolve(__dirname, "..");
 const AUDIT = require(path.join(REPO, "hosts/shared/relay/relay_host_audit.js"));
@@ -202,7 +203,8 @@ async function main() {
 
   /* HA-11 静态 join：界面上真有那一行，且 render 用的是词条表不是裸码。 */
   {
-    const src = fs.readFileSync(HTML, "utf8");
+    const src = /* ADR 0016 P1（第 149 轮）：三语词典外移到 i18n_dict.js，断言读 index.html + 外置词典。 */
+readUiSource(REPO);
     if (!src.includes('id="mc-relay-audit"')) bad("HA-11 界面没有 #mc-relay-audit 这一行");
     else if (!/const MC_AUDIT_KEY = \{/.test(src)) bad("HA-11 没有码→词条映射表");
     else if (!/MC_AUDIT_KEY\[a\.code\]/.test(src)) bad("HA-11 render 没把 audit.code 翻成词条");
@@ -212,7 +214,8 @@ async function main() {
 
   /* HA-12 三语词条齐：10 个码 × 3 种语言，一个都不能靠 fallback 混过去。 */
   {
-    const src = fs.readFileSync(HTML, "utf8");
+    const src = /* ADR 0016 P1（第 149 轮）：三语词典外移到 i18n_dict.js，断言读 index.html + 外置词典。 */
+readUiSource(REPO);
     const keys = ["mcRelayAuditMissing", "mcRelayAuditLoopback", "mcRelayAuditLinkLocal",
       "mcRelayAuditPrivateLocal", "mcRelayAuditPrivateOther", "mcRelayAuditCgnat",
       "mcRelayAuditMdns", "mcRelayAuditOwnPublic", "mcRelayAuditPublic", "mcRelayAuditHostname",
@@ -236,7 +239,8 @@ async function main() {
 
   /* HA-14 配对那行也要如实：它显示的是局域网地址，不能写成「手机可以连进来了」。 */
   {
-    const src = fs.readFileSync(HTML, "utf8");
+    const src = /* ADR 0016 P1（第 149 轮）：三语词典外移到 i18n_dict.js，断言读 index.html + 外置词典。 */
+readUiSource(REPO);
     const hits = src.match(/pairingLanOn: "[^"]*"/g) || [];
     if (hits.length < 3) bad("HA-14 pairingLanOn 词条不足 3 条", String(hits.length));
     else if (hits.some((h) => !/Wi-Fi/.test(h))) bad("HA-14 有语言版本没说清「仅同一 Wi-Fi」", JSON.stringify(hits));

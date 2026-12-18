@@ -23,6 +23,7 @@
 
 const fs = require("fs");
 const path = require("path");
+const { readUiSource } = require("./lib_ui_source");
 const { spawnSync } = require("child_process");
 
 const REPO = path.resolve(__dirname, "..");
@@ -91,7 +92,8 @@ function hostPayload(json, kinds) {
 
 function main() {
   console.log("M25 §2.2/§2.3 Bot 资料与创建流程 proof");
-  const html = readText(HTML_PATH);
+  const html = /* ADR 0016 P1（第 149 轮）：三语词典外移到 i18n_dict.js，断言读 index.html + 外置词典。 */
+readUiSource(REPO);
   const mainSrc = readText(MAIN_PATH);
   const preload = readText(PRELOAD_PATH);
   if (!html) {

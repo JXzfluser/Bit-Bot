@@ -7,6 +7,7 @@
 
 const fs = require("fs");
 const path = require("path");
+const { readUiSource } = require("./lib_ui_source");
 
 const REPO = path.resolve(__dirname, "..");
 const {
@@ -129,7 +130,8 @@ console.log("Felt productivity loop proof");
 }
 
 {
-  const html = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const html = /* ADR 0016 P1（第 149 轮）：三语词典外移到 i18n_dict.js，断言读 index.html + 外置词典。 */
+readUiSource(REPO);
   const css = fs.readFileSync(path.join(REPO, "hosts/desktop/ui_components.css"), "utf8");
   const ex = fs.readFileSync(path.join(REPO, "examples/L1-L2-L3.md"), "utf8");
   const gloss = fs.readFileSync(path.join(REPO, "GLOSSARY.md"), "utf8");

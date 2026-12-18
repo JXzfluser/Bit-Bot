@@ -28,6 +28,7 @@
 
 const fs = require("fs");
 const path = require("path");
+const { readUiSource } = require("./lib_ui_source");
 const { spawn } = require("child_process");
 const { asarPathOf } = require("./lib_pack_manifest.js");
 
@@ -291,7 +292,8 @@ async function main() {
       : bad("GP-93 bare url leaked", delivered.slice(0, 240));
 
     /* ---- 5) shipped wiring: renderer / main / preload / package ---- */
-    const html = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+    const html = /* ADR 0016 P1（第 149 轮）：三语词典外移到 i18n_dict.js，断言读 index.html + 外置词典。 */
+readUiSource(REPO);
     const mainJs = fs.readFileSync(path.join(REPO, "hosts/desktop/main.js"), "utf8");
     const preload = fs.readFileSync(path.join(REPO, "hosts/desktop/preload.js"), "utf8");
     const pkg = JSON.parse(fs.readFileSync(path.join(REPO, "hosts/desktop/package.json"), "utf8"));

@@ -19,6 +19,7 @@ const path = require("path");
 const http = require("http");
 
 const REPO = path.resolve(__dirname, "..");
+const { readUiSource } = require("./lib_ui_source");
 const {
   botLastTextFromMessages,
   isDebugOnlyAssistantText,
@@ -107,7 +108,7 @@ console.log("Sidebar summary proof");
 
 /* ---- S1 index.html 仍挂同一套跳过 ---- */
 {
-  const html = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const html = readUiSource(REPO);
   const idx = html.indexOf("function botLastTextFromMessages");
   const chunk = idx >= 0 ? html.slice(idx, idx + 900) : "";
   const hasFn = idx >= 0;
@@ -144,7 +145,7 @@ console.log("Sidebar summary proof");
 
 /* ---- 第 69 轮：侧栏第二行是职责，不是回执/名字；探活回合不进对话 ---- */
 {
-  const html = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const html = readUiSource(REPO);
   const v16js = fs.readFileSync(path.join(REPO, "hosts/desktop/ui_v16.js"), "utf8");
   const v16css = fs.readFileSync(path.join(REPO, "hosts/desktop/ui_v16.css"), "utf8");
   const runtime = fs.readFileSync(path.join(REPO, "hosts/shared/runtime_server.js"), "utf8");
@@ -175,7 +176,7 @@ console.log("Sidebar summary proof");
 
 /* ---- 第 70 轮：Bot 私聊空态认人，不以 Bit Bot 的欢迎卡代替 ---- */
 {
-  const html = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const html = readUiSource(REPO);
   const css = fs.readFileSync(path.join(REPO, "hosts/desktop/ui_components.css"), "utf8");
 
   /* D1：DM 空态按标题解析「X · DM」并回查 bots 拿职责。 */
@@ -231,7 +232,7 @@ function cdpList() {
 
 /* ---- D6 私聊占位符的两处写入都不能盖回「给 Bit Bot 发消息…」 ---- */
 {
-  const idx = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const idx = readUiSource(REPO);
   /* 第 71 轮踩过：静态 data-i18n-ph 扫描里写了 DM 分支，但同一函数末尾还有一段
      `inp.placeholder = wavegT(room ? ... : "placeholder")` 后跑，把名字盖回去。
      两处都按 __dmWho 走才算修好。 */
@@ -261,7 +262,7 @@ function cdpList() {
 
 /* ---- D9 需求台顶部与会话视图同高（切视图不跳） ---- */
 {
-  const idx = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const idx = readUiSource(REPO);
   const head80 = /\.sbi-head \{[^}]*height: 80px/.test(idx);
   const ico = /\.sbi-ico \{[^}]*width: 28px; height: 28px/.test(idx);
   const rowPad = /\.sbi-row \{[^}]*padding: 10px 10px 10px 5px/.test(idx);
@@ -271,7 +272,7 @@ function cdpList() {
 
 /* ---- D10 需求视图右侧有自己的一栏，会话流水/输入框/提示条让位 ---- */
 {
-  const idx = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const idx = readUiSource(REPO);
   const hasMain = /<div id="issues-main" hidden>/.test(idx);
   /* 外层主题表里的 !important 压不住普通 CSS（第 69 轮的坑），所以让位必须是内联。 */
   const inline = /for \(const sel of \["#v16-sub", "#log", "#composer", "#cfg-strip", "#to-bottom"\]\)/.test(idx);
@@ -282,7 +283,7 @@ function cdpList() {
 
 /* ---- D11 主区文案三语齐（缺 key 时 wavegT 会把 key 当文案显示） ---- */
 {
-  const idx = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const idx = readUiSource(REPO);
   const keys = ["imTitle", "imDesc", "imEmptyTitle", "imEmptyDesc"];
   const miss = keys.filter((k) => (idx.match(new RegExp("\\b" + k + ": ", "g")) || []).length < 3);
   if (!miss.length) ok("D11 需求台主区 4 条文案 cn/tw/en 齐全");
@@ -291,7 +292,7 @@ function cdpList() {
 
 /* ---- D12 主区：有在办列在办，没有就列最近关掉的；点一行就地展开历程（第 73 轮口径） ---- */
 {
-  const idx = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const idx = readUiSource(REPO);
   const split = /const openList = all\.filter\(\(it\) => !closedOf\(it\)\)/.test(idx) &&
     /const closedList = all\.filter\(closedOf\)/.test(idx);
   const hasOpenGate = /const hasOpen = openList\.length > 0;/.test(idx);
@@ -334,7 +335,7 @@ function cdpList() {
 
 /* ---- D15 详情就在主区里（列表 ↔ 历程同一块地，不开弹窗） ---- */
 {
-  const idx = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const idx = readUiSource(REPO);
   const hasDetail = /<div id="im-detail" class="im-detail" hidden><\/div>/.test(idx);
   const viaRuntime = (/rt\.call\("issue\.get", n\)|issueCall\("issue\.get", n\)/).test(idx);
   const headYield = /const headBox = document\.querySelector\("#issues-main \.im-h"\);/.test(idx);
@@ -346,7 +347,7 @@ function cdpList() {
 
 /* ---- D17 在办为 0 但有历史单：说人话，不说这台机器是空的 ---- */
 {
-  const idx = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const idx = readUiSource(REPO);
   const noneOnlyWhenNever = /imEmpty\.hidden = all\.length > 0;/.test(idx);
   const noneNote = /className = "im-none"/.test(idx) && /T\("imNone"\)/.test(idx) && /T\("imRecent"/.test(idx);
   const recentFive = /closedList\.slice\(0, 5\)/.test(idx);
@@ -358,7 +359,7 @@ function cdpList() {
 
 /* ---- D18 同一件事一处口径：条数只有一个来源，按钮说动作、标签说计数 ---- */
 {
-  const idx = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const idx = readUiSource(REPO);
   /* 主区那颗是按钮：写「展开全部 15 条」才是动作；写「已关 15 条」像一处计数，
      没人知道能点。侧栏空间窄，保留「已关 15 条 ▾」。两处数字都取自各自的
      closedList.length，不另算一份。 */
@@ -374,7 +375,7 @@ function cdpList() {
 
 /* ---- D20 卡片先读需求、再读编号；长标题不把卡片撑成三种高 ---- */
 {
-  const idx = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const idx = readUiSource(REPO);
   const titleFirst = /el\.appendChild\(ti\);/.test(idx) && idx.indexOf("el.appendChild(ti);") < idx.indexOf('const r1 = document.createElement("div");');
   const clamp = /\.im-ti \{[^}]*-webkit-line-clamp: 2/.test(idx);
   const noFade = !/\.im-row\.is-closed \{ opacity/.test(idx);
@@ -387,7 +388,7 @@ function cdpList() {
 
 /* ---- D21 在办几条写在标题右边：计数与列表同源，0 条不占位 ---- */
 {
-  const idx = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const idx = readUiSource(REPO);
   /* 计数只能有一个来源：openList.length。另算一份（比如拿 all.length - closed）迟早对不上。 */
   const chip = /<span id="im-count" class="im-count" hidden><\/span>/.test(idx);
   const sameSrc = /T\("imCount", \{ n: openList\.length \}\)/.test(idx);
@@ -400,7 +401,7 @@ function cdpList() {
 
 /* ---- D22 侧栏不塞角色串；详情标题按语义均衡断行 ---- */
 {
-  const idx = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const idx = readUiSource(REPO);
   /* 273 宽的侧栏放不下「产品 · 架构 · 实现 · 验收」，塞进去只会被截成省略号；
      该看分工的地方是详情顶部那行元信息。 */
   const noRoleCol = !/className = "sbi-role"/.test(idx) && !/\.sbi-role \{/.test(idx);
@@ -413,7 +414,7 @@ function cdpList() {
 
 /* ---- D23 需求原文按 Markdown 读，不把 `**` 与 `##` 摆成源码 ---- */
 {
-  const idx = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const idx = readUiSource(REPO);
   const used = /imMdInto\(body, bRaw\.slice\(0, 600\)\)/.test(idx);
   const noRaw = !/body\.textContent = bRaw\.slice\(0, 600\)/.test(idx);
   const noPre = !/\.im-dbody \{[^}]*white-space: pre-wrap/.test(idx);
@@ -428,7 +429,7 @@ function cdpList() {
 
 /* ---- D19 历程接单段用短标签，正文同标题时不重复一遍 ---- */
 {
-  const idx = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const idx = readUiSource(REPO);
   const tl = require(path.join(REPO, "scripts", "issue_loop.js"));
   const rows = tl.timelineOf([
     { body: "## Bot 接单：某需求\n\n**类型**：feature　**状态**：已出计划", createdAt: "2026-12-13T10:44:58Z" },
@@ -445,7 +446,7 @@ function cdpList() {
 
 /* ---- D16 详情文案三语齐（缺 key 会把 key 当文案显示） ---- */
 {
-  const idx = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const idx = readUiSource(REPO);
   const keys = ["imBack", "imCreated", "imClosedAt", "imTook", "imTimeline", "imOpenInChat", "imOnGitHub", "imNoTimeline", "imClosedFold", "imExpandAll", "imCount", "imRoles"];
   const miss = keys.filter((k) => (idx.match(new RegExp("\\b" + k + ": ", "g")) || []).length < 3);
   if (!miss.length) ok("D16 详情与折叠 " + keys.length + " 条文案 cn/tw/en 齐全");
@@ -494,7 +495,7 @@ function cdpList() {
 
 /* ---- D24 第 78 轮：0 在办时不挂「0 未关」，有单才说「N 在办」 ---- */
 {
-  const idx = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const idx = readUiSource(REPO);
   /* 一个 0 被说三遍：胶囊「0 未关」+ 侧栏「在办的需求为 0」+ 主区「0 条不占位」。 */
   const zeroHidden = /count\.textContent = openList\.length \?/.test(idx);
   const cn = /sbiCount: "\{open\} 在办",/.test(idx);
@@ -507,7 +508,7 @@ function cdpList() {
 
 /* ---- D25 侧栏空态只留一句，动作说明只在主区 ---- */
 {
-  const idx = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const idx = readUiSource(REPO);
   const gone = !/sbiNoneOpen/.test(idx);
   const oneLine = /T\("sbiNoneTitle"\)/.test(idx) && !/t2\.className = "sbi-empty-d"/.test(idx);
   if (gone && oneLine) ok("D25 侧栏空态只留「在办的需求为 0」，不再与主区复读动作说明");
@@ -516,7 +517,7 @@ function cdpList() {
 
 /* ---- D26 侧栏行与主区卡片同一套节奏（10/10/7 + 行间 6 + 元信息 5） ---- */
 {
-  const idx = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const idx = readUiSource(REPO);
   const rowPad = /\.sbi-row \{[^}]*padding: 10px 10px 10px 5px; margin-bottom: 6px/.test(idx);
   const metaTop = /\.sbi-m \{ margin-top: 5px/.test(idx);
   const titleLh = /\.sbi-t \{[^}]*line-height: (?:1\.55|var\(--lh-20\))/.test(idx);
@@ -528,7 +529,7 @@ function cdpList() {
 
 /* ---- D27 需求视图下顶栏说的是「这一屏是什么」，背景里的群不许改写它 ---- */
 {
-  const idx = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const idx = readUiSource(REPO);
   const upd = /function updateBotPill\(name, colorSeed, avatarDataUrl\) \{[\s\S]{0,600}?contains\("v16-issues-view"\)\) return;/.test(idx);
   const room = /function showRoomInHeader\(rm\) \{[\s\S]{0,1800}?contains\("v16-issues-view"\)\) \{\s*\n\s*headerPillBeforeRoom = null;\s*\n\s*return;/.test(idx);
   if (upd && room) ok("D27 需求视图下切 Bot / 开群都不改写顶栏（也不留存错误快照）");
@@ -581,7 +582,7 @@ function cdpList() {
   } else bad("U11 routine notice", JSON.stringify({ got11 }));
 
   /* S3 index.html 挂同一口径：isProbeText + 定时任务回执 + 在 botLastTextFromMessages 里调用 */
-  const html = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const html = readUiSource(REPO);
   const idxFn = html.indexOf("function botLastTextFromMessages");
   const chunkFn = idxFn >= 0 ? html.slice(idxFn, idxFn + 1100) : "";
   const hasProbeCall = /if \(isProbeText\(txt\)\) continue;/.test(chunkFn);

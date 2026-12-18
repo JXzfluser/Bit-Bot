@@ -14,6 +14,7 @@
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
+const { readUiSource } = require("./lib_ui_source");
 
 const ROOT = path.resolve(__dirname, "..");
 const state = require(path.join(ROOT, "hosts/shared/agent_state"));
@@ -106,7 +107,8 @@ function main() {
   check(summary.unread >= 0, "S18 unread 计数存在");
 
   // S19-S21：状态不是只躺在 data/agents 里；Bot 详情面板要真的把它读出来。
-  const idx = fs.readFileSync(path.join(process.cwd(), "hosts/desktop/index.html"), "utf8");
+  const idx = /* ADR 0016 P1（第 149 轮）：三语词典外移到 i18n_dict.js，断言读 index.html + 外置词典。 */
+readUiSource(process.cwd());
   check(idx.includes('window.bitbot.agents.state({ bot_id: botRailId })'), "S19 Bot rail reads agent state");
   check(idx.includes('brAgentStatus') && idx.includes('brAgentStation') && idx.includes('brAgentInbox'), "S20 Bot rail renders state/inbox/station rows");
   check((idx.match(/brStatusWaiting:/g) || []).length === 3, "S21 status labels exist in all 3 locales");
