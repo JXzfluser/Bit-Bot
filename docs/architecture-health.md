@@ -15,7 +15,8 @@
 | 单个最大内联 `<script>` | 780 bytes | 渲染层 | AH-04 |
 | `hosts/desktop/i18n_dict.js` | 6,778 行 / 374,353 bytes | 三语词典（外移） | AH-11 |
 | `hosts/desktop/app_protocol.js` | 3,164 bytes（新） | 渲染层协议 | 记录 |
-| `hosts/desktop/main.js` | 7,509 行 | 主进程 | AH-05 |
+| `hosts/desktop/main.js` | 7,220 行 | 主进程 | AH-05 |
+| `hosts/desktop/ipc/*.js` | 2 文件 / 376 行（`index.js` 装配器 + `wx.js` 域） | 主进程 IPC 域（第 154 轮） | 记录 |
 | `hosts/shared/host_ffi.js` | 29,515 行 | Host FFI | AH-05 |
 | `hosts/desktop/product_surface.js` | 7,401 行 | 产品面 | AH-05 |
 | `hosts/shared/runtime_server.js` | 4,437 行 | Runtime | AH-05 |
@@ -171,6 +172,25 @@ scripts/start-desktop.sh
     `examples/` 只保留被 `prove_felt_loop` F9 依赖的 `L1-L2-L3.md`、`publish-one.md` 并入库；
     `GLOSSARY.md` 同样被 F9 读取，一并入库（此前是未跟踪文件 ⇒ 新克隆上 F9 会挂）。
 
+### 已修复（第 154 轮：主进程 IPC 域可热插拔 —— ipc/ 装配器 + 首个域 wx）
+
+21. `hosts/desktop/ipc/index.js`（新）：主进程 IPC 域装配器 `registerAll(ctx)`，按文件名排
+    序扫描 `ipc/*.js`，逐个调 `mod.register(ctx)`（缺 `register` 直接抛错）；ctx =
+    `{ ipcMain, dataRoot, repoRoot, upsertEnvLocal, fs, path }`。**新增一个 IPC 域 =
+    放一个文件；删文件 = 整个域下线**，不再改 `main.js` 的加载清单，也不再把 100+ 个
+    handler 塞进 7k 行的主入口。
+22. `hosts/desktop/ipc/wx.js`（新，327 行）——第一个域：原 `main.js` 第 4671–4970 行的
+    微信公众号（G-32）全部 handler（`bitbot:wx:*` 10 个）+ `wxMpClient / wxPipeline /
+    wxMask / wxConfigView` 辅助；只依赖 ctx 四个字段，共享模块路径按
+    `../../shared/...`（开发态 `hosts/desktop/ipc` 与打包后 `desktop/ipc` 深度一致）。
+    `main.js` 该段替换为一行 `ipcDomains.registerAll({...})`，7,510 → 7,220 行；
+    AH-05 `mainJsLines` 基线 7510 → 7220；`package.json` `build.files` 补 `ipc/**/*`。
+    真机探针（Electron 37 + `bitbot://`）：`window.bitbot.wx` 10 个方法齐全、
+    `wx.status()` 返回 `ok:true`、`wx.board()` 返回 `ok:true`、无 pageerror。
+    `prove_content_workbench` 的 main 源断言改为读 `main.js + ipc/*.js`（新 helper
+    `readMainSource()`）；结果 142/7，wx 相关断言全过，余 7 项为环境/日期相关的存量红
+    （sandbox 截图、绝对日期等，与本次抽离无关）。
+
 ### 尚未修复 / 后续路线
 
 #### P0（下一迭代优先）
@@ -189,8 +209,10 @@ scripts/start-desktop.sh
 - **拆 `index.html`**（进行中）：三语词典 374KB 已在第 149 轮外移（内联总量降 22.3%）；
   剩余 1.23MB 最大内联块继续按功能外移（命令台、会话、设置等），保持
   `#banner`/`#machine-list`/i18n 契约；每拆一块同步下调 `prove_architecture_health.js` 基线。
-- **拆 `hosts/desktop/main.js`**：窗口/菜单/托盘、IPC 注册、进程启动（daemon、inbound、
-  tunnel）分模块；目标把主进程入口压到编排层。
+- **拆 `hosts/desktop/main.js`**（进行中）：第 154 轮起了 `ipc/` 域装配器 + `wx.js` 样板
+  （165 个 handler → 已出 10 个）；其余域（rooms / llm / secrets / approvals / plugins /
+  pairing / routines / account / github / relay / channel / computer / agents）照同一约定
+  逐个搬出 `ipc/<domain>.js`，目标把主进程入口压到编排层。
 - **拆 `hosts/shared/host_ffi.js`**：按工具域/会话域/审批域分包，保留现有导出面与
   `prove_runtime_parity.js` IPC 清单。
 - **MoonBit 侧**：`cmd/desktop_turn`（约 12.9k 行，`turn_json.mbt` 约 5.9k 行）把产品

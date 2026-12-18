@@ -12,6 +12,18 @@ const { spawnSync } = require("child_process");
 
 const REPO = path.resolve(__dirname, "..");
 const { readUiSource } = require("./lib_ui_source");
+/* 第 154 轮：主进程 IPC 按域拆到 hosts/desktop/ipc/*.js（wx.js 是第一个）。
+   断言 main.js 里有没有某个 handler 的检查，统一读 main.js + ipc/ 下所有域文件。 */
+function readMainSource() {
+  const files = [path.join(REPO, "hosts/desktop/main.js")];
+  const ipcDir = path.join(REPO, "hosts/desktop/ipc");
+  if (fs.existsSync(ipcDir)) {
+    for (const n of fs.readdirSync(ipcDir).filter((f) => f.endsWith(".js")).sort()) {
+      files.push(path.join(ipcDir, n));
+    }
+  }
+  return files.map((f) => fs.readFileSync(f, "utf8")).join("\n");
+}
 const {
   pickLiveContentRoom,
   pickWorkbenchArticle,
@@ -195,7 +207,7 @@ console.log("Content workbench proof");
      ② 渲染端 navigator.clipboard.write 在非用户手势下被拒（Write permission denied）。
      所以正文必须由主进程读文件、主进程写剪贴板，双格式（html 保样式 / text 兜纯文本），
      正文不回渲染端。 */
-  const mainSrc = fs.readFileSync(path.join(REPO, "hosts/desktop/main.js"), "utf8");
+  const mainSrc = readMainSource();
   const preSrc = fs.readFileSync(path.join(REPO, "hosts/desktop/preload.js"), "utf8");
   const deskSrc = readUiSource(REPO);
   const rtSrc = fs.readFileSync(path.join(REPO, "hosts/shared/runtime_server.js"), "utf8");
@@ -286,7 +298,7 @@ function cdpUp() {
 {
   const html = readUiSource(REPO);
   const pre = fs.readFileSync(path.join(REPO, "hosts/desktop/preload.js"), "utf8");
-  const main = fs.readFileSync(path.join(REPO, "hosts/desktop/main.js"), "utf8");
+  const main = readMainSource();
   if (/id="wb-attest"/.test(html) && /wbAttestBtn/.test(html)) ok("A7 工作条有一个「我已在后台发表」键");
   else bad("A7", "缺 #wb-attest 或文案键");
   if (/attBtn\.hidden = !\(art && art\.id && copy\.canAttest\)/.test(html)) ok("A8 只在有稿等人点发表时出现（第二次发表也有入口）");
@@ -707,7 +719,7 @@ function cdpUp() {
 
 {
   /* 三条 design 入口（CLI / 主进程 / 运行时）走同一条「必带首图」的路。 */
-  const mainSrc = fs.readFileSync(path.join(REPO, "hosts/desktop/main.js"), "utf8");
+  const mainSrc = readMainSource();
   const hfSrc = fs.readFileSync(path.join(REPO, "hosts/shared/host_ffi.js"), "utf8");
   const cliSrc = fs.readFileSync(path.join(REPO, "scripts/wx.js"), "utf8");
   const uses = (src) => /ensureLeadImage\(/.test(src);
@@ -1188,7 +1200,7 @@ function cdpUp() {
   } else bad("B94", JSON.stringify({ dl: dl.issues, mm: mm.issues, au }));
 }
 {
-  const main = fs.readFileSync(path.join(REPO, "hosts/desktop/main.js"), "utf8");
+  const main = readMainSource();
   const html = readUiSource(REPO);
   const wires =
     /wechat_handoff"\)\.inlineLocalImages/.test(main) &&
@@ -1219,7 +1231,7 @@ function cdpUp() {
 {
   const html = readUiSource(REPO);
   const pre = fs.readFileSync(path.join(REPO, "hosts/desktop/preload.js"), "utf8");
-  const main = fs.readFileSync(path.join(REPO, "hosts/desktop/main.js"), "utf8");
+  const main = readMainSource();
   const css = fs.readFileSync(path.join(REPO, "hosts/desktop/ui_components.css"), "utf8");
 
   if (['id="wb-piece"', 'id="wb-thumb"', 'id="wb-piece-title"', 'id="wb-piece-why"'].every((x) => html.includes(x))) {
@@ -1258,7 +1270,7 @@ function cdpUp() {
 /* ── B· 回填栏的三处接线（静态） ───────────────────────────────── */{
   const html = readUiSource(REPO);
   const pre = fs.readFileSync(path.join(REPO, "hosts/desktop/preload.js"), "utf8");
-  const main = fs.readFileSync(path.join(REPO, "hosts/desktop/main.js"), "utf8");
+  const main = readMainSource();
   const css = fs.readFileSync(path.join(REPO, "hosts/desktop/ui_components.css"), "utf8");
   if (/id="wb-metrics"/.test(html) && /id="wb-read"/.test(html) && /id="wb-read-save"/.test(html)) {
     ok("B8 条子上有「阅读数 + 记下」一栏（不开弹框、不跳页）");
@@ -1408,7 +1420,7 @@ function cdpUp() {
 /* ── B100 · 界面这一栏的接线（静态） ─────────────────────────── */
 {
   const html = readUiSource(REPO);
-  const main = fs.readFileSync(path.join(REPO, "hosts/desktop/main.js"), "utf8");
+  const main = readMainSource();
   const pre = fs.readFileSync(path.join(REPO, "hosts/desktop/preload.js"), "utf8");
   const css = fs.readFileSync(path.join(REPO, "hosts/desktop/ui_components.css"), "utf8");
   const noNumberInput = !/id="wb-read"[^>]*type="number"/.test(html);

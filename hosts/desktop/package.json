@@ -32,6 +32,7 @@
           "app_protocol.js",
           "app_main.js",
           "features/**/*",
+          "ipc/**/*",
           "index.html",
           "machine_list.js",
           "i18n_dict.js",
