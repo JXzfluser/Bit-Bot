@@ -140,7 +140,6 @@
   "devDependencies": {
     "@electron/notarize": "^2.3.0",
     "electron": "^37.10.3",
-    "electron-builder": "^25.1.8",
     "playwright-core": "^1.49.1"
   },
   "dependencies": {

@@ -244,8 +244,12 @@ cd "$DESKTOP"
 if [[ ! -d node_modules/electron ]]; then
   npm install
 fi
+# 打包工具按需安装，不进 devDependencies（P0-3 依赖分家）：electron-builder 连同
+# app-builder-bin / 7zip-bin / typescript 等传递依赖约 290MB，只在打包这一刻用得上，
+# `npm ci` 装开发环境时白背。--no-save 是刻意的：别让一次打包顺手改脏 package.json /
+# package-lock.json（它们由人改）。
 if [[ ! -d node_modules/electron-builder ]]; then
-  npm install --save-dev electron-builder@^25.1.8
+  npm install --no-save --package-lock=false --no-audit --no-fund electron-builder@^25.1.8
 fi
 
 PACK_TARGET="${BITBOT_PACK_TARGET:-dir}"

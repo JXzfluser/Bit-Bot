@@ -147,3 +147,9 @@ deliverable.md
 
 .wrangler/
 site/.wrangler/
+
+# Local brainstorming companion mockups
+.superpowers/
+
+# Harness 报告截图（约 40MB，可再生的运行产物，不进版本库；本地保留）
+/harness/reports/shots/
