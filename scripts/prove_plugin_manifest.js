@@ -15,6 +15,7 @@
 
 const fs = require("fs");
 const { readUiSource } = require("./lib_ui_source"); /* 第 151 轮：主脚本外移到 app_main.js 后，按界面源文本断言统一读合并源 */
+const { readMainSource } = require("./lib_main_source"); /* 第 156 轮：插件域 handler 拆到 ipc/plugins.js 后合并读 */
 const os = require("os");
 const path = require("path");
 const pm = require(path.resolve(__dirname, "../hosts/shared/plugin_manifest"));
@@ -125,7 +126,7 @@ function main() {
   const pluginKeys = (preload.match(/^  plugins: \{/gm) || []).length;
   check(pluginKeys === 1, "T26 preload has one plugins namespace", String(pluginKeys));
   check(/manifest:\s*\{/.test(preload) && /list:\s*\(\)\s*=>\s*ipcRenderer\.invoke\("bitbot:plugins"/.test(preload), "T27 preload keeps MCP list and adds manifest.list");
-  const mainSrc = fs.readFileSync(path.join(ROOT, "hosts/desktop/main.js"), "utf8");
+  const mainSrc = readMainSource(ROOT);
   check(mainSrc.includes('ipcMain.handle("bitbot:plugins:pick"'), "T28 directory picker IPC exists");
   const html = readUiSource(ROOT);
   check(html.includes('id="ca-local-install"') && html.includes('caLocalTitle: "本地插件包"') && html.includes("plugins.manifest.install"), "T29 local plugin UI is wired");

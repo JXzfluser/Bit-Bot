@@ -18,6 +18,7 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const { readUiSource } = require("./lib_ui_source");
+const { readMainSource } = require("./lib_main_source"); /* 第 156 轮：助理包 handler 拆到 ipc/agents.js 后合并读 */
 const pm = require(path.resolve(__dirname, "../hosts/shared/plugin_manifest"));
 const ap = require(path.resolve(__dirname, "../hosts/shared/assistant_pack"));
 
@@ -146,7 +147,7 @@ function main() {
   /* 5) 四处接线 */
   const rt = fs.readFileSync(path.join(ROOT, "hosts/shared/runtime_server.js"), "utf8");
   check(/methods\.set\("assistant\.packs",\s*\{\s*write:\s*false/.test(rt) && rt.includes('require("./assistant_pack")'), "E1 runtime method assistant.packs is read-only");
-  const mainSrc = fs.readFileSync(path.join(ROOT, "hosts/desktop/main.js"), "utf8");
+  const mainSrc = readMainSource(ROOT);
   check(mainSrc.includes('ipcMain.handle("bitbot:assistant:packs"') && mainSrc.includes('require("../shared/assistant_pack")'), "E2 main IPC handler wired");
   const preload = fs.readFileSync(path.join(ROOT, "hosts/desktop/preload.js"), "utf8");
   check(/"bitbot:assistant:packs": "assistant\.packs"/.test(preload) && /assistant:\s*\{\s*packs:\s*\(\)\s*=>\s*invoke\("bitbot:assistant:packs"\)/.test(preload), "E3 preload channel+API wired");

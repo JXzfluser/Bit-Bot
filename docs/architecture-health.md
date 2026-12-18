@@ -15,8 +15,8 @@
 | 单个最大内联 `<script>` | 780 bytes | 渲染层 | AH-04 |
 | `hosts/desktop/i18n_dict.js` | 6,778 行 / 374,353 bytes | 三语词典（外移） | AH-11 |
 | `hosts/desktop/app_protocol.js` | 3,164 bytes（新） | 渲染层协议 | 记录 |
-| `hosts/desktop/main.js` | 6,873 行（136 个 handler） | 主进程 | AH-05 |
-| `hosts/desktop/ipc/*.js` | 9 文件 / 887 行（装配器 + 8 个域 / 30 个 handler） | 主进程 IPC 域（第 154/155 轮） | AH-12 |
+| `hosts/desktop/main.js` | 6,239 行（112 个 handler） | 主进程 | AH-05 |
+| `hosts/desktop/ipc/*.js` | 13 文件 / 1,606 行（装配器 + 12 个域 / 54 个 handler） | 主进程 IPC 域（第 154–156 轮） | AH-12 |
 | `hosts/shared/host_ffi.js` | 29,515 行 | Host FFI | AH-05 |
 | `hosts/desktop/product_surface.js` | 7,401 行 | 产品面 | AH-05 |
 | `hosts/shared/runtime_server.js` | 4,437 行 | Runtime | AH-05 |
@@ -218,6 +218,30 @@ scripts/start-desktop.sh
     `prove_gp161` 13/0、`prove_gp158` 11/0、`prove_content_workbench` 142/7（余 7 项为环境存量红）、
     `prove_llm_budget` 14/1（T14 为存量红）。
 
+### 已修复（第 156 轮：IPC 域第二批 —— agents / plugins / issue_desk / github）
+
+26. 再抽 4 个域（24 个 handler），累计 12 个域 / 54 / 166 个 handler：
+    - `ipc/agents.js`（14）：tasks:list、rooms:task:reassign / steer、activity:list、
+      agents:state / workspace / workspace:ensure / memory、artifacts / artifacts:reviewByBot、
+      prompts、llm:budget、dags、assistant:packs。10 个共享数据模块（agentActivity /
+      agentState / agentWorkspace / artifactGraph / promptRegistry / llmBudget / agentMemory /
+      taskDag / assistantPack）的 require 一并下沉到域文件（`../../shared/...`），main.js
+      去掉这 9 个顶层依赖（assistantPack 仍留 main，供编排侧使用）。
+    - `ipc/plugins.js`（5）：plugins:pick、plugins（manifest 安装/授权/启用/卸载/审计）、
+      plugins:list / toolToggle / op（MCP 面板）；pluginManifest require 下沉。
+    - `ipc/issue_desk.js`（1 + `issueDeskRunCli` 辅助，130 行）：需求台本地兜底 spawn
+      scripts/issue_loop.js；模块内 `..` 路径按 ipc/ 层级改为三级回根。
+    - `ipc/github.js`（4 + GH 辅助 155 行）：github:status / repos / createIssue（自动建群）/
+      createPR；GH_CANDIDATES / resolveGhBin / ghExec / devTeamMembers 同块搬入。
+    `main.js` 6,873 → **6,239 行**（7510 → 6239，-16.9%）；AH-05 基线收紧到 6239。
+27. 门禁解耦：`prove_plugin_manifest`、`prove_assistant_pack` 改读 `readMainSource(ROOT)`；
+    其余受影响门禁不变（`prove_llm_budget` 已在上轮迁移）。真机探针（Electron + `bitbot://`）：
+    tasks.list / activity.list / agents.state / artifacts.list / prompts.list / memory.list /
+    dags.list / assistant.packs / plugins.manifest.list / plugins.list / github.status 均
+    `ok:true`；plugins.op 缺参、issueDesk 未知方法返回预期拒绝；无 pageerror。
+    验证：`prove_architecture_health` **23/0**（AH-12 现在检查 12 个域）、
+    `prove_assistant_pack` 57/0、`prove_plugin_manifest` 28/1（T27 为存量红）。
+
 ### 尚未修复 / 后续路线
 
 #### P0（下一迭代优先）
@@ -236,10 +260,11 @@ scripts/start-desktop.sh
 - **拆 `index.html`**（进行中）：三语词典 374KB 已在第 149 轮外移（内联总量降 22.3%）；
   剩余 1.23MB 最大内联块继续按功能外移（命令台、会话、设置等），保持
   `#banner`/`#machine-list`/i18n 契约；每拆一块同步下调 `prove_architecture_health.js` 基线。
-- **拆 `hosts/desktop/main.js`**（进行中）：第 154 轮起了 `ipc/` 域装配器 + `wx.js` 样板
-  （165 个 handler → 已出 10 个）；其余域（rooms / llm / secrets / approvals / plugins /
-  pairing / routines / account / github / relay / channel / computer / agents）照同一约定
-  逐个搬出 `ipc/<domain>.js`，目标把主进程入口压到编排层。
+- **拆 `hosts/desktop/main.js`**（进行中）：第 154–156 轮起了 `ipc/` 域装配器并搬出 12 个域
+  （166 个 handler → 已出 54 个，main.js 7510 → 6239 行）；剩余 112 个 handler 里，能直搬的
+  还有 `ota/account/product/plugins` 相关残段、`media/attachments/screenshot`、`secrets`
+  等；耦合重的是 `sessions/bots/rooms/approvals/pairing-relay-channel`，需要先把内部状态
+  收进子模块或 ctx getter。目标是主进程入口只留编排。
 - **拆 `hosts/shared/host_ffi.js`**：按工具域/会话域/审批域分包，保留现有导出面与
   `prove_runtime_parity.js` IPC 清单。
 - **MoonBit 侧**：`cmd/desktop_turn`（约 12.9k 行，`turn_json.mbt` 约 5.9k 行）把产品

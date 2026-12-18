@@ -7,7 +7,6 @@
  * 约定见 ipc/index.js：只依赖 ctx 传进来的东西，不 require main.js，也不碰 main.js 的局部状态。
  */
 const fs = require("fs");
-const path = require("path");
 
 function register(ctx) {
   const ipcMain = ctx.ipcMain;
