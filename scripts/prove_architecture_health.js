@@ -37,7 +37,7 @@ const read = (rel) => fs.readFileSync(path.join(REPO, rel), "utf8");
 
 /* ---- 高水位基线（只许下调；上调须在 PR 说明拆分计划）---- */
 const BASELINE = {
-  mainJsLines: 7220,
+  mainJsLines: 6873,
   hostFfiLines: 29515,
   productSurfaceLines: 7401,
   runtimeServerLines: 4437,
@@ -409,6 +409,43 @@ async function main() {
         if (same && sample) ok(`AH-11a 外置词典三语键集一致（各 ${sets[0].length} 键，appTitle 三语齐全）`);
         else bad("AH-11a 外置词典三语键集/样例不对", JSON.stringify({ same, sample, counts: sets.map((x) => x.length) }));
       }
+    }
+  }
+
+  /* ---- AH-12 主进程 IPC 域热插拔（第 154/155 轮）：ipc/<domain>.js 导出 register(ctx)，
+        通道名跨 main.js + ipc/*.js 不重复（重复注册在真机上会报 second handler）。 ---- */
+  {
+    const ipcDir = path.join(REPO, "hosts/desktop/ipc");
+    if (!fs.existsSync(ipcDir)) {
+      bad("AH-12 缺 hosts/desktop/ipc/ 装配目录", ipcDir);
+    } else {
+      const domainFiles = fs.readdirSync(ipcDir).filter((f) => f.endsWith(".js") && f !== "index.js").sort();
+      const files = ["hosts/desktop/main.js"].concat(domainFiles.map((f) => "hosts/desktop/ipc/" + f));
+      const badDomains = [];
+      for (const rel of files.slice(1)) {
+        try {
+          delete require.cache[require.resolve(path.join(REPO, rel))];
+          const mod = require(path.join(REPO, rel));
+          if (!mod || typeof mod.register !== "function") badDomains.push(rel);
+        } catch (e) {
+          badDomains.push(rel + ":" + String((e && e.message) || e).slice(0, 60));
+        }
+      }
+      if (badDomains.length) bad("AH-12 每个 ipc 域都要导出 register(ctx)", badDomains.join(" | "));
+      else ok(`AH-12 ipc/ 下 ${files.length - 1} 个域文件都可被装配（export register(ctx)）`);
+
+      const seen = new Map();
+      for (const rel of files) {
+        const src = rel === "hosts/desktop/main.js" ? read(rel) : fs.readFileSync(path.join(REPO, rel), "utf8");
+        for (const m of src.matchAll(/ipcMain\.handle\(\s*"(bitbot:[^"]+)"/g)) {
+          if (!seen.has(m[1])) seen.set(m[1], []);
+          seen.get(m[1]).push(rel);
+        }
+      }
+      const dups = [...seen].filter(([, where]) => where.length > 1);
+      if (seen.size < 100) bad("AH-12 通道扫描数骤降（扫描坏了？）", String(seen.size));
+      else if (dups.length) bad("AH-12 通道重复注册", JSON.stringify(dups.slice(0, 4)));
+      else ok(`AH-12 主进程通道 ${seen.size} 个跨 main.js + ipc/*.js 无重复`);
     }
   }
 

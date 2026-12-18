@@ -15,8 +15,8 @@
 | 单个最大内联 `<script>` | 780 bytes | 渲染层 | AH-04 |
 | `hosts/desktop/i18n_dict.js` | 6,778 行 / 374,353 bytes | 三语词典（外移） | AH-11 |
 | `hosts/desktop/app_protocol.js` | 3,164 bytes（新） | 渲染层协议 | 记录 |
-| `hosts/desktop/main.js` | 7,220 行 | 主进程 | AH-05 |
-| `hosts/desktop/ipc/*.js` | 2 文件 / 376 行（`index.js` 装配器 + `wx.js` 域） | 主进程 IPC 域（第 154 轮） | 记录 |
+| `hosts/desktop/main.js` | 6,873 行（136 个 handler） | 主进程 | AH-05 |
+| `hosts/desktop/ipc/*.js` | 9 文件 / 887 行（装配器 + 8 个域 / 30 个 handler） | 主进程 IPC 域（第 154/155 轮） | AH-12 |
 | `hosts/shared/host_ffi.js` | 29,515 行 | Host FFI | AH-05 |
 | `hosts/desktop/product_surface.js` | 7,401 行 | 产品面 | AH-05 |
 | `hosts/shared/runtime_server.js` | 4,437 行 | Runtime | AH-05 |
@@ -190,6 +190,33 @@ scripts/start-desktop.sh
     `prove_content_workbench` 的 main 源断言改为读 `main.js + ipc/*.js`（新 helper
     `readMainSource()`）；结果 142/7，wx 相关断言全过，余 7 项为环境/日期相关的存量红
     （sandbox 截图、绝对日期等，与本次抽离无关）。
+
+### 已修复（第 155 轮：IPC 域批量热插拔 —— 再抽 7 个域 + 通道唯一性门禁）
+
+23. 新增 7 个 IPC 域并统一走 `ipc/index.js` 自动装配（只通过 ctx 依赖，不碰 main.js 局部状态）：
+    - `ipc/routines.js`（3 个 handler：routines:list / op / lifecycle，GP-154/158/161）
+    - `ipc/computer.js`（3：computer:state / frame / takeover）
+    - `ipc/usage.js`（2：usage:week / voice:ingest）
+    - `ipc/notify.js`（2：notify:turn / badge:set；窗口用 ctx.getMainWindow() 现取，不缓存旧引用）
+    - `ipc/autostart.js`（2：autostart:get / set）
+    - `ipc/daemon.js`（2：daemon:status / ensure；守护子进程/兜底定时器走 ctx getter 现取）
+    - `ipc/llm.js`（6：llm:status / models / catalog / upsertProvider / saveSampling / test）
+    `main.js` 7,220 → **6,873 行**（7510 → 6873，累计抽出 30 / 166 个 handler）；AH-05 基线同步收紧到 6873。
+    `ipc/index.js` 装配 ctx 扩为 `{ipcMain, app, dataRoot, repoRoot, upsertEnvLocal, desktopEnvLocal,
+    ffi, runner, surface, broadcast, productDebugRe, Notification, getMainWindow, getDaemonChild,
+    hasDesktopSweep, autostartEnabled, applyLoginItem, readDaemonStatus, ensureRoutineDaemon,
+    syncWakeSource, routineDaemonAlive, fs, path}`。
+24. 真机探针（Electron 37 + `bitbot://`）：`routines.list({all:true})`、`computer.state()`、
+    `usage.week()`、`daemon.status()`、`autostart.get()`、`llmStatus()`、`badge.set(0)` 全部
+    返回 `ok:true`；`voice.ingest({wav_b64:""})` / `routines.lifecycle(空)` 返回预期拒绝；
+    无 pageerror。
+25. 门禁解耦：新增 `scripts/lib_main_source.js`（`readMainSource(repo)` = main.js + `ipc/*.js`
+    按名排序），迁移 `prove_gp161_routine_remove`、`prove_gp158_routine_pause`、
+    `prove_llm_budget`、`prove_content_workbench`（其本地 helper 也收敛到该库）。
+    `prove_architecture_health` 新增 **AH-12**：每个 ipc 域必须导出 `register(ctx)`（8/8），
+    通道名跨 main.js + ipc/*.js 唯一（166 个、0 重复）；结果 **23/0**。
+    `prove_gp161` 13/0、`prove_gp158` 11/0、`prove_content_workbench` 142/7（余 7 项为环境存量红）、
+    `prove_llm_budget` 14/1（T14 为存量红）。
 
 ### 尚未修复 / 后续路线
 

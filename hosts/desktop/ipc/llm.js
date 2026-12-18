@@ -1,0 +1,130 @@
+"use strict";
+
+/**
+ * ipc/llm.js — 大模型供应商配置 / 模型目录 / 采样参数 / 连通性测试 IPC 域。
+ *
+ * 第 155 轮从 hosts/desktop/main.js 抽出的 IPC 域；由 ipc/index.js 的 registerAll(ctx) 自动装配。
+ * 约定见 ipc/index.js：只依赖 ctx 传进来的东西，不 require main.js，也不碰 main.js 的局部状态。
+ */
+const fs = require("fs");
+const path = require("path");
+
+function register(ctx) {
+  const ipcMain = ctx.ipcMain;
+  const ffi = ctx.ffi;
+  const app = ctx.app;
+  const DESKTOP_ENV_LOCAL = ctx.desktopEnvLocal;
+
+ipcMain.handle("bitbot:llm:status", async () => {
+  try {
+    const cfg = ffi.resolveLlmConfig();
+    return {
+      ok: true,
+      provider_id: cfg.provider_id,
+      label: cfg.label,
+      model: cfg.model,
+      base_url: cfg.base_url,
+      temperature: cfg.temperature,
+      max_tokens: cfg.max_tokens || 0,
+      key_configured: Boolean(cfg.key_configured),
+      key_source: cfg.key_source,
+      env_local_hint: app.isPackaged ? DESKTOP_ENV_LOCAL : "hosts/desktop/.env.local",
+      pretend_ready: false,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      error: String(err && err.message ? err.message : err),
+      pretend_ready: false,
+    };
+  }
+});
+
+/**
+ * 列出一家 provider 能聊的模型。
+ * 为什么要这条 IPC：/v1/models 是每个 OpenAI 兼容端点都有的能力，但以前界面
+ * 只有目录里那一个 model 字段 ⇒ 用户以为「就一个模型」。
+ * force=true 是界面上的「刷新」，绕过 6 小时缓存。
+ */
+ipcMain.handle("bitbot:llm:models", async (_e, payload) => {
+  const provider = String((payload && payload.provider) || "").trim();
+  const force = Boolean(payload && payload.force);
+  try {
+    if (typeof ffi.llmProviderModels !== "function") {
+      return { ok: false, provider_id: provider, models: [], residual: "host_too_old" };
+    }
+    return await ffi.llmProviderModels(provider, { force });
+  } catch (err) {
+    return {
+      ok: false,
+      provider_id: provider,
+      models: [],
+      residual: String((err && err.message) || err),
+    };
+  }
+});
+
+ipcMain.handle("bitbot:llm:catalog", async () => {
+  try {
+    if (typeof ffi.listLlmCatalog === "function") {
+      return ffi.listLlmCatalog();
+    }
+    const cfg = ffi.resolveLlmConfig();
+    return {
+      ok: true,
+      active: {
+        provider_id: cfg.provider_id,
+        label: cfg.label,
+        model: cfg.model,
+        key_configured: Boolean(cfg.key_configured),
+      },
+      providers: [],
+      pretend_ready: false,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      error: String(err && err.message ? err.message : err),
+      pretend_ready: false,
+    };
+  }
+});
+
+/** 保存自定义 OpenAI 兼容端点到 providers.json（可出现在模型切换菜单）。 */
+ipcMain.handle("bitbot:llm:upsertProvider", async (_e, payload) => {
+  try {
+    if (typeof ffi.upsertLlmProvider !== "function") {
+      return { ok: false, error: "host_too_old" };
+    }
+    return ffi.upsertLlmProvider(payload || {});
+  } catch (err) {
+    return { ok: false, error: String(err && err.message ? err.message : err) };
+  }
+});
+
+/** 持久化 temperature / max_tokens 到 active.json。 */
+ipcMain.handle("bitbot:llm:saveSampling", async (_e, payload) => {
+  try {
+    if (typeof ffi.saveLlmSampling !== "function") {
+      return { ok: false, error: "host_too_old" };
+    }
+    return ffi.saveLlmSampling(payload || {});
+  } catch (err) {
+    return { ok: false, error: String(err && err.message ? err.message : err) };
+  }
+});
+
+/** 测连通：GET {base}/models（通用 OpenAI 兼容）。 */
+ipcMain.handle("bitbot:llm:test", async (_e, payload) => {
+  try {
+    if (typeof ffi.testLlmConnection !== "function") {
+      return { ok: false, error: "host_too_old" };
+    }
+    return await ffi.testLlmConnection(payload || {});
+  } catch (err) {
+    return { ok: false, error: String(err && err.message ? err.message : err) };
+  }
+});
+}
+
+module.exports = { register };

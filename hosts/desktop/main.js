@@ -4052,384 +4052,20 @@ ipcMain.handle("bitbot:rooms:orchestrate", async (_e, payload) => {
   }
 });
 
-/* GP-154「定时任务在群内部」— 群资料面板的定时任务读写口。
- * 两个设计约束：
- *  1) 写侧不新造调度语义。添加按钮只是把「每天9点…」这类自然语言交给内核，
- *     由内核产出 routine_schedule 效果，再走 executeHostEffects —— 与聊天里
- *     说一句话建的定时任务是同一条路，排程/5 分钟下限/诚实拒绝全都共用。
- *  2) room_id 是可选新字段，只加在 Host 侧的 routine 行上；老行不动，
- *     内核的 effect 三元组（id|cron|prompt）与 IPC 既有契约都不改。 */
-ipcMain.handle("bitbot:routines:list", async (_e, payload) => {
-  const roomId = String((payload && payload.roomId) || "");
-  try {
-    /* 第 106 轮（走查 P0-5）：{all:true} 读全部（含 room_id 为空 / Bot 级任务），
-       指挥台「自动化」用它把 host 级任务也算进「全部 N 条」。 */
-    if (payload && payload.all === true) return ffi.listAllRoutines();
-    return ffi.listRoomRoutines(roomId);
-  } catch (err) {
-    return {
-      ok: false,
-      error: String((err && err.message) || err),
-      room_id: roomId,
-      routines: [],
-    };
-  }
-});
+/* IPC 域 routines → hosts/desktop/ipc/routines.js（第 155 轮抽出） */
 
-ipcMain.handle("bitbot:routines:op", async (_e, payload) => {
-  const text = String((payload && payload.text) || "").trim();
-  const roomId = String((payload && payload.roomId) || "");
-  if (!text) return { ok: false, error: "empty_request", reply: "" };
-  if (!roomId) return { ok: false, error: "room_required", reply: "" };
-  const startedAt = Date.now();
-  // 先记住这个群现在有哪些定时任务：回执之后要用「真落盘了吗」来判，
-  // 而不是照抄内核那句乐观回执（GP-153 的拒绝路径就长在这里）。
-  let baseline = null;
-  try {
-    const pre = ffi.listRoomRoutines(roomId);
-    baseline = new Map(
-      ((pre && pre.routines) || []).map((r) => [String(r.id || ""), String(r.updated_at || "")]),
-    );
-  } catch (_) {
-    baseline = null;
-  }
-  let turn;
-  try {
-    turn = await runner.runTurn(text, {
-      botId: String((payload && payload.botId) || ""),
-      sessionId: String((payload && payload.sessionId) || "room-" + roomId),
-      roomId,
-    });
-  } catch (err) {
-    return { ok: false, error: String((err && err.message) || err), reply: "" };
-  }
-  const msgs = (turn && Array.isArray(turn.messages)) ? turn.messages : [];
-  // 施工说明与环境变量名不进面板：与落库/渲染同一形状规则（GP-148）。
-  const assistantText = msgs
-    .filter((m) => m && m.role === "assistant" && !PRODUCT_DEBUG_RE.test(String(m.text || "")))
-    .map((m) => String(m.text));
-  const failed = turn && turn.ok === false;
-  // 没建成时不能回一句「已建定时任务」——内核的回执是乐观文案，Host 被
-  // GP-138/GP-153 拒绝时行根本不存在。真值只认落盘：新增行，或已有行的
-  // updated_at 被这次写入推前了。
-  let stored = null;
-  try {
-    const listed = ffi.listRoomRoutines(roomId);
-    const rowsNow = (listed && listed.routines) || [];
-    if (baseline) {
-      stored =
-        rowsNow.find((r) => {
-          const key = String(r && r.id || "");
-          if (!baseline.has(key)) return true;
-          return String((r && r.updated_at) || "") !== String(baseline.get(key) || "");
-        }) || null;
-    }
-    // 读不到基线时不能用「有行」当证据 —— 那些行可能本来就在。
-  } catch (_) {
-    stored = null;
-  }
-  // 被拒时把 Host 自己写下的 refuse 快照原因带回去，渲染层据此说人话。
-  let refuseError = "";
-  if (!stored && !failed) {
-    try {
-      const dir = path.join(DATA_ROOT, "routines");
-      const recent = fs
-        .readdirSync(dir)
-        .filter((f) => /^refuse-.*\.json$/.test(f))
-        .map((f) => ({ f, m: fs.statSync(path.join(dir, f)).mtimeMs }))
-        .sort((a, b) => b.m - a.m)[0];
-      if (recent && recent.m >= startedAt) {
-        const j = JSON.parse(fs.readFileSync(path.join(dir, recent.f), "utf8"));
-        refuseError = String((j && j.error) || "");
-      }
-    } catch (_) {
-      /* 读不到 refuse 快照就只报 not_stored，不猜原因 */
-    }
-  }
-  const reply = failed || !stored ? "" : assistantText.join("\n");
-  broadcast("bitbot:routines-changed", { ok: true, room_id: roomId });
-  return {
-    ok: Boolean(stored),
-    scheduled: Boolean(stored),
-    reply,
-    routine: stored || null,
-    room_id: roomId,
-    error: failed
-      ? String((turn && turn.error) || "turn_failed")
-      : stored
-        ? null
-        : refuseError || "not_stored",
-  };
-});
+/* IPC 域 computer → hosts/desktop/ipc/computer.js（第 155 轮抽出） */
 
-/* GP-158：群资料面板的「暂停 / 继续」。
- * 只把 Host 已有的 routine_pause / routine_resume 能力接到界面，不新建第二条
- * 改库路径：归属校验、存在性校验、真值回执都在 ffi.routineLifecycle 里做。
- * 成功才广播 routines-changed —— 失败时重绘只会把「已暂停」显示成没发生。 */
-ipcMain.handle("bitbot:routines:lifecycle", async (_e, payload) => {
-  const roomId = String((payload && payload.roomId) || "");
-  const id = String((payload && payload.id) || "");
-  const action = String((payload && payload.action) || "");
-  try {
-    const res = ffi.routineLifecycle({ roomId, id, action });
-    if (res && res.ok) broadcast("bitbot:routines-changed", { ok: true, room_id: roomId });
-    return res;
-  } catch (err) {
-    return { ok: false, error: String((err && err.message) || err), room_id: roomId };
-  }
-});
+/* IPC 域 usage → hosts/desktop/ipc/usage.js（第 155 轮抽出） */
 
-ipcMain.handle("bitbot:computer:state", async () => {
-  try {
-    return { ok: true, computer: surface.loadComputer() };
-  } catch (err) {
-    return { ok: false, error: String(err && err.message ? err.message : err), computer: null };
-  }
-});
-
-ipcMain.handle("bitbot:computer:frame", async (_e, opts) => {
-  try {
-    const botId = (opts && opts.bot_id) || "agent-bit";
-    const comp = surface.loadComputer();
-    const screen = (comp.screens && comp.screens[botId]) || null;
-    const framePath = screen && screen.frame_path ? screen.frame_path : null;
-    if (!framePath || !fs.existsSync(framePath)) {
-      return { ok: false, residual: screen && screen.residual ? screen.residual : "no_frame", frame_path: null, data_url: null };
-    }
-    const buf = fs.readFileSync(framePath);
-    const b64 = buf.toString("base64");
-    return { ok: true, frame_path: framePath, data_url: "data:image/png;base64," + b64, at: screen.updated_at || null };
-  } catch (err) {
-    return { ok: false, error: String(err && err.message ? err.message : err), residual: "frame_error" };
-  }
-});
-
-ipcMain.handle("bitbot:computer:takeover", async (_e, opts) => {
-  try {
-    const action = String((opts && opts.action) || "");
-    if (action === "begin") return surface.beginTakeover(String(opts.bot_id || "agent-bit"), String(opts.reason || ""));
-    if (action === "end") return surface.endTakeover();
-    return { ok: false, error: "action must be begin|end" };
-  } catch (err) {
-    return { ok: false, error: String(err && err.message ? err.message : err) };
-  }
-});
-
-ipcMain.handle("bitbot:usage:week", async () => {
-  try {
-    return { ok: true, usage: surface.weekView() };
-  } catch (err) {
-    return { ok: false, error: String(err && err.message ? err.message : err) };
-  }
-});
-
-ipcMain.handle("bitbot:voice:ingest", async (_e, payload) => {
-  // Wave G: store the real recording on Host disk; no STT in sandbox → transcript stays null (never faked).
-  try {
-    const b64 = String((payload && payload.wav_b64) || "");
-    if (!b64) return { ok: false, error: "empty wav", residual: "empty_recording" };
-    const dir = path.join(DATA_ROOT, "desktop", "voice");
-    fs.mkdirSync(dir, { recursive: true });
-    const wavPath = path.join(dir, "voice-" + Date.now().toString(36) + ".wav");
-    fs.writeFileSync(wavPath, Buffer.from(b64, "base64"));
-    return {
-      ok: true,
-      wav_path: wavPath,
-      bytes: fs.statSync(wavPath).size,
-      transcript: null,
-      residual: "no_stt",
-      pretend_transcript: false,
-    };
-  } catch (err) {
-    return { ok: false, error: String(err && err.message ? err.message : err), residual: "voice_error" };
-  }
-});
-
-ipcMain.handle("bitbot:notify:turn", async (_e, payload) => {
-  try {
-    const p = payload || {};
-    const botId = String(p.bot_id || "agent-bit");
-    const wrap = surface.getSettings();
-    const st = (wrap && wrap.settings) || wrap || {};
-    const notifyOn = !st.notify ? true : st.notify[botId] !== false;
-    const win = mainWindow;
-    const focused = Boolean(win && !win.isDestroyed() && win.isFocused() && win.isVisible());
-    // GP-80: focus-suppression + per-bot toggle (never notify when window is frontmost).
-    if (!notifyOn || focused || !Notification.isSupported()) {
-      return { ok: true, shown: false, reason: !notifyOn ? "bot_notify_off" : focused ? "window_focused" : "unsupported" };
-    }
-    const n = new Notification({ title: String(p.title || "Bit Bot"), body: String(p.body || "").slice(0, 200) });
-    n.on("click", () => {
-      if (win && !win.isDestroyed()) {
-        win.show();
-        win.focus();
-      }
-      broadcast("bitbot:focus-session", { session_id: p.session_id || null, bot_id: botId });
-    });
-    n.show();
-    return { ok: true, shown: true };
-  } catch (err) {
-    return { ok: false, error: String(err && err.message ? err.message : err), shown: false };
-  }
-});
-
-ipcMain.handle("bitbot:badge:set", async (_e, n) => {
-  try {
-    const count = Number(n) || 0;
-    const supported = app.setBadgeCount ? app.setBadgeCount(count) : false;
-    return { ok: true, count, set: Boolean(supported), platform: process.platform };
-  } catch (err) {
-    return { ok: false, error: String(err && err.message ? err.message : err) };
-  }
-});
+/* IPC 域 notify → hosts/desktop/ipc/notify.js（第 155 轮抽出） */
 
 
-ipcMain.handle("bitbot:autostart:get", async () => {
-  const settings = app.getLoginItemSettings();
-  return {
-    ok: true,
-    openAtLogin: Boolean(settings.openAtLogin),
-    wasOpenedAtLogin: Boolean(settings.wasOpenedAtLogin),
-    configured: AUTOSTART_ENABLED,
-  };
-});
+/* IPC 域 autostart → hosts/desktop/ipc/autostart.js（第 155 轮抽出） */
 
-ipcMain.handle("bitbot:autostart:set", async (_e, enabled) => {
-  return applyLoginItem(Boolean(enabled));
-});
+/* IPC 域 daemon → hosts/desktop/ipc/daemon.js（第 155 轮抽出） */
 
-ipcMain.handle("bitbot:daemon:status", async () => {
-  const st = readDaemonStatus();
-  return {
-    ...st,
-    child_pid: routineDaemonChild && !routineDaemonChild.killed
-      ? routineDaemonChild.pid
-      : null,
-    /* 第 137 轮（G-07）：界面黄条只认这两个实时值，不拿 daemon-status.json 里
-       可能过期的 daemon:true 唬人；GP-170 桌面兜底扫描也开着时任务照样按时跑，
-       黄条只在「守护没起 + 桌面兜底也停了」才报。 */
-    alive: routineDaemonAlive(),
-    desktop_sweep: Boolean(desktopSweepTimer),
-  };
-});
-
-ipcMain.handle("bitbot:daemon:ensure", async () => {
-  const res = ensureRoutineDaemon({ manual: true });
-  // 手动拉起 daemon 之后重新分工：daemon 在跑就不再让主进程定时器抢。
-  syncWakeSource();
-  return res;
-});
-
-ipcMain.handle("bitbot:llm:status", async () => {
-  try {
-    const cfg = ffi.resolveLlmConfig();
-    return {
-      ok: true,
-      provider_id: cfg.provider_id,
-      label: cfg.label,
-      model: cfg.model,
-      base_url: cfg.base_url,
-      temperature: cfg.temperature,
-      max_tokens: cfg.max_tokens || 0,
-      key_configured: Boolean(cfg.key_configured),
-      key_source: cfg.key_source,
-      env_local_hint: app.isPackaged ? DESKTOP_ENV_LOCAL : "hosts/desktop/.env.local",
-      pretend_ready: false,
-    };
-  } catch (err) {
-    return {
-      ok: false,
-      error: String(err && err.message ? err.message : err),
-      pretend_ready: false,
-    };
-  }
-});
-
-/**
- * 列出一家 provider 能聊的模型。
- * 为什么要这条 IPC：/v1/models 是每个 OpenAI 兼容端点都有的能力，但以前界面
- * 只有目录里那一个 model 字段 ⇒ 用户以为「就一个模型」。
- * force=true 是界面上的「刷新」，绕过 6 小时缓存。
- */
-ipcMain.handle("bitbot:llm:models", async (_e, payload) => {
-  const provider = String((payload && payload.provider) || "").trim();
-  const force = Boolean(payload && payload.force);
-  try {
-    if (typeof ffi.llmProviderModels !== "function") {
-      return { ok: false, provider_id: provider, models: [], residual: "host_too_old" };
-    }
-    return await ffi.llmProviderModels(provider, { force });
-  } catch (err) {
-    return {
-      ok: false,
-      provider_id: provider,
-      models: [],
-      residual: String((err && err.message) || err),
-    };
-  }
-});
-
-ipcMain.handle("bitbot:llm:catalog", async () => {
-  try {
-    if (typeof ffi.listLlmCatalog === "function") {
-      return ffi.listLlmCatalog();
-    }
-    const cfg = ffi.resolveLlmConfig();
-    return {
-      ok: true,
-      active: {
-        provider_id: cfg.provider_id,
-        label: cfg.label,
-        model: cfg.model,
-        key_configured: Boolean(cfg.key_configured),
-      },
-      providers: [],
-      pretend_ready: false,
-    };
-  } catch (err) {
-    return {
-      ok: false,
-      error: String(err && err.message ? err.message : err),
-      pretend_ready: false,
-    };
-  }
-});
-
-/** 保存自定义 OpenAI 兼容端点到 providers.json（可出现在模型切换菜单）。 */
-ipcMain.handle("bitbot:llm:upsertProvider", async (_e, payload) => {
-  try {
-    if (typeof ffi.upsertLlmProvider !== "function") {
-      return { ok: false, error: "host_too_old" };
-    }
-    return ffi.upsertLlmProvider(payload || {});
-  } catch (err) {
-    return { ok: false, error: String(err && err.message ? err.message : err) };
-  }
-});
-
-/** 持久化 temperature / max_tokens 到 active.json。 */
-ipcMain.handle("bitbot:llm:saveSampling", async (_e, payload) => {
-  try {
-    if (typeof ffi.saveLlmSampling !== "function") {
-      return { ok: false, error: "host_too_old" };
-    }
-    return ffi.saveLlmSampling(payload || {});
-  } catch (err) {
-    return { ok: false, error: String(err && err.message ? err.message : err) };
-  }
-});
-
-/** 测连通：GET {base}/models（通用 OpenAI 兼容）。 */
-ipcMain.handle("bitbot:llm:test", async (_e, payload) => {
-  try {
-    if (typeof ffi.testLlmConnection !== "function") {
-      return { ok: false, error: "host_too_old" };
-    }
-    return await ffi.testLlmConnection(payload || {});
-  } catch (err) {
-    return { ok: false, error: String(err && err.message ? err.message : err) };
-  }
-});
+/* IPC 域 llm → hosts/desktop/ipc/llm.js（第 155 轮抽出） */
 
 /** Honest CN channel live-gate status (钉钉/飞书/企微). Never pretends live. */
 
@@ -4673,9 +4309,26 @@ ipcMain.handle("bitbot:secrets:runGate", async () => {
    由 ipc/index.js 按目录自动装配；新增/删除一个域文件即热插拔，不再往本文件塞。 */
 ipcDomains.registerAll({
   ipcMain,
+  app,
   dataRoot: DATA_ROOT,
   repoRoot: REPO_ROOT,
   upsertEnvLocal: upsertDesktopEnvLocal,
+  desktopEnvLocal: DESKTOP_ENV_LOCAL,
+  ffi,
+  runner,
+  surface,
+  broadcast,
+  productDebugRe: PRODUCT_DEBUG_RE,
+  Notification,
+  getMainWindow: () => mainWindow,
+  getDaemonChild: () => routineDaemonChild,
+  hasDesktopSweep: () => Boolean(desktopSweepTimer),
+  autostartEnabled: AUTOSTART_ENABLED,
+  applyLoginItem,
+  readDaemonStatus,
+  ensureRoutineDaemon,
+  syncWakeSource,
+  routineDaemonAlive,
   fs,
   path,
 });
