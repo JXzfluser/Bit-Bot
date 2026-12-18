@@ -8,11 +8,12 @@
 
 | 指标 | 实测 | 归属 | 门禁 |
 |------|------|------|------|
-| `hosts/desktop/index.html` | 30,707 行 / 1,563,713 bytes | 渲染层 | AH-03/AH-04 |
+| `hosts/desktop/index.html` | 30,711 行 / 1,564,166 bytes | 渲染层 | AH-03/AH-04 |
 | 内联 `<script>` 总量 | 1,303,397 bytes（8 块） | 渲染层 | AH-03 |
 | 单个最大内联 `<script>` | 1,229,638 bytes | 渲染层 | AH-04 |
 | `hosts/desktop/i18n_dict.js` | 6,778 行 / 374,353 bytes | 三语词典（外移） | AH-11 |
-| `hosts/desktop/main.js` | 7,510 行 | 主进程 | AH-05 |
+| `hosts/desktop/app_protocol.js` | 3,164 bytes（新） | 渲染层协议 | 记录 |
+| `hosts/desktop/main.js` | 7,509 行 | 主进程 | AH-05 |
 | `hosts/shared/host_ffi.js` | 29,515 行 | Host FFI | AH-05 |
 | `hosts/desktop/product_surface.js` | 7,401 行 | 产品面 | AH-05 |
 | `hosts/shared/runtime_server.js` | 4,437 行 | Runtime | AH-05 |
@@ -80,12 +81,46 @@ scripts/start-desktop.sh
    只量结构、行数、体积预算的门禁（`prove_architecture_health` 等）仍读 index.html 本体。
    `hosts/desktop/package.json` 打包白名单补上 `machine_list.js`、`i18n_dict.js`。
 
+### 已修复（第 150 轮：P0 收口 —— 渲染层去 file:// 依赖，门禁样式源收敛，产物清理）
+
+10. `hosts/desktop/app_protocol.js`（新）+ `hosts/desktop/main.js`：渲染层改走自定义协议
+    `bitbot://app/desktop/<file>`（`registerSchemesAsPrivileged` 声明 standard/secure/
+    supportFetchAPI/corsEnabled/stream，`whenReady` 后 `protocol.handle` 指向
+    `path.resolve(__dirname, "..")`，dev 态落 `hosts/`、打包后落 `app.asar/`，所以
+    `../shared` 与 `./desktop` 相对引用两种形态都成立）。`createWindow` 的
+    `win.loadFile` 换成 `win.loadURL(appProtocol.urlFor(surfaceFile))`。根因：`file://`
+    的 origin 是 `null`，Chromium 会拒 `<script type="module">` 的跨文件 import，不换协议
+    就推不了原生 ESM。`package.json` 的 `build.files` 白名单同步补 `app_protocol.js`。
+    换源后 `file://` 下的 localStorage（机器表缓存等）失效，属缓存可重建。
+11. `hosts/desktop/index.html`：`command_center.js` 改 `<script type="module">`，作为
+    渲染层第一个原生 ESM 模块样板。它自包含 IIFE、只通过 `window.__bitbotCommand` 对外，
+    下游调用都在函数体内（用户动作时才执行），因此 module 的延后求值不影响启动。
+    实测真机：`href=bitbot://app/desktop/index.html`、`origin=bitbot://app`、
+    `typeof window.__bitbotCommand === "object"`、`coreReady/taskViewReady` 均 true、
+    9 张样式表 rules 正常、无 pageerror。
+12. `scripts/lib_ui_source.js`：新增 `stylesheetHrefs(html)` / `uiStylesheetFiles(repo)` /
+    `readUiCss(repo)`（解析 `index.html` 的 `<link rel=stylesheet>`，排除 `vendor/`、`fonts/`
+    与不支持的 scheme，按顺序拼接）；10 个按界面文本断言样式规则的门禁改读 `readUiCss`
+    （`prove_avatar_contrast`、`prove_app_rail`、`prove_m20_ui`、`prove_m33_grokchrome`、
+    `prove_m37_layout`、`prove_m39_micro`、`prove_m40_a11y`、`prove_m43_settings`、
+    `prove_m51_chatsurface`、`prove_m52_archive_bottom`），样式表增删不再需要改门禁清单；
+    逐个与 HEAD 对照结果完全一致。`prove_m24_window` / `prove_m42_stream` 因全量拼接会
+    引入非等价断言，已回退，留待单独裁剪扫描面。
+13. 产物清理：删除 `hosts/desktop/dist/`（396MB）与 `hosts/android/BitBotHost/app/build/`
+    （182MB）两处 gitignored、可再生的构建产物，工作区 2.3GB → 1.7GB。
+
 ### 尚未修复 / 后续路线
 
 #### P0（下一迭代优先）
 
-- 原三项（preload 顶层 `sendSync`、`ensureCnInbound` 启动并行化、首轮 `ListMachines` 缓存先渲染）
-  已在第 148 轮完成，AH-06 基线已清零；下一轮可从 P1 里挑第一块外移。
+- ~~preload 顶层 `sendSync`~~ / ~~`ensureCnInbound` 并行~~ / ~~首轮机器列表缓存~~（第 148 轮）
+- ~~门禁与样式/脚本文件清单解耦~~（第 150 轮完成 10 个样式类门禁；`prove_m24_window`、
+  `prove_m42_stream` 需单独裁剪扫描面）
+- ~~渲染层脱离 `file://`、起原生 ESM~~（第 150 轮：`bitbot://` + 第 1 个 module；
+  其余叶子脚本按同一样板逐个转 module）
+- **构建产物与开发依赖分家**（未做）：`node_modules` 571MB 中直接依赖仅 5 个，
+  207MB 是只在打包时用的 `app-builder-bin` / `electron-builder` ⇒ 改为打包时按需安装；
+  `harness/reports/`（43MB 截图）移出 git；`.git/cursor` 38MB 清理。
 
 #### P1（结构性收敛）
 

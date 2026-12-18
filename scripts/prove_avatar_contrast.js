@@ -25,6 +25,7 @@
 const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
+const { readUiSource, readUiCss } = require("./lib_ui_source");
 
 const ROOT = path.resolve(__dirname, "..");
 const DESKTOP = path.join(ROOT, "hosts/desktop");
@@ -102,8 +103,8 @@ const shown = Array.from(used.keys());
 const raw = (paletteSrc.match(/#[0-9a-fA-F]{6}/g) || []).slice(0, 10);
 
 /* ---------------- 2) 判据 ---------------- */
-const html = fs.readFileSync(HTML, "utf8") + "\n" + fs.readFileSync(path.join(DESKTOP, "ui_components.css"), "utf8");
-const css = fs.readFileSync(CSS, "utf8") + "\n" + fs.readFileSync(path.join(DESKTOP, "ui_components.css"), "utf8");
+const html = readUiSource(ROOT) + "\n" + readUiCss(ROOT);
+const css = readUiCss(ROOT);
 
 {
   const sess = /\.sess-avatar\s*\{[^}]*border-radius:\s*50%\s*;/.test(css);

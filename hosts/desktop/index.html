@@ -28483,8 +28483,12 @@
        回执落在这里，一行胶囊，2.6s 自己走（失败 4.6s）。 -->
   <div id="cmd-toast" class="cmd-toast" role="status" aria-live="polite" hidden></div>
 
-  <!-- B-8 团队指挥台：脚本已抽到 command_center.js（自包含 IIFE，经 window 通信）。 -->
-  <script src="./command_center.js?v=20261205g"></script>
+  <!-- B-8 团队指挥台：脚本已抽到 command_center.js（自包含 IIFE，经 window 通信）。
+       ADR 0016 P1 / ESM 第一步：这块按原生 ES module 加载（页面走 bitbot:// 协议，
+       不再受 file:// 的 CORS 限制）。它自成一体、只经 window.__bitbotCommand 对外，
+       所以「经典脚本 → module」只影响它自己的顶层作用域；下游对它的调用都在函数里
+       （延迟到用户动作），不受 module 延后执行的影响。后续模块照这个样式逐个转。 -->
+  <script type="module" src="./command_center.js?v=20261205g"></script>
   <script src="./ui_v16.js?v=20261205c"></script>
 
 <!-- ── 需求台面板 ────────────────────────────────────────────────

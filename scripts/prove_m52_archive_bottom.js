@@ -24,7 +24,7 @@
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
-const { readUiSource } = require("./lib_ui_source");
+const { readUiSource, readUiCss } = require("./lib_ui_source");
 const { createHostFfi } = require("../hosts/shared/host_ffi");
 
 let pass = 0;
@@ -38,11 +38,7 @@ readUiSource(REPO);
 /* T2 量的是**装上屏的样式**，而样式早就搬进了 ui_components.css / ui_v16.css
    （products 搬家、尺子没跟 = 恒假红）。只把样式类断言挪到这份合起来的 CSS 上，
    行为类断言仍然量 index.html 里的真实现。 */
-const SHIPPED_CSS = ["ui_components.css", "ui_v16.css", "ui_ref_shell.css", "ui_chrome.css"]
-  .map((f) => {
-    try { return fs.readFileSync(path.join(REPO, "hosts/desktop", f), "utf8"); } catch (_) { return ""; }
-  })
-  .join("\n");
+const SHIPPED_CSS = readUiCss(REPO);
 const FFI_SRC = fs.readFileSync(path.join(REPO, "hosts/shared/host_ffi.js"), "utf8");
 
 console.log("prove_m52_archive_bottom — 回到底部 + 定时任务归档");

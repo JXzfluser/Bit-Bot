@@ -17,6 +17,7 @@
  */
 
 const fs = require("fs");
+const { readUiSource, readUiCss } = require("./lib_ui_source");
 const path = require("path");
 
 const REPO = path.resolve(__dirname, "..");
@@ -32,16 +33,7 @@ const html = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8"
    ui_ref_shell.css / ui_v16.css / ui_chat.css —— 只拼 index + components 会让
    「sess-row shape」变成恒红。这里把 desktop 下所有 css 拼成一份样式文本，
    行形状类断言一起看它；DOM/JS 断言仍只看 index.html。 */
-const allCss = (() => {
-  const dir = path.join(REPO, "hosts/desktop");
-  let out = "";
-  for (const f of fs.readdirSync(dir)) {
-    if (f.endsWith(".css")) {
-      try { out += "\n/* " + f + " */\n" + fs.readFileSync(path.join(dir, f), "utf8"); } catch (_) {}
-    }
-  }
-  return out;
-})();
+const allCss = readUiCss(REPO);
 const rowShapeSrc = html + "\n" + allCss;
 
 /* ---------- 1) msg-actions 淡入 ---------- */

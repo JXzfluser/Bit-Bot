@@ -17,6 +17,7 @@
  */
 
 const fs = require("fs");
+const { readUiSource, readUiCss } = require("./lib_ui_source");
 const path = require("path");
 
 const REPO = path.resolve(__dirname, "..");
@@ -26,7 +27,7 @@ const bad = (m, d) => { fail++; console.log("  ✗ " + m + (d ? " — " + String
 
 console.log("M40 accessibility proof");
 
-const html = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8") + "\n" + fs.readFileSync(path.join(REPO, "hosts/desktop/ui_components.css"), "utf8");
+const html = readUiSource(REPO) + "\n" + readUiCss(REPO);
 
 /* ---------- 1) focus-visible ring ---------- */
 if (/:focus\s*\{\s*outline:\s*none\s*;?\s*\}/.test(html)) {

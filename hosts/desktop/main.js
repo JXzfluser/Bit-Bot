@@ -45,6 +45,7 @@ if (process.env.BITBOT_APP_LOG_FILE) {
 }
 const { spawn, execFile } = require("child_process");
 const { startBitBotBridge } = require("./bridge_server");
+const appProtocol = require("./app_protocol");
 
 // A1-2 桥：回合广播 → 持久化事件（docs/events.md §5.2）。布局安全 require：
 // 开发态 ../shared/，Box 平铺包 ./shared/（与 event_mirror_ref 同一条手法）。
@@ -536,7 +537,6 @@ ipcMain.on("bitbot:recovery:markActive", (_e, payload) => {
   });
 });
 
-
 /** The root the host modules work from. In dev it IS the source tree.
  *  A packaged install has no source tree, but those modules read `repoRoot` as
  *  "the directory whose `data/` holds the user data" — for a packaged app that
@@ -700,7 +700,6 @@ const { ALLOWED_SECRET_KEYS, SECRET_STATUS_KEYS, maskSecret, createEnvLocalStore
 const { cnChannelGate, buildCnChannels } = require("../shared/cn_channels");
 
 /** GP-185: parsing lives in hosts/shared/host_env.js (one copy for every host). */
-
 
 /**
  * Load hosts/desktop/.env.local then repo .env.local (never commit secrets).
@@ -1898,7 +1897,7 @@ function createWindow() {
   /* Product priority: the full-featured desktop page is the default. The
      v17 design surface is opt-in only, until it catches up on real features. */
   const surfaceFile = process.env.BITBOT_SURFACE === "1" ? "surface.html" : "index.html";
-  win.loadFile(path.join(__dirname, surfaceFile));
+  win.loadURL(appProtocol.urlFor(surfaceFile));
   // The window chrome name is the product name set here — the renderer's
   // <title> ("Bit Bot 桌面版") is a document label, not a title-bar owner.
   // Without this, Chromium's page-title-updated overwrite made win.title()
@@ -7187,6 +7186,7 @@ ipcMain.handle("bitbot:pairing:lan", async (_e, enabled) => {
 
 
 app.whenReady().then(async () => {
+  appProtocol.attach(); // 渲染层走 bitbot://（见 app_protocol.js）；必须在 createWindow 前
   // 第 138 轮（G-08）：先读上次退出状态，再写本次 running:true。
   initCrashRecovery();
   // GP-77: install state on disk for the shared Host `update_status` reader.

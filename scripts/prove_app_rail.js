@@ -26,6 +26,7 @@
  */
 
 const fs = require("fs");
+const { readUiSource, readUiCss } = require("./lib_ui_source");
 const os = require("os");
 const path = require("path");
 const { chromium } = require(path.join(__dirname, "..", "hosts", "desktop", "node_modules", "playwright-core"));
@@ -277,7 +278,7 @@ function resolveChromeBin() {
      * 副本必须放**同目录**：index.html 里的 CSS/JS 都是相对引用，
      * 放 /tmp 会全加载不到（实测踩过：页面只剩壳）。 */
     {
-      const src = fs.readFileSync(HTML, "utf8") + "\n" + fs.readFileSync(path.join(REPO, "hosts", "desktop", "ui_components.css"), "utf8");
+      const src = readUiSource(REPO) + "\n" + readUiCss(REPO);
       /* 变异点跟到现在的域按钮上：删掉「指挥」这一域 ⇒ AR-01 必须报「少一个域」。
          （旧变异点指着已经不存在 automation 域 ⇒ 负向对照自己先红，成了恒红噪音。） */
       const mutated = src.replace(/\s*<button type="button" class="app-rail-item" id="app-rail-command"[\s\S]*?<\/button>/, "");
