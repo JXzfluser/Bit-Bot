@@ -7796,6 +7796,22 @@
       if (at < 0) return { head: full, receipt: "" };
       return { head: full.slice(0, at).trim(), receipt: full.slice(at).trim() };
     }
+    /* 第 145 轮（I-12）：群里不暴露本机绝对路径、内部目录或「棒」这类流水线词。
+       历史转录不改盘，只在渲染层把路径收成文件名，把「棒」换成用户能读的「步」。 */
+    function roomPublicText(raw) {
+      const baseName = (p) => String(p).split(/[\\/]/).pop() || "稿件目录";
+      return String(raw == null ? "" : raw)
+        .replace(/(?:\/Users\/[^/\s`]+\/Downloads\/bitbot\/)?data\/workspace\/[^\s`]+/g, baseName)
+        .replace(/\/workspace\/content-team\/[^\s`]+/g, baseName)
+        .replace(/\/Users\/[^/\s`]+\/Downloads\/bitbot\/[^\s`]+/g, baseName)
+        .replace(/下一棒/g, "下一步")
+        .replace(/上一棒/g, "上一步")
+        .replace(/本棒/g, "这一步")
+        .replace(/棒边界/g, "分工边界")
+        .replace(/第\s*(\d+)\s*棒/g, "第 $1 步")
+        .replace(/(\d+)\s*棒/g, "$1 步")
+        .trim();
+    }
     function roomFoldBlock(summaryText, rawText) {
       const det = document.createElement("details");
       det.className = "rr-fold";
@@ -7915,7 +7931,7 @@
       const reason = String((e && e.reason) || "").slice(0, 200);
       const code = String((e && e.code) || "").trim();
       const evidence = Array.isArray(e && e.evidence)
-        ? e.evidence.map((x) => String(x || "").trim()).filter(Boolean).slice(0, 4)
+        ? e.evidence.map((x) => roomPublicText(String(x || ""))).filter(Boolean).slice(0, 4)
         : [];
       const card = document.createElement("div");
       card.className = "room-qa-card" + (passed ? " is-pass" : " is-fail");
@@ -7946,7 +7962,7 @@
       if (!passed) {
         const why = document.createElement("div");
         why.className = "room-qa-why";
-        why.textContent = hopFailPlain(code, reason, who);
+        why.textContent = roomPublicText(hopFailPlain(code, reason, who));
         card.appendChild(why);
       }
       const addRow = (hostEl, k, v, miss) => {
@@ -7958,7 +7974,7 @@
         lab.textContent = k;
         const val = document.createElement("span");
         val.className = "room-qa-v" + (miss ? " is-miss" : "");
-        val.textContent = v;
+        val.textContent = roomPublicText(v);
         row.appendChild(lab);
         row.appendChild(val);
         hostEl.appendChild(row);
@@ -8039,6 +8055,7 @@
         if (draft) {
           /* 第 136 轮（第八轮走查 G-04）：草稿整卡展开，不再套一层 240px 内层滚动；
              「复制」放到展开区顶部（紧挨折叠标题），不会被底部条挡住或裁切。 */
+          const publicDraft = roomPublicText(draft);
           const fold = document.createElement("details");
           fold.className = "room-qa-draft";
           const sum = document.createElement("summary");
@@ -8052,13 +8069,13 @@
           copy.textContent = wavegT("roomFailDraftCopy");
           copy.addEventListener("click", async (ev) => {
             ev.preventDefault();
-            try { await navigator.clipboard.writeText(draft); copy.textContent = wavegT("roomFailDraftCopied"); } catch (_) {}
+            try { await navigator.clipboard.writeText(publicDraft); copy.textContent = wavegT("roomFailDraftCopied"); } catch (_) {}
           });
           tools.appendChild(copy);
           fold.appendChild(tools);
           const pre = document.createElement("pre");
           pre.className = "room-qa-draft-body";
-          pre.textContent = draft;
+          pre.textContent = publicDraft;
           fold.appendChild(pre);
           /* 展开长草稿时把底部价值回填条收成一行，给会话让出高度（再点右侧「展开」可还原）。 */
           fold.addEventListener("toggle", () => {
@@ -8154,7 +8171,7 @@
         card.appendChild(head);
         const body = document.createElement("div");
         body.className = "room-phase-gate-body";
-        body.textContent = rawSys.replace(/^【阶段闸】\s*/, "") || rawSys;
+        body.textContent = roomPublicText(rawSys.replace(/^【阶段闸】\s*/, "") || rawSys);
         card.appendChild(body);
         const tip = document.createElement("div");
         tip.className = "room-phase-gate-tip";
@@ -8186,7 +8203,7 @@
         card.appendChild(head);
         const body = document.createElement("div");
         body.className = "room-escalate-body";
-        body.textContent = rawSys.replace(/^【升级给人】\s*/, "") || rawSys;
+        body.textContent = roomPublicText(rawSys.replace(/^【升级给人】\s*/, "") || rawSys);
         card.appendChild(body);
         const tip = document.createElement("div");
         tip.className = "room-escalate-tip";
@@ -8220,17 +8237,17 @@
          MoonBit 内核处理」能出现三次，后面还跟着 Host 的执行回执。超长或有回执
          的系统行照样如实保留，但默认折叠，否则一进群就是一屏机器话。 */
       const sysSplit = roomSplitReceipt(rawSys);
-      const sysText = sysSplit.head || sysSplit.receipt;
+      const sysText = roomPublicText(sysSplit.head || sysSplit.receipt);
       if (sysSplit.receipt || sysText.length > ROOM_SYSTEM_FOLD_AT) {
         txt.textContent = roomPlainSummary(sysText, 96);
         el.appendChild(txt);
-        const full = sysSplit.receipt ? sysSplit.head + "\n" + sysSplit.receipt : sysText;
+        const full = roomPublicText(sysSplit.receipt ? sysSplit.head + "\n" + sysSplit.receipt : sysText);
         const fold = roomFoldBlock(wavegT("roomMoreText").replace("{n}", String(full.length)), full);
         fold.style.textAlign = "left";
         el.appendChild(fold);
         return roomAppend(el);
       }
-      txt.textContent = sysText;
+      txt.textContent = roomPublicText(sysText);
       el.appendChild(txt);
       return roomAppend(el);
     }
@@ -8512,8 +8529,8 @@
       });
       actions.appendChild(exp);
       card.appendChild(actions);
-      const artifactPath = info.sourcePath || info.path;
-      if (artifactPath) {
+      const artifactPath = roomArtifactName(info.sourcePath || info.path);
+      if (artifactPath && artifactPath !== "产物") {
         const path = document.createElement("div");
         path.className = "rr-artifact-path";
         path.textContent = artifactPath;
@@ -8532,7 +8549,7 @@
       const frame = document.getElementById("rr-artifact-modal-frame");
       if (name) name.textContent = info.title;
       if (meta) meta.textContent = roomArtifactMeta(info);
-      if (path) path.textContent = info.sourcePath || info.path || "";
+      if (path) path.textContent = roomArtifactName(info.sourcePath || info.path || "");
       if (frame) frame.srcdoc = roomSanitizeArtifactHtml(info.html);
       modal.style.display = "flex";
       modal.setAttribute("aria-hidden", "false");
@@ -8913,7 +8930,7 @@
          于是一次全摊开：一屏只有 1.2 条消息，读完还得翻。收到结论 + 前几行，
          想看全文再展开。 */
       if (body.scrollHeight <= 340 && body.textContent.length <= 900) return;
-      const leadText = roomPlainSummary(body.textContent || "", 132);
+      const leadText = roomPublicText(roomPlainSummary(body.textContent || "", 132));
       const inner = document.createElement("div");
       inner.className = "room-body-inner";
       while (body.firstChild) inner.appendChild(body.firstChild);
@@ -8965,10 +8982,10 @@
       head.textContent = t("handoffHead");
       card.appendChild(head);
       const rows = [
-        ["完成了", ho.done],
-        ["证据在", ho.evidence],
-        ["还缺", ho.missing],
-        ["下一步只做", ho.next],
+        ["完成了", roomPublicText(ho.done)],
+        ["证据在", roomPublicText(ho.evidence)],
+        ["还缺", roomPublicText(ho.missing)],
+        ["下一步只做", roomPublicText(ho.next)],
       ];
       for (const [k, v] of rows) {
         const row = document.createElement("div");
@@ -8995,7 +9012,7 @@
         rawHead = rawHead.slice(0, rawHead.lastIndexOf("【交接】")).trim();
       }
       const htmlLike = !isError && roomLooksLikeHtml(rawHead);
-      const bodyText = htmlLike ? roomHtmlToReadable(rawHead) : rawHead;
+      const bodyText = roomPublicText(htmlLike ? roomHtmlToReadable(rawHead) : rawHead);
       const el = addMsg("assistant", bodyText, { actions: false });
       el.classList.add(isError ? "room-error" : "room-reply");
       el.style.setProperty("--bot-avatar", avatarColorFor(e.bot_id || e.speaker || ""));
@@ -9031,7 +9048,7 @@
         note.className = "rr-html-note";
         note.textContent = wavegT("roomHtmlReadable");
         body.appendChild(note);
-        body.appendChild(roomFoldBlock(wavegT("roomHtmlSource").replace("{n}", String(rawHead.length)), rawHead));
+        body.appendChild(roomFoldBlock(wavegT("roomHtmlSource").replace("{n}", String(rawHead.length)), roomPublicText(rawHead)));
       }
       if (isError) {
         const why = document.createElement("div");
@@ -9057,7 +9074,7 @@
           for (const pre of codes) {
             const code = pre.querySelector("code");
             const raw = code ? code.textContent : pre.textContent;
-            pre.replaceWith(roomFoldBlock(wavegT("roomHtmlSource").replace("{n}", String(raw.length)), raw));
+            pre.replaceWith(roomFoldBlock(wavegT("roomHtmlSource").replace("{n}", String(raw.length)), roomPublicText(raw)));
           }
           if (isLastArtifact) {
             body.insertBefore(roomArtifactCard(artifact), body.firstChild);
@@ -9348,7 +9365,7 @@
         const task = document.createElement("div");
         task.className = "rr-task";
         /* 任务原文只留一行：用户刚发过，整段抄回来就是把对话撑长一倍。 */
-        const taskText = String(e.task_title || e.task || "");
+        const taskText = roomPublicText(String(e.task_title || e.task || ""));
         task.textContent = wavegT("roomReportTask") + roomPlainSummary(taskText, 84);
         task.title = taskText;
         body.appendChild(task);
@@ -9362,7 +9379,7 @@
         row.appendChild(nm);
         const txt = document.createElement("span");
         txt.className = "rr-sec-text";
-        const rawSum = String((s && s.summary) || "");
+        const rawSum = roomPublicText(String((s && s.summary) || ""));
         // 分区摘要里同样会带上执行回执（Host FFI results applied + JSON）。
         // 和 bot 气泡一个尺子：人话留一行，回执折起来，否则汇总卡又是一堵墙。
         const secSplit = roomSplitReceipt(rawSum);
@@ -9393,7 +9410,7 @@
         const nm = document.createElement("span");
         nm.className = "rr-deliverable-name";
         nm.textContent = roomArtifactName(dv.name || dv.path);
-        nm.title = String(dv.path || dv.name || "");
+        nm.title = roomArtifactName(dv.name || dv.path);
         row.appendChild(nm);
         if (dv.bytes) {
           const sz = document.createElement("span");
@@ -11972,7 +11989,7 @@
       }
       const copy = api && api.workbenchStripCopy
         ? api.workbenchStripCopy(board)
-        : { headline: "暂时读不到稿件进度", detail: "", youDo: "", article: null, copyTitle: "", level: 1, levelLabel: "L1 · 看见板" };
+        : { headline: "暂时读不到稿件进度", detail: "", youDo: "", article: null, copyTitle: "", level: 1, levelLabel: "看见板" };
       if (headlineEl) {
         headlineEl.textContent = copy.headline || "";
         /* 「另有 N 篇在箱，先别动」这类旁注不占行：并进结论的 title，
@@ -13931,7 +13948,7 @@
         box.dataset.copyTitle = copyTitle || "";
         box.innerHTML =
           '<div style="font-weight: var(--fw-600);color:var(--ink)">' +
-          escHtml((felt && felt.level_label) || "L2 · 人发一篇") +
+          escHtml((felt && felt.level_label) || "需要你发一篇") +
           " · 先发这一篇</div>" +
           '<div style="color:var(--muted);margin-top:4px">' + escHtml(youDo) + "</div>" +
           (copyTitle
@@ -24937,7 +24954,7 @@
         roomRunKicker: "本轮团队",
         roomRunArtifactInline: "最新成稿",
 
-        roomRunHops: "已交回 {n} 份",
+        roomRunHops: "已走完 {n} 步",
         roomRunPending: "{n} 件待拍板",
         roomRunReview: "去拍板",
         roomRunArtifact: "看最新成稿",
@@ -27196,7 +27213,7 @@
         roomRunKicker: "本輪團隊",
         roomRunArtifactInline: "最新成稿",
 
-        roomRunHops: "已交回 {n} 份",
+        roomRunHops: "已走完 {n} 步",
         roomRunPending: "{n} 件待拍板",
         roomRunReview: "去拍板",
         roomRunArtifact: "看最新成稿",
@@ -29450,7 +29467,7 @@
         roomRunKicker: "This round",
         roomRunArtifactInline: "Latest artifact",
 
-        roomRunHops: "{n} steps returned",
+        roomRunHops: "{n} steps done",
         roomRunPending: "{n} awaiting you",
         roomRunReview: "Review now",
         roomRunArtifact: "Latest artifact",
@@ -35355,6 +35372,8 @@
     display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
   .im-r1 { margin-top: 5px; display: flex; align-items: center; gap: 8px; font-size: var(--fs-12); color: var(--muted); }
   .im-st { border-radius: var(--radius-pill); background: var(--chip, #f2efe7); padding: 1px 8px; font-size: var(--fs-12); }
+  .im-row-acts { margin-top: 8px; display: flex; justify-content: flex-end; gap: 8px; }
+  .im-row-acts .im-act { padding: 5px 10px; }
   .im-empty { margin-top: 30px; padding: 0; border: 0; }
   .im-actions { margin-top: 10px; display: flex; gap: 8px; }
   /* 分组标签，不是「这台机器是空的」：与下面那 5 条同一行读下来。 */
@@ -35794,12 +35813,76 @@
       line.textContent = (typeof window.t === "function" ? window.t("imProgUnknown") : "") || "";
     });
   }
+  function issueActionButtons(pack, rowMode) {
+    const T = (k, v) => (typeof window.t === "function" ? window.t(k, v) : "");
+    const num = Number(pack.number);
+    const acts = document.createElement("div");
+    acts.className = "im-row-acts";
+    acts.addEventListener("click", (ev) => ev.stopPropagation());
+
+    const nudge = document.createElement("button");
+    nudge.type = "button";
+    nudge.className = "im-act im-prog-nudge";
+    nudge.textContent = T("imNudge");
+    nudge.addEventListener("click", () => {
+      if (nudge.disabled) return;
+      nudge.disabled = true;
+      issueCall("issue.nudge", num).then((res) => {
+        if (res && res.ok) {
+          delete imPackCache[num];
+          if (typeof cmdToast === "function") cmdToast(T("imNudgeOk"), "ok");
+          if (rowMode) load();
+          else openIssueDetail(num);
+        } else {
+          if (typeof cmdToast === "function") cmdToast(T("imNudgeFail", { e: String((res && res.error) || "") }), "warn");
+        }
+      }).catch((err) => {
+        if (typeof cmdToast === "function") cmdToast(T("imNudgeFail", { e: String((err && err.message) || err) }), "warn");
+      }).finally(() => { nudge.disabled = false; });
+    });
+    acts.appendChild(nudge);
+
+    const cancel = document.createElement("button");
+    cancel.type = "button";
+    cancel.className = "im-act im-prog-cancel";
+    cancel.textContent = T("imCancel");
+    let armed = false;
+    let armTimer = null;
+    cancel.addEventListener("click", () => {
+      if (!armed) {
+        armed = true;
+        cancel.textContent = T("imCancelConfirm");
+        armTimer = setTimeout(() => { armed = false; cancel.textContent = T("imCancel"); }, 4000);
+        return;
+      }
+      if (armTimer) clearTimeout(armTimer);
+      cancel.disabled = true;
+      issueCall("issue.cancel", num).then((res) => {
+        if (res && res.ok) {
+          delete imPackCache[num];
+          if (typeof cmdToast === "function") cmdToast(T("imCancelOk"), "ok");
+          if (rowMode) load();
+          else closeIssueDetail();
+        } else {
+          if (typeof cmdToast === "function") cmdToast(T("imCancelFail", { e: String((res && res.error) || "") }), "warn");
+          cancel.disabled = false;
+        }
+      }).catch((err) => {
+        if (typeof cmdToast === "function") cmdToast(T("imCancelFail", { e: String((err && err.message) || err) }), "warn");
+        cancel.disabled = false;
+      });
+    });
+    acts.appendChild(cancel);
+    return acts;
+  }
+
   function imRowOf(it, closed) {
     const st = closed ? stateOf({ labels: ["bot:done"] }) : stateOf(it);
-    const el = document.createElement("button");
-    el.type = "button";
+    const el = document.createElement("div");
     el.className = "im-row" + (closed ? " is-closed" : "");
     el.dataset.n = String(it.number);
+    el.role = "button";
+    el.tabIndex = 0;
     /* 标题在上、单号在下：一屏里先读到「这条要什么」，再读到 #52 / 已关。
        反过来的话五条读下来像在读一盘编号，长标题还会把卡片撑成三种高。 */
     const ti = document.createElement("div");
@@ -35818,8 +35901,17 @@
       r1.appendChild(chip);
     }
     el.appendChild(r1);
-    el.addEventListener("click", () => openIssueDetail(Number(it.number)));
-    if (!closed) enrichRowProgress(el, it);
+    el.addEventListener("click", () => openIssueDetailPack(it));
+    el.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter" || ev.key === " ") {
+        ev.preventDefault();
+        openIssueDetailPack(it);
+      }
+    });
+    if (!closed) {
+      enrichRowProgress(el, it);
+      el.appendChild(issueActionButtons(it, true));
+    }
     return el;
   }
 
@@ -36052,57 +36144,7 @@
       if (String(pack.state || "").toUpperCase() !== "CLOSED") {
         const acts = document.createElement("div");
         acts.className = "im-progcard-acts";
-        const nudge = document.createElement("button");
-        nudge.type = "button";
-        nudge.className = "im-act im-prog-nudge";
-        nudge.textContent = T("imNudge");
-        nudge.addEventListener("click", () => {
-          if (nudge.disabled) return;
-          nudge.disabled = true;
-          issueCall("issue.nudge", Number(pack.number)).then((res) => {
-            if (res && res.ok) {
-              delete imPackCache[Number(pack.number)];
-              if (typeof cmdToast === "function") cmdToast(T("imNudgeOk"), "ok");
-              openIssueDetail(Number(pack.number));
-            } else {
-              if (typeof cmdToast === "function") cmdToast(T("imNudgeFail", { e: String((res && res.error) || "") }), "warn");
-            }
-          }).catch((err) => {
-            if (typeof cmdToast === "function") cmdToast(T("imNudgeFail", { e: String((err && err.message) || err) }), "warn");
-          }).finally(() => { nudge.disabled = false; });
-        });
-        acts.appendChild(nudge);
-        const cancel = document.createElement("button");
-        cancel.type = "button";
-        cancel.className = "im-act im-prog-cancel";
-        cancel.textContent = T("imCancel");
-        let armed = false;
-        let armTimer = null;
-        cancel.addEventListener("click", () => {
-          if (!armed) {
-            armed = true;
-            cancel.textContent = T("imCancelConfirm");
-            armTimer = setTimeout(() => { armed = false; cancel.textContent = T("imCancel"); }, 4000);
-            return;
-          }
-          if (armTimer) clearTimeout(armTimer);
-          cancel.disabled = true;
-          issueCall("issue.cancel", Number(pack.number)).then((res) => {
-            if (res && res.ok) {
-              delete imPackCache[Number(pack.number)];
-              if (typeof cmdToast === "function") cmdToast(T("imCancelOk"), "ok");
-              closeIssueDetail();
-              load();
-            } else {
-              if (typeof cmdToast === "function") cmdToast(T("imCancelFail", { e: String((res && res.error) || "") }), "warn");
-              cancel.disabled = false;
-            }
-          }).catch((err) => {
-            if (typeof cmdToast === "function") cmdToast(T("imCancelFail", { e: String((err && err.message) || err) }), "warn");
-            cancel.disabled = false;
-          });
-        });
-        acts.appendChild(cancel);
+        acts.appendChild(issueActionButtons(pack, false));
         card.appendChild(acts);
       }
       imDetail.appendChild(card);
@@ -36196,16 +36238,28 @@
     imDetail.appendChild(acts);
   }
 
-  function openIssueDetail(n) {
+  function openIssueDetailPack(pack) {
+    if (!pack || !pack.number) return;
+    const n = Number(pack.number);
+    imPackCache[n] = pack;
+    imDetailPack = pack;
+    if (imList) imList.hidden = true;
+    if (imClosed) imClosed.hidden = true;
+    if (imEmpty) imEmpty.hidden = true;
+    if (imErr) imErr.hidden = true;
+    renderDetail(pack);
+    /* 列表里的卡片是先读到的摘要；后台有更新时补拉一次详情，不阻塞这次打开。 */
     issueCall("issue.get", n).then((res) => {
       if (!res || !res.ok || !res.issue) return;
       imPackCache[n] = res.issue;
-      imDetailPack = res.issue;
-      if (imList) imList.hidden = true;
-      if (imClosed) imClosed.hidden = true;
-      if (imEmpty) imEmpty.hidden = true;
-      if (imErr) imErr.hidden = true;
-      renderDetail(res.issue);
+      if (imDetailPack && Number(imDetailPack.number) === n) renderDetail(res.issue);
+    }).catch(() => { /* 读不到就保留列表摘要，不假装打开 */ });
+  }
+
+  function openIssueDetail(n) {
+    issueCall("issue.get", n).then((res) => {
+      if (!res || !res.ok || !res.issue) return;
+      openIssueDetailPack(res.issue);
     }).catch(() => { /* 读不到就停在列表，不假装打开 */ });
   }
 

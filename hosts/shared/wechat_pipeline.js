@@ -1528,7 +1528,7 @@ function createWechatPipeline(opts = {}) {
     if (blocked.length || blank.length) {
       /* 「没数据」和「数据不好」必须分开写，否则下一批会照着一张空表改稿。 */
       const bits = [];
-      if (blocked.length) bits.push(`数据窗口未到 ${blocked.length} 篇（发出不足 48 小时，读数不参与判断）`);
+      if (blocked.length) bits.push(`刚发出不足 48 小时，读数还在涨：${blocked.length} 篇不参与判断`);
       if (blank.length) bits.push(blank.join("、") + "（未填的不当 0）");
       lines.push("");
       lines.push("> " + bits.join("；") + "。");

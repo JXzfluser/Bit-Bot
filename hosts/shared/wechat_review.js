@@ -282,7 +282,7 @@ function reviewContent({ title, body, meta }) {
   if (humanness.score < humFloor) {
     blockers.push({
       code: "humanness_low",
-      msg: `人味分 ${humanness.score}/100（低于 ${humFloor}）${humanness.reasons.length ? "：" + humanness.reasons.slice(0, 3).join("、") : ""}`,
+      msg: `读者感评分 ${humanness.score}/100（低于 ${humFloor}）${humanness.reasons.length ? "：" + humanness.reasons.slice(0, 3).join("、") : ""}`,
     });
   }
 

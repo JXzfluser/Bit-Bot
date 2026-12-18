@@ -429,8 +429,10 @@ if (/room-qa-card\.is-pass/.test(css) && /room-qa-card\.is-fail/.test(css) && /w
     && pRecent.status === "starting" && pClosed.status === "closed";
   const progUi = /window\.__bitbotIssueProgress/.test(html) && /function enrichRowProgress\(rowEl, it\)/.test(html)
     && /line\.className = "im-prog"/.test(html) && /className = "im-progcard"/.test(html)
-    && /issueCall\("issue\.nudge", Number\(pack\.number\)\)/.test(html)
-    && /issueCall\("issue\.cancel", Number\(pack\.number\)\)/.test(html)
+    && /function issueActionButtons\(pack, rowMode\)/.test(html)
+    && /issueActionButtons\(it, true\)/.test(html) && /issueActionButtons\(pack, false\)/.test(html)
+    && /issueCall\("issue\.nudge", num\)/.test(html)
+    && /issueCall\("issue\.cancel", num\)/.test(html)
     && /imProg_waiting_start: "已认领，还没开始动手"/.test(html)
     && /imNudge: "催一下"/.test(html) && /imCancel: "取消这单"/.test(html)
     && /issue_progress\.js/.test(html);
@@ -673,6 +675,46 @@ if (/room-qa-card\.is-pass/.test(css) && /room-qa-card\.is-fail/.test(css) && /w
     }
   } catch (e) {
     bad("第 144 轮断言异常", String(e && e.message ? e.message : e));
+  }
+
+  /* 第 145 轮（第十轮走查 I-10/I-11/I-12）：
+     在办列表行直接给催办/取消入口；步骤计数不再叫「交回份数」；
+     群聊与状态板不暴露本机绝对路径、L 级/窗口/人味等内部说法。 */
+  try {
+    const humanBoard = fs.readFileSync(path.join(REPO, "hosts/shared/wechat_human_board.js"), "utf8");
+    const pick = fs.readFileSync(path.join(REPO, "hosts/shared/wechat_pick.js"), "utf8");
+    const review = fs.readFileSync(path.join(REPO, "hosts/shared/wechat_review.js"), "utf8");
+    const pipeline = fs.readFileSync(path.join(REPO, "hosts/shared/wechat_pipeline.js"), "utf8");
+    const i10Row = /function issueActionButtons\(pack, rowMode\)/.test(html)
+      && /el\.appendChild\(issueActionButtons\(it, true\)\)/.test(html)
+      && /openIssueDetailPack\(pack\)/.test(html)
+      && /function openIssueDetailPack\(pack\)/.test(html);
+    const i11Count = !/roomRunHops: "已交回 \{n\} 份"/.test(html)
+      && (html.match(/roomRunHops: "已走完 \{n\} 步"/g) || []).length === 2
+      && /roomRunHops: "\{n\} steps done"/.test(html);
+    const i12Ui = /function roomPublicText\(raw\)/.test(html)
+      && /roomPublicText\(String\(x \|\| ""\)\)/.test(html)
+      && /roomPublicText\(ho\.done\)/.test(html)
+      && /roomPublicText\(htmlLike \? roomHtmlToReadable\(rawHead\) : rawHead\)/.test(html)
+      && /roomPublicText\(String\(e\.task_title \|\| e\.task \|\| ""\)\)/.test(html)
+      && /const publicDraft = roomPublicText\(draft\)/.test(html)
+      && /roomPublicText\(hopFailPlain\(code, reason, who\)\)/.test(html)
+      && !/\/Users\/[^/\s`]+\/Downloads\/bitbot\/data\/workspace\//.test(html);
+    const i12Copy = !/levelLabel = "L3 ·/.test(humanBoard)
+      && !/levelLabel = "L2 ·/.test(humanBoard)
+      && !/levelLabel = "L1 ·/.test(humanBoard)
+      && !/数据窗口 " \+ winH/.test(humanBoard)
+      && !/本周闭环 /.test(humanBoard)
+      && /读者感 " \+ num\(v\.humanness\)/.test(pick)
+      && /读者感评分 \$\{humanness\.score\}/.test(review)
+      && !/数据窗口未到/.test(pipeline);
+    if (i10Row && i11Count && i12Ui && i12Copy) {
+      ok("第 145 轮 I-10/I-11/I-12：列表行直接给催办/取消入口并按摘要打开详情；步骤计数改叫已走完几步；群聊与状态板隐藏本机路径并去掉棒次、L 级、窗口、人味等内部说法");
+    } else {
+      bad("第 145 轮 I-10/I-11/I-12", JSON.stringify({ i10Row, i11Count, i12Ui, i12Copy }));
+    }
+  } catch (e) {
+    bad("第 145 轮断言异常", String(e && e.message ? e.message : e));
   }
  }
 

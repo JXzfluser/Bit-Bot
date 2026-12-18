@@ -58,7 +58,7 @@ function tierOf(chars) {
   return t;
 }
 
-/** 「1507 字 · 1 张表 · 1 张图 · 人味 87」——只写真有数的项。 */
+/** 「1507 字 · 1 张表 · 1 张图 · 读者感 87」——只写真有数的项。 */
 function whyText(entry) {
   const e = entry && typeof entry === "object" ? entry : {};
   const v = e.value || {};
@@ -66,7 +66,7 @@ function whyText(entry) {
   if (num(v.chars)) bits.push(num(v.chars) + " 字");
   if (num(v.tables)) bits.push(num(v.tables) + " 张表");
   if (num(v.imgs)) bits.push(num(v.imgs) + " 张图");
-  if (num(v.humanness)) bits.push("人味 " + num(v.humanness));
+  if (num(v.humanness)) bits.push("读者感 " + num(v.humanness));
   if (e.thin) bits.push("短稿，箱里只剩它才发");
   return bits.join(" · ");
 }

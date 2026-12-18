@@ -5732,3 +5732,18 @@ check_harness            128/0
   ② I-01：`__bbOpenPendingSheet()` 后清单 `flex`、16 行；点第一条看稿按钮，1.2s 后清单 `display:none`，`#room-artifact-modal` `flex`，标题「一个人用 AI 做出小产品，我踩了 4 个坑」，computed z-index=91。
 - 验证：`prove_agency_qa_verdict` 38/0、`prove_copy_contract` 16/0、`prove_wechat_pipeline` 113/0、`check_harness` 128/0、`harness_audit` 47/0、`moon test` 460/460、`prove_runtime_server` 295/0、`prove_runtime_parity` 15/0；内联脚本编译检查 8 块 0 语法错误。
 - 未完成 / 下一轮：145：I-10 催办/取消入口 + I-11 计数统一 + I-12 群聊去行话；146：I-06/I-07/I-08 指挥台与定时任务清单/命名；147：I-09 空态闪烁、I-13 成稿统一应用内预览、I-14 tooltip 去内部 id、H-06 余两处白话。
+
+## 第 145 轮（2026-12-18）：第十轮电脑操作走查 I-10/I-11/I-12 —— 在办需求行内催办/取消、步骤计数与交付份数分开、群聊去行话与本机路径
+- 三行结论：上一轮 144 轮已提交 `feee2b26` 并推送；本轮处理第 145 项：I-10 在办需求列表行直接给催办/取消入口，不再只能先进详情；I-11 步骤级「已交回 N 份」改「已走完 N 步」，避免和任务级成功/失败份数同屏打架；I-12 群聊与状态板渲染层隐藏本机绝对路径、目录路径和「棒」等流水线词，状态板去掉 L 级、数据窗口、人味等内部说法。真机复验：#57 列表行可见「催一下/取消这单」，行点击按摘要打开详情；内容团队群 DOM 扫描 0 条 `/Users/zfl`、`/workspace`、`data/workspace`、L 级、数据窗口、人味、本棒/下一棒/上一棒残留。
+- 产品判断候选：A I-10 需求催办/取消入口（走查指定第 145 轮第一项）；B I-11 同屏计数统一；C I-12 群聊去行话和路径。按用户给定顺序三项同轮收口。
+- 具体改动：
+  1. **I-10 行内操作** `hosts/desktop/index.html`：抽出 `issueActionButtons(pack, rowMode)`，在在办列表行和详情进度卡共用同一套催办/取消；行节点由 `<button>` 改为可聚焦 `<div role="button" tabindex="0">`，操作按钮 `stopPropagation`，避免嵌套按钮和误触打开详情。新增 `openIssueDetailPack(pack)`：先用列表摘要立刻渲染详情，后台 `issue.get` 成功后再补拉刷新；行点击不再只依赖后端详情返回。催办/取消复用现有 `issue.nudge`/`issue.cancel` 三路路由，二次确认取消保持 4 秒武装态。
+  2. **I-11 计数口径**：三语 `roomRunHops` 由「已交回 {n} 份 / {n} steps returned」改为「已走完 {n} 步 / {n} steps done」；任务级交回份数仍走 `cmdReturnedLine`/`roomConfirmProgressValue`，步骤进度不再冒充交付份数。
+  3. **I-12 渲染层白话与脱敏** `hosts/desktop/index.html`：新增 `roomPublicText`，把 `/Users/.../data/workspace/...`、`/workspace/content-team/...` 收为文件名；把「下一棒/上一棒/本棒/棒边界/第 N 棒」改成「下一步/上一步/这一步/分工边界/第 N 步」。QA 卡、交接卡、成员气泡、系统行、升级卡、阶段闸卡、长回复摘录、折叠 HTML/源码、失败草稿与汇总摘要都过同一清洗；产物卡/预览路径只显示文件名，hover 标题不再带绝对路径。
+  4. **状态板白话** `hosts/shared/wechat_human_board.js`：L1/L2/L3 标签改为「看见板 / 需要你发一篇 / 机器推进中 / 已回填阅读 / 已发出，待回填」；窗口胶囊由「数据窗口 Nh」改「还在涨 · Nh」，说明句去掉「数据窗口」；头条「本周闭环」改「本周发出」，阅读数补「次（刚发还在涨）」。`hosts/shared/wechat_pick.js` 推荐理由由「人味 N」改「读者感 N」；`hosts/shared/wechat_review.js` 阻断文案由「人味分」改「读者感评分」；`hosts/shared/wechat_pipeline.js` 周复盘阻塞段由「数据窗口未到」改「刚发出不足 48 小时，读数还在涨」。
+  5. **门禁** `scripts/prove_agency_qa_verdict.js` 追加第 145 轮断言：行内按钮工厂与列表/详情挂载、摘要打开详情；步骤计数三语新口径；公开文本清洗覆盖 QA/交接/正文/任务/摘要/草稿/失败原因；状态板不再输出 L 级/窗口/闭环/人味等内部说法。`PASS=39 FAIL=0`。
+- 真机复验（Electron CDP 9231，备份 `data/desktop/sessions.json` 到 `/tmp/sessions.backup145.json`；截图 `shots/2026-12-18-r145-issue-actions.png`、`shots/2026-12-18-r145-group-plain.png`）：
+  ① I-10：进需求台后 `#57` 列表行为 `DIV`，操作按钮为「催一下」「取消这单」；点击列表行后详情 `im-detail` 显示、列表收起，详情按钮同样可见。未在真机直接点催办/取消，避免写脏真实需求；写路径由现有 `issue.nudge`/`issue.cancel` 路由与静态门禁覆盖。
+  ② I-11/I-12：打开「自媒体内容团队」，顶部团队卡显示「5 位成员 · 已走完 2 步」；DOM 扫描 `/Users/zfl`、`/workspace`、`data/workspace`、`L3 ·`、`L2 ·`、`L1 ·`、`数据窗口`、`人味`、`本棒`、`下一棒`、`上一棒` 命中 0 条。
+- 验证：`prove_agency_qa_verdict` 39/0、`prove_copy_contract` 16/0、`prove_wechat_pipeline` 113/0、`check_harness` 128/0、`harness_audit` 47/0、`moon test` 460/460、`prove_runtime_server` 295/0、`prove_runtime_parity` 15/0；共享 JS `node --check` 全部通过。
+- 未完成 / 下一轮：146：I-06 指挥台群数/失败原因/未命名群、I-07 定时任务清单、I-08 每日复盘名实不符与同名；147：I-09 需求台空态闪烁、I-13 成稿统一应用内预览、I-14 tooltip 去内部 bot id、H-06 余「五步过验收」「卡点闸口」白话。

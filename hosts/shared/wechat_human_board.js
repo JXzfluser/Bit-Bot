@@ -161,43 +161,42 @@ function feltLoopView(board, north) {
   const winOver = Number(lp && lp.over_h) || 0;
   const winSpan = Number(lp && lp.window_h) || 48;
   const windowChip = winState === "waiting"
-    ? "数据窗口 " + winH + "h"
+    ? "还在涨 · " + winH + "h"
     : (winState === "due" ? "该回填了" : "");
   const windowLine = winState === "waiting"
-    ? "数据窗口 · 还有 " + winH + " 小时（发出不满 " + winSpan + " 小时，阅读数还会长，别当成绩）"
+    ? "这篇发出约 " + winH + " 小时，阅读数还会长，别当成绩"
     : (winState === "due"
-      ? "数据窗口已到 · 发出约 " + (winSpan + winOver) + " 小时，现在回填的就是这篇的成绩"
+      ? "这篇发出约 " + (winSpan + winOver) + " 小时，现在回填的就是这篇的成绩"
       : "");
 
 
   let level = 1;
-  let levelLabel = "L1 · 看见板";
+  let levelLabel = "看见板";
   let nextUnlock = "进箱后催人发一篇";
   /* 「已发出」和「读过数」是两件事：发出去只证明人做了他那一步，
-     真正的价值回填要有阅读样本。合成一个 L3 会说出「本周已有回填」这种假话，
-     所以同一个层级里分两种说法，等 reads 到了才换「价值回填」。 */
+     真正的阅读回填要有样本。同一个状态分两种说法，等 reads 到了才换「已回填」。 */
   const hasReads = reads >= 1;
   const hasPublished = published >= 1;
 
   if (hasReads) {
     level = 3;
-    levelLabel = "L3 · 价值回填";
+    levelLabel = "已回填阅读";
     nextUnlock = "发下一篇或复盘阅读";
   } else if (hasPublished) {
     level = 3;
-    levelLabel = "L3 · 已发出待回填";
+    levelLabel = "已发出，待回填";
     nextUnlock = "回填一次阅读数";
   } else if (boardOk && handoff) {
     level = 2;
-    levelLabel = "L2 · 人发一篇";
-    nextUnlock = "发表后 track 回填阅读";
+    levelLabel = "需要你发一篇";
+    nextUnlock = "发表后回填阅读";
   } else if (boardOk && doing.length > 0) {
     level = 1;
-    levelLabel = "L1 · 机器推进中";
+    levelLabel = "机器推进中";
     nextUnlock = "等稿进草稿箱";
   } else if (!boardOk) {
     level = 1;
-    levelLabel = "L1 · 板未就绪";
+    levelLabel = "板未就绪";
     nextUnlock = "打开 Desktop / 跑 wx board";
   }
 
@@ -222,11 +221,11 @@ function feltLoopView(board, north) {
     const readVal = Number(n.reads_value) || 0;
     /* 「阅读 1」在发出 7 小时时不是成绩，是还没长开：同一个数后面要跟一句「还在长」，
        否则人拿它去和「阅读 320」比，会以为这篇写废了。 */
-    const growing = winState === "waiting" ? "（还在长）" : "";
+    const growing = winState === "waiting" ? " 次（刚发还在涨）" : " 次";
     stripHeadline = readVal > 0
-      ? "本周闭环 " + published + " 篇 · 阅读 " + readVal + growing + (waiting > 0 ? "，箱里还有 " + waiting + " 篇" : "")
+      ? "本周发出 " + published + " 篇 · 阅读 " + readVal + growing + (waiting > 0 ? "，箱里还有 " + waiting + " 篇" : "")
       : (waiting > 0
-        ? "本周已闭环 " + published + " 篇；箱里还有 " + waiting + " 篇"
+        ? "本周已发出 " + published + " 篇；箱里还有 " + waiting + " 篇"
         : "本周已有阅读回填；可发下一篇或复盘");
     stripDetail = (published ? "本周已发 " + published + " 篇" : "已有阅读样本")
       + (noiseNext ? " · " + noiseNext : "");
