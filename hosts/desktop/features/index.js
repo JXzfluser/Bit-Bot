@@ -1,0 +1,11 @@
+/* features/index.js — 渲染层功能模块入口（原生 ESM，第 152 轮）。
+ *
+ * 约定：这里只做「按顺序 import 功能模块」这一件事。新增一个界面功能时：
+ *   1. 在本目录新建 <feature>.js（建议自包含 IIFE/具名函数，只经 window.__bitbot* 与外部通信）；
+ *   2. 在这里按加载顺序 import 它。
+ * 不再往 index.html 里塞内联 <script>，也不再动 app_main.js 的加载顺序。
+ * 模块是 deferred 执行（DOM 解析完才跑），所以模块求值阶段只能做「挂事件/建样式」这类事，
+ * 真正取数据放在事件回调或 boot 之后。 */
+import "./issue_desk_view.js";
+import "./issue_card_ui.js";
+import "./recovery_bar.js";

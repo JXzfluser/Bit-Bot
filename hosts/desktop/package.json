@@ -31,6 +31,7 @@
           "preload.js",
           "app_protocol.js",
           "app_main.js",
+          "features/**/*",
           "index.html",
           "machine_list.js",
           "i18n_dict.js",

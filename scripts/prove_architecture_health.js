@@ -42,9 +42,9 @@ const BASELINE = {
   productSurfaceLines: 7401,
   runtimeServerLines: 4437,
   appMainLines: 25932,
-  indexInlineScriptCount: 7,
-  indexInlineScriptBytes: 73759,
-  indexMaxInlineScriptBytes: 39269,
+  indexInlineScriptCount: 4,
+  indexInlineScriptBytes: 1336,
+  indexMaxInlineScriptBytes: 780,
   preloadSendSync: 0,
   mainLogTeeBlocks: 1,
 };

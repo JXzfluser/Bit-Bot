@@ -8,10 +8,11 @@
 
 | 指标 | 实测 | 归属 | 门禁 |
 |------|------|------|------|
-| `hosts/desktop/index.html` | 4,792 行 / 334,774 bytes | 渲染层（壳） | AH-03/AH-04 |
+| `hosts/desktop/index.html` | 3,240 行 / 262,727 bytes | 渲染层（壳） | AH-03/AH-04 |
 | `hosts/desktop/app_main.js` | 25,932 行 / 1,230,400 bytes | 渲染层主脚本（第 151 轮外移） | AH-05 |
-| 内联 `<script>` 总量 | 73,759 bytes（7 块） | 渲染层 | AH-03 |
-| 单个最大内联 `<script>` | 39,269 bytes | 渲染层 | AH-04 |
+| `hosts/desktop/features/*.js` | 4 文件 / 73,803 bytes | 渲染层功能模块（第 152 轮，原生 ESM） | 记录 |
+| 内联 `<script>` 总量 | 1,336 bytes（4 块） | 渲染层 | AH-03 |
+| 单个最大内联 `<script>` | 780 bytes | 渲染层 | AH-04 |
 | `hosts/desktop/i18n_dict.js` | 6,778 行 / 374,353 bytes | 三语词典（外移） | AH-11 |
 | `hosts/desktop/app_protocol.js` | 3,164 bytes（新） | 渲染层协议 | 记录 |
 | `hosts/desktop/main.js` | 7,509 行 | 主进程 | AH-05 |
@@ -128,6 +129,29 @@ scripts/start-desktop.sh
     `prove_copy_contract` 的 CC-15 负向对照改为在解析结果上删 en 槽（原先靠替换 renderer
     里第一处 `en: {…}`，依赖文件拼接顺序，主脚本外移后会落到无关对象上）；
     `prove_ui_tokens` 的扫描面显式继续包含 app_main.js，避免 T-2/T-3 因源变短假绿。
+
+### 已修复（第 152 轮：P1 —— index.html 收壳 + features/ 可插拔功能模块）
+
+16. `hosts/desktop/features/`（新，原生 ESM）：`index.html` 剩余的三个大内联功能块外移为
+    自包含模块 —— `issue_desk_view.js`（需求台侧栏，885 行）、`issue_card_ui.js`（对话内需求卡，
+    577 行，样式文本运行时注入）、`recovery_bar.js`（崩溃恢复提示条，87 行）；`features/index.js`
+    为入口（按行 `import "./<feature>.js"`），文件头写明约定：新增界面功能 = 新建自包含 IIFE
+    `<feature>.js`，只经 `window.__bitbot*` 对外，再在 `index.js` 加一行 import，不再回塞
+    `index.html` 或 `app_main.js`。`index.html` 删除三个 `<script>` 块，加
+    `<script type="module" src="./features/index.js?v=20261218a"></script>`：
+    4,792 → 3,240 行、334,774 → 262,727 bytes；内联 script 7 块 / 73,759 bytes →
+    **4 块 / 1,336 bytes**，AH-03/AH-04 基线下调（`indexInlineScriptCount:4`、
+    `indexInlineScriptBytes:1336`、`indexMaxInlineScriptBytes:780`）。`package.json` 的
+    `build.files` 补 `features/**/*`；`scripts/lib_ui_source.js` 的 `readUiSource` 自动按名
+    排序拼 `features/*.js`（以后新增 feature 门禁自动覆盖）。真机探针：`bitbot://` 下
+    `__bitbotSetView`/`__bitbotIssueDeskUi`/`__bitbotIssueCardUi`/`__bitbotChatKey` 均就位、
+    需求卡样式已注入、无 pageerror；`e2e_desktop_shell_v2` 85/16 与基线失败集一致；
+    `prove_architecture_health` 21/0。
+17. 样式/文本类门禁适配：`prove_m39_micro`、`prove_m42_stream` 改为
+    `readUiSource(REPO) + ui_components.css`（不再依赖 index.html 内联块文本），结果回到基线
+    （11/0、9/3）。其它迁移门禁逐个复跑与改动前持平（`prove_app_identity` 29/0、
+    `prove_issue_desk` 140/0、`prove_design_contract` 通过；存量红：`prove_ui_tokens` 5/4、
+    `prove_m24_window` 27/4、`prove_m30_attachpreview` 9/1）。
 
 ### 尚未修复 / 后续路线
 

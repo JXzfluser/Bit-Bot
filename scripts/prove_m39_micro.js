@@ -27,7 +27,8 @@ const bad = (m, d) => { fail++; console.log("  ✗ " + m + (d ? " — " + String
 
 console.log("M39 microinteraction proof");
 
-const html = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8") + "\n" + fs.readFileSync(path.join(REPO, "hosts/desktop/ui_components.css"), "utf8");
+/* 第 152 轮：功能块拆到 features/ 后，界面源文本改读合并源 + ui_components.css。 */
+const html = readUiSource(REPO) + "\n" + fs.readFileSync(path.join(REPO, "hosts/desktop/ui_components.css"), "utf8");
 
 /* 侧栏行的形状（圆角/无描边/无投影）在 2026-11 的壳层拆分后落到了
    ui_ref_shell.css / ui_v16.css / ui_chat.css —— 只拼 index + components 会让

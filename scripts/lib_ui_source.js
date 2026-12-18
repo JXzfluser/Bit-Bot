@@ -25,6 +25,14 @@ function readUiSource(repo) {
     path.join(root, "hosts/desktop/i18n_dict.js"),
     path.join(root, "hosts/desktop/app_main.js"),
   ];
+  /* 第 152 轮：index.html 里最后三个内联功能块拆到 features/ 下的模块。
+   * 目录内所有 .js 按文件名排序拼上 —— 以后新增 feature 文件，门禁自动覆盖到。 */
+  const featDir = path.join(root, "hosts/desktop/features");
+  if (fs.existsSync(featDir)) {
+    for (const name of fs.readdirSync(featDir).filter((f) => f.endsWith(".js")).sort()) {
+      files.push(path.join(featDir, name));
+    }
+  }
   return files.filter((p) => fs.existsSync(p)).map((p) => fs.readFileSync(p, "utf8")).join("\n");
 }
 
