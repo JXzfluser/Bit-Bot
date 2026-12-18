@@ -225,9 +225,6 @@ try {
   }
 }
 
-// GP-99/100/101/102 — §8.3 secure secret input. The vault stores values on the
-// Host side only; the renderer sees a handle + `****last4`.
-const { createSecretVault, createSafeStorageProtector, inspectKeyStorage } = require("./secret_vault");
 // GP-103/104 — §8.4 untrusted marking is applied in the kernel (the fence text
 // is written by `continue_after_host_ffi`); the renderer loads the same grammar
 // from hosts/shared/untrusted_fence.js to render the badge.
@@ -605,8 +602,7 @@ const DESKTOP_ENV_LOCAL = String(process.env.BITBOT_ENV_LOCAL || "").trim()
     ? path.join(USER_DATA_DIR, ".env.local")
     : path.join(__dirname, ".env.local");
 /* 凭证白名单、掩码、落盘都在共享层；桌面只是决定"写哪个文件"。 */
-const { ALLOWED_SECRET_KEYS, SECRET_STATUS_KEYS, maskSecret, createEnvLocalStore } = require("../shared/env_local");
-const { cnChannelGate, buildCnChannels } = require("../shared/cn_channels");
+const { ALLOWED_SECRET_KEYS, createEnvLocalStore } = require("../shared/env_local");
 
 /** GP-185: parsing lives in hosts/shared/host_env.js (one copy for every host). */
 
@@ -818,57 +814,10 @@ function turnBotIdForSession(sessionId, requestedBotId) {
 
 /* IPC 域 github → hosts/desktop/ipc/github.js（第 156 轮抽出） */
 
-/**
- * GP-99/100/101/102 — Host-owned secret vault (§8.3).
- *
- * R-A3-6h（关掉「vault 密钥明文躺在磁盘上」这条残留）：密钥改由 OS 钥匙串保护
- * （Electron `safeStorage`，底层 macOS Keychain / Windows DPAPI / Linux libsecret），
- * 磁盘上只留 `vault.key.protected`；旧的明文 `vault.key` 在首次加载时被迁移并删除。
- *
- * 为什么是**惰性**创建而不是在这里直接构造：`safeStorage.isEncryptionAvailable()`
- * 在 app ready 之前一律回 false（Electron 文档写明）。模块顶层构造会拿到一个
- * 「永远不可用」的 protector —— 那不只是接了个摆设，更坏的是首启会在 ready 之前
- * 先生成明文 `vault.key`，之后再也走不到迁移分支，等于把这笔债永久钉死。
- *
- * 三个调用点（submit / vault / remove）全都在 IPC handler 里，而 handler 只可能在
- * app ready 之后被调用，所以惰性初始化不会漏掉任何一次真实使用；纯 Node 环境
- * （门禁、CLI）拿不到 electron，protector 为 null，行为与历史完全一致。
- */
-let secretVaultInstance = null;
-let secretVaultProtector = null;
-function resolveVaultProtector() {
-  // **只缓存「可用」的那一个**。`createSafeStorageProtector` 在构造时就把
-  // `available` 定死了，而 `isEncryptionAvailable()` 在 app ready 之前恒 false ——
-  // 如果这里把「不可用」也缓存下来，之后即使 ready 了也永远拿不回钥匙串，
-  // 整台机器就永久退化成明文 `vault.key`（正是本注释上一段警告的那笔债）。
-  // 所以：不可用就下次再问。
-  if (secretVaultProtector && secretVaultProtector.available === true) return secretVaultProtector;
-  try {
-    // 放进 try：打包漏带 electron、或被 ELECTRON_RUN_AS_NODE 拉到纯 Node 模式时，
-    // require 会抛 —— 那时必须干净地回落明文路径，而不是让整个 app 起不来。
-    const electron = require("electron");
-    secretVaultProtector =
-      electron && electron.safeStorage ? createSafeStorageProtector(electron.safeStorage) : null;
-  } catch (_e) {
-    secretVaultProtector = null;
-  }
-  return secretVaultProtector;
-}
-function secretVault() {
-  if (!secretVaultInstance) {
-    secretVaultInstance = createSecretVault(REPO_ROOT, {
-      dataRoot: DATA_ROOT,
-      protector: resolveVaultProtector(),
-    });
-  }
-  return secretVaultInstance;
-}
 const secretProtocol = require("./secret_protocol");
-const { computePrivacyStatus } = require(path.join(
-  fs.existsSync(path.join(__dirname, "shared", "privacy_status.js"))
-    ? path.join(__dirname, "shared", "privacy_status.js")
-    : path.join(__dirname, "..", "shared", "privacy_status.js"),
-));
+/* 第 158 轮：vault 保护器随 secrets 域下沉（hosts/desktop/ipc/secrets.js），
+   中转 vault（relayVaultNow）复用同一惰性入口。 */
+const { resolveVaultProtector } = require("./ipc/secrets");
 
 let mainWindow = null;
 let tray = null;
@@ -3268,243 +3217,8 @@ ipcMain.handle("bitbot:rooms:orchestrate", async (_e, payload) => {
 
 /* IPC 域 llm → hosts/desktop/ipc/llm.js（第 155 轮抽出） */
 
-/** Honest CN channel live-gate status (钉钉/飞书/企微). Never pretends live. */
-
-ipcMain.handle("bitbot:cn:status", async () => {
-  const channels = buildCnChannels(process.env);
-  const anyLive = channels.some((c) => c.live_ready);
-  return {
-    ok: true,
-    desktop_first: true,
-    // 安卓版已经存在（hosts/android/BitBotHost），「移动暂缓」不再是事实。
-    mobile_deferred: false,
-    mobile_ready: true,
-    channels,
-    any_live_ready: anyLive,
-    inbound: cnInbound ? cnInbound.status() : { listening: false, residual: "not_started" },
-    pretend_live: false,
-    hint: anyLive
-      ? "至少一条国内渠道 live 门控已开"
-      : "国内渠道均为 draft — Settings→凭证 勾选 POST=1 并填写 webhook/token（开放配置，不写死）",
-  };
-});
-
-ipcMain.handle("bitbot:cn:inbound:status", async () => {
-  return cnInbound
-    ? cnInbound.status()
-    : { ok: false, listening: false, residual: "not_started" };
-});
-
-ipcMain.handle("bitbot:secrets:status", async () => {
-  const keys = SECRET_STATUS_KEYS;
-
-  const fields = {};
-  for (const k of keys) {
-    const m = maskSecret(process.env[k]);
-    fields[k] = {
-      present: m.present,
-      masked: m.masked,
-      // Non-secret toggles / urls may show value when short and non-key-like.
-      // `_MODERATION` 必须回读：凭证页的复选框靠它回填；漏了就会从「未勾选」
-      // 开始，用户只是填个 key 保存，就会把默认开启的审核门写成 0（GP-173）。
-      value:
-        /_POST$|_MODEL$|_BASE_URL$|_CHAT_ID$|_AGENT_ID$|_TOUSER$|_FILING$|_FEED_URL$|_PROVIDER$|_API_BASE$|_MODERATION$/.test(
-          k,
-        ) && !/_TOKEN$|_KEY$|_WEBHOOK$/.test(k)
-          ? String(process.env[k] || "")
-          : undefined,
-    };
-  }
-  let llm = null;
-  try {
-    llm = ffi.resolveLlmConfig();
-  } catch (_) {
-    /* ignore */
-  }
-  return {
-    ok: true,
-    /* 装机后 .env.local 在 userData 下（GP-172）；这里曾经硬编码 dev 相对路径，
-       导致界面上「配置文件位置」指向一个用户机器上根本不存在的路径（GP-173）。 */
-    path: DESKTOP_ENV_LOCAL,
-    fields,
-    llm: llm
-      ? {
-          provider_id: llm.provider_id,
-          model: llm.model,
-          key_configured: Boolean(llm.key_configured),
-        }
-      : null,
-    pretend_ready: false,
-  };
-});
-
-ipcMain.handle("bitbot:secrets:set", async (_e, patch) => {
-  try {
-    const saved = upsertDesktopEnvLocal(patch || {});
-    if (!saved.ok) return saved;
-    /* 【2026-12-06】不要在这里整份重载 .env.local 覆盖 process.env。
-       upsertDesktopEnvLocal 已经把**这一批键**精确写进 process.env 了；
-       再 loadEnvLocalFiles({overwrite:true}) 等于把文件里**所有**键重新盖一遍 ——
-       包括进程启动时被夹具/启动器显式给过的那些。实测后果：
-       门禁把 provider 切到 qwen（自己的 key 在进程 env 里），一次 secrets.set
-       之后进程 env 里的 QWEN key 被文件里用户那把真 key 盖掉 ⇒
-       「/v1/models 用的是 qwen 的 key，/v1/chat/completions 用的是别人的 key」，
-       切回 deepseek 时同理 ⇒ 设置页看着切了，请求还在用旧密钥。
-       只应用这一批（下面 resolveLlmConfig 立刻就能看到）。 */
-    let llm = null;
-    try {
-      llm = ffi.resolveLlmConfig();
-    } catch (_) {
-      /* ignore */
-    }
-    return {
-      ...saved,
-      llm: llm
-        ? {
-            provider_id: llm.provider_id,
-            model: llm.model,
-            key_configured: Boolean(llm.key_configured),
-            key_source: llm.key_source,
-          }
-        : null,
-    };
-  } catch (err) {
-    return {
-      ok: false,
-      error: String(err && err.message ? err.message : err),
-      pretend_saved: false,
-    };
-  }
-});
-
-/**
- * GP-99/100/101/102 — §8.3 secure secret input.
- *
- * The renderer's secret card posts here; the value never travels through
- * `bitbot:turn`, is never added to a session, and never comes back. The reply
- * carries a handle + a `****last4` mask only.
- */
-ipcMain.handle("bitbot:secrets:submit", async (_e, payload) => {
-  const p = payload && typeof payload === "object" ? payload : {};
-  try {
-    const res = secretVault().submit(p);
-    if (!res.ok) return res;
-    // Optional env-key mirror: only for keys the Settings form already owns,
-    // so a secret card can't smuggle an arbitrary env name into .env.local.
-    if (p.env_key && ALLOWED_SECRET_KEYS.has(String(p.env_key))) {
-      const saved = upsertDesktopEnvLocal({ [String(p.env_key)]: String(p.value || "") });
-      /* 不再整份重载 .env.local 覆盖 process.env（见 bitbot:secrets:set 的说明）：
-       upsertDesktopEnvLocal 已经把这一批键精确写进 process.env 了。 */
-      res.env_local = saved && saved.ok ? saved.path : null;
-      res.env_local_applied = Boolean(saved && saved.ok);
-    } else if (p.env_key) {
-      res.env_local = null;
-      res.env_local_applied = false;
-      res.env_local_note = "key not in the Settings allow-list; stored in the Host vault only";
-    }
-    // The transcript bubble renders `[REDACTED]`; the handle is what the kernel
-    // and credential-fill path would receive.
-    res.display = secretProtocol.REDACTED;
-    res.value_echoed = false;
-    res.message =
-      "密钥已存入 Host vault（" +
-      (res.masked || "****") +
-      "）。对话与模型只会看到 " +
-      secretProtocol.REDACTED +
-      "。";
-    return res;
-  } catch (err) {
-    return {
-      ok: false,
-      error: String(err && err.message ? err.message : err),
-      value_echoed: false,
-      pretend_saved: false,
-    };
-  }
-});
-ipcMain.handle("bitbot:secrets:vault", async () => {
-  try {
-    // R-A3-6h：把「密钥到底有没有离开磁盘」一并如实带出去。
-    // 渲染端据此显示「已由系统钥匙串保护」或「仍以明文存放在本机」，
-    // 不许在 Linux 无 keyring 的情况下假装安全。
-    const st = secretVault().status();
-    let storage = null;
-    try {
-      // 必须把同一个 protector 传进去，否则探针永远报 mode:"file" ——
-      // 「界面说密钥还在磁盘上」而实际已经进了钥匙串，同样是撒谎，方向相反而已。
-      storage = inspectKeyStorage({ root: REPO_ROOT, dataRoot: DATA_ROOT, protector: resolveVaultProtector() });
-    } catch (_e) {
-      storage = null;
-    }
-    return Object.assign({}, st, { key_storage: storage });
-  } catch (err) {
-    return { ok: false, entries: {}, error: String(err && err.message ? err.message : err) };
-  }
-});
-ipcMain.handle("bitbot:secrets:remove", async (_e, name) => {
-  try {
-    return secretVault().remove(name);
-  } catch (err) {
-    return { ok: false, removed: false, error: String(err && err.message ? err.message : err) };
-  }
-});
-
-/**
- * GP-106/107 — §8.5 Privacy Mode. Read-only: the real switch lives in the
- * account provider. We report what we can actually observe and say
- * "unavailable · managed by account" otherwise (never a fake "on").
- */
-ipcMain.handle("bitbot:privacy:status", async () => {
-  let account = {};
-  try {
-    const st = await accountIpc.runAccountEffect(ffi, "account_status", "whoami");
-    const payload = (st && st.payload) || {};
-    account = payload.active || {};
-    // The local profile has no provider-issued privacy claim, so nothing here
-    // can mark the status verified; `privacy_verified` stays undefined.
-  } catch (_) {
-    account = {};
-  }
-  return computePrivacyStatus({ env: process.env, account });
-});
-
-/** Run honest acceptance gate script; never invents PASS. */
-ipcMain.handle("bitbot:secrets:runGate", async () => {
-  const script = path.join(REPO_ROOT, "scripts/prove_cn_product_acceptance.sh");
-  return await new Promise((resolve) => {
-    const child = spawn("bash", [script], {
-      cwd: REPO_ROOT,
-      env: process.env,
-      timeout: 120000,
-    });
-    let stdout = "";
-    let stderr = "";
-    child.stdout.on("data", (d) => {
-      stdout += String(d);
-    });
-    child.stderr.on("data", (d) => {
-      stderr += String(d);
-    });
-    child.on("error", (err) => {
-      resolve({
-        ok: false,
-        exit_code: -1,
-        error: String(err && err.message ? err.message : err),
-        pretend_pass: false,
-      });
-    });
-    child.on("close", (code) => {
-      resolve({
-        ok: code === 0,
-        exit_code: code,
-        stdout: stdout.slice(0, 8000),
-        stderr: stderr.slice(0, 2000),
-        pretend_pass: false,
-        script: "scripts/prove_cn_product_acceptance.sh",
-      });
-    });
-  });
-});
+/* IPC 域 cn（国内渠道状态）→ hosts/desktop/ipc/cn.js（第 158 轮抽出） */
+/* IPC 域 secrets（凭证 / 密钥库）→ hosts/desktop/ipc/secrets.js（第 158 轮抽出） */
 
 /* 微信公众号（G-32）IPC 域已抽到 hosts/desktop/ipc/wx.js（第 154 轮）：
    由 ipc/index.js 按目录自动装配；新增/删除一个域文件即热插拔，不再往本文件塞。 */
@@ -3538,120 +3252,17 @@ ipcDomains.registerAll({
   activeSessionId: () => sessions.activeId(),
   isDevBuild: IS_DEV_BUILD,
   resourcesPath: RESOURCES_PATH,
+  getCnInbound: () => cnInbound,
   fs,
   path,
 });
 
 
-/** Probe current LLM config with a tiny completion (real HTTP; no pretend). */
-ipcMain.handle("bitbot:secrets:probeLlm", async () => {
-  try {
-    const results = await ffi.executeHostEffects(
-      [{ kind: "llm_chat", command: "ping" }],
-      { sessionId: "secrets-probe" },
-    );
-    const hit = (results || []).find((r) => r && r.kind === "llm_chat") || null;
-    return {
-      ok: Boolean(hit && hit.ok),
-      pretend_probe: false,
-      result: hit
-        ? {
-            ok: hit.ok,
-            error: hit.error || "",
-            stdout_prefix: String(hit.stdout || "").slice(0, 160),
-            provider_id: hit.provider_id,
-            model: hit.model,
-          }
-        : { ok: false, error: "no llm_chat result" },
-    };
-  } catch (err) {
-    return {
-      ok: false,
-      pretend_probe: false,
-      error: String(err && err.message ? err.message : err),
-    };
-  }
-});
-
-/**
- * Probe 钉钉/飞书/企微 live gates with real Host channel_send (no pretend).
- * Unarmed channels return honest residual — never invents live success.
- */
-ipcMain.handle("bitbot:secrets:probeCnChannels", async () => {
-  const probes = [
-    {
-      id: "dingtalk",
-      post: "BITBOT_DINGTALK_POST",
-      addr: "dingtalk:cid-probe",
-      body: "Bit Bot 渠道试连 · 钉钉",
-    },
-    {
-      id: "feishu",
-      post: "BITBOT_FEISHU_POST",
-      addr: `feishu:${String(process.env.BITBOT_FEISHU_CHAT_ID || "oc_probe").trim()}`,
-      body: "Bit Bot 渠道试连 · 飞书",
-    },
-    {
-      id: "wecom",
-      post: "BITBOT_WECOM_POST",
-      addr: `wecom:${String(process.env.BITBOT_WECOM_TOUSER || "BitBotProbe").trim()}`,
-      body: "Bit Bot 渠道试连 · 企微",
-    },
-  ];
-  const channels = [];
-  for (const p of probes) {
-    if (process.env[p.post] !== "1") {
-      channels.push({
-        connector: p.id,
-        armed: false,
-        live_ok: false,
-        residual: `${p.post}!=1 — Settings→凭证 勾选 live`,
-        pretend_live: false,
-      });
-      continue;
-    }
-    try {
-      const results = await ffi.executeHostEffects(
-        [{ kind: "channel_send", command: `${p.addr} :: ${p.body}` }],
-        { sessionId: "cn-probe", approved: true },
-      );
-      const hit =
-        (results || []).find((r) => r && r.kind === "channel_send") || null;
-      const live =
-        Boolean(hit && hit.ok) &&
-        (hit.live_post === true ||
-          (hit.mode && String(hit.mode).startsWith("live")));
-      channels.push({
-        connector: p.id,
-        armed: true,
-        live_ok: live,
-        mode: hit && hit.mode,
-        error: (hit && hit.error) || (!hit ? "no channel_send result" : ""),
-        pretend_live: false,
-      });
-    } catch (err) {
-      channels.push({
-        connector: p.id,
-        armed: true,
-        live_ok: false,
-        error: String(err && err.message ? err.message : err),
-        pretend_live: false,
-      });
-    }
-  }
-  const anyLive = channels.some((c) => c.live_ok);
-  return {
-    ok: anyLive,
-    pretend_probe: false,
-    any_live: anyLive,
-    channels,
-    inbound: cnInbound ? cnInbound.status() : { listening: false },
-  };
-});
+/* IPC 域 secrets（渠道试连）→ hosts/desktop/ipc/secrets.js（第 158 轮抽出） */
 
 /* IPC 域 ota / product（产品状态 / 自动更新 / 安装态）→ hosts/desktop/ipc/ota.js（第 157 轮抽出） */
 
-/* IPC 域 account（本地 account profile 读写）→ hosts/desktop/ipc/account.js（第 157 轮抽出） */
+/* IPC 域 account（本地 account profile 读写 + privacy:status）→ hosts/desktop/ipc/account.js（第 157–158 轮抽出） */
 /* IPC 域 ota 的 app:updateStatus → hosts/desktop/ipc/ota.js（第 157 轮抽出） */
 
 /* IPC 域 plugins → hosts/desktop/ipc/plugins.js（第 156 轮抽出） */

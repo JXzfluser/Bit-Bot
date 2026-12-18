@@ -33,6 +33,7 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const { readUiSource } = require("./lib_ui_source");
+const { readMainSource } = require("./lib_main_source");
 const { spawn, spawnSync } = require("child_process");
 const { asarPathOf, fileSetFor } = require("./lib_pack_manifest.js");
 
@@ -90,7 +91,7 @@ async function main() {
   /* ADR 0016 P1（第 149 轮）：三语词典外移到 i18n_dict.js，断言读 index.html + 外置词典。 */
   const html = readUiSource(REPO);
   const preload = readText(path.join(REPO, "hosts/desktop/preload.js"));
-  const mainJs = readText(path.join(REPO, "hosts/desktop/main.js"));
+  const mainJs = readMainSource(REPO); /* 第 158 轮：secrets 域已抽到 ipc/secrets.js，按接线断言读合并源 */
 
   /field\.type = "password"/.test(html) && /id = "secret-request-input"/.test(html)
     ? ok("GP-99 密钥卡输入框是真实 <input type=password>")

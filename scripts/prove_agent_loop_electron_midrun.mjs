@@ -224,7 +224,7 @@ function staticChecks() {
   check(handler.includes("onLoop") && handler.includes("projectAgentStep"), "composer IPC forwards kernel steps");
   check(!handler.includes("executeLlmChat") && !/\bwhile\s*\(/.test(handler), "bitbot:turn has no second model loop");
   const allowed = sliceBetween(main, 'ipcMain.handle("bitbot:approvals:runAllowed"', 'ipcMain.handle("bitbot:rooms:list"');
-  const probe = sliceBetween(main, 'ipcMain.handle("bitbot:secrets:probeCnChannels"', 'ipcMain.handle("bitbot:product:status"');
+  const probe = sliceBetween(read("hosts/desktop/ipc/secrets.js"), 'ipcMain.handle("bitbot:secrets:probeCnChannels"', "module.exports");
   check(allowed.includes("approved: true"), "runAllowed approval site unchanged");
   check(probe.includes('sessionId: "cn-probe"') && probe.includes("approved: true"), "cn-probe approval site unchanged");
   check(!handler.includes("approved: true"), "composer turn handler adds no approved:true");

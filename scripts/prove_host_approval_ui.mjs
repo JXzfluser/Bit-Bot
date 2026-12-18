@@ -212,7 +212,7 @@ async function nodeChecks() {
   const allowed = sliceBetween(main, 'ipcMain.handle("bitbot:approvals:runAllowed"', 'ipcMain.handle("bitbot:rooms:list"');
   check(allowed.indexOf("no_grant") >= 0 && allowed.indexOf("no_grant") < allowed.indexOf("approved: true"), "AU4 runAllowed checks the grant before approved:true");
   check(allowed.includes("approved: true"), "AU5 runAllowed keeps the approved execute");
-  const probe = sliceBetween(main, 'ipcMain.handle("bitbot:secrets:probeCnChannels"', "async function ensureCnInbound");
+  const probe = sliceBetween(read("hosts/desktop/ipc/secrets.js"), 'ipcMain.handle("bitbot:secrets:probeCnChannels"', "module.exports");
   check(probe.includes('sessionId: "cn-probe"') && probe.includes("approved: true"), "AU6 cn-probe channel probe stays");
   const inbound = sliceBetween(main, "async function ensureCnInbound", "app.whenReady");
   check(inbound.includes("approved: false") && !inbound.includes("approved: true"), "AU7 desktop inbound default is not an approval grant");

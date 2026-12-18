@@ -9,7 +9,9 @@
  *
  * Account panel reads/writes the LOCAL profile only (same shared-Host path the
  * kernel effects use; single durable store, never a fake identity).
+ * 第 158 轮把 `privacy:status`（§8.5，读 account 状态判断隐私模式）也收进本域。
  */
+const { computePrivacyStatus } = require("../../shared/privacy_status");
 
 async function runAccountEffect(ffi, kind, command) {
   try {
@@ -68,6 +70,25 @@ function register(ctx) {
   ipcMain.handle("bitbot:account:switch", async (_e, label) =>
     runAccountEffect(ffi, "account_switch", String(label || "").trim().replace(/ /g, "+")),
   );
+
+  /**
+   * GP-106/107 — §8.5 Privacy Mode. Read-only: the real switch lives in the
+   * account provider. We report what we can actually observe and say
+   * "unavailable · managed by account" otherwise (never a fake "on").
+   */
+  ipcMain.handle("bitbot:privacy:status", async () => {
+    let account = {};
+    try {
+      const st = await runAccountEffect(ffi, "account_status", "whoami");
+      const payload = (st && st.payload) || {};
+      account = payload.active || {};
+      // The local profile has no provider-issued privacy claim, so nothing here
+      // can mark the status verified; `privacy_verified` stays undefined.
+    } catch (_) {
+      account = {};
+    }
+    return computePrivacyStatus({ env: process.env, account });
+  });
 }
 
 module.exports = { register, runAccountEffect };

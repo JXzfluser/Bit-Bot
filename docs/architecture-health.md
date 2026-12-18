@@ -15,8 +15,8 @@
 | 单个最大内联 `<script>` | 780 bytes | 渲染层 | AH-04 |
 | `hosts/desktop/i18n_dict.js` | 6,778 行 / 374,353 bytes | 三语词典（外移） | AH-11 |
 | `hosts/desktop/app_protocol.js` | 3,164 bytes（新） | 渲染层协议 | 记录 |
-| `hosts/desktop/main.js` | 5,634 行（95 个 handler） | 主进程 | AH-05 |
-| `hosts/desktop/ipc/*.js` | 17 文件 / 2,319 行（装配器 + 16 个域 / 71 个 handler） | 主进程 IPC 域（第 154–157 轮） | AH-12 |
+| `hosts/desktop/main.js` | 5,245 行（84 个 handler） | 主进程 | AH-05 |
+| `hosts/desktop/ipc/*.js` | 19 文件 / 2,760 行（装配器 + 18 个域 / 82 个 handler） | 主进程 IPC 域（第 154–158 轮） | AH-12 |
 | `hosts/shared/host_ffi.js` | 29,515 行 | Host FFI | AH-05 |
 | `hosts/desktop/product_surface.js` | 7,401 行 | 产品面 | AH-05 |
 | `hosts/shared/runtime_server.js` | 4,437 行 | Runtime | AH-05 |
@@ -274,6 +274,36 @@ scripts/start-desktop.sh
     `prove_m28_usage` 14/0、`prove_m36_voicehotkey` 5/0、`prove_desktop_start` 12/0、
     `prove_effect_contract` 23/0、`prove_copy_contract` 16/0、`prove_assistant_pack` 57/0。
 
+### 已修复（第 158 轮：IPC 域第四批 —— secrets / cn + privacy:status）
+
+30. 再抽 2 个域并收口 1 个 handler（共 11 个），累计 18 个域 / 82 / 166 个 handler：
+    - `ipc/secrets.js`（8 + 导出 `resolveVaultProtector`，375 行）：secrets:status / set / submit /
+      vault / remove / runGate / probeLlm / probeCnChannels；Host vault 惰性工厂（secretVault、
+      resolveVaultProtector、secretVaultProtector）与 secretProtocol / env_local / secret_vault
+      依赖随域下沉；runGate 自己 spawn bash 跑验收脚本，vault 走 ctx.repoRoot / ctx.dataRoot。
+      main.js 的 relayVaultNow 改为复用 `require("./ipc/secrets").resolveVaultProtector`
+      （桌面 vault 与中转 vault 仍共用一个惰性保护器入口，调用点文本锚点不变）。
+    - `ipc/cn.js`（2，45 行）：cn:status、cn:inbound:status；buildCnChannels 依赖下沉，
+      入站实例走 `ctx.getCnInbound()` getter（实例由 main.js 的 ensureCnInbound 持有，可空）。
+    - `ipc/account.js` 增 `privacy:status`（GP-106/107；常量 require 下沉到 account 域，
+      复用域内 runAccountEffect），main.js 去掉 computePrivacyStatus 顶层 require。
+    main.js 去掉 `secret_vault` / `cn_channels` 两个顶层 require、`SECRET_STATUS_KEYS` /
+    `maskSecret` 两个解构项与 `createSecretVault` 等本地 helper；ctx 增 `getCnInbound` getter。
+    `main.js` 5,634 → **5,245 行**（7510 → 5245，-30.2%）；AH-05 基线收紧到 5245。
+31. 门禁解耦：`prove_m21_trust`、`prove_vault_keychain`（VK-12）改读 `readMainSource(REPO)`；
+    `prove_agent_loop_electron_midrun`、`prove_host_approval_ui` 的 cn-probe 切片改读
+    `hosts/desktop/ipc/secrets.js`（到 module.exports 为止）。
+    真机探针（Electron + `bitbot://`，隔离 DATA_ROOT）：secrets.status / secrets.vault /
+    cn.status / privacy.status 均 `ok:true`；cn.inbound:status 在隔离态如实
+    `residual:"not_started"`；probeCnChannels 渠道未点燃时 `ok:false` 且 channels/inbound 在位；
+    secrets.remove 未知键返回 `unknown secret`；无 pageerror。
+    验证：`prove_architecture_health` **23/0**（AH-12 检查 18 个域 / 166 通道）、
+    `prove_vault_keychain` 全绿、`prove_checklist_freshness` 18/0、`prove_desktop_start` 12/0、
+    `prove_effect_contract` 23/0、`prove_m28_usage` 14/0、`prove_m34_account_actions` 9/0；
+    存量红未新增：`prove_m21_trust` 40/5、`prove_m29_roomchat` 29/16、`prove_sandbox_secrets` 7/1
+    （SK6 为沙箱 ps EPERM）、`prove_relay_secure_config` 10/1（RS-10 锚点早已是 `started = ...`，
+    非本轮引入）。
+
 ### 尚未修复 / 后续路线
 
 #### P0（下一迭代优先）
@@ -292,10 +322,11 @@ scripts/start-desktop.sh
 - **拆 `index.html`**（进行中）：三语词典 374KB 已在第 149 轮外移（内联总量降 22.3%）；
   剩余 1.23MB 最大内联块继续按功能外移（命令台、会话、设置等），保持
   `#banner`/`#machine-list`/i18n 契约；每拆一块同步下调 `prove_architecture_health.js` 基线。
-- **拆 `hosts/desktop/main.js`**（进行中）：第 154–157 轮起了 `ipc/` 域装配器并搬出 16 个域
-  （166 个 handler → 已出 71 个，main.js 7510 → 5634 行）；剩余 95 个 handler 里，能直搬的
-  还有 `secrets` 等；耦合重的是 `sessions/bots/rooms/approvals/pairing-relay-channel`，需要先把
-  内部状态收进子模块或 ctx getter。目标是主进程入口只留编排。
+- **拆 `hosts/desktop/main.js`**（进行中）：第 154–158 轮起了 `ipc/` 域装配器并搬出 18 个域
+  （166 个 handler → 已出 82 个，main.js 7510 → 5245 行）；剩余 84 个 handler 集中在
+  `sessions` / `turns` / `bots` / `rooms` / `approvals` / `pairing` / `relay` / `settings`
+  等编排区，需要先把内部状态（sessions store、主窗口广播、回合取消、pairing 状态）getter 化
+  再拆域。目标是主进程入口只留编排。
 - **拆 `hosts/shared/host_ffi.js`**：按工具域/会话域/审批域分包，保留现有导出面与
   `prove_runtime_parity.js` IPC 清单。
 - **MoonBit 侧**：`cmd/desktop_turn`（约 12.9k 行，`turn_json.mbt` 约 5.9k 行）把产品
