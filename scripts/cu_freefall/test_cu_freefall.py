@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -365,6 +366,75 @@ class DriverTests(unittest.TestCase):
         res = sess.run("press cmd+q")
         self.assertTrue(res["results"][0]["ok"])
         self.assertEqual(res["results"][0]["verdict"], "allow_risky")
+
+    def test_fake_helper_target_app_missing_fails_fast(self):
+        helper, calls = make_fake_helper()
+        # Simulate elements --app returning failure (app not running).
+        def missing_app_helper(cmd, args=None, timeout=20.0):
+            if cmd == "elements" and "--app" in (args or []):
+                calls.append((cmd, list(args or [])))
+                return {"ok": False, "error": "elements: no pid (use --pid or --app)"}
+            return helper(cmd, args, timeout)
+
+        sess = Session(mode="background", artifact_dir=self.dir / "run13",
+                       target_app="NoSuchApp", helper_run=missing_app_helper, use_lock=False)
+        res = sess.run("click 200 160")
+        self.assertFalse(res["ok"])
+        self.assertEqual(res.get("fatal"), "target_app_not_running")
+        self.assertEqual(res.get("results"), [])
+        self.assertNotIn("ax-at", [c[0] for c in calls])
+        self.assertNotIn("act", [c[0] for c in calls])
+
+    def test_mcp_stdio_frames_cjk_bytes(self):
+        """Content-Length counts UTF-8 bytes; CJK payloads must round-trip over raw pipes."""
+        proc = subprocess.Popen(
+            [sys.executable, str(SCRIPTS / "cu_freefall" / "mcp_server.py"),
+             "--mode", "dry-run", "--artifact-root", str(self.dir / "mcp-bytes")],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        )
+        try:
+            def send(msg):
+                raw = json.dumps(msg, ensure_ascii=False).encode("utf-8")
+                proc.stdin.write(f"Content-Length: {len(raw)}\r\n\r\n".encode("ascii") + raw)
+                proc.stdin.flush()
+
+            def read():
+                length = None
+                while True:
+                    line = proc.stdout.readline()
+                    self.assertTrue(line, "mcp server closed stdout")
+                    if line in (b"\r\n", b"\n"):
+                        break
+                    if line.lower().startswith(b"content-length:"):
+                        length = int(line.split(b":", 1)[1].strip())
+                self.assertIsNotNone(length)
+                raw = b""
+                while len(raw) < length:
+                    chunk = proc.stdout.read(length - len(raw))
+                    self.assertTrue(chunk, "short read from mcp server")
+                    raw += chunk
+                return json.loads(raw.decode("utf-8"))
+
+            send({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
+            self.assertEqual(read()["result"]["serverInfo"]["name"], "bitbot-freefall-cu-mcp")
+            send({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {
+                "name": "freefall_act",
+                "arguments": {"lines": ['click 10 10\ndone "中文 完成"']},
+            }})
+            resp = read()
+            payload = json.loads(resp["result"]["content"][0]["text"])
+            self.assertTrue(payload.get("ok"), payload)
+            self.assertIn("中文 完成", json.dumps(payload, ensure_ascii=False))
+        finally:
+            try:
+                proc.stdin.close()
+            except Exception:
+                pass
+            proc.terminate()
+            try:
+                proc.wait(timeout=3)
+            except subprocess.TimeoutExpired:
+                proc.kill()
 
     def test_host_summary_contract(self):
         res = run_command_lines('click 200 160\ndone "好了"', mode="dry-run",

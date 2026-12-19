@@ -152,6 +152,7 @@ class Session:
         self.probe: dict[str, Any] = {}
         self.helper_ok = False
         self.helper_error = ""
+        self.target_error = ""
         self.mapping = Mapping()
         self.held = HeldState()
         self.seq = 0
@@ -196,6 +197,8 @@ class Session:
             if pid:
                 self.target_pid = pid
                 self.last_pid = pid
+            else:
+                self.target_error = "target_app_not_running"
 
     def _resolve_app(self, name: str) -> Optional[int]:
         r = self._call("elements", ["--app", name, "--limit", "1"], timeout=8)
@@ -413,7 +416,9 @@ class Session:
     def _handle_element(self, cmd: Command) -> dict[str, Any]:
         a = cmd.args
         el = a.get("element") or {}
-        pid = self.target_pid or int(el.get("pid") or 0) or self.frontmost_pid()
+        # Never let an element action drift to another app: use the pid
+        # recorded with the element table row first.
+        pid = int(el.get("pid") or 0) or self.target_pid or self.frontmost_pid()
         if not pid:
             return self._row(cmd, ok=False, error="no_target_pid_for_element")
         n = int(a["el"])
@@ -591,6 +596,14 @@ class Session:
             except OSError:
                 pass
         self.probe_permissions()
+        if self.helper_ok and self.target_app and self.target_pid is None:
+            # Explicit target_app must be honoured; falling back to the
+            # frontmost app would type/click into an unrelated window.
+            return self.result(
+                t0,
+                fatal="target_app_not_running",
+                error=f"目标 App 没在运行或名字不对：{self.target_app}",
+            )
         if self.mode in LIVE_MODES:
             if not self.helper_ok:
                 return self.result(t0, fatal="helper_unavailable", error=self.helper_error or "helper_unavailable")

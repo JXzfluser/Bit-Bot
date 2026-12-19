@@ -217,6 +217,15 @@ func appPid(_ args: [String]) -> pid_t? {
 // MARK: - Element table (from Freefall ElementTable.swift)
 
 let textRoles: Set<String> = ["AXTextField", "AXTextArea", "AXSearchField", "AXComboBox"]
+
+// Must match commands.element_name() in Python: title → label → placeholder →
+// help → identifier, so --expect-name lines up across the two processes.
+func nodeName(_ node: AXNode) -> String {
+    for s in [node.title, node.label, node.placeholder, node.help, node.identifier] where !s.isEmpty {
+        return s
+    }
+    return ""
+}
 let pressRoles: Set<String> = [
     "AXButton", "AXCheckBox", "AXRadioButton", "AXMenuItem", "AXMenuButton", "AXPopUpButton",
     "AXLink", "AXDisclosureTriangle", "AXMenuBarItem", "AXTab",
@@ -224,6 +233,7 @@ let pressRoles: Set<String> = [
 
 func elementDict(_ node: AXNode, n: Int? = nil) -> [String: Any] {
     var d: [String: Any] = ["role": node.role, "enabled": node.enabled]
+    d["pid"] = Int(node.pid)
     if !node.title.isEmpty { d["title"] = node.title }
     if !node.label.isEmpty { d["label"] = node.label }
     if !node.identifier.isEmpty { d["id"] = node.identifier }
@@ -753,7 +763,7 @@ func runAxIndex(_ args: [String]) -> Never {
         fail("stale_target: role changed", extra: ["expected": expRole, "now": node.role])
     }
     if let expName = argValue(args, "--expect-name"), expName != "" {
-        let name = [node.title, node.label, node.identifier, node.placeholder].first(where: { !$0.isEmpty }) ?? ""
+        let name = nodeName(node)
         if name != expName { fail("stale_target: label changed", extra: ["expected": expName, "now": name]) }
     }
     var ok = false

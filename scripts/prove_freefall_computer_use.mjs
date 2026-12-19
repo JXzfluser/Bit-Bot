@@ -85,8 +85,8 @@ try {
 
   /* ---- FF-04 Python unit tests ---------------------------------------- */
   const ut = runPy(["-m", "unittest", "discover", "-s", "scripts/cu_freefall", "-p", "test_*.py"], { timeout: 90000 });
-  check(ut.status === 0 && /Ran 30 tests/.test(ut.stderr + ut.stdout) && /\bOK\b/.test(ut.stderr + ut.stdout),
-    "FF-04 单元测试 30/30 通过", (ut.stderr || ut.stdout || "").slice(-300));
+  check(ut.status === 0 && /Ran 32 tests/.test(ut.stderr + ut.stdout) && /\bOK\b/.test(ut.stderr + ut.stdout),
+    "FF-04 单元测试 32/32 通过", (ut.stderr || ut.stdout || "").slice(-300));
 
   /* ---- FF-05 CLI dry-run contract ------------------------------------- */
   const dryDir = path.join(tmp, "dry");

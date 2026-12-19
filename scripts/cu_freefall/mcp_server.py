@@ -131,9 +131,15 @@ class AuditLog:
 
 
 def read_message(stdin: TextIO) -> Optional[Dict[str, Any]]:
-    header_line = stdin.readline()
+    # Content-Length counts UTF-8 *bytes*, so frame on the binary buffer when it
+    # exists; text-mode read(n) counts characters and deadlocks on CJK bodies.
+    stream = getattr(stdin, "buffer", stdin)
+    binary = stream is not stdin
+    header_line = stream.readline()
     if not header_line:
         return None
+    if isinstance(header_line, bytes):
+        header_line = header_line.decode("utf-8", "replace")
     header_line = header_line.rstrip("\r\n")
     if header_line.lower().startswith("content-length:"):
         try:
@@ -141,14 +147,18 @@ def read_message(stdin: TextIO) -> Optional[Dict[str, Any]]:
         except ValueError:
             return None
         while True:
-            line = stdin.readline()
+            line = stream.readline()
+            if isinstance(line, bytes):
+                line = line.decode("utf-8", "replace")
             if line in ("", "\n", "\r\n"):
                 break
             if not line:
                 return None
-        body = stdin.read(length)
+        body = stream.read(length)
         if len(body) < length:
             return None
+        if isinstance(body, bytes):
+            body = body.decode("utf-8", "replace")
         try:
             return json.loads(body)
         except json.JSONDecodeError:
@@ -162,11 +172,15 @@ def read_message(stdin: TextIO) -> Optional[Dict[str, Any]]:
 
 
 def write_message(stdout: TextIO, msg: Dict[str, Any]) -> None:
-    body = json.dumps(msg, ensure_ascii=False)
-    raw = body.encode("utf-8")
-    stdout.write(f"Content-Length: {len(raw)}\r\n\r\n")
-    stdout.write(body)
-    stdout.flush()
+    out = getattr(stdout, "buffer", stdout)
+    if out is not stdout:
+        raw = json.dumps(msg, ensure_ascii=False).encode("utf-8")
+        out.write(f"Content-Length: {len(raw)}\r\n\r\n".encode("ascii") + raw)
+    else:
+        # Text-only stream: keep payload ASCII so byte length == char length.
+        raw = json.dumps(msg, ensure_ascii=True)
+        out.write(f"Content-Length: {len(raw)}\r\n\r\n" + raw)
+    out.flush()
 
 
 def tool_result(text: str, is_error: bool = False, image_bytes: Optional[bytes] = None) -> Dict[str, Any]:
