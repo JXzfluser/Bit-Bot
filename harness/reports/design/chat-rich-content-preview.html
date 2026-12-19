@@ -1,0 +1,953 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>对话内容阅读体验 · 设计预览</title>
+<style>
+:root{
+  --ark-canvas:#f5f5f5; --ark-main:#ffffff; --ark-sidebar:#f5f5f5; --ark-surface:#ffffff;
+  --ark-ink:#1c1c1c; --ark-ink-2:rgb(28 28 28/.62); --ark-ink-3:rgb(28 28 28/.42);
+  --ark-hairline:rgb(28 28 28/.08); --ark-hairline-strong:rgb(28 28 28/.14);
+  --ark-accent:#1680f3; --ark-accent-ink:#ffffff;
+  --ark-hover:rgb(28 28 28/.05); --ark-active:rgb(28 28 28/.08);
+  --ark-bubble:rgb(28 28 28/.045); --user-bubble:#1c1c1c;
+  --ark-good:#1f8a5b; --ark-warn:#a06a12; --ark-bad:#c5332a;
+  --ark-badge-bg:#f2efe7; --ark-badge-ink:#6f6a61;
+  --ark-badge-warn-bg:#fbf0da; --ark-badge-warn-ink:#8a5f12;
+  --ark-badge-info-bg:#eaeefb; --ark-badge-info-ink:#3c4f86;
+  --ark-badge-bad-bg:#fbeae7; --ark-badge-bad-ink:#a23127;
+  --ark-badge-good-bg:#e6f4ec; --ark-badge-good-ink:#1c6e49;
+  --ark-shadow-card:0 1px 2px rgb(0 0 0/.03), 0 6px 20px -12px rgb(0 0 0/.14);
+  --ark-shadow-dialog:0 24px 80px rgb(0 0 0/.24);
+  --ark-ease:cubic-bezier(0.22,1,0.36,1);
+  --ark-ease-spring-shape:linear(0,.009,.035,.078,.141,.218,.305,.398,.493,.586,.673,.751,.818,.874,.917,.948,.969,.982,.99,.994,.996,.998,.999,1);
+  --ark-ease-exit:cubic-bezier(0.4,0,1,1);
+  --ark-video-bg:#0f0f0f;
+  --font:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Hiragino Sans GB","Noto Sans SC","Segoe UI",sans-serif;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+}
+html[data-theme="dark"]{
+  --ark-canvas:#121212; --ark-main:#161616; --ark-sidebar:#121212; --ark-surface:#1f1f1f;
+  --ark-ink:#f2f2f2; --ark-ink-2:rgb(255 255 255/.66); --ark-ink-3:rgb(255 255 255/.42);
+  --ark-hairline:rgb(255 255 255/.10); --ark-hairline-strong:rgb(255 255 255/.18);
+  --ark-accent:#4d9bff; --ark-accent-ink:#07121f;
+  --ark-hover:rgb(255 255 255/.06); --ark-active:rgb(255 255 255/.10);
+  --ark-bubble:rgb(255 255 255/.06); --user-bubble:#2b2b2b;
+  --ark-good:#5cc08f; --ark-warn:#e0a84a; --ark-bad:#ff6b60;
+  --ark-badge-bg:#2a2723; --ark-badge-ink:#b3ada2;
+  --ark-badge-warn-bg:#33291a; --ark-badge-warn-ink:#e2b25e;
+  --ark-badge-info-bg:#1f2635; --ark-badge-info-ink:#9fb4ee;
+  --ark-badge-bad-bg:#3a1f1d; --ark-badge-bad-ink:#f08d85;
+  --ark-badge-good-bg:#1b2f26; --ark-badge-good-ink:#79d2a6;
+  --ark-shadow-card:0 1px 2px rgb(0 0 0/.3), 0 8px 24px -14px rgb(0 0 0/.6);
+  --ark-shadow-dialog:0 24px 80px rgb(0 0 0/.55);
+  --ark-video-bg:#000000;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font-family:var(--font);background:var(--ark-canvas);color:var(--ark-ink);-webkit-font-smoothing:antialiased;font-size:14px;line-height:1.7}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+button:focus-visible,[tabindex]:focus-visible{outline:2px solid color-mix(in srgb,var(--ark-accent) 55%,transparent);outline-offset:2px}
+
+/* ===== 顶部栏 ===== */
+.topbar{position:sticky;top:0;z-index:30;height:52px;display:flex;align-items:center;gap:12px;padding:0 20px;background:color-mix(in srgb,var(--ark-main) 86%,transparent);backdrop-filter:blur(14px);border-bottom:.5px solid var(--ark-hairline)}
+.tb-dot{width:8px;height:8px;border-radius:50%;background:var(--ark-accent)}
+.tb-title{font-size:13.5px;font-weight:600;letter-spacing:-.01em}
+.tb-sub{font-size:12px;color:var(--ark-ink-2)}
+.tb-spacer{flex:1}
+.seg{display:inline-flex;background:var(--ark-hover);border-radius:11px;padding:2px;gap:2px}
+.seg button{height:28px;padding:0 12px;border-radius:9px;font-size:12px;font-weight:500;color:var(--ark-ink-2);transition:background .12s var(--ark-ease),color .12s var(--ark-ease)}
+.seg button[aria-pressed="true"]{background:var(--ark-surface);color:var(--ark-ink);box-shadow:0 1px 2px rgb(0 0 0/.08)}
+.tb-toggle{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:999px;border:.5px solid var(--ark-hairline-strong);font-size:12px;font-weight:500;color:var(--ark-ink-2);transition:background .12s var(--ark-ease)}
+.tb-toggle:hover{background:var(--ark-hover)}
+.tb-toggle[aria-pressed="true"]{background:var(--ark-hover);color:var(--ark-ink)}
+
+/* ===== 壳 ===== */
+.shell{display:grid;grid-template-columns:232px minmax(0,1fr);min-height:calc(100vh - 52px)}
+.side{border-right:.5px solid var(--ark-hairline);background:var(--ark-sidebar);padding:14px 12px;display:flex;flex-direction:column;gap:4px}
+.side-h{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--ark-ink-3);padding:4px 8px 8px}
+.side-h .pill{font-size:10.5px;padding:1px 6px;border-radius:999px;background:var(--ark-hover);color:var(--ark-ink-2)}
+.side-item{text-align:left;padding:8px 10px;border-radius:10px;font-size:12.5px;line-height:1.45;color:var(--ark-ink-2);transition:background .12s var(--ark-ease)}
+.side-item:hover{background:var(--ark-hover)}
+.side-item.on{background:var(--ark-active);color:var(--ark-ink);font-weight:500}
+.side-tag{display:inline-flex;align-items:center;gap:4px;margin-top:6px;font-size:10.5px;color:var(--ark-badge-warn-ink);background:var(--ark-badge-warn-bg);padding:1px 6px;border-radius:999px}
+.side-foot{margin-top:auto;font-size:11px;color:var(--ark-ink-3);padding:8px 10px;line-height:1.6}
+
+/* ===== 主体阅读列 ===== */
+.main{min-width:0;padding:26px 24px 100px;display:flex;flex-direction:column;align-items:center}
+.col{width:100%;max-width:760px;display:flex;flex-direction:column;gap:28px}
+.board-note{width:100%;max-width:760px;margin-bottom:18px;padding:10px 14px;border-radius:12px;border:.5px solid var(--ark-hairline);background:var(--ark-main);color:var(--ark-ink-2);font-size:12px;line-height:1.65}
+.board-note b{color:var(--ark-ink);font-weight:600}
+
+/* 标注 */
+.anno{display:flex;align-items:center;gap:8px;font-size:11.5px;color:var(--ark-ink-2);margin:0 0 6px;letter-spacing:.01em}
+.anno i{width:18px;height:18px;border-radius:50%;background:color-mix(in srgb,var(--ark-accent) 12%,transparent);color:var(--ark-accent);font-style:normal;font-size:11px;font-weight:600;display:inline-flex;align-items:center;justify-content:center;flex:none}
+body.no-anno .anno{display:none}
+.section{display:flex;flex-direction:column}
+.sep{height:.5px;background:var(--ark-hairline);margin:2px 0 0}
+
+/* 用户消息 */
+.msg-user{display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+.user-chips{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.uchip{display:inline-flex;align-items:center;gap:7px;height:36px;padding:0 10px 0 4px;border-radius:10px;background:var(--ark-main);border:.5px solid var(--ark-hairline);font-size:12px;transition:border-color .12s var(--ark-ease)}
+.uchip:hover{border-color:var(--ark-hairline-strong)}
+.uchip img{width:28px;height:28px;border-radius:8px;object-fit:cover;display:block}
+.uchip .ficon{width:28px;height:28px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center}
+.uchip small{color:var(--ark-ink-3);font-size:11px;font-variant-numeric:tabular-nums}
+.user-bubble{max-width:76%;background:var(--user-bubble);color:var(--ark-main);border-radius:12px;padding:10px 14px;font-size:14px;line-height:22px}
+html[data-theme="light"] .user-bubble{color:#fff}
+
+/* 助手行 */
+.msg-ai{display:flex;gap:12px;align-items:flex-start}
+.msg-ai.no-av{margin-left:0}
+.av{width:28px;height:28px;border-radius:50%;background:var(--ark-accent);color:#fff;font-size:11.5px;font-weight:600;display:inline-flex;align-items:center;justify-content:center;flex:none;margin-top:2px}
+.ai-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:12px}
+.worklog{display:inline-flex;align-items:center;gap:8px;align-self:flex-start;font-size:12px;color:var(--ark-ink-2);padding:4px 10px 4px 8px;border-radius:999px;background:var(--ark-hover);transition:background .12s var(--ark-ease)}
+.worklog:hover{background:var(--ark-active)}
+.worklog .chev{transition:transform .18s var(--ark-ease);display:inline-block;font-size:10px;color:var(--ark-ink-3)}
+.worklog[aria-expanded="true"] .chev{transform:rotate(90deg)}
+.worklog-steps{display:none;margin:-4px 0 0;padding:8px 12px 8px 14px;border-left:2px solid var(--ark-hairline-strong);font-size:12px;color:var(--ark-ink-2);line-height:1.8}
+.worklog-steps.open{display:block;animation:fadein .18s var(--ark-ease)}
+.worklog-steps b{color:var(--ark-ink);font-weight:500}
+
+/* 正文排版 */
+.prose{font-size:14px;line-height:1.72}
+.prose p{margin:0 0 10px}
+.prose p:last-child{margin-bottom:0}
+.prose h2{font-size:16px;font-weight:600;line-height:1.4;margin:18px 0 8px}
+.prose h2:first-child{margin-top:0}
+.prose h3{font-size:14px;font-weight:600;margin:14px 0 6px}
+.prose ul{margin:0 0 10px;padding-left:20px}
+.prose li{margin:3px 0}
+.prose li::marker{color:var(--ark-ink-3)}
+.prose a{color:var(--ark-accent);text-decoration:none}
+.prose a:hover{text-decoration:underline}
+.prose blockquote{margin:10px 0;padding:2px 0 2px 12px;border-left:2px solid var(--ark-hairline-strong);color:var(--ark-ink-2)}
+
+/* 代码块 */
+.codewrap{border-radius:12px;border:.5px solid var(--ark-hairline);background:var(--ark-canvas);overflow:hidden;margin:10px 0}
+.codehead{height:32px;display:flex;align-items:center;justify-content:space-between;padding:0 8px 0 12px;font-size:11px;color:var(--ark-ink-3);font-family:var(--mono)}
+.codehead .copy{display:inline-flex;align-items:center;gap:5px;height:24px;padding:0 9px;border-radius:999px;font-size:11px;font-family:var(--font);color:var(--ark-ink-2);transition:background .12s var(--ark-ease)}
+.codehead .copy:hover{background:var(--ark-hover)}
+.codewrap pre{margin:0;padding:10px 12px 12px;font-family:var(--mono);font-size:12.5px;line-height:20px;overflow-x:auto}
+.codewrap .kw{color:var(--ark-accent)}
+.codewrap .st{color:var(--ark-good)}
+.codewrap .cm{color:var(--ark-ink-3)}
+.codewrap .fn{color:var(--ark-ink);font-weight:600}
+
+/* 表格 */
+.tablewrap{border:.5px solid var(--ark-hairline);border-radius:12px;overflow-x:auto;margin:10px 0}
+table.md{border-collapse:collapse;width:100%;font-size:13px}
+table.md th{height:36px;padding:0 12px;text-align:left;font-size:12px;font-weight:500;color:var(--ark-ink-2);background:var(--ark-canvas);border-bottom:.5px solid var(--ark-hairline);white-space:nowrap}
+table.md td{height:36px;padding:0 12px;border-bottom:.5px solid var(--ark-hairline);white-space:nowrap}
+table.md tr:last-child td{border-bottom:0}
+table.md td.num,table.md th.num{text-align:right;font-variant-numeric:tabular-nums}
+
+/* ===== 交付物托盘 ===== */
+.tray-h{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:600;color:var(--ark-ink-2);margin-bottom:8px}
+.tray-h .pill{height:18px;padding:0 7px;border-radius:999px;background:var(--ark-hover);font-size:11px;font-weight:600;color:var(--ark-ink-2);display:inline-flex;align-items:center}
+.tray-h .dim{font-weight:400;color:var(--ark-ink-3);font-size:12px}
+.tray{display:flex;flex-direction:column;gap:8px}
+
+/* 图片组 */
+.imggrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.imggrid.one{grid-template-columns:minmax(0,1fr)}
+.imgcell{position:relative;border-radius:12px;overflow:hidden;border:.5px solid var(--ark-hairline);background:var(--ark-canvas);aspect-ratio:4/3;padding:0;display:block;width:100%}
+.imgcell.one{aspect-ratio:auto;border-radius:14px;background:var(--ark-surface);box-shadow:var(--ark-shadow-card)}
+.imgcell svg{width:100%;height:100%;display:block;object-fit:cover}
+.imgcell.one svg{height:auto;max-height:340px}
+.imgcell .hoverbtns{position:absolute;top:8px;right:8px;display:flex;gap:6px;opacity:0;transition:opacity .12s var(--ark-ease)}
+.imgcell:hover .hoverbtns,.imgcell:focus-visible .hoverbtns{opacity:1}
+.hbtn{width:28px;height:28px;border-radius:50%;background:color-mix(in srgb,var(--ark-ink) 55%,transparent);color:var(--ark-main);display:inline-flex;align-items:center;justify-content:center;backdrop-filter:blur(6px);transition:transform .12s var(--ark-ease)}
+html[data-theme="dark"] .hbtn{color:#fff}
+.hbtn:hover{transform:scale(1.06)}
+.hbtn:active{transform:scale(.9)}
+.imgcell .more{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:color-mix(in srgb,var(--ark-ink) 55%,transparent);color:var(--ark-main);font-size:18px;font-weight:600}
+html[data-theme="light"] .imgcell .more{color:#fff}
+.imgcap{font-size:12px;color:var(--ark-ink-2);padding:8px 2px 0;display:flex;gap:6px;align-items:center}
+.imgcap .dot{color:var(--ark-ink-3)}
+
+/* 对象卡 */
+.obj{display:flex;align-items:center;gap:10px;min-height:56px;padding:10px 12px;border-radius:14px;background:var(--ark-surface);border:.5px solid var(--ark-hairline);box-shadow:var(--ark-shadow-card);transition:border-color .12s var(--ark-ease)}
+.obj:hover{border-color:var(--ark-hairline-strong)}
+.obj-ic{width:32px;height:32px;border-radius:9px;display:inline-flex;align-items:center;justify-content:center;flex:none;color:var(--ark-accent);background:color-mix(in srgb,var(--ark-accent) 10%,transparent)}
+.obj-ic.good{color:var(--ark-good);background:color-mix(in srgb,var(--ark-good) 10%,transparent)}
+.obj-ic.warn{color:var(--ark-warn);background:color-mix(in srgb,var(--ark-warn) 12%,transparent)}
+.obj-ic.mut{color:var(--ark-ink-2);background:var(--ark-hover)}
+.obj-main{flex:1;min-width:0}
+.obj-title{font-size:13px;font-weight:500;line-height:1.4;color:var(--ark-ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.obj-meta{font-size:12px;color:var(--ark-ink-2);line-height:1.5;font-variant-numeric:tabular-nums;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.obj-acts{display:flex;align-items:center;gap:6px;flex:none}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:5px;height:28px;padding:0 12px;border-radius:999px;font-size:12px;font-weight:500;white-space:nowrap;transition:background .12s var(--ark-ease),transform .12s var(--ark-ease),border-color .12s var(--ark-ease)}
+.btn:active{transform:scale(.96)}
+.btn.ghost{border:.5px solid var(--ark-hairline-strong);color:var(--ark-ink);background:transparent}
+.btn.ghost:hover{background:var(--ark-hover)}
+.btn.primary{background:var(--ark-accent);color:var(--ark-accent-ink)}
+.btn.saved{background:var(--ark-badge-good-bg);color:var(--ark-badge-good-ink);border-color:transparent}
+.icobtn{width:28px;height:28px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:var(--ark-ink-2);transition:background .12s var(--ark-ease),transform .12s var(--ark-ease)}
+.icobtn:hover{background:var(--ark-hover);color:var(--ark-ink)}
+.icobtn:active{transform:scale(.9)}
+.obj-wrap{display:flex;flex-direction:column}
+.obj-snippet{margin:0;padding:10px 12px;border:.5px solid var(--ark-hairline);border-top:0;border-radius:0 0 14px 14px;background:var(--ark-canvas);font-family:var(--mono);font-size:11.5px;line-height:19px;color:var(--ark-ink-2);white-space:pre;overflow:hidden;max-height:76px;position:relative;transition:max-height .22s var(--ark-ease)}
+.obj-wrap.open .obj-snippet{max-height:240px;overflow:auto}
+.obj-wrap.open .obj{border-radius:14px 14px 0 0}
+.obj-snippet::after{content:"";position:absolute;left:0;right:0;bottom:0;height:30px;background:linear-gradient(to bottom,transparent,var(--ark-canvas));pointer-events:none;transition:opacity .18s}
+.obj-wrap.open .obj-snippet::after{opacity:0}
+.obj-expand{display:flex;justify-content:center;border:.5px solid var(--ark-hairline);border-top:0;border-radius:0 0 14px 14px;background:var(--ark-canvas);padding:4px 0 6px}
+.obj-wrap .obj-expand{display:none}
+.obj-wrap.collapsed-snip .obj{border-radius:14px 14px 0 0}
+.obj-wrap.collapsed-snip .obj-expand{display:flex}
+.expand-btn{height:24px;padding:0 10px;border-radius:999px;font-size:11px;color:var(--ark-ink-2);transition:background .12s var(--ark-ease)}
+.expand-btn:hover{background:var(--ark-hover)}
+
+/* 音频卡 */
+.audio-card{width:100%;max-width:460px;border-radius:14px;background:var(--ark-surface);border:.5px solid var(--ark-hairline);box-shadow:var(--ark-shadow-card);padding:10px 12px}
+.audio-row{display:flex;align-items:center;gap:10px}
+.playbtn{width:32px;height:32px;border-radius:50%;background:var(--ark-accent);color:var(--ark-accent-ink);display:inline-flex;align-items:center;justify-content:center;flex:none;transition:transform .12s var(--ark-ease)}
+.playbtn:active{transform:scale(.9)}
+.wave{flex:1;min-width:0;display:flex;align-items:center;gap:2px;height:28px;cursor:pointer}
+.wave i{display:block;width:2px;border-radius:2px;background:color-mix(in srgb,var(--ark-ink) 18%,transparent);transition:background .12s linear}
+.wave i.on{background:var(--ark-accent)}
+.audio-time{font-size:11px;color:var(--ark-ink-2);font-variant-numeric:tabular-nums;white-space:nowrap}
+.audio-acts{display:flex;align-items:center;gap:4px;flex:none}
+.speedbtn{height:24px;padding:0 8px;border-radius:999px;background:var(--ark-hover);font-size:11px;font-weight:500;color:var(--ark-ink-2);font-variant-numeric:tabular-nums}
+.speedbtn:hover{color:var(--ark-ink)}
+.transcript{margin-top:10px;padding-top:10px;border-top:.5px solid var(--ark-hairline);font-size:13px;line-height:22px;color:var(--ark-ink);display:none}
+.transcript.open{display:block;animation:fadein .18s var(--ark-ease)}
+.transcript .t-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;font-size:11px;color:var(--ark-ink-3)}
+
+/* 视频卡 */
+.video-card{width:100%;max-width:560px;border-radius:14px;overflow:hidden;background:var(--ark-surface);border:.5px solid var(--ark-hairline);box-shadow:var(--ark-shadow-card)}
+.video-stage{position:relative;aspect-ratio:16/9;max-height:340px;background:var(--ark-video-bg);display:flex;align-items:center;justify-content:center;cursor:pointer}
+.video-stage svg.poster{position:absolute;inset:0;width:100%;height:100%;display:block;transition:opacity .18s var(--ark-ease)}
+.video-stage.playing svg.poster{opacity:.35}
+.vplay{position:relative;z-index:2;width:44px;height:44px;border-radius:50%;background:color-mix(in srgb,#fff 90%,transparent);color:#111;display:inline-flex;align-items:center;justify-content:center;box-shadow:0 4px 18px rgb(0 0 0/.25);transition:transform .29s var(--ark-ease-spring-shape),opacity .16s var(--ark-ease)}
+.video-stage:hover .vplay{transform:scale(1.04)}
+.video-stage.playing .vplay{opacity:0}
+.video-bar{display:flex;align-items:center;gap:8px;padding:8px 10px 8px 12px;min-height:48px}
+.video-bar .ic{color:var(--ark-ink-2);display:inline-flex}
+.video-bar .vt{flex:1;min-width:0}
+.video-bar .vt b{display:block;font-size:12.5px;font-weight:500;line-height:1.4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.video-bar .vt span{display:block;font-size:11.5px;color:var(--ark-ink-2);font-variant-numeric:tabular-nums}
+.vprogress{height:2px;background:var(--ark-hover);position:relative;overflow:hidden}
+.vprogress i{position:absolute;left:0;top:0;bottom:0;width:0;background:var(--ark-accent);transition:width .2s linear}
+
+/* 内联可视化卡 */
+.viz{border-radius:16px;border:.5px solid var(--ark-hairline-strong);background:var(--ark-surface);box-shadow:var(--ark-shadow-card);overflow:hidden}
+.viz-head{height:38px;display:flex;align-items:center;gap:8px;padding:0 8px 0 12px;border-bottom:.5px solid var(--ark-hairline)}
+.viz-head .vi{width:20px;height:20px;border-radius:6px;background:color-mix(in srgb,var(--ark-accent) 10%,transparent);color:var(--ark-accent);display:inline-flex;align-items:center;justify-content:center}
+.viz-head b{font-size:12.5px;font-weight:600;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.viz-body{padding:12px 12px 6px}
+.viz-body svg{width:100%;height:auto;display:block}
+.viz-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 12px 8px;font-size:11px;color:var(--ark-ink-3)}
+.viz-foot button{font-size:11px;color:var(--ark-ink-2);padding:2px 8px;border-radius:999px;transition:background .12s var(--ark-ease)}
+.viz-foot button:hover{background:var(--ark-hover)}
+
+/* 外链图卡 */
+.extimg{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:12px;background:var(--ark-surface);border:.5px solid var(--ark-hairline);max-width:560px}
+.extimg .eic{width:28px;height:28px;border-radius:8px;background:var(--ark-hover);color:var(--ark-ink-2);display:inline-flex;align-items:center;justify-content:center;flex:none}
+.extimg .et{flex:1;min-width:0}
+.extimg .et b{display:block;font-size:12.5px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.extimg .et span{display:block;font-size:11.5px;color:var(--ark-ink-3)}
+
+/* 状态矩阵 */
+.states{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.state-cell{min-width:0}
+.state-cap{font-size:11px;color:var(--ark-ink-3);margin-bottom:4px}
+.obj.err{border-color:color-mix(in srgb,var(--ark-bad) 26%,transparent)}
+.obj.err .obj-ic{color:var(--ark-badge-bad-ink);background:var(--ark-badge-bad-bg)}
+.obj.err .obj-meta{color:var(--ark-badge-bad-ink)}
+.obj.ghost{box-shadow:none;border-style:dashed;background:transparent}
+.obj.ghost .obj-title,.obj.ghost .obj-meta{color:var(--ark-ink-2)}
+.obj.ghost .obj-ic{color:var(--ark-ink-3);background:var(--ark-hover)}
+.skel .obj-ic,.skel .sk-line{background:var(--ark-hover);position:relative;overflow:hidden}
+.skel .sk-line{height:10px;border-radius:5px}
+.skel .sk-line.w1{width:42%;margin-bottom:7px}
+.skel .sk-line.w2{width:26%}
+.skel .obj-ic::after,.skel .sk-line::after{content:"";position:absolute;inset:0;background:linear-gradient(100deg,transparent 20%,color-mix(in srgb,var(--ark-ink) 8%,transparent) 45%,transparent 70%);transform:translateX(-100%);animation:shimmer 1.6s infinite}
+.pending{display:flex;gap:10px;align-items:center;padding:10px 12px;border-radius:14px;background:var(--ark-surface);border:.5px solid var(--ark-hairline)}
+.pending .thumb{width:96px;height:64px;border-radius:10px;background:var(--ark-hover);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:10.5px;color:var(--ark-ink-3);flex:none}
+
+@keyframes shimmer{100%{transform:translateX(100%)}}
+@keyframes fadein{from{opacity:0;transform:translateY(-2px)}to{opacity:1;transform:none}}
+
+/* ===== 灯箱 ===== */
+.lightbox{position:fixed;inset:0;z-index:80;display:none;flex-direction:column;background:color-mix(in srgb,var(--ark-ink) 82%,transparent);backdrop-filter:blur(6px)}
+.lightbox.open{display:flex;animation:lb-in .22s var(--ark-ease)}
+.lb-top{height:56px;display:flex;align-items:center;gap:12px;padding:0 16px;color:#fff;flex:none}
+.lb-top .lb-name{font-size:13px;font-weight:500;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lb-tools{display:flex;align-items:center;gap:4px;padding:3px;border-radius:999px;background:rgb(255 255 255/.14);backdrop-filter:blur(10px)}
+.lb-tools button{height:30px;min-width:30px;padding:0 9px;border-radius:999px;color:#fff;font-size:12px;display:inline-flex;align-items:center;justify-content:center;font-variant-numeric:tabular-nums;transition:background .12s var(--ark-ease)}
+.lb-tools button:hover{background:rgb(255 255 255/.18)}
+.lb-tools .zoomval{min-width:44px;text-align:center;padding:0 2px}
+.lb-stage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:0 24px 24px;overflow:hidden}
+.lb-stage svg{max-width:100%;max-height:80vh;width:auto;height:auto;border-radius:12px;background:#f5f5f5;transform-origin:center center;transition:transform .18s var(--ark-ease)}
+.lb-nav{position:absolute;top:50%;transform:translateY(-50%);width:36px;height:36px;border-radius:50%;background:rgb(255 255 255/.14);color:#fff;display:inline-flex;align-items:center;justify-content:center;backdrop-filter:blur(8px)}
+.lb-nav:hover{background:rgb(255 255 255/.22)}
+.lb-nav.prev{left:14px}.lb-nav.next{right:14px}
+
+/* toast */
+.toast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,10px);opacity:0;pointer-events:none;z-index:90;background:var(--ark-surface);color:var(--ark-ink);border:.5px solid var(--ark-hairline);border-radius:12px;padding:8px 14px;font-size:12.5px;box-shadow:var(--ark-shadow-card);transition:opacity .18s var(--ark-ease),transform .18s var(--ark-ease)}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+
+@media(max-width:1020px){
+  .shell{grid-template-columns:minmax(0,1fr)}
+  .side{display:none}
+  .main{padding:20px 16px 80px}
+  .states{grid-template-columns:minmax(0,1fr)}
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}
+}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <span class="tb-dot"></span>
+  <span class="tb-title">对话内容阅读体验</span>
+  <span class="tb-sub">设计预览 · Sand 语言</span>
+  <span class="tb-spacer"></span>
+  <div class="seg" role="group" aria-label="主题">
+    <button id="theme-light" aria-pressed="true">亮色</button>
+    <button id="theme-dark" aria-pressed="false">暗色</button>
+  </div>
+  <button class="tb-toggle" id="anno-btn" aria-pressed="true">标注</button>
+</header>
+
+<div class="shell">
+  <aside class="side" aria-label="示例侧栏">
+    <div class="side-h">对话 <span class="pill">1 在办</span></div>
+    <button class="side-item on">今晚公众号推文策划<div class="side-tag">施工中</div></button>
+    <button class="side-item">窗口周报 · 第 48 周</button>
+    <button class="side-item">把长文拆成 5 条短视频脚本</button>
+    <button class="side-item">整理访谈录音成纪要</button>
+    <div class="side-foot">预览页只演示对话区阅读结构，侧栏仅作情境参考。</div>
+  </aside>
+
+  <main class="main">
+    <div class="board-note">
+      <b>设计要点</b>：正文先读，过程折叠为一行；所有非文本产出收进「交付物托盘」，每件一件对象卡（图标块 + 标题 + 元信息 + 胶囊动作）；点开对象进入统一阅读器。可切换右上角<b>亮 / 暗</b>与<b>标注</b>，点图片看灯箱，点音频/转写/视频/复制试试交互。
+    </div>
+
+    <div class="col">
+
+      <!-- 用户消息 -->
+      <section class="section">
+        <div class="anno"><i>1</i>用户消息：附件为气泡上方的 chips（图片缩略 / 文件图标 + 大小），不混入正文</div>
+        <div class="msg-user">
+          <div class="user-chips">
+            <button class="uchip" type="button" title="封面初稿.png · 1240 KB">
+              <img alt="封面初稿" src="data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Crect width='28' height='28' fill='%23dfe9f7'/%3E%3Crect x='5' y='6' width='18' height='4' rx='2' fill='%231680f3'/%3E%3Crect x='5' y='13' width='12' height='3' rx='1.5' fill='%231c1c1c' opacity='.45'/%3E%3Crect x='5' y='19' width='16' height='3' rx='1.5' fill='%231c1c1c' opacity='.25'/%3E%3C/svg%3E" />
+              <span>封面初稿.png<br><small>1.2 MB</small></span>
+            </button>
+            <button class="uchip" type="button" title="选题备忘.md · 3.1 KB">
+              <span class="ficon" style="background:color-mix(in srgb,var(--ark-accent) 10%,transparent);color:var(--ark-accent)">
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M4 2.5h5l3 3v8h-8z"/><path d="M9 2.5v3h3M6 8.5h4M6 11h3"/></svg>
+              </span>
+              <span>选题备忘.md<br><small>3.1 KB</small></span>
+            </button>
+          </div>
+          <div class="user-bubble">把这份选题备忘里的观点扩成一篇今晚能发的公众号文章，顺便配几张图和一段口播音频。</div>
+        </div>
+      </section>
+
+      <!-- 助手消息 1：过程折叠 + 正文 + 交付物托盘 -->
+      <section class="section">
+        <div class="anno"><i>2</i>助手正文优先：工具/推理折叠为一行「工作过程」，正文维持 14/24 节奏</div>
+        <div class="msg-ai">
+          <div class="av" aria-hidden="true">B</div>
+          <div class="ai-body">
+            <button class="worklog" type="button" id="worklog-btn" aria-expanded="false">
+              <span class="chev">▸</span>工作过程 · 3 步 · 18s
+            </button>
+            <div class="worklog-steps" id="worklog-steps">
+              <div><b>1</b> 读取 选题备忘.md（3.1 KB）</div>
+              <div><b>2</b> 生成 4 张配图与 1 段口播音频</div>
+              <div><b>3</b> 排版 Markdown 稿并校对</div>
+            </div>
+
+            <div class="prose">
+              <h2>一个人做内容，也能有一条小产线</h2>
+              <p>这篇稿子按「先抛结论、再给方法、最后给今晚就能做的动作」来排。核心观点只有一句：<strong>把你重复做的判断写成清单，交给 Bot 跑第一版，你只负责拍板。</strong></p>
+              <ul>
+                <li>选题：从一条评论里找真问题，而不是从热点里找标题；</li>
+                <li>成稿：正文交给模型，配图和口播交给同一轮任务；</li>
+                <li>发布：保留你的语气，只改结构。</li>
+              </ul>
+              <div class="codewrap">
+                <div class="codehead">
+                  <span>python</span>
+                  <button class="copy" type="button" data-copy="def outline(topic): return [topic, 'why now', '3 steps', 'tonight']">复制</button>
+                </div>
+<pre><span class="cm"># 今晚就能跑的最小产线</span>
+<span class="kw">def</span> <span class="fn">outline</span>(topic):
+    <span class="kw">return</span> [topic, <span class="st">"为什么是现在"</span>, <span class="st">"三个动作"</span>, <span class="st">"今晚就做"</span>]</pre>
+              </div>
+              <div class="tablewrap">
+                <table class="md">
+                  <thead><tr><th>环节</th><th>谁来做</th><th class="num">耗时</th></tr></thead>
+                  <tbody>
+                    <tr><td>起稿</td><td>Bot</td><td class="num">40s</td></tr>
+                    <tr><td>配图 / 口播</td><td>Bot</td><td class="num">1m 10s</td></tr>
+                    <tr><td>定稿发布</td><td>你</td><td class="num">3m</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <blockquote>先让 Bot 把 80% 做完，你只需要决定剩下的 20%。</blockquote>
+            </div>
+
+            <div class="anno" style="margin:14px 0 0"><i>3</i>交付物托盘：同一轮的多件产物收在一个分组里，不各占一条消息</div>
+            <div class="tray">
+              <div class="tray-h">交付物 <span class="pill">5</span> <span class="dim">3 图 · 1 音频 · 1 文档</span></div>
+
+              <!-- 文件卡 -->
+              <div class="obj-wrap collapsed-snip" id="file-wrap">
+                <div class="obj">
+                  <span class="obj-ic" aria-hidden="true">
+                    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M4 2.5h5l3 3v8h-8z"/><path d="M9 2.5v3h3M6 8.5h4M6 11h3"/></svg>
+                  </span>
+                  <div class="obj-main">
+                    <div class="obj-title" title="一个人做内容，也能有一条小产线.md">一个人做内容，也能有一条小产线.md</div>
+                    <div class="obj-meta">Markdown · 12.4 KB · 21:02</div>
+                  </div>
+                  <div class="obj-acts">
+                    <button class="btn ghost" type="button" data-toast="预览：打开阅读器（原型示意）">预览</button>
+                    <button class="btn primary save-btn" type="button" data-save>保存</button>
+                    <button class="icobtn" type="button" aria-label="更多操作" title="更多操作" data-toast="更多：在系统打开 · 复制路径 · 重新生成">
+                      <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><circle cx="3.5" cy="8" r="1.2"/><circle cx="8" cy="8" r="1.2"/><circle cx="12.5" cy="8" r="1.2"/></svg>
+                    </button>
+                  </div>
+                </div>
+                <pre class="obj-snippet"># 一个人做内容，也能有一条小产线
+
+> 先让 Bot 把 80% 做完，你只需要决定剩下的 20%。
+
+## 为什么是现在
+写稿、配图、口播、排版，过去是四个人的活……</pre>
+                <div class="obj-expand">
+                  <button class="expand-btn" type="button" id="snippet-toggle">展开全文（共 86 行）</button>
+                </div>
+              </div>
+
+              <!-- 图片组 -->
+              <div class="imggrid" id="imggrid">
+                <button class="imgcell" type="button" data-lb="0" aria-label="放大：AI 内容产线 封面">
+                  <svg viewBox="0 0 480 360" preserveAspectRatio="xMidYMid slice" role="img" aria-label="封面图：一条流水线从稿子到音频">
+                    <rect width="480" height="360" fill="#eef3fa"/>
+                    <rect x="36" y="40" width="150" height="18" rx="9" fill="#1680f3"/>
+                    <rect x="36" y="72" width="300" height="30" rx="8" fill="#1c1c1c"/>
+                    <rect x="36" y="112" width="220" height="14" rx="7" fill="#1c1c1c" opacity=".28"/>
+                    <rect x="36" y="180" width="120" height="120" rx="16" fill="#fff" stroke="#1c1c1c" stroke-opacity=".1"/>
+                    <rect x="60" y="204" width="72" height="10" rx="5" fill="#1680f3"/>
+                    <rect x="60" y="224" width="56" height="8" rx="4" fill="#1c1c1c" opacity=".3"/>
+                    <rect x="60" y="240" width="64" height="8" rx="4" fill="#1c1c1c" opacity=".16"/>
+                    <rect x="180" y="180" width="120" height="120" rx="16" fill="#1c1c1c"/>
+                    <circle cx="240" cy="240" r="24" fill="#fff"/>
+                    <path d="M233 228v24l20-12z" fill="#1680f3"/>
+                    <rect x="324" y="180" width="120" height="120" rx="16" fill="#fff" stroke="#1c1c1c" stroke-opacity=".1"/>
+                    <path d="M344 256q14-28 28 0t28 0 28 0" fill="none" stroke="#1680f3" stroke-width="4" stroke-linecap="round"/>
+                    <rect x="36" y="318" width="180" height="10" rx="5" fill="#1c1c1c" opacity=".18"/>
+                    <rect x="404" y="44" width="40" height="40" rx="12" fill="#1680f3" opacity=".18"/>
+                  </svg>
+                  <span class="hoverbtns">
+                    <span class="hbtn" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5l-5 5M2.5 13.5l5-5"/></svg></span>
+                    <span class="hbtn" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 2.5v8M4.8 7.5 8 10.7l3.2-3.2M2.5 13h11"/></svg></span>
+                  </span>
+                </button>
+                <button class="imgcell" type="button" data-lb="1" aria-label="放大：三个动作 信息图">
+                  <svg viewBox="0 0 480 360" preserveAspectRatio="xMidYMid slice" role="img" aria-label="信息图：三个动作">
+                    <rect width="480" height="360" fill="#f6efe2"/>
+                    <rect x="36" y="36" width="120" height="14" rx="7" fill="#a06a12"/>
+                    <rect x="36" y="62" width="260" height="26" rx="8" fill="#1c1c1c"/>
+                    <rect x="36" y="120" width="126" height="190" rx="14" fill="#fff"/>
+                    <rect x="177" y="140" width="126" height="170" rx="14" fill="#fff"/>
+                    <rect x="318" y="160" width="126" height="150" rx="14" fill="#fff"/>
+                    <circle cx="62" cy="150" r="10" fill="#a06a12"/>
+                    <circle cx="203" cy="170" r="10" fill="#a06a12"/>
+                    <circle cx="344" cy="190" r="10" fill="#a06a12"/>
+                    <rect x="52" y="180" width="80" height="9" rx="4.5" fill="#1c1c1c" opacity=".7"/>
+                    <rect x="52" y="200" width="94" height="7" rx="3.5" fill="#1c1c1c" opacity=".25"/>
+                    <rect x="52" y="216" width="70" height="7" rx="3.5" fill="#1c1c1c" opacity=".25"/>
+                    <rect x="193" y="200" width="80" height="9" rx="4.5" fill="#1c1c1c" opacity=".7"/>
+                    <rect x="193" y="220" width="94" height="7" rx="3.5" fill="#1c1c1c" opacity=".25"/>
+                    <rect x="193" y="236" width="60" height="7" rx="3.5" fill="#1c1c1c" opacity=".25"/>
+                    <rect x="334" y="220" width="80" height="9" rx="4.5" fill="#1c1c1c" opacity=".7"/>
+                    <rect x="334" y="240" width="94" height="7" rx="3.5" fill="#1c1c1c" opacity=".25"/>
+                    <rect x="334" y="256" width="66" height="7" rx="3.5" fill="#1c1c1c" opacity=".25"/>
+                  </svg>
+                  <span class="hoverbtns">
+                    <span class="hbtn" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5l-5 5M2.5 13.5l5-5"/></svg></span>
+                    <span class="hbtn" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 2.5v8M4.8 7.5 8 10.7l3.2-3.2M2.5 13h11"/></svg></span>
+                  </span>
+                </button>
+                <button class="imgcell" type="button" data-lb="2" aria-label="放大：口播稿卡片">
+                  <svg viewBox="0 0 480 360" preserveAspectRatio="xMidYMid slice" role="img" aria-label="口播稿卡片">
+                    <rect width="480" height="360" fill="#1c1c1c"/>
+                    <rect x="44" y="44" width="88" height="16" rx="8" fill="#1680f3"/>
+                    <rect x="44" y="84" width="330" height="22" rx="7" fill="#fff"/>
+                    <rect x="44" y="118" width="250" height="14" rx="7" fill="#fff" opacity=".38"/>
+                    <rect x="44" y="164" width="392" height="70" rx="14" fill="#fff" opacity=".08"/>
+                    <g fill="#4d9bff">
+                      <rect x="66" y="186" width="4" height="26" rx="2"/><rect x="78" y="176" width="4" height="46" rx="2"/>
+                      <rect x="90" y="190" width="4" height="18" rx="2"/><rect x="102" y="172" width="4" height="54" rx="2"/>
+                      <rect x="114" y="184" width="4" height="30" rx="2"/><rect x="126" y="180" width="4" height="38" rx="2"/>
+                      <rect x="138" y="192" width="4" height="14" rx="2"/><rect x="150" y="178" width="4" height="42" rx="2"/>
+                    </g>
+                    <rect x="180" y="186" width="150" height="10" rx="5" fill="#fff" opacity=".5"/>
+                    <rect x="180" y="206" width="100" height="8" rx="4" fill="#fff" opacity=".22"/>
+                    <rect x="44" y="270" width="180" height="12" rx="6" fill="#fff" opacity=".2"/>
+                    <circle cx="404" cy="298" r="26" fill="#1680f3"/>
+                    <path d="M396 286v24l20-12z" fill="#fff"/>
+                  </svg>
+                  <span class="hoverbtns">
+                    <span class="hbtn" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5l-5 5M2.5 13.5l5-5"/></svg></span>
+                    <span class="hbtn" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 2.5v8M4.8 7.5 8 10.7l3.2-3.2M2.5 13h11"/></svg></span>
+                  </span>
+                </button>
+                <button class="imgcell" type="button" data-lb="3" aria-label="更多 2 张">
+                  <svg viewBox="0 0 480 360" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+                    <rect width="480" height="360" fill="#e7f2ec"/>
+                    <rect x="36" y="40" width="180" height="110" rx="14" fill="#fff"/>
+                    <rect x="250" y="40" width="194" height="110" rx="14" fill="#fff"/>
+                    <rect x="36" y="170" width="194" height="150" rx="14" fill="#fff"/>
+                    <rect x="250" y="170" width="194" height="150" rx="14" fill="#fff"/>
+                  </svg>
+                  <span class="more">+2</span>
+                </button>
+              </div>
+              <div class="imgcap"><span>封面图.png</span><span class="dot">·</span><span>2048×1536</span><span class="dot">·</span><span>1.2 MB</span></div>
+
+              <!-- 音频卡 -->
+              <div class="anno"><i>4</i>音频卡：波形 + 进度 + 倍速 + 转写，不出现系统原生控件</div>
+              <div class="audio-card" id="audio-card">
+                <div class="audio-row">
+                  <button class="playbtn" type="button" id="audio-play" aria-label="播放音频">
+                    <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor"><path id="audio-play-ic" d="M3 1.5v9l7-4.5z"/></svg>
+                  </button>
+                  <div class="wave" id="wave" role="slider" aria-label="播放进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0"></div>
+                  <span class="audio-time" id="audio-time">0:00 / 2:30</span>
+                  <div class="audio-acts">
+                    <button class="speedbtn" type="button" id="speed-btn" title="播放速度">1×</button>
+                    <button class="btn ghost" type="button" id="transcript-btn" aria-expanded="false">转写</button>
+                  </div>
+                </div>
+                <div class="transcript" id="transcript">
+                  <div class="t-head"><span>口播稿 · 01</span><button class="expand-btn" type="button" data-toast="已复制转写">复制转写</button></div>
+                  今天聊聊，为什么一个人也能把内容做成一条小产线。先别急着追热点——你真正要做的，是把每天重复做的判断，写成一张清单，交给 Bot 跑第一版，你只负责拍板。
+                </div>
+              </div>
+
+              <!-- 视频卡 -->
+              <div class="anno"><i>5</i>视频卡：默认只出 poster + 播放键，点击后才点播；底栏给标题、时长、大小</div>
+              <div class="video-card" id="video-card">
+                <div class="video-stage" id="video-stage" role="button" tabindex="0" aria-label="播放视频：封面动态版">
+                  <svg class="poster" viewBox="0 0 560 315" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+                    <rect width="560" height="315" fill="#16202c"/>
+                    <circle cx="440" cy="90" r="120" fill="#1680f3" opacity=".25"/>
+                    <rect x="44" y="70" width="160" height="18" rx="9" fill="#4d9bff"/>
+                    <rect x="44" y="108" width="330" height="34" rx="10" fill="#fff"/>
+                    <rect x="44" y="156" width="230" height="16" rx="8" fill="#fff" opacity=".35"/>
+                    <rect x="44" y="210" width="472" height="62" rx="16" fill="#fff" opacity=".08"/>
+                    <rect x="66" y="234" width="120" height="12" rx="6" fill="#fff" opacity=".5"/>
+                    <rect x="420" y="228" width="74" height="26" rx="13" fill="#1680f3"/>
+                  </svg>
+                  <span class="vplay" aria-hidden="true">
+                    <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor"><path d="M5 2.2v11.6L13.4 8z"/></svg>
+                  </span>
+                </div>
+                <div class="vprogress"><i id="vbar"></i></div>
+                <div class="video-bar">
+                  <span class="ic" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="1.5" y="3.5" width="9" height="9" rx="2"/><path d="M10.5 6.5 14 4.5v7l-3.5-2"/></svg></span>
+                  <div class="vt"><b>封面动态版 · 15s 循环</b><span>MP4 · 00:42 · 18.2 MB · 点按画面播放（原型示意）</span></div>
+                  <button class="btn ghost" type="button" data-save>保存</button>
+                  <button class="icobtn" type="button" aria-label="全屏查看" title="全屏查看" data-toast="全屏查看（原型示意）">
+                    <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5l-5 5M2.5 13.5l5-5"/></svg>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 助手消息 2：临时可视化 + 持久产物 -->
+      <section class="section">
+        <div class="anno"><i>6</i>内联可视化（临时、可重生成）与持久产物卡（进内容工作台）在视觉与入口上明确区分</div>
+        <div class="msg-ai">
+          <div class="av" aria-hidden="true">B</div>
+          <div class="ai-body">
+            <div class="prose">
+              <p>补了一张近半年阅读量的小图，帮你看清为什么「方法类」比「观点类」更适合今晚这篇。图可继续追问让我调整，不会存进内容工作台。</p>
+            </div>
+
+            <div class="viz">
+              <div class="viz-head">
+                <span class="vi" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor"><rect x="1" y="6" width="2.4" height="5" rx=".8"/><rect x="4.8" y="3" width="2.4" height="8" rx=".8"/><rect x="8.6" y="1" width="2.4" height="10" rx=".8"/></svg></span>
+                <b>近 6 月公众号阅读量 · 方法类 vs 观点类</b>
+                <button class="btn ghost" type="button" data-toast="重新生成（原型示意）">重新生成</button>
+                <button class="btn ghost" type="button" data-toast="在画布打开（原型示意）">在画布打开</button>
+              </div>
+              <div class="viz-body">
+                <svg viewBox="0 0 700 240" role="img" aria-label="柱状图：近 6 月方法类文章阅读量持续高于观点类">
+                  <g stroke="currentColor" stroke-opacity=".08" stroke-width="1">
+                    <line x1="48" y1="30" x2="688" y2="30"/><line x1="48" y1="90" x2="688" y2="90"/>
+                    <line x1="48" y1="150" x2="688" y2="150"/><line x1="48" y1="210" x2="688" y2="210"/>
+                  </g>
+                  <g font-size="11" fill="currentColor" fill-opacity=".42" font-family="system-ui,sans-serif">
+                    <text x="14" y="214">0</text><text x="10" y="154">2k</text><text x="10" y="94">4k</text><text x="10" y="34">6k</text>
+                    <text x="80" y="230">7 月</text><text x="184" y="230">8 月</text><text x="288" y="230">9 月</text>
+                    <text x="392" y="230">10 月</text><text x="496" y="230">11 月</text><text x="600" y="230">12 月</text>
+                  </g>
+                  <g fill="currentColor" fill-opacity=".14">
+                    <rect x="84" y="132" width="24" height="78" rx="5"/><rect x="188" y="144" width="24" height="66" rx="5"/>
+                    <rect x="292" y="126" width="24" height="84" rx="5"/><rect x="396" y="138" width="24" height="72" rx="5"/>
+                    <rect x="500" y="120" width="24" height="90" rx="5"/><rect x="604" y="114" width="24" height="96" rx="5"/>
+                  </g>
+                  <g fill="var(--ark-accent)">
+                    <rect x="114" y="96" width="24" height="114" rx="5"/><rect x="218" y="78" width="24" height="132" rx="5"/>
+                    <rect x="322" y="84" width="24" height="126" rx="5"/><rect x="426" y="60" width="24" height="150" rx="5"/>
+                    <rect x="530" y="54" width="24" height="156" rx="5"/><rect x="634" y="36" width="24" height="174" rx="5"/>
+                  </g>
+                  <g font-size="11" fill="currentColor" fill-opacity=".62" font-family="system-ui,sans-serif" text-anchor="middle">
+                    <text x="126" y="88">4.9k</text><text x="230" y="70">5.6k</text><text x="334" y="76">5.3k</text>
+                    <text x="438" y="52">6.3k</text><text x="542" y="46">6.6k</text><text x="646" y="28">7.1k</text>
+                  </g>
+                </svg>
+              </div>
+              <div class="viz-foot">
+                <span>临时可视化，可继续追问调整</span>
+                <button type="button" data-toast="已复制数据">复制数据</button>
+              </div>
+            </div>
+
+            <div class="obj">
+              <span class="obj-ic good" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2.5" y="2.5" width="11" height="11" rx="2"/><path d="M5 6h6M5 8.5h6M5 11h3.5"/></svg>
+              </span>
+              <div class="obj-main">
+                <div class="obj-title" title="选题备忘（已扩充为完整稿）.md">选题备忘（已扩充为完整稿）.md</div>
+                <div class="obj-meta">Markdown 文章 · 2,140 字 · 已存入内容工作台</div>
+              </div>
+              <div class="obj-acts">
+                <button class="btn ghost" type="button" data-toast="预览：打开阅读器（原型示意）">预览</button>
+                <button class="btn primary save-btn" type="button" data-save>保存</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 外链图卡 -->
+      <section class="section">
+        <div class="anno"><i>7</i>模型输出里的远端图片：保持不自动请求，但降级为可点的外链卡而非一行裸文字</div>
+        <div class="msg-ai">
+          <div class="av" aria-hidden="true">B</div>
+          <div class="ai-body">
+            <div class="prose"><p>参考配图（模型只给了链接，我还没有去拉取它）：</p></div>
+            <div class="extimg">
+              <span class="eic" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2" y="2.5" width="12" height="11" rx="2"/><circle cx="5.8" cy="6.2" r="1.2"/><path d="M2.5 11.5 6.3 8l2.6 2.4 2-1.8 2.6 2.6"/></svg></span>
+              <div class="et"><b>AI 内容工作流示意（alt 文本）</b><span>example.com · 外链图片，未自动加载</span></div>
+              <button class="btn ghost" type="button" data-toast="在浏览器打开（原型示意）">在浏览器打开</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 状态矩阵 -->
+      <section class="section">
+        <div class="anno"><i>8</i>状态矩阵：失败 / 缺失 / 不支持 / 骨架 / 暂缓加载都有明确人话与下一步</div>
+        <div class="states">
+          <div class="state-cell">
+            <div class="state-cap">读取失败</div>
+            <div class="obj err">
+              <span class="obj-ic" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M8 2.2 14 13H2z"/><path d="M8 6.5v3M8 11.4v.1"/></svg></span>
+              <div class="obj-main">
+                <div class="obj-title">周报草稿.md</div>
+                <div class="obj-meta">文件读不出来，可能已移动或被占用</div>
+              </div>
+              <div class="obj-acts"><button class="btn ghost" type="button" data-toast="重试读取（原型示意）">重试</button></div>
+            </div>
+          </div>
+          <div class="state-cell">
+            <div class="state-cap">文件已不在本机（降饱和 + 虚线边）</div>
+            <div class="obj ghost">
+              <span class="obj-ic" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M4 2.5h5l3 3v8h-8z"/><path d="M9 2.5v3h3"/></svg></span>
+              <div class="obj-main">
+                <div class="obj-title">旧版封面.png</div>
+                <div class="obj-meta">文件已不在这个位置</div>
+              </div>
+              <div class="obj-acts"><button class="btn ghost" type="button" data-toast="重新生成（原型示意）">重新生成</button></div>
+            </div>
+          </div>
+          <div class="state-cell">
+            <div class="state-cap">加载中骨架（shimmer 1.6s）</div>
+            <div class="obj skel" aria-busy="true" aria-label="正在读取">
+              <span class="obj-ic" aria-hidden="true"></span>
+              <div class="obj-main"><div class="sk-line w1"></div><div class="sk-line w2"></div></div>
+            </div>
+          </div>
+          <div class="state-cell">
+            <div class="state-cap">不支持预览</div>
+            <div class="obj">
+              <span class="obj-ic mut" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2.5 4.5h4l1.3 1.5h5.7v7h-11z"/></svg></span>
+              <div class="obj-main">
+                <div class="obj-title">原始素材.zip</div>
+                <div class="obj-meta">压缩包 · 34.6 MB · 暂不支持预览，保存后用本地应用打开</div>
+              </div>
+              <div class="obj-acts"><button class="btn primary save-btn" type="button" data-save>保存</button></div>
+            </div>
+          </div>
+          <div class="state-cell" style="grid-column:1/-1">
+            <div class="state-cap">图片较大，已暂缓加载</div>
+            <div class="pending">
+              <span class="thumb" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2" y="2.5" width="12" height="11" rx="2"/><circle cx="5.8" cy="6.2" r="1.2"/><path d="M2.5 11.5 6.3 8l2.6 2.4 2-1.8 2.6 2.6"/></svg>
+                4.8 MB
+              </span>
+              <div class="obj-main">
+                <div class="obj-title">封面终稿 @2x.png</div>
+                <div class="obj-meta">4096×3072 · 4.8 MB · 图片较大，已暂缓加载</div>
+              </div>
+              <div class="obj-acts"><button class="btn ghost" type="button" data-toast="仍要查看（原型示意）">仍要查看</button></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+    </div>
+  </main>
+</div>
+
+<!-- 灯箱 -->
+<div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="图片查看器">
+  <div class="lb-top">
+    <span class="lb-name" id="lb-name">图片 · 1 / 4</span>
+    <div class="lb-tools">
+      <button type="button" id="lb-zoom-out" aria-label="缩小" title="缩小（−）">−</button>
+      <span class="zoomval" id="lb-zoom">100%</span>
+      <button type="button" id="lb-zoom-in" aria-label="放大" title="放大（+）">+</button>
+      <button type="button" id="lb-copy" aria-label="复制" title="复制">复制</button>
+      <button type="button" id="lb-save" data-save aria-label="保存" title="保存">保存</button>
+      <button type="button" id="lb-close" aria-label="关闭" title="关闭（Esc）">✕</button>
+    </div>
+  </div>
+  <button class="lb-nav prev" type="button" id="lb-prev" aria-label="上一张">‹</button>
+  <div class="lb-stage" id="lb-stage"></div>
+  <button class="lb-nav next" type="button" id="lb-next" aria-label="下一张">›</button>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function(){
+  var $ = function(s){ return document.querySelector(s); };
+  var $$ = function(s){ return Array.prototype.slice.call(document.querySelectorAll(s)); };
+
+  /* 主题 */
+  function setTheme(t){
+    document.documentElement.setAttribute('data-theme', t);
+    $('#theme-light').setAttribute('aria-pressed', String(t === 'light'));
+    $('#theme-dark').setAttribute('aria-pressed', String(t === 'dark'));
+  }
+  $('#theme-light').addEventListener('click', function(){ setTheme('light'); });
+  $('#theme-dark').addEventListener('click', function(){ setTheme('dark'); });
+
+  /* 标注开关 */
+  $('#anno-btn').addEventListener('click', function(){
+    var on = this.getAttribute('aria-pressed') === 'true';
+    this.setAttribute('aria-pressed', String(!on));
+    document.body.classList.toggle('no-anno', on);
+  });
+
+  /* Toast */
+  var toastTimer = null;
+  function toast(msg){
+    var el = $('#toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function(){ el.classList.remove('show'); }, 1600);
+  }
+
+  /* 工作过程折叠 */
+  $('#worklog-btn').addEventListener('click', function(){
+    var open = this.getAttribute('aria-expanded') === 'true';
+    this.setAttribute('aria-expanded', String(!open));
+    $('#worklog-steps').classList.toggle('open', !open);
+  });
+
+  /* 文件卡：片段展开 */
+  $('#snippet-toggle').addEventListener('click', function(){
+    var wrap = $('#file-wrap');
+    wrap.classList.toggle('open');
+    var open = wrap.classList.contains('open');
+    this.textContent = open ? '收起' : '展开全文（共 86 行）';
+  });
+
+  /* 复制按钮 */
+  $$('[data-copy]').forEach(function(btn){
+    btn.addEventListener('click', function(){
+      var text = btn.getAttribute('data-copy');
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).catch(function(){});
+      }
+      btn.textContent = '已复制 ✓';
+      toast('已复制代码');
+      setTimeout(function(){ btn.textContent = '复制'; }, 1200);
+    });
+  });
+
+  /* 保存按钮 */
+  $$('[data-save]').forEach(function(btn){
+    btn.addEventListener('click', function(){
+      if (btn.classList.contains('saved')) return;
+      var old = btn.textContent;
+      btn.classList.add('saved');
+      btn.textContent = '已保存 ✓';
+      toast('已保存');
+      setTimeout(function(){ btn.classList.remove('saved'); btn.textContent = old; }, 1500);
+    });
+  });
+
+  /* 通用 toast 按钮 */
+  $$('[data-toast]').forEach(function(btn){
+    btn.addEventListener('click', function(){ toast(btn.getAttribute('data-toast')); });
+  });
+
+  /* 音频卡 */
+  var waveEl = $('#wave');
+  var bars = [];
+  (function buildWave(){
+    var seed = [4,7,11,16,22,14,9,18,25,20,13,8,6,12,19,24,17,10,7,14,21,26,19,12,8,15,22,18,11,6,9,16,23,17,10,7,13,20,15,9,5,8,12,18,14,9,6,4];
+    seed.forEach(function(h){
+      var b = document.createElement('i');
+      b.style.height = (h * 1.05) + 'px';
+      waveEl.appendChild(b);
+      bars.push(b);
+    });
+  })();
+  var audio = { playing: false, pos: 0, dur: 150, speed: 1, timer: null };
+  function fmt(s){ s = Math.max(0, Math.round(s)); var m = Math.floor(s/60), r = s%60; return m + ':' + (r<10?'0':'') + r; }
+  function paintAudio(){
+    var ratio = audio.pos / audio.dur;
+    var on = Math.round(ratio * bars.length);
+    bars.forEach(function(b, i){ b.classList.toggle('on', i < on); });
+    $('#audio-time').textContent = fmt(audio.pos) + ' / ' + fmt(audio.dur);
+    waveEl.setAttribute('aria-valuenow', String(Math.round(ratio * 100)));
+    $('#audio-play-ic').setAttribute('d', audio.playing ? 'M2.5 1.5h2.5v9H2.5zM7 1.5h2.5v9H7z' : 'M3 1.5v9l7-4.5z');
+    $('#audio-play').setAttribute('aria-label', audio.playing ? '暂停音频' : '播放音频');
+  }
+  function tickAudio(){
+    audio.pos += 0.25 * audio.speed;
+    if (audio.pos >= audio.dur) { audio.pos = 0; pauseAudio(); }
+    paintAudio();
+  }
+  function pauseAudio(){ audio.playing = false; clearInterval(audio.timer); audio.timer = null; paintAudio(); }
+  function playAudio(){ if (audio.playing) return; audio.playing = true; audio.timer = setInterval(tickAudio, 250); paintAudio(); }
+  $('#audio-play').addEventListener('click', function(){ audio.playing ? pauseAudio() : playAudio(); });
+  waveEl.addEventListener('click', function(e){
+    var rect = waveEl.getBoundingClientRect();
+    var ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+    audio.pos = ratio * audio.dur;
+    paintAudio();
+  });
+  waveEl.addEventListener('keydown', function(e){
+    if (e.key === 'ArrowRight') { audio.pos = Math.min(audio.dur, audio.pos + 5); paintAudio(); }
+    if (e.key === 'ArrowLeft') { audio.pos = Math.max(0, audio.pos - 5); paintAudio(); }
+  });
+  var speeds = [1, 1.5, 2];
+  $('#speed-btn').addEventListener('click', function(){
+    var i = (speeds.indexOf(audio.speed) + 1) % speeds.length;
+    audio.speed = speeds[i];
+    this.textContent = (audio.speed === 2 ? '2' : String(audio.speed)) + '×';
+  });
+  $('#transcript-btn').addEventListener('click', function(){
+    var open = this.getAttribute('aria-expanded') === 'true';
+    this.setAttribute('aria-expanded', String(!open));
+    $('#transcript').classList.toggle('open', !open);
+  });
+  paintAudio();
+
+  /* 视频卡：原型模拟点播 */
+  var vstate = { playing: false, pos: 0, dur: 42, timer: null };
+  function paintVideo(){
+    $('#video-stage').classList.toggle('playing', vstate.playing);
+    $('#vbar').style.width = Math.min(100, (vstate.pos / vstate.dur) * 100) + '%';
+  }
+  function toggleVideo(){
+    if (vstate.playing) {
+      vstate.playing = false; clearInterval(vstate.timer); vstate.timer = null;
+    } else {
+      if (vstate.pos >= vstate.dur) vstate.pos = 0;
+      vstate.playing = true;
+      toast('原型示意：点播后由宿主 <video> 接管');
+      vstate.timer = setInterval(function(){
+        vstate.pos += 0.4;
+        if (vstate.pos >= vstate.dur) { vstate.pos = 0; vstate.playing = false; clearInterval(vstate.timer); vstate.timer = null; }
+        paintVideo();
+      }, 400);
+    }
+    paintVideo();
+  }
+  $('#video-stage').addEventListener('click', toggleVideo);
+  $('#video-stage').addEventListener('keydown', function(e){
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleVideo(); }
+  });
+
+  /* 图片灯箱 */
+  var lbImgs = $$('#imggrid .imgcell > svg');
+  var lbNames = ['封面图.png', '三个动作.png', '口播稿卡片.png', '阅读量对比.png'];
+  var lb = { open: false, idx: 0, zoom: 1, lastFocus: null };
+  var lbBox = $('#lightbox'), lbStage = $('#lb-stage');
+  function applyZoom(){
+    var svg = lbStage.querySelector('svg');
+    if (svg) svg.style.transform = 'scale(' + lb.zoom + ')';
+    $('#lb-zoom').textContent = Math.round(lb.zoom * 100) + '%';
+  }
+  function paintLb(){
+    var src = lbImgs[lb.idx];
+    if (!src) return;
+    lbStage.innerHTML = '';
+    var clone = src.cloneNode(true);
+    clone.removeAttribute('style');
+    lbStage.appendChild(clone);
+    $('#lb-name').textContent = lbNames[lb.idx] + ' · 第 ' + (lb.idx + 1) + ' / ' + lbImgs.length + ' 张';
+    lb.zoom = 1;
+    applyZoom();
+  }
+  function openLb(idx){
+    lb.open = true; lb.idx = idx; lb.lastFocus = document.activeElement;
+    paintLb();
+    lbBox.classList.add('open');
+    $('#lb-close').focus();
+  }
+  function closeLb(){
+    lb.open = false; lbBox.classList.remove('open');
+    if (lb.lastFocus && lb.lastFocus.focus) lb.lastFocus.focus();
+  }
+  function stepLb(d){ lb.idx = (lb.idx + d + lbImgs.length) % lbImgs.length; paintLb(); }
+  function setZoom(z){ lb.zoom = Math.min(3, Math.max(0.5, z)); applyZoom(); }
+  $$('#imggrid .imgcell').forEach(function(cell){
+    cell.addEventListener('click', function(){ openLb(Number(cell.getAttribute('data-lb')) || 0); });
+  });
+  $('#lb-close').addEventListener('click', closeLb);
+  $('#lb-prev').addEventListener('click', function(){ stepLb(-1); });
+  $('#lb-next').addEventListener('click', function(){ stepLb(1); });
+  $('#lb-zoom-in').addEventListener('click', function(){ setZoom(lb.zoom + 0.25); });
+  $('#lb-zoom-out').addEventListener('click', function(){ setZoom(lb.zoom - 0.25); });
+  $('#lb-copy').addEventListener('click', function(){ toast('已复制图片'); });
+  lbBox.addEventListener('click', function(e){ if (e.target === lbBox || e.target === lbStage) closeLb(); });
+  document.addEventListener('keydown', function(e){
+    if (!lb.open) return;
+    if (e.key === 'Escape') { e.preventDefault(); closeLb(); }
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); stepLb(-1); }
+    else if (e.key === 'ArrowRight') { e.preventDefault(); stepLb(1); }
+    else if (e.key === '+' || e.key === '=') { e.preventDefault(); setZoom(lb.zoom + 0.25); }
+    else if (e.key === '-' || e.key === '_') { e.preventDefault(); setZoom(lb.zoom - 0.25); }
+    else if (e.key === '0') { e.preventDefault(); setZoom(1); }
+  });
+})();
+</script>
+</body>
+</html>

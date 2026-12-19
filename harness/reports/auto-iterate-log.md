@@ -7626,3 +7626,44 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 1）A18 续：右抽屉模型中心 / 广场与设置面板头部 Sand 化 + `e2e_modal_computed.mjs` 断言更新。
 2）「＋」打开时加 `aria-expanded` 激活底，并处理侧栏收起时的菜单贴边。
 3）需求状态/动作文案三语化；内容工作台内部卡片 token 对齐；豆包式对话壳交互规格（先文档后实现）。
+
+---
+
+## 第 211 轮（2026-12-19）A25：对话内容阅读体验设计 —— 主流 Agent 富内容输出盘点 + 四层阅读结构 + 可交互预览
+
+- 上一轮完成情况：第 210 轮（`850d1311`）A24 侧栏「＋」改回 BotArk 紧凑弹出菜单完成，gate 69/70。
+- 当前最大阻塞：用户提出「探索一下 聊天现在主流的 agent 内容输出可能是五花八门（有文件 图片 视频 音频等等），在对话内容去提升用户阅读体验的方案啊，整体使用 skill 进行设计一下吧」。对话区现有图片/音频/视频/文件卡/产物卡各是一套 DOM 与旧样式，缺统一的内容对象模型。
+- 本轮目标：用 botark-design Skill + BotArk 源码 + 主流 Agent 调研，产出「对话富内容阅读体验」的整体设计规格与可视化预览（本轮只做设计，不动应用代码）。
+
+### 需求评审（产品经理视角）
+- 候选 A（选中，A25，设计规格 + 可交互 HTML 预览）：以「正文优先 → 交付物托盘 → 对象卡 → 阅读器」四层结构统一所有非文本内容；对象卡统一为 32px 图标块 + 标题 + 元信息（类型·大小·时间）+ 胶囊动作；给出 8 状态矩阵、动效、三语、无障碍、Phase 0–3 落地路线；配套亮/暗可切换的交互预览页供用户拍板。
+- 候选 B（未选）：直接改 `app_main.js` 的每类渲染函数 —— 触碰 2.4 万行大文件与 ADR 0016 红线，且设计未确认容易返工。
+- 候选 C（未选）：只写 Markdown 方案不做预览 —— 用户历来依赖高保真视觉稿迭代评审（A18–A24 均如此），纯文字难确认观感。
+- 架构评审：设计明确 Phase 0 用独立 feature 装饰器（`features/botark_chat_media.js/.css` + `chat-md.css`）先拿视觉收益、不改旧 DOM 类名；Phase 1/2 再做对象组与阅读器结构升级；保持 GP-93 远端图片不自动请求（降级为 `.ark-extimg` 外链卡）；全部走 `--ark-*` token 与三语契约。
+
+### 任务拆分与改动
+- `harness/reports/2026-12-19-chat-rich-content-reading-design.md`（新，约 190 行）：主流 Agent 盘点表（ChatGPT / Claude / BotArk / BitBot 现状证据）→ 六条设计原则 → 四层信息结构（含「临时可视化 vs 持久产物」边界表）→ 9 组组件配方（对象卡、图片组、音频卡、视频卡、内联可视化卡、代码块与表格、外链图卡、用户附件 chips）→ 阅读节奏（760 列、过程折叠 `.ark-worklog`、长回答目录、流式、操作条）→ 8 状态矩阵（三语）→ 动效 → 安全/性能/i18n/无障碍 → Phase 0–3 路线（含验收标准）→ 走查清单。
+- `harness/reports/design/chat-rich-content-preview.html`（新，单文件自包含，无外链资源）：亮/暗切换、标注开关、用户附件 chips + 气泡、工作过程折叠、正文（代码块复制、表格、引用）、交付物托盘（文件卡 + 片段展开、2 列图片组 + `+2` 第 4 格、音频波形/播放/进度/倍速/转写、视频 poster + 点播模拟）、内联可视化卡（SVG 柱状图 + 重新生成/在画布打开/复制数据）、持久产物卡、外链图卡、状态矩阵 5 态（读取失败/缺失/骨架 shimmer/不支持/暂缓加载）、图片灯箱（缩放 −/%/+、复制、保存、关闭、←/→ 翻页、Esc/+/−/0 键、焦点回退）。
+- 未改 `hosts/desktop/**`、`i18n_dict.js`、脚本与测试。
+
+### 验证结果（如实记录）
+| 检查 | 结果 |
+| --- | --- |
+| `shot.py` 快检（亮色） | STATUS OK；scriptSyntax PASS；markupIntegrity PASS；consoleErrors 0；brokenImages 0；截图 `/tmp/chat-rich-preview-light.png` |
+| `shot.py` 快检（暗色 + 展开转写） | consoleErrors 0；eval `{result:true}`；截图 `/tmp/chat-rich-preview-dark.png` |
+| `shot.py` 灯箱（点首图） | open=true，标题「封面图.png · 第 1 / 4 张」（修掉误选悬浮图标 svg 的 10 张 bug）；截图 `/tmp/chat-rich-preview-lb.png` |
+| 发布 doubao-html | `+deploy` ok=true，app `app_17m9ksec1cf`，release `7721007210993945572` → status finished，拿到 `online_url`，由 `present_files` 交付 |
+| 应用代码门禁 | 本轮未改应用代码，未重跑 gate / moon test（沿用第 210 轮 69/70、460/460） |
+
+### 产物路径
+`harness/reports/2026-12-19-chat-rich-content-reading-design.md`、`harness/reports/design/chat-rich-content-preview.html`（已发布 doubao-html）；`harness/reports/2026-12-19-botark-ux-audit-r197.md`（A25 行）、本日志、`auto-iterate-backlog.md`；截图 `/tmp/chat-rich-preview-light.png`、`/tmp/chat-rich-preview-dark.png`、`/tmp/chat-rich-preview-lb.png`。
+
+### 未完成项
+- 设计尚未落地到桌面端：Phase 0（独立装饰器：藏 `.role=attachment`、`.media-label` → 对象卡头、按钮胶囊化、`.media-grid` 2 列 4:3 缩略图 + `+N`、音频/视频/文件对象卡外观、代码块/表格 token 化、灯箱工具条）待用户确认后开工。
+- Phase 1 对象模型 / Phase 2 阅读器 / Phase 3 内联可视化与外链卡均未开始；设计文档里新增的 `artTrayTitle`/`objPreview`/`objSave`/`audioTranscript`/`vizTempNote` 等三语键尚未进 `i18n_dict.js`。
+- 之前遗留不变（A18 续、「＋」激活底/窄窗、需求状态三语、内容工作台内部卡片 token、豆包式对话壳规格、`prove_gp96_progress` 缺密钥红、既有非 gate 红）。
+
+### 下一轮建议
+1）按预览页与设计规格落 Phase 0：新增 `features/botark_chat_media.js/.css` + `chat-md.css` 装饰器，先把图片组/文件卡/音频/视频/代码块/灯箱工具条统一成 Sand 对象卡与阅读器，CDP 明暗/英文截图 + `audit_style` 0 + gate 69/70。
+2）同步新增三语键到 `i18n_dict.js` 并过 `prove_copy_contract`。
+3）Phase 1 再引入 `.ark-tray` 对象组与 `.ark-worklog` 过程折叠（挂点由 `chat_objects.js` 提供，不增长 `app_main.js`）。
