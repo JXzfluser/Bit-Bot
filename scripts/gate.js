@@ -68,6 +68,7 @@ const GATES = {
   prove_runtime_parity: "prove_runtime_parity.js",
   prove_llm_router: "prove_llm_router.js",
   prove_cockpit: "prove_cockpit.js",
+  prove_view_coord: "prove_view_coord.js",
   prove_pairing_code: "prove_pairing_code.mjs",
   prove_mobile_approval_client: "prove_mobile_approval_client.js",
   prove_room_run_card: "prove_room_run_card.js",

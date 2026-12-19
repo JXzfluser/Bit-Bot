@@ -8011,3 +8011,48 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 1）驾驶舱 Phase 1b：源缓存与刷新（`cockpit_sources` 增 `ttl` 缓存 + `lastRun/lastError`，主进程定时刷新，卡片级刷新按钮接源）+ ops-funnel 步骤可视文案 + timeline 绑航道追加；同时把「数据源健康」卡失败态在真机可注入验证（测试钩子或临时坏数据根）。
 2）或模型 Phase 1 账号型授权通道（WorkBuddy/豆包/千问），驱动模型中心从「模型池」走向「账号池代理」。
 3）或余下 feature 内联 `<svg>` 迁 `window.__arkIcon`。
+
+## 第 219 轮（2026-12-19）主区面孔互斥协调（「点了 B 不显示」）+ A25 对话富内容阅读 Phase 0 装饰器
+
+- 上一轮完成情况：第 218 轮（`276abe55`）驾驶舱 Phase 1a 落地——`cockpit_sources.js` 源注册表 + `studio` 公众号只读真实源，源卡真实读数/脚注/详情抽屉/数据源健康卡/航道状态胶囊/段控图标；`prove_cockpit` 109/0，gate 71/72（仅 `prove_gp96_progress` 缺密钥）。
+- 当前最大阻塞：用户反馈两件真问题——① 主区多张「脸」（驾驶舱/指挥台/需求台/旧工作台）各开各的：驾驶舱开着点侧栏会话，对话在背后切了、驾驶舱仍盖在上面；需求台/指挥台→工作台 body 同时挂两张脸；侧栏「工作台」按钮绕过左轨直接开旧内容工作台；模型中心弹层开着再点工作台，新脸被旧弹层压住。② 对话里 agent 输出五花八门（图 / 图集 / 文件片段 / 语音备忘），旧样式是一行 mono 技术标签 `attachment` + 裸图 + 一排散按钮，读起来像调试面板。
+- 本轮目标：① 新建 `features/main_view_coord.js` 主区面孔互斥协调器（四张脸 `closeAllExcept` + 换脸收弹层 + 驾驶舱开着点侧栏先收驾驶舱），`botark_sidebar.js` 的「工作台」入口改走 `#app-rail-studio`（驾驶舱）；② 按第 211 轮设计落 A25 Phase 0：新增 `features/botark_chat_media.js/.css` 装饰器（不动 `app_main.js`），对象卡头 / 图集 2 列 4:3 + `+N` / 片段折叠 / 胶囊动作 + 主按钮 / 灯箱缩放工具条；三语键 + `prove_view_coord.js` 注册 gate。
+
+### 需求评审（产品经理视角）
+- 候选 A（选中）：主区面孔互斥协调 + 侧栏「工作台」入口归位。用户价值高（直接命中本轮原话「每一个功能切换时的交互…点击了 A 显示在主界面，再去点击 B 功能的时候展示不出来」）；证据强（CDP 9333 实机四条路径全部复现）；成本低（一个独立 feature + 侧栏两处改点）；风险低（只调各模块公开 close，不重建监听）；可验证（静态 + 真机）。
+- 候选 B（选中，同批）：A25 对话富内容阅读 Phase 0 装饰器。用户价值高（对话里文件/图片/音频阅读体验是主链路）；证据强（211 设计文档 §10 + 本次原话「用 skill 进行设计一下」）；成本中（只加装饰器与 CSS，不改 `app_main.js` 巨型文件）；风险低（旧 DOM 类名/监听全保留，可回退）；验收：`audit_style` 0、三语齐、明暗截图、gate 不新增红。
+- 候选 C（未选）：驾驶舱 Phase 1b 源缓存/定时刷新——价值中，让位给用户本轮明确指出的两条。
+
+### 任务拆分与改动
+- 新建 `hosts/desktop/features/main_view_coord.js`：`FACES = {cockpit: ark-cockpit-inline, command: cmd-view, issues: v16-issues-view, studio: ark-studio-inline}`；`MutationObserver` 盯 `body.class`，新增哪张脸就 `closeAllExcept(它)`；`dismissSheets()` 在换脸时收掉还盖在上面的弹层（`pending-sheet / routine-sheet / grok-import-modal / bot-manager-modal / mobile-control-modal / settings-panel / connect-apps-modal / marketplace-modal / model-modal`，优先 `window.__bbCloseSheets`，否则 DOM 隐藏 + 清 `window.__bbSheetStack`）；捕获阶段点击：驾驶舱开着时命中 `#agents .sess-row / [data-session-id] / #sess-new / 群聊 / Bot / 搜索 / 底部` 先关驾驶舱（驾驶舱内部、`#app-rail-studio`、`.ark-sb-nav-row` 不误关）。
+- 改 `hosts/desktop/features/botark_sidebar.js`：`#ark-ws-nav` 点击先 `document.getElementById("app-rail-studio").click()`（走驾驶舱捕获），取不到才兜底 `__bbOpenContentStudio`；onboarding「打开工作台」同理。
+- 新建 `hosts/desktop/features/botark_chat_media.js/.css`（A25 Phase 0 装饰器，`app_main.js` 零改动）：`.role=attachment` 只留读屏 `.ark-sr-only`；`.media-label` → 对象卡头（32px 图标块 `window.__arkIcon` + 标题单行省略 `.ark-obj-tx`）；图集 `.media-grid` → 2 列 4:3，>4 张第 4 格叠 `+N`（`.ark-img-cell/.ark-img-more`）其余 `.ark-img-extra` 隐藏；`pre.fc-snippet` 溢出加「展开全文 / 收起」胶囊 `.ark-snippet-toggle`；`.fc-actions button` 统一胶囊、文案等于「保存」的标 `.is-primary`；`voice-memo-card` 图标块 + 胶囊；灯箱 `#dp-body.is-media > img` 加 `.ark-lb-bar`（− / % / + / 适配窗口，`+ − 0` 键，`.ark-lb-img` 缩放）；`MutationObserver` 盯 `#log` 与 `#doc-pane` 自动装饰；`prefers-reduced-motion` 关动效。
+- `hosts/desktop/features/index.js` import `./main_view_coord.js`、`./botark_chat_media.js`；`hosts/desktop/index.html` 挂 `botark_chat_media.css?v=20261219a`、`features/index.js?v=20261220l`。
+- `hosts/desktop/i18n_dict.js`：三语各 +7 键（`arkObjMore/arkObjLess/arkLbGroup/arkLbZoomIn/arkLbZoomOut/arkLbZoomReset/arkLbZoomFit`），en 无中文。
+- 新建 `scripts/prove_view_coord.js`（48 断言：四张脸登记/换脸收弹层/侧栏命中/工作台入口顺序/装饰器行为点/CSS token-only + reduced-motion/三语键/接线）；`scripts/gate.js` 登记 `prove_view_coord`。
+
+### 验证结果（如实记录）
+| 检查 | 结果 |
+| --- | --- |
+| `prove_view_coord.js` | PASS=48 FAIL=0 |
+| `eval_wechat.js --all` | EVAL PASS |
+| `harness_audit.js` | PASS=47 FAIL=0 |
+| `check_harness.js` | PASS=128 FAIL=0 |
+| `moon test` | 460/460 通过 |
+| `gate.js --all` | 72/73；唯一红 `prove_gp96_progress`（缺密钥，既有环境红）；含新登记 `prove_view_coord` ✓ |
+| `verify_ui.js --full` | 首跑 6/7：`gate --all` 里 `prove_composer_multiline` live 超时——原因是跑完 CDP 复验把 app 留在 `cmd-view`，`#text` 被指挥台挡着（非本轮代码回归）；关掉指挥台后单跑 `prove_composer_multiline` PASS=7 FAIL=0。⚠ AH-05 既有基线（`runtime_server.js 4472 > 4437`、`app_main.js 25990 > 25932`） |
+| `audit_style.js botark_chat_media.css` | PASS 0 违规 |
+| CDP 真机复验（9333，亮） | ① `#ark-ws-nav` → `ark-cockpit-inline` + `#cockpit-modal.is-open`，不再开旧工作台（`studio:false`）；② 驾驶舱开着点 `.sess-row` → 驾驶舱关（`cmOpen:false`），会话正常显示；③ 需求台 → `#app-rail-studio`：body 只剩 `ark-cockpit-inline`、`#issues-main display:none`、`elementFromPoint(720,420)=cp-row`；④ 指挥台 → 驾驶舱同理；⑤ 模型中心 `.mc-root` 开着点工作台 → `#model-modal display:none`、`__bbSheetStack=0`、`elementFromPoint=cp-row`；⑥ dock 行 `app-rail-command` 切指挥台正常、`chat` 收驾驶舱正常；⑦ 注入与 `app_main` 同构的图/6 张图集/长文本文件卡/语音备忘 → 卡头图标块、图集 2 列 4:3 + `+2` 遮罩（`.ark-img-extra`×2）、`展开全文` 按钮、3 颗 `is-primary`、`role=ark-sr-only`；截图 `/tmp/219-chat-media-light.png` |
+
+### 产物路径
+`hosts/desktop/features/main_view_coord.js`（新）、`hosts/desktop/features/botark_chat_media.js`（新）、`hosts/desktop/features/botark_chat_media.css`（新）、`hosts/desktop/features/botark_sidebar.js`、`hosts/desktop/features/index.js`、`hosts/desktop/index.html`、`hosts/desktop/i18n_dict.js`、`scripts/prove_view_coord.js`（新）、`scripts/gate.js`
+
+### 未完成项
+- A25 Phase 1：消息对象模型 `.ark-tray` 托盘 + `.ark-worklog` 过程折叠；Phase 2 统一阅读器；Phase 3 `.ark-viz` 内联可视化 + 外链图卡。
+- 灯箱缩放只在图片灯箱生效；gallery 多张翻页仍用旧 `.lb-gallery`（未做工具条上的翻页/复制/保存按钮合并）。
+- 暗色 / 英文 / 灯箱工具条真机截图未跑（本轮只验亮色 + 静态三语键断言）。
+- 驾驶舱 Phase 1b（源缓存/定时刷新/ops-funnel 步骤可视文案/timeline 追加）仍在排队；`prove_gp96_progress` 缺密钥、AH-05 巨型文件基线照旧。
+
+### 下一轮建议
+1）模型 Phase 1（已由用户本轮新指令升级为 P0）：本机账号 / 本机模型「授权接入」（Magpie 式）——探测本机 WorkBuddy / 豆包 / 千问 / iFlow / Ollama / Magpie 网关，能读明文凭据/本机服务的「授权接入」成 provider 进模型池，读不到的（WorkBuddy 加密信封、豆包沙箱 Cookie）如实标状态。
+2）A25 Phase 1 对象托盘 + 过程折叠；3）驾驶舱 Phase 1b。

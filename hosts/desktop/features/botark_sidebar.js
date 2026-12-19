@@ -35,11 +35,12 @@
       + '<span class="ark-nav-badge" id="' + BADGE_ID + '" hidden></span>';
     row.addEventListener("click", function (ev) {
       ev.preventDefault();
+      /* 第 219 轮：先走左轨「工作台」按钮 —— 驾驶舱在捕获阶段接管它；
+         以前这里直呼 __bbOpenContentStudio 会开旧工作台（cs-today），
+         与左轨入口不是同一个「我的工作台」。 */
+      var b = document.getElementById("app-rail-studio");
+      if (b && typeof b.click === "function") { b.click(); return; }
       if (typeof window.__bbOpenContentStudio === "function") window.__bbOpenContentStudio({ tab: "today" });
-      else {
-        var b = document.getElementById("app-rail-studio");
-        if (b) b.click();
-      }
     });
 
     var top = agents.querySelector(".v16-sb-top");
@@ -250,8 +251,9 @@
       action: {
         text: "打开工作台", run: function () {
           closeOnboarding();
+          var btn = document.getElementById("app-rail-studio");
+          if (btn && typeof btn.click === "function") { btn.click(); return; }
           if (typeof window.__bbOpenContentStudio === "function") window.__bbOpenContentStudio({ tab: "today" });
-          else { var btn = document.getElementById("app-rail-studio"); if (btn) btn.click(); }
         }
       }
     };

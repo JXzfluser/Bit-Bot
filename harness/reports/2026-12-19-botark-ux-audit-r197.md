@@ -68,4 +68,4 @@
 - `eval_wechat --all` EVAL PASS；`harness_audit` 47/0；`check_harness` 128/0；`prove_copy_contract` 16/0；`prove_content_workbench` 157/0；`prove_issue_desk` 142/0；`prove_architecture_health` 22/1（既有 AH-05）。
 - `moon test` 460/460；`gate.js --all` 68/69（唯一红为既有 `prove_gp96_progress`，缺供应商密钥）。
 - CDP：`#room-rail` `x=1170,w=300,bg=rgb(255,255,255)`；Hero `自媒体内容团队 / 5 位成员 / 4 枚头像簇`；thumb 对齐；折叠/展开/aria 通过；胶囊开合后 `data-panel=none`、`aria-expanded=false`；既有「群资料」按钮开合仍有效；单聊 InfoPanel 不受影响（w=300 x=1170）；`#text:focus-visible` outline none。
-
+| A33 | 主区多视图切换互斥（驾驶舱/指挥台/需求台/旧工作台一次只露一张；换脸收掉模型中心/设置等弹层；驾驶舱开着点侧栏会话先收驾驶舱；侧栏「工作台」与左轨同一入口）+ 对话富内容阅读 Phase 0（对象卡头/图集 2 列 4:3 + `+N` 遮罩/文件片段折叠/胶囊主按钮/灯箱缩放工具条） | 用户原话「注意每一个功能切换时的交互，现在看着很多依赖主界面，点击了 A 显示在主界面，再去点击 B 功能的时候展示不出来的情况」；CDP 9333 实机复现 4 条路径（`#ark-ws-nav` 开旧工作台、驾驶舱盖住会话、需求台/指挥台与驾驶舱双 class 叠加、模型中心弹层压住新脸）；agent 输出格式五花八门（图/图集/文件/语音）旧样式是 mono 技术标签 + 裸图 | P0 | 用户原话、211 设计文档 §10、CDP 复现记录 | done（第 219 轮：`features/main_view_coord.js` + `botark_sidebar.js` 入口归位；`features/botark_chat_media.js/.css` 装饰器；三语 +7 键；`prove_view_coord.js` 48/0 入 gate） |
