@@ -29,6 +29,11 @@
   --ark-ease: cubic-bezier(0.22, 1, 0.36, 1);
   --ark-dur-fast: 120ms;
   --ark-dur: 180ms;
+  /* 第 205 轮（A18 弹窗统一）：Dialog 级阴影 / 遮罩 / 16px 圆角 / 弹簧曲线（见 references/motion.md） */
+  --ark-shadow-dialog: 0 24px 80px rgb(0 0 0 / 0.24);
+  --ark-scrim: rgb(0 0 0 / 0.25);
+  --ark-radius-dialog: 16px;
+  --ark-ease-spring: linear(0, 0.051, 0.169, 0.315, 0.464, 0.6, 0.716, 0.81, 0.882, 0.935, 0.972, 0.996, 1.01, 1.017, 1.02, 1.019, 1.017, 1.015, 1.012, 1.009, 1.006, 1.004, 1.003, 1.002, 1);
   /* 第 193 轮：需求台状态徽标/计数（原 var(--chip, #f2efe7) 与固定浅底色，深色下变米白块/白底白字） */
   --ark-badge-bg: #f2efe7;
   --ark-badge-ink: #6f6a61;
@@ -60,6 +65,8 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).force-dark {
   --ark-active: rgb(255 255 255 / 0.1);
   --ark-shadow-card: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px -14px rgb(0 0 0 / 0.6);
   --ark-shadow-bubble: 0 1px 2px rgb(0 0 0 / 0.3);
+  --ark-shadow-dialog: 0 24px 80px rgb(0 0 0 / 0.6), 0 0 0 0.5px rgb(255 255 255 / 0.08);
+  --ark-scrim: rgb(0 0 0 / 0.5);
   --ark-shadow-composer: 0 1px 2px rgb(0 0 0 / 0.3), 0 12px 32px -18px rgb(0 0 0 / 0.7);
   --ark-badge-bg: rgb(255 255 255 / 0.06);
   --ark-badge-ink: rgb(255 255 255 / 0.66);
@@ -92,6 +99,8 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).force-dark {
     --ark-active: rgb(255 255 255 / 0.1);
     --ark-shadow-card: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px -14px rgb(0 0 0 / 0.6);
     --ark-shadow-bubble: 0 1px 2px rgb(0 0 0 / 0.3);
+    --ark-shadow-dialog: 0 24px 80px rgb(0 0 0 / 0.6), 0 0 0 0.5px rgb(255 255 255 / 0.08);
+    --ark-scrim: rgb(0 0 0 / 0.5);
   --ark-shadow-composer: 0 1px 2px rgb(0 0 0 / 0.3), 0 12px 32px -18px rgb(0 0 0 / 0.7);
   --ark-badge-bg: rgb(255 255 255 / 0.06);
   --ark-badge-ink: rgb(255 255 255 / 0.66);

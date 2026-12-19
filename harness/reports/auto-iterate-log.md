@@ -7281,3 +7281,65 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 
 ### 下一轮建议
 1）A16 剩余：真实长对话逐类复验（article-card / 失败卡 / reactions / 表格代码块）；2）A17 剩余：更新 `prove_app_rail` 断言为新单栏 `#ark-sb-nav` 4 行 + 窄窗布局评估；3）A6 编辑资料/删除入口用 feature 钩子桥接（不增长 app_main）；4）复核欢迎页场景包卡片裁切与窄窗欢迎页。
+
+## 2026-12-19 第 205 轮
+
+**三行结论**
+- 上一轮完成情况：第 204 轮已提交 `1fa2fb96`（A10 续：指挥台 `.cmd-line`/`.cmd-step-text` 原始英文网络错误归一化 + A16 用户引用条错行修复）；gate 69/70，唯一红为既有 `prove_gp96_progress`（缺供应商密钥）。
+- 当前最大阻塞：弹窗体系长期沿用旧样式（标题 20px/500、输入 34 高 12 圆角、按钮 8 圆角非胶囊、遮罩 0.35、无进场动效），与 BotArk Sand Dialog 配方（16 圆角 + 0.5px 强线 + `--ark-shadow-dialog` + 15/600 标题 + 36 高输入 + 胶囊按钮 + 420ms shape 弹簧）不是一套；18 个 `.bb-modal` 各自为政。
+- 本轮目标（A18）：把居中弹窗统一为 BotArk Sand Dialog —— 一套 token（阴影/遮罩/圆角/弹簧）+ 一份 `botark_dialogs.css` 覆盖全部居中 `.bb-sheet` + `botark_dialogs.js` 补齐无头弹窗的关闭 ×、新建/编辑标题对齐与 Esc 关闭。
+
+### 盘点（证据）
+- `git HEAD = 1fa2fb96`；工作区并行改动（`data/**`、`harness/reports/2026-12-19-first-run-ui-contract.json`、`hosts/desktop/app_main.js`、`i18n_dict.js`、`hosts/shared/*`、`scripts/*`、`site/**`）本轮一律不 stage。
+- BotArk 对照：`/tmp/botark/src/renderer/src/components/ui/Dialog.tsx`（遮罩 `bg-black/25`；content `w-[min(92vw,560px)] max-h-[min(88vh,760px)] rounded-2xl border-[0.5px] border-line-strong bg-main shadow-dialog`；header `h-14 px-4` 标题 `15px/20 600` + 关闭 IconButton sm 28；description `13/20 text-ink-secondary`；body/footer `px-5 pb-5`；footer `justify-end gap-2`）；`Button.tsx`（胶囊 `rounded-full`，sm `h-7 px-3 text-12`，md `h-9 px-4 text-14`，primary `bg-accent-600 text-white`，danger-confirm `bg-status-error/10`）；`Field.tsx`（label 13/500、hint 12 ink-muted、TextInput `h-9 rounded-lg border border-line-strong bg-surface px-3 shadow-soft focus:border-accent-300 focus:ring-3 focus:ring-accent-100`）；`globals.css`（`--shadow-dialog: 0 24px 80px rgb(0 0 0 / 0.24)`，`dialog-rise` `translateY(12px) scale(0.96)`）。
+- 现状盘点：`.bb-modal` 18 个（居中 14 + 右抽屉 3 + 设置面板 1）；`body.grok-ui .bb-sheet` 圆角 12 / 阴影 none / 标题 20/500；`ui_chrome.css` 用 `!important` 把 `.bf-input` 钉成 34 高 12 圆角；按钮 31 高 8 圆角；遮罩 `rgba(0,0,0,.35)`；四处无头弹窗（`#ca-perm-modal`、`#session-rename-modal`、`#session-delete-modal`、`#bot-delete-dialog`）没有关闭 ×，也不能 Esc 关。
+
+### 需求评审（产品经理视角，按 用户价值 / 证据强度 / 成本 / 风险 / 可验证性）
+- 候选 A（选中，A18）：弹窗统一为 BotArk Sand Dialog。价值高（新建 Bot / 重命名 / 删除确认 / 权限确认是全应用所有写操作的必经面，用户上传截图直指此弹窗）；证据强（源码配方 + 用户截图 + 实测 computed）；成本中（独立 CSS+JS 两个新文件 + theme 4 个 token）；风险低（只覆盖 `.bb-modal` 居中 `.bb-sheet`，排除右抽屉/设置面板/画布/产物/分享 5 类；不改 `app_main.js` 与任何既有关闭逻辑，无头弹窗的 × 走点击既有取消钮）；可验证强（CDP computed 数值 + 浅/暗截图 + Esc/关闭实测）。
+- 候选 B（并入补丁）：新建 Bot 弹窗标题在 i18n 刷新后被改回「编辑资料」。价值高（用户可见的错标题）；成本极低（`fixBotFormTitle` 按 `#bc-tpl-row` 可见性把 `#bf-title`/`#bf-subtitle` 的 `data-i18n` 与文案对齐）；风险低（只改属性与文案）。
+- 候选 C（未选）：`e2e_modal_computed.mjs` 旧断言更新（不在 gate）、右抽屉（模型/广场）Sand 化、设置面板头部对齐、A14/A6/A17 剩余项。
+
+### 任务拆分与改动
+- `hosts/desktop/features/botark-theme.css`：新增 `--ark-shadow-dialog`（亮 `0 24px 80px rgb(0 0 0 / .24)`；暗叠 `0 0 0 .5px rgb(255 255 255 / .08)`）、`--ark-scrim`（亮 .25 / 暗 .5）、`--ark-radius-dialog: 16px`、`--ark-ease-spring`（shape 采样）。亮/暗三块齐全。
+- `hosts/desktop/features/botark_dialogs.css`（新，286 行）：
+  - 遮罩：`.bb-modal` → `--ark-scrim`；`.bb-modal.ark-dlg-open` 播 `arkDlgScrimIn` 220ms，其子 `.bb-sheet`（排除 `#settings-sheet`/`.cv-sheet`/`.rr-artifact-sheet`/`.rr-share-sheet`）播 `arkDlgRise`（`translateY(12px) scale(.96)` → 1）420ms `--ark-ease-spring`；`prefers-reduced-motion` 全压。
+  - 面板：所有居中 `.bb-modal > .bb-sheet:not(#settings-sheet)` 16px 圆角 + 0.5px `--ark-hairline-strong` + `--ark-surface` + `--ark-shadow-dialog`；标准弹窗（排除 `.bb-modal--right`、设置面板、画布/产物/分享）padding 20、标题 15/600/20、说明 13/20 ink-2、小节 12/600、label 13/500 + 间距 6、hint 12/18、计数 12、底栏上 hairline + 间距 16、头行 gap 8 + 下距 12；`.bb-sheet.bf-sheet` 宽 `min(92vw,560px)`。
+  - 输入：单行输入 `height:36px; padding:0 12px; border 1px --ark-hairline-strong; radius 10px; font 13px`；textarea 同圆角/边、padding 10 12、min-height 120；聚焦 `border --ark-accent` + `0 0 0 3px color-mix(--ark-accent 12%)`；`.bf-input` 的旧 `!important` 规则被覆盖。
+  - 按钮：`.bb-btn:not(.bb-close)` 胶囊（`border-radius:999px`）min-h 32 px 14 / 13px、透明底 + hairline、hover `--ark-hover`、active `scale(.96)`、disabled opacity .35；`.bb-btn-sm` 28 / 12px；primary 用 `--ark-accent` 底 + `--ark-accent-ink` 字；danger / danger-soft 用 `--ark-bad` 10% 底色；`.bb-actions` gap 8 / mt 16；`.bb-sheet .bb-close { flex: 0 0 auto }`。
+  - 其他：`#bc-tpl-btns .bc-tpl-btn` 28 高胶囊（选中 `--ark-active`）；`.ps-row`/`.rs-row` 12 圆角 hairline 行卡片。
+- `hosts/desktop/features/botark_dialogs.js`（新，144 行）：
+  - `HEADLESS` 4 项（`ca-perm-modal/·cancel`、`session-rename-modal/#sr-cancel`、`session-delete-modal/#sd-cancel`、`bot-delete-dialog/#bot-delete-cancel-btn`）：`ensureHead` 给没有 `.bb-sheet-head` 的弹窗包一层 `.ark-dlg-head` 并注入 28×28 `.bb-close.ark-dlg-x`（aria-label/title 跟随语言：关闭/Close/閉じる，点击 `.click()` 对应取消钮，没有则 `modal.style.display="none"`）。
+  - `sync(modal)`：可见时先 `fixBotFormTitle`，再给非右抽屉、非排除清单的可见弹窗加 `ark-dlg-open`；隐藏时移除（下次打开重播进场）。
+  - `fixBotFormTitle`：按 `#bc-tpl-row` 是否可见判定新建/编辑，把 `#bf-title` 对齐 `botCreateTitle`/`botEditTitle`、`#bf-subtitle` 对齐 `bfSubCreate`/`bfSubEdit`（含 `data-i18n` 属性），修「任何 i18n 刷新都把新建弹窗标题改回『编辑资料』/副标题改回新建文案」。
+  - `scan()`：给每个 `.bb-modal` 挂 `MutationObserver(style/hidden/class)` 并同步一次；document `keydown` Escape：取可见、非右抽屉、z-index 最高的弹窗，若在 `HEADLESS` 中则 `preventDefault` + 点取消钮。导出 `window.__bitbotArkDialogs = { scan, headless }`。
+- `hosts/desktop/features/index.js`：末尾 `import "./botark_dialogs.js";`。
+- `hosts/desktop/index.html`：`botark-theme.css?v=20261219d`、（新增）`<link ... ./features/botark_dialogs.css?v=20261219a>`、`features/index.js?v=20261219r`。
+- 未改 `app_main.js`、`i18n_dict.js`、`main.js`、`preload.js`；未新增同步 IPC；未造新文案键。
+
+### 验证结果（如实记录）
+| 检查 | 结果 |
+| --- | --- |
+| `audit_style.js`（`botark_dialogs.css`、`botark-theme.css`、`botark_chat_rows.css`、`botark_shell_nav.css`） | PASS×4，0 违规 |
+| `node --check`（`botark_dialogs.js`、`features/index.js`） | OK / OK |
+| `eval_wechat.js --all` / `harness_audit.js` / `check_harness.js` | EVAL PASS / PASS=47 FAIL=0 / PASS=128 FAIL=0（日志 `/tmp/eval205.log`、`/tmp/harness_audit205.log`、`/tmp/check_harness205.log`） |
+| `moon test`（PATH 带 `$HOME/.moon/bin`） | 460/460（`/tmp/moon_test205.log`） |
+| `gate.js --all`（PATH 带 `$HOME/.moon/bin`） | 69/70；唯一红：既有 `prove_gp96_progress`（缺供应商密钥，30 过/6 失，非本轮）（`/tmp/gate205.log`） |
+| CDP `#bot-edit-modal`（新建 Bot，浅色） | 面板 560×732、padding 20、圆角 16、边 0.5px rgba(28,28,28,.14)、阴影 `rgba(0,0,0,.24) 0 24px 80px`；标题 15/600/20、说明 13/20 rgba(28,28,28,.62)、小节 12/600、label 13/500；输入 36 高 10 圆角，聚焦边 rgb(22,128,243) + 3px 12% 环；textarea 10/12 padding 10 圆角；hint 12/18；模板 chip 28 高胶囊；取消/创建 28 高胶囊（创建黑底白字 rgb(28,28,28)/rgb(252,252,252)）；关闭 × 28×28；遮罩 rgba(0,0,0,.3)；modal class 含 `ark-dlg-open` |
+| CDP 标题修正 | `openBotCreateForm()` → `settings.set({appearance:"light"})` 后再读：标题仍「新建 Bot」、`data-i18n="botCreateTitle"`、副标题为新建文案 |
+| CDP 无头弹窗 | `#session-rename-modal` 手动显示后：`.ark-dlg-head` 已注入、× 28×28、aria-label「关闭」、弹窗 420×165、圆角 16、阴影正确、标题 15px；点 × 后 `display none` 且 `ark-dlg-open` 移除；`#session-delete-modal`、`#bot-delete-dialog` Esc 后均 `display none`；`#bot-delete-dialog` 同样注入头与 × |
+| CDP 暗色 | `settings.set({appearance:"dark"})` 后：面板底 rgb(31,31,31)、字 rgb(242,242,242)、阴影 `rgba(0,0,0,.6) 0 24px 80px, rgba(255,255,255,.08) 0 0 0 .5px`、遮罩 rgba(0,0,0,.5)；切回 light（`force-light`），弹窗已关，`#text` 已清空 |
+| 截图 | `/tmp/bitbot-205-botform.png`（新建 Bot 浅色）、`/tmp/bitbot-205-botform-dark.png`（暗色）、`/tmp/bitbot-205-rename.png`（重命名会话） |
+
+### 产物路径
+`hosts/desktop/features/botark_dialogs.css`、`hosts/desktop/features/botark_dialogs.js`、`hosts/desktop/features/botark-theme.css`、`hosts/desktop/features/index.js`、`hosts/desktop/index.html`（仅 3 行：theme 版本、`botark_dialogs.css` link、`features/index.js` 版本）；`harness/reports/2026-12-19-botark-ux-audit-r197.md`（A18 行）、本日志、`auto-iterate-backlog.md`；截图 `/tmp/bitbot-205-botform.png`、`/tmp/bitbot-205-botform-dark.png`、`/tmp/bitbot-205-rename.png`；日志 `/tmp/eval205.log`、`/tmp/harness_audit205.log`、`/tmp/check_harness205.log`、`/tmp/moon_test205.log`、`/tmp/gate205.log`。
+
+### 未完成项
+- A18 剩余：其余居中弹窗（`#routine-sheet`、`#ca-perm-modal`、`#marketplace-modal` 居中部分、`#mobile-control-modal`、`#grok-import-modal`、`#relay-settings-modal`、`#room-share-modal` 等）尚未逐个打开 CDP 截图验收，只验证了 4 个代表（新建 Bot / 重命名 / 删除会话 / 删除 Bot）；右抽屉 3 个（模型 / 广场 / 连接面板）与 `#settings-sheet`、`.cv-sheet`、`.rr-artifact-sheet`、`.rr-share-sheet` 本轮明确排除，未 Sand 化；遮罩点击关闭未统一（依赖各弹窗原有行为）；旧 `e2e_modal_computed.mjs` 断言（radius 14 / shadow none / title 17/500）已陈旧，本轮未改（不在 gate）。
+- 既有遗留：A14 移动端四视图/扫码配对；A6 编辑资料/删除入口桥接（AH-05）；A8 缺真实接口；A16 真实长对话逐类复验；A17 窄窗 / `prove_app_rail` 更新 / 「最近对话」去留；欢迎页场景包卡片裁切复核；`prove_m20_ui`/`prove_m43_settings`/`prove_app_rail`/AH-05 既有非 gate 红；门禁红 `prove_gp96_progress`（缺密钥）。
+- 第 205 轮中页面的「事实编辑」头部胶囊来自并行会话进程的状态，与本轮改动无关，未动。
+
+### 下一轮建议
+1）A18 续：把右抽屉（模型/广场）与设置面板头部（标题 15/600、关闭 28 胶囊图标）也按 BotArk 收口，并逐个打开剩余居中弹窗截图验收；顺手把 `e2e_modal_computed.mjs` 断言按 BotArk 规格更新（或标注废弃）。
+2）A17 剩余：窄窗（<900px）侧栏收起、`prove_app_rail` 更新为新单栏 `#ark-sb-nav`。
+3）A6 编辑资料/删除入口：用 feature 钩子桥接 InfoPanel → `openBotEditForm`/`openBotDeleteDialog`，不增长 `app_main.js`。
+4）A16 剩余：真实长对话逐类复验（article-card / 失败卡 / reactions / 表格代码块）。
