@@ -6431,3 +6431,23 @@ check_harness            128/0
 - **产物路径**：`hosts/desktop/features/command_palette.js`、`command_palette.css`、`features/index.js`、`hosts/desktop/index.html`、`features/content_studio.js`、`features/content_studio.css`、`/tmp/bitbot-palette-185.png`、`/tmp/bitbot-today-canvas-185.png`、本日志、`auto-iterate-backlog.md`。
 - **未完成项**：BotArk 其余功能面未落——QuickBrief 快速下达、AccountsHealth 卡、Artifacts 画廊、Onboarding 引导、设置分段、移动端四视图/扫码配对、命令面板的会话搜索高亮 `mark` 与消息命中截图取证；`content_studio.css` 26 处裸色值；18765/18768 在线真机复验仍需重启；`prove_gp96_progress` 密钥依赖与 AH-05 `app_main.js` 为既有红项。
 - **下一轮建议**：1）工作台补 QuickBrief「一句话交给 Bot」与 AccountsHealth 账号健康卡（读既有接口，空态诚实）；2）命令面板消息搜索命中 + `mark` 高亮截图取证；3）重启桌面后复验 18765 远程页与 18768 移动页；4）收敛 `content_studio.css` 裸色值。
+
+## 2026-12-19 第 186 轮（手动）：工作台从弹框改为主区内嵌页 —— 进主页不再弹窗，主页即 BotArk 式 Workspace 视图
+
+- **三行结论**：上一轮（185）落了 ⌘K 命令面板与 Today 两卡但仍是「盖在主页上的弹框」；当前最大阻塞 = 用户反馈「一进主页还这样弹框出来，看不到一点复刻的样子」——`content_studio.js` 的 `maybeBootOpen()` 每次启动都 `openStudio()` 打开全屏模态，把主界面完全盖住；本轮目标 = 去弹框，把工作台改成主区的一页（BotArk AppShell 的 Workspace 视图），左轨与侧栏保留可见。
+- **改动**：
+  - `hosts/desktop/features/content_studio.js`：`openStudio()` 把 `#studio-modal` 挂进 `#main` 并给 `body` 加 `ark-studio-inline`；`close()` 去掉该 class；点击 `#app-rail` 上除「工作台」外的入口（对话/指挥台/需求台/连接应用/设置）捕获阶段自动 `close()` 回到原主区；`maybeBootOpen()` 仍落今天屏但现在是内嵌主区页；内嵌态下点遮罩空白不再触发 close。
+  - `hosts/desktop/features/botark-theme.css`：新增 `body.ark-studio-inline` 段——工作台 `position:absolute; inset:0` 铺满主区、面板无边框/无圆角/无阴影、`--ark-main` 底、头部 52px + hairline、内容 padding 26/32；左轨 `#app-rail-studio` 高亮 `--ark-active`。全部 `--ark-*` token，`audit_style` PASS 0 违规。保留既有 `.bb-modal` z-index 80 高于内嵌层 z-index 6，设置/模型等弹层仍可盖上来。
+- **验证（如实）**：
+  | 检查 | 结果 |
+  | --- | --- |
+  | `audit_style.js botark-theme.css` | PASS 0；`content_studio.css` 既有 26 基线未增长 |
+  | `eval_wechat --all` / `harness_audit` / `check_harness` | EVAL PASS / 47/0 / 128/0 |
+  | `moon test` | 460/460 |
+  | `gate.js --all` | 68/69（唯一失败既有 `prove_gp96_progress`） |
+  | `prove_content_workbench` / `prove_architecture_health` | 157/0 / 22/1（既有 AH-05 `app_main.js`） |
+  | CDP 9333 真机（`location.reload()` 后） | `state.open=true`、`#studio-modal.parentElement.id="main"`、`body.className` 含 `ark-studio-inline`、`.cs-panel` 圆角 0；截图 `/tmp/bitbot-inline-186.png`：左轨+侧栏可见，主区整页工作台，无遮罩无弹框 |
+  | 交互回归（CDP） | 点「稿子」tab → `tab=articles` 仍内嵌；点左轨「对话」→ `inline=false, open=false, modal.hidden=true`；再点「工作台」→ `inline=true, open=true`；⌘K 面板仍可打开 |
+- **产物路径**：`hosts/desktop/features/content_studio.js`、`hosts/desktop/features/botark-theme.css`、`/tmp/bitbot-inline-186.png`、本日志、`auto-iterate-backlog.md`。
+- **未完成项**：侧栏/左轨仍保留 BitBot 原结构（图标+标签竖排），与 BotArk `Sidebar.tsx` 的「顶部工作区名 + 导航行 + 列表 + 底部账号」尚未逐项对齐；QuickBrief、AccountsHealth、Artifacts 画廊、Onboarding、设置分段、移动端四视图/扫码配对仍未落；移动端 18765/18768 在线复验未做。
+- **下一轮建议**：1）按 `Sidebar.tsx`/`AppShell.tsx` 重排左轨与侧栏（工作区标题、导航行、底部账号入口），让主页第一眼是 BotArk 布局；2）工作台补 QuickBrief/AccountsHealth；3）移动端与远程页复验。

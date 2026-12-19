@@ -213,7 +213,7 @@
     body.id = "cs-body";
     panel.appendChild(body);
     modal.appendChild(panel);
-    modal.addEventListener("click", (ev) => { if (ev.target === modal) close(); });
+    modal.addEventListener("click", (ev) => { if (ev.target === modal && !document.body.classList.contains("ark-studio-inline")) close(); });
     document.body.appendChild(modal);
     return modal;
   }
@@ -262,6 +262,11 @@
   async function openStudio(opts) {
     const o = opts && typeof opts === "object" ? opts : {};
     const m = ensureModal();
+    /* 第 186 轮：工作台不再是盖在主界面上的弹框，而是主区的一页（BotArk AppShell 的 Workspace 视图）。
+       modal 挂进 #main，body 加 ark-studio-inline 让主区只显示工作台；左轨与侧栏原样保留。 */
+    const main = document.getElementById("main");
+    if (main && m.parentElement !== main) main.appendChild(m);
+    document.body.classList.add("ark-studio-inline");
     m.hidden = false;
     state.open = true;
     state.tab = o.tab || "today";
@@ -279,6 +284,7 @@
 
   function close() {
     if (modal) modal.hidden = true;
+    document.body.classList.remove("ark-studio-inline");
     state.open = false;
     toastLine("", "info");
   }
@@ -979,6 +985,14 @@
       ev.stopPropagation();
       openStudio({ tab: "today" });
     });
+    /* 内嵌模式下点左轨其它入口（对话/指挥台/需求台/连接应用/设置）要回到原主区，别让工作台继续盖着。 */
+    document.addEventListener("click", (ev) => {
+      const t = ev.target;
+      if (!t || !t.closest || !state.open) return;
+      const b = t.closest("#app-rail button, #app-rail [role='button'], #app-rail a");
+      if (!b || b.id === "app-rail-studio") return;
+      close();
+    }, true);
     document.addEventListener("keydown", (ev) => {
       if (ev.key !== "Escape" || !state.open) return;
       /* 成稿预览等高层弹层开着时，Esc 先关那层，不把工作台一起收掉。 */
@@ -995,8 +1009,8 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", wire);
   else wire();
 
-  /* 首屏落点（第 173 轮）：产品一页纸要求「每天打开 App 第一屏只看三屏：今天」。
-     每次渲染层启动（包括菜单「重新加载」）都落回今天屏；关掉工作台后才回到原界面。
+  /* 首屏落点（第 173 轮；第 186 轮改为内嵌主区视图）：每天打开 App 第一屏落在今天屏，
+     但它现在是主区的一页而不是盖在主界面上的弹框——左轨、侧栏照常可见，点「对话」回聊天。
      测试夹具没有真实 wx.board 时自然跳过。
      运行时可能比窗口晚一点起来，所以最多等 ~3.5s，读不到就不硬开、留在原界面。 */
   async function maybeBootOpen() {
