@@ -7712,3 +7712,42 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 2）对话富内容 Phase 0 装饰器（用户确认 A25 预览后开工）。
 3）清理 `#sb-issues` 遗留隐藏 DOM/旧样式，补侧栏点击退出需求台视图的自动化证明。
 
+---
+
+## 第 213 轮（2026-12-19）A27：我的工作台 → 自定义驾驶舱设计（灵活性与扩展性）
+
+- 上一轮完成情况：第 212 轮（`8e1e6e76`）A26 需求台只占主区 + 本地 Coding Agent 外援设计完成。
+- 当前最大阻塞：用户指出「我的工作台可能会涉及很多内容 —— 分析股票、运营公众号、跟着热点新闻（到有结果可能比较久）、总结经验」，要求做成自定义驾驶舱并重点设计灵活性与扩展性。现状工作台 = 内容工作台三屏，信息结构写死在稿子流程上，无长期事项模型、无通用数据源/卡片机制。
+- 本轮目标：用 botark-design Skill 产出「自定义驾驶舱」整体设计 + 可交互预览页（本轮只设计，不改应用代码）。
+
+### 需求评审（产品经理视角）
+- 候选 A（选中，A27）：三原语 —— 航道 Track（长期事项：目标/里程碑/进展日志/下次检查/预算/复盘）× 卡片 Widget（10 种注册类型）× 视图 View（总览/投资/内容/追踪/经验）；声明式 `cockpit.json` v1 + widget/source/action 三类注册表；Bot 通过 `cockpit.*` 写回；内容工作台收编为「内容」视图预置卡。
+- 候选 B（未选）：为股票/公众号/热点各做独立页面 —— 每来一个场景重做一屏，不灵活。
+- 候选 C（未选）：通用 BI 拖拽画布 —— 过重、与 Sand 语言冲突，且与「一句话交给 Bot」的产品心智不符。
+- 架构评审：新 `features/cockpit.js/.css` 独立模块 + 主进程 `ipc/cockpit.js`（异步，不新增 sync IPC）+ `data/desktop/cockpit.json`；不增长 `app_main.js`；旧内容工作台数据同源、入口保留。
+
+### 任务拆分与改动
+- `harness/reports/2026-12-19-workspace-cockpit-design.md`（新）：结论三句 → 现状盘点 → 三原语（航道字段表 / 10 种卡片 / 视图与整舱模板）→ 灵活性设计表 → 扩展性架构（注册表 + Bot 工具 + 与内容工作台/本地 Agent 关系）→ Sand 界面规格 + 状态矩阵 → 数据架构落点 + `prove_cockpit` → Phase 0–3 验收 → 不做与风险。
+- `harness/reports/design/workspace-cockpit-preview.html`（新，单文件自包含）：左侧示意导航 + 工作台顶栏（段控五视图 + 刷新 + 编辑布局 + 加卡片）+ 问候与事实胶囊 + 快速委托（一句话 + 4 快捷胶囊）+ 12 列 bento 网格：航道卡（AI 热点追踪 · 具身智能，里程碑/日志/下次检查）、待我拍板、自选行情、公众号运营（磁贴 + 步骤流）、A股短线复盘航道（等待观察 · 第 12/20 天）、经验笔记、数据源健康、追踪时间线；编辑布局（虚线边 + 宽 1/3→1/2→2/3→全 + 隐藏）、加卡抽屉（10 种卡 + 4 整舱模板）、航道详情右抽屉、亮/暗、标注、重置。
+- 未改应用代码。
+
+### 验证结果（如实记录）
+| 检查 | 结果 |
+| --- | --- |
+| `shot.py` 快检 | STATUS OK；scriptSyntax PASS；markupIntegrity PASS；consoleErrors 0；brokenImages 0 |
+| 交互（`--eval` 注入点击） | cards0=7；editBtn → editing=true、7 个 editctl；span 循环生效；加卡抽屉 open、14 项（10 卡 + 4 模板）、点加 → 8 张卡；切「投资」视图 → 自选行情/A股短线复盘/经验/数据源；看全部 → 右抽屉 open |
+| 亮/暗 | 修过一次暗色派生变量（`--muted/--faint` 原先挂在 `:root`，var(--ink) 按亮色求值导致暗色下次级文字不可见）；改挂 `body` 后 `/tmp/cockpit-dark.png` 正常；已过 `shot.py` 0 报错 |
+| 发布 doubao-html | app `app_17m9q0mbc2z`，release `7721011073449659367` → finished，online_url `https://4ms6q5w3ypj37.doubao.link/app/app_17m9q0mbc2z` |
+| 应用代码门禁 | 本轮未改应用代码，未重跑 gate / moon test |
+
+### 产物路径
+`harness/reports/2026-12-19-workspace-cockpit-design.md`、`harness/reports/design/workspace-cockpit-preview.html`（已发布 doubao-html）；`harness/reports/2026-12-19-botark-ux-audit-r197.md`（A27 行）、本日志、`auto-iterate-backlog.md`；截图 `/tmp/cockpit-light.png`、`/tmp/cockpit-dark.png`、`/tmp/cockpit-edit.png`、`/tmp/cockpit-picker.png`、`/tmp/213-before-studio.png`。
+
+### 未完成项
+- 驾驶舱 Phase 0 尚未落应用（`features/cockpit.js/.css`、`data/desktop/cockpit.json`、`prove_cockpit.js` 均未建）。
+- 用户随后提出「模型接入按 Magpie 思路改造（WorkBuddy / 豆包 / 千问账号模型代理进来、自由切换、优先规则、删冗余）」—— 转入第 214 轮。
+
+### 下一轮建议
+1）模型中心按 Magpie 思路重构：账号池 → 统一模型池 → 优先规则（主选/备用链）→ 本地代理出口；合并重复列表、删除旧 mc-gateway 与重复 current 徽章。
+2）驾驶舱 Phase 0。
+
