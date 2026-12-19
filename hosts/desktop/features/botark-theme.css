@@ -29,6 +29,17 @@
   --ark-ease: cubic-bezier(0.22, 1, 0.36, 1);
   --ark-dur-fast: 120ms;
   --ark-dur: 180ms;
+  /* 第 193 轮：需求台状态徽标/计数（原 var(--chip, #f2efe7) 与固定浅底色，深色下变米白块/白底白字） */
+  --ark-badge-bg: #f2efe7;
+  --ark-badge-ink: #6f6a61;
+  --ark-badge-done-ink: #6f6a61;
+  --ark-badge-review-ink: #6a4bc4;
+  --ark-badge-warn-bg: #fbf0da;
+  --ark-badge-warn-ink: #8a5f12;
+  --ark-badge-info-bg: #eaeefb;
+  --ark-badge-info-ink: #3c4f86;
+  --ark-badge-bad-bg: #fbeae7;
+  --ark-badge-bad-ink: #a23127;
 }
 
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).force-dark {
@@ -50,6 +61,16 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).force-dark {
   --ark-shadow-card: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px -14px rgb(0 0 0 / 0.6);
   --ark-shadow-bubble: 0 1px 2px rgb(0 0 0 / 0.3);
   --ark-shadow-composer: 0 1px 2px rgb(0 0 0 / 0.3), 0 12px 32px -18px rgb(0 0 0 / 0.7);
+  --ark-badge-bg: rgb(255 255 255 / 0.06);
+  --ark-badge-ink: rgb(255 255 255 / 0.66);
+  --ark-badge-done-ink: rgb(255 255 255 / 0.44);
+  --ark-badge-review-ink: #9cc4ff;
+  --ark-badge-warn-bg: rgba(245, 158, 11, 0.16);
+  --ark-badge-warn-ink: #f0b75a;
+  --ark-badge-info-bg: rgba(77, 155, 255, 0.14);
+  --ark-badge-info-ink: #9cc4ff;
+  --ark-badge-bad-bg: rgba(231, 46, 59, 0.16);
+  --ark-badge-bad-ink: #ff8a8a;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -72,6 +93,16 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).force-dark {
     --ark-shadow-card: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px -14px rgb(0 0 0 / 0.6);
     --ark-shadow-bubble: 0 1px 2px rgb(0 0 0 / 0.3);
   --ark-shadow-composer: 0 1px 2px rgb(0 0 0 / 0.3), 0 12px 32px -18px rgb(0 0 0 / 0.7);
+  --ark-badge-bg: rgb(255 255 255 / 0.06);
+  --ark-badge-ink: rgb(255 255 255 / 0.66);
+  --ark-badge-done-ink: rgb(255 255 255 / 0.44);
+  --ark-badge-review-ink: #9cc4ff;
+  --ark-badge-warn-bg: rgba(245, 158, 11, 0.16);
+  --ark-badge-warn-ink: #f0b75a;
+  --ark-badge-info-bg: rgba(77, 155, 255, 0.14);
+  --ark-badge-info-ink: #9cc4ff;
+  --ark-badge-bad-bg: rgba(231, 46, 59, 0.16);
+  --ark-badge-bad-ink: #ff8a8a;
   }
 }
 
@@ -265,3 +296,16 @@ body.ark-studio-inline #app-rail-studio {
   background: var(--ark-active);
   color: var(--ark-ink);
 }
+
+
+/* 第 193 轮：需求台（侧栏需求行 + 主区列表）状态徽标与计数跟随明暗主题 token（浅色值与原先一致） */
+body.grok-ui .im-st,
+body.grok-ui .im-count,
+body.grok-ui .sbi-st,
+body.grok-ui .sbi-count { background: var(--ark-badge-bg); color: var(--ark-badge-ink); }
+body.grok-ui .sbi-st.done { color: var(--ark-badge-done-ink); }
+body.grok-ui .sbi-st.review { color: var(--ark-badge-review-ink); }
+body.grok-ui .sbi-st.building { background: var(--ark-badge-warn-bg); color: var(--ark-badge-warn-ink); }
+body.grok-ui .sbi-st.queued,
+body.grok-ui .sbi-st.planned { background: var(--ark-badge-info-bg); color: var(--ark-badge-info-ink); }
+body.grok-ui .sbi-st.needs { background: var(--ark-badge-bad-bg); color: var(--ark-badge-bad-ink); }

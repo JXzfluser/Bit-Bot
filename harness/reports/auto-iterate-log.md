@@ -6684,3 +6684,46 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 
 ### 下一轮建议
 1）rail/侧栏合并先落地「迁移清单 + 可逆开关」文档与只读盘点，再决定是否真合并；2）移动端四视图映射（保留 `nav.js` 五目的地 id/顺序）；3）深色巡检设置面板/命令面板/指挥台/需求台并截 1 组明暗对照；4）命令面板消息命中高亮取证。
+
+
+## 第 193 轮（2026-12-19）：深色巡检设置/⌘K/需求台 + 修复消息搜索漏命中与需求台状态徽标深色白底白字
+
+**三行结论**
+- 上一轮（192）：`content_studio.css` 26 处裸色值收敛为 `--cs-*` 语义 token（audit 26→0），提交 `ac36c074`。
+- 当前最大阻塞：深色巡检首次真正覆盖设置面板 / ⌘K 命令面板 / 需求台，抓到两处真实缺陷——① 命令面板「对话消息」分组永远搜不到带换行的段落（`collectMessages` 把含 `<br>` 的 `<p>` 误判成容器跳过），命中高亮/闪烁无法取证；② 需求台侧栏与主区的状态徽标/计数在深色下走 `var(--chip, #f2efe7)` 固定浅底 + 白字，变成米白块/白底白字（设置面板与命令面板本体深色正常）。
+- 本轮目标：修掉这两处缺陷，补齐深色下设置面板 / 命令面板 / 需求台的验证证据，浅色无回归。
+
+### 产品判断（需求评审）
+- 候选 A：命令面板消息命中修复 + 深色三屏巡检取证（含需求台徽标深色缺陷）。用户价值高：⌘K 搜不到当前对话里的消息等于半个功能失效；需求台徽标白底白字让「施工中 / 在办」不可读。证据强（CDP 实测 `#log .msg .p` 含两个 `<br>` 被 `node.children.length` 跳过；`.im-st` computed `bg rgb(242,239,231)` + `color rgba(255,255,255,.66)`）。成本低（JS 判空子元素 + CSS token 覆盖）；风险低；可验证性强（`buildSections` 命中数、`.cp-flash` 动画、徽标 computed 色、明暗截图）。
+- 候选 B：rail 与侧栏完整合并。仍需先出 25 处运行时选择器和 prove 迁移清单，风险大，留专轮。
+- 候选 C：移动端四视图映射。范围大，留后续。
+- 结论：选 A。验收标准：输入「选题」时命令面板出现「对话消息」分组并带 `<mark>` 高亮；点击消息行后面板关闭、消息加 `.cp-flash` 且 `animationName=cpFlash` 1.2s 后自动移除；深色下需求台 `.im-st/.im-count/.sbi-st/.sbi-count` 全部走深色 token、全屏扫描无「浅底浅字」；浅色徽标值与改前一致；`audit_style` 与门禁不回归。
+
+### 任务拆分与改动
+- `hosts/desktop/features/command_palette.js` `collectMessages`：跳过容器前先检查子元素是否含文本，`<br>` 等空元素不再让带换行段落被误判为容器（中文注释说明第 193 轮原因）。
+- `hosts/desktop/features/botark-theme.css`：`:root` 与两个深色 token 块补 `--ark-badge-*`（bg/ink/done/review/warn/info/bad 明暗两套，浅色沿用原值 `#f2efe7/#6f6a61/#6a4bc4/#fbf0da/#8a5f12/#eaeefb/#3c4f86/#fbeae7/#a23127`）；追加 `body.grok-ui .im-st/.im-count/.sbi-st/.sbi-count` 及 `.sbi-st.done/review/building/queued/planned/needs` 覆盖规则，全部走 token。
+- `hosts/desktop/index.html`：`botark-theme.css?v=20261219a→c`、`features/index.js?v=20261219d→e`（避免 Electron 缓存旧 JS/CSS）。
+
+### 验证结果（如实记录）
+| 门禁 / 检查 | 结果 |
+| --- | --- |
+| `audit_style.js` botark-theme / content_studio | PASS 0 / PASS 0 |
+| `eval_wechat --all` / `harness_audit` / `check_harness` | EVAL PASS / 47/0 / 128/0 |
+| `moon test` | 460/460 |
+| `gate.js --all`（带 `PATH=$HOME/.moon/bin:$PATH`） | 68/69（唯一失败既有 `prove_gp96_progress`；首次未带 moon PATH 时 `prove_runtime_server` 红属环境 PATH，补上后 295/0） |
+| `prove_copy_contract` / `prove_content_workbench` / `prove_architecture_health` / `prove_issue_desk` | 16/0 / 157/0 / 22/1（既有 AH-05） / 142/0 |
+| `prove_composer_multiline` | 单跑 7/0；并行 gate 首跑偶发失败一次，复跑两次均 PASS（非本轮改动关联，如实记录） |
+| 命令面板消息命中（修后） | `buildSections("选题")` → 会话与群 3 + 对话消息 4；DOM 分组标题 `["会话与群","对话消息"]`，4 条消息行，`<mark>` 高亮 7 处；深色下 mark 色 `rgb(77,155,255)`；截图 `/tmp/bitbot-193-palette-msg-dark.png` |
+| 选中消息闪烁 | 点第一条消息行：面板关闭、`#log .msg.cp-flash` 1 个、`animationName=cpFlash`、`duration=1.2s`，1.5s 后自动移除；截图 `/tmp/bitbot-193-flash.png` |
+| 深色设置面板 | `#settings-panel` 深色背景/深色侧栏导航可读，外观胶囊「深色」选中态清晰；截图 `/tmp/bitbot-193-settings-dark.png` |
+| 深色需求台（修前→修后） | 修前 `#sbi-count` bg `rgb(242,239,231)` + color `rgba(255,255,255,.66)`、`.im-st` 同类白底白字；修后 `#sbi-count` bg `rgba(255,255,255,.06)` / ink `rgba(255,255,255,.66)`、`.im-st`「施工中」深色中性胶囊、`.sbi-st.building` 暗底琥珀；全屏浅底浅字扫描 0 命中；截图 `/tmp/bitbot-193-issues-dark.png` |
+| 浅色需求台无回归 | 切回浅色：`.im-st`/`.im-count`/`.sbi-count` bg `rgb(242,239,231)`、color `rgb(111,106,97)`；`.sbi-st.building` bg `rgb(251,240,218)`、color `rgb(138,95,18)`，与改前一致；截图 `/tmp/bitbot-193-issues-light.png`；测后保持浅色主题 |
+
+### 产物路径
+`hosts/desktop/features/command_palette.js`、`hosts/desktop/features/botark-theme.css`、`hosts/desktop/index.html`、`/tmp/bitbot-193-settings-dark.png`、`/tmp/bitbot-193-palette-dark.png`、`/tmp/bitbot-193-palette-msg-dark.png`、`/tmp/bitbot-193-flash.png`、`/tmp/bitbot-193-issues-dark.png`、`/tmp/bitbot-193-issues-light.png`、本日志、`auto-iterate-backlog.md`。
+
+### 未完成项
+rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 个 prove 迁移清单）；移动端四视图与扫码配对；深色巡检还差指挥台（`#app-rail-command`）；设置面板分段标题/计数（可选）；`content_studio.js` 残余中文可见文案三语迁移；18765/18768 移动端在线复验；既有红项 `prove_gp96_progress`、AH-05、`prove_app_rail`。
+
+### 下一轮建议
+1）rail/侧栏合并先落「迁移清单 + 可逆开关」文档，再决定是否真合并；2）移动端四视图映射（保留 `nav.js` 五目的地 id/顺序）；3）补指挥台深色巡检并顺手核对聊天页其它徽标；4）`content_studio.js` 可见文案三语迁移。

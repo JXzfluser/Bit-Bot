@@ -123,7 +123,15 @@
     var seen = {};
     for (var i = 0; i < nodes.length && out.length < MAX_MESSAGE_HITS; i++) {
       var node = nodes[i];
-      if (node.children && node.children.length) continue;
+      /* 第 193 轮：只跳过「含文本的子元素」的容器；<br> 等空元素不算子内容，
+         否则带换行的段落（p 里两个 <br>）会被误判成容器、整条消息搜不到。 */
+      if (node.children && node.children.length) {
+        var hasTextChild = false;
+        for (var c = 0; c < node.children.length; c++) {
+          if (String(node.children[c].textContent || "").trim()) { hasTextChild = true; break; }
+        }
+        if (hasTextChild) continue;
+      }
       var raw = String(node.textContent || "").trim();
       if (!raw || raw.toLowerCase().indexOf(wanted) < 0) continue;
       var msg = node.closest ? node.closest(".msg") : null;
