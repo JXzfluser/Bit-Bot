@@ -256,11 +256,24 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-room
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.user:has(> .msg-fold-btn) > .msg-status {
   grid-row: 3;
 }
-/* 引用条（若有一条用户消息引用了别的消息）：仍在气泡上方 */
+/* 引用条（若有一条用户消息引用了别的消息）：仍在气泡上方；
+   第 204 轮修：原来 .body 也是 grid-row:1 会和引用条叠在同一格 →
+   带引用条时 引用 1 / 气泡 2 / 折叠钮 3 / 时间·操作·状态 4。 */
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.user > .msg-reply-quote {
   grid-column: 1 / -1;
   grid-row: 1;
   justify-self: end;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.user:has(> .msg-reply-quote) > .body {
+  grid-row: 2;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.user:has(> .msg-reply-quote) > .msg-fold-btn {
+  grid-row: 3;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.user:has(> .msg-reply-quote) > .v16-user-time,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.user:has(> .msg-reply-quote) > .msg-actions,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.user:has(> .msg-reply-quote) > .msg-status {
+  grid-row: 4;
 }
 
 /* ── 3. 分日行：上下 20px（BotArk my-5） ───────────────────────────────── */

@@ -7228,3 +7228,56 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 
 ### 下一轮建议
 1）A16 剩余：真实长对话里 article-card / 失败卡 / 引用 / reactions / 表格代码块逐类复验；2）A17 剩余：窄窗布局 + `prove_app_rail` 更新 + 侧栏「最近对话」去留判断；3）把 A6 编辑资料/删除入口用既有 feature 钩子桥接（不增长 app_main）；4）复核欢迎页场景包卡片裁切。
+
+## 2026-12-19 第 204 轮
+
+- 上一轮完成情况：第 203 轮提交 `f3eeebe5` —— A16 单聊消息行 BotArk 化（`botark_chat_rows.js/.css`）+ A17 左侧栏统一为 BotArk 单栏（`botark_shell_nav.js/.css`）；门禁 68/70（两红均为既有/环境）。
+- 当前最大阻塞：指挥台「任务推进」列表 `.cmd-line` 与任务步骤 `.cmd-step-text` 仍满屏原始英文网络错误（25 条任务 11 条 = 22 个节点，`情报侦察员：connect ECONNREFUSED 128.242.245.221:443` / `connect ETIMEDOUT 103.252.115.221:443` 等），202 轮的人话归一化只覆盖了 `.room-qa-why`；另 A16 遗留一处布局缺陷：用户消息带引用条时 `.msg-reply-quote` 与 `.body` 同占 `grid-row:1` 重叠。
+- 本轮目标：A10 续 —— 复用 202 轮 `botark_error_copy.js` 规则把扫描面扩到指挥台任务推进行/步骤行，并修 A16 用户引用条错行；CDP 取证 + 全部门禁 + 记录提交。
+
+### 盘点（证据）
+- 读 `harness/skills/botark-design/SKILL.md`（铁律 8：错误态说人话、不回显 errcode/IP/技术词）与 `references/checklist.md`；读 `hosts/desktop/features/botark_error_copy.js`、`botark_chat_rows.css`、`features/index.js`、`index.html`（`features/index.js?v=`）。
+- git：HEAD `f3eeebe5`（第 203 轮）；工作区仍有并行未提交改动（豆包/火山方舟 LLM provider 等），本轮不 stage。
+- 改前截图：`/tmp/bitbot-204-cmd.png`（指挥台满屏 `connect ECONNREFUSED/ETIMEDOUT IP:443`）、`/tmp/bitbot-204-now.png`（群聊）、`/tmp/bitbot-204-before.png`（房间+设置覆盖）。
+- DOM 实测：`#cmd-detail .cmd-line` 25 个、`#cmd-detail .cmd-step-text` 56 个，带原始网络错误的节点 22 个（11 对，均 `children.length===0` 纯文本）；`.cmd-line` 带「情报侦察员：」前缀，`.cmd-step-text` 纯 `connect …` 无前缀。
+
+### 需求评审（产品经理视角，按 用户价值 / 证据强度 / 成本 / 风险 / 可验证性）
+- 候选 A（选中，A10 续）：指挥台原始英文网络错误人话归一化。价值高（指挥台是「待你拍板/在跑/已结束」总览，25 条任务 11 条满屏 IP:443）；证据强（截图 + DOM 全文档扫描仅 `.cmd-line`/`.cmd-step-text` 两类节点带原始错误）；成本低（单文件扩 `TARGETS` + 加 `prefixOf`）；风险低（不改 `app_main.js`/`command_center.js`，raw 存 `dataset.arkEcRaw`，复用 `.cmd-line` 既有整行文本，既有 `prove_command_task_control` 断言的是正常步骤文案不受影响）；可验证强（CDP 归一化计数 + 全文档残留扫描 + 纯函数 9 例 + 明暗截图）。
+- 候选 B（并入本轮补丁，A16 剩余）：用户引用条错行。价值中高（引用回复是高频交互，叠字即破版）；成本低（追加 6 条 `:has(> .msg-reply-quote)` 规则，参考 assistant 侧现成写法）；风险低（仅新增行号、不动原规则）。
+- 候选 C（未选）：A14 移动端四视图/扫码配对（范围大）、A6 编辑资料/删除入口桥接（受 AH-05 约束需先评估）、`prove_app_rail` 更新（既有非 gate 红）、窄窗 280 侧栏、欢迎页场景包卡片裁切复核。
+
+### 任务拆分与改动
+- `hosts/desktop/features/botark_error_copy.js`（重写）：
+  - `TARGETS` 扩为 `["#log .room-qa-why", "#cmd-detail .cmd-line", "#cmd-detail .cmd-step-text"]`；`scan()` 改为遍历 `TARGETS` 循环 `normalize`（不再绑死 `#log`）。
+  - 新增 `prefixOf(raw)`：仅当首个 `[:：]` 位于 ≤40 字、冒号后紧跟可分类网络错误、冒号前不含 `/ \ http: error/err/exception/failed/connect` 时返回前缀（含冒号）；否则返回空串。这样 `.cmd-line`「情报侦察员：connect ECONNREFUSED …」保留「情报侦察员：」，`.cmd-step-text`「connect ETIMEDOUT 1.2.3.4:443」的 `IP:443` 冒号不被误当前缀，`.room-qa-why` 行为与 202 轮一致。
+  - 导出 `window.__bitbotArkErrorCopy = { scan, classify, normalize, targets: TARGETS }`；规则/三语键不变（复用 202 轮 `roomQaNet*` 15 键）。
+- `hosts/desktop/features/botark_chat_rows.css`：在既有 `.msg.user:has(> .msg-fold-btn)` 规则之后新增 `.msg.user:has(> .msg-reply-quote)` 错行规则：引用条行 1 / `.body` 行 2 / `.msg-fold-btn` 行 3 / `.v16-user-time`·`.msg-actions`·`.msg-status` 行 4（同特异性后序胜出，同时覆盖带折叠钮的组合）。
+- `hosts/desktop/index.html`：`features/index.js?v=20261219p` → `?v=20261219q`（失效旧模块缓存）。
+- 未改 `app_main.js`、`command_center.js`、`i18n_dict.js`、`main.js`、`preload.js`；未新增同步 IPC；未造新文案键。
+
+### 验证结果（如实记录）
+| 检查 | 结果 |
+| --- | --- |
+| `audit_style.js`（`botark_chat_rows.css`、`botark_shell_nav.css`） | PASS PASS，2 文件 0 违规 |
+| `eval_wechat.js --all` / `harness_audit.js` / `check_harness.js` | EVAL PASS / PASS=47 FAIL=0 / PASS=128 FAIL=0（日志 `/tmp/eval204.log`、`/tmp/harness_audit204.log`、`/tmp/check_harness204.log`） |
+| `moon test`（PATH 带 `$HOME/.moon/bin`） | 460/460（`/tmp/moon_test204.log`） |
+| `gate.js --all`（PATH 带 `$HOME/.moon/bin`） | 69/70；唯一红：既有 `prove_gp96_progress`（缺供应商密钥，30 过/6 失）；`prove_freefall_computer_use` 本轮复跑 38/0 通过；日志 `/tmp/gate204.log` |
+| CDP 重载后归一化（`/tmp/cdp-eval.mjs`） | `window.__bitbotArkErrorCopy.targets` = 3 项；`scan()` 后 `#cmd-detail .cmd-line`/`.cmd-step-text`/`#log .room-qa-why` 中 `dataset.arkEcNorm="1"` 33 个、原始错误残留 0；样本：`.cmd-line`「情报侦察员：目标服务拒绝连接，结果没交回来；稍后可以再试一次。」（raw `情报侦察员：connect ECONNREFUSED 128.242.245.221:443`）、「情报侦察员：网络连接超时，结果没交回来；稍后可以再试一次。」（raw `情报侦察员：connect ETIMEDOUT 103.252.115.221:443`）；`.cmd-step-text`「目标服务拒绝连接，结果没交回来；稍后可以再试一次。」（raw `connect ECONNREFUSED 128.242.245.221:443`） |
+| 全文档残留扫描（`document.body` text walker 正则 `ECONNREFUSED|ECONNRESET|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|getaddrinfo|socket hang up|IP:443`） | 0 命中 |
+| 归类纯函数探针（detached 节点 9 例 + 幂等） | 7 个网络错误样例全部命中正确键（Timeout/Refused/Dns/Reset×2/Unavailable + `.cmd-line` 前缀保留 + `.room-qa-why` 前缀保留）；2 个对照（正常中文句、`2026-12-19 21:00 纪要`）不动（`ok=false`、无 `arkEcNorm`）；重复 `normalize` 返回 false（幂等） |
+| 引用条错行探针（`/tmp/bitbot-204-probe.mjs`，注入真实结构 `data-ark-probe="204"`） | 引用条 y=395 b=423（row 1）、气泡 y=429（row 2，gap 6px）、actions row 4、`overlapQuoteBody=false`；对照无引用条用户消息 `plainRow=1` 不变；截图 `/tmp/bitbot-204-quote.png`（探针跑完已移除） |
+| 截图 | 指挥台浅色 `/tmp/bitbot-204-cmd-after.png`（任务推进行全为人话）、暗色 `/tmp/bitbot-204-cmd-dark.png`（可读）、引用条 `/tmp/bitbot-204-quote.png` |
+| 测试数据还原 | 未写真实 data；探针 DOM 已清理；主题已切回 light（`force-light`）；`#text` 已清空；窗口停在指挥台视图（并行进程可能改视图） |
+
+### 产物路径
+`hosts/desktop/features/botark_error_copy.js`、`hosts/desktop/features/botark_chat_rows.css`、`hosts/desktop/index.html`（仅 `features/index.js?v=20261219q` 一行）、`harness/reports/2026-12-19-botark-ux-audit-r197.md`（A10/A16 行）、本日志、`auto-iterate-backlog.md`；探针 `/tmp/bitbot-204-probe.mjs`；截图 `/tmp/bitbot-204-cmd-after.png`、`/tmp/bitbot-204-cmd-dark.png`、`/tmp/bitbot-204-quote.png`；日志 `/tmp/eval204.log`、`/tmp/harness_audit204.log`、`/tmp/check_harness204.log`、`/tmp/moon_test204.log`、`/tmp/gate204.log`。
+
+### 未完成项
+- A10 剩余：`#cmd-detail` 以外的深色/弹层里是否还有原始英文错误未复扫（当前全文档 0 命中）；`.cmd-step-text` 之外的步骤「细节/原始输出」是否故意保留原串待产品判断（倾向：技术详情保留，公开面归一化）。
+- A16 剩余：真实长对话里 article-card / 失败卡 / 引用条同时存在 + reactions + 表格/代码块在 640px 气泡内宽度未逐类量测（只用探针验了普通消息 + 引用条）。
+- A17 剩余：窄窗（<900px）下固定 280 侧栏是否挤压主区未评；`prove_app_rail` 既有非 gate 红（守卫旧左轨）需按新单栏更新；侧栏「最近对话」4 行去留待产品判断。
+- 既有遗留：A14 移动端四视图/扫码配对；A6 编辑资料/删除入口桥接（AH-05 约束）；A8 缺真实接口；内容工作台硬编码中文 P2；`prove_m20_ui`/`prove_m43_settings`/`prove_app_rail`/AH-05 既有红；`prove_gp96_progress` 门禁红（缺密钥，非本轮）。
+- 欢迎页场景包卡片裁切/文字压底边疑似并行改动副作用，尚未复核。
+
+### 下一轮建议
+1）A16 剩余：真实长对话逐类复验（article-card / 失败卡 / reactions / 表格代码块）；2）A17 剩余：更新 `prove_app_rail` 断言为新单栏 `#ark-sb-nav` 4 行 + 窄窗布局评估；3）A6 编辑资料/删除入口用 feature 钩子桥接（不增长 app_main）；4）复核欢迎页场景包卡片裁切与窄窗欢迎页。
