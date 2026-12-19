@@ -749,22 +749,11 @@
     setView("chats");
   }
 
-  /* 这些块在会话视图里各自由 CSS 摆布，需求视图下必须整块让位。
-     外部表里 body.grok-ui.ref-surface:not(...) 那几条带 !important 且特异性更高，
-     普通 CSS 压不住，只能写内联 !important；切回来把内联撤掉、交还原样式。 */
-  const YIELD = [
-    "#agents > .v16-sb-top", "#sb-search-row", "#sb-bots-rooms", "#hidden-bots-lab",
-    "#agents-lab", "#sb-more", "#sidebar-footer", "#sidebar-search-toggle", "#sess-new",
-  ];
-  function yieldToIssues(on) {
-    for (const sel of YIELD) {
-      for (const el of document.querySelectorAll(sel)) {
-        if (on) el.style.setProperty("display", "none", "important");
-        else el.style.removeProperty("display");
-      }
-    }
-  }
-
+  /* 第 212 轮（A26）：需求台只占主区。
+     用户反馈「怎么把左侧顶部都占据了」—— 第 209 轮把侧栏整块让位给 #sb-issues，
+     搜索 / 新建 / Bot / 群组 / 会话列表全被顶掉。现在左侧栏始终是会话栏，
+     需求列表与详情都住在主区 #issues-main；#sb-issues 只留作隐藏兜底节点，
+     不再显示，也不再隐藏侧栏里的任何块。 */
   /* 左轨选中态跟视图走：需求台是第三个「域」（data-app-domain="issues"）。
      以前只有「对话 / 指挥台」两个域，进出需求台都不碰 data-app-domain ⇒
      进了需求台，左轨还亮着「对话」。这里所有进出路径（轨道、卡片直达、
@@ -806,8 +795,8 @@
   function setView(view) {
     const want = view === "issues" ? "issues" : "chats";
     syncRightPanelForIssues(want);
-    agents.dataset.view = want;
-    box.hidden = want !== "issues";
+    agents.dataset.view = "chats";
+    box.hidden = true;
     /* 右侧跟着走：需求视图下 #log / #composer 让位给 #issues-main，
        否则点「需求台」只是换了左栏，右边还挂着上一个会话的空态。 */
     document.body.classList.toggle("v16-issues-view", want === "issues");
@@ -845,15 +834,14 @@
       }
     }
     if (want === "issues") renderMain(lastIssues);
-    yieldToIssues(want === "issues");
     /* 顶栏由 v16 那侧按「有没有群」算出来：切进/切出需求台都得让它重算，
        否则进需求台后标题还挂着群名（或回来时标题是空的）。 */
     if (typeof window.__v16SyncIdentity === "function") {
       try { window.__v16SyncIdentity(); } catch (_) {}
     }
     setTitle((window.t && typeof window.t === "function")
-      ? window.t(want === "issues" ? "sbTitleIssues" : "sbTitleConversations")
-      : (want === "issues" ? ISSUE_TITLE.cn : CHAT_TITLE.cn));
+      ? window.t("sbTitleConversations")
+      : CHAT_TITLE.cn);
     if (poll) { clearInterval(poll); poll = null; }
     if (want === "issues") {
       load();
@@ -892,6 +880,16 @@
 
   const back = document.getElementById("sbi-back");
   if (back) back.addEventListener("click", () => setView("chats"));
+
+  /* 第 212 轮（A26）：需求台在的时候侧栏仍是会话栏 —— 点侧栏里的会话 / Bot / 群组 /
+     搜索 / 新建，就是要离开需求台回会话，这里统一兜住（捕获阶段，先切视图再执行原动作）。 */
+  if (agents) agents.addEventListener("click", (e) => {
+    if (!document.body.classList.contains("v16-issues-view")) return;
+    const t = e.target;
+    if (!t || typeof t.closest !== "function") return;
+    const hit = t.closest(".sess-row,[data-session-id],#sess-new,#sidebar-search-toggle,#sidebar-search-row,#bot-list [data-agent-id],#room-list [data-room-id],#room-list .room-row");
+    if (hit) setView("chats");
+  }, true);
 
   /* 已关折叠：同一个按钮开合，展开时按时间倒序铺满整列 */
   if (imClosedBtn) imClosedBtn.addEventListener("click", () => {

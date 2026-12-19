@@ -298,18 +298,22 @@ function req(method, p, body) {
   /* ---- D41 需求台是「侧栏的第二视图」，不是弹层、不是独立页 ----
      用户原话两次：「左侧的弹框还是很奇怪」「不应该弹框吧」。判据钉在 DOM 结构上：
      侧栏里有一块常驻列表、切换靠 #agents[data-view]、整仓再没有浮层节点。 */
-  ok("D41 需求台常驻在侧栏里：一块 #sb-issues 挂在 #agents 内",
+  ok("D41 需求台主区常驻（#issues-main）；#sb-issues 只留隐藏兜底节点",
     /<aside id="agents"[\s\S]{0,20000}id="sb-issues"/.test(shellHtml) &&
     /<div id="sbi-list"/.test(shellHtml) && /<div id="sbi-empty"/.test(shellHtml));
-  ok("D41b 切换靠 #agents[data-view] + setView()，不是 layer/iframe/抽屉",
-    /agents\.dataset\.view = want/.test(shellHtml) &&
-    /yieldToIssues\(want === "issues"\)/.test(shellHtml) &&
+  /* 第 212 轮（A26）：用户反馈「怎么把左侧顶部都占据了」——需求台只占主区，
+     左侧栏始终是会话栏（搜索 / 新建 / Bot / 群组 / 会话），不再被 #sb-issues 顶掉；
+     点侧栏里的会话 / Bot / 群组 / 新建 / 搜索，捕获阶段先切回会话视图。 */
+  ok("D41b 需求台只占主区：侧栏保持会话栏 + 点侧栏行回会话",
+    /agents\.dataset\.view = "chats"/.test(shellHtml) &&
+    /box\.hidden = true;/.test(shellHtml) &&
+    !/yieldToIssues\(/.test(shellHtml) &&
+    /!document\.body\.classList\.contains\("v16-issues-view"\)\) return;/.test(shellHtml) &&
     !/issue-desk-frame/.test(shellHtml));
-  /* 会话侧块的 display 由 body.grok-ui.ref-surface:not(...) 带 !important 守着，
-     外部表特异性更高、写 CSS 压不住 —— 必须内联 important，否则切过去还看得见会话列表。 */
-  ok("D41b2 让位靠内联 important（不是靠我们自己的 CSS 规则）",
-    /setProperty\("display", "none", "important"\)/.test(shellHtml) &&
-    /style\.removeProperty\("display"\)/.test(shellHtml));
+  ok("D41b2 不再藏侧栏块（无 YIELD 内联让位清单）",
+    !/const YIELD = \[/.test(shellHtml) &&
+    !/yieldToIssues/.test(shellHtml) &&
+    /setProperty\("display", "none", "important"\)/.test(shellHtml));
   ok("D41c 整仓不再有浮层节点（layer / mask / idk-* / issue-desk-frame 全清）",
     !/issue-desk-layer/.test(shellHtml) && !/idk-mask/.test(shellHtml) &&
     !/idk-panel/.test(shellHtml) && !/issue-desk-frame/.test(shellHtml));

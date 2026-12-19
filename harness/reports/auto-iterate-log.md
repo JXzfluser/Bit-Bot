@@ -7667,3 +7667,48 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 1）按预览页与设计规格落 Phase 0：新增 `features/botark_chat_media.js/.css` + `chat-md.css` 装饰器，先把图片组/文件卡/音频/视频/代码块/灯箱工具条统一成 Sand 对象卡与阅读器，CDP 明暗/英文截图 + `audit_style` 0 + gate 69/70。
 2）同步新增三语键到 `i18n_dict.js` 并过 `prove_copy_contract`。
 3）Phase 1 再引入 `.ark-tray` 对象组与 `.ark-worklog` 过程折叠（挂点由 `chat_objects.js` 提供，不增长 `app_main.js`）。
+
+---
+
+## 第 212 轮（2026-12-19）A26：需求台只占主区（左侧栏恢复会话栏）+ 本地 Coding Agent 接入 BitBot 设计方案
+
+- 上一轮完成情况：第 211 轮（`35c845c1`）A25 对话富内容阅读体验设计（设计文档 + 可交互预览已发布）完成。
+- 当前最大阻塞：① 用户截图反馈「怎么把左侧顶部都占据了」——进入需求台后整个左侧栏被 `#sb-issues` 顶掉（搜索/＋/段控/群聊/Bot/会话列表全消失，`#sb-title` 变成「需求」），用户找不到会话；② 用户问「这个设计需求开发 是否可以把本地的 pi 或者 opencode claude code 等主流的 agent 作为一个 bot 或者组建团队去处理」，缺一份定位清楚、边界安全、可分阶段落地的方案。
+- 本轮目标：① 需求台只占主区，左侧栏在任何视图都保持会话栏，点侧栏行自动退回对话；② 产出本地 Agent 接入设计文档（本轮只设计，不接真引擎、不改内核 loop）。
+
+### 需求评审（产品经理视角）
+- 候选 A（选中，A26 修复）：彻底删掉 `yieldToIssues()` 的侧栏替换逻辑，`#sb-issues` 只留隐藏兜底 DOM（主区 `#issues-main` 已自带列表 + 已关折叠 + 详情，功能自足）；同时在 `#agents` 捕获阶段点击监听里，若在需求台视图点了会话/Bot/群聊/搜索/新建/＋，先 `setView("chats")` 再执行原动作。
+- 候选 B（未选）：保留双栏（需求栏 + 主区）只收窄 —— 侧栏同时要承载会话与需求两类行，信息密度冲突且与「左侧栏=会话栏」的 Sand 心智不符。
+- 候选 C（未选）：需求台改造成全屏抽屉/二级路由 —— 改动面大，违背 BotArk 三列壳。
+- 本地 Agent 方案评审：定位为「外援执行手」，不外包内核 loop（`docs/next-target-requirements.md` §8 反面清单不动）；先工具（`LocalAgent.Run`）→ 再 `kind:"local_agent"` Bot → 再「PM(内核)/实现/复核/验收(内核+门禁)/人拍板」开发小队；协议优先 ACP（`opencode acp`、Claude/Codex ACP adapter、ACP v2 Preview），其次 `claude -p --output-format stream-json`、`opencode run/serve`、Pi print/JSON/RPC/SDK；默认最小权限（`plan`/`workspace`，禁 `--auto`/`--dangerously-skip-permissions`/`--yolo`），凭据用本机 CLI 自己的登录态，worktree 隔离、不 push、审批走 effect gate、全量审计与成本回传。
+
+### 任务拆分与改动
+- `hosts/desktop/features/issue_desk_view.js`：删 `YIELD` 常量与 `yieldToIssues()`；`setView("issues")` 改为 `agents.dataset.view="chats"; box.hidden=true;`，不再隐藏搜索行/Bot 群聊列表/页脚、不再改 `#sb-title`；新增 `#agents` 捕获监听：`body.v16-issues-view` 下点 `.sess-row,[data-session-id],#sess-new,#sidebar-search-toggle,#sidebar-search-row,#bot-list [data-agent-id],#room-list [data-room-id],#room-list .room-row` 时先回 chats 视图。保留 `#sbi-back/#sbi-refresh/#sbi-browser` 监听与 `#sb-issues` DOM。
+- `hosts/desktop/features/botark_issue_desk.css`：在「侧栏 #sb-issues」段前加需求视图下的显示 override：`body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).v16-issues-view #agents #bot-list / #bot-strip / #sb-bots-rooms > .panel-title / #room-list { display: block !important; }`（修房间态旧规则 `ui_v16.css` 把 `#bot-list` 藏掉导致侧栏 Bot 区空白）。
+- `hosts/desktop/index.html`：仅 `botark_issue_desk.css?v=20261220c → 20261220d`。
+- `scripts/prove_issue_desk.js`：D41 改为「需求台主区常驻（`#issues-main`）；`#sb-issues` 只留隐藏兜底节点」；D41b 断言 `agents.dataset.view = "chats"` / `box.hidden = true;` / 无 `yieldToIssues(` / 含 `!document.body.classList.contains("v16-issues-view")) return;`；D41b2 断言无 `const YIELD = [`、无 `yieldToIssues`、仍含 `setProperty("display", "none", "important")`（`app_main` 其他地方仍有）。
+- `harness/reports/2026-12-19-local-agent-bots-design.md`（新）：结论三句 → 为什么成立（已有底座表）→ 三层接入（工具 `LocalAgent.Run` / `kind:"local_agent"` Bot / 开发小队角色表与端到端流程）→ 引擎适配矩阵（Claude Code / OpenCode / Pi / Codex）→ 事件归一化 + 映射到 A25 阅读结构（正文、`.ark-worklog`、diff 文件卡、审批卡、证据卡、错误卡）→ 权限安全边界 7 条 → Sand UI 规格表 → Phase 0–3 验收表 → 风险与不做 → 对「这个设计需求开发能否交给本地 Agent」的直接回答（以本轮 A26 为任务包示例）→ 参考链接。
+
+### 验证结果（如实记录）
+| 检查 | 结果 |
+| --- | --- |
+| `audit_style.js botark_issue_desk.css` | PASS，0 违规 |
+| `prove_issue_desk.js` | PASS=142 FAIL=0 |
+| CDP 亮色（`/tmp/212-issues-fixed2.png`） | `#agents` 0,0,280,858 flex；`#sb-search-row` visible；`#sb-issues` hidden；`#issues-main` 281,54,1189,804；`#issues-main .im-inner` 486,54,780,440；`#bot-list` 23 子项 display block；点 `#room-list .sess-row` 后 body 去掉 `v16-issues-view`、`#issues-main.hidden=true` |
+| CDP 暗色（`/tmp/212-issues-dark.png`） | 左侧栏为 搜索+＋ / 图标段控 / 群聊协作（3 行）/ Bot 列表 / 团队成员 / 页脚；主区需求台 780 列，卡片与按钮暗色正常；已切回 light |
+| `gate.js --all` | 67/70（`/tmp/gate212.log`）：红 = `prove_gp96_progress`（既有无密钥）+ `prove_runtime_parity`（`bitbot:llm:quota → llm.quota` 未接，并行会话未提交的 `preload.js`/`ipc/llm.js` 改动所致）+ `prove_composer_multiline`（超时；单跑 7/0 PASS，属并行负载/改动噪声）；本轮四文件未触 LLM 桥与 composer |
+| 设计文档 | 已落盘 `harness/reports/2026-12-19-local-agent-bots-design.md`；本轮未改内核/未接真引擎 |
+
+### 产物路径
+`hosts/desktop/features/issue_desk_view.js`、`hosts/desktop/features/botark_issue_desk.css`、`hosts/desktop/index.html`、`scripts/prove_issue_desk.js`、`harness/reports/2026-12-19-local-agent-bots-design.md`；`harness/reports/2026-12-19-botark-ux-audit-r197.md`（A26 行）、本日志、`auto-iterate-backlog.md`；截图 `/tmp/212-issues-fixed2.png`、`/tmp/212-issues-fixed.png`、`/tmp/212-issues-dark.png`、`/tmp/issues2.png`；日志 `/tmp/gate212.log`。
+
+### 未完成项
+- 本地 Agent 仅完成设计：Phase 0（只读探测 `claude/opencode/pi/codex` + 设置页「本地 Agent」段）未实现；Phase 1–3 未开始。
+- 需求台修复后 `#sb-issues` 仍为隐藏 DOM，旧 `.sbi-*` 样式与事件尚未清理。
+- 对话富内容 Phase 0 装饰器仍未开始（A25 遗留）；A18 续（模型中心/广场 + 设置面板头部）、需求状态/动作文案三语化、内容工作台内部卡片 token、豆包式对话壳规格、`prove_gp96_progress` 缺密钥红、并行改动导致的 `prove_runtime_parity` 红均未收口。
+
+### 下一轮建议
+1）本地 Agent Phase 0：新 `hosts/desktop/ipc/local_agent.js`（`which`/`--version` 只读探测，3s 超时）+ `features/botark_local_agents.js/.css` 设置页「本地 Agent」列表（就绪/未登录/未安装胶囊 + 测试连接）+ 三语 + fake CLI fixtures；`audit_style` 0、gate 不新增红。
+2）对话富内容 Phase 0 装饰器（用户确认 A25 预览后开工）。
+3）清理 `#sb-issues` 遗留隐藏 DOM/旧样式，补侧栏点击退出需求台视图的自动化证明。
+

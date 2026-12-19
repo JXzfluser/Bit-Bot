@@ -611,6 +611,16 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).v16-issues-view #bo
   color: var(--ark-ink);
 }
 
+/* ---------- 需求视图下侧栏保持「会话栏」（第 212 轮 A26）
+   需求台只占主区；之前进需求台会把侧栏整块换成 #sb-issues，搜索 / 新建 / Bot / 群组 / 会话全被顶掉。
+   房间态残留的 v16-view-rooms 规则会藏起 Bot 列表，这里在需求视图下把会话栏两块都补回来。 ---------- */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).v16-issues-view #agents #bot-list,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).v16-issues-view #agents #bot-strip,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).v16-issues-view #agents #sb-bots-rooms > .panel-title,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).v16-issues-view #agents #room-list {
+  display: block !important;
+}
+
 /* ---------- 侧栏 #sb-issues ---------- */
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #sb-issues {
   background: transparent;

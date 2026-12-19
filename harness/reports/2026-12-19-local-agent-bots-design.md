@@ -1,0 +1,156 @@
+# 本地 Coding Agent 接入 BitBot：作为 Bot 与外援团队的方案
+
+> 第 212 轮 · 设计提案（未改内核 / 未接真引擎） · 2026-12-19
+> 触发：用户问「这个设计需求开发 是否可以把本地的 pi 或者 opencode claude code 等主流的 agent 作为一个 bot 或者组建团队去处理」。
+> 关联：`docs/next-target-requirements.md` §8「反面清单」（外包 agent loop 不做）、`docs/non-goals.md`、`harness/reports/2026-12-19-chat-rich-content-reading-design.md`（A25 对话阅读结构）。
+
+---
+
+## 0. 结论（先看这三句）
+
+1. **可以接，而且值得接**；但定位是「**本地执行手 / 外援**」，不是把 BitBot 的 agent loop 外包出去。BitBot 内核仍拥有自己的 loop、审批、记忆与证据链（`docs/next-target-requirements.md` 已把「外包 agent loop」列为反面清单，这条不动）。
+2. **推荐路径是「先工具、再 Bot、后团队」**：Phase 1 先把本机已装好的 CLI Agent（Claude Code / OpenCode / Pi / Codex）封装成一个内核工具 `LocalAgent.Run`；Phase 2 再升级成 `kind:"local_agent"` 的外援 Bot，可拉进群聊；Phase 3 才是「内核 Bot 当 PM/验收 + 本地 Agent 当实现/复核」的开发小队，并进需求台闭环。
+3. **协议上优先 ACP，其次各家 headless JSON，PTY 只兜底**：OpenCode 原生 `opencode acp`；Claude Code / Codex 有 ACP adapter（ACP v2 Preview 已带 Claude / Codex 适配与后台工作、子代理能力）([ACP Updates](https://agentclientprotocol.com/updates)、[ACP v2 Preview](https://agentclientprotocol.com/announcements/acp-v2-preview))；退一步用 `claude -p --output-format stream-json`([Claude Code Headless](https://code.claude.com/docs/en/sdk/sdk-headless))、`opencode run --format json` / `opencode serve`([OpenCode CLI](https://opencode.ai/docs/zh-cn/cli/)、[OpenCode Server](https://opencode.ai/docs/server))、Pi 的 print/JSON、RPC、SDK 模式([pi.dev](https://pi.dev/))。
+
+---
+
+## 1. 为什么这件事对 BitBot 成立
+
+| 已有底座 | 位置 | 对本地 Agent 的支持含义 |
+| --- | --- | --- |
+| Bot 数据模型（id / name / job / prompt / 分组 / 置顶） | `data/desktop/bots.json`、`hosts/desktop/product_surface.js` | 加 `kind` + `provider` 字段即可承载「本地 Agent Bot」，UI 侧栏 / 群聊 / 卡片全部可复用 |
+| 群聊回合编排（speaker / bot_reply / 任务分派 / 群协作汇总） | `hosts/desktop/product_surface.js`、`hosts/shared/agent_loop_product_wire.js` | 本地 Agent 作为一个成员被点名或分工时，只需把「这个成员的回合」交给外部执行器而不是内核 LLM |
+| 需求台 + 指挥台 + 审批卡 + 证据校验 + gate | `hosts/desktop/features/issue_desk_view.js`、`scripts/prove_*.js`、`scripts/gate.js` | 「建单 → 分工 → 执行 → 拿证据 → 人拍板关单」已存在，只缺一个能干活的实现者 |
+| Skills / MCP / Box Host ABI / effect gate | `hosts/shared/tool_policy.js`、`hosts/shared/effect_kinds.js` | 审批策略、工具策略、外部进程执行都有明确挂点；本地 CLI 调用属于 host 侧 effect，不塞进 kernel |
+| 内核自有 loop + 证据文化 | `docs/agent-core/README.md`、`AGENTS.md` | 内核 loop 继续是默认与差异化；外部 Agent 只是多一种「执行手」provider |
+
+**本轮就是一个天然样本**：需求台布局修复（A26）这种活 —— 读仓库、改 3 个文件、跑 `audit_style` + `prove_issue_desk` + gate、交截图 —— 正是 Claude Code / OpenCode 擅长的「repo 级、验收命令明确」任务；而「为什么改、改哪块、什么算过」的判断仍由内核 PM / 人拍板。
+
+---
+
+## 2. 三层接入：工具 → Bot → 团队
+
+### L0 工具 `LocalAgent.Run`（第一步，风险最低）
+
+- 形态：内核 Bot（如默认「公号主理人」或新「开发搭档」）手里的一个工具，类似现在的 MCP 工具 / 队友 `SendToAgent`。
+- 输入：`{ engine, cwd, prompt, mode: "plan"|"workspace"|"ask", timeout_s, session_id? }`
+- 输出：`{ final_text, events[], changed_files[], diff_stat, exit_code, engine_session_id, usage }`
+- 好处：**内核 loop 一点不动**；PM/记忆/审批/证据全在 BitBot 里；不上线新 Bot 类型，不碰群聊协议。
+
+### L1 Bot `kind:"local_agent"`（外援 Bot）
+
+- `bots.json` 增字段：`kind: "local_agent"`，`provider: { engine: "claude-code"|"opencode"|"pi"|"codex", command, args?, model?, cwd, permission: "plan"|"workspace"|"ask" }`。
+- 在对话里和它单聊 = 触发一次 run；在群聊里作为成员 = 被 @ 或分配到工位时执行；转写统一入会话。
+- 角色示例：**实现手**（Claude Code，可改本仓）、**复核手**（OpenCode / Pi，只读审查 + 独立视角）、**脚本手**（Pi，小步快跑，token 省）。
+
+### L2 团队（开发小队）
+
+| 角色 | 由谁担任 | 产出 | 约束 |
+| --- | --- | --- | --- |
+| 产品 / 架构（PM） | BitBot 内核 Bot（当前主会话 / Organizer） | 任务包：目标、改动范围、禁止项（AGENTS.md 红线、不 push）、验收命令、需要人拍板的点 | 不直接写代码 |
+| 实现 | `local_agent` Bot（Claude Code 首选） | 补丁 / 改动文件 + 自测输出 | 只在独立 `git worktree` 内改；默认不 push、不提交，交 diff |
+| 复核 | 另一个 `local_agent` Bot（OpenCode 或 Pi，换引擎避免同源盲区） | 审查意见 + 独立跑同一组验证命令 | 只读 |
+| 验收 | BitBot 内核验收 Bot + 真实 gate 脚本 | 证据卡（audit / prove / gate / 截图） | 证据不全不得关单 |
+| 发布 | 人 | 拍板合并 / 发布 | 需求台「做完拿证据给你确认，你点头才关单」 |
+
+**端到端一条需求**：需求台建单 → PM 拆任务包并选执行者 → 宿主给实现 Bot 开 worktree → 实现 Bot 跑完后事件回流到群聊 / 需求卡（正文 + 工作过程折叠 + 改动文件卡）→ 复核 Bot 审 diff 并重跑验证 → 验收 Bot 汇总证据卡 → 人确认 → 关单 / 丢弃 worktree。失败最多重试 N 次，超限转人工。
+
+---
+
+## 3. 引擎适配矩阵
+
+| 引擎 | 首选通道 | 备选通道 | 续聊 | 权限 / 审批 | 备注 |
+| --- | --- | --- | --- | --- | --- |
+| **Claude Code** | `claude -p --output-format stream-json --input-format stream-json`；或 ACP adapter | Agent SDK | `--resume <session_id>` / `--continue` | `--permission-mode`、`--allowedTools` / `--disallowedTools`、`--permission-prompt-tool` 把审批转回宿主（`--print` 下可用） | headless 文档齐；`--print` 不接受 `--bg/--cloud` 等交互参数 |
+| **OpenCode** | `opencode acp`（stdio JSON-RPC，ACP） | `opencode run --format json`；`opencode serve` HTTP API + `opencode run --attach` | `--session <id>` / `--continue` / `--fork` | `--auto`（自动批准）**默认禁用**；ACP 下走权限请求 | `opencode acp` 支持内置工具、MCP、AGENTS.md、权限；`serve` 有 OpenAPI + Basic Auth |
+| **Pi** | print / JSON 模式；RPC 模式或 SDK 嵌入 | 终端 PTY（不推荐） | 由 Pi 会话存储 / RPC 管理 | 默认工具 read / bash / edit / write；`--tools` / `--no-tools` 可裁剪 | 极简 harness，注意有两个 npm 包名，以 pi.dev 官方安装说明为准 |
+| **Codex CLI** | ACP adapter（ACP v2 Preview 已含 Codex adapter） | headless JSON | 由 adapter 管理 | 由 adapter / CLI 权限模式 | 可选，后补 |
+
+**适配层硬要求**：每条引擎都要先做**能力探测**（`which <bin>` → `--version` → 必要 `--help` 查 flag），adapter 不假设固定版本；启动失败 / 未登录 / 版本不支持要给明确人话卡片与下一步，不留白。
+
+---
+
+## 4. 事件归一化（所有引擎 → 同一套 BitBot 事件）
+
+```text
+{ type: "run.started",   runId, engine, cwd, model }
+{ type: "text.delta",    text }
+{ type: "tool.start",    name, inputSummary }
+{ type: "tool.end",      name, status: "ok"|"fail", outputSummary }
+{ type: "plan.update",   items: [{ text, state }] }
+{ type: "permission.request", id, tool, command, scope, options: ["allow_once","allow_always","deny"] }
+{ type: "file.change",   path, kind: "add"|"edit"|"delete", diff }
+{ type: "run.finished",  exitCode, finalText, engineSessionId, usage: { tokens, costUsd? } }
+{ type: "run.error",     code, message }
+```
+
+映射到桌面端（沿用 A25 阅读结构）：
+
+| 归一化事件 | 界面呈现 |
+| --- | --- |
+| `text.delta` / `finalText` | 助手正文（760 阅读列，Markdown） |
+| `tool.*` / `plan.update` | 折叠成一行 `.ark-worklog`「工作过程 · N 步 · 42s」，点开看步骤/命令/截断输出 |
+| `file.change` | 交付物托盘里的对象卡（文件名 + +12 −3 + 「看 diff / 保存」），不把整段 diff 糊在正文 |
+| `permission.request` | 审批卡（标题「Claude Code 想运行：npm test」，按钮「允许一次 / 总是允许这类 / 拒绝」），超时按拒绝处理 |
+| `run.finished` + 验证输出 | 证据卡（退出码、耗时、token/费用、跑了哪些命令） |
+| `run.error` | 诚实错误卡（未安装 / 未登录 / 超时 / 进程被杀），带「重试 / 换引擎 / 看日志」 |
+
+---
+
+## 5. 权限、安全与边界（不可省）
+
+1. **默认最小权限**：`plan`（只读、只出方案）或 `workspace`（仅允许改指定工作目录）；**绝不默认** `--auto`、`--dangerously-skip-permissions`、`--yolo` 一类全自动开关。
+2. **审批沿用 BitBot 的闸门**：push、删除、发消息、装依赖、联网、改 `data/`、动凭据 —— 全部回到现有 effect gate / 审批卡 / 人工拍板。
+3. **凭据隔离**：用用户本机 CLI 自己的登录态，BitBot 不读、不存、不转发其 token；子进程环境变量走白名单，不带 `bot-secrets` / 模型 key。
+4. **目录与进程隔离**：cwd 必须是用户显式授权的白名单目录；并行任务一律 `git worktree` 各自开分支，不共享工作区；子进程独立进程组，超时 kill 整棵树；输出限流截断。
+5. **注入面**：仓库文件、issue 正文、网页内容都按不可信输入处理；外部 Agent 自己发起的权限请求也要能被宿主拦截。
+6. **审计与成本**：每次 run 落一条事件日志（引擎、cwd、参数摘要、diff 哈希、退出码、token/费用、耗时）；设单次超时与并发上限。
+7. **禁止项写进任务包**：不 push、不改 `data/`、不碰密钥、不跳过 `audit_style` / `gate` / `moon test` 证据；AGENTS.md 与 ADR 0016 红线原样塞给实现 Bot。
+
+---
+
+## 6. UI 设计（Sand 语言）
+
+| 面 | 设计 |
+| --- | --- |
+| 连接入口 | 模型中心 / 设置新增「本地 Agent」段：自动检测本机 `claude` / `opencode` / `pi` / `codex`，每行 = 32px 图标块 + 名称 + 路径/版本（12px 弱文）+ 状态胶囊（`就绪` good / `未登录` warn / `未安装` 灰）+「测试连接」ghost 胶囊 |
+| 新建 Bot | 模板卡新增「本地 Agent（外援）」：选引擎、选工作目录、写角色 prompt、权限三段控件 `只读方案 / 可改本仓 / 每步都问`（默认中间） |
+| 侧栏行 | 复用 `.sess-row`，头像右下角加 12px 引擎角标；副行显示引擎 · 就绪/运行中 |
+| 对话内 | 同 A25：正文 + `.ark-worklog` 折叠 + 交付物托盘（diff 文件卡）；执行中状态行「Claude Code 正在改 hosts/desktop/...」 |
+| 审批卡 | 复用现有审批卡组件：命令摘要 + 范围 + 允许一次 / 总是允许 / 拒绝；超时显示已拒绝 |
+| 需求台 | 卡片增加「执行者」标签（Bot 名 + 引擎图标）与「证据」折叠区；主区保持 780 列 |
+| 文案 | 三语进 `i18n_dict.js`（如 `laConnectTitle`、`laReady`、`laNeedLogin`、`laNotInstalled`、`laTestConn`、`laPermAllowOnce`、`laPermAllowAlways`、`laPermDeny` 等）；英文无中文 |
+
+---
+
+## 7. 分阶段落地与验收
+
+| 阶段 | 范围 | 关键改动 | 验收标准 |
+| --- | --- | --- | --- |
+| **Phase 0（1 轮，可立刻排）** | 只读探测 + 设置页「本地 Agent」列表 | 新 `hosts/desktop/ipc/local_agent.js`（`spawnSync` 探测：bin、`--version`，超时 3s，白名单命令）+ 新 `features/botark_local_agents.js/.css` + 三语 + fake CLI fixtures 测试 | 本机未装 → 灰「未安装」；已装 → 版本 + `就绪`/`未登录` 状态；不执行任何用户任务；不存凭据；`audit_style` 0；gate 不新增红 |
+| **Phase 1** | `LocalAgent.Run` 工具 + 首个引擎（OpenCode 或 Claude Code headless JSON）+ 审批卡 + 事件折叠 + diff 托盘 | 新 `hosts/shared/local_agent/{runner,events,adapters/*}.js`（host 侧，不进 kernel）+ 内核工具注册 + feature 卡片；`fake` CLI 脚本（node）作确定性门禁 | 用假 CLI 跑通：文本流 → 正文；工具 → `.ark-worklog`；diff → 文件卡；权限请求 → 审批卡可允许/拒绝；失败/超时有人话；不 push |
+| **Phase 2** | ACP 统一通道（`opencode acp`；Claude / Codex ACP adapter）+ 续聊 + 会话配置 | ACP client（stdio JSON-RPC，initialize / session/new / session/prompt / session/update / permission + cancel） | 同一套接口挂 ≥2 个引擎；换引擎只换 adapter；中断可取消；会话可续 |
+| **Phase 3** | `kind:"local_agent"` Bot + 群聊成员 + 需求台分工 + worktree 隔离 + 复核 Bot + 证据卡 + 「开发小队」模板 | bots.json schema、`product_surface.js` 回合路由（本地 Bot 走宿主 runner）、issue_desk 执行者/证据展示 | 需求台建单 → 实现 Bot 改 worktree → 复核 Bot 审查 → 验收证据齐 → 人点头关单；超时/失败可重试与转人工 |
+
+---
+
+## 8. 风险与明确不做
+
+- **不再做**：用外部 CLI 替换内核 loop；把 CLI 打进安装包（体积、更新、登录态都不可控，只探测用户已装的）；默认全自动权限；两个 Agent 同时写同一工作目录；让本地 Agent 直接碰 BitBot 数据/密钥/发布通道。
+- **风险与对策**：CLI flag 漂移 → 能力探测 + adapter 版本层；各引擎 JSON schema 不一 → 事件归一化层 + 假 CLI 回归；长任务成本不可控 → `usage` 回传 + 单次预算/超时；跨平台 → `spawn` 数组参数不经过 shell、PATH 探测兼容 macOS / Linux / Windows；人工信任 → 一切以证据卡为准，不只看 Agent 自述。
+
+---
+
+## 9. 对「这个设计需求开发能不能交给本地 Agent」的直接回答
+
+**能，且适合「按轮次、带验收命令」的 BitBot 自迭代任务**：PM（内核 Bot）把一轮拆成任务包（改哪些文件、跑哪些门禁、出什么截图），实现 Agent 在 worktree 里干活，复核 Agent 独立跑 `audit_style` / `prove_*` / `gate`，人只看证据拍板。比如本轮 A26（需求台侧栏修复）的任务包就是：`hosts/desktop/features/issue_desk_view.js` + `botark_issue_desk.css` + `prove_issue_desk.js`，验收 = `prove_issue_desk` 142/0 + `audit_style` 0 + CDP 截图 + gate。**本轮先只做设计（未接真引擎）**，按 Phase 0 → 1 逐步接入。
+
+---
+
+## 参考
+
+- Agent Client Protocol — Updates / ACP v2 Preview：https://agentclientprotocol.com/updates 、https://agentclientprotocol.com/announcements/acp-v2-preview
+- OpenCode — CLI / Server / ACP：https://opencode.ai/docs/zh-cn/cli/ 、https://opencode.ai/docs/server 、https://opencode.ai/docs/ru/acp/ （ACP：`opencode acp`）
+- Claude Code — Headless / Agent SDK：https://code.claude.com/docs/en/sdk/sdk-headless 、https://code.claude.com/docs/en/headless
+- Pi — 极简 agent harness（print/JSON、RPC、SDK）：https://pi.dev/ ；对比：https://luismori.dev/article/pi-dev-minimal-coding-agent-harness-comparison/
+- BitBot 内部依据：`docs/next-target-requirements.md` §8、`docs/non-goals.md`、`docs/02-module-map.md`、`harness/reports/2026-12-19-chat-rich-content-reading-design.md`
