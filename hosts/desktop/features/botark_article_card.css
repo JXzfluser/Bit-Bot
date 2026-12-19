@@ -1,0 +1,230 @@
+/* 第 200 轮（A7）：BotArk 长报告 Article Card —— Sand 卡片 + 头部元信息 + 折叠/展开 + 阅读入口。
+   规范来源：harness/skills/botark-design/（SKILL.md + references/components.md）；
+   对照组件：/tmp/botark/src/renderer/src/components/chat/MessageBubble.tsx 的 isLongMarkdownReport 分支。
+   全部颜色/阴影/圆角走 --ark-* token；不写裸色值。 */
+
+/* 文章卡接管助手气泡的老 6% 墨底外形：卡面自己是 surface 卡，气泡底色/内边距/圆角去掉 */
+body.grok-ui.ref-surface #main #log .msg.assistant > .body.ark-ac-host {
+  background: none !important;
+  border-radius: 0 !important;
+  padding: 0 !important;
+  width: auto !important;
+  max-width: min(82%, 720px) !important;
+  box-shadow: none !important;
+  overflow: visible;
+}
+
+.ark-ac {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: min(82%, 720px);
+  background: var(--ark-surface);
+  border: 1px solid var(--ark-hairline);
+  border-radius: 16px;
+  box-shadow: var(--ark-shadow-card);
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+/* ── 头部：图标砖 + 标题/元信息 | 展开收起 + 右侧阅读 ── */
+.ark-ac-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--ark-hairline);
+  background: color-mix(in srgb, var(--ark-ink) 4%, transparent);
+}
+
+.ark-ac-title-btn {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 10px;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ark-ac-icon {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--ark-accent) 10%, transparent);
+  color: var(--ark-accent);
+}
+
+.ark-ac-titles {
+  min-width: 0;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ark-ac-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ark-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ark-ac-meta {
+  font-size: 11px;
+  color: var(--ark-ink-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ark-ac-acts {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ark-ac-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--ark-hairline);
+  background: var(--ark-surface);
+  color: var(--ark-ink-2);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color var(--ark-dur-fast) ease, color var(--ark-dur-fast) ease;
+}
+.ark-ac-toggle:hover { background: var(--ark-hover); color: var(--ark-ink); }
+.ark-ac-toggle:active { transform: scale(.96); }
+
+.ark-ac-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 0;
+  background: var(--ark-accent);
+  color: var(--ark-canvas);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  box-shadow: var(--ark-shadow-bubble);
+  transition: background-color var(--ark-dur-fast) ease;
+}
+.ark-ac-open:hover { background: var(--ark-accent-500); }
+.ark-ac-open:active { transform: scale(.96); }
+
+/* ── 正文：折叠时限高 340px + 底部渐变遮罩 ── */
+.ark-ac-body {
+  padding: 16px 20px;
+  font-size: 14px;
+  line-height: 1.68;
+  color: var(--ark-ink);
+  overflow-wrap: anywhere;
+}
+.ark-ac:not(.is-expanded) .ark-ac-body {
+  max-height: 340px;
+  overflow: hidden;
+}
+
+.ark-ac-fade {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 64px;
+  background: linear-gradient(
+    to top,
+    var(--ark-surface) 0%,
+    color-mix(in srgb, var(--ark-surface) 85%, transparent) 55%,
+    transparent 100%
+  );
+  pointer-events: none;
+}
+.ark-ac.is-expanded .ark-ac-fade { display: none; }
+
+/* ── 底栏：折叠且长文时出现 ── */
+.ark-ac-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 16px;
+  border-top: 1px solid color-mix(in srgb, var(--ark-hairline) 70%, transparent);
+  background: color-mix(in srgb, var(--ark-ink) 2.5%, transparent);
+  font-size: 11.5px;
+  color: var(--ark-ink-2);
+}
+
+.ark-ac-foot-expand {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 500;
+  color: var(--ark-ink-2);
+  cursor: pointer;
+}
+.ark-ac-foot-expand:hover { color: var(--ark-ink); }
+
+.ark-ac-foot-open {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--ark-accent);
+  cursor: pointer;
+}
+.ark-ac-foot-open:hover { text-decoration: underline; }
+
+/* ── 焦点可见 ── */
+.ark-ac-title-btn:focus-visible,
+.ark-ac-toggle:focus-visible,
+.ark-ac-open:focus-visible,
+.ark-ac-foot-expand:focus-visible,
+.ark-ac-foot-open:focus-visible {
+  outline: 2px solid var(--ark-accent);
+  outline-offset: 2px;
+}
+
+/* ── 阅读面（#doc-pane）里的克隆：去掉卡壳，只留正文 ── */
+.ark-ac-reader {
+  max-width: 100%;
+  padding: 22px 28px;
+  overflow: auto;
+  box-shadow: none;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+.ark-ac-reader .ark-ac-head,
+.ark-ac-reader .ark-ac-foot,
+.ark-ac-reader .ark-ac-fade { display: none; }
+.ark-ac-reader .ark-ac-body,
+.ark-ac-body.ark-ac-reader {
+  padding: 0;
+  max-height: none;
+  overflow: visible;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ark-ac-toggle,
+  .ark-ac-open { transition: none; }
+}

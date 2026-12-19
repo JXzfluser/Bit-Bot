@@ -7018,3 +7018,53 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 
 ### 下一轮建议
 1）A7 长报告 Article Card（读 BotArk `MessageBubble.tsx` 的文章卡分支，用现有 markdown 渲染 + 右侧画布阅读，先做只读折叠展开 + 标题/字数元信息）；2）A9 成员面板「任务 N」列表 + A13 指挥台深色巡检；3）群聊失败卡 `room-qa-why` 的人话归一化（需在独立 feature 模块里做，不改 app_main）；4）移动端四视图复验（A14）。
+
+## 2026-12-19 第 200 轮
+
+- 上一轮完成情况：第 199 轮 InfoPanel 功能化（重命名/管理/记忆增删）+ 群聊验收卡 Sand 化 + 深色回填框修复，提交 e0ccf7aa；gate 68/69 仅既有 `prove_gp96_progress` 红。
+- 当前最大阻塞：A7 长报告 Article Card 代码上轮已写入但未真机复验；CDP 内省不可靠，合成探针点击不生效，随后渲染进程 100% CPU 卡死（已 kill）。本轮需先定位根因并复验闭环。
+- 本轮目标：修复 A7 文章卡的失效根因，真机复验折叠/展开/阅读面/Esc 闭环，明暗截图取证，跑全部门禁，记录并按边界提交（不 push）。
+
+### 盘点（证据）
+- 读 `harness/skills/botark-design/SKILL.md` + `references/checklist.md`；对照 `/tmp/botark/src/renderer/src/components/chat/MessageBubble.tsx`（`isLongMarkdownReport`：`!mine && text.length > 360 && (含 h1–h4/table/pre 或 text.length > 800)`；文章卡 JSX ~L1061–1157）。
+- 现状：会话内无历史长助手消息（欢迎页 + 1 条 37 字回复），用合成 markdown 探针 `data-mid="probe-200"` 做 CDP 验证，验后删除；既有阅读面 `#doc-pane`（`#dp-body/#dp-title/#dp-save/#dp-back`、`body.bb-doc-open`、Esc/返回对话由 app_main 接线）可直接复用。
+- git：上一提交 e0ccf7aa；既有脏文件（`data/**`、`site/**`、`.agents/`、`.ma-probe*`、被钉死的 `scripts/*` 与 `hosts/desktop/content_workbench.js` 等）本轮不 stage。
+
+### 需求评审（产品经理视角，按 用户价值 / 证据强度 / 成本 / 风险 / 可验证性）
+- 候选 A（选中，A7）：长报告 Article Card 复刻 —— 长 markdown 助手回复包成 Sand 文章卡（头部图标砖+标题+字数元信息、折叠 340px + 渐变遮罩、底栏展开/右侧画布阅读），阅读入口进既有 `#doc-pane`。价值高（长文是内容团队主产物，裸气泡长文不可读）、证据强（BotArk 源码 + 截图）、成本中、风险中（后处理已渲染 DOM，需防观察者反馈循环；不增长 app_main）、可验证强（CDP 探针验折叠/展开/阅读/Esc 并还原探针）。
+- 候选 B（未选）：A9 成员面板「任务 N」列表样式统一；候选 C（未选）：A13 指挥台整页深色巡检；候选 D（未选）：A14 移动端四视图。均留后一轮。
+
+### 任务拆分与改动
+- 定位失效根因：上轮 `body.dataset[FLAG]` 的 `FLAG="ark-ac-wrapped"` 是 kebab-case，`DOMStringMap` 只接受 camelCase 键，赋值抛 `SyntaxError`；异常在 `buildCard` 内 DOM 已建好、监听器尚未绑定的位置，被 scan 的 try/catch 静默吞掉，表现为「卡片在、按钮点不动」。修复：`FLAG="arkAcWrapped"`（dataset 落 `data-ark-ac-wrapped`）；移除临时调试标记。
+- `hosts/desktop/features/botark_article_card.js`（新，221 行）：IIFE；阈值 `detect()`（>360 字且结构元素或 >800 字）；标题取首个 h1–h4 去 `*``；`buildCard()` 把既有渲染节点搬进 `.ark-ac-body`（不重渲 markdown）；`renderState()` 切换折叠/展开；复用 `#doc-pane` 克隆正文节点、写标题、隐藏保存钮、加 `bb-doc-open`；跳过外部围栏/调试行/媒体文件卡/宿主通知/群聊业务卡/已有产物卡；scan 用 1s 轮询 + `scanning` 重入守卫（替代 MutationObserver，避免卡片 DOM 搬迁触发回调反馈循环）；文案全走 `arkAc*` 三语键。
+- `hosts/desktop/features/botark_article_card.css`（新，audit_style 0）：`.ark-ac` 卡（surface + hairline + 16px 圆角 + `--ark-shadow-card`）、头部图标砖/标题/元信息/胶囊按钮、`.ark-ac-body` 折叠 max-h 340px、`.ark-ac-fade` 渐变遮罩、底栏、focus-visible ring、reduced-motion 兜底；阅读面克隆 `.ark-ac-reader` 去卡壳；补 `.ark-ac-body.ark-ac-reader` 同元素选择器（克隆体两个类同在一个节点上，后代选择器不命中）。
+- 接线：`features/index.js` 追加 import；`index.html` CSS link `?v=20261219b`、`features/index.js?v=20261219n`；`i18n_dict.js` 三语各 +7 键（`arkAcTitleDefault/arkAcMeta/arkAcToggleExpand/arkAcToggleCollapse/arkAcOpen/arkAcFooterExpand/arkAcFooterOpen`，`{{n}}` 占位）。
+- 未改 `app_main.js`、`main.js`、`product_surface.js`、`preload.js`。
+
+### 验证结果（如实记录）
+| 检查 | 结果 |
+| --- | --- |
+| `node --check botark_article_card.js` | OK |
+| `audit_style.js botark_article_card.css` | PASS，0 违规 |
+| `eval_wechat.js --all` | EVAL PASS |
+| `harness_audit.js` / `check_harness.js` | PASS=47 FAIL=0 / PASS=128 FAIL=0 |
+| `moon test`（PATH 带 `$HOME/.moon/bin`） | 460/460 |
+| `gate.js --all`（PATH 带 `$HOME/.moon/bin`） | 68/69，唯一失败为既有 `prove_gp96_progress`（缺供应商密钥），53.9s，日志 `/tmp/gate200.log` |
+| CDP 探针 · 包卡 | 合成长文（1259 字 + h2 + 列表）被包卡；标题「本周内容选题建议」、meta「Markdown 文章卡片 · 1577 字 · 支…」、toggle/open/底栏齐备；卡面白底 16px 圆角、正文 max-h 340px、遮罩可见 |
+| CDP 探针 · 折叠/展开 | 点「展开全文」→ `is-expanded`、max-h `none`、overflow visible、遮罩与底栏隐藏、文案变「收起预览」；再点收起回折叠态 |
+| CDP 探针 · 阅读面 | 点「右侧画布阅读」→ `body.bb-doc-open`、`#doc-pane` flex、标题写入 `#dp-title`、克隆正文 3 子节点、保存钮隐藏、对话列隐藏；Esc 关闭回对话 |
+| 明暗截图 | 浅色 `/tmp/bitbot-200-light.png`、深色 `/tmp/bitbot-200-dark.png`；卡面/图标砖/胶囊/正文层级在两套主题下可读 |
+| CPU 观测 | 重启后渲染进程空闲 0.0%；注入后瞬时 32% 回落至 3.7%，未复现 100% 卡死；上轮卡死根因为 dataset 赋值异常被吞，非观察者死循环（轮询 + 守卫已保留） |
+| 测试数据还原 | 探针节点 `probe-200` 已删除，`#log` 还原；窗口停在 Bit Bot 单聊浅色 |
+
+### 产物路径
+`hosts/desktop/features/botark_article_card.js`、`hosts/desktop/features/botark_article_card.css`、`hosts/desktop/features/index.js`、`hosts/desktop/index.html`、`hosts/desktop/i18n_dict.js`、`harness/reports/2026-12-19-botark-ux-audit-r197.md`（A7 状态）、`/tmp/bitbot-200-light.png`、`/tmp/bitbot-200-dark.png`、`/tmp/gate200.log`、本日志、`auto-iterate-backlog.md`。
+
+### 未完成项
+- A6 剩余：编辑资料 / 删除 Bot 入口仍只在侧栏右键与 `#bot-rail`（`openBotEditForm`/`openBotDeleteDialog` 在 app_main IIFE 内非全局，未新增桥，避免增长 app_main/AH-05）。
+- A8：RoomInspectorPanel 的「编排（自主接力/手动 @、单轮上限）」「群名重命名」「成员迁群」在 BitBot 缺真实接口/入口。
+- A9 剩余：成员面板「任务 N」列表样式未统一；A10 剩余：`.room-qa-why` 仍含 `connect ETIMEDOUT IP:443` 原始英文错误（需独立 feature 模块做人话归一化，不改 app_main）；A13 指挥台整页深色巡检未做；A14 移动端四视图/扫码配对与 18765 旧模块重启复验未做。
+- 内容工作台残留硬编码中文迁移（P2）；`prove_m20_ui`/`prove_m43_settings`/`prove_app_rail` 既有非 gate 红项。
+
+### 下一轮建议
+1）A9 成员面板「任务 N」列表 Sand 化 + A13 指挥台整页深色巡检；2）群聊失败卡错误文案人话归一化（独立 feature 模块，不改 app_main）；3）A6 编辑资料/删除入口桥接（需评估不增长 app_main）；4）A14 移动端四视图复验。
