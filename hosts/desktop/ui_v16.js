@@ -377,9 +377,110 @@ const tt = (key, zh) => {
     if (first) first.focus();
   }
 
+  /* 群聊的 ⋯ 菜单：「当前对象」是群，不是隐藏会话列表里那条旧会话。
+     以前无条件把 ⋯ 转给 #session-list .agent-item.active ⇒ 在群里点重命名 /
+     删除，改的是另一个 Bot 会话；没有旧会话时更糟，直接弹出系统菜单。
+     这里给群单独开一份只含群真动作的菜单（重命名 / 群资料 / 画布 / 分享 /
+     管理 Bot），与群行双击改名、顶栏按钮走同一条路。 */
+  let v16RoomMenu = null;
+  let v16RoomMenuCleanup = null;
+  function closeV16RoomMenu() {
+    if (v16RoomMenu) { try { v16RoomMenu.remove(); } catch (_) {} }
+    v16RoomMenu = null;
+    if (typeof v16RoomMenuCleanup === "function") {
+      try { v16RoomMenuCleanup(); } catch (_) {}
+    }
+    v16RoomMenuCleanup = null;
+  }
+  function openV16RoomMenu(roomRow) {
+    closeV16RoomMenu();
+    const r = moreBtn.getBoundingClientRect();
+    const menu = document.createElement("div");
+    menu.className = "composer-menu";
+    menu.dataset.sessionMenu = "room:" + (roomRow.dataset.roomId || "");
+    menu.style.position = "fixed";
+    menu.style.width = "248px";
+    menu.style.left = Math.max(12, Math.min(r.right - 248, window.innerWidth - 248 - 12)) + "px";
+    menu.style.top = Math.round(r.bottom + 8) + "px";
+    menu.style.transform = "none";
+    const group = (title) => {
+      const g = document.createElement("div");
+      g.className = "v16-menu-group";
+      g.textContent = title;
+      menu.appendChild(g);
+    };
+    const item = (id, label, sub, fn, cls) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.id = id || "";
+      if (cls) b.className = cls;
+      b.setAttribute("role", "menuitem");
+      const main = document.createElement("span");
+      main.className = "v16-menu-label";
+      main.textContent = label;
+      b.appendChild(main);
+      if (sub) {
+        const sm = document.createElement("span");
+        sm.className = "v16-menu-sub";
+        sm.textContent = sub;
+        b.appendChild(sm);
+      }
+      b.addEventListener("click", () => { close(); fn(); });
+      menu.appendChild(b);
+      return b;
+    };
+    group(tt("v16MenuGroupSession", "会话"));
+    item("v16-menu-room-rename", tt("sessRename", "重命名"), "", () => {
+      const nameEl = roomRow.querySelector(".name");
+      if (nameEl) nameEl.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true }));
+    });
+    item("v16-menu-room-info", tt("roomInfo", "群资料"), "", () => {
+      const real = $("fn-room");
+      if (real && !real.hidden) real.click();
+      else {
+        const btn = document.querySelector(".v16-room-btn");
+        if (btn) btn.click();
+      }
+    });
+    group(tt("v16MenuGroupBot", "更多"));
+    item("v16-sys-canvas-inline", tt("canvasLabel", "画布"), "把本对话的成稿和附件铺成一面墙（只读）", () => {
+      const real = $("canvas-open-btn");
+      if (real) real.click();
+    });
+    const shareReal = document.querySelector(".v16-share-btn");
+    if (shareReal && !shareReal.hidden) item("v16-menu-share", tt("roomShare", "分享"), "", () => shareReal.click());
+    item("v16-sys-manage-inline", tt("v16ManageBots", "管理 Bot"), "改名 / 头像 / 新建与隐藏", () => openV16BotManager(moreBtn));
+    document.body.appendChild(menu);
+    v16RoomMenu = menu;
+    function close() { closeV16RoomMenu(); }
+    function onDocDown(e) {
+      if (!menu.contains(e.target) && !moreBtn.contains(e.target)) close();
+    }
+    function onKey(e) {
+      if (e.key === "Escape") { e.stopPropagation(); close(); }
+    }
+    v16RoomMenuCleanup = function () {
+      document.removeEventListener("mousedown", onDocDown, true);
+      document.removeEventListener("keydown", onKey, true);
+    };
+    document.addEventListener("mousedown", onDocDown, true);
+    document.addEventListener("keydown", onKey, true);
+    const first = menu.querySelector("button");
+    if (first) { try { first.focus(); } catch (_) {} }
+  }
+
   moreBtn.addEventListener("click", (ev) => {
     ev.stopPropagation();
+    closeV16RoomMenu();
     if (sysMenu) { closeV16SystemMenu(); return; }
+    /* 菜单互斥：⋯ 打开时把「＋ 新建」菜单收掉，别让两个浮层叠在同一屏。 */
+    const newMenu = document.getElementById("sess-new-menu");
+    if (newMenu && !newMenu.hidden) newMenu.hidden = true;
+    const activeRoomRow = document.querySelector("#room-list .sess-row.v16-active");
+    if (activeRoomRow && document.body.classList.contains("v16-room-active")) {
+      openV16RoomMenu(activeRoomRow);
+      return;
+    }
     const activeRow = document.querySelector('#session-list .agent-item.active');
     if (!activeRow) {
       /* 没有会话上下文时，这里开「系统」菜单。
@@ -1374,7 +1475,7 @@ const tt = (key, zh) => {
 
   // 10) Command view: the bar and the object pane follow the task axis.
   let cmdApplied = false;
-  let railWasOpenOnCmd = false;
+  let panelWasOpenOnCmd = "none";
   let priorView = "bots";
   const setPlaceholder = (text) => {
     const f = $("sb-search");
@@ -1393,12 +1494,21 @@ const tt = (key, zh) => {
     if (cmd && !cmdApplied) {
       cmdApplied = true;
       priorView = document.body.classList.contains("v16-view-rooms") ? "rooms" : "bots";
-      /* 指挥台是独立视图：右侧「群资料」在这里既不提供新信息，又会重复
-         一遍成员和任务，还占走 340–400px 的宽度。进指挥台先把它收起。 */
-      railWasOpenOnCmd = !!(window.__bitbotRoomRail && window.__bitbotRoomRail.isOpen && window.__bitbotRoomRail.isOpen());
-      {
-        const railApi = window.__bitbotRoomRail;
-        if (railApi && typeof railApi.close === "function") railApi.close();
+      /* 指挥台是独立视图：任何右栏（群资料 / 对话详情 / 电脑 / 能力）在这里
+         都不该叠着——群资料重复成员与任务，对话详情讲的是另一个对象。
+         以前只收「群资料」，开着「对话详情」进指挥台就会把指挥列挤窄。
+         统一走 __appRailCtx.setPanel 这个唯一写点，并记住原栏位以便回来恢复。 */
+      const ctxPanel = window.__appRailCtx;
+      panelWasOpenOnCmd = ctxPanel && typeof ctxPanel.panel === "function"
+        ? String(ctxPanel.panel() || "none")
+        : (window.__bitbotRoomRail && window.__bitbotRoomRail.isOpen && window.__bitbotRoomRail.isOpen() ? "room" : "none");
+      if (panelWasOpenOnCmd !== "none") {
+        if (ctxPanel && typeof ctxPanel.setPanel === "function") {
+          try { ctxPanel.setPanel("none"); } catch (_) { /* ignore */ }
+        } else {
+          const railApi = window.__bitbotRoomRail;
+          if (railApi && typeof railApi.close === "function") railApi.close();
+        }
       }
       autoRoomId = null;
       setView("rooms");
@@ -1412,10 +1522,17 @@ const tt = (key, zh) => {
       cmdApplied = false;
       setView(priorView);
       setPlaceholder("搜索 Bot / 群组");
-      if (railWasOpenOnCmd && window.__bitbotRoomRail && typeof window.__bitbotRoomRail.open === "function") {
-        window.__bitbotRoomRail.open().catch(() => {});
+      if (panelWasOpenOnCmd && panelWasOpenOnCmd !== "none") {
+        const restore = panelWasOpenOnCmd;
+        const ctxBack = window.__appRailCtx;
+        const canRestore = restore !== "room" || !!(ctxBack && typeof ctxBack.room === "function" && ctxBack.room());
+        if (canRestore && restore === "room" && window.__bitbotRoomRail && typeof window.__bitbotRoomRail.open === "function") {
+          window.__bitbotRoomRail.open().catch(() => {});
+        } else if (canRestore && ctxBack && typeof ctxBack.setPanel === "function") {
+          try { ctxBack.setPanel(restore); } catch (_) { /* ignore */ }
+        }
       }
-      railWasOpenOnCmd = false;
+      panelWasOpenOnCmd = "none";
     }
   };
   new MutationObserver(syncCommand).observe(document.body, { attributes: true, attributeFilter: ["class"] });

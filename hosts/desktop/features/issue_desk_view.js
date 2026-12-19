@@ -782,8 +782,30 @@
     } catch (_) { /* ignore */ }
   }
 
+  /* 需求视图占满主区：右栏（群资料 / 对话详情 / 电脑 / 能力）如果还开着，
+     会从右边挤窄需求台，而且展示的是背后那个群的资料。进需求台先收起、记住
+     是哪一栏，回会话再恢复；走 setPanel 这个唯一写点，不另起状态。 */
+  let panelBeforeIssues = "";
+  function syncRightPanelForIssues(want) {
+    const ctx = window.__appRailCtx;
+    if (!ctx || typeof ctx.setPanel !== "function") return;
+    if (want === "issues") {
+      const cur = typeof ctx.panel === "function" ? String(ctx.panel() || "none") : (document.body.dataset.panel || "none");
+      if (cur && cur !== "none") {
+        panelBeforeIssues = cur;
+        try { ctx.setPanel("none"); } catch (_) { /* 栏收不了也不挡切视图 */ }
+      }
+    } else if (panelBeforeIssues) {
+      const restore = panelBeforeIssues;
+      panelBeforeIssues = "";
+      const canRestore = restore !== "room" || !!(ctx.room && ctx.room());
+      if (canRestore) { try { ctx.setPanel(restore); } catch (_) { /* ignore */ } }
+    }
+  }
+
   function setView(view) {
     const want = view === "issues" ? "issues" : "chats";
+    syncRightPanelForIssues(want);
     agents.dataset.view = want;
     box.hidden = want !== "issues";
     /* 右侧跟着走：需求视图下 #log / #composer 让位给 #issues-main，
@@ -793,7 +815,9 @@
     if (want === "issues" && imDetailPack) closeIssueDetail();
     /* 外层主题表里有 `body.grok-ui... #composer{display:flex!important}`，
        普通 CSS 压不住（第 69 轮同样的坑），这里一律走内联 !important。 */
-    for (const sel of ["#v16-sub", "#log", "#composer", "#cfg-strip", "#to-bottom"]) {
+    /* 工作台条挂在输入框外、群聊时一直显示；需求视图下它不属于这里，
+       不一起让位会在需求台底部露出一条「看见板 · 现在没有稿件」。 */
+    for (const sel of ["#v16-sub", "#log", "#composer", "#cfg-strip", "#to-bottom", "#content-workbench-strip"]) {
       for (const el of document.querySelectorAll(sel)) {
         if (want === "issues") el.style.setProperty("display", "none", "important");
         else el.style.removeProperty("display");

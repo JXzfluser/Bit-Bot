@@ -9046,6 +9046,7 @@
       const body = document.getElementById("pending-sheet-body");
       if (!modal || !body) return;
       modal.style.display = "flex";
+      try { bbSheetOpened("pending-sheet", document.activeElement); } catch (_) { /* 栈写入失败不挡打开 */ }
       body.textContent = t("pendingSheetLoading");
       let board = null;
       try {
@@ -9192,6 +9193,7 @@
       const warn = document.getElementById("routine-sheet-warn");
       if (!modal || !body) return;
       modal.style.display = "flex";
+      try { bbSheetOpened("routine-sheet", document.activeElement); } catch (_) { /* 栈写入失败不挡打开 */ }
       body.textContent = t("routineSheetLoading");
       renderDaemonWarn(warn).catch(() => {});
       let routines = [];
@@ -9351,23 +9353,36 @@
     }
     window.__bbOpenRoutineSheet = openRoutineSheet;
 
+    /* 这两个清单弹层也要能按 Esc 收掉（以前只有点关闭/遮罩有效，Esc 没反应）。
+       收口成一个函数，关闭按钮 / 遮罩 / Esc 都走它，栈也同步弹出。 */
+    function closeRoutineSheet() {
+      const m = document.getElementById("routine-sheet");
+      if (m) m.style.display = "none";
+      try { bbSheetClosed("routine-sheet"); } catch (_) { /* ignore */ }
+    }
+    function closePendingSheet() {
+      const m = document.getElementById("pending-sheet");
+      if (m) m.style.display = "none";
+      try { bbSheetClosed("pending-sheet"); } catch (_) { /* ignore */ }
+    }
+
     /* 绑定待发/定时任务清单的关闭、刷新、去群聊按钮（弹层已在 DOM 里）。 */
     try {
       const ps = document.getElementById("pending-sheet");
       const psClose = document.getElementById("pending-sheet-close");
-      if (psClose) psClose.addEventListener("click", () => { if (ps) ps.style.display = "none"; });
-      if (ps) ps.addEventListener("click", (ev) => { if (ev.target === ps) ps.style.display = "none"; });
+      if (psClose) psClose.addEventListener("click", closePendingSheet);
+      if (ps) ps.addEventListener("click", (ev) => { if (ev.target === ps) closePendingSheet(); });
       const psRefresh = document.getElementById("pending-sheet-refresh");
       if (psRefresh) psRefresh.addEventListener("click", () => { openPendingSheet().catch(() => {}); });
       const psRoom = document.getElementById("pending-sheet-room");
       if (psRoom) psRoom.addEventListener("click", () => {
-        if (ps) ps.style.display = "none";
+        closePendingSheet();
         openContentWorkbench().catch(() => {});
       });
       const rs = document.getElementById("routine-sheet");
       const rsClose = document.getElementById("routine-sheet-close");
-      if (rsClose) rsClose.addEventListener("click", () => { if (rs) rs.style.display = "none"; });
-      if (rs) rs.addEventListener("click", (ev) => { if (ev.target === rs) rs.style.display = "none"; });
+      if (rsClose) rsClose.addEventListener("click", closeRoutineSheet);
+      if (rs) rs.addEventListener("click", (ev) => { if (ev.target === rs) closeRoutineSheet(); });
     } catch (_) { /* 弹层不在也不拦主流程 */ }
 
     /* 首图缩略图：渲染层不知道仓库在哪，只能请主进程读
@@ -15703,6 +15718,11 @@
       setRoomRailTab: setRoomRailTab,
       openRoomRail: openRoomRail,
       runUserTurn: runUserTurn,
+      /* 右栏面板的当前值与唯一写点（setPanel）。其它视图（需求台 / 指挥台 /
+         设置）要收起/恢复右栏时走这里，不再各自只记得关「群资料」，
+         把「对话详情 / 电脑 / 能力」留在屏幕上挤窄新视图。 */
+      panel: function () { return panelValue(); },
+      setPanel: setPanel,
     };
 
     /* ===== 批次 15：身份显示 —— 「名字不是身份」 =======================
@@ -21314,6 +21334,8 @@
       "mobile-control-modal": () => closeMobileControl(),
       "bot-manager-modal": () => bmClose(),
       "grok-import-modal": () => giClose(),
+      "routine-sheet": () => closeRoutineSheet(),
+      "pending-sheet": () => closePendingSheet(),
     };
     window.__bbSheetStack = window.__bbSheetStack || [];
     function bbSheetOpened(id, triggerEl) {
@@ -24008,9 +24030,16 @@
                  留一个随时能回去的入口（回到清白的起步卡 + 场景包）。 */
               mk("newGuide", "再看一次新手引导", () => { startBlankSession(); });
               document.body.appendChild(m);
+              /* 捕获阶段监听：⋯ / 设置等按钮会 stopPropagation，冒泡阶段收不到，
+                 两个菜单就会同时挂在屏幕上。捕获阶段先收，不依赖别人放行事件。 */
               document.addEventListener("click", (ev) => {
                 if (!m.hidden && !(ev.target && ev.target.closest && (ev.target.closest("#sess-new-menu") || ev.target.closest("#sess-new")))) m.hidden = true;
-              });
+              }, true);
+              /* 菜单也要能按 Esc 收掉：以前只有系统菜单认 Esc，新建菜单开着时
+                 按 Esc 没反应，只能点空白处。 */
+              document.addEventListener("keydown", (ev) => {
+                if (ev.key === "Escape" && !m.hidden) { m.hidden = true; ev.stopPropagation(); }
+              }, true);
             }
             const r = newBtn.getBoundingClientRect();
             m.style.left = Math.round(r.left) + "px";

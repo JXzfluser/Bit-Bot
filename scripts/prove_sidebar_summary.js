@@ -275,10 +275,39 @@ function cdpList() {
   const idx = readUiSource(REPO);
   const hasMain = /<div id="issues-main" hidden>/.test(idx);
   /* 外层主题表里的 !important 压不住普通 CSS（第 69 轮的坑），所以让位必须是内联。 */
-  const inline = /for \(const sel of \["#v16-sub", "#log", "#composer", "#cfg-strip", "#to-bottom"\]\)/.test(idx);
+  const inline = /for \(const sel of \["#v16-sub", "#log", "#composer", "#cfg-strip", "#to-bottom", "#content-workbench-strip"\]\)/.test(idx);
   const restore = /else el\.style\.removeProperty\("display"\)/.test(idx);
-  if (hasMain && inline && restore) ok("D10 需求视图右侧自立一栏，会话区内联让位并可还原");
+  if (hasMain && inline && restore) ok("D10 需求视图右侧自立一栏，会话区/工作台条内联让位并可还原");
   else bad("D10 issues main pane", JSON.stringify({ hasMain, inline, restore }));
+}
+
+/* ---- 第 165 轮：视图互斥补齐 —— 右栏（群资料 / 对话详情 / 电脑 / 能力）
+   跟需求台、指挥台叠着会把主列挤窄；顶栏 ⋯ 在群聊里不能拿隐藏会话列表里的
+   旧会话开菜单（重命名/删除会落到另一个对话）；菜单之间要互斥且 Esc 可关。 ---- */
+{
+  const idx = readUiSource(REPO);
+  const v16 = fs.readFileSync(path.join(REPO, "hosts/desktop/ui_v16.js"), "utf8");
+  const panelCtx = /window\.__appRailCtx = \{[\s\S]{0,400}panel: function \(\) \{ return panelValue\(\); \},[\s\S]{0,80}setPanel: setPanel,/.test(idx);
+  const issuesPanel = /function syncRightPanelForIssues\(want\)/.test(idx) && /ctx\.setPanel\("none"\)/.test(idx) && /panelBeforeIssues/.test(idx);
+  const cmdPanel = /let panelWasOpenOnCmd = "none";/.test(v16) && /ctxPanel\.setPanel\("none"\)/.test(v16) && /ctxBack\.setPanel\(restore\)/.test(v16);
+  if (panelCtx && issuesPanel && cmdPanel) ok("D10b 需求台/指挥台收起右栏（经 __appRailCtx.setPanel 唯一写点），离开再恢复");
+  else bad("D10b rail panels", JSON.stringify({ panelCtx, issuesPanel, cmdPanel }));
+
+  const roomMenu = /function openV16RoomMenu\(roomRow\)/.test(v16)
+    && /activeRoomRow && document\.body\.classList\.contains\("v16-room-active"\)/.test(v16)
+    && /v16-menu-room-rename/.test(v16) && /v16-menu-room-info/.test(v16);
+  const exclusive = /newMenu && !newMenu\.hidden\) newMenu\.hidden = true/.test(v16);
+  const escNew = /if \(ev\.key === "Escape" && !m\.hidden\) \{ m\.hidden = true; ev\.stopPropagation\(\); \}/.test(idx)
+    && /document\.addEventListener\("click", \(ev\) => \{\s*if \(!m\.hidden/.test(idx);
+  if (roomMenu && exclusive && escNew) ok("D10c 群聊 ⋯ 只开群动作菜单；新建菜单捕获阶段收起且 Esc 可关");
+  else bad("D10c more menu", JSON.stringify({ roomMenu, exclusive, escNew }));
+
+  const sheetEsc = /"routine-sheet": \(\) => closeRoutineSheet\(\)/.test(idx)
+    && /"pending-sheet": \(\) => closePendingSheet\(\)/.test(idx)
+    && /bbSheetOpened\("routine-sheet", document\.activeElement\)/.test(idx)
+    && /bbSheetOpened\("pending-sheet", document\.activeElement\)/.test(idx);
+  if (sheetEsc) ok("D10d 定时任务 / 待发清单弹层接入统一弹层栈，Esc 可关");
+  else bad("D10d sheet esc", JSON.stringify({ sheetEsc }));
 }
 
 /* ---- D11 主区文案三语齐（缺 key 时 wavegT 会把 key 当文案显示） ---- */
