@@ -456,8 +456,8 @@ function req(method, p, body) {
   /* 两行空态的静态文案必须写在 HTML 里：i18n 只在切语言时回填，
      只挂 data-i18n 会让这一栏在未连运行时整块空白（上一轮改两行时踩到）。 */
   ok("D44b 空态两行带静态中文（i18n 未跑也有字）",
-    />还没有在办的需求</.test(shellHtml) &&
-    />在对话里说一句要什么，卡片上点「建单」</.test(shellHtml));
+    />还没有交给 Bot 做的事</.test(shellHtml) &&
+    />在对话里说要什么，点需求卡上的「建单」</.test(shellHtml));
 
   ok("D40b 三语都带 {why} 插值（不许英文漏占位）",
     (shellHtml.match(/issueCardCloseRejected: "[^"]*\{why\}/g) || []).length === 3);

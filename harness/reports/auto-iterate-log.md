@@ -7518,3 +7518,57 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 1）A18 续：右抽屉（模型中心 / 广场）与设置面板头部 Sand 化 + `e2e_modal_computed.mjs` 断言更新。
 2）扇出圆盘可加「键盘 ←/→ 在圆钮间切换」与「点开时底板遮罩收拢点按外部即可关」小细节；同时评估是否把「＋」的扇出方向在窄窗下自适应。
 3）豆包式对话壳交互规格（先文档后实现）。
+
+---
+
+## 第 209 轮（2026-12-19）A23：需求台 Sand 化 + 说清「交给 Bot 做的事」是什么
+
+- 上一轮完成情况：第 208 轮（`d4b6a803`）A22 侧栏「＋」扇出圆盘完成（3 枚 40px 圆形图标钮 + 四分之一圆盘底板，删「再看一次新手引导」），gate 69/70；并行会话另提 `76306775`（模型路由收编，顺手带走了本轮对 `i18n_dict.js` 的改动）。
+- 当前最大阻塞：需求台（主区 `#issues-main` + 侧栏 `#sb-issues`）仍是旧风：20/600 小标题、黑底 29px 小按钮、透明底 1px 边卡片、无状态色、说明文案像内部术语（「Bot 排工去做」「才算完成」），页面用途不直白；用户贴图直指「这个页面也很奇怪，使用 skill 继续优化。明确好这个功能的实际用途」。
+- 本轮目标：用 botark-design Skill 把需求台主区 + 侧栏 + 详情统一为 BotArk Sand（内容列 780、卡片 r16 surface + hairline + shadow-card、按钮全胶囊、状态胶囊用 badge token、亮暗两套），并把「这里是你交给 Bot 做的事」这个用途写明（三语文案 + 静态默认文案同步）。
+
+### 需求评审（产品经理视角）
+- 定位澄清：需求台 = 「你交给 Bot 做的事」的台账：在对话里说要什么 → 点需求卡上的「建单」→ Bot 接单去做 → 做完拿证据给你确认，你点头才关单；页面只展示「谁在做、做到哪一步、能催/能取消」，不是聊天页、也不是工作台。
+- 候选 A（选中，A23）：需求台整页 Sand 化 + 文案人话化。价值高（用户截图为直接入口）；证据强（CDP 实测旧值：`.im-t` 20、`#im-go-chat` 112×29 r8、`.im-row` 透明底、`.im-st` 只有文本无状态色、`.sbi-head` 80、`.im-progcard-acts` 里 `.im-row-acts` 出现半截描边）；成本低（纯新增装饰器 JS/CSS + 文案）；风险低（不改 `issue_desk_view.js` 逻辑、不改 `app_main.js` / `index.html` 旧样式行，只新增 link + 静态文案与读屏兼容）。
+- 候选 B（未选）：A18 续（右抽屉模型中心/广场 + 设置面板头部 Sand 化）——并行会话正在改模型中心，避开冲突，下轮优先。
+- 候选 C（未选）：需求台加筛选/搜索——本轮先把基础视觉与用途说清。
+- 架构评审：沿用「独立 feature 装饰器」模式；状态键只在装饰器里按 `hosts/shared/issue_card.js` 的 `BOT_STATE` 文本补 `data-k`，不改 `issue_desk_view.js`（937 行大文件不增长）。
+
+### 任务拆分与改动
+- `hosts/desktop/features/botark_issue_desk.js`（新，约 50 行）：MutationObserver（`#issues-main` childList subtree，rAF 合并）+ 800ms 轮询，按 `BOT_STATE` 中文文本（待接/已分工/施工中/待验收/等你补/已关）给 `.im-st` 补 `dataset.k`，供 CSS 上色；只读 DOM。
+- `hosts/desktop/features/botark_issue_desk.css`（新，约 470 行，作用域 `body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y)` + `#issues-main` / `#sb-issues`）：
+  - 主区：`.im-inner` 780 居中 padding 30/32；`.im-t` 22/600；`.im-count` 22 高 `--ark-hover` 胶囊 11/600；`.im-d` 13/20 `--ark-ink-2`；`#im-go-chat` 36 高 999 胶囊 `--accent`/`--accent-ink`；`.im-grp` 12/600 + `.im-grp-n` 18 高小胶囊；`.im-row` r16 `--ark-surface` 0.5px hairline + shadow-card，hover 强线，`:focus-visible` accent 环，`.is-closed` 去掉投影只降标题色；`.im-ti` 14/600 两行截断；`.im-st` / `.im-dst` 20 高 999 胶囊按 `data-k` 走 `--ark-badge-*`（待接/已分工 info、施工中 warn、待验收 review、等你补 bad、已关 done）；`.im-prog` 6px 圆点按 `data-status` 上色；`.im-row-acts` 顶部 hairline + 右对齐；`.im-act` 30 高 999 次按钮（取消 = `color-mix(bad 10%)` 软红）；`.im-closed-btn` 30 高 999 ghost；`.im-empty` 虚线 r16 卡片、`.im-err` 软红卡片、`.im-err-retry` 胶囊；详情 `.im-back` 30 高 999 ghost、`.im-dt` 22/600、`.im-progcard` r16 surface + shadow-card（`.im-progcard-acts` 内的 `.im-row-acts` 去掉半截描边）、`.im-tl` 1px hairline-strong + 状态色点、`.im-acts` 胶囊；需求视图顶栏 `#bot-pill .bot-pill-avatar` 改 `--ark-hover` 中性底（修暗色白底白字）。
+  - 侧栏：`.sbi-head` 52 高 + 底部 hairline（与对话头/工作台头对齐）；`.sbi-back`/`.sbi-ico` 28 圆钮（hover `--ark-hover`，按压 scale .9）；`.sbi-title` 15/600；`.sbi-count` 20 高胶囊 11/600；`.sbi-row` 去左色条改 r10 行（hover `--ark-hover`）；`.sbi-t` 13/500 两行；`.sbi-m` 12；`.sbi-st` 18 高 999 胶囊按类名走 badge token（queued/planned/building/review/needs/done）；`.sbi-more-row`/`.sbi-empty`/`.sbi-none` token 化。
+- `hosts/desktop/i18n_dict.js`（三语，已随 `76306775` 提交）：
+  - `imDesc`：「这里是你交给 Bot 做的事：在对话里说要什么 → 点需求卡上的「建单」→ Bot 接单去做 → 做完拿证据给你确认，你点头才关单。」（英：Everything you hand to a Bot lives here…）
+  - `imGoChat`：「去对话提一个需求」/ Describe a request in chat；`imEmptyTitle` / `sbiEmptyTitle`：「还没有交给 Bot 做的事」；`imEmptyDesc`：「…能看到谁在做、做到哪一步。」；`sbiEmptyDesc`：「在对话里说要什么，点需求卡上的「建单」」；`imNone`：「目前没有在办的需求」；`imRecent`：「下面是最近关掉的 {n} 条」。
+- `hosts/desktop/index.html`：加 `botark_issue_desk.css?v=20261220c`；`features/index.js?v=20261220d → 20261220e`；同步上述 5 处静态默认文案（data-i18n 节点）。
+- `hosts/desktop/features/index.js`：加 `import "./botark_issue_desk.js";`。
+- `scripts/prove_issue_desk.js`：D44b 静态空态中文断言更新为新文案（防止旧文案回归）。
+- 未改 `app_main.js`、`issue_desk_view.js`、`issue_card.js`、`main.js`、`preload.js`。
+
+### 验证结果（如实记录）
+| 检查 | 结果 |
+| --- | --- |
+| `audit_style.js`（`botark_issue_desk.css`） | PASS，0 违规（两次改动后均复跑） |
+| `eval_wechat.js --all` / `harness_audit.js` / `check_harness.js` | EVAL PASS / PASS=47 FAIL=0 / PASS=128 FAIL=0（`/tmp/eval209.log`、`/tmp/harness_audit209.log`、`/tmp/check_harness209.log`） |
+| `moon test` | 460/460（`/tmp/moon_test209.log`） |
+| `gate.js --all` 第 1 次 | 67/70：`prove_issue_desk` 因 D44b 旧静态文案断言红（已更新断言并复跑 142/0）、`prove_gp96_progress`（既有缺密钥）、`prove_runtime_server`（未带 `$HOME/.moon/bin` PATH 的 doctor 红，环境问题）（`/tmp/gate209.log`） |
+| `gate.js --all` 第 2 次（PATH 已导出） | **69/70**，唯一红 `prove_gp96_progress`（缺供应商密钥，非本轮）（`/tmp/gate209b.log`） |
+| CDP 主区（亮） | 截图 `/tmp/bitbot-209-after.png`：标题 22/600、`.im-count` 22 高胶囊、说明两行人话、`#im-go-chat` 36 高 999 胶囊、卡片 r16 白底 + hairline + 投影、状态胶囊「施工中」warn 底色、进度圆点 warn、底部右对齐「催一下」胶囊 +「取消这单」软红胶囊、侧栏头 52 + 圆钮、侧栏行 r10 无左色条 |
+| CDP 详情 | 截图 `/tmp/bitbot-209-detail.png`：`.im-back` 78×30 r999、`.im-dst[data-k=building]` 49×20 11/600 warn、`.im-dt` 22/600、`.im-progcard` r16 white + 投影、`.im-progcard-acts .im-row-acts` border-top 0、历程点按 kind 上色、`.im-acts` 胶囊 98×30 |
+| CDP 暗色 | 截图 `/tmp/bitbot-209-dark.png`：`force-dark` 下 `.im-progcard` bg rgb(31,31,31)、文字 rgb(242,242,242)、进度卡边框 rgba(255,255,255,.1)、按钮边框 rgba(255,255,255,.18)、取消软红 color(srgb .905 .18 .231/.1)、顶栏头像位中性底（已修暗色白底白字） |
+| CDP 英文 | 截图 `/tmp/bitbot-209-en.png`：标题 Requests、说明 / CTA / 空态英文生效（状态口径 `BOT_STATE` 仍为中文，属既有共享口径未改）；已切回 zh-CN / light，`#text` 已清空并退出需求视图 |
+
+### 产物路径
+`hosts/desktop/features/botark_issue_desk.js`（新）、`hosts/desktop/features/botark_issue_desk.css`（新）、`hosts/desktop/features/index.js`、`hosts/desktop/index.html`、`scripts/prove_issue_desk.js`；`hosts/desktop/i18n_dict.js`（三语文案，已随 `76306775` 提交）；`harness/reports/2026-12-19-botark-ux-audit-r197.md`（A23 行）、本日志、`auto-iterate-backlog.md`；截图 `/tmp/bitbot-209-after.png`、`/tmp/bitbot-209-detail.png`、`/tmp/bitbot-209-dark.png`、`/tmp/bitbot-209-en.png`；日志 `/tmp/eval209.log`、`/tmp/harness_audit209.log`、`/tmp/check_harness209.log`、`/tmp/moon_test209.log`、`/tmp/gate209.log`、`/tmp/gate209b.log`。
+
+### 未完成项
+- 英文界面下「在办 1 条 / 施工中 / 催一下 / 取消这单」等仍走 `BOT_STATE` 中文口径与 renderer 内文案（既有缺口，未在共享口径层改）。
+- 详情页「在对话里打开」「在 GitHub 看」等次级动作按钮的图标化未做；已关列表展开后的行样式沿用主卡（已用 `.is-closed` 弱化）。
+- A18 续（右抽屉模型中心/广场 + 设置面板头部 Sand 化、`e2e_modal_computed.mjs` 旧断言）、内容工作台内部卡片 token 对齐（`.cs-panel`/`.cs-banner`/`.ark-art-card`）、A20 续（模型胶囊长文字、`#turn-cancel` 文字按钮、`#cm-more-btn` title 去「联网」）、A17 窄窗/`prove_app_rail`、A6 编辑资料/删除入口桥接、A14 移动端、A16 真实长对话复验、豆包式对话壳交互规格、`prove_gp96_progress` 缺密钥红、既有非 gate 红（`prove_m20_ui`/`prove_m43_settings`/`prove_app_rail`/AH-05）。
+
+### 下一轮建议
+1）A18 续：右抽屉模型中心 / 广场与设置面板头部 Sand 化 + `e2e_modal_computed.mjs` 断言更新。
+2）把 `BOT_STATE` / 需求台动作文案纳入三语（`issue_card.js` 输出 `key` 由 renderer 按当前语言翻）——补齐英文界面下状态中英混排。
+3）内容工作台内部卡片 token 对齐；豆包式对话壳交互规格（先文档后实现）。
