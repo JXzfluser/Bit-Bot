@@ -71,48 +71,50 @@ body.ark-cockpit-inline #app-rail-studio {
 .cp-icon-btn {
   width: 32px;
   height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
   border: 0;
   border-radius: 999px;
   background: transparent;
   color: var(--ark-ink-2);
-  font-size: 16px;
   cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease, transform 0.12s ease;
 }
 
-.cp-icon-btn:hover { background: var(--ark-hover); }
+.cp-icon-btn svg { display: block; }
+.cp-icon-btn:hover { background: var(--ark-hover); color: var(--ark-ink); }
+.cp-icon-btn:active { transform: scale(0.9); }
+.cp-icon-btn.is-on { background: var(--ark-active); color: var(--ark-ink); }
+.cp-icon-btn-sm { width: 28px; height: 28px; }
 
-.cp-btn-ghost,
-.cp-btn-primary,
-.cp-btn-danger {
-  height: 32px;
-  border-radius: 999px;
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.cp-btn-ghost {
-  padding: 0 14px;
-  background: transparent;
-  border: 1px solid var(--ark-hairline-strong);
-  color: var(--ark-ink);
-}
-
-.cp-btn-primary {
-  padding: 0 16px;
-  border: 0;
+.cp-icon-btn-primary {
   background: var(--ark-accent);
   color: var(--accent-ink);
 }
+.cp-icon-btn-primary:hover { background: var(--ark-accent); color: var(--accent-ink); opacity: 0.9; }
+.cp-icon-btn-primary.is-on { background: var(--ark-accent); color: var(--accent-ink); }
 
-.cp-btn-danger {
-  padding: 0 12px;
-  background: transparent;
+.cp-icon-btn-danger:hover { background: color-mix(in srgb, var(--ark-bad) 10%, transparent); color: var(--ark-bad); }
+
+.cp-btn-primary {
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 16px;
   border: 0;
-  color: var(--ark-bad);
+  border-radius: 999px;
+  background: var(--ark-accent);
+  color: var(--accent-ink);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: transform 0.12s ease;
 }
-
-.cp-btn-danger:hover { background: color-mix(in srgb, var(--ark-bad) 10%, transparent); }
+.cp-btn-primary svg { display: block; }
+.cp-btn-primary:active { transform: scale(0.96); }
 
 /* ---- 内容列 -------------------------------------------------------------- */
 
@@ -179,12 +181,17 @@ body.ark-cockpit-inline #app-rail-studio {
 }
 
 .cp-card-icon {
-  width: 24px;
-  height: 24px;
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--ark-ink) 4%, transparent);
+  width: 26px;
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ark-ink) 5%, transparent);
+  color: var(--ark-ink-2);
   flex: 0 0 auto;
 }
+.cp-card-icon svg { display: block; }
 
 .cp-card-title {
   font-size: 13.5px;
@@ -346,10 +353,29 @@ body.ark-cockpit-inline #app-rail-studio {
 
 .cp-edit-foot {
   display: flex;
+  align-items: center;
   gap: 8px;
   padding-top: 10px;
   border-top: 1px solid var(--ark-hairline);
 }
+
+.cp-edit-pill {
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  border: 1px solid var(--ark-hairline-strong);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ark-ink-2);
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease, transform 0.12s ease;
+}
+.cp-edit-pill svg { display: block; }
+.cp-edit-pill:hover { background: var(--ark-hover); color: var(--ark-ink); }
+.cp-edit-pill:active { transform: scale(0.96); }
+.cp-edit-num { font-size: 11.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
 
 .cp-empty {
   display: flex;
@@ -386,7 +412,8 @@ body.ark-cockpit-inline #app-rail-studio {
   height: 52px;
   display: flex;
   align-items: center;
-  padding: 0 20px;
+  justify-content: space-between;
+  padding: 0 12px 0 20px;
   border-bottom: 1px solid var(--ark-hairline);
 }
 
@@ -412,10 +439,15 @@ body.ark-cockpit-inline #app-rail-studio {
 .cp-tpl-icon {
   width: 30px;
   height: 30px;
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--ark-ink) 4%, transparent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ark-ink) 5%, transparent);
+  color: var(--ark-ink-2);
   flex: 0 0 auto;
 }
+.cp-tpl-icon svg { display: block; }
 
 .cp-tpl-meta { flex: 1; }
 .cp-tpl-name { font-size: 13px; font-weight: 500; }
@@ -423,13 +455,20 @@ body.ark-cockpit-inline #app-rail-studio {
 .cp-tpl-add {
   width: 28px;
   height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
   border: 0;
   border-radius: 999px;
   background: color-mix(in srgb, var(--ark-accent) 12%, transparent);
   color: var(--ark-accent);
-  font-size: 15px;
   cursor: pointer;
+  transition: background 0.12s ease, transform 0.12s ease;
 }
+.cp-tpl-add svg { display: block; }
+.cp-tpl-add:hover { background: color-mix(in srgb, var(--ark-accent) 18%, transparent); }
+.cp-tpl-add:active { transform: scale(0.9); }
 
 /* ---- 响应式：窄窗退 6 列，超窄单列 ---------------------------------------- */
 

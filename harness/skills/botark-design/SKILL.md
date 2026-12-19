@@ -9,6 +9,12 @@ description: BotArk 的页面布局、样式语言（Sand：浅底白面、单�
 
 **硬性要求**：后续任何一轮只要碰到界面（布局 / 颜色 / 字号 / 间距 / 圆角 / 阴影 / 动效 / 文案位置 / 新组件），必须按本 Skill 的流程走；不允许凭感觉新造一套样式。
 
+## 快速路径（按这个顺序做，别跳）
+
+1. **读**：本文件 + 按需 `references/layout.md` / `components.md` / `icons.md` / `motion.md` / `tokens.md`。
+2. **改**：`hosts/desktop/features/<feature>.js|.css` 独立模块；图标一律 `window.__arkIcon(name, size)`；文字三语进 `i18n_dict.js`；同步升 `index.html` 的 `?v=`。
+3. **验**：`node harness/skills/botark-design/scripts/verify_ui.js`（一条命令跑完 audit_style + copy_contract + architecture_health + desktop_start；加 `--full` 连 `prove_content_workbench` / `moon test` / `gate --all` 一起跑）。
+
 ## 何时触发
 
 - 改 `hosts/desktop/**` 的 CSS、HTML 结构、`features/*.js` 渲染出的 DOM。
@@ -25,6 +31,7 @@ description: BotArk 的页面布局、样式语言（Sand：浅底白面、单�
 6. **骨架固定**：左侧栏（canvas 底 + 右侧 hairline，默认 280，可收起到 68）｜主区（白面）｜右侧 300px 抽屉弹性滑入。主内容列居中 `max-width: 1080px`，列间距 20px。
 7. **动效克制**：形变（宽/高/位移/缩放）走 spring 曲线（`--ease-spring-shape` / `--ease-spring-tap`），颜色只走 `.12s`；按压 `scale(.96)`（图标按钮 `.9`）；`prefers-reduced-motion` 必须关掉。
 8. **文案与诚实态**：所有可见文字走 i18n 词典（zh-CN / zh-TW / en 三语不漏）；英文界面无中文；错误/受限态说人话（下一步做什么），不回显 errcode、路径、token。
+9. **图标优先**：头部/卡片/抽屉的动作用 32px 圆形图标按钮（`title` + `aria-label` 放三语文案），不要一排文字胶囊；卡头/列表项配语义图标圈；图标只从共享注册表 `window.__arkIcon(name, size)` 取（`features/botark_icons.js`，清单见 `references/icons.md`）。文字按钮只留：主 CTA、表单提交/取消、空态主按钮、危险二次确认。
 
 ## 每轮 UI 改动流程
 
@@ -34,8 +41,8 @@ description: BotArk 的页面布局、样式语言（Sand：浅底白面、单�
 4. **排结构**：照 `references/layout.md` 的壳层、头部、内容列、卡片网格；不要自创边距。
 5. **写样式**：值从 `references/tokens.md` 抄；只用 `var(--…)`；新增 token 必须同时给 light/dark 两个值。
 6. **写文案**：键名与三语进 `hosts/desktop/i18n_dict.js`；英文无中文；不让终端用户看到技术词。
-7. **自检**：逐条过 `references/checklist.md`，并跑 `node harness/skills/botark-design/scripts/audit_style.js <改过的 css>`。
-8. **门禁**：`prove_copy_contract.js`、`prove_content_workbench.js`、`prove_desktop_start.js`、`prove_architecture_health.js`、`gate.js --all`（涉及内核再跑 `moon test`）。失败如实记录。
+7. **自检**：逐条过 `references/checklist.md`；一条命令跑完公共校验：`node harness/skills/botark-design/scripts/verify_ui.js`（`--full` 追加 `prove_content_workbench` / `moon test` / `gate --all`；只扫某几个 CSS 就把路径跟在后面）。
+8. **门禁**：`verify_ui.js --full` 全绿（脚本内置 `KNOWN_ENV_REDS` / AH-05 基线容忍，命中时标 ⚠ 并列名，仍需如实写进日志，不美化）；`prove_composer_multiline`（需运行窗口）等其它既有红也一样写明。
 9. **记录**：在 `harness/reports/auto-iterate-log.md` 写清：改了哪屏、UX 决策、用了哪些 token、截图/CDP 证据、遗留。
 
 ## Token 速查（完整表见 references/tokens.md）
@@ -100,5 +107,7 @@ description: BotArk 的页面布局、样式语言（Sand：浅底白面、单�
 - `references/motion.md` —— 弹簧曲线、时长、关键帧、按压与减弱动效。
 - `references/architecture.md` —— 可借鉴的架构模式与 BitBot 落地红线。
 - `references/checklist.md` —— 交付前走查表 + 审计脚本用法 + 已知错例。
+- `references/icons.md` —— 图标优先铁律、共享注册表 `window.__arkIcon` 用法与图标清单。
 - `assets/sand-tokens.css` —— 可直接引入的 `--ark-*` 补充 token（明暗两套）。
+- `scripts/verify_ui.js` —— 一站式校验（audit_style + copy_contract + architecture_health + desktop_start；`--full` 追加全量）。
 - `scripts/audit_style.js` —— 扫描 CSS 里的裸色值/非 token 写法。

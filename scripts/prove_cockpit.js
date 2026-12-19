@@ -109,6 +109,33 @@ base = cockpit.upsertWidget(base, { id: "w-x", type: "link", views: ["all"], spa
 check(base.widgets.length === 5, "C-08 种子卡保留 + 新增卡", base.widgets.map((w) => w.id));
 check(base.widgets.find((w) => w.id === "w-track").span === 8, "C-08 改宽生效");
 
+/* C-09 共享图标注册表（第 216 轮）：__arkIcon 可用；驾驶舱用到的图标都在册里 */
+const ICONS_PATH = path.resolve(__dirname, "..", "hosts", "desktop", "features", "botark_icons.js");
+const iconSandbox = { window: {} };
+new Function("window", fs.readFileSync(ICONS_PATH, "utf8"))(iconSandbox.window);
+const arkIcon = iconSandbox.window.__arkIcon;
+const iconNames = iconSandbox.window.__arkIconNames || [];
+check(typeof arkIcon === "function", "C-09 注册表导出 window.__arkIcon");
+const svgSample = typeof arkIcon === "function" ? arkIcon("refresh", 16) : "";
+check(svgSample.startsWith("<svg") && svgSample.includes('stroke="currentColor"') && svgSample.includes('aria-hidden="true"'), "C-09 __arkIcon 输出统一 svg 外壳");
+const COCKPIT_JS = fs.readFileSync(path.resolve(__dirname, "..", "hosts", "desktop", "features", "cockpit.js"), "utf8");
+const typeIconBlock = (COCKPIT_JS.match(/const TYPE_ICON = \{([\s\S]*?)\};/) || [])[1] || "";
+const typeIconPairs = [...typeIconBlock.matchAll(/([a-z-]+)"?\s*:\s*"([a-z-]+)"/g)].map((m) => ({ type: m[1], icon: m[2] }));
+const mappedTypes = typeIconPairs.map((p) => p.type);
+const missingTypeIcons = cockpit.WIDGET_TYPES.filter((t) => !mappedTypes.includes(t));
+check(missingTypeIcons.length === 0, "C-09 十类卡片都有图标映射", missingTypeIcons.join(","));
+const unknownIcons = typeIconPairs.map((p) => p.icon).filter((n) => !iconNames.includes(n));
+check(unknownIcons.length === 0, "C-09 类型图标都在注册表里", unknownIcons.join(","));
+const directIconCalls = [...COCKPIT_JS.matchAll(/icon\("([a-z-]+)"/g)].map((m) => m[1]);
+const unknownCalls = [...new Set(directIconCalls)].filter((n) => !iconNames.includes(n));
+check(unknownCalls.length === 0, "C-09 直接调用的图标都在注册表里", unknownCalls.join(","));
+check(COCKPIT_JS.indexOf("<svg") === -1, "C-09 cockpit.js 不内联 svg 字符串");
+
+/* C-10 图标优先：顶栏动作走图标按钮（不再把 wbEditLayout/wbAddCard 当按钮文字） */
+check(/iconButton\("plus",\s*17,\s*T\("wbAddCard"\),\s*"cp-icon-btn-primary"\)/.test(COCKPIT_JS), "C-10 主 CTA 为圆形图标按钮");
+check(/iconButton\(state\.editing \? "check" : "layout"/.test(COCKPIT_JS), "C-10 编辑布局为图标按钮（切换勾选态）");
+check(COCKPIT_JS.indexOf('cp-btn-ghost') === -1 && COCKPIT_JS.indexOf('cp-btn-danger') === -1, "C-10 已移除顶栏/卡片文字按钮类");
+
 /* C-07 三语键 */
 const I18N = path.resolve(__dirname, "..", "hosts", "desktop", "i18n_dict.js");
 const sandbox = { window: {} };
@@ -117,7 +144,7 @@ const dict = sandbox.window.__bitbotI18nDict || {};
 const WB_KEYS = [
   "wbTitle", "wbGreeting", "wbGreetingSub", "wbCapsuleTracks", "wbCapsuleDecide", "wbCapsuleLearn",
   "wbViewAll", "wbViewInvest", "wbViewContent", "wbViewTrack", "wbViewLearn",
-  "wbEditLayout", "wbEditDone", "wbAddCard", "wbSpan", "wbHideCard",
+  "wbEditLayout", "wbEditDone", "wbAddCard", "wbSpan", "wbSpanNext", "wbHideCard",
   "wbEmptyTitle", "wbEmptyDesc", "wbEmptyCta", "wbPlaceholder",
   "wbTrackGoal", "wbTrackNextCheck", "wbTrackBudget", "wbNoLogs", "wbDecideEmpty", "wbLearnEmpty",
   "wbTplTrack", "wbTplMetric", "wbTplTimeline", "wbTplWatchlist", "wbTplHeat", "wbTplOpsFunnel",

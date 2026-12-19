@@ -1049,57 +1049,7 @@ const { createDeviceStore } = require("./runtime_devices");
     },
   });
 
-  methods.set("cockpit.read", {
-    write: false,
-    run: async () => {
-      const cockpit = require("./cockpit_store");
-      let c = cockpit.loadCockpit(DATA_ROOT);
-      let seeded = false;
-      if (!c.views.length && !c.widgets.length) {
-        c = cockpit.defaultSeed();
-        seeded = true;
-        /* 首读即落盘，后续写以磁盘种子为底，避免种子只活在客户端。 */
-        cockpit.saveCockpit(DATA_ROOT, c);
-      }
-      return { ok: true, cockpit: c, seeded };
-    },
-  });
-
-  methods.set("cockpit.save", {
-    write: true,
-    run: async (payload) => {
-      const cockpit = require("./cockpit_store");
-      let c = cockpit.loadCockpit(DATA_ROOT);
-      if (!c.views.length && !c.widgets.length) c = cockpit.defaultSeed();
-      const action = payload && payload.action;
-      if (action && typeof action === "object") {
-        const op = String(action.op || "");
-        switch (op) {
-          case "upsertWidget":
-            c = cockpit.upsertWidget(c, action.widget);
-            break;
-          case "removeWidget":
-            c = cockpit.removeWidget(c, action.id);
-            break;
-          case "setSpan":
-            c = cockpit.setSpan(c, action.id, action.span);
-            break;
-          case "setHidden":
-            c = cockpit.setHidden(c, action.id, action.hidden);
-            break;
-          case "appendWidgetToView":
-            c = cockpit.appendWidgetToView(c, action.id, action.viewId);
-            break;
-          default:
-            return { ok: false, error: "unknown_action", cockpit: c };
-        }
-      } else if (payload && payload.cockpit) {
-        c = payload.cockpit;
-      }
-      const saved = cockpit.saveCockpit(DATA_ROOT, c);
-      return { ok: true, cockpit: saved };
-    },
-  });
+  require("./cockpit_methods").register(methods, DATA_ROOT);
 
   methods.set("cn.status", {
     write: false,

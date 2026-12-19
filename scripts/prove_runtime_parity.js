@@ -238,7 +238,16 @@ function main() {
   const methods = new Set();
   const mre = /methods\.set\("([^"]+)"/g;
   let m;
-  while ((m = mre.exec(server))) methods.add(m[1]);
+  /* 方法表来源：runtime_server.js + 按域拆出的 hosts/shared/*_methods.js（ADR 0016 巨型文件棘轮）。 */
+  const methodSources = [server];
+  const sharedDir = path.join(REPO, "hosts", "shared");
+  for (const f of fs.readdirSync(sharedDir).sort()) {
+    if (f.endsWith("_methods.js")) methodSources.push(fs.readFileSync(path.join(sharedDir, f), "utf8"));
+  }
+  for (const src of methodSources) {
+    mre.lastIndex = 0;
+    while ((m = mre.exec(src))) methods.add(m[1]);
+  }
   check("运行时方法表读得出来", methods.size >= 30, methods.size);
 
   console.log("[2] 渲染层到底调了什么（只数调用，不数命名空间）");

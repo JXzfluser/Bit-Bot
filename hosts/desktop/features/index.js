@@ -23,5 +23,6 @@ import "./botark_dialogs.js";
 import "./botark_studio.js";
 import "./botark_newmenu.js";
 import "./botark_issue_desk.js";
+import "./botark_icons.js";
 import "./model_center.js";
 import "./cockpit.js";

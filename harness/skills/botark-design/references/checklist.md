@@ -25,6 +25,12 @@
 - [ ] 英文界面没有残留中文
 - [ ] 不出现行话（如内部字段名、状态枚举值）直接展示给用户
 
+图标（图标优先）
+- [ ] 头部 / 卡片 / 抽屉的动作用图标按钮（32px，小号 28px，`title` + `aria-label` 三语），不是一排文字胶囊
+- [ ] 卡头 / 列表行有语义图标圈（24–30px 圆形 + 5% ink 底），不是空白方块
+- [ ] 图标走 `window.__arkIcon(name, size)`，名字在 `references/icons.md` 清单里；没有在 feature 里重写 `<svg>` 字符串
+- [ ] 切换态有 `aria-pressed` / `aria-expanded` 与 `.is-on`；选中/悬停/按压颜色全走 token
+
 交互 / 动效
 - [ ] 按压 scale(.96 / 图标 .9)，hover 只变底色/文字色（.12s）
 - [ ] 进/出动画用 motion.md 的曲线与时长；有 `prefers-reduced-motion` 兜底
@@ -32,10 +38,8 @@
 - [ ] 图标按钮有 `aria-label` 与 `title`；状态有 `aria-pressed` / `aria-current` / `role=alert`
 
 验证 / 证据
-- [ ] `node harness/skills/botark-design/scripts/audit_style.js <改过的 css>` 通过（或列出豁免项）
-- [ ] `node scripts/prove_copy_contract.js`、`node scripts/prove_content_workbench.js`
-- [ ] `node scripts/prove_architecture_health.js`、`node scripts/prove_desktop_start.js`
-- [ ] 涉及内核 / 全量：`moon test`、`node scripts/gate.js --all`
+- [ ] 一条命令跑公共校验：`node harness/skills/botark-design/scripts/verify_ui.js`（audit_style + copy_contract + architecture_health + desktop_start；`--full` 追加 content_workbench / moon test / gate --all）—— 通过，或列出豁免/既有红
+- [ ] 只扫指定 CSS：`node harness/skills/botark-design/scripts/audit_style.js <改过的 css>`
 - [ ] 如改了渲染层：至少一条确定性断言 +（能拿真机时）CDP 只读证据；拿不到就如实写「未真机复验」
 
 ## 2. 审计脚本

@@ -42,6 +42,38 @@
     { type: "link", key: "wbTplLink" },
   ];
 
+  /* 图标名对应共享注册表 features/botark_icons.js（botark-design references/icons.md）。 */
+  const TYPE_ICON = {
+    track: "flag",
+    metric: "bar-chart",
+    timeline: "clock",
+    watchlist: "trend-up",
+    heat: "flame",
+    "ops-funnel": "funnel",
+    decide: "circle-check",
+    learn: "book",
+    sources: "database",
+    link: "link",
+  };
+  const VIEW_ICON = {
+    all: "layout-grid",
+    invest: "trend-up",
+    content: "file-text",
+    track: "target",
+    learn: "book",
+  };
+
+  function icon(name, size) {
+    return typeof window.__arkIcon === "function" ? window.__arkIcon(name, size) : "";
+  }
+  function iconButton(name, size, label, extraClass) {
+    const b = el("button", "cp-icon-btn" + (extraClass ? " " + extraClass : ""));
+    b.innerHTML = icon(name, size);
+    b.title = label;
+    b.setAttribute("aria-label", label);
+    return b;
+  }
+
   /* ---------------- 数据 ---------------- */
 
   async function load() {
@@ -182,8 +214,9 @@
     card.style.setProperty("--span", String(w.span || 6));
 
     const head = el("div", "cp-card-head");
-    const icon = el("span", "cp-card-icon", "");
-    head.appendChild(icon);
+    const iconWrap = el("span", "cp-card-icon");
+    iconWrap.innerHTML = icon(TYPE_ICON[w.type] || "link", 15);
+    head.appendChild(iconWrap);
     head.appendChild(el("span", "cp-card-title", w.title || T(tplKey(w.type))));
     card.appendChild(head);
 
@@ -195,9 +228,15 @@
 
     if (state.editing) {
       const foot = el("div", "cp-edit-foot");
-      const spanBtn = el("button", "cp-btn-ghost", T("wbSpan"));
+      const nextSpan = nextSpanOf(w.span);
+      const spanBtn = el("button", "cp-edit-pill");
+      spanBtn.innerHTML = icon("columns", 14);
+      spanBtn.appendChild(el("span", "cp-edit-num", String(w.span)));
+      const spanLabel = T("wbSpan") + " · " + T("wbSpanNext") + " " + nextSpan;
+      spanBtn.title = spanLabel;
+      spanBtn.setAttribute("aria-label", spanLabel);
       spanBtn.addEventListener("click", () => cycleSpan(w));
-      const hideBtn = el("button", "cp-btn-danger", T("wbHideCard"));
+      const hideBtn = iconButton("eye-off", 15, T("wbHideCard"), "cp-icon-btn-sm cp-icon-btn-danger");
       hideBtn.addEventListener("click", () => saveAction({ op: "setHidden", id: w.id, hidden: true }));
       foot.appendChild(spanBtn);
       foot.appendChild(hideBtn);
@@ -206,10 +245,13 @@
     return card;
   }
 
-  function cycleSpan(w) {
+  function nextSpanOf(span) {
     const order = [4, 6, 8, 12];
-    const next = order[(order.indexOf(w.span) + 1) % order.length];
-    saveAction({ op: "setSpan", id: w.id, span: next });
+    return order[(order.indexOf(span) + 1) % order.length];
+  }
+
+  function cycleSpan(w) {
+    saveAction({ op: "setSpan", id: w.id, span: nextSpanOf(w.span) });
   }
 
   /* ---------------- 抽屉 ---------------- */
@@ -220,16 +262,24 @@
     clear(drawer);
     const head = el("div", "cp-drawer-head");
     head.appendChild(el("span", "cp-drawer-title", T("wbAddCard")));
+    const closeBtn = iconButton("close", 15, T("settingsClose"), "cp-icon-btn-sm");
+    closeBtn.addEventListener("click", () => { state.drawer = false; render(); });
+    head.appendChild(closeBtn);
     drawer.appendChild(head);
     const list = el("div", "cp-drawer-list");
     for (const tpl of TEMPLATES) {
       const row = el("div", "cp-tpl");
-      row.appendChild(el("span", "cp-tpl-icon", ""));
+      const tplIcon = el("span", "cp-tpl-icon");
+      tplIcon.innerHTML = icon(TYPE_ICON[tpl.type] || "link", 16);
+      row.appendChild(tplIcon);
       const meta = el("div", "cp-tpl-meta");
       meta.appendChild(el("div", "cp-tpl-name", T(tpl.key)));
       row.appendChild(meta);
       list.appendChild(row);
-      const add = el("button", "cp-tpl-add", "＋");
+      const add = el("button", "cp-tpl-add");
+      add.innerHTML = icon("plus", 15);
+      add.title = T("wbAddCard") + " · " + T(tpl.key);
+      add.setAttribute("aria-label", add.title);
       add.addEventListener("click", () => addTemplate(tpl.type));
       row.appendChild(add);
     }
@@ -273,16 +323,20 @@
     topbar.appendChild(seg);
 
     const actions = el("div", "cp-top-actions");
-    const refresh = el("button", "cp-icon-btn", "↻");
-    refresh.title = "Refresh";
+    const refresh = iconButton("refresh", 16, T("csRefresh"));
     refresh.addEventListener("click", () => load().then(render));
     actions.appendChild(refresh);
 
-    const editBtn = el("button", "cp-btn-ghost", state.editing ? T("wbEditDone") : T("wbEditLayout"));
+    const editLabel = state.editing ? T("wbEditDone") : T("wbEditLayout");
+    const editBtn = iconButton(state.editing ? "check" : "layout", 16, editLabel);
+    editBtn.setAttribute("aria-pressed", state.editing ? "true" : "false");
+    if (state.editing) editBtn.classList.add("is-on");
     editBtn.addEventListener("click", () => { state.editing = !state.editing; render(); });
     actions.appendChild(editBtn);
 
-    const addBtn = el("button", "cp-btn-primary", "＋ " + T("wbAddCard"));
+    const addBtn = iconButton("plus", 17, T("wbAddCard"), "cp-icon-btn-primary");
+    addBtn.setAttribute("aria-expanded", state.drawer ? "true" : "false");
+    if (state.drawer) addBtn.classList.add("is-on");
     addBtn.addEventListener("click", () => { state.drawer = !state.drawer; render(); });
     actions.appendChild(addBtn);
     topbar.appendChild(actions);
@@ -311,7 +365,9 @@
       const empty = el("div", "cp-empty");
       empty.appendChild(el("div", "cp-empty-title", T("wbEmptyTitle")));
       empty.appendChild(el("div", "cp-empty-desc", T("wbEmptyDesc")));
-      const cta = el("button", "cp-btn-primary", T("wbEmptyCta"));
+      const cta = el("button", "cp-btn-primary");
+      cta.innerHTML = icon("plus", 15);
+      cta.appendChild(el("span", null, T("wbEmptyCta")));
       cta.addEventListener("click", () => { state.drawer = true; render(); });
       empty.appendChild(cta);
       body.appendChild(empty);

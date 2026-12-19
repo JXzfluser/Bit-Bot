@@ -7862,3 +7862,53 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 1）Phase 1 真实源适配器：内容视图接 inventory/草稿箱/已发/阅读样本，航道卡接长期事项数据源，详情抽屉与健康卡真实态。
 2）或 A25 对话富内容 Phase 0 装饰器；或本地 Agent Phase 0 只读探测。
 
+## 第 216 轮（2026-12-19）图标优先落地 + botark-design Skill 整合：驾驶舱文字胶囊改图标按钮、共享图标注册表、cockpit 方法拆出、verify_ui 一站式校验
+
+- 上一轮完成情况：第 215 轮（`9ff238d6`）A29 驾驶舱 Phase 0 落应用（`cockpit_store.js` + `ipc/cockpit.js` + `features/cockpit.js/.css` + 三语 36 键 + `prove_cockpit` 31/0），但顶栏三个动作是文字胶囊、卡头/抽屉模板图标是空方块。
+- 当前最大阻塞：用户明确要求「能用图标的尽可能用图标，而不是一大堆文字按钮」「完善 skill（整合的使用便捷性更好）」——驾驶舱首屏观感与 BotArk Sand 的图标优先铁律不一致，且 botark-design Skill 校验命令分散、图标规则缺失；更长的阻塞仍是驾驶舱 Phase 1 真实数据源。
+- 本轮目标：① 新建共享线性图标注册表 `window.__arkIcon`；② 驾驶舱顶栏/卡头/编辑态/抽屉/空态 CTA 全面图标化（导航段控仍用文字 tab）；③ `runtime_server.js` 里的 cockpit 两方法拆到 `cockpit_methods.js` 回血行数；④ botark-design Skill 补 `icons.md`、铁律 9「图标优先」、`verify_ui.js` 一条命令校验并对已知环境红标 ⚠ 并列名；⑤ `prove_cockpit` 加 C-09/C-10 锁死图标契约；⑥ CDP 亮/暗/英文 + 抽屉/加卡复验；全量门禁与记录提交。
+
+### 需求评审（产品经理视角）
+- 候选 A（选中）：驾驶舱图标化 + Skill 图标规则与校验整合。用户价值高（首屏观感、少文字噪音、后续所有 feature 有统一图标来源）；证据强（215 截图空图标圈/文字胶囊、用户原话）；成本中低（独立 feature + 新共享模块）；风险低（返回字符串 SVG，不改既有 DOM id/监听）；可验证（`prove_cockpit` C-09/C-10 + CDP computed）。
+- 候选 B（未选）：驾驶舱 Phase 1 SourceRegistry 真实源 —— 依赖内容工作台/长期事项数据契约梳理，成本高，本轮让位于用户直接点名的 A。
+- 候选 C（未选）：模型 Phase 1 WorkBuddy/豆包/千问账号型授权 —— 需 OAuth/套餐 endpoint 证据，未就绪。
+- 架构评审：图标做成共享前端注册表（`features/botark_icons.js`，IIFE 挂 `window.__arkIcon`/`window.__arkIconNames`），不改 `app_main.js`；cockpit 主进程方法从 `runtime_server.js` 迁出到 `hosts/shared/cockpit_methods.js`（`register(methods, dataRoot)`），`prove_runtime_parity` 改为同时扫 `hosts/shared/*_methods.js`；Skill 侧 `verify_ui.js` 只调用既有 prove 脚本，不复制断言；已知环境红用 `KNOWN_ENV_REDS` 白名单并如实标 ⚠。
+
+### 任务拆分与改动
+- `hosts/desktop/features/botark_icons.js`（新）：`window.__arkIcon(name,size)` → `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" round cap/join aria-hidden="true" focusable="false">`；约 55 个线性图标（plus/close/check/refresh/pencil/layout/columns/eye-off/eye/trash/search/settings/more/send/mic/clip/copy/download/chevron-*/arrow-right/sparkles/bell/calendar/folder/file-text/image/video/music/code/table/layout-grid/trend-up/target/book/flag/circle-check/bar-chart/clock/flame/funnel/database/link 等）；未知名字回 `circle` 兜底。
+- `hosts/desktop/features/cockpit.js`：`TYPE_ICON`（10 类型→图标名）、`VIEW_ICON`、`icon()`、`iconButton(n,s,label,extraClass)`（`.cp-icon-btn` + svg + title + aria-label）；顶栏三动作改图标钮（刷新；编辑布局切换 check/layout + `aria-pressed` + `.is-on`；加卡片 plus 主钮 + `aria-expanded`）；卡头 `.cp-card-icon` 放类型图标；编辑态 footer 改 `.cp-edit-pill`（columns 图标 + 宽度数字，title「宽度 · 下一档 N」）+ `.cp-icon-btn-sm.cp-icon-btn-danger`(eye-off, title 隐藏)；抽屉头加关闭图标钮、模板行 `.cp-tpl-icon` 放类型图标、`.cp-tpl-add` 改 plus 图标钮、空态 CTA 加 plus；段控五个视图保留文字（导航标签）。新增三语键 `wbSpanNext`（下一档/下一檔/next）。`nextSpanOf()` 复用 span 循环。
+- `hosts/desktop/features/cockpit.css`：`.cp-icon-btn` 32px 圆钮（flex 居中、hover `--ark-hover`、active scale(.9)、`.is-on` `--ark-active`、sm 28px、primary accent 底 `var(--accent-ink)`、danger hover bad 10%）；`.cp-btn-primary` inline-flex gap 6 带 svg；删 `.cp-btn-ghost`/`.cp-btn-danger`；`.cp-card-icon` 26px 圆 5% ink 底居中；`.cp-tpl-icon` 30px 同法；`.cp-edit-pill`/`.cp-edit-num`；`.cp-drawer-head` space-between；`.cp-tpl-add` flex 居中 + hover 18% accent。`audit_style` 0。
+- `hosts/shared/cockpit_methods.js`（新）：从 `runtime_server.js` 迁出 `cockpit.read`/`cockpit.save` 注册（`module.exports.register(methods, dataRoot)`）；`runtime_server.js` 改 1 行 `require("./cockpit_methods").register(methods, DATA_ROOT);`（4521→4471 行，215 前为 4469）。`scripts/prove_runtime_parity.js` 扫描改为同时读 `hosts/shared/*_methods.js`，恢复 15/0。
+- `scripts/prove_cockpit.js`：C-09 图标注册表（导出、svg 外壳、10 类型映射齐全且在册、cockpit.js 直接调用图标在册、无内联 `<svg>`）；C-10 图标按钮契约（顶栏主 CTA/编辑布局为图标钮、已删文字胶囊类），共 PASS=40 FAIL=0。
+- Skill `harness/skills/botark-design/`：新建 `references/icons.md`（图标优先铁律、注册表用法、图标清单表、图标按钮 CSS 基线、自查清单）；`SKILL.md` 加快速路径 3 步、铁律 9「图标优先」、门禁改 `verify_ui.js --full`、参考文件补 icons.md/verify_ui.js；`references/components.md` 图标节与 IconButton 节补图标优先/注册表；`references/checklist.md` 加「图标（图标优先）」4 条与 verify_ui 条目；新建 `scripts/verify_ui.js`（audit_style + prove_copy_contract + prove_architecture_health + prove_desktop_start；`--full` 追加 prove_content_workbench / moon test / gate --all；AH-05 仅基线失败与 `KNOWN_ENV_REDS=["prove_gp96_progress"]` 命中时标 ⚠ 并列名，不阻塞但如实展示）。
+- `hosts/desktop/features/index.js` 在 model_center 前 `import "./botark_icons.js"`；`hosts/desktop/index.html` 升 `cockpit.css?v=20261220b`、`features/index.js?v=20261220g`。
+
+### 验证结果（如实记录）
+| 检查 | 结果 |
+| --- | --- |
+| `prove_cockpit.js` | PASS=40 FAIL=0（含 C-09/C-10） |
+| `prove_runtime_server.js` | PASS=295 FAIL=0 |
+| `prove_runtime_parity.js` | PASS=15 FAIL=0 |
+| `prove_copy_contract.js` | PASS=16 FAIL=0 |
+| `verify_ui.js --full` | PASS 7/7，EXIT=0；⚠2 条已知：`prove_architecture_health` 仅 AH-05（`runtime_server.js 4472 > 4437`、`app_main.js 25990 > 25932`，并行/历史基线，非本轮可解）、`gate --all` 71/72 唯一红 `prove_gp96_progress`（缺密钥，既有环境红） |
+| `eval_wechat.js --all` | EVAL PASS |
+| `harness_audit.js` | PASS=47 FAIL=0 |
+| `check_harness.js` | PASS=128 FAIL=0 |
+| `moon test` | 460/460 通过 |
+| `gate.js --all` | 71/72；唯一红 `prove_gp96_progress`（缺密钥，既有） |
+| CDP 真机复验（9333，重启主进程加载新 `cockpit_methods.js`） | 亮色：顶栏 3 个 `.cp-icon-btn`（刷新/编辑布局/加卡片，含 svg、无文字、aria/title 三语正确）；4 张卡卡头图标齐全；段控 5 项文字。编辑态：编辑布局变勾 + `is-on` + `aria-pressed=true`，4 卡 footer 宽度 pill（「6」、title「宽度 · 下一档 8」、含 svg）+ eye-off 隐藏钮。抽屉：open、关闭钮 title「关闭」含 svg、10 模板全部含类型图标与加号 svg；点「热点追踪」加号 → 新卡带 flame 图标入当前视图；点关闭 → 抽屉合、加卡片 `aria-expanded=false`。暗色与英文：图标描边可读、无裸色问题；英文 aria 标签 Refresh / Edit layout / Add card，段控与卡标题英文。测后恢复 light / zh-CN 并清运行期种子文件。截图 `/tmp/216-cockpit-light.png`、`/tmp/216-cockpit-edit.png`、`/tmp/216-cockpit-drawer.png`、`/tmp/216-cockpit-dark.png`、`/tmp/216-cockpit-en.png`。 |
+
+### 产物路径
+`hosts/desktop/features/botark_icons.js`、`hosts/desktop/features/cockpit.js`、`hosts/desktop/features/cockpit.css`、`hosts/desktop/features/index.js`、`hosts/desktop/index.html`、`hosts/desktop/i18n_dict.js`、`hosts/shared/cockpit_methods.js`、`hosts/shared/runtime_server.js`、`scripts/prove_cockpit.js`、`scripts/prove_runtime_parity.js`、`harness/skills/botark-design/SKILL.md`、`harness/skills/botark-design/references/icons.md`、`references/components.md`、`references/checklist.md`、`harness/skills/botark-design/scripts/verify_ui.js`；走查报告 A30 行、本日志、`auto-iterate-backlog.md`；截图 `/tmp/216-cockpit-{light,edit,drawer,dark,en}.png`。
+
+### 未完成项
+- 驾驶舱 Phase 1 SourceRegistry（内容视图接 inventory/草稿箱/已发/阅读样本、航道卡接长期事项、详情抽屉、健康卡真实态）；Phase 2 `cockpit.*` Bot 工具 + 「交给 Bot」；Phase 3 模板包/快照/本地 Agent 分工。
+- 其他 feature 仍各自内联 `<svg>`（`botark_studio.js`、`botark_shell_nav.js`、`botark_newmenu.js`、`botark_sidebar.js`、`botark_info_panel.js`、`botark_room_inspector.js`、`botark_article_card.js`、`command_palette.js` 等），尚未迁移到共享 `window.__arkIcon`。
+- 种子航道示例内容（goal/里程碑/budget）仍是中文种子串（用户自建卡保留自填标题），随 Phase 1 接真实源再本地化。
+- 模型 Phase 1 WorkBuddy/豆包/千问账号型授权、Phase 2 本地 OpenAI 兼容出口、Phase 3 熔断/冷却/脱敏；211 A25 对话富内容 Phase 0 装饰器；212 本地 Agent Phase 0；A18 续（右抽屉/设置面板头部 Sand 化、`e2e_modal_computed.mjs` 旧断言）；需求状态/动作文案三语化；内容工作台内部卡片 token 对齐；`prove_gp96_progress` 缺密钥红；AH-05 巨型文件基线。
+
+### 下一轮建议
+1）驾驶舱 Phase 1 SourceRegistry 第一步：先定内容/航道真实数据源契约，落「内容」视图卡接草稿箱/已发真实计数与列表，详情抽屉打开真实条目（无真实数据时保持诚实空态）。
+2）或把余下 feature 内联 `<svg>` 分批迁到 `window.__arkIcon`（每批用 `verify_ui.js` 一条命令校验，`prove_cockpit` 思路加静态断言）。
+3）或 A25 对话富内容 Phase 0 装饰器；或模型 Phase 1 账号型授权。
+
