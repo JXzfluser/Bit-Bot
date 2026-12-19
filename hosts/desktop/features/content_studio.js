@@ -98,14 +98,19 @@
     return gaps;
   }
 
-  function classifyReadiness(llm, wx, inv) {
+  function classifyReadiness(llm, wx, inv, opts) {
+    const options = opts || {};
+    const dryRun = Boolean(wx && wx.config && wx.config.dry_run);
     const rows = ((inv && inv.items) || []).filter((x) => x.state !== "removed");
+    if (options.boardAvailable === false) {
+      return { state: "unavailable", gaps: ["setup_status"], boardAvailable: false, dryRun, ready: false };
+    }
     const llmOk = llm && llm.ok !== false && llm.key_configured && llm.provider_id && llm.model;
     const wxOk = wx && wx.ok !== false && wx.config && wx.config.appid_set && wx.config.secret_set;
-    if (!llmOk) return { state: "setup-model", gaps: llmGapKeys(llm), dryRun: Boolean(wx && wx.config && wx.config.dry_run), ready: false };
-    if (!wxOk) return { state: "setup-channel", gaps: wxGapKeys(wx), dryRun: Boolean(wx && wx.config && wx.config.dry_run), ready: false };
-    if (!rows.length) return { state: "empty-content", gaps: ["content_empty"], dryRun: Boolean(wx && wx.config && wx.config.dry_run), ready: false };
-    return { state: "ready", gaps: [], dryRun: Boolean(wx && wx.config && wx.config.dry_run), ready: true };
+    if (!llmOk) return { state: "setup-model", gaps: llmGapKeys(llm), boardAvailable: true, dryRun, ready: false };
+    if (!wxOk) return { state: "setup-channel", gaps: wxGapKeys(wx), boardAvailable: true, dryRun, ready: false };
+    if (!rows.length) return { state: "empty-content", gaps: ["content_empty"], boardAvailable: true, dryRun, ready: false };
+    return { state: "ready", gaps: [], boardAvailable: true, dryRun, ready: true };
   }
 
   async function callWithTimeout(fn, ms) {
@@ -119,7 +124,8 @@
   async function loadReadiness() {
     const llm = await callWithTimeout(window.bitbot && typeof window.bitbot.llmStatus === "function" ? () => window.bitbot.llmStatus() : null, 1200);
     const wx = await callWithTimeout(window.bitbot && window.bitbot.wx && typeof window.bitbot.wx.status === "function" ? () => window.bitbot.wx.status() : null, 1200);
-    state.readiness = classifyReadiness(llm, wx, state.inv);
+    const boardAvailable = Boolean(state.board && state.inv);
+    state.readiness = classifyReadiness(llm, wx, state.inv, { boardAvailable });
     state.readiness.raw = { llm: llm && { ok: llm.ok, provider_id: llm.provider_id, model: llm.model, key_configured: llm.key_configured }, wx: wx && { ok: wx.ok, config: wx.config } };
     return state.readiness;
   }
@@ -271,6 +277,7 @@
       llm_provider: "csSetupGapLlmProvider",
       llm_model: "csSetupGapLlmModel",
       wx_status: "csSetupGapStatus",
+      setup_status: "csSetupGapStatus",
       wx_appid: "csSetupGapWxAppid",
       wx_secret: "csSetupGapWxSecret",
       content_empty: "csSetupGapContentEmpty",
@@ -281,7 +288,9 @@
   function setupPrimaryAction() {
     const r = state.readiness;
     if (!r) return;
-    if (r.state === "setup-model") {
+    if (r.state === "unavailable") {
+      loadAndRender(true);
+    } else if (r.state === "setup-model") {
       close();
       setTimeout(() => { const btn = document.querySelector("#model-entry"); if (btn) btn.click(); }, 120);
     } else if (r.state === "setup-channel") {
@@ -309,11 +318,12 @@
     if (r.dryRun) gaps.appendChild(el("li", "cs-setup-gap", T("csSetupDryRun")));
     card.appendChild(gaps);
     const acts = el("div", "cs-actions cs-setup-actions");
-    const primary = el("button", "cs-btn cs-btn-primary", T({
+    const primaryKey = {
       "setup-model": "csSetupModelAction",
       "setup-channel": "csSetupChannelAction",
       "empty-content": "csTodayWrite",
-    }[r.state] || "csRefresh"));
+    }[r.state] || "csRefresh";
+    const primary = el("button", "cs-btn cs-btn-primary", T(primaryKey));
     primary.type = "button";
     primary.addEventListener("click", setupPrimaryAction);
     const refresh = el("button", "cs-btn", T("csRefresh"));
@@ -864,6 +874,7 @@
     close,
     refresh: () => loadAndRender(true),
     state: () => ({ open: state.open, tab: state.tab, selectedId: state.selectedId, inv: state.inv, readiness: state.readiness }),
+    debug: { classifyReadiness, llmGapKeys, wxGapKeys },
   };
   window.__bbOpenContentStudio = openStudio;
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => { setTimeout(maybeBootOpen, 0); });

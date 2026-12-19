@@ -6023,3 +6023,37 @@ check_harness            128/0
   - 工作台模块仍有部分旧展示文案通过 `el(..., "中文")` 拼接，残留三语债务已在 P2 backlog。
   - 既有 `app_main.js` 行数红项未拆；`data/`、`site/`、其他桌面脏文件仍按边界未暂存、未提交。
 - 下一轮建议：176c 做首启三态空数据根夹具与 CDP 复验：构造缺模型、缺公众号、无稿件三条真实链路，确认卡片文案、缺项、主 CTA 与跳转；再补工作台内两步配置入口或明确引导到既有设置页。随后回到发布闭环：草稿箱 → 复制正文 → 后台发表 → 回执/阅读回填联动。
+
+## 第 177 轮（2026-12-19）：readiness 夹具与看板不可用诚实态
+
+- 三行结论：上一轮已把首启 readiness 三态配置卡接入工作台并提交 `e5497844`；本轮补确定性夹具，把模型/公众号/无稿件/ready/看板不可用五类分类钉进门禁，并修正“看板未读到却被误判成无稿件”的诚实性问题。当前最大阻塞仍是两步内联配置表单与真实空数据根链路尚未逐条真机复验；本轮目标是先用可回归的 VM 夹具收口分类优先级与失败态，避免首启接口未就绪时给新用户错误引导。
+- 需求评审（产品视角）：
+  1. **readiness 分类夹具 + 不可用诚实态**：用户价值高（接口/看板未读到时应说“暂时读不到，可刷新”，不能冒充“还没有稿件”；三态缺项需要可回归验证），证据来自第 174 轮规格 AR-02/AR-04、第 176 轮 B113 与 backlog P0-2；成本中低、风险可控，本轮优先执行。
+  2. **两步内联配置表单**：用户价值高，但需要写模型 Key、公众号 AppID/Secret 的配置 IPC 与错误回执，风险高于本轮夹具收口；留后续轮。
+  3. **发布闭环与质量闸**：链路长，跨复制正文、后台发表、回执/阅读回填与审稿回流，不在本轮铺。
+- 本轮任务拆分：
+  - 目标：把纯 readiness 分类从页面闭包中暴露到调试 seam；覆盖模型缺失优先于公众号缺失、公众号缺失、无稿件、ready、看板不可用；看板不可用走刷新主动作，不回退到无稿件文案。
+  - 输入：`docs/product/first-run-setup-spec.md`、`content_studio.js`、`prove_content_workbench.js`、第 176 轮真机 readiness 记录、ADR 0016。
+  - 输出：`hosts/desktop/features/content_studio.js` 分类参数与 unavailable 状态/动作；`scripts/prove_content_workbench.js` B114 VM 夹具；`hosts/desktop/index.html` 工作台 ESM 缓存版本 `20261219d`。
+  - 验收：B114 断言五类状态、优先级、缺项键与不回显密钥；真机刷新后 ready 本机仍显示 `boardAvailable=true`、`gaps=[]`、事实卡 6/3/2/1；不新增同步 IPC、不引入 Python 运行时、不继续膨胀既有巨型文件。
+- 具体改动：
+  1. `hosts/desktop/features/content_studio.js`：`classifyReadiness` 增加 `opts.boardAvailable`；看板/稿件未读到时返回 `unavailable` 与 `setup_status`，不再误判 `empty-content`；`loadReadiness` 传入 `boardAvailable`；unavailable 主动作刷新重拉；`setup_status` 接入缺项文案映射；`window.__bitbotContentStudio.debug` 暴露分类器与缺口键函数供夹具回归。
+  2. `scripts/prove_content_workbench.js`：新增 B114。用最小 DOM 假件在 Node VM 加载工作台模块，覆盖缺模型、缺公众号、无稿件、ready、看板不可用五类样例；断言模型优先于公众号、缺项键齐全、ready 无缺口，且序列化结果不含真实密钥/Token。
+  3. `hosts/desktop/index.html`：`features/index.js` 缓存版本升到 `20261219d`，确保渲染层新分类与调试 seam 在真机刷新后生效。
+  4. 真机 UX/UI 复验：CDP 刷新渲染层后读取 `window.__bitbotContentStudio.state()`；`hasDebug=true`，`readiness.state=ready`、`boardAvailable=true`、`gaps=[]`、`dryRun=false`；模型 `deepseek-chat` 已配置，公众号 AppID 掩码 `••••7cd1`，Secret 不回显；今天屏事实卡为 6 已进微信草稿箱 / 3 本机已排版 / 2 本周已发布 / 1 阅读样本；截图 `/tmp/cs-177-today.png`。
+- 验证：
+  - `node scripts/eval_wechat.js --all`：EVAL PASS；public 20/20、heldback 5/5。
+  - `node scripts/harness_audit.js`：PASS=47 FAIL=0。
+  - `node scripts/check_harness.js`：PASS=128 FAIL=0。
+  - `PATH="$HOME/.moon/bin:$PATH" moon test`：460/460 通过。
+  - `node scripts/prove_copy_contract.js`：PASS=16 FAIL=0。
+  - `node scripts/prove_content_workbench.js`：pass=154 fail=0（B113/B114 通过）。
+  - `node scripts/prove_runtime_parity.js`：PASS=15 FAIL=0，未接调用点 0。
+  - `PATH="$HOME/.moon/bin:$PATH" node scripts/gate.js --all`：69/69 条门禁通过。
+  - `prove_app_identity` 36/0；`prove_desktop_start` 12/0；`prove_architecture_health` 22/1，唯一红项仍是既有 `hosts/desktop/app_main.js` 25982 > 25932（AH-05），本轮未碰。
+- 未完成 / 失败如实记录：
+  - B114 是 Node VM 确定性夹具，覆盖分类逻辑；缺模型、缺公众号、无稿件三条真实干净启动链路还没用临时空数据根在真机 CDP 逐条复验。
+  - 模型 Key、公众号 AppID/Secret 仍复用既有设置/连接表单，工作台内两步内联配置尚未落地；配置卡若只指向精简外壳下隐藏入口，可达性仍需下一轮验证。
+  - 工作台残留旧展示文案仍有 `el(..., "中文")` 拼接，三语债务保留在 P2 backlog。
+  - 既有 `app_main.js` 行数红项未拆；`data/`、`site/`、其他桌面脏文件仍按边界未暂存、未提交。
+- 下一轮建议：176c 搭临时空数据根与可注入只读状态，在真机 CDP 复现缺模型/缺公众号/无稿件三态，核对卡片文案、缺项、主 CTA 与入口跳转；随后再评估工作台内两步配置是否需要新写配置 IPC。

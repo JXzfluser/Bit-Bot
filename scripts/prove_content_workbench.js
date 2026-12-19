@@ -8,6 +8,7 @@
 const fs = require("fs");
 const path = require("path");
 const http = require("http");
+const vm = require("vm");
 const { spawnSync } = require("child_process");
 
 const REPO = path.resolve(__dirname, "..");
@@ -1777,7 +1778,7 @@ function cdpUp() {
   const setupCss = fs.readFileSync(path.join(REPO, "hosts/desktop/features/content_studio.css"), "utf8");
   const dict = fs.readFileSync(path.join(REPO, "hosts/desktop/i18n_dict.js"), "utf8");
   const wired = /llmStatus\(\)/.test(studio) && /window\.bitbot\.wx\.status/.test(studio)
-    && /classifyReadiness\(llm, wx, inv\)/.test(studio) && /renderSetup\(body\)/.test(studio)
+    && /classifyReadiness\(llm, wx, [^,]+, \{ boardAvailable \}\)/.test(studio) && /renderSetup\(body\)/.test(studio)
     && /setupPrimaryAction\(\)/.test(studio);
   const actions = /#model-entry/.test(studio) && /#app-rail-apps|#connect-apps-btn/.test(studio)
     && /startWriting\(\)/.test(studio);
@@ -1794,6 +1795,90 @@ function cdpUp() {
     ok("B113 首启配置空态接线齐：只读模型/公众号状态，模型/公众号/无稿件三态卡片，入口复用既有按钮，三语键齐全");
   } else {
     bad("B113", JSON.stringify({ wired, actions, style, dictReady, noSecret, missingKeys: keys.filter((k) => !(dict.match(new RegExp(k + ":", "g")) || []).length === 3) }));
+  }
+}
+
+/* ── B114 · 首启 readiness 夹具三态（第 177 轮）────────────────────────── */
+{
+  /* 用最小 DOM 假件把工作台模块装进 VM：不依赖浏览器，也不改真实配置。
+     夹具钉住规格里的优先级：模型 → 公众号 → 无稿件；运行时/看板读不到时
+     不能误判成“没有稿件”，必须落到 unavailable 诚实态。 */
+  const studioPath = path.join(REPO, "hosts/desktop/features/content_studio.js");
+  const studioSrc = fs.readFileSync(studioPath, "utf8");
+  const fakeEl = (tag) => ({
+    tagName: String(tag || "div").toUpperCase(),
+    className: "",
+    textContent: "",
+    title: "",
+    hidden: false,
+    dataset: {},
+    attrs: {},
+    children: [],
+    classList: { toggle() {}, add() {}, remove() {} },
+    appendChild(child) { this.children.push(child); return child; },
+    setAttribute(k, v) { this.attrs[k] = String(v); },
+    addEventListener() {},
+    querySelector() { return null; },
+    querySelectorAll() { return []; },
+    contains() { return false; },
+    scrollIntoView() {},
+  });
+  const sandbox = {
+    console,
+    setTimeout: () => 0,
+    clearTimeout: () => {},
+    Date,
+    Event: function Event() {},
+    document: {
+      readyState: "complete",
+      addEventListener() {},
+      getElementById() { return null; },
+      querySelector() { return null; },
+      querySelectorAll() { return []; },
+      createElement: fakeEl,
+      body: { contains() { return false; }, appendChild() {} },
+    },
+  };
+  sandbox.window = {
+    __bitbotHumanBoard: {},
+    bitbot: null,
+    t: (key) => key,
+    addEventListener() {},
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(studioSrc, sandbox, { filename: "content_studio.js" });
+  const studio = sandbox.window.__bitbotContentStudio;
+
+  if (!studio || !studio.debug || typeof studio.debug.classifyReadiness !== "function") {
+    bad("B114", "content studio debug classifier missing");
+  } else {
+    const llmReady = { ok: true, key_configured: true, provider_id: "deepseek", model: "deepseek-chat" };
+    const wxReady = { ok: true, config: { appid_set: true, secret_set: true, dry_run: false } };
+    const invReady = { items: [{ id: "a", state: "draft_box" }] };
+    const missingLlm = { ok: true, key_configured: false, provider_id: "", model: "" };
+    const missingWx = { ok: true, config: { appid_set: false, secret_set: false, dry_run: false } };
+
+    const modelFirst = studio.debug.classifyReadiness(missingLlm, missingWx, { items: [] }, { boardAvailable: true });
+    const channel = studio.debug.classifyReadiness(llmReady, missingWx, { items: [] }, { boardAvailable: true });
+    const empty = studio.debug.classifyReadiness(llmReady, wxReady, { items: [] }, { boardAvailable: true });
+    const ready = studio.debug.classifyReadiness(llmReady, wxReady, invReady, { boardAvailable: true });
+    const unavailable = studio.debug.classifyReadiness(llmReady, wxReady, null, { boardAvailable: false });
+
+    const modelOk = modelFirst.state === "setup-model"
+      && modelFirst.gaps.includes("llm_key") && modelFirst.gaps.includes("llm_provider") && modelFirst.gaps.includes("llm_model")
+      && !modelFirst.gaps.includes("wx_appid");
+    const channelOk = channel.state === "setup-channel" && channel.gaps.includes("wx_appid") && channel.gaps.includes("wx_secret");
+    const emptyOk = empty.state === "empty-content" && empty.gaps.includes("content_empty");
+    const readyOk = ready.state === "ready" && ready.gaps.length === 0 && ready.ready === true;
+    const unavailableOk = unavailable.state === "unavailable" && unavailable.gaps.includes("setup_status") && unavailable.ready === false;
+    const serialized = JSON.stringify({ modelFirst, channel, empty, ready, unavailable });
+    const noSecret = !/appsecret|token=|"secret"\s*:|"secretValue"\s*:/i.test(serialized);
+
+    if (modelOk && channelOk && emptyOk && readyOk && unavailableOk && noSecret) {
+      ok("B114 首启 readiness 夹具覆盖模型/公众号/无稿件/ready/看板不可用；模型优先于公众号，缺件不回显密钥");
+    } else {
+      bad("B114", JSON.stringify({ modelFirst, channel, empty, ready, unavailable, noSecret }));
+    }
   }
 }
 
