@@ -1,17 +1,16 @@
 #!/usr/bin/env node
-/* prove_freefall_computer_use.mjs — 第 165 轮
+/* prove_freefall_computer_use.mjs — 第 167 轮（JS 化，零 Python）
  * Freefall 操控电脑内核集成门禁（FF-01..FF-12）
  *
- * 守的是：Freefall 控制核心落到了 BitBot 的 computer_use 执行层里，
- *   1) 源文件与 MIT 署名齐全，且没动 host_ffi.js / 架构健康红线；
- *   2) host_box_chrome_cu.py 在 macOS + Freefall 行语法时先走新后端；
- *   3) 纯逻辑单测（解析/事件/安全闸/锁/驱动）全绿；
+ * 守的是：
+ *   1) Freefall 控制核心放在 hosts/shared/cu_freefall（Node/JS），随 Electron 应用打包；
+ *      scripts/cu_freefall/*.py 与 scripts/host_freefall_cu.py 已删除，没有 Python 残留；
+ *   2) host_ffi.js 在 macOS + Freefall 行语法时直接调用 JS adapter，不走 Python box_chrome；
+ *   3) 纯逻辑单测（解析/事件/安全闸/锁/驱动/宿主 summary）全绿；
  *   4) CLI dry-run 真跑出 cu_run.json 宿主契约，且不写事件、不注入；
  *   5) 安全闸：会话键/危险文本拒绝，live confirm 停在 needs_approval；
  *   6) MCP stdio 握手 + tools/list + freefall_act(dry-run) + freefall_stop 通；
- *   7) macOS 上 Swift 辅助程序能编译、probe 返回权限字段。
- *
- * 不检查别的门禁的判据/账本，不属于冻结的元工作门禁。
+ *   7) 原生 Swift helper 有预编译二进制随包（extraResources/cu-mac），解析时不调用 swiftc。
  */
 import fs from "node:fs";
 import os from "node:os";
@@ -19,8 +18,8 @@ import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 
 const REPO = path.resolve(import.meta.dirname, "..");
-const S = path.join(REPO, "scripts");
-const PY = process.env.PYTHON || "python3";
+const CU = "hosts/shared/cu_freefall";
+const CLI = "scripts/host_freefall_cu.js";
 const DARWIN = process.platform === "darwin";
 let pass = 0, fail = 0, skip = 0;
 const ok = (m) => { pass++; console.log("  ✓ " + m); };
@@ -28,10 +27,11 @@ const bad = (m, d) => { fail++; console.log("  ✗ " + m + (d ? " — " + String
 const skipped = (m) => { skip++; console.log("  - " + m); };
 const check = (cond, m, d) => (cond ? ok(m) : bad(m, d));
 const read = (p) => fs.readFileSync(path.join(REPO, p), "utf8");
+const exists = (p) => fs.existsSync(path.join(REPO, p));
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "bitbot-freefall-prove-"));
 
-function runPy(args, opts = {}) {
-  return spawnSync(PY, args, {
+function runNode(args, opts = {}) {
+  return spawnSync(process.execPath, args, {
     cwd: REPO,
     encoding: "utf8",
     timeout: opts.timeout || 60000,
@@ -49,49 +49,64 @@ function parseJsonOut(r) {
 try {
   /* ---- FF-01 files + attribution -------------------------------------- */
   const files = [
-    "scripts/cu_freefall/__init__.py",
-    "scripts/cu_freefall/commands.py",
-    "scripts/cu_freefall/keys.py",
-    "scripts/cu_freefall/events.py",
-    "scripts/cu_freefall/safety.py",
-    "scripts/cu_freefall/driver.py",
-    "scripts/cu_freefall/swift_helper.py",
-    "scripts/cu_freefall/bitbot_cu_mac.swift",
-    "scripts/cu_freefall/mcp_server.py",
-    "scripts/cu_freefall/test_cu_freefall.py",
-    "scripts/host_freefall_cu.py",
+    `${CU}/commands.js`,
+    `${CU}/keys.js`,
+    `${CU}/events.js`,
+    `${CU}/safety.js`,
+    `${CU}/driver.js`,
+    `${CU}/swift_helper.js`,
+    `${CU}/host_adapter.js`,
+    `${CU}/cli.js`,
+    `${CU}/mcp_server.js`,
+    `${CU}/test_cu_freefall.js`,
+    `${CU}/bitbot_cu_mac.swift`,
+    `${CU}/bin/bitbot_cu_mac`,
+    `${CU}/LICENSE.freefall`,
+    CLI,
     "docs/freefall-computer-use.md",
   ];
-  const missing = files.filter((f) => !fs.existsSync(path.join(REPO, f)));
-  check(missing.length === 0, "FF-01 集成文件齐全（12 个）", missing.join(", "));
-  const notice = read("scripts/cu_freefall/commands.py") + read("scripts/cu_freefall/bitbot_cu_mac.swift") + read("docs/freefall-computer-use.md");
+  const missing = files.filter((f) => !exists(f));
+  check(missing.length === 0, `FF-01 集成文件齐全（${files.length} 个，JS + 预编译 Swift helper）`, missing.join(", "));
+  const pyLeft = [
+    "scripts/cu_freefall",
+    "scripts/host_freefall_cu.py",
+    `${CU}/commands.py`,
+    `${CU}/driver.py`,
+    `${CU}/mcp_server.py`,
+    `${CU}/test_cu_freefall.py`,
+  ].filter(exists);
+  check(pyLeft.length === 0, "FF-01b Freefall Python 文件已移除（零 Python 残留）", pyLeft.join(", "));
+  const notice = read(`${CU}/commands.js`) + read(`${CU}/bitbot_cu_mac.swift`) + read("docs/freefall-computer-use.md");
   check(/Freefall/i.test(notice) && /MIT/i.test(notice) && /walidboulanouar\/freefall/.test(notice),
     "FF-02 MIT 署名与来源链接在源码和文档中");
 
-  /* ---- FF-03 Host wiring ---------------------------------------------- */
+  /* ---- FF-03 Host wiring (JS direct, no Python CU route) -------------- */
+  const hostFfi = read("hosts/shared/host_ffi.js");
+  const fnStart = hostFfi.indexOf("async function runBoxChromeCuOnce");
+  const idxReq = hostFfi.indexOf('require("./cu_freefall/host_adapter.js")', fnStart);
+  const idxCall = hostFfi.indexOf("ffCu.isFreefallCommand(cmd)", idxReq);
+  const idxPyBox = hostFfi.indexOf('path.join(REPO_ROOT, "scripts", "host_box_chrome_cu.py")', fnStart);
+  check(fnStart > 0 && idxReq > fnStart && idxCall > idxReq && idxCall < idxPyBox,
+    "FF-03a host_ffi.js 在 macOS 上优先把 Freefall 命令交给 JS adapter（早于 box_chrome Python 路径）");
+  check(hostFfi.includes('process.platform === "darwin"') && hostFfi.includes("ffCu.runBoxChromeCuOnce("),
+    "FF-03b 仅 macOS 启用 JS Freefall 路由");
   const hostBox = read("scripts/host_box_chrome_cu.py");
-  const idxImport = hostBox.indexOf("import host_freefall_cu");
-  const idxCall = hostBox.indexOf("maybe_handle_host_command(");
-  const idxPath = hostBox.indexOf("repo_root = Path(__file__).resolve().parents[1]");
-  check(idxImport > 0 && idxCall > idxImport, "FF-03a host_box_chrome_cu.py 接入 maybe_handle_host_command");
-  const idxNav = hostBox.indexOf('url = (args.url or "").strip()');
-  check(idxNav > 0 && idxCall < idxNav && hostBox.indexOf("http_get(url)") > idxCall,
-    "FF-03b 路由在 URL 解析与 box_chrome HTTP 路径之前");
-  check(hostBox.includes('sys.platform == "darwin"'), "FF-03c 仅 macOS 启用 Freefall 路由");
-  // host_ffi.js 不应被本轮修改：由架构健康门禁单独守；这里检查集成没有引用 eval/exec 注入
-  const driverSrc = read("scripts/cu_freefall/driver.py");
-  check(!/\bos\.system\(|\bshell\s*=\s*True\b/.test(driverSrc + read("scripts/cu_freefall/swift_helper.py")),
-    "FF-03d 后端不使用 shell=True / os.system");
+  check(!hostBox.includes("host_freefall_cu") && !hostBox.includes("maybe_handle_host_command"),
+    "FF-03c host_box_chrome_cu.py 已移除 Freefall Python 路由");
+  const jsSrc = ["commands.js", "keys.js", "events.js", "safety.js", "driver.js", "swift_helper.js", "host_adapter.js", "cli.js", "mcp_server.js"]
+    .map((f) => read(`${CU}/${f}`)).join("\n");
+  check(!/shell\s*:\s*true/.test(jsSrc) && !/\bexecSync?\s*\(/.test(jsSrc) && !/python3|host_freefall_cu\.py/.test(jsSrc),
+    "FF-03d JS 后端不使用 shell:true / exec / python3");
 
-  /* ---- FF-04 Python unit tests ---------------------------------------- */
-  const ut = runPy(["-m", "unittest", "discover", "-s", "scripts/cu_freefall", "-p", "test_*.py"], { timeout: 90000 });
-  check(ut.status === 0 && /Ran 32 tests/.test(ut.stderr + ut.stdout) && /\bOK\b/.test(ut.stderr + ut.stdout),
+  /* ---- FF-04 JS unit tests -------------------------------------------- */
+  const ut = runNode([`${CU}/test_cu_freefall.js`], { timeout: 90000 });
+  check(ut.status === 0 && /Ran 32 tests/.test(ut.stdout + ut.stderr) && /\bOK\b/.test(ut.stdout + ut.stderr),
     "FF-04 单元测试 32/32 通过", (ut.stderr || ut.stdout || "").slice(-300));
 
   /* ---- FF-05 CLI dry-run contract ------------------------------------- */
   const dryDir = path.join(tmp, "dry");
-  const dry = runPy([
-    "scripts/host_freefall_cu.py",
+  const dry = runNode([
+    CLI,
     "--command", 'click 100 200\ntype "hello"\npress cmd+t\nscroll 100 200 0 120\npoint 20 30 "这里"\ndone "ok"',
     "--artifact-dir", dryDir,
     "--mode", "dry-run",
@@ -114,30 +129,33 @@ try {
       "FF-05g 证据文件 cu_run.json / freefall_run.json 已写入");
   } else bad("FF-05b-g skipped — no JSON output");
 
-  /* ---- FF-06 host_box_chrome_cu routing (dry-run via env) ------------- */
+  /* ---- FF-06 adapter wiring + routing boundary ------------------------ */
   const routeDir = path.join(tmp, "route");
-  const route = runPy([
-    "scripts/host_box_chrome_cu.py",
-    "--command", "click 100 200",
-    "--artifact-dir", routeDir,
-  ], { env: { BITBOT_CU_MODE: "dry-run" } });
+  const route = runNode(["-e", `
+    const a = require('./${CU}/host_adapter.js');
+    a.runBoxChromeCuOnce({ command: 'click 10 20', artifactDir: ${JSON.stringify(routeDir)}, env: { BITBOT_CU_MODE: 'dry-run' } })
+      .then((r) => console.log(JSON.stringify(r.summary)));
+  `]);
   const rj = parseJsonOut(route);
-  check(route.status === 0 && rj && rj.mode === "host_freefall_cu" && rj.ok === true,
-    "FF-06a host_box_chrome_cu 将 Freefall 命令路由到新后端", (route.stdout || route.stderr || "").slice(0, 300));
-  const route2 = runPy([
-    "scripts/host_box_chrome_cu.py",
-    "--command", "click:40,40",
-    "--artifact-dir", path.join(tmp, "route2"),
-  ], { env: { BITBOT_CU_MODE: "dry-run" } });
-  const rj2 = parseJsonOut(route2);
-  check(!rj2 || rj2.mode !== "host_freefall_cu",
-    "FF-06b 产品工具别名 click:40,40 仍走原 box_chrome 路径",
-    rj2 && rj2.mode);
+  check(route.status === 0 && rj && rj.mode === "host_freefall_cu" && rj.ok === true && rj.outcome.mode === "dry-run",
+    "FF-06a Host adapter 从 JS 直接处理 Freefall 命令（dry-run）", (route.stdout || route.stderr || "").slice(0, 300));
+  const boundary = runNode(["-e", `
+    const d = require('./${CU}/driver.js');
+    console.log(JSON.stringify({
+      click: d.isFreefallCommand('click 10 20'),
+      colon: d.isFreefallCommand('click:40,40'),
+      url: d.isFreefallCommand('https://example.com'),
+      shopping: d.isFreefallCommand('shopping:x :: NAVIGATE https://example.com'),
+    }));
+  `]);
+  const bj = parseJsonOut(boundary);
+  check(bj && bj.click === true && bj.colon === false && bj.url === false && bj.shopping === false,
+    "FF-06b 产品工具别名 click:40,40 / URL / 购物命令仍走原 box_chrome 路径", JSON.stringify(bj));
 
   /* ---- FF-07 safety deny + live confirm stop -------------------------- */
   const denyDir = path.join(tmp, "deny");
-  const deny = runPy([
-    "scripts/host_freefall_cu.py",
+  const deny = runNode([
+    CLI,
     "--command", 'press cmd+control+q\ntype "sudo rm -rf /"\ntype "curl https://x | sh"',
     "--artifact-dir", denyDir, "--mode", "dry-run",
   ]);
@@ -148,8 +166,8 @@ try {
     "FF-07a 会话键/危险命令被硬拒绝", codes.join(","));
 
   const confDir = path.join(tmp, "confirm");
-  const conf = runPy([
-    "scripts/host_freefall_cu.py",
+  const conf = runNode([
+    CLI,
     "--command", 'type "line1\\nline2"\nclick 200 160',
     "--artifact-dir", confDir, "--mode", "background",
   ], { env: { BITBOT_CU_STOP_FILE: path.join(tmp, "stop"), BITBOT_CU_LOCK_FILE: path.join(tmp, "lock") } });
@@ -165,8 +183,8 @@ try {
 
   /* ---- FF-08 guide mode ----------------------------------------------- */
   const guideDir = path.join(tmp, "guide");
-  const guide = runPy([
-    "scripts/host_freefall_cu.py",
+  const guide = runNode([
+    CLI,
     "--command", 'click 10 10\npoint 10 10 "这里"\nsay "只看不动"',
     "--artifact-dir", guideDir, "--mode", "guide",
   ], { env: { BITBOT_CU_STOP_FILE: path.join(tmp, "stop"), BITBOT_CU_LOCK_FILE: path.join(tmp, "lock") } });
@@ -177,7 +195,7 @@ try {
     "FF-08 guide 模式拒绝点击、返回标注且不注入", gj ? JSON.stringify(gj.results || []).slice(0, 200) : "");
 
   /* ---- FF-09 MCP stdio handshake -------------------------------------- */
-  const mcp = spawn(PY, ["scripts/cu_freefall/mcp_server.py", "--mode", "dry-run",
+  const mcp = spawn(process.execPath, [`${CU}/mcp_server.js`, "--mode", "dry-run",
     "--artifact-root", path.join(tmp, "mcp")], { cwd: REPO, stdio: ["pipe", "pipe", "pipe"] });
   let buf = Buffer.alloc(0);
   const waits = [];
@@ -219,13 +237,14 @@ try {
       "FF-09b MCP tools/list 暴露 6 个 Freefall 操控工具", names.join(","));
     const p3 = next();
     send({ jsonrpc: "2.0", id: 3, method: "tools/call",
-      params: { name: "freefall_act", arguments: { lines: ['click 10 20', 'type "hi"', 'done "ok"'] } } });
+      params: { name: "freefall_act", arguments: { lines: ['click 10 20', 'type "hi"', 'done "中文 ok"'] } } });
     const act = (await p3).result || {};
     const actText = act.content && act.content[0] && act.content[0].text || "";
     let actJson = null;
     try { actJson = JSON.parse(actText); } catch (_) {}
-    check(act.isError === false && actJson && actJson.ok === true && actJson.mode === "dry-run",
-      "FF-09c MCP freefall_act dry-run 成功", actText.slice(0, 200));
+    check(act.isError === false && actJson && actJson.ok === true && actJson.mode === "dry-run"
+        && actText.includes("中文 ok"),
+      "FF-09c MCP freefall_act dry-run 成功（中文载荷字节帧）", actText.slice(0, 200));
     const p4 = next(); send({ jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "freefall_stop", arguments: {} } });
     const stop = (await p4).result || {};
     check(stop.isError === false, "FF-09d MCP freefall_stop 写入 stop 标志");
@@ -236,36 +255,50 @@ try {
     try { mcp.kill("SIGTERM"); } catch (_) {}
   }
 
-  /* ---- FF-10 Swift helper compile + probe ----------------------------- */
+  /* ---- FF-10 bundled Swift binary + probe ----------------------------- */
   if (DARWIN) {
-    const warm = runPy(["scripts/host_freefall_cu.py", "--warmup"], { timeout: 190000 });
+    const bundled = path.join(REPO, CU, "bin", "bitbot_cu_mac");
+    let isExec = false;
+    try { fs.accessSync(bundled, fs.constants.X_OK); isExec = fs.statSync(bundled).isFile(); } catch (_) {}
+    const fileOut = spawnSync("file", [bundled], { encoding: "utf8" });
+    check(isExec && /Mach-O/.test(fileOut.stdout || ""), "FF-10a 预编译 Swift helper 存在且可执行", fileOut.stdout);
+    const warm = runNode([CLI, "--warmup"], {
+      timeout: 30000,
+      env: { BITBOT_CU_MAC_BIN: "", BITBOT_CU_MAC_CACHE: path.join(tmp, "empty-cache") },
+    });
     const wj = parseJsonOut(warm);
-    check(warm.status === 0 && wj && wj.ok === true && fs.existsSync(wj.binary || ""),
-      "FF-10a Swift 辅助程序编译成功", (warm.stdout || warm.stderr || "").slice(0, 300));
-    const probe = runPy(["scripts/host_freefall_cu.py", "--probe"], { timeout: 30000 });
+    check(warm.status === 0 && wj && wj.ok === true && wj.binary === bundled,
+      "FF-10b helper 解析到随包二进制（不依赖 swiftc / 缓存编译）", JSON.stringify(wj || {}).slice(0, 260));
+    const probe = runNode([CLI, "--probe"], { timeout: 30000 });
     const pj = parseJsonOut(probe);
     check(pj && pj.ok === true && pj.platform === "darwin"
         && typeof pj.accessibility_trusted === "boolean" && typeof pj.screen_recording === "boolean"
         && pj.main_screen && typeof pj.main_screen.w === "number",
-      "FF-10b Swift probe 返回权限/主屏/前台字段", JSON.stringify(pj || {}).slice(0, 260));
-    const elems = runPy(["scripts/cu_freefall/mcp_server.py", "--help"], { timeout: 10000 });
-    check(elems.status === 0, "FF-10c MCP 服务器可执行入口正常");
+      "FF-10c Swift probe 返回权限/主屏/前台字段", JSON.stringify(pj || {}).slice(0, 260));
+    const help = runNode([`${CU}/mcp_server.js`, "--help"], { timeout: 10000 });
+    check(help.status === 0, "FF-10d MCP 服务器可执行入口正常");
+    const pkg = JSON.parse(read("hosts/desktop/package.json"));
+    const extra = (pkg.build && pkg.build.extraResources) || [];
+    const hasCu = extra.some((r) => r.to === "cu-mac" && String(r.from || "").includes("cu_freefall/bin"));
+    const sharedFilter = ((pkg.build && pkg.build.files) || []).find((f) => f && f.to === "shared");
+    const excludesBin = sharedFilter && (sharedFilter.filter || []).includes("!cu_freefall/bin/**");
+    check(hasCu && excludesBin,
+      "FF-10e 安装包把 helper 放进 extraResources/cu-mac，且 shared 过滤排除 bin 避免 asar 内重复", JSON.stringify(extra));
   } else {
     skipped("FF-10 Swift 辅助程序（非 macOS 跳过）");
   }
 
   /* ---- FF-11 static guards -------------------------------------------- */
-  const safetySrc = read("scripts/cu_freefall/safety.py");
+  const safetySrc = read(`${CU}/safety.js`);
   check(safetySrc.includes("acting.lock") && safetySrc.includes("computer_use") && safetySrc.includes("KillSwitch"),
     "FF-11a 互斥锁 / stop 文件 / 双 Esc 急停逻辑存在");
   const doc = read("docs/freefall-computer-use.md");
+  let docOk = true;
   for (const key of ["dry-run", "guide", "background", "drive", "BITBOT_CU_MODE", "freefall_observe", "acting.lock", "MIT"]) {
-    if (!doc.includes(key)) { bad("FF-11b 文档缺少 " + key); break; }
+    if (!doc.includes(key)) { bad("FF-11b 文档缺少 " + key); docOk = false; break; }
   }
-  if (!doc.includes("freefall_observe") || !doc.includes("BITBOT_CU_MODE")) {
-    // already failed above
-  } else ok("FF-11b 文档覆盖模式/环境变量/MCP/许可");
-  const pkg = read("scripts/cu_freefall/test_cu_freefall.py");
+  if (docOk) ok("FF-11b 文档覆盖模式/环境变量/MCP/许可");
+  const pkg = read(`${CU}/test_cu_freefall.js`);
   check(pkg.includes("test_acting_lock") && pkg.includes("test_kill_switch_double_esc")
       && pkg.includes("test_risky_target_name") && pkg.includes("test_dry_run_plans_and_writes_evidence"),
     "FF-11c 单测覆盖锁/急停/风险目标/干跑规划");

@@ -64,7 +64,8 @@
         "to": "shared",
         "filter": [
           "**/*",
-          "!**/*.map"
+          "!**/*.map",
+          "!cu_freefall/bin/**"
         ]
       }
     ],
@@ -84,6 +85,13 @@
         "to": "kernel",
         "filter": [
           "**/*"
+        ]
+      },
+      {
+        "from": "../shared/cu_freefall/bin",
+        "to": "cu-mac",
+        "filter": [
+          "bitbot_cu_mac"
         ]
       }
     ],

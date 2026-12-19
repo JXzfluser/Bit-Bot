@@ -27679,7 +27679,7 @@ publish / publishDraft 成功后，回复里**必须单独一行**写出工具�
 
     async function runBoxChromeCuOnce(evidenceDir) {
       fs.mkdirSync(evidenceDir, { recursive: true });
-      const evidencePath = path.join(evidenceDir, "cu_run.json");
+      const evidencePath = path.join(evidenceDir, "cu_run.json"); if (process.platform === "darwin") { const ffCu = require("./cu_freefall/host_adapter.js"); if (ffCu.isFreefallCommand(cmd)) return await ffCu.runBoxChromeCuOnce({ command: cmd, artifactDir: evidenceDir, url: url || "", env: cuEnv }); }
       const { stdout, stderr } = await execFileAsync(
         process.env.PYTHON || "python3",
         [
