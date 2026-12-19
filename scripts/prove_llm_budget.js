@@ -130,7 +130,7 @@ async function main() {
   const preloadSrc = fs.readFileSync(path.join(PROJECT_ROOT, "hosts/desktop/preload.js"), "utf8");
   const htmlSrc = readUiSource(PROJECT_ROOT);
   check(mainSrc.includes('ipcMain.handle("bitbot:llm:budget"'), "T13 budget IPC exists");
-  check(preloadSrc.includes("budget: () => ipcRenderer.invoke(\"bitbot:llm:budget\")"), "T14 preload exposes usage.budget");
+  check(preloadSrc.includes('budget: () => invoke("bitbot:llm:budget")'), "T14 preload exposes usage.budget");
   check(htmlSrc.includes('id="st-budget"') && htmlSrc.includes("refreshBudget") && htmlSrc.includes("budgetNoPrice"), "T15 usage tab renders budget without inventing USD");
 
   stub.server.close();

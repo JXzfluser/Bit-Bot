@@ -15,6 +15,28 @@
 const path = require("path");
 const { spawnSync } = require("child_process");
 
+/* 工具链口径（D-022）：用能编这棵树的 moon（≥0.1.20261207），旧版会把新语法报成
+   「X does not implement trait Eq/Debug」的 172 个假错误。矩阵里的 .sh 会 source
+   scripts/moon_env.sh 选版本；但 JS 门禁里 spawn 的 run_moon_turn.js 只认 MOON_BIN /
+   PATH 上的 moon ⇒ 本机 PATH 若是旧版，prove_gp96_progress 会红成「源码坏了」。
+   这里复用 moon_env.sh 的同一份选法，把选中的 moon 写进子进程的 MOON_BIN（调用方已指定就不动）。 */
+function moonBinEnv() {
+  if (process.env.MOON_BIN) return { MOON_BIN: process.env.MOON_BIN };
+  try {
+    const helper = path.join(__dirname, "moon_env.sh");
+    if (!require("fs").existsSync(helper)) return {};
+    const r = spawnSync(
+      "bash",
+      ["-c", 'BITBOT_MOON_QUIET=1 . "$1" >/dev/null 2>&1; bitbot_use_moon >/dev/null 2>&1 && printf "%s" "$BITBOT_MOON_BIN"', "bash", helper],
+      { encoding: "utf8", timeout: 5000 },
+    );
+    const bin = String(r.stdout || "").trim();
+    return bin ? { MOON_BIN: bin } : {};
+  } catch (_) {
+    return {};
+  }
+}
+
 const GATES = {
   prove_copy_contract: "prove_copy_contract.js",
   prove_room_relay: "prove_room_relay.js",
@@ -96,6 +118,10 @@ const GATES = {
   prove_issue_desk: "prove_issue_desk.js",
   prove_runtime_async_issue: "prove_runtime_async_issue.js",
   prove_assistant_pack: "prove_assistant_pack.js",
+  /* 思考 / 推理热插拔（第 160 轮）：provider 声明 → active.json → env 三层优先级与
+     payload 形状（enable_thinking / reasoning_effort / reasoning / thinking / payload）。
+     新加的门必须进这张表或 CI，否则 prove_gate_ratchet GR1 当场红（上一轮漏登记被它抓到）。 */
+  prove_llm_thinking: "prove_llm_thinking.js",
 };
 
 function main() {
@@ -122,6 +148,7 @@ function main() {
         env: (() => {
           const out = {};
           for (const [k, v] of Object.entries(process.env)) if (!/^BITBOT_/.test(k)) out[k] = v;
+          Object.assign(out, moonBinEnv());
           return out;
         })(),
       });
@@ -154,7 +181,11 @@ function main() {
     return 2;
   }
   const script = path.join(__dirname, file);
-  const r = spawnSync(process.execPath, [script], { encoding: "utf8", timeout: 300000 });
+  const r = spawnSync(process.execPath, [script], {
+    encoding: "utf8",
+    timeout: 300000,
+    env: Object.assign({}, process.env, moonBinEnv()),
+  });
   if (r.stdout) process.stdout.write(r.stdout);
   if (r.stderr) process.stderr.write(r.stderr);
   return Number(r.status || 0);

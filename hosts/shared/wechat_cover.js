@@ -299,6 +299,10 @@ function renderCover(opt) {
       [
         "--headless=new",
         "--disable-gpu",
+        /* 受限环境（容器 / CI / 本机沙箱）里不带它 Chrome 直接起不来：
+           sandbox initialization failed: Operation not permitted ⇒ 出图恒失败。
+           与 scripts/wx_cards.js 的 headless 截图参数保持一致（本页只渲本地生成的 HTML）。 */
+        "--no-sandbox",
         "--hide-scrollbars",
         "--no-first-run",
         "--no-default-browser-check",

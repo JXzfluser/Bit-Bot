@@ -27,6 +27,8 @@
 const fs = require("fs");
 const path = require("path");
 const { renderMobileConsole } = require("../hosts/shared/mobile_console");
+const { readUiSource } = require("./lib_ui_source");
+const { readMainSource } = require("./lib_main_source");
 
 let pass = 0;
 let fail = 0;
@@ -126,8 +128,10 @@ check("M14 浏览器按设备配对、签名发回合",
 
 /* M15 桌面弹窗给得出「浏览器远程页」地址：只改 /m 而不给入口，等于手机端没有门。
    地址必须同源于 pairing.state（console_url），不能在页面里手拼 127.0.0.1。 */
-const deskHtml = fs.readFileSync(path.join(__dirname, "..", "hosts", "desktop", "index.html"), "utf8");
-const deskMain = fs.readFileSync(path.join(__dirname, "..", "hosts", "desktop", "main.js"), "utf8");
+/* 第 151/154 轮起界面主脚本搬到 app_main.js + features/，主进程 handler 拆到 ipc/*.js
+   ⇒ 按「界面源合并文本 / 主进程合并文本」断言（第 161 轮跟锚点，不读单个文件）。 */
+const deskHtml = readUiSource(path.join(__dirname, ".."));
+const deskMain = readMainSource(path.join(__dirname, ".."));
 check("M15 桌面弹窗给出浏览器远程页地址",
   /console_url:\s*\(publicBase \|\| base\)/.test(deskMain) &&
   /id="mc-console-copy"/.test(deskHtml) &&

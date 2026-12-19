@@ -219,7 +219,7 @@ async function main() {
     const quitBlock = q0 >= 0 && q1 > q0 ? src.slice(q0, q1) : "";
     const anchors = [
       [src, "relayHandoff: () => currentRelayHandoff(),", "RB-09 四栏接线"],
-      [src, "const started = await cnInbound.start();", "RB-09 拿住 started"],
+      [src, "started = await cnInbound.start();", "RB-09 拿住 started"],
       [src, "syncRelayBoxRegistration(started)", "RB-09 登记接 started"],
       [src, "mode: cfg.mode,", "RV-12 mode 传入"],
       [src, "startRelayConfigWatch(started);", "RH-10 观察器启动"],

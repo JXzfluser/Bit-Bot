@@ -384,8 +384,8 @@ function cdpUp() {
   if ((b2.north || {}).reads_value === 320 && f2.reads_value === 320 && /阅读 320/.test(f2.strip_headline)) {
     ok("B18 回填后条子带实际阅读数（「阅读 320」），不只会说「有回填」");
   } else bad("B18", JSON.stringify({ north: b2.north, v: f2.reads_value, head: f2.strip_headline }));
-  if ((b2.north || {}).reads_n === 1 && f2.level === 3 && !f2.needs_reads && /价值回填/.test(f2.level_label)) {
-    ok("B6 填进阅读数：north 读到样本，条子翻到「价值回填」且不再要数字");
+  if ((b2.north || {}).reads_n === 1 && f2.level === 3 && !f2.needs_reads && /已回填阅读/.test(f2.level_label)) {
+    ok("B6 填进阅读数：north 读到样本，条子翻到「已回填阅读」且不再要数字");
   } else bad("B6", JSON.stringify({ north: b2.north, level: f2.level, needs: f2.needs_reads, label: f2.level_label }));
 
   const b3 = Object.assign({}, b2, { north: Object.assign({}, b2.north, { latest_published: { id: "pub1", title: "pub1" } }) });
@@ -1556,7 +1556,8 @@ function cdpUp() {
   const noFake = !r1.constraints.some((c) => /留言全为 0/.test(c))
     && r1.unfilled.length === 3
     && r1.pending.length === 1 && r1.pending[0].remain_h === 41
-    && /未填的不当 0/.test(r1.markdown) && /数据窗口未到 1 篇/.test(r1.markdown)
+    && /（未填的不当 0）/.test(r1.markdown) && /读数还在涨：1 篇不参与判断/.test(r1.markdown)
+    && /刚发出不足 48 小时/.test(r1.markdown)
     && /\| a \| - \| 1 \| 未填 \| 未填 \| 未填 \|/.test(r1.markdown);
   /* 人真填了「留言 0」才该出那条约束。 */
   pipe.recordMetrics("a", { read: 30, share: 2, comment: 0, new_followers: 1 });
@@ -1584,10 +1585,10 @@ function cdpUp() {
   const board = pipe.statusBoard();
   const felt = feltLoopView(board);
   const copy = workbenchStripCopy(board);
-  const dataOk = felt.window_state === "waiting" && felt.window_chip === "数据窗口 41h"
-    && /还有 41 小时/.test(felt.window_line)
-    && /还在长/.test(felt.strip_headline)
-    && copy.windowChip === "数据窗口 41h" && Boolean(copy.windowLine);
+  const dataOk = felt.window_state === "waiting" && felt.window_chip === "还在涨 · 41h"
+    && /发出约 41 小时/.test(felt.window_line) && /还会长/.test(felt.window_line)
+    && /刚发还在涨/.test(felt.strip_headline)
+    && copy.windowChip === "还在涨 · 41h" && Boolean(copy.windowLine);
 
   const html = readUiSource(REPO);
   const css = fs.readFileSync(path.join(REPO, "hosts/desktop/ui_components.css"), "utf8");
@@ -1597,7 +1598,7 @@ function cdpUp() {
     && /\.wb-window/.test(css) && /data-state="due"/.test(css)
     && (html.match(/wbWindowSoon:/g) || []).length === 3
     && /wbWindowNote/.test(html);
-  if (dataOk && wired) ok("B106 条子靠右一颗「数据窗口 41h」真文本胶囊（不只在 hover），三语齐");
+  if (dataOk && wired) ok("B106 条子靠右一颗「还在涨 · 41h」真文本胶囊（不只在 hover），三语齐");
   else bad("B106", JSON.stringify({ felt: { s: felt.window_state, chip: felt.window_chip, line: felt.window_line, head: felt.strip_headline }, copy: { chip: copy.windowChip, line: copy.windowLine }, wired }));
 }
 

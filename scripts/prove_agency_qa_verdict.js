@@ -18,6 +18,7 @@ const path = require("path");
 
 const REPO = path.resolve(__dirname, "..");
 const { readUiSource } = require("./lib_ui_source");
+const { readMainSource } = require("./lib_main_source");
 let pass = 0, fail = 0;
 const ok = (m) => { pass++; console.log("  ✓ " + m); };
 const bad = (m, d) => { fail++; console.log("  ✗ " + m + (d ? " — " + String(d).slice(0, 200) : "")); };
@@ -270,7 +271,9 @@ if (/room-qa-card\.is-pass/.test(css) && /room-qa-card\.is-fail/.test(css) && /w
 
   /* ===== 第 137 轮（第八轮走查 G-05 / G-06 / G-07） ===== */
   const ccJs = fs.readFileSync(path.join(REPO, "hosts/desktop/command_center.js"), "utf8");
-  const mainJs = fs.readFileSync(path.join(REPO, "hosts/desktop/main.js"), "utf8");
+  /* 第 154~159 轮起 handler / 守护逻辑按域拆到 ipc/*.js ⇒ 读主进程合并源（main.js + ipc/*.js），
+     否则「代码搬了家」会被读成「断言退化了」（第 161 轮跟锚点）。 */
+  const mainJs = readMainSource(REPO);
   const hbMod = require(path.join(REPO, "hosts/shared/wechat_human_board.js"));
   const rnMod = require(path.join(REPO, "hosts/shared/routine_name.js"));
 
@@ -323,7 +326,9 @@ if (/room-qa-card\.is-pass/.test(css) && /room-qa-card\.is-fail/.test(css) && /w
     && /window\.__bbOpenRoutineSheet = openRoutineSheet/.test(html)
     && /id="routine-sheet"/.test(html) && /rs-group/.test(html) && /routinePlainNameOf\(r\)/.test(html);
   const daemonWarn = /daemonWarnOff: "定时任务没开启，任务不会按时跑"/.test(html) && /daemonWarnTurnOn: "一键开启"/.test(html) && /t\("daemonWarnOff"\)/.test(html)
-    && /st\.desktop_sweep === true/.test(html) && /desktop_sweep: Boolean\(desktopSweepTimer\)/.test(mainJs)
+    && /st\.desktop_sweep === true/.test(html)
+    && /hasDesktopSweep: \(\) => Boolean\(desktopSweepTimer\)/.test(mainJs)
+    && /desktop_sweep: Boolean\(ctx\.hasDesktopSweep\(\)\)/.test(mainJs)
     && /ensureRoutineDaemon\(\{ manual: true \}\)/.test(mainJs)
     && /window\.__bbRenderDaemonWarn = renderDaemonWarn/.test(html)
     && /window\.__bbRenderDaemonWarn\(document\.getElementById\("cmd-daemon-warn"\)\)/.test(ccJs)
@@ -398,7 +403,7 @@ if (/room-qa-card\.is-pass/.test(css) && /room-qa-card\.is-fail/.test(css) && /w
     && /let turnText = String\(text \|\| ""\)/.test(mainJs);
   const sessionsJs = fs.readFileSync(path.join(REPO, "hosts/desktop/sessions.js"), "utf8");
   const evPersist = /row\.evidence = \{ items: evItems, count: evItems\.length \}/.test(sessionsJs);
-  const mainJsEv = fs.readFileSync(path.join(REPO, "hosts/desktop/main.js"), "utf8");
+  const mainJsEv = readMainSource(REPO);
   const evIpc = /bitbot:sessions:append[\s\S]{0,1400}evidence: \{[\s\S]{0,400}kind: String\(it\.kind/.test(mainJsEv);
   const evUi = /function renderMsgEvidence\(rowEl, ev\)/.test(html)
     && /if \(m\.role !== "user" && m\.evidence\) renderMsgEvidence\(restoredRow, m\.evidence\)/.test(html)
@@ -643,7 +648,7 @@ if (/room-qa-card\.is-pass/.test(css) && /room-qa-card\.is-fail/.test(css) && /w
      重试不重复落用户消息；回执状态单一、失败块对齐；看稿预览不被清单压住；
      「先跟 Bit Bot 单聊」落到通用助手会话。 */
   try {
-    const mainJs144 = fs.readFileSync(path.join(REPO, "hosts/desktop/main.js"), "utf8");
+    const mainJs144 = readMainSource(REPO);
     const compCss = fs.readFileSync(path.join(REPO, "hosts/desktop/ui_components.css"), "utf8");
     const i04Main = /const retryOf = !!\(opts && opts\.retryOf\)/.test(mainJs144)
       && /if \(!retryOf\) toStore\.push\(userRow\)/.test(mainJs144)

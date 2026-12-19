@@ -176,8 +176,8 @@ readUiSource(REPO);
     done: [{ id: "a" }],
     north: { published_this_week: 1, reads_n: 12 },
   });
-  if (f.level === 3 && !f.needs_reads && /价值回填/.test(f.level_label) && /阅读回填/.test(f.strip_headline)) {
-    ok("F12 有阅读样本：L3 换「价值回填」，不再要数字");
+  if (f.level === 3 && !f.needs_reads && /已回填阅读/.test(f.level_label) && /阅读回填/.test(f.strip_headline)) {
+    ok("F12 有阅读样本：L3 换「已回填阅读」，不再要数字");
   } else bad("F12", JSON.stringify({ level: f.level, label: f.level_label, head: f.strip_headline }));
 }
 

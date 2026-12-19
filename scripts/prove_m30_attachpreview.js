@@ -67,7 +67,7 @@ chipCss
   : bad("chip rendering logic missing");
 
 /bitbot:attachments:preview/.test(mainJs) &&
-  /preview: \(p\) => ipcRenderer\.invoke\("bitbot:attachments:preview"/.test(preloadJs)
+  /preview: \(p\) => invoke\("bitbot:attachments:preview"/.test(preloadJs)
   ? ok("IPC bitbot:attachments:preview + preload attachments.preview 已暴露")
   : bad("preview IPC missing");
 

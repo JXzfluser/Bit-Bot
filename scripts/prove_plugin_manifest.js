@@ -125,7 +125,7 @@ function main() {
   const preload = fs.readFileSync(path.join(ROOT, "hosts/desktop/preload.js"), "utf8");
   const pluginKeys = (preload.match(/^  plugins: \{/gm) || []).length;
   check(pluginKeys === 1, "T26 preload has one plugins namespace", String(pluginKeys));
-  check(/manifest:\s*\{/.test(preload) && /list:\s*\(\)\s*=>\s*ipcRenderer\.invoke\("bitbot:plugins"/.test(preload), "T27 preload keeps MCP list and adds manifest.list");
+  check(/manifest:\s*\{[\s\S]{0,120}list:\s*\(\)\s*=>\s*invoke\("bitbot:plugins",\s*\{\s*op:\s*"list"\s*\}\)/.test(preload), "T27 preload keeps MCP list and adds manifest.list");
   const mainSrc = readMainSource(ROOT);
   check(mainSrc.includes('ipcMain.handle("bitbot:plugins:pick"'), "T28 directory picker IPC exists");
   const html = readUiSource(ROOT);

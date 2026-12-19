@@ -362,6 +362,45 @@ scripts/start-desktop.sh
     `prove_production_provider` rc=2 NEEDS_LIVE、`prove_agent_loop_product_wire` MoonBit
     LooseDailyKind Eq 编译错。
 
+### 已修复（第 161 轮：门禁减脂与存量红分诊）
+
+37. **门禁树减脂**：`scripts/gate_tiers.json` 升到 v7，清单 288 → **325 条**
+    （323 非退役 + 2 退役），补登记 37 条（36 条契约门 + `prove_llm_thinking` +
+    `prove_architecture_health` + `prove_session_context_continuity`）；
+    `runner_helpers` 增 `scripts/e2e_shell_ready.mjs`。接线口径扩展：`scripts/gate.js`
+    的 `GATES` 表登记视同「有人跑」，共享 helper 不计门形状文件/孤门；
+    `prove_session_context_continuity` 接入矩阵 L3 `G-154` 条件段（缺内核诚实 SKIP）。
+    孤门 37 → **0**，未登记 `prove_*` 38 → **0**；
+    `gate.js` 入口 67 → **68**（增 `prove_llm_thinking`）。
+    元门禁复核：`gate_roster_check` 7/0、`prove_gate_ratchet` 260 条全部有归属、
+    `prove_anchor_coverage` 8/0。
+38. **门禁工具链与防残留**：`gate.js` 通过 `moon_env.sh` 的 `bitbot_use_moon`
+    选出新 moon（`0.1.20261207`）并经 `MOON_BIN` 传给子进程（PATH 上旧版
+    `0.1.20261012` 会产生 173 个 `#derive` 假错）；`prove_llm_provider_catalog` /
+    `prove_room_relay` 的变异体与负向对照临时文件补 `exit` + 信号钩子清理，
+    `.gitignore` 增 `.tmp_pc_mutant*`，删除 4 个残留文件。
+39. **存量红分诊与断言跟随**：`docs/qa/gate-triage.md` 逐条记录 25 条存量红的
+    根因分类与处置（gate-criterion / environment / data-hygiene / doc-ledger），
+    不为了变绿改产品行为。主要包括：读源统一改 `readUiSource` / `readMainSource`
+    （`prove_mobile_console`、`prove_runtime_parity`、`prove_arch_deepen`、
+    `prove_m29_roomchat`）；preload 统一 `invoke(...)` helper 形态跟锚
+    （`prove_llm_budget`、`prove_plugin_manifest`、`prove_m21_trust`、
+    `prove_m30_attachpreview`、`prove_gp93_links`）；文案与渲染路径漂移跟锚
+    （`prove_felt_loop`、`prove_content_workbench`、`prove_sidebar_summary`、
+    `prove_agency_qa_verdict`、`prove_m21_trust`、`prove_gp93_links`）；
+    `prove_publish_handoff_ops` 重写为 `mkdtemp` + `BITBOT_DATA_ROOT` 隔离 fixture，
+    不再被真实 `data/` 污染；`wechat_cover.js` 的 Chrome 参数补 `--no-sandbox`
+    解决受限沙箱截图 EPERM；`prove_sandbox_secrets` SK6 在 `ps` EPERM 时退回
+    pid 文件 + `kill(pid, 0)` 判活。
+40. **契约层与账本收口**：`prove_contract_layer.mjs` 非 `.mbt` 消费者只认严符号
+    （修掉 `remaining` 等裸方法名别名误判），`docs/qa/contract-layer.md` 重生成
+    （63 文件 / 7,051 行）；`docs/qa/product-readiness.md` 摘要与清单重生成
+    （用户可达 28 · 部分可达 12 · 仅测试可达 78 · 内核接线未逐条点名 116 · 合计 234）。
+41. **全量复核**：`node scripts/gate.js --all` **68/68 全绿**（约 55s）；
+    `prove_architecture_health` 23/0，行数基线未上调。存量红分诊明细见
+    `docs/qa/gate-triage.md`；L1 矩阵的已知红台账 `scripts/known_red_ledger.json`
+    本轮未改，二者分别对账。
+
 ### 尚未修复 / 后续路线
 
 #### P0（下一迭代优先）
@@ -418,6 +457,7 @@ scripts/start-desktop.sh
 ## 4. 验证命令
 
 ```bash
+node scripts/gate.js --all          # 68 条全量门禁（含元门禁/契约门）
 node scripts/prove_architecture_health.js
 node scripts/prove_app_identity.js
 node scripts/prove_desktop_start.js

@@ -183,6 +183,6 @@
     "prove_window_bridge"
   ],
   "exempt": {
-    "prove_session_context_continuity": "需要编译好的 native 内核（BITBOT_KERNEL_BIN）和本机 stub 供应商，属 L2 真实链路证据；不在 L1 全量门禁里跑，由本轮报告记录 pass=5 fail=0。纯函数部分已由 prove_session_identity 进门禁。"
+    "prove_session_context_continuity": "需要编译好的 native 内核（_build/native/release/build/cmd/desktop_turn/desktop_turn.*）和本机 stub 供应商跑真链路，不属 L1 快速集；第 161 轮已接入矩阵 L3 的 G-154 条件段（内核没编译时诚实 SKIP，SKIP ≠ PASS）。纯函数部分已由 prove_session_identity 进门禁。"
   }
 }

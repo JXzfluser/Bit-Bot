@@ -110,7 +110,7 @@ async function main() {
     ? ok("GP-99 提交处理器不写 composer、不调用 bitbot:turn")
     : bad("GP-99 handler leakage", "submit handler touches composer or turn");
 
-  /submit: \(payload\) => ipcRenderer\.invoke\("bitbot:secrets:submit"/.test(preload)
+  /submit: \(payload\) => invoke\("bitbot:secrets:submit"/.test(preload)
     ? ok("GP-99 preload 明确暴露 bitbot:secrets:submit")
     : bad("GP-99 preload", "missing secrets.submit");
 
@@ -281,8 +281,12 @@ async function main() {
     : bad("GP-103 kinds", "external kind table drifted");
 
   // End-to-end: a real webfetch result in the continuation body is fenced.
+  const moonBin = process.env.MOON_BIN || "moon";
+  const moonPath = path.isAbsolute(moonBin)
+    ? path.dirname(moonBin) + ":" + process.env.PATH
+    : process.env.HOME + "/.moon/bin:" + process.env.PATH;
   const cont = spawnSync(
-    "moon",
+    moonBin,
     [
       "run", "cmd/desktop_turn", "--target", process.env.BITBOT_MOON_TARGET || "native", "--",
       "--apply-host-results",
@@ -299,7 +303,7 @@ async function main() {
       cwd: REPO,
       encoding: "utf8",
       timeout: 300000,
-      env: { ...process.env, PATH: process.env.HOME + "/.moon/bin:" + process.env.PATH },
+      env: { ...process.env, PATH: moonPath },
     },
   );
   const contLine = String(cont.stdout || "").trim().split("\n").pop();
@@ -357,7 +361,10 @@ async function main() {
     : bad("GP-105 badge source", "source list not shown");
 
   /const fenceText = applyUntrustedBodyTo\(el, text\);/.test(html) &&
-    /applyLinkBodyTo\(\s*(?:el\.querySelector\("\.body"\)|bodyEl)\s*,\s*fenceText\s*\)/.test(html)
+    /const bodyEl = el\.querySelector\("\.body"\);/.test(html) &&
+    /renderUntrustedBody\(bodyEl, fenceText\)/.test(html) &&
+    /renderMarkdownBody\(bodyEl, fenceText\)/.test(html) &&
+    /function renderMarkdownBody\(container, text\)[\s\S]{0,400}BitBotMessageView[\s\S]{0,500}renderInto\(container, raw\)/.test(html)
     ? ok("GP-105 去标签后的文本仍走 GP-93 唯一安全渲染路径")
     : bad("GP-105 render path", "fenced text bypasses applyLinkBodyTo");
 

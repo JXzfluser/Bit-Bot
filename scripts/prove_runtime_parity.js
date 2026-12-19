@@ -5,7 +5,7 @@
  *
  * 换管道的风险不在"能不能换"，而在"换到一半，有一半按钮悄悄不工作了"。
  * 所以这里把三件事钉成数字：
- *   1. 渲染层（index.html）到底调了哪些 `bitbot.*`，各几次；
+ *   1. 渲染层（index.html + app_main.js + features/*）到底调了哪些 `bitbot.*`，各几次；
  *   2. 这些调用里，多少个已经有运行时方法接得住（或明确归壳）；
  *   3. 还有哪些没接 —— 按调用次数排序打出来，下一批补哪个不用猜。
  *
@@ -16,9 +16,11 @@
 const fs = require("fs");
 const path = require("path");
 const { readMainSource } = require("./lib_main_source");
+const { readUiSource } = require("./lib_ui_source");
 
 const REPO = path.resolve(__dirname, "..");
-const HTML = path.join(REPO, "hosts", "desktop", "index.html");
+/* 渲染层源 = index.html + i18n_dict + app_main.js + features/*（第 151/152 轮外移后，
+   只读 index.html 会量到 0 个调用点 —— 第 161 轮改读合并源）。 */
 const PRELOAD = path.join(REPO, "hosts", "desktop", "preload.js");
 const SERVER = path.join(REPO, "hosts", "shared", "runtime_server.js");
 
@@ -224,7 +226,7 @@ const COVERED_FLOOR = 187;
 
 function main() {
   console.log("[1] 读三份事实");
-  const html = fs.readFileSync(HTML, "utf8");
+  const html = readUiSource(REPO);
   const server = fs.readFileSync(SERVER, "utf8");
 
   const methods = new Set();

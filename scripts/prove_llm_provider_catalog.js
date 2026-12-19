@@ -45,6 +45,17 @@ const bad = (id, m) => { FAIL++; console.log("  ✗ [" + id + "] " + m); };
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), "bitbot-pc-"));
 const USER_DATA = path.join(REPO, "data");
 
+/* 变异体副本：host_ffi.js 的一份改过的拷贝必须写在 hosts/shared 同目录（相对 require 才成立），
+   跑完即删。进程被 kill / timeout 时 finally 不一定跑到 ⇒ 上次留过 1MB 的 .tmp_pc_mutant_*，
+   所以注册退出钩子兜底（exit + 信号），并在每一处写出后登记、删除后销账。 */
+const MUTANT_TEMPS = new Set();
+function dropMutantTemps() {
+  for (const f of MUTANT_TEMPS) { try { fs.unlinkSync(f); } catch (_) { /* ignore */ } }
+  MUTANT_TEMPS.clear();
+}
+process.on("exit", dropMutantTemps);
+for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(sig, () => { dropMutantTemps(); process.exit(1); });
+
 function fingerprint(root) {
   const out = {};
   const walk = (dir, rel) => {
@@ -225,6 +236,7 @@ function writeActive(dir, obj) {
       const tmpFile = path.join(REPO, "hosts/shared", ".tmp_pc_mutant_" + process.pid + ".js");
       try {
         fs.writeFileSync(tmpFile, mutant, "utf8");
+        MUTANT_TEMPS.add(tmpFile);
         const { createHostFfi: mutantFfi } = require(tmpFile);
         const cat = mutantFfi(REPO, { dataRoot: dir }).listLlmCatalog();
         const ids = (cat.providers || []).map((p) => p.id);
@@ -237,6 +249,7 @@ function writeActive(dir, obj) {
         bad("PC-08", "变异体跑不起来（源文件一个字节都没动）：" + String(e && e.message).slice(0, 160));
       } finally {
         try { fs.unlinkSync(tmpFile); } catch (_) { /* ignore */ }
+        MUTANT_TEMPS.delete(tmpFile);
       }
     }
   }
@@ -267,6 +280,7 @@ function writeActive(dir, obj) {
       process.env.BITBOT_LLM_PROVIDER = "minimax";
       try {
         fs.writeFileSync(tmpFile, mutant, "utf8");
+        MUTANT_TEMPS.add(tmpFile);
         const { createHostFfi: mutantFfi } = require(tmpFile);
         const cfg = mutantFfi(REPO, { dataRoot: dir }).resolveLlmConfig();
         if (cfg.base_url === "https://api.deepseek.com/v1") {
@@ -278,6 +292,7 @@ function writeActive(dir, obj) {
         bad("PC-09", "变异体跑不起来：" + String(e && e.message).slice(0, 160));
       } finally {
         try { fs.unlinkSync(tmpFile); } catch (_) { /* ignore */ }
+        MUTANT_TEMPS.delete(tmpFile);
         if (prevProvider === undefined) delete process.env.BITBOT_LLM_PROVIDER; else process.env.BITBOT_LLM_PROVIDER = prevProvider;
         if (prevBase === undefined) delete process.env.BITBOT_LLM_BASE_URL; else process.env.BITBOT_LLM_BASE_URL = prevBase;
         if (prevModel === undefined) delete process.env.BITBOT_LLM_MODEL; else process.env.BITBOT_LLM_MODEL = prevModel;

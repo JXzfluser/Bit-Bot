@@ -301,7 +301,7 @@ readUiSource(REPO);
 
     const rendererWire =
       /src="\.\/link_discipline\.js"/.test(html) &&
-      /applyLinkBodyTo\(\s*(?:el\.querySelector\("\.body"\)|bodyEl)\s*,\s*(?:text|fenceText)\s*\)/.test(html) &&
+      /applyLinkBodyTo\(\s*(?:el\.querySelector\("\.body"\)|bodyEl)\s*,\s*(?:text|fenceText)\s*\)|render(?:Markdown|Untrusted)Body\(bodyEl, fenceText\)/.test(html) &&
       /window\.__bitbotLinks/.test(html) &&
       /closest\("a\.msg-link"\)/.test(html) &&
       /e\.preventDefault\(\)/.test(html) &&
@@ -320,7 +320,7 @@ readUiSource(REPO);
     // 流式 delta 期间仍写 textContent（增量纯文本，成本最低且安全）；
     // 回合结束（phase=end）与 addMsg 必须切到政策模块，否则链接永远是死文字。
     const bodyViaPolicy =
-      /applyLinkBodyTo\(\s*(?:el\.querySelector\("\.body"\)|bodyEl)\s*,\s*(?:text|fenceText)\s*\)/.test(html) &&
+      /applyLinkBodyTo\(\s*(?:el\.querySelector\("\.body"\)|bodyEl)\s*,\s*(?:text|fenceText)\s*\)|render(?:Markdown|Untrusted)Body\(bodyEl, fenceText\)/.test(html) &&
       /applyLinkBodyTo\(streamEl\.querySelector\("\.body"\), chunk\.partial\)/.test(html) &&
       !/\.body"\)\.innerHTML\s*=/.test(html) &&
       policyClean;
@@ -348,7 +348,7 @@ readUiSource(REPO);
 
     const preloadWire =
       /bitbot:links:open/.test(preload) && /links: \{/.test(preload) &&
-      /open: \(payload\) => ipcRenderer\.invoke\("bitbot:links:open"/.test(preload);
+      /open: \(payload\) => invoke\("bitbot:links:open"/.test(preload);
     preloadWire
       ? ok("GP-94 preload：只暴露 links.open 白名单通道（renderer 拿不到 shell）")
       : bad("GP-94 preload wiring", "links.open missing");

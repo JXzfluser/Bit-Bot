@@ -6977,6 +6977,25 @@ echo "    §8.187 重锚：capture 自己起一个隔离 user-data-dir 的新 El
 echo "    附着在用户现役窗口上量到的是脏屏（指挥台没退 + 草稿没清），那种证据 DC-07 直接判红。"
 echo "    重采一次：node scripts/v16_live_geometry_capture.mjs，然后跑本门。"
 
+if want L3; then
+echo "== G-154 上下文连续性（真内核：换会话 botId 失忆 + 会话标题纠回）=="
+# prove_session_context_continuity.js 此前只在 gate_skip.json 的 exempt 里认账、没有任何 runner 跑它
+# （第 161 轮 AC-07 读到它孤门）。它要编译好的 native 内核（desktop_turn）才能跑，所以跟 G-58
+# 一样按内核二进制在不在决定跑 / 诚实 SKIP —— 真跑了就把这份证据接进全量矩阵。
+CR_BIN=_build/native/release/build/cmd/desktop_turn/desktop_turn.exe
+CR_LOG=/tmp/g154-context-continuity.log
+if [ -x "$CR_BIN" ] || [ -x "${CR_BIN%.exe}" ]; then
+  if timeout 300 node scripts/prove_session_context_continuity.js >"$CR_LOG" 2>&1; then
+    ok "G-154 prove_session_context_continuity 绿（$(tail -1 "$CR_LOG")）"
+  else
+    bad "G-154 prove_session_context_continuity 红（见 ${CR_LOG}；$(tail -1 "$CR_LOG" | cut -c1-160)）"
+  fi
+else
+  echo "  · skip：没有 release 内核二进制（${CR_BIN}），G-154 未跑（SKIP ≠ PASS）；先跑：moon build --target native --release"
+  GATE_SKIP=$((GATE_SKIP+1))
+fi
+
+fi
 # ---- 真 data/ 守卫：矩阵不许碰用户数据 ---------------------------------------
 # 这条不是「给门禁的门禁」，是**用户数据的保护栏**：矩阵跑完之后，
 # 仓库真 data/ 的文件级指纹必须与开跑前**逐条一致**。

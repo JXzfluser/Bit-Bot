@@ -296,9 +296,13 @@ function cdpList() {
   const split = /const openList = all\.filter\(\(it\) => !closedOf\(it\)\)/.test(idx) &&
     /const closedList = all\.filter\(closedOf\)/.test(idx);
   const hasOpenGate = /const hasOpen = openList\.length > 0;/.test(idx);
-  const opensDetail = /el\.addEventListener\("click", \(\) => openIssueDetail\(Number\(it\.number\)\)\)/.test(idx);
+  /* 第 152 轮起需求视图在 features/issue_desk_view.js；第 155 轮后点行开的是「单条详情包」
+     （openIssueDetailPack(it)），不再只展开时间线 —— 断言点行真的走到详情，不认死某个函数名。 */
+  const opensDetail = /el\.addEventListener\("click", \(\) => openIssueDetailPack\(it\)\)/.test(idx)
+    && /function openIssueDetailPack\(/.test(idx)
+    && /function openIssueDetail\(/.test(idx);
   const chatFromDetail = /T\("imOpenInChat"\)/.test(idx);
-  if (split && hasOpenGate && opensDetail && chatFromDetail) ok("D12 有在办列在办、没有就列最近已关；点行开历程，「在对话里打开」才回对话");
+  if (split && hasOpenGate && opensDetail && chatFromDetail) ok("D12 有在办列在办、没有就列最近已关；点行开单条详情包，「在对话里打开」才回对话");
   else bad("D12 main list behaviour", JSON.stringify({ split, hasOpenGate, opensDetail, chatFromDetail }));
 }
 

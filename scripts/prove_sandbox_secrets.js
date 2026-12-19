@@ -119,9 +119,27 @@ function walkFiles(dir, acc) {
   return acc;
 }
 
-function markerAlive(marker) {
-  const out = execFileSync("ps", ["-eo", "args"], { encoding: "utf8" });
-  return out.split("\n").some((line) => line.includes(marker) && !line.includes("prove_sandbox_secrets"));
+function markerAlive(marker, pidFile) {
+  try {
+    const out = execFileSync("ps", ["-eo", "args"], { encoding: "utf8" });
+    return out.split("\n").some((line) => line.includes(marker) && !line.includes("prove_sandbox_secrets"));
+  } catch (_) {
+    /* 部分受限沙箱里 ps 直接 EPERM；命令自己记下 pid，用 kill(pid,0) 判活，
+       语义不变（进程还在 → true，被超时杀掉 → false）。 */
+    let pid = 0;
+    try {
+      pid = parseInt(fs.readFileSync(pidFile, "utf8").trim(), 10);
+    } catch (_) {
+      return false;
+    }
+    if (!pid) return false;
+    try {
+      process.kill(pid, 0);
+      return true;
+    } catch (err) {
+      return err && err.code === "EPERM";
+    }
+  }
 }
 
 function httpCall(port, method, urlPath, headers, body) {
@@ -348,8 +366,9 @@ async function main() {
     assert(!call.includes("timeoutMs"), "host shell overrides the timeout");
     assert(!call.includes("maxBuffer"), "host shell overrides the buffer");
     const marker = "sk6-sleep-" + process.pid + "-" + Date.now();
+    const pidFile = path.join(root, "sk6-sleep.pid");
     const started = Date.now();
-    const timed = await p0.runSandboxedShell("sleep 30 #" + marker, {
+    const timed = await p0.runSandboxedShell("echo $$ > " + JSON.stringify(pidFile) + "; exec sleep 30 #" + marker, {
       cwd: root,
       allowRoots: [root],
       timeoutMs: 1000,
@@ -359,7 +378,7 @@ async function main() {
     assert(timed.ok === false && timed.ran === true, "timeout result " + JSON.stringify(timed));
     assert(elapsed < 8000, "timeout took " + elapsed + "ms");
     await new Promise((r) => setTimeout(r, 200));
-    assert(!markerAlive(marker), "timed-out sleep is still running");
+    assert(!markerAlive(marker, pidFile), "timed-out sleep is still running");
     const capped = await p0.runSandboxedShell(
       "python3 -c 'import sys; sys.stdout.write(\"Y\"*9000)'",
       { cwd: root, allowRoots: [root], env: process.env },

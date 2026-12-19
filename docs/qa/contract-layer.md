@@ -1,7 +1,7 @@
 # 契约层能力清单（已实现且有证据，但未接入生产路径）
 
 > 生成物：`node scripts/prove_contract_layer.mjs --list` · 门禁：`node scripts/prove_contract_layer.mjs`
-> 更新：2026-10-31
+> 更新：2026-12-19
 
 ## 这份清单是什么
 
@@ -30,10 +30,11 @@
 1. **接入生产路径**（首选）：让矩阵的 PASS 行名副其实。这是行为变更，需要单独排期。
 2. **显式标注**：在矩阵里把这类行标出来，别让读者误读。
 
-## 当前清单（58 个文件 / 6173 行）
+## 当前清单（63 个文件 / 7051 行）
 
 | 文件 | 行数 | 关联 CM |
 |------|------|---------|
+| `agents/cloud/cloud_autoreview.mbt` | 89 | CM-1306 |
 | `agents/cloud/github_mcp.mbt` | 90 | CM-0908 CM-0909 |
 | `agents/cloud/origin_align.mbt` | 62 | CM-1303 |
 | `agents/computer_use/box_chrome_launch.mbt` | 51 | CM-0802 |
@@ -84,14 +85,18 @@
 | `security/effect_planner.mbt` | 88 | CM-0306 CM-1501 CM-1504 |
 | `security/executor_draft_parent.mbt` | 54 | CM-2176 CM-2177 |
 | `security/permission_source.mbt` | 110 | CM-2176 CM-2177 |
+| `security/policy.mbt` | 343 | CM-2112 CM-2113 CM-2114 CM-2115 CM-2116 CM-2121 CM-2122 CM-2123 CM-2124 CM-2125 CM-2126 CM-2130 |
 | `security/safer_path.mbt` | 103 | CM-2162 CM-2169 CM-2170 |
 | `security/teammate_outbound.mbt` | 130 | CM-2172 |
 | `skills/slides_executor.mbt` | 122 | CM-2110 |
 | `tools/mcp_host_file.mbt` | 388 | CM-2163 CM-2164 |
 | `tools/namespace_status.mbt` | 141 | CM-0901 CM-0903 CM-0905 CM-2134 |
 | `ui_protocol/avatar.mbt` | 83 | CM-0202 |
+| `ui_protocol/cursor_agent_card.mbt` | 119 | CM-2131 |
+| `ui_protocol/markdown_math.mbt` | 216 | CM-2103 |
 | `ui_protocol/product_recommend.mbt` | 130 | CM-2117 |
 | `ui_protocol/react_to_message.mbt` | 168 | CM-2101 CM-2128 |
+| `ui_protocol/user_form.mbt` | 111 | CM-0804 |
 
 ## 怎么读这张表
 
