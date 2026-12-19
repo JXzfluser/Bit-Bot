@@ -6282,3 +6282,77 @@ check_harness            128/0
 1. 优先补隔离数据根启动/夹具脚本，做五态 CDP 逐条验收，避免把静态源码合同当成用户已看到的真实链路。
 2. 若五态复验通过，再评估工作台内两步内联配置；先确认模型入口与连接入口在精简外壳下直接可达。
 3. 继续保留发布闭环主线：草稿箱 → 复制正文 → 后台发表 → 回执/阅读回填联动；本轮没有新增真实发表或回填动作。
+
+## 第 183 轮：补 blocked 受限夹具与三类已有稿件提示断言
+
+- 上一轮完成情况：`0bc87075` 已把已有稿件受限提示条接上今天屏，真机只读探针在 40164 / 16 篇稿件场景读到 `.cs-restricted-note`；本地提交未 push。
+- 当前最大阻塞：模型 / 公众号 / 无稿件 / dry-run / 40164 / blocked 六态仍未在隔离数据根 Electron 干净启动链路做 CDP 复验；现有 B114/B115/B116/B117 都只是确定性夹具或静态合同。
+- 本轮目标：在不新增同步 IPC、不碰启动编译路径、不扩工作台表单的前提下，先补齐 blocked 分支夹具，并把 dry-run / 40164 / blocked 三类已有稿件提示在 VM 断言到对应文案与次按钮。
+
+### 产品判断与需求评审
+
+仓库内未定位到同名 `cc-thinking-skills` 文件；本轮基于 facts、decisions、ROADMAP、backlog、第 182 轮日志、UI 合同证据与北极星账本做产品评审。
+
+候选需求排序：
+
+1. **blocked 夹具与三类受限已有稿件提示断言（本轮选中）**：用户价值高——已有稿件时，Bot 不能直接推箱的三类原因都要在非打断式提示里说清，避免用户只看到交接稿；证据强——第 182 轮未完成项明确记录 dry-run / blocked 已有稿件提示尚未隔离复验；成本低——只扩 CLI 夹具、VM 断言与静态合同，不碰桌面渲染主链路；风险低——不新增 IPC、不引入 Python、不拆巨型文件；可验证——B114 VM 夹具 + B116 CLI 夹具 + B117 UI 合同。
+2. **隔离数据根 Electron CDP 六态复验**：用户价值最高，但现有桌面进程、18765 运行时端口与单实例锁会影响第二个隔离实例；本轮先不贸然重启或抢占真机窗口，列为下一轮最优先阻塞项。
+3. **工作台残留硬编码中文三语迁移**：价值真实，但面广、涉及三语键与 UI 文案回归；本轮不铺新功能，继续留在 P2。
+
+验收标准：
+
+- `channel-blocked` 夹具复现「模型已配、公众号凭据已配、`can_draft=false`、非 40164」的受限状态，不回显真实凭证。
+- VM 夹具对 dry-run / 40164 / blocked 已有稿件状态分别断言提示条条件类名、三语文案键与「检查连接设置」次按钮；ready 无稿件状态不出提示条。
+- UI 合同静态扫描把 blocked 空态受限卡纳入接线行；CDP 可达性仍明确标记 `needs-cdp`，不把夹具结论冒充真机已看到。
+
+### 任务拆分与改动
+
+- 目标：收口首启受限分支证据缺口，补齐 blocked 分支与三类已有稿件提示。
+- 输入：`classifyReadiness()` 的 `condition/restricted/dryRun`；`restrictedNotice(r)` 的三态文案；既有连接设置入口。
+- 输出路径：
+  - `scripts/first_run_setup_audit.js`：允许 `channel-blocked` 夹具；写入模型 profile 与公众号连接夹具；`fixtureCapability()` 补 blocked；AR-03 说明覆盖 blocked；UI 合同轮次更新为 183 并新增 blocked 静态接线行。
+  - `scripts/prove_content_workbench.js`：B114 补 `wxBlocked`、`dryReady`、`blockedReady`，复用 `noticeFor()` 断言三类已有稿件提示；B116 补 blocked CLI 夹具断言；B117 合同行从 dry-run / 40164 扩到 blocked。
+  - `harness/reports/2026-12-19-first-run-ui-contract.json`：重新生成八行静态合同证据。
+  - `docs/product/first-run-setup-spec.md`：AR-03 与第 183 轮审计记录补 blocked 口径，保留「夹具 ≠ Electron 干净启动」边界。
+  - `harness/reports/auto-iterate-backlog.md`：P0 首启引导条目更新为 `183a` 已完成，剩余 CDP 六态复验与两步内联配置保持待办。
+- 边界：未修改 `bootBanner()` / `warmKernel()` / `preload.js`；未新增 `ipcRenderer.sendSync`；未碰 `app_main.js`；未暂存 `data/`、`site/`、既有桌面脏文件与未跟踪脚本。
+
+### 验证结果
+
+| 门禁 | 结果 |
+| --- | --- |
+| `node scripts/eval_wechat.js --all` | EVAL PASS；public 20/20，heldback 5/5 |
+| `node scripts/harness_audit.js` | PASS=47，FAIL=0 |
+| `node scripts/check_harness.js` | PASS=128，FAIL=0 |
+| `node scripts/prove_copy_contract.js` | PASS=16，FAIL=0；三语各 2265 键，en 无中文 |
+| `node scripts/prove_runtime_parity.js` | PASS=15，FAIL=0；未接调用点 0 |
+| `node scripts/prove_content_workbench.js` | pass=157，fail=0；含 B114 / B116 / B117 更新 |
+| `PATH="$HOME/.moon/bin:$PATH" moon test` | 460/460 通过 |
+| `PATH="$HOME/.moon/bin:$PATH" node scripts/gate.js --all` | OK 69/69 |
+| `node scripts/prove_app_identity.js` | PASS=36，FAIL=0 |
+| `node scripts/prove_desktop_start.js` | PASS=12，FAIL=0 |
+| `node scripts/prove_architecture_health.js` | PASS=22，FAIL=1；唯一失败为既有 AH-05：`hosts/desktop/app_main.js` 25982 > 25932，本轮未碰该文件 |
+
+夹具复跑：`model=setup-model/missing`、`channel=setup-channel/missing`、`empty=empty-content/ready`、`channel-dry=empty-content/dry_run`、`channel-ip=empty-content/ip_whitelist`、`channel-blocked=empty-content/blocked`；受限三项 `restricted=true`，稿件总数均为 0。
+
+本轮没有新增真机 Electron CDP 证据：现有 9333 调试口 `/json/list` 无响应，未重启现有桌面进程；本轮结论仅来自 CLI 夹具、VM 夹具与静态合同扫描。
+
+### 产物路径
+
+- 脚本：`scripts/first_run_setup_audit.js`、`scripts/prove_content_workbench.js`
+- 证据：`harness/reports/2026-12-19-first-run-ui-contract.json`
+- 规格/台账：`docs/product/first-run-setup-spec.md`、`harness/reports/auto-iterate-backlog.md`、`harness/reports/auto-iterate-log.md`
+
+### 未完成项
+
+- 隔离数据根 Electron CDP 复验模型 / 公众号 / 无稿件 / dry-run / 40164 / blocked 六态卡片、主 CTA、次按钮与入口跳转。
+- dry-run 与 blocked 已有稿件提示仍需在隔离真机链路复验；当前 VM 断言只证明分类与提示构造被消费。
+- 模型 Key、公众号 AppID/Secret 仍走既有设置/连接表单；工作台内两步内联配置未落地。
+- 既有 `app_main.js` AH-05 巨型文件红项未拆；工作台残留 `el(..., "中文")` 三语债务保留在 P2。
+- `data/`、`site/`、其他桌面脏文件、未跟踪脚本与共享模块未纳入本轮提交。
+
+### 下一轮建议
+
+1. 优先设计可复用的隔离数据根启动方式：独立 user-data-dir、独立调试口、不抢现有 18765 运行时；先跑 model / channel / empty 三态 CDP，再补 dry-run / 40164 / blocked。
+2. CDP 复验通过后，再评估工作台内两步内联配置；先确认模型入口与连接入口在精简外壳下直接可达。
+3. 发布闭环主线继续保留：草稿箱 → 复制正文 → 后台发表 → 回执/阅读回填联动；本轮没有新增真实发表或回填动作。

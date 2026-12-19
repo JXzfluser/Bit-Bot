@@ -1867,9 +1867,13 @@ function cdpUp() {
     const unavailable = studio.debug.classifyReadiness(llmReady, wxReady, null, { boardAvailable: false });
     const wxDry = { ok: true, config: { appid_set: true, secret_set: true, dry_run: true }, capabilities: { can_draft: false } };
     const wxIp = { ok: true, config: { appid_set: true, secret_set: true, dry_run: false }, capabilities: { can_draft: false, errcode: 40164 } };
+    const wxBlocked = { ok: true, config: { appid_set: true, secret_set: true, dry_run: false }, capabilities: { can_draft: false, errcode: 0 } };
     const dry = studio.debug.classifyReadiness(llmReady, wxDry, { items: [] }, { boardAvailable: true });
     const ip = studio.debug.classifyReadiness(llmReady, wxIp, { items: [] }, { boardAvailable: true });
+    const blocked = studio.debug.classifyReadiness(llmReady, wxBlocked, { items: [] }, { boardAvailable: true });
+    const dryReady = studio.debug.classifyReadiness(llmReady, wxDry, invReady, { boardAvailable: true });
     const ipReady = studio.debug.classifyReadiness(llmReady, wxIp, invReady, { boardAvailable: true });
+    const blockedReady = studio.debug.classifyReadiness(llmReady, wxBlocked, invReady, { boardAvailable: true });
 
     const modelOk = modelFirst.state === "setup-model"
       && modelFirst.gaps.includes("llm_key") && modelFirst.gaps.includes("llm_provider") && modelFirst.gaps.includes("llm_model")
@@ -1882,21 +1886,28 @@ function cdpUp() {
       && dry.gaps.includes("dry_run") && dry.ready === false;
     const ipOk = ip.state === "channel-ip" && ip.restricted === true && ip.condition === "ip_whitelist"
       && ip.gaps.includes("ip_whitelist") && ip.ready === false;
-    const ipReadyOk = ipReady.state === "ready" && ipReady.restricted === true && ipReady.ready === true;
-    const ipNotice = studio.debug.restrictedNotice ? studio.debug.restrictedNotice(ipReady) : null;
+    const blockedOk = blocked.state === "channel-blocked" && blocked.restricted === true && blocked.condition === "blocked"
+      && blocked.gaps.includes("blocked") && blocked.ready === false;
+    const restrictedReadyOk = [dryReady, ipReady, blockedReady].every((r) => r.state === "ready" && r.restricted === true && r.ready === true);
+    const noticeFor = (r, condition, textKey) => {
+      const notice = studio.debug.restrictedNotice ? studio.debug.restrictedNotice(r) : null;
+      return Boolean(notice && notice.dataset.condition === condition
+        && /cs-restricted-note/.test(notice.className)
+        && notice.children[1].children[1].textContent === textKey
+        && notice.children[2].textContent === "csSetupCheckConnection");
+    };
+    const dryNoticeOk = noticeFor(dryReady, "dry_run", "csTodayRestrictedDry");
+    const ipNoticeOk = noticeFor(ipReady, "ip_whitelist", "csTodayRestrictedIp");
+    const blockedNoticeOk = noticeFor(blockedReady, "blocked", "csTodayRestrictedBlocked");
     const readyNotice = studio.debug.restrictedNotice ? studio.debug.restrictedNotice(ready) : "missing";
-    const noticeOk = ipNotice && ipNotice.dataset.condition === "ip_whitelist"
-      && /cs-restricted-note/.test(ipNotice.className)
-      && ipNotice.children[1].children[1].textContent === "csTodayRestrictedIp"
-      && ipNotice.children[2].textContent === "csSetupCheckConnection"
-      && readyNotice === null;
-    const serialized = JSON.stringify({ modelFirst, channel, empty, ready, unavailable, dry, ip, ipReady, ipNotice, readyNotice });
+    const noticeOk = dryNoticeOk && ipNoticeOk && blockedNoticeOk && readyNotice === null;
+    const serialized = JSON.stringify({ modelFirst, channel, empty, ready, unavailable, dry, ip, blocked, dryReady, ipReady, blockedReady, readyNotice });
     const noSecret = !/appsecret|token=|"secret"\s*:|"secretValue"\s*:/i.test(serialized);
 
-    if (modelOk && channelOk && emptyOk && readyOk && unavailableOk && dryOk && ipOk && ipReadyOk && noticeOk && noSecret) {
-      ok("B114 首启 readiness 夹具覆盖模型/公众号/无稿件/ready/看板不可用/dry-run/40164；已有稿件受限提示被消费，模型优先于公众号，受限状态不回显密钥");
+    if (modelOk && channelOk && emptyOk && readyOk && unavailableOk && dryOk && ipOk && blockedOk && restrictedReadyOk && noticeOk && noSecret) {
+      ok("B114 首启 readiness 夹具覆盖模型/公众号/无稿件/ready/看板不可用/dry-run/40164/blocked；已有稿件三类受限提示被消费，模型优先于公众号，受限状态不回显密钥");
     } else {
-      bad("B114", JSON.stringify({ modelFirst, channel, empty, ready, unavailable, dry, ip, ipReady, noticeOk, noSecret }));
+      bad("B114", JSON.stringify({ modelFirst, channel, empty, ready, unavailable, dry, ip, blocked, dryReady, ipReady, blockedReady, dryNoticeOk, ipNoticeOk, blockedNoticeOk, noticeOk, noSecret }));
     }
   }
 }
@@ -1957,6 +1968,7 @@ function cdpUp() {
 
   const dry = fixtureAudit("channel-dry");
   const ip = fixtureAudit("channel-ip");
+  const blocked = fixtureAudit("channel-blocked");
 
   const dryOk = dry.state === "empty-content"
     && dry.llm && dry.llm.configured === true
@@ -1975,13 +1987,21 @@ function cdpUp() {
     && ip.wechat.missing.length === 0
     && ip.wechat.capability && Number(ip.wechat.capability.errcode) === 40164
     && ip.wechat.capability.can_draft === false;
-  const serialized = JSON.stringify({ dry, ip });
+  const blockedOk = blocked.state === "empty-content"
+    && blocked.llm && blocked.llm.configured === true
+    && blocked.wechat && blocked.wechat.configured === true
+    && blocked.wechat.condition === "blocked"
+    && blocked.wechat.restricted === true
+    && blocked.wechat.dry_run === false
+    && blocked.wechat.missing.length === 0
+    && blocked.wechat.capability && blocked.wechat.capability.can_draft === false;
+  const serialized = JSON.stringify({ dry, ip, blocked });
   const noRealSecret = !/appsecret|token=|wx[0-9a-f]{16,}/i.test(serialized);
 
-  if (dryOk && ipOk && noRealSecret) {
-    ok("B116 公众号受限分支夹具覆盖 dry-run 与 40164；凭据已配不回显缺失，Restricted 说明不冒充已连接");
+  if (dryOk && ipOk && blockedOk && noRealSecret) {
+    ok("B116 公众号受限分支夹具覆盖 dry-run、40164 与 blocked；凭据已配不回显缺失，Restricted 说明不冒充已连接");
   } else {
-    bad("B116", JSON.stringify({ dryOk, ipOk, noRealSecret, dry, ip }));
+    bad("B116", JSON.stringify({ dryOk, ipOk, blockedOk, noRealSecret, dry, ip, blocked }));
   }
 }
 
@@ -1999,11 +2019,12 @@ function cdpUp() {
   try { contract = JSON.parse(r.stdout); } catch (err) { contract = { error: String(err), stderr: r.stderr }; }
 
   const byId = Object.fromEntries((contract.rows || []).map((row) => [row.id, row]));
-  const wiredRows = ["setup-model", "setup-channel", "empty-content", "unavailable", "channel-dry", "channel-ip", "today-restricted"]
+  const wiredRows = ["setup-model", "setup-channel", "empty-content", "unavailable", "channel-dry", "channel-ip", "channel-blocked", "today-restricted"]
     .map((id) => byId[id])
     .every((row) => row && row.source_status === "wired" && row.reachability === "needs-cdp");
   const dryRow = byId["channel-dry"];
   const ipRow = byId["channel-ip"];
+  const blockedRow = byId["channel-blocked"];
   const todayRow = byId["today-restricted"];
   const restrictedConsumed = contract.desktop_wiring
     && contract.desktop_wiring.condition_consumed === true
@@ -2012,13 +2033,14 @@ function cdpUp() {
     && contract.desktop_wiring.today_restricted_notice === true;
   const restrictedContractOk = dryRow && dryRow.evidence && dryRow.evidence.copy_keys && dryRow.evidence.style === true
     && ipRow && ipRow.evidence && ipRow.evidence.copy_keys && ipRow.evidence.style === true
+    && blockedRow && blockedRow.evidence && blockedRow.evidence.copy_keys && blockedRow.evidence.style === true
     && todayRow && todayRow.evidence && todayRow.evidence.notice === "cs-restricted-note"
     && todayRow.evidence.copy_keys && todayRow.evidence.style === true
     && restrictedConsumed;
   const noSecret = !/appsecret|token=|"secret"\s*:|"secretValue"\s*:|wx[0-9a-f]{16,}/i.test(JSON.stringify(contract));
 
   if (wiredRows && restrictedContractOk && contract.dict_ready === true && noSecret) {
-    ok("B117 首启 UI 合同：模型/公众号/无稿件/不可用/dry-run/40164/已有稿件受限提示静态接线齐；CDP 干净启动可达性仍待复验");
+    ok("B117 首启 UI 合同：模型/公众号/无稿件/不可用/dry-run/40164/blocked/已有稿件受限提示静态接线齐；CDP 干净启动可达性仍待复验");
   } else {
     bad("B117", JSON.stringify({ wiredRows, restrictedContractOk, dictReady: contract.dict_ready, noSecret, contract }));
   }

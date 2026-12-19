@@ -1,6 +1,6 @@
 {
-  "round": 182,
-  "audited_at": "2026-12-19T07:55:19.314Z",
+  "round": 183,
+  "audited_at": "2026-12-19T08:03:36.173Z",
   "audit": "first-run-ui-contract",
   "sources": {
     "studio": "hosts/desktop/features/content_studio.js",
@@ -122,6 +122,24 @@
       }
     },
     {
+      "id": "channel-blocked",
+      "expected_primary": "连接公众号",
+      "expected_secondary": "刷新重试",
+      "source_status": "wired",
+      "reachability": "needs-cdp",
+      "evidence": {
+        "condition": "blocked",
+        "condition_consumed": true,
+        "restricted_consumed": true,
+        "copy_keys": [
+          "csSetupRestrictedTitle",
+          "csSetupRestrictedDesc",
+          "csSetupRestrictedGap"
+        ],
+        "style": true
+      }
+    },
+    {
       "id": "today-restricted",
       "expected_primary": "看交接稿",
       "expected_secondary": "检查连接设置",
@@ -141,8 +159,8 @@
     }
   ],
   "blockers": [
-    "dry-run 与 40164 空态受限卡已在源码接线；隔离数据根 Electron CDP 仍需逐条复验真实启动、卡片文案、主 CTA 与次按钮跳转。",
-    "已有稿件受限提示已在今天屏源码接线；真实 40164 / dry-run 页面的提示层级、文案与连接入口仍待 CDP 复验。",
+    "dry-run、40164 与 blocked 空态受限卡已在源码接线；隔离数据根 Electron CDP 仍需逐条复验真实启动、卡片文案、主 CTA 与次按钮跳转。",
+    "已有稿件受限提示已在今天屏源码接线；真实 40164 / dry-run / blocked 页面的提示层级、文案与连接入口仍待 CDP 复验。",
     "模型/公众号/无稿件/不可用动作已有静态选择器，但隔离数据根 Electron CDP 可达性、卡片文案与输入框预填尚未逐条复验。"
   ]
 }

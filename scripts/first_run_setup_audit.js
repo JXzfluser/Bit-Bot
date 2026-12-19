@@ -14,7 +14,7 @@
  *   node scripts/first_run_setup_audit.js
  *   node scripts/first_run_setup_audit.js --json
  *   BITBOT_DATA_ROOT=/tmp/bitbot-data node scripts/first_run_setup_audit.js --json
- *   node scripts/first_run_setup_audit.js --fixture model|channel|empty|channel-dry|channel-ip --json
+ *   node scripts/first_run_setup_audit.js --fixture model|channel|empty|channel-dry|channel-ip|channel-blocked --json
  */
 
 const fs = require("fs");
@@ -48,7 +48,7 @@ function parseArgs(argv) {
     else if (a === "--report") out.report = argv[++i];
     else if (a === "--data-root") out.dataRoot = argv[++i];
   }
-  if (!["", "model", "channel", "empty", "channel-dry", "channel-ip"].includes(out.fixture)) {
+  if (!["", "model", "channel", "empty", "channel-dry", "channel-ip", "channel-blocked"].includes(out.fixture)) {
     throw new Error(`未知首启夹具：${out.fixture}`);
   }
   return out;
@@ -78,7 +78,7 @@ function writeWxFixture(root, { dryRun }) {
 function buildFixtureRoot(scenario) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "bitbot-first-run-"));
   const now = new Date().toISOString();
-  const llmScenarios = ["channel", "empty", "channel-dry", "channel-ip"];
+  const llmScenarios = ["channel", "empty", "channel-dry", "channel-ip", "channel-blocked"];
   if (llmScenarios.includes(scenario)) {
     writeJson(path.join(root, "llm", "active.json"), {
       provider_id: "deepseek",
@@ -89,7 +89,7 @@ function buildFixtureRoot(scenario) {
   }
   if (scenario === "empty") writeWxFixture(root, { dryRun: false });
   if (scenario === "channel-dry") writeWxFixture(root, { dryRun: true });
-  if (scenario === "channel-ip") writeWxFixture(root, { dryRun: false });
+  if (scenario === "channel-ip" || scenario === "channel-blocked") writeWxFixture(root, { dryRun: false });
   return root;
 }
 
@@ -156,6 +156,9 @@ function fixtureCapability(scenario) {
   }
   if (scenario === "channel-ip") {
     return { source: "fixture", dry_run: false, can_draft: false, errcode: 40164, errcode_label: "ip_whitelist" };
+  }
+  if (scenario === "channel-blocked") {
+    return { source: "fixture", dry_run: false, can_draft: false, errcode: 0, errcode_label: "blocked" };
   }
   if (scenario === "empty") {
     return { source: "fixture", dry_run: false, can_draft: true, errcode: 0 };
@@ -338,6 +341,20 @@ function buildUiContract() {
       },
     },
     {
+      id: "channel-blocked",
+      expected_primary: "连接公众号",
+      expected_secondary: "刷新重试",
+      source_status: restrictedWired && dictReady ? "wired" : "partial",
+      reachability: "needs-cdp",
+      evidence: {
+        condition: "blocked",
+        condition_consumed: markers.condition_consumed,
+        restricted_consumed: markers.restricted_consumed,
+        copy_keys: ["csSetupRestrictedTitle", "csSetupRestrictedDesc", "csSetupRestrictedGap"],
+        style: /\.cs-setup-card\.is-restricted\b/.test(css),
+      },
+    },
+    {
       id: "today-restricted",
       expected_primary: "看交接稿",
       expected_secondary: "检查连接设置",
@@ -353,13 +370,13 @@ function buildUiContract() {
   ];
 
   const blockers = [
-    "dry-run 与 40164 空态受限卡已在源码接线；隔离数据根 Electron CDP 仍需逐条复验真实启动、卡片文案、主 CTA 与次按钮跳转。",
-    "已有稿件受限提示已在今天屏源码接线；真实 40164 / dry-run 页面的提示层级、文案与连接入口仍待 CDP 复验。",
+    "dry-run、40164 与 blocked 空态受限卡已在源码接线；隔离数据根 Electron CDP 仍需逐条复验真实启动、卡片文案、主 CTA 与次按钮跳转。",
+    "已有稿件受限提示已在今天屏源码接线；真实 40164 / dry-run / blocked 页面的提示层级、文案与连接入口仍待 CDP 复验。",
     "模型/公众号/无稿件/不可用动作已有静态选择器，但隔离数据根 Electron CDP 可达性、卡片文案与输入框预填尚未逐条复验。",
   ];
 
   return {
-    round: 182,
+    round: 183,
     audited_at: new Date().toISOString(),
     audit: "first-run-ui-contract",
     sources: {
@@ -479,7 +496,7 @@ function main() {
         id: "AR-03",
         label: "公众号未配置时，首屏给出 AppID/Secret 入口，并区分未配置、IP 白名单、dry-run",
         checked: false,
-        note: "CLI 夹具已覆盖缺 AppID/Secret、dry-run、40164 IP 白名单；Electron 真机文案与跳转仍需 CDP 复验。",
+        note: "CLI 夹具已覆盖缺 AppID/Secret、dry-run、40164 IP 白名单、blocked；Electron 真机文案与跳转仍需 CDP 复验。",
       },
       {
         id: "AR-04",

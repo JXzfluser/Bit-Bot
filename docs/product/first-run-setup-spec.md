@@ -97,7 +97,7 @@
 |---|---|---|
 | AR-01 | 干净首启落在今天屏，不要求终端、仓库或命令行 | 临时数据根启动 Electron，CDP 检查工作台首屏与主按钮 |
 | AR-02 | 模型缺项时，首屏给出模型配置入口并列出缺哪一项 | 临时数据根 + 无模型凭证夹具；检查卡片文案与设置跳转 |
-| AR-03 | 公众号缺项/IP 白名单/dry-run 分别说人话 | 复用 doctor 分支；夹具覆盖未配置、40164、dry-run |
+| AR-03 | 公众号缺项/IP 白名单/dry-run/blocked 分别说人话 | 复用 doctor 分支；夹具覆盖未配置、40164、dry-run、blocked |
 | AR-04 | 无稿件时给「写下一篇」主动作，不展示空内部状态码 | 空数据根真机复验；点击后输入框预填 |
 | AR-05 | 已配置后事实与稿件列表来自既有真实接口 | 对比 `wx.board` / `describeArticle` 输出与工作台 DOM |
 | AR-06 | 不新增同步 IPC、不碰启动编译路径、不引入 Python | 架构门禁 + preload/bootBanner 检查；包内无 Python 运行时 |
@@ -116,4 +116,6 @@
 
 第 182 轮补已有稿件路径的非打断式受限提示：今天屏顶部按 `dry_run` / `ip_whitelist` / `blocked` 给出琥珀提示条与「检查连接设置」次按钮；交接主链路与主推稿保持不变。三语词条、`.cs-restricted-note` 样式、B114 提示消费夹具与 B117 第七行静态合同已补齐；真机只读探针在当前 40164、16 篇稿件场景读到 `condition=ip_whitelist / restricted=true`，提示条文案与次按钮已上屏。
 
-仍未完成：Electron CDP 临时数据根真机复验模型/公众号/无稿件/dry-run/40164 五态卡片与按钮跳转；工作台内两步内联配置；受限分支的真机 doctor 口径与 dry-run / blocked 已有稿件提示仍需隔离夹具复验。
+第 183 轮补 `channel-blocked` 受限分支夹具与静态合同：CLI 夹具复现凭据已配、`can_draft=false`、非 40164 的接口不可用；VM 夹具把 dry-run / 40164 / blocked 三类已有稿件提示条分别断言到对应三语文案与连接设置次按钮；B117 合同从 dry-run / 40164 扩到 blocked。该增量仍是确定性夹具，不等同 Electron 干净启动链路。
+
+仍未完成：Electron CDP 临时数据根真机复验模型/公众号/无稿件/dry-run/40164/blocked 六态卡片与按钮跳转；工作台内两步内联配置；受限分支的真机 doctor 口径与 dry-run / blocked 已有稿件提示仍需隔离真机链路复验。
