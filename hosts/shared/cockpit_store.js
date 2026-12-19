@@ -1,13 +1,14 @@
 "use strict";
 
 /**
- * cockpit_store.js — 自定义驾驶舱（我的工作台）纯数据模块（第 215 轮 Phase 0 / 第 217 轮 Phase 1a）。
+ * cockpit_store.js — 自定义驾驶舱（我的工作台）纯数据模块（第 215 轮 Phase 0 / 第 217 轮 Phase 1a / 第 218 轮 Phase 1b 数据源声明）。
  *
  * 信息架构（见 harness/reports/2026-12-19-workspace-cockpit-design.md）：
  *   航道 Track（长期事项）× 卡片 Widget（声明式看板格）× 视图 View（布局子集）。
  *
  * 本模块只做纯数据：schema 归一 / 校验 / 视图取卡 / span 归一 / 纯函数 mutate /
  * 视图增删（自定义视图）/ 整舱模板 / 卡片内容与航道日志 / 原子读写 / applyAction 单一写入口。
+ * 数据源采集在 cockpit_sources.js（SourceRegistry）；本模块只在 source 里声明 kind。
  * 不碰网络、不碰 DOM；写坏文件回退空态并保留原文件。
  *
  * schema v1（向后兼容）：
@@ -41,6 +42,12 @@ const WIDGET_TYPES = [
 ];
 
 const TRACK_STATES = ["active", "watching", "decided", "paused"];
+
+/**
+ * 卡片数据源种类（第 218 轮）：manual 手动记录 / studio 公众号只读源（cockpit_sources.js）/
+ * registry 数据源健康（读注册表本身的读数）。新源 = 往 cockpit_sources.registerSource 加一项。
+ */
+const WIDGET_SOURCE_KINDS = ["manual", "studio", "registry"];
 
 /**
  * 整舱模板（第 217 轮）：把一个领域的「视图 + 预设卡片 + 预设航道」打包成一次点击。
@@ -102,9 +109,9 @@ const COCKPIT_TEMPLATES = [
       budget: "每周 2 篇",
     },
     widgets: [
-      { type: "ops-funnel", span: 12 },
-      { type: "decide", span: 6 },
-      { type: "metric", span: 6 },
+      { type: "ops-funnel", span: 12, source: "studio" },
+      { type: "decide", span: 6, source: "studio" },
+      { type: "metric", span: 6, source: "studio" },
     ],
   },
   {
@@ -386,7 +393,8 @@ function applyTemplate(c, templateId) {
       span: w.span,
       views: [viewId],
       trackId: w.bind === "track" ? trackId : null,
-      source: { kind: "manual" },
+      /* 第 218 轮：模板卡可声明数据源（"studio" = 公众号只读源），缺省手动记录。 */
+      source: { kind: w.source === "studio" ? "studio" : "manual" },
       hidden: false,
       items: [],
       tiles: [],
@@ -496,9 +504,10 @@ function defaultSeed() {
       { id: "learn", name: "经验", icon: "book" },
     ],
     widgets: [
-      { id: "w-decide", type: "decide", span: 6, views: ["all", "content"], source: { kind: "manual" }, items: [] },
+      /* 第 218 轮：内容视图的两张卡接公众号只读源（studio），无数据时按真读数显示 0 / 空。 */
+      { id: "w-decide", type: "decide", span: 6, views: ["all", "content"], source: { kind: "studio" }, items: [] },
       { id: "w-track", type: "track", span: 6, views: ["all", "track"], trackId: "track-ai-embodied", source: { kind: "manual" }, items: [] },
-      { id: "w-metric", type: "metric", span: 6, views: ["all", "content"], source: { kind: "manual" }, tiles: [] },
+      { id: "w-metric", type: "metric", span: 6, views: ["all", "content"], source: { kind: "studio" }, tiles: [] },
       { id: "w-learn", type: "learn", span: 6, views: ["all", "learn"], source: { kind: "manual" }, items: [] },
     ],
     tracks: [
@@ -529,6 +538,7 @@ module.exports = {
   DEFAULT_SPAN,
   WIDGET_TYPES,
   TRACK_STATES,
+  WIDGET_SOURCE_KINDS,
   COCKPIT_TEMPLATES,
   emptyCockpit,
   normalizeCockpit,

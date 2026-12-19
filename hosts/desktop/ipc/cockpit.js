@@ -4,13 +4,17 @@
  * ipc/cockpit.js — 自定义驾驶舱（我的工作台）IPC 域（第 215 轮 / Phase 0）。
  *
  * 通道：
- *   bitbot:cockpit:read  只读：返回当前 cockpit；首次使用（无文件 / 空舱）给默认起步舱。
+ *   bitbot:cockpit:read  只读：返回当前 cockpit + 数据源快照 sources；首次使用（无文件 / 空舱）给默认起步舱。
  *   bitbot:cockpit:save  写：payload.action 走 cockpit_store 纯函数 mutate，原子落盘后回显整舱。
+ *
+ * 数据源（第 218 轮）：sources 由 cockpit_sources.collectAll(dataRoot) 现采（studio = 公众号只读快照），
+ * 每次 read 都重新采集 —— 顶栏「刷新」= 重新 read，不需要单独的刷新通道。
  *
  * 纪律：异步 IPC，不新增同步通道；域文件只依赖 ctx，不 require main.js。
  */
 
 const cockpit = require("../../shared/cockpit_store");
+const cockpitSources = require("../../shared/cockpit_sources");
 
 function register(ctx) {
   const ipcMain = ctx.ipcMain;
@@ -33,13 +37,16 @@ function register(ctx) {
         /* 首读即把种子落盘，后续写以磁盘种子为底，避免种子只活在客户端。 */
         cockpit.saveCockpit(dataRoot, c);
       }
-      return { ok: true, cockpit: c, seeded };
+      /* 数据源读数永远现采：读失败也只落到 sources[kind].{ok:false,error}，不让整页读挂。 */
+      const sources = cockpitSources.collectAll(dataRoot);
+      return { ok: true, cockpit: c, seeded, sources };
     } catch (err) {
       return {
         ok: false,
         error: String(err && err.message ? err.message : err),
         cockpit: cockpit.emptyCockpit(),
         seeded: false,
+        sources: {},
       };
     }
   });

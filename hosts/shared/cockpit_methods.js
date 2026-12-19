@@ -14,6 +14,7 @@ function register(methods, dataRoot) {
     write: false,
     run: async () => {
       const cockpit = require("./cockpit_store");
+      const cockpitSources = require("./cockpit_sources");
       let c = cockpit.loadCockpit(dataRoot);
       let seeded = false;
       if (!c.views.length && !c.widgets.length) {
@@ -22,7 +23,10 @@ function register(methods, dataRoot) {
         /* 首读即落盘，后续写以磁盘种子为底，避免种子只活在客户端。 */
         cockpit.saveCockpit(dataRoot, c);
       }
-      return { ok: true, cockpit: c, seeded };
+      /* 数据源快照现采（第 218 轮）：失败只落 sources[kind].{ok:false,error}，不抛。 */
+      let sources = {};
+      try { sources = cockpitSources.collectAll(dataRoot); } catch (_) { sources = {}; }
+      return { ok: true, cockpit: c, seeded, sources };
     },
   });
 

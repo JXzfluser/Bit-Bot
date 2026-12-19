@@ -1,4 +1,4 @@
-/* features/cockpit.js — 自定义驾驶舱（我的工作台）：Phase 0（第 215 轮）+ Phase 1a（第 217 轮）。
+/* features/cockpit.js — 自定义驾驶舱（我的工作台）：Phase 0（第 215 轮）+ Phase 1a（第 217 轮）+ 数据源（第 218 轮）。
  *
  * 三原语：航道 Track × 卡片 Widget × 视图 View；声明式 cockpit.json 由主进程读写，
  * 本模块只做渲染与交互。写操作统一走 bitbot.cockpitSave({action}) → cockpit_store.applyAction。
@@ -6,9 +6,11 @@
  * 扩展点（加新能力不改壳）：
  *   新卡片类型 → RENDERERS（渲染）+ EDITORS（编辑表单）+ TYPE_ICON（图标）+ 三语键；
  *   新整舱模板 → cockpit_store.COCKPIT_TEMPLATES（主进程数据）+ 下方 COCKPIT_TPL（图标镜像）+ 三语键；
+ *   新数据源 → hosts/shared/cockpit_sources.registerSource(kind)（主进程采集）+ 下方 studioModel 的
+ *             映射（若该源要喂给已有卡片类型）；卡片只声明 source.kind，不改壳；
  *   新领域只是「视图 + 模板」的组合，不做新页面。
  *
- * 通信：只经 window.bitbot.cockpitRead / cockpitSave；测试钩子 window.__bbCockpit。
+ * 通信：只经 window.bitbot.cockpitRead / cockpitSave（read 同时回数据源快照 sources）；测试钩子 window.__bbCockpit。
  * 不新增同步 IPC，不增长 app_main.js。
  */
 (function () {
@@ -18,9 +20,10 @@
     open: false,
     view: "all",
     editing: false,
-    drawer: null, // null | {kind:"add"} | {kind:"newView"} | {kind:"edit", id}
+    drawer: null, // null | {kind:"add"} | {kind:"newView"} | {kind:"edit", id} | {kind:"detail", id}
     newView: { name: "", icon: "layout-grid" },
     cockpit: null,
+    sources: {},
     seq: 0,
   };
 
@@ -45,7 +48,8 @@
     { type: "ops-funnel", key: "wbTplOpsFunnel" },
     { type: "decide", key: "wbTplDecide" },
     { type: "learn", key: "wbTplLearn" },
-    { type: "sources", key: "wbTplSources" },
+    /* 数据源健康卡默认读注册表本身（第 218 轮）；手动登记改 source.kind = "manual"。 */
+    { type: "sources", key: "wbTplSources", source: "registry" },
     { type: "link", key: "wbTplLink" },
   ];
 
@@ -90,7 +94,11 @@
   async function load() {
     if (!window.bitbot || typeof window.bitbot.cockpitRead !== "function") return;
     const r = await window.bitbot.cockpitRead();
-    if (r && r.ok) state.cockpit = r.cockpit;
+    if (r && r.ok) {
+      state.cockpit = r.cockpit;
+      /* 数据源快照随 read 一起回（第 218 轮）：刷新 = 重新 read，读数永远现采。 */
+      state.sources = r.sources && typeof r.sources === "object" ? r.sources : {};
+    }
   }
 
   async function saveActions(actions) {
@@ -126,17 +134,109 @@
     return ((state.cockpit && state.cockpit.widgets) || []).find((w) => w.id === String(id)) || null;
   }
 
+  /* ---------------- 数据源（第 218 轮：只读快照，现采于主进程 cockpit_sources.js） ---------------- */
+
+  /* 能直接吃 studio 源（公众号）的卡片类型；新卡种要吃新源 = 在这里补一个映射分支。 */
+  const STUDIO_TYPES = ["metric", "ops-funnel", "decide"];
+  const SOURCE_KEYS = { manual: "wbSrcManual", studio: "wbSrcStudio", registry: "wbSrcRegistry" };
+
+  function srcKind(w) {
+    const s = w && w.source && typeof w.source === "object" ? w.source : null;
+    const k = String((s && s.kind) || "manual");
+    return ["manual", "studio", "registry"].includes(k) ? k : "manual";
+  }
+  function srcEntry(kind) {
+    const e = (state.sources || {})[kind];
+    return e && typeof e === "object" ? e : null;
+  }
+  function srcLabel(kind) {
+    const key = SOURCE_KEYS[kind];
+    const t = key ? T(key) : "";
+    return t && t !== key ? t : kind;
+  }
+  function fmtClock(iso) {
+    const d = new Date(String(iso || ""));
+    if (isNaN(d.getTime())) return "";
+    const p = (n) => (n < 10 ? "0" + n : String(n));
+    return p(d.getHours()) + ":" + p(d.getMinutes());
+  }
+  /** studio 源 → 各卡片类型的展示模型；源失败 / 无数据 / 卡种不吃 studio 都返 null（走诚实空态）。 */
+  function studioModel(w) {
+    if (!w || !STUDIO_TYPES.includes(w.type)) return null;
+    const e = srcEntry("studio");
+    const d = e && e.ok && e.data ? e.data : null;
+    if (!d) return null;
+    const c = d.counts || {};
+    if (w.type === "metric") {
+      const reads = c.reads_n ? (c.reads_value != null ? c.reads_value : c.reads_n) : "–";
+      return {
+        tiles: [
+          { value: String(c.need_you != null ? c.need_you : 0), label: T("wbStudioTileDraftBox") },
+          { value: String(c.published_week != null ? c.published_week : 0), label: T("wbStudioTilePublished") },
+          { value: String(reads), label: T("wbStudioTileReads") },
+          { value: String(c.topics_pool != null ? c.topics_pool : 0), label: T("wbStudioTilePool") },
+        ],
+      };
+    }
+    if (w.type === "ops-funnel") {
+      const steps = (d.funnel && d.funnel.steps) || [];
+      let frontier = -1;
+      steps.forEach((s, i) => { if (Number(s.n) > 0) frontier = i; });
+      return {
+        tiles: [
+          { value: String(c.need_you != null ? c.need_you : 0), label: T("wbStudioTileDraftBox") },
+          { value: String(c.machine_ready != null ? c.machine_ready : 0), label: T("wbStudioTileReady") },
+          { value: String(c.published_week != null ? c.published_week : 0), label: T("wbStudioTilePublished") },
+        ],
+        steps: steps.map((s, i) => ({
+          label: String(s.label || s.key || "") + " " + String(s.n != null ? s.n : 0),
+          state: Number(s.n) <= 0 ? "todo" : i === frontier ? "now" : "done",
+        })),
+      };
+    }
+    if (w.type === "decide") {
+      return {
+        items: (d.need_you || []).map((r) => ({
+          text: String(r.title || r.id || ""),
+          sub: String(r.brief || ""),
+          action: T("wbStudioDecidePill"),
+        })),
+      };
+    }
+    return null;
+  }
+
+  /** 数据源健康卡：读注册表本身（collectAll 的读数）→ [{name, state, detail}]。 */
+  function registryRows() {
+    const out = [];
+    const s = state.sources || {};
+    for (const kind of Object.keys(s)) {
+      const e = s[kind];
+      if (!e || kind === "manual") continue;
+      const st = e.ok ? (e.state === "ok" ? "ok" : ["warn", "fail"].includes(e.state) ? e.state : "ok") : "fail";
+      out.push({
+        name: srcLabel(kind),
+        state: st,
+        detail: st === "fail" ? String(e.error || T("wbSrcFail")) : fmtClock(e.updatedAt),
+      });
+    }
+    return out;
+  }
+
   /* ---------------- 卡片渲染适配器（10 类全接入） ---------------- */
 
-  function renderDecide(w, body) {
-    const items = Array.isArray(w.items) ? w.items : [];
+  function renderDecide(w, body, ctx) {
+    const items = ctx && ctx.model ? (ctx.model.items || []) : (Array.isArray(w.items) ? w.items : []);
     if (!items.length) {
       body.appendChild(el("div", "cp-empty-line", T("wbDecideEmpty")));
       return;
     }
     for (const it of items) {
       const row = el("div", "cp-row");
-      row.appendChild(el("span", "cp-row-text", String(it.text || "")));
+      const main = el("div", "cp-row-main");
+      main.appendChild(el("span", "cp-row-text", String(it.text || "")));
+      if (it.sub) main.appendChild(el("span", "cp-row-sub", String(it.sub)));
+      row.appendChild(main);
       if (it.action) row.appendChild(el("span", "cp-row-pill", String(it.action)));
       body.appendChild(row);
     }
@@ -190,8 +290,8 @@
     return grid;
   }
 
-  function renderMetric(w, body) {
-    const tiles = Array.isArray(w.tiles) ? w.tiles : [];
+  function renderMetric(w, body, ctx) {
+    const tiles = ctx && ctx.model ? (ctx.model.tiles || []) : (Array.isArray(w.tiles) ? w.tiles : []);
     if (!tiles.length) {
       body.appendChild(el("div", "cp-empty-line", T("wbEmptyMetric")));
       return;
@@ -270,30 +370,35 @@
     }
   }
 
-  function renderFunnel(w, body) {
-    const tiles = Array.isArray(w.tiles) ? w.tiles : [];
-    const steps = Array.isArray(w.items) ? w.items : [];
+  function renderSteps(steps, body) {
+    if (!steps.length) return;
+    const box = el("div", "cp-steps");
+    for (const st of steps) {
+      const s = ["done", "now", "todo"].includes(String(st.state)) ? String(st.state) : "todo";
+      const node = el("span", "cp-step is-" + s, String(st.label || ""));
+      node.title = T("wbStep" + cap(s));
+      box.appendChild(node);
+    }
+    body.appendChild(box);
+  }
+
+  function renderFunnel(w, body, ctx) {
+    const model = ctx && ctx.model ? ctx.model : null;
+    const tiles = model ? (model.tiles || []) : (Array.isArray(w.tiles) ? w.tiles : []);
+    const steps = model ? (model.steps || []) : (Array.isArray(w.items) ? w.items : []);
     if (!tiles.length && !steps.length) {
       body.appendChild(el("div", "cp-empty-line", T("wbEmptyOps")));
       return;
     }
     if (tiles.length) body.appendChild(tilesGrid(tiles));
-    if (steps.length) {
-      const box = el("div", "cp-steps");
-      for (const st of steps) {
-        const s = ["done", "now", "todo"].includes(String(st.state)) ? String(st.state) : "todo";
-        const node = el("span", "cp-step is-" + s, String(st.label || ""));
-        node.title = T("wbStep" + cap(s));
-        box.appendChild(node);
-      }
-      body.appendChild(box);
-    }
+    renderSteps(steps, body);
   }
 
-  function renderSources(w, body) {
-    const items = Array.isArray(w.items) ? w.items : [];
+  function renderSources(w, body, ctx) {
+    const fromRegistry = !!(ctx && ctx.registry);
+    const items = fromRegistry ? ctx.registry : (Array.isArray(w.items) ? w.items : []);
     if (!items.length) {
-      body.appendChild(el("div", "cp-empty-line", T("wbEmptySources")));
+      body.appendChild(el("div", "cp-empty-line", T(fromRegistry ? "wbRegistryEmpty" : "wbEmptySources")));
       return;
     }
     for (const it of items) {
@@ -357,6 +462,8 @@
   function editorTarget(w) {
     const ed = EDITORS[w.type];
     if (!ed) return null;
+    /* 第 218 轮：源卡（studio / registry）只读，数据由 cockpit_sources 现采，不给手动编辑入口。 */
+    if (srcKind(w) !== "manual") return null;
     const asTrack = !!ed.track || (w.type === "timeline" && !!w.trackId);
     const track = asTrack ? trackOf(w) : null;
     if (asTrack && !track) return null;
@@ -536,16 +643,80 @@
     drawer.appendChild(body);
   }
 
+  const DRAWER_TITLE = { add: "wbAddCard", newView: "wbNewView", edit: "wbEditContent", detail: "wbSourceDetail" };
+
+  /** 详情抽屉的行（第 218 轮）：studio 源卡把真读数摊开；registry 卡列出各源健康；失败如实写错误。 */
+  function detailRows(w) {
+    const kind = srcKind(w);
+    if (kind === "registry") {
+      return registryRows().map((r) => ({ label: r.name, value: T("wbSrc" + cap(r.state)), sub: r.detail }));
+    }
+    const e = srcEntry(kind);
+    if (!e || !e.ok || !e.data) {
+      return [{ label: srcLabel(kind) + " · " + T("wbSrcFail"), value: "", sub: e && e.error ? String(e.error) : "" }];
+    }
+    const d = e.data;
+    const rows = [];
+    if (w.type === "decide") {
+      for (const it of d.need_you || []) {
+        rows.push({ label: String(it.title || it.id || ""), value: String(it.status || ""), sub: String(it.brief || it.you_do || "") });
+      }
+      return rows;
+    }
+    const c = d.counts || {};
+    if (w.type === "metric") {
+      rows.push({ label: T("wbStudioTileDraftBox"), value: String(c.need_you != null ? c.need_you : 0) });
+      rows.push({ label: T("wbStudioTileReady"), value: String(c.machine_ready != null ? c.machine_ready : 0) });
+      rows.push({ label: T("wbStudioTilePublished"), value: String(c.published_week != null ? c.published_week : 0) });
+      rows.push({ label: T("wbStudioTileReads"), value: c.reads_n ? String(c.reads_value != null ? c.reads_value : c.reads_n) : "–" });
+      rows.push({ label: T("wbStudioTilePool"), value: String(c.topics_pool != null ? c.topics_pool : 0) });
+      return rows;
+    }
+    if (w.type === "ops-funnel") {
+      const fn = d.funnel || {};
+      rows.push({ label: T("wbStudioFunnel"), value: "", sub: String(fn.summary || "") });
+      for (const s of fn.steps || []) {
+        rows.push({
+          label: String(s.label || s.key || ""),
+          value: String(s.n != null ? s.n : 0) + (s.rate == null ? "" : " · " + s.rate + "%"),
+        });
+      }
+      return rows;
+    }
+    return rows;
+  }
+
+  function renderDetailDrawer(drawer, widgetId) {
+    const w = widgetById(widgetId);
+    const body = el("div", "cp-drawer-body");
+    const rows = w ? detailRows(w) : [];
+    if (!rows.length) {
+      body.appendChild(el("div", "cp-empty-line", T("wbDetailEmpty")));
+    } else {
+      for (const r of rows) {
+        const row = el("div", "cp-det-row");
+        const top = el("div", "cp-det-top");
+        top.appendChild(el("span", "cp-det-label", String(r.label || "")));
+        if (r.value) top.appendChild(el("span", "cp-det-value", String(r.value)));
+        row.appendChild(top);
+        if (r.sub) row.appendChild(el("div", "cp-det-sub", String(r.sub)));
+        body.appendChild(row);
+      }
+    }
+    drawer.appendChild(body);
+  }
+
   function renderDrawer() {
     const drawer = document.getElementById("cockpit-drawer");
     if (!drawer) return;
     clear(drawer);
     const d = state.drawer;
     if (!d) return;
-    drawerHead(drawer, d.kind === "add" ? "wbAddCard" : d.kind === "newView" ? "wbNewView" : "wbEditContent");
+    drawerHead(drawer, DRAWER_TITLE[d.kind] || "wbAddCard");
     if (d.kind === "add") renderAddDrawer(drawer);
     else if (d.kind === "newView") renderNewViewDrawer(drawer);
     else if (d.kind === "edit") renderEditDrawer(drawer, d.id);
+    else if (d.kind === "detail") renderDetailDrawer(drawer, d.id);
   }
 
   async function applyCockpit(tplId) {
@@ -591,6 +762,7 @@
 
   function addTemplate(type) {
     const id = "w-" + type + "-" + Date.now().toString(36);
+    const def = TEMPLATES.find((t) => t.type === type);
     saveAction({
       op: "upsertWidget",
       widget: {
@@ -598,7 +770,7 @@
         type,
         span: 6,
         views: [state.view],
-        source: { kind: "manual" },
+        source: { kind: def && def.source === "registry" ? "registry" : "manual" },
         items: [],
         tiles: [],
       },
@@ -636,6 +808,30 @@
     saveAction({ op: "setSpan", id: w.id, span: nextSpanOf(w.span) });
   }
 
+  /* 航道状态四档（顺序与 cockpit_store.TRACK_STATES 一致）：卡片头上的状态胶囊点一下切下一档。 */
+  const ST_ORDER = ["active", "watching", "decided", "paused"];
+  const ST_KEYS = { active: "wbStActive", watching: "wbStWatching", decided: "wbStDecided", paused: "wbStPaused" };
+  function nextStatusOf(st) {
+    return ST_ORDER[(ST_ORDER.indexOf(st) + 1) % ST_ORDER.length];
+  }
+
+  /** 源卡脚注：数据源名 + 状态点 + 更新时间；点开「数据源详情」抽屉（真读数摊开）。 */
+  function renderSourceFoot(card, w) {
+    const kind = srcKind(w);
+    const e = srcEntry(kind);
+    const st = !e ? "warn" : e.ok ? (e.state === "ok" ? "ok" : ["warn", "fail"].includes(e.state) ? e.state : "ok") : "fail";
+    const btn = el("button", "cp-src-foot");
+    btn.type = "button";
+    btn.appendChild(el("span", "cp-src-dot is-" + st));
+    btn.appendChild(el("span", "cp-src-foot-name", srcLabel(kind)));
+    btn.appendChild(el("span", "cp-src-foot-time", e ? (st === "fail" ? T("wbSrcFail") : fmtClock(e.updatedAt)) : ""));
+    btn.appendChild(el("span", "cp-src-foot-more", T("wbSrcDetail")));
+    btn.title = T("wbSourceDetail");
+    btn.setAttribute("aria-label", T("wbSourceDetail") + " · " + srcLabel(kind));
+    btn.addEventListener("click", () => { state.drawer = { kind: "detail", id: w.id }; render(); });
+    card.appendChild(btn);
+  }
+
   function renderCard(w) {
     const card = el("article", "cp-card");
     card.dataset.widget = w.id;
@@ -643,18 +839,50 @@
     card.dataset.span = String(w.span || 6);
     card.style.setProperty("--span", String(w.span || 6));
 
+    const kind = srcKind(w);
+    const studioCapable = kind === "studio" && STUDIO_TYPES.includes(w.type);
+
     const head = el("div", "cp-card-head");
     const iconWrap = el("span", "cp-card-icon");
     iconWrap.innerHTML = icon(TYPE_ICON[w.type] || "link", 15);
     head.appendChild(iconWrap);
     head.appendChild(el("span", "cp-card-title", w.title || T(tplKey(w.type))));
+    if (w.type === "track") {
+      /* 航道状态胶囊：点一下切到下一档（active → watching → decided → paused → active），落 cockpit.json。 */
+      const track = trackOf(w);
+      if (track) {
+        const cur = ST_ORDER.includes(track.status) ? track.status : "active";
+        const next = nextStatusOf(cur);
+        const pill = el("button", "cp-status-pill is-" + cur);
+        pill.type = "button";
+        pill.appendChild(el("span", "cp-status-dot"));
+        pill.appendChild(el("span", null, T(ST_KEYS[cur])));
+        const label = T("wbTrackStatus") + " · " + T(ST_KEYS[next]);
+        pill.title = label;
+        pill.setAttribute("aria-label", label);
+        pill.addEventListener("click", () => saveAction({ op: "setTrackStatus", trackId: track.id, status: next }));
+        head.appendChild(pill);
+      }
+    }
     card.appendChild(head);
 
     const body = el("div", "cp-card-body");
     const renderer = RENDERERS[w.type];
-    if (renderer) renderer(w, body);
-    else body.appendChild(el("div", "cp-empty-line", T("wbPlaceholder")));
+    const ctx = {
+      model: studioCapable ? studioModel(w) : null,
+      registry: kind === "registry" ? registryRows() : null,
+    };
+    if (studioCapable && !ctx.model) {
+      /* 源失败 / 无读数：如实说，不拿「还没有内容」冒充。 */
+      const e = srcEntry("studio");
+      body.appendChild(el("div", "cp-empty-line cp-src-err", T("wbSrcFail") + (e && e.error ? " · " + String(e.error) : "")));
+    } else if (renderer) {
+      renderer(w, body, ctx);
+    } else {
+      body.appendChild(el("div", "cp-empty-line", T("wbPlaceholder")));
+    }
     card.appendChild(body);
+    if (studioCapable || kind === "registry") renderSourceFoot(card, w);
 
     if (state.editing) {
       const foot = el("div", "cp-edit-foot");
@@ -697,9 +925,14 @@
 
     const seg = el("div", "cp-seg");
     for (const v of views()) {
-      const tab = el("button", "cp-seg-item" + (v.id === state.view ? " is-on" : ""), viewLabel(v));
+      const tab = el("button", "cp-seg-item" + (v.id === state.view ? " is-on" : ""));
       tab.type = "button";
       tab.dataset.view = v.id;
+      /* 段控 = 视图图标 + 文字（文字保留，图标帮着一眼认视图）。 */
+      const tabIcon = el("span", "cp-seg-ic");
+      tabIcon.innerHTML = icon(v.icon || "layout-grid", 14);
+      tab.appendChild(tabIcon);
+      tab.appendChild(el("span", "cp-seg-tx", viewLabel(v)));
       tab.addEventListener("click", () => { state.view = v.id; render(); });
       if (state.editing && v.id !== "all") {
         const wrap = el("span", "cp-seg-wrap");
@@ -726,7 +959,11 @@
 
     const actions = el("div", "cp-top-actions");
     const refresh = iconButton("refresh", 16, T("csRefresh"));
-    refresh.addEventListener("click", () => load().then(render));
+    refresh.addEventListener("click", () => {
+      /* 刷新 = 重新 read：布局 + 数据源快照（studio 源）一起现采；转起来给个忙态。 */
+      refresh.classList.add("is-busy");
+      load().then(() => { refresh.classList.remove("is-busy"); render(); });
+    });
     actions.appendChild(refresh);
 
     const editLabel = state.editing ? T("wbEditDone") : T("wbEditLayout");
@@ -759,7 +996,14 @@
     const tracks = (state.cockpit && state.cockpit.tracks) || [];
     const activeTracks = tracks.filter((t) => t.status === "active" || t.status === "watching").length;
     const list = widgets();
-    const decideCount = list.filter((w) => w.type === "decide").reduce((n, w) => n + (Array.isArray(w.items) ? w.items.length : 0), 0);
+    const decideCount = list.filter((w) => w.type === "decide").reduce((n, w) => {
+      /* studio 源的待拍板卡读真读数（等你发表的稿数），不读本地空 items。 */
+      if (srcKind(w) === "studio") {
+        const mdl = studioModel(w);
+        return n + (mdl && mdl.items ? mdl.items.length : 0);
+      }
+      return n + (Array.isArray(w.items) ? w.items.length : 0);
+    }, 0);
     const learnCount = list.filter((w) => w.type === "learn").reduce((n, w) => n + (Array.isArray(w.items) ? w.items.length : 0), 0);
     capsules.appendChild(el("span", "cp-capsule", T("wbCapsuleTracks", { n: activeTracks })));
     capsules.appendChild(el("span", "cp-capsule", T("wbCapsuleDecide", { n: decideCount })));
@@ -809,7 +1053,8 @@
   }
 
   async function open() {
-    ensureShell();
+    const shell = ensureShell();
+    shell.classList.add("is-open");
     document.body.classList.add("ark-cockpit-inline");
     state.open = true;
     await load();
@@ -817,6 +1062,8 @@
   }
 
   function close() {
+    const shell = document.getElementById("cockpit-modal");
+    if (shell) shell.classList.remove("is-open");
     document.body.classList.remove("ark-cockpit-inline");
     state.open = false;
     state.editing = false;

@@ -7960,3 +7960,54 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 2）或余下 feature 内联 `<svg>` 分批迁到 `window.__arkIcon`（每批静态断言 + `verify_ui.js`）。
 3）或模型 Phase 1 账号型授权通道 / A25 对话富内容 Phase 0 装饰器 / 212 本地 Agent Phase 0。
 
+## 第 218 轮（2026-12-19）驾驶舱 Phase 1 第一步：数据源注册表 SourceRegistry + 公众号真实只读源 + 源卡脚注/详情抽屉 + 航道状态胶囊 + 视图段控图标
+
+- 上一轮完成情况：第 217 轮（`210a0636`）把驾驶舱做成「灵活 + 可扩展」——整舱模板 4 套、自定义视图增删、10 类卡全渲染与手动编辑、写入口统一 `applyAction`；但卡片数据全是手填，没有真实数据源，航道状态只能手动改数据，视图图标只存不显。
+- 当前最大阻塞：驾驶舱「像驾驶舱」的最后一公里是真实数据——用户运营公众号的草稿箱/本周已发/阅读样本/选题池/近 7 天漏斗明明在本地 `wechat_pipeline` 里，却要人再抄一遍；且没有数据源注册机制，后续加脚本/RSS/API 源又会长出分叉。另：门禁抓到本轮一个真回归——驾驶舱 `close()` 只删 body 类未隐藏外壳，打开过后会盖住输入框（`prove_composer_multiline` live 超时）。
+- 本轮目标：① 新建 `hosts/shared/cockpit_sources.js` 源注册表（`registerSource/getSource/listSources/collectAll`）与内置 `studio`（公众号）只读真实源（`wechat_pipeline` 的 `statusBoard()` + `funnel({days:7})`），失败如实 `ok:false+error` 不抛；② 种子/模板内容卡接 `studio` 源，两处 read 统一回传 `sources` 快照（不新增 IPC 通道）；③ 驾驶舱客户端：studio 源卡只读渲染（待拍板真实条目、指标磁贴真实数、运营漏斗真实步骤带 done/now/todo）、卡底源脚注 + 数据源详情抽屉、数据源健康卡走注册表、航道卡状态胶囊四档点击落盘、段控视图标签带图标、刷新按钮忙态；④ 修 `close()` 真隐藏 + `prove_cockpit` +C-19；⑤ CDP 亮/暗/英复验 + 全量门禁 + 记录提交。
+
+### 需求评审（产品经理视角）
+- 候选 A（选中）：驾驶舱 Phase 1a「SourceRegistry + 公众号真实源 + 源卡详情」。用户价值高（驾驶舱第一次显示真实读数：6 篇待我发表、2 篇本周已发、选题 6→成稿 5→审稿过 4→已发布 0，不用手抄）；证据强（217 设计文档 §7 排第一、用户要「运营公众号整体进展」、本地 pipeline 已有只读快照接口）；成本中（纯模块 + 薄 UI）；风险低（只读、不改 pipeline、不新增 IPC 通道，失败不冒充空态）；可验证（`prove_cockpit` C-16..C-18 + CDP）。
+- 候选 B（未选）：模型 Phase 1 账号型授权通道（WorkBuddy/豆包/千问）—— 价值高但依赖外部账号登录与插件协议，本轮不碰。
+- 候选 C（未选）：驾驶舱体验补口（timeline 绑航道日志追加、track 只显 2 条日志）—— 收益小，下一轮随调度一起做。
+
+### 任务拆分与改动
+- 新建 `hosts/shared/cockpit_sources.js`：`SOURCE_KINDS=["manual","studio"]`、`STATES=["ok","warn","fail"]`、`registerSource(kind,{collect})`（空 kind/无 collect 拒绝）、`getSource/listSources`、`collectStudio(dataRoot)`（`require("./wechat_pipeline").createWechatPipeline({dataRoot})` → `statusBoard()` + `funnel({days:7})` 只读；返回 `{kind,ok,state,updatedAt,error,data}`，data 含 `need_you/bot_doing/done/counts/funnel.steps/headline`；异常在 `failResult` 收成 `{ok:false,state:"fail",error}`）、`collectAll(dataRoot, kinds?)`（统一包装、未知 kind 跳过、抛异常接住成 fail）；模块顶层注册 `studio`。
+- `hosts/shared/cockpit_store.js`：增 `WIDGET_SOURCE_KINDS=["manual","studio","registry"]`；`COCKPIT_TEMPLATES.wechat` 三卡 `source:"studio"`；`applyTemplate` 写 `source.kind`；`defaultSeed` 的 `w-decide`/`w-metric` 接 `studio`（w-track/w-learn 仍手动）。
+- `hosts/desktop/ipc/cockpit.js` 与 `hosts/shared/cockpit_methods.js`：read 返回 `{ok,cockpit,seeded,sources}`（`cockpitSources.collectAll(dataRoot)`；catch 也回 `sources:{}`）；刷新 = 重新 read，不新增 IPC/preload。
+- `hosts/desktop/features/cockpit.js`：`STUDIO_TYPES=["metric","ops-funnel","decide"]`；`srcKind/srcEntry/srcLabel/fmtClock/studioModel/registryRows/detailRows/renderDetailDrawer/renderSourceFoot`；decide 卡用真实 `need_you`（标题 + brief + 「等你发表」胶囊），metric 真实 tiles（草稿箱待发/本周已发/阅读样本无样本显示 –/选题池），ops-funnel 真实 tiles + 步骤（frontier 定 done/now/todo）；源卡只读（`editorTarget` 返回 null）；失败显示 `.cp-src-err` 不冒充空态；数据源健康卡 `source:"registry"` 走注册表读数；航道卡头右侧 `.cp-status-pill` 四档（进行中/持续观察/已出结论/已暂停）点击走 `setTrackStatus` 落盘；顶部视图段控每个 tab 加 `.cp-seg-ic` 图标；刷新钮 `is-busy` 转圈；**`open()` 给外壳加 `is-open`、`close()` 去 `is-open`（修门禁回归）**。
+- `hosts/desktop/features/cockpit.css`：`.cp-seg-ic`、`.cp-status-pill/.cp-status-dot.is-active/.is-watching/.is-decided`、`.cp-row-main/.cp-row-sub`、`.cp-row-pill` 加 `flex:0 0 auto; white-space:nowrap`（修胶囊折行）、`.cp-src-foot/.cp-src-err`、`.cp-det-row` 系、`.cp-icon-btn.is-busy` 转圈动画（`prefers-reduced-motion` 关）、**`#cockpit-modal.cockpit-inline:not(.is-open){display:none}`**。`audit_style` 0。
+- `hosts/desktop/i18n_dict.js`：三语各 +19 键（源名/详情/磁贴/漏斗/航道状态等）；en 无中文。
+- `hosts/desktop/index.html`：`cockpit.css?v=20261220f`、`features/index.js?v=20261220k`。
+- `scripts/prove_cockpit.js`：+C-16 注册表 9 条、C-17 接线 9 条、C-18 客户端契约 9 条、**C-19 关闭真隐藏 3 条**；`WB_KEYS` 补 19 键 → PASS=109 FAIL=0。
+
+### 验证结果（如实记录）
+| 检查 | 结果 |
+| --- | --- |
+| `prove_cockpit.js` | PASS=109 FAIL=0（含 C-16..C-19） |
+| `prove_runtime_parity.js` | PASS=15 FAIL=0 |
+| `prove_runtime_server.js` | PASS=295 FAIL=0 |
+| `prove_copy_contract.js` | PASS=16 FAIL=0 |
+| `prove_desktop_start.js` | PASS=12 FAIL=0 |
+| `prove_composer_multiline.js` | 首跑 FAIL=1（live：`#text` 被驾驶舱残留外壳遮挡超时）→ 修 `close()` 真隐藏后 PASS=7 FAIL=0 |
+| `verify_ui.js --full` | PASS 7/7，EXIT=0；⚠2 条已知：`prove_architecture_health` 仅 AH-05（`runtime_server.js 4472 > 4437`、`app_main.js 25990 > 25932`，历史基线）、`gate --all` 71/72 唯一红 `prove_gp96_progress`（缺密钥，既有环境红） |
+| `eval_wechat.js --all` | EVAL PASS |
+| `harness_audit.js` | PASS=47 FAIL=0 |
+| `check_harness.js` | PASS=128 FAIL=0 |
+| `moon test` | 460/460 通过 |
+| `audit_style.js cockpit.css` | 0 违规 |
+| CDP 真机复验（9333，重启加载新 IPC） | 总览 4 卡：w-decide 真实 6 条待发稿（标题+brief+「等你发表」胶囊单行 nowrap）、w-metric 6 草稿箱待发/2 本周已发/– 阅读样本/8 选题池、w-track 卡头状态胶囊「进行中」、w-learn 空态；段控 5 tab 各带 `.cp-seg-ic` 图标；加卡抽屉套「公众号运营」整舱模板 → 新视图三卡 ops-funnel/decide/metric 均带脚注「公众号 HH:MM 详情」；ops-funnel 真实步骤「选题 6(done)/成稿 5(done)/审稿过 4(now)/已发布 0(todo)」；点 ops-funnel 脚注 → 右侧抽屉标题「数据源详情」，行「近 7 天漏斗 summary / 选题 6 / 成稿 5 · 83% / 审稿过 4 · 80% / 已发布 0 · 0%」；加「数据源健康」卡 → 行「公众号 · 就绪 · HH:MM」+ 脚注点开详情同读数；航道状态胶囊点击四档循环 进行中→持续观察→已出结论→已暂停→进行中，每次 `cockpitRead` 落盘 `tracks[0].status` 对应（watching/decided/paused/active）；刷新钮点下 `is-busy=true` 700ms 后 `false` 且复读；英文 tabs Overview/Invest/Content/Track/Lessons/WeChat ops、脚注「WeChat drafts · Details」、抽屉「Source details」、磁贴「In draft box / Published this week / Read samples / Topic pool」；暗色源卡/胶囊/抽屉可读；Esc/关按钮后 `#cockpit-modal` display:none 且不再遮输入框（`elementFromPoint` 显示 free）。测后恢复 light / zh-CN、删运行期 `cockpit.json` 回种子 5 视图。截图 `/tmp/218-overview.png`、`/tmp/218-wechat-view2.png`、`/tmp/218-detail.png`、`/tmp/218-track.png`、`/tmp/218-registry.png`、`/tmp/218-dark.png`、`/tmp/218-en.png`。 |
+
+### 产物路径
+`hosts/shared/cockpit_sources.js`（新）、`hosts/shared/cockpit_store.js`、`hosts/shared/cockpit_methods.js`、`hosts/desktop/ipc/cockpit.js`、`hosts/desktop/features/cockpit.js`、`hosts/desktop/features/cockpit.css`、`hosts/desktop/i18n_dict.js`、`hosts/desktop/index.html`、`scripts/prove_cockpit.js`、走查报告 A32 行、本日志、`auto-iterate-backlog.md`；截图见上。
+
+### 未完成项
+- 驾驶舱 Phase 1 剩余（按 213 设计 §7）：script/RSS/API 源（注册表已就绪，加源不改壳）；主进程调度 `schedule/ttl/lastRun/lastError`（缓存 + 定时刷新）；卡片级刷新按钮；`ops-funnel` 步骤可视文案（当前步骤只数字+色点，缺「已完成/进行中/待开始」可视字）；`timeline` 绑航道时追加而非整行替换；track 卡只显最近 2 条。
+- 驾驶舱 Phase 2：`cockpit.*` Bot 工具 + 「交给 Bot」+ 巡检 triggers + 航道结束自动复盘入库 + 写回确认。
+- 数据源失败态 UI 仅由模块级测试（`collectAll(null)` → fail）与静态契约覆盖，真机未触发过失败态（缺真实故障注入手段，如实记录）。
+- 其他遗留（此前各轮）：模型 Phase 1 WorkBuddy/豆包/千问账号型授权通道；212 本地 Agent Phase 0；A25 对话富内容 Phase 0 装饰器；A18 续；需求状态/动作文案三语化；feature 内联 `<svg>` 迁 `window.__arkIcon`；`prove_gp96_progress` 缺密钥；AH-05 巨型文件基线。
+
+### 下一轮建议
+1）驾驶舱 Phase 1b：源缓存与刷新（`cockpit_sources` 增 `ttl` 缓存 + `lastRun/lastError`，主进程定时刷新，卡片级刷新按钮接源）+ ops-funnel 步骤可视文案 + timeline 绑航道追加；同时把「数据源健康」卡失败态在真机可注入验证（测试钩子或临时坏数据根）。
+2）或模型 Phase 1 账号型授权通道（WorkBuddy/豆包/千问），驱动模型中心从「模型池」走向「账号池代理」。
+3）或余下 feature 内联 `<svg>` 迁 `window.__arkIcon`。

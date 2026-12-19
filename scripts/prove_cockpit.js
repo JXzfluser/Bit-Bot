@@ -19,6 +19,10 @@
  *   C-13 卡片内容 / 航道日志 / applyAction 单一 reducer。
  *   C-14 十类卡全有渲染器与编辑表单；两处写入口都走 applyAction 无重复 switch。
  *   C-15 编辑内容等图标都在共享注册表；无航道绑定的 track 卡仍诚实占位。
+ *   C-16 数据源注册表（第 218 轮）：studio 现采真实只读快照；失败不抛、诚实 ok:false；新源可注册。
+ *   C-17 studio 源接线：种子内容卡 + 公众号运营模板接 studio；其它模板仍手动；两处 read 都带快照。
+ *   C-18 客户端源卡契约：studio 只读、源脚注 + 详情抽屉、失败如实、航道状态胶囊、段控视图图标。
+ *   C-19 关闭真隐藏：close() 去 is-open、未开时 display:none（不盖住输入框）。
  */
 
 const fs = require("fs");
@@ -235,6 +239,54 @@ check([...new Set(editIcons)].every((n) => iconNames.includes(n)), "C-15 所有 
 check(COCKPIT_JS.includes('iconButton("pencil"'), "C-15 编辑内容为铅笔图标按钮");
 check(COCKPIT_JS.indexOf("wbPlaceholder") !== -1, "C-15 无航道绑定的 track 卡仍诚实占位");
 
+/* C-16 数据源注册表（第 218 轮）：studio 现采真实只读快照；失败不抛；新源可注册不改壳 */
+const cockpitSources = require("../hosts/shared/cockpit_sources");
+check(cockpitSources.listSources().includes("studio"), "C-16 注册表内置 studio 源", cockpitSources.listSources().join(","));
+const emptySrcRoot = fs.mkdtempSync(path.join(os.tmpdir(), "cockpit-src-"));
+const stSrc = cockpitSources.collectAll(emptySrcRoot, ["studio"]).studio || {};
+check(stSrc.ok === true && stSrc.state === "ok" && typeof stSrc.updatedAt === "string", "C-16 空数据根 studio 也诚实 ok（0 篇，不是失败）", stSrc.state);
+check(Array.isArray(stSrc.data.need_you) && stSrc.data.need_you.length === 0 && stSrc.data.counts.need_you === 0, "C-16 空数据根读数全 0 / 空列表");
+check(typeof stSrc.data.counts.machine_ready === "number" && Array.isArray(stSrc.data.funnel.steps) && typeof stSrc.data.counts.published_week === "number", "C-16 studio 快照含 counts 与 funnel.steps");
+const badSrc = cockpitSources.collectAll(null, ["studio"]).studio || {};
+check(badSrc.ok === false && badSrc.state === "fail" && /dataRoot/.test(String(badSrc.error)), "C-16 采集失败如实 ok:false + error（不抛）", badSrc.error);
+check(cockpitSources.registerSource("fake", { collect: () => ({ ok: true, state: "ok", updatedAt: "2026-12-19T00:00:00Z", data: { x: 1 } }) }) === true, "C-16 registerSource 可注册新源（扩展不改壳）");
+const fakeAll = cockpitSources.collectAll(null, ["fake", "nope"]);
+check(fakeAll.fake && fakeAll.fake.ok && fakeAll.fake.data.x === 1 && !("nope" in fakeAll), "C-16 collectAll 只采已注册源、未知跳过");
+cockpitSources.registerSource("bad", { collect: () => { throw new Error("boom"); } });
+check(cockpitSources.collectAll(null, ["bad"]).bad.ok === false, "C-16 采集抛异常被接住成 fail");
+check(cockpitSources.registerSource("", { collect: () => ({}) }) === false, "C-16 空 kind / 无 collect 注册被拒");
+
+/* C-17 studio 源接线：种子内容卡 + 公众号运营模板接 studio；其它模板仍手动；两处 read 都带快照 */
+const seedSrc = cockpit.defaultSeed();
+const seedW = (id) => seedSrc.widgets.find((w) => w.id === id);
+check(seedW("w-metric").source.kind === "studio" && seedW("w-decide").source.kind === "studio", "C-17 种子内容卡（指标/待拍板）接 studio 源");
+check(seedW("w-track").source.kind === "manual" && seedW("w-learn").source.kind === "manual", "C-17 种子工作卡仍为手动记录");
+const wchatTpl = cockpit.applyTemplate(cockpit.defaultSeed(), "wechat");
+const wchatW = wchatTpl.cockpit.widgets.filter((w) => w.views.includes(wchatTpl.viewId));
+check(wchatW.length === 3 && wchatW.every((w) => w.source.kind === "studio"), "C-17 公众号运营模板三张卡都接 studio 源", wchatW.map((w) => w.source.kind).join());
+const stockTpl = cockpit.applyTemplate(cockpit.defaultSeed(), "stock");
+check(stockTpl.cockpit.widgets.filter((w) => w.views.includes(stockTpl.viewId)).every((w) => w.source.kind === "manual"), "C-17 股票复盘模板仍手动源");
+check(cockpit.WIDGET_SOURCE_KINDS.includes("studio") && cockpit.WIDGET_SOURCE_KINDS.includes("registry"), "C-17 卡片源种类声明在册");
+check(IPC_JS.includes("collectAll") && METH_JS.includes("collectAll"), "C-17 桌面 IPC 与运行时 read 都带数据源快照（同一 collectAll）");
+check(IPC_JS.includes("return { ok: true, cockpit: c, seeded, sources };") && METH_JS.includes("return { ok: true, cockpit: c, seeded, sources };"), "C-17 两处 read 都回传 sources 字段");
+
+/* C-18 客户端源卡契约（第 218 轮）：studio 只读 / 源脚注 + 详情抽屉 / 失败如实 / 航道状态胶囊 / 段控视图图标 */
+const CSS_JS = fs.readFileSync(path.resolve(__dirname, "..", "hosts", "desktop", "features", "cockpit.css"), "utf8");
+check(/const STUDIO_TYPES = \["metric", "ops-funnel", "decide"\];/.test(COCKPIT_JS), "C-18 客户端声明可吃 studio 源的卡种");
+check(COCKPIT_JS.includes("state.sources = r.sources"), "C-18 load 收数据源快照");
+check(COCKPIT_JS.includes("function renderSourceFoot") && COCKPIT_JS.includes('kind: "detail"'), "C-18 源卡脚注 + 数据源详情抽屉");
+check(COCKPIT_JS.includes('if (srcKind(w) !== "manual") return null;'), "C-18 源卡只读（不给手动编辑入口）");
+check(COCKPIT_JS.includes("cp-src-err") && COCKPIT_JS.includes("T(\"wbSrcFail\")"), "C-18 源失败如实显示不冒充空态");
+check(/ST_ORDER = \["active", "watching", "decided", "paused"\]/.test(COCKPIT_JS) && COCKPIT_JS.includes('op: "setTrackStatus"'), "C-18 航道状态胶囊接 setTrackStatus，四档顺序与 store 一致");
+check(COCKPIT_JS.includes("cp-status-pill") && CSS_JS.includes(".cp-status-pill.is-watching .cp-status-dot"), "C-18 航道状态胶囊样式在册");
+check(COCKPIT_JS.includes("cp-seg-ic") && COCKPIT_JS.includes('icon(v.icon || "layout-grid", 14)'), "C-18 段控标签带视图图标");
+check(COCKPIT_JS.includes('source: "registry"') && CSS_JS.includes(".cp-src-foot") && CSS_JS.includes(".cp-det-row"), "C-18 数据源健康卡走注册表读数 + 脚注/详情样式在册");
+
+/* C-19 关闭必须真隐藏（第 218 轮门禁回修）：close() 移掉 is-open，未开时外壳 display:none，不遮输入框 */
+check(/function open\(\) \{\s*const shell = ensureShell\(\);\s*shell\.classList\.add\("is-open"\)/.test(COCKPIT_JS), "C-19 open() 给外壳加 is-open");
+check(COCKPIT_JS.includes('const shell = document.getElementById("cockpit-modal");') && COCKPIT_JS.includes('if (shell) shell.classList.remove("is-open");'), "C-19 close() 去掉外壳 is-open（不再只删 body 类）");
+check(/#cockpit-modal\.cockpit-inline:not\(\.is-open\)\s*\{\s*display:\s*none;/.test(CSS_JS), "C-19 未开时 #cockpit-modal display:none，不拦截输入框点击");
+
 /* C-07 三语键 */
 const I18N = path.resolve(__dirname, "..", "hosts", "desktop", "i18n_dict.js");
 const sandbox = { window: {} };
@@ -257,6 +309,10 @@ const WB_KEYS = [
   "wbPhMetric", "wbPhOpsTiles", "wbPhOpsSteps", "wbPhTimeline", "wbPhTrackLogs",
   "wbEmptyMetric", "wbEmptyWatchlist", "wbEmptyHeat", "wbEmptyOps", "wbEmptySources", "wbEmptyLinks", "wbEmptyTimeline",
   "wbDisclaimer", "wbSrcOk", "wbSrcWarn", "wbSrcFail", "wbStepDone", "wbStepNow", "wbStepTodo",
+  "wbSrcManual", "wbSrcStudio", "wbSrcRegistry", "wbSrcDetail", "wbSourceDetail", "wbDetailEmpty", "wbRegistryEmpty",
+  "wbStudioDecidePill", "wbStudioTileDraftBox", "wbStudioTileReady", "wbStudioTilePublished", "wbStudioTileReads",
+  "wbStudioTilePool", "wbStudioFunnel",
+  "wbTrackStatus", "wbStActive", "wbStWatching", "wbStDecided", "wbStPaused",
 ];
 const CJK = /[一-鿿]/;
 let keysMissing = [];

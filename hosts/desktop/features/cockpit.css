@@ -12,6 +12,11 @@
   color: var(--ark-ink);
 }
 
+/* close() 必须真正隐藏外壳，否则会盖住输入框拦截点击（prove_composer_multiline live）。 */
+#cockpit-modal.cockpit-inline:not(.is-open) {
+  display: none;
+}
+
 body.ark-cockpit-inline #app-rail-studio {
   background: var(--ark-active);
   color: var(--ark-ink);
@@ -53,7 +58,18 @@ body.ark-cockpit-inline #app-rail-studio {
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
 }
+
+.cp-seg-ic {
+  display: inline-flex;
+  align-items: center;
+  color: var(--ark-ink-3);
+}
+.cp-seg-ic svg { display: block; }
+.cp-seg-item.is-on .cp-seg-ic { color: var(--ark-ink); }
 
 .cp-seg-item.is-on {
   background: var(--ark-surface);
@@ -198,6 +214,35 @@ body.ark-cockpit-inline #app-rail-studio {
   font-weight: 600;
 }
 
+/* ---- 航道状态胶囊（点一下切下一档） ---------------------------------------- */
+
+.cp-status-pill {
+  margin-left: auto;
+  height: 24px;
+  padding: 0 9px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ark-ink) 5%, transparent);
+  color: var(--ark-ink-2);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  flex: 0 0 auto;
+}
+.cp-status-pill:hover { background: var(--ark-hover); color: var(--ark-ink); }
+.cp-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--ark-ink-3);
+}
+.cp-status-pill.is-active .cp-status-dot { background: var(--ark-accent); }
+.cp-status-pill.is-watching .cp-status-dot { background: var(--ark-warn); }
+.cp-status-pill.is-decided .cp-status-dot { background: var(--ark-good); }
+
 .cp-card-body {
   display: flex;
   flex-direction: column;
@@ -312,6 +357,79 @@ body.ark-cockpit-inline #app-rail-studio {
   gap: 8px;
 }
 
+.cp-row-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.cp-row-sub {
+  color: var(--ark-ink-3);
+  font-size: 11.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 源卡脚注：数据源名 + 状态点 + 更新时间 + 「详情」，点开数据源详情抽屉 */
+.cp-src-foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  margin-top: 2px;
+  padding: 8px 0 0;
+  border: 0;
+  border-top: 1px solid var(--ark-hairline);
+  background: transparent;
+  color: var(--ark-ink-3);
+  font-size: 11.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.cp-src-foot:hover { color: var(--ark-ink-2); }
+.cp-src-foot-name { font-weight: 500; }
+.cp-src-foot-more { margin-left: auto; }
+
+.cp-src-err { color: var(--ark-bad); }
+
+/* ---- 详情抽屉（studio 真读数 / 数据源健康） -------------------------------- */
+
+.cp-det-row {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--ark-hairline);
+}
+.cp-det-row:last-child { border-bottom: 0; }
+.cp-det-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.cp-det-label {
+  font-size: 12.5px;
+  font-weight: 500;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cp-det-value {
+  color: var(--ark-ink-2);
+  font-size: 11.5px;
+  flex: 0 0 auto;
+}
+.cp-det-sub {
+  margin-top: 2px;
+  color: var(--ark-ink-3);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.cp-icon-btn.is-busy svg { animation: cp-spin 0.8s linear infinite; }
+@keyframes cp-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+
 .cp-row-text {
   font-size: 12.5px;
   font-weight: 500;
@@ -323,6 +441,8 @@ body.ark-cockpit-inline #app-rail-studio {
   background: color-mix(in srgb, var(--ark-ink) 4%, transparent);
   color: var(--ark-ink-2);
   font-size: 11.5px;
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 
 .cp-learn {
@@ -704,6 +824,7 @@ body.ark-cockpit-inline #app-rail-studio {
 
 @media (prefers-reduced-motion: reduce) {
   .cp-drawer { transition: none; }
+  .cp-icon-btn.is-busy svg { animation: none; }
 }
 
 .cp-form-error {
