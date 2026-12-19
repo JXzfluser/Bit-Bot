@@ -5912,3 +5912,15 @@ check_harness            128/0
 - 验证：`prove_architecture_health` 22/1（AH-05 main.js 已过，唯一红项仍是既有 `app_main.js` 25982>25932）；`prove_app_identity` 36/0；`prove_desktop_start` 12/0；`check_harness` 128/0；旧进程 pid 3552 已停，新启动 pid 84288（2026-12-19 13:07，启动日志显示 `[moon_env] 0.1.20261207 @ /Users/zfl/.moon/bin`、`app="Bit Bot" version=0.1.0 bundle=app bundle dev_build=true`）；`osascript` 读真实菜单栏：`Apple, Bit Bot, 编辑, 视图, 窗口`，视图子菜单 `重新加载, 强制重新加载`。
 - 说明：菜单「重新加载」只刷新渲染层；修改主进程 / `hosts/shared`（如 Freefall）后仍需重启应用，本轮已重启确保新代码生效。
 - 未完成 / 下一轮：既有 `app_main.js` 行数红项仍为工作区脏改未碰；后续可考虑给菜单重载行为补真机交互探针（点击后确认页面重新加载且主进程不重启）。
+
+## 第 173 轮（2026-12-19）：产品体验与能力重规划；内容工作台三屏（今天 / 稿子 / 草稿箱）落地并成为首屏
+- 三行结论：按「一个人的公众号内容团队」重新规划体验——对外只保留三屏闭环，能力分 S0 主推 / S1 支撑 / S2 进阶 / S3 暂缓；新建 `features/content_studio.js + .css` 把今天、稿子、草稿箱做成读真实数据的工作台，左轨新增「工作台」工具入口，欢迎 CTA 统一捕获进三屏；渲染层启动/重新加载默认落「今天」屏（无真实 `wx.board` 的夹具自动跳过）。
+- 具体改动：
+  1. `docs/product/product-replan-2026-12.md`（新）：定位与唯一北极星（每周真实发表）、三屏 IA 与体验约束、能力四层分级、173–178 迭代路线与准入三问。
+  2. `hosts/desktop/features/content_studio.js`（新，~640 行）：三屏工作台。今天 = 4 个事实（草稿箱 6 / 本机已排版 3 / 本周已发 2 / 阅读样本 1）+ `publishHandoff` 推荐主 CTA（看这篇·去发表 / 写下一篇）+ 三步说明；稿子 = 左列表 + 右正文成稿（DOMParser 清洗后渲染）+ 审稿结论（拦截 / 提醒 / 人味分）+ 预览成稿 / 复制正文 / 复制标题 / 去改这篇；草稿箱 = 四段分组（微信草稿箱 / 本机已排版 / 还在写缺件 / 已发布）+ 已发布阅读回填（`__bitbotWechatReads.parse` + `wx.metrics`）；`startWriting()` 关闭工作台并预填输入框；支持 Esc/遮罩关闭；`maybeBootOpen()` 等运行时最多 ~3.5s、成功即打开今天屏。
+  3. `hosts/desktop/features/content_studio.css`（新，~280 行）：全部走主题 token，1120×820 面板、窄屏响应式；修掉与全局 `body.grok-ui header` 的标签冲突（头部用 div）。
+  4. `hosts/desktop/index.html` / `features/index.js`：引入样式与模块；左轨加 `#app-rail-studio`（不带 data-app-domain，不改变三域导航）。
+  5. `scripts/prove_content_workbench.js`：新增 B112 静态断言守住三屏接线、左轨入口、CTA 捕获接管、真实接口与样式。
+- 验证：真机 CDP 实测（Electron 窗口 9333）：启动/重新加载自动打开「今天」，标题「该发这一篇了」、事实 6/3/2/1；点主 CTA 进稿子屏选中已进草稿箱的《2 次回滚后，我为什么还留着这版 Skill》，正文 1181 字/22 段/1 图/1 表、4 个动作按钮齐全；草稿箱四段 6/3/2/3 条、已发布段 3 个回填输入；「写下一篇」关闭工作台、切回对话并预填输入框；截图 `/tmp/cs-today2.png`、`/tmp/cs-article.png`、`/tmp/cs-drafts.png`。门禁：`prove_content_workbench` 152/0（含 B112）、`prove_app_identity` 36/0、`prove_desktop_start` 12/0、`prove_architecture_health` 22/1（唯一红项仍是既有 `app_main.js` 25982>25932）、`check_harness` 128/0、`moon test` 460/460。
+- 观察（未改）：本机系统 Chrome 以 `file://` 打开 `prove_app_rail` 时拦截 type=module（`command_center.js` 与 `features/index.js` 都被 CORS 拦），该门禁 7/4，与 Electron 真机无关；属测试启动方式问题。
+- 未完成 / 下一轮（按 replan 174–178）：174 首启无凭证/无内容空状态直接引导配置模型与公众号（当前无 board 时回退原界面）；175 发布闭环（草稿箱→复制→后台说明→回执/阅读回填联动）；176 内容质量闸（四图绑定、审稿拦截回流修改）；177 签名/公证/Release/OTA 真跑 + 隐私协议/反馈；178 3–5 位真实作者「30 分钟发一篇」验证；同时清理既有 `app_main.js` 行数红项。

@@ -1740,6 +1740,33 @@ function cdpUp() {
   } else bad("B111", JSON.stringify({ found: Boolean(body), decl, offenders: offenders.length, usesWaveg }));
 }
 
+/* ── B112 · 内容工作台三屏（第 173 轮）────────────────────────── */
+{
+  /* 产品一页纸要的是三屏：今天 / 稿子 / 草稿箱。
+     这里钉住：模块挂进 features/index.js、样式被 index 引入、左轨有工具入口、
+     三屏标签和真实接口都在、欢迎 CTA 被捕获接管（不再让旧 pending-sheet 叠上来）。 */
+  const html = readUiSource(REPO);
+  const studioPath = path.join(REPO, "hosts/desktop/features/content_studio.js");
+  const cssPath = path.join(REPO, "hosts/desktop/features/content_studio.css");
+  const studio = fs.existsSync(studioPath) ? fs.readFileSync(studioPath, "utf8") : "";
+  const css = fs.existsSync(cssPath) ? fs.readFileSync(cssPath, "utf8") : "";
+  const feIndex = fs.existsSync(path.join(REPO, "hosts/desktop/features/index.js"))
+    ? fs.readFileSync(path.join(REPO, "hosts/desktop/features/index.js"), "utf8") : "";
+  const wired = /content_studio\.css/.test(html) && /id="app-rail-studio"/.test(html)
+    && /content_studio\.js/.test(feIndex);
+  const tabs = /\[\["today", "今天"\], \["articles", "稿子"\], \["drafts", "草稿箱"\]\]/.test(studio);
+  const apis = /window\.bitbot\.wx\.board/.test(studio) && /window\.bitbot\.wx\.article/.test(studio)
+    && /window\.bitbot\.copyArticleBody/.test(studio) && /wx\.metrics/.test(studio)
+    && /__bbOpenWxArticlePreview/.test(studio);
+  const capture = /closest\("#welcome-workbench-cta"\)/.test(studio) && /, true\);/.test(studio);
+  const style = /\.cs-panel\b/.test(css) && /#studio-modal|\.cs-modal\b/.test(css);
+  if (wired && tabs && apis && capture && style) {
+    ok("B112 内容工作台三屏（今天/稿子/草稿箱）接线齐：左轨入口 + 欢迎 CTA 捕获接管 + 真实接口 + 样式");
+  } else {
+    bad("B112", JSON.stringify({ wired, tabs, apis, capture, style }));
+  }
+}
+
 console.log(`prove_content_workbench pass=${pass} fail=${fail}`);
   process.exit(fail ? 1 : 0);
 })().catch((e) => {

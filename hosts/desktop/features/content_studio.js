@@ -1,0 +1,763 @@
+/* content_studio.js — 内容工作台三屏（今天 / 稿子 / 草稿箱）
+ *
+ * 产品一页纸（docs/product/one-pager.md）要求把公众号闭环收成三个屏：
+ *   1. 今天：一条主 CTA + 几个事实数字（本周待发 / 已发 / 阅读样本）
+ *   2. 稿子：一篇稿的全貌——正文、配图、审稿原文、标题；3 分钟决定发 / 改 / 毙
+ *   3. 草稿箱：本机稿 ↔ 公众号草稿箱对照 + 发表后回填阅读
+ *
+ * 只读既有真实接口：
+ *   window.bitbot.wx.board / wx.article / wx.metrics / copyArticleBody
+ *   window.__bitbotHumanBoard.pendingInventory / publishHandoff
+ *   window.__bbOpenWxArticlePreview
+ * 不新增数据源、不伪造状态；读不到就直说读不到。
+ */
+(function () {
+  "use strict";
+
+  const hb = window.__bitbotHumanBoard || {};
+  const state = {
+    open: false,
+    tab: "today",
+    board: null,
+    inv: null,
+    selectedId: "",
+    detailSeq: 0,
+    statusTimer: 0,
+  };
+
+  function el(tag, cls, text) {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = String(text);
+    return n;
+  }
+  function clear(node) { if (node) node.textContent = ""; }
+  function toastLine(msg, kind) {
+    const box = document.getElementById("cs-status");
+    if (!box) return;
+    box.textContent = String(msg || "");
+    box.dataset.kind = kind || "info";
+    box.hidden = !msg;
+    clearTimeout(state.statusTimer);
+    if (msg) state.statusTimer = setTimeout(() => { box.hidden = true; }, 4200);
+  }
+  function stageLabel(item) {
+    const st = String((item && item.state) || "");
+    if (st === "draft_box") return "已进微信草稿箱";
+    if (st === "local_ready") return "本机已排版";
+    if (st === "broken") return "缺件";
+    if (st === "published") return "已发布";
+    if (st === "removed") return "已从草稿箱移除";
+    return "还在写";
+  }
+  function issueText(x) {
+    if (x == null) return "";
+    if (typeof x === "string") return x;
+    if (typeof x === "object") return String(x.message || x.reason || x.text || x.code || JSON.stringify(x));
+    return String(x);
+  }
+  function sanitizeHtml(html) {
+    let doc = null;
+    try { doc = new DOMParser().parseFromString(String(html || ""), "text/html"); } catch (_) { doc = null; }
+    if (!doc || !doc.body) return "";
+    doc.querySelectorAll("script,style,iframe,object,embed,form,link,meta,base").forEach((n) => n.remove());
+    doc.querySelectorAll("*").forEach((node) => {
+      const attrs = Array.from(node.attributes || []);
+      for (const a of attrs) {
+        const name = String(a.name || "").toLowerCase();
+        if (/^on/.test(name) || name === "srcdoc") node.removeAttribute(a.name);
+        else if ((name === "href" || name === "src") && /^\s*javascript:/i.test(String(a.value || ""))) node.removeAttribute(a.name);
+      }
+    });
+    return doc.body.innerHTML || "";
+  }
+  function inventoryOf(board) {
+    if (hb && typeof hb.pendingInventory === "function") return hb.pendingInventory(board || {});
+    return { ok: true, total: 0, pending: [], items: [], draft_box: 0, local_ready: 0, broken: 0, writing: 0, published: 0, removed: 0, summary: "" };
+  }
+
+  /* ---------- modal shell ---------- */
+  let modal = null;
+  function ensureModal() {
+    if (modal && document.body.contains(modal)) return modal;
+    modal = el("div", "cs-modal");
+    modal.id = "studio-modal";
+    modal.hidden = true;
+    modal.setAttribute("role", "dialog");
+    modal.setAttribute("aria-modal", "true");
+    modal.setAttribute("aria-label", "内容工作台");
+
+    const panel = el("div", "cs-panel");
+    /* 用 div 不用 header：全局 body.grok-ui header 把聊天头隐藏，会连带藏掉工作台头。 */
+    const head = el("div", "cs-head");
+    const brand = el("div", "cs-brand");
+    brand.appendChild(el("span", "cs-brand-dot", "B"));
+    brand.appendChild(el("span", "cs-brand-name", "内容工作台"));
+    head.appendChild(brand);
+
+    const tabs = el("nav", "cs-tabs");
+    tabs.setAttribute("role", "tablist");
+    for (const [id, label] of [["today", "今天"], ["articles", "稿子"], ["drafts", "草稿箱"]]) {
+      const b = el("button", "cs-tab" + (id === "today" ? " is-active" : ""), label);
+      b.type = "button";
+      b.dataset.csTab = id;
+      b.setAttribute("role", "tab");
+      b.addEventListener("click", () => { state.tab = id; render(); });
+      const count = el("span", "cs-tab-count");
+      count.dataset.csCount = id;
+      count.hidden = true;
+      b.appendChild(count);
+      tabs.appendChild(b);
+    }
+    head.appendChild(tabs);
+
+    const right = el("div", "cs-head-right");
+    const status = el("span", "cs-status");
+    status.id = "cs-status";
+    status.hidden = true;
+    right.appendChild(status);
+    const refresh = el("button", "cs-icon-btn", "刷新");
+    refresh.type = "button";
+    refresh.title = "重新读取内容进度";
+    refresh.addEventListener("click", () => loadAndRender(true));
+    right.appendChild(refresh);
+    const close = el("button", "cs-icon-btn cs-close", "关闭");
+    close.type = "button";
+    close.addEventListener("click", () => close());
+    right.appendChild(close);
+    head.appendChild(right);
+    panel.appendChild(head);
+
+    const body = el("div", "cs-body");
+    body.id = "cs-body";
+    panel.appendChild(body);
+    modal.appendChild(panel);
+    modal.addEventListener("click", (ev) => { if (ev.target === modal) close(); });
+    document.body.appendChild(modal);
+    return modal;
+  }
+
+  function syncTabs() {
+    if (!modal) return;
+    modal.querySelectorAll(".cs-tab").forEach((b) => {
+      const on = b.dataset.csTab === state.tab;
+      b.classList.toggle("is-active", on);
+      b.setAttribute("aria-selected", on ? "true" : "false");
+    });
+    const inv = state.inv;
+    const setCount = (id, n) => {
+      const c = modal.querySelector('[data-cs-count="' + id + '"]');
+      if (!c) return;
+      c.textContent = n > 0 ? String(n) : "";
+      c.hidden = !(n > 0);
+    };
+    if (inv) {
+      setCount("articles", (inv.items || []).filter((x) => x.state !== "removed").length);
+      setCount("drafts", (inv.draft_box || 0) + (inv.local_ready || 0));
+    }
+  }
+
+  async function loadAndRender(force) {
+    const body = document.getElementById("cs-body");
+    if (force && state.open) toastLine("正在刷新…", "info");
+    let board = null;
+    try {
+      if (window.bitbot && window.bitbot.wx && typeof window.bitbot.wx.board === "function") {
+        board = await window.bitbot.wx.board();
+      }
+    } catch (_) { board = null; }
+    if (!state.open) return;
+    if (!board || board.ok === false) {
+      state.board = null;
+      state.inv = null;
+      render();
+      return;
+    }
+    state.board = board;
+    state.inv = inventoryOf(board);
+    render();
+  }
+
+  async function openStudio(opts) {
+    const o = opts && typeof opts === "object" ? opts : {};
+    const m = ensureModal();
+    m.hidden = false;
+    state.open = true;
+    state.tab = o.tab || "today";
+    if (o.articleId) state.selectedId = String(o.articleId);
+    syncTabs();
+    const body = document.getElementById("cs-body");
+    if (body) {
+      clear(body);
+      body.appendChild(el("div", "cs-loading", "正在读取内容进度…"));
+    }
+    await loadAndRender(false);
+    if (o.articleId) loadArticleDetail(String(o.articleId));
+    return { ok: true, tab: state.tab };
+  }
+
+  function close() {
+    if (modal) modal.hidden = true;
+    state.open = false;
+    toastLine("", "info");
+  }
+
+  function render() {
+    const body = document.getElementById("cs-body");
+    if (!body) return;
+    syncTabs();
+    clear(body);
+    if (!state.board || !state.inv) {
+      const empty = el("div", "cs-empty");
+      empty.appendChild(el("div", "cs-empty-t", "现在读不到内容进度"));
+      empty.appendChild(el("div", "cs-empty-d", "先在「连接应用」里把公众号接上，或点右上角「刷新」重试。"));
+      body.appendChild(empty);
+      return;
+    }
+    if (state.tab === "articles") renderArticles(body);
+    else if (state.tab === "drafts") renderDrafts(body);
+    else renderToday(body);
+  }
+
+  /* ---------- 今天 ---------- */
+  function renderToday(body) {
+    const board = state.board;
+    const inv = state.inv;
+    const north = board.north && typeof board.north === "object" ? board.north : {};
+    const handoff = hb && typeof hb.publishHandoff === "function" ? hb.publishHandoff(board) : null;
+    const wrap = el("div", "cs-today");
+
+    const hero = el("section", "cs-hero");
+    hero.appendChild(el("div", "cs-eyebrow", "今天"));
+    const h1 = el("h1", "cs-hero-title");
+    if (handoff) h1.textContent = handoff.mode === "box" ? "该发这一篇了" : "这一篇排好了，只差推出门";
+    else h1.textContent = "今天写下一篇";
+    hero.appendChild(h1);
+    const sub = el("p", "cs-hero-sub", board.headline || "一句话题目进去，一篇能直接发的稿子出来。");
+    hero.appendChild(sub);
+
+    const facts = el("div", "cs-facts");
+    const fact = (n, label, tone) => {
+      const card = el("div", "cs-fact" + (tone ? " is-" + tone : ""));
+      card.appendChild(el("div", "cs-fact-n", String(Number(n) || 0)));
+      card.appendChild(el("div", "cs-fact-l", label));
+      facts.appendChild(card);
+    };
+    fact(inv.draft_box, "已进微信草稿箱", "primary");
+    fact(inv.local_ready, "本机已排版");
+    fact(north.published_this_week, "本周已发布", "ok");
+    fact(north.reads_n, "阅读样本");
+    hero.appendChild(facts);
+    wrap.appendChild(hero);
+
+    const action = el("section", "cs-next");
+    if (handoff) {
+      const tag = el("div", "cs-next-tag", handoff.mode === "box" ? "只差你在公众号后台点发表" : "本机已排版 · 还没推进微信草稿箱");
+      action.appendChild(tag);
+      action.appendChild(el("div", "cs-next-title", handoff.title));
+      const why = handoff.why || handoff.brief || "";
+      if (why) action.appendChild(el("div", "cs-next-why", why));
+      const acts = el("div", "cs-actions");
+      const primary = el("button", "cs-btn cs-btn-primary", handoff.mode === "box" ? "看这篇 · 去发表" : "看这篇 · 怎么发");
+      primary.type = "button";
+      primary.id = "cs-today-primary";
+      primary.addEventListener("click", () => {
+        state.selectedId = String(handoff.id || "");
+        state.tab = "articles";
+        render();
+        loadArticleDetail(state.selectedId);
+      });
+      acts.appendChild(primary);
+      const write = el("button", "cs-btn", "写下一篇");
+      write.type = "button";
+      write.id = "cs-today-write";
+      write.addEventListener("click", () => startWriting());
+      acts.appendChild(write);
+      action.appendChild(acts);
+    } else {
+      action.appendChild(el("div", "cs-next-tag", "还没有待发稿"));
+      action.appendChild(el("div", "cs-next-title", "从一句话题目开始，跑完找题 → 成稿 → 审稿 → 排版配图"));
+      const acts = el("div", "cs-actions");
+      const primary = el("button", "cs-btn cs-btn-primary", "写下一篇");
+      primary.type = "button";
+      primary.id = "cs-today-primary";
+      primary.addEventListener("click", () => startWriting());
+      acts.appendChild(primary);
+      action.appendChild(acts);
+    }
+    wrap.appendChild(action);
+
+    const how = el("section", "cs-steps");
+    how.appendChild(el("div", "cs-sec-title", "发一篇，人只做两次判断"));
+    const ol = el("ol", "cs-step-list");
+    const steps = [
+      "点上面主按钮，看稿子屏：正文、配图、审稿原文一屏看完，决定发、改还是毙。",
+      "只差这一步：打开微信公众号后台 → 草稿箱 → 搜标题找到这篇 → 核对后点「发表」。",
+      "发完回来，在草稿箱屏底部「已发布」里贴一下后台阅读数（例：阅读 1.2万 · 在看 23），这一篇就闭环了。",
+    ];
+    for (const s of steps) {
+      const li = el("li", "cs-step");
+      li.appendChild(el("span", "cs-step-dot"));
+      li.appendChild(el("span", "cs-step-text", s));
+      ol.appendChild(li);
+    }
+    how.appendChild(ol);
+    wrap.appendChild(how);
+    body.appendChild(wrap);
+  }
+
+  function startWriting() {
+    const prompt = "帮我写下一篇公众号：先给我 3 个有依据的候选选题（说清为什么值得写），我挑一个再进入写稿。";
+    close();
+    try {
+      const chat = document.querySelector('#app-rail .app-rail-item[data-app-domain="chat"]');
+      if (chat) chat.click();
+    } catch (_) { /* ignore */ }
+    setTimeout(() => {
+      const box = document.querySelector("#composer #text");
+      if (!box) return;
+      box.value = prompt;
+      try { box.dispatchEvent(new Event("input", { bubbles: true })); } catch (_) { /* ignore */ }
+      try { box.focus(); box.setSelectionRange(box.value.length, box.value.length); } catch (_) { /* ignore */ }
+      try { document.getElementById("composer").scrollIntoView({ block: "nearest" }); } catch (_) { /* ignore */ }
+    }, 120);
+  }
+
+  /* ---------- 稿子 ---------- */
+  function renderArticles(body) {
+    const inv = state.inv;
+    const rows = (inv.items || []).filter((x) => x.state !== "removed");
+    const wrap = el("div", "cs-articles");
+    const list = el("aside", "cs-art-list");
+    const detail = el("section", "cs-art-detail");
+    detail.id = "cs-article-detail";
+
+    if (!rows.length) {
+      list.appendChild(el("div", "cs-empty-d", "还没有稿子。回到「今天」点「写下一篇」。"));
+      wrap.appendChild(list);
+      wrap.appendChild(detail);
+      body.appendChild(wrap);
+      return;
+    }
+    if (!state.selectedId || !rows.some((r) => r.id === state.selectedId)) {
+      const first = rows.find((r) => r.bucket === "pending") || rows[0];
+      state.selectedId = String(first.id || "");
+    }
+    for (const item of rows) {
+      const b = el("button", "cs-art-row" + (item.id === state.selectedId ? " is-active" : ""));
+      b.type = "button";
+      b.dataset.articleId = item.id;
+      b.addEventListener("click", () => {
+        state.selectedId = item.id;
+        render();
+        loadArticleDetail(item.id);
+      });
+      const main = el("div", "cs-art-row-main");
+      main.appendChild(el("div", "cs-art-row-title", item.title));
+      main.appendChild(el("div", "cs-art-row-meta", item.detail || stageLabel(item)));
+      b.appendChild(main);
+      b.appendChild(el("span", "cs-chip cs-chip-" + (item.state || "writing"), stageLabel(item)));
+      list.appendChild(b);
+    }
+    detail.appendChild(el("div", "cs-loading", "正在读稿…"));
+    wrap.appendChild(list);
+    wrap.appendChild(detail);
+    body.appendChild(wrap);
+    const active = list.querySelector(".cs-art-row.is-active");
+    if (active) { try { active.scrollIntoView({ block: "nearest" }); } catch (_) { /* ignore */ } }
+    if (state.selectedId) loadArticleDetail(state.selectedId);
+  }
+
+  async function loadArticleDetail(id) {
+    const box = document.getElementById("cs-article-detail");
+    if (!box) return;
+    const seq = ++state.detailSeq;
+    clear(box);
+    box.appendChild(el("div", "cs-loading", "正在读稿…"));
+    let res = null;
+    try {
+      if (window.bitbot && window.bitbot.wx && typeof window.bitbot.wx.article === "function") {
+        res = await window.bitbot.wx.article(id);
+      }
+    } catch (e) { res = { ok: false, error: String(e && e.message ? e.message : e) }; }
+    if (seq !== state.detailSeq) return;
+    if (!document.body.contains(box) || !state.open || state.tab !== "articles") return;
+    clear(box);
+    const item = ((state.inv && state.inv.items) || []).find((x) => x.id === id) || { id, title: id, state: "writing" };
+    if (!res || res.ok === false) {
+      const err = el("div", "cs-empty");
+      err.appendChild(el("div", "cs-empty-t", "这篇还读不到正文"));
+      err.appendChild(el("div", "cs-empty-d", String((res && (res.hint || res.error)) || "没有返回稿件内容")));
+      if (item.detail) err.appendChild(el("div", "cs-empty-d", item.detail));
+      const acts = el("div", "cs-actions cs-actions-center");
+      acts.appendChild(makeWriteBtn(item));
+      err.appendChild(acts);
+      box.appendChild(err);
+      return;
+    }
+    const article = res.article || {};
+    const meta = res.meta || {};
+    const review = res.review || {};
+    const stats = review.stats || {};
+    const titleText = String(article.title || meta.title || item.title || id).trim();
+
+    const head = el("div", "cs-detail-head");
+    const titleRow = el("div", "cs-detail-title-row");
+    titleRow.appendChild(el("h2", "cs-detail-title", titleText));
+    titleRow.appendChild(el("span", "cs-chip cs-chip-" + (item.state || "writing"), stageLabel(item)));
+    head.appendChild(titleRow);
+    const metaRow = el("div", "cs-detail-meta");
+    const chars = Number(stats.chars) || String(res.draft || "").replace(/\s+/g, "").length;
+    const paragraphs = Number(stats.paragraphs) || 0;
+    const imgs = (String(res.html || "").match(/<img\b/gi) || []).length;
+    metaRow.textContent = [
+      chars ? "正文 " + chars + " 字" : "",
+      paragraphs ? paragraphs + " 段" : "",
+      imgs ? "配图 " + imgs + " 张" : "未配图",
+      stats.tables ? stats.tables + " 张表" : "",
+      item.detail || "",
+    ].filter(Boolean).join(" · ");
+    head.appendChild(metaRow);
+
+    const acts = el("div", "cs-actions");
+    const prev = el("button", "cs-btn cs-btn-primary", "预览成稿");
+    prev.type = "button";
+    prev.addEventListener("click", () => {
+      if (item.id && typeof window.__bbOpenWxArticlePreview === "function") {
+        close();
+        window.__bbOpenWxArticlePreview(item.id, titleText).catch(() => {});
+      }
+    });
+    acts.appendChild(prev);
+    const copy = el("button", "cs-btn", "复制正文");
+    copy.type = "button";
+    copy.addEventListener("click", () => copyBody(item.id, copy));
+    acts.appendChild(copy);
+    const copyTitle = el("button", "cs-btn", "复制标题");
+    copyTitle.type = "button";
+    copyTitle.addEventListener("click", () => copyText(titleText, copyTitle));
+    acts.appendChild(copyTitle);
+    acts.appendChild(makeWriteBtn(item));
+    head.appendChild(acts);
+    box.appendChild(head);
+
+    const cols = el("div", "cs-detail-cols");
+    const paperWrap = el("div", "cs-paper-wrap");
+    const paper = el("article", "cs-paper");
+    const safe = sanitizeHtml(res.html || "");
+    if (safe) {
+      paper.innerHTML = safe;
+      paper.querySelectorAll("img").forEach((im) => {
+        im.loading = "lazy";
+        im.addEventListener("error", () => { im.classList.add("is-missing"); });
+      });
+    } else {
+      paper.appendChild(el("pre", "cs-plain", String(res.draft || "这篇还没有正文")));
+    }
+    paperWrap.appendChild(paper);
+    cols.appendChild(paperWrap);
+
+    const side = el("aside", "cs-review");
+    side.appendChild(el("div", "cs-sec-title", "审稿结果"));
+    const blockers = Array.isArray(review.blockers) ? review.blockers : [];
+    const warns = Array.isArray(review.warns) ? review.warns : [];
+    const verdict = el("div", "cs-verdict " + (blockers.length ? "is-bad" : (warns.length ? "is-warn" : "is-ok")));
+    verdict.textContent = blockers.length ? "还不能发：" + blockers.length + " 个拦截项"
+      : (warns.length ? "可发，但有 " + warns.length + " 条提醒" : "审稿通过，可以发");
+    side.appendChild(verdict);
+    if (blockers.length) {
+      side.appendChild(el("div", "cs-sub-title", "必须先改"));
+      const ul = el("ul", "cs-issues cs-issues-bad");
+      for (const b of blockers) ul.appendChild(el("li", "", issueText(b)));
+      side.appendChild(ul);
+    }
+    if (warns.length) {
+      side.appendChild(el("div", "cs-sub-title", "建议看一眼"));
+      const ul = el("ul", "cs-issues cs-issues-warn");
+      for (const w of warns) ul.appendChild(el("li", "", issueText(w)));
+      side.appendChild(ul);
+    }
+    const hum = review.humanness || {};
+    if (hum && typeof hum === "object") {
+      side.appendChild(el("div", "cs-sub-title", "人味检查"));
+      const line = el("div", "cs-hum-line", "人味 " + (Number(hum.score) || 0) + (hum.ok ? " · 通过" : " · 没过"));
+      side.appendChild(line);
+      if (Array.isArray(hum.reasons) && hum.reasons.length) {
+        const ul = el("ul", "cs-issues cs-issues-warn");
+        for (const r of hum.reasons) ul.appendChild(el("li", "", issueText(r)));
+        side.appendChild(ul);
+      }
+      if (Array.isArray(hum.positives) && hum.positives.length) {
+        const ul = el("ul", "cs-issues cs-issues-ok");
+        for (const p of hum.positives) ul.appendChild(el("li", "", issueText(p)));
+        side.appendChild(ul);
+      }
+    }
+    if (!review || (!blockers.length && !warns.length && !hum.score)) {
+      side.appendChild(el("div", "cs-empty-d", "这篇还没有审稿记录。"));
+    }
+    cols.appendChild(side);
+    box.appendChild(cols);
+  }
+
+  function makeWriteBtn(item) {
+    const b = el("button", "cs-btn", "去改这篇");
+    b.type = "button";
+    b.addEventListener("click", () => {
+      const title = String((item && item.title) || "").trim();
+      const prompt = title ? "帮我改这篇公众号稿《" + title + "》：我想改的地方是 " : "帮我改一篇公众号稿：";
+      close();
+      try {
+        const chat = document.querySelector('#app-rail .app-rail-item[data-app-domain="chat"]');
+        if (chat) chat.click();
+      } catch (_) { /* ignore */ }
+      setTimeout(() => {
+        const box = document.querySelector("#composer #text");
+        if (!box) return;
+        box.value = prompt;
+        try { box.dispatchEvent(new Event("input", { bubbles: true })); } catch (_) { /* ignore */ }
+        try { box.focus(); box.setSelectionRange(box.value.length, box.value.length); } catch (_) { /* ignore */ }
+      }, 120);
+    });
+    return b;
+  }
+
+  async function copyText(text, btn) {
+    const fallback = () => {
+      const ta = document.createElement("textarea");
+      ta.value = String(text || "");
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand("copy");
+      ta.remove();
+      if (!ok) throw new Error("clipboard unavailable");
+    };
+    try {
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(String(text || ""));
+        else fallback();
+      } catch (_) {
+        fallback();
+      }
+      toastLine("已复制标题", "ok");
+    } catch (e) {
+      toastLine("复制失败：" + String(e && e.message ? e.message : e), "warn");
+    }
+    if (btn) btn.focus();
+  }
+
+  async function copyBody(id, btn) {
+    if (!window.bitbot || typeof window.bitbot.copyArticleBody !== "function") {
+      toastLine("复制接口不可用（重启应用）", "warn");
+      return;
+    }
+    if (btn && btn.disabled) return;
+    const old = btn ? btn.textContent : "";
+    if (btn) { btn.disabled = true; btn.textContent = "复制中…"; }
+    try {
+      const r = await window.bitbot.copyArticleBody(id);
+      if (!r || !r.ok) {
+        toastLine("读不到正文：" + String((r && r.error) || "unknown"), "warn");
+        return;
+      }
+      const miss = Array.isArray(r.images_missing) ? r.images_missing.length : 0;
+      const imgs = Number(r.images) || 0;
+      if (miss) toastLine("已复制正文，但 " + miss + " 张图找不到——粘完手动补一张", "warn");
+      else if (imgs) toastLine("已复制正文 · 带 " + imgs + " 张图 · 直接粘进公众号草稿箱", "ok");
+      else toastLine("已复制正文 · 粘到公众号草稿箱即可", "ok");
+    } catch (e) {
+      toastLine("复制失败：" + String(e && e.message ? e.message : e), "warn");
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = old || "复制正文"; }
+    }
+  }
+
+  /* ---------- 草稿箱 ---------- */
+  function renderDrafts(body) {
+    const inv = state.inv;
+    const board = state.board;
+    const wrap = el("div", "cs-drafts");
+    const items = inv.items || [];
+    const draftBox = items.filter((x) => x.state === "draft_box");
+    const local = items.filter((x) => x.state === "local_ready");
+    const writing = items.filter((x) => x.state === "writing" || x.state === "broken");
+    const published = items.filter((x) => x.state === "published");
+
+    const top = el("div", "cs-drafts-note");
+    top.appendChild(el("div", "", "打开微信公众号后台 → 草稿箱 → 搜标题找到这篇 → 核对后点「发表」。"));
+    top.appendChild(el("div", "cs-drafts-note-2", "发完回来，在最下面「已发布 · 回填阅读」贴一下后台那一行（例：阅读 1.2万 · 在看 23），也可以直接对 Bot 说标题。"));
+    wrap.appendChild(top);
+
+    const section = (label, rows, kind) => {
+      if (!rows.length) return;
+      const sec = el("section", "cs-draft-sec");
+      sec.dataset.kind = kind;
+      sec.appendChild(el("div", "cs-sec-title", label + " · " + rows.length));
+      for (const it of rows) sec.appendChild(draftRow(it, kind));
+      wrap.appendChild(sec);
+    };
+    section("微信草稿箱 · 等你发表", draftBox, "draft_box");
+    section("本机已排版 · 还没推进微信草稿箱", local, "local_ready");
+    section("还在写 / 缺件", writing, "writing");
+    section("已发布 · 回填阅读", published, "published");
+
+    if (!items.filter((x) => x.state !== "removed").length) {
+      wrap.appendChild(el("div", "cs-empty-d", "草稿箱是空的。回到「今天」写下一篇。"));
+    }
+    body.appendChild(wrap);
+  }
+
+  function draftRow(it, kind) {
+    const row = el("div", "cs-draft-row");
+    row.dataset.articleId = it.id || "";
+    const main = el("div", "cs-draft-main");
+    const titleLine = el("div", "cs-draft-title-line");
+    titleLine.appendChild(el("div", "cs-draft-title", it.title));
+    titleLine.appendChild(el("span", "cs-chip cs-chip-" + (it.state || "writing"), stageLabel(it)));
+    main.appendChild(titleLine);
+    const metaBits = [it.detail, it.you_do].filter(Boolean);
+    if (metaBits.length) main.appendChild(el("div", "cs-draft-meta", metaBits.join(" · ")));
+    row.appendChild(main);
+
+    const acts = el("div", "cs-draft-acts");
+    const view = el("button", "cs-btn cs-btn-sm", "看稿");
+    view.type = "button";
+    view.addEventListener("click", () => {
+      state.selectedId = it.id;
+      state.tab = "articles";
+      render();
+      loadArticleDetail(it.id);
+    });
+    acts.appendChild(view);
+
+    if (kind === "draft_box" || kind === "local_ready") {
+      const copy = el("button", "cs-btn cs-btn-sm", "复制正文");
+      copy.type = "button";
+      copy.addEventListener("click", () => copyBody(it.id, copy));
+      acts.appendChild(copy);
+    }
+    if (kind === "published") {
+      const box = el("div", "cs-read-box");
+      const input = el("input", "cs-read-input");
+      input.type = "text";
+      input.placeholder = "粘后台那一行：阅读 1.2万 · 在看 23";
+      input.setAttribute("aria-label", "回填这篇的阅读数");
+      const save = el("button", "cs-btn cs-btn-sm cs-btn-primary", "记下");
+      save.type = "button";
+      save.addEventListener("click", () => saveReads(it.id, input, save));
+      input.addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); saveReads(it.id, input, save); } });
+      box.appendChild(input);
+      box.appendChild(save);
+      acts.appendChild(box);
+    }
+    row.appendChild(acts);
+    return row;
+  }
+
+  async function saveReads(id, input, btn) {
+    const raw = String((input && input.value) || "").trim();
+    const readsMod = window.__bitbotWechatReads;
+    const p = readsMod && typeof readsMod.parse === "function" ? readsMod.parse(raw) : (/^\d+$/.test(raw) ? { ok: true, read: Number(raw), share: null, approx: false, at_least: false } : { ok: false });
+    if (!raw || !p || !p.ok) {
+      toastLine("没认出阅读数：直接粘后台那一行（例：阅读 1.2万 · 在看 23）", "warn");
+      if (input) input.focus();
+      return;
+    }
+    if (!window.bitbot || !window.bitbot.wx || typeof window.bitbot.wx.metrics !== "function") {
+      toastLine("回填接口不可用（重启应用）", "warn");
+      return;
+    }
+    if (btn && btn.disabled) return;
+    const old = btn ? btn.textContent : "";
+    if (btn) { btn.disabled = true; btn.textContent = "记账中…"; }
+    try {
+      const payload = { read: p.read };
+      if (typeof p.share === "number") payload.share = p.share;
+      if (typeof p.comment === "number") payload.comment = p.comment;
+      if (typeof p.new_followers === "number") payload.new_followers = p.new_followers;
+      if (p.approx) payload.approx = true;
+      if (p.at_least) payload.at_least = true;
+      const r = await window.bitbot.wx.metrics(id, payload);
+      if (!r || !r.ok) {
+        toastLine("没记成：" + String((r && (r.hint || r.error)) || "unknown"), "warn");
+        return;
+      }
+      const said = readsMod && typeof readsMod.describe === "function" ? readsMod.describe(p) : String(p.read);
+      toastLine("记下了 " + said + " · 这周的闭环齐了", "ok");
+      if (input) input.value = "";
+      await loadAndRender(false);
+    } catch (e) {
+      toastLine("没记成：" + String(e && e.message ? e.message : e), "warn");
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = old || "记下"; }
+    }
+  }
+
+  /* ---------- wiring ---------- */
+  function wire() {
+    /* 欢迎页主 CTA 原本直接开旧待发清单；现在统一进内容工作台（捕获阶段接管，
+       不能再让旧处理函数同时把 pending-sheet 打开盖在上面）。 */
+    document.addEventListener("click", (ev) => {
+      const t = ev.target;
+      if (!t || !t.closest) return;
+      const cta = t.closest("#welcome-workbench-cta");
+      if (!cta) return;
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      openStudio({ tab: "today" });
+    }, true);
+    document.addEventListener("click", (ev) => {
+      const t = ev.target;
+      if (!t || !t.closest) return;
+      const b = t.closest("#app-rail-studio");
+      if (!b) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      openStudio({ tab: "today" });
+    });
+    document.addEventListener("keydown", (ev) => {
+      if (ev.key !== "Escape" || !state.open) return;
+      /* 成稿预览等高层弹层开着时，Esc 先关那层，不把工作台一起收掉。 */
+      const others = Array.from(document.querySelectorAll(".bb-modal")).some((m) => {
+        if (m.id === "studio-modal") return false;
+        const cs = window.getComputedStyle(m);
+        return cs.display !== "none" && cs.visibility !== "hidden";
+      });
+      if (others) return;
+      ev.preventDefault();
+      close();
+    }, true);
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", wire);
+  else wire();
+
+  /* 首屏落点（第 173 轮）：产品一页纸要求「每天打开 App 第一屏只看三屏：今天」。
+     每次渲染层启动（包括菜单「重新加载」）都落回今天屏；关掉工作台后才回到原界面。
+     测试夹具没有真实 wx.board 时自然跳过。
+     运行时可能比窗口晚一点起来，所以最多等 ~3.5s，读不到就不硬开、留在原界面。 */
+  async function maybeBootOpen() {
+    if (!window.bitbot || !window.bitbot.wx || typeof window.bitbot.wx.board !== "function") return;
+    for (let i = 0; i < 8; i++) {
+      await new Promise((r) => setTimeout(r, i === 0 ? 500 : 400));
+      if (state.open) return;
+      let b = null;
+      try { b = await window.bitbot.wx.board(); } catch (_) { b = null; }
+      if (b && b.ok !== false) {
+        if (!state.open) await openStudio({ tab: "today" });
+        return;
+      }
+    }
+  }
+
+  window.__bitbotContentStudio = {
+    open: openStudio,
+    close,
+    refresh: () => loadAndRender(true),
+    state: () => ({ open: state.open, tab: state.tab, selectedId: state.selectedId, inv: state.inv }),
+  };
+  window.__bbOpenContentStudio = openStudio;
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => { setTimeout(maybeBootOpen, 0); });
+  else setTimeout(maybeBootOpen, 0);
+})();

@@ -9,3 +9,4 @@
 import "./issue_desk_view.js";
 import "./issue_card_ui.js";
 import "./recovery_bar.js";
+import "./content_studio.js";
