@@ -3236,5 +3236,160 @@ body.grok-ui.cmd-view:has(#cmd-detail .cmd-input) #cmd-dock { display: none !imp
 .im-progcard-line { margin-top: 4px; font-size: 13px; color: var(--ink, #222); line-height: 1.5; }
 .im-progcard-acts { margin-top: 10px; display: flex; gap: 8px; }
 </style>
+<style id="bb-composer-v162-css">
+/* 第 162 轮：输入框重做 —— 对齐 WorkBuddy 式「对话输入卡片」：
+   白卡细描边 + 柔和投影（不再是 999px 胶囊）；输入区在上、工具条在下，
+   同一内边距对齐；工具条左「＋ → 模型」右「语音 → 发送」，发送键贴右缘。
+   只改视觉与空间关系，不动 DOM id / 交互 / 多行自适应高度。 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main > #composer {
+  padding: 12px 14px 10px !important;
+  border: 1px solid var(--ref-border) !important;
+  border-radius: 18px !important;
+  background: var(--ref-composer) !important;
+  box-shadow: 0 6px 24px -10px rgba(0, 0, 0, 0.12), 0 1px 3px rgba(0, 0, 0, 0.04) !important;
+  transition: border-color 150ms ease, box-shadow 150ms ease !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main > #composer:hover {
+  border-color: var(--ref-border-strong) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main > #composer:focus-within {
+  border-color: color-mix(in srgb, var(--ref-ink) 30%, transparent) !important;
+  box-shadow: 0 6px 24px -10px rgba(0, 0, 0, 0.14), 0 0 0 3px color-mix(in srgb, var(--ref-ink) 7%, transparent) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main > #composer .row {
+  height: auto !important;
+  min-height: 26px !important;
+  padding: 0 2px !important;
+  align-items: center !important;
+  gap: 0 !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main > #composer textarea,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main > #composer #text {
+  min-height: 22px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  font-family: var(--font-chat, var(--font-ui)) !important;
+  font-size: 14px !important;
+  line-height: 22px !important;
+  letter-spacing: 0.01em !important;
+  color: var(--ref-ink) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main > #composer #text::placeholder {
+  color: var(--ref-ink-3) !important;
+}
+/* 工具条：固定在卡片底部，与输入文字同一左缘（2px 内缩一致）。 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main > #composer .cm-bar {
+  height: 32px !important;
+  min-height: 32px !important;
+  margin: 8px 0 0 !important;
+  padding: 0 2px !important;
+  gap: 4px !important;
+  align-items: center !important;
+}
+/* 左组：＋（附件/更多）在最左，模型胶囊紧随；右组：语音 → 取消 → 发送。 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main > #composer .cm-bar > #cm-more-btn { order: 0; }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main > #composer .cm-bar > .cm-model-slot { order: 1; }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main > #composer .cm-bar > .cm-sep-v { order: 2; }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main > #composer .cm-bar > #voicechat-btn { order: 3; }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main > #composer .cm-bar > #turn-cancel { order: 4; }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main > #composer .cm-bar > #send { order: 5; }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main > #composer .cm-bar > #cm-more-btn,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main > #composer .cm-bar > #voicechat-btn {
+  width: 30px !important;
+  height: 30px !important;
+  min-width: 30px !important;
+  border: 0 !important;
+  border-radius: 999px !important;
+  background: transparent !important;
+  color: var(--ref-ink-2) !important;
+  transition: background 120ms ease, color 120ms ease !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main > #composer .cm-bar > #voicechat-btn {
+  margin-left: auto !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main > #composer .cm-bar > #cm-more-btn:hover,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main > #composer .cm-bar > #voicechat-btn:hover {
+  background: var(--ref-hover-strong) !important;
+  color: var(--ref-ink) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main > #composer .cm-bar > #cm-more-btn svg,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main > #composer .cm-bar > #voicechat-btn svg {
+  width: 17px !important;
+  height: 17px !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main > #composer .cm-bar > .cm-model-slot { margin-left: 2px !important; }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main > #composer .cm-bar .cm-model {
+  height: 28px !important;
+  max-width: 190px !important;
+  padding: 0 10px !important;
+  gap: 5px !important;
+  border: 1px solid var(--ref-border) !important;
+  border-radius: 999px !important;
+  background: transparent !important;
+  color: var(--ref-ink-2) !important;
+  font: var(--fw-500) 12px/1 var(--font-ui) !important;
+  transition: background 120ms ease, color 120ms ease, border-color 120ms ease !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main > #composer .cm-bar .cm-model:hover {
+  background: var(--ref-hover) !important;
+  border-color: var(--ref-border-strong) !important;
+  color: var(--ref-ink) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main > #composer .cm-bar > .cm-sep-v {
+  display: none !important;
+}
+/* 发送键：固定右端、圆形实心；空白/禁用时变浅灰底（明确“还发不了”）。 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main > #composer .cm-bar > #send {
+  position: static !important;
+  margin-left: 4px !important;
+  width: 32px !important;
+  height: 32px !important;
+  min-width: 32px !important;
+  border: 0 !important;
+  border-radius: 999px !important;
+  background: var(--ref-solid) !important;
+  color: var(--ref-on-solid) !important;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14) !important;
+  transition: transform 120ms ease, opacity 120ms ease, background 120ms ease !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main > #composer .cm-bar > #send svg {
+  width: 16px !important;
+  height: 16px !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main > #composer .cm-bar > #send:hover:not(:disabled):not(.is-empty) {
+  opacity: 0.88 !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main > #composer .cm-bar > #send:active:not(:disabled) {
+  transform: scale(0.94) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main > #composer .cm-bar > #send.is-empty,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main > #composer .cm-bar > #send:disabled {
+  background: var(--ref-hover-strong) !important;
+  color: var(--ref-ink-3) !important;
+  box-shadow: none !important;
+  opacity: 1 !important;
+  filter: none !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main > #composer .cm-bar > #turn-cancel {
+  position: static !important;
+  width: auto !important;
+  height: 28px !important;
+  margin: 0 4px 0 0 !important;
+  padding: 0 12px !important;
+  border: 1px solid var(--ref-border) !important;
+  border-radius: 999px !important;
+  background: transparent !important;
+  font-size: 12px !important;
+}
+@container bb-composer (max-width: 240px) {
+  body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main > #composer .cm-bar > #send {
+    margin-left: auto !important;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main > #composer,
+  body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main > #composer .cm-bar > #send { transition: none !important; }
+}
+</style>
 </body>
 </html>
