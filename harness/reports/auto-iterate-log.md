@@ -6374,3 +6374,34 @@ check_harness            128/0
 - **强制入口**：`AGENTS.md` 新增「UI / UX（强制走 Skill）」段；`workspace/.user_skills/botark-design` 指向仓库目录的软链。
 - **验证**：`audit_style.js` 对 `assets/sand-tokens.css` PASS（0 违规）；对存量 `hosts/desktop/features/content_studio.css` 报 26 处 raw-color（记为基线，本轮不收敛）；含违规样例 exit=1 符合预期。
 - **未完成 / 下一步**：后续每轮涉及 `hosts/desktop/` 视觉改动时按 Skill 走查，并逐步收敛 `content_studio.css` 存量 26 处裸色值（优先状态色 → `--ark-*` / `--warn-*` / `--danger-*`）。
+
+## 2026-12-19 第 184 轮（手动）：BotArk 全面复刻 P1 —— 桌面 Sand 对齐 + 移动端主题/悬浮胶囊 dock + 远程指挥页
+
+- **三行结论**：上一轮完成 `botark-design` Skill 与 169 轮对话呈现；当前最大阻塞是「BotArk 复刻只有规范没有落地，且远程手机页（18765/m）与 `mobile.html` 两套移动壳都未对齐 ArkTheme」；本轮目标 = 落 P1 视觉壳层（桌面新样式层 + 移动端两壳主题/胶囊 dock）并给出 P2 规划。
+- **盘点与需求评审**：读 `harness/skills/botark-design/**`、`harness/reports/auto-iterate-log.md`（183 轮尾部）、`auto-iterate-backlog.md`、`/tmp/botark`（globals.css、AppShell、MessageBubble、WorkspaceCanvas、RootTabView.swift、ArkTheme.kt）、桌面 CDP 9333 实况、`hosts/web/mobile.html`、`hosts/shared/mobile_console.js`。候选：A 桌面 Sand 对齐（用户价值高、成本小、证据=CDP 计算样式）；B 移动端 ArkTheme + 悬浮胶囊 dock（价值高、成本中、两套壳）；C 桌面命令面板 ⌘K（价值中、成本大，拆 P2）。选 A+B 一组，验收=审计 PASS + 证明脚本不回归 + 明暗截图。
+- **规划**：新增 `docs/design/botark-replication-plan.md`（表面映射表 + P1/P2 验收 + 不照搬清单）；桌面只加 `hosts/desktop/features/botark-theme.css` 并在 `index.html` 以 `<link>` 引用；移动端 `hosts/web/mobile.html` 追加 `<style id="bb-ark-mobile">`；远程指挥页 `hosts/shared/mobile_console.js` 模板追加同 id 覆盖 `<style>`；全部保留既有 id/类名/JS 钩子。
+- **改动**：
+  - `hosts/desktop/features/botark-theme.css`（新）：`--ark-*` 明暗 token（`force-dark` + `prefers-color-scheme`）；`--ref-sidebar-w: 280px`；`#main` 纯白去顶角圆角；`#agents` 平铺 + hairline；用户气泡统一实心 obsidian（含群聊 `.room-user`）；助手卡/代码卡 16 圆角 + hairline + soft shadow；输入条/内容工作室条 16–18 圆角；弹窗卡片、左轨底以 Sand；`:focus-visible` accent 环、细滚动条、`prefers-reduced-motion` 降级。
+  - `hosts/desktop/index.html`：`content_studio.css` 后新增 `<link rel="stylesheet" href="./features/botark-theme.css?v=20261219a"/>`（未加内联脚本，未碰 `app_main.js`）。
+  - `hosts/web/mobile.html`：新增 `<style id="bb-ark-mobile">`——ArkTheme Light（`#FAF8F5/#FFFFFF/#14151A/#3B5BFF`）与 Dark（`#0D0E12/#161820/#F8F7F4/#5B7BFF`）两套变量；canvas 底 + 顶部 Prism 光；logo 圆角 7 Prism 渐变；悬浮墨色胶囊 dock（左右 14、距底 10+safe、`padding:5px`、`#16171D`/暗色 `rgba(28,30,40,.95)`、白 11% 描边、`0 10px 22px rgba(0,0,0,.22)`）；激活项近白胶囊 + 深色字，仅激活显示标签（CSS `font-size:0` → `.on` 12.5px）；气泡/卡片/输入条/抽屉/连接卡/tag 语义色全对齐；`meta theme-color` 更新为 `#FAF8F5`/`#0D0E12`。
+  - `hosts/shared/mobile_console.js`（远程指挥页 `/m`）：模板追加 `<style id="bb-ark-mobile">`，把原 ink 壳换到 ArkTheme Sand（canvas `#FAF8F5`/`#0D0E12`、logo Prism 圆角 9、用户气泡 obsidian/暗色 `#2A2E3D`、发送键 accent 圆、胶囊 chip/ghost/sheet/gate），只覆盖视觉；`meta theme-color` 同步。
+- **关键发现**：移动端有**两套**壳——`hosts/web/mobile.html` 由 `runtime_server`（端口 18768，`/m`）提供、五目的地由 `hosts/shared/nav.js` 驱动；`/m` 在 `cn_inbound_server`（18765）是 `hosts/shared/mobile_console.js` 的「远程指挥」页。两套本轮都覆盖。在线 18765 进程仍缓存旧 `mobile_console` 模块（`curl /m | grep bb-ark-mobile` = 0），重启桌面后生效；本轮未重启用户进程。
+- **验证（如实）**：
+  | 门禁 | 结果 |
+  | --- | --- |
+  | `node harness/skills/botark-design/scripts/audit_style.js hosts/desktop/features/botark-theme.css` | PASS 0 违规（修复 1 处 `box-shadow` 裸色值→`--ark-shadow-bubble`） |
+  | `node scripts/eval_wechat.js --all` | EVAL PASS |
+  | `node scripts/harness_audit.js` | PASS=47 FAIL=0 |
+  | `node scripts/check_harness.js` | PASS=128 FAIL=0 |
+  | `PATH=$HOME/.moon/bin:$PATH moon test` | 460/460 |
+  | `PATH=$HOME/.moon/bin:$PATH node scripts/gate.js --all` | FAIL 68/69；唯一失败 `prove_gp96_progress` 30/6（缺供应商密钥 + progress 时序断言，环境依赖、与本次 CSS/HTML 无关，未美化为通过） |
+  | `node scripts/prove_architecture_health.js` | PASS=22 FAIL=1（既有 AH-05：`app_main.js` 超基线；本轮未碰） |
+  | `prove_mobile_console` / `prove_mobile_approval_client` / `prove_mobile_task_client` | 22/0、78/0、101/0 |
+  | `prove_mobile_console_pairing` / `prove_content_workbench` / `prove_copy_contract` / `prove_app_identity` / `prove_desktop_start` | 26/0、157/0、16/0、36/0、12/0 |
+  | 真机 CDP 9333（重载后计算样式） | `#main` bg `rgb(255,255,255)` radius 0；`#agents` 宽 280 radius 0；`#app-rail` bg `#f5f5f5`；`.msg.user.room-user > .body` bg `rgb(22,23,29)` 字 `rgb(251,249,246)` 圆角 18；`#content-workbench-strip` 圆角 16 |
+  | 移动页截图（无头 Chrome 390×844，门禁数据注入仅存在于临时会话） | `/tmp/mobile-ark-light.png`、`/tmp/mobile-ark-dark.png`：浅色 canvas `#FAF8F5` + 悬浮墨色胶囊 dock + 激活「会话」胶囊近白；暗色 `#0D0E12` 同步 |
+  | 远程指挥页截图 | `/tmp/remote-shell.png`、`/tmp/remote-gate.png`：canvas `#FAF8F5`、Prism logo、胶囊快捷 chip、白色圆角输入条 + accent 圆形发送键 |
+  | 桌面截图 | `/tmp/bitbot-ark-170.png`（当时前台为内容工作台弹窗，壳层数值另由 CDP 计算样式取证） |
+- **产物路径**：`docs/design/botark-replication-plan.md`、`hosts/desktop/features/botark-theme.css`、`hosts/desktop/index.html`、`hosts/web/mobile.html`、`hosts/shared/mobile_console.js`、本日志、`auto-iterate-backlog.md`。
+- **未完成项**：P2 命令面板 ⌘K、工作台 NeedsYou 聚合、首启/设置视觉对齐、`content_studio.css` 26 处裸色值收敛；`hosts/shared/mobile_console.js` 改动需重启桌面才在 18765 生效；`hosts/web/mobile.html` 的 18768 运行时当前未启动，线上真机复验待下轮；`app_main.js` AH-05、`prove_gp96_progress` 密钥依赖为既有红项。
+- **下一轮建议**：1）重启/隔离数据根真机复验 18765 远程页与 18768 移动页明暗两套；2）落桌面命令面板 ⌘K（新 `features/command_palette.js`，不动 `app_main.js`）；3）工作台 NeedsYou 聚合 + 设置/引导分段控件对齐；4）顺手收敛 `content_studio.css` 裸色值。

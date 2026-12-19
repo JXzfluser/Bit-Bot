@@ -9,8 +9,8 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 <title>Bit Bot</title>
 <link rel="manifest" href="/manifest.webmanifest">
-<meta name="theme-color" content="#0b1020" media="(prefers-color-scheme: dark)">
-<meta name="theme-color" content="#f4f6fb" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0D0E12" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#FAF8F5" media="(prefers-color-scheme: light)">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Bit Bot">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -359,6 +359,377 @@
     padding:12px 14px;border-radius:14px;font-size:13px;line-height:1.5;
     background:rgba(58,29,31,.97);border:1px solid rgba(248,113,113,.34);color:#ffc9c5;
     box-shadow:var(--shadow);display:none}
+</style>
+<style id="bb-ark-mobile">
+/* 第 170 轮：移动端 BotArk 复刻（规范：harness/skills/botark-design/）。
+   对照真源：ArkTheme.kt（LightPalette/DarkPalette）+ RootTabView.swift（floatingDock）。
+   只做视觉覆盖，保留上面 344 行基底里的全部 id / 类名 / JS 行为。 */
+
+:root{
+  /* 暗色：ArkTheme DarkPalette */
+  --bg:#0D0E12;
+  --surface:#161820;
+  --surface-2:#1D2029;
+  --surface-3:#262A36;
+  --hairline:rgba(255,255,255,.09);
+  --hairline-strong:rgba(255,255,255,.16);
+  --text:#F8F7F4;
+  --text-dim:#9CA3AF;
+  --text-faint:#6B7280;
+  --accent:#5B7BFF;
+  --accent-2:#8F52FA;
+  --good:#10B981;
+  --warn:#F59E0B;
+  --bad:#F87171;
+  --r-lg:24px; --r-md:16px; --r-sm:12px;
+  --shadow:0 18px 40px -24px rgba(0,0,0,.7);
+  --fill:rgba(255,255,255,.067);
+  --mono:"JetBrains Mono",ui-monospace,Menlo,monospace;
+  --ark-fill:rgba(255,255,255,.067);
+  --ark-prism-a:#4085FF; --ark-prism-b:#8F52FA; --ark-prism-c:#FA9E33; --ark-prism-d:#1FC2AD; --ark-rose:#EF4444;
+  --ark-header-bg:rgba(13,14,18,.86);
+  --ark-composer-bg:rgba(13,14,18,.92);
+  --ark-dock:rgba(28,30,40,.95);
+  --ark-dock-edge:rgba(255,255,255,.11);
+  --ark-dock-ink:#F8F7F4;
+  --ark-on-dock:rgba(248,247,244,.62);
+  --ark-bubble-bot:var(--surface);
+  --ark-bubble-user:#2A2E3D;
+  --ark-bubble-user-ink:#F8F7F4;
+  --ark-on-accent:#FFFFFF;
+  --ark-scrim:rgba(0,0,0,.6);
+  --ark-card-shadow:0 1px 2px rgba(0,0,0,.3), 0 8px 24px -18px rgba(0,0,0,.6);
+  --ark-bubble-shadow:0 1px 2px rgba(0,0,0,.28);
+  --ark-ease:cubic-bezier(.22,1,.36,1);
+  --ark-dur:180ms;
+}
+
+:root[data-theme="light"]{
+  /* 亮色：ArkTheme LightPalette + Sand */
+  --bg:#FAF8F5;
+  --surface:#FFFFFF;
+  --surface-2:#F4F1EC;
+  --surface-3:#EAE6DF;
+  --hairline:rgba(28,25,23,.075);
+  --hairline-strong:rgba(28,25,23,.14);
+  --text:#14151A;
+  --text-dim:#6B7280;
+  --text-faint:#9CA3AF;
+  --accent:#3B5BFF;
+  --accent-2:#8F52FA;
+  --good:#10B981;
+  --warn:#F59E0B;
+  --bad:#EF4444;
+  --shadow:0 18px 40px -24px rgba(20,21,26,.28);
+  --fill:rgba(28,25,23,.047);
+  --ark-fill:rgba(28,25,23,.047);
+  --ark-header-bg:rgba(250,248,245,.86);
+  --ark-composer-bg:rgba(250,248,245,.92);
+  --ark-dock:#16171D;
+  --ark-dock-edge:rgba(255,255,255,.11);
+  --ark-dock-ink:#FBF9F6;
+  --ark-on-dock:rgba(251,249,246,.68);
+  --ark-bubble-bot:var(--surface);
+  --ark-bubble-user:#16171D;
+  --ark-bubble-user-ink:#FBF9F6;
+  --ark-on-accent:#FFFFFF;
+  --ark-scrim:rgba(20,21,26,.4);
+  --ark-card-shadow:0 1px 2px rgba(20,21,26,.03), 0 8px 24px -18px rgba(20,21,26,.22);
+  --ark-bubble-shadow:0 1px 2px rgba(20,21,26,.06);
+}
+
+/* ── 壳层背景：canvas 纯底 + 顶部 Prism 光（blue 6% → violet 3% → clear）── */
+body{
+  background:radial-gradient(120% 56% at 50% -16%, rgba(64,133,255,.07), rgba(143,82,250,.035) 42%, transparent 70%), var(--bg);
+  color:var(--text);
+  font:15px/1.55 "Plus Jakarta Sans","PingFang SC",-apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif;
+  -webkit-font-smoothing:antialiased;
+}
+:root[data-theme="light"] body{
+  background:radial-gradient(120% 56% at 50% -16%, rgba(64,133,255,.06), rgba(143,82,250,.03) 42%, transparent 70%), var(--bg);
+}
+
+/* ── 顶栏 ─────────────────────────────────────────────── */
+header{
+  gap:9px;padding:calc(10px + var(--safe-t)) 16px 10px;
+  background:var(--ark-header-bg);
+  border-bottom:1px solid var(--hairline);
+  backdrop-filter:saturate(160%) blur(18px);-webkit-backdrop-filter:saturate(160%) blur(18px);
+}
+:root[data-theme="light"] header{background:var(--ark-header-bg)}
+.brand{gap:10px}
+.brand .logo{
+  width:32px;height:32px;border-radius:7px;font-size:15px;font-weight:700;color:#fff;
+  background:linear-gradient(135deg,var(--ark-prism-a),var(--ark-prism-b));
+  box-shadow:0 6px 16px -8px rgba(64,133,255,.5);
+}
+.brand h1{font-size:19px;font-weight:700;letter-spacing:-.2px}
+.pill{
+  padding:5px 10px;background:var(--ark-fill);border:1px solid var(--hairline);
+  font-size:11.5px;font-weight:500;color:var(--text-dim);
+}
+.dot{width:7px;height:7px}
+.dot.on{background:var(--good);box-shadow:0 0 0 3px color-mix(in srgb, var(--good) 18%, transparent)}
+.dot.off{background:var(--bad);box-shadow:0 0 0 3px color-mix(in srgb, var(--bad) 18%, transparent)}
+.icon-btn{
+  width:34px;height:34px;border-radius:999px;border:1px solid var(--hairline);
+  background:var(--surface);color:var(--text);
+  box-shadow:0 1px 2px rgba(20,21,26,.04);
+  transition:background var(--ark-dur) var(--ark-ease), transform var(--ark-dur) var(--ark-ease);
+}
+.icon-btn:active{background:var(--surface-2);transform:scale(.95)}
+
+/* 悬浮 dock 占位：main 底部留出 dock 高度，输入区不被压住 */
+main{padding-bottom:calc(82px + var(--safe-b))}
+.pane.on{animation:arkPaneIn 240ms var(--ark-ease)}
+@keyframes arkPaneIn{from{opacity:.4;transform:translateY(6px)}to{opacity:1;transform:none}}
+
+/* ── 列表 ─────────────────────────────────────────────── */
+.list{padding:12px 16px calc(112px + var(--safe-b))}
+.section{
+  font-size:12px;font-weight:600;letter-spacing:.2px;color:var(--text-dim);
+  padding:8px 6px 8px;
+}
+.funnel{border-radius:16px;background:var(--hairline);border:1px solid var(--hairline)}
+.funnel .fcell{background:var(--surface);padding:12px 4px 10px}
+.funnel .fnum{font-weight:700;letter-spacing:-.02em}
+.group{
+  background:var(--surface);border:1px solid var(--hairline);border-radius:16px;
+  box-shadow:var(--ark-card-shadow);
+}
+.row{padding:12px 14px;gap:12px;transition:background var(--ark-dur) var(--ark-ease)}
+.row:active{background:var(--ark-fill)}
+.row .n{font-size:15px;font-weight:600}
+.row .m{font-size:12.5px;color:var(--text-faint)}
+.row .tail{font-size:11.5px}
+.avatar{
+  width:42px;height:42px;border-radius:12px;font-weight:700;font-size:15px;color:#fff;
+  background:linear-gradient(135deg,var(--ark-prism-a),var(--ark-prism-b));
+}
+.avatar.a{background:linear-gradient(135deg,var(--ark-prism-c),var(--ark-rose))}
+.avatar.b{background:linear-gradient(135deg,var(--good),var(--ark-prism-a))}
+.avatar.c{background:linear-gradient(135deg,var(--ark-prism-b),var(--ark-rose))}
+.avatar.d{background:linear-gradient(135deg,var(--ark-prism-d),var(--good))}
+.frow{border-radius:16px;border-color:color-mix(in srgb, var(--bad) 26%, transparent);background:color-mix(in srgb, var(--bad) 7%, transparent)}
+.ftitle{color:var(--text)}
+.fdot{background:color-mix(in srgb, var(--bad) 18%, transparent);color:var(--bad)}
+.row .m.bad{color:var(--bad)}
+.chev{border-color:var(--text-faint)}
+
+/* ── 对话 ─────────────────────────────────────────────── */
+#msgs{padding:14px 16px calc(12px + var(--safe-b));gap:14px}
+.msg .who{
+  width:28px;height:28px;border-radius:9px;margin-top:20px;font-size:11.5px;font-weight:700;color:#fff;
+  background:linear-gradient(135deg,var(--ark-prism-a),var(--ark-prism-b));
+}
+.msg .meta{font-size:11.5px;color:var(--text-faint)}
+.bubble{
+  padding:12px 15px;border-radius:18px;border-bottom-left-radius:6px;
+  background:var(--ark-bubble-bot);border:1px solid var(--hairline);
+  box-shadow:var(--ark-card-shadow);
+  font-size:15px;line-height:1.68;color:var(--text);
+}
+.msg.user .bubble{
+  background:var(--ark-bubble-user);color:var(--ark-bubble-user-ink);
+  border:1px solid transparent;border-radius:18px;border-bottom-right-radius:6px;border-bottom-left-radius:18px;
+  box-shadow:var(--ark-bubble-shadow);
+}
+.msg.user .bubble strong{color:inherit}
+.msg.user .bubble a{color:inherit}
+.bubble code,.doc .body code,.gate code{background:var(--ark-fill);border-radius:6px;font-family:var(--mono)}
+.msg.user .bubble code{background:color-mix(in srgb, var(--ark-bubble-user-ink) 18%, transparent);color:inherit}
+.msg.user .bubble strong,.msg.user .bubble strong code{color:inherit}
+.msg.sys .bubble{
+  background:transparent;border:1px dashed var(--hairline-strong);color:var(--text-faint);
+  font-size:12px;border-radius:999px;padding:6px 14px;box-shadow:none;
+}
+:root[data-theme="light"] .msg.sys .bubble{color:var(--text-faint)}
+.daybar span{
+  font-size:11px;color:var(--text-faint);background:var(--surface);
+  border:1px solid var(--hairline);padding:4px 12px;border-radius:999px;
+}
+.more{color:var(--accent)}
+.more.older{background:var(--ark-fill);border:1px solid var(--hairline);border-radius:999px;color:var(--text-dim)}
+.pendingbar{
+  border-radius:16px;background:color-mix(in srgb, var(--accent) 10%, transparent);
+  border:1px solid color-mix(in srgb, var(--accent) 24%, transparent);color:var(--text-dim);
+}
+
+/* ── 产物正文 / 卡片 ──────────────────────────────────── */
+.doc{
+  background:var(--surface);border:1px solid var(--hairline);border-radius:20px;
+  padding:18px 16px 18px;box-shadow:var(--ark-card-shadow);
+}
+.doc h3{font-size:17px;font-weight:700;letter-spacing:-.1px}
+.doc .body{color:var(--text-dim)}
+.aref{
+  border-radius:14px;border:1px solid color-mix(in srgb, var(--accent) 22%, transparent);
+  background:color-mix(in srgb, var(--accent) 7%, transparent);
+}
+:root[data-theme="light"] .aref{background:color-mix(in srgb, var(--accent) 6%, transparent)}
+.aref .areftop{color:var(--accent)}
+:root[data-theme="light"] .aref .areftop{color:var(--accent)}
+.doc .vmore{color:var(--accent)}
+:root[data-theme="light"] .doc .vmore{color:var(--accent)}
+.doc .rarow .rbtn{
+  color:var(--text);border:1px solid var(--hairline);background:var(--surface);border-radius:999px;
+  transition:background var(--ark-dur) var(--ark-ease), transform var(--ark-dur) var(--ark-ease);
+}
+.doc .rarow .rbtn:active{background:var(--ark-fill);transform:scale(.97)}
+.doc .rbtn.ok{color:var(--good);border:1px solid color-mix(in srgb, var(--good) 38%, transparent);border-radius:999px}
+.doc .rbtn.no{color:var(--bad);border:1px solid color-mix(in srgb, var(--bad) 34%, transparent);border-radius:999px}
+.doc .rinput{background:var(--ark-fill);border:1px solid var(--hairline);border-radius:12px}
+.doc .body .trow{background:var(--ark-fill);border:1px solid var(--hairline);border-radius:12px}
+.doc .body p.quote{border-left-color:var(--hairline-strong)}
+.doc .rnote{color:var(--bad)}
+
+/* 底部抽屉 */
+.sheet{background:var(--ark-scrim)}
+:root[data-theme="light"] .sheet{background:var(--ark-scrim)}
+.sheetbox{
+  background:var(--surface);border-radius:24px 24px 0 0;border-top:1px solid var(--hairline);
+  padding:18px 16px calc(16px + var(--safe-b));
+  box-shadow:0 -18px 40px -24px rgba(0,0,0,.35);
+}
+.sheetrow{border-bottom:1px solid var(--hairline)}
+.sheetrow .n{font-size:14.5px;font-weight:550}
+.sheetcancel{border-radius:999px;border:1px solid var(--hairline);color:var(--text-dim)}
+
+/* ── 输入区 ───────────────────────────────────────────── */
+.composer{
+  gap:9px;padding:10px 14px calc(10px + var(--safe-b));
+  border-top:1px solid var(--hairline);background:var(--ark-composer-bg);
+  backdrop-filter:blur(18px) saturate(150%);-webkit-backdrop-filter:blur(18px) saturate(150%);
+}
+:root[data-theme="light"] .composer{background:var(--ark-composer-bg)}
+.composer textarea{
+  border-radius:22px;background:var(--surface);border:1px solid var(--hairline);
+  padding:11px 16px;color:var(--text);
+  box-shadow:var(--ark-card-shadow);
+  transition:border-color var(--ark-dur) var(--ark-ease);
+}
+.composer textarea:focus{border-color:color-mix(in srgb, var(--accent) 50%, transparent)}
+.send{
+  width:42px;height:42px;border-radius:50%;background:var(--accent);color:var(--ark-on-accent);
+  box-shadow:none;font-weight:700;
+  transition:transform var(--ark-dur) var(--ark-ease), background var(--ark-dur) var(--ark-ease);
+}
+.send:active{transform:scale(.94)}
+.send:disabled{background:var(--surface-3);color:var(--text-faint)}
+
+/* ── 卡片（待批） ─────────────────────────────────────── */
+.card{
+  border:1px solid var(--hairline);border-radius:16px;background:var(--surface);
+  box-shadow:var(--ark-card-shadow);margin-bottom:12px;
+}
+.card .t{font-size:15px;font-weight:600}
+.tag{
+  font-size:11px;padding:3px 9px;border-radius:999px;background:var(--ark-fill);
+  border:1px solid var(--hairline);color:var(--text-dim);font-weight:500;
+}
+.tag.warn{color:var(--warn);border-color:color-mix(in srgb, var(--warn) 32%, transparent);background:color-mix(in srgb, var(--warn) 12%, transparent)}
+.tag.good{color:var(--good);border-color:color-mix(in srgb, var(--good) 32%, transparent);background:color-mix(in srgb, var(--good) 12%, transparent)}
+.btn{
+  border-radius:999px;background:var(--surface);border:1px solid var(--hairline);color:var(--text);
+  font-weight:600;padding:10px 14px;
+  transition:background var(--ark-dur) var(--ark-ease), transform var(--ark-dur) var(--ark-ease);
+}
+.btn:active{background:var(--ark-fill);transform:scale(.97)}
+.btn.primary{border:1px solid transparent;background:var(--accent);color:var(--ark-on-accent);box-shadow:none}
+.btn.danger{color:var(--bad);border-color:color-mix(in srgb, var(--bad) 28%, transparent);background:color-mix(in srgb, var(--bad) 7%, transparent)}
+.empty .glyph{border-radius:18px;background:var(--surface);border:1px solid var(--hairline);box-shadow:var(--ark-card-shadow)}
+
+/* ── 内容线 ───────────────────────────────────────────── */
+.track .s{background:var(--surface-3)}
+.track .s.done{background:color-mix(in srgb, var(--accent) 48%, transparent)}
+.track .s.on{background:var(--accent)}
+.tracklabels{font-size:10px;color:var(--text-faint)}
+.blk{
+  border-radius:12px;background:color-mix(in srgb, var(--bad) 8%, transparent);
+  border:1px solid color-mix(in srgb, var(--bad) 22%, transparent);color:var(--bad);
+}
+.blk.warn{
+  background:color-mix(in srgb, var(--warn) 10%, transparent);
+  border-color:color-mix(in srgb, var(--warn) 24%, transparent);color:var(--warn);
+}
+:root[data-theme="light"] .blk{background:color-mix(in srgb, var(--bad) 8%, transparent);border-color:color-mix(in srgb, var(--bad) 22%, transparent);color:var(--bad)}
+:root[data-theme="light"] .blk.warn{background:color-mix(in srgb, var(--warn) 10%, transparent);border-color:color-mix(in srgb, var(--warn) 24%, transparent);color:var(--warn)}
+.kv div{background:var(--ark-fill);border:1px solid var(--hairline);border-radius:14px}
+.kv b{font-weight:700}
+.sheetform input,.sheetform textarea,.sheetform select{
+  background:var(--ark-fill);border:1px solid var(--hairline);border-radius:12px;color:var(--text);
+}
+.sheetform input:focus,.sheetform textarea:focus{border-color:color-mix(in srgb, var(--accent) 50%, transparent)}
+.sheetform .check input{accent-color:var(--accent)}
+.brieftext{background:var(--ark-fill);border:1px solid var(--hairline);border-radius:12px;font-family:var(--mono)}
+
+/* ── 悬浮墨色胶囊 dock（BotArk RootTabView.floatingDock）────────────
+   HStack(spacing:4) · padding 5 · Capsule · obsidian 95% · 白 11% 描边 0.8 ·
+   阴影黑 22% radius22 y10；激活项近白胶囊 + obsidian 文字，激活才显示标签。 */
+nav{
+  left:14px;right:14px;bottom:calc(10px + var(--safe-b));z-index:25;
+  display:flex;align-items:center;justify-content:space-between;gap:4px;
+  padding:5px;border-radius:999px;
+  background:var(--ark-dock);
+  border:1px solid var(--ark-dock-edge);
+  box-shadow:0 10px 22px rgba(0,0,0,.22), 0 2px 6px rgba(0,0,0,.12);
+  backdrop-filter:saturate(160%) blur(18px);-webkit-backdrop-filter:saturate(160%) blur(18px);
+}
+:root[data-theme="light"] nav{background:var(--ark-dock)}
+nav button{
+  position:relative;flex:1 1 0;min-width:0;display:flex;flex-direction:row;align-items:center;justify-content:center;
+  gap:6px;padding:9px 6px;min-height:42px;border-radius:999px;
+  background:transparent;color:var(--ark-on-dock);
+  font-size:0;line-height:1;letter-spacing:0;
+  transition:background var(--ark-dur) var(--ark-ease), color var(--ark-dur) var(--ark-ease), flex-grow var(--ark-dur) var(--ark-ease), transform 120ms var(--ark-ease);
+}
+nav button svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:0 0 auto}
+nav button.on{
+  flex:0 0 auto;gap:6px;padding:9px 15px 9px 12px;background:var(--ark-dock-ink);color:var(--ark-dock);
+  font-size:12.5px;font-weight:600;letter-spacing:.1px;white-space:nowrap;
+}
+nav button.on svg{stroke:currentColor}
+nav button:active{transform:scale(.97)}
+nav .badge{
+  top:3px;right:calc(50% - 17px);min-width:15px;height:15px;border-radius:999px;
+  background:var(--bad);color:#fff;font-size:9.5px;line-height:15px;font-weight:700;
+  box-shadow:0 0 0 2px var(--ark-dock);
+}
+
+/* ── 连接卡 ───────────────────────────────────────────── */
+.gate{
+  background:radial-gradient(120% 56% at 50% -16%, rgba(64,133,255,.08), rgba(143,82,250,.04) 42%, transparent 70%), var(--bg);
+}
+.gate .box{
+  background:var(--surface);border:1px solid var(--hairline);border-radius:24px;
+  padding:24px;box-shadow:var(--shadow);
+}
+.gate .logo{
+  width:48px;height:48px;border-radius:14px;
+  background:linear-gradient(135deg,var(--ark-prism-a),var(--ark-prism-b));
+  box-shadow:0 10px 24px -10px rgba(64,133,255,.48);
+}
+.gate h3{font-size:20px;font-weight:700;letter-spacing:-.2px}
+.gate p{color:var(--text-dim)}
+.gate input{background:var(--ark-fill);border:1px solid var(--hairline);border-radius:12px;color:var(--text)}
+.gate input:focus{border-color:color-mix(in srgb, var(--accent) 50%, transparent)}
+.gate .btn{margin-top:12px;padding:13px;border-radius:999px;font-size:15px}
+
+#toast{
+  bottom:calc(86px + var(--safe-b));border-radius:16px;
+  background:color-mix(in srgb, var(--bad) 14%, var(--surface));
+  border:1px solid color-mix(in srgb, var(--bad) 32%, transparent);color:var(--text);
+  box-shadow:var(--shadow);
+}
+:root[data-theme="light"] #toast{
+  background:color-mix(in srgb, var(--bad) 8%, var(--surface));
+  border-color:color-mix(in srgb, var(--bad) 28%, transparent);color:var(--text);
+}
+
+/* 按压反馈与动效降级 */
+@media (prefers-reduced-motion: reduce){
+  *,*::before,*::after{animation-duration:.001ms !important;animation-iteration-count:1 !important;transition-duration:.001ms !important;scroll-behavior:auto !important}
+}
 </style>
 </head>
 <body>
