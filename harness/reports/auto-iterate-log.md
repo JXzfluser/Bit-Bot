@@ -7405,3 +7405,57 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 1）按用户「豆包式对话壳」诉求，评一个交互方案：把「工作台/指挥台/需求台/连接应用」从侧栏顶段控改为对话头/输入条旁的轻入口（或保留段控 + 支持收起到 68px 图标栏），先出规格再实现。
 2）A20 续：模型胶囊精简（只留模型名或「模型 ∨」图标化）、`#turn-cancel` 与 `#cm-more-btn` title 文案去掉「联网」字样（需同步三语字典）。
 3）A18 续：右抽屉（模型中心/广场）与设置面板头部 Sand 化 + `e2e_modal_computed.mjs` 断言更新。
+
+---
+
+## 第 207 轮（2026-12-19）A21：内容工作台头部 Sand 化（刷新/关闭 → 32px 圆形图标钮 + 分段页签 + 胶囊按钮）
+
+- 上一轮完成情况：第 206 轮（`28b2779b`）A19/A20 完成并提交：左侧栏去处收进 `#ark-nav-dock` 32px 图标段控、底栏图标化、群聊头像改实心圆；联网搜索搬回输入条做 28px 地球图标开关并修「一直显示关」（aria-checked / `.cm-state` / `.is-on` 同步）；gate 69/70（唯一红为既有 `prove_gp96_progress`）。
+- 当前最大阻塞：内容工作台、右抽屉/设置头、若干居中弹窗的细节仍残存旧风（文字胶囊、10px 圆角、带边框文字按钮），与 BotArk PaneHeader/Dialog 配方不统一；用户截图直接点名「刷新 / 关闭」。
+- 本轮目标：用 botark-design Skill 把内容工作台头部（品牌标、今天/稿子/草稿箱页签、刷新/关闭）与正文按钮统一到 BotArk Sand 配方（A21），不改 `content_studio.js` 的结构与既有监听。
+
+### 需求评审（产品经理视角，按 用户价值 / 证据强度 / 成本 / 风险 / 可验证性）
+- 候选 A（选中，A21）：内容工作台头部 Sand 化。价值高（用户原话「刷新 关闭 按钮怎么还有这种」「用skill去优化好这些功能和设计」；内嵌工作台是北极星主作业面，首屏头部第一眼）；证据强（用户截图 + CDP 实测 `.cs-icon-btn` 52×32/rad 9/1px 边框/13px 文字、`.cs-tab` rad 10/14-600/active 仅 inset 线、正文 `.cs-btn-primary` rad 10）；成本低（新增两个独立 feature 文件 + index.js/index.html 各一行）；风险低（只做 DOM 装饰 + CSS 覆写，原按钮 class/id/监听/title 全部保留，工作台重建时由 MutationObserver 兜底）；可验证强（CDP computed 值 + 明暗截图 + 点击刷新/关闭真实生效）。
+- 候选 B（未选）：豆包式对话壳（把工作台/指挥台/需求台/连接应用收进对话头或侧栏可折叠）——属交互架构改动，需先出规格；留 backlog。
+- 候选 C（未选）：A18 续（右抽屉模型中心/广场 + 设置面板头部 Sand 化 + `e2e_modal_computed.mjs` 断言）——下轮优先。
+- 架构评审：不增长 `app_main.js`（AH-05）；新 feature 走「装饰器」形态（同 botark_dialogs.js 做法），不侵入 `content_studio.js` 1,228 行的渲染逻辑；CSS 新文件，不往 `content_studio.css` 336 行里加。
+
+### 任务拆分与改动
+- `hosts/desktop/features/botark_studio.js`（新，87 行）：装饰 `#studio-modal .cs-head .cs-icon-btn` → 32px 圆形图标钮（刷新 = 17px 旋转箭头、关闭 = 17px ×），1px 视觉隐藏标签 `.ark-st-sr`（读屏/aria-label；文案取三语词典 `csRefresh` / `settingsClose`，语言切换时重扫更新）；保留原 click 监听与原 `title`（「重新读取内容进度」）；MutationObserver（`#main` 与 `body` childList）+ 800ms 轮询兜底工作台重建；导出 `window.__bitbotArkStudio = { scan }`。
+- `hosts/desktop/features/botark_studio.css`（新，203 行）：作用域 `body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #studio-modal`，全走 `--ark-*` / `--accent*` token（无裸色值）：
+  - 头部：52px、`0 24px`、`--ark-hairline` 底边；品牌标 24×24 圆角 8、12/700、`--ark-ink` 底 `--ark-main` 字；标题 15/600。
+  - 页签 → 分段控件：`.cs-tabs` = `--ark-hover` 槽 p2/r12/`margin-right:auto`；`.cs-tab` 高 32、r9、13/500、未选 `--ark-ink-2`、hover `--ark-active`、按压 scale .96、选中 `--ark-surface` + `--ark-shadow-bubble`；计数 `.cs-tab-count` 11/600 胶囊（`--ark-active` 底，选中项内改 `--ark-hover`）。
+  - 刷新/关闭：32×32 圆钮、透明底、`--ark-ink-2` 图标、hover `--ark-hover` + `--ark-ink`、按压 scale .9、`:focus-visible` accent 环；`.cs-status` 改 12px 胶囊浅底。
+  - 正文按钮 `.cs-btn` → 胶囊（999）：min-h 32 / padding 0 14 / 13/500 / hairline 透明底 / hover tint / 按压 scale .96；`.cs-btn-sm` 28/12；`.cs-btn-primary` 实心 `--accent` + `--accent-ink` 600。
+  - `prefers-reduced-motion` 关过渡。
+- `hosts/desktop/features/index.js`：加 `import "./botark_studio.js";`（`botark_dialogs.js` 之后）。
+- `hosts/desktop/index.html`：加 `<link ... botark_studio.css?v=20261219a>`（`botark_dialogs.css` 后）；`features/index.js?v=20261220b → 20261220c`。
+- 未改 `content_studio.js`、`content_studio.css`、`botark-theme.css`、`app_main.js`、`i18n_dict.js`（复用 `csRefresh`/`settingsClose`）。
+
+### 验证结果（如实记录）
+| 检查 | 结果 |
+| --- | --- |
+| `audit_style.js`（`botark_studio.css`） | PASS，0 违规 |
+| `eval_wechat.js --all` / `harness_audit.js` / `check_harness.js` | EVAL PASS / PASS=47 FAIL=0 / PASS=128 FAIL=0（`/tmp/eval207.log`、`/tmp/harness_audit207.log`、`/tmp/check_harness207.log`） |
+| `moon test`（PATH 带 `$HOME/.moon/bin`） | 460/460（`/tmp/moon_test207.log`） |
+| `gate.js --all`（PATH 带 `$HOME/.moon/bin`） | 69/70；唯一红：既有 `prove_gp96_progress`（缺供应商密钥，30 过/6 失，非本轮）（`/tmp/gate207.log`） |
+| CDP 头部（inline，light，1470×858） | `.cs-head` 1189×52 @ (281,0)、bg 255/border-bottom 1px；`.cs-brand-dot` 24×24 r8 12/700 bg rgb(28,28,28)；`.cs-brand-name` 15/600；`.cs-tabs` 222×36 r12 bg rgba(28,28,28,.05)；`.cs-tab.is-active` 50×32 r9 13/500 白底 + shadow `rgba(0,0,0,.08) 0 1px 2px`；未选 tab 透明底；稿子计数 21×17 r999 bg rgba(28,28,28,.08) 11/600 |
+| CDP 刷新/关闭 | `.cs-icon-btn`（刷新）32×32 @ (1378,10) r999 透明底、内含 17px svg、title「重新读取内容进度」、`.ark-st-sr`=「刷新」宽 1px；`.cs-close` 32×32 @ (1414,10) r999、title/aria-label「关闭」、`.ark-st-sr`=「关闭」；点刷新 → `#cs-status`「正在刷新…」；点关闭 → body 移除 `ark-studio-inline`、modal.hidden=true |
+| CDP 正文按钮 | `.cs-restricted-btn`「检查连接设置」108×36 r999 透明底 1px hairline 13/500；`.cs-btn-primary`「看这篇 · 去发表」123×36 r999 bg rgb(28,28,28) 13/600 |
+| CDP 暗色 | `force-dark`：槽 rgba(255,255,255,.06)；选中块 rgb(31,31,31) + shadow rgba(0,0,0,.3) 0 1px 2px；图标 rgba(255,255,255,.66)；切回 light（`force-light`），studio 已关闭，`#text` 为空 |
+| 截图 | `/tmp/bitbot-207-now.png`（改造前）、`/tmp/bitbot-207-studio-before.png`、`/tmp/bitbot-207-after.png`（浅色）、`/tmp/bitbot-207-dark.png`（暗色） |
+
+### 产物路径
+`hosts/desktop/features/botark_studio.js`（新）、`hosts/desktop/features/botark_studio.css`（新）、`hosts/desktop/features/index.js`、`hosts/desktop/index.html`；`harness/reports/2026-12-19-botark-ux-audit-r197.md`（A21 行）、本日志、`auto-iterate-backlog.md`；截图 `/tmp/bitbot-207-after.png`、`/tmp/bitbot-207-dark.png`；日志 `/tmp/eval207.log`、`/tmp/harness_audit207.log`、`/tmp/check_harness207.log`、`/tmp/moon_test207.log`、`/tmp/gate207.log`。
+
+### 未完成项
+- 内容工作台内部卡片仍为旧 token 风格（`.cs-panel` 白卡 1px line 13 圆角、`.cs-banner` 米黄警示条、`.ark-art-card` 12 圆角）——本轮只动头部与按钮；卡片是否统一 `--ark-*` 16 圆角留给后续。
+- 内容工作台头部文案（内容工作台/今天/稿子/草稿箱）在 `content_studio.js` 里仍写死中文，未接 i18n（既有状态；本轮只让刷新/关闭的读屏 tooltip 走词典）。
+- 右抽屉（模型中心 / 广场，并行会话 062b7f77 新增的 model_center）与设置面板头部未 Sand 化；`e2e_modal_computed.mjs` 旧断言未更新（A18 续）。
+- 豆包式对话壳规格未出；模型胶囊长文字、`#turn-cancel` 文字按钮、`#cm-more-btn` title 去「联网」字样（A20 续）。
+- A6、A14、A16 剩余；`prove_gp96_progress` 门禁红（缺密钥）；既有非 gate 红 `prove_m20_ui`/`prove_m43_settings`/`prove_app_rail`/AH-05。
+
+### 下一轮建议
+1）A18 续：用同一装饰器模式（`botark_dialogs.js` / 新 `botark_drawer.js`）Sand 化右抽屉（模型中心/广场）与设置面板头部，并更新 `e2e_modal_computed.mjs` 断言。
+2）内容工作台内部卡片 token 对齐（`.cs-panel` / `.cs-banner` / `.ark-art-card` 圆角与阴影）。
+3）豆包式对话壳交互规格（先文档后实现）。

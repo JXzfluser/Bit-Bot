@@ -20,4 +20,5 @@ import "./botark_chat_rows.js";
 import "./botark_shell_nav.js";
 import "./botark_composer.js";
 import "./botark_dialogs.js";
+import "./botark_studio.js";
 import "./model_center.js";
