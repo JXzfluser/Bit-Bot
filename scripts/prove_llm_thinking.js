@@ -9,7 +9,7 @@
  * 老用户请求体一个字段都不多。
  *
  * 覆盖：
- *   TT-01 内置目录 6 家 provider 都带 thinking 声明，默认 enabled:false，payload 无思考字段
+ *   TT-01 内置目录 8 家 provider 都带 thinking 声明，默认 enabled:false，payload 无思考字段
  *   TT-02 五种 wire 形状（enable_thinking / reasoning_effort / reasoning / thinking / payload）
  *   TT-03 自定义 provider 行 + 自定义字段名（不改代码即热插拔）
  *   TT-04 always:true 时关闭态显式发送 off 值
@@ -71,7 +71,7 @@ try {
   {
     const ids = DEFAULT_LLM_PROVIDERS.map((p) => p.id);
     const missing = DEFAULT_LLM_PROVIDERS.filter((p) => !p.thinking || typeof p.thinking !== "object");
-    check("TT-01", ids.length === 6 && missing.length === 0, `内置目录 ${ids.length} 家都带 thinking 字段（${ids.join(",")}）`);
+    check("TT-01", ids.length === 8 && missing.length === 0, `内置目录 ${ids.length} 家都带 thinking 字段（${ids.join(",")}）`);
     check("TT-01", DEFAULT_LLM_PROVIDERS.every((p) => p.thinking.enabled === false), "内置 thinking 默认 enabled:false（未打开不改请求体）");
     const dir = freshDir("tt01");
     const ffi = createHostFfi(REPO, { dataRoot: dir });

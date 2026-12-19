@@ -30,7 +30,7 @@ const effectKinds = require("./effect_kinds");
 const { getEffectGate } = require("./effect_gate");
 const { sanitizeTeamDir } = require("./team_paths");
 const remoteTurn = require("./remote_turn");
-const { DEFAULT_LLM_PROVIDERS } = require("./llm_providers");
+const { DEFAULT_LLM_PROVIDERS } = require("./llm_providers"); const llmAdapters = require("./llm_adapters");
 const { resolveLlmThinking, normalizeLlmThinking, llmThinkingPayload } = require("./llm_thinking");
 
 /* 「什么形状算密钥」是一份合同:内核(core/secret_shapes.mbt)、
@@ -523,11 +523,7 @@ function parseFeedItems(xml, limit) {
 
 /* 各家模型的「去哪充值 / 去哪看」—— 余额不足这类错误只有指路才有用。 */
 const LLM_VENDOR_HINT = {
-  minimax: { name: "MiniMax", where: "MiniMax 开放平台控制台" },
-  deepseek: { name: "DeepSeek", where: "DeepSeek 开放平台控制台" },
-  qwen: { name: "通义千问", where: "阿里云百炼控制台" },
-  moonshot: { name: "Kimi / Moonshot", where: "Moonshot 开放平台控制台" },
-  agnes: { name: "Agnes AI", where: "Agnes AI 控制台的 API Key 页面" },
+  minimax: { name: "MiniMax", where: "MiniMax 开放平台控制台" }, deepseek: { name: "DeepSeek", where: "DeepSeek 开放平台控制台" }, qwen: { name: "通义千问", where: "阿里云百炼控制台" }, doubao: { name: "豆包 / 火山方舟", where: "火山方舟控制台" }, moonshot: { name: "Kimi / Moonshot", where: "Moonshot 开放平台控制台" }, agnes: { name: "Agnes AI", where: "Agnes AI 控制台的 API Key 页面" }, workbuddy: { name: "WorkBuddy 账号模型", where: "WorkBuddy 云服务设置" },
 };
 
 /**
@@ -543,10 +539,10 @@ const LLM_VENDOR_HINT = {
  * 机器码（code）留给程序判，人话（message）给用户看 —— 两者都要，原文仍
  * 留在 artifact 里可审计。
  */
-function llmProviderHint(status, errText, providerId) {
+function llmProviderHint(status, errText, providerId, adapterKind) {
   const raw = String(errText || "");
   const s = p0.scrubSecrets(raw);
-  const low = s.toLowerCase();
+  const low = s.toLowerCase(); const adapterHint = llmAdapters.resolveAdapter(adapterKind).normalizeError(s); if (adapterHint) return adapterHint;
   const vendor = LLM_VENDOR_HINT[String(providerId || "").toLowerCase()] || {
     name: String(providerId || "模型服务"),
     where: "对应模型服务的控制台",
@@ -6377,6 +6373,7 @@ function createHostFfi(repoRoot, opts = {}) {
       }
       return String(process.env[globalName] || "").trim();
     };
+    const adapterKind = llmAdapters.normalizeAdapterKind(provider && provider.adapter_kind), adapter = llmAdapters.resolveAdapter(adapterKind);
     const envBase = scopedEnv("env_base", "BITBOT_LLM_BASE_URL");
     const envKey = scopedEnv("env_key", "BITBOT_LLM_API_KEY");
     const envModel = scopedEnv("env_model", "BITBOT_LLM_MODEL");
@@ -6431,8 +6428,7 @@ function createHostFfi(repoRoot, opts = {}) {
     );
 
     return {
-      provider_id: provider.id || wantId || "deepseek",
-      label: provider.label || provider.id || "LLM",
+      provider_id: provider.id || wantId || "deepseek", label: provider.label || provider.id || "LLM", ...llmAdapters.configFields(adapterKind),
       base_url,
       model,
       api_key,
@@ -6440,13 +6436,7 @@ function createHostFfi(repoRoot, opts = {}) {
       max_tokens,
       thinking,
       key_configured: Boolean(api_key),
-      key_source: mobileHost
-        ? "mobile_host_does_not_hold_llm_key"
-        : envKey
-          ? "env"
-          : active.api_key
-            ? "active.json"
-            : "missing",
+      key_source: llmAdapters.keySource(adapterKind, { mobileHost, envKey, activeKey: active.api_key }),
       catalog_path: llmProvidersPath(),
       active_path: llmActivePath(),
     };
@@ -6506,7 +6496,7 @@ function createHostFfi(repoRoot, opts = {}) {
         ? "BITBOT_LLM_API_KEY"
         : "BITBOT_LLM_" + id.toUpperCase().replace(/[^A-Z0-9]+/g, "_") + "_API_KEY"),
       env_base: (prev && prev.env_base) || "",
-      env_model: (prev && prev.env_model) || "",
+      env_model: (prev && prev.env_model) || "", adapter_kind: llmAdapters.normalizeAdapterKind(o.adapter_kind || (prev && prev.adapter_kind)),
       custom: true,
       updated_at: new Date().toISOString(),
     };
@@ -6590,7 +6580,7 @@ function createHostFfi(repoRoot, opts = {}) {
 
   /** 测连通：打 /models（OpenAI 兼容通用做法），不花 completion 额度。 */
   async function testLlmConnection(opts) {
-    const cfg = resolveLlmConfig();
+    const cfg = resolveLlmConfig(); if (llmAdapters.resolveAdapter(cfg.adapter_kind).requiresPublicConfig) return llmAdapters.testResult(cfg.adapter_kind);
     const base = String((opts && opts.base_url) || cfg.base_url || "").replace(/\/$/, "");
     const key = String((opts && opts.api_key) || cfg.api_key || "").trim();
     if (!base) return { ok: false, error: "no_base_url" };
@@ -6678,7 +6668,7 @@ function createHostFfi(repoRoot, opts = {}) {
     }
     /* 第二层：别家 provider（各家自己的 key，绝不串用）。 */
     for (const p of catalog.providers || []) {
-      if (!p || !p.id || String(p.id).toLowerCase() === current) continue;
+      if (!p || !p.id || String(p.id).toLowerCase() === current || llmAdapters.resolveAdapter(p.adapter_kind).requiresPublicConfig) continue;
       const envKey = p.env_key ? String(process.env[p.env_key] || "").trim() : "";
       if (!envKey) continue;
       out.push({
@@ -6769,8 +6759,8 @@ function createHostFfi(repoRoot, opts = {}) {
       providers[0] ||
       DEFAULT_LLM_PROVIDERS[0];
     const id = String((p && p.id) || want || "");
-    const declared = llmCatalogModels(p);
-    const cfg = resolveLlmConfig();
+    const declared = llmCatalogModels(p), cfg = resolveLlmConfig();
+    if (llmAdapters.resolveAdapter(p && p.adapter_kind).requiresPublicConfig) return llmAdapters.modelsResult(llmAdapters.normalizeAdapterKind(p && p.adapter_kind), id);
     /* base_url 必须和真正发请求时同一套解析（env → active → 目录），否则
        「列出来的模型」和「实际调用的端点」可能是两家人。 */
     const isActive = String(cfg.provider_id || "").toLowerCase() === id.toLowerCase();
@@ -7725,7 +7715,7 @@ function createHostFfi(repoRoot, opts = {}) {
     const replyToId = String((llmOpts && llmOpts.replyTo) || "").trim();
     const replyQuote = String((llmOpts && llmOpts.replyQuote) || "").trim();
     const replyRole = String((llmOpts && llmOpts.replyRole) || "assistant").trim();
-    let cfg = resolveLlmConfig();
+    let cfg = resolveLlmConfig(); if (llmAdapters.resolveAdapter(cfg.adapter_kind).requiresPublicConfig) return llmAdapters.chatResult(cfg.adapter_kind, cfg, userText, replyToId);
     /* 成员回合的 provider 调用预算（批次 6）：同一成员在滑动窗口里
        调用模型太多次 ⇒ 停下这一棒。实测案例：真网上一个成员一棒里
        web_fetch 调了 111 次 ⇒ 单棒跑满 900 秒 ⇒ 整轮撞闸、零产物。
@@ -8191,7 +8181,7 @@ function createHostFfi(repoRoot, opts = {}) {
       mode: "host_llm_chat",
       ok,
       provider_id: cfg.provider_id,
-      label: cfg.label,
+      label: cfg.label, adapter_kind: cfg.adapter_kind,
       base_url: cfg.base_url,
       model: cfg.model,
       http_status: httpStatus,
@@ -8205,7 +8195,7 @@ function createHostFfi(repoRoot, opts = {}) {
       /* 人话 + 指路（批次 6）：机器码给程序判，这句给用户看。
        * 真实体验实测：余额不足时群里显示的是「llm_http_402」——
        * 用户看不懂 402，也不知道该去哪儿充值。 */
-      error_hint: ok ? null : llmProviderHint(httpStatus, error, cfg.provider_id),
+      error_hint: ok ? null : llmProviderHint(httpStatus, error, cfg.provider_id, cfg.adapter_kind),
       pretend_completion: false,
       localbrain: false,
       moderation,
@@ -8278,7 +8268,7 @@ function createHostFfi(repoRoot, opts = {}) {
       /* 批次 6：provider 报错了 ⇒ 附一句**人话 + 指路**（余额不足去充值、
        * 密钥被拒去改、模型下线去换）。error_code 保持原样（既有契约不动），
        * 人话单独走 error_hint。 */
-      error_hint: ok ? null : llmProviderHint(httpStatus, safeError, cfg.provider_id),
+      error_hint: ok ? null : llmProviderHint(httpStatus, safeError, cfg.provider_id, cfg.adapter_kind),
       artifact_path: artifactPath,
       provider_id: cfg.provider_id,
       model: cfg.model,
@@ -29394,8 +29384,7 @@ publish / publishDraft 成功后，回复里**必须单独一行**写出工具�
         ? false
         : Boolean(String(process.env[keyEnv] || "").trim());
       return {
-        id,
-        label: p.label || id,
+        id, label: p.label || id, ...llmAdapters.configFields(p.adapter_kind),
         model: p.model || "",
         models: llmCatalogModels(p),
         base_url: p.base_url || "",
@@ -29408,8 +29397,7 @@ publish / publishDraft 成功后，回复里**必须单独一行**写出工具�
     return {
       ok: true,
       active: {
-        provider_id: cfg.provider_id,
-        label: cfg.label,
+        provider_id: cfg.provider_id, label: cfg.label, ...llmAdapters.configFields(cfg.adapter_kind),
         model: cfg.model,
         base_url: cfg.base_url,
         temperature: cfg.temperature,

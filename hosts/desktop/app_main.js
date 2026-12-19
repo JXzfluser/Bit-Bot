@@ -10754,7 +10754,7 @@
      * 「长得像不像真 key」一律不判 —— 正常密钥绝不该被自己的界面拦。 */
     const SECRET_KEY_ROWS = [
       { input: "sec-llm-key", key: "BITBOT_LLM_API_KEY", mask: "sec-llm-mask" },
-      { input: "sec-qwen-key", key: "BITBOT_LLM_QWEN_API_KEY", mask: "sec-qwen-mask" },
+      { input: "sec-qwen-key", key: "BITBOT_LLM_QWEN_API_KEY", mask: "sec-qwen-mask" }, { input: "sec-doubao-key", key: "BITBOT_LLM_DOUBAO_API_KEY", mask: "sec-doubao-mask" },
       { input: "sec-moon-key", key: "BITBOT_LLM_MOONSHOT_API_KEY", mask: "sec-moon-mask" },
       { input: "sec-minimax-key", key: "BITBOT_LLM_MINIMAX_API_KEY", mask: "sec-minimax-mask" },
       { input: "sec-search-key", key: "BITBOT_SEARCH_API_KEY", mask: "sec-search-mask" },
@@ -11167,9 +11167,8 @@
       const provEl = document.getElementById("sec-llm-provider");
       const provVal = provEl && provEl.value ? provEl.value.trim() : "";
       if (provVal) patch.BITBOT_LLM_PROVIDER = provVal;
-      const qwenEl = document.getElementById("sec-qwen-key");
-      const qwenVal = qwenEl && qwenEl.value ? qwenEl.value.trim() : "";
-      if (qwenVal) patch.BITBOT_LLM_QWEN_API_KEY = qwenVal;
+      const qwenEl = document.getElementById("sec-qwen-key"), qwenVal = qwenEl && qwenEl.value ? qwenEl.value.trim() : ""; if (qwenVal) patch.BITBOT_LLM_QWEN_API_KEY = qwenVal;
+      const doubaoEl = document.getElementById("sec-doubao-key"), doubaoVal = doubaoEl && doubaoEl.value ? doubaoEl.value.trim() : ""; if (doubaoVal) patch.BITBOT_LLM_DOUBAO_API_KEY = doubaoVal;
       const moonEl = document.getElementById("sec-moon-key");
       const moonVal = moonEl && moonEl.value ? moonEl.value.trim() : "";
       if (moonVal) patch.BITBOT_LLM_MOONSHOT_API_KEY = moonVal;
@@ -11780,10 +11779,10 @@
       bar.dataset.kind = kind || "info";
     }
     function renderModelSheetBody() {
-      const body = document.getElementById("model-body");
-      if (!body) return;
-      body.innerHTML = "";
+      const body = document.getElementById("model-body"); if (!body) return;
       const cat = _modelCatalog;
+      if (window.__bbModelCenter && window.__bbModelCenter.render) return window.__bbModelCenter.render({ catalog: cat, t: t, refresh: refreshModelPicker, switchTo: modelSwitchTo, loadModels: modelLoadList, status: modelSetStatus, legacyRow: modelProviderRow, openCredentials: () => { closeModelSheet(); renderSettingsPanel({ entry: "model-center", tab: "credentials" }); } });
+      body.innerHTML = "";
       const providers = (cat && cat.providers) || [];
       const a = (cat && cat.active) || {};
       const sum = document.createElement("div");
@@ -16240,6 +16239,7 @@
         models: ["qwen-plus", "qwen-max", "qwen-turbo"],
         hintKey: "providerQwenHint",
       },
+      doubao: { provider: "doubao", labelKey: "providerDoubaoLabel", base: "https://ark.cn-beijing.volces.com/api/v3", model: "doubao-seed-2-2-turbo-261215", models: ["doubao-seed-2-2-turbo-261215"], hintKey: "providerDoubaoHint" },
       moonshot: {
         provider: "moonshot",
         labelKey: "providerMoonshotLabel",
@@ -16369,7 +16369,7 @@
       if (p && LLM_PRESETS[p]) return p;
       const b = String(base || "").toLowerCase();
       if (b.includes("deepseek")) return "deepseek";
-      if (b.includes("dashscope") || b.includes("aliyuncs")) return "qwen";
+      if (b.includes("dashscope") || b.includes("aliyuncs")) return "qwen"; if (b.includes("volces.com") || b.includes("/api/v3") && b.includes("ark")) return "doubao";
       if (b.includes("moonshot")) return "moonshot";
       if (b.includes("minimax")) return "minimax";
       if (b.includes("openrouter")) return "openrouter";

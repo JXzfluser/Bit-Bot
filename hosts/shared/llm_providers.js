@@ -8,10 +8,14 @@
  *
  * 每行字段：
  *   id / label / base_url / model / models / env_key / env_base / env_model
+ *   adapter_kind            —— 接入方式（见 llm_adapters.js）；缺省 openai_compatible
  *   temperature? / max_tokens?  —— 可选采样默认值（见 resolveLlmConfig）
  *   thinking?                   —— 可选「思考/推理」声明（见 llm_thinking.js）：
  *     { enabled: false, mode: "enable_thinking" | "reasoning_effort" | "reasoning" | "thinking" }
  *     默认 enabled:false ⇒ 老用户 payload 一个字节不变；打开后按 mode 追加对应请求字段。
+ *
+ * 不在这里放任何 API key。WorkBuddy 账号模型也不在这一行目录里：它需要
+ * 云服务启用后的 publicConfig，没授权前把它列成可选 provider 就是假接通。
  */
 
 /** Default CN product brain: DeepSeek OpenAI-compatible API (env-key). */
@@ -25,6 +29,7 @@ const DEFAULT_LLM_PROVIDERS = [
     env_key: "BITBOT_LLM_API_KEY",
     env_base: "BITBOT_LLM_BASE_URL",
     env_model: "BITBOT_LLM_MODEL",
+    adapter_kind: "openai_compatible",
     thinking: { enabled: false, mode: "thinking" },
   },
   {
@@ -36,7 +41,21 @@ const DEFAULT_LLM_PROVIDERS = [
     env_key: "BITBOT_LLM_QWEN_API_KEY",
     env_base: "BITBOT_LLM_QWEN_BASE_URL",
     env_model: "BITBOT_LLM_QWEN_MODEL",
+    adapter_kind: "openai_compatible",
     thinking: { enabled: false, mode: "enable_thinking" },
+  },
+  {
+    id: "doubao",
+    label: "豆包 / 火山方舟",
+    /* 火山方舟 OpenAI 兼容端点；Model ID 以控制台实际开通的为准。 */
+    base_url: "https://ark.cn-beijing.volces.com/api/v3",
+    model: "doubao-seed-2-2-turbo-261215",
+    models: ["doubao-seed-2-2-turbo-261215"],
+    env_key: "BITBOT_LLM_DOUBAO_API_KEY",
+    env_base: "BITBOT_LLM_DOUBAO_BASE_URL",
+    env_model: "BITBOT_LLM_DOUBAO_MODEL",
+    adapter_kind: "openai_compatible",
+    thinking: { enabled: false, mode: "thinking" },
   },
   {
     id: "moonshot",
@@ -47,6 +66,7 @@ const DEFAULT_LLM_PROVIDERS = [
     env_key: "BITBOT_LLM_MOONSHOT_API_KEY",
     env_base: "BITBOT_LLM_MOONSHOT_BASE_URL",
     env_model: "BITBOT_LLM_MOONSHOT_MODEL",
+    adapter_kind: "openai_compatible",
     thinking: { enabled: false, mode: "enable_thinking" },
   },
   {
@@ -59,6 +79,7 @@ const DEFAULT_LLM_PROVIDERS = [
     env_key: "BITBOT_LLM_MINIMAX_API_KEY",
     env_base: "BITBOT_LLM_MINIMAX_BASE_URL",
     env_model: "BITBOT_LLM_MINIMAX_MODEL",
+    adapter_kind: "openai_compatible",
     thinking: { enabled: false, mode: "enable_thinking" },
   },
   {
@@ -74,6 +95,7 @@ const DEFAULT_LLM_PROVIDERS = [
     env_key: "BITBOT_LLM_AGNES_API_KEY",
     env_base: "BITBOT_LLM_AGNES_BASE_URL",
     env_model: "BITBOT_LLM_AGNES_MODEL",
+    adapter_kind: "openai_compatible",
     thinking: { enabled: false, mode: "enable_thinking" },
   },
   {
@@ -85,9 +107,25 @@ const DEFAULT_LLM_PROVIDERS = [
     env_key: "BITBOT_LLM_OPENROUTER_API_KEY",
     env_base: "BITBOT_LLM_OPENROUTER_BASE_URL",
     env_model: "BITBOT_LLM_OPENROUTER_MODEL",
+    adapter_kind: "openai_compatible",
     thinking: { enabled: false, mode: "reasoning" },
   },
+  {
+    /* Magpie 本机网关：Bit Bot 只做 OpenAI 兼容客户端。供应商登录、密钥、
+       协议转换和模型路由都在 Magpie 侧；这里不放任何厂商密钥，也不假装
+       WorkBuddy 已经接通。模型清单以 /v1/models 实时返回为准。 */
+    id: "magpie",
+    label: "Magpie 网关",
+    base_url: "http://127.0.0.1:3425/v1",
+    model: "",
+    models: [],
+    env_key: "BITBOT_LLM_MAGPIE_API_KEY",
+    env_base: "BITBOT_LLM_MAGPIE_BASE_URL",
+    env_model: "BITBOT_LLM_MAGPIE_MODEL",
+    adapter_kind: "openai_compatible",
+    gateway: true,
+    thinking: { enabled: false, mode: "thinking" },
+  },
 ];
-
 
 module.exports = { DEFAULT_LLM_PROVIDERS };

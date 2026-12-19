@@ -24,6 +24,7 @@
   <link rel="stylesheet" href="./features/botark_shell_nav.css?v=20261219e"/>
   <link rel="stylesheet" href="./features/botark_composer.css?v=20261219a"/>
   <link rel="stylesheet" href="./features/botark_dialogs.css?v=20261219a"/>
+  <link rel="stylesheet" href="./features/model_center.css?v=20261220a"/>
 </head>
 <body class="grok-ui">
   <!-- 【批次 14】域导航栏（最左一条窄栏）。
@@ -883,6 +884,7 @@
               <select id="sec-llm-preset" class="bb-field">
                 <option data-i18n="stProviderDeepSeek" value="deepseek">DeepSeek（官方）</option>
                 <option data-i18n="stProviderQwen" value="qwen">通义千问（DashScope 兼容模式）</option>
+                <option data-i18n="stProviderDoubao" value="doubao">豆包 / 火山方舟</option>
                 <option value="moonshot">Moonshot / Kimi</option>
                 <option data-i18n="stProviderMiniMax" value="minimax">MiniMax（官方）</option>
                 <option data-i18n="stProviderOpenRouter" value="openrouter">OpenRouter（聚合网关）</option>
@@ -970,6 +972,16 @@
                 <span id="sec-qwen-mask" class="st-field-hint"></span>
                 <span id="sec-qwen-key-err" class="st-field-error" hidden></span>
                 <div id="sec-qwen-key-note" class="st-note" hidden></div>
+              </div>
+
+              <!-- 豆包走火山方舟自己的 Key（env_key=BITBOT_LLM_DOUBAO_API_KEY）。
+                   没有专用栏时，用户会把 Key 粘进通用那把，保存成功但这一路仍是空的。 -->
+              <label data-i18n="stDoubaoLabel" class="st-form-label" for="sec-doubao-key">豆包 / 火山方舟</label>
+              <div class="st-form-ctl">
+                <input id="sec-doubao-key" type="password" autocomplete="off" placeholder="可选" class="bb-field"  data-i18n-ph="settingsFieldOptional"/>
+                <span id="sec-doubao-mask" class="st-field-hint"></span>
+                <span id="sec-doubao-key-err" class="st-field-error" hidden></span>
+                <div id="sec-doubao-key-note" class="st-note" hidden></div>
               </div>
 
               <label class="st-form-label" for="sec-moon-key">Moonshot / Kimi</label>
@@ -1315,10 +1327,10 @@
     <div id="model-modal" class="bb-modal bb-modal--right" role="dialog" aria-modal="true" aria-labelledby="model-title">
       <div class="bb-sheet bb-sheet-lg">
         <div class="bb-sheet-head">
-          <div class="bb-sheet-title" id="model-title" data-i18n="modelTitle">模型</div>
+          <div class="bb-sheet-title" id="model-title" data-i18n="modelCenterTitle">模型中心</div>
           <button type="button" id="model-close" class="bb-btn bb-close" data-i18n="settingsClose">关闭</button>
         </div>
-        <div class="bb-sheet-note" data-i18n="modelHint">选择一个模型供应商，填写密钥后即可设为当前模型。</div>
+        <div class="bb-sheet-note" data-i18n="modelCenterSubtitle">统一管理本机网关、供应商与模型路由</div>
         <div id="model-status" class="bb-meta" style="margin-top:8px"></div>
         <div id="model-body" style="margin-top:10px"></div>
       </div>
