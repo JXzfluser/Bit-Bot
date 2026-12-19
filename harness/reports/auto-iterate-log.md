@@ -6601,3 +6601,46 @@ rail 与侧栏完整合并（工作区标题行 / 左轨并入）；设置分段
 
 ### 下一轮建议
 1）rail/侧栏合并先做「可逆开关 + 只读盘点」：列清 `#app-rail` 每个入口被哪些 prove 断言，再评估能否用把节点迁入侧栏（保留 id）的方式合并；2）移动端四视图映射到 `hosts/web/mobile.html`（保留五目的地）；3）命令面板消息命中高亮取证；4）`content_studio.css` 裸色值收敛。
+
+
+## 第 191 轮（2026-12-19）：BotArk 深色主题真机巡检 + 修复引导弹窗头/关闭钮被全局规则吞掉
+
+**三行结论**
+- 上一轮（190）：ArtifactsGallery 补齐搜索 + 状态分段筛选 + 查看更多，并修复网格横向溢出，提交 `8b54fd27`。
+- 当前最大阻塞：第 189 轮上线的 OnboardingGuide 弹窗用了 `<header class="ark-guide-head">`，被 `ui_v16.css:145` 的全局 `body.grok-ui header { display: none !important; }` 吞掉——弹窗没有标题、没有关闭按钮（第 189 轮截图漏检）；同时深色主题下新组件（侧栏底部、画廊筛选段、引导弹窗）从未做过真机巡检。
+- 本轮目标：切到深色主题做真机 UI 走查，修掉引导头/关闭钮不可见，确认侧栏底部/画廊筛选/引导三步在明暗两套下都可读可用，并记录深色巡检证据。
+
+### 产品判断（需求评审）
+- 候选 A：引导弹窗头缺失修复 + 明暗主题巡检。用户价值高：弹窗没有标题和关闭按钮，用户不知道这是第几步、也点不到 ×，只能靠 Esc/跳过；证据强（CDP 实测 `.ark-guide-head` computed `display:none`、rect 高 0；`ui_v16.css:145` 规则明确）；成本极低（CSS 3 行高特定度覆盖）；风险低；可验证性强（computed style + 明暗截图 + 关闭钮点击）。
+- 候选 B：rail 与侧栏完整合并。价值高但牵动 25 处 `#app-rail` 运行时选择器与 4 个 prove 脚本，风险大，留专轮先盘点再动。
+- 候选 C：`content_studio.css` 26 处裸色值收敛。纯技术债，留 later。
+- 结论：选 A。验收标准：引导头 `.ark-guide-head` computed display=flex 且有高度、标题/序号/关闭钮可见可点；三步翻页正常；深色下主页/工作台/引导无不可读或裁切；浅色恢复无回归；新增 CSS 0 违规。
+
+### 任务拆分与改动
+- `hosts/desktop/features/botark_sidebar.css` 追加 4 行：
+  - `body.grok-ui #ark-onboarding .ark-guide-card > .ark-guide-head { display:flex !important }`
+  - `body.grok-ui #ark-onboarding .ark-guide-card > .ark-guide-foot { display:flex !important }`
+  - `body.grok-ui #ark-onboarding .ark-guide-head .ark-guide-close { display:inline-flex !important }`
+  （对照组：`ui_v16.css:145` 全局隐藏 `body.grok-ui header`，所以必须高特定度 + `!important`，与第 187 轮左轨覆盖同一类问题。）
+- `hosts/desktop/index.html`：`botark_sidebar.css` 版本号 `g→h`。
+
+### 验证结果（如实记录）
+| 门禁 / 检查 | 结果 |
+| --- | --- |
+| `audit_style.js` botark_sidebar | PASS 0 违规 |
+| `eval_wechat --all` / `harness_audit` / `check_harness` | EVAL PASS / 47/0 / 128/0 |
+| `moon test` | 460/460 |
+| `gate.js --all` | 68/69（唯一失败既有 `prove_gp96_progress`） |
+| `prove_content_workbench` / `prove_copy_contract` / `prove_architecture_health` | 157/0 / 16/0 / 22/1（既有 AH-05） |
+| 深色主题真机（CDP 设置→外观→深色） | 主页：左轨/侧栏/群聊/用户气泡/输入条可读，侧栏底部「设置与账号 + 手机 + 引导」可见；工作台 Today：连接受限条、今天四数字、QuickBrief、账号健康、产物画廊筛选段均正常对比度；截图 `/tmp/bitbot-191-dark.png`、`/tmp/bitbot-191-dark-today.png` |
+| 引导弹窗（修前→修后） | 修前 `.ark-guide-head` computed `display:none`、高度 0（截图 `/tmp/bitbot-191-dark-guide.png` 实为修前裁切态）；修后 `display:flex`、高 55.16px、标题「工作区布局」、序号「新手引导 · 01 / 03」、关闭钮 × 可见；截图 `/tmp/bitbot-191-guide-dark.png`（深色）、`/tmp/bitbot-191-guide-light.png`（浅色） |
+| 引导三步 + 关闭（CDP 深色） | 下一步 →「接入账号」2 行状态；再下一步 →「工作台」3 行状态；点 `.ark-guide-close` → 弹窗 hidden=true、`bb.ark.onboarding.seen=1`、未读点隐藏；测后已恢复浅色主题并还原未读点 |
+
+### 产物路径
+`hosts/desktop/features/botark_sidebar.css`、`hosts/desktop/index.html`、`/tmp/bitbot-191-dark.png`、`/tmp/bitbot-191-dark-today.png`、`/tmp/bitbot-191-guide-dark.png`、`/tmp/bitbot-191-guide-light.png`、本日志、`auto-iterate-backlog.md`。
+
+### 未完成项
+rail 与侧栏完整合并（工作区标题行 / 左轨并入）；命令面板深色与消息命中高亮取证；移动端四视图/扫码配对；`content_studio.css` 26 处裸色值；18765/18768 移动端在线复验；`prove_app_rail` 7/4 既有红项与 AH-05。另记：深色下设置面板、命令面板、指挥台/需求台未在本轮巡检。
+
+### 下一轮建议
+1）把深色巡检扩到设置面板 / 命令面板（⌘K）/ 指挥台 / 需求台，顺手把 `content_studio.css` 裸色值收敛成 token（深色下不再写死浅色）；2）rail/侧栏合并先写「25 处 `#app-rail` 运行时选择器清单 + 迁移方案」再动；3）移动端四视图映射（保留五目的地 id/顺序）；4）命令面板消息命中高亮取证。

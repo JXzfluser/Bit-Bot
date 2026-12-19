@@ -439,3 +439,8 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #app-rail#app-rail#
   cursor: pointer;
 }
 .ark-gal-more:hover { background: var(--ark-hover); }
+
+/* ---- 第 191 轮：修全局 `body.grok-ui header{display:none!important}` 把引导弹窗头吞掉 ---- */
+body.grok-ui #ark-onboarding .ark-guide-card > .ark-guide-head { display: flex !important; }
+body.grok-ui #ark-onboarding .ark-guide-card > .ark-guide-foot { display: flex !important; }
+body.grok-ui #ark-onboarding .ark-guide-head .ark-guide-close { display: inline-flex !important; }
