@@ -6558,3 +6558,46 @@ Onboarding 首启引导、设置分段（Settings & accounts）、命令面板�
 
 ### 下一轮建议
 1）设置分段：对照 BotArk `SettingsDialog` / ConfigureSectionsDialog 思路把 BitBot 设置面板的入口与分区对齐（先盘点现有页签与门禁断言再动）；2）移动端四视图（Chats/Rooms/Approvals/Sync）映射到 `hosts/web/mobile.html`，保留五目的地 id/顺序；3）重启桌面复验 18765/18768 移动端在线页；4）命令面板消息命中高亮补取证截图。
+
+
+## 第 190 轮（2026-12-19）：ArtifactsGallery 完整筛选段（搜索 + 分段控件）+ 修复画廊网格横向溢出
+
+**三行结论**
+- 上一轮（189）：侧栏底部「设置与账号 / 手机同步 / 新手引导」与 OnboardingGuide 三步引导落地，提交 `abdd705d`。
+- 当前最大阻塞：产物画廊只展示前 6 张、不能搜不能筛，14 篇稿件里后面 8 篇在 Today 屏找不到；且第 188 轮网格 `repeat(3, 1fr)` 被卡片 `nowrap` 元信息撑出横向滚动（3 列实测 574/406/406px，grid 850 内容 1407）。
+- 本轮目标：对照 BotArk `ArtifactsGallery.tsx` 的 `filterArtifacts` + `SegmentedControl`，把画廊升级为「搜索框 + 状态分段控件（带计数）+ 最多 12 张卡片 + 查看更多」；同时修掉网格溢出。
+
+### 产品判断（需求评审）
+- 候选 A：产物画廊筛选段 + 网格溢出修复。用户价值高：Today 屏能直接按 本机排版/草稿箱/已发布 筛稿、按标题搜稿，闭环里「待发/已发」不再翻不到；证据强（BotArk `ArtifactsGallery.tsx` KIND_ORDER + badge 计数；第 188 轮 CDP 实测列宽异常）；成本低（纯 `content_studio.js` 局部 + 约 75 行 CSS，复用 `state.inv.items`）；风险低（仅 Today 屏画廊内部重绘，不动稿子屏/接口）；可验证性强（CDP 点分段/输入搜索/空态/查看更多 + 宽度测量）。
+- 候选 B：rail 与侧栏合并。价值最高但会动 `#app-rail` 多个既有 id 与 `prove_content_workbench` / `prove_issue_desk` / `prove_m24_window` 断言，风险大，留专门一轮。
+- 候选 C：`content_studio.css` 26 处裸色值收敛。机械替换，留 later。
+- 结论：选 A。验收标准：分段按 全部/本机排版/草稿箱/已发布（有则显示 其他）出真实计数；点击分段过滤并在标题显示 `命中 / 总数`；搜索按标题+说明过滤，无结果诚实空态；超过 12 条给「还有 N 篇，去『稿子』看全部 →」可跳转；3 列等宽、无横向溢出；新增 CSS 0 违规。
+
+### 任务拆分与改动
+- `hosts/desktop/features/content_studio.js`：
+  - `state` 增 `galleryState`、`galleryQuery`（Today 屏内保留筛选态）。
+  - 新增 `GALLERY_SEGS` / `galleryItems()` / `galleryKind()` / `buildGallery()`；`renderToday()` 原第 188 轮 6 卡块替换为 `wrap.appendChild(buildGallery())`。
+  - 画廊头部计数随筛选更新（全量时显示总数，筛选时 `命中 / 总数`）；工具栏 `#ark-gal-search`（`input` 实时过滤）+ `.ark-gal-segs[role=tablist]` 分段（每个带 `.is-on`、`aria-selected` 与计数）；最多 12 卡 + `#ark-gal-more` 跳稿子 tab；空态文案「没有符合条件的产物。换个词，或点「全部」看看。」
+  - 过程中发现并修两处自身 bug：① `for (var key ...)` 闭包让所有分段点击都落到最后一个 key（"其他"），改为 IIFE 捕获 `segKey/segLabel`；② 网格横向溢出（卡片 `min-width:0` 缺失 + `1fr` 被 `nowrap` 元信息撑大），CSS 改 `minmax(0,1fr)` + `.ark-art-card{min-width:0}`。
+- `hosts/desktop/features/botark_sidebar.css`：修第 188 轮 `.ark-gallery-grid` 两处列定义与 `.ark-art-card`；追加约 75 行筛选段样式（`.ark-gal-bar/.ark-gal-search/.ark-gal-segs/.ark-gal-seg/.ark-gal-seg-n/.ark-gal-more`，全部 `--ark-*` token）。
+- `hosts/desktop/index.html`：`botark_sidebar.css` 版本号 `e→f→g`。
+
+### 验证结果（如实记录）
+| 门禁 / 检查 | 结果 |
+| --- | --- |
+| `audit_style.js` botark_sidebar / content_studio | PASS 0 违规 / 既有 26 基线未增长 |
+| `eval_wechat --all` / `harness_audit` / `check_harness` | EVAL PASS / 47/0 / 128/0 |
+| `moon test` | 460/460 |
+| `gate.js --all` | 68/69（唯一失败既有 `prove_gp96_progress`） |
+| `prove_content_workbench` / `prove_copy_contract` / `prove_architecture_health` | 157/0 / 16/0 / 22/1（既有 AH-05） |
+| CDP 9333 真机（reload 后） | 分段「全部 14 / 本机排版 3 / 草稿箱 6 / 已发布 3 / 其他 2」；初始 12 卡 + 「还有 2 篇，去「稿子」看全部 →」；网格 `276.66px ×3`、gridScroll=850=grid 宽、页面 overflowX=0（修前 574/406/406 内容 1407 溢出）；截图 `/tmp/bitbot-190.png` |
+| 交互回归（CDP） | 点草稿箱 → `6 / 14`、6 卡、高亮「草稿箱 6」；已发布 → `3 / 14` 3 卡；本机排版 → `3 / 14` 3 卡；回全部后搜「AI」→ `2 / 14` 命中 2 篇（含「一个人用 AI 做出小产品…」）；搜「zzz」→ `0 / 14` + 诚实空态；清空恢复；点 `#ark-gal-more` → 切到「稿子」tab（稿子 14 高亮）且列表有稿 |
+
+### 产物路径
+`hosts/desktop/features/content_studio.js`、`hosts/desktop/features/botark_sidebar.css`、`hosts/desktop/index.html`、`/tmp/bitbot-190.png`、本日志、`auto-iterate-backlog.md`。
+
+### 未完成项
+rail 与侧栏完整合并（工作区标题行 / 左轨并入）；设置分段（已确认 `#settings-panel` 现状已是 BotArk 风格侧边胶囊导航，可只补分组标题与计数）；命令面板消息命中高亮取证；移动端四视图/扫码配对；`content_studio.css` 26 处裸色值；18765/18768 移动端在线复验；`prove_app_rail` 7/4 既有红项与 AH-05。
+
+### 下一轮建议
+1）rail/侧栏合并先做「可逆开关 + 只读盘点」：列清 `#app-rail` 每个入口被哪些 prove 断言，再评估能否用把节点迁入侧栏（保留 id）的方式合并；2）移动端四视图映射到 `hosts/web/mobile.html`（保留五目的地）；3）命令面板消息命中高亮取证；4）`content_studio.css` 裸色值收敛。

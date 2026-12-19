@@ -24,6 +24,8 @@
     detailSeq: 0,
     statusTimer: 0,
     readiness: null,
+    galleryState: "all",
+    galleryQuery: "",
   };
 
   function el(tag, cls, text) {
@@ -421,6 +423,133 @@
     return box;
   }
 
+  /* 第 190 轮：BotArk ArtifactsGallery 的筛选段 —— 搜索框 + 分段控件（全部/本机排版/草稿箱/已发布）+ 计数。
+     对照真源 `ArtifactsGallery.tsx` 的 filterArtifacts + SegmentedControl，状态字段映射到 BitBot 真实稿件状态。 */
+  var GALLERY_SEGS = [
+    ["all", "全部"],
+    ["local_ready", "本机排版"],
+    ["draft_box", "草稿箱"],
+    ["published", "已发布"],
+    ["other", "其他"]
+  ];
+
+  function galleryItems() {
+    return ((state.inv && state.inv.items) || []).filter((x) => x.state !== "removed");
+  }
+  function galleryKind(it) {
+    var st = String((it && it.state) || "");
+    return (st === "local_ready" || st === "draft_box" || st === "published") ? st : "other";
+  }
+  function buildGallery() {
+    var all = galleryItems();
+    var gal = el("section", "cs-canvas-card ark-gallery");
+    gal.id = "ark-gallery";
+    var gh = el("div", "cs-canvas-head");
+    gh.appendChild(el("span", "cs-canvas-title", "产物"));
+    var countEl = el("span", "cs-canvas-count", "");
+    gh.appendChild(countEl);
+    gal.appendChild(gh);
+
+    if (!all.length) {
+      countEl.textContent = "0";
+      gal.appendChild(el("div", "cs-canvas-empty", "还没有产物。写下一篇后，稿子和配图会收进这里。"));
+      return gal;
+    }
+
+    var bar = el("div", "ark-gal-bar");
+    var search = el("input", "ark-gal-search");
+    search.type = "search";
+    search.id = "ark-gal-search";
+    search.placeholder = "搜产物标题…";
+    search.setAttribute("aria-label", "搜产物标题");
+    search.value = state.galleryQuery || "";
+    bar.appendChild(search);
+    var segs = el("div", "ark-gal-segs");
+    segs.setAttribute("role", "tablist");
+    segs.setAttribute("aria-label", "按状态筛选产物");
+    bar.appendChild(segs);
+    gal.appendChild(bar);
+
+    var body = el("div", "ark-gal-body");
+    gal.appendChild(body);
+
+    function paint() {
+      var counts = { all: all.length, local_ready: 0, draft_box: 0, published: 0, other: 0 };
+      for (var i = 0; i < all.length; i++) counts[galleryKind(all[i])] += 1;
+      if (!counts[state.galleryState] && state.galleryState !== "all") state.galleryState = "all";
+      segs.textContent = "";
+      for (var s = 0; s < GALLERY_SEGS.length; s++) {
+        (function (segKey, segLabel) {
+          var n = counts[segKey];
+          if (segKey === "other" && n === 0) return;
+          var b = el("button", "ark-gal-seg" + (state.galleryState === segKey ? " is-on" : ""));
+          b.type = "button";
+          b.dataset.seg = segKey;
+          b.setAttribute("role", "tab");
+          b.setAttribute("aria-selected", state.galleryState === segKey ? "true" : "false");
+          b.appendChild(el("span", "ark-gal-seg-l", segLabel));
+          b.appendChild(el("span", "ark-gal-seg-n", String(n)));
+          b.addEventListener("click", function () {
+            state.galleryState = segKey;
+            paint();
+          });
+          segs.appendChild(b);
+        })(GALLERY_SEGS[s][0], GALLERY_SEGS[s][1]);
+      }
+      var q = String(state.galleryQuery || "").trim().toLowerCase();
+      var hits = all.filter(function (it) {
+        if (state.galleryState !== "all" && galleryKind(it) !== state.galleryState) return false;
+        if (!q) return true;
+        return (String(it.title || "") + " " + String(it.detail || "")).toLowerCase().indexOf(q) >= 0;
+      });
+      countEl.textContent = hits.length === all.length ? String(all.length) : hits.length + " / " + all.length;
+      body.textContent = "";
+      if (!hits.length) {
+        body.appendChild(el("div", "cs-canvas-empty", "没有符合条件的产物。换个词，或点「全部」看看。"));
+        return;
+      }
+      var shown = hits.slice(0, 12);
+      var grid = el("div", "ark-gallery-grid");
+      for (var k = 0; k < shown.length; k++) {
+        (function (art) {
+          var card = el("button", "ark-art-card");
+          card.type = "button";
+          card.dataset.articleId = art.id;
+          var main = el("div", "ark-art-card-main");
+          main.appendChild(el("div", "ark-art-card-title", art.title));
+          main.appendChild(el("div", "ark-art-card-meta", art.detail || stageLabel(art)));
+          card.appendChild(main);
+          card.appendChild(el("span", "cs-chip cs-chip-" + (art.state || "writing"), stageLabel(art)));
+          card.addEventListener("click", function () {
+            state.selectedId = String(art.id || "");
+            state.tab = "articles";
+            render();
+            loadArticleDetail(state.selectedId);
+          });
+          grid.appendChild(card);
+        })(shown[k]);
+      }
+      body.appendChild(grid);
+      if (hits.length > shown.length) {
+        var more = el("button", "ark-gal-more", "还有 " + (hits.length - shown.length) + " 篇，去「稿子」看全部 →");
+        more.type = "button";
+        more.id = "ark-gal-more";
+        more.addEventListener("click", function () {
+          state.tab = "articles";
+          render();
+        });
+        body.appendChild(more);
+      }
+    }
+
+    search.addEventListener("input", function () {
+      state.galleryQuery = search.value || "";
+      paint();
+    });
+    paint();
+    return gal;
+  }
+
   function renderToday(body) {
     const board = state.board;
     const inv = state.inv;
@@ -499,39 +628,9 @@
     health.appendChild(hlist);
     wrap.appendChild(health);
 
-    /* 第 188 轮：BotArk ArtifactsGallery 直译 —— 产物画廊（草稿/排版/已发的稿子卡片）。
+    /* 第 188/190 轮：BotArk ArtifactsGallery 直译 —— 产物画廊（搜索 + 分段筛选 + 卡片网格）。
        数据源与稿子屏同源 `state.inv.items`，不新增接口；点卡片进稿子详情。 */
-    const arts = (state.inv && state.inv.items || []).filter((x) => x.state !== "removed").slice(0, 6);
-    const gal = el("section", "cs-canvas-card ark-gallery");
-    gal.id = "ark-gallery";
-    const gh = el("div", "cs-canvas-head");
-    gh.appendChild(el("span", "cs-canvas-title", "产物"));
-    gh.appendChild(el("span", "cs-canvas-count", String(arts.length)));
-    gal.appendChild(gh);
-    if (!arts.length) {
-      gal.appendChild(el("div", "cs-canvas-empty", "还没有产物。写下一篇后，稿子和配图会收进这里。"));
-    } else {
-      const grid = el("div", "ark-gallery-grid");
-      for (const art of arts) {
-        const card = el("button", "ark-art-card");
-        card.type = "button";
-        card.dataset.articleId = art.id;
-        const main = el("div", "ark-art-card-main");
-        main.appendChild(el("div", "ark-art-card-title", art.title));
-        main.appendChild(el("div", "ark-art-card-meta", art.detail || stageLabel(art)));
-        card.appendChild(main);
-        card.appendChild(el("span", "cs-chip cs-chip-" + (art.state || "writing"), stageLabel(art)));
-        card.addEventListener("click", () => {
-          state.selectedId = String(art.id || "");
-          state.tab = "articles";
-          render();
-          loadArticleDetail(state.selectedId);
-        });
-        grid.appendChild(card);
-      }
-      gal.appendChild(grid);
-    }
-    wrap.appendChild(gal);
+    wrap.appendChild(buildGallery());
 
     /* 第 185 轮：BotArk WorkspaceCanvas 直译 —— 「需要你拍板 / Bot 正在做」两张卡。
        数据只读 board.need_you / board.bot_doing（与草稿箱同源），不新增接口、不造假数据。 */

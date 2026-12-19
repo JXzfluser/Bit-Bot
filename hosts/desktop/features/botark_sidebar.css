@@ -140,11 +140,12 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #app-rail#app-rail#
 .ark-health-detail { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ark-ink-2); }
 
 /* ---- BotArk ArtifactsGallery：产物画廊 ---- */
-.ark-gallery-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+.ark-gallery-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 @media (min-width: 1100px) {
-  .ark-gallery-grid { grid-template-columns: repeat(3, 1fr); }
+  .ark-gallery-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 .ark-art-card {
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -370,3 +371,71 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #app-rail#app-rail#
 .ark-guide-btn.is-ghost:hover { background: var(--ark-hover); color: var(--ark-ink); }
 .ark-guide-btn.is-primary { border: 0; background: var(--ark-ink); color: var(--ark-main); }
 .ark-guide-btn.is-primary:hover { opacity: 0.86; }
+
+/* ---- 第 190 轮：ArtifactsGallery 筛选段（搜索框 + 分段控件 + 查看更多） ---- */
+.ark-gal-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+}
+.ark-gal-search {
+  flex: 1 1 180px;
+  min-width: 140px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--ark-hairline);
+  border-radius: 999px;
+  background: var(--ark-canvas);
+  color: var(--ark-ink);
+  font: inherit;
+  font-size: 12.5px;
+  outline: none;
+  transition: border-color var(--ark-dur) var(--ark-ease), background var(--ark-dur) var(--ark-ease);
+}
+.ark-gal-search::placeholder { color: var(--ark-ink-3); }
+.ark-gal-search:focus-visible { border-color: var(--ark-accent); background: var(--ark-main); }
+.ark-gal-segs {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--ark-hairline);
+  border-radius: 999px;
+  background: var(--ark-canvas);
+}
+.ark-gal-seg {
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ark-ink-2);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background var(--ark-dur) var(--ark-ease), color var(--ark-dur) var(--ark-ease);
+}
+.ark-gal-seg:hover { color: var(--ark-ink); }
+.ark-gal-seg.is-on { background: var(--ark-main); color: var(--ark-ink); box-shadow: var(--ark-shadow-card); }
+.ark-gal-seg-n { font-size: 11px; color: var(--ark-ink-3); font-variant-numeric: tabular-nums; }
+.ark-gal-seg.is-on .ark-gal-seg-n { color: var(--ark-ink-2); }
+.ark-gal-more {
+  display: block;
+  margin: 10px auto 0;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ark-accent);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ark-gal-more:hover { background: var(--ark-hover); }
