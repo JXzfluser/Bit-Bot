@@ -282,6 +282,18 @@ function req(method, p, body) {
   const shellHtml = readUiSource(REPO);
   const runtimeSrc = fs.readFileSync(path.join(REPO, "hosts/shared/runtime_server.js"), "utf8");
   ok("D26 左轨有「需求台」入口", /id="app-rail-issue-desk"/.test(shellHtml) && /app-rail-item/.test(shellHtml));
+  /* 第 163 轮：需求台是第三个域。左轨按钮之前没有 data-app-domain，点了视图换了、
+     选中的却还是「对话」；而且域之间不互斥（需求台 + 指挥台会叠）。钉住这两条修复。 */
+  const cmdSrc = fs.readFileSync(path.join(REPO, "hosts/desktop/command_center.js"), "utf8");
+  ok("D26c 左轨「需求台」带 data-app-domain=issues，进出需求视图都同步选中态",
+    /id="app-rail-issue-desk"[^>]*data-app-domain="issues"/.test(shellHtml) &&
+    /function syncRailCurrent\(want\)/.test(shellHtml) &&
+    /syncRailCurrent\(want\);/.test(shellHtml) &&
+    /d === "issues"/.test(cmdSrc) &&
+    /if \(!d\) return;/.test(cmdSrc));
+  ok("D26d 需求台 / 指挥台互斥（切域前先收另一张脸，不再叠视图）",
+    /if \(wasIssues && iss && typeof iss\.close === "function"\) iss\.close\(\);/.test(cmdSrc) &&
+    /window\.__bitbotIssueDeskUi = \{[\s\S]{0,120}open: enterDesk/.test(shellHtml));
   ok("D26b 输入框工具条有「提需求」（拿当前草稿）", /id="issue-from-draft"/.test(shellHtml) && shellHtml.includes('split("\\n")[0]'));
   /* ---- D41 需求台是「侧栏的第二视图」，不是弹层、不是独立页 ----
      用户原话两次：「左侧的弹框还是很奇怪」「不应该弹框吧」。判据钉在 DOM 结构上：
@@ -559,7 +571,7 @@ function req(method, p, body) {
       && (shellHtml.match(/issueCardDismiss: "/g) || []).length === 3);
   ok("D50c 卡片详情能直达需求台某张单：__bitbotIssueDeskUi.detail(n) + 「在需求台查看」按钮，三语齐全",
     /detail: \(n\) => \{/.test(shellHtml)
-      && /setView\("issues"\);\s*openIssueDetail\(num\);/.test(shellHtml)
+      && /enterDesk\(\);\s*openIssueDetail\(num\);/.test(shellHtml)
       && /const inDesk = node\("button", "bic-more", tr\("issueCardInDesk"\)\);/.test(shellHtml)
       && /desk\.detail\(Number\(issue\.number\)\);/.test(shellHtml)
       && (shellHtml.match(/issueCardInDesk: "/g) || []).length === 3);

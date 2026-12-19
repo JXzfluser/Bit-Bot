@@ -765,6 +765,23 @@
     }
   }
 
+  /* 左轨选中态跟视图走：需求台是第三个「域」（data-app-domain="issues"）。
+     以前只有「对话 / 指挥台」两个域，进出需求台都不碰 data-app-domain ⇒
+     进了需求台，左轨还亮着「对话」。这里所有进出路径（轨道、卡片直达、
+     用它开聊、返回按钮）统一把当前域同步回 #app-rail。 */
+  function syncRailCurrent(want) {
+    try {
+      const railNow = document.getElementById("app-rail");
+      if (!railNow) return;
+      const d = want === "issues" ? "issues" : (document.body.classList.contains("cmd-view") ? "command" : "chat");
+      if (railNow.getAttribute("data-app-domain") === d) return;
+      railNow.setAttribute("data-app-domain", d);
+      try { document.body.setAttribute("data-app-domain", d); } catch (_) {}
+      const api = window.__bitbotCommand;
+      if (api && typeof api.appRailRender === "function") api.appRailRender();
+    } catch (_) { /* ignore */ }
+  }
+
   function setView(view) {
     const want = view === "issues" ? "issues" : "chats";
     agents.dataset.view = want;
@@ -818,12 +835,19 @@
       load();
       poll = setInterval(load, 5000);
     }
+    syncRailCurrent(want);
   }
 
-  const rail = document.getElementById("app-rail-issue-desk");
-  if (rail) rail.addEventListener("click", () => {
-    setView(agents.dataset.view === "issues" ? "chats" : "issues");
-  });
+  /* 进入需求台视图（统一入口）：指挥台和需求台互斥，先把指挥台收掉；
+     keepDomain=true 让域由 setView 的 syncRailCurrent 统一写。 */
+  function enterDesk() {
+    try {
+      const cmd = window.__bitbotCommand;
+      if (cmd && typeof cmd.close === "function") cmd.close(true);
+    } catch (_) {}
+    setView("issues");
+  }
+
   /* 第 124 轮（走查 F-08）：说明里让用户「去对话说一句」，这里就给一颗真入口。 */
   const imGoChat = document.getElementById("im-go-chat");
   if (imGoChat) imGoChat.addEventListener("click", () => {
@@ -831,7 +855,9 @@
     const ta = document.getElementById("text");
     if (ta) { try { ta.focus(); } catch (_) {} }
   });
-  const chatRail = document.querySelector('[data-app-domain="chat"]');
+  /* 只认轨道里的那颗「对话」按钮；#app-rail 自己也带 data-app-domain，
+     宽泛的 [data-app-domain="chat"] 会先匹配到 nav / body，绑错节点。 */
+  const chatRail = document.querySelector('#app-rail .app-rail-item[data-app-domain="chat"]');
   if (chatRail) chatRail.addEventListener("click", () => {
     setView("chats");
     /* 收起态点「对话」= 回到会话列表：顺手把侧栏展开，少一颗专门的按钮。 */
@@ -874,13 +900,13 @@
   /* 第 136 轮（G-03）：别的 <script> 作用域也能真正切视图（「用它开聊」从需求台回来）。 */
   window.__bitbotSetView = setView;
   window.__bitbotIssueDeskUi = {
-    open: () => setView("issues"),
+    open: enterDesk,
     close: () => setView("chats"),
     reload: load,
     detail: (n) => {
       const num = Number(n);
       if (!num) return;
-      setView("issues");
+      enterDesk();
       openIssueDetail(num);
     },
   };

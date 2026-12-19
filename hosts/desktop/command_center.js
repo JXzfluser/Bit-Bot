@@ -1562,7 +1562,7 @@
      * （第一版把它放在 openRoomChat 附近 ⇒ cmdOpen is not defined ⇒
      *   而且那个大 try/catch 把异常吞了 ⇒ 点「指挥」毫无反应却看不出错。）
      * ⇒ 指挥台一律走 window.__bitbotCommand（那边是公开入口）。 */
-    var APP_RAIL_DOMAINS = ["chat", "command", "settings"];
+    var APP_RAIL_DOMAINS = ["chat", "command", "issues", "settings"];
 
     /** 自动化域能不能去：定时任务是**逐群**的（群资料面板那一段）⇒ 没群就没得看。 */
     function appRailAutomationReady() {
@@ -1616,12 +1616,26 @@
       if (!rail) return;
       var d = String(domain || "chat");
       if (d === "automation" && !appRailAutomationReady()) return;
-      rail.setAttribute("data-app-domain", d);
-      try { document.body.setAttribute("data-app-domain", d); } catch (e) { /* ignore */ }
-      appRailRender();
+      /* 域之间互斥：聊天 / 指挥台 / 需求台是同一块主区的三张脸，不能叠着显示。
+         需求台是第三个「域」（data-app-domain="issues"），它的选中态与视图由
+         issue_desk_view 的 setView 同步；这里负责在切域时先把另一张脸收掉。 */
+      var iss = window.__bitbotIssueDeskUi;
+      var wasIssues = document.body.classList.contains("v16-issues-view");
       if (d === "command") {
+        /* 先退出需求视图，再开指挥台；否则 body 同时挂 v16-issues-view + cmd-view，
+           需求主区和指挥面板叠在一起。 */
+        if (wasIssues && iss && typeof iss.close === "function") iss.close();
         var cmd = window.__bitbotCommand;
         if (cmd && typeof cmd.open === "function") cmd.open();
+      } else if (d === "issues") {
+        /* 收掉指挥台（keepDomain：域由下面统一写与 setView 同步）；
+           收起侧栏时点需求台顺手展开，否则需求列表藏在收起的 #agents 里看不见。 */
+        var cmdIssues = window.__bitbotCommand;
+        if (cmdIssues && typeof cmdIssues.close === "function") cmdIssues.close(true);
+        if (document.body.dataset.sidebar === "collapsed" && typeof window.__bbSetSidebarHidden === "function") {
+          try { window.__bbSetSidebarHidden(false); } catch (_) { /* ignore */ }
+        }
+        if (iss && typeof iss.open === "function") iss.open();
       } else if (d === "automation") {
         /* 【批次 15】切去别的域 ⇒ **先把指挥台收起来**。
            指挥台是聊天区上的一个视图，和「群资料/排程」同时开着 = 两个视图叠着。
@@ -1637,6 +1651,9 @@
           Promise.resolve(cmdOpenRoomById(String(cmdScope.id), "routines")).catch(function () {
             /* 进群失败就保持原样，不假装成功 */
           });
+          rail.setAttribute("data-app-domain", d);
+          try { document.body.setAttribute("data-app-domain", d); } catch (e) { /* ignore */ }
+          appRailRender();
           return;
         }
         var ctx = window.__appRailCtx;
@@ -1656,9 +1673,15 @@
           ctx2.runUserTurn("open settings", { skipSession: true, silentUser: true });
         }
       } else {
+        /* chat：退出需求视图 + 收掉指挥台，回到对话。 */
+        if (wasIssues && iss && typeof iss.close === "function") iss.close();
         var cmd2 = window.__bitbotCommand;
-        if (cmd2 && typeof cmd2.close === "function") cmd2.close();
+        if (cmd2 && typeof cmd2.close === "function") cmd2.close(true);
       }
+      /* 统一落域：分支里的 open/close 可能已经改过域（如 setView 同步），最后写用户点的那个。 */
+      rail.setAttribute("data-app-domain", d);
+      try { document.body.setAttribute("data-app-domain", d); } catch (e) { /* ignore */ }
+      appRailRender();
     }
 
     /** 域导航栏的点击绑定（批次 14）。 */
@@ -1670,7 +1693,10 @@
         if (!t || !t.closest) return;
         var btn = t.closest(".app-rail-item");
         if (!btn || btn.disabled) return;
-        var d = btn.getAttribute("data-app-domain") || "chat";
+        var d = btn.getAttribute("data-app-domain") || "";
+        /* 工具入口（连接应用等）不带 data-app-domain：只做自己的事（开弹层），
+           不切域。以前这里 || "chat" 会把需求台/指挥台的选中态冲回「对话」。 */
+        if (!d) return;
         if (btn.getAttribute("aria-disabled") === "true") {
           if (d === "automation") appRailHint("先进一个群，才能看它的定时任务");
           return;
