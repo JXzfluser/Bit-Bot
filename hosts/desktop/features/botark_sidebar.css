@@ -177,3 +177,196 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #app-rail#app-rail#
   white-space: nowrap;
 }
 .ark-art-card .cs-chip { flex: 0 0 auto; }
+
+/* ---- 第 189 轮：BotArk Sidebar footer（设置与账号 / 手机同步 / 新手引导） ---- */
+.ark-sb-footer {
+  margin-top: auto;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 10px 10px;
+  border-top: 1px solid var(--ark-hairline);
+  background: var(--ark-sidebar);
+}
+.ark-foot-settings {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px 0 6px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ark-ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+  transition: background var(--ark-dur) var(--ark-ease);
+}
+.ark-foot-settings:hover { background: var(--ark-hover); }
+.ark-foot-mark {
+  width: 22px;
+  height: 22px;
+  flex: 0 0 auto;
+  border-radius: 7px;
+  background: var(--ark-ink);
+  box-shadow: inset 0 0 0 3px var(--ark-sidebar), inset 0 0 0 11px var(--ark-accent);
+}
+.ark-foot-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+}
+.ark-foot-ico { display: inline-flex; color: var(--ark-ink-2); flex: 0 0 auto; }
+.ark-foot-icon {
+  width: 32px;
+  height: 32px;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ark-ink-2);
+  font: inherit;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background var(--ark-dur) var(--ark-ease), color var(--ark-dur) var(--ark-ease);
+}
+.ark-foot-icon:hover { background: var(--ark-hover); color: var(--ark-ink); }
+.ark-foot-guide-wrap { position: relative; display: inline-flex; flex: 0 0 auto; }
+.ark-foot-dot {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--ark-accent);
+  box-shadow: 0 0 0 2px var(--ark-sidebar);
+  pointer-events: none;
+}
+
+/* ---- OnboardingGuide：三步引导弹窗 ---- */
+.ark-guide-scrim {
+  --ark-guide-scrim: rgb(0 0 0 / 0.32);
+  --ark-guide-shadow: 0 24px 64px -24px rgb(0 0 0 / 0.38), 0 2px 10px rgb(0 0 0 / 0.08);
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: var(--ark-guide-scrim);
+  backdrop-filter: blur(2px);
+}
+.ark-guide-scrim[hidden] { display: none; }
+.ark-guide-card {
+  width: min(560px, 100%);
+  max-height: min(640px, 100%);
+  display: flex;
+  flex-direction: column;
+  background: var(--ark-main);
+  color: var(--ark-ink);
+  border: 1px solid var(--ark-hairline);
+  border-radius: 20px;
+  box-shadow: var(--ark-guide-shadow);
+  overflow: hidden;
+  animation: ark-guide-in 200ms var(--ark-ease);
+}
+@keyframes ark-guide-in {
+  from { opacity: 0; transform: translateY(8px) scale(0.985); }
+  to { opacity: 1; transform: none; }
+}
+.ark-guide-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 20px 18px 6px 22px;
+}
+.ark-guide-eyebrow {
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--ark-ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.ark-guide-title {
+  margin: 4px 0 0;
+  font-size: 19px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  color: var(--ark-ink);
+}
+.ark-guide-close { font-size: 20px; font-weight: 400; color: var(--ark-ink-3); }
+.ark-guide-body { padding: 4px 22px 18px; overflow-y: auto; }
+.ark-guide-lead { margin: 0 0 14px; font-size: 13.5px; line-height: 1.65; color: var(--ark-ink-2); }
+.ark-guide-points { display: flex; flex-direction: column; gap: 10px; }
+.ark-guide-point {
+  padding: 12px 14px;
+  border: 1px solid var(--ark-hairline);
+  border-radius: 12px;
+  background: var(--ark-canvas);
+}
+.ark-guide-point-t { font-size: 13px; font-weight: 600; color: var(--ark-ink); margin-bottom: 3px; }
+.ark-guide-point-d { font-size: 12.5px; line-height: 1.55; color: var(--ark-ink-2); }
+.ark-guide-rows { display: flex; flex-direction: column; gap: 8px; }
+.ark-guide-status-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 11px 13px;
+  border: 1px solid var(--ark-hairline);
+  border-radius: 12px;
+  background: var(--ark-canvas);
+  font-size: 13px;
+}
+.ark-guide-status-dot {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 auto;
+  border-radius: 999px;
+  background: var(--ark-ink-3);
+}
+.ark-guide-status-row.is-ok .ark-guide-status-dot { background: var(--ark-good); }
+.ark-guide-status-row.is-gap .ark-guide-status-dot { background: var(--ark-warn); }
+.ark-guide-status-label { font-weight: 600; color: var(--ark-ink); flex: 0 0 auto; }
+.ark-guide-status-detail { min-width: 0; flex: 1 1 auto; text-align: right; color: var(--ark-ink-2); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ark-guide-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 22px;
+  border-top: 1px solid var(--ark-hairline);
+}
+.ark-guide-foot-r { display: flex; align-items: center; gap: 8px; }
+.ark-guide-dots { display: inline-flex; gap: 4px; margin-right: 4px; }
+.ark-guide-pip { width: 6px; height: 6px; border-radius: 999px; background: var(--ark-hairline-strong); }
+.ark-guide-pip.is-on { width: 16px; border-radius: 999px; background: var(--ark-ink); transition: width var(--ark-dur) var(--ark-ease); }
+.ark-guide-btn {
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background var(--ark-dur) var(--ark-ease), opacity var(--ark-dur) var(--ark-ease);
+}
+.ark-guide-btn.is-ghost { border: 0; background: transparent; color: var(--ark-ink-2); }
+.ark-guide-btn.is-ghost:hover { background: var(--ark-hover); color: var(--ark-ink); }
+.ark-guide-btn.is-primary { border: 0; background: var(--ark-ink); color: var(--ark-main); }
+.ark-guide-btn.is-primary:hover { opacity: 0.86; }

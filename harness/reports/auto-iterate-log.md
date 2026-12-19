@@ -6514,3 +6514,47 @@ Onboarding 首启引导、设置分段（Settings & accounts）、命令面板�
 
 ### 下一轮建议
 1）Onboarding 首启引导卡（对照 `/tmp/botark/src/renderer/src/components/onboarding/OnboardingGuide.tsx`，读 readiness 真实状态出下一步）；2）侧栏底部「设置与账号」行 + 工作区标题行，推进 rail/侧栏合并；3）重启桌面复验 18765/18768 移动端；4）视情况查清 `prove_app_rail` 既有 7/4。
+
+
+## 第 189 轮（2026-12-19）：BotArk Sidebar footer + OnboardingGuide 三步行引导
+
+**三行结论**
+- 上一轮（188）：Today 屏接入 ArtifactsGallery 产物画廊卡（真实稿件/状态徽标/点击进稿子详情），提交 `c98c2bda`。
+- 当前最大阻塞：侧栏底部没有任何「设置与账号 / 手机同步 / 新手引导」入口，BotArk `Sidebar.tsx` 的 footer 与 `OnboardingGuide.tsx` 三步引导（工作区布局 / 接入账号 / 工作台）尚未复刻；新用户不知道下一步该点哪。
+- 本轮目标：按 BotArk 源码直译侧栏 footer 三入口 + 三步引导弹窗，全部接真实链路（`__bitbotOpenSettings`、`#gp-remote-open`、`__bbOpenContentStudio`）与真实状态（`readiness.raw`、`wx.board()`、`state.inv`）；样式走 `botark-design` Skill token 与 audit。
+
+### 产品判断（需求评审）
+- 候选 A：Sidebar footer（设置与账号胶囊行 + 手机同步圆钮 + 引导星标钮带未读 accent 点）+ OnboardingGuide 三步弹窗。用户价值高：新用户首屏就知道从哪进设置、手机同步、引导，且引导第二步直接读模型/公众号就绪态、第三步读真实看板计数；证据强（BotArk `Sidebar.tsx` 158–196 行、`OnboardingGuide.tsx` 699–740 行）；成本中（新增 JS 约 330 行 + CSS 约 170 行，不新增接口）；风险低（不改既有 id/布局，新弹窗 z-index 90 低于 palette/设置）；可验证性强（CDP 真机逐步核对文案/状态/跳转 + 门禁）。
+- 候选 B：设置分段（Settings & accounts 页签重排）。价值中但工作量大、易破坏既有设置门禁，留后。
+- 候选 C：`content_studio.css` 26 处裸色值收敛。纯技术债机械替换，留 later。
+- 结论：选 A。验收标准：footer 贴侧栏底部（bottom=侧栏 bottom）；三个入口存在；设置行调 `__bitbotOpenSettings` 打开设置面板；手机钮调 `#gp-remote-open` 打开配对面板；引导钮打开三步弹窗，步骤 1 布局要点、步骤 2 读真实模型/公众号状态并可「打开设置与账号」、步骤 3 读真实 need_you/bot_doing/inv 并可「打开工作台」；Esc/跳过/关闭后记 localStorage 且未读点隐藏；方向键可翻页；新增 CSS 0 违规。
+
+### 任务拆分与改动
+- `hosts/desktop/features/botark_sidebar.js`（+约 330 行）：
+  - `ensureFooter()` 在 `#agents` 末尾插入 `#ark-sb-footer`：`#ark-sb-settings`（品牌标 + 「设置与账号」+ 齿轮）、`#ark-sb-mobile`（手机同步）、`#ark-sb-guide`（引导星标 + `#ark-sb-guide-dot` 未读点，读 `localStorage["bb.ark.onboarding.seen"]`）。
+  - `OnboardingGuide`：`#ark-onboarding` scrim + `.ark-guide-card`（role=dialog aria-modal）；三步 `guideSteps()` —— 01 工作区布局（工作台 / ⌘K / 底部一行）、02 接入账号（模型 + 公众号，读 `__bitbotContentStudio.state().readiness.raw`）、03 工作台（需要你拍板 / Bot 正在做 / 产物，读 `wx.board()` 与 `state.inv`）；底部「跳过引导 / ← 上一步 / 下一步：<标题> →」+ 进度点；键盘 Esc 关闭、←/→ 翻页；打开时后台拉一次 board 再重绘；`openOnboarding/closeOnboarding` 挂到 `window.__bbArkSidebar`。
+  - 注意：动作对象字段用 `text` 而非 `label`（`prove_copy_contract` CC-13 禁止渲染器里中文 `label:` 字面量，首次门禁因此红，已修正）。
+- `hosts/desktop/features/content_studio.js`：`window.__bitbotContentStudio.state()` 追加 `raw: state.readiness.raw` 只读字段（供引导读模型/公众号真实状态）。
+- `hosts/desktop/features/botark_sidebar.css`（+约 170 行）：`.ark-sb-footer`（margin-top:auto 贴底、hairline 顶边、`--ark-sidebar` 底）、`.ark-foot-settings` 胶囊行、`.ark-foot-icon` 32px 圆钮、`.ark-foot-dot` accent 点；`.ark-guide-scrim/.ark-guide-card` 等全套引导弹窗样式；全部 `--ark-*` token，scrim/阴影在两个自定义属性定义行内声明（audit 豁免）。
+- `hosts/desktop/index.html`：`botark_sidebar.css` 版本号 `d→e`。
+
+### 验证结果（如实记录）
+| 门禁 / 检查 | 结果 |
+| --- | --- |
+| `audit_style.js` botark_sidebar | PASS 0 违规（content_studio 26 基线未变） |
+| `eval_wechat --all` / `harness_audit` / `check_harness` | EVAL PASS / 47/0 / 128/0 |
+| `moon test` | 460/460 |
+| `gate.js --all` | 首次 67/69（新增红项 `prove_copy_contract` CC-13：`label: "打开设置与账号" / "打开工作台"`）；改为 `text` 后复跑 68/69，唯一失败仍是既有 `prove_gp96_progress` |
+| `prove_copy_contract` / `prove_content_workbench` / `prove_architecture_health` | 16/0 / 157/0 / 22/1（既有 AH-05） |
+| CDP 9333 真机（reload 后） | `#ark-sb-footer` rect y=803 h=55 bottom=858 = `#agents` bottom 858；设置/手机/引导三入口在；未读点 `dotHidden=false`；截图 `/tmp/bitbot-189.png` |
+| 引导真机走查（CDP） | 步骤 1「工作区布局」要点 工作台/⌘K/底部一行，下一步「接入账号」；步骤 2 两行均为 `is-ok`：模型 `agnes · agnes-3.0-flash`、公众号 `已配置，可推进到草稿箱`，动作「打开设置与账号」；步骤 3 `is-ok`：需要你拍板 6 件 / Bot 正在做 5 件 / 产物 14 篇，动作「打开工作台」；截图 `/tmp/bitbot-189-guide.png` |
+| 交互回归（CDP） | Esc 关闭 → `hidden=true`、`localStorage bb.ark.onboarding.seen=1`、未读点隐藏；点设置行 → `#settings-panel` display flex；点手机钮 → `mc-title/mc-pair-card/mc-enable-btn` 配对面板可见；引导步骤 2 点「打开设置与账号」→ 引导关闭且设置面板打开；测后已关闭面板并还原未读点 |
+
+### 产物路径
+`hosts/desktop/features/botark_sidebar.js`、`hosts/desktop/features/botark_sidebar.css`、`hosts/desktop/features/content_studio.js`、`hosts/desktop/index.html`、`/tmp/bitbot-189.png`、`/tmp/bitbot-189-guide.png`、本日志、`auto-iterate-backlog.md`。
+
+### 未完成项
+设置分段（Settings & accounts 页签重排）；命令面板消息命中高亮取证；rail 与侧栏完整合并（工作区标题行、左轨是否彻底并入侧栏）；移动端四视图/扫码配对；`content_studio.css` 26 处裸色值；18765/18768 移动端在线复验；`prove_app_rail` 7/4 既有红项与 AH-05。
+
+### 下一轮建议
+1）设置分段：对照 BotArk `SettingsDialog` / ConfigureSectionsDialog 思路把 BitBot 设置面板的入口与分区对齐（先盘点现有页签与门禁断言再动）；2）移动端四视图（Chats/Rooms/Approvals/Sync）映射到 `hosts/web/mobile.html`，保留五目的地 id/顺序；3）重启桌面复验 18765/18768 移动端在线页；4）命令面板消息命中高亮补取证截图。

@@ -1129,7 +1129,7 @@
     open: openStudio,
     close,
     refresh: () => loadAndRender(true),
-    state: () => ({ open: state.open, tab: state.tab, selectedId: state.selectedId, inv: state.inv, readiness: state.readiness }),
+    state: () => ({ open: state.open, tab: state.tab, selectedId: state.selectedId, inv: state.inv, readiness: state.readiness, raw: state.readiness && state.readiness.raw ? state.readiness.raw : null }),
     debug: { classifyReadiness, llmGapKeys, wxGapKeys, channelCondition, restrictedNotice },
   };
   window.__bbOpenContentStudio = openStudio;
