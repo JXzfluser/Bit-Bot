@@ -332,6 +332,11 @@ try {
     try { fs.accessSync(bundled, fs.constants.X_OK); isExec = fs.statSync(bundled).isFile(); } catch (_) {}
     const fileOut = spawnSync("file", [bundled], { encoding: "utf8" });
     check(isExec && /Mach-O/.test(fileOut.stdout || ""), "FF-10a 预编译 Swift helper 存在且可执行", fileOut.stdout);
+    const lipoOut = spawnSync("lipo", ["-archs", path.join(REPO, `${CU}/bin/bitbot_cu_mac`)], { encoding: "utf8" });
+    const archs = String(lipoOut.stdout || "").trim().split(/\s+/).filter(Boolean);
+    check(lipoOut.status === 0 && archs.includes("arm64") && archs.includes("x86_64"),
+      "FF-10a2 预编译 Swift helper 为 universal（arm64 + x86_64），Intel Mac 可直接运行",
+      JSON.stringify({ status: lipoOut.status, archs, stderr: lipoOut.stderr }));
     const warm = runNode([CLI, "--warmup"], {
       timeout: 30000,
       env: { BITBOT_CU_MAC_BIN: "", BITBOT_CU_MAC_CACHE: path.join(tmp, "empty-cache") },
@@ -354,6 +359,23 @@ try {
     const excludesBin = sharedFilter && (sharedFilter.filter || []).includes("!cu_freefall/bin/**");
     check(hasCu && excludesBin,
       "FF-10e 安装包把 helper 放进 extraResources/cu-mac，且 shared 过滤排除 bin 避免 asar 内重复", JSON.stringify(extra));
+    const fakeRes = path.join(tmp, "packed-resources");
+    const fakeBin = path.join(fakeRes, "cu-mac", "bitbot_cu_mac");
+    fs.mkdirSync(path.dirname(fakeBin), { recursive: true });
+    fs.copyFileSync(bundled, fakeBin);
+    fs.chmodSync(fakeBin, 0o755);
+    const packedLookup = runNode(["-e", `
+      Object.defineProperty(process, "resourcesPath", { value: process.argv[1], configurable: true });
+      const sh = require("./hosts/shared/cu_freefall/swift_helper.js");
+      console.log(JSON.stringify(sh.compileWarmup()));
+    `, fakeRes], {
+      timeout: 30000,
+      env: { BITBOT_CU_MAC_BIN: "", BITBOT_CU_MAC_CACHE: path.join(tmp, "empty-cache-2") },
+    });
+    const plj = parseJsonOut(packedLookup);
+    check(packedLookup.status === 0 && plj && plj.ok === true && path.resolve(String(plj.binary || "")) === fakeBin,
+      "FF-10f 打包后按 process.resourcesPath/cu-mac/bitbot_cu_mac 命中 helper（extraResources 路径契约）",
+      JSON.stringify(plj || {}).slice(0, 260));
   } else {
     skipped("FF-10 Swift 辅助程序（非 macOS 跳过）");
   }

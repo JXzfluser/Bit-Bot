@@ -9,10 +9,10 @@
 | `commands.py` 行命令语法 | `commands.js` | `click X Y`、`type "…"`、`press cmd+t`、`scroll`、`drag`、`inspect`、`point`、`open`、`focus`、`done`、`#N` 元素命令；兼容 `click:120,240` 等产品工具别名 |
 | `act/keys.py` 键码/组合键 | `keys.js` | macOS 虚拟键码、修饰键 flags、`parseCombo` |
 | `act/events.py` 事件规划 | `events.js` | 纯函数把命令翻译成事件对象（dry-run/测试看到的就是 live 会发的事件），含 Retina 截图像素→全局坐标 `Mapping` |
-| `act/quartz.py` / `ax.py` / `executor.py` | `bitbot_cu_mac.swift` + `bin/bitbot_cu_mac` | 原生 Swift 辅助程序（无 PyObjC/pip 依赖）：`probe` 权限探测、`elements` AX 元素表、`hit` 坐标命中、`ax-at`/`ax-index`/`ax-type` 无障碍动作、`act` CGEvent 注入、`open`/`focus`、`crop` 区域裁剪；**预编译二进制随安装包放进 `extraResources/cu-mac/bitbot_cu_mac`**（当前为 macOS arm64），开发环境可回退到 `swiftc` 编译缓存 `~/Library/Caches/BitBot/cu-mac` |
+| `act/quartz.py` / `ax.py` / `executor.py` | `bitbot_cu_mac.swift` + `bin/bitbot_cu_mac` | 原生 Swift 辅助程序（无 PyObjC/pip 依赖）：`probe` 权限探测、`elements` AX 元素表、`hit` 坐标命中、`ax-at`/`ax-index`/`ax-type` 无障碍动作、`act` CGEvent 注入、`open`/`focus`、`crop` 区域裁剪；**预编译 universal 二进制（arm64 + x86_64，macOS 12+，约 376KB，ad-hoc 签名）随安装包放进 `extraResources/cu-mac/bitbot_cu_mac`**，开发环境可回退到 `swiftc` 编译缓存 `~/Library/Caches/BitBot/cu-mac` |
 | `safety/gate.py` + `decide/local.py` | `safety.js` | 模式闸（guide 只看不动）、硬拒绝（锁屏/注销组合键、后台模式系统快捷键、`sudo`/`rm -rf`/`curl\|sh` 等危险文本）、二次确认（退出/删除/发送/支付类目标与组合键、含换行的输入）、double-Esc 急停逻辑、跨进程 `acting.lock` 互斥锁 |
 | `safety/killswitch.py` + `acting.py` | `safety.js` + Swift `act` | Swift `act` 内置 Esc 双击监听（CGEventTap listenOnly，失败则退化为事件间读 stop 文件）；stop 文件默认 `~/.bitbot/computer_use/stop`，锁文件默认 `~/.bitbot/computer_use/acting.lock` |
-| Swift 调用与解析 | `swift_helper.js` | 解析顺序：`BITBOT_CU_MAC_BIN` → 打包 `resources/cu-mac/bitbot_cu_mac` → 模块旁 `bin/bitbot_cu_mac` → 缓存/`swiftc` 编译回退；`execFile` 无 shell。随包二进制仅含 arm64 切片，非 arm64（Intel）会自动跳过随包二进制并回退到 `swiftc` 编译，缺编译器时给出明确错误而不是 ENOEXEC |
+| Swift 调用与解析 | `swift_helper.js` | 解析顺序：`BITBOT_CU_MAC_BIN` → 打包 `resources/cu-mac/bitbot_cu_mac` → 模块旁 `bin/bitbot_cu_mac` → 缓存/`swiftc` 编译回退；`execFile` 无 shell。随包二进制为 universal（arm64 + x86_64），Intel/Apple Silicon 都直接命中；其他架构自动跳过并回退 `swiftc`，缺编译器时给出明确错误而不是 ENOEXEC |
 | 会话驱动 | `driver.js` / `host_adapter.js` / `cli.js` | 会话状态机、AX 元素表校验、证据落盘、Host summary 契约、CLI 入口 |
 | MCP Server | `mcp_server.js` | Node stdio MCP（Content-Length UTF-8 字节帧，中文安全）：`freefall_observe`、`freefall_act`、`freefall_elements`、`freefall_stop`、`freefall_status`、`freefall_set_mode` |
 | 规划/模型/STT/Overlay | 不移植 | BitBot 已有自己的 LLM/回合规划与界面；本集成只提供「执行 + 安全 + 观察」内核 |
@@ -113,7 +113,7 @@ node scripts/host_freefall_cu.js --mode dry-run \
 ## 测试与门禁
 
 - 单元测试（44 条，纯 JS、不碰真实输入，live 路径用 fake helper）：`node hosts/shared/cu_freefall/test_cu_freefall.js`
-- 门禁：`node scripts/prove_freefall_computer_use.mjs`（35 项：文件契约、零 Python 校验、Host 接线与 `createHostFfi` 真路由干跑（含拒绝时外层 ok:false）、dry-run CLI、安全闸、MCP 握手与越队快速停止、随包 Swift helper 解析 + probe、`extraResources` 打包检查、静态守卫）
+- 门禁：`node scripts/prove_freefall_computer_use.mjs`（37 项：文件契约、零 Python 校验、Host 接线与 `createHostFfi` 真路由干跑（含拒绝时外层 ok:false）、dry-run CLI、安全闸、MCP 握手与越队快速停止、随包 universal Swift helper 解析 + probe、`extraResources` 打包检查与 `process.resourcesPath` 查找、静态守卫）
 - CLI `--command` 为必填，缺失/空白返回退出码 2；`--warmup` / `--probe` 失败返回退出码 1；命令解析为空时返回 `fatal:"no_commands"`。
 
 ## 第三方许可

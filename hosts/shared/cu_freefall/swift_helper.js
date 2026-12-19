@@ -44,10 +44,10 @@ function cacheDir() {
 
 function bundledCandidates() {
   const out = [];
-  // The bundled helper currently ships an arm64 slice only. On Intel / other
-  // arches skip it instead of failing with ENOEXEC ("Bad CPU type") and fall
-  // through to the developer swiftc fallback.
-  if (process.arch !== "arm64") return out;
+  // The bundled helper is a universal Mach-O (arm64 + x86_64, macOS 12+).
+  // Skip it on other arches instead of failing with ENOEXEC and fall through
+  // to the developer swiftc fallback.
+  if (!["arm64", "x64"].includes(process.arch)) return out;
   if (process.resourcesPath) out.push(path.join(process.resourcesPath, "cu-mac", "bitbot_cu_mac"));
   out.push(BUNDLED);
   return out;
@@ -74,7 +74,7 @@ function ensureBinary() {
   const swiftc = findSwiftc();
   if (!swiftc) {
     throw new HelperUnavailable(
-      `未找到 swiftc（需要 Xcode Command Line Tools：xcode-select --install），且没有适配 ${process.arch} 的预编译辅助程序（随包二进制当前为 arm64）`,
+      `未找到 swiftc（需要 Xcode Command Line Tools：xcode-select --install），且没有适配 ${process.arch} 的预编译辅助程序（随包二进制支持 arm64 与 x86_64）`,
     );
   }
   fs.mkdirSync(path.dirname(target), { recursive: true, mode: 0o755 });
