@@ -310,3 +310,139 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #room-rail#room-rai
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y)[data-panel="room"] {
   --ref-drawer-w: 300px;
 }
+
+/* ── 6. 成员面板「任务 / 产物」列表：Section 头 + 12px 卡片 + 状态色胶囊（第 201 轮 A9） ──
+   这两块由 ui_v16.js 的 hydrateRoomTasks 渲染，DOM 不动；只把样式对齐上面的 Section 头
+   （chevron + 计数胶囊）与卡片语言（12px 圆角 + hairline + surface + hover 描边加深）。
+   状态胶囊：done = 状态绿 12% 底 + 绿墨字，waiting = 状态橙 14% 底 + 橙墨字，带 6px 状态点
+   （对齐 BotArk StatusBadge：状态色 10–12% 底 + -ink 文字 + 圆点）。 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #room-rail#room-rail .v16-ri-tasks,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #room-rail#room-rail .v16-ri-artifacts {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 0.5px solid var(--ark-hairline);
+}
+
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #room-rail#room-rail .v16-ri-tasks-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  margin: 0 0 6px;
+  padding: 0 2px;
+  color: var(--ark-ink-2);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 28px;
+}
+#room-rail .v16-ri-tasks-head::before {
+  content: "";
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+  background-color: currentColor;
+  transform: rotate(90deg);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 6l6 6-6 6'/%3E%3C/svg%3E") center / 14px 14px no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 6l6 6-6 6'/%3E%3C/svg%3E") center / 14px 14px no-repeat;
+}
+#room-rail .v16-ri-tasks-head > span:first-child { flex: 1 1 auto; min-width: 0; }
+#room-rail .v16-ri-tasks-head > .v16-ri-tasks-count {
+  flex: 0 0 auto;
+  height: 18px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--ark-hover);
+  color: var(--ark-ink-2);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+}
+
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #room-rail#room-rail .v16-ri-task {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  margin-bottom: 6px;
+  border: 0.5px solid var(--ark-hairline);
+  border-radius: 12px;
+  background: var(--ark-surface);
+  transition: border-color var(--ark-dur-fast) ease;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #room-rail#room-rail .v16-ri-task:hover {
+  border-color: var(--ark-hairline-strong);
+}
+#room-rail .v16-ri-task-main { flex: 1 1 auto; min-width: 0; }
+#room-rail .v16-ri-task-name { color: var(--ark-ink); font-size: 13px; line-height: 18px; font-weight: 500; }
+#room-rail .v16-ri-task-date { margin-top: 2px; color: var(--ark-ink-3); font-size: 11px; line-height: 16px; font-variant-numeric: tabular-nums; }
+
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #room-rail#room-rail .v16-ri-task-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: 0 0 auto;
+  height: 20px;
+  margin-top: 0;
+  padding: 0 8px !important;
+  border-radius: 999px;
+  background: var(--ark-hover) !important;
+  color: var(--ark-ink-2) !important;
+  font-size: 11px !important;
+  font-weight: 500 !important;
+  line-height: 20px !important;
+  white-space: nowrap;
+}
+#room-rail .v16-ri-task-state::before {
+  content: "";
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #room-rail#room-rail .v16-ri-task-state.done {
+  background: color-mix(in srgb, var(--ark-good) 12%, transparent) !important;
+  color: color-mix(in srgb, var(--ark-good) 62%, var(--ark-ink)) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #room-rail#room-rail .v16-ri-task-state.waiting {
+  background: color-mix(in srgb, var(--ark-warn) 14%, transparent) !important;
+  color: color-mix(in srgb, var(--ark-warn) 62%, var(--ark-ink)) !important;
+}
+
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #room-rail#room-rail .v16-ri-artifact {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+  padding: 10px 12px;
+  margin-bottom: 6px;
+  border: 0.5px solid var(--ark-hairline);
+  border-radius: 12px;
+  background: var(--ark-surface);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--ark-dur-fast) ease;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #room-rail#room-rail .v16-ri-artifact:hover {
+  border-color: var(--ark-hairline-strong);
+  background: var(--ark-surface);
+}
+#room-rail .v16-ri-artifact-icon { flex: 0 0 auto; color: var(--ark-ink-3); font-size: 13px; line-height: 20px; }
+#room-rail .v16-ri-artifact-main { flex: 1 1 auto; min-width: 0; }
+#room-rail .v16-ri-artifact-name {
+  color: var(--ark-ink);
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#room-rail .v16-ri-artifact .v16-ri-task-date { margin-top: 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  #room-rail .v16-ri-task,
+  #room-rail .v16-ri-artifact { transition: none; }
+}

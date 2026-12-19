@@ -7068,3 +7068,58 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 
 ### 下一轮建议
 1）A9 成员面板「任务 N」列表 Sand 化 + A13 指挥台整页深色巡检；2）群聊失败卡错误文案人话归一化（独立 feature 模块，不改 app_main）；3）A6 编辑资料/删除入口桥接（需评估不增长 app_main）；4）A14 移动端四视图复验。
+
+## 2026-12-19 第 201 轮
+
+- 上一轮完成情况：第 200 轮 A7 长报告 Article Card 复刻落地（修复 dataset kebab-case 异常，CDP 验包卡/折叠/展开/阅读面/Esc 闭环，明暗截图），提交 739eb545；gate 68/69 仅既有 `prove_gp96_progress` 红。
+- 当前最大阻塞：A9 群聊成员面板「任务 N」列表仍是旧版样式（纯分隔线 + 同灰状态胶囊，无状态区分），与第 197 轮落地的 RoomInspectorPanel Section/Sand 卡片语言不一致；A13 指挥台整页深色尚未系统巡检取证。
+- 本轮目标：按 botark-design Skill 把成员面板「任务 / 产物」列表 Sand 化（Section 头 chevron+计数胶囊、12px hairline 卡片、状态色胶囊），并完成指挥台整页深色巡检+截图取证；跑全部门禁并记录提交。
+
+### 盘点（证据）
+- 读 `harness/skills/botark-design/SKILL.md` + `references/checklist.md`；对照 `/tmp/botark/src/renderer/src/components/ui/Status.tsx`（StatusBadge：h20 胶囊 + 6px 圆点，状态色 10–12% 底 + `-ink` 文字）与 `styles/globals.css` 状态色（light `#17784f` / dark `#29cb78` 等）。
+- 现状（CDP 实测浅色）：`#room-rail` 成员面板 DOM 由 `ui_v16.js hydrateRoomTasks` 渲染：`.v16-ri-members-head`（已被 197 轮改为 chevron + 18px 计数胶囊）之后是 `.v16-ri-tasks`（`.v16-ri-tasks-head` 仅 16px 文本无 chevron/胶囊，`.v16-ri-task` 纯 `border-bottom` 行、`.v16-ri-task-state.done/.waiting` 计算值同为 `rgba(28,28,28,0.06)` 底 + `rgba(28,28,28,0.68)` 字，done/waiting 无区分）；`.v16-ri-artifacts` 同套类名。
+- 指挥台深色：`#command-panel`（首屏 / 滚动 600 / 滚到底）+「全部定时任务」弹层 +「待发清单」弹层 + `#cmd-dock` 截图取证；程序扫描（遍历文本节点算对比度、遍历元素找 >0.75 亮度底）：低对比文本 0 命中、深色白底 0 命中；4 张截图均无裁切/白块/低对比。既有 `.cmd-*` 规则除 `#cmd-dock-input::placeholder #9b9b98` 外无裸色值。
+- git：上一提交 739eb545；既有脏文件（`data/**`、`site/**`、`scripts/*`、`harness/reports/2026-12-19-first-run-ui-contract.json` 等）本轮不 stage。
+
+### 需求评审（产品经理视角，按 用户价值 / 证据强度 / 成本 / 风险 / 可验证性）
+- 候选 A（选中，A9）：成员面板「任务 / 产物」列表 Sand 化 —— 纯 CSS（`botark_room_inspector.css` §6），DOM/业务逻辑不动。价值中高（群聊右栏是协作主视图，任务区现状与 Section 卡片语言割裂、done/waiting 无区分）、证据强（截图 + 计算样式 + BotArk Status.tsx）、成本低、风险低（只加高优先级选择器，不改 app_main / ui_v16.js）、可验证强（CDP 计算样式 + 明暗截图 + 临时克隆 waiting 胶囊取证后删除）。
+- 候选 B（选中，A13）：指挥台整页深色巡检（首屏/列表/右侧三卡/两个弹层/底部输入条），发现问题即修、无问题留取证。价值中（深色是每日主用主题，191/193 轮遗留）、证据强（截图 + 双扫描）、成本低、风险低。
+- 候选 C（未选）：A10 剩余——群聊失败卡错误文案 `connect ETIMEDOUT IP:443` 人话归一化（需新 feature 模块做文本归一化，不改 app_main）；候选 D（未选）：A6 编辑资料/删除入口桥接；候选 E（未选）：A14 移动端四视图复验。均留后一轮。
+
+### 任务拆分与改动
+- `hosts/desktop/features/botark_room_inspector.css`（追加 §6，audit_style 0 违规）：
+  - Section 容器：`.v16-ri-tasks` / `.v16-ri-artifacts` `margin-top:12px; padding-top:10px; border-top:0.5px solid var(--ark-hairline)`。
+  - Section 头：`.v16-ri-tasks-head` 对齐 `.v16-ri-members-head`（h28、gap6、12px/500、`--ark-ink-2`）+ `::before` 14px chevron mask（复用成员头同一 SVG）；`.v16-ri-tasks-count` 计数胶囊（h18、px7、`--ark-hover` 底、`--ark-ink-2`、12px/18px、tabular-nums）。
+  - 任务行：`.v16-ri-task` 12px 圆角 + `0.5px var(--ark-hairline)` + `--ark-surface` + `padding:10px 12px` + `margin-bottom:6px` + hover `--ark-hairline-strong`；`.v16-ri-task-name` 13px/18px/500 `--ark-ink`；`.v16-ri-task-date` 11px `--ark-ink-3`。
+  - 状态胶囊：`.v16-ri-task-state` inline-flex h20 px8 gap5 11px/500 999px；`::before` 6px 状态点；`.done` = `color-mix(--ark-good 12%, transparent)` 底 + `color-mix(--ark-good 62%, --ark-ink)` 字；`.waiting` = `color-mix(--ark-warn 14%, transparent)` 底 + `color-mix(--ark-warn 62%, --ark-ink)` 字（明暗两套 token 自动切换）。
+  - 产物行：`.v16-ri-artifact` 同卡片语言（12px 圆角 hairline surface、hover 描边加深）、icon `--ark-ink-3`、名 13px/500 省略号。
+  - `@media (prefers-reduced-motion: reduce)` 关 transition。
+- `hosts/desktop/index.html`：`botark_room_inspector.css?v=20261219c` → `?v=20261219d`（仅版本号）。
+- 未改 `app_main.js`、`ui_v16.js`、`main.js`、`preload.js`、`i18n_dict.js`（本轮无新文案）。
+
+### 验证结果（如实记录）
+| 检查 | 结果 |
+| --- | --- |
+| `audit_style.js botark_room_inspector.css` | PASS，0 违规 |
+| `eval_wechat.js --all` / `harness_audit.js` / `check_harness.js` | EVAL PASS / PASS=47 FAIL=0 / PASS=128 FAIL=0 |
+| `moon test`（PATH 带 `$HOME/.moon/bin`） | 460/460 |
+| `gate.js --all`（PATH 带 `$HOME/.moon/bin`） | 68/69，唯一失败为既有 `prove_gp96_progress`（缺供应商密钥），49.6s，日志 `/tmp/gate201.log` |
+| `prove_architecture_health` / `prove_desktop_start` | 22/1（既有 AH-05）/ 12/0 |
+| 成员面板任务区（浅色） | 头 h28 + chevron matrix(0,1,-1,0,0,0) + 计数胶囊 h18/12px/`--ark-hover` 底（与「成员」头参数一致）；任务卡 h75、radius 12px、bg `#fff`、border `rgba(28,28,28,0.08)` 0.5px、pad 10/12；done 胶囊 h20、bg 12% 绿、字 `srgb(0.090,0.511,0.312)`（≈#17824f）、6px 状态点；截图 `/tmp/bitbot-201-members-light.png` |
+| 成员面板任务区（深色） | done 胶囊字 `srgb(0.409,0.830,0.631)`（≈#68d4a1）、bg 12% 绿；卡片 `--ark-surface` #1f1f1f + hairline；截图 `/tmp/bitbot-201-members-dark.png` |
+| waiting 态（临时克隆探针，验后删除） | `.waiting` 浅色 bg 14% 橙 / 字 `srgb(0.637,0.399,0.085)`（≈#a26616），深色字 `srgb(0.956,0.718,0.404)`（≈#f4b767）；克隆已移除，任务行数还原 |
+| 指挥台深色巡检 | 首屏/滚动/底部 + 全部定时任务弹层 + 待发清单弹层 + `#cmd-dock`：白底 0、低对比 0；截图 `/tmp/bitbot-201-cmd-dark.png`、`/tmp/bitbot-201-cmd-dark-2.png`、`/tmp/bitbot-201-cmd-dark-3.png`、`/tmp/bitbot-201-routine-dark.png`、`/tmp/bitbot-201-todo-dark.png` |
+| 测试数据还原 | 探针克隆已删；窗口停在 Bit Bot 单聊浅色、`#text` 清空 |
+
+### 产物路径
+`hosts/desktop/features/botark_room_inspector.css`、`hosts/desktop/index.html`、`harness/reports/2026-12-19-botark-ux-audit-r197.md`（A9/A13 状态）、`/tmp/bitbot-201-members-light.png`、`/tmp/bitbot-201-members-dark.png`、`/tmp/bitbot-201-cmd-dark.png`、`/tmp/bitbot-201-cmd-dark-2.png`、`/tmp/bitbot-201-cmd-dark-3.png`、`/tmp/bitbot-201-routine-dark.png`、`/tmp/bitbot-201-todo-dark.png`、`/tmp/gate201.log`、本日志、`auto-iterate-backlog.md`。
+
+### 未完成项
+- A6 剩余：编辑资料 / 删除 Bot 入口仍只在侧栏右键与 `#bot-rail`（`openBotEditForm`/`openBotDeleteDialog` 在 app_main IIFE 内非全局，未新增桥，避免增长 app_main/AH-05）。
+- A8：RoomInspectorPanel 的「编排（自主接力/手动 @、单轮上限）」「群名重命名」「成员迁群」在 BitBot 缺真实接口/入口（未复刻，不为壳而造）。
+- A10 剩余：`.room-qa-why` 仍含 `connect ETIMEDOUT IP:443` 原始英文错误（需独立 feature 模块做人话归一化，不改 app_main）。
+- A14：移动端四视图（Chats/Rooms/Approvals/Sync）/扫码配对与 18765 旧模块重启复验未做。
+- 内容工作台残留硬编码中文迁移（P2）；`prove_m20_ui`/`prove_m43_settings`/`prove_app_rail` 既有非 gate 红项。
+
+### 下一轮建议
+1）A10 剩余：群聊失败卡错误文案人话归一化（独立 feature 模块，把 `connect ETIMEDOUT/ECONNREFUSED IP:443` 一类归成「网络没连上，稍后自动重试」并保留原错误进技术详情，三语文案）；2）A14 移动端四视图/扫码配对复验（对照 `/tmp/botark/ios` 与 `hosts/web/mobile.html`）；3）A6 编辑资料/删除入口桥接（需评估不增长 app_main）；4）继续对照 BotArk 组件清单找未复刻项（如通知/引导细节）。
