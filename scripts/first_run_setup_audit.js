@@ -33,11 +33,19 @@ function readJson(file, fallback) {
 }
 
 function parseArgs(argv) {
-  const out = { json: false, fixture: "", dataRoot: process.env.BITBOT_DATA_ROOT || path.join(REPO, "data") };
+  const out = {
+    json: false,
+    fixture: "",
+    uiContract: false,
+    report: "",
+    dataRoot: process.env.BITBOT_DATA_ROOT || path.join(REPO, "data"),
+  };
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
     if (a === "--json") out.json = true;
     else if (a === "--fixture") out.fixture = argv[++i];
+    else if (a === "--ui-contract") out.uiContract = true;
+    else if (a === "--report") out.report = argv[++i];
     else if (a === "--data-root") out.dataRoot = argv[++i];
   }
   if (!["", "model", "channel", "empty", "channel-dry", "channel-ip"].includes(out.fixture)) {
@@ -211,6 +219,137 @@ function channelGapText(condition) {
   return gaps[condition] || "";
 }
 
+function readSource(rel) {
+  try {
+    return fs.readFileSync(path.join(REPO, rel), "utf8");
+  } catch (_) {
+    return "";
+  }
+}
+
+function buildUiContract() {
+  const studio = readSource("hosts/desktop/features/content_studio.js");
+  const css = readSource("hosts/desktop/features/content_studio.css");
+  const dict = readSource("hosts/desktop/i18n_dict.js");
+
+  const markers = {
+    model_entry: /#model-entry/.test(studio),
+    channel_entry: /#app-rail-apps|#connect-apps-btn/.test(studio),
+    write_action: /startWriting\(\)/.test(studio),
+    refresh_action: /loadAndRender\(true\)|loadAndRender\(\)/.test(studio),
+    condition_consumed: /\bcondition\b/.test(studio),
+    restricted_consumed: /\brestricted\b/.test(studio),
+    ip_whitelist_consumed: /ip_whitelist/.test(studio),
+    dry_run_flag: /dryRun/.test(studio),
+  };
+
+  const copyKeys = [
+    "csSetupModelTitle", "csSetupModelDesc", "csSetupModelAction",
+    "csSetupChannelTitle", "csSetupChannelDesc", "csSetupChannelAction",
+    "csSetupEmptyTitle", "csSetupEmptyDesc", "csSetupUnavailableTitle",
+    "csSetupUnavailableDesc", "csSetupNote", "csSetupDryRun",
+  ];
+  const dictReady = copyKeys.every((k) => dict.includes(`${k}:`));
+
+  const rows = [
+    {
+      id: "setup-model",
+      expected_primary: "配置模型",
+      expected_secondary: "稍后在设置里配置",
+      source_status: markers.model_entry && dictReady ? "wired" : "partial",
+      reachability: "needs-cdp",
+      evidence: {
+        selector: "#model-entry",
+        copy_keys: ["csSetupModelTitle", "csSetupModelDesc", "csSetupModelAction"],
+        style: /\.cs-setup-card\b/.test(css) && /\.cs-setup-title\b/.test(css),
+      },
+    },
+    {
+      id: "setup-channel",
+      expected_primary: "连接公众号",
+      expected_secondary: "稍后配置",
+      source_status: markers.channel_entry && dictReady ? "wired" : "partial",
+      reachability: "needs-cdp",
+      evidence: {
+        selector: "#app-rail-apps / #connect-apps-btn",
+        copy_keys: ["csSetupChannelTitle", "csSetupChannelDesc", "csSetupChannelAction"],
+        style: /\.cs-setup-card\b/.test(css) && /\.cs-setup-title\b/.test(css),
+      },
+    },
+    {
+      id: "empty-content",
+      expected_primary: "写下一篇",
+      expected_secondary: "看看选题示例（后续接选题池）",
+      source_status: markers.write_action && dictReady ? "wired" : "partial",
+      reachability: "needs-cdp",
+      evidence: {
+        action: "startWriting()",
+        copy_keys: ["csSetupEmptyTitle", "csSetupEmptyDesc"],
+        style: /\.cs-setup-card\b/.test(css) && /\.cs-setup-title\b/.test(css),
+      },
+    },
+    {
+      id: "unavailable",
+      expected_primary: "刷新重试",
+      expected_secondary: "从左侧进入模型与连接应用",
+      source_status: markers.refresh_action && dictReady ? "wired" : "partial",
+      reachability: "needs-cdp",
+      evidence: {
+        action: "loadAndRender()",
+        copy_keys: ["csSetupUnavailableTitle", "csSetupUnavailableDesc"],
+        style: /\.cs-setup-card\b/.test(css) && /\.cs-setup-title\b/.test(css),
+      },
+    },
+    {
+      id: "channel-dry",
+      expected_primary: "写下一篇",
+      expected_secondary: "检查连接设置",
+      source_status: markers.dry_run_flag && !markers.condition_consumed ? "partial" : "missing",
+      reachability: "needs-render-wiring",
+      evidence: {
+        condition: "dry_run",
+        condition_consumed: markers.condition_consumed,
+        restricted_consumed: markers.restricted_consumed,
+        dry_run_flag: markers.dry_run_flag,
+      },
+    },
+    {
+      id: "channel-ip",
+      expected_primary: "看已有稿件 / 取手动交接包",
+      expected_secondary: "检查连接设置",
+      source_status: !markers.condition_consumed && !markers.restricted_consumed && !markers.ip_whitelist_consumed ? "missing" : "partial",
+      reachability: "needs-render-wiring",
+      evidence: {
+        condition: "ip_whitelist",
+        errcode: 40164,
+        condition_consumed: markers.condition_consumed,
+        restricted_consumed: markers.restricted_consumed,
+        ip_whitelist_consumed: markers.ip_whitelist_consumed,
+      },
+    },
+  ];
+
+  const blockers = [
+    "桌面 content_studio.js 尚未消费 wechat.condition / restricted；dry-run 与 40164 还需要独立受限状态卡、独立主 CTA 与次按钮。",
+    "模型/公众号/无稿件/不可用动作已有静态选择器，但隔离数据根 Electron CDP 可达性、卡片文案与输入框预填尚未逐条复验。",
+  ];
+
+  return {
+    round: 180,
+    audited_at: new Date().toISOString(),
+    audit: "first-run-ui-contract",
+    sources: {
+      studio: "hosts/desktop/features/content_studio.js",
+      css: "hosts/desktop/features/content_studio.css",
+      dict: "hosts/desktop/i18n_dict.js",
+    },
+    desktop_wiring: markers,
+    dict_ready: dictReady,
+    rows,
+    blockers,
+  };
+}
+
 function contentBuckets(dataRoot) {
   const result = {
     total: 0,
@@ -247,6 +386,20 @@ function contentBuckets(dataRoot) {
 
 function main() {
   const args = parseArgs(process.argv.slice(2));
+
+  if (args.uiContract) {
+    const report = buildUiContract();
+    if (args.report) fs.writeFileSync(args.report, JSON.stringify(report, null, 2) + "\n");
+    if (args.json) {
+      process.stdout.write(JSON.stringify(report, null, 2) + "\n");
+    } else {
+      process.stdout.write(`首启 UI 合同审计：${report.rows.length} 行；字典完整=${report.dict_ready}\n`);
+      for (const row of report.rows) process.stdout.write(`- ${row.id}: ${row.source_status} / ${row.reachability}\n`);
+      for (const blocker of report.blockers) process.stdout.write(`阻塞：${blocker}\n`);
+    }
+    return;
+  }
+
   let dataRoot = args.dataRoot;
   let env = loadEnv();
   if (args.fixture) {

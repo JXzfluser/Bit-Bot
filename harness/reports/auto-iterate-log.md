@@ -6128,3 +6128,37 @@ check_harness            128/0
   - 模型 Key、公众号 AppID/Secret 仍复用既有设置/连接表单，工作台内两步内联配置尚未落地；配置卡若只指向精简外壳下隐藏入口，可达性仍需验证。
   - 工作台残留 `el(..., "中文")` 三语债务保留在 P2 backlog；既有 `app_main.js` 行数红项未拆；`data/`、`site/`、其他桌面脏文件按边界未暂存、未提交。
 - 下一轮建议：176c 用临时空数据根启动桌面端，在 CDP 复验缺模型/缺公众号/无稿件三态，并把 dry-run / 40164 受限条件接到工作台状态卡；随后再评估是否需要新写配置 IPC 做两步内联表单。
+
+## 第 180 轮（2026-12-19）：首启 UI 合同差账；静态接线与受限渲染缺口分开记录
+
+- 三行结论：上一轮 dry-run / 40164 受限分支 CLI 夹具已提交 `d04c318c`；当前最大阻塞仍是五条真实 Electron 干净启动链路未用临时数据根在 CDP 复验，且受限条件还未接到桌面状态卡。本轮目标是先补一份可回归的首启 UI 合同差账：把既有模型/公众号/无稿件/不可用动作与 dry-run/40164 受限缺口分开记录，避免把审计夹具误判成用户已看到的卡片。
+- 需求评审（产品视角；仓库与本地 Skill 目录未找到同名 `cc-thinking-skills`，按 PM 评审流程执行）：
+  1. **首启 UI 合同差账（本轮选中）**：用户价值高——首启卡片必须明确「当前缺什么、主 CTA 去哪、次按钮做什么」；证据来自 AR-02/03/04、B113/B114/B116、`first-run-setup-spec.md` 与 backlog P0；成本中低、风险可控，只读静态扫描，不写真实配置、不联网；可由 B117 确定性回归。
+  2. **桌面受限状态卡接线**：用户价值高，但需要改 `content_studio.js`、补三语词条/样式并用隔离数据根做 CDP 复验；本轮先把 UX/UI 合同与缺口钉住，下一轮再接渲染层。
+  3. **Electron CDP 临时数据根五态复验**：用户价值高，但需要启动桌面进程、构造隔离数据根并核验隐藏入口可达性；本轮保留为 176c 阻塞项，不在无真机证据时宣称已验收。
+- 本轮任务拆分：
+  - 目标：审计脚本静态读取工作台 JS、CSS 与字典，逐行记录模型/公众号/无稿件/不可用/dry-run/40164 的主 CTA、次按钮、静态接线状态与可达性；显式标记受限分支尚未接渲染层。
+  - 输入：`scripts/first_run_setup_audit.js`、`scripts/prove_content_workbench.js`、`hosts/desktop/features/content_studio.js`、`content_studio.css`、`hosts/desktop/i18n_dict.js`、`docs/product/first-run-setup-spec.md`。
+  - 输出：`--ui-contract` 审计模式；`harness/reports/2026-12-19-first-run-ui-contract.json`；门禁 B117；首启规格记录更新。
+  - 验收：既有四态动作静态接线仍在；dry-run 标为 partial、40164 标为 missing；`condition/restricted/ip_whitelist` 未被消费的缺口被显式记录；报告不回显真实 AppID/Secret/Token；不新增同步 IPC、不引入 Python 运行时、不继续膨胀既有巨型文件。
+- 具体改动：
+  1. `scripts/first_run_setup_audit.js`：新增 `--ui-contract` 与 `--report` 参数。`buildUiContract()` 扫描模型入口、连接入口、写下一篇动作、刷新动作、`condition/restricted/ip_whitelist/dryRun` 消费迹象，以及 `csSetup*` 三语词条与配置卡样式；六行合同分别给出预期主/次动作、`source_status`、`reachability` 和证据。
+  2. `scripts/prove_content_workbench.js`：新增 B117。启动 UI 合同审计并写入证据 JSON；断言模型/公众号/无稿件/不可用四态为 `wired/needs-cdp`，dry-run 为 `partial/needs-render-wiring`，40164 为 `missing/needs-render-wiring`，受限消费迹象缺失且序列化结果不含真实凭证。
+  3. `harness/reports/2026-12-19-first-run-ui-contract.json`：保存本轮静态差账。当前结果：`setup-model`、`setup-channel`、`empty-content`、`unavailable` 静态动作在；`channel-dry` 仅有 `dryRun` 旧标记；`channel-ip` 未消费 `condition/restricted/ip_whitelist`。
+  4. `docs/product/first-run-setup-spec.md`：记录 B117 合同差账口径，说明静态审计不等同用户已看到受限卡片。
+- 验证：
+  - `node scripts/eval_wechat.js --all`：EVAL PASS；public 20/20、heldback 5/5。
+  - `node scripts/harness_audit.js`：PASS=47 FAIL=0。
+  - `node scripts/check_harness.js`：PASS=128 FAIL=0。
+  - `PATH="$HOME/.moon/bin:$PATH" moon test`：460/460 通过。
+  - `node scripts/prove_copy_contract.js`：PASS=16 FAIL=0。
+  - `node scripts/prove_content_workbench.js`：pass=157 fail=0（B113/B114/B115/B116/B117 通过）。
+  - `node scripts/prove_runtime_parity.js`：PASS=15 FAIL=0，未接调用点 0。
+  - `PATH="$HOME/.moon/bin:$PATH" node scripts/gate.js --all`：69/69 条门禁通过。
+  - `prove_app_identity` 36/0；`prove_desktop_start` 12/0；`prove_architecture_health` 22/1，唯一红项仍是既有 `hosts/desktop/app_main.js` 25982 > 25932（AH-05），本轮未碰。
+- 未完成 / 失败如实记录：
+  - B117 是静态合同差账，不等同 Electron 干净启动链路；缺模型、缺公众号、无稿件、干跑、40164 五条真机状态卡、文案、主 CTA 与入口跳转仍需隔离数据根 CDP 复验。
+  - 桌面 `content_studio.js` 尚未消费 `wechat.condition/restricted`；dry-run / 40164 还没有独立受限状态卡、独立主 CTA 与次按钮。
+  - 模型 Key、公众号 AppID/Secret 仍复用既有设置/连接表单，工作台内两步内联配置尚未落地；模型入口位于更多弹层内，精简外壳下的直接可达性未真机验证。
+  - 工作台残留 `el(..., "中文")` 三语债务保留在 P2 backlog；既有 `app_main.js` 行数红项未拆；`data/`、`site/`、其他桌面脏文件按边界未暂存、未提交。
+- 下一轮建议：优先接桌面受限状态卡：消费 `condition/restricted`，为 dry-run 与 40164 补独立卡片文案、主 CTA/次按钮与三语词条；随后用临时空数据根在 CDP 复验五态。若入口仍藏在隐藏弹层，再评估工作台内直接可达的配置入口。

@@ -1966,6 +1966,41 @@ function cdpUp() {
   }
 }
 
+/* ── B117 · 首启 UI 合同差账（第 180 轮）────────────────────────── */
+{
+  const reportPath = path.join(REPO, "harness/reports/2026-12-19-first-run-ui-contract.json");
+  const r = spawnSync(process.execPath, [
+    "scripts/first_run_setup_audit.js",
+    "--ui-contract",
+    "--json",
+    "--report",
+    reportPath,
+  ], { cwd: REPO, encoding: "utf8", timeout: 120000 });
+  let contract = null;
+  try { contract = JSON.parse(r.stdout); } catch (err) { contract = { error: String(err), stderr: r.stderr }; }
+
+  const byId = Object.fromEntries((contract.rows || []).map((row) => [row.id, row]));
+  const wiredRows = ["setup-model", "setup-channel", "empty-content", "unavailable"]
+    .map((id) => byId[id])
+    .every((row) => row && row.source_status === "wired" && row.reachability === "needs-cdp");
+  const dryRow = byId["channel-dry"];
+  const ipRow = byId["channel-ip"];
+  const restrictedMissing = contract.desktop_wiring
+    && contract.desktop_wiring.condition_consumed === false
+    && contract.desktop_wiring.restricted_consumed === false
+    && contract.desktop_wiring.ip_whitelist_consumed === false;
+  const restrictedContractOk = dryRow && dryRow.source_status === "partial" && dryRow.reachability === "needs-render-wiring"
+    && ipRow && ipRow.source_status === "missing" && ipRow.reachability === "needs-render-wiring"
+    && restrictedMissing;
+  const noSecret = !/appsecret|token=|"secret"\s*:|"secretValue"\s*:|wx[0-9a-f]{16,}/i.test(JSON.stringify(contract));
+
+  if (wiredRows && restrictedContractOk && contract.dict_ready === true && noSecret) {
+    ok("B117 首启 UI 合同差账：既有模型/公众号/无稿件/不可用动作静态接线齐；dry-run/40164 受限卡缺口被显式记录，不冒充已渲染");
+  } else {
+    bad("B117", JSON.stringify({ wiredRows, restrictedContractOk, dictReady: contract.dict_ready, noSecret, contract }));
+  }
+}
+
 console.log(`prove_content_workbench pass=${pass} fail=${fail}`);
   process.exit(fail ? 1 : 0);
 })().catch((e) => {

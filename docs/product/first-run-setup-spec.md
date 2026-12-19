@@ -108,4 +108,6 @@
 
 第 179 轮补了公众号受限分支夹具：`--fixture channel-dry` 复现干跑模式，`--fixture channel-ip` 复现 40164 出口 IP 白名单；两者都保留已配置凭据，不再落入缺 AppID/Secret，门禁 B116 钉住条件、Restricted 标记、不回显真实凭证。
 
+第 180 轮补首启 UI 合同差账：`--ui-contract` 把模型 / 公众号 / 无稿件 / 不可用 / dry-run / 40164 六行的主 CTA、次按钮、静态接线与可达性分开记录；证据见 `harness/reports/2026-12-19-first-run-ui-contract.json`，门禁 B117 钉住既有四态静态动作仍在，同时显式标记 dry-run / 40164 还未接渲染层，不把审计夹具当成用户已看到的卡片。
+
 仍未完成：Electron CDP 临时数据根真机复验三态卡片与按钮跳转；工作台内两步内联配置；IP 白名单 / dry-run 分支的真机 doctor 口径与受限状态卡接线。
