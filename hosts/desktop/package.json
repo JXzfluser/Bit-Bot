@@ -30,6 +30,7 @@
           "main.js",
           "preload.js",
           "app_protocol.js",
+          "app_menu.js",
           "app_main.js",
           "features/**/*",
           "ipc/**/*",

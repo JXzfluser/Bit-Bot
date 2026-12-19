@@ -15,7 +15,7 @@
 | 单个最大内联 `<script>` | 780 bytes | 渲染层 | AH-04 |
 | `hosts/desktop/i18n_dict.js` | 6,778 行 / 374,353 bytes | 三语词典（外移） | AH-11 |
 | `hosts/desktop/app_protocol.js` | 3,164 bytes（新） | 渲染层协议 | 记录 |
-| `hosts/desktop/main.js` | 5,014 行（73 个 handler） | 主进程 | AH-05 |
+| `hosts/desktop/main.js` | 4,927 行（73 个 handler） | 主进程 | AH-05 |
 | `hosts/desktop/ipc/*.js` | 21 文件 / 3,050 行（装配器 + 20 个域 / 93 个 handler） | 主进程 IPC 域（第 154–159 轮） | AH-12 |
 | `hosts/shared/host_ffi.js` | 29,498 行（第 160 轮外移内置 provider 目录） | Host FFI | AH-05 |
 | `hosts/desktop/product_surface.js` | 7,401 行 | 产品面 | AH-05 |
@@ -441,6 +441,16 @@ scripts/start-desktop.sh
 - 清理多套 UI 与拷贝产物（`surface.html`/`surface.js`、`hosts/web/`、`hosts/dist/box`），
   避免改一处漏一处。
 - 历史 Python/wasm 遗留路径盘点后归档或删除。
+
+### 已修复（第 172 轮：应用菜单外移 + 补回视图「重新加载」）
+
+24. `hosts/desktop/app_menu.js`（新，104 行）：把应用菜单模板从 `main.js` 抽出，同时补回
+    第 117/118 轮被裁掉的「视图」组，只保留 `重新加载`（role reload，Cmd/Ctrl+R）与
+    `强制重新加载`（role forceReload，Cmd/Ctrl+Shift+R），中英文标签齐全；`main.js`
+    从 5,014 → **4,927 行**，AH-05 `mainJsLines` 基线同步收紧到 4928（`wc -l` 计 4,927 行）；`package.json`
+    `build.files` 补 `app_menu.js`。注意：菜单里的重新加载只刷新渲染层，改主进程 /
+    共享模块（如 Freefall）后必须重启应用才能加载新代码。`prove_app_identity` 新增
+    ID-05d 守住视图菜单与双语标签。
 
 ## 3. 迭代红线（提交前自检）
 

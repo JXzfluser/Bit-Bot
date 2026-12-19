@@ -44,6 +44,7 @@ if (process.env.BITBOT_APP_LOG_FILE) {
 const { spawn, execFile } = require("child_process");
 const { startBitBotBridge } = require("./bridge_server");
 const appProtocol = require("./app_protocol");
+const { menuLangOf, buildAppMenu } = require("./app_menu");
 const ipcDomains = require("./ipc");
 const mediaIpc = require("./ipc/media");
 const otaIpc = require("./ipc/ota");
@@ -4772,97 +4773,9 @@ app.whenReady().then(async () => {
   };
   const checkForUpdates = () => otaIpc.checkForUpdates();
 
-  // 菜单标签不写死：按 language 取（zh / en，对齐内核 AskLanguage 的 Zh/En）。
-  // 语言变化时由渲染端经 "bitbot:menu-relocalize" 通知主进程重建。
-  const MENU_I18N = {
-    zh: {
-      appName: "Bit Bot",
-      about: "关于 Bit Bot",
-      hide: "隐藏 Bit Bot",
-      hideOthers: "隐藏其他",
-      unhide: "全部显示",
-      quit: "退出 Bit Bot",
-      edit: "编辑",
-      undo: "撤销", redo: "重做",
-      cut: "剪切", copy: "复制", paste: "粘贴", pasteMatch: "粘贴并匹配样式", selectAll: "全选",
-      window: "窗口",
-      minimize: "最小化", zoom: "缩放", front: "全部置于前面", close: "关闭",
-    },
-    en: {
-      appName: "Bit Bot",
-      about: "About Bit Bot",
-      hide: "Hide Bit Bot",
-      hideOthers: "Hide Others",
-      unhide: "Show All",
-      quit: "Quit Bit Bot",
-      edit: "Edit",
-      undo: "Undo", redo: "Redo",
-      cut: "Cut", copy: "Copy", paste: "Paste", pasteMatch: "Paste and Match Style", selectAll: "Select All",
-      window: "Window",
-      minimize: "Minimize", zoom: "Zoom", front: "Bring All to Front", close: "Close",
-    },
-  };
-  // 菜单标签不写死：按 language 取（zh / en，对齐内核 AskLanguage 的 Zh/En）。
-  //
-  // 回落方向必须跟界面一致：渲染端 wavegLang 的初值是 "zh-CN"，settings 里没有
-  // language 时界面就是中文。上一版这里回落 en，于是「中文界面 + 英文菜单栏」
-  // （真机 screencapture：Bit Bot / Edit / View / Window / Help 挂在中文界面上方）。
-  // 只有明确是 en* 才用英文，其余（缺值 / 未知值 / zh*）一律中文。
-  const menuLangOf = (lang) => (/^\s*en/i.test(String(lang || "")) ? "en" : "zh");
-
-  /* 第 117 轮（用户走查）：应用菜单只保留系统级必须的三组 ——
-     应用（关于 / 隐藏 / 退出）、编辑（复制粘贴撤销，输入框依赖它）、窗口。
-     新建对话 / 折叠侧栏 / 外观 / 设置 / 检查更新 / 视图 / 帮助 都已收进
-     界面自己的入口；再在菜单栏重复一遍只会显得杂乱。
-     注意：macOS 第一项标题由启动 bundle 的 CFBundleName 决定，
-     因此必须用 scripts/start-desktop.sh（dev-app/Bit Bot.app）或打包版启动。 */
-  const buildAppMenu = (lang) => {
-    const t = MENU_I18N[menuLangOf(lang)] || MENU_I18N.zh;
-    const appMenu = {
-      label: t.appName,
-      submenu: [
-        { label: t.about, role: "about" },
-        { type: "separator" },
-        { label: t.hide, role: "hide" },
-        { label: t.hideOthers, role: "hideOthers" },
-        { label: t.unhide, role: "unhide" },
-        { type: "separator" },
-        { role: "quit", label: t.quit },
-      ],
-    };
-    return Menu.buildFromTemplate([
-      ...(process.platform === "darwin"
-        ? [appMenu]
-        : [{ label: t.appName, submenu: [{ label: t.about, role: "about" }, { type: "separator" }, { role: "quit", label: t.quit }] }]),
-      /* 第 118 轮：编辑/窗口菜单不再用 Electron 默认 role 模板 ——
-         默认 editMenu 会带出英文的 Substitutions / Speech / AutoFill，
-         windowMenu 也是英文。这里只留中文的常用项。 */
-      {
-        label: t.edit,
-        submenu: [
-          { label: t.undo, role: "undo" },
-          { label: t.redo, role: "redo" },
-          { type: "separator" },
-          { label: t.cut, role: "cut" },
-          { label: t.copy, role: "copy" },
-          { label: t.paste, role: "paste" },
-          { label: t.pasteMatch, role: "pasteAndMatchStyle" },
-          { label: t.selectAll, role: "selectAll" },
-        ],
-      },
-      {
-        label: t.window,
-        submenu: [
-          { label: t.minimize, role: "minimize" },
-          { label: t.zoom, role: "zoom" },
-          { type: "separator" },
-          { label: t.front, role: "front" },
-          { label: t.close, role: "close" },
-        ],
-      },
-    ]);
-  };
-
+  // 应用菜单模板在 app_menu.js（第 172 轮抽出；视图菜单含重新加载/强制重新加载）。
+  // 注意：macOS 第一项标题由启动 bundle 的 CFBundleName 决定，必须用
+  // scripts/start-desktop.sh（dev-app/Bit Bot.app）或打包版启动。
   let currentMenuLang = menuLangOf((() => {
     try { return (surface.getSettings() || {}).language; } catch (_) { return null; }
   })());
@@ -4870,9 +4783,9 @@ app.whenReady().then(async () => {
     const next = menuLangOf(lang);
     if (next === currentMenuLang) return;
     currentMenuLang = next;
-    Menu.setApplicationMenu(buildAppMenu(next));
+    Menu.setApplicationMenu(buildAppMenu(next, Menu));
   };
-  Menu.setApplicationMenu(buildAppMenu(currentMenuLang));
+  Menu.setApplicationMenu(buildAppMenu(currentMenuLang, Menu));
   // 兼容旧路径：仍接受渲染端显式发来的 relocalize（同一个收口，幂等）。
   ipcMain.on("bitbot:menu-relocalize", (_e, lang) => {
     if (relocalizeMenu) relocalizeMenu(String(lang));

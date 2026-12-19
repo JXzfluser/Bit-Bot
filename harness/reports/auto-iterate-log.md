@@ -5900,3 +5900,15 @@ check_harness            128/0
 - 验证：`test_cu_freefall.js` Ran 51/OK；`prove_freefall_computer_use` PASS=38 FAIL=0（FF-04 51/51、FF-09c2、FF-09e 急停 ok:false 全绿）；真机新 helper CLI background `focus "BitBotDemo"` → `type #2 "第171轮 😀👨‍👩‍👧‍👦"` via ax-type → `press #3` via ax-press → `done "第171轮通过"`，`ok=true`、`target_pid=2693`，演示台日志 `clicked count=1 input=第171轮 😀👨‍👩‍👧‍👦`；再以 `focus "BitBotDemo"\nfocus #2` 聚焦输入框后直接给 Swift `act` 喂 `type "U17😀👨‍👩‍👧‍👦🧪END"` 事件（1 event / posted 4），读回 AX `demo-input.value="第171轮 😀👨‍👩‍👧‍👦U17😀👨‍👩‍👧‍👦🧪END"`，`HAS_SEQ=true`（Swift unicode 分块无截断）；`prove_architecture_health` 22/1（仅既有 `app_main.js` 25982>25932，`host_ffi.js` 未动仍 29497 行）、`gate_roster_check` 7/0、`prove_gate_ratchet` OK、`prove_desktop_start` 12/0、`prove_app_identity` 35/0、`check_harness` 128/0、`moon test` 460/460。
 - 已知既有红项（非本轮引入）：`prove_architecture_health` AH-05 `hosts/desktop/app_main.js` 25982 > 25932（工作区既有脏改，本轮未碰）。
 - 未完成 / 下一轮：x86_64 切片仍受本机无 Rosetta 限制只能静态验证（双架构/符号/签名/依赖），arm64 真机已验；Freefall JS/Swift 本轮审计未发现新的阻塞问题；box_chrome Python 路径与既有 `app_main.js` 行数红项不在本轮范围。
+
+## 第 172 轮（2026-12-19）：菜单补回「视图 → 重新加载 / 强制重新加载」并外移 app_menu.js；重启应用加载最新 Freefall 代码
+- 三行结论：用户反馈菜单没有「重新加载」且疑似启动的不是最新代码。定位为第 117/118 轮菜单裁剪把 Reload 一并拿掉（非代码未更新），同时 11:49 启动的旧主进程确实早于 12:31/12:50 的 Freefall 共享模块修改；本轮把菜单模板拆到 `hosts/desktop/app_menu.js` 并补回视图菜单（重新加载 Cmd/Ctrl+R、强制重新加载 Cmd/Ctrl+Shift+R），收紧 AH-05 基线，然后重启桌面端加载最新代码。
+- 具体改动：
+  1. `hosts/desktop/app_menu.js`（新，104 行）：承接 `MENU_I18N / menuLangOf / buildAppMenu`，中英文标签齐全；新增「视图」组仅放 `role:"reload"` 与 `role:"forceReload"`，应用/编辑/窗口三组行为不变。
+  2. `hosts/desktop/main.js`：菜单块换成 `require("./app_menu")` 并传 `Menu` 给 `buildAppMenu`；行数 5,014 → 4,927（`wc -l`，门禁 `split` 计 4928）。
+  3. `hosts/desktop/package.json`：`build.files` 白名单补 `app_menu.js`，保证打包产物包含菜单模块。
+  4. `scripts/prove_architecture_health.js`：AH-05 `mainJsLines` 基线随外移下调 5015 → 4928；`docs/architecture-health.md` 同步行数并补第 172 轮记录。
+  5. `scripts/prove_app_identity.js`：菜单语言断言改读 `app_menu.js`，新增 ID-05d 守住视图菜单与 zh/en 标签。
+- 验证：`prove_architecture_health` 22/1（AH-05 main.js 已过，唯一红项仍是既有 `app_main.js` 25982>25932）；`prove_app_identity` 36/0；`prove_desktop_start` 12/0；`check_harness` 128/0；旧进程 pid 3552 已停，新启动 pid 84288（2026-12-19 13:07，启动日志显示 `[moon_env] 0.1.20261207 @ /Users/zfl/.moon/bin`、`app="Bit Bot" version=0.1.0 bundle=app bundle dev_build=true`）；`osascript` 读真实菜单栏：`Apple, Bit Bot, 编辑, 视图, 窗口`，视图子菜单 `重新加载, 强制重新加载`。
+- 说明：菜单「重新加载」只刷新渲染层；修改主进程 / `hosts/shared`（如 Freefall）后仍需重启应用，本轮已重启确保新代码生效。
+- 未完成 / 下一轮：既有 `app_main.js` 行数红项仍为工作区脏改未碰；后续可考虑给菜单重载行为补真机交互探针（点击后确认页面重新加载且主进程不重启）。

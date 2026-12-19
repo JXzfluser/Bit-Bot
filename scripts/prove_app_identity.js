@@ -90,6 +90,7 @@ function scriptCodeOf(htmlSrc) {
 
 const pkg = JSON.parse(read(PKG));
 const main = read(MAIN);
+const appMenu = read("hosts/desktop/app_menu.js");
 const mainAll = readMainSource(ROOT); /* 第 157 轮：部分 IPC 域已抽到 ipc/*.js，按接线断言读合并源 */
 const html = readUiSource(ROOT); /* ADR 0016 P1（第 149 轮）：三语词典外移到 i18n_dict.js，断言读 index.html + 外置词典。 */
 /* 第 151 轮：index.html 的主脚本外移到 app_main.js（经典脚本）。按「代码里有没有某符号」
@@ -233,10 +234,15 @@ if (/^\d+\.\d+\.\d+/.test(String(pkg.version || ""))) {
 /* ---------------- 4) 菜单语言回落 + 负向对照 ---------------- */
 
 {
-  const line = (main.match(/^.*menuLangOf\s*=.*$/m) || [""])[0];
+  const line = (appMenu.match(/^.*menuLangOf\s*=.*$/m) || [""])[0];
   const r = judgeMenuLang(line);
   if (r.ok) ok("ID-05", "菜单语言回落：" + r.why);
   else bad("ID-05", "菜单语言回落不合格：" + r.why);
+  const reloadOk = /label:\s*t\.view/.test(appMenu)
+    && /role:\s*"reload"/.test(appMenu) && /role:\s*"forceReload"/.test(appMenu)
+    && /reload:\s*"重新加载"/.test(appMenu) && /reload:\s*"Reload"/.test(appMenu);
+  if (reloadOk) ok("ID-05d", "视图菜单含重新加载 / 强制重新加载（zh / en）");
+  else bad("ID-05d", "视图菜单缺重新加载 / 强制重新加载");
 
   // 负向对照：修复前那一行（settings 无 language 时回落 en）必须判红
   const oldLine = '  const menuLangOf = (lang) => (lang && /zh/i.test(String(lang)) ? "zh" : "en");';
