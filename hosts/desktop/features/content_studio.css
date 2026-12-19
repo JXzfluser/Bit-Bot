@@ -228,4 +228,6 @@
   .cs-draft-row { flex-direction: column; align-items: stretch; }
   .cs-draft-acts { justify-content: flex-start; }
   .cs-read-input { width: 100%; }
+  .cs-setup-actions { flex-direction: column; align-items: stretch; }
+  .cs-setup-actions .cs-btn { width: 100%; }
 }

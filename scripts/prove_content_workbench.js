@@ -1882,6 +1882,47 @@ function cdpUp() {
   }
 }
 
+/* ── B115 · 首启空数据根 CLI 夹具（第 178 轮）────────────────────────── */
+{
+  const fixtureAudit = (scenario) => {
+    const r = spawnSync(process.execPath, [
+      "scripts/first_run_setup_audit.js",
+      "--fixture",
+      scenario,
+      "--json",
+    ], { cwd: REPO, encoding: "utf8", timeout: 120000 });
+    if (r.status !== 0) return { error: (r.stderr || r.stdout || "").trim() };
+    try { return JSON.parse(r.stdout); } catch (err) { return { error: String(err) }; }
+  };
+
+  const model = fixtureAudit("model");
+  const channel = fixtureAudit("channel");
+  const empty = fixtureAudit("empty");
+
+  const modelOk = model.state === "setup-model"
+    && model.llm && model.llm.configured === false
+    && model.llm.missing.includes("provider") && model.llm.missing.includes("base_url")
+    && model.llm.missing.includes("model") && model.llm.missing.includes("api_key")
+    && model.content && model.content.total === 0;
+  const channelOk = channel.state === "setup-channel"
+    && channel.llm && channel.llm.configured === true
+    && channel.wechat && channel.wechat.configured === false
+    && channel.wechat.missing.includes("appid") && channel.wechat.missing.includes("secret")
+    && channel.content && channel.content.total === 0;
+  const emptyOk = empty.state === "empty-content"
+    && empty.llm && empty.llm.configured === true
+    && empty.wechat && empty.wechat.configured === true
+    && empty.content && empty.content.total === 0;
+  const serialized = JSON.stringify({ model, channel, empty });
+  const noRealSecret = !/appsecret|token=|wx[0-9a-f]{16,}/i.test(serialized);
+
+  if (modelOk && channelOk && emptyOk && noRealSecret) {
+    ok("B115 首启空数据根夹具覆盖缺模型/缺公众号/无稿件；CLI 分类与规格优先级一致，不回显真实凭证");
+  } else {
+    bad("B115", JSON.stringify({ modelOk, channelOk, emptyOk, noRealSecret, model, channel, empty }));
+  }
+}
+
 console.log(`prove_content_workbench pass=${pass} fail=${fail}`);
   process.exit(fail ? 1 : 0);
 })().catch((e) => {

@@ -6057,3 +6057,40 @@ check_harness            128/0
   - 工作台残留旧展示文案仍有 `el(..., "中文")` 拼接，三语债务保留在 P2 backlog。
   - 既有 `app_main.js` 行数红项未拆；`data/`、`site/`、其他桌面脏文件仍按边界未暂存、未提交。
 - 下一轮建议：176c 搭临时空数据根与可注入只读状态，在真机 CDP 复现缺模型/缺公众号/无稿件三态，核对卡片文案、缺项、主 CTA 与入口跳转；随后再评估工作台内两步配置是否需要新写配置 IPC。
+
+## 第 178 轮（2026-12-19）：首启空数据根 CLI 三态夹具；窄屏配置卡按钮纵向堆叠
+
+- 三行结论：上一轮 readiness VM 分类夹具与看板不可用诚实态已提交 `83c79793`；当前最大阻塞仍是缺模型 / 缺公众号 / 无稿件三条真实干净启动链路未在 Electron CDP 复验，工作台内两步内联配置也未落地。本轮目标是先把三态空数据根分类做成可回归的 CLI 夹具与门禁证据，并补一处窄屏 UX/UI：配置卡按钮在窄视口纵向堆叠、全宽，避免挤压主 CTA。
+- 需求评审（产品视角）：
+  1. **CLI 空数据根三态夹具**：用户价值高（新用户首启缺什么、下一步点什么必须可复现，不能只靠本机 ready 状态推断），证据来自 AR-02/03/04、B113/B114 与 backlog P0-2；成本中低、风险可控，不写真实配置、不联网、不引入新运行时；本轮优先执行。
+  2. **Electron CDP 临时数据根复验**：用户价值高，但需要以隔离数据根启动桌面端并核对隐藏入口可达性；当前 CLI 夹具先收口分类，CDP 链路留 176c。
+  3. **两步内联配置表单 / 发布闭环**：用户价值高，但需要配置 IPC、错误回执或跨复制正文 / 后台发表 / 阅读回填链路，成本中高，不在本轮铺。
+- 本轮任务拆分：
+  - 目标：用临时数据根分别构造缺模型、模型就绪但缺公众号、模型与公众号就绪但无稿件三类样例，审计输出状态、缺项与稿件计数；门禁钉住分类优先级与不回显真实凭证。
+  - 输入：`docs/product/first-run-setup-spec.md`、`scripts/first_run_setup_audit.js`、`scripts/prove_content_workbench.js`、`hosts/desktop/features/content_studio.css`、`auto-iterate-backlog.md`、ADR 0016。
+  - 输出：`scripts/first_run_setup_audit.js` 的 `--fixture` 模式；`scripts/prove_content_workbench.js` B115；`harness/reports/2026-12-19-first-run-fixtures.json`；首启规格记录更新；`hosts/desktop/features/content_studio.css` 窄屏动作区响应式样式；`hosts/desktop/index.html` CSS 缓存版本。
+  - 验收：`model → setup-model`、`channel → setup-channel`、`empty → empty-content`；模型优先于公众号；夹具结果不含真实 AppID / Secret / Token；窄屏配置卡按钮纵向全宽；不新增同步 IPC、不引入 Python 运行时、不继续膨胀既有巨型文件。
+- 具体改动：
+  1. `scripts/first_run_setup_audit.js`：新增 `--fixture model|channel|empty`；夹具在 `os.tmpdir()` 创建隔离数据根，不写真实 `data/`。`model` 无模型 profile 与 API Key；`channel` 写最小 `llm/active.json` 与合成本地 Key；`empty` 再写最小 `connections.json` 与合成 Secret；报告带 `fixture` 与 `fixture_verified`，AR-02/03/04 备注明确 CLI 夹具已覆盖、CDP 仍待复验。
+  2. `scripts/prove_content_workbench.js`：新增 B115。分别启动审计夹具，断言三态状态、模型/公众号配置标志、缺项键、稿件计数；序列化结果不含真实 `appsecret`、`token=` 或 16 位以上微信 AppID。
+  3. `harness/reports/2026-12-19-first-run-fixtures.json`：保存本轮三态证据。汇总为 `model=setup-model`（llm=false、wx=false、total=0）、`channel=setup-channel`（llm=true、wx=false、total=0）、`empty=empty-content`（llm=true、wx=true、total=0）。
+  4. `hosts/desktop/features/content_studio.css`：窄屏媒体查询内补 `.cs-setup-actions` 纵向排列、按钮全宽；继续复用主题 token，不新增裸色值。`hosts/desktop/index.html` 只把工作台 CSS 缓存版本从 `20261219c` 升到 `20261219e`，避免旧样式缓存。
+  5. `docs/product/first-run-setup-spec.md`：记录 178 CLI 夹具覆盖范围与仍未完成的 CDP / 内联配置 / IP 白名单与 dry-run 分支。
+- 验证：
+  - `node scripts/eval_wechat.js --all`：EVAL PASS；public 20/20、heldback 5/5。
+  - `node scripts/harness_audit.js`：PASS=47 FAIL=0。
+  - `node scripts/check_harness.js`：PASS=128 FAIL=0。
+  - `PATH="$HOME/.moon/bin:$PATH" moon test`：460/460 通过。
+  - `node scripts/prove_copy_contract.js`：PASS=16 FAIL=0。
+  - `node scripts/prove_content_workbench.js`：pass=155 fail=0（B113/B114/B115 通过）。
+  - `node scripts/prove_runtime_parity.js`：PASS=15 FAIL=0，未接调用点 0。
+  - `PATH="$HOME/.moon/bin:$PATH" node scripts/gate.js --all`：69/69 条门禁通过。
+  - `prove_app_identity`：36/0；`prove_desktop_start`：12/0；`prove_architecture_health`：22/1，唯一红项仍是既有 `hosts/desktop/app_main.js` 25982 > 25932（AH-05），本轮未碰。
+- 未完成 / 失败如实记录：
+  - B115 是 CLI 空数据根夹具，覆盖审计分类；不等于 Electron 干净启动链路。缺模型、缺公众号、无稿件三态仍需临时数据根启动桌面端，在 CDP 核对卡片文案、缺项、主 CTA 与既有入口跳转。
+  - 模型 Key、公众号 AppID/Secret 仍复用既有设置 / 连接表单；工作台内两步内联配置尚未落地，也未评估是否需要新写配置 IPC。
+  - 配置卡当前指向既有模型入口与连接应用入口；模型入口位于更多弹层内，精简外壳下的直接可达性仍未真机验证。
+  - AR-03 的 IP 白名单（40164）与 dry-run 分支还未进夹具；本机观测到出口 IP 不在白名单，`errcode=40164`，这是外部后台配置，不在本轮代码修复范围。
+  - 工作台残留旧展示文案仍有 `el(..., "中文")` 拼接，三语债务保留在 P2 backlog。
+  - 既有 `app_main.js` 行数红项未拆；`data/`、`site/`、其他桌面脏文件仍按边界未暂存、未提交。
+- 下一轮建议：176c 优先做临时数据根 Electron 启动方案：隔离 `BITBOT_DATA_ROOT`、不写真实凭证，CDP 复现三态并记录入口可达性；若模型入口仍藏在隐藏弹层，再决定是否补一个工作台内直接可达的配置入口。随后回到发布闭环：草稿箱 → 复制正文 → 后台发表 → 回执 / 阅读回填联动。

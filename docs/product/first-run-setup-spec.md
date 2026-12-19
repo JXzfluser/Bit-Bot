@@ -96,8 +96,10 @@
 | AR-05 | 已配置后事实与稿件列表来自既有真实接口 | 对比 `wx.board` / `describeArticle` 输出与工作台 DOM |
 | AR-06 | 不新增同步 IPC、不碰启动编译路径、不引入 Python | 架构门禁 + preload/bootBanner 检查；包内无 Python 运行时 |
 
-## 7. 本轮审计记录（2026-12-19）
+## 7. 审计记录（2026-12-19）
 
 本机不是干净首启样本：模型已配置（`active.json`：deepseek / deepseek-v4-pro），公众号已配置（`connections.json` + secret，`dry_run=false`），本机稿件 16 篇：草稿箱 6、本机已排版 3、缺件 1、还在写 1、已发布 3、移除 2。
 
-本轮只落规格与只读审计；桌面端首启空态、两步配置卡片与夹具真机复验属于第 174b，尚未完成。
+第 178 轮补了 CLI 空数据根夹具：`--fixture model` 落到 `setup-model`，`--fixture channel` 落到 `setup-channel`，`--fixture empty` 落到 `empty-content`；证据见 `harness/reports/2026-12-19-first-run-fixtures.json`，门禁 B115 钉住模型优先于公众号、无稿件分类和不回显真实凭证。
+
+仍未完成：Electron CDP 临时数据根真机复验三态卡片与按钮跳转；工作台内两步内联配置；IP 白名单 / dry-run 分支的真机 doctor 口径。

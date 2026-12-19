@@ -14,9 +14,11 @@
  *   node scripts/first_run_setup_audit.js
  *   node scripts/first_run_setup_audit.js --json
  *   BITBOT_DATA_ROOT=/tmp/bitbot-data node scripts/first_run_setup_audit.js --json
+ *   node scripts/first_run_setup_audit.js --fixture model|channel|empty --json
  */
 
 const fs = require("fs");
+const os = require("os");
 const path = require("path");
 
 const REPO = path.resolve(__dirname, "..");
@@ -31,13 +33,50 @@ function readJson(file, fallback) {
 }
 
 function parseArgs(argv) {
-  const out = { json: false, dataRoot: process.env.BITBOT_DATA_ROOT || path.join(REPO, "data") };
+  const out = { json: false, fixture: "", dataRoot: process.env.BITBOT_DATA_ROOT || path.join(REPO, "data") };
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
     if (a === "--json") out.json = true;
+    else if (a === "--fixture") out.fixture = argv[++i];
     else if (a === "--data-root") out.dataRoot = argv[++i];
   }
+  if (!["", "model", "channel", "empty"].includes(out.fixture)) {
+    throw new Error(`未知首启夹具：${out.fixture}`);
+  }
   return out;
+}
+
+function writeJson(file, value) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify(value, null, 2), "utf8");
+}
+
+function buildFixtureRoot(scenario) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "bitbot-first-run-"));
+  const now = new Date().toISOString();
+  if (scenario === "channel" || scenario === "empty") {
+    writeJson(path.join(root, "llm", "active.json"), {
+      provider_id: "deepseek",
+      base_url: "https://api.deepseek.com/v1",
+      model: "deepseek-chat",
+      updated_at: now,
+    });
+  }
+  if (scenario === "empty") {
+    writeJson(path.join(root, "desktop", "connections.json"), {
+      version: 1,
+      items: {
+        wechat_mp: {
+          config: { appid: "wx-fixture-account", dry_run: false, group_confirm: true },
+          updated_at: now,
+        },
+      },
+    });
+    writeJson(path.join(root, "desktop", "connection-secrets.json"), {
+      wechat_mp: { secret: "fixture-local-secret" },
+    });
+  }
+  return root;
 }
 
 function loadEnv() {
@@ -62,8 +101,8 @@ function nonEmpty(v) {
   return String(v || "").trim().length > 0;
 }
 
-function llmStatus(env) {
-  const active = readJson(path.join(process.env.BITBOT_AUDIT_DATA_ROOT || "", "llm", "active.json"), null) || {};
+function llmStatus(env, dataRoot) {
+  const active = readJson(path.join(dataRoot, "llm", "active.json"), null) || {};
   const activeProfile = {
     provider: active.provider_id || active.provider || "",
     base_url: active.base_url || "",
@@ -97,8 +136,7 @@ function llmStatus(env) {
   };
 }
 
-function wechatStatus(env) {
-  const dataRoot = process.env.BITBOT_AUDIT_DATA_ROOT || path.join(REPO, "data");
+function wechatStatus(env, dataRoot) {
   const conn = readJson(path.join(dataRoot, "desktop", "connections.json"), {}) || {};
   const secrets = readJson(path.join(dataRoot, "desktop", "connection-secrets.json"), {}) || {};
   const config = (conn.items && conn.items.wechat_mp && conn.items.wechat_mp.config) || {};
@@ -155,11 +193,15 @@ function contentBuckets(dataRoot) {
 
 function main() {
   const args = parseArgs(process.argv.slice(2));
-  process.env.BITBOT_AUDIT_DATA_ROOT = args.dataRoot;
-  const env = loadEnv();
-  const llm = llmStatus(env);
-  const wechat = wechatStatus(env);
-  const content = contentBuckets(args.dataRoot);
+  let dataRoot = args.dataRoot;
+  let env = loadEnv();
+  if (args.fixture) {
+    dataRoot = buildFixtureRoot(args.fixture);
+    env = args.fixture === "model" ? {} : { BITBOT_LLM_API_KEY: "fixture-local-key" };
+  }
+  const llm = llmStatus(env, dataRoot);
+  const wechat = wechatStatus(env, dataRoot);
+  const content = contentBuckets(dataRoot);
 
   let state = "ready";
   if (!llm.configured) state = "setup-model";
@@ -172,9 +214,11 @@ function main() {
   if (!content.total) gaps.push("本机没有稿件；首启需要引导写下一篇或选择选题");
 
   const report = {
-    round: 174,
+    round: 178,
     audited_at: new Date().toISOString(),
-    data_root: args.dataRoot,
+    data_root: dataRoot,
+    fixture: args.fixture || null,
+    fixture_verified: Boolean(args.fixture),
     state,
     llm,
     wechat,
@@ -191,19 +235,19 @@ function main() {
         id: "AR-02",
         label: "模型未配置时，首屏给出模型凭证配置入口，并能说明缺哪一项",
         checked: false,
-        note: "现有 welcome-cfg / cfg-strip 只检查模型 key，未形成两步引导。",
+        note: "CLI model 夹具已复现模型缺项；待 Electron CDP 复验模型面板跳转。",
       },
       {
         id: "AR-03",
         label: "公众号未配置时，首屏给出 AppID/Secret 入口，并区分未配置、IP 白名单、dry-run",
         checked: false,
-        note: "需要复用 wx.js doctor 的诚实口径，不把凭据缺失说成接口失败。",
+        note: "CLI channel 夹具已复现缺 AppID/Secret；IP 白名单与 dry-run 分支仍需 doctor/CDP 复验。",
       },
       {
         id: "AR-04",
         label: "无稿件时，今天屏给“写下一篇”主动作；不展示空数字和内部状态码",
         checked: false,
-        note: "第 173 轮工作台已有写下一篇预填，尚未做无内容空态。",
+        note: "CLI empty 夹具已复现无稿件分类；工作台“写下一篇”预填仍需 CDP 复验。",
       },
       {
         id: "AR-05",
