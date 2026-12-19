@@ -11,7 +11,7 @@ description: BotArk 的页面布局、样式语言（Sand：浅底白面、单�
 
 ## 快速路径（按这个顺序做，别跳）
 
-1. **读**：本文件 + 按需 `references/layout.md` / `components.md` / `icons.md` / `motion.md` / `tokens.md`。
+1. **读**：本文件 + 按需 `references/layout.md` / `components.md` / `inputs.md` / `icons.md` / `motion.md` / `tokens.md`。
 2. **改**：`hosts/desktop/features/<feature>.js|.css` 独立模块；图标一律 `window.__arkIcon(name, size)`；文字三语进 `i18n_dict.js`；同步升 `index.html` 的 `?v=`。
 3. **验**：`node harness/skills/botark-design/scripts/verify_ui.js`（一条命令跑完 audit_style + copy_contract + architecture_health + desktop_start；加 `--full` 连 `prove_content_workbench` / `moon test` / `gate --all` 一起跑）。
 
@@ -32,10 +32,11 @@ description: BotArk 的页面布局、样式语言（Sand：浅底白面、单�
 7. **动效克制**：形变（宽/高/位移/缩放）走 spring 曲线（`--ease-spring-shape` / `--ease-spring-tap`），颜色只走 `.12s`；按压 `scale(.96)`（图标按钮 `.9`）；`prefers-reduced-motion` 必须关掉。
 8. **文案与诚实态**：所有可见文字走 i18n 词典（zh-CN / zh-TW / en 三语不漏）；英文界面无中文；错误/受限态说人话（下一步做什么），不回显 errcode、路径、token。
 9. **图标优先**：头部/卡片/抽屉的动作用 32px 圆形图标按钮（`title` + `aria-label` 放三语文案），不要一排文字胶囊；卡头/列表项配语义图标圈；图标只从共享注册表 `window.__arkIcon(name, size)` 取（`features/botark_icons.js`，清单见 `references/icons.md`）。文字按钮只留：主 CTA、表单提交/取消、空态主按钮、危险二次确认。
+10. **主功能一次只露一张脸**：对话 / 工作台驾驶舱 / 指挥台 / 需求台 互斥（`features/main_view_coord.js`）。换到非对话脸时：收起只属于对话的右侧面板（右栏统一写点 `__appRailCtx.setPanel("none")` + `#ark-info`）、收掉盖在上面的弹层、左侧 dock 激活态落到当前脸（工作台时高亮 `#ark-ws-nav`、chat 让位）。新面孔必须登记进 `FACES`，不许另写第二套关闭逻辑（见 `references/layout.md` §9）。
 
 ## 每轮 UI 改动流程
 
-1. **读材料**：本文件 + 按需读 `references/tokens.md`、`layout.md`、`components.md`、`motion.md`、`architecture.md`。
+1. **读材料**：本文件 + 按需读 `references/tokens.md`、`layout.md`、`components.md`、`inputs.md`、`motion.md`、`architecture.md`。
 2. **先盘点再动手**：在 `hosts/desktop/` 找现有 token、同类组件与既有约定，能复用就不新造；新增 CSS 放 `hosts/desktop/features/<feature>.css`，按需从 `assets/sand-tokens.css` 取补充 token，不改旧大文件风格。
 3. **先写全状态**：正常态之外还要有 loading / 空态 / 受限态 / 错误态；空态 = 虚线卡 + 一句人话 + 一个主 CTA。
 4. **排结构**：照 `references/layout.md` 的壳层、头部、内容列、卡片网格；不要自创边距。
@@ -65,6 +66,7 @@ description: BotArk 的页面布局、样式语言（Sand：浅底白面、单�
 - 壳：`sidebar 280px (240–400, 收起 68) | main flex-1 | aside 300px (可收起为 0)`；侧栏底 `--bg0` + `border-right`，主面 `--surface`。
 - 头部：面板头 52px，侧栏顶 54px（macOS 让开红绿灯 `padding-left: 78px`）；头部即窗口拖拽区，交互元素 `no-drag`。
 - 内容列：居中 `max-width:1080px`，`padding: 20px`，块间距 `20px`；主副两列 `minmax(0,1.4fr) minmax(0,1fr)`，`align-items:start`。
+- 主功能切换（对话 / 工作台 / 指挥台 / 需求台）：左侧 dock 段控高亮当前脸；切到非对话脸时右栏与 `#ark-info` 自动收起，主区拿满宽度；弹层一并收掉（`references/layout.md` §9）。
 - 卡片内边距 `14px`（`3.5`），卡间距 `10px`（`2.5`），小卡 `12px`，按钮组 `8px`。
 - 读数：三格等分统计磁贴（`bg-sunken/60`，圆角 12px，数字 16px/600）。
 
@@ -77,7 +79,9 @@ description: BotArk 的页面布局、样式语言（Sand：浅底白面、单�
 | 图标按钮 | 圆形 32px（round 版 36px + hairline 边框），按压 `scale(.9)` |
 | 状态徽章 | 胶囊 h20，状态色 10–12% 底 + 深色文字，左侧 6px 圆点 |
 | 分段控件 | 胶囊槽 `bg-hover` p2，选中块白色 + float 阴影，滑块 300ms glide 弹簧 |
-| 输入框 | h36，圆角 8–10px，hairline strong 边框，聚焦 accent 300 边框 + 3px 12% 光环 |
+| 输入框 | h36，圆角 8–10px，hairline strong 边框，聚焦 accent 边框 + 3px 12% 光环 |
+| 搜索胶囊 | 侧栏顶 h32 pill，`--ark-hover` 槽；空时右侧 ⌘K 键帽、有内容显 ⨯ 清空钮；聚焦 surface 底 + accent 1px 边 + 4px 12% 环 |
+| 对话输入条 | 浮动胶囊 `--ark-surface` + hairline + float 影，`max-width:1000px`；聚焦 accent 边 + 3px 12% 环；工具条图标优先，发送=唯一主 CTA |
 | 弹窗 | 居中，圆角 16px，0.5px 强线，`shadow-dialog`，进 420ms shape 弹簧 / 出 160ms |
 | 卡片 | `rounded-2xl` + 1px `--line` + surface + shadow-soft |
 | 空态卡 | dashed 边框，居中图标圈 40px + 标题 13.5/500 + 说明 12px 弱文 |
@@ -104,6 +108,7 @@ description: BotArk 的页面布局、样式语言（Sand：浅底白面、单�
 - `references/tokens.md` —— 颜色/字体/圆角/阴影/层级全表 + BotArk→BitBot 映射与偏差说明。
 - `references/layout.md` —— 三列壳层、头部、内容列、卡片网格、响应式与窄窗。
 - `references/components.md` —— 各控件与状态的真实数值与 CSS 片段。
+- `references/inputs.md` —— 搜索胶囊 / 表单字段 / 对话输入条：体量、状态矩阵、键盘与可达性、落地映射与自查。
 - `references/motion.md` —— 弹簧曲线、时长、关键帧、按压与减弱动效。
 - `references/architecture.md` —— 可借鉴的架构模式与 BitBot 落地红线。
 - `references/checklist.md` —— 交付前走查表 + 审计脚本用法 + 已知错例。

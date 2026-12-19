@@ -269,6 +269,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents .ark-foot-m
 #ark-nav-dock #ark-sb-nav .ark-sb-nav-row:active,
 #ark-nav-dock #ark-ws-nav:active { scale: 0.96; }
 #ark-nav-dock #ark-sb-nav .ark-sb-nav-row.is-active,
+#ark-nav-dock #ark-ws-nav.is-active,
 body.ark-studio-inline #ark-nav-dock #ark-ws-nav {
   background: var(--ark-surface);
   color: var(--ark-ink);

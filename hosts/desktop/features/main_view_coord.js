@@ -12,6 +12,9 @@
  * 本模块只做两件事，不改各模块内部、不重建它们的监听：
  *   1) 盯 body.class：哪张脸刚被加上，就把其它几张脸的公开 close 入口调掉（互斥，一次只露一张）；
  *   2) 驾驶舱开着时点侧栏列表项：先收驾驶舱，让这次点击的结果真正上屏。
+ *   3) （第 221 轮）换到非对话脸时一并收起只属于对话的右侧面板
+ *      （右栏统一面板 __appRailCtx.setPanel("none") + #ark-info），不再挤窄 / 压住
+ *      驾驶舱、指挥台、需求台；dock 激活态由 botark_shell_nav.js 同步到当前脸。
  */
 (function () {
   "use strict";
@@ -74,6 +77,7 @@
       if (added.indexOf(FACES[k].cls) >= 0) {
         closeAllExcept(k);
         dismissSheets();
+        closeChatOnlyPanels();
       }
     }
   }
@@ -96,6 +100,30 @@
     try {
       if (Array.isArray(window.__bbSheetStack)) window.__bbSheetStack.length = 0;
     } catch (_) { /* ignore */ }
+  }
+
+  /* 第 221 轮：右侧面板（#room-rail 群资料 / 会话详情 / Bot 设置 / 电脑 / 能力，
+     以及对话专属的 #ark-info 300px 抽屉）只在对话链接里有意义。从对话切到驾驶舱 /
+     指挥台 / 需求台 / 旧工作台时如果它们还开着，会把主区挤窄或压住右缘
+     （实机：群资料开着切工作台，驾驶舱右列被 300px 面板盖住）——换脸时一并收起。
+     右栏统一面板走 app_main 的唯一写点 __appRailCtx.setPanel("none")（不另造状态）；
+     #ark-info 走自己的 close()，失败再点 #ark-ip-close、最后摘 body class 兜底。 */
+  function closeChatOnlyPanels() {
+    var b = document.body;
+    if (!b) return;
+    try {
+      var ctx = window.__appRailCtx;
+      if (ctx && typeof ctx.panel === "function" && typeof ctx.setPanel === "function" && ctx.panel() !== "none") {
+        ctx.setPanel("none");
+      }
+    } catch (_) { /* 拿不到单写点就继续收 #ark-info */ }
+    if (!b.classList.contains("ark-info-open")) return;
+    var api = window.__bitbotArkInfoPanel;
+    if (api && typeof api.close === "function") { try { api.close(); } catch (_) { /* 兜底继续 */ } }
+    if (!b.classList.contains("ark-info-open")) return;
+    var x = document.getElementById("ark-ip-close");
+    if (x) { try { x.click(); } catch (_) { /* 兜底继续 */ } }
+    if (b.classList.contains("ark-info-open")) b.classList.remove("ark-info-open");
   }
 
   /* 2) 驾驶舱开着时点侧栏列表：先收驾驶舱，会话 / 群聊 / Bot / 新建结果才看得见。
@@ -128,6 +156,7 @@
   window.__bbMainViewCoord = {
     faces: Object.keys(FACES),
     closeAllExcept: closeAllExcept,
+    closeChatOnlyPanels: closeChatOnlyPanels,
     current: function () {
       for (var k in FACES) if (has(FACES[k].cls)) return k;
       return "chat";

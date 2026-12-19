@@ -40,7 +40,7 @@
 
 - label 13px/500 `--ink`；hint 12px `--muted`；error 12px `--danger-ink`（`role=alert`）；纵向 `gap:6px`。
 - 输入：高 36，圆角 8–10px，`1px solid color-mix(ink 14%)`，`--surface` 底，`box-shadow: shadow-soft`，`padding:0 12px`，13px `--ink`。
-- 聚焦：`border-color: accent 300`（本仓用 `--accent`）+ `0 0 0 3px color-mix(accent 12%)`；无效：danger 60% 边 + danger 15% 环。
+- 聚焦：`border-color: var(--ark-accent)` + `0 0 0 3px color-mix(in srgb, var(--ark-accent) 12%, transparent)`；无效：danger 60% 边 + danger 15% 环。搜索胶囊（h32 pill + ⌘K 键帽 + 清空钮）与对话输入条的完整状态见 `inputs.md`。
 - placeholder：`--muted`（或 faint）。多行 textarea：`padding:8px 12px`，`line-height:20px`，`resize:none`（快捷发送场景）。
 
 ## 开关 / 步进器
@@ -86,6 +86,7 @@
 - 外层胶囊：`border-radius: 24px; background: var(--surface); border:1px solid color-mix(ink 12%); box-shadow: var(--shadow-float); padding: 6px 8px 6px 10px; max-width:1000px`。
 - 多行自适应到 200px 高后内部滚动；聚焦时外层 `border-color` 强调 + `0 0 0 3px accent 12%`。
 - 左：圆形「＋」图标按钮（28–32px）；右：发送圆按钮 32px（accent 底白箭头 / 停止为方块图标），禁用 35%。
+- 聚焦：外层 `border-color: var(--ark-accent)` + `0 0 0 3px color-mix(in srgb, var(--ark-accent) 12%, transparent)` + float 影（与搜索/字段同一套焦点语言，见 `inputs.md` §4）。
 - 下方 11px faint 提示快捷键；错误提示 12px `--danger-ink`。
 
 ## 对话框 Dialog

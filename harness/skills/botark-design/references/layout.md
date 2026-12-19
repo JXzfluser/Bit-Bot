@@ -82,3 +82,20 @@
 - < 900px：右抽屉改为覆盖式；侧栏允许收起至 68（图标轨 52–68px，仅图标 + 提示）。
 - 窄窗下提示条（`.cs-restricted-note` 一类）纵向堆叠：图标/标题/说明一行，按钮换到下一行或右对齐；不允许横向溢出。
 - 所有长标题 `text-overflow: ellipsis` 或 `line-clamp:2`，禁止撑破卡片。
+## 9. 主功能切换与左右栏协调（第 221 轮）
+
+主区同一时刻只露一张「脸」：**对话（默认） / 工作台驾驶舱 `body.ark-cockpit-inline` / 指挥台 `body.cmd-view` / 需求台 `body.v16-issues-view`**（旧内容工作台 `ark-studio-inline` 兼容）。唯一协调器：`hosts/desktop/features/main_view_coord.js`。
+
+| 动作 | 规则 | 实现锚点 |
+|---|---|---|
+| 打开任一面孔 | 其它面孔立即 close（互斥，禁止两张脸叠 class） | `FACES` + `closeAllExcept(k)` + MutationObserver 盯 `body.class` 新增 |
+| 打开非对话面孔 | 收掉盖在上面的弹层（模型中心/设置/连接应用…） | `dismissSheets()` |
+| 打开非对话面孔 | 收掉只属于对话的右侧面板：右栏统一面板（群资料/会话详情/Bot设置/电脑/能力）+ `#ark-info` 300px 抽屉 | `closeChatOnlyPanels()`：`__appRailCtx.setPanel("none")`（唯一写点）+ `__bitbotArkInfoPanel.close()`，兜底点 `#ark-ip-close` / 摘 `ark-info-open` |
+| 驾驶舱开着点侧栏列表（会话/群聊/Bot/新建/搜索/底栏） | 先收驾驶舱，让这次点击真正上屏；驾驶舱内部与 dock 段控不误关 | `SIDE_HIT` 捕获阶段监听 |
+| 左侧 5 格图标 dock（工作台/对话/指挥台/需求台/连接应用） | 激活块跟当前脸走：工作台（`ark-cockpit-inline` / `ark-studio-inline`）→ 高亮 `#ark-ws-nav`、chat 让位；其余照 `#app-rail` 的 `aria-current` | `botark_shell_nav.js sync()` + `botark_shell_nav.css` `#ark-ws-nav.is-active` |
+| 新功能加一张面孔 | 登记进 `FACES` 并提供幂等 `close()`；不要在子模块里自己另写一套关别家面板的逻辑 | `features/main_view_coord.js` |
+
+验收（CDP 真机）：
+- 对话里打开群资料 / 信息面板 → 点「工作台」：`room-open` / `ark-info-open` 消失，右栏宽 0，驾驶舱宽 = 窗口宽 − 侧栏宽，dock 高亮在工作台图标；
+- 4 个 dock 入口逐个点：同一时刻只有 1 个 `.is-active`，从驾驶舱点「对话」能回到消息流；
+- 从需求台 → 指挥台 → 工作台 连续切换不残留上一张脸的 class 或弹层。

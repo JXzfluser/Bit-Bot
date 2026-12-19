@@ -8108,3 +8108,52 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 1）模型 Phase 1 续：本机授权接入的 provider 在模型中心模型池里加「本机」来源标记 + 一键「设为当前 / 加为备用」；Magpie 网关运行态真机接入验证；WorkBuddy/豆包用官方网关或账号 OAuth 的正规通道路径调研（不做破解）。
 2）A25 Phase 1 对象托盘 `.ark-tray` + 过程折叠 `.ark-worklog`。
 3）驾驶舱 Phase 1b（源缓存/定时刷新/ops-funnel 步骤可视文案/timeline 追加）。
+
+## 第 221 轮（2026-12-19）主功能切换左右栏协调 + 输入框系统完善（含 Skill）
+
+- 上一轮完成情况：第 220 轮（`a07460b6`，未 push）模型 Phase 1 本机账号/本机模型授权接入（Magpie 式）完成并提交；`prove_llm_local_sources` 77/0、gate 73/74（仅 `prove_gp96_progress` 缺密钥）。
+- 当前最大阻塞：用户新指令——「整体使用 skill 设计一下，注意功能之间的交互方式，尤其是主功能的切换（工作台、对话、指挥台、需求）在左右侧的交互布局上，还有顶部的搜索、输入内容的样式（整体的输入框记得完善好 skill）」；CDP 实机确认：对话里开着群资料（`room-open`）/Bot 信息面板（`ark-info-open`）点工作台，300px 右栏不收起 → 驾驶舱被压窄/盖住；dock 高亮在驾驶舱打开时仍停在「对话」图标；侧栏搜索无清空钮/快捷键键帽，聚焦只有 1px 硬边，输入条聚焦还是 ink 灰环，Skill 缺输入控件章节。
+- 本轮目标：① 主功能换脸时左右栏协调（收右栏统一面板 + `#ark-info`、收弹层、dock 激活态跟随当前脸）；② 侧栏搜索胶囊四态（默认+hover+accent 焦点环+清空钮+⌘K 键帽）与输入条 accent 焦点统一；③ `botark-design` Skill 新增 `references/inputs.md` 并更新 SKILL/layout/checklist/components；④ 同步 `prove_view_coord` 断言与记录。
+
+### 需求评审（产品经理视角）
+- 候选 A（选中，P0）：主功能切换左右栏协调。价值高（直接命中用户原话「左右侧的交互布局」与「点了 A 又点 B 展示不全」）；证据强（CDP：群资料开时切工作台右栏宽 300 @x=1170 仍占位、驾驶舱右列被盖；`#ark-ws-nav` 激活态 false 而 chat 为 true）；成本低（只改 `main_view_coord.js` + `botark_shell_nav.js` 一处 sync + 一行 CSS）；风险低（右栏走既有唯一写点 `__appRailCtx.setPanel("none")`，`#ark-info` 走既有 `close()`/`#ark-ip-close`，不新造状态）；可验证（CDP 断言 + `prove_view_coord` 静态契约）。
+- 候选 B（选中，P1 同轮）：输入控件系统（搜索胶囊 + 输入条焦点）与 Skill 完善。价值高（用户明确要求「顶部搜索、输入内容样式」「输入框完善好 skill」）；证据强（搜索聚焦只有 1px `--ref-accent` 硬边、无清空钮/键帽；输入条聚焦为 ink 灰环，与 BotArk「accent 边 + 12% 光环」不一致；components.md 只有几行字段描述）；成本低（新独立 `botark_inputs.js/.css` + 三语 1 键 + Skill 文档）；风险低（只改焦点/装饰层，不碰 `app_main.js` 的过滤/快捷键真相）；可验证（CDP 四态 + 暗色 + audit_style + `prove_view_coord`）。
+- 候选 C（未选）：模型 Phase 1 续（本机 provider「设为当前/加为备用」/Magpie 运行态）——留作下一轮，本轮用户明确点名切换交互与输入框。
+- UX/UI 约束：搜索胶囊沿用 32px pill；聚焦统一 `--ark-accent` 1px 边 + 3px/4px 12% 光环；清空钮用共享注册表 `window.__arkIcon("close")` 20px ghost 圆钮；键帽仅提示（`aria-hidden`）；三语键 `arkSearchClear`；只用 `--ark-*` token。
+
+### 任务拆分与改动
+- `hosts/desktop/features/main_view_coord.js`：新增 `closeChatOnlyPanels()` 并在 `watch()` 新增面孔时与 `dismissSheets()` 一并调用——右栏统一面板（群资料/会话详情/Bot 设置/电脑/能力）走 `window.__appRailCtx.setPanel("none")` 唯一写点；`#ark-info` 依次走 `__bitbotArkInfoPanel.close()` → 点 `#ark-ip-close` → 摘 `ark-info-open` 兜底；导出 `closeChatOnlyPanels`。
+- `hosts/desktop/features/botark_shell_nav.js`：`sync()` 读 `body.ark-cockpit-inline` / `ark-studio-inline`——工作台打开时 `#ark-ws-nav` 加 `.is-active` + `aria-current="page"`，chat 行让位（不再被 `#app-rail` 遗留 `aria-current` 抢走）；点击代理捕获加 `#ark-nav-dock` 让状态即时同步。
+- `hosts/desktop/features/botark_shell_nav.css`：激活块选择器补 `#ark-nav-dock #ark-ws-nav.is-active`。
+- 新建 `hosts/desktop/features/botark_inputs.js`：给 `#sb-search-row` 追加 `.ark-input-clear`（有内容显示；点击清空 + 派发 `input` 复位过滤 + 焦点回输入框；title/aria 走 `arkSearchClear` 并随 `bitbot:lang` 重取）与 `.ark-input-kbd`（mac `⌘K` / 其它 `Ctrl K`，空且未聚焦时显示）；监听 input / Esc（下一拍同步）/ 1.2s 自恢复；不碰既有 input/keydown 监听。
+- 新建 `hosts/desktop/features/botark_inputs.css`：搜索胶囊 hover（`--ark-active`）、focus-within（`--ark-surface` 底 + 1px `--ark-accent` + 4px 12% 环）、图标色随焦点变 ink、隐藏 UA 原生 search 取消叉；清空钮 20px ghost 钮（12px `close` 图标，hover active 底、按压 .9）；键帽 18px 高 hairline 边 10.5px；`#composer:focus-within` 统一 accent 1px 边 + 3px 12% 环 + `--ark-shadow-composer`；`prefers-reduced-motion` 关过渡。
+- `hosts/desktop/features/index.js`：import `botark_inputs.js`；`hosts/desktop/index.html`：挂 `botark_inputs.css?v=20261221a`、`features/index.js?v=20261221a`；`hosts/desktop/i18n_dict.js`：三语各 +1 键 `arkSearchClear`（清空搜索 / 清除搜尋 / Clear search，en 无中文）。
+- Skill：新建 `harness/skills/botark-design/references/inputs.md`（三类输入体量对照、搜索胶囊四态表、字段/Composer 规格、9 状态矩阵、键盘与可达性、BitBot 落地映射、反模式、自查）；`SKILL.md` 加铁律 10「主功能一次只露一张脸」、组件速查表 +2 行（搜索胶囊/对话输入条）、布局速查 +1 条、参考文件 +`inputs.md`；`references/layout.md` 新增 §9 主功能切换与左右栏协调；`references/checklist.md` 加主功能切换与输入控件检查项 + A35 错例；`references/components.md` 字段/输入条聚焦改为 accent 并指向 `inputs.md`。
+- `scripts/prove_view_coord.js`：版本断言放宽为 `2026122[0-9][a-z]`，新增 V-04（closeChatOnlyPanels + `__appRailCtx.setPanel("none")` + `__bitbotArkInfoPanel` + `#ark-ip-close` 兜底）、V-05（dock 工作台激活态 + CSS）、I-01（inputs import/CSS/图标注册表/⌘K/三语键/accent 环/reduced-motion/无 transition:all/无裸色）。
+
+### 验证结果（如实记录）
+| 检查 | 结果 |
+| --- | --- |
+| `prove_view_coord.js` | `64 pass, 0 fail`（新断言后 66 pass, 0 fail） |
+| `audit_style.js botark_inputs.css botark_shell_nav.css` | PASS，0 违规 |
+| `eval_wechat.js --all` | EVAL PASS |
+| `harness_audit.js` | PASS=47 FAIL=0 |
+| `check_harness.js` | PASS=128 FAIL=0 |
+| `moon test` | 460/460 通过 |
+| `gate.js --all` | FAIL 73/74；唯一红 `prove_gp96_progress`（缺密钥，既有环境红） |
+| `verify_ui.js --full` | PASS 7/7（⚠ AH-05 既有基线 `runtime_server.js 4479 > 4437`、`app_main.js 25990 > 25932`；⚠ gate 唯一红同上） |
+| CDP 真机复验（9333，亮/暗，1470×858） | ① 群资料开（`room-open`，`#room-rail` x=1170,w=300）→ 点工作台：`room-open` 消失、`__appRailCtx.panel()="none"`、rail 宽 0、驾驶舱 x=281 w=1189（=窗口宽−侧栏），截图 `/tmp/221-cockpit-clean.png`；② Bot 信息面板开（`ark-info-open`，`#ark-info` w=300）→ 点工作台：`ark-info-open` 消失、`#ark-info` w=0 display none；信息面板开着切指挥台同样收起；③ dock 激活态：工作台→`ark-ws-nav`(.is-active+aria-current)、指挥台→`app-rail-command`、需求台→`app-rail-issue-desk`、对话→`chat`，任一时刻只有 1 个 `.is-active`；驾驶舱→对话可回到消息流（`#cockpit-modal display:none`）；④ 搜索：focus-within → `rgb(22,128,243) 0 0 0 1px, accent 12% 0 0 0 4px`；输入「自媒体」→ 清空钮显示、键帽 none、群聊列表剩 3 个、最近会话行隐藏 4；点清空 → value 空、过滤复位、焦点回 `sb-search`（截图 `/tmp/221-search-typed.png`）；blur → 键帽显示、底 `--ark-hover`；⑤ 暗色 force-dark 聚焦环 `rgb(77,155,255)` + 12% 环、键帽底 `rgb(31,31,31)`（截图 `/tmp/221-search-dark.png`）；⑥ 输入条聚焦：accent 边 + accent 12% 3px 环 + 浮影（computed 已核）；⑦ 控制台无新报错。 |
+
+### 产物路径
+`hosts/desktop/features/main_view_coord.js`、`hosts/desktop/features/botark_shell_nav.js`、`hosts/desktop/features/botark_shell_nav.css`、`hosts/desktop/features/botark_inputs.js`（新）、`hosts/desktop/features/botark_inputs.css`（新）、`hosts/desktop/features/index.js`、`hosts/desktop/index.html`、`hosts/desktop/i18n_dict.js`、`harness/skills/botark-design/SKILL.md`、`harness/skills/botark-design/references/inputs.md`（新）、`harness/skills/botark-design/references/layout.md`、`harness/skills/botark-design/references/checklist.md`、`harness/skills/botark-design/references/components.md`、`scripts/prove_view_coord.js`、本日志、`auto-iterate-backlog.md`、`harness/reports/2026-12-19-botark-ux-audit-r197.md`；截图 `/tmp/221-cockpit-clean.png`、`/tmp/221-search-typed.png`、`/tmp/221-search-dark.png`。
+
+### 未完成项
+- 切回对话时右栏保持关闭（不自动恢复上一次群资料/信息面板）——本轮按「切走即收」做，是否记忆需产品拍板；可在下一轮把「回对话恢复」做成可选偏好。
+- 模型 Phase 1 续（本机授权 provider 模型池来源标 + 一键设为当前/备用、Magpie 运行态真机接入、WorkBuddy/豆包正规 OAuth 通道调研）仍未做。
+- A25 Phase 1 对象托盘 `.ark-tray` + 过程折叠 `.ark-worklog`；驾驶舱 Phase 1b（源缓存/定时刷新/ops-funnel 步骤文案/timeline 追加）；余下 feature 内联 `<svg>` 迁 `window.__arkIcon`；需求状态/动作文案三语化——均排队。
+- 顶部搜索的占位随视图切换文案（指挥台「搜索团队/成员」等）本轮未统一复核；英文 / zh-TW 下搜索胶囊实机截图未单独出。
+
+### 下一轮建议
+1）模型 Phase 1 续（用户上轮原话的落点）：本机授权 provider 在模型池标「本机」来源 + 一键设为当前/加为备用；Magpie 网关运行态接入验证；WorkBuddy/豆包官方 OAuth/网关正规通道调研。
+2）主功能切换体验续：对话面返回时可选恢复上次右栏；指挥台/需求台顶栏与 dock 的视图名/占位三语走查；补 `prove_view_coord` 真机脚本化（或 e2e 断言）。
+3）A25 Phase 1 对象托盘 + 过程折叠；驾驶舱 Phase 1b。

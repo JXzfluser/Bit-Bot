@@ -107,7 +107,34 @@ if (enPart) {
 check(/import "\.\/main_view_coord\.js";/.test(indexJs), "M-03 features/index.js import main_view_coord");
 check(/import "\.\/botark_chat_media\.js";/.test(indexJs), "M-03 features/index.js import botark_chat_media");
 check(/botark_chat_media\.css\?v=/.test(html), "M-03 index.html 挂 botark_chat_media.css 且带版本号");
-check(/features\/index\.js\?v=20261220[l-z]/.test(html), "M-03 features/index.js 版本号已 bump（≥20261220l）");
+check(/features\/index\.js\?v=2026122[0-9][a-z]/.test(html), "M-03 features/index.js 版本号已 bump（≥20261220l）");
+
+/* ── 第 221 轮：换脸收右信息面板 + dock 激活态 + 输入控件增强 ───────────── */
+check(coordCssless.includes("closeChatOnlyPanels"), "V-04 协调器新增 closeChatOnlyPanels（换非对话脸收 #ark-info）");
+check(/closeAllExcept\(k\);\s*dismissSheets\(\);\s*closeChatOnlyPanels\(\);/.test(coordCssless), "V-04 新脸亮出 → 同时收对话专属右面板");
+check(coordCssless.includes("ark-ip-close") && coordCssless.includes("ark-info-open"), "V-04 优先点 #ark-ip-close 并兜底摘 ark-info-open");
+check(coordCssless.includes("__appRailCtx") && /setPanel\("none"\)/.test(coordCssless), "V-04 换脸经唯一写点 __appRailCtx.setPanel(\"none\") 收右栏（群资料/会话详情/电脑）");
+check(/__bitbotArkInfoPanel/.test(coordCssless), "V-04 优先走 __bitbotArkInfoPanel.close()");
+check(/closeChatOnlyPanels:\s*closeChatOnlyPanels/.test(coordCssless), "V-04 导出 closeChatOnlyPanels 供探针/外部调用");
+const shellNav = read("hosts/desktop/features/botark_shell_nav.js").replace(/\/\*[\s\S]*?\*\//g, "");
+const shellNavCss = read("hosts/desktop/features/botark_shell_nav.css");
+check(/ark-cockpit-inline/.test(shellNav) && /wsOn && srcKey === "chat"/.test(shellNav), "V-05 驾驶舱打开时 dock 激活态归 #ark-ws-nav（chat 让位）");
+check(/#ark-nav-dock #ark-ws-nav\.is-active/.test(shellNavCss), "V-05 工作台 dock 激活样式覆盖 .is-active");
+const inputsJs = read("hosts/desktop/features/botark_inputs.js");
+const inputsCss = read("hosts/desktop/features/botark_inputs.css");
+const inputsCssNoComments = inputsCss.replace(/\/\*[\s\S]*?\*\//g, "");
+check(/import "\.\/botark_inputs\.js";/.test(indexJs), "I-01 features/index.js import botark_inputs");
+check(/botark_inputs\.css\?v=/.test(html), "I-01 index.html 挂 botark_inputs.css 且带版本号");
+check(/window\.__arkIcon\("close"/.test(inputsJs) && /ark-input-clear/.test(inputsJs), "I-01 搜索清空钮走共享图标注册表");
+check(/ark-input-kbd/.test(inputsJs) && /isMac\(\)/.test(inputsJs), "I-01 快捷键键帽区分 ⌘K / Ctrl K");
+check(/arkSearchClear/.test(inputsJs) && /arkSearchClear:/.test(dict), "I-01 清空钮文案走 i18n 键 arkSearchClear");
+check(/#composer:focus-within/.test(inputsCssNoComments) && /--ark-accent/.test(inputsCssNoComments), "I-01 输入条/搜索聚焦统一用 --ark-accent 环");
+check(/prefers-reduced-motion:\s*reduce/.test(inputsCss), "I-01 inputs CSS 有 reduced-motion 兜底");
+check(!/transition\s*:\s*all/.test(inputsCss), "I-01 inputs CSS 无 transition: all");
+const inputsHex = inputsCssNoComments.match(/#[0-9a-fA-F]{3,8}\b/g) || [];
+const inputsRgb = inputsCssNoComments.match(/\b(?:rgba?|hsla?)\(/g) || [];
+check(inputsHex.length === 0, "I-01 inputs CSS 无裸 hex", inputsHex.join(","));
+check(inputsRgb.length === 0, "I-01 inputs CSS 无裸 rgb/hsl", inputsRgb.join(","));
 
 console.log(`\nprove_view_coord: ${pass} pass, ${fail} fail`);
 process.exit(fail ? 1 : 0);

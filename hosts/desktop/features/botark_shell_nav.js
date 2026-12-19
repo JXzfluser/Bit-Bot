@@ -130,6 +130,15 @@
   function sync() {
     var nav = document.getElementById(NAV_ID);
     if (!nav) return;
+    /* 第 221 轮：驾驶舱（body.ark-cockpit-inline）与旧工作台（ark-studio-inline）打开时，
+       高亮要落在工作台（#ark-ws-nav），不能被 #app-rail 里遗留的 chat aria-current 抢走。 */
+    var b = document.body;
+    var wsOn = !!(b && (b.classList.contains("ark-cockpit-inline") || b.classList.contains("ark-studio-inline")));
+    var ws = document.getElementById(WS_ID);
+    if (ws) {
+      ws.classList.toggle("is-active", wsOn);
+      if (wsOn) ws.setAttribute("aria-current", "page"); else ws.removeAttribute("aria-current");
+    }
     var rows = nav.querySelectorAll(".ark-sb-nav-row");
     for (var i = 0; i < rows.length; i++) {
       var row = rows[i];
@@ -137,6 +146,7 @@
       var src = srcKey === "chat" ? document.querySelector('#app-rail .app-rail-item[data-app-domain="chat"]') : document.getElementById(srcKey);
       if (!src) continue;
       var on = src.getAttribute("aria-current") === "page" || src.classList.contains("is-active");
+      if (wsOn && srcKey === "chat") on = false;
       row.classList.toggle("is-active", on);
       if (on) row.setAttribute("aria-current", "page");
       else row.removeAttribute("aria-current");
@@ -176,7 +186,7 @@
   }, 800);
   document.addEventListener("click", function (ev) {
     var t = ev.target;
-    if (t && t.closest && t.closest("#app-rail, #" + NAV_ID)) setTimeout(sync, 80);
+    if (t && t.closest && t.closest("#app-rail, #" + NAV_ID + ", #" + DOCK_ID)) setTimeout(sync, 80);
   }, true);
 
   window.__bitbotArkShellNav = { sync: sync, ensure: ensureNav };

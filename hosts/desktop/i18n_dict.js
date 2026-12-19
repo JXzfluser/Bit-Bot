@@ -2567,6 +2567,7 @@ window.__bitbotI18nDict = {
         providerMiniMaxLabel: "MiniMax",
         providerMoonshotLabel: "Moonshot",
         providerOpenRouterLabel: "OpenRouter",
+        arkSearchClear: "清空搜索",
       },
       "zh-TW": {
         arkIpDetails: "詳情",
@@ -5128,6 +5129,7 @@ window.__bitbotI18nDict = {
         providerMiniMaxLabel: "MiniMax",
         providerMoonshotLabel: "Moonshot",
         providerOpenRouterLabel: "OpenRouter",
+        arkSearchClear: "清除搜尋",
       },
       en: {
         arkIpDetails: "Details",
@@ -7689,5 +7691,6 @@ window.__bitbotI18nDict = {
         providerMiniMaxLabel: "MiniMax",
         providerMoonshotLabel: "Moonshot",
         providerOpenRouterLabel: "OpenRouter",
+        arkSearchClear: "Clear search",
       },
     };
