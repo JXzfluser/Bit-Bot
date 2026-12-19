@@ -76,6 +76,22 @@
 .cs-empty-d { font-size: 13px; line-height: 1.7; color: var(--muted); }
 .cs-actions-center { justify-content: center; }
 
+/* ---- 首启配置空态 ---- */
+.cs-setup { max-width: 640px; margin: 48px auto; }
+.cs-setup-card {
+  padding: 28px 30px; border: 1px solid var(--line); border-radius: 18px;
+  background: linear-gradient(145deg, var(--surface), var(--bg1));
+}
+.cs-setup-title { margin: 8px 0 10px; font-size: 26px; line-height: 1.28; font-weight: 760; letter-spacing: -0.01em; color: var(--ink); }
+.cs-setup-desc { margin: 0; font-size: 14px; line-height: 1.7; color: var(--muted); max-width: 540px; }
+.cs-setup-gaps { list-style: none; margin: 18px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.cs-setup-gap {
+  padding: 10px 12px; border: 1px solid var(--line); border-radius: 11px;
+  background: var(--bg0); font-size: 13px; line-height: 1.55; color: var(--text);
+}
+.cs-setup-actions { margin-top: 18px; }
+.cs-setup-note { margin-top: 14px; font-size: 12px; line-height: 1.6; color: var(--muted); }
+
 /* ---- buttons / chips ---- */
 .cs-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; margin-top: 14px; }
 .cs-btn {

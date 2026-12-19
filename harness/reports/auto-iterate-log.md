@@ -5986,3 +5986,40 @@ check_harness            128/0
   - 首启空态、两步模型/公众号配置卡片、无稿件空态仍未接桌面渲染层；规格与审计证据在 `docs/product/first-run-setup-spec.md`、`scripts/first_run_setup_audit.js`、`harness/reports/2026-12-19-first-run-setup-audit.json`。
   - 既有 `app_main.js` 行数红项未拆；`prove_stage_artifact_contract` 本轮全量 gate 109/0，未复现上一轮 108/1 的非确定性波动。
 - 下一轮建议：174b 接首启四态 UI（模型缺失 → 公众号缺失 → 无稿件 → ready），用临时空数据根夹具与 CDP 复验 AR-01~AR-06；同步把工作台残留展示文案按字典逐键迁移；之后再进入 175 发布闭环与回执/阅读回填联动。
+
+## 第 176 轮（2026-12-19）：首启 readiness 三态配置卡接线
+
+- 三行结论：上一轮已清掉工作台三语契约红灯并提交 `1dbcfd02`；本轮把第 174 轮规格中的首启 readiness 分类接进桌面工作台，先落地模型/公众号/无稿件三态配置卡与既有入口跳转。当前最大阻塞从“契约红项”转为两步配置表单尚未落地、缺模型/缺公众号/无稿件三态还没用空数据根夹具逐条真机复验；本轮目标是在不引入新运行时语言、不继续膨胀 `app_main.js` 的前提下，把首启空态从只读审计推进到可渲染、可跳转的 UI 增量。
+- 需求评审（产品视角）：
+  1. **接入首启 readiness 三态卡片**：用户价值高（新用户第一次打开就知道下一步配模型还是公众号、无稿时从哪里开始），证据来自第 174 轮规格、只读审计 JSON 与 backlog P0-2；成本中等、风险可控，动作复用既有模型入口、连接应用入口与“写下一篇”，本轮优先执行。
+  2. **发布闭环与阅读回填联动**：用户价值高，但跨复制正文、后台发表回执、阅读回填与审稿拦截，链路长，本轮不铺。
+  3. **工作台残留三语文案迁移**：成本低但用户价值低于首启引导；作为 P2 随后续 UI 走查逐键清理。
+- 本轮任务拆分：
+  - 目标：工作台只读拉取模型状态与公众号状态，按 `setup-model / setup-channel / empty-content / ready` 分类；非 ready 时渲染配置卡，列出缺项并给单一主动作。
+  - 输入：`docs/product/first-run-setup-spec.md`、`scripts/first_run_setup_audit.js`、`harness/reports/2026-12-19-first-run-setup-audit.json`、`content_studio.js/.css`、`i18n_dict.js`、`prove_content_workbench.js`、`prove_runtime_parity.js`。
+  - 输出：`hosts/desktop/features/content_studio.js` readiness 分类、超时兜底、配置卡动作；`hosts/desktop/features/content_studio.css` 配置卡样式；`hosts/desktop/i18n_dict.js` 三语新增首启词条；`hosts/desktop/index.html` 模块/样式缓存版本；`scripts/prove_content_workbench.js` B113；`scripts/prove_runtime_parity.js` 把 `wx.status` 归壳。
+  - 验收：B113 断言只读状态、三态卡片、既有入口、三语键与不回显密钥；`prove_copy_contract` 0 失败；`prove_runtime_parity` 0 未接；真机 CDP 在 ready 本机复验 readiness=ready、事实卡 6/3/2/1；不新增同步 IPC、不引入 Python 运行时、不触碰既有脏文件。
+- 具体改动：
+  1. `hosts/desktop/features/content_studio.js`：新增 `classifyReadiness`、`llmGapKeys`、`wxGapKeys`、`loadReadiness`；模型/公众号状态调用加 1.2s 超时兜底，避免首启接口未就绪时挂在加载态；`renderSetup` 渲染首启配置卡、缺项清单、dry-run 提示、主 CTA 与刷新键；模型缺失点 `#model-entry`，公众号缺失点 `#app-rail-apps`/`#connect-apps-btn`，无稿件走 `startWriting()`；状态导出到 `window.__bitbotContentStudio.state().readiness`。
+  2. `hosts/desktop/features/content_studio.css`：新增 `.cs-setup / .cs-setup-card / .cs-setup-title / .cs-setup-desc / .cs-setup-gaps / .cs-setup-gap / .cs-setup-actions / .cs-setup-note` 样式，复用主题 token，保持工作台卡片圆角、行距与窄屏可读。
+  3. `hosts/desktop/i18n_dict.js`：zh-CN/zh-TW/en 三语补齐首启标题、说明、动作、缺项、dry-run、隐私口径等 22 个新键；en 词条不含中文。
+  4. `hosts/desktop/index.html`：工作台模块与样式缓存版本升到 `20261219c`，避免 ESM/CSS 旧缓存挡住本轮渲染层改动。
+  5. `scripts/prove_content_workbench.js`：新增 B113，钉住 `llmStatus`/`wx.status` 只读调用、readiness 分类、配置卡动作、样式、三语键与不回显密钥。
+  6. `scripts/prove_runtime_parity.js`：`wx.status` 归壳说明为“公众号配置/能力状态读本机 env 与连接 vault；服务端不持有桌面壳配置，密钥只回掩码视图”，消除新增调用点的未接归属。
+  7. 真机 UX/UI 复验：CDP 刷新渲染层后等待首启异步加载完成；`readiness.state=ready`、`gaps=[]`、事实卡为 6 已进微信草稿箱 / 3 本机已排版 / 2 本周已发布 / 1 阅读样本；ready 态不渲染首启配置卡。首轮短轮询曾读到 `readiness=null`，原因是首启接口/看板异步尚未返回，延迟后复现为 ready；该竞态已由 1.2s 超时兜底收敛。
+- 验证：
+  - `node scripts/eval_wechat.js --all`：EVAL PASS；public 20/20、heldback 5/5。
+  - `node scripts/harness_audit.js`：PASS=47 FAIL=0。
+  - `node scripts/check_harness.js`：PASS=128 FAIL=0。
+  - `PATH="$HOME/.moon/bin:$PATH" moon test`：460/460 通过。
+  - `node scripts/prove_copy_contract.js`：PASS=16 FAIL=0。
+  - `node scripts/prove_content_workbench.js`：pass=153 fail=0（B113 通过）。
+  - `node scripts/prove_runtime_parity.js`：PASS=15 FAIL=0，未接调用点 0。
+  - `PATH="$HOME/.moon/bin:$PATH" node scripts/gate.js --all`：69/69 条门禁通过。
+  - `prove_app_identity` 36/0；`prove_desktop_start` 12/0；`prove_architecture_health` 22/1，唯一红项仍是既有 `hosts/desktop/app_main.js` 行数超基线，本轮未碰。
+- 未完成 / 失败如实记录：
+  - 本轮只接了 readiness 分类与配置卡；模型 Key、公众号 AppID/Secret 仍需复用既有设置/连接表单完成填写，尚未在工作台内做两步内联配置；缺模型/缺公众号/无稿件三态还没用临时空数据根夹具逐条真机复验。
+  - 配置卡动作当前跳到既有模型入口与连接应用入口；如果入口在精简外壳下隐藏，下一轮需要补直接可达的模型/连接入口，不能只依赖隐藏弹层里的按钮。
+  - 工作台模块仍有部分旧展示文案通过 `el(..., "中文")` 拼接，残留三语债务已在 P2 backlog。
+  - 既有 `app_main.js` 行数红项未拆；`data/`、`site/`、其他桌面脏文件仍按边界未暂存、未提交。
+- 下一轮建议：176c 做首启三态空数据根夹具与 CDP 复验：构造缺模型、缺公众号、无稿件三条真实链路，确认卡片文案、缺项、主 CTA 与跳转；再补工作台内两步配置入口或明确引导到既有设置页。随后回到发布闭环：草稿箱 → 复制正文 → 后台发表 → 回执/阅读回填联动。

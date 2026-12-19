@@ -23,6 +23,7 @@
     selectedId: "",
     detailSeq: 0,
     statusTimer: 0,
+    readiness: null,
   };
 
   function el(tag, cls, text) {
@@ -77,6 +78,50 @@
   function inventoryOf(board) {
     if (hb && typeof hb.pendingInventory === "function") return hb.pendingInventory(board || {});
     return { ok: true, total: 0, pending: [], items: [], draft_box: 0, local_ready: 0, broken: 0, writing: 0, published: 0, removed: 0, summary: "" };
+  }
+
+  function llmGapKeys(llm) {
+    const gaps = [];
+    if (!llm || llm.ok === false) return ["llm_status"];
+    if (!llm.key_configured) gaps.push("llm_key");
+    if (!llm.provider_id) gaps.push("llm_provider");
+    if (!llm.model) gaps.push("llm_model");
+    return gaps;
+  }
+
+  function wxGapKeys(wx) {
+    const cfg = (wx && wx.config) || {};
+    const gaps = [];
+    if (!wx || wx.ok === false) return ["wx_status"];
+    if (!cfg.appid_set) gaps.push("wx_appid");
+    if (!cfg.secret_set) gaps.push("wx_secret");
+    return gaps;
+  }
+
+  function classifyReadiness(llm, wx, inv) {
+    const rows = ((inv && inv.items) || []).filter((x) => x.state !== "removed");
+    const llmOk = llm && llm.ok !== false && llm.key_configured && llm.provider_id && llm.model;
+    const wxOk = wx && wx.ok !== false && wx.config && wx.config.appid_set && wx.config.secret_set;
+    if (!llmOk) return { state: "setup-model", gaps: llmGapKeys(llm), dryRun: Boolean(wx && wx.config && wx.config.dry_run), ready: false };
+    if (!wxOk) return { state: "setup-channel", gaps: wxGapKeys(wx), dryRun: Boolean(wx && wx.config && wx.config.dry_run), ready: false };
+    if (!rows.length) return { state: "empty-content", gaps: ["content_empty"], dryRun: Boolean(wx && wx.config && wx.config.dry_run), ready: false };
+    return { state: "ready", gaps: [], dryRun: Boolean(wx && wx.config && wx.config.dry_run), ready: true };
+  }
+
+  async function callWithTimeout(fn, ms) {
+    if (typeof fn !== "function") return { ok: false, error: "unavailable" };
+    return Promise.race([
+      Promise.resolve(fn()).catch((_) => ({ ok: false, error: "unavailable" })),
+      new Promise((resolve) => setTimeout(() => resolve({ ok: false, error: "timeout" }), ms)),
+    ]);
+  }
+
+  async function loadReadiness() {
+    const llm = await callWithTimeout(window.bitbot && typeof window.bitbot.llmStatus === "function" ? () => window.bitbot.llmStatus() : null, 1200);
+    const wx = await callWithTimeout(window.bitbot && window.bitbot.wx && typeof window.bitbot.wx.status === "function" ? () => window.bitbot.wx.status() : null, 1200);
+    state.readiness = classifyReadiness(llm, wx, state.inv);
+    state.readiness.raw = { llm: llm && { ok: llm.ok, provider_id: llm.provider_id, model: llm.model, key_configured: llm.key_configured }, wx: wx && { ok: wx.ok, config: wx.config } };
+    return state.readiness;
   }
 
   /* ---------- modal shell ---------- */
@@ -173,11 +218,11 @@
     if (!board || board.ok === false) {
       state.board = null;
       state.inv = null;
-      render();
-      return;
+    } else {
+      state.board = board;
+      state.inv = inventoryOf(board);
     }
-    state.board = board;
-    state.inv = inventoryOf(board);
+    await loadReadiness();
     render();
   }
 
@@ -210,16 +255,76 @@
     if (!body) return;
     syncTabs();
     clear(body);
-    if (!state.board || !state.inv) {
-      const empty = el("div", "cs-empty");
-      empty.appendChild(el("div", "cs-empty-t", "现在读不到内容进度"));
-      empty.appendChild(el("div", "cs-empty-d", "先在「连接应用」里把公众号接上，或点右上角「刷新」重试。"));
-      body.appendChild(empty);
+    if (!state.board || !state.inv || !state.readiness || !state.readiness.ready) {
+      renderSetup(body);
       return;
     }
     if (state.tab === "articles") renderArticles(body);
     else if (state.tab === "drafts") renderDrafts(body);
     else renderToday(body);
+  }
+
+  function setupGapLabel(key) {
+    const map = {
+      llm_status: "csSetupGapStatus",
+      llm_key: "csSetupGapLlmKey",
+      llm_provider: "csSetupGapLlmProvider",
+      llm_model: "csSetupGapLlmModel",
+      wx_status: "csSetupGapStatus",
+      wx_appid: "csSetupGapWxAppid",
+      wx_secret: "csSetupGapWxSecret",
+      content_empty: "csSetupGapContentEmpty",
+    };
+    return T(map[key] || "csSetupGapStatus");
+  }
+
+  function setupPrimaryAction() {
+    const r = state.readiness;
+    if (!r) return;
+    if (r.state === "setup-model") {
+      close();
+      setTimeout(() => { const btn = document.querySelector("#model-entry"); if (btn) btn.click(); }, 120);
+    } else if (r.state === "setup-channel") {
+      close();
+      setTimeout(() => { const btn = document.querySelector("#app-rail-apps") || document.querySelector("#connect-apps-btn"); if (btn) btn.click(); }, 120);
+    } else if (r.state === "empty-content") {
+      startWriting();
+    }
+  }
+
+  function renderSetup(body) {
+    const r = state.readiness || { state: "setup-model", gaps: ["llm_status"], dryRun: false };
+    const copy = {
+      "setup-model": ["csSetupModelTitle", "csSetupModelDesc"],
+      "setup-channel": ["csSetupChannelTitle", "csSetupChannelDesc"],
+      "empty-content": ["csSetupEmptyTitle", "csSetupEmptyDesc"],
+    }[r.state] || ["csSetupUnavailableTitle", "csSetupUnavailableDesc"];
+    const wrap = el("div", "cs-setup");
+    const card = el("section", "cs-setup-card");
+    card.appendChild(el("div", "cs-eyebrow", T("csSetupEyebrow")));
+    card.appendChild(el("h1", "cs-setup-title", T(copy[0])));
+    card.appendChild(el("p", "cs-setup-desc", T(copy[1])));
+    const gaps = el("ul", "cs-setup-gaps");
+    for (const g of r.gaps || []) gaps.appendChild(el("li", "cs-setup-gap", setupGapLabel(g)));
+    if (r.dryRun) gaps.appendChild(el("li", "cs-setup-gap", T("csSetupDryRun")));
+    card.appendChild(gaps);
+    const acts = el("div", "cs-actions cs-setup-actions");
+    const primary = el("button", "cs-btn cs-btn-primary", T({
+      "setup-model": "csSetupModelAction",
+      "setup-channel": "csSetupChannelAction",
+      "empty-content": "csTodayWrite",
+    }[r.state] || "csRefresh"));
+    primary.type = "button";
+    primary.addEventListener("click", setupPrimaryAction);
+    const refresh = el("button", "cs-btn", T("csRefresh"));
+    refresh.type = "button";
+    refresh.addEventListener("click", () => loadAndRender(true));
+    acts.appendChild(primary);
+    acts.appendChild(refresh);
+    card.appendChild(acts);
+    card.appendChild(el("div", "cs-setup-note", T("csSetupNote")));
+    wrap.appendChild(card);
+    body.appendChild(wrap);
   }
 
   /* ---------- 今天 ---------- */
@@ -758,7 +863,7 @@
     open: openStudio,
     close,
     refresh: () => loadAndRender(true),
-    state: () => ({ open: state.open, tab: state.tab, selectedId: state.selectedId, inv: state.inv }),
+    state: () => ({ open: state.open, tab: state.tab, selectedId: state.selectedId, inv: state.inv, readiness: state.readiness }),
   };
   window.__bbOpenContentStudio = openStudio;
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => { setTimeout(maybeBootOpen, 0); });

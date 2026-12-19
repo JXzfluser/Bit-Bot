@@ -1767,6 +1767,36 @@ function cdpUp() {
   }
 }
 
+/* ── B113 · 首启配置空态（第 176 轮）────────────────────────── */
+{
+  /* 规格见 docs/product/first-run-setup-spec.md：模型 → 公众号 → 无稿件三态。
+     这里钉住：工作台会只读拉 llmStatus / wx.status，按真实状态渲染配置卡；
+     卡片不回显密钥，动作只复用既有模型入口 / 连接应用入口 / 写下一篇。 */
+  const html = readUiSource(REPO);
+  const studio = fs.readFileSync(path.join(REPO, "hosts/desktop/features/content_studio.js"), "utf8");
+  const setupCss = fs.readFileSync(path.join(REPO, "hosts/desktop/features/content_studio.css"), "utf8");
+  const dict = fs.readFileSync(path.join(REPO, "hosts/desktop/i18n_dict.js"), "utf8");
+  const wired = /llmStatus\(\)/.test(studio) && /window\.bitbot\.wx\.status/.test(studio)
+    && /classifyReadiness\(llm, wx, inv\)/.test(studio) && /renderSetup\(body\)/.test(studio)
+    && /setupPrimaryAction\(\)/.test(studio);
+  const actions = /#model-entry/.test(studio) && /#app-rail-apps|#connect-apps-btn/.test(studio)
+    && /startWriting\(\)/.test(studio);
+  const style = /\.cs-setup-card\b/.test(setupCss) && /\.cs-setup-title\b/.test(setupCss)
+    && /\.cs-setup-gap\b/.test(setupCss);
+  const keys = [
+    "csSetupEyebrow", "csSetupModelTitle", "csSetupModelAction", "csSetupChannelTitle",
+    "csSetupChannelAction", "csSetupEmptyTitle", "csSetupUnavailableTitle", "csSetupNote",
+    "csSetupGapLlmKey", "csSetupGapWxAppid", "csSetupGapWxSecret", "csSetupGapContentEmpty",
+  ];
+  const dictReady = keys.every((k) => (dict.match(new RegExp(k + ":", "g")) || []).length === 3);
+  const noSecret = !/api[_-]?secret|appsecret|token=/.test(studio.toLowerCase());
+  if (wired && actions && style && dictReady && noSecret) {
+    ok("B113 首启配置空态接线齐：只读模型/公众号状态，模型/公众号/无稿件三态卡片，入口复用既有按钮，三语键齐全");
+  } else {
+    bad("B113", JSON.stringify({ wired, actions, style, dictReady, noSecret, missingKeys: keys.filter((k) => !(dict.match(new RegExp(k + ":", "g")) || []).length === 3) }));
+  }
+}
+
 console.log(`prove_content_workbench pass=${pass} fail=${fail}`);
   process.exit(fail ? 1 : 0);
 })().catch((e) => {
