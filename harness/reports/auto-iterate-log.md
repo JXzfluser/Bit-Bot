@@ -6200,3 +6200,85 @@ check_harness            128/0
   - 模型 Key、公众号 AppID/Secret 仍复用既有设置/连接表单，工作台内两步内联配置尚未落地；模型入口在精简外壳下的直接可达性未真机验证。
   - 工作台残留 `el(..., "中文")` 三语债务保留在 P2 backlog；既有 `app_main.js` AH-05 行数红项未拆；`data/`、`site/`、其他桌面脏文件按边界未暂存、未提交。
 - 下一轮建议：优先做隔离数据根 CDP 五态复验：先补临时数据根启动脚本或夹具，再逐条核验缺模型/缺公众号/无稿件/dry-run/40164 的卡片标题、说明、主 CTA、次按钮与入口可达性；若已有稿件 40164 用户容易忽略，再在今天屏补一条非打断式琥珀提示。
+
+## 第 182 轮：已有稿件受限提示上屏
+
+- 上一轮完成情况：`5f1fae9c` 已把 dry-run / 40164 受限条件接入桌面 readiness 分类与空态卡片，本地提交未 push。
+- 当前最大阻塞：模型/公众号/无稿件/dry-run/40164 五条真实 Electron 干净启动链路仍需隔离数据根 CDP 复验；工作台内两步内联配置尚未落地。
+- 本轮目标：补齐已有稿件路径的非打断式受限提示，让 40164 / dry-run 不再只留在内部 readiness 标记里，同时保持交接主链路与主推稿不变。
+
+### 产品判断与需求评审
+
+仓库内未定位到同名 `cc-thinking-skills` 文件；本轮基于 facts、decisions、ROADMAP、backlog、第 181 轮日志、UI 合同证据与真实 CDP 读数做产品评审。
+
+候选需求排序：
+
+1. **已有稿件受限提示（本轮选中）**：用户价值高——当前真实板 16 篇稿件，`wx.status()` 返回 40164、`can_draft=false`，若只看交接稿容易忽略 Bot 暂不能直接推箱；证据强——第 181 轮未完成项已明确记录；成本低——改动集中在既有工作台渲染、字典、CSS 与审计脚本；风险低——不新增 IPC、不碰启动编译路径、不引入 Python；可验证——B114 VM 夹具 + B117 静态合同 + 当前真机只读探针。
+2. **隔离数据根 CDP 五态复验**：用户价值高，但成本与不确定性更高，需要临时数据根启动链路、页面隔离与五条状态逐条核对；列为下一轮最优先。
+3. **两步内联配置**：用户价值高，但涉及表单、模型入口与连接入口可达性，本轮风险偏高，暂缓以免扩大技术债。
+
+验收标准：
+
+- 已有稿件且 `restricted=true` 时，今天屏顶部出现受限提示条；交接主 CTA、主推稿与草稿箱链路不被替换。
+- `dry_run` / `ip_whitelist` / `blocked` 三类条件分别说人话；用户可见文案不回显 `errcode`、凭证或内部路径。
+- 三语词条齐全；提示条使用琥珀色语义样式；窄窗纵向堆叠。
+- 确定性回归覆盖：ready 不出现提示，40164 已有稿件出现提示且条件/文案/次按钮正确。
+
+### 任务拆分与改动
+
+- 目标：在今天屏消费 `readiness.restricted`，补非打断式提示条。
+- 输入：`classifyReadiness()` 输出的 `state`、`condition`、`restricted`；既有 `#app-rail-apps` / `#connect-apps-btn` 连接入口。
+- 输出路径：
+  - `hosts/desktop/features/content_studio.js`：新增 `restrictedNotice(r)`；`renderToday()` 在推荐稿前挂载提示条；`debug` 暴露 `restrictedNotice` 供夹具断言。
+  - `hosts/desktop/features/content_studio.css`：新增 `.cs-restricted-note`、`.cs-restricted-dot`、`.cs-restricted-body`、`.cs-restricted-title`、`.cs-restricted-text`、`.cs-restricted-btn`；窄窗纵向堆叠。
+  - `hosts/desktop/i18n_dict.js`：补 `csTodayRestrictedTitle`、`csTodayRestrictedDry`、`csTodayRestrictedIp`、`csTodayRestrictedBlocked` 的 zh-CN / zh-TW / en 词条。
+  - `scripts/first_run_setup_audit.js`：新增 `today_restricted_notice` 接线判定与 `today-restricted` 合同行；轮次更新为 182。
+  - `scripts/prove_content_workbench.js`：B114 断言提示条被消费、ready 不出现；B117 更新为七行静态接线齐。
+  - `harness/reports/2026-12-19-first-run-ui-contract.json`：重新生成合同证据。
+  - `docs/product/first-run-setup-spec.md`：补已有稿件受限提示规格与第 182 轮记录。
+  - `harness/reports/auto-iterate-backlog.md`：P0 首启引导条目更新为 `182a` 已完成。
+- 边界：不新增同步 IPC；不修改 `bootBanner()` / `warmKernel()`；不碰 `app_main.js`；不暂存 `data/`、`site/` 与既有历史脏文件。
+
+### 验证结果
+
+| 门禁 | 结果 |
+| --- | --- |
+| `node scripts/eval_wechat.js --all` | EVAL PASS；public 20/20，heldback 5/5 |
+| `node scripts/harness_audit.js` | PASS=47，FAIL=0 |
+| `node scripts/check_harness.js` | PASS=128，FAIL=0 |
+| `node scripts/prove_copy_contract.js` | PASS=16，FAIL=0；三语各 2265 键，en 无中文 |
+| `node scripts/prove_content_workbench.js` | pass=157，fail=0；含 B114 / B117 更新 |
+| `node scripts/prove_runtime_parity.js` | PASS=15，FAIL=0；未接调用点 0 |
+| `PATH="$HOME/.moon/bin:$PATH" moon test` | 460/460 通过 |
+| `PATH="$HOME/.moon/bin:$PATH" node scripts/gate.js --all` | OK 69/69 |
+| `node scripts/prove_app_identity.js` | PASS=36，FAIL=0 |
+| `node scripts/prove_desktop_start.js` | PASS=12，FAIL=0 |
+| `node scripts/prove_architecture_health.js` | PASS=22，FAIL=1；唯一失败为既有 AH-05：`hosts/desktop/app_main.js` 25982 > 25932，本轮未碰该文件 |
+
+真机只读 CDP 探针（`http://127.0.0.1:9333`，当前页面 `bitbot://app/desktop/index.html`）：
+
+-  readiness：`state=ready`、`condition=ip_whitelist`、`restricted=true`、`ready=true`、`gaps=[]`。
+- 公众号：`ok=true`、`errcode=40164`、`can_draft=false`；板 `ok=true`、16 篇稿件。
+- 今天屏 DOM：`.cs-restricted-note.is-ip_whitelist` 已上屏；提示文案为「连接受限 / Bot 暂不能直接推箱；已有草稿仍可在公众号后台手动发表，白名单只是可选加速。」；次按钮为「检查连接设置」。
+- 该结果只证明当前 40164 + 已有稿件路径；dry-run / blocked 已有稿件提示与五条干净启动链路仍待隔离夹具 CDP 复验。
+
+### 产物路径
+
+- 代码：`hosts/desktop/features/content_studio.js`、`hosts/desktop/features/content_studio.css`、`hosts/desktop/i18n_dict.js`
+- 测试/审计：`scripts/prove_content_workbench.js`、`scripts/first_run_setup_audit.js`
+- 证据：`harness/reports/2026-12-19-first-run-ui-contract.json`
+- 规格/台账：`docs/product/first-run-setup-spec.md`、`harness/reports/auto-iterate-backlog.md`、`harness/reports/auto-iterate-log.md`
+
+### 未完成项
+
+- 临时数据根 Electron CDP 复验缺模型、缺公众号、无稿件、dry-run、40164 五条状态卡、主 CTA、次按钮与入口跳转。
+- dry-run 与 blocked 已有稿件提示尚未在隔离夹具/真机链路逐条核验；当前真机只复现了 40164。
+- 模型 Key、公众号 AppID/Secret 仍走既有设置/连接表单；工作台内两步内联配置未落地。
+- 既有 `app_main.js` AH-05 巨型文件红项未拆；工作台残留 `el(..., "中文")` 三语债务保留在 P2。
+- `data/`、`site/`、其他桌面脏文件、未跟踪脚本与共享模块未纳入本轮提交。
+
+### 下一轮建议
+
+1. 优先补隔离数据根启动/夹具脚本，做五态 CDP 逐条验收，避免把静态源码合同当成用户已看到的真实链路。
+2. 若五态复验通过，再评估工作台内两步内联配置；先确认模型入口与连接入口在精简外壳下直接可达。
+3. 继续保留发布闭环主线：草稿箱 → 复制正文 → 后台发表 → 回执/阅读回填联动；本轮没有新增真实发表或回填动作。

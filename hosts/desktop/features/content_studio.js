@@ -387,12 +387,40 @@
   }
 
   /* ---------- 今天 ---------- */
+  function restrictedNotice(r) {
+    if (!r || !r.restricted || r.state !== "ready") return null;
+    const condition = r.condition === "dry_run" ? "dry_run" : r.condition === "ip_whitelist" ? "ip_whitelist" : "blocked";
+    const textKey = condition === "dry_run" ? "csTodayRestrictedDry"
+      : condition === "ip_whitelist" ? "csTodayRestrictedIp" : "csTodayRestrictedBlocked";
+    const box = el("aside", "cs-restricted-note is-" + condition);
+    box.dataset.condition = condition;
+    const dot = el("span", "cs-restricted-dot");
+    const body = el("div", "cs-restricted-body");
+    body.appendChild(el("div", "cs-restricted-title", T("csTodayRestrictedTitle")));
+    body.appendChild(el("div", "cs-restricted-text", T(textKey)));
+    box.appendChild(dot);
+    box.appendChild(body);
+    const secondary = el("button", "cs-btn cs-restricted-btn", T("csSetupCheckConnection"));
+    secondary.type = "button";
+    secondary.addEventListener("click", () => {
+      close();
+      setTimeout(() => {
+        const btn = document.querySelector("#app-rail-apps") || document.querySelector("#connect-apps-btn");
+        if (btn) btn.click();
+      }, 120);
+    });
+    box.appendChild(secondary);
+    return box;
+  }
+
   function renderToday(body) {
     const board = state.board;
     const inv = state.inv;
     const north = board.north && typeof board.north === "object" ? board.north : {};
     const handoff = hb && typeof hb.publishHandoff === "function" ? hb.publishHandoff(board) : null;
     const wrap = el("div", "cs-today");
+    const notice = restrictedNotice(state.readiness);
+    if (notice) wrap.appendChild(notice);
 
     const hero = el("section", "cs-hero");
     hero.appendChild(el("div", "cs-eyebrow", "今天"));
@@ -923,7 +951,7 @@
     close,
     refresh: () => loadAndRender(true),
     state: () => ({ open: state.open, tab: state.tab, selectedId: state.selectedId, inv: state.inv, readiness: state.readiness }),
-    debug: { classifyReadiness, llmGapKeys, wxGapKeys, channelCondition },
+    debug: { classifyReadiness, llmGapKeys, wxGapKeys, channelCondition, restrictedNotice },
   };
   window.__bbOpenContentStudio = openStudio;
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => { setTimeout(maybeBootOpen, 0); });

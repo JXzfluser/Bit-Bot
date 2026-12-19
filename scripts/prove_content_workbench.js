@@ -1883,13 +1883,20 @@ function cdpUp() {
     const ipOk = ip.state === "channel-ip" && ip.restricted === true && ip.condition === "ip_whitelist"
       && ip.gaps.includes("ip_whitelist") && ip.ready === false;
     const ipReadyOk = ipReady.state === "ready" && ipReady.restricted === true && ipReady.ready === true;
-    const serialized = JSON.stringify({ modelFirst, channel, empty, ready, unavailable, dry, ip, ipReady });
+    const ipNotice = studio.debug.restrictedNotice ? studio.debug.restrictedNotice(ipReady) : null;
+    const readyNotice = studio.debug.restrictedNotice ? studio.debug.restrictedNotice(ready) : "missing";
+    const noticeOk = ipNotice && ipNotice.dataset.condition === "ip_whitelist"
+      && /cs-restricted-note/.test(ipNotice.className)
+      && ipNotice.children[1].children[1].textContent === "csTodayRestrictedIp"
+      && ipNotice.children[2].textContent === "csSetupCheckConnection"
+      && readyNotice === null;
+    const serialized = JSON.stringify({ modelFirst, channel, empty, ready, unavailable, dry, ip, ipReady, ipNotice, readyNotice });
     const noSecret = !/appsecret|token=|"secret"\s*:|"secretValue"\s*:/i.test(serialized);
 
-    if (modelOk && channelOk && emptyOk && readyOk && unavailableOk && dryOk && ipOk && ipReadyOk && noSecret) {
-      ok("B114 首启 readiness 夹具覆盖模型/公众号/无稿件/ready/看板不可用/dry-run/40164；模型优先于公众号，受限状态不回显密钥");
+    if (modelOk && channelOk && emptyOk && readyOk && unavailableOk && dryOk && ipOk && ipReadyOk && noticeOk && noSecret) {
+      ok("B114 首启 readiness 夹具覆盖模型/公众号/无稿件/ready/看板不可用/dry-run/40164；已有稿件受限提示被消费，模型优先于公众号，受限状态不回显密钥");
     } else {
-      bad("B114", JSON.stringify({ modelFirst, channel, empty, ready, unavailable, dry, ip, ipReady, noSecret }));
+      bad("B114", JSON.stringify({ modelFirst, channel, empty, ready, unavailable, dry, ip, ipReady, noticeOk, noSecret }));
     }
   }
 }
@@ -1992,22 +1999,26 @@ function cdpUp() {
   try { contract = JSON.parse(r.stdout); } catch (err) { contract = { error: String(err), stderr: r.stderr }; }
 
   const byId = Object.fromEntries((contract.rows || []).map((row) => [row.id, row]));
-  const wiredRows = ["setup-model", "setup-channel", "empty-content", "unavailable", "channel-dry", "channel-ip"]
+  const wiredRows = ["setup-model", "setup-channel", "empty-content", "unavailable", "channel-dry", "channel-ip", "today-restricted"]
     .map((id) => byId[id])
     .every((row) => row && row.source_status === "wired" && row.reachability === "needs-cdp");
   const dryRow = byId["channel-dry"];
   const ipRow = byId["channel-ip"];
+  const todayRow = byId["today-restricted"];
   const restrictedConsumed = contract.desktop_wiring
     && contract.desktop_wiring.condition_consumed === true
     && contract.desktop_wiring.restricted_consumed === true
-    && contract.desktop_wiring.ip_whitelist_consumed === true;
+    && contract.desktop_wiring.ip_whitelist_consumed === true
+    && contract.desktop_wiring.today_restricted_notice === true;
   const restrictedContractOk = dryRow && dryRow.evidence && dryRow.evidence.copy_keys && dryRow.evidence.style === true
     && ipRow && ipRow.evidence && ipRow.evidence.copy_keys && ipRow.evidence.style === true
+    && todayRow && todayRow.evidence && todayRow.evidence.notice === "cs-restricted-note"
+    && todayRow.evidence.copy_keys && todayRow.evidence.style === true
     && restrictedConsumed;
   const noSecret = !/appsecret|token=|"secret"\s*:|"secretValue"\s*:|wx[0-9a-f]{16,}/i.test(JSON.stringify(contract));
 
   if (wiredRows && restrictedContractOk && contract.dict_ready === true && noSecret) {
-    ok("B117 首启 UI 合同：模型/公众号/无稿件/不可用/dry-run/40164 静态接线齐；CDP 干净启动可达性仍待复验");
+    ok("B117 首启 UI 合同：模型/公众号/无稿件/不可用/dry-run/40164/已有稿件受限提示静态接线齐；CDP 干净启动可达性仍待复验");
   } else {
     bad("B117", JSON.stringify({ wiredRows, restrictedContractOk, dictReady: contract.dict_ready, noSecret, contract }));
   }

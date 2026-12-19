@@ -97,6 +97,19 @@
 .cs-setup-actions { margin-top: 18px; }
 .cs-setup-note { margin-top: 14px; font-size: 12px; line-height: 1.6; color: var(--muted); }
 
+/* ---- 已有稿件：通道受限非打断提示 ---- */
+.cs-restricted-note {
+  display: flex; align-items: flex-start; gap: 10px;
+  padding: 12px 14px; border: 1px solid rgba(160, 105, 0, 0.3);
+  border-radius: var(--radius-xl, 12px);
+  background: rgba(160, 105, 0, 0.06);
+}
+.cs-restricted-dot { flex: 0 0 auto; width: 8px; height: 8px; margin-top: 6px; border-radius: 50%; background: #a06900; }
+.cs-restricted-body { flex: 1 1 auto; min-width: 0; }
+.cs-restricted-title { font-size: 12px; font-weight: 700; color: #8a5a00; margin-bottom: 3px; }
+.cs-restricted-text { font-size: 13px; line-height: 1.6; color: var(--muted); }
+.cs-restricted-btn { flex: 0 0 auto; height: 30px; margin-left: auto; }
+
 /* ---- buttons / chips ---- */
 .cs-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; margin-top: 14px; }
 .cs-btn {
@@ -233,6 +246,8 @@
   .cs-draft-row { flex-direction: column; align-items: stretch; }
   .cs-draft-acts { justify-content: flex-start; }
   .cs-read-input { width: 100%; }
+  .cs-restricted-note { flex-direction: column; align-items: stretch; }
+  .cs-restricted-btn { margin-left: 0; width: 100%; }
   .cs-setup-actions { flex-direction: column; align-items: stretch; }
   .cs-setup-actions .cs-btn { width: 100%; }
 }

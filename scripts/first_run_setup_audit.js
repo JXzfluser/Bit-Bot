@@ -241,6 +241,7 @@ function buildUiContract() {
     restricted_consumed: /\brestricted\b/.test(studio),
     ip_whitelist_consumed: /ip_whitelist/.test(studio),
     dry_run_flag: /dryRun/.test(studio),
+    today_restricted_notice: /restrictedNotice|cs-restricted-note/.test(studio) && /\.cs-restricted-note\b/.test(css),
   };
 
   const copyKeys = [
@@ -251,6 +252,7 @@ function buildUiContract() {
     "csSetupDryTitle", "csSetupDryDesc", "csSetupIpTitle", "csSetupIpDesc",
     "csSetupIpGap", "csSetupCheckConnection", "csSetupRestrictedTitle",
     "csSetupRestrictedDesc", "csSetupRestrictedGap",
+    "csTodayRestrictedTitle", "csTodayRestrictedDry", "csTodayRestrictedIp", "csTodayRestrictedBlocked",
   ];
   const dictReady = copyKeys.every((k) => dict.includes(`${k}:`));
   const restrictedWired = markers.condition_consumed && markers.restricted_consumed;
@@ -335,15 +337,29 @@ function buildUiContract() {
         style: /\.cs-setup-card\.is-restricted\b/.test(css),
       },
     },
+    {
+      id: "today-restricted",
+      expected_primary: "看交接稿",
+      expected_secondary: "检查连接设置",
+      source_status: markers.today_restricted_notice && dictReady ? "wired" : "partial",
+      reachability: "needs-cdp",
+      evidence: {
+        condition: "dry_run / ip_whitelist / blocked",
+        notice: "cs-restricted-note",
+        copy_keys: ["csTodayRestrictedTitle", "csTodayRestrictedDry", "csTodayRestrictedIp", "csTodayRestrictedBlocked"],
+        style: /\.cs-restricted-note\b/.test(css),
+      },
+    },
   ];
 
   const blockers = [
-    "dry-run 与 40164 受限卡已在源码接线；隔离数据根 Electron CDP 仍需逐条复验真实启动、卡片文案、主 CTA 与次按钮跳转。",
+    "dry-run 与 40164 空态受限卡已在源码接线；隔离数据根 Electron CDP 仍需逐条复验真实启动、卡片文案、主 CTA 与次按钮跳转。",
+    "已有稿件受限提示已在今天屏源码接线；真实 40164 / dry-run 页面的提示层级、文案与连接入口仍待 CDP 复验。",
     "模型/公众号/无稿件/不可用动作已有静态选择器，但隔离数据根 Electron CDP 可达性、卡片文案与输入框预填尚未逐条复验。",
   ];
 
   return {
-    round: 181,
+    round: 182,
     audited_at: new Date().toISOString(),
     audit: "first-run-ui-contract",
     sources: {
