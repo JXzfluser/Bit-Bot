@@ -7572,3 +7572,57 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 1）A18 续：右抽屉模型中心 / 广场与设置面板头部 Sand 化 + `e2e_modal_computed.mjs` 断言更新。
 2）把 `BOT_STATE` / 需求台动作文案纳入三语（`issue_card.js` 输出 `key` 由 renderer 按当前语言翻）——补齐英文界面下状态中英混排。
 3）内容工作台内部卡片 token 对齐；豆包式对话壳交互规格（先文档后实现）。
+
+---
+
+## 第 210 轮（2026-12-19）A24：侧栏「＋」从扇出圆盘改回 BotArk 紧凑弹出菜单（A22 重做）
+
+- 上一轮完成情况：第 209 轮（`06aa6c03`）A23 需求台 Sand 化 + 用途说清完成，gate 69/70。
+- 当前最大阻塞：用户反馈「顶部的 + 按钮 扇出 看着很突兀哦，用 skill 思考下设计和布局会更好呢」。复盘第 208 轮扇出圆盘：四分之一圆盘底板 r112 白面压在 `#f5f5f5` 侧栏上，盖住搜索框与图标段控，硬边 + 投影与侧栏平面感冲突；纯图标必须悬停才知含义；3 枚圆钮散在弧上留白不均。
+- 本轮目标：按 botark-design Skill 的 Menu / Popover 与组件配方重做「＋」菜单 —— 贴在按钮正下方、右缘对齐、图标 + 文案行，去掉圆盘底板；保留原按钮与原 click 监听、保留去「再看一次新手引导」。
+
+### 需求评审（产品经理视角）
+- 候选 A（选中，A24）：BotArk 紧凑弹出菜单（188 宽、r14、surface + 0.5px hairline-strong + shadow-composer、34 高行 ×3：16px 线性图标 + 13px/500 文案，r9 hover tint；从右上角 scale .96 / translateY(-4px) 弹簧 280ms 进场、项错峰 22ms；↑/↓/Home/End 键盘导航；Esc 关闭后焦点回「＋」）。
+- 候选 B（未选）：保留圆盘但缩小半径/降投影 —— 仍然要覆盖相邻控件且纯图标缺文案，治标不治本。
+- 候选 C（未选）：像 BotArk 一样「＋」直接新建 Bot 不弹菜单 —— BitBot 的「＋」要承载 3 个动作（对话/群聊/Bot），直接触发会丢入口。
+- 架构评审：仍只改 `botark_newmenu.js/.css` 两个独立 feature；不动 `app_main.js`；颜色/阴影/弹簧全走 `--ark-*` token；文案仍挂在带 `data-i18n` 的 `.ark-nm-lb` 上（i18n sweep 只刷文案节点，不会冲掉图标）。
+
+### 任务拆分与改动
+- `hosts/desktop/features/botark_newmenu.js`（重写）：
+  - 删掉 POS/SIZE/`--ark-nm-lx/ly` 弧线排布与 `.ark-nm-tip` 悬停提示；`applyAnchor` 写 `--ark-nm-x` = `#sess-new` 右缘、`--ark-nm-y` = 按钮底 + 6；
+  - 每项改 `<svg 16> + .ark-nm-lb`（`.ark-nm-lb` 带原 `data-i18n`，`aria-label` 同步）；
+  - 新增 `wireKeys`：菜单内 ↑/↓ 循环、Home/End 跳首尾，`preventDefault`；
+  - 窗口级 `keydown` 捕获记 `__arkEscClose`：app_main 的 document 捕获先藏菜单后 activeElement 已回 body，靠标记把焦点送回 `#sess-new`；鼠标点外部关闭不动焦点；
+  - 保留 MutationObserver（hidden/style）、800ms 轮询、`bitbot:lang` 同步标签与 `#sess-new` title。
+- `hosts/desktop/features/botark_newmenu.css`（重写，约 120 行）：
+  - `#sess-new-menu.ark-nm-stage`：`left: calc(var(--ark-nm-x) - 188px)`、`top: var(--ark-nm-y)`、宽 188、padding 4、r14、`--ark-surface`、0.5px `--ark-hairline-strong`、`--ark-shadow-composer`、`transform-origin: 100% 0`；关态 `opacity 0 / translateY(-4px) / scale .96 / pointer-events none`，`.is-open` 上屏；
+  - 行 `.ark-nm-item`：34 高、padding 0 10、gap 10、r9、13/500 `--ark-ink`，svg 16px `--ark-ink-2`（hover/focus 变 `--ark-ink`），hover `--ark-hover`，按压 scale .98，`:focus-visible` 2px accent 内描边；暗色 hover 用 `color-mix(ink 8%)` 提亮一档；
+  - 删掉圆盘 `::before`、圆钮 40px、提示胶囊样式；保留 reduced-motion 兜底。
+- `hosts/desktop/index.html`：`botark_newmenu.css?v=20261220a → 20261220b`；`features/index.js?v=20261220e → 20261220f`。
+- 未改 `app_main.js`、`i18n_dict.js`、`main.js`、`preload.js`。
+
+### 验证结果（如实记录）
+| 检查 | 结果 |
+| --- | --- |
+| `audit_style.js`（`botark_newmenu.css`） | PASS，0 违规 |
+| `node --check botark_newmenu.js` | OK |
+| `eval_wechat.js --all` / `harness_audit.js` / `check_harness.js` | EVAL PASS / PASS=47 FAIL=0 / PASS=128 FAIL=0（`/tmp/eval210.log`、`/tmp/harness_audit210.log`、`/tmp/check_harness210.log`） |
+| `moon test` | 460/460（`/tmp/moon_test210.log`） |
+| `gate.js --all` | **69/70**，唯一红 `prove_gp96_progress`（缺密钥，非本轮）（`/tmp/gate210.log`） |
+| CDP 几何（亮） | 菜单 188×113 @ (81,49) r14 白底 rgb(255,255,255)、边框 rgba(28,28,28,.14)、shadow-composer；`#sess-new` 32×32 @ (237,11)，菜单右缘 269 = 按钮右缘 269、top 49 = 按钮底 43 + 6；3 项各 179×34 r9 13/500（新建对话 / 新建群聊 / 新建 Bot）、16px svg；无 `.ark-nm-tip`、无圆盘 |
+| CDP 交互 | 开 → 首项获焦、`aria-expanded=false→true`；↑/↓ 循环（对话→群聊→对话→回绕 Bot）、Home 回首项；Esc → hidden、`is-open` 移除、aria-expanded=false、焦点回 `#sess-new`；点外部 → 关；点菜单项 → 关并触发原动作 |
+| CDP 语言 | `language:en` 后（800ms 内）New chat / New group chat / New Bot，aria-label 同步，`#sess-new` title = "New chat / New group chat / New Bot"；已切回 zh-CN |
+| CDP 暗色 | 面板 bg rgb(31,31,31)、边 rgba(255,255,255,.18)、行字 rgb(242,242,242)、图标 rgba(255,255,255,.66)；已切回 light，菜单已关，`#text` 已清空 |
+| 截图 | `/tmp/bitbot-210-open.png`（亮色菜单）、`/tmp/bitbot-210-dark.png`（暗色菜单）、`/tmp/bitbot-210-en.png`（英文菜单，同屏有并行会话打开的模型中心抽屉） |
+
+### 产物路径
+`hosts/desktop/features/botark_newmenu.js`、`hosts/desktop/features/botark_newmenu.css`、`hosts/desktop/index.html`；`harness/reports/2026-12-19-botark-ux-audit-r197.md`（A24 行）、本日志、`auto-iterate-backlog.md`；截图 `/tmp/bitbot-210-open.png`、`/tmp/bitbot-210-dark.png`、`/tmp/bitbot-210-en.png`；日志 `/tmp/eval210.log`、`/tmp/harness_audit210.log`、`/tmp/check_harness210.log`、`/tmp/moon_test210.log`、`/tmp/gate210.log`。
+
+### 未完成项
+- 菜单打开时未给 `#sess-new` 加「激活」态底色（BotArk round IconButton active = `--active` 底），可下轮补；窄窗（侧栏收起 68px）下菜单会超出侧栏左缘，尚未做自适应右对齐到窗口。
+- A18 续（右抽屉模型中心/广场 + 设置面板头部 Sand 化、`e2e_modal_computed.mjs` 旧断言）、需求状态/动作文案三语化、内容工作台内部卡片 token 对齐、豆包式对话壳规格、`prove_gp96_progress` 缺密钥红、既有非 gate 红（`prove_m20_ui`/`prove_m43_settings`/`prove_app_rail`/AH-05）。
+
+### 下一轮建议
+1）A18 续：右抽屉模型中心 / 广场与设置面板头部 Sand 化 + `e2e_modal_computed.mjs` 断言更新。
+2）「＋」打开时加 `aria-expanded` 激活底，并处理侧栏收起时的菜单贴边。
+3）需求状态/动作文案三语化；内容工作台内部卡片 token 对齐；豆包式对话壳交互规格（先文档后实现）。
