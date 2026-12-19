@@ -30,6 +30,8 @@ const effectKinds = require("./effect_kinds");
 const { getEffectGate } = require("./effect_gate");
 const { sanitizeTeamDir } = require("./team_paths");
 const remoteTurn = require("./remote_turn");
+const { DEFAULT_LLM_PROVIDERS } = require("./llm_providers");
+const { resolveLlmThinking, normalizeLlmThinking, llmThinkingPayload } = require("./llm_thinking");
 
 /* 「什么形状算密钥」是一份合同:内核(core/secret_shapes.mbt)、
    渲染层(secret_protocol.js)、Host 都得对得上。Host 这边按同样的
@@ -6257,75 +6259,6 @@ function createHostFfi(repoRoot, opts = {}) {
     "automatic-updates": "Updates",
   };
 
-  /** Default CN product brain: DeepSeek OpenAI-compatible API (env-key). */
-  const DEFAULT_LLM_PROVIDERS = [
-    {
-      id: "deepseek",
-      label: "DeepSeek",
-      base_url: "https://api.deepseek.com/v1",
-      model: "deepseek-chat",
-      models: ["deepseek-chat", "deepseek-reasoner"],
-      env_key: "BITBOT_LLM_API_KEY",
-      env_base: "BITBOT_LLM_BASE_URL",
-      env_model: "BITBOT_LLM_MODEL",
-    },
-    {
-      id: "qwen",
-      label: "通义千问",
-      base_url: "https://dashscope.aliyuncs.com/compatible-mode/v1",
-      model: "qwen-plus",
-      models: ["qwen-plus", "qwen-max", "qwen-turbo"],
-      env_key: "BITBOT_LLM_QWEN_API_KEY",
-      env_base: "BITBOT_LLM_QWEN_BASE_URL",
-      env_model: "BITBOT_LLM_QWEN_MODEL",
-    },
-    {
-      id: "moonshot",
-      label: "Kimi / Moonshot",
-      base_url: "https://api.moonshot.cn/v1",
-      model: "moonshot-v1-8k",
-      models: ["moonshot-v1-8k", "moonshot-v1-32k", "moonshot-v1-128k"],
-      env_key: "BITBOT_LLM_MOONSHOT_API_KEY",
-      env_base: "BITBOT_LLM_MOONSHOT_BASE_URL",
-      env_model: "BITBOT_LLM_MOONSHOT_MODEL",
-    },
-    {
-      id: "minimax",
-      label: "MiniMax",
-      /* 国内端（api.minimaxi.chat 是国际端，密钥不通用）。 */
-      base_url: "https://api.minimax.chat/v1",
-      model: "MiniMax-M3.1-Flash",
-      models: ["MiniMax-M3.1-Flash"],
-      env_key: "BITBOT_LLM_MINIMAX_API_KEY",
-      env_base: "BITBOT_LLM_MINIMAX_BASE_URL",
-      env_model: "BITBOT_LLM_MINIMAX_MODEL",
-    },
-    {
-      /* Agnes AI：OpenAI 兼容端点（/v1/chat/completions），文本模型
-         agnes-3.0-flash（512K 上下文，便宜，面向 agent 工具调用）与
-         agnes-3.0-pro（1M 上下文）。agnes-2.5-flash 已于 2026-11-30 下线，
-         别拿它当默认。 */
-      id: "agnes",
-      label: "Agnes AI",
-      base_url: "https://apihub.agnes-ai.com/v1",
-      model: "agnes-3.0-flash",
-      models: ["agnes-3.0-flash", "agnes-3.0-pro"],
-      env_key: "BITBOT_LLM_AGNES_API_KEY",
-      env_base: "BITBOT_LLM_AGNES_BASE_URL",
-      env_model: "BITBOT_LLM_AGNES_MODEL",
-    },
-    {
-      id: "openrouter",
-      label: "OpenRouter",
-      base_url: "https://openrouter.ai/api/v1",
-      model: "openai/gpt-4o-mini",
-      models: ["openai/gpt-4o-mini", "anthropic/claude-3.5-sonnet", "google/gemini-2.0-flash-001"],
-      env_key: "BITBOT_LLM_OPENROUTER_API_KEY",
-      env_base: "BITBOT_LLM_OPENROUTER_BASE_URL",
-      env_model: "BITBOT_LLM_OPENROUTER_MODEL",
-    },
-  ];
-
   function llmDir() {
     return path.join(DATA_ROOT, "llm");
   }
@@ -6489,6 +6422,14 @@ function createHostFfi(repoRoot, opts = {}) {
     );
     const max_tokens = Number.isFinite(rawMax) && rawMax > 0 ? Math.floor(rawMax) : 0;
 
+    /* 思考/推理热插拔（第 160 轮）：provider.thinking → active.thinking（同一
+       provider 才叠加）→ env BITBOT_LLM_THINKING；默认 off 不往请求体加字段。 */
+    const thinking = resolveLlmThinking(
+      provider,
+      activeMatches ? active.thinking : null,
+      process.env.BITBOT_LLM_THINKING,
+    );
+
     return {
       provider_id: provider.id || wantId || "deepseek",
       label: provider.label || provider.id || "LLM",
@@ -6497,6 +6438,7 @@ function createHostFfi(repoRoot, opts = {}) {
       api_key,
       temperature,
       max_tokens,
+      thinking,
       key_configured: Boolean(api_key),
       key_source: mobileHost
         ? "mobile_host_does_not_hold_llm_key"
@@ -6518,6 +6460,10 @@ function createHostFfi(repoRoot, opts = {}) {
     };
     const mt = Number(cfg && cfg.max_tokens);
     if (Number.isFinite(mt) && mt > 0) out.max_tokens = Math.floor(mt);
+    /* provider 声明的 thinking 字段（enable_thinking / reasoning_effort /
+       reasoning / thinking / 原始 payload）按当前开关合并进来；关闭时不加字段。 */
+    const th = llmThinkingPayload(cfg && cfg.thinking);
+    if (Object.keys(th).length) Object.assign(out, th);
     return out;
   }
 
@@ -6570,20 +6516,32 @@ function createHostFfi(repoRoot, opts = {}) {
     if (o.max_tokens != null && Number(o.max_tokens) > 0) {
       row.max_tokens = Math.floor(Number(o.max_tokens));
     }
-    if (idx >= 0) providers[idx] = Object.assign({}, prev, row);
+    /* 思考/推理声明（第 160 轮）：传 null 表示清除；对象/布尔/字符串归一后落盘。 */
+    let clearThinking = false;
+    if (Object.prototype.hasOwnProperty.call(o, "thinking")) {
+      if (o.thinking == null) clearThinking = true;
+      else row.thinking = normalizeLlmThinking(o.thinking);
+    }
+    if (idx >= 0) {
+      const base = Object.assign({}, prev, row);
+      if (clearThinking) delete base.thinking;
+      providers[idx] = base;
+    }
     else providers.push(row);
     const next = Object.assign({}, catalog, { providers, version: catalog.version || 1 });
     fs.mkdirSync(llmDir(), { recursive: true });
     fs.writeFileSync(llmProvidersPath(), JSON.stringify(next, null, 2));
     if (o.activate) {
-      saveLlmActive({
+      const activated = {
         provider_id: id,
         model,
         base_url,
         temperature: row.temperature,
         max_tokens: row.max_tokens || 0,
         updated_at: row.updated_at,
-      });
+      };
+      if (row.thinking) activated.thinking = row.thinking;
+      saveLlmActive(activated);
     }
     return { ok: true, provider: row, path: llmProvidersPath() };
   }
@@ -6603,6 +6561,28 @@ function createHostFfi(repoRoot, opts = {}) {
     if (o.model) next.model = String(o.model).trim();
     if (o.base_url) next.base_url = String(o.base_url).trim().replace(/\/$/, "");
     if (o.provider_id) next.provider_id = String(o.provider_id).trim();
+    /* 第一次只存采样参数时 active.json 可能还没有 provider_id；补成当前默认 provider，
+       否则 resolveLlmConfig 的 activeMatches 永远 false ⇒ 存的采样参数不生效。 */
+    if (!next.provider_id) {
+      next.provider_id = String(
+        process.env.BITBOT_LLM_PROVIDER || loadLlmProviders().default_provider || "deepseek",
+      ).trim();
+    }
+    /* 思考/推理开关与 wire 形状：对象按当前 active.thinking 合并（只改 enabled 不丢 mode）；
+       false 为显式关闭（覆盖 provider 声明的默认值）；null 清除覆盖回到 provider 声明。 */
+    if (Object.prototype.hasOwnProperty.call(o, "thinking") && o.thinking !== undefined) {
+      if (o.thinking === null || o.thinking === "") {
+        delete next.thinking;
+      } else {
+        /* 局部覆盖（只改 enabled/effort）要保留 provider 声明的 mode：没有 active 覆盖时
+           以当前 provider 行上的 thinking 作为 base，而不是从默认值重来。 */
+        const cat = loadLlmProviders();
+        const pid = String(next.provider_id || "").toLowerCase();
+        const decl = (cat.providers || []).find((p) => String((p && p.id) || "").toLowerCase() === pid);
+        const baseThink = next.thinking ? normalizeLlmThinking(next.thinking) : (decl && decl.thinking) || null;
+        next.thinking = normalizeLlmThinking(o.thinking, baseThink);
+      }
+    }
     next.updated_at = new Date().toISOString();
     saveLlmActive(next);
     return { ok: true, active: next };
@@ -8331,6 +8311,7 @@ function createHostFfi(repoRoot, opts = {}) {
         key_env: keyEnv,
         key_configured: keyed,
         active: id === cfg.provider_id,
+        thinking: p.thinking != null ? normalizeLlmThinking(p.thinking) : null,
       };
     });
     const dir = llmDir();
@@ -29421,6 +29402,7 @@ publish / publishDraft 成功后，回复里**必须单独一行**写出工具�
         key_env: keyEnv,
         key_configured: keyed,
         active: id === cfg.provider_id,
+        thinking: p.thinking != null ? normalizeLlmThinking(p.thinking) : null,
       };
     });
     return {
@@ -29432,6 +29414,7 @@ publish / publishDraft 成功后，回复里**必须单独一行**写出工具�
         base_url: cfg.base_url,
         temperature: cfg.temperature,
         max_tokens: cfg.max_tokens || 0,
+        thinking: cfg.thinking,
         key_configured: Boolean(cfg.key_configured),
       },
       providers,

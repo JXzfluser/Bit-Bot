@@ -17,7 +17,7 @@
 | `hosts/desktop/app_protocol.js` | 3,164 bytes（新） | 渲染层协议 | 记录 |
 | `hosts/desktop/main.js` | 5,014 行（73 个 handler） | 主进程 | AH-05 |
 | `hosts/desktop/ipc/*.js` | 21 文件 / 3,050 行（装配器 + 20 个域 / 93 个 handler） | 主进程 IPC 域（第 154–159 轮） | AH-12 |
-| `hosts/shared/host_ffi.js` | 29,515 行 | Host FFI | AH-05 |
+| `hosts/shared/host_ffi.js` | 29,498 行（第 160 轮外移内置 provider 目录） | Host FFI | AH-05 |
 | `hosts/desktop/product_surface.js` | 7,401 行 | 产品面 | AH-05 |
 | `hosts/shared/runtime_server.js` | 4,437 行 | Runtime | AH-05 |
 | `preload.js` `sendSync(` | 0 处 | 首屏 IPC | AH-06 |
@@ -334,6 +334,34 @@ scripts/start-desktop.sh
     `prove_m30_attachpreview` 9/1、`prove_gp93_links` 12/1、`prove_m21_trust` 40/5、
     `prove_m29_roomchat` 29/16、`prove_llm_budget` 14/1。
 
+### 已修复（第 160 轮：思考 / 推理热插拔）
+
+34. 新增 `hosts/shared/llm_providers.js`（94 行）：内置 6 家 provider 目录从 `host_ffi.js`
+    外移到纯数据模块，每家加可选 `thinking` 声明（默认 `{ enabled:false, mode:... }`，
+    默认关闭 ⇒ 现有 chat 请求体一个字段不增加）。`host_ffi.js` 29,515 → **29,498 行**，
+    AH-05 基线同步收紧到 29498。
+35. 新增 `hosts/shared/llm_thinking.js`（172 行）：`thinking` 归一 / 合并 / wire payload，
+    独立于巨型文件，后续加新厂商字段只动这个模块或 provider 行：
+    - 支持 `enable_thinking`（通义/Kimi，发 `enable_thinking:true`）、`reasoning_effort`
+      （`reasoning_effort:"low|medium|high"`）、`reasoning`（OpenRouter，`reasoning:{effort}`）、
+      `thinking`（DeepSeek/Anthropic 风格 `thinking:{type:"enabled",budget_tokens?}`）、
+      `payload`（任意原始对象，零代码适配）；`param` 可改字段名，`always:true` 让关闭态显式发 off 值。
+    - 简写：boolean / number（budget）/ string（on/off/effort）都归一。
+    - 三层优先级：provider.thinking → active.json（仅当前 provider 生效）→ env
+      `BITBOT_LLM_THINKING`（0/1/effort）。
+36. 持久化与暴露：`resolveLlmConfig` 返回归一 `thinking`；`llmSamplingPayload` 把启用后的
+    思考字段并入流式/非流式 chat 请求体；`upsertLlmProvider` 写入/清除 providers.json 的
+    `thinking`；`saveLlmSampling` 支持局部覆盖（只改 enabled/effort 不丢 provider 声明 mode）、
+    显式关闭与清除覆盖，并修复首次只存采样参数时 active.json 缺 provider_id 导致
+    activeMatches 恒 false 的老问题；`listLlmCatalog` / `executeLlmListModels` / `ipc/llm.js`
+    status 原样回显 `thinking`（不落密钥）。
+    新增门禁 `scripts/prove_llm_thinking.js`（TT-01..TT-08）**39/0**；
+    验证：`prove_architecture_health` 23/0、`prove_llm_provider_catalog` 20/0、
+    `prove_llm_model_picker` 10/0、`prove_llm_failover` 12/0、`prove_provider_hints` 6/0；
+    存量红未新增：`prove_llm_budget` 14/1（T14 preload usage.budget）、
+    `prove_production_provider` rc=2 NEEDS_LIVE、`prove_agent_loop_product_wire` MoonBit
+    LooseDailyKind Eq 编译错。
+
 ### 尚未修复 / 后续路线
 
 #### P0（下一迭代优先）
@@ -357,11 +385,9 @@ scripts/start-desktop.sh
   `sessions` / `turns` / `bots` / `rooms` / `approvals` / `pairing` / `relay` / `settings`
   等编排区，需要先把内部状态（sessions store、主窗口广播、回合取消、pairing 状态）getter 化
   再拆域。目标是主进程入口只留编排。
-- **思考热插拔**（待做）：`hosts/shared/host_ffi.js` 的 `DEFAULT_LLM_PROVIDERS` 行目前只支持
-  `temperature` / `max_tokens` 采样字段；计划在 provider 行加可选 `thinking` 字段
-  （如 `enable_thinking` / `reasoning_effort`）并在 `llmSamplingPayload` / chat payload 透传，
-  `ipc/llm.js` 的 status / catalog / upsertProvider / saveSampling 原样回显，保持
-  `prove_llm_provider_catalog.js` 与 `prove_llm_budget.js` 的既有锚点不破。
+- ~~**思考热插拔**~~（第 160 轮完成）：provider 行可选 `thinking` 字段经
+  `hosts/shared/llm_thinking.js` 归一后并入 chat 请求体，`ipc/llm.js` status/catalog 回显，
+  默认关闭不改旧请求体；设置面板里的可视化开关仍可后续补。
 - **拆 `hosts/shared/host_ffi.js`**：按工具域/会话域/审批域分包，保留现有导出面与
   `prove_runtime_parity.js` IPC 清单。
 - **MoonBit 侧**：`cmd/desktop_turn`（约 12.9k 行，`turn_json.mbt` 约 5.9k 行）把产品
