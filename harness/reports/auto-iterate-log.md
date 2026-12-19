@@ -5955,3 +5955,34 @@ check_harness            128/0
   - 桌面端首启空态、两步配置卡片、无稿件空态尚未接真实 UI；本轮只有规格与只读审计，不能宣称新用户已可完成首启配置。
   - 既有 `app_main.js` 行数超基线未拆；Box 包只补了 JS 闭包与 helper，Freefall 在 Box/无头环境的权限与真机可用性仍需单独验证。
 - 下一轮建议：174b 先修三语契约红项（字典键、静态 title/span、工作台状态文案），再接首启四态 UI；用临时空数据根夹具复验模型缺失、公众号缺失、无稿件、就绪四条路径；之后进入 175 发布闭环与回执/阅读回填联动。
+
+## 第 175 轮（2026-12-19）：三屏工作台三语契约红项修回绿；左轨入口与工作台主标题/状态按钮接入字典
+- 三行结论：上一轮已完成首启规格与只读审计，但 `prove_copy_contract` 仍被第 173 轮工作台渲染层三语债务卡住；本轮把门禁复现的 CC-01/CC-04/CC-10 红项逐项修回，补齐左轨 `title/aria-label/span` 的 `data-i18n` 接线，并把工作台主标题、复制中、回填记账与按钮恢复文案接到既有/新增三语键。当前最大阻塞从“契约门禁红灯”转为既有 `app_main.js` 行数超基线与首启空态 UI 尚未落地；本轮目标是先清掉已复现的可见三语回归，再为 174b 首启引导铺路。
+- 需求评审（产品视角）：
+  1. **修回三语契约红项**：用户价值中等偏上（跨语言一致性、入口可理解性），证据强（`prove_copy_contract` 复现 3 类失败），成本低、风险低、可由门禁与真机 CDP 复验；本轮优先执行。
+  2. **接入首启四态 UI**：用户价值高，但需要临时空数据根夹具、模型/公众号缺项状态与无稿件空态，成本中高；本轮不硬接，避免把规格轮扩成渲染层大改。
+  3. **发布闭环与质量闸**：用户价值高，但涉及复制正文、后台发表回执、阅读回填联动与审稿拦截回流修改，跨主进程/运行时/渲染层，留后续轮。
+- 本轮任务拆分：
+  - 目标：消除工作台入口与渲染层已复现的硬编码中文/静态 i18n 缺项，保证三语键集合一致、真机入口与今天屏标题可读。
+  - 输入：`auto-iterate-log.md`、`auto-iterate-backlog.md`、`harness/facts.md`、`harness/decisions.md`、`docs/ROADMAP.md`、`README.mbt.md`、`docs/product/first-run-setup-spec.md`、ADR 0016、`prove_copy_contract.js` 与 `content_studio.js`。
+  - 输出：`hosts/desktop/features/content_studio.js` 三语 helper 与键调用；`hosts/desktop/i18n_dict.js` 三语新增 6 个 `cs*` 键；`hosts/desktop/index.html` 左轨工作台入口 `data-i18n-title/aria/span` 接线。
+  - 验收：`prove_copy_contract` 0 失败；`prove_content_workbench` 保持 152/0；真机刷新后左轨属性与今天屏标题经 CDP 可见；不新增同步 IPC、不引入 Python 运行时、不继续膨胀既有巨型文件。
+- 具体改动：
+  1. `hosts/desktop/features/content_studio.js`：新增局部 `T(key, params)` 走全局 `window.t`；主标题从硬编码三元文案改为 `csHandoffBox / csHandoffLocal / csTodayWrite`；复制按钮“复制中…”改为 `csCopyDoing`；按钮恢复文案复用既有 `wbCopyBodyBtn / wbReadSave`；回填“记账中…”复用既有 `wbReadDoing`。
+  2. `hosts/desktop/i18n_dict.js`：三语补齐 `csStudioTitle / csStudioLabel / csHandoffBox / csHandoffLocal / csTodayWrite / csCopyDoing`；zh-CN/zh-TW/en 键集合保持一致，en 词条不含中文。
+  3. `hosts/desktop/index.html`：`#app-rail-studio` 按钮补 `data-i18n-title="csStudioTitle"`、`data-i18n-aria="csStudioTitle"`；`<span>` 补 `data-i18n="csStudioLabel"`。
+  4. 真机 UX/UI 复验：CDP 刷新渲染层后读取左轨入口，三语属性与标签已挂载；打开今天屏，标题显示 `该发这一篇了`，事实卡为 6/3/2/1，主 CTA 与“写下一篇”按钮布局保持上一轮三屏工作台样式；截图 `/tmp/cs-175-today.png`；复验后关闭工作台恢复原界面。
+- 验证：
+  - `node scripts/eval_wechat.js --all`：EVAL PASS；public 20/20、heldback 5/5。
+  - `node scripts/harness_audit.js`：PASS=47 FAIL=0。
+  - `node scripts/check_harness.js`：PASS=128 FAIL=0。
+  - `PATH="$HOME/.moon/bin:$PATH" moon test`：460/460 通过。
+  - `node scripts/prove_copy_contract.js`：PASS=16 FAIL=0（CC-01/CC-04/CC-10 均回绿）。
+  - `node scripts/prove_content_workbench.js`：pass=152 fail=0。
+  - `PATH="$HOME/.moon/bin:$PATH" node scripts/gate.js --all`：69/69 条门禁通过。
+  - `prove_app_identity` 36/0；`prove_desktop_start` 12/0；`prove_architecture_health` 22/1，唯一红项仍是既有 `hosts/desktop/app_main.js` 25982 > 25932，本轮未碰。
+- 未完成 / 失败如实记录：
+  - 工作台模块仍有部分新界面文案通过 `el(..., "中文")` 拼接，当前 `prove_copy_contract` 未把这类字符串列为 CC-01 直接赋值；本轮只清门禁已复现的红项，未一次性迁移全部工作台文案。残留三语债务已进 backlog，后续若加强 CC-01 扫描或做英文界面验收，需逐键补齐。
+  - 首启空态、两步模型/公众号配置卡片、无稿件空态仍未接桌面渲染层；规格与审计证据在 `docs/product/first-run-setup-spec.md`、`scripts/first_run_setup_audit.js`、`harness/reports/2026-12-19-first-run-setup-audit.json`。
+  - 既有 `app_main.js` 行数红项未拆；`prove_stage_artifact_contract` 本轮全量 gate 109/0，未复现上一轮 108/1 的非确定性波动。
+- 下一轮建议：174b 接首启四态 UI（模型缺失 → 公众号缺失 → 无稿件 → ready），用临时空数据根夹具与 CDP 复验 AR-01~AR-06；同步把工作台残留展示文案按字典逐键迁移；之后再进入 175 发布闭环与回执/阅读回填联动。

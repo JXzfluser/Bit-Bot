@@ -31,6 +31,9 @@
     if (text != null) n.textContent = String(text);
     return n;
   }
+  function T(key, params) {
+    return (typeof window.t === "function") ? window.t(key, params) : key;
+  }
   function clear(node) { if (node) node.textContent = ""; }
   function toastLine(msg, kind) {
     const box = document.getElementById("cs-status");
@@ -230,8 +233,8 @@
     const hero = el("section", "cs-hero");
     hero.appendChild(el("div", "cs-eyebrow", "今天"));
     const h1 = el("h1", "cs-hero-title");
-    if (handoff) h1.textContent = handoff.mode === "box" ? "该发这一篇了" : "这一篇排好了，只差推出门";
-    else h1.textContent = "今天写下一篇";
+    if (handoff) h1.textContent = handoff.mode === "box" ? T("csHandoffBox") : T("csHandoffLocal");
+    else h1.textContent = T("csTodayWrite");
     hero.appendChild(h1);
     const sub = el("p", "cs-hero-sub", board.headline || "一句话题目进去，一篇能直接发的稿子出来。");
     hero.appendChild(sub);
@@ -555,7 +558,7 @@
     }
     if (btn && btn.disabled) return;
     const old = btn ? btn.textContent : "";
-    if (btn) { btn.disabled = true; btn.textContent = "复制中…"; }
+    if (btn) { btn.disabled = true; btn.textContent = T("csCopyDoing"); }
     try {
       const r = await window.bitbot.copyArticleBody(id);
       if (!r || !r.ok) {
@@ -570,7 +573,7 @@
     } catch (e) {
       toastLine("复制失败：" + String(e && e.message ? e.message : e), "warn");
     } finally {
-      if (btn) { btn.disabled = false; btn.textContent = old || "复制正文"; }
+      if (btn) { btn.disabled = false; btn.textContent = old || T("wbCopyBodyBtn"); }
     }
   }
 
@@ -671,7 +674,7 @@
     }
     if (btn && btn.disabled) return;
     const old = btn ? btn.textContent : "";
-    if (btn) { btn.disabled = true; btn.textContent = "记账中…"; }
+    if (btn) { btn.disabled = true; btn.textContent = T("wbReadDoing"); }
     try {
       const payload = { read: p.read };
       if (typeof p.share === "number") payload.share = p.share;
@@ -691,7 +694,7 @@
     } catch (e) {
       toastLine("没记成：" + String(e && e.message ? e.message : e), "warn");
     } finally {
-      if (btn) { btn.disabled = false; btn.textContent = old || "记下"; }
+      if (btn) { btn.disabled = false; btn.textContent = old || T("wbReadSave"); }
     }
   }
 
