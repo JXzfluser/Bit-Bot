@@ -447,6 +447,71 @@
     hero.appendChild(facts);
     wrap.appendChild(hero);
 
+    /* 第 185 轮：BotArk WorkspaceCanvas 直译 —— 「需要你拍板 / Bot 正在做」两张卡。
+       数据只读 board.need_you / board.bot_doing（与草稿箱同源），不新增接口、不造假数据。 */
+    const needYou = Array.isArray(board.need_you) ? board.need_you : [];
+    const botDoing = Array.isArray(board.bot_doing) ? board.bot_doing : [];
+    const canvas = el("div", "cs-canvas");
+    canvas.id = "cs-canvas";
+
+    const ny = el("section", "cs-canvas-card cs-needyou");
+    ny.id = "cs-needyou";
+    const nyHead = el("div", "cs-canvas-head");
+    nyHead.appendChild(el("span", "cs-canvas-title", "需要你拍板"));
+    nyHead.appendChild(el("span", "cs-canvas-count", String(needYou.length)));
+    ny.appendChild(nyHead);
+    if (!needYou.length) {
+      ny.appendChild(el("div", "cs-canvas-empty", "没有等你的事，Bot 在往下跑。"));
+    } else {
+      const nyList = el("div", "cs-canvas-list");
+      needYou.slice(0, 4).forEach((it) => {
+        const row = el("div", "cs-canvas-row");
+        const info = el("div", "cs-canvas-info");
+        info.appendChild(el("div", "cs-canvas-row-title", String(it.title || it.id || "")));
+        const meta = [it.status, it.you_do].filter(Boolean).join(" · ");
+        if (meta) info.appendChild(el("div", "cs-canvas-row-meta", meta));
+        row.appendChild(info);
+        if (it.id) {
+          const go = el("button", "cs-btn cs-canvas-go", "看这篇");
+          go.type = "button";
+          go.addEventListener("click", () => {
+            state.selectedId = String(it.id);
+            state.tab = "articles";
+            render();
+            loadArticleDetail(state.selectedId);
+          });
+          row.appendChild(go);
+        }
+        nyList.appendChild(row);
+      });
+      ny.appendChild(nyList);
+    }
+    canvas.appendChild(ny);
+
+    const wn = el("section", "cs-canvas-card cs-workingnow");
+    wn.id = "cs-workingnow";
+    const wnHead = el("div", "cs-canvas-head");
+    wnHead.appendChild(el("span", "cs-canvas-title", "Bot 正在做"));
+    wnHead.appendChild(el("span", "cs-canvas-count", String(botDoing.length)));
+    wn.appendChild(wnHead);
+    if (!botDoing.length) {
+      wn.appendChild(el("div", "cs-canvas-empty", "现在没有在跑的稿子。点「写下一篇」交给 Bot。"));
+    } else {
+      const wnList = el("div", "cs-canvas-list");
+      botDoing.slice(0, 4).forEach((it) => {
+        const row = el("div", "cs-canvas-row");
+        const info = el("div", "cs-canvas-info");
+        info.appendChild(el("div", "cs-canvas-row-title", String(it.title || it.id || "")));
+        const meta = [it.status, it.detail].filter(Boolean).join(" · ");
+        if (meta) info.appendChild(el("div", "cs-canvas-row-meta", meta));
+        row.appendChild(info);
+        wnList.appendChild(row);
+      });
+      wn.appendChild(wnList);
+    }
+    canvas.appendChild(wn);
+    wrap.appendChild(canvas);
+
     const action = el("section", "cs-next");
     if (handoff) {
       const tag = el("div", "cs-next-tag", handoff.mode === "box" ? "只差你在公众号后台点发表" : "本机已排版 · 还没推进微信草稿箱");

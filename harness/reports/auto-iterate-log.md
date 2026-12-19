@@ -6405,3 +6405,29 @@ check_harness            128/0
 - **产物路径**：`docs/design/botark-replication-plan.md`、`hosts/desktop/features/botark-theme.css`、`hosts/desktop/index.html`、`hosts/web/mobile.html`、`hosts/shared/mobile_console.js`、本日志、`auto-iterate-backlog.md`。
 - **未完成项**：P2 命令面板 ⌘K、工作台 NeedsYou 聚合、首启/设置视觉对齐、`content_studio.css` 26 处裸色值收敛；`hosts/shared/mobile_console.js` 改动需重启桌面才在 18765 生效；`hosts/web/mobile.html` 的 18768 运行时当前未启动，线上真机复验待下轮；`app_main.js` AH-05、`prove_gp96_progress` 密钥依赖为既有红项。
 - **下一轮建议**：1）重启/隔离数据根真机复验 18765 远程页与 18768 移动页明暗两套；2）落桌面命令面板 ⌘K（新 `features/command_palette.js`，不动 `app_main.js`）；3）工作台 NeedsYou 聚合 + 设置/引导分段控件对齐；4）顺手收敛 `content_studio.css` 裸色值。
+
+## 2026-12-19 第 185 轮（手动）：BotArk 功能复刻 P2 起步 —— 桌面 ⌘K 命令面板 + 工作台 Today「需要你拍板 / Bot 正在做」
+
+- **三行结论**：上一轮完成 BotArk 视觉壳层（184，a0420bea）并提交 `botark-design` Skill；当前最大阻塞是「用户追问『有代码为什么没复刻出来』——184 只换了皮，BotArk 核心功能面（CommandPalette、WorkspaceCanvas 两卡）尚未落地」；本轮目标 = 按 BotArk 源码直译落 2 个功能面：⌘K 命令面板 + 内容工作台 Today 屏 NeedsYou / WorkingNow 两卡，并走 `botark-design` Skill 审计。
+- **需求评审**：候选 A「⌘K 命令面板」（对标 `CommandPalette.tsx`：分组/过滤/方向键/Enter/Esc，用户价值高、证据强=源码清晰、成本中、风险=`prove_m35_hotkeys` 静态钉死 `app_main.js` 的 ⌘K 行为 → 用捕获阶段 `stopImmediatePropagation` 接管、不动 `app_main.js`）；候选 B「WorkspaceCanvas 两卡」（对标 `NeedsYouCard`/`WorkingNowCard`，读真实 `wx.board()` 的 `need_you`/`bot_doing`，价值高、成本低、不造假数据，空态说人话）；候选 C「移动端 Chats/Rooms/Approvals/Sync 视图与扫码配对」（价值高但成本大、依赖 iOS/Android 壳重写，留 later）。选 A+B 一组，验收：⌘K 开/关/过滤/键盘选中/Enter/Esc 通过；Today 屏渲染真实 `need_you`/`bot_doing` 行并「看这篇」跳稿子详情；`audit_style` 不新增违规；`prove_copy_contract`（CC-13 不得出现中文 `label:/hint:` 字面量）、`prove_m35_hotkeys`、`prove_content_workbench` 不回归。
+- **改动**：
+  - `hosts/desktop/features/command_palette.js`（新，IIFE，暴露 `window.__bbCommandPalette = {open,close,toggle,isOpen,debug:{buildSections}}`）：捕获阶段 document keydown 接管 ⌘K/Ctrl+K（`preventDefault` + `stopImmediatePropagation`）；分组「会话与群」（读 `#agents .sess-row, #agents .agent-item`，`.name/.n` 标题、`.prev/.preview/.m` 副标题，点击原节点跳转）＋「命令」（复用 `#app-rail-studio/command/issue-desk/apps`、`[data-app-domain=settings/chat]`、`#sess-new`、`#sb-search`（关闭后聚焦原搜索框，保留 ⌘K 原落点）、`#rail-more-btn`）＋「对话消息」（query≥2 扫 `#log .msg .body` 叶子节点最多 20 条，滚到 `.msg` 闪 `.cp-flash` 1.2s）；方向键 ↑↓、Enter 执行、Esc 关闭、鼠标 hover 同步选中；命令项只保留快捷键 `kbd`（`⌘⇧M`/`⌘N`），不再写中文 `hint:`（CC-13）。
+  - `hosts/desktop/features/command_palette.css`（新）：顶部 3 个派生 token（`--ark-scrim`、`--ark-palette-shadow`、`--ark-palette-avatar`），其余全走 `--ark-*`；52px 搜索头、`max-height: min(520px,78vh)`、圆底图标、高亮 `mark`、底部 `↑↓ 选择 · Enter 打开 · Esc 关闭`；`audit_style` PASS 0 违规。
+  - `hosts/desktop/features/index.js`：末尾新增 `import "./command_palette.js";`。
+  - `hosts/desktop/index.html`：`botark-theme.css` 后新增 `<link rel="stylesheet" href="./features/command_palette.css?v=20261219a"/>`（未增内联脚本，未碰 `app_main.js`）。
+  - `hosts/desktop/features/content_studio.js` `renderToday()`：hero 与「下一篇」之间新增 `#cs-canvas`——`#cs-needyou`「需要你拍板」（count=`need_you.length`，空态「没有等你的事，Bot 在往下跑。」，最多 4 条，meta=`[status, you_do]`，有 `id` 给 `cs-btn cs-canvas-go`「看这篇」→ `state.selectedId=id; state.tab="articles"; render(); loadArticleDetail(id)`）与 `#cs-workingnow`「Bot 正在做」（count=`bot_doing.length`，空态「现在没有在跑的稿子。点「写下一篇」交给 Bot。」，meta=`[status, detail]`）。
+  - `hosts/desktop/features/content_studio.css`：新增 `.cs-canvas*`（卡 16 圆角 + hairline + `--shadow-pop`；标题前 6px 圆点，needyou 用 `--accent`、workingnow 用 `--warn`；行 12 圆角 `--bg0`；标题 2 行截断；≥980px 两列）；`audit_style` 仍为既有 26 处基线（新增 0 违规）。
+- **验证（如实）**：
+  | 检查 | 结果 |
+  | --- | --- |
+  | `node --check` 两个 JS | 通过（过程中修掉 `iconFor` 缺函数头、`listEl` 未声明两处语法/运行错后重启验证） |
+  | `node harness/skills/botark-design/scripts/audit_style.js` | `command_palette.css` PASS 0；`content_studio.css` FAIL 26（既有基线未增长） |
+  | `node scripts/eval_wechat.js --all` / `harness_audit` / `check_harness` | EVAL PASS / 47/0 / 128/0 |
+  | `PATH=$HOME/.moon/bin:$PATH moon test` | 460/460 |
+  | `PATH=$HOME/.moon/bin:$PATH node scripts/gate.js --all` | 67/69：`prove_gp96_progress`（既有环境依赖）、`prove_copy_contract`（CC-13 因命令项中文 `hint:` 翻红）→ 改 `kbd` 后 `prove_copy_contract` 16/0，复跑通过 |
+  | 复跑 | `prove_content_workbench` 157/0、`prove_m35_hotkeys` 7/0、`prove_app_identity` 36/0、`prove_desktop_start` 12/0、`prove_architecture_health` 22/1（既有 AH-05 `app_main.js`） |
+  | CDP 9333 真机（重载后） | ⌘K 事件打开=true；分组 `["会话与群","命令"]`，共 32 行（23 会话 + 9 命令）；输入「工作」→ 1 行「打开内容工作台」；↑↓ 选中索引 0→1；Enter 执行后关闭；Esc 关闭；截图 `/tmp/bitbot-palette-185.png` |
+  | Today 画布（CDP 9333） | `#cs-needyou` 4 行 + 4 个「看这篇」，`#cs-workingnow` 4 行；标题示例「一篇稿只让我做 2 次判断：六步走到待发」；截图 `/tmp/bitbot-today-canvas-185.png` |
+- **产物路径**：`hosts/desktop/features/command_palette.js`、`command_palette.css`、`features/index.js`、`hosts/desktop/index.html`、`features/content_studio.js`、`features/content_studio.css`、`/tmp/bitbot-palette-185.png`、`/tmp/bitbot-today-canvas-185.png`、本日志、`auto-iterate-backlog.md`。
+- **未完成项**：BotArk 其余功能面未落——QuickBrief 快速下达、AccountsHealth 卡、Artifacts 画廊、Onboarding 引导、设置分段、移动端四视图/扫码配对、命令面板的会话搜索高亮 `mark` 与消息命中截图取证；`content_studio.css` 26 处裸色值；18765/18768 在线真机复验仍需重启；`prove_gp96_progress` 密钥依赖与 AH-05 `app_main.js` 为既有红项。
+- **下一轮建议**：1）工作台补 QuickBrief「一句话交给 Bot」与 AccountsHealth 账号健康卡（读既有接口，空态诚实）；2）命令面板消息搜索命中 + `mark` 高亮截图取证；3）重启桌面后复验 18765 远程页与 18768 移动页；4）收敛 `content_studio.css` 裸色值。

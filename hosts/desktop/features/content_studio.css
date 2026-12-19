@@ -233,6 +233,43 @@
 }
 .cs-read-input:focus { border-color: var(--ink); }
 
+
+/* 第 185 轮：BotArk WorkspaceCanvas —— 需要你拍板 / Bot 正在做 */
+.cs-canvas { display: grid; grid-template-columns: 1fr; gap: 12px; margin: 14px 0 2px; }
+.cs-canvas-card {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  padding: 14px; box-shadow: var(--shadow-pop);
+}
+.cs-canvas-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.cs-canvas-title { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--ink); }
+.cs-canvas-title::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); flex: 0 0 auto; }
+.cs-workingnow .cs-canvas-title::before { background: var(--warn); }
+.cs-canvas-count {
+  min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 11px; font-weight: 700; color: var(--muted); background: var(--fill);
+  border: 1px solid var(--line); font-variant-numeric: tabular-nums;
+}
+.cs-canvas-list { display: flex; flex-direction: column; gap: 8px; }
+.cs-canvas-row {
+  display: flex; align-items: center; gap: 10px; padding: 10px 12px;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--bg0);
+}
+.cs-canvas-info { min-width: 0; flex: 1 1 auto; display: flex; flex-direction: column; gap: 2px; }
+.cs-canvas-row-title {
+  font-size: 13.5px; font-weight: 600; line-height: 1.45; color: var(--ink);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.cs-canvas-row-meta {
+  font-size: 12px; line-height: 1.5; color: var(--muted);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.cs-canvas-go { flex: 0 0 auto; height: 30px; padding: 0 12px; font-size: 12px; border-radius: 999px; }
+.cs-canvas-empty { padding: 8px 2px; font-size: 12.5px; line-height: 1.6; color: var(--muted); }
+@media (min-width: 980px) {
+  .cs-canvas { grid-template-columns: 1fr 1fr; align-items: start; }
+}
+
 @media (max-width: 920px) {
   .cs-modal { padding: 12px; }
   .cs-panel { width: 100%; height: 94vh; }
