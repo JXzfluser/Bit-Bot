@@ -49,6 +49,10 @@ function summaryText(res, command) {
   return `freefall ${mode}: 没有可执行命令（${String(command).slice(0, 80)}）`;
 }
 
+function envFlag(value) {
+  return ["1", "true", "yes", "on"].includes(String(value || "").trim().toLowerCase());
+}
+
 function buildHostSummary(res, opts = {}) {
   const command = String(opts.command || "");
   const artifactDir = String(opts.artifactDir || "");
@@ -82,8 +86,17 @@ function buildHostSummary(res, opts = {}) {
     ocr_residual: true,
     paid_checkout_attempted: false,
     mode,
+    backend: res.backend || "freefall-macos",
     needs_approval: Boolean(res.needs_approval),
     approval_reason: res.approval_reason || null,
+    denied: Boolean(res.denied),
+    stopped: Boolean(res.stopped),
+    fatal: res.fatal || null,
+    error: res.error || null,
+    helper_ok: Boolean(res.helper_ok),
+    target_app: res.target_app || null,
+    target_pid: res.target_pid != null ? res.target_pid : null,
+    done: res.done || null,
   };
   const gui = {
     box_chrome_process: false,
@@ -208,6 +221,7 @@ async function runHostCommand(command, artifactDir, opts = {}) {
   const url = opts.url || "";
   const targetApp = String(opts.targetApp || process.env.BITBOT_CU_TARGET_APP || "").trim();
   const defaultMode = opts.defaultMode === undefined ? "background" : opts.defaultMode;
+  const allowRisky = opts.allowRisky !== undefined ? Boolean(opts.allowRisky) : envFlag(process.env.BITBOT_CU_RISKY_OK);
   fs.mkdirSync(artifactDir, { recursive: true });
   let res;
   try {
@@ -217,38 +231,32 @@ async function runHostCommand(command, artifactDir, opts = {}) {
       defaultMode,
       artifactDir,
       targetApp,
-      allowRisky: Boolean(opts.allowRisky),
+      allowRisky,
     });
   } catch (e) {
     res = exceptionResult(opts.mode || defaultMode, e);
   }
-  const { summary } = buildHostSummary(res, { command, artifactDir, url });
+  const built = buildHostSummary(res, { command, artifactDir, url });
   try {
-    fs.writeFileSync(path.join(artifactDir, "cu_run.json"), JSON.stringify(summary, null, 2) + "\n", "utf8");
+    fs.writeFileSync(path.join(artifactDir, "cu_run.json"), JSON.stringify(built.summary, null, 2) + "\n", "utf8");
   } catch (_) { /* ignore */ }
-  return { summary, res, ref: buildHostSummary(res, { command, artifactDir, url }).ref };
+  return { summary: built.summary, res, ref: built.ref };
 }
 
 // Called from runBoxChromeCuOnce in hosts/shared/host_ffi.js on macOS.
+// Reads per-call env without mutating process.env, so concurrent Host calls
+// (e.g. a dry-run preview beside a live run) cannot leak risky/mode flags.
 async function runBoxChromeCuOnce({ command, artifactDir, url = "", env = null }) {
-  const mode = env && env.BITBOT_CU_MODE ? env.BITBOT_CU_MODE : (process.env.BITBOT_CU_MODE || null);
-  const targetApp = env && env.BITBOT_CU_TARGET_APP ? env.BITBOT_CU_TARGET_APP : (process.env.BITBOT_CU_TARGET_APP || "");
-  const prevRisky = process.env.BITBOT_CU_RISKY_OK;
-  let restored = false;
-  if (env && env.BITBOT_CU_RISKY_OK !== undefined && env.BITBOT_CU_RISKY_OK !== prevRisky) {
-    process.env.BITBOT_CU_RISKY_OK = env.BITBOT_CU_RISKY_OK;
-  }
-  try {
-    const { summary } = await runHostCommand(command, artifactDir, {
-      url, mode, targetApp, defaultMode: "background",
-    });
-    return { summary, evidencePath: path.join(artifactDir, "cu_run.json"), stderr: "" };
-  } finally {
-    if (env && env.BITBOT_CU_RISKY_OK !== undefined) {
-      if (prevRisky === undefined) delete process.env.BITBOT_CU_RISKY_OK;
-      else process.env.BITBOT_CU_RISKY_OK = prevRisky;
-    }
-  }
+  const envObj = env && typeof env === "object" ? env : process.env;
+  const mode = envObj.BITBOT_CU_MODE || null;
+  const targetApp = envObj.BITBOT_CU_TARGET_APP || "";
+  const allowRisky = env && typeof env === "object"
+    ? envFlag(env.BITBOT_CU_RISKY_OK)
+    : undefined;
+  const { summary } = await runHostCommand(command, artifactDir, {
+    url, mode, targetApp, defaultMode: "background", allowRisky,
+  });
+  return { summary, evidencePath: path.join(artifactDir, "cu_run.json"), stderr: "" };
 }
 
 module.exports = {

@@ -284,6 +284,9 @@ function evaluate(cmd, mode, opts = {}) {
       if (hasLineBreak(text)) {
         return new Verdict("confirm", "text_linebreak", "输入文本包含换行，需确认");
       }
+      if (hasControlChar(text)) {
+        return new Verdict("confirm", "text_control_char", "输入文本包含控制字符，需确认");
+      }
     }
     return new Verdict("allow", "element");
   }

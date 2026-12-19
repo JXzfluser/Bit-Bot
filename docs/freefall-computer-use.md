@@ -1,6 +1,6 @@
 # Freefall 电脑操控内核集成（macOS）
 
-第 165 轮把 [Freefall](https://github.com/walidboulanouar/freefall)（MIT，macOS 语音/屏幕操控电脑的本地 agent）里「操控电脑」的核心能力移植进 BitBot 的 `computer_use` 执行层；第 167 轮把控制核心从 Python 整体迁到 Node/JS 并随应用打包，**不再需要系统 `python3`，运行期也不再调用 `swiftc`**。
+第 165 轮把 [Freefall](https://github.com/walidboulanouar/freefall)（MIT，macOS 语音/屏幕操控电脑的本地 agent）里「操控电脑」的核心能力移植进 BitBot 的 `computer_use` 执行层；第 167 轮把控制核心从 Python 整体迁到 Node/JS 并随应用打包，**不再需要系统 `python3`，运行期也不再调用 `swiftc`**；第 168 轮补齐真机回归中暴露的缺陷：`focus "App"` 解析、并发场景 stop 标志被误删、MCP `freefall_stop` 排队无法中断在途动作、`el_type` 回退盲打、Host outcome 字段丢失与并发环境变量串味等。
 
 ## 集成了什么
 
@@ -12,7 +12,7 @@
 | `act/quartz.py` / `ax.py` / `executor.py` | `bitbot_cu_mac.swift` + `bin/bitbot_cu_mac` | 原生 Swift 辅助程序（无 PyObjC/pip 依赖）：`probe` 权限探测、`elements` AX 元素表、`hit` 坐标命中、`ax-at`/`ax-index`/`ax-type` 无障碍动作、`act` CGEvent 注入、`open`/`focus`、`crop` 区域裁剪；**预编译二进制随安装包放进 `extraResources/cu-mac/bitbot_cu_mac`**（当前为 macOS arm64），开发环境可回退到 `swiftc` 编译缓存 `~/Library/Caches/BitBot/cu-mac` |
 | `safety/gate.py` + `decide/local.py` | `safety.js` | 模式闸（guide 只看不动）、硬拒绝（锁屏/注销组合键、后台模式系统快捷键、`sudo`/`rm -rf`/`curl\|sh` 等危险文本）、二次确认（退出/删除/发送/支付类目标与组合键、含换行的输入）、double-Esc 急停逻辑、跨进程 `acting.lock` 互斥锁 |
 | `safety/killswitch.py` + `acting.py` | `safety.js` + Swift `act` | Swift `act` 内置 Esc 双击监听（CGEventTap listenOnly，失败则退化为事件间读 stop 文件）；stop 文件默认 `~/.bitbot/computer_use/stop`，锁文件默认 `~/.bitbot/computer_use/acting.lock` |
-| Swift 调用与解析 | `swift_helper.js` | 解析顺序：`BITBOT_CU_MAC_BIN` → 打包 `resources/cu-mac/bitbot_cu_mac` → 模块旁 `bin/bitbot_cu_mac` → 缓存/`swiftc` 编译回退；`execFile` 无 shell |
+| Swift 调用与解析 | `swift_helper.js` | 解析顺序：`BITBOT_CU_MAC_BIN` → 打包 `resources/cu-mac/bitbot_cu_mac` → 模块旁 `bin/bitbot_cu_mac` → 缓存/`swiftc` 编译回退；`execFile` 无 shell。随包二进制仅含 arm64 切片，非 arm64（Intel）会自动跳过随包二进制并回退到 `swiftc` 编译，缺编译器时给出明确错误而不是 ENOEXEC |
 | 会话驱动 | `driver.js` / `host_adapter.js` / `cli.js` | 会话状态机、AX 元素表校验、证据落盘、Host summary 契约、CLI 入口 |
 | MCP Server | `mcp_server.js` | Node stdio MCP（Content-Length UTF-8 字节帧，中文安全）：`freefall_observe`、`freefall_act`、`freefall_elements`、`freefall_stop`、`freefall_status`、`freefall_set_mode` |
 | 规划/模型/STT/Overlay | 不移植 | BitBot 已有自己的 LLM/回合规划与界面；本集成只提供「执行 + 安全 + 观察」内核 |
@@ -29,7 +29,8 @@ hosts/shared/host_ffi.js  executeComputerUse(cuCmd)
       └─ 其他命令 ──▶ scripts/host_box_chrome_cu.py（原 box_chrome / CDP 路径，不变）
 ```
 
-- 触发条件（`driver.js` 的 `isFreefallCommand`）：`darwin` 上命令首行以 Freefall 动词开头（`click 10 20`、`type "hi"`、`press cmd+t`…）。`shopping:… :: NAVIGATE …`、`https://…`、`click:40,40` 仍走原 box_chrome 路径。
+- 触发条件（`driver.js` 的 `isFreefallCommand(command, env)`）：`darwin` 上命令首行以 Freefall 动词开头（`click 10 20`、`type "hi"`、`press cmd+t`…）。`shopping:… :: NAVIGATE …`、`https://…`、`click:40,40` 仍走原 box_chrome 路径。显式传入的 env 快照优先于 `process.env`（Host 路由把本次调用环境 `cuEnv` 传进去）。
+- Host summary 的 `outcome` 保留对外可见字段：`backend`（默认 `freefall-macos`）、`mode`、`done`、`denied`、`stopped`、`fatal`、`error`、`helper_ok`、`target_app`、`target_pid`；`host_ffi` 包装外层 `stdout.mode` 仍按既有契约固定为 `host_box_chrome_cu`，Freefall 细节在 `gui.gui_mode`/`gui.native_os_act.freefall_mode` 与 `outcome`。
 - `BITBOT_CU_BACKEND=freefall` 强制走本后端，`=box_chrome` 强制关闭。
 - 本轮在 `hosts/shared/host_ffi.js` 的 `runBoxChromeCuOnce` 仅新增 1 行 darwin Freefall 路由（文件仍为 29498 行，贴住 ADR 0016 基线）；Freefall 相关 Python 文件（`scripts/cu_freefall/`、`scripts/host_freefall_cu.py`）已删除，`scripts/host_box_chrome_cu.py` 里的 Freefall 路由已移除。
 
@@ -58,7 +59,7 @@ press #3 / focus #3 / type #3 "文本"       done "已完成"
 say "短回复" / note "笔记" / task add "任务"
 ```
 
-坐标是主屏截图（像素，Retina 自动换算为 Quartz 点）。`#N` 来自 `freefall_elements` 或 Host 回合自动拉取的 AX 元素表；动作前会校验 role/name，表过期返回 `stale_target`。
+坐标是主屏截图（像素，Retina 自动换算为 Quartz 点）。`#N` 来自 `freefall_elements` 或 Host 回合自动拉取的 AX 元素表；动作前会校验 role/name，表过期返回 `stale_target`。`focus #N` 走元素表，`focus "Safari"` / `focus Safari` 走应用名解析（按前台 App / bundle id / 进程名找到目标并置前，未闭合引号或空目标直接拒绝）。`el_type` 失败回退 AX 设置值时，会先用 `ax-index --action focus` 确认焦点，聚焦失败直接返回 `ok:false, via:"ax-focus"`，不再朝未知焦点盲打键盘。
 
 ## 环境变量
 
@@ -67,7 +68,7 @@ say "短回复" / note "笔记" / task add "任务"
 | `BITBOT_CU_MODE` | `dry-run` / `guide` / `background` / `drive` |
 | `BITBOT_CU_BACKEND` | `freefall` 强制本后端，`box_chrome` 强制关闭 |
 | `BITBOT_CU_TARGET_APP` | 默认目标 App 名或 bundle id（background 模式） |
-| `BITBOT_CU_RISKY_OK=1` | 允许 confirm 级动作（发送/删除/支付/含换行输入），仅供审批后的调用方 |
+| `BITBOT_CU_RISKY_OK=1` | 允许 confirm 级动作（发送/删除/支付/含换行输入），仅供审批后的调用方；Host 适配器按显式参数或本次调用环境快照判断，不修改 `process.env`，并发调用互不串味 |
 | `BITBOT_CU_STOP_FILE` / `BITBOT_CU_LOCK_FILE` | 覆盖 stop / acting.lock 路径（测试用） |
 | `BITBOT_CU_MAC_BIN` | 指定 Swift 辅助程序路径（跳过所有自动解析/编译） |
 | `BITBOT_CU_MAC_CACHE` | 辅助程序缓存目录（仅开发回退编译时使用） |
@@ -84,8 +85,8 @@ say "短回复" / note "笔记" / task add "任务"
 1. **guide 模式**：只允许只读动作，写动作返回 `deny / guide_mode`。
 2. **硬拒绝**：`cmd+control+q`、`cmd+option+escape` 等系统会话键；`background` 下的系统级快捷键（`cmd+space`、`cmd+tab`、截图键等）；输入文本含 `sudo`、`rm -rf`、`curl … | sh`、`diskutil erase` 等。
 3. **二次确认（confirm）**：`cmd+q`/`cmd+w`/`cmd+delete` 等；文本含换行或控制字符；点击/按下的元素名字命中发送、提交、删除、支付、购买、确认等中英文风险词（`Cancel` 等退出词放行）。live 模式遇到 confirm 会停在当前命令并返回 `needs_approval: true` + `approval_reason`，不执行该命令及后续命令；`dry-run` 标记 `would_ask` 后继续规划。
-4. **并发互斥**：同一时间只允许一个 live 会话持有 `acting.lock`，冲突返回 `computer_use_lock_busy`。
-5. **急停**：连续 1 秒内按两次 Esc（或写 stop 文件 / MCP `freefall_stop`）立即停止，Swift 侧释放已按下的键与鼠标键。
+4. **并发互斥**：同一时间只允许一个 live 会话持有 `acting.lock`，冲突返回 `computer_use_lock_busy`。旧 stop 文件只在本会话拿到锁之后清理，被锁挡住的第二会话不会误删正在运行会话的急停标志。
+5. **急停**：连续 1 秒内按两次 Esc（或写 stop 文件 / MCP `freefall_stop`）立即停止，Swift 侧释放已按下的键与鼠标键。JS 会话每轮命令前后检查 stop 文件，`wait` 按 50ms 分片轮询可被及时打断（结果行 `via:"wait", stopped:true`）；MCP 的 `freefall_stop` 在解析帧时越队处理，立即写 stop 并先于在途 `act` 回包，解决「排在 act 后面停不下来」；`freefall_status` 返回 `busy`/`act_count`、`observe` 截图失败带 `capture_disabled`/`screen_recording_not_granted`/`not_captured` 原因。
 6. **隐私**：结果与证据里的 `type` 文本只记录长度，不回显内容；不截取 AX 安全输入框的值。
 
 ## CLI / MCP 用法
@@ -110,8 +111,9 @@ node scripts/host_freefall_cu.js --mode dry-run \
 
 ## 测试与门禁
 
-- 单元测试（32 条，纯 JS、不碰真实输入，live 路径用 fake helper）：`node hosts/shared/cu_freefall/test_cu_freefall.js`
-- 门禁：`node scripts/prove_freefall_computer_use.mjs`（文件契约、零 Python 校验、Host 接线、dry-run CLI、安全闸、MCP 握手、随包 Swift helper 解析 + probe、`extraResources` 打包检查、静态守卫）
+- 单元测试（38 条，纯 JS、不碰真实输入，live 路径用 fake helper）：`node hosts/shared/cu_freefall/test_cu_freefall.js`
+- 门禁：`node scripts/prove_freefall_computer_use.mjs`（34 项：文件契约、零 Python 校验、Host 接线与 `createHostFfi` 真路由干跑、dry-run CLI、安全闸、MCP 握手与越队快速停止、随包 Swift helper 解析 + probe、`extraResources` 打包检查、静态守卫）
+- CLI `--command` 为必填，缺失/空白返回退出码 2；`--warmup` / `--probe` 失败返回退出码 1。
 
 ## 第三方许可
 

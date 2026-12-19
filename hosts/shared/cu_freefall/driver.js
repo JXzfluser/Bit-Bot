@@ -134,6 +134,7 @@ class Session {
     const riskyEnv = ["1", "true", "yes", "on"].includes(String(process.env.BITBOT_CU_RISKY_OK || "").trim().toLowerCase());
     this.allowRisky = Boolean(o.allowRisky) || riskyEnv;
     this.stopFile = o.stopFile || defaultStopFile();
+    this.lockPath = o.lockPath || null;
     this.useLock = o.useLock !== false;
     this.capture = o.capture !== false;
     this.helper = o.helperRun || swiftHelper.run;
@@ -160,6 +161,10 @@ class Session {
     this.approvalReason = "";
     this.stopped = false;
     this.denied = false;
+  }
+
+  stopRequested() {
+    try { return fs.existsSync(this.stopFile); } catch (_) { return false; }
   }
 
   async _call(cmd, args = [], timeout = 20.0) {
@@ -472,6 +477,18 @@ class Session {
       });
     }
     if (cmd.verb === "el_type") {
+      // Typing fallback must never spray keys at an arbitrary focused field:
+      // focus the intended element first, and fail honestly if that fails.
+      const focusArgs = ["--pid", String(pid), "--index", String(n), "--action", "focus"];
+      if (role) focusArgs.push("--expect-role", role);
+      if (name) focusArgs.push("--expect-name", name);
+      const fr = await this._call("ax-index", focusArgs, 8);
+      if (!fr.ok) {
+        return this._row(cmd, {
+          ok: false, via: "ax-focus", error: fr.error || r.error || "ax_focus_failed", planned,
+        });
+      }
+      this.lastPid = pid;
       const text = String(a.text || "");
       const state = this.held.clone();
       const events = planEvents(new Command("type", { text }, text), this.mapping, state);
@@ -535,8 +552,15 @@ class Session {
       if (this.mode === "dry-run") {
         return this._row(cmd, { ok: true, via: "dry-run", planned: [`sleep(${ms}ms)`], injected: false });
       }
-      await sleep(Math.min(Math.max(ms, 0), 10000));
-      return this._row(cmd, { ok: true, via: "wait", injected: false });
+      const deadline = Date.now() + Math.min(Math.max(ms, 0), 10000);
+      while (Date.now() < deadline) {
+        if (this.stopRequested()) {
+          this.stopped = true;
+          break;
+        }
+        await sleep(Math.min(50, Math.max(0, deadline - Date.now())));
+      }
+      return this._row(cmd, { ok: true, via: "wait", injected: false, stopped: this.stopped });
     }
     if (v === "inspect") return this._handleInspect(cmd);
     if (v === "point_at") return this._handlePointCoords(cmd);
@@ -583,9 +607,6 @@ class Session {
   async run(text) {
     const t0 = Date.now();
     fs.mkdirSync(this.artifactDir, { recursive: true });
-    if (LIVE_MODES.includes(this.mode)) {
-      try { if (fs.existsSync(this.stopFile)) fs.unlinkSync(this.stopFile); } catch (_) { /* ignore */ }
-    }
     await this.probePermissions();
     if (this.helperOk && this.targetApp && this.targetPid === null) {
       return this.result(t0, "target_app_not_running", `目标 App 没在运行或名字不对：${this.targetApp}`);
@@ -609,17 +630,26 @@ class Session {
       await this.ensureScreenshot();
     }
     let release = null;
-    if (LIVE_MODES.includes(this.mode) && this.useLock) {
-      try {
-        release = actingLock();
-      } catch (e) {
-        if (e instanceof AgentActing) return this.result(t0, "computer_use_lock_busy", e.message);
-        throw e;
+    if (LIVE_MODES.includes(this.mode)) {
+      if (this.useLock) {
+        try {
+          release = actingLock(this.lockPath || undefined);
+        } catch (e) {
+          if (e instanceof AgentActing) return this.result(t0, "computer_use_lock_busy", e.message);
+          throw e;
+        }
       }
+      // Only clear a previous stop flag once this live session owns the turn.
+      // A blocked second session must never erase another session's stop flag.
+      try { if (this.stopRequested()) fs.unlinkSync(this.stopFile); } catch (_) { /* ignore */ }
     }
     try {
       for (const p of parsed) {
         if (this.stopped) break;
+        if (this.stopRequested()) {
+          this.stopped = true;
+          break;
+        }
         if (p instanceof Rejected) {
           this.rows.push({
             index: p.index, ok: false, rejected: true, command: p.raw,
@@ -677,6 +707,7 @@ class Session {
         }
         this.rows.push(row);
         if (this.stopped) break;
+        if (this.stopRequested()) { this.stopped = true; break; }
         if (cmd.verb === "done") break;
       }
     } finally {
@@ -742,14 +773,16 @@ async function runCommandLines(text, opts = {}) {
     targetApp: opts.targetApp || "",
     allowRisky: Boolean(opts.allowRisky),
     stopFile: opts.stopFile || null,
+    lockPath: opts.lockPath || null,
     useLock: opts.useLock !== false,
     capture: opts.capture !== false,
   });
   return sess.run(text);
 }
 
-function isFreefallCommand(command) {
-  const backend = String(process.env.BITBOT_CU_BACKEND || "").trim().toLowerCase();
+function isFreefallCommand(command, env = null) {
+  const envObj = env && typeof env === "object" ? env : process.env;
+  const backend = String(envObj.BITBOT_CU_BACKEND || "").trim().toLowerCase();
   if (["box_chrome", "chrome", "off"].includes(backend)) return false;
   if (["freefall", "mac", "freefall-mac"].includes(backend)) return true;
   const lines = String(command || "").split("\n").map((l) => l.trim()).filter(Boolean);

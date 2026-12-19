@@ -7,9 +7,8 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const swiftHelper = require("./swift_helper.js");
-const { normalizeMode } = require("./driver.js");
-const { runHostCommand, buildHostSummary } = require("./host_adapter.js");
-const { runCommandLines } = require("./driver.js");
+const { normalizeMode, runCommandLines } = require("./driver.js");
+const { buildHostSummary } = require("./host_adapter.js");
 
 const USAGE = `Usage: node scripts/host_freefall_cu.js --command '...' --artifact-dir DIR [options]
 
@@ -67,8 +66,9 @@ async function main() {
     return 0;
   }
   if (args.warmup) {
-    process.stdout.write(JSON.stringify(swiftHelper.compileWarmup()) + "\n");
-    return 0;
+    const r = swiftHelper.compileWarmup();
+    process.stdout.write(JSON.stringify(r) + "\n");
+    return r.ok ? 0 : 1;
   }
   if (args.probe) {
     let r;
@@ -78,10 +78,14 @@ async function main() {
       r = { ok: false, error: e.message || String(e) };
     }
     process.stdout.write(JSON.stringify(r) + "\n");
-    return 0;
+    return r && r.ok ? 0 : 1;
   }
   if (!args.artifactDir) {
     process.stderr.write("error: --artifact-dir is required for --command runs\n\n" + USAGE);
+    return 2;
+  }
+  if (!String(args.command || "").trim()) {
+    process.stderr.write("error: --command is required\n\n" + USAGE);
     return 2;
   }
   const artifactDir = path.resolve(args.artifactDir);

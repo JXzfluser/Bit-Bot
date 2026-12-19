@@ -84,7 +84,7 @@ try {
   const hostFfi = read("hosts/shared/host_ffi.js");
   const fnStart = hostFfi.indexOf("async function runBoxChromeCuOnce");
   const idxReq = hostFfi.indexOf('require("./cu_freefall/host_adapter.js")', fnStart);
-  const idxCall = hostFfi.indexOf("ffCu.isFreefallCommand(cmd)", idxReq);
+  const idxCall = hostFfi.indexOf("ffCu.isFreefallCommand(cmd, cuEnv)", idxReq);
   const idxPyBox = hostFfi.indexOf('path.join(REPO_ROOT, "scripts", "host_box_chrome_cu.py")', fnStart);
   check(fnStart > 0 && idxReq > fnStart && idxCall > idxReq && idxCall < idxPyBox,
     "FF-03a host_ffi.js 在 macOS 上优先把 Freefall 命令交给 JS adapter（早于 box_chrome Python 路径）");
@@ -100,8 +100,8 @@ try {
 
   /* ---- FF-04 JS unit tests -------------------------------------------- */
   const ut = runNode([`${CU}/test_cu_freefall.js`], { timeout: 90000 });
-  check(ut.status === 0 && /Ran 32 tests/.test(ut.stdout + ut.stderr) && /\bOK\b/.test(ut.stdout + ut.stderr),
-    "FF-04 单元测试 32/32 通过", (ut.stderr || ut.stdout || "").slice(-300));
+  check(ut.status === 0 && /Ran 38 tests/.test(ut.stdout + ut.stderr) && /\bOK\b/.test(ut.stdout + ut.stderr),
+    "FF-04 单元测试 38/38 通过", (ut.stderr || ut.stdout || "").slice(-300));
 
   /* ---- FF-05 CLI dry-run contract ------------------------------------- */
   const dryDir = path.join(tmp, "dry");
@@ -255,6 +255,76 @@ try {
     try { mcp.kill("SIGTERM"); } catch (_) {}
   }
 
+  /* ---- FF-09e MCP fast stop interrupts an in-flight act --------------- */
+  {
+    const stopFile = path.join(tmp, "mcp-fast-stop");
+    const fast = spawn(process.execPath, [`${CU}/mcp_server.js`, "--mode", "guide",
+      "--artifact-root", path.join(tmp, "mcp-fast")], {
+      cwd: REPO, stdio: ["pipe", "pipe", "pipe"],
+      env: { ...process.env, BITBOT_CU_STOP_FILE: stopFile },
+    });
+    let fbuf = Buffer.alloc(0);
+    const pending = new Map();
+    const early = [];
+    fast.stdout.on("data", (d) => {
+      fbuf = Buffer.concat([fbuf, d]);
+      for (;;) {
+        const head = fbuf.indexOf("\r\n\r\n");
+        if (head < 0) break;
+        const header = fbuf.slice(0, head).toString("ascii");
+        const m = /content-length:\s*(\d+)/i.exec(header);
+        if (!m) { fbuf = fbuf.slice(head + 4); continue; }
+        const len = Number(m[1]);
+        if (fbuf.length < head + 4 + len) break;
+        const body = fbuf.slice(head + 4, head + 4 + len).toString("utf8");
+        fbuf = fbuf.slice(head + 4 + len);
+        let msg; try { msg = JSON.parse(body); } catch (_) { continue; }
+        if (msg.id != null && pending.has(msg.id)) { const w = pending.get(msg.id); pending.delete(msg.id); w(msg); }
+        else early.push(msg);
+      }
+    });
+    const fsend = (msg) => {
+      const body = JSON.stringify(msg);
+      const bytes = Buffer.from(body, "utf8");
+      fast.stdin.write(Buffer.concat([Buffer.from(`Content-Length: ${bytes.length}\r\n\r\n`, "ascii"), bytes]));
+    };
+    const frecv = (id) => new Promise((resolve, reject) => {
+      const idx = early.findIndex((m) => m && m.id === id);
+      if (idx >= 0) return resolve(early.splice(idx, 1)[0]);
+      const t = setTimeout(() => reject(new Error(`fast-stop mcp timeout id=${id}`)), 12000);
+      pending.set(id, (m) => { clearTimeout(t); resolve(m); });
+    });
+    try {
+      const pInit = frecv(1); fsend({ jsonrpc: "2.0", id: 1, method: "initialize", params: {} });
+      await pInit;
+      const actP = frecv(2);
+      fsend({ jsonrpc: "2.0", id: 2, method: "tools/call",
+        params: { name: "freefall_act", arguments: { lines: ["wait 5000"] } } });
+      // Wait long enough for helper probe (~200ms) to finish so stop lands in
+      // the middle of the 5000ms wait rather than before the first command.
+      await new Promise((r) => setTimeout(r, 1200));
+      const tStop = Date.now();
+      const stopP = frecv(3);
+      fsend({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "freefall_stop", arguments: {} } });
+      const stopResp = await stopP;
+      const stopMs = Date.now() - tStop;
+      const actResp = await actP;
+      const actMs = Date.now() - tStop;
+      const actJson = JSON.parse(actResp.result.content[0].text || "{}");
+      const waitRow = (actJson.results || [])[0] || {};
+      check(stopResp.result && stopResp.result.isError === false && stopMs < 1500
+          && actJson.stopped === true && actMs < 2800
+          && (actJson.results || []).length === 1 && waitRow.via === "wait" && waitRow.stopped === true,
+        "FF-09e MCP freefall_stop 绕过队列立即中断进行中的 act（wait 被提前停止）",
+        JSON.stringify({ stopMs, actMs, stopped: actJson.stopped, elapsed: actJson.elapsed_ms, rows: (actJson.results || []).length, waitRow }));
+    } catch (e) {
+      bad("FF-09e MCP 快速停止", e.message);
+    } finally {
+      try { fast.kill("SIGTERM"); } catch (_) {}
+      fs.rmSync(stopFile, { force: true });
+    }
+  }
+
   /* ---- FF-10 bundled Swift binary + probe ----------------------------- */
   if (DARWIN) {
     const bundled = path.join(REPO, CU, "bin", "bitbot_cu_mac");
@@ -287,6 +357,33 @@ try {
   } else {
     skipped("FF-10 Swift 辅助程序（非 macOS 跳过）");
   }
+
+  /* ---- FF-12 real Host FFI routing (createHostFfi + executeHostEffects) - */
+  const hostRun = runNode(["-e", `
+    const { createHostFfi } = require("./hosts/shared/host_ffi.js");
+    const ffi = createHostFfi(process.cwd());
+    ffi.executeHostEffects([{ kind: "computer_use", command: 'click 100 200\\ntype "hello"\\ndone "中文完成"' }])
+      .then((rows) => {
+        const row = (rows || [])[0] || {};
+        const out = JSON.parse(row.stdout || "{}");
+        console.log(JSON.stringify({
+          ok: row.ok, mode: out.mode, outcome: out.outcome || {},
+          gui_mode: out.gui && out.gui.gui_mode,
+          freefall_mode: out.gui && out.gui.native_os_act && out.gui.native_os_act.freefall_mode,
+          actions_ok: out.gui && out.gui.actions_ok,
+          vision_ok: out.gui && out.gui.vision_ok,
+        }));
+      })
+      .catch((e) => { console.error(e && e.stack || e); process.exit(1); });
+  `], { env: { BITBOT_CU_MODE: "dry-run" }, timeout: 60000 });
+  const hr = parseJsonOut(hostRun);
+  check(hostRun.status === 0 && hr && hr.ok === true && hr.mode === "host_box_chrome_cu"
+      && hr.gui_mode === "macos-freefall-dry-run" && hr.freefall_mode === "dry-run"
+      && hr.actions_ok === true && hr.outcome && hr.outcome.backend === "freefall-macos"
+      && hr.outcome.mode === "dry-run" && hr.outcome.done === "中文完成"
+      && hr.outcome.fatal === null && hr.outcome.denied === false,
+    "FF-12 Host executeHostEffects 真路由到 JS Freefall 并回传 outcome.done/backend",
+    (hostRun.stderr || hostRun.stdout || "").slice(-400));
 
   /* ---- FF-11 static guards -------------------------------------------- */
   const safetySrc = read(`${CU}/safety.js`);

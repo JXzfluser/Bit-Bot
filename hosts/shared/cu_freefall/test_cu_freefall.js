@@ -16,7 +16,7 @@ const { Command, LineParser, Rejected, parseAll, parseLine } = require("./comman
 const { Mapping, HeldState, planEvents, releaseAll } = require("./events.js");
 const { flagsFor, parseCombo } = require("./keys.js");
 const { Session, isFreefallCommand, normalizeMode, runCommandLines } = require("./driver.js");
-const { buildHostSummary } = require("./host_adapter.js");
+const { buildHostSummary, runBoxChromeCuOnce } = require("./host_adapter.js");
 
 const FAKE_PROBE = {
   ok: true,
@@ -65,7 +65,9 @@ function makeFakeHelper(opts = {}) {
     if (cmd === "ax-at") return { ok: axOk, via: "ax-press", error: axOk ? "" : "ax_failed" };
     if (cmd === "ax-index") {
       const action = a.includes("--action") ? a[a.indexOf("--action") + 1] : "press";
-      return { ok: axOk, via: `ax-${action}`, error: axOk ? "" : "ax_failed" };
+      const failAction = Array.isArray(opts.axIndexFailActions) && opts.axIndexFailActions.includes(action);
+      const ok = axOk && !failAction;
+      return { ok, via: `ax-${action}`, error: ok ? "" : "ax_failed" };
     }
     if (cmd === "ax-type") {
       const txt = a.includes("--text") ? a[a.indexOf("--text") + 1] : "";
@@ -471,12 +473,127 @@ test("test_host_summary_contract", async () => {
   assert.ok(s2.outcome.summary.includes("ax-press"));
 });
 
+test("test_focus_app_parser_and_live", async () => {
+  assert.ok(parseLine("focus #1") instanceof Rejected);
+  const c = parseLine('focus "Safari"');
+  assert.ok(c instanceof Command);
+  assert.equal(c.verb, "focus");
+  assert.equal(c.args.text, "Safari");
+  assert.equal(parseLine("focus Safari").args.text, "Safari");
+  const empty = parseLine("focus");
+  assert.ok(empty instanceof Rejected && /app name/.test(empty.reason));
+  const { helper, calls } = makeFakeHelper();
+  const sess = new Session({
+    mode: "background", artifactDir: path.join(tmpRoot, "focus-run"),
+    helperRun: helper, useLock: false,
+  });
+  const res = await sess.run('focus "Safari"\ndone "ok"');
+  assert.equal(res.ok, true, JSON.stringify(res));
+  assert.equal(res.results[0].via, "focus");
+  assert.equal(res.results[0].pid, 4242);
+  assert.ok(calls.some((x) => x[0] === "focus" && x[1].includes("Safari")));
+});
+
+test("test_stop_file_interrupts_wait", async () => {
+  const lockPath = path.join(tmpRoot, "wait.lock");
+  const stopFile = path.join(tmpRoot, "wait.stop");
+  const { helper } = makeFakeHelper();
+  const sess = new Session({
+    mode: "background", artifactDir: path.join(tmpRoot, "wait-run"),
+    helperRun: helper, useLock: true, lockPath, stopFile,
+  });
+  const timer = setTimeout(() => {
+    try { fs.writeFileSync(stopFile, "stop\n"); } catch (_) { /* ignore */ }
+  }, 180);
+  try {
+    const t0 = Date.now();
+    const res = await sess.run('wait 5000\nclick 10 10\ndone "never"');
+    const dt = Date.now() - t0;
+    assert.equal(res.stopped, true);
+    assert.ok(dt < 1500, `wait stop took ${dt}ms`);
+    assert.equal(res.results.length, 1);
+    assert.equal(res.results[0].verb, "wait");
+    assert.equal(res.done, null);
+  } finally {
+    clearTimeout(timer);
+    fs.rmSync(stopFile, { force: true });
+  }
+});
+
+test("test_live_lock_preserves_stop_when_busy", async () => {
+  const lockPath = path.join(tmpRoot, "busy.lock");
+  const stopFile = path.join(tmpRoot, "busy.stop");
+  const release = safety.actingLock(lockPath);
+  fs.writeFileSync(stopFile, "stop\n");
+  try {
+    const res = await runCommandLines("click 10 10", {
+      mode: "background", artifactDir: path.join(tmpRoot, "busy-run"),
+      useLock: true, lockPath, stopFile,
+    });
+    assert.equal(res.fatal, "computer_use_lock_busy");
+    assert.ok(fs.existsSync(stopFile), "blocked session must not erase stop flag");
+  } finally {
+    release();
+    fs.rmSync(stopFile, { force: true });
+  }
+});
+
+test("test_el_type_fallback_focuses_before_typing", async () => {
+  const { helper, calls } = makeFakeHelper({ axIndexFailActions: ["type"] });
+  const sess = new Session({
+    mode: "background", artifactDir: path.join(tmpRoot, "eltype-ok"),
+    helperRun: helper, useLock: false,
+  });
+  const res = await sess.run('type #1 "hello"');
+  assert.equal(res.ok, true, JSON.stringify(res));
+  assert.equal(res.results[0].via, "pid-events");
+  assert.ok(res.results[0].posted > 0);
+  const actions = calls.filter((x) => x[0] === "ax-index")
+    .map((x) => x[1][x[1].indexOf("--action") + 1]);
+  assert.deepEqual(actions, ["type", "focus"]);
+});
+
+test("test_el_type_focus_failure_does_not_type_blindly", async () => {
+  const { helper, calls } = makeFakeHelper({ axIndexFailActions: ["type", "focus"] });
+  const sess = new Session({
+    mode: "background", artifactDir: path.join(tmpRoot, "eltype-fail"),
+    helperRun: helper, useLock: false,
+  });
+  const res = await sess.run('type #1 "hello"');
+  assert.equal(res.ok, false);
+  assert.equal(res.results[0].ok, false);
+  assert.ok(!calls.some((x) => x[0] === "act"), "must not post keys when element focus failed");
+});
+
+test("test_host_adapter_env_isolation_and_outcome", async () => {
+  const prev = process.env.BITBOT_CU_RISKY_OK;
+  delete process.env.BITBOT_CU_RISKY_OK;
+  try {
+    const dir = path.join(tmpRoot, "host-env");
+    const { summary } = await runBoxChromeCuOnce({
+      command: 'click 10 10\ndone "好"',
+      artifactDir: dir,
+      env: { BITBOT_CU_MODE: "dry-run", BITBOT_CU_RISKY_OK: "1" },
+    });
+    assert.equal(summary.ok, true);
+    assert.equal(summary.outcome.backend, "freefall-macos");
+    assert.equal(summary.outcome.done, "好");
+    assert.equal(summary.outcome.denied, false);
+    assert.equal(summary.outcome.fatal, null);
+    assert.equal(process.env.BITBOT_CU_RISKY_OK, undefined);
+  } finally {
+    if (prev !== undefined) process.env.BITBOT_CU_RISKY_OK = prev;
+  }
+});
+
 test("test_is_freefall_command_boundary", () => {
   assert.equal(isFreefallCommand("click 10 20"), true);
   assert.equal(isFreefallCommand('type "hello"\ndone "ok"'), true);
   assert.equal(isFreefallCommand("shopping:x :: NAVIGATE https://example.com"), false);
   assert.equal(isFreefallCommand("click:120,240"), false);
   assert.equal(isFreefallCommand("https://example.com"), false);
+  assert.equal(isFreefallCommand("click 10 20", { BITBOT_CU_BACKEND: "box_chrome" }), false);
+  assert.equal(isFreefallCommand("click:120,240", { BITBOT_CU_BACKEND: "freefall" }), true);
   const old = process.env.BITBOT_CU_BACKEND;
   try {
     process.env.BITBOT_CU_BACKEND = "box_chrome";

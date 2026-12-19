@@ -243,8 +243,19 @@ function parseLine(line, opts = {}) {
     return x >= 0 && x < width && y >= 0 && y < height;
   };
 
-  if (verb === "focus" || (["press", "click", "type", "point"].includes(verb) && rest.startsWith("#"))) {
+  if (["focus", "press", "click", "type", "point"].includes(verb) && rest.startsWith("#")) {
     return elementLine(verb, verbRaw, verbWord, rest, raw, index, elements);
+  }
+  if (verb === "focus") {
+    let tail = rest;
+    if (tail.startsWith(":")) tail = tail.slice(1).trim();
+    if (unterminatedQuote(tail)) return bad("unterminated quoted string");
+    const text = unquote(tail).trim();
+    if (!text) return bad('focus needs an app name: focus "Safari"');
+    if (text.length > MAX_OPEN_CHARS || !isPrintable(text)) {
+      return bad(`focus app name must be 1-${MAX_OPEN_CHARS} printable chars`);
+    }
+    return new Command("focus", { text }, raw, index);
   }
 
   if (verb === "point" && new RegExp(`^${NUM}`).test(rest)) {

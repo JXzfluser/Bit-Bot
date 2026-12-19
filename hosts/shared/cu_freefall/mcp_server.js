@@ -120,7 +120,30 @@ class FreefallMcpServer {
     this.initialized = false;
     this.lastResult = null;
     this.actSeq = 0;
-    this.killSwitchStopped = false;
+    this.busy = false;
+  }
+  _writeStopFlag() {
+    const sf = defaultStopFile();
+    fs.mkdirSync(path.dirname(sf), { recursive: true });
+    fs.writeFileSync(sf, `stopped ${Date.now() / 1000}\n`, "utf8");
+    return sf;
+  }
+  // Stop must bypass the serial request queue: otherwise a stop request waits
+  // behind the very act it is trying to interrupt.
+  handleFastStop(msg) {
+    const id = msg.id;
+    try {
+      const sf = this._writeStopFlag();
+      this._span("freefall_stop", true, `${sf} (fast)`);
+      return {
+        jsonrpc: "2.0", id,
+        result: toolResult(JSON.stringify({ ok: true, stop_file: sf, note: "next act requires a fresh call" })),
+      };
+    } catch (e) {
+      const text = `error: cannot write stop flag: ${e.message || e}`;
+      this._span("freefall_stop", false, text.slice(0, 300));
+      return { jsonrpc: "2.0", id, result: toolResult(text, true) };
+    }
   }
   _span(method, ok, detail = "", extra = {}) {
     this.audit.write({ ts: Date.now() / 1000, method, ok, detail, ...extra });
@@ -164,10 +187,9 @@ class FreefallMcpServer {
       if (name === "freefall_act") return await this._act(args);
       if (name === "freefall_elements") return await this._elements(args);
       if (name === "freefall_stop") {
-        const sf = defaultStopFile();
+        let sf;
         try {
-          fs.mkdirSync(path.dirname(sf), { recursive: true });
-          fs.writeFileSync(sf, `stopped ${Date.now() / 1000}\n`, "utf8");
+          sf = this._writeStopFlag();
         } catch (e) {
           return toolResult(`error: cannot write stop flag: ${e.message || e}`, true);
         }
@@ -180,13 +202,15 @@ class FreefallMcpServer {
           ok: true,
           mode: this.mode,
           modes: [...MODES],
+          busy: this.busy,
+          act_count: this.actSeq,
           stop_flag: fs.existsSync(sf),
           stop_file: sf,
           helper: {
             source: swiftHelper.SOURCE,
             source_present: fs.existsSync(swiftHelper.SOURCE),
             bundled_binary: swiftHelper.BUNDLED,
-            bundled_present: fs.existsSync(swiftHelper.BUNDLED),
+            bundled_present: swiftHelper.isExec(swiftHelper.BUNDLED),
           },
           last_summary: this._lastSummary(),
         };
@@ -229,7 +253,10 @@ class FreefallMcpServer {
     }
     const capture = args.capture === undefined ? true : Boolean(args.capture);
     const includeImage = Boolean(args.include_image);
-    let shot = { ok: false };
+    let shot = {
+      ok: false,
+      error: !capture ? "capture_disabled" : (probe.screen_recording ? "not_captured" : "screen_recording_not_granted"),
+    };
     let imageBytes = null;
     if (capture && probe.screen_recording) {
       const outDir = path.join(this.artifactRoot, `observe-${Date.now()}`);
@@ -269,9 +296,15 @@ class FreefallMcpServer {
     const allowRisky = Boolean(args.allow_risky);
     this.actSeq += 1;
     const runDir = path.join(this.artifactRoot, `mcp-${Date.now()}-${this.actSeq}`);
-    const res = await runCommandLines(text, {
-      mode, defaultMode: mode, artifactDir: runDir, targetApp, allowRisky,
-    });
+    this.busy = true;
+    let res;
+    try {
+      res = await runCommandLines(text, {
+        mode, defaultMode: mode, artifactDir: runDir, targetApp, allowRisky,
+      });
+    } finally {
+      this.busy = false;
+    }
     this.lastResult = res;
     this._span("freefall_act", Boolean(res.ok), `mode=${mode} lines=${text.split("\n").length}`, {
       needs_approval: Boolean(res.needs_approval), denied: Boolean(res.denied),
@@ -363,7 +396,14 @@ async function runServer(argv) {
       if (buf.length < head + 4 + len) break;
       const body = buf.slice(head + 4, head + 4 + len).toString("utf8");
       buf = buf.slice(head + 4 + len);
-      try { queue.push(JSON.parse(body)); } catch (_) { /* skip malformed frame */ }
+      let parsed = null;
+      try { parsed = JSON.parse(body); } catch (_) { continue; }
+      if (parsed && parsed.method === "tools/call" && parsed.params && parsed.params.name === "freefall_stop") {
+        const resp = server.handleFastStop(parsed);
+        if (resp && resp.id !== undefined) writeMessage(process.stdout, resp);
+        continue;
+      }
+      queue.push(parsed);
     }
     processQueue();
   });
@@ -383,4 +423,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { TOOLS, SERVER_NAME, SERVER_VERSION, FreefallMcpServer, writeMessage, readFrames: null };
+module.exports = { TOOLS, SERVER_NAME, SERVER_VERSION, FreefallMcpServer, writeMessage };
