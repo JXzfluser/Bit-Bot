@@ -3391,5 +3391,296 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main > #composer .
   body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main > #composer .cm-bar > #send { transition: none !important; }
 }
 </style>
+<style id="bb-chat-v163-css">
+/* 第 163 轮：聊天内容区布局修复。
+   旧的三层规则各拉各的轴：#welcome 是 960 宽 + align-items:flex-start，
+   #welcome-card 又是 width:auto，被内容撑成 ~397px 后再 margin:auto 单独居中；
+   结果问候气泡贴在 960 列最左、卡片缩成一小块浮在正中，和 832 宽的消息列、
+   输入框三条轴线互不对齐，整个空态还顶在 #log 上沿。
+   这里统一成一条列：问候 / 卡片与消息列、输入框同宽同轴（左缘对左缘），
+   空态在聊天区垂直居中；卡片内部按 WorkBuddy 式卡片重排。
+   颜色全部走 --ref-* 语义变量，深色随 .force-dark 自动翻面。 */
+
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log:has(> #welcome) {
+  display: flex !important;
+  flex-direction: column !important;
+}
+
+/* 1) 欢迎块：与 #composer / 消息列同一条 832 居中列（--composer-max），上下 auto 居中 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log > #welcome {
+  box-sizing: border-box !important;
+  width: 100% !important;
+  max-width: var(--composer-max, 52rem) !important;
+  margin: auto !important;
+  padding: 8px 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  gap: 12px !important;
+  text-align: left !important;
+  color: var(--ref-ink) !important;
+}
+
+/* 问候气泡：与卡片左缘对齐，不再贴在 960 列最左 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome .w-greeting {
+  align-self: flex-start !important;
+  box-sizing: border-box !important;
+  max-width: min(560px, 100%) !important;
+  margin: 0 !important;
+  padding: 9px 14px !important;
+  border: 1px solid var(--ref-border) !important;
+  border-radius: 16px !important;
+  background: var(--ref-hover) !important;
+  color: var(--ref-ink) !important;
+  font-family: var(--font-chat, var(--font-ui)) !important;
+  font-size: 14px !important;
+  font-weight: 500 !important;
+  line-height: 22px !important;
+  text-align: left !important;
+}
+
+/* 2) 主卡片：铺满列宽（不再被内容撑成 397px），白底细描边 + 18px 圆角 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome #welcome-card {
+  box-sizing: border-box !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 1px solid var(--ref-border) !important;
+  border-radius: 18px !important;
+  background: var(--ref-surface-strong) !important;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03), 0 12px 32px -24px rgba(0, 0, 0, 0.22) !important;
+  overflow: hidden !important;
+  text-align: left !important;
+  font-family: var(--font-chat, var(--font-ui)) !important;
+}
+
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome .wc-head {
+  position: relative !important;
+  padding: 22px 24px 16px !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome .wc-title {
+  margin: 0 !important;
+  padding-right: 28px !important;
+  color: var(--ref-ink) !important;
+  font-family: var(--font-chat, var(--font-ui)) !important;
+  font-size: 16px !important;
+  font-weight: 600 !important;
+  line-height: 22px !important;
+  letter-spacing: -0.01em !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome .wc-sub {
+  margin-top: 6px !important;
+  color: var(--ref-ink-2) !important;
+  font-size: 13px !important;
+  line-height: 20px !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome .wc-sub.wc-sub-step {
+  margin-top: 4px !important;
+  color: var(--ref-ink-3) !important;
+  font-size: 12px !important;
+  line-height: 18px !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome .wc-x {
+  position: absolute !important;
+  top: 14px !important;
+  right: 14px !important;
+  width: 28px !important;
+  height: 28px !important;
+  padding: 0 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  border: 0 !important;
+  border-radius: 999px !important;
+  background: transparent !important;
+  color: var(--ref-ink-3) !important;
+  font-size: 18px !important;
+  line-height: 1 !important;
+  cursor: pointer !important;
+  transition: background 120ms ease, color 120ms ease !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome .wc-x:hover {
+  background: var(--ref-hover-strong) !important;
+  color: var(--ref-ink) !important;
+}
+
+/* 主按钮 + 次入口：一行实心主按钮 + 居中文字链 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome .wc-primary {
+  margin: 0 !important;
+  padding: 0 24px 16px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  gap: 8px !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome .wc-primary .ws-primary,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome #welcome-workbench-cta {
+  box-sizing: border-box !important;
+  width: 100% !important;
+  height: 42px !important;
+  min-height: 42px !important;
+  padding: 0 16px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  border: 0 !important;
+  border-radius: 12px !important;
+  background: var(--ref-solid) !important;
+  color: var(--ref-on-solid) !important;
+  font-family: var(--font-ui) !important;
+  font-size: 14px !important;
+  font-weight: 600 !important;
+  line-height: 1 !important;
+  cursor: pointer !important;
+  transition: opacity 120ms ease !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome .wc-primary .ws-primary:hover,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome #welcome-workbench-cta:hover {
+  opacity: 0.9 !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome .wc-primary .wc-link {
+  align-self: center !important;
+  height: 26px !important;
+  padding: 0 10px !important;
+  border: 0 !important;
+  border-radius: 8px !important;
+  background: transparent !important;
+  color: var(--ref-ink-3) !important;
+  font-family: var(--font-ui) !important;
+  font-size: 12px !important;
+  line-height: 26px !important;
+  cursor: pointer !important;
+  transition: background 120ms ease, color 120ms ease !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome .wc-primary .wc-link:hover {
+  color: var(--ref-ink) !important;
+  background: var(--ref-hover) !important;
+  text-decoration: none !important;
+}
+
+/* 3) 场景包：三行整行可点（50px 高，行间细线），字母 chip 换成描边小方块 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome .wc-secondary-label {
+  margin: 0 !important;
+  padding: 0 24px 8px !important;
+  color: var(--ref-ink-3) !important;
+  font-family: var(--font-ui) !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  line-height: 16px !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome #welcome-starters.wc-options {
+  display: block !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border-top: 1px solid var(--ref-border) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome .wc-options .ws-btn {
+  box-sizing: border-box !important;
+  width: 100% !important;
+  height: 50px !important;
+  min-height: 50px !important;
+  margin: 0 !important;
+  padding: 0 24px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  gap: 12px !important;
+  border: 0 !important;
+  border-bottom: 1px solid var(--ref-border) !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  color: var(--ref-ink) !important;
+  font-family: var(--font-ui) !important;
+  font-size: 14px !important;
+  font-weight: 400 !important;
+  line-height: 1 !important;
+  text-align: left !important;
+  cursor: pointer !important;
+  opacity: 1 !important;
+  transition: background 120ms ease !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome .wc-options .ws-btn:last-child {
+  border-bottom: 0 !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome .wc-options .ws-btn:hover {
+  background: var(--ref-hover) !important;
+  border-color: var(--ref-border) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome .wc-options .ws-btn:focus-visible {
+  outline: 2px solid var(--ref-ink) !important;
+  outline-offset: -2px !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome .wc-options .wc-key {
+  box-sizing: border-box !important;
+  width: 22px !important;
+  height: 22px !important;
+  flex: 0 0 22px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  border: 1px solid var(--ref-border) !important;
+  border-radius: 6px !important;
+  background: var(--ref-panel) !important;
+  color: var(--ref-ink-3) !important;
+  font-family: var(--font-ui) !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  line-height: 1 !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome .wc-options .wc-label {
+  min-width: 0 !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+}
+
+/* 4) 成功标准：卡片底部一整行折叠条 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome #welcome-success.wc-success,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome .wc-success {
+  margin: 0 !important;
+  padding: 0 24px !important;
+  border-top: 1px solid var(--ref-border) !important;
+  color: var(--ref-ink-3) !important;
+  font-family: var(--font-ui) !important;
+  font-size: 12px !important;
+  line-height: 18px !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome .wc-success-d > summary,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome .wc-metrics-head {
+  display: flex !important;
+  align-items: center !important;
+  height: 44px !important;
+  margin: 0 !important;
+  color: var(--ref-ink-2) !important;
+  font-family: var(--font-ui) !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  line-height: 16px !important;
+  list-style: none !important;
+  cursor: pointer !important;
+  user-select: none !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome .wc-success-d[open] > summary {
+  height: 38px !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome .wc-metrics-list {
+  margin: 0 0 14px !important;
+  padding: 0 0 0 18px !important;
+  color: var(--ref-ink-2) !important;
+  font-size: 12px !important;
+  line-height: 20px !important;
+}
+
+/* 5) 窄窗兜底：欢迎块与输入框同宽收缩，卡片内边距同步收紧 */
+@media (max-width: 720px) {
+  body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome .wc-head { padding: 18px 16px 14px !important; }
+  body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome .wc-primary { padding: 0 16px 14px !important; }
+  body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome .wc-secondary-label { padding: 0 16px 8px !important; }
+  body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome .wc-options .ws-btn { padding: 0 16px !important; }
+  body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome #welcome-success.wc-success,
+  body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome .wc-success { padding: 0 16px !important; }
+}
+</style>
 </body>
 </html>
