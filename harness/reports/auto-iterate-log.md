@@ -8056,3 +8056,55 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 ### 下一轮建议
 1）模型 Phase 1（已由用户本轮新指令升级为 P0）：本机账号 / 本机模型「授权接入」（Magpie 式）——探测本机 WorkBuddy / 豆包 / 千问 / iFlow / Ollama / Magpie 网关，能读明文凭据/本机服务的「授权接入」成 provider 进模型池，读不到的（WorkBuddy 加密信封、豆包沙箱 Cookie）如实标状态。
 2）A25 Phase 1 对象托盘 + 过程折叠；3）驾驶舱 Phase 1b。
+
+## 第 220 轮（2026-12-19）模型 Phase 1：本机账号 / 本机模型「授权接入」（Magpie 式）
+
+- 上一轮完成情况：第 219 轮（`5d9fec92`，未 push）主区面孔互斥协调 + A25 对话富内容阅读 Phase 0 装饰器完成并提交；`prove_view_coord` 48/0、gate 72/73（仅 `prove_gp96_progress` 缺密钥）。
+- 当前最大阻塞：用户新指令——「深入优化模型的接入，Magpie 是能把本地有的、通过授权的方式接入过来当当前项目使用，比如 WorkBuddy、豆包 有一些积分，我就可以用这个账号下的模型」；此前模型中心只有「自己填 Key + 云端目录」，本机已登录账号/本机模型服务没有授权接入通道。
+- 本轮目标：落模型 Phase 1「本机账号/本机模型授权接入」——新建 `hosts/shared/llm_local_sources.js` 探测/链接纯模块 + `bitbot:llm:localSources` IPC（probe / link / unlink）+ preload 通道 + runtime_server 占位如实回 `desktop_local_sources_only` + 模型中心「本机账号接入」段（图标状态胶囊 + 一键授权/断开）；诚实边界：WorkBuddy 加密信封、豆包沙箱 Cookie、未登录一律只回状态不破解。
+
+### 需求评审（产品经理视角）
+- 候选 A（选中，P0）：本机来源授权接入。用户价值高（直接命中本轮原话；把已有账号额度变成模型池里的可选 provider，符合 Magpie 思路）；证据强（本机实测：iFlow `~/.iflow/settings.json` 明文 key + base_url、Ollama `127.0.0.1:11434` 在跑 `gemma2:2b`、WorkBuddy `~/.workbuddy/auth/workbuddy-desktop.info` 为 `$wbEncrypted` 信封、豆包 Cookies 在应用沙箱、`~/.qwen` 不存在、Magpie 3425 未运行）；成本中（一个纯模块 + 一个 IPC + 模型中心一段 + 证明脚本）；风险低（只读明文配置与本机服务、不读加密信封/沙箱 Cookie，写 provider + `.env.local` + `local_links.json`，可一键断开）；可验证（纯模块夹具 + 真机 CDP 接入/断开 + 池内出现/移除）。
+- 候选 B（未选）：A25 Phase 1 对象托盘 + 过程折叠——价值中，让位给用户本轮明确的模型接入。
+- 候选 C（未选）：驾驶舱 Phase 1b 源缓存/定时刷新——同上。
+- UX/UI 约束：本机来源按行卡片（图标块 + 名称 + 状态胶囊 `ok/info/warn/muted` + 账号掩码/模型数 + 人话说明 + 右侧一个胶囊动作）；只用 Sand token（`--ark-*`、`color-mix`），动作按钮 `title`+`aria-label`，三语齐。
+
+### 任务拆分与改动
+- 新建 `hosts/shared/llm_local_sources.js`：`SOURCES` 6 个（workbuddy / doubao / qwen / iflow 为 credential，provider_id `<id>-local`，env_key `BITBOT_LLM_<ID>_LOCAL_API_KEY`；ollama / magpie 为 service）；`probeCredential` 返回 `available|encrypted|sandboxed|not_logged_in|not_found`（明文 key 只在主进程内存，不进探测列表）；`probeAll` 合并 `local_links.json` 链接态（凭据消失 → `not_logged_in`，不冒充已接入）；`serviceProbeUrl`（Ollama `127.0.0.1:11434/api/tags`、Magpie `127.0.0.1:3425/v1/models`，可用 `BITBOT_OLLAMA_BASE_URL` / `BITBOT_MAGPIE_BASE_URL` 覆盖）+ `parseServiceModels` + `buildProvider`（`ok:false + no_credential/no_models/unknown_source`）+ `loadLinks/saveLinks`（`<dataRoot>/llm/local_links.json` 原子写）+ `maskTail`。
+- `hosts/desktop/ipc/llm.js`：新增 `bitbot:llm:localSources` handler——无 action 探测（服务型 900ms 短探活）；`{action:{op:"link", source, label}}` 在主进程现读明文 key → `ffi.upsertLlmProvider({id,label,base_url,model,models})` → `ctx.upsertEnvLocal({[env_key]: api_key})` → 写链接记录；`{action:{op:"unlink", source}}` 从 `providers.json` 过滤该 provider、清 `.env.local` 里那把 key、删链接记录。
+- `hosts/desktop/preload.js`：`IPC_CHANNELS` 加 `"bitbot:llm:localSources": "llm.localSources"`，API 加 `llmLocalSources(payload)`。
+- `hosts/shared/runtime_server.js`：`llm.localSources` 占位（`desktop_local_sources_only`，如实不冒充）；`scripts/prove_runtime_server.js` 白名单 + `scripts/prove_runtime_parity.js` SHELL_ONLY 账本登记。
+- `hosts/desktop/features/model_center.js`：`buildLocalSources/loadLocalSources/mutateLocal/localRow/paintLocalSources` + `LS_ICON/LS_NAME/LS_HINT/LS_STATE/LS_TONE` 映射；段头图标刷新钮（`refresh`，title+aria）；每源一行 `.mc-local-row`（`data-source`/`data-state`）：32px 图标块 + 名称 + 状态胶囊 + 账号掩码/可用模型数 + 人话提示 + 右侧胶囊「授权接入」/「断开」；接入/断开后先刷新目录与模型池、再出状态文案；`render()` 在账号段后挂载并异步探测。
+- `hosts/desktop/features/model_center.css`：追加 `.mc-local-*` 与 `.mc-pill[data-kind=ok|info|warn]`（token-only，`audit_style` 0）。
+- 真机复验中发现并修掉的两个真实缺陷：① 探测列表按设计不带明文 key，link 分支误用探测列表 → 恒回 `no_credential`，改为链接时在主进程用 `probeCredential` 现读明文；② `hosts/shared/env_local.js` 的 `ALLOWED_SECRET_KEYS` 只列固定键，动态 provider 的 `BITBOT_LLM_IFLOW_LOCAL_API_KEY` 被拒且异常被吞 → 新增 `isAllowedSecretKey`（命名空间 `^BITBOT_LLM_[A-Z][A-Z0-9_]*_(API_KEY|BASE_URL|MODEL)$` 放行，无关键仍拒），`ipc/secrets.js` 同步改用；另修 `label` 回退（顶层 `label` 或 `action.label` 或 `id`）。
+- `hosts/desktop/i18n_dict.js`：三语各 +36 键 `mcLocal*`（en 无中文）；`hosts/desktop/index.html`：`model_center.css?v=20261220b`、`features/index.js?v=20261220n`；`scripts/prove_view_coord.js` 的版本断言放宽到 `[l-z]`。
+- 新建 `scripts/prove_llm_local_sources.js`（77 断言：L-01 目录、L-02 加密信封与掩码、L-03 iFlow、L-04 千问、L-05 豆包沙箱、L-06 buildProvider、L-07 链接记录往返/坏 JSON/凭据消失、L-08 本机服务归一/垃圾回包、L-09 接线与三语/CSS token-only、L-10 动态 env_key 放行与清理）；`scripts/gate.js` 在 `prove_view_coord` 后登记。
+
+### 验证结果（如实记录）
+| 检查 | 结果 |
+| --- | --- |
+| `prove_llm_local_sources.js` | `77 pass, 0 fail` |
+| `prove_view_coord.js` | `48 pass, 0 fail`（版本断言更新后） |
+| `prove_copy_contract.js` | `PASS=16 FAIL=0`（三语键集合一致） |
+| `eval_wechat.js --all` | EVAL PASS |
+| `harness_audit.js` | `PASS=47 FAIL=0` |
+| `check_harness.js` | `PASS=128 FAIL=0` |
+| `moon test` | 460/460 通过 |
+| `gate.js --all` | 73/74；唯一红 `prove_gp96_progress`（缺密钥，既有环境红）；`prove_runtime_server` 295/0、`prove_runtime_parity` 15/0、`prove_llm_local_sources` ✓ |
+| `verify_ui.js --full` | PASS 7/7（⚠ AH-05 既有基线 `runtime_server.js 4479 > 4437`、`app_main.js 25990 > 25932`；⚠ gate 唯一红同上） |
+| `audit_style.js model_center.css` | PASS 0 违规 |
+| CDP 真机复验（9333，重启主进程加载新 IPC） | 探测：WorkBuddy「凭据已加密 + 账号 ****0774」、豆包「在应用沙箱里」、千问「未检测到」、iFlow「可授权接入 + 可用模型 1 个 + 授权接入」、Ollama「可授权接入 + 1 个模型（gemma2:2b）+ 授权接入」、Magpie「服务未运行」；点 Ollama「授权接入」→ 状态胶囊变「已接入」、按钮变「断开」、`providers.json` 出现 `ollama-local`、`links` 落盘；点「断开」→ provider 移除、`links` 空。iFlow 经 UI「授权接入」→ `providers.json` 出现 `iflow-local`（label「iFlow 心流（通义系 CLI）」、model `glm-4.7`）、`hosts/desktop/.env.local` 写入 `BITBOT_LLM_IFLOW_LOCAL_API_KEY`、状态摘「已接入」；`llmRouter` pool 中出现 `glm-4.7`；再「断开」→ provider、env key、链接记录全清。测后状态已恢复为未接入（clean）。亮/暗截图 `/tmp/220-local-light.png`、`/tmp/220-local-dark.png`（暗色 token 可读；模型中心账号段同时显示 iFlow 已登录）。 |
+
+### 产物路径
+`hosts/shared/llm_local_sources.js`（新）、`hosts/shared/env_local.js`、`hosts/desktop/ipc/llm.js`、`hosts/desktop/ipc/secrets.js`、`hosts/desktop/preload.js`、`hosts/shared/runtime_server.js`、`hosts/desktop/features/model_center.js`、`hosts/desktop/features/model_center.css`、`hosts/desktop/i18n_dict.js`、`hosts/desktop/index.html`、`scripts/prove_llm_local_sources.js`（新）、`scripts/prove_view_coord.js`、`scripts/gate.js`、`scripts/prove_runtime_parity.js`、`scripts/prove_runtime_server.js`、本日志、`auto-iterate-backlog.md`、`harness/reports/2026-12-19-botark-ux-audit-r197.md`；截图见上。
+
+### 未完成项
+- WorkBuddy / 豆包账号额度目前**不能**直接一键接入：实测 WorkBuddy 本机登录凭据是 `$wbEncrypted` 加密信封、豆包登录态在应用沙箱 Cookie 里，本轮按诚实边界只标状态（不做解密/不读应用 Cookie）；想用它们的额度需用户填官方 API Key（凭据段）或本机 Magpie 网关在跑时接网关。
+- 本机服务（Ollama / Magpie）真机只验了 Ollama 接入/断开；Magpie 3425 未运行，只验「服务未运行」状态，未验运行态接入。
+- 接入后「设为当前 / 加为备用」走的是模型中心下方已有模型池/优先规则 UI，本轮只在 `llmRouter` 池里确认了 `glm-4.7` 出现，未点选切换实测对话。
+- AH-05 既有基线红（`runtime_server.js` 4479 > 4437 等）；`prove_gp96_progress` 缺密钥照旧。
+
+### 下一轮建议
+1）模型 Phase 1 续：本机授权接入的 provider 在模型中心模型池里加「本机」来源标记 + 一键「设为当前 / 加为备用」；Magpie 网关运行态真机接入验证；WorkBuddy/豆包用官方网关或账号 OAuth 的正规通道路径调研（不做破解）。
+2）A25 Phase 1 对象托盘 `.ark-tray` + 过程折叠 `.ark-worklog`。
+3）驾驶舱 Phase 1b（源缓存/定时刷新/ops-funnel 步骤可视文案/timeline 追加）。

@@ -1049,6 +1049,13 @@ const { createDeviceStore } = require("./runtime_devices");
     },
   });
 
+  /* 第 220 轮：本机账号 / 本机模型授权接入（Magpie 式）——只读桌面本机应用的登录态与本机服务，
+     服务端不持有这些凭据；如实回空清单 + residual，不假装有。 */
+  methods.set("llm.localSources", {
+    write: true,
+    run: async () => ({ ok: false, sources: [], residual: "desktop_local_sources_only", error: "desktop_local_sources_only" }),
+  });
+
   require("./cockpit_methods").register(methods, DATA_ROOT);
 
   methods.set("cn.status", {

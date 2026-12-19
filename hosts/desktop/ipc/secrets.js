@@ -14,7 +14,7 @@
 const path = require("path");
 const { spawn } = require("child_process");
 const { createSecretVault, createSafeStorageProtector, inspectKeyStorage } = require("../secret_vault");
-const { ALLOWED_SECRET_KEYS, SECRET_STATUS_KEYS, maskSecret } = require("../../shared/env_local");
+const { ALLOWED_SECRET_KEYS, isAllowedSecretKey, SECRET_STATUS_KEYS, maskSecret } = require("../../shared/env_local");
 const secretProtocol = require("../secret_protocol");
 
 let repoRoot = null;
@@ -168,7 +168,7 @@ function register(ctx) {
       if (!res.ok) return res;
       // Optional env-key mirror: only for keys the Settings form already owns,
       // so a secret card can't smuggle an arbitrary env name into .env.local.
-      if (p.env_key && ALLOWED_SECRET_KEYS.has(String(p.env_key))) {
+      if (p.env_key && isAllowedSecretKey(p.env_key)) {
         const saved = ctx.upsertEnvLocal({ [String(p.env_key)]: String(p.value || "") });
         /* 不再整份重载 .env.local 覆盖 process.env（见 bitbot:secrets:set 的说明）：
          upsertDesktopEnvLocal 已经把这一批键精确写进 process.env 了。 */

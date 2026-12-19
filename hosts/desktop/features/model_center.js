@@ -207,6 +207,138 @@
     return root;
   }
 
+  /* ===== 第 2b 段：本机账号 / 本机模型「授权接入」（第 220 轮，Magpie 式） =====
+   *
+   * 把本机已登录的 WorkBuddy / 豆包 / 千问 / iFlow CLI 与 Ollama / Magpie 网关
+   * 通过「授权接入」变成统一模型池里的 provider（借用用户已有的账号额度）。
+   * 只读本机明文凭据与本机服务；加密信封 / 应用沙箱 Cookie 如实标状态、不假装接通。 */
+
+  const LS_ICON = { workbuddy: "book", doubao: "sparkles", qwen: "flame", iflow: "link", ollama: "database", magpie: "settings" };
+  const LS_NAME = {
+    workbuddy: "mcLocalNameWorkbuddy", doubao: "mcLocalNameDoubao", qwen: "mcLocalNameQwen",
+    iflow: "mcLocalNameIflow", ollama: "mcLocalNameOllama", magpie: "mcLocalNameMagpie",
+  };
+  const LS_HINT = {
+    workbuddy: "mcLocalHintWorkbuddy", doubao: "mcLocalHintDoubao", qwen: "mcLocalHintQwen",
+    iflow: "mcLocalHintIflow", ollama: "mcLocalHintOllama", magpie: "mcLocalHintMagpie",
+  };
+  const LS_STATE = {
+    available: "mcLocalStateAvailable", linked: "mcLocalStateLinked", encrypted: "mcLocalStateEncrypted",
+    sandboxed: "mcLocalStateSandboxed", not_logged_in: "mcLocalStateNotLoggedIn", not_found: "mcLocalStateNotFound",
+    down: "mcLocalStateDown", checking: "mcLocalStateChecking",
+  };
+  const LS_TONE = { linked: "ok", available: "info", down: "warn", encrypted: "warn", sandboxed: "warn", not_logged_in: "warn" };
+  let LS = null;
+  let lsBusy = false;
+
+  function lsIcon(name) {
+    return typeof window.__arkIcon === "function" ? String(window.__arkIcon(name, 16)) : "";
+  }
+
+  function buildLocalSources() {
+    const root = el("section", "mc-card mc-local");
+    const scan = btn("", "mc-btn-quiet mc-local-scan", function () { loadLocalSources(renderSeq); });
+    scan.innerHTML = lsIcon("refresh");
+    scan.title = T("mcLocalRescan");
+    scan.setAttribute("aria-label", T("mcLocalRescan"));
+    root.appendChild(secHead(T("mcLocalTitle"), T("mcLocalSub"), scan));
+    root.appendChild(el("div", "mc-local-body", T("mcLocalScanning")));
+    return root;
+  }
+
+  async function loadLocalSources(seq) {
+    const want = seq === undefined ? renderSeq : seq;
+    if (!window.bitbot || typeof window.bitbot.llmLocalSources !== "function") {
+      LS = { ok: false, sources: [], error: "host_too_old" };
+      paintLocalSources();
+      return;
+    }
+    const body = document.querySelector("#model-body .mc-local-body");
+    if (body && !LS) body.textContent = T("mcLocalChecking");
+    try {
+      const r = await window.bitbot.llmLocalSources();
+      if (want !== renderSeq) return;
+      LS = r && r.ok ? { ok: true, sources: r.sources || [] } : { ok: false, sources: [], error: (r && r.error) || "" };
+    } catch (e) {
+      LS = { ok: false, sources: [], error: String((e && e.message) || e) };
+    }
+    paintLocalSources();
+  }
+
+  async function mutateLocal(op, s) {
+    if (lsBusy || !window.bitbot || typeof window.bitbot.llmLocalSources !== "function") return;
+    lsBusy = true;
+    paintLocalSources();
+    const name = T(LS_NAME[s.id] || "mcLocalTitle");
+    try {
+      const r = await window.bitbot.llmLocalSources({ action: { op: op, source: s.id }, label: name });
+      if (r && r.ok) {
+        LS = { ok: true, sources: r.sources || [] };
+        if (C && typeof C.refresh === "function") {
+          try { await C.refresh(); } catch (_) { /* 目录刷新失败不打断 */ }
+        }
+        await loadRouter(seqNow());
+        if (C && typeof C.status === "function") {
+          C.status("local", op === "link" ? T("mcLocalLinkedOk", { name: name }) : T("mcLocalUnlinkedOk", { name: name }), "ok");
+        }
+      } else {
+        LS = { ok: true, sources: (r && r.sources) || (LS && LS.sources) || [] };
+        if (C && typeof C.status === "function") {
+          C.status("local", T("mcLocalLinkFail", { e: String((r && (r.error || r.error_code)) || "") }), "err");
+        }
+      }
+    } catch (e) {
+      if (C && typeof C.status === "function") C.status("local", T("mcLocalLinkFail", { e: String((e && e.message) || e) }), "err");
+    }
+    lsBusy = false;
+    paintLocalSources();
+  }
+
+  function seqNow() { return renderSeq; }
+
+  function localRow(s) {
+    const row = el("div", "mc-local-row");
+    row.dataset.source = s.id || "";
+    row.dataset.state = s.state || "";
+    if (lsBusy) row.classList.add("is-busy");
+    const ic = el("span", "mc-local-ic");
+    ic.setAttribute("aria-hidden", "true");
+    ic.innerHTML = lsIcon(LS_ICON[s.id] || "link");
+    row.appendChild(ic);
+    const main = el("div", "mc-local-main");
+    const head = el("div", "mc-local-head");
+    head.appendChild(el("span", "mc-local-name", T(LS_NAME[s.id] || "mcLocalTitle")));
+    head.appendChild(pill(T(LS_STATE[s.state] || "mcLocalStateNotFound"), LS_TONE[s.state] || "muted"));
+    main.appendChild(head);
+    const metaBits = [];
+    if (s.account) metaBits.push(T("mcLocalAccount", { id: s.account }));
+    if (Array.isArray(s.models) && s.models.length) metaBits.push(T("mcLocalModels", { n: s.models.length }));
+    if (metaBits.length) main.appendChild(el("div", "mc-local-meta", metaBits.join(" · ")));
+    main.appendChild(el("div", "mc-local-hint", T(LS_HINT[s.id] || "mcLocalTitle")));
+    row.appendChild(main);
+    if (s.state === "linked") {
+      const b = btn(T("mcLocalUnlink"), "mc-btn mc-btn-quiet mc-local-act", function () { mutateLocal("unlink", s); });
+      row.appendChild(b);
+    } else if (s.state === "available") {
+      const b = btn(T("mcLocalLink"), "mc-btn mc-btn-primary mc-local-act", function () { mutateLocal("link", s); });
+      row.appendChild(b);
+    }
+    return row;
+  }
+
+  function paintLocalSources() {
+    const body = document.querySelector("#model-body .mc-local-body");
+    if (!body) return;
+    body.innerHTML = "";
+    if (!LS) { body.appendChild(el("div", "mc-empty", T("mcLocalScanning"))); return; }
+    if (!LS.ok) { body.appendChild(el("div", "mc-empty", T("mcLocalError"))); return; }
+    const list = el("div", "mc-local-list");
+    for (const s of LS.sources) list.appendChild(localRow(s));
+    if (!LS.sources.length) list.appendChild(el("div", "mc-empty", T("mcLocalError")));
+    body.appendChild(list);
+    body.appendChild(el("div", "mc-note", T("mcLocalNote")));
+  }
+
   /* ===== 第 3 段：模型池与优先规则 ==================================== */
 
   function buildPool() {
@@ -538,12 +670,14 @@
 
     body.appendChild(buildCurrent());
     body.appendChild(buildAccount());
+    body.appendChild(buildLocalSources());
     body.appendChild(buildCredentials());
     const pool = buildPool();
     body.appendChild(pool.root);
 
     paintAccount();
     if (!qBusy && (!Q || Date.now() - qAt > 20000)) refreshQuota();
+    loadLocalSources(seq);
     loadRouter(seq);
   }
 

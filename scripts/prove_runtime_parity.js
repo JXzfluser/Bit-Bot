@@ -208,6 +208,7 @@ const SHELL_ONLY = {
   "secrets.runGate": "跑本机验收脚本（bash 子进程）",
   "onChannelBound": "入站事件，服务端未起入站",
   "onApprovalAlwaysAllow": "由 approvals.decide 的回执替代，不再单播",
+  llmLocalSources: "本机账号 / 本机模型授权接入（Magpie 式）读的是桌面本机应用的登录态与本机服务（Ollama / Magpie 网关），服务端不持有这些凭据",
   "grok.scan": "Grok 迁移读本机桌面数据目录（hosts/desktop/grok_import）",
   "grok.apply": "同上",
   "github.status": "读本机 gh CLI 的登录态（工具链，不是服务状态）",

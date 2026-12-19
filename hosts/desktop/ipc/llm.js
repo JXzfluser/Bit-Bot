@@ -9,6 +9,24 @@
 
 const llmQuota = require("../../shared/llm_quota");
 const llmRouter = require("../../shared/llm_router");
+const llmLocalSources = require("../../shared/llm_local_sources");
+const fs = require("fs");
+const path = require("path");
+const os = require("os");
+
+/** 本机服务探测：短超时 GET，失败一律 null（不抛、不编）。 */
+async function fetchJsonShort(url, timeoutMs) {
+  try {
+    const ctl = typeof AbortController === "function" ? new AbortController() : null;
+    const timer = ctl ? setTimeout(() => { try { ctl.abort(); } catch (_) { /* ignore */ } }, timeoutMs || 900) : null;
+    const res = await fetch(url, { method: "GET", headers: { Accept: "application/json" }, signal: ctl ? ctl.signal : undefined });
+    if (timer) clearTimeout(timer);
+    if (!res || !res.ok) return null;
+    return await res.json();
+  } catch (_) {
+    return null;
+  }
+}
 
 function register(ctx) {
   const ipcMain = ctx.ipcMain;
@@ -127,6 +145,96 @@ ipcMain.handle("bitbot:llm:router", async (_e, payload) => {
       pool: [],
       profiles: {},
     };
+  }
+});
+
+/**
+ * 本机账号 / 本机模型「授权接入」（第 220 轮，Magpie 式）。
+ *   payload 无 action             → 探测全部来源（文件型同步 + 本机服务异步探活）
+ *   payload.action = { op: "link", source, label }   → 读本机明文凭据/本机服务，写 provider + .env.local + local_links.json
+ *   payload.action = { op: "unlink", source }        → 移出 provider、清 .env.local 里的那把 key、删链接记录
+ * 诚实边界：加密信封 / 应用沙箱 Cookie / 没装 → 只回状态，不写任何东西。
+ */
+ipcMain.handle("bitbot:llm:localSources", async (_e, payload) => {
+  const localCtx = () => ({ home: os.homedir(), env: process.env, platform: process.platform, dataRoot: ctx.dataRoot });
+  const probeLocal = async () => {
+    const list = llmLocalSources.probeAll(localCtx());
+    for (const item of list) {
+      if (item.kind !== "service") continue;
+      const svc = item.service;
+      delete item.service;
+      if (!svc) { item.state = "not_found"; continue; }
+      item.base_url = svc.base_url;
+      const json = await fetchJsonShort(svc.url, 900);
+      const models = json ? llmLocalSources.parseServiceModels(item.id, json) : [];
+      if (!models.length) { item.state = "down"; continue; }
+      item.models = models;
+      item.model = models[0];
+      item.state = item.link ? "linked" : "available";
+    }
+    return list;
+  };
+  try {
+    const p = payload && typeof payload === "object" ? payload : {};
+    const action = p.action || null;
+    const links = llmLocalSources.loadLinks(ctx.dataRoot);
+    if (action && action.op === "link") {
+      const id = String(action.source || "").trim().toLowerCase();
+      const src = llmLocalSources.sourceById(id);
+      if (!src) return { ok: false, error_code: "unknown_source", sources: await probeLocal() };
+      const probed = (await probeLocal()).find((x) => x.id === id) || {};
+      // 探测列表不回传明文 api_key（会进渲染层）；接入这一步才在本进程里现读
+      let credential = probed;
+      if (src.kind === "credential") {
+        const raw = llmLocalSources.probeCredential(id, localCtx()) || {};
+        credential = Object.assign({}, raw, {
+          base_url: raw.base_url || probed.base_url || "",
+          model: raw.model || probed.model || "",
+          models: probed.models && probed.models.length ? probed.models : (raw.model ? [raw.model] : []),
+        });
+      }
+      const built = llmLocalSources.buildProvider(id, credential, { label: p.label || (action && action.label) || id, models: credential.models, model: p.model || (action && action.model) });
+      if (!built.ok) return { ok: false, error_code: built.error_code, sources: await probeLocal() };
+      const prov = built.provider;
+      if (typeof ffi.upsertLlmProvider !== "function") return { ok: false, error_code: "host_too_old", sources: await probeLocal() };
+      const upserted = ffi.upsertLlmProvider({ id: prov.id, label: prov.label, base_url: prov.base_url, model: prov.model, models: prov.models });
+      if (!upserted || upserted.ok === false) {
+        return { ok: false, error_code: "upsert_failed", error: (upserted && upserted.error) || "", sources: await probeLocal() };
+      }
+      try { if (typeof ctx.upsertEnvLocal === "function") ctx.upsertEnvLocal({ [prov.env_key]: prov.api_key }); } catch (_) { /* 落环境失败不假装已接入 */ }
+      links.links[id] = {
+        source: id, provider_id: prov.id, linked_at: Date.now(), account: probed.account || "",
+        base_url: prov.base_url, model: prov.model, models: prov.models,
+      };
+      llmLocalSources.saveLinks(ctx.dataRoot, links);
+      return { ok: true, source: id, provider: prov, sources: await probeLocal() };
+    }
+    if (action && action.op === "unlink") {
+      const id = String(action.source || "").trim().toLowerCase();
+      const src = llmLocalSources.sourceById(id);
+      if (!src) return { ok: false, error_code: "unknown_source", sources: await probeLocal() };
+      const provPath = path.join(ctx.dataRoot, "llm", "providers.json");
+      try {
+        if (fs.existsSync(provPath)) {
+          const cat = JSON.parse(fs.readFileSync(provPath, "utf8"));
+          if (cat && Array.isArray(cat.providers)) {
+            const next = cat.providers.filter((x) => String((x && x.id) || "").toLowerCase() !== src.provider_id);
+            if (next.length && next.length !== cat.providers.length) {
+              fs.writeFileSync(provPath, JSON.stringify(Object.assign({}, cat, { providers: next }), null, 2));
+            }
+          }
+        }
+      } catch (_) { /* 目录文件坏了：env 与链接记录仍要清 */ }
+      try { if (typeof ctx.upsertEnvLocal === "function") ctx.upsertEnvLocal({ [src.env_key]: "" }); } catch (_) { /* ignore */ }
+      if (links.links[id]) {
+        delete links.links[id];
+        llmLocalSources.saveLinks(ctx.dataRoot, links);
+      }
+      return { ok: true, source: id, sources: await probeLocal() };
+    }
+    return { ok: true, sources: await probeLocal() };
+  } catch (err) {
+    return { ok: false, error: String((err && err.message) || err), sources: [] };
   }
 });
 

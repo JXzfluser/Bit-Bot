@@ -107,7 +107,7 @@ if (enPart) {
 check(/import "\.\/main_view_coord\.js";/.test(indexJs), "M-03 features/index.js import main_view_coord");
 check(/import "\.\/botark_chat_media\.js";/.test(indexJs), "M-03 features/index.js import botark_chat_media");
 check(/botark_chat_media\.css\?v=/.test(html), "M-03 index.html 挂 botark_chat_media.css 且带版本号");
-check(/features\/index\.js\?v=20261220l/.test(html), "M-03 features/index.js 版本号已 bump");
+check(/features\/index\.js\?v=20261220[l-z]/.test(html), "M-03 features/index.js 版本号已 bump（≥20261220l）");
 
 console.log(`\nprove_view_coord: ${pass} pass, ${fail} fail`);
 process.exit(fail ? 1 : 0);

@@ -1044,6 +1044,8 @@ async function main() {
       /* 第 91 轮：人把「发出去的那条链接」粘进来，核实标题+正文后落 url。
          只写这一篇的 publish.json / state.json；核实在服务端做（网络在主进程/运行时）。 */
       "wechat.pipeline.link",
+      /* 第 220 轮：本机授权接入只回「桌面专属」不落盘（write:true 仅占位协议位） */
+      "llm.localSources",
     ];
     /* 60 轮真机踩到的：界面点关单红 61/64、shell 同命令 64/64 ——
        原因是 spawn 子进程继承了 BITBOT_RUNTIME_PORT / BITBOT_DATA_ROOT，
