@@ -4069,11 +4069,19 @@
       const botList = document.getElementById("bot-list");
       if (!botList || !botList.parentNode) return;
       let box = document.getElementById("sb-recent-sessions");
+      const agentsEl = document.getElementById("agents");
       if (!box) {
         box = document.createElement("div");
         box.id = "sb-recent-sessions";
         box.className = "sb-recent";
         botList.parentNode.insertBefore(box, botList.nextSibling);
+      }
+      /* 第 168 轮：最近对话是「你现在能回到哪里」，比 Bot 目录更该靠前。
+         它原本被建在 Bot 列表所在的 <details> 里、排在几十行 Bot 之后，
+         实测 y=1441 —— 首次打开根本看不到。挪到侧栏顶层、紧跟搜索行。 */
+      if (agentsEl && box.parentNode !== agentsEl) {
+        const groups = document.getElementById("sb-bots-rooms");
+        agentsEl.insertBefore(box, groups || null);
       }
       const list = (Array.isArray(rows) ? rows : [])
         .filter((s) => s && s.id && !/\s·\s*DM\s*$/i.test(String(s.title || "")))
@@ -4346,6 +4354,9 @@
     function applySidebarFilter(raw) {
       const q = String(raw || "").trim().toLowerCase();
       let hits = 0;
+      let botHits = 0;
+      let roomHits = 0;
+      let recHits = 0;
       // Bot 列表：分组标题跟着「组内有没有命中」一起显隐，不留空标题
       const botBox = document.getElementById("bot-list");
       if (botBox) {
@@ -4364,6 +4375,7 @@
           if (hit) {
             headHit = true;
             hits++;
+            botHits++;
           }
         }
         if (head) head.hidden = !headHit;
@@ -4374,7 +4386,10 @@
           if (!el.classList.contains("agent-item")) continue;
           const hit = !q || sbRowText(el).includes(q);
           el.hidden = !hit;
-          if (hit) hits++;
+          if (hit) {
+            hits++;
+            roomHits++;
+          }
         }
       }
       // 第 123 轮（走查 F-06）：最近对话一起过滤，不给「搜了还挂着不相关会话」
@@ -4384,7 +4399,7 @@
         for (const el of Array.from(recBox.querySelectorAll(".sb-recent-row"))) {
           const hit = !q || sbRowText(el).includes(q);
           el.hidden = !hit;
-          if (hit) { recShown++; hits++; }
+          if (hit) { recShown++; recHits++; hits++; }
         }
         const recHead = recBox.querySelector(".sb-recent-head");
         if (recHead) recHead.hidden = !!q && recShown === 0;
@@ -4403,6 +4418,20 @@
         for (const chip of Array.from(strip.children)) {
           chip.hidden = !!q && !sbRowText(chip).includes(q);
         }
+      }
+      // 第 167 轮：过滤态下「群聊协作 / Bot」空分组连同列表一起收起，只留空态
+      // 一行；否则侧栏会剩下一串没有条目的分组标题，像列表坏了。
+      const groupsBox = document.getElementById("sb-bots-rooms");
+      if (groupsBox) {
+        const sum = groupsBox.querySelector(":scope > summary");
+        if (sum) sum.hidden = !!q && roomHits === 0;
+        const botTitle = document.getElementById("v16-bot-group-title");
+        if (botTitle) botTitle.hidden = !!q && botHits === 0;
+        if (roomBox) roomBox.hidden = !!q && roomHits === 0;
+        if (botBox) botBox.hidden = !!q && botHits === 0;
+        const stripBox = document.getElementById("bot-strip");
+        if (stripBox) stripBox.hidden = !!q && botHits === 0;
+        groupsBox.hidden = !!q && botHits === 0 && roomHits === 0 && recHits === 0;
       }
       if (sbSearchEmpty) sbSearchEmpty.hidden = !q || hits > 0;
     }

@@ -3213,7 +3213,7 @@ body.grok-ui.cmd-view:has(#cmd-detail .cmd-input) #cmd-dock { display: none !imp
 </style>
 <style>
 /* 第 138 轮（G-08/G-09/G-10）：恢复条、回复依据、需求进度卡 */
-.recovery-bar { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 9999; display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-radius: 12px; border: 1px solid var(--line, #e5dfd0); background: var(--surface, #fff); box-shadow: 0 8px 28px rgba(0,0,0,.14); font-size: 13px; color: var(--ink, #222); max-width: min(760px, 92vw); }
+.recovery-bar { position: relative; z-index: 6; flex: 0 0 auto; align-self: center; margin: 10px 24px 0; display: flex; align-items: center; gap: 12px; padding: 8px 12px 8px 14px; border-radius: 12px; border: 1px solid var(--line, #e5dfd0); background: var(--surface, #fff); box-shadow: 0 4px 16px rgba(0,0,0,.08); font-size: 13px; color: var(--ink, #222); max-width: min(720px, calc(100% - 48px)); }
 .recovery-bar[hidden] { display: none; }
 .recovery-text { flex: 1; line-height: 1.4; }
 .recovery-acts { display: flex; gap: 8px; flex: 0 0 auto; }
@@ -3687,6 +3687,587 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome .wc-m
   body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome .wc-options .ws-btn { padding: 0 16px !important; }
   body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome #welcome-success.wc-success,
   body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome .wc-success { padding: 0 16px !important; }
+}
+</style>
+<style id="bb-agent-v167-css">
+/* 第 167 轮：主流 Agent 对话界面。
+   ① 聊天头身份块回到左缘（静态文档流，不再绝对居中）；
+   ② 助手消息恢复「头像 + 名称 + 角色 + 时间」标识行，正文一栏到底，
+      操作条从 hover 幽灵改成消息下方常驻的一行小图标；
+   ③ 宿主/定时任务提示卡改成安静的中性状态卡；
+   ④ 用户长消息折叠按钮贴回气泡右下；
+   ⑤ 欢迎问候从灰气泡改成标题；
+   ⑥ 搜索空态/空分组归位（配合 app_main / ui_v16 / recovery_bar）。 */
+
+/* ① 聊天头：身份左对齐，操作区靠右 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-chat-head .v16-id-block {
+  position: static !important;
+  left: auto !important;
+  transform: none !important;
+  flex: 0 1 auto !important;
+  align-items: flex-start !important;
+  max-width: calc(100% - 140px) !important;
+  text-align: left !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-chat-head .v16-id-top {
+  justify-content: flex-start !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-chat-head #v16-sub {
+  text-align: left !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-chat-head .v16-actions {
+  margin-left: auto !important;
+  position: relative !important;
+  z-index: 2 !important;
+}
+
+/* ② 助手消息：身份行 + 正文 + 消息下方操作条 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.assistant:not(.host-notice-card):not(.room-report):not(.room-confirm):not(.room-error):not(.media):not(.debug-only):not(:has(.room-speaker)) {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: flex-start !important;
+  gap: 2px !important;
+  width: 100% !important;
+  max-width: 768px !important;
+  margin: 2px 0 2px !important;
+  position: relative !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.assistant:not(.host-notice-card):not(.room-report):not(.room-confirm):not(.room-error):not(.media):not(.debug-only):not(:has(.room-speaker)) > .msg-grok-head {
+  display: flex !important;
+  position: static !important;
+  align-items: center !important;
+  gap: 7px !important;
+  width: auto !important;
+  height: auto !important;
+  min-height: 0 !important;
+  margin: 0 0 2px 1px !important;
+  z-index: auto !important;
+  grid-column: auto !important;
+  grid-row: auto !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.assistant:not(.host-notice-card):not(.room-report):not(.room-confirm):not(.room-error):not(.media):not(.debug-only):not(:has(.room-speaker)) > .msg-grok-head .msg-grok-avatar {
+  width: 22px !important;
+  height: 22px !important;
+  flex: 0 0 22px !important;
+  font-size: var(--fs-11) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.assistant:not(.host-notice-card):not(.room-report):not(.room-confirm):not(.room-error):not(.media):not(.debug-only):not(:has(.room-speaker)) > .msg-grok-head .msg-grok-avatar svg {
+  width: 14px !important;
+  height: 14px !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.assistant:not(.host-notice-card):not(.room-report):not(.room-confirm):not(.room-error):not(.media):not(.debug-only):not(:has(.room-speaker)) > .msg-grok-head .msg-grok-name {
+  display: inline !important;
+  margin: 0 !important;
+  color: var(--ref-ink) !important;
+  font-size: var(--fs-13) !important;
+  font-weight: var(--fw-600) !important;
+  line-height: var(--lh-20) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.assistant:not(.host-notice-card):not(.room-report):not(.room-confirm):not(.room-error):not(.media):not(.debug-only):not(:has(.room-speaker)) > .msg-grok-head .v16-msg-role {
+  display: inline !important;
+  margin-left: 0 !important;
+  color: var(--ref-ink-3) !important;
+  font-size: var(--fs-12) !important;
+  line-height: var(--lh-20) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.assistant:not(.host-notice-card):not(.room-report):not(.room-confirm):not(.room-error):not(.media):not(.debug-only):not(:has(.room-speaker)) > .msg-grok-head .v16-msg-time {
+  display: inline !important;
+  margin-left: 2px !important;
+  color: var(--ref-ink-3) !important;
+  font-size: var(--fs-11) !important;
+  line-height: var(--lh-20) !important;
+  font-variant-numeric: tabular-nums;
+  opacity: 1 !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.assistant:not(.host-notice-card):not(.room-report):not(.room-confirm):not(.room-error):not(.media):not(.debug-only):not(:has(.room-speaker)) > .body {
+  grid-column: auto !important;
+  grid-row: auto !important;
+  width: 100% !important;
+  max-width: 768px !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.assistant:not(.host-notice-card):not(.room-report):not(.room-confirm):not(.room-error):not(.media):not(.debug-only):not(:has(.room-speaker)) > .msg-actions {
+  position: static !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 2px !important;
+  align-self: flex-start !important;
+  margin: 4px 0 0 -4px !important;
+  padding: 0 !important;
+  background: transparent !important;
+  opacity: .68 !important;
+  pointer-events: auto !important;
+  transition: opacity .12s ease !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.assistant:hover > .msg-actions,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.assistant:focus-within > .msg-actions {
+  opacity: 1 !important;
+}
+/* 用户消息操作条：仍在气泡右下，hover 才出现，图标化后不再占宽 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.user > .msg-actions {
+  position: absolute !important;
+  top: auto !important;
+  left: auto !important;
+  right: 0 !important;
+  bottom: -30px !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 2px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  background: transparent !important;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .12s ease;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.user:hover > .msg-actions,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.user:focus-within > .msg-actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+/* 操作按钮：主流 Agent 的图标行（28px 热区，文字标签进 title/aria） */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg-actions button {
+  width: 28px !important;
+  min-width: 28px !important;
+  height: 28px !important;
+  padding: 0 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  border: 0 !important;
+  border-radius: 8px !important;
+  background: transparent !important;
+  color: var(--ref-ink-3) !important;
+  font-size: var(--fs-13) !important;
+  line-height: 1 !important;
+  transition: background .12s ease, color .12s ease, transform .12s ease !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg-actions button:hover {
+  background: var(--ref-hover) !important;
+  color: var(--ref-ink) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg-actions button:active {
+  transform: scale(0.94);
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg-actions .ma-g {
+  font-size: var(--fs-13);
+  line-height: 1;
+  filter: grayscale(1);
+  opacity: .9;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg-actions .ma-l {
+  display: none !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg-actions button.is-confirming,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg-actions button[data-busy="1"] {
+  width: auto !important;
+  padding: 0 8px !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg-actions button.is-confirming .ma-l,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg-actions button[data-busy="1"] .ma-l {
+  display: inline !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg-actions button.is-confirming {
+  color: var(--danger, var(--ref-ink)) !important;
+  background: var(--ref-hover) !important;
+}
+
+/* ③ 宿主/系统提示卡：中性安静的状态卡，不再像橙色告警 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .host-notice-card {
+  display: block !important;
+  box-sizing: border-box !important;
+  width: 100% !important;
+  max-width: 720px !important;
+  margin: 6px 0 8px !important;
+  padding: 10px 14px !important;
+  border: 1px solid var(--ref-border) !important;
+  border-radius: 12px !important;
+  background: var(--ref-panel) !important;
+  color: var(--ref-ink-2) !important;
+  font-family: var(--font-ui) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .host-notice-card .hn-title {
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  color: var(--ref-ink-2) !important;
+  font-size: var(--fs-13) !important;
+  font-weight: var(--fw-600) !important;
+  line-height: var(--lh-20) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .host-notice-card .hn-title::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  flex: 0 0 6px;
+  border-radius: 50%;
+  background: var(--ref-ink-3);
+  opacity: .55;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .host-notice-card .hn-sub {
+  margin-top: 2px !important;
+  color: var(--ref-ink-3) !important;
+  font-size: var(--fs-12) !important;
+  line-height: var(--lh-20) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .host-notice-card .hn-acts {
+  margin-top: 8px !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .host-notice-card .hn-acts .hn-retry {
+  height: 28px !important;
+  padding: 0 12px !important;
+  border: 1px solid var(--ref-border) !important;
+  border-radius: 8px !important;
+  background: transparent !important;
+  color: var(--ref-ink-2) !important;
+  font: var(--fw-500) var(--fs-12)/1 var(--font-ui) !important;
+  box-shadow: none !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .host-notice-card .hn-acts .hn-retry:hover {
+  background: var(--ref-hover) !important;
+  color: var(--ref-ink) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .host-notice-card .hn-raw {
+  margin-top: 6px !important;
+  color: var(--ref-ink-3) !important;
+  font-size: var(--fs-12) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .host-notice-card .hn-raw-text {
+  color: var(--ref-ink-3) !important;
+}
+
+/* ④ 用户长消息折叠：按钮贴气泡右下，气泡圆角统一 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.user:not(.room-user) .body {
+  border-radius: var(--radius-xl) !important;
+  background: var(--ref-hover-strong) !important;
+  color: var(--ref-ink) !important;
+  padding: 10px 14px !important;
+  line-height: var(--lh-24) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.user.msg-long .msg-fold-btn {
+  align-self: flex-end !important;
+  margin: 6px 2px 0 0 !important;
+  height: 24px !important;
+  padding: 0 10px !important;
+  border: 0 !important;
+  border-radius: 999px !important;
+  background: var(--ref-hover) !important;
+  color: var(--ref-ink-3) !important;
+  font: var(--fw-500) var(--fs-12)/24px var(--font-ui) !important;
+  cursor: pointer !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.user.msg-long .msg-fold-btn:hover {
+  background: var(--ref-hover-strong) !important;
+  color: var(--ref-ink) !important;
+}
+
+/* ⑤ 欢迎问候：从灰气泡改成一行标题，和主流 Agent 首屏一致 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome .w-greeting {
+  align-self: flex-start !important;
+  max-width: 100% !important;
+  margin: 0 0 2px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  color: var(--ref-ink) !important;
+  font-family: var(--font-chat, var(--font-ui)) !important;
+  font-size: 20px !important;
+  font-weight: var(--fw-600) !important;
+  line-height: 28px !important;
+  letter-spacing: -0.01em !important;
+  text-align: left !important;
+}
+
+/* ⑥ 侧栏搜索空态与过滤态空分组 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents #sb-search-empty:not([hidden]) {
+  display: block !important;
+  flex: 0 0 auto;
+  margin: 4px 0 0 !important;
+  padding: 8px 12px !important;
+  color: var(--ref-ink-3) !important;
+  font-size: var(--fs-12) !important;
+  line-height: var(--lh-20) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents #bot-list[hidden],
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents #room-list[hidden],
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents #bot-strip[hidden],
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents #sb-bots-rooms[hidden],
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents #sb-bots-rooms > summary[hidden],
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents #v16-bot-group-title[hidden],
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents #sb-recent-sessions[hidden] {
+  display: none !important;
+}
+</style>
+<style id="bb-agent-v168-css">
+/* 第 168 轮：主界面主流 Agent 风格重做。
+   目标：一屏之内先看见「能回到哪里」（最近对话）和「能做什么」（新建对话），
+   欢迎页从大块按钮清单变成标题 + 建议卡，正文按助手标识 / 回答 / 操作行
+   三段式排版，系统回执收成一行状态，所有颜色仍走 --ref-* 语义 token。 */
+
+/* ── 侧栏：新对话带字 + 最近对话提前 ───────────────────────── */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents .v16-sb-top #sess-new {
+  width: auto !important;
+  min-width: 0 !important;
+  height: 32px !important;
+  padding: 0 10px !important;
+  gap: 6px !important;
+  border: 1px solid var(--ref-border) !important;
+  border-radius: 999px !important;
+  background: var(--ref-surface-strong) !important;
+  color: var(--ref-ink) !important;
+  font-size: var(--fs-12) !important;
+  font-weight: var(--fw-500) !important;
+  white-space: nowrap;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents .v16-sb-top #sess-new:hover {
+  background: var(--ref-hover) !important;
+  color: var(--ref-ink) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents .v16-sb-top #sess-new .sess-new-label {
+  font-size: var(--fs-12);
+  line-height: 1;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents .v16-sb-top { order: -3 !important; }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents #sb-recent-sessions { order: -2 !important; }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents #sb-search-empty:not([hidden]) { order: -2 !important; }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents #sb-bots-rooms { order: -1 !important; }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents #sb-recent-sessions {
+  margin: 2px 0 6px !important;
+  padding: 8px 8px 6px !important;
+  border-bottom: 1px solid var(--ref-border) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents #sb-recent-sessions .sb-recent-head {
+  padding: 2px 8px 6px !important;
+  color: var(--ref-ink-3) !important;
+  font-size: var(--fs-12) !important;
+  font-weight: var(--fw-500) !important;
+  line-height: var(--lh-16) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents #sb-recent-sessions .sb-recent-row {
+  height: 40px;
+  padding: 6px 8px !important;
+  border-radius: 10px !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents #sb-recent-sessions .sb-recent-row.active {
+  background: var(--ref-hover) !important;
+}
+
+/* ── 欢迎页：品牌标题 + 建议卡，去掉大块黑色主按钮 ─────────── */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log > #welcome {
+  gap: 18px !important;
+  padding: 18px 0 !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome .w-greeting {
+  display: flex !important;
+  align-items: center !important;
+  gap: 12px !important;
+  align-self: stretch !important;
+  margin: 0 !important;
+  color: var(--ref-ink) !important;
+  font-size: 24px !important;
+  font-weight: var(--fw-600) !important;
+  line-height: 32px !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome .w-greeting::before {
+  content: "B";
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  background: var(--ref-solid);
+  color: var(--ref-on-solid);
+  font: var(--fw-600) 18px/1 var(--font-ui);
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome #welcome-card {
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome .wc-head {
+  padding: 0 !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome .wc-title {
+  color: var(--ref-ink-2) !important;
+  font-size: var(--fs-14) !important;
+  line-height: var(--lh-20) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome .wc-sub {
+  margin-top: 4px !important;
+  color: var(--ref-ink-3) !important;
+  font-size: var(--fs-13) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome .wc-sub.wc-sub-step {
+  display: none !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome .wc-x {
+  opacity: .45 !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome .wc-primary {
+  flex-direction: row !important;
+  align-items: center !important;
+  gap: 10px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome #welcome-workbench-cta {
+  width: auto !important;
+  height: 34px !important;
+  min-height: 34px !important;
+  padding: 0 14px !important;
+  border: 1px solid var(--ref-border) !important;
+  border-radius: 999px !important;
+  background: transparent !important;
+  color: var(--ref-ink-2) !important;
+  font-size: var(--fs-12) !important;
+  font-weight: var(--fw-500) !important;
+  box-shadow: none !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome #welcome-workbench-cta:hover {
+  background: var(--ref-hover) !important;
+  color: var(--ref-ink) !important;
+  box-shadow: none !important;
+  opacity: 1 !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome .wc-primary .wc-link {
+  align-self: center !important;
+  height: 34px !important;
+  padding: 0 8px !important;
+  color: var(--ref-ink-3) !important;
+  font-size: var(--fs-12) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome .wc-secondary-label {
+  margin: 4px 0 0 !important;
+  padding: 0 !important;
+  color: var(--ref-ink-3) !important;
+  font-size: var(--fs-12) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome #welcome-starters.wc-options {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  gap: 10px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome .wc-options .ws-btn {
+  box-sizing: border-box !important;
+  height: auto !important;
+  min-height: 92px !important;
+  flex-direction: column !important;
+  align-items: flex-start !important;
+  justify-content: flex-start !important;
+  gap: 10px !important;
+  margin: 0 !important;
+  padding: 14px !important;
+  border: 1px solid var(--ref-border) !important;
+  border-radius: 14px !important;
+  background: var(--ref-surface-strong) !important;
+  transition: background .12s ease, border-color .12s ease !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome .wc-options .ws-btn:hover {
+  background: var(--ref-panel) !important;
+  border-color: var(--ref-border-strong) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome .wc-options .wc-key {
+  width: 24px !important;
+  height: 24px !important;
+  flex: 0 0 24px !important;
+  border-radius: 8px !important;
+  background: var(--ref-hover) !important;
+  color: var(--ref-ink-2) !important;
+  font-size: var(--fs-11) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome .wc-options .wc-label {
+  font-size: var(--fs-14) !important;
+  font-weight: var(--fw-600) !important;
+  white-space: normal !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome .wc-success {
+  margin-top: 4px !important;
+  padding: 0 !important;
+  border: 0 !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome .wc-success-d > summary {
+  height: auto !important;
+  padding: 0 !important;
+  color: var(--ref-ink-3) !important;
+  font-size: var(--fs-12) !important;
+}
+@media (max-width: 720px) {
+  body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome #welcome-starters.wc-options {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+
+/* ── 正文：助手三段式排版的最后一块（标识行高度） ───────────── */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.assistant:not(.host-notice-card):not(.room-report):not(.room-confirm):not(.room-error):not(.media):not(.debug-only):not(:has(.room-speaker)) > .msg-grok-head {
+  height: 24px !important;
+  min-height: 24px !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.assistant:not(.host-notice-card):not(.room-report):not(.room-confirm):not(.room-error):not(.media):not(.debug-only):not(:has(.room-speaker)) > .msg-grok-head .v16-msg-role::before {
+  content: "·";
+  margin-right: 6px;
+  color: var(--ref-ink-3);
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.assistant:not(.host-notice-card):not(.room-report):not(.room-confirm):not(.room-error):not(.media):not(.debug-only):not(:has(.room-speaker)) > .body {
+  font-size: var(--fs-15);
+  line-height: 26px;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg-actions .ma-g {
+  font-size: var(--fs-14);
+}
+
+/* ── 系统回执：一行状态，不再是一张卡 ───────────────────────── */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .host-notice-card {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  gap: 6px 12px !important;
+  padding: 8px 12px !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .host-notice-card .hn-title {
+  flex: 0 0 auto !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .host-notice-card .hn-sub {
+  flex: 1 1 auto !important;
+  margin-top: 0 !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .host-notice-card .hn-acts {
+  flex: 0 0 auto !important;
+  margin-top: 0 !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .host-notice-card .hn-raw {
+  flex: 0 0 100% !important;
+  margin-top: 0 !important;
+}
+
+/* ── 收尾：用户气泡的时间与操作条不再叠在一起 ───────────────── */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.user:not(.room-user) > .v16-user-time {
+  top: -18px !important;
+  bottom: auto !important;
+  right: 2px !important;
+  opacity: 0 !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.user:not(.room-user):hover > .v16-user-time,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.user:not(.room-user):focus-within > .v16-user-time {
+  opacity: 1 !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.user > .msg-actions {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.user:hover > .msg-actions,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.user:focus-within > .msg-actions {
+  opacity: 1 !important;
+  pointer-events: auto !important;
+}
+/* 欢迎首屏没有「关掉引导」的必要，那枚 × 在建议卡右侧像一处没对齐的控件 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome #welcome-x {
+  display: none !important;
 }
 </style>
 </body>

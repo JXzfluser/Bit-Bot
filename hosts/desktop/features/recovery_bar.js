@@ -36,7 +36,17 @@
     acts.appendChild(ok);
     bar.appendChild(txt);
     bar.appendChild(acts);
-    document.body.appendChild(bar);
+    // 第 167 轮：横幅从 fixed 顶中浮层改成正文列流内一条（排在聊天头下面），
+    // 不再盖住聊天头身份块。找不到 #main/#v16-chat-head 时退回 body 兜底。
+    const mainEl = document.getElementById("main");
+    const headEl = document.getElementById("v16-chat-head");
+    if (mainEl && headEl && headEl.parentElement === mainEl) {
+      mainEl.insertBefore(bar, headEl.nextSibling);
+    } else if (mainEl) {
+      mainEl.insertBefore(bar, mainEl.firstChild);
+    } else {
+      document.body.appendChild(bar);
+    }
     return bar;
   }
   function hide() {

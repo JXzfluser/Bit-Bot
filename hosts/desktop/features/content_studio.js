@@ -200,10 +200,12 @@
     refresh.title = "重新读取内容进度";
     refresh.addEventListener("click", () => loadAndRender(true));
     right.appendChild(refresh);
-    const close = el("button", "cs-icon-btn cs-close", "关闭");
-    close.type = "button";
-    close.addEventListener("click", () => close());
-    right.appendChild(close);
+    /* 第 168 轮：这里原来叫 close，把同名的关窗函数遮蔽了 —— 点「关闭」实际
+       是在调用一个 button 对象，工作台弹层永远关不掉（真机实测）。 */
+    const closeBtn = el("button", "cs-icon-btn cs-close", "关闭");
+    closeBtn.type = "button";
+    closeBtn.addEventListener("click", () => close());
+    right.appendChild(closeBtn);
     head.appendChild(right);
     panel.appendChild(head);
 

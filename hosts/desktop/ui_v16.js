@@ -105,8 +105,21 @@ const tt = (key, zh) => {
       const sbTop = document.createElement("div");
       sbTop.className = "v16-sb-top";
       if (refSearchRow) sbTop.appendChild(refSearchRow);
-      if (plus) sbTop.appendChild(plus);
+      if (plus) {
+        /* 第 168 轮：主流 Agent 侧栏顶部是一枚带字的「新建对话」，不是让新用户
+           猜的裸「+」。节点仍是 #sess-new，菜单/热键/埋点全部照旧。 */
+        const newLabel = document.createElement("span");
+        newLabel.className = "sess-new-label";
+        newLabel.dataset.i18n = "newChat";
+        newLabel.textContent = typeof window.bitbotT === "function" ? window.bitbotT("newChat") : "新建对话";
+        plus.appendChild(newLabel);
+        sbTop.appendChild(plus);
+      }
       agentsEl.insertBefore(sbTop, agentsEl.firstChild);
+      /* 第 167 轮：搜索空态原来挂在 #sb-search-row 里，被 flex 挤成输入框右侧的
+         三行窄条。挪到顶行下面，成为列表区自己的一块空态提示。 */
+      const sbEmpty = $("sb-search-empty");
+      if (sbEmpty && sbTop.parentNode) sbTop.parentNode.insertBefore(sbEmpty, sbTop.nextSibling);
     }
   }
   if (botPill) idTop.appendChild(botPill);
@@ -2047,6 +2060,13 @@ const tt = (key, zh) => {
         }
       }
       const roleText = oneLine(plainBotCopy((bot && (bot.job || bot.description)) || (name === "Bit Bot" ? labelFor("通用助手", "通用助手", "General assistant") : "")), 16);
+      /* 第 168 轮： Bot 的 job 常常就等于名字（「数据复盘师 · 数据复盘师」），
+         标识行里再写一遍只会变成噪音；和群消息走同一条去重口径。 */
+      if (roleText && (roleText === name || roleText.includes(name) || name.includes(roleText))) {
+        const dup = head.querySelector(".v16-msg-role");
+        if (dup) dup.remove();
+        return;
+      }
       let role = head.querySelector(".v16-msg-role");
       if (!roleText) { if (role) role.remove(); return; }
       if (!role) {
