@@ -173,6 +173,7 @@ const CHANNEL_TO_METHOD = {
   "bitbot:llm:status": "llm.status",
   "bitbot:llm:catalog": "llm.catalog",
   "bitbot:llm:models": "llm.models",
+  "bitbot:llm:quota": "llm.quota",
   "bitbot:llm:upsertProvider": "llm.upsertProvider",
   "bitbot:llm:saveSampling": "llm.saveSampling",
   "bitbot:llm:test": "llm.test",
@@ -796,6 +797,8 @@ contextBridge.exposeInMainWorld("bitbot", {
   /* 某家 provider 的模型清单（实时 /models → 6h 缓存 → 目录兜底）。 */
   llmModels: (provider, opts) =>
     invoke("bitbot:llm:models", { provider, force: Boolean(opts && opts.force) }),
+  /* 账号与额度：登录态（有没有绑定密钥）+ 供应商余额接口查到的当前额度。 */
+  llmQuota: () => invoke("bitbot:llm:quota"),
   llmUpsertProvider: (payload) => invoke("bitbot:llm:upsertProvider", payload || {}),
   llmSaveSampling: (payload) => invoke("bitbot:llm:saveSampling", payload || {}),
   llmTest: (payload) => invoke("bitbot:llm:test", payload || {}),

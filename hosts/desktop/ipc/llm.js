@@ -7,6 +7,8 @@
  * 约定见 ipc/index.js：只依赖 ctx 传进来的东西，不 require main.js，也不碰 main.js 的局部状态。
  */
 
+const llmQuota = require("../../shared/llm_quota");
+
 function register(ctx) {
   const ipcMain = ctx.ipcMain;
   const ffi = ctx.ffi;
@@ -87,6 +89,17 @@ ipcMain.handle("bitbot:llm:catalog", async () => {
       error: String(err && err.message ? err.message : err),
       pretend_ready: false,
     };
+  }
+});
+
+/** 账号与额度：每家供应商的登录态（有没有密钥）+ 向供应商余额接口查到的当前额度。 */
+ipcMain.handle("bitbot:llm:quota", async () => {
+  try {
+    const cat = ffi.listLlmCatalog();
+    const cfg = ffi.resolveLlmConfig();
+    return await llmQuota.listQuota((cat && cat.providers) || [], cfg || {});
+  } catch (err) {
+    return { ok: false, items: [], error: String((err && err.message) || err) };
   }
 });
 

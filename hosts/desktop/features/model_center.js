@@ -1,10 +1,14 @@
 /* features/model_center.js — 模型中心（核心服务内置路由）。
  *
  * 第 208 轮：不再依赖外部 Magpie 网关进程。MoonBit 内核只发 llm_chat
- * effect（带 provider/model），账号、密钥、协议转换、流式解析与回退都在
- * Host FFI（核心服务）里；界面展示的是核心服务回显的 routes 路由表。
+ * effect（带 provider/model），协议转换、流式解析与回退都在 Host FFI（核心服务）里；
+ * 界面展示的是核心服务回显的 routes 路由表。
  *
- * 页面四段：内置模型路由 / 可用模型 / 当前路由与回退 / 直连供应商备选。
+ * 第 211 轮：补回 Magpie 式最要紧的两块 —— **账号** 与 **当前额度**。
+ * 账号 = 一家供应商 + 一份凭据：绑定密钥即已登录，没绑定即未登录；
+ * 额度由 Host 侧 llm_quota 向供应商余额接口真查（查不到如实写不可查/未登录）。
+ *
+ * 页面五段：账号与额度 / 内置模型路由 / 可用模型 / 路由与回退 / 直连供应商备选。
  * 只经 window.__bbModelCenter 与 app_main.js 通信，不直接碰内部闭包。
  * 注：mcGateway* 是上一轮留下的字典键名，语义现为「内置路由」，未改键名
  * 是为了不动三语键集；界面上不会出现「网关未连接」这类状态。
@@ -89,6 +93,9 @@
     const cat = (C && C.catalog) || {};
     const data = routerData(cat);
 
+    /* 第 211 轮：账号与额度放第一屏 —— 「谁家的账号、还能用多少」是用户先要知道的。 */
+    body.appendChild(buildAccount());
+
     const router = buildRouter(cat, data, seq);
     body.appendChild(router.root);
     const models = buildModels(cat);
@@ -99,6 +106,8 @@
 
     /* 同步汇总：核心服务本来就在跑，没有「网关没启动」这种中间态。 */
     paintModels(models.list, data.routes, cat);
+    paintAccount();
+    if (!qBusy && (!Q || Date.now() - qAt > 20000)) refreshQuota();
   }
 
   function buildRouter(cat, data, seq) {
@@ -321,6 +330,173 @@
       if (C && typeof C.openCredentials === "function") C.openCredentials();
     }));
     return root;
+  }
+
+  /* ---- 账号与额度（第 211 轮） -------------------------------------------
+   * 一家供应商 + 一份凭据 = 一个模型账号：绑定密钥即已登录，没绑定即未登录。
+   * 额度只向供应商自己的余额接口查（Host 侧 llm_quota 一拍返回）；查不到
+   * （未登录 / 没有余额接口 / 查失败）就如实写出来 —— 不填 0、不编数字。 */
+  let Q = null;      // 最近一次 bitbot.llmQuota() 的返回
+  let qAt = 0;       // 上次查询时间：20 秒内不重复打
+  let qBusy = false;
+  let qErr = "";
+
+  function money(currency, n) {
+    if (n == null || !Number.isFinite(Number(n))) return "—";
+    const cur = String(currency || "").toUpperCase();
+    const sym = cur === "CNY" ? "¥" : cur === "USD" ? "$" : cur ? cur + " " : "";
+    return sym + Number(n).toFixed(2);
+  }
+
+  function hhmm(ts) {
+    const d = new Date(Number(ts) || Date.now());
+    const p = (n) => (n < 10 ? "0" + n : String(n));
+    return p(d.getHours()) + ":" + p(d.getMinutes());
+  }
+
+  function quotaNote(it) {
+    const q = (it && it.quota) || { status: "signed_out" };
+    if (q.status === "ok") {
+      const parts = [];
+      if (q.topped_up != null) parts.push(T("mcQuotaToppedUp", { v: money(q.currency, q.topped_up) }));
+      if (q.granted != null) parts.push(T("mcQuotaGranted", { v: money(q.currency, q.granted) }));
+      if (q.cash != null) parts.push(T("mcQuotaCash", { v: money(q.currency, q.cash) }));
+      if (q.voucher != null) parts.push(T("mcQuotaVoucher", { v: money(q.currency, q.voucher) }));
+      if (q.credits != null && q.used != null) parts.push(T("mcQuotaUsedOf", { used: money(q.currency, q.used), total: money(q.currency, q.credits) }));
+      if (q.available === false) parts.push(T("mcQuotaInsufficient"));
+      return parts.join(" · ");
+    }
+    if (q.status === "error") return T("mcQuotaError", { e: q.error || "?" });
+    if (q.status === "unsupported") return T("mcQuotaUnsupported");
+    if (q.status === "requires_login") return T("mcAccountRequiresLoginHint");
+    return T("mcQuotaNeedLogin");
+  }
+
+  function quotaHeadline(it) {
+    const q = (it && it.quota) || { status: "signed_out" };
+    if (q.status === "ok") return money(q.currency, q.total);
+    if (q.status === "requires_login") return T("mcAccountRequiresLogin");
+    if (q.status === "signed_out") return T("mcAccountSignedOut");
+    return T("mcQuotaUnavailable");
+  }
+
+  function buildAccount() {
+    const root = el("section", "mc-card mc-account");
+    const refresh = btn(T("mcAccountRefresh"), "mc-btn-quiet mc-account-refresh", function () { refreshQuota(); });
+    root.appendChild(secHead(T("mcAccountTitle"), T("mcAccountSubtitle"), refresh));
+    root.appendChild(el("div", "mc-account-body"));
+    return root;
+  }
+
+  function heroRow(it) {
+    const wrap = el("div", "mc-acct-hero");
+    const mark = el("span", "mc-acct-mark", String(it.label || it.provider_id || "?").trim().charAt(0).toUpperCase());
+    mark.setAttribute("aria-hidden", "true");
+    wrap.appendChild(mark);
+
+    const idbox = el("div", "mc-acct-id");
+    idbox.appendChild(el("div", "mc-acct-eyebrow", T("mcAccountCurrent")));
+    const nameLine = el("div", "mc-acct-name");
+    nameLine.appendChild(document.createTextNode(String(it.label || it.provider_id || "")));
+    nameLine.appendChild(pill(it.signed_in ? T("mcAccountSignedIn") : T("mcAccountSignedOut"), it.signed_in ? "online" : ""));
+    idbox.appendChild(nameLine);
+    idbox.appendChild(el("div", "mc-acct-hint",
+      it.signed_in && it.account_hint ? T("mcAccountKeyHint", { v: it.account_hint }) : T("mcAccountSignedOutHint")));
+    wrap.appendChild(idbox);
+
+    const q = (it && it.quota) || { status: "signed_out" };
+    const qbox = el("div", "mc-quota");
+    qbox.appendChild(el("div", "mc-quota-label", T("mcQuotaTitle")));
+    const num = el("div", "mc-quota-num", quotaHeadline(it));
+    num.dataset.state = q.status !== "ok" ? "muted" : q.available === false ? "warn" : "ok";
+    qbox.appendChild(num);
+    const note = quotaNote(it);
+    if (note) qbox.appendChild(el("div", "mc-quota-sub", note));
+    if (q.status === "ok" && q.fetched_at) qbox.appendChild(el("div", "mc-quota-at", T("mcQuotaUpdated", { t: hhmm(q.fetched_at) })));
+    wrap.appendChild(qbox);
+    return wrap;
+  }
+
+  function accountRow(it) {
+    const q = (it && it.quota) || { status: "signed_out" };
+    const row = el("div", "mc-acct-row");
+    row.dataset.signed = it.signed_in ? "on" : "off";
+    const dot = el("span", "mc-acct-dot");
+    dot.setAttribute("aria-hidden", "true");
+    row.appendChild(dot);
+    row.appendChild(el("span", "mc-acct-row-name", it.label || it.provider_id));
+    row.appendChild(el("span", "mc-acct-row-state", it.signed_in ? T("mcAccountSignedIn") : T("mcAccountSignedOut")));
+    const mini = q.status === "ok" ? money(q.currency, q.total)
+      : q.status === "error" || q.status === "unsupported" ? T("mcQuotaUnavailable") : "—";
+    const miniEl = el("span", "mc-acct-row-quota", mini);
+    miniEl.title = quotaNote(it);
+    row.appendChild(miniEl);
+    if (!it.signed_in && q.status !== "requires_login") {
+      const go = btn(T("mcAccountLogin"), "mc-btn-primary mc-acct-login", function () {
+        const card = document.querySelector('#model-body .ms-card[data-provider-id="' + String(it.provider_id || "").replace(/"/g, "") + '"]');
+        if (!card) return;
+        card.scrollIntoView({ block: "center", behavior: "smooth" });
+        const input = card.querySelector(".ms-key");
+        if (input) input.focus();
+      });
+      go.title = T("mcAccountLoginHint");
+      row.appendChild(go);
+    }
+    return row;
+  }
+
+  function paintAccount() {
+    const body = document.querySelector("#model-body .mc-account-body");
+    if (!body) return;
+    const refreshBtn = document.querySelector("#model-body .mc-account-refresh");
+    if (refreshBtn) refreshBtn.disabled = qBusy;
+    body.innerHTML = "";
+    if (qBusy && !Q) {
+      body.appendChild(el("div", "mc-account-loading", T("mcAccountRefreshing")));
+      return;
+    }
+    const items = (Q && Array.isArray(Q.items) && Q.items) || [];
+    if (!items.length) {
+      body.appendChild(el("div", "mc-empty", qErr ? T("mcQuotaError", { e: qErr }) : T("mcAccountEmpty")));
+      return;
+    }
+    const cat = (C && C.catalog) || {};
+    const activeId = String((cat.active && cat.active.provider_id) || "");
+    const cur = items.find((i) => i.provider_id === activeId) || items.find((i) => i.signed_in) || items[0];
+    body.appendChild(heroRow(cur));
+    if (qErr) body.appendChild(el("div", "mc-note", T("mcQuotaError", { e: qErr })));
+    const list = el("div", "mc-acct-list");
+    list.appendChild(el("div", "mc-acct-list-title", T("mcAccountAll")));
+    for (const it of items) list.appendChild(accountRow(it));
+    body.appendChild(list);
+    body.appendChild(el("div", "mc-note", T("mcAccountWorkbuddyNote")));
+  }
+
+  async function refreshQuota() {
+    if (qBusy) return;
+    if (!window.bitbot || typeof window.bitbot.llmQuota !== "function") {
+      Q = { ok: false, items: [] };
+      qErr = "host_too_old";
+      qAt = Date.now();
+      paintAccount();
+      return;
+    }
+    qBusy = true;
+    qErr = "";
+    paintAccount();
+    if (C && typeof C.status === "function") C.status("account", T("mcAccountRefreshing"), "info");
+    try {
+      const r = await window.bitbot.llmQuota();
+      Q = r && r.ok ? r : { ok: false, items: (r && Array.isArray(r.items) && r.items) || [], error: (r && r.error) || "" };
+      if (!Q.ok) qErr = String(Q.error || "");
+    } catch (e) {
+      Q = { ok: false, items: [] };
+      qErr = String((e && e.message) || e);
+    }
+    qAt = Date.now();
+    qBusy = false;
+    paintAccount();
+    if (C && typeof C.status === "function") C.status("account", qErr ? T("mcAccountRefreshFail") : T("mcAccountRefreshed"), qErr ? "err" : "ok");
   }
 
   window.__bbModelCenter = { render: render };
