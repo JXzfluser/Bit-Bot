@@ -7459,3 +7459,62 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 1）A18 续：用同一装饰器模式（`botark_dialogs.js` / 新 `botark_drawer.js`）Sand 化右抽屉（模型中心/广场）与设置面板头部，并更新 `e2e_modal_computed.mjs` 断言。
 2）内容工作台内部卡片 token 对齐（`.cs-panel` / `.cs-banner` / `.ark-art-card` 圆角与阴影）。
 3）豆包式对话壳交互规格（先文档后实现）。
+
+---
+
+## 第 208 轮（2026-12-19）A22：侧栏「＋」扇出圆盘快捷入口（去冗余新手引导 + 图标化）
+
+- 上一轮完成情况：第 207 轮（`5c0efc20`）A21 内容工作台头部 Sand 化完成并提交（刷新/关闭 → 32px 圆形图标钮、页签 → 分段控件、正文按钮 → 胶囊），gate 69/70。
+- 当前最大阻塞：侧栏「＋」弹出的仍是 4 行文字菜单（新建对话/新建群聊/新建 Bot/再看一次新手引导），其中「再看一次新手引导」冗余；交互与 BotArk 图标化语言不统一。
+- 本轮目标：把「＋」菜单改成向左下扇出的四分之一圆盘快捷入口（3 枚 40px 圆形图标钮 + 悬停提示），删掉冗余的「再看一次新手引导」，不改 `app_main.js`。
+
+### 需求评审（产品经理视角，按 用户价值 / 证据强度 / 成本 / 风险 / 可验证性）
+- 候选 A（选中，A22）：「＋」扇出圆盘菜单 + 去「再看一次新手引导」。价值高（用户原话「＋这个功能需要更加友好」「底部冗余功能去掉」「左侧扇出的圆盘，用图标区分」；新建是首屏最高频动作）；证据强（用户截图 + CDP 实测菜单 4 项、`#sess-new` 32 圆钮 @ (237,11)）；成本低（新增 `botark_newmenu.js/.css` 两个独立 feature）；风险低（保留原 `#sess-new-menu` 容器、原 `.sess-new-menu-item` 按钮与原 click 监听，只做 DOM 装饰与 CSS 覆写；i18n 键挪到读屏节点避免被 `textContent` 刷新清掉图标）；可验证强（CDP 位置/尺寸/标签/开合/Esc/外点/语言切换 + 明暗截图）。
+- 候选 B（未选）：豆包式对话壳交互架构（把去处入口进一步收进对话头）——需要先出规格；留 backlog。
+- 候选 C（未选）：A18 续（右抽屉模型中心/广场 + 设置面板头部 Sand 化）——下轮优先。
+- 架构评审：不动 `app_main.js`（不增长，遵守 AH-05）；沿用「独立 feature 装饰器」模式；CSS 找最接近的既有覆盖层文件不加；颜色全走 `--ark-*` token。
+
+### 任务拆分与改动
+- `hosts/desktop/features/botark_newmenu.js`（新，188 行）：
+  - 删掉 `.sess-new-menu-item[data-i18n="newGuide"]`（「再看一次新手引导」）；
+  - 其余 3 项保留原按钮、原 click 监听与原 `data-i18n` 语义：把 `data-i18n` 挪到 1px 读屏子节点 `.ark-nm-sr`，按钮本体改为 18px 线性图标（对话气泡＋ / 双人 / Bot）＋ `.ark-nm-tip` 悬停提示胶囊；
+  - 菜单容器加 `.ark-nm-stage`，按 `#sess-new` 圆心写 `--ark-nm-x/y` 枢轴；圆钮沿半径 ~76 的弧布置（新建对话 [-73,12] → 新建群聊 [-53,53] → 新建 Bot [-13,74]）；
+  - MutationObserver 盯 `hidden/style` 做开合（加/去 `is-open`、重开重放弹簧、`aria-expanded` 同步、焦点进首项/关闭时送回「＋」）；800ms 轮询 + body childList 兜住延迟创建；`bitbot:lang` 事件 + 轮询同步标签；「＋」的 `title` 跟菜单项自动变为「新建对话 / 新建群聊 / 新建 Bot」；
+  - 导出 `window.__bitbotArkNewMenu = { scan, decorate }`。
+- `hosts/desktop/features/botark_newmenu.css`（新，151 行）：
+  - 舞台：`#sess-new-menu` 压成 0×0 fixed 枢轴（`!important` 覆盖 app_main 内联 left/top 与 index.html 旧面板样式）；
+  - 底板 `::before`：朝左下的四分之一圆盘（`border-radius: 0 0 0 112px`、`left:-112px`），`--ark-surface` + 内 0.5px hairline + `color-mix(ink 12%)` 投影，`scale .42 → 1` 420ms 弹簧 + 180ms 淡入；
+  - 圆钮：40×40、r999、0.5px `--ark-hairline-strong`、`--ark-surface`、`--ark-shadow-bubble`，错峰 45ms 进场，hover/focus 提示、按压 scale .94、`:focus-visible` accent 环；暗色用 `color-mix(ink 7%, surface)` 把圆钮提亮一档（底板 #1f1f1f → 圆钮 ~#2e2e2e）；
+  - 提示胶囊 `.ark-nm-tip`：`--ark-ink` 底 `--ark-main` 字，圆钮左侧，hover/focus-visible 才显；`prefers-reduced-motion` 关过渡。
+- `hosts/desktop/features/index.js`：加 `import "./botark_newmenu.js";`（`botark_studio.js` 之后）。
+- `hosts/desktop/index.html`：加 `<link ... botark_newmenu.css?v=20261220a>`（`botark_studio.css` 后）；`features/index.js?v=20261220c → 20261220d`。
+- 未改 `app_main.js`、`i18n_dict.js`、`main.js`、`preload.js`、`ui_v16.js`。
+
+### 验证结果（如实记录）
+| 检查 | 结果 |
+| --- | --- |
+| `audit_style.js`（`botark_newmenu.css`） | PASS，0 违规 |
+| `node --check botark_newmenu.js` | OK |
+| `eval_wechat.js --all` / `harness_audit.js` / `check_harness.js` | EVAL PASS / PASS=47 FAIL=0 / PASS=128 FAIL=0（`/tmp/eval208.log`、`/tmp/harness_audit208.log`、`/tmp/check_harness208.log`） |
+| `moon test`（PATH 带 `$HOME/.moon/bin`） | 460/460（`/tmp/moon_test208.log`） |
+| `gate.js --all` 第 1 次 | 67/70：`prove_gp96_progress`（既有缺密钥）+ `prove_copy_contract`、`prove_composer_multiline` 两条瞬时失败（同期并行会话在写 `scripts/` 与驱动页面）；单独复跑 `prove_copy_contract` 16/0、`prove_composer_multiline` 7/0 均绿（`/tmp/gate208.log`） |
+| `gate.js --all` 第 2 次 | **69/70**，唯一红 `prove_gp96_progress`（缺供应商密钥，非本轮）（`/tmp/gate208b.log`） |
+| CDP 菜单结构 | `#sess-new-menu` = `ark-nm-stage is-open`，rect (253,27,0,0)（枢轴 = `#sess-new` 圆心），`--ark-nm-x=253px`、`--ark-nm-y=27px`；共 3 项，无 `newGuide`；每项 `sess-new-menu-item ark-nm-item ark-nm-<key>`，18px SVG、`aria-label`/`.ark-nm-tip`/`.ark-nm-sr` 均为中文标签；`data-i18n` 在 `.ark-nm-sr` 上 |
+| CDP 几何 | 新建对话 40×40 @ (160,19)；新建群聊 40×40 @ (180,60)；新建 Bot 40×40 @ (220,81)；`border-radius 999px`、bg rgb(255,255,255)（亮色）、border 0.5px、svg 18px |
+| CDP 交互 | 点「＋」→ 打开且 `aria-expanded=true`、首项获焦；点第一项 → `hidden=true`、`is-open` 帧后移除、`aria-expanded=false`；点外部 → 关；Esc → 关；再次点「＋」→ 重开；「＋」title 自动=「新建对话 / 新建群聊 / 新建 Bot」，`aria-label`=「新建」 |
+| CDP 三语 | `settings.set({language:"en"})` 后重开：New chat / New group chat / New Bot（aria/tip/sr 同步）；已切回中文 |
+| CDP 暗色 | `force-dark`：底板 rgb(31,31,31)、圆钮 color(srgb 0.17949 …) ≈ #2e2e2e（比底板亮一档）、图标/文字 rgb(242,242,242)；已切回 light，菜单已关，`#text` 已清空 |
+| 截图 | `/tmp/bitbot-208-open.png`（亮色扇开）、`/tmp/bitbot-208-dark.png`（暗色扇开） |
+
+### 产物路径
+`hosts/desktop/features/botark_newmenu.js`（新）、`hosts/desktop/features/botark_newmenu.css`（新）、`hosts/desktop/features/index.js`、`hosts/desktop/index.html`；`harness/reports/2026-12-19-botark-ux-audit-r197.md`（A22 行）、本日志、`auto-iterate-backlog.md`；截图 `/tmp/bitbot-208-open.png`、`/tmp/bitbot-208-dark.png`；日志 `/tmp/eval208.log`、`/tmp/harness_audit208.log`、`/tmp/check_harness208.log`、`/tmp/moon_test208.log`、`/tmp/gate208.log`、`/tmp/gate208b.log`。
+
+### 未完成项
+- 首启欢迎页里的「再看一次新手引导」其它入口（若还有）未检查；本轮只去掉「＋」菜单里的冗余项。
+- 扇出圆盘目前只覆盖 3 个新建动作（对话 / 群聊 / Bot）；若后续有第 4 个入口需扩弧排布。
+- A18 续（右抽屉模型中心/广场 + 设置面板头部 Sand 化、`e2e_modal_computed.mjs`）、工作台内部卡片 token 对齐、模型胶囊/取消按钮图标化、豆包式对话壳规格（A20 续 / A17 续 / A6 / A14 / A16）、`prove_gp96_progress` 门禁红（缺密钥）、既有非 gate 红（`prove_m20_ui` / `prove_m43_settings` / `prove_app_rail` / AH-05）。
+
+### 下一轮建议
+1）A18 续：右抽屉（模型中心 / 广场）与设置面板头部 Sand 化 + `e2e_modal_computed.mjs` 断言更新。
+2）扇出圆盘可加「键盘 ←/→ 在圆钮间切换」与「点开时底板遮罩收拢点按外部即可关」小细节；同时评估是否把「＋」的扇出方向在窄窗下自适应。
+3）豆包式对话壳交互规格（先文档后实现）。

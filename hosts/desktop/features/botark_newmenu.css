@@ -1,0 +1,151 @@
+/* botark_newmenu.css — 第 208 轮：侧栏「＋」扇出圆盘快捷入口（A22）
+ *
+ * 视觉依据 BotArk Sand：surface + hairline + shadow、圆形 IconButton、弹簧进场。
+ * 结构（由 botark_newmenu.js 装饰）：
+ *   #sess-new-menu.ark-nm-stage  = 0×0 枢轴点（落在 #sess-new 圆心）
+ *     ::before                   = 四分之一圆盘底板（朝左下方扇出，r=112）
+ *     .sess-new-menu-item.ark-nm-item = 40px 圆形图标钮（沿弧排布，--ark-nm-lx/ly 由 JS 写）
+ *       .ark-nm-sr               = 1px 读屏/ i18n 标签
+ *       .ark-nm-tip              = 悬停/聚焦提示胶囊
+ * 颜色/阴影全走 --ark-* token（亮暗两套），不写裸色值。 */
+
+/* ── 1. 舞台：把 app_main 的 fixed 文字面板压成枢轴点 ───────────────────── */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #sess-new-menu.ark-nm-stage {
+  position: fixed !important;
+  left: var(--ark-nm-x, 0px) !important;
+  top: var(--ark-nm-y, 0px) !important;
+  width: 0 !important;
+  height: 0 !important;
+  min-width: 0 !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  display: block !important;
+  overflow: visible !important;
+  z-index: 2600;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #sess-new-menu.ark-nm-stage[hidden] {
+  display: none !important;
+}
+
+/* 暗色：圆钮要比底板（--ark-surface #1f1f1f）再亮一档，图标才有浮起感 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).force-dark #sess-new-menu.ark-nm-stage {
+  --ark-nm-btn: color-mix(in srgb, var(--ark-ink) 7%, var(--ark-surface));
+  --ark-nm-btn-hover: color-mix(in srgb, var(--ark-ink) 16%, var(--ark-surface));
+}
+
+/* ── 2. 四分之一圆盘底板（圆心在枢轴点，扇向左下） ─────────────────────── */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #sess-new-menu.ark-nm-stage::before {
+  content: "";
+  position: absolute;
+  left: -112px;
+  top: 0;
+  width: 112px;
+  height: 112px;
+  border-radius: 0 0 0 112px;
+  background: var(--ark-surface);
+  box-shadow: 0 6px 24px color-mix(in srgb, var(--ark-ink) 12%, transparent),
+    inset 0 0 0 0.5px var(--ark-hairline);
+  transform-origin: 100% 0;
+  scale: 0.42;
+  opacity: 0;
+  pointer-events: none;
+  transition: scale 420ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #sess-new-menu.ark-nm-stage.is-open::before {
+  scale: 1;
+  opacity: 1;
+}
+
+/* ── 3. 圆形图标钮：40px，沿弧扇出，错峰进场 ───────────────────────────── */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #sess-new-menu.ark-nm-stage .sess-new-menu-item.ark-nm-item {
+  all: unset;
+  position: absolute;
+  left: var(--ark-nm-lx, 0px);
+  top: var(--ark-nm-ly, 0px);
+  box-sizing: border-box;
+  width: 40px;
+  height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  border-radius: 999px;
+  border: 0.5px solid var(--ark-hairline-strong);
+  background: var(--ark-nm-btn, var(--ark-surface));
+  color: var(--ark-ink);
+  box-shadow: var(--ark-shadow-bubble);
+  opacity: 0;
+  scale: 0.35;
+  transition: opacity 140ms ease, scale 340ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color var(--ark-dur-fast) ease, color var(--ark-dur-fast) ease;
+  transition-delay: calc(var(--ark-nm-i, 0) * 45ms);
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #sess-new-menu.ark-nm-stage.is-open .sess-new-menu-item.ark-nm-item {
+  opacity: 1;
+  scale: 1;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #sess-new-menu.ark-nm-stage.is-open .sess-new-menu-item.ark-nm-item:hover,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #sess-new-menu.ark-nm-stage.is-open .sess-new-menu-item.ark-nm-item:focus-visible {
+  background: var(--ark-nm-btn-hover, var(--ark-hover));
+  outline: none;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #sess-new-menu.ark-nm-stage.is-open .sess-new-menu-item.ark-nm-item:active {
+  scale: 0.94;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #sess-new-menu.ark-nm-stage.is-open .sess-new-menu-item.ark-nm-item:focus-visible {
+  outline: 2px solid var(--ark-accent);
+  outline-offset: 2px;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #sess-new-menu.ark-nm-stage .sess-new-menu-item.ark-nm-item svg {
+  display: block;
+  flex: 0 0 auto;
+}
+
+/* 1px 读屏 / i18n 标签 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #sess-new-menu.ark-nm-stage .ark-nm-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* 悬停 / 聚焦提示胶囊（在圆钮左侧） */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #sess-new-menu.ark-nm-stage .ark-nm-tip {
+  position: absolute;
+  right: calc(100% + 8px);
+  top: 50%;
+  translate: 0 -50%;
+  white-space: nowrap;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: var(--ark-ink);
+  color: var(--ark-main);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.25;
+  letter-spacing: 0;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #sess-new-menu.ark-nm-stage.is-open .sess-new-menu-item.ark-nm-item:hover .ark-nm-tip,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #sess-new-menu.ark-nm-stage.is-open .sess-new-menu-item.ark-nm-item:focus-visible .ark-nm-tip {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #sess-new-menu.ark-nm-stage::before,
+  body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #sess-new-menu.ark-nm-stage .sess-new-menu-item.ark-nm-item,
+  body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #sess-new-menu.ark-nm-stage .ark-nm-tip {
+    transition: none;
+  }
+}
