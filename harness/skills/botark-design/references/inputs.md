@@ -43,12 +43,16 @@ BitBot 落地在 `hosts/desktop/features/botark_inputs.css` + `botark_inputs.js`
 - 外层：浮动胶囊，`--ark-surface` 底、`1px` hairline、`--ark-shadow-composer`、`max-width:1000px` 居中；比正文列（760px）宽是刻意的。
 - 聚焦：`border-color: var(--ark-accent)` + `0 0 0 3px color-mix(accent 12%)` + 原浮影（第 221 轮统一到 accent；不要再写 ink 灰环）。
 - 多行自适应到 **200px** 后内部滚动；`resize:none`；`textarea` 行高 22px；`Shift+Enter` 换行、`Enter` 发送（IM 场景可配置）。
-- 工具条 `.cm-bar` 图标优先（28px 圆钮，hover `--ark-active`，选中态 `aria-pressed` + 底部 5px 状态点）：
-  - 模型选择 `.cm-model-chip`（胶囊 h28，文字是值不是按钮，可带 chevron）；
-  - 联网搜索开关 `#web-search-toggle`（地球图标 + 状态点）；
-  - 附件/更多 `#cm-more-btn`（回形针），弹层里再放文字项；
-  - 语音 `#voicechat-btn`；发送 `#send`（32px 圆钮，accent 底白箭头，禁用 35%，生成中变停止方块）。
-- 左「＋」/ 附件在 `.row` 内；发送在右；主 CTA 每屏只有一个 = 发送。
+- **单行胶囊布局（第 222 轮定稿）**：`[＋ 添加] [输入区 flex:1] [联网] [模型胶囊] [麦克风] [发送 / 停止]`
+  - 最左 `#cm-more-btn`：30px ghost 圆钮，`plus` 图标；hover `--ark-hover`，展开 `aria-expanded="true"` + `--ark-active`。**附件不再用单独的回形针**，一律收进「＋」。
+  - 右侧簇 `.cm-bar`（`gap:4px`，`padding:0`）：按 `order` 排 **联网(0) → 模型(1) → 麦克风(2) → 停止(3) → 发送(4)**；`#web-search-toggle` 是 28px 图标开关（开着浅底 + 右下 5px 状态点，`.cm-state` 收 1px 读屏）。
+  - 语音按钮 `#voicechat-btn` 用 **麦克风 `mic`** 图标（不要耳机/头戴式图标，用户会问「这是戴耳机还是语音？」）；`title`/`aria-label` 说明是语音对话。
+  - 发送 `#send`：32px 圆钮（accent/obsidian 底 + 箭头），禁用 35%；**生成中隐藏发送，由 `#turn-cancel` 顶到同一格**。
+  - `#turn-cancel`：**只做 32px 圆形停止图标钮**（`obsidian` 底 + `stop` 方块 13px），`title`/`aria-label` 走 `composerStop`；**禁止文字胶囊「取消」**，也不要和灰色发送箭头并排出现（`body.turn-busy` / `:has(#turn-cancel:not([hidden]))` 双保险隐藏 `#send`；`[hidden]` 必须 `display:none !important`）。
+- **「＋」菜单 `#cm-more-pop`**：绝对定位挂在 `#composer`（向上 `bottom: calc(100% + 10px)`、左对齐），Sand 菜单：236px 宽、`padding:6px`、`border-radius:14px`、0.5px `--ark-hairline-strong`、`--ark-shadow-composer`；组标题 11px/600 `--ark-ink-3`；项 34px 高、圆角 9px、13px、图标 16px + 文案，hover `--ark-hover`、active `--ark-active`。分组与项目：
+  - **附件**：上传文件（`#add-attachment-btn`）、截图作为附件（`#shot-more-btn`）
+  - **更多**：把这段话变成需求（`#issue-from-draft`）、**连接应用**（`#composer-connect-apps` → 点 `#connect-apps-btn` 打开连接应用面板）、**本地执行（电脑权限）**（`#composer-local-exec` → 打开设置并切到「电脑与权限」`st-computer`，总开关 `#gp-locexec-row` 在那里）
+  - 新菜单项必须 `role="menuitem"` + 图标 `window.__arkIcon` + `data-i18n` 文案（`data-i18n-title`/`data-i18n-aria` 提示），点击后先收菜单再开目标层级。
 - 输入条上方的提示条（待回填 / 报错 / 连接失败）：圆角 12px、状态色 10% 底，不遮输入条主体，不替换消息流。
 - 群聊占位随上下文变化（`给 X 发消息…` / `在群里发消息…`），切语言与切会话都不能把它写回默认。
 
@@ -79,10 +83,10 @@ BitBot 落地在 `hosts/desktop/features/botark_inputs.css` + `botark_inputs.js`
 | 控件 | 文件 / 选择器 | 备注 |
 |---|---|---|
 | 侧栏搜索胶囊 | `index.html #sb-search-row`、`botark_inputs.css`、`botark_inputs.js` | 增强 DOM 由 JS 追加：`.ark-input-clear`、`.ark-input-kbd`、`row.dataset.arkSearchUi="1"` |
-| 对话输入条 | `index.html #composer`、`ui_ref_shell.css`、`features/botark-theme.css`、`features/botark_inputs.css`（聚焦） | 聚焦态以 `botark_inputs.css` 最后加载为准 |
-| 工具条按钮 | `features/botark_composer.css`（`#web-search-toggle` 图标化）、`.cm-bar` | 图标走 `window.__arkIcon`；文字收 1px 读屏 |
+| 对话输入条 | `index.html #composer`、`ui_ref_shell.css`、`features/botark-theme.css`、`features/botark_inputs.css`（聚焦）、`features/botark_composer.css/.js`（布局/菜单/停止钮） | 聚焦态以 `botark_inputs.css` 最后加载为准；`#cm-more-btn`/`#cm-more-pop` 是 `#composer` 直接子项 |
+| 工具条按钮 | `features/botark_composer.css/.js`（`#web-search-toggle` 图标化、`#cm-more-btn` 左「＋」、`#turn-cancel` 停止图标钮）、`.cm-bar` | 图标走 `window.__arkIcon`；`stop` / `shield` / `link` / `plus` / `mic` 见 icons.md；文字收 1px 读屏 |
 | 字段 | `.bb-field`、`features/model_center.css` 等 | 新表单不要另起一套圆角/高度 |
-| 三语键 | `i18n_dict.js`：`arkSearchClear`（第 221 轮） | 三语键集合必须一致，en 无中文 |
+| 三语键 | `i18n_dict.js`：`arkSearchClear`（第 221 轮）；`composerMoreConnectApps` / `composerTitleConnectApps` / `composerMoreLocalExec` / `composerTitleLocalExec` / `composerStop`（第 222 轮） | 三语键集合必须一致，en 无中文 |
 
 ## 8. 反模式（立刻打回）
 
@@ -90,7 +94,9 @@ BitBot 落地在 `hosts/desktop/features/botark_inputs.css` + `botark_inputs.js`
 - 输入条聚焦用灰色 ink 环、搜索聚焦只有一条硬边没有光环——同一产品出现两套焦点语言。
 - 保留浏览器原生 search 叉又在旁边加一个自绘叉。
 - 图标按钮没 `title` / `aria-label`；清空钮硬编码中文 title 不进词典。
-- 输入条里出现第二个实心主按钮；发送/停止做成文字胶囊。
+- 输入条里出现第二个实心主按钮；发送/停止做成文字胶囊（「取消」文字钮 + 灰色发送箭头并排出现 = 打回）。
+- 输入条里同时出现回形针与「＋」两套附件入口；语音按钮用耳机图标而不是麦克风。
+- 弹层菜单里堆裸文字按钮（必须有图标 + 文案，新入口用 `__arkIcon`）。
 - 用空态卡替换已有消息流或已有输入条；错误只弹 toast 不贴字段。
 - 在 feature CSS 里写裸 `#hex` / `rgba()` / `transition: all`。
 
@@ -99,5 +105,8 @@ BitBot 落地在 `hosts/desktop/features/botark_inputs.css` + `botark_inputs.js`
 - [ ] 搜索胶囊：hover / focus-within（accent 1px + 4px 12% 环）/ 有内容（清空钮）/ 空（⌘K 键帽）四态都验过
 - [ ] 清空钮点击后列表过滤复位、焦点回输入框；Esc 后清空钮与键帽状态正确
 - [ ] 输入条聚焦是 accent 边 + 3px 12% 环，暗色下可读
+- [ ] 输入条单行：左「＋」→ 输入区 → 联网 / 模型 / 麦克风 / 发送；无独立回形针；语音是麦克风图标
+- [ ] 「＋」菜单可打开：附件（上传 / 截图）、更多（提需求 / 连接应用 / 本地执行）；点「连接应用」开连接应用面板、点「本地执行」开设置→电脑与权限
+- [ ] 生成中只出现 32px 圆形停止图标钮（无「取消」文字），且发送箭头让位；停止后恢复发送
 - [ ] 字段 h36 / 圆角 8–10 / hairline / 错误贴近字段且是人话
 - [ ] 新图标来自 `window.__arkIcon`；新文案三语齐全；暗色 & reduced-motion 都过

@@ -81,7 +81,7 @@ description: BotArk 的页面布局、样式语言（Sand：浅底白面、单�
 | 分段控件 | 胶囊槽 `bg-hover` p2，选中块白色 + float 阴影，滑块 300ms glide 弹簧 |
 | 输入框 | h36，圆角 8–10px，hairline strong 边框，聚焦 accent 边框 + 3px 12% 光环 |
 | 搜索胶囊 | 侧栏顶 h32 pill，`--ark-hover` 槽；空时右侧 ⌘K 键帽、有内容显 ⨯ 清空钮；聚焦 surface 底 + accent 1px 边 + 4px 12% 环 |
-| 对话输入条 | 浮动胶囊 `--ark-surface` + hairline + float 影，`max-width:1000px`；聚焦 accent 边 + 3px 12% 环；工具条图标优先，发送=唯一主 CTA |
+| 对话输入条 | 浮动胶囊 `--ark-surface` + hairline + float 影，`max-width:1000px`；聚焦 accent 边 + 3px 12% 环；单行 `[＋添加][输入][联网][模型][麦克风][发送/停止]`，附件收进左「＋」菜单（含连接应用、本地执行）；发送=唯一主 CTA，生成中换圆形停止图标 |
 | 弹窗 | 居中，圆角 16px，0.5px 强线，`shadow-dialog`，进 420ms shape 弹簧 / 出 160ms |
 | 卡片 | `rounded-2xl` + 1px `--line` + surface + shadow-soft |
 | 空态卡 | dashed 边框，居中图标圈 40px + 标题 13.5/500 + 说明 12px 弱文 |

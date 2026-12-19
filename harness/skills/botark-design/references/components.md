@@ -85,9 +85,10 @@
 
 - 外层胶囊：`border-radius: 24px; background: var(--surface); border:1px solid color-mix(ink 12%); box-shadow: var(--shadow-float); padding: 6px 8px 6px 10px; max-width:1000px`。
 - 多行自适应到 200px 高后内部滚动；聚焦时外层 `border-color` 强调 + `0 0 0 3px accent 12%`。
-- 左：圆形「＋」图标按钮（28–32px）；右：发送圆按钮 32px（accent 底白箭头 / 停止为方块图标），禁用 35%。
+- 左：圆形「＋」图标按钮（30px，`plus`），附件/截图/提需求/连接应用/本地执行都收进它的向上菜单；右簇：联网（28px 图标开关）→ 模型胶囊 → 麦克风（`mic`，不是耳机）→ 发送圆按钮 32px（accent/obsidian 底白箭头；生成中让位给 32px 圆形停止图标 `stop`，不再出现「取消」文字胶囊），禁用 35%。
 - 聚焦：外层 `border-color: var(--ark-accent)` + `0 0 0 3px color-mix(in srgb, var(--ark-accent) 12%, transparent)` + float 影（与搜索/字段同一套焦点语言，见 `inputs.md` §4）。
 - 下方 11px faint 提示快捷键；错误提示 12px `--danger-ink`。
+- 弹出菜单见「菜单 Menu / 下拉」；输入条完整结构、状态与反模式见 `inputs.md` §4。
 
 ## 对话框 Dialog
 

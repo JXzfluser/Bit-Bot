@@ -136,5 +136,39 @@ const inputsRgb = inputsCssNoComments.match(/\b(?:rgba?|hsla?)\(/g) || [];
 check(inputsHex.length === 0, "I-01 inputs CSS 无裸 hex", inputsHex.join(","));
 check(inputsRgb.length === 0, "I-01 inputs CSS 无裸 rgb/hsl", inputsRgb.join(","));
 
+/* ── 第 222 轮：输入条单行重排（左＋/麦克风/停止图标/连接应用/本地执行） ───── */
+const composerJs = read("hosts/desktop/features/botark_composer.js");
+const composerCss = read("hosts/desktop/features/botark_composer.css");
+const composerCssNoComments = composerCss.replace(/\/\*[\s\S]*?\*\//g, "");
+const iconsJs = read("hosts/desktop/features/botark_icons.js");
+const inputsSkill = read("harness/skills/botark-design/references/inputs.md");
+check(/import "\.\/botark_icons\.js";\s*\nimport "\.\/issue_desk_view\.js";/.test(indexJs), "C-01 图标注册表在 features/index.js 最先 import（后续模块求值即可取图标）");
+check(/<form id="composer">[\s\S]{0,500}id="cm-more-btn"[\s\S]{0,1500}id="cm-more-pop"[\s\S]{0,1800}id="add-attachment-btn"/.test(html), "C-01 index.html：「＋」与菜单挂在 #composer 最前（先于输入区）");
+check(/id="composer-connect-apps"[\s\S]{0,900}composerMoreConnectApps/.test(html), "C-01 「＋」菜单含「连接应用」入口（图标+三语键）");
+check(/id="composer-local-exec"[\s\S]{0,400}composerMoreLocalExec/.test(html), "C-01 「＋」菜单含「本地执行（电脑权限）」入口（图标+三语键）");
+check(/id="cm-more-btn"[^>]*is="[^"]*"|id="cm-more-btn"[\s\S]{0,500}M12 5v14M5 12h14/.test(html), "C-01 「＋」按钮是 plus 图标，不再是回形针");
+check(/id="voicechat-btn"[\s\S]{0,400}<rect x="9" y="3" width="6" height="11" rx="3"\/>/.test(html), "C-01 语音按钮图标换成麦克风（非耳机）");
+check(!/id="turn-cancel"[^>]*data-i18n="bcCancel"/.test(html) && !/id="turn-cancel"[^>]*>\s*取消\s*</.test(html), "C-01 停止按钮去掉文字「取消」与 bcCancel 文本绑定");
+check(/id="turn-cancel"[^>]*data-i18n-aria="composerStop"/.test(html) && /id="turn-cancel"[^>]*\bhidden\b/.test(html), "C-01 停止按钮默认 hidden 且 aria 走 composerStop 三语键");
+check(/icon\("plus",\s*18\)/.test(composerJs) && /icon\("mic",\s*17\)/.test(composerJs) && /icon\("stop",\s*13\)/.test(composerJs), "C-01 botark_composer.js 用共享图标注册表补 plus / mic / stop");
+check(/connect-apps-btn/.test(composerJs) && /openLocalExec/.test(composerJs) && /__bitbotOpenSettings/.test(composerJs) && /data-stab="computer"|data-stab=\\?"computer/.test(composerJs), "C-01 「连接应用」点 #connect-apps-btn；「本地执行」开设置并切 computer 分栏");
+check(/stop:\s*'<rect/.test(iconsJs) && /shield:\s*'<path/.test(iconsJs), "C-01 图标注册表新增 stop / shield");
+check(/#composer#composer > #cm-more-btn/.test(composerCssNoComments), "C-01 feature CSS：左「＋」是 #composer 直接子项（30px 圆钮）");
+check(/\.cm-bar \{[\s\S]{0,300}padding:\s*0 !important/.test(composerCssNoComments) || /\.cm-bar\s*\{[\s\S]{0,260}gap:\s*4px/.test(composerCssNoComments), "C-01 工具条右侧簇去掉旧留白（padding:0 / gap:4）");
+check(/\.cm-bar > #voicechat-btn \{[\s\S]{0,120}order:\s*2/.test(composerCssNoComments) && /\.cm-bar > #turn-cancel \{ order:\s*3/.test(composerCssNoComments) && /\.cm-bar > #send \{[\s\S]{0,80}order:\s*4/.test(composerCssNoComments), "C-01 工具条顺序：联网 0 → 模型 1 → 麦克风 2 → 停止 3 → 发送 4");
+check(/#cm-more-pop[\s\S]{0,500}bottom:\s*calc\(100% \+ 10px\)/.test(composerCssNoComments) && /border-radius:\s*14px/.test(composerCssNoComments), "C-01 「＋」菜单挂在输入条上方（Sand 菜单：向上、14px 圆角）");
+check(/\.cm-bar > #turn-cancel \{[\s\S]{0,500}width:\s*32px[\s\S]{0,500}border-radius:\s*999px/.test(composerCssNoComments), "C-01 停止钮是 32px 圆形图标钮（与发送同尺寸）");
+check(/:has\(#turn-cancel:not\(\[hidden\]\)\)\s*>\s*#send/.test(composerCssNoComments) && /\.turn-busy[\s\S]{0,160}#send[\s\S]{0,80}display:\s*none/.test(composerCssNoComments), "C-01 停止可见时发送让位（:has + body.turn-busy 双保险）");
+check(/\[hidden\]\s*\{\s*display:\s*none !important/.test(composerCssNoComments), "C-01 #turn-cancel[hidden] 仍被 display:none!important 压住");
+const composerHex = composerCssNoComments.match(/#[0-9a-fA-F]{3,8}\b/g) || [];
+const composerRgb = composerCssNoComments.match(/\b(?:rgba?|hsla?)\(/g) || [];
+check(composerHex.length === 0 && composerRgb.length === 0, "C-01 composer CSS 无裸 hex/rgb/hsl", [...composerHex, ...composerRgb].join(","));
+check(!/transition\s*:\s*all/.test(composerCssNoComments) && /prefers-reduced-motion:\s*reduce/.test(composerCss), "C-01 composer CSS 无 transition: all 且有 reduced-motion 兜底");
+["composerMoreConnectApps", "composerTitleConnectApps", "composerMoreLocalExec", "composerTitleLocalExec", "composerStop"].forEach((k) => {
+  const n = (dict.match(new RegExp("\\b" + k + ":", "g")) || []).length;
+  check(n === 3, "C-01 三语词典都有 " + k, "count=" + n);
+});
+check(/「＋」菜单/.test(inputsSkill) && /连接应用/.test(inputsSkill) && /本地执行/.test(inputsSkill) && /麦克风/.test(inputsSkill) && /停止图标钮/.test(inputsSkill), "C-01 botark-design inputs.md 已写入新输入条布局/菜单/停止钮规范");
+
 console.log(`\nprove_view_coord: ${pass} pass, ${fail} fail`);
 process.exit(fail ? 1 : 0);

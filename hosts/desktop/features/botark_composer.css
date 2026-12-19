@@ -1,9 +1,14 @@
-/* botark_composer.css — 第 206 轮：输入区「联网搜索」图标开关（A20）
+/* botark_composer.css — 第 206 / 222 轮：输入条布局 + 联网图标开关 + 附件「＋」菜单（A20 / A36）
  *
- * #web-search-toggle 从「附件与更多」弹层搬回 .cm-bar 后，沿用 ui_ref_shell.css 里
- * 早就备好的工具条图标钮配方（28px 圆钮 / 开着浅底 + 右下 5px 实心点 / .cm-state 压成读屏）。
- * 弹层里那套「地球 + 联网搜索 + 开/关」文字版不适用图标钮：这里把文字标签收成 1px 读屏可见，
- * 只留 17px 地球图标；状态仍由 aria-pressed / aria-checked 与 .cm-state 给读屏。 */
+ * 第 206 轮：#web-search-toggle 搬回 .cm-bar 做 28px 图标钮（开着浅底 + 右下 5px 状态点，
+ * 文字 .cm-state 收 1px 给读屏；状态镜像在 botark_composer.js）。
+ *
+ * 第 222 轮：按 BotArk Composer 重排输入条——左「＋」→ 输入区 → 右簇「联网 / 模型 / 麦克风 / 发送」。
+ *   - #cm-more-btn 是 #composer 首子项（30px 圆钮，plus 图标），弹层 #cm-more-pop 向上展开成菜单；
+ *   - 菜单项 = 图标 + 文案行（34px 高、9px 圆角、hover --ark-hover）；新增「连接应用」「本地执行」；
+ *   - 生成中：隐藏 #send，原「取消」文字胶囊换成与发送同尺寸的圆形停止图标钮；
+ *   - 全部走 --ark-* token / color-mix；聚焦沿 botark_inputs.css 的 accent 环；reduced-motion 关过渡。 */
+
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer .cm-bar > #web-search-toggle > span:not(.cm-state) {
   position: absolute;
   width: 1px;
@@ -15,7 +20,199 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer .cm-bar >
   white-space: nowrap;
   border: 0;
 }
-/* 图标钮 28px，地球 17px 居中（.cm-btn 已给 flex 居中与 svg 尺寸，这里只兜住显隐） */
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer .cm-bar > #web-search-toggle svg {
   display: block;
+}
+
+/* ── 第 222 轮：整体布局 ─────────────────────────────────────────────── */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main > #composer#composer {
+  padding: 8px 8px 8px 12px !important;
+  column-gap: 6px !important;
+  position: relative !important;
+}
+
+/* 左「＋」：输入条最前，30px ghost 圆钮（hover 浅底，展开时按下态） */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main > #composer#composer > #cm-more-btn {
+  order: 0 !important;
+  flex: 0 0 auto !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 30px !important;
+  height: 30px !important;
+  min-width: 30px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 999px !important;
+  background: transparent !important;
+  color: var(--ark-ink-2) !important;
+  box-shadow: none !important;
+  cursor: pointer;
+  transition:
+    background-color var(--ark-dur-fast) var(--ark-ease),
+    color var(--ark-dur-fast) var(--ark-ease) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main > #composer#composer > #cm-more-btn:hover,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main > #composer#composer > #cm-more-btn[aria-expanded="true"] {
+  background: var(--ark-hover) !important;
+  color: var(--ark-ink) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main > #composer#composer > #cm-more-btn[aria-expanded="true"] {
+  background: var(--ark-active) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main > #composer#composer > #cm-more-btn:focus-visible {
+  outline: 2px solid var(--ark-accent) !important;
+  outline-offset: 1px;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main > #composer#composer > #cm-more-btn svg {
+  width: 18px !important;
+  height: 18px !important;
+  display: block !important;
+}
+
+/* 工具条右侧簇：联网 → 模型 → 麦克风 → 停止/发送 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main > #composer#composer .cm-bar {
+  order: 2 !important;
+  flex: 0 0 auto !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  gap: 4px !important;
+  align-items: center !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main > #composer#composer .cm-bar > #web-search-toggle { order: 0 !important; }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main > #composer#composer .cm-bar > .cm-model-slot {
+  order: 1 !important;
+  margin-left: 0 !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main > #composer#composer .cm-bar > .cm-sep-v { display: none !important; }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main > #composer#composer .cm-bar > #voicechat-btn {
+  order: 2 !important;
+  margin-left: 0 !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main > #composer#composer .cm-bar > #turn-cancel { order: 3 !important; }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main > #composer#composer .cm-bar > #send {
+  order: 4 !important;
+  margin-left: 0 !important;
+}
+
+/* ── 「＋」菜单：向上展开的 Sand 菜单（替代旧 .cm-more-pop 的低特异度规则） ── */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main > #composer#composer > #cm-more-pop {
+  position: absolute !important;
+  left: 8px !important;
+  right: auto !important;
+  bottom: calc(100% + 10px) !important;
+  top: auto !important;
+  width: 236px !important;
+  padding: 6px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 2px !important;
+  background: var(--ark-surface) !important;
+  border: 0.5px solid var(--ark-hairline-strong) !important;
+  border-radius: 14px !important;
+  box-shadow: var(--ark-shadow-composer) !important;
+  z-index: 130 !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main > #composer#composer > #cm-more-pop[hidden] {
+  display: none !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main > #composer#composer > #cm-more-pop .cm-more-label {
+  padding: 6px 10px 2px !important;
+  font-size: 11px !important;
+  line-height: 16px !important;
+  font-weight: 600 !important;
+  color: var(--ark-ink-3) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main > #composer#composer > #cm-more-pop .cm-more-item {
+  all: unset;
+  box-sizing: border-box !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 10px !important;
+  width: 100% !important;
+  height: 34px !important;
+  padding: 0 10px !important;
+  border-radius: 9px !important;
+  background: transparent !important;
+  color: var(--ark-ink) !important;
+  font-family: inherit !important;
+  font-size: 13px !important;
+  line-height: 20px !important;
+  font-weight: 400 !important;
+  white-space: nowrap !important;
+  cursor: pointer !important;
+  transition: background-color var(--ark-dur-fast) var(--ark-ease) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main > #composer#composer > #cm-more-pop .cm-more-item:hover {
+  background: var(--ark-hover) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main > #composer#composer > #cm-more-pop .cm-more-item:active {
+  background: var(--ark-active) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main > #composer#composer > #cm-more-pop .cm-more-item:focus-visible {
+  background: var(--ark-hover) !important;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ark-accent) 45%, transparent) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main > #composer#composer > #cm-more-pop .cm-more-item svg {
+  width: 16px !important;
+  height: 16px !important;
+  flex: 0 0 auto !important;
+  color: var(--ark-ink-2) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main > #composer#composer > #cm-more-pop .cm-more-item .cm-state {
+  margin-left: auto !important;
+  font-size: 11px !important;
+  color: var(--ark-ink-3) !important;
+}
+
+/* ── 生成中：隐藏发送，取消文字胶囊变 32px 圆形停止图标钮 ───────────────── */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main > #composer#composer .cm-bar > #turn-cancel {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 32px !important;
+  height: 32px !important;
+  min-width: 32px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 999px !important;
+  background: var(--ark-obsidian) !important;
+  color: var(--ark-main) !important;
+  box-shadow: none !important;
+  font-size: 0 !important;
+  cursor: pointer;
+  transition: opacity var(--ark-dur-fast) var(--ark-ease) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main > #composer#composer .cm-bar > #turn-cancel[hidden] {
+  display: none !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main > #composer#composer .cm-bar > #turn-cancel:hover {
+  opacity: 0.86 !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main > #composer#composer .cm-bar > #turn-cancel:active {
+  transform: scale(0.94) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main > #composer#composer .cm-bar > #turn-cancel:focus-visible {
+  outline: 2px solid var(--ark-accent) !important;
+  outline-offset: 2px;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main > #composer#composer .cm-bar > #turn-cancel svg {
+  width: 13px !important;
+  height: 13px !important;
+  display: block !important;
+}
+/* 停止可见时发送让位（body.turn-busy 与 :has 双保险） */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main > #composer#composer .cm-bar:has(#turn-cancel:not([hidden])) > #send,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).turn-busy #main > #composer#composer .cm-bar > #send {
+  display: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main > #composer#composer > #cm-more-btn,
+  body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main > #composer#composer > #cm-more-pop .cm-more-item,
+  body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main > #composer#composer .cm-bar > #turn-cancel {
+    transition: none !important;
+  }
 }

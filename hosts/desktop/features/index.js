@@ -6,6 +6,8 @@
  * 不再往 index.html 里塞内联 <script>，也不再动 app_main.js 的加载顺序。
  * 模块是 deferred 执行（DOM 解析完才跑），所以模块求值阶段只能做「挂事件/建样式」这类事，
  * 真正取数据放在事件回调或 boot 之后。 */
+/* 图标注册表最先注册（window.__arkIcon），后面各 feature 在模块求值期即可取图标。 */
+import "./botark_icons.js";
 import "./issue_desk_view.js";
 import "./issue_card_ui.js";
 import "./recovery_bar.js";
@@ -24,7 +26,6 @@ import "./botark_dialogs.js";
 import "./botark_studio.js";
 import "./botark_newmenu.js";
 import "./botark_issue_desk.js";
-import "./botark_icons.js";
 import "./model_center.js";
 import "./cockpit.js";
 import "./main_view_coord.js";

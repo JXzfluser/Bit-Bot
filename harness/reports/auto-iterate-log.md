@@ -8157,3 +8157,53 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 1）模型 Phase 1 续（用户上轮原话的落点）：本机授权 provider 在模型池标「本机」来源 + 一键设为当前/加为备用；Magpie 网关运行态接入验证；WorkBuddy/豆包官方 OAuth/网关正规通道调研。
 2）主功能切换体验续：对话面返回时可选恢复上次右栏；指挥台/需求台顶栏与 dock 的视图名/占位三语走查；补 `prove_view_coord` 真机脚本化（或 e2e 断言）。
 3）A25 Phase 1 对象托盘 + 过程折叠；驾驶舱 Phase 1b。
+
+## 第 222 轮（2026-12-20）对话输入条单行重排（＋附件/麦克风/停止图标/连接应用/本地执行）+ Skill 升级
+
+- 上一轮完成情况：第 221 轮（`94db269c`，未 push）主功能切换左右栏协调 + 侧栏搜索胶囊四态 + 输入条 accent 焦点 + `botark-design` 新增 `references/inputs.md`；`prove_view_coord` 66/0、`verify_ui --full` 7/7、gate 73/74（唯一红 `prove_gp96_progress` 缺密钥）。
+- 当前最大阻塞：用户上传 2026-12-19 23:47 实机截图指出对话输入条布局/交互问题——生成中同时出现文字「取消」和灰色发送箭头；附件是右簇回形针而非最前「＋」；语音是耳机样图标；「连接应用」入口不在对话里；设置里要能直达「本地执行（电脑权限）」。
+- 本轮目标：继续未完成队列，按 `botark-design` 重做对话输入条为单行 `[＋ 添加][输入区][联网][模型][麦克风][发送/停止]`；「＋」菜单统一附件与更多（含连接应用、本地执行（电脑权限））；生成中只留 32px 圆形停止图标钮；核对设置里的本地执行入口并把它接到「＋」菜单；同步升级 Skill 与门禁。
+
+### 需求评审（产品经理视角）
+- 候选 A（选中，P0）：对话输入条单行重排。价值高（对话是全应用最高频入口，用户截图逐项点名）；证据强（截图 + CDP 实测：`#cm-more-btn` 在右簇、`#voicechat-btn` 是耳机 SVG、`#turn-cancel` 带 `data-i18n="bcCancel"` 文字、`#send` 在生成中仍是灰箭）；成本中（只动 `index.html` 输入条 DOM 顺序 + `botark_composer.js/.css` 独立模块 + 三语 5 键 + 2 个图标）；风险低（保留全部原 id/监听；不改 `app_main.js`）；可验证（CDP 量 rect/computed + 亮/暗/生成中截图 + `prove_view_coord` C-01 静态契约）。
+- 候选 B（选中，P1 同轮）：「＋」菜单新增「连接应用」与「本地执行（电脑权限）」。价值高（用户明确要两个入口）；证据强（`#connect-apps-btn` 可开 `#connect-apps-modal`；设置 `#settings-tabs [data-stab=computer]` → `#st-computer` 已有 `#gp-locexec-row` 三档可用，经 CDP 打开确认）；成本低（两个菜单项 + 两段点击转发）；风险低（不新造模态/不碰设置真相）；可验证（CDP 点两项分别开模态/切分栏）。
+- 候选 C（未选，留队）：模型 Phase 1 续（本机授权 provider 来源标/一键设为当前·备用、Magpie 运行态）；切回对话自动恢复右栏；A25 Phase 1 等——用户本轮明确点名输入条与两个入口，先闭环截图问题。
+- UX/UI 约束（`botark-design`）：`＋` 30px ghost 圆钮放输入条最前；菜单向上展开 Sand 菜单（236px、r14、0.5px hairline-strong、shadow-composer、34px 图标+文案行）；右簇 28/30/32px 图标钮按 联网→模型→麦克风→发送 排列；停止与发送同格互换；全部 `--ark-*` token，无裸色/`transition: all`，reduced-motion 兜底；图标只从 `window.__arkIcon` 取。
+
+### 任务拆分与改动
+- `hosts/desktop/index.html`：`#cm-more-btn`（30px `plus` 圆钮）+ `#cm-more-pop` 移到 `#composer` 首部（先于输入区）；菜单项：附件（上传文件 `#add-attachment-btn` / 截图 `#shot-more-btn`）、更多（提需求 `#issue-from-draft` / **连接应用 `#composer-connect-apps`** / **本地执行（电脑权限） `#composer-local-exec`**，各带 16px 图标 + `data-i18n` 文案/提示）；`#web-search-toggle` 直接放进 `.cm-bar`（角色 `switch`，图标 28px）；`#voicechat-btn` 换麦克风 SVG（`rect 9,3,6,11` + 吊架）；`#turn-cancel` 去掉 `data-i18n="bcCancel"` 与「取消」文本，类 `ark-stop-btn`，default hidden，`data-i18n-aria/title=composerStop`，内含 stop 方块 SVG；版本 bump：`botark_composer.css?v=20261222a`、`botark_inputs.css?v=20261222a`、`features/index.js?v=20261222a`。
+- `hosts/desktop/features/botark_composer.js`：新增 `mountLayout()`（幂等：`#cm-more-btn`/`#cm-more-pop` 归位 `#composer`、`web-search-toggle` 归位 `.cm-bar`、`plus`/`mic`/`stop` 图标走 `__arkIcon`、`turn-cancel` 去文字图标化、补齐菜单项并绑定）；「连接应用」→ 收菜单 + 点 `#connect-apps-btn`；「本地执行」→ `__bitbotOpenSettings()` 后点 `#settings-tabs .settings-tab-btn[data-stab="computer"]`；保留原 `sync()` 联网状态镜像。
+- `hosts/desktop/features/botark_composer.css`：`#composer` 左内边距 12px；`> #cm-more-btn` 30px 圆钮（hover `--ark-hover`、展开 `--ark-active`）；`.cm-bar` 去旧 34px 右留白、`gap:4px`，order：联网 0 / 模型 1 / 麦克风 2 / 停止 3 / 发送 4；`> #cm-more-pop` 向上 Sand 菜单 + 项/组标题/焦点/hover；`.cm-bar > #turn-cancel` 32px 圆形停止钮（`--ark-obsidian` 底 + `--ark-main` 图标，`font-size:0`），`[hidden]` 显式 `display:none !important`；`body.turn-busy` 与 `:has(#turn-cancel:not([hidden]))` 双保险隐藏 `#send`；reduced-motion。
+- `hosts/desktop/features/botark_icons.js`：新增 `stop`（圆角方块 fill）与 `shield`；`hosts/desktop/features/index.js`：把 `import "./botark_icons.js"` 挪到最前（避免其它 feature 求值时 `__arkIcon` 未注册）。
+- `hosts/desktop/i18n_dict.js`：三语更新 `composerTitleMore`/`composerMoreA11y`，各 +5 键：`composerMoreConnectApps`、`composerTitleConnectApps`、`composerMoreLocalExec`、`composerTitleLocalExec`、`composerStop`（zh-CN / zh-TW / en 键集一致，en 无中文）。
+- Skill：`harness/skills/botark-design/references/inputs.md` §4 重写为第 222 轮定稿布局（单行顺序表、`＋` 菜单分组/样式/跳转、麦克风与停止钮规则/反模式），§7 映射、§8 反模式、§9 自查同步；`components.md` 输入条段更新；`checklist.md` 增输入条布局/菜单/停止检查；`icons.md` 加 `stop`/`plus`/`shield`/`link`；`SKILL.md` 速查行更新。
+- `scripts/prove_view_coord.js`：新增 C-01 段 27 条（+3 轮前 66 → 92 断言）：图标表先 import、`＋`/菜单在 `#composer` 最前、连接应用/本地执行入口与转发、plus/mic 图标、turn-cancel 去文字/`composerStop`/hidden、CSS 单行顺序/菜单/32px 停止/发送让位/无裸色/无 transition:all/reduced-motion、三语 5 键各 3 处、Skill 已记录。`scripts/prove_agent_loop_electron_midrun.mjs` EG3 的「取消」文字断言更新为读取 aria-label/title 并接受「取消|停止」。
+
+### 验证结果（如实记录）
+| 检查 | 结果 |
+| --- | --- |
+| `prove_view_coord.js` | `92 pass, 0 fail` |
+| `audit_style.js botark_composer.css` | PASS，0 违规 |
+| `prove_copy_contract.js` | PASS=16 FAIL=0 |
+| `verify_ui.js --full` | PASS 7/7（⚠ AH-05 既有基线 `runtime_server.js 4479 > 4437`、`app_main.js 25990 > 25932`；⚠ gate 唯一红 `prove_gp96_progress` 缺密钥） |
+| `eval_wechat.js --all` | EVAL PASS |
+| `harness_audit.js` | PASS=47 FAIL=0 |
+| `check_harness.js` | PASS=128 FAIL=0 |
+| `moon test` | 460/460 通过 |
+| `gate.js --all` | 73/74；唯一红 `prove_gp96_progress`（缺密钥，既有环境红） |
+| CDP 真机复验（9333，1470×858，亮/暗/生成中） | ① 布局：`#composer` 460,792,832×56；`#cm-more-btn` 30×30 @ (473,805) 且 parent=composer；`#text` 起 x=511；`.cm-bar` 内 联网(1030) → 模型胶囊 → `#voicechat-btn`(1217,30×30) → `#send`(1251,32×32)；`#voicechat-btn` 图标为麦克风 rect x=9 y=3；② 菜单：点「＋」`#cm-more-pop` 236×243 @ (469,540) 向上，r14 surface 底，5 项各 34 高且都有图标（上传文件/截图作为附件/把这段话变成需求/连接应用/本地执行（电脑权限））；③ 点「连接应用」→ `#cm-more-pop hidden=true`、`aria-expanded=false`、`#connect-apps-modal` display flex；点「本地执行（电脑权限）」→ `#settings-panel` display flex、active tab=`computer`、`#st-computer` display block、`#gp-locexec-row` 可见（设置内本就有总开关+两项规则）；④ 生成中（模拟 `body.turn-busy` + `#turn-cancel.hidden=false`）：`#send` display none，`#turn-cancel` 32×32 @ (1251,804)、`rgb(22,23,29)` 底、r999、无文字、内含 stop 方块 SVG；⑤ 暗色 force-dark：菜单/输入条/麦克风/发送 token 可读；⑥ 截图 `/tmp/222-composer-idle.png`、`/tmp/222-composer-menu.png`、`/tmp/222-composer-busy.png`、`/tmp/222-composer-dark.png`、`/tmp/222-settings-computer.png`；⑦ 控制台无新报错。 |
+
+### 产物路径
+`hosts/desktop/index.html`、`hosts/desktop/i18n_dict.js`、`hosts/desktop/features/botark_composer.js`、`hosts/desktop/features/botark_composer.css`、`hosts/desktop/features/botark_icons.js`、`hosts/desktop/features/index.js`、`harness/skills/botark-design/SKILL.md`、`harness/skills/botark-design/references/inputs.md`、`harness/skills/botark-design/references/components.md`、`harness/skills/botark-design/references/checklist.md`、`harness/skills/botark-design/references/icons.md`、`scripts/prove_view_coord.js`、`scripts/prove_agent_loop_electron_midrun.mjs`、本日志、`auto-iterate-backlog.md`、`harness/reports/2026-12-19-botark-ux-audit-r197.md`（A36）；截图见上。
+
+### 未完成项
+- 设置里「本地执行（电脑权限）」早已存在（`设置 → 电脑与权限 → 本地执行（电脑权限）`，`#gp-locexec-row` 三档 + 下方两项规则），本轮只核对可用并补对话入口，未改其逻辑；用户若在旧版界面没看到，重新加载/重启桌面端即可看到当前设置面板。
+- 「＋」菜单还没补键盘导航（↑↓/Home/End/Esc 焦点回「＋」）；现依赖既有点击外点关闭与项可 Tab 聚焦。
+- 上一轮未完成项仍未动：切回对话是否恢复上次右栏待拍板；模型 Phase 1 续（本机 provider 来源标 + 一键设为当前/备用、Magpie 运行态、WorkBuddy/豆包官方通道调研）；A25 Phase 1 对象托盘/过程折叠；驾驶舱 Phase 1b；余下 feature 内联 `<svg>` 迁 `window.__arkIcon`；需求状态/动作文案三语化；搜索占位随视图切换与英文/zh-TW 实机截图。
+- AH-05 既有基线红（`app_main.js` 25990 > 25932、`runtime_server.js` 4479 > 4437）；`prove_gp96_progress` 缺密钥照旧。
+
+### 下一轮建议
+1）模型 Phase 1 续（用户多轮诉求的落点）：模型池里给本机授权 provider 标「本机」来源并支持一键设为当前/加为备用；Magpie 网关运行态真机接入；WorkBuddy/豆包官方 OAuth/网关正规通道调研。
+2）输入条「＋」菜单键盘导航 + Esc 收回焦点 + 英文/zh-TW 实机截图；主功能切换续（对话返回可选恢复上次右栏；指挥台/需求台视图名三语走查）。
+3）A25 Phase 1 对象托盘 `.ark-tray` + 过程折叠 `.ark-worklog`；驾驶舱 Phase 1b。
+

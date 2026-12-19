@@ -445,9 +445,10 @@ async function main() {
     if (!midCancel) {
       bad("EG3 cancel button mid-run", fs.readFileSync(trace, "utf8").slice(-800));
     } else {
-      const cancelLabel = await win.locator("#turn-cancel").innerText();
+      /* 第 222 轮（A36）：停止钮改成 32px 圆形图标（无文字），可读标签在 aria-label / title。 */
+      const cancelLabel = await win.locator("#turn-cancel").evaluate((el) => (el.getAttribute("aria-label") || el.getAttribute("title") || el.innerText || "").trim());
       check(midCancel.llm >= 2 && midCancel.exec >= 1, "EG3 mid-run already has llm_chat and exec_tool", JSON.stringify(midCancel));
-      check(String(cancelLabel).includes("取消"), "EG3 visible control is Cancel", cancelLabel);
+      check(/取消|停止/.test(String(cancelLabel)), "EG3 visible control is Cancel/Stop", cancelLabel);
       await win.click("#turn-cancel");
       const cancelled = await poll(async () => {
         const raw = await win.locator("#json-out").textContent();
