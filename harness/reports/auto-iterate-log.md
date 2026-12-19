@@ -6954,3 +6954,67 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 
 ### 下一轮建议
 1）A6 InfoPanel「设置」tab / Bot 管理入口，把右键菜单里的写操作变成可达的真实面板（读 `#bot-rail` 现有实现与 `bots.*` 接口，写操作失败诚实提示）；2）A10/A9 失败卡与群聊任务区视觉统一成 BotArk 卡片（降红块面积、12px hairline、主按钮胶囊）；3）A7 长报告 Article Card + 右画布阅读。
+
+## 第 199 轮（2026-12-19）：InfoPanel 功能化（重命名 / 管理快捷操作 / 记忆增删，A6）+ 群聊验收卡 Sand 化（A9/A10）+ 深色回填框白底白字修复（A13 附带）
+
+### 三行结论
+- 上一轮完成情况：第 198 轮移除启动自动弹工作台（A11）+ Composer 单行胶囊对齐 BotArk（A5），提交 c1c62e3a。
+- 当前最大阻塞：InfoPanel 还是只读面板（不能改名、不能增删记忆、置顶/复制/隐藏/设 Primary 只在侧栏右键「Bot 设置」可达）；群聊失败卡仍是整块红底红字抢眼，深色下内容条「回填阅读」输入框白底白字。
+- 本轮目标：按 botark-design Skill 把 InfoPanel 从只读升级为可操作（Hero 铅笔重命名、管理 Section、记忆增删），全部走真实接口并做失败诚实提示；群聊验收卡对齐 Sand 卡片；顺手修掉深色白底白字；明暗/交互/门禁全量复验。
+
+### 盘点（证据）
+- 读 `harness/skills/botark-design/SKILL.md` + `references/checklist.md`；对照 `/tmp/botark/src/renderer/src/components/info/InfoPanel.tsx`（BotHero 铅笔重命名 + InlineEdit、MemoryEditor、Section）与 `platformInspector.ts`。
+- 现状：`botark_info_panel.js` 三个 tab 只读；写操作在 `app_main.js` 的 `#bot-rail`（`openBotRail` 在 IIFE 内非全局）与侧栏右键菜单（`showBotMenu`），接口真实可用：`window.bitbot.bots.op({phrase})`（静默通道，不写会话不产气泡）、`memory.add({bot_id,layer,text})`、`memory.forget({bot_id,memory_id})`、`window.__botIdentity.refreshSidebar()`。
+- 群聊失败卡实测 DOM `.room-qa-card.is-fail`（ui_v16 老样式整块红底红字），截图 `/tmp/bitbot-198-composer-room.png`；深色实测 `#wb-read` computed `bg rgb(255,255,255)` + `color rgb(242,242,242)`（白底白字），截图 `/tmp/bitbot-199-room-light.png` 前一轮的深色证据。
+- git：上一提交 c1c62e3a；既有脏文件（data/**、site/**、scripts/* 等）本轮不 stage。
+
+### 需求评审（产品经理视角，按 用户价值 / 证据强度 / 成本 / 风险 / 可验证性）
+- 候选 A（选中，A6）：InfoPanel 升级为可操作面板 —— Hero 铅笔重命名（对齐 BotArk BotHero InlineEdit）、概览「管理」Section（置顶/取消置顶、创建副本、隐藏/恢复、设 Primary，全部走 `bots.op` 静默写）、记忆 tab 增删（`memory.add/forget`）。价值高（用户右键菜单难发现，详情面板就是 Bot 的家）、证据强（BotArk 源码 + 现有真实 API）、成本中、风险中低（写操作带失败回滚/提示；重命名必须带全 job/description 防清空，按主机 `botsUpdate` 语义逐一编码）、可验证强（CDP 真改名并改回、真增删记忆、pin 往返、无气泡污染）。
+- 候选 B（选中，A9/A10）：群聊验收/失败卡 Sand 化（纯 CSS，5% 状态底 + 状态色 hairline + 墨色层级 + 胶囊按钮）。价值中高（群聊是协作主链路，红块喧宾夺主）、证据强（截图 + 源码）、成本低、风险低（不改业务 DOM/逻辑，`prove_agency_qa_verdict`/`prove_chat_type_surface` 不碰）、可验证强（明暗截图）。
+- 候选 C（选中，附带）：深色 `#content-workbench-strip .wb-read` 白底白字修复（token 统一）。成本极低，影响真实可读性。
+- 未选（留后）：A7 长报告 Article Card（需要新消息渲染组件，单独一轮）；A8 编排/群重命名缺真实接口；A14 移动端四视图。
+
+### 任务拆分与改动
+- `hosts/desktop/features/botark_info_panel.js`：
+  - Hero：数据加载后追加铅笔圆钮 `#ark-ip-rename`（32px、aria-label/title 三语）；点击把名字换为 `.ark-ip-name-input`（Enter/失焦提交、Esc 取消并阻止冒泡不关面板），提交走 `bots.op({phrase:"update bot <id> name=<enc> job=<enc> description=<enc>"})`（空格→`+` 与 app_main 保存表单同编码，保留 job/description 防被清空），成功后重载详情 + `__botIdentity.refreshSidebar()` + 3.5s 自动消失的 `#ark-ip-hero-note` 提示，失败诚实提示并还原。
+  - 概览：新增「管理」Section（`arkIpManage`）：置顶/取消置顶、创建副本、隐藏/恢复、设为 Primary（已是 Primary 不显示），全部走 `bots.op` 静默通道（**不在对话流产生「已完成。」气泡**，实测 bubbles 0→0）；成功后刷新侧栏并重载详情，`#ark-ip-manage-note` 报「已完成/没做成，稍后再试」。
+  - 记忆 tab：顶部 `.ark-ip-mem-add`（图层 select 事实/做法/经历 + 输入框「记住一件事…」+ 胶囊「记住」按钮，Enter 提交）；每条记忆加 `×` 删除钮（`.ark-ip-mem-del`，aria-label/title 三语）；成功重载列表，`#ark-ip-mem-note` 报「已记住这一条 / 已删除这条记忆」，失败诚实提示。
+  - 文案复用既有 `menuPin/menuUnpin/menuDuplicate/menuHide/menuUnhide/menuPrimary/brMemorySave`；新增 14 键×3 语（`arkIpRename*`、`arkIpMemory*`、`arkIpManage*`、`arkIpOp*`）。
+- `hosts/desktop/features/botark_info_panel.css`（audit 0）：`.ark-ip-iconbtn` 圆钮（32px、hover `--ark-hover`、active scale .9、focus-visible accent ring）、`.ark-ip-name-input`（accent 1px + 3px 12% 光环、radius 8）、`.ark-ip-manage-hint/row`、`.ark-ip-act`（胶囊 h30、`--ark-hover` 底、active scale .96、禁用 35%）、`.ark-ip-mem-add/layer/input/save/del`（输入 h32 radius 10 hairline strong、聚焦 accent+光环、保存胶囊 `--ark-obsidian/--ark-canvas`、删除钮 22px hover `--ark-bad`）、reduced-motion 兜底；全部只用 `--ark-*` token。
+- `hosts/desktop/features/botark_chat_layout.css`（audit 0）：
+  - 第 199 轮群聊验收卡：`#main #log .room-qa-card` 14px 圆角 + `--ark-hairline` + `--ark-surface` + `--ark-shadow-card`；`.is-fail` 5% `--ark-bad` 底 + 22% 状态色 hairline；`.is-pass` 5% `--ark-good`；标题 13/600，失败标题 `color-mix(--ark-bad 72%, --ark-ink)`（明暗都读得出）；正文/提示/技术详情/行/时间层级化；重试按钮胶囊 h30。
+  - 第 199 轮深色：`#content-workbench-strip .wb-read` 改 `--ark-surface/--ark-ink/--ark-hairline-strong`、placeholder `--ark-ink-3`、focus `--ark-ink-2`。
+- `hosts/desktop/i18n_dict.js`：+14 键×3 语（zh-CN/zh-TW/en 等量）；`hosts/desktop/index.html`：`botark_info_panel.css?v=20261219d`、`botark_chat_layout.css?v=20261219g`（只改版本号与上一轮内联块，无新增内联脚本）。
+- 未改 `app_main.js`、`main.js`、`product_surface.js`、`preload.js`；未改被 prove 钉死的源规则。
+
+### 验证结果（如实记录）
+| 检查 | 结果 |
+| --- | --- |
+| `audit_style.js botark_info_panel.css botark_chat_layout.css` | PASS / PASS，0 违规 |
+| `eval_wechat.js --all` / `harness_audit.js` / `check_harness.js` | EVAL PASS / PASS=47 FAIL=0 / PASS=128 FAIL=0 |
+| `prove_copy_contract` / `prove_content_workbench` / `prove_chat_type_surface` / `prove_agency_qa_verdict` / `prove_composer_multiline` | 16/0、157/0、8/0、41/0、7/0 |
+| `prove_architecture_health` | 22/1（既有 AH-05：`app_main.js` 超基线，本轮未改） |
+| `moon test`（PATH 带 `$HOME/.moon/bin`） | 460/460 |
+| `gate.js --all`（PATH 带 `$HOME/.moon/bin`） | 68/69，唯一失败为既有 `prove_gp96_progress`（缺供应商密钥），49.3s，日志 `/tmp/gate199.log` |
+| InfoPanel 概览（CDP） | 打开 `agent-bit`：`ark-info-open`、`#ark-ip-rename` 存在、Section 依次「工作方式 / 通知 / 管理 / 最近记忆」、管理 chips「取消置顶 / 创建副本 / 从侧栏隐藏 / 设为 Primary」；截图 `/tmp/bitbot-199-info-overview.png` |
+| 重命名（真实写入 + 还原） | 点铅笔 → 输入框出现；改「Bit Bot 临时」回车 → `bots.detail` 名称变、job/description 保持「通用助手 / Bit Bot 默认智能体」、hero 更新、提示「名字已改成「Bit Bot 临时」」、侧栏首项同步；再改回「Bit Bot」→ `detail.name=Bit Bot`、hero=Bit Bot（数据已还原） |
+| 管理操作（真实写入 + 还原） | 点「取消置顶」→ `detail.pinned=false`、按钮变「置顶」、提示「已完成」、对话区 assistant 气泡数 0→0（静默无污染）；再点「置顶」→ `pinned=true`、按钮回「取消置顶」、气泡仍 0 |
+| 记忆增删（真实写入 + 还原） | 切「记忆」tab → 增行可见（select 事实 + 输入 + 「记住」）；输入「回复尽量短，先给结论」保存 → 提示「已记住这一条」、列表 1 条、出现删除钮；点 × → 提示「已删除这条记忆」、列表空、`memory.list.semantic=0`（已还原）；截图 `/tmp/bitbot-199-info-memory.png` |
+| 群聊验收卡（浅色/深色） | `.room-qa-card.is-fail` 浅色：5% 红底 + 状态色 hairline + 暗红标题 + 墨色正文 + 胶囊「让它重写一次」；深色卡面深底、标题浅红可读；截图 `/tmp/bitbot-199-room-light.png`、`/tmp/bitbot-199-room-dark.png` |
+| 深色回填框 | `#wb-read` computed：修前 `bg rgb(255,255,255)` + `color rgb(242,242,242)`；修后 `bg rgb(31,31,31)` + `color rgb(242,242,242)` + `border rgba(255,255,255,0.18)` |
+| 测试数据还原 | Bit Bot 名称/置顶/记忆条数均恢复原值（记忆测试条已删除）；窗口停在 Bit Bot 单聊浅色 |
+
+### 产物路径
+`hosts/desktop/features/botark_info_panel.js`、`hosts/desktop/features/botark_info_panel.css`、`hosts/desktop/features/botark_chat_layout.css`、`hosts/desktop/i18n_dict.js`、`hosts/desktop/index.html`、`harness/reports/2026-12-19-botark-ux-audit-r197.md`（A6/A9/A10/A13 状态更新）、`/tmp/bitbot-199-info-overview.png`、`/tmp/bitbot-199-info-memory.png`、`/tmp/bitbot-199-room-light.png`、`/tmp/bitbot-199-room-dark.png`、`/tmp/gate199.log`、本日志、`auto-iterate-backlog.md`。
+
+### 未完成项
+- A6 剩余：编辑资料 / 删除 Bot 仍需侧栏右键或 `#bot-rail`（`openBotEditForm`/`openBotDeleteDialog` 在 app_main IIFE 内，未新增桥，避免增长 app_main）。
+- A7：长报告 Article Card（>360 字 markdown 文章卡 + 右侧画布阅读）未做。
+- A8：RoomInspectorPanel 的「编排（自主接力/手动 @、单轮上限）」「群名重命名」「成员迁群」在 BitBot 仍缺真实接口/入口。
+- A9 剩余：成员面板「任务 N」列表样式未统一；A13 指挥台整页深色巡检未做；A14 移动端四视图/扫码配对与 18765 旧模块重启复验。
+- 内容工作台残留硬编码中文迁移（P2）。
+- 群聊失败卡正文里仍有 `connect ETIMEDOUT IP:443` 原始英文错误（app_main 的 `roomPublicText(hopFailPlain(...))` 未覆盖该形态），本轮只改视觉未改文案（不改 app_main）。
+- 既有红项：`prove_gp96_progress`、AH-05、`prove_m20_ui` / `prove_m43_settings` / `prove_app_rail`（不在 gate）。
+
+### 下一轮建议
+1）A7 长报告 Article Card（读 BotArk `MessageBubble.tsx` 的文章卡分支，用现有 markdown 渲染 + 右侧画布阅读，先做只读折叠展开 + 标题/字数元信息）；2）A9 成员面板「任务 N」列表 + A13 指挥台深色巡检；3）群聊失败卡 `room-qa-why` 的人话归一化（需在独立 feature 模块里做，不改 app_main）；4）移动端四视图复验（A14）。

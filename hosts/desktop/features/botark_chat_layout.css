@@ -252,3 +252,102 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer#composer 
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer#composer #attachment-strip:empty { display: none !important; }
 /* 模型菜单 / 更多菜单在工具条里弹出，保持向右对齐的浮层位置 */
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer#composer .cm-bar > #send { width: 32px !important; height: 32px !important; }
+
+/* 第 199 轮（A9/A10）：群聊验收卡（room-qa-card）对齐 BotArk 卡片语言 ——
+   状态只占 5% 状态底 + 状态色 hairline，标题/正文用墨色层级，不再整块红底红字抢眼。 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main #log .room-qa-card {
+  margin: 10px 0;
+  padding: 12px 14px;
+  border: 1px solid var(--ark-hairline);
+  border-radius: 14px;
+  background: var(--ark-surface);
+  box-shadow: var(--ark-shadow-card);
+  font-size: 12.5px;
+  line-height: 19px;
+  color: var(--ark-ink);
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main #log .room-qa-card.is-fail {
+  background: color-mix(in srgb, var(--ark-bad) 5%, var(--ark-surface));
+  border-color: color-mix(in srgb, var(--ark-bad) 22%, var(--ark-hairline));
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main #log .room-qa-card.is-pass {
+  background: color-mix(in srgb, var(--ark-good) 5%, var(--ark-surface));
+  border-color: color-mix(in srgb, var(--ark-good) 22%, var(--ark-hairline));
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main #log .room-qa-head {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 19px;
+  letter-spacing: -0.01em;
+  color: var(--ark-ink);
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main #log .room-qa-card.is-fail .room-qa-head {
+  color: color-mix(in srgb, var(--ark-bad) 72%, var(--ark-ink));
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main #log .room-qa-card.is-pass .room-qa-head {
+  color: color-mix(in srgb, var(--ark-good) 60%, var(--ark-ink));
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main #log .room-qa-why {
+  margin-top: 4px;
+  color: var(--ark-ink-2);
+  font-size: 12.5px;
+  line-height: 19px;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main #log .room-qa-tip {
+  margin-top: 6px;
+  color: var(--ark-ink-3);
+  font-size: 11.5px;
+  line-height: 17px;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main #log .room-qa-card details > summary {
+  color: var(--ark-ink-2);
+  font-size: 12px;
+  cursor: pointer;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main #log .room-qa-raw {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--ark-hairline);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--ark-ink) 4%, transparent);
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main #log .room-qa-raw[open] > summary { margin-bottom: 6px; }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main #log .room-qa-card .room-qa-row {
+  font-size: 11.5px;
+  line-height: 17px;
+  color: var(--ark-ink-2);
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main #log .room-qa-card .room-qa-k { color: var(--ark-ink-3); }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main #log .room-qa-card .room-qa-v.is-miss {
+  color: color-mix(in srgb, var(--ark-bad) 72%, var(--ark-ink));
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main #log .room-qa-retry {
+  margin-top: 10px;
+  height: 30px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main #log .room-qa-meta {
+  margin-top: 8px;
+  font-size: 11px;
+  line-height: 15px;
+  color: var(--ark-ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 第 199 轮（A13 深色巡检附带）：内容条「回填阅读」输入框在深色下还是白底 + 浅字（白底白字）。
+   统一用 --ark-surface / --ark-ink，浅色保持白面不变。 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #content-workbench-strip .wb-read {
+  background: var(--ark-surface);
+  color: var(--ark-ink);
+  border-color: var(--ark-hairline-strong);
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #content-workbench-strip .wb-read::placeholder {
+  color: var(--ark-ink-3);
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #content-workbench-strip .wb-read:focus {
+  border-color: var(--ark-ink-2);
+}

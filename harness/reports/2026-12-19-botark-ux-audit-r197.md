@@ -12,14 +12,14 @@
 | A3 | 群聊 · 交互 | 点对话头居中胶囊无响应（只有右上「群资料」按钮能开），与「胶囊 = 详情开关」的 BotArk 交互不一致；胶囊无 `aria-expanded` | P0 | `components/chat/ChatHeader.tsx`（`data-capsule` → `toggleInfoPanel`，`aria-expanded={infoOpen}`） | **本轮已修**（点胶囊开合 + Enter/Space + `aria-expanded`/`aria-controls`） |
 | A4 | 群聊 · 关闭钮 | `#ri-close` 有全局 `.bb-btn::after{content:"×"}`，图标化后冒出第二个 × | P0（回归） | 实测截图 `× ×` | **本轮已修**（`::after{content:none}`） |
 | A5 | 单聊 · Composer 形态 | 仍为双行卡（textarea 行 36px + `#composer-more` 工具行，总高 90px）；BotArk 是单行胶囊（~52px，`+ 输入 [↑]`），模型 chip 挪不到同一行 | P1 | `components/chat/Composer.tsx` | done（第 198 轮：单行 56px 胶囊、radius 26px、输入与工具条同行；`prove_composer_multiline` 7/0） |
-| A6 | 单聊 · InfoPanel | 196 轮已做概览/活动/记忆；缺「设置」tab —— 编辑/置顶/复制/隐藏/设 Primary/删除/记忆增删仍在老 `#bot-rail`（仅右键菜单可达） | P1 | `info/InfoPanel.tsx` | next（需经右键菜单或新入口调 IIFE 内 `openBotRail`） |
+| A6 | 单聊 · InfoPanel | 196 轮已做概览/活动/记忆；缺「设置」tab —— 编辑/置顶/复制/隐藏/设 Primary/删除/记忆增删仍在老 `#bot-rail`（仅右键菜单可达） | P1 | `info/InfoPanel.tsx` | 部分 done（第 199 轮：Hero 铅笔内联重命名、概览「管理」Section 置顶/取消置顶/复制/隐藏/恢复/设 Primary 走 `bots.op` 静默写入、记忆 tab 可增可删走 `memory.add/forget`；编辑资料/删除仍在右键菜单与 `#bot-rail`） |
 | A7 | 单聊 · 对话内容 | 长报告 Article Card（>360 字 markdown → 文章卡 + 头部「文章/报告文档 · N 字 · 右侧画布阅读」+ 展开/收起）未做 | P1 | `components/chat/MessageBubble.tsx`、`botark-light.webp` | next |
 | A8 | 群聊 · 编排能力 | `RoomInspectorPanel` 的「编排」分区（自主接力/手动 @、单轮上限 stepper）、群名重命名（pencil InlineEdit）、成员拖拽迁群在 BitBot 无对应真实接口/入口，未复刻 | P1 | `rooms/RoomInspectorPanel.tsx` L100–170 | 记录（缺真实 API，不为壳而造） |
-| A9 | 群聊 · 任务区 | 成员面板里 app_main 渲染的「任务 N」列表样式保留旧版，与新的 Section 头/卡片语言略不一致 | P2 | 截图 `/tmp/bitbot-197-room-members-light.png` | next |
-| A10 | 群聊 · 消息卡 | 群聊错误卡（红底大卡「第 1 步没跑通…」）与 BotArk 中性消息卡语言不统一；群聊顶栏仍保留「群资料」文本按钮 + ⋯（作为既有入口保留） | P2 | `/tmp/bitbot-197-room-artifacts-light.png` | next（改动涉业务卡，需单独评审） |
+| A9 | 群聊 · 任务区 | 成员面板里 app_main 渲染的「任务 N」列表样式保留旧版，与新的 Section 头/卡片语言略不一致 | P2 | 截图 `/tmp/bitbot-197-room-members-light.png` | 部分 done（第 199 轮：群聊验收卡 `room-qa-card` 已统一为 Sand 卡片——5% 状态底 + 状态色 hairline + 墨色层级 + 胶囊主按钮；成员面板「任务 N」列表未动） |
+| A10 | 群聊 · 消息卡 | 群聊错误卡（红底大卡「第 1 步没跑通…」）与 BotArk 中性消息卡语言不统一；群聊顶栏仍保留「群资料」文本按钮 + ⋯（作为既有入口保留） | P2 | `/tmp/bitbot-197-room-artifacts-light.png` | done（第 199 轮视觉统一，纯 CSS 不动业务逻辑；明暗截图 `/tmp/bitbot-199-room-light.png`、`/tmp/bitbot-199-room-dark.png`） |
 | A11 | 启动/主页 | 刷新后偶发主区自动回到内嵌工作台（body 残留 `ark-studio-inline` 且 `#studio-modal` 可见；需手动 `__bitbotContentStudio.close()` 才回到聊天），与用户「一进主页就弹出来」的旧反馈同类 | P1 | CDP 多次观测 body class | done（第 198 轮：移除 `content_studio.js` 的 `maybeBootOpen` 启动调用，保留入口与 `clearBootStale`；reload 实测默认落单聊欢迎页） |
 | A12 | 设置 / 工作台 / ⌘K / 需求台 | 194/193/191 轮已核：只占主区、208 子导航、明暗可读；⌘K 消息命中高亮已修 | — | 第 193/194 轮日志 | done |
-| A13 | 深色巡检 | 指挥台 `#app-rail-command` 仍待巡检；设置面板深层联动仍挂 `app_main.js`（AH-05 基线禁增长） | P2 | 第 191/193 轮未完成项 | next |
+| A13 | 深色巡检 | 指挥台 `#app-rail-command` 仍待巡检；设置面板深层联动仍挂 `app_main.js`（AH-05 基线禁增长） | P2 | 第 191/193 轮未完成项 | 部分 done（第 199 轮：深色下内容条 `#content-workbench-strip .wb-read` 白底白字改为 `--ark-surface/--ark-ink`；指挥台整页深色巡检仍 next） |
 | A14 | 移动端 | 184 轮已落 Ark 明暗主题与悬浮胶囊 dock；四视图（Chats/Rooms/Approvals/Sync）与扫码配对未做；18765 进程缓存旧模块需重启复验 | P2 | `hosts/web/mobile.html`、`docs/design/botark-replication-plan.md` | later |
 | A15 | 文案 / token / a11y | 新增可见文案全部入 `i18n_dict.js` 三语（本轮 +1 键×3）；图标关闭钮补 `aria-label/title`（跟随三语）；折叠头 `aria-expanded`；`audit_style` 0 违规 | — | checklist §1 | **本轮通过** |
 

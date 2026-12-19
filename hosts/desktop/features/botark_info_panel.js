@@ -61,6 +61,21 @@
   function svgChevron() {
     return '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
   }
+  function svgPencil() {
+    return '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>';
+  }
+  function svgXSmall() {
+    return '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+  }
+  /* 与 app_main 的保存表单同一套编码：空格 → "+"（Host 反向还原） */
+  function encField(v) { return String(v == null ? "" : v).replace(/ +/g, "+"); }
+  function refreshSidebar() {
+    try {
+      if (window.__botIdentity && typeof window.__botIdentity.refreshSidebar === "function") {
+        window.__botIdentity.refreshSidebar();
+      }
+    } catch (_) { /* 侧栏刷新失败不拦详情更新 */ }
+  }
   function fmtTime(v) {
     if (!v) return "";
     var d = new Date(v);
@@ -107,6 +122,10 @@
     var hero = el("div", "ark-ip-hero");
     hero.id = "ark-ip-hero";
     scroll.appendChild(hero);
+    var heroNote = el("div", "ark-ip-note ark-ip-hero-note");
+    heroNote.id = "ark-ip-hero-note";
+    heroNote.setAttribute("role", "status");
+    scroll.appendChild(heroNote);
 
     var tabs = el("div", "ark-ip-tabs");
     tabs.id = "ark-ip-tabs";
@@ -329,6 +348,78 @@
     line.appendChild(el("span", "ark-ip-plat", bot.group ? String(bot.group) : T("arkIpPlatform")));
     txt.appendChild(line);
     hero.appendChild(txt);
+    var rename = el("button", "ark-ip-iconbtn ark-ip-rename");
+    rename.type = "button";
+    rename.id = "ark-ip-rename";
+    rename.setAttribute("aria-label", T("arkIpRename"));
+    rename.title = T("arkIpRename");
+    rename.innerHTML = svgPencil();
+    rename.addEventListener("click", function () { startRename(bot); });
+    hero.appendChild(rename);
+  }
+
+  /* ---------- Hero 重命名（BotArk BotHero 的铅笔 + InlineEdit） ---------- */
+  var heroNoteTimer = 0;
+  function heroNote(text, kind) {
+    var n = document.getElementById("ark-ip-hero-note");
+    if (!n) return;
+    if (heroNoteTimer) { clearTimeout(heroNoteTimer); heroNoteTimer = 0; }
+    n.textContent = text || "";
+    n.dataset.kind = kind || "";
+    if (text) {
+      heroNoteTimer = setTimeout(function () {
+        var cur = document.getElementById("ark-ip-hero-note");
+        if (cur) { cur.textContent = ""; cur.dataset.kind = ""; }
+        heroNoteTimer = 0;
+      }, 3500);
+    }
+  }
+  function startRename(bot) {
+    var hero = document.getElementById("ark-ip-hero");
+    if (!hero || !bot) return;
+    var nameEl = hero.querySelector(".ark-ip-name");
+    if (!nameEl || hero.querySelector(".ark-ip-name-input")) return;
+    var pencil = hero.querySelector(".ark-ip-rename");
+    if (pencil) pencil.disabled = true;
+    var input = document.createElement("input");
+    input.type = "text";
+    input.className = "ark-ip-name-input";
+    input.value = String(bot.name || "");
+    input.maxLength = 60;
+    input.placeholder = T("arkIpRenamePh");
+    input.setAttribute("aria-label", T("arkIpRename"));
+    nameEl.replaceWith(input);
+    input.focus();
+    try { input.select(); } catch (_) {}
+    var done = false;
+    function cancel() {
+      if (done) return; done = true;
+      renderHero(state.data);
+    }
+    async function commit() {
+      if (done) return;
+      var next = String(input.value || "").trim();
+      if (!next || next === String(bot.name || "")) { cancel(); return; }
+      done = true;
+      input.disabled = true;
+      var phrase = "update bot " + state.botId + " name=" + encField(next) +
+        " job=" + encField(bot.job || "") + " description=" + encField(bot.description || "");
+      var r = null;
+      try { r = await window.bitbot.bots.op({ phrase: phrase }); } catch (_) { r = null; }
+      if (r && r.ok) {
+        await load();
+        heroNote(T("arkIpRenameSaved", { name: next }), "ok");
+        refreshSidebar();
+      } else {
+        heroNote(T("arkIpRenameFail"), "bad");
+        renderHero(state.data);
+      }
+    }
+    input.addEventListener("keydown", function (ev) {
+      if (ev.key === "Enter") { ev.preventDefault(); commit(); }
+      else if (ev.key === "Escape") { ev.preventDefault(); ev.stopPropagation(); cancel(); }
+    });
+    input.addEventListener("blur", function () { commit(); });
   }
 
   /* ---------- 分区组件（BotArk Section：折叠头 + 圆角卡） ---------- */
@@ -420,6 +511,45 @@
       });
     }));
 
+    body.appendChild(buildSection("manage", T("arkIpManage"), null, true, function (card) {
+      card.appendChild(el("div", "ark-ip-manage-hint", T("arkIpManageHint")));
+      var row = el("div", "ark-ip-manage-row");
+      var cur = data.detail.bot || {};
+      function addAct(label, phrase) {
+        var b = el("button", "ark-ip-act", label);
+        b.type = "button";
+        b.addEventListener("click", async function () {
+          b.disabled = true;
+          var ok = false;
+          try {
+            /* 走静默通道 bots.op（skipSession）——不在对话流里留下「已完成。」气泡，与设置页命令同路 */
+            var rr = await window.bitbot.bots.op({ phrase: phrase });
+            ok = !!(rr && rr.ok);
+          } catch (_) { ok = false; }
+          b.disabled = false;
+          if (ok) {
+            refreshSidebar();
+            await load();
+            var n1 = document.getElementById("ark-ip-manage-note");
+            if (n1) { n1.textContent = T("arkIpOpDone"); n1.dataset.kind = "ok"; }
+          } else {
+            var n2 = document.getElementById("ark-ip-manage-note");
+            if (n2) { n2.textContent = T("arkIpOpFail"); n2.dataset.kind = "bad"; }
+          }
+        });
+        row.appendChild(b);
+      }
+      addAct(cur.pinned ? T("menuUnpin") : T("menuPin"), (cur.pinned ? "unpin bot " : "pin bot ") + state.botId);
+      addAct(T("menuDuplicate"), "duplicate bot " + state.botId);
+      addAct(cur.hidden ? T("menuUnhide") : T("menuHide"), (cur.hidden ? "unhide bot " : "hide bot ") + state.botId);
+      if (!data.detail.is_primary) addAct(T("menuPrimary"), "set primary bot " + state.botId);
+      card.appendChild(row);
+      var note = el("div", "ark-ip-note");
+      note.id = "ark-ip-manage-note";
+      note.setAttribute("role", "status");
+      card.appendChild(note);
+    }));
+
     var recent = flatMemory(data.memory).slice(0, 3);
     body.appendChild(buildSection("recentMemory", T("arkIpRecentMemory"), recent.length, true, function (card) {
       if (!recent.length) { card.appendChild(buildEmpty(T("arkIpNoMemory"))); return; }
@@ -476,20 +606,97 @@
     var map = { semantic: "arkIpLayerSemantic", procedural: "arkIpLayerProcedural", episodic: "arkIpLayerEpisodic" };
     return T(map[String(layer || "")] || "arkIpLayerSemantic");
   }
-  function memoryRow(e) {
+  function memoryRow(e, editable) {
     var row = el("div", "ark-ip-mem-row");
     row.appendChild(el("span", "ark-ip-mem-tag", layerLabel(e.layer)));
     row.appendChild(el("span", "ark-ip-mem-text", String(e.text || "")));
+    if (editable) {
+      var del = el("button", "ark-ip-mem-del");
+      del.type = "button";
+      del.setAttribute("aria-label", T("arkIpMemoryDelete"));
+      del.title = T("arkIpMemoryDelete");
+      del.innerHTML = svgXSmall();
+      del.addEventListener("click", async function () {
+        del.disabled = true;
+        var r = null;
+        try { r = await window.bitbot.memory.forget({ bot_id: state.botId, memory_id: String(e.id) }); } catch (_) { r = null; }
+        if (r && r.ok) {
+          await load();
+          memNote(T("arkIpMemoryDeleted"), "ok");
+        } else {
+          del.disabled = false;
+          memNote(T("arkIpMemoryDeleteFail"), "bad");
+        }
+      });
+      row.appendChild(del);
+    }
     return row;
   }
+  function memNote(text, kind) {
+    var n = document.getElementById("ark-ip-mem-note");
+    if (!n) return;
+    n.textContent = text || "";
+    n.dataset.kind = kind || "";
+  }
   function renderMemory(body, data) {
+    /* 第 199 轮（A6）：记忆可增可删（BotArk MemoryEditor 的最小真实版）—— 走 memory.add / memory.forget */
+    var add = el("div", "ark-ip-mem-add");
+    var sel = document.createElement("select");
+    sel.className = "ark-ip-mem-layer";
+    sel.setAttribute("aria-label", T("arkIpMemory"));
+    ["semantic", "procedural", "episodic"].forEach(function (k) {
+      var o = document.createElement("option");
+      o.value = k;
+      o.textContent = layerLabel(k);
+      sel.appendChild(o);
+    });
+    var inp = document.createElement("input");
+    inp.type = "text";
+    inp.className = "ark-ip-mem-input";
+    inp.maxLength = 500;
+    inp.placeholder = T("arkIpMemoryAdd");
+    inp.setAttribute("aria-label", T("arkIpMemoryAdd"));
+    var save = el("button", "ark-ip-mem-save", T("brMemorySave"));
+    save.type = "button";
+    save.addEventListener("click", async function () {
+      var text = String(inp.value || "").trim();
+      if (!text) { inp.focus(); return; }
+      save.disabled = true;
+      inp.disabled = true;
+      var r = null;
+      try { r = await window.bitbot.memory.add({ bot_id: state.botId, layer: sel.value, text: text }); } catch (_) { r = null; }
+      if (r && r.ok) {
+        inp.value = "";
+        await load();
+        memNote(T("arkIpMemoryAdded"), "ok");
+        var again = document.getElementById("ark-ip-mem-input");
+        if (again) again.focus();
+      } else {
+        save.disabled = false;
+        inp.disabled = false;
+        memNote(T("arkIpMemoryAddFail"), "bad");
+      }
+    });
+    inp.id = "ark-ip-mem-input";
+    inp.addEventListener("keydown", function (ev) {
+      if (ev.key === "Enter") { ev.preventDefault(); save.click(); }
+    });
+    add.appendChild(sel);
+    add.appendChild(inp);
+    add.appendChild(save);
+    body.appendChild(add);
+    var note = el("div", "ark-ip-note ark-ip-mem-note");
+    note.id = "ark-ip-mem-note";
+    note.setAttribute("role", "status");
+    body.appendChild(note);
+
     var flat = flatMemory(data.memory);
     if (!flat.length) {
       body.appendChild(buildEmpty(T("arkIpNoMemory")));
       return;
     }
     var card = el("div", "ark-ip-list-card");
-    flat.forEach(function (e) { card.appendChild(memoryRow(e)); });
+    flat.forEach(function (e) { card.appendChild(memoryRow(e, true)); });
     body.appendChild(card);
   }
 
