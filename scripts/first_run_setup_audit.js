@@ -248,8 +248,12 @@ function buildUiContract() {
     "csSetupChannelTitle", "csSetupChannelDesc", "csSetupChannelAction",
     "csSetupEmptyTitle", "csSetupEmptyDesc", "csSetupUnavailableTitle",
     "csSetupUnavailableDesc", "csSetupNote", "csSetupDryRun",
+    "csSetupDryTitle", "csSetupDryDesc", "csSetupIpTitle", "csSetupIpDesc",
+    "csSetupIpGap", "csSetupCheckConnection", "csSetupRestrictedTitle",
+    "csSetupRestrictedDesc", "csSetupRestrictedGap",
   ];
   const dictReady = copyKeys.every((k) => dict.includes(`${k}:`));
+  const restrictedWired = markers.condition_consumed && markers.restricted_consumed;
 
   const rows = [
     {
@@ -304,38 +308,42 @@ function buildUiContract() {
       id: "channel-dry",
       expected_primary: "写下一篇",
       expected_secondary: "检查连接设置",
-      source_status: markers.dry_run_flag && !markers.condition_consumed ? "partial" : "missing",
-      reachability: "needs-render-wiring",
+      source_status: restrictedWired && markers.dry_run_flag && dictReady ? "wired" : "partial",
+      reachability: "needs-cdp",
       evidence: {
         condition: "dry_run",
         condition_consumed: markers.condition_consumed,
         restricted_consumed: markers.restricted_consumed,
         dry_run_flag: markers.dry_run_flag,
+        copy_keys: ["csSetupDryTitle", "csSetupDryDesc", "csSetupDryRun"],
+        style: /\.cs-setup-card\.is-restricted\b/.test(css),
       },
     },
     {
       id: "channel-ip",
-      expected_primary: "看已有稿件 / 取手动交接包",
+      expected_primary: "写下一篇",
       expected_secondary: "检查连接设置",
-      source_status: !markers.condition_consumed && !markers.restricted_consumed && !markers.ip_whitelist_consumed ? "missing" : "partial",
-      reachability: "needs-render-wiring",
+      source_status: restrictedWired && markers.ip_whitelist_consumed && dictReady ? "wired" : "partial",
+      reachability: "needs-cdp",
       evidence: {
         condition: "ip_whitelist",
         errcode: 40164,
         condition_consumed: markers.condition_consumed,
         restricted_consumed: markers.restricted_consumed,
         ip_whitelist_consumed: markers.ip_whitelist_consumed,
+        copy_keys: ["csSetupIpTitle", "csSetupIpDesc", "csSetupIpGap"],
+        style: /\.cs-setup-card\.is-restricted\b/.test(css),
       },
     },
   ];
 
   const blockers = [
-    "桌面 content_studio.js 尚未消费 wechat.condition / restricted；dry-run 与 40164 还需要独立受限状态卡、独立主 CTA 与次按钮。",
+    "dry-run 与 40164 受限卡已在源码接线；隔离数据根 Electron CDP 仍需逐条复验真实启动、卡片文案、主 CTA 与次按钮跳转。",
     "模型/公众号/无稿件/不可用动作已有静态选择器，但隔离数据根 Electron CDP 可达性、卡片文案与输入框预填尚未逐条复验。",
   ];
 
   return {
-    round: 180,
+    round: 181,
     audited_at: new Date().toISOString(),
     audit: "first-run-ui-contract",
     sources: {

@@ -98,6 +98,17 @@
     return gaps;
   }
 
+  function channelCondition(wx) {
+    if (!wx || wx.ok === false) return "unknown";
+    const cfg = wx.config || {};
+    const caps = wx.capabilities || {};
+    if (!cfg.appid_set || !cfg.secret_set) return "missing";
+    if (cfg.dry_run) return "dry_run";
+    if (Number(caps.errcode) === 40164) return "ip_whitelist";
+    if (caps.can_draft === false) return "blocked";
+    return "ready";
+  }
+
   function classifyReadiness(llm, wx, inv, opts) {
     const options = opts || {};
     const dryRun = Boolean(wx && wx.config && wx.config.dry_run);
@@ -109,8 +120,22 @@
     const wxOk = wx && wx.ok !== false && wx.config && wx.config.appid_set && wx.config.secret_set;
     if (!llmOk) return { state: "setup-model", gaps: llmGapKeys(llm), boardAvailable: true, dryRun, ready: false };
     if (!wxOk) return { state: "setup-channel", gaps: wxGapKeys(wx), boardAvailable: true, dryRun, ready: false };
-    if (!rows.length) return { state: "empty-content", gaps: ["content_empty"], boardAvailable: true, dryRun, ready: false };
-    return { state: "ready", gaps: [], boardAvailable: true, dryRun, ready: true };
+
+    const condition = channelCondition(wx);
+    const restricted = condition === "dry_run" || condition === "ip_whitelist" || condition === "blocked";
+    if (!rows.length) {
+      const state = condition === "dry_run" ? "channel-dry" : condition === "ip_whitelist" ? "channel-ip" : condition === "blocked" ? "channel-blocked" : "empty-content";
+      return {
+        state,
+        condition,
+        restricted,
+        gaps: restricted ? [condition] : ["content_empty"],
+        boardAvailable: true,
+        dryRun,
+        ready: false,
+      };
+    }
+    return { state: "ready", condition, restricted, gaps: [], boardAvailable: true, dryRun, ready: true };
   }
 
   async function callWithTimeout(fn, ms) {
@@ -281,6 +306,9 @@
       wx_appid: "csSetupGapWxAppid",
       wx_secret: "csSetupGapWxSecret",
       content_empty: "csSetupGapContentEmpty",
+      dry_run: "csSetupDryRun",
+      ip_whitelist: "csSetupIpGap",
+      blocked: "csSetupRestrictedGap",
     };
     return T(map[key] || "csSetupGapStatus");
   }
@@ -298,6 +326,11 @@
       setTimeout(() => { const btn = document.querySelector("#app-rail-apps") || document.querySelector("#connect-apps-btn"); if (btn) btn.click(); }, 120);
     } else if (r.state === "empty-content") {
       startWriting();
+    } else if (r.state === "channel-dry" || r.state === "channel-ip") {
+      startWriting();
+    } else if (r.state === "channel-blocked") {
+      close();
+      setTimeout(() => { const btn = document.querySelector("#app-rail-apps") || document.querySelector("#connect-apps-btn"); if (btn) btn.click(); }, 120);
     }
   }
 
@@ -307,30 +340,46 @@
       "setup-model": ["csSetupModelTitle", "csSetupModelDesc"],
       "setup-channel": ["csSetupChannelTitle", "csSetupChannelDesc"],
       "empty-content": ["csSetupEmptyTitle", "csSetupEmptyDesc"],
+      "channel-dry": ["csSetupDryTitle", "csSetupDryDesc"],
+      "channel-ip": ["csSetupIpTitle", "csSetupIpDesc"],
+      "channel-blocked": ["csSetupRestrictedTitle", "csSetupRestrictedDesc"],
     }[r.state] || ["csSetupUnavailableTitle", "csSetupUnavailableDesc"];
     const wrap = el("div", "cs-setup");
-    const card = el("section", "cs-setup-card");
+    const card = el("section", "cs-setup-card" + (r.restricted ? " is-restricted" : ""));
     card.appendChild(el("div", "cs-eyebrow", T("csSetupEyebrow")));
     card.appendChild(el("h1", "cs-setup-title", T(copy[0])));
     card.appendChild(el("p", "cs-setup-desc", T(copy[1])));
     const gaps = el("ul", "cs-setup-gaps");
     for (const g of r.gaps || []) gaps.appendChild(el("li", "cs-setup-gap", setupGapLabel(g)));
-    if (r.dryRun) gaps.appendChild(el("li", "cs-setup-gap", T("csSetupDryRun")));
+    if (r.dryRun && r.state !== "channel-dry") gaps.appendChild(el("li", "cs-setup-gap", T("csSetupDryRun")));
     card.appendChild(gaps);
     const acts = el("div", "cs-actions cs-setup-actions");
     const primaryKey = {
       "setup-model": "csSetupModelAction",
       "setup-channel": "csSetupChannelAction",
       "empty-content": "csTodayWrite",
+      "channel-dry": "csTodayWrite",
+      "channel-ip": "csTodayWrite",
+      "channel-blocked": "csSetupChannelAction",
     }[r.state] || "csRefresh";
     const primary = el("button", "cs-btn cs-btn-primary", T(primaryKey));
     primary.type = "button";
     primary.addEventListener("click", setupPrimaryAction);
-    const refresh = el("button", "cs-btn", T("csRefresh"));
-    refresh.type = "button";
-    refresh.addEventListener("click", () => loadAndRender(true));
     acts.appendChild(primary);
-    acts.appendChild(refresh);
+    if (r.state === "channel-dry" || r.state === "channel-ip") {
+      const secondary = el("button", "cs-btn", T("csSetupCheckConnection"));
+      secondary.type = "button";
+      secondary.addEventListener("click", () => {
+        close();
+        setTimeout(() => { const btn = document.querySelector("#app-rail-apps") || document.querySelector("#connect-apps-btn"); if (btn) btn.click(); }, 120);
+      });
+      acts.appendChild(secondary);
+    } else {
+      const refresh = el("button", "cs-btn", T("csRefresh"));
+      refresh.type = "button";
+      refresh.addEventListener("click", () => loadAndRender(true));
+      acts.appendChild(refresh);
+    }
     card.appendChild(acts);
     card.appendChild(el("div", "cs-setup-note", T("csSetupNote")));
     wrap.appendChild(card);
@@ -874,7 +923,7 @@
     close,
     refresh: () => loadAndRender(true),
     state: () => ({ open: state.open, tab: state.tab, selectedId: state.selectedId, inv: state.inv, readiness: state.readiness }),
-    debug: { classifyReadiness, llmGapKeys, wxGapKeys },
+    debug: { classifyReadiness, llmGapKeys, wxGapKeys, channelCondition },
   };
   window.__bbOpenContentStudio = openStudio;
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => { setTimeout(maybeBootOpen, 0); });

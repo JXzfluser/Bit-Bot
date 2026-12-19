@@ -1788,6 +1788,8 @@ function cdpUp() {
     "csSetupEyebrow", "csSetupModelTitle", "csSetupModelAction", "csSetupChannelTitle",
     "csSetupChannelAction", "csSetupEmptyTitle", "csSetupUnavailableTitle", "csSetupNote",
     "csSetupGapLlmKey", "csSetupGapWxAppid", "csSetupGapWxSecret", "csSetupGapContentEmpty",
+    "csSetupDryTitle", "csSetupDryDesc", "csSetupIpTitle", "csSetupIpDesc", "csSetupIpGap",
+    "csSetupCheckConnection", "csSetupRestrictedTitle", "csSetupRestrictedDesc", "csSetupRestrictedGap",
   ];
   const dictReady = keys.every((k) => (dict.match(new RegExp(k + ":", "g")) || []).length === 3);
   const noSecret = !/api[_-]?secret|appsecret|token=/.test(studio.toLowerCase());
@@ -1863,6 +1865,11 @@ function cdpUp() {
     const empty = studio.debug.classifyReadiness(llmReady, wxReady, { items: [] }, { boardAvailable: true });
     const ready = studio.debug.classifyReadiness(llmReady, wxReady, invReady, { boardAvailable: true });
     const unavailable = studio.debug.classifyReadiness(llmReady, wxReady, null, { boardAvailable: false });
+    const wxDry = { ok: true, config: { appid_set: true, secret_set: true, dry_run: true }, capabilities: { can_draft: false } };
+    const wxIp = { ok: true, config: { appid_set: true, secret_set: true, dry_run: false }, capabilities: { can_draft: false, errcode: 40164 } };
+    const dry = studio.debug.classifyReadiness(llmReady, wxDry, { items: [] }, { boardAvailable: true });
+    const ip = studio.debug.classifyReadiness(llmReady, wxIp, { items: [] }, { boardAvailable: true });
+    const ipReady = studio.debug.classifyReadiness(llmReady, wxIp, invReady, { boardAvailable: true });
 
     const modelOk = modelFirst.state === "setup-model"
       && modelFirst.gaps.includes("llm_key") && modelFirst.gaps.includes("llm_provider") && modelFirst.gaps.includes("llm_model")
@@ -1871,13 +1878,18 @@ function cdpUp() {
     const emptyOk = empty.state === "empty-content" && empty.gaps.includes("content_empty");
     const readyOk = ready.state === "ready" && ready.gaps.length === 0 && ready.ready === true;
     const unavailableOk = unavailable.state === "unavailable" && unavailable.gaps.includes("setup_status") && unavailable.ready === false;
-    const serialized = JSON.stringify({ modelFirst, channel, empty, ready, unavailable });
+    const dryOk = dry.state === "channel-dry" && dry.restricted === true && dry.condition === "dry_run"
+      && dry.gaps.includes("dry_run") && dry.ready === false;
+    const ipOk = ip.state === "channel-ip" && ip.restricted === true && ip.condition === "ip_whitelist"
+      && ip.gaps.includes("ip_whitelist") && ip.ready === false;
+    const ipReadyOk = ipReady.state === "ready" && ipReady.restricted === true && ipReady.ready === true;
+    const serialized = JSON.stringify({ modelFirst, channel, empty, ready, unavailable, dry, ip, ipReady });
     const noSecret = !/appsecret|token=|"secret"\s*:|"secretValue"\s*:/i.test(serialized);
 
-    if (modelOk && channelOk && emptyOk && readyOk && unavailableOk && noSecret) {
-      ok("B114 首启 readiness 夹具覆盖模型/公众号/无稿件/ready/看板不可用；模型优先于公众号，缺件不回显密钥");
+    if (modelOk && channelOk && emptyOk && readyOk && unavailableOk && dryOk && ipOk && ipReadyOk && noSecret) {
+      ok("B114 首启 readiness 夹具覆盖模型/公众号/无稿件/ready/看板不可用/dry-run/40164；模型优先于公众号，受限状态不回显密钥");
     } else {
-      bad("B114", JSON.stringify({ modelFirst, channel, empty, ready, unavailable, noSecret }));
+      bad("B114", JSON.stringify({ modelFirst, channel, empty, ready, unavailable, dry, ip, ipReady, noSecret }));
     }
   }
 }
@@ -1980,22 +1992,22 @@ function cdpUp() {
   try { contract = JSON.parse(r.stdout); } catch (err) { contract = { error: String(err), stderr: r.stderr }; }
 
   const byId = Object.fromEntries((contract.rows || []).map((row) => [row.id, row]));
-  const wiredRows = ["setup-model", "setup-channel", "empty-content", "unavailable"]
+  const wiredRows = ["setup-model", "setup-channel", "empty-content", "unavailable", "channel-dry", "channel-ip"]
     .map((id) => byId[id])
     .every((row) => row && row.source_status === "wired" && row.reachability === "needs-cdp");
   const dryRow = byId["channel-dry"];
   const ipRow = byId["channel-ip"];
-  const restrictedMissing = contract.desktop_wiring
-    && contract.desktop_wiring.condition_consumed === false
-    && contract.desktop_wiring.restricted_consumed === false
-    && contract.desktop_wiring.ip_whitelist_consumed === false;
-  const restrictedContractOk = dryRow && dryRow.source_status === "partial" && dryRow.reachability === "needs-render-wiring"
-    && ipRow && ipRow.source_status === "missing" && ipRow.reachability === "needs-render-wiring"
-    && restrictedMissing;
+  const restrictedConsumed = contract.desktop_wiring
+    && contract.desktop_wiring.condition_consumed === true
+    && contract.desktop_wiring.restricted_consumed === true
+    && contract.desktop_wiring.ip_whitelist_consumed === true;
+  const restrictedContractOk = dryRow && dryRow.evidence && dryRow.evidence.copy_keys && dryRow.evidence.style === true
+    && ipRow && ipRow.evidence && ipRow.evidence.copy_keys && ipRow.evidence.style === true
+    && restrictedConsumed;
   const noSecret = !/appsecret|token=|"secret"\s*:|"secretValue"\s*:|wx[0-9a-f]{16,}/i.test(JSON.stringify(contract));
 
   if (wiredRows && restrictedContractOk && contract.dict_ready === true && noSecret) {
-    ok("B117 首启 UI 合同差账：既有模型/公众号/无稿件/不可用动作静态接线齐；dry-run/40164 受限卡缺口被显式记录，不冒充已渲染");
+    ok("B117 首启 UI 合同：模型/公众号/无稿件/不可用/dry-run/40164 静态接线齐；CDP 干净启动可达性仍待复验");
   } else {
     bad("B117", JSON.stringify({ wiredRows, restrictedContractOk, dictReady: contract.dict_ready, noSecret, contract }));
   }

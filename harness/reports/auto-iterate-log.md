@@ -6162,3 +6162,41 @@ check_harness            128/0
   - 模型 Key、公众号 AppID/Secret 仍复用既有设置/连接表单，工作台内两步内联配置尚未落地；模型入口位于更多弹层内，精简外壳下的直接可达性未真机验证。
   - 工作台残留 `el(..., "中文")` 三语债务保留在 P2 backlog；既有 `app_main.js` 行数红项未拆；`data/`、`site/`、其他桌面脏文件按边界未暂存、未提交。
 - 下一轮建议：优先接桌面受限状态卡：消费 `condition/restricted`，为 dry-run 与 40164 补独立卡片文案、主 CTA/次按钮与三语词条；随后用临时空数据根在 CDP 复验五态。若入口仍藏在隐藏弹层，再评估工作台内直接可达的配置入口。
+
+## 第 181 轮（2026-12-19）：受限条件接进桌面 readiness 分类与空态卡片
+
+- 三行结论：上一轮 `941176a0` 已把首启 UI 合同差账入库；当前最大阻塞仍是五条真实 Electron 干净启动链路未用临时数据根在 CDP 复验，已有稿件时的受限提示也还未在今天屏显式呈现。本轮目标是把 dry-run / 40164 受限条件从 CLI 夹具和静态差账推进到桌面分类器与空态受限卡，减少「凭据已配却被误讲成缺 AppID/Secret」的产品风险。
+- 需求评审（产品视角；仓库与本地 Skill 目录未找到同名 `cc-thinking-skills`，按 PM 评审流程执行）：
+  1. **桌面受限状态卡接线（本轮选中）**：用户价值高——40164 与 dry-run 都是「凭据已配、Bot 暂不能直接推箱」，不能落到缺凭据卡；证据来自 B116/B117、AR-03、`first-run-setup-spec.md` 与本机 `errcode=40164`；成本中低，复用既有 `wx.status()` 与 `startWriting()`/连接入口，不新增 IPC、不碰启动路径；可由 B114 VM 夹具与 B117 静态合同回归。
+  2. **临时数据根 CDP 五态复验**：用户价值高，但需要隔离数据根、启动干净 Electron 并逐条核验隐藏模型/公众号入口；本轮先把源码接线和确定性夹具补齐，不把静态/VM 证据冒充真机验收。
+  3. **工作台内两步内联配置表单**：用户价值高，但涉及输入框、密钥保存与既有设置入口重构；本轮继续复用既有连接入口，避免在受限轮次扩成表单工程。
+- 本轮任务拆分：
+  - 目标：在 `content_studio.js` 中从 `wx.config.dry_run` 与 `wx.capabilities.errcode=40164` 推导 `condition/restricted`；无稿件时分别渲染 `channel-dry` / `channel-ip` 受限卡，已有稿件时保留今天交接链路并在 readiness 上标记 `restricted=true`。
+  - 输入：`window.bitbot.wx.status()`、既有 `startWriting()`、连接应用入口、`content_studio.css`、三语字典、B114/B117 门禁。
+  - 输出：受限分类函数、两张空态受限卡动作与文案、琥珀色语义样式、UI 合同证据 JSON、规格与 backlog 更新。
+  - 验收：dry-run 与 40164 不再落入缺凭据；空态主 CTA 回到「写下一篇」，次按钮进连接设置；40164 文案明确「发表不需要白名单，白名单是可选加速」；三语键齐全；不回显真实密钥；不新增同步 IPC、不引入 Python、不继续膨胀巨型文件。
+- 具体改动：
+  1. `hosts/desktop/features/content_studio.js`：新增 `channelCondition(wx)`，按缺凭据 → `dry_run` → `ip_whitelist(40164)` → `blocked` → `ready` 分类；`classifyReadiness()` 返回 `condition/restricted`；无稿件时受限态落到 `channel-dry` / `channel-ip` / `channel-blocked`，已有稿件仍判 `ready` 并保留受限标记。受限卡复用「写下一篇」主动作，次按钮进入连接设置；`debug` 暴露 `channelCondition`。
+  2. `hosts/desktop/features/content_studio.css`：补 `.cs-setup-card.is-restricted` 琥珀色语义边框/背景与标题色，复用主题 token，不新增裸排版体系。
+  3. `hosts/desktop/i18n_dict.js`：zh-CN/zh-TW/en 补齐 dry-run、40164、通用受限卡标题/说明/缺口/连接设置共 10 个新键；英文不含中文。
+  4. `scripts/prove_content_workbench.js`：B114 补 dry-run / 40164 VM 夹具与「已有稿件但受限仍 ready」断言；B117 更新为六行静态接线齐，受限消费迹象必须为 true。
+  5. `scripts/first_run_setup_audit.js`：UI 合同把受限两行从 `partial/missing` 更新为 `wired/needs-cdp`；记录受限卡词条、样式与 `condition/restricted/ip_whitelist` 消费证据；blocker 改为 CDP 干净启动待复验。
+  6. `docs/product/first-run-setup-spec.md`、`harness/reports/auto-iterate-backlog.md`：记录本轮接线口径、残留缺口与下一轮验收边界。
+- 验证：
+  - `node scripts/eval_wechat.js --all`：EVAL PASS；public 20/20、heldback 5/5。
+  - `node scripts/harness_audit.js`：PASS=47 FAIL=0。
+  - `node scripts/check_harness.js`：PASS=128 FAIL=0。
+  - `PATH="$HOME/.moon/bin:$PATH" moon test`：460/460 通过。
+  - `node scripts/prove_copy_contract.js`：PASS=16 FAIL=0；三语各 2261 键，en 无中文。
+  - `node scripts/prove_content_workbench.js`：pass=157 fail=0（B113/B114/B115/B116/B117 通过）。
+  - `node scripts/prove_runtime_parity.js`：PASS=15 FAIL=0，未接调用点 0。
+  - `PATH="$HOME/.moon/bin:$PATH" node scripts/gate.js --all`：69/69 条门禁通过。
+  - `prove_app_identity` 36/0；`prove_desktop_start` 12/0；`prove_architecture_health` 22/1，唯一红项仍是既有 `hosts/desktop/app_main.js` 25982 > 25932（AH-05），本轮未碰。
+  - CDP 本机只读复验：当前真实板 `ok=true`、16 篇稿件；`wx.status()` 凭据已配、`errcode=40164`、`can_draft=false`；用真实板调用分类器返回 `state=ready`、`condition=ip_whitelist`、`restricted=true`、`ready=true`。这只能证明已有稿件路径的受限标记，不能替代空数据根五态卡片验收。
+- 北极星账本快照（2026-12-19 07:38 UTC）：本周 `ready_this_week=2`、`published_this_week=2`、`created_this_week=3`；当前 `ready_now=10`、`published_now=3`；交接 `need_you=6`，主推稿《2 次回滚后，我为什么还留着这版 Skill》；选题 8（ready 7、linked 6、orphan 2），稿件 16，漏斗选题 13、成稿 12、审稿过 11、已发布 2。
+- 未完成 / 失败如实记录：
+  - 临时空数据根 Electron CDP 五态（缺模型、缺公众号、无稿件、dry-run、40164）仍未逐条复验；本轮 B114 是 VM 夹具，B117 是静态源码合同，二者不等同干净启动真机链路。
+  - 已有稿件的 40164 只在 readiness 上标记 `restricted=true`，今天屏还没有显式琥珀提示条；空态受限卡已接线，但真实空数据根 DOM、文案和按钮跳转待 CDP 核验。
+  - 模型 Key、公众号 AppID/Secret 仍复用既有设置/连接表单，工作台内两步内联配置尚未落地；模型入口在精简外壳下的直接可达性未真机验证。
+  - 工作台残留 `el(..., "中文")` 三语债务保留在 P2 backlog；既有 `app_main.js` AH-05 行数红项未拆；`data/`、`site/`、其他桌面脏文件按边界未暂存、未提交。
+- 下一轮建议：优先做隔离数据根 CDP 五态复验：先补临时数据根启动脚本或夹具，再逐条核验缺模型/缺公众号/无稿件/dry-run/40164 的卡片标题、说明、主 CTA、次按钮与入口可达性；若已有稿件 40164 用户容易忽略，再在今天屏补一条非打断式琥珀提示。
