@@ -15,8 +15,8 @@
 | 单个最大内联 `<script>` | 780 bytes | 渲染层 | AH-04 |
 | `hosts/desktop/i18n_dict.js` | 6,778 行 / 374,353 bytes | 三语词典（外移） | AH-11 |
 | `hosts/desktop/app_protocol.js` | 3,164 bytes（新） | 渲染层协议 | 记录 |
-| `hosts/desktop/main.js` | 5,245 行（84 个 handler） | 主进程 | AH-05 |
-| `hosts/desktop/ipc/*.js` | 19 文件 / 2,760 行（装配器 + 18 个域 / 82 个 handler） | 主进程 IPC 域（第 154–158 轮） | AH-12 |
+| `hosts/desktop/main.js` | 5,014 行（73 个 handler） | 主进程 | AH-05 |
+| `hosts/desktop/ipc/*.js` | 21 文件 / 3,050 行（装配器 + 20 个域 / 93 个 handler） | 主进程 IPC 域（第 154–159 轮） | AH-12 |
 | `hosts/shared/host_ffi.js` | 29,515 行 | Host FFI | AH-05 |
 | `hosts/desktop/product_surface.js` | 7,401 行 | 产品面 | AH-05 |
 | `hosts/shared/runtime_server.js` | 4,437 行 | Runtime | AH-05 |
@@ -304,6 +304,36 @@ scripts/start-desktop.sh
     （SK6 为沙箱 ps EPERM）、`prove_relay_secure_config` 10/1（RS-10 锚点早已是 `started = ...`，
     非本轮引入）。
 
+### 已修复（第 159 轮：IPC 域第五批 —— links / artifacts + wx 两处归位）
+
+32. 再抽 2 个域并归位 2 个 handler（共 11 个），累计 20 个域 / 93 / 166 个 handler：
+    - `ipc/links.js`（2，27 行）：links:open、links:auditPath；实例由 main.js 创建后经
+      `ctx.links` 注入（window-open / will-navigate 拦截仍在 main.js 用同一个实例），
+      域内只调 `links.open` / `links.auditPath`。
+    - `ipc/artifacts.js`（7，188 行）：readArtifact、exportText、saveArtifact、
+      clipboard-write-rich、openArtifact、file:readText、card:render；artifact_io 实例与
+      `resolveWorkspaceArtifact` 收进域内，保存对话框/剪贴板/openPath 依赖随域下沉。
+      `card:render` 的渲染器 require 改为打包布局一致的 `../../shared/wx_card_render`。
+    - `copy-article-body` 与 `wx:cover` 归位 `ipc/wx.js`（+2，75 行）：第 154 轮 `wxPipeline`
+      随 wx 域搬走后，这两个 handler 仍留在 main.js，真机会抛
+      `wxPipeline is not defined`（渲染端「复制正文」「首图缩略图」断链）——本轮一并修复。
+    main.js 去掉 `createArtifactIo` 顶层 require 与所有已迁 helper，ctx 增 `links`；
+    `main.js` 5,245 → **5,014 行**（7510 → 5014，-33.2%）；AH-05 基线收紧到 5015（split 计数）。
+33. 门禁解耦：`prove_gp93_links.js` 的 main 源改读 `readMainSource(REPO)`（links 域合并读）；
+    其余读合并源的门禁（`prove_content_workbench`、`prove_app_identity`、`prove_runtime_parity`、
+    `prove_m30_attachpreview`）无需再改。真机探针（Electron + `bitbot://`，隔离 DATA_ROOT +
+    BITBOT_SAVE_ARTIFACT_DIR）：links.auditPath `ok:true`；links.open 非法 scheme 返回
+    `scheme_not_allowed`；readArtifact 缺失/越界返回 `missing file` / `path outside repo`；
+    saveArtifact 越界 `path outside repo`；exportText / clipboard-write-rich 均 `ok:true`；
+    copy-article-body / wx.cover 对不存在文章返回 `没有这篇`（不再是 ReferenceError）；
+    file:readText 空路径 `empty_path`、读仓库文件 `ok:true`；card:render 实测出图
+    （ok:true + width/height/bytes）；无 pageerror。
+    验证：`prove_architecture_health` **23/0**（AH-12 检查 20 个域 / 166 通道）、
+    `prove_app_identity` 29/0、`prove_vault_keychain` 全绿、`prove_llm_provider_catalog` 20/0；
+    存量红未新增：`prove_content_workbench` 142/7、`prove_runtime_parity` 13/2、
+    `prove_m30_attachpreview` 9/1、`prove_gp93_links` 12/1、`prove_m21_trust` 40/5、
+    `prove_m29_roomchat` 29/16、`prove_llm_budget` 14/1。
+
 ### 尚未修复 / 后续路线
 
 #### P0（下一迭代优先）
@@ -322,11 +352,16 @@ scripts/start-desktop.sh
 - **拆 `index.html`**（进行中）：三语词典 374KB 已在第 149 轮外移（内联总量降 22.3%）；
   剩余 1.23MB 最大内联块继续按功能外移（命令台、会话、设置等），保持
   `#banner`/`#machine-list`/i18n 契约；每拆一块同步下调 `prove_architecture_health.js` 基线。
-- **拆 `hosts/desktop/main.js`**（进行中）：第 154–158 轮起了 `ipc/` 域装配器并搬出 18 个域
-  （166 个 handler → 已出 82 个，main.js 7510 → 5245 行）；剩余 84 个 handler 集中在
+- **拆 `hosts/desktop/main.js`**（进行中）：第 154–159 轮起了 `ipc/` 域装配器并搬出 20 个域
+  （166 个 handler → 已出 93 个，main.js 7510 → 5014 行）；剩余 73 个 handler 集中在
   `sessions` / `turns` / `bots` / `rooms` / `approvals` / `pairing` / `relay` / `settings`
   等编排区，需要先把内部状态（sessions store、主窗口广播、回合取消、pairing 状态）getter 化
   再拆域。目标是主进程入口只留编排。
+- **思考热插拔**（待做）：`hosts/shared/host_ffi.js` 的 `DEFAULT_LLM_PROVIDERS` 行目前只支持
+  `temperature` / `max_tokens` 采样字段；计划在 provider 行加可选 `thinking` 字段
+  （如 `enable_thinking` / `reasoning_effort`）并在 `llmSamplingPayload` / chat payload 透传，
+  `ipc/llm.js` 的 status / catalog / upsertProvider / saveSampling 原样回显，保持
+  `prove_llm_provider_catalog.js` 与 `prove_llm_budget.js` 的既有锚点不破。
 - **拆 `hosts/shared/host_ffi.js`**：按工具域/会话域/审批域分包，保留现有导出面与
   `prove_runtime_parity.js` IPC 清单。
 - **MoonBit 侧**：`cmd/desktop_turn`（约 12.9k 行，`turn_json.mbt` 约 5.9k 行）把产品

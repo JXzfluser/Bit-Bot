@@ -38,7 +38,7 @@ const read = (rel) => fs.readFileSync(path.join(REPO, rel), "utf8");
 
 /* ---- 高水位基线（只许下调；上调须在 PR 说明拆分计划）---- */
 const BASELINE = {
-  mainJsLines: 5245,
+  mainJsLines: 5015,
   hostFfiLines: 29515,
   productSurfaceLines: 7401,
   runtimeServerLines: 4437,

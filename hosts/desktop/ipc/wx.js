@@ -14,6 +14,7 @@
 
 const fs = require("fs");
 const path = require("path");
+const { clipboard } = require("electron");
 
 function register(ctx) {
   const ipcMain = ctx && ctx.ipcMain;
@@ -320,6 +321,80 @@ ipcMain.handle("bitbot:wx:run", async (_e, payload) => {
     return { ok: false, error: "未知动作：" + action };
   } catch (err) {
     return { ok: false, error: String(err && err.message ? err.message : err) };
+  }
+});
+
+/* ---------- 正文章节动作移入本域（第 159 轮）：这两条原留在 main.js，
+   却调用着随 wx 域搬走的 wxPipeline() —— 真机上 copyArticleBody / wxCover
+   会抛 "wxPipeline is not defined"。功能与 wx 域同属一条管线，一并收回。 ------ */
+
+/* 复制正文到剪贴板：正文只在主进程读、只在主进程写剪贴板，**不回渲染端**。
+   这样既避开渲染端 clipboard 权限（Write permission denied），也不破坏
+   runtime 只读面「不回整篇正文」的边界（那边只给 preview + sha1）。 */
+ipcMain.handle("bitbot:copy-article-body", async (_event, articleId) => {
+  const id = String(articleId || "").trim();
+  if (!id) return { ok: false, error: "article_id_required" };
+  try {
+    const pipe = wxPipeline();
+    const art = pipe.loadArticle(id);
+    const dir = path.join(pipe.paths.articlesDir, art.id);
+    const readOr = (name) => {
+      try { return fs.readFileSync(path.join(dir, name), "utf8"); } catch (_) { return ""; }
+    };
+    const rawHtml = readOr("article.html");
+    const text = readOr("draft.md");
+    if (!rawHtml && !text) return { ok: false, error: "empty_article" };
+    /* 第 90 轮：本机稿正文里的 `<img data-local="/abs/path">` 没有 src，粘进
+       公众号编辑器就是一块空白 —— 人按条子照做，丢的是图，当场还看不出来。
+       剪贴板里必须是「图已经跟着走」的那一版：本地图内联成 data URI。 */
+    let html = rawHtml;
+    let images = 0;
+    let imagesMissing = [];
+    if (rawHtml && /data-local=/.test(rawHtml)) {
+      try {
+        const inlined = require("../../shared/wechat_handoff").inlineLocalImages(rawHtml);
+        html = inlined.html;
+        images = Number(inlined.count) || 0;
+        imagesMissing = Array.isArray(inlined.missing) ? inlined.missing : [];
+      } catch (_) {
+        html = rawHtml;
+      }
+    }
+    clipboard.write(text ? { text, html } : { html });
+    return {
+      ok: true,
+      id: art.id,
+      html_chars: html.length,
+      text_chars: text.length,
+      images,
+      images_missing: imagesMissing.map((p) => path.basename(String(p))),
+    };
+  } catch (err) {
+    return { ok: false, error: String((err && err.message) || err) };
+  }
+});
+
+/* 首图缩略图：条子上要让人一眼认出「先发这一篇」到底是哪一篇。渲染层没有
+   仓库路径，只能由主进程读 cards/cover-01.png 并回 data URL —— 只认这一张图，
+   不开放任意路径读图。超过 4MB 就不回（条子不需要那么大的图）。 */
+ipcMain.handle("bitbot:wx:cover", async (_event, articleId) => {
+  const id = String(articleId || "").trim();
+  if (!id) return { ok: false, error: "article_id_required" };
+  try {
+    const pipe = wxPipeline();
+    const art = pipe.loadArticle(id);
+    const file = path.join(pipe.paths.articlesDir, art.id, "cards", "cover-01.png");
+    const buf = fs.readFileSync(file);
+    if (!buf.length) return { ok: false, error: "empty_cover" };
+    if (buf.length > 4 * 1024 * 1024) return { ok: false, error: "cover_too_large", bytes: buf.length };
+    return {
+      ok: true,
+      id: art.id,
+      bytes: buf.length,
+      data_url: "data:image/png;base64," + buf.toString("base64"),
+    };
+  } catch (err) {
+    return { ok: false, error: String((err && err.message) || err) };
   }
 });
 }

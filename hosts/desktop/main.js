@@ -179,7 +179,6 @@ try { wxCard = require("../shared/wx_card"); } catch (_) { try { wxCard = requir
 const { buildDiscretionPrompt, parseDiscretionReply } = require("../shared/room_discretion");
 const { createRoomRuntime, roomSafeText: sharedRoomSafeText } = require("../shared/room_runtime");
 const { createRoomTurns } = require("../shared/room_turns");
-const { createArtifactIo } = require("../shared/artifact_io");
 const { dispatchRoomTurn } = require("../shared/room_dispatch");
 const assistantPack = require("../shared/assistant_pack");
 const { turnEvidenceFromResult } = require("../shared/turn_evidence");
@@ -1642,32 +1641,9 @@ const links = createLinkOpen({
   },
 });
 
-ipcMain.handle("bitbot:links:open", async (_e, payload) => {
-  const p = payload || {};
-  return links.open(p.url, { source: p.source || "renderer-link", sessionId: p.sessionId });
-});
+/* IPC 域 links（links:open / links:auditPath）→ hosts/desktop/ipc/links.js（第 159 轮抽出；实例留本文件） */
 
-ipcMain.handle("bitbot:links:auditPath", async () => ({ ok: true, path: links.auditPath }));
-
-/* 公众号贴图：模板渲染成 PNG。
- * 走离屏 BrowserWindow 而不是 node-canvas —— 中文换行、字距、字体回退都由
- * 浏览器排版决定，和界面上看到的一致；换台机器也不会因为缺字体跑版。 */
-ipcMain.handle("bitbot:card:render", async (_e, payload) => {
-  let renderer = null;
-  try { renderer = require("../shared/wx_card_render"); } catch (_) {
-    try { renderer = require("./shared/wx_card_render"); } catch (_e) { renderer = null; }
-  }
-  if (!renderer) return { ok: false, error: "card_renderer_missing" };
-  const spec = payload && payload.spec ? payload.spec : payload || {};
-  const rawName = String((payload && payload.name) || "").trim();
-  const safe = rawName
-    ? rawName.replace(/[^\w\u4e00-\u9fff-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60)
-    : "";
-  const dir = path.join(DATA_ROOT, "wechat-mp", "cards");
-  const kind = String((spec && spec.kind) || "cover");
-  const file = path.join(dir, (safe || kind + "-" + Date.now()) + ".png");
-  return renderer.renderCardToFile(spec, file);
-});
+/* IPC 域 artifacts（card:render）→ hosts/desktop/ipc/artifacts.js（第 159 轮抽出） */
 
 ipcMain.handle("bitbot:sessions:list", async () => sessions.list());
 
@@ -2299,23 +2275,7 @@ ipcMain.handle("bitbot:team:workspace", async (_e, opts) => {
   }
 });
 
-/** G-31 follow-up: let the renderer read a staged attachment's text so a team can
-    be extracted from a local tutorial/article file without an LLM key. Hard limits:
-    regular file only, ≤ 512KB, utf8. Paths are user-staged attachment paths (already
-    validated by attachments.stagePaths), never arbitrary filesystem reads. */
-ipcMain.handle("bitbot:file:readText", async (_e, opts) => {
-  const p = String((opts && opts.path) || "").trim();
-  if (!p) return { ok: false, error: "empty_path" };
-  try {
-    const st = fs.statSync(p);
-    if (!st.isFile()) return { ok: false, error: "not_a_file" };
-    if (st.size > 512 * 1024) return { ok: false, error: "too_large", size: st.size };
-    const text = fs.readFileSync(p, "utf8");
-    return { ok: true, text, bytes: Buffer.byteLength(text, "utf8") };
-  } catch (err) {
-    return { ok: false, error: String(err && err.message ? err.message : err) };
-  }
-});
+/* IPC 域 artifacts（file:readText）→ hosts/desktop/ipc/artifacts.js（第 159 轮抽出） */
 
 function applyAppearance(mode) {
   // Real Electron theme switch — GP-70 (nativeTheme.themeSource is the source of truth).
@@ -3232,6 +3192,7 @@ ipcDomains.registerAll({
   ffi,
   runner,
   surface,
+  links,
   broadcast,
   broadcastRoomsChanged,
   assistantPack,
@@ -3794,202 +3755,11 @@ ipcMain.handle("bitbot:msg:delete", async (_e, payload) => {
   return { ok: true, session_id: sessionId, removed: entryId };
 });
 
-/** CHARTER Delivery: read Host artifact under repo for inline Desktop preview. */
+/* IPC 域 artifacts（readArtifact / exportText / saveArtifact）→ hosts/desktop/ipc/artifacts.js（第 159 轮抽出） */
 
-/* 产物读写住在共享层（hosts/shared/artifact_io.js）：桌面、运行时服务读的是
-   同一份越界检查、同一份工位后缀回退、同一份 mime 判定。保存对话框留在壳里。 */
-const artifactIo = createArtifactIo({ repoRoot: REPO_ROOT, dataRoot: DATA_ROOT });
-const resolveWorkspaceArtifact = artifactIo.resolveWorkspaceArtifact;
+/* IPC 域 wx（copy-article-body / wx:cover）→ hosts/desktop/ipc/wx.js（第 159 轮归位，修复 wxPipeline 断链） */
 
-ipcMain.handle("bitbot:readArtifact", async (_event, artifactPath) => artifactIo.readArtifact(artifactPath));
-
-ipcMain.handle("bitbot:exportText", async (_event, filename, content, mime) =>
-  artifactIo.exportText(filename, content, mime, String(process.env.BITBOT_SAVE_ARTIFACT_DIR || "").trim() || app.getPath("downloads")),
-);
-
-/** GP-91: Save file… — copy a repo artifact to a user-chosen path. */
-ipcMain.handle("bitbot:saveArtifact", async (_event, artifactPath) => {
-  const raw = String(artifactPath || "").trim();
-  if (!raw) return { ok: false, error: "empty path" };
-  let resolved;
-  try {
-    resolved = path.resolve(raw);
-  } catch {
-    return { ok: false, error: "invalid path" };
-  }
-  const roots = [path.resolve(REPO_ROOT), path.resolve(DATA_ROOT)].filter(Boolean);
-  const inside = roots.some((r) => resolved === r || resolved.startsWith(r + path.sep));
-  if (!inside) {
-    return { ok: false, error: "path outside repo", pretend_saved: false };
-  }
-  if (!fs.existsSync(resolved) || !fs.statSync(resolved).isFile()) {
-    return { ok: false, error: "missing file", pretend_saved: false };
-  }
-  try {
-    // Headless smoke override: real copy to a fixed dir (no modal dialog).
-    const dirOverride = String(process.env.BITBOT_SAVE_ARTIFACT_DIR || "").trim();
-    if (dirOverride) {
-      fs.mkdirSync(dirOverride, { recursive: true });
-      const dest = path.join(dirOverride, path.basename(resolved));
-      fs.copyFileSync(resolved, dest);
-      return {
-        ok: true,
-        saved_path: dest,
-        bytes: fs.statSync(resolved).size,
-        headless: true,
-        pretend_saved: false,
-      };
-    }
-    const win = BrowserWindow.getFocusedWindow() || mainWindow;
-    const opts = {
-      defaultPath: path.basename(resolved),
-      properties: ["openFile", "createDirectory"],
-    };
-    const res = win
-      ? await dialog.showSaveDialog(win, opts)
-      : await dialog.showSaveDialog(opts);
-    if (res.canceled || !res.filePath) {
-      return { ok: false, canceled: true, pretend_saved: false };
-    }
-    fs.copyFileSync(resolved, res.filePath);
-    return {
-      ok: true,
-      saved_path: res.filePath,
-      bytes: fs.statSync(resolved).size,
-      pretend_saved: false,
-    };
-  } catch (err) {
-    return {
-      ok: false,
-      error: String(err && err.message ? err.message : err),
-      pretend_saved: false,
-    };
-  }
-});
-
-/** CHARTER Delivery: open Host attachment with OS handler (pptx/ics/eml/…). */
-/* 复制正文到剪贴板：正文只在主进程读、只在主进程写剪贴板，**不回渲染端**。
-   这样既避开渲染端 clipboard 权限（Write permission denied），也不破坏
-   runtime 只读面「不回整篇正文」的边界（那边只给 preview + sha1）。 */
-ipcMain.handle("bitbot:copy-article-body", async (_event, articleId) => {
-  const id = String(articleId || "").trim();
-  if (!id) return { ok: false, error: "article_id_required" };
-  try {
-    const pipe = wxPipeline();
-    const art = pipe.loadArticle(id);
-    const dir = path.join(pipe.paths.articlesDir, art.id);
-    const readOr = (name) => {
-      try { return fs.readFileSync(path.join(dir, name), "utf8"); } catch (_) { return ""; }
-    };
-    const rawHtml = readOr("article.html");
-    const text = readOr("draft.md");
-    if (!rawHtml && !text) return { ok: false, error: "empty_article" };
-    /* 第 90 轮：本机稿正文里的 `<img data-local="/abs/path">` 没有 src，粘进
-       公众号编辑器就是一块空白 —— 人按条子照做，丢的是图，当场还看不出来。
-       剪贴板里必须是「图已经跟着走」的那一版：本地图内联成 data URI。 */
-    let html = rawHtml;
-    let images = 0;
-    let imagesMissing = [];
-    if (rawHtml && /data-local=/.test(rawHtml)) {
-      try {
-        const inlined = require("../shared/wechat_handoff").inlineLocalImages(rawHtml);
-        html = inlined.html;
-        images = Number(inlined.count) || 0;
-        imagesMissing = Array.isArray(inlined.missing) ? inlined.missing : [];
-      } catch (_) {
-        html = rawHtml;
-      }
-    }
-    clipboard.write(text ? { text, html } : { html });
-    return {
-      ok: true,
-      id: art.id,
-      html_chars: html.length,
-      text_chars: text.length,
-      images,
-      images_missing: imagesMissing.map((p) => path.basename(String(p))),
-    };
-  } catch (err) {
-    return { ok: false, error: String((err && err.message) || err) };
-  }
-});
-
-/* 首图缩略图：条子上要让人一眼认出「先发这一篇」到底是哪一篇。渲染层没有
-   仓库路径，只能由主进程读 cards/cover-01.png 并回 data URL —— 只认这一张图，
-   不开放任意路径读图。超过 4MB 就不回（条子不需要那么大的图）。 */
-ipcMain.handle("bitbot:wx:cover", async (_event, articleId) => {
-  const id = String(articleId || "").trim();
-  if (!id) return { ok: false, error: "article_id_required" };
-  try {
-    const pipe = wxPipeline();
-    const art = pipe.loadArticle(id);
-    const file = path.join(pipe.paths.articlesDir, art.id, "cards", "cover-01.png");
-    const buf = fs.readFileSync(file);
-    if (!buf.length) return { ok: false, error: "empty_cover" };
-    if (buf.length > 4 * 1024 * 1024) return { ok: false, error: "cover_too_large", bytes: buf.length };
-    return {
-      ok: true,
-      id: art.id,
-      bytes: buf.length,
-      data_url: "data:image/png;base64," + buf.toString("base64"),
-    };
-  } catch (err) {
-    return { ok: false, error: String((err && err.message) || err) };
-  }
-});
-
-/* 富文本剪贴板：公众号编辑器要的是**带样式的正文**，navigator.clipboard.write
-   在非用户手势（自动化/CDP）下会被拒（Write permission denied）。
-   Electron 主进程的 clipboard.write 两种格式一起给，不受渲染端权限影响：
-   粘进富文本用 html，粘进纯文本用 text。 */
-ipcMain.handle("bitbot:clipboard-write-rich", async (_event, payload) => {
-  const p = payload && typeof payload === "object" ? payload : {};
-  const html = String(p.html || "");
-  const text = String(p.text || "");
-  if (!html && !text) return { ok: false, error: "nothing_to_copy" };
-  try {
-    clipboard.write(text ? { text, html } : { html });
-    return { ok: true, html: html.length, text: text.length };
-  } catch (err) {
-    return { ok: false, error: String((err && err.message) || err) };
-  }
-});
-
-ipcMain.handle("bitbot:openArtifact", async (_event, artifactPath) => {
-  const raw = String(artifactPath || "").trim();
-  if (!raw) return { ok: false, error: "empty path", pretend_open: false };
-  let resolved;
-  try {
-    resolved = path.resolve(raw);
-  } catch {
-    return { ok: false, error: "invalid path", pretend_open: false };
-  }
-  const roots = [path.resolve(REPO_ROOT), path.resolve(DATA_ROOT)].filter(Boolean);
-  const inside = roots.some((r) => resolved === r || resolved.startsWith(r + path.sep));
-  if (!inside) {
-    return { ok: false, error: "path outside repo", pretend_open: false };
-  }
-  if (!fs.existsSync(resolved) || !fs.statSync(resolved).isFile()) {
-    const found = resolveWorkspaceArtifact(raw);
-    if (!found) return { ok: false, error: "missing file", pretend_open: false };
-    resolved = found;
-  }
-  const err = await shell.openPath(resolved);
-  if (err) {
-    return {
-      ok: false,
-      error: err,
-      path: resolved,
-      pretend_open: false,
-    };
-  }
-  return {
-    ok: true,
-    path: resolved,
-    bytes: fs.statSync(resolved).size,
-    pretend_open: false,
-  };
-});
+/* IPC 域 artifacts（clipboard-write-rich / openArtifact）→ hosts/desktop/ipc/artifacts.js（第 159 轮抽出） */
 
 /* ---------- A3-7：中转的「配置 → 下发 → 登记」--------------------------- *
  * A3-6 把「有配置就下发」做完了，但配置从哪来、盒子怎么让中转知道自己在线，两件都空着：
