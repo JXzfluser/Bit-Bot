@@ -503,10 +503,20 @@ func runAct(_ args: [String]) -> Never {
             _ = key
         case "unicode":
             let text = e["text"] as? String ?? ""
-            let units = Array(text.utf16)
-            var start = 0
-            while start < units.count {
-                let chunk = Array(units[start..<min(start + 20, units.count)])
+            let chars = Array(text)
+            var pos = 0
+            while pos < chars.count {
+                var chunkStr = ""
+                var unitCount = 0
+                while pos < chars.count {
+                    let ch = chars[pos]
+                    let n = ch.utf16.count
+                    if unitCount > 0 && unitCount + n > 20 { break }
+                    chunkStr.append(ch)
+                    unitCount += n
+                    pos += 1
+                }
+                let chunk = Array(chunkStr.utf16)
                 for down in [true, false] {
                     guard let ev = CGEvent(keyboardEventSource: poster.source, virtualKey: 0, keyDown: down) else { continue }
                     ev.flags = flags
@@ -516,7 +526,6 @@ func runAct(_ args: [String]) -> Never {
                     }
                     poster.post(ev)
                 }
-                start += 20
                 Thread.sleep(forTimeInterval: 0.004)
             }
         case "scroll":

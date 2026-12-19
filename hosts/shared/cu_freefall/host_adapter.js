@@ -31,6 +31,8 @@ function summaryText(res, command) {
   const mode = res.mode || "dry-run";
   const rows = res.results || [];
   if (res.fatal) return `freefall ${mode}: blocked — ${res.fatal}`;
+  if (res.denied) return `freefall ${mode}: denied — 高风险动作被安全闸拒绝`;
+  if (res.stopped) return `freefall ${mode}: stopped — 已急停，剩余命令未执行`;
   if (res.needs_approval) return `freefall ${mode}: needs approval — ${res.approval_reason || ""}`.trim();
   if (mode === "dry-run") {
     const planned = rows.reduce((n, r) => n + (r.planned || []).length, 0);
@@ -60,7 +62,7 @@ function buildHostSummary(res, opts = {}) {
   const url = String(opts.url || "");
   const rows = res.results || [];
   const mode = res.mode || "dry-run";
-  const actionsOk = rows.length ? rows.every((r) => Boolean(r.ok)) : Boolean(res.ok);
+  const actionsOk = Boolean(res.ok) && rows.every((r) => Boolean(r.ok));
   const injected = rows.some((r) => Boolean(r.injected));
   const posted = rows.reduce((n, r) => n + Number(r.posted || 0), 0);
   const plannedCount = rows.reduce((n, r) => n + (r.planned || []).length, 0);

@@ -100,8 +100,8 @@ try {
 
   /* ---- FF-04 JS unit tests -------------------------------------------- */
   const ut = runNode([`${CU}/test_cu_freefall.js`], { timeout: 90000 });
-  check(ut.status === 0 && /Ran 44 tests/.test(ut.stdout + ut.stderr) && /\bOK\b/.test(ut.stdout + ut.stderr),
-    "FF-04 单元测试 44/44 通过", (ut.stderr || ut.stdout || "").slice(-300));
+  check(ut.status === 0 && /Ran 51 tests/.test(ut.stdout + ut.stderr) && /\bOK\b/.test(ut.stdout + ut.stderr),
+    "FF-04 单元测试 51/51 通过", (ut.stderr || ut.stdout || "").slice(-300));
 
   /* ---- FF-05 CLI dry-run contract ------------------------------------- */
   const dryDir = path.join(tmp, "dry");
@@ -161,9 +161,9 @@ try {
   ]);
   const nj = parseJsonOut(deny);
   const codes = (nj && nj.results || []).map((r) => r.code);
-  check(nj && nj.ok === false && nj.outcome && nj.outcome.os_window_automation_residual === true
+  check(nj && nj.ok === false && deny.status === 1 && nj.outcome && nj.outcome.os_window_automation_residual === true
       && codes.join(",") === "session_chord,dangerous_text,dangerous_text",
-    "FF-07a 会话键/危险命令被硬拒绝", codes.join(","));
+    "FF-07a 会话键/危险命令被硬拒绝且 CLI 非零退出", JSON.stringify({ status: deny.status, codes, ok: nj && nj.ok }));
 
   const confDir = path.join(tmp, "confirm");
   const conf = runNode([
@@ -174,11 +174,11 @@ try {
   const cj = parseJsonOut(conf);
   const confRow = cj && cj.results && cj.results[0];
   check(DARWIN
-      ? (cj && cj.ok === false && cj.outcome && cj.outcome.needs_approval === true && confRow && confRow.needs_approval === true
+      ? (cj && cj.ok === false && conf.status === 1 && cj.outcome && cj.outcome.needs_approval === true && confRow && confRow.needs_approval === true
          && (cj.results || []).length === 1)
       : true,
-    "FF-07b live confirm 停在 needs_approval（换行输入不执行、后续命令不跑）",
-    DARWIN ? JSON.stringify(confRow) : "non-darwin skipped");
+    "FF-07b live confirm 停在 needs_approval（换行输入不执行、后续命令不跑、CLI 非零退出）",
+    DARWIN ? JSON.stringify({ status: conf.status, row: confRow }) : "non-darwin skipped");
   if (!DARWIN) skipped("FF-07b live confirm（非 macOS 跳过）");
 
   /* ---- FF-08 guide mode ----------------------------------------------- */
@@ -189,10 +189,11 @@ try {
     "--artifact-dir", guideDir, "--mode", "guide",
   ], { env: { BITBOT_CU_STOP_FILE: path.join(tmp, "stop"), BITBOT_CU_LOCK_FILE: path.join(tmp, "lock") } });
   const gj = parseJsonOut(guide);
-  check(gj && gj.results && gj.results[0] && gj.results[0].code === "guide_mode"
+  check(gj && gj.ok === false && guide.status === 1 && gj.results && gj.results[0] && gj.results[0].code === "guide_mode"
       && gj.freefall && Array.isArray(gj.freefall.annotations) && gj.freefall.annotations.length === 1
       && !(gj.gui && gj.gui.native_os_act && gj.gui.native_os_act.injected),
-    "FF-08 guide 模式拒绝点击、返回标注且不注入", gj ? JSON.stringify(gj.results || []).slice(0, 200) : "");
+    "FF-08 guide 模式拒绝点击、返回标注且不注入（CLI 非零退出）",
+    gj ? JSON.stringify({ status: guide.status, rows: (gj.results || []).slice(0, 2) }).slice(0, 240) : "");
 
   /* ---- FF-09 MCP stdio handshake -------------------------------------- */
   const mcp = spawn(process.execPath, [`${CU}/mcp_server.js`, "--mode", "dry-run",
@@ -245,6 +246,15 @@ try {
     check(act.isError === false && actJson && actJson.ok === true && actJson.mode === "dry-run"
         && actText.includes("中文 ok"),
       "FF-09c MCP freefall_act dry-run 成功（中文载荷字节帧）", actText.slice(0, 200));
+    const p31 = next();
+    send({
+      jsonrpc: "2.0", id: 31, method: "tools/call",
+      params: { name: "freefall_act", arguments: { lines: ['type "a\\nb"'], allow_risky: "false" } },
+    });
+    const badRisk = (await p31).result || {};
+    const badRiskText = badRisk.content && badRisk.content[0] && badRisk.content[0].text || "";
+    check(badRisk.isError === true && /allow_risky must be a boolean/.test(badRiskText),
+      "FF-09c2 MCP allow_risky 非布尔值被拒绝（字符串 \"false\" 不会被当真）", badRiskText.slice(0, 180));
     const p4 = next(); send({ jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "freefall_stop", arguments: {} } });
     const stop = (await p4).result || {};
     check(stop.isError === false, "FF-09d MCP freefall_stop 写入 stop 标志");
@@ -313,10 +323,11 @@ try {
       const actJson = JSON.parse(actResp.result.content[0].text || "{}");
       const waitRow = (actJson.results || [])[0] || {};
       check(stopResp.result && stopResp.result.isError === false && stopMs < 1500
+          && actJson.ok === false && actResp.result && actResp.result.isError === true
           && actJson.stopped === true && actMs < 2800
           && (actJson.results || []).length === 1 && waitRow.via === "wait" && waitRow.stopped === true,
-        "FF-09e MCP freefall_stop 绕过队列立即中断进行中的 act（wait 被提前停止）",
-        JSON.stringify({ stopMs, actMs, stopped: actJson.stopped, elapsed: actJson.elapsed_ms, rows: (actJson.results || []).length, waitRow }));
+        "FF-09e MCP freefall_stop 绕过队列立即中断进行中的 act（wait 被提前停止，act 返回 ok:false/isError）",
+        JSON.stringify({ stopMs, actMs, ok: actJson.ok, isError: actResp.result && actResp.result.isError, stopped: actJson.stopped, elapsed: actJson.elapsed_ms, rows: (actJson.results || []).length, waitRow }));
     } catch (e) {
       bad("FF-09e MCP 快速停止", e.message);
     } finally {

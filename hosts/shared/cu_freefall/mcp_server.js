@@ -260,8 +260,12 @@ class FreefallMcpServer {
     let imageBytes = null;
     if (capture && probe.screen_recording) {
       const outDir = path.join(this.artifactRoot, `observe-${Date.now()}`);
-      fs.mkdirSync(outDir, { recursive: true });
-      shot = await captureScreenshot(path.join(outDir, "screenshot.png"));
+      try {
+        fs.mkdirSync(outDir, { recursive: true });
+        shot = await captureScreenshot(path.join(outDir, "screenshot.png"));
+      } catch (e) {
+        shot = { ok: false, error: String(e && e.message ? e.message : e).slice(0, 200) };
+      }
       if (includeImage && shot.ok) {
         try { imageBytes = fs.readFileSync(shot.path); } catch (_) { imageBytes = null; }
       }
@@ -292,8 +296,11 @@ class FreefallMcpServer {
     if (!text.trim()) return toolResult("error: lines is empty", true);
     const mode = String(args.mode || this.mode).trim().toLowerCase();
     if (!MODES.includes(mode)) return toolResult(`error: unknown mode '${mode}'`, true);
+    if (args.allow_risky !== undefined && typeof args.allow_risky !== "boolean") {
+      return toolResult("error: allow_risky must be a boolean", true);
+    }
     const targetApp = String(args.target_app || "").trim();
-    const allowRisky = Boolean(args.allow_risky);
+    const allowRisky = args.allow_risky === true;
     this.actSeq += 1;
     const runDir = path.join(this.artifactRoot, `mcp-${Date.now()}-${this.actSeq}`);
     this.busy = true;
@@ -310,7 +317,7 @@ class FreefallMcpServer {
       needs_approval: Boolean(res.needs_approval), denied: Boolean(res.denied),
     });
     const out = { ...res, artifact_dir: runDir };
-    const isErr = !res.ok || Boolean(res.needs_approval) || Boolean(res.denied);
+    const isErr = !res.ok || Boolean(res.needs_approval) || Boolean(res.denied) || Boolean(res.stopped);
     return toolResult(JSON.stringify(out), isErr);
   }
   async _elements(args) {
@@ -333,6 +340,60 @@ class FreefallMcpServer {
 function writeMessage(stdout, msg) {
   const raw = Buffer.from(JSON.stringify(msg), "utf8");
   stdout.write(Buffer.concat([Buffer.from(`Content-Length: ${raw.length}\r\n\r\n`, "ascii"), raw]));
+}
+
+function safeAudit(audit, span) {
+  try {
+    if (audit && typeof audit.write === "function") audit.write(span);
+  } catch (_) { /* audit failure must never stall the queue */ }
+}
+
+// Serial request queue with per-request error isolation: a malformed call or
+// a handler exception becomes a JSON-RPC error for that id and never wedges
+// all following requests behind processing=true.
+function createSerialQueue(server, stdout, audit) {
+  const queue = [];
+  let processing = false;
+  let closing = false;
+  let closed = false;
+  const processQueue = async () => {
+    if (processing) return;
+    processing = true;
+    try {
+      while (queue.length) {
+        const msg = queue.shift();
+        const isNotification = Boolean(msg && msg.method && msg.id === undefined);
+        try {
+          const resp = await server.handle(msg);
+          if (!isNotification && resp !== null && resp !== undefined) writeMessage(stdout, resp);
+        } catch (e) {
+          const detail = String(e && e.message ? e.message : e).slice(0, 300);
+          safeAudit(audit, { ts: Date.now() / 1000, method: "internal_error", ok: false, detail });
+          if (!isNotification && msg && msg.id !== undefined) {
+            try {
+              writeMessage(stdout, {
+                jsonrpc: "2.0", id: msg.id,
+                error: { code: -32603, message: "Internal error", data: detail },
+              });
+            } catch (_) { /* stdout gone */ }
+          }
+        }
+      }
+    } finally {
+      processing = false;
+      if (!queue.length && closing && !closed) {
+        closed = true;
+        try { if (audit && typeof audit.close === "function") audit.close(); } catch (_) { /* ignore */ }
+      }
+    }
+  };
+  return {
+    push(msg) { queue.push(msg); },
+    process() { return processQueue(); },
+    close() { closing = true; return processQueue(); },
+    get processing() { return processing; },
+    get pending() { return queue.length; },
+  };
 }
 
 async function runServer(argv) {
@@ -364,24 +425,11 @@ async function runServer(argv) {
 
   // Content-Length frames are byte lengths: parse raw stdin buffers, never text.
   let buf = Buffer.alloc(0);
-  const queue = [];
-  let closing = false;
-  const processQueue = async () => {
-    if (queue.processing) return;
-    queue.processing = true;
-    while (queue.length) {
-      const msg = queue.shift();
-      if (msg && msg.method && msg.id === undefined) {
-        await server.handle(msg);
-        continue;
-      }
-      if (msg) {
-        const resp = await server.handle(msg);
-        if (resp !== null) writeMessage(process.stdout, resp);
-      }
-    }
-    queue.processing = false;
-    if (closing) { audit.close(); }
+  const queue = createSerialQueue(server, process.stdout, audit);
+  const safeProcess = () => {
+    Promise.resolve(queue.process()).catch((e) => {
+      try { process.stderr.write(`queue_error: ${e && e.message ? e.message : e}\n`); } catch (_) { /* ignore */ }
+    });
   };
 
   process.stdin.on("data", (chunk) => {
@@ -405,11 +453,12 @@ async function runServer(argv) {
       }
       queue.push(parsed);
     }
-    processQueue();
+    safeProcess();
   });
   process.stdin.on("end", () => {
-    closing = true;
-    processQueue();
+    Promise.resolve(queue.close()).catch((e) => {
+      try { process.stderr.write(`queue_close_error: ${e && e.message ? e.message : e}\n`); } catch (_) { /* ignore */ }
+    });
   });
   return null;
 }
@@ -423,4 +472,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { TOOLS, SERVER_NAME, SERVER_VERSION, FreefallMcpServer, writeMessage };
+module.exports = { TOOLS, SERVER_NAME, SERVER_VERSION, FreefallMcpServer, writeMessage, createSerialQueue };

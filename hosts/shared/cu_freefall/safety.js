@@ -60,7 +60,7 @@ const CONFIRM_CHORDS = [
   ["cmd", "return"],
 ].map((a) => new Set(a));
 
-const DENY_TEXT = /(rm\s+-[a-z]*r[a-z]*f|rm\s+-[a-z]*f[a-z]*r|\bsudo\b|\bmkfs\b|\bdd\s+if=|:\(\)\s*\{|\bdiskutil\s+erase|csrutil\s+disable|\b(?:curl|wget)\b[^\n|]*\|\s*(?:(?:env|nohup|sudo|xargs)\s+)*(?:ba|z|da)?sh\b)/im;
+const DENY_TEXT = /(rm\s+-[a-z]*r[a-z]*f|rm\s+-[a-z]*f[a-z]*r|\brm\s+(?=[^\n;|&]*(?:-[a-z]*r[a-z]*\b|--recursive\b))(?=[^\n;|&]*(?:-[a-z]*f[a-z]*\b|--force\b))[^\n;|&]*|\bsudo\b|\bmkfs\b|\bdd\s+if=|:\(\)\s*\{|\bdiskutil\s+erase|csrutil\s+disable|\b(?:curl|wget)\b[^\n|]*\|\s*(?:(?:env|nohup|sudo|xargs)\s+)*(?:ba|z|da)?sh\b)/im;
 
 const MESSAGE_ACTING =
   "另一个电脑操控任务正在执行（computer_use 锁被占用）。" +

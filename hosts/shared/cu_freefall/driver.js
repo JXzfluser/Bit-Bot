@@ -149,6 +149,7 @@ class Session {
     this.seq = 0;
     this.screenshot = { ok: false };
     this.table = null;
+    this.elementTableInvalid = false;
     this.targetPid = null;
     this.lastPid = null;
     this.frontmost = {};
@@ -431,7 +432,15 @@ class Session {
   async _handleElement(cmd) {
     const a = cmd.args;
     const el = a.element || {};
-    const pid = Number(el.pid || 0) || this.targetPid || this.frontmostPid();
+    const elPid = Number(el.pid || 0);
+    const currentPid = this.targetPid || this.frontmostPid();
+    if (this.elementTableInvalid || (elPid && currentPid && elPid !== currentPid)) {
+      return this._row(cmd, {
+        ok: false, error: "stale_element_table", element: elementDescribe(el),
+        element_pid: elPid || null, target_pid: currentPid || null,
+      });
+    }
+    const pid = currentPid || elPid;
     if (!pid) return this._row(cmd, { ok: false, error: "no_target_pid_for_element" });
     const n = Number(a.el);
     const role = String(el.role || "");
@@ -475,7 +484,7 @@ class Session {
       return this._row(cmd, {
         ok: Boolean(res.ok), via: this.mode === "background" ? "pid-events" : "hid-events",
         injected: Boolean(res.ok), posted: res.posted || 0, planned,
-        error: r.error || res.error || "",
+        error: res.ok ? "" : (r.error || res.error || "ax_action_failed"),
       });
     }
     if (cmd.verb === "el_type") {
@@ -499,7 +508,7 @@ class Session {
       return this._row(cmd, {
         ok: Boolean(res.ok), via: this.mode === "background" ? "pid-events" : "hid-events",
         injected: Boolean(res.ok), posted: res.posted || 0, planned,
-        error: r.error || res.error || "",
+        error: res.ok ? "" : (res.error || r.error || "ax_type_fallback_failed"),
       });
     }
     return this._row(cmd, { ok: false, via: `ax-${action}`, error: r.error || "ax_action_failed", planned });
@@ -584,6 +593,10 @@ class Session {
       if (r.ok && r.pid) {
         this.targetPid = Number(r.pid);
         this.lastPid = this.targetPid;
+        this.elementTableInvalid = false;
+      } else if (!r.ok) {
+        // A failed focus must not let the next #N silently act on the old app.
+        this.elementTableInvalid = true;
       }
       return this._row(cmd, { ok: Boolean(r.ok), via: "focus", injected: Boolean(r.ok), pid: r.pid, error: r.error || "" });
     }
@@ -679,8 +692,11 @@ class Session {
         }
         const cmd = p;
         let targetName = "";
-        if ((cmd.verb === "click" || cmd.verb === "double") && this.helperOk && this.probe.accessibility_trusted) {
-          const [gx, gy] = this.mapping.toGlobal(cmd.args.x, cmd.args.y);
+        if (this.helperOk && this.probe.accessibility_trusted
+            && (cmd.verb === "click" || cmd.verb === "double" || cmd.verb === "drag")) {
+          const [gx, gy] = cmd.verb === "drag"
+            ? this.mapping.toGlobal(cmd.args.x1, cmd.args.y1)
+            : this.mapping.toGlobal(cmd.args.x, cmd.args.y);
           const pointHit = await this.hit(gx, gy);
           targetName = hitTargetName(pointHit);
         }
@@ -690,9 +706,11 @@ class Session {
         });
         if (verdict.verdict === "deny") {
           this.denied = true;
-          this.rows.push(this._row(cmd, {
+          const denyRow = this._row(cmd, {
             ok: false, denied: true, verdict: "deny", code: verdict.code, error: verdict.reason,
-          }));
+          });
+          if (targetName) denyRow.target_name = targetName.slice(0, 120);
+          this.rows.push(denyRow);
           continue;
         }
         if (verdict.verdict === "confirm") {
@@ -715,14 +733,16 @@ class Session {
           }
           this.needsApproval = true;
           this.approvalReason = verdict.reason;
-          this.rows.push(this._row(cmd, {
+          const askRow = this._row(cmd, {
             ok: false, needs_approval: true, verdict: "confirm", code: verdict.code,
             approval_reason: verdict.reason, error: `needs_approval: ${verdict.reason}`,
-          }));
+          });
+          if (targetName) askRow.target_name = targetName.slice(0, 120);
+          this.rows.push(askRow);
           break;
         }
         const row = await this.execute(cmd);
-        if (targetName && (cmd.verb === "click" || cmd.verb === "double") && !("element" in row)) {
+        if (targetName && ["click", "double", "drag"].includes(cmd.verb) && !("element" in row)) {
           row.target_name = targetName.slice(0, 120);
         }
         this.rows.push(row);
@@ -744,7 +764,7 @@ class Session {
 
   result(t0, fatal = "", error = "") {
     const out = {
-      ok: !fatal && !this.needsApproval && !this.denied && this.rows.every((r) => Boolean(r.ok)),
+      ok: !fatal && !this.needsApproval && !this.denied && !this.stopped && this.rows.every((r) => Boolean(r.ok)),
       mode: this.mode,
       backend: "freefall-macos",
       helper_ok: this.helperOk,

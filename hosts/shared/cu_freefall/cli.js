@@ -117,7 +117,7 @@ async function main() {
     fs.writeFileSync(path.join(artifactDir, "cu_run.json"), JSON.stringify(summary, null, 2) + "\n", "utf8");
   } catch (_) { /* ignore */ }
   process.stdout.write(JSON.stringify(summary) + "\n");
-  return 0;
+  return summary && summary.ok ? 0 : 1;
 }
 
 if (require.main === module) {

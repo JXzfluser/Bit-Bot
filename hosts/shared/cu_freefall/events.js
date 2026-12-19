@@ -174,9 +174,18 @@ function planEvents(cmd, mapping, held) {
   }
   if (v === "type") {
     const text = String(a.text || "");
+    // Chunk by grapheme (never split surrogate pairs or emoji ZWJ sequences)
+    // so every MCP/JSON event carries valid Unicode text to the Swift helper.
+    let units;
+    try {
+      const seg = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+      units = Array.from(seg.segment(text), (s) => s.segment);
+    } catch (_) {
+      units = Array.from(text);
+    }
     const evs = [];
-    for (let i = 0; i < text.length; i += TYPE_CHUNK) {
-      evs.push(new OSEvent("unicode", { text: text.slice(i, i + TYPE_CHUNK), flags: f }));
+    for (let i = 0; i < units.length; i += TYPE_CHUNK) {
+      evs.push(new OSEvent("unicode", { text: units.slice(i, i + TYPE_CHUNK).join(""), flags: f }));
     }
     return evs;
   }
