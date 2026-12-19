@@ -7123,3 +7123,55 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 
 ### 下一轮建议
 1）A10 剩余：群聊失败卡错误文案人话归一化（独立 feature 模块，把 `connect ETIMEDOUT/ECONNREFUSED IP:443` 一类归成「网络没连上，稍后自动重试」并保留原错误进技术详情，三语文案）；2）A14 移动端四视图/扫码配对复验（对照 `/tmp/botark/ios` 与 `hosts/web/mobile.html`）；3）A6 编辑资料/删除入口桥接（需评估不增长 app_main）；4）继续对照 BotArk 组件清单找未复刻项（如通知/引导细节）。
+
+## 2026-12-19 第 202 轮
+
+- 上一轮完成情况：第 201 轮 A9 成员面板任务/产物列表 Sand 化 + A13 指挥台整页深色巡检取证，提交 351bb8fd；gate 68/69 仅既有 `prove_gp96_progress` 红。
+- 当前最大阻塞：A10 剩余——群聊失败卡 `.room-qa-why` 在 code 未命中已知类别时回显 reason 前 120 字，实测带 `connect ETIMEDOUT 103.x:443` 等原始英文网络错误，用户看不懂、也看不到下一步。
+- 本轮目标：按 botark-design 铁律 8，用独立 feature 模块在渲染后把五类网络错误归一化为三语人话（不改 app_main、不删原始错误）；跑全部门禁并记录提交。
+
+### 盘点（证据）
+- 读 `harness/skills/botark-design/SKILL.md` + `references/checklist.md`；定位 `app_main.js` `hopFailPlain`（L5337）/ `roomPublicText`（L5289）/ `renderRoomStageDone`（L5411）：code 不匹配时 fallback 为 `<name> 这一步没交出可用的结果：` + reason.slice(0,120)；`roomPublicText` 只剥路径，不剥网络错误串。
+- data 实测：`data/artifacts/room-mxtvpq6n-yz4ta/...`、`data/llm/turns/*.json` 多条 `connect ETIMEDOUT 103.200.30.143:443` / `103.252.115.221:443` / `104.244.43.52:443`。
+- 既有约束：AH-05 禁增长 app_main.js；归一化放渲染层后处理（DOM 扫描），原始错误已由既有 `.room-qa-raw` details 技术详情保留。
+- git：上一提交 351bb8fd；既有脏文件（`data/**`、`site/**`、`scripts/*`、`harness/reports/2026-12-19-first-run-ui-contract.json` 等）本轮不 stage。
+
+### 需求评审（产品经理视角，按 用户价值 / 证据强度 / 成本 / 风险 / 可验证性）
+- 候选 A（选中，A10）：失败卡网络错误人话归一化。价值中高（失败卡是群聊闭环最常见错误态，原始错误既看不懂也不知下一步）、证据强（data 多条实测 + 代码路径定位）、成本低（新 feature 模块后处理 DOM）、风险低（只替换 `.room-qa-why` 公开行，技术详情行不动；不改 id/业务）、可验证强（CDP 注入 5 类样本 + 对照样本断言 + 三语键存在性 + 明暗截图）。
+- 候选 B（未选）：A14 移动端四视图/扫码配对复验——范围大，需对照 `/tmp/botark/ios` 与 `hosts/web/mobile.html`，留下一轮。
+- 候选 C（未选）：A6 编辑资料/删除入口桥接——`openBotEditForm`/`openBotDeleteDialog` 在 IIFE 内，桥接受 AH-05 禁增长约束，需先评估方案，再下一轮。
+
+### 任务拆分与改动
+- 新增 `hosts/desktop/features/botark_error_copy.js`（IIFE + 1s 轮询 + reentrancy 守卫 + `window.__bitbotArkErrorCopy` 钩子）：
+  - 规则顺序即优先级：ETIMEDOUT/timed out/handshake timeout → `roomQaNetTimeout`；ECONNREFUSED/connection refused → `roomQaNetRefused`；ENOTFOUND/EAI_AGAIN/getaddrinfo/DNS lookup → `roomQaNetDns`；ECONNRESET/EPIPE/socket hang up/connection reset/broken pipe → `roomQaNetReset`；502/503/504/bad gateway/service unavailable/gateway timeout → `roomQaNetUnavailable`。
+  - 取冒号前缀（`<谁> 这一步没交出可用的结果`）保留，冒号后原始错误整段替换为 T(key)；原始值存 `dataset.arkEcRaw`；已归一化节点打 `dataset.arkEcNorm=1` 不重复处理。
+  - 扫描范围：`#log .room-qa-why`；无 CSS 改动（复用既有失败卡样式）。
+- `hosts/desktop/features/index.js`：`import "./botark_error_copy.js"`。
+- `hosts/desktop/i18n_dict.js`：5 键 × 3 语（zh-CN / zh-TW / en），键名 `roomQaNetTimeout/Refused/Dns/Reset/Unavailable`。
+- `hosts/desktop/index.html`：`features/index.js?v=20261219n` → `?v=20261219o`（仅版本号，模块图缓存失效）。
+- 未改 `app_main.js`、`ui_v16.js`、`main.js`、`preload.js`；未新增同步 IPC。
+
+### 验证结果（如实记录）
+| 检查 | 结果 |
+| --- | --- |
+| `audit_style.js features/` | PASS，8 文件 0 违规（本轮无 CSS 改动） |
+| `eval_wechat.js --all` / `harness_audit.js` / `check_harness.js` | EVAL PASS / PASS=47 FAIL=0 / PASS=128 FAIL=0 |
+| `moon test`（PATH 带 `$HOME/.moon/bin`） | 460/460 |
+| `gate.js --all`（PATH 带 `$HOME/.moon/bin`） | 68/69，唯一失败为既有 `prove_gp96_progress`（缺供应商密钥，30 passed/6 failed），48.3s，日志 `/tmp/gate202.log` |
+| `prove_copy_contract` / `prove_chat_type_surface` / `prove_composer_multiline` / `prove_content_workbench` | 16/0 / 8/0 / 7/0 / 157/0 |
+| `prove_desktop_start` / `prove_architecture_health` | 12/0 / 22/1（既有 AH-05：app_main.js 超基线，本轮未增长 app_main） |
+| CDP 探针（`/tmp/bitbot-202-probe.mjs`） | 5 类网络样本全部归一化（前缀保留、`arkEcRaw` 存原值、`arkEcNorm=1`）；非网络对照样本保持原样（`arkEcNorm=false`、无 `arkEcRaw`）；三语 15 键存在性断言 `missing=[]`；en 串 = "The network connection timed out and the result wasn't returned; you can try again shortly." |
+| 真机明暗 | 浅色 `/tmp/bitbot-202-why-light.png`：失败卡 surface 底、红调头、why 行可读；深色 `/tmp/bitbot-202-why-dark.png`：暗面卡片、无亮白块、why 行浅墨可读；探针卡片已移除 |
+| 测试数据还原 | 探针 DOM 已清理；窗口停在 Bit Bot 单聊浅色、`#text` 清空；未写任何真实 data |
+
+### 产物路径
+`hosts/desktop/features/botark_error_copy.js`、`hosts/desktop/features/index.js`、`hosts/desktop/i18n_dict.js`、`hosts/desktop/index.html`、`harness/reports/2026-12-19-botark-ux-audit-r197.md`（A10 状态）、`/tmp/bitbot-202-why-light.png`、`/tmp/bitbot-202-why-dark.png`、`/tmp/gate202.log`、本日志、`auto-iterate-backlog.md`。
+
+### 未完成项
+- A6 剩余：编辑资料 / 删除 Bot 入口仍只在侧栏右键与 `#bot-rail`（`openBotEditForm`/`openBotDeleteDialog` 在 app_main IIFE 内非全局，桥接需先评估不增长 app_main/AH-05）。
+- A8：RoomInspectorPanel 的「编排（自主接力/手动 @、单轮上限）」「群名重命名」「成员迁群」在 BitBot 缺真实接口/入口（未复刻，不为壳而造）。
+- A14：移动端四视图（Chats/Rooms/Approvals/Sync）/扫码配对与 18765 旧模块重启复验未做。
+- 内容工作台残留硬编码中文迁移（P2）；`prove_m20_ui`/`prove_m43_settings`/`prove_app_rail` 既有非 gate 红项；AH-05 既有红。
+
+### 下一轮建议
+1）A14 移动端四视图/扫码配对复验（对照 `/tmp/botark/ios` 与 `hosts/web/mobile.html`，保留现有目的地 id/顺序）；2）A6 编辑资料/删除入口桥接方案评估（优先走既有 feature 钩子，不增长 app_main）；3）继续对照 BotArk 组件清单找未复刻项（通知/引导细节、其它错误态文案）。

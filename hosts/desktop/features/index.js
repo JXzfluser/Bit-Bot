@@ -15,3 +15,4 @@ import "./botark_sidebar.js";
 import "./botark_info_panel.js";
 import "./botark_room_inspector.js";
 import "./botark_article_card.js";
+import "./botark_error_copy.js";
