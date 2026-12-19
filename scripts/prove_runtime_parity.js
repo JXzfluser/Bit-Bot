@@ -105,6 +105,8 @@ const BINDINGS = {
   productStatus: "product.status",
   llmCatalog: "llm.catalog",
   llmModels: "llm.models",
+  llmQuota: "llm.quota",
+  llmRouter: "llm.router",
   "bots.setPrompt": "bots.setPrompt",
   "bots.setDeliverable": "bots.setDeliverable",
   "routines.list": "routines.list",

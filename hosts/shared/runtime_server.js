@@ -1016,6 +1016,39 @@ const { createDeviceStore } = require("./runtime_devices");
     },
   });
 
+  methods.set("llm.quota", {
+    write: false,
+    run: async () => {
+      const ffi = ffiOf();
+      if (!ffi || typeof ffi.listLlmCatalog !== "function") {
+        return { ok: false, items: [], error: "runtime_unavailable" };
+      }
+      const cat = ffi.listLlmCatalog();
+      const llmQuota = require("./llm_quota");
+      return await llmQuota.listQuota(cat.providers || [], cat.active || {});
+    },
+  });
+
+  methods.set("llm.router", {
+    write: true,
+    run: async (payload) => {
+      const ffi = ffiOf();
+      if (!ffi || typeof ffi.listLlmCatalog !== "function") {
+        return { ok: false, error: "runtime_unavailable", routing: require("./llm_router").emptyRouting(), pool: [], profiles: {} };
+      }
+      const router = require("./llm_router");
+      const cat = ffi.listLlmCatalog();
+      let routing = router.loadRouting(DATA_ROOT);
+      if (payload && payload.action) {
+        routing = router.saveRouting(DATA_ROOT, router.mutateRouting(routing, payload.action));
+      }
+      const pool = router.poolFromCatalog(cat);
+      const profiles = {};
+      for (const p of router.PROFILE_IDS) profiles[p] = router.planChain(routing, pool, { profile: p });
+      return { ok: true, routing, pool, profiles, active: cat.active || {} };
+    },
+  });
+
   methods.set("cn.status", {
     write: false,
     run: async () => {

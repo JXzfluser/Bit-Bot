@@ -1,23 +1,20 @@
-/* features/model_center.js — 模型中心（核心服务内置路由）。
+/* features/model_center.js — 模型中心（Magpie 式：账号池 → 统一模型池 → 有序优先规则）。
  *
- * 第 208 轮：不再依赖外部 Magpie 网关进程。MoonBit 内核只发 llm_chat
- * effect（带 provider/model），协议转换、流式解析与回退都在 Host FFI（核心服务）里；
- * 界面展示的是核心服务回显的 routes 路由表。
+ * 第 214 轮：把 WorkBuddy / 豆包 / 千问等账号下的模型汇到一个统一池子；
+ * 用户可以「设为当前」，也可以把模型加进某一档位（默认 / 省钱 / 高质量）的
+ * 备用顺序；回退链 = 当前主选 → 规则内已登录模型（按顺序）→ 其余已登录模型兜底。
+ * 跨家回退的执行仍在 Host FFI（llmFallbackConfigs），本模块只持久化用户的优先意图。
  *
- * 第 211 轮：补回 Magpie 式最要紧的两块 —— **账号** 与 **当前额度**。
- * 账号 = 一家供应商 + 一份凭据：绑定密钥即已登录，没绑定即未登录；
- * 额度由 Host 侧 llm_quota 向供应商余额接口真查（查不到如实写不可查/未登录）。
- *
- * 页面五段：账号与额度 / 内置模型路由 / 可用模型 / 路由与回退 / 直连供应商备选。
+ * 页面三段：当前使用 / 账号与密钥 / 模型池与优先规则。
  * 只经 window.__bbModelCenter 与 app_main.js 通信，不直接碰内部闭包。
- * 注：mcGateway* 是上一轮留下的字典键名，语义现为「内置路由」，未改键名
- * 是为了不动三语键集；界面上不会出现「网关未连接」这类状态。
  */
 (function () {
   "use strict";
 
   let C = null;
   let renderSeq = 0;
+  let R = null;            // llmRouter 回显：{ routing, pool, profiles, active }
+  let profile = "default";
 
   function T(key, vars) {
     if (C && typeof C.t === "function") return C.t(key, vars);
@@ -55,215 +52,92 @@
     return h;
   }
 
-  function activePrimary(cat) {
-    const a = (cat && cat.active) || {};
+  function activeCurrent() {
+    const a = (R && R.active) || ((C && C.catalog && C.catalog.active) || {});
     if (!a.provider_id) return T("modelNone");
     const model = String(a.model || "").trim();
     return String(a.label || a.provider_id) + (model ? " · " + model : "");
   }
 
-  /** 核心服务回显 routes 优先；老版本 Host 没回显时就用目录就地汇总。 */
-  function routerData(cat) {
-    const raw = cat && cat.routes;
-    if (raw && Array.isArray(raw.routes)) return raw;
-    const a = (cat && cat.active) || {};
-    const out = [];
-    for (const p of (cat && cat.providers) || []) {
-      if (!p || (p.gateway && !(p.models || []).length)) continue;
-      const ids = (Array.isArray(p.models) && p.models.length ? p.models : [p.model]).filter(Boolean);
-      for (const m of ids) out.push({
-        provider: p.id, label: p.label || p.id, model: String(m), source: "catalog",
-        key_configured: Boolean(p.key_configured), active: Boolean(p.active),
-        gateway: Boolean(p.gateway),
-        current: p.id === a.provider_id && String(m) === String(a.model || ""),
-      });
-    }
-    out.sort((x, y) => (y.current ? 1 : 0) - (x.current ? 1 : 0));
-    return { ok: true, routes: out, sources: { catalog: out.length } };
+  function signedCurrent() {
+    const a = (R && R.active) || ((C && C.catalog && C.catalog.active) || {});
+    return Boolean(a.key_configured || a.active || a.provider_id);
   }
 
-  function render(ctx) {
-    C = ctx || C;
-    const body = document.getElementById("model-body");
-    if (!body) return;
-    const seq = ++renderSeq;
-    body.innerHTML = "";
-    body.classList.add("mc-root");
+  /* ===== 模型池 / 规则数据 ============================================== */
 
+  async function loadRouter(seq) {
+    if (!window.bitbot || typeof window.bitbot.llmRouter !== "function") {
+      R = null;
+      repaintPool();
+      return;
+    }
+    try {
+      const r = await window.bitbot.llmRouter();
+      if (seq !== renderSeq) return;
+      R = r && r.ok ? r : null;
+      repaintPool();
+    } catch (_) {
+      R = null;
+      repaintPool();
+    }
+  }
+
+  async function mutateRouter(action) {
+    if (!window.bitbot || typeof window.bitbot.llmRouter !== "function") return;
+    try {
+      const r = await window.bitbot.llmRouter({ action: action });
+      if (r && r.ok) R = r;
+      /* 规则落盘后整包重拉一次：界面链与路由文件保持一致，不沿用旧 R。 */
+      await loadRouter(renderSeq);
+    } catch (_) { /* 规则写失败不打断界面；下次刷新重拉 */ }
+  }
+
+  function poolEntries() {
+    if (R && Array.isArray(R.pool) && R.pool.length) return R.pool;
+    /* 老版本 Host 没有 llmRouter 通道：用目录声明就地兜底，不编造清单。 */
     const cat = (C && C.catalog) || {};
-    const data = routerData(cat);
-
-    /* 第 211 轮：账号与额度放第一屏 —— 「谁家的账号、还能用多少」是用户先要知道的。 */
-    body.appendChild(buildAccount());
-
-    const router = buildRouter(cat, data, seq);
-    body.appendChild(router.root);
-    const models = buildModels(cat);
-    body.appendChild(models.root);
-    body.appendChild(buildRoute(cat));
-    body.appendChild(buildProviders(cat));
-    body.appendChild(buildFooter());
-
-    /* 同步汇总：核心服务本来就在跑，没有「网关没启动」这种中间态。 */
-    paintModels(models.list, data.routes, cat);
-    paintAccount();
-    if (!qBusy && (!Q || Date.now() - qAt > 20000)) refreshQuota();
-  }
-
-  function buildRouter(cat, data, seq) {
-    const root = el("section", "mc-card mc-gateway");
-    const top = el("div", "mc-gw-top");
-
-    const mark = el("span", "mc-gw-mark", "R");
-    mark.setAttribute("aria-hidden", "true");
-
-    const id = el("div", "mc-gw-id");
-    id.appendChild(el("div", "mc-eyebrow", T("mcGatewayTitle")));
-    id.appendChild(el("div", "mc-gw-desc", T("mcGatewayDesc")));
-    top.appendChild(mark);
-    top.appendChild(id);
-
-    const state = el("span", "mc-state", stateText(data.routes.length));
-    state.dataset.state = data.routes.length ? "online" : "offline";
-    top.appendChild(state);
-    root.appendChild(top);
-
-    const endpoint = el("div", "mc-endpoint");
-    endpoint.appendChild(el("span", "mc-endpoint-label", T("mcGatewayEndpoint")));
-    endpoint.appendChild(el("code", "mc-endpoint-value", T("mcRouterEntryValue")));
-    root.appendChild(endpoint);
-
-    const actions = el("div", "mc-actions");
-    actions.appendChild(btn(T("mcGatewayCheck"), "mc-btn-quiet", function () {
-      if (C && typeof C.refresh === "function") C.refresh();
-    }));
-    actions.appendChild(btn(T("mcGatewayRefresh"), "mc-btn-quiet", function () {
-      const list = document.querySelector("#model-body .mc-model-list");
-      refreshLiveModels(cat, data, list, state, seq);
-    }));
-    root.appendChild(actions);
-
-    const details = document.createElement("details");
-    details.className = "mc-details";
-    details.appendChild(el("summary", "mc-summary", T("mcGatewaySetup")));
-    const info = el("div", "mc-details-body");
-    const field = el("div", "mc-field");
-    field.appendChild(el("span", "mc-field-label", T("mcGatewayAppId")));
-    field.appendChild(el("span", "mc-field-hint", T("mcGatewayAppIdHint")));
-    info.appendChild(field);
-    const optional = data.routes.filter((r) => r.gateway).length;
-    if (optional) info.appendChild(pill(T("mcRouterOptional", { n: optional }), "count"));
-    details.appendChild(info);
-    root.appendChild(details);
-
-    root.appendChild(el("div", "mc-note", T("mcGatewayWorkbuddy")));
-    return { root: root, state: state };
-  }
-
-  function stateText(n) {
-    return n ? T("mcGatewayConnected", { n: n }) : T("mcGatewayOffline");
-  }
-
-  function buildModels(cat) {
-    const root = el("section", "mc-card mc-models");
-    root.appendChild(secHead(T("mcModelsTitle"), T("mcModelsSubtitle"), null));
-    const list = el("div", "mc-model-list");
-    root.appendChild(list);
-    return { root: root, list: list };
-  }
-
-  function sourceLabel(source) {
-    if (source === "live") return T("modelSourceLive");
-    if (source === "cache_stale") return T("modelSourceStale");
-    if (source === "cache") return T("modelSourceCache");
-    return T("modelSourceCatalog");
-  }
-
-  function paintModels(list, routes, cat) {
-    if (!list) return;
-    list.innerHTML = "";
-    const rows = (routes || []).filter((r) => r && r.provider && r.model);
-    if (!rows.length) {
-      list.appendChild(el("div", "mc-empty", T("mcModelsEmpty")));
-      return;
-    }
-    for (const r of rows) {
-      const full = r.provider + "/" + r.model;
-      const row = el("div", "mc-model-row" + (r.current ? " is-current" : ""));
-      const mark = el("span", "mc-model-mark", String(r.model).split(/[/.:-]/).pop().charAt(0).toUpperCase() || "M");
-      mark.setAttribute("aria-hidden", "true");
-      const meta = el("div", "mc-model-meta");
-      meta.appendChild(el("div", "mc-model-name", r.model));
-      meta.appendChild(el("code", "mc-model-id", full));
-      row.appendChild(mark);
-      row.appendChild(meta);
-
-      const tags = el("div", "mc-tags");
-      tags.appendChild(pill(sourceLabel(r.source), r.source === "live" ? "live" : ""));
-      if (r.current) tags.appendChild(pill(T("modelCurrentBadge"), "current"));
-      row.appendChild(tags);
-
-      if (r.current) {
-        row.appendChild(pill(T("modelCurrentBadge"), "current-lg"));
-      } else {
-        row.appendChild(btn(T("modelSetCurrent"), "mc-btn-primary", async function () {
-          if (C && typeof C.status === "function") C.status(r.provider, T("modelSwitchModelOk") + "：" + r.model, "ok");
-          if (C && typeof C.switchTo === "function") await C.switchTo({ id: r.provider }, r.model);
-        }));
-      }
-      list.appendChild(row);
-    }
-  }
-
-  /** 已配密钥的供应商才去拉实时清单；目录/缓存清单始终留着，不因断网清空。 */
-  async function refreshLiveModels(cat, data, listEl, stateEl, seq) {
-    const usable = ((cat && cat.providers) || []).filter((p) => p && !p.gateway && (p.key_configured || p.active)).slice(0, 6);
-    if (!usable.length || !C || typeof C.loadModels !== "function") {
-      if (C && typeof C.status === "function") C.status("router", T("mcGatewaySaved"), "ok");
-      return;
-    }
-    if (stateEl) { stateEl.textContent = T("mcGatewayChecking"); stateEl.dataset.state = "checking"; }
-    const jobs = usable.map((p) => Promise.resolve(C.loadModels(p, true)).catch(() => null));
-    const results = await Promise.all(jobs);
-    if (seq !== renderSeq) return;
-
-    const live = new Map();
-    usable.forEach((p, i) => {
-      const r = results[i];
-      if (r && Array.isArray(r.models) && r.models.length) live.set(p.id, { ids: r.models, source: r.source || "live" });
-    });
+    const a = cat.active || {};
+    const out = [];
     const seen = new Set();
-    const next = [];
-    for (const r of data.routes || []) {
-      const hit = live.get(r.provider);
-      if (hit) {
-        for (const m of hit.ids) {
-          const k = r.provider + "/" + m;
-          if (seen.has(k)) continue;
-          seen.add(k);
-          next.push(Object.assign({}, r, { model: m, source: hit.source }));
-        }
-      } else {
-        const k = r.provider + "/" + r.model;
-        if (!seen.has(k)) { seen.add(k); next.push(r); }
+    for (const p of (cat.providers || [])) {
+      if (!p || !p.id) continue;
+      const ids = Array.isArray(p.models) && p.models.length ? p.models : (p.model ? [p.model] : []);
+      for (const m of ids) {
+        const key = String(p.id).toLowerCase() + "::" + String(m);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        out.push({
+          key: key, provider_id: String(p.id).toLowerCase(), label: p.label || p.id,
+          model: String(m), signed_in: Boolean(p.key_configured || p.active),
+          requires_login: Boolean(p.auth_mode === "workbuddy_account" || p.requires_public_config),
+          current: p.id === a.provider_id && String(m) === String(a.model || ""),
+          gateway: Boolean(p.gateway), source: "catalog",
+        });
       }
     }
-    const a = (cat && cat.active) || {};
-    if (a.provider_id && a.model && !next.some((r) => r.provider === a.provider_id && r.model === String(a.model))) {
-      const base = (data.routes || []).find((r) => r.provider === a.provider_id)
-        || { provider: a.provider_id, label: a.label || a.provider_id, source: "catalog" };
-      next.unshift(Object.assign({}, base, { model: String(a.model), source: "catalog" }));
-    }
-    next.forEach((r) => { r.current = r.provider === a.provider_id && r.model === String(a.model || ""); });
-    next.sort((x, y) => (y.current ? 1 : 0) - (x.current ? 1 : 0));
-    data.routes = next;
-    if (stateEl) { stateEl.textContent = stateText(next.length); stateEl.dataset.state = next.length ? "online" : "offline"; }
-    paintModels(listEl, next, cat);
-    if (C && typeof C.status === "function") C.status("router", T("mcGatewaySaved"), "ok");
+    return out;
   }
 
-  function buildRoute(cat) {
-    const root = el("section", "mc-card mc-route");
+  function chainEntries() {
+    if (R && R.profiles && Array.isArray(R.profiles[profile])) return R.profiles[profile];
+    const pool = poolEntries();
+    return pool.filter((e) => e.signed_in).map((e) => Object.assign({}, e, { role: e.current ? "primary" : "auto" }));
+  }
+
+  function ruleKeys() {
+    return (R && R.routing && R.routing.profiles && R.routing.profiles[profile]) || [];
+  }
+
+  function providerById(id) {
+    const cat = (C && C.catalog) || {};
+    return (cat.providers || []).find((p) => String(p.id).toLowerCase() === String(id).toLowerCase());
+  }
+
+  /* ===== 第 1 段：当前使用 ============================================ */
+
+  function buildCurrent() {
+    const root = el("section", "mc-card mc-current");
     const test = btn(T("mcTestCurrent"), "mc-btn-quiet", async function () {
       test.disabled = true;
       if (C && typeof C.status === "function") C.status("route", T("mcTesting"), "info");
@@ -278,28 +152,38 @@
         test.disabled = false;
       }
     });
-    root.appendChild(secHead(T("mcRouteTitle"), "", test));
+    root.appendChild(secHead(T("mcCurrentTitle"), T("mcCurrentSub"), test));
 
-    const rows = [
-      [T("mcRoutePrimary"), activePrimary(cat)],
-      [T("mcRouteFallback"), T("mcRouteFallbackValue")],
-      [T("mcRouteCross"), T("mcRouteCrossValue")],
-    ];
-    for (const [k, v] of rows) {
-      const row = el("div", "mc-route-row");
-      row.appendChild(el("span", "mc-route-key", k));
-      row.appendChild(el("span", "mc-route-val", v));
-      root.appendChild(row);
-    }
+    const hero = el("div", "mc-acct-hero");
+    const mark = el("span", "mc-acct-mark", "M");
+    mark.setAttribute("aria-hidden", "true");
+    hero.appendChild(mark);
+    const idbox = el("div", "mc-acct-id");
+    const nameLine = el("div", "mc-acct-name");
+    nameLine.appendChild(document.createTextNode(activeCurrent()));
+    nameLine.appendChild(pill(signedCurrent() ? T("mcAccountSignedIn") : T("mcAccountSignedOut"), signedCurrent() ? "online" : ""));
+    idbox.appendChild(nameLine);
+    idbox.appendChild(el("div", "mc-acct-hint", T("mcCurrentHint")));
+    hero.appendChild(idbox);
+    root.appendChild(hero);
+    root.appendChild(el("div", "mc-note", T("mcCurrentFallback")));
     return root;
   }
 
-  function buildProviders(cat) {
+  /* ===== 第 2 段：账号与密钥 ========================================== */
+
+  function buildAccount() {
+    const root = el("section", "mc-card mc-account");
+    const refresh = btn(T("mcAccountRefresh"), "mc-btn-quiet mc-account-refresh", function () { refreshQuota(); });
+    root.appendChild(secHead(T("mcAccountTitle"), T("mcAccountSubtitle"), refresh));
+    root.appendChild(el("div", "mc-account-body"));
+    return root;
+  }
+
+  function buildCredentials() {
     const root = el("section", "mc-card mc-providers");
-    /* 外部网关只是可选补充，不占直连列表；直连列表才是密钥落点。 */
-    const providers = ((cat && cat.providers) || []).filter((p) => p && !p.gateway);
-    const count = pill(T("mcProviderCount", { n: providers.length }), "count");
-    root.appendChild(secHead(T("mcProvidersTitle"), T("mcProvidersSubtitle"), count));
+    const providers = ((C && C.catalog && C.catalog.providers) || []).filter((p) => p && !p.gateway);
+    root.appendChild(secHead(T("mcCredTitle"), T("mcCredSubtitle"), pill(T("mcProviderCount", { n: providers.length }), "count")));
     const list = el("div", "mc-provider-list");
     for (const p of providers) {
       const wrap = el("div", "mc-provider-wrap");
@@ -323,16 +207,169 @@
     return root;
   }
 
-  function buildFooter() {
-    const root = el("div", "mc-footer");
-    root.appendChild(el("div", "mc-footer-note", T("mcProvidersSubtitle")));
-    root.appendChild(btn(T("mcOpenCredentials"), "mc-btn-quiet", function () {
-      if (C && typeof C.openCredentials === "function") C.openCredentials();
-    }));
-    return root;
+  /* ===== 第 3 段：模型池与优先规则 ==================================== */
+
+  function buildPool() {
+    const root = el("section", "mc-card mc-pool");
+    const refresh = btn(T("mcRefreshModels"), "mc-btn-quiet", function () { refreshLiveModels(); });
+    root.appendChild(secHead(T("mcPoolTitle"), T("mcPoolSubtitle"), refresh));
+
+    const seg = el("div", "mc-seg");
+    for (const pid of ["default", "cheap", "quality"]) {
+      const s = btn(T("mcProfile" + pid.charAt(0).toUpperCase() + pid.slice(1)), "mc-seg-item" + (pid === profile ? " is-on" : ""), function () {
+        profile = pid;
+        repaintPool();
+      });
+      seg.appendChild(s);
+    }
+    root.appendChild(seg);
+
+    const chain = el("div", "mc-chain");
+    root.appendChild(chain);
+
+    const poolTitle = el("div", "mc-pool-title", T("mcChainPoolTitle"));
+    root.appendChild(poolTitle);
+    const list = el("div", "mc-model-list mc-pool-list");
+    root.appendChild(list);
+    return { root: root, chain: chain, list: list };
   }
 
-  /* ---- 账号与额度（第 211 轮） -------------------------------------------
+  function roleBadge(role) {
+    if (role === "primary") return pill(T("mcRolePrimary"), "current");
+    if (role === "backup") return pill(T("mcRoleBackup"), "online");
+    return pill(T("mcRoleAuto"), "count");
+  }
+
+  function paintChain(chainEl) {
+    chainEl.innerHTML = "";
+    const chain = chainEntries();
+    if (!chain.length) {
+      chainEl.appendChild(el("div", "mc-empty", T("mcChainEmpty")));
+      return;
+    }
+    const rules = ruleKeys();
+    chain.forEach((e, i) => {
+      const row = el("div", "mc-chain-row" + (e.role === "primary" ? " is-current" : ""));
+      const order = el("span", "mc-chain-order", String(i + 1));
+      row.appendChild(order);
+      const meta = el("div", "mc-model-meta");
+      meta.appendChild(el("div", "mc-model-name", e.model));
+      meta.appendChild(el("code", "mc-model-id", e.label + " · " + e.key));
+      row.appendChild(meta);
+      row.appendChild(roleBadge(e.role));
+
+      const acts = el("div", "mc-chain-acts");
+      if (e.role === "backup") {
+        const idx = rules.indexOf(e.key);
+        const up = btn("↑", "mc-btn mc-icon", function () { mutateRouter({ op: "move", profile: profile, key: e.key, dir: "up" }); });
+        up.title = T("mcMoveUp");
+        up.disabled = idx <= 0;
+        const down = btn("↓", "mc-btn mc-icon", function () { mutateRouter({ op: "move", profile: profile, key: e.key, dir: "down" }); });
+        down.title = T("mcMoveDown");
+        down.disabled = idx < 0 || idx >= rules.length - 1;
+        const rm = btn("✕", "mc-btn mc-icon", function () { mutateRouter({ op: "remove", profile: profile, key: e.key }); });
+        rm.title = T("mcRemoveRule");
+        acts.appendChild(up); acts.appendChild(down); acts.appendChild(rm);
+      }
+      row.appendChild(acts);
+      chainEl.appendChild(row);
+    });
+  }
+
+  function paintPool(listEl) {
+    listEl.innerHTML = "";
+    const rows = poolEntries();
+    if (!rows.length) {
+      listEl.appendChild(el("div", "mc-empty", T("mcPoolEmpty")));
+      return;
+    }
+    const rules = ruleKeys();
+    for (const e of rows) {
+      const row = el("div", "mc-model-row" + (e.current ? " is-current" : ""));
+      const mark = el("span", "mc-model-mark", String(e.model).split(/[/.:-]/).pop().charAt(0).toUpperCase() || "M");
+      mark.setAttribute("aria-hidden", "true");
+      row.appendChild(mark);
+      const meta = el("div", "mc-model-meta");
+      meta.appendChild(el("div", "mc-model-name", e.model));
+      meta.appendChild(el("code", "mc-model-id", e.label + " · " + e.key));
+      row.appendChild(meta);
+
+      const tags = el("div", "mc-tags");
+      tags.appendChild(pill(sourceLabel(e.source), e.source === "live" ? "live" : ""));
+      if (e.current) tags.appendChild(pill(T("modelCurrentBadge"), "current"));
+      row.appendChild(tags);
+
+      const acts = el("div", "mc-pool-acts");
+      if (e.current) {
+        /* 当前模型：只留一份徽章，不重复渲染切换按钮。 */
+      } else if (!e.signed_in) {
+        const go = btn(T("mcAccountLogin"), "mc-btn-primary", function () {
+          const p = providerById(e.provider_id);
+          if (!p) return;
+          const card = document.querySelector('#model-body .ms-card[data-provider-id="' + String(p.id || "").replace(/"/g, "") + '"]');
+          if (!card) return;
+          card.scrollIntoView({ block: "center", behavior: "smooth" });
+          const input = card.querySelector(".ms-key");
+          if (input) input.focus();
+        });
+        acts.appendChild(go);
+      } else {
+        const set = btn(T("modelSetCurrent"), "mc-btn-primary", async function () {
+          if (C && typeof C.status === "function") C.status(e.provider_id, T("modelSwitchModelOk") + "：" + e.model, "ok");
+          if (C && typeof C.switchTo === "function") await C.switchTo({ id: e.provider_id }, e.model);
+          await loadRouter(renderSeq);
+        });
+        acts.appendChild(set);
+        if (rules.includes(e.key)) {
+          const rm = btn(T("mcRemoveRule"), "mc-btn-quiet", function () {
+            mutateRouter({ op: "remove", profile: profile, key: e.key });
+          });
+          acts.appendChild(rm);
+        } else {
+          const add = btn(T("mcAddBackup"), "mc-btn-quiet", function () {
+            mutateRouter({ op: "add", profile: profile, key: e.key });
+          });
+          acts.appendChild(add);
+        }
+      }
+      row.appendChild(acts);
+      listEl.appendChild(row);
+    }
+  }
+
+  function repaintPool() {
+    const chain = document.querySelector("#model-body .mc-chain");
+    const list = document.querySelector("#model-body .mc-pool-list");
+    if (chain) paintChain(chain);
+    if (list) paintPool(list);
+  }
+
+  function sourceLabel(source) {
+    if (source === "live") return T("modelSourceLive");
+    if (source === "cache_stale") return T("modelSourceStale");
+    if (source === "cache") return T("modelSourceCache");
+    return T("modelSourceCatalog");
+  }
+
+  /** 已配密钥的供应商才去拉实时清单；目录/缓存清单始终留着，不因断网清空。 */
+  async function refreshLiveModels() {
+    const usable = poolEntries().filter((e) => e.signed_in && !e.gateway).slice(0, 6);
+    if (!usable.length || !C || typeof C.loadModels !== "function") {
+      if (C && typeof C.status === "function") C.status("router", T("mcGatewaySaved"), "ok");
+      return;
+    }
+    const byProvider = new Map();
+    for (const e of usable) {
+      const p = providerById(e.provider_id);
+      if (p) byProvider.set(p.id, p);
+    }
+    const jobs = Array.from(byProvider.values()).map((p) => Promise.resolve(C.loadModels(p, true)).catch(() => null));
+    await Promise.all(jobs);
+    await loadRouter(renderSeq);
+    if (C && typeof C.status === "function") C.status("router", T("mcGatewaySaved"), "ok");
+  }
+
+  /* ===== 账号与额度（第 211 轮，保留） =================================
    * 一家供应商 + 一份凭据 = 一个模型账号：绑定密钥即已登录，没绑定即未登录。
    * 额度只向供应商自己的余额接口查（Host 侧 llm_quota 一拍返回）；查不到
    * （未登录 / 没有余额接口 / 查失败）就如实写出来 —— 不填 0、不编数字。 */
@@ -378,14 +415,6 @@
     if (q.status === "requires_login") return T("mcAccountRequiresLogin");
     if (q.status === "signed_out") return T("mcAccountSignedOut");
     return T("mcQuotaUnavailable");
-  }
-
-  function buildAccount() {
-    const root = el("section", "mc-card mc-account");
-    const refresh = btn(T("mcAccountRefresh"), "mc-btn-quiet mc-account-refresh", function () { refreshQuota(); });
-    root.appendChild(secHead(T("mcAccountTitle"), T("mcAccountSubtitle"), refresh));
-    root.appendChild(el("div", "mc-account-body"));
-    return root;
   }
 
   function heroRow(it) {
@@ -497,6 +526,25 @@
     qBusy = false;
     paintAccount();
     if (C && typeof C.status === "function") C.status("account", qErr ? T("mcAccountRefreshFail") : T("mcAccountRefreshed"), qErr ? "err" : "ok");
+  }
+
+  function render(ctx) {
+    C = ctx || C;
+    const body = document.getElementById("model-body");
+    if (!body) return;
+    const seq = ++renderSeq;
+    body.innerHTML = "";
+    body.classList.add("mc-root");
+
+    body.appendChild(buildCurrent());
+    body.appendChild(buildAccount());
+    body.appendChild(buildCredentials());
+    const pool = buildPool();
+    body.appendChild(pool.root);
+
+    paintAccount();
+    if (!qBusy && (!Q || Date.now() - qAt > 20000)) refreshQuota();
+    loadRouter(seq);
   }
 
   window.__bbModelCenter = { render: render };

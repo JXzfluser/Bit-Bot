@@ -8,6 +8,7 @@
  */
 
 const llmQuota = require("../../shared/llm_quota");
+const llmRouter = require("../../shared/llm_router");
 
 function register(ctx) {
   const ipcMain = ctx.ipcMain;
@@ -100,6 +101,32 @@ ipcMain.handle("bitbot:llm:quota", async () => {
     return await llmQuota.listQuota((cat && cat.providers) || [], cfg || {});
   } catch (err) {
     return { ok: false, items: [], error: String((err && err.message) || err) };
+  }
+});
+
+/** 模型池 + 优先规则：账号池 → 统一模型池 → 分档位回退链。
+ *  payload.action（可选）= { op: "add"|"remove"|"move"|"reset", profile, key, dir }，改完原子落盘 routing.json。 */
+ipcMain.handle("bitbot:llm:router", async (_e, payload) => {
+  try {
+    const cat = typeof ffi.listLlmCatalog === "function" ? ffi.listLlmCatalog() : { active: ffi.resolveLlmConfig(), providers: [] };
+    let routing = llmRouter.loadRouting(ctx.dataRoot);
+    if (payload && payload.action) {
+      routing = llmRouter.saveRouting(ctx.dataRoot, llmRouter.mutateRouting(routing, payload.action));
+    }
+    const pool = llmRouter.poolFromCatalog(cat);
+    const profiles = {};
+    for (const p of llmRouter.PROFILE_IDS) {
+      profiles[p] = llmRouter.planChain(routing, pool, { profile: p });
+    }
+    return { ok: true, routing, pool, profiles, active: cat.active || {} };
+  } catch (err) {
+    return {
+      ok: false,
+      error: String(err && err.message ? err.message : err),
+      routing: llmRouter.emptyRouting(),
+      pool: [],
+      profiles: {},
+    };
   }
 });
 

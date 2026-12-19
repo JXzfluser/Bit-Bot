@@ -1,4 +1,4 @@
-/* features/model_center.css — 模型中心（Magpie 式）版式。
+/* features/model_center.css — 模型中心（Magpie 式：当前使用 / 账号与密钥 / 模型池与优先规则）。
    只使用既有 BotArk 语义 token；不新增字面色值，也不堆 !important。 */
 
 #model-modal.bb-modal--right .bb-sheet {
@@ -101,52 +101,6 @@
   background: var(--ark-sidebar);
 }
 
-/* ---- 本机网关 ------------------------------------------------------------ */
-.mc-gateway {
-  background: linear-gradient(135deg,
-    color-mix(in srgb, var(--ark-accent) 14%, var(--ark-surface)),
-    var(--ark-surface) 62%);
-  border-color: color-mix(in srgb, var(--ark-accent) 34%, var(--ark-hairline));
-}
-
-.mc-gw-top {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-}
-
-.mc-gw-mark {
-  flex: 0 0 44px;
-  width: 44px;
-  height: 44px;
-  display: grid;
-  place-items: center;
-  border-radius: 12px;
-  background: var(--ark-accent);
-  color: var(--ark-surface);
-  font-size: 18px;
-  font-weight: 700;
-  box-shadow: var(--ark-shadow-bubble);
-}
-
-.mc-gw-id {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-.mc-eyebrow {
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--ark-ink);
-}
-
-.mc-gw-desc {
-  margin-top: 4px;
-  font-size: 12px;
-  line-height: 18px;
-  color: var(--ark-ink-2);
-}
-
 .mc-state,
 .mc-pill {
   display: inline-flex;
@@ -186,31 +140,7 @@
   color: var(--ark-ink-3);
 }
 
-.mc-endpoint {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-top: 16px;
-  padding: 10px 12px;
-  border: 1px solid var(--ark-hairline);
-  border-radius: 10px;
-  background: var(--ark-sidebar);
-}
-
-.mc-endpoint-label {
-  flex: 0 0 auto;
-  color: var(--ark-ink-3);
-  font-size: 12px;
-}
-
-.mc-endpoint-value {
-  min-width: 0;
-  color: var(--ark-ink);
-  font-family: var(--font-mono);
-  font-size: 12px;
-  word-break: break-all;
-}
-
+/* ---- 按钮 ---------------------------------------------------------------- */
 .mc-actions {
   display: flex;
   flex-wrap: wrap;
@@ -258,53 +188,97 @@
   color: var(--ark-surface);
 }
 
-.mc-details {
+.mc-btn-icon {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  font-family: var(--font-mono);
+}
+
+/* ---- 档位段控（默认 / 省钱 / 高质量） ------------------------------------- */
+.mc-seg {
+  display: inline-flex;
+  gap: 4px;
   margin-top: 14px;
+  padding: 4px;
+  border: 1px solid var(--ark-hairline);
+  border-radius: 12px;
+  background: var(--ark-sidebar);
 }
 
-.mc-summary {
-  cursor: pointer;
-  color: var(--ark-ink-2);
-  font-size: 12px;
+.mc-seg-item {
+  border: 0;
+  background: transparent;
+  border-radius: 8px;
+  padding: 6px 12px;
 }
 
-.mc-details-body {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 10px;
-  margin-top: 12px;
+.mc-seg-item.is-on {
+  background: var(--ark-surface);
+  border-color: var(--ark-hairline-strong);
+  box-shadow: var(--ark-shadow-card);
+  font-weight: 600;
 }
 
-.mc-field {
-  display: flex;
-  flex: 1 1 260px;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.mc-field-label {
-  color: var(--ark-ink-2);
-  font-size: 12px;
-}
-
-.mc-field-hint {
-  color: var(--ark-ink-3);
-  font-size: 11px;
-  line-height: 16px;
-}
-
-#model-modal .mc-input.bb-field {
-  height: 36px;
-  box-sizing: border-box;
-}
-
-/* ---- 网关模型列表 -------------------------------------------------------- */
-.mc-model-list {
+/* ---- 优先顺序链 ---------------------------------------------------------- */
+.mc-chain {
   display: flex;
   flex-direction: column;
   gap: 8px;
   margin-top: 14px;
+}
+
+.mc-chain-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--ark-hairline);
+  border-radius: 12px;
+  background: var(--ark-surface);
+}
+
+.mc-chain-row.is-current {
+  border-color: var(--ark-accent);
+  background: color-mix(in srgb, var(--ark-accent) 8%, var(--ark-surface));
+}
+
+.mc-chain-order {
+  flex: 0 0 24px;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  background: var(--ark-sidebar);
+  color: var(--ark-ink-2);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.mc-chain-acts {
+  flex: 0 0 auto;
+  display: flex;
+  gap: 6px;
+}
+
+/* ---- 模型池 -------------------------------------------------------------- */
+.mc-pool-title {
+  margin-top: 18px;
+  padding: 0 2px;
+  color: var(--ark-ink-3);
+  font-size: 11px;
+}
+
+.mc-model-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
 }
 
 .mc-model-row {
@@ -363,8 +337,15 @@
   gap: 6px;
 }
 
-.mc-pill[data-kind="current"],
-.mc-pill[data-kind="current-lg"] {
+.mc-pool-acts {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.mc-pill[data-kind="current"] {
   color: var(--ark-accent);
   border-color: color-mix(in srgb, var(--ark-accent) 40%, transparent);
   background: color-mix(in srgb, var(--ark-accent) 12%, transparent);
@@ -374,38 +355,7 @@
   border-color: var(--ark-hairline);
 }
 
-/* ---- 路由与回退 ---------------------------------------------------------- */
-.mc-route-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 11px 0;
-  border-bottom: 1px solid var(--ark-hairline);
-}
-
-.mc-route-row:last-child {
-  border-bottom: 0;
-  padding-bottom: 0;
-}
-
-.mc-route-key {
-  flex: 0 0 auto;
-  color: var(--ark-ink-2);
-  font-size: 12px;
-}
-
-.mc-route-val {
-  min-width: 0;
-  color: var(--ark-ink);
-  font-size: 13px;
-  text-align: right;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* ---- 直连供应商：保留旧行结构，重排成 Magpie 式紧凑列表 ------------------ */
+/* ---- 凭据与登录：保留旧行结构，重排成紧凑列表 ---------------------------- */
 #model-modal .mc-provider-list {
   display: flex;
   flex-direction: column;
@@ -482,63 +432,6 @@
 
 #model-modal .mc-provider-wrap .ms-actions .bb-btn {
   white-space: nowrap;
-}
-
-/* ---- 页脚 ---------------------------------------------------------------- */
-.mc-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px;
-  padding: 2px 2px 0;
-}
-
-.mc-footer-note {
-  min-width: 0;
-  color: var(--ark-ink-3);
-  font-size: 12px;
-  line-height: 18px;
-}
-
-@media (max-width: 760px) {
-  #model-modal .bb-sheet-head,
-  #model-modal .bb-sheet-note,
-  #model-modal #model-status {
-    padding-left: 16px;
-    padding-right: 16px;
-  }
-
-  #model-modal #model-body {
-    padding: 14px 16px 24px;
-  }
-
-  .mc-model-row {
-    flex-wrap: wrap;
-  }
-
-  .mc-tags {
-    order: 3;
-  }
-
-  #model-modal .mc-provider-wrap .ms-card {
-    grid-template-columns: 34px minmax(0, 1fr);
-    grid-template-areas:
-      "mark head"
-      "mark pick"
-      "mark note"
-      "key  key"
-      "act  act";
-  }
-
-  #model-modal .mc-provider-wrap .ms-actions {
-    flex-direction: row;
-    flex-wrap: wrap;
-  }
-
-  .mc-footer {
-    flex-direction: column;
-    align-items: flex-start;
-  }
 }
 
 /* ---- 账号与额度（第 211 轮） ---------------------------------------------- */
@@ -718,6 +611,45 @@
   font-size: 11px;
   line-height: 16px;
   border-radius: 8px;
+}
+
+@media (max-width: 760px) {
+  #model-modal .bb-sheet-head,
+  #model-modal .bb-sheet-note,
+  #model-modal #model-status {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  #model-modal #model-body {
+    padding: 14px 16px 24px;
+  }
+
+  .mc-model-row,
+  .mc-chain-row {
+    flex-wrap: wrap;
+  }
+
+  .mc-tags,
+  .mc-pool-acts,
+  .mc-chain-acts {
+    order: 3;
+  }
+
+  #model-modal .mc-provider-wrap .ms-card {
+    grid-template-columns: 34px minmax(0, 1fr);
+    grid-template-areas:
+      "mark head"
+      "mark pick"
+      "mark note"
+      "key  key"
+      "act  act";
+  }
+
+  #model-modal .mc-provider-wrap .ms-actions {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
 }
 
 @media (max-width: 640px) {

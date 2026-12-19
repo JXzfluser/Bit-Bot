@@ -7751,3 +7751,55 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 1）模型中心按 Magpie 思路重构：账号池 → 统一模型池 → 优先规则（主选/备用链）→ 本地代理出口；合并重复列表、删除旧 mc-gateway 与重复 current 徽章。
 2）驾驶舱 Phase 0。
 
+## 第 214 轮（2026-12-19）A28：模型接入按 Magpie 思路重构 —— 账号池 → 统一模型池 → 优先规则链
+
+- 上一轮完成情况：第 213 轮（`9dead075`）A27 驾驶舱设计 + 可交互预览完成；212 本地 Agent 外援设计完成。
+- 当前最大阻塞：旧模型中心五段冗余（内置网关卡、两处重复模型/供应商列表、current 徽章两份、写死回退文案）；用户要求按 Magpie 思路把 WorkBuddy / 豆包 / 千问等账号下的模型代理进本项目，可自由切换、可按档位设「主选→备用」优先回退规则，接入方式更灵活并删除冗余。
+- 本轮目标：落地 Phase 0 —— 模型池 + 三档优先规则链 + 模型中心三段重写；删除旧网关/重复列表/重复徽章/死三语键；纯数据模块 + 单测 + 门禁账本 + CDP 亮/暗/en 复验；Phase 1 账号型授权通道、Phase 2 本地 OpenAI 兼容出口、Phase 3 熔断/脱敏留设计文档路线。
+
+### 需求评审（产品经理视角）
+- 候选 A（选中，A28）：账号池 → 统一模型池 → 有序优先规则链。三档 profile（默认/省钱/高质量），`planChain` 顺序 = 当前主选 → 规则内已登录备用（按顺序）→ 其余已登录模型自动兜底；未登录不进链，下架/未知 key 静默跳过；规则落盘 `data/llm/routing.json`（原子写 tmp+rename）。
+- 候选 B（未选）：另起外部模型网关进程 —— 与既有架构红线冲突（内核只发 `llm_chat` effect，协议转换/流式/跨家回退留在 Host FFI），不另立进程。
+- 候选 C（未选）：把池直接暴露给本地 Agent —— 先把池化与规则意图做扎实，出口代理服务留 Phase 2，避免本轮一次铺两个新面。
+- 架构评审：纯数据逻辑收敛 `hosts/shared/llm_router.js`；异步通道 `bitbot:llm:router`（preload 桥 `llm.router`）；runtime_server 方法表在册；不新增同步 IPC；不增长 `app_main.js` / `host_ffi.js`；UI 独立 feature 模块。
+
+### 任务拆分与改动
+- `hosts/shared/llm_router.js`：`ROUTING_VERSION=1`、`PROFILE_IDS=["default","cheap","quality"]`；`modelKey` 归一化 `provider::model`（provider 小写）；`emptyRouting/normalizeRouting/routingPath/loadRouting/saveRouting`；`poolFromCatalog` 汇总供应商模型与 routes 额外模型去重；当前模型不在清单/目录时兜底 unshift 进池并标 `current=true`（防界面把正在用的显示成可切换）；`planChain` 算角色 primary/backup/auto；`mutateRouting` 纯函数 add/remove/move(up|down)/reset，不改入参；旧导出保留。
+- `hosts/desktop/ipc/llm.js`：`bitbot:llm:router` handler —— 读 catalog + loadRouting + poolFromCatalog + 三档 planChain；带 action 时 mutateRouting+saveRouting 后回显整包。
+- `hosts/desktop/preload.js`：通道映射 `"bitbot:llm:router": "llm.router"` + 桥接 `llmRouter`。
+- `hosts/shared/runtime_server.js`：方法表补 `llm.quota`（只读）与 `llm.router`（write:true），补 prove_runtime_parity 账本。
+- `hosts/desktop/features/model_center.js`：三段重写 —— ①当前使用（hero 模型名/登录态徽章 + 测试当前模型 + 回退说明）；②账号与凭据（保留 211 轮额度查询节流、heroRow/accountRow/paintAccount/refreshQuota；legacyRow 密钥行合并进凭据卡）；③模型池与优先规则（档位段控；链行序号+模型+供应商+角色徽章+备用 ↑↓✕；池行来源 pill + 当前徽章只一份 + 已登录「设为当前模型/加为备用或移出规则」、未登录「登录」定位密钥行）。改规则后整包重拉 R，不沿用旧闭包。
+- `hosts/desktop/features/model_center.css`：壳骨架/账号额度/凭据网格保留；删 `mc-gateway/mc-gw-*/mc-route-row/mc-footer/mc-endpoint/mc-details` 旧类；新增 `.mc-seg/.is-on`、`.mc-chain/.mc-chain-row/.mc-chain-order/.mc-chain-acts`、`.mc-pool-title/.mc-pool-acts/.mc-btn-icon`；仅走既有 `--ark-*` token。
+- `hosts/desktop/i18n_dict.js`：三语同步新增 `mcCurrentTitle/Sub/Hint/Fallback`、`mcCredTitle/Subtitle`、`mcPoolTitle/Subtitle`、`mcProfileDefault/Cheap/Quality`、`mcRolePrimary/Backup/Auto`、`mcAddBackup/mcRemoveRule/mcMoveUp/mcMoveDown`、`mcChainEmpty/mcChainPoolTitle/mcPoolEmpty/mcRefreshModels`；删旧死键 `mcGateway*`（除 Saved）、`mcRouter*`、`mcModels*`、`mcRoute*`、`mcProviders*`、`mcOpenCredentials`。
+- `scripts/prove_llm_router.js`（新）：R-01 池化/当前钉入/未登录标记/清单外当前模型兜底钉入；R-02 链顺序与排除；R-03 三档独立；R-04 add 去重/拒坏 key/move 不越界/remove/reset/不改入参；R-05 save/load 往返、缺文件与坏文件回空。
+- `scripts/prove_runtime_parity.js`、`scripts/prove_runtime_server.js`、`scripts/gate.js`：账本补登 `llmQuota/llmRouter`；白名单准入 `llm.router`；门禁登记 `prove_llm_router`。
+- `harness/reports/2026-12-19-model-pool-magpie-design.md`（新）：Magpie 思路对照、架构数据流、routing.json schema、三段 UI 规格、冗余删除清单、Phase 0–3 路线、边界与不做、验证证据。
+
+### 验证结果（如实记录）
+| 检查 | 结果 |
+| --- | --- |
+| `prove_llm_router.js` | PASS=21 FAIL=0 |
+| `prove_runtime_parity.js` | PASS=15 FAIL=0（补登 llm.quota / llm.router 后全绿） |
+| `prove_runtime_server.js` | PASS=295 FAIL=0 |
+| `prove_copy_contract.js` | PASS=16 FAIL=0，三语各 2389 键一致，en 无中文 |
+| `audit_style.js model_center.css` | PASS，0 violation |
+| `eval_wechat.js --all` | EVAL PASS（heldback 5/5） |
+| `harness_audit.js` | PASS=47 FAIL=0 |
+| `check_harness.js` | PASS=128 FAIL=0 |
+| `moon test` | 460/460 通过 |
+| `gate.js --all` | 69/71；未通过两条：`prove_gp96_progress`（既有红，缺密钥）、`prove_composer_multiline`（live 浏览器步骤，需运行中的 Electron 窗口，环境性红），均与本轮改动无关 |
+| CDP 真机复验 | 端口 9333；router IPC 返回 active=agnes/agnes-2.5-pro、池 19 条、三档链正确；当前模型主选徽章；加备用→链行「备用」带 ↑↓✕；上移→规则顺序互换；移出→规则移除；切省钱档加 qwen-plus，default 档不受影响（三档独立）；未登录「登录」定位密钥行；en 界面段控 Default/Budget/Quality、操作文案 Set as current model/Add backup/Sign in，无残留键名；测试后已 `rm -f data/llm/routing.json` 清空测试规则。截图 `/tmp/214-model-light.png`、`/tmp/214-model-dark.png`、`/tmp/214-model-en.png`、`/tmp/214-model-en-pool.png` |
+
+### 产物路径
+`hosts/shared/llm_router.js`、`hosts/desktop/ipc/llm.js`、`hosts/desktop/preload.js`、`hosts/shared/runtime_server.js`、`hosts/desktop/features/model_center.js`、`hosts/desktop/features/model_center.css`、`hosts/desktop/i18n_dict.js`、`scripts/prove_llm_router.js`、`scripts/prove_runtime_parity.js`、`scripts/prove_runtime_server.js`、`scripts/gate.js`；`harness/reports/2026-12-19-model-pool-magpie-design.md`、`harness/reports/2026-12-19-botark-ux-audit-r197.md`（A28 行）、本日志、`auto-iterate-backlog.md`；截图 `/tmp/214-model-{light,dark,en,en-pool}.png`。
+
+### 未完成项
+- Phase 1：WorkBuddy / 豆包 / 千问账号型代理通道真实授权（OAuth / 套餐 endpoint / 自定义模型清单）；现状仅 `workbuddy_cloud` adapter 占位，未授权前界面如实显示待授权、不进聊天链路。
+- Phase 2：本地 OpenAI 兼容代理出口（127.0.0.1 + 共享 token，把池暴露给 Claude Code / OpenCode / Pi），本轮未做。
+- Phase 3：熔断/冷却/失败账号跳过、出口侧协议转译与凭据/提示词脱敏。
+- 213 驾驶舱 Phase 0 未落应用；211 A25 对话富内容 Phase 0 装饰器未开工；A18 续（右抽屉模型/广场 + 设置面板头部 Sand 化、`e2e_modal_computed.mjs` 旧断言）；需求状态/动作文案三语化；内容工作台内部卡片 token 对齐；`prove_gp96_progress` 缺密钥红。
+
+### 下一轮建议
+1）Phase 1 账号型授权通道调研与适配器占位（未接通前不假装登录）。
+2）驾驶舱 Phase 0 落应用；或 A25 对话富内容 Phase 0 装饰器。
+
