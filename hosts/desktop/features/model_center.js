@@ -1,12 +1,13 @@
-/* features/model_center.js — 模型中心（Magpie 式）。
+/* features/model_center.js — 模型中心（核心服务内置路由）。
  *
- * 这一页回答的是「模型从哪来、现在走哪条路」，不是一个凭证表单：
- *   1. 本机网关状态（Magpie 管账号 / 密钥 / 协议转换）；
- *   2. 网关实际暴露的模型（/v1/models，可选中即用）；
- *   3. 当前路由与回退；
- *   4. 直连供应商备选（保留旧 .ms-card 行，e2e 契约与密钥编辑不丢）。
+ * 第 208 轮：不再依赖外部 Magpie 网关进程。MoonBit 内核只发 llm_chat
+ * effect（带 provider/model），账号、密钥、协议转换、流式解析与回退都在
+ * Host FFI（核心服务）里；界面展示的是核心服务回显的 routes 路由表。
  *
+ * 页面四段：内置模型路由 / 可用模型 / 当前路由与回退 / 直连供应商备选。
  * 只经 window.__bbModelCenter 与 app_main.js 通信，不直接碰内部闭包。
+ * 注：mcGateway* 是上一轮留下的字典键名，语义现为「内置路由」，未改键名
+ * 是为了不动三语键集；界面上不会出现「网关未连接」这类状态。
  */
 (function () {
   "use strict";
@@ -50,18 +51,31 @@
     return h;
   }
 
-  function findGateway(cat) {
-    const list = (cat && cat.providers) || [];
-    return list.find((p) => p && p.id === "magpie")
-      || list.find((p) => p && p.gateway)
-      || null;
-  }
-
   function activePrimary(cat) {
     const a = (cat && cat.active) || {};
     if (!a.provider_id) return T("modelNone");
     const model = String(a.model || "").trim();
     return String(a.label || a.provider_id) + (model ? " · " + model : "");
+  }
+
+  /** 核心服务回显 routes 优先；老版本 Host 没回显时就用目录就地汇总。 */
+  function routerData(cat) {
+    const raw = cat && cat.routes;
+    if (raw && Array.isArray(raw.routes)) return raw;
+    const a = (cat && cat.active) || {};
+    const out = [];
+    for (const p of (cat && cat.providers) || []) {
+      if (!p || (p.gateway && !(p.models || []).length)) continue;
+      const ids = (Array.isArray(p.models) && p.models.length ? p.models : [p.model]).filter(Boolean);
+      for (const m of ids) out.push({
+        provider: p.id, label: p.label || p.id, model: String(m), source: "catalog",
+        key_configured: Boolean(p.key_configured), active: Boolean(p.active),
+        gateway: Boolean(p.gateway),
+        current: p.id === a.provider_id && String(m) === String(a.model || ""),
+      });
+    }
+    out.sort((x, y) => (y.current ? 1 : 0) - (x.current ? 1 : 0));
+    return { ok: true, routes: out, sources: { catalog: out.length } };
   }
 
   function render(ctx) {
@@ -73,24 +87,25 @@
     body.classList.add("mc-root");
 
     const cat = (C && C.catalog) || {};
-    const gw = findGateway(cat);
+    const data = routerData(cat);
 
-    const gateway = buildGateway(cat, gw, seq);
-    body.appendChild(gateway.root);
-    const models = buildModels(cat, gw);
+    const router = buildRouter(cat, data, seq);
+    body.appendChild(router.root);
+    const models = buildModels(cat);
     body.appendChild(models.root);
     body.appendChild(buildRoute(cat));
     body.appendChild(buildProviders(cat));
     body.appendChild(buildFooter());
 
-    probeGateway(gw, gateway.state, models.list, seq);
+    /* 同步汇总：核心服务本来就在跑，没有「网关没启动」这种中间态。 */
+    paintModels(models.list, data.routes, cat);
   }
 
-  function buildGateway(cat, gw, seq) {
+  function buildRouter(cat, data, seq) {
     const root = el("section", "mc-card mc-gateway");
     const top = el("div", "mc-gw-top");
 
-    const mark = el("span", "mc-gw-mark", "M");
+    const mark = el("span", "mc-gw-mark", "R");
     mark.setAttribute("aria-hidden", "true");
 
     const id = el("div", "mc-gw-id");
@@ -99,67 +114,48 @@
     top.appendChild(mark);
     top.appendChild(id);
 
-    const state = el("span", "mc-state", T("mcGatewayChecking"));
-    state.dataset.state = "checking";
+    const state = el("span", "mc-state", stateText(data.routes.length));
+    state.dataset.state = data.routes.length ? "online" : "offline";
     top.appendChild(state);
     root.appendChild(top);
 
     const endpoint = el("div", "mc-endpoint");
     endpoint.appendChild(el("span", "mc-endpoint-label", T("mcGatewayEndpoint")));
-    endpoint.appendChild(el("code", "mc-endpoint-value", (gw && gw.base_url) || "http://127.0.0.1:3425/v1"));
+    endpoint.appendChild(el("code", "mc-endpoint-value", T("mcRouterEntryValue")));
     root.appendChild(endpoint);
 
     const actions = el("div", "mc-actions");
-    const recheck = function () {
-      probeGateway(gw, state, document.querySelector("#model-body .mc-model-list"), seq);
-    };
-    actions.appendChild(btn(T("mcGatewayCheck"), "mc-btn-quiet", recheck));
-    actions.appendChild(btn(T("mcGatewayRefresh"), "mc-btn-quiet", recheck));
+    actions.appendChild(btn(T("mcGatewayCheck"), "mc-btn-quiet", function () {
+      if (C && typeof C.refresh === "function") C.refresh();
+    }));
+    actions.appendChild(btn(T("mcGatewayRefresh"), "mc-btn-quiet", function () {
+      const list = document.querySelector("#model-body .mc-model-list");
+      refreshLiveModels(cat, data, list, state, seq);
+    }));
     root.appendChild(actions);
 
     const details = document.createElement("details");
     details.className = "mc-details";
-    const summary = el("summary", "mc-summary", T("mcGatewaySetup"));
-    details.appendChild(summary);
-    const form = el("div", "mc-details-body");
-    const label = el("label", "mc-field");
-    label.appendChild(el("span", "mc-field-label", T("mcGatewayAppId")));
-    const input = document.createElement("input");
-    input.type = "text";
-    input.className = "bb-field mc-input mc-app-id";
-    input.autocomplete = "off";
-    input.spellcheck = false;
-    input.value = "magpie-bitbot";
-    label.appendChild(input);
-    label.appendChild(el("span", "mc-field-hint", T("mcGatewayAppIdHint")));
-    form.appendChild(label);
-    const save = btn(T("mcGatewaySave"), "mc-btn-quiet", async function () {
-      const v = String(input.value || "").trim() || "magpie-bitbot";
-      input.value = v;
-      save.disabled = true;
-      try {
-        if (window.bitbot && window.bitbot.secrets) {
-          const r = await window.bitbot.secrets.set({ BITBOT_LLM_MAGPIE_API_KEY: v });
-          if (r && r.ok) {
-            if (C && typeof C.status === "function") C.status("magpie", T("mcGatewaySaved"), "ok");
-            if (C && typeof C.refresh === "function") await C.refresh();
-          }
-        }
-      } catch (_) {
-        /* 写不进去时不谎报成功；状态栏保持原样。 */
-      } finally {
-        save.disabled = false;
-      }
-    });
-    form.appendChild(save);
-    details.appendChild(form);
+    details.appendChild(el("summary", "mc-summary", T("mcGatewaySetup")));
+    const info = el("div", "mc-details-body");
+    const field = el("div", "mc-field");
+    field.appendChild(el("span", "mc-field-label", T("mcGatewayAppId")));
+    field.appendChild(el("span", "mc-field-hint", T("mcGatewayAppIdHint")));
+    info.appendChild(field);
+    const optional = data.routes.filter((r) => r.gateway).length;
+    if (optional) info.appendChild(pill(T("mcRouterOptional", { n: optional }), "count"));
+    details.appendChild(info);
     root.appendChild(details);
 
     root.appendChild(el("div", "mc-note", T("mcGatewayWorkbuddy")));
     return { root: root, state: state };
   }
 
-  function buildModels(cat, gw) {
+  function stateText(n) {
+    return n ? T("mcGatewayConnected", { n: n }) : T("mcGatewayOffline");
+  }
+
+  function buildModels(cat) {
     const root = el("section", "mc-card mc-models");
     root.appendChild(secHead(T("mcModelsTitle"), T("mcModelsSubtitle"), null));
     const list = el("div", "mc-model-list");
@@ -167,78 +163,94 @@
     return { root: root, list: list };
   }
 
-  function paintModels(list, gw, ids, cat) {
+  function sourceLabel(source) {
+    if (source === "live") return T("modelSourceLive");
+    if (source === "cache_stale") return T("modelSourceStale");
+    if (source === "cache") return T("modelSourceCache");
+    return T("modelSourceCatalog");
+  }
+
+  function paintModels(list, routes, cat) {
     if (!list) return;
     list.innerHTML = "";
-    const rows = (ids || []).filter(Boolean);
+    const rows = (routes || []).filter((r) => r && r.provider && r.model);
     if (!rows.length) {
       list.appendChild(el("div", "mc-empty", T("mcModelsEmpty")));
       return;
     }
-    const a = (cat && cat.active) || {};
-    for (const id of rows) {
-      const current = gw && a.provider_id === gw.id && String(a.model || "") === String(id);
-      const row = el("div", "mc-model-row" + (current ? " is-current" : ""));
-      const mark = el("span", "mc-model-mark", String(id).split(/[/.:]/).pop().charAt(0).toUpperCase() || "M");
+    for (const r of rows) {
+      const full = r.provider + "/" + r.model;
+      const row = el("div", "mc-model-row" + (r.current ? " is-current" : ""));
+      const mark = el("span", "mc-model-mark", String(r.model).split(/[/.:-]/).pop().charAt(0).toUpperCase() || "M");
       mark.setAttribute("aria-hidden", "true");
       const meta = el("div", "mc-model-meta");
-      meta.appendChild(el("div", "mc-model-name", String(id).split("/").pop()));
-      meta.appendChild(el("code", "mc-model-id", id));
+      meta.appendChild(el("div", "mc-model-name", r.model));
+      meta.appendChild(el("code", "mc-model-id", full));
       row.appendChild(mark);
       row.appendChild(meta);
 
       const tags = el("div", "mc-tags");
-      tags.appendChild(pill(T("modelSourceLive"), "live"));
-      if (current) tags.appendChild(pill(T("modelCurrentBadge"), "current"));
+      tags.appendChild(pill(sourceLabel(r.source), r.source === "live" ? "live" : ""));
+      if (r.current) tags.appendChild(pill(T("modelCurrentBadge"), "current"));
       row.appendChild(tags);
 
-      if (current) {
+      if (r.current) {
         row.appendChild(pill(T("modelCurrentBadge"), "current-lg"));
       } else {
         row.appendChild(btn(T("modelSetCurrent"), "mc-btn-primary", async function () {
-          if (!gw) return;
-          await ensureGatewayKey();
-          if (C && typeof C.status === "function") C.status(gw.id, T("modelSwitchModelOk") + "：" + id, "ok");
-          if (C && typeof C.switchTo === "function") await C.switchTo(gw, id);
+          if (C && typeof C.status === "function") C.status(r.provider, T("modelSwitchModelOk") + "：" + r.model, "ok");
+          if (C && typeof C.switchTo === "function") await C.switchTo({ id: r.provider }, r.model);
         }));
       }
       list.appendChild(row);
     }
   }
 
-  async function ensureGatewayKey() {
-    const input = document.querySelector("#model-body .mc-app-id");
-    const v = String((input && input.value) || "").trim() || "magpie-bitbot";
-    if (!window.bitbot || !window.bitbot.secrets) return;
-    try {
-      await window.bitbot.secrets.set({ BITBOT_LLM_MAGPIE_API_KEY: v });
-    } catch (_) {
-      /* 网关可匿名访问；写不进应用标识也不阻断切模型。 */
-    }
-  }
-
-  async function probeGateway(gw, stateEl, listEl, seq) {
-    if (!gw || !C || typeof C.loadModels !== "function") {
-      if (stateEl) { stateEl.textContent = T("mcGatewayOffline"); stateEl.dataset.state = "offline"; }
-      paintModels(listEl, gw, [], (C && C.catalog) || null);
+  /** 已配密钥的供应商才去拉实时清单；目录/缓存清单始终留着，不因断网清空。 */
+  async function refreshLiveModels(cat, data, listEl, stateEl, seq) {
+    const usable = ((cat && cat.providers) || []).filter((p) => p && !p.gateway && (p.key_configured || p.active)).slice(0, 6);
+    if (!usable.length || !C || typeof C.loadModels !== "function") {
+      if (C && typeof C.status === "function") C.status("router", T("mcGatewaySaved"), "ok");
       return;
     }
     if (stateEl) { stateEl.textContent = T("mcGatewayChecking"); stateEl.dataset.state = "checking"; }
-    try {
-      const r = await C.loadModels(gw, true);
-      if (seq !== renderSeq) return;
-      const ids = (r && Array.isArray(r.models) ? r.models : []);
-      const online = Boolean(r && r.source === "live" && ids.length);
-      if (stateEl) {
-        stateEl.textContent = online ? T("mcGatewayConnected", { n: ids.length }) : T("mcGatewayOffline");
-        stateEl.dataset.state = online ? "online" : "offline";
+    const jobs = usable.map((p) => Promise.resolve(C.loadModels(p, true)).catch(() => null));
+    const results = await Promise.all(jobs);
+    if (seq !== renderSeq) return;
+
+    const live = new Map();
+    usable.forEach((p, i) => {
+      const r = results[i];
+      if (r && Array.isArray(r.models) && r.models.length) live.set(p.id, { ids: r.models, source: r.source || "live" });
+    });
+    const seen = new Set();
+    const next = [];
+    for (const r of data.routes || []) {
+      const hit = live.get(r.provider);
+      if (hit) {
+        for (const m of hit.ids) {
+          const k = r.provider + "/" + m;
+          if (seen.has(k)) continue;
+          seen.add(k);
+          next.push(Object.assign({}, r, { model: m, source: hit.source }));
+        }
+      } else {
+        const k = r.provider + "/" + r.model;
+        if (!seen.has(k)) { seen.add(k); next.push(r); }
       }
-      paintModels(listEl, gw, online ? ids : [], C.catalog);
-    } catch (_) {
-      if (seq !== renderSeq) return;
-      if (stateEl) { stateEl.textContent = T("mcGatewayOffline"); stateEl.dataset.state = "offline"; }
-      paintModels(listEl, gw, [], C.catalog);
     }
+    const a = (cat && cat.active) || {};
+    if (a.provider_id && a.model && !next.some((r) => r.provider === a.provider_id && r.model === String(a.model))) {
+      const base = (data.routes || []).find((r) => r.provider === a.provider_id)
+        || { provider: a.provider_id, label: a.label || a.provider_id, source: "catalog" };
+      next.unshift(Object.assign({}, base, { model: String(a.model), source: "catalog" }));
+    }
+    next.forEach((r) => { r.current = r.provider === a.provider_id && r.model === String(a.model || ""); });
+    next.sort((x, y) => (y.current ? 1 : 0) - (x.current ? 1 : 0));
+    data.routes = next;
+    if (stateEl) { stateEl.textContent = stateText(next.length); stateEl.dataset.state = next.length ? "online" : "offline"; }
+    paintModels(listEl, next, cat);
+    if (C && typeof C.status === "function") C.status("router", T("mcGatewaySaved"), "ok");
   }
 
   function buildRoute(cat) {
@@ -275,9 +287,8 @@
 
   function buildProviders(cat) {
     const root = el("section", "mc-card mc-providers");
-    /* Magpie 已在顶部「本机网关」单独管理；直连列表只放厂商端点，
-       否则同一家出现两张卡，用户会分不清密钥该填在哪。 */
-    const providers = ((cat && cat.providers) || []).filter((p) => p && p.id !== "magpie");
+    /* 外部网关只是可选补充，不占直连列表；直连列表才是密钥落点。 */
+    const providers = ((cat && cat.providers) || []).filter((p) => p && !p.gateway);
     const count = pill(T("mcProviderCount", { n: providers.length }), "count");
     root.appendChild(secHead(T("mcProvidersTitle"), T("mcProvidersSubtitle"), count));
     const list = el("div", "mc-provider-list");

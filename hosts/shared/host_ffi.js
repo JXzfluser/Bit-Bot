@@ -30,7 +30,7 @@ const effectKinds = require("./effect_kinds");
 const { getEffectGate } = require("./effect_gate");
 const { sanitizeTeamDir } = require("./team_paths");
 const remoteTurn = require("./remote_turn");
-const { DEFAULT_LLM_PROVIDERS } = require("./llm_providers"); const llmAdapters = require("./llm_adapters");
+const { DEFAULT_LLM_PROVIDERS } = require("./llm_providers"); const llmAdapters = require("./llm_adapters"); const llmRouter = require("./llm_router");
 const { resolveLlmThinking, normalizeLlmThinking, llmThinkingPayload } = require("./llm_thinking");
 
 /* 「什么形状算密钥」是一份合同:内核(core/secret_shapes.mbt)、
@@ -29384,7 +29384,7 @@ publish / publishDraft 成功后，回复里**必须单独一行**写出工具�
         ? false
         : Boolean(String(process.env[keyEnv] || "").trim());
       return {
-        id, label: p.label || id, ...llmAdapters.configFields(p.adapter_kind),
+        id, label: p.label || id, gateway: Boolean(p.gateway), ...llmAdapters.configFields(p.adapter_kind),
         model: p.model || "",
         models: llmCatalogModels(p),
         base_url: p.base_url || "",
@@ -29406,6 +29406,7 @@ publish / publishDraft 成功后，回复里**必须单独一行**写出工具�
         key_configured: Boolean(cfg.key_configured),
       },
       providers,
+      routes: llmRouter.buildLlmRoutes(providers, cfg, llmReadModelsCache),
       pretend_ready: false,
     };
   }
