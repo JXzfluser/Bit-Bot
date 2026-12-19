@@ -175,6 +175,8 @@ const CHANNEL_TO_METHOD = {
   "bitbot:llm:models": "llm.models",
   "bitbot:llm:quota": "llm.quota",
   "bitbot:llm:router": "llm.router",
+  "bitbot:cockpit:read": "cockpit.read",
+  "bitbot:cockpit:save": "cockpit.save",
   "bitbot:llm:upsertProvider": "llm.upsertProvider",
   "bitbot:llm:saveSampling": "llm.saveSampling",
   "bitbot:llm:test": "llm.test",
@@ -802,6 +804,9 @@ contextBridge.exposeInMainWorld("bitbot", {
   llmQuota: () => invoke("bitbot:llm:quota"),
   /* 模型池 + 优先规则：统一模型池、分档位回退链；带 action 时改规则并落盘 routing.json。 */
   llmRouter: (payload) => invoke("bitbot:llm:router", payload || {}),
+  /* 驾驶舱：读起步舱/当前布局；带 action 时 mutate 并原子落盘 cockpit.json。 */
+  cockpitRead: () => invoke("bitbot:cockpit:read"),
+  cockpitSave: (payload) => invoke("bitbot:cockpit:save", payload || {}),
   llmUpsertProvider: (payload) => invoke("bitbot:llm:upsertProvider", payload || {}),
   llmSaveSampling: (payload) => invoke("bitbot:llm:saveSampling", payload || {}),
   llmTest: (payload) => invoke("bitbot:llm:test", payload || {}),

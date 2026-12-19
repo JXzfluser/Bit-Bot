@@ -1028,6 +1028,7 @@ async function main() {
       "llm.saveSampling",
       /* 第 214 轮：模型池优先规则落盘 routing.json（add/remove/move/reset）。 */
       "llm.router",
+      "cockpit.save",
       /* 需求通道第 58 轮：对话里的需求卡要能真的建单。只放这一个写方法，
          读侧 issue.get / issue.list 仍是只读，不在这里开口子。 */
       "issue.open",

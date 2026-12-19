@@ -24,3 +24,4 @@ import "./botark_studio.js";
 import "./botark_newmenu.js";
 import "./botark_issue_desk.js";
 import "./model_center.js";
+import "./cockpit.js";

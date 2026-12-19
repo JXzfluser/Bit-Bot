@@ -7803,3 +7803,62 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 1）Phase 1 账号型授权通道调研与适配器占位（未接通前不假装登录）。
 2）驾驶舱 Phase 0 落应用；或 A25 对话富内容 Phase 0 装饰器。
 
+## 第 215 轮（2026-12-19）A29：自定义驾驶舱（我的工作台）Phase 0 落应用 —— 航道 × 卡片 × 视图三原语壳 + 五视图段控 + 12 列 bento + 编辑布局 + 加卡抽屉
+
+- 上一轮完成情况：第 214 轮（`134b3f88`）A28 模型池/三档优先规则链闭环；213 驾驶舱仅有设计文档 + 可交互预览，无应用代码。
+- 当前最大阻塞：用户要一个能承载股票分析、公众号运营、热点追踪、经验沉淀等多领域长期事项的「自定义驾驶舱」，长周期事项要能看到进展与待办；213 设计已定型（三原语、10 类注册卡、`cockpit.json` v1），本轮需把壳落到应用并通过真机复验。
+- 本轮目标：Phase 0 落应用 —— 纯数据层 `cockpit_store.js`（归一/校验/视图取卡/span 归一/纯函数 mutate/原子读写/默认种子）；异步 IPC `bitbot:cockpit:read` / `bitbot:cockpit:save`；独立 feature `cockpit.js/.css`；五视图段控、12 列 bento 网格、四种已接入适配器（decide/track/metric/learn）、其余六类诚实占位态、编辑布局（宽度 4→6→8→12 循环 / 隐藏）、加卡抽屉 10 模板；三语键；`prove_cockpit` 单测；门禁账本；CDP 亮/暗/en 复验。Phase 1 真实源调度、Phase 2 Bot 工具与「交给 Bot」闭环、Phase 3 模板包/快照/本地 Agent 分工留路线。
+
+### 需求评审（产品经理视角）
+- 候选 A（选中，A29）：驾驶舱 Phase 0 落应用。用户在 213 轮明确提出「我的工作台做成自定义驾驶舱，承载股票/公众号/热点/经验等长期进展」；证据强（213 设计文档 + 预览 + 本轮截图复验）；成本中（新独立 feature 加法，不改旧链路）；风险低（数据文件运行期首存才生成，不入库）；可验证（段控/网格/编辑/抽屉/空态/明暗/en 逐条 CDP 核对）。
+- 候选 B（未选）：A25 对话富内容 Phase 0 装饰器 —— chat DOM 改造回归面大，本轮先把驾驶舱壳做扎实。
+- 候选 C（未选）：本地 Agent Phase 0 只读探测 —— CLI 环境探测证据不足，留待后续。
+- 架构评审：纯数据逻辑收敛 `hosts/shared/cockpit_store.js`；异步通道走 preload 桥 `cockpitRead`/`cockpitSave`；runtime_server 方法表在册（`cockpit.read` write:false / `cockpit.save` write:true）；不新增同步 IPC；不增长 `app_main.js` / `host_ffi.js`；UI 独立 feature 模块；CSS 全量走 `--ark-*` token，主按钮文字色用既有全局 `--accent-ink`，禁裸色值与 `transition: all`。
+
+### 任务拆分与改动
+- `hosts/shared/cockpit_store.js`（新）：`SCHEMA_VERSION=1`；`VIEW_IDS=[all,invest,content,track,learn]`；`SPANS=[4,6,8,12]`、`DEFAULT_SPAN=6`；10 类 `WIDGET_TYPES`；四态 `TRACK_STATES`；`emptyCockpit/normalizeCockpit/validateCockpit/widgetsForView/trackById/normalizeSpan/loadCockpit/saveCockpit/upsertWidget/removeWidget/setSpan/setHidden/appendWidgetToView/defaultSeed`；坏 JSON/缺文件回空舱且原文件保留不删；save 原子写 tmp+rename。默认种子：5 视图 + 4 起步卡（decide/track/metric/learn）+ 1 条示例航道（AI 热点追踪，active，4 里程碑，日志空）；不含伪造行情/余额数字。种子卡不写死中文标题，标题按类型走三语。
+- `hosts/desktop/ipc/cockpit.js`（新）：`bitbot:cockpit:read`（无文件/空舱回默认种子并首读落盘，避免种子只活在客户端）；`bitbot:cockpit:save`（磁盘空舱以默认种子为底，action op 走纯函数 mutate 后原子落盘回显整舱；未知 op 返回 `ok:false/unknown_action`）。
+- `hosts/desktop/features/cockpit.js`（新）：state{open,view,editing,drawer,cockpit,seq}；顶栏 52px（标题 + 五视图段控 + 刷新圆钮 + 编辑布局 ghost 胶囊 + 加卡片主胶囊）；问候 h2 + 三事实胶囊（在跑航道数/待拍板件数/经验条数）；12 列 bento；适配器注册表 RENDERERS 只接 decide/track/metric/learn，其余六类显示诚实占位「该卡片类型将在下一阶段接入」；编辑态每卡底部宽度循环钮 + 隐藏钮；加卡抽屉 340px 列 10 模板，点 ＋ upsertWidget 到当前视图、span 6、source manual、items/tiles 空；Esc 关闭；捕获阶段接管 `#app-rail-studio` 点击并阻止旧内容工作台冒泡监听同时打开；测试钩子 `window.__bbCockpit={open,close,render}`。段控标签与卡片标题按视图 id / 类型映射三语键（`wbView*` / `wbTpl*`），不直接用数据里的中文名字。
+- `hosts/desktop/features/cockpit.css`（新）：全量 `--ark-*` token；卡片 r16 surface + hairline + shadow-card；胶囊按钮；12 列网格；≤1100 退 6 列（4/6/8→span3，12→span6），≤760 单列；`prefers-reduced-motion` 关抽屉过渡；`body.ark-cockpit-inline` 高亮左轨工作台钮。
+- `hosts/desktop/preload.js`：通道映射 + `cockpitRead`/`cockpitSave` 桥。
+- `hosts/shared/runtime_server.js`：方法表补 `cockpit.read`（只读）/ `cockpit.save`（write:true，复用 DATA_ROOT）。
+- `hosts/desktop/features/index.js`：`import "./cockpit.js"`；`hosts/desktop/index.html`：`features/cockpit.css?v=20261220a` link。
+- `hosts/desktop/i18n_dict.js`：三语同步 `wb*` 36 键（标题/问候/三胶囊/五视图/编辑/加卡/宽度/隐藏/空态/占位/航道/四类空态/十模板名）。
+- `scripts/prove_cockpit.js`（新）：C-01 归一；C-02 校验；C-03 视图取卡；C-04 mutate 纯函数不改入参；C-05 读写往返（缺文件/坏 JSON/坏文件保留/往返一致）；C-06 种子（5 视图/4 卡/1 航道/span 合法）；C-07 三语齐全且 en 无中文；C-08 空盘首改以种子为底不丢卡（回归本轮真机复验发现的种子未落盘问题）。
+- `scripts/prove_runtime_parity.js`：BINDINGS 补 `cockpitRead:"cockpit.read"`、`cockpitSave:"cockpit.save"`；`scripts/prove_runtime_server.js`：WRITE_ALLOW 加 `"cockpit.save"`；`scripts/gate.js`：GATES 登记 `prove_cockpit`。
+
+### 真机复验发现并修复的问题（CDP，端口 9333）
+1. **种子未落盘导致首改丢种子**：read 只在客户端给种子，save 从磁盘空舱出发 → 应用纯函数后把种子卡清空落盘。修复：read 空舱回种子并首读落盘；save 空舱以种子为底；C-08 锁死该不变量。
+2. **抽屉模板名没挂到行上**：`meta` 节点建好但未 `row.appendChild(meta)`；抽屉开合只切 `renderDrawer()` 没切 `is-open` 类（空态 CTA 同病）。修复：meta 挂行；加卡/空态 CTA 改走 `render()` 同步抽屉开合类。
+3. **英文下段控/卡片标题仍中文**：段控直接取数据 `v.name`，种子卡写死中文标题。修复：段控按视图 id 映射 `wbView*` 键；种子卡去掉显式标题，渲染时按类型映射 `wbTpl*` 键。
+
+### 验证结果（如实记录）
+| 检查 | 结果 |
+| --- | --- |
+| `prove_cockpit.js` | PASS=31 FAIL=0 |
+| `prove_runtime_parity.js` | PASS=15 FAIL=0 |
+| `prove_runtime_server.js` | PASS=295 FAIL=0 |
+| `prove_copy_contract.js` | PASS=16 FAIL=0，三语键一致，en 无中文 |
+| `audit_style.js cockpit.css` | PASS，0 violation |
+| `eval_wechat.js --all` | EVAL PASS |
+| `harness_audit.js` | PASS=47 FAIL=0 |
+| `check_harness.js` | PASS=128 FAIL=0 |
+| `moon test` | 460/460 通过 |
+| `gate.js --all` | 70/72；未通过两条既有红：`prove_gp96_progress`（缺供应商密钥）、`prove_composer_multiline`（需运行中的 Electron 窗口，环境性红），均与本轮改动无关 |
+| CDP 真机复验 | 重启主进程加载新 IPC；首读种子落盘 `data/desktop/cockpit.json`；总览 4 卡；段控切「追踪」只见 track、「内容」见 decide+metric；编辑态宽度 6→8 落盘且种子卡保留；隐藏 w-learn 离开网格且磁盘 `hidden:true`；抽屉 10 模板，加外链 stub 进入当前视图并显示诚实占位；投资视图空态标题/说明/CTA 正确；暗色卡片/边框/胶囊/里程碑可读；en 段控 Overview/Invest/Content/Track/Lessons、卡标题 Decisions/Track progress/Metric tiles/Lessons，无残留键名。截图 `/tmp/215-cockpit-light.png`、`/tmp/215-cockpit-dark.png`、`/tmp/215-cockpit-en.png`。复验后已把运行期设置恢复为 light / zh-CN。 |
+
+### 产物路径
+`hosts/shared/cockpit_store.js`、`hosts/desktop/ipc/cockpit.js`、`hosts/desktop/features/cockpit.js`、`hosts/desktop/features/cockpit.css`、`scripts/prove_cockpit.js`、`hosts/desktop/preload.js`、`hosts/shared/runtime_server.js`、`hosts/desktop/features/index.js`、`hosts/desktop/index.html`、`hosts/desktop/i18n_dict.js`、`scripts/prove_runtime_parity.js`、`scripts/prove_runtime_server.js`、`scripts/gate.js`；走查报告 A29 行、本日志、`auto-iterate-backlog.md`；截图 `/tmp/215-cockpit-{light,dark,en}.png`。
+
+### 未完成项
+- Phase 1：SourceRegistry 主进程调度（studio/manual/script 真实源 + 详情抽屉 + 数据源健康卡真实态）；现状内容视图卡片为 manual 空态诚实显示。
+- Phase 2：`cockpit.*` Bot 工具 + 「交给 Bot」动作闭环 + 巡检 triggers + 航道结束起草复盘入库。
+- Phase 3：模板包导入导出 + 只读快照分享 + 本地 Agent 分工。
+- 种子航道的 goal/里程碑/budget 仍是示例中文内容，Phase 1 随真实源接入再做本地化；用户自建卡片保留其自填标题。
+- 模型线遗留：214 Phase 1 WorkBuddy/豆包/千问账号型真实授权通道（现仅占位，未授权前界面如实待授权、不进聊天链路）；Phase 2 本地 OpenAI 兼容出口；Phase 3 熔断/冷却/脱敏。
+- 其他遗留：211 A25 对话富内容 Phase 0 装饰器未开工；212 本地 Agent Phase 0（只读探测 + 设置列表）未开工；A18 续（右抽屉模型/广场 + 设置面板头部 Sand 化、`e2e_modal_computed.mjs` 旧断言）；需求状态/动作文案三语化；内容工作台内部卡片 token 对齐；`prove_gp96_progress` 缺密钥红。
+
+### 下一轮建议
+1）Phase 1 真实源适配器：内容视图接 inventory/草稿箱/已发/阅读样本，航道卡接长期事项数据源，详情抽屉与健康卡真实态。
+2）或 A25 对话富内容 Phase 0 装饰器；或本地 Agent Phase 0 只读探测。
+

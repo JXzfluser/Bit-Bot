@@ -1,0 +1,449 @@
+/* features/cockpit.css — 自定义驾驶舱（我的工作台）Phase 0。
+   只使用既有 --ark-* 语义 token；底色层级：外壳 main / 卡片 surface；不堆 !important。 */
+
+#cockpit-modal.cockpit-inline {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--ark-main);
+  color: var(--ark-ink);
+}
+
+body.ark-cockpit-inline #app-rail-studio {
+  background: var(--ark-active);
+  color: var(--ark-ink);
+}
+
+/* ---- 顶栏 ---------------------------------------------------------------- */
+
+.cp-topbar {
+  flex: 0 0 auto;
+  height: 52px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 24px;
+  border-bottom: 1px solid var(--ark-hairline);
+}
+
+.cp-title {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.cp-seg {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 10px;
+  background: var(--ark-hover);
+}
+
+.cp-seg-item {
+  height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ark-ink-2);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.cp-seg-item.is-on {
+  background: var(--ark-surface);
+  color: var(--ark-ink);
+  box-shadow: var(--ark-shadow-bubble);
+}
+
+.cp-top-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cp-icon-btn {
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ark-ink-2);
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.cp-icon-btn:hover { background: var(--ark-hover); }
+
+.cp-btn-ghost,
+.cp-btn-primary,
+.cp-btn-danger {
+  height: 32px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.cp-btn-ghost {
+  padding: 0 14px;
+  background: transparent;
+  border: 1px solid var(--ark-hairline-strong);
+  color: var(--ark-ink);
+}
+
+.cp-btn-primary {
+  padding: 0 16px;
+  border: 0;
+  background: var(--ark-accent);
+  color: var(--accent-ink);
+}
+
+.cp-btn-danger {
+  padding: 0 12px;
+  background: transparent;
+  border: 0;
+  color: var(--ark-bad);
+}
+
+.cp-btn-danger:hover { background: color-mix(in srgb, var(--ark-bad) 10%, transparent); }
+
+/* ---- 内容列 -------------------------------------------------------------- */
+
+.cp-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 26px 32px 36px;
+}
+
+.cp-body > * + * { margin-top: 20px; }
+
+.cp-greeting h2 {
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.cp-greeting-sub {
+  margin-top: 4px;
+  color: var(--ark-ink-2);
+  font-size: 13px;
+}
+
+.cp-capsules {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cp-capsule {
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ark-ink) 4%, transparent);
+  color: var(--ark-ink-2);
+  font-size: 12px;
+}
+
+/* ---- 12 列 bento 网格 ---------------------------------------------------- */
+
+.cp-grid {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  gap: 12px;
+}
+
+.cp-card {
+  grid-column: span var(--span, 6);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--ark-hairline);
+  border-radius: 16px;
+  background: var(--ark-surface);
+  box-shadow: var(--ark-shadow-card);
+}
+
+.cp-card-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.cp-card-icon {
+  width: 24px;
+  height: 24px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--ark-ink) 4%, transparent);
+  flex: 0 0 auto;
+}
+
+.cp-card-title {
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.cp-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+}
+
+.cp-empty-line {
+  padding: 8px 0;
+  color: var(--ark-ink-3);
+  font-size: 12px;
+}
+
+/* ---- 航道卡 -------------------------------------------------------------- */
+
+.cp-track-goal {
+  color: var(--ark-ink-2);
+  font-size: 12px;
+  line-height: 19px;
+}
+
+.cp-milestones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.cp-ms {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ark-ink) 4%, transparent);
+  color: var(--ark-ink-2);
+  font-size: 11px;
+}
+
+.cp-ms-done { color: var(--ark-good); }
+.cp-ms-now {
+  background: color-mix(in srgb, var(--ark-accent) 12%, transparent);
+  color: var(--ark-accent);
+}
+
+.cp-log {
+  display: flex;
+  gap: 8px;
+}
+
+.cp-log-at {
+  width: 44px;
+  flex: 0 0 auto;
+  color: var(--ark-ink-3);
+  font-size: 11.5px;
+}
+
+.cp-log-text {
+  color: var(--ark-ink);
+  font-size: 12.5px;
+  line-height: 19px;
+}
+
+.cp-track-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--ark-hairline);
+}
+
+.cp-foot-item {
+  color: var(--ark-ink-2);
+  font-size: 11.5px;
+}
+
+/* ---- 指标磁贴 ------------------------------------------------------------ */
+
+.cp-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.cp-tile {
+  padding: 10px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--ark-ink) 4%, transparent);
+}
+
+.cp-tile-value {
+  font-size: 16px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.cp-tile-label {
+  margin-top: 2px;
+  color: var(--ark-ink-2);
+  font-size: 11px;
+}
+
+.cp-tile-hint {
+  margin-top: 2px;
+  color: var(--ark-ink-3);
+  font-size: 11px;
+}
+
+/* ---- 决策行 / 经验卡 ------------------------------------------------------ */
+
+.cp-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.cp-row-text {
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.cp-row-pill {
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ark-ink) 4%, transparent);
+  color: var(--ark-ink-2);
+  font-size: 11.5px;
+}
+
+.cp-learn {
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--ark-ink) 4%, transparent);
+}
+
+.cp-learn-text {
+  font-size: 12.5px;
+  line-height: 19px;
+}
+
+.cp-learn-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.cp-tag {
+  padding: 2px 8px;
+  border-radius: 999px;
+  color: var(--ark-ink-2);
+  font-size: 11px;
+}
+
+/* ---- 编辑态 / 空态 -------------------------------------------------------- */
+
+.cp-edit-foot {
+  display: flex;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--ark-hairline);
+}
+
+.cp-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 40px;
+  border: 1px dashed var(--ark-hairline-strong);
+  border-radius: 16px;
+}
+
+.cp-empty-title { font-size: 13.5px; font-weight: 500; }
+.cp-empty-desc { color: var(--ark-ink-2); font-size: 12px; }
+
+/* ---- 加卡抽屉 ------------------------------------------------------------- */
+
+.cp-drawer {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 340px;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--ark-hairline);
+  background: var(--ark-surface);
+  transform: translateX(100%);
+  transition: transform 0.42s var(--ark-ease);
+}
+
+.cp-drawer.is-open { transform: translateX(0); }
+
+.cp-drawer-head {
+  height: 52px;
+  display: flex;
+  align-items: center;
+  padding: 0 20px;
+  border-bottom: 1px solid var(--ark-hairline);
+}
+
+.cp-drawer-title { font-size: 15px; font-weight: 600; }
+
+.cp-drawer-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+}
+
+.cp-tpl {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  border-radius: 12px;
+}
+
+.cp-tpl:hover { background: var(--ark-hover); }
+
+.cp-tpl-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--ark-ink) 4%, transparent);
+  flex: 0 0 auto;
+}
+
+.cp-tpl-meta { flex: 1; }
+.cp-tpl-name { font-size: 13px; font-weight: 500; }
+
+.cp-tpl-add {
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ark-accent) 12%, transparent);
+  color: var(--ark-accent);
+  font-size: 15px;
+  cursor: pointer;
+}
+
+/* ---- 响应式：窄窗退 6 列，超窄单列 ---------------------------------------- */
+
+@media (max-width: 1100px) {
+  .cp-grid { grid-template-columns: repeat(6, 1fr); }
+  .cp-card { grid-column: span 3; }
+  .cp-card[data-span="12"] { grid-column: span 6; }
+}
+
+@media (max-width: 760px) {
+  .cp-grid { grid-template-columns: 1fr; }
+  .cp-card { grid-column: span 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cp-drawer { transition: none; }
+}

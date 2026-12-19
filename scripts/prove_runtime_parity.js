@@ -107,6 +107,8 @@ const BINDINGS = {
   llmModels: "llm.models",
   llmQuota: "llm.quota",
   llmRouter: "llm.router",
+  cockpitRead: "cockpit.read",
+  cockpitSave: "cockpit.save",
   "bots.setPrompt": "bots.setPrompt",
   "bots.setDeliverable": "bots.setDeliverable",
   "routines.list": "routines.list",
