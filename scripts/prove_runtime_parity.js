@@ -176,6 +176,7 @@ const SHELL_ONLY = {
   "badge.set": "Dock/任务栏角标",
   "attachments.pick": "系统文件选择器",
   "pairing.copy": "剪贴板",
+  copyArticleBody: "主进程剪贴板写正文（服务端没有剪贴板，也不回整篇正文）",
   "pairing.code": "本机配对码（要读硬件）",
   onTurnBusy: "busy 事件（走 SSE，不是方法）",
   "ota.check": "自动更新靠 electron-updater + 打包态",

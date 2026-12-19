@@ -100,6 +100,8 @@ for f in agent_loop_ffi.js agent_loop_product_wire.js agent_loop_stream_stub.js 
          wechat_wip.js wechat_reads.js wechat_link.js \
          wechat_draft_box.js wechat_draft_audit.js topic_dedup.js table_import.js \
          team_roster.js goal_store.js routine_store.js routine_log_rotation.js \
+         cu_freefall/host_adapter.js cu_freefall/driver.js cu_freefall/swift_helper.js \
+         cu_freefall/commands.js cu_freefall/events.js cu_freefall/keys.js cu_freefall/safety.js \
          client_core/reducer.js; do
   [[ -f "$ROOT/hosts/shared/$f" ]] || { echo "missing shared file: $f" >&2; exit 1; }
   mkdir -p "$(dirname "$OUT/shared/$f")"
@@ -111,6 +113,10 @@ if [[ -d "$ROOT/hosts/shared/assistant_packs" ]]; then
   mkdir -p "$OUT/shared/assistant_packs"
   cp -R "$ROOT/hosts/shared/assistant_packs/." "$OUT/shared/assistant_packs/"
 fi
+
+# --- Freefall 电脑操控：扁平 Box 也要带上 JS 闭包与预编译 universal helper ---
+mkdir -p "$OUT/shared/cu_freefall/bin"
+cp -f "$ROOT/hosts/shared/cu_freefall/bin/bitbot_cu_mac" "$OUT/shared/cu_freefall/bin/bitbot_cu_mac"
 
 # --- 角色卡：md 在仓库里，包里带同源的 JSON -------------------------------
 # `harness/team/*.md` 不进包（Box 是平铺的一台机器，没有仓库布局）；

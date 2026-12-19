@@ -5924,3 +5924,34 @@ check_harness            128/0
 - 验证：真机 CDP 实测（Electron 窗口 9333）：启动/重新加载自动打开「今天」，标题「该发这一篇了」、事实 6/3/2/1；点主 CTA 进稿子屏选中已进草稿箱的《2 次回滚后，我为什么还留着这版 Skill》，正文 1181 字/22 段/1 图/1 表、4 个动作按钮齐全；草稿箱四段 6/3/2/3 条、已发布段 3 个回填输入；「写下一篇」关闭工作台、切回对话并预填输入框；截图 `/tmp/cs-today2.png`、`/tmp/cs-article.png`、`/tmp/cs-drafts.png`。门禁：`prove_content_workbench` 152/0（含 B112）、`prove_app_identity` 36/0、`prove_desktop_start` 12/0、`prove_architecture_health` 22/1（唯一红项仍是既有 `app_main.js` 25982>25932）、`check_harness` 128/0、`moon test` 460/460。
 - 观察（未改）：本机系统 Chrome 以 `file://` 打开 `prove_app_rail` 时拦截 type=module（`command_center.js` 与 `features/index.js` 都被 CORS 拦），该门禁 7/4，与 Electron 真机无关；属测试启动方式问题。
 - 未完成 / 下一轮（按 replan 174–178）：174 首启无凭证/无内容空状态直接引导配置模型与公众号（当前无 board 时回退原界面）；175 发布闭环（草稿箱→复制→后台说明→回执/阅读回填联动）；176 内容质量闸（四图绑定、审稿拦截回流修改）；177 签名/公证/Release/OTA 真跑 + 隐私协议/反馈；178 3–5 位真实作者「30 分钟发一篇」验证；同时清理既有 `app_main.js` 行数红项。
+
+## 第 174 轮（2026-12-19）：首启配置引导规格与只读审计；收口 Box 打包闭包与输入框探针归属
+- 三行结论：上一轮三屏工作台已落地，但陌生用户首启仍缺“模型 → 公众号 → 第一篇”的空态引导；本轮先把产品状态机、UX/UI 约束和验收口径落成文档，并新增只读审计脚本核对本机配置事实。当前最大阻塞是第 173 轮工作台残留三语契约红项（渲染层文案未走字典），另有既有 `app_main.js` 行数红项；本轮未碰桌面渲染层源码，按边界只推进规格、审计、打包/归属账本与日志。
+- 需求评审（产品视角）：
+  1. **首启两步配置引导（模型 → 公众号）**：用户价值高，决定新用户能否写出第一篇；证据来自 173 backlog P0 与现有 `wx.js doctor` 诚实口径；成本中，需后续接渲染层与既有设置入口；风险是不能新增同步 IPC、不能继续膨胀巨型文件；可验证性用临时数据根 + CDP 夹具复验。
+  2. **发布闭环收口**：用户价值高，决定已排版稿能否进后台与回填阅读；但涉及草稿箱复制、回执、阅读联动，成本中高，留 175。
+  3. **拆分 `app_main.js` 行数红项**：技术债明确，但巨型文件拆分需逐块梳理读取面，风险高，不适合在首启产品轮硬拆。
+- 本轮任务拆分：
+  - 目标：定义首启 `setup-model / setup-channel / empty-content / ready` 四态；产出 UX/UI 规格；用脚本只读读取模型、公众号与稿件事实，不写配置、不联网、不回显密钥。
+  - 输入：`harness/reports/auto-iterate-log.md`、`auto-iterate-backlog.md`、`harness/facts.md`、`harness/decisions.md`、`docs/ROADMAP.md`、`README.mbt.md`、`docs/product/product-replan-2026-12.md`、ADR 0016。
+  - 输出：`docs/product/first-run-setup-spec.md`、`scripts/first_run_setup_audit.js`、`harness/reports/2026-12-19-first-run-setup-audit.json`。
+  - 验收：审计能区分模型缺项、公众号缺项、无稿件与就绪；规格覆盖空态卡片、主按钮、隐私诚实、响应式与 ADR 0016 边界；后续 174b 用临时数据根复验 AR-01~AR-06。
+- 具体改动：
+  1. `docs/product/first-run-setup-spec.md`（新）：首启状态机、模型/公众号/无内容三段流程、单主按钮与渐进披露 UI 约束、文案白话与密钥隐私边界、复用既有真实接口清单、AR-01~AR-06 验收标准；明确 Freefall 不进首启卖点，不引入 Python 运行时。
+  2. `scripts/first_run_setup_audit.js`（新）：只读读取 `data/llm/active.json`、`.env.local`、`data/desktop/connections.json`、`connection-secrets.json` 与 `wechat_pipeline` 稿件清单；输出模型 profile/缺项、公众号 appid/secret/dry_run、稿件分组、当前状态、缺口与验收清单；支持 `--json` 与 `--data-root`。
+  3. `harness/reports/2026-12-19-first-run-setup-audit.json`（新）：本机审计证据。实测状态 `ready`；模型来源 `active.json`（deepseek / deepseek-v4-pro，key 在场）；公众号来源 `connections.json`（appid/secret 在场，`dry_run=false`）；稿件 16 篇：草稿箱 6、本机已排版 3、缺件 1、还在写 1、已发布 3、移除 2；无配置缺口。空数据根夹具复跑时进入 `setup-channel` 并列出公众号缺 appid/secret 与无稿件缺口。
+  4. `scripts/pack-box.sh`：补齐 Box 扁平包所需 Freefall JS 闭包（`host_adapter/driver/swift_helper/commands/events/keys/safety`）与预编译 universal helper `bin/bitbot_cu_mac`；修复此前 `host_ffi.js → ./cu_freefall/host_adapter.js` 在包内指不到文件的死簇。
+  5. `scripts/prove_runtime_parity.js`：把 `copyArticleBody` 明确归壳为主进程剪贴板写正文（服务端无剪贴板、也不回整篇正文），消除“归属不清”调用。
+  6. `scripts/prove_composer_multiline.js`：真机验收输入框前先收起第 173 轮自动打开的工作台，避免遮罩拦截点击；不改输入框提交/换行逻辑。
+- 验证：
+  - `node scripts/eval_wechat.js --all`：EVAL PASS；public 20/20、heldback 5/5。
+  - `node scripts/harness_audit.js`：PASS=47 FAIL=0。
+  - `node scripts/check_harness.js`：PASS=128 FAIL=0。
+  - `PATH="$HOME/.moon/bin:$PATH" node scripts/gate.js --all`：最终 67/69 通过；第一轮剩余 `prove_copy_contract`、`prove_stage_artifact_contract`；逐条复跑后 `prove_runtime_parity` 15/0、`prove_composer_multiline` 7/0、`prove_box_pack_list` 25/25；`prove_stage_artifact_contract` 单独复跑 109/0，首跑 108/1 表现为非确定性波动，下轮继续观察。
+  - `PATH="$HOME/.moon/bin:$PATH" moon test`：460/460 通过。
+  - `prove_architecture_health`：22/1；唯一红项仍是既有 `hosts/desktop/app_main.js` 25982 > 25932，本轮未碰。`prove_app_identity` 36/0；`prove_desktop_start` 12/0。
+- 未完成 / 失败如实记录：
+  - `prove_copy_contract` 仍红：CC-01 检出 `content_studio.js` 硬编码中文可见文案（“今天写下一篇”“复制中…”“记账中…”）；CC-04 左轨 `#app-rail-studio` 的 `title` 缺 `data-i18n-title`；CC-10 左轨 `<span>工作台</span>` 缺 `data-i18n`。这些属于 173 轮渲染层三语债务，已进 backlog，174b 前必须修回绿。
+  - 桌面端首启空态、两步配置卡片、无稿件空态尚未接真实 UI；本轮只有规格与只读审计，不能宣称新用户已可完成首启配置。
+  - 既有 `app_main.js` 行数超基线未拆；Box 包只补了 JS 闭包与 helper，Freefall 在 Box/无头环境的权限与真机可用性仍需单独验证。
+- 下一轮建议：174b 先修三语契约红项（字典键、静态 title/span、工作台状态文案），再接首启四态 UI；用临时空数据根夹具复验模型缺失、公众号缺失、无稿件、就绪四条路径；之后进入 175 发布闭环与回执/阅读回填联动。
