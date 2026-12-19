@@ -17,6 +17,8 @@
   if (window.__bitbotArkShellNav) return;
 
   var NAV_ID = "ark-sb-nav";
+  var DOCK_ID = "ark-nav-dock";
+  var WS_ID = "ark-ws-nav";
 
   /* 顺序对齐 BotArk 侧栏「去处 → 工作台 → 列表」：工作台行（#ark-ws-nav）在最上，这里接四个去处。 */
   var SOURCES = [
@@ -68,6 +70,33 @@
     return b;
   }
 
+  /* 第 206 轮：5 个去处（工作台 / 对话 / 指挥台 / 需求台 / 连接应用）从 5 条大字导航行
+     收成侧栏顶一条 32px 图标段控（#ark-nav-dock）——文字收进 tooltip 与 aria-label，
+     把首屏高度还给「最近对话 / 群聊协作 / Bot」列表。
+     结构：nav#ark-nav-dock > #ark-ws-nav + nav#ark-sb-nav（4 行）。
+     不动任何原按钮与监听：点击仍代理原按钮 .click()。 */
+  function ensureDock() {
+    var agents = document.getElementById("agents");
+    if (!agents) return null;
+    var dock = document.getElementById(DOCK_ID);
+    if (!dock) {
+      dock = document.createElement("nav");
+      dock.id = DOCK_ID;
+      dock.className = "ark-dock";
+      var rail = document.getElementById("app-rail");
+      if (rail) {
+        var al = rail.getAttribute("aria-label");
+        if (al) dock.setAttribute("aria-label", al);
+      }
+      var top = agents.querySelector(".v16-sb-top");
+      if (top && top.parentNode === agents) top.insertAdjacentElement("afterend", dock);
+      else agents.insertBefore(dock, agents.firstChild);
+    }
+    var ws = document.getElementById(WS_ID);
+    if (ws && ws.parentNode !== dock) dock.insertBefore(ws, dock.firstChild);
+    return dock;
+  }
+
   function ensureNav() {
     var agents = document.getElementById("agents");
     if (!agents) return null;
@@ -88,11 +117,11 @@
       if (src) nav.appendChild(buildRow(src));
     }
     if (!nav.children.length) return null;
-    var ws = document.getElementById("ark-ws-nav");
-    if (ws && ws.parentNode === agents) ws.insertAdjacentElement("afterend", nav);
+    var dock = ensureDock();
+    if (dock) dock.appendChild(nav);
     else {
-      var recent = document.getElementById("sb-recent-sessions");
-      if (recent && recent.parentNode === agents) agents.insertBefore(nav, recent);
+      var ws = document.getElementById(WS_ID);
+      if (ws && ws.parentNode === agents) ws.insertAdjacentElement("afterend", nav);
       else agents.insertBefore(nav, agents.firstChild);
     }
     return nav;
@@ -112,6 +141,14 @@
       if (on) row.setAttribute("aria-current", "page");
       else row.removeAttribute("aria-current");
       row.disabled = !!src.disabled;
+      /* 图标模式下文字是 tooltip：语言切换后从源按钮的 label 回填，避免停在旧语言。 */
+      var lab = labelOf(src);
+      if (lab.text) {
+        var labEl = row.querySelector(".ark-sb-nav-label");
+        if (labEl && labEl.textContent !== lab.text) labEl.textContent = lab.text;
+        if (row.title !== lab.text) row.title = lab.text;
+        if (row.getAttribute("aria-label") !== lab.text) row.setAttribute("aria-label", lab.text);
+      }
       if (srcKey === "app-rail-command") {
         var real = document.getElementById("cmd-nav-badge");
         var mine = row.querySelector(".ark-sb-nav-badge");
@@ -125,13 +162,16 @@
   }
 
   function boot() {
+    ensureDock();
     ensureNav();
+    ensureDock();
     sync();
   }
 
   boot();
   setInterval(function () {
     if (!document.getElementById(NAV_ID)) ensureNav();
+    ensureDock();
     sync();
   }, 800);
   document.addEventListener("click", function (ev) {

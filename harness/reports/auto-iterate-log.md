@@ -7343,3 +7343,65 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 2）A17 剩余：窄窗（<900px）侧栏收起、`prove_app_rail` 更新为新单栏 `#ark-sb-nav`。
 3）A6 编辑资料/删除入口：用 feature 钩子桥接 InfoPanel → `openBotEditForm`/`openBotDeleteDialog`，不增长 `app_main.js`。
 4）A16 剩余：真实长对话逐类复验（article-card / 失败卡 / reactions / 表格代码块）。
+
+## 2026-12-19 第 206 轮
+
+**三行结论**
+- 上一轮完成情况：第 205 轮已提交 `e47d71dc`（A18 弹窗统一 BotArk Sand Dialog + 4 个无头弹窗补 × 与 Esc + 新建 Bot 标题 i18n 修正）；gate 69/70（唯一红 `prove_gp96_progress` 缺供应商密钥）。
+- 当前最大阻塞：用户本轮直接指出的两处体验硬伤 —— 左侧栏 5 条大字去处导航占掉首屏半屏、底栏「设置与账号」大字行 + 群聊头像像空框里一个点；输入区「联网搜索」一直显示关（冷启动水合只改了 aria-pressed，没同步 `.cm-state`/aria-checked）。
+- 本轮目标（A19 + A20）：左侧栏去处收成一条 32px 图标段控（Doubao/BotArk 分段控件配方，文字收进 tooltip 与读屏）、底栏只留图标、群聊头像改 32 圆；联网搜索开关搬回输入条做 28px 图标钮并修状态同步，开/关一眼可见。
+
+### 盘点（证据）
+- `git HEAD = e47d71dc`；工作区并行改动仍在（`data/**`、`hosts/desktop/app_main.js`、`i18n_dict.js`、`hosts/shared/*`、`scripts/*`、`site/**`、`model_center.js/.css` 及 `features/index.js`/`index.html` 中并行加的行、`botark-theme.css` 已提交）——本轮只 stage 本轮文件与 hunk。
+- CDP 现状（第 206 轮开始前，截图 `/tmp/bitbot-206-now.png`）：`#agents` 子节点顺序 = `.v16-sb-top`(54) → `#ark-ws-nav`(36, y=56) → `#ark-sb-nav`(4 行, y=98 h=150) → `#sb-recent-sessions`(y=256) → `#sb-bots-rooms`(y=445) → `#ark-sb-footer`(y=803)；5 条去处共占 186px；群聊头像 `32×32 圆角 12px 浅灰底 + 13.25px 小色块（圆角 8px）`；底栏 `#ark-sb-settings` 宽 187（品牌标 + 「设置与账号」 + 齿轮）+ 手机 + 星标。
+- 联网搜索现状：`settings.search_default === true`、`#web-search-toggle` 的 `aria-pressed="true"`，但 `aria-checked="false"`、`.cm-state` 文本「关」——根因是 `app_main.js` `wireComposerControls` 水合同步里只写 `aria-pressed`，而把 `.cm-state`/`aria-checked` 对齐的 sync 闭包写在后面另一个 IIFE（`wireComposerMorePop`）里，冷启动时不会执行。且该开关第 113 轮被移进 `#cm-more-pop`，`ui_ref_shell.css` 里为它备好的「工具条图标钮」规则（28px 圆钮 / 开着浅底 + 右下 5px 实心点 / `.cm-state` 压成读屏）悬空未生效。
+- BotArk 对照：`references/components.md` 分段控件（`--ark-hover` 胶囊槽 p2 + 选中块 `--ark-surface` + float 阴影）；`sidebar/Sidebar.tsx` 底栏全是 32px 圆形 IconButton，无文字行。
+
+### 需求评审（产品经理视角，按 用户价值 / 证据强度 / 成本 / 风险 / 可验证性）
+- 候选 A（选中，A19）：左侧栏去处图标段控 + 底栏图标化 + 群聊头像圆。价值高（用户原话「左侧布局奇怪」「能简洁就用图标」「像豆包那样收进对话」；首屏竖向空间还给对话列表）；证据强（用户截图 + CDP 实测高度/头像几何）；成本低（改 `botark_shell_nav.js/.css` 两个文件 + CSS 覆写）；风险低（原按钮/原监听/原 id 一个不动，点击仍代理 `.click()`，活跃态与角标继续从原按钮同步）；可验证强（CDP 矩形/active/角标 + 明暗截图）。
+- 候选 B（选中，A20）：联网搜索开关状态修复 + 搬回输入条做图标钮。价值高（「为什么一直显示关」+ 高频功能一眼可见）；证据强（`search_default=true` 与 UI 显示「关」不一致实测）；成本低（新增 `botark_composer.js` + `.css` 两个独立 feature，不碰 `app_main.js`/`index.html` 的既有按钮）；风险低（原 click 监听与 `settings.search_default` 持久位沿用，搬回 `.cm-bar` 复活现成样式，仅补一条隐藏文字标签规则）；可验证强（开→关→开三态 aria/文本/持久值 + 背景色 + 明暗截图）。
+- 候选 C（未选）：三列壳/对话区进一步豆包化（把工作台/需求台做成对话内卡片）——范围大，需先定交互规格；A18 剩余的右抽屉/设置头；A17 窄窗折叠与 `prove_app_rail`。
+
+### 任务拆分与改动
+- `hosts/desktop/features/botark_shell_nav.js`：
+  - 新增 `#ark-nav-dock`（nav，插在 `.v16-sb-top` 之后），把既有 `#ark-ws-nav` 与 `#ark-sb-nav`（4 行）一起装进 dock；`ensureDock()` 每次 sync 兜住被并行代码挪走的情况。
+  - `sync()` 增加：从源按钮回填 label 文本到隐藏的 `.ark-*-label` 与 `title`/`aria-label`（语言切换后 tooltip 不残留旧语言）；其余 active/badge/disabled 逻辑不变。
+- `hosts/desktop/features/botark_shell_nav.css` 追加 §6–§8：
+  - §6 图标段控：`#ark-nav-dock` = `--ark-hover` 槽、圆角 14、padding 2、margin `2px 10px 8px`；5 个按钮 32 高、圆角 11、等分（工作台 flex 1 : `#ark-sb-nav` flex 4，实测每格 51/49/49/49/49）；默认 `--ark-ink-2`，hover `--ark-active`，选中 `--ark-surface` + `--ark-shadow-bubble`，按压 `scale:.96`，`:focus-visible` accent 描边；图标 17px；`.ark-nav-label`/`.ark-sb-nav-label` 1px 视觉隐藏（i18n 与读屏保留）；角标改绝对定位右上 15px 小胶囊（accent 底 + `--ark-main` 字 + 1.5px 槽色描边）；`body.ark-studio-inline` 时工作台同样用选中块。
+  - §7 群聊头像：`.sess-avatar.v16-room-mosaic` 改 32px 实心圆（`--av` 底 + 0.5px inset hairline），隐藏 13px 小色块。
+  - §8 底栏：`#ark-sb-settings` 收成 32px 圆钮（隐藏品牌标与「设置与账号」文字，保留齿轮图标 + title），`margin-right:auto` 顶左，手机/引导圆钮靠右。
+- `hosts/desktop/features/botark_composer.js`（新，114 行）：把 `#web-search-toggle` 从 `#cm-more-pop` 搬回 `#composer .cm-bar`（`#cm-more-btn` 左边），去掉 `cm-more-item`，`role="switch"`；`sync()` 把 `aria-pressed` 镜像到 `aria-checked`、`.cm-state` 文案（`data-i18n="toggleOn|toggleOff"` + 词典三语，覆盖 `app_main` 点击时写死的中文「开/关」）、`.is-on` class；`MutationObserver(aria-pressed)` + 点击后延时二次同步 + 800ms 兜底轮询；导出 `window.__bitbotArkComposer = { sync, mount }`。不改 `app_main.js` 任何代码。
+- `hosts/desktop/features/botark_composer.css`（新，22 行）：工具条下 `#web-search-toggle` 的「联网搜索」文字标签压成 1px 读屏可见，只留 17px 地球图标；其余（28×28 圆钮、开着浅底 + 右下 5px 实心点）直接复用 `ui_ref_shell.css` 既有 `#composer .cm-bar > .cm-btn` / `> #web-search-toggle[aria-pressed="true"]` 配方。
+- `hosts/desktop/features/index.js`：在 `botark_shell_nav.js` 后加 `import "./botark_composer.js";`。
+- `hosts/desktop/index.html`：`botark_shell_nav.css?v=20261219b → e`、新增 `<link ... botark_composer.css?v=20261219a>`（紧随 shell_nav.css）、`features/index.js?v=` 工作区 `20261220a → 20261220b`（工作区里并行会话加的 `model_center.css`/`model_center.js` 与本轮无关，提交时 hunk 级剔除）。
+- 未改 `app_main.js`、`i18n_dict.js`、`main.js`、`preload.js`、`ui_ref_shell.css`。
+
+### 验证结果（如实记录）
+| 检查 | 结果 |
+| --- | --- |
+| `audit_style.js`（`botark_shell_nav.css`、`botark_composer.css`、`botark_dialogs.css`、`botark-theme.css`、`botark_chat_rows.css`） | PASS×5，0 违规 |
+| `node --check`（`botark_shell_nav.js`、`botark_composer.js`） | OK / OK |
+| `eval_wechat.js --all` / `harness_audit.js` / `check_harness.js` | EVAL PASS / PASS=47 FAIL=0 / PASS=128 FAIL=0（`/tmp/eval206.log`、`/tmp/harness_audit206.log`、`/tmp/check_harness206.log`） |
+| `moon test`（PATH 带 `$HOME/.moon/bin`） | 460/460（`/tmp/moon_test206.log`） |
+| `gate.js --all`（PATH 带 `$HOME/.moon/bin`） | 69/70；唯一红：既有 `prove_gp96_progress`（缺供应商密钥，30 过/6 失，非本轮）（`/tmp/gate206.log`） |
+| CDP 侧栏 dock | `#ark-nav-dock` x=10 y=56 259×36；5 个按钮 x=12/65/116/167/218，宽 51/49/49/49/49，高 32；`title`/`aria-label` = 工作台/对话/指挥台/需求台/连接应用；对话 `is-active` + `aria-current=page`；工作台角标 15×15 位于 dock 内 x=48 y=58（不再跑到侧栏右上角）；点「需求台」行 → 行 `is-active` + 源按钮 `aria-current=page`，点回「对话」行恢复 active |
+| CDP 侧栏列表/底栏 | 首屏「最近对话」y 从 256 上移到 102（腾出 154px）；群聊头像 32×32、`border-radius 999px`、底色 rgb(68,30,143)（不再是灰底小色块）；`#ark-sb-settings` 32×32 圆钮（x=10 y=816），文字标签 1px |
+| CDP 联网搜索开关 | 重载后（`search_default=true`）：位于 `.cm-bar`、28×28 @ (947,806)、`aria-pressed=true`、`aria-checked=true`、`role=switch`、`.cm-state` 文本「开」`data-i18n=toggleOn`、背景 rgba(28,28,28,.09)（开着态）；文字标签 1×1 |
+| CDP 开关三态 | 点击 → `aria-pressed=false`、`aria-checked=false`、`.cm-state`「关」`data-i18n=toggleOff`、背景透明、`settings.search_default=false`；再点 → 回 `true/开/rgba(28,28,28,.09)`、`search_default=true`（测试后已还原为开） |
+| CDP 暗色 | `force-dark`：dock 槽 rgba(255,255,255,.06)、选中块 rgb(31,31,31)、开关开着底 rgba(255,255,255,.11)；切回 light（`force-light`），`#text` 已清空 |
+| 截图 | `/tmp/bitbot-206-now.png`（改造前）、`/tmp/bitbot-206-after.png`（浅色，侧栏段控 + 底栏图标 + 输入条地球开关）、`/tmp/bitbot-206-dark.png`（暗色） |
+
+### 产物路径
+`hosts/desktop/features/botark_shell_nav.js`、`hosts/desktop/features/botark_shell_nav.css`、`hosts/desktop/features/botark_composer.js`（新）、`hosts/desktop/features/botark_composer.css`（新）、`hosts/desktop/features/index.js`、`hosts/desktop/index.html`；`harness/reports/2026-12-19-botark-ux-audit-r197.md`（A19/A20 行）、本日志、`auto-iterate-backlog.md`；截图 `/tmp/bitbot-206-now.png`、`/tmp/bitbot-206-after.png`、`/tmp/bitbot-206-dark.png`；日志 `/tmp/eval206.log`、`/tmp/harness_audit206.log`、`/tmp/check_harness206.log`、`/tmp/moon_test206.log`、`/tmp/gate206.log`。
+
+### 未完成项
+- 用户问的「是否可以整合到对话框（像豆包那样）」：本轮只做到「侧栏顶部图标段控 + 首屏还给对话列表 + 底栏/输入条图标化」；把工作台 / 指挥台 / 需求台 / 连接应用进一步做成**对话内卡片或对话头切换**（豆包式单对话壳）属于交互架构改动，本轮未做，需先定规格（见 backlog）。
+- 侧栏宽度仍是固定 280，没有可收起到 68 的折叠钮（BotArk 有 Collapse sidebar）；窄窗（<900px）未处理；侧栏「最近对话」同名 4 行（「闸口一：选题 闸口二：成稿 闸口三：」）是内容数据问题，未动。
+- 输入条其它可图标化的项：模型胶囊仍显示「Agnes AI · 2.5-flash」长文字；`#turn-cancel` 仍是「取消」文字按钮；语音按钮图标保持。未改。
+- `.cm-more-pop` 里已没有联网搜索项，弹层高度与分组标题「更多」下只剩「提成需求」一项，视觉略空，未调整；`#cm-more-btn` 的 title 仍写「附件与更多（上传 / 截图 / 提需求 / 联网）」字样，文案未改（属 i18n 字典项 `composerTitleMore`，未动）。
+- A18 剩余（右抽屉/设置面板头部/其余居中弹窗逐个验收/e2e_modal_computed 旧断言）；A17 剩余（窄窗、`prove_app_rail` 更新）；A6、A14、A16 剩余；`prove_gp96_progress` 门禁红（缺密钥）。
+
+### 下一轮建议
+1）按用户「豆包式对话壳」诉求，评一个交互方案：把「工作台/指挥台/需求台/连接应用」从侧栏顶段控改为对话头/输入条旁的轻入口（或保留段控 + 支持收起到 68px 图标栏），先出规格再实现。
+2）A20 续：模型胶囊精简（只留模型名或「模型 ∨」图标化）、`#turn-cancel` 与 `#cm-more-btn` title 文案去掉「联网」字样（需同步三语字典）。
+3）A18 续：右抽屉（模型中心/广场）与设置面板头部 Sand 化 + `e2e_modal_computed.mjs` 断言更新。
