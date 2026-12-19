@@ -499,6 +499,40 @@
     health.appendChild(hlist);
     wrap.appendChild(health);
 
+    /* 第 188 轮：BotArk ArtifactsGallery 直译 —— 产物画廊（草稿/排版/已发的稿子卡片）。
+       数据源与稿子屏同源 `state.inv.items`，不新增接口；点卡片进稿子详情。 */
+    const arts = (state.inv && state.inv.items || []).filter((x) => x.state !== "removed").slice(0, 6);
+    const gal = el("section", "cs-canvas-card ark-gallery");
+    gal.id = "ark-gallery";
+    const gh = el("div", "cs-canvas-head");
+    gh.appendChild(el("span", "cs-canvas-title", "产物"));
+    gh.appendChild(el("span", "cs-canvas-count", String(arts.length)));
+    gal.appendChild(gh);
+    if (!arts.length) {
+      gal.appendChild(el("div", "cs-canvas-empty", "还没有产物。写下一篇后，稿子和配图会收进这里。"));
+    } else {
+      const grid = el("div", "ark-gallery-grid");
+      for (const art of arts) {
+        const card = el("button", "ark-art-card");
+        card.type = "button";
+        card.dataset.articleId = art.id;
+        const main = el("div", "ark-art-card-main");
+        main.appendChild(el("div", "ark-art-card-title", art.title));
+        main.appendChild(el("div", "ark-art-card-meta", art.detail || stageLabel(art)));
+        card.appendChild(main);
+        card.appendChild(el("span", "cs-chip cs-chip-" + (art.state || "writing"), stageLabel(art)));
+        card.addEventListener("click", () => {
+          state.selectedId = String(art.id || "");
+          state.tab = "articles";
+          render();
+          loadArticleDetail(state.selectedId);
+        });
+        grid.appendChild(card);
+      }
+      gal.appendChild(grid);
+    }
+    wrap.appendChild(gal);
+
     /* 第 185 轮：BotArk WorkspaceCanvas 直译 —— 「需要你拍板 / Bot 正在做」两张卡。
        数据只读 board.need_you / board.bot_doing（与草稿箱同源），不新增接口、不造假数据。 */
     const needYou = Array.isArray(board.need_you) ? board.need_you : [];

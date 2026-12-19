@@ -6475,3 +6475,42 @@ check_harness            128/0
 - **产物路径**：`hosts/desktop/features/botark_sidebar.js`、`botark_sidebar.css`、`hosts/desktop/features/content_studio.js`、`features/index.js`、`hosts/desktop/index.html`、`/tmp/bitbot-187.png`、本日志、`auto-iterate-backlog.md`。
 - **未完成项**：Artifacts 画廊、Onboarding 引导、设置分段（BotArk Settings）与移动端四视图/扫码配对仍未落；`content_studio.css` 26 处裸色值；`prove_app_rail` 7/4（既有，未在 gate 清单）与 `prove_gp96_progress` 密钥依赖、AH-05 `app_main.js`。
 - **下一轮建议**：1）补 Artifacts 画廊卡（读草稿箱/已发稿配图）或 Onboarding 首启引导卡；2）重启桌面复验 18765/18768 移动端；3）收敛 `content_studio.css` 裸色值；4）查清 `prove_app_rail` 既有红项是否值得修。
+
+
+## 第 188 轮（2026-12-19）：BotArk ArtifactsGallery 产物画廊上 Today 屏
+
+**三行结论**
+- 上一轮（187）：侧栏「工作台」导航行+徽标、左轨紧凑圆钮、QuickBrief 一句话下达、账号健康卡已落地并提交 `104c85ae`。
+- 当前最大阻塞：Today 屏只有「需要你拍板 / Bot 正在做」两卡，已产出的稿子（草稿箱/本机排版/已发）没有一个集中可点的产物入口，用户要进「稿子」tab 才看得见；BotArk `ArtifactsGallery.tsx` 的产物网格尚未复刻。
+- 本轮目标：直译 BotArk `ArtifactsGallery` → Today 屏「产物」画廊卡：复用稿子屏同源 `state.inv.items` 真实数据，最多 6 张卡片，标题+状态徽标+元信息，点击进稿子详情；空态诚实提示；样式走 `botark-design` Skill token 与 audit。
+
+### 产品判断（需求评审）
+- 候选 A：ArtifactsGallery 产物画廊卡。用户价值高（北极星闭环里「待发/已发」产物要看得见、点得开）；证据强（`pendingInventory(board)` 真实稿件、`loadArticleDetail` 既有链路）；成本低（复用既有 inv/detail 加载，不新增接口）；风险低（只在 Today 屏加只读网格，不改既有稿子屏）；可验证性强（CDP 数卡片/徽标/点击跳转 + 门禁）。
+- 候选 B：Onboarding 首启引导卡。价值中，但当前首启 readiness 审计已有静态接线（B117），引导文案可等首启链路再验。
+- 候选 C：`content_studio.css` 26 处裸色值收敛。技术债，但纯机械替换，视觉回归风险高于收益，留 later。
+- 结论：选 A。验收标准：画廊存在且计数=可见稿件数；卡片带真实状态徽标；点击卡片跳到稿子 tab 且选中对应稿、详情有正文；空态显示诚实文案；新增 CSS 0 违规，既有基线不增长。
+
+### 任务拆分与改动
+- `hosts/desktop/features/content_studio.js`：`renderToday()` 在健康卡后追加 `#ark-gallery` 段；数据源 `state.inv.items`（剔除 `removed`，截 6 条）；卡片 `button.ark-art-card`（标题两行钳制、元信息单行省略、`cs-chip cs-chip-<state>` 复用既有徽标色）；点击 → `state.selectedId` + `state.tab="articles"` + `render()` + `loadArticleDetail(id)`，与稿子屏同链路；空态文案「还没有产物。写下一篇后，稿子和配图会收进这里。」
+- `hosts/desktop/features/botark_sidebar.css`：追加 `.ark-gallery-grid`（2 列，≥1100px 3 列）、`.ark-art-card`（hairline 边、12px 圆角、`--ark-main` 底、hover `--ark-hover`）、标题/元信息排版；全部用 `--ark-*` token，无裸色值。
+- `hosts/desktop/index.html`：`botark_sidebar.css` 版本号 `c→d`（避免 Chromium 缓存）。
+
+### 验证结果（如实记录）
+| 门禁 / 检查 | 结果 |
+| --- | --- |
+| `audit_style.js` botark_sidebar / botark-theme / command_palette | 均 PASS 0；`content_studio.css` 既有 26 基线未增长 |
+| `eval_wechat --all` / `harness_audit` / `check_harness` | EVAL PASS / 47/0 / 128/0 |
+| `moon test` | 460/460 |
+| `gate.js --all` | 68/69（唯一失败既有 `prove_gp96_progress`，缺供应商密钥，与本轮无关） |
+| `prove_content_workbench` / `prove_copy_contract` / `prove_architecture_health` | 157/0 / 16/0 / 22/1（既有 AH-05 `app_main.js` 超基线，未碰该文件） |
+| CDP 9333 真机（`location.reload()` 后） | `#ark-gallery` 存在、计数 `6`、6 张卡片；标题为真实稿件，徽标分别为「本机已排版/已进微信草稿箱」；截图 `/tmp/bitbot-188.png` |
+| 交互回归（CDP） | 点首张卡片 → 稿子列表 `.cs-art-row.is-active` 主键与卡片一致（`20261216-一个人用-AI-做出小产品-我踩了-4-个坑`），`#cs-article-detail` 详情有正文；跳转链路复用 `loadArticleDetail` |
+
+### 产物路径
+`hosts/desktop/features/content_studio.js`、`hosts/desktop/features/botark_sidebar.css`、`hosts/desktop/index.html`、`/tmp/bitbot-188.png`、本日志、`auto-iterate-backlog.md`。
+
+### 未完成项
+Onboarding 首启引导、设置分段（Settings & accounts）、命令面板消息命中高亮取证；rail 与侧栏完整合并（工作区标题/底部账号行/移动同步入口）；移动端四视图/扫码配对；`content_studio.css` 26 处裸色值；18765/18768 移动端在线复验；`prove_app_rail` 7/4 既有红项与 AH-05。
+
+### 下一轮建议
+1）Onboarding 首启引导卡（对照 `/tmp/botark/src/renderer/src/components/onboarding/OnboardingGuide.tsx`，读 readiness 真实状态出下一步）；2）侧栏底部「设置与账号」行 + 工作区标题行，推进 rail/侧栏合并；3）重启桌面复验 18765/18768 移动端；4）视情况查清 `prove_app_rail` 既有 7/4。
