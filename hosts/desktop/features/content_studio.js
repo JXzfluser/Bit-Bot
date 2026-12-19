@@ -453,6 +453,52 @@
     hero.appendChild(facts);
     wrap.appendChild(hero);
 
+    /* 第 187 轮：BotArk WorkspaceCanvas QuickBriefComposer 直译 —— 一句话交给 Bot。
+       提交后回到对话，把这句话填进既有输入条并点发送（复用同一条真实链路）。 */
+    const qb = el("section", "ark-quickbrief");
+    qb.id = "ark-quickbrief";
+    const qf = el("form", "ark-quickbrief-form");
+    const qi = el("input", "ark-quickbrief-input");
+    qi.type = "text";
+    qi.placeholder = "一句话交给 Bot：今天想写什么？";
+    qi.setAttribute("aria-label", "一句话交给 Bot");
+    const qgo = el("button", "ark-quickbrief-go", "交给 Bot");
+    qgo.type = "submit";
+    qf.appendChild(qi);
+    qf.appendChild(qgo);
+    qb.appendChild(qf);
+    qb.appendChild(el("div", "ark-quickbrief-hint", "写清楚主题和读者，Bot 去选题、写稿、排版；写不好它会自己退回重来。"));
+    qf.addEventListener("submit", (ev) => {
+      ev.preventDefault();
+      const brief = String(qi.value || "").trim() || "帮我挑一个今天最值得写的选题并写下一篇公众号";
+      submitQuickBrief(brief);
+    });
+    wrap.appendChild(qb);
+
+    /* 第 187 轮：BotArk AccountsHealthCard 直译 —— 账号健康（只读 readiness.raw，不新增接口）。 */
+    const raw = (state.readiness && state.readiness.raw) || {};
+    const llm = raw.llm || {};
+    const wxc = (raw.wx && raw.wx.config) || {};
+    const health = el("section", "cs-canvas-card ark-health");
+    health.id = "ark-health";
+    const hh = el("div", "cs-canvas-head");
+    hh.appendChild(el("span", "cs-canvas-title ark-health-title", "账号健康"));
+    health.appendChild(hh);
+    const hlist = el("div", "ark-health-list");
+    const hrow = (name, ok, detail) => {
+      const r = el("div", "ark-health-row" + (ok ? " is-ok" : " is-warn"));
+      r.appendChild(el("span", "ark-health-dot"));
+      r.appendChild(el("span", "ark-health-name", name));
+      r.appendChild(el("span", "ark-health-detail", detail));
+      hlist.appendChild(r);
+    };
+    const llmOk = Boolean(llm.ok !== false && llm.key_configured && llm.model);
+    hrow("模型", llmOk, llmOk ? [(llm.provider_id || ""), llm.model].filter(Boolean).join(" · ") : "还没配好模型，写稿前先去设置里填上");
+    const wxOk = Boolean(wxc.appid_set && wxc.secret_set);
+    hrow("公众号", wxOk, wxOk ? (wxc.dry_run ? "已配置 · 干跑模式（不会真发）" : "已配置 · 可进草稿箱") : "还没配公众号，进草稿箱前先连上");
+    health.appendChild(hlist);
+    wrap.appendChild(health);
+
     /* 第 185 轮：BotArk WorkspaceCanvas 直译 —— 「需要你拍板 / Bot 正在做」两张卡。
        数据只读 board.need_you / board.bot_doing（与草稿箱同源），不新增接口、不造假数据。 */
     const needYou = Array.isArray(board.need_you) ? board.need_you : [];
@@ -572,6 +618,24 @@
     how.appendChild(ol);
     wrap.appendChild(how);
     body.appendChild(wrap);
+  }
+
+  function submitQuickBrief(brief) {
+    const text = "帮我写下一篇公众号：" + String(brief || "").trim();
+    close();
+    try {
+      const chat = document.querySelector('#app-rail .app-rail-item[data-app-domain="chat"]');
+      if (chat) chat.click();
+    } catch (_) { /* ignore */ }
+    setTimeout(() => {
+      const box = document.querySelector("#composer #text");
+      if (!box) return;
+      box.value = text;
+      try { box.dispatchEvent(new Event("input", { bubbles: true })); } catch (_) { /* ignore */ }
+      try { box.focus(); box.setSelectionRange(box.value.length, box.value.length); } catch (_) { /* ignore */ }
+      const send = document.querySelector("#composer #send");
+      if (send) send.click();
+    }, 160);
   }
 
   function startWriting() {

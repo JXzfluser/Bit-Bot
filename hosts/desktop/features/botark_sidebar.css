@@ -1,0 +1,140 @@
+/* 第 187 轮：BotArk Sidebar 融合 —— 侧栏「工作台」导航行 + 左轨收成 BotArk 紧凑图标栏。
+   颜色走 botark-theme.css 的 --ark-* token，明暗自动翻面。 */
+
+:root {
+  --ark-accent-soft: rgb(22 128 243 / 0.12);
+}
+
+#ark-ws-nav {
+  order: -2;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 36px;
+  flex: 0 0 auto;
+  margin: 2px 8px 6px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--ark-ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+#ark-ws-nav:hover { background: var(--ark-hover); }
+#ark-ws-nav svg { flex: 0 0 auto; color: var(--ark-ink-2); }
+body.ark-studio-inline #ark-ws-nav { background: var(--ark-active); }
+body.ark-studio-inline #ark-ws-nav svg { color: var(--ark-ink); }
+.ark-nav-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ark-nav-badge {
+  flex: 0 0 auto;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--ark-accent);
+  background: var(--ark-accent-soft);
+  font-variant-numeric: tabular-nums;
+}
+.ark-nav-badge[hidden] { display: none; }
+
+/* 左轨 → BotArk 紧凑侧栏：40px 圆按钮、纯图标（标签隐藏，title/aria-label 保留），激活 bg-active。
+   既有 ui_ref_shell 用 !important 钉了 28px 方钮与底色，这里同特定度靠后 + !important 覆盖。 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #app-rail#app-rail#app-rail .rail-scroll > .app-rail-item {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 40px !important;
+  height: 40px !important;
+  min-width: 40px !important;
+  min-height: 40px !important;
+  flex: 0 0 40px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: var(--radius-pill, 999px) !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--ark-ink-2) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #app-rail#app-rail#app-rail .rail-scroll > .app-rail-item > span:not(.app-rail-badge) { display: none !important; }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #app-rail#app-rail#app-rail .rail-scroll > .app-rail-item svg {
+  width: 18px !important;
+  height: 18px !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #app-rail#app-rail#app-rail .rail-scroll > .app-rail-item:hover {
+  background: var(--ark-hover) !important;
+  color: var(--ark-ink) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #app-rail#app-rail#app-rail .rail-scroll > .app-rail-item[aria-current="page"],
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #app-rail#app-rail#app-rail .rail-scroll > .app-rail-item.is-active {
+  background: var(--ark-active) !important;
+  box-shadow: none !important;
+  color: var(--ark-ink) !important;
+}
+
+/* ---- BotArk WorkspaceCanvas：QuickBriefComposer + AccountsHealthCard ---- */
+.ark-quickbrief {
+  margin: 14px 0 2px;
+  padding: 14px;
+  background: var(--ark-surface);
+  border: 1px solid var(--ark-hairline);
+  border-radius: 16px;
+  box-shadow: var(--ark-shadow-card);
+}
+.ark-quickbrief-form { display: flex; align-items: center; gap: 8px; }
+.ark-quickbrief-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--ark-hairline-strong);
+  border-radius: 999px;
+  background: var(--ark-main);
+  color: var(--ark-ink);
+  font: inherit;
+  font-size: 13.5px;
+  outline: none;
+}
+.ark-quickbrief-input::placeholder { color: var(--ark-ink-3); }
+.ark-quickbrief-input:focus {
+  border-color: var(--ark-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ark-accent) 18%, transparent);
+}
+.ark-quickbrief-go {
+  flex: 0 0 auto;
+  height: 40px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ark-obsidian);
+  color: var(--ark-porcelain);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ark-quickbrief-go:hover { background: var(--ark-accent); }
+.ark-quickbrief-hint { margin-top: 8px; font-size: 12px; line-height: 1.5; color: var(--ark-ink-2); }
+
+.ark-health { margin: 12px 0 2px; padding: 14px; }
+.ark-health-list { display: flex; flex-direction: column; gap: 6px; }
+.ark-health-row { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 12.5px; color: var(--ark-ink); }
+.ark-health-dot { width: 7px; height: 7px; border-radius: 50%; flex: 0 0 auto; background: var(--ark-warn); }
+.ark-health-row.is-ok .ark-health-dot { background: var(--ark-good); }
+.ark-health-name { flex: 0 0 auto; font-weight: 600; }
+.ark-health-detail { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ark-ink-2); }

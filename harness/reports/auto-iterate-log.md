@@ -6451,3 +6451,27 @@ check_harness            128/0
 - **产物路径**：`hosts/desktop/features/content_studio.js`、`hosts/desktop/features/botark-theme.css`、`/tmp/bitbot-inline-186.png`、本日志、`auto-iterate-backlog.md`。
 - **未完成项**：侧栏/左轨仍保留 BitBot 原结构（图标+标签竖排），与 BotArk `Sidebar.tsx` 的「顶部工作区名 + 导航行 + 列表 + 底部账号」尚未逐项对齐；QuickBrief、AccountsHealth、Artifacts 画廊、Onboarding、设置分段、移动端四视图/扫码配对仍未落；移动端 18765/18768 在线复验未做。
 - **下一轮建议**：1）按 `Sidebar.tsx`/`AppShell.tsx` 重排左轨与侧栏（工作区标题、导航行、底部账号入口），让主页第一眼是 BotArk 布局；2）工作台补 QuickBrief/AccountsHealth；3）移动端与远程页复验。
+
+## 2026-12-19 第 187 轮（手动）：BotArk 布局与功能整合 —— 侧栏 Workspace 导航行 + 左轨紧凑圆钮 + QuickBrief 一句话下达 + 账号健康卡
+
+- **三行结论**：上一轮（186）把工作台从弹框改为主区内嵌页；当前最大阻塞 = 主页仍保留 BitBot 的旧侧栏形态（竖向方钮 + 无工作区入口），BotArk `Sidebar.tsx`/`WorkspaceCanvas.tsx` 的导航行、QuickBrief、AccountsHealth 都还没进主界面；本轮目标 = 按 BotArk 源码把侧栏与工作区功能整合到主页。
+- **需求评审**：候选 A「侧栏 BotArk 化」（`WorkspaceNavButton.tsx`：全宽工作台行 + NeedsYou 计数徽标；紧凑侧栏 = 40px 圆图标按钮）价值高成本低；候选 B「QuickBrief 一句话交给 Bot」（`QuickBriefComposer`，复用既有 `#composer #text` + `#send` 真实链路）价值高；候选 C「AccountsHealth 账号健康卡」（只读 `readiness.raw` 的模型/公众号状态）价值中成本低。选 A+B+C 一组。
+- **改动**：
+  - `hosts/desktop/features/botark_sidebar.js`（新）：侧栏 `.v16-sb-top` 后插入 `#ark-ws-nav`（网格 SVG + 「工作台」+ `#ark-ws-badge` 读 `wx.board().need_you.length`，0 隐藏，不造假）；点击走 `__bbOpenContentStudio({tab:"today"})`；左轨/侧栏切换后 300ms 回刷计数。
+  - `hosts/desktop/features/botark_sidebar.css`（新）：`#ark-ws-nav` 36px 全宽行 `order:-2` 置顶、hover `--ark-hover`、内嵌态 `--ark-active`、徽标 `--ark-accent` 圆；左轨覆盖（`#app-rail#app-rail#app-rail` + `!important` 压过运行时注入的 `bb-round120-css`）为 BotArk 紧凑栏：40px 正圆按钮、纯图标（`span` 隐藏）、`--ark-hover`/`--ark-active`；QuickBrief 卡片（40px 胶囊输入 + obsidian「交给 Bot」按钮 + 说明）与账号健康卡（`--ark-good`/`--ark-warn` 圆点）样式。`audit_style` PASS 0 违规。
+  - `hosts/desktop/features/content_studio.js` `renderToday()`：hero 后新增 `#ark-quickbrief`（placeholder「一句话交给 Bot：今天想写什么？」，提交 `submitQuickBrief()`：关闭内嵌、回对话、填 `#composer #text` 为「帮我写下一篇公众号：<brief>」并点 `#send`）；新增 `#ark-health`（模型：`provider_id · model` 或「还没配好模型…」；公众号：已配置/干跑/未配置，全部读 `state.readiness.raw`）。
+  - `hosts/desktop/features/index.js` 加 `import "./botark_sidebar.js"`；`hosts/desktop/index.html` 在 `command_palette.css` 后加 `botark_sidebar.css?v=20261219c`（期间为绕开缓存升过 a→b→c）。
+- **验证（如实）**：
+  | 检查 | 结果 |
+  | --- | --- |
+  | `audit_style.js` botark-theme / botark_sidebar / command_palette | 均 PASS 0；`content_studio.css` 既有 26 基线未增长 |
+  | `eval_wechat --all` / `harness_audit` / `check_harness` | EVAL PASS / 47/0 / 128/0 |
+  | `moon test` | 460/460 |
+  | `gate.js --all` | 68/69（唯一失败既有 `prove_gp96_progress`） |
+  | `prove_content_workbench` / `prove_copy_contract` / `prove_architecture_health` | 157/0 / 16/0 / 22/1（既有 AH-05） |
+  | `prove_app_rail`（不在 gate.js 清单内） | PASS=7 FAIL=4；在 `git worktree` 的上一提交 `576a4a46` 对照同样 7/4，属既有红项，非本轮回归（如实记录） |
+  | CDP 9333 真机 | 左轨 `.app-rail-item` 40×40、圆角 999px、`span` display none、SVG 18px；`#ark-ws-nav` 顶 83（搜索框底 81，位于侧栏最上）、宽 263×36、徽标「6」；`#ark-quickbrief`、`#ark-health`（2 行）存在；截图 `/tmp/bitbot-187.png` |
+  | 交互回归（CDP，无副作用桩） | QuickBrief 填「写一篇关于 AI 一人公司的文章」提交 → 内嵌关闭、`#composer #text` 得到「帮我写下一篇公众号：写一篇关于 AI 一人公司的文章」并触发 `#send.click()`；点 `#ark-ws-nav` → 重新内嵌打开工作台，导航行背景 `rgba(28,28,28,0.08)` |
+- **产物路径**：`hosts/desktop/features/botark_sidebar.js`、`botark_sidebar.css`、`hosts/desktop/features/content_studio.js`、`features/index.js`、`hosts/desktop/index.html`、`/tmp/bitbot-187.png`、本日志、`auto-iterate-backlog.md`。
+- **未完成项**：Artifacts 画廊、Onboarding 引导、设置分段（BotArk Settings）与移动端四视图/扫码配对仍未落；`content_studio.css` 26 处裸色值；`prove_app_rail` 7/4（既有，未在 gate 清单）与 `prove_gp96_progress` 密钥依赖、AH-05 `app_main.js`。
+- **下一轮建议**：1）补 Artifacts 画廊卡（读草稿箱/已发稿配图）或 Onboarding 首启引导卡；2）重启桌面复验 18765/18768 移动端；3）收敛 `content_studio.css` 裸色值；4）查清 `prove_app_rail` 既有红项是否值得修。

@@ -11,3 +11,4 @@ import "./issue_card_ui.js";
 import "./recovery_bar.js";
 import "./content_studio.js";
 import "./command_palette.js";
+import "./botark_sidebar.js";
