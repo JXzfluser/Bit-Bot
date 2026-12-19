@@ -1,7 +1,12 @@
-/* features/cockpit.js — 自定义驾驶舱（我的工作台）Phase 0（第 215 轮）。
+/* features/cockpit.js — 自定义驾驶舱（我的工作台）：Phase 0（第 215 轮）+ Phase 1a（第 217 轮）。
  *
  * 三原语：航道 Track × 卡片 Widget × 视图 View；声明式 cockpit.json 由主进程读写，
- * 本模块只做渲染与交互。注册表：卡片类型 → 渲染适配器；未接入类型显示诚实占位态。
+ * 本模块只做渲染与交互。写操作统一走 bitbot.cockpitSave({action}) → cockpit_store.applyAction。
+ *
+ * 扩展点（加新能力不改壳）：
+ *   新卡片类型 → RENDERERS（渲染）+ EDITORS（编辑表单）+ TYPE_ICON（图标）+ 三语键；
+ *   新整舱模板 → cockpit_store.COCKPIT_TEMPLATES（主进程数据）+ 下方 COCKPIT_TPL（图标镜像）+ 三语键；
+ *   新领域只是「视图 + 模板」的组合，不做新页面。
  *
  * 通信：只经 window.bitbot.cockpitRead / cockpitSave；测试钩子 window.__bbCockpit。
  * 不新增同步 IPC，不增长 app_main.js。
@@ -13,7 +18,8 @@
     open: false,
     view: "all",
     editing: false,
-    drawer: false,
+    drawer: null, // null | {kind:"add"} | {kind:"newView"} | {kind:"edit", id}
+    newView: { name: "", icon: "layout-grid" },
     cockpit: null,
     seq: 0,
   };
@@ -28,6 +34,7 @@
     return typeof window.t === "function" ? window.t(key, params) : key;
   }
   function clear(node) { if (node) node.textContent = ""; }
+  function cap(s) { const t = String(s || ""); return t ? t.charAt(0).toUpperCase() + t.slice(1) : ""; }
 
   const TEMPLATES = [
     { type: "track", key: "wbTplTrack" },
@@ -42,6 +49,16 @@
     { type: "link", key: "wbTplLink" },
   ];
 
+  /* 整舱模板图标镜像（id 必须与 cockpit_store.COCKPIT_TEMPLATES 一致，prove_cockpit C-12 守护）。 */
+  const COCKPIT_TPL = [
+    { id: "stock", icon: "trend-up" },
+    { id: "hot", icon: "flame" },
+    { id: "wechat", icon: "file-text" },
+    { id: "study", icon: "book" },
+  ];
+
+  const ICON_CHOICES = ["layout-grid", "trend-up", "file-text", "target", "book", "flame", "clock", "folder"];
+
   /* 图标名对应共享注册表 features/botark_icons.js（botark-design references/icons.md）。 */
   const TYPE_ICON = {
     track: "flag",
@@ -55,19 +72,13 @@
     sources: "database",
     link: "link",
   };
-  const VIEW_ICON = {
-    all: "layout-grid",
-    invest: "trend-up",
-    content: "file-text",
-    track: "target",
-    learn: "book",
-  };
 
   function icon(name, size) {
     return typeof window.__arkIcon === "function" ? window.__arkIcon(name, size) : "";
   }
   function iconButton(name, size, label, extraClass) {
     const b = el("button", "cp-icon-btn" + (extraClass ? " " + extraClass : ""));
+    b.type = "button";
     b.innerHTML = icon(name, size);
     b.title = label;
     b.setAttribute("aria-label", label);
@@ -82,10 +93,20 @@
     if (r && r.ok) state.cockpit = r.cockpit;
   }
 
-  async function saveAction(action) {
-    if (!window.bitbot || typeof window.bitbot.cockpitSave !== "function") return;
-    const r = await window.bitbot.cockpitSave({ action });
-    if (r && r.ok) { state.cockpit = r.cockpit; render(); }
+  async function saveActions(actions) {
+    if (!window.bitbot || typeof window.bitbot.cockpitSave !== "function") return null;
+    let last = null;
+    for (const action of actions) {
+      const r = await window.bitbot.cockpitSave({ action });
+      if (!r || !r.ok) { render(); return null; }
+      state.cockpit = r.cockpit;
+      last = r;
+    }
+    render();
+    return last;
+  }
+  function saveAction(action) {
+    return saveActions([action]);
   }
 
   function views() {
@@ -101,8 +122,11 @@
     if (!w.trackId || !state.cockpit) return null;
     return state.cockpit.tracks.find((t) => t.id === w.trackId) || null;
   }
+  function widgetById(id) {
+    return ((state.cockpit && state.cockpit.widgets) || []).find((w) => w.id === String(id)) || null;
+  }
 
-  /* ---------------- 卡片渲染适配器 ---------------- */
+  /* ---------------- 卡片渲染适配器（10 类全接入） ---------------- */
 
   function renderDecide(w, body) {
     const items = Array.isArray(w.items) ? w.items : [];
@@ -154,12 +178,7 @@
     if (foot.childNodes.length) body.appendChild(foot);
   }
 
-  function renderMetric(w, body) {
-    const tiles = Array.isArray(w.tiles) ? w.tiles : [];
-    if (!tiles.length) {
-      body.appendChild(el("div", "cp-empty-line", T("wbPlaceholder")));
-      return;
-    }
+  function tilesGrid(tiles) {
     const grid = el("div", "cp-tiles");
     for (const t of tiles) {
       const tile = el("div", "cp-tile");
@@ -168,7 +187,16 @@
       if (t.hint) tile.appendChild(el("div", "cp-tile-hint", String(t.hint)));
       grid.appendChild(tile);
     }
-    body.appendChild(grid);
+    return grid;
+  }
+
+  function renderMetric(w, body) {
+    const tiles = Array.isArray(w.tiles) ? w.tiles : [];
+    if (!tiles.length) {
+      body.appendChild(el("div", "cp-empty-line", T("wbEmptyMetric")));
+      return;
+    }
+    body.appendChild(tilesGrid(tiles));
   }
 
   function renderLearn(w, body) {
@@ -190,26 +218,428 @@
     }
   }
 
+  function renderTimeline(w, body) {
+    const logs = w.trackId
+      ? ((trackOf(w) || {}).logs || [])
+      : (Array.isArray(w.items) ? w.items : []);
+    if (!logs.length) {
+      body.appendChild(el("div", "cp-empty-line", T("wbEmptyTimeline")));
+      return;
+    }
+    for (const log of logs) {
+      const li = el("div", "cp-log");
+      li.appendChild(el("span", "cp-log-at", String(log.at || "")));
+      li.appendChild(el("span", "cp-log-text", String(log.text || "")));
+      body.appendChild(li);
+    }
+  }
+
+  function renderWatchlist(w, body) {
+    const items = Array.isArray(w.items) ? w.items : [];
+    if (!items.length) {
+      body.appendChild(el("div", "cp-empty-line", T("wbEmptyWatchlist")));
+      return;
+    }
+    for (const it of items) {
+      const row = el("div", "cp-wl-row");
+      const name = el("div", "cp-wl-name");
+      name.appendChild(el("span", "cp-wl-label", String(it.name || "")));
+      if (it.code) name.appendChild(el("span", "cp-wl-code", String(it.code)));
+      row.appendChild(name);
+      if (it.price != null && it.price !== "") row.appendChild(el("span", "cp-wl-price", String(it.price)));
+      const d = String(it.delta || "");
+      const cls = d.charAt(0) === "-" ? " is-down" : (/^\+/.test(d) || /^\d/.test(d)) ? " is-up" : "";
+      row.appendChild(el("span", "cp-delta" + cls, d || "–"));
+      body.appendChild(row);
+    }
+    body.appendChild(el("div", "cp-disclaimer", T("wbDisclaimer")));
+  }
+
+  function renderHeat(w, body) {
+    const items = Array.isArray(w.items) ? w.items : [];
+    if (!items.length) {
+      body.appendChild(el("div", "cp-empty-line", T("wbEmptyHeat")));
+      return;
+    }
+    for (const it of items) {
+      const row = el("div", "cp-heat-row");
+      row.appendChild(el("span", "cp-heat-word", String(it.word || "")));
+      if (it.heat) row.appendChild(el("span", "cp-tag", String(it.heat)));
+      if (it.signal) row.appendChild(el("span", "cp-heat-signal", String(it.signal)));
+      body.appendChild(row);
+    }
+  }
+
+  function renderFunnel(w, body) {
+    const tiles = Array.isArray(w.tiles) ? w.tiles : [];
+    const steps = Array.isArray(w.items) ? w.items : [];
+    if (!tiles.length && !steps.length) {
+      body.appendChild(el("div", "cp-empty-line", T("wbEmptyOps")));
+      return;
+    }
+    if (tiles.length) body.appendChild(tilesGrid(tiles));
+    if (steps.length) {
+      const box = el("div", "cp-steps");
+      for (const st of steps) {
+        const s = ["done", "now", "todo"].includes(String(st.state)) ? String(st.state) : "todo";
+        const node = el("span", "cp-step is-" + s, String(st.label || ""));
+        node.title = T("wbStep" + cap(s));
+        box.appendChild(node);
+      }
+      body.appendChild(box);
+    }
+  }
+
+  function renderSources(w, body) {
+    const items = Array.isArray(w.items) ? w.items : [];
+    if (!items.length) {
+      body.appendChild(el("div", "cp-empty-line", T("wbEmptySources")));
+      return;
+    }
+    for (const it of items) {
+      const st = ["ok", "warn", "fail"].includes(String(it.state)) ? String(it.state) : "warn";
+      const row = el("div", "cp-src-row");
+      row.appendChild(el("span", "cp-src-dot is-" + st));
+      row.appendChild(el("span", "cp-src-name", String(it.name || "")));
+      row.appendChild(el("span", "cp-src-state", T("wbSrc" + cap(st))));
+      if (it.detail) row.appendChild(el("span", "cp-src-detail", String(it.detail)));
+      body.appendChild(row);
+    }
+  }
+
+  function renderLinks(w, body) {
+    const items = Array.isArray(w.items) ? w.items : [];
+    if (!items.length) {
+      body.appendChild(el("div", "cp-empty-line", T("wbEmptyLinks")));
+      return;
+    }
+    for (const it of items) {
+      const row = el("div", "cp-link-row");
+      row.appendChild(el("div", "cp-link-title", String(it.title || it.url || "")));
+      if (it.url) row.appendChild(el("div", "cp-link-url", String(it.url)));
+      body.appendChild(row);
+    }
+  }
+
   const RENDERERS = {
     decide: renderDecide,
     track: renderTrack,
     metric: renderMetric,
     learn: renderLearn,
+    timeline: renderTimeline,
+    watchlist: renderWatchlist,
+    heat: renderHeat,
+    "ops-funnel": renderFunnel,
+    sources: renderSources,
+    link: renderLinks,
   };
 
-  function tplKey(type) {
-    return "wbTpl" + type.charAt(0).toUpperCase() + type.slice(1).replace(/-(.)/g, (_, c) => c.toUpperCase());
+  /* ---------------- 编辑内容（手动记录）---------------- */
+
+  const EDITORS = {
+    decide: { op: "setWidgetItems", fields: [{ dataKey: "items", ph: "wbPhDecide", keys: ["text", "action"] }] },
+    learn: { op: "setWidgetItems", fields: [{ dataKey: "items", ph: "wbPhLearn", keys: ["text", "tags"], list: [1] }] },
+    watchlist: { op: "setWidgetItems", fields: [{ dataKey: "items", ph: "wbPhWatchlist", keys: ["name", "code", "price", "delta"] }] },
+    heat: { op: "setWidgetItems", fields: [{ dataKey: "items", ph: "wbPhHeat", keys: ["word", "heat", "signal"] }] },
+    sources: { op: "setWidgetItems", fields: [{ dataKey: "items", ph: "wbPhSources", keys: ["name", "state", "detail"] }] },
+    link: { op: "setWidgetItems", fields: [{ dataKey: "items", ph: "wbPhLink", keys: ["title", "url"] }] },
+    metric: { op: "setWidgetTiles", fields: [{ dataKey: "tiles", ph: "wbPhMetric", keys: ["value", "label"] }] },
+    "ops-funnel": {
+      fields: [
+        { op: "setWidgetTiles", dataKey: "tiles", ph: "wbPhOpsTiles", keys: ["value", "label"] },
+        { op: "setWidgetItems", dataKey: "items", ph: "wbPhOpsSteps", keys: ["label", "state"] },
+      ],
+    },
+    timeline: { op: "setWidgetItems", fields: [{ dataKey: "items", ph: "wbPhTimeline", keys: ["at", "text"] }] },
+    track: { track: true, fields: [{ dataKey: "logs", ph: "wbPhTrackLogs", keys: ["at", "text"] }] },
+  };
+
+  function editorTarget(w) {
+    const ed = EDITORS[w.type];
+    if (!ed) return null;
+    const asTrack = !!ed.track || (w.type === "timeline" && !!w.trackId);
+    const track = asTrack ? trackOf(w) : null;
+    if (asTrack && !track) return null;
+    return { ed, track };
   }
+
+  function serialize(list, field) {
+    return (Array.isArray(list) ? list : [])
+      .map((it) => {
+        const o = it && typeof it === "object" ? it : {};
+        return field.keys
+          .map((k) => {
+            const v = o[k];
+            if (Array.isArray(v)) return v.join(",");
+            return v == null ? "" : String(v);
+          })
+          .join(" | ");
+      })
+      .join("\n");
+  }
+
+  function parseText(text, field) {
+    const out = [];
+    for (const raw of String(text || "").split("\n")) {
+      if (!raw.trim()) continue;
+      const parts = raw.split("|").map((s) => s.trim());
+      const obj = {};
+      let has = false;
+      field.keys.forEach((k, i) => {
+        if (field.list && field.list.includes(i)) {
+          const arr = (parts[i] || "").split(/[,，]/).map((s) => s.trim()).filter(Boolean);
+          if (arr.length) { has = true; obj[k] = arr; }
+          return;
+        }
+        const v = parts[i] || "";
+        if (v) { has = true; obj[k] = v; }
+      });
+      if (has) out.push(obj);
+    }
+    return out;
+  }
+
+  /* ---------------- 抽屉：加卡片 / 新建视图 / 编辑内容 ---------------- */
+
+  function drawerHead(drawer, titleKey) {
+    const head = el("div", "cp-drawer-head");
+    head.appendChild(el("span", "cp-drawer-title", T(titleKey)));
+    const closeBtn = iconButton("close", 15, T("settingsClose"), "cp-icon-btn-sm");
+    closeBtn.addEventListener("click", () => { state.drawer = null; render(); });
+    head.appendChild(closeBtn);
+    drawer.appendChild(head);
+  }
+
+  function renderAddDrawer(drawer) {
+    const body = el("div", "cp-drawer-body");
+
+    body.appendChild(el("div", "cp-drawer-sec", T("wbTplSectionCockpit")));
+    const tplList = el("div", "cp-drawer-list");
+    for (const tpl of COCKPIT_TPL) {
+      const label = T("wbCockpit" + cap(tpl.id));
+      const row = el("div", "cp-tpl");
+      const tplIcon = el("span", "cp-tpl-icon");
+      tplIcon.innerHTML = icon(tpl.icon, 16);
+      row.appendChild(tplIcon);
+      const meta = el("div", "cp-tpl-meta");
+      meta.appendChild(el("div", "cp-tpl-name", label));
+      meta.appendChild(el("div", "cp-tpl-desc", T("wbCockpit" + cap(tpl.id) + "Desc")));
+      row.appendChild(meta);
+      const add = el("button", "cp-tpl-add");
+      add.type = "button";
+      add.innerHTML = icon("plus", 15);
+      add.title = label;
+      add.setAttribute("aria-label", label);
+      add.addEventListener("click", () => applyCockpit(tpl.id));
+      row.appendChild(add);
+      tplList.appendChild(row);
+    }
+    body.appendChild(tplList);
+
+    body.appendChild(el("div", "cp-drawer-sec", T("wbTplSectionCards")));
+    const list = el("div", "cp-drawer-list");
+    for (const tpl of TEMPLATES) {
+      const row = el("div", "cp-tpl");
+      const tplIcon = el("span", "cp-tpl-icon");
+      tplIcon.innerHTML = icon(TYPE_ICON[tpl.type] || "link", 16);
+      row.appendChild(tplIcon);
+      const meta = el("div", "cp-tpl-meta");
+      meta.appendChild(el("div", "cp-tpl-name", T(tpl.key)));
+      row.appendChild(meta);
+      const add = el("button", "cp-tpl-add");
+      add.type = "button";
+      add.innerHTML = icon("plus", 15);
+      add.title = T("wbAddCard") + " · " + T(tpl.key);
+      add.setAttribute("aria-label", add.title);
+      add.addEventListener("click", () => addTemplate(tpl.type));
+      row.appendChild(add);
+      list.appendChild(row);
+    }
+    body.appendChild(list);
+    drawer.appendChild(body);
+  }
+
+  function renderNewViewDrawer(drawer) {
+    const body = el("div", "cp-drawer-body");
+    const form = el("div", "cp-form");
+    const input = el("input", "cp-input");
+    input.type = "text";
+    input.placeholder = T("wbViewNamePh");
+    input.setAttribute("aria-label", T("wbViewNamePh"));
+    input.value = state.newView.name || "";
+    input.addEventListener("input", () => { state.newView.name = input.value; });
+    form.appendChild(input);
+
+    form.appendChild(el("div", "cp-drawer-sec", T("wbViewIcon")));
+    const pick = el("div", "cp-icon-pick");
+    for (const name of ICON_CHOICES) {
+      const b = el("button", "cp-pick" + (state.newView.icon === name ? " is-on" : ""));
+      b.type = "button";
+      b.innerHTML = icon(name, 16);
+      b.title = name;
+      b.setAttribute("aria-label", name);
+      b.addEventListener("click", () => { state.newView.icon = name; render(); });
+      pick.appendChild(b);
+    }
+    form.appendChild(pick);
+    body.appendChild(form);
+
+    const actions = el("div", "cp-form-actions");
+    const create = el("button", "cp-btn-primary");
+    create.type = "button";
+    create.innerHTML = icon("check", 15);
+    create.appendChild(el("span", null, T("wbCreateView")));
+    create.addEventListener("click", () => createView());
+    actions.appendChild(create);
+    const cancel = el("button", "cp-btn-text", T("wbEditCancel"));
+    cancel.type = "button";
+    cancel.addEventListener("click", () => { state.drawer = null; render(); });
+    actions.appendChild(cancel);
+    body.appendChild(actions);
+    drawer.appendChild(body);
+  }
+
+  function renderEditDrawer(drawer, widgetId) {
+    const w = widgetById(widgetId);
+    const target = w ? editorTarget(w) : null;
+    if (!w || !target) {
+      drawer.appendChild(el("div", "cp-empty-line", T("wbPlaceholder")));
+      return;
+    }
+    const body = el("div", "cp-drawer-body");
+    const form = el("div", "cp-form");
+    const inputs = [];
+    for (const field of target.ed.fields) {
+      const ta = el("textarea", "cp-textarea");
+      ta.rows = 6;
+      ta.placeholder = T(field.ph);
+      ta.setAttribute("aria-label", T(field.ph));
+      const list = target.track ? target.track.logs : w[field.dataKey];
+      ta.value = serialize(list, field);
+      form.appendChild(ta);
+      inputs.push({ field, ta });
+    }
+    body.appendChild(form);
+
+    const actions = el("div", "cp-form-actions");
+    const save = el("button", "cp-btn-primary");
+    save.type = "button";
+    save.innerHTML = icon("check", 15);
+    save.appendChild(el("span", null, T("wbEditSave")));
+    save.addEventListener("click", () => saveEdit(w, target, inputs));
+    actions.appendChild(save);
+    const cancel = el("button", "cp-btn-text", T("wbEditCancel"));
+    cancel.type = "button";
+    cancel.addEventListener("click", () => { state.drawer = null; render(); });
+    actions.appendChild(cancel);
+    body.appendChild(actions);
+    drawer.appendChild(body);
+  }
+
+  function renderDrawer() {
+    const drawer = document.getElementById("cockpit-drawer");
+    if (!drawer) return;
+    clear(drawer);
+    const d = state.drawer;
+    if (!d) return;
+    drawerHead(drawer, d.kind === "add" ? "wbAddCard" : d.kind === "newView" ? "wbNewView" : "wbEditContent");
+    if (d.kind === "add") renderAddDrawer(drawer);
+    else if (d.kind === "newView") renderNewViewDrawer(drawer);
+    else if (d.kind === "edit") renderEditDrawer(drawer, d.id);
+  }
+
+  async function applyCockpit(tplId) {
+    const r = await saveAction({ op: "applyTemplate", templateId: tplId });
+    if (r && r.viewId) {
+      state.view = r.viewId;
+      state.drawer = null;
+      render();
+    }
+  }
+
+  async function createView() {
+    const name = String(state.newView.name || "").trim();
+    if (!name) return;
+    const r = await saveAction({ op: "upsertView", view: { name, icon: state.newView.icon } });
+    if (r && r.viewId) {
+      state.view = r.viewId;
+      state.drawer = null;
+      state.newView = { name: "", icon: "layout-grid" };
+      render();
+    }
+  }
+
+  async function saveEdit(w, target, inputs) {
+    const actions = [];
+    if (target.track) {
+      actions.push({ op: "setTrackLogs", trackId: target.track.id, logs: parseText(inputs[0].ta.value, inputs[0].field) });
+    } else {
+      for (const { field, ta } of inputs) {
+        const op = field.op || target.ed.op;
+        const payload = { op, id: w.id };
+        payload[field.dataKey] = parseText(ta.value, field);
+        actions.push(payload);
+      }
+    }
+    const r = await saveActions(actions);
+    if (r) { state.drawer = null; render(); return; }
+    /* 保存失败：如实提示，不悄悄关掉抽屉让人以为已存。 */
+    const drawer = document.getElementById("cockpit-drawer");
+    const form = drawer && drawer.querySelector(".cp-form");
+    if (form && !form.querySelector(".cp-form-error")) form.appendChild(el("div", "cp-form-error", T("wbSaveFail")));
+  }
+
+  function addTemplate(type) {
+    const id = "w-" + type + "-" + Date.now().toString(36);
+    saveAction({
+      op: "upsertWidget",
+      widget: {
+        id,
+        type,
+        span: 6,
+        views: [state.view],
+        source: { kind: "manual" },
+        items: [],
+        tiles: [],
+      },
+    });
+  }
+
+  /* ---------------- 卡片外壳 / 视图标签 ---------------- */
+
+  function tplKey(type) {
+    return "wbTpl" + cap(type).replace(/-(.)/g, (_, c) => c.toUpperCase());
+  }
+
   function viewLabel(v) {
     const id = String((v && v.id) || "");
-    const key = "wbView" + id.charAt(0).toUpperCase() + id.slice(1);
+    if (v && v.template) {
+      const key = "wbCockpit" + cap(v.template);
+      const t = T(key);
+      const base = t === key ? v.template : t;
+      const same = views().filter((x) => x.template === v.template);
+      const idx = same.findIndex((x) => x.id === v.id);
+      return idx > 0 ? base + " " + (idx + 1) : base;
+    }
+    const key = "wbView" + cap(id);
     const t = T(key);
-    return t === key ? (v.name || id) : t;
+    if (t !== key) return t;
+    return (v && v.name) || id;
+  }
+
+  function nextSpanOf(span) {
+    const order = [4, 6, 8, 12];
+    return order[(order.indexOf(span) + 1) % order.length];
+  }
+
+  function cycleSpan(w) {
+    saveAction({ op: "setSpan", id: w.id, span: nextSpanOf(w.span) });
   }
 
   function renderCard(w) {
     const card = el("article", "cp-card");
     card.dataset.widget = w.id;
+    card.dataset.type = w.type;
     card.dataset.span = String(w.span || 6);
     card.style.setProperty("--span", String(w.span || 6));
 
@@ -230,76 +660,27 @@
       const foot = el("div", "cp-edit-foot");
       const nextSpan = nextSpanOf(w.span);
       const spanBtn = el("button", "cp-edit-pill");
+      spanBtn.type = "button";
       spanBtn.innerHTML = icon("columns", 14);
       spanBtn.appendChild(el("span", "cp-edit-num", String(w.span)));
       const spanLabel = T("wbSpan") + " · " + T("wbSpanNext") + " " + nextSpan;
       spanBtn.title = spanLabel;
       spanBtn.setAttribute("aria-label", spanLabel);
       spanBtn.addEventListener("click", () => cycleSpan(w));
+      foot.appendChild(spanBtn);
+
+      if (editorTarget(w)) {
+        const editBtn = iconButton("pencil", 15, T("wbEditContent"), "cp-icon-btn-sm");
+        editBtn.addEventListener("click", () => { state.drawer = { kind: "edit", id: w.id }; render(); });
+        foot.appendChild(editBtn);
+      }
+
       const hideBtn = iconButton("eye-off", 15, T("wbHideCard"), "cp-icon-btn-sm cp-icon-btn-danger");
       hideBtn.addEventListener("click", () => saveAction({ op: "setHidden", id: w.id, hidden: true }));
-      foot.appendChild(spanBtn);
       foot.appendChild(hideBtn);
       card.appendChild(foot);
     }
     return card;
-  }
-
-  function nextSpanOf(span) {
-    const order = [4, 6, 8, 12];
-    return order[(order.indexOf(span) + 1) % order.length];
-  }
-
-  function cycleSpan(w) {
-    saveAction({ op: "setSpan", id: w.id, span: nextSpanOf(w.span) });
-  }
-
-  /* ---------------- 抽屉 ---------------- */
-
-  function renderDrawer() {
-    const drawer = document.getElementById("cockpit-drawer");
-    if (!drawer) return;
-    clear(drawer);
-    const head = el("div", "cp-drawer-head");
-    head.appendChild(el("span", "cp-drawer-title", T("wbAddCard")));
-    const closeBtn = iconButton("close", 15, T("settingsClose"), "cp-icon-btn-sm");
-    closeBtn.addEventListener("click", () => { state.drawer = false; render(); });
-    head.appendChild(closeBtn);
-    drawer.appendChild(head);
-    const list = el("div", "cp-drawer-list");
-    for (const tpl of TEMPLATES) {
-      const row = el("div", "cp-tpl");
-      const tplIcon = el("span", "cp-tpl-icon");
-      tplIcon.innerHTML = icon(TYPE_ICON[tpl.type] || "link", 16);
-      row.appendChild(tplIcon);
-      const meta = el("div", "cp-tpl-meta");
-      meta.appendChild(el("div", "cp-tpl-name", T(tpl.key)));
-      row.appendChild(meta);
-      list.appendChild(row);
-      const add = el("button", "cp-tpl-add");
-      add.innerHTML = icon("plus", 15);
-      add.title = T("wbAddCard") + " · " + T(tpl.key);
-      add.setAttribute("aria-label", add.title);
-      add.addEventListener("click", () => addTemplate(tpl.type));
-      row.appendChild(add);
-    }
-    drawer.appendChild(list);
-  }
-
-  function addTemplate(type) {
-    const id = "w-" + type + "-" + Date.now().toString(36);
-    saveAction({
-      op: "upsertWidget",
-      widget: {
-        id,
-        type,
-        span: 6,
-        views: [state.view],
-        source: { kind: "manual" },
-        items: [],
-        tiles: [],
-      },
-    });
   }
 
   /* ---------------- 渲染 ---------------- */
@@ -308,6 +689,7 @@
     const shell = document.getElementById("cockpit-modal");
     if (!shell) return;
     state.seq += 1;
+    if (views().length && !views().some((v) => v.id === state.view)) state.view = "all";
 
     const topbar = shell.querySelector(".cp-topbar");
     clear(topbar);
@@ -315,11 +697,31 @@
 
     const seg = el("div", "cp-seg");
     for (const v of views()) {
-      const btn = el("button", "cp-seg-item" + (v.id === state.view ? " is-on" : ""), viewLabel(v));
-      btn.dataset.view = v.id;
-      btn.addEventListener("click", () => { state.view = v.id; render(); });
-      seg.appendChild(btn);
+      const tab = el("button", "cp-seg-item" + (v.id === state.view ? " is-on" : ""), viewLabel(v));
+      tab.type = "button";
+      tab.dataset.view = v.id;
+      tab.addEventListener("click", () => { state.view = v.id; render(); });
+      if (state.editing && v.id !== "all") {
+        const wrap = el("span", "cp-seg-wrap");
+        wrap.appendChild(tab);
+        const del = iconButton("close", 11, T("wbDelView"), "cp-icon-btn-sm cp-seg-x");
+        del.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          deleteView(v.id);
+        });
+        wrap.appendChild(del);
+        seg.appendChild(wrap);
+      } else {
+        seg.appendChild(tab);
+      }
     }
+    const newViewBtn = iconButton("plus", 14, T("wbNewView"), "cp-icon-btn-sm cp-seg-add");
+    newViewBtn.addEventListener("click", () => {
+      state.newView = { name: "", icon: "layout-grid" };
+      state.drawer = { kind: "newView" };
+      render();
+    });
+    seg.appendChild(newViewBtn);
     topbar.appendChild(seg);
 
     const actions = el("div", "cp-top-actions");
@@ -334,10 +736,14 @@
     editBtn.addEventListener("click", () => { state.editing = !state.editing; render(); });
     actions.appendChild(editBtn);
 
+    const addOpen = !!state.drawer && state.drawer.kind === "add";
     const addBtn = iconButton("plus", 17, T("wbAddCard"), "cp-icon-btn-primary");
-    addBtn.setAttribute("aria-expanded", state.drawer ? "true" : "false");
-    if (state.drawer) addBtn.classList.add("is-on");
-    addBtn.addEventListener("click", () => { state.drawer = !state.drawer; render(); });
+    addBtn.setAttribute("aria-expanded", addOpen ? "true" : "false");
+    if (addOpen) addBtn.classList.add("is-on");
+    addBtn.addEventListener("click", () => {
+      state.drawer = addOpen ? null : { kind: "add" };
+      render();
+    });
     actions.appendChild(addBtn);
     topbar.appendChild(actions);
 
@@ -352,23 +758,24 @@
     const capsules = el("div", "cp-capsules");
     const tracks = (state.cockpit && state.cockpit.tracks) || [];
     const activeTracks = tracks.filter((t) => t.status === "active" || t.status === "watching").length;
-    const decideCount = widgets().filter((w) => w.type === "decide").reduce((n, w) => n + (Array.isArray(w.items) ? w.items.length : 0), 0);
-    const learnCount = widgets().filter((w) => w.type === "learn").reduce((n, w) => n + (Array.isArray(w.items) ? w.items.length : 0), 0);
+    const list = widgets();
+    const decideCount = list.filter((w) => w.type === "decide").reduce((n, w) => n + (Array.isArray(w.items) ? w.items.length : 0), 0);
+    const learnCount = list.filter((w) => w.type === "learn").reduce((n, w) => n + (Array.isArray(w.items) ? w.items.length : 0), 0);
     capsules.appendChild(el("span", "cp-capsule", T("wbCapsuleTracks", { n: activeTracks })));
     capsules.appendChild(el("span", "cp-capsule", T("wbCapsuleDecide", { n: decideCount })));
     capsules.appendChild(el("span", "cp-capsule", T("wbCapsuleLearn", { n: learnCount })));
     body.appendChild(capsules);
 
     const grid = el("div", "cp-grid");
-    const list = widgets();
     if (!list.length) {
       const empty = el("div", "cp-empty");
       empty.appendChild(el("div", "cp-empty-title", T("wbEmptyTitle")));
       empty.appendChild(el("div", "cp-empty-desc", T("wbEmptyDesc")));
       const cta = el("button", "cp-btn-primary");
+      cta.type = "button";
       cta.innerHTML = icon("plus", 15);
       cta.appendChild(el("span", null, T("wbEmptyCta")));
-      cta.addEventListener("click", () => { state.drawer = true; render(); });
+      cta.addEventListener("click", () => { state.drawer = { kind: "add" }; render(); });
       empty.appendChild(cta);
       body.appendChild(empty);
     } else {
@@ -378,8 +785,9 @@
 
     const drawer = document.getElementById("cockpit-drawer");
     if (drawer) {
-      drawer.classList.toggle("is-open", state.drawer);
+      drawer.classList.toggle("is-open", !!state.drawer);
       if (state.drawer) renderDrawer();
+      else clear(drawer);
     }
   }
 
@@ -412,7 +820,13 @@
     document.body.classList.remove("ark-cockpit-inline");
     state.open = false;
     state.editing = false;
-    state.drawer = false;
+    state.drawer = null;
+  }
+
+  async function deleteView(viewId) {
+    const r = await saveAction({ op: "removeView", id: viewId });
+    if (!r) return;
+    if (state.view === viewId) { state.view = "all"; render(); }
   }
 
   function wire() {
@@ -439,6 +853,8 @@
     document.addEventListener("keydown", (ev) => {
       if (ev.key !== "Escape" || !state.open) return;
       ev.preventDefault();
+      /* Esc 先收抽屉（加卡/新建视图/编辑内容），再按才退出驾驶舱。 */
+      if (state.drawer) { state.drawer = null; render(); return; }
       close();
     }, true);
   }

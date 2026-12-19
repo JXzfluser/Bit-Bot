@@ -245,10 +245,11 @@ body.ark-cockpit-inline #app-rail-studio {
 }
 
 .cp-log-at {
-  width: 44px;
+  width: 84px;
   flex: 0 0 auto;
   color: var(--ark-ink-3);
   font-size: 11.5px;
+  line-height: 19px;
 }
 
 .cp-log-text {
@@ -422,8 +423,32 @@ body.ark-cockpit-inline #app-rail-studio {
 .cp-drawer-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 12px;
+  gap: 2px;
+  padding: 0;
+}
+
+.cp-drawer-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 6px 12px 16px;
+  display: flex;
+  flex-direction: column;
+}
+
+.cp-drawer-sec {
+  padding: 10px 10px 4px;
+  color: var(--ark-ink-3);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.cp-tpl-desc {
+  margin-top: 2px;
+  color: var(--ark-ink-3);
+  font-size: 11.5px;
+  line-height: 16px;
 }
 
 .cp-tpl {
@@ -470,6 +495,200 @@ body.ark-cockpit-inline #app-rail-studio {
 .cp-tpl-add:hover { background: color-mix(in srgb, var(--ark-accent) 18%, transparent); }
 .cp-tpl-add:active { transform: scale(0.9); }
 
+/* ---- 视图段控：新建 / 编辑态删除 ------------------------------------------ */
+
+.cp-seg-wrap {
+  display: inline-flex;
+  align-items: center;
+}
+
+.cp-seg .cp-seg-add {
+  width: 24px;
+  height: 24px;
+  margin: 0 1px;
+}
+
+.cp-seg .cp-seg-x {
+  width: 20px;
+  height: 20px;
+  margin-left: -4px;
+  color: var(--ark-ink-3);
+}
+
+/* ---- 抽屉表单（新建视图 / 编辑内容） -------------------------------------- */
+
+.cp-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px 4px 0;
+}
+
+.cp-form .cp-drawer-sec { padding: 0; }
+
+.cp-input {
+  width: 100%;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--ark-hairline-strong);
+  border-radius: 10px;
+  background: var(--ark-main);
+  color: var(--ark-ink);
+  font-size: 13px;
+  outline: none;
+}
+
+.cp-input:focus-visible,
+.cp-textarea:focus-visible {
+  border-color: var(--ark-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ark-accent) 18%, transparent);
+}
+
+.cp-textarea {
+  width: 100%;
+  min-height: 132px;
+  padding: 10px 12px;
+  border: 1px solid var(--ark-hairline-strong);
+  border-radius: 12px;
+  background: var(--ark-main);
+  color: var(--ark-ink);
+  font-family: inherit;
+  font-size: 12.5px;
+  line-height: 19px;
+  resize: vertical;
+  outline: none;
+}
+
+.cp-icon-pick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.cp-pick {
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid var(--ark-hairline);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ark-ink-2);
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease, transform 0.12s ease;
+}
+.cp-pick svg { display: block; }
+.cp-pick:hover { background: var(--ark-hover); }
+.cp-pick:active { transform: scale(0.94); }
+.cp-pick.is-on { border-color: var(--ark-accent); background: var(--ark-active); color: var(--ark-ink); }
+
+.cp-form-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 4px 0;
+}
+
+.cp-btn-text {
+  height: 32px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ark-ink-2);
+  font-size: 13px;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+.cp-btn-text:hover { background: var(--ark-hover); color: var(--ark-ink); }
+
+/* ---- 六类卡内容：自选 / 热点 / 运营漏斗 / 数据源 / 外链 -------------------- */
+
+.cp-wl-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0;
+}
+.cp-wl-row + .cp-wl-row { border-top: 1px solid var(--ark-hairline); }
+
+.cp-wl-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.cp-wl-label { font-size: 12.5px; font-weight: 500; }
+.cp-wl-code { color: var(--ark-ink-3); font-size: 11px; font-variant-numeric: tabular-nums; }
+.cp-wl-price { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+.cp-delta {
+  min-width: 58px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ark-ink) 4%, transparent);
+  color: var(--ark-ink-2);
+  font-size: 11.5px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.cp-delta.is-up { background: color-mix(in srgb, var(--ark-good) 10%, transparent); color: var(--ark-good); }
+.cp-delta.is-down { background: color-mix(in srgb, var(--ark-bad) 10%, transparent); color: var(--ark-bad); }
+
+.cp-disclaimer { color: var(--ark-ink-3); font-size: 11px; }
+
+.cp-heat-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+}
+.cp-heat-word { font-size: 12.5px; font-weight: 500; }
+.cp-heat-signal { margin-left: auto; color: var(--ark-ink-2); font-size: 11.5px; text-align: right; }
+
+.cp-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.cp-step {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ark-ink) 4%, transparent);
+  color: var(--ark-ink-2);
+  font-size: 11px;
+}
+.cp-step.is-done { background: color-mix(in srgb, var(--ark-good) 10%, transparent); color: var(--ark-good); }
+.cp-step.is-now { background: color-mix(in srgb, var(--ark-accent) 12%, transparent); color: var(--ark-accent); }
+
+.cp-src-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+}
+.cp-src-dot {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 auto;
+  border-radius: 999px;
+  background: var(--ark-ink-3);
+}
+.cp-src-dot.is-ok { background: var(--ark-good); }
+.cp-src-dot.is-warn { background: var(--ark-warn); }
+.cp-src-dot.is-fail { background: var(--ark-bad); }
+.cp-src-name { font-size: 12.5px; font-weight: 500; }
+.cp-src-state { color: var(--ark-ink-2); font-size: 11.5px; }
+.cp-src-detail { margin-left: auto; color: var(--ark-ink-3); font-size: 11.5px; }
+
+.cp-link-row { padding: 6px 0; }
+.cp-link-row + .cp-link-row { border-top: 1px solid var(--ark-hairline); }
+.cp-link-title { font-size: 12.5px; font-weight: 500; }
+.cp-link-url { margin-top: 2px; color: var(--ark-ink-3); font-size: 11.5px; word-break: break-all; }
+
 /* ---- 响应式：窄窗退 6 列，超窄单列 ---------------------------------------- */
 
 @media (max-width: 1100px) {
@@ -485,4 +704,10 @@ body.ark-cockpit-inline #app-rail-studio {
 
 @media (prefers-reduced-motion: reduce) {
   .cp-drawer { transition: none; }
+}
+
+.cp-form-error {
+  padding: 0 4px;
+  color: var(--ark-bad);
+  font-size: 12px;
 }

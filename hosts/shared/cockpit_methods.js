@@ -33,32 +33,18 @@ function register(methods, dataRoot) {
       let c = cockpit.loadCockpit(dataRoot);
       if (!c.views.length && !c.widgets.length) c = cockpit.defaultSeed();
       const action = payload && payload.action;
+      let viewId;
       if (action && typeof action === "object") {
-        const op = String(action.op || "");
-        switch (op) {
-          case "upsertWidget":
-            c = cockpit.upsertWidget(c, action.widget);
-            break;
-          case "removeWidget":
-            c = cockpit.removeWidget(c, action.id);
-            break;
-          case "setSpan":
-            c = cockpit.setSpan(c, action.id, action.span);
-            break;
-          case "setHidden":
-            c = cockpit.setHidden(c, action.id, action.hidden);
-            break;
-          case "appendWidgetToView":
-            c = cockpit.appendWidgetToView(c, action.id, action.viewId);
-            break;
-          default:
-            return { ok: false, error: "unknown_action", cockpit: c };
-        }
+        /* 与桌面 IPC 共用 cockpit_store.applyAction，写语义只留一份（第 217 轮）。 */
+        const r = cockpit.applyAction(c, action);
+        if (!r.ok) return { ok: false, error: r.error, cockpit: r.cockpit };
+        c = r.cockpit;
+        viewId = r.viewId;
       } else if (payload && payload.cockpit) {
         c = payload.cockpit;
       }
       const saved = cockpit.saveCockpit(dataRoot, c);
-      return { ok: true, cockpit: saved };
+      return viewId ? { ok: true, cockpit: saved, viewId } : { ok: true, cockpit: saved };
     },
   });
 }

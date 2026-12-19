@@ -1,16 +1,17 @@
 "use strict";
 
 /**
- * cockpit_store.js — 自定义驾驶舱（我的工作台）纯数据模块（第 215 轮 / Phase 0）。
+ * cockpit_store.js — 自定义驾驶舱（我的工作台）纯数据模块（第 215 轮 Phase 0 / 第 217 轮 Phase 1a）。
  *
  * 信息架构（见 harness/reports/2026-12-19-workspace-cockpit-design.md）：
  *   航道 Track（长期事项）× 卡片 Widget（声明式看板格）× 视图 View（布局子集）。
  *
  * 本模块只做纯数据：schema 归一 / 校验 / 视图取卡 / span 归一 / 纯函数 mutate /
- * 原子读写。不碰网络、不碰 DOM；写坏文件回退空态并保留原文件。
+ * 视图增删（自定义视图）/ 整舱模板 / 卡片内容与航道日志 / 原子读写 / applyAction 单一写入口。
+ * 不碰网络、不碰 DOM；写坏文件回退空态并保留原文件。
  *
- * schema v1：
- *   { version:1, views:[{id,name,icon}], widgets:[{id,type,title,span,views,trackId,source,hidden,items,tiles}],
+ * schema v1（向后兼容）：
+ *   { version:1, views:[{id,name,icon,template}], widgets:[{id,type,title,span,views,trackId,source,hidden,items,tiles}],
  *     tracks:[{id,title,goal,status,milestones,logs,next_check,budget}], retros:[{id,text,tags,trackId,confirmed}] }
  */
 
@@ -40,6 +41,92 @@ const WIDGET_TYPES = [
 ];
 
 const TRACK_STATES = ["active", "watching", "decided", "paused"];
+
+/**
+ * 整舱模板（第 217 轮）：把一个领域的「视图 + 预设卡片 + 预设航道」打包成一次点击。
+ * 新增领域 = 往这里加一项，不改壳与其它卡；标题/说明文案走三语键 wbCockpit<Id> / wbCockpit<Id>Desc。
+ */
+const COCKPIT_TEMPLATES = [
+  {
+    id: "stock",
+    icon: "trend-up",
+    track: {
+      title: "A 股复盘",
+      goal: "每天收盘后记录观察，直到形成一条可写稿、可执行的结论。",
+      milestones: [
+        { label: "立项", state: "done" },
+        { label: "持续观察", state: "now" },
+        { label: "信号确认", state: "todo" },
+        { label: "出结论", state: "todo" },
+      ],
+      budget: "20 个交易日 / 每日 1 次",
+    },
+    widgets: [
+      { type: "watchlist", span: 6 },
+      { type: "track", span: 6, bind: "track" },
+    ],
+  },
+  {
+    id: "hot",
+    icon: "flame",
+    track: {
+      title: "热点追踪",
+      goal: "跟到可写成稿的明确结果（新品 / 融资 / 政策），最长 14 天。",
+      milestones: [
+        { label: "立项", state: "done" },
+        { label: "持续观察", state: "now" },
+        { label: "信号确认", state: "todo" },
+        { label: "出结论", state: "todo" },
+      ],
+      budget: "14 天 / 12 次巡检",
+    },
+    widgets: [
+      { type: "heat", span: 6 },
+      { type: "track", span: 6, bind: "track" },
+      { type: "timeline", span: 12, bind: "track" },
+    ],
+  },
+  {
+    id: "wechat",
+    icon: "file-text",
+    track: {
+      title: "公众号运营",
+      goal: "本周把选题推进到待发：从选题到回填都留在同一条航道。",
+      milestones: [
+        { label: "选题", state: "done" },
+        { label: "写稿", state: "now" },
+        { label: "审稿", state: "todo" },
+        { label: "发布", state: "todo" },
+        { label: "回填", state: "todo" },
+      ],
+      budget: "每周 2 篇",
+    },
+    widgets: [
+      { type: "ops-funnel", span: 12 },
+      { type: "decide", span: 6 },
+      { type: "metric", span: 6 },
+    ],
+  },
+  {
+    id: "study",
+    icon: "book",
+    track: {
+      title: "学习研究",
+      goal: "围绕一个主题连续研究，最后沉淀成一条可复用的经验。",
+      milestones: [
+        { label: "定题", state: "done" },
+        { label: "收集资料", state: "now" },
+        { label: "整理", state: "todo" },
+        { label: "成文", state: "todo" },
+      ],
+      budget: "10 天",
+    },
+    widgets: [
+      { type: "track", span: 6, bind: "track" },
+      { type: "learn", span: 6 },
+    ],
+  },
+];
 
 function emptyCockpit() {
   return { version: SCHEMA_VERSION, views: [], widgets: [], tracks: [], retros: [] };
@@ -100,7 +187,8 @@ function normalizeCockpit(raw) {
     ? raw.views.map((v, i) => ({
         id: String((v && v.id) || VIEW_IDS[i] || `view-${i + 1}`).trim(),
         name: String((v && v.name) || "").trim(),
-        icon: String((v && v.icon) || "grid").trim(),
+        icon: String((v && v.icon) || "layout-grid").trim(),
+        template: String((v && v.template) || "").trim(),
       }))
     : [];
   out.widgets = Array.isArray(raw.widgets) ? raw.widgets.map(normalizeWidget) : [];
@@ -209,15 +297,202 @@ function appendWidgetToView(c, widgetId, viewId) {
   return next;
 }
 
+/* ---------------- 视图增删（第 217 轮：自定义视图） ---------------- */
+
+function nextViewId(c) {
+  const ids = new Set(((c && c.views) || []).map((v) => v.id));
+  let n = ((c && c.views) || []).length + 1;
+  while (ids.has(`view-custom-${n}`)) n++;
+  return `view-custom-${n}`;
+}
+
+/** 新增或改名/换图标：view.id 缺省由调用方（或 applyAction）生成。 */
+function upsertView(c, view) {
+  const next = clone(c);
+  const v = view && typeof view === "object" ? view : {};
+  const id = String(v.id || "").trim();
+  if (!id) return next;
+  const idx = next.views.findIndex((x) => x.id === id);
+  if (idx >= 0) {
+    if (v.name != null) next.views[idx].name = String(v.name).trim();
+    if (v.icon != null) next.views[idx].icon = String(v.icon).trim() || "layout-grid";
+    if (v.template != null) next.views[idx].template = String(v.template).trim();
+  } else {
+    next.views.push({
+      id,
+      name: String(v.name || "").trim(),
+      icon: String(v.icon || "layout-grid").trim(),
+      template: String(v.template || "").trim(),
+    });
+  }
+  return next;
+}
+
+/**
+ * 删除视图：id="all"（总览）与最后一个视图不可删；
+ * 只属于该视图的卡片随视图一起移除，同时属于别的视图的卡片只摘掉这个视图子集。
+ */
+function removeView(c, viewId) {
+  const vid = String(viewId || "");
+  const next = clone(c);
+  if (!vid || vid === "all") return next;
+  if (next.views.length <= 1 || !next.views.some((v) => v.id === vid)) return next;
+  next.views = next.views.filter((v) => v.id !== vid);
+  next.widgets = next.widgets.filter((w) => {
+    if (!w.views.includes(vid)) return true;
+    w.views = w.views.filter((x) => x !== vid);
+    return w.views.length > 0;
+  });
+  return next;
+}
+
+/* ---------------- 整舱模板（第 217 轮） ---------------- */
+
+/**
+ * 套用整舱模板：新建一个视图（template 标记，标题走三语）+ 预设卡片 +（可选）预设航道。
+ * 同一模板可套多次：id 递增 view-<tpl>-N / track-<tpl>-N，互不冲突。
+ * 纯函数：不改入参；未知模板返回 null。
+ */
+function applyTemplate(c, templateId) {
+  const tpl = COCKPIT_TEMPLATES.find((t) => t.id === String(templateId || ""));
+  if (!tpl) return null;
+  const next = clone(c);
+  let n = 1;
+  while (
+    next.views.some((v) => v.id === `view-${tpl.id}-${n}`) ||
+    next.tracks.some((t) => t.id === `track-${tpl.id}-${n}`)
+  ) n++;
+  const viewId = `view-${tpl.id}-${n}`;
+  next.views.push({ id: viewId, name: "", icon: tpl.icon, template: tpl.id });
+  let trackId = null;
+  if (tpl.track) {
+    trackId = `track-${tpl.id}-${n}`;
+    next.tracks.push({
+      id: trackId,
+      title: tpl.track.title,
+      goal: tpl.track.goal,
+      status: "active",
+      milestones: tpl.track.milestones.map((m) => ({ label: m.label, state: m.state })),
+      logs: [],
+      next_check: null,
+      budget: tpl.track.budget,
+    });
+  }
+  tpl.widgets.forEach((w, i) => {
+    next.widgets.push({
+      id: `w-${tpl.id}-${i + 1}-${n}`,
+      type: w.type,
+      title: "",
+      span: w.span,
+      views: [viewId],
+      trackId: w.bind === "track" ? trackId : null,
+      source: { kind: "manual" },
+      hidden: false,
+      items: [],
+      tiles: [],
+    });
+  });
+  return { cockpit: normalizeCockpit(next), viewId, trackId };
+}
+
+/* ---------------- 卡片内容 / 航道进展（手动记录，第 217 轮） ---------------- */
+
+function setWidgetItems(c, widgetId, items) {
+  const next = clone(c);
+  const w = next.widgets.find((x) => x.id === String(widgetId));
+  if (w) w.items = Array.isArray(items) ? items : [];
+  return next;
+}
+
+function setWidgetTiles(c, widgetId, tiles) {
+  const next = clone(c);
+  const w = next.widgets.find((x) => x.id === String(widgetId));
+  if (w) w.tiles = Array.isArray(tiles) ? tiles : [];
+  return next;
+}
+
+function normalizeLog(log) {
+  const l = log && typeof log === "object" ? log : {};
+  return { at: String(l.at || "").trim(), text: String(l.text || "").trim() };
+}
+
+function setTrackLogs(c, trackId, logs) {
+  const next = clone(c);
+  const t = next.tracks.find((x) => x.id === String(trackId));
+  if (t) t.logs = (Array.isArray(logs) ? logs : []).map(normalizeLog).filter((l) => l.at || l.text);
+  return next;
+}
+
+function appendTrackLog(c, trackId, log) {
+  const next = clone(c);
+  const t = next.tracks.find((x) => x.id === String(trackId));
+  const l = normalizeLog(log);
+  if (t && (l.at || l.text)) t.logs.push(l);
+  return next;
+}
+
+function setTrackStatus(c, trackId, status) {
+  const next = clone(c);
+  const t = next.tracks.find((x) => x.id === String(trackId));
+  if (t && TRACK_STATES.includes(String(status))) t.status = String(status);
+  return next;
+}
+
+/**
+ * applyAction —— 驾驶舱写入的唯一 reducer（第 217 轮）。
+ * 主进程 IPC（bitbot:cockpit:save）与运行时方法（cockpit.save）都只调这里，避免两处 switch 漂移。
+ * 返回 { ok, cockpit, error?, viewId?, error? }；不改入参。
+ */
+function applyAction(c, action) {
+  if (!action || typeof action !== "object") return { ok: false, error: "unknown_action", cockpit: c };
+  const op = String(action.op || "");
+  switch (op) {
+    case "upsertWidget":
+      return { ok: true, cockpit: upsertWidget(c, action.widget) };
+    case "removeWidget":
+      return { ok: true, cockpit: removeWidget(c, action.id) };
+    case "setSpan":
+      return { ok: true, cockpit: setSpan(c, action.id, action.span) };
+    case "setHidden":
+      return { ok: true, cockpit: setHidden(c, action.id, action.hidden) };
+    case "appendWidgetToView":
+      return { ok: true, cockpit: appendWidgetToView(c, action.id, action.viewId) };
+    case "upsertView": {
+      const v = Object.assign({}, action.view || {});
+      if (!String(v.id || "").trim()) v.id = nextViewId(c);
+      return { ok: true, cockpit: upsertView(c, v), viewId: String(v.id).trim() };
+    }
+    case "removeView":
+      return { ok: true, cockpit: removeView(c, action.id) };
+    case "applyTemplate": {
+      const r = applyTemplate(c, action.templateId);
+      if (!r) return { ok: false, error: "unknown_template", cockpit: c };
+      return { ok: true, cockpit: r.cockpit, viewId: r.viewId, trackId: r.trackId };
+    }
+    case "setWidgetItems":
+      return { ok: true, cockpit: setWidgetItems(c, action.id, action.items) };
+    case "setWidgetTiles":
+      return { ok: true, cockpit: setWidgetTiles(c, action.id, action.tiles) };
+    case "setTrackLogs":
+      return { ok: true, cockpit: setTrackLogs(c, action.trackId, action.logs) };
+    case "appendTrackLog":
+      return { ok: true, cockpit: appendTrackLog(c, action.trackId, action.log) };
+    case "setTrackStatus":
+      return { ok: true, cockpit: setTrackStatus(c, action.trackId, action.status) };
+    default:
+      return { ok: false, error: "unknown_action", cockpit: c };
+  }
+}
+
 /** 默认起步舱：五个视图 + 四类占位卡 + 一条示例航道；不含伪造的行情/余额数字。 */
 function defaultSeed() {
   return normalizeCockpit({
     version: SCHEMA_VERSION,
     views: [
-      { id: "all", name: "总览", icon: "grid" },
-      { id: "invest", name: "投资", icon: "chart" },
-      { id: "content", name: "内容", icon: "pen" },
-      { id: "track", name: "追踪", icon: "radar" },
+      { id: "all", name: "总览", icon: "layout-grid" },
+      { id: "invest", name: "投资", icon: "trend-up" },
+      { id: "content", name: "内容", icon: "file-text" },
+      { id: "track", name: "追踪", icon: "target" },
       { id: "learn", name: "经验", icon: "book" },
     ],
     widgets: [
@@ -253,6 +528,8 @@ module.exports = {
   SPANS,
   DEFAULT_SPAN,
   WIDGET_TYPES,
+  TRACK_STATES,
+  COCKPIT_TEMPLATES,
   emptyCockpit,
   normalizeCockpit,
   validateCockpit,
@@ -266,5 +543,15 @@ module.exports = {
   setSpan,
   setHidden,
   appendWidgetToView,
+  nextViewId,
+  upsertView,
+  removeView,
+  applyTemplate,
+  setWidgetItems,
+  setWidgetTiles,
+  setTrackLogs,
+  appendTrackLog,
+  setTrackStatus,
+  applyAction,
   defaultSeed,
 };

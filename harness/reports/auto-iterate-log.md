@@ -7912,3 +7912,51 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 2）或把余下 feature 内联 `<svg>` 分批迁到 `window.__arkIcon`（每批用 `verify_ui.js` 一条命令校验，`prove_cockpit` 思路加静态断言）。
 3）或 A25 对话富内容 Phase 0 装饰器；或模型 Phase 1 账号型授权。
 
+## 第 217 轮（2026-12-19）驾驶舱「灵活 + 可扩展」落地：整舱模板 + 自定义视图 + 10 类卡全渲染与手动编辑 + 单一写入口 applyAction
+
+- 上一轮完成情况：第 216 轮（`a454e277`）驾驶舱图标化 + `botark_icons.js` 共享图标注册表 + `verify_ui.js` 一站式校验，但驾驶舱只有 5 个固定视图（不可增删）、10 类卡里 6 类只是诚实占位（不能填内容）、航道日志不能记、模板不能一键成套。
+- 当前最大阻塞：用户要「像自定义驾驶舱一样（分析股票、运营公众号、跟热点新闻的长期进展、总结经验）」且「重点灵活性与扩展性，用 skill 思考」——固定 5 视图 + 6 类占位卡撑不住长期事项，且保存动作在 `ipc/cockpit.js` 与 `cockpit_methods.js` 两处 switch 重复维护。更长的阻塞仍是 Phase 1 真实数据源。
+- 本轮目标：① `cockpit_store.js` 新增整舱模板（股票复盘/热点追踪/公众号运营/学习研究）、视图增删（`upsertView`/`removeView`）、卡片内容/航道日志写入、统一纯函数写入口 `applyAction`；② 两处 IPC 保存去重，都走 `applyAction`；③ `cockpit.js` 重写：10 类卡全部有渲染器 + 全部有「编辑内容」表单，加卡抽屉分「整舱模板」「卡片」两段，段控支持新建视图（输入名 + 图标选择）与编辑态删除视图，卡编辑态加铅笔（编辑内容）图标钮；④ 三语 +41 键、CSS 增样式；⑤ `prove_cockpit` 加 C-11..C-15 → 81/0；⑥ CDP 亮/暗/英文复验 + 全量门禁 + 记录提交。
+
+### 需求评审（产品经理视角）
+- 候选 A（选中）：驾驶舱自定义化 + 整套模板 + 全卡可填 + 写入口统一。用户价值高（真能当驾驶舱用：套一个「股票复盘」就有自选+航道；热点/公众号/学习同理；自建专题视图）；证据强（用户原话「自定义驾驶舱」「灵活性和扩展性」、216 已知差距 6 类占位卡 + 固定视图）；成本中（数据层纯函数 + 前端重写，独立 feature）；风险中（数据结构扩展须向后兼容——归一化保留未知字段、旧 `cockpit.json` 仍可读）；可验证（`prove_cockpit` C-11..C-15 + CDP）。架构评审通过：所有变更走 `applyAction(c, action)` 单一 reducer，IPC 只做读盘→reducer→原子写，不再各自 switch；`applyTemplate` 纯函数返回 `{cockpit, viewId, trackId}`，同模板可套多次 id 递增。
+- 候选 B（未选）：Phase 1 SourceRegistry 真实数据源 —— 依赖 studio/manual/script 数据契约，成本高；本轮先把「结构和输入」打通，真实源下一步接上即可。
+- 候选 C（未选）：余下 feature 内联 `<svg>` 迁移 —— 收益低于用户直接点名的驾驶舱。
+
+### 任务拆分与改动
+- `hosts/shared/cockpit_store.js`（557 行）：`normalizeCockpit` 保留 `view.template`、视图 icon 缺省 `layout-grid`、种子视图图标改注册表名；`COCKPIT_TEMPLATES`（`stock`：watchlist 6 + track 6；`hot`：heat 6 + track 6 + timeline 12；`wechat`：ops-funnel 12 + decide 6 + metric 6；`study`：track 6 + learn 6，各带 track `{title,goal,milestones,budget}`）；`nextViewId`（`view-custom-<n>`）、`upsertView`、`removeView`（`all` 与最后一个视图不可删；专属卡随视图移除、共享卡只摘子集）、`applyTemplate`（未知返 null）、`setWidgetItems`、`setWidgetTiles`、`normalizeLog`、`setTrackLogs`、`appendTrackLog`、`setTrackStatus`（非法状态忽略）；**`applyAction(c, action)`** 返回 `{ok, cockpit, error?, viewId?, trackId?}`（op：upsertWidget/removeWidget/setSpan/setHidden/appendWidgetToView/upsertView/removeView/applyTemplate/setWidgetItems/setWidgetTiles/setTrackLogs/appendTrackLog/setTrackStatus；未知 action → `unknown_action`，未知模板 → `unknown_template`）；导出补齐 `TRACK_STATES`、`COCKPIT_TEMPLATES` 及全部新函数。
+- `hosts/desktop/ipc/cockpit.js`、`hosts/shared/cockpit_methods.js`：save 均改为调 `cockpit.applyAction`，删除两处重复 switch（-21/+7 各），回传 `viewId`。
+- `hosts/desktop/features/cockpit.js`（865 行，重写）：`state.drawer` 改 `null | {kind:"add"} | {kind:"newView"} | {kind:"edit", id}`；`state.newView={name:"",icon:"layout-grid"}`；`saveActions(actions)` 顺序保存成功才更新本地并 render；RENDERERS 10 类全接入（decide / track / metric(tiles) / learn / timeline（带 trackId 读航道 logs，否则 items）/ watchlist（name/code/price/delta，涨跌胶囊 is-up/is-down + 免责声明「仅作记录，不构成投资建议」）/ heat（word/heat/signal）/ ops-funnel（tiles + steps is-done/is-now/is-todo）/ sources（dot is-ok/is-warn/is-fail）/ link（title/url））；EDITORS 10 类（每行一条、字段 `|` 分隔：decide `text|action`、learn `text|tags`、watchlist `name|code|price|delta`、heat `word|heat|signal`、sources `name|state|detail`、link `title|url`、metric `value|label`、ops-funnel 两个 textarea、timeline `at|text`、track 日志 `at|text` 走 `setTrackLogs`）；抽屉三模式：add（整舱模板 4 行 + 卡片 10 行，图标行）、newView（输入框 + 8 个图标选择 `.cp-pick`，输入值存 `state.newView.name` 不因点图标重渲染丢失）、edit（textarea 预填 + 保存）；段控末尾 `.cp-seg-add` 新建视图，编辑态非 all 视图外包 `.cp-seg-wrap` + `.cp-seg-x` 删除；卡编辑态 footer：宽度 pill + **pencil 图标钮「编辑内容」** + eye-off 隐藏；模板视图标签走 `wbCockpit<Stock|Hot|Wechat|Study>`（同模板第 2 个起加「 2」）；Esc 先收抽屉再关驾驶舱；保存失败在表单内显示 `wbSaveFail`（修复单字段编辑器 `field.op || target.ed.op` 否则保存静默无效）。客户端 `COCKPIT_TPL` 镜像与 store 一致（prove C-12 守护）。
+- `hosts/desktop/features/cockpit.css`（+228）：`.cp-drawer-body/.cp-drawer-sec/.cp-tpl-desc`、`.cp-seg-wrap/.cp-seg-add/.cp-seg-x`、表单（`.cp-form/.cp-input/.cp-textarea` 聚焦蓝环、`.cp-icon-pick/.cp-pick.is-on`、`.cp-form-actions/.cp-btn-text/.cp-form-error`）、卡内容（`.cp-wl-row/.cp-delta.is-up/.is-down/.cp-disclaimer/.cp-heat-row/.cp-steps/.cp-step.is-done/.is-now/.cp-src-row/.cp-dot.is-ok/.is-warn/.is-fail/.cp-link-row`）；`.cp-log-at` 44→84px 修时间列换行。`audit_style` 0。
+- `hosts/desktop/i18n_dict.js`：三语各 +41 键（整舱模板段/卡片段、4 模板名与说明、新建视图/视图名/图标/创建/删除视图、编辑内容/保存/取消/保存失败、各编辑器 placeholder、各卡空态、免责声明、数据源三态、步骤三态）；en 无中文。
+- `hosts/desktop/index.html`：`cockpit.css?v=20261220d`、`features/index.js?v=20261220i`。
+- `scripts/prove_cockpit.js`：新增 C-11 视图增删 10 条、C-12 整舱模板 12 条（含客户端镜像一致）、C-13 内容/日志/`applyAction` 13 条、C-14 十类卡渲染器与编辑器全覆盖 + 两处写入口走 `applyAction` 无 switch + `field.op || target.ed.op` 回归锁、C-15 图标在注册表 + pencil 按钮 + 无航道 track 诚实占位；`WB_KEYS` 补新键，PASS=81 FAIL=0。
+
+### 验证结果（如实记录）
+| 检查 | 结果 |
+| --- | --- |
+| `prove_cockpit.js` | PASS=81 FAIL=0（含 C-11..C-15） |
+| `prove_runtime_parity.js` | PASS=15 FAIL=0 |
+| `prove_runtime_server.js`（带 `$HOME/.moon/bin` PATH） | PASS=295 FAIL=0 |
+| `prove_copy_contract.js` | PASS=16 FAIL=0 |
+| `verify_ui.js --full` | PASS 7/7，EXIT=0；⚠2 条已知：`prove_architecture_health` 仅 AH-05（`runtime_server.js 4472 > 4437`、`app_main.js 25990 > 25932`，历史基线）、`gate --all` 71/72 唯一红 `prove_gp96_progress`（缺密钥，既有环境红） |
+| `eval_wechat.js --all` | EVAL PASS |
+| `harness_audit.js` | PASS=47 FAIL=0 |
+| `check_harness.js` | PASS=128 FAIL=0 |
+| `moon test` | 460/460 通过 |
+| `audit_style.js cockpit.css` | 0 违规 |
+| CDP 真机复验（9333，重启主进程加载新 `cockpit_methods.js`，清运行期 `cockpit.json` 回种子） | 段控 5 视图 + `.cp-seg-add`；加卡抽屉「整舱模板」4 行（含说明/图标/加号）+「卡片」10 行；套「热点追踪」→ 新视图含 heat/track/timeline 三卡（timeline 空态文案）；编辑态铅笔 →「编辑内容」抽屉（placeholder「关键词 \| 热度 \| 信号」）写入两行保存 → 2 条 `.cp-heat-row`；套「股票复盘」→ watchlist + track，编辑两行（+1.2% / -0.8%）→ `is-up`×1、`is-down`×1、免责声明显示；编辑 track 日志两行 → 2 条 `.cp-log` 时间列单行；套「公众号运营」→ ops-funnel/decide/metric，ops-funnel 双 textarea 保存 → 1 tile + 4 step（done/now/todo）；新建视图（「我的专题」+ 第 5 个图标 book，点图标重渲染后名字保留）→ 新 tab 空态「这个视图还没有卡片」；编辑态点 × 删除 → 回「总览*」4 卡；Esc 先关抽屉再关驾驶舱；英文 tabs Overview/Invest/Content/Track/Lessons/Trend watch/Stock review/WeChat ops，pencil title「Edit content」、宽度 pill title「Width · next 8」、抽屉段「Cockpit templates / Cards」全英文，en 下新增 Link 卡并编辑 → 「Design notes」+ URL 显示；暗色贯穿截图可读。测后恢复 light / zh-CN 并删运行期 `cockpit.json`。截图 `/tmp/217-drawer-tpl.png`、`/tmp/217-stock-view.png`、`/tmp/217-dark.png`、`/tmp/217-en.png`。 |
+
+### 产物路径
+`hosts/shared/cockpit_store.js`、`hosts/shared/cockpit_methods.js`、`hosts/desktop/ipc/cockpit.js`、`hosts/desktop/features/cockpit.js`、`hosts/desktop/features/cockpit.css`、`hosts/desktop/i18n_dict.js`、`hosts/desktop/index.html`、`scripts/prove_cockpit.js`、走查报告 A31 行、本日志、`auto-iterate-backlog.md`；截图 `/tmp/217-{drawer-tpl,stock-view,dark,en}.png`。
+
+### 未完成项
+- 驾驶舱 Phase 1 剩余：SourceRegistry 主进程调度 + 真实源（studio 读 inventory/草稿箱/已发/阅读样本、script/RSS/API、数据源健康卡真实态、卡片刷新按钮接源、详情抽屉）；Phase 2 `cockpit.*` Bot 工具 + 「交给 Bot」+ 巡检 triggers + 航道结束自动复盘入库 + 写回确认；Phase 3 模板包导入导出 / 只读快照 / 本地 Agent 分工 / 移动端只读。
+- 驾驶舱体验遗留：`ops-funnel` 步骤状态有 title 但无可视文案；track 卡仅显示最近 2 条日志而 timeline 全量；`timeline` 绑航道时编辑器替换整条航道 logs 而非追加（placeholder 已写明「整行替换」）；视图图标只存不显示在段控标签；`setTrackStatus` 已有 store/IPC 但卡上未接入点切换。
+- 其他遗留（此前各轮）：其他 feature 内联 `<svg>` 迁 `window.__arkIcon`；模型 Phase 1 WorkBuddy/豆包/千问账号型授权、Phase 2 本地 OpenAI 兼容出口、Phase 3 熔断/冷却/脱敏；211 A25 对话富内容 Phase 0 装饰器；212 本地 Agent Phase 0 只读探测 + 设置列表；A18 续；需求状态/动作文案三语化；内容工作台内部卡片 token 对齐；`prove_gp96_progress` 缺密钥红；AH-05 巨型文件基线。
+
+### 下一轮建议
+1）驾驶舱 Phase 1 第一步：先定 SourceRegistry 契约并落「内容」视图的真实数据源（草稿箱/已发计数 + 列表 + 详情抽屉，无数据保持诚实空态），同时把 track 卡状态切换（立项/持续观察/信号确认/出结论）接到 `setTrackStatus`，以及视图图标在段控标签上显示。
+2）或余下 feature 内联 `<svg>` 分批迁到 `window.__arkIcon`（每批静态断言 + `verify_ui.js`）。
+3）或模型 Phase 1 账号型授权通道 / A25 对话富内容 Phase 0 装饰器 / 212 本地 Agent Phase 0。
+

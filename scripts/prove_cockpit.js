@@ -12,6 +12,13 @@
  *   C-05 读写往返：缺文件 → 空舱；坏 JSON → 空舱且原文件保留；save 后 load 一致。
  *   C-06 默认起步舱：5 视图 / 4 卡 / 1 航道；span 都在允许集。
  *   C-07 三语键：wb* 键 zh-CN / zh-TW / en 齐全；en 词条无中文。
+ *   C-08 空盘首改以种子为底（种子卡不丢）。
+ *   C-09/C-10 共享图标注册表契约 + 驾驶舱图标优先（第 216 轮）。
+ *   C-11 视图增删（自定义视图）：upsertView / removeView（all 与最后一个不可删、专属卡随视图移除）。
+ *   C-12 整舱模板：结构合法、套用生成视图+卡片+航道、同模板套两次不冲突、客户端镜像一致。
+ *   C-13 卡片内容 / 航道日志 / applyAction 单一 reducer。
+ *   C-14 十类卡全有渲染器与编辑表单；两处写入口都走 applyAction 无重复 switch。
+ *   C-15 编辑内容等图标都在共享注册表；无航道绑定的 track 卡仍诚实占位。
  */
 
 const fs = require("fs");
@@ -136,6 +143,98 @@ check(/iconButton\("plus",\s*17,\s*T\("wbAddCard"\),\s*"cp-icon-btn-primary"\)/.
 check(/iconButton\(state\.editing \? "check" : "layout"/.test(COCKPIT_JS), "C-10 编辑布局为图标按钮（切换勾选态）");
 check(COCKPIT_JS.indexOf('cp-btn-ghost') === -1 && COCKPIT_JS.indexOf('cp-btn-danger') === -1, "C-10 已移除顶栏/卡片文字按钮类");
 
+/* C-11 视图增删（第 217 轮：自定义视图）：新增/改名；all 与最后一个视图不可删；专属卡随视图移除、共享卡只摘子集；不改入参 */
+let st = cockpit.defaultSeed();
+const stBefore = JSON.stringify(st);
+st = cockpit.upsertView(st, { id: "view-x", name: "自选研究", icon: "trend-up" });
+check(st.views.some((v) => v.id === "view-x" && v.name === "自选研究" && v.icon === "trend-up"), "C-11 upsertView 新增自定义视图");
+st = cockpit.upsertView(st, { id: "view-x", name: "改名后" });
+check(st.views.find((v) => v.id === "view-x").name === "改名后" && st.views.find((v) => v.id === "view-x").icon === "trend-up", "C-11 upsertView 改名保留图标");
+st = cockpit.upsertWidget(st, { id: "w-only-x", type: "link", views: ["view-x"], span: 6 });
+st = cockpit.upsertWidget(st, { id: "w-shared-x", type: "link", views: ["view-x", "all"], span: 6 });
+const removed = cockpit.removeView(st, "view-x");
+check(!removed.views.some((v) => v.id === "view-x"), "C-11 removeView 移除视图");
+check(!removed.widgets.some((w) => w.id === "w-only-x"), "C-11 只属于该视图的卡片随视图移除");
+check(removed.widgets.find((w) => w.id === "w-shared-x").views.join() === "all", "C-11 共享卡片只摘掉该视图子集");
+check(cockpit.removeView(st, "all").views.length === st.views.length, "C-11 总览 all 不可删");
+const one = cockpit.normalizeCockpit({ views: [{ id: "all" }], widgets: [], tracks: [], retros: [] });
+check(cockpit.removeView(one, "all").views.length === 1, "C-11 最后一个视图不可删");
+check(JSON.stringify(st) !== JSON.stringify(removed), "C-11 mutate 不回写入参");
+check(stBefore === JSON.stringify(cockpit.defaultSeed()), "C-11 defaultSeed 不受影响");
+
+/* C-12 整舱模板（第 217 轮）：4 个模板结构合法；套用生成新视图 + 预设卡 + 预设航道；同模板套两次 id 不冲突；客户端镜像与 store 一致 */
+check(cockpit.COCKPIT_TEMPLATES.length === 4, "C-12 四个整舱模板", cockpit.COCKPIT_TEMPLATES.length);
+const badTpl = [];
+for (const t of cockpit.COCKPIT_TEMPLATES) {
+  if (!t.id || !t.icon) badTpl.push(t.id + ":id/icon");
+  for (const w of t.widgets) {
+    if (!cockpit.WIDGET_TYPES.includes(w.type)) badTpl.push(t.id + ":type:" + w.type);
+    if (!cockpit.SPANS.includes(w.span)) badTpl.push(t.id + ":span:" + w.span);
+  }
+}
+check(badTpl.length === 0, "C-12 模板卡片类型/占宽都合法", badTpl.join(","));
+check(cockpit.applyTemplate(cockpit.defaultSeed(), "nope") === null, "C-12 未知模板返回 null");
+const seedNow = cockpit.defaultSeed();
+const hot1 = cockpit.applyTemplate(seedNow, "hot");
+check(hot1 && hot1.viewId === "view-hot-1" && hot1.trackId === "track-hot-1", "C-12 套用热点追踪模板生成视图与航道", hot1 && hot1.viewId);
+check(hot1.cockpit.views.find((v) => v.id === hot1.viewId).template === "hot", "C-12 新视图带 template 标记");
+const hotWidgets = hot1.cockpit.widgets.filter((w) => w.views.includes(hot1.viewId));
+check(hotWidgets.length === 3 && hotWidgets.some((w) => w.type === "heat") && hotWidgets.some((w) => w.type === "timeline" && w.trackId === hot1.trackId), "C-12 模板卡片进新视图且 timeline 绑定航道");
+check(hot1.cockpit.tracks.find((t) => t.id === hot1.trackId).milestones.length === 4, "C-12 模板航道带里程碑");
+check(cockpit.validateCockpit(hot1.cockpit).ok, "C-12 套用后整舱校验通过", cockpit.validateCockpit(hot1.cockpit).errors);
+const hot2 = cockpit.applyTemplate(hot1.cockpit, "hot");
+check(hot2.viewId === "view-hot-2" && hot2.trackId === "track-hot-2" && hot2.cockpit.views.length === hot1.cockpit.views.length + 1, "C-12 同模板套两次 id 递增不冲突", hot2.viewId);
+check(new Set(hot2.cockpit.widgets.map((w) => w.id)).size === hot2.cockpit.widgets.length, "C-12 套用两次后卡片 id 不重复");
+check(seedNow.widgets.length === 4 && seedNow.views.length === 5, "C-12 applyTemplate 不改入参");
+const tplBlock = (COCKPIT_JS.match(/const COCKPIT_TPL = \[([\s\S]*?)\];/) || [])[1] || "";
+const clientTplIds = [...tplBlock.matchAll(/id:\s*"([a-z-]+)"/g)].map((m) => m[1]).sort().join();
+check(clientTplIds === cockpit.COCKPIT_TEMPLATES.map((t) => t.id).sort().join(), "C-12 客户端整舱模板镜像与 store 一致", clientTplIds);
+
+/* C-13 卡片内容 / 航道进展 / applyAction 单一 reducer（第 217 轮） */
+let wc = cockpit.defaultSeed();
+wc = cockpit.setWidgetItems(wc, "w-learn", [{ text: "一句话经验", tags: ["增长", "选题"] }]);
+check(wc.widgets.find((w) => w.id === "w-learn").items.length === 1, "C-13 setWidgetItems 写入");
+wc = cockpit.setWidgetTiles(wc, "w-metric", [{ value: "12", label: "篇" }]);
+check(wc.widgets.find((w) => w.id === "w-metric").tiles[0].value === "12", "C-13 setWidgetTiles 写入");
+wc = cockpit.setTrackLogs(wc, "track-ai-embodied", [{ at: "今天", text: "观察" }, { at: "", text: "" }]);
+check(wc.tracks[0].logs.length === 1, "C-13 setTrackLogs 过滤空行");
+wc = cockpit.appendTrackLog(wc, "track-ai-embodied", { at: "明天", text: "复核" });
+check(wc.tracks[0].logs.length === 2 && wc.tracks[0].logs[1].text === "复核", "C-13 appendTrackLog 追加");
+check(cockpit.appendTrackLog(wc, "track-ai-embodied", {}).tracks[0].logs.length === 2, "C-13 appendTrackLog 空日志不追加");
+wc = cockpit.setTrackStatus(wc, "track-ai-embodied", "watching");
+check(wc.tracks[0].status === "watching", "C-13 setTrackStatus 合法状态生效");
+check(cockpit.setTrackStatus(wc, "track-ai-embodied", "bogus").tracks[0].status === "watching", "C-13 setTrackStatus 非法状态被忽略");
+const ua = cockpit.applyAction(cockpit.defaultSeed(), { op: "setSpan", id: "w-track", span: 8 });
+check(ua.ok && ua.cockpit.widgets.find((w) => w.id === "w-track").span === 8, "C-13 applyAction 分发 setSpan");
+const uv = cockpit.applyAction(cockpit.defaultSeed(), { op: "upsertView", view: { name: "新视图" } });
+check(uv.ok && uv.viewId === "view-custom-6" && uv.cockpit.views.some((v) => v.id === "view-custom-6"), "C-13 applyAction upsertView 生成 id 并回传", uv.viewId);
+const at = cockpit.applyAction(cockpit.defaultSeed(), { op: "applyTemplate", templateId: "stock" });
+check(at.ok && at.viewId === "view-stock-1", "C-13 applyAction applyTemplate 回传 viewId");
+const unk = cockpit.applyAction(cockpit.defaultSeed(), { op: "bogus" });
+check(!unk.ok && unk.error === "unknown_action", "C-13 applyAction 未知 op 报错");
+const unt = cockpit.applyAction(cockpit.defaultSeed(), { op: "applyTemplate", templateId: "nope" });
+check(!unt.ok && unt.error === "unknown_template", "C-13 applyAction 未知模板报错");
+
+/* C-14 十类卡全部有渲染器与编辑器（不再有「下一阶段接入」占位类型）；写入口已收敛到 applyAction */
+const REND_BLOCK = (COCKPIT_JS.match(/const RENDERERS = \{([\s\S]*?)\};/) || [])[1] || "";
+const EDIT_BLOCK = (COCKPIT_JS.match(/const EDITORS = \{([\s\S]*?)\n  \};/) || [])[1] || "";
+const noRender = cockpit.WIDGET_TYPES.filter((t) => !REND_BLOCK.includes(t));
+const noEdit = cockpit.WIDGET_TYPES.filter((t) => !EDIT_BLOCK.includes(t));
+check(noRender.length === 0, "C-14 十类卡都有渲染适配器", noRender.join(","));
+check(noEdit.length === 0, "C-14 十类卡都有编辑表单", noEdit.join(","));
+const IPC_JS = fs.readFileSync(path.resolve(__dirname, "..", "hosts", "desktop", "ipc", "cockpit.js"), "utf8");
+const METH_JS = fs.readFileSync(path.resolve(__dirname, "..", "hosts", "shared", "cockpit_methods.js"), "utf8");
+check(IPC_JS.includes("applyAction") && !/switch\s*\(\s*op\s*\)/.test(IPC_JS), "C-14 桌面 IPC 走 applyAction 且无重复 switch");
+check(METH_JS.includes("applyAction") && !/switch\s*\(\s*op\s*\)/.test(METH_JS), "C-14 运行时方法走 applyAction 且无重复 switch");
+
+check(/field\.op \|\| target\.ed\.op/.test(COCKPIT_JS), "C-14 单字段编辑器沿用 editor 级 op（回归：field.op 缺失导致保存无效）");
+
+/* C-15 模板与内容快捷编辑的图标/新图标都在共享注册表里（扩展不越界） */
+const editIcons = [...COCKPIT_JS.matchAll(/iconButton\("([a-z-]+)"/g)].map((m) => m[1]);
+check([...new Set(editIcons)].every((n) => iconNames.includes(n)), "C-15 所有 iconButton 图标都在注册表里", editIcons.join(","));
+check(COCKPIT_JS.includes('iconButton("pencil"'), "C-15 编辑内容为铅笔图标按钮");
+check(COCKPIT_JS.indexOf("wbPlaceholder") !== -1, "C-15 无航道绑定的 track 卡仍诚实占位");
+
 /* C-07 三语键 */
 const I18N = path.resolve(__dirname, "..", "hosts", "desktop", "i18n_dict.js");
 const sandbox = { window: {} };
@@ -149,6 +248,15 @@ const WB_KEYS = [
   "wbTrackGoal", "wbTrackNextCheck", "wbTrackBudget", "wbNoLogs", "wbDecideEmpty", "wbLearnEmpty",
   "wbTplTrack", "wbTplMetric", "wbTplTimeline", "wbTplWatchlist", "wbTplHeat", "wbTplOpsFunnel",
   "wbTplDecide", "wbTplLearn", "wbTplSources", "wbTplLink",
+  "wbTplSectionCockpit", "wbTplSectionCards",
+  "wbCockpitStock", "wbCockpitStockDesc", "wbCockpitHot", "wbCockpitHotDesc",
+  "wbCockpitWechat", "wbCockpitWechatDesc", "wbCockpitStudy", "wbCockpitStudyDesc",
+  "wbNewView", "wbViewNamePh", "wbViewIcon", "wbCreateView", "wbDelView",
+  "wbEditContent", "wbEditSave", "wbEditCancel", "wbSaveFail",
+  "wbPhDecide", "wbPhLearn", "wbPhWatchlist", "wbPhHeat", "wbPhSources", "wbPhLink",
+  "wbPhMetric", "wbPhOpsTiles", "wbPhOpsSteps", "wbPhTimeline", "wbPhTrackLogs",
+  "wbEmptyMetric", "wbEmptyWatchlist", "wbEmptyHeat", "wbEmptyOps", "wbEmptySources", "wbEmptyLinks", "wbEmptyTimeline",
+  "wbDisclaimer", "wbSrcOk", "wbSrcWarn", "wbSrcFail", "wbStepDone", "wbStepNow", "wbStepTodo",
 ];
 const CJK = /[一-鿿]/;
 let keysMissing = [];
