@@ -6356,3 +6356,21 @@ check_harness            128/0
 1. 优先设计可复用的隔离数据根启动方式：独立 user-data-dir、独立调试口、不抢现有 18765 运行时；先跑 model / channel / empty 三态 CDP，再补 dry-run / 40164 / blocked。
 2. CDP 复验通过后，再评估工作台内两步内联配置；先确认模型入口与连接入口在精简外壳下直接可达。
 3. 发布闭环主线继续保留：草稿箱 → 复制正文 → 后台发表 → 回执/阅读回填联动；本轮没有新增真实发表或回填动作。
+
+## 2026-12-19 手动任务：BotArk 布局与样式 Skill（botark-design）
+
+- **目标**：把 `github.com/qybaihe/botark` 的页面布局、样式语言与可参考架构做成项目 Skill，后续所有 UI 改动必须走它。
+- **来源核对**：克隆 `qybaihe/botark`（v0.22.0，MIT）到 `/tmp/botark`；读取 `src/renderer/src/styles/globals.css`、`components/layout/AppShell.tsx`、`components/canvas/WorkspaceCanvas.tsx`、`components/ui/*`、`components/chat/*`、`src/main/index.ts`、`src/preload/index.ts`、`src/shared/ipc.ts`、`src/adapters/types.ts`、`docs/assets/botark-light.webp`。
+- **产物**：`harness/skills/botark-design/`
+  - `SKILL.md`：八条铁律 + 每轮 UI 改动九步流程 + token/布局/组件速查。
+  - `references/tokens.md`（颜色/字体/圆角/阴影/层级 + BotArk→BitBot 变量映射与偏差说明）
+  - `references/layout.md`（三列壳 280|flex|300、52/54 头部、1080 内容列 1.4fr/1fr、对话区、弹窗）
+  - `references/components.md`（按钮/图标按钮/徽章/分段/输入/开关/卡片/提示条/消息/输入条/弹窗/菜单）
+  - `references/motion.md`（4 条弹簧曲线 + 时长表 + 按压 utility + reduced-motion）
+  - `references/architecture.md`（三层边界/preload 单桥/shared 通道常量/适配器契约/懒挂载/ErrorBoundary/测试钩子 + 不照搬清单 + 门禁）
+  - `references/checklist.md`（交付走查表 + 已知错例 + 存量基线）
+  - `assets/sand-tokens.css`（`--ark-*` 补充 token，明暗两套，按压 utility）
+  - `scripts/audit_style.js`（扫描裸色值 / transition: all；token 定义行豁免）
+- **强制入口**：`AGENTS.md` 新增「UI / UX（强制走 Skill）」段；`workspace/.user_skills/botark-design` 指向仓库目录的软链。
+- **验证**：`audit_style.js` 对 `assets/sand-tokens.css` PASS（0 违规）；对存量 `hosts/desktop/features/content_studio.css` 报 26 处 raw-color（记为基线，本轮不收敛）；含违规样例 exit=1 符合预期。
+- **未完成 / 下一步**：后续每轮涉及 `hosts/desktop/` 视觉改动时按 Skill 走查，并逐步收敛 `content_studio.css` 存量 26 处裸色值（优先状态色 → `--ark-*` / `--warn-*` / `--danger-*`）。

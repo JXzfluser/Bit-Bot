@@ -1,0 +1,111 @@
+/* sand-tokens.css — BotArk (Sand) 风格补充 token，供 BitBot 桌面端 feature 样式引用。
+ * 放进 hosts/desktop/features/ 或直接从 index.html 引入；不改写 ui_chrome.css 里已有变量。
+ * 颜色优先基于 BitBot 现有 --ink / --surface / --bg0 / --accent 派生（color-mix），
+ * 这样 force-dark / force-light 切换时自动跟随，不需要两份裸色值。 */
+
+:root {
+  /* 派生面（自动随主题） */
+  --ark-hover: color-mix(in srgb, var(--ink) 6%, transparent);
+  --ark-active: color-mix(in srgb, var(--ink) 9%, transparent);
+  --ark-sunken: color-mix(in srgb, var(--ink) 4%, transparent);
+  --ark-line-strong: color-mix(in srgb, var(--ink) 14%, transparent);
+  --ark-line-hairline: color-mix(in srgb, var(--ink) 8%, transparent);
+  --ark-ink-secondary: color-mix(in srgb, var(--ink) 68%, transparent);
+  --ark-ink-muted: color-mix(in srgb, var(--ink) 52%, transparent);
+  --ark-ink-faint: color-mix(in srgb, var(--ink) 34%, transparent);
+
+  /* 状态色（BotArk Sand 调色板；文字色走 -ink 变体保证 AA） */
+  --ark-online: #14c16f;
+  --ark-busy: #1e86fc;
+  --ark-attention: #f59312;
+  --ark-offline: #959595;
+  --ark-error: #e72e3b;
+  --ark-online-ink: #17784f;
+  --ark-busy-ink: #1d4ed8;
+  --ark-attention-ink: #95620a;
+  --ark-offline-ink: #6b6b75;
+  --ark-error-ink: #c32f37;
+
+  /* 圆角 */
+  --ark-radius-control: 8px;
+  --ark-radius-input: 10px;
+  --ark-radius-card: 16px;
+  --ark-radius-dialog: 16px;
+  --ark-radius-pill: 999px;
+
+  /* 阴影 */
+  --ark-shadow-soft: 0 1px 2px rgb(0 0 0 / 0.04);
+  --ark-shadow-float: 0 2px 8px -1px rgb(0 0 0 / 0.06), 0 1px 2px rgb(0 0 0 / 0.04);
+  --ark-shadow-pop: 0 10px 20px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+  --ark-shadow-dialog: 0 24px 80px rgb(0 0 0 / 0.24);
+  --ark-shadow-toast: 0 8px 28px rgb(0 0 0 / 0.14);
+
+  /* 弹簧（采样自 ω/ζ，见 references/motion.md） */
+  --ease-spring-shape: linear(0, 0.051, 0.169, 0.315, 0.464, 0.6, 0.716, 0.81, 0.882, 0.935, 0.972, 0.996, 1.01, 1.017, 1.02, 1.019, 1.017, 1.015, 1.012, 1.009, 1.006, 1.004, 1.003, 1.002, 1);
+  --ease-spring-tap: linear(0, 0.054, 0.178, 0.328, 0.478, 0.614, 0.728, 0.819, 0.887, 0.937, 0.971, 0.993, 1.006, 1.012, 1.015, 1.015, 1.013, 1.011, 1.009, 1.007, 1.005, 1.003, 1.002, 1.001, 1);
+  --ease-spring-pop: linear(0, 0.07, 0.239, 0.453, 0.669, 0.858, 1.004, 1.103, 1.156, 1.171, 1.159, 1.13, 1.093, 1.057, 1.024, 0.999, 0.982, 0.973, 0.971, 0.973, 0.978, 0.984, 0.99, 0.996, 1);
+  --ease-spring-glide: linear(0, 0.06, 0.188, 0.332, 0.469, 0.587, 0.685, 0.763, 0.824, 0.87, 0.905, 0.931, 0.95, 0.964, 0.974, 0.981, 0.987, 0.991, 0.993, 0.995, 0.997, 0.998, 0.998, 0.999, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+
+  /* 时长 */
+  --ark-dur-hover: 120ms;
+  --ark-dur-exit: 160ms;
+  --ark-dur-veil: 220ms;
+  --ark-dur-shape: 420ms;
+  --ark-dur-tap: 290ms;
+}
+
+/* 暗色变体：只覆盖需要换值的状态文字与阴影描边。
+ * BitBot 的深色开关挂在 body 上（body.force-dark / body.force-light），
+ * 所以暗色规则写在 body 上，而不是 :root[data-theme]。 */
+@media (prefers-color-scheme: dark) {
+  body:not(.force-light) {
+    --ark-online-ink: #29cb78;
+    --ark-busy-ink: #4d9bff;
+    --ark-attention-ink: #fb9500;
+    --ark-offline-ink: #959595;
+    --ark-error-ink: #ff6463;
+    --ark-shadow-float: 0 2px 10px -1px rgb(0 0 0 / 0.5), 0 0 0 0.5px rgb(255 255 255 / 0.06);
+    --ark-shadow-pop: 0 12px 28px -4px rgb(0 0 0 / 0.6), 0 0 0 0.5px rgb(255 255 255 / 0.08);
+    --ark-shadow-dialog: 0 24px 80px rgb(0 0 0 / 0.6), 0 0 0 0.5px rgb(255 255 255 / 0.08);
+  }
+}
+
+body.force-dark {
+  --ark-online-ink: #29cb78;
+  --ark-busy-ink: #4d9bff;
+  --ark-attention-ink: #fb9500;
+  --ark-offline-ink: #959595;
+  --ark-error-ink: #ff6463;
+  --ark-shadow-float: 0 2px 10px -1px rgb(0 0 0 / 0.5), 0 0 0 0.5px rgb(255 255 255 / 0.06);
+  --ark-shadow-pop: 0 12px 28px -4px rgb(0 0 0 / 0.6), 0 0 0 0.5px rgb(255 255 255 / 0.08);
+  --ark-shadow-dialog: 0 24px 80px rgb(0 0 0 / 0.6), 0 0 0 0.5px rgb(255 255 255 / 0.08);
+}
+
+/* 共用按压反馈（对应 BotArk 的 press / press-icon utility） */
+.ark-press {
+  transition:
+    scale 290ms var(--ease-spring-tap),
+    background-color var(--ark-dur-hover) ease,
+    color var(--ark-dur-hover) ease,
+    border-color var(--ark-dur-hover) ease,
+    box-shadow var(--ark-dur-hover) ease,
+    opacity var(--ark-dur-hover) ease;
+}
+.ark-press:active:not(:disabled):not([aria-disabled='true']) { scale: 0.96; }
+
+.ark-press-icon {
+  transition:
+    scale 290ms var(--ease-spring-tap),
+    background-color var(--ark-dur-hover) ease,
+    color var(--ark-dur-hover) ease;
+}
+.ark-press-icon:active:not(:disabled):not([aria-disabled='true']) { scale: 0.9; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

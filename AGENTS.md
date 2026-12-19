@@ -42,6 +42,17 @@ before touching `hosts/desktop/` or `hosts/shared/`.
 - Keep existing proofs green when touching `bootBanner` / `scripts/start-desktop.sh`:
   `scripts/prove_app_identity.js` (ID-19/ID-20) and `scripts/prove_desktop_start.js` (DS-01..DS-10).
 
+## UI / UX（强制走 Skill）
+
+- Before changing any layout, style, or visible surface under `hosts/desktop/` (content studio,
+  chat, sidebar, dialogs, settings, empty/restricted/error states), read
+  `harness/skills/botark-design/SKILL.md` and follow its workflow. Do not invent a new visual
+  language ad hoc; reuse its tokens, layout skeleton, component recipes, and motion rules.
+- Before delivery, run `node harness/skills/botark-design/scripts/audit_style.js <changed css>`
+  and the UI checklist in `harness/skills/botark-design/references/checklist.md`.
+- When borrowing architecture ideas, use `harness/skills/botark-design/references/architecture.md`
+  as reference only; the red lines above and ADR 0016 still win.
+
 ## Tooling
 
 - `moon fmt` is used to format your code properly.
