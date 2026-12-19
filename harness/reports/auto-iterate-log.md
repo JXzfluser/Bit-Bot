@@ -6898,3 +6898,59 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 
 ### 下一轮建议
 1）定位并修 A11（启动不自动弹工作台/不残留 `ark-studio-inline`）——直接对应用户「一进主页就弹出来」的历史反馈。2）Composer 单行 pill 对齐 BotArk（含模型 chip 与附件/语音的位置）。3）InfoPanel 补「设置」tab（先把老 `#bot-rail` 的操作迁入只读 + 写操作分级）。4）补 Article Card 与 Room 任务区样式。
+
+## 第 198 轮（2026-12-19）：主页不再自动弹工作台（A11）+ Composer 单行胶囊对齐 BotArk（A5）
+
+### 三行结论
+- 上一轮完成情况：第 197 轮完成 botark-design 全量走查并落地群聊 RoomInspectorPanel 复刻 + Composer 聚焦双层框修复（提交 541fcdd8）。
+- 当前最大阻塞：每次 reload/启动都会自动打开内嵌工作台盖住主页（A11，对应历史反馈「一进主页还这样弹框出来」）；且 Composer 仍是 90px 双行卡，与 BotArk 单行胶囊差距明显（A5）。
+- 本轮目标：移除启动自动开工作台（保留手动入口与残留清理）；把 `#composer` 收成 BotArk 式单行胶囊（输入 + 工具条同行、圆角 26px、提示条出现时各自独占一行），并做明暗/群聊/多行/门禁复验。
+
+### 盘点（证据）
+- 第 197 轮末 `content_studio.js` 尾部有 `maybeBootOpen()` 启动调用：等 `wx.board()` 后 `openStudio({tab:"today"})`；CDP reload 后 `body="grok-ui ref-surface force-light ark-studio-inline"`、`#studio-modal` 可见（`/tmp/bitbot-198-boot-before.png`）。`prove_content_workbench` 没有断言 `maybeBootOpen`/`ark-studio-inline`/启动状态。
+- Composer DOM 实测：`#composer` 为列向 flex、高 90px（`.row` + `.cm-bar` 两行）；`#main > #composer` 的 padding/radius 与 `.cm-bar` 的 margin/padding 被 `index.html` 内联 `<style id="bb-composer-v162-css">` 规则（`#main > #composer` 4 个 ID 特异度）压过，只在外部 feature CSS 追加写 `#composer#composer` 不生效（圆角仍 18px、padding 仍 `12px 14px 10px`）——改为直接编辑该内联块。
+- 对比 `/tmp/botark/src/renderer/src/components/chat/Composer.tsx` 与 `docs/assets/botark-light.webp`：BotArk 底部是约 52px 高的单行圆角胶囊（左输入，右工具/发送键），悬停只加深 hairline。
+
+### 需求评审（产品经理视角，按 用户价值 / 证据强度 / 成本 / 风险 / 可验证性）
+- 候选 A（选中，A11）：移除启动自动打开工作台。价值高（首屏观感 + 直接命中用户旧反馈）、证据强（100% 复现 + 根因明确）、成本低、风险低（保留 `openStudio`/`__bbOpenContentStudio` 入口与 `clearBootStale`）、可验证强（reload 后 body 干净 + 入口三处仍可开）。
+- 候选 B（选中，A5）：Composer 单行胶囊。价值中高（全局最高频输入区、BotArk 与现状差异肉眼可见）、证据强（DOM rect + 参考源码/截图）、成本中（改内联块 + feature CSS，需照看多行自适应与提示条换行）、可验证强（rect/圆角/明暗/群聊截图 + `prove_composer_multiline`）。
+- 候选 C（未选，留后）：InfoPanel 补「设置」tab 迁 `#bot-rail` 写操作（A6）。价值高但需新入口 + 写操作分级，成本中高，留下一轮。
+
+### 任务拆分与改动
+- `hosts/desktop/features/content_studio.js`：删除 `maybeBootOpen` 函数及 `setTimeout(maybeBootOpen, 0)` 启动调用；保留 `openStudio`（左轨 `#app-rail-studio`、侧栏 `#ark-ws-nav`、欢迎页 CTA 入口）与 `clearBootStale()`（DOMContentLoaded 时清残留 `ark-studio-inline`）；`window.__bitbotContentStudio` / `__bbOpenContentStudio` 不变。
+- `hosts/desktop/index.html`：
+  - `bb-composer-v162-css` 内联块：`#main > #composer` 改 `flex-direction:row; flex-wrap:wrap; align-items:center; column-gap:6px; row-gap:4px; padding:8px 8px 8px 18px; border-radius:26px`；`.row` 改 `order:1; flex:1 1 0; min-width:0; min-height:32px; height:auto`；`.cm-bar` 改 `order:2; flex:0 0 auto; width:auto; margin:0; padding:0 34px 0 0`（发送键仍绝对贴右）。
+  - 版本：`botark_chat_layout.css?v=20261219e`、`features/index.js?v=20261219l`。
+- `hosts/desktop/features/botark_chat_layout.css` 末尾追加第 198 轮（A5）规则：`#composer#composer` 单行胶囊 + 提示条（`#attachment-strip/#reply-bar/#voicechat-bar/#room-banner/#loop-approval`）`order:3; flex:0 0 100%` 独占整行 + `#attachment-strip:empty` 隐藏；作为内联块之外的同口径声明（内联块优先级更高，二者保持一致）。
+- 未改 `app_main.js`；未改被 prove 钉死的源规则；未改既有脏文件。
+
+### 验证结果（如实记录）
+| 检查 | 结果 |
+| --- | --- |
+| `audit_style.js botark_chat_layout.css botark_room_inspector.css` | PASS / PASS，0 违规 |
+| `eval_wechat.js --all` / `harness_audit.js` / `check_harness.js` | EVAL PASS / PASS=47 FAIL=0 / PASS=128 FAIL=0 |
+| `prove_composer_multiline` / `prove_content_workbench` / `prove_copy_contract` / `prove_chat_type_surface` / `prove_m53_userbubble_order` | 7/0、157/0、16/0、8/0、5/0 |
+| `prove_architecture_health` | 22/1（既有 AH-05：`app_main.js` 超基线，本轮未改） |
+| `moon test`（PATH 带 `$HOME/.moon/bin`） | 460/460 |
+| `gate.js --all`（PATH 带 `$HOME/.moon/bin`） | 第 1 次 67/69（`prove_stage_artifact_contract` 并发下偶发 1 红，单跑 109/0）；第 2 次 67/69（`prove_composer_multiline` 因窗口停在群聊且输入框状态不满足 L1，单跑 7/0）；切回单聊清空输入后第 3 次 **68/69**，唯一失败为既有 `prove_gp96_progress`（缺供应商密钥），48.7s，日志 `/tmp/gate198.log`、`/tmp/gate198b.log`、`/tmp/gate198c.log` |
+| A11 启动（CDP reload） | 修前 `body` 含 `ark-studio-inline`、`#studio-modal` 可见（`/tmp/bitbot-198-boot-before.png`）；修后 `body="grok-ui ref-surface force-light"`、`#studio-modal` 为 null、`state().open=false`，默认落单聊欢迎页（`/tmp/bitbot-198-boot-after.png`） |
+| A11 手动入口回归 | 侧栏 `#ark-ws-nav.click()` → `inline=true, open=true`；左轨 `#app-rail-studio` 同样开启；再点其他左轨 `.app-rail-item` → `inline=false, open=false`；`window.__bitbotContentStudio.close()` 正常 |
+| A5 单聊（浅色） | `#composer` `[492,792,832,56]`（修前 90）、`border-radius:26px`、`padding:8px 8px 8px 18px`；`.row` `x=511 w=495 h=32`；`.cm-bar` `x=1011 w=303 h=32`（内含回形针 30、模型 chip「Agnes AI · 3.0-flash」159、语音 30、发送 32×32 贴右）；截图 `/tmp/bitbot-198-composer.png` |
+| A5 提示条换行（CDP 模拟） | 临时显示 `#reply-bar` → `#composer` 高 56→90，回复条宽 804 独占一行（x=511），撤掉后回 56；输入单行 `测试` 时高 56，`#send` display=flex |
+| A5 深色 | `force-dark` 下胶囊深底、hairline 边框、工具 chip 可读；截图 `/tmp/bitbot-198-composer-dark.png` |
+| A5 群聊 | `自媒体内容团队` 群聊 + 右栏 300px 时 `#composer` `[365,792,785,56]` radius 26px，单行不挤；截图 `/tmp/bitbot-198-composer-room.png` |
+
+### 产物路径
+`hosts/desktop/features/content_studio.js`、`hosts/desktop/features/botark_chat_layout.css`、`hosts/desktop/index.html`、`harness/reports/2026-12-19-botark-ux-audit-r197.md`（A5/A11 状态更新）、`/tmp/bitbot-198-boot-before.png`、`/tmp/bitbot-198-boot-after.png`、`/tmp/bitbot-198-composer.png`、`/tmp/bitbot-198-composer-dark.png`、`/tmp/bitbot-198-composer-room.png`、`/tmp/gate198c.log`、本日志、`auto-iterate-backlog.md`。
+
+### 未完成项
+- A6：InfoPanel 补「设置」tab / 入口，迁老 `#bot-rail` 写操作（编辑/置顶/复制/隐藏/Primary/删除/记忆增删）。
+- A7：长报告 Article Card（>360 字 markdown 文章卡 + 右侧画布阅读）未做。
+- A8：RoomInspectorPanel 的「编排（自主接力/手动 @、单轮上限）」「重命名」「成员迁群」在 BitBot 缺真实接口/入口。
+- A9/A10：群聊「任务 N」区块与失败卡（大块红底错误卡）视觉未统一；A13 指挥台深色巡检；A14 移动端四视图/扫码配对与 18765 旧模块重启复验。
+- 内容工作台残留硬编码中文迁移（P2）。
+- 既有红项：`prove_gp96_progress`、AH-05、`prove_m20_ui` / `prove_m43_settings` / `prove_app_rail`（不在 gate）。
+- 测试环境注意：`prove_composer_multiline` 的 L1/L2 依赖运行窗口停在单聊且输入框为空；gate 前需切回「Bit Bot」单聊，否则假红。
+
+### 下一轮建议
+1）A6 InfoPanel「设置」tab / Bot 管理入口，把右键菜单里的写操作变成可达的真实面板（读 `#bot-rail` 现有实现与 `bots.*` 接口，写操作失败诚实提示）；2）A10/A9 失败卡与群聊任务区视觉统一成 BotArk 卡片（降红块面积、12px hairline、主按钮胶囊）；3）A7 长报告 Article Card + 右画布阅读。

@@ -14,7 +14,7 @@
   <link rel="stylesheet" href="./ui_chat.css?v=20261216c"/>
   <link rel="stylesheet" href="./features/content_studio.css?v=20261219g"/>
   <link rel="stylesheet" href="./features/botark-theme.css?v=20261219c"/>
-  <link rel="stylesheet" href="./features/botark_chat_layout.css?v=20261219d"/>
+  <link rel="stylesheet" href="./features/botark_chat_layout.css?v=20261219e"/>
   <link rel="stylesheet" href="./features/command_palette.css?v=20261219a"/>
   <link rel="stylesheet" href="./features/botark_sidebar.css?v=20261219h"/>
   <link rel="stylesheet" href="./features/botark_info_panel.css?v=20261219c"/>
@@ -2585,7 +2585,7 @@
   <!-- 第 152 轮（模块化）：原内联在页面里的三个功能块 —— 需求台视图 / 对话需求卡 / 恢复提示条 ——
        拆成 features/ 下的原生 ESM 模块，统一由 features/index.js import。
        以后新增界面功能：加一个 features/<name>.js + 在 index.js 里加一行 import，不再改 index.html。 -->
-  <script type="module" src="./features/index.js?v=20261219j"></script>
+  <script type="module" src="./features/index.js?v=20261219l"></script>
   <script src="./ui_v16.js?v=20261205c"></script>
 
 <!-- ── 需求台面板 ────────────────────────────────────────────────
@@ -3255,9 +3255,15 @@ body.grok-ui.cmd-view:has(#cmd-detail .cmd-input) #cmd-dock { display: none !imp
    同一内边距对齐；工具条左「＋ → 模型」右「语音 → 发送」，发送键贴右缘。
    只改视觉与空间关系，不动 DOM id / 交互 / 多行自适应高度。 */
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main > #composer {
-  padding: 12px 14px 10px !important;
+  /* 第 198 轮（A5）：与 BotArk Composer 一致的单行圆角胶囊（输入 + 工具同行） */
+  flex-direction: row !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  column-gap: 6px !important;
+  row-gap: 4px !important;
+  padding: 8px 8px 8px 18px !important;
   border: 1px solid var(--ref-border) !important;
-  border-radius: 18px !important;
+  border-radius: 26px !important;
   background: var(--ref-composer) !important;
   box-shadow: 0 6px 24px -10px rgba(0, 0, 0, 0.12), 0 1px 3px rgba(0, 0, 0, 0.04) !important;
   transition: border-color 150ms ease, box-shadow 150ms ease !important;
@@ -3270,8 +3276,11 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main > #composer:f
   box-shadow: 0 6px 24px -10px rgba(0, 0, 0, 0.14), 0 0 0 3px color-mix(in srgb, var(--ref-ink) 7%, transparent) !important;
 }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main > #composer .row {
+  order: 1;
+  flex: 1 1 0 !important;
+  min-width: 0 !important;
   height: auto !important;
-  min-height: 26px !important;
+  min-height: 32px !important;
   padding: 0 2px !important;
   align-items: center !important;
   gap: 0 !important;
@@ -3292,10 +3301,13 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main > #composer #
 }
 /* 工具条：固定在卡片底部，与输入文字同一左缘（2px 内缩一致）。 */
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main > #composer .cm-bar {
+  order: 2;
+  flex: 0 0 auto !important;
+  width: auto !important;
   height: 32px !important;
   min-height: 32px !important;
-  margin: 8px 0 0 !important;
-  padding: 0 2px !important;
+  margin: 0 !important;
+  padding: 0 34px 0 0 !important;
   gap: 4px !important;
   align-items: center !important;
 }

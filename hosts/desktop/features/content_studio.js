@@ -1206,23 +1206,17 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", wire);
   else wire();
 
-  /* 首屏落点（第 173 轮；第 186 轮改为内嵌主区视图）：每天打开 App 第一屏落在今天屏，
-     但它现在是主区的一页而不是盖在主界面上的弹框——左轨、侧栏照常可见，点「对话」回聊天。
-     测试夹具没有真实 wx.board 时自然跳过。
-     运行时可能比窗口晚一点起来，所以最多等 ~3.5s，读不到就不硬开、留在原界面。 */
-  async function maybeBootOpen() {
-    if (!window.bitbot || !window.bitbot.wx || typeof window.bitbot.wx.board !== "function") return;
-    for (let i = 0; i < 8; i++) {
-      await new Promise((r) => setTimeout(r, i === 0 ? 500 : 400));
-      if (state.open) return;
-      let b = null;
-      try { b = await window.bitbot.wx.board(); } catch (_) { b = null; }
-      if (b && b.ok !== false) {
-        if (!state.open) await openStudio({ tab: "today" });
-        return;
-      }
-    }
+  /* 首屏落点（第 198 轮修正）：不再在启动/刷新后自动接管主区。
+     第 173 轮曾要求「每天打开 App 第一屏落在今天屏」，第 186 轮把弹框改成内嵌主区页，
+     但实测每次 reload 都自动打开工作台（body 残留 ark-studio-inline），用户反馈
+     「一进主页还这样弹框出来」。BotArk 的默认落点是对话（侧栏 + 对话 + 右详情），
+     工作台属于用户主动进入的视图（侧栏「工作台」行 / 左轨入口 / 欢迎卡 CTA）。
+     所以这里保留 openStudio 入口，启动时不调用；清掉可能被旧逻辑留下的内嵌态。 */
+  function clearBootStale() {
+    try { document.body.classList.remove("ark-studio-inline"); } catch (_) { /* 无 body 就算了 */ }
   }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", clearBootStale);
+  else clearBootStale();
 
   window.__bitbotContentStudio = {
     open: openStudio,
@@ -1232,6 +1226,4 @@
     debug: { classifyReadiness, llmGapKeys, wxGapKeys, channelCondition, restrictedNotice },
   };
   window.__bbOpenContentStudio = openStudio;
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => { setTimeout(maybeBootOpen, 0); });
-  else setTimeout(maybeBootOpen, 0);
 })();

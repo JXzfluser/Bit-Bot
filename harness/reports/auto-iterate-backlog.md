@@ -769,3 +769,7 @@
 | P1 | Composer 单行 pill 对齐 BotArk（90px 双行卡 → 单行 ~52px，模型 chip / 附件 / 语音同排） | next | 首屏输入卡高度接近 BotArk；多行输入/附件条/模型菜单/`prove_composer_multiline` 不回归；`audit_style` 0 | 走查报告 A5 | 产品 + 实现 |
 | P1 | InfoPanel 补「设置」tab / 入口，迁老 `#bot-rail` 写操作（编辑/置顶/复制/隐藏/Primary/删除/记忆增删） | next | 右键菜单仍可用；新入口可达；写操作失败诚实提示；不改 `app_main.js` 增长 | 走查报告 A6 | 产品 + 实现 |
 | P2 | 长报告 Article Card（>360 字 markdown 文章卡 + 右侧画布阅读）；Room 任务区与错误卡视觉统一；指挥台深色巡检；移动端四视图/扫码配对与 18765 旧模块重启复验 | later | 对照 `/tmp/botark` 对应组件与参考截图；真实数据；`audit_style` 0 + CDP 截图 | 走查报告 A7/A9/A10/A13/A14 | 产品 + 实现 |
+| P1 | 第 198 轮：启动不自动弹工作台（A11）+ Composer 单行胶囊（A5，56px/radius 26） | done（第 198 轮） | reload 后 `body` 不含 `ark-studio-inline`、默认落单聊欢迎页；侧栏工作台行/左轨工作台仍可开、点其它左轨按钮关闭；`#composer` 高 56、radius 26px、明暗/群聊/回复条换行验过；`prove_composer_multiline` 7/0；`audit_style` 0；gate 68/69 不新增红 | `features/content_studio.js`、`index.html`（bb-composer-v162-css）、`features/botark_chat_layout.css`、`/tmp/bitbot-198-composer.png`、`/tmp/bitbot-198-composer-dark.png`、`auto-iterate-log.md` 第 198 轮 | 产品 + 实现 |
+| P1 | InfoPanel 补「设置」tab / Bot 管理入口，迁老 `#bot-rail` 写操作（编辑/置顶/复制/隐藏/Primary/删除/记忆增删） | next | 右键菜单仍可用；新入口可达；写操作有确认/失败诚实提示；不改 `app_main.js` 增长；`audit_style` 0 + CDP 明暗截图 | 走查报告 A6 | 产品 + 实现 |
+| P2 | 群聊失败卡与「任务 N」区视觉统一（A10/A9，降红块面积、12px hairline 卡片、胶囊按钮）；指挥台深色巡检（A13）；长报告 Article Card（A7）；移动端四视图/扫码配对复验（A14） | next | 对照 `/tmp/botark` 对应组件与参考截图；真实数据；`audit_style` 0 + CDP 截图 | `harness/reports/2026-12-19-botark-ux-audit-r197.md` A7/A9/A10/A13/A14 | 产品 + 实现 |
+

@@ -11,13 +11,13 @@
 | A2 | 群聊 · 右详情 | `#room-rail` 原始形态：320px、头部「群资料」+ 文字「关闭」按钮、无 Room Hero（头像簇/群名/N 位成员）、Tabs 为 999 胶囊而非分段滑块、无 Section 折叠头与计数胶囊 | P0 | `rooms/RoomInspectorPanel.tsx`、`feature-rooms-light.webp` | **本轮已修**（见 §2） |
 | A3 | 群聊 · 交互 | 点对话头居中胶囊无响应（只有右上「群资料」按钮能开），与「胶囊 = 详情开关」的 BotArk 交互不一致；胶囊无 `aria-expanded` | P0 | `components/chat/ChatHeader.tsx`（`data-capsule` → `toggleInfoPanel`，`aria-expanded={infoOpen}`） | **本轮已修**（点胶囊开合 + Enter/Space + `aria-expanded`/`aria-controls`） |
 | A4 | 群聊 · 关闭钮 | `#ri-close` 有全局 `.bb-btn::after{content:"×"}`，图标化后冒出第二个 × | P0（回归） | 实测截图 `× ×` | **本轮已修**（`::after{content:none}`） |
-| A5 | 单聊 · Composer 形态 | 仍为双行卡（textarea 行 36px + `#composer-more` 工具行，总高 90px）；BotArk 是单行胶囊（~52px，`+ 输入 [↑]`），模型 chip 挪不到同一行 | P1 | `components/chat/Composer.tsx` | next（需重排 DOM 网格，评估 `prove_composer_multiline`） |
+| A5 | 单聊 · Composer 形态 | 仍为双行卡（textarea 行 36px + `#composer-more` 工具行，总高 90px）；BotArk 是单行胶囊（~52px，`+ 输入 [↑]`），模型 chip 挪不到同一行 | P1 | `components/chat/Composer.tsx` | done（第 198 轮：单行 56px 胶囊、radius 26px、输入与工具条同行；`prove_composer_multiline` 7/0） |
 | A6 | 单聊 · InfoPanel | 196 轮已做概览/活动/记忆；缺「设置」tab —— 编辑/置顶/复制/隐藏/设 Primary/删除/记忆增删仍在老 `#bot-rail`（仅右键菜单可达） | P1 | `info/InfoPanel.tsx` | next（需经右键菜单或新入口调 IIFE 内 `openBotRail`） |
 | A7 | 单聊 · 对话内容 | 长报告 Article Card（>360 字 markdown → 文章卡 + 头部「文章/报告文档 · N 字 · 右侧画布阅读」+ 展开/收起）未做 | P1 | `components/chat/MessageBubble.tsx`、`botark-light.webp` | next |
 | A8 | 群聊 · 编排能力 | `RoomInspectorPanel` 的「编排」分区（自主接力/手动 @、单轮上限 stepper）、群名重命名（pencil InlineEdit）、成员拖拽迁群在 BitBot 无对应真实接口/入口，未复刻 | P1 | `rooms/RoomInspectorPanel.tsx` L100–170 | 记录（缺真实 API，不为壳而造） |
 | A9 | 群聊 · 任务区 | 成员面板里 app_main 渲染的「任务 N」列表样式保留旧版，与新的 Section 头/卡片语言略不一致 | P2 | 截图 `/tmp/bitbot-197-room-members-light.png` | next |
 | A10 | 群聊 · 消息卡 | 群聊错误卡（红底大卡「第 1 步没跑通…」）与 BotArk 中性消息卡语言不统一；群聊顶栏仍保留「群资料」文本按钮 + ⋯（作为既有入口保留） | P2 | `/tmp/bitbot-197-room-artifacts-light.png` | next（改动涉业务卡，需单独评审） |
-| A11 | 启动/主页 | 刷新后偶发主区自动回到内嵌工作台（body 残留 `ark-studio-inline` 且 `#studio-modal` 可见；需手动 `__bitbotContentStudio.close()` 才回到聊天），与用户「一进主页就弹出来」的旧反馈同类 | P1 | CDP 多次观测 body class | next（查 content_studio 恢复/持久化逻辑） |
+| A11 | 启动/主页 | 刷新后偶发主区自动回到内嵌工作台（body 残留 `ark-studio-inline` 且 `#studio-modal` 可见；需手动 `__bitbotContentStudio.close()` 才回到聊天），与用户「一进主页就弹出来」的旧反馈同类 | P1 | CDP 多次观测 body class | done（第 198 轮：移除 `content_studio.js` 的 `maybeBootOpen` 启动调用，保留入口与 `clearBootStale`；reload 实测默认落单聊欢迎页） |
 | A12 | 设置 / 工作台 / ⌘K / 需求台 | 194/193/191 轮已核：只占主区、208 子导航、明暗可读；⌘K 消息命中高亮已修 | — | 第 193/194 轮日志 | done |
 | A13 | 深色巡检 | 指挥台 `#app-rail-command` 仍待巡检；设置面板深层联动仍挂 `app_main.js`（AH-05 基线禁增长） | P2 | 第 191/193 轮未完成项 | next |
 | A14 | 移动端 | 184 轮已落 Ark 明暗主题与悬浮胶囊 dock；四视图（Chats/Rooms/Approvals/Sync）与扫码配对未做；18765 进程缓存旧模块需重启复验 | P2 | `hosts/web/mobile.html`、`docs/design/botark-replication-plan.md` | later |
@@ -43,7 +43,7 @@
 | A. 群聊右栏 RoomInspectorPanel 化 + 点胶囊开合 + Composer 聚焦双层框 | 高：群聊是自媒体内容团队唯一多 Bot 协作入口，右栏是群聊时唯一上下文面板；聚焦蓝框位于全应用最高频输入 | 强：源码对照 + 实测 computed + 截图 | 中 | 低（纯增量文件 + 高特定度覆盖） | 强：CDP 量 rect/thumb/computed + 明暗截图 + 门禁 | **本轮执行** |
 | B. Composer 单行 pill 重排 | 中高（首屏最显著形态差） | 中（需先算 `prove_composer_multiline` / `#composer-more` 约束） | 中高 | 中（多行输入/附件条/模型菜单回归） | 中 | 下一轮 |
 | C. InfoPanel 补「设置」tab 迁入 `#bot-rail` 写操作 | 高（右键入口不可发现） | 中（`openBotRail` 在 IIFE 内，非全局） | 中高 | 中 | 中 | 再下一轮 |
-| D. 启动自动回到工作台（A11） | 中（影响「一进主页」观感） | 强（本轮多次复现） | 低中 | 低 | 强 | 待单独定位 |
+| D. 启动自动回到工作台（A11） | 中（影响「一进主页」观感） | 强（本轮多次复现） | 低中 | 低 | 强 | done（第 198 轮） |
 
 ## 4. 验证结论（详见 auto-iterate-log.md 第 197 轮）
 

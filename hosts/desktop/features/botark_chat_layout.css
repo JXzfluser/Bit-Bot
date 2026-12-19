@@ -212,3 +212,43 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer textarea:
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer textarea:focus {
   outline: none !important;
 }
+
+/* 第 198 轮（A5）：Composer 单行胶囊对齐 BotArk Composer —— 输入框与工具条同行，
+   卡高从 90px 收成一枚约 50px 的圆角胶囊；提示条/附件条各自独占一行，不挤工具条。 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer#composer {
+  flex-direction: row !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  column-gap: 6px !important;
+  row-gap: 4px !important;
+  padding: 8px 8px 8px 18px !important;
+  border-radius: 26px !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer#composer .row,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer#composer .v16-composer-card .row {
+  order: 1;
+  flex: 1 1 0 !important;
+  min-width: 0 !important;
+  width: auto !important;
+  height: 32px !important;
+  min-height: 32px !important;
+  padding: 0 2px !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer#composer .cm-bar {
+  order: 2;
+  flex: 0 0 auto !important;
+  width: auto !important;
+  height: 32px !important;
+  min-height: 32px !important;
+  margin: 0 !important;
+  padding: 0 34px 0 0 !important;
+}
+/* 附件条 / 回复条 / 语音条 / 群内提示条：出现时各占整行（order 在输入行之后） */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer#composer > :is(#attachment-strip, #reply-bar, #voicechat-bar, #room-banner, #loop-approval) {
+  order: 3;
+  flex: 0 0 100% !important;
+  max-width: 100%;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer#composer #attachment-strip:empty { display: none !important; }
+/* 模型菜单 / 更多菜单在工具条里弹出，保持向右对齐的浮层位置 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer#composer .cm-bar > #send { width: 32px !important; height: 32px !important; }
