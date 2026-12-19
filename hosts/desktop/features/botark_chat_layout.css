@@ -98,7 +98,10 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-chat-head#v16-
 /* 单聊：头像 + 名称收进 40px 胶囊；状态副标题不占第二行（与 BotArk 在线态一致） */
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-chat-head#v16-chat-head .v16-id-block:not(:has(#v16-room-title:not([hidden]))) {
   width: max-content !important;
-  max-width: min(62%, 620px) !important;
+  /* 第 196 轮：原来写 max-width: min(62%, 620px) —— 百分比落在 auto 网格列上会按列宽反推
+     （122px × 62% = 76px），把胶囊里 Bot 名字压成 0 宽只剩头像。改 vw 上限（对齐 BotArk
+     max-w-[min(420px,50%)]，不依赖自身列宽）。 */
+  max-width: min(40vw, 420px) !important;
   height: 40px;
   padding: 4px 14px 4px 6px !important;
   border: 0.5px solid var(--ark-hairline-strong);
@@ -122,6 +125,13 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-chat-head#v16-
   font-weight: 500 !important;
   line-height: 18px !important;
   color: var(--ark-ink) !important;
+}
+/* 第 196 轮：胶囊里 Bot 名被 flex 收缩压成 0 宽（只剩头像）——头像和名字都按内容宽排开 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-chat-head#v16-chat-head .v16-id-block:not(:has(#v16-room-title:not([hidden]))) #bot-pill {
+  flex: 0 0 auto !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-chat-head#v16-chat-head #bot-pill .bot-pill-name {
+  flex: 0 0 auto;
 }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-chat-head#v16-chat-head #bot-pill .bot-pill-avatar {
   width: 28px !important;

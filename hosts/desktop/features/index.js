@@ -12,3 +12,4 @@ import "./recovery_bar.js";
 import "./content_studio.js";
 import "./command_palette.js";
 import "./botark_sidebar.js";
+import "./botark_info_panel.js";

@@ -6774,3 +6774,66 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 
 ### 下一轮建议
 1）迁移设置到独立主区视图（`← 返回` 胶囊 + 208 子导航，支持从任意页面打开不遮侧栏、返回原主视图），并补设置子导航计数；2）做右侧 InfoPanel（群资料/概览/产物，300px 抽屉）对应 BotArk `InfoPanel.tsx`；3）单聊长 markdown 报告 Article Card + 右侧画布阅读；4）移动端四视图（保留 `nav.js` 五目的地 id/顺序）。
+
+
+## 第 196 轮（2026-12-19）：BotArk InfoPanel 复刻——右侧 300px 详情抽屉（点对话头胶囊开合）+ 修胶囊 Bot 名被压成 0 宽
+
+> 注：第 195 轮因本地 Mac 离线、云主机无仓库，仅产出环境阻塞报告（`2026-12-19-round195-environment-blocker.md`），未改代码；本轮本地环境恢复后接续。
+
+### 三行结论
+- 上一轮完成情况：第 194 轮已落设置整页 / 居中胶囊头 / BotArk 气泡 / hover 操作条（提交 `e7f0a4a0`，门禁 68/69 仅既有 `prove_gp96_progress` 红）；第 195 轮环境阻塞无增量。
+- 当前最大阻塞：BotArk 三列壳里最显眼的「中间列 + 右侧 300px InfoPanel」一直缺失——BitBot 只有右键菜单才能打开的老 `#bot-rail`，对话头胶囊点了没反应；且 194 轮胶囊的 `max-width: min(62%, 620px)` 百分比落在 auto 网格列上反推成 76px，把 Bot 名压成 0 宽只剩头像。
+- 本轮目标：直读 BotArk `AppShell.tsx / ChatHeader.tsx / InfoPanel.tsx / Section.tsx`，复刻右侧 300px 详情抽屉：点单聊对话头胶囊开合（再次点击 / Esc / 关闭钮收起）、BotHero（头像 + 名 + 状态点 · 平台/团队）、分段 Tabs 带滑块（概览 / 活动 / 记忆）、可折叠 Section 卡、三格状态磁贴、通知开关接既有 `bots.notify`；同时修掉胶囊名字被压成 0 宽的根因。
+
+### 产品判断（需求评审）
+- 候选 A（选中）：右侧 300px InfoPanel 抽屉 + 胶囊入口 + 胶囊名字塌陷修复。用户价值高：用户连续多轮点名「布局 / 交互（是否弹窗）/ 对话内容展示要真正贴近 BotArk」，而 BotArk 的 `App.tsx` 明确 `aside` 在 `roomSelected ? RoomInspectorPanel : InfoPanel`，`ChatHeader.tsx` 把居中胶囊本身做成 `toggleInfoPanel` 的入口（`aria-expanded={infoOpen}`）；证据强（组件源码 + 现有 `#bot-rail` 仅右键可达的对照）；成本中低（新 feature 模块 `botark_info_panel.js/.css`，不改 `app_main.js`、不改被 prove 钉死的源规则）；风险可控（与 `body[data-panel]` 互斥、外部面板/设置/工作台打开时自动收起）；可验证性强（CDP 计算样式 + 明暗截图 + 交互脚本）。
+- 候选 B：设置迁出模态 DOM 为真正主区状态机（`← Back` 胶囊 + 子导航计数）。要动 `renderSettingsPanel/closeSettingsPanel` 所在的 `app_main.js`（AH-05 已超基线不允许再长），且可能碰 `prove_m43_settings`，留待拆出独立模块的专轮。
+- 候选 C：长报告 Article Card / Composer 单行 pill。价值中，但优先级低于「壳层缺一整列」。
+- 结论：选 A。验收标准：① 单聊点对话头胶囊 → 右侧 300px 抽屉打开（body 第四网格列 300px，主区从 1126 → 826，面板 bg `--ark-main`、左边 0.5px hairline）；② 再次点击胶囊 / Esc / 关闭圆钮可收起，`aria-expanded` 同步，栅格回到 300→0；③ 分段 Tabs 三段（概览 / 活动 / 记忆）可点、可 ←→ 切换，滑块 thumb 宽与 x 和选中项对齐；④ 所有数据来自真实接口（`bots.detail / memory.list / activity.list / agents.state / bots.notify`），读不到给诚实空态/错误态+重试；⑤ 与既有右栏互斥：`__appRailCtx.setPanel("conv"|...)`、设置面板打开、进群聊、进工作台/需求台时本面板自动收起；⑥ 胶囊里头像 + Bot 名都可见、居中偏差 0；⑦ `audit_style` 0 违规、必跑门禁与 `gate --all` 不新增红项。
+
+### 任务拆分与改动
+- `hosts/desktop/features/botark_info_panel.js`（新增，IIFE，由 `features/index.js` import）：
+  - 建 `<aside id="ark-info">`：52px PaneHeader（仅右侧 32px 圆形关闭钮）+ 滚动区（Hero → Tabs → Body）。
+  - Hero：36px 圆头像（有 `avatar_data_url` 用图，否则取名字首字，`--ark-obsidian` 底）+ 名 15/600 + 状态行（6px 圆点 + 状态 + `·` + `bot.group` 或平台名）；状态由 `agents.state.state.status` 映射（idle→空闲 / running·busy→运行中 / error→异常 / 其余→离线）。
+  - Tabs：`role=tablist`，←→ 键盘循环，滑块 `transform: translateX` + `width` 300ms `--ark-ease`；打开时用 `requestAnimationFrame` + `ResizeObserver(tabs)` 重摆，修掉 0→300px 同帧量出 8px 宽的问题。
+  - 概览：三格磁贴（会话 / 定时任务 / 记忆，来自 `detail.sessions_total / routines_active / memory_entries`）+ Section「工作方式」(`job` + `description`，没有就空态) + Section「通知」（开关读写 `bots.notify`，失败回滚 + 行内提示）+ Section「最近记忆」（取 3 条，空态）。折叠状态按 Section id 存 localStorage `bb.ark.ip.sections`。
+  - 活动：`activity.list({bot_id, limit: 8})` 行（状态点 + 动作名 + 时间），空态虚线卡。
+  - 记忆：`memory.list` 三层拍平按 `last_seen_at` 排序，层标签胶囊（事实 / 做法 / 经历）+ 最多 3 行截断。
+  - 加载态 / 错误态（虚线卡 + 「读不到这个 Bot 的详情，稍后再试」+ 重试按钮）。
+  - 互斥：开时先 `__appRailCtx.setPanel("none")` 并关 gp 面板；`MutationObserver` 盯 `body[data-panel]/class` 与 `#settings-panel[style/class]`，外来面板/设置/工作台(`ark-studio-inline`)/需求台(`v16-issues-view`)打开即收起；950ms 轮询兜底群聊切换与当前 Bot 变更。
+  - 入口：document 级点击代理 `#main #v16-chat-head .v16-id-block`，仅单聊（自身加 `role=button tabindex=0 aria-expanded`，Enter/Space 也可开合）；Esc 关闭。调试钩子 `window.__bitbotArkInfoPanel`。
+- `hosts/desktop/features/botark_info_panel.css`（新增，audit 0 违规）：全部走 `--ark-*` token；`body.ark-info-open:not(:is([data-panel="bot|conv|computer|room|tools"]))` 时 `--panel-w: 300px` 并显示面板（grid-area rail）；入场 `arkIpIn` 420ms `--ark-ease`；Tabs 槽 `--ark-hover` 圆角 10 p2，选中块 `--ark-surface` + 阴影；section 卡 12px 圆角 + 1px hairline + `--ark-surface`；磁贴 `color-mix(in srgb, var(--ark-ink) 4%, transparent)` 圆角 12；空态虚线卡；`prefers-reduced-motion` 全关；胶囊 `cursor:pointer` + `:focus-visible` 焦点环。
+- `hosts/desktop/features/botark_chat_layout.css`（改，audit 0 违规）：单聊胶囊 `max-width` 从 `min(62%, 620px)` 改为 `min(40vw, 420px)`（修百分比落在 auto 网格列上反推塌陷），并给 `#bot-pill` / `.bot-pill-name` 加 `flex: 0 0 auto`（对齐 BotArk `max-w-[min(420px,50%)]`）。
+- `hosts/desktop/i18n_dict.js`：新增 31 个 `arkIp*` 键，zh-CN / zh-TW / en 三语各 +31（2310 对 2310 对齐）。
+- `hosts/desktop/index.html`：加 `<link ... botark_info_panel.css?v=20261219c/>`（在 `botark_sidebar.css` 之后）；`botark_chat_layout.css?v=20261219c`、`features/index.js?v=20261219g`。
+- `hosts/desktop/features/index.js`：`import "./botark_info_panel.js";`。
+- 未改 `app_main.js`（AH-05 基线不增长）、未改被 prove 断言的原 CSS 规则（新样式全部在高特定度新文件里）。
+
+### 验证结果（如实记录）
+| 门禁 / 检查 | 结果 |
+| --- | --- |
+| `audit_style.js botark_info_panel.css` / `botark_chat_layout.css` | 均为 PASS，0 违规 |
+| `eval_wechat.js --all` / `harness_audit.js` / `check_harness.js` | EVAL PASS / PASS=47 FAIL=0 / PASS=128 FAIL=0 |
+| `moon test`（PATH 带 `$HOME/.moon/bin`） | 460/460 |
+| `gate.js --all`（PATH 带 `$HOME/.moon/bin`） | 68/69，唯一失败仍是既有 `prove_gp96_progress`（30 pass / 6 failed，缺供应商密钥），48.7s |
+| `prove_copy_contract` / `prove_content_workbench` / `prove_architecture_health` | 16/0 / 157/0 / 22/1（既有 AH-05：`app_main.js` 25990 > 25931 基线，本轮未改该文件） |
+| 面板开合（浅色，CDP） | 打开后 body 栅格 `64px 280px 826px 300px`，`#ark-info` rect `x=1170,y=56,w=300,h=802`，bg `rgb(255,255,255)`，border-left `0.5px rgba(28,28,28,0.08)`；截图 `/tmp/bitbot-196-info-light.png` |
+| 面板开合（深色） | `force-dark` 下 bg `rgb(22,22,22)`、border `rgba(255,255,255,0.1)`、section 卡 bg `rgb(31,31,31)`、名/正文 `rgb(242,242,242)`、tile `color(srgb .949 .949 .949 / .04)`、thumb `rgb(31,31,31)`；截图 `/tmp/bitbot-196-info-dark.png` |
+| 分段 Tabs 滑块 | 概览：`width:88px; translateX(2px)`（选中项 x=1188.5 w=87.8，对齐）；点活动后 `width:88px; translateX(90px)`（对齐 x=1276.5） |
+| 交互脚本 | 打开 `ark-info-open=true`；Esc 关闭 → 栅格回 `…1126px 0px`、`aria-expanded=false`；再点胶囊开 → 再点关；`__appRailCtx.setPanel("conv")` 后 `ark-info-open=false` 且 `#ark-info` display none；`__bitbotOpenSettings()` 后同样自动收起；进群聊（`v16-room-active`）自动收起且点群头不打开；回单聊后点胶囊恢复 `open=true` |
+| 胶囊居中与名字 | 关闭态 `.v16-id-block` `x=846 w=122`、名字 `w=45`、`centerDelta=0`；打开态 `x=696 w=122`、`centerDelta=0`（修复前名字宽 0，胶囊只有 76px 头像） |
+| 数据真实性 | 概览 Hero `Bit Bot · 空闲 · BitBot`；磁贴 `1 会话 / 0 定时任务 / 0 记忆`（来自 `bots.detail`）；工作方式 `通用助手 / Bit Bot 默认智能体`；通知勾选态来自 `detail.notifications`；活动/记忆为空显示诚实空态（本机这两类列表确实为空） |
+
+### 产物路径
+`hosts/desktop/features/botark_info_panel.js`、`hosts/desktop/features/botark_info_panel.css`、`hosts/desktop/features/botark_chat_layout.css`、`hosts/desktop/features/index.js`、`hosts/desktop/i18n_dict.js`、`hosts/desktop/index.html`、`/tmp/bitbot-196-info-light.png`、`/tmp/bitbot-196-info-dark.png`、`/tmp/gate196.log`、本日志、`auto-iterate-backlog.md`。
+
+### 未完成项
+- 群聊侧仍是老 `#room-rail`（460px 浮层、非 BotArk 300px aside、`RoomInspectorPanel` 形态：成员/资料库/定时任务）；点群名尚未开合它。下轮可把群聊右栏也收到 `#ark-info` 同一 300px 抽屉 + BotArk 分段 Tabs。
+- 老 `#bot-rail`（右键「Bot 设置」可达）仍在，包含编辑/置顶/复制/隐藏/设 Primary/删除/记忆增删等写操作；新 InfoPanel 目前只读 + 通知开关。后续要么把这些操作迁进 InfoPanel 的「设置」Section，要么让右键入口也切到新抽屉。
+- InfoPanel 内容少一屏：BotArk 有 Library / Computer / Sharing 等 tab；BitBot 对应真实接口（产物按 room_id、技能是全局的）暂未找到严格按 bot 维度的数据源，本轮只做三个有实据的 tab。
+- Activity 动作名只映射了 4 个已知 kind，其余回退显示原 kind 字符串（待有真实活动样本后再补人话映射与三语）。
+- 设置迁出模态 DOM、右侧 RoomInspectorPanel 统一、长报告 Article Card、Composer 单行 pill、移动端四视图、rail/侧栏合并、指挥台深色巡检仍待后续轮。
+- 既有红项：`prove_gp96_progress`、AH-05（`app_main.js` 超基线）、`prove_m20_ui` / `prove_m43_settings` 既有漂移。
+
+### 下一轮建议
+1）把群聊右栏也统一成 BotArk 300px `InfoPanel`（`RoomInspectorPanel` 的成员/资料库/定时任务形态进 `#ark-info`，点群名胶囊开合；老 `#room-rail` 的操作与 prove 断言先列迁移清单）。2）给 InfoPanel 补「设置」tab，把老 `#bot-rail` 的编辑/置顶/通知/记忆增删等操作迁入，之后再让右键「Bot 设置」也指向它。3）长报告 Article Card + 右侧阅读；4）Composer 单行 pill 对齐。
