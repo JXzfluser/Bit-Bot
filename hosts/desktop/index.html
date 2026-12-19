@@ -4270,5 +4270,98 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome #welc
   display: none !important;
 }
 </style>
+<style id="bb-agent-v169-css">
+/* 第 169 轮：对齐 BotArk 的对话呈现。
+   参考 qybaihe/botark 的三栏工作区：用户消息是深色实心胶囊，助手回复是
+   浅灰圆角卡片 + 上方发送者行，代码块是独立卡面，聊天头身份做成安静胶囊。
+   颜色仍走 --ref-* 语义 token，浅色/深色自动翻面。 */
+
+/* ── 聊天头：BotArk 式身份胶囊（保留左缘落点，不再被恢复条压住） ── */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-chat-head .v16-id-block {
+  gap: 3px !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-chat-head .v16-id-top {
+  padding: 4px 12px 4px 6px !important;
+  border: 1px solid var(--ref-border) !important;
+  border-radius: 999px !important;
+  background: var(--ref-surface-strong) !important;
+  gap: 8px !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-chat-head .v16-id-top #bot-pill {
+  gap: 8px !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-chat-head #v16-sub {
+  padding-left: 8px !important;
+  font-size: var(--fs-11) !important;
+  line-height: var(--lh-16) !important;
+}
+
+/* ── 用户消息：深色实心气泡（BotArk 的黑色胶囊），文字反白 ───── */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.user:not(.room-user) > .body {
+  background: var(--ref-solid) !important;
+  color: var(--ref-on-solid) !important;
+  border: 0 !important;
+  border-radius: 18px !important;
+  padding: 10px 16px !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.user:not(.room-user) .body * {
+  color: inherit !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.user:not(.room-user) .body code {
+  background: var(--ref-hover) !important;
+  color: inherit !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.user:not(.room-user) > .v16-user-time {
+  color: var(--ref-ink-3) !important;
+}
+
+/* ── 助手回复：BotArk 式浅灰卡片，发送者行在卡片上方 ─────────── */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.assistant:not(.host-notice-card):not(.room-report):not(.room-confirm):not(.room-error):not(.media):not(.debug-only):not(:has(.room-speaker)) > .body {
+  box-sizing: border-box !important;
+  padding: 14px 16px !important;
+  border: 1px solid var(--ref-border) !important;
+  border-radius: 16px !important;
+  background: var(--ref-panel) !important;
+  color: var(--ref-ink) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.assistant:not(.host-notice-card):not(.room-report):not(.room-confirm):not(.room-error):not(.media):not(.debug-only):not(:has(.room-speaker)) > .msg-grok-head {
+  margin: 0 0 6px 2px !important;
+}
+/* 卡片末端不留一个多余的空段落 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.assistant > .body > p:last-child {
+  margin-bottom: 0 !important;
+}
+
+/* ── 代码块：独立卡面（BotArk 的 ts 代码卡） ─────────────────── */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.assistant > .body pre,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.assistant > .body .bb-md pre {
+  box-sizing: border-box !important;
+  margin: 10px 0 !important;
+  padding: 12px 14px !important;
+  border: 1px solid var(--ref-border) !important;
+  border-radius: 12px !important;
+  background: var(--ref-surface-strong) !important;
+  color: var(--ref-ink) !important;
+  font-family: var(--font-mono, ui-monospace, monospace) !important;
+  font-size: 13px !important;
+  line-height: 20px !important;
+  overflow: auto !important;
+  white-space: pre !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.assistant > .body :not(pre) > code {
+  padding: 1px 5px !important;
+  border: 1px solid var(--ref-border) !important;
+  border-radius: 6px !important;
+  background: var(--ref-surface-strong) !important;
+  color: var(--ref-ink) !important;
+  font-size: 13px !important;
+}
+
+/* ── 系统回执仍是一行状态，不套助手卡片 ───────────────────────── */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .host-notice-card {
+  border: 1px solid var(--ref-border) !important;
+  background: var(--ref-panel) !important;
+}
+</style>
 </body>
 </html>
