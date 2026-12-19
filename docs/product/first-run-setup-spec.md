@@ -55,6 +55,10 @@
    - `dry_run=true`；
    - 接口可达但返回其他错误。
 5. 不展示 `media_id`、`errcode`、内部文件路径；这些只进折叠技术详情。
+6. 受限分支不要复用「连接公众号」主按钮，避免用户误以为 AppID/Secret 缺失：
+   - `dry_run=true`：状态卡说明「干跑模式：本机可写稿审稿，但不会真的写入草稿箱」；主 CTA 回到「写下一篇」，次按钮才是检查连接设置。
+   - `40164`：状态卡说明「凭据已配，出口 IP 不在白名单；Bot 暂不能直接推箱，已有草稿仍可去后台手动发表」；主 CTA 指向稿件，次按钮提供手动交接包；白名单是可选加速，不是发表前置条件。
+   - 其他接口错误：先说明暂时不可用，不把本机稿件冒充成已连接或已发布。
 
 ### 3.3 配置完成但无稿件
 
@@ -102,4 +106,6 @@
 
 第 178 轮补了 CLI 空数据根夹具：`--fixture model` 落到 `setup-model`，`--fixture channel` 落到 `setup-channel`，`--fixture empty` 落到 `empty-content`；证据见 `harness/reports/2026-12-19-first-run-fixtures.json`，门禁 B115 钉住模型优先于公众号、无稿件分类和不回显真实凭证。
 
-仍未完成：Electron CDP 临时数据根真机复验三态卡片与按钮跳转；工作台内两步内联配置；IP 白名单 / dry-run 分支的真机 doctor 口径。
+第 179 轮补了公众号受限分支夹具：`--fixture channel-dry` 复现干跑模式，`--fixture channel-ip` 复现 40164 出口 IP 白名单；两者都保留已配置凭据，不再落入缺 AppID/Secret，门禁 B116 钉住条件、Restricted 标记、不回显真实凭证。
+
+仍未完成：Electron CDP 临时数据根真机复验三态卡片与按钮跳转；工作台内两步内联配置；IP 白名单 / dry-run 分支的真机 doctor 口径与受限状态卡接线。

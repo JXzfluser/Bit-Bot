@@ -6094,3 +6094,37 @@ check_harness            128/0
   - 工作台残留旧展示文案仍有 `el(..., "中文")` 拼接，三语债务保留在 P2 backlog。
   - 既有 `app_main.js` 行数红项未拆；`data/`、`site/`、其他桌面脏文件仍按边界未暂存、未提交。
 - 下一轮建议：176c 优先做临时数据根 Electron 启动方案：隔离 `BITBOT_DATA_ROOT`、不写真实凭证，CDP 复现三态并记录入口可达性；若模型入口仍藏在隐藏弹层，再决定是否补一个工作台内直接可达的配置入口。随后回到发布闭环：草稿箱 → 复制正文 → 后台发表 → 回执 / 阅读回填联动。
+
+## 第 179 轮（2026-12-19）：公众号受限分支夹具覆盖 dry-run 与 40164；补受限状态卡 UX 口径
+
+- 三行结论：上一轮 CLI 空数据根三态夹具与窄屏配置卡样式已提交 `6c47dbcb`；当前最大阻塞仍是缺模型 / 缺公众号 / 无稿件三条真实 Electron 干净启动链路未在 CDP 复验，工作台内两步内联配置也未落地。本轮目标是先把 AR-03 中尚未夹具化的公众号受限分支收口：区分「缺 AppID/Secret」「dry-run」「40164 出口 IP 白名单」，避免凭据已配却被讲成缺凭据，也不把受限状态冒充为已连接。
+- 需求评审（产品视角；仓库与本地 Skill 目录未找到同名 `cc-thinking-skills`，按 PM 评审流程执行）：
+  1. **公众号受限分支夹具（本轮选中）**：用户价值高——新用户配好 AppID/Secret 后仍可能处于干跑或 IP 白名单阻塞，界面必须说清「能不能推箱、下一步做什么」；证据来自 AR-03、第 176 轮 readiness 卡片、第 178 轮 CLI 夹具与 `wechat_account.js` 既有诚实口径；成本中低、风险可控，脚本只读且不联网；可由 B116 确定性回归。
+  2. **Electron CDP 临时数据根复验**：用户价值高，但需要用隔离数据根启动桌面端并验证模型/公众号/无稿件三态隐藏入口可达性；本轮先补分支分类与证据，CDP 链路留 176c。
+  3. **工作台内两步内联配置表单**：用户价值高，但需要写模型 Key、公众号 AppID/Secret 的配置 IPC、错误回执与 UI 表单，风险高于本轮夹具收口；不在本轮铺。
+- 本轮任务拆分：
+  - 目标：在审计 CLI 中识别公众号 `missing / dry_run / ip_whitelist / blocked / ready / unknown` 条件；受限凭据保留为已配置，不回退到缺 AppID/Secret；输出 Restricted 标记、白话标签和缺口说明。
+  - 输入：`docs/product/first-run-setup-spec.md`、`scripts/first_run_setup_audit.js`、`scripts/prove_content_workbench.js`、`hosts/shared/wechat_account.js`、第 178 轮夹具证据、ADR 0016。
+  - 输出：`channel-dry` 与 `channel-ip` 夹具；B116 门禁；更新后的五态夹具证据 JSON；首启规格受限状态卡 UX/UI 口径。
+  - 验收：`channel-dry` 为 `dry_run`、`restricted=true`、`missing=[]`、`can_draft=false`；`channel-ip` 为 `ip_whitelist`、`restricted=true`、`errcode=40164`、`missing=[]`；序列化结果不含真实 AppID / Secret / Token；不新增同步 IPC、不引入 Python 运行时、不继续膨胀既有巨型文件。
+- 具体改动：
+  1. `scripts/first_run_setup_audit.js`：新增 `--fixture channel-dry|channel-ip`；`fixtureCapability` 给干跑与 40164 注入确定性能力样例；`channelCondition` 区分缺凭据、干跑、IP 白名单、其他阻塞、ready、unknown；报告补 `condition`、`restricted`、`label` 与受限缺口文案；AR-03 备注更新为 CLI 已覆盖三分支，CDP 真机文案与跳转仍待复验。
+  2. `scripts/prove_content_workbench.js`：新增 B116。分别启动干跑与 IP 白名单夹具，断言凭据已配、条件正确、Restricted 标记、干跑/40164 能力标志、缺项为空，且序列化结果不回显真实凭证。
+  3. `harness/reports/2026-12-19-first-run-fixtures.json`：保存 `model / channel / empty / channel-dry / channel-ip` 五态证据；`channel-dry` 与 `channel-ip` 均为 `empty-content`，但公众号 `restricted=true`。
+  4. `docs/product/first-run-setup-spec.md`：补受限分支 UX/UI 口径——干跑主 CTA 回到「写下一篇」，检查连接设置只作次按钮；40164 先说明凭据已配、Bot 暂不能直接推箱，已有草稿仍可后台手动发表，白名单是可选加速不是发表前置条件；其他接口错误不冒充已连接或已发布。
+- 验证：
+  - `node scripts/eval_wechat.js --all`：EVAL PASS；public 20/20、heldback 5/5。
+  - `node scripts/harness_audit.js`：PASS=47 FAIL=0。
+  - `node scripts/check_harness.js`：PASS=128 FAIL=0。
+  - `PATH="$HOME/.moon/bin:$PATH" moon test`：460/460 通过。
+  - `node scripts/prove_copy_contract.js`：PASS=16 FAIL=0。
+  - `node scripts/prove_content_workbench.js`：pass=156 fail=0（B113/B114/B115/B116 通过）。
+  - `node scripts/prove_runtime_parity.js`：PASS=15 FAIL=0，未接调用点 0。
+  - `PATH="$HOME/.moon/bin:$PATH" node scripts/gate.js --all`：69/69 条门禁通过。
+  - `prove_app_identity` 36/0；`prove_desktop_start` 12/0；`prove_architecture_health` 22/1，唯一红项仍是既有 `hosts/desktop/app_main.js` 25982 > 25932（AH-05），本轮未碰。
+- 未完成 / 失败如实记录：
+  - B116 是 CLI 确定性夹具，不等同真实 Electron 干净启动链路；缺模型、缺公众号、无稿件、干跑、40164 五条真机状态卡与按钮跳转还需 CDP 复验。
+  - 受限状态卡目前只在规格与审计口径中落定；桌面 `content_studio.js` 尚未消费 `condition/restricted` 渲染独立受限卡片，下一步需接渲染层。
+  - 模型 Key、公众号 AppID/Secret 仍复用既有设置/连接表单，工作台内两步内联配置尚未落地；配置卡若只指向精简外壳下隐藏入口，可达性仍需验证。
+  - 工作台残留 `el(..., "中文")` 三语债务保留在 P2 backlog；既有 `app_main.js` 行数红项未拆；`data/`、`site/`、其他桌面脏文件按边界未暂存、未提交。
+- 下一轮建议：176c 用临时空数据根启动桌面端，在 CDP 复验缺模型/缺公众号/无稿件三态，并把 dry-run / 40164 受限条件接到工作台状态卡；随后再评估是否需要新写配置 IPC 做两步内联表单。

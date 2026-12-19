@@ -1923,6 +1923,49 @@ function cdpUp() {
   }
 }
 
+/* ── B116 · 公众号受限分支夹具：dry-run / 40164（第 179 轮）────────────────── */
+{
+  const fixtureAudit = (scenario) => {
+    const r = spawnSync(process.execPath, [
+      "scripts/first_run_setup_audit.js",
+      "--fixture",
+      scenario,
+      "--json",
+    ], { cwd: REPO, encoding: "utf8", timeout: 120000 });
+    if (r.status !== 0) return { error: (r.stderr || r.stdout || "").trim() };
+    try { return JSON.parse(r.stdout); } catch (err) { return { error: String(err) }; }
+  };
+
+  const dry = fixtureAudit("channel-dry");
+  const ip = fixtureAudit("channel-ip");
+
+  const dryOk = dry.state === "empty-content"
+    && dry.llm && dry.llm.configured === true
+    && dry.wechat && dry.wechat.configured === true
+    && dry.wechat.condition === "dry_run"
+    && dry.wechat.restricted === true
+    && dry.wechat.dry_run === true
+    && dry.wechat.missing.length === 0
+    && dry.wechat.capability && dry.wechat.capability.can_draft === false;
+  const ipOk = ip.state === "empty-content"
+    && ip.llm && ip.llm.configured === true
+    && ip.wechat && ip.wechat.configured === true
+    && ip.wechat.condition === "ip_whitelist"
+    && ip.wechat.restricted === true
+    && ip.wechat.dry_run === false
+    && ip.wechat.missing.length === 0
+    && ip.wechat.capability && Number(ip.wechat.capability.errcode) === 40164
+    && ip.wechat.capability.can_draft === false;
+  const serialized = JSON.stringify({ dry, ip });
+  const noRealSecret = !/appsecret|token=|wx[0-9a-f]{16,}/i.test(serialized);
+
+  if (dryOk && ipOk && noRealSecret) {
+    ok("B116 公众号受限分支夹具覆盖 dry-run 与 40164；凭据已配不回显缺失，Restricted 说明不冒充已连接");
+  } else {
+    bad("B116", JSON.stringify({ dryOk, ipOk, noRealSecret, dry, ip }));
+  }
+}
+
 console.log(`prove_content_workbench pass=${pass} fail=${fail}`);
   process.exit(fail ? 1 : 0);
 })().catch((e) => {

@@ -1,14 +1,15 @@
 {
-  "round": 178,
-  "generated_at": "2026-12-19T06:51:18.040Z",
+  "round": 179,
+  "generated_at": "2026-12-19T07:04:08.340Z",
   "fixtures": {
     "model": {
-      "round": 178,
-      "audited_at": "2026-12-19T06:51:18.067Z",
-      "data_root": "/var/folders/2d/yv913_qs7gbb3432whdr3j6c0000gn/T/bitbot-first-run-vnGbyx",
+      "round": 179,
+      "audited_at": "2026-12-19T07:04:08.213Z",
+      "data_root": "/var/folders/2d/yv913_qs7gbb3432whdr3j6c0000gn/T/bitbot-first-run-3bnaKv",
       "fixture": "model",
       "fixture_verified": true,
       "state": "setup-model",
+      "channel_restricted": false,
       "llm": {
         "configured": false,
         "source": "none",
@@ -34,7 +35,11 @@
           "appid",
           "secret"
         ],
-        "dry_run": false
+        "dry_run": false,
+        "capability": null,
+        "condition": "missing",
+        "restricted": false,
+        "label": "缺 AppID/Secret"
       },
       "content": {
         "total": 0,
@@ -72,7 +77,7 @@
           "id": "AR-03",
           "label": "公众号未配置时，首屏给出 AppID/Secret 入口，并区分未配置、IP 白名单、dry-run",
           "checked": false,
-          "note": "CLI channel 夹具已复现缺 AppID/Secret；IP 白名单与 dry-run 分支仍需 doctor/CDP 复验。"
+          "note": "CLI 夹具已覆盖缺 AppID/Secret、dry-run、40164 IP 白名单；Electron 真机文案与跳转仍需 CDP 复验。"
         },
         {
           "id": "AR-04",
@@ -89,12 +94,13 @@
       ]
     },
     "channel": {
-      "round": 178,
-      "audited_at": "2026-12-19T06:51:18.093Z",
-      "data_root": "/var/folders/2d/yv913_qs7gbb3432whdr3j6c0000gn/T/bitbot-first-run-79Uzow",
+      "round": 179,
+      "audited_at": "2026-12-19T07:04:08.240Z",
+      "data_root": "/var/folders/2d/yv913_qs7gbb3432whdr3j6c0000gn/T/bitbot-first-run-ORLrDC",
       "fixture": "channel",
       "fixture_verified": true,
       "state": "setup-channel",
+      "channel_restricted": false,
       "llm": {
         "configured": true,
         "source": "active.json",
@@ -115,7 +121,11 @@
           "appid",
           "secret"
         ],
-        "dry_run": false
+        "dry_run": false,
+        "capability": null,
+        "condition": "missing",
+        "restricted": false,
+        "label": "缺 AppID/Secret"
       },
       "content": {
         "total": 0,
@@ -149,7 +159,7 @@
           "id": "AR-03",
           "label": "公众号未配置时，首屏给出 AppID/Secret 入口，并区分未配置、IP 白名单、dry-run",
           "checked": false,
-          "note": "CLI channel 夹具已复现缺 AppID/Secret；IP 白名单与 dry-run 分支仍需 doctor/CDP 复验。"
+          "note": "CLI 夹具已覆盖缺 AppID/Secret、dry-run、40164 IP 白名单；Electron 真机文案与跳转仍需 CDP 复验。"
         },
         {
           "id": "AR-04",
@@ -166,12 +176,13 @@
       ]
     },
     "empty": {
-      "round": 178,
-      "audited_at": "2026-12-19T06:51:18.122Z",
-      "data_root": "/var/folders/2d/yv913_qs7gbb3432whdr3j6c0000gn/T/bitbot-first-run-JtRqrO",
+      "round": 179,
+      "audited_at": "2026-12-19T07:04:08.270Z",
+      "data_root": "/var/folders/2d/yv913_qs7gbb3432whdr3j6c0000gn/T/bitbot-first-run-XzIOQJ",
       "fixture": "empty",
       "fixture_verified": true,
       "state": "empty-content",
+      "channel_restricted": false,
       "llm": {
         "configured": true,
         "source": "active.json",
@@ -189,7 +200,16 @@
         "appid_present": true,
         "secret_present": true,
         "missing": [],
-        "dry_run": false
+        "dry_run": false,
+        "capability": {
+          "source": "fixture",
+          "dry_run": false,
+          "can_draft": true,
+          "errcode": 0
+        },
+        "condition": "ready",
+        "restricted": false,
+        "label": "公众号凭据已配置"
       },
       "content": {
         "total": 0,
@@ -221,7 +241,174 @@
           "id": "AR-03",
           "label": "公众号未配置时，首屏给出 AppID/Secret 入口，并区分未配置、IP 白名单、dry-run",
           "checked": false,
-          "note": "CLI channel 夹具已复现缺 AppID/Secret；IP 白名单与 dry-run 分支仍需 doctor/CDP 复验。"
+          "note": "CLI 夹具已覆盖缺 AppID/Secret、dry-run、40164 IP 白名单；Electron 真机文案与跳转仍需 CDP 复验。"
+        },
+        {
+          "id": "AR-04",
+          "label": "无稿件时，今天屏给“写下一篇”主动作；不展示空数字和内部状态码",
+          "checked": false,
+          "note": "CLI empty 夹具已复现无稿件分类；工作台“写下一篇”预填仍需 CDP 复验。"
+        },
+        {
+          "id": "AR-05",
+          "label": "配置成功后，工作台事实与稿件列表来自既有真实接口，不伪造已连接/已发",
+          "checked": false,
+          "note": "接入时必须复用 wx.board / wx.article / describeArticle 同一数据源。"
+        }
+      ]
+    },
+    "channel-dry": {
+      "round": 179,
+      "audited_at": "2026-12-19T07:04:08.302Z",
+      "data_root": "/var/folders/2d/yv913_qs7gbb3432whdr3j6c0000gn/T/bitbot-first-run-YlXrRx",
+      "fixture": "channel-dry",
+      "fixture_verified": true,
+      "state": "empty-content",
+      "channel_restricted": true,
+      "llm": {
+        "configured": true,
+        "source": "active.json",
+        "profile": {
+          "provider": "deepseek",
+          "base_url": "https://api.deepseek.com/v1",
+          "model": "deepseek-chat"
+        },
+        "key_present": true,
+        "missing": []
+      },
+      "wechat": {
+        "configured": true,
+        "source": "connections.json",
+        "appid_present": true,
+        "secret_present": true,
+        "missing": [],
+        "dry_run": true,
+        "capability": {
+          "source": "fixture",
+          "dry_run": true,
+          "can_draft": false,
+          "errcode": 0
+        },
+        "condition": "dry_run",
+        "restricted": true,
+        "label": "干跑模式：不会真的写入草稿箱"
+      },
+      "content": {
+        "total": 0,
+        "draft_box": 0,
+        "local_ready": 0,
+        "broken": 0,
+        "writing": 0,
+        "published": 0,
+        "removed": 0,
+        "rows": []
+      },
+      "gaps": [
+        "公众号处于干跑模式：本机可写稿审稿，但不会真的写入草稿箱",
+        "本机没有稿件；首启需要引导写下一篇或选择选题"
+      ],
+      "acceptance": [
+        {
+          "id": "AR-01",
+          "label": "干净首启直接落在今天屏，不要求打开终端、仓库或命令行",
+          "checked": false,
+          "note": "待桌面渲染层接首启空态；本审计只核对配置事实。"
+        },
+        {
+          "id": "AR-02",
+          "label": "模型未配置时，首屏给出模型凭证配置入口，并能说明缺哪一项",
+          "checked": false,
+          "note": "CLI model 夹具已复现模型缺项；待 Electron CDP 复验模型面板跳转。"
+        },
+        {
+          "id": "AR-03",
+          "label": "公众号未配置时，首屏给出 AppID/Secret 入口，并区分未配置、IP 白名单、dry-run",
+          "checked": false,
+          "note": "CLI 夹具已覆盖缺 AppID/Secret、dry-run、40164 IP 白名单；Electron 真机文案与跳转仍需 CDP 复验。"
+        },
+        {
+          "id": "AR-04",
+          "label": "无稿件时，今天屏给“写下一篇”主动作；不展示空数字和内部状态码",
+          "checked": false,
+          "note": "CLI empty 夹具已复现无稿件分类；工作台“写下一篇”预填仍需 CDP 复验。"
+        },
+        {
+          "id": "AR-05",
+          "label": "配置成功后，工作台事实与稿件列表来自既有真实接口，不伪造已连接/已发",
+          "checked": false,
+          "note": "接入时必须复用 wx.board / wx.article / describeArticle 同一数据源。"
+        }
+      ]
+    },
+    "channel-ip": {
+      "round": 179,
+      "audited_at": "2026-12-19T07:04:08.337Z",
+      "data_root": "/var/folders/2d/yv913_qs7gbb3432whdr3j6c0000gn/T/bitbot-first-run-G1rqOI",
+      "fixture": "channel-ip",
+      "fixture_verified": true,
+      "state": "empty-content",
+      "channel_restricted": true,
+      "llm": {
+        "configured": true,
+        "source": "active.json",
+        "profile": {
+          "provider": "deepseek",
+          "base_url": "https://api.deepseek.com/v1",
+          "model": "deepseek-chat"
+        },
+        "key_present": true,
+        "missing": []
+      },
+      "wechat": {
+        "configured": true,
+        "source": "connections.json",
+        "appid_present": true,
+        "secret_present": true,
+        "missing": [],
+        "dry_run": false,
+        "capability": {
+          "source": "fixture",
+          "dry_run": false,
+          "can_draft": false,
+          "errcode": 40164,
+          "errcode_label": "ip_whitelist"
+        },
+        "condition": "ip_whitelist",
+        "restricted": true,
+        "label": "凭据已配，出口 IP 不在白名单"
+      },
+      "content": {
+        "total": 0,
+        "draft_box": 0,
+        "local_ready": 0,
+        "broken": 0,
+        "writing": 0,
+        "published": 0,
+        "removed": 0,
+        "rows": []
+      },
+      "gaps": [
+        "凭据已配，出口 IP 不在白名单；Bot 暂不能直接推箱，已有草稿仍可去后台手动发表",
+        "本机没有稿件；首启需要引导写下一篇或选择选题"
+      ],
+      "acceptance": [
+        {
+          "id": "AR-01",
+          "label": "干净首启直接落在今天屏，不要求打开终端、仓库或命令行",
+          "checked": false,
+          "note": "待桌面渲染层接首启空态；本审计只核对配置事实。"
+        },
+        {
+          "id": "AR-02",
+          "label": "模型未配置时，首屏给出模型凭证配置入口，并能说明缺哪一项",
+          "checked": false,
+          "note": "CLI model 夹具已复现模型缺项；待 Electron CDP 复验模型面板跳转。"
+        },
+        {
+          "id": "AR-03",
+          "label": "公众号未配置时，首屏给出 AppID/Secret 入口，并区分未配置、IP 白名单、dry-run",
+          "checked": false,
+          "note": "CLI 夹具已覆盖缺 AppID/Secret、dry-run、40164 IP 白名单；Electron 真机文案与跳转仍需 CDP 复验。"
         },
         {
           "id": "AR-04",
