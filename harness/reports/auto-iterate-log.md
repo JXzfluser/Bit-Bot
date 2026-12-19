@@ -6727,3 +6727,50 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 
 ### 下一轮建议
 1）rail/侧栏合并先落「迁移清单 + 可逆开关」文档，再决定是否真合并；2）移动端四视图映射（保留 `nav.js` 五目的地 id/顺序）；3）补指挥台深色巡检并顺手核对聊天页其它徽标；4）`content_studio.js` 可见文案三语迁移。
+
+## 第 194 轮（2026-12-19）：按 BotArk 源码复刻布局与交互——设置改主区整页、聊天头居中胶囊、对话气泡与 hover 操作条
+
+### 三行结论
+- 上一轮完成情况：第 193 轮修复命令面板消息搜索漏命中 + 深色需求台徽标白底白字，门禁 68/69（仅既有 `prove_gp96_progress` 红）。
+- 当前最大阻塞：用户指出「布局/交付/交互（是否弹窗）/对话内容展示」仍未真正贴近 BotArk——设置仍是盖住整屏的模态弹框、聊天头左对齐、用户气泡浅灰/助手无气泡、操作条常驻。
+- 本轮目标：直读 `/tmp/botark/src/renderer/src/` 的 `AppShell/ChatHeader/MessageBubble/SettingsView` 与 `styles/globals.css`，把设置视图、聊天头、消息气泡/操作条按 BotArk 形态落到运行时，并明暗双主题截图验证。
+
+### 产品判断（需求评审）
+- 候选 A：聊天主界面与设置交互形态对齐 BotArk（设置内联整页 + 居中胶囊头 + BotArk 气泡 + 操作条 hover 显形）。用户价值高：这是用户每轮都在不满的「第一眼像不像、交互是否合理」；证据强（BotArk `App.tsx` 明确 `main` 在 settingsOpen 时渲染 `SettingsView` 而非 dialog；`ChatHeader.tsx` 三列 flex + 居中胶囊；`globals.css` `--color-bubble: rgb(28 28 28 / 0.06)`、`--color-bubble-user: #1c1c1c`）；成本低（纯 CSS 追加在 `features/` 新文件，不改 `app_main.js` 与既有被静态证明钉死的源规则）；风险低（选择器高特定度覆盖运行时，原规则保留）；可验证性强（CDP 计算样式 + 明暗截图）。
+- 候选 B：右侧 300px InfoPanel 抽屉。需要新交互与新数据绑定，本轮不做，留后续。
+- 候选 C：rail/侧栏完整合并。需先迁移 25 处运行时选择器与 4 个 prove，风险大，留专轮。
+- 结论：选 A。验收标准：① 设置打开时只占主区（`left = rail 64 + sidebar 280`），侧栏与左轨保留、无全屏遮罩，标题与 × 可见，左侧 208px 子导航，明暗可读；② 单聊聊天头为居中胶囊（头像+名称，中心偏差 0），右侧动作靠右；群聊标题居中、副标题一行弱文；③ 单聊助手消息为 6% 墨色圆角 18px 气泡、头像 28px 圆形；用户消息为墨色胶囊（浅色墨底浅字 / 深色浅底深字）、圆角 18px；④ 消息操作条默认 opacity 0，hover/focus-within 为 1；⑤ `audit_style` 0 违规、必跑门禁与 `gate --all` 不新增红项。
+
+### 任务拆分与改动
+- `hosts/desktop/features/botark_chat_layout.css`（新增，audit_style 0 违规）：
+  1) 设置整页：`body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #settings-panel.bb-modal` 改为 `left: calc(var(--ref-rail-w,64px) + var(--ref-sidebar-w,280px)); top/right/bottom:0`、背景 `--ark-main`、无遮罩；`#settings-sheet` 100%×100%、`grid-template-columns: 208px minmax(0,1fr)` / `rows: 54px minmax(0,1fr)`、去圆角边框阴影；恢复 `.bb-sheet-title` 显示（盖过 `ui_chrome.css` 的 `display:none!important`），头部分隔线走 `--ark-hairline`，子导航 36px 圆角 12px，内容区 24/28/48 留白。
+  2) 聊天头：`#main #v16-chat-head#v16-chat-head` 改三列 grid（`1fr auto 1fr`），`.v16-id-block` 居中列、`max-width:100%!important`（修掉旧 `calc(100% - 140px)` 把胶囊压成 21px 的问题）、`.v16-actions` 靠右；单聊 `.v16-id-block` 收成 40px 胶囊（头像 28 圆、名称 14/500、hairline 描边 + `--ark-shadow-card`），隐藏无信息的 `#v16-sub`；群聊保持列向居中、副标题 11px 弱文。`.v16-id-top` 在头部内 `width:auto; overflow:visible; justify-content:center`。
+  3) 气泡：用户 `#main #log .msg.user > .body` / `.room-user > .body` 背景 `--ark-obsidian`、文字 `--ark-canvas`、18px 圆角、10×14 内距、max 78%/560；单聊助手 `.msg.assistant > .body` 背景 `color-mix(in srgb, var(--ark-ink) 6%, transparent)`、18px 圆角、10×14、`width: fit-content`、max 78%/640；pre/表格可横向滚动。助手头像 `.msg-grok-avatar` 收 999px 圆。
+  4) 操作条：`#log .msg .msg-actions` `opacity:0!important`，`:hover` / `:focus-within` 时 `opacity:1!important`（盖过旧规则 `.68!important`），静默不占视觉。
+- `hosts/desktop/index.html`：在 `botark-theme.css` 后新增 `<link rel="stylesheet" href="./features/botark_chat_layout.css?v=20261219a"/>`。
+- 未改 `app_main.js`、未改被 prove 静态断言的 `ui_*.css` 原规则。
+
+### 验证结果（如实记录）
+| 门禁 / 检查 | 结果 |
+| --- | --- |
+| `audit_style.js hosts/desktop/features/botark_chat_layout.css` | PASS，0 违规 |
+| `eval_wechat.js --all` / `harness_audit.js` / `check_harness.js` | EVAL PASS / PASS=47 FAIL=0 / PASS=128 FAIL=0 |
+| `moon test`（PATH 带 `$HOME/.moon/bin`） | 460/460 |
+| `gate.js --all`（PATH 带 `$HOME/.moon/bin`） | 68/69，唯一失败既有 `prove_gp96_progress`（30 pass / 6 failed，缺供应商密钥） |
+| `prove_chat_type_surface` / `prove_m53_userbubble_order` / `prove_copy_contract` | 8/0 / 5/0 / 16/0 |
+| `prove_m20_ui` / `prove_m43_settings` | 20/4 与 6/2；已用 `git stash` 暂存本轮两文件对比，改动前基线同为 20/4 与 6/2（既有源规则漂移，非本轮引入） |
+| 聊天头胶囊（单聊） | `.v16-id-block` rect `[862,91,40]`、`border-radius:999px`、`centerDelta:0`；截图 `/tmp/bitbot-194-header-light.png` |
+| 设置整页（浅色/深色） | `#settings-panel` rect `x=344,w=1126,h=858`（侧栏与左轨外露），`#settings-sheet` cols `208px 918px` / rows `54px 804px`，标题 `display:block`；深色 `force-dark` 下导航/表单/胶囊可读；截图 `/tmp/bitbot-194-settings-inline-light.png`、`/tmp/bitbot-194-settings-inline-dark.png` |
+| 单聊气泡明暗 | 浅色助手 `bg color(srgb .1098 .1098 .1098 / .06)`、`color rgb(28,28,28)`、`radius 18px`、`pad 10px 14px`；用户 `bg rgb(22,23,29)`、`color rgb(245,245,245)`；深色用户反相 `bg rgb(242,242,242)`、`color rgb(14,14,14)`，助手 `bg color(srgb .949 .949 .949 / .06)`；助手头像 `radius 999px`；操作条 `opacity 0`（hover 才显形）；截图 `/tmp/bitbot-194-dm-light.png`、`/tmp/bitbot-194-dm-dark.png` |
+| 群聊用户气泡（深色） | 用户气泡 `bg rgb(242,242,242)`、`color rgb(14,14,14)`、`radius 18px`；群聊头居中（`centerDelta:0`）；截图 `/tmp/bitbot-194-room-dark.png` |
+
+### 产物路径
+`hosts/desktop/features/botark_chat_layout.css`、`hosts/desktop/index.html`、`/tmp/bitbot-194-header-light.png`、`/tmp/bitbot-194-settings-inline-light.png`、`/tmp/bitbot-194-settings-inline-dark.png`、`/tmp/bitbot-194-dm-light.png`、`/tmp/bitbot-194-dm-dark.png`、`/tmp/bitbot-194-room-dark.png`、本日志、`auto-iterate-backlog.md`。
+
+### 未完成项
+- 设置改为主区整页目前用 CSS 覆盖原 `#settings-panel` 模态 DOM（无 JS 改动）；后续若要多入口深层联动（如 BotArk 的 `← Back` 胶囊与主区状态机）需迁移 `renderSettingsPanel/closeSettingsPanel` 到新 feature，本轮为控风险未动 `app_main.js`。
+- 右侧 300px InfoPanel（概览/资料库/沙盒/智能体）未做；BotArk 长报告 Article Card（>360 字 markdown 转文章卡 + 右侧阅读）未做。
+- Composer 单行 pill 形态未细读 `Composer.tsx` 对齐；移动端四视图与扫码配对；rail/侧栏完整合并（先迁移清单）；深色巡检剩指挥台；`content_studio.js` 残留中文文案三语；18765/18768 移动端在线复验；既有红项 `prove_gp96_progress`、AH-05、`prove_m20_ui`/`prove_m43_settings` 既有漂移。
+
+### 下一轮建议
+1）迁移设置到独立主区视图（`← 返回` 胶囊 + 208 子导航，支持从任意页面打开不遮侧栏、返回原主视图），并补设置子导航计数；2）做右侧 InfoPanel（群资料/概览/产物，300px 抽屉）对应 BotArk `InfoPanel.tsx`；3）单聊长 markdown 报告 Article Card + 右侧画布阅读；4）移动端四视图（保留 `nav.js` 五目的地 id/顺序）。

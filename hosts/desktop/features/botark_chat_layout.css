@@ -1,0 +1,195 @@
+/* 第 194 轮：按 BotArk AppShell / ChatHeader / MessageBubble / SettingsView 源码对齐
+   - 设置不再是盖住整屏的弹窗，而是主区内的整页视图（侧栏与左轨保留）
+   - 聊天头改为居中的胶囊（头像 + 名称），右侧动作靠右
+   - 对话气泡：助手 6% 墨底 + 18px 圆角；用户墨色/深色胶囊（深色主题自动反相）
+   规范来源：harness/skills/botark-design/；颜色全部走 --ark-* token。 */
+
+/* ── 1. 设置 = 主区整页视图（BotArk SettingsView） ─────────────────────── */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #settings-panel.bb-modal {
+  left: calc(var(--ref-rail-w, 64px) + var(--ref-sidebar-w, 280px)) !important;
+  top: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  padding: 0 !important;
+  background: var(--ark-main) !important;
+  align-items: stretch !important;
+  justify-content: stretch !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #settings-panel #settings-sheet {
+  width: 100% !important;
+  height: 100% !important;
+  max-height: none !important;
+  grid-template-columns: 208px minmax(0, 1fr) !important;
+  grid-template-rows: 54px minmax(0, 1fr) !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  background: var(--ark-main) !important;
+  color: var(--ark-ink) !important;
+  overflow: hidden !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #settings-sheet .bb-sheet-head {
+  grid-area: head;
+  display: flex !important;
+  align-items: center;
+  justify-content: space-between !important;
+  height: 54px;
+  padding: 0 16px 0 22px !important;
+  margin: 0 !important;
+  border-bottom: 0.5px solid var(--ark-hairline) !important;
+  background: var(--ark-main) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #settings-sheet .bb-sheet-title {
+  display: block !important;
+  font-size: 15px !important;
+  font-weight: 600 !important;
+  line-height: 20px !important;
+  letter-spacing: -0.01em;
+  color: var(--ark-ink) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #settings-tabs {
+  padding: 12px 10px !important;
+  gap: 2px !important;
+  border-right: 0.5px solid var(--ark-hairline) !important;
+  background: transparent !important;
+  overflow-y: auto;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #settings-tabs .settings-tab-btn {
+  height: 36px;
+  border-radius: 12px !important;
+}
+/* 内容区在整页视图里给足呼吸：顶部 24 / 左右 28 / 底部 48，内容列最宽 720 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #settings-sheet .settings-tab {
+  padding: 24px 28px 48px !important;
+  margin-top: 0 !important;
+  max-width: 760px;
+  overflow-y: auto;
+}
+
+/* ── 2. 聊天头：居中胶囊（BotArk ChatHeader） ───────────────────────────── */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main #v16-chat-head#v16-chat-head {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center !important;
+  justify-content: normal !important;
+  gap: 12px !important;
+  padding: 0 16px !important;
+  background: color-mix(in srgb, var(--ark-main) 94%, transparent) !important;
+  border-bottom: 0.5px solid var(--ark-hairline) !important;
+  backdrop-filter: blur(6px);
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-chat-head#v16-chat-head .v16-id-block {
+  grid-column: 2;
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 6px !important;
+  min-width: 0;
+  max-width: 100% !important;
+  justify-self: center;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-chat-head#v16-chat-head .v16-actions {
+  grid-column: 3;
+  justify-self: end;
+  justify-content: flex-end !important;
+}
+/* 单聊：头像 + 名称收进 40px 胶囊；状态副标题不占第二行（与 BotArk 在线态一致） */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-chat-head#v16-chat-head .v16-id-block:not(:has(#v16-room-title:not([hidden]))) {
+  width: max-content !important;
+  max-width: min(62%, 620px) !important;
+  height: 40px;
+  padding: 4px 14px 4px 6px !important;
+  border: 0.5px solid var(--ark-hairline-strong);
+  border-radius: 999px;
+  background: var(--ark-main);
+  box-shadow: var(--ark-shadow-card);
+  transition: background-color .12s ease, border-color .12s ease;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-chat-head#v16-chat-head .v16-id-block:not(:has(#v16-room-title:not([hidden]))):hover {
+  background: var(--ark-surface);
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-chat-head#v16-chat-head .v16-id-block .v16-id-top {
+  width: auto !important;
+  overflow: visible !important;
+  justify-content: center !important;
+  gap: 8px !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-chat-head#v16-chat-head #bot-pill {
+  gap: 8px !important;
+  font-size: 14px !important;
+  font-weight: 500 !important;
+  line-height: 18px !important;
+  color: var(--ark-ink) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-chat-head#v16-chat-head #bot-pill .bot-pill-avatar {
+  width: 28px !important;
+  height: 28px !important;
+  flex: 0 0 28px !important;
+  border-radius: 999px !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-chat-head#v16-chat-head .v16-id-block:not(:has(#v16-room-title:not([hidden]))) #v16-sub {
+  display: none !important;
+}
+/* 群聊：标题保持居中，副标题缩成一行弱文 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-chat-head#v16-chat-head .v16-id-block:has(#v16-room-title:not([hidden])) {
+  flex-direction: column !important;
+  gap: 0 !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-chat-head#v16-chat-head #v16-sub {
+  margin-top: 1px !important;
+  font-size: 11px !important;
+  line-height: 14px !important;
+  color: var(--ark-ink-2) !important;
+}
+
+/* ── 3. 对话气泡（BotArk MessageBubble） ────────────────────────────────── */
+/* 用户：墨水胶囊（浅色墨底浅字 / 深色浅底深字），四角 18px 无尾巴 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main #log .msg.user > .body,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main #log .msg.user.room-user > .body,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main #log .msg.user > .body.bb-md {
+  background: var(--ark-obsidian) !important;
+  color: var(--ark-canvas) !important;
+  border-radius: 18px !important;
+  padding: 10px 14px !important;
+  max-width: min(78%, 560px) !important;
+  box-shadow: none !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main #log .msg.user .body.bb-md :is(p, li, strong, em, code) {
+  color: inherit !important;
+}
+/* 助手（单聊）：6% 墨底气泡 + 18px 圆角 + 14px/24 正文（BotArk bg-bubble） */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .msg.assistant > .body,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .msg.assistant > .body.bb-md {
+  background: color-mix(in srgb, var(--ark-ink) 6%, transparent) !important;
+  color: var(--ark-ink) !important;
+  border-radius: 18px !important;
+  padding: 10px 14px !important;
+  width: fit-content !important;
+  max-width: min(78%, 640px) !important;
+  box-shadow: none !important;
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .msg.assistant > .body.bb-md > :first-child { margin-top: 0; }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .msg.assistant > .body.bb-md > :last-child { margin-bottom: 0; }
+/* 单一助手气泡里表格/代码不撑破 78% 列宽 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .msg.assistant > .body.bb-md pre,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .msg.assistant > .body.bb-md .md-tablewrap {
+  max-width: 100%;
+  overflow-x: auto;
+}
+/* 助手头像收成 28px 圆（BotArk MessageList 的 w-7 rounded-full 头像位） */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main #log .msg.assistant .msg-grok-avatar {
+  border-radius: 999px !important;
+}
+/* 消息操作条默认静默，悬停/键盘聚焦该消息才出现（BotArk 的消息 meta 只在 hover 显形） */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main #log .msg .msg-actions {
+  opacity: 0 !important;
+  transition: opacity .12s ease;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main #log .msg:hover .msg-actions,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main #log .msg:focus-within .msg-actions {
+  opacity: 1 !important;
+}
