@@ -1,0 +1,312 @@
+/* 第 197 轮：BotArk RoomInspectorPanel 复刻 —— 群聊右侧 300px 详情抽屉
+   规范来源：harness/skills/botark-design/（tokens / layout / components / motion）
+   对照源码：
+     /tmp/botark/src/renderer/src/rooms/RoomInspectorPanel.tsx  PaneHeader(仅 ×) + Room Hero + Tabs + Section
+     /tmp/botark/src/renderer/src/components/info/Section.tsx   折叠头 chevron + 计数胶囊 + 12px 圆角卡
+   全部颜色/阴影/曲线走 --ark-* token（明暗两套见 botark-theme.css）；不改任何 id 与事件。 */
+
+:root {
+  /* 群头像簇里的首字：深浅两套都压在彩色圆片上的白字 */
+  --ark-ri-av-ink: #ffffff;
+}
+
+/* ── 0. 壳层底色：与 InfoPanel 同一张 --ark-main 画布 + 左 hairline ───────── */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #room-rail#room-rail {
+  background: var(--ark-main) !important;
+  border-left: 0.5px solid var(--ark-hairline) !important;
+  color: var(--ark-ink);
+}
+
+/* ── 1. PaneHeader：52px，仅右侧 × 圆钮（BotArk 头部无标题文字） ──────────── */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #room-rail#room-rail .ri-head {
+  justify-content: flex-end !important;
+  align-items: center !important;
+  height: 52px !important;
+  margin: 0 !important;
+  padding: 0 12px !important;
+  border-bottom: 0 !important;
+  background: transparent !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #room-rail#room-rail #ri-title {
+  display: none !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #room-rail#room-rail #ri-close {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  width: 32px !important;
+  height: 32px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 999px !important;
+  background: transparent !important;
+  color: var(--ark-ink-2) !important;
+  font-size: 0 !important;
+  line-height: 0 !important;
+  cursor: pointer;
+  transition: background-color var(--ark-dur-fast) ease, color var(--ark-dur-fast) ease, transform var(--ark-dur-fast) ease;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #room-rail#room-rail #ri-close::before {
+  content: "";
+  width: 16px;
+  height: 16px;
+  background-color: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round'%3E%3Cpath d='M6 6l12 12M18 6L6 18'/%3E%3C/svg%3E") center / 16px 16px no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round'%3E%3Cpath d='M6 6l12 12M18 6L6 18'/%3E%3C/svg%3E") center / 16px 16px no-repeat;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #room-rail#room-rail #ri-close::after {
+  content: none !important;
+  display: none !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #room-rail#room-rail #ri-close:hover {
+  background: var(--ark-hover) !important;
+  color: var(--ark-ink) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #room-rail#room-rail #ri-close:active {
+  transform: scale(0.9);
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #room-rail#room-rail #ri-close:focus-visible,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #room-rail#room-rail .ri-tab:focus-visible,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #room-rail#room-rail .ark-ri-sec:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--ark-accent) 36%, transparent);
+  outline-offset: 1px;
+}
+
+/* ── 2. Quiet Room Hero：头像簇 + 群名 + 「N 位成员」 ─────────────────────── */
+#room-rail .ark-ri-hero {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 0 16px 14px;
+}
+#room-rail .ark-ri-cluster {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  min-width: 28px;
+}
+#room-rail .ark-ri-av {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  margin-left: -9px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--av, var(--ark-obsidian));
+  color: var(--ark-ri-av-ink);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  box-shadow: 0 0 0 2px var(--ark-main);
+}
+#room-rail .ark-ri-av:first-child { margin-left: 0; }
+#room-rail .ark-ri-av img { width: 100%; height: 100%; object-fit: cover; display: block; }
+#room-rail .ark-ri-av.is-more {
+  background: var(--ark-obsidian);
+  color: var(--ark-main);
+  font-size: 10px;
+  letter-spacing: -0.02em;
+}
+#room-rail .ark-ri-av.is-icon {
+  background: var(--ark-hover);
+  color: var(--ark-ink-2);
+  box-shadow: none;
+}
+#room-rail .ark-ri-meta { flex: 1 1 auto; min-width: 0; }
+#room-rail .ark-ri-name {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 20px;
+  letter-spacing: -0.01em;
+  color: var(--ark-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#room-rail .ark-ri-sub {
+  margin: 2px 0 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ark-ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ── 3. Gliding Tabs：bg-hover 槽 + 圆角 10 + 滑块（复刻 SegmentedControl） ── */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #room-rail#room-rail .ri-tabs {
+  position: relative !important;
+  display: flex !important;
+  flex: 0 0 auto !important;
+  height: 32px !important;
+  margin: 0 16px 8px !important;
+  padding: 2px !important;
+  gap: 0 !important;
+  border-radius: 10px !important;
+  background: var(--ark-hover) !important;
+}
+#room-rail .ri-tabs .ark-ri-thumb {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  left: 0;
+  width: 0;
+  border-radius: 8px;
+  background: var(--ark-surface);
+  box-shadow: var(--ark-shadow-bubble), var(--ark-shadow-card);
+  pointer-events: none;
+  transition: transform 0.3s var(--ark-ease), width 0.3s var(--ark-ease);
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #room-rail#room-rail .ri-tab {
+  position: relative;
+  z-index: 1;
+  flex: 1 1 0 !important;
+  height: 28px !important;
+  padding: 0 8px !important;
+  border: 0 !important;
+  border-radius: 8px !important;
+  background: transparent !important;
+  color: var(--ark-ink-2) !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  line-height: 28px !important;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: none !important;
+  transition: color var(--ark-dur-fast) ease;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #room-rail#room-rail .ri-tab:hover {
+  color: var(--ark-ink) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #room-rail#room-rail .ri-tab[aria-selected="true"] {
+  background: transparent !important;
+  color: var(--ark-ink) !important;
+  font-weight: 600 !important;
+  box-shadow: none !important;
+}
+
+/* ── 4. 面板与 Collapsible Section ────────────────────────────────────────── */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #room-rail#room-rail .ri-panel {
+  padding: 4px 16px 20px !important;
+}
+#room-rail .ark-ri-sec {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  height: 28px;
+  margin: 0 0 6px;
+  padding: 0 2px;
+  border: 0;
+  background: transparent;
+  color: var(--ark-ink-2);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 28px;
+  text-align: left;
+  cursor: pointer;
+  transition: color var(--ark-dur-fast) ease;
+}
+#room-rail .ark-ri-sec:hover { color: var(--ark-ink); }
+#room-rail .ark-ri-sec svg {
+  flex: 0 0 auto;
+  transform: rotate(90deg);
+  transition: transform var(--ark-dur) var(--ark-ease);
+}
+#room-rail .ark-ri-sec[aria-expanded="false"] svg { transform: rotate(0deg); }
+#room-rail .ark-ri-sec-t { flex: 1 1 auto; min-width: 0; }
+#room-rail .ark-ri-sec-n {
+  flex: 0 0 auto;
+  height: 18px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--ark-hover);
+  color: var(--ark-ink-2);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #room-rail .ri-panel.ark-ri-collapsed > :not(.ark-ri-sec) {
+  display: none !important;
+}
+/* 成员区的既有小标题（由 app_main 渲染）同样按 Section 头画：chevron + 计数胶囊 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #room-rail#room-rail .v16-ri-members-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  margin: 0 0 6px;
+  padding: 0 2px;
+  color: var(--ark-ink-2) !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+}
+#room-rail .v16-ri-members-head::before {
+  content: "";
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+  background-color: currentColor;
+  transform: rotate(90deg);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 6l6 6-6 6'/%3E%3C/svg%3E") center / 14px 14px no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 6l6 6-6 6'/%3E%3C/svg%3E") center / 14px 14px no-repeat;
+}
+#room-rail .v16-ri-members-head > span:first-child { flex: 1 1 auto; }
+#room-rail .v16-ri-members-count {
+  flex: 0 0 auto;
+  height: 18px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--ark-hover) !important;
+  color: var(--ark-ink-2) !important;
+  font-size: 11px !important;
+  line-height: 18px !important;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── 5. 卡片与行：12px 圆角 + hairline + hover 描边加深 ───────────────────── */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #room-rail#room-rail .ri-item {
+  border: 0.5px solid var(--ark-hairline) !important;
+  border-radius: 12px !important;
+  background: var(--ark-surface) !important;
+  padding: 12px !important;
+  margin-bottom: 8px !important;
+  gap: 6px !important;
+  transition: border-color var(--ark-dur-fast) ease;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #room-rail#room-rail .ri-item:hover {
+  border-color: var(--ark-hairline-strong) !important;
+}
+#room-rail .ri-item .ri-name {
+  color: var(--ark-ink);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+}
+#room-rail .ri-item .ri-meta { color: var(--ark-ink-2); font-size: 12px; line-height: 16px; }
+#room-rail .ri-row .bb-btn { border-radius: 999px !important; }
+
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #room-rail#room-rail .ri-member {
+  padding: 7px 8px !important;
+  margin: 0 -8px;
+  border-bottom: 0 !important;
+  border-radius: 10px;
+  transition: background-color var(--ark-dur-fast) ease;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #room-rail#room-rail .ri-member:hover {
+  background: var(--ark-hover);
+}
+#room-rail .ri-member .ri-name { color: var(--ark-ink); font-size: 13px; font-weight: 600; line-height: 18px; }
+#room-rail .ri-member .ri-job { color: var(--ark-ink-2); font-size: 12px; line-height: 16px; }
+
+/* 收起态：窗口变窄时抽屉仍保持 300 宽（与 InfoPanel 同宽） */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y)[data-panel="room"] {
+  --ref-drawer-w: 300px;
+}

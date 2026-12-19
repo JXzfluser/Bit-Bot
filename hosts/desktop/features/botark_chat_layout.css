@@ -203,3 +203,12 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main #log .msg:hov
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main #log .msg:focus-within .msg-actions {
   opacity: 1 !important;
 }
+
+/* 第 197 轮（UX 走查 P0）：输入框聚焦时浏览器在胶囊卡里又画一圈蓝色 focus ring，
+   和卡面自己的 hairline 边框叠成「框中框」。BotArk 聚焦只让卡框加深一格，
+   这里去掉内层 UA 描边，焦点反馈交给 #composer:focus-within 的边框。 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer #text:focus-visible,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer textarea:focus-visible,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer textarea:focus {
+  outline: none !important;
+}

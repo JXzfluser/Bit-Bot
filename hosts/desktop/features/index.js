@@ -13,3 +13,4 @@ import "./content_studio.js";
 import "./command_palette.js";
 import "./botark_sidebar.js";
 import "./botark_info_panel.js";
+import "./botark_room_inspector.js";

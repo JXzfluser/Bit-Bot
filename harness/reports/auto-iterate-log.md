@@ -6837,3 +6837,64 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 
 ### 下一轮建议
 1）把群聊右栏也统一成 BotArk 300px `InfoPanel`（`RoomInspectorPanel` 的成员/资料库/定时任务形态进 `#ark-info`，点群名胶囊开合；老 `#room-rail` 的操作与 prove 断言先列迁移清单）。2）给 InfoPanel 补「设置」tab，把老 `#bot-rail` 的编辑/置顶/通知/记忆增删等操作迁入，之后再让右键「Bot 设置」也指向它。3）长报告 Article Card + 右侧阅读；4）Composer 单行 pill 对齐。
+
+
+## 第 197 轮（2026-12-19）：按 botark-design Skill 全量走查（UX / UI / 功能）+ 群聊 RoomInspectorPanel 复刻 + Composer 聚焦双层框修复
+
+### 三行结论
+- 上一轮完成情况：第 196 轮已落右侧 300px InfoPanel（单聊点胶囊开合）并修掉胶囊 Bot 名被压成 0 宽（提交 71120c15）。
+- 当前最大阻塞：群聊右侧仍是 320px 老 `#room-rail`（无 Room Hero / Section / 滑块，点群名胶囊没反应），且整个应用最高频的 Composer 聚焦时在卡内画出一圈蓝色 UA focus ring。
+- 本轮目标：先按 `harness/skills/botark-design/` 的 checklist 对运行中的桌面做一次 UX/UI/功能全量走查并成文，再把 P0 的两项（群聊右栏 RoomInspectorPanel 化 + 点胶囊开合 + Composer 聚焦框）直接落地并用真机证据验证。
+
+### 盘点（证据）
+- 读 `harness/skills/botark-design/SKILL.md` + `references/checklist.md`，对照 `/tmp/botark/src/renderer/src/rooms/RoomInspectorPanel.tsx`（486 行）、`components/info/Section.tsx`、`components/chat/Composer.tsx` 与参考截图 `docs/assets/feature-rooms-light.webp`、`botark-light.webp`。
+- `git log -3`：71120c15 / e7f0a4a0 / 0664f141；工作区仅既有脏文件（`harness/reports/2026-12-19-first-run-ui-contract.json`、`scripts/check_harness.js`、`scripts/north_star.js`、`scripts/review_preview.js` 等），本轮不 stage。
+- 运行态：CDP 9333 `bitbot://app/desktop/index.html` 1470×858；进入「自媒体内容团队」群聊实测 `#room-rail`（`x=1150 w=320 fixed`、头「群资料」+「关闭」、4 个 tab 产物/成员/定时任务/资料库），截图 `/tmp/bitbot-197-room-before.png`；单聊实测 `#text:focus-visible` computed `outline: solid 2px color(srgb 0.086 0.502 0.953 / 0.7)`（截图 `/tmp/bitbot-197-dm-before.png`、`/tmp/bitbot-197-composer-focus.png`）。
+
+### 需求评审（产品经理视角，按 用户价值 / 证据强度 / 成本 / 风险 / 可验证性）
+- 候选 A（选中）：群聊右栏对齐 BotArk `RoomInspectorPanel`（300px、仅 × PaneHeader、Room Hero 头像簇/群名/N 位成员、分段 Tabs 滑块、折叠 Section + 计数胶囊、卡片 12px hairline）+ 点对话头胶囊开合 + Composer 聚焦双层框修复。价值高（群聊是多 Bot 协作唯一入口、聚焦框位于首屏第一输入）、证据强（源码 + computed + 截图）、成本中、风险低（新增 feature 文件、不碰 app_main 与被 prove 钉死的规则）、可验证强（CDP 量 rect / thumb / computed + 明暗截图 + 门禁）。
+- 候选 B：Composer 单行 pill 重排（BotArk ~52px 单行 vs 现 90px 双行卡）。价值中高，需重排 `.row` + `#composer-more` 并核对 `prove_composer_multiline`，留下一轮。
+- 候选 C：InfoPanel 补「设置」tab，迁老 `#bot-rail` 写操作（`openBotRail` 在 IIFE 内需新入口）。价值高，留再下一轮。
+- 附带发现 A11：刷新后偶发主区自动回到内嵌工作台（body 残留 `ark-studio-inline`，`#studio-modal` 可见）——待单独定位，不在本轮硬修。
+- 完整走查表（A1–A15，分级/依据/状态）见 `harness/reports/2026-12-19-botark-ux-audit-r197.md`。
+
+### 任务拆分与改动
+- 新增 `hosts/desktop/features/botark_room_inspector.js`（IIFE，经 `features/index.js` import）：
+  - 装饰既有 `#room-rail`（不动四块功能与 id）：注入 `#ark-ri-hero`（3 枚成员头像簇 + `+N`、群名、`arkRiMembers` 计数，数据取 `#ri-member-list .ri-av` 与 `#v16-room-title`；无成员回退群组图标）；给 `.ri-tabs` 注入 `.ark-ri-thumb` 并在点击/属性变化/尺寸变化时重摆；给产物/定时任务/资料库三面板注入 `.ark-ri-sec` 折叠头（chevron 旋转、`data-i18n` 标题、计数胶囊实时统计、localStorage `bb.ark.ri.sections` 记忆、`aria-expanded`）；成员面板的 `.v16-ri-members-head` 由 CSS 按 Section 头渲染。
+  - 交互：document 点击代理 `#main #v16-chat-head .v16-id-block`（忽略按钮内点击）→ `roomMode()` 时 toggle 群资料（开走 `window.__bitbotRoomRail.open()` / 关走 `#ri-close.click()`）；胶囊补 `role=button/tabindex`、`aria-expanded`/`aria-controls="room-rail"`（Enter/Space 可开合）；关闭钮 `aria-label/title` 跟随文案三语。
+  - 兜底：MutationObserver（rail 子树/aria-selected/hidden）+ 800ms 轮询（仅 rail 可见时 decorate），修掉 `#room-rail` 为 `position:fixed` 导致 `offsetParent===null` 而永不装饰的坑（改为 `getBoundingClientRect()` 宽高判可见）。
+  - 调试钩子 `window.__bitbotArkRoomInspector`。
+- 新增 `hosts/desktop/features/botark_room_inspector.css`（audit 0）：`body[data-panel="room"]` 下 `--ref-drawer-w: 300px`；`#room-rail` 底色改 `--ark-main` + 0.5px `--ark-hairline`；PaneHeader 52px 右对齐、隐藏 `#ri-title`、`#ri-close` 32px 圆钮 icon-only（SVG mask ×，`::after` 全局 × 置 none，hover/active/focus-visible）；Room Hero；分段 Tabs（`--ark-hover` 槽圆角 10 p2，thumb `--ark-surface` + 阴影 0.3s `--ark-ease`）；Section 头/计数胶囊/折叠；卡片 12px 圆角 hairline hover 加深；成员行 hover；`:root{--ark-ri-av-ink:#ffffff}` 供头像簇白字。
+- 改 `hosts/desktop/features/botark_chat_layout.css`：`#composer #text/textarea:focus-visible, textarea:focus { outline:none !important }`（焦点反馈留给 `#composer:focus-within` 的 `--ark-hairline-strong`）。
+- 改 `hosts/desktop/i18n_dict.js`：三语各 +1 键 `arkRiMembers`（`{{n}} 位成员` / `{{n}} 位成員` / `{{n}} members`）。
+- 改 `hosts/desktop/index.html`：新增 `botark_room_inspector.css?v=20261219c` link；`botark_chat_layout.css?v=20261219d`；`features/index.js?v=20261219j`。改 `hosts/desktop/features/index.js`：import `./botark_room_inspector.js`。
+- 未改 `app_main.js`；未改被 prove 断言的源规则。
+
+### 验证结果（如实记录）
+| 检查 | 结果 |
+| --- | --- |
+| `audit_style.js botark_room_inspector.css botark_chat_layout.css botark_info_panel.css` | PASS / PASS / PASS，0 违规 |
+| `eval_wechat.js --all` / `harness_audit.js` / `check_harness.js` | EVAL PASS / PASS=47 FAIL=0 / PASS=128 FAIL=0 |
+| `prove_copy_contract` / `prove_content_workbench` / `prove_issue_desk` / `prove_architecture_health` | 16/0、157/0、142/0、22/1（既有 AH-05：`app_main.js` 超基线，本轮未改） |
+| `moon test`（PATH 带 `$HOME/.moon/bin`） | 460/460 |
+| `gate.js --all`（PATH 带 `$HOME/.moon/bin`） | 68/69，唯一失败为既有 `prove_gp96_progress`（缺供应商密钥），50.9s；日志 `/tmp/gate197.log` |
+| Composer 聚焦（浅色，CDP） | `#text.focus()` 后 `getComputedStyle(#text).outline = none 0px`（修前为 `solid 2px color(srgb .086 .502 .953 / .7)`） |
+| 群聊右栏（浅色，CDP） | 点胶囊后 `data-panel=room`、胶囊 `aria-expanded=true/aria-controls=room-rail`；`#room-rail` `x=1170,y=54,w=300,h=804`，bg `rgb(255,255,255)`；Hero `自媒体内容团队 / 5 位成员 / 头像簇 4 枚（情·选·内·+2）`；`#ri-title` display none、`#ri-close` 32×32 font-size 0 `::after=none` `aria-label=关闭`；产物 Section 头「产物 8」可折叠/展开（`ark-ri-collapsed` + `aria-expanded=false/true`）；切「成员」后 thumb 与选中项 `delta=0 / wDiff=0`，成员区小标题「成员 5」 |
+| 群聊右栏（深色，CDP） | `force-dark` 下 rail 深底、成员/名/计数可读、× 可见；截图 `/tmp/bitbot-197-room-dark.png` |
+| 开合与回归 | 再点胶囊 → `data-panel=none`、`aria-expanded=false`、rail 宽 0；既有右上「群资料」按钮仍可开/关（`viaBtn: room/300/exp=true` → 再点 `none`）；切回单聊后点胶囊 → `#ark-info` `open=flex,w=300,x=1170`（196 轮功能不受影响） |
+| 截图 | `/tmp/bitbot-197-room-artifacts-light.png`、`/tmp/bitbot-197-room-members-light.png`（当时主区被内嵌工作台占用，见 A11）、`/tmp/bitbot-197-room-dark.png`、`/tmp/bitbot-197-dm-before.png`、`/tmp/bitbot-197-room-before.png` |
+| 已知环境噪声（非本轮引入） | 刷新后 `body` 偶发残留 `ark-studio-inline` 且内嵌工作台显示（A11），用 `window.__bitbotContentStudio.close()` 回聊天后复测；清掉后主区恢复为群聊对话（截图为清后状态） |
+
+### 产物路径
+`harness/reports/2026-12-19-botark-ux-audit-r197.md`（全量走查表 A1–A15）、`hosts/desktop/features/botark_room_inspector.js`、`hosts/desktop/features/botark_room_inspector.css`、`hosts/desktop/features/botark_chat_layout.css`、`hosts/desktop/features/index.js`、`hosts/desktop/i18n_dict.js`、`hosts/desktop/index.html`、`/tmp/bitbot-197-room-artifacts-light.png`、`/tmp/bitbot-197-room-dark.png`、`/tmp/bitbot-197-room-before.png`、`/tmp/bitbot-197-dm-before.png`、`/tmp/gate197.log`、本日志、`auto-iterate-backlog.md`。
+
+### 未完成项
+- Composer 单行 pill 形态（A5）：当前 90px 双行卡，BotArk 单行 ~52px；需重排 `.row` + `#composer-more` 并核对 `prove_composer_multiline`。
+- InfoPanel 补「设置」tab / 入口（A6）：老 `#bot-rail` 写操作仍只在右键菜单；`openBotRail` 在 IIFE 内非全局，需要新增入口或桥。
+- 长报告 Article Card（A7）未做；RoomInspectorPanel 的「编排（自主接力/手动 @、单轮上限）/ 重命名 / 成员迁群」在 BitBot 缺真实接口，未复刻（A8）。
+- 群聊「任务 N」区块与错误卡视觉未统一（A9/A10）；指挥台深色巡检（A13）；移动端四视图/扫码配对与 18765 旧模块重启复验（A14）。
+- A11：启动后偶发主区落回内嵌工作台（`ark-studio-inline` 残留）待定位。
+- 既有红项：`prove_gp96_progress`、AH-05、`prove_m20_ui` / `prove_m43_settings` 既有漂移。
+
+### 下一轮建议
+1）定位并修 A11（启动不自动弹工作台/不残留 `ark-studio-inline`）——直接对应用户「一进主页就弹出来」的历史反馈。2）Composer 单行 pill 对齐 BotArk（含模型 chip 与附件/语音的位置）。3）InfoPanel 补「设置」tab（先把老 `#bot-rail` 的操作迁入只读 + 写操作分级）。4）补 Article Card 与 Room 任务区样式。
