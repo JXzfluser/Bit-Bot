@@ -1174,6 +1174,24 @@ def main() -> int:
     artifact_dir.mkdir(parents=True, exist_ok=True)
     repo_root = Path(__file__).resolve().parents[1]
 
+    # 第 165 轮：macOS 上 Freefall 行语法命令（click 10 20 / type "..." 等）
+    # 走 scripts/host_freefall_cu.py 的原生 AX/Quartz 后端；其余命令仍走
+    # box_chrome/CDP 路径。BITBOT_CU_BACKEND=box_chrome 可强制关闭。
+    if sys.platform == "darwin":
+        try:
+            _scripts_dir = str(Path(__file__).resolve().parent)
+            if _scripts_dir not in sys.path:
+                sys.path.insert(0, _scripts_dir)
+            import host_freefall_cu
+
+            _handled = host_freefall_cu.maybe_handle_host_command(
+                args.command or "", artifact_dir, args.url or ""
+            )
+            if _handled is not None:
+                return int(_handled)
+        except Exception as _freefall_exc:  # noqa: BLE001 — never break the box path
+            sys.stderr.write(f"[cu] freefall backend skipped: {_freefall_exc}\n")
+
     url = (args.url or "").strip()
     if not url:
         import re

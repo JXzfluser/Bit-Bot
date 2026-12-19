@@ -2644,6 +2644,14 @@
       "reason": "思考 / 推理热插拔（第 160 轮）：provider 行 thinking 声明 → active.json → env 三层优先级 + payload 形状（enable_thinking / reasoning_effort / reasoning / thinking / payload），纯函数 + 临时 dataRoot；已登记在 scripts/gate.js GATES（第 161 轮门禁减脂：清单补登记）"
     },
     {
+      "file": "prove_freefall_computer_use.mjs",
+      "layer": "L1",
+      "blocking": true,
+      "frozen": false,
+      "kind": "契约门",
+      "reason": "Freefall 电脑操控内核集成（第 165 轮）：MIT 署名、host_box_chrome_cu.py 路由、Python 单测、dry-run 宿主契约、安全闸（拒绝/confirm/guide）、MCP stdio 握手、Swift 辅助程序 probe；已登记在 scripts/gate.js GATES"
+    },
+    {
       "file": "prove_moon_env.js",
       "layer": "L2",
       "blocking": true,

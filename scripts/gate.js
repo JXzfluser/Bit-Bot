@@ -122,6 +122,9 @@ const GATES = {
      payload 形状（enable_thinking / reasoning_effort / reasoning / thinking / payload）。
      新加的门必须进这张表或 CI，否则 prove_gate_ratchet GR1 当场红（上一轮漏登记被它抓到）。 */
   prove_llm_thinking: "prove_llm_thinking.js",
+  /* Freefall 电脑操控内核集成（第 165 轮）：macOS AX/Quartz 后端 + 安全闸 +
+     dry-run 宿主契约 + MCP 握手 + 单测；红线是不注入、不假装、不碰骨架基线。 */
+  prove_freefall_computer_use: "prove_freefall_computer_use.mjs",
 };
 
 function main() {
