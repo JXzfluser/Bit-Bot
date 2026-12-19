@@ -6644,3 +6644,43 @@ rail 与侧栏完整合并（工作区标题行 / 左轨并入）；命令面板
 
 ### 下一轮建议
 1）把深色巡检扩到设置面板 / 命令面板（⌘K）/ 指挥台 / 需求台，顺手把 `content_studio.css` 裸色值收敛成 token（深色下不再写死浅色）；2）rail/侧栏合并先写「25 处 `#app-rail` 运行时选择器清单 + 迁移方案」再动；3）移动端四视图映射（保留五目的地 id/顺序）；4）命令面板消息命中高亮取证。
+
+
+## 第 192 轮（2026-12-19）：`content_studio.css` 裸色值收敛为明暗语义 token（26 → 0）+ 修复自引用回归
+
+**三行结论**
+- 上一轮（191）：深色真机巡检修掉引导弹窗头/关闭钮被全局 `header` 规则吞掉，提交 `1fc005fd`。
+- 当前最大阻塞：工作台存量 `content_studio.css` 有 26 处裸色值（状态色 #1f7a45/#185abc/#8a5a00、纸张预览底色等），深色 `force-dark` 下亮色墨对比度差、后续任何改色都要全局搜索；这是 BotArk 复刻中最后一个存量样式债。
+- 本轮目标：把这 26 处收敛为该文件 `:root` / `body.force-dark` 的 `--cs-*` 语义 token，`audit_style` 违规 26→0；真机核对明暗两套下画廊徽标/状态条/纸张预览不回归，并更新 Skill 检查清单基线。
+
+### 产品判断（需求评审）
+- 候选 A：`content_studio.css` 语义 token 化。价值：工作台是北极星「今天/稿子/草稿箱 + 产物画廊」主界面，深色下状态墨色可读性直接影响日常巡检；证据强（audit_style 报 26 处）；成本低（纯 CSS 变量替换）；风险低；可验证（脚本 26→0、明暗 computed color 与截图）。
+- 候选 B：rail 与侧栏合并。仍需先做 25 处运行时选择器和 4 个 prove 的迁移盘点，留专轮。
+- 候选 C：移动端四视图映射。范围大，留后续。
+- 结论：选 A。验收标准：`audit_style.js content_studio.css` 0 违规；浅色下 `.cs-chip-local_ready` 文字 `#8a5a00`、`.cs-chip-draft_box` `#185abc` 与改前一致；`body.force-dark` 下分别切到 `#f0b75a` / `#7db6ff`；`index.html` 升缓存版本；门禁不回归。
+
+### 任务拆分与改动
+- `hosts/desktop/features/content_studio.css`：顶部新增 `:root` 26 个 `--cs-*` token（ok/info/warn/bad 的 ink/bg/line、纸张预览 paper-*、scrim/modal/card/paper 阴影）与 `body.force-dark` 亮色墨覆盖；`.cs-status[data-kind=ok]`、`.cs-chip-local_ready/draft_box/published/broken`、`.cs-setup-card.is-restricted*`、`.cs-restricted-*`、`.cs-fact.is-primary/is-ok .cs-fact-n`、`.cs-paper*`/`.cs-plain`、`.cs-verdict.is-ok/is-warn`、`.cs-issues-warn/ok li::before`、`.cs-art-row.is-active` 阴影全部改用变量。
+- 过程中自查：批量替换把 token 定义行本身也替换成了 `--cs-warn-ink: var(--cs-warn-ink)` / `--cs-warn-bg-soft: var(--cs-warn-bg-soft)` 自引用，导致 computed 变空、`.cs-chip-local_ready` 文字回落成黑；已修回 `#8a5a00` 与 `rgba(160,105,0,0.06)` 并重新真机复验。
+- `hosts/desktop/index.html`：`content_studio.css?v=20261219e→g`。
+- `harness/skills/botark-design/references/checklist.md`：存量基线说明由「26 处」更新为「已收敛，当前 0 违规，新改不得新增」。
+
+### 验证结果（如实记录）
+| 门禁 / 检查 | 结果 |
+| --- | --- |
+| `audit_style.js content_studio.css` / `botark_sidebar.css` | PASS 0 / PASS 0（原基线 26） |
+| `eval_wechat --all` / `harness_audit` / `check_harness` | EVAL PASS / 47/0 / 128/0 |
+| `moon test` | 460/460 |
+| `gate.js --all` | 68/69（唯一失败既有 `prove_gp96_progress`） |
+| `prove_content_workbench` / `prove_copy_contract` / `prove_architecture_health` | 157/0 / 16/0 / 22/1（既有 AH-05） |
+| 浅色 CDP 实测 | `--cs-warn-ink=#8a5a00`、`--cs-info-ink=#185abc`；画廊 `.cs-chip-local_ready` color `rgb(138,90,0)` / bg `rgba(160,105,0,.1)`、`.cs-chip-draft_box` color `rgb(24,90,188)`，与改前等价；截图 `/tmp/bitbot-192.png` |
+| 深色 CDP 实测 | `body.force-dark` 下 `.cs-chip-local_ready` color `rgb(240,183,90)`（#f0b75a）、`--cs-info-ink=#7db6ff`；截图 `/tmp/bitbot-192-dark.png`；测后已恢复浅色主题 |
+
+### 产物路径
+`hosts/desktop/features/content_studio.css`、`hosts/desktop/index.html`、`harness/skills/botark-design/references/checklist.md`、`/tmp/bitbot-192.png`、`/tmp/bitbot-192-dark.png`、本日志、`auto-iterate-backlog.md`。
+
+### 未完成项
+rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 个 prove 迁移清单）；移动端四视图（Chats/Rooms/Approvals/Sync 映射到既有五目的地）与扫码配对；深色巡检续到设置面板 / ⌘K 命令面板 / 指挥台 / 需求台 + 消息命中高亮取证；`content_studio.js` 残留中文可见文案三语迁移；18765/18768 移动端在线复验。
+
+### 下一轮建议
+1）rail/侧栏合并先落地「迁移清单 + 可逆开关」文档与只读盘点，再决定是否真合并；2）移动端四视图映射（保留 `nav.js` 五目的地 id/顺序）；3）深色巡检设置面板/命令面板/指挥台/需求台并截 1 组明暗对照；4）命令面板消息命中高亮取证。

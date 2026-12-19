@@ -51,7 +51,7 @@ node harness/skills/botark-design/scripts/audit_style.js            # 默认扫 
 
 退出码：0 = 无违规；1 = 有违规。
 
-存量基线（2026-12-19 首次扫描）：`hosts/desktop/features/content_studio.css` 26 处 raw-color（状态色、纸张预览底色、琥珀提示条等历史写法）。新改的 CSS 应做到 0 新增违规；若要顺手收敛存量，优先把状态色换成 `--ark-*` / `--warn-*` / `--danger-*` / `--ok` 并重跑脚本，收敛数写进日志。
+存量基线：`hosts/desktop/features/content_studio.css` 原有 26 处 raw-color，已于第 192 轮全部收敛到该文件顶部 `:root` / `body.force-dark` 的 `--cs-*` 语义 token（状态色、纸张预览底色、琥珀提示条），当前 0 违规。新改 CSS 一律不得新增裸色值；状态色用 `--ark-*` 或 `--cs-*`，并在深色 `body.force-dark` 下确认可读。
 
 ## 3. 已知错例（带日期）
 

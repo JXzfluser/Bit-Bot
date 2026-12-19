@@ -2,6 +2,53 @@
  * 只使用主题 token（--bg0/--bg1/--surface/--ink/--text/--muted/--line/--accent/--danger/--warn），
  * 保证 force-dark / force-light / 窄窗口都跟着主题走。 */
 
+/* 第 192 轮：语义色 token（明/暗两套）。audit_style 的裸色值基线从 26 → 0；
+   深色下状态色改用亮色墨，避免 #185abc / #8a5a00 在深底上看不清。 */
+:root {
+  --cs-ok-ink: #1f7a45;
+  --cs-ok-bg: rgba(31, 122, 69, 0.1);
+  --cs-ok-line: rgba(31, 122, 69, 0.22);
+  --cs-info-ink: #185abc;
+  --cs-info-bg: rgba(24, 90, 188, 0.09);
+  --cs-info-line: rgba(24, 90, 188, 0.22);
+  --cs-warn-ink: #8a5a00;
+  --cs-warn-dot: #a06900;
+  --cs-warn-bg: rgba(160, 105, 0, 0.1);
+  --cs-warn-bg-soft: rgba(160, 105, 0, 0.06);
+  --cs-warn-line: rgba(160, 105, 0, 0.3);
+  --cs-warn-line-soft: rgba(160, 105, 0, 0.22);
+  --cs-warn-line-strong: rgba(160, 105, 0, 0.35);
+  --cs-bad-line: rgba(196, 48, 43, 0.22);
+  --cs-paper-bg: #fff;
+  --cs-paper-ink: #2b2b2b;
+  --cs-paper-muted: #555;
+  --cs-paper-line: #d0d0d0;
+  --cs-paper-soft: #fafafa;
+  --cs-paper-miss-bg: #f4f4f4;
+  --cs-paper-miss-ink: #999;
+  --cs-scrim: rgba(0, 0, 0, 0.34);
+  --cs-modal-shadow: 0 24px 70px rgba(0, 0, 0, 0.24);
+  --cs-card-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+  --cs-paper-shadow: 0 1px 4px rgba(0, 0, 0, 0.06);
+}
+body.force-dark {
+  --cs-ok-ink: #6fd394;
+  --cs-ok-bg: rgba(31, 168, 98, 0.16);
+  --cs-ok-line: rgba(31, 168, 98, 0.34);
+  --cs-info-ink: #7db6ff;
+  --cs-info-bg: rgba(64, 133, 255, 0.16);
+  --cs-info-line: rgba(64, 133, 255, 0.34);
+  --cs-warn-ink: #f0b75a;
+  --cs-warn-dot: #e0a340;
+  --cs-warn-bg: rgba(245, 158, 11, 0.14);
+  --cs-warn-bg-soft: rgba(245, 158, 11, 0.08);
+  --cs-warn-line: rgba(245, 158, 11, 0.32);
+  --cs-warn-line-soft: rgba(245, 158, 11, 0.3);
+  --cs-warn-line-strong: rgba(245, 158, 11, 0.42);
+  --cs-bad-line: rgba(248, 113, 113, 0.34);
+}
+
+
 .cs-modal {
   position: fixed;
   inset: 0;
@@ -10,7 +57,7 @@
   align-items: center;
   justify-content: center;
   padding: 28px;
-  background: rgba(0, 0, 0, 0.34);
+  background: var(--cs-scrim);
   backdrop-filter: blur(5px);
 }
 .cs-panel {
@@ -23,7 +70,7 @@
   color: var(--ink);
   border: 1px solid var(--line);
   border-radius: 18px;
-  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.24);
+  box-shadow: var(--cs-modal-shadow);
 }
 .cs-head {
   flex: 0 0 auto;
@@ -62,7 +109,7 @@
   max-width: 300px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font-size: 12px; padding: 5px 9px; border-radius: 8px; color: var(--muted); background: var(--fill);
 }
-.cs-status[data-kind="ok"] { color: #1f7a45; background: rgba(31, 122, 69, 0.1); }
+.cs-status[data-kind="ok"] { color: var(--cs-ok-ink); background: var(--cs-ok-bg); }
 .cs-status[data-kind="warn"] { color: var(--danger); background: var(--danger-bg); }
 .cs-icon-btn {
   height: 32px; padding: 0 12px; border: 1px solid var(--line); border-radius: 9px;
@@ -83,10 +130,10 @@
   background: linear-gradient(145deg, var(--surface), var(--bg1));
 }
 .cs-setup-card.is-restricted {
-  border-color: rgba(160, 105, 0, 0.35);
-  background: linear-gradient(145deg, var(--surface), rgba(160, 105, 0, 0.06));
+  border-color: var(--cs-warn-line-strong);
+  background: linear-gradient(145deg, var(--surface), var(--cs-warn-bg-soft));
 }
-.cs-setup-card.is-restricted .cs-setup-title { color: #8a5a00; }
+.cs-setup-card.is-restricted .cs-setup-title { color: var(--cs-warn-ink); }
 .cs-setup-title { margin: 8px 0 10px; font-size: 26px; line-height: 1.28; font-weight: 760; letter-spacing: -0.01em; color: var(--ink); }
 .cs-setup-desc { margin: 0; font-size: 14px; line-height: 1.7; color: var(--muted); max-width: 540px; }
 .cs-setup-gaps { list-style: none; margin: 18px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
@@ -100,13 +147,13 @@
 /* ---- 已有稿件：通道受限非打断提示 ---- */
 .cs-restricted-note {
   display: flex; align-items: flex-start; gap: 10px;
-  padding: 12px 14px; border: 1px solid rgba(160, 105, 0, 0.3);
+  padding: 12px 14px; border: 1px solid var(--cs-warn-line);
   border-radius: var(--radius-xl, 12px);
-  background: rgba(160, 105, 0, 0.06);
+  background: var(--cs-warn-bg-soft);
 }
-.cs-restricted-dot { flex: 0 0 auto; width: 8px; height: 8px; margin-top: 6px; border-radius: 50%; background: #a06900; }
+.cs-restricted-dot { flex: 0 0 auto; width: 8px; height: 8px; margin-top: 6px; border-radius: 50%; background: var(--cs-warn-dot); }
 .cs-restricted-body { flex: 1 1 auto; min-width: 0; }
-.cs-restricted-title { font-size: 12px; font-weight: 700; color: #8a5a00; margin-bottom: 3px; }
+.cs-restricted-title { font-size: 12px; font-weight: 700; color: var(--cs-warn-ink); margin-bottom: 3px; }
 .cs-restricted-text { font-size: 13px; line-height: 1.6; color: var(--muted); }
 .cs-restricted-btn { flex: 0 0 auto; height: 30px; margin-left: auto; }
 
@@ -127,10 +174,10 @@
   height: 22px; padding: 0 8px; border-radius: 11px;
   font-size: 11px; font-weight: 700; color: var(--muted); background: var(--fill); border: 1px solid var(--line);
 }
-.cs-chip-draft_box { color: #185abc; background: rgba(24, 90, 188, .09); border-color: rgba(24, 90, 188, .22); }
-.cs-chip-local_ready { color: #8a5a00; background: rgba(160, 105, 0, .1); border-color: rgba(160, 105, 0, .22); }
-.cs-chip-published { color: #1f7a45; background: rgba(31, 122, 69, .1); border-color: rgba(31, 122, 69, .22); }
-.cs-chip-broken { color: var(--danger); background: var(--danger-bg); border-color: rgba(196, 48, 43, .22); }
+.cs-chip-draft_box { color: var(--cs-info-ink); background: var(--cs-info-bg); border-color: var(--cs-info-line); }
+.cs-chip-local_ready { color: var(--cs-warn-ink); background: var(--cs-warn-bg); border-color: var(--cs-warn-line-soft); }
+.cs-chip-published { color: var(--cs-ok-ink); background: var(--cs-ok-bg); border-color: var(--cs-ok-line); }
+.cs-chip-broken { color: var(--danger); background: var(--danger-bg); border-color: var(--cs-bad-line); }
 
 /* ---- 今天 ---- */
 .cs-today { max-width: 880px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
@@ -145,8 +192,8 @@
 .cs-fact { padding: 11px 13px; border-radius: 11px; background: var(--bg0); border: 1px solid var(--line); }
 .cs-fact-n { font-size: 22px; font-weight: 760; line-height: 1.15; color: var(--ink); }
 .cs-fact-l { margin-top: 3px; font-size: 12px; color: var(--muted); }
-.cs-fact.is-primary .cs-fact-n { color: #185abc; }
-.cs-fact.is-ok .cs-fact-n { color: #1f7a45; }
+.cs-fact.is-primary .cs-fact-n { color: var(--cs-info-ink); }
+.cs-fact.is-ok .cs-fact-n { color: var(--cs-ok-ink); }
 .cs-next {
   padding: 20px 22px; border-radius: 16px; border: 1px solid var(--line); background: var(--surface);
 }
@@ -169,7 +216,7 @@
   font: inherit; color: inherit; cursor: pointer;
 }
 .cs-art-row:hover { background: var(--fill); }
-.cs-art-row.is-active { background: var(--surface); border-color: var(--line); box-shadow: 0 1px 3px rgba(0, 0, 0, .05); }
+.cs-art-row.is-active { background: var(--surface); border-color: var(--line); box-shadow: var(--cs-card-shadow); }
 .cs-art-row-main { min-width: 0; flex: 1 1 auto; }
 .cs-art-row-title {
   font-size: 13px; font-weight: 650; line-height: 1.45; color: var(--ink);
@@ -184,28 +231,28 @@
 .cs-detail-cols { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 18px; align-items: start; }
 .cs-paper-wrap { background: var(--bg1); border-radius: 14px; padding: 14px; border: 1px solid var(--line); }
 .cs-paper {
-  background: #fff; color: #2b2b2b; border-radius: 8px; padding: 22px 24px;
+  background: var(--cs-paper-bg); color: var(--cs-paper-ink); border-radius: 8px; padding: 22px 24px;
   font-size: 15px; line-height: 1.85; overflow-wrap: anywhere;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, .06); max-height: 480px; overflow: auto;
+  box-shadow: var(--cs-paper-shadow); max-height: 480px; overflow: auto;
 }
 .cs-paper img { max-width: 100%; height: auto; display: block; margin: 12px auto; border-radius: 6px; }
-.cs-paper img.is-missing { min-height: 36px; background: #f4f4f4; color: #999; }
+.cs-paper img.is-missing { min-height: 36px; background: var(--cs-paper-miss-bg); color: var(--cs-paper-miss-ink); }
 .cs-paper h2 { font-size: 18px; line-height: 1.45; margin: 18px 0 8px; }
 .cs-paper p { margin: 10px 0; }
-.cs-paper blockquote { margin: 12px 0; padding: 8px 12px; border-left: 3px solid #d0d0d0; color: #555; background: #fafafa; }
-.cs-plain { margin: 0; white-space: pre-wrap; font: inherit; font-size: 14px; line-height: 1.8; color: #2b2b2b; }
+.cs-paper blockquote { margin: 12px 0; padding: 8px 12px; border-left: 3px solid var(--cs-paper-line); color: var(--cs-paper-muted); background: var(--cs-paper-soft); }
+.cs-plain { margin: 0; white-space: pre-wrap; font: inherit; font-size: 14px; line-height: 1.8; color: var(--cs-paper-ink); }
 .cs-review { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 15px 16px; }
 .cs-verdict { padding: 8px 10px; border-radius: 9px; font-size: 12px; font-weight: 700; margin-bottom: 12px; }
-.cs-verdict.is-ok { color: #1f7a45; background: rgba(31, 122, 69, .1); }
-.cs-verdict.is-warn { color: #8a5a00; background: rgba(160, 105, 0, .1); }
+.cs-verdict.is-ok { color: var(--cs-ok-ink); background: var(--cs-ok-bg); }
+.cs-verdict.is-warn { color: var(--cs-warn-ink); background: var(--cs-warn-bg); }
 .cs-verdict.is-bad { color: var(--danger); background: var(--danger-bg); }
 .cs-sub-title { margin: 12px 0 5px; font-size: 12px; font-weight: 700; color: var(--muted); }
 .cs-issues { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 5px; }
 .cs-issues li { position: relative; padding-left: 12px; font-size: 12px; line-height: 1.55; color: var(--text); }
 .cs-issues li::before { content: ""; position: absolute; left: 2px; top: 7px; width: 4px; height: 4px; border-radius: 50%; background: var(--muted); }
 .cs-issues-bad li::before { background: var(--danger); }
-.cs-issues-warn li::before { background: #a06900; }
-.cs-issues-ok li::before { background: #1f7a45; }
+.cs-issues-warn li::before { background: var(--cs-warn-dot); }
+.cs-issues-ok li::before { background: var(--cs-ok-ink); }
 .cs-hum-line { font-size: 12px; color: var(--text); margin-bottom: 5px; }
 
 /* ---- 草稿箱 ---- */
