@@ -231,6 +231,76 @@
   let LS = null;
   let lsBusy = false;
 
+  /* ===== 第 2c 段：本地 Coding Agent 外援引擎（第 224 轮，Phase 0，只读） =====
+   *
+   * 只探测本机已安装的命令行 Coding Agent（Claude Code / Pi / Codex / OpenCode），
+   * 回路径 / 版本 / 状态；不读取登录凭据、不在这里执行任务。新建 Bot 时选引擎留到 Phase 1。 */
+  const LA_NAME = { claude: "laNameClaude", pi: "laNamePi", codex: "laNameCodex", opencode: "laNameOpencode" };
+  const LA_HINT = { claude: "laHintClaude", pi: "laHintPi", codex: "laHintCodex", opencode: "laHintOpencode" };
+  const LA_STATE = { ready: "laReady", not_found: "laNotFound", unavailable: "laUnavailable" };
+  const LA_TONE = { ready: "online", not_found: "muted", unavailable: "warn" };
+  let LA = null;
+
+  function buildLocalAgents() {
+    const root = el("section", "mc-card mc-agents");
+    const scan = btn("", "mc-btn-quiet mc-agents-scan", function () { loadLocalAgents(renderSeq); });
+    scan.innerHTML = lsIcon("refresh");
+    scan.title = T("laRefresh");
+    scan.setAttribute("aria-label", T("laRefresh"));
+    root.appendChild(secHead(T("laTitle"), T("laSub"), scan));
+    root.appendChild(el("div", "mc-local-body mc-agents-body", T("laScanning")));
+    return root;
+  }
+
+  async function loadLocalAgents(seq) {
+    const want = seq === undefined ? renderSeq : seq;
+    if (!window.bitbot || typeof window.bitbot.localAgentsProbe !== "function") {
+      LA = { ok: false, agents: [], error: "host_too_old" };
+      paintLocalAgents();
+      return;
+    }
+    try {
+      const r = await window.bitbot.localAgentsProbe();
+      if (want !== renderSeq) return;
+      LA = r && r.ok ? { ok: true, agents: r.agents || [] } : { ok: false, agents: [], error: (r && r.error) || "" };
+    } catch (e) {
+      LA = { ok: false, agents: [], error: String((e && e.message) || e) };
+    }
+    paintLocalAgents();
+  }
+
+  function localAgentRow(a) {
+    const row = el("div", "mc-local-row mc-agent-row");
+    row.dataset.agent = a.id || "";
+    row.dataset.state = a.status || "";
+    const ic = el("span", "mc-local-ic");
+    ic.setAttribute("aria-hidden", "true");
+    ic.innerHTML = lsIcon("code");
+    row.appendChild(ic);
+    const main = el("div", "mc-local-main");
+    const head = el("div", "mc-local-head");
+    head.appendChild(el("span", "mc-local-name", T(LA_NAME[a.id] || "laTitle")));
+    head.appendChild(pill(T(LA_STATE[a.status] || "laNotFound"), LA_TONE[a.status] || "muted"));
+    main.appendChild(head);
+    if (a.version) main.appendChild(el("div", "mc-local-meta", T("laVersion", { v: a.version })));
+    main.appendChild(el("div", "mc-local-hint", T(LA_HINT[a.id] || "laHint")));
+    row.appendChild(main);
+    return row;
+  }
+
+  function paintLocalAgents() {
+    const body = document.querySelector("#model-body .mc-agents-body");
+    if (!body) return;
+    body.innerHTML = "";
+    if (!LA) { body.appendChild(el("div", "mc-empty", T("laScanning"))); return; }
+    if (!LA.ok) { body.appendChild(el("div", "mc-empty", T("laError"))); return; }
+    const list = el("div", "mc-local-list");
+    for (const a of LA.agents) list.appendChild(localAgentRow(a));
+    if (!LA.agents.length) list.appendChild(el("div", "mc-empty", T("laNotFound")));
+    body.appendChild(list);
+    body.appendChild(el("div", "mc-note", T("laNote")));
+  }
+
   function lsIcon(name) {
     return typeof window.__arkIcon === "function" ? String(window.__arkIcon(name, 16)) : "";
   }
@@ -671,6 +741,7 @@
     body.appendChild(buildCurrent());
     body.appendChild(buildAccount());
     body.appendChild(buildLocalSources());
+    body.appendChild(buildLocalAgents());
     body.appendChild(buildCredentials());
     const pool = buildPool();
     body.appendChild(pool.root);
@@ -678,6 +749,7 @@
     paintAccount();
     if (!qBusy && (!Q || Date.now() - qAt > 20000)) refreshQuota();
     loadLocalSources(seq);
+    loadLocalAgents(seq);
     loadRouter(seq);
   }
 

@@ -8214,3 +8214,45 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 - 模型适配：Pi/Codex/OpenCode 原生支持 OpenAI-compatible 自定义 provider（本机 `~/.pi/agent/models.json` 已有自定义网关样例）；Claude Code 只认 Anthropic Messages（本机 `~/.claude/settings.json` 有自带 env，实测进程 env 注入 mock 未命中 → 需 `--settings` 临时配置覆盖）；通用方案 = BitBot Host `model_bridge.js` 把当前项目模型路由（`llm_providers/llm_adapters/llm_router`）注入 CLI 环境/临时配置（不落盘进工作目录），Claude 无 Anthropic 端点时走 127.0.0.1 一次性协议桥；另提供「跟随 Agent 本机配置/额度」模式（Magpie 式授权，不读 token）。
 - 产物：`harness/reports/2026-12-19-local-agent-bots-design.md` 追加 §10「实测复核」（引擎表、模型适配方案、Phase 0/1/2/3 建议落地与边界）；本日志与 backlog 加一行。未改任何 hosts/ 代码、未提交应用改动。
 - 未完成/待拍板：① 默认权限档（建议「可改本仓，危险动作问」）；② 是否开放「跟随 Agent 本机配置/额度」模式（建议开放）；③ 下一轮是否直接落 Phase 0+1（新建 Bot 引擎选择 + 单聊 adapter + fake CLI 门禁）。
+
+## 第 224 轮（2026-12-20）本地 Agent Phase 0：四引擎只读探测落模型中心
+
+### 目标与评审
+- 承接第 223 轮探索（四引擎本机全已装、非交互入口与模型注入点已核实，设计文档 §10）。
+- 候选评审（用户价值 / 证据强度 / 实现成本 / 风险 / 可验证性）：① 本地 Agent 只读探测（本轮选定）；② 模型池本机来源标 + 一键设当前；③ 「＋」菜单键盘导航。选①：Phase 1 选引擎的前置，证据最强（四引擎实测 + 设计文档 + backlog），成本低风险低（只读、仿 `llm_local_sources` 既有模式）；②③留后续。
+
+### 实现要点
+- 共享探测纯模块 `hosts/shared/local_agents_probe.js`：`ENGINES`（claude/pi/codex/opencode，bin/pkg/versionArgs）、`engineById`、`resolveBin`（候选目录 `~/.opencode/bin`、`~/.local/bin`、`/opt/homebrew/bin`、`/usr/local/bin`、`/usr/bin` + PATH 条目）、`parseVersion`、`probeOne`、`probeAll`；ctx `{home, env, platform, systemDirs}`；spawnSync `--version` 超时 3000ms；不读凭据目录、不联网、不写盘。
+- 只读 IPC 域 `hosts/desktop/ipc/local_agents.js`：`register(ctx)`，唯一 handler `bitbot:localAgents:probe`；由 `ipc/index.js` registerAll 自动装配。
+- preload `localAgentsProbe: () => invoke("bitbot:localAgents:probe")`，紧挨 `llmLocalSources` 之后；未进 `CHANNEL_TO_METHOD` 运行时桥、未在 `runtime_server.js` 注册——桌面本机工具链，服务端不持有本机 CLI，已在 `prove_runtime_parity.js` SHELL_ONLY 登记理由。
+- 模型中心 `features/model_center.js`：新增「本地 Agent 外援引擎」段，排在「本机账号接入」之后、「账号与密钥」之前；每行 = `code` 图标圈 + 引擎名 + 状态胶囊（`ready`/`not_found`/`unavailable` → `online`/`muted`/`warn`）+ 版本号 + 一句话提示；右上角 `refresh` 图标钮重扫；底部诚实备注（只读探测、不读登录凭据、不在这里执行任务）。复用既有 `.mc-local-*` 样式类，未新增 CSS 文件。
+- 三语 `i18n_dict.js`：18 键 × 3 语言（`laTitle/laSub/laScanning/laError/laRefresh/laNote/laVersion/laReady/laNotFound/laUnavailable/laName{Claude,Pi,Codex,Opencode}/laHint{...}`）；en 无中文泄漏。
+- 门禁 `scripts/prove_local_agents.js` LA-01..LA-06（47 断言）；`gate.js` 登记；`prove_runtime_parity.js` SHELL_ONLY 条目；`index.html` bundle 版本号 bump。
+
+### 验证结果（如实记录）
+| 检查 | 结果 |
+| --- | --- |
+| `prove_local_agents.js` | 47 pass, 0 fail |
+| `prove_copy_contract.js` | PASS=16 FAIL=0 |
+| `audit_style.js model_center.css` | PASS，0 违规 |
+| `prove_runtime_parity.js` | PASS=15 FAIL=0 |
+| `prove_view_coord.js` | 92 pass, 0 fail |
+| `prove_desktop_start.js` | PASS=12 FAIL=0 |
+| `prove_app_identity.js` | PASS=36 FAIL=0 |
+| `harness_audit.js` | PASS=47 FAIL=0 |
+| `check_harness.js` | PASS=128 FAIL=0 |
+| `moon test` | 460/460 通过 |
+| `verify_ui.js` | PASS 4/4（⚠ 1 条 AH-05 既有基线：`runtime_server.js` 4479 > 4437、`app_main.js` 25990 > 25932；本轮 diff 未触碰这两个文件） |
+| CDP 真机复验（9333） | 重启 dev 主进程后：bridge `function`、中心段标题「本地 Agent 外援引擎」；四行全部 `ready`：Claude Code 2.1.251（就绪）/ Pi 0.82.0 / Codex CLI 0.162.1 / OpenCode 1.19.3，图标/胶囊/版本/提示/备注齐全；en `la*` 键零中文泄漏；截图 `/tmp/224-local-agents.png` |
+
+### 产物路径
+`hosts/shared/local_agents_probe.js`（新）、`hosts/desktop/ipc/local_agents.js`（新）、`hosts/desktop/preload.js`、`hosts/desktop/features/model_center.js`、`hosts/desktop/i18n_dict.js`、`hosts/desktop/index.html`、`scripts/prove_local_agents.js`（新）、`scripts/gate.js`、`scripts/prove_runtime_parity.js`、设计文档 §7/§10.3、本日志、`auto-iterate-backlog.md`、走查报告 A37。
+
+### 未完成项
+- Phase 1（新建 Bot 引擎选择段控 + `bots.json` 容错 `kind:"local_agent"` 等字段 + 单聊 adapter + fake CLI 门禁）未动；待拍板：① 默认权限档（建议「可改本仓，危险动作问」）；② 是否开放「跟随 Agent 本机配置/额度」模式（建议开放）；③ Phase 1 先接哪几个引擎（建议 Pi/Codex/OpenCode 直连项目模型，Claude 走临时 settings/协议桥）。
+- 历史遗留 backlog 未动：模型 Phase 1 续（本机 provider 来源标 + 一键设当前/备用、Magpie 运行态、WorkBuddy/豆包官方通道调研）；A25 Phase 1 `.ark-tray` + `.ark-worklog`；驾驶舱 Phase 1b；余下 feature 内联 `<svg>` 迁 `window.__arkIcon`；需求状态/动作文案三语化；输入条「＋」菜单键盘导航；AH-05 既有基线红；`prove_gp96_progress` 缺密钥红。
+
+### 下一轮建议
+1）本地 Agent Phase 1：新建 Bot 对话框「引擎」段控（内置 BitBot / Claude Code / Pi / Codex / OpenCode，已装绿点未装灰+安装提示）+ 工作目录 + 权限三档 + 模型来源；先单聊 + fake CLI 确定性门禁。
+2）模型 Phase 1 续：模型池本机来源标 + 一键设为当前/备用；Magpie 运行态真机接入；WorkBuddy/豆包官方通道调研。
+3）输入条「＋」菜单键盘导航 + Esc 收回焦点；A25 Phase 1 对象托盘/过程折叠；驾驶舱 Phase 1b。

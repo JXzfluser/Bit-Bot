@@ -127,7 +127,7 @@
 
 | 阶段 | 范围 | 关键改动 | 验收标准 |
 | --- | --- | --- | --- |
-| **Phase 0（1 轮，可立刻排）** | 只读探测 + 设置页「本地 Agent」列表 | 新 `hosts/desktop/ipc/local_agent.js`（`spawnSync` 探测：bin、`--version`，超时 3s，白名单命令）+ 新 `features/botark_local_agents.js/.css` + 三语 + fake CLI fixtures 测试 | 本机未装 → 灰「未安装」；已装 → 版本 + `就绪`/`未登录` 状态；不执行任何用户任务；不存凭据；`audit_style` 0；gate 不新增红 |
+| **Phase 0（第 224 轮已落地）** | 只读探测 + 模型中心「本地 Agent 外援引擎」段 | `hosts/shared/local_agents_probe.js`（纯模块：bin 候选目录 + `--version`，超时 3s）+ `hosts/desktop/ipc/local_agents.js` 只读域 + preload `localAgentsProbe` + `features/model_center.js` 段 + 三语 + `prove_local_agents.js` 47/0 | 三态 `ready`/`not_found`/`unavailable` → 胶囊 `online`/`muted`/`warn`；已装 → 版本 + `就绪`；不执行任何用户任务；不读凭据、不落盘；`audit_style` 0；gate 不新增红 |
 | **Phase 1** | `LocalAgent.Run` 工具 + 首个引擎（OpenCode 或 Claude Code headless JSON）+ 审批卡 + 事件折叠 + diff 托盘 | 新 `hosts/shared/local_agent/{runner,events,adapters/*}.js`（host 侧，不进 kernel）+ 内核工具注册 + feature 卡片；`fake` CLI 脚本（node）作确定性门禁 | 用假 CLI 跑通：文本流 → 正文；工具 → `.ark-worklog`；diff → 文件卡；权限请求 → 审批卡可允许/拒绝；失败/超时有人话；不 push |
 | **Phase 2** | ACP 统一通道（`opencode acp`；Claude / Codex ACP adapter）+ 续聊 + 会话配置 | ACP client（stdio JSON-RPC，initialize / session/new / session/prompt / session/update / permission + cancel） | 同一套接口挂 ≥2 个引擎；换引擎只换 adapter；中断可取消；会话可续 |
 | **Phase 3** | `kind:"local_agent"` Bot + 群聊成员 + 需求台分工 + worktree 隔离 + 复核 Bot + 证据卡 + 「开发小队」模板 | bots.json schema、`product_surface.js` 回合路由（本地 Bot 走宿主 runner）、issue_desk 执行者/证据展示 | 需求台建单 → 实现 Bot 改 worktree → 复核 Bot 审查 → 验收证据齐 → 人点头关单；超时/失败可重试与转人工 |
@@ -181,7 +181,7 @@
 ### 10.3 结论与建议落地顺序
 
 - **可行，四引擎本机都在，非交互入口与模型注入点均已找到**；最大的不确定项只剩 Claude Code 的协议桥与各 CLI flag 版本漂移，都有低风险对策（能力探测 + 临时配置隔离 + fake CLI 回归）。
-- **Phase 0（1 轮可落）**：`hosts/shared/local_agents_probe.js` 只读探测 4 引擎（path/version/ready）+ 设置/模型中心「本地 Agent」列表（BotArk 状态胶囊 + 「测试连接」）；不执行任务、不读凭据。
+- **Phase 0（第 224 轮已落地）**：`hosts/shared/local_agents_probe.js` 只读探测 4 引擎（path/version/ready）+ 模型中心「本地 Agent 外援引擎」段（BotArk 状态胶囊 + 版本号 + 一句话提示 + 刷新钮 + 只读备注）；不执行任务、不读凭据、不落盘。实测四引擎 `ready`：claude 2.1.251 / pi 0.82.0 / codex 0.162.1 / opencode 1.19.3。门禁 `prove_local_agents` 47/0，CDP 真机复验通过。落地形态：共享探测纯模块 + `ipc/local_agents.js` 只读域 + preload `localAgentsProbe` 桥 + `features/model_center.js` 段；未注册进 runtime_server（桌面工具链，服务端不持有本机 CLI，已在 `prove_runtime_parity` SHELL_ONLY 登记理由）。
 - **Phase 1（推荐下一轮或再下一轮）**：新建 Bot 对话框加「引擎」段控（内置 BitBot 默认 / Claude Code / Pi / Codex / OpenCode，已装绿点未装灰+安装提示）+ 工作目录 + 权限三档（只读方案 / 可改本仓 / 每步都问，默认中间）+ 模型来源（跟随项目模型 / Agent 本机配置 / 指定模型）；`bots.json` 容错新增 `kind:"local_agent"`、`engine`、`cwd`、`permission`、`modelSource`、`model`；宿主 `hosts/shared/local_agent/`（`runner.js` spawn 非交互、事件归一化 → 对话正文/工作过程折叠/文件变更卡/审批卡；`adapters/{claude,pi,codex,opencode}.js`；`model_bridge.js` 注入项目模型；`PI_CODING_AGENT`/临时 settings/临时 opencode.json 隔离，结束清理）；先接通 **单聊** 与 fake CLI 确定性门禁。
 - **Phase 2**：群聊成员 / 需求台「执行者」派单 / `git worktree` 隔离 / 审批卡与证据卡闭环；**Phase 3**：开发小队模板（内核 PM + 实现引擎 + 复核引擎 + 验收）。
 - **默认边界不变**：不替换内核 loop、不打进安装包、不默认全自动/跳过审批、不 push、不碰 `data/` 与密钥、危险动作一律回 BitBot 审批卡和人拍板。

@@ -807,6 +807,8 @@ contextBridge.exposeInMainWorld("bitbot", {
   llmRouter: (payload) => invoke("bitbot:llm:router", payload || {}),
   /* 本机账号 / 本机模型授权接入（第 220 轮，Magpie 式）：探测 + 一键接入 / 断开。 */
   llmLocalSources: (payload) => invoke("bitbot:llm:localSources", payload || {}),
+  /* 本地 Coding Agent 只读探测（第 224 轮，Phase 0）：只回路径 / 版本 / 状态，不执行任务。 */
+  localAgentsProbe: () => invoke("bitbot:localAgents:probe"),
   /* 驾驶舱：读起步舱/当前布局；带 action 时 mutate 并原子落盘 cockpit.json。 */
   cockpitRead: () => invoke("bitbot:cockpit:read"),
   cockpitSave: (payload) => invoke("bitbot:cockpit:save", payload || {}),
