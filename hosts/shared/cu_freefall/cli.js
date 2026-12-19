@@ -100,7 +100,7 @@ async function main() {
       defaultMode,
       artifactDir,
       targetApp: args.targetApp || "",
-      allowRisky: args.allowRisky,
+      allowRisky: args.allowRisky ? true : undefined,
     });
   } catch (e) {
     res = {

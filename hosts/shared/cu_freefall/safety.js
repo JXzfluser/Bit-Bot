@@ -274,10 +274,10 @@ function evaluate(cmd, mode, opts = {}) {
     const el = cmd.args.element || {};
     const name = ["title", "label", "placeholder", "help", "id", "value"]
       .map((k) => String(el[k] || "")).join(" ").trim();
-    if ((verb === "el_press" || verb === "el_type") && riskyElementName(name)) {
-      return new Verdict("confirm", "risky_target", `元素「${name.slice(0, 60)}」是发送/删除/支付类动作，需确认`);
-    }
     if (verb === "el_type") {
+      // Hard deny / confirm checks on the text must run BEFORE the risky-target
+      // confirm: otherwise an approved (allowRisky) click on a "发送" field
+      // would bypass the dangerous-text deny for "sudo rm -rf /" etc.
       const text = String(cmd.args.text || "");
       const denied = checkDenyText(text);
       if (denied) return denied;
@@ -287,6 +287,9 @@ function evaluate(cmd, mode, opts = {}) {
       if (hasControlChar(text)) {
         return new Verdict("confirm", "text_control_char", "输入文本包含控制字符，需确认");
       }
+    }
+    if ((verb === "el_press" || verb === "el_type") && riskyElementName(name)) {
+      return new Verdict("confirm", "risky_target", `元素「${name.slice(0, 60)}」是发送/删除/支付类动作，需确认`);
     }
     return new Verdict("allow", "element");
   }

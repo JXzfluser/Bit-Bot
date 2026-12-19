@@ -132,7 +132,9 @@ class Session {
     this.artifactDir = o.artifactDir;
     this.targetApp = String(o.targetApp || "").trim();
     const riskyEnv = ["1", "true", "yes", "on"].includes(String(process.env.BITBOT_CU_RISKY_OK || "").trim().toLowerCase());
-    this.allowRisky = Boolean(o.allowRisky) || riskyEnv;
+    // Explicit false (e.g. a Host env snapshot without RISKY_OK) must win over
+    // the ambient process env; undefined keeps standalone CLI/MCP env support.
+    this.allowRisky = o.allowRisky !== undefined ? Boolean(o.allowRisky) : riskyEnv;
     this.stopFile = o.stopFile || defaultStopFile();
     this.lockPath = o.lockPath || null;
     this.useLock = o.useLock !== false;
@@ -607,30 +609,16 @@ class Session {
   async run(text) {
     const t0 = Date.now();
     fs.mkdirSync(this.artifactDir, { recursive: true });
-    await this.probePermissions();
-    if (this.helperOk && this.targetApp && this.targetPid === null) {
-      return this.result(t0, "target_app_not_running", `目标 App 没在运行或名字不对：${this.targetApp}`);
-    }
-    if (LIVE_MODES.includes(this.mode)) {
-      if (!this.helperOk) return this.result(t0, "helper_unavailable", this.helperError || "helper_unavailable");
-      if (!this.probe.accessibility_trusted) {
-        return this.result(
-          t0, "accessibility_not_trusted",
-          "需要给 BitBot（或运行它的终端）开启「辅助功能」权限：系统设置 → 隐私与安全性 → 辅助功能",
-        );
-      }
-    }
-    let parsed = parseAll(text, { elements: null });
-    const needsTable = /^\s*(?:press|click|type|focus|point)\s+#\d+/im.test(text || "");
-    if (needsTable && this.helperOk && this.probe.accessibility_trusted) {
-      const table = await this.ensureTable();
-      if (table !== null) parsed = parseAll(text, { elements: table });
-    }
-    if (this.capture && ["background", "drive", "guide"].includes(this.mode) && this.probe.screen_recording) {
-      await this.ensureScreenshot();
+    // Pre-parse without a table so pure prose / malformed input fails fast
+    // instead of returning ok:true with zero commands executed.
+    const preliminary = parseAll(text, { elements: null });
+    if (!preliminary.length && String(text || "").trim()) {
+      return this.result(t0, "no_commands", "没有解析到可执行命令；请使用 Freefall 行语法，例如 click 120 240 或 type \"文本\"");
     }
     let release = null;
     if (LIVE_MODES.includes(this.mode)) {
+      // Take the mutex before probe/screenshot/AX reads so a blocked second
+      // session doesn't observe or disturb the active turn and fails fast.
       if (this.useLock) {
         try {
           release = actingLock(this.lockPath || undefined);
@@ -644,6 +632,38 @@ class Session {
       try { if (this.stopRequested()) fs.unlinkSync(this.stopFile); } catch (_) { /* ignore */ }
     }
     try {
+      await this.probePermissions();
+      if (this.helperOk && this.targetApp && this.targetPid === null) {
+        return this.result(t0, "target_app_not_running", `目标 App 没在运行或名字不对：${this.targetApp}`);
+      }
+      if (LIVE_MODES.includes(this.mode)) {
+        if (!this.helperOk) return this.result(t0, "helper_unavailable", this.helperError || "helper_unavailable");
+        if (!this.probe.accessibility_trusted) {
+          return this.result(
+            t0, "accessibility_not_trusted",
+            "需要给 BitBot（或运行它的终端）开启「辅助功能」权限：系统设置 → 隐私与安全性 → 辅助功能",
+          );
+        }
+      }
+      let parsed = preliminary;
+      const needsTable = /^\s*(?:press|click|type|focus|point)\s+#\d+/im.test(text || "");
+      if (needsTable && this.helperOk && this.probe.accessibility_trusted) {
+        // `focus "App"` followed by `#N` lines: when no explicit target app was
+        // configured, resolve the focused app before loading the table so #N
+        // refers to that app rather than whatever happened to be frontmost.
+        if (!this.targetApp && !this.targetPid && parsed[0] instanceof Command && parsed[0].verb === "focus") {
+          const focusName = String(parsed[0].args.text || "").trim();
+          if (focusName) {
+            const pid = await this._resolveApp(focusName);
+            if (pid) { this.targetPid = pid; this.lastPid = pid; }
+          }
+        }
+        const table = await this.ensureTable();
+        if (table !== null) parsed = parseAll(text, { elements: table });
+      }
+      if (this.capture && ["background", "drive", "guide"].includes(this.mode) && this.probe.screen_recording) {
+        await this.ensureScreenshot();
+      }
       for (const p of parsed) {
         if (this.stopped) break;
         if (this.stopRequested()) {
@@ -771,11 +791,12 @@ async function runCommandLines(text, opts = {}) {
     mode,
     artifactDir,
     targetApp: opts.targetApp || "",
-    allowRisky: Boolean(opts.allowRisky),
+    allowRisky: opts.allowRisky !== undefined ? Boolean(opts.allowRisky) : undefined,
     stopFile: opts.stopFile || null,
     lockPath: opts.lockPath || null,
     useLock: opts.useLock !== false,
     capture: opts.capture !== false,
+    helperRun: opts.helperRun || null,
   });
   return sess.run(text);
 }

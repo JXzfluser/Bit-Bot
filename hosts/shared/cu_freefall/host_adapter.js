@@ -12,6 +12,7 @@
 "use strict";
 
 const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
 const { isFreefallCommand, normalizeMode, runCommandLines } = require("./driver.js");
 
@@ -219,7 +220,9 @@ function exceptionResult(mode, exc) {
 
 async function runHostCommand(command, artifactDir, opts = {}) {
   const url = opts.url || "";
-  const targetApp = String(opts.targetApp || process.env.BITBOT_CU_TARGET_APP || "").trim();
+  const targetApp = opts.targetApp !== undefined
+    ? String(opts.targetApp || "").trim()
+    : String(process.env.BITBOT_CU_TARGET_APP || "").trim();
   const defaultMode = opts.defaultMode === undefined ? "background" : opts.defaultMode;
   const allowRisky = opts.allowRisky !== undefined ? Boolean(opts.allowRisky) : envFlag(process.env.BITBOT_CU_RISKY_OK);
   fs.mkdirSync(artifactDir, { recursive: true });
@@ -232,6 +235,9 @@ async function runHostCommand(command, artifactDir, opts = {}) {
       artifactDir,
       targetApp,
       allowRisky,
+      stopFile: opts.stopFile || null,
+      lockPath: opts.lockPath || null,
+      helperRun: opts.helperRun || null,
     });
   } catch (e) {
     res = exceptionResult(opts.mode || defaultMode, e);
@@ -246,15 +252,18 @@ async function runHostCommand(command, artifactDir, opts = {}) {
 // Called from runBoxChromeCuOnce in hosts/shared/host_ffi.js on macOS.
 // Reads per-call env without mutating process.env, so concurrent Host calls
 // (e.g. a dry-run preview beside a live run) cannot leak risky/mode flags.
-async function runBoxChromeCuOnce({ command, artifactDir, url = "", env = null }) {
-  const envObj = env && typeof env === "object" ? env : process.env;
-  const mode = envObj.BITBOT_CU_MODE || null;
+async function runBoxChromeCuOnce({ command, artifactDir, url = "", env = null, helperRun = null }) {
+  const hasEnv = Boolean(env && typeof env === "object");
+  const envObj = hasEnv ? env : process.env;
+  const mode = envObj.BITBOT_CU_MODE || (hasEnv ? "background" : null);
   const targetApp = envObj.BITBOT_CU_TARGET_APP || "";
-  const allowRisky = env && typeof env === "object"
-    ? envFlag(env.BITBOT_CU_RISKY_OK)
-    : undefined;
+  const allowRisky = hasEnv ? envFlag(env.BITBOT_CU_RISKY_OK) : undefined;
+  const cuHome = path.join(os.homedir(), ".bitbot", "computer_use");
+  const stopFile = hasEnv ? (envObj.BITBOT_CU_STOP_FILE || path.join(cuHome, "stop")) : null;
+  const lockPath = hasEnv ? (envObj.BITBOT_CU_LOCK_FILE || path.join(cuHome, "acting.lock")) : null;
   const { summary } = await runHostCommand(command, artifactDir, {
     url, mode, targetApp, defaultMode: "background", allowRisky,
+    stopFile, lockPath, helperRun,
   });
   return { summary, evidencePath: path.join(artifactDir, "cu_run.json"), stderr: "" };
 }

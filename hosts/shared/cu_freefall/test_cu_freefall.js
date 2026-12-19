@@ -37,6 +37,7 @@ function makeFakeHelper(opts = {}) {
     { n: 1, role: "AXTextField", title: "", label: "搜索", x: 100, y: 50, w: 300, h: 30, enabled: true, actions: [] },
     { n: 2, role: "AXButton", title: "保存", x: 420, y: 50, w: 80, h: 30, enabled: true, actions: ["AXPress"] },
   ];
+  const appPids = opts.appPids || {};
   const calls = [];
   const helper = (cmd, args = []) => {
     const a = [...args];
@@ -50,9 +51,13 @@ function makeFakeHelper(opts = {}) {
           table: "e-4242-0",
         };
       }
+      let pid = 4242;
+      if (a.includes("--pid")) pid = Number(a[a.indexOf("--pid") + 1]) || 4242;
+      else if (a.includes("--app")) pid = Number(appPids[a[a.indexOf("--app") + 1]]) || 4242;
+      const rows = tableRows.map((r) => (r.pid ? r : { ...r, pid }));
       return {
-        ok: true, pid: 4242, app: "FakeApp", elements: tableRows,
-        count: tableRows.length, table: "e-4242-2",
+        ok: true, pid, app: "FakeApp", elements: rows,
+        count: rows.length, table: `e-${pid}-${rows.length}`,
       };
     }
     if (cmd === "hit") {
@@ -81,7 +86,10 @@ function makeFakeHelper(opts = {}) {
         events: evs.length, esc_watch: true, stopped: false,
       };
     }
-    if (cmd === "focus") return { ok: true, pid: 4242, via: "focus" };
+    if (cmd === "focus") {
+      const target = a.includes("--target") ? a[a.indexOf("--target") + 1] : "";
+      return { ok: true, pid: Number(appPids[target]) || 4242, via: "focus" };
+    }
     if (cmd === "open") return { ok: true, kind: "app", via: "open" };
     if (cmd === "crop") {
       fs.writeFileSync(a[a.indexOf("--out") + 1], "png");
@@ -583,6 +591,139 @@ test("test_host_adapter_env_isolation_and_outcome", async () => {
     assert.equal(process.env.BITBOT_CU_RISKY_OK, undefined);
   } finally {
     if (prev !== undefined) process.env.BITBOT_CU_RISKY_OK = prev;
+  }
+});
+
+test("test_el_type_dangerous_text_beats_risky_target", async () => {
+  const rows = [{ n: 1, role: "AXTextField", label: "发送", title: "发送", x: 0, y: 0, w: 10, h: 10, enabled: true }];
+  const table = { rows, table: "t", get(n) { return n === 1 ? rows[0] : null; } };
+  const v = safety.evaluate(parseLine('type #1 "sudo rm -rf /"', { elements: table }), "background");
+  assert.equal(v.verdict, "deny");
+  assert.equal(v.code, "dangerous_text");
+  const v2 = safety.evaluate(parseLine('type #1 "a\\nb"', { elements: table }), "background");
+  assert.equal(v2.code, "text_linebreak");
+  const { helper, calls } = makeFakeHelper({ rows });
+  const sess = new Session({
+    mode: "background", artifactDir: path.join(tmpRoot, "eltype-deny"),
+    helperRun: helper, useLock: false, allowRisky: true,
+  });
+  const res = await sess.run('type #1 "sudo rm -rf /"');
+  assert.equal(res.ok, false);
+  assert.equal(res.denied, true);
+  assert.ok(!calls.some((x) => x[0] === "ax-index" || x[0] === "act"));
+});
+
+test("test_focus_app_loads_target_table", async () => {
+  const rows = [{ n: 1, role: "AXTextField", label: "输入", x: 0, y: 0, w: 10, h: 10, enabled: true }];
+  const { helper, calls } = makeFakeHelper({ rows, appPids: { Safari: 5151 } });
+  const sess = new Session({
+    mode: "background", artifactDir: path.join(tmpRoot, "focus-table"),
+    helperRun: helper, useLock: false,
+  });
+  const res = await sess.run('focus "Safari"\nfocus #1');
+  assert.equal(res.ok, true, JSON.stringify(res));
+  assert.equal(res.results[0].pid, 5151);
+  const pidCall = calls.find((x) => x[0] === "elements" && x[1].includes("--pid"));
+  assert.ok(pidCall && pidCall[1][pidCall[1].indexOf("--pid") + 1] === "5151", JSON.stringify(calls));
+  const axi = calls.find((x) => x[0] === "ax-index");
+  assert.ok(axi && axi[1][axi[1].indexOf("--pid") + 1] === "5151", JSON.stringify(calls));
+});
+
+test("test_no_commands_is_reported", async () => {
+  const dir = path.join(tmpRoot, "no-commands");
+  const res = await runCommandLines("click on the Save button", { mode: "dry-run", artifactDir: dir, useLock: false });
+  assert.equal(res.ok, false);
+  assert.equal(res.fatal, "no_commands");
+  assert.equal(res.results.length, 0);
+  const { summary } = buildHostSummary(res, { command: "click on the Save button", artifactDir: dir });
+  assert.equal(summary.ok, false);
+  assert.equal(summary.outcome.fatal, "no_commands");
+  assert.equal(summary.outcome.actions_ok, false);
+  assert.equal(summary.gui.actions.ok, false);
+});
+
+test("test_explicit_allow_risky_false_overrides_env", async () => {
+  const prev = process.env.BITBOT_CU_RISKY_OK;
+  process.env.BITBOT_CU_RISKY_OK = "1";
+  try {
+    const { helper, calls } = makeFakeHelper();
+    const sess = new Session({
+      mode: "background", artifactDir: path.join(tmpRoot, "risky-false"),
+      helperRun: helper, useLock: false, allowRisky: false,
+    });
+    const res = await sess.run('type "a\\nb"\nclick 10 10');
+    assert.equal(res.ok, false);
+    assert.equal(res.needs_approval, true);
+    assert.equal(res.results.length, 1);
+    assert.ok(!calls.some((x) => x[0] === "act" || x[0] === "ax-type"));
+    const { helper: h2 } = makeFakeHelper();
+    const res2 = await runCommandLines('type "a\\nb"', {
+      mode: "background", artifactDir: path.join(tmpRoot, "risky-env"), useLock: false, helperRun: h2,
+    });
+    assert.equal(res2.ok, true);
+    assert.equal(res2.needs_approval, false);
+  } finally {
+    if (prev === undefined) delete process.env.BITBOT_CU_RISKY_OK;
+    else process.env.BITBOT_CU_RISKY_OK = prev;
+  }
+});
+
+test("test_host_env_snapshot_isolated_from_process_env", async () => {
+  const keys = ["BITBOT_CU_RISKY_OK", "BITBOT_CU_MODE", "BITBOT_CU_TARGET_APP", "BITBOT_CU_STOP_FILE", "BITBOT_CU_LOCK_FILE"];
+  const prev = {};
+  for (const k of keys) prev[k] = process.env[k];
+  const procStop = path.join(tmpRoot, "proc.stop");
+  const envStop = path.join(tmpRoot, "env.stop");
+  const envLock = path.join(tmpRoot, "env.lock");
+  fs.writeFileSync(procStop, "stop\n");
+  fs.rmSync(envStop, { force: true });
+  fs.rmSync(envLock, { force: true });
+  process.env.BITBOT_CU_RISKY_OK = "1";
+  process.env.BITBOT_CU_MODE = "drive";
+  process.env.BITBOT_CU_TARGET_APP = "GhostApp";
+  process.env.BITBOT_CU_STOP_FILE = procStop;
+  process.env.BITBOT_CU_LOCK_FILE = path.join(tmpRoot, "proc.lock");
+  try {
+    const { helper, calls } = makeFakeHelper();
+    const { summary } = await runBoxChromeCuOnce({
+      command: 'type "a\\nb"\nclick 10 10',
+      artifactDir: path.join(tmpRoot, "host-env-isolated"),
+      env: { BITBOT_CU_MODE: "background", BITBOT_CU_STOP_FILE: envStop, BITBOT_CU_LOCK_FILE: envLock },
+      helperRun: helper,
+    });
+    assert.equal(summary.outcome.mode, "background");
+    assert.equal(summary.outcome.target_app, null);
+    assert.equal(summary.outcome.needs_approval, true);
+    assert.equal(summary.outcome.fatal, null);
+    assert.equal(summary.outcome.stopped, false);
+    assert.ok(fs.existsSync(procStop), "ambient stop flag must not be removed");
+    assert.ok(!calls.some((x) => x[0] === "act" || x[0] === "ax-type"));
+  } finally {
+    for (const k of keys) {
+      if (prev[k] === undefined) delete process.env[k];
+      else process.env[k] = prev[k];
+    }
+    fs.rmSync(procStop, { force: true });
+    fs.rmSync(envStop, { force: true });
+    fs.rmSync(envLock, { force: true });
+  }
+});
+
+test("test_live_lock_busy_fails_before_probe", async () => {
+  const lockPath = path.join(tmpRoot, "early.lock");
+  const release = safety.actingLock(lockPath);
+  try {
+    const { helper, calls } = makeFakeHelper();
+    const sess = new Session({
+      mode: "background", artifactDir: path.join(tmpRoot, "early-lock-run"),
+      helperRun: helper, useLock: true, lockPath,
+      stopFile: path.join(tmpRoot, "early.stop"),
+    });
+    const res = await sess.run("click 10 10");
+    assert.equal(res.fatal, "computer_use_lock_busy");
+    assert.equal(calls.length, 0);
+  } finally {
+    release();
   }
 });
 

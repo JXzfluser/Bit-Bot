@@ -100,8 +100,8 @@ try {
 
   /* ---- FF-04 JS unit tests -------------------------------------------- */
   const ut = runNode([`${CU}/test_cu_freefall.js`], { timeout: 90000 });
-  check(ut.status === 0 && /Ran 38 tests/.test(ut.stdout + ut.stderr) && /\bOK\b/.test(ut.stdout + ut.stderr),
-    "FF-04 单元测试 38/38 通过", (ut.stderr || ut.stdout || "").slice(-300));
+  check(ut.status === 0 && /Ran 44 tests/.test(ut.stdout + ut.stderr) && /\bOK\b/.test(ut.stdout + ut.stderr),
+    "FF-04 单元测试 44/44 通过", (ut.stderr || ut.stdout || "").slice(-300));
 
   /* ---- FF-05 CLI dry-run contract ------------------------------------- */
   const dryDir = path.join(tmp, "dry");
@@ -384,6 +384,28 @@ try {
       && hr.outcome.fatal === null && hr.outcome.denied === false,
     "FF-12 Host executeHostEffects 真路由到 JS Freefall 并回传 outcome.done/backend",
     (hostRun.stderr || hostRun.stdout || "").slice(-400));
+
+  const denyHost = runNode(["-e", `
+    const { createHostFfi } = require("./hosts/shared/host_ffi.js");
+    const ffi = createHostFfi(process.cwd());
+    ffi.executeHostEffects([{ kind: "computer_use", command: "press cmd+control+q" }])
+      .then((rows) => {
+        const row = (rows || [])[0] || {};
+        const out = JSON.parse(row.stdout || "{}");
+        console.log(JSON.stringify({
+          ok: row.ok, outcome: out.outcome || {},
+          gui_mode: out.gui && out.gui.gui_mode,
+          actions_ok: out.gui && out.gui.actions_ok,
+        }));
+      })
+      .catch((e) => { console.error(e && e.stack || e); process.exit(1); });
+  `], { env: { BITBOT_CU_MODE: "dry-run" }, timeout: 60000 });
+  const dh = parseJsonOut(denyHost);
+  check(denyHost.status === 0 && dh && dh.ok === false && dh.gui_mode === "macos-freefall-dry-run"
+      && dh.actions_ok === false && dh.outcome && dh.outcome.denied === true
+      && dh.outcome.fatal === null,
+    "FF-12b Host executeHostEffects 在安全闸拒绝时返回 ok:false（不再假装成功）",
+    (denyHost.stderr || denyHost.stdout || "").slice(-300));
 
   /* ---- FF-11 static guards -------------------------------------------- */
   const safetySrc = read(`${CU}/safety.js`);

@@ -27798,7 +27798,7 @@ publish / publishDraft 成功后，回复里**必须单独一行**写出工具�
       });
       return {
         kind: "computer_use",
-        ok: true,
+        ok: !(String(gui.gui_mode || "").startsWith("macos-freefall-") && !(summary.ok === true && outcome.needs_approval !== true && outcome.denied !== true && outcome.stopped !== true && !outcome.fatal)),
         command: cmd,
         stdout: JSON.stringify(
           {
