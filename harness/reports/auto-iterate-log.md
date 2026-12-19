@@ -8207,3 +8207,10 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 2）输入条「＋」菜单键盘导航 + Esc 收回焦点 + 英文/zh-TW 实机截图；主功能切换续（对话返回可选恢复上次右栏；指挥台/需求台视图名三语走查）。
 3）A25 Phase 1 对象托盘 `.ark-tray` + 过程折叠 `.ark-worklog`；驾驶舱 Phase 1b。
 
+## 第 223 轮探索（2026-12-20）本地 Agent 作为 Bot 的可行性复核（未改应用代码）
+
+- 背景：用户问「新建 Bot 按正常就是一个 Agent，能不能选本地的 opencode / pi / codex / claude code 等主流 agent 来用？需要适配当前项目的模型，方便后续用 Bot 迭代需求」。
+- 本机实测：`claude 2.1.251`（`~/.local/bin/claude`）、`pi 0.82.0`（`~/.local/bin/pi`）、`codex 0.162.1`（`~/.local/bin/codex`）、`opencode 1.19.3`（`~/.opencode/bin/opencode`，不在默认 PATH）四引擎全部已装；非交互入口分别 `claude -p --output-format stream-json`、`pi --print --mode json`、`codex exec --json`、`opencode run --format json`（另有 `opencode acp`）；`--model/-m`、工作目录、权限档（Claude `--permission-mode`、Codex `-s read-only|workspace-write|danger-full-access`、OpenCode `--auto` 默认关、Pi `--tools`）均具备。
+- 模型适配：Pi/Codex/OpenCode 原生支持 OpenAI-compatible 自定义 provider（本机 `~/.pi/agent/models.json` 已有自定义网关样例）；Claude Code 只认 Anthropic Messages（本机 `~/.claude/settings.json` 有自带 env，实测进程 env 注入 mock 未命中 → 需 `--settings` 临时配置覆盖）；通用方案 = BitBot Host `model_bridge.js` 把当前项目模型路由（`llm_providers/llm_adapters/llm_router`）注入 CLI 环境/临时配置（不落盘进工作目录），Claude 无 Anthropic 端点时走 127.0.0.1 一次性协议桥；另提供「跟随 Agent 本机配置/额度」模式（Magpie 式授权，不读 token）。
+- 产物：`harness/reports/2026-12-19-local-agent-bots-design.md` 追加 §10「实测复核」（引擎表、模型适配方案、Phase 0/1/2/3 建议落地与边界）；本日志与 backlog 加一行。未改任何 hosts/ 代码、未提交应用改动。
+- 未完成/待拍板：① 默认权限档（建议「可改本仓，危险动作问」）；② 是否开放「跟随 Agent 本机配置/额度」模式（建议开放）；③ 下一轮是否直接落 Phase 0+1（新建 Bot 引擎选择 + 单聊 adapter + fake CLI 门禁）。

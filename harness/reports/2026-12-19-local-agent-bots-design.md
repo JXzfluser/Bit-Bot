@@ -154,3 +154,34 @@
 - Claude Code — Headless / Agent SDK：https://code.claude.com/docs/en/sdk/sdk-headless 、https://code.claude.com/docs/en/headless
 - Pi — 极简 agent harness（print/JSON、RPC、SDK）：https://pi.dev/ ；对比：https://luismori.dev/article/pi-dev-minimal-coding-agent-harness-comparison/
 - BitBot 内部依据：`docs/next-target-requirements.md` §8、`docs/non-goals.md`、`docs/02-module-map.md`、`harness/reports/2026-12-19-chat-rich-content-reading-design.md`
+---
+
+## 10. 实测复核（第 223 轮探索，2026-12-20，本机真实探测）
+
+### 10.1 本机引擎现状（全是已装、用户态可用）
+
+| 引擎 | 本机路径 | 版本 | 非交互入口（--help 实测） | 模型/权限关键参数 |
+| --- | --- | --- | --- | --- |
+| **Claude Code** | `/Users/zfl/.local/bin/claude` | `2.1.251` | `claude -p --output-format json\|stream-json` | `--model`、`--permission-mode acceptEdits\|auto\|bypassPermissions\|manual`、`--settings`、`--resume/--continue`、`--allowedTools/--disallowedTools`、`--append-system-prompt`、`--bare` |
+| **Pi** | `/Users/zfl/.local/bin/pi` | `0.82.0` | `pi --print --mode json\|rpc` | `--provider`、`--model`、`--api-key`、`--tools/--no-tools`、`--session/--continue`、`--system-prompt/--append-system-prompt`；`PI_CODING_AGENT` 可隔离配置目录 |
+| **Codex CLI** | `/Users/zfl/.local/bin/codex` | `0.162.1` | `codex exec --json` | `-m <model>`、`-s read-only\|workspace-write\|danger-full-access`、`-C <dir>`、`-c key=value`（含自定义 model_provider）、`--output-last-message`、`--skip-git-repo-check` |
+| **OpenCode** | `/Users/zfl/.opencode/bin/opencode` | `1.19.3` | `opencode run -m provider/model --format json`；另有 `opencode acp`（原生 ACP stdio） | `--dir`、`-s/--session`、`-c/--continue`、`--attach`、`--auto` 默认关；`opencode models` 已可用 |
+
+- **探测注意**：`opencode` 不在默认 PATH（在 `~/.opencode/bin`），探测表必须补 `~/.opencode/bin`、`~/.local/bin`、`/opt/homebrew/bin`、`/usr/local/bin` 等常见路径；四个引擎都已有用户态登录/配置（`~/.claude/settings.json`、`~/.pi/agent/models.json`、`~/.codex/auth.json`、opencode 自己的配置）。
+- **配置冲突实测**：用户 `~/.claude/settings.json` 的 `env` 已带自己的 `ANTHROPIC_BASE_URL/ANTHROPIC_API_KEY/ANTHROPIC_DEFAULT_*_MODEL`；直接靠进程 env 注入指向 mock 端点时 mock 没收到请求（Claude Code 仍走自身设置），说明接「项目模型」时必须用 `--settings <临时设置>` 或隔离配置目录显式覆盖，不能假设 env 优先。
+
+### 10.2 「适配当前项目的模型」可行性
+
+- BitBot 当前模型链路：`hosts/shared/llm_providers.js` / `llm_adapters.js` 声明 `adapter_kind: openai_compatible`，当前激活路由来自 `hosts/desktop/.env.local`（`BITBOT_LLM_PROVIDER/BASE_URL/MODEL` + provider key）；模型池与优先规则在 `data/llm/providers.json` / `data/llm/local_links.json` + `llm_router.js`。
+- **Pi / Codex / OpenCode** 原生支持 OpenAI-compatible 自定义 provider：Pi 用 `models.json` 的 `providers.<id>.baseUrl + api:"openai-completions"`（用户本机已有 `paneflow-gw` 实例，证明该机制可用）；Codex 用 `-c model_provider=... -c model_providers.<id>.base_url=... -c model_providers.<id>.env_key=...`；OpenCode 用项目/临时 `opencode.json` 的 `@ai-sdk/openai-compatible` provider + `apiKey` 环境变量引用。⇒ 可直接把「当前项目模型路由」注入子进程，无需把 Key 写进工作目录。
+- **Claude Code** 只走 Anthropic Messages 协议（`ANTHROPIC_BASE_URL` + `ANTHROPIC_API_KEY/AUTH_TOKEN` + `ANTHROPIC_MODEL`）：若当前 provider 有 Anthropic 兼容端点（如 DeepSeek 系）可直连；否则由 BitBot Host 起一个仅 `127.0.0.1` 随机端口的协议桥（Anthropic `/v1/messages` ↔ 项目当前 OpenAI-compatible 模型，一次性 token，run 结束即关）。
+- **建议两种模型来源**（都能成立）：默认 **「跟随项目当前模型」**（真正满足「适配当前项目的模型」，并跟着模型池优先规则走）；可切 **「使用该 Agent 本机配置/账号」**（类似 Magpie 授权思路，复用其已有登录态与额度，BitBot 不读不存其 token）。
+- 统一出口可做成 `hosts/shared/local_agent/model_bridge.js`：`resolveCliModelEnv(engine, route)` 返回 `{env, settingsFile?, providerConfig?}`；所有 engine adapter 只消费这一层，不各自抄 key。
+
+### 10.3 结论与建议落地顺序
+
+- **可行，四引擎本机都在，非交互入口与模型注入点均已找到**；最大的不确定项只剩 Claude Code 的协议桥与各 CLI flag 版本漂移，都有低风险对策（能力探测 + 临时配置隔离 + fake CLI 回归）。
+- **Phase 0（1 轮可落）**：`hosts/shared/local_agents_probe.js` 只读探测 4 引擎（path/version/ready）+ 设置/模型中心「本地 Agent」列表（BotArk 状态胶囊 + 「测试连接」）；不执行任务、不读凭据。
+- **Phase 1（推荐下一轮或再下一轮）**：新建 Bot 对话框加「引擎」段控（内置 BitBot 默认 / Claude Code / Pi / Codex / OpenCode，已装绿点未装灰+安装提示）+ 工作目录 + 权限三档（只读方案 / 可改本仓 / 每步都问，默认中间）+ 模型来源（跟随项目模型 / Agent 本机配置 / 指定模型）；`bots.json` 容错新增 `kind:"local_agent"`、`engine`、`cwd`、`permission`、`modelSource`、`model`；宿主 `hosts/shared/local_agent/`（`runner.js` spawn 非交互、事件归一化 → 对话正文/工作过程折叠/文件变更卡/审批卡；`adapters/{claude,pi,codex,opencode}.js`；`model_bridge.js` 注入项目模型；`PI_CODING_AGENT`/临时 settings/临时 opencode.json 隔离，结束清理）；先接通 **单聊** 与 fake CLI 确定性门禁。
+- **Phase 2**：群聊成员 / 需求台「执行者」派单 / `git worktree` 隔离 / 审批卡与证据卡闭环；**Phase 3**：开发小队模板（内核 PM + 实现引擎 + 复核引擎 + 验收）。
+- **默认边界不变**：不替换内核 loop、不打进安装包、不默认全自动/跳过审批、不 push、不碰 `data/` 与密钥、危险动作一律回 BitBot 审批卡和人拍板。
