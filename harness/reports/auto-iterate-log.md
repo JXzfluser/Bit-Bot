@@ -7175,3 +7175,56 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 
 ### 下一轮建议
 1）A14 移动端四视图/扫码配对复验（对照 `/tmp/botark/ios` 与 `hosts/web/mobile.html`，保留现有目的地 id/顺序）；2）A6 编辑资料/删除入口桥接方案评估（优先走既有 feature 钩子，不增长 app_main）；3）继续对照 BotArk 组件清单找未复刻项（通知/引导细节、其它错误态文案）。
+
+## 2026-12-19 第 203 轮
+
+- 上一轮完成情况：第 202 轮 A10 失败卡五类网络错误人话归一化（`botark_error_copy.js`，三语 15 键），提交 100f04c1；gate 68/69（唯一既有 `prove_gp96_progress` 红）。
+- 当前最大阻塞：用户本轮直接点名的两处「没复刻过来」——① 对话内容区仍是旧三段式：头像/名字/角色/时间横排在气泡上方一行（`.msg-grok-head`），每行重复；② 左侧 64px 图标轨 + 268px 侧栏两套导航/两处设置入口「五花八门」，与 BotArk 单栏 280 不同构；「群聊协作」折叠头还有「▾▾」双箭头。
+- 本轮目标：按 botark-design Skill 把 A16（单聊消息行 BotArk 化）与 A17（左侧栏统一为 BotArk 单栏）一次落地，明暗 + hover 取证，跑全部门禁并记录提交。
+
+### 盘点（证据）
+- 读 `harness/skills/botark-design/SKILL.md` + `references/checklist.md` + `references/layout.md`；对照 `/tmp/botark/src/renderer/src/components/chat/{MessageList,MessageBubble}.tsx` 与 `components/sidebar/Sidebar.tsx`、`components/layout/AppShell.tsx`、`styles/globals.css`。
+- 改前截图：`/tmp/bitbot-203-before.png`（64px 左轨 + 280 侧栏）、`/tmp/bitbot-203-side.png`（侧栏放大：双箭头、药丸新建钮、蓝色块品牌标）、`/tmp/bitbot-203-chat3.png`（助手头行在气泡上方、气泡浅灰）。
+- 既有约束：AH-05 禁增长 `app_main.js`；`renderReactions` 用 `el.insertBefore(row, bar)` 要求 `.msg-actions` 仍是 `.msg` 直接子节点；`ui_v16.js` 的 `appRailSync`/多处 `#app-rail .app-rail-item` 引用需保持可用（隐藏元素点击仍生效）。
+- git：上一提交 100f04c1；工作区有并行未提交改动（豆包/火山方舟 LLM provider：`app_main.js`、`i18n_dict.js`、`index.html` 两处 hunk、`host_ffi.js`、`llm_providers.js`、`scripts/*`、`site/**`、`data/**` 等），本轮不 stage。
+
+### 需求评审（产品经理视角，按 用户价值 / 证据强度 / 成本 / 风险 / 可验证性）
+- 候选 A（选中，A16）：单聊消息行 BotArk 化。价值高（对话内容区是最高频主屏，用户原话点名「还是原来的样子」）、证据强（源码对照 + 改前截图 + DOM 实测）、成本低中（新 feature 模块后处理 DOM + 独立 CSS，不改业务气泡渲染）、风险中低（必须保住 `.msg-actions` 直接子节点给 `renderReactions`/`.msg-reply-quote`；仅限 `#main:not(.v16-rooms-scope)` 作用域）、可验证强（CDP 探针注入真实结构 + computed/rect + hover 模拟 + 明暗截图）。
+- 候选 B（选中，A17）：左侧栏合并为 BotArk 单栏。价值高（用户原话「左侧一些功能 交互也是五花八门」）、证据强（左轨 4 去处 + 侧栏重复导航 + 双设置入口 + 截图）、成本低中（隐藏 `#app-rail`、镜像 4 个去处行代理原按钮点击、CSS 收敛）、风险中（别处对 `#app-rail` 的引用必须继续可用；`prove_app_rail` 属既有非 gate 红）、可验证强（CDP 量 rect/display/aria + 截图）。
+- 候选 C（未选）：A14 移动端四视图/扫码配对——范围大，留下一轮。
+- 候选 D（未选）：A6 编辑资料/删除入口桥接——受 AH-05 约束，需先评估方案。
+
+### 任务拆分与改动
+- 新增 `hosts/desktop/features/botark_chat_rows.js`（IIFE；800ms 轮询 + 点击后 120/600ms 复扫；`window.__bitbotArkChatRows = {scan, decorate}`；只处理 `#main:not(.v16-rooms-scope)` 下 `#log > .msg.assistant` 且不含 `room-*`/`host-notice-card`/`debug-only`/`media` 等类）：
+  - `.msg-grok-avatar` 搬进新建 `.ark-row-av` 左列槽；`.msg-grok-head` 剩余名字/角色/时间并进 `.msg-actions`（加类 `ark-row-meta`，加 `.ark-row-meta-lead` 文本），删除空 head；`.msg-actions` 保持 `.msg` 直接子节点。
+  - 连续同一 Bot 的助手消息加 `.ark-row--cont`（CSS 隐藏 `.ark-row-av`，头像占位保留）；行加 `.ark-row`。
+- 新增 `hosts/desktop/features/botark_chat_rows.css`（token 全走 `--ark-*`）：`#log` padding 24/32/28；助手行 grid `28px minmax(0,1fr)`、column-gap 10、max-width 860；气泡 18px 圆角 / 8px 14px / 14·24 / 6% 墨底 / `max-width: min(78%, 640px)`；meta 行默认 `opacity:0`，`:hover/:focus-within` 显形（`(hover:none)` 常显、reduced-motion 兜底）；用户行 grid 右对齐 + 下方 `.v16-user-time` + hover 操作条（`:has(> .msg-fold-btn)` 错行）；分日行 margin 20。
+- 新增 `hosts/desktop/features/botark_shell_nav.js`（IIFE；`window.__bitbotArkShellNav = {sync, ensure}`）：把隐藏 `#app-rail` 的 4 个去处（对话/指挥台/需求台/连接应用）镜像为侧栏 `#ark-sb-nav` 的 `.ark-sb-nav-row`（插在 `#ark-ws-nav` 之后）；点击代理原按钮 `.click()`；800ms 同步 `aria-current`/`is-active`/`disabled` 与 `#cmd-nav-badge` 角标；文案复制原按钮 `span[data-i18n]` 键，不造新文案。
+- 新增 `hosts/desktop/features/botark_shell_nav.css`：`--ref-rail-w:0px` / `--ref-sidebar-w:280px`（!important）；`#app-rail{display:none}`；`#agents` 去左边框/圆角改 280 宽 canvas 底 + 右 hairline；`.v16-sb-top` 54px、`padding:0 10px 0 78px`（红绿灯让位）；`#sb-search-row` 32px hover-tint 胶囊；`#sess-new` 收成 32px 圆钮「+」（隐藏 `.sess-new-label`，`::before` 画 +）；`.ark-sb-nav-row` 高 36 / 圆角 12 / 13px / 16px 图标，hover `--ark-hover`、active `--ark-active`；列表行 min-height 48、头像 32、副行与时间 11px；分组头 `summary{list-style:none}` + `::marker` 置空 + `::-webkit-details-marker` 隐藏 + 折叠钮 `#bot-collapse-btn` `font-size:0`（只留 index.html 画的三角，修「▾▾」）；`.ark-foot-mark` 黑底白 B。
+- 接线：`hosts/desktop/features/index.js` 加 `import "./botark_chat_rows.js";`、`import "./botark_shell_nav.js";`；`hosts/desktop/index.html` 加 `<link ... botark_chat_rows.css?v=20261219a>`、`<link ... botark_shell_nav.css?v=20261219b>`，`features/index.js?v=20261219o` → `?v=20261219p`。
+- 未改 `app_main.js`、`ui_v16.js`、`main.js`、`preload.js`；未新增同步 IPC；未造新文案键。
+
+### 验证结果（如实记录）
+| 检查 | 结果 |
+| --- | --- |
+| `audit_style.js` 两个新 CSS | PASS PASS，2 文件 0 违规 |
+| `eval_wechat.js --all` / `harness_audit.js` / `check_harness.js` | EVAL PASS / PASS=47 FAIL=0 / PASS=128 FAIL=0 |
+| `moon test`（PATH 带 `$HOME/.moon/bin`） | 460/460 |
+| `gate.js --all`（PATH 带 `$HOME/.moon/bin`） | 68/70（70 项因并行未提交改动新增 `prove_llm_adapters`）；两项红：既有 `prove_gp96_progress`（缺供应商密钥）+ `prove_freefall_computer_use` FF-12/FF-12b（`host_computer_use_lock` 锁占用，独立重跑 36 过/2 失；与本轮 CSS/JS 无关）；日志 `/tmp/gate203.log` |
+| CDP 首屏 / 侧栏（`/tmp/bitbot-203-after1.png`） | `#app-rail` display none；`#agents` x=0 w=280；`#main` x=280；`#ark-sb-nav` 4 行（对话 active，高 36）；`.v16-sb-top` 高 54、padding `0 10px 0 78px`、搜索宽 153、新建钮 32×32 `font-size:0`；设置整页视图正常（`/tmp/bitbot-203-after2.png`） |
+| CDP 消息行探针（`/tmp/bitbot-203-probe.mjs`、`hover2.mjs`，注入真实 DOM 结构后调 `__bitbotArkChatRows.scan()`） | 3 条探针：用户 `msg user` 不装饰；助手 1 → `msg assistant ark-row`，助手 2 → `msg assistant ark-row ark-row--cont`（头像 `visibility:hidden` 占位保留）；头像 28×28 x=446，气泡 x=484 w=472；气泡 computed `border-radius 18px / padding 8px 14px / font-size 14px / line-height 24px / max-width min(78%,640px) / background color(srgb .1098 .1098 .1098 / .06)`；meta 行默认 `opacity 0` → 鼠标移入 `:hover` 后 `opacity 1`，lead 文案「公号主理人 · 公众号运营 · 12-19 21:10」；`#log` padding `24px 32px 28px`；浅色 `/tmp/bitbot-203-probe.png`、hover `/tmp/bitbot-203-probe-hover.png`、暗色 `/tmp/bitbot-203-probe-dark.png`（body `force-dark`，canvas rgb(16,16,16)、助手气泡 rgb(242 242 242/.06)、用户气泡 rgb(242,242,242)、侧栏 rgb(14,14,14)） |
+| CDP 折叠箭头修复（`/tmp/bitbot-203-caret2.png`） | `#bot-collapse-btn` computed `font-size:0px`、颜色 rgba(28,28,28,.42)；放大截图只余 1 颗三角；`summary` list-style none、marker `""` |
+| 探针说明 | 探针为临时 DOM 节点（`data-ark-probe="203"`），跑完已移除；探针用户消息无 `data-v16-at` 时 `ui_v16.js` 会移除 `.v16-user-time`（真实消息有该属性不受影响）；窗口已还原浅色、`#text` 清空 |
+| 测试数据还原 | 未写真实 data；探针 DOM 已清理；主题已切回 light（body `force-light`） |
+
+### 产物路径
+`hosts/desktop/features/botark_chat_rows.js`、`hosts/desktop/features/botark_chat_rows.css`、`hosts/desktop/features/botark_shell_nav.js`、`hosts/desktop/features/botark_shell_nav.css`、`hosts/desktop/features/index.js`、`hosts/desktop/index.html`、`harness/reports/2026-12-19-botark-ux-audit-r197.md`（A16/A17 行）、本日志、`auto-iterate-backlog.md`；截图 `/tmp/bitbot-203-after1.png`、`/tmp/bitbot-203-after2.png`、`/tmp/bitbot-203-caret2.png`、`/tmp/bitbot-203-probe.png`、`/tmp/bitbot-203-probe-hover.png`、`/tmp/bitbot-203-probe-dark.png`；日志 `/tmp/eval203.log`、`/tmp/harness_audit203.log`、`/tmp/check_harness203.log`、`/tmp/moon_test203.log`、`/tmp/gate203.log`。
+
+### 未完成项
+- A16 剩余：真实长对话（带 article-card / 失败卡 / 引用条 / reactions）未逐类复验；助手消息 `.md` 中表格/代码块在 640px 气泡内的宽度未专项量测。
+- A17 剩余：窄窗（<900px）下固定 280 侧栏是否挤压主区未评；`prove_app_rail` 既有非 gate 红（守卫 `#app-rail` 可见的旧证明）未更新；侧栏「最近对话」4 行在 BotArk 语境下是否保留待产品判断。
+- 既有遗留：A14 移动端四视图/扫码配对；A6 编辑资料/删除入口桥接；A8 缺真实接口；内容工作台硬编码中文 P2；`prove_m20_ui`/`prove_m43_settings`/`prove_app_rail`/AH-05 既有红；`prove_gp96_progress`/`prove_freefall_computer_use` 门禁红（非本轮引入）。
+- 观察到疑似并行改动副作用：reload 后欢迎页场景包卡片裁切/文字压底边（本轮 CSS 不触及 `#welcome`，倾向非本轮引入，下轮复核）。
+
+### 下一轮建议
+1）A16 剩余：真实长对话里 article-card / 失败卡 / 引用 / reactions / 表格代码块逐类复验；2）A17 剩余：窄窗布局 + `prove_app_rail` 更新 + 侧栏「最近对话」去留判断；3）把 A6 编辑资料/删除入口用既有 feature 钩子桥接（不增长 app_main）；4）复核欢迎页场景包卡片裁切。
