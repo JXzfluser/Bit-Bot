@@ -17,6 +17,7 @@
  */
 
 const fs = require("fs");
+const { readUiSource, readUiCss } = require("./lib_ui_source");
 const path = require("path");
 
 const REPO = path.resolve(__dirname, "..");
@@ -26,22 +27,14 @@ const bad = (m, d) => { fail++; console.log("  ✗ " + m + (d ? " — " + String
 
 console.log("M39 microinteraction proof");
 
-const html = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8") + "\n" + fs.readFileSync(path.join(REPO, "hosts/desktop/ui_components.css"), "utf8");
+/* 第 152 轮：功能块拆到 features/ 后，界面源文本改读合并源 + ui_components.css。 */
+const html = readUiSource(REPO) + "\n" + fs.readFileSync(path.join(REPO, "hosts/desktop/ui_components.css"), "utf8");
 
 /* 侧栏行的形状（圆角/无描边/无投影）在 2026-11 的壳层拆分后落到了
    ui_ref_shell.css / ui_v16.css / ui_chat.css —— 只拼 index + components 会让
    「sess-row shape」变成恒红。这里把 desktop 下所有 css 拼成一份样式文本，
    行形状类断言一起看它；DOM/JS 断言仍只看 index.html。 */
-const allCss = (() => {
-  const dir = path.join(REPO, "hosts/desktop");
-  let out = "";
-  for (const f of fs.readdirSync(dir)) {
-    if (f.endsWith(".css")) {
-      try { out += "\n/* " + f + " */\n" + fs.readFileSync(path.join(dir, f), "utf8"); } catch (_) {}
-    }
-  }
-  return out;
-})();
+const allCss = readUiCss(REPO);
 const rowShapeSrc = html + "\n" + allCss;
 
 /* ---------- 1) msg-actions 淡入 ---------- */

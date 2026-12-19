@@ -92,6 +92,13 @@ for (const f of mbtFiles) {
 }
 const symToFile = new Map();
 for (const [r, s] of owned) for (const sym of s) if (!symToFile.has(sym)) symToFile.set(sym, r);
+/* 到这里为止 symToFile 只含「类型 / 函数 / Type::method」这类明确符号。
+   下面会把裸方法名（不带 Type::）也塞进 symToFile —— 那是给 MoonBit 实例方法调用
+   （x.remaining()）用的别名。JS 里的 `.remaining` / `.call` 只是任意对象属性：
+   第 161 轮实测 hosts/desktop/app_main.js 的 `remaining` 把 connectors/x_rate_limit.mbt
+   误判成「有生产消费者」⇒ 从契约层消失 ⇒ CL2 假红（57 文件 / 6018 行，文档是 58 / 6173）。
+   ⇒ 非 .mbt 消费者只认这里的「严口径」符号，不认裸方法名别名。 */
+const strictSyms = new Set(symToFile.keys());
 // bare method-name aliases (instance calls have no `Type::` prefix)
 const methodNameOwner = new Map(), ambiguous = new Set();
 for (const [sym, o] of methodOwner) {
@@ -144,7 +151,8 @@ for (const cf of allFiles.filter((f) => /\.(mbt|mjs|js)$/.test(f))) {
   const src = stripComments(readFileSync(cf, 'utf8'), cf.slice(cf.lastIndexOf('.')));
   const cr = rel(cf);
   for (const mm of src.matchAll(IDENT)) {
-    const target = symToFile.get(mm[0]);
+    let target = symToFile.get(mm[0]);
+    if (target && !cr.endsWith('.mbt') && !strictSyms.has(mm[0])) target = undefined;
     if (!target || target === cr) continue;
     consumers.get(target).add(cr);
   }

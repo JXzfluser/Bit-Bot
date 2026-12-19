@@ -19,6 +19,7 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const crypto = require("crypto");
+const { readMainSource } = require("./lib_main_source");
 
 const REPO = path.resolve(__dirname, "..");
 const VAULT_PATH = path.join(REPO, "hosts/desktop/secret_vault.js");
@@ -371,8 +372,7 @@ async function main() {
     // 先剥注释再判 —— 上面那段 KDoc 里就写着「之前这里是模块顶层直接
     // `createSecretVault(REPO_ROOT)`」，不剥的话锚点会被自己的说明文字撑红
     // （今天第三次踩：RBI-06 / AB-21 都是同一个病，注释和被注释的代码长得一样）。
-    const mainSrc = fs
-      .readFileSync(path.join(REPO, "hosts/desktop/main.js"), "utf8")
+    const mainSrc = readMainSource(REPO) /* 第 158 轮：vault helper 已抽到 ipc/secrets.js，读合并源 */
       .replace(/\/\*[\s\S]*?\*\//g, "")
       .replace(/(^|[^:])\/\/[^\n]*/g, "$1");
     const anchors = [

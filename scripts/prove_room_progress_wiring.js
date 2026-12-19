@@ -23,6 +23,7 @@
  */
 
 const fs = require("fs");
+const { readUiSource } = require("./lib_ui_source"); /* 第 151 轮：主脚本外移到 app_main.js 后，按界面源文本断言统一读合并源 */
 const path = require("path");
 
 let pass = 0;
@@ -34,7 +35,7 @@ const REPO = path.join(__dirname, "..");
 const read = (p) => fs.readFileSync(path.join(REPO, p), "utf8");
 const MAIN = read("hosts/desktop/main.js");
 const PRELOAD = read("hosts/desktop/preload.js");
-const INDEX = read("hosts/desktop/index.html");
+const INDEX = readUiSource(REPO);
 
 /* ---- 每条判据都是纯函数，负向对照才能复用同一段 ---- */
 

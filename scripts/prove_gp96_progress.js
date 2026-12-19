@@ -25,6 +25,7 @@ const RUN_ID = Date.now().toString(36) + "-" + process.pid;
  */
 
 const fs = require("fs");
+const { readUiSource } = require("./lib_ui_source"); /* 第 151 轮：主脚本外移到 app_main.js 后，按界面源文本断言统一读合并源 */
 const path = require("path");
 const { spawn } = require("child_process");
 const { asarPathOf } = require("./lib_pack_manifest.js");
@@ -97,6 +98,16 @@ async function main() {
     ? ok("GP-97 reducer 走完 2 个 effect 后 phase=finished, doneCount=2")
     : bad("GP-97 reducer", { phase: st.state.phase, doneCount: st.state.doneCount });
 
+  /* 计数不能出现「3/1」：产品工具由 Host 同步执行，done 数会超过内核给的 total。 */
+  {
+    const clamp = protocol.createProgressState();
+    clamp.apply({ phase: "turn_start", total: 1 });
+    clamp.apply({ phase: "start", index: 3, total: 1, kind: "wechat_mp" });
+    clamp.state.total >= clamp.state.index
+      ? ok("GP-97b index 不允许大于 total（3/1 → 3/3）")
+      : bad("GP-97b clamp", { index: clamp.state.index, total: clamp.state.total });
+  }
+
   /* ---- 2) Emitter module: 2×N ordering + total honesty ---- */
   const { createProgressEmitter, existingPathFromResult } = require(path.join(REPO, "hosts/shared/turn_progress.js"));
   const events = [];
@@ -161,6 +172,13 @@ async function main() {
       BITBOT_STUB_RECORD: GP96_STUB_RECORD,
     },
   });
+  /* 探针失败时也要把 stub 收掉：上一版抛错就走，端口被自己上一次的进程占着，
+     下一次跑直接 EADDRINUSE —— 看起来像「stub 起不来」，其实是自己没清干净。 */
+  process.on("exit", () => {
+    try {
+      stub.kill("SIGKILL");
+    } catch (_) {}
+  });
   const stubUp = await new Promise((res) => {
     const t = setTimeout(() => res(false), 8000);
     stub.stdout.on("data", (d) => {
@@ -173,6 +191,9 @@ async function main() {
   });
   if (!stubUp) {
     bad("GP-96 stub 启动", "openai_compat_stub.js 未在 8s 内就绪");
+    try {
+      stub.kill("SIGKILL");
+    } catch (_) {}
     throw new Error("stub unavailable");
   }
 
@@ -357,7 +378,7 @@ async function main() {
     : bad("GP-96 package files", pkg.build && pkg.build.files);
 
   /* ---- 5) Renderer: i18n keys + lifecycle ---- */
-  const html = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const html = readUiSource(REPO);
   const i18nKeys = ["progTool", "progComputer", "progFiles", "progQuestion", "progApproval", "progVoice", "progModel", "progAwaiting", "progFailedSuffix", "progContinuing"];
   /* 上一版只判「这个 key 在文件里出现过」—— 三份字典里只要有一份写了就算过，
      于是英文/繁体缺词条时门还是绿的（真机上就出现过中文界面挂英文进度行）。
@@ -388,6 +409,17 @@ async function main() {
   /progress\.raw\(\{\s*phase:\s*"host_continuing"/.test(hostFfi)
     ? ok("GP-97 host_ffi.js: host_continuing 事件在 delivery 之前")
     : bad("GP-97 continuing emission", "missing host_continuing raw event");
+
+  /* ---- 7) 完成态必须退干净（第 33 轮 UI 修复的接线） ----
+     事故：回合结束后迟到的心跳帧把进度行重新点亮成「这一步已经做完 ✓ 9」，
+     然后一直停在那里——看着像还有事没做完。修法是退场后打 retired 标记，
+     只有下一轮 active 才允许重新出现。这里锁住这条规则没被后来的人删掉。 */
+  /dataset\.retired\s*=\s*"1"/.test(html) && /dataset\.retired\s*===\s*"1"/.test(html)
+    ? ok("GP-97 完成态退场：retired 标记写入 + 迟到帧短路")
+    : bad("GP-97 retire rule", "missing retired marker in index.html");
+  /if\s*\(st\.active\)\s*\{[\s\S]{0,120}delete\s+progressEl\.dataset\.retired/.test(html)
+    ? ok("GP-97 新一轮 active 清掉 retired，进度行能重新出现")
+    : bad("GP-97 retire reset", "active turn does not clear retired");
 
   console.log("\n" + PASS + " passed, " + FAIL + " failed");
   process.exit(FAIL > 0 ? 1 : 0);

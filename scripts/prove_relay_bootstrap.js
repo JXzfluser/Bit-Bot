@@ -31,6 +31,7 @@
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
+const { readUiSource } = require("./lib_ui_source");
 
 const REPO = path.resolve(__dirname, "..");
 const SETTINGS = require(path.join(REPO, "hosts/shared/relay/relay_settings.js"));
@@ -249,7 +250,8 @@ async function main() {
   {
     const mainSrc = readText(MAINJS);
     const preSrc = readText(PRELOAD);
-    const htmlSrc = readText(HTML);
+    const htmlSrc = /* ADR 0016 P1（第 149 轮）：三语词典外移到 i18n_dict.js，断言读 index.html + 外置词典。 */
+readUiSource(REPO);
     const problems = [];
     if (!mainSrc.includes('ipcMain.handle("bitbot:relay:bootstrap"')) problems.push("main.js 没有 bitbot:relay:bootstrap handler");
     else {
@@ -290,7 +292,8 @@ async function main() {
   /* RBI-09 界面不泄凭证：describe 与提示语都不能把 token 摆出来。 */
   {
     const kt = readText(KT_BOOT);
-    const htmlSrc = readText(HTML);
+    const htmlSrc = /* ADR 0016 P1（第 149 轮）：三语词典外移到 i18n_dict.js，断言读 index.html + 外置词典。 */
+readUiSource(REPO);
     const descStart = kt.indexOf("fun describe(");
     const descBody = descStart >= 0 ? kt.slice(descStart, descStart + 260) : "";
     const problems = [];

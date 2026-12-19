@@ -547,16 +547,27 @@ function createSessionStore(repoRoot, opts = {}) {
     };
   }
 
-  function create(title) {
+  /* 第 128 轮：会话可记住所属助理包（只存 id/name/job 三个展示字段，不带任何能力/权限）。 */
+  function cleanAssistantMeta(meta) {
+    if (!meta || typeof meta !== "object") return null;
+    const id = String(meta.id || "").trim().slice(0, 80);
+    const name = String(meta.name || "").trim().slice(0, 80);
+    if (!id || !name) return null;
+    return { id, name, job: String(meta.job || "").trim().slice(0, 80) };
+  }
+
+  function create(title, opts) {
     const state = load();
     const at = new Date().toISOString();
     const id = "sess-" + crypto.randomBytes(4).toString("hex");
+    const assistant = cleanAssistantMeta(opts && opts.assistant);
     const sess = {
       id,
       title: String(title || "新对话").trim() || "新对话",
       created_at: at,
       updated_at: at,
       messages: [],
+      ...(assistant ? { assistant } : {}),
     };
     state.sessions.unshift(sess);
     state.active_id = id;
@@ -605,6 +616,40 @@ function createSessionStore(repoRoot, opts = {}) {
       // GP-102: a secret placeholder row keeps only the Host vault handle, so a
       // reload can rebuild `[REDACTED]` without ever storing the value.
       if (m.secret_handle) row.secret_handle = String(m.secret_handle);
+      /* 第 140 轮（H-01）：失败轮要能说人话 + 折叠技术详情 + 保留已完成步骤。 */
+      if (m.error_code) row.error_code = String(m.error_code).slice(0, 60);
+      if (m.technical_detail) row.technical_detail = String(m.technical_detail).slice(0, 1200);
+      if (m.retryable === true) row.retryable = true;
+      if (m.host_notice === true) row.host_notice = true;
+      if (Array.isArray(m.progress_steps) && m.progress_steps.length) {
+        const steps = [];
+        for (const st of m.progress_steps.slice(0, 24)) {
+          if (!st || typeof st !== "object") continue;
+          steps.push({
+            index: Number(st.index) || 0,
+            category: String(st.category || "").slice(0, 40),
+            label_key: String(st.label_key || "").slice(0, 40),
+            ok: st.ok !== false,
+            awaiting: String(st.awaiting || "").slice(0, 40),
+            error: String(st.error || "").slice(0, 120),
+          });
+        }
+        if (steps.length) row.progress_steps = steps;
+      }
+      /* 第 138 轮（G-09）：这一轮真实调用过什么（读文件/连接/命令）随消息落库，
+         刷新后仍能展示「依据」。只收 kind/ok/detail 三个字段，最多 24 条。 */
+      if (m.evidence && typeof m.evidence === "object" && Array.isArray(m.evidence.items)) {
+        const evItems = [];
+        for (const it of m.evidence.items.slice(0, 24)) {
+          if (!it || typeof it !== "object") continue;
+          evItems.push({
+            kind: String(it.kind || "other").slice(0, 40),
+            ok: it.ok !== false,
+            detail: String(it.detail || "").slice(0, 160),
+          });
+        }
+        row.evidence = { items: evItems, count: evItems.length };
+      }
       // M52b: 这一轮的产物（图片/视频/图表/ics/eml/skill/导出包）。只留四个字段，
       // 路径必须是字符串、名字由 Host 给；渲染层据此在刷新后重建文件卡。
       // 上限与 Host 侧收集器一致（24），这里再截一次是因为 store 不收任意输入。

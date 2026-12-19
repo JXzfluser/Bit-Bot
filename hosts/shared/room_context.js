@@ -1,5 +1,7 @@
 "use strict";
 
+const { loadTeam, cardForMember, standardsBrief } = require("./team_roster");
+
 const DEFAULT_MAX_FIELD = 80;
 const DEFAULT_MAX_TOTAL = 4000;
 /* 上一棒成果正文的**独立**预算（批次 11 续）。
@@ -23,6 +25,60 @@ function clipField(value, max) {
     .replace(/[ \u0000-\u001f]+/g, " ")
     .trim()
     .slice(0, max);
+}
+
+/**
+ * 棒间交接卡：若上一棒回复含【交接】四行，优先把这块交给下一棒；
+ * 没有则退回整段正文（调用方再按预算截断）。
+ */
+function preferHandoffCard(raw) {
+  const text = String(raw == null ? "" : raw);
+  if (!text) return "";
+  const m = text.match(/【交接】[\s\S]*?(?:完成了[：:][^\n]*)\s*(?:证据在[：:][^\n]*)\s*(?:还缺[：:][^\n]*)\s*(?:下一棒只做[：:][^\n]*)/);
+  if (m && m[0]) return m[0].trim();
+  const idx = text.lastIndexOf("【交接】");
+  if (idx >= 0) {
+    const slice = text.slice(idx).trim();
+    /* 标准四行，或模型常用的交棒/交什么变体 —— 有【交接】块就优先带走。 */
+    if (
+      (/完成了[：:]/.test(slice) && /下一棒只做[：:]/.test(slice)) ||
+      (/交棒给[：:]/.test(slice) || /交什么[：:]/.test(slice) || /下一步[：:]/.test(slice))
+    ) {
+      return slice.slice(0, 2000);
+    }
+  }
+  return text.trim();
+}
+
+/**
+ * 解析【交接】四行为结构化字段（群 UI 卡 / 验收闸共用）。
+ * 缺任一行 ⇒ complete=false（Agency handoff 文化：不完整不算交棒）。
+ */
+function parseHandoffCard(raw) {
+  const text = String(raw == null ? "" : raw);
+  const idx = text.lastIndexOf("【交接】");
+  if (idx < 0) return null;
+  const block = text.slice(idx).slice(0, 2500);
+  const pick = (label) => {
+    const re = new RegExp(label + "[：:]\\s*([^\\n]+)");
+    const m = block.match(re);
+    return m ? String(m[1] || "").trim() : "";
+  };
+  const done = pick("完成了");
+  const evidence = pick("证据在");
+  const missing = pick("还缺");
+  const next = pick("下一棒只做") || pick("交什么") || pick("下一步");
+  const weakMissing = !missing || /^(无|没有|暂无|none|n\/?a)$/i.test(missing);
+  const complete = !!(done && evidence && missing && next && !weakMissing);
+  return {
+    block: preferHandoffCard(block) || block.trim(),
+    done,
+    evidence,
+    missing,
+    next,
+    complete,
+    weak_missing: weakMissing,
+  };
 }
 
 function entryText(entry) {
@@ -134,6 +190,10 @@ function buildRoomContext(input) {
      * 这一棒直接去建房了（实测：事实编辑那一棒 names_not_found）。
      * roomContext 只进**模型请求**、不参与内核意图解析 ⇒ 正好是它该去的地方。 */
     self_prompt: "",
+    /* 这一棒在 `harness/team/` 里对应哪张角色卡（第 40 轮）。
+     * 留出来是为了让人能在日志/回放里看到「这轮用的是哪张卡」；
+     * 卡片内容本身拼进 self_prompt，不另开通道。 */
+    role: "",
     /* Host 取回的材料（批次 10 续）。
      *
      * 为什么也走 roomContext 而不是编排 prompt：
@@ -172,6 +232,25 @@ function buildRoomContext(input) {
       }
     }
   }
+  /* 角色卡（第 40 轮）：这一棒的标准来自 `harness/team/*.md`。
+   *
+   * 位置：紧跟岗位 prompt、在材料之前 —— 它和岗位 prompt 一样是「这一棒要交什么」，
+   * 只是来源不同（一个来自 Bot 配置，一个来自角色卡）。
+   * 长度：四行、封顶 560 字（见 team_roster.MAX_BRIEF），不吃材料与上一棒成果的额度。
+   * 对不上卡就是空 —— 不猜，也不给所有 Bot 套同一段话。 */
+  {
+    const cards = loadTeam(opts.teamDir);
+    const card = cardForMember(selfBot, cards);
+    if (card) {
+      out.role = card.slug;
+      const brief = standardsBrief(card);
+      const left = maxTotal - used;
+      if (brief && left >= 160) {
+        out.self_prompt = (out.self_prompt ? out.self_prompt + "\n\n" : "") + brief;
+        used += brief.length + 16;
+      }
+    }
+  }
   /* 材料（批次 10 续）：紧跟岗位 prompt —— 它也是「这一棒要交什么」的硬材料，
      比成员列表和最近转录更该保住。 */
   const materialsRaw = String(opts.materials || "").trim();
@@ -189,10 +268,15 @@ function buildRoomContext(input) {
      ⇒ 放在 mentioned/members 之前填 —— 它是这一棒开工的必需品，
      优先级高于成员列表与最近转录。 */
   const maxPrev = Math.max(200, Number(opts.maxPrevDeliverable) || DEFAULT_MAX_PREV_DELIVERABLE);
-  const prevRaw = String(opts.prevDeliverable || "").trim();
+  const prevRaw = preferHandoffCard(opts.prevDeliverable || "");
   if (prevRaw) {
-    const text = clipField(prevRaw, maxPrev);
-    if (text) out.prev_deliverable = text;
+    /* 交接卡本身短：保留换行，便于下一棒读四行字段。整段正文仍用 clipField。 */
+    if (prevRaw.indexOf("【交接】") === 0) {
+      out.prev_deliverable = prevRaw.slice(0, maxPrev);
+    } else {
+      const text = clipField(prevRaw, maxPrev);
+      if (text) out.prev_deliverable = text;
+    }
   }
   for (const name of mentioned) {
     const cost = name.length + 2;
@@ -275,6 +359,8 @@ module.exports = {
   buildRoomContext,
   buildRoomContextForSurface,
   recentFromTranscript,
+  preferHandoffCard,
+  parseHandoffCard,
   clipField,
   DEFAULT_MAX_FIELD,
   DEFAULT_MAX_TOTAL,

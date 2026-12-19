@@ -10,6 +10,8 @@
  */
 
 const fs = require("fs");
+const { readUiSource } = require("./lib_ui_source");
+const { readMainSource } = require("./lib_main_source"); /* 第 155 轮：IPC 域拆到 ipc/*.js 后合并读 */ /* 第 151 轮：主脚本外移到 app_main.js 后，按界面源文本断言统一读合并源 */
 const http = require("http");
 const os = require("os");
 const path = require("path");
@@ -124,11 +126,11 @@ async function main() {
 
   // T13-T15: the user must be able to see today's budget, not only hit the wall.
   const PROJECT_ROOT = path.resolve(__dirname, "..");
-  const mainSrc = fs.readFileSync(path.join(PROJECT_ROOT, "hosts/desktop/main.js"), "utf8");
+  const mainSrc = readMainSource(PROJECT_ROOT);
   const preloadSrc = fs.readFileSync(path.join(PROJECT_ROOT, "hosts/desktop/preload.js"), "utf8");
-  const htmlSrc = fs.readFileSync(path.join(PROJECT_ROOT, "hosts/desktop/index.html"), "utf8");
+  const htmlSrc = readUiSource(PROJECT_ROOT);
   check(mainSrc.includes('ipcMain.handle("bitbot:llm:budget"'), "T13 budget IPC exists");
-  check(preloadSrc.includes("budget: () => ipcRenderer.invoke(\"bitbot:llm:budget\")"), "T14 preload exposes usage.budget");
+  check(preloadSrc.includes('budget: () => invoke("bitbot:llm:budget")'), "T14 preload exposes usage.budget");
   check(htmlSrc.includes('id="st-budget"') && htmlSrc.includes("refreshBudget") && htmlSrc.includes("budgetNoPrice"), "T15 usage tab renders budget without inventing USD");
 
   stub.server.close();

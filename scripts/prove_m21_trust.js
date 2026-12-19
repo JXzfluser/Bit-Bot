@@ -32,6 +32,8 @@
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
+const { readUiSource } = require("./lib_ui_source");
+const { readMainSource } = require("./lib_main_source");
 const { spawn, spawnSync } = require("child_process");
 const { asarPathOf, fileSetFor } = require("./lib_pack_manifest.js");
 
@@ -86,9 +88,10 @@ async function main() {
   const { computePrivacyStatus } = require(path.join(REPO, "hosts/shared/privacy_status.js"));
 
   /* =============== GP-99: the card is a masked input, not a message ======= */
-  const html = readText(path.join(REPO, "hosts/desktop/index.html"));
+  /* ADR 0016 P1（第 149 轮）：三语词典外移到 i18n_dict.js，断言读 index.html + 外置词典。 */
+  const html = readUiSource(REPO);
   const preload = readText(path.join(REPO, "hosts/desktop/preload.js"));
-  const mainJs = readText(path.join(REPO, "hosts/desktop/main.js"));
+  const mainJs = readMainSource(REPO); /* 第 158 轮：secrets 域已抽到 ipc/secrets.js，按接线断言读合并源 */
 
   /field\.type = "password"/.test(html) && /id = "secret-request-input"/.test(html)
     ? ok("GP-99 密钥卡输入框是真实 <input type=password>")
@@ -107,7 +110,7 @@ async function main() {
     ? ok("GP-99 提交处理器不写 composer、不调用 bitbot:turn")
     : bad("GP-99 handler leakage", "submit handler touches composer or turn");
 
-  /submit: \(payload\) => ipcRenderer\.invoke\("bitbot:secrets:submit"/.test(preload)
+  /submit: \(payload\) => invoke\("bitbot:secrets:submit"/.test(preload)
     ? ok("GP-99 preload 明确暴露 bitbot:secrets:submit")
     : bad("GP-99 preload", "missing secrets.submit");
 
@@ -278,8 +281,12 @@ async function main() {
     : bad("GP-103 kinds", "external kind table drifted");
 
   // End-to-end: a real webfetch result in the continuation body is fenced.
+  const moonBin = process.env.MOON_BIN || "moon";
+  const moonPath = path.isAbsolute(moonBin)
+    ? path.dirname(moonBin) + ":" + process.env.PATH
+    : process.env.HOME + "/.moon/bin:" + process.env.PATH;
   const cont = spawnSync(
-    "moon",
+    moonBin,
     [
       "run", "cmd/desktop_turn", "--target", process.env.BITBOT_MOON_TARGET || "native", "--",
       "--apply-host-results",
@@ -296,7 +303,7 @@ async function main() {
       cwd: REPO,
       encoding: "utf8",
       timeout: 300000,
-      env: { ...process.env, PATH: process.env.HOME + "/.moon/bin:" + process.env.PATH },
+      env: { ...process.env, PATH: moonPath },
     },
   );
   const contLine = String(cont.stdout || "").trim().split("\n").pop();
@@ -354,7 +361,10 @@ async function main() {
     : bad("GP-105 badge source", "source list not shown");
 
   /const fenceText = applyUntrustedBodyTo\(el, text\);/.test(html) &&
-    /applyLinkBodyTo\(\s*(?:el\.querySelector\("\.body"\)|bodyEl)\s*,\s*fenceText\s*\)/.test(html)
+    /const bodyEl = el\.querySelector\("\.body"\);/.test(html) &&
+    /renderUntrustedBody\(bodyEl, fenceText\)/.test(html) &&
+    /renderMarkdownBody\(bodyEl, fenceText\)/.test(html) &&
+    /function renderMarkdownBody\(container, text\)[\s\S]{0,400}BitBotMessageView[\s\S]{0,500}renderInto\(container, raw\)/.test(html)
     ? ok("GP-105 去标签后的文本仍走 GP-93 唯一安全渲染路径")
     : bad("GP-105 render path", "fenced text bypasses applyLinkBodyTo");
 

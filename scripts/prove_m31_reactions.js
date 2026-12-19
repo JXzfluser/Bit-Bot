@@ -14,6 +14,7 @@
 
 const fs = require("fs");
 const path = require("path");
+const { readUiSource } = require("./lib_ui_source");
 
 const REPO = path.resolve(__dirname, "..");
 let pass = 0, fail = 0;
@@ -24,7 +25,8 @@ console.log("M31 §5.1 消息反应 proof");
 
 /* ---------- 1) 静态层 ---------- */
 const htmlPath = path.join(REPO, "hosts/desktop/index.html");
-const html = fs.readFileSync(htmlPath, "utf8");
+const html = /* ADR 0016 P1（第 149 轮）：三语词典外移到 i18n_dict.js，断言读 index.html + 外置词典。 */
+readUiSource(REPO);
 const mainJs = fs.readFileSync(path.join(REPO, "hosts/desktop/main.js"), "utf8");
 const preloadJs = fs.readFileSync(path.join(REPO, "hosts/desktop/preload.js"), "utf8");
 const sessionsJs = fs.readFileSync(path.join(REPO, "hosts/desktop/sessions.js"), "utf8");

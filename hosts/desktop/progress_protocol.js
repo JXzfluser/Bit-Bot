@@ -175,6 +175,10 @@
         st.index = 0;
         st.lastPaths = [];
       }
+      /* 计数不能自相矛盾：产品工具是 Host 同步执行的，内核给的 total 只数了
+         一部分动作，实际 done 可能多于 total —— 界面就会出现「3/1」这种读不通的
+         进度。这里让 total 跟着 max(index) 走，读数永远 index ≤ total。 */
+      if (st.total > 0 && st.index > st.total) st.total = st.index;
       return st;
     }
 

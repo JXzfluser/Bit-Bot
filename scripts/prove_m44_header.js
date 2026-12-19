@@ -18,6 +18,7 @@
  */
 
 const fs = require("fs");
+const { readUiSource } = require("./lib_ui_source"); /* 第 151 轮：主脚本外移到 app_main.js 后，按界面源文本断言统一读合并源 */
 const path = require("path");
 
 const REPO = path.resolve(__dirname, "..");
@@ -27,7 +28,7 @@ const bad = (m, d) => { fail++; console.log("  ✗ " + m + (d ? " — " + String
 
 console.log("M44 header active-state proof");
 
-const html = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+const html = readUiSource(REPO);
 
 /* ---------- 1) .active 实心高亮（dead border-color 修复） ---------- */
 const activeBlock = html.match(/#header-actions button\.active \{([\s\S]*?)\}/);

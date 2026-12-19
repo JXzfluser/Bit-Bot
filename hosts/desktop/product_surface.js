@@ -2919,7 +2919,7 @@ function createProductSurface(repoRoot, opts = {}) {
     // Generate title if empty
     if (!title || !title.trim()) {
       const names = resolved.map(nameOf);
-      title = `Group · ${names[0]} + ${names[1]}`;
+      title = `${names[0]} + ${names[1]}`;
     }
     const finalTitle = title.trim();
     const setKey = resolved.slice().sort().join(",");
@@ -2975,7 +2975,7 @@ function createProductSurface(repoRoot, opts = {}) {
     };
   }
 
-  function roomTurn(room_id, text, now, message_id) {
+  function roomTurn(room_id, text, now, message_id, opts) {
     const rooms = requireWritableRooms();
     const room = rooms.rooms.find(r => r.id === room_id);
     if (!room) {
@@ -3123,6 +3123,16 @@ function createProductSurface(repoRoot, opts = {}) {
     // final_report.responders 才是结果。
     if (responder_policy === "bot_discretion" || responder_policy === "auto_route") {
       transcript_entry.responders_are_candidates = true;
+    }
+    /* 第 135 轮（第八轮走查 G-02）：卡片上的一键重写是系统动作，不是用户发的消息。
+       internal=true ⇒ 落成系统行（不带用户气泡），原文留在 internal_prompt 里可审计。 */
+    if (opts && opts.internal) {
+      const note = String(opts.note || "").trim() || "已请团队把上一步重写一次（自动重试）。";
+      transcript_entry.kind = "system";
+      transcript_entry.speaker = "host";
+      transcript_entry.internal_prompt = transcript_entry.text;
+      transcript_entry.internal = true;
+      transcript_entry.text = note;
     }
 
     return {
@@ -3792,7 +3802,7 @@ function createProductSurface(repoRoot, opts = {}) {
     if (rejected) {
       return {
         ok: false, error: "stage_rejected",
-        reason: "第 " + (Number(rejected.hop || 0) + 1) + " 棒（" + (rejected.name || rejected.bot_id || "?") +
+        reason: "第 " + (Number(rejected.hop || 0) + 1) + " 步（" + (rejected.name || rejected.bot_id || "?") +
           "）未通过验收：" + (rejected.reject_reason || "未通过验收") + " ⇒ 接力已停下，产物不落盘（不留半个状态）",
         rejected_bot: rejected.bot_id || "",
       };
@@ -4511,7 +4521,7 @@ function createProductSurface(repoRoot, opts = {}) {
          * ⇒ 没有契约时：一字不改地放行（不误伤普通短任务），只记一个 warn。
          */
         {
-          const verdict = roomOrchestrator.judgeStage({
+          let verdict = roomOrchestrator.judgeStage({
             text: res.text,
             contract: stageContract,
             dataRoot: DATA_ROOT,
@@ -4697,10 +4707,94 @@ function createProductSurface(repoRoot, opts = {}) {
             if (res.stage) res.stage.warn = res.error;
             res.text = "";
           }
+          /* Agency 质量闸文化：可修的验收失败先重试最多 2 次（合计 ≤3 次上场），
+             把契约失败原因塞回 prompt，整份重交；修不了再 rejected。 */
+          const retryable = {
+            too_many_items: 1, too_few_items: 1, missing_section: 1, empty_section: 1,
+            missing_content: 1, too_short: 1, claimed_items_mismatch: 1,
+            missing_handoff: 1, broken_urls: 1, too_few_urls: 1, too_few_unique_urls: 1,
+          };
+          let attemptsUsed = 1;
+          while (
+            !verdict.pass &&
+            retryable[String(verdict.code || "")] &&
+            attemptsUsed < 3
+          ) {
+            attemptsUsed += 1;
+            /* 第 133 轮（第七轮价值走查 P0-1）：重试要**换策略**，不再同一句话连撞 3 次。 */
+            const fixPrompt = (() => {
+              const code = String(verdict.code || "");
+              const why = String(verdict.reason || verdict.code || "未通过");
+              if (code === "missing_handoff") {
+                if (attemptsUsed === 2) {
+                  return String(prompt || "") +
+                    "\n\n【补交 2/3 · 只补收尾】正文已经写好，保留它不要重写。只在末尾另起一段补上：\n【交接】\n完成了：…\n证据在：…\n还缺：…（写清真正缺什么，不要写无）\n下一棒只做：…\n不要道歉，不要重问。";
+                }
+                return String(prompt || "") +
+                  "\n\n【补交 3/3 · 换个写法】先把最终产物完整写出，最后固定另起一段写：\n【交接】\n完成了：…\n证据在：…\n还缺：…\n下一棒只做：…\n只输出产物本身和这四行，不要再解释过程。";
+              }
+              if (attemptsUsed === 2) {
+                return String(prompt || "") +
+                  "\n\n【质量闸重试 2/3】上一份只差这一处：" + why +
+                  "。只改这一处，其余保持原样，整份重交；不要道歉，直接交产物。";
+              }
+              return String(prompt || "") +
+                "\n\n【质量闸重试 3/3 · 换个做法】上一份仍没过：" + why +
+                "。这版只交成品本身，按岗位【固定交付】逐项补齐，不要把过程说明当成交付；篇幅宁短勿空。";
+            })();
+            try {
+              if (roomRuntimeDeps && typeof roomRuntimeDeps.resetStageFetchBudget === "function") {
+                try { roomRuntimeDeps.resetStageFetchBudget(); } catch (_) {}
+              }
+              const scopeRetry = roomCancelScope();
+              registerTaskScope(taskSig, scopeRetry);
+              ctx.cancelPromise = scopeRetry.promise;
+              ctx.isCancelled = () => scopeRetry.isCancelled();
+              const outRetry = await withTimeout(
+                runResponderTurn(current.id, fixPrompt, ctx).finally(() => forgetRoomScope(scopeRetry)),
+                ctx.timeoutMs,
+                () => scopeRetry.cancel("timeout"),
+              );
+              const textRetry = String((outRetry && outRetry.text) || "");
+              budget.spend({ turns: 0, tokens: roomOrchestrator.estimateTokens(textRetry) });
+              res.text = textRetry;
+              res.ok = !!(outRetry && outRetry.ok !== false);
+              res.error = (outRetry && outRetry.error) || null;
+              res.error_hint = (outRetry && outRetry.error_hint) || "";
+              res.artifacts = (outRetry && outRetry.artifacts) || [];
+              res.retry_attempt = attemptsUsed;
+              verdict = roomOrchestrator.judgeStage({
+                text: res.text,
+                contract: stageContract,
+                dataRoot: DATA_ROOT,
+                roomTitle: room.title,
+                botName: current.name,
+              });
+              res.stage = verdict;
+              if (!verdict.pass && res.error && String(verdict.reason || "").indexOf("没有交出任何内容") >= 0) {
+                verdict.reason = String(res.error).slice(0, 240);
+                verdict.reason_from_error = true;
+              }
+            } catch (retryErr) {
+              res.ok = false;
+              res.error = String((retryErr && retryErr.message) || retryErr);
+              break;
+            }
+          }
+          if (attemptsUsed > 1) res.quality_gate_attempts = attemptsUsed;
+
           if (!verdict.pass) {
             res.ok = false;
             res.rejected = true;
             res.reject_reason = verdict.reason;
+            /* 第 133 轮（第七轮价值走查 P0-1）：判失败也保留已生成内容 ——
+               res.text 仍清空（汇报不算交付，不进产物），但把最后一份正文
+               存进 failed_draft，群里失败卡可展开查看/复制，不让用户 10 秒后什么都没有。 */
+            const draftNow = String(res.text || "").trim();
+            if (draftNow) {
+              res.failed_draft = draftNow.slice(0, 4000);
+              res.failed_draft_truncated = draftNow.length > 4000;
+            }
             /* 验收不通过时，失败原因默认被换成验收的那句话
                （「这一棒没有交出任何内容」）—— 那只说结果、不说原因。
                真 provider 实测：这一棒是被**调用预算**停下的（反复抓同一个
@@ -4715,6 +4809,26 @@ function createProductSurface(repoRoot, opts = {}) {
               verdict.reason_from_error = true;
             }
             res.text = ""; // 汇报不算交付：别让它进产物
+            /* Agency escalation：质量闸用尽（≤3）仍不过 ⇒ 升级给人，写清缺什么。
+               中途异常打断重试（attemptsUsed>1 且未跑满）也升级，避免静默卡死。 */
+            if (attemptsUsed >= 3 || (attemptsUsed > 1 && !!res.error && !retryable[String(verdict.code || "")])) {
+              res.escalated = true;
+              try {
+                appendRoomTranscript(room.id, {
+                  kind: "system",
+                  room_id: room.id,
+                  speaker: "system",
+                  text:
+                    "【升级给人】第 " + (hop + 1) + " 步「" + (res.name || "") +
+                    "」质量闸重试 " + attemptsUsed + "/3 仍未过：" +
+                    String(res.reject_reason || res.error || "未通过") +
+                    "。请你改契约/提示词，然后在群里回复一句再试。",
+                  at: new Date().toISOString(),
+                  escalated: true,
+                  hop,
+                });
+              } catch (_) { /* 升级行失败不挡主流程 */ }
+            }
           }
         }
         // 转录一行：和扇出路径同 schema（渲染层不变），只是多了 hop。
@@ -4749,7 +4863,19 @@ function createProductSurface(repoRoot, opts = {}) {
          * ⇒ 这里把同一份数据提前一行一行发出去：谁、多久、过没过。
          * 数据不新增一套来源，就是这一棒自己的 res/stage。 */
         try {
+          /* Agency QA Verdict：stage_done 带 attempt / code / evidence，
+             渲染层画 PASS/FAIL 卡（见 strategy/coordination/handoff-templates）。 */
           const st = res.stage || {};
+          const evidence = [];
+          if (res.delivered_path) evidence.push(String(res.delivered_path));
+          if (st.artifact && st.artifact.path) evidence.push(String(st.artifact.path));
+          if (Array.isArray(row.files)) {
+            for (const f of row.files) {
+              const p = String((f && (f.path || f.abs)) || "").trim();
+              if (p && evidence.indexOf(p) < 0) evidence.push(p);
+            }
+          }
+          const passed = !!(res.ok && st.pass !== false);
           appendRoomTranscript(room.id, {
             kind: "stage_done",
             room_id: room.id,
@@ -4759,9 +4885,20 @@ function createProductSurface(repoRoot, opts = {}) {
             hop,
             at,
             duration_ms: res.duration_ms,
-            pass: res.ok && st.pass !== false,
+            pass: passed,
+            attempt: Number(res.quality_gate_attempts || res.retry_attempt || 1) || 1,
+            max_attempts: 3,
+            code: String(st.code || (passed ? "pass" : "fail")).slice(0, 64),
             reason: st.reason || res.error || "",
+            evidence: evidence.slice(0, 6),
+            escalated: !!res.escalated,
             error_code: res.error ? String(res.error).slice(0, 120) : undefined,
+            /* 第 133 轮：收尾四行改为软约定后，把「正文保留、只缺收尾」如实带出来。 */
+            soft_handoff: st.soft_handoff || undefined,
+            warn: st.warn || undefined,
+            /* 第 133 轮：判失败也保留已生成内容，失败卡里可展开看/复制。 */
+            draft: res.failed_draft || undefined,
+            draft_truncated: res.failed_draft_truncated || undefined,
           });
         } catch (_) { /* 进度行写不下去不能影响主流程 */ }
         roomBoard.post(
@@ -5138,6 +5275,26 @@ function createProductSurface(repoRoot, opts = {}) {
           kind: "system", room_id: room.id, speaker: "system", text: notice.join("\n"), at,
         });
       }
+      /* Agency Phase Gate：机器棒次收口后显式等人闸，禁止静默当「已发表」。 */
+      try {
+        const passed = (final_report.stage_results || []).filter((s) => s && s.pass).length;
+        const totalS = (final_report.stage_results || []).length;
+        if (passed > 0 && !final_report.partial) {
+          appendRoomTranscript(room.id, {
+            kind: "system",
+            room_id: room.id,
+            speaker: "system",
+            phase_gate: true,
+            gate_result: "PENDING_HUMAN",
+            /* 只留「卡里没有的信息」：验收通过数、人闸在哪。
+               产物那一行汇报卡上已经有 —— 同一件事说两遍就是把群消息流撑长。 */
+            text:
+              "【阶段闸】机器链路完成（验收 " + passed + "/" + (totalS || passed) + "）。" +
+              "发表仍等人：打开公众号草稿箱核对后点发表；未授权前不要群发。",
+            at,
+          });
+        }
+      } catch (_) { /* 阶段闸行失败不挡主流程 */ }
       return {
         ok: true, mode: "host_orchestrate_room",
         returned: final_report.returned, total: final_report.total,
@@ -5999,6 +6156,22 @@ function createProductSurface(repoRoot, opts = {}) {
           kind: "system", room_id: room.id, speaker: "system", text: notice.join("\n"), at,
         });
       }
+      /* Agency Phase Gate（扇出路径）：有成功交付才贴人闸卡。 */
+      try {
+        if (final_report.returned > 0 && !final_report.skipped) {
+          appendRoomTranscript(room.id, {
+            kind: "system",
+            room_id: room.id,
+            speaker: "system",
+            phase_gate: true,
+            gate_result: "PENDING_HUMAN",
+            text:
+              "【阶段闸】机器链路完成（" + final_report.returned + "/" + final_report.total + " 棒有交件）。" +
+              "发表仍等人：草稿箱核对后点发表；未授权前不要群发。",
+            at,
+          });
+        }
+      } catch (_) { /* 阶段闸失败不挡 */ }
       return {
         ok: true, mode: "host_orchestrate_room", returned, total,
         partial: final_report.partial, final_report,

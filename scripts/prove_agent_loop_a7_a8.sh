@@ -7,21 +7,12 @@ cd "$ROOT"
 
 node "$ROOT/scripts/prove_agent_loop_a7_a8.js"
 
-MOON="${MOON:-}"
-if [[ -z "$MOON" ]]; then
-  if command -v moon >/dev/null 2>&1; then
-    MOON="$(command -v moon)"
-  elif [[ -x "${HOME}/.moon/bin/moon" ]]; then
-    MOON="${HOME}/.moon/bin/moon"
-  fi
-fi
-if [[ -z "$MOON" ]]; then
-  echo "FAIL moon=absent; cannot re-run A1-A6 (moon test -p runtime)"
-  exit 1
-fi
+. "$ROOT/scripts/moon_env.sh"
+bitbot_use_moon || { echo "FAIL moon=absent-or-too-old; cannot re-run A1-A6 (moon test -p runtime)"; exit 1; }
+MOON="$BITBOT_MOON_BIN"
 # moon 的模块解析偶尔在并发/半截缓存下报假错（见 scripts/lib/moon_build_locked.sh）：
 # 同一棵树上重跑就过。真测试错三次都错，所以这里只是摘掉竞态。
-export PATH="${HOME}/.moon/bin:${PATH}"
+
 source "$ROOT/scripts/lib/moon_build_locked.sh"
 moon_test_locked /tmp/a7a8_moon_test.log -p runtime
 echo "prove_agent_loop_a7_a8 done"

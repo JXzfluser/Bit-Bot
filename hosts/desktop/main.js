@@ -13,57 +13,12 @@ const {
   nativeTheme,
   Notification,
   clipboard,
-  session,
-  systemPreferences,
   screen,
 } = require("electron");
 const fs = require("fs");
 const path = require("path");
 const os = require("os");
-
-/* 主进程日志落文件（可选）：设 BITBOT_APP_LOG_FILE 时，console.* 同时写进那个文件。
- * 为什么需要它：门禁用 playwright 起 Electron 时，playwright 会把子进程的 stdout
- * 收走 —— 主进程说了什么，门外**一个字都看不到**。于是「用户发消息没反应」
- * 这类问题只能靠猜。⇒ 给它一个不依赖门禁的诊断通道:
- *   BITBOT_APP_LOG_FILE=/tmp/app.log electron hosts/desktop/main.js
- * 默认不开（不写盘、不改行为）。 */
-if (process.env.BITBOT_APP_LOG_FILE) {
-  const __logFile = process.env.BITBOT_APP_LOG_FILE;
-  const __origLog = console.log.bind(console);
-  const __origWarn = console.warn.bind(console);
-  const __origErr = console.error.bind(console);
-  const __tee = (fn) => (...args) => {
-    try {
-      fs.appendFileSync(__logFile, args.map((a) => (typeof a === "string" ? a : JSON.stringify(a))).join(" ") + "\n");
-    } catch (_) { /* 落盘失败不许影响主流程 */ }
-    fn(...args);
-  };
-  console.log = __tee(__origLog);
-  console.warn = __tee(__origWarn);
-  console.error = __tee(__origErr);
-}
-
-/* 主进程日志落文件（可选）：设 BITBOT_APP_LOG_FILE 时，console.* 同时写进那个文件。
- * 为什么需要它：门禁用 playwright 起 Electron 时，playwright 会把子进程的 stdout
- * 收走 —— 主进程说了什么，门外**一个字都看不到**。于是「用户发消息没反应」
- * 这类问题只能靠猜。⇒ 给它一个不依赖门禁的诊断通道:
- *   BITBOT_APP_LOG_FILE=/tmp/app.log electron hosts/desktop/main.js
- * 默认不开（不写盘、不改行为）。 */
-if (process.env.BITBOT_APP_LOG_FILE) {
-  const __logFile = process.env.BITBOT_APP_LOG_FILE;
-  const __origLog = console.log.bind(console);
-  const __origWarn = console.warn.bind(console);
-  const __origErr = console.error.bind(console);
-  const __tee = (fn) => (...args) => {
-    try {
-      fs.appendFileSync(__logFile, args.map((a) => (typeof a === "string" ? a : JSON.stringify(a))).join(" ") + "\n");
-    } catch (_) { /* 落盘失败不许影响主流程 */ }
-    fn(...args);
-  };
-  console.log = __tee(__origLog);
-  console.warn = __tee(__origWarn);
-  console.error = __tee(__origErr);
-}
+const net = require("net");
 
 /* 主进程日志落文件（可选）：设 BITBOT_APP_LOG_FILE 时，console.* 同时写进那个文件。
  * 为什么需要它：门禁用 playwright 起 Electron 时，playwright 会把子进程的 stdout
@@ -88,6 +43,12 @@ if (process.env.BITBOT_APP_LOG_FILE) {
 }
 const { spawn, execFile } = require("child_process");
 const { startBitBotBridge } = require("./bridge_server");
+const appProtocol = require("./app_protocol");
+const { menuLangOf, buildAppMenu } = require("./app_menu");
+const ipcDomains = require("./ipc");
+const mediaIpc = require("./ipc/media");
+const otaIpc = require("./ipc/ota");
+const accountIpc = require("./ipc/account");
 
 // A1-2 桥：回合广播 → 持久化事件（docs/events.md §5.2）。布局安全 require：
 // 开发态 ../shared/，Box 平铺包 ./shared/（与 event_mirror_ref 同一条手法）。
@@ -219,17 +180,14 @@ try { wxCard = require("../shared/wx_card"); } catch (_) { try { wxCard = requir
 const { buildDiscretionPrompt, parseDiscretionReply } = require("../shared/room_discretion");
 const { createRoomRuntime, roomSafeText: sharedRoomSafeText } = require("../shared/room_runtime");
 const { createRoomTurns } = require("../shared/room_turns");
-const { createArtifactIo } = require("../shared/artifact_io");
 const { dispatchRoomTurn } = require("../shared/room_dispatch");
-const agentActivity = require("../shared/agent_activity");
-const agentState = require("../shared/agent_state");
-const agentWorkspace = require("../shared/agent_workspace");
-const artifactGraph = require("../shared/artifact_graph");
-const pluginManifest = require("../shared/plugin_manifest");
-const taskDag = require("../shared/task_dag");
-const agentMemory = require("../shared/agent_memory");
-const llmBudget = require("../shared/llm_budget");
-const promptRegistry = require("../shared/prompt_registry");
+const assistantPack = require("../shared/assistant_pack");
+const { turnEvidenceFromResult } = require("../shared/turn_evidence");
+const { buildAssistantTurnPrefix } = require("../shared/assistant_turn_context");
+/* 第 140 轮（H-02）：只读 Shell 审批归类与白话摘要。规则与桌面端共用一份。 */
+const shellApprovalPlan = require("../shared/shell_approval_plan");
+/* 第 143 轮（I-03）：公众号工具的动作分级与白话审批摘要。 */
+const wechatApprovalPlan = require("../shared/wechat_approval_plan");
 const { resolveMachineId } = require("../shared/machine_identity");
 // KP-04 回合计时：唯一 schema/派生来自 hosts/shared/turn_latency.js；这里只负责
 // 「何时取时间戳」，公式绝不在此重算（与 measure 脚本、验收门同一份模块）。
@@ -267,9 +225,6 @@ try {
   }
 }
 
-// GP-99/100/101/102 — §8.3 secure secret input. The vault stores values on the
-// Host side only; the renderer sees a handle + `****last4`.
-const { createSecretVault, createSafeStorageProtector, inspectKeyStorage } = require("./secret_vault");
 // GP-103/104 — §8.4 untrusted marking is applied in the kernel (the fence text
 // is written by `continue_after_host_ffi`); the renderer loads the same grammar
 // from hosts/shared/untrusted_fence.js to render the badge.
@@ -367,30 +322,6 @@ try {
   p0 = require("../shared/p0_security");
 }
 
-let autoUpdater = null;
-try {
-  autoUpdater = require("electron-updater").autoUpdater;
-} catch (_e) {
-  autoUpdater = null;
-}
-
-/**
- * Whether this packaged app carries a baked github publish config (resources/
- * app-update.yml). If so, electron-updater already knows its feed (GitHub
- * Releases) with no env override. This lets us report OTA "feed_configured"
- * honestly instead of conflating it with the optional BITBOT_UPDATE_FEED_URL
- * self-host override.
- */
-function hasBakedGithubFeed() {
-  try {
-    if (!RESOURCES_PATH) return false;
-    const p = path.join(RESOURCES_PATH, "app-update.yml");
-    if (!fs.existsSync(p)) return false;
-    return /provider:\s*['"]?github/i.test(fs.readFileSync(p, "utf8"));
-  } catch (_) {
-    return false;
-  }
-}
 
 /** CN inbound HTTP server (钉钉/飞书/企微 callbacks). */
 let cnInbound = null;
@@ -487,6 +418,91 @@ const DATA_ROOT = resolveDataRoot({
   packaged: Boolean(app.isPackaged) && !IS_DEV_BUILD,
 });
 
+/* ── 第 138 轮（第八轮走查 G-08）：崩溃自恢复 ──────────────────────────
+ * run_state.json 在启动时写 running:true，正常退出在 before-quit 写 running:false；
+ * 进程被 GPU / Network service 崩溃或强杀打断时来不及写 → 下次启动看见 running:true
+ * 就知道「上次非正常退出」，渲染层据此提示「已恢复，刚才那轮中断，可续跑」。
+ * GPU / 网络子进程崩溃（Electron 会自动拉起子进程）时也会记一笔并通知页面。 */
+const RUN_STATE_PATH = path.join(DATA_ROOT, "desktop", "run_state.json");
+let recoveryInfo = null;
+function readRunState() {
+  try { const v = JSON.parse(fs.readFileSync(RUN_STATE_PATH, "utf8")); return v && typeof v === "object" ? v : {}; }
+  catch (_) { return {}; }
+}
+function writeRunState(patch) {
+  try {
+    const dir = path.dirname(RUN_STATE_PATH);
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+    const next = Object.assign(readRunState(), patch || {}, { updated_at: new Date().toISOString() });
+    fs.writeFileSync(RUN_STATE_PATH, JSON.stringify(next));
+    return next;
+  } catch (_) { return null; }
+}
+function pushRecoveryNotice(target, notice) {
+  try {
+    const list = target === "all" ? BrowserWindow.getAllWindows() : (mainWindow ? [mainWindow] : []);
+    for (const w of list) {
+      if (w && !w.isDestroyed() && w.webContents && !w.webContents.isDestroyed()) {
+        w.webContents.send("bitbot:recovery:notice", notice || {});
+      }
+    }
+  } catch (_) { /* 通知失败不影响恢复 */ }
+}
+function initCrashRecovery() {
+  const prev = readRunState();
+  const unclean = Boolean(prev && prev.running === true && Number(prev.pid) !== process.pid);
+  if (unclean) {
+    recoveryInfo = {
+      crashed: true,
+      at: String(prev.updated_at || ""),
+      reason: "unclean_exit",
+      active_room: String(prev.active_room || ""),
+      active_session: String(prev.active_session || ""),
+      child: prev.child_crash || null,
+    };
+    process.stdout.write(`[desktop] crash-recovery detected previous unclean exit at=${recoveryInfo.at}\n`);
+  }
+  writeRunState({
+    running: true,
+    pid: process.pid,
+    started_at: new Date().toISOString(),
+    child_crash: null,
+  });
+}
+function recordChildCrash(kind, details) {
+  const d = details && typeof details === "object" ? details : {};
+  const rec = {
+    kind: String(kind || ""),
+    type: String(d.type || ""),
+    reason: String(d.reason || ""),
+    exitCode: d.exitCode != null ? Number(d.exitCode) : null,
+    at: new Date().toISOString(),
+  };
+  writeRunState({ child_crash: rec });
+  if (!recoveryInfo) recoveryInfo = { crashed: true, at: rec.at, reason: rec.kind + ":" + rec.reason, active_room: "", active_session: "", child: rec };
+  else recoveryInfo = Object.assign({}, recoveryInfo, { child: rec });
+  process.stdout.write(`[desktop] child-process-gone kind=${rec.kind} type=${rec.type} reason=${rec.reason} exit=${rec.exitCode}\n`);
+  pushRecoveryNotice("all", { kind: "child_recovered", child: rec });
+}
+app.on("child-process-gone", (_ev, details) => recordChildCrash("child", details));
+app.on("render-process-gone", (_ev, _wc, details) => {
+  recordChildCrash("renderer", details);
+  try {
+    if (mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents) {
+      mainWindow.webContents.reload();
+    }
+  } catch (_) { /* reload 失败下次手动打开仍会看到崩溃提示 */ }
+});
+ipcMain.handle("bitbot:recovery:take", async () => recoveryInfo || { crashed: false });
+ipcMain.handle("bitbot:recovery:dismiss", async () => { recoveryInfo = null; return { ok: true }; });
+ipcMain.on("bitbot:recovery:markActive", (_e, payload) => {
+  const p = payload && typeof payload === "object" ? payload : {};
+  writeRunState({
+    active_room: String(p.active_room || ""),
+    active_session: String(p.active_session || ""),
+  });
+});
+
 /** The root the host modules work from. In dev it IS the source tree.
  *  A packaged install has no source tree, but those modules read `repoRoot` as
  *  "the directory whose `data/` holds the user data" — for a packaged app that
@@ -560,66 +576,6 @@ if (!SRC_ROOT && !KERNEL_BIN) {
   } catch (_) { /* headless */ }
 }
 
-/** Last OTA check result — honest residual until feed + packaged app. */
-const otaState = {
-  last_check: null,
-  last_result: null,
-  update_available: false,
-  update_downloaded: false,
-  error: null,
-};
-
-/**
- * GP-77: persist install + OTA state so the shared Host (`update_status` kind)
- * reads the real values even from the CLI process. Read-only for the Computer
- * stores — app updates never touch data/desktop/computer.json or data/box.
- */
-function persistAppInstallState() {
-  try {
-    const dir = path.join(DATA_ROOT, "desktop");
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(
-      path.join(dir, "app-install.json"),
-      JSON.stringify(
-        {
-          version: app.getVersion ? app.getVersion() : null,
-          packaged: app.isPackaged,
-          updater_loaded: Boolean(autoUpdater),
-          at: new Date().toISOString(),
-        },
-        null,
-        2,
-      ),
-    );
-  } catch (_) { /* dev-run without write perms: update_status reports null */ }
-}
-function persistOtaState() {
-  try {
-    const dir = path.join(DATA_ROOT, "desktop");
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(
-      path.join(dir, "ota-state.json"),
-      JSON.stringify(
-        {
-          last_check: otaState.last_check,
-          last_result: otaState.last_result,
-          update_available: otaState.update_available,
-          update_downloaded: otaState.update_downloaded,
-          error: otaState.error,
-        },
-        null,
-        2,
-      ),
-    );
-  } catch (_) { /* same */ }
-}
-if (autoUpdater) {
-  autoUpdater.on("update-downloaded", (info) => {
-    otaState.update_downloaded = true;
-    otaState.last_result = { version: (info && info.version) || null };
-    persistOtaState();
-  });
-}
 
 /* 密钥文件的位置：开发时就在 hosts/desktop/.env.local（历史布局），装机后
  * 必须是 userData —— app.asar 是只读的，__dirname 在包里指向 asar 内部，
@@ -646,11 +602,9 @@ const DESKTOP_ENV_LOCAL = String(process.env.BITBOT_ENV_LOCAL || "").trim()
     ? path.join(USER_DATA_DIR, ".env.local")
     : path.join(__dirname, ".env.local");
 /* 凭证白名单、掩码、落盘都在共享层；桌面只是决定"写哪个文件"。 */
-const { ALLOWED_SECRET_KEYS, SECRET_STATUS_KEYS, maskSecret, createEnvLocalStore } = require("../shared/env_local");
-const { cnChannelGate, buildCnChannels } = require("../shared/cn_channels");
+const { ALLOWED_SECRET_KEYS, createEnvLocalStore } = require("../shared/env_local");
 
 /** GP-185: parsing lives in hosts/shared/host_env.js (one copy for every host). */
-
 
 /**
  * Load hosts/desktop/.env.local then repo .env.local (never commit secrets).
@@ -762,6 +716,64 @@ function setTurnActivity(delta) {
 }
 const approvalGate = createApprovalGate();
 let liveLoopApproval = null;
+/* 第 140 轮（H-02）：用户点过「只读命令本次会话都允许」的会话。
+   只活在本次桌面进程里（重启要重新授权）；只影响归类为只读的 Shell，
+   可写命令永远不会走这条捷径。 */
+const sessionReadonlyGrants = new Map();
+function sessionReadonlyGranted(sessionId) {
+  const sid = String(sessionId || "");
+  if (!sid) return false;
+  if (!sessionReadonlyGrants.has(sid)) return false;
+  sessionReadonlyGrants.set(sid, Date.now());
+  return true;
+}
+function grantSessionReadonly(sessionId) {
+  const sid = String(sessionId || "");
+  if (!sid) return false;
+  sessionReadonlyGrants.set(sid, Date.now());
+  if (sessionReadonlyGrants.size > 200) {
+    const oldest = sessionReadonlyGrants.keys().next().value;
+    if (oldest != null) sessionReadonlyGrants.delete(oldest);
+  }
+  return true;
+}
+
+/* 第 143 轮（I-03）：公众号工具的用户授权。
+   - 仅这一次：记住这个 turnId，同轮剩下的公众号动作不再逐条问（群发除外）；
+   - 本次会话允许：同时记住 sessionId，后续轮次也不再问（群发仍然每次问）。
+   只存在于当前桌面进程内存里，重启即失效。 */
+const wechatTurnGrants = new Set();
+const wechatSessionGrants = new Map();
+function wechatGrantForTurn(turnId) {
+  const tid = String(turnId || "");
+  return !!tid && wechatTurnGrants.has(tid);
+}
+function wechatGrantForSession(sessionId) {
+  const sid = String(sessionId || "");
+  if (!sid || !wechatSessionGrants.has(sid)) return false;
+  wechatSessionGrants.set(sid, Date.now());
+  return true;
+}
+function grantWechatTurn(turnId) {
+  const tid = String(turnId || "");
+  if (!tid) return false;
+  wechatTurnGrants.add(tid);
+  if (wechatTurnGrants.size > 200) {
+    const oldest = wechatTurnGrants.values().next().value;
+    if (oldest != null) wechatTurnGrants.delete(oldest);
+  }
+  return true;
+}
+function grantWechatSession(sessionId) {
+  const sid = String(sessionId || "");
+  if (!sid) return false;
+  wechatSessionGrants.set(sid, Date.now());
+  if (wechatSessionGrants.size > 200) {
+    const oldest = wechatSessionGrants.keys().next().value;
+    if (oldest != null) wechatSessionGrants.delete(oldest);
+  }
+  return true;
+}
 const sessions = getSessionStore(REPO_ROOT, { dataRoot: DATA_ROOT });
 const ffi = createHostFfi(REPO_ROOT, { dataRoot: DATA_ROOT, kernelBin: KERNEL_BIN });
 /* 名下的日程要真跑，就必须在这个进程里跑 —— 只有这里拿着模型凭证。
@@ -800,213 +812,12 @@ function turnBotIdForSession(sessionId, requestedBotId) {
   });
 }
 
-/* ===== GitHub · 本机 gh 连接面 ==========================================
- * 账号认证交给 GitHub CLI 自己（钥匙串里已经有登录态），这里只做三件
- * 产品动作：读状态 / 列仓库 / 在选中的仓库提 issue。**不读 token、不落 token**，
- * 也不把 `gh auth token` 的输出带进渲染层。gh 找不到或没登录都如实回错。 */
-const GH_CANDIDATES = [
-  process.env.BITBOT_GH_BIN,
-  "/opt/homebrew/bin/gh",
-  "/usr/local/bin/gh",
-].concat(process.platform === "win32" ? ["gh.exe"] : ["gh"]);
-function resolveGhBin() {
-  for (const c of GH_CANDIDATES) {
-    if (!c) continue;
-    try {
-      if (c === "gh" || c === "gh.exe") return c;
-      if (fs.existsSync(c)) return c;
-    } catch (_) { /* next */ }
-  }
-  return "";
-}
-function ghExec(args, opts) {
-  const bin = resolveGhBin();
-  if (!bin) return Promise.resolve({ ok: false, error: "gh_not_found", hint: "安装 GitHub CLI：brew install gh" });
-  return new Promise((resolve) => {
-    execFile(bin, args, {
-      cwd: REPO_ROOT,
-      timeout: (opts && opts.timeout) || 30000,
-      maxBuffer: 8 * 1024 * 1024,
-      env: { ...process.env, GH_PROMPT_DISABLED: "1", GH_NO_UPDATE_NOTIFIER: "1" },
-    }, (err, stdout, stderr) => {
-      if (err) {
-        const detail = String(stderr || stdout || err.message || "").trim();
-        resolve({ ok: false, error: "gh_failed", detail: detail.slice(0, 1200) });
-        return;
-      }
-      resolve({ ok: true, stdout: String(stdout || ""), stderr: String(stderr || "") });
-    });
-  });
-}
-async function githubStatus() {
-  const bin = resolveGhBin();
-  if (!bin) return { ok: false, error: "gh_not_found", hint: "安装 GitHub CLI：brew install gh" };
-  const r = await ghExec(["auth", "status", "--json", "hosts"], { timeout: 15000 });
-  if (!r.ok) return { ok: false, error: r.error, detail: r.detail || "GitHub 未登录", hint: "在终端运行 gh auth login" };
-  let hosts = {};
-  try { hosts = (JSON.parse(r.stdout || "{}").hosts) || {}; } catch (_) { hosts = {}; }
-  const list = hosts["github.com"] || [];
-  const active = list.find((x) => x && x.active) || list[0] || null;
-  return {
-    ok: true,
-    connected: Boolean(active),
-    login: active ? String(active.login || "") : "",
-    scopes: active ? String(active.scopes || "") : "",
-    account_count: list.length,
-    gh_bin: bin,
-  };
-}
-async function githubRepos(payload) {
-  const limit = Math.max(1, Math.min(200, Number((payload && payload.limit) || 100)));
-  const r = await ghExec([
-    "repo", "list", "--limit", String(limit),
-    "--json", "nameWithOwner,description,visibility,updatedAt,primaryLanguage",
-  ]);
-  if (!r.ok) return { ok: false, error: r.error, detail: r.detail || "" };
-  let repos = [];
-  try { repos = JSON.parse(r.stdout || "[]"); } catch (_) { repos = []; }
-  if (!Array.isArray(repos)) repos = [];
-  return { ok: true, repos };
-}
+/* IPC 域 github → hosts/desktop/ipc/github.js（第 156 轮抽出） */
 
-function devTeamMembers() {
-  // 软件开发模板的默认四人组：需求 / 设计 / 开发 / 评审。
-  // 先找 teammate（同一次会话里刚建的），再找同名 Bot；不再用短名猜人。
-  const wanted = ["需求", "设计", "开发", "评审"];
-  let teammates = [];
-  try {
-    const p = path.join(DATA_ROOT, "agents", "teammates.json");
-    if (fs.existsSync(p)) {
-      const parsed = JSON.parse(fs.readFileSync(p, "utf8"));
-      if (Array.isArray(parsed)) teammates = parsed;
-    }
-  } catch (_) { teammates = []; }
-  let bots = [];
-  try { bots = (surface.loadBots().bots || []); } catch (_) { bots = []; }
-  const out = [];
-  for (const name of wanted) {
-    const t = teammates.find((x) => x && String(x.name || "") === name);
-    if (t && t.id) { out.push(String(t.id)); continue; }
-    const b = bots.find((x) => x && String(x.name || "") === name);
-    if (b && b.id) out.push(String(b.id));
-  }
-  return out;
-}
-
-async function githubCreatePR(payload) {
-  const repo = String((payload && payload.repo) || "").trim();
-  const head = String((payload && payload.head) || "").trim();
-  const base = String((payload && payload.base) || "main").trim();
-  const title = String((payload && payload.title) || "").trim().slice(0, 240);
-  const body = String((payload && payload.body) || "");
-  if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo)) {
-    return { ok: false, error: "bad_repo", detail: "仓库格式应为 owner/name" };
-  }
-  if (!head) return { ok: false, error: "head_required", detail: "请填写已推送到远端的源分支" };
-  if (!title) return { ok: false, error: "title_required" };
-  const r = await ghExec([
-    "pr", "create", "--repo", repo,
-    "--head", head, "--base", base,
-    "--title", title,
-    "--body", body || "（未填写描述）",
-  ], { timeout: 60000 });
-  if (!r.ok) return { ok: false, error: r.error, detail: r.detail || "" };
-  const url = (r.stdout.match(/https:\/\/github\.com\/\S+\/pull\/\d+/) || [""])[0];
-  return { ok: true, url, number: (url.match(/\/pull\/(\d+)/) || [])[1] || "", repo, head, base };
-}
-
-async function githubCreateIssue(payload) {  const repo = String((payload && payload.repo) || "").trim();
-  const title = String((payload && payload.title) || "").trim().slice(0, 240);
-  const body = String((payload && payload.body) || "");
-  if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo)) {
-    return { ok: false, error: "bad_repo", detail: "仓库格式应为 owner/name" };
-  }
-  if (!title) return { ok: false, error: "title_required" };
-  const r = await ghExec([
-    "issue", "create", "--repo", repo,
-    "--title", title,
-    "--body", body || "（未填写描述）",
-  ], { timeout: 45000 });
-  if (!r.ok) return { ok: false, error: r.error, detail: r.detail || "" };
-  const url = (r.stdout.match(/https:\/\/github\.com\/\S+\/issues\/\d+/) || [""])[0];
-  const number = (url.match(/\/issues\/(\d+)/) || [])[1] || "";
-  let group = null;
-  let group_error = "";
-  if (payload && payload.autoGroup !== false) {
-    const members = devTeamMembers();
-    const groupTitle = `${repo}#${number || ""} ${title}`.trim().slice(0, 80);
-    if (members.length >= 2) {
-      try {
-        const created = surface.roomCreate(members.join(","), groupTitle, {
-          origin: { kind: "github_issue", repo, issue: number ? Number(number) : null, url },
-        });
-        if (created && created.ok) {
-          group = created.room || null;
-          broadcastRoomsChanged();
-        } else {
-          group_error = String((created && created.error) || "room_create_failed");
-        }
-      } catch (err) {
-        group_error = String((err && err.message) || err);
-      }
-    } else {
-      group_error = "dev_team_members_not_found";
-    }
-  }
-  return { ok: true, url, number, repo, group, group_error };
-}
-
-/**
- * GP-99/100/101/102 — Host-owned secret vault (§8.3).
- *
- * R-A3-6h（关掉「vault 密钥明文躺在磁盘上」这条残留）：密钥改由 OS 钥匙串保护
- * （Electron `safeStorage`，底层 macOS Keychain / Windows DPAPI / Linux libsecret），
- * 磁盘上只留 `vault.key.protected`；旧的明文 `vault.key` 在首次加载时被迁移并删除。
- *
- * 为什么是**惰性**创建而不是在这里直接构造：`safeStorage.isEncryptionAvailable()`
- * 在 app ready 之前一律回 false（Electron 文档写明）。模块顶层构造会拿到一个
- * 「永远不可用」的 protector —— 那不只是接了个摆设，更坏的是首启会在 ready 之前
- * 先生成明文 `vault.key`，之后再也走不到迁移分支，等于把这笔债永久钉死。
- *
- * 三个调用点（submit / vault / remove）全都在 IPC handler 里，而 handler 只可能在
- * app ready 之后被调用，所以惰性初始化不会漏掉任何一次真实使用；纯 Node 环境
- * （门禁、CLI）拿不到 electron，protector 为 null，行为与历史完全一致。
- */
-let secretVaultInstance = null;
-let secretVaultProtector = null;
-function resolveVaultProtector() {
-  // **只缓存「可用」的那一个**。`createSafeStorageProtector` 在构造时就把
-  // `available` 定死了，而 `isEncryptionAvailable()` 在 app ready 之前恒 false ——
-  // 如果这里把「不可用」也缓存下来，之后即使 ready 了也永远拿不回钥匙串，
-  // 整台机器就永久退化成明文 `vault.key`（正是本注释上一段警告的那笔债）。
-  // 所以：不可用就下次再问。
-  if (secretVaultProtector && secretVaultProtector.available === true) return secretVaultProtector;
-  try {
-    // 放进 try：打包漏带 electron、或被 ELECTRON_RUN_AS_NODE 拉到纯 Node 模式时，
-    // require 会抛 —— 那时必须干净地回落明文路径，而不是让整个 app 起不来。
-    const electron = require("electron");
-    secretVaultProtector =
-      electron && electron.safeStorage ? createSafeStorageProtector(electron.safeStorage) : null;
-  } catch (_e) {
-    secretVaultProtector = null;
-  }
-  return secretVaultProtector;
-}
-function secretVault() {
-  if (!secretVaultInstance) {
-    secretVaultInstance = createSecretVault(REPO_ROOT, {
-      dataRoot: DATA_ROOT,
-      protector: resolveVaultProtector(),
-    });
-  }
-  return secretVaultInstance;
-}
 const secretProtocol = require("./secret_protocol");
-const { computePrivacyStatus } = require(path.join(
-  fs.existsSync(path.join(__dirname, "shared", "privacy_status.js"))
-    ? path.join(__dirname, "shared", "privacy_status.js")
-    : path.join(__dirname, "..", "shared", "privacy_status.js"),
-));
+/* 第 158 轮：vault 保护器随 secrets 域下沉（hosts/desktop/ipc/secrets.js），
+   中转 vault（relayVaultNow）复用同一惰性入口。 */
+const { resolveVaultProtector } = require("./ipc/secrets");
 
 let mainWindow = null;
 let tray = null;
@@ -1178,9 +989,12 @@ function readDaemonStatus() {
   };
 }
 
-function ensureRoutineDaemon() {
-  if (!DAEMON_AUTOSTART) {
-    return { ok: false, skipped: true, reason: "BITBOT_ROUTINE_DAEMON_AUTOSTART=0" };
+function ensureRoutineDaemon(opts) {
+  /* 第 137 轮（G-07）：一键开启必须真的能开。DAEMON_AUTOSTART 只管开机自动拉；
+     人手点「一键开启」时走 manual:true，不受自动启动开关拦。 */
+  const manual = !!(opts && opts.manual);
+  if (!DAEMON_AUTOSTART && !manual) {
+    return { ok: false, skipped: true, error_code: "autostart_off", reason: "BITBOT_ROUTINE_DAEMON_AUTOSTART=0", technical_detail: "BITBOT_ROUTINE_DAEMON_AUTOSTART=0" };
   }
   if (routineDaemonChild && !routineDaemonChild.killed) {
     return {
@@ -1196,6 +1010,7 @@ function ensureRoutineDaemon() {
   if (!REPO_ROOT) {
     return {
       ok: false,
+      error_code: "repo_root_unavailable",
       error: "repo_root_unavailable",
       note: "installed layout: no scripts/ to run; desktop in-process sweep takes over",
       fallback: "desktop_sweep",
@@ -1204,6 +1019,7 @@ function ensureRoutineDaemon() {
   if (process.platform === "win32") {
     return {
       ok: false,
+      error_code: "daemon_script_needs_bash",
       error: "daemon_script_needs_bash",
       note: "no /bin/bash on Windows; desktop in-process sweep takes over",
       fallback: "desktop_sweep",
@@ -1211,7 +1027,7 @@ function ensureRoutineDaemon() {
   }
   const script = path.join(REPO_ROOT, "scripts", "host_routine_daemon.sh");
   if (!fs.existsSync(script)) {
-    return { ok: false, error: "missing scripts/host_routine_daemon.sh" };
+    return { ok: false, error_code: "missing_daemon_script", error: "missing scripts/host_routine_daemon.sh" };
   }
   const interval = String(process.env.BITBOT_ROUTINE_INTERVAL_MS || "60000");
   try {
@@ -1263,6 +1079,7 @@ function ensureRoutineDaemon() {
   } catch (err) {
     return {
       ok: false,
+      error_code: "spawn_failed",
       error: String(err && err.message ? err.message : err),
       pretend_daemon: false,
     };
@@ -1421,6 +1238,7 @@ async function runSmokeTurnAndExit() {
       machineKind: "desktop",
       channel: "",
       approved: process.env.BITBOT_DESKTOP_SMOKE_APPROVED === "1",
+      botId: process.env.BITBOT_DESKTOP_SMOKE_BOT || "",
     });
     const evidence = {
       mode: "desktop_electron_smoke_turn",
@@ -1640,107 +1458,7 @@ function requestQuit() {
   app.quit();
 }
 
-/* ---------------- 麦克风 / 媒体权限（NotAllowedError 的三层成因） ----------
- * 症状：点麦克风立刻收到 NotAllowedError，渲染端只能打出「麦克风被拒绝」。
- * 这不是渲染端的问题，缺任何一层都还是拒：
- *   1. 会话层 —— Electron 默认不替页面回答 media 权限请求，必须装
- *      setPermissionRequestHandler + setPermissionCheckHandler，否则
- *      getUserMedia 直接失败；
- *   2. 系统层 —— macOS 的 TCC 只有 askForMediaAccess('microphone') 才会真正
- *      弹授权框。用户以前点过「不允许」时状态就是 'denied'，代码再问也不会
- *      再弹，只能引导去系统设置改；
- *   3. 打包层 —— 壳的 Info.plist 必须有 NSMicrophoneUsageDescription（见
- *      package.json build.mac.extendInfo），否则系统静默拒绝。
- * 这里只放行白名单里的权限，其余一律拒：不把 handler 写成恒 true。 */
-const ALLOWED_PERMISSIONS = new Set([
-  "media",                    // getUserMedia({audio:true})
-  "display-capture",          // 电脑操作面板的屏幕共享
-  "notifications",
-  "clipboard-sanitized-write",
-  "fullscreen",
-  "pointerLock",
-]);
-
-function logPerm(line) {
-  try { process.stdout.write("[perm] " + line + "\n"); } catch (_) { /* no-op */ }
-}
-
-function installMediaPermissionPolicy() {
-  try {
-    const ses = session.defaultSession;
-    ses.setPermissionRequestHandler((_wc, permission, callback, details) => {
-      const mediaTypes = (details && details.mediaTypes) || [];
-      const known = ALLOWED_PERMISSIONS.has(permission);
-      const ok = known && (permission !== "media" || mediaTypes.length === 0 ||
-        mediaTypes.includes("audio"));
-      logPerm("request " + permission + " media=" + JSON.stringify(mediaTypes) +
-        " -> " + (ok ? "allow" : "deny"));
-      callback(ok);
-    });
-    ses.setPermissionCheckHandler((_wc, permission, _origin, details) => {
-      if (!ALLOWED_PERMISSIONS.has(permission)) return false;
-      if (permission !== "media") return true;
-      const t = String((details && details.mediaType) || "");
-      return t === "" || t === "audio" || t === "unknown";
-    });
-    logPerm("policy installed（白名单 " + ALLOWED_PERMISSIONS.size + " 项）");
-  } catch (e) {
-    logPerm("policy install failed: " + (e && e.message));
-  }
-}
-
-/* 返回 TCC 的真实状态；只有 not-determined 时才弹系统授权框。
- * 'denied' 不再追问 —— 追问不会弹，只会让用户以为按钮坏了。 */
-async function ensureMicrophoneAccess() {
-  const platform = process.platform;
-  if (platform !== "darwin") return { status: "not-required", platform, canPrompt: false };
-  let status = "unknown";
-  try {
-    status = systemPreferences.getMediaAccessStatus("microphone");
-    if (status === "not-determined") {
-      const granted = await systemPreferences.askForMediaAccess("microphone");
-      status = granted ? "granted" : "denied";
-      logPerm("askForMediaAccess -> " + status);
-    } else {
-      logPerm("microphone status=" + status);
-    }
-  } catch (e) {
-    logPerm("getMediaAccessStatus failed: " + (e && e.message));
-    return { status: "unknown", platform, canPrompt: false, error: String(e && e.message) };
-  }
-  /* canPrompt 的语义要窄：只有 not-determined 才可能弹出系统授权框。
-     denied / restricted 再问也不会弹，渲染端的指引必须是「去系统设置」。 */
-  return {
-    status,
-    platform,
-    canPrompt: status === "not-determined",
-    needsSettings: status === "denied" || status === "restricted",
-  };
-}
-
-function openMicSettingsPane() {
-  try {
-    shell.openExternal("x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone");
-    return { ok: true };
-  } catch (e) {
-    return { ok: false, error: String(e && e.message) };
-  }
-}
-
-/* 阶段 3：preload 拿运行时配置的唯一通道（同步，因为要在 exposeInMainWorld 之前
-   就决定这个窗口走 HTTP 还是 IPC）。只回这两项，token 不出主进程→preload。 */
-ipcMain.on("bitbot:runtime:config", (event) => {
-  event.returnValue = {
-    url: String(process.env.BITBOT_RUNTIME_URL || ""),
-    token: String(process.env.BITBOT_RUNTIME_TOKEN || ""),
-  };
-});
-
-ipcMain.handle("bitbot:media:mic", async () => {
-  const r = await ensureMicrophoneAccess();
-  return { ok: r.status === "granted" || r.status === "not-required", ...r };
-});
-ipcMain.handle("bitbot:media:micSettings", async () => openMicSettingsPane());
+/* IPC 域 media（运行时配置 / 麦克风权限）→ hosts/desktop/ipc/media.js（第 157 轮抽出） */
 
 function createWindow() {
   // The v16 design is drawn at 1440×900. Start the real client at that
@@ -1752,7 +1470,7 @@ function createWindow() {
     height: Math.min(900, work.height),
     minWidth: 480,
     minHeight: 420,
-    title: "Bit Bot Desktop",
+    title: "Bit Bot",
     icon: path.join(__dirname, "build", "icon.png"),
     // Grok-parity chrome: no native title bar; traffic lights float inset over
     // the top strip (the in-app header stays as the drag region).
@@ -1765,11 +1483,11 @@ function createWindow() {
        和侧栏那行标题（也是 44 高）同一条基准线。
        CSS 那边按这里的数值预留 `#app-rail` 的顶部安全带（见 ui_chrome.css），
        两边任一处改了另一个就得跟着改，所以数值只写这里 + 那条 padding。 */
-    /* 用户二次口径：三个窗口按钮还要更靠左、更紧凑，并且和左侧对齐。
-       x 收到 8：灯组左缘贴到左栏图标线；y 保持 15：灯心 22 与 44px 顶栏
-       （侧栏标题 / 会话标题同一行）的垂直中线对齐。灯距是 macOS 固定的，
-       Electron 只能移动整组，不能单独压缩。 */
-    trafficLightPosition: { x: 8, y: 15 },
+    /* 第 117 轮：左栏加宽到 64px（见 ui_ref_shell.css --ref-rail-w），
+       三个交通灯按 macOS 固定组宽约 52px 居中放进这一列：x=6 ⇒ 6..58，
+       组心 32 = 64px 栏心，和下方品牌块/导航图标同一条中线。
+       y 保持 15：灯底 29，比品牌块顶 38 留 9px 空气。 */
+    trafficLightPosition: { x: 6, y: 15 },
     /* macOS：窗口未聚焦时，第一次点击只激活窗口，不会传给页面 ——
        用户会看到“点了没反应，第二次才行”。侧栏、搜索、加号都受这个影响。
        打开 acceptFirstMouse 后，第一次点击直接落到按钮上。 */
@@ -1782,10 +1500,8 @@ function createWindow() {
       sandbox: true,
     },
   });
-  /* Product priority: the full-featured desktop page is the default. The
-     v17 design surface is opt-in only, until it catches up on real features. */
-  const surfaceFile = process.env.BITBOT_SURFACE === "1" ? "surface.html" : "index.html";
-  win.loadFile(path.join(__dirname, surfaceFile));
+  /* v17 旧设计壳 surface.* 已退役（第 153 轮清理），只保留完整功能页。 */
+  win.loadURL(appProtocol.urlFor("index.html"));
   // The window chrome name is the product name set here — the renderer's
   // <title> ("Bit Bot 桌面版") is a document label, not a title-bar owner.
   // Without this, Chromium's page-title-updated overwrite made win.title()
@@ -1926,32 +1642,9 @@ const links = createLinkOpen({
   },
 });
 
-ipcMain.handle("bitbot:links:open", async (_e, payload) => {
-  const p = payload || {};
-  return links.open(p.url, { source: p.source || "renderer-link", sessionId: p.sessionId });
-});
+/* IPC 域 links（links:open / links:auditPath）→ hosts/desktop/ipc/links.js（第 159 轮抽出；实例留本文件） */
 
-ipcMain.handle("bitbot:links:auditPath", async () => ({ ok: true, path: links.auditPath }));
-
-/* 公众号贴图：模板渲染成 PNG。
- * 走离屏 BrowserWindow 而不是 node-canvas —— 中文换行、字距、字体回退都由
- * 浏览器排版决定，和界面上看到的一致；换台机器也不会因为缺字体跑版。 */
-ipcMain.handle("bitbot:card:render", async (_e, payload) => {
-  let renderer = null;
-  try { renderer = require("../shared/wx_card_render"); } catch (_) {
-    try { renderer = require("./shared/wx_card_render"); } catch (_e) { renderer = null; }
-  }
-  if (!renderer) return { ok: false, error: "card_renderer_missing" };
-  const spec = payload && payload.spec ? payload.spec : payload || {};
-  const rawName = String((payload && payload.name) || "").trim();
-  const safe = rawName
-    ? rawName.replace(/[^\w\u4e00-\u9fff-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60)
-    : "";
-  const dir = path.join(DATA_ROOT, "wechat-mp", "cards");
-  const kind = String((spec && spec.kind) || "cover");
-  const file = path.join(dir, (safe || kind + "-" + Date.now()) + ".png");
-  return renderer.renderCardToFile(spec, file);
-});
+/* IPC 域 artifacts（card:render）→ hosts/desktop/ipc/artifacts.js（第 159 轮抽出） */
 
 ipcMain.handle("bitbot:sessions:list", async () => sessions.list());
 
@@ -1959,8 +1652,8 @@ ipcMain.handle("bitbot:sessions:list", async () => sessions.list());
 ipcMain.handle("bitbot:surface:read", async (_e, name) =>
   surfaceReadForPeer(String(name || "").trim(), _e && _e.sender));
 ipcMain.handle("bitbot:sessions:get", async (_e, id) => sessions.get(id));
-ipcMain.handle("bitbot:sessions:create", async (_e, title) => {
-  const r = sessions.create(title);
+ipcMain.handle("bitbot:sessions:create", async (_e, title, opts) => {
+  const r = sessions.create(title, opts || null);
   broadcastSurface("sessions", sessions.list());
   return r;
 });
@@ -1976,6 +1669,33 @@ ipcMain.handle("bitbot:sessions:append", async (_e, id, messages) => {
         text: String(m.text || ""),
         ...(m.secret_handle ? { secret_handle: String(m.secret_handle) } : {}),
         ...(m.reply_to ? { reply_to: String(m.reply_to) } : {}),
+        ...(m.evidence && typeof m.evidence === "object" && Array.isArray(m.evidence.items)
+          ? {
+              evidence: {
+                items: m.evidence.items.slice(0, 24).filter((it) => it && typeof it === "object").map((it) => ({
+                  kind: String(it.kind || "other").slice(0, 40),
+                  ok: it.ok !== false,
+                  detail: String(it.detail || "").slice(0, 160),
+                })),
+              },
+            }
+          : {}),
+        ...(m.error_code ? { error_code: String(m.error_code).slice(0, 60) } : {}),
+        ...(m.technical_detail ? { technical_detail: String(m.technical_detail).slice(0, 1200) } : {}),
+        ...(m.retryable === true ? { retryable: true } : {}),
+        ...(m.host_notice === true ? { host_notice: true } : {}),
+        ...(Array.isArray(m.progress_steps) && m.progress_steps.length
+          ? {
+              progress_steps: m.progress_steps.slice(0, 24).filter((st) => st && typeof st === "object").map((st) => ({
+                index: Number(st.index) || 0,
+                category: String(st.category || "").slice(0, 40),
+                label_key: String(st.label_key || "").slice(0, 40),
+                ok: st.ok !== false,
+                awaiting: String(st.awaiting || "").slice(0, 40),
+                error: String(st.error || "").slice(0, 120),
+              })),
+            }
+          : {}),
       }));
     const res = sessions.appendMessages(String(id || ""), safe);
     broadcastSurface("sessions", sessions.list());
@@ -2223,6 +1943,27 @@ ipcMain.handle("bitbot:bots:notify", async (_e, payload) => {
     return res;
   } catch (err) {
     return { ok: false, error: String(err && err.message ? err.message : err) };
+  }
+});
+
+/** Agency 风格场景包：data/desktop/runbooks.json → 模板市场 Runbooks 页。 */
+ipcMain.handle("bitbot:runbooks:list", async () => {
+  try {
+    const roots = [
+      DATA_ROOT ? path.join(DATA_ROOT, "desktop", "runbooks.json") : "",
+      REPO_ROOT ? path.join(REPO_ROOT, "data", "desktop", "runbooks.json") : "",
+      path.join(__dirname, "..", "..", "data", "desktop", "runbooks.json"),
+    ].filter(Boolean);
+    let file = "";
+    for (const cand of roots) {
+      if (fs.existsSync(cand)) { file = cand; break; }
+    }
+    if (!file) return { ok: false, runbooks: [], error: "runbooks_missing" };
+    const raw = JSON.parse(fs.readFileSync(file, "utf8"));
+    const list = Array.isArray(raw) ? raw : raw.runbooks;
+    return { ok: true, runbooks: Array.isArray(list) ? list : [], path: file };
+  } catch (err) {
+    return { ok: false, runbooks: [], error: String(err && err.message ? err.message : err) };
   }
 });
 
@@ -2535,23 +2276,7 @@ ipcMain.handle("bitbot:team:workspace", async (_e, opts) => {
   }
 });
 
-/** G-31 follow-up: let the renderer read a staged attachment's text so a team can
-    be extracted from a local tutorial/article file without an LLM key. Hard limits:
-    regular file only, ≤ 512KB, utf8. Paths are user-staged attachment paths (already
-    validated by attachments.stagePaths), never arbitrary filesystem reads. */
-ipcMain.handle("bitbot:file:readText", async (_e, opts) => {
-  const p = String((opts && opts.path) || "").trim();
-  if (!p) return { ok: false, error: "empty_path" };
-  try {
-    const st = fs.statSync(p);
-    if (!st.isFile()) return { ok: false, error: "not_a_file" };
-    if (st.size > 512 * 1024) return { ok: false, error: "too_large", size: st.size };
-    const text = fs.readFileSync(p, "utf8");
-    return { ok: true, text, bytes: Buffer.byteLength(text, "utf8") };
-  } catch (err) {
-    return { ok: false, error: String(err && err.message ? err.message : err) };
-  }
-});
+/* IPC 域 artifacts（file:readText）→ hosts/desktop/ipc/artifacts.js（第 159 轮抽出） */
 
 function applyAppearance(mode) {
   // Real Electron theme switch — GP-70 (nativeTheme.themeSource is the source of truth).
@@ -2602,227 +2327,7 @@ ipcMain.handle("bitbot:settings:set", async (_e, patch) => {
   }
 });
 
-ipcMain.handle("bitbot:attachments:pick", async (_e, payload) => {
-  try {
-    const win = BrowserWindow.getFocusedWindow() || mainWindow;
-    const r = await dialog.showOpenDialog(win, {
-      title: "添加附件",
-      properties: ["openFile", "multiSelections"],
-    });
-    if (r.canceled || !r.filePaths.length) {
-      return { ok: false, canceled: true, paths: [] };
-    }
-    const existing = Number(payload && payload.existing) || 0;
-    const staged = surface.stageAttachments(
-      r.filePaths,
-      sessions.activeId() || "desktop",
-      existing,
-    );
-    return staged;
-  } catch (err) {
-    return { ok: false, error: String(err && err.message ? err.message : err), paths: [] };
-  }
-});
-
-// GP-11: paste / drag-drop arrive as File objects; preload resolves the real
-// paths (webUtils.getPathForFile) and the SAME Host validator stages them —
-// one truth for count/size limits across pick, paste, and drop.
-ipcMain.handle("bitbot:attachments:stage", async (_e, payload) => {
-  try {
-    const paths = Array.isArray(payload && payload.paths) ? payload.paths : [];
-    const existing = Number(payload && payload.existing) || 0;
-    return surface.stageAttachments(
-      paths,
-      sessions.activeId() || "desktop",
-      existing,
-    );
-  } catch (err) {
-    return { ok: false, error: String(err && err.message ? err.message : err), paths: [] };
-  }
-});
-
-/* ---------- 输入框截图（composer 的相机键） ----------
-
-   为什么这件事在 Host 侧做，而不是渲染层用 canvas 截自己：
-   用户要的是「屏幕上看见的东西」，包括别的应用的窗口；渲染层只能截到自己那一块。
-   所以流程是 藏窗口 → 系统级抓屏 → 回来当附件。
-
-   macOS 走 /usr/sbin/screencapture -i：和 ⌘⇧4 是同一个交互（框选、空格切窗口、
-   Esc 取消），用户不需要学第二套。其它平台没有统一的选择器，退化为整屏一帧
-   （desktopCapturer，不引入外部依赖，也不 shell 出去赌某个工具装没装）。
-
-   两条路最后的落点一样：stageAttachments 的同一套限额与类型校验（≤6 个 / 25MB /
-   真 PNG 头），所以「截图」不会成为绕过附件规则的旁门。 */
-
-const SHOT_TMP_PREFIX = "bitbot-shot-";
-
-/* 用 spawn 而不是 execFileSync：screencapture -i 会一直等到用户框完，
-   同步调用会把主进程（连带 IPC）冻住，取消期间的任何反馈都排不上。
-   resolve 只带「命令说过什么」，「文件有没有」由调用方判定 —— 取消时
-   screencapture 退出码是 0 但不会落文件，只看退出码会误判成成功。 */
-function runShotCmd(cmd, args, timeoutMs) {
-  return new Promise((resolve) => {
-    let done = false;
-    let child = null;
-    const finish = (v) => {
-      if (done) return;
-      done = true;
-      try { clearTimeout(timer); } catch (_) { /* noop */ }
-      resolve(v);
-    };
-    const timer = setTimeout(() => {
-      try { if (child) child.kill(); } catch (_) { /* noop */ }
-      finish({ ok: false, error: "timeout" });
-    }, timeoutMs);
-    try {
-      child = spawn(cmd, args, { stdio: "ignore" });
-    } catch (err) {
-      finish({ ok: false, error: String((err && err.message) || err) });
-      return;
-    }
-    child.on("error", (err) => finish({ ok: false, error: String((err && err.message) || err) }));
-    child.on("close", (code) => finish({ ok: code === 0, code }));
-  });
-}
-
-async function grabScreenToFile(target, mode) {
-  if (mode === "screen") return captureWholeScreen(target); // 明确要整屏：别弹框选
-  const plat = process.platform;
-  if (plat === "darwin") {
-    const r = await runShotCmd("/usr/sbin/screencapture", ["-x", "-i", "-t", "png", target], 120000);
-    if (fs.existsSync(target)) return { ok: true };
-    // 没有文件 = 用户按了 Esc，或系统没给屏幕录制权限（macOS 这时不落文件）。
-    return { ok: false, canceled: true, error: r && r.error ? r.error : "canceled" };
-  }
-  if (plat === "linux") {
-    const tools = [
-      ["scrot", ["-s", "-o", target]],
-      ["gnome-screenshot", ["-a", "-f", target]],
-    ];
-    for (const [cmd, args] of tools) {
-      const r = await runShotCmd(cmd, args, 120000);
-      if (fs.existsSync(target)) return { ok: true };
-      if (!r || !r.error) break; // 工具在，但用户取消了 —— 不要再换一个再问一遍
-    }
-  }
-  return captureWholeScreen(target);
-}
-
-async function captureWholeScreen(target) {
-  try {
-    // screen / desktopCapturer 只能在 app ready 之后取，所以在这里 require 而不是顶部
-    // 解构 —— 顶部取会在冷启动时就把 main.js 拽进「ready 之前用 screen」的坑里。
-    const { desktopCapturer, screen } = require("electron");
-    const disp = screen.getPrimaryDisplay();
-    const scale = disp.scaleFactor || 1;
-    const sources = await desktopCapturer.getSources({
-      types: ["screen"],
-      thumbnailSize: {
-        width: Math.round(disp.size.width * scale),
-        height: Math.round(disp.size.height * scale),
-      },
-    });
-    if (!sources || !sources.length) return { ok: false, error: "no_screen_source" };
-    const src = sources.find((s) => String(s.display_id) === String(disp.id)) || sources[0];
-    const png = src.thumbnail.toPNG();
-    if (!png || !png.length) return { ok: false, error: "empty_capture" };
-    fs.writeFileSync(target, png);
-    return { ok: true, mode: "screen" };
-  } catch (err) {
-    return { ok: false, error: String((err && err.message) || err) };
-  }
-}
-
-ipcMain.handle("bitbot:screenshot:capture", async (_e, payload) => {
-  const existing = Number(payload && payload.existing) || 0;
-  const mode = payload && payload.mode === "screen" ? "screen" : "region";
-  const tmp = path.join(app.getPath("temp"), SHOT_TMP_PREFIX + Date.now() + ".png");
-  const win = BrowserWindow.getFocusedWindow() || mainWindow;
-  const wasVisible = !!(win && win.isVisible());
-  try {
-    // macOS 没给屏幕录制权限时，screencapture 不会报错 —— 它会安安静静地只拍到
-    // 一张壁纸。那比失败更糟：用户以为截到了，发出去的是空桌面。所以先说清楚。
-    // 「还没问过」（not-determined）不算拒绝：那一次抓屏本身就会弹系统授权框。
-    if (process.platform === "darwin") {
-      let status = "unknown";
-      try { status = systemPreferences.getMediaAccessStatus("screen"); } catch (_) { status = "unknown"; }
-      if (status === "denied" || status === "restricted") {
-        return { ok: false, error: "screen_permission_denied", permission: status };
-      }
-    }
-    // 先把自己藏起来：不藏的话，抓到的第一屏就是「正在截图的这个应用」。
-    if (win && wasVisible) win.hide();
-    await new Promise((r) => setTimeout(r, 220));
-    let cap = { ok: false, error: "capture_failed" };
-    try {
-      cap = await grabScreenToFile(tmp, mode);
-    } finally {
-      if (win && wasVisible) {
-        win.show();
-        try { win.focus(); } catch (_) { /* noop */ }
-      }
-    }
-    if (!cap || !cap.ok) {
-      return {
-        ok: false,
-        canceled: !!(cap && cap.canceled),
-        error: (cap && cap.error) || "capture_failed",
-      };
-    }
-    let bytes = 0;
-    try { bytes = fs.statSync(tmp).size; } catch (_) { bytes = 0; }
-    if (!bytes) return { ok: false, error: "empty_capture" };
-    const staged = surface.stageAttachments([tmp], sessions.activeId() || "desktop", existing);
-    return Object.assign({ shot_bytes: bytes, mode: (cap && cap.mode) || "region" }, staged);
-  } catch (err) {
-    return { ok: false, error: String((err && err.message) || err) };
-  } finally {
-    // 临时帧不留：真正被引用的那份在 uploads 里，tmp 只是过路。
-    try { fs.unlinkSync(tmp); } catch (_) { /* noop */ }
-  }
-});
-
-// GP-M30 (§5.1 附件在发送前可预览): composer chips show a real thumbnail or
-// kind/bytes from the staged file — read-only over the real bytes.
-// 大图（>2MB）Host 侧只回 kind 不回 data_url —— chip 就只剩一个文件名。
-// 截图动辄 4MB，那是常态不是边界，所以在这里现缩一张小图给缩略图用：
-// 原文件不动，发的还是原图，只是 chip 上能看到内容。
-function scaledPreviewDataUrl(p) {
-  try {
-    const img = nativeImage.createFromPath(String(p || ""));
-    if (img.isEmpty()) return null;
-    const size = img.getSize();
-    const longest = Math.max(size.width, size.height) || 1;
-    const k = Math.min(1, 320 / longest);
-    const small = k < 1
-      ? img.resize({
-          width: Math.max(1, Math.round(size.width * k)),
-          height: Math.max(1, Math.round(size.height * k)),
-          quality: "good",
-        })
-      : img;
-    const jpeg = small.toJPEG(72);
-    if (!jpeg || !jpeg.length) return null;
-    return "data:image/jpeg;base64," + jpeg.toString("base64");
-  } catch (_) {
-    return null;
-  }
-}
-
-ipcMain.handle("bitbot:attachments:preview", async (_e, payload) => {
-  try {
-    const r = surface.attachmentPreview(payload && payload.path);
-    if (r && r.ok && r.kind === "image" && !r.data_url) {
-      const thumb = scaledPreviewDataUrl(payload && payload.path);
-      if (thumb) {
-        return Object.assign({}, r, { data_url: thumb, residual: null, preview_scaled: true });
-      }
-    }
-    return r;
-  } catch (err) {
-    return { ok: false, error: String(err && err.message ? err.message : err) };
-  }
-});
+/* IPC 域 attachments / screenshot（附件选择 / 暂存 / 截图 / 预览）→ hosts/desktop/ipc/attachments.js（第 157 轮抽出） */
 
 ipcMain.handle("bitbot:skills:list", async () => {
   try {
@@ -2986,7 +2491,81 @@ function finishLiveLoopApproval(verdict) {
   return pending;
 }
 
-async function resolveProductApproval(req, turnId) {
+/* 第 140 轮（H-01）：runner.runTurn 抛错时也要把用户消息和这一轮落库。
+   以前错误直接冒到 IPC，渲染层 catch 只往当前可见会话写一行英文原文；
+   主进程没有落 user 行，切回原会话就像「刚才那句话消失了」。 */
+function buildTurnFailureResult(err, progressRows, turnId, extra) {
+  const raw = String((err && err.message) ? err.message : err || "turn_failed");
+  const reason = String((err && (err.kernel_reason || err.error_code)) || "");
+  const timeout = reason === "timeout" || /kernel_timeout|moon timed out|timed out/i.test(raw);
+  const crashed = reason === "crashed" || /kernel_crashed/i.test(raw);
+  const code = timeout ? "kernel_timeout" : crashed ? "kernel_crashed" : String((err && err.error_code) || "turn_failed");
+  const doneSteps = [];
+  for (const r of (Array.isArray(progressRows) ? progressRows : [])) {
+    if (!r || r.phase !== "done") continue;
+    doneSteps.push({
+      index: Number(r.index) || 0,
+      category: String(r.category || ""),
+      label_key: String(r.label_key || ""),
+      kind: String(r.kind || ""),
+      ok: r.ok !== false,
+      awaiting: String(r.awaiting || ""),
+      error: String(r.error || "").slice(0, 120),
+    });
+  }
+  /* 第 143 轮（I-03）：超时原因按真实情况说 —— 正在等确认才说「等你确认等太久」，
+     没有弹审批就说「工具卡住了」，不再把所有超时都写成等确认。 */
+  const awaitingApproval = Boolean(extra && extra.awaitingApproval);
+  const text = timeout
+    ? (awaitingApproval
+        ? "等你确认等太久，这条命令先没跑。你的话我留着；点下面「重试」再跑一次就行。"
+        : "这一步卡住了：工具过了很久也没返回，先停下来了。你的话我留着；点下面「重试」再跑一次就行。")
+    : "这一轮没跑完，你的话我留着。点下面「重试」可以再跑一次。";
+  const msg = {
+    role: "assistant",
+    text,
+    error_code: code,
+    technical_detail: raw + (turnId ? "\nturn=" + turnId : "") + (timeout ? "\nawaiting_approval=" + (awaitingApproval ? "1" : "0") : ""),
+    retryable: true,
+    host_notice: true,
+  };
+  if (doneSteps.length) msg.progress_steps = doneSteps;
+  return {
+    ok: false,
+    error: raw,
+    error_code: code,
+    messages: [msg],
+    host_results: [],
+    progress: Array.isArray(progressRows) ? progressRows.slice() : [],
+  };
+}
+
+/* 第 140 轮（H-03）：审批卡标明来自哪个 Bot / 哪个会话，跨会话时不冒充当前会话。 */
+function approvalSourceInfo(sessionId) {
+  const sid = String(sessionId || "");
+  let title = "";
+  let botName = "";
+  try {
+    const got = sessions.get(sid);
+    if (got && got.ok && got.session) {
+      title = String(got.session.title || "").trim();
+      const a = got.session.assistant;
+      if (a && a.name) botName = String(a.name).trim();
+    }
+  } catch (_) { /* 名称只影响展示 */ }
+  const cleaned = title
+    .replace(/\s*·?\s*\d{1,2}[-/]\d{1,2}\s+\d{1,2}:\d{2}.*$/, "")
+    .trim() || title;
+  if (!botName) botName = cleaned.split("·")[0].trim() || "Bot";
+  return {
+    session_id: sid,
+    session_title: title,
+    source_label: cleaned || botName || "这个对话",
+    bot_name: botName,
+  };
+}
+
+async function resolveProductApproval(req, turnId, ctx) {
   const name = String((req && req.name) || "");
   const argsJson = String((req && req.arguments) || "");
   let parsed = {};
@@ -2999,22 +2578,75 @@ async function resolveProductApproval(req, turnId) {
   const action = canonicalAction(name, argsJson);
   const kind = name === "Shell" || name === "shell" ? "shell" : String(name || "").toLowerCase();
   const command = String(shown.command || shown.cmd || "");
+  const sessionId = String((ctx && ctx.sessionId) || "");
+  let readonly = false;
+  let plainSummary = "";
+  let rawCommand = "";
+  let allowSession = false;
+  let wechatAction = "";
+  /* 第 143 轮（I-03）：公众号工具也会先问人。只读动作静默放行；
+     会改东西的动作只弹一次白话审批（同轮/本会话后续不再逐条问），群发每次都问。 */
+  if (kind === "wechat_mp") {
+    wechatAction = wechatApprovalPlan.normalizeWechatAction(parsed);
+    if (wechatApprovalPlan.isReadonlyWechatAction(parsed)) {
+      approvalGate.record({ turnId, action, source: "readonly" });
+      return { verdict: "allow", auto_readonly: true };
+    }
+    if (wechatAction !== "live" && (wechatGrantForSession(sessionId) || wechatGrantForTurn(turnId))) {
+      approvalGate.record({ turnId, action, source: "wechat_session" });
+      return { verdict: "allow", auto_session: true };
+    }
+    plainSummary = wechatApprovalPlan.plainWechatSummary(parsed);
+    allowSession = true;
+  }
   const saved = savedLoopDecision(kind, command);
   if (saved === "allow") {
     approvalGate.record({ turnId, action, source: "saved_rule" });
     return { verdict: "allow" };
   }
   if (saved === "deny") return { verdict: "deny" };
+  if (kind === "shell") {
+    rawCommand = command;
+    readonly = shellApprovalPlan.isReadOnlyShell(command);
+    plainSummary = readonly
+      ? shellApprovalPlan.plainShellSummary(command)
+      : "执行一条本机命令（可能会改动文件）";
+    /* 用户在本次会话已经点过「只读命令本次会话都允许」：只读命令不再打断。 */
+    if (readonly && sessionReadonlyGranted(sessionId)) {
+      approvalGate.record({ turnId, action, source: "ui" });
+      return { verdict: "allow", auto_readonly_session: true };
+    }
+  }
+  const source = approvalSourceInfo(sessionId);
   const id = "loop-approval-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
   const answered = await new Promise((resolve) => {
-    liveLoopApproval = { id, turnId, action, name, settled: false, resolve };
+    liveLoopApproval = {
+      id,
+      turnId,
+      action,
+      name,
+      kind,
+      wechatAction,
+      allowSession,
+      readonly,
+      sessionId,
+      settled: false,
+      resolve,
+    };
     broadcast("bitbot:loop-approval", {
       id,
       turnId,
       name,
+      tool_kind: kind,
       arguments: JSON.stringify(shown),
       raw_arguments: argsJson,
+      raw_command: rawCommand,
+      readonly,
+      allow_session: allowSession,
+      wechat_action: wechatAction,
+      plain_summary: plainSummary,
       action,
+      ...source,
     });
   });
   if (answered && answered.verdict === "allow") {
@@ -3033,18 +2665,33 @@ ipcMain.handle("bitbot:loop-approval:answer", async (_e, info) => {
   if (!liveLoopApproval || liveLoopApproval.settled || liveLoopApproval.id !== id) {
     return { ok: false, error: "no_card", granted: false };
   }
-  if (decision !== "allow" && decision !== "deny") {
+  const allowedDecisions = ["allow", "deny", "allow_readonly_session", "allow_session"];
+  if (!allowedDecisions.includes(decision)) {
     return { ok: false, error: "bad_decision", granted: false };
   }
-  const turnId = liveLoopApproval.turnId;
-  const action = liveLoopApproval.action;
-  const pending = finishLiveLoopApproval(decision);
+  const pending = liveLoopApproval;
+  if (decision === "allow_readonly_session" && (!pending.readonly || !pending.sessionId)) {
+    return { ok: false, error: "not_readonly", granted: false };
+  }
+  if (decision === "allow_session" && (!pending.allowSession || !pending.sessionId)) {
+    return { ok: false, error: "not_allow_session", granted: false };
+  }
+  const turnId = pending.turnId;
+  const action = pending.action;
+  if (decision === "allow_readonly_session") grantSessionReadonly(pending.sessionId);
+  const treatAsAllow = decision === "allow" || decision === "allow_readonly_session" || decision === "allow_session";
+  if (treatAsAllow && pending.kind === "wechat_mp" && pending.wechatAction !== "live") {
+    grantWechatTurn(pending.turnId);
+    if (decision === "allow_session") grantWechatSession(pending.sessionId);
+  }
+  const finished = finishLiveLoopApproval(treatAsAllow ? "allow" : "deny");
   return {
-    ok: Boolean(pending),
-    decision,
+    ok: Boolean(finished),
+    decision: treatAsAllow ? "allow" : "deny",
+    requested: decision,
     turnId,
     action,
-    granted: Boolean(pending) && decision === "allow",
+    granted: Boolean(finished) && treatAsAllow,
   };
 });
 
@@ -3402,234 +3049,9 @@ surface.setRoomRuntimeDeps({
 });
 
 
-/* B-8 批 3:刹停一个正在跑的任务。
-   语义要点:
-     · **精准命中一个任务**(task_sig),不是把机器上的群回合全停;
-     · 没有在跑的 ⇒ 如实回 "no_running_task",不假装停掉了什么;
-     · 停掉了 ⇒ 落一行 task_state 转录(可审计:谁在什么时候被谁停了)。 */
-/* B-8 批 3 续:插话(steer)—— 落共享板,**下一棒**看得见。
-   诚实:正在跑的那一轮已经拿到 prompt,看不见这句插话。 */
-/* B-8 批 3 续二:换人(reassign)—— 把某个成员换成另一个 bot,**下一棒**生效。 */
-/* B-8 批 4:Task 实体 —— 跨会话记住「哪些任务还在、暂停了没」。
-   与转录分开存:转录只留最后 200 条,长任务会被滚出视野。 */
-ipcMain.handle("bitbot:tasks:list", async () => {
-  try {
-    return { ok: true, tasks: surface.listTasks() };
-  } catch (e) {
-    return { ok: false, error: String((e && e.message) || e), tasks: [] };
-  }
-});
+/* IPC 域 agents → hosts/desktop/ipc/agents.js（第 156 轮抽出） */
 
-ipcMain.handle("bitbot:rooms:task:reassign", async (_e, payload) => {
-  const p = payload || {};
-  return surface.reassignRoomTask(p.task_sig, p.room_id, p.from_bot, p.to_bot);
-});
-
-ipcMain.handle("bitbot:rooms:task:steer", async (_e, payload) => {
-  const p = payload || {};
-  const out = surface.steerRoomTask(p.task_sig, p.room_id, p.text);
-  return out;
-});
-
-/* Action Graph v0：只读账本。UI/排障/后续成本视图都从这里取，不各自再扫文件。 */
-ipcMain.handle("bitbot:activity:list", async (_e, payload) => {
-  const p = payload || {};
-  try {
-    const actions = agentActivity.readActions(DATA_ROOT, {
-      room_id: p.room_id || p.roomId || "",
-      task_sig: p.task_sig || p.taskSig || "",
-      bot_id: p.bot_id || p.botId || "",
-      kind: p.kind || "",
-      since: p.since || "",
-      limit: p.limit || 200,
-    });
-    return { ok: true, mode: "agent_activity_v0", actions, summary: agentActivity.summarizeActions(actions) };
-  } catch (err) {
-    return { ok: false, error: String((err && err.message) || err) };
-  }
-});
-
-/* AgentState v0：Bot 当前态（身份快照/状态/收件箱/工位绑定）。只读视图。 */
-ipcMain.handle("bitbot:agents:state", async (_e, payload) => {
-  const p = payload || {};
-  try {
-    if (p.bot_id || p.botId) {
-      return { ok: true, mode: "agent_state_v1", state: agentState.loadState(DATA_ROOT, p.bot_id || p.botId) };
-    }
-    const states = agentState.listStates(DATA_ROOT);
-    return { ok: true, mode: "agent_state_v1", states, summary: agentState.summarizeStates(states) };
-  } catch (err) {
-    return { ok: false, error: String((err && err.message) || err) };
-  }
-});
-
-/* AgentWorkspace v0：Bot 工位。只读列表/读文件；建工位是显式写操作。 */
-ipcMain.handle("bitbot:agents:workspace", async (_e, payload) => {
-  const p = payload || {};
-  const botId = String(p.bot_id || p.botId || "").trim();
-  if (!botId) return { ok: false, error: "bot_id_required" };
-  try {
-    if (p.rel || p.path) {
-      return { ok: true, mode: "agent_workspace_v0", result: agentWorkspace.readFile(DATA_ROOT, botId, p.workspace_id || p.workspaceId, p.rel || p.path) };
-    }
-    if (p.files === true) {
-      return { ok: true, mode: "agent_workspace_v0", result: agentWorkspace.listFiles(DATA_ROOT, botId, p.workspace_id || p.workspaceId) };
-    }
-    return { ok: true, mode: "agent_workspace_v0", workspaces: agentWorkspace.listWorkspaces(DATA_ROOT, botId) };
-  } catch (err) {
-    return { ok: false, error: String((err && err.message) || err) };
-  }
-});
-
-ipcMain.handle("bitbot:agents:workspace:ensure", async (_e, payload) => {
-  const p = payload || {};
-  const botId = String(p.bot_id || p.botId || "").trim();
-  if (!botId) return { ok: false, error: "bot_id_required" };
-  try {
-    const out = agentWorkspace.ensureWorkspace(DATA_ROOT, botId, p);
-    return Object.assign({ mode: "agent_workspace_v0" }, out);
-  } catch (err) {
-    return { ok: false, error: String((err && err.message) || err) };
-  }
-});
-
-/* Artifact Graph v0：交付物、版本、评审门。列表/详情只读；写操作显式 op。 */
-ipcMain.handle("bitbot:artifacts", async (_e, payload) => {
-  const p = payload || {};
-  const roomId = String(p.room_id || p.roomId || "").trim();
-  if (!roomId) return { ok: false, error: "room_id_required" };
-  try {
-    const op = String(p.op || "list");
-    if (op === "get") {
-      const artifactId = String(p.artifact_id || p.artifactId || "").trim();
-      if (!artifactId) return { ok: false, error: "artifact_id_required" };
-      const artifact = artifactGraph.getArtifact(DATA_ROOT, roomId, artifactId);
-      return artifact ? { ok: true, mode: "artifact_graph_v0", artifact } : { ok: false, error: "artifact_not_found" };
-    }
-    if (op === "create") return Object.assign({ mode: "artifact_graph_v0" }, artifactGraph.createArtifact(DATA_ROOT, roomId, p));
-    if (op === "version") {
-      const artifactId = String(p.artifact_id || p.artifactId || "").trim();
-      if (!artifactId) return { ok: false, error: "artifact_id_required" };
-      return Object.assign({ mode: "artifact_graph_v0" }, artifactGraph.addVersion(DATA_ROOT, roomId, artifactId, p));
-    }
-    if (op === "review") {
-      const artifactId = String(p.artifact_id || p.artifactId || "").trim();
-      if (!artifactId) return { ok: false, error: "artifact_id_required" };
-      return Object.assign({ mode: "artifact_graph_v0" }, artifactGraph.reviewArtifact(DATA_ROOT, roomId, artifactId, p.review || p));
-    }
-    if (op === "rollback") {
-      const artifactId = String(p.artifact_id || p.artifactId || "").trim();
-      if (!artifactId) return { ok: false, error: "artifact_id_required" };
-      return Object.assign({ mode: "artifact_graph_v0" }, artifactGraph.rollbackArtifact(DATA_ROOT, roomId, artifactId, p.version || p.target_version, p));
-    }
-    const artifacts = artifactGraph.listArtifacts(DATA_ROOT, roomId);
-    return { ok: true, mode: "artifact_graph_v0", artifacts, summary: artifactGraph.summarizeArtifacts(artifacts) };
-  } catch (err) {
-    return { ok: false, error: String((err && err.message) || err) };
-  }
-});
-
-/* Review Gate v0：reviewer Bot 真读 artifact 当前版本，产出结构化评审。 */
-ipcMain.handle("bitbot:artifacts:reviewByBot", async (_e, payload) => {
-  try {
-    return await surface.reviewArtifactByBot(payload || {}, { runResponderTurn: runRoomResponderTurn });
-  } catch (err) {
-    return { ok: false, error: String((err && err.message) || err) };
-  }
-});
-
-/* Prompt Registry v0：版本 / 评估 / 晋升 / 回滚。 */
-ipcMain.handle("bitbot:prompts", async (_e, payload) => {
-  try {
-    const p = payload || {};
-    const op = String(p.op || "list");
-    if (op === "list") return promptRegistry.listVersions(DATA_ROOT, p.name);
-    if (op === "active") return promptRegistry.getActive(DATA_ROOT, p.name);
-    if (op === "put") return promptRegistry.putVersion(DATA_ROOT, p.name, p);
-    if (op === "eval") return promptRegistry.recordEval(DATA_ROOT, p.name, p.version_id, p.result || p);
-    if (op === "promote") return promptRegistry.promote(DATA_ROOT, p.name, p.version_id, { rollback: p.rollback === true });
-    if (op === "rollback") return promptRegistry.promote(DATA_ROOT, p.name, p.version_id, { rollback: true });
-    return { ok: false, error: "unknown_prompt_op", op };
-  } catch (err) {
-    return { ok: false, error: String((err && err.message) || err) };
-  }
-});
-
-/* LLM 预算快照：账本只读，未知价格不编 USD。 */
-ipcMain.handle("bitbot:llm:budget", async () => {
-  try {
-    return llmBudget.snapshot(DATA_ROOT);
-  } catch (err) {
-    return { ok: false, error: String((err && err.message) || err) };
-  }
-});
-
-/* Agent Memory v0：分层记忆 + 来源/置信度 + 遗忘审计。 */
-ipcMain.handle("bitbot:agents:memory", async (_e, payload) => {
-  try {
-    const p = payload || {};
-    const op = String(p.op || "list");
-    const botId = String(p.bot_id || p.botId || "");
-    if (op === "list") return agentMemory.listMemory(DATA_ROOT, botId, p);
-    if (op === "summary") return agentMemory.summarizeMemory(DATA_ROOT, botId);
-    if (op === "add") return agentMemory.addMemory(DATA_ROOT, botId, p);
-    if (op === "forget") return agentMemory.forgetMemory(DATA_ROOT, botId, p.memory_id || p.id);
-    if (op === "clear") return agentMemory.clearLayer(DATA_ROOT, botId, p.layer);
-    return { ok: false, error: "unknown_memory_op", op };
-  } catch (err) {
-    return { ok: false, error: String((err && err.message) || err) };
-  }
-});
-
-/* Task DAG v0：群任务的依赖图与房间事件总线。 */
-ipcMain.handle("bitbot:dags", async (_e, payload) => {
-  try {
-    const p = payload || {};
-    const op = String(p.op || "list");
-    const roomId = String(p.room_id || p.roomId || "");
-    if (op === "list") return taskDag.listDags(DATA_ROOT, roomId);
-    if (op === "get") return taskDag.getDag(DATA_ROOT, roomId, p.dag_id);
-    if (op === "create") return taskDag.createDag(DATA_ROOT, roomId, p);
-    if (op === "start") return taskDag.startNode(DATA_ROOT, roomId, p.dag_id, p.node_id);
-    if (op === "complete") return taskDag.completeNode(DATA_ROOT, roomId, p.dag_id, p.node_id, p);
-    if (op === "retry") return taskDag.retryNode(DATA_ROOT, roomId, p.dag_id, p.node_id);
-    if (op === "events") return taskDag.readEvents(DATA_ROOT, roomId, p);
-    return { ok: false, error: "unknown_dag_op", op };
-  } catch (err) {
-    return { ok: false, error: String((err && err.message) || err) };
-  }
-});
-
-/* Plugin manifest v1：安装只复制、启用要授权、卸载可回退。 */
-ipcMain.handle("bitbot:plugins:pick", async () => {
-  try {
-    const win = BrowserWindow.getFocusedWindow() || mainWindow;
-    const r = await dialog.showOpenDialog(win, {
-      title: "选择插件目录",
-      properties: ["openDirectory"],
-    });
-    if (r.canceled || !r.filePaths.length) return { ok: false, canceled: true };
-    return { ok: true, path: r.filePaths[0] };
-  } catch (err) {
-    return { ok: false, error: String((err && err.message) || err) };
-  }
-});
-
-ipcMain.handle("bitbot:plugins", async (_e, payload) => {
-  try {
-    const p = payload || {};
-    const op = String(p.op || "list");
-    if (op === "list") return pluginManifest.listPlugins(DATA_ROOT);
-    if (op === "install") return pluginManifest.installPlugin(DATA_ROOT, p.source_dir, { force: p.force === true });
-    if (op === "grant") return pluginManifest.grantPermissions(DATA_ROOT, p.id, p.permissions || []);
-    if (op === "enable") return pluginManifest.setEnabled(DATA_ROOT, p.id, true);
-    if (op === "disable") return pluginManifest.setEnabled(DATA_ROOT, p.id, false);
-    if (op === "uninstall") return pluginManifest.uninstallPlugin(DATA_ROOT, p.id);
-    return { ok: false, error: "unknown_plugin_op", op };
-  } catch (err) {
-    return { ok: false, error: String((err && err.message) || err) };
-  }
-});
+/* IPC 域 plugins → hosts/desktop/ipc/plugins.js（第 156 轮抽出） */
 
 /* B-8 批 3 续:改向(replan)—— 换目标并**立刻重跑**同一批任务
    (幂等键沿用 ⇒ 还是同一个任务;force ⇒ 不走幂等短路)。 */
@@ -3687,6 +3109,8 @@ ipcMain.handle("bitbot:rooms:orchestrate", async (_e, payload) => {
       text,
       messageId: String((payload && payload.message_id) || ""),
       force: Boolean(payload && payload.force),
+      internal: Boolean(payload && payload.internal),
+      note: String((payload && payload.note) || ""),
       deps: {
         runResponderTurn: runRoomResponderTurn,
         selectResponders: selectRoomResponders,
@@ -3739,1199 +3163,75 @@ ipcMain.handle("bitbot:rooms:orchestrate", async (_e, payload) => {
   }
 });
 
-/* GP-154「定时任务在群内部」— 群资料面板的定时任务读写口。
- * 两个设计约束：
- *  1) 写侧不新造调度语义。添加按钮只是把「每天9点…」这类自然语言交给内核，
- *     由内核产出 routine_schedule 效果，再走 executeHostEffects —— 与聊天里
- *     说一句话建的定时任务是同一条路，排程/5 分钟下限/诚实拒绝全都共用。
- *  2) room_id 是可选新字段，只加在 Host 侧的 routine 行上；老行不动，
- *     内核的 effect 三元组（id|cron|prompt）与 IPC 既有契约都不改。 */
-ipcMain.handle("bitbot:routines:list", async (_e, payload) => {
-  const roomId = String((payload && payload.roomId) || "");
-  try {
-    return ffi.listRoomRoutines(roomId);
-  } catch (err) {
-    return {
-      ok: false,
-      error: String((err && err.message) || err),
-      room_id: roomId,
-      routines: [],
-    };
-  }
-});
+/* IPC 域 routines → hosts/desktop/ipc/routines.js（第 155 轮抽出） */
 
-ipcMain.handle("bitbot:routines:op", async (_e, payload) => {
-  const text = String((payload && payload.text) || "").trim();
-  const roomId = String((payload && payload.roomId) || "");
-  if (!text) return { ok: false, error: "empty_request", reply: "" };
-  if (!roomId) return { ok: false, error: "room_required", reply: "" };
-  const startedAt = Date.now();
-  // 先记住这个群现在有哪些定时任务：回执之后要用「真落盘了吗」来判，
-  // 而不是照抄内核那句乐观回执（GP-153 的拒绝路径就长在这里）。
-  let baseline = null;
-  try {
-    const pre = ffi.listRoomRoutines(roomId);
-    baseline = new Map(
-      ((pre && pre.routines) || []).map((r) => [String(r.id || ""), String(r.updated_at || "")]),
-    );
-  } catch (_) {
-    baseline = null;
-  }
-  let turn;
-  try {
-    turn = await runner.runTurn(text, {
-      botId: String((payload && payload.botId) || ""),
-      sessionId: String((payload && payload.sessionId) || "room-" + roomId),
-      roomId,
-    });
-  } catch (err) {
-    return { ok: false, error: String((err && err.message) || err), reply: "" };
-  }
-  const msgs = (turn && Array.isArray(turn.messages)) ? turn.messages : [];
-  // 施工说明与环境变量名不进面板：与落库/渲染同一形状规则（GP-148）。
-  const assistantText = msgs
-    .filter((m) => m && m.role === "assistant" && !PRODUCT_DEBUG_RE.test(String(m.text || "")))
-    .map((m) => String(m.text));
-  const failed = turn && turn.ok === false;
-  // 没建成时不能回一句「已建定时任务」——内核的回执是乐观文案，Host 被
-  // GP-138/GP-153 拒绝时行根本不存在。真值只认落盘：新增行，或已有行的
-  // updated_at 被这次写入推前了。
-  let stored = null;
-  try {
-    const listed = ffi.listRoomRoutines(roomId);
-    const rowsNow = (listed && listed.routines) || [];
-    if (baseline) {
-      stored =
-        rowsNow.find((r) => {
-          const key = String(r && r.id || "");
-          if (!baseline.has(key)) return true;
-          return String((r && r.updated_at) || "") !== String(baseline.get(key) || "");
-        }) || null;
-    }
-    // 读不到基线时不能用「有行」当证据 —— 那些行可能本来就在。
-  } catch (_) {
-    stored = null;
-  }
-  // 被拒时把 Host 自己写下的 refuse 快照原因带回去，渲染层据此说人话。
-  let refuseError = "";
-  if (!stored && !failed) {
-    try {
-      const dir = path.join(DATA_ROOT, "routines");
-      const recent = fs
-        .readdirSync(dir)
-        .filter((f) => /^refuse-.*\.json$/.test(f))
-        .map((f) => ({ f, m: fs.statSync(path.join(dir, f)).mtimeMs }))
-        .sort((a, b) => b.m - a.m)[0];
-      if (recent && recent.m >= startedAt) {
-        const j = JSON.parse(fs.readFileSync(path.join(dir, recent.f), "utf8"));
-        refuseError = String((j && j.error) || "");
-      }
-    } catch (_) {
-      /* 读不到 refuse 快照就只报 not_stored，不猜原因 */
-    }
-  }
-  const reply = failed || !stored ? "" : assistantText.join("\n");
-  broadcast("bitbot:routines-changed", { ok: true, room_id: roomId });
-  return {
-    ok: Boolean(stored),
-    scheduled: Boolean(stored),
-    reply,
-    routine: stored || null,
-    room_id: roomId,
-    error: failed
-      ? String((turn && turn.error) || "turn_failed")
-      : stored
-        ? null
-        : refuseError || "not_stored",
-  };
-});
+/* IPC 域 computer → hosts/desktop/ipc/computer.js（第 155 轮抽出） */
 
-/* GP-158：群资料面板的「暂停 / 继续」。
- * 只把 Host 已有的 routine_pause / routine_resume 能力接到界面，不新建第二条
- * 改库路径：归属校验、存在性校验、真值回执都在 ffi.routineLifecycle 里做。
- * 成功才广播 routines-changed —— 失败时重绘只会把「已暂停」显示成没发生。 */
-ipcMain.handle("bitbot:routines:lifecycle", async (_e, payload) => {
-  const roomId = String((payload && payload.roomId) || "");
-  const id = String((payload && payload.id) || "");
-  const action = String((payload && payload.action) || "");
-  try {
-    const res = ffi.routineLifecycle({ roomId, id, action });
-    if (res && res.ok) broadcast("bitbot:routines-changed", { ok: true, room_id: roomId });
-    return res;
-  } catch (err) {
-    return { ok: false, error: String((err && err.message) || err), room_id: roomId };
-  }
-});
+/* IPC 域 usage → hosts/desktop/ipc/usage.js（第 155 轮抽出） */
 
-ipcMain.handle("bitbot:computer:state", async () => {
-  try {
-    return { ok: true, computer: surface.loadComputer() };
-  } catch (err) {
-    return { ok: false, error: String(err && err.message ? err.message : err), computer: null };
-  }
-});
+/* IPC 域 notify → hosts/desktop/ipc/notify.js（第 155 轮抽出） */
 
-ipcMain.handle("bitbot:computer:frame", async (_e, opts) => {
-  try {
-    const botId = (opts && opts.bot_id) || "agent-bit";
-    const comp = surface.loadComputer();
-    const screen = (comp.screens && comp.screens[botId]) || null;
-    const framePath = screen && screen.frame_path ? screen.frame_path : null;
-    if (!framePath || !fs.existsSync(framePath)) {
-      return { ok: false, residual: screen && screen.residual ? screen.residual : "no_frame", frame_path: null, data_url: null };
-    }
-    const buf = fs.readFileSync(framePath);
-    const b64 = buf.toString("base64");
-    return { ok: true, frame_path: framePath, data_url: "data:image/png;base64," + b64, at: screen.updated_at || null };
-  } catch (err) {
-    return { ok: false, error: String(err && err.message ? err.message : err), residual: "frame_error" };
-  }
-});
 
-ipcMain.handle("bitbot:computer:takeover", async (_e, opts) => {
-  try {
-    const action = String((opts && opts.action) || "");
-    if (action === "begin") return surface.beginTakeover(String(opts.bot_id || "agent-bit"), String(opts.reason || ""));
-    if (action === "end") return surface.endTakeover();
-    return { ok: false, error: "action must be begin|end" };
-  } catch (err) {
-    return { ok: false, error: String(err && err.message ? err.message : err) };
-  }
-});
+/* IPC 域 autostart → hosts/desktop/ipc/autostart.js（第 155 轮抽出） */
 
-ipcMain.handle("bitbot:usage:week", async () => {
-  try {
-    return { ok: true, usage: surface.weekView() };
-  } catch (err) {
-    return { ok: false, error: String(err && err.message ? err.message : err) };
-  }
-});
+/* IPC 域 daemon → hosts/desktop/ipc/daemon.js（第 155 轮抽出） */
 
-ipcMain.handle("bitbot:voice:ingest", async (_e, payload) => {
-  // Wave G: store the real recording on Host disk; no STT in sandbox → transcript stays null (never faked).
-  try {
-    const b64 = String((payload && payload.wav_b64) || "");
-    if (!b64) return { ok: false, error: "empty wav", residual: "empty_recording" };
-    const dir = path.join(DATA_ROOT, "desktop", "voice");
-    fs.mkdirSync(dir, { recursive: true });
-    const wavPath = path.join(dir, "voice-" + Date.now().toString(36) + ".wav");
-    fs.writeFileSync(wavPath, Buffer.from(b64, "base64"));
-    return {
-      ok: true,
-      wav_path: wavPath,
-      bytes: fs.statSync(wavPath).size,
-      transcript: null,
-      residual: "no_stt",
-      pretend_transcript: false,
-    };
-  } catch (err) {
-    return { ok: false, error: String(err && err.message ? err.message : err), residual: "voice_error" };
-  }
-});
+/* IPC 域 llm → hosts/desktop/ipc/llm.js（第 155 轮抽出） */
 
-ipcMain.handle("bitbot:notify:turn", async (_e, payload) => {
-  try {
-    const p = payload || {};
-    const botId = String(p.bot_id || "agent-bit");
-    const wrap = surface.getSettings();
-    const st = (wrap && wrap.settings) || wrap || {};
-    const notifyOn = !st.notify ? true : st.notify[botId] !== false;
-    const win = mainWindow;
-    const focused = Boolean(win && !win.isDestroyed() && win.isFocused() && win.isVisible());
-    // GP-80: focus-suppression + per-bot toggle (never notify when window is frontmost).
-    if (!notifyOn || focused || !Notification.isSupported()) {
-      return { ok: true, shown: false, reason: !notifyOn ? "bot_notify_off" : focused ? "window_focused" : "unsupported" };
-    }
-    const n = new Notification({ title: String(p.title || "Bit Bot"), body: String(p.body || "").slice(0, 200) });
-    n.on("click", () => {
-      if (win && !win.isDestroyed()) {
-        win.show();
-        win.focus();
-      }
-      broadcast("bitbot:focus-session", { session_id: p.session_id || null, bot_id: botId });
-    });
-    n.show();
-    return { ok: true, shown: true };
-  } catch (err) {
-    return { ok: false, error: String(err && err.message ? err.message : err), shown: false };
-  }
-});
+/* IPC 域 cn（国内渠道状态）→ hosts/desktop/ipc/cn.js（第 158 轮抽出） */
+/* IPC 域 secrets（凭证 / 密钥库）→ hosts/desktop/ipc/secrets.js（第 158 轮抽出） */
 
-ipcMain.handle("bitbot:badge:set", async (_e, n) => {
-  try {
-    const count = Number(n) || 0;
-    const supported = app.setBadgeCount ? app.setBadgeCount(count) : false;
-    return { ok: true, count, set: Boolean(supported), platform: process.platform };
-  } catch (err) {
-    return { ok: false, error: String(err && err.message ? err.message : err) };
-  }
+/* 微信公众号（G-32）IPC 域已抽到 hosts/desktop/ipc/wx.js（第 154 轮）：
+   由 ipc/index.js 按目录自动装配；新增/删除一个域文件即热插拔，不再往本文件塞。 */
+ipcDomains.registerAll({
+  ipcMain,
+  app,
+  dataRoot: DATA_ROOT,
+  repoRoot: REPO_ROOT,
+  upsertEnvLocal: upsertDesktopEnvLocal,
+  desktopEnvLocal: DESKTOP_ENV_LOCAL,
+  ffi,
+  runner,
+  surface,
+  links,
+  broadcast,
+  broadcastRoomsChanged,
+  assistantPack,
+  runRoomResponderTurn,
+  BrowserWindow,
+  dialog,
+  productDebugRe: PRODUCT_DEBUG_RE,
+  Notification,
+  getMainWindow: () => mainWindow,
+  getDaemonChild: () => routineDaemonChild,
+  hasDesktopSweep: () => Boolean(desktopSweepTimer),
+  autostartEnabled: AUTOSTART_ENABLED,
+  applyLoginItem,
+  readDaemonStatus,
+  ensureRoutineDaemon,
+  syncWakeSource,
+  routineDaemonAlive,
+  activeSessionId: () => sessions.activeId(),
+  isDevBuild: IS_DEV_BUILD,
+  resourcesPath: RESOURCES_PATH,
+  getCnInbound: () => cnInbound,
+  fs,
+  path,
 });
 
 
-ipcMain.handle("bitbot:autostart:get", async () => {
-  const settings = app.getLoginItemSettings();
-  return {
-    ok: true,
-    openAtLogin: Boolean(settings.openAtLogin),
-    wasOpenedAtLogin: Boolean(settings.wasOpenedAtLogin),
-    configured: AUTOSTART_ENABLED,
-  };
-});
+/* IPC 域 secrets（渠道试连）→ hosts/desktop/ipc/secrets.js（第 158 轮抽出） */
 
-ipcMain.handle("bitbot:autostart:set", async (_e, enabled) => {
-  return applyLoginItem(Boolean(enabled));
-});
+/* IPC 域 ota / product（产品状态 / 自动更新 / 安装态）→ hosts/desktop/ipc/ota.js（第 157 轮抽出） */
 
-ipcMain.handle("bitbot:daemon:status", async () => {
-  const st = readDaemonStatus();
-  return {
-    ...st,
-    child_pid: routineDaemonChild && !routineDaemonChild.killed
-      ? routineDaemonChild.pid
-      : null,
-  };
-});
+/* IPC 域 account（本地 account profile 读写 + privacy:status）→ hosts/desktop/ipc/account.js（第 157–158 轮抽出） */
+/* IPC 域 ota 的 app:updateStatus → hosts/desktop/ipc/ota.js（第 157 轮抽出） */
 
-ipcMain.handle("bitbot:daemon:ensure", async () => {
-  const res = ensureRoutineDaemon();
-  // 手动拉起 daemon 之后重新分工：daemon 在跑就不再让主进程定时器抢。
-  syncWakeSource();
-  return res;
-});
+/* IPC 域 plugins → hosts/desktop/ipc/plugins.js（第 156 轮抽出） */
 
-ipcMain.handle("bitbot:llm:status", async () => {
-  try {
-    const cfg = ffi.resolveLlmConfig();
-    return {
-      ok: true,
-      provider_id: cfg.provider_id,
-      label: cfg.label,
-      model: cfg.model,
-      base_url: cfg.base_url,
-      key_configured: Boolean(cfg.key_configured),
-      key_source: cfg.key_source,
-      env_local_hint: app.isPackaged ? DESKTOP_ENV_LOCAL : "hosts/desktop/.env.local",
-      pretend_ready: false,
-    };
-  } catch (err) {
-    return {
-      ok: false,
-      error: String(err && err.message ? err.message : err),
-      pretend_ready: false,
-    };
-  }
-});
+/* IPC 域 issue_desk → hosts/desktop/ipc/issue_desk.js（第 156 轮抽出） */
 
-/**
- * 列出一家 provider 能聊的模型。
- * 为什么要这条 IPC：/v1/models 是每个 OpenAI 兼容端点都有的能力，但以前界面
- * 只有目录里那一个 model 字段 ⇒ 用户以为「就一个模型」。
- * force=true 是界面上的「刷新」，绕过 6 小时缓存。
- */
-ipcMain.handle("bitbot:llm:models", async (_e, payload) => {
-  const provider = String((payload && payload.provider) || "").trim();
-  const force = Boolean(payload && payload.force);
-  try {
-    if (typeof ffi.llmProviderModels !== "function") {
-      return { ok: false, provider_id: provider, models: [], residual: "host_too_old" };
-    }
-    return await ffi.llmProviderModels(provider, { force });
-  } catch (err) {
-    return {
-      ok: false,
-      provider_id: provider,
-      models: [],
-      residual: String((err && err.message) || err),
-    };
-  }
-});
-
-ipcMain.handle("bitbot:llm:catalog", async () => {
-  try {
-    if (typeof ffi.listLlmCatalog === "function") {
-      return ffi.listLlmCatalog();
-    }
-    const cfg = ffi.resolveLlmConfig();
-    return {
-      ok: true,
-      active: {
-        provider_id: cfg.provider_id,
-        label: cfg.label,
-        model: cfg.model,
-        key_configured: Boolean(cfg.key_configured),
-      },
-      providers: [],
-      pretend_ready: false,
-    };
-  } catch (err) {
-    return {
-      ok: false,
-      error: String(err && err.message ? err.message : err),
-      pretend_ready: false,
-    };
-  }
-});
-
-/** Honest CN channel live-gate status (钉钉/飞书/企微). Never pretends live. */
-
-ipcMain.handle("bitbot:cn:status", async () => {
-  const channels = buildCnChannels(process.env);
-  const anyLive = channels.some((c) => c.live_ready);
-  return {
-    ok: true,
-    desktop_first: true,
-    // 安卓版已经存在（hosts/android/BitBotHost），「移动暂缓」不再是事实。
-    mobile_deferred: false,
-    mobile_ready: true,
-    channels,
-    any_live_ready: anyLive,
-    inbound: cnInbound ? cnInbound.status() : { listening: false, residual: "not_started" },
-    pretend_live: false,
-    hint: anyLive
-      ? "至少一条国内渠道 live 门控已开"
-      : "国内渠道均为 draft — Settings→凭证 勾选 POST=1 并填写 webhook/token（开放配置，不写死）",
-  };
-});
-
-ipcMain.handle("bitbot:cn:inbound:status", async () => {
-  return cnInbound
-    ? cnInbound.status()
-    : { ok: false, listening: false, residual: "not_started" };
-});
-
-ipcMain.handle("bitbot:secrets:status", async () => {
-  const keys = SECRET_STATUS_KEYS;
-
-  const fields = {};
-  for (const k of keys) {
-    const m = maskSecret(process.env[k]);
-    fields[k] = {
-      present: m.present,
-      masked: m.masked,
-      // Non-secret toggles / urls may show value when short and non-key-like.
-      // `_MODERATION` 必须回读：凭证页的复选框靠它回填；漏了就会从「未勾选」
-      // 开始，用户只是填个 key 保存，就会把默认开启的审核门写成 0（GP-173）。
-      value:
-        /_POST$|_MODEL$|_BASE_URL$|_CHAT_ID$|_AGENT_ID$|_TOUSER$|_FILING$|_FEED_URL$|_PROVIDER$|_API_BASE$|_MODERATION$/.test(
-          k,
-        ) && !/_TOKEN$|_KEY$|_WEBHOOK$/.test(k)
-          ? String(process.env[k] || "")
-          : undefined,
-    };
-  }
-  let llm = null;
-  try {
-    llm = ffi.resolveLlmConfig();
-  } catch (_) {
-    /* ignore */
-  }
-  return {
-    ok: true,
-    /* 装机后 .env.local 在 userData 下（GP-172）；这里曾经硬编码 dev 相对路径，
-       导致界面上「配置文件位置」指向一个用户机器上根本不存在的路径（GP-173）。 */
-    path: DESKTOP_ENV_LOCAL,
-    fields,
-    llm: llm
-      ? {
-          provider_id: llm.provider_id,
-          model: llm.model,
-          key_configured: Boolean(llm.key_configured),
-        }
-      : null,
-    pretend_ready: false,
-  };
-});
-
-ipcMain.handle("bitbot:secrets:set", async (_e, patch) => {
-  try {
-    const saved = upsertDesktopEnvLocal(patch || {});
-    if (!saved.ok) return saved;
-    /* 【2026-12-06】不要在这里整份重载 .env.local 覆盖 process.env。
-       upsertDesktopEnvLocal 已经把**这一批键**精确写进 process.env 了；
-       再 loadEnvLocalFiles({overwrite:true}) 等于把文件里**所有**键重新盖一遍 ——
-       包括进程启动时被夹具/启动器显式给过的那些。实测后果：
-       门禁把 provider 切到 qwen（自己的 key 在进程 env 里），一次 secrets.set
-       之后进程 env 里的 QWEN key 被文件里用户那把真 key 盖掉 ⇒
-       「/v1/models 用的是 qwen 的 key，/v1/chat/completions 用的是别人的 key」，
-       切回 deepseek 时同理 ⇒ 设置页看着切了，请求还在用旧密钥。
-       只应用这一批（下面 resolveLlmConfig 立刻就能看到）。 */
-    let llm = null;
-    try {
-      llm = ffi.resolveLlmConfig();
-    } catch (_) {
-      /* ignore */
-    }
-    return {
-      ...saved,
-      llm: llm
-        ? {
-            provider_id: llm.provider_id,
-            model: llm.model,
-            key_configured: Boolean(llm.key_configured),
-            key_source: llm.key_source,
-          }
-        : null,
-    };
-  } catch (err) {
-    return {
-      ok: false,
-      error: String(err && err.message ? err.message : err),
-      pretend_saved: false,
-    };
-  }
-});
-
-/**
- * GP-99/100/101/102 — §8.3 secure secret input.
- *
- * The renderer's secret card posts here; the value never travels through
- * `bitbot:turn`, is never added to a session, and never comes back. The reply
- * carries a handle + a `****last4` mask only.
- */
-ipcMain.handle("bitbot:secrets:submit", async (_e, payload) => {
-  const p = payload && typeof payload === "object" ? payload : {};
-  try {
-    const res = secretVault().submit(p);
-    if (!res.ok) return res;
-    // Optional env-key mirror: only for keys the Settings form already owns,
-    // so a secret card can't smuggle an arbitrary env name into .env.local.
-    if (p.env_key && ALLOWED_SECRET_KEYS.has(String(p.env_key))) {
-      const saved = upsertDesktopEnvLocal({ [String(p.env_key)]: String(p.value || "") });
-      /* 不再整份重载 .env.local 覆盖 process.env（见 bitbot:secrets:set 的说明）：
-       upsertDesktopEnvLocal 已经把这一批键精确写进 process.env 了。 */
-      res.env_local = saved && saved.ok ? saved.path : null;
-      res.env_local_applied = Boolean(saved && saved.ok);
-    } else if (p.env_key) {
-      res.env_local = null;
-      res.env_local_applied = false;
-      res.env_local_note = "key not in the Settings allow-list; stored in the Host vault only";
-    }
-    // The transcript bubble renders `[REDACTED]`; the handle is what the kernel
-    // and credential-fill path would receive.
-    res.display = secretProtocol.REDACTED;
-    res.value_echoed = false;
-    res.message =
-      "密钥已存入 Host vault（" +
-      (res.masked || "****") +
-      "）。对话与模型只会看到 " +
-      secretProtocol.REDACTED +
-      "。";
-    return res;
-  } catch (err) {
-    return {
-      ok: false,
-      error: String(err && err.message ? err.message : err),
-      value_echoed: false,
-      pretend_saved: false,
-    };
-  }
-});
-ipcMain.handle("bitbot:secrets:vault", async () => {
-  try {
-    // R-A3-6h：把「密钥到底有没有离开磁盘」一并如实带出去。
-    // 渲染端据此显示「已由系统钥匙串保护」或「仍以明文存放在本机」，
-    // 不许在 Linux 无 keyring 的情况下假装安全。
-    const st = secretVault().status();
-    let storage = null;
-    try {
-      // 必须把同一个 protector 传进去，否则探针永远报 mode:"file" ——
-      // 「界面说密钥还在磁盘上」而实际已经进了钥匙串，同样是撒谎，方向相反而已。
-      storage = inspectKeyStorage({ root: REPO_ROOT, dataRoot: DATA_ROOT, protector: resolveVaultProtector() });
-    } catch (_e) {
-      storage = null;
-    }
-    return Object.assign({}, st, { key_storage: storage });
-  } catch (err) {
-    return { ok: false, entries: {}, error: String(err && err.message ? err.message : err) };
-  }
-});
-ipcMain.handle("bitbot:secrets:remove", async (_e, name) => {
-  try {
-    return secretVault().remove(name);
-  } catch (err) {
-    return { ok: false, removed: false, error: String(err && err.message ? err.message : err) };
-  }
-});
-
-/**
- * GP-106/107 — §8.5 Privacy Mode. Read-only: the real switch lives in the
- * account provider. We report what we can actually observe and say
- * "unavailable · managed by account" otherwise (never a fake "on").
- */
-ipcMain.handle("bitbot:privacy:status", async () => {
-  let account = {};
-  try {
-    const st = await runAccountEffect("account_status", "whoami");
-    const payload = (st && st.payload) || {};
-    account = payload.active || {};
-    // The local profile has no provider-issued privacy claim, so nothing here
-    // can mark the status verified; `privacy_verified` stays undefined.
-  } catch (_) {
-    account = {};
-  }
-  return computePrivacyStatus({ env: process.env, account });
-});
-
-/** Run honest acceptance gate script; never invents PASS. */
-ipcMain.handle("bitbot:secrets:runGate", async () => {
-  const script = path.join(REPO_ROOT, "scripts/prove_cn_product_acceptance.sh");
-  return await new Promise((resolve) => {
-    const child = spawn("bash", [script], {
-      cwd: REPO_ROOT,
-      env: process.env,
-      timeout: 120000,
-    });
-    let stdout = "";
-    let stderr = "";
-    child.stdout.on("data", (d) => {
-      stdout += String(d);
-    });
-    child.stderr.on("data", (d) => {
-      stderr += String(d);
-    });
-    child.on("error", (err) => {
-      resolve({
-        ok: false,
-        exit_code: -1,
-        error: String(err && err.message ? err.message : err),
-        pretend_pass: false,
-      });
-    });
-    child.on("close", (code) => {
-      resolve({
-        ok: code === 0,
-        exit_code: code,
-        stdout: stdout.slice(0, 8000),
-        stderr: stderr.slice(0, 2000),
-        pretend_pass: false,
-        script: "scripts/prove_cn_product_acceptance.sh",
-      });
-    });
-  });
-});
-
-/* ===========================================================================
- * 微信公众号（G-32）：把「选题 → 稿 → 审 → 排版 → 发布 → 跟踪 → 复盘」
- * 做成产品里的一个真功能。渲染层只调用这里的动作，绝不自己拼请求、自己判成功：
- * 发布成不成功只认微信返回的 media_id / publish_id。
- * ======================================================================== */
-const wxMpMod = require("../shared/wechat_mp");
-const wxPipelineMod = require("../shared/wechat_pipeline");
-
-function wxMpClient() {
-  return wxMpMod.createWechatMp({ dataRoot: DATA_ROOT, env: process.env });
-}
-function wxPipeline() {
-  return wxPipelineMod.createWechatPipeline({ dataRoot: DATA_ROOT, mp: wxMpClient() });
-}
-/** 密钥只回显后 4 位：界面上要能确认「填对了」，但不能把密钥送回渲染层。 */
-function wxMask(v) {
-  const s = String(v || "");
-  if (!s) return "";
-  return s.length <= 4 ? "••••" : "••••" + s.slice(-4);
-}
-function wxConfigView() {
-  /* 凭证两条来源：环境变量 + 「连接应用」落盘（connections.json / connection-secrets.json）。
-     只看 env 会让界面填过的号一直显示「未配置」——2026-12-05 真机就是这么卡住的。 */
-  const r = wxMpMod.resolveCredentials(process.env, DATA_ROOT);
-  return {
-    appid: wxMask(r.appid),
-    appid_set: Boolean(r.appid),
-    secret_set: Boolean(r.secret),
-    dry_run: /^(1|true|yes|on)$/i.test(String(process.env.BITBOT_WX_MP_DRY_RUN || "")),
-    source: r.source,
-  };
-}
-
-ipcMain.handle("bitbot:wx:status", async () => {
-  const mp = wxMpClient();
-  let caps = null;
-  try {
-    caps = await mp.capabilities();
-  } catch (err) {
-    caps = { level: "none", can_draft: false, can_publish: false, can_read_stats: false, hint: String(err && err.message ? err.message : err) };
-  }
-  return { ok: true, config: wxConfigView(), capabilities: caps, data_root: DATA_ROOT };
-});
-
-ipcMain.handle("bitbot:wx:save", async (_e, patch) => {
-  const p = patch && typeof patch === "object" ? patch : {};
-  const write = {};
-  if (typeof p.appid === "string") write.BITBOT_WX_MP_APPID = p.appid.trim();
-  if (typeof p.secret === "string" && p.secret.trim()) write.BITBOT_WX_MP_SECRET = p.secret.trim();
-  if (typeof p.dry_run === "boolean") write.BITBOT_WX_MP_DRY_RUN = p.dry_run ? "1" : "0";
-  if (!Object.keys(write).length) return { ok: true, saved: [], config: wxConfigView() };
-  try {
-    const saved = upsertDesktopEnvLocal(write);
-    /* 不再整份重载 .env.local 覆盖 process.env（见 bitbot:secrets:set 的说明）：
-       upsertDesktopEnvLocal 已经把这一批键精确写进 process.env 了。 */
-    return { ok: Boolean(saved && saved.ok), saved: Object.keys(write), config: wxConfigView(), path: saved && saved.path };
-  } catch (err) {
-    return { ok: false, error: String(err && err.message ? err.message : err), config: wxConfigView() };
-  }
-});
-
-ipcMain.handle("bitbot:wx:list", async () => {
-  try {
-    const pipe = wxPipeline();
-    const articles = pipe.listArticles().map((a) => {
-      let review = null;
-      try {
-        review = JSON.parse(fs.readFileSync(path.join(pipe.paths.articlesDir, a.id, "review.json"), "utf8"));
-      } catch (_) { /* 没审过 */ }
-      let pub = {};
-      try {
-        pub = JSON.parse(fs.readFileSync(path.join(pipe.paths.articlesDir, a.id, "publish.json"), "utf8"));
-      } catch (_) { /* 没发过 */ }
-      return {
-        id: a.id,
-        title: a.title,
-        stage: a.stage,
-        kind: a.kind,
-        created_at: a.created_at,
-        review_ok: review ? Boolean(review.ok) : null,
-        blockers: review ? (review.blockers || []).length : 0,
-        warns: review ? (review.warns || []).length : 0,
-        has_html: fs.existsSync(path.join(pipe.paths.articlesDir, a.id, "article.html")),
-        media_id: pub.media_id || "",
-        publish_id: pub.publish_id || "",
-      };
-    });
-    return { ok: true, articles, topics: pipe.rankTopics(), config: wxConfigView() };
-  } catch (err) {
-    return { ok: false, error: String(err && err.message ? err.message : err) };
-  }
-});
-
-ipcMain.handle("bitbot:wx:article", async (_e, id) => {
-  try {
-    const pipe = wxPipeline();
-    const art = pipe.loadArticle(String(id || ""));
-    const dir = path.join(pipe.paths.articlesDir, art.id);
-    const readOr = (name) => {
-      try { return fs.readFileSync(path.join(dir, name), "utf8"); } catch (_) { return ""; }
-    };
-    const readJsonOr = (name) => {
-      try { return JSON.parse(readOr(name)); } catch (_) { return null; }
-    };
-    return {
-      ok: true,
-      article: art,
-      draft: readOr("draft.md"),
-      html: readOr("article.html"),
-      review: readJsonOr("review.json"),
-      meta: readJsonOr("meta.json") || {},
-      metrics: readJsonOr("metrics.json") || { samples: [] },
-      published: readJsonOr("publish.json") || {},
-    };
-  } catch (err) {
-    return { ok: false, error: String(err && err.message ? err.message : err) };
-  }
-});
-
-ipcMain.handle("bitbot:wx:run", async (_e, payload) => {
-  const p = payload && typeof payload === "object" ? payload : {};
-  const action = String(p.action || "");
-  const id = String(p.id || "");
-  try {
-    const pipe = wxPipeline();
-    if (action === "topicAdd") {
-      if (!String(p.title || "").trim()) return { ok: false, error: "标题不能为空" };
-      return { ok: true, topic: pipe.addTopic({ title: String(p.title).trim(), kind: p.kind || "", evidence: p.evidence || "", heat: Number(p.heat) || 0 }) };
-    }
-    if (action === "importPlan") {
-      const planFile = p.plan || path.join(REPO_ROOT || "", "docs/wechat-content/2026-12-content-plan.md");
-      if (!fs.existsSync(planFile)) return { ok: false, error: "找不到排期文件：" + planFile };
-      const md = fs.readFileSync(planFile, "utf8");
-      const rows = String(md).split(/\r?\n/).filter((l) => /^\|\s*W\d/.test(l)).map((line) => {
-        const cells = line.split("|").slice(1, -1).map((c) => c.trim());
-        return { week: cells[0], date: cells[1], title: cells[2], kind: cells[3], evidence: cells[cells.length - 1] };
-      }).filter((r) => r.title);
-      const existing = new Set(pipe.rankTopics().map((t) => t.title));
-      let added = 0;
-      for (const r of rows) {
-        if (existing.has(r.title)) continue;
-        const evidence = /^https?:\/\/|^docs\/|^data\//.test(r.evidence || "") ? r.evidence : "";
-        pipe.addTopic({ title: r.title, kind: r.kind || "", evidence, heat: 0, note: `${r.week} ${r.date}｜证据要求：${r.evidence}` });
-        added += 1;
-      }
-      return { ok: true, rows: rows.length, added };
-    }
-    if (action === "new") {
-      const art = pipe.newArticle({ title: p.title, kind: p.kind || "", topicId: p.topic_id || "" });
-      return { ok: true, id: art.id };
-    }
-    if (!id) return { ok: false, error: "缺 id" };
-    if (action === "draft") {
-      pipe.saveDraft(id, String(p.markdown || ""));
-      return { ok: true };
-    }
-    if (action === "review") {
-      return { ok: true, review: pipe.reviewArticle(id) };
-    }
-    if (action === "design") {
-      const r = pipe.renderHtml(id);
-      return { ok: true, bytes: r.bytes };
-    }
-    if (action === "publish") {
-      return await pipe.publishDraft(id);
-    }
-    if (action === "live") {
-      return await pipe.goLive(id, { confirm: p.confirm === true });
-    }
-    if (action === "track") {
-      pipe.recordMetrics(id, {
-        read: Number(p.read) || 0,
-        share: Number(p.share) || 0,
-        comment: Number(p.comment) || 0,
-        new_followers: Number(p.followers) || 0,
-        source: "manual",
-      });
-      return { ok: true, evaluate: pipe.evaluate(id) };
-    }
-    if (action === "report") {
-      const r = pipe.weeklyReport({ from: p.from, to: p.to });
-      const outDir = path.join(REPO_ROOT || "", "docs/wechat-content/06-analysis");
-      try {
-        fs.mkdirSync(outDir, { recursive: true });
-        fs.writeFileSync(path.join(outDir, `week-${String(p.from || "latest").replace(/-/g, "")}.md`), r.markdown);
-      } catch (_) { /* 报告写不进 docs 也要把内容回给界面 */ }
-      return { ok: true, report: r };
-    }
-    return { ok: false, error: "未知动作：" + action };
-  } catch (err) {
-    return { ok: false, error: String(err && err.message ? err.message : err) };
-  }
-});
-
-/** Probe current LLM config with a tiny completion (real HTTP; no pretend). */
-ipcMain.handle("bitbot:secrets:probeLlm", async () => {
-  try {
-    const results = await ffi.executeHostEffects(
-      [{ kind: "llm_chat", command: "ping" }],
-      { sessionId: "secrets-probe" },
-    );
-    const hit = (results || []).find((r) => r && r.kind === "llm_chat") || null;
-    return {
-      ok: Boolean(hit && hit.ok),
-      pretend_probe: false,
-      result: hit
-        ? {
-            ok: hit.ok,
-            error: hit.error || "",
-            stdout_prefix: String(hit.stdout || "").slice(0, 160),
-            provider_id: hit.provider_id,
-            model: hit.model,
-          }
-        : { ok: false, error: "no llm_chat result" },
-    };
-  } catch (err) {
-    return {
-      ok: false,
-      pretend_probe: false,
-      error: String(err && err.message ? err.message : err),
-    };
-  }
-});
-
-/**
- * Probe 钉钉/飞书/企微 live gates with real Host channel_send (no pretend).
- * Unarmed channels return honest residual — never invents live success.
- */
-ipcMain.handle("bitbot:secrets:probeCnChannels", async () => {
-  const probes = [
-    {
-      id: "dingtalk",
-      post: "BITBOT_DINGTALK_POST",
-      addr: "dingtalk:cid-probe",
-      body: "Bit Bot 渠道试连 · 钉钉",
-    },
-    {
-      id: "feishu",
-      post: "BITBOT_FEISHU_POST",
-      addr: `feishu:${String(process.env.BITBOT_FEISHU_CHAT_ID || "oc_probe").trim()}`,
-      body: "Bit Bot 渠道试连 · 飞书",
-    },
-    {
-      id: "wecom",
-      post: "BITBOT_WECOM_POST",
-      addr: `wecom:${String(process.env.BITBOT_WECOM_TOUSER || "BitBotProbe").trim()}`,
-      body: "Bit Bot 渠道试连 · 企微",
-    },
-  ];
-  const channels = [];
-  for (const p of probes) {
-    if (process.env[p.post] !== "1") {
-      channels.push({
-        connector: p.id,
-        armed: false,
-        live_ok: false,
-        residual: `${p.post}!=1 — Settings→凭证 勾选 live`,
-        pretend_live: false,
-      });
-      continue;
-    }
-    try {
-      const results = await ffi.executeHostEffects(
-        [{ kind: "channel_send", command: `${p.addr} :: ${p.body}` }],
-        { sessionId: "cn-probe", approved: true },
-      );
-      const hit =
-        (results || []).find((r) => r && r.kind === "channel_send") || null;
-      const live =
-        Boolean(hit && hit.ok) &&
-        (hit.live_post === true ||
-          (hit.mode && String(hit.mode).startsWith("live")));
-      channels.push({
-        connector: p.id,
-        armed: true,
-        live_ok: live,
-        mode: hit && hit.mode,
-        error: (hit && hit.error) || (!hit ? "no channel_send result" : ""),
-        pretend_live: false,
-      });
-    } catch (err) {
-      channels.push({
-        connector: p.id,
-        armed: true,
-        live_ok: false,
-        error: String(err && err.message ? err.message : err),
-        pretend_live: false,
-      });
-    }
-  }
-  const anyLive = channels.some((c) => c.live_ok);
-  return {
-    ok: anyLive,
-    pretend_probe: false,
-    any_live: anyLive,
-    channels,
-    inbound: cnInbound ? cnInbound.status() : { listening: false },
-  };
-});
-
-ipcMain.handle("bitbot:product:status", async () => {
-  let llm = null;
-  try {
-    llm =
-      typeof ffi.listLlmCatalog === "function"
-        ? ffi.listLlmCatalog()
-        : { active: ffi.resolveLlmConfig() };
-  } catch (_) {
-    llm = null;
-  }
-  const filingIcp = Boolean(String(process.env.BITBOT_ICP_FILING || "").trim());
-  const filingAlgo = Boolean(
-    String(process.env.BITBOT_ALGORITHM_FILING || "").trim(),
-  );
-  const moderation = process.env.BITBOT_CONTENT_MODERATION === "1";
-  const otaFeed =
-    Boolean(String(process.env.BITBOT_UPDATE_FEED_URL || "").trim()) ||
-    (app.isPackaged && !IS_DEV_BUILD && hasBakedGithubFeed());
-  return {
-    ok: true,
-    desktop_first: true,
-    mobile_deferred: false,
-    mobile_ready: true,
-    llm: llm && llm.active ? llm.active : llm,
-    filing: {
-      icp: filingIcp,
-      algorithm: filingAlgo,
-      residual: !(filingIcp || filingAlgo),
-    },
-    content_moderation: { armed: moderation, residual: !moderation },
-    ota: {
-      feed_configured: otaFeed,
-      updater_loaded: Boolean(autoUpdater),
-      packaged: app.isPackaged,
-      last_check: otaState.last_check,
-      last_result: otaState.last_result,
-      update_available: otaState.update_available,
-      update_downloaded: otaState.update_downloaded,
-      error: otaState.error,
-      residual: !(otaFeed && autoUpdater && app.isPackaged),
-    },
-    pretend_complete: false,
-  };
-});
-
-/** P4 auto-update — real electron-updater against BITBOT_UPDATE_FEED_URL; no pretend. */
-ipcMain.handle("bitbot:ota:check", async () => {
-  const feed = String(process.env.BITBOT_UPDATE_FEED_URL || "").trim();
-  if (!autoUpdater) {
-    otaState.error = "electron-updater not installed";
-    persistOtaState();
-    return {
-      ok: false,
-      residual: true,
-      error: otaState.error,
-      pretend_update: false,
-    };
-  }
-  if (!app.isPackaged) {
-    otaState.error = "OTA check only in packaged app (npm run dist)";
-    persistOtaState();
-    return {
-      ok: false,
-      residual: true,
-      error: otaState.error,
-      pretend_update: false,
-      packaged: false,
-    };
-  }
-  try {
-    // Self-hosted override: explicit generic feed. Otherwise rely on the baked
-    // github provider (GitHub Releases) — no env needed.
-    if (feed) autoUpdater.setFeedURL({ provider: "generic", url: feed });
-    autoUpdater.autoDownload = false;
-    otaState.update_downloaded = false;
-    otaState.last_check = new Date().toISOString();
-    const result = await autoUpdater.checkForUpdates();
-    const info = result && result.updateInfo ? result.updateInfo : null;
-    otaState.last_result = info
-      ? { version: info.version, path: info.path || null }
-      : null;
-    otaState.update_available = Boolean(info);
-    otaState.error = null;
-    persistOtaState();
-    return {
-      ok: true,
-      residual: false,
-      update_available: otaState.update_available,
-      info: otaState.last_result,
-      pretend_update: false,
-    };
-  } catch (err) {
-    otaState.error = String(err && err.message ? err.message : err);
-    persistOtaState();
-    return {
-      ok: false,
-      residual: true,
-      error: otaState.error,
-      pretend_update: false,
-    };
-  }
-});
-
-/** GP-73: download + restart-to-update — only ever real (electron-updater). */
-ipcMain.handle("bitbot:ota:download", async () => {
-  if (!autoUpdater || !app.isPackaged || !otaState.update_available) {
-    return { ok: false, residual: true, error: "no update to download", pretend_update: false };
-  }
-  try {
-    await autoUpdater.downloadUpdate();
-    return { ok: true, residual: false, downloading: true };
-  } catch (err) {
-    return { ok: false, residual: true, error: String(err && err.message ? err.message : err) };
-  }
-});
-ipcMain.handle("bitbot:ota:restart", async () => {
-  if (!autoUpdater || !otaState.update_downloaded) {
-    return { ok: false, residual: true, error: "update not downloaded", pretend_update: false };
-  }
-  setImmediate(() => autoUpdater.quitAndInstall(false, true));
-  return { ok: true, residual: false, restarting: true };
-});
-
-/**
- * GP-A2/A3 — Connect apps panel reads/toggles through the same Host raw
- * handlers the kernel effects use (single durable store, never a fake list).
- */
-/**
- * GP-74 — Account panel reads/writes the LOCAL profile only (same shared-Host
- * path the kernel effects use; single durable store, never a fake identity).
- */
-async function runAccountEffect(kind, command) {
-  try {
-    const results = await ffi.executeHostEffects(
-      [{ kind, command }],
-      { sessionId: "account-panel" },
-    );
-    const hit = (results || []).find((r) => r && r.kind === kind);
-    let payload = {};
-    try {
-      payload = JSON.parse((hit && hit.stdout) || "{}");
-    } catch {
-      payload = {};
-    }
-    return {
-      ok: Boolean(hit && hit.ok),
-      refused: Boolean(payload.refused),
-      payload,
-      error: payload.error || (hit && !hit.ok ? hit.error || "host_failed" : undefined),
-    };
-  } catch (err) {
-    return {
-      ok: false,
-      payload: {},
-      error: String(err && err.message ? err.message : err),
-    };
-  }
-}
-ipcMain.handle("bitbot:account:status", async () =>
-  runAccountEffect("account_status", "whoami"),
-);
-ipcMain.handle("bitbot:account:signIn", async (_e, label) =>
-  runAccountEffect("account_sign_in", String(label || "").trim().replace(/ /g, "+")),
-);
-/* 「我的邮箱」:登记/改一个本地 profile 的收件地址。
-   不走 effect —— 这是**用户自己填的地址**,不是模型产生的意图,
-   让模型去产生"设置邮箱"这种 intent 反而多一条能被别人触发的路。 */
-ipcMain.handle("bitbot:account:setEmail", async (_e, payload) => {
-  try {
-    const label = String((payload && payload.label) || "").trim();
-    const email = String((payload && payload.email) || "").trim();
-    return surface.accountSetEmail(label, email);
-  } catch (err) {
-    return { ok: false, error: String((err && err.message) || err) };
-  }
-});
-ipcMain.handle("bitbot:account:signOut", async () =>
-  runAccountEffect("account_sign_out", "local"),
-);
-ipcMain.handle("bitbot:account:switch", async (_e, label) =>
-  runAccountEffect("account_switch", String(label || "").trim().replace(/ /g, "+")),
-);
-/** GP-77: install/update state for the Updates tab (read-only shared-Host kind). */
-ipcMain.handle("bitbot:app:updateStatus", async () => {
-  try {
-    const results = await ffi.executeHostEffects(
-      [{ kind: "update_status", command: "install" }],
-      { sessionId: "updates-tab" },
-    );
-    const hit = (results || []).find((r) => r && r.kind === "update_status");
-    let payload = {};
-    try {
-      payload = JSON.parse((hit && hit.stdout) || "{}");
-    } catch {
-      payload = {};
-    }
-    return { ok: Boolean(hit && hit.ok), payload, pretend_state: false };
-  } catch (err) {
-    return {
-      ok: false,
-      payload: {},
-      error: String(err && err.message ? err.message : err),
-      pretend_state: false,
-    };
-  }
-});
-
-ipcMain.handle("bitbot:plugins:list", async (_e, opts) => {
-  try {
-    const query = String((opts && opts.query) || "");
-    const results = await ffi.executeHostEffects(
-      [{ kind: "mcp_list_plugins", command: query ? "q=" + query : "q=" }],
-      { sessionId: "plugins-panel" },
-    );
-    const hit = (results || []).find((r) => r && r.kind === "mcp_list_plugins");
-    let payload = {};
-    try {
-      payload = JSON.parse((hit && hit.stdout) || "{}");
-    } catch {
-      payload = {};
-    }
-    return {
-      ok: Boolean(hit && hit.ok),
-      plugins: Array.isArray(payload.plugins) ? payload.plugins : [],
-      count: payload.count != null ? payload.count : null,
-      query: payload.query || query || null,
-      error: hit && !hit.ok ? hit.error || "host_failed" : undefined,
-      pretend_listing: false,
-    };
-  } catch (err) {
-    return {
-      ok: false,
-      plugins: [],
-      error: String(err && err.message ? err.message : err),
-      pretend_listing: false,
-    };
-  }
-});
-ipcMain.handle("bitbot:plugins:toolToggle", async (_e, opts) => {
-  const ns = String((opts && opts.namespace) || "").trim();
-  const tool = String((opts && opts.tool) || "").trim();
-  const enabled = Boolean(opts && opts.enabled);
-  if (!ns || !tool) return { ok: false, error: "namespace+tool required" };
-  try {
-    const results = await ffi.executeHostEffects(
-      [{ kind: "mcp_tool_toggle", command: `${ns}|${tool}|${enabled ? "on" : "off"}` }],
-      { sessionId: "plugins-panel" },
-    );
-    const hit = (results || []).find((r) => r && r.kind === "mcp_tool_toggle");
-    let payload = {};
-    try {
-      payload = JSON.parse((hit && hit.stdout) || "{}");
-    } catch {
-      payload = {};
-    }
-    return {
-      ok: Boolean(hit && hit.ok),
-      refused: Boolean(payload.refused),
-      error: payload.error || (hit && !hit.ok ? hit.error || "host_failed" : undefined),
-      namespace: payload.namespace || ns,
-      tool: payload.tool || tool,
-      enabled: payload.enabled === undefined ? null : Boolean(payload.enabled),
-      pretend_toggled: false,
-    };
-  } catch (err) {
-    return {
-      ok: false,
-      error: String(err && err.message ? err.message : err),
-      pretend_toggled: false,
-    };
-  }
-});
-/**
- * GP-A2: Add / Uninstall from the Connect apps panel. Same Host raw handlers
- * as the kernel InstallPlugin / UninstallPlugin effects (durable stores,
- * honest refusal for unknown ids; no transcript noise for menu clicks).
- */
-ipcMain.handle("bitbot:plugins:op", async (_e, opts) => {
-  const action = String((opts && opts.action) || "");
-  const pluginId = String((opts && opts.plugin_id) || "").trim();
-  if (!pluginId || (action !== "install" && action !== "uninstall")) {
-    return { ok: false, error: "action must be install|uninstall with plugin_id" };
-  }
-  const kind = action === "install" ? "mcp_namespace" : "mcp_uninstall";
-  try {
-    const results = await ffi.executeHostEffects(
-      [{ kind, command: pluginId }],
-      { sessionId: "plugins-panel" },
-    );
-    const hit = (results || []).find((r) => r && r.kind === kind);
-    let payload = {};
-    try {
-      payload = JSON.parse((hit && hit.stdout) || "{}");
-    } catch {
-      payload = {};
-    }
-    return {
-      ok: Boolean(hit && hit.ok),
-      refused: Boolean(payload.refused),
-      error: payload.error || (hit && !hit.ok ? hit.error || "host_failed" : undefined),
-      plugin_id: payload.plugin_id || pluginId,
-      namespace: payload.namespace || null,
-      status: payload.status || null,
-      skills: Array.isArray(payload.skills) ? payload.skills : null,
-      tools: Array.isArray(payload.tools) ? payload.tools : null,
-      pretend_registered: false,
-      pretend_uninstalled: false,
-    };
-  } catch (err) {
-    return {
-      ok: false,
-      error: String(err && err.message ? err.message : err),
-    };
-  }
-});
-
-/* GitHub 连接面：状态 / 仓库 / 提 issue + 自动建群。
- * 所有网络动作都走本机 `gh`，渲染层只拿到 login、repo 名和 issue URL。 */
-ipcMain.handle("bitbot:github:status", async () => githubStatus());
-ipcMain.handle("bitbot:github:repos", async (_e, opts) => githubRepos(opts));
-ipcMain.handle("bitbot:github:createIssue", async (_e, payload) => githubCreateIssue(payload));
-ipcMain.handle("bitbot:github:createPR", async (_e, payload) => githubCreatePR(payload));
+/* IPC 域 github → hosts/desktop/ipc/github.js（第 156 轮抽出） */
 ipcMain.handle("bitbot:rooms:create", async (_e, payload) => {
   try {
     const members = String((payload && payload.members) || "").trim();
@@ -4981,6 +3281,7 @@ ipcMain.handle("bitbot:turn", async (_event, text, opts = {}) => {
   // 计数与 finally 里的 -1 必须严格配对：中途抛错时若只有 -1 没有 +1，
   // 会把另一个还在跑的回合的停止按钮一起收掉（并发时表现为「按钮闪一下消失」）。
   let busyMarked = false;
+  let approvalTurnId = "";
   try {
     broadcast("bitbot:llm-stream", {
       phase: "start",
@@ -5001,6 +3302,7 @@ ipcMain.handle("bitbot:turn", async (_event, text, opts = {}) => {
     setTurnActivity(1);
     busyMarked = true;
     const hostTurnId = "desktop-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 6);
+    approvalTurnId = hostTurnId;
     // KP-04：开始构造这一回合 → 起计时槽。enter_epoch_ms 由渲染层按回车的瞬间传来；
     // 首字与落库的时间戳分别在 setLlmStreamHandler 与下面的 finally 里补。
     activeTurnLatency = {
@@ -5021,7 +3323,25 @@ ipcMain.handle("bitbot:turn", async (_event, text, opts = {}) => {
         initiator: sessionId + ":user:desktop",
       });
     } catch (_) { /* 回合事件绝不影响回合本身 */ }
-    const result = await runner.runTurn(String(text || ""), {
+    /* 第 138 轮（G-09）：助理包会话把 style/skills/routines + 诚实规则注入本轮提示；
+       落库的仍是用户原文，不把系统前缀写进会话。 */
+    let turnText = String(text || "");
+    try {
+      const gotSess = sessions.get(sessionId);
+      const ameta = gotSess && gotSess.ok && gotSess.session && gotSess.session.assistant;
+      if (ameta && ameta.id) {
+        let pack = null;
+        try {
+          const packs = assistantPack.listPacks(DATA_ROOT);
+          pack = (Array.isArray(packs) ? packs : []).find((x) => x && x.id === ameta.id) || null;
+        } catch (_) { pack = null; }
+        const prefix = buildAssistantTurnPrefix(ameta, pack);
+        if (prefix) turnText = prefix + "\n\n[用户这轮说的]\n" + turnText;
+      }
+    } catch (_) { /* 前缀失败不拦回合 */ }
+    let result;
+    try {
+      result = await runner.runTurn(turnText, {
       sessionId,
       machineId: resolveMachineId({ kind: "desktop" }),
       machineKind: "desktop",
@@ -5029,7 +3349,7 @@ ipcMain.handle("bitbot:turn", async (_event, text, opts = {}) => {
       turnId: hostTurnId,
       approved: !!(opts && opts.approved),
       cliApproved: false,
-      requestApproval: (req) => resolveProductApproval(req, hostTurnId),
+      requestApproval: (req) => resolveProductApproval(req, hostTurnId, { sessionId }),
       // Replica C4/C6: composer web-search toggle for this turn.
       search: !!(opts && opts.webSearch),
       // GP-30: which Bot owns this turn — the Host's per-Bot computer-use
@@ -5074,7 +3394,27 @@ ipcMain.handle("bitbot:turn", async (_event, text, opts = {}) => {
       },
       isCancelled: () => cancelState.requested,
       cancelPromise,
-    });
+      });
+    } catch (err) {
+      /* 第 140 轮（H-01）：超时/内核异常也要落库，用户的话和这一轮进度不能消失。 */
+      /* 第 143 轮（I-03）：超时前是否真有一条审批在等用户确认，决定收尾说哪种人话。 */
+      const awaitingApproval = Boolean(liveLoopApproval && liveLoopApproval.turnId === hostTurnId);
+      if (awaitingApproval) {
+        try { finishLiveLoopApproval("cancel"); } catch (_) { /* 清理审批卡 */ }
+      }
+      result = buildTurnFailureResult(err, progressRows, hostTurnId, { awaitingApproval });
+    }
+    /* 有些路径会 resolve 成 ok:false + kernel_timeout 而不是 throw；同样兜底。 */
+    if (result && result.ok === false &&
+        (!Array.isArray(result.messages) || !result.messages.length) &&
+        /kernel_timeout|kernel_crashed|timed out/i.test(String(result.error || result.error_code || ""))) {
+      const fb = buildTurnFailureResult(
+        { message: result.error || result.error_code, error_code: result.error_code },
+        progressRows,
+        hostTurnId,
+      );
+      result = Object.assign({}, result, fb);
+    }
     // Replica C6: surface real search sources on the final assistant line so the
     // renderer can draw citations; a missing key degrades honestly (a note).
     if (result && result.search) {
@@ -5090,7 +3430,7 @@ ipcMain.handle("bitbot:turn", async (_event, text, opts = {}) => {
       } else if (srch.error === "search_key_not_configured" && Array.isArray(result.messages)) {
         result.messages.push({
           role: "assistant",
-          text: "联网搜索未启用：还没有配置搜索密钥（设置 → 凭证 → 联网搜索 里填 Tavily/Brave key）。本轮按普通对话处理，没有假装查过。",
+          text: "联网搜索未启用：还没有配置搜索密钥（设置 → 模型与凭证 → 联网搜索 里填 Tavily/Brave key）。本轮按普通对话处理，没有假装查过。",
         });
       }
     }
@@ -5134,6 +3474,15 @@ ipcMain.handle("bitbot:turn", async (_event, text, opts = {}) => {
       !!(opts && opts.skipSession) ||
       /^listmachines$/i.test(rawText) ||
       /^list machines$/i.test(rawText);
+    const retryOf = !!(opts && opts.retryOf);
+    let originalUserMsg = null;
+    if (!skipSession && retryOf) {
+      const gotRetry = sessions.get(sessionId);
+      const retryMsgs = gotRetry && gotRetry.ok && gotRetry.session ? (gotRetry.session.messages || []) : [];
+      for (let i = retryMsgs.length - 1; i >= 0; i--) {
+        if (retryMsgs[i] && retryMsgs[i].role === "user") { originalUserMsg = retryMsgs[i]; break; }
+      }
+    }
     if (!skipSession) {
       const toStore = [];
       // GP-102: never persist the raw composer text if the kernel refused it as
@@ -5161,7 +3510,8 @@ ipcMain.handle("bitbot:turn", async (_event, text, opts = {}) => {
       if (adoptClientId && /^cm-[0-9a-z]{16}$/.test(clientMsgId)) userRow.id = clientMsgId;
       // GP-14: persist which message this turn replied to (kernel-echoed id).
       if (result && result.reply_to) userRow.reply_to = String(result.reply_to);
-      toStore.push(userRow);
+      /* 第 144 轮（I-04）：重试是复跑同一轮，不把同一句用户话再落一行；原用户消息留在库里。 */
+      if (!retryOf) toStore.push(userRow);
       /* KP-08 尾账 #67：被用户按停的这一轮，已经吐到屏上的半句不能凭空消失。
          内核交回的 assistant 文本是空串（增量的全文在 host_ffi 那一侧，取消抢跑赢了
          就把累积丢了），而 Host 是唯一还留着它的地方 —— 上面 latchTurnPartialIfStreaming
@@ -5196,7 +3546,24 @@ ipcMain.handle("bitbot:turn", async (_event, text, opts = {}) => {
               withheld.push(String(m.text));
               continue;
             }
-            toStore.push({ role: "assistant", text: m.text });
+            const row = { role: "assistant", text: m.text };
+            /* 第 140 轮（H-01）：失败轮的白话收尾 + 折叠技术详情 + 已完成步骤也落库，
+               刷新/重启后仍能看见，不只剩一句“没跑完”。 */
+            if (m.error_code) row.error_code = String(m.error_code).slice(0, 60);
+            if (m.technical_detail) row.technical_detail = String(m.technical_detail).slice(0, 1200);
+            if (m.retryable === true) row.retryable = true;
+            if (m.host_notice === true) row.host_notice = true;
+            if (Array.isArray(m.progress_steps) && m.progress_steps.length) {
+              row.progress_steps = m.progress_steps.slice(0, 24).map((st) => ({
+                index: Number(st && st.index) || 0,
+                category: String((st && st.category) || "").slice(0, 40),
+                label_key: String((st && st.label_key) || "").slice(0, 40),
+                ok: !st || st.ok !== false,
+                awaiting: String((st && st.awaiting) || "").slice(0, 40),
+                error: String((st && st.error) || "").slice(0, 120),
+              }));
+            }
+            toStore.push(row);
           }
         }
         if (withheld.length && result && typeof result === "object") {
@@ -5219,21 +3586,29 @@ ipcMain.handle("bitbot:turn", async (_event, text, opts = {}) => {
         }
         if (result && typeof result === "object") result.artifacts_skipped = picked.skipped;
       }
+      /* 第 138 轮（G-09）：这一轮真实调用过什么（读文件/连接/命令）挂到最后一条
+         assistant 行上；没有调用也明说 items:[]，界面据此展示「依据」。 */
+      try {
+        const ev = turnEvidenceFromResult(result);
+        for (let i = toStore.length - 1; i >= 0; i--) {
+          if (toStore[i] && toStore[i].role === "assistant") { toStore[i].evidence = ev; break; }
+        }
+      } catch (_) { /* 依据失败不拦落库 */ }
       const appended = sessions.appendMessages(sessionId, toStore);
       // GP-14: Reply needs the *store* ids, so hand them back in the same order
       // the renderer draws bubbles (user bubble first, then assistant lines).
       if (appended && appended.ok && appended.session) {
         const rows = appended.session.messages || [];
         const ids = rows.slice(rows.length - toStore.length).map((r) => r.id);
-        result.stored_ids = {
-          user: ids[0] || "",
-          assistant: ids.slice(1),
-        };
+        const retryUserMsgId = retryOf && originalUserMsg && originalUserMsg.id ? String(originalUserMsg.id) : "";
+        result.stored_ids = retryOf
+          ? { user: retryUserMsgId, assistant: ids }
+          : { user: ids[0] || "", assistant: ids.slice(1) };
         /* KP-08 T3-04：乐观台账要的是「落库那条到底成了哪个 id」，不是「第几条」。
            渲染端铸的 id 被采纳时这里原样回同一条（对账相等 → 已送达）；被会话里
            已有的同 id 挡下时回的是 Host 另发的 id —— 界面据此判 unmatched，
            而不是把两条消息并成一条。 */
-        result.echo_entry_id = ids[0] || "";
+        result.echo_entry_id = retryUserMsgId || ids[0] || "";
       }
       broadcastSurface("sessions", sessions.list());
     }
@@ -5282,6 +3657,7 @@ ipcMain.handle("bitbot:turn", async (_event, text, opts = {}) => {
     // KP-04：无论成功/失败/取消，这一回合的时间线到此为止 → 落 accepted_at_ms 并写一行。
     flushTurnLatency();
     finishLiveLoopApproval("deny");
+    if (approvalTurnId) wechatTurnGrants.delete(approvalTurnId);
     releaseActiveTurnCancel = null;
     if (busyMarked) setTurnActivity(-1);
     if (envPatch) {
@@ -5317,7 +3693,17 @@ ipcMain.handle("bitbot:msg:regenerate", async (_e, payload) => {
   if (!prompt) return { ok: false, error: "no_prompt" };
   const rm = sessions.removeMessage(sessionId, entryId);
   if (rm && rm.ok === false) return { ok: false, error: rm.error || "remove_failed" };
-  const result = await runner.runTurn(prompt, {
+  let regenPrompt = prompt;
+  try {
+    const ameta = got.session && got.session.assistant;
+    if (ameta && ameta.id) {
+      let pack = null;
+      try { const packs = assistantPack.listPacks(DATA_ROOT); pack = (Array.isArray(packs) ? packs : []).find((x) => x && x.id === ameta.id) || null; } catch (_) {}
+      const prefix = buildAssistantTurnPrefix(ameta, pack);
+      if (prefix) regenPrompt = prefix + "\n\n[用户这轮说的]\n" + prompt;
+    }
+  } catch (_) {}
+  const result = await runner.runTurn(regenPrompt, {
     sessionId,
     machineId: resolveMachineId({ kind: "desktop" }),
     machineKind: "desktop",
@@ -5332,6 +3718,12 @@ ipcMain.handle("bitbot:msg:regenerate", async (_e, payload) => {
       }
     }
   }
+  try {
+    const ev = turnEvidenceFromResult(result);
+    for (let i = toStore.length - 1; i >= 0; i--) {
+      if (toStore[i] && toStore[i].role === "assistant") { toStore[i].evidence = ev; break; }
+    }
+  } catch (_) {}
   const appended = sessions.appendMessages(sessionId, toStore);
   let assistantIds = [];
   if (appended && appended.ok && appended.session) {
@@ -5364,115 +3756,11 @@ ipcMain.handle("bitbot:msg:delete", async (_e, payload) => {
   return { ok: true, session_id: sessionId, removed: entryId };
 });
 
-/** CHARTER Delivery: read Host artifact under repo for inline Desktop preview. */
+/* IPC 域 artifacts（readArtifact / exportText / saveArtifact）→ hosts/desktop/ipc/artifacts.js（第 159 轮抽出） */
 
-/* 产物读写住在共享层（hosts/shared/artifact_io.js）：桌面、运行时服务读的是
-   同一份越界检查、同一份工位后缀回退、同一份 mime 判定。保存对话框留在壳里。 */
-const artifactIo = createArtifactIo({ repoRoot: REPO_ROOT, dataRoot: DATA_ROOT });
-const resolveWorkspaceArtifact = artifactIo.resolveWorkspaceArtifact;
+/* IPC 域 wx（copy-article-body / wx:cover）→ hosts/desktop/ipc/wx.js（第 159 轮归位，修复 wxPipeline 断链） */
 
-ipcMain.handle("bitbot:readArtifact", async (_event, artifactPath) => artifactIo.readArtifact(artifactPath));
-
-ipcMain.handle("bitbot:exportText", async (_event, filename, content, mime) =>
-  artifactIo.exportText(filename, content, mime, String(process.env.BITBOT_SAVE_ARTIFACT_DIR || "").trim() || app.getPath("downloads")),
-);
-
-/** GP-91: Save file… — copy a repo artifact to a user-chosen path. */
-ipcMain.handle("bitbot:saveArtifact", async (_event, artifactPath) => {
-  const raw = String(artifactPath || "").trim();
-  if (!raw) return { ok: false, error: "empty path" };
-  let resolved;
-  try {
-    resolved = path.resolve(raw);
-  } catch {
-    return { ok: false, error: "invalid path" };
-  }
-  const roots = [path.resolve(REPO_ROOT), path.resolve(DATA_ROOT)].filter(Boolean);
-  const inside = roots.some((r) => resolved === r || resolved.startsWith(r + path.sep));
-  if (!inside) {
-    return { ok: false, error: "path outside repo", pretend_saved: false };
-  }
-  if (!fs.existsSync(resolved) || !fs.statSync(resolved).isFile()) {
-    return { ok: false, error: "missing file", pretend_saved: false };
-  }
-  try {
-    // Headless smoke override: real copy to a fixed dir (no modal dialog).
-    const dirOverride = String(process.env.BITBOT_SAVE_ARTIFACT_DIR || "").trim();
-    if (dirOverride) {
-      fs.mkdirSync(dirOverride, { recursive: true });
-      const dest = path.join(dirOverride, path.basename(resolved));
-      fs.copyFileSync(resolved, dest);
-      return {
-        ok: true,
-        saved_path: dest,
-        bytes: fs.statSync(resolved).size,
-        headless: true,
-        pretend_saved: false,
-      };
-    }
-    const win = BrowserWindow.getFocusedWindow() || mainWindow;
-    const opts = {
-      defaultPath: path.basename(resolved),
-      properties: ["openFile", "createDirectory"],
-    };
-    const res = win
-      ? await dialog.showSaveDialog(win, opts)
-      : await dialog.showSaveDialog(opts);
-    if (res.canceled || !res.filePath) {
-      return { ok: false, canceled: true, pretend_saved: false };
-    }
-    fs.copyFileSync(resolved, res.filePath);
-    return {
-      ok: true,
-      saved_path: res.filePath,
-      bytes: fs.statSync(resolved).size,
-      pretend_saved: false,
-    };
-  } catch (err) {
-    return {
-      ok: false,
-      error: String(err && err.message ? err.message : err),
-      pretend_saved: false,
-    };
-  }
-});
-
-/** CHARTER Delivery: open Host attachment with OS handler (pptx/ics/eml/…). */
-ipcMain.handle("bitbot:openArtifact", async (_event, artifactPath) => {
-  const raw = String(artifactPath || "").trim();
-  if (!raw) return { ok: false, error: "empty path", pretend_open: false };
-  let resolved;
-  try {
-    resolved = path.resolve(raw);
-  } catch {
-    return { ok: false, error: "invalid path", pretend_open: false };
-  }
-  const roots = [path.resolve(REPO_ROOT), path.resolve(DATA_ROOT)].filter(Boolean);
-  const inside = roots.some((r) => resolved === r || resolved.startsWith(r + path.sep));
-  if (!inside) {
-    return { ok: false, error: "path outside repo", pretend_open: false };
-  }
-  if (!fs.existsSync(resolved) || !fs.statSync(resolved).isFile()) {
-    const found = resolveWorkspaceArtifact(raw);
-    if (!found) return { ok: false, error: "missing file", pretend_open: false };
-    resolved = found;
-  }
-  const err = await shell.openPath(resolved);
-  if (err) {
-    return {
-      ok: false,
-      error: err,
-      path: resolved,
-      pretend_open: false,
-    };
-  }
-  return {
-    ok: true,
-    path: resolved,
-    bytes: fs.statSync(resolved).size,
-    pretend_open: false,
-  };
-});
+/* IPC 域 artifacts（clipboard-write-rich / openArtifact）→ hosts/desktop/ipc/artifacts.js（第 159 轮抽出） */
 
 /* ---------- A3-7：中转的「配置 → 下发 → 登记」--------------------------- *
  * A3-6 把「有配置就下发」做完了，但配置从哪来、盒子怎么让中转知道自己在线，两件都空着：
@@ -5744,6 +4032,28 @@ function stopMobileTunnel() {
   mobileTunnelChild = null;
 }
 
+/** 等端口被旧进程释放；返回 true 表示已空闲（或超时，交给 listen 再报错）。 */
+function waitPortRelease(port, timeoutMs) {
+  const deadline = Date.now() + Math.max(0, Number(timeoutMs) || 0);
+  return new Promise((resolve) => {
+    const probe = () => {
+      const sock = net.createConnection({ host: "127.0.0.1", port });
+      let done = false;
+      const finish = (occupied) => {
+        if (done) return;
+        done = true;
+        try { sock.destroy(); } catch (_) {}
+        if (!occupied) return resolve(true);
+        if (Date.now() >= deadline) return resolve(false);
+        setTimeout(probe, 250);
+      };
+      sock.once("connect", () => finish(true));
+      sock.once("error", () => finish(false));
+      setTimeout(() => finish(false), 400);
+    };
+    probe();
+  });
+}
 async function ensureCnInbound() {
   /* 【P1 批 4 · §3.2.3】入站服务必须拿到**桌面这一份 surface**。
      为什么必须注入:_taskScopes / _activeRoomScopes 是 createProductSurface()
@@ -5863,7 +4173,23 @@ async function ensureCnInbound() {
       channelBind: channelBindManager,
     });
   }
-  const started = await cnInbound.start();
+  /* 第 138 轮（G-08）：上次崩溃/强杀后旧进程可能还没放开 18765。先等端口释放，
+     再带退避重试 listen，避免一启动就 EADDRINUSE 崩溃。 */
+  const inboundPort = Number(process.env.BITBOT_CN_INBOUND_PORT || 18765);
+  try { await waitPortRelease(inboundPort, 9000); } catch (_) {}
+  let started = null;
+  let lastListenErr = null;
+  for (let attempt = 0; attempt < 12 && !started; attempt++) {
+    try {
+      started = await cnInbound.start();
+    } catch (err) {
+      lastListenErr = err;
+      if (!/EADDRINUSE/i.test(String((err && err.code) || (err && err.message) || err))) break;
+      process.stderr.write(`[desktop] cn-inbound port ${inboundPort} busy, retry ${attempt + 1}/12\n`);
+      await new Promise((r) => setTimeout(r, 500));
+    }
+  }
+  if (!started) throw lastListenErr || new Error("cn_inbound_start_failed");
   // A3-7（关 R-A3-6e）：入站真的起来了才知道端口 → 这时才拿得到能登记出去的 endpoint。
   // 登记失败只是后台状态（relay 没起、凭证不对），绝不把「手机连不上局域网」连坐。
   try {
@@ -6371,8 +4697,11 @@ ipcMain.handle("bitbot:pairing:lan", async (_e, enabled) => {
 
 
 app.whenReady().then(async () => {
+  appProtocol.attach(); // 渲染层走 bitbot://（见 app_protocol.js）；必须在 createWindow 前
+  // 第 138 轮（G-08）：先读上次退出状态，再写本次 running:true。
+  initCrashRecovery();
   // GP-77: install state on disk for the shared Host `update_status` reader.
-  persistAppInstallState();
+  otaIpc.persistAppInstallState();
   // 启动自检：把真实的 app 名字 / 版本 / 菜单语言打出来。macOS 菜单栏标题、
   // 关于面板、退出项都吃这几个值，出问题（显示 Electron / 37.x / 英文菜单）
   // 一眼可查。
@@ -6386,20 +4715,6 @@ app.whenReady().then(async () => {
     try {
       app.dock.setIcon(path.join(__dirname, "build", "icon.png"));
     } catch (_) { /* keep the default if the bundled icon is unavailable */ }
-  }
-  /* T1-07 的代价实测出来的（本机 macOS，2026-11-12）：dev 态的常驻槽位是
-     `moon run cmd/desktop_turn --target native` 起的，moon 判定目标不新鲜就先编译
-     —— `moon build` 同一目标实测 3 个任务 59.7s（热缓存 0.09s）。这条成本原本整段
-     落在用户发的第一条消息上：boot 门 GP-14 的 45s 往返窗因此红，证据面是「内核 0 条
-     progress、provider stub 0 个请求、池里两个槽位都还在」，sample 抓到的是 clang 在
-     编译。开应用就把空闲槽位起来，让编译和「看界面、打字」重叠；不常驻
-     （BITBOT_KERNEL_RESIDENT=0）时 warmKernel 是空操作，打包态没有编译，也只是提前
-     一次进程创建。 */
-  try {
-    const warmPid = runner.warmKernel();
-    process.stdout.write(`[desktop] kernel_warm_pid=${warmPid || "none"}\n`);
-  } catch (_) {
-    /* 预热起不来不许挡住启动：第一条消息会按老路如实报错 */
   }
   if (process.env.BITBOT_DESKTOP_SMOKE_TURN !== undefined) {
     return runSmokeTurnAndExit();
@@ -6456,121 +4771,11 @@ app.whenReady().then(async () => {
       mainWindow.webContents.send("bitbot:menu-open-settings", {});
     }
   };
-  const checkForUpdates = () => {
-    try { autoUpdater.checkForUpdates(); }
-    catch (err) {
-      process.stderr.write(`[desktop] ota check failed: ${err && err.message ? err.message : err}\n`);
-    }
-  };
+  const checkForUpdates = () => otaIpc.checkForUpdates();
 
-  // 菜单标签不写死：按 language 取（zh / en，对齐内核 AskLanguage 的 Zh/En）。
-  // 语言变化时由渲染端经 "bitbot:menu-relocalize" 通知主进程重建。
-  const MENU_I18N = {
-    zh: {
-      appName: "Bit Bot",
-      about: "关于 Bit Bot",
-      newChat: "新对话",
-      toggleSidebar: "折叠/展开侧边栏",
-      appearance: "外观",
-      light: "浅色", dark: "深色", system: "跟随系统",
-      settings: "设置…", checkUpdates: "检查更新…", quit: "退出 Bit Bot",
-      edit: "编辑", view: "视图", reload: "重新加载", devTools: "开发者工具",
-      resetZoom: "重置缩放", zoomIn: "放大", zoomOut: "缩小", fullscreen: "进入/退出全屏",
-      window: "窗口", help: "帮助", openDataDir: "打开用户数据目录",
-    },
-    en: {
-      appName: "Bit Bot",
-      about: "About Bit Bot",
-      newChat: "New Chat",
-      toggleSidebar: "Toggle Sidebar",
-      appearance: "Appearance",
-      light: "Light", dark: "Dark", system: "System",
-      settings: "Settings…", checkUpdates: "Check for Updates…", quit: "Quit Bit Bot",
-      edit: "Edit", view: "View", reload: "Reload", devTools: "Developer Tools",
-      resetZoom: "Reset Zoom", zoomIn: "Zoom In", zoomOut: "Zoom Out", fullscreen: "Toggle Full Screen",
-      window: "Window", help: "Help", openDataDir: "Open User Data Folder",
-    },
-  };
-  // 菜单标签不写死：按 language 取（zh / en，对齐内核 AskLanguage 的 Zh/En）。
-  //
-  // 回落方向必须跟界面一致：渲染端 wavegLang 的初值是 "zh-CN"，settings 里没有
-  // language 时界面就是中文。上一版这里回落 en，于是「中文界面 + 英文菜单栏」
-  // （真机 screencapture：Bit Bot / Edit / View / Window / Help 挂在中文界面上方）。
-  // 只有明确是 en* 才用英文，其余（缺值 / 未知值 / zh*）一律中文。
-  const menuLangOf = (lang) => (/^\s*en/i.test(String(lang || "")) ? "en" : "zh");
-
-  const buildAppMenu = (lang) => {
-    const t = MENU_I18N[menuLangOf(lang)] || MENU_I18N.zh;
-    return Menu.buildFromTemplate([
-      {
-        label: t.appName,
-        submenu: [
-          { label: t.about, role: "about" },
-          { type: "separator" },
-          { label: t.newChat, accelerator: "CmdOrCtrl+N", click: newChat },
-          { label: t.toggleSidebar, accelerator: "CmdOrCtrl+B", click: toggleSidebar },
-          { type: "separator" },
-          {
-            label: t.appearance,
-            submenu: [
-              { label: t.light, click: () => setAppearance("light") },
-              { label: t.dark, click: () => setAppearance("dark") },
-              { label: t.system, click: () => setAppearance("system") },
-            ],
-          },
-          { type: "separator" },
-          { label: t.settings, accelerator: "CmdOrCtrl+,", click: openSettings },
-          { label: t.checkUpdates, click: checkForUpdates },
-          { type: "separator" },
-          { role: "quit", label: t.quit },
-        ],
-      },
-      { role: "editMenu", label: t.edit },
-      {
-        label: t.view,
-        submenu: [
-          {
-            label: t.reload,
-            accelerator: "CmdOrCtrl+R",
-            click: () => {
-              /* 代码换了就整进程重启，没换才只是重载界面。
-                 为什么不能一律 relaunch：改一行 CSS 也要重启太粗暴；为什么不能一律 reload：
-                 主进程模块（product_surface.js 等）改了之后 reload 出来的还是旧行为，
-                 用户会以为「改了没生效」。 */
-              const decision = reloadDecision(MAIN_CODE_STAMP_AT_BOOT, MAIN_CODE_DIRS);
-              if (decision.action === "restart") {
-                app.relaunch();
-                app.exit(0);
-                return;
-              }
-              const w = BrowserWindow.getFocusedWindow() || BrowserWindow.getAllWindows()[0];
-              if (w) w.reload();
-            },
-          },
-          { role: "toggleDevTools", label: t.devTools },
-          { type: "separator" },
-          { role: "resetZoom", label: t.resetZoom },
-          { role: "zoomIn", label: t.zoomIn },
-          { role: "zoomOut", label: t.zoomOut },
-          { type: "separator" },
-          { role: "togglefullscreen", label: t.fullscreen },
-        ],
-      },
-      { role: "windowMenu", label: t.window },
-      {
-        label: t.help,
-        submenu: [
-          {
-            label: t.openDataDir,
-            click: () => { try { shell.openPath(app.getPath("userData")); } catch (_) { /* ignore */ } },
-          },
-          { type: "separator" },
-          { label: t.about, role: "about" },
-        ],
-      },
-    ]);
-  };
-
+  // 应用菜单模板在 app_menu.js（第 172 轮抽出；视图菜单含重新加载/强制重新加载）。
+  // 注意：macOS 第一项标题由启动 bundle 的 CFBundleName 决定，必须用
+  // scripts/start-desktop.sh（dev-app/Bit Bot.app）或打包版启动。
   let currentMenuLang = menuLangOf((() => {
     try { return (surface.getSettings() || {}).language; } catch (_) { return null; }
   })());
@@ -6578,9 +4783,9 @@ app.whenReady().then(async () => {
     const next = menuLangOf(lang);
     if (next === currentMenuLang) return;
     currentMenuLang = next;
-    Menu.setApplicationMenu(buildAppMenu(next));
+    Menu.setApplicationMenu(buildAppMenu(next, Menu));
   };
-  Menu.setApplicationMenu(buildAppMenu(currentMenuLang));
+  Menu.setApplicationMenu(buildAppMenu(currentMenuLang, Menu));
   // 兼容旧路径：仍接受渲染端显式发来的 relocalize（同一个收口，幂等）。
   ipcMain.on("bitbot:menu-relocalize", (_e, lang) => {
     if (relocalizeMenu) relocalizeMenu(String(lang));
@@ -6592,8 +4797,26 @@ app.whenReady().then(async () => {
     );
   }
   // 媒体权限必须在第一个窗口加载页面之前装好，否则首次 getUserMedia 就撞默认拒绝。
-  installMediaPermissionPolicy();
+  mediaIpc.installPermissionPolicy();
   createWindow();
+  /* T1-07 的代价实测出来的（本机 macOS，2026-11-12）：dev 态的常驻槽位是
+     `moon run cmd/desktop_turn --target native` 起的，moon 判定目标不新鲜就先编译
+     —— `moon build` 同一目标实测 3 个任务 59.7s（热缓存 0.09s）。这条成本原本整段
+     落在用户发的第一条消息上：boot 门 GP-14 的 45s 往返窗因此红，证据面是「内核 0 条
+     progress、provider stub 0 个请求、池里两个槽位都还在」，sample 抓到的是 clang 在
+     编译。开应用就把空闲槽位起来，让编译和「看界面、打字」重叠；不常驻
+     （BITBOT_KERNEL_RESIDENT=0）时 warmKernel 是空操作，打包态没有编译，也只是提前
+     一次进程创建。
+     ARCH-01: defer until after the window exists so the first paint/composer is
+     scheduled before the (possible) compiler spawn steals CPU. */
+  setTimeout(() => {
+    try {
+      const warmPid = runner.warmKernel();
+      process.stdout.write(`[desktop] kernel_warm_pid=${warmPid || "none"}\n`);
+    } catch (_) {
+      /* 预热起不来不许挡住启动：第一条消息会按老路如实报错 */
+    }
+  }, 250);
   if (process.env.BITBOT_BRIDGE === "1") {
     startBitBotBridge({
       dataRoot: DATA_ROOT,
@@ -6619,8 +4842,9 @@ app.whenReady().then(async () => {
   process.stdout.write(
     `[desktop] wake-source ${wake && wake.wake_source} interval_ms=${(wake && wake.interval_ms) || 0}\n`,
   );
-  try {
-    const inbound = await ensureCnInbound();
+  /* ARCH-02 启动并行化：inbound 判活/端口等待（waitPortRelease 最长 9s）不再 await
+     挡住后续初始化，与窗口加载并行；'cn-inbound listening=' 仍是 start-desktop.sh 的判据。 */
+  Promise.resolve().then(() => ensureCnInbound()).then((inbound) => {
     process.stdout.write(
       `[desktop] cn-inbound listening=${inbound.listening} port=${inbound.port}\n`,
     );
@@ -6631,11 +4855,11 @@ app.whenReady().then(async () => {
         `${mt.existing ? " existing=true" : ""}${mt.error ? ` error=${mt.error}` : ""}\n`,
       );
     }
-  } catch (err) {
+  }).catch((err) => {
     process.stderr.write(
       `[desktop] cn-inbound failed: ${err && err.message ? err.message : err}\n`,
     );
-  }
+  });
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) {
       createWindow();
@@ -6651,6 +4875,7 @@ app.whenReady().then(async () => {
  * createWindow 里面。 */
 app.on("before-quit", () => {
   quitRequested = true;
+  writeRunState({ running: false, pid: process.pid, stopped_at: new Date().toISOString() });
   // 手机公网入口跟着桌面一起收；下次启动由 ensureMobileTunnel 自动拉回来。
   // （不是本进程拉起的隧道（脚本常驻）不动，避免抢用户手上的进程。）
   stopMobileTunnel();

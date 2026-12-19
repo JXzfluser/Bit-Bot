@@ -12,7 +12,7 @@
  *   对话 / 指挥 / 自动化 / 设置 —— 只回答「我在哪、我要去哪」。
  *
  * 本门钉住六条：
- *   AR-1 域导航栏存在，恰好四个域，顺序固定
+ *   AR-1 域导航栏存在，恰好三个域（对话 / 指挥 / 需求台），顺序固定
  *   AR-2 每个域都有**可见文字标签**（不只是图标）——
  *        域是「去处」，用户得知道去哪；只有图标的域栏读不懂
  *   AR-3 每个域都有**真实去处**（点了会有反应），不是摆设
@@ -26,6 +26,7 @@
  */
 
 const fs = require("fs");
+const { readUiSource, readUiCss } = require("./lib_ui_source");
 const os = require("os");
 const path = require("path");
 const { chromium } = require(path.join(__dirname, "..", "hosts", "desktop", "node_modules", "playwright-core"));
@@ -34,8 +35,10 @@ const REPO = path.resolve(__dirname, "..");
 const HTML = path.join(REPO, "hosts", "desktop", "index.html");
 /* 当前契约（布局 v15 之后，2026-12-05 复核）：域只有**两个** —— 对话 / 指挥。
    「自动化」并进了指挥台（`#cmd-duty-count` 那个折叠段），「应用 / 设置 / 会话 / 账户」
-   是工具与身份入口，不是「去处」。域和工具混在同一排，正是「堆了一堆功能」的视觉来源。 */
-const EXPECTED = ["chat", "command"];
+   是工具与身份入口，不是「去处」。域和工具混在同一排，正是「堆了一堆功能」的视觉来源。
+   第 163 轮：需求台也是真「去处」（主区 + 侧栏都有专属视图），补回第三个域
+   「issues」并钉住它的选中态与互斥（不再点需求台还亮着对话）。 */
+const EXPECTED = ["chat", "command", "issues"];
 /* 域 = 你现在在哪；工具 = 对这台机器能做什么。两者分开数，才数得清「入口有没有重复」。 */
 const TOOL_ENTRY = "#app-rail-apps";
 
@@ -139,9 +142,9 @@ function resolveChromeBin() {
   bad("[AR-01] 域导航栏存在（#app-rail）");
 };
     if (JSON.stringify(dom.keys) === JSON.stringify(EXPECTED)) {
-  ok("[AR-01] 恰好两个域，顺序固定（对话 / 指挥）");
+  ok("[AR-01] 恰好三个域，顺序固定（对话 / 指挥 / 需求台）");
 } else {
-  bad("[AR-01] 恰好两个域，顺序固定（对话 / 指挥）", JSON.stringify(dom.keys));
+  bad("[AR-01] 恰好三个域，顺序固定（对话 / 指挥 / 需求台）", JSON.stringify(dom.keys));
 };
 
     /* AR-2 每个域都有可见文字标签 + 图标 */
@@ -266,6 +269,43 @@ function resolveChromeBin() {
   bad("[AR-03] 点「对话」⇒ 回到聊天，指挥台让位（两个视图互斥）", JSON.stringify(afterChat));
 };
 
+    /* 点「需求台」⇒ 需求视图打开、左轨选中需求台本身（以前没有 data-app-domain，
+       这里会亮成「对话」）；再点「指挥」⇒ 需求视图退出，两个视图不叠。 */
+    await page.click('#app-rail [data-app-domain="issues"]');
+    await page.waitForTimeout(600);
+    const afterIssues = await page.evaluate(() => {
+      const rail = document.getElementById("app-rail");
+      const view = document.getElementById("agents");
+      const im = document.getElementById("issues-main");
+      return {
+        view: view ? view.dataset.view : null,
+        imOpen: !!(im && !im.hidden),
+        bodyIssues: document.body.classList.contains("v16-issues-view"),
+        bodyCmd: document.body.classList.contains("cmd-view"),
+        current: rail ? rail.getAttribute("data-app-domain") : null,
+        marked: rail ? Array.from(rail.querySelectorAll('.app-rail-item[aria-current="page"]')).map((b) => b.getAttribute("data-app-domain")) : [],
+      };
+    });
+    if (afterIssues.view === "issues" && afterIssues.imOpen === true && afterIssues.bodyIssues === true
+      && afterIssues.bodyCmd === false && afterIssues.current === "issues"
+      && JSON.stringify(afterIssues.marked) === JSON.stringify(["issues"])) {
+  ok("[AR-03] 点「需求台」⇒ 需求视图打开，左轨只选中需求台");
+} else {
+  bad("[AR-03] 点「需求台」⇒ 需求视图打开，左轨只选中需求台", JSON.stringify(afterIssues));
+};
+    await page.click('#app-rail [data-app-domain="command"]');
+    await page.waitForTimeout(500);
+    const issuesThenCmd = await page.evaluate(() => ({
+      bodyIssues: document.body.classList.contains("v16-issues-view"),
+      bodyCmd: document.body.classList.contains("cmd-view"),
+      current: document.getElementById("app-rail").getAttribute("data-app-domain"),
+    }));
+    if (issuesThenCmd.bodyIssues === false && issuesThenCmd.bodyCmd === true && issuesThenCmd.current === "command") {
+  ok("[AR-05] 从需求台切去指挥：需求视图退出，两个视图不叠");
+} else {
+  bad("[AR-05] 从需求台切去指挥：需求视图退出，两个视图不叠", JSON.stringify(issuesThenCmd));
+};
+
     if (errs.length === 0) {
   ok("[AR-06] 页面没有 pageerror");
 } else {
@@ -277,7 +317,7 @@ function resolveChromeBin() {
      * 副本必须放**同目录**：index.html 里的 CSS/JS 都是相对引用，
      * 放 /tmp 会全加载不到（实测踩过：页面只剩壳）。 */
     {
-      const src = fs.readFileSync(HTML, "utf8") + "\n" + fs.readFileSync(path.join(REPO, "hosts", "desktop", "ui_components.css"), "utf8");
+      const src = readUiSource(REPO) + "\n" + readUiCss(REPO);
       /* 变异点跟到现在的域按钮上：删掉「指挥」这一域 ⇒ AR-01 必须报「少一个域」。
          （旧变异点指着已经不存在 automation 域 ⇒ 负向对照自己先红，成了恒红噪音。） */
       const mutated = src.replace(/\s*<button type="button" class="app-rail-item" id="app-rail-command"[\s\S]*?<\/button>/, "");

@@ -1,0 +1,446 @@
+/* 第 187 轮：BotArk Sidebar 融合 —— 侧栏「工作台」导航行 + 左轨收成 BotArk 紧凑图标栏。
+   颜色走 botark-theme.css 的 --ark-* token，明暗自动翻面。 */
+
+:root {
+  --ark-accent-soft: rgb(22 128 243 / 0.12);
+}
+
+#ark-ws-nav {
+  order: -2;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 36px;
+  flex: 0 0 auto;
+  margin: 2px 8px 6px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--ark-ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+#ark-ws-nav:hover { background: var(--ark-hover); }
+#ark-ws-nav svg { flex: 0 0 auto; color: var(--ark-ink-2); }
+body.ark-studio-inline #ark-ws-nav { background: var(--ark-active); }
+body.ark-studio-inline #ark-ws-nav svg { color: var(--ark-ink); }
+.ark-nav-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ark-nav-badge {
+  flex: 0 0 auto;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--ark-accent);
+  background: var(--ark-accent-soft);
+  font-variant-numeric: tabular-nums;
+}
+.ark-nav-badge[hidden] { display: none; }
+
+/* 左轨 → BotArk 紧凑侧栏：40px 圆按钮、纯图标（标签隐藏，title/aria-label 保留），激活 bg-active。
+   既有 ui_ref_shell 用 !important 钉了 28px 方钮与底色，这里同特定度靠后 + !important 覆盖。 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #app-rail#app-rail#app-rail .rail-scroll > .app-rail-item {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 40px !important;
+  height: 40px !important;
+  min-width: 40px !important;
+  min-height: 40px !important;
+  flex: 0 0 40px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: var(--radius-pill, 999px) !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--ark-ink-2) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #app-rail#app-rail#app-rail .rail-scroll > .app-rail-item > span:not(.app-rail-badge) { display: none !important; }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #app-rail#app-rail#app-rail .rail-scroll > .app-rail-item svg {
+  width: 18px !important;
+  height: 18px !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #app-rail#app-rail#app-rail .rail-scroll > .app-rail-item:hover {
+  background: var(--ark-hover) !important;
+  color: var(--ark-ink) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #app-rail#app-rail#app-rail .rail-scroll > .app-rail-item[aria-current="page"],
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #app-rail#app-rail#app-rail .rail-scroll > .app-rail-item.is-active {
+  background: var(--ark-active) !important;
+  box-shadow: none !important;
+  color: var(--ark-ink) !important;
+}
+
+/* ---- BotArk WorkspaceCanvas：QuickBriefComposer + AccountsHealthCard ---- */
+.ark-quickbrief {
+  margin: 14px 0 2px;
+  padding: 14px;
+  background: var(--ark-surface);
+  border: 1px solid var(--ark-hairline);
+  border-radius: 16px;
+  box-shadow: var(--ark-shadow-card);
+}
+.ark-quickbrief-form { display: flex; align-items: center; gap: 8px; }
+.ark-quickbrief-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--ark-hairline-strong);
+  border-radius: 999px;
+  background: var(--ark-main);
+  color: var(--ark-ink);
+  font: inherit;
+  font-size: 13.5px;
+  outline: none;
+}
+.ark-quickbrief-input::placeholder { color: var(--ark-ink-3); }
+.ark-quickbrief-input:focus {
+  border-color: var(--ark-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ark-accent) 18%, transparent);
+}
+.ark-quickbrief-go {
+  flex: 0 0 auto;
+  height: 40px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ark-obsidian);
+  color: var(--ark-porcelain);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ark-quickbrief-go:hover { background: var(--ark-accent); }
+.ark-quickbrief-hint { margin-top: 8px; font-size: 12px; line-height: 1.5; color: var(--ark-ink-2); }
+
+.ark-health { margin: 12px 0 2px; padding: 14px; }
+.ark-health-list { display: flex; flex-direction: column; gap: 6px; }
+.ark-health-row { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 12.5px; color: var(--ark-ink); }
+.ark-health-dot { width: 7px; height: 7px; border-radius: 50%; flex: 0 0 auto; background: var(--ark-warn); }
+.ark-health-row.is-ok .ark-health-dot { background: var(--ark-good); }
+.ark-health-name { flex: 0 0 auto; font-weight: 600; }
+.ark-health-detail { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ark-ink-2); }
+
+/* ---- BotArk ArtifactsGallery：产物画廊 ---- */
+.ark-gallery-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+@media (min-width: 1100px) {
+  .ark-gallery-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+.ark-art-card {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--ark-hairline);
+  border-radius: 12px;
+  background: var(--ark-main);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+.ark-art-card:hover { background: var(--ark-hover); border-color: var(--ark-hairline-strong); }
+.ark-art-card-main { min-width: 0; flex: 1 1 auto; display: flex; flex-direction: column; gap: 4px; }
+.ark-art-card-title {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--ark-ink);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.ark-art-card-meta {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ark-ink-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ark-art-card .cs-chip { flex: 0 0 auto; }
+
+/* ---- 第 189 轮：BotArk Sidebar footer（设置与账号 / 手机同步 / 新手引导） ---- */
+.ark-sb-footer {
+  margin-top: auto;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 10px 10px;
+  border-top: 1px solid var(--ark-hairline);
+  background: var(--ark-sidebar);
+}
+.ark-foot-settings {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px 0 6px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ark-ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+  transition: background var(--ark-dur) var(--ark-ease);
+}
+.ark-foot-settings:hover { background: var(--ark-hover); }
+.ark-foot-mark {
+  width: 22px;
+  height: 22px;
+  flex: 0 0 auto;
+  border-radius: 7px;
+  background: var(--ark-ink);
+  box-shadow: inset 0 0 0 3px var(--ark-sidebar), inset 0 0 0 11px var(--ark-accent);
+}
+.ark-foot-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+}
+.ark-foot-ico { display: inline-flex; color: var(--ark-ink-2); flex: 0 0 auto; }
+.ark-foot-icon {
+  width: 32px;
+  height: 32px;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ark-ink-2);
+  font: inherit;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background var(--ark-dur) var(--ark-ease), color var(--ark-dur) var(--ark-ease);
+}
+.ark-foot-icon:hover { background: var(--ark-hover); color: var(--ark-ink); }
+.ark-foot-guide-wrap { position: relative; display: inline-flex; flex: 0 0 auto; }
+.ark-foot-dot {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--ark-accent);
+  box-shadow: 0 0 0 2px var(--ark-sidebar);
+  pointer-events: none;
+}
+
+/* ---- OnboardingGuide：三步引导弹窗 ---- */
+.ark-guide-scrim {
+  --ark-guide-scrim: rgb(0 0 0 / 0.32);
+  --ark-guide-shadow: 0 24px 64px -24px rgb(0 0 0 / 0.38), 0 2px 10px rgb(0 0 0 / 0.08);
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: var(--ark-guide-scrim);
+  backdrop-filter: blur(2px);
+}
+.ark-guide-scrim[hidden] { display: none; }
+.ark-guide-card {
+  width: min(560px, 100%);
+  max-height: min(640px, 100%);
+  display: flex;
+  flex-direction: column;
+  background: var(--ark-main);
+  color: var(--ark-ink);
+  border: 1px solid var(--ark-hairline);
+  border-radius: 20px;
+  box-shadow: var(--ark-guide-shadow);
+  overflow: hidden;
+  animation: ark-guide-in 200ms var(--ark-ease);
+}
+@keyframes ark-guide-in {
+  from { opacity: 0; transform: translateY(8px) scale(0.985); }
+  to { opacity: 1; transform: none; }
+}
+.ark-guide-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 20px 18px 6px 22px;
+}
+.ark-guide-eyebrow {
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--ark-ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.ark-guide-title {
+  margin: 4px 0 0;
+  font-size: 19px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  color: var(--ark-ink);
+}
+.ark-guide-close { font-size: 20px; font-weight: 400; color: var(--ark-ink-3); }
+.ark-guide-body { padding: 4px 22px 18px; overflow-y: auto; }
+.ark-guide-lead { margin: 0 0 14px; font-size: 13.5px; line-height: 1.65; color: var(--ark-ink-2); }
+.ark-guide-points { display: flex; flex-direction: column; gap: 10px; }
+.ark-guide-point {
+  padding: 12px 14px;
+  border: 1px solid var(--ark-hairline);
+  border-radius: 12px;
+  background: var(--ark-canvas);
+}
+.ark-guide-point-t { font-size: 13px; font-weight: 600; color: var(--ark-ink); margin-bottom: 3px; }
+.ark-guide-point-d { font-size: 12.5px; line-height: 1.55; color: var(--ark-ink-2); }
+.ark-guide-rows { display: flex; flex-direction: column; gap: 8px; }
+.ark-guide-status-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 11px 13px;
+  border: 1px solid var(--ark-hairline);
+  border-radius: 12px;
+  background: var(--ark-canvas);
+  font-size: 13px;
+}
+.ark-guide-status-dot {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 auto;
+  border-radius: 999px;
+  background: var(--ark-ink-3);
+}
+.ark-guide-status-row.is-ok .ark-guide-status-dot { background: var(--ark-good); }
+.ark-guide-status-row.is-gap .ark-guide-status-dot { background: var(--ark-warn); }
+.ark-guide-status-label { font-weight: 600; color: var(--ark-ink); flex: 0 0 auto; }
+.ark-guide-status-detail { min-width: 0; flex: 1 1 auto; text-align: right; color: var(--ark-ink-2); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ark-guide-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 22px;
+  border-top: 1px solid var(--ark-hairline);
+}
+.ark-guide-foot-r { display: flex; align-items: center; gap: 8px; }
+.ark-guide-dots { display: inline-flex; gap: 4px; margin-right: 4px; }
+.ark-guide-pip { width: 6px; height: 6px; border-radius: 999px; background: var(--ark-hairline-strong); }
+.ark-guide-pip.is-on { width: 16px; border-radius: 999px; background: var(--ark-ink); transition: width var(--ark-dur) var(--ark-ease); }
+.ark-guide-btn {
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background var(--ark-dur) var(--ark-ease), opacity var(--ark-dur) var(--ark-ease);
+}
+.ark-guide-btn.is-ghost { border: 0; background: transparent; color: var(--ark-ink-2); }
+.ark-guide-btn.is-ghost:hover { background: var(--ark-hover); color: var(--ark-ink); }
+.ark-guide-btn.is-primary { border: 0; background: var(--ark-ink); color: var(--ark-main); }
+.ark-guide-btn.is-primary:hover { opacity: 0.86; }
+
+/* ---- 第 190 轮：ArtifactsGallery 筛选段（搜索框 + 分段控件 + 查看更多） ---- */
+.ark-gal-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+}
+.ark-gal-search {
+  flex: 1 1 180px;
+  min-width: 140px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--ark-hairline);
+  border-radius: 999px;
+  background: var(--ark-canvas);
+  color: var(--ark-ink);
+  font: inherit;
+  font-size: 12.5px;
+  outline: none;
+  transition: border-color var(--ark-dur) var(--ark-ease), background var(--ark-dur) var(--ark-ease);
+}
+.ark-gal-search::placeholder { color: var(--ark-ink-3); }
+.ark-gal-search:focus-visible { border-color: var(--ark-accent); background: var(--ark-main); }
+.ark-gal-segs {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--ark-hairline);
+  border-radius: 999px;
+  background: var(--ark-canvas);
+}
+.ark-gal-seg {
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ark-ink-2);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background var(--ark-dur) var(--ark-ease), color var(--ark-dur) var(--ark-ease);
+}
+.ark-gal-seg:hover { color: var(--ark-ink); }
+.ark-gal-seg.is-on { background: var(--ark-main); color: var(--ark-ink); box-shadow: var(--ark-shadow-card); }
+.ark-gal-seg-n { font-size: 11px; color: var(--ark-ink-3); font-variant-numeric: tabular-nums; }
+.ark-gal-seg.is-on .ark-gal-seg-n { color: var(--ark-ink-2); }
+.ark-gal-more {
+  display: block;
+  margin: 10px auto 0;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ark-accent);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ark-gal-more:hover { background: var(--ark-hover); }
+
+/* ---- 第 191 轮：修全局 `body.grok-ui header{display:none!important}` 把引导弹窗头吞掉 ---- */
+body.grok-ui #ark-onboarding .ark-guide-card > .ark-guide-head { display: flex !important; }
+body.grok-ui #ark-onboarding .ark-guide-card > .ark-guide-foot { display: flex !important; }
+body.grok-ui #ark-onboarding .ark-guide-head .ark-guide-close { display: inline-flex !important; }

@@ -1,0 +1,219 @@
+/* 第 185 轮：BotArk CommandPalette 样式（规范 harness/skills/botark-design/）。
+   颜色走 botark-theme.css 的 --ark-* 语义 token，明暗自动翻面；不加裸色值。 */
+
+:root {
+  /* 仅本组件用到的派生值（定义行豁免；亮/暗随 --ark-* 翻面，遮罩与投影两套通用） */
+  --ark-scrim: rgb(0 0 0 / 0.3);
+  --ark-palette-shadow: 0 24px 64px -24px rgb(0 0 0 / 0.35), 0 2px 8px rgb(0 0 0 / 0.08);
+  --ark-palette-avatar: linear-gradient(135deg, #1e86fc, #1680f3);
+}
+
+.cp-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 14vh 0 0;
+  background: var(--ark-scrim);
+  animation: cpScrimIn var(--ark-dur, 180ms) var(--ark-ease) both;
+}
+.cp-overlay[hidden] { display: none; }
+
+.cp-panel {
+  display: flex;
+  flex-direction: column;
+  width: min(560px, 92vw);
+  max-height: min(520px, 78vh);
+  overflow: hidden;
+  background: var(--ark-main);
+  color: var(--ark-ink);
+  border: 1px solid var(--ark-hairline-strong);
+  border-radius: 16px;
+  box-shadow: var(--ark-palette-shadow);
+}
+.cp-panel.cp-in { animation: cpPanelIn 200ms var(--ark-ease) both; }
+
+.cp-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 52px;
+  padding: 0 12px 0 16px;
+  border-bottom: 1px solid var(--ark-hairline);
+  flex: 0 0 auto;
+}
+.cp-search-ic {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 auto;
+  fill: none;
+  stroke: var(--ark-ink-3);
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.cp-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--ark-ink);
+  font: inherit;
+  font-size: 15px;
+  letter-spacing: 0;
+}
+.cp-input::placeholder { color: var(--ark-ink-3); }
+.cp-clear {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ark-ink-3);
+  cursor: pointer;
+  transition: background var(--ark-dur-fast, 120ms) var(--ark-ease), color var(--ark-dur-fast, 120ms) var(--ark-ease);
+}
+.cp-clear[hidden] { display: none; }
+.cp-clear svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.cp-clear:hover { background: var(--ark-hover); color: var(--ark-ink); }
+
+.cp-results {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 120px;
+  max-height: min(402px, 54vh);
+  overflow-y: auto;
+  padding: 8px;
+  flex: 0 1 auto;
+}
+.cp-sec { display: flex; flex-direction: column; gap: 2px; }
+.cp-sec-title {
+  margin: 0;
+  padding: 8px 8px 4px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ark-ink-2);
+}
+.cp-sec:first-child .cp-sec-title { padding-top: 2px; }
+
+.cp-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 40px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ark-ink);
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+  transition: background var(--ark-dur-fast, 120ms) var(--ark-ease);
+}
+.cp-row.has-sub { min-height: 49px; }
+.cp-row[aria-selected="true"] { background: var(--ark-active); }
+
+.cp-ic {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  flex: 0 0 auto;
+  border-radius: 999px;
+  background: var(--ark-hover);
+  color: var(--ark-ink-2);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+.cp-ic svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.cp-ic.is-sess {
+  border-radius: 8px;
+  background: var(--ark-palette-avatar);
+  color: var(--ark-porcelain);
+}
+
+.cp-txt { display: flex; flex-direction: column; min-width: 0; flex: 1 1 auto; }
+.cp-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--ark-ink);
+}
+.cp-sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ark-ink-2);
+}
+.cp-txt mark {
+  background: transparent;
+  color: var(--ark-accent);
+  font-weight: 600;
+}
+.cp-badge {
+  flex: 0 0 auto;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--ark-hover);
+  font-size: 11px;
+  color: var(--ark-ink-2);
+}
+.cp-hint {
+  flex: 0 0 auto;
+  font-size: 12px;
+  color: var(--ark-ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.cp-empty {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 32px 0;
+  color: var(--ark-ink-2);
+  font-size: 13px;
+}
+.cp-empty svg { width: 20px; height: 20px; fill: none; stroke: var(--ark-ink-3); stroke-width: 1.8; stroke-linecap: round; }
+.cp-empty p { margin: 0; }
+
+.cp-foot {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 16px;
+  border-top: 1px solid var(--ark-hairline);
+  font-size: 11px;
+  color: var(--ark-ink-3);
+  flex: 0 0 auto;
+}
+
+/* 消息命中后闪一下，告诉用户滚到了哪条 */
+#log .msg.cp-flash { animation: cpFlash 1200ms var(--ark-ease) both; }
+@keyframes cpFlash {
+  0%, 100% { box-shadow: none; }
+  20%, 60% { box-shadow: 0 0 0 2px color-mix(in srgb, var(--ark-accent) 55%, transparent); border-radius: 14px; }
+}
+
+@keyframes cpScrimIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes cpPanelIn { from { opacity: 0; transform: translateY(-8px) scale(0.985); } to { opacity: 1; transform: none; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .cp-overlay, .cp-panel.cp-in, #log .msg.cp-flash { animation: none; }
+}

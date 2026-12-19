@@ -23,6 +23,7 @@
  */
 
 const fs = require("fs");
+const { readUiSource } = require("./lib_ui_source"); /* 第 151 轮：主脚本外移到 app_main.js 后，按界面源文本断言统一读合并源 */
 const path = require("path");
 
 const REPO = path.resolve(__dirname, "..");
@@ -32,7 +33,7 @@ const bad = (m, d) => { fail++; console.log("  ✗ " + m + (d ? " — " + String
 
 console.log("M34 account-popup wiring proof");
 
-const html = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+const html = readUiSource(REPO);
 
 /* ---------- 1) 每项 → open settings anchor ---------- */
 /* ap-update 已下线：版本更新只保留「设置 → 更新」一处入口，弹层不再有这一行。 */

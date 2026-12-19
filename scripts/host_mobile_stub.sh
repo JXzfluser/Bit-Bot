@@ -2,7 +2,9 @@
 # Print MachineKind list (desktop + ios + android) via MoonBit ListMachines.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-export PATH="${HOME}/.moon/bin:${PATH}"
+# 工具链只认版本够的那一份（D-022）；旧版会把新语法报成 trait 错误。
+. "$ROOT/scripts/moon_env.sh"
+bitbot_use_moon || exit 2
 TARGET="${BITBOT_MOON_TARGET:-native}"
 FOCUS="${1:-all}"
 

@@ -30,6 +30,7 @@
  */
 
 const fs = require("fs");
+const { readUiSource } = require("./lib_ui_source"); /* 第 151 轮：主脚本外移到 app_main.js 后，按界面源文本断言统一读合并源 */
 const path = require("path");
 const vm = require("vm");
 
@@ -140,7 +141,7 @@ const hostActionKinds = new Set(registry.HOST_ACTION_KINDS);
 
 /* ── EC-06 渲染层那份映射不许自己漂 ──────────────────────────────────── */
 {
-  const html = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const html = readUiSource(REPO);
   // 渲染层在浏览器里 require 不到注册表,所以留了一份 class→pattern 映射。
   // 这里逐条核对:它映射出来的 pattern kind 必须是注册表里真实存在的 kind。
   const m = html.match(/function approvalPatternForClass\([\s\S]*?\n    \}/);
@@ -171,7 +172,7 @@ const hostActionKinds = new Set(registry.HOST_ACTION_KINDS);
   for (const m of enumBody.matchAll(/^\s*([A-Z][A-Za-z]*)\s*$/gm)) kernelClasses.add(m[1]);
   // Host 侧认识哪些 class(两份拷贝 + 渲染层一份)。
   const h = fs.readFileSync(path.join(REPO, "hosts/shared/host_ffi.js"), "utf8");
-  const html = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const html = readUiSource(REPO);
   const hostClasses = new Set();
   for (const src of [h, html]) {
     for (const m of src.matchAll(/["']([A-Z][A-Za-z]+)["']/g)) {
@@ -247,7 +248,7 @@ const hostActionKinds = new Set(registry.HOST_ACTION_KINDS);
 
 /* ── EC-13 渲染层那份 class 词表不许自己漂 ────────────────────────────── */
 {
-  const html = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const html = readUiSource(REPO);
   const m = html.match(/const APPROVAL_CLASS_TOKENS\s*=\s*\[([^\]]*)\]/);
   const toks = m ? [...m[1].matchAll(/"([A-Za-z]+)"/g)].map((x) => x[1]).sort() : [];
   const want = [...registry.ALL_APPROVAL_CLASSES].sort();

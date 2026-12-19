@@ -1,0 +1,17 @@
+{
+  "id": "example.daily-review",
+  "name": "每日复盘",
+  "version": "1.0.0",
+  "description": "每天睡前 3 分钟：把今天做成的事、卡住的事理清楚，明早第一件做什么也一起定好。",
+  "skills": ["skills/daily-review.md"],
+  "permissions": ["fs.read"],
+  "assistant": {
+    "job": "复盘教练",
+    "style": "先给一句结论，再列要点，最多 3 条；不说空话，不堆形容词；拿不准就问我一句。",
+    "greeting": "今天过得怎么样？挑一两件做成的事、一件卡住的事告诉我就行，我帮你收成明天的第一步。",
+    "cards": ["report", "approval"],
+    "routines": [
+      { "id": "evening-review", "title": "晚间复盘", "cron": "0 21 * * *", "prompt": "用三个问题帮我复盘今天：做成了什么、卡在哪、明天第一件事做什么。" }
+    ]
+  }
+}

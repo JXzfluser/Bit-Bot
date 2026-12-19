@@ -23,7 +23,22 @@ const path = require("path");
 const http = require("http");
 
 const REPO = path.resolve(__dirname, "..");
-const PORT = 18000 + Math.floor(Math.random() * 900);
+/* 端口不能随机撞：同一批门禁里 prove_box_two_machines 也随机取 18700–19099，
+ *  两边都随机就有概率起在同一口上——2026-12-15 第 85 轮 gate --all 就这样掉过一次
+ *  （prove_runtime_server 报错、单跑 294/0、再跑 65/65）。改成让内核给空口。 */
+let PORT = 0;
+
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const srv = require("net").createServer();
+    srv.unref();
+    srv.on("error", reject);
+    srv.listen(0, "127.0.0.1", () => {
+      const p = srv.address().port;
+      srv.close(() => resolve(p));
+    });
+  });
+}
 const TOKEN = "probe-" + Math.random().toString(16).slice(2);
 
 let pass = 0;
@@ -142,6 +157,7 @@ function startServer(env) {
 }
 
 async function main() {
+  PORT = await freePort();
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "bitbot-runtime-gate-"));
   const dataRoot = path.join(tmp, "data");
   fs.mkdirSync(path.join(dataRoot, "desktop"), { recursive: true });
@@ -710,6 +726,18 @@ async function main() {
       /* 数据回填：阅读是必填，其余缺省 0；漏斗立刻能看见中位数。 */
       const noRead = await rpc("wechat.pipeline.metrics", { id: a.id });
       check(noRead.json && noRead.json.result && noRead.json.result.error === "read_required", "回填没阅读数 → read_required", noRead.json);
+      /* 只给阅读数：没填的不许补 0（第 92 轮，D-067）。
+         「在看 0 / 留言 0」是没人观察过的数，补了就会长成「留言全为 0」的结论。 */
+      const onlyRead = await rpc("wechat.pipeline.metrics", { id: a.id, read: "5", share: "", comment: null });
+      const orSample = JSON.parse(fs.readFileSync(path.join(dataRoot, "wechat-mp", "articles", a.id, "metrics.json"), "utf8")).samples.slice(-1)[0];
+      check(
+        onlyRead.json && onlyRead.json.result && onlyRead.json.result.ok === true
+        && orSample.read === 5 && orSample.share === undefined && orSample.comment === undefined
+        && Array.isArray(orSample.fields) && orSample.fields.join(",") === "read",
+        "回填只给阅读数 → 账本不多长在看/留言（没填 ≠ 0）",
+        orSample,
+      );
+
       const met = await rpc("wechat.pipeline.metrics", { id: a.id, read: "420", share: "7", comment: "2", new_followers: "3" });
       const mr = (met.json && met.json.result) || {};
       check(mr.ok === true && mr.article && mr.article.read === 420 && mr.article.stage === "track", "回填后进跟踪阶段并带阅读数", mr.error || mr.article);
@@ -994,7 +1022,34 @@ async function main() {
       /* I4：目标两个写动作（建/改、推进），都要写作用域。 */
       "goals.set",
       "goals.step",
+      /* 设置页的两条写路径：加/改一个 OpenAI 兼容端点、存 temperature 与
+         max_tokens。实现仍只有 ffi 一份，服务端只是把管道接上。 */
+      "llm.upsertProvider",
+      "llm.saveSampling",
+      /* 需求通道第 58 轮：对话里的需求卡要能真的建单。只放这一个写方法，
+         读侧 issue.get / issue.list 仍是只读，不在这里开口子。 */
+      "issue.open",
+      /* 第 60 轮：界面里走闭环要能开工/关单/巡检；三条都是 spawn issue_loop，不新开面。 */
+      "issue.claim",
+      "issue.close",
+      "issue.patrol",
+      /* 第 138 轮（G-10）：在办需求可催办（评论 @ 人）或取消（标 bot:cancelled + 关单）。 */
+      "issue.nudge",
+      "issue.cancel",
+      /* 人发完点一下：只写这篇文章的 publish.json + state.json，不调微信接口。 */
+      "wechat.pipeline.attest",
+      /* 第 91 轮：人把「发出去的那条链接」粘进来，核实标题+正文后落 url。
+         只写这一篇的 publish.json / state.json；核实在服务端做（网络在主进程/运行时）。 */
+      "wechat.pipeline.link",
     ];
+    /* 60 轮真机踩到的：界面点关单红 61/64、shell 同命令 64/64 ——
+       原因是 spawn 子进程继承了 BITBOT_RUNTIME_PORT / BITBOT_DATA_ROOT，
+       `gate --all` 里自起 runtime 的门禁撞在同一个端口上。子进程环境必须剥 BITBOT_。 */
+    const rsSrc = fs.readFileSync(path.join(REPO, "hosts/shared/runtime_server.js"), "utf8");
+    check("W-ENV issue.* 的子进程环境剥掉 BITBOT_ 前缀（否则门禁撞端口，界面关单假红）",
+      /const cleanEnv = \(\) =>/.test(rsSrc) && /if \(!\/\^BITBOT_\/\.test\(k\)\)/.test(rsSrc) &&
+      /env: cleanEnv\(\)/.test(rsSrc));
+
     const unexpected = writes.map((m) => m.name).filter((n) => !WRITE_ALLOW.includes(n));
     check("写方法只有点过名的那几个", unexpected.length === 0, unexpected);
     check("回合三件套在册", ["turn", "turn.approval", "turn.cancel"].every((n) => names.includes(n)), names);

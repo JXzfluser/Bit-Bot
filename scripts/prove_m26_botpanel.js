@@ -11,6 +11,7 @@
 
 const fs = require("fs");
 const path = require("path");
+const { readUiSource } = require("./lib_ui_source");
 const os = require("os");
 
 const REPO = path.resolve(__dirname, "..");
@@ -21,7 +22,8 @@ const bad = (m) => { fail++; console.log("  ✗ " + m); };
 console.log("M26 §2.1/§4.6 Bot 设置右栏 proof");
 
 /* ---------- 1) 静态层 ---------- */
-const html = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+const html = /* ADR 0016 P1（第 149 轮）：三语词典外移到 i18n_dict.js，断言读 index.html + 外置词典。 */
+readUiSource(REPO);
 
 /<aside id="bot-rail">/.test(html)
   ? ok("#bot-rail 面板存在（右侧可选面板之一）")

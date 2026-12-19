@@ -24,6 +24,8 @@
 
 const fs = require("fs");
 const path = require("path");
+const { readUiSource } = require("./lib_ui_source");
+const { readMainSource } = require("./lib_main_source");
 const { execFileSync } = require("child_process");
 
 const ROOT = path.resolve(__dirname, "..");
@@ -88,7 +90,12 @@ function scriptCodeOf(htmlSrc) {
 
 const pkg = JSON.parse(read(PKG));
 const main = read(MAIN);
-const html = read(HTML);
+const appMenu = read("hosts/desktop/app_menu.js");
+const mainAll = readMainSource(ROOT); /* 第 157 轮：部分 IPC 域已抽到 ipc/*.js，按接线断言读合并源 */
+const html = readUiSource(ROOT); /* ADR 0016 P1（第 149 轮）：三语词典外移到 i18n_dict.js，断言读 index.html + 外置词典。 */
+/* 第 151 轮：index.html 的主脚本外移到 app_main.js（经典脚本）。按「代码里有没有某符号」
+ * 断言的判据要把外移文件一起算进去，否则 ID-10 会把「代码搬走了」误读成「符号没了」。 */
+const appMainCode = dropCommentLines(read("hosts/desktop/app_main.js"));
 const start = read(START);
 const bundler = read(BUNDLER);
 const PRODUCT_NAME = pkg.productName || "";
@@ -227,10 +234,15 @@ if (/^\d+\.\d+\.\d+/.test(String(pkg.version || ""))) {
 /* ---------------- 4) 菜单语言回落 + 负向对照 ---------------- */
 
 {
-  const line = (main.match(/^.*menuLangOf\s*=.*$/m) || [""])[0];
+  const line = (appMenu.match(/^.*menuLangOf\s*=.*$/m) || [""])[0];
   const r = judgeMenuLang(line);
   if (r.ok) ok("ID-05", "菜单语言回落：" + r.why);
   else bad("ID-05", "菜单语言回落不合格：" + r.why);
+  const reloadOk = /label:\s*t\.view/.test(appMenu)
+    && /role:\s*"reload"/.test(appMenu) && /role:\s*"forceReload"/.test(appMenu)
+    && /reload:\s*"重新加载"/.test(appMenu) && /reload:\s*"Reload"/.test(appMenu);
+  if (reloadOk) ok("ID-05d", "视图菜单含重新加载 / 强制重新加载（zh / en）");
+  else bad("ID-05d", "视图菜单缺重新加载 / 强制重新加载");
 
   // 负向对照：修复前那一行（settings 无 language 时回落 en）必须判红
   const oldLine = '  const menuLangOf = (lang) => (lang && /zh/i.test(String(lang)) ? "zh" : "en");';
@@ -330,7 +342,7 @@ if (/^\d+\.\d+\.\d+/.test(String(pkg.version || ""))) {
 
 {
   // 只看代码，不看注释（注释里必须能写这段历史，否则下次没人知道为什么这么改）
-  const htmlCode = scriptCodeOf(html);
+  const htmlCode = scriptCodeOf(html) + "\n" + appMainCode;
   if (!/AgentLoop::run/.test(htmlCode)) {
     ok("ID-10", "代码里不再把内核符号 AgentLoop::run 渲染出去");
   } else {
@@ -440,7 +452,7 @@ if (/^\d+\.\d+\.\d+/.test(String(pkg.version || ""))) {
     ["DESKTOP_ENV_LOCAL", /const DESKTOP_ENV_LOCAL = app\.isPackaged && USER_DATA_DIR/, /const DESKTOP_ENV_LOCAL = app\.isPackaged && !IS_DEV_BUILD && USER_DATA_DIR/],
     ["otaFeed", /\(app\.isPackaged && hasBakedGithubFeed\(\)\)/, /\(app\.isPackaged && !IS_DEV_BUILD && hasBakedGithubFeed\(\)\)/],
   ];
-  const left = risky.filter(([, bare, guarded]) => bare.test(main) && !guarded.test(main)).map(([n]) => n);
+  const left = risky.filter(([, bare, guarded]) => bare.test(mainAll) && !guarded.test(mainAll)).map(([n]) => n);
   if (!left.length) ok("ID-17", "三处行为分支（资源目录 / userData 的 .env.local / 自动更新）都走 IS_DEV_BUILD");
   else bad("ID-17", "还有分支裸用 app.isPackaged（双击启动时会按安装版走）：" + left.join(", "));
 }

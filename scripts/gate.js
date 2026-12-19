@@ -15,6 +15,28 @@
 const path = require("path");
 const { spawnSync } = require("child_process");
 
+/* 工具链口径（D-022）：用能编这棵树的 moon（≥0.1.20261207），旧版会把新语法报成
+   「X does not implement trait Eq/Debug」的 172 个假错误。矩阵里的 .sh 会 source
+   scripts/moon_env.sh 选版本；但 JS 门禁里 spawn 的 run_moon_turn.js 只认 MOON_BIN /
+   PATH 上的 moon ⇒ 本机 PATH 若是旧版，prove_gp96_progress 会红成「源码坏了」。
+   这里复用 moon_env.sh 的同一份选法，把选中的 moon 写进子进程的 MOON_BIN（调用方已指定就不动）。 */
+function moonBinEnv() {
+  if (process.env.MOON_BIN) return { MOON_BIN: process.env.MOON_BIN };
+  try {
+    const helper = path.join(__dirname, "moon_env.sh");
+    if (!require("fs").existsSync(helper)) return {};
+    const r = spawnSync(
+      "bash",
+      ["-c", 'BITBOT_MOON_QUIET=1 . "$1" >/dev/null 2>&1; bitbot_use_moon >/dev/null 2>&1 && printf "%s" "$BITBOT_MOON_BIN"', "bash", helper],
+      { encoding: "utf8", timeout: 5000 },
+    );
+    const bin = String(r.stdout || "").trim();
+    return bin ? { MOON_BIN: bin } : {};
+  } catch (_) {
+    return {};
+  }
+}
+
 const GATES = {
   prove_copy_contract: "prove_copy_contract.js",
   prove_room_relay: "prove_room_relay.js",
@@ -34,6 +56,7 @@ const GATES = {
   prove_mobile_console: "prove_mobile_console.js",
   prove_mobile_console_pairing: "prove_mobile_console_pairing.js",
   prove_message_view: "prove_message_view.js",
+  prove_chat_body_layout: "prove_chat_body_layout.js",
   prove_app_distribution: "prove_app_distribution.js",
   prove_device_keys: "prove_device_keys.js",
   prove_cn_device_roster: "prove_cn_device_roster.js",
@@ -51,6 +74,58 @@ const GATES = {
   prove_session_identity: "prove_session_identity.js",
   prove_deploy_assets: "prove_deploy_assets.js",
   prove_public_site: "prove_public_site.js",
+  prove_agency_activation: "prove_agency_activation.js",
+  prove_agency_qa_verdict: "prove_agency_qa_verdict.js",
+  prove_arch_deepen: "prove_arch_deepen.js",
+  prove_chat_type_surface: "prove_chat_type_surface.js",
+  prove_composer_multiline: "prove_composer_multiline.js",
+  prove_content_workbench: "prove_content_workbench.js",
+  /* 第 87 轮补进 gate：它 113 条断言、常年 2 条红（82 轮门面闸接进 statusBoard 后
+     fixture 没跟上），却不在 gate 里，于是一直没人发现。红着的门禁不进 gate，
+     等于没有这条门禁。 */
+  prove_wechat_pipeline: "prove_wechat_pipeline.js",
+  prove_felt_loop: "prove_felt_loop.js",
+  prove_publish_handoff_ops: "prove_publish_handoff_ops.js",
+  prove_self_drive_seed: "prove_self_drive_seed.js",
+  prove_sidebar_summary: "prove_sidebar_summary.js",
+  prove_sim_user_wait: "prove_sim_user_wait.js",
+  prove_wx_card_cli: "prove_wx_card_cli.js",
+  prove_wx_card_spec: "prove_wx_card_spec.js",
+  prove_tracked_tree: "prove_tracked_tree.js",
+  prove_card_audit: "prove_card_audit.js",
+  prove_publish_readiness: "prove_publish_readiness.js",
+  prove_wx_insight: "prove_wx_insight.js",
+  prove_wx_import: "prove_wx_import.js",
+  prove_wx_draft_audit: "prove_wx_draft_audit.js",
+  prove_digest: "prove_digest.js",
+  prove_topic_dedup: "prove_topic_dedup.js",
+  prove_team_roles: "prove_team_roles.js",
+  /* 打包清单（第 44 轮）：产品发给用户的那台机器只有 pack-box.sh 的允许清单，
+     少拷一个文件在开发机上看不出来。这道门真按清单摆一份包再 require 一遍，
+     并检查「包里读得到六张角色卡」。 */
+  prove_box_pack_list: "prove_box_pack_list.js",
+  prove_moon_env: "prove_moon_env.js",
+  prove_wechat_tool_payload: "prove_wechat_tool_payload.js",
+  /* 进度行（GP-96/97/98）以前没挂进来：脚本存在、没人跑，还因为 HOME 里的老
+     toolchain 必红。修掉 PATH 优先级与 stub 泄漏后，它可以稳定跑（33/0），
+     现在把它纳入 --all，进度 UI 才算真的被门守着。 */
+  prove_gp96_progress: "prove_gp96_progress.js",
+  /* 需求入口（第 52 轮）：issue 通道自己也要被门守着 —— 计划评论不能是空话，
+     关单不能靠嘴。全部走 mock gh，不碰真仓库。40 条断言。 */
+  prove_issue_loop: "prove_issue_loop.js",
+  /* 需求台（第 53 轮）：页面上看到的阶段/角色必须来自真 label，四个动作必须真走到
+     issue_loop，热加载必须真热。22 条，mock gh + 临时端口。 */
+  prove_issue_desk: "prove_issue_desk.js",
+  prove_runtime_async_issue: "prove_runtime_async_issue.js",
+  prove_assistant_pack: "prove_assistant_pack.js",
+  /* 思考 / 推理热插拔（第 160 轮）：provider 声明 → active.json → env 三层优先级与
+     payload 形状（enable_thinking / reasoning_effort / reasoning / thinking / payload）。
+     新加的门必须进这张表或 CI，否则 prove_gate_ratchet GR1 当场红（上一轮漏登记被它抓到）。 */
+  prove_llm_thinking: "prove_llm_thinking.js",
+  prove_llm_adapters: "prove_llm_adapters.js",
+  /* Freefall 电脑操控内核集成（第 165 轮）：macOS AX/Quartz 后端 + 安全闸 +
+     dry-run 宿主契约 + MCP 握手 + 单测；红线是不注入、不假装、不碰骨架基线。 */
+  prove_freefall_computer_use: "prove_freefall_computer_use.mjs",
 };
 
 function main() {
@@ -70,6 +145,16 @@ function main() {
         encoding: "utf8",
         timeout: 300000,
         maxBuffer: 32 * 1024 * 1024,
+        /* 门禁必须跑在干净环境里：谁在 shell 里 export 过 BITBOT_RUNTIME_PORT /
+           BITBOT_DATA_ROOT（比如正跑着桌面 app 的运行时），那些「自起一个 runtime」
+           的门禁就会撞在同一个端口/数据根上假红（60 轮实测 61/64）。
+           这里统一剥掉 BITBOT_ 前缀：门禁判的是代码，不是我这台机器的运行态。 */
+        env: (() => {
+          const out = {};
+          for (const [k, v] of Object.entries(process.env)) if (!/^BITBOT_/.test(k)) out[k] = v;
+          Object.assign(out, moonBinEnv());
+          return out;
+        })(),
       });
       const ms = Date.now() - t0;
       const crash = r.error ? String(r.error.message || r.error) : "";
@@ -100,7 +185,11 @@ function main() {
     return 2;
   }
   const script = path.join(__dirname, file);
-  const r = spawnSync(process.execPath, [script], { encoding: "utf8", timeout: 300000 });
+  const r = spawnSync(process.execPath, [script], {
+    encoding: "utf8",
+    timeout: 300000,
+    env: Object.assign({}, process.env, moonBinEnv()),
+  });
   if (r.stdout) process.stdout.write(r.stdout);
   if (r.stderr) process.stderr.write(r.stderr);
   return Number(r.status || 0);

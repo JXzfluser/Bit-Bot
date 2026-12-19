@@ -1,0 +1,165 @@
+{
+  "round": 174,
+  "audited_at": "2026-12-19T05:52:38.028Z",
+  "data_root": "/Users/zfl/Downloads/bitbot/data",
+  "state": "ready",
+  "llm": {
+    "configured": true,
+    "source": "active.json",
+    "profile": {
+      "provider": "deepseek",
+      "base_url": "https://api.deepseek.com/v1",
+      "model": "deepseek-v4-pro"
+    },
+    "key_present": true,
+    "missing": []
+  },
+  "wechat": {
+    "configured": true,
+    "source": "connections.json",
+    "appid_present": true,
+    "secret_present": true,
+    "missing": [],
+    "dry_run": false
+  },
+  "content": {
+    "total": 16,
+    "draft_box": 6,
+    "local_ready": 3,
+    "broken": 1,
+    "writing": 1,
+    "published": 3,
+    "removed": 2,
+    "rows": [
+      {
+        "id": "20261217-基座不等于能力-通用大模型是地基-不是整栋楼",
+        "title": "基座不等于能力——通用大模型是地基，不是整栋楼",
+        "status": "初稿写好了",
+        "who": "bot"
+      },
+      {
+        "id": "20261216-一个人用-AI-做出小产品-我踩了-4-个坑",
+        "title": "一个人用 AI 做出小产品，我踩了 4 个坑",
+        "status": "本机已排版",
+        "who": "bot"
+      },
+      {
+        "id": "20261213-改了-78-轮界面-北极星还是-0",
+        "title": "改了 78 轮界面，北极星还是 0",
+        "status": "本机已排版",
+        "who": "bot"
+      },
+      {
+        "id": "20261213-一个人的内容团队-六步走到待发",
+        "title": "一篇稿只让我做 2 次判断：六步走到待发",
+        "status": "已在微信草稿箱",
+        "who": "you"
+      },
+      {
+        "id": "20261213-草稿箱堆了-9-篇-5-篇是裸稿",
+        "title": "草稿箱堆了 9 篇，5 篇是裸稿",
+        "status": "本机已排版",
+        "who": "bot"
+      },
+      {
+        "id": "20261213-为什么我的稿子进了草稿箱-却一张图都没有",
+        "title": "9 篇待发稿，5 篇一张图都没有",
+        "status": "已在微信草稿箱",
+        "who": "you"
+      },
+      {
+        "id": "20261212-一张图看懂我们的-Agent-怎么跑完一件事",
+        "title": "一张图看懂我们的 Agent 怎么跑完一件事",
+        "status": "已发布",
+        "who": "done"
+      },
+      {
+        "id": "20261212-一个人的内容团队-6-步从找题走到待发",
+        "title": "一个人的内容团队：6 步从找题走到待发",
+        "status": "箱里那版缺件",
+        "who": "bot"
+      },
+      {
+        "id": "20261212-一个人的内容团队-OS-稿子从找题走到待发-人只做审批",
+        "title": "6 步：稿子从找题走到待发",
+        "status": "已从草稿箱移除",
+        "who": "done"
+      },
+      {
+        "id": "20261212-一个人的内容团队-OS",
+        "title": "一个人的内容团队 OS",
+        "status": "已从草稿箱移除",
+        "who": "done"
+      },
+      {
+        "id": "20261212-124-个方法的运行时-为什么我把-UI-做成薄壳",
+        "title": "124 个方法的运行时，为什么我把 UI 做成薄壳",
+        "status": "已在微信草稿箱",
+        "who": "you"
+      },
+      {
+        "id": "20261212-我的-Bot-卡在-0-条选题-内容自动化最缺的不是模型",
+        "title": "我的 Bot 卡在 0 条选题：内容自动化最缺的不是模型",
+        "status": "已发布",
+        "who": "done"
+      },
+      {
+        "id": "20261212-我毙掉-2-篇-AI-稿-改出-3-条审稿规矩",
+        "title": "我毙掉 2 篇 AI 稿，改出 3 条审稿规矩",
+        "status": "已在微信草稿箱",
+        "who": "you"
+      },
+      {
+        "id": "20261211-2-次回滚后-我为什么还留着这版-Skill",
+        "title": "2 次回滚后，我为什么还留着这版 Skill",
+        "status": "已在微信草稿箱",
+        "who": "you"
+      },
+      {
+        "id": "20261204-实测-把公众号周报交给群里-bot-的两周",
+        "title": "实测：把公众号周报交给群里 bot 的两周",
+        "status": "已发布",
+        "who": "done"
+      },
+      {
+        "id": "20261204-Agent-接手周报后-我每周省下-90-分钟",
+        "title": "Agent 接手周报后，我每周省下 90 分钟",
+        "status": "已在微信草稿箱",
+        "who": "you"
+      }
+    ]
+  },
+  "gaps": [],
+  "acceptance": [
+    {
+      "id": "AR-01",
+      "label": "干净首启直接落在今天屏，不要求打开终端、仓库或命令行",
+      "checked": false,
+      "note": "待桌面渲染层接首启空态；本审计只核对配置事实。"
+    },
+    {
+      "id": "AR-02",
+      "label": "模型未配置时，首屏给出模型凭证配置入口，并能说明缺哪一项",
+      "checked": false,
+      "note": "现有 welcome-cfg / cfg-strip 只检查模型 key，未形成两步引导。"
+    },
+    {
+      "id": "AR-03",
+      "label": "公众号未配置时，首屏给出 AppID/Secret 入口，并区分未配置、IP 白名单、dry-run",
+      "checked": false,
+      "note": "需要复用 wx.js doctor 的诚实口径，不把凭据缺失说成接口失败。"
+    },
+    {
+      "id": "AR-04",
+      "label": "无稿件时，今天屏给“写下一篇”主动作；不展示空数字和内部状态码",
+      "checked": false,
+      "note": "第 173 轮工作台已有写下一篇预填，尚未做无内容空态。"
+    },
+    {
+      "id": "AR-05",
+      "label": "配置成功后，工作台事实与稿件列表来自既有真实接口，不伪造已连接/已发",
+      "checked": false,
+      "note": "接入时必须复用 wx.board / wx.article / describeArticle 同一数据源。"
+    }
+  ]
+}

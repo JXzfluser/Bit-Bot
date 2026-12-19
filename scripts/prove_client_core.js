@@ -42,6 +42,7 @@ const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
 const REPO = path.resolve(__dirname, "..");
+const { readUiSource } = require("./lib_ui_source");
 const CORE = path.join(REPO, "hosts/shared/client_core");
 
 let PASS = 0;
@@ -431,7 +432,7 @@ const reasons = (r) => r.effects.filter((e) => e.type === "structural_rebuild").
 }
 
 /* ---------- CC-13 渲染端只翻译效果：判据不能有第二套 ---------- */
-const htmlSrc = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+const htmlSrc = readUiSource(REPO);
 const htmlBodies = {}; /* CC-13 取出的两个函数体，N6 复用 */
 {
   const delegates = [/applySessionsDiff\(diff\)[\s\S]{0,200}clientCore\.applyDiff\(sessState, diff, SESS_SPEC\)/, /applyBotsDiff\(diff\)[\s\S]{0,240}clientCore\.applyDiff\(botState, diff, BOT_SPEC\)/];

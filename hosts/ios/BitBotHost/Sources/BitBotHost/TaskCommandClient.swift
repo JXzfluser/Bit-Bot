@@ -151,6 +151,10 @@ struct TaskCommandClient {
         let bucket: String
         /// Task 实体的状态;没有实体记录就是空串(**不编**一个状态出来)。
         let state: String
+        /// 第 134 轮：终态统一口径 —— success / failed / running / waiting_for_you / queued（服务端算好）。
+        let outcome: String
+        /// 没跑通时的一句话原因（服务端算好，人话）。
+        let outcomeReason: String
         let title: String
         let task: String
         let members: [String]
@@ -383,6 +387,8 @@ struct TaskCommandClient {
                 roomTitle: String(row["room_title"] ?? ""),
                 bucket: String(row["bucket"] ?? ""),
                 state: String(row["state"] ?? ""),
+                outcome: String(row["outcome"] ?? ""),
+                outcomeReason: String(row["outcome_reason"] ?? ""),
                 title: String(row["title"] ?? ""),
                 task: String(row["task"] ?? ""),
                 members: (row["members"] as? [String]) ?? [],

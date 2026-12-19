@@ -294,5 +294,55 @@
       if (!defaultRenderer) defaultRenderer = createRenderer(d, opts);
       return defaultRenderer.renderInto(container, text);
     },
+
+    /* 带外部内容围栏的一条消息怎么排。
+       选项：{ untrusted: untrustedApi, quoteLabel: string }
+       规则：围栏内的文字**保持纯文本**（放进 quote 块，标来源），围栏外的
+       文字照常按 markdown 排。返回 { quoted }。
+       为什么不是「有围栏就整条退化成纯文本」：一份正常的长交付只要引用了
+       一句外部原话，整篇就会变成 ## 与 ** 原样暴露的文字墙，读者没法看。
+       这里把安全边界画在**围栏那一段**上，而不是整条消息上。 */
+    renderMixedInto: function (container, text, doc, opts) {
+      var d = doc || (typeof document !== "undefined" ? document : null);
+      if (!d) throw new Error("message_view: 没有可用的 document");
+      var o = opts || {};
+      var raw = String(text == null ? "" : text);
+      var api = o.untrusted;
+      var slices = null;
+      if (api && typeof api.parse === "function") {
+        try {
+          slices = api.parse(raw);
+        } catch (e) {
+          slices = null;
+        }
+      }
+      if (!slices || !slices.length) {
+        this.renderInto(container, raw, doc, o);
+        return { quoted: 0 };
+      }
+      var quoted = 0;
+      for (var i = 0; i < slices.length; i += 1) {
+        var sl = slices[i] || {};
+        if (sl.kind === "fenced") {
+          var box = d.createElement("div");
+          box.className = "ub-quote";
+          var src = d.createElement("div");
+          src.className = "ub-quote-src";
+          src.textContent = (o.quoteLabel || "Quoted source") + " · " + (sl.source || "external");
+          var qbody = d.createElement("div");
+          qbody.className = "ub-quote-body";
+          qbody.textContent = String(sl.text || "");
+          box.appendChild(src);
+          box.appendChild(qbody);
+          container.appendChild(box);
+          quoted += 1;
+          continue;
+        }
+        var piece = String(sl.text || "");
+        if (!piece.trim()) continue;
+        this.renderInto(container, piece, doc, o);
+      }
+      return { quoted: quoted };
+    },
   };
 });

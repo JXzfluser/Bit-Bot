@@ -6,7 +6,9 @@ set -euo pipefail
 echo "NOTE: deploy_local is demoted. Prefer scripts/start-desktop.sh for Bit Bot product." >&2
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-export PATH="${HOME}/.moon/bin:${PATH}"
+# 工具链只认版本够的那一份（D-022）；这里没有 moon 也能跑，只是别把旧版顶到最前。
+. "$ROOT/scripts/moon_env.sh"
+bitbot_use_moon_soft || true
 if curl -fsS --max-time 1 "${BITBOT_OLLAMA_URL:-http://127.0.0.1:11434}/api/tags" >/dev/null 2>&1; then
   export BITBOT_OLLAMA_URL="${BITBOT_OLLAMA_URL:-http://127.0.0.1:11434}"
   export BITBOT_OLLAMA_MODEL="${BITBOT_OLLAMA_MODEL:-llama3.2:1b}"

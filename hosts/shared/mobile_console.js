@@ -15,7 +15,7 @@ const path = require("path");
  * 视觉口径（2026-12-05）：和 PC 对话面同一套 token / 同一套消息结构。
  *   - 用户：墨色气泡 18px + 极轻投影，名字/时间在气泡上方右侧（PC 同款）
  *   - Bot：不加气泡边框，头像方块 22 + 名字 13/600 + 时间 11 等宽（PC 同款）
- *   - 圆角/分隔线/灰阶全部取 hosts/desktop/surface_base.css 的语义变量
+ *   - 圆角/分隔线/灰阶全部取与桌面端同一套语义 token
  *   ⇒ 同一句话在两端看起来是同一个产品，而不是「另一个网页」。
  *
  * 安全边界：
@@ -72,14 +72,14 @@ function renderMobileConsole(opts) {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1">
-<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme:light)">
-<meta name="theme-color" content="#0f0f10" media="(prefers-color-scheme:dark)">
+<meta name="theme-color" content="#FAF8F5" media="(prefers-color-scheme:light)">
+<meta name="theme-color" content="#0D0E12" media="(prefers-color-scheme:dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="robots" content="noindex,nofollow">
 <title>Bit Bot · 远程指挥</title>
 <style>
-/* ── 与 hosts/desktop/surface_base.css 同一套语义 token ───────────────── */
+/* ── 与桌面端同一套语义 token ───────────────── */
 :root{
   --bg:#ffffff;--surface:#ffffff;--surface-2:#f5f5f5;
   --ink:#1c1c1c;--ink-2:rgba(28,28,28,.76);--muted:rgba(28,28,28,.64);--faint:rgba(28,28,28,.44);
@@ -405,6 +405,89 @@ textarea::placeholder{color:var(--faint)}
 .gate-more[open] summary::before{content:"− "}
 .gate-card .gate-alt{background:var(--surface-2);color:var(--ink);border:1px solid var(--line)}
 @media (prefers-reduced-motion:reduce){.typing i{animation:none}.send{transition:none}}
+</style>
+<style id="bb-ark-mobile">
+/* 第 170 轮：远程指挥页对齐 BotArk 移动端（ArkTheme Light/Dark + Sand）。
+   规范：harness/skills/botark-design/。只覆盖视觉，不改 id / JS 行为。 */
+:root{
+  --bg:#FAF8F5;--surface:#FFFFFF;--surface-2:#F4F1EC;
+  --ink:#14151A;--ink-2:#3A3D45;--muted:#6B7280;--faint:#9CA3AF;
+  --line:rgba(28,25,23,.075);--line-2:rgba(28,25,23,.045);
+  --ok:#10B981;--danger:#EF4444;
+  --radius-card:16px;--radius-bubble:18px;--radius-pill:999px;
+  --shadow-1:0 1px 2px rgba(20,21,26,.06);
+  --shadow-pop:0 18px 40px -24px rgba(20,21,26,.28);
+  --top-bg:rgba(250,248,245,.86);
+  --composer-bg:rgba(250,248,245,.92);
+  --ark-prism-a:#4085FF;--ark-prism-b:#8F52FA;--ark-accent:#1680F3;
+  --ark-obsidian:#16171D;--ark-porcelain:#FBF9F6;
+  --ark-user-bubble:var(--ark-obsidian);--ark-user-ink:var(--ark-porcelain);
+  --ark-on-accent:#FFFFFF;--ark-ring:rgba(59,91,255,.45);
+  --ark-glow:rgba(64,133,255,.06);--ark-glow-2:rgba(143,82,250,.03);
+  --ark-scrim:rgba(20,21,26,.4);--ark-sheet-shadow:0 -18px 40px -24px rgba(0,0,0,.35);
+  --ark-card-shadow:0 1px 2px rgba(20,21,26,.04), 0 10px 28px -18px rgba(20,21,26,.2);
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --bg:#0D0E12;--surface:#161820;--surface-2:#1D2029;
+    --ink:#F8F7F4;--ink-2:#C9CCD6;--muted:#9CA3AF;--faint:#6B7280;
+    --line:rgba(255,255,255,.09);--line-2:rgba(255,255,255,.05);
+    --ok:#10B981;--danger:#F87171;
+    --shadow-1:0 1px 2px rgba(0,0,0,.3);
+    --shadow-pop:0 18px 40px -24px rgba(0,0,0,.7);
+    --top-bg:rgba(13,14,18,.86);
+    --composer-bg:rgba(13,14,18,.92);
+    --ark-accent:#5B7BFF;--ark-ring:rgba(91,123,255,.5);
+    --ark-user-bubble:#2A2E3D;--ark-user-ink:#F8F7F4;
+    --ark-scrim:rgba(0,0,0,.6);
+    --ark-card-shadow:0 1px 2px rgba(0,0,0,.3), 0 10px 28px -18px rgba(0,0,0,.6);
+  }
+}
+body{
+  font-family:"Plus Jakarta Sans","PingFang SC",-apple-system,"system-ui","Segoe UI",sans-serif;
+  background:radial-gradient(120% 56% at 50% -16%, var(--ark-glow), var(--ark-glow-2) 42%, transparent 70%), var(--bg);
+}
+.top{padding:10px 16px}
+.mark{width:32px;height:32px;border-radius:9px;background:linear-gradient(135deg,var(--ark-prism-a),var(--ark-prism-b));color:var(--ark-on-accent);font-size:15px;box-shadow:0 6px 16px -8px var(--ark-ring)}
+.brand{font-size:19px;font-weight:700;letter-spacing:-.2px}
+.brand small{color:var(--faint)}
+.status{height:30px;padding:0 10px;border-radius:999px;background:var(--surface-2);border:1px solid var(--line);font-size:11.5px;font-weight:500}
+.dot.ok{background:var(--ok);box-shadow:0 0 0 3px color-mix(in srgb, var(--ok) 18%, transparent)}
+.dot.bad{background:var(--danger);box-shadow:0 0 0 3px color-mix(in srgb, var(--danger) 18%, transparent)}
+.ghost{height:34px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink);padding:0 12px;font-size:12.5px;font-weight:550;box-shadow:var(--shadow-1)}
+.ghost:active{background:var(--surface-2)}
+.row.user .body{background:var(--ark-user-bubble);color:var(--ark-user-ink);border-radius:18px;border-bottom-right-radius:6px;box-shadow:var(--shadow-1)}
+.ava{border-radius:10px}
+pre{border-radius:14px;border:1px solid var(--line)}
+.quick{gap:8px;padding:8px 16px 6px}
+.chip{height:34px;padding:0 13px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink-2);font-size:12.5px;box-shadow:var(--shadow-1)}
+.chip:active{background:var(--surface-2)}
+.composer{background:var(--composer-bg);border-top:1px solid var(--line);backdrop-filter:blur(18px) saturate(150%);-webkit-backdrop-filter:blur(18px) saturate(150%);padding:10px 14px calc(10px + env(safe-area-inset-bottom))}
+.composer-row{border-radius:22px;border:1px solid var(--line);background:var(--surface);box-shadow:var(--ark-card-shadow);padding:6px 6px 6px 16px}
+.composer-row:focus-within{border-color:var(--ark-ring)}
+.send{width:36px;height:36px;border-radius:50%;background:var(--ark-accent);color:var(--ark-on-accent);font-size:16px}
+.sheet{background:var(--ark-scrim)}
+.sheet-card{border-radius:24px 24px 0 0;border-top:1px solid var(--line);box-shadow:var(--ark-sheet-shadow)}
+.srow{border-radius:12px}
+.srow:active{background:var(--surface-2)}
+.srow.on{background:var(--surface-2);border-color:var(--line)}
+.arow,.trow{border-radius:14px;border:1px solid var(--line);background:var(--surface);box-shadow:var(--shadow-1)}
+.arow-act button{border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font-weight:550}
+.arow-act button.primary{background:var(--ark-accent);border-color:var(--ark-accent);color:var(--ark-on-accent)}
+.approve-bar{border-radius:999px;border:1px solid color-mix(in srgb, var(--danger) 28%, transparent);background:var(--surface);box-shadow:var(--shadow-1)}
+.approve-bar button{border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink)}
+.gate{background:radial-gradient(120% 56% at 50% -16%, var(--ark-glow), var(--ark-glow-2) 42%, transparent 70%), var(--bg)}
+.gate-card{border-radius:24px;border:1px solid var(--line);box-shadow:var(--shadow-pop)}
+.gate-card input{border-radius:12px;border:1px solid var(--line);background:var(--surface-2);color:var(--ink)}
+.gate-card input:focus{border-color:var(--ark-ring)}
+.gate-card button{border-radius:999px;background:var(--ark-accent);color:var(--ark-on-accent)}
+.gate-card .gate-alt{background:var(--surface-2);color:var(--ink);border:1px solid var(--line)}
+.viewer{background:var(--bg)}
+.viewer-head{background:var(--top-bg);border-bottom:1px solid var(--line)}
+.viewer-card{background:var(--surface)}
+@media (prefers-reduced-motion: reduce){
+  *,*::before,*::after{animation-duration:.001ms !important;transition-duration:.001ms !important}
+}
 </style>
 </head>
 <body>

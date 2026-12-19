@@ -33,6 +33,7 @@
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
+const { readUiSource } = require("./lib_ui_source");
 const { createHostFfi } = require("../hosts/shared/host_ffi");
 
 let pass = 0, fail = 0;
@@ -150,7 +151,8 @@ async function schedule(id, cron, prompt, roomId) {
     : bad("T7 往既有行里加了新字段", JSON.stringify({ keys, extra }));
 
   /* T8 界面要把 room_taken 说成人话（面板添加路径复用 routines:op 的拒绝上报） */
-  const html = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const html = /* ADR 0016 P1（第 149 轮）：三语词典外移到 i18n_dict.js，断言读 index.html + 外置词典。 */
+readUiSource(REPO);
   const copyHits = (html.match(/riErrTaken:/g) || []).length;
   /room_taken/.test(html) && copyHits >= 3
     ? ok("T8 面板认得 room_taken 并且三语都有说法（" + copyHits + " 处）")

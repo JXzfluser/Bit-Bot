@@ -89,7 +89,10 @@ console.log("prove_ui_tokens — 桌面 UI 单一源 / 去混乱门禁 (LINT ONL
    指挥台脚本搬到 command_center.js。两处都必须继续进扫描，不然 T-1/T-2/T-4
    会因为"源变短"而假绿。 */
 const css = fs.readFileSync(CSS, "utf8") + "\n" + fs.readFileSync(path.join(REPO, "hosts/desktop/ui_components.css"), "utf8");
-const html = fs.readFileSync(HTML, "utf8") + "\n" + fs.readFileSync(path.join(REPO, "hosts/desktop/command_center.js"), "utf8");
+/* 第 151 轮：index.html 的主脚本外移到 app_main.js —— 扫描面必须继续包含它（readUiSource
+   按加载顺序拼 index.html + i18n_dict.js + app_main.js），否则 T-2/T-3 会因「源变短」假绿。 */
+const { readUiSource } = require("./lib_ui_source");
+const html = readUiSource(REPO) + "\n" + fs.readFileSync(path.join(REPO, "hosts/desktop/command_center.js"), "utf8");
 /* strip /* … * / comments so prose (e.g. geometry notes) never trips regexes.
    ⚠️ 用**等长空白**替换，不是删掉：T-2b 拿 `css.indexOf(标记)` 的下标去 slice
    这个剥过注释的串，一旦长度变了就是「拿 A 的下标切 B」——

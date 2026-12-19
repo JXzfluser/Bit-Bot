@@ -26,7 +26,11 @@ function moonProcessEnv(source) {
   }
   const home = base.HOME || process.env.HOME || "";
   const pathEnv = base.PATH || process.env.PATH || "";
-  env.PATH = `${home}/.moon/bin:${pathEnv}`;
+  /* 曾经把 $HOME/.moon/bin 顶到 PATH 最前面：结果是调用方明明指定了
+     MOON_BIN=/tmp/moon-full/bin/moon（能编过），内核这一步仍然去用 HOME 里那份
+     老 toolchain，报一堆 derive/Eq/Debug 的假错误。⇒ HOME 那份退到末尾当兜底，
+     当前 PATH 上的 moon（以及 MOON_BIN）优先。 */
+  env.PATH = pathEnv ? `${pathEnv}:${home}/.moon/bin` : `${home}/.moon/bin`;
   // Product FFI is a C stub. The LLVM native backend does not link it.
   env.MOONBIT_NEW_NATIVE = "0";
   return env;
@@ -919,17 +923,19 @@ function createTurnRunner(repoRoot, opts = {}) {
        reject, the `bitbot:boot` IPC rethrew it, and the renderer's catch-all
        printed the raw "Error invoking remote method 'bitbot:boot'" string in
        a red box — the very first thing an end user saw on launch. Report a
-       failed banner instead of breaking the handshake. */
+       failed banner instead of breaking the handshake.
+       ARCH-01: never spawn moon/kernel on the boot path. The old call ran
+       `runMoon(["run", "cmd/main", ...])`, which both misuse the kernel argv
+       helper and (on a stale/native cache) forced a ~60s compile before the
+       first window could paint. The banner is metadata; describe the target
+       without running it. */
     try {
-      const { stdout, stderr } = await runMoon([
-        "run",
-        "cmd/main",
-        "--target",
-        MOON_TARGET,
-      ]);
+      const kernel = KERNEL_BIN
+        ? KERNEL_BIN
+        : "moon run cmd/desktop_turn --target " + MOON_TARGET;
       return {
         ok: true,
-        banner: stdout.trim() || stderr.trim(),
+        banner: "Bit Bot runtime boot\nkernel: " + kernel,
         target: MOON_TARGET,
         note: "Product brain is MoonBit. Multi-end Host FFI via hosts/shared.",
       };

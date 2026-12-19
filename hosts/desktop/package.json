@@ -7,7 +7,8 @@
   "author": "Bit Bot",
   "main": "main.js",
   "scripts": {
-    "start": "electron .",
+    "start": "bash ../../scripts/start-desktop.sh",
+    "start:raw": "electron .",
     "pack": "electron-builder --dir",
     "dist": "electron-builder",
     "dist:mac": "electron-builder --mac",
@@ -28,11 +29,14 @@
         "filter": [
           "main.js",
           "preload.js",
+          "app_protocol.js",
+          "app_menu.js",
+          "app_main.js",
+          "features/**/*",
+          "ipc/**/*",
           "index.html",
-          "surface.html",
-          "surface_base.css",
-          "surface.css",
-          "surface.js",
+          "machine_list.js",
+          "i18n_dict.js",
           "bridge_server.js",
           "ui_chrome.css",
           "ui_components.css",
@@ -61,7 +65,8 @@
         "to": "shared",
         "filter": [
           "**/*",
-          "!**/*.map"
+          "!**/*.map",
+          "!cu_freefall/bin/**"
         ]
       }
     ],
@@ -81,6 +86,13 @@
         "to": "kernel",
         "filter": [
           "**/*"
+        ]
+      },
+      {
+        "from": "../shared/cu_freefall/bin",
+        "to": "cu-mac",
+        "filter": [
+          "bitbot_cu_mac"
         ]
       }
     ],
@@ -136,7 +148,6 @@
   "devDependencies": {
     "@electron/notarize": "^2.3.0",
     "electron": "^37.10.3",
-    "electron-builder": "^25.1.8",
     "playwright-core": "^1.49.1"
   },
   "dependencies": {

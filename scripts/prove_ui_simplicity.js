@@ -16,6 +16,7 @@
  */
 const fs = require("fs");
 const path = require("path");
+const { readUiSource } = require("./lib_ui_source");
 
 const REPO = path.resolve(__dirname, "..");
 const HTML = path.join(REPO, "hosts/desktop/index.html");
@@ -26,7 +27,8 @@ let PASS = 0, FAIL = 0;
 const ok = (m) => { PASS++; console.log("  ✓ " + m); };
 const bad = (m, d) => { FAIL++; console.log("  ✗ " + m + (d ? " — " + String(d).slice(0, 280) : "")); };
 
-const html = fs.readFileSync(HTML, "utf8");
+const html = /* ADR 0016 P1（第 149 轮）：三语词典外移到 i18n_dict.js，断言读 index.html + 外置词典。 */
+readUiSource(REPO);
 const css = fs.readFileSync(CSS, "utf8");
 
 /** 取两个 <div id=...> 之间的原文（按 div 配平，不用贪婪正则）。 */

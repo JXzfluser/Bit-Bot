@@ -56,7 +56,7 @@
   --p-lt-warn-line: #e3d2a0;
   --p-dk-warn-line: #5a4a2a;
   --p-lt-danger: #b3403a;
-  --p-dk-danger: #c0554d;
+  --p-dk-danger: #d9766d; /* 109轮 C-2：原 #c0554d 在暗底对比 4.01:1 不达 AA，提亮到 5.9:1 */
   --p-lt-danger-bg: #fae9e7;
   --p-dk-danger-bg: #2a1f1d;
   --p-lt-danger-ink: #8f332d;
@@ -166,21 +166,21 @@
   --space-9: 24px;
 
   /* radius */
-  --radius-xs: 4px;
-  --radius-sm: 6px;
+  --radius-xs: 8px;
+  --radius-sm: 8px;
   --radius-md: 8px;
-  --radius-lg: 10px;
+  --radius-lg: 12px;
   --radius-xl: 12px;
-  --radius-2xl: 14px;
-  --radius-bubble: 18px;
-  --radius-user: 18px;
-  --radius-composer: 22px;
+  --radius-2xl: 12px;
+  --radius-bubble: 12px;
+  --radius-user: 12px;
+  --radius-composer: 12px;
   --radius-pill: 999px;
 
   /* type */
   /* Grok 真源实测 fontFamily: -apple-system, "system-ui", "Segoe UI", sans-serif。
      系统字体放最前，CJK 才落到后面的中文字体 —— 否则拉丁字母也走思源，字宽/字重都不对。 */
-  --font-ui: -apple-system, "system-ui", "Segoe UI", "Source Han Sans SC", "Noto Sans SC", "PingFang SC", sans-serif;
+  --font-ui: "PingFang SC", "Source Han Sans SC", "Noto Sans SC", -apple-system, "system-ui", "Segoe UI", sans-serif;
   --font-display: -apple-system, "PingFang SC", "Noto Sans SC", "Segoe UI", sans-serif;
   --font-mono: ui-monospace, "IBM Plex Mono", monospace;
   --text-2xs: 10px;
@@ -191,7 +191,7 @@
   --text-base: 15px;
   --text-lg: 16px;
   --text-display: 32px;
-  --leading: 1.45;
+  --leading: var(--lh-24); /* 110轮：原 1.45 让 15px 算出 21.75px，收到三档行高 */
 
   /* stack */
   --z-raise: 2;
@@ -383,7 +383,7 @@ body.force-light {
 }
 
 .bb-sheet-title {
-  font-weight: 700;
+  font-weight: var(--fw-600);
   font-size: var(--text-base);
 }
 
@@ -391,7 +391,7 @@ body.force-light {
   color: var(--muted);
   font-size: var(--text-sm);
   margin-top: var(--space-2);
-  line-height: 1.5;
+  line-height: var(--lh-20);
 }
 
 .bb-actions {
@@ -409,7 +409,7 @@ body.force-light {
   border-radius: var(--radius-md);
   padding: var(--space-3) var(--space-5);
   font-size: var(--text-sm);
-  font-weight: 500;
+  font-weight: var(--fw-500);
   cursor: pointer;
   font-family: inherit;
   box-shadow: 0 1px 2px rgba(0,0,0,0.05);
@@ -423,7 +423,7 @@ body.force-light {
   background: var(--accent);
   color: var(--accent-ink);
   border: 0;
-  font-weight: 600;
+  font-weight: var(--fw-600);
   box-shadow: 0 2px 6px rgba(0,0,0,0.12);
 }
 .bb-btn-primary:hover { background: #1570d8; box-shadow: 0 3px 8px rgba(30,134,252,0.28); }
@@ -441,7 +441,7 @@ body.force-light {
   justify-content: space-between;
   gap: var(--space-3);
   color: var(--muted);
-  font-weight: 600;
+  font-weight: var(--fw-600);
   font-size: var(--text-sm);
   padding: 7px 8px;
   border-radius: var(--radius-md);
@@ -450,14 +450,14 @@ body.force-light {
 .sb-adv > summary::-webkit-details-marker { display: none; }
 .sb-adv > summary:hover { background: var(--accent-soft); color: var(--ink); }
 .sb-adv[open] > summary { color: var(--ink); }
-.sb-adv-caret { transition: transform 0.15s ease; font-size: 11px; }
+.sb-adv-caret { transition: transform 0.15s ease; font-size: var(--fs-12); }
 .sb-adv[open] > summary .sb-adv-caret { transform: rotate(90deg); }
 
 .bb-btn-danger {
   background: var(--danger);
   color: var(--on-fill);
   border: 0;
-  font-weight: 600;
+  font-weight: var(--fw-600);
   box-shadow: 0 2px 4px rgba(0,0,0,0.12);
 }
 .bb-btn-danger:hover { background: #a03a34; box-shadow: 0 3px 6px rgba(0,0,0,0.18); }
@@ -466,7 +466,7 @@ body.force-light {
   background: var(--danger-bg);
   color: var(--danger-ink);
   border: 1px solid var(--danger);
-  font-weight: 600;
+  font-weight: var(--fw-600);
   box-shadow: 0 1px 2px rgba(0,0,0,0.05);
 }
 .bb-btn-danger-soft:hover { background: #f5ddd9; box-shadow: 0 2px 4px rgba(0,0,0,0.08); }
@@ -506,7 +506,7 @@ body.force-light {
   padding: 5px 12px;
   cursor: pointer;
   font-size: var(--text-sm);
-  font-weight: 500;
+  font-weight: var(--fw-500);
   font-family: inherit;
 }
 .gp-chip:hover,
@@ -516,7 +516,7 @@ body.force-light {
   background: var(--ink);
   color: var(--surface);
   border-color: var(--ink);
-  font-weight: 600;
+  font-weight: var(--fw-600);
 }
 
 .bb-btn-block {
@@ -609,7 +609,7 @@ body.force-light {
   background: var(--surface);
   box-shadow: 0 1px 2px rgba(0,0,0,0.05);
   font-size: var(--text-sm);
-  font-weight: 700;
+  font-weight: var(--fw-600);
 }
 
 .bb-split {
@@ -627,7 +627,7 @@ body.force-light {
 .bb-note {
   color: var(--muted);
   font-size: var(--text-xs);
-  line-height: 1.5;
+  line-height: var(--lh-20);
 }
 
 .panel-head {
@@ -663,7 +663,7 @@ body.force-light {
 /* GP-135: section label inside Connect apps (skills by source). Text sizes
    come from the type scale, not inline styles. */
 .ca-section-title {
-  font-weight: 700;
+  font-weight: var(--fw-600);
   font-size: var(--text-md);
   color: var(--ink);
 }
@@ -720,7 +720,7 @@ body.force-light {
 #bot-new-btn.bb-btn {
   padding: var(--space-2) var(--space-4);
   font-size: var(--text-sm);
-  font-weight: 600;
+  font-weight: var(--fw-600);
   border-radius: var(--radius-md);
 }
 
@@ -791,17 +791,17 @@ body.force-light {
   padding: 3px;
   background: #f4f4f5;
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   margin-top: 10px;
 }
 #settings-tabs .settings-tab-btn {
   background: transparent;
   border: 0;
   box-shadow: none;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   padding: 6px 14px;
   color: var(--muted);
-  font-weight: 600;
+  font-weight: var(--fw-600);
   font-size: var(--text-sm);
 }
 #settings-tabs .settings-tab-btn:hover {
@@ -825,7 +825,7 @@ body.force-light {
 }
 #settings-sheet .bb-sheet-title {
   font-size: var(--text-lg);
-  font-weight: 700;
+  font-weight: var(--fw-600);
   letter-spacing: -0.01em;
 }
 
@@ -888,7 +888,7 @@ body.force-light {
 .ms-summary {
   color: var(--ink);
   font-size: var(--text-sm);
-  font-weight: 600;
+  font-weight: var(--fw-600);
   padding: var(--space-3) var(--space-4);
   background: var(--accent-soft);
   border: 1px solid var(--line);
@@ -916,7 +916,7 @@ body.force-light {
   min-width: 0;
 }
 .ms-name {
-  font-weight: 700;
+  font-weight: var(--fw-600);
   font-size: var(--text-sm);
   color: var(--ink);
 }
@@ -928,9 +928,9 @@ body.force-light {
 }
 .ms-badge {
   font-size: var(--text-xs);
-  font-weight: 600;
+  font-weight: var(--fw-600);
   padding: 2px 8px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   border: 1px solid var(--line);
   color: var(--muted);
   background: var(--accent-soft);
@@ -982,7 +982,7 @@ body.force-light {
 .ms-autonote {
   margin-top: var(--space-2);
   font-size: var(--text-xs);
-  line-height: 1.5;
+  line-height: var(--lh-20);
   color: var(--muted);
 }
 .ms-card.is-active {
@@ -1009,7 +1009,7 @@ body.force-light {
   min-width: 0;
   height: 32px !important;
   padding: 0 8px 0 10px !important;
-  font-size: 13px !important;
+  font-size: var(--fs-13) !important;
   font-family: var(--font-mono);
   color: var(--ink) !important;
   text-overflow: ellipsis;
@@ -1026,7 +1026,7 @@ body.force-light {
   border-radius: var(--radius-sm);
   background: var(--surface);
   color: var(--muted);
-  font-size: 14px;
+  font-size: var(--fs-13);
   line-height: 1;
   cursor: pointer;
 }
@@ -1084,9 +1084,9 @@ body.grok-ui #header-actions > button {
   border: 1px solid transparent !important;
   color: var(--muted) !important;
   padding: 6px 10px !important;
-  border-radius: 8px !important;
+  border-radius: var(--radius-md) !important;
   font-size: var(--text-sm) !important;
-  font-weight: 500 !important;
+  font-weight: var(--fw-500) !important;
 }
 body.grok-ui #header-actions > button:hover { background: var(--accent-soft) !important; color: var(--ink) !important; }
 
@@ -1108,7 +1108,7 @@ body.grok-ui:has(#grok-adv-toggle:checked) #hidden-bots-lab { display: block !im
   display: block; text-align: center; cursor: pointer;
   color: var(--muted); font-size: var(--text-xs);
   padding: 8px; margin: 8px 0;
-  border: 1px dashed var(--line); border-radius: 8px;
+  border: 1px dashed var(--line); border-radius: var(--radius-md);
 }
 .grok-adv-label:hover { background: var(--accent-soft); color: var(--ink); }
 
@@ -1146,14 +1146,14 @@ body.grok-ui .grok-adv-label {
   border: 0 !important; border-radius: 0 !important;
   text-align: left !important; padding: 6px 6px !important;
   margin: 6px 0 !important; background: transparent !important;
-  color: var(--muted) !important; font-size: 12px !important;
+  color: var(--muted) !important; font-size: var(--fs-12) !important;
 }
 body.grok-ui .grok-adv-label:hover { background: transparent !important; color: var(--ink) !important; }
 
 /* Settings entry: ghost row, not a boxed button. */
 body.grok-ui #sidebar-settings-btn {
   background: transparent !important; border: 0 !important; box-shadow: none !important;
-  color: var(--muted) !important; font-weight: 500 !important;
+  color: var(--muted) !important; font-weight: var(--fw-500) !important;
   justify-content: flex-start !important; text-align: left !important;
   padding: 8px 6px !important;
 }
@@ -1161,24 +1161,26 @@ body.grok-ui #sidebar-settings-btn:hover { background: var(--accent-soft) !impor
 
 /* No-key warning: slim neutral inline notice instead of a big tan callout. */
 body.grok-ui #cfg-strip {
-  margin: 0 auto 10px !important; max-width: 760px !important;
+  /* 第 94 轮：这条通知原来随字宽缩成 543px 的居中胶囊（x 605），而输入卡是 704（x 525）
+     —— 同一列上下两块，左缘对不上。跟阅读列同宽同轴（--content-max=704）。 */
+  margin: 0 auto 10px !important; max-width: var(--content-max) !important; width: 100% !important;
   /* 原来是写死的 f8f8f8：暗色下这块仍然是浅底，而文字走 --muted（暗色里是
      浅灰），浅字压浅底 → 整行看不见，只剩「去配置」按钮浮在一条白块上。
      换 --fill（浅色下≈f4f4f5，几乎同值；暗色下跟着主题变深）。 */
   background: var(--fill) !important; border: 1px solid var(--line) !important;
-  border-radius: 10px !important; color: var(--muted) !important;
-  font-size: 12.5px !important; padding: 8px 12px !important; text-align: center !important;
+  border-radius: var(--radius-xl) !important; color: var(--muted) !important;
+  font-size: var(--fs-13) !important; padding: 8px 12px !important; text-align: center !important;
 }
 body.grok-ui #cfg-strip-btn {
   background: var(--accent) !important; color: var(--accent-ink) !important;
-  border-radius: 8px !important; font-weight: 600 !important; box-shadow: none !important;
+  border-radius: var(--radius-md) !important; font-weight: var(--fw-600) !important; box-shadow: none !important;
 }
 
 /* Kernel progress chip: subtle centered muted line, no dashed pill. */
 body.grok-ui #turn-progress {
   max-width: 760px !important; margin: 0 auto 6px !important;
   background: transparent !important; border: 0 !important;
-  color: var(--muted) !important; font-size: 12px !important; padding: 2px 4px !important;
+  color: var(--muted) !important; font-size: var(--fs-12) !important; padding: 2px 4px !important;
   box-shadow: none !important;
 }
 body.grok-ui #turn-progress .tp-dot { background: var(--ink) !important; }
@@ -1239,12 +1241,12 @@ body.grok-ui #bot-pill {
   box-shadow: none;
   color: var(--muted);
   font-size: var(--text-sm);
-  font-weight: 600;
+  font-weight: var(--fw-600);
   max-width: min(60%, 420px);
   -webkit-app-region: drag;
 }
 body.grok-ui #bot-pill .bot-pill-avatar {
-  width: 22px; height: 22px; flex-basis: 22px; font-size: 11px; box-shadow: none;
+  width: 22px; height: 22px; flex-basis: 22px; font-size: var(--fs-12); box-shadow: none;
 }
 body.grok-ui #header-actions { margin-left: auto !important; display: flex !important; align-items: center !important; }
 
@@ -1359,7 +1361,7 @@ body.grok-ui .bot-strip .strip-av {
 body.grok-ui .bot-strip .strip-av:hover { background: var(--accent-soft); }
 body.grok-ui .sb-caret-btn {
   margin-left: auto; border: 0; background: transparent; color: var(--muted);
-  cursor: pointer; font-size: 12px; line-height: 1; padding: 2px 4px;
+  cursor: pointer; font-size: var(--fs-12); line-height: 1; padding: 2px 4px;
 }
 body.grok-ui #sb-bots-rooms.collapsed .sb-caret-btn { transform: rotate(-90deg); }
 
@@ -1445,7 +1447,7 @@ body.grok-ui input,
 body.grok-ui select,
 body.grok-ui textarea,
 body.grok-ui label {
-  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif !important;
+  font-family: var(--font-ui) !important;
 }
 body.grok-ui pre, body.grok-ui code, body.grok-ui kbd {
   font-family: ui-monospace, "SF Mono", Menlo, monospace !important;
@@ -1457,15 +1459,15 @@ body.grok-ui .bb-sheet {
   border-radius: var(--radius-2xl);
   border-color: color-mix(in srgb, var(--ink) 12%, transparent);
   box-shadow: none;
-  font-size: 14px;
-  line-height: 1.5;
+  font-size: var(--fs-13);
+  line-height: var(--lh-20);
   color: var(--g-ink);
 }
 body.grok-ui .bb-sheet .bb-sheet-title {
-  font-size: 17px; font-weight: 500;
-  line-height: 24px; letter-spacing: 0; color: var(--g-ink);
+  font-size: var(--fs-20); font-weight: var(--fw-500);
+  line-height: var(--lh-24); letter-spacing: 0; color: var(--g-ink);
 }
-body.grok-ui .bb-sheet .bb-sheet-note { font-size: 13px; color: var(--g-sub); }
+body.grok-ui .bb-sheet .bb-sheet-note { font-size: var(--fs-13); color: var(--g-sub); }
 
 /* -- 10.2 Settings sheet → Grok left-nav layout --------------------------- */
 body.grok-ui #settings-sheet {
@@ -1482,12 +1484,12 @@ body.grok-ui #settings-sheet {
   border-radius: var(--radius-2xl);
   border-color: color-mix(in srgb, var(--ink) 12%, transparent);
   box-shadow: none;
-  font-size: 14px;
-  line-height: 1.5;
+  font-size: var(--fs-13);
+  line-height: var(--lh-20);
   color: var(--g-ink);
 }
 body.grok-ui #settings-sheet .bb-sheet-title {
-  font-size: 17px; font-weight: 500; line-height: 24px; letter-spacing: 0; color: var(--g-ink);
+  font-size: var(--fs-20); font-weight: var(--fw-500); line-height: var(--lh-24); letter-spacing: 0; color: var(--g-ink);
 }
 body.grok-ui #settings-sheet .bb-sheet-head {
   grid-area: head;
@@ -1519,7 +1521,7 @@ body.grok-ui .bb-sheet .bb-close {
 }
 body.grok-ui .bb-sheet .bb-close::before {
   content: "×";
-  font-size: 18px;
+  font-size: var(--fs-20);
   line-height: 1;
 }
 body.grok-ui .bb-sheet .bb-close:hover {
@@ -1551,9 +1553,9 @@ body.grok-ui #settings-tabs .settings-tab-btn {
   color: var(--g-ink);
   text-align: left;
   padding: 9px 12px;
-  border-radius: 10px;
-  font-size: 14px;
-  font-weight: 500;
+  border-radius: var(--radius-xl);
+  font-size: var(--fs-13);
+  font-weight: var(--fw-500);
 }
 body.grok-ui #settings-tabs .settings-tab-btn:hover { background: var(--g-soft); color: var(--g-ink); }
 body.grok-ui #settings-tabs .settings-tab-btn.active { background: var(--g-pill); color: var(--g-pill-ink); box-shadow: none; }
@@ -1608,17 +1610,17 @@ body.grok-ui .settings-tab {
   overflow-y: auto !important;
 }
 body.grok-ui .settings-tab .st-title {
-  font-size: 21px !important;
-  font-weight: 600 !important;
+  font-size: var(--fs-20) !important;
+  font-weight: var(--fw-600) !important;
   letter-spacing: -0.01em !important;
   color: var(--g-ink) !important;
   margin: 0 0 14px !important;
 }
 body.grok-ui .settings-tab .st-note {
-  font-size: 13px !important;
+  font-size: var(--fs-13) !important;
   color: var(--g-sub) !important;
   margin: -10px 0 16px !important;
-  line-height: 1.5 !important;
+  line-height: var(--lh-20) !important;
 }
 /* 上面那个 -10px 是为了吃掉表单最后一行下方的空白。但最后一行如果自带 hint
    （凭证页的 API Base 就是：「留空走官方」写在输入框下面），这 10px 会直接压到
@@ -1637,14 +1639,14 @@ body.grok-ui .settings-tab .st-form:has(.st-form-ctl:last-child > .st-field-hint
 /* group captions: .gp-label (settings) + .bf-label (bot editor) */
 body.grok-ui .gp-label,
 body.grok-ui .bf-label {
-  font-size: 13px !important;
+  font-size: var(--fs-13) !important;
 }
 /* 标签是这一行的「名字」，不是注释：用正文色 + 500 字重；解释性的小字走
    .gp-hint（次级色）。原来两者都是 --g-sub，一屏下来全是灰字。
    这里必须把 id 带上 —— 上面 `#settings-panel .gp-label` 带 id，特异性高过
    body.grok-ui 的类选择器，否则颜色压不动，只能靠 !important（T-1 棘轮不许涨）。
    去掉了原来的 !important：.gp-label 上没有行内 color，不需要硬顶。 */
-body.grok-ui #settings-panel .gp-label { color: var(--g-ink); font-weight: 500; }
+body.grok-ui #settings-panel .gp-label { color: var(--g-ink); font-weight: var(--fw-500); }
 body.grok-ui .bf-label { color: var(--g-sub); }
 /* 没有别的规则给 .gp-label 设 margin，去掉 !important 也能生效（T-1 棘轮只许降） */
 body.grok-ui .bb-sheet .gp-label { margin: 18px 0 8px; }
@@ -1676,8 +1678,8 @@ body.grok-ui .settings-tab > .st-title + .gp-label {
    更高，不补这一条就会出现「开发选项」标题孤零零站着、下面是空行。 */
 body:not([data-devmode="on"]) .settings-tab > .gp-label[data-lab] { display: none; }
 body.grok-ui .settings-tab .gp-label > .gp-hint {
-  font-size: 12px;
-  font-weight: 400;
+  font-size: var(--fs-12);
+  font-weight: var(--fw-400);
   color: var(--g-sub);
 }
 body.grok-ui .settings-tab .gp-row { gap: 8px 8px; }
@@ -1698,14 +1700,14 @@ body.grok-ui .settings-tab .gp-account-email-row #gp-account-email { flex: 1 1 3
 /* 申请入口是表单内容的收尾，不是页首说明：别吃 .st-note 的 -10px。 */
 body.grok-ui .settings-tab .st-apply-note { margin: 10px 0 0 !important; }
 /* 状态行不是控制台：去掉等宽字体与键值堆叠感，只留一句话。
-   这三行原来带行内 font:12px/1.5 ui-monospace，行内样式只有 !important 能压；
+   这三行原来带行内 font: var(--fs-12)/var(--lh-20) ui-monospace，行内样式只有 !important 能压；
    改成把行内 font 从 DOM 里摘掉（只剩 margin），这里用普通声明就够。 */
 body.grok-ui .settings-tab #gp-privacy-state,
 body.grok-ui .settings-tab #gp-account-state,
 body.grok-ui .settings-tab #waveg-settings-status {
   font-family: inherit;
-  font-size: 12.5px;
-  line-height: 1.6;
+  font-size: var(--fs-13);
+  line-height: var(--lh-24);
   color: var(--g-sub);
   max-width: 42em;
 }
@@ -1717,19 +1719,19 @@ body.grok-ui .settings-tab .gp-lorule-state { margin-top: 12px; }
    否则中间空出一大块，读起来像两个不相干的东西。 */
 body.grok-ui .settings-tab .gp-lorule-state .gp-lorule-name { min-width: 0; }
 body.grok-ui .settings-tab .gp-lorule-state #gp-privacy-state {
-  font-size: 12.5px;
+  font-size: var(--fs-13);
   color: var(--g-ink);
 }
 body.grok-ui .settings-tab #gp-privacy-note {
-  font-size: 12px;
-  line-height: 1.6;
+  font-size: var(--fs-12);
+  line-height: var(--lh-24);
   color: var(--g-sub);
   max-width: 42em;
   margin-top: 2px;
 }
 body.grok-ui .bf-label > span {
-  font-weight: 500 !important;
-  font-size: 13px !important;
+  font-weight: var(--fw-500) !important;
+  font-size: var(--fs-13) !important;
   color: var(--g-ink) !important;
 }
 
@@ -1744,9 +1746,9 @@ body.grok-ui .bf-input,
 body.grok-ui .gp-select {
   background: var(--g-card) !important;
   border: 1px solid var(--g-line) !important;
-  border-radius: 10px !important;
+  border-radius: var(--radius-xl) !important;
   padding: 8px 12px !important;
-  font-size: 14px !important;
+  font-size: var(--fs-13) !important;
   color: var(--g-ink) !important;
   box-shadow: none !important;
 }
@@ -1763,10 +1765,10 @@ body.grok-ui .gp-select:focus {
 body.grok-ui .gp-chip {
   background: var(--g-card) !important;
   border: 1px solid var(--g-line) !important;
-  border-radius: 999px !important;
+  border-radius: var(--radius-pill) !important;
   padding: 6px 14px !important;
-  font-size: 13px !important;
-  font-weight: 500 !important;
+  font-size: var(--fs-13) !important;
+  font-weight: var(--fw-500) !important;
   color: var(--g-ink) !important;
   box-shadow: none !important;
 }
@@ -1788,7 +1790,7 @@ body.grok-ui .gp-lorule {
 }
 body.grok-ui .gp-lorule-name {
   min-width: 88px;
-  font-size: 12.5px;
+  font-size: var(--fs-13);
   color: var(--g-sub);
 }
 /* 总开关选「禁止」时这两行没有意义（never 是硬闸），置灰而不是假装还能设。 */
@@ -1801,10 +1803,10 @@ body.grok-ui .ca-chip {
   padding: 0 12px;
   background: color-mix(in srgb, var(--ink) 6%, transparent);
   border: 0;
-  border-radius: 999px;
-  font-size: 13px;
-  font-weight: 420;
-  line-height: 28px;
+  border-radius: var(--radius-pill);
+  font-size: var(--fs-13);
+  font-weight: var(--fw-400);
+  line-height: var(--lh-24);
   color: var(--ink);
   box-shadow: none;
 }
@@ -1817,35 +1819,35 @@ body.grok-ui .ca-chip.ca-more.expanded { background: color-mix(in srgb, var(--in
    (the functional variant wins over the sheet-wide pill) — the wildcard now
    only backstops legacy buttons with no class. */
 body.grok-ui .bb-sheet:not(.ca-dialog) button:not(.bb-btn):not(.bb-close) {
-  font-size: 13px;
-  font-weight: 500 !important;
-  border-radius: 999px !important;
+  font-size: var(--fs-13);
+  font-weight: var(--fw-500) !important;
+  border-radius: var(--radius-pill) !important;
 }
 
 /* normalize stray inline 11/12px note text up to the 13px caption level */
-body.grok-ui .bb-sheet [style*="font-size:11px"],
-body.grok-ui .bb-sheet [style*="font-size:12px"],
+body.grok-ui .bb-sheet [style*="font-size: var(--fs-12)"],
+body.grok-ui .bb-sheet [style*="font-size: var(--fs-12)"],
 body.grok-ui .bb-sheet [style*="font:11px"],
 body.grok-ui .bb-sheet [style*="font:12px"] {
-  font-size: 13px !important;
+  font-size: var(--fs-13) !important;
 }
 /* inline bold section captions → quiet Grok group captions */
-body.grok-ui .bb-sheet div[style*="font-weight:700;font-size:13px"] {
+body.grok-ui .bb-sheet div[style*="font-weight: var(--fw-600);font-size: var(--fs-13)"] {
   color: var(--g-sub) !important;
-  font-weight: 500 !important;
+  font-weight: var(--fw-500) !important;
 }
 
 /* -- 10.4 Content cards: grouped white cards inside sheets (Grok rhythm) --- */
 body.grok-ui .st-card {
   border: 1px solid var(--g-line) !important;
-  border-radius: 12px !important;
+  border-radius: var(--radius-xl) !important;
   padding: 16px 18px !important;
   margin: 0 0 14px !important;
   background: var(--g-card) !important;
 }
 body.grok-ui .st-card-title {
-  font-size: 15px !important;
-  font-weight: 600 !important;
+  font-size: var(--fs-15) !important;
+  font-weight: var(--fw-600) !important;
   color: var(--g-ink) !important;
   margin: 0 0 12px !important;
 }
@@ -1865,12 +1867,12 @@ body.grok-ui .st-field { display: block !important; margin: 0 0 14px !important;
 body.grok-ui .st-field:last-child { margin-bottom: 0 !important; }
 body.grok-ui .st-field-name {
   display: block !important;
-  font-size: 13px !important;
-  font-weight: 500 !important;
+  font-size: var(--fs-13) !important;
+  font-weight: var(--fw-500) !important;
   color: var(--g-ink) !important;
   margin: 0 0 6px !important;
 }
-body.grok-ui .st-field-name span { font-weight: 400 !important; color: var(--g-sub) !important; }
+body.grok-ui .st-field-name span { font-weight: var(--fw-400) !important; color: var(--g-sub) !important; }
 
 /* -- 凭证页分区（GP-185）--------------------------------------------------
    同一屏的东西按「必填 → 选填 → 一次性」排，卡片等大不再等于同权重。
@@ -1885,11 +1887,11 @@ body.grok-ui .st-grid {
 }
 body.grok-ui .st-tag {
   font-size: var(--text-xs);
-  font-weight: 500;
-  line-height: 16px;
+  font-weight: var(--fw-500);
+  line-height: var(--lh-16);
   padding: 0 8px;
   border: 1px solid var(--g-line);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   color: var(--g-sub);
   vertical-align: 2px;
 }
@@ -1901,8 +1903,8 @@ body.grok-ui .st-adv > summary {
   align-items: center;
   gap: 8px;
   cursor: pointer;
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--fs-13);
+  font-weight: var(--fw-600);
   color: var(--g-ink);
   list-style: none;
 }
@@ -1927,7 +1929,7 @@ body.grok-ui .st-adv[open] > summary { margin-bottom: 12px; }
 body.grok-ui .st-readout {
   padding: 10px 12px;
   border: 1px dashed var(--g-line);
-  border-radius: 10px;
+  border-radius: var(--radius-xl);
   color: var(--g-sub);
   font: var(--text-sm)/1.5 var(--font-mono);
   word-break: break-all;
@@ -1938,8 +1940,8 @@ body.grok-ui .st-check {
   align-items: center;
   gap: 8px;
   margin: 0;
-  font-size: 13px;
-  font-weight: 500;
+  font-size: var(--fs-13);
+  font-weight: var(--fw-500);
   color: var(--g-ink);
 }
 /* 字段名下面那一行小字：掩码状态 / 开关说明。以前塞在 .st-field-name 里，
@@ -1948,7 +1950,7 @@ body.grok-ui .st-field-hint {
   display: block;
   margin-top: 5px;
   font-size: var(--text-xs);
-  line-height: 1.5;
+  line-height: var(--lh-20);
   color: var(--g-sub);
 }
 /* 勾选项下面的说明：缩进到文字起始位置，否则它会和复选框左边对齐，
@@ -1972,14 +1974,14 @@ body.grok-ui .st-conn-dot {
   width: 8px;
   height: 8px;
   border: 1.5px solid var(--g-sub);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: transparent;
 }
 body.grok-ui .st-conn-dot[data-state="ok"] { border-color: var(--g-ink); background: var(--g-ink); }
 body.grok-ui .st-conn-body { flex: 1 1 auto; min-width: 0; }
 body.grok-ui .st-conn-title {
-  font-size: 13.5px;
-  font-weight: 600;
+  font-size: var(--fs-13);
+  font-weight: var(--fw-600);
   color: var(--g-ink);
   white-space: nowrap;
   overflow: hidden;
@@ -1988,7 +1990,7 @@ body.grok-ui .st-conn-title {
 body.grok-ui .st-conn-sub {
   margin-top: 2px;
   font-size: var(--text-xs);
-  line-height: 1.4;
+  line-height: var(--lh-16);
   color: var(--g-sub);
   white-space: nowrap;
   overflow: hidden;
@@ -2014,9 +2016,9 @@ body.grok-ui .st-form {
 }
 body.grok-ui .st-form-label {
   padding-top: 9px;
-  font-size: 13px;
-  font-weight: 500;
-  line-height: 18px;
+  font-size: var(--fs-13);
+  font-weight: var(--fw-500);
+  line-height: var(--lh-20);
   color: var(--g-ink);
   white-space: nowrap;
 }
@@ -2038,10 +2040,10 @@ body.grok-ui .st-chips {
 body.grok-ui .st-chips:empty { display: none; }
 body.grok-ui .st-chip {
   font-size: var(--text-xs);
-  line-height: 22px;
+  line-height: var(--lh-24);
   padding: 0 9px;
   border: 1px solid var(--g-line);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: transparent;
   color: var(--g-sub);
   cursor: pointer;
@@ -2057,8 +2059,8 @@ body.grok-ui .st-sub-title {
   margin: 18px 0 10px;
   padding-top: 14px;
   border-top: 1px solid var(--g-line);
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--fs-13);
+  font-weight: var(--fw-600);
   color: var(--g-ink);
 }
 /* 紧跟卡片标题的那一个分组：标题本身就是分隔，再加一条线会变成「两条线夹一个标题」 */
@@ -2115,31 +2117,31 @@ body.grok-ui .st-step-no {
   width: 20px;
   height: 20px;
   border: 1px solid var(--g-ink);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   color: var(--g-ink);
   font: var(--text-xs)/20px var(--font-mono);
   text-align: center;
 }
 body.grok-ui .st-step-body { flex: 1 1 auto; min-width: 0; }
-body.grok-ui .st-step-name { color: var(--g-ink); font-size: var(--text-sm); font-weight: 600; }
+body.grok-ui .st-step-name { color: var(--g-ink); font-size: var(--text-sm); font-weight: var(--fw-600); }
 body.grok-ui .st-step-desc {
   margin-top: 2px;
   color: var(--g-sub);
   font-size: var(--text-xs);
-  line-height: 1.5;
+  line-height: var(--lh-20);
 }
 /* 「一定要在同一个局域网吗」：能用 / 看网络 / 本版不支持 —— 三种情况各给一行，
    不写「可能」这种让人自己猜的词。 */
 body.grok-ui .st-scope { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 10px; }
-body.grok-ui .st-scope-yes { flex: 0 0 auto; color: var(--g-ink); font-weight: 600; }
+body.grok-ui .st-scope-yes { flex: 0 0 auto; color: var(--g-ink); font-weight: var(--fw-600); }
 body.grok-ui .st-scope-warn,
-body.grok-ui .st-scope-no { flex: 0 0 auto; color: var(--g-sub); font-weight: 600; }
+body.grok-ui .st-scope-no { flex: 0 0 auto; color: var(--g-sub); font-weight: var(--fw-600); }
 body.grok-ui .st-scope-desc {
   flex: 1 1 240px;
   min-width: 0;
   color: var(--g-sub);
   font-size: var(--text-xs);
-  line-height: 1.5;
+  line-height: var(--lh-20);
 }
 
 /* 国内渠道 block inside connect-apps sheet: quiet section, not a hero card */
@@ -2165,8 +2167,8 @@ body.grok-ui .bb-md h1,
 body.grok-ui .bb-md h2,
 body.grok-ui .bb-md h3 {
   font-size: var(--text-base);
-  font-weight: 600;
-  line-height: 1.3;
+  font-weight: var(--fw-600);
+  line-height: var(--lh-16);
   margin: var(--space-6) 0 var(--space-4);
   color: var(--text);
 }
@@ -2201,7 +2203,7 @@ body.grok-ui .bb-codeblock {
   border-radius: var(--radius-xl);
   font-family: var(--font-mono);
   font-size: var(--text-md);
-  line-height: 1.5;
+  line-height: var(--lh-20);
   padding: var(--space-5);
   /* 顶部留一条 24px 的“工具条”：语言标签在左、复制钮在右，两者绝不压字 */
   padding-top: var(--space-9);
@@ -2427,8 +2429,8 @@ body.grok-ui #composer .row input {
   /* v15 的输入文字是 13px（.cbox input）。14 在这个行长下偏大，
      和侧栏 13/12 的两行也差一档。 */
   font-size: var(--text-md);
-  font-weight: 420;
-  line-height: 18px;
+  font-weight: var(--fw-400);
+  line-height: var(--lh-20);
   color: var(--ink);
 }
 /* 四枚钮都脱离行流：42 高的行里，26 的侧键贴底 8、28 的发送贴底 7。
@@ -2477,8 +2479,8 @@ body.grok-ui #composer #send {
   min-width: 28px;
   background: var(--accent);
   color: var(--accent-ink);
-  font-size: 16px;
-  font-weight: 500;
+  font-size: var(--fs-15);
+  font-weight: var(--fw-500);
   box-shadow: none;
 }
 body.grok-ui #composer #send:hover { background: var(--accent); opacity: 0.9; }
@@ -2578,7 +2580,7 @@ body.grok-ui .bb-notice {
   font-size: var(--text-xs);
   text-align: center;
   padding: 0 var(--space-2) var(--space-2);
-  line-height: 1.5;
+  line-height: var(--lh-20);
 }
 body.grok-ui .bb-notice-act {
   background: transparent;
@@ -2586,7 +2588,7 @@ body.grok-ui .bb-notice-act {
   border: 0;
   padding: 0 var(--space-1);
   font-size: var(--text-xs);
-  font-weight: 600;
+  font-weight: var(--fw-600);
   cursor: pointer;
   text-decoration: underline;
   text-underline-offset: 2px;
@@ -2700,8 +2702,8 @@ body.grok-ui .msg.user.room-user .body {
   border-radius: var(--radius-user);
   background: var(--user-bubble);
   color: var(--on-fill);
-  font-size: 14px;
-  line-height: 20px;
+  font-size: var(--fs-13);
+  line-height: var(--lh-20);
   box-shadow:
     0 0.5px 0 inset rgba(255, 255, 255, 0.16),
     0 -0.5px 0 inset rgba(255, 255, 255, 0.16),
@@ -2713,8 +2715,8 @@ body.grok-ui .msg.user.room-user .msg-status { color: var(--muted); }
 /* 气泡外的身份行：气泡内不再重复说一遍「我是谁」。 */
 body.grok-ui .msg > .room-speaker {
   margin: 0;
-  font-size: 12px;
-  line-height: 16px;
+  font-size: var(--fs-12);
+  line-height: var(--lh-16);
 }
 body.grok-ui .msg.user.room-user > .room-speaker { justify-content: flex-end; }
 
@@ -2732,8 +2734,8 @@ body.grok-ui .msg.user.room-user > .room-speaker { justify-content: flex-end; }
 
 body.grok-ui .msg-actions button {
   padding: 3px 6px;
-  font-size: 14px;
-  line-height: 16px;
+  font-size: var(--fs-13);
+  line-height: var(--lh-16);
 }
 body.grok-ui .msg-actions button:hover { background: var(--fill); }
 
@@ -2814,7 +2816,7 @@ body.grok-ui #sidebar-toolbar > .sb-title {
   flex: 1 1 auto;
   min-width: 0;
   font-size: var(--text-sm);
-  font-weight: 650;
+  font-weight: var(--fw-600);
   letter-spacing: 0.01em;
   color: var(--ink);
   white-space: nowrap;
@@ -2854,7 +2856,7 @@ body.grok-ui .panel-title.spaced {
   margin: 8px 0 2px;
   padding: 0 12px;
   font-size: var(--text-md);
-  font-weight: 600;
+  font-weight: var(--fw-600);
   letter-spacing: 0.01em;
   color: var(--nav-label);
   text-transform: none;
@@ -2862,7 +2864,7 @@ body.grok-ui .panel-title.spaced {
 body.grok-ui #agents .panel-title > span:first-child {
   color: var(--nav-label);
   font-size: var(--text-md);
-  font-weight: 600;
+  font-weight: var(--fw-600);
   letter-spacing: 0.01em;
 }
 /* 「Bot 列表」是 <details><summary>，形状要跟上面三条完全一致 */
@@ -2873,12 +2875,12 @@ body.grok-ui #sb-bots-rooms > summary {
   background: transparent;
   color: var(--nav-label);
   font-size: var(--text-md);
-  font-weight: 600;
+  font-weight: var(--fw-600);
   letter-spacing: 0.01em;
 }
 body.grok-ui #sb-bots-rooms > summary:hover { background: transparent; color: var(--ink); }
 body.grok-ui #sb-bots-rooms[open] > summary { color: var(--nav-label); }
-body.grok-ui .sb-adv-caret { font-size: 10px; color: var(--nav-label); }
+body.grok-ui .sb-adv-caret { font-size: var(--fs-11); color: var(--nav-label); }
 
 /* G-28 · 侧栏结构对齐 Grok Bot（像素实测 replica/screens/grok-composer.png）：
    Grok 侧栏是「一行 12px 灰色 workspace 小字 → 直接就是 Bot 列表」，没有大
@@ -2891,8 +2893,8 @@ body.grok-ui #sb-bots-rooms > summary {
   align-items: center;
   margin: 10px 0 4px;
   padding: 0 9px;
-  font-size: 13px;
-  font-weight: 500;
+  font-size: var(--fs-13);
+  font-weight: var(--fw-500);
   letter-spacing: 0.01em;
   color: var(--nav-label);
   cursor: default;
@@ -2912,7 +2914,7 @@ body.grok-ui #agents #sb-bots-rooms > summary {
   margin: 0;
   padding: 10px 8px 4px;
   font-size: var(--text-xs);
-  font-weight: 500;
+  font-weight: var(--fw-500);
   color: var(--nav-label);
   letter-spacing: 0.01em;
 }
@@ -2947,9 +2949,9 @@ body.grok-ui .sess-group {
   gap: 8px;
   margin: 0;
   padding: 8px 8px 6px;
-  font-size: 13px;
-  font-weight: 420;
-  line-height: 16px;
+  font-size: var(--fs-13);
+  font-weight: var(--fw-400);
+  line-height: var(--lh-16);
   color: var(--muted);
   cursor: default;
 }
@@ -2960,17 +2962,17 @@ body.grok-ui .bot-group-head::before {
   content: "▾";
   flex: 0 0 auto;
   width: 12px;
-  font-size: 10px;
-  line-height: 16px;
+  font-size: var(--fs-11);
+  line-height: var(--lh-16);
   opacity: .55;
   transition: transform .12s ease;
 }
 body.grok-ui .bot-group-head.collapsed::before { transform: rotate(-90deg); }
 body.grok-ui .bot-group-head > span,
 body.grok-ui .sess-group {
-  font-size: 12px;
-  font-weight: 420;
-  line-height: 16px;
+  font-size: var(--fs-12);
+  font-weight: var(--fw-400);
+  line-height: var(--lh-16);
   letter-spacing: 0;
 }
 body.grok-ui .bot-group-head .cnt { flex: 0 0 auto; opacity: 0.85; }
@@ -3026,8 +3028,8 @@ body.grok-ui #account-avatar-btn[aria-expanded="true"] {
 body.grok-ui #account-avatar-circle {
   width: 36px;
   height: 36px;
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--fs-13);
+  font-weight: var(--fw-600);
   /* 真源头像是「实心彩色圆 + 白色字形」；我方沿用主操作色（D-1 近黑/反白），
      不再用 8% 灰圈 —— 灰圈在 f5f5f5 底上几乎看不见字形。 */
   background: var(--accent);
@@ -3035,9 +3037,9 @@ body.grok-ui #account-avatar-circle {
   box-shadow: none;
 }
 body.grok-ui #account-name-label {
-  font-size: 14px;
-  font-weight: 500;
-  line-height: 20px;
+  font-size: var(--fs-13);
+  font-weight: var(--fw-500);
+  line-height: var(--lh-20);
 }
 /* G-28 · 账户胶囊右侧的两颗 36 圆钮：真源是白底 + 8% 描边，
    16px 字形落在 20px 图标槽里（内缩 10）。OTA 真有新版本时第二颗整颗反色。 */
@@ -3097,20 +3099,20 @@ body.grok-ui .msg.assistant .body {
      变成另一号字，读起来像两套界面。参考图那 14px 是当时的读数，这里按
      "对话内容跟整体一致"的用户口径收一档，字重/行高/颜色都不动。 */
   font-size: var(--text-md);
-  font-weight: 420;
-  line-height: 20px;
+  font-weight: var(--fw-400);
+  line-height: var(--lh-20);
 }
 /* 作者行：12px/420 灰字；流内头像 22px（真源同名元素实测）。 */
 body.grok-ui .msg-grok-avatar {
   width: 22px;
   height: 22px;
   flex: 0 0 22px;
-  font-size: 11px;
+  font-size: var(--fs-12);
 }
 body.grok-ui .msg-grok-name {
   color: var(--muted);
-  font-weight: 420;
-  font-size: 12px;
+  font-weight: var(--fw-400);
+  font-size: var(--fs-12);
 }
 body.grok-ui .msg.user {
   max-width: 558.4px;
@@ -3119,8 +3121,8 @@ body.grok-ui .msg.user {
   background: var(--user-bubble);
   color: var(--on-fill);
   font-size: var(--text-md);
-  font-weight: 420;
-  line-height: 20px;
+  font-weight: var(--fw-400);
+  line-height: var(--lh-20);
   box-shadow:
     0 0.5px 0 inset rgba(255, 255, 255, 0.16),
     0 -0.5px 0 inset rgba(255, 255, 255, 0.16),
@@ -3131,8 +3133,8 @@ body.grok-ui .msg.user .body {
   background: transparent;
   padding: 0;
   font-size: var(--text-md);
-  font-weight: 420;
-  line-height: 20px;
+  font-weight: var(--fw-400);
+  line-height: var(--lh-20);
 }
 body.grok-ui .msg.user .msg-status { color: color-mix(in srgb, var(--on-fill) 70%, transparent); }
 /* 代码块：真源无底、无框、圆角 0（随文字列宽 534.4 = 558.4 − 24）。 */
@@ -3182,9 +3184,9 @@ body.grok-ui .ca-scroll {
 }
 body.grok-ui .ca-head { padding: 0 20px; margin: 0 0 14px; }
 body.grok-ui .ca-head .bb-sheet-title {
-  font-size: 17px;
-  font-weight: 500;
-  line-height: 24px;
+  font-size: var(--fs-20);
+  font-weight: var(--fw-500);
+  line-height: var(--lh-24);
   letter-spacing: 0;
 }
 /* 一句话说清这个面板是干什么的。旧版标题右边塞了一个「已连接 N 个」胶囊，
@@ -3192,8 +3194,8 @@ body.grok-ui .ca-head .bb-sheet-title {
 body.grok-ui .ca-sub {
   margin-top: 2px;
   color: color-mix(in srgb, var(--ink) 56%, transparent);
-  font-size: 12px;
-  line-height: 18px;
+  font-size: var(--fs-12);
+  line-height: var(--lh-20);
 }
 /* search row: 612.6×32 pill (0.5px ink8, pad 0 8 0 12, gap 6) + 113×32 Bot
    模板 pill (mark 18 + label + ↗ 16, pad 0 10 0 6), 8px apart */
@@ -3212,7 +3214,7 @@ body.grok-ui .ca-search {
   height: 32px;
   padding: 0 8px 0 12px;
   border: 0.5px solid color-mix(in srgb, var(--ink) 8%, transparent);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--surface);
 }
 body.grok-ui .ca-search-ic {
@@ -3231,9 +3233,9 @@ body.grok-ui .ca-search-input {
   border: 0;
   outline: none;
   background: transparent;
-  font-size: 14px;
-  font-weight: 420;
-  line-height: 20px;
+  font-size: var(--fs-13);
+  font-weight: var(--fw-400);
+  line-height: var(--lh-20);
   color: var(--ink);
 }
 body.grok-ui .ca-search-input::placeholder { color: color-mix(in srgb, var(--ink) 48%, transparent); }
@@ -3256,9 +3258,9 @@ body.grok-ui .ca-section-head {
   padding-right: 4px;
 }
 body.grok-ui .ca-section-title {
-  font-size: 14px;
-  font-weight: 500;
-  line-height: 20px;
+  font-size: var(--fs-13);
+  font-weight: var(--fw-500);
+  line-height: var(--lh-20);
   color: var(--ink);
 }
 body.grok-ui .ca-section-action {
@@ -3267,9 +3269,9 @@ body.grok-ui .ca-section-action {
   border: 0;
   background: transparent;
   color: color-mix(in srgb, var(--ink) 68%, transparent);
-  font-size: 12px;
-  font-weight: 420;
-  line-height: 20px;
+  font-size: var(--fs-12);
+  font-weight: var(--fw-400);
+  line-height: var(--lh-20);
   cursor: pointer;
 }
 body.grok-ui .ca-section-action:hover { color: var(--ink); }
@@ -3282,7 +3284,7 @@ body.grok-ui .ca-grid {
 body.grok-ui .ca-app {
   min-width: 0;
   padding: 12px;
-  border-radius: 16px;
+  border-radius: var(--radius-xl);
 }
 body.grok-ui .ca-app:hover { background: color-mix(in srgb, var(--ink) 4%, transparent); }
 body.grok-ui .ca-app.is-installed > .ca-app-row { cursor: pointer; }
@@ -3298,24 +3300,24 @@ body.grok-ui .ca-app .ca-icon {
   flex: 0 0 40px;
   width: 40px;
   height: 40px;
-  font-size: 15px;
-  border-radius: 11px;
+  font-size: var(--fs-15);
+  border-radius: var(--radius-xl);
   background: var(--av, #c9c9c9);
   box-shadow: none;
 }
 body.grok-ui .ca-app-main { flex: 1 1 auto; min-width: 0; }
 body.grok-ui .ca-app-name {
-  font-size: 13px;
-  font-weight: 500;
-  line-height: 18px;
+  font-size: var(--fs-13);
+  font-weight: var(--fw-500);
+  line-height: var(--lh-20);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 body.grok-ui .ca-app-sub {
-  font-size: 13px;
-  font-weight: 420;
-  line-height: 18px;
+  font-size: var(--fs-13);
+  font-weight: var(--fw-400);
+  line-height: var(--lh-20);
   color: color-mix(in srgb, var(--ink) 68%, transparent);
   white-space: nowrap;
   overflow: hidden;
@@ -3327,11 +3329,11 @@ body.grok-ui .ca-add {
   min-width: 80px;
   padding: 0 12px;
   border: 0;
-  border-radius: 13px;
+  border-radius: var(--radius-xl);
   background: color-mix(in srgb, var(--ink) 6%, transparent);
   color: var(--ink);
-  font-size: 12px;
-  font-weight: 420;
+  font-size: var(--fs-12);
+  font-weight: var(--fw-400);
   cursor: pointer;
 }
 body.grok-ui .ca-add:hover { background: color-mix(in srgb, var(--ink) 10%, transparent); }
@@ -3340,9 +3342,9 @@ body.grok-ui .ca-added {
   flex: 0 0 auto;
   padding: 0 8px;
   height: 20px;
-  line-height: 20px;
-  font-size: 12px;
-  font-weight: 420;
+  line-height: var(--lh-20);
+  font-size: var(--fs-12);
+  font-weight: var(--fw-400);
   color: color-mix(in srgb, var(--ink) 56%, transparent);
   border-radius: var(--radius-pill);
 }
@@ -3359,12 +3361,12 @@ body.grok-ui .ca-tool {
   align-items: center;
   gap: 8px;
   min-height: 26px;
-  font-size: 12px;
+  font-size: var(--fs-12);
 }
 body.grok-ui .ca-tool-name {
   flex: 0 0 auto;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--fs-12);
   color: var(--ink);
 }
 body.grok-ui .ca-tool-desc {
@@ -3375,16 +3377,68 @@ body.grok-ui .ca-tool-desc {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+body.grok-ui .ca-builtin-packs {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 6px 0 10px;
+  padding-bottom: 8px;
+  border-bottom: 0.5px solid color-mix(in srgb, var(--ink) 10%, transparent);
+}
+body.grok-ui .ca-builtin-packs:empty { display: none; }
+body.grok-ui .ca-builtin-head {
+  font-size: var(--fs-12);
+  font-weight: var(--fw-600, 600);
+  color: color-mix(in srgb, var(--ink) 56%, transparent);
+  margin-bottom: 2px;
+}
+body.grok-ui .ca-builtin-row { cursor: default; }
+body.grok-ui .ca-perm-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 12px 0 8px;
+}
+body.grok-ui .ca-perm-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fs-13);
+  color: var(--ink);
+  cursor: pointer;
+}
+body.grok-ui .ca-perm-row input { accent-color: var(--ink); }
+body.grok-ui .ca-perm-hint { min-height: 18px; color: color-mix(in srgb, var(--ink) 64%, transparent); }
+body.grok-ui .ca-audit-block { margin-top: 14px; }
+body.grok-ui .ca-audit-head {
+  font-size: var(--fs-12);
+  font-weight: var(--fw-600, 600);
+  color: color-mix(in srgb, var(--ink) 56%, transparent);
+  margin-bottom: 6px;
+}
+body.grok-ui .ca-audit-list { display: flex; flex-direction: column; gap: 6px; }
+body.grok-ui .ca-audit-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: var(--fs-12);
+  color: color-mix(in srgb, var(--ink) 72%, transparent);
+}
+body.grok-ui .ca-audit-tx { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.grok-ui .ca-audit-status { flex: 0 0 auto; font-size: var(--fs-11); }
+body.grok-ui .ca-audit-status.ok { color: color-mix(in srgb, #16a34a 80%, var(--ink)); }
+body.grok-ui .ca-audit-status.fail { color: color-mix(in srgb, #dc2626 80%, var(--ink)); }
 body.grok-ui .ca-tool-btn {
   flex: 0 0 auto;
   height: 22px;
   padding: 0 8px;
   border: 0;
-  border-radius: 11px;
+  border-radius: var(--radius-xl);
   background: color-mix(in srgb, var(--ink) 6%, transparent);
   color: color-mix(in srgb, var(--ink) 68%, transparent);
-  font-size: 11px;
-  font-weight: 420;
+  font-size: var(--fs-12);
+  font-weight: var(--fw-400);
   cursor: pointer;
 }
 body.grok-ui .ca-tool-btn.on {
@@ -3399,43 +3453,43 @@ body.grok-ui .ca-uninstall {
   border-radius: var(--radius-pill);
   background: transparent;
   color: var(--danger);
-  font-size: 12px;
-  font-weight: 420;
+  font-size: var(--fs-12);
+  font-weight: var(--fw-400);
   cursor: pointer;
 }
 body.grok-ui .ca-uninstall:hover { background: var(--danger-bg); }
 body.grok-ui .ca-empty {
   padding: 24px 0;
   color: color-mix(in srgb, var(--ink) 56%, transparent);
-  font-size: 13px;
+  font-size: var(--fs-13);
 }
 /* 国内渠道: same section rhythm as the app groups, input rows compressed */
 body.grok-ui .ca-cn { margin-top: 24px; }
 body.grok-ui .ca-cn-hint {
   color: color-mix(in srgb, var(--ink) 56%, transparent);
-  font-size: 12px;
-  font-weight: 420;
+  font-size: var(--fs-12);
+  font-weight: var(--fw-400);
 }
 body.grok-ui .ca-cn .st-field { margin: 0 0 8px !important; }
 body.grok-ui .ca-cn .st-field-name {
   display: block;
   margin: 0 0 6px !important;
-  font-size: 12px !important;
-  font-weight: 420 !important;
+  font-size: var(--fs-12) !important;
+  font-weight: var(--fw-400) !important;
   color: color-mix(in srgb, var(--ink) 68%, transparent) !important;
 }
 body.grok-ui .ca-cn .bb-field,
 body.grok-ui .ca-cn .bb-control {
   height: 32px;
-  font-size: 13px;
+  font-size: var(--fs-13);
 }
 body.grok-ui .ca-meta {
   flex: 0 0 auto;
   padding: 10px 20px;
   border-top: 0.5px solid color-mix(in srgb, var(--ink) 10%, transparent);
   color: color-mix(in srgb, var(--ink) 68%, transparent);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: var(--fs-12);
+  line-height: var(--lh-16);
 }
 body.grok-ui .ca-meta:empty { display: none; }
 
@@ -3447,8 +3501,8 @@ body.grok-ui .ca-app-tools-head,
 body.grok-ui .ca-app-skills-head {
   margin: 2px 0 4px;
   color: color-mix(in srgb, var(--ink) 56%, transparent);
-  font-size: 11px;
-  font-weight: 500;
+  font-size: var(--fs-12);
+  font-weight: var(--fw-500);
   letter-spacing: 0;
 }
 body.grok-ui .ca-app-skills {
@@ -3461,12 +3515,12 @@ body.grok-ui .ca-app-skill {
   align-items: center;
   gap: 8px;
   min-height: 26px;
-  font-size: 12px;
+  font-size: var(--fs-12);
 }
 body.grok-ui .ca-app-skill code {
   flex: 0 0 auto;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--fs-12);
   color: var(--ink);
 }
 body.grok-ui .ca-app-skill-desc {
@@ -3484,7 +3538,7 @@ body.grok-ui .ca-app-skill-desc {
 body.grok-ui .ca-cn { margin: 8px 0 4px; }
 body.grok-ui .ca-cn-box {
   border: 0.5px solid color-mix(in srgb, var(--ink) 12%, transparent);
-  border-radius: 14px;
+  border-radius: var(--radius-xl);
   background: var(--surface);
   overflow: hidden;
 }
@@ -3501,7 +3555,7 @@ body.grok-ui .ca-cn-state {
   flex: 1 1 auto;
   min-width: 0;
   color: color-mix(in srgb, var(--ink) 56%, transparent);
-  font-size: 12px;
+  font-size: var(--fs-12);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -3519,8 +3573,8 @@ body.grok-ui .ca-cn-body {
 body.grok-ui .ca-cn-lead {
   margin: 10px 0 6px;
   color: color-mix(in srgb, var(--ink) 56%, transparent);
-  font-size: 12px;
-  line-height: 18px;
+  font-size: var(--fs-12);
+  line-height: var(--lh-20);
 }
 body.grok-ui .ca-cn-vendor {
   padding: 8px 0 2px;
@@ -3532,8 +3586,8 @@ body.grok-ui .ca-cn-switch {
   align-items: center;
   gap: 8px;
   margin: 0 0 8px;
-  font-size: 13px;
-  font-weight: 500;
+  font-size: var(--fs-13);
+  font-weight: var(--fw-500);
   color: var(--ink);
   cursor: pointer;
 }
@@ -3556,12 +3610,12 @@ body.grok-ui .ca-cn-line {
   z-index: 70;
   max-width: min(520px, calc(100vw - 32px));
   padding: 8px 14px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--text);
   color: var(--surface);
   font-size: var(--text-sm);
-  line-height: 1.5;
-  font-weight: 500;
+  line-height: var(--lh-20);
+  font-weight: var(--fw-500);
   text-align: center;
   box-shadow: 0 6px 22px rgba(0, 0, 0, 0.16);
   pointer-events: none;
@@ -3593,7 +3647,7 @@ body.grok-ui .ca-cn-line {
 }
 .pc-head-title {
   font-size: var(--text-sm);
-  font-weight: 600;
+  font-weight: var(--fw-600);
   color: var(--ink);
 }
 .pc-display {
@@ -3605,7 +3659,7 @@ body.grok-ui .ca-cn-line {
 .pc-display[hidden] { display: none; }
 .pc-digits {
   font-size: var(--text-display);
-  font-weight: 700;
+  font-weight: var(--fw-600);
   color: var(--ink);
   letter-spacing: 0.08em;
   font-variant-numeric: tabular-nums;
@@ -3623,7 +3677,7 @@ body.grok-ui .ca-cn-line {
   font-size: var(--text-sm);
   color: var(--muted);
   margin: var(--space-2) 0 0;
-  line-height: 1.5;
+  line-height: var(--lh-20);
 }
 
 /* 「移动端远程控制」弹窗（pairing-v1 的产品正门）。
@@ -3654,7 +3708,7 @@ body.grok-ui .ca-cn-line {
 }
 .mc-card-title {
   font-size: var(--text-sm);
-  font-weight: 600;
+  font-weight: var(--fw-600);
   color: var(--ink);
 }
 .mc-dot {
@@ -3686,13 +3740,13 @@ body.grok-ui .ca-cn-line {
 }
 .mc-status {
   font-size: var(--text-sm);
-  line-height: 1.5;
+  line-height: var(--lh-20);
   color: var(--ink);
   word-break: break-all;
 }
 .mc-note {
   font-size: var(--text-sm);
-  line-height: 1.5;
+  line-height: var(--lh-20);
   color: var(--muted);
   margin: 0;
 }
@@ -3722,7 +3776,7 @@ body.grok-ui .ca-cn-line {
 }
 .mc-ch {
   font-size: var(--text-sm);
-  line-height: 1.5;
+  line-height: var(--lh-20);
   color: var(--ink);
 }
 /* A2-5 设备花名册：每行 = 名称 +（机器类徽标 / 最近活跃 / 已吊销）+ 吊销键。
@@ -3746,7 +3800,7 @@ body.grok-ui .ca-cn-line {
 }
 .mc-roster-row.is-revoked { opacity: 0.6; }
 .mc-roster-name {
-  font-weight: 600;
+  font-weight: var(--fw-600);
   font-size: var(--text-md);
   flex: 0 0 auto;
   min-width: 0;
@@ -3775,7 +3829,7 @@ body.grok-ui .ca-cn-line {
   color: var(--danger-ink);
   background: var(--danger-bg);
   border: 1px solid var(--danger-line);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   padding: 1px 8px;
   font-size: var(--text-xs);
 }
@@ -3803,14 +3857,14 @@ body.grok-ui .st-field-error {
   display: block;
   margin-top: var(--space-1);
   font-size: var(--text-sm);
-  line-height: 1.5;
+  line-height: var(--lh-20);
   color: var(--danger);
 }
 body.grok-ui .st-field-error[hidden] { display: none; }
 body.grok-ui .cn-hint {
   margin-top: var(--space-2);
   font-size: var(--text-sm);
-  line-height: 1.5;
+  line-height: var(--lh-20);
   color: var(--muted);
 }
 
@@ -3824,26 +3878,26 @@ body.grok-ui .cn-hint {
 .mc-heading { display: flex; align-items: flex-start; gap: 10px; min-width: 0; }
 .mc-heading-ic {
   flex: none; width: 32px; height: 32px; display: grid; place-items: center;
-  border: 1px solid var(--line); border-radius: 9px; color: var(--ink);
+  border: 1px solid var(--line); border-radius: var(--radius-md); color: var(--ink);
   background: var(--surface);
 }
 .mc-heading-tx { min-width: 0; }
 .mc-subtitle {
-  margin-top: 3px; font-size: var(--text-sm); line-height: 1.5;
+  margin-top: 3px; font-size: var(--text-sm); line-height: var(--lh-20);
   color: var(--muted); max-width: 52ch;
 }
-.mc-x { margin-left: auto; font-size: 17px; line-height: 1; padding: 2px 8px; }
+.mc-x { margin-left: auto; font-size: var(--fs-20); line-height: 1; padding: 2px 8px; }
 
 .mc-card-ic {
   flex: none; width: 24px; height: 24px; display: grid; place-items: center;
-  border-radius: 7px; border: 1px solid var(--line); color: var(--muted);
+  border-radius: var(--radius-md); border: 1px solid var(--line); color: var(--muted);
 }
-.mc-card-note { margin: 0; font-size: var(--text-sm); line-height: 1.55; color: var(--muted); }
+.mc-card-note { margin: 0; font-size: var(--text-sm); line-height: var(--lh-20); color: var(--muted); }
 
 /* 状态一行：点 + 真话 + 一个动作，不堆按钮 */
 .mc-state {
   display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
-  padding: 9px 10px; border-radius: 8px;
+  padding: 9px 10px; border-radius: var(--radius-md);
   background: var(--surface); border: 1px solid var(--line);
 }
 .mc-state .mc-status { flex: 1 1 160px; min-width: 0; }
@@ -3870,49 +3924,49 @@ body.grok-ui .cn-hint {
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
   font-size: var(--text-xs, 11px); color: var(--ink);
-  padding: 3px 6px; border-radius: 6px;
+  padding: 3px 6px; border-radius: var(--radius-md);
   background: var(--surface-2, transparent); border: 1px solid var(--line);
 }
 
 /* 二维码：大、居中、白底安静区（扫码器要求 4 模块白边） */
 .mc-qr-wrap {
   display: grid; place-items: center; min-height: 196px;
-  padding: 14px; border-radius: 10px;
+  padding: 14px; border-radius: var(--radius-xl);
   border: 1px solid var(--line); background: var(--p-lt-solid);
 }
 .mc-qr { width: 168px; height: 168px; display: grid; place-items: center; }
 .mc-qr svg { width: 100%; height: 100%; display: block; }
 /* 白底里必须深色字：第一版沿用 --muted（浅灰）在深色主题下几乎看不见，
    截图验收抓到的真问题。这里显式写深色，不受主题变量影响。 */
-.mc-qr-empty { font-size: var(--text-sm); color: #5a6069; text-align: center; max-width: 24ch; line-height: 1.6; }
+.mc-qr-empty { font-size: var(--text-sm); color: #5a6069; text-align: center; max-width: 24ch; line-height: var(--lh-24); }
 .mc-qr-empty[hidden] { display: none; }
 
 /* 6 位码：主区里降为紧凑一行，不再是第二个大卡片 */
-.mc-code-inline { padding: 8px 10px; border-radius: 8px; border: 1px dashed var(--line); }
+.mc-code-inline { padding: 8px 10px; border-radius: var(--radius-md); border: 1px dashed var(--line); }
 .mc-code-inline .pc-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.mc-code-inline .pc-hint { margin: 6px 0 0; font-size: var(--text-xs, 11px); color: var(--muted); line-height: 1.45; }
+.mc-code-inline .pc-hint { margin: 6px 0 0; font-size: var(--text-xs, 11px); color: var(--muted); line-height: var(--lh-20); }
 .mc-code-inline .pc-display { margin-top: 6px; }
-.mc-link-note { margin: 0; font-size: var(--text-xs, 11px); line-height: 1.45; }
+.mc-link-note { margin: 0; font-size: var(--text-xs, 11px); line-height: var(--lh-20); }
 
 /* 右列渠道卡：图标徽章 + 名字 + 一句话；参考稿的卡片式留白 */
 .mc-channels { gap: 10px; }
 .mc-ch-list { display: flex; flex-direction: column; gap: 8px; }
 .mc-ch {
   display: flex; align-items: center; gap: 10px;
-  padding: 10px; border-radius: 9px;
+  padding: 10px; border-radius: var(--radius-md);
   background: var(--surface); border: 1px solid var(--line);
 }
 .mc-ch-ic {
-  flex: none; width: 30px; height: 30px; border-radius: 8px;
+  flex: none; width: 30px; height: 30px; border-radius: var(--radius-md);
   display: grid; place-items: center;
-  font-size: 13px; font-weight: 700; color: var(--p-lt-solid);
+  font-size: var(--fs-13); font-weight: var(--fw-600); color: var(--p-lt-solid);
 }
 .mc-ch-ding { background: #2f7cf6; }
 .mc-ch-feishu { background: #3370ff; }
 .mc-ch-wecom { background: #2f9e6f; }
 .mc-ch-tx { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.mc-ch-tx b { font-size: var(--text-sm); font-weight: 600; color: var(--ink); }
-.mc-ch-tx small { font-size: var(--text-xs, 11px); color: var(--muted); line-height: 1.4; }
+.mc-ch-tx b { font-size: var(--text-sm); font-weight: var(--fw-600); color: var(--ink); }
+.mc-ch-tx small { font-size: var(--text-xs, 11px); color: var(--muted); line-height: var(--lh-16); }
 .mc-ch-go { align-self: flex-start; }
 .mc-manager-btn { margin-top: auto; width: 100%; }
 
@@ -3954,28 +4008,28 @@ body.grok-ui .cn-hint {
 }
 .mc2-item {
   display: flex; align-items: center; gap: 8px; width: 100%;
-  padding: 9px 8px; border: 1px solid transparent; border-radius: 9px;
+  padding: 9px 8px; border: 1px solid transparent; border-radius: var(--radius-md);
   background: transparent; color: var(--ink); text-align: left; cursor: pointer;
 }
 .mc2-item:hover { background: var(--surface); }
 .mc2-item.is-active { background: var(--surface); border-color: var(--line); }
 .mc2-item-ic {
   flex: none; width: 26px; height: 26px; display: grid; place-items: center;
-  border-radius: 7px; border: 1px solid var(--line); color: var(--muted);
+  border-radius: var(--radius-md); border: 1px solid var(--line); color: var(--muted);
 }
 .mc2-item-tx { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-.mc2-item-tx b { font-size: var(--text-sm); font-weight: 600; }
+.mc2-item-tx b { font-size: var(--text-sm); font-weight: var(--fw-600); }
 .mc2-item-tx small { font-size: var(--text-xs, 11px); color: var(--muted); }
 .mc2-detail { min-width: 0; }
 .mc2-panel { display: flex; flex-direction: column; gap: 10px; }
 .mc2-panel[hidden] { display: none; }
 .mc2-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .mc2-badge {
-  font-size: var(--text-xs, 11px); padding: 2px 8px; border-radius: 999px;
+  font-size: var(--text-xs, 11px); padding: 2px 8px; border-radius: var(--radius-pill);
   border: 1px solid var(--line); color: var(--muted); background: var(--surface);
 }
 .mc2-badge[data-state="on"] { color: var(--accent); border-color: var(--accent); }
-.mc2-string { padding: 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); }
+.mc2-string { padding: 10px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); }
 .mc2-advanced { margin-top: 4px; }
 .mc2-form { display: grid; gap: 6px; margin: 8px 0; }
 .mc2-form label { display: grid; grid-template-columns: 88px 1fr; align-items: center; gap: 6px; }
@@ -3992,9 +4046,9 @@ body.grok-ui .cn-hint {
 /* 真话要留，但别用整段长句抢主视觉：弱化靠透明度，不靠再降一档字号。
    #mc-scope-note 同时挂 .mc-note（--text-sm）；这里若写 --text-xs 会把它压成
    11px，等于在类型阶之外偷偷开了一档（AR-15 钉的就是这一格）。 */
-.mc-scope { font-size: var(--text-sm); line-height: 1.5; opacity: .85; }
+.mc-scope { font-size: var(--text-sm); line-height: var(--lh-20); opacity: .85; }
 /* 渠道「去配置」是次要动作：主视觉留给渠道卡片与二维码。 */
-.mc-ch-go.bb-btn-primary { font-weight: 500; opacity: .92; }
+.mc-ch-go.bb-btn-primary { font-weight: var(--fw-500); opacity: .92; }
 /* 已登记设备是「查看/吊销」，不是输入：留在可见区但压成紧凑块，
    不与二维码抢视觉。MC-13 会真点里面的吊销按钮，折叠会挡住。 */
 .mc-roster-inline { margin-top: 2px; padding: 8px 10px; }
@@ -4021,15 +4075,15 @@ body.grok-ui .cn-hint {
 }
 .bm-item {
   display: flex; align-items: center; gap: 9px; width: 100%;
-  padding: 9px 8px; border: 1px solid transparent; border-radius: 10px;
+  padding: 9px 8px; border: 1px solid transparent; border-radius: var(--radius-xl);
   background: transparent; color: var(--ink); text-align: left; cursor: pointer;
 }
 .bm-item:hover { background: var(--surface); }
 .bm-item.is-active { background: var(--surface); border-color: var(--line); }
 .bm-item-ic {
-  flex: none; width: 28px; height: 28px; border-radius: 8px;
+  flex: none; width: 28px; height: 28px; border-radius: var(--radius-md);
   display: grid; place-items: center;
-  font-size: 12px; font-weight: 700; color: var(--p-lt-solid);
+  font-size: var(--fs-12); font-weight: var(--fw-600); color: var(--p-lt-solid);
 }
 /* 渠道图标：一个字母的方形牌子，字是 12px/700 的白字。
    四个底色原来直接用品牌色（2f7cf6 / 3370ff / 2f9e6f / 17b04a），量下来
@@ -4043,32 +4097,32 @@ body.grok-ui .cn-hint {
 .bm-ic-wecom { background: #27845d; }
 .bm-ic-wechat { background: #128739; }
 .bm-item-tx { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1 1 auto; }
-.bm-item-tx b { font-size: var(--text-sm); font-weight: 600; }
+.bm-item-tx b { font-size: var(--text-sm); font-weight: var(--fw-600); }
 .bm-item-tx small { font-size: var(--text-xs, 11px); color: var(--muted); }
-.bm-dot { flex: none; width: 6px; height: 6px; border-radius: 999px; background: var(--line); }
+.bm-dot { flex: none; width: 6px; height: 6px; border-radius: var(--radius-pill); background: var(--line); }
 .bm-dot[data-state="on"] { background: var(--accent); }
 .bm-dot[data-state="na"] { background: transparent; border: 1px solid var(--line); }
 
 .bm-detail { min-width: 0; display: flex; flex-direction: column; gap: 10px; }
 .bm-detail-head { display: flex; align-items: center; gap: 10px; }
 .bm-avatar {
-  flex: none; width: 34px; height: 34px; border-radius: 10px;
-  display: grid; place-items: center; font-size: 14px; font-weight: 700; color: var(--p-lt-solid);
+  flex: none; width: 34px; height: 34px; border-radius: var(--radius-xl);
+  display: grid; place-items: center; font-size: var(--fs-13); font-weight: var(--fw-600); color: var(--p-lt-solid);
 }
 .bm-detail-tx { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1 1 auto; }
-.bm-detail-tx b { font-size: var(--text-md, 15px); font-weight: 650; }
+.bm-detail-tx b { font-size: var(--text-md, 15px); font-weight: var(--fw-600); }
 .bm-detail-tx small { font-size: var(--text-xs, 11px); color: var(--muted); }
 
 /* 开关：不引三方组件，纯 CSS，保持和 bb 控件同一套观感 */
 .bm-switch { display: inline-flex; align-items: center; gap: 7px; cursor: pointer; font-size: var(--text-xs, 11px); color: var(--muted); }
 .bm-switch input { position: absolute; opacity: 0; width: 0; height: 0; }
 .bm-switch-ui {
-  width: 34px; height: 20px; border-radius: 999px; background: var(--line);
+  width: 34px; height: 20px; border-radius: var(--radius-pill); background: var(--line);
   position: relative; transition: background .15s; flex: none;
 }
 .bm-switch-ui::after {
   content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px;
-  border-radius: 999px; background: var(--p-lt-solid); transition: transform .15s;
+  border-radius: var(--radius-pill); background: var(--p-lt-solid); transition: transform .15s;
 }
 .bm-switch input:checked + .bm-switch-ui { background: var(--accent); }
 .bm-switch input:checked + .bm-switch-ui::after { transform: translateX(14px); }
@@ -4076,24 +4130,24 @@ body.grok-ui .cn-hint {
 
 .bm-card { padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-md); }
 .bm-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.bm-card-title { font-size: var(--text-sm); font-weight: 600; }
+.bm-card-title { font-size: var(--text-sm); font-weight: var(--fw-600); }
 .bm-badge {
-  font-size: var(--text-xs, 11px); padding: 2px 8px; border-radius: 999px;
+  font-size: var(--text-xs, 11px); padding: 2px 8px; border-radius: var(--radius-pill);
   border: 1px solid var(--line); color: var(--muted); background: var(--surface);
 }
 .bm-badge[data-state="on"] { color: var(--accent); border-color: var(--accent); }
-.bm-card-note { margin: 5px 0 0; font-size: var(--text-xs, 11px); color: var(--muted); line-height: 1.5; }
+.bm-card-note { margin: 5px 0 0; font-size: var(--text-xs, 11px); color: var(--muted); line-height: var(--lh-20); }
 
 .bm-bind { display: grid; grid-template-columns: 196px 1fr; gap: 14px; margin-top: 10px; align-items: start; }
 .bm-qr-wrap {
   display: grid; place-items: center; min-height: 196px; padding: 12px;
-  border-radius: 10px; border: 1px solid var(--line); background: var(--p-lt-solid);
+  border-radius: var(--radius-xl); border: 1px solid var(--line); background: var(--p-lt-solid);
 }
 .bm-qr { width: 172px; height: 172px; display: grid; place-items: center; }
 .bm-qr[hidden] { display: none; }
 .bm-qr svg { width: 100%; height: 100%; display: block; }
 .bm-bind-side { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.bm-bind-hint { margin: 0; font-size: var(--text-sm); color: var(--ink); line-height: 1.5; }
+.bm-bind-hint { margin: 0; font-size: var(--text-sm); color: var(--ink); line-height: var(--lh-20); }
 .bm-bind-status {
   margin: 0; font-size: var(--text-xs, 11px); color: var(--muted);
   display: flex; align-items: center; gap: 5px;
@@ -4103,14 +4157,14 @@ body.grok-ui .cn-hint {
 .bm-bind-status[data-state="error"] { color: var(--danger-ink); }
 .bm-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .bm-actions .bb-btn[hidden] { display: none; }
-.bm-note { margin: 0; font-size: var(--text-xs, 11px); color: var(--muted); line-height: 1.5; }
+.bm-note { margin: 0; font-size: var(--text-xs, 11px); color: var(--muted); line-height: var(--lh-20); }
 .bm-note[hidden] { display: none; }
 
 .bm-facts { display: flex; flex-direction: column; gap: 10px; }
 .bm-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .bm-row-tx { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.bm-row-tx b { font-size: var(--text-sm); font-weight: 600; }
-.bm-row-tx small { font-size: var(--text-xs, 11px); color: var(--muted); line-height: 1.5; }
+.bm-row-tx b { font-size: var(--text-sm); font-weight: var(--fw-600); }
+.bm-row-tx small { font-size: var(--text-xs, 11px); color: var(--muted); line-height: var(--lh-20); }
 .bm-danger { border-color: var(--danger-line, var(--line)); }
 .bm-danger .bb-btn.is-armed { background: var(--danger); color: var(--p-lt-solid); border-color: transparent; }
 
@@ -4152,7 +4206,7 @@ body.grok-ui .cn-hint {
 .gi-sheet .bb-sheet-head { flex: 0 0 auto; }
 .gi-heading { display: flex; gap: 10px; align-items: flex-start; }
 .gi-heading-ic {
-  width: 30px; height: 30px; border-radius: 9px; flex: 0 0 auto;
+  width: 30px; height: 30px; border-radius: var(--radius-md); flex: 0 0 auto;
   display: grid; place-items: center;
   background: var(--accent-soft); color: var(--accent);
 }
@@ -4163,14 +4217,14 @@ body.grok-ui .cn-hint {
 .gi-error {
   margin-top: 12px; padding: 10px 12px; border-radius: var(--radius-md);
   border: 1px solid var(--line); color: var(--ink);
-  font-size: var(--text-sm); line-height: 1.55;
+  font-size: var(--text-sm); line-height: var(--lh-20);
 }
 
 .gi-stats {
   display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 12px;
   color: var(--muted); font-size: var(--text-sm);
 }
-.gi-stats b { color: var(--ink); font-weight: 600; }
+.gi-stats b { color: var(--ink); font-weight: var(--fw-600); }
 /* 第二行（选项卡片/跳过）是注解，比统计行再低一级 */
 .gi-stats-extra { font-size: var(--text-xs); }
 
@@ -4192,7 +4246,7 @@ body.grok-ui .cn-hint {
   background: color-mix(in oklab, var(--ink) 4%, transparent);
   border-bottom: 1px solid var(--line);
 }
-.gi-group-title { font-weight: 600; font-size: var(--text-sm); }
+.gi-group-title { font-weight: var(--fw-600); font-size: var(--text-sm); }
 .gi-group-count { color: var(--muted); font-size: var(--text-xs); }
 .gi-selectall { margin-left: auto; }
 
@@ -4219,12 +4273,12 @@ body.grok-ui .cn-hint {
   font-size: var(--text-sm); color: var(--ink);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.gi-item-meta { color: var(--muted); font-size: var(--text-xs); line-height: 1.45; margin-top: 1px; }
+.gi-item-meta { color: var(--muted); font-size: var(--text-xs); line-height: var(--lh-20); margin-top: 1px; }
 .gi-item.is-locked, .gi-item.is-blocked { cursor: default; opacity: 0.7; }
 .gi-item.is-locked:hover, .gi-item.is-blocked:hover { background: transparent; }
 
 .gi-badge {
-  flex: 0 0 auto; font-size: 11px; padding: 1px 6px; border-radius: 999px;
+  flex: 0 0 auto; font-size: var(--fs-12); padding: 1px 6px; border-radius: var(--radius-pill);
   border: 1px solid var(--line); color: var(--muted); white-space: nowrap;
 }
 .gi-badge.is-done { color: var(--accent); border-color: var(--accent-soft); background: var(--accent-soft); }
@@ -4238,7 +4292,7 @@ body.grok-ui .cn-hint {
 
 .gi-result {
   margin-top: 10px; padding: 10px 12px; border-radius: var(--radius-md);
-  border: 1px solid var(--line); font-size: var(--text-sm); line-height: 1.6;
+  border: 1px solid var(--line); font-size: var(--text-sm); line-height: var(--lh-24);
   flex: 0 0 auto; max-height: 26vh; overflow: auto;
 }
 .gi-result ul { margin: 6px 0 0; padding-left: 18px; }
@@ -4248,16 +4302,16 @@ body.grok-ui .cn-hint {
 
 /* B-8 团队指挥台:字号走类型阶 class,渲染层不写行内 font-size
    (行内字号有棘轮门禁 T-3 盯着 —— 收敛目标是 0)。 */
-.cmd-note { font-size: 12px; opacity: .7; }
-.cmd-sub { font-size: 12px; opacity: .75; margin-top: 2px; }
-.cmd-line { font-size: 12px; margin-top: 4px; }
-.cmd-room { font-size: 11px; opacity: .6; margin-top: 2px; }
+.cmd-note { font-size: var(--fs-12); opacity: .7; }
+.cmd-sub { font-size: var(--fs-12); opacity: .75; margin-top: 2px; }
+.cmd-line { font-size: var(--fs-12); margin-top: 4px; }
+.cmd-room { font-size: var(--fs-12); opacity: .6; margin-top: 2px; }
 
 /* B-8 批 1b:并行过程可见 —— 每个成员干了什么,一眼看到。 */
 .cmd-steps { margin-top: 6px; border-top: 1px solid var(--line, rgba(0,0,0,.08)); padding-top: 6px; }
-.cmd-step { display: flex; gap: 6px; align-items: baseline; font-size: 12px; margin-top: 2px; }
-.cmd-step-mark { font-weight: 700; opacity: .8; }
-.cmd-step-name { font-weight: 600; opacity: .85; flex: 0 0 auto; }
+.cmd-step { display: flex; gap: 6px; align-items: baseline; font-size: var(--fs-12); margin-top: 2px; }
+.cmd-step-mark { font-weight: var(--fw-600); opacity: .8; }
+.cmd-step-name { font-weight: var(--fw-600); opacity: .85; flex: 0 0 auto; }
 .cmd-step-text { opacity: .7; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cmd-step-bad .cmd-step-mark { color: var(--danger); }
 
@@ -4337,7 +4391,7 @@ body.grok-ui .cn-hint {
   width: auto; height: auto; min-width: 0; flex: 0 0 auto; white-space: nowrap;
   background: var(--accent); color: #fff; border: 0;
   padding: 7px 14px; border-radius: var(--radius-md);
-  font-weight: 500; cursor: pointer;
+  font-weight: var(--fw-500); cursor: pointer;
   box-shadow: 0 1px 2px rgba(0,0,0,.12);
 }
 .cmd-command-answer .cmd-answer-btn:hover { filter: brightness(1.06); }
@@ -4364,13 +4418,13 @@ body.grok-ui .cn-hint {
 .cmd-note-box { margin-bottom: 8px; }
 
 /* B-8 批 3 续二:成员旁的「换人」小按钮。 */
-.bb-btn-xs { padding: 1px 6px; font-size: 11px; flex: 0 0 auto; }
+.bb-btn-xs { padding: 1px 6px; font-size: var(--fs-12); flex: 0 0 auto; }
 
 /* B-8 批 4:「仅记录」标签 —— 这批任务的转录已经滚出视野了。 */
-.cmd-tag { font-size: 11px; opacity: .65; border: 1px solid var(--line); border-radius: 999px; padding: 0 6px; }
+.cmd-tag { font-size: var(--fs-12); opacity: .65; border: 1px solid var(--line); border-radius: var(--radius-pill); padding: 0 6px; }
 
 /* B-8 批 H/I:值班区与复盘区。 */
-.cmd-sec-title { font-weight: 600; margin-bottom: 6px; }
+.cmd-sec-title { font-weight: var(--fw-600); margin-bottom: 6px; }
 .cmd-duty-row, .cmd-review-row { margin-bottom: 6px; }
 
 /* ── P1 批 1:指挥台改骨架(任务为主轴) ─────────────────────────────────────
@@ -4417,7 +4471,7 @@ body.grok-ui .cn-hint {
   margin-bottom: var(--space-4);
 }
 .cmd-top-left { flex: 1 1 auto; min-width: 0; }
-.cmd-top-title { font-size: var(--text-lg); font-weight: 700; letter-spacing: -0.01em; }
+.cmd-top-title { font-size: var(--text-lg); font-weight: var(--fw-600); letter-spacing: -0.01em; }
 .cmd-top-sub {
   font-size: var(--text-sm);
   color: var(--muted);
@@ -4441,7 +4495,7 @@ body.cmd-view #cmd-top-title { display: flex !important; }
    （语义也该这样：任务视图里那个「给 Bit Bot 发消息」是聊天的输入框，
    在这儿出现会让用户以为在指挥台里发消息。） */
 body.cmd-view #composer { display: none !important; }
-.cmd-top-name { font-weight: 600; font-size: var(--text-md); }
+.cmd-top-name { font-weight: var(--fw-600); font-size: var(--text-md); }
 
 /* 【批次 15】侧栏那颗「指挥台」按钮的样式删掉了 ——
    同一个去处有两个入口（侧栏 + 域导航栏）= 用户要猜该点哪个。
@@ -4455,7 +4509,7 @@ body.cmd-view #composer { display: none !important; }
   gap: var(--space-3);
   margin-bottom: var(--space-3);
 }
-.cmd-sec-count { font-size: var(--text-xs); color: var(--muted); font-weight: 600; }
+.cmd-sec-count { font-size: var(--text-xs); color: var(--muted); font-weight: var(--fw-600); }
 
 /* 四个状态桶：从「散落的 tab」改成**分段控件**（像邮件客户端的筛选条）。 */
 .cmd-tabs {
@@ -4482,10 +4536,10 @@ body.cmd-view #composer { display: none !important; }
 .cmd-tab-on {
   background: var(--accent-soft, var(--input-bg));
   color: var(--ink);
-  font-weight: 600;
+  font-weight: var(--fw-600);
 }
 .cmd-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.cmd-head-title { font-weight: 700; }
+.cmd-head-title { font-weight: var(--fw-600); }
 .cmd-hint { margin-top: 6px; }
 
 /* 桶 tab —— 以前只有四个数字,现在点得动。 */
@@ -4499,7 +4553,7 @@ body.cmd-view #composer { display: none !important; }
 }
 .cmd-tab-on { color: var(--ink); border-color: var(--accent); background: var(--accent-soft); }
 .cmd-tab-label { font-size: var(--text-sm); }
-.cmd-tab-count { font-size: var(--text-sm); font-weight: 700; opacity: .75; }
+.cmd-tab-count { font-size: var(--text-sm); font-weight: var(--fw-600); opacity: .75; }
 
 /* 一级:要你拍板。没有待办时整块 hidden(不占屏)。 */
 .cmd-active { margin-top: var(--space-5); }
@@ -4522,7 +4576,7 @@ body.cmd-view #composer { display: none !important; }
 .cmd-card[data-bucket="needs_you"] { border-left: 3px solid var(--danger); }
 .cmd-card[data-bucket="working"] { border-left: 3px solid var(--accent); }
 .cmd-card-head { display: flex; align-items: baseline; gap: var(--space-3); flex-wrap: wrap; }
-.cmd-card-title { font-size: var(--text-md); font-weight: 600; margin: 0; flex: 1 1 auto; min-width: 0; }
+.cmd-card-title { font-size: var(--text-md); font-weight: var(--fw-600); margin: 0; flex: 1 1 auto; min-width: 0; }
 /* meta 一行：状态 · 群 · 成员 */
 /* 「还有 N 件」/「收起」—— 文字按钮，不做成实心按钮：
    它是**导航**（去哪儿看全量），不是主操作 ⇒ 别跟「插话/改向」抢视觉权重。 */
@@ -4591,7 +4645,7 @@ body.cmd-view #composer { display: none !important; }
   align-items: center;
   justify-content: center;
   font-size: var(--text-sm);
-  font-weight: 600;
+  font-weight: var(--fw-600);
   color: var(--bg0);
   background: var(--ink);
   margin-bottom: var(--space-3);
@@ -4622,7 +4676,7 @@ body.cmd-view #composer { display: none !important; }
      不新造色值。原来用 --muted(.68) 偏重，一列黑图标看着比内容还抢眼。 */
   color: var(--nav-label);
   font-size: var(--text-2xs);
-  line-height: 1.2;
+  line-height: var(--lh-16);
   cursor: pointer;
   box-shadow: none;
   transition: background .14s var(--ease), color .14s var(--ease);
@@ -4639,7 +4693,7 @@ body.cmd-view #composer { display: none !important; }
 #app-rail :is(.app-rail-item[aria-current="page"], .fn-item.active, .mp-btn.active) {
   background: var(--nav-row-hover);
   color: var(--ink);
-  font-weight: 600;
+  font-weight: var(--fw-600);
 }
 #app-rail :is(.app-rail-item[aria-current="page"], .fn-item.active, .mp-btn.active)::before {
   content: "";
@@ -4686,8 +4740,8 @@ body.cmd-view #composer { display: none !important; }
   background: var(--danger);
   color: var(--bg0);
   font-size: var(--text-2xs);
-  font-weight: 700;
-  line-height: 16px;
+  font-weight: var(--fw-600);
+  line-height: var(--lh-16);
   text-align: center;
   pointer-events: none;
 }
@@ -4730,8 +4784,8 @@ body.cmd-view #composer { display: none !important; }
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 11px;
-  font-weight: 600;
+  font-size: var(--fs-12);
+  font-weight: var(--fw-600);
   color: var(--bg0);
   background: var(--muted);
 }
@@ -4742,15 +4796,15 @@ body.cmd-view #composer { display: none !important; }
   gap: 1px;
 }
 .cmd-member-name {
-  font-size: 13px;
-  line-height: 1.25;
+  font-size: var(--fs-13);
+  line-height: var(--lh-16);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .cmd-member-job {
-  font-size: 11px;
-  line-height: 1.25;
+  font-size: var(--fs-12);
+  line-height: var(--lh-16);
   color: var(--muted);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -4759,9 +4813,9 @@ body.cmd-view #composer { display: none !important; }
 .cmd-member-state {
   margin-left: auto;
   flex: 0 0 auto;
-  font-size: 11px;
+  font-size: var(--fs-12);
   padding: 2px 7px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   color: var(--muted);
   background: var(--bg2);
 }
@@ -4784,19 +4838,19 @@ body.cmd-view #composer { display: none !important; }
   gap: 6px;
   flex-wrap: wrap;
   padding: 7px 10px;
-  border-radius: 10px;
+  border-radius: var(--radius-xl);
   border: 1px solid color-mix(in srgb, var(--danger) 28%, var(--line));
   background: color-mix(in srgb, var(--danger) 7%, transparent);
 }
 .cmd-other-text {
-  font-size: 12px;
+  font-size: var(--fs-12);
   color: var(--danger);
 }
 .cmd-other-chip {
   font: inherit;
-  font-size: 12px;
+  font-size: var(--fs-12);
   padding: 2px 8px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   border: 1px solid var(--line);
   background: var(--bg1);
   color: var(--fg);
@@ -4852,10 +4906,10 @@ body.cmd-view #composer { display: none !important; }
 .cmd-fold { margin-top: var(--space-6); }
 .cmd-fold-summary {
   display: flex; align-items: baseline; gap: var(--space-3);
-  cursor: pointer; font-weight: 600; font-size: var(--text-sm);
+  cursor: pointer; font-weight: var(--fw-600); font-size: var(--text-sm);
   color: var(--muted); list-style: revert;
 }
-.cmd-fold-count { font-size: var(--text-xs); font-weight: 400; opacity: .75; }
+.cmd-fold-count { font-size: var(--text-xs); font-weight: var(--fw-400); opacity: .75; }
 .cmd-fold[open] .cmd-fold-summary { color: var(--ink); }
 
 /* ── P1 批 2:窄窗下指挥台是**浮层**,不许画到浮动输入区底下 ──────────────────

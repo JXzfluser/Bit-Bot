@@ -61,7 +61,7 @@ ELECTRON_VER="$(cd "$DESKTOP" && node -p "require('./node_modules/electron/packa
 PRODUCT="$(cd "$DESKTOP" && node -p "require('./package.json').productName || 'Bit Bot'")"
 VERSION="$(cd "$DESKTOP" && node -p "require('./package.json').version")"
 BUNDLE_ID="$(cd "$DESKTOP" && node -p "(require('./package.json').build||{}).appId || 'com.bitbot.desktop'")"
-STAMP="electron=$ELECTRON_VER|product=$PRODUCT|version=$VERSION|id=$BUNDLE_ID"
+STAMP="electron=$ELECTRON_VER|product=$PRODUCT|version=$VERSION|id=$BUNDLE_ID|menu=zh118"
 
 APP="$OUTDIR/$PRODUCT.app"
 EXE="$APP/Contents/MacOS/$PRODUCT"
@@ -104,6 +104,12 @@ P="$APP/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleExecutable $PRODUCT" "$P"
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" "$P"
 /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $VERSION" "$P"
+# 第 118 轮：macOS 会往「编辑」菜单自动塞「开始听写 / 表情与符号」，
+# 本产品用不到，按 AppKit  documented 开关在包里关掉（只影响菜单展示）。
+/usr/libexec/PlistBuddy -c "Add :NSDisabledDictationMenuItem bool true" "$P" 2>/dev/null \
+  || /usr/libexec/PlistBuddy -c "Set :NSDisabledDictationMenuItem true" "$P"
+/usr/libexec/PlistBuddy -c "Add :NSDisabledCharacterPaletteMenuItem bool true" "$P" 2>/dev/null \
+  || /usr/libexec/PlistBuddy -c "Set :NSDisabledCharacterPaletteMenuItem true" "$P"
 mv "$APP/Contents/MacOS/Electron" "$EXE"
 
 # ③' 让它自给自足：Resources/app 指回真实的应用目录（符号链接）。

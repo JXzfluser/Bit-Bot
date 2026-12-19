@@ -15,6 +15,7 @@
 
 const fs = require("fs");
 const path = require("path");
+const { readUiSource } = require("./lib_ui_source");
 const http = require("http");
 
 const REPO = path.resolve(__dirname, "..");
@@ -25,7 +26,8 @@ const bad = (m) => { fail++; console.log("  ✗ " + m); };
 console.log("M28 §7.1 Usage & Billing proof");
 
 /* ---------- 1) 静态层 ---------- */
-const html = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+const html = /* ADR 0016 P1（第 149 轮）：三语词典外移到 i18n_dict.js，断言读 index.html + 外置词典。 */
+readUiSource(REPO);
 const mainJs = fs.readFileSync(path.join(REPO, "hosts/desktop/main.js"), "utf8");
 const ffiJs = fs.readFileSync(path.join(REPO, "hosts/shared/host_ffi.js"), "utf8");
 const stubJs = fs.readFileSync(path.join(REPO, "scripts/dev_stubs/openai_compat_stub.js"), "utf8");

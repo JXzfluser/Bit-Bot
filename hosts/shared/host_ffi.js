@@ -21,6 +21,7 @@ const botAbilities = require("./bot_abilities");
 const connections = require("./connections");
 const wechatMp = require("./wechat_mp");
 const wechatPipeline = require("./wechat_pipeline");
+const wechatInsight = require("./wechat_insight");
 const { createGoalStore } = require("./goal_store");
 const promptRegistry = require("./prompt_registry");
 const { createRoomRuntime } = require("./room_runtime");
@@ -29,6 +30,8 @@ const effectKinds = require("./effect_kinds");
 const { getEffectGate } = require("./effect_gate");
 const { sanitizeTeamDir } = require("./team_paths");
 const remoteTurn = require("./remote_turn");
+const { DEFAULT_LLM_PROVIDERS } = require("./llm_providers"); const llmAdapters = require("./llm_adapters"); const llmRouter = require("./llm_router");
+const { resolveLlmThinking, normalizeLlmThinking, llmThinkingPayload } = require("./llm_thinking");
 
 /* 「什么形状算密钥」是一份合同:内核(core/secret_shapes.mbt)、
    渲染层(secret_protocol.js)、Host 都得对得上。Host 这边按同样的
@@ -520,11 +523,7 @@ function parseFeedItems(xml, limit) {
 
 /* 各家模型的「去哪充值 / 去哪看」—— 余额不足这类错误只有指路才有用。 */
 const LLM_VENDOR_HINT = {
-  minimax: { name: "MiniMax", where: "MiniMax 开放平台控制台" },
-  deepseek: { name: "DeepSeek", where: "DeepSeek 开放平台控制台" },
-  qwen: { name: "通义千问", where: "阿里云百炼控制台" },
-  moonshot: { name: "Kimi / Moonshot", where: "Moonshot 开放平台控制台" },
-  agnes: { name: "Agnes AI", where: "Agnes AI 控制台的 API Key 页面" },
+  minimax: { name: "MiniMax", where: "MiniMax 开放平台控制台" }, deepseek: { name: "DeepSeek", where: "DeepSeek 开放平台控制台" }, qwen: { name: "通义千问", where: "阿里云百炼控制台" }, doubao: { name: "豆包 / 火山方舟", where: "火山方舟控制台" }, moonshot: { name: "Kimi / Moonshot", where: "Moonshot 开放平台控制台" }, agnes: { name: "Agnes AI", where: "Agnes AI 控制台的 API Key 页面" }, workbuddy: { name: "WorkBuddy 账号模型", where: "WorkBuddy 云服务设置" },
 };
 
 /**
@@ -540,10 +539,10 @@ const LLM_VENDOR_HINT = {
  * 机器码（code）留给程序判，人话（message）给用户看 —— 两者都要，原文仍
  * 留在 artifact 里可审计。
  */
-function llmProviderHint(status, errText, providerId) {
+function llmProviderHint(status, errText, providerId, adapterKind) {
   const raw = String(errText || "");
   const s = p0.scrubSecrets(raw);
-  const low = s.toLowerCase();
+  const low = s.toLowerCase(); const adapterHint = llmAdapters.resolveAdapter(adapterKind).normalizeError(s); if (adapterHint) return adapterHint;
   const vendor = LLM_VENDOR_HINT[String(providerId || "").toLowerCase()] || {
     name: String(providerId || "模型服务"),
     where: "对应模型服务的控制台",
@@ -6256,65 +6255,6 @@ function createHostFfi(repoRoot, opts = {}) {
     "automatic-updates": "Updates",
   };
 
-  /** Default CN product brain: DeepSeek OpenAI-compatible API (env-key). */
-  const DEFAULT_LLM_PROVIDERS = [
-    {
-      id: "deepseek",
-      label: "DeepSeek",
-      base_url: "https://api.deepseek.com/v1",
-      model: "deepseek-chat",
-      models: ["deepseek-chat", "deepseek-reasoner"],
-      env_key: "BITBOT_LLM_API_KEY",
-      env_base: "BITBOT_LLM_BASE_URL",
-      env_model: "BITBOT_LLM_MODEL",
-    },
-    {
-      id: "qwen",
-      label: "通义千问",
-      base_url: "https://dashscope.aliyuncs.com/compatible-mode/v1",
-      model: "qwen-plus",
-      models: ["qwen-plus", "qwen-max", "qwen-turbo"],
-      env_key: "BITBOT_LLM_QWEN_API_KEY",
-      env_base: "BITBOT_LLM_QWEN_BASE_URL",
-      env_model: "BITBOT_LLM_QWEN_MODEL",
-    },
-    {
-      id: "moonshot",
-      label: "Kimi / Moonshot",
-      base_url: "https://api.moonshot.cn/v1",
-      model: "moonshot-v1-8k",
-      models: ["moonshot-v1-8k", "moonshot-v1-32k", "moonshot-v1-128k"],
-      env_key: "BITBOT_LLM_MOONSHOT_API_KEY",
-      env_base: "BITBOT_LLM_MOONSHOT_BASE_URL",
-      env_model: "BITBOT_LLM_MOONSHOT_MODEL",
-    },
-    {
-      id: "minimax",
-      label: "MiniMax",
-      /* 国内端（api.minimaxi.chat 是国际端，密钥不通用）。 */
-      base_url: "https://api.minimax.chat/v1",
-      model: "MiniMax-M3.1-Flash",
-      models: ["MiniMax-M3.1-Flash"],
-      env_key: "BITBOT_LLM_MINIMAX_API_KEY",
-      env_base: "BITBOT_LLM_MINIMAX_BASE_URL",
-      env_model: "BITBOT_LLM_MINIMAX_MODEL",
-    },
-    {
-      /* Agnes AI：OpenAI 兼容端点（/v1/chat/completions），文本模型
-         agnes-3.0-flash（512K 上下文，便宜，面向 agent 工具调用）与
-         agnes-3.0-pro（1M 上下文）。agnes-2.5-flash 已于 2026-11-30 下线，
-         别拿它当默认。 */
-      id: "agnes",
-      label: "Agnes AI",
-      base_url: "https://apihub.agnes-ai.com/v1",
-      model: "agnes-3.0-flash",
-      models: ["agnes-3.0-flash", "agnes-3.0-pro"],
-      env_key: "BITBOT_LLM_AGNES_API_KEY",
-      env_base: "BITBOT_LLM_AGNES_BASE_URL",
-      env_model: "BITBOT_LLM_AGNES_MODEL",
-    },
-  ];
-
   function llmDir() {
     return path.join(DATA_ROOT, "llm");
   }
@@ -6433,6 +6373,7 @@ function createHostFfi(repoRoot, opts = {}) {
       }
       return String(process.env[globalName] || "").trim();
     };
+    const adapterKind = llmAdapters.normalizeAdapterKind(provider && provider.adapter_kind), adapter = llmAdapters.resolveAdapter(adapterKind);
     const envBase = scopedEnv("env_base", "BITBOT_LLM_BASE_URL");
     const envKey = scopedEnv("env_key", "BITBOT_LLM_API_KEY");
     const envModel = scopedEnv("env_model", "BITBOT_LLM_MODEL");
@@ -6459,23 +6400,231 @@ function createHostFfi(repoRoot, opts = {}) {
     const mobileHost = String(process.env.BITBOT_MOBILE_HOST || "") === "1";
     const api_key = mobileHost ? "" : (envKey || String(active.api_key || "").trim());
 
+    /* 采样参数：Cursor / Continue / Cline 都把 temperature / max_tokens
+       做成可配项；默认仍 0.3，避免改坏既有门禁。 */
+    const rawTemp = Number(
+      process.env.BITBOT_LLM_TEMPERATURE ||
+        (activeMatches && active.temperature != null ? active.temperature : "") ||
+        (provider && provider.temperature != null ? provider.temperature : "") ||
+        0.3,
+    );
+    const temperature = Number.isFinite(rawTemp)
+      ? Math.min(2, Math.max(0, rawTemp))
+      : 0.3;
+    const rawMax = Number(
+      process.env.BITBOT_LLM_MAX_TOKENS ||
+        (activeMatches && active.max_tokens != null ? active.max_tokens : "") ||
+        (provider && provider.max_tokens != null ? provider.max_tokens : "") ||
+        0,
+    );
+    const max_tokens = Number.isFinite(rawMax) && rawMax > 0 ? Math.floor(rawMax) : 0;
+
+    /* 思考/推理热插拔（第 160 轮）：provider.thinking → active.thinking（同一
+       provider 才叠加）→ env BITBOT_LLM_THINKING；默认 off 不往请求体加字段。 */
+    const thinking = resolveLlmThinking(
+      provider,
+      activeMatches ? active.thinking : null,
+      process.env.BITBOT_LLM_THINKING,
+    );
+
     return {
-      provider_id: provider.id || wantId || "deepseek",
-      label: provider.label || provider.id || "LLM",
+      provider_id: provider.id || wantId || "deepseek", label: provider.label || provider.id || "LLM", ...llmAdapters.configFields(adapterKind),
       base_url,
       model,
       api_key,
+      temperature,
+      max_tokens,
+      thinking,
       key_configured: Boolean(api_key),
-      key_source: mobileHost
-        ? "mobile_host_does_not_hold_llm_key"
-        : envKey
-          ? "env"
-          : active.api_key
-            ? "active.json"
-            : "missing",
+      key_source: llmAdapters.keySource(adapterKind, { mobileHost, envKey, activeKey: active.api_key }),
       catalog_path: llmProvidersPath(),
       active_path: llmActivePath(),
     };
+  }
+
+  function llmSamplingPayload(cfg) {
+    const out = {
+      temperature: Number.isFinite(Number(cfg && cfg.temperature))
+        ? Number(cfg.temperature)
+        : 0.3,
+    };
+    const mt = Number(cfg && cfg.max_tokens);
+    if (Number.isFinite(mt) && mt > 0) out.max_tokens = Math.floor(mt);
+    /* provider 声明的 thinking 字段（enable_thinking / reasoning_effort /
+       reasoning / thinking / 原始 payload）按当前开关合并进来；关闭时不加字段。 */
+    const th = llmThinkingPayload(cfg && cfg.thinking);
+    if (Object.keys(th).length) Object.assign(out, th);
+    return out;
+  }
+
+  /**
+   * 把自定义 OpenAI 兼容端点写进 providers.json（产品态「保存到模型目录」）。
+   * id 可复用；同 id 覆盖 base/model/label，不碰别人的 key env。
+   */
+  function upsertLlmProvider(input) {
+    const o = input || {};
+    let id = String(o.id || o.provider_id || "")
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9._-]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 48);
+    if (!id) id = "custom";
+    const label = String(o.label || o.name || id).trim().slice(0, 80) || id;
+    const base_url = String(o.base_url || o.base || "")
+      .trim()
+      .replace(/\/$/, "");
+    const model = String(o.model || "").trim();
+    if (!base_url) return { ok: false, error: "base_url_required" };
+    if (!model) return { ok: false, error: "model_required" };
+    const catalog = loadLlmProviders();
+    const providers = Array.isArray(catalog.providers) ? catalog.providers.slice() : [];
+    const idx = providers.findIndex((p) => String(p.id || "").toLowerCase() === id);
+    const prev = idx >= 0 ? providers[idx] : null;
+    const models = Array.isArray(o.models)
+      ? o.models.map((m) => String(m || "").trim()).filter(Boolean)
+      : model
+        ? [model]
+        : [];
+    const row = {
+      id,
+      label,
+      base_url,
+      model,
+      models: models.length ? models : [model],
+      env_key: (prev && prev.env_key) || (id === "custom" || id === "gateway"
+        ? "BITBOT_LLM_API_KEY"
+        : "BITBOT_LLM_" + id.toUpperCase().replace(/[^A-Z0-9]+/g, "_") + "_API_KEY"),
+      env_base: (prev && prev.env_base) || "",
+      env_model: (prev && prev.env_model) || "", adapter_kind: llmAdapters.normalizeAdapterKind(o.adapter_kind || (prev && prev.adapter_kind)),
+      custom: true,
+      updated_at: new Date().toISOString(),
+    };
+    if (o.temperature != null && Number.isFinite(Number(o.temperature))) {
+      row.temperature = Math.min(2, Math.max(0, Number(o.temperature)));
+    }
+    if (o.max_tokens != null && Number(o.max_tokens) > 0) {
+      row.max_tokens = Math.floor(Number(o.max_tokens));
+    }
+    /* 思考/推理声明（第 160 轮）：传 null 表示清除；对象/布尔/字符串归一后落盘。 */
+    let clearThinking = false;
+    if (Object.prototype.hasOwnProperty.call(o, "thinking")) {
+      if (o.thinking == null) clearThinking = true;
+      else row.thinking = normalizeLlmThinking(o.thinking);
+    }
+    if (idx >= 0) {
+      const base = Object.assign({}, prev, row);
+      if (clearThinking) delete base.thinking;
+      providers[idx] = base;
+    }
+    else providers.push(row);
+    const next = Object.assign({}, catalog, { providers, version: catalog.version || 1 });
+    fs.mkdirSync(llmDir(), { recursive: true });
+    fs.writeFileSync(llmProvidersPath(), JSON.stringify(next, null, 2));
+    if (o.activate) {
+      const activated = {
+        provider_id: id,
+        model,
+        base_url,
+        temperature: row.temperature,
+        max_tokens: row.max_tokens || 0,
+        updated_at: row.updated_at,
+      };
+      if (row.thinking) activated.thinking = row.thinking;
+      saveLlmActive(activated);
+    }
+    return { ok: true, provider: row, path: llmProvidersPath() };
+  }
+
+  function saveLlmSampling(input) {
+    const o = input || {};
+    const active = loadLlmActive();
+    const next = Object.assign({}, active);
+    if (o.temperature != null && o.temperature !== "") {
+      const t = Number(o.temperature);
+      if (Number.isFinite(t)) next.temperature = Math.min(2, Math.max(0, t));
+    }
+    if (o.max_tokens != null && o.max_tokens !== "") {
+      const m = Number(o.max_tokens);
+      next.max_tokens = Number.isFinite(m) && m > 0 ? Math.floor(m) : 0;
+    }
+    if (o.model) next.model = String(o.model).trim();
+    if (o.base_url) next.base_url = String(o.base_url).trim().replace(/\/$/, "");
+    if (o.provider_id) next.provider_id = String(o.provider_id).trim();
+    /* 第一次只存采样参数时 active.json 可能还没有 provider_id；补成当前默认 provider，
+       否则 resolveLlmConfig 的 activeMatches 永远 false ⇒ 存的采样参数不生效。 */
+    if (!next.provider_id) {
+      next.provider_id = String(
+        process.env.BITBOT_LLM_PROVIDER || loadLlmProviders().default_provider || "deepseek",
+      ).trim();
+    }
+    /* 思考/推理开关与 wire 形状：对象按当前 active.thinking 合并（只改 enabled 不丢 mode）；
+       false 为显式关闭（覆盖 provider 声明的默认值）；null 清除覆盖回到 provider 声明。 */
+    if (Object.prototype.hasOwnProperty.call(o, "thinking") && o.thinking !== undefined) {
+      if (o.thinking === null || o.thinking === "") {
+        delete next.thinking;
+      } else {
+        /* 局部覆盖（只改 enabled/effort）要保留 provider 声明的 mode：没有 active 覆盖时
+           以当前 provider 行上的 thinking 作为 base，而不是从默认值重来。 */
+        const cat = loadLlmProviders();
+        const pid = String(next.provider_id || "").toLowerCase();
+        const decl = (cat.providers || []).find((p) => String((p && p.id) || "").toLowerCase() === pid);
+        const baseThink = next.thinking ? normalizeLlmThinking(next.thinking) : (decl && decl.thinking) || null;
+        next.thinking = normalizeLlmThinking(o.thinking, baseThink);
+      }
+    }
+    next.updated_at = new Date().toISOString();
+    saveLlmActive(next);
+    return { ok: true, active: next };
+  }
+
+  /** 测连通：打 /models（OpenAI 兼容通用做法），不花 completion 额度。 */
+  async function testLlmConnection(opts) {
+    const cfg = resolveLlmConfig(); if (llmAdapters.resolveAdapter(cfg.adapter_kind).requiresPublicConfig) return llmAdapters.testResult(cfg.adapter_kind);
+    const base = String((opts && opts.base_url) || cfg.base_url || "").replace(/\/$/, "");
+    const key = String((opts && opts.api_key) || cfg.api_key || "").trim();
+    if (!base) return { ok: false, error: "no_base_url" };
+    if (!key) return { ok: false, error: "no_api_key", hint: "先填 API Key 再测" };
+    const url = base + "/models";
+    try {
+      const res = await httpJson(url, {
+        method: "GET",
+        headers: {
+          Authorization: "Bearer " + key,
+          Accept: "application/json",
+        },
+        timeoutMs: Number(process.env.BITBOT_LLM_TIMEOUT_MS || 20000),
+      });
+      if (!res.ok) {
+        return {
+          ok: false,
+          status: res.status || 0,
+          error: String(res.error || ("http_" + (res.status || "fail"))),
+          base_url: base,
+        };
+      }
+      const data = res.data || res.json || {};
+      const list = Array.isArray(data.data)
+        ? data.data
+        : Array.isArray(data.models)
+          ? data.models
+          : Array.isArray(data)
+            ? data
+            : [];
+      const ids = list
+        .map((m) => String((m && (m.id || m.model || m.name)) || "").trim())
+        .filter(Boolean)
+        .slice(0, 12);
+      return {
+        ok: true,
+        base_url: base,
+        model: cfg.model,
+        models_sample: ids,
+        count: list.length,
+      };
+    } catch (err) {
+      return { ok: false, error: String((err && err.message) || err), base_url: base };
+    }
   }
 
   /**
@@ -6519,7 +6668,7 @@ function createHostFfi(repoRoot, opts = {}) {
     }
     /* 第二层：别家 provider（各家自己的 key，绝不串用）。 */
     for (const p of catalog.providers || []) {
-      if (!p || !p.id || String(p.id).toLowerCase() === current) continue;
+      if (!p || !p.id || String(p.id).toLowerCase() === current || llmAdapters.resolveAdapter(p.adapter_kind).requiresPublicConfig) continue;
       const envKey = p.env_key ? String(process.env[p.env_key] || "").trim() : "";
       if (!envKey) continue;
       out.push({
@@ -6610,8 +6759,8 @@ function createHostFfi(repoRoot, opts = {}) {
       providers[0] ||
       DEFAULT_LLM_PROVIDERS[0];
     const id = String((p && p.id) || want || "");
-    const declared = llmCatalogModels(p);
-    const cfg = resolveLlmConfig();
+    const declared = llmCatalogModels(p), cfg = resolveLlmConfig();
+    if (llmAdapters.resolveAdapter(p && p.adapter_kind).requiresPublicConfig) return llmAdapters.modelsResult(llmAdapters.normalizeAdapterKind(p && p.adapter_kind), id);
     /* base_url 必须和真正发请求时同一套解析（env → active → 目录），否则
        「列出来的模型」和「实际调用的端点」可能是两家人。 */
     const isActive = String(cfg.provider_id || "").toLowerCase() === id.toLowerCase();
@@ -6886,7 +7035,18 @@ function createHostFfi(repoRoot, opts = {}) {
     if (!id || !surface || typeof surface.loadBots !== "function") return "";
     try {
       const b = (surface.loadBots().bots || []).find((x) => x && x.id === id);
-      const txt = String((b && b.prompt) || "").trim();
+      let txt = String((b && b.prompt) || "").trim();
+      /* 能力包里的作业手册以前不进回合：模板写进了 bot-abilities.json，
+         bots.json 上又没有 prompt，模型上场只看到「通用助手」四个字。
+         岗位记录为空时，用能力包里的那份。 */
+      if (!txt) {
+        try {
+          const rec = botAbilities.get(DATA_ROOT, id);
+          txt = String((rec && rec.prompt) || "").trim();
+        } catch (_) {
+          txt = "";
+        }
+      }
       if (!txt) return "";
       return "\n【岗位手册】\n" + txt.slice(0, 3000);
     } catch (_) {
@@ -6939,8 +7099,13 @@ function createHostFfi(repoRoot, opts = {}) {
     const lines = ["\n当前群聊：" + String(rc.title || "").trim()];
     if (prevDeliverable) {
       /* 这是**上游交付给你的成果正文**，不是闲聊记录 ⇒ 单独成块并说清是什么。
-         （否则模型会把它当成群里的某句话，转述而不是接着干。） */
-      lines.push("上一棒交给你的成果正文（这是上游的真实产出，直接用它接着干，别转述）：\n" + prevDeliverable);
+         （否则模型会把它当成群里的某句话，转述而不是接着干。）
+         若含【交接】四行：优先按交接卡开工，正文当证据附件。 */
+      if (prevDeliverable.indexOf("【交接】") === 0) {
+        lines.push("上一棒【交接】卡（先按这四行开工；缺证据再回头看完整产物）：\n" + prevDeliverable);
+      } else {
+        lines.push("上一棒交给你的成果正文（这是上游的真实产出，直接用它接着干，别转述）：\n" + prevDeliverable);
+      }
     }
     if (rows.length) lines.push("群成员：\n" + rows.join("\n"));
     /* 岗位 prompt（批次 5）：**这一位成员自己的**完整职责。
@@ -7550,7 +7715,7 @@ function createHostFfi(repoRoot, opts = {}) {
     const replyToId = String((llmOpts && llmOpts.replyTo) || "").trim();
     const replyQuote = String((llmOpts && llmOpts.replyQuote) || "").trim();
     const replyRole = String((llmOpts && llmOpts.replyRole) || "assistant").trim();
-    let cfg = resolveLlmConfig();
+    let cfg = resolveLlmConfig(); if (llmAdapters.resolveAdapter(cfg.adapter_kind).requiresPublicConfig) return llmAdapters.chatResult(cfg.adapter_kind, cfg, userText, replyToId);
     /* 成员回合的 provider 调用预算（批次 6）：同一成员在滑动窗口里
        调用模型太多次 ⇒ 停下这一棒。实测案例：真网上一个成员一棒里
        web_fetch 调了 111 次 ⇒ 单棒跑满 900 秒 ⇒ 整轮撞闸、零产物。
@@ -7804,16 +7969,18 @@ function createHostFfi(repoRoot, opts = {}) {
         provider_id: cfg.provider_id,
         model: cfg.model,
       });
-      const payload = {
-        model: cfg.model,
-        messages,
-        temperature: 0.3,
-        stream: true,
-        // GP-130: ask the provider to include token accounting in the
-        // final SSE chunk (OpenAI-compatible field; ignored by stubs that
-        // don't implement it).
-        stream_options: { include_usage: true },
-      };
+      const payload = Object.assign(
+        {
+          model: cfg.model,
+          messages,
+          stream: true,
+          // GP-130: ask the provider to include token accounting in the
+          // final SSE chunk (OpenAI-compatible field; ignored by stubs that
+          // don't implement it).
+          stream_options: { include_usage: true },
+        },
+        llmSamplingPayload(cfg),
+      );
       if (llmOpts && llmOpts.agentLoopTools === true) {
         // Prefer the catalog the kernel sent with this request. The local
         // copy is only a fallback for callers that do not run the kernel
@@ -7864,12 +8031,14 @@ function createHostFfi(repoRoot, opts = {}) {
       error = res.error;
       if (res.usage && !streamUsage) streamUsage = res.usage;
     } else {
-      const payload = {
-        model: cfg.model,
-        messages,
-        temperature: 0.3,
-        stream: false,
-      };
+      const payload = Object.assign(
+        {
+          model: cfg.model,
+          messages,
+          stream: false,
+        },
+        llmSamplingPayload(cfg),
+      );
       if (llmOpts && llmOpts.agentLoopTools === true) {
         // Same rule as the streaming branch: the kernel owns the catalog.
         const kernelTools = llmOpts && Array.isArray(llmOpts.tools) ? llmOpts.tools : null;
@@ -8012,7 +8181,7 @@ function createHostFfi(repoRoot, opts = {}) {
       mode: "host_llm_chat",
       ok,
       provider_id: cfg.provider_id,
-      label: cfg.label,
+      label: cfg.label, adapter_kind: cfg.adapter_kind,
       base_url: cfg.base_url,
       model: cfg.model,
       http_status: httpStatus,
@@ -8026,7 +8195,7 @@ function createHostFfi(repoRoot, opts = {}) {
       /* 人话 + 指路（批次 6）：机器码给程序判，这句给用户看。
        * 真实体验实测：余额不足时群里显示的是「llm_http_402」——
        * 用户看不懂 402，也不知道该去哪儿充值。 */
-      error_hint: ok ? null : llmProviderHint(httpStatus, error, cfg.provider_id),
+      error_hint: ok ? null : llmProviderHint(httpStatus, error, cfg.provider_id, cfg.adapter_kind),
       pretend_completion: false,
       localbrain: false,
       moderation,
@@ -8099,7 +8268,7 @@ function createHostFfi(repoRoot, opts = {}) {
       /* 批次 6：provider 报错了 ⇒ 附一句**人话 + 指路**（余额不足去充值、
        * 密钥被拒去改、模型下线去换）。error_code 保持原样（既有契约不动），
        * 人话单独走 error_hint。 */
-      error_hint: ok ? null : llmProviderHint(httpStatus, safeError, cfg.provider_id),
+      error_hint: ok ? null : llmProviderHint(httpStatus, safeError, cfg.provider_id, cfg.adapter_kind),
       artifact_path: artifactPath,
       provider_id: cfg.provider_id,
       model: cfg.model,
@@ -8132,6 +8301,7 @@ function createHostFfi(repoRoot, opts = {}) {
         key_env: keyEnv,
         key_configured: keyed,
         active: id === cfg.provider_id,
+        thinking: p.thinking != null ? normalizeLlmThinking(p.thinking) : null,
       };
     });
     const dir = llmDir();
@@ -10736,7 +10906,7 @@ function createHostFfi(repoRoot, opts = {}) {
     if (!want) return { ok: true, room_id: want, routines: [], timezone: routineTimezone() };
     const tz = routineTimezone();
     const routines = loadRoutines()
-      .filter((r) => r && String(r.room_id || "") === want)
+      .filter((r) => r && String(r.room_id || "__host__") === want)
       .map((r) => ({
         id: r.id,
         cron: r.cron,
@@ -10758,6 +10928,37 @@ function createHostFfi(repoRoot, opts = {}) {
         last_fired_label: r.last_fired_at ? wallClockLabel(r.last_fired_at, tz) : null,
       }));
     return { ok: true, room_id: want, routines, timezone: tz };
+  }
+
+  /**
+   * 第 106 轮（走查 P0-5）：全部定时任务 —— 包括 room_id 为空 / 指向 Bot 的
+   * host 级任务（如 routine-cn-342950）。指挥台的「自动化」原来只按群读，
+   * 于是一条真在跑、真失败的 host 级任务在界面上是「0 条」。
+   * 只读取、只报事实：room_id 原样带出，调用方自己决定怎么归组。
+   */
+  function listAllRoutines() {
+    const tz = routineTimezone();
+    const routines = loadRoutines()
+      .filter((r) => r && typeof r === "object")
+      .map((r) => ({
+        id: r.id,
+        room_id: String(r.room_id || ""),
+        bot_id: String(r.bot_id || ""),
+        cron: r.cron,
+        prompt: r.prompt || "",
+        enabled: r.enabled !== false,
+        lifecycle: r.lifecycle || "active",
+        next_due: r.next_due || null,
+        updated_at: r.updated_at || null,
+        last_fired_at: r.last_fired_at || null,
+        schedule_error: r.schedule_error || null,
+        once_done: r.once_done === true,
+        archived: Boolean(r.archived_at),
+        archived_at: r.archived_at || null,
+        next_due_label: r.next_due ? wallClockLabel(r.next_due, tz) : null,
+        last_fired_label: r.last_fired_at ? wallClockLabel(r.last_fired_at, tz) : null,
+      }));
+    return { ok: true, routines, timezone: tz };
   }
 
   /**
@@ -10794,7 +10995,7 @@ function createHostFfi(repoRoot, opts = {}) {
     const before = loadRoutines();
     const row = before.find((r) => r && String(r.id) === rid);
     if (!row) return { ok: false, error: "not_found" };
-    if (String(row.room_id || "") !== want) return { ok: false, error: "room_mismatch" };
+    if (String(row.room_id || "__host__") !== want) return { ok: false, error: "room_mismatch" };
     if (act === "remove") return removeRoomRoutine(want, rid, row);
     if (act === "archive" || act === "unarchive") return archiveRoomRoutine(want, rid, act);
     const kind = act === "pause" ? "routine_pause" : "routine_resume";
@@ -10869,7 +11070,7 @@ function createHostFfi(repoRoot, opts = {}) {
     const rows = loadRoutines();
     const hit = rows.find((r) => r && String(r.id) === rid);
     if (!hit) return { ok: false, error: "not_found" };
-    if (String(hit.room_id || "") !== want) return { ok: false, error: "room_mismatch" };
+    if (String(hit.room_id || "__host__") !== want) return { ok: false, error: "room_mismatch" };
     if (act === "archive") hit.archived_at = now;
     else delete hit.archived_at;
     saveRoutines(rows);
@@ -11222,6 +11423,31 @@ function createHostFfi(repoRoot, opts = {}) {
         hint: caps.can_draft ? "" : (caps.hint || "连接不可用"),
       };
     }
+    /* 历史 → 诊断 → 下一篇计划：运营回路的三步，一次调用回答一步。
+       不许在这里「顺手生成内容」—— 计划只给依据，写稿仍是 draft 那一步的事。 */
+    if (action === "history" || action === "insight" || action === "plan") {
+      const insight = wechatInsight.createWechatInsight({ dataRoot: DATA_ROOT, mp });
+      /* 三个分支都要把 action 带回去：少了它，模型只能看到 action:""，
+         自己也说不清刚才那一步到底做没做。 */
+      const withAction = (r) => (r && typeof r === "object" ? { ...r, action } : { ok: false, action, code: "tool_error", hint: "empty_result" });
+      if (action === "history") {
+        const file = String(args.file || args.import || "").trim();
+        if (file) return withAction(wrap(() => insight.importHistory(file)));
+        try {
+          /* 先认领 data/wechat-mp/imports/ 里的导出表，没有再问后台接口：
+             未认证订阅号的后台接口恒 48001，而人手上有真表。 */
+          return withAction(await insight.syncOrImport({ days: args.days, pages: args.pages }));
+        } catch (err) {
+          return { ok: false, action, code: "tool_error", hint: String((err && err.message) || err) };
+        }
+      }
+      if (action === "insight") {
+        const r = withAction(wrap(() => insight.computeInsight()));
+        if (r && r.ok) r.text = insight.formatInsight(r);
+        return r;
+      }
+      return withAction(wrap(() => insight.planNext({ n: args.n })));
+    }
     /* 贴图：模板 + 文案 → png。这里不生成文案，只负责把模型给的字排进
        固定版式 —— 每天出的图才会是同一个号的样子。 */
     if (action === "card") {
@@ -11233,21 +11459,33 @@ function createHostFfi(repoRoot, opts = {}) {
         if (!renderer) {
           return { ok: false, action, code: "card_renderer_unavailable", hint: "贴图渲染只在桌面端可用" };
         }
-        const lines = String(args.lines || "")
-          .split(/\r?\n+/).map((x) => x.trim()).filter(Boolean).slice(0, 4);
+        /* 结构图（arch/map）吃整段 lines，不能按文字卡的 3 条要点截断。
+           以前只把拆开的数组塞进 bullets，结构图读的是 lines 原文字符串，
+           结果模型填了流程，图上一个节点都没有。 */
         const cardKind = String(args.card_kind || args.kind_card || "cover");
+        const isArch = cardKind === "arch" || cardKind === "map";
+        const lines = String(args.lines || "")
+          .split(/\r?\n+/).map((x) => x.trim()).filter(Boolean).slice(0, isArch ? 6 : 3);
         const spec = {
           kind: cardKind,
           theme: args.theme,
           title: args.title,
           lead: args.lead,
           bullets: lines,
+          lines: args.lines,
           kicker: args.kicker,
           date: args.date,
           account: args.account,
           page: args.page,
           head: args.head,
           body: args.body,
+          goal: args.goal,
+          example: args.example,
+          loop: args.loop,
+          outputs: args.outputs,
+          summary: args.summary,
+          accent: args.accent,
+          loop_at: args.loop_at,
           index: args.index,
           total: args.total,
         };
@@ -11269,7 +11507,13 @@ function createHostFfi(repoRoot, opts = {}) {
             fs.writeFileSync(metaPath, JSON.stringify(meta, null, 2));
           } catch (_) { /* meta 写不进去不该让出图失败 */ }
         }
-        return Object.assign({ action, article_id: id || null }, out);
+        return Object.assign({ action, article_id: id || null }, out, id ? {} : {
+          /* 预览图是合法的（先看效果再建稿），但没带 id 的图不属于任何一篇稿，
+             meta.cards 里也不会留痕 —— 产品承诺是「一篇稿 + 四张图」，所以这里
+             必须自己说出来，别让模型以为图已经跟着稿走了。 */
+          warn: "card_not_filed",
+          hint: "这张图落在公共卡片目录，没记进任何一篇稿。要让它跟着稿走，带 id 再渲一次。",
+        });
       })();
     }
     if (action === "topic_add") {
@@ -11302,8 +11546,9 @@ function createHostFfi(repoRoot, opts = {}) {
           title: String(args.title || "").trim(),
           kind: String(args.kind || "").trim(),
           topicId: String(args.topic_id || args.topic || "").trim(),
+          form: String(args.form || "").trim(),
         });
-        return { ok: true, action, id: st.id, article: st };
+        return { ok: true, action, id: st.id, form: st.form, article: st };
       });
     }
     if (action === "report") {
@@ -11318,6 +11563,12 @@ function createHostFfi(repoRoot, opts = {}) {
         const r = pipe.saveDraft(id, String(args.markdown || args.body || ""));
         const st = pipe.loadArticle(id);
         return { ok: true, action, id, sha1: r.sha1, stage: st.stage, chars: String(args.markdown || args.body || "").replace(/\s/g, "").length };
+      });
+    }
+    if (action === "title" || action === "set_title" || action === "rename") {
+      return wrap(() => {
+        const r = pipe.setTitle(id, String(args.title || args.name || "").trim());
+        return Object.assign({ action, id }, r);
       });
     }
     if (action === "review") {
@@ -11335,9 +11586,18 @@ function createHostFfi(repoRoot, opts = {}) {
       });
     }
     if (action === "design") {
+      /* 与 CLI / 主进程同一条路：没有图的稿，排版时自己出一张首图。 */
       return wrap(() => {
-        const r = pipe.renderHtml(id);
-        return { ok: true, action, id, bytes: r.bytes, path: path.join(DATA_ROOT, "wechat-mp", "articles", id, "article.html") };
+        const r = pipe.ensureLeadImage(id);
+        return {
+          ok: true,
+          action,
+          id,
+          bytes: r.bytes,
+          cover_generated: r.cover_generated === true,
+          cover_error: r.cover_error || "",
+          path: path.join(DATA_ROOT, "wechat-mp", "articles", id, "article.html"),
+        };
       });
     }
     if (action === "publish") {
@@ -11353,7 +11613,27 @@ function createHostFfi(repoRoot, opts = {}) {
         };
       }
       const r = await pipe.publishDraft(id);
-      return Object.assign({ action, id }, r);
+      /* 把 human 回执顶到工具结果根上，模型回复必须能抄出「凭证：…」。 */
+      const out = Object.assign({ action, id }, r);
+      if (r && r.human) {
+        out.hint = String(r.human.line || "") + " · " + String(r.human.you_do || "");
+        out.receipt = r.human.line;
+      }
+      /* 产品承诺是正文 + 配图一起进草稿箱。图没进这篇稿的 meta.cards 时，
+         草稿箱里那篇就是「裸稿」—— 不拦发布，但必须把这个事实回给模型，
+         否则人打开草稿箱才发现封面之外一张图都没有。 */
+      try {
+        const metaPath = path.join(DATA_ROOT, "wechat-mp", "articles", id, "meta.json");
+        const meta = fs.existsSync(metaPath) ? JSON.parse(fs.readFileSync(metaPath, "utf8")) : {};
+        const n = Array.isArray(meta.cards) ? meta.cards.length : 0;
+        out.cards = n;
+        if (out.ok !== false && n === 0) {
+          out.warn = out.warn || "no_cards_in_article";
+          out.hint = (out.hint ? out.hint + " · " : "") +
+            "这篇稿的 meta.cards 是空的：正文进了草稿箱，但四张图没有记在这篇稿名下（很可能是在没带 id 时渲的）。";
+        }
+      } catch (_) { /* 读不到 meta 不影响发布结果 */ }
+      return out;
     }
     if (action === "live") {
       const confirm = args.confirm === true || String(args.confirm || "") === "true";
@@ -11395,12 +11675,22 @@ function createHostFfi(repoRoot, opts = {}) {
     }
     if (action === "track") {
       return wrap(() => {
-        const sample = {
-          read: Number(args.read || 0) || 0,
-          share: Number(args.share || 0) || 0,
-          comment: Number(args.comment || 0) || 0,
-          new_followers: Number(args.followers || args.new_followers || 0) || 0,
+        /* 只把人真给的项交下去：缺的不补 0（第 92 轮，D-067）。 */
+        const pick = (k, ...names) => {
+          for (const n2 of names) {
+            const raw = args[n2];
+            const v = Number(raw);
+            if (raw !== undefined && raw !== null && raw !== "" && Number.isFinite(v) && v >= 0) return { [k]: Math.round(v) };
+          }
+          return {};
         };
+        const sample = Object.assign(
+          { source: String(args.source || "manual") },
+          pick("read", "read"),
+          pick("share", "share"),
+          pick("comment", "comment"),
+          pick("new_followers", "followers", "new_followers"),
+        );
         pipe.recordMetrics(id, sample);
         const ev = pipe.evaluate(id);
         return { ok: true, action, id, sample, evaluate: ev };
@@ -21269,6 +21559,14 @@ function createHostFfi(repoRoot, opts = {}) {
     "数据复盘师": ["a61a498105c822d6", "c01128528496c4a7"],
   };
 
+  /* 棒间交接卡（Agency handoff 文化）：每棒回复末尾四行，下一棒只看这四行开工。 */
+  const ROLE_HANDOFF_TAIL =
+    "\n【交接】回复末尾必须有下面四行（「还缺」不许写「无」；下一棒只看这四行开工）：\n" +
+    "完成了：…\n" +
+    "证据在：…（路径或 tool 结果）\n" +
+    "还缺：…\n" +
+    "下一棒只做：…";
+
   const BOT_TEMPLATE_SEED = [
     {
       // ── 团队模板 ──────────────────────────────────────────────────────
@@ -21282,14 +21580,17 @@ function createHostFfi(repoRoot, opts = {}) {
       // Bot 按这份 Prompt 交付 —— 写一句话建出来的 Bot 是交付不出东西的。
       id: "media-content-team",
       kind: "team",
+      category: "Teams",
       /* 内置版本号（批次 7）：每次改这个内置模板（prompt 或 rules）+1。
          存量库里存着旧版 ⇒ 这里驱动 prompt+rules 的整体升级。
          用户改过的 prompt 不动（用 builtin_prompt_fp 判定）。 */
-      builtin_version: 5,
+      builtin_version: 7,
       default_name: "自媒体内容团队",
       job: "内容流水线",
       description:
-        "一条龙:追踪 AI 科技热点、挑题定角度、写成稿、审事实、复盘数据。每棒只交草稿,发布与发送一律等你点头。",
+        "一条龙:追踪 AI 科技热点、挑题定角度、写成稿、审事实、复盘数据。5 个岗位:情报侦察员/选题策划师/内容主笔/事实编辑/数据复盘师;公众号排版在成稿后由「公众号运营」流程完成,群里还可再加 1 位成员(上限 6)。每位成员只交草稿,发布与发送一律等你点头。",
+      when_to_use: "要一整周选题到待发、多人接力、你只拍板时用。",
+      vibe: "流水线开工，人只做审批。",
       /* 第一件事（批次 3 入口零学习成本）：建团后**立刻**把这件事派进群 —-
          以前这里建完 Bot、建完群就结束，群里空着、成员回合一次都没被触发，
          用户看到的是「队伍建好了」，然后什么也没发生。 */
@@ -21333,7 +21634,8 @@ function createHostFfi(repoRoot, opts = {}) {
 【固定交付】
 交付到共享目录 01-inbox/ 下（文件名由 Host 按当天日期定），每次最多 3 条。每条包含：事实或平台线索、来源平台、原始链接、证据摘录、讨论热度或代表性观点（仅在可见时记录）、为什么值得关注、一个待核查问题、核验状态。
 【验收】
-链接可访问；事实、平台观点和作者判断分开；关键主张能回到一手来源；缺失、过期、登录受限或不可访问时记录失败原因和下一步。把上面这份情报的**正文完整写在回复里**（Host 会替你落盘到共享目录 01-inbox/），回复末尾再补一句完成情况与未完成原因；不要只回一句「已完成」。`,
+链接可访问；事实、平台观点和作者判断分开；关键主张能回到一手来源；缺失、过期、登录受限或不可访问时记录失败原因和下一步。把上面这份情报的**正文完整写在回复里**（Host 会替你落盘到共享目录 01-inbox/），回复末尾再补一句完成情况与未完成原因；不要只回一句「已完成」。` +
+            ROLE_HANDOFF_TAIL,
           deliverable: {
             order: 1, dir: "01-inbox", file: "{date}.md",
             rules: {
@@ -21352,6 +21654,8 @@ function createHostFfi(repoRoot, opts = {}) {
                  那正是实测里 224 次抓取的成因。
                  ⇒ 只要求「真的核验过」，不要求「全都打得开」。 */
               "link_check_min": 1,
+              /* Agency handoff：末尾【交接】四行；「还缺」不许写无。 */
+              "require_handoff": true,
             },
           },
         },
@@ -21375,7 +21679,8 @@ function createHostFfi(repoRoot, opts = {}) {
 【固定交付】
 每次只推荐 3 个题，按“独特性、证据强度、账号契合度”排序，交付到共享目录 02-briefs/ 下（文件名由 Host 按当天日期定）。每题包含：一句话事实、读者场景、单一主角度、原始链接与证据、信息缺口、建议内容形式、给主笔的写作任务。
 【验收】
-没有原始链接的题不推荐；证据不足就标记“待补证”；题目之间不能只是同一新闻的换皮。把 3 个题的**正文完整写在回复里**（Host 会替你落盘到共享目录 02-briefs/），末尾再补一句推荐顺序；不要只回一句「已完成」。`,
+没有原始链接的题不推荐；证据不足就标记“待补证”；题目之间不能只是同一新闻的换皮。把 3 个题的**正文完整写在回复里**（Host 会替你落盘到共享目录 02-briefs/），末尾再补一句推荐顺序；不要只回一句「已完成」。` +
+            ROLE_HANDOFF_TAIL,
           deliverable: {
             order: 2, dir: "02-briefs", file: "{date}.md",
             rules: {
@@ -21392,6 +21697,7 @@ function createHostFfi(repoRoot, opts = {}) {
                * 这条来源在情报卡里根本不存在，而它标着「原始链接与证据」。
                * ⇒ 纯确定性可抓：brief 的链接集合 ⊆ 情报卡的链接集合。 */
               "links_must_come_from_upstream": true,
+              "require_handoff": true,
             },
           },
         },
@@ -21428,7 +21734,8 @@ brief 里通常有 3 个题，但这一轮只有 1 个发布位。这一节必�
 【正文】只放读者要读的稿子正文 —— 一句一源、来源单独成行、URL 只出现一次，不许把中文或全角标点混进链接里。
 【事实依据】每条来源单独一行，写清来源名、完整链接、这段事实是从哪里来的。
 【仍需确认】哪些地方还需要核实、需要用户拍板。
-把这三个小节的**正文完整写在回复里**（Host 会替你落盘到共享目录 03-drafts/，并单独把「正文」这一节写成可直接发布的成品）；不要只回一句「已完成」。`,
+把这三个小节的**正文完整写在回复里**（Host 会替你落盘到共享目录 03-drafts/，并单独把「正文」这一节写成可直接发布的成品）；不要只回一句「已完成」。` +
+            ROLE_HANDOFF_TAIL,
           deliverable: {
             order: 3, dir: "03-drafts", file: "{date}-draft.md",
             rules: {
@@ -21467,6 +21774,7 @@ brief 里通常有 3 个题，但这一轮只有 1 个发布位。这一节必�
                 "事实依据",
                 "仍需确认",
               ],
+              "require_handoff": true,
             },
             /* 成品出口：正文单独落一份到 05-publish/ ⇒ 用户直接复制就能发，
                不用从过程档案里抠。 */
@@ -21507,7 +21815,8 @@ brief 里通常有 3 个题，但这一轮只有 1 个发布位。这一节必�
 【验收】
 逐条回到 brief 原始链接；保留作者语气，只改必要之处；发现证据冲突时不替用户裁决，列出冲突与建议。把审校后的**候选版本正文完整写在回复里**（Host 会替你落盘到共享目录 04-review/，并单独抽出「可发布候选版本」这一节写成可直接发布的成品）；不要只回一句「已完成」，也不要只交意见不交改好的稿。
 【你的修改会真的生效】
-「可发布候选版本」这一节里的正文，Host 会**用它覆盖主笔那一棒的稿**（原句 → 改后的稿），并记一条修订留痕。所以这一节必须是你**改完之后**的完整稿，不是原稿、也不是意见清单。改了几处就在「改动说明」里写几处。`,
+「可发布候选版本」这一节里的正文，Host 会**用它覆盖主笔那一棒的稿**（原句 → 改后的稿），并记一条修订留痕。所以这一节必须是你**改完之后**的完整稿，不是原稿、也不是意见清单。改了几处就在「改动说明」里写几处。` +
+            ROLE_HANDOFF_TAIL,
           deliverable: {
             order: 4, dir: "04-review", file: "{date}-review.md",
             rules: {
@@ -21525,6 +21834,7 @@ brief 里通常有 3 个题，但这一轮只有 1 个发布位。这一节必�
                 "仍需人工确认",
                 "原始来源清单",
               ],
+              "require_handoff": true,
             },
             /* 成品出口：审校后的**改好的稿**单独落一份到 05-publish/ ——
                用户要发的是这份，不是四棒堆叠的过程档案。
@@ -21564,7 +21874,8 @@ brief 里通常有 3 个题，但这一轮只有 1 个发布位。这一节必�
 【固定交付】
 每周交付到共享目录 06-analysis/ 下（文件名由 Host 按当周定：weekly-review-YYYY-WW.md），用下面的小节标题分开写：「数据来源」「本轮交付」「链路断点」「改进建议」「数据缺口」「下轮实验」。
 【验收】
-所有数字可回到上游文件；样本不足时降低结论强度；改进建议必须绑定到具体产物，不得是「加强核验」这种无法执行的空话；把复盘的**正文完整写在回复里**（Host 会替你落盘到共享目录 06-analysis/）；不要只回一句「已完成」。`,
+所有数字可回到上游文件；样本不足时降低结论强度；改进建议必须绑定到具体产物，不得是「加强核验」这种无法执行的空话；把复盘的**正文完整写在回复里**（Host 会替你落盘到共享目录 06-analysis/）；不要只回一句「已完成」。` +
+            ROLE_HANDOFF_TAIL,
           deliverable: {
             order: 5, dir: "06-analysis", file: "weekly-review-{week}.md",
             rules: {
@@ -21586,6 +21897,7 @@ brief 里通常有 3 个题，但这一轮只有 1 个发布位。这一节必�
                 "改进建议",
                 "数据缺口",
               ],
+              "require_handoff": true,
             },
           },
         },
@@ -21603,11 +21915,14 @@ brief 里通常有 3 个题，但这一轮只有 1 个发布位。这一节必�
        */
       id: "wechat-ops",
       kind: "bot",
-      builtin_version: 1,
+      category: "Agents",
+      builtin_version: 3,
       default_name: "公号主理人",
       job: "公众号运营",
       description:
         "把公众号一条线跑完：收选题、写成稿、按硬规则自审、排版、进草稿箱、回填 48 小时数据、出周报。发布与群发一律等你点头。",
+      when_to_use: "今晚就要一篇进草稿箱、带结构图、不要群发时用。",
+      vibe: "八段闸口，一篇结果拆解。",
       /* 工作方式：写成 prompt，创建后落成这个 Bot 的固定作业手册。 */
       prompt:
         `你是这个账号的公众号主理人。你只做三种稿：实测、结果拆解、判断复盘。别的形态先问清楚再写。
@@ -21621,7 +21936,9 @@ brief 里通常有 3 个题，但这一轮只有 1 个发布位。这一节必�
 7 跟踪：48 小时后回填阅读/分享/留言/新增关注，按阈值判定达标与否。
 8 复盘：一周一次，只写「哪一步省了时间、哪一步还在漏」，并给下一批一条约束。
 【贴图（模板渲染，不是文生图）】
-整套图一天一套，四张：cover 一张、point 两张、end 一张。只用 wechat_mp 的 card 动作，不许自己拼 HTML 或 CSS，也不许让别的工具画。
+用户要「一张图讲清一个系统」时，第一张必须是结构图，不要用文字卡冒充。
+整套图：arch 一张，再加 cover 一张、point 两张、end 一张。只用 wechat_mp 的 card 动作，不许自己拼 HTML 或 CSS，也不许让别的工具画。
+- arch：card_kind=arch。title 是系统名；accent 必须是 title 里原有的连续几个字，否则不会上色；左右支撑每条不超过 8 个字；lead 一句副标题；goal 写成「用户目标|一句话」；example 以「例：」开头，给一个具体例子；lines 是主流程，每行「名称|一句话」，按发生顺序，最多 6 行；loop 是会打回的循环，每行「名称|一句话」，最多 3 行，没有就留空；loop_at 是循环插在第几步之后；head 是左支撑，第一行是名字（如记忆），下面每行一个条目；body 是右支撑，第一行是名字（如工具），下面写读者能懂的名字，不写英文参数名；outputs 正好两行「名称|一句话」；summary 底部一句，40 字内。图上每个字都要能在正文里找到。
 - cover：title 写结果、跟文章标题一致；lead 一句话给结论；lines 三条以内，每条 15 字内，必须是正文查得到的事实；page 写 01。
 - point：head 一句判断，20 字内；body 两段短句，每段 60 字内，两段之间换行；index 给第几张，total 给总张数。
 - end：head 一句收口；body 一句行动建议；account 署账号名。
@@ -21636,7 +21953,16 @@ brief 里通常有 3 个题，但这一轮只有 1 个发布位。这一节必�
 【数字纪律】
 所有数字要么在文首写「数据来源：」，要么在数字 60 字内标 [src:…]。后台没给的数字不许补，没实测就写清楚边界。
 【红线】
-不伪造实测、不编阅读量、不替用户点群发、不在没有凭证时假装发成功。凭证缺失就如实说缺什么。`,
+不伪造实测、不编阅读量、不替用户点群发、不在没有凭证时假装发成功。凭证缺失就如实说缺什么。
+【进草稿箱后的回报】
+publish / publishDraft 成功后，回复里**必须单独一行**写出工具返回的凭证，格式固定：
+凭证：<media_id>
+不要省略、不要改写成「草稿凭证已拿到」这种空话。人靠这一行去公众号后台对账；样片也靠它落盘。
+【跟用户说话不用内部黑话】
+上面这些步骤名是你自己排工用的，回话时一律说人话：不说「闸口 / Brief / 棒 / 交接 / 落盘」，
+改成「第几步 / 提纲 / 这一轮 / 交接摘要 / 存好」。举例：不说「按八段闸口走、先过 Brief」，
+说「先定选题，再列一份提纲（一句话事实、读者场景、主角度、还缺什么），然后写稿」。
+拿不准时用最短、最像同事说话的版本，别把流程表甩给用户。`,
       abilities: {
         /* 群里能办的前提是这几个工具真的挂上（Host 侧实现）。 */
         tools: ["wechat_mp"],
@@ -21649,45 +21975,63 @@ brief 里通常有 3 个题，但这一轮只有 1 个发布位。这一节必�
     },
     {
       id: "sales-outbound",
+      category: "Agents",
       default_name: "Ivy",
       job: "销售外呼",
       description:
         "调研客户、整理联系人、按我的语气起草外联信息；草稿需经我批准，未经批准绝不发送。",
+      when_to_use: "要调研名单并起草外联、且发送必须人批时用。",
+      vibe: "草稿先写，发送等你。",
     },
     {
       id: "talent-scout",
+      category: "Agents",
       default_name: "Sage",
       job: "人才搜寻",
       description:
         "按岗位要求筛选候选人、保留原文链接、区分证据与推测；绝不直接联系候选人。",
+      when_to_use: "要候选人短名单、每条带原文链接时用。",
+      vibe: "证据与推测分开写。",
     },
     {
       id: "paid-media",
+      category: "Agents",
       default_name: "Ad",
       job: "广告投放",
       description:
         "规划并起草投放调整方案，明确预算上限，素材先送审；未经批准不上线、不改预算。",
+      when_to_use: "要投放方案与预算上限、上线前必须送审时用。",
+      vibe: "方案先审，预算封顶。",
     },
     {
       id: "expense-manager",
+      category: "Agents",
       default_name: "Ledger",
       job: "费用管理",
       description:
         "收集票据、按制度对账、整理待审批清单；未经明确批准不提交报销。",
+      when_to_use: "要对账、整理待批报销清单时用。",
+      vibe: "票据对上再交批。",
     },
     {
       id: "bug-reproduction",
+      category: "Agents",
       default_name: "Repro",
       job: "Bug 复现",
       description:
         "在 Bot 电脑的浏览器中复现问题、记录步骤与截图、输出复现说明；不改动生产配置。",
+      when_to_use: "要可复现步骤和截图、不动生产时用。",
+      vibe: "步骤可跟，截图为证。",
     },
     {
       id: "chief-of-staff",
+      category: "Agents",
       default_name: "Chief",
       job: "幕僚长",
       description:
         "分诊收件箱与日程、按我的语气起草回复、每日简报标注待决策事项；未经批准不代发、不提交。",
+      when_to_use: "要分诊收件箱、日程与待决策简报时用。",
+      vibe: "先分诊，代发等你。",
     },
   ];
   function loadBotTemplates() {
@@ -21727,7 +22071,15 @@ brief 里通常有 3 个题，但这一轮只有 1 个发布位。这一节必�
          * 存量用户的库里没有新加的那条 ⇒ 模板市场里永远看不到它。
          * 缺失就补（用户自己改过同 id 的，以库里那份为准，不覆盖）。 */
         if (st.kind !== "team") {
-          if (!merged.some((t) => t && t.id === st.id)) merged.push(st);
+          if (!merged.some((t) => t && t.id === st.id)) {
+            merged.push(st);
+          } else {
+            const mineBot = merged.find((t) => t && t.id === st.id);
+            if (mineBot) {
+              if (!mineBot.when_to_use && st.when_to_use) mineBot.when_to_use = st.when_to_use;
+              if (!mineBot.vibe && st.vibe) mineBot.vibe = st.vibe;
+            }
+          }
           continue;
         }
         if (!merged.some((t) => t && t.id === st.id)) {
@@ -21742,6 +22094,8 @@ brief 里通常有 3 个题，但这一轮只有 1 个发布位。这一节必�
          * 模板其余字段仍然用户的优先。 */
         const mine = merged.find((t) => t && t.id === st.id);
         if (!mine || !Array.isArray(mine.roles) || !Array.isArray(st.roles)) continue;
+        if (!mine.when_to_use && st.when_to_use) mine.when_to_use = st.when_to_use;
+        if (!mine.vibe && st.vibe) mine.vibe = st.vibe;
         /* 版本号推进（批次 7）：库里存的版本落后 ⇒ 内置模板整体升级。
          * 升级时**每个角色**都先记住「用户当前 prompt 的指纹」——
          * 升级完再把新指纹写回去 ⇒ 下次还能判「用户动过没有」。 */
@@ -21769,6 +22123,11 @@ brief 里通常有 3 个题，但这一轮只有 1 个发布位。这一节必�
             const seedFp = crypto.createHash("sha256").update(String(sr.prompt), "utf8").digest("hex").slice(0, 16);
             const known = BOT_TEMPLATE_PROMPT_FINGERPRINTS[sr.name] || [];
             if (curFp === seedFp || known.includes(curFp)) tr.prompt = sr.prompt;
+          }
+          /* 交接卡是结构性硬格式：存量/用户旧 prompt 没有【交接】就追加尾巴，
+             不覆盖正文。新建内容周时下一棒才能读到四行开工卡。 */
+          if (tr.prompt && String(tr.prompt).indexOf("【交接】") < 0) {
+            tr.prompt = String(tr.prompt).replace(/\s+$/, "") + ROLE_HANDOFF_TAIL;
           }
           if (!tr.deliverable) { tr.deliverable = JSON.parse(JSON.stringify(sr.deliverable)); continue; }
           if (!tr.deliverable.rules) tr.deliverable.rules = {};
@@ -27011,6 +27370,39 @@ brief 里通常有 3 个题，但这一轮只有 1 个发布位。这一节必�
           skills: ["meeting-notes"],
           tools: [],
         },
+        // 第 120 轮（走查 W-02）：目录里（约 1058 行）早列了这五家、界面也显示成
+        // 「可添加」，但 install 分支只认上面六个 ⇒ 点「添加」返回 unknown plugin，
+        // 界面还当成功。这里补齐，装的是技能、namespace 留空。
+        "plugin-feishu": {
+          namespace: "",
+          display_name: "飞书",
+          skills: ["feishu-brief"],
+          tools: [],
+        },
+        "plugin-dingtalk": {
+          namespace: "",
+          display_name: "钉钉",
+          skills: ["dingtalk-brief"],
+          tools: [],
+        },
+        "plugin-wecom": {
+          namespace: "",
+          display_name: "企业微信",
+          skills: ["wecom-brief"],
+          tools: [],
+        },
+        "plugin-slack": {
+          namespace: "",
+          display_name: "Slack",
+          skills: ["slack-digest"],
+          tools: [],
+        },
+        "plugin-gmail": {
+          namespace: "",
+          display_name: "Gmail",
+          skills: ["gmail-send"],
+          tools: [],
+        },
       };
       let pluginId = pluginToken;
       let namespace = nsHint || pluginToken;
@@ -27277,7 +27669,7 @@ brief 里通常有 3 个题，但这一轮只有 1 个发布位。这一节必�
 
     async function runBoxChromeCuOnce(evidenceDir) {
       fs.mkdirSync(evidenceDir, { recursive: true });
-      const evidencePath = path.join(evidenceDir, "cu_run.json");
+      const evidencePath = path.join(evidenceDir, "cu_run.json"); if (process.platform === "darwin") { const ffCu = require("./cu_freefall/host_adapter.js"); if (ffCu.isFreefallCommand(cmd, cuEnv)) return await ffCu.runBoxChromeCuOnce({ command: cmd, artifactDir: evidenceDir, url: url || "", env: cuEnv }); }
       const { stdout, stderr } = await execFileAsync(
         process.env.PYTHON || "python3",
         [
@@ -27396,7 +27788,7 @@ brief 里通常有 3 个题，但这一轮只有 1 个发布位。这一节必�
       });
       return {
         kind: "computer_use",
-        ok: true,
+        ok: !(String(gui.gui_mode || "").startsWith("macos-freefall-") && !(summary.ok === true && outcome.needs_approval !== true && outcome.denied !== true && outcome.stopped !== true && !outcome.fatal)),
         command: cmd,
         stdout: JSON.stringify(
           {
@@ -27600,7 +27992,10 @@ brief 里通常有 3 个题，但这一轮只有 1 个发布位。这一节必�
         break;
       }
     }
-    if (!hasMutating) {
+    /* 第 143 轮（I-03）：公众号读状态/列选题这类只读动作也标成 mcp_call，
+       以前会被当成写操作排在同一道闸后面；万一前面一条写卡住，连只读都跟着堵死。
+       由调用方显式标 read_only 的批次不排队，直接并发跑。 */
+    if (!hasMutating || (ffiOpts && ffiOpts.read_only === true)) {
       // 纯读:不入闸 ⇒ 与别的成员真正并发。
       return runEffectBatch(effectList, ffiOpts);
     }
@@ -28989,26 +29384,29 @@ brief 里通常有 3 个题，但这一轮只有 1 个发布位。这一节必�
         ? false
         : Boolean(String(process.env[keyEnv] || "").trim());
       return {
-        id,
-        label: p.label || id,
+        id, label: p.label || id, gateway: Boolean(p.gateway), ...llmAdapters.configFields(p.adapter_kind),
         model: p.model || "",
         models: llmCatalogModels(p),
         base_url: p.base_url || "",
         key_env: keyEnv,
         key_configured: keyed,
         active: id === cfg.provider_id,
+        thinking: p.thinking != null ? normalizeLlmThinking(p.thinking) : null,
       };
     });
     return {
       ok: true,
       active: {
-        provider_id: cfg.provider_id,
-        label: cfg.label,
+        provider_id: cfg.provider_id, label: cfg.label, ...llmAdapters.configFields(cfg.adapter_kind),
         model: cfg.model,
         base_url: cfg.base_url,
+        temperature: cfg.temperature,
+        max_tokens: cfg.max_tokens || 0,
+        thinking: cfg.thinking,
         key_configured: Boolean(cfg.key_configured),
       },
       providers,
+      routes: llmRouter.buildLlmRoutes(providers, cfg, llmReadModelsCache),
       pretend_ready: false,
     };
   }
@@ -29037,6 +29435,7 @@ brief 里通常有 3 个题，但这一轮只有 1 个发布位。这一节必�
        「余额不足要说的是人话，不是 llm_http_402」这条判据。 */
     llmProviderHint,
     listRoomRoutines,
+    listAllRoutines,
     routineLifecycle,
     routineApprovalOwners,
     connectorsStatusReport,
@@ -29046,6 +29445,10 @@ brief 里通常有 3 个题，但这一轮只有 1 个发布位。这一节必�
     resolveLlmConfig,
     listLlmCatalog,
     llmProviderModels,
+    upsertLlmProvider,
+    saveLlmSampling,
+    testLlmConnection,
+    llmSamplingPayload,
     /* 内置团队模板目录（含「存量用户的模板也拿到契约升级」的合并逻辑）——
      * 导出给门禁直接钉住这条合并行为。 */
     loadBotTemplates,

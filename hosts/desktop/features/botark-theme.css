@@ -1,0 +1,320 @@
+/* 第 170 轮：BotArk 全面复刻 —— 桌面 Sand 主题对齐层。
+   规范来源：harness/skills/botark-design/（SKILL.md + references/tokens.md、layout.md、components.md、motion.md）。
+   原则：只换材质与几何细节（底色 / 圆角 / 描边 / 气泡 / 焦点 / 动效），不改 DOM 与 JS 行为；
+   放在 content_studio.css 之后加载，选择器与 ui_ref_shell.css 同级并靠后覆盖。 */
+
+:root {
+  /* BotArk Sand 语义色（亮色），暗色在 body.force-dark / 系统暗色下覆盖（定义行豁免） */
+  --ark-canvas: #f5f5f5;
+  --ark-main: #ffffff;
+  --ark-sidebar: #f5f5f5;
+  --ark-surface: #ffffff;
+  --ark-ink: #1c1c1c;
+  --ark-ink-2: rgb(28 28 28 / 0.62);
+  --ark-ink-3: rgb(28 28 28 / 0.42);
+  --ark-hairline: rgb(28 28 28 / 0.08);
+  --ark-hairline-strong: rgb(28 28 28 / 0.14);
+  --ark-obsidian: #16171d;
+  --ark-porcelain: #fbf9f6;
+  --ark-accent: #1680f3;
+  --ark-accent-500: #1e86fc;
+  --ark-good: #14c16f;
+  --ark-warn: #f59312;
+  --ark-bad: #e72e3b;
+  --ark-hover: rgb(28 28 28 / 0.05);
+  --ark-active: rgb(28 28 28 / 0.08);
+  --ark-shadow-card: 0 1px 2px rgb(0 0 0 / 0.03), 0 6px 20px -12px rgb(0 0 0 / 0.14);
+  --ark-shadow-bubble: 0 1px 2px rgb(0 0 0 / 0.08);
+  --ark-shadow-composer: 0 1px 2px rgb(0 0 0 / 0.03), 0 10px 28px -16px rgb(0 0 0 / 0.2);
+  --ark-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --ark-dur-fast: 120ms;
+  --ark-dur: 180ms;
+  /* 第 205 轮（A18 弹窗统一）：Dialog 级阴影 / 遮罩 / 16px 圆角 / 弹簧曲线（见 references/motion.md） */
+  --ark-shadow-dialog: 0 24px 80px rgb(0 0 0 / 0.24);
+  --ark-scrim: rgb(0 0 0 / 0.25);
+  --ark-radius-dialog: 16px;
+  --ark-ease-spring: linear(0, 0.051, 0.169, 0.315, 0.464, 0.6, 0.716, 0.81, 0.882, 0.935, 0.972, 0.996, 1.01, 1.017, 1.02, 1.019, 1.017, 1.015, 1.012, 1.009, 1.006, 1.004, 1.003, 1.002, 1);
+  /* 第 193 轮：需求台状态徽标/计数（原 var(--chip, #f2efe7) 与固定浅底色，深色下变米白块/白底白字） */
+  --ark-badge-bg: #f2efe7;
+  --ark-badge-ink: #6f6a61;
+  --ark-badge-done-ink: #6f6a61;
+  --ark-badge-review-ink: #6a4bc4;
+  --ark-badge-warn-bg: #fbf0da;
+  --ark-badge-warn-ink: #8a5f12;
+  --ark-badge-info-bg: #eaeefb;
+  --ark-badge-info-ink: #3c4f86;
+  --ark-badge-bad-bg: #fbeae7;
+  --ark-badge-bad-ink: #a23127;
+}
+
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).force-dark {
+  --ark-canvas: #0e0e0e;
+  --ark-main: #161616;
+  --ark-sidebar: #121212;
+  --ark-surface: #1f1f1f;
+  --ark-ink: #f2f2f2;
+  --ark-ink-2: rgb(255 255 255 / 0.66);
+  --ark-ink-3: rgb(255 255 255 / 0.44);
+  --ark-hairline: rgb(255 255 255 / 0.1);
+  --ark-hairline-strong: rgb(255 255 255 / 0.18);
+  --ark-obsidian: #f2f2f2;
+  --ark-porcelain: #16171d;
+  --ark-accent: #4d9bff;
+  --ark-accent-500: #5b7bff;
+  --ark-hover: rgb(255 255 255 / 0.06);
+  --ark-active: rgb(255 255 255 / 0.1);
+  --ark-shadow-card: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px -14px rgb(0 0 0 / 0.6);
+  --ark-shadow-bubble: 0 1px 2px rgb(0 0 0 / 0.3);
+  --ark-shadow-dialog: 0 24px 80px rgb(0 0 0 / 0.6), 0 0 0 0.5px rgb(255 255 255 / 0.08);
+  --ark-scrim: rgb(0 0 0 / 0.5);
+  --ark-shadow-composer: 0 1px 2px rgb(0 0 0 / 0.3), 0 12px 32px -18px rgb(0 0 0 / 0.7);
+  --ark-badge-bg: rgb(255 255 255 / 0.06);
+  --ark-badge-ink: rgb(255 255 255 / 0.66);
+  --ark-badge-done-ink: rgb(255 255 255 / 0.44);
+  --ark-badge-review-ink: #9cc4ff;
+  --ark-badge-warn-bg: rgba(245, 158, 11, 0.16);
+  --ark-badge-warn-ink: #f0b75a;
+  --ark-badge-info-bg: rgba(77, 155, 255, 0.14);
+  --ark-badge-info-ink: #9cc4ff;
+  --ark-badge-bad-bg: rgba(231, 46, 59, 0.16);
+  --ark-badge-bad-ink: #ff8a8a;
+}
+
+@media (prefers-color-scheme: dark) {
+  body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y):not(.force-light) {
+    --ark-canvas: #0e0e0e;
+    --ark-main: #161616;
+    --ark-sidebar: #121212;
+    --ark-surface: #1f1f1f;
+    --ark-ink: #f2f2f2;
+    --ark-ink-2: rgb(255 255 255 / 0.66);
+    --ark-ink-3: rgb(255 255 255 / 0.44);
+    --ark-hairline: rgb(255 255 255 / 0.1);
+    --ark-hairline-strong: rgb(255 255 255 / 0.18);
+    --ark-obsidian: #f2f2f2;
+    --ark-porcelain: #16171d;
+    --ark-accent: #4d9bff;
+    --ark-accent-500: #5b7bff;
+    --ark-hover: rgb(255 255 255 / 0.06);
+    --ark-active: rgb(255 255 255 / 0.1);
+    --ark-shadow-card: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px -14px rgb(0 0 0 / 0.6);
+    --ark-shadow-bubble: 0 1px 2px rgb(0 0 0 / 0.3);
+    --ark-shadow-dialog: 0 24px 80px rgb(0 0 0 / 0.6), 0 0 0 0.5px rgb(255 255 255 / 0.08);
+    --ark-scrim: rgb(0 0 0 / 0.5);
+  --ark-shadow-composer: 0 1px 2px rgb(0 0 0 / 0.3), 0 12px 32px -18px rgb(0 0 0 / 0.7);
+  --ark-badge-bg: rgb(255 255 255 / 0.06);
+  --ark-badge-ink: rgb(255 255 255 / 0.66);
+  --ark-badge-done-ink: rgb(255 255 255 / 0.44);
+  --ark-badge-review-ink: #9cc4ff;
+  --ark-badge-warn-bg: rgba(245, 158, 11, 0.16);
+  --ark-badge-warn-ink: #f0b75a;
+  --ark-badge-info-bg: rgba(77, 155, 255, 0.14);
+  --ark-badge-info-ink: #9cc4ff;
+  --ark-badge-bad-bg: rgba(231, 46, 59, 0.16);
+  --ark-badge-bad-ink: #ff8a8a;
+  }
+}
+
+/* ── 1. 三列壳：主面 #ffffff 平铺（无顶角圆角）、侧栏 280 ───────────────── */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) {
+  --ref-sidebar-w: 280px;
+  --ref-app: var(--ark-main);
+  --ref-panel: var(--ark-sidebar);
+  --ref-border: var(--ark-hairline-strong);
+  --ref-edge: var(--ark-hairline);
+}
+
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main {
+  background: var(--ark-main) !important;
+  border-radius: 0 !important;
+  border-top: 0 !important;
+  border-left: 1px solid var(--ark-hairline) !important;
+}
+
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents {
+  background: var(--ark-sidebar) !important;
+  border-radius: 0 !important;
+  border-right: 1px solid var(--ark-hairline) !important;
+}
+
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-chat-head {
+  background: color-mix(in srgb, var(--ark-main) 94%, transparent) !important;
+  border-bottom: 1px solid var(--ark-hairline) !important;
+}
+
+/* ── 2. 侧栏行：BotArk 行 hover/active 用同一套 ink 透明度 ───────────── */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents :is(.sess-row, .agent-item) {
+  border-radius: 12px !important;
+  transition: background var(--ark-dur-fast) var(--ark-ease), color var(--ark-dur-fast) var(--ark-ease) !important;
+}
+
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents :is(.sess-row, .agent-item):hover {
+  background: var(--ark-hover) !important;
+}
+
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents :is(.sess-row, .agent-item).active,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents :is(.sess-row, .agent-item)[aria-current="true"] {
+  background: var(--ark-active) !important;
+}
+
+/* ── 3. 对话呈现：用户气泡统一实心（含群聊）、助手卡与代码卡对齐 Sand ── */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.user > .body,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.user > .body.bb-md,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.user.room-user > .body,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.user.room-user > .body.bb-md {
+  background: var(--ark-obsidian) !important;
+  color: var(--ark-porcelain) !important;
+  border: 0 !important;
+  border-radius: 18px !important;
+  box-shadow: var(--ark-shadow-bubble) !important;
+}
+
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.user :is(.body, .body *) {
+  color: inherit !important;
+}
+
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.user .body :is(code, pre) {
+  background: color-mix(in srgb, var(--ark-porcelain) 18%, transparent) !important;
+  color: inherit !important;
+}
+
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.user .body a {
+  color: inherit !important;
+  text-decoration: underline;
+}
+
+/* 助手回复卡：白面 + hairline + 16 圆角 + soft shadow（BotArk 卡片语言） */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.assistant:not(.host-notice-card):not(.room-report):not(.room-confirm):not(.room-error):not(.media):not(.debug-only):not(:has(.room-speaker)) > .body {
+  background: var(--ark-surface) !important;
+  border: 1px solid var(--ark-hairline) !important;
+  border-radius: 16px !important;
+  box-shadow: var(--ark-shadow-card) !important;
+}
+
+/* 群聊里的非报告助手消息（room-reply）与需求/交接卡：同卡片语言，去掉彩色底噪 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.assistant.room-report > .body,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.assistant.room-confirm > .body {
+  border-radius: 16px !important;
+}
+
+/* 代码块：独立卡面（BotArk ts 代码卡），行号列弱化 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg pre.code-block,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg .code-card {
+  border-radius: 14px !important;
+  border: 1px solid var(--ark-hairline) !important;
+  box-shadow: var(--ark-shadow-card) !important;
+}
+
+/* ── 4. 输入条与内容工作室条：16 圆角 + hairline + soft shadow ─────────── */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer {
+  border-radius: 18px !important;
+  border: 1px solid var(--ark-hairline) !important;
+  box-shadow: var(--ark-shadow-composer) !important;
+  background: var(--ark-surface) !important;
+  transition: border-color var(--ark-dur) var(--ark-ease), box-shadow var(--ark-dur) var(--ark-ease) !important;
+}
+
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer:focus-within {
+  border-color: var(--ark-hairline-strong) !important;
+}
+
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #content-workbench-strip {
+  border-radius: 16px !important;
+  border: 1px solid var(--ark-hairline) !important;
+  background: var(--ark-surface) !important;
+  box-shadow: var(--ark-shadow-card) !important;
+}
+
+/* ── 5. 弹窗 / 菜单 / 左轨浮层：Sand 的 16 圆角与 soft shadow ──────────── */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) :is(.bb-modal, .bb-card) {
+  border-radius: 16px !important;
+  border-color: var(--ark-hairline) !important;
+}
+
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #app-rail {
+  background: var(--ark-canvas) !important;
+  border-right: 1px solid var(--ark-hairline) !important;
+}
+
+/* ── 6. 焦点环 / 滚动条 / 动效降级（BotArk accessibility）─────────────── */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) :is(button, [role="button"], a, summary, input, textarea, select):focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--ark-accent) 70%, transparent) !important;
+  outline-offset: 2px !important;
+}
+
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) ::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) ::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--ark-ink) 16%, transparent);
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background-clip: content-box;
+}
+
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) ::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--ark-ink) 28%, transparent);
+  background-clip: content-box;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) *,
+  body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) *::before,
+  body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+/* ==========================================================================
+   第 186 轮：内容工作台从弹框改为主区内嵌页（BotArk AppShell 的 Workspace 视图）
+   —— 左轨与侧栏保留，主区整页交给工作台；样式全走 --ark-* token。
+   ========================================================================== */
+body.ark-studio-inline #main #studio-modal.cs-modal {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  padding: 0;
+  background: var(--ark-main);
+  backdrop-filter: none;
+  align-items: stretch;
+  justify-content: stretch;
+}
+body.ark-studio-inline #studio-modal .cs-panel {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: var(--ark-main);
+  color: var(--ark-ink);
+}
+body.ark-studio-inline #studio-modal .cs-head {
+  height: 52px;
+  padding: 0 24px;
+  border-bottom: 1px solid var(--ark-hairline);
+  background: var(--ark-main);
+}
+body.ark-studio-inline #studio-modal .cs-body { padding: 26px 32px 36px; }
+body.ark-studio-inline #app-rail-studio {
+  background: var(--ark-active);
+  color: var(--ark-ink);
+}
+
+
+/* 第 193 轮：需求台（侧栏需求行 + 主区列表）状态徽标与计数跟随明暗主题 token（浅色值与原先一致） */
+body.grok-ui .im-st,
+body.grok-ui .im-count,
+body.grok-ui .sbi-st,
+body.grok-ui .sbi-count { background: var(--ark-badge-bg); color: var(--ark-badge-ink); }
+body.grok-ui .sbi-st.done { color: var(--ark-badge-done-ink); }
+body.grok-ui .sbi-st.review { color: var(--ark-badge-review-ink); }
+body.grok-ui .sbi-st.building { background: var(--ark-badge-warn-bg); color: var(--ark-badge-warn-ink); }
+body.grok-ui .sbi-st.queued,
+body.grok-ui .sbi-st.planned { background: var(--ark-badge-info-bg); color: var(--ark-badge-info-ink); }
+body.grok-ui .sbi-st.needs { background: var(--ark-badge-bad-bg); color: var(--ark-badge-bad-ink); }

@@ -43,6 +43,7 @@ function bad(id, msg) {
 function read(rel) {
   return fs.readFileSync(path.join(ROOT, rel), "utf8");
 }
+const { readUiSource } = require(path.join(ROOT, "scripts/lib_ui_source.js"));
 
 /* ---------- RF1: 群回合总时限 ---------- */
 async function rf1() {
@@ -157,7 +158,7 @@ function rf2() {
 
 /* ---------- RF3 / RF4: 渲染层与样式 ---------- */
 function rf3() {
-  const html = read("hosts/desktop/index.html");
+  const html = readUiSource(ROOT);
   // 必须看**调用点**：光有那个辅助函数不算数 —— 把调用换回裸 invoke 一样会挂死。
   if (/await\s+roomOrchestrateWithDeadline\s*\(/.test(html)) {
     ok("RF3a", "渲染层的群回合调用点确实走了客户端兜底闸");

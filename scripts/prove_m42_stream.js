@@ -27,7 +27,9 @@ const bad = (m, d) => { fail++; console.log("  ✗ " + m + (d ? " — " + String
 
 console.log("M42 message-stream layout proof");
 
-const html = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8") + "\n" + fs.readFileSync(path.join(REPO, "hosts/desktop/ui_components.css"), "utf8");
+/* 第 152 轮：index.html 剩余内联功能块拆到 features/ 模块；按界面源文本走的断言改读合并源。 */
+const { readUiSource } = require("./lib_ui_source");
+const html = readUiSource(REPO) + "\n" + fs.readFileSync(path.join(REPO, "hosts/desktop/ui_components.css"), "utf8");
 const chrome = fs.readFileSync(path.join(REPO, "hosts/desktop/ui_chrome.css"), "utf8");
 
 /* ---------- 1) #log 居中列 ---------- */
@@ -103,6 +105,33 @@ if (!/#log \{[^}]*max-width:\s*var\(--content-max\)/.test(broken)) {
   ok("负向对照：抹掉 #log max-width → 居中列断言翻假（非恒真）");
 } else {
   bad("negative control", "max-width survived strip");
+}
+
+/* ---------- 7) 第 94 轮：对话界面布局统一（用户贴图：布局乱） ----------
+   实测（1440×853）：需求卡 x=334、消息列 522、输入卡 525、未配 key 通知 605
+   —— 同一列上下四块四种左边。统一到 704px 中轴（525），并清掉隐形占位。 */
+const chat = fs.readFileSync(path.join(REPO, "hosts/desktop/ui_chat.css"), "utf8");
+if (/body\.grok-ui #log \{[^}]*scrollbar-gutter:\s*stable both-edges;/.test(chat)) {
+  ok("#log 两侧留滚动条槽（6px 滚动条只吃右边时，居中列比 #composer 偏 3px）");
+} else {
+  bad("log gutter", "scrollbar-gutter: stable both-edges missing on #log");
+}
+if (/\.bb-icard\{width:100%;[^}]*margin:10px auto 14px;/.test(html)) {
+  ok("需求卡 width:100% + margin auto ⇒ 与消息列 / 输入卡同一条中轴");
+} else {
+  bad("card axis", ".bb-icard not centered on the reading column");
+}
+const iErr = html.indexOf("#banner.err {");
+const iCol = html.indexOf("#banner.collapsed { display: none; }");
+if (iErr > 0 && iCol > iErr) {
+  ok("收起的启动回执真的不占位（#banner.collapsed{display:none} 在 #banner.err 之后）");
+} else {
+  bad("banner collapsed", "collapsed banner still takes 44px (padding from #banner.err wins)");
+}
+if (/body\.grok-ui #cfg-strip \{[^}]*max-width:\s*var\(--content-max\)\s*!important;\s*width:\s*100%\s*!important;/.test(chrome)) {
+  ok("未配 key 的通知条与阅读列同宽同轴（不再按字宽缩成 543px 的居中胶囊）");
+} else {
+  bad("cfg-strip axis", "#cfg-strip not full content-max width");
 }
 
 console.log("\nprove_m42_stream: PASS=" + pass + " FAIL=" + fail);

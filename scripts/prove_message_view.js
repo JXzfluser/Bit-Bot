@@ -12,6 +12,7 @@
  */
 
 const path = require("path");
+const { readUiSource } = require("./lib_ui_source"); /* 第 151 轮：主脚本外移到 app_main.js 后，按界面源文本断言统一读合并源 */
 const ROOT = path.resolve(__dirname, "..");
 const mv = require(path.join(ROOT, "hosts/shared/message_view.js"));
 
@@ -262,7 +263,7 @@ function tags(node) {
   const fs = require("fs");
   const mobile = fs.readFileSync(path.join(ROOT, "hosts/shared/mobile_console.js"), "utf8");
   const client = fs.readFileSync(path.join(ROOT, "hosts/shared/mobile_console_client.js"), "utf8");
-  const desktop = fs.readFileSync(path.join(ROOT, "hosts/desktop/index.html"), "utf8");
+  const desktop = readUiSource(ROOT);
   check(
     "M15 手机内联共享渲染器、桌面引同一个文件、客户端不再自带解析",
     /message_view\.js/.test(mobile) && /MESSAGE_VIEW_JS/.test(mobile) &&

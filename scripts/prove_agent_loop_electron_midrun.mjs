@@ -19,6 +19,7 @@ import { resolveElectronBinary } from "./electron_bin.mjs";
 import { createRequire as __createRequire } from "module";
 const __require = __createRequire(import.meta.url);
 const { currentTurn } = __require("./agent_turn_scene.js");
+const { readUiSource } = __require("./lib_ui_source");
 import { electronLaunchEnv, electronUserDataDir, hasDisplay } from "./electron_env.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -201,7 +202,7 @@ async function poll(fn, timeoutMs) {
 function staticChecks() {
   const wire = read("hosts/shared/agent_loop_product_wire.js");
   const pump = sliceBetween(read("hosts/shared/run_moon_turn.js"), "function pumpMoonFfi", "function lastJsonLine");
-  const renderer = sliceBetween(read("hosts/desktop/index.html"), "function projectAgentStepRow", "if (window.bitbot && window.bitbot.onAgentLoop)");
+  const renderer = sliceBetween(readUiSource(REPO), "function projectAgentStepRow", "if (window.bitbot && window.bitbot.onAgentLoop)");
   const handler = sliceBetween(read("hosts/desktop/main.js"), 'ipcMain.handle("bitbot:turn",', 'ipcMain.handle("bitbot:msg:regenerate"');
   const main = read("hosts/desktop/main.js");
   const { projectAgentStep } = createRequire(path.join(DESKTOP, "package.json"))(
@@ -223,7 +224,7 @@ function staticChecks() {
   check(handler.includes("onLoop") && handler.includes("projectAgentStep"), "composer IPC forwards kernel steps");
   check(!handler.includes("executeLlmChat") && !/\bwhile\s*\(/.test(handler), "bitbot:turn has no second model loop");
   const allowed = sliceBetween(main, 'ipcMain.handle("bitbot:approvals:runAllowed"', 'ipcMain.handle("bitbot:rooms:list"');
-  const probe = sliceBetween(main, 'ipcMain.handle("bitbot:secrets:probeCnChannels"', 'ipcMain.handle("bitbot:product:status"');
+  const probe = sliceBetween(read("hosts/desktop/ipc/secrets.js"), 'ipcMain.handle("bitbot:secrets:probeCnChannels"', "module.exports");
   check(allowed.includes("approved: true"), "runAllowed approval site unchanged");
   check(probe.includes('sessionId: "cn-probe"') && probe.includes("approved: true"), "cn-probe approval site unchanged");
   check(!handler.includes("approved: true"), "composer turn handler adds no approved:true");

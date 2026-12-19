@@ -1,0 +1,122 @@
+/* botark_newmenu.css — 第 210 轮：侧栏「＋」紧凑 Sand 菜单（A22 续）
+ *
+ * 第 208 轮的扇出圆盘被用户反馈「看着很突兀」：底板盖住搜索框和图标段控、纯图标无文案。
+ * 本轮按 BotArk Menu/Popover 配方改为贴在「＋」正下方的紧凑菜单：
+ *   #sess-new-menu.ark-nm-stage  = 188 宽菜单面板（右缘对齐 #sess-new，top = 按钮底 + 6）
+ *     .sess-new-menu-item.ark-nm-item = 34 高行：16px 线性图标 + 13px/500 文案
+ *       .ark-nm-lb               = 文案（保留 data-i18n）
+ * 视觉：--ark-surface + 0.5px --ark-hairline-strong + --ark-shadow-composer，r14；
+ * 进场从右上角 scale .96/translateY(-4px) 弹簧 280ms，项错峰 22ms。颜色全走 token。 */
+
+/* ── 1. 面板：把 app_main 的 fixed 定位接管为「右缘对齐 ＋」 ─────────────── */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #sess-new-menu.ark-nm-stage {
+  position: fixed !important;
+  left: calc(var(--ark-nm-x, 100vw) - var(--ark-nm-w, 188px)) !important;
+  top: var(--ark-nm-y, 0px) !important;
+  box-sizing: border-box;
+  width: var(--ark-nm-w, 188px);
+  min-width: var(--ark-nm-w, 188px);
+  max-width: var(--ark-nm-w, 188px);
+  height: auto;
+  padding: 4px;
+  margin: 0;
+  border: 0.5px solid var(--ark-hairline-strong);
+  border-radius: 14px;
+  background: var(--ark-surface);
+  box-shadow: var(--ark-shadow-composer);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  overflow: hidden;
+  z-index: 2600;
+  transform-origin: 100% 0;
+  opacity: 0;
+  translate: 0 -4px;
+  scale: 0.96;
+  pointer-events: none;
+  transition: opacity 140ms var(--ark-ease), translate 280ms var(--ark-ease-spring),
+    scale 280ms var(--ark-ease-spring);
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #sess-new-menu.ark-nm-stage[hidden] {
+  display: none !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #sess-new-menu.ark-nm-stage.is-open {
+  opacity: 1;
+  translate: 0 0;
+  scale: 1;
+  pointer-events: auto;
+}
+
+/* ── 2. 菜单行：16px 图标 + 13px 文案，hover 底 tint ─────────────────────── */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #sess-new-menu.ark-nm-stage .sess-new-menu-item.ark-nm-item {
+  all: unset;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--ark-ink);
+  font-family: inherit;
+  font-size: var(--fs-13);
+  font-weight: var(--fw-500);
+  line-height: 18px;
+  white-space: nowrap;
+  cursor: pointer;
+  opacity: 0;
+  translate: 0 -3px;
+  transition: opacity 120ms var(--ark-ease), translate 200ms var(--ark-ease),
+    background-color var(--ark-dur-fast) var(--ark-ease), scale var(--ark-dur-fast) var(--ark-ease);
+  transition-delay: calc(var(--ark-nm-i, 0) * 22ms);
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #sess-new-menu.ark-nm-stage.is-open .sess-new-menu-item.ark-nm-item {
+  opacity: 1;
+  translate: 0 0;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #sess-new-menu.ark-nm-stage .sess-new-menu-item.ark-nm-item:hover {
+  background: var(--ark-hover);
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #sess-new-menu.ark-nm-stage .sess-new-menu-item.ark-nm-item:active {
+  scale: 0.98;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #sess-new-menu.ark-nm-stage .sess-new-menu-item.ark-nm-item:focus-visible {
+  background: var(--ark-hover);
+  outline: 2px solid var(--ark-accent);
+  outline-offset: -2px;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #sess-new-menu.ark-nm-stage .sess-new-menu-item.ark-nm-item svg {
+  display: block;
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  color: var(--ark-ink-2);
+  transition: color var(--ark-dur-fast) var(--ark-ease);
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #sess-new-menu.ark-nm-stage .sess-new-menu-item.ark-nm-item:hover svg,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #sess-new-menu.ark-nm-stage .sess-new-menu-item.ark-nm-item:focus-visible svg {
+  color: var(--ark-ink);
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #sess-new-menu.ark-nm-stage .ark-nm-lb {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--ark-ink);
+}
+
+/* 暗色：面板底 --ark-surface(#1f1f1f) 比侧栏 #121212 亮一档，hover 用 ink 7% 再提一档 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).force-dark #sess-new-menu.ark-nm-stage .sess-new-menu-item.ark-nm-item:hover,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).force-dark #sess-new-menu.ark-nm-stage .sess-new-menu-item.ark-nm-item:focus-visible {
+  background: color-mix(in srgb, var(--ark-ink) 8%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #sess-new-menu.ark-nm-stage,
+  body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #sess-new-menu.ark-nm-stage .sess-new-menu-item.ark-nm-item,
+  body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #sess-new-menu.ark-nm-stage .sess-new-menu-item.ark-nm-item svg {
+    transition: none;
+  }
+}

@@ -23,8 +23,10 @@
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
+const { readUiSource } = require("./lib_ui_source");
 const { createProductSurface } = require("../hosts/desktop/product_surface");
-const { aggregate } = require("../hosts/shared/task_view");
+const tv = require("../hosts/shared/task_view");
+const { aggregate } = tv;
 const { settleAnsweredWaits } = require("../hosts/desktop/task_settle");
 
 const SOURCE = path.join(__dirname, "..", "hosts", "desktop", "product_surface.js");
@@ -174,6 +176,54 @@ function run(factoryPath, label) {
     }
     negOk = neg.fail > 0;
     check("D1 负向对照成立（换回旧行为 ⇒ 真的会红）", negOk, `fail=${neg.fail}`);
+  }
+
+  /* ── 第 134 轮（第七轮走查 P0-2）：任务终态统一口径（成功 / 没跑通 / 在跑 / 等你） ── */
+  {
+    const stDone = { state: "done", total: 1, returned: 0, stages: [{ name: "情报侦察员", pass: false, ok: false, reason: "交付内容末尾缺少【交接】四行（完成了 / 证据在 / 还缺 / 下一棒只做）—— 下一棒只看这四行开工" }] };
+    const stOk = { state: "done", total: 1, returned: 1, stages: [{ name: "内容主笔", pass: true, ok: true }] };
+    const stLegacy = { state: "done" };
+    const stCancel = { state: "cancelled", reason: "用户停掉" };
+    check("P02-1 state=done 但只交回 0/1 ⇒ outcome=failed（不再算已完）", tv.outcomeOf(stDone) === "failed", tv.outcomeOf(stDone));
+    check("P02-2 失败原因一句话（带人名）且不出现「交接 / 下一棒」行话",
+      /情报侦察员/.test(tv.outcomeReason(stDone)) && !/交接|下一棒/.test(tv.outcomeReason(stDone)),
+      tv.outcomeReason(stDone));
+    check("P02-3 真交回 1/1 ⇒ outcome=success；无条数老记录按 state；cancelled ⇒ failed",
+      tv.outcomeOf(stOk) === "success" && tv.outcomeOf(stLegacy) === "success" && tv.outcomeOf(stCancel) === "failed",
+      JSON.stringify([tv.outcomeOf(stOk), tv.outcomeOf(stLegacy), tv.outcomeOf(stCancel)]));
+    const agg = aggregate([{ id: "r-x", title: "x", transcript: [
+      { kind: "final_report", task_sig: "r-x|m1", task: "A", task_title: "A", total: 1, returned: 0, at: "2026-12-17T01:00:00Z",
+        stage_results: [{ name: "情报侦察员", ok: false, pass: false, reason: "缺收尾" }] },
+      { kind: "final_report", task_sig: "r-x|m2", task: "B", task_title: "B", total: 1, returned: 1, at: "2026-12-17T02:00:00Z",
+        stage_results: [{ name: "内容主笔", ok: true, pass: true }] },
+    ] }], [
+      { id: "r-x|m1", room_id: "r-x", state: "done", total: 1, returned: 0, stages: [{ name: "情报侦察员", pass: false, ok: false, reason: "缺收尾" }] },
+    ]);
+    const stats = tv.outcomeStats(agg);
+    check("P02-4 聚合每张卡都带 outcome/outcome_reason，统计把成功与没跑通分开",
+      agg.every((t) => t.outcome) && stats.success === 1 && stats.failed === 1,
+      JSON.stringify(stats));
+
+    const cc = fs.readFileSync(path.join(__dirname, "..", "hosts", "desktop", "command_center.js"), "utf8");
+    const ui = fs.readFileSync(path.join(__dirname, "..", "hosts", "desktop", "ui_v16.js"), "utf8");
+    const html = /* ADR 0016 P1（第 149 轮）：三语词典外移到 i18n_dict.js，断言读 index.html + 外置词典。 */
+readUiSource(path.join(__dirname, ".."));
+    check("P02-5 指挥台：顶部/副标题同用 cmdOutcomeStats；任务行读 outcome 并单列「没跑通」+ 原因；已完成区只收 success",
+      (cc.match(/cmdOutcomeStats\(/g) || []).length >= 3
+      && /data-outcome="/.test(cc)
+      && /cmdSuccessState/.test(cc) && /cmdFailedState/.test(cc)
+      && /outcome_reason/.test(cc)
+      && /outcomeOf\(x\) !== "success"/.test(cc),
+      JSON.stringify({ ocUses: (cc.match(/cmdOutcomeStats\(/g) || []).length }));
+    /* 第 153 轮：旧 v17 surface.js 已删除，只保留 v16 界面的同一把尺子断言。 */
+    check("P02-6 胶囊/侧栏与房间统计改读同一把尺子（outcomeOf + v16Failed）",
+      /outcomeOf/.test(ui) && /v16Failed/.test(ui));
+    check("P02-7 三语：成功 / 没跑通 / 已结束齐全，顶部口径已去掉「件已完」且带 {f}",
+      (html.match(/cmdSuccessState:/g) || []).length === 3
+      && (html.match(/cmdFailedState:/g) || []).length === 3
+      && (html.match(/cmdClosed: /g) || []).length === 3 && !/cmdClosed: "(已完|已完)"/.test(html)
+      && !/件已完/.test(html) && (html.match(/\{f\} 件没跑通/g) || []).length === 3,
+      JSON.stringify({ succ: (html.match(/cmdSuccessState:/g) || []).length, f: (html.match(/\{f\} 件没跑通/g) || []).length }));
   }
 
   console.log(`\nprove_decision_loop pass=${pass} fail=${fail}`);

@@ -1,0 +1,572 @@
+/* 第 196 轮：BotArk InfoPanel 复刻 —— 右侧 300px 详情抽屉
+   规范来源：harness/skills/botark-design/（reference: components.md / layout.md / tokens.md）
+   对照源码：
+     /tmp/botark/src/renderer/src/components/layout/AppShell.tsx   aside w-[300px] border-l bg-main
+     /tmp/botark/src/renderer/src/components/info/InfoPanel.tsx    PaneHeader(52) + BotHero + Tabs + Section
+     /tmp/botark/src/renderer/src/components/info/Section.tsx      折叠头 + 12px 圆角卡
+   颜色/阴影/曲线全部走 --ark-* token（明暗两套见 botark-theme.css）。 */
+
+/* ── 0. 壳层：body 第四个网格列让出 300px，面板占 rail 区 ─────────────────── */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).ark-info-open:not(:is([data-panel="bot"], [data-panel="conv"], [data-panel="computer"], [data-panel="room"], [data-panel="tools"])) {
+  --panel-w: 300px;
+}
+#ark-info {
+  grid-area: rail;
+  display: none;
+  min-width: 0;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--ark-main);
+  color: var(--ark-ink);
+  border-left: 0.5px solid var(--ark-hairline);
+  font-size: 13px;
+}
+body.ark-info-open:not(:is([data-panel="bot"], [data-panel="conv"], [data-panel="computer"], [data-panel="room"], [data-panel="tools"])) #ark-info { display: flex; }
+/* 工作台内嵌视图 / 需求台占主区时不叠一块详情在旁边 */
+body.ark-studio-inline #ark-info,
+body.v16-issues-view #ark-info { display: none; }
+body.ark-info-open #ark-info { animation: arkIpIn 0.42s var(--ark-ease); }
+@keyframes arkIpIn {
+  from { opacity: 0; transform: translateX(14px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* 对话头胶囊可点（BotArk: The capsule, hovering reveals the way into details） */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-chat-head#v16-chat-head .v16-id-block:not(:has(#v16-room-title:not([hidden]))) {
+  cursor: pointer;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-chat-head#v16-chat-head .v16-id-block:not(:has(#v16-room-title:not([hidden]))):focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--ark-accent) 36%, transparent);
+  outline-offset: 2px;
+}
+
+/* ── 1. PaneHeader：52px，仅右侧关闭圆钮 ─────────────────────────────────── */
+#ark-info .ark-ip-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  height: 52px;
+  padding: 0 12px;
+}
+#ark-info .ark-ip-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ark-ink-2);
+  cursor: pointer;
+  transition: background-color var(--ark-dur-fast) ease, color var(--ark-dur-fast) ease, transform var(--ark-dur-fast) ease;
+}
+#ark-info .ark-ip-close:hover { background: var(--ark-hover); color: var(--ark-ink); }
+#ark-info .ark-ip-close:active { transform: scale(0.9); }
+#ark-info .ark-ip-close:focus-visible,
+#ark-info .ark-ip-tab:focus-visible,
+#ark-info .ark-ip-sec-head:focus-visible,
+#ark-info .ark-ip-retry:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--ark-accent) 36%, transparent);
+  outline-offset: 1px;
+}
+
+/* ── 2. 滚动区 + BotHero ────────────────────────────────────────────────── */
+#ark-info .ark-ip-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-bottom: 16px;
+}
+#ark-info .ark-ip-hero {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 16px 12px;
+  min-width: 0;
+}
+#ark-info .ark-ip-avatar {
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--ark-obsidian);
+  color: var(--ark-canvas);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1;
+}
+#ark-info .ark-ip-avatar.is-empty { background: var(--ark-hover); color: var(--ark-ink-3); }
+#ark-info .ark-ip-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+#ark-info .ark-ip-hero-txt { min-width: 0; flex: 1 1 auto; }
+#ark-info .ark-ip-name {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 20px;
+  letter-spacing: -0.01em;
+  color: var(--ark-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#ark-info .ark-ip-status {
+  margin: 2px 0 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ark-ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+}
+#ark-info .ark-ip-status-txt { flex: 0 0 auto; }
+#ark-info .ark-ip-sep { flex: 0 0 auto; color: var(--ark-ink-3); }
+#ark-info .ark-ip-plat { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ark-ink-3); }
+#ark-info .ark-ip-dot {
+  flex: 0 0 6px;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--ark-ink-3);
+}
+#ark-info .ark-ip-dot.is-good { background: var(--ark-good); }
+#ark-info .ark-ip-dot.is-accent { background: var(--ark-accent); }
+#ark-info .ark-ip-dot.is-bad { background: var(--ark-bad); }
+#ark-info .ark-ip-dot.is-muted { background: var(--ark-ink-3); }
+
+/* ── 3. 分段 Tabs（bg-hover 槽 p-0.5 圆角 10 + 滑块 thumb 300ms 弹簧） ─────── */
+#ark-info .ark-ip-tabs {
+  position: relative;
+  display: flex;
+  margin: 0 16px;
+  padding: 2px;
+  border-radius: 10px;
+  background: var(--ark-hover);
+}
+#ark-info .ark-ip-thumb {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  left: 0;
+  width: 0;
+  border-radius: 8px;
+  background: var(--ark-surface);
+  box-shadow: var(--ark-shadow-bubble), var(--ark-shadow-card);
+  pointer-events: none;
+  transition: transform 0.3s var(--ark-ease), width 0.3s var(--ark-ease);
+}
+#ark-info .ark-ip-tab {
+  position: relative;
+  z-index: 1;
+  flex: 1 1 0;
+  min-width: 0;
+  height: 30px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ark-ink-2);
+  font-size: 12px;
+  line-height: 30px;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color var(--ark-dur-fast) ease;
+}
+#ark-info .ark-ip-tab:hover { color: var(--ark-ink); }
+#ark-info .ark-ip-tab[aria-selected="true"] { color: var(--ark-ink); font-weight: 500; }
+
+/* ── 4. 内容区：状态磁贴 / 分区 / 卡片 / 空态 ─────────────────────────────── */
+#ark-info .ark-ip-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  padding: 12px 12px 0;
+}
+#ark-info .ark-ip-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--ark-ink) 4%, transparent);
+}
+#ark-info .ark-ip-tile-v {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 20px;
+  color: var(--ark-ink);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#ark-info .ark-ip-tile-l {
+  font-size: 11px;
+  line-height: 15px;
+  color: var(--ark-ink-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#ark-info .ark-ip-sec { padding: 10px 12px 0; }
+#ark-info .ark-ip-sec-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  height: 28px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ark-ink-2);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--ark-dur-fast) ease;
+}
+#ark-info .ark-ip-sec-head:hover { background: var(--ark-hover); }
+#ark-info .ark-ip-sec-chev {
+  flex: 0 0 14px;
+  width: 14px;
+  height: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ark-ink-3);
+  transition: transform 0.15s ease;
+}
+#ark-info .ark-ip-sec-chev.is-open { transform: rotate(90deg); }
+#ark-info .ark-ip-sec-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#ark-info .ark-ip-sec-count {
+  flex: 0 0 auto;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--ark-hover);
+  font-size: 10.5px;
+  line-height: 16px;
+  font-weight: 500;
+  color: var(--ark-ink-3);
+  font-variant-numeric: tabular-nums;
+}
+#ark-info .ark-ip-sec-card {
+  margin-top: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--ark-hairline);
+  border-radius: 12px;
+  background: var(--ark-surface);
+  overflow: hidden;
+  color: var(--ark-ink);
+  font-size: 12.5px;
+  line-height: 18px;
+}
+#ark-info .ark-ip-sec-card[hidden] { display: none; }
+
+#ark-info .ark-ip-about-job {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ark-ink);
+}
+#ark-info .ark-ip-about-desc {
+  margin-top: 4px;
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--ark-ink-2);
+  overflow-wrap: anywhere;
+}
+
+#ark-info .ark-ip-notify-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+#ark-info .ark-ip-notify-copy { min-width: 0; }
+#ark-info .ark-ip-notify-label { font-size: 13px; line-height: 18px; color: var(--ark-ink); }
+#ark-info .ark-ip-notify-hint { margin-top: 2px; font-size: 11.5px; line-height: 16px; color: var(--ark-ink-3); }
+#ark-info .ark-ip-notify-cb {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--ark-accent);
+  cursor: pointer;
+}
+#ark-info .ark-ip-note {
+  margin-top: 6px;
+  font-size: 11.5px;
+  line-height: 16px;
+  color: var(--ark-ink-3);
+}
+#ark-info .ark-ip-note:empty { display: none; }
+#ark-info .ark-ip-note[data-kind="ok"] { color: var(--ark-good); }
+#ark-info .ark-ip-note[data-kind="bad"] { color: var(--ark-bad); }
+
+/* 记忆 / 活动列表 */
+#ark-info .ark-ip-list-card {
+  margin: 10px 12px 0;
+  padding: 4px 12px;
+  border: 1px solid var(--ark-hairline);
+  border-radius: 12px;
+  background: var(--ark-surface);
+}
+#ark-info .ark-ip-mem-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 0;
+  border-top: 1px solid var(--ark-hairline);
+}
+#ark-info .ark-ip-mem-row:first-child,
+#ark-info .ark-ip-act-row:first-child { border-top: 0; }
+#ark-info .ark-ip-mem-tag {
+  flex: 0 0 auto;
+  margin-top: 1px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--ark-hover);
+  font-size: 10.5px;
+  line-height: 16px;
+  color: var(--ark-ink-2);
+}
+#ark-info .ark-ip-mem-text {
+  min-width: 0;
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--ark-ink);
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+#ark-info .ark-ip-act-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 0;
+  border-top: 1px solid var(--ark-hairline);
+}
+#ark-info .ark-ip-act-row .ark-ip-dot { margin-top: 6px; }
+#ark-info .ark-ip-act-txt { min-width: 0; flex: 1 1 auto; }
+#ark-info .ark-ip-act-title {
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--ark-ink);
+  overflow-wrap: anywhere;
+}
+#ark-info .ark-ip-act-meta {
+  margin-top: 2px;
+  font-size: 11px;
+  line-height: 15px;
+  color: var(--ark-ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 状态：加载 / 空态（虚线卡）/ 错误态（虚线卡 + 重试） */
+#ark-info .ark-ip-loading {
+  padding: 16px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--ark-ink-3);
+}
+#ark-info .ark-ip-empty {
+  margin: 10px 12px 0;
+  padding: 18px 12px;
+  border: 1px dashed var(--ark-hairline-strong);
+  border-radius: 12px;
+  text-align: center;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--ark-ink-3);
+}
+#ark-info .ark-ip-sec-card .ark-ip-empty {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  text-align: left;
+}
+#ark-info .ark-ip-empty.is-err { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+#ark-info .ark-ip-empty-txt { color: var(--ark-ink-2); }
+#ark-info .ark-ip-retry {
+  height: 30px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ark-obsidian);
+  color: var(--ark-canvas);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: transform var(--ark-dur-fast) ease;
+}
+#ark-info .ark-ip-retry:active { transform: scale(0.96); }
+
+@media (prefers-reduced-motion: reduce) {
+  body.ark-info-open #ark-info { animation: none; }
+  #ark-info .ark-ip-thumb,
+  #ark-info .ark-ip-sec-chev,
+  #ark-info .ark-ip-close,
+  #ark-info .ark-ip-tab { transition: none; }
+}
+/* ── 第 199 轮（A6）：Hero 重命名 / 管理快捷操作 / 记忆增删 ───────────────── */
+#ark-info .ark-ip-iconbtn {
+  flex: 0 0 auto;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ark-ink-2);
+  cursor: pointer;
+  transition: background-color var(--ark-dur-fast) ease, color var(--ark-dur-fast) ease, transform var(--ark-dur-fast) ease;
+}
+#ark-info .ark-ip-iconbtn:hover { background: var(--ark-hover); color: var(--ark-ink); }
+#ark-info .ark-ip-iconbtn:active { transform: scale(0.9); }
+#ark-info .ark-ip-iconbtn:disabled { opacity: 0.4; cursor: default; }
+#ark-info .ark-ip-iconbtn:focus-visible,
+#ark-info .ark-ip-act:focus-visible,
+#ark-info .ark-ip-mem-save:focus-visible,
+#ark-info .ark-ip-mem-del:focus-visible,
+#ark-info .ark-ip-mem-layer:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--ark-accent) 36%, transparent);
+  outline-offset: 1px;
+}
+#ark-info .ark-ip-name-input {
+  width: 100%;
+  max-width: 190px;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--ark-accent);
+  border-radius: 8px;
+  background: var(--ark-surface);
+  color: var(--ark-ink);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  outline: none;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ark-accent) 12%, transparent);
+}
+#ark-info .ark-ip-hero-note { margin: -6px 16px 10px; }
+#ark-info .ark-ip-manage-hint { margin: 0 0 8px; font-size: 11.5px; line-height: 16px; color: var(--ark-ink-3); }
+#ark-info .ark-ip-manage-row { display: flex; flex-wrap: wrap; gap: 6px; }
+#ark-info .ark-ip-act {
+  height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ark-hover);
+  color: var(--ark-ink);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color var(--ark-dur-fast) ease, transform var(--ark-dur-fast) ease;
+}
+#ark-info .ark-ip-act:hover { background: var(--ark-active); }
+#ark-info .ark-ip-act:active { transform: scale(0.96); }
+#ark-info .ark-ip-act:disabled { opacity: 0.35; cursor: default; }
+#ark-info .ark-ip-mem-add { display: flex; align-items: center; gap: 6px; margin: 10px 12px 0; }
+#ark-info .ark-ip-mem-layer {
+  flex: 0 0 auto;
+  height: 32px;
+  padding: 0 6px;
+  border: 1px solid var(--ark-hairline-strong);
+  border-radius: 10px;
+  background: var(--ark-surface);
+  color: var(--ark-ink-2);
+  font-family: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+#ark-info .ark-ip-mem-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--ark-hairline-strong);
+  border-radius: 10px;
+  background: var(--ark-surface);
+  color: var(--ark-ink);
+  font-family: inherit;
+  font-size: 12.5px;
+  outline: none;
+  transition: border-color var(--ark-dur-fast) ease, box-shadow var(--ark-dur-fast) ease;
+}
+#ark-info .ark-ip-mem-input::placeholder { color: var(--ark-ink-3); }
+#ark-info .ark-ip-mem-input:focus {
+  border-color: var(--ark-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ark-accent) 12%, transparent);
+}
+#ark-info .ark-ip-mem-save {
+  flex: 0 0 auto;
+  height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ark-obsidian);
+  color: var(--ark-canvas);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: opacity var(--ark-dur-fast) ease, transform var(--ark-dur-fast) ease;
+}
+#ark-info .ark-ip-mem-save:active { transform: scale(0.96); }
+#ark-info .ark-ip-mem-save:disabled { opacity: 0.35; cursor: default; }
+#ark-info .ark-ip-mem-note { margin: 6px 12px 0; }
+#ark-info .ark-ip-mem-text { flex: 1 1 auto; }
+#ark-info .ark-ip-mem-del {
+  flex: 0 0 auto;
+  margin-left: auto;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ark-ink-3);
+  cursor: pointer;
+  transition: background-color var(--ark-dur-fast) ease, color var(--ark-dur-fast) ease, transform var(--ark-dur-fast) ease;
+}
+#ark-info .ark-ip-mem-del:hover { background: var(--ark-hover); color: var(--ark-bad); }
+#ark-info .ark-ip-mem-del:active { transform: scale(0.9); }
+#ark-info .ark-ip-mem-del:disabled { opacity: 0.4; cursor: default; }
+
+@media (prefers-reduced-motion: reduce) {
+  #ark-info .ark-ip-iconbtn,
+  #ark-info .ark-ip-act,
+  #ark-info .ark-ip-mem-save,
+  #ark-info .ark-ip-mem-del,
+  #ark-info .ark-ip-mem-input { transition: none; }
+}

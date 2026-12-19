@@ -13,6 +13,7 @@
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
+const { readUiSource } = require("./lib_ui_source");
 
 const ROOT = path.resolve(__dirname, "..");
 const { createProductSurface } = require(path.join(ROOT, "hosts/desktop/product_surface"));
@@ -81,7 +82,8 @@ function main() {
 
   /* 汇报卡是这条链的最后一公里：数据带出来源工位，渲染层必须真读它；
      三种语言的标签都齐全，长 id 有独占一行的样式。 */
-  const html = fs.readFileSync(path.join(ROOT, "hosts/desktop/index.html"), "utf8");
+  const html = /* ADR 0016 P1（第 149 轮）：三语词典外移到 i18n_dict.js，断言读 index.html + 外置词典。 */
+readUiSource(ROOT);
   const css = fs.readFileSync(path.join(ROOT, "hosts/desktop/ui_components.css"), "utf8");
   check(html.includes("e.artifact.source_workspace"), "F13 汇报卡渲染读来源工位");
   check((html.match(/roomArtifactSource:/g) || []).length === 3, "F14 来源工位标签三语齐全");
