@@ -266,7 +266,7 @@ connected ──▶ 显示 @login、仓库 owner/bitbot-space、上次同步时�
 | 阶段 | 内容 | 验收 | 文件 |
 |---|---|---|---|
 | **P0（本轮已做一半）** | 路径契约纯模块 + 门禁 + ADR/方案 | `prove_space_sync_layout` 全绿；`prove_public_site` 仍绿；`gate.js` 登记 | `hosts/shared/space_sync_layout.js`（本轮新）、`scripts/prove_space_sync_layout.js`（本轮新）、ADR 0018、本文件 |
-| **P1** 控制面最小闭环 | `cloud_control_server.js`（`/healthz`、`/v1/public-info`、`/v1/space/login`、`/v1/config` 只读、`/v1/space/status`）+ `control.env` + systemd 模板 + ECS 上 `cloudflared tunnel` → `api.ai-bot.cc` | `curl https://api.ai-bot.cc/healthz` 200 JSON；错误口令 401、20 次/分 → 429；ECS 安全组无 80/443 入站；`runtime_server.js` 行数不变 | `hosts/shared/cloud_control_server.js`、`scripts/bitbot-control.service.example`、`scripts/prove_cloud_control.js`、`docs/runtime-server-deploy.md` |
+| **P1** 控制面最小闭环 | `cloud_control_server.js`（`/healthz`、`/v1/public-info`、`/v1/space/bootstrap`、`/v1/space/login`、`/v1/config` 只读、`/v1/space/status`、`/v1/space/revoke`）+ `control.env` + systemd 模板 + ECS 上 `cloudflared tunnel` → `api.ai-bot.cc` | `curl https://api.ai-bot.cc/healthz` 200 JSON；错误口令 401、20 次/分 → 429；ECS 安全组无 80/443 入站；`runtime_server.js` 行数不变 | `hosts/shared/cloud_control_server.js`、`scripts/bitbot-control.service.example`、`scripts/prove_cloud_control.js`、`deploy/control/README.md` |
 | **P2** GitHub 同步与引导 | `space_sync_client.js`（git CLI 封装 + `mergeEvents` + 快照）+ `space.sync.connect`（PAT 校验/建仓/初始化）+ 桌面向导第 1 步 + 设置→数据仓库 + 同步状态条 | 桌面真机：连接一个私有仓 → `space.json` 与 `events/dev-x.ndjson` 上仓 → 第二台设备 pull 后看到同一会话；断开后回到仅本机模式；token 不出现在 `data/` 与 git 仓 | `hosts/shared/space_sync_client.js`、`hosts/desktop/ipc/space_sync.js`、`features/`（向导）、`i18n_dict.js`、`prove_space_sync_client.js` |
 | **P3** Web/PWA 与 Cloudflare | PWA 登录（`api.ai-bot.cc`）+ GitHub REST Git Data API 读写 + `app.ai-bot.cc` Pages（可选）+ 控制面触发通知（可选） | 手机打开 Web 入口，用同一 GitHub 仓库看到桌面刚发的消息（≤30s） | `hosts/web/*`、`site/`（如动 `prove_public_site` 另开 ADR） |
 | **P4** 增强 | GitHub App Device Flow 替换 PAT；端到端加密可选（口令派生密钥）；云任务开 sealed PAT；多成员邀请 | 按需 | — |
@@ -294,3 +294,17 @@ connected ──▶ 显示 @login、仓库 owner/bitbot-space、上次同步时�
 | 控制面被爆破 | 429 日志 | 与 runtime 同口径限速；强口令；Tunnel 不暴露源站 |
 | 误改 `bitbot.ai-bot.cc` | `prove_public_site` 红 | 部署脚本继续拒绝该域名；新子域单独走 `api.ai-bot.cc` |
 | 红线 | AH-05 / sendSync | 控制面独立模块；不碰 `runtime_server.js` / `preload.js` 的既有计数 |
+
+---
+
+## 10. 实施进展（2026-12-20 第 232 轮）
+
+| 事项 | 状态 | 证据 |
+|---|---|---|
+| Cloudflare 隧道 `bitbot-api` | ✅ 已建（id `7f9d457b-b223-467a-a221-029332d0d6f3`） | 本机 `cloudflared tunnel create bitbot-api`；凭据 `~/.cloudflared/7f9d457b-….json`（0600，不入仓） |
+| `api.ai-bot.cc` DNS | ✅ CNAME → 隧道（proxied；解析到 Cloudflare IP） | `cloudflared tunnel route dns bitbot-api api.ai-bot.cc`；`dig +short api.ai-bot.cc` → 172.67.211.15 / 104.21.45.70；当前 https 530（ECS 尚未跑 cloudflared，预期） |
+| GitHub 数据仓 | ✅ `JXzfluser/bitbot-space`（私有）已初始化 `space.json`（`space_id: space-jxzfluser`）+ `README.md` + `.gitignore` | `gh api repos/JXzfluser/bitbot-space/contents/` 列出 3 文件；`space.json` 过 `validateSpaceManifest` |
+| 控制面服务 | ✅ 代码 + 门禁已落：`hosts/shared/cloud_control_server.js`（63 断言 `prove_cloud_control` 全绿） | `node scripts/prove_cloud_control.js`；CLI 本地烟雾：`/healthz`、`/v1/public-info` 200、打印 8 位绑定码 |
+| 部署物 | ✅ `scripts/bitbot-control.service.example`、`deploy/control.env.example`、`deploy/control/cloudflared-config.yml.example`、`deploy/control/README.md` | `prove_cloud_control` CC-13 |
+| ECS 120.79.221.113 部署 | ⏸ **阻塞：SSH 未授权**（root/ubuntu/ecs-user/admin 均 `Permission denied (publickey)`）；等用户把本机 `~/.ssh/id_ed25519.pub` 加进 authorized_keys 或给 SSH 用户名+密码/端口 | 本机 `ssh -o BatchMode=yes` 探测输出 |
+| Cloudflare 面板规则（Cache bypass / WAF 限速 / SSL strict） | ⏸ 待 ECS 上线前在面板做（或提供 Zone 权限用 API 设） | `deploy/control/README.md` §5 |

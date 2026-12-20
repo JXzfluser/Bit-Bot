@@ -8483,3 +8483,53 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 3. **P2 GitHub 同步与引导**：`hosts/shared/space_sync_client.js`（git CLI + `mergeEvents` + `scanForSecrets` 写前拦 + 快照）+ `space.sync.connect`（`/user` → `/repos` → 建私有仓/初始化 `space.json` → 读回）+ 桌面首启向导第 1 步 + 设置→数据仓库 + 同步状态条（按 botark-design，先读 SKILL.md）。
 4. **P3**：PWA 登录（`api.ai-bot.cc`）+ GitHub REST Git Data API 读写 + 可选 `app.ai-bot.cc`（若动 `site/` 文案或 `bitbot.ai-bot.cc` 记录须另开 ADR 改 ADR 0015 与 `prove_public_site`）。
 5. 原 backlog 仍挂着：需求台 #57 长期 loading、聊天首屏残留 pending turn、切片 B2/C、模型 Phase 1 续、A25 Phase 1、驾驶舱 Phase 1b、内联 `<svg>` 迁 `__arkIcon`、三语化、「＋」菜单键盘导航、AH-05 既有红、`prove_gp96_progress` 缺密钥红。
+
+## 第 232 轮（2026-12-20）P1 控制面最小闭环 + Cloudflare 隧道 `bitbot-api`（api.ai-bot.cc）+ GitHub 数据仓 bitbot-space 初始化
+
+### 起点（用户三条答复）
+① 阿里云 ECS `120.79.221.113`（已备案）；② Cloudflare 本机已有配置，用本机操作；③ 已建 GitHub 仓库 `https://github.com/JXzfluser/bitbot-space`。
+
+### 1) 盘点未完成
+- 第 231 轮 backlog：P1 控制面（`cloud_control_server.js` + systemd + `api.ai-bot.cc` Tunnel）未做；P2 桌面 GitHub 同步客户端/向导未做；原 backlog 各项未动。
+- 本机核对：`~/.cloudflared/` 有 origin cert 与旧隧道凭据（`bitbot-desktop` 03519cac）；`gh` 已登录 `JXzfluser`（repo scope）；wrangler 登录态可用；`cloudflared` 原先未装（本轮 `brew install cloudflared` 2026.12.2）；`api.ai-bot.cc` 原无 DNS；`bitbot.ai-bot.cc` 现为 530（Tunnel 无活跃连接，未动它）。
+
+### 2) 需求评审（候选按 用户价值 / 证据强度 / 实现成本 / 风险 / 可验证性 排）
+| 候选 | 用户价值 | 证据强度 | 成本 | 风险 | 可验证性 | 取舍 |
+| --- | --- | --- | --- | --- | --- | --- |
+| A Cloudflare：建 `bitbot-api` 隧道 + `api.ai-bot.cc` CNAME（`www/apex` 与 `bitbot.ai-bot.cc` 不动） | 极高（用户指令"上 cloudflare 规划好"；控制面公网入口前置） | 强：`cloudflared tunnel list` 可见账号下已有 2 条隧道；`cert.pem` 可直接建隧道/改 DNS | 低（两条 CLI 命令） | 低（新子域，不碰 ADR 0015 锁定的记录） | 高（`dig` 出 Cloudflare IP；`cloudflared tunnel list` 可见） | **本轮做** |
+| B 控制面最小闭环：`hosts/shared/cloud_control_server.js`（账号/成员/设备令牌/脱敏配置/空间状态/吊销/限速）+ `prove_cloud_control` + systemd/env/cloudflared 模板 + 部署文档 | 极高（P1 核心代码，可直接部署到 ECS） | 强：ADR 0018 D2 API 表；`runtime_devices.js` 可复用 `bbd_` 令牌 | 中（~420 行 + 63 断言） | 低（独立新模块，不碰 `runtime_server.js` AH-05 红线；只绑 127.0.0.1） | 高（63 断言 + CLI 烟雾 + gate 可点名） | **本轮做** |
+| C GitHub 数据仓初始化：`space.json`（`space_id: space-jxzfluser`）+ README + .gitignore | 高（数据面落地；控制面仓库绑定的真源） | 强：用户已建私有仓；`validateSpaceManifest` 现有 | 极低 | 极低（私有空仓，只加 3 文件） | 高（`gh api contents` 可读回） | **本轮做** |
+| D ECS 部署控制面 + cloudflared | 极高（让 `api.ai-bot.cc` 真正 200） | 强：`120.79.221.113:22` 可达、sshd 在线 | 低（按 `deploy/control/README.md`） | 低 | 高 | **受阻**：root/ubuntu/ecs-user/admin 均 `Permission denied (publickey)`；等用户加本机公钥或给 SSH 凭据 |
+
+验收标准（A+B+C）：`cloudflared tunnel list` 含 `bitbot-api`；`dig +short api.ai-bot.cc` 返回 Cloudflare IP；`gh api repos/JXzfluser/bitbot-space/contents/` 列出 `space.json`/`README.md`/`.gitignore` 且 `space.json` 过 `validateSpaceManifest`；`node scripts/prove_cloud_control.js` 全绿且 `gate.js` 可点名；`prove_space_sync_layout`、`prove_public_site` 仍绿。
+
+### 3) 执行
+1. Cloudflare（本机 CLI，无需面板）：`brew install cloudflared` → `cloudflared tunnel create bitbot-api`（id `7f9d457b-b223-467a-a221-029332d0d6f3`，凭据 `~/.cloudflared/7f9d457b-….json` 0600）→ `cloudflared tunnel route dns bitbot-api api.ai-bot.cc`（Added CNAME）。`www.ai-bot.cc`/`ai-bot.cc`（Pages `bitbot-charter`）与 `bitbot.ai-bot.cc`（`bitbot-desktop` 隧道）一律未动。
+2. GitHub 数据仓：`gh api -X PUT contents/{space.json,README.md,.gitignore}` 到 `JXzfluser/bitbot-space`（默认分支 `main`，私有）。`space.json` 经 `space_sync_layout.validateSpaceManifest` 校验（schema 1、name「JXzfluser 的 BitBot 空间」、space_id `space-jxzfluser`、repo `JXzfluser/bitbot-space`、created_at）。说明：`git push` 在 90s 内未完成（走系统 git 链路挂住），改用同仓库 `gh api` 完成，等价写入。
+3. `hosts/shared/cloud_control_server.js`（新，零第三方依赖，默认 `127.0.0.1:18770`）：`createControlServer({dataDir,controlToken,port,host,repo,spaceName,corsOrigins,authFailMax…})`；存放 `space.json`/`members.json`（scrypt N=16384 salt16 hash32）/`devices.json`（复用 `runtime_devices.createDeviceStore`，只存 sha256）/`config.json`/`bootstrap.txt`（0600）。路由：`GET /healthz`、`GET /v1/public-info`、`POST /v1/space/bootstrap`（绑定码一次性、用后删档、弱口令 <10 拒、重名 409）、`POST /v1/space/login`（成员不存在也跑一次 scrypt 防枚举；正确口令不受爆破锁影响）、`GET /v1/config`（`redactConfig`：键名命中 `SECRET_KEY_RE` 一律换 `{configured:boolean}`）、`GET /v1/space/status`（设备列表无 `token_sha256`、成员无口令字段）、`POST /v1/space/revoke`（admin_only）。限速 60s/20 次→429。CORS 仅白名单 Origin。CLI 入口读 `CONTROL_TOKEN/PORT/HOST/DATA_DIR/SPACE_NAME/GITHUB_REPO/CORS_ORIGINS`，首次启动打印 8 位绑定码。
+4. `scripts/prove_cloud_control.js`（新，63 断言 CC-01..CC-13）+ `scripts/gate.js` 登记 `prove_cloud_control`。
+5. 模板与文档：`scripts/bitbot-control.service.example`（127.0.0.1:18770 + `EnvironmentFile=/etc/bitbot/control.env` + `ReadWritePaths=/opt/bitbot/control`）、`deploy/control.env.example`、`deploy/control/cloudflared-config.yml.example`（tunnel id + ingress `api.ai-bot.cc → 127.0.0.1:18770`）、`deploy/control/README.md`（ECS 最小三文件部署、systemd、cloudflared service install、bootstrap/login/revoke curl、Cloudflare 规则、回滚）。
+6. 真问题修复（首跑 prove 暴露）：① 未知路由先撞鉴权返回 401 而非 404 → 增加 `PROTECTED` 白名单，未知路径先 404；② 超大 body 在 `req.destroy()` 后客户端只见 `socket hang up` → 改为标记 failed 后继续读掉剩余字节并回 413。
+7. 文档回填：`docs/design/cloudflare-github-multidevice-plan.md` §7 P1 行与新增 §10「实施进展（第 232 轮）」（隧道 id/CNAME/仓库/控制面/阻塞）；ADR 0018 追加「实施进展」段。
+
+### 验证结果（如实记录）
+| 检查 | 结果 |
+| --- | --- |
+| `node scripts/prove_cloud_control.js` | 63 pass / 0 fail（CC-01..CC-13） |
+| `node scripts/prove_space_sync_layout.js` | 61 pass / 0 fail（回归） |
+| `node scripts/prove_public_site.js` | PASS=31 FAIL=0（ADR 0015 / `site/` 边界未动） |
+| `node scripts/gate.js prove_cloud_control` | 已登记并可被窄门点名（同脚本 63/0） |
+| `node scripts/harness_audit.js` / `check_harness.js` | 47/0、128/0 |
+| CLI 本地烟雾（临时目录 :18799） | `/healthz` → `{"ok":true,"service":"bitbot-control","version":1,"bootstrapped":false}`；`/v1/public-info` → `{"ok":true,"name":"BitBot 空间","bootstrapped":false}`；启动日志打印「首次初始化绑定码: ████（写 <dataDir>/bootstrap.txt，0600）」；已杀进程并清临时目录 |
+| Cloudflare 隧道 | `cloudflared tunnel list` 含 `bitbot-api 7f9d457b-b223-467a-a221-029332d0d6f3`；`route dns` 输出 `Added CNAME api.ai-bot.cc`；`dig +short api.ai-bot.cc` → `172.67.211.15`、`104.21.45.70`；`curl https://api.ai-bot.cc/healthz` → 530（ECS 未跑 cloudflared 前的预期态） |
+| GitHub 数据仓 | `repos/JXzfluser/bitbot-space`：`private:true`、`default_branch:"main"`；`contents/` 列出 `.gitignore`、`README.md`、`space.json` |
+| ECS SSH | `root/ubuntu/ecs-user/admin@120.79.221.113` 全部 `Permission denied (publickey,gssapi-keyex,gssapi-with-mic,password)`（22 端口可达、sshd 在线）；**部署受阻** |
+
+### 产物路径
+`hosts/shared/cloud_control_server.js`、`hosts/shared/space_sync_layout.js`（导出 `SECRET_KEY_RE`）、`scripts/prove_cloud_control.js`、`scripts/bitbot-control.service.example`、`deploy/control.env.example`、`deploy/control/cloudflared-config.yml.example`、`deploy/control/README.md`、`scripts/gate.js`、`docs/design/cloudflare-github-multidevice-plan.md`、`docs/adr/0018-github-data-plane-cloudflare-control-plane.md`、本日志、`auto-iterate-backlog.md`。外部落盘（非仓库）：`~/.cloudflared/7f9d457b-b223-467a-a221-029332d0d6f3.json`（0600）、GitHub `JXzfluser/bitbot-space` 三个初始文件。未 stage：`data/**`、`site/**`、`scripts/check_harness.js`、`scripts/north_star.js`、`scripts/review_preview.js`、`harness/reports/2026-12-19-first-run-ui-contract.json`、`.agents/`、`.ma-probe-*`。
+
+### 未完成项 / 下一轮建议
+1. **【阻塞·需用户】ECS SSH 授权**：把本机 `~/.ssh/id_ed25519.pub`（`ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIA4X83G1EwgYYffIxY4x2VSmh/kcO/gFKccK6EJEaknr zhufl02@onewo.com`）加到 ECS 的 `~/.ssh/authorized_keys`（root 或某个 sudo 用户），或告知 SSH 用户名+密码/端口；拿到后按 `deploy/control/README.md` 部署三个文件 + `control.env` + `bitbot-control.service` + `cloudflared-config`（凭据 `7f9d457b-….json`），验证 `curl https://api.ai-bot.cc/healthz` 200 并完成 `space.bootstrap`（绑定码只在 ECS `journalctl -u bitbot-control` 看，不贴聊天）。
+2. **Cloudflare 面板规则**（ECS 上线前）：`api.ai-bot.cc/*` Cache Rule → Bypass；WAF 速率限制 `/v1/space/login`、`/v1/space/bootstrap` 60s 20 次/IP；SSL/TLS Full (strict) + Always Use HTTPS；Rocket Loader 关；不加 Access。
+3. **P2 GitHub 同步与引导**：`hosts/shared/space_sync_client.js`（git CLI + `mergeEvents` + `scanForSecrets` 写前拦 + 快照）+ `space.sync.connect`（`/user` → `/repos` → 初始化/读回 `space.json` → `bind-repo`）+ 桌面首启向导第 1 步「连接 GitHub 数据仓库」+ 设置 → 数据仓库 + 同步状态条（改 UI 前先重读 `harness/skills/botark-design/SKILL.md`）。数据仓 `JXzfluser/bitbot-space` 已初始化，可直接作为首个目标仓验证。
+4. 原 backlog 未动：需求台 #57 长期 loading、聊天首屏残留 pending turn、切片 B2/C、模型 Phase 1 续、A25 Phase 1、驾驶舱 Phase 1b、内联 `<svg>` 迁 `__arkIcon`、三语化、「＋」菜单键盘导航、AH-05 既有红、`prove_gp96_progress` 缺密钥红。

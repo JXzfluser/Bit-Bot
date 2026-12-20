@@ -1,0 +1,33 @@
+# Bit Bot 控制面（账号 / 设备 / 配置；不存用户实际数据）—— systemd unit 脚手架。
+#
+# 装：
+#   sudo cp scripts/bitbot-control.service.example /etc/systemd/system/bitbot-control.service
+#   sudo install -d -m 700 /opt/bitbot/control
+#   sudo install -m 600 deploy/control.env.example /etc/bitbot/control.env   # 改掉 CONTROL_TOKEN
+#   sudo systemctl daemon-reload && sudo systemctl enable --now bitbot-control.service
+#
+# 只绑回环 127.0.0.1:18770；公网入口是 Cloudflare Tunnel（api.ai-bot.cc → 127.0.0.1:18770），
+# 不对公网开 80/443，也不需要安全组放行入站。
+# 依赖的最小文件：hosts/shared/cloud_control_server.js、runtime_devices.js、space_sync_layout.js。
+
+[Unit]
+Description=Bit Bot control plane (account + config, no user content)
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/bitbot
+Environment=CONTROL_HOST=127.0.0.1
+Environment=CONTROL_PORT=18770
+Environment=CONTROL_DATA_DIR=/opt/bitbot/control
+EnvironmentFile=-/etc/bitbot/control.env
+ExecStart=/usr/bin/env node /opt/bitbot/hosts/shared/cloud_control_server.js
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ReadWritePaths=/opt/bitbot/control
+
+[Install]
+WantedBy=multi-user.target

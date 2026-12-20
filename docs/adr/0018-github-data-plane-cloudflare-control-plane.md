@@ -139,3 +139,9 @@ inbox/<targetDeviceId>/from-<fromDeviceId>-<n>.json  # device:<from>：一次性
 2. **Cloudflare**：是否允许在本机用现有 wrangler 登录态创建新 Tunnel（`cloudflared tunnel create`）或将 zone `ai-bot.cc` 的 DNS 编辑权限给我（需要 Zone:DNS Edit 的 API Token）；或者你自己在面板按设计文档 §3 建 `api.ai-bot.cc` 的 Tunnel 路由。
 3. **GitHub**：v1 用 fine-grained PAT 先跑通可以吗？（若要 GitHub App Device Flow，需要你注册一个 GitHub App 并提供 Client ID）
 4. 默认私有仓名用 `bitbot-space` 可以吗？
+
+## 实施进展（2026-12-20 第 232 轮，已收到用户答复）
+
+- 用户提供：阿里云 ECS `120.79.221.113`（已备案）；Cloudflare 本机已有登录态/凭据；GitHub 仓库 `https://github.com/JXzfluser/bitbot-space`（私有，已确认）。
+- 已做：`cloudflared tunnel create bitbot-api` + `tunnel route dns bitbot-api api.ai-bot.cc`（隧道 id `7f9d457b-b223-467a-a221-029332d0d6f3`，CNAME 已解析到 Cloudflare）；GitHub 仓库已提交 `space.json`（`space_id: space-jxzfluser`）/`README.md`/`.gitignore`；控制面 `hosts/shared/cloud_control_server.js` + 63 条门禁 + systemd/env/cloudflared 模板 + `deploy/control/README.md`。
+- 待做 / 阻塞：ECS 上部署控制面与 cloudflared（⏸ 等 SSH 授权：把本机 `~/.ssh/id_ed25519.pub` 加到 ECS `authorized_keys`，或提供 SSH 用户名+密码/端口）；Cloudflare 面板 Cache bypass / WAF 限速 / SSL strict 规则；P2 GitHub 同步客户端与桌面引导向导。

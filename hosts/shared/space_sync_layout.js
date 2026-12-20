@@ -240,6 +240,7 @@ module.exports = {
   GITHUB_REPO_DEFAULT_NAME,
   OWNER,
   COMPACTOR,
+  SECRET_KEY_RE,
   isSafeId,
   deviceWriter,
   spaceFile,
