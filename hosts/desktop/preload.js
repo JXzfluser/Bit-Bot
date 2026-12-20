@@ -395,6 +395,15 @@ contextBridge.exposeInMainWorld("bitbot", {
     createIssue: (payload) => invoke("bitbot:github:createIssue", payload || {}),
     createPR: (payload) => invoke("bitbot:github:createPR", payload || {}),
   },
+  // 多端数据仓（ADR 0018 P2）：GitHub 私有仓同步连接面；token 只进主进程，不回渲染层。
+  space: {
+    sync: {
+      status: () => invoke("bitbot:space:sync:status"),
+      connect: (payload) => invoke("bitbot:space:sync:connect", payload || {}),
+      now: () => invoke("bitbot:space:sync:now"),
+      disconnect: () => invoke("bitbot:space:sync:disconnect"),
+    },
+  },
   // Wave M14 — Account panel (GP-74, local profile only).
   account: {
     status: () => invoke("bitbot:account:status"),

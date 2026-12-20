@@ -324,3 +324,17 @@ connected ──▶ 显示 @login、仓库 owner/bitbot-space、上次同步时�
 | `space.bootstrap` | ⏸ 等用户设 ≥10 位口令（绑定码在服务器 `/opt/bitbot/control/bootstrap.txt` 0600 与 `journalctl -u bitbot-control`，不贴聊天） | `/v1/public-info` 仍 `bootstrapped:false` |
 | Cloudflare 面板规则 | ⏸ 需面板操作或 Zone API Token（Cache bypass / WAF 限速 / SSL strict / Rocket Loader 关） | `deploy/control/README.md` §5 |
 | 容量风险 | ⚠ 2 GiB 内存 available ≈ 270 MB、根分区 89%（≈4.2 GB 空闲），同机已有多套服务；控制面 ~35 MB 可接受，不宜再加重型组件 | `free -m`、`df -h /` |
+
+---
+
+## 12. 实施进展（2026-12-20 第 234 轮）
+
+| 事项 | 状态 | 证据 |
+|---|---|---|
+| `space.bootstrap`（随机口令建 owner） | ✅ 已完成：owner `zfl` / 设备「桌面 · MacBook」；`/v1/public-info` → `bootstrapped:true`；凭据落本机 `~/.bitbot/space-owner.json`（0600，口令与 `bbd_` 令牌不入仓、不入聊天）；服务器 `bootstrap.txt` 已自动删除 | `curl https://api.ai-bot.cc/v1/public-info` → `{"ok":true,"name":"zfl 的空间","bootstrapped":true}` |
+| 同步客户端 `hosts/shared/space_sync_client.js` | ✅ 新增：`createSyncClient({dir, deviceId, role, remoteUrl, token})` = clone / fetch / pull --rebase / 追加 `events/<self>.ndjson`（lamport/seq 自增）/ 快照（epoch 不可变）/ meta（仅 owner）/ 收件箱（一次性）/ `readSession` 走 `mergeEvents` 全序并可按 `upto_lamport` 折叠；写前 `scanForSecrets`；push 被拒 → `pull --rebase` 重试一次，再失败中止 rebase 并报 `push_rejected` + conflict；`classifyGitError` 把网络/鉴权/冲突翻人话；token 只进 `GIT_CONFIG_*` 环境变量，不进 remote URL / `.git/config`；stderr 脱敏 | `node scripts/prove_space_sync_client.js` 69/0（SCL-01..SCL-11，含本机裸仓两设备回环） |
+| `connectGithub({token, owner, repo})` | ✅ `/user` → `/repos/<o>/<r>`（404 → 建私有仓 `bitbot-space`）→ `contents/space.json`（404 → PUT 初始化，读回 `validateSpaceManifest`）；错误人话：`token_invalid` / `forbidden` / `no_write` / `network` / `manifest_invalid` / `repo_create_failed` / `token_missing` | SCL-09 假 fetch 覆盖 9 种结果；真仓只读验证（本机 `gh` 令牌）：`connected`，`manifest.space_id = space-jxzfluser` |
+| 桌面 IPC `hosts/desktop/ipc/space_sync.js` + `preload.js` | ✅ 四通道：`bitbot:space:sync:{status,connect,now,disconnect}`；`preload` 暴露 `bitbot.space.sync.*`；本地仓 `<userData>/space-repo`，状态/令牌在 `<userData>/space-sync/`（`token.enc` 用 `safeStorage`，0600；不支持时退 `token.plain` 0600 并标 `encrypted:false`，不假装加密）；未连接如实 `mode:"local-only"` | SCL-11 假 ipcMain 冒烟：四通道注册、未连接 status/now 诚实、空令牌拒连、disconnect 回仅本机 |
+| 门禁 | ✅ `scripts/gate.js` 登记 `prove_space_sync_client`；`prove_cloud_control` 63/0、`prove_space_sync_layout` 61/0、`prove_runtime_parity` 15/0、`check_harness` 128/0、`harness_audit` 47/0 | 本轮实跑输出 |
+| 真机写入验收（本机网络） | ⚠ 部分受阻：`api.github.com` 可达（`connectGithub` 成功），但本机直连 `github.com:443` 超时（`git ls-remote` 75s `Failed to connect`），本机做不了 git fetch/push 真机回环；需网络/代理可用时或换第二台设备复验 | 本机 `git ls-remote https://github.com/JXzfluser/bitbot-space.git` 超时；`connectGithub` 真仓只读 OK |
+| 待做（第 235 轮） | ⏸ ① 桌面 UI：首启向导第 1 步「连接 GitHub 数据仓库」（PAT 粘贴 → 连接 → 成功/错误态）+ 设置 → 数据仓库（连接状态/立即同步/断开）+ 同步状态条 + `i18n_dict.js` 三语文案（改 UI 前先重读 `harness/skills/botark-design/SKILL.md`，走 `audit_style.js`）；② 控制面 `POST /v1/space/bind-repo`、`POST /v1/space/invite|redeem`、`POST /v1/config`；③ Cloudflare 面板规则（Zone Token 或用户面板） | 设计文档 §5 / §7 P2 |

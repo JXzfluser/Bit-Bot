@@ -154,3 +154,11 @@ inbox/<targetDeviceId>/from-<fromDeviceId>-<n>.json  # device:<from>：一次性
 - 公网验收：`https://api.ai-bot.cc/healthz` → 200 `{"ok":true,"service":"bitbot-control","version":1,…,"bootstrapped":false}`；`/v1/public-info` → 200；`/v1/config`、`/v1/space/status` 无令牌 → 401；`POST /v1/space/login` 未知成员 → 401 `invalid_credentials`；未知路由 → 404。`www.ai-bot.cc`/`ai-bot.cc` 仍 200；`bitbot.ai-bot.cc` 仍 530（未动，ADR 0015 锁定）。
 - 待办：`space.bootstrap`（等用户设 ≥10 位口令；绑定码在服务器 `/opt/bitbot/control/bootstrap.txt` 0600，不贴聊天）；Cloudflare 面板三条规则（Cache bypass / WAF 限速 / SSL strict）；P2 GitHub 同步客户端与桌面引导向导。
 - 容量风险：2 GiB 内存 available ≈ 270 MB、根分区 89%，同机还跑 nginx/aihot/paperclip/postgres/mongo/omniroute 等；控制面仅 ~35 MB，可共存，但不宜再加重型服务。
+
+## 实施进展（2026-12-20 第 234 轮，P2 数据面客户端 + 桌面 IPC 落地）
+
+- `space.bootstrap`：随机 28 位口令建 owner `zfl` 与设备「桌面 · MacBook」；`/v1/public-info` 返回 `bootstrapped:true`；凭据在本机 `~/.bitbot/space-owner.json`（0600，不入仓、不入聊天），服务器 `bootstrap.txt` 已自动删除。
+- `hosts/shared/space_sync_client.js`（新）：本机 `git` CLI 封装（clone/fetch/pull --rebase/commit/push，`execFile` 不经 shell）+ `space_sync_layout` 契约读写（设备片段追加、快照/meta 仅 owner、收件箱一次性）+ `mergeEvents` 全序合并 + 写前 `scanForSecrets` + 冲突不覆盖（rebase 失败即中止并标 conflict）+ `connectGithub`（fine-grained PAT `/user`→`/repos`→缺仓建私有仓→缺 `space.json` 初始化→读回校验）。token 只进一次性 `GIT_CONFIG_*` 环境变量，不进 remote URL / `.git/config` / 日志。
+- 桌面：`hosts/desktop/ipc/space_sync.js` 四通道（`bitbot:space:sync:{status,connect,now,disconnect}`），`preload.js` 暴露 `bitbot.space.sync.*`；本地仓 `<userData>/space-repo`，状态/令牌在 `<userData>/space-sync/`（`safeStorage` 加密 0600，不支持加密时明示降级）；未连接如实显示 `local-only`。
+- 门禁：`scripts/prove_space_sync_client.js` 69/0（含本机裸仓两设备回环：克隆/追加/合并/快照/写者边界/收件箱/推送冲突/connectGithub 九态/IPC 冒烟），已登记 `gate.js`；关联门禁 `prove_cloud_control` 63/0、`prove_space_sync_layout` 61/0。
+- 未完成：桌面向导/设置页 UI 与三语文案（第 235 轮）；控制面 `bind-repo`/`invite`/`redeem`/`POST /v1/config`；本机直连 `github.com:443` 超时，真机 git 写入验收待网络可用或第二台设备。

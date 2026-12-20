@@ -8598,3 +8598,52 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 - 清理后：`df -h /` **70%（12G 空闲，+7.8G）**；`free -m` available **364 MB**（free 270 MB）；journal 192M；swap 2474 MB 已用（3G 总）。`bitbot-control`、`cloudflared` 仍 active，`https://api.ai-bot.cc/healthz` 200。
 - 未动（有意保留）：`/root/.cache/ms-playwright` 1.2G（被 `/root/.copaw` Python playwright 引用）、`pnpm/store` 1.4G（被项目引用）、`/tmp/swapfile`+`/swap2`（在用 swap）、/boot 旧内核（当前运行的是 19.1）、hermes/paperclip/akx 数据与 node_modules、/var/lib/{pgsql-17,mongo}。
 - 内存占用 TOP（PSS）：omniroute ≈ 238 MB、streamlit ≈ 209 MB、hermes dashboard ≈ 169 MB、opencode serve ≈ 166 MB、postgres 多进程合计 ≈ 200 MB；如需再腾内存需停用长期运行的服务（未擅自停）。
+
+## 第 234 轮（2026-12-20）P2 数据面：随随机口令完成 `space.bootstrap` → GitHub 同步客户端 + 桌面 IPC 链路落地
+
+### 起点（用户一句话）
+"继续下一项 按最优方案推进，口令可以先随机去生成" —— 主线是 P2（GitHub 私有仓数据面同步 + 桌面 `space.sync.connect`）；PAT vs GitHub App 未拍板，按默认 fine-grained PAT 走。
+
+### 1) 盘点未完成
+- 第 233 轮遗留：`space.bootstrap`（等设口令）、P2 GitHub 同步客户端 + 桌面引导、控制面 `bind-repo`/`invite`/`redeem`/`POST /v1/config`、Cloudflare 面板规则、真机 git 回环验收。
+- 已有基础：`space_sync_layout.js`（路径/写者/不可变/合并/秘密扫描，61/0）、`cloud_control_server.js`（63/0，已上线 `api.ai-bot.cc`）、私有仓 `JXzfluser/bitbot-space` 已初始化 `space.json`。
+
+### 2) 需求评审（按 用户价值 / 证据强度 / 实现成本 / 风险 / 可验证性 排）
+| 候选 | 用户价值 | 证据强度 | 成本 | 风险 | 可验证性 | 取舍 |
+| --- | --- | --- | --- | --- | --- | --- |
+| A `space.bootstrap` 随机口令建 owner（用户本轮明确授权随机生成） | 高（控制面账号闭环） | 强：`/v1/public-info bootstrapped:false`、服务器 `bootstrap.txt` 0600 | 极低 | 中：凭据只落本机 0600，不进仓库/聊天 | 高：`/v1/public-info` → `bootstrapped:true` | **本轮做** |
+| B `space_sync_client.js`（git CLI + layout 契约 + 秘密拦截 + connectGithub） | 极高（P2 核心：多端共享对话数据的数据面引擎） | 强：设计文档 §4/§5 规格齐；layout 契约已测 | 中 | 中：token 泄露面 → 只进 env、不进 remote URL、stderr 脱敏；冲突 → 不 force、rebase 失败即中止 | 极高：本机裸仓两设备回环 + 假 fetch 九态全可测 | **本轮做** |
+| C 桌面 IPC `space_sync.js` + `preload` 暴露面 | 高（渲染层/向导接得上的前提） | 强：`ipc/index.js` 自动装配约定、ctx 字段现成 | 低 | 中：token 落盘 → `safeStorage` 0600，降级明示 | 高：假 ipcMain 冒烟 | **本轮做** |
+| D 桌面向导/设置 UI + 三语 | 高（用户可见入口） | 中：需先按 botark-design 重读 SKILL | 中高 | 中：UI 合同/三语契约 | 中（需 CDP/verify_ui） | **下轮**（引擎先稳，UI 再接） |
+| E 控制面 `bind-repo`/`invite`/`redeem`/`POST /v1/config` | 中（多成员/远端配置） | 中：设计文档 §3.2 有规划 | 中 | 低 | 高（门禁） | 下轮（依赖 B 跑通真机写入） |
+
+验收标准（A+B+C）：`/v1/public-info` `bootstrapped:true` 且凭据在本机 0600；`prove_space_sync_client` 覆盖克隆/追加/跨端合并一致/秘密拦截/快照不可变/写者边界/收件箱一次性/push 冲突两份场景/connectGithub 九态/IPC 冒烟；token 不进 `.git/config` 与 `data/`；未连接如实 `local-only`。
+
+### 3) 执行
+1. `space.bootstrap`：服务器读 `/opt/bitbot/control/bootstrap.txt` 8 位绑定码（不打印）；本机 `openssl rand` 生成 28 位口令；`POST https://api.ai-bot.cc/v1/space/bootstrap`（`name:"zfl"`、设备「桌面 · MacBook」）→ `ok:true` 返回 `bbd_` 设备令牌；写 `~/.bitbot/space-owner.json`（0600）；`/v1/public-info` → `{"ok":true,"name":"zfl 的空间","bootstrapped":true}`；服务器 `bootstrap.txt` 已自动删除。
+2. `hosts/shared/space_sync_client.js`：`defaultGitRunner`（`execFile` 不经 shell、`GIT_TERMINAL_PROMPT=0`、60s 超时）；`authEnv(token)`（`GIT_CONFIG_COUNT=1` + `http.https://github.com/.extraheader` basic，token 不进 argv/URL）；`sanitizeGitError`；`createSyncClient`（`ensureRepo/pull/readSession/listSessions/appendEvents/writeSessionMeta/writeSnapshot/enqueueInbox/commitPush/status`）；`classifyGitError` + 各失败带人话 `message`；`connectGithub`（`/user`→`/repos`→404 建私有仓→`contents/space.json` 404 则 PUT 初始化→`validateSpaceManifest`）。
+   - 途中修复：`inboxCommand` 参数顺序写反（应为 `(target, from, seq)`）→ 按 layout 签名改正；空仓 PUT `space.json` 不带 `branch`（按 `size>0` 判断）；bootstrap 后若首拉失败仍如实返回 `pull` 详情。
+3. `hosts/desktop/ipc/space_sync.js`：四通道；状态/令牌在 `<userData>/space-sync/`（`token.enc` 走 `safeStorage`，0600；无加密能力退 `token.plain` + `encrypted:false`）；本地仓 `<userData>/space-repo`；`connect` = `connectGithub` → 存配置 → `pull()`；`now` = `pull()`；`disconnect` 清 token 与 state；未连接 `mode:"local-only"`。
+4. `hosts/desktop/preload.js`：`github` 块后新增 `space.sync.{status,connect,now,disconnect}`。
+5. `scripts/prove_space_sync_client.js`：69 条断言（SCL-01..SCL-11），用 `mkdtemp` + `git init --bare` 裸仓做两设备 A/B 回环；SCL-08 覆盖「远端抢跑 → pull --rebase 自动重试成功」与「同文件外部改写 → push_rejected + conflict=true 且 rebase 已中止」；SCL-09 假 fetch 覆盖 9 种结果；SCL-11 假 `ipcMain` 冒烟四通道。`scripts/gate.js` 登记 `prove_space_sync_client`。
+6. 真实仓只读验证（本机 `gh auth token`，不回显）：`connectGithub({owner:"JXzfluser", repo:"bitbot-space"})` → `ok:true, code:"connected", initialized:false, manifest.space_id:"space-jxzfluser"`；克隆到临时目录成功且 `.git/config` 中不含 token；随后 `git fetch origin main` 60s 超时，手工 `git ls-remote https://github.com/JXzfluser/bitbot-space.git` 75s `Failed to connect to github.com port 443` → 本机当前直连 `github.com:443` 不通（`api.github.com` 可达），真机 git 写入验收受阻，如实记录，不伪造成功。
+7. 文档回填：设计文档 §12、ADR 0018 实施进展（第 234 轮）、本日志、backlog 第 234 done + 第 235 候选。
+
+### 验证结果（如实记录）
+| 检查 | 结果 |
+| --- | --- |
+| `node scripts/prove_space_sync_client.js` | **69 pass, 0 fail** |
+| `node scripts/gate.js prove_space_sync_client` / `prove_cloud_control` / `prove_space_sync_layout` | 69/0、63/0、61/0 |
+| `prove_runtime_parity` / `check_harness` / `harness_audit` | 15/0、128/0、47/0 |
+| `node --check preload.js / ipc/space_sync.js / space_sync_client.js` | 通过 |
+| 真仓 `connectGithub`（只读） | `ok:true, code:"connected", fullName:"JXzfluser/bitbot-space", manifest.space_id:"space-jxzfluser"` |
+| 真仓 `git clone`（带 authEnv） | 成功（临时目录，已删）；`.git/config` 中 `token_in_git_config: false`；remote 为纯 `https://github.com/JXzfluser/bitbot-space.git` |
+| 真仓 `git fetch origin main` / `git ls-remote` | ❌ 超时（`Failed to connect to github.com port 443`，本机网络层问题，非代码失败） |
+| `https://api.ai-bot.cc/v1/public-info` | `{"ok":true,"name":"zfl 的空间","bootstrapped":true}` |
+
+### 未完成项 / 下一轮建议
+1. **【主线 · 第 235 轮】桌面 UI 接入**：首启向导第 1 步「连接 GitHub 数据仓库」（PAT 粘贴 → 调 `bitbot.space.sync.connect` → 成功/错误人话态；提示 fine-grained 令牌权限：Contents Read and write、Administration 或先手建私有仓）+ 设置 → 数据仓库（状态/立即同步/断开）+ 同步状态条；三语文案进 `i18n_dict.js`；改 UI 前先重读 `harness/skills/botark-design/SKILL.md`，交付前跑 `audit_style.js` 与 checklist。
+2. **控制面补路由**：`POST /v1/space/bind-repo`（owner 设备绑定仓库名）、`POST /v1/space/invite|redeem`、`POST /v1/config`（白名单字段），同步补 `prove_cloud_control` 断言并部署到服务器。
+3. **真机写入验收**：网络/代理可用时（或第二台设备）走一遍 `connect` → 写入 `sessions/<id>/events/<dev>.ndjson` + `space.json` 上仓 → 第二台 pull 看到同一会话 → 断开回仅本机。
+4. **【需用户/可选】** Cloudflare 面板规则（Cache bypass / WAF 限速 / SSL strict / Rocket Loader 关；或给 Zone API Token）；SWAS 控制台命令 `c-sz076m5hi87jz7k` 可删除。
+5. 原 backlog 未动：需求台 #57 长期 loading、聊天首屏残留 pending turn、切片 B2/C、模型 Phase 1 续、A25 Phase 1、驾驶舱 Phase 1b、内联 `<svg>` 迁 `__arkIcon`、三语化、「＋」菜单键盘导航、AH-05 既有红、`prove_gp96_progress` 缺密钥红。
