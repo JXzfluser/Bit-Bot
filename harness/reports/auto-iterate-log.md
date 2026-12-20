@@ -8256,3 +8256,45 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 1）本地 Agent Phase 1：新建 Bot 对话框「引擎」段控（内置 BitBot / Claude Code / Pi / Codex / OpenCode，已装绿点未装灰+安装提示）+ 工作目录 + 权限三档 + 模型来源；先单聊 + fake CLI 确定性门禁。
 2）模型 Phase 1 续：模型池本机来源标 + 一键设为当前/备用；Magpie 运行态真机接入；WorkBuddy/豆包官方通道调研。
 3）输入条「＋」菜单键盘导航 + Esc 收回焦点；A25 Phase 1 对象托盘/过程折叠；驾驶舱 Phase 1b。
+
+## 第 225 轮（2026-12-20）本地 Agent Phase 1 切片 A：Bot 规格纯模块 + 确定性门禁
+
+> 本轮 01:11–08:46 期间本地 Mac 多次离线/沙箱不可用，评审与两个新文件落盘后中断；Mac 恢复后先核对磁盘现状再续跑闭环（跑测 → 登记 gate → 全套门禁 → 文档 → 边界提交）。
+
+### 目标与评审
+- 承接第 224 轮 Phase 0（四引擎探测 ready）。候选（用户价值 / 证据强度 / 实现成本 / 风险 / 可验证性）：① 本地 Agent Phase 1 数据模型切片（本轮选定）；② 模型 Phase 1 续（本机 provider 来源标 + 一键设当前/备用、Magpie 运行态）；③ 输入条「＋」菜单键盘导航。选①：Phase 1 选引擎与 runner 的前置底座；证据强（设计文档 §10.3 + 224 轮探测模块已就位）；成本低风险低（纯函数，不碰 `app_main.js`/`product_surface.js`/`host_ffi.js`/`runtime_server.js`，不新增 IPC、不 spawn）；可验证性高（确定性 fixture 门禁）。②③留后续。
+- 验收标准：`normalizeSpec`/`botSpec`/`isLocalAgentBot`/`validateLocalAgentBot` 四函数按白名单归一与校验（非法枚举回落默认、非法 engine 不静默改写、`model` 仅 `model` 来源保留、旧记录按 host）；`ENGINE_IDS` 与探测模块 `ENGINES` 对齐；LAB-01..07 全绿并登记 gate；既有门禁不新增红。
+
+### 实现要点
+- `hosts/shared/local_agent_bot.js`（新）：常量 `KIND_HOST`/`KIND_LOCAL_AGENT`/`ENGINE_IDS`（`probe.ENGINES.map(e => e.id)`）/`PERMISSIONS`（plan 只读方案 / workspace 可改本仓·默认 / ask 每步都问）/`PERMISSION_IDS`/`DEFAULT_PERMISSION`/`MODEL_SOURCES`（project 跟随项目模型·默认 / follow Agent 本机配置·额度 / model 指定模型）/`MODEL_SOURCE_IDS`/`DEFAULT_MODEL_SOURCE`；函数 `normalizeSpec`/`botSpec`/`isLocalAgentBot`/`validateLocalAgentBot`。纯数据纯函数，仅 `require("./local_agents_probe")`；不写盘、不联网、不 spawn、不依赖 Electron。
+- `scripts/prove_local_agent_bot.js`（新）：LAB-01 枚举对齐 / LAB-02 host 记录回落 / LAB-03 最小外援记录 / LAB-04 白名单归一 + 非法枚举回落 + 非法 engine 不静默改写 / LAB-05 模型来源三档 / LAB-06 空输入与非对象 / LAB-07 纯模块边界；32 断言。
+- `scripts/gate.js`：`GATES` 登记 `prove_local_agent_bot: "prove_local_agent_bot.js"`（紧跟 `prove_local_agents`）。
+- 未接线 `product_surface.js` 的 `botsCreate`/`loadBots`（避开 AH-05 巨型文件增长）；`bots.json` 容错字段落盘接线与新建 Bot 对话框「引擎」段控留后续切片。
+
+### 验证结果（如实记录）
+| 检查 | 结果 |
+| --- | --- |
+| `node scripts/prove_local_agent_bot.js`（与 `gate.js prove_local_agent_bot`） | 32 pass, 0 fail |
+| `prove_local_agents.js` | 47 pass, 0 fail |
+| `prove_copy_contract.js` | PASS=16 FAIL=0 |
+| `prove_runtime_parity.js` | PASS=15 FAIL=0 |
+| `prove_view_coord.js` | 92 pass, 0 fail |
+| `prove_desktop_start.js` | PASS=12 FAIL=0 |
+| `prove_app_identity.js` | PASS=36 FAIL=0 |
+| `harness_audit.js` | PASS=47 FAIL=0 |
+| `check_harness.js` | PASS=128 FAIL=0 |
+| `prove_architecture_health.js` | PASS=22 FAIL=1（AH-05 既有基线红：`runtime_server.js` 4479 > 4437、`app_main.js` 25990 > 25932；本轮 diff 未触碰这两个文件） |
+| `moon test` | 460/460 通过 |
+
+### 产物路径
+`hosts/shared/local_agent_bot.js`（新）、`scripts/prove_local_agent_bot.js`（新）、`scripts/gate.js`、设计文档 §10.3、本日志、`auto-iterate-backlog.md`。
+
+### 未完成项
+- Phase 1 后续：新建 Bot 对话框「引擎」段控（内置 BitBot / Claude Code / Pi / Codex / OpenCode，已装绿点/未装灰+安装提示）+ 工作目录 + 权限三档 + 模型来源；`bots.json` 容错新增 `kind:"local_agent"`、`engine`、`cwd`、`permission`、`modelSource`、`model`；宿主 `hosts/shared/local_agent/`（runner 非交互 spawn、事件归一化 → 正文/过程折叠/文件变更卡/审批卡；adapters；model_bridge 注入项目模型；临时配置隔离结束清理）；先单聊 + fake CLI 确定性门禁。设计口径以设计文档 §10.3 为准。
+- 待拍板三项：① 默认权限档（建议 `workspace`）；② 是否开放 `follow` 跟随 Agent 本机配置/额度模式（建议开放）；③ Phase 1 先接哪几个引擎（建议 Pi/Codex/OpenCode 直连项目模型，Claude 走临时 settings / 协议桥）。
+- 历史遗留 backlog 未动：模型 Phase 1 续；A25 Phase 1 `.ark-tray` + `.ark-worklog`；驾驶舱 Phase 1b；余下 feature 内联 `<svg>` 迁 `window.__arkIcon`；需求状态/动作文案三语化；输入条「＋」菜单键盘导航；AH-05 既有基线红；`prove_gp96_progress` 缺密钥红。
+
+### 下一轮建议
+1）本地 Agent Phase 1 切片 B：宿主 `hosts/shared/local_agent/`（runner + 事件归一化 + `model_bridge`）+ fake CLI 确定性门禁，先单聊最小闭环（不新增同步 IPC、不碰巨型文件）。
+2）本地 Agent Phase 1 切片 C：新建 Bot 对话框「引擎」段控 + `bots.json` 容错字段（`botsCreate` 接线放独立模块，避开 `product_surface.js` 增长）。
+3）模型 Phase 1 续 / 输入条「＋」菜单键盘导航 / A25 Phase 1 / 驾驶舱 Phase 1b。
