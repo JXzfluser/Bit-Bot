@@ -10193,3 +10193,10 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 2. app_main 侧 `modelProviderRow / modelFillSelect / modelActiveModel / modelSourceLabel / modelStatusBadge` + `C.legacyRow` 已成死代码：下轮可删并同步下调 AH-05 基线（`app_main.js` 25990→更低）。
 3. AIHOT 顺延：摘要句「已在选题池 k 条 / 未入池 n 条」计数；摘要块「把未入池最热几条加入选题池」。
 4. 保留：未 push 提交、安装版真机复验、GitHub Releases 更新包、隧道保活。
+
+### 补充（20:31 · 用户反馈「模型中心看着没变化」排查与修复）
+
+- 根因：不是代码没改，是**跑的 App 是旧拷贝**。用户点开的 `~/Applications/Bit Bot.app` 是 14:11 打出的实拷贝（`Resources/app.asar` 里 `model_center.js` 1303 行、旧 CSS 133 条全局 `.mc-*`、零个新五页签键），而第 266 轮代码 20:17–20:25 才落地；`~/Applications` 不是软链到 `build/dev-app` 的活代码。
+- 修复：`BITBOT_PACK_TARGET=dir bash scripts/pack-desktop.sh` EXIT 0（asar 10.4MB，含五页签 5 个新标记）→ 旧包移 `~/.Trash/Bit Bot.app.old-20261220-1411` → `ditto dist/mac-arm64/Bit Bot.app ~/Applications/Bit Bot.app` → 调试端口 9334 启安装版 CDP 复核：五页签 `选用/供应商/路由/网关/用量` 在屏、`#model-modal` display=flex、`pageerror 0`、截图 `artifacts/model-center-v2/266-installed-dom.png` → 关调试实例后正常重启（无调试端口）。
+- 另：隔离数据副本真窗口走查五页签全部出内容（供应商 10 家 / 路由三组卡+13 成员 / 网关三段 / 用量 DeepSeek ¥38.84），截图 `artifacts/model-center-v2/266-{models,providers,routing,gateway,usage}.png`、`pageerror 0`。
+- 教训：**UI 改完要重新打包并覆盖安装 `~/Applications/Bit Bot.app`**（或换回 `link_dev_app.sh` 软链活代码），否则用户看到的是旧拷贝；已写入 experience `bitbot-model-center-magpie-five-tabs.md`。
