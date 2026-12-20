@@ -8943,3 +8943,32 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 3. 【可选/需用户】Cloudflare 面板规则（Cache Bypass / WAF 限速 / SSL Full strict / Rocket Loader 关；需 Zone Token 或用户手工点）。
 4. 状态条语义：数据仓库未连时即便控制面已登录也显示「仅本机模式」——可评估已登录控制面时补账号态（如「已登录 · zfl · 未连仓库」）。
 5. 原 backlog 未动：需求台 #57 长期 loading、聊天首屏残留 pending turn、切片 B2/C、模型 Phase 1 续、A25 Phase 1、驾驶舱 Phase 1b、内联 `<svg>` 迁 `__arkIcon`、三语化、「＋」菜单键盘导航、AH-05 既有红、`prove_gp96_progress` 缺密钥红。
+
+
+## 第 241 轮（2026-12-20）对话数据 ⇄ GitHub 共享空间：双向同步落地（用户目标直连）
+
+### 一、盘点与需求评审（产品经理视角）
+- 用户原话目标：「手机端和 PC 可以在账号下共享数据，每一个 bot 的对话数据都可以放到 GitHub 空间来」；上一轮走查后用户反馈「没看懂，我目的就是…」。按用户目标重排优先级：账号体系（登录/邀请/成员/退出）已闭环，但**对话数据从未真正写进 GitHub 仓库**——`sync:now` 只做 git pull，本机会话和仓库之间没有桥。这是「能不能共享」的唯一硬缺口。
+- 候选：① 对话 ⇄ 仓库双向同步（价值最高、证据强：现状零接通；成本中；风险低：只追加事件 + 消息 id 去重；可验证：两设备回环 + 真 IPC）；② 手机端读取页面（仓库数据面未接通前做页面无数据可读）；③ owner 设备吊销（价值中，与用户当前目标无关）；④ Cloudflare 面板规则（等授权）。选 ①。
+
+### 二、本轮做了什么
+1. `hosts/shared/space_conversation_bridge.js`（新，纯函数）：`fromEvents` / `planPush` / `mergeIntoLocal`。每个会话 = 仓库 `sessions/<sessionId>/events/<deviceId>.ndjson`；事件 `session.created`（标题/创建时间/`bot_id`）、`session.title`、`message.added`（`id/role/text/at/ord`）。不写 meta.json（仅 owner 可写），成员设备也能正常贡献对话；标题按首字母/改名事件重建。
+2. `hosts/desktop/sessions.js`：`mergeRemote(incoming)`（按会话 id、消息按 id 只补缺、本地非默认标题优先、本地无则沿用仓库会话 id 新建、`ord` 保序）；`subscribe(fn)`（落盘通知，通知失败不影响保存）。
+3. `hosts/desktop/ipc/space_sync.js`：`sync:now` → `syncConversations()`：pull → 推送本机缺的事件 → 拉取仓库全部会话合并回本机 → 广播 `bitbot:sessions-changed`；返回 `pushedSessions/pushedMessages/mergedSessions/mergedMessages/failed`。自动触发：会话落盘去抖 4s、每 60s 兜底拉、connect 后立即触发；`syncing` 防重入；未连接不做任何事。修 `statusPayload`：用 `st.connected || st.cloned` 判连接（旧实现刚连上/重启后永远谎报「仅本机模式」）。
+4. `hosts/desktop/features/space_sync.js` + `i18n_dict.js`：立即同步成功提示「已同步：上传 {up} 条，收到 {down} 条」；`spaceSyncBusy`；三语；`index.html` `20261225b`。
+5. `scripts/prove_space_conversation_sync.js`（新，50 条）+ `gate.js` 登记。
+
+### 三、验证结果（如实记录）
+| 检查 | 结果 |
+| --- | --- |
+| `prove_space_conversation_sync` | **50 pass, 0 fail**（纯映射 26 + 会话存储 mergeRemote/subscribe 8 + 真 IPC 双设备裸仓回环 14 + 静态 2） |
+| 回环关键断言 | A 对话 2 条 → sync 上传 1 会话 2 条，裸仓出现 `sessions/<id>/events/dev-a.ndjson` 与提交 `events: sess-…`；B(member) sync 收到同 id 会话、同标题、问答顺序正确；B 回复 → 只传 1 条；A sync 收到 1 条，本地 3 条；再同步幂等无新提交；未配置设备如实 local-only |
+| 回归 | `prove_space_sync_ui` 65/0、`prove_space_control_client` 60/0、`prove_space_sync_client` 69/0、`prove_space_sync_layout` 61/0、`prove_cloud_control` 111/0、`prove_copy_contract` 16/0、`check_harness` 128/0、`harness_audit` 47/0 |
+| `audit_style` / `verify_ui` | 0 违规 / 4/4（⚠ AH-05 既有基线红未触碰） |
+| 真机走查重跑 | `walk_space_account_ui.mjs` WALK PASS（三态 + 退出账号 + 成员） |
+| 真机 GitHub 写入 | 未做（本机 `github.com:443` 超时；需网络/代理或第二台设备） |
+
+### 四、未完成项 / 下一轮建议
+1. **【主线 · 第 242 轮】真机 GitHub 写入验收 + 手机端可读**：网络可用时用真实 `JXzfluser/bitbot-space` 走 A→仓→B；同时出一个手机可打开的只读页面（通过控制面代取仓库内容，避免把 GitHub PAT 放到手机上）。⚠ 需评估：手机侧鉴权用账号令牌（`bbd_`）+ 控制面新增 `GET /v1/space/conversations`（服务端持 GitHub token 或桌面推送快照），还是手机直接读仓库。
+2. 首轮全量上仓量级评估（当前本机 4 个会话、文字消息为小数据；图片/产物仍只在本地，后续决定是否放进 artifacts/）。
+3. 旧 backlog：owner 侧设备吊销、Cloudflare 面板规则（需授权）、需求台 #57、pending turn、切片 B2/C、模型 Phase 1 续、A25 Phase 1、驾驶舱 Phase 1b、内联 `<svg>` 迁 `__arkIcon`、三语化、「＋」菜单键盘导航、AH-05 既有红、`prove_gp96_progress` 缺密钥红。

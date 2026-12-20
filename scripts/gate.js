@@ -83,6 +83,8 @@ const GATES = {
   prove_space_sync_ui: "prove_space_sync_ui.js",
   /* 第 237 轮：控制面客户端 + 桌面控制面 IPC 通道（join/invite/bindRepo，注入假控制客户端冒烟）。 */
   prove_space_control_client: "prove_space_control_client.js",
+  /* 第 241 轮（ADR 0018 P2）：对话数据 ⇄ GitHub 共享空间 —— 纯映射 + 两会话存储回环 + 双设备真 IPC 同步。 */
+  prove_space_conversation_sync: "prove_space_conversation_sync.js",
   prove_local_agent_runner: "prove_local_agent_runner.js",
   prove_pairing_code: "prove_pairing_code.mjs",
   prove_mobile_approval_client: "prove_mobile_approval_client.js",

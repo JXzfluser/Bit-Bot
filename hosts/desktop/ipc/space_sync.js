@@ -17,6 +17,7 @@ const path = require("path");
 const crypto = require("crypto");
 const clientLib = require("../../shared/space_sync_client");
 const controlClientLib = require("../../shared/space_control_client");
+const bridge = require("../../shared/space_conversation_bridge");
 
 function register(ctx) {
   const ipcMain = ctx.ipcMain;
@@ -157,11 +158,14 @@ function register(ctx) {
     }
     const c = buildClient(state);
     const st = c.status();
+    /* 第 241 轮修：新建的 client 每次 connected 都是 false（只有跑过 ensureRepo 的实例才置 true），
+       所以已配置仓库时必须看 cloned —— 否则刚连上/重启后状态永远谎报「仅本机模式」。 */
+    const connected = Boolean(st.connected || st.cloned);
     return {
       ok: true,
-      connected: Boolean(st.connected),
+      connected,
       configured: true,
-      mode: st.connected ? "synced" : "local-only",
+      mode: connected ? "synced" : "local-only",
       owner: state.owner,
       repo: state.repo,
       fullName: state.owner + "/" + state.repo,
@@ -216,8 +220,10 @@ function register(ctx) {
     writePrivate(statePath, JSON.stringify(state, null, 2) + "\n");
     let connectResult = null;
     if (typeof ctx.broadcast === "function") {
-      try { connectResult = ctx.broadcast({ type: "space:sync:changed", connected: true }); } catch (_) {}
+      try { connectResult = ctx.broadcast("bitbot:space:sync-changed", { connected: true }); } catch (_) {}
     }
+    /* 第 241 轮：刚连上就把本机已有的对话推上去（不等用户点「立即同步」）。 */
+    try { scheduleAutoSync(50); } catch (_) {}
     return {
       ok: true,
       code: "connected",
@@ -232,19 +238,170 @@ function register(ctx) {
     };
   });
 
-  ipcMain.handle("bitbot:space:sync:now", async () => {
+  /* ---- 第 241 轮：对话数据 ⇄ GitHub 共享空间（两个方向都做） --------------------
+     push：本机 sessions（data/desktop/sessions.json）里仓库还没有的消息 → appendEvents 追加进
+           sessions/<id>/events/<deviceId>.ndjson（按消息 id 去重、只追加）。
+     pull：仓库里所有会话 → mergeEvents → mergeIntoLocal → sessions.mergeRemote 并回本机，
+           通过 bitbot:sessions-changed 通知界面刷新侧栏。
+     自动：会话每次落盘后 4 秒去抖推一次；每 60 秒兜底拉一次（其它设备的新消息）。
+           busy 期间再次触发直接跳过；未连接就什么都不做（不假装同步）。 */
+  let storeRef = null;
+  function sessionStore() {
+    if (storeRef) return storeRef;
+    try {
+      const { getSessionStore } = require("../sessions");
+      const repoRoot = ctx.repoRoot || path.resolve(__dirname, "..", "..", "..");
+      storeRef = getSessionStore(repoRoot, { dataRoot: DATA_ROOT });
+    } catch (_) {
+      storeRef = null;
+    }
+    return storeRef;
+  }
+
+  function readLocalSessions() {
+    const store = sessionStore();
+    if (!store) return [];
+    const out = [];
+    try {
+      const listed = store.list();
+      for (const row of (listed && listed.sessions) || []) {
+        const g = store.get(row.id);
+        if (g && g.ok && g.session) out.push(g.session);
+      }
+    } catch (_) { /* 读不到就按没有处理，下面如实报 0 */ }
+    return out;
+  }
+
+  let syncing = false;
+  async function syncConversations(reason) {
     const state = readState();
     if (!state || !state.owner || !state.repo) {
-      return { ok: false, code: "not_connected", message: "还没连接数据仓库（当前仅本机模式）" };
+      return { ok: false, code: "not_connected", error: "not_connected", message: "还没连接数据仓库（当前仅本机模式）" };
     }
-    const client = buildClient(state);
-    const pull = await client.pull();
-    const st = client.status();
-    state.lastSyncAt = st.lastSyncAt || state.lastSyncAt || null;
-    state.lastError = st.lastError || null;
-    writePrivate(statePath, JSON.stringify(state, null, 2) + "\n");
-    return Object.assign({}, pull, { status: statusPayload(state) });
-  });
+    if (syncing) return { ok: false, code: "busy", error: "busy", message: "正在同步中，请稍候" };
+    syncing = true;
+    const summary = {
+      ok: false,
+      reason: String(reason || "manual"),
+      pulled: false,
+      pushedSessions: 0,
+      pushedMessages: 0,
+      mergedSessions: 0,
+      mergedMessages: 0,
+      failed: [],
+      at: new Date().toISOString(),
+    };
+    try {
+      /* ctx.syncClientFactory 仅供门禁注入（本地裸仓两台“设备”走真实 IPC 处理器）；生产走 buildClient。 */
+      const client = typeof ctx.syncClientFactory === "function" ? ctx.syncClientFactory(state) : buildClient(state);
+      const pull = await client.pull();
+      if (!pull.ok) {
+        state.lastError = pull.error || "pull_failed";
+        writePrivate(statePath, JSON.stringify(state, null, 2) + "\n");
+        return Object.assign(summary, { code: pull.error || "pull_failed", error: pull.error || "pull_failed", message: pull.message });
+      }
+      summary.pulled = true;
+      const SAFE = /^[a-z0-9][a-z0-9_-]{0,63}$/;
+      const local = readLocalSessions();
+      /* ① 推送：本机会话 → 仓库（只追加仓库里还没有的） */
+      for (const sess of local) {
+        const sid = String((sess && sess.id) || "");
+        if (!SAFE.test(sid)) continue;
+        const remote = client.readSession(sid);
+        const plan = bridge.planPush(sess, remote && remote.ok ? remote : { events: [] });
+        if (!plan.ok || !plan.drafts.length) continue;
+        const msgCount = plan.drafts.filter((d) => d.type === "message.added").length;
+        const res = await client.appendEvents(sid, plan.drafts, { message: "events: " + sid + " +" + plan.drafts.length });
+        if (res.ok) {
+          summary.pushedSessions++;
+          summary.pushedMessages += msgCount;
+        } else {
+          summary.failed.push({ sessionId: sid, error: res.error || "push_failed", message: res.message || "", pending: Boolean(res.pending) });
+        }
+      }
+      /* 上一次写进工作区但没推成的（pending），这次顺手再提交一次，不留半截 */
+      if (summary.failed.some((f) => f.pending)) {
+        const flush = await client.commitPush("bitbot: flush pending events");
+        if (flush.ok) summary.failed = summary.failed.filter((f) => !f.pending);
+      }
+      /* ② 拉取并合并：仓库所有会话 → 本机会话存储 */
+      const incoming = [];
+      const nowIso = new Date().toISOString();
+      for (const sid of client.listSessions()) {
+        if (!SAFE.test(sid)) continue;
+        const remote = client.readSession(sid);
+        if (!remote || !remote.ok) continue;
+        const view = bridge.fromEvents(sid, remote.events);
+        const localHit = local.find((x) => x && x.id === sid) || null;
+        const m = bridge.mergeIntoLocal(localHit, view, nowIso);
+        if (m && m.changed && m.session) incoming.push(m.session);
+      }
+      if (incoming.length) {
+        const store = sessionStore();
+        if (store && typeof store.mergeRemote === "function") {
+          const mr = store.mergeRemote(incoming);
+          if (mr && mr.ok) {
+            summary.mergedSessions = mr.addedSessions || 0;
+            summary.mergedMessages = mr.addedMessages || 0;
+            if (mr.changed) {
+              try {
+                if (typeof ctx.broadcast === "function") ctx.broadcast("bitbot:sessions-changed", store.list());
+              } catch (_) { /* 界面通知失败不影响落盘结果 */ }
+            }
+          }
+        }
+      }
+      const st = client.status();
+      state.lastSyncAt = st.lastSyncAt || state.lastSyncAt || summary.at;
+      state.lastError = st.lastError || null;
+      writePrivate(statePath, JSON.stringify(state, null, 2) + "\n");
+      summary.lastSyncAt = state.lastSyncAt;
+      summary.ok = summary.failed.length === 0;
+      if (!summary.ok) {
+        const f = summary.failed[0];
+        summary.code = f.error;
+        summary.error = f.error;
+        summary.message = f.message || "";
+      }
+      return Object.assign(summary, { status: statusPayload(state) });
+    } catch (e) {
+      return Object.assign(summary, { code: "sync_failed", error: "sync_failed", message: "同步失败：" + String((e && e.message) || e) });
+    } finally {
+      syncing = false;
+    }
+  }
+
+  ipcMain.handle("bitbot:space:sync:now", async () => syncConversations("manual"));
+
+  /* 自动同步：会话落盘去抖 4 秒 + 每 60 秒兜底。定时器 unref，不拖住进程退出/单测。 */
+  let autoTimer = null;
+  function scheduleAutoSync(delayMs) {
+    const state = readState();
+    if (!state || !state.owner || !state.repo) return;
+    if (autoTimer) return;
+    autoTimer = setTimeout(() => {
+      autoTimer = null;
+      syncConversations("auto").catch(() => { /* 结果落在 state.json 与下次界面刷新 */ });
+    }, Math.max(0, Number(delayMs) || 0));
+    if (autoTimer && typeof autoTimer.unref === "function") autoTimer.unref();
+  }
+  try {
+    const store = sessionStore();
+    if (store && typeof store.subscribe === "function") {
+      store.subscribe(() => {
+        if (syncing) return;
+        scheduleAutoSync(4000);
+      });
+    }
+  } catch (_) { /* 订阅不上只是少了自动推，手动「立即同步」仍可用 */ }
+  try {
+    const timer = setInterval(() => {
+      if (syncing) return;
+      const state = readState();
+      if (state && state.owner && state.repo) scheduleAutoSync(0);
+    }, 60000);
+    if (timer && typeof timer.unref === "function") timer.unref();
+  } catch (_) {}
 
   ipcMain.handle("bitbot:space:sync:disconnect", async () => {
     clearToken();

@@ -421,3 +421,21 @@ connected ──▶ 显示 @login、仓库 owner/bitbot-space、上次同步时�
 | 契约/文案 | ✅ `index.html` 版本升 `20261225a`；`prove_space_sync_ui` 增 SU-11 静态断言「状态条优先挂 `#ark-sb-footer` + 样式覆盖」；无新增文案键 | `prove_space_sync_ui` 64 → **65/0** |
 | 门禁 | ✅ `prove_space_sync_ui` 65/0；回归 `prove_space_control_client` 60/0、`prove_space_sync_client` 69/0、`prove_space_sync_layout` 61/0、`prove_cloud_control` 111/0、`prove_copy_contract` 16/0、`check_harness` 128/0、`harness_audit` 47/0；`audit_style` 0 违规；`verify_ui` 4/4（⚠ AH-05 既有基线红：`runtime_server.js` 4479>4437、`app_main.js` 25990>25932，本轮未触碰） | 本轮实跑输出 |
 | 待做（第 241 轮） | ⏸ ① owner 侧设备吊销（先威胁评审；`/v1/space/revoke` 目前仅 admin 令牌）；② 真机端到端（owner 登录 → 加入码 → 第二台加入 → 绑定仓库 → 连接 GitHub → 事件上仓 → 第二台 pull；受本机 `github.com:443` 超时制约）；③【可选/需用户】Cloudflare 面板规则（Cache Bypass / WAF 限速 / SSL Full strict / Rocket Loader 关，需 Zone Token 或用户点面板）；④ 状态条目前只反映数据仓库（GitHub）连接态，owner 已登录但未连仓库时仍显示「仅本机模式」——可评估是否在已登录控制面时补一个账号态提示；⑤ 原 backlog：需求台 #57、pending turn、切片 B2/C、模型 Phase 1 续、A25 Phase 1、驾驶舱 Phase 1b、内联 `<svg>` 迁 `__arkIcon`、三语化、「＋」菜单键盘导航、AH-05 既有红、`prove_gp96_progress` 缺密钥红 | 设计文档 §7 P2 |
+
+---
+
+## 19. 实施进展（2026-12-20 第 241 轮：对话数据 ⇄ GitHub 共享空间双向同步落地）
+
+> 用户目标原话：「手机端和 PC 可以在账号下共享数据，每一个 bot 的对话数据都可以放到 GitHub 空间来」。
+> 第 240 轮之前只有账号/仓库连接与手动「立即同步（仅 git pull）」，本机对话从未真正写进仓库。本轮补上这段数据流。
+
+| 事项 | 状态 | 证据 |
+|---|---|---|
+| 纯映射模块 | ✅ `hosts/shared/space_conversation_bridge.js`：本地会话 `{id,title,created_at,updated_at,assistant,messages:[{id,role,text,at}]}` ⇄ 仓库事件 `sessions/<id>/events/<device>.ndjson`（`session.created{title,created_at,bot_id}` / `session.title` / `message.added{id,role,text,at,ord}`）。按本地消息 id 跨端去重（幂等）；`ord` 记录会话内顺序（同一毫秒的问答不会在另一端颠倒）；不写 meta.json（其写者仅 owner，成员设备写不了；标题与 bot 归属全部从事件重建，`bot_id` 来自 `session.bot_id` 或 `session.assistant.id` → 「每个 bot 的对话」有归属） | SCS-01..SCS-06 |
+| 会话存储 | ✅ `hosts/desktop/sessions.js`：新增 `mergeRemote(incoming)`（按会话 id 合并、消息按 id 只补缺、本地非默认标题优先、本地无则沿用仓库会话 id 新建）与 `subscribe(fn)`（落盘通知，供自动推送去抖）；都在现有单写者与锁/合并逻辑内，不改 sessions.json 格式 | SCS-07 |
+| 双向同步（IPC） | ✅ `ipc/space_sync.js` `bitbot:space:sync:now` 改为 `syncConversations()`：pull → ① 本机会话逐条 `planPush` 只追加仓库没有的事件（`appendEvents` + commit/push）→ ② 仓库所有会话 `fromEvents` → `mergeIntoLocal` → `store.mergeRemote` → 广播 `bitbot:sessions-changed` 刷新侧栏。返回 `{pushedSessions,pushedMessages,mergedSessions,mergedMessages,failed}`；失败逐会话如实记入 `failed`，不假装成功 | SCS-08 |
+| 自动同步 | ✅ 会话每次落盘去抖 4s 自动推；每 60s 兜底拉一次（接收另一台设备的新消息）；`sync:connect` 连上后 50ms 触发一次；`syncing` 期间重入直接跳过；未配置仓库什么都不做（不假装同步） | SCS-08 / SCS-09 |
+| 状态谎报修复 | ✅ 旧 `statusPayload` 用新建 client 的 `st.connected`（新实例恒 false）→ 刚连上/重启后永远报「仅本机模式」。改为 `connected || cloned`；已克隆仓库时 `status.connected=true / mode="synced"` | SCS-09 |
+| UI 反馈 | ✅ 设置 → 数据仓库「立即同步」成功提示改为「已同步：上传 {up} 条，收到 {down} 条」（`spaceSyncSyncedCounts` + `spaceSyncBusy` 三语）；`index.html` 版本 `20261225b` | SCS-08 断言 / `audit_style` 0 / `prove_copy_contract` 16/0 |
+| 门禁 | ✅ 新增 `prove_space_conversation_sync`（**50/0**，SCS-01..SCS-09）：纯映射 + 真 sessions store + **两台“设备”走真实 IPC 处理器 + 本地裸仓**（A 对话上传 → B 同步看到同一会话同一标题/正文/角色 → B 回复 → A 同步收到 → 再同步幂等无新提交）；`gate.js` 登记；回归 `prove_space_sync_ui` 65/0、`prove_space_control_client` 60/0、`prove_space_sync_client` 69/0、`prove_space_sync_layout` 61/0、`prove_cloud_control` 111/0、`prove_copy_contract` 16/0、`check_harness` 128/0、`harness_audit` 47/0；`verify_ui` 4/4（⚠ AH-05 既有基线红）；真机走查 `walk_space_account_ui.mjs` 仍 WALK PASS | 本轮实跑输出 |
+| 仍待做（第 242 轮） | ⏸ ① 真机 GitHub 写入验收：本机 `github.com:443` 超时，需网络可用/第二台设备（或代理）走一遍真实 `JXzfluser/bitbot-space`；② 手机端：当前仓库数据面已就绪（`sessions/<id>/events/*.ndjson` 纯文本可读），手机侧需要一个只读网页/小程序或移动端页面读同一仓库（走 GitHub API + 账号令牌由控制面代换更安全）；③ 旧会话首次全量上仓的量级评估（图片/产物不进本轮的对话消息）；④ 既有 backlog | 设计文档 §7 P2 |

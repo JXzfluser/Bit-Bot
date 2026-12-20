@@ -208,3 +208,12 @@ inbox/<targetDeviceId>/from-<fromDeviceId>-<n>.json  # device:<from>：一次性
 - 真实入口：⚙ `#ark-sb-settings` → 设置 → 「数据仓库」；点状态条直接打开该页签。
 - 门禁：`prove_space_sync_ui` 65/0（SU-11 增挂载静态断言）；其余回归全绿；`verify_ui` 4/4（AH-05 既有红未触碰）。
 - 未完成：owner 侧设备吊销；真机端到端（受 `github.com:443` 超时制约）；Cloudflare 面板规则（需用户授权）。
+
+## 实施进展（2026-12-20 第 241 轮，对话数据 ⇄ GitHub 共享空间双向同步）
+
+- 新增 `hosts/shared/space_conversation_bridge.js`（会话 ⇄ 事件纯映射：`session.created`/`session.title`/`message.added`，消息 id 跨端去重、`ord` 保序、`bot_id` 归属）。
+- `sessions.js` 增 `mergeRemote`（按会话 id 合并、消息只增不改）与 `subscribe`（落盘通知）。
+- `ipc/space_sync.js` `sync:now` 改为双向 `syncConversations()`（pull → 推送本机缺的事件 → 拉取合并仓库会话 → 广播 `bitbot:sessions-changed`）；会话落盘去抖 4s 自动推、每 60s 兜底拉；修 `statusPayload` 用 `cloned` 判连接，不再谎报「仅本机模式」。
+- UI 同步完成提示改为「已同步：上传 X 条，收到 Y 条」（三语）。
+- 门禁：新增 `prove_space_conversation_sync` 50/0（含两台设备真 IPC + 裸仓回环）；回归全绿；`verify_ui` 4/4（AH-05 既有红）。
+- 未完成：真机 GitHub 写入验收（`github.com:443` 超时）；手机端读取同一仓库的页面。

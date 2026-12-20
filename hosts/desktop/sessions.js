@@ -116,6 +116,19 @@ function createSessionStore(repoRoot, opts = {}) {
   const sleepSync = (ms) => {
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
   };
+  /* 第 241 轮：会话落盘通知（订阅者如 ipc/space_sync.js 用来把新对话自动推到共享仓）。
+     订阅者自己的写入要自行防重入；通知失败绝不影响这次保存。 */
+  const subscribers = new Set();
+  function subscribe(fn) {
+    if (typeof fn !== "function") return () => {};
+    subscribers.add(fn);
+    return () => subscribers.delete(fn);
+  }
+  function notify() {
+    for (const fn of Array.from(subscribers)) {
+      try { fn(); } catch (_) { /* 订阅者异常不影响保存 */ }
+    }
+  }
   const eventOnlySaid = new Set();
   /* 拒读的理由必须分开报：超时/超额是「这次没折完、下次能续」，anomaly 是「库里对不上」，
      三者的下一步完全不同 —— 合成一句「折叠不可用」就是把机制藏回屏幕后面（#80 要靠这句分辨）。 */
@@ -505,10 +518,12 @@ function createSessionStore(repoRoot, opts = {}) {
         throw err;
       }
       saveEventOnly(state);
+      notify();
       return;
     }
     fs.mkdirSync(dir, { recursive: true });
     withFaceLock(storePath, () => writeStore(JSON.stringify(mergeSessionsAgainstDisk(state), null, 2)));
+    notify();
   }
 
   function list() {
@@ -778,11 +793,100 @@ function createSessionStore(repoRoot, opts = {}) {
     return { ok: true, session_id: sid, removed: mid };
   }
 
+  /**
+   * 第 241 轮：把共享空间（GitHub 私有仓）里别的设备的会话合并进本地。
+   * incoming = [{ id, title, created_at, updated_at, messages: [{id, role, text, at}], bot_id? }]
+   * 只增不改：按会话 id 找（没有就新建，id 用共享空间里的那个），消息按 id 去重只补缺的；
+   * 本地是非默认标题时保留本地标题。一次 load / 一次 save。
+   * 返回 { ok, changed, addedSessions, addedMessages, ids }。
+   */
+  function mergeRemote(incoming) {
+    const list = Array.isArray(incoming) ? incoming : [];
+    if (!list.length) return { ok: true, changed: false, addedSessions: 0, addedMessages: 0, ids: [] };
+    const SAFE = /^[a-z0-9][a-z0-9_-]{0,63}$/;
+    const DEFAULTS = ["新对话", "对话", "New chat", "新對話", "工作"];
+    const isDefault = (t) => !String(t || "").trim() || DEFAULTS.indexOf(String(t).trim()) >= 0;
+    const iso = (v) => {
+      if (typeof v !== "string" || !v) return null;
+      const ms = Date.parse(v);
+      return Number.isNaN(ms) ? null : new Date(ms).toISOString();
+    };
+    const state = load();
+    const now = new Date().toISOString();
+    let addedSessions = 0;
+    let addedMessages = 0;
+    const ids = [];
+    for (const inc of list) {
+      if (!inc || typeof inc.id !== "string" || !SAFE.test(inc.id)) continue;
+      let hit = state.sessions.find((s) => s && s.id === inc.id);
+      const incMsgs = Array.isArray(inc.messages) ? inc.messages : [];
+      let touched = false;
+      if (!hit) {
+        if (!incMsgs.length) continue;
+        const created = iso(inc.created_at) || iso(incMsgs[0] && incMsgs[0].at) || now;
+        hit = {
+          id: inc.id,
+          title: String(inc.title || "").trim() || "对话",
+          created_at: created,
+          updated_at: iso(inc.updated_at) || created,
+          messages: [],
+        };
+        if (typeof inc.bot_id === "string" && inc.bot_id) hit.bot_id = inc.bot_id.slice(0, 64);
+        state.sessions.push(hit);
+        addedSessions++;
+        touched = true;
+      }
+      if (!Array.isArray(hit.messages)) hit.messages = [];
+      const known = new Set(hit.messages.map((m) => m && String(m.id)));
+      let added = 0;
+      for (const m of incMsgs) {
+        if (!m || typeof m !== "object" || typeof m.role !== "string" || !m.role) continue;
+        const mid = typeof m.id === "string" ? m.id.trim() : "";
+        if (!mid || mid.length > 128 || known.has(mid)) continue;
+        const row = { id: mid, role: m.role.trim().slice(0, 32), text: typeof m.text === "string" ? m.text : "", at: iso(m.at) || now };
+        if (typeof m.ord === "number" && Number.isInteger(m.ord) && m.ord >= 0) row.ord = m.ord;
+        hit.messages.push(row);
+        known.add(mid);
+        added++;
+        touched = true;
+      }
+      if (added) {
+        hit.messages.sort((a, b) => {
+          const ta = (a && a.at) || "";
+          const tb = (b && b.at) || "";
+          if (ta < tb) return -1;
+          if (ta > tb) return 1;
+          const oa = a && Number.isInteger(a.ord) ? a.ord : null;
+          const ob = b && Number.isInteger(b.ord) ? b.ord : null;
+          if (oa !== null && ob !== null && oa !== ob) return oa - ob;
+          return String(a.id) < String(b.id) ? -1 : String(a.id) > String(b.id) ? 1 : 0;
+        });
+        let up = iso(hit.updated_at) || now;
+        for (const m of hit.messages) if (m.at && m.at > up) up = m.at;
+        hit.updated_at = up;
+        addedMessages += added;
+      }
+      if (isDefault(hit.title) && !isDefault(inc.title)) {
+        hit.title = String(inc.title).trim().slice(0, 80);
+        touched = true;
+      }
+      if (!hit.bot_id && typeof inc.bot_id === "string" && inc.bot_id) {
+        hit.bot_id = inc.bot_id.slice(0, 64);
+        touched = true;
+      }
+      if (touched) ids.push(hit.id);
+    }
+    if (addedSessions || addedMessages) save(state);
+    return { ok: true, changed: Boolean(ids.length), addedSessions, addedMessages, ids };
+  }
+
   const api = {
     storePath,
     list,
     get,
     create,
+    subscribe,
+    mergeRemote,
     setActive,
     appendMessages,
     findMessage,
@@ -794,7 +898,7 @@ function createSessionStore(repoRoot, opts = {}) {
   };
   /* KP-09 片10：面被拦成只读时，写方法给的是回执而不是异常 ——
      调用方看得见「这条没写进去」，界面才不会把拒绝画成成功。 */
-  for (const name of ["create", "setActive", "appendMessages", "rename", "remove", "react", "removeMessage"]) {
+  for (const name of ["create", "setActive", "appendMessages", "rename", "remove", "react", "removeMessage", "mergeRemote"]) {
     const fn = api[name];
     api[name] = (...args) => {
       try {

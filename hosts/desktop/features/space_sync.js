@@ -28,7 +28,8 @@
   };
   const errKey = (code) => {
     if (ERR_KEY[code]) return ERR_KEY[code];
-    if (code === "clone_failed" || code === "fetch_failed" || code === "git_failed") return "spaceSyncErrNetwork";
+    if (code === "clone_failed" || code === "fetch_failed" || code === "git_failed" || code === "sync_failed") return "spaceSyncErrNetwork";
+    if (code === "busy") return "spaceSyncBusy";
     if (code === "push_rejected" || code === "pull_conflict") return "spaceSyncConflictHint";
     return "spaceSyncErrGeneric";
   };
@@ -54,6 +55,7 @@
   let busy = "";        // "" | "load" | "connect" | "sync" | "disconnect" | "join" | "login" | "invite" | "bind"
   let errKeyNow = "";   // i18n key（数据仓库连接）
   let noticeKey = "";   // i18n key（数据仓库连接）
+  let noticeParams = null; // 需要插值的提示参数（如本轮同步上传/收到条数）
   let acctErrKey = "";  // i18n key（账号）
   let acctNoticeKey = ""; // i18n key（账号）
   let acctMode = "login"; // "login" | "join"
@@ -266,8 +268,12 @@
     let res = null;
     try { res = await SB.now(); } catch (_) { res = { ok: false, error: "unknown" }; }
     busy = "";
-    if (res && res.ok) { noticeKey = "spaceSyncSyncedAt"; errKeyNow = ""; }
-    else { errKeyNow = errKey(res && (res.error || res.code)); noticeKey = ""; }
+    if (res && res.ok) {
+      /* 第 241 轮：同步现在是双向的（本机对话 ⇄ 私有仓），完成时直说传了几条、收到几条。 */
+      noticeKey = "spaceSyncSyncedCounts";
+      noticeParams = { up: Number(res.pushedMessages) || 0, down: Number(res.mergedMessages) || 0 };
+      errKeyNow = "";
+    } else { errKeyNow = errKey(res && (res.error || res.code)); noticeKey = ""; noticeParams = null; }
     await refresh();
   }
 
@@ -428,11 +434,11 @@
     btn.setAttribute("aria-label", T("tabSpaceRepo") + " · " + info.text);
   }
 
-  function msgNode(kind, key) {
+  function msgNode(kind, key, params) {
     const n = el("div", "space-sync-msg");
     n.setAttribute("data-kind", kind);
     n.setAttribute("role", "status");
-    n.textContent = T(key);
+    n.textContent = T(key, params || undefined);
     return n;
   }
 
@@ -754,7 +760,7 @@
     }
 
     if (errKeyNow) body.appendChild(msgNode("err", errKeyNow));
-    else if (noticeKey) body.appendChild(msgNode("ok", noticeKey));
+    else if (noticeKey) body.appendChild(msgNode("ok", noticeKey, noticeParams));
 
     const acc = renderAccountCard();
     if (acc) body.appendChild(acc);
