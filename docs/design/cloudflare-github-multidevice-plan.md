@@ -352,3 +352,17 @@ connected ──▶ 显示 @login、仓库 owner/bitbot-space、上次同步时�
 | 安全 / 诚实态 | ✅ 令牌输入框 `type=password`，只经 `bitbot.space.sync.connect` 交主进程；成功进已连接视图时输入框销毁且不在 DOM/状态条残留；失败保留输入方便重试；不写 localStorage、不打日志；未连接如实「仅本机模式」 | SU-04 / SU-05 / SU-07 / SU-11 |
 | 门禁 | ✅ `scripts/gate.js` 登记 `prove_space_sync_ui`；`prove_space_sync_client` 69/0、`prove_runtime_parity` 15/0、`check_harness` 128/0、`harness_audit` 47/0 | 本轮实跑输出 |
 | 待做（第 236 轮） | ⏸ ① 真机（Electron + CDP）走查设置 → 数据仓库与侧栏状态条并截图；② 控制面 `POST /v1/space/bind-repo` / `invite|redeem` / `POST /v1/config` + 部署服务器；③ 真机 GitHub 写入验收（网络/代理可用或第二台设备）；④【可选/需用户】Cloudflare 面板规则 | 设计文档 §5 / §7 P2 |
+
+---
+
+## 14. 实施进展（2026-12-20 第 236 轮：控制面补路由 + 公网验证）
+
+| 事项 | 状态 | 证据 |
+|---|---|---|
+| `POST /v1/space/bind-repo` | ✅ owner 设备（admin 令牌 / owner 成员 `device_ids` 里的设备）才能绑定 `owner/repo`：格式校验 `bad_repo`、GitHub 匿名 `GET /repos` 校验（5s 超时）；匿名看不到私有仓（404）→ 返回 404 `repo_not_found` + 提示带 `allow_private:true` 重试 → owner 显式声明后放行并标 `verified:false`；成功写回 `space.json` 并过 `validateSpaceManifest`，`changed` 标是否改绑；错误 `401 / 403 owner_only / 405 / 400 bad_json / 502 github_unreachable` | CC-14（含双 owner 设备、幂等 `changed:false`、私有仓 `allow_private`、被拒不落盘） |
+| `POST /v1/space/invite` + `POST /v1/space/redeem` | ✅ 邀请码 8 位（`BOOTSTRAP_ALPHABET`）、TTL 默认 600s（夹 60..3600s）、一次性；`invites.json` 0600 只存 `sha256`、自动清过期旧码；`redeem` 匿名 + 同款限速（`noteAuthFail`/`authLockRemaining`），错码/过期/已用一律 401 `invalid_invite`；弱口令 400、重名 409 不消费邀请；成功建 `role=member` 成员 + 签发 `bbd_` 设备令牌并回同空间清单 | CC-15（含二次使用、过期按注入时钟推进） |
+| `POST /v1/config` | ✅ owner 设备（写 scope）才能写；白名单 `CONFIG_WRITE_WHITELIST`（`llm.model/llm.routing/llm.temperature`、`wechat.appid`、`wechat.dry_run`、`approve`、`channels`、`routines`）；秘密键名命中 `layout.scanForSecrets` → 400 `secret_key_not_allowed`；非白名单 400 `field_not_writable` + `fields`；`deepMerge` 合并后写 `config.json`（0600），响应仍 `redactConfig`；GET 保持只读脱敏 | CC-16 |
+| owner 设备判定 | ✅ `members.json` 的 owner 行新增 `device_ids`：bootstrap 签发的设备 + owner 成员之后 `/v1/space/login` 签发的设备都会记入；admin 令牌仍视为 owner | CC-14 前置断言 `device_ids.length === 2` |
+| 部署与公网验证 | ✅ 已 scp 到 120.79.221.113 `/opt/bitbot/hosts/shared/cloud_control_server.js` 并重启 `bitbot-control`（active）；公网 `https://api.ai-bot.cc/healthz` 200、`/v1/public-info` `bootstrapped:true`；服务器本机实测：`/v1/space/invite` 无令牌 401、`/v1/space/redeem` 错码 401、`POST /v1/config` 非白名单 400 / 秘密键 400、`bind-repo` 严格 404（ECS 可达 api.github.com，私有仓匿名 404）+ `allow_private:true` 200 `verified:false`、`changed:false`；`invites.json` 0600 | 本机 ssh 实测输出（本轮日志） |
+| 门禁 | ✅ `prove_cloud_control` 63 → **111/0**（CC-01..CC-17，CC-13 依赖白名单加 `https`）；回归 `prove_space_sync_client` 69/0、`prove_space_sync_layout` 61/0、`prove_space_sync_ui` 36/0、`prove_runtime_parity` 15/0 | 本轮实跑输出 |
+| 待做（第 237 轮） | ⏸ ① 桌面 UI：设置 → 数据仓库页接「成员邀请（生成加入码 + 复制/倒计时）」与「配置写入」（或对 `bind-repo`/`invite` 暴露到 IPC 四通道之外的新通道，需同步 `preload.js` 与三语）；② 真机 Electron/CDP 走查设置 → 数据仓库 + 侧栏状态条并截图；③ 真机 GitHub 写入验收（本机 `github.com:443` 超时待网络/第二台设备）；④【可选/需用户】Cloudflare 面板规则；⑤ 客户端 `connectGithub` 可回填调 `bind-repo`（当前为独立两步） | 设计文档 §7 P2 |

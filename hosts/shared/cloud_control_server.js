@@ -20,6 +20,7 @@ const http = require("http");
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
+const https = require("https");
 const { createDeviceStore } = require("./runtime_devices");
 const layout = require("./space_sync_layout");
 
@@ -30,6 +31,20 @@ const MIN_PASSWORD_LEN = 10;
 const MAX_NAME_LEN = 40;
 const BOOTSTRAP_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // 去掉 0/O/1/I
 const BOOTSTRAP_CODE_LEN = 8;
+const INVITE_TTL_SEC_DEFAULT = 600; // 10 分钟，一次性
+const INVITE_TTL_SEC_MAX = 3600;
+const REPO_RE = /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/;
+/* POST /v1/config 的白名单：只允许这些非秘密字段（前缀匹配，点在路径分段上）；秘密键名一律拒。 */
+const CONFIG_WRITE_WHITELIST = [
+  "llm.model",
+  "llm.routing",
+  "llm.temperature",
+  "wechat.appid",
+  "wechat.dry_run",
+  "approve",
+  "channels",
+  "routines",
+];
 
 const SCRYPT_N = 16384;
 const SCRYPT_R = 8;
@@ -81,6 +96,54 @@ function normalizeBootstrapCode(raw) {
   return String(raw || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
 }
 
+function isPlainObject(v) {
+  return Boolean(v) && typeof v === "object" && !Array.isArray(v);
+}
+
+/** 默认的仓库存在性校验：GET https://api.github.com/repos/<o>/<r>（5s 超时）。可被 opts.githubRepoCheck 替换（测试用）。 */
+function defaultGithubRepoCheck(owner, repo) {
+  return new Promise((resolve) => {
+    const req = https.request(
+      {
+        method: "GET",
+        host: "api.github.com",
+        path: "/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repo),
+        headers: { "user-agent": "bitbot-control", accept: "application/vnd.github+json" },
+        timeout: 5000,
+      },
+      (res) => {
+        res.resume();
+        if (res.statusCode === 200) return resolve({ ok: true });
+        if (res.statusCode === 404) return resolve({ ok: false, error: "repo_not_found" });
+        return resolve({ ok: false, error: "github_unreachable" });
+      },
+    );
+    req.on("timeout", () => { req.destroy(); resolve({ ok: false, error: "github_unreachable" }); });
+    req.on("error", () => resolve({ ok: false, error: "github_unreachable" }));
+    req.end();
+  });
+}
+
+/** 把对象拍平成 ["llm.model", ...] 叶子路径（数组视作叶子）。 */
+function flattenLeafPaths(v, prefix, out) {
+  const acc = out || [];
+  if (isPlainObject(v)) {
+    for (const k of Object.keys(v)) flattenLeafPaths(v[k], prefix ? prefix + "." + k : k, acc);
+  } else if (prefix) {
+    acc.push(prefix);
+  }
+  return acc;
+}
+
+function deepMerge(base, patch) {
+  const out = isPlainObject(base) ? { ...base } : {};
+  for (const k of Object.keys(patch || {})) {
+    if (isPlainObject(patch[k])) out[k] = deepMerge(out[k], patch[k]);
+    else out[k] = patch[k];
+  }
+  return out;
+}
+
 /** 配置脱敏：键名命中秘密规则的值一律换成 { configured: Boolean(value) }，不返回明文。 */
 function redactConfig(value) {
   const walk = (v, depth) => {
@@ -115,12 +178,15 @@ function createControlServer(opts) {
   const AUTH_FAIL_MAX = Number(o.authFailMax || 20);
   const AUTH_LOCK_MS = Number(o.authLockMs || 60000);
   const log = typeof o.log === "function" ? o.log : () => {};
+  const nowFn = typeof o.now === "function" ? o.now : () => new Date().toISOString();
+  const githubRepoCheck = typeof o.githubRepoCheck === "function" ? o.githubRepoCheck : defaultGithubRepoCheck;
 
   const files = {
     space: path.join(dataDir, "space.json"),
     members: path.join(dataDir, "members.json"),
     devices: path.join(dataDir, "devices.json"),
     config: path.join(dataDir, "config.json"),
+    invites: path.join(dataDir, "invites.json"),
     bootstrap: path.join(dataDir, "bootstrap.txt"),
   };
   const deviceStore = createDeviceStore({ file: files.devices });
@@ -155,6 +221,20 @@ function createControlServer(opts) {
     if (!raw) return null;
     const v = layout.validateSpaceManifest(raw);
     return v.ok ? v.manifest : raw;
+  };
+
+  const readInvites = () => {
+    const raw = readJson(files.invites, { version: VERSION, invites: [] });
+    return { version: VERSION, invites: Array.isArray(raw.invites) ? raw.invites.filter((m) => m && typeof m === "object") : [] };
+  };
+
+  /** 谁是 owner 设备：admin 令牌，或属于 owner 成员的设备（bootstrap 签发的 + owner 成员后来登录签发的）。 */
+  const isOwnerDevice = (who) => {
+    if (!who || !who.ok) return false;
+    if (who.role === "admin") return true;
+    if (who.role !== "device" || !who.device) return false;
+    const owner = readMembers().members.find((m) => m.role === "owner");
+    return Boolean(owner && Array.isArray(owner.device_ids) && owner.device_ids.includes(who.device.id));
   };
 
   const hasOwner = () => readMembers().members.some((m) => m.role === "owner");
@@ -342,12 +422,13 @@ function createControlServer(opts) {
       members.members.push(member);
       const manifest = makeSpaceManifest(name + " 的空间");
       if (!layout.validateSpaceManifest(manifest).ok) return send(res, 500, { ok: false, error: "space_manifest_invalid" });
+      const dev = deviceStore.issue({ name: String((body && body.device_name) || "Owner device").trim().slice(0, 60), scopes: ["read", "write"] });
+      if (!dev.ok) return send(res, 500, { ok: false, error: "device_issue_failed" });
+      member.device_ids = [dev.id];
       writeJson(files.members, members);
       writeJson(files.space, manifest);
       try { fs.unlinkSync(files.bootstrap); } catch (_) { /* already gone */ }
       clearAuthFail(ip);
-      const dev = deviceStore.issue({ name: String((body && body.device_name) || "Owner device").trim().slice(0, 60), scopes: ["read", "write"] });
-      if (!dev.ok) return send(res, 500, { ok: false, error: "device_issue_failed" });
       log("[control] bootstrap complete; owner=" + name);
       return send(res, 200, {
         ok: true,
@@ -381,6 +462,17 @@ function createControlServer(opts) {
       clearAuthFail(ip);
       const dev = deviceStore.issue({ name: String((body && body.device_name) || "未命名设备").trim().slice(0, 60), scopes: ["read", "write"] });
       if (!dev.ok) return send(res, 500, { ok: false, error: "device_issue_failed" });
+      if (hit.role === "owner") {
+        const ms = readMembers();
+        const row = ms.members.find((m) => m.id === hit.id);
+        if (row) {
+          const ids = Array.isArray(row.device_ids) ? row.device_ids : [];
+          if (!ids.includes(dev.id)) {
+            row.device_ids = ids.concat(dev.id);
+            writeJson(files.members, ms);
+          }
+        }
+      }
       return send(res, 200, {
         ok: true,
         space: readSpace(),
@@ -391,8 +483,54 @@ function createControlServer(opts) {
       });
     }
 
+    if (p === "/v1/space/redeem") {
+      if (method !== "POST") return send(res, 405, { ok: false, error: "method_not_allowed" });
+      let body;
+      try { body = JSON.parse((await readBody(req)) || "{}"); } catch (err) {
+        return send(res, err && err.message === "body_too_large" ? 413 : 400, { ok: false, error: err && err.message === "body_too_large" ? "body_too_large" : "bad_json" });
+      }
+      const ip = clientIp(req);
+      const lockedNow = authLockRemaining(ip);
+      if (lockedNow) return send(res, 429, { ok: false, error: "too_many_auth_failures", retry_after_ms: lockedNow });
+      const code = normalizeBootstrapCode(body && body.code);
+      const codeHash = crypto.createHash("sha256").update(code, "utf8").digest("hex");
+      const nowMs = Date.parse(nowFn());
+      const inv = readInvites();
+      const hit = code ? inv.invites.find((x) => x.code_sha256 === codeHash && !x.used_at && Date.parse(x.expires_at) > nowMs) : null;
+      if (!hit) {
+        noteAuthFail(ip);
+        return send(res, 401, { ok: false, error: "invalid_invite" });
+      }
+      const name = String((body && body.name) || "").trim().slice(0, MAX_NAME_LEN);
+      const password = String((body && body.password) || "");
+      if (name.length < 1) return send(res, 400, { ok: false, error: "name_required" });
+      if (password.length < MIN_PASSWORD_LEN) return send(res, 400, { ok: false, error: "weak_password", min_length: MIN_PASSWORD_LEN });
+      const members = readMembers();
+      if (members.members.some((m) => m.name === name)) return send(res, 409, { ok: false, error: "name_taken" });
+      const pw = hashPassword(password);
+      const member = { id: "mem-" + crypto.randomBytes(4).toString("hex"), name, role: "member", pw_kdf: "scrypt", pw_salt: pw.salt, pw_hash: pw.hash, created_at: nowIso() };
+      const dev = deviceStore.issue({ name: String((body && body.device_name) || "未命名设备").trim().slice(0, 60), scopes: ["read", "write"] });
+      if (!dev.ok) return send(res, 500, { ok: false, error: "device_issue_failed" });
+      member.device_ids = [dev.id];
+      members.members.push(member);
+      writeJson(files.members, members);
+      hit.used_at = nowFn();
+      hit.used_by = member.id;
+      writeJson(files.invites, inv, 0o600);
+      clearAuthFail(ip);
+      log("[control] member joined; name=" + name);
+      return send(res, 200, {
+        ok: true,
+        space: readSpace(),
+        member: publicMember(member),
+        device: { id: dev.id, name: dev.name, scopes: dev.scopes },
+        token: dev.token,
+        note: dev.note,
+      });
+    }
+
     /* 已知的受保护路由；未知路径直接 404，不先要鉴权（免得把「路不存在」说成 401）。 */
-    const PROTECTED = ["/v1/config", "/v1/space/status", "/v1/space/revoke"];
+    const PROTECTED = ["/v1/config", "/v1/space/status", "/v1/space/revoke", "/v1/space/bind-repo", "/v1/space/invite"];
     if (!PROTECTED.includes(p)) return send(res, 404, { ok: false, error: "not_found" });
 
     /* 以下都要登录（admin 或 device 均可，除非另注 admin_only）。 */
@@ -406,13 +544,39 @@ function createControlServer(opts) {
     }
 
     if (p === "/v1/config") {
-      if (method !== "GET") return send(res, 405, { ok: false, error: "method_not_allowed" });
-      if (who.role === "device" && !(who.device && who.device.scopes.includes("read"))) {
-        return send(res, 403, { ok: false, error: "scope_required", scope: "read" });
+      if (method === "GET") {
+        if (who.role === "device" && !(who.device && who.device.scopes.includes("read"))) {
+          return send(res, 403, { ok: false, error: "scope_required", scope: "read" });
+        }
+        let raw = {};
+        try { raw = readJson(files.config, {}); } catch (_) { return send(res, 500, { ok: false, error: "config_unreadable" }); }
+        return send(res, 200, { ok: true, config: redactConfig(raw || {}) });
       }
-      let raw = {};
-      try { raw = readJson(files.config, {}); } catch (_) { return send(res, 500, { ok: false, error: "config_unreadable" }); }
-      return send(res, 200, { ok: true, config: redactConfig(raw || {}) });
+      if (method !== "POST") return send(res, 405, { ok: false, error: "method_not_allowed" });
+      if (!isOwnerDevice(who)) return send(res, 403, { ok: false, error: "owner_only" });
+      if (who.role === "device" && !(who.device && who.device.scopes.includes("write"))) {
+        return send(res, 403, { ok: false, error: "scope_required", scope: "write" });
+      }
+      let body;
+      try { body = JSON.parse((await readBody(req)) || "{}"); } catch (err) {
+        return send(res, err && err.message === "body_too_large" ? 413 : 400, { ok: false, error: err && err.message === "body_too_large" ? "body_too_large" : "bad_json" });
+      }
+      const patch = body && body.patch !== undefined ? body.patch : body;
+      if (!isPlainObject(patch) || !Object.keys(patch).length) return send(res, 400, { ok: false, error: "patch_required" });
+      const leaves = flattenLeafPaths(patch, "", []);
+      const secretHits = layout.scanForSecrets(patch);
+      if (secretHits.length) return send(res, 400, { ok: false, error: "secret_key_not_allowed", fields: secretHits });
+      const allowed = (pathStr) => CONFIG_WRITE_WHITELIST.some((w) => pathStr === w || pathStr.startsWith(w + "."));
+      const denied = leaves.filter((f) => !allowed(f));
+      if (denied.length) return send(res, 400, { ok: false, error: "field_not_writable", fields: denied });
+      let current = {};
+      try { current = readJson(files.config, {}); } catch (_) { return send(res, 500, { ok: false, error: "config_unreadable" }); }
+      const merged = deepMerge(current, patch);
+      const check = redactConfig(merged);
+      if (!isPlainObject(check)) return send(res, 400, { ok: false, error: "patch_required" });
+      writeJson(files.config, merged, 0o600);
+      log("[control] config updated; fields=" + leaves.join(","));
+      return send(res, 200, { ok: true, updated: leaves, config: redactConfig(merged) });
     }
 
     if (p === "/v1/space/status") {
@@ -430,6 +594,77 @@ function createControlServer(opts) {
         devices,
         role: who.role,
       });
+    }
+
+    if (p === "/v1/space/bind-repo") {
+      if (method !== "POST") return send(res, 405, { ok: false, error: "method_not_allowed" });
+      if (!isOwnerDevice(who)) return send(res, 403, { ok: false, error: "owner_only" });
+      if (who.role === "device" && !(who.device && who.device.scopes.includes("write"))) {
+        return send(res, 403, { ok: false, error: "scope_required", scope: "write" });
+      }
+      let body;
+      try { body = JSON.parse((await readBody(req)) || "{}"); } catch (err) {
+        return send(res, err && err.message === "body_too_large" ? 413 : 400, { ok: false, error: err && err.message === "body_too_large" ? "body_too_large" : "bad_json" });
+      }
+      const repo = String((body && body.repo) || "").trim();
+      if (!REPO_RE.test(repo)) return send(res, 400, { ok: false, error: "bad_repo", hint: "owner/name" });
+      const [owner, name] = repo.split("/");
+      const allowPrivate = Boolean(body && body.allow_private === true);
+      let chk;
+      try { chk = await githubRepoCheck(owner, name); } catch (_) { chk = { ok: false, error: "github_unreachable" }; }
+      let verified = true;
+      if (!chk || !chk.ok) {
+        const err = (chk && chk.error) || "github_unreachable";
+        /* 控制面不持有 GitHub 凭据：匿名 GET /repos 对私有仓同样返回 404。owner 显式 allow_private 才放行并标 verified:false。 */
+        if (err === "repo_not_found" && allowPrivate) verified = false;
+        else if (err === "repo_not_found") {
+          return send(res, 404, { ok: false, error: "repo_not_found", hint: "仓库不存在，或为私有仓（控制面无 GitHub 凭据，匿名 API 看不到私有仓）；确认是你的私有仓时带 allow_private:true 重试" });
+        } else return send(res, 502, { ok: false, error: "github_unreachable" });
+      }
+      const cur = readSpace();
+      if (!cur) return send(res, 500, { ok: false, error: "space_missing" });
+      const changed = cur.repo !== repo;
+      const next = Object.assign({}, cur, { repo });
+      if (!layout.validateSpaceManifest(next).ok) return send(res, 500, { ok: false, error: "space_manifest_invalid" });
+      writeJson(files.space, next);
+      log("[control] repo bound; repo=" + repo + "; verified=" + verified);
+      return send(res, 200, { ok: true, repo, changed, verified, space: next });
+    }
+
+    if (p === "/v1/space/invite") {
+      if (method !== "POST") return send(res, 405, { ok: false, error: "method_not_allowed" });
+      if (!isOwnerDevice(who)) return send(res, 403, { ok: false, error: "owner_only" });
+      if (who.role === "device" && !(who.device && who.device.scopes.includes("write"))) {
+        return send(res, 403, { ok: false, error: "scope_required", scope: "write" });
+      }
+      let rawBody = "";
+      try { rawBody = await readBody(req); } catch (err) {
+        if (err && err.message === "body_too_large") return send(res, 413, { ok: false, error: "body_too_large" });
+        return send(res, 400, { ok: false, error: "bad_json" });
+      }
+      let body = {};
+      if (rawBody && rawBody.trim()) {
+        try { body = JSON.parse(rawBody); } catch (_) { return send(res, 400, { ok: false, error: "bad_json" }); }
+      }
+      const ttlWanted = Number(body && body.ttl_sec);
+      const ttl = Number.isFinite(ttlWanted) && ttlWanted > 0 ? Math.min(Math.max(Math.floor(ttlWanted), 60), INVITE_TTL_SEC_MAX) : INVITE_TTL_SEC_DEFAULT;
+      const code = generateBootstrapCode(BOOTSTRAP_CODE_LEN);
+      const nowMs = Date.parse(nowFn());
+      const inv = readInvites();
+      /* 顺手清掉过期超过 1 小时的旧邀请，文件不无限长 */
+      inv.invites = inv.invites.filter((x) => Date.parse(x.expires_at) + 3600 * 1000 > nowMs).slice(-50);
+      const expiresAt = new Date(nowMs + ttl * 1000).toISOString();
+      inv.invites.push({
+        code_sha256: crypto.createHash("sha256").update(code, "utf8").digest("hex"),
+        created_by: (who.device && who.device.id) || "admin",
+        created_at: nowFn(),
+        expires_at: expiresAt,
+        used_at: "",
+        used_by: "",
+      });
+      writeJson(files.invites, inv, 0o600);
+      log("[control] invite issued; ttl=" + ttl);
+      return send(res, 200, { ok: true, code, expires_at: expiresAt, ttl_sec: ttl, note: "一次性邀请码只显示这一次" });
     }
 
     if (p === "/v1/space/revoke") {
@@ -526,6 +761,11 @@ if (require.main === module) runCli();
 module.exports = {
   VERSION,
   SERVICE,
+  CONFIG_WRITE_WHITELIST,
+  REPO_RE,
+  defaultGithubRepoCheck,
+  flattenLeafPaths,
+  deepMerge,
   MIN_PASSWORD_LEN,
   BOOTSTRAP_ALPHABET,
   BOOTSTRAP_CODE_LEN,

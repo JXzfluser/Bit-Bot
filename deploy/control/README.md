@@ -138,3 +138,10 @@ ssh <user>@120.79.221.113 'sudo systemctl disable --now bitbot-control cloudflar
 - 公网验收（本机 curl）：`https://api.ai-bot.cc/healthz` → 200 `{"ok":true,"service":"bitbot-control","version":1,…,"bootstrapped":false}`；`/v1/public-info` → 200；`/v1/config` 无令牌 → 401；`/nope` → 404；`POST /v1/space/login`（未知成员）→ 401 `invalid_credentials`；`/v1/space/status` 无令牌 → 401。`https://www.ai-bot.cc/` 与 `https://ai-bot.cc/` 仍 200；`https://bitbot.ai-bot.cc/` 仍 530（既有 `bitbot-desktop` 隧道未运行，属 ADR 0015 锁定不动范围）。
 - 尚未做：① `space.bootstrap`（需用户自己定 ≥10 位口令；绑定码不贴聊天，在 ECS 上 `cat /opt/bitbot/control/bootstrap.txt` 或 `journalctl -u bitbot-control` 查看）；② Cloudflare 面板规则（§5：Cache bypass / WAF 限速 / SSL strict / Rocket Loader）需面板操作或 Zone API Token。
 - 容量提示：该机 2 GiB 内存 available ≈ 270 MB、根分区 89%（≈4.2 GB 空闲），同机还跑着 nginx（80/443）、aihot / paperclip / postgres / mongo / omniroute 等。控制面只占 ~35 MB 可行，但不要在这台机再加重型服务，并留意磁盘。
+
+## 9. 第 236 轮补记（2026-12-20）：控制面新路由上线
+
+- 已部署 `hosts/shared/cloud_control_server.js` 到 `/opt/bitbot/hosts/shared/` 并 `systemctl restart bitbot-control`。
+- 新增路由：`POST /v1/space/bind-repo`（owner 设备；匿名 GitHub API 校验，私有仓须 `allow_private:true` 并返回 `verified:false`）、`POST /v1/space/invite`（owner 设备；8 位一次性加入码，TTL 默认 600s）、`POST /v1/space/redeem`（匿名 + 限速；凭码建 member 并签发 `bbd_` 设备令牌）、`POST /v1/config`（owner 设备；`CONFIG_WRITE_WHITELIST` 白名单，秘密键名一律拒写）。
+- 新增数据文件：`/opt/bitbot/control/invites.json`（0600，只存邀请码 sha256）。`members.json` 的 owner 行新增 `device_ids`（owner 名下设备 id 列表）。
+- 公网验证：`curl https://api.ai-bot.cc/healthz` → 200 `bootstrapped:true`。

@@ -170,3 +170,10 @@ inbox/<targetDeviceId>/from-<fromDeviceId>-<n>.json  # device:<from>：一次性
 - `hosts/desktop/i18n_dict.js`：新增 40 键 × 三语（zh-CN / zh-TW / en）；`index.html` 引入 CSS 并升 `features/index.js?v=20261222a`；`features/index.js` 加 `import "./space_sync.js"`。
 - 门禁：`scripts/prove_space_sync_ui.js` 36/0（自带最小 DOM 桩真跑模块：挂载/未连接/空令牌/连接中/成功/同步成功与网络失败/令牌无效/断开/切语言/其它页签收起/静态与三语契约），已登记 `gate.js`；`prove_copy_contract` 16/0、`verify_ui` 4/4（AH-05 为既有基线红，本轮未触碰 runtime_server.js / app_main.js）。
 - 未完成：真机 Electron/CDP 走查截图；控制面 `bind-repo` / `invite|redeem` / `POST /v1/config`；真机 GitHub 写入验收；Cloudflare 面板规则。
+
+## 实施进展（2026-12-20 第 236 轮，控制面补路由：bind-repo / invite+redeem / POST config）
+
+- `hosts/shared/cloud_control_server.js`：新增 `POST /v1/space/bind-repo`（owner 设备绑定 `owner/repo`，匿名 GitHub API 校验，私有仓须 `allow_private:true` 且回 `verified:false`，写回 `space.json`）、`POST /v1/space/invite`（8 位一次性加入码，TTL 默认 600s，`invites.json` 0600 只存 sha256）、`POST /v1/space/redeem`（匿名 + 限速，凭码建 `role=member` 成员并签发 `bbd_` 设备令牌，邀请即焚）、`POST /v1/config`（owner 设备 + `CONFIG_WRITE_WHITELIST` 白名单 + 秘密键名 `scanForSecrets` 拒写 + `deepMerge` 落盘 0600，响应仍脱敏）；owner 成员行新增 `device_ids` 记录其所有设备（bootstrap + 后续 login）。新增内置依赖 `https`（仅用于 `defaultGithubRepoCheck`，5s 超时，可注入替换）。
+- `scripts/prove_cloud_control.js`：63 → 111 断言（CC-14..CC-17），CC-13 依赖白名单补 `https`。
+- 部署：已同步服务器并重启，公网 `https://api.ai-bot.cc/healthz` 200；服务器本机实测新路由鉴权/白名单/私有仓绑定均符合预期。
+- 未完成：桌面 UI 对邀请/成员/配置写入的入口；真机 CDP 走查；真机 GitHub 写入验收（本机 `github.com:443` 超时）；Cloudflare 面板规则。

@@ -17,6 +17,13 @@
  * CC-11 协议：未知路由 404、坏 JSON 400、错方法 405、超大 body 413
  * CC-12 CORS：仅白名单 Origin 回 ACAO；OPTIONS 204
  * CC-13 边界与模板：零第三方依赖；systemd/cloudflared/env 模板与部署文档存在
+ * CC-14 bind-repo：未登录 401 / 普通成员设备 403 owner_only / 格式错 400 bad_repo / 仓库不存在 404 /
+ *       GitHub 不可达 502 / owner 设备（首签 + 后再登录的）成功改绑并落盘 / 幂等 changed:false / 非法方法 405
+ * CC-15 invite + redeem：非 owner 403；owner 发 8 位一次性码（只落 sha256、TTL 10min）；错码 401；
+ *       弱口令/重名不消费邀请；正确兑换签发 bbd_、role=member、邀请即焚；同码再用 401；过期 401
+ * CC-16 POST /v1/config：成员设备 403 owner_only；秘密键名 400 secret_key_not_allowed；
+ *       非白名单 400 field_not_writable；owner 白名单字段合并落盘；GET 仍脱敏且不丢原有秘密
+ * CC-17 静态：路由与文档锚点在位
  */
 
 const fs = require("fs");
@@ -220,7 +227,7 @@ function req(port, method, p, opts) {
   /* CC-13 边界与模板 */
   const src = read("hosts/shared/cloud_control_server.js");
   const reqs = [...src.matchAll(/require\("([^"]+)"\)/g)].map((m) => m[1]);
-  check(reqs.every((x) => x.startsWith(".") || ["http", "fs", "path", "crypto"].includes(x)), "CC-13 零第三方依赖（仅内置 + 本地模块）", reqs);
+  check(reqs.every((x) => x.startsWith(".") || ["http", "https", "fs", "path", "crypto"].includes(x)), "CC-13 零第三方依赖（仅内置 + 本地模块）", reqs);
   check(!/require\(["']electron/.test(src), "CC-13 不依赖 Electron");
   check(src.includes('if (require.main === module) runCli();') || src.includes("if (require.main === module) runCli();"), "CC-13 有 CLI 入口");
   check(fs.existsSync(path.join(ROOT, "scripts/bitbot-control.service.example")), "CC-13 systemd 模板存在");
@@ -231,6 +238,139 @@ function req(port, method, p, opts) {
   check(svc.includes("CONTROL_PORT=18770") && svc.includes("127.0.0.1") && svc.includes("/etc/bitbot/control.env"), "CC-13 systemd：127.0.0.1:18770 + control.env");
   const gate = read("scripts/gate.js");
   check(gate.includes("prove_cloud_control"), "CC-13 gate.js 已登记 prove_cloud_control");
+
+  /* CC-14 / CC-15 / CC-16：新路由（独立实例 + 可注入仓库校验 + 可推进时钟） */
+  let fakeNow = "2026-12-20T05:00:00.000Z";
+  let repoCheck = async (owner, name) => (owner === "JXzfluser" && name === "bitbot-space" ? { ok: true } : { ok: false, error: "repo_not_found" });
+  const dir5 = mkTmp();
+  const app5 = mod.createControlServer({
+    dataDir: dir5,
+    controlToken: ADMIN,
+    port: 0,
+    repo: REPO,
+    spaceName: NAME,
+    now: () => fakeNow,
+    githubRepoCheck: (owner, name) => repoCheck(owner, name),
+  });
+  const code5 = app5.ensureBootstrap();
+  const P5 = (await app5.listen()).port;
+  const boot5 = await req(P5, "POST", "/v1/space/bootstrap", { body: { code: code5, name: OWNER, password: PW, device_name: "桌面 A" } });
+  const ownerTokA = boot5.json && boot5.json.token;
+  const loginOwner5 = await req(P5, "POST", "/v1/space/login", { body: { name: OWNER, password: PW, device_name: "桌面 B" } });
+  const ownerTokB = loginOwner5.json && loginOwner5.json.token;
+  check(Boolean(ownerTokA) && Boolean(ownerTokB), "CC-14 前置：owner 首签设备与再登录设备都拿到令牌");
+  const memRow = JSON.parse(fs.readFileSync(app5.files.members, "utf8")).members.find((m) => m.role === "owner");
+  check(Array.isArray(memRow.device_ids) && memRow.device_ids.length === 2, "CC-14 owner 成员记录了 2 台 owner 设备 id", memRow.device_ids);
+
+  r = await req(P5, "POST", "/v1/space/bind-repo", { body: { repo: "JXzfluser/bitbot-space" } });
+  check(r.status === 401 && r.json.error === "unauthorized", "CC-14 bind-repo 未登录 401");
+  r = await req(P5, "GET", "/v1/space/bind-repo", { token: ownerTokA });
+  check(r.status === 405 && r.json.error === "method_not_allowed", "CC-14 bind-repo 错方法 405");
+  r = await req(P5, "POST", "/v1/space/bind-repo", { token: ownerTokA, body: { repo: "not-a-repo" } });
+  check(r.status === 400 && r.json.error === "bad_repo", "CC-14 bind-repo 格式错 400 bad_repo", r.text);
+  r = await req(P5, "POST", "/v1/space/bind-repo", { token: ownerTokA, body: { repo: "a/b/c" } });
+  check(r.status === 400 && r.json.error === "bad_repo", "CC-14 bind-repo 多段路径 400");
+  r = await req(P5, "POST", "/v1/space/bind-repo", { token: ownerTokA, body: { repo: "alice/nope" } });
+  check(r.status === 404 && r.json.error === "repo_not_found" && /allow_private/.test(r.json.hint || ""), "CC-14 仓库不存在/私有 404 repo_not_found + allow_private 提示", r.text);
+  r = await req(P5, "POST", "/v1/space/bind-repo", { token: ownerTokA, body: { repo: "alice/nope" } });
+  check(!/alice\/nope/.test(fs.readFileSync(app5.files.space, "utf8")), "CC-14 被拒的商业绑定不落盘");
+  repoCheck = async () => { throw new Error("network down"); };
+  r = await req(P5, "POST", "/v1/space/bind-repo", { token: ownerTokA, body: { repo: "alice/bitbot-space" } });
+  check(r.status === 502 && r.json.error === "github_unreachable", "CC-14 GitHub 校验异常 → 502 github_unreachable", r.text);
+  repoCheck = async (owner, name) => (owner === "JXzfluser" && name === "bitbot-space" ? { ok: true } : { ok: false, error: "repo_not_found" });
+  r = await req(P5, "POST", "/v1/space/bind-repo", { token: ownerTokA, body: { repo: REPO } });
+  check(r.status === 200 && r.json.ok === true && r.json.repo === REPO && r.json.changed === false && layout.validateSpaceManifest(r.json.space).ok, "CC-14 owner 设备同仓幂等 200 changed:false", r.text);
+  r = await req(P5, "POST", "/v1/space/bind-repo", { token: ownerTokB, body: { repo: "JXzfluser/bitbot-space" } });
+  check(r.status === 200 && r.json.verified === true, "CC-14 owner 后登录设备也是 owner 设备（verified:true）");
+  /* 私有仓场景：匿名 GitHub 看到 404，owner 带 allow_private:true 才放行并标 verified:false */
+  repoCheck = async () => ({ ok: false, error: "repo_not_found" });
+  r = await req(P5, "POST", "/v1/space/bind-repo", { token: ownerTokA, body: { repo: "JXzfluser/private-space", allow_private: true } });
+  check(r.status === 200 && r.json.verified === false && r.json.changed === true && r.json.space.repo === "JXzfluser/private-space", "CC-14 私有仓 allow_private:true → 200 verified:false 改绑", r.text);
+  check(JSON.parse(fs.readFileSync(app5.files.space, "utf8")).repo === "JXzfluser/private-space", "CC-14 改绑后 space.json 落盘新仓库");
+  r = await req(P5, "POST", "/v1/space/bind-repo", { token: ownerTokA, body: { repo: "JXzfluser/private-space", allow_private: "yes" } });
+  check(r.status === 404, "CC-14 allow_private 只认布尔 true", r.text);
+  repoCheck = async (owner, name) => (owner === "JXzfluser" && name === "bitbot-space" ? { ok: true } : { ok: false, error: "repo_not_found" });
+  r = await req(P5, "POST", "/v1/space/bind-repo", { token: ownerTokA, body: { repo: REPO } });
+  check(r.status === 200 && r.json.verified === true && r.json.space.repo === REPO, "CC-14 改回 JXzfluser/bitbot-space");
+  const space5 = JSON.parse(fs.readFileSync(app5.files.space, "utf8"));
+  check(space5.repo === REPO && layout.validateSpaceManifest(space5).ok, "CC-14 space.json 落盘且清单合法");
+  r = await req(P5, "POST", "/v1/space/bind-repo", { rawBody: "{bad" , token: ownerTokA });
+  check(r.status === 400 && r.json.error === "bad_json", "CC-14 bind-repo 坏 JSON 400");
+
+  /* CC-15 invite / redeem */
+  r = await req(P5, "POST", "/v1/space/invite", { body: {} });
+  check(r.status === 401, "CC-15 invite 未登录 401");
+  r = await req(P5, "POST", "/v1/space/invite", { token: ownerTokA, body: { ttl_sec: 7 } });
+  const invRes = r.json || {};
+  check(r.status === 200 && r.json.ok === true && typeof invRes.code === "string" && new RegExp("^[" + mod.BOOTSTRAP_ALPHABET + "]{8}$").test(invRes.code) && invRes.ttl_sec === 60, "CC-15 owner 发邀请码（8 位、TTL 下限 60s）", r.text);
+  const invCode = invRes.code;
+  check(r.json && r.json.expires_at === new Date(Date.parse("2026-12-20T05:00:00.000Z") + 60000).toISOString(), "CC-15 expires_at 按注入时钟计算", r.json && r.json.expires_at);
+  const invRaw = fs.readFileSync(app5.files.invites, "utf8");
+  check(!invRaw.includes(invCode) && invRaw.includes(crypto.createHash("sha256").update(invCode, "utf8").digest("hex")), "CC-15 invites.json 只存 sha256、不存明文邀请码");
+  check((fs.statSync(app5.files.invites).mode & 0o777) === 0o600, "CC-15 invites.json 0600");
+  r = await req(P5, "POST", "/v1/space/invite", { token: ownerTokA, rawBody: "{oops" });
+  check(r.status === 400 && r.json.error === "bad_json", "CC-15 invite 坏 JSON 400");
+
+  r = await req(P5, "POST", "/v1/space/redeem", { body: { code: "WRONGINV", name: "李四", password: PW } });
+  check(r.status === 401 && r.json.error === "invalid_invite", "CC-15 错邀请码 401 invalid_invite", r.text);
+  r = await req(P5, "POST", "/v1/space/redeem", { body: { code: invCode, name: "李四", password: "short" } });
+  check(r.status === 400 && r.json.error === "weak_password", "CC-15 弱口令 400（不消费邀请）", r.text);
+  r = await req(P5, "POST", "/v1/space/redeem", { body: { code: invCode, name: OWNER, password: PW } });
+  check(r.status === 409 && r.json.error === "name_taken", "CC-15 重名 409（不消费邀请）", r.text);
+  r = await req(P5, "POST", "/v1/space/redeem", { body: { code: invCode, name: "李四", password: PW, device_name: "手机 · 李四" } });
+  const memberTok = r.json && r.json.token;
+  check(r.status === 200 && r.json.ok === true && typeof memberTok === "string" && memberTok.startsWith("bbd_") && r.json.member.role === "member", "CC-15 正确兑换 → 200 签发 member 设备令牌", r.text && r.text.slice(0, 160));
+  check(r.json && r.json.space && r.json.space.space_id === space5.space_id, "CC-15 兑换返回同一空间清单");
+  check(!/pw_hash|pw_salt/.test(r.text), "CC-15 兑换响应不含口令字段");
+  r = await req(P5, "POST", "/v1/space/redeem", { body: { code: invCode, name: "王五", password: PW } });
+  check(r.status === 401 && r.json.error === "invalid_invite", "CC-15 同一邀请码二次使用 401（一次性）", r.text);
+
+  /* member 设备不能当 owner 用 */
+  r = await req(P5, "POST", "/v1/space/invite", { token: memberTok, body: {} });
+  check(r.status === 403 && r.json.error === "owner_only", "CC-15 普通成员设备发邀请 403 owner_only", r.text);
+  r = await req(P5, "POST", "/v1/space/bind-repo", { token: memberTok, body: { repo: REPO } });
+  check(r.status === 403 && r.json.error === "owner_only", "CC-14 普通成员设备 bind-repo 403 owner_only", r.text);
+  r = await req(P5, "POST", "/v1/space/redeem", { rawBody: "{oops" });
+  check(r.status === 400 && r.json.error === "bad_json", "CC-15 redeem 坏 JSON 400");
+
+  /* 过期邀请码 */
+  r = await req(P5, "POST", "/v1/space/invite", { token: ownerTokA, body: {} });
+  const expCode = r.json && r.json.code;
+  fakeNow = "2026-12-20T05:20:00.000Z";
+  r = await req(P5, "POST", "/v1/space/redeem", { body: { code: expCode, name: "赵六", password: PW } });
+  check(r.status === 401 && r.json.error === "invalid_invite", "CC-15 过期邀请码 401 invalid_invite", r.text);
+  fakeNow = "2026-12-20T05:25:00.000Z";
+
+  /* CC-16 POST /v1/config 白名单 */
+  fs.writeFileSync(app5.files.config, JSON.stringify({ llm: { api_key: "sk-keep-me", model: "old-model" }, wechat: { app_secret: "wx-secret", appid: "wx1", dry_run: true }, approve: { send: "allow" } }, null, 2));
+  r = await req(P5, "POST", "/v1/config", { token: memberTok, body: { llm: { model: "x" } } });
+  check(r.status === 403 && r.json.error === "owner_only", "CC-16 成员设备写配置 403 owner_only", r.text);
+  r = await req(P5, "POST", "/v1/config", { token: ownerTokA, body: { llm: { api_key: "sk-injected" } } });
+  check(r.status === 400 && r.json.error === "secret_key_not_allowed", "CC-16 秘密键名 400 secret_key_not_allowed", r.text);
+  r = await req(P5, "POST", "/v1/config", { token: ownerTokA, body: { evil: { key: 1 } } });
+  check(r.status === 400 && r.json.error === "field_not_writable" && Array.isArray(r.json.fields) && r.json.fields.includes("evil.key"), "CC-16 非白名单字段 400 field_not_writable", r.text);
+  r = await req(P5, "POST", "/v1/config", { token: ownerTokA, body: {} });
+  check(r.status === 400 && r.json.error === "patch_required", "CC-16 空 patch 400");
+  const cfgBefore = fs.readFileSync(app5.files.config, "utf8");
+  check(cfgBefore.includes("old-model") && !cfgBefore.includes("sk-injected"), "CC-16 被拒写入不落盘");
+  r = await req(P5, "POST", "/v1/config", { token: ownerTokA, body: { llm: { model: "deepseek-v3", routing: { default: "deepseek-v3" } }, wechat: { dry_run: false }, approve: { send: "ask" } } });
+  check(r.status === 200 && r.json.ok === true && r.json.config.llm.model === "deepseek-v3" && r.json.config.wechat.dry_run === false && r.json.config.approve.send === "ask", "CC-16 owner 写白名单字段 200 并合并", r.text);
+  check(r.json && r.json.config.llm.api_key && r.json.config.llm.api_key.configured === true && !r.text.includes("sk-keep-me") && !r.text.includes("wx-secret"), "CC-16 写回响应仍脱敏、原有秘密未丢");
+  const cfgDisk = JSON.parse(fs.readFileSync(app5.files.config, "utf8"));
+  check(cfgDisk.llm.model === "deepseek-v3" && cfgDisk.llm.api_key === "sk-keep-me" && cfgDisk.llm.routing.default === "deepseek-v3" && cfgDisk.wechat.appid === "wx1" && cfgDisk.wechat.dry_run === false, "CC-16 合并落盘正确、非 patch 字段保留", cfgDisk);
+  check((fs.statSync(app5.files.config).mode & 0o777) === 0o600, "CC-16 config.json 0600");
+  r = await req(P5, "GET", "/v1/config", { token: memberTok });
+  check(r.status === 200 && r.json.config.llm.model === "deepseek-v3" && r.json.config.llm.api_key.configured === true, "CC-16 成员 GET 配置仍脱敏且看到新值");
+  r = await req(P5, "PUT", "/v1/config", { token: ownerTokA, body: { llm: { model: "x" } } });
+  check(r.status === 405, "CC-16 PUT /v1/config 405");
+  await app5.close();
+
+  /* CC-17 静态锚点 */
+  const ctrlSrc = read("hosts/shared/cloud_control_server.js");
+  check(ctrlSrc.includes("/v1/space/bind-repo") && ctrlSrc.includes("/v1/space/invite") && ctrlSrc.includes("/v1/space/redeem") && ctrlSrc.includes("CONFIG_WRITE_WHITELIST"), "CC-17 新路由与配置白名单在源码中");
+  check(typeof mod.flattenLeafPaths === "function" && typeof mod.deepMerge === "function" && mod.REPO_RE.test("a/b") && !mod.REPO_RE.test("a/b/c"), "CC-17 导出辅助函数与 REPO_RE 行为正确");
+  const designSrc = read("docs/design/cloudflare-github-multidevice-plan.md");
+  check(designSrc.includes("bind-repo") && designSrc.includes("invite"), "CC-17 设计文档记录了路由");
 
   console.log(`\nprove_cloud_control: ${pass} pass, ${fail} fail`);
   process.exit(fail ? 1 : 0);

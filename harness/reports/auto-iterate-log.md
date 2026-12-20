@@ -8694,3 +8694,61 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 3. **真机写入验收**：网络/代理可用时或第二台设备：connect → 事件上仓 → 第二台 pull 看到同一会话 → 断开回仅本机。
 4. **【可选/需用户】** Cloudflare 面板规则（Cache bypass / WAF 限速 / SSL strict / Rocket Loader 关；或给 Zone API Token）；SWAS 控制台命令 `c-sz076m5hi87jz7k` 可删除。
 5. 原 backlog 未动：需求台 #57 长期 loading、聊天首屏残留 pending turn、切片 B2/C、模型 Phase 1 续、A25 Phase 1、驾驶舱 Phase 1b、内联 `<svg>` 迁 `__arkIcon`、三语化、「＋」菜单键盘导航、AH-05 既有红、`prove_gp96_progress` 缺密钥红。
+
+---
+
+## 第 236 轮（2026-12-20）控制面补路由：bind-repo / invite+redeem / POST /v1/config + 部署公网验证
+
+### 三行结论
+- 上一轮完成情况：第 235 轮交付 P2 桌面 UI（`features/space_sync.js` / `space_sync.css` / i18n 40 键×三语 / `prove_space_sync_ui` 36/0 / `audit_style` 0），提交 `b7b935a4`。
+- 当前最大阻塞：本机直连 `github.com:443` 超时（第 234 轮起），真机 git fetch/push 写入验收仍需网络/代理或第二台设备；本轮主线代码不受阻。
+- 本轮目标：控制面补齐 `POST /v1/space/bind-repo`、`POST /v1/space/invite|redeem`、`POST /v1/config`（白名单），扩展 `prove_cloud_control`，部署到 120.79.221.113 并公网验证。
+
+### 一、盘点未完成
+- 第 235 轮遗留：① 控制面补路由 + 门禁 + 部署；② 真机 Electron/CDP 走查设置 → 数据仓库与侧栏状态条；③ 真机 GitHub 写入验收；④【可选/需用户】Cloudflare 面板规则；⑤ 原 backlog（需求台 #57、pending turn、切片 B2/C 等）。
+- 既有基线红（未触碰）：`prove_architecture_health` AH-05（`runtime_server.js` 4479>4437、`app_main.js` 25990>25932）；`prove_gp96_progress` 缺密钥红。
+
+### 二、需求评审（产品经理 + 架构视角）
+| 候选 | 用户价值 | 证据强度 | 实现成本 | 风险 | 可验证性 |
+|---|---|---|---|---|---|
+| A. 控制面补 bind-repo / invite+redeem / POST config | 高（多端加入空间、成员管理、配置下发的服务端前提） | 高（设计文档 §3.2 路由表、第 235 轮未完成项） | 中（单文件 + 测试） | 中（新增写接口，必须 owner 隔离 + 秘密拒写） | 高（HTTP 断言 + 公网实测） |
+| B. 真机 Electron/CDP 走查 UI 截图 | 中（确认 UI 真实渲染，但第 235 轮已有 DOM 桩真跑 36 断言） | 中 | 中（需要拉起应用 + CDP） | 低 | 中 |
+| C. 桌面 UI 接邀请/成员/配置写入 | 中高（但依赖服务端路由先上线） | 低（服务端未就绪时做 UI 无对象） | 中 | 低 | 中 |
+| D. Cloudflare 面板规则 | 中 | 中 | 需用户 Zone Token 或手工 | — | 需用户 |
+
+**结论**：本轮选 A（主线，顺序上是 C 与「邀请成员」的前置）；同时把「私有仓匿名 404」这一真实约束在实现期解决（`allow_private:true` + `verified:false`，不假装校验通过）。验收标准：① 新路由鉴权/方法/格式/错误码与设计一致；② `prove_cloud_control` 覆盖 owner 隔离、一次性邀请、过期、白名单拒写、脱敏不回退；③ 服务器重启后公网 200 且服务器本机实测通过；④ 文档/ADR/日志/backlog 回填。
+
+### 三、规划与实现
+1. `hosts/shared/cloud_control_server.js`：
+   - owner 设备判定 `isOwnerDevice`：`admin` 令牌或 owner 成员 `device_ids` 内的设备；bootstrap 先签发设备再把 `device.id` 记入 owner 成员，owner 再 `login` 时把新设备 id 追加进 `device_ids`（`members.json` 增加 `device_ids` 字段）。
+   - `POST /v1/space/bind-repo`：`REPO_RE` 校验 `owner/name` → `githubRepoCheck`（默认 `defaultGithubRepoCheck`：内置 `https` 匿名 `GET https://api.github.com/repos/<o>/<r>` 5s 超时；可注入）→ 404 时提示带 `allow_private:true` 才放行并 `verified:false`；成功写 `space.json` 并 `validateSpaceManifest`；返回 `changed/verified`。
+   - `POST /v1/space/invite`：owner 设备写 scope；生成 8 位码，TTL 默认 600s 夹 60..3600s；`invites.json`（0600）只存 sha256、记 `created_by/expires_at/used_at/used_by`，顺手清过期超 1h 旧码、最多留 50 条。
+   - `POST /v1/space/redeem`：匿名路由（注册在 PROTECTED 之前，像 login 一样走 IP 限速）；按 sha256 找未用过且未过期邀请；错码/过期/已用 401 `invalid_invite`；先校验 name/password/重名（400/409，不消费邀请）再建 `role=member` 成员、标记邀请已用、签发 `bbd_` 设备令牌。
+   - `POST /v1/config`：owner 设备 + write scope；`CONFIG_WRITE_WHITELIST` 前缀白名单；`layout.scanForSecrets(patch)` 命中 → 400 `secret_key_not_allowed`；非白名单 400 `field_not_writable` + `fields`；`deepMerge` 落盘 0600；响应 `redactConfig`。
+   - 途中自查修复：`invite` 坏 JSON 分支初版在 catch 里二次 `readBody`（流已消费），改为先读原始串再 `JSON.parse`。
+2. `scripts/prove_cloud_control.js`：新增 CC-14（bind-repo 11 条）、CC-15（invite/redeem 16 条）、CC-16（POST config 11 条）、CC-17（静态 3 条）；CC-13 依赖白名单 `["http","https","fs","path","crypto"]`；用注入时钟推进测试邀请过期（`opts.now`）。
+3. 部署：`scp` 到 `120.79.221.113:/opt/bitbot/hosts/shared/cloud_control_server.js` → `systemctl restart bitbot-control` → active；服务器本机与公网实测（见下）。
+
+### 四、验证结果（如实记录）
+| 检查 | 结果 |
+| --- | --- |
+| `node scripts/prove_cloud_control.js` / `gate.js prove_cloud_control` | **111 pass, 0 fail** |
+| `prove_space_sync_client` / `prove_space_sync_layout` / `prove_space_sync_ui` / `prove_runtime_parity` | 69/0、61/0、36/0、15/0 |
+| 服务器 `systemctl is-active bitbot-control` | active |
+| 公网 `https://api.ai-bot.cc/healthz` | `{"ok":true,"service":"bitbot-control","version":1,"bootstrapped":true}` |
+| 公网 `https://api.ai-bot.cc/v1/public-info` | `{"ok":true,"name":"zfl 的空间","bootstrapped":true}` |
+| 服务器本机 `/v1/space/invite` 无令牌 | 401 |
+| 服务器本机 `/v1/space/redeem` 错码 | 401 `invalid_invite` |
+| 服务器本机 `POST /v1/config` `evil.k` / `llm.api_key`（admin） | 400 `field_not_writable` / 400 `secret_key_not_allowed` |
+| 服务器本机 `POST /v1/space/bind-repo` 严格（admin） | 404 `repo_not_found` + `allow_private` 提示（ECS 可达 api.github.com，私有仓匿名 404） |
+| 服务器本机 `POST /v1/space/bind-repo` `allow_private:true`（admin） | 200 `verified:false`、`changed:false`（`space.json` 仍指向 `JXzfluser/bitbot-space`） |
+| 服务器本机 `POST /v1/space/invite`（admin, ttl 60） | 200，8 位码（未打印）；`/opt/bitbot/control/invites.json` 0600、仅 sha256 |
+| 真机 Electron/CDP 走查 | 未做（列第 237 轮） |
+| 真机 GitHub 写入 | 仍受本机 `github.com:443` 超时阻塞 |
+
+### 五、未完成项 / 下一轮建议
+1. **【主线 · 第 237 轮】桌面接邀请/成员**：给 `hosts/desktop/ipc/space_sync.js` + `preload.js` 增通道（如 `bitbot:space:invite`、`bitbot:space:join`、`bitbot:space:bindRepo`），设置 → 数据仓库页加「邀请成员（生成加入码 + 倒计时 + 一次性提示）」「绑定仓库（下拉/输入 owner/repo + 私有仓确认）」；改 UI 前重读 `harness/skills/botark-design/SKILL.md`，走 `audit_style` / `verify_ui` / `prove_copy_contract` 三语。
+2. **真机 Electron/CDP 走查**：设置 → 数据仓库 + 侧栏状态条截图；`verify_ui.js --full`（AH-05 既有基线红如实记录）。
+3. **真机 GitHub 写入验收**：网络/代理可用时或第二台设备走通 connect → 事件上仓 → 第二台 pull 看到同一会话 → 断开回仅本机。
+4. **【可选/需用户】** Cloudflare 面板规则（Cache bypass / WAF 限速 / SSL strict / Rocket Loader 关；或给 Zone API Token）；SWAS 控制台命令 `c-sz076m5hi87jz7k` 可删除；`invites.json` 里本轮实测留下的 1 条 60s 邀请已随 TTL 失效。
+5. 原 backlog 未动：需求台 #57 长期 loading、聊天首屏残留 pending turn、切片 B2/C、模型 Phase 1 续、A25 Phase 1、驾驶舱 Phase 1b、内联 `<svg>` 迁 `__arkIcon`、三语化、「＋」菜单键盘导航、AH-05 既有红、`prove_gp96_progress` 缺密钥红。
