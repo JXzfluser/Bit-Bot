@@ -10386,3 +10386,24 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 - **门禁**：`audit_style cockpit.css` PASS 0 违规（`ui_ref_shell.css` 为历史遗留文件，41 条既有 raw-color 不在 verify_ui 审计集，本轮新增行 0 违规）；`verify_ui` PASS 4/4（仅 ⚠ 既有 AH-05 `runtime_server.js 4479 > 4437`）；`prove_cockpit` 152/0、`prove_hot_collect` 64/0、`prove_hot_digest` 41/0；`gate --all` 101/101。
 - **打包安装（兑现 272 遗留 + 让 273 到用户手上）**：提交 `e33af7fc` 后 `BITBOT_PACK_TARGET=dir bash scripts/pack-desktop.sh` EXIT 0（app.asar 22:09:28，含 `chat_user_text.js`、`ui_ref_shell.css?v=20261212u`、`cockpit.css?v=20261230d`）→ 旧包移 `~/.Trash/Bit Bot.app.old-273-220945` → `ditto hosts/desktop/dist/mac-arm64/Bit Bot.app ~/Applications/Bit Bot.app` → 9334 端口 + 临时 user-data-dir + 隔离数据根启安装版 CDP 复核：`#cockpit-modal no-drag`、`.cp-topbar drag`、`.cp-seg/.cp-seg-item/.cp-seg-add/.cp-top-actions button no-drag`、`.v16-sb-top drag`、`#v16-chat-head drag`，点「内容」页签 → `is-on=content aria-selected=true`，截图 `artifacts/workbench-walk/273-installed.png` → 收尾关调试实例并以正常数据重启安装版（pid 85873）。
 - **遗留**：`ui_ref_shell.css` 历史 41 条裸色待收敛；公众号白名单 120.79.221.113 待用户侧添加；`e2e_desktop_shell_v2` 旧壳路径待修；`#log .bb-md` 旧规则收敛；未 push。
+
+---
+
+### 第 274 轮：e2e shell_v2 设置入口旧壳回退修复 + 市场段按真实页签族重写断言
+
+**结论**：上一轮（273）拖动带修复后，本轮盘点 `e2e_desktop_shell_v2.mjs` 仍挂在 L3 重/慢 e2e 门禁；实跑 PASS=5 FAIL=2，两条超时都在 `openSettingsFromRail`：当前 BotArk 壳设置入口是侧栏底部 `#sidebar-settings-btn`（app_main.js:15893 接线走 `runUserTurn("open settings")`），helper 找不到旧壳 `#v16-rail-settings` 后回退到旧 rail 路径，点击 `#rail-more-btn` 等早已隐藏的节点，30s 可见超时。修完入口后，此前被 try/catch 吞掉的 S-MK 市场段 16 个失败浮出：原 `marketplacePass` 把三类真实卡片族（agents 单 Bot / teams 团队 / runbooks 场景包）混用同一按钮词典与同一套 CJK 严格语言尺，而 runbook 标题/摘要来自 `runbooks.json` 数据目录（未做界面词典本地化），尺本身有错。
+
+**需求评审**（用户价值 / 证据强度 / 实现成本 / 风险 / 可验证性）：
+1. **设置入口三级优先 + 市场段按页签族拆分断言**（选定）：价值在测试可信度——L3 e2e 是当前唯一覆盖桌面壳真实交互的回归网，超时与错尺会让后续 UI 迭代漏报；证据强（隔离实例探针实测三页签真实 DOM：agents 7 卡 `mkCreate`、teams 1 卡 `mkCreateTeam`、runbooks 3 卡 `runbookRunBtn`；按钮文案分别走 `TPL_COPY` 三语映射与 `runbookRunBtn` 词典，runbook 目录数据另算）；成本低（只改测试脚本，不动产品逻辑）；风险低（纯断言重写，无渲染/接线改动）；可验证（`e2e_desktop_shell_v2` 全量 FAIL=0，三语档逐族按钮/预填/表单自洽断言全绿）。
+2. runbook 目录文案三语本地化（另立 backlog）：本轮只把测试尺改对，产品侧数据目录文案是否需要词典化属产品取舍，不趁测试债轮顺手铺新功能。
+
+**验收标准**：`openSettingsFromRail` 优先 `#sidebar-settings-btn` → `#v16-rail-settings` → 旧 rail 兜底（兜底分支 click 全部 `.catch(()=>{})`，不再对隐藏节点等可见超时）；市场段三页签分别断言：agents 卡按钮 = `mkCreate` 词典值、TPL_COPY 三语 CJK 严格检查、单 Bot 卡「创建」预填表单（`#bot-edit-modal` 可见、市场面板同时收起、描述字数与头像首字母自洽）；teams 卡按钮 = `mkCreateTeam`；runbooks 卡按钮 = `runbookRunBtn`，标题/摘要不做严格语言检查；整脚本 PASS/FAIL 汇总 FAIL=0。
+
+- **改哪屏**：无产品界面改动；仅 `scripts/e2e_desktop_shell_v2.mjs` 测试脚本。
+- **改动**：
+  - `openSettingsFromRail`：三级入口优先，旧壳兜底不再抛超时。
+  - 新增 `readMarketplace(win)`：读当前页签网格卡片（head/title/desc/summary/btn + 三语词典标签），只取直接子 div，不把折叠 `details` 里的原始 prompt 算进界面文案。
+  - 新增 `checkCardsLocalized(mk, tag, lang, group)`：en 无汉字、zh-TW 无简体专用字、zh-CN 无繁体专用字，只用于模板卡（agents/teams）。
+  - 重写 `marketplacePass`：先清空 `#mk-grid` 再点开市场（规避异步刷新导致 waitForSelector 命中旧卡片）；agents/teams/runbooks 三族各自切页签、各自校验按钮词典；预填 evaluate 用真实模态 `#bot-edit-modal`（旧断言里的 `#bf-modal` 在产品中不存在），校验 `formVisible / marketClosed / descCount==descLen / avatar==name 首字母大写`。
+- **门禁**：`e2e_desktop_shell_v2.mjs` 全量 PASS=131 FAIL=0 SKIP=0；`gate --all` 101/101；`verify_ui` PASS 4/4（仅 ⚠ 既有 AH-05 `runtime_server.js 4479 > 4437`）；`audit_style` 20 文件 0 违规（本轮无 CSS 改动）。
+- **遗留**：runbook 场景包标题/摘要未走界面词典三语本地化（数据目录驱动，见 backlog）；`ui_ref_shell.css` 41 条历史裸色待收敛；公众号白名单 `120.79.221.113` 待用户侧添加；`#log .bb-md` 旧规则在 `ui_v16.css` 待收敛；AH-05 `runtime_server.js` 拆模块；安装包未重打包、未 push。
