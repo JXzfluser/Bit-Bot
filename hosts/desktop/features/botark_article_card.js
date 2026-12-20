@@ -105,9 +105,11 @@
     var expanded = false;
 
     body.classList.add("ark-ac-host");
+    if (msg && msg.classList) msg.classList.add("ark-row--article");
     var card = el("div", "ark-ac");
     card.dataset.title = title;
     card.dataset.len = String(len);
+    if (collapsible) card.classList.add("is-collapsible");
 
     /* 头部：图标砖 + 标题/元信息 | 展开收起 + 右侧阅读 */
     var head = el("div", "ark-ac-head");

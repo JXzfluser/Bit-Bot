@@ -175,6 +175,8 @@ const GATES = {
   prove_bot_session_scope: "prove_bot_session_scope.js",
   /* 公众号固定出口（第 271 轮）：阿里云控制面 /v1/wx/proxy 中转 + 桌面端自动 relay。 */
   prove_wx_fixed_egress: "prove_wx_fixed_egress.js",
+  /* 对话输入/输出排版（第 272 轮）：用户原样文本 + 文章卡去气泡 + BotArk 正文块级排版。 */
+  prove_chat_prose_layout: "prove_chat_prose_layout.js",
 };
 
 function main() {

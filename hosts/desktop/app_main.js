@@ -2183,6 +2183,8 @@
       if (el.classList.contains("has-untrusted")) {
         bodyEl.classList.add("bb-md");
         renderUntrustedBody(bodyEl, fenceText);
+      } else if (role === "user") { /* 272轮：用户输入原样展示（对齐 BotArk mine 分支） */
+        (window.__bbRenderUserText || function (n, v) { n.textContent = v; n.classList.add("bb-md"); })(bodyEl, fenceText);
       } else {
         bodyEl.classList.add("bb-md");
         renderMarkdownBody(bodyEl, fenceText);

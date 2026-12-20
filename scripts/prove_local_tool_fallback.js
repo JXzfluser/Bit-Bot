@@ -319,7 +319,7 @@ async function main() {
   const keyLines = dict.split("\n").filter((ln) => /\bmcLocalNoTools\s*:/.test(ln));
   check(keyLines.length === 3, "LT-04 mcLocalNoTools 三语键齐（3 处）", String(keyLines.length));
   check(keyLines.length === 3 && !/[\u4e00-\u9fff]/.test(keyLines[2]), "LT-04 en 译文无中文", keyLines[2]);
-  check(/features\/index\.js\?v=20261220c/.test(read("hosts/desktop/index.html")), "LT-04 index.html 已 bump features/index.js 版本");
+  check(/features\/index\.js\?v=20261220d/.test(read("hosts/desktop/index.html")), "LT-04 index.html 已 bump features/index.js 版本");
 
   /* LT-05 接线：打包清单 + 门禁登记 */
   check(/llm_local_tools\.js/.test(read("scripts/pack-box.sh")), "LT-05 pack-box.sh 共享清单含 llm_local_tools.js");

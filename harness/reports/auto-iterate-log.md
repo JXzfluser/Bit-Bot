@@ -10332,3 +10332,30 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 **验证**：`node scripts/gate.js --all` 99/100（59.3s，唯一未过为 `prove_tracked_tree` T8：新门尚未 git add，提交后应转绿）；`prove_bot_session_scope` 23/0、`prove_wx_fixed_egress` 29/0、`prove_session_identity` 25/0、`prove_cloud_control` 129/0、`prove_wechat_pipeline` 121/0、`prove_content_workbench` 156/0、`prove_assistant_pack` 57/0、`prove_m29_roomchat` 45/0、`prove_broadcast_diff` 32/0、`prove_sidebar_summary` 50/0、`prove_m25_profile` 25/0、`prove_agency_qa_verdict` 41/0。
 
 **未完成 / 下一步**：重打包 + 安装版 CDP 复核侧栏「公号主理人 →「公号主理人」的对话」与点 Bot 进入场景会话（本轮未打包，代码已过静态/行为门禁）；公众号后台需把 120.79.221.113 加入 IP 白名单（用户侧 / Bot 可在设置里照 doctor 提示做）；`e2e_desktop_shell_v2` 旧壳路径仍待修；安装包未 push / 未发 Releases。
+
+---
+
+### 第 272 轮：对话内容输入/输出排版校正（用户输入原样 / 文章卡去双层气泡 / 正文块级排版对齐 BotArk MarkdownText）
+
+**结论**：用户要求「严格按 skill 处理对话内容输入输出的布局和格式」。在隔离开发实例里注入一条合成富文本会话（多行用户输入 + 含标题/整行加粗/列表/引用/分隔线/表格/围栏代码/长段落的助手回复 + 短回复），启动前先量了一遍 computed style 并截图（`artifacts/chat-layout/272-before.png`），对照 `/tmp/botark` 的 `MessageBubble.tsx`（mine 分支）/ `MessageList.tsx` / `MarkdownText.tsx` 源码，抓到三处硬伤：① 用户输入走了 `renderMarkdownBody`，`1. 2. 3.` 被排成 `<ol>`、换行被重排，而 BotArk 的 mine 分支是**纯文本 + whitespace-pre-wrap**；② 长回复文章卡外面还套着第 203 轮的 6% 灰气泡（`#log > .msg.assistant.ark-row > .body` 特异度高于第 200 轮 `.ark-ac-host`），截图上是灰气泡里再放一张 460px 白卡；③ `.ark-ac:not(.is-expanded) .ark-ac-body` 不看字数一律限高 340px，361–720 字的短报告被截断却没有展开钮。另外正文块级排版（p 12px 段距、h1 20px、全边框表格、白底代码块、裸 rgba）与 skill/BotArk 规格不一致。
+
+**需求评审**（用户价值 / 证据强度 / 实现成本 / 风险 / 可验证性）：
+1. **用户输入原样展示**（选定）：价值高（用户每天输入的就是编号/换行/符号）；证据强（合成会话实测用户气泡里只剩 1 个 `<p>`，3 条编号变成 `<ol>`；BotArk 源码对照）；成本低（新 40 行模块 + app_main 2 行分支）；风险低（只改 user 角色，`has-untrusted` 围栏优先）；可验证（模块单测 + CDP computed style + 截图）。
+2. **文章卡去双层气泡 + 短报告不再被截断**（选定）：价值高（视觉最刺眼的「框套框」且正文只有 460px 宽）；证据强（before 截图 + 实测 host `.body` 宽 640/6% 底，card 宽 460；CSS 权重对比）；成本低（1 个行 class + 覆盖规则 + 一个 `is-collapsible` 条件）；风险低；可验证（CDP 量测 card 674px / host bg transparent / 卡片高 815 未被裁）。
+3. **正文块级排版对齐 BotArk MarkdownText**（选定）：价值高（长回复可读性）；证据中（value/table/code 的 computed style 全量实测 + BotArk 源码）；成本中（高特异 `!important` 覆盖 ui_v16 既有规则）；风险中（全局 `#log .bb-md` 也覆盖群聊，但只动私聊 `#main:not(.v16-rooms-scope)`）；可验证（CP-14~18 + 截图）。
+4. 打包安装版 / 公众号白名单 / `e2e_desktop_shell_v2`（不选）：属上轮遗留的发布与测试债，不与本轮排版整改混做。
+
+**验收标准**：用户气泡 `white-space: pre-wrap`、无 Markdown 子节点（编号/符号原样）；文章卡消息行带 `ark-row--article`，外层 `.body` 透明无内边距、宽 `min(82%, 720px)`，`>`720 字才限高 340px 且有展开钮；正文 p 4px 段距 + pre-wrap、整行加粗按小标题留白、h1 16/24 · h2 15/20 · h3 14/20 · h4 13.5/20、表格圆角 12 卡 + 只留横线 + tabular-nums、代码块 12px 卡 + 28px 顶条（11px 语言名 + 复制 ghost 钮）、引用 3px hairline-strong + 斜体、行内代码 sunken 底。
+
+- **改哪屏**：桌面端单聊对话区（`#main:not(.v16-rooms-scope) #log`）——用户行、助手行、文章卡；群聊不动。
+- **UX 决策 / 改动**：
+  - 新增 `hosts/desktop/features/chat_user_text.js`（`window.__bbRenderUserText` / `module.exports`）：`normalize`（CRLF→LF）+ 逐字 `textContent` + 挂 `bb-md bb-user-text`；`features/index.js` 导入；`app_main.js` `addMsg` 在 `has-untrusted` 之后、`else` 之前加 2 行 `role === "user"` 分支（25695 → 25698 行，仍有 2 行余量）。
+  - `features/botark_chat_rows.css` 尾部新增「第 272 轮：对话输入/输出排版校正」段：用户 `.bb-user-text` pre-wrap；`.msg.assistant.ark-row.ark-row--article > .body.ark-ac-host` 去气泡 + 82%/720；`.bb-md p / p:has(>strong:only-child) / h1-h4 / ul,ol / li / hr / blockquote / table.md-table / :not(pre)>code / pre.bb-codeblock(/::before/.bb-codeblock-lang/.bb-codeblock-copy)` 全部对齐 BotArk 源码并在被 ui_v16 `!important` 顶住的位置加同权 `!important`。
+  - `features/botark_article_card.js`：`buildCard` 给消息行加 `ark-row--article`、`collapsible`（>720 字）才给卡片加 `is-collapsible`；`features/botark_article_card.css`：`.ark-ac max-width:100%`（宽度交给 host），限高规则改为 `.ark-ac.is-collapsible:not(.is-expanded) .ark-ac-body`。
+  - `index.html` 版本串：`botark_article_card.css?v=20261220a` / `botark_chat_rows.css?v=20261220a` / `features/index.js?v=20261220d`；7 道既有 prove 的 `features/index.js?v=` 断言同步。
+- **用了哪些 token**：`--ark-ink / --ark-ink-2 / --ark-ink-3 / --ark-hairline / --ark-hairline-strong / --ark-surface / --ark-obsidian（用户气泡，沿用）/ --ark-hover / --ark-dur-fast / --font-mono / --font-ui`；sunken 底一律 `color-mix(in srgb, var(--ark-ink) n%, transparent)`，无裸色值。
+- **CDP / 量测证据**（隔离开发实例，`BITBOT_REPO_ROOT` 临时目录拷贝安装版小 json + 合成 `sess-audit-272`，不碰真实用户数据；`/tmp/audit_chat272.mjs`）：
+  - before：用户 msg 子节点 `P,OL`（`1. 2. 3.` 被解析成有序列表）；文章卡 host `.body` w=640 / bg `color(srgb .109804 … / 0.06)` / radius 18 / padding 8 14，内层 `.ark-ac` w=460；h1 fs 16.8 lh 16、h2 fs 15.4、table fs 13 + 全格线、pre bg `rgb(255,255,255)` padding 12 14、code copy 钮 25px 胶囊。
+  - after：用户 msg 子节点 `[]`、`white-space: pre-wrap`、`textContent` 与原文逐字一致；文章卡行 class `msg assistant ark-row--article ark-row`、host w=674 / bg transparent / padding 0 / radius 0、card w=674 h=815（短报告完整展开）；h1 16/24 mt12 mb6、h2 15/20 mt10 mb4、p 4px + pre-wrap、整行加粗 mt12；table 12.5/20 tabular-nums、th bg 4% + 仅底边 hairline、单元格 padding 6 12；pre 12.5/1.55 padding 36 12 10 radius 12、copy 钮 11px/22px；blockquote 14px 斜体 3px hairline-strong；截图 `artifacts/chat-layout/272-before.png`、`272-after.png`、`272-after-tall.png`（gitignore）。
+- **门禁**：新增 `scripts/prove_chat_prose_layout.js`（23/0：CP-01~04 模块行为、CP-05~08 app_main 接线与 25700 红线、CP-09~11 版本串与载入顺序、CP-12~18 CSS 契约、CP-19~22 文章卡、CP-23 无裸色/transition:all）；登记进 `scripts/gate.js` GATES 与 `scripts/gate_tiers.json`（L1 blocking 契约门）。`audit_style.js` 20 文件 0 违规；`verify_ui` PASS 4/4（仅 ⚠ 既有 AH-05 `runtime_server.js 4479 > 4437`）；`prove_gate_ratchet` 293 条 prove_* 全有归属；`gate --all` 提交后应为 101/101。
+- **遗留**：安装版 `~/Applications/Bit Bot.app` 尚未重打包，本轮截图证据来自开发源码（隔离实例）；`#log .bb-md` 的旧规则仍散在 `ui_v16.css`（本轮用同权 `!important` 覆盖，未清理旧规则以控制风险，建议后续单独一轮做「对话样式收敛，只留 features 模块一层」）；公众号 IP 白名单 120.79.221.113 仍待用户侧添加；`e2e_desktop_shell_v2` 旧壳路径仍待修；未 push。

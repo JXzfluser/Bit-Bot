@@ -19,7 +19,7 @@ body.grok-ui.ref-surface #main #log .msg.assistant > .body.ark-ac-host {
   display: flex;
   flex-direction: column;
   width: 100%;
-  max-width: min(82%, 720px);
+  max-width: 100%;
   background: var(--ark-surface);
   border: 1px solid var(--ark-hairline);
   border-radius: 16px;
@@ -139,7 +139,8 @@ body.grok-ui.ref-surface #main #log .msg.assistant > .body.ark-ac-host {
   color: var(--ark-ink);
   overflow-wrap: anywhere;
 }
-.ark-ac:not(.is-expanded) .ark-ac-body {
+/* 只有 >720 字可折叠的长文才限高；短报告卡整篇展开，不出现「被截断却没有展开钮」 */
+.ark-ac.is-collapsible:not(.is-expanded) .ark-ac-body {
   max-height: 340px;
   overflow: hidden;
 }
