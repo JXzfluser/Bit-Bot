@@ -72,6 +72,7 @@ const GATES = {
   prove_llm_local_sources: "prove_llm_local_sources.js",
   prove_local_agents: "prove_local_agents.js",
   prove_local_agent_bot: "prove_local_agent_bot.js",
+  prove_local_agent_runner: "prove_local_agent_runner.js",
   prove_pairing_code: "prove_pairing_code.mjs",
   prove_mobile_approval_client: "prove_mobile_approval_client.js",
   prove_room_run_card: "prove_room_run_card.js",

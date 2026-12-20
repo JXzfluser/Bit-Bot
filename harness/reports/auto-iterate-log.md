@@ -8298,3 +8298,47 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 1）本地 Agent Phase 1 切片 B：宿主 `hosts/shared/local_agent/`（runner + 事件归一化 + `model_bridge`）+ fake CLI 确定性门禁，先单聊最小闭环（不新增同步 IPC、不碰巨型文件）。
 2）本地 Agent Phase 1 切片 C：新建 Bot 对话框「引擎」段控 + `bots.json` 容错字段（`botsCreate` 接线放独立模块，避开 `product_surface.js` 增长）。
 3）模型 Phase 1 续 / 输入条「＋」菜单键盘导航 / A25 Phase 1 / 驾驶舱 Phase 1b。
+
+## 第 226 轮（2026-12-20）本地 Agent Phase 1 切片 B1：事件归一化 + runner 编排纯模块
+
+### 目标与评审
+- 承接第 225 轮切片 A（Bot 规格白名单模块）。候选（用户价值 / 证据强度 / 实现成本 / 风险 / 可验证性）：① 事件归一化 + runner 编排纯模块（本轮选定）；② 模型 Phase 1 续；③ 「＋」菜单键盘导航。选①：Phase 1 选引擎与真实 runner 的前置；证据强（设计文档 §4 事件 schema + §7 Phase 1 验收 + 切片 A 规格模块就位）；成本低风险低（纯函数、adapter 注入、不直接 spawn、不碰巨型文件、不新增 IPC）；可验证性高（fake adapter 确定性 fixture）。②③留后续。
+- 验收标准：九类事件归一与聚合（正文/文件/步骤/权限/用量/退出码/错误）；runner 守卫拒绝 host 记录、非法规格、空 prompt、缺 adapter；超时与 adapter 抛错有人话归位；`prove_local_agent_runner` 全绿并登记 gate；既有门禁不新增红。
+
+### 实现要点
+- `hosts/shared/local_agent/events.js`（新）：`EVENT_TYPES` 九类；`normalizeEvent(raw, index)` 丢弃非对象/未知类型，枚举字段非法回落（file.change kind→edit、tool.end status→fail、permission.options 全非法→默认 allow_once/deny）；`aggregate(rawEvents)` 输出 `{ finalText, changedFiles, worklog, permissionRequests, usage, exitCode, engineSessionId, error, events, eventCount }`；正文 finished.finalText 优先、否则取 delta 拼接；文件变更按路径去重后者覆盖；tool.start 待配对、tool.end 置 ok/fail；权限请求按 id 去重。
+- `hosts/shared/local_agent/runner.js`（新）：`runLocalAgent({ record, prompt, ctx, adapter, timeoutMs })`；先用切片 A 的 `botSpec/validateLocalAgentBot/isLocalAgentBot` 守卫；adapter 为注入执行器 `adapter({ spec, prompt, ctx }) => { events, exitCode?, engineSessionId?, usage? }`；`withTimeout` 超时竞态（缺省 120000ms）；失败码 `host_record`/`invalid_spec`/`empty_prompt`/`no_adapter`/`timeout`/`adapter_error`/`not_installed` 等；结果契约与 events.aggregate 对齐。
+- `scripts/prove_local_agent_runner.js`（新）：RN-01..12，32 断言（模块边界 / 归一回落 / 正文聚合 / 工作过程配对 / 文件去重 / 权限去重与 options / finished 归位 / 四类守卫 / 成功闭环 / 超时 / adapter 抛错 / 失败归位）。
+- `scripts/gate.js`：`GATES` 登记 `prove_local_agent_runner`。
+- 未做（切片 B2）：真实 `child_process` 工厂、四引擎 adapters、`model_bridge` 项目模型注入、临时配置隔离清理、桌面端接线；本切片模块尚未被桌面运行时 require，故未进 `pack-box.sh` 清单（与 224 轮 probe/agent_bot 同口径，接线切片再补）。
+
+### 验证结果（如实记录）
+| 检查 | 结果 |
+| --- | --- |
+| `prove_local_agent_runner.js`（gate 入口同） | 32 pass, 0 fail |
+| `prove_local_agent_bot.js` | 32 pass, 0 fail |
+| `prove_local_agents.js` | 47 pass, 0 fail |
+| `prove_copy_contract.js` | PASS=16 FAIL=0 |
+| `prove_runtime_parity.js` | PASS=15 FAIL=0 |
+| `prove_view_coord.js` | 92 pass, 0 fail |
+| `prove_desktop_start.js` | PASS=12 FAIL=0 |
+| `prove_app_identity.js` | PASS=36 FAIL=0 |
+| `harness_audit.js` | PASS=47 FAIL=0 |
+| `check_harness.js` | PASS=128 FAIL=0 |
+| `prove_gate_ratchet.js` | GR1/GR2/GR3 OK |
+| `prove_architecture_health.js` | PASS=22 FAIL=1（AH-05 既有基线红：`runtime_server.js` 4479 > 4437、`app_main.js` 25990 > 25932；本轮 diff 未触碰） |
+| `moon test` | 460/460 通过 |
+
+### 产物路径
+`hosts/shared/local_agent/events.js`（新）、`hosts/shared/local_agent/runner.js`（新）、`scripts/prove_local_agent_runner.js`（新）、`scripts/gate.js`、设计文档 §10.3、本日志、`auto-iterate-backlog.md`。
+
+### 未完成项
+- 切片 B2：真实 spawn 工厂（进程组/超时整棵树 kill/输出限流截断/环境白名单）+ 四引擎 adapter（非交互入口、续聊 id、权限映射）+ `model_bridge.js`（项目模型路由注入 env/临时配置，不落盘工作目录，结束清理）+ fake CLI 脚本化 fixture；先单聊最小闭环。
+- 切片 C：新建 Bot 对话框「引擎」段控 + `bots.json` 容错字段接线（独立模块，避开 `product_surface.js` 增长）。
+- 待拍板三项同 225 轮：默认权限档（建议 workspace）、是否开放 follow 模式（建议开放）、先接哪几个引擎（建议 Pi/Codex/OpenCode 直连，Claude 走临时 settings/协议桥）。
+- 历史遗留 backlog 未动：模型 Phase 1 续；A25 Phase 1 `.ark-tray` + `.ark-worklog`；驾驶舱 Phase 1b；余下 feature 内联 `<svg>` 迁 `window.__arkIcon`；需求状态/动作文案三语化；输入条「＋」菜单键盘导航；AH-05 既有基线红；`prove_gp96_progress` 缺密钥红。
+
+### 下一轮建议
+1）切片 B2：真实 spawn 工厂 + 至少一个直连引擎 adapter（Pi 或 Codex）+ model_bridge 注入项目模型 + fake CLI 门禁。
+2）切片 C：新建 Bot 引擎选择 UI 与 bots.json 容错接线。
+3）模型 Phase 1 续 / 「＋」菜单键盘导航 / A25 Phase 1 / 驾驶舱 Phase 1b。
