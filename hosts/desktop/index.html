@@ -28,7 +28,7 @@
   <link rel="stylesheet" href="./features/botark_studio.css?v=20261219a"/>
   <link rel="stylesheet" href="./features/botark_newmenu.css?v=20261220b"/>
   <link rel="stylesheet" href="./features/botark_issue_desk.css?v=20261221a"/>
-  <link rel="stylesheet" href="./features/model_center.css?v=20261229d"/>
+  <link rel="stylesheet" href="./features/model_center.css?v=20261220a"/>
   <link rel="stylesheet" href="./features/cockpit.css?v=20261230b"/>
   <link rel="stylesheet" href="./features/botark_chat_media.css?v=20261219a"/>
   <link rel="stylesheet" href="./features/space_sync.css?v=20261227a"/>
@@ -61,7 +61,7 @@
          对话   → 回到聊天（默认）            指挥   → 团队指挥台
          自动化 → 当前群的定时任务（没进群时禁用并说清原因）
          设置   → 设置面板
-         模型   → 模型与凭证面板              会话详情 → openConvRail(当前会话)
+         模型   → 模型中心              会话详情 → openConvRail(当前会话)
          群资料 → openRoomRail()（没进群时不出现）
          电脑   → setPanel("computer")        能力   → setPanel("tools")，仅 devmode
          市场   → 模板市场                    连接   → 连接应用（插件）
@@ -135,7 +135,7 @@
   <div id="rail-more-popup" hidden role="menu" aria-label="更多功能" data-i18n-aria="railMoreTitle">
     <div class="rmp-head"><span data-i18n="railMoreTitle">更多</span><span class="rmp-hint" data-i18n="railMoreHint">常用功能在左侧</span></div>
     <div class="rmp-grid">
-      <div id="model-picker" title="模型与凭证" aria-label="模型" data-i18n-title="railModelsTitle" data-i18n-aria="modelLabel">
+      <div id="model-picker" title="模型中心" aria-label="模型" data-i18n-title="railModelsTitle" data-i18n-aria="modelLabel">
       <button type="button" id="model-entry" class="mp-btn" aria-label="模型" data-i18n-aria="modelLabel">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 3.5v2M12 18.5v2M3.5 12h2M18.5 12h2M6 6l1.4 1.4M16.6 16.6 18 18M18 6l-1.4 1.4M7.4 16.6 6 18"/></svg>
       <span data-i18n="modelLabel" class="mp-label">模型</span>
@@ -595,7 +595,7 @@
         <button type="button" class="settings-tab-btn" data-stab="general" data-i18n="tabGeneral">常规</button>
         <button type="button" class="settings-tab-btn" data-stab="account" data-i18n="tabAccount">账户</button>
         <button type="button" class="settings-tab-btn" data-stab="computer" data-i18n="tabComputer">电脑与权限</button>
-        <button type="button" class="settings-tab-btn" data-stab="credentials" data-i18n="tabCredentials">凭证</button>
+        <button type="button" class="settings-tab-btn" data-stab="credentials" data-i18n="tabCredentials">凭证与渠道</button>
         <button type="button" class="settings-tab-btn" data-stab="usage" data-i18n="tabUsage">用量</button>
         <button type="button" class="settings-tab-btn" data-stab="updates" data-i18n="tabUpdates">更新</button>
         <!-- 第 107 轮（走查 P1-7）：设置面板不再把 9 个开发者页签一视同仁地铺开。
@@ -853,168 +853,25 @@
         </details>
       </div>
       <div id="secrets-panel" class="settings-tab" style="display:none">
-        <div class="st-title" data-i18n="credentials">模型与密钥</div>
-        <div class="st-note" data-i18n="credLead">必填的只有本机大脑；联网搜索和入站地址随时可以再补。</div>
-        <!-- 两张卡：必填（接上大脑）/ 选填（别的接线）。
-             以前还有第三张「合规」（ICP 备案号 / 算法备案号 / 内容审核门）。
-             前两栏是「对外提供生成式 AI 服务」的主体才要填的东西，本机自用根本不存在
-             这件事，摆在设置里只会让人以为自己漏填了什么。内容审核门是真开关
-             （host_ffi 在 LLM 输出前按本地词表拦），随大脑放进第一张卡，不再自称合规。
-             Key 与凭证写入本机 gitignored .env.local 并热加载；仓库与安装包不含真实密钥。 -->
-        <div class="st-card" id="sec-zone-brain">
-          <div class="st-card-title">
-            <span data-i18n="credZoneBrain">本机大脑</span>
-            <span class="st-tag st-tag-req" data-i18n="credTagRequired">必填</span>
-          </div>
-          <!-- 结论区：这一屏原来的问题不是「栏位多」，是**没有结论**——五个等重的
-               技术字段一路铺下来，用户看完不知道「我现在到底接的是什么、通不通」。
-               主流 agent（Cursor / Cline / Continue）的模型设置都是先给一条「当前
-               生效的连接」，再给「改它」的入口。所以这里把状态提到最上面一行。 -->
+        <div class="st-title" data-i18n="credentials">凭证与渠道</div>
+        <div class="st-note" data-i18n="credLead">模型、供应商与 API Key 统一在模型中心管理；这里管联网搜索与国内渠道的凭证。</div>
+        <!-- 第 268 轮：设置页不再维护第二套模型配置。原先的本机大脑表单（服务商 / 模型 /
+             Base URL / API Key / 采样参数）与备用渠道 Key 和模型中心完全重复，两套入口会
+             让用户不知道哪份生效；现在这里只留一张只读状态卡 + 「打开模型中心」指路。 -->
+        <div class="st-card" id="sec-zone-model">
+          <div class="st-card-title"><span data-i18n="credZoneModel">模型</span></div>
+          <div class="st-note" data-i18n="credZoneModelNote">换模型、加供应商、填 API Key、配路由与网关，都去模型中心。</div>
           <div class="st-conn" id="sec-conn">
             <span class="st-conn-dot" id="sec-conn-dot" aria-hidden="true"></span>
             <div class="st-conn-body">
               <div class="st-conn-title" id="sec-conn-title">…</div>
               <div class="st-conn-sub" id="sec-conn-sub"></div>
             </div>
-            <button type="button" class="bb-btn bb-btn-sm" id="sec-model-open" data-i18n="secModelOpen">换模型</button>
+            <button type="button" class="bb-btn bb-btn-sm" id="sec-model-open" data-i18n="secModelOpen">打开模型中心</button>
           </div>
-          <!-- 表单从「标签在上、控件在下」的竖排改成**左标签 / 右控件**的行式：
-               这是设置页的主流形态（macOS 系统设置、VS Code、Cursor Settings、
-               ChatGPT 设置都是这样）。竖排一屏只放得下三栏，行式一屏能扫完六行，
-               而且控件左边缘对齐、标签成一列，扫读路径是一条直线。
-               这里不改 .st-field（全站很多页在用），只在大脑这张卡用 .st-form。 -->
-          <div class="st-form">
-            <!-- 服务商决定下面露什么：官方渠道预填好端点，自建/网关才需要改 Base URL。
-                 选项名里带「OpenAI 兼容端点」「代理转发」，说明不必再单独写一段话。 -->
-            <label class="st-form-label" for="sec-llm-preset" data-i18n="credFieldProvider">服务商</label>
-            <div class="st-form-ctl">
-              <select id="sec-llm-preset" class="bb-field">
-                <option data-i18n="stProviderDeepSeek" value="deepseek">DeepSeek（官方）</option>
-                <option data-i18n="stProviderQwen" value="qwen">通义千问（DashScope 兼容模式）</option>
-                <option data-i18n="stProviderDoubao" value="doubao">豆包 / 火山方舟</option>
-                <option value="moonshot">Moonshot / Kimi</option>
-                <option data-i18n="stProviderMiniMax" value="minimax">MiniMax（官方）</option>
-                <option data-i18n="stProviderOpenRouter" value="openrouter">OpenRouter（聚合网关）</option>
-                <option data-i18n="stProviderCustom" value="custom">自定义 · OpenAI 兼容端点</option>
-                <option data-i18n="stProviderGateway" value="gateway">企业网关 / 代理转发</option>
-              </select>
-              <!-- 选完要说清「预填了什么」，否则用户不知道下面几栏被改了没有 -->
-              <span id="sec-llm-hint" class="st-field-hint">…</span>
-            </div>
-
-            <label class="st-form-label" for="sec-llm-model" data-i18n="credFieldModel">模型</label>
-            <div class="st-form-ctl">
-              <input id="sec-llm-model" type="text" placeholder="deepseek-chat" class="bb-field" />
-              <!-- 模型名不该让用户凭记忆手打：主流 agent 都给候选（Cursor 的模型列表、
-                   Cline 的 Model 下拉）。这里给一排可点的候选，随服务商变；输入框
-                   仍可自由写，自建端点照样能填任意 model id。 -->
-              <div class="st-chips" id="sec-llm-models"></div>
-            </div>
-
-            <label class="st-form-label" for="sec-llm-base">Base URL</label>
-            <div class="st-form-ctl">
-              <input id="sec-llm-base" type="text" placeholder="https://api.deepseek.com/v1" class="bb-field" />
-            </div>
-
-            <label class="st-form-label" for="sec-llm-key">API Key</label>
-            <div class="st-form-ctl">
-              <input id="sec-llm-key" type="password" autocomplete="off" placeholder="sk-…" class="bb-field" />
-              <!-- 掩码状态以前塞在字段名后面（「API Key（已配置 sk-…f3a9；留空＝不改动，
-                   要换就粘新的）」），标签本体被这句话淹掉。现在它在控件下面一行；
-                   而「留空＝不改动」写进 placeholder —— 空框最容易被读成「还没配」，
-                   得让框里自己说出来。两处不再说同一句话。 -->
-              <span id="sec-llm-mask" class="st-field-hint"></span>
-              <!-- 粘错了要在这一栏下面当场说清楚，而不是等模型 401 之后再让人猜 -->
-              <span id="sec-llm-key-err" class="st-field-error" hidden></span>
-              <div id="sec-llm-key-note" class="st-note" hidden></div>
-            </div>
-
-            <!-- 通用采样参数（Cursor / Continue / Cline 同形）：默认够用，自定义端点常要调。 -->
-            <label class="st-form-label" for="sec-llm-temp" data-i18n="llmTempLabel">温度</label>
-            <div class="st-form-ctl">
-              <input id="sec-llm-temp" type="number" min="0" max="2" step="0.1" placeholder="0.3" class="bb-field" style="max-width:7em" />
-              <span class="st-field-hint" data-i18n="llmTempHint">0=更稳，1+=更散；默认 0.3</span>
-            </div>
-            <label class="st-form-label" for="sec-llm-max-tokens" data-i18n="llmMaxLabel">最大 token</label>
-            <div class="st-form-ctl">
-              <input id="sec-llm-max-tokens" type="number" min="0" step="256" placeholder="0=不限" data-i18n-ph="llmMaxPh" class="bb-field" style="max-width:9em" />
-              <span class="st-field-hint" data-i18n="llmMaxHint">留空或不填 = 跟服务商默认走</span>
-            </div>
-            <div class="st-form-label" aria-hidden="true"></div>
-            <div class="st-form-ctl" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
-              <button type="button" class="bb-btn bb-btn-sm" id="sec-llm-test" data-i18n="llmTestBtn">测连通</button>
-              <button type="button" class="bb-btn bb-btn-sm" id="sec-llm-save-profile" data-i18n="llmSaveProfileBtn">保存到模型目录</button>
-              <span id="sec-llm-test-status" class="st-field-hint"></span>
-            </div>
-          </div>
-          <!-- 线以下都不是「接上大脑」的步骤：一个输出过滤开关、一个切渠道才用的折叠。
-               放在分隔线下面，主表单就只剩服务商 / 模型 / Base / Key 四栏。 -->
-          <div class="st-rule" aria-hidden="true"></div>
-          <!-- 内容审核门：原「合规」卡里唯一真有功能的开关（host_ffi 在 LLM 输出前
-               按本地词表拦）。它管的是「大脑说的话要不要过滤」，所以留在大脑这张卡，
-               只是不再叫「合规」——那名字下另外两栏（ICP / 算法备案）是另一回事，
-               本机自用不存在，已删。 -->
-          <label class="st-check" id="sec-filter-row">
-            <input id="sec-moderation" type="checkbox" />
-            <span data-i18n="credModeration">回复前过滤敏感词</span>
-          </label>
-          <div class="st-field-hint" data-i18n="credModerationNote">按本地词表拦；词表放 data/compliance/content-blocklist.txt，没放就用内置的几条。</div>
-          <!-- provider_id 和备用渠道 key 都是「切渠道时才要」的东西，收到同一个折叠里：
-               主流程只剩服务商 / 模型 / Base URL / Key 四栏。 -->
-          <details class="st-adv" id="sec-alt-channels">
-            <summary class="st-adv-sum"><span data-i18n="credAdvTitle">备用渠道与 provider 标签</span> <span class="st-tag" data-i18n="credTagOptional">选填</span><span class="st-adv-mark" aria-hidden="true"></span></summary>
-            <div class="st-note"><span data-i18n="stAltChannelsSame">同一份</span> <code>.env.local</code><span data-i18n="stAltChannelsSameTail">；切到对应渠道时不用再填一遍。</span></div>
-            <!-- 折叠里也用同一套行式排法：展开后突然换回竖排表单，会让人以为
-                 这不是同一张卡的延续。 -->
-            <div class="st-form">
-              <label data-i18n="stProviderLabelField" class="st-form-label" for="sec-llm-provider">provider 标签</label>
-              <div class="st-form-ctl">
-                <input id="sec-llm-provider" type="text" autocomplete="off" placeholder="deepseek / my-gateway" class="bb-field" />
-                <span data-i18n="stProviderIdHint" class="st-field-hint">写进配置里的 provider_id；留空就跟着上面选的服务商。</span>
-              </div>
-
-              <label data-i18n="stQwenLabel" class="st-form-label" for="sec-qwen-key">通义千问</label>
-              <div class="st-form-ctl">
-                <input id="sec-qwen-key" type="password" autocomplete="off" placeholder="可选" class="bb-field"  data-i18n-ph="settingsFieldOptional"/>
-                <span id="sec-qwen-mask" class="st-field-hint"></span>
-                <span id="sec-qwen-key-err" class="st-field-error" hidden></span>
-                <div id="sec-qwen-key-note" class="st-note" hidden></div>
-              </div>
-
-              <!-- 豆包走火山方舟自己的 Key（env_key=BITBOT_LLM_DOUBAO_API_KEY）。
-                   没有专用栏时，用户会把 Key 粘进通用那把，保存成功但这一路仍是空的。 -->
-              <label data-i18n="stDoubaoLabel" class="st-form-label" for="sec-doubao-key">豆包 / 火山方舟</label>
-              <div class="st-form-ctl">
-                <input id="sec-doubao-key" type="password" autocomplete="off" placeholder="可选" class="bb-field"  data-i18n-ph="settingsFieldOptional"/>
-                <span id="sec-doubao-mask" class="st-field-hint"></span>
-                <span id="sec-doubao-key-err" class="st-field-error" hidden></span>
-                <div id="sec-doubao-key-note" class="st-note" hidden></div>
-              </div>
-
-              <label class="st-form-label" for="sec-moon-key">Moonshot / Kimi</label>
-              <div class="st-form-ctl">
-                <input id="sec-moon-key" type="password" autocomplete="off" placeholder="可选" class="bb-field"  data-i18n-ph="settingsFieldOptional"/>
-                <span id="sec-moon-mask" class="st-field-hint"></span>
-                <span id="sec-moon-key-err" class="st-field-error" hidden></span>
-                <div id="sec-moon-key-note" class="st-note" hidden></div>
-              </div>
-
-              <!-- MiniMax 有自己那把密钥（env_key=BITBOT_LLM_MINIMAX_API_KEY）。
-                   没有这一栏的话：用户在上面那把「API Key」里粘了 MiniMax 的密钥，
-                   保存也成功，但 MiniMax 那一路的 env_key 仍是空的 ⇒ 界面说
-                   「还没配置密钥」，请求过去也拿不到授权 ⇒ 用户只看到「我明明填了」。 -->
-              <label class="st-form-label" for="sec-minimax-key">MiniMax</label>
-              <div class="st-form-ctl">
-                <input id="sec-minimax-key" type="password" autocomplete="off" placeholder="可选" class="bb-field"  data-i18n-ph="settingsFieldOptional"/>
-                <span id="sec-minimax-mask" class="st-field-hint"></span>
-                <span id="sec-minimax-key-err" class="st-field-error" hidden></span>
-                <div id="sec-minimax-key-note" class="st-note" hidden></div>
-              </div>
-            </div>
-          </details>
         </div>
         <div class="st-card" id="sec-zone-capability">
-          <div class="st-card-title"><span data-i18n="credZoneCapability">可选接线</span> <span class="st-tag" data-i18n="credTagOptional">选填</span></div>
+          <div class="st-card-title"><span data-i18n="credZoneCapability">搜索与渠道</span> <span class="st-tag" data-i18n="credTagOptional">选填</span></div>
           <div class="st-sub-title"><span data-i18n="credSubSearch">联网搜索</span></div>
           <!-- Replica C6：真实搜索 + 引用。key 走和大脑 key 同一条开放配置链路
                （写进 gitignored .env.local 并热加载），不内置、不写死。 -->
@@ -1135,17 +992,19 @@
               </div>
             </details>
           </div>
+          <div class="st-rule" aria-hidden="true"></div>
+          <label class="st-check" id="sec-filter-row">
+            <input id="sec-moderation" type="checkbox" />
+            <span data-i18n="credModeration">回复前过滤敏感词</span>
+          </label>
+          <div class="st-field-hint" data-i18n="credModerationNote">按本地词表拦；词表放 data/compliance/content-blocklist.txt，没放就用内置的几条。</div>
         </div>
-        <!-- 申请入口必须在吸底保存条之前：放在条后会被 sticky 条永久压住，
-             滚到底也看不见（真机截图扒出来的）。 -->
-        <div class="st-note st-apply-note"><span data-i18n="credApplyLead">申请 DeepSeek</span><span data-i18n="stColon">：</span><a href="https://platform.deepseek.com/api_keys" id="sec-deepseek-link">platform.deepseek.com/api_keys</a></div>
         <pre id="sec-gate-out" class="bb-meta bb-control" data-lab style="display:none;margin-top:8px;max-height:180px;overflow:auto;white-space:pre-wrap"></pre>
         <!-- 保存条：状态就在按钮左边，点完不用滚到页尾去找「存上了没有」。
              跑验收门禁是开发动作，跟着 data-lab 收起，产品态不占这颗按钮位。 -->
         <div class="st-foot" id="sec-foot">
           <div id="sec-status" class="st-foot-status">…</div>
           <button data-i18n="secSave" type="button" id="sec-save" class="bb-btn bb-btn-primary">保存并热加载</button>
-          <button data-i18n="secProbe" type="button" id="sec-probe" class="bb-btn bb-btn-sm">试连大脑</button>
           <button data-i18n="secProbeCn" type="button" id="sec-probe-cn" class="bb-btn bb-btn-sm">试连国内渠道</button>
           <button data-i18n="secGate" type="button" id="sec-gate" class="bb-btn bb-btn-sm" data-lab>跑验收门禁</button>
         </div>
@@ -1551,7 +1410,7 @@
                 <div class="bm-row-tx"><b data-i18n="bmFactCred">凭据</b><small id="bm-fact-cred" data-i18n="bmFactCredNone">还没有存过。</small></div>
               </div>
               <div class="bm-row">
-                <div class="bm-row-tx"><b data-i18n="bmFactWhere">完整字段在哪</b><small data-i18n="bmFactWhereHint">加签密钥、回调 Token 这类高级项在 设置 → 模型与凭证 → 国内通信渠道 里，和这里是同一份配置。</small></div>
+                <div class="bm-row-tx"><b data-i18n="bmFactWhere">完整字段在哪</b><small data-i18n="bmFactWhereHint">加签密钥、回调 Token 这类高级项在 设置 → 凭证与渠道 → 国内通信渠道 里，和这里是同一份配置。</small></div>
                 <button type="button" id="bm-open-connect" class="bb-btn bb-btn-sm" data-i18n="bmOpenConnect">去填写</button>
               </div>
             </section>
@@ -1863,16 +1722,16 @@
         <div class="w-line" data-i18n="welcomeLine">桌面 AI 助手 · 就在这台电脑上干活</div>
         <div class="w-hint" data-i18n="welcomeHint">今晚一篇、内容周，或者排查事故。点一下就开跑。</div>
         <div id="welcome-cfg" style="margin-top:16px;display:none">
-          <button type="button" id="welcome-cfg-btn" class="bb-btn bb-btn-primary" data-i18n="welcomeCfg">配置 DeepSeek / 渠道凭证</button>
-          <div style="margin-top:8px;color:var(--muted);font-size: var(--fs-12)" data-i18n="welcomeCfgNote">密钥开放配置，不写死在安装包里</div>
+          <button type="button" id="welcome-cfg-btn" class="bb-btn bb-btn-primary" data-i18n="welcomeCfg">打开模型中心配置模型</button>
+          <div style="margin-top:8px;color:var(--muted);font-size: var(--fs-12)" data-i18n="welcomeCfgNote">模型、供应商与密钥都在模型中心管理，不写死在安装包里</div>
         </div>
       </div>
     </div>
     <!-- 未配大脑 key 是「状态说明」，不是告警卡片：Grok 的聊天区里没有横幅，
          这里降级成一行居中的灰色小字 + 下划线动作，视觉上不抢对话。 -->
     <div id="cfg-strip" class="bb-notice" hidden style="flex-shrink:0">
-      <span id="cfg-strip-text" data-i18n="cfgStrip">尚未配置大脑 key — 点击「凭证」填写 BITBOT_LLM_API_KEY（开放配置，不写死）</span>
-      <button type="button" id="cfg-strip-btn" class="bb-notice-act" data-i18n="cfgGo">去配置</button>
+      <span id="cfg-strip-text" data-i18n="cfgStrip">还没接通模型 — 去「模型中心」添加供应商或粘贴 API Key，就能开始对话</span>
+      <button type="button" id="cfg-strip-btn" class="bb-notice-act" data-i18n="cfgGo">打开模型中心</button>
     </div>
   </div>
   <aside id="machines">
@@ -2602,7 +2461,7 @@
   </script>
   <!-- 第 151 轮（ADR 0016 P1）：原内联在这里的 ~25,900 行主脚本已外移到 app_main.js。
        同位置同步经典脚本，求值顺序 / 全局作用域 / DOM 可见性与内联一致。 -->
-  <script src="./app_main.js?v=20261218a"></script>
+  <script src="./app_main.js?v=20261220a"></script>
   <!-- G-28 #12：命令回执。控制命令不进消息流，但「生效了」必须看得见 ——
        回执落在这里，一行胶囊，2.6s 自己走（失败 4.6s）。 -->
   <div id="cmd-toast" class="cmd-toast" role="status" aria-live="polite" hidden></div>
@@ -2616,7 +2475,7 @@
   <!-- 第 152 轮（模块化）：原内联在页面里的三个功能块 —— 需求台视图 / 对话需求卡 / 恢复提示条 ——
        拆成 features/ 下的原生 ESM 模块，统一由 features/index.js import。
        以后新增界面功能：加一个 features/<name>.js + 在 index.js 里加一行 import，不再改 index.html。 -->
-  <script type="module" src="./features/index.js?v=20261230g"></script>
+  <script type="module" src="./features/index.js?v=20261220a"></script>
   <script src="./ui_v16.js?v=20261205c"></script>
 
 <!-- ── 需求台面板 ────────────────────────────────────────────────

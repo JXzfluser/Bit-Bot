@@ -10752,11 +10752,9 @@
      * 并且**把归一了什么写在栏下面**（悄悄改用户粘的东西最招骂）；归一不了又必然
      * 错的（掩码、内部空白、中文、空壳）当场点名。厂商格式我们说了不算，所以
      * 「长得像不像真 key」一律不判 —— 正常密钥绝不该被自己的界面拦。 */
+    /* 第 268 轮：模型 / 备用渠道 Key 的输入框已统一收进模型中心（带同一套粘贴
+       卫生规则，见 features/model_center.js）；设置页这里只剩联网搜索 key。 */
     const SECRET_KEY_ROWS = [
-      { input: "sec-llm-key", key: "BITBOT_LLM_API_KEY", mask: "sec-llm-mask" },
-      { input: "sec-qwen-key", key: "BITBOT_LLM_QWEN_API_KEY", mask: "sec-qwen-mask" }, { input: "sec-doubao-key", key: "BITBOT_LLM_DOUBAO_API_KEY", mask: "sec-doubao-mask" },
-      { input: "sec-moon-key", key: "BITBOT_LLM_MOONSHOT_API_KEY", mask: "sec-moon-mask" },
-      { input: "sec-minimax-key", key: "BITBOT_LLM_MINIMAX_API_KEY", mask: "sec-minimax-mask" },
       { input: "sec-search-key", key: "BITBOT_SEARCH_API_KEY", mask: "sec-search-mask" },
     ];
 
@@ -10860,10 +10858,6 @@
           inp.placeholder = fv && fv.present ? wavegT("credKeyPhSaved") : inp.dataset.ph;
         }
       });
-      const base = document.getElementById("sec-llm-base");
-      if (base && f.BITBOT_LLM_BASE_URL && f.BITBOT_LLM_BASE_URL.value !== undefined) {
-        base.value = f.BITBOT_LLM_BASE_URL.value || base.placeholder;
-      }
       // Replica C6: search credential mirrors the brain credential (masked key,
       // plain provider/base). Absent key just means "no web search".
       // 搜索 key 的掩码状态已并入上面 SECRET_KEY_ROWS 那一圈，这里只管 provider / base。
@@ -10876,40 +10870,9 @@
       if (searchBase && f.BITBOT_SEARCH_API_BASE && f.BITBOT_SEARCH_API_BASE.value !== undefined) {
         searchBase.value = f.BITBOT_SEARCH_API_BASE.value || "";
       }
-      const model = document.getElementById("sec-llm-model");
-      if (model && f.BITBOT_LLM_MODEL && f.BITBOT_LLM_MODEL.value !== undefined) {
-        model.value = f.BITBOT_LLM_MODEL.value || model.placeholder;
-      }
-      /* 采样参数：从 llm status / active 回填，不塞进 .env 明文表。 */
-      try {
-        const ls = window.bitbot.llmStatus ? await window.bitbot.llmStatus() : null;
-        const tempEl = document.getElementById("sec-llm-temp");
-        const maxEl = document.getElementById("sec-llm-max-tokens");
-        if (tempEl && ls && ls.temperature != null) tempEl.value = String(ls.temperature);
-        if (maxEl && ls && ls.max_tokens != null) {
-          maxEl.value = ls.max_tokens > 0 ? String(ls.max_tokens) : "";
-        }
-      } catch (_) { /* ignore */ }
-      /* 接入方式：用已保存的 provider / base 反推下拉框，避免「显示 DeepSeek、
-         实际连的却是自建网关」这种误导。反推不确定时退回自定义（字段仍可编辑）。 */
-      const provEl = document.getElementById("sec-llm-provider");
-      const baseEl2 = document.getElementById("sec-llm-base");
-      const savedProv = (f.BITBOT_LLM_PROVIDER && f.BITBOT_LLM_PROVIDER.value) || "";
-      const savedBase = (baseEl2 && baseEl2.value) || "";
-      if (provEl && savedProv) provEl.value = savedProv;
-      const presetEl = document.getElementById("sec-llm-preset");
-      if (presetEl) {
-        const key = inferLlmPreset(savedProv, savedBase);
-        presetEl.value = key;
-        const hintEl = document.getElementById("sec-llm-hint");
-        if (hintEl && LLM_PRESETS[key]) {
-          const hp = LLM_PRESETS[key];
-          hintEl.textContent = (hp.hintKey && t(hp.hintKey)) || "";
-        }
-        renderLlmModelChips(key);
-      }
-      /* 结论区跟着同一份 status 走：不另开推断路径，避免和底部保存状态各说一套 */
-      paintBrainConn(st.llm, savedBase);
+      /* 结论区跟着同一份 status 走：不另开推断路径，避免和底部保存状态各说一套。
+         第 268 轮：模型配置全部在模型中心，这里只画只读状态 + 指路，不再回填任何模型表单。 */
+      paintBrainConn(st.llm);
       const dingPost = document.getElementById("sec-ding-post");
       if (dingPost) dingPost.checked = f.BITBOT_DINGTALK_POST && f.BITBOT_DINGTALK_POST.present && f.BITBOT_DINGTALK_POST.value === "1";
       // POST value may be in value field
@@ -11153,28 +11116,8 @@
         return;
       }
       const patch = {};
-      const keyEl = document.getElementById("sec-llm-key");
-      const keyVal = keyEl && keyEl.value ? keyEl.value.trim() : "";
-      if (keyVal) patch.BITBOT_LLM_API_KEY = keyVal;
-      const baseEl = document.getElementById("sec-llm-base");
-      const baseVal = baseEl && baseEl.value ? baseEl.value.trim() : "";
-      if (baseVal) patch.BITBOT_LLM_BASE_URL = baseVal;
-      const modelEl = document.getElementById("sec-llm-model");
-      const modelVal = modelEl && modelEl.value ? modelEl.value.trim() : "";
-      if (modelVal) patch.BITBOT_LLM_MODEL = modelVal;
-      // provider_id 跟着一起写：换渠道时状态区要立刻显示新的来源，
-      // 而不是继续显示上一个渠道的 id。
-      const provEl = document.getElementById("sec-llm-provider");
-      const provVal = provEl && provEl.value ? provEl.value.trim() : "";
-      if (provVal) patch.BITBOT_LLM_PROVIDER = provVal;
-      const qwenEl = document.getElementById("sec-qwen-key"), qwenVal = qwenEl && qwenEl.value ? qwenEl.value.trim() : ""; if (qwenVal) patch.BITBOT_LLM_QWEN_API_KEY = qwenVal;
-      const doubaoEl = document.getElementById("sec-doubao-key"), doubaoVal = doubaoEl && doubaoEl.value ? doubaoEl.value.trim() : ""; if (doubaoVal) patch.BITBOT_LLM_DOUBAO_API_KEY = doubaoVal;
-      const moonEl = document.getElementById("sec-moon-key");
-      const moonVal = moonEl && moonEl.value ? moonEl.value.trim() : "";
-      if (moonVal) patch.BITBOT_LLM_MOONSHOT_API_KEY = moonVal;
-      const mmEl = document.getElementById("sec-minimax-key");
-      const mmVal = mmEl && mmEl.value ? mmEl.value.trim() : "";
-      if (mmVal) patch.BITBOT_LLM_MINIMAX_API_KEY = mmVal;
+      // 第 268 轮：模型 / 供应商 / 模型 Key / 采样参数都在模型中心写盘，这里不再读写
+      // BITBOT_LLM_*（两套写口子会互相覆盖，也会让用户分不清哪份生效）。
       // Replica C6：搜索配置。provider/base 每次都提交（这样切回默认也能生效），
       // key 只在用户真的输入时提交，避免把已有的 key 覆盖成空。
       const searchProvEl = document.getElementById("sec-search-provider");
@@ -11230,20 +11173,6 @@
         if (key && v) patch[key] = v;
       });
       const r = await window.bitbot.secrets.set(patch);
-      /* 温度 / max_tokens 落 active.json（与密钥分开存）。 */
-      try {
-        if (window.bitbot.llmSaveSampling) {
-          const tempEl = document.getElementById("sec-llm-temp");
-          const maxEl = document.getElementById("sec-llm-max-tokens");
-          await window.bitbot.llmSaveSampling({
-            provider_id: provVal || undefined,
-            model: modelVal || undefined,
-            base_url: baseVal || undefined,
-            temperature: tempEl && tempEl.value !== "" ? tempEl.value : undefined,
-            max_tokens: maxEl && maxEl.value !== "" ? maxEl.value : 0,
-          });
-        }
-      } catch (_) { /* 采样失败不挡密钥保存 */ }
       const secStatus = document.getElementById("sec-status");
       if (secStatus) {
         if (r && r.ok) {
@@ -11258,9 +11187,6 @@
           secStatus.textContent = wavegT("secSavedFail");
         }
       }
-      if (keyEl) keyEl.value = "";
-      if (qwenEl) qwenEl.value = "";
-      if (moonEl) moonEl.value = "";
       if (searchKeyEl) searchKeyEl.value = "";
       /* 写入成功后把四栏的错误位与「已替他清掉了什么」一起收回：
          留着不动，下一次进来就是一条谁都不信的旧红字。 */
@@ -15933,6 +15859,8 @@
 
     // Sidebar collapse and the Computer rail live in the stylesheet
     // (ui_chrome.css tokens + the component <style>), not a second runtime sheet.
+    /* 第 268 轮：这里只承载「凭证与渠道」页（联网搜索 / 国内通信渠道）。
+       模型与模型 Key 的配置入口统一在模型中心，不再往旧表单输入框聚焦。 */
     function openProductCredentials(hint) {
       const panel = document.getElementById("settings-panel");
       const secrets = document.getElementById("secrets-panel");
@@ -15941,8 +15869,6 @@
       if (typeof showSettingsTab === "function") showSettingsTab("credentials");
       if (secrets) {
         secrets.scrollIntoView({ behavior: "smooth", block: "start" });
-        const keyEl = document.getElementById("sec-llm-key");
-        if (keyEl) keyEl.focus();
       }
       const secStatus = document.getElementById("sec-status");
       if (secStatus && hint) secStatus.textContent = hint;
@@ -16160,9 +16086,15 @@
     apTile("ap-app-connect", () => document.getElementById("connect-apps-btn")?.click());
     apTile("ap-app-market", () => document.getElementById("marketplace-btn")?.click());
     apTile("ap-app-support", () => apSupport?.click());
+    /* 第 268 轮：未配模型时的两个入口都改去模型中心（旧凭证表单已删）。 */
+    const openModelCenterEntry = () => {
+      const entry = document.getElementById("model-entry");
+      if (entry) entry.click();
+      else if (typeof openModelSheet === "function") openModelSheet(null);
+    };
     const apSignout = document.getElementById("ap-signout");
     if (apSignout) apSignout.addEventListener("click", () => {
-      accountPlaceholder("本地单账户版本暂不支持登出；如需清空请从设置 → 模型与凭证 里删除密钥。");
+      accountPlaceholder(t("apSignoutLocal"));
     });
     const credBtn = document.getElementById("cred-settings-btn");
     if (credBtn) {
@@ -16172,7 +16104,7 @@
     }
     const cfgStripBtn = document.getElementById("cfg-strip-btn");
     if (cfgStripBtn) {
-      cfgStripBtn.addEventListener("click", () => openProductCredentials());
+      cfgStripBtn.addEventListener("click", () => openModelCenterEntry());
     }
     const riGoCmdDuty = document.getElementById("ri-go-cmd-duty");
     if (riGoCmdDuty) {
@@ -16201,7 +16133,7 @@
     document.addEventListener("click", (ev) => {
       const t = ev.target;
       if (t && t.id === "welcome-cfg-btn") {
-        openProductCredentials(wavegT("credHint"));
+        openModelCenterEntry();
       }
     });
     const settingsClose = document.getElementById("settings-close");
@@ -16215,243 +16147,48 @@
       });
     }
 
-    /* ── 模型接入：接入方式只做「预填」，不锁定任何字段 ─────────────────────
-       本机大脑走 OpenAI 兼容协议，所以渠道不是一个封闭枚举：这里给几个常见
-       预填（官方 / 聚合网关），再加两个空白预设（自建端点 / 企业网关），
-       Base URL、模型 ID、provider_id 全部可改并原样落进 .env.local。 */
-    /* models 是「可点的候选」，不是白名单：输入框仍可写任意 model id。
-       候选只解决「模型名让我凭记忆手打」这件事 —— 主流 agent（Cursor 的模型列表、
-       Cline 的 Model 下拉）都把它做成可选，而不是一个空 input。 */
-    const LLM_PRESETS = {
-      deepseek: {
-        provider: "deepseek",
-        labelKey: "providerDeepSeekLabel",
-        base: "https://api.deepseek.com/v1",
-        model: "deepseek-chat",
-        models: ["deepseek-chat", "deepseek-reasoner"],
-        hintKey: "providerDeepSeekHint",
-      },
-      qwen: {
-        provider: "qwen",
-        labelKey: "providerQwenLabel",
-        base: "https://dashscope.aliyuncs.com/compatible-mode/v1",
-        model: "qwen-plus",
-        models: ["qwen-plus", "qwen-max", "qwen-turbo"],
-        hintKey: "providerQwenHint",
-      },
-      doubao: { provider: "doubao", labelKey: "providerDoubaoLabel", base: "https://ark.cn-beijing.volces.com/api/v3", model: "doubao-seed-2-2-turbo-261215", models: ["doubao-seed-2-2-turbo-261215"], hintKey: "providerDoubaoHint" },
-      moonshot: {
-        provider: "moonshot",
-        labelKey: "providerMoonshotLabel",
-        base: "https://api.moonshot.cn/v1",
-        model: "moonshot-v1-8k",
-        models: ["moonshot-v1-8k", "moonshot-v1-32k", "moonshot-v1-128k"],
-        hintKey: "providerMoonshotHint",
-      },
-      minimax: {
-        provider: "minimax",
-        labelKey: "providerMiniMaxLabel",
-        base: "https://api.minimax.chat/v1",
-        model: "MiniMax-M3.1-Flash",
-        models: ["MiniMax-M3.1-Flash", "MiniMax-M3"],
-        hintKey: "providerMiniMaxHint",
-      },
-      openrouter: {
-        provider: "openrouter",
-        labelKey: "providerOpenRouterLabel",
-        base: "https://openrouter.ai/api/v1",
-        model: "openai/gpt-4o-mini",
-        models: ["openai/gpt-4o-mini", "anthropic/claude-3.5-sonnet", "google/gemini-2.0-flash-001"],
-        hintKey: "providerOpenRouterHint",
-      },
-      custom: {
-        provider: "custom",
-        labelKey: "providerCustomLabel",
-        base: "",
-        model: "",
-        models: [],
-        hintKey: "providerCustomHint",
-      },
-      gateway: {
-        provider: "gateway",
-        labelKey: "providerGatewayLabel",
-        base: "",
-        model: "",
-        models: [],
-        hintKey: "providerGatewayHint",
-      },
+    /* ── 当前模型状态：只读绘制，配置入口全部在模型中心 ───────────────────
+       第 268 轮：设置页不再复制一份服务商 / 模型 / Base / Key 表单。两套输入框
+       写同一份配置只会让人分不清哪份生效；这里只回答「现在接的是什么、通不通」，
+       主按钮 #sec-model-open 打开模型中心改它。 */
+    const LLM_PROVIDER_LABELS = {
+      deepseek: "providerDeepSeekLabel",
+      qwen: "providerQwenLabel",
+      doubao: "providerDoubaoLabel",
+      moonshot: "providerMoonshotLabel",
+      minimax: "providerMiniMaxLabel",
+      openrouter: "providerOpenRouterLabel",
+      custom: "providerCustomLabel",
+      gateway: "providerGatewayLabel",
     };
 
-    /* 模型候选芯片：跟着服务商变，点一下填进输入框。
-       不换成 <select> 是因为自建端点/企业网关的模型名没有枚举，必须能自由写；
-       芯片只做「省一次回忆」，不做约束。 */
-    function renderLlmModelChips(key) {
-      const box = document.getElementById("sec-llm-models");
-      if (!box) return;
-      const p = LLM_PRESETS[key] || LLM_PRESETS.custom;
-      const list = Array.isArray(p.models) ? p.models : [];
-      box.textContent = "";
-      if (!list.length) return;
-      const cur = (document.getElementById("sec-llm-model") || {}).value || "";
-      list.forEach(function (m) {
-        const b = document.createElement("button");
-        b.type = "button";
-        b.className = "st-chip" + (m === cur ? " is-on" : "");
-        b.textContent = m;
-        b.addEventListener("click", function () {
-          const el = document.getElementById("sec-llm-model");
-          if (!el) return;
-          el.value = m;
-          /* 选了候选就是一次真实改动：把「保存」这条路的脏标记走一遍，
-             别让用户以为点了就生效。 */
-          el.dispatchEvent(new Event("input", { bubbles: true }));
-          renderLlmModelChips(key);
-        });
-        box.appendChild(b);
-      });
-    }
-
-    function applyLlmPreset(key) {
-      const p = LLM_PRESETS[key] || LLM_PRESETS.custom;
-      const provEl = document.getElementById("sec-llm-provider");
-      const baseEl = document.getElementById("sec-llm-base");
-      const modelEl = document.getElementById("sec-llm-model");
-      const hintEl = document.getElementById("sec-llm-hint");
-      if (provEl) provEl.value = p.provider;
-      // 空白预设只改占位提示，不清空用户已经填过的地址。
-      if (baseEl) {
-        if (p.base) baseEl.value = p.base;
-        baseEl.placeholder = p.base || "https://your-endpoint/v1";
-      }
-      if (modelEl) {
-        if (p.model) modelEl.value = p.model;
-        modelEl.placeholder = p.model || "model-id-on-that-endpoint";
-      }
-      if (hintEl) hintEl.textContent = p.hint;
-      renderLlmModelChips(key);
-    }
-
     /* 「当前连接」结论区：一句话回答「接的是什么、通不通」。
-       数据只有一处来源（secrets.status()），不另开一条推断路径 —— 否则
+       数据只有一处来源（secrets.status() 的 llm），不另开推断路径 —— 否则
        会和底部那条保存状态各说一套。 */
-    function paintBrainConn(llm, baseUrl) {
+    function paintBrainConn(llm) {
       const dot = document.getElementById("sec-conn-dot");
       const title = document.getElementById("sec-conn-title");
       const sub = document.getElementById("sec-conn-sub");
       if (!dot || !title || !sub) return;
       const provider = String((llm && llm.provider_id) || "").trim();
       const model = String((llm && llm.model) || "").trim();
-      /* 第 106 轮（走查 P0-3）：同一份 key 的两个读取面（llmStatus / secrets）取并，
+      /* 同一份 key 的两个读取面（llmStatus / secrets）取并，
          设置页结论区与提示条读同一口径，不再自相矛盾。 */
       const hasKey = !!(llm && llm.key_configured) || window.__bbVaultKeyPresent === true;
       dot.dataset.state = provider && hasKey ? "ok" : "miss";
-      /* 第二行只在**有话说**的时候出现：接好了就光一行「DeepSeek · deepseek-chat」，
-         端点值下面 Base URL 那栏本来就写着，不必在这里再念一遍。异常态才展开
-         一行解释（没接 / 缺 Key），因为它才是用户接下来要动的东西。 */
       const say = (txt) => { sub.textContent = txt; sub.hidden = !txt; };
       if (!provider) {
         title.textContent = wavegT("credConnNone");
         say(wavegT("credConnNoneHint"));
         return;
       }
-      const known = LLM_PRESETS[provider];
-      title.textContent = ((known && known.labelKey && t(known.labelKey)) || provider)
-        + (model ? " · " + model : "");
+      const labelKey = LLM_PROVIDER_LABELS[provider];
+      const label = (labelKey && t(labelKey)) || (llm && llm.label) || provider;
+      title.textContent = label + (model ? " · " + model : "");
       if (!hasKey) say(wavegT("credConnNoKey"));
-      else if (!String(baseUrl || "").trim()) say(wavegT("credConnNoBase"));
       else say("");
     }
 
-    /* 反向推断：从已保存的 provider / base 认出当前是哪个接入方式，
-       打开设置时下拉框不会停在「DeepSeek」而实际连的是别处。 */
-    function inferLlmPreset(provider, base) {
-      const p = String(provider || "").trim().toLowerCase();
-      if (p && LLM_PRESETS[p]) return p;
-      const b = String(base || "").toLowerCase();
-      if (b.includes("deepseek")) return "deepseek";
-      if (b.includes("dashscope") || b.includes("aliyuncs")) return "qwen"; if (b.includes("volces.com") || b.includes("/api/v3") && b.includes("ark")) return "doubao";
-      if (b.includes("moonshot")) return "moonshot";
-      if (b.includes("minimax")) return "minimax";
-      if (b.includes("openrouter")) return "openrouter";
-      return "custom";
-    }
-
-    const secLlmPreset = document.getElementById("sec-llm-preset");
-    if (secLlmPreset) {
-      secLlmPreset.addEventListener("change", () => applyLlmPreset(secLlmPreset.value));
-    }
-    /* 手动改模型名时芯片的高亮要跟着走，否则「输入框写着 deepseek-reasoner、
-       下面却高亮 deepseek-chat」，两个地方各说一套。 */
-    const secLlmModel = document.getElementById("sec-llm-model");
-    if (secLlmModel) {
-      secLlmModel.addEventListener("input", () => {
-        renderLlmModelChips((document.getElementById("sec-llm-preset") || {}).value || "custom");
-      });
-    }
-    /* 测连通 + 保存自定义配置档（OpenAI 兼容通用做法）。 */
-    const secLlmTest = document.getElementById("sec-llm-test");
-    if (secLlmTest) {
-      secLlmTest.addEventListener("click", async () => {
-        const st = document.getElementById("sec-llm-test-status");
-        if (st) st.textContent = t("llmTesting");
-        secLlmTest.disabled = true;
-        try {
-          const base = ((document.getElementById("sec-llm-base") || {}).value || "").trim();
-          const key = ((document.getElementById("sec-llm-key") || {}).value || "").trim();
-          const r = await (window.bitbot.llmTest
-            ? window.bitbot.llmTest({ base_url: base || undefined, api_key: key || undefined })
-            : { ok: false, error: "no_ipc" });
-          if (st) {
-            st.textContent = r && r.ok
-              ? ("通 · " + (r.count || 0) + " 个模型" + (r.models_sample && r.models_sample[0] ? " · 例 " + r.models_sample[0] : ""))
-              : t("llmTestFail", { v: String((r && (r.hint || r.error)) || "fail") });
-          }
-          if (typeof cmdToast === "function") {
-            cmdToast(r && r.ok ? "模型端点连通" : ("测连通失败：" + String((r && r.error) || "")), r && r.ok ? "ok" : "warn");
-          }
-        } catch (err) {
-          if (st) st.textContent = t("llmTestFail", { v: String((err && err.message) || err) });
-        } finally {
-          secLlmTest.disabled = false;
-        }
-      });
-    }
-    const secLlmSaveProfile = document.getElementById("sec-llm-save-profile");
-    if (secLlmSaveProfile) {
-      secLlmSaveProfile.addEventListener("click", async () => {
-        const st = document.getElementById("sec-llm-test-status");
-        const base = ((document.getElementById("sec-llm-base") || {}).value || "").trim();
-        const model = ((document.getElementById("sec-llm-model") || {}).value || "").trim();
-        const prov = ((document.getElementById("sec-llm-provider") || {}).value || "").trim() || "custom";
-        const temp = ((document.getElementById("sec-llm-temp") || {}).value || "").trim();
-        const maxTok = ((document.getElementById("sec-llm-max-tokens") || {}).value || "").trim();
-        if (!window.bitbot.llmUpsertProvider) {
-          if (st) st.textContent = t("llmSaveUnsupported");
-          return;
-        }
-        secLlmSaveProfile.disabled = true;
-        try {
-          const r = await window.bitbot.llmUpsertProvider({
-            id: prov,
-            label: prov,
-            base_url: base,
-            model,
-            temperature: temp !== "" ? temp : undefined,
-            max_tokens: maxTok !== "" ? maxTok : undefined,
-            activate: true,
-          });
-          if (st) st.textContent = r && r.ok ? t("llmSavedToCatalog", { v: (r.provider && r.provider.id) || "" }) : t("llmFailPrefix", { v: String((r && r.error) || "") });
-          if (typeof cmdToast === "function") {
-            cmdToast(r && r.ok ? "已保存自定义模型配置" : ("保存失败：" + String((r && r.error) || "")), r && r.ok ? "ok" : "warn");
-          }
-          try { await refreshModelPicker(); } catch (_) {}
-        } catch (err) {
-          if (st) st.textContent = t("llmFailPrefix", { v: String((err && err.message) || err) });
-        } finally {
-          secLlmSaveProfile.disabled = false;
-        }
-      });
-    }
     async function refreshInboundUrlStrip() {
       const el = document.getElementById("sec-inbound-url");
       if (!el || !window.bitbot.cnInboundStatus) return;
@@ -17668,7 +17405,7 @@
     if (bmEls.openConnect) {
       bmEls.openConnect.addEventListener("click", () => {
         bmClose();
-        /* 完整字段在 设置 → 模型与凭证 → 国内通信渠道；那里才是写盘口子（保存并热加载）。 */
+        /* 完整字段在 设置 → 凭证与渠道 → 国内通信渠道；那里才是写盘口子（保存并热加载）。 */
         openProductCredentials("完整字段在「国内通信渠道」：填完点「保存并热加载」写入");
         const cn = document.getElementById("ca-cn-channels");
         if (cn && cn.scrollIntoView) setTimeout(() => cn.scrollIntoView({ block: "center" }), 60);
@@ -17695,35 +17432,8 @@
       });
     }
 
-    const secProbe = document.getElementById("sec-probe");
-    if (secProbe) {
-      secProbe.addEventListener("click", async () => {
-        const secStatus = document.getElementById("sec-status");
-        if (secStatus) secStatus.textContent = wavegT("probing");
-        try {
-          const r = await window.bitbot.secrets.probeLlm();
-          if (secStatus) {
-            if (r && r.ok) {
-              secStatus.textContent = devModeOn()
-                ? t("probeOk", { id: (r.result && r.result.provider_id) || "" }) + "/" +
-                  ((r.result && r.result.model) || "") + " · " + ((r.result && r.result.stdout_prefix) || "").slice(0, 80)
-                : wavegT("probeOk");
-            } else {
-              const err = (r && r.result && r.result.error) || (r && r.error) || "";
-              secStatus.textContent = devModeOn()
-                ? t("probeFail", { err: err })
-                : wavegT("probeFail");
-            }
-          }
-        } catch (e) {
-          if (secStatus) {
-            secStatus.textContent = devModeOn()
-              ? t("probeError", { err: String(e && e.message ? e.message : e) })
-              : wavegT("probeErr");
-          }
-        }
-      });
-    }
+    /* 第 268 轮：「试连大脑」只在模型中心（选用页「测试当前模型」），设置页不再留
+       第二颗重复按钮。这里只保留国内渠道试连。 */
     const secProbeCn = document.getElementById("sec-probe-cn");
     if (secProbeCn) {
       secProbeCn.addEventListener("click", async () => {

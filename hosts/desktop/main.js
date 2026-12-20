@@ -3430,7 +3430,7 @@ ipcMain.handle("bitbot:turn", async (_event, text, opts = {}) => {
       } else if (srch.error === "search_key_not_configured" && Array.isArray(result.messages)) {
         result.messages.push({
           role: "assistant",
-          text: "联网搜索未启用：还没有配置搜索密钥（设置 → 模型与凭证 → 联网搜索 里填 Tavily/Brave key）。本轮按普通对话处理，没有假装查过。",
+          text: "联网搜索未启用：还没有配置搜索密钥（设置 → 凭证与渠道 → 联网搜索 里填 Tavily/Brave key）。本轮按普通对话处理，没有假装查过。",
         });
       }
     }

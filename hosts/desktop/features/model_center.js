@@ -60,6 +60,10 @@
   let lsBusy = false;
   let expBusy = false;
   let wbBusy = false;
+  /* 第 268 轮：采样参数（温度 / 最大 token）从设置页迁到这里 —— 模型配置只留
+     模型中心一个入口。SM.temperature / SM.max_tokens 是盘上值，draft* 是输入框草稿。 */
+  let SM = { loaded: false, temperature: "", max_tokens: 0, tempDraft: "", maxDraft: "", busy: false, note: null };
+  let smInflight = false;
 
   const inflight = { router: false, ls: false, exp: false, la: false, ar: false, gw: false, gp: false, ga: false, wb: false, pm: {} };
 
@@ -76,6 +80,7 @@
     gwNewKey: null,         // { id, key, label } 新建出口密钥的明文（只这一次）
     testState: null,        // { text, kind }
     testBusy: false,
+    samplingOpen: false,    // 采样参数折叠区展开态（paint 重建 DOM 时保留）
     expDraft: { label: "", base_url: "", model: "", token: "" },
   };
 
@@ -398,6 +403,164 @@
     }
     S.testBusy = false;
     paint();
+  }
+
+  /* ---------- 采样参数（从设置页迁入；写 active.json） ---------- */
+  async function loadSampling(force) {
+    if (smInflight || (SM.loaded && !force)) return;
+    smInflight = true;
+    try {
+      const ls = (window.bitbot && typeof window.bitbot.llmStatus === "function")
+        ? await window.bitbot.llmStatus()
+        : null;
+      if (ls) {
+        SM.temperature = ls.temperature != null ? String(ls.temperature) : "";
+        SM.max_tokens = Number(ls.max_tokens) > 0 ? Math.floor(Number(ls.max_tokens)) : 0;
+        SM.tempDraft = SM.temperature;
+        SM.maxDraft = SM.max_tokens > 0 ? String(SM.max_tokens) : "";
+        SM.loaded = true;
+      }
+    } catch (_) { /* 读不到就保持占位，不假装有值 */ }
+    smInflight = false;
+    if (TAB === "models") paint();
+  }
+
+  function samplingSummary() {
+    return T("mcSamplingSummary", {
+      t: SM.temperature || "0.3",
+      m: SM.max_tokens > 0 ? String(SM.max_tokens) : T("mcSamplingDefault"),
+    });
+  }
+
+  function samplingProblem() {
+    const tRaw = String(SM.tempDraft == null ? "" : SM.tempDraft).trim();
+    const mRaw = String(SM.maxDraft == null ? "" : SM.maxDraft).trim();
+    if (tRaw !== "") {
+      const t = Number(tRaw);
+      if (!Number.isFinite(t) || t < 0 || t > 2) return T("mcSamplingBadTemp");
+    }
+    if (mRaw !== "") {
+      const m = Number(mRaw);
+      if (!Number.isFinite(m) || m < 0) return T("mcSamplingBadMax");
+    }
+    return "";
+  }
+
+  async function saveSampling() {
+    if (SM.busy) return;
+    const bad = samplingProblem();
+    if (bad) {
+      SM.note = { text: bad, kind: "err" };
+      paint();
+      return;
+    }
+    if (!window.bitbot || typeof window.bitbot.llmSaveSampling !== "function") {
+      SM.note = { text: T("mcSamplingSaveFail"), kind: "err" };
+      paint();
+      return;
+    }
+    SM.busy = true;
+    SM.note = null;
+    paint();
+    try {
+      const tRaw = String(SM.tempDraft == null ? "" : SM.tempDraft).trim();
+      const mRaw = String(SM.maxDraft == null ? "" : SM.maxDraft).trim();
+      const payload = { max_tokens: mRaw === "" ? 0 : Math.floor(Number(mRaw)) };
+      if (tRaw !== "") payload.temperature = Number(tRaw);
+      const r = await window.bitbot.llmSaveSampling(payload);
+      if (r && r.ok) {
+        const a = (r && r.active) || {};
+        if (a.temperature != null) SM.temperature = String(a.temperature);
+        if (a.max_tokens != null) SM.max_tokens = Number(a.max_tokens) > 0 ? Math.floor(Number(a.max_tokens)) : 0;
+        SM.tempDraft = SM.temperature;
+        SM.maxDraft = SM.max_tokens > 0 ? String(SM.max_tokens) : "";
+        SM.note = { text: T("mcSamplingSaved"), kind: "ok" };
+        if (C && typeof C.status === "function") C.status("models", T("mcSamplingSaved"), "ok");
+      } else {
+        SM.note = { text: T("mcSamplingSaveFail"), kind: "err" };
+      }
+    } catch (_) {
+      SM.note = { text: T("mcSamplingSaveFail"), kind: "err" };
+    }
+    SM.busy = false;
+    paint();
+  }
+
+  function buildSamplingCard() {
+    const card = el("section", "mc-card mc-sampling" + (S.samplingOpen ? " is-open" : ""));
+    const head = el("button", "mc-sampling-head");
+    head.type = "button";
+    head.setAttribute("aria-expanded", S.samplingOpen ? "true" : "false");
+    head.addEventListener("click", function () {
+      S.samplingOpen = !S.samplingOpen;
+      paint();
+    });
+    head.appendChild(el("span", "mc-sampling-title", T("mcSamplingTitle")));
+    head.appendChild(el("span", "mc-sampling-val", samplingSummary()));
+    const chev = el("span", "mc-sampling-chev");
+    chev.innerHTML = icon("chevron-down", 16);
+    chev.setAttribute("aria-hidden", "true");
+    head.appendChild(chev);
+    card.appendChild(head);
+
+    if (S.samplingOpen) {
+      const body = el("div", "mc-sampling-body");
+      const mkField = function (labelKey, hintKey, draftKey, fk, min, max, step, ph) {
+        const wrap = el("label", "mc-sampling-field");
+        wrap.appendChild(el("span", "mc-sampling-label", T(labelKey)));
+        const inp = el("input", "mc-input mc-sampling-in");
+        inp.type = "number";
+        inp.min = String(min);
+        inp.max = String(max);
+        inp.step = String(step);
+        inp.placeholder = ph;
+        inp.value = SM[draftKey] == null ? "" : String(SM[draftKey]);
+        inp.setAttribute("data-fk", fk);
+        inp.setAttribute("aria-label", T(labelKey));
+        inp.addEventListener("input", function () { SM[draftKey] = inp.value; });
+        inp.addEventListener("keydown", function (ev) { if (ev && ev.key === "Enter") saveSampling(); });
+        wrap.appendChild(inp);
+        wrap.appendChild(el("span", "mc-sampling-hint", T(hintKey)));
+        body.appendChild(wrap);
+      };
+      mkField("mcSamplingTemp", "mcSamplingTempHint", "tempDraft", "sampling-temp", 0, 2, 0.1, "0.3");
+      mkField("mcSamplingMax", "mcSamplingMaxHint", "maxDraft", "sampling-max", 0, 1000000, 256, "0");
+      const foot = el("div", "mc-sampling-foot");
+      const save = btn(T(SM.busy ? "modelSaving" : "mcSamplingSave"), "mc-btn mc-btn-primary mc-sampling-save", function () { saveSampling(); });
+      save.disabled = Boolean(SM.busy);
+      foot.appendChild(save);
+      if (SM.note) foot.appendChild(noteEl(SM.note.text, SM.note.kind));
+      body.appendChild(foot);
+      card.appendChild(body);
+    }
+    return card;
+  }
+
+  /* ---------- 密钥粘贴卫生（与设置页同规则，随配置入口迁到模型中心） ----------
+     key 是从聊天窗口 / 厂商控制台里粘进来的，经常不是纯 key：带 `Authorization: Bearer`
+     头写法、复制到界面掩码 `****3k7q`、夹换行/中文、只粘了 `sk-`。能安全归一的就地
+     归一并在栏下说明；归一不了又必然错的当场点名、挡住保存。 */
+  function normalizeSecretInput(raw) {
+    const s = String(raw == null ? "" : raw);
+    let v = s.trim();
+    let note = "";
+    const stripped = v.replace(/^(authorization\s*:)?\s*(bearer\s+)+/i, "");
+    if (stripped !== v) {
+      v = stripped.trim();
+      note = T("mcKeyStrippedBearer");
+    } else if (raw !== v) {
+      note = T("mcKeyTrimmed");
+    }
+    return { value: v, note: note };
+  }
+
+  function secretInputProblem(v) {
+    if (!v) return "";
+    if (/\*{2,}/.test(v)) return T("mcKeyErrMasked");
+    if (/[\u3400-\u9fff\uff00-\uffef]/.test(v)) return T("mcKeyErrCjk");
+    if (/\s/.test(v)) return T("mcKeyErrSpace");
+    if (v.length < 8) return T("mcKeyErrShort");
+    return "";
   }
 
   async function chooseModel(providerId, model) {
@@ -833,6 +996,14 @@
   async function saveProviderKey(p) {
     const id = String(p.id || "");
     const v = String(S.provDraft[id] || "").trim();
+    if (v) {
+      const bad = secretInputProblem(v);
+      if (bad) {
+        S.provNote[id] = { text: bad, kind: "err" };
+        paint();
+        return;
+      }
+    }
     if (!v) {
       S.provNote[id] = { text: T("modelNoKeyYet"), kind: "warn" };
       paint();
@@ -940,9 +1111,37 @@
       input.setAttribute("data-fk", "prov-key-" + id);
       input.setAttribute("aria-label", T("modelKeyPh") + " · " + (p.label || id));
       input.value = S.provDraft[id] || "";
-      input.addEventListener("input", function () { S.provDraft[id] = input.value; });
-      input.addEventListener("keydown", function (ev) { if (ev && ev.key === "Enter") saveProviderKey(p); });
+      /* 粘贴卫生：归一化带 HTTP 头写法的粘贴，并在栏下当场说清；归一不了又必然
+         错的（掩码 / 中文 / 中间空白 / 太短）就红字点名，保存键也按住。 */
+      const keyErr = el("div", "mc-note mc-prov-key-note");
+      keyErr.hidden = true;
+      let seenVal = null;
+      let lastNote = "";
+      const paintKeyHygiene = function () {
+        const raw = input.value;
+        const sameValue = seenVal === raw;
+        const n = normalizeSecretInput(raw);
+        if (n.value !== raw) input.value = n.value;
+        const msg = secretInputProblem(n.value);
+        const keep = !msg && !n.note && sameValue ? lastNote : (msg || n.note);
+        seenVal = input.value;
+        lastNote = keep;
+        S.provDraft[id] = input.value;
+        keyErr.hidden = !keep;
+        keyErr.textContent = keep;
+        keyErr.dataset.kind = msg ? "err" : "info";
+      };
+      input.addEventListener("input", paintKeyHygiene);
+      input.addEventListener("change", paintKeyHygiene);
+      input.addEventListener("paste", function () { setTimeout(paintKeyHygiene, 0); });
+      input.addEventListener("keydown", function (ev) {
+        if (ev && ev.key === "Enter") {
+          paintKeyHygiene();
+          saveProviderKey(p);
+        }
+      });
       keyBox.appendChild(input);
+      keyBox.appendChild(keyErr);
       const save = btn(T("mcProvSaveKey"), "mc-btn mc-btn-primary mc-prov-save", function () { saveProviderKey(p); });
       save.disabled = Boolean(S.provBusy[id]);
       keyBox.appendChild(save);
@@ -1916,6 +2115,7 @@
       loadWorkbuddy();
       loadAgentRoutes();
       loadRouter();
+      loadSampling(false);
     } else if (tab === "providers") {
       if (S.addOpen) {
         if (!LS) loadLocalSources();
@@ -1948,6 +2148,8 @@
     GA = null;
     Q = null;
     qAt = 0;
+    SM.loaded = false;
+    loadSampling(true);
     if (C && typeof C.refresh === "function") {
       try { Promise.resolve(C.refresh()).then(function () { loadTab(TAB); paint(); }, function () { loadTab(TAB); paint(); }); } catch (_) { /* ignore */ }
     } else {
@@ -1981,6 +2183,7 @@
   function buildPane(pane) {
     if (TAB === "models") {
       pane.appendChild(buildChatHero());
+      pane.appendChild(buildSamplingCard());
       if (S.pickerOpen) pane.appendChild(buildPicker());
       pane.appendChild(buildAgentsCard());
       paintAgentShare();

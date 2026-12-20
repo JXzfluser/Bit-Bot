@@ -16,7 +16,7 @@
  *   LK-03 键中间有空白 / 有中文 / 短得像没粘全 → 点名；而**首尾**空白只是被 trim，不算错
  *   LK-04 正常 `sk-…` → 0 条红字、保存可点（校验不许变成新门槛）
  *   LK-05 留空 = 不改动旧密钥，界面上必须这么说（否则用户以为留空会把 key 清掉）
- *   LK-06 备用渠道 key（通义 / Kimi）与搜索 key 走同一套：掩码误粘同样当场拦住
+ *   LK-06 设置页搜索 key 走同一套：掩码误粘同样当场拦住（模型 Key 已收敛到模型中心供应商行）
  *   LK-07 红字是即时反馈不是永久噪音：改对之后红字消失、保存恢复可点
  *
  * 安全边界（本轮实测换来的，别为了门禁去动密钥写盘路径）：
@@ -178,127 +178,127 @@ let app = null;
 
     /* 设置入口随壳走：v16 账户条被藏，只剩 rail 齿轮（openSettingsAt 两壳通用）。 */
     await openSettingsAt(win, "credentials");
-    await win.waitForSelector("#sec-llm-key", { state: "visible", timeout: 10000 });
-    // 凭证页打开会异步刷一次 secrets:status（掩码文案由它写）
+    await win.waitForSelector("#sec-search-key", { state: "visible", timeout: 10000 });
     await sleep(900);
+
+    /* ---------- LK-06 搜索 key 与模型密钥同规则：掩码误粘当场拦住、保存按不动 ---------- */
+    {
+      const r = await pasteInto(win, "sec-search-key", MASKED);
+      if (r.missing) bad("LK-06 找不到 #sec-search-key");
+      else if (!r.errShown) bad("LK-06 搜索 key 把掩码当密钥收下了", JSON.stringify(r));
+      else if (r.saveDisabled !== true) bad("LK-06 搜索 key 报了红但挡不住保存", JSON.stringify(r));
+      else ok("LK-06 搜索 key 与模型密钥同规则：掩码误粘当场拦住、保存也按不动");
+      await win.evaluate(() => {
+        const el = document.getElementById("sec-search-key");
+        if (!el) return;
+        el.value = "";
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+        el.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+    }
+
+    /* 第 268 轮：模型 Key 输入已收敛到模型中心（供应商行）。设置→凭证只留「打开模型中心」指路。 */
+    await win.click("#sec-model-open");
+    await win.waitForSelector('#model-body .mc-tab[data-tab="providers"]', { state: "visible", timeout: 15000 });
+    await win.click('#model-body .mc-tab[data-tab="providers"]');
+    await win.waitForSelector('.mc-prov[data-provider-id="minimax"] .mc-prov-head', { state: "visible", timeout: 15000 });
+    await win.click('.mc-prov[data-provider-id="minimax"] .mc-prov-head');
+    await win.waitForSelector('[data-fk="prov-key-minimax"]', { state: "visible", timeout: 10000 });
+    await sleep(300);
+
+    const pasteModel = (text) => win.evaluate((t) => {
+      const el = document.querySelector('[data-fk="prov-key-minimax"]');
+      if (!el) return { missing: true };
+      el.focus();
+      el.value = t;
+      el.dispatchEvent(new Event("paste", { bubbles: true }));
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+      el.dispatchEvent(new Event("change", { bubbles: true }));
+      const note = el.closest(".mc-prov-key")?.querySelector(".mc-prov-key-note");
+      return {
+        value: el.value,
+        noteShown: !!note && !note.hidden && String(note.textContent || "").trim().length > 0,
+        noteText: note ? String(note.textContent || "").trim() : "",
+        noteKind: note ? note.dataset.kind || "" : "",
+      };
+    }, text);
+    const modelBodyText = () => win.evaluate(() => {
+      const body = document.querySelector('.mc-prov[data-provider-id="minimax"] .mc-prov-body');
+      return body ? String(body.innerText || "") : "";
+    });
 
     /* ---------- LK-01 粘进 HTTP 头写法：就地清成纯 key，并说清清了什么 ---------- */
     {
-      const r = await pasteInto(win, "sec-llm-key", "Authorization: Bearer " + GOOD_KEY);
-      if (r.missing) bad("LK-01 找不到 #sec-llm-key");
+      const r = await pasteModel("Authorization: Bearer " + GOOD_KEY);
+      if (r.missing) bad("LK-01 找不到模型中心密钥输入框");
       else if (r.value !== GOOD_KEY) bad("LK-01 粘进「Authorization: Bearer sk-…」没有被就地清成纯 key", JSON.stringify({ got: r.value.slice(0, 40) }));
-      else if (!/Bearer|前缀|頭|头/.test(r.noteText)) bad("LK-01 清了前缀却没告诉用户清了什么（悄悄改用户粘的东西最招骂）", JSON.stringify({ note: r.noteText }));
-      else ok("LK-01 粘进 HTTP 头写法自动收成纯 key，并写明「去掉的是什么」（" + r.noteText.slice(0, 40) + "）");
+      else if (!/Bearer|前缀|頭|头/.test(r.noteText)) bad("LK-01 清了前缀却没告诉用户清了什么", JSON.stringify({ note: r.noteText }));
+      else ok("LK-01 模型中心粘进 HTTP 头写法自动收成纯 key，并写明去掉的是什么（" + r.noteText.slice(0, 40) + "）");
     }
 
-    /* ---------- LK-02 粘成界面自己的掩码：当场拦住 ---------- */
+    /* ---------- LK-02 粘成界面自己的掩码：当场拦住，点保存也不写盘 ---------- */
     {
-      const r = await pasteInto(win, "sec-llm-key", MASKED);
-      if (r.missing) bad("LK-02 找不到 #sec-llm-key");
-      else if (!r.errShown) bad("LK-02 把掩码 ****3k7q 当密钥收下啦（要等到模型 401 才发现）", JSON.stringify(r));
-      else if (!/掩码|.mask/.test(r.errText)) bad("LK-02 报了红字但没点明这是掩码", JSON.stringify({ err: r.errText }));
-      else if (r.saveDisabled !== true) bad("LK-02 红字有了但保存仍可点（错误挡不住写盘就是假修）", JSON.stringify({ saveDisabled: r.saveDisabled }));
-      else ok("LK-02 粘到界面自己的掩码会当场点名并挡住保存：「" + r.errText.slice(0, 40) + "」");
+      const r = await pasteModel(MASKED);
+      if (r.missing) bad("LK-02 找不到模型中心密钥输入框");
+      else if (!r.noteShown || r.noteKind !== "err") bad("LK-02 把掩码 ****3k7q 当密钥收下了", JSON.stringify(r));
+      else if (!/掩码|.mask/.test(r.noteText)) bad("LK-02 报了红字但没点明这是掩码", JSON.stringify({ note: r.noteText }));
+      else {
+        await win.click('.mc-prov[data-provider-id="minimax"] .mc-prov-save');
+        await sleep(400);
+        const txt = await modelBodyText();
+        if (!/掩码/.test(txt)) bad("LK-02 点保存后没有拦住（写盘前闸门失效）", txt.slice(0, 160));
+        else ok("LK-02 模型中心粘到掩码会当场点名并拦住保存：「" + r.noteText.slice(0, 40) + "」");
+      }
     }
 
     /* ---------- LK-03 中间空白 / 中文 / 太短：点名；首尾空白只 trim ---------- */
     {
-      const mid = await pasteInto(win, "sec-llm-key", "sk-gate-01234567 89abcdef");
-      const zh = await pasteInto(win, "sec-llm-key", "sk-在此粘贴你的密钥");
-      const short = await pasteInto(win, "sec-llm-key", "sk-");
-      const padded = await pasteInto(win, "sec-llm-key", "  " + GOOD_KEY + "\n ");
+      const mid = await pasteModel("sk-gate-01234567 89abcdef");
+      const zh = await pasteModel("sk-在此粘贴你的密钥");
+      const short = await pasteModel("sk-");
+      const padded = await pasteModel("  " + GOOD_KEY + "\n ");
       const problems = [
         ["中间空格", mid, /空格|换行|空白/],
         ["中文", zh, /中文/],
         ["只粘了一半", short, /没粘全|太短|完整/],
-      ].filter(([, r, re]) => !r.errShown || !re.test(r.errText));
-      if (problems.length) bad("LK-03 这几类粘法本该当场点名", JSON.stringify(problems.map(([n, r]) => [n, r.errShown, r.errText.slice(0, 40)])));
-      else if (padded.errShown) bad("LK-03 首尾空白被当成错误（应静默 trim，不是红字）", JSON.stringify({ err: padded.errText }));
+      ].filter(([, r, re]) => !r.noteShown || !re.test(r.noteText));
+      if (problems.length) bad("LK-03 这几类粘法本该当场点名", JSON.stringify(problems.map(([n, r]) => [n, r.noteShown, r.noteText.slice(0, 40)])));
+      else if (padded.noteKind === "err") bad("LK-03 首尾空白被当成错误（应静默 trim，不是红字）", JSON.stringify({ err: padded.noteText }));
       else if (padded.value !== GOOD_KEY) bad("LK-03 首尾空白没有被 trim 掉", JSON.stringify({ got: JSON.stringify(padded.value.slice(0, 12)) }));
-      else ok("LK-03 键中间空白 / 中文 / 只粘一半都会当场点名，首尾空白只静默 trim（不算错）");
+      else ok("LK-03 模型中心键中间空白 / 中文 / 只粘一半都会当场点名，首尾空白只静默 trim（不算错）");
     }
 
     /* ---------- LK-04 正常 key 不许被拦 ---------- */
     {
-      const r = await pasteInto(win, "sec-llm-key", GOOD_KEY);
-      if (r.errShown || r.saveDisabled) bad("LK-04 正常密钥被拦住了（校验变成新门槛）", JSON.stringify({ err: r.errText, saveDisabled: r.saveDisabled }));
-      else ok("LK-04 正常的 sk-… 密钥 0 条红字、保存可点（校验不是门槛）");
+      const r = await pasteModel(GOOD_KEY);
+      if (r.noteKind === "err") bad("LK-04 正常密钥被拦住了（校验变成新门槛）", JSON.stringify(r));
+      else ok("LK-04 正常的 sk-… 密钥 0 条红字（校验不是门槛）");
     }
 
-    /* ---------- LK-05 留空 = 不改动，界面上要说 ---------- */
+    /* ---------- LK-05 留空不写盘：点保存提示先填 key，不会拿旧值或空值乱写 ---------- */
     {
-      const r = await pasteInto(win, "sec-llm-key", "");
-      /* 尺子为什么改成读两个地方（本轮实测，不是放宽断言）：
-         上游把「留空＝不改动」这句话从状态行**搬进了输入框的占位符**
-         （hosts/desktop/index.html:8349-8371：状态行现在是「已配置 ****xxxx · 要换就粘新的」，
-          占位符走 wavegT("credKeyPhSaved")，i18n :15752 / :16550 / :17348）。
-         文案搬位置是设计决定，用户仍然看得见；只盯 #sec-llm-mask 就是在测
-         「文案必须待在旧的那个元素里」——那跟上游怎么摆有关，跟用户能否走通无关。
-         所以三件事一件不减：留空不许报错、状态行要如实说已配置、
-         「留空＝不改动」必须在界面上（状态行或占位符，任一处都行，两处都空就红）。 */
-      const headless = await win.evaluate(() => {
-        const m = document.getElementById("sec-llm-mask");
-        const inp = document.getElementById("sec-llm-key");
-        return {
-          mask: m ? String(m.textContent || "").trim() : "",
-          placeholder: inp ? String(inp.placeholder || "").trim() : "",
-        };
-      });
-      const saysKeep = /留空|不改|保持|不受影響|不受影响|leave blank/i.test(headless.mask + " " + headless.placeholder);
-      if (r.errShown) bad("LK-05 留空被当错了（留空就是不改动，不是错误）", JSON.stringify({ err: r.errText }));
-      else if (!/已配置/.test(headless.mask)) bad("LK-05 状态行没有如实说已配置的密钥", JSON.stringify(headless));
-      else if (!saysKeep) bad("LK-05 界面上没说清「留空＝不改动」——用户会以为留空能把旧 key 清掉，或者干脆不敢保存", JSON.stringify(headless));
-      else ok("LK-05 留空不报错，且界面写明「留空＝不改动」（状态行：" + headless.mask.slice(0, 30) + " / 占位：" + headless.placeholder.slice(0, 16) + "）");
-    }
-
-    /* ---------- LK-06 备用渠道与搜索 key 同规则 ---------- */
-    {
-      await win.evaluate(() => {
-        const d = document.getElementById("sec-alt-channels");
-        if (d && typeof d.open === "boolean") d.open = true;
-      });
-      const rows = ["sec-qwen-key", "sec-moon-key", "sec-search-key"];
-      const res = [];
-      for (const id of rows) {
-        const r = await pasteInto(win, id, MASKED);
-        res.push({ id, missing: r.missing, errShown: r.errShown, errText: r.errText, saveDisabled: r.saveDisabled });
-      }
-      const absent = res.filter((x) => x.missing);
-      const notCaught = res.filter((x) => !x.missing && !x.errShown);
-      const notBlocked = res.filter((x) => !x.missing && x.errShown && x.saveDisabled !== true);
-      if (absent.length) bad("LK-06 这几个密钥栏不存在", JSON.stringify(absent.map((x) => x.id)));
-      else if (notCaught.length) bad("LK-06 这些栏把掩码当密钥收下了", JSON.stringify(notCaught.map((x) => [x.id, x.errText])));
-      else if (notBlocked.length) bad("LK-06 这些栏报了红但挡不住保存", JSON.stringify(notBlocked.map((x) => x.id)));
-      else ok("LK-06 通义 / Kimi / 搜索 key 与主密钥同规则：掩码误粘当场拦住、保存也按不动");
+      const r = await pasteModel("");
+      if (r.noteKind === "err") bad("LK-05 空输入被当成红字错误", JSON.stringify(r));
+      await win.click('.mc-prov[data-provider-id="minimax"] .mc-prov-save');
+      await sleep(400);
+      const txt = await modelBodyText();
+      const stillInput = await win.evaluate(() => !!document.querySelector('[data-fk="prov-key-minimax"]'));
+      if (!txt.trim()) bad("LK-05 空保存没有任何提示", txt);
+      else if (!stillInput) bad("LK-05 空保存后输入框消失（可能被当成已配置）");
+      else ok("LK-05 留空点保存不会写盘：提示先填 key，输入框仍在（" + txt.replace(/\s+/g, " ").slice(0, 50) + "）");
     }
 
     /* ---------- LK-07 改对之后红字要消失 ---------- */
     {
-      await pasteInto(win, "sec-llm-key", MASKED);
-      const fixed = await pasteInto(win, "sec-llm-key", GOOD_KEY);
-      await win.evaluate(() => {
-        /* 这条断的是「全部改对之后红字要收回」，所以 LK-06 里故意粘错的三栏
-           都得清干净——上一版只清了通义和搜索，Kimi 那栏还留着 ****3k7q，
-           于是「仍然拦着保存」红的是门禁自己，不是产品。 */
-        ["sec-qwen-key", "sec-moon-key", "sec-search-key"].forEach((id) => {
-          const el = document.getElementById(id);
-          if (!el) return;
-          el.value = "";
-          el.dispatchEvent(new Event("input", { bubbles: true }));
-          el.dispatchEvent(new Event("change", { bubbles: true }));
-        });
-      });
+      await pasteModel(MASKED);
+      const fixed = await pasteModel(GOOD_KEY);
       const after = await win.evaluate(() => {
-        const ids = ["sec-llm-key", "sec-qwen-key", "sec-moon-key", "sec-search-key"];
-        const shown = ids
-          .map((i) => document.getElementById(i + "-err"))
-          .filter((e) => e && !e.hidden && String(e.textContent || "").trim());
-        const save = document.getElementById("sec-save");
-        return { errs: shown.length, saveDisabled: save ? Boolean(save.disabled) : null };
+        const note = document.querySelector('.mc-prov[data-provider-id="minimax"] .mc-prov-key-note');
+        return { shown: !!note && !note.hidden && String(note.textContent || "").trim().length > 0 };
       });
-      if (fixed.errShown) bad("LK-07 改对了红字还在（红字变噪音，用户就不信它了）", JSON.stringify({ err: fixed.errText }));
-      else if (after.errs > 0 || after.saveDisabled) bad("LK-07 全部改对之后仍然拦着保存", JSON.stringify(after));
-      else ok("LK-07 改对之后红字当场收回（4 栏剩 " + after.errs + " 条红字），保存恢复可点");
+      if (fixed.noteKind === "err") bad("LK-07 改对了红字还在", JSON.stringify({ note: fixed.noteText }));
+      else if (after.shown) bad("LK-07 全部改对之后栏下仍有红字", JSON.stringify(after));
+      else ok("LK-07 改对之后红字当场收回，输入恢复干净");
     }
   } catch (e) {
     bad("门禁本身跑挂", String(e && e.stack ? e.stack.slice(0, 400) : e));

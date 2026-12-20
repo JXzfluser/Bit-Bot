@@ -427,13 +427,12 @@ async function shellPass(win, vp, lang) {
     const panel = document.getElementById("secrets-panel");
     return {
       visible: !!panel && getComputedStyle(panel).display !== "none",
-      key: !!document.getElementById("sec-llm-key"),
-      model: !!document.getElementById("sec-llm-model"),
-      base: !!document.getElementById("sec-llm-base"),
+      pointer: !!document.getElementById("sec-model-open"),
+      oldModelForm: !!document.getElementById("sec-llm-key"),
     };
   });
-  (credOpen.visible && credOpen.key && credOpen.model && credOpen.base)
-    ? ok(`${tag} S-MODEL: Settings → 凭证 exposes key / base URL / model id`)
+  (credOpen.visible && credOpen.pointer && !credOpen.oldModelForm)
+    ? ok(`${tag} S-MODEL: Settings → 凭证 points to Model Center (single source, no duplicate model form)`)
     : bad(`${tag} S-MODEL credentials panel`, JSON.stringify(credOpen));
   await win.keyboard.press("Escape");
   await win.waitForTimeout(180);

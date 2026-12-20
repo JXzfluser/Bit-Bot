@@ -10251,3 +10251,22 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 
 - `BITBOT_PACK_TARGET=dir bash scripts/pack-desktop.sh` EXIT 0（app.asar 10,440,939 字节，含 `llm_workbuddy_models.js`）；旧包移到 `~/.Trash/Bit Bot.app.old-20261220-2051` → `ditto dist/mac-arm64/Bit Bot.app ~/Applications/Bit Bot.app` → 调试端口 9334 + 临时 user-data-dir 启安装版 CDP 复核：五页签在屏，WorkBuddy 行显示「版本 5.13.1」、路径 `/Users/zfl/.workbuddy/models.json`、未接入态主按钮「接入 WorkBuddy」、`data-wb="off"`、新 CSS（`model_center.css?v=20261229d`）生效、`pageerror 0`，截图 `artifacts/model-center-v2/267-installed-workbuddy-row.png` → 关调试实例后正常重启安装版。
 - 提交：本轮 267 单提交（未 push）。
+
+---
+
+### 第 268 轮：设置「模型与凭证」收敛为「凭证与渠道」+ 采样参数迁入模型中心 + 模型 Key 粘贴卫生
+
+**结论**：保留该页签（搜索 / 国内渠道 / 审核仍需入口），但不再重复模型配置：页签改名「凭证与渠道」（tab key 仍 `credentials`），只留 2 张卡——`#sec-zone-model`（当前模型只读状态 + 「打开模型中心」指路）与 `#sec-zone-capability`（联网搜索 3 栏 + 国内通信渠道 14 字段折叠 + 敏感词过滤）；旧本机大脑表单、4 把备用渠道 Key、测试/选预设按钮共 18 个 id 全部下线。
+
+- `hosts/desktop/index.html`：`#secrets-panel` 重写为 2 卡；默认文案/页签标题改「凭证与渠道」；版本串 `model_center.css` / `features/index.js` / `app_main.js` 升到 `v=20261220a`（同步 7 道 prove 与 workbuddy 版本断言）。
+- `hosts/desktop/app_main.js`：删 `LLM_PRESETS`/`renderLlmModelChips`/`applyLlmPreset`/`inferLlmPreset` 与模型表单读写、`llmSaveSampling` 调用；`SECRET_KEY_ROWS` 只留搜索 key；新增 `LLM_PROVIDER_LABELS` + 精简 `paintBrainConn`；新增 `openModelCenterEntry()`；`apSignout` 走三语；行数 25990→25699，同步下调 `prove_architecture_health.js` 基线 25932→25699。
+- `hosts/desktop/features/model_center.js`：新增采样参数折叠卡（`SM` + `loadSampling/samplingSummary/samplingProblem/saveSampling/buildSamplingCard`，调 `llmStatus`/`llmSaveSampling` 写 active.json）；供应商 Key 输入新增 `normalizeSecretInput`/`secretInputProblem` 粘贴卫生（去 Bearer/首尾空白、拦掩码/中文/内部空白/太短，保存前二次拦截）。
+- `hosts/desktop/features/model_center.css`：新增 `.mc-sampling*` / `.mc-prov-key-note`，全 `--ark-*` token，无裸色、reduced-motion 关闭过渡。
+- `hosts/desktop/i18n_dict.js`：15 个旧键三语改写 + 21 个新键三语（采样 12 + 凭证指路 3 + Key 卫生 6）；`credLead` 去重避免「国内通信渠道」重复；`main.js` 搜索引导改「设置 → 凭证与渠道 → 联网搜索」。
+- `scripts/prove_settings_credentials_zones.js`：整文件重写为新形状 26 断言（2 卡 / 4 外露输入 / 18 旧 id 下线 / 14 折叠字段 / 5 明面控件 / 页脚顺序 / 25 条负向对照）；`dictSegments` 改按 `"zh-CN"/"zh-TW"/en` 顶层块切分。
+- `scripts/prove_llm_provider_catalog.js`：PC-12..15 改断言目录内 MiniMax（`api.minimax.chat/v1` / `MiniMax-M3.1-Flash` / `BITBOT_LLM_MINIMAX_API_KEY`）+ 模型中心按 `p.key_env` 写 key + `prov-key-<id>` 输入框。
+- 同步 e2e/截图脚本：`e2e_desktop_llm_key_paste_guard.mjs`（LK-01..07 改为模型中心供应商行 + 设置搜索 key，真跑 PASS=7 FAIL=0）、`e2e_desktop_packaged.mjs` P-06（改用搜索 key 验「保存并热加载」不关审核门）、`e2e_desktop_shell_v2.mjs` S-MODEL（改断言凭证页指路卡且无旧模型表单）、`shot_settings_credentials.mjs`（折叠改 `#ca-cn-box` 14 栏）。
+
+**验证**：`node scripts/gate.js --all` 97/97 OK（57.7s）；`audit_style model_center.css` PASS 0 违规；`verify_ui.js` PASS 4/4（⚠ AH-05 既有红 `runtime_server.js 4479>4437`，`app_main.js` 本轮已降基线至 25699 转绿）；`e2e_desktop_llm_key_paste_guard` PASS=7 FAIL=0；`e2e_desktop_shell_v2` PASS=5 FAIL=2（失败为 `#rail-more-btn` 旧壳路径超时，与本轮凭证页无关；S-MODEL 未执行到）；重打包 `BITBOT_PACK_TARGET=dir bash scripts/pack-desktop.sh` EXIT 0，覆盖安装 `~/Applications/Bit Bot.app`（旧包移 `~/.Trash/Bit Bot 267.app`）后 CDP 复核：页签标题「凭证与渠道」、2 卡 `sec-zone-model/sec-zone-capability`、旧 id 全无、`#sec-model-open` 打开模型中心五页签、采样卡显示「温度 0.3 · 最大 token 默认」、新 CSS `model_center.css?v=20261220a` 生效、`pageerror 0`，截图 `artifacts/model-center-v2/268-credentials-installed.png`、`268-model-center-sampling.png`。
+
+**未完成 / 下一步**：`e2e_desktop_shell_v2` 旧壳 `#rail-more-btn` 路径已过时留待下轮；`e2e_desktop_user_journeys` 未全量实跑；安装包未 push、未更新 Releases；模型中心采样卡仅静态结构+CDP 验证，未新增独立 prove 覆盖采样保存写入 active.json。
