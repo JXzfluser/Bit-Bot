@@ -6370,6 +6370,11 @@ function createHostFfi(repoRoot, opts = {}) {
         const own = String(process.env[nm] || "").trim();
         if (own) return own;
         if (nm !== globalName) return "";
+      } else if (String((provider && provider.id) || "").toLowerCase() !== String(catalog.default_provider || "deepseek").toLowerCase()) {
+        /* 自定义 / 本机接入 / 会话导入的 provider 不声明 env_base/env_model：
+           它自带的 base_url/model 才是真的，不能借用全局 BITBOT_LLM_*（那是
+           deepseek 的）—— 否则界面上切了 provider，请求还发去 deepseek。 */
+        return "";
       }
       return String(process.env[globalName] || "").trim();
     };

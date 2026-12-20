@@ -546,6 +546,40 @@ async function main() {
     });
   }
 
+  /* ================= E. 切到自定义/导入 provider 不被全局 env 拽走 ======== */
+  {
+    const hostFfi = require("../hosts/shared/host_ffi");
+    const dr = root("resolve");
+    fs.mkdirSync(path.join(dr, "llm"), { recursive: true });
+    fs.writeFileSync(path.join(dr, "llm", "providers.json"), JSON.stringify({
+      version: 1,
+      default_provider: "deepseek",
+      providers: [
+        { id: "deepseek", label: "DeepSeek", base_url: "https://api.deepseek.com/v1", model: "deepseek-chat", models: ["deepseek-chat"], env_key: "BITBOT_LLM_API_KEY", env_base: "BITBOT_LLM_BASE_URL", env_model: "BITBOT_LLM_MODEL" },
+        { id: "session-demo-abc123", label: "demo", base_url: "http://127.0.0.1:9/v1", model: "m-local", models: ["m-local"], env_key: "BITBOT_LLM_SESSION_DEMO_ABC123_API_KEY", env_base: "", env_model: "", adapter_kind: "openai_compatible", custom: true },
+      ],
+    }, null, 2));
+    fs.writeFileSync(path.join(dr, "llm", "active.json"), JSON.stringify({ provider_id: "session-demo-abc123", model: "m-local", base_url: "http://127.0.0.1:9/v1" }));
+    const keys = ["BITBOT_LLM_PROVIDER", "BITBOT_LLM_BASE_URL", "BITBOT_LLM_MODEL", "BITBOT_LLM_API_KEY", "BITBOT_LLM_SESSION_DEMO_ABC123_API_KEY"];
+    const saved = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
+    try {
+      process.env.BITBOT_LLM_PROVIDER = "session-demo-abc123";
+      process.env.BITBOT_LLM_BASE_URL = "https://api.deepseek.com/v1";
+      process.env.BITBOT_LLM_MODEL = "deepseek-chat";
+      process.env.BITBOT_LLM_API_KEY = "sk-global-deepseek";
+      process.env.BITBOT_LLM_SESSION_DEMO_ABC123_API_KEY = "sk-session-token";
+      const ffi = hostFfi.createHostFfi(ROOT, { dataRoot: dr });
+      const cfg = ffi.resolveLlmConfig();
+      check(cfg.provider_id === "session-demo-abc123" && cfg.base_url === "http://127.0.0.1:9/v1" && cfg.model === "m-local", "G-12 导入/自定义 provider 不被全局 BITBOT_LLM_BASE_URL/MODEL 拽回 deepseek", JSON.stringify({ p: cfg.provider_id, b: cfg.base_url, m: cfg.model }));
+      check(cfg.api_key === "sk-session-token" && cfg.key_source === "env", "G-12 用 provider 自己的 env_key，不借用全局 key", cfg.key_source + "/" + cfg.api_key);
+      process.env.BITBOT_LLM_PROVIDER = "deepseek";
+      const cfg2 = ffi.resolveLlmConfig();
+      check(cfg2.provider_id === "deepseek" && cfg2.base_url === "https://api.deepseek.com/v1" && cfg2.model === "deepseek-chat" && cfg2.api_key === "sk-global-deepseek", "G-12 全局 BITBOT_LLM_* 仍只服务 default provider（deepseek 行为不变）", JSON.stringify({ p: cfg2.provider_id, b: cfg2.base_url, m: cfg2.model }));
+    } finally {
+      for (const k of keys) { if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k]; }
+    }
+  }
+
   console.log("\nprove_llm_gateway: " + pass + " pass, " + fail + " fail");
   process.exit(fail ? 1 : 0);
 }
