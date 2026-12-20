@@ -51,6 +51,21 @@ function register(methods, dataRoot) {
       return viewId ? { ok: true, cockpit: saved, viewId } : { ok: true, cockpit: saved };
     },
   });
+
+  /* 第 261 轮：热点采集适配（RSS/JSON 源 → events.json）。只在用户显式点「抓取热点」/ 跑 CLI 时联网；
+     一个源坏了不拖垮整轮，全部失败不覆盖既有 events.json（逻辑全在 hot_collect.collectHot）。 */
+  methods.set("cockpit.hotCollect", {
+    write: true,
+    run: async (payload) => {
+      const hotCollect = require("./hot_collect");
+      const o = payload && typeof payload === "object" ? payload : {};
+      return hotCollect.collectHot({
+        dataRoot,
+        dryRun: o.dryRun === true,
+        timeoutMs: Number(o.timeoutMs) > 0 ? Number(o.timeoutMs) : 8000,
+      });
+    },
+  });
 }
 
 module.exports = { register };

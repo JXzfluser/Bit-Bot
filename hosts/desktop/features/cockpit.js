@@ -26,6 +26,8 @@
     drop: null, // { id: string|null, after: boolean }
     cockpit: null,
     sources: {},
+    hotBusy: false, // 第 261 轮：正在抓取热点源
+    hotMsg: null, // {key, n?, m?, k?, bad} 抓取结果那行人话
     seq: 0,
   };
 
@@ -394,6 +396,48 @@
       body.appendChild(row);
     }
     body.appendChild(el("div", "cp-disclaimer", T("wbDisclaimer")));
+  }
+
+  /** 抓取热点（第 261 轮）：显式动作才联网（RSS/JSON 源 → events.json），再重读快照。 */
+  async function fetchHot() {
+    if (!window.bitbot || typeof window.bitbot.cockpitHotCollect !== "function") return;
+    if (state.hotBusy) return;
+    state.hotBusy = true;
+    state.hotMsg = null;
+    render();
+    let r = null;
+    try { r = await window.bitbot.cockpitHotCollect({}); } catch (_) { r = null; }
+    state.hotBusy = false;
+    if (r && r.ok) {
+      const failed = Array.isArray(r.sources) ? r.sources.filter((x) => !x.ok).length : 0;
+      state.hotMsg = { key: failed > 0 ? "wbHotFetchDonePartial" : "wbHotFetchDone", n: Number(r.events) || 0, m: Number(r.qualified) || 0, k: failed, bad: false };
+      await load();
+    } else {
+      const code = r && r.code ? String(r.code) : "all_failed";
+      const key = code === "no_sources" ? "wbHotNoSources" : code === "bad_config" ? "wbHotBadConfig" : "wbHotFetchFail";
+      state.hotMsg = { key, bad: true };
+    }
+    render();
+  }
+
+  /** 热点卡的抓取条：一个 ghost 胶囊（复用 cp-quick-chip）+ 一行结果人话；不伪造读数。 */
+  function renderHotBar(card) {
+    const bar = el("div", "cp-quick-chips cp-hot-bar");
+    const btn = el("button", "cp-quick-chip cp-hot-fetch");
+    btn.type = "button";
+    btn.disabled = state.hotBusy === true;
+    btn.innerHTML = icon("refresh", 13);
+    btn.appendChild(el("span", null, T(state.hotBusy ? "wbHotFetching" : "wbHotFetch")));
+    btn.addEventListener("click", () => { fetchHot(); });
+    bar.appendChild(btn);
+    const msg = state.hotMsg;
+    if (msg && msg.key) {
+      const text = String(msg.key).startsWith("wbHotFetchDone")
+        ? T(msg.key, { n: msg.n || 0, m: msg.m || 0, k: msg.k || 0 })
+        : T(msg.key);
+      bar.appendChild(el("span", "cp-hot-msg" + (msg.bad ? " cp-src-err" : ""), text));
+    }
+    card.appendChild(bar);
   }
 
   function renderHeat(w, body, ctx) {
@@ -1084,6 +1128,7 @@
       body.appendChild(el("div", "cp-empty-line", T("wbPlaceholder")));
     }
     card.appendChild(body);
+    if (hotCapable) renderHotBar(card);
     if (studioCapable || hotCapable || kind === "registry") renderSourceFoot(card, w);
 
     if (state.editing) {

@@ -86,16 +86,29 @@ AIHOT 是一套需要 Node 24 + Fastify + PostgreSQL + pg-boss + Docker Compose 
 - `i18n_dict.js`：三语 8 键（`wbSrcHot`、`wbHotEmpty`、`wbHotHeat`、`wbHotSources`、`wbHotTrendNew/Up/Down/Flat`），en 无中文，zh-TW 用繁体。
 - 未改 CSS：复用既有 `.cp-heat-row` / `.cp-empty-line` / `.cp-src-err` 等类，`audit_style` 0 违规。
 
+### 2.5 采集适配（第 261 轮）：源 → events.json
+
+| 模块 / 入口 | 做什么 |
+| --- | --- |
+| `hosts/shared/hot_collect.js` | `readSources / addSource / removeSource` 管 `<dataRoot>/wechat-mp/hot/sources.json`（`{schema, sources:[{name,url,kind?,tier?}]}`，缺文件 `no_sources`、坏 JSON / 无合法源 `bad_config`）；`parseHotPayload` 吃 RSS 2.0 / Atom（复用 `feed_ingest.parseFeedItems`）与 JSON（数组 / `{items:[…]}` / `{events:[…]}` 预聚簇）；`clusterItems` **确定性归并**（同归一化标题，或条目自带 `event` 键 → 同一事件）；`mergeEvents` 与既有 `events.json` 合并（同事件 id 合参与者、48h 窗口外丢、同 source 同刻 editorial 优先）；`collectHot` 逐源抓取 + 记健康度 + 原子写盘，全部失败不覆盖旧文件 |
+| 归并口径（诚实） | 只做确定性归并：同归一化标题（全角转半角、小写、去空白标点）或 JSON 源自带 `event` 分组键。语义聚簇（模型判断「同一件事 / 后续 / 两件事」）不做，宁可少归不误归；缺发布时间的条目按抓取时间记，未来时间钳到抓取时间 |
+| 写盘形状 | `{schema:"bitbot.hot.events/v1", updated_at, sources:[{name,ok,count,error}], events:[…]}` —— 第 260 轮 `cockpit_sources.collectHot` 直接读 `events` |
+| CLI | `node scripts/hot.js add --name 量子位 --url <RSS/JSON> [--kind signal] [--tier T1]`；`sources`；`remove --name`；`collect [--dry-run] [--json]`；`top [--limit 10]` |
+| IPC / 运行时 | `bitbot:cockpit:hotCollect`（`ipc/cockpit.js`）+ 运行时方法 `cockpit.hotCollect`（`cockpit_methods.js`）+ preload `cockpitHotCollect`；与 `cockpit.read/save` 同一套 async 通道 |
+| 卡片抓取条 | AI 热点卡底部多一枚 ghost 胶囊「抓取热点」+ 一行结果人话（已抓到 n 个事件、m 个成形 / 哪个源失败）；点它才联网，平时读盘零请求；文案三语 7 键（`wbHotFetch* / wbHotNoSources / wbHotBadConfig / wbHotFetchFail`） |
+
 ---
 
 ## 3. 验证
 
 | 检查 | 结果 |
 | --- | --- |
-| `node scripts/prove_hot_events.js`（新门禁，已登记 `gate.js`） | PASS=69 FAIL=0（H-01～H-12：归一化 / 公式 / 去重 / 门槛 / 展示热度 / 趋势三态 / 徽章三态 / 排序并列 / 四态数据源 / 种子与升级 / 客户端与三语契约 / 纯模块） |
-| `node scripts/prove_cockpit.js`（同步到 10 卡 + 新键） | PASS=134 FAIL=0 |
-| `node scripts/prove_gate_ratchet.js` | GR1–GR3 OK（283 条 prove_* 全有归属） |
-| `node harness/skills/botark-design/scripts/verify_ui.js` | PASS 4/4（AH-05 仅既有红；本轮未动 `runtime_server.js`/`app_main.js`/`host_ffi.js`） |
+| `node scripts/prove_hot_events.js`（第 260 轮门禁） | PASS=69 FAIL=0（H-01～H-12：归一化 / 公式 / 去重 / 门槛 / 展示热度 / 趋势三态 / 徽章三态 / 排序并列 / 四态数据源 / 种子与升级 / 客户端与三语契约 / 纯模块） |
+| `node scripts/prove_hot_collect.js`（第 261 轮新门禁，已登记 `gate.js`） | PASS=64 FAIL=0（HC-01～HC-12：归一化键 / 读源 / 增删幂等 / 五种载荷解析 / 确定性归并 / 合并窗口 / 主流程写盘并与 hot 源对上 / 部分失败与全部失败不覆盖 / 干跑幂等坏文件重建 / 预聚簇 / 本地 HTTP + CLI 端到端 / 接线与三语契约） |
+| `node scripts/prove_cockpit.js` | PASS=134 FAIL=0 |
+| `node scripts/prove_runtime_parity.js` | PASS=15 FAIL=0（新 IPC 通道已入桥表与绑定表） |
+| `node scripts/prove_gate_ratchet.js` | GR1–GR3 OK（284 条 prove_* 全有归属） |
+| `node harness/skills/botark-design/scripts/verify_ui.js` | PASS 4/4（audit_style 20 文件 0 违规；AH-05 仅既有红；两轮均未动 `runtime_server.js`/`app_main.js`/`host_ffi.js`） |
 
 ---
 
@@ -103,8 +116,8 @@ AIHOT 是一套需要 Node 24 + Fastify + PostgreSQL + pg-boss + Docker Compose 
 
 | 轮次 | 目标 | 产物 | 验收 |
 | --- | --- | --- | --- |
-| 261 | 热点采集适配：把「一个热点源」落到 `events.json` | `hosts/shared/hot_sources.js`（RSS / JSON 列表 → 规范化参与者，含按 URL/标题归并到同一事件）+ IPC/CLI 触发 | 临时夹具可产出 `events.json`；无网络/无数据时诚实空态；不改默认行为（不自动联网） |
-| 262 | 事件 → 选题：热榜条目一键进选题池 | `wechat_insight.planNext` 增 `source:"hot"` 候选（带 `evidence` 指向热榜条目与来源数） | 写回 `topics.json` 幂等；不自动立稿 |
+| ~~261~~（已做） | 热点采集适配：把「一个热点源」落到 `events.json` | `hosts/shared/hot_collect.js` + `scripts/hot.js` + `bitbot:cockpit:hotCollect` / `cockpit.hotCollect` + 卡片抓取条 | 见 §2.5；`prove_hot_collect` 64/0 |
+| 262 | 事件 → 选题：热榜条目一键进选题池 | `wechat_insight.planNext` 增 `source:"hot"` 候选（带 `evidence` 指向热榜条目与来源数）；AI 热点卡每条可「加入选题池」 | 写回 `topics.json` 幂等；不自动立稿 |
 | 263 | 日报摘要卡：内容视图出「今日 AI 热点摘要」 | `text` 卡或 `heat` 卡 + 确定性摘要句（不调模型） | 有数据才出；无数据不占位 |
 
 ---

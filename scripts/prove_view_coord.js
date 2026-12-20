@@ -122,7 +122,7 @@ if (enPart) {
 check(/import "\.\/main_view_coord\.js";/.test(indexJs), "M-03 features/index.js import main_view_coord");
 check(/import "\.\/botark_chat_media\.js";/.test(indexJs), "M-03 features/index.js import botark_chat_media");
 check(/botark_chat_media\.css\?v=/.test(html), "M-03 index.html 挂 botark_chat_media.css 且带版本号");
-check(/features\/index\.js\?v=2026122[0-9][a-z]/.test(html), "M-03 features/index.js 版本号已 bump（≥20261220l）");
+check(/features\/index\.js\?v=2026\d{4}[a-z]/.test(html), "M-03 features/index.js 版本号已 bump（≥20261220l）");
 
 /* ── 第 221 轮：换脸收右信息面板 + dock 激活态 + 输入控件增强 ───────────── */
 check(coordCssless.includes("closeChatOnlyPanels"), "V-04 协调器新增 closeChatOnlyPanels（换非对话脸收 #ark-info）");

@@ -109,6 +109,7 @@ const BINDINGS = {
   llmRouter: "llm.router",
   cockpitRead: "cockpit.read",
   cockpitSave: "cockpit.save",
+  cockpitHotCollect: "cockpit.hotCollect",
   "bots.setPrompt": "bots.setPrompt",
   "bots.setDeliverable": "bots.setDeliverable",
   "routines.list": "routines.list",

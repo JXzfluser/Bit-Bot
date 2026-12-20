@@ -487,6 +487,13 @@ body.ark-cockpit-inline #app-rail-studio {
 
 .cp-src-err { color: var(--ark-bad); }
 
+/* ---- 热点卡抓取条（第 261 轮）：复用 .cp-quick-chip 做 ghost 胶囊，结果一行小字 ---- */
+.cp-hot-bar { align-items: center; margin-top: 8px; }
+.cp-hot-fetch { display: inline-flex; align-items: center; gap: 5px; }
+.cp-hot-fetch:disabled { opacity: 0.55; cursor: default; }
+.cp-hot-msg { font-size: 11.5px; line-height: 1.4; color: var(--ark-ink-3); }
+.cp-hot-msg.cp-src-err { color: var(--ark-bad); }
+
 /* ---- 详情抽屉（studio 真读数 / 数据源健康） -------------------------------- */
 
 .cp-det-row {

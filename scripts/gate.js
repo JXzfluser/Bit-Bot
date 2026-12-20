@@ -70,6 +70,8 @@ const GATES = {
   prove_cockpit: "prove_cockpit.js",
   /* 第 260 轮：热点事件热榜纯模块 + hot 数据源 + 内容视图 AI 热点卡（口径对齐 AIHOT）。 */
   prove_hot_events: "prove_hot_events.js",
+  /* 第 261 轮：热点采集适配（sources.json → RSS/JSON 源 → events.json）+ 卡片抓取条 + IPC/CLI。 */
+  prove_hot_collect: "prove_hot_collect.js",
   prove_view_coord: "prove_view_coord.js",
   prove_llm_local_sources: "prove_llm_local_sources.js",
   /* 第 227 轮：标准协议出口（127.0.0.1 回环 OpenAI 兼容网关）+ 多账号会话保持；

@@ -49,6 +49,21 @@ function register(ctx) {
     }
   });
 
+  /* 第 261 轮：抓一轮热点源（RSS/JSON → events.json）。async 通道；结果形状同 cockpit_methods 的 hotCollect。 */
+  ipcMain.handle("bitbot:cockpit:hotCollect", async (_e, payload) => {
+    try {
+      const hotCollect = require("../../shared/hot_collect");
+      const o = payload && typeof payload === "object" ? payload : {};
+      return await hotCollect.collectHot({
+        dataRoot,
+        dryRun: o.dryRun === true,
+        timeoutMs: Number(o.timeoutMs) > 0 ? Number(o.timeoutMs) : 8000,
+      });
+    } catch (err) {
+      return { ok: false, state: "fail", code: "all_failed", error: "热点抓取失败", sources: [], events: 0, incoming: 0, qualified: 0, written: false };
+    }
+  });
+
   ipcMain.handle("bitbot:cockpit:save", async (_e, payload) => {
     try {
       let c = baseFromDisk();

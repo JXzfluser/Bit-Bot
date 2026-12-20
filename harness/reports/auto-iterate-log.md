@@ -9880,3 +9880,57 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 2. 262 轮：热榜条目 → 选题池（`planNext` 增 `source:"hot"` 候选带 evidence，幂等不立稿）。
 3. 263 轮：内容视图「今日 AI 热点摘要」确定性摘要卡。
 4. 保留：信号 `wechat_signals` 接进 `planNext`、今天屏复盘卡、安装版真机复验、未 push 提交、GitHub Releases 更新包、隧道保活、对话一句话建单。
+
+## 第 261 轮（2026-12-20）：热点采集适配 —— sources.json → RSS/JSON 源 → events.json + 卡片抓取条
+
+**三行结论**
+- 上一轮完成情况：第 260 轮 AIHOT 融合第一片已提交 `231dc7e8`（`hot_events.js` 热榜纯模块 + `hot` 数据源 + 内容视图 `w-aihot` 卡 + 文档；`prove_hot_events` 69/0、`prove_cockpit` 134/0、棘轮绿）。
+- 当前最大阻塞：仍无安装版真机复验（旧包 + 无调试口）；用户本机 `data/wechat-mp/hot/sources.json` 还没配源，所以卡片仍是诚实空态、等用户填一个源再点「抓取热点」。
+- 本轮目标：把「一个热点源」真正接到 `events.json`（第 260 轮只算热榜、没人产出数据）——`hot_collect` 纯逻辑 + `hot.js` CLI + `bitbot:cockpit:hotCollect` IPC + AI 热点卡「抓取热点」按钮，只显式触发、不自动联网。
+
+### 一、盘点（改前）
+
+| 项 | 现状 | 处理 |
+| --- | --- | --- |
+| 数据来源（B4） | `cockpit_sources.hot` 读 `<dataRoot>/wechat-mp/hot/events.json`，但仓内没有任何写入者；用户配了源也无处写 | 新增 `hosts/shared/hot_collect.js` 产出该文件；复用 `feed_ingest.parseFeedItems` / `httpGetText`，不新依赖 |
+| 触发入口 | 驾驶舱只有 `bitbot:cockpit:read/save`；顶栏刷新只重读快照、不联网 | 新增 `bitbot:cockpit:hotCollect` + 运行时方法 `cockpit.hotCollect` + preload `cockpitHotCollect`；CLI `scripts/hot.js`；卡片底部加「抓取热点」ghost 胶囊 |
+| 归并口径 | AIHOT 用向量 + 模型判断「同一件事」；桌面端不能假装会聚簇 | 只做确定性归并：同归一化标题或 JSON 源自带 `event` 键；语义聚簇留 262 之后（宁可少归不误归） |
+| 既有 260 轮资产 | `hot_events.rankHot` / `collectHot` / `isSceneSeed251` 均稳定 | 不改 260 轮逻辑；只喂数据并验证「采集 → events.json → hot 源读盘 → 热榜」对上 |
+
+### 二、评审（产品经理视角）
+
+候选：① **热点采集适配 + 卡片抓取条**（用户价值最高：没有它 AI 热点卡永远是空态、B4 断点没真正接上；证据强：第 260 轮文档 §4 明确 261 切片、`cockpit_sources.hotFilePath` 只读没人写；实现成本低：复用 `feed_ingest` 的 RSS 解析与 http 抓取、纯模块 + 薄接线；风险低：只有用户点按钮 / 跑 CLI 才联网，全部失败不覆盖旧文件，不加新依赖、不动巨型文件；可验证性高：注入 fetchText + 本地 HTTP 服务真跑 CLI 端到端）。② 事件→选题（262 轮，依赖本轮数据）。③ 日报摘要卡（263 轮，依赖本轮数据）。④ 信号 `wechat_signals` 接进 `planNext`（另一条线，非本轮指令焦点）。选 ①。
+
+**验收标准**：`hot_collect.js` 读/增/删 `sources.json`（缺文件 `no_sources`、坏 JSON `bad_config`、坏条目不进配置）；解析 RSS 2.0 / Atom / JSON 数组 / `{items}` / `{events}` 预聚簇；确定性归并（同归一标题或显式 `event` 键）、缺时间按抓取时间、未来时间钳制、同源同 URL 同刻去重；合并保留 48h 窗口内参与者、窗口外事件清掉；`collectHot` 无源不联网、逐源健康度、全部失败 `all_failed` 且不覆盖既有 `events.json`、干跑不写盘、重复采集幂等、坏文件可重建；写出的 `events.json` 能被第 260 轮 `hot` 源直接读出热榜；CLI `add/sources/collect/top` 可用；IPC/runtime/preload/parity 绑定齐；AI 热点卡有「抓取热点」按钮 + 结果人话（三语 7 键、en 无中文），样式只用 token；不改默认行为（不自动联网）；不增大 `runtime_server.js`/`app_main.js`/`host_ffi.js`，不新增同步 IPC。
+
+### 三、施工
+
+- `hosts/shared/hot_collect.js`（新）：`hotPaths / normKey / normUrl / normalizeSourcesDetail / readSources / addSource / removeSource / parseHotPayload / clusterItems / mergeEvents / readEventsFile / collectHot / rankFromDisk`。`cleanItem` 把 8 种时间别名归一到 ISO；`clusterItems` 归并键 `event:<键>` 或 `title:<归一化标题>`，参与者去重键 `source|归一 URL|时刻`，事件 id `ev-` + sha1 前 10 位（与抓取时刻无关）；`mergeEvents` 按事件 id 合参与者（同 source 同刻 editorial 优先）、丢 48h 窗口外参与者与空事件、按最近报道时间倒序、上限 200；`collectHot` 逐源抓取（可注入 `fetchText`，默认 `feed_ingest.httpGetText`）→ 记 `sources:[{name,ok,count,error}]` → 合并 → `rankHot` 算 `qualified` → 原子写 `{schema:"bitbot.hot.events/v1", updated_at, sources, events}`；错误人话化（超时 / 地址格式 / HTTP 状态 / 网络不通）。
+- `scripts/hot.js`（新 CLI）：`sources / add / remove / collect [--dry-run] [--json] / top [--limit]`，`--root` 供测试/临时目录，默认 `BITBOT_DATA_ROOT` 或仓内 `data`。
+- 接线：`hosts/shared/cockpit_methods.js` 新增 `methods.set("cockpit.hotCollect", { write: true, … })`；`hosts/desktop/ipc/cockpit.js` 新增 `bitbot:cockpit:hotCollect`（async，异常回统一形状）；`hosts/desktop/preload.js` 通道表 + `cockpitHotCollect`；`scripts/prove_runtime_parity.js` BINDINGS 加 `cockpitHotCollect`。
+- 驾驶舱 UI（按 botark-design skill）：`features/cockpit.js` 加 `state.hotBusy/hotMsg`、`fetchHot()`（点按钮 → 调 `cockpitHotCollect` → 成功 `load()` 重读快照并出「已抓到 n 个事件、m 个成形 / k 个源没抓到」；失败按 `code` 映射三语人话）、`renderHotBar(card)`（复用 `.cp-quick-chips` + `.cp-quick-chip` 做 ghost 胶囊 + `refresh` 图标，结果行 `.cp-hot-msg`，错误走 `.cp-src-err`），仅 `hotCapable` 卡渲染；`features/cockpit.css` 只加 5 行 token 样式（`.cp-hot-bar/.cp-hot-fetch/.cp-hot-msg`），复用既有 `.cp-src-err`，audit_style 0 违规；`i18n_dict.js` 三语 7 键（`wbHotFetch / wbHotFetching / wbHotFetchDone / wbHotFetchDonePartial / wbHotNoSources / wbHotBadConfig / wbHotFetchFail`）；`index.html` bump `cockpit.css?v=20261230a`、`features/index.js?v=20261230a`。
+- `scripts/prove_hot_collect.js`（新，HC-01～HC-12）+ `scripts/gate.js` 登记 `prove_hot_collect`。
+- 施工中修的问题（按项目规范，不改口径只修实现/门禁）：① 门禁脚本用顶层 await + require 被 Node 判为模块格式歧义 → 包 `async function main()`；② `cleanItem` 对数字时间戳直接 `Date.parse` 得 NaN → 统一走 `hotEvents.toMs` 再转 ISO；③ 采集主流程测试用固定未来时刻 `AT`，而第 260 轮 `hot` 源按 `Date.now()` 算窗口 → 采集相关断言改用真实 `NOW`；④ HC-11 用 `execFileSync` 跑 CLI 把同进程本地 HTTP 服务堵死导致「抓取超时」→ 改异步 `execFile`；⑤ bump `features/index.js?v=` 后三处硬编码旧版本号的门禁（`prove_llm_gateway` G-15、`prove_space_sync_ui` SU-11、`prove_view_coord` M-03 正则）按既有约定同步更新，`model_center.css` 版本不动。
+- 边界：不内嵌 AIHOT 引擎；不自动联网 / 不自动定时；不默认绑任何第三方热点服务；`runtime_server.js`/`app_main.js`/`host_ffi.js` 零改动；未新增同步 IPC。
+
+### 四、验证结果
+
+| 检查 | 结果 |
+| --- | --- |
+| `node scripts/prove_hot_collect.js` | PASS=64 FAIL=0（含本地 HTTP 服务 + `hot.js` CLI 真抓端到端） |
+| `node scripts/prove_hot_events.js` | PASS=69 FAIL=0 |
+| `node scripts/prove_cockpit.js` | PASS=134 FAIL=0 |
+| `node scripts/prove_gate_ratchet.js` | GR1–GR3 OK（284 条 prove_* 全有归属） |
+| `node scripts/prove_runtime_parity.js` | PASS=15 FAIL=0 |
+| `node scripts/prove_llm_gateway.js` / `prove_space_sync_ui.js` / `prove_view_coord.js` | 235/0 · 91/0 · 98/0 |
+| `node scripts/prove_tracked_tree.js` | 7/7 通过 |
+| `node harness/skills/botark-design/scripts/verify_ui.js` | PASS 4/4（audit_style 20 文件 0 违规；AH-05 仅既有红，本轮未动巨型文件） |
+| CLI 冒烟 | `node scripts/hot.js sources` 在真实数据根如实回「还没有配置热点源：加一个 RSS 或 JSON 源（名称 + 地址）后再抓取」 |
+| 真机复验 | 未做（旧安装版 + 无调试口）；以夹具 / 本地 HTTP / 静态契约门禁替代，已如实记录 |
+
+### 五、未完成 / 下一步
+
+1. 262 轮：热榜条目 → 选题池（`planNext` 增 `source:"hot"` 候选带 evidence，幂等不立稿；卡片每条可「加入选题池」）。
+2. 263 轮：内容视图「今日 AI 热点摘要」确定性摘要卡。
+3. 用户侧：`node scripts/hot.js add --name <源名> --url <RSS/JSON 地址>` 配 1–2 个 AI 资讯源，再点卡片「抓取热点」看真热榜（这一步需要用户给源，产品不预置第三方源）。
+4. 保留：信号 `wechat_signals` 接进 `planNext`、今天屏复盘卡、安装版真机复验、未 push 提交、GitHub Releases 更新包、隧道保活、对话一句话建单。

@@ -178,6 +178,7 @@ const CHANNEL_TO_METHOD = {
   "bitbot:llm:localSources": "llm.localSources",
   "bitbot:cockpit:read": "cockpit.read",
   "bitbot:cockpit:save": "cockpit.save",
+  "bitbot:cockpit:hotCollect": "cockpit.hotCollect",
   "bitbot:llm:upsertProvider": "llm.upsertProvider",
   "bitbot:llm:saveSampling": "llm.saveSampling",
   "bitbot:llm:test": "llm.test",
@@ -840,6 +841,8 @@ contextBridge.exposeInMainWorld("bitbot", {
   /* 驾驶舱：读起步舱/当前布局；带 action 时 mutate 并原子落盘 cockpit.json。 */
   cockpitRead: () => invoke("bitbot:cockpit:read"),
   cockpitSave: (payload) => invoke("bitbot:cockpit:save", payload || {}),
+  /* 抓一轮热点源（第 261 轮）：RSS/JSON → events.json；仅用户点「抓取热点」时调用。 */
+  cockpitHotCollect: (payload) => invoke("bitbot:cockpit:hotCollect", payload || {}),
   llmUpsertProvider: (payload) => invoke("bitbot:llm:upsertProvider", payload || {}),
   llmSaveSampling: (payload) => invoke("bitbot:llm:saveSampling", payload || {}),
   llmTest: (payload) => invoke("bitbot:llm:test", payload || {}),
