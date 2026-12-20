@@ -145,3 +145,12 @@ inbox/<targetDeviceId>/from-<fromDeviceId>-<n>.json  # device:<from>：一次性
 - 用户提供：阿里云 ECS `120.79.221.113`（已备案）；Cloudflare 本机已有登录态/凭据；GitHub 仓库 `https://github.com/JXzfluser/bitbot-space`（私有，已确认）。
 - 已做：`cloudflared tunnel create bitbot-api` + `tunnel route dns bitbot-api api.ai-bot.cc`（隧道 id `7f9d457b-b223-467a-a221-029332d0d6f3`，CNAME 已解析到 Cloudflare）；GitHub 仓库已提交 `space.json`（`space_id: space-jxzfluser`）/`README.md`/`.gitignore`；控制面 `hosts/shared/cloud_control_server.js` + 63 条门禁 + systemd/env/cloudflared 模板 + `deploy/control/README.md`。
 - 待做 / 阻塞：ECS 上部署控制面与 cloudflared（⏸ 等 SSH 授权：把本机 `~/.ssh/id_ed25519.pub` 加到 ECS `authorized_keys`，或提供 SSH 用户名+密码/端口）；Cloudflare 面板 Cache bypass / WAF 限速 / SSL strict 规则；P2 GitHub 同步客户端与桌面引导向导。
+
+
+## 实施进展（2026-12-20 第 233 轮，服务器上线完成）
+
+- 用户在本机豆包浏览器登录阿里云 → 用轻量应用服务器控制台「命令助手」下发一次性命令（`c-sz076m5hi87jz7k`，名 `bitbot-add-ssh-key-20261220`）把本机 `ssh-ed25519` 公钥幂等写入 `/root/.ssh/authorized_keys`；随后 `ssh root@120.79.221.113` 免密登录成功。目标机实为**轻量应用服务器**（实例 `37eeeff3fdde4a07be3f992ebd767a0b` / Moltbot-lyle，华南1深圳，Alibaba Cloud Linux 3.21.04，Node v24.21.0，cloudflared 2026.10.0 已预装）。
+- 已部署（按 `deploy/control/README.md`，实际步骤回填在其 §8）：`/opt/bitbot/hosts/shared/{cloud_control_server,runtime_devices,space_sync_layout}.js`；`/etc/bitbot/control.env`（0600，随机 `CONTROL_TOKEN`）；`bitbot-control.service` enabled + active（127.0.0.1:18770，RSS ≈ 35 MB）；`/etc/cloudflared/{config.yml,7f9d457b-b223-467a-a221-029332d0d6f3.json}`（0600）→ `cloudflared.service` enabled + active（4 条 QUIC 连接注册）。
+- 公网验收：`https://api.ai-bot.cc/healthz` → 200 `{"ok":true,"service":"bitbot-control","version":1,…,"bootstrapped":false}`；`/v1/public-info` → 200；`/v1/config`、`/v1/space/status` 无令牌 → 401；`POST /v1/space/login` 未知成员 → 401 `invalid_credentials`；未知路由 → 404。`www.ai-bot.cc`/`ai-bot.cc` 仍 200；`bitbot.ai-bot.cc` 仍 530（未动，ADR 0015 锁定）。
+- 待办：`space.bootstrap`（等用户设 ≥10 位口令；绑定码在服务器 `/opt/bitbot/control/bootstrap.txt` 0600，不贴聊天）；Cloudflare 面板三条规则（Cache bypass / WAF 限速 / SSL strict）；P2 GitHub 同步客户端与桌面引导向导。
+- 容量风险：2 GiB 内存 available ≈ 270 MB、根分区 89%，同机还跑 nginx/aihot/paperclip/postgres/mongo/omniroute 等；控制面仅 ~35 MB，可共存，但不宜再加重型服务。

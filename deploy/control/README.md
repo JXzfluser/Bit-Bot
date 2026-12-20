@@ -118,3 +118,23 @@ ssh <user>@120.79.221.113 'sudo systemctl disable --now bitbot-control cloudflar
 
 数据在 `/opt/bitbot/control/`（`space.json`、`members.json`、`devices.json`、`config.json`），
 备份：`tar -C /opt/bitbot -czf control-$(date +%F).tar.gz control`；**其中没有用户会话正文**。
+
+
+## 8. 上线记录（2026-12-20 第 233 轮，已执行）
+
+- 目标机实为**阿里云轻量应用服务器**（SWAS，不在 ECS 实例列表里）：华南1（深圳），实例 ID `37eeeff3fdde4a07be3f992ebd767a0b`（Moltbot-lyle），公网 120.79.221.113，Alibaba Cloud Linux 3.21.04，2 vCPU / 2 GiB / 40 GiB ESSD；已预装 Node `v24.21.0` 与 `cloudflared 2026.10.0`（`/usr/local/bin/cloudflared`），不需要再做 §1 的 Node 安装与 §3 的安装包下载。
+- SSH 授权：本机在阿里云 SWAS 控制台「命令助手」下发一次性 Shell 命令（命令 ID `c-sz076m5hi87jz7k`，名 `bitbot-add-ssh-key-20261220`）把 `ssh-ed25519 … zhufl02@onewo.com` 幂等追加到 `/root/.ssh/authorized_keys`，随后 `ssh root@120.79.221.113` 免密可登。上线确认后该命令可在控制台删除。
+- 已落盘（均已验证）：
+
+| 项 | 路径 / 单元 | 状态 |
+| --- | --- | --- |
+| 控制面代码 3 文件 | `/opt/bitbot/hosts/shared/{cloud_control_server,runtime_devices,space_sync_layout}.js` | ✅ `node --check` 通过 |
+| 环境变量 | `/etc/bitbot/control.env`（0600，`CONTROL_TOKEN` = `openssl rand -hex 32`） | ✅ |
+| systemd | `/etc/systemd/system/bitbot-control.service` → `bitbot-control` enabled + active；RSS ≈ 35 MB；只监听 `127.0.0.1:18770` | ✅ |
+| Tunnel 凭据与配置 | `/etc/cloudflared/config.yml`、`/etc/cloudflared/7f9d457b-b223-467a-a221-029332d0d6f3.json`（均 0600，目录 700） | ✅ |
+| cloudflared 服务 | `cloudflared --config /etc/cloudflared/config.yml service install` → `cloudflared.service` enabled + active，4 条 QUIC 连接在线上；metrics 127.0.0.1:20241 | ✅ |
+| 空间状态 | `bootstrapped: false`；`/opt/bitbot/control/bootstrap.txt`（0600，9 B）已生成，绑定码只在 ECS 上看 | ⏸ 等用户设口令完成 bootstrap |
+
+- 公网验收（本机 curl）：`https://api.ai-bot.cc/healthz` → 200 `{"ok":true,"service":"bitbot-control","version":1,…,"bootstrapped":false}`；`/v1/public-info` → 200；`/v1/config` 无令牌 → 401；`/nope` → 404；`POST /v1/space/login`（未知成员）→ 401 `invalid_credentials`；`/v1/space/status` 无令牌 → 401。`https://www.ai-bot.cc/` 与 `https://ai-bot.cc/` 仍 200；`https://bitbot.ai-bot.cc/` 仍 530（既有 `bitbot-desktop` 隧道未运行，属 ADR 0015 锁定不动范围）。
+- 尚未做：① `space.bootstrap`（需用户自己定 ≥10 位口令；绑定码不贴聊天，在 ECS 上 `cat /opt/bitbot/control/bootstrap.txt` 或 `journalctl -u bitbot-control` 查看）；② Cloudflare 面板规则（§5：Cache bypass / WAF 限速 / SSL strict / Rocket Loader）需面板操作或 Zone API Token。
+- 容量提示：该机 2 GiB 内存 available ≈ 270 MB、根分区 89%（≈4.2 GB 空闲），同机还跑着 nginx（80/443）、aihot / paperclip / postgres / mongo / omniroute 等。控制面只占 ~35 MB 可行，但不要在这台机再加重型服务，并留意磁盘。

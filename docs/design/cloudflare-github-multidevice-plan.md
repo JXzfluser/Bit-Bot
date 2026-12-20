@@ -308,3 +308,19 @@ connected ──▶ 显示 @login、仓库 owner/bitbot-space、上次同步时�
 | 部署物 | ✅ `scripts/bitbot-control.service.example`、`deploy/control.env.example`、`deploy/control/cloudflared-config.yml.example`、`deploy/control/README.md` | `prove_cloud_control` CC-13 |
 | ECS 120.79.221.113 部署 | ⏸ **阻塞：SSH 未授权**（root/ubuntu/ecs-user/admin 均 `Permission denied (publickey)`）；等用户把本机 `~/.ssh/id_ed25519.pub` 加进 authorized_keys 或给 SSH 用户名+密码/端口 | 本机 `ssh -o BatchMode=yes` 探测输出 |
 | Cloudflare 面板规则（Cache bypass / WAF 限速 / SSL strict） | ⏸ 待 ECS 上线前在面板做（或提供 Zone 权限用 API 设） | `deploy/control/README.md` §5 |
+
+
+---
+
+## 11. 实施进展（2026-12-20 第 233 轮）
+
+| 事项 | 状态 | 证据 |
+|---|---|---|
+| 服务器身份 | ✅ 阿里云**轻量应用服务器**（SWAS，不在 ECS 实例列表）：华南1（深圳），实例 `37eeeff3fdde4a07be3f992ebd767a0b`（Moltbot-lyle），Alibaba Cloud Linux 3.21.04，2C2G/40G，Node v24.21.0，cloudflared 2026.10.0 已预装 | SWAS 控制台服务器列表；`ssh root@… 'node -v; cloudflared --version'` |
+| SSH 授权 | ✅ 用户在豆包浏览器登录阿里云后，经 SWAS「命令助手」下发一次性命令 `c-sz076m5hi87jz7k` 把本机 ed25519 公钥幂等追加进 `/root/.ssh/authorized_keys`；`ssh root@120.79.221.113` 免密登录成功 | `ssh … echo SSH_OK` → SSH_OK |
+| 控制面部署 | ✅ `/opt/bitbot/hosts/shared/` 3 文件 + `/etc/bitbot/control.env`（0600，随机 `CONTROL_TOKEN`）+ `bitbot-control.service` enabled/active（127.0.0.1:18770，RSS ≈ 35 MB） | `curl http://127.0.0.1:18770/healthz` → `{"ok":true,…,"bootstrapped":false}` |
+| cloudflared（服务器） | ✅ `/etc/cloudflared/config.yml` + 隧道凭据（0600）；`cloudflared … service install` → `cloudflared.service` enabled/active，4 条连接注册 | `systemctl status cloudflared`；journalctl `Registered tunnel connection` ×4 |
+| 公网验收 | ✅ `https://api.ai-bot.cc/healthz` 200；`/v1/public-info` 200；`/v1/config`、`/v1/space/status` 无令牌 401；`POST /v1/space/login` 未知成员 401；未知路由 404 | 本机 curl 输出；`www.ai-bot.cc`/`ai-bot.cc` 仍 200，`bitbot.ai-bot.cc` 仍 530（ADR 0015 范围，未动） |
+| `space.bootstrap` | ⏸ 等用户设 ≥10 位口令（绑定码在服务器 `/opt/bitbot/control/bootstrap.txt` 0600 与 `journalctl -u bitbot-control`，不贴聊天） | `/v1/public-info` 仍 `bootstrapped:false` |
+| Cloudflare 面板规则 | ⏸ 需面板操作或 Zone API Token（Cache bypass / WAF 限速 / SSL strict / Rocket Loader 关） | `deploy/control/README.md` §5 |
+| 容量风险 | ⚠ 2 GiB 内存 available ≈ 270 MB、根分区 89%（≈4.2 GB 空闲），同机已有多套服务；控制面 ~35 MB 可接受，不宜再加重型组件 | `free -m`、`df -h /` |

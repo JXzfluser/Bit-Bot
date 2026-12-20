@@ -8533,3 +8533,61 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 2. **Cloudflare 面板规则**（ECS 上线前）：`api.ai-bot.cc/*` Cache Rule → Bypass；WAF 速率限制 `/v1/space/login`、`/v1/space/bootstrap` 60s 20 次/IP；SSL/TLS Full (strict) + Always Use HTTPS；Rocket Loader 关；不加 Access。
 3. **P2 GitHub 同步与引导**：`hosts/shared/space_sync_client.js`（git CLI + `mergeEvents` + `scanForSecrets` 写前拦 + 快照）+ `space.sync.connect`（`/user` → `/repos` → 初始化/读回 `space.json` → `bind-repo`）+ 桌面首启向导第 1 步「连接 GitHub 数据仓库」+ 设置 → 数据仓库 + 同步状态条（改 UI 前先重读 `harness/skills/botark-design/SKILL.md`）。数据仓 `JXzfluser/bitbot-space` 已初始化，可直接作为首个目标仓验证。
 4. 原 backlog 未动：需求台 #57 长期 loading、聊天首屏残留 pending turn、切片 B2/C、模型 Phase 1 续、A25 Phase 1、驾驶舱 Phase 1b、内联 `<svg>` 迁 `__arkIcon`、三语化、「＋」菜单键盘导航、AH-05 既有红、`prove_gp96_progress` 缺密钥红。
+
+
+---
+
+## 第 233 轮（2026-12-20）服务器上线：轻量应用服务器命令助手授权 SSH → 控制面 + cloudflared 部署，`api.ai-bot.cc` 200
+
+### 起点（用户一句话）
+"自动跳出 让我去授权就好" —— 上一轮阻塞在 ECS SSH 未授权；本轮改为弹浏览器让用户登录阿里云，用户登录后在控制台用命令助手授权。
+
+### 1) 盘点未完成
+- 第 232 轮：控制面代码/门禁/模板/隧道/GitHub 数据仓已完成；**未完成** = 服务器部署控制面 + cloudflared（SSH 阻塞）、Cloudflare 面板规则、`space.bootstrap`、P2 GitHub 同步客户端与桌面引导向导。
+- 现场核对：SSH 仍 denied；浏览器打开阿里云 ECS 控制台后，ECS 实例列表 0 条（华南1深圳）；转查轻量应用服务器（SWAS）控制台，找到 1 台：`Moltbot-lyle` / `37eeeff3fdde4a07be3f992ebd767a0b` / 120.79.221.113 / 运行中 / Alibaba Cloud Linux 3.21.04 / 2C2G / 40G ESSD。
+
+### 2) 需求评审（候选按 用户价值 / 证据强度 / 实现成本 / 风险 / 可验证性 排）
+| 候选 | 用户价值 | 证据强度 | 成本 | 风险 | 可验证性 | 取舍 |
+| --- | --- | --- | --- | --- | --- | --- |
+| A 服务器上线控制面 + cloudflared（走 SWAS 命令助手写公钥 → SSH → 按手册部署） | 极高（解开第 232 轮唯一阻塞，`api.ai-bot.cc` 从 530 → 200） | 强：SWAS 控制台可见实例与「命令助手」入口（Agent 已安装）；SSH 22 可达；机上有 Node v24.21.0 与 cloudflared 2026.10.0 | 低（3 个 JS + env + 2 个 systemd 单元） | 中低：同机有 nginx 等业务，不碰它们，只新增独立服务 + 独立子域 | 高：`curl https://api.ai-bot.cc/healthz` 200；`systemctl is-active` | **本轮做** |
+| B `space.bootstrap` 建 owner 账号 | 高（账号体系闭环） | 强：绑定码已在服务器生成 | 低 | 高：口令须用户自己定，助手代设属于越权/把口令留在聊天 | 中 | **不做**（留给用户/P2 向导） |
+| C Cloudflare 面板规则（Cache bypass / WAF 限速 / SSL strict / Rocket Loader） | 中（纵深防护） | 中：需 Zone API Token 或面板操作，本机只有 tunnel origin cert | 低 | 低 | 中 | **不做**（待用户给 Zone Token 或面板点三下） |
+| D 原 backlog 项 | — | — | — | — | — | 不做（本轮聚焦上线） |
+
+验收标准：`ssh root@120.79.221.113` 免密可登；ECS 本机 `curl http://127.0.0.1:18770/healthz` 200；`https://api.ai-bot.cc/healthz` 200 且 `bootstrapped:false`；`/v1/config`、`/v1/space/status` 无令牌 401；`/nope` 404；`POST /v1/space/login` 未知成员 401；`www.ai-bot.cc`/`ai-bot.cc` 仍 200；`bitbot.ai-bot.cc` 不碰。
+
+### 3) 执行
+1. 浏览器（豆包内置浏览器 `bib`）：打开 `ecs.console.aliyun.com` → 用户在页面登录；`browserControl` 卡片被用户跳过但用户已自行登录。查 ECS 实例 0 条 → 转 `swasnext.console.aliyun.com`，读服务器列表确认实例与 IP。
+2. SWAS「命令助手」：新建 Shell 命令 `bitbot-add-ssh-key-20261220`（ID `c-sz076m5hi87jz7k`）内容为 `mkdir -p /root/.ssh && chmod 700 … && (grep -q '<指纹>' authorized_keys || echo 'ssh-ed25519 …' >> authorized_keys) && echo BITBOT_KEY_OK_$(wc -l < authorized_keys)`，对实例 `37eeeff3…` 执行 → 结果「完成 1」。修复：SWAS 抽屉在 676 宽窗口被裁到左侧不可点 → 改用 Monaco `execCommand('insertText')` 填内容、焦点 + Enter 提交、`input.swas-checkbox-input` 焦点 + Space 勾选、焦点 + Enter 执行（均为真实 UI 键盘事件）。
+3. 本机 `ssh root@120.79.221.113` 免密成功（`SSH_OK`，root，Alibaba Cloud Linux 3，Node v24.21.0，`/usr/local/bin/cloudflared` 2026.10.0，无 `/etc/bitbot`，无 cloudflared 进程/单元，80/443 被 nginx 占用但不需要）。
+4. 部署控制面：`mkdir -p /opt/bitbot/hosts/shared /opt/bitbot/control /etc/bitbot`（后两者 700）；scp 3 个 JS；`openssl rand -hex 32` 生成 `CONTROL_TOKEN` 经 stdin 写 `/etc/bitbot/control.env`（0600，未打印）；`bitbot-control.service` 装 `/etc/systemd/system/` → `daemon-reload && enable --now` → active；本机 `curl 127.0.0.1:18770/healthz` 200 `bootstrapped:false`；RSS ≈ 35 MB。
+5. 部署 cloudflared：`~/.cloudflared/7f9d457b-….json` 与 `deploy/control/cloudflared-config.yml.example` scp 到 `/tmp` → `install -m 600` 到 `/etc/cloudflared/`（目录 700）→ `shred -u /tmp/…`；`cloudflared --config /etc/cloudflared/config.yml service install`（自动写 `/etc/systemd/system/cloudflared.service`，ExecStart `cloudflared --no-autoupdate --config … tunnel run`）→ `enable --now` → 4 条 `Registered tunnel connection`（sjc01/06/11 等），metrics 127.0.0.1:20241。
+6. 公网验收（本机 curl）：`https://api.ai-bot.cc/healthz` 200；`/v1/public-info` 200；`/v1/config` 401；`/nope` 404；`POST /v1/space/login` 未知成员 401 `invalid_credentials`；`/v1/space/status` 401；`www.ai-bot.cc` 200、`ai-bot.cc` 200、`bitbot.ai-bot.cc` 530（既有，未动）。
+7. 文档回填：`deploy/control/README.md` 新增 §8「上线记录」；`docs/design/cloudflare-github-multidevice-plan.md` 新增 §11「实施进展（第 233 轮）」；ADR 0018 追加「实施进展（第 233 轮）」。
+
+### 验证结果（如实记录）
+| 检查 | 结果 |
+| --- | --- |
+| `ssh root@120.79.221.113 'echo SSH_OK'` | SSH_OK（root，`5.10.134-19.1.al8.x86_64`，Alibaba Cloud Linux 3） |
+| ECS 本机 `curl http://127.0.0.1:18770/healthz` | `{"ok":true,"service":"bitbot-control","version":1,"time":"…","bootstrapped":false}` |
+| `systemctl is-active / is-enabled bitbot-control cloudflared` | active + enabled（两个单元） |
+| `systemctl show bitbot-control -p MemoryCurrent` | 35,954,688（≈ 35 MB） |
+| `https://api.ai-bot.cc/healthz` | HTTP 200，`bootstrapped:false` |
+| `https://api.ai-bot.cc/v1/public-info` | HTTP 200 `{"ok":true,"name":"BitBot 空间","bootstrapped":false}` |
+| `https://api.ai-bot.cc/v1/config`（无令牌） | HTTP 401 `unauthorized` |
+| `https://api.ai-bot.cc/nope` | HTTP 404 `not_found` |
+| `POST https://api.ai-bot.cc/v1/space/login`（未知成员） | HTTP 401 `invalid_credentials` |
+| `https://api.ai-bot.cc/v1/space/status`（无令牌） | HTTP 401 `unauthorized` |
+| 既有域名回归 | `https://www.ai-bot.cc/` 200、`https://ai-bot.cc/` 200、`https://bitbot.ai-bot.cc/` 530（原状，未动） |
+| `/opt/bitbot/control/` | `bootstrap.txt` 9 B 0600（绑定码未读出来、未入任何日志/聊天） |
+| 服务器容量 | `free -m`：1870 total / 272 available；`df -h /`：89%，4.2G 空闲 |
+
+### 产物路径
+`deploy/control/README.md`（§8 上线记录）、`docs/design/cloudflare-github-multidevice-plan.md`（§11）、`docs/adr/0018-github-data-plane-cloudflare-control-plane.md`、本日志、`auto-iterate-backlog.md`。服务器落盘（非仓库）：`/opt/bitbot/hosts/shared/{cloud_control_server,runtime_devices,space_sync_layout}.js`、`/opt/bitbot/control/`、`/etc/bitbot/control.env`（0600）、`/etc/systemd/system/bitbot-control.service`、`/etc/cloudflared/{config.yml,7f9d457b-….json}`（0600）。SWAS 控制台：命令助手命令 `c-sz076m5hi87jz7k`。未 stage：`data/**`、`site/**`、`scripts/check_harness.js`、`scripts/north_star.js`、`scripts/review_preview.js`、`harness/reports/2026-12-19-first-run-ui-contract.json`、`.agents/`、`.ma-probe-*`。
+
+### 未完成项 / 下一轮建议
+1. **【需用户】`space.bootstrap` 设 owner 口令**（≥10 位强口令）：绑定码在服务器 `cat /opt/bitbot/control/bootstrap.txt`（0600，9 B）或 `journalctl -u bitbot-control | grep 绑定码`；`curl -s -X POST https://api.ai-bot.cc/v1/space/bootstrap -H 'content-type: application/json' -d '{"code":"<8位>","name":"zfl","password":"<口令>","device_name":"桌面 · MacBook"}'` → 返回 `token: bbd_…`（只落端上），`bootstrap.txt` 自动删除。绑定码/口令不要贴聊天。也可等 P2 桌面向导里做。上线后可在 SWAS 控制台删除命令 `c-sz076m5hi87jz7k`。
+2. **【可选】Cloudflare 面板规则**：`api.ai-bot.cc/*` Cache Bypass；WAF 限速 `/v1/space/login`、`/v1/space/bootstrap` 60s 20 次/IP；SSL/TLS Full (strict) + Always Use HTTPS；Rocket Loader 关；不加 Access。需要 Zone API Token 我可用 API 做，或用户面板点三下。
+3. **P2 GitHub 同步与引导（下一轮主线）**：`hosts/shared/space_sync_client.js`（git CLI + `mergeEvents` + `scanForSecrets` 写前拦 + 快照）+ `space.sync.connect`（`/user` → `/repos` → 读回 `space.json` → `bind-repo`）+ 桌面首启向导第 1 步「连接 GitHub 数据仓库」+ 设置 → 数据仓库 + 同步状态条（改 UI 前先重读 `harness/skills/botark-design/SKILL.md`）。数据仓 `JXzfluser/bitbot-space` 已初始化可作首个目标仓。待拍板：v1 用 fine-grained PAT（仅该仓 Contents 读写、90 天）还是 GitHub App。
+4. **容量观察**：服务器 2 GiB 内存 available ≈ 270 MB、根分区 89%，建议下一轮顺手加一条只读体检（或文档记录阈值）。
+5. 原 backlog 未动：需求台 #57 长期 loading、聊天首屏残留 pending turn、切片 B2/C、模型 Phase 1 续、A25 Phase 1、驾驶舱 Phase 1b、内联 `<svg>` 迁 `__arkIcon`、三语化、「＋」菜单键盘导航、AH-05 既有红、`prove_gp96_progress` 缺密钥红。
