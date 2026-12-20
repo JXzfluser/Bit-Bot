@@ -466,6 +466,103 @@
   flex-wrap: wrap;
 }
 
+
+/* 第 246 轮：移动端远程控制弹窗顶部的多端账号带（让远程控制与账号体系是一套身份） */
+#mc-account-band {
+  margin-top: var(--space-3, 12px);
+  padding: 10px 12px;
+  border: 1px solid var(--ark-hairline, var(--line));
+  border-radius: var(--radius-md, 12px);
+  background: var(--ark-surface, var(--surface));
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+#mc-account-band .mc-account-band-title {
+  font-size: var(--fs-11);
+  font-weight: var(--fw-600);
+  color: var(--ark-ink-3, var(--muted));
+}
+#mc-account-band .mc-account-band-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+#mc-account-band .mc-account-band-avatar {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+  font-size: var(--fs-11);
+  font-weight: var(--fw-600);
+  line-height: 1;
+}
+#mc-account-band .mc-account-band-name {
+  font-size: var(--fs-13, 13px);
+  font-weight: var(--fw-600);
+  color: var(--ark-ink, var(--ink));
+}
+#mc-account-band .mc-account-band-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--ark-hover, var(--fill));
+  color: var(--ark-ink-2, var(--muted));
+  font-size: var(--fs-11);
+  font-weight: var(--fw-600);
+  line-height: 1;
+}
+#mc-account-band .mc-account-band-badge::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ark-ink-3, var(--muted));
+}
+#mc-account-band .mc-account-band-badge[data-state="ok"] {
+  background: color-mix(in srgb, var(--ark-good, var(--accent)) 12%, transparent);
+  color: var(--ark-ink, var(--ink));
+}
+#mc-account-band .mc-account-band-badge[data-state="ok"]::before {
+  background: var(--ark-good, var(--accent));
+}
+#mc-account-band .mc-account-band-btn {
+  margin-left: auto;
+  flex: none;
+}
+#mc-account-band .mc-account-band-devices,
+#mc-account-band .mc-account-band-hint {
+  margin: 0;
+  font-size: var(--fs-12);
+  line-height: 18px;
+  color: var(--ark-ink-2, var(--muted));
+}
+
+
+/* 窄窗（产品 minWidth 480）：弹窗本身可滚动，账号带只留一行身份 + 入口，别把「生成配对码」挤出首屏 */
+@media (max-width: 640px) {
+  #mc-account-band {
+    padding: 8px 10px;
+  }
+  #mc-account-band .mc-account-band-title,
+  #mc-account-band .mc-account-band-devices,
+  #mc-account-band .mc-account-band-hint {
+    display: none;
+  }
+  #mc-account-band .mc-account-band-name {
+    font-size: var(--fs-12);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   #space-sync-strip,
   #st-space .space-sync-token,

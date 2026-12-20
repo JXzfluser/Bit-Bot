@@ -62,6 +62,7 @@
   let inviteInfo = null;  // { code, expiresAt }
   let boundRepo = "";     // 最近一次绑定成功的仓库
   let membersList = null; // 远端成员列表（null = 尚未取到）
+  let accountDevices = []; // 控制面已登录设备（与成员列表同一份只读快照，用于远程控制面板的账号条）
   let membersErrKey = ""; // 成员列表读取失败时的 i18n key
   let wantSpace = false;
 
@@ -235,9 +236,11 @@
         const mr = await CT.members();
         if (mr && mr.ok) {
           membersList = Array.isArray(mr.members) ? mr.members : [];
+          accountDevices = Array.isArray(mr.devices) ? mr.devices : [];
           membersErrKey = "";
         } else {
           membersList = null;
+          accountDevices = [];
           const mc = mr && (mr.code || mr.error);
           membersErrKey = mc === "unauthorized" ? "spaceSyncErrSessionExpired" : mc === "not_connected" ? "spaceSyncErrNotConnected" : "spaceSyncMembersFail";
         }
@@ -247,6 +250,7 @@
       }
     } else {
       membersList = null;
+      accountDevices = [];
       membersErrKey = "";
     }
     busy = busy === "load" ? "" : busy;
@@ -874,18 +878,121 @@
     box.replaceChildren(card);
   }
 
+  /* 第 246 轮：移动端远程控制弹窗此前只有本机配对状态与本地设备名册，完全看不出多端账号是谁，
+     和「设置 → 账号与同步」像两套系统。这里在弹窗顶部插一条多端账号带：头像/昵称/角色 + 账号下
+     已登录设备 + 直达「账号与同步」；未登录时诚实说明下面配对只记在本机。 */
+  function ensureRemoteAccountBand() {
+    const modal = document.getElementById("mobile-control-modal");
+    if (!modal || !modal.querySelector) return null;
+    const existing = document.getElementById("mc-account-band");
+    if (existing) return existing;
+    const sheet = modal.querySelector(".bb-sheet");
+    if (!sheet) return null;
+    const band = el("div", "mc-account-band");
+    band.id = "mc-account-band";
+    const grid = sheet.querySelector(".mc-grid");
+    sheet.insertBefore(band, grid && grid.parentElement === sheet ? grid : null);
+    return band;
+  }
+
+  function renderRemoteAccountBand() {
+    const band = ensureRemoteAccountBand();
+    if (!band) return;
+    const cs = ctl && ctl.ok && ctl.connected ? ctl : null;
+    const label = el("div", "mc-account-band-title");
+    label.textContent = T("mcAccountBandTitle");
+    const row = el("div", "mc-account-band-row");
+    const av = el("span", "mc-account-band-avatar");
+    av.setAttribute("aria-hidden", "true");
+    const who = el("span", "mc-account-band-name");
+    const badge = el("span", "mc-account-band-badge");
+    const btn = el("button", "bb-btn bb-btn-sm mc-account-band-btn");
+    btn.type = "button";
+    btn.id = "mc-account-band-btn";
+    if (cs) {
+      const name = String(cs.name || "").trim();
+      const isOwner = cs.role === "owner";
+      av.textContent = (name || "?").slice(0, 1).toUpperCase();
+      who.textContent = name || T(isOwner ? "spaceSyncRoleOwner" : "spaceSyncRoleMember");
+      badge.setAttribute("data-state", isOwner ? "ok" : "");
+      badge.textContent = T(isOwner ? "spaceSyncRoleOwner" : "spaceSyncRoleMember");
+      row.appendChild(av);
+      row.appendChild(who);
+      row.appendChild(badge);
+      btn.textContent = T("mcAccountBandManage");
+    } else {
+      av.textContent = "?";
+      who.textContent = T("mcAccountBandNotLoggedIn");
+      row.appendChild(av);
+      row.appendChild(who);
+      btn.textContent = T("mcAccountBandLogin");
+    }
+    btn.addEventListener("click", () => {
+      const close = document.getElementById("mc-close");
+      if (close && typeof close.click === "function") close.click();
+      else {
+        const m = document.getElementById("mobile-control-modal");
+        if (m && m.style) m.style.display = "none";
+      }
+      openSpaceTab();
+    });
+    row.appendChild(btn);
+    band.replaceChildren(label, row);
+    if (cs) {
+      const live = accountDevices.filter((d) => d && !d.revoked);
+      const baseName = (d) => String((d && (d.name || d.id)) || "").trim();
+      const counts = {};
+      for (const d of live) { const nm = baseName(d); if (nm) counts[nm] = (counts[nm] || 0) + 1; }
+      const seen = {};
+      const names = live.map((d) => {
+        let nm = baseName(d);
+        if (!nm) return "";
+        if (counts[nm] > 1) { seen[nm] = (seen[nm] || 0) + 1; nm = nm + " " + seen[nm]; }
+        return d.id && cs.deviceId && d.id === cs.deviceId ? nm + T("mcAccountBandCurrent") : nm;
+      }).filter(Boolean);
+      if (names.length) {
+        const shown = names.slice(0, 4);
+        const extra = names.length - shown.length;
+        if (extra > 0) shown.push(T("mcAccountBandMore", { n: extra }));
+        const dev = el("p", "mc-account-band-devices");
+        dev.id = "mc-account-band-devices";
+        dev.textContent = T("mcAccountBandDevices", { list: shown.join(" / ") });
+        band.appendChild(dev);
+      }
+    }
+    const hint = el("p", "mc-account-band-hint");
+    hint.textContent = T(cs ? "mcAccountBandHintIn" : "mcAccountBandHintOut");
+    band.appendChild(hint);
+  }
+
+  /* 弹窗打开时（style.display 由 none 变可见）刷新账号带与数据；弹层关闭不改任何状态。 */
+  function watchRemoteAccountBand() {
+    const modal = document.getElementById("mobile-control-modal");
+    if (!modal || typeof MutationObserver !== "function") return;
+    let wasOpen = Boolean(modal.style && modal.style.display && modal.style.display !== "none");
+    new MutationObserver(() => {
+      const open = Boolean(modal.style && modal.style.display && modal.style.display !== "none");
+      if (!open || wasOpen) { wasOpen = open; return; }
+      wasOpen = true;
+      renderRemoteAccountBand();
+      refresh();
+    }).observe(modal, { attributes: true, attributeFilter: ["style"] });
+  }
+
   function render() {
     ensureStrip();
     ensureTabAndPane();
     renderStrip();
     renderPane();
     renderAccountSummary();
+    renderRemoteAccountBand();
   }
 
   function boot() {
     ensureStrip();
     ensureTabAndPane();
     watchPanel();
+    watchRemoteAccountBand();
     render();
     refresh();
     window.addEventListener("bitbot:lang", () => {

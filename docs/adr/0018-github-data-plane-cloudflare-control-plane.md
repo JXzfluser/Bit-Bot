@@ -253,3 +253,11 @@ inbox/<targetDeviceId>/from-<fromDeviceId>-<n>.json  # device:<from>：一次性
 - 真机重载暴露 `HTMLCollection.indexOf` 不存在导致 boot 中断（门禁桩为数组未覆盖），改 `Array.prototype.slice.call` 修复。
 - 门禁：`prove_space_sync_ui` 74/0（新增 SU-20 9 条）；`verify_ui` 4/4（AH-05 既有红）；回归全绿；真机截图 `artifacts/space-account-walk/245-*.png`。
 - 未完成：线上 GitHub 读令牌换 fine-grained 只读 PAT；owner 多设备吊销；手机页增强；桌面 REST 降级拉取；既有 backlog。
+
+## 实施进展（2026-12-20 第 246 轮，移动端远程控制与账号体系对齐）
+
+- `features/space_sync.js`：`#mobile-control-modal` 的 `.bb-sheet` 内、`.mc-grid` 前注入 `#mc-account-band`（多端账号带）：已登录=头像首字/昵称/角色徽章/控制面已登录设备（标本机、重名编号、超 4 台折叠、排除已吊销，复合同一份 `space.control.members` 快照）+「账号与同步」按钮（关弹窗并跳页签）；未登录=「未登录多端账号」+ 配对只记本机的说明 +「去登录 / 连接」；弹窗可见时自动刷新。`space_sync.css` 新增账号带样式并加 ≤640px 紧凑规则。
+- `i18n_dict.js` 新增 9 个 `mcAccountBand*` 键 × 三语；`index.html` 升 `?v=20261225d`。
+- `space_mobile_page.js`：登录后顶部 `#who-bar` 显示头像/昵称/空间主人·成员；登录页与未授权提示对齐当前页签「账号与同步」；仍只读、textContent、无令牌。已备份并部署 ECS `/opt/bitbot/hosts/shared/space_mobile_page.js`，重启 `bitbot-control`，公网 `/m` 验证含 `id="who-bar"`。
+- 门禁：`prove_space_sync_ui` 81/0（+SU-21 7 条）、`prove_space_mobile_read` 64/0（+2），`verify_ui` 4/4（AH-05 既有红），回归全绿；`e2e_desktop_mobile_control` 14/1（MC-09 窄窗回归已修；MC-06 遮罩为 macOS 标题栏点 (4,4) 环境红，底部遮罩实测可关）。
+- 未完成：远程控制通道与账号令牌尚未打通（手机远程控制仍走配对码/本地设备名册）；本地名册里已吊销项堆积；owner 设备吊销；fine-grained 只读 PAT；手机页增强。

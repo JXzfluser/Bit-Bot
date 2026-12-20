@@ -311,6 +311,8 @@ function walkFiles(dir) {
   check(!/innerHTML\s*=/.test(html) && /textContent/.test(html), "SMR-09 不用 innerHTML 渲染用户数据（textContent 渲染防注入）");
   check(html.indexOf("github_not_configured") >= 0 && html.indexOf("优先") < 0 && html.indexOf("tmp/") < 0, "SMR-09 错误文案人话（含未开启手机读取提示，无路径/errcode 暴露）");
   check(/viewport/.test(html) && /max-width:640px/.test(html), "SMR-09 手机视口与单列布局");
+  check(html.indexOf('id="who-bar"') >= 0 && html.indexOf('id="who-avatar"') >= 0 && html.indexOf('id="who-role"') >= 0 && html.indexOf("空间主人") >= 0 && html.indexOf("成员") >= 0, "SMR-09 登录后顶部显示账号身份条（头像首字/昵称/空间主人·成员），与桌面端一致");
+  check(html.indexOf("用电脑上同一个账号登录") >= 0 && html.indexOf("设置 → 账号与同步") >= 0 && html.indexOf("设置 → 数据仓库") < 0, "SMR-09 登录说明与未授权提示对齐当前入口（账号与同步），不出现过期页签名");
 
   /* SMR-10 静态 */
   const srv = read("hosts/shared/cloud_control_server.js");

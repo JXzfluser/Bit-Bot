@@ -222,7 +222,15 @@ function buildDom(D) {
   const acctTitle = acctPane.appendChild(new D.Node("div"));
   acctTitle.className = "st-title";
   acctTitle.textContent = "ACCOUNT";
-  return { panel, tabs, gtab, adv, anchors, footer, split, gpane, acctPane, acctTitle, sbtn };
+  /* 第 246 轮：移动端远程控制弹窗（多端账号带注入点） */
+  const mcModal = body.appendChild(new D.Node("div"));
+  mcModal.id = "mobile-control-modal";
+  mcModal.style.display = "none";
+  const mcSheet = mcModal.appendChild(new D.Node("div"));
+  mcSheet.className = "bb-sheet";
+  const mcGrid = mcSheet.appendChild(new D.Node("div"));
+  mcGrid.className = "mc-grid";
+  return { panel, tabs, gtab, adv, anchors, footer, split, gpane, acctPane, acctTitle, sbtn, mcModal, mcSheet, mcGrid };
 }
 
 async function main() {
@@ -539,6 +547,42 @@ async function main() {
     check(Boolean(mg) && mg.textContent === DICT["zh-CN"].spaceSyncAcctGoConnect, "SU-20 未登录时入口文案为「去登录 / 连接」", mg && mg.textContent);
   }
 
+  /* SU-21 移动端远程控制弹窗与账号体系同一身份 */
+  {
+    ctlRes = { ok: true, connected: true, role: "owner", name: "张三", memberId: "mem-0", deviceId: "dev-own", spaceId: "space-1" };
+    membersRes = { ok: true, members: MEMBERS, devices: [
+      { id: "dev-own", name: "桌面 · MacBook", revoked: false },
+      { id: "dev-2", name: "手机网页", revoked: false },
+      { id: "dev-4", name: "桌面 · MacBook", revoked: false },
+      { id: "dev-5", name: "客厅电脑", revoked: false },
+      { id: "dev-6", name: "旧手机", revoked: false },
+      { id: "dev-3", name: "旧手机", revoked: true },
+    ] };
+    await win.__spaceSyncRefresh();
+    await flush(4);
+    const txtAll = (n) => (n.textContent || "") + n.children.map(txtAll).join(" ");
+    const band = D.doc.getElementById("mc-account-band");
+    check(Boolean(band) && band.parentElement === nodes.mcSheet && band.parentElement.children.indexOf(band) < band.parentElement.children.indexOf(nodes.mcGrid), "SU-21 账号带注入远程控制弹窗（在配对卡网格之前）");
+    const bt = band ? txtAll(band) : "";
+    check(bt.includes(DICT["zh-CN"].mcAccountBandTitle) && bt.includes("张三") && bt.includes(DICT["zh-CN"].spaceSyncRoleOwner), "SU-21 已登录时账号带显示多端账号/昵称/空间主人徽章", bt.slice(0, 140));
+    const dev = D.doc.getElementById("mc-account-band-devices");
+    check(Boolean(dev) && dev.textContent.includes("桌面 · MacBook 1（本机）") && dev.textContent.includes("桌面 · MacBook 2") && dev.textContent.includes("手机网页") && dev.textContent.includes("另有 1 台已登录设备") && !dev.textContent.includes("旧手机"), "SU-21 账号带列出控制面已登录设备（标本机、重名编号、超 4 台折叠、排除已吊销）", dev && dev.textContent);
+    const bandBtn = D.doc.getElementById("mc-account-band-btn");
+    check(Boolean(bandBtn) && bandBtn.textContent === DICT["zh-CN"].mcAccountBandManage, "SU-21 已登录时入口文案为「账号与同步」", bandBtn && bandBtn.textContent);
+    D.fire(bandBtn, "click");
+    await flush(4);
+    const sp = D.doc.getElementById("st-space");
+    check(Boolean(sp) && sp.style.display === "block", "SU-21 点账号带入口直接跳到「账号与同步」页签", sp && sp.style.display);
+    ctlRes = { ok: true, connected: false };
+    membersRes = { ok: false, code: "not_connected" };
+    await win.__spaceSyncRefresh();
+    await flush(4);
+    const bt2 = band ? txtAll(band) : "";
+    check(bt2.includes(DICT["zh-CN"].mcAccountBandNotLoggedIn) && bt2.includes(DICT["zh-CN"].mcAccountBandHintOut) && !D.doc.getElementById("mc-account-band-devices"), "SU-21 未登录时账号带诚实说明配对只记在本机，且不列设备", bt2.slice(0, 160));
+    const bandBtn2 = D.doc.getElementById("mc-account-band-btn");
+    check(Boolean(bandBtn2) && bandBtn2.textContent === DICT["zh-CN"].mcAccountBandLogin, "SU-21 未登录时入口文案为「去登录 / 连接」", bandBtn2 && bandBtn2.textContent);
+  }
+
   /* SU-11 静态契约 */
   const keys = Object.keys(DICT["zh-CN"]).filter((k) => /^spaceSync|^tabSpaceRepo$/.test(k));
   const tw = DICT["zh-TW"], en = DICT.en, zh = DICT["zh-CN"];
@@ -555,7 +599,7 @@ async function main() {
   check(!/localStorage|sessionStorage|console\.(log|info|warn|error)\(/.test(UI_SRC), "SU-11 不落 localStorage、不打印日志");
   check(!/#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(/.test(CSS_SRC.replace(/\/\*[\s\S]*?\*\//g, "")), "SU-11 CSS 无裸色值（走 token）");
   const html = read("hosts/desktop/index.html");
-  check(/features\/space_sync\.css\?v=20261225c/.test(html) && /features\/index\.js\?v=20261225c/.test(html), "SU-11 index.html 引入样式并升级模块版本号");
+  check(/features\/space_sync\.css\?v=20261225d/.test(html) && /features\/index\.js\?v=20261225d/.test(html), "SU-11 index.html 引入样式并升级模块版本号");
   check(/getElementById\("ark-sb-footer"\)/.test(UI_SRC) && /#ark-sb-footer #space-sync-strip/.test(CSS_SRC), "SU-11 状态条优先挂进可见的 BotArk 侧栏底栏（#ark-sb-footer）");
   const preloadSrc = read("hosts/desktop/preload.js");
   check(/bitbot:space:control:login/.test(preloadSrc) && /bitbot:space:control:members/.test(preloadSrc) && /bitbot:space:control:logout/.test(preloadSrc) && /space:control:invite/.test(preloadSrc), "SU-11 preload 暴露控制面通道（含 login/members/logout）");

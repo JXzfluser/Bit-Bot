@@ -9132,3 +9132,44 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 3. 桌面降级拉取（pull 网络失败时复用 `space_github_read.js` 读远端会话合并）。
 4. 手机页增强：搜索/分页/长消息折叠、是否支持发消息。
 5. Cloudflare 面板规则；原 backlog：需求台 #57、pending turn、切片 B2/C、模型 Phase 1 续、A25 Phase 1、驾驶舱 Phase 1b、内联 `<svg>` 迁 `__arkIcon`、三语化、「＋」菜单键盘导航、AH-05 既有红、`prove_gp96_progress` 缺密钥红。
+
+## 第 246 轮（2026-12-20）移动端远程控制与账号体系对齐
+
+- **上一轮完成情况**：第 245 轮（`3e74d3da`）桌面端底栏/账户页签账号身份落地，`prove_space_sync_ui` 74/0，真机截图归档。
+- **当前最大阻塞**：远程控制弹窗与手机只读页各自为政——后台是同一个空间账号，界面看不出：弹窗只有本机配对和本地名册，手机页登录后只有「你好，xxx」。
+- **本轮目标**：按 `botark-design` skill 让「移动端远程控制」和 `/m` 手机页都用同一套账号身份表达，控制面设备可见、入口直达「账号与同步」，补门禁与真机证据，并部署手机页到 ECS。
+
+### 一、盘点与需求评审
+
+- 盘点：远程控制弹窗（`#mobile-control-modal`）无账号信息；本地名册 `devices.json` 与控制面账号设备是两套；手机只读页 `/m` 登录后无头像/角色，且「设置 → 数据仓库」文案过期；owner 设备吊销、fine-grained PAT、手机页增强仍在 backlog。
+- 排序：① **远程控制弹窗账号带 + 手机页账号身份**（用户本轮点名，价值高、成本低、风险低、可验证：SU-21 + SMR-09 + 真机 CDP）；② owner 设备吊销（服务端新路由，中等成本）；③ 手机页搜索/分页；④ 换 fine-grained PAT（需用户）。选 ①。
+- 验收：弹窗顶部显示当前多端账号（头像/昵称/角色）+ 已登录设备 + 直达「账号与同步」，未登录有诚实说明；手机页登录后同套身份；三语/样式 token/门禁/真机/线上验证。
+
+### 二、本轮做了什么
+
+1. `hosts/desktop/features/space_sync.js`：存 `accountDevices`（复用 `space.control.members` 的 `devices` 白名单）；新增 `ensureRemoteAccountBand`/`renderRemoteAccountBand`/`watchRemoteAccountBand`，在弹窗 `.mc-grid` 前插入 `#mc-account-band`；已登录=头像/昵称/角色/已登录设备（标本机、重名编号、超 4 台折叠、排除已吊销）+「账号与同步」（关弹窗并跳页签）；未登录=「未登录多端账号」+ 诚实说明 +「去登录 / 连接」；弹窗打开时刷新。
+2. `hosts/desktop/features/space_sync.css`：新增账号带全 token 样式；≤640px 紧凑（只留身份行+入口），修掉窄窗把「生成配对码」挤出 480×720 首屏的真实回归。
+3. `hosts/desktop/i18n_dict.js`：9 个 `mcAccountBand*` 键 × 三语；`hosts/desktop/index.html` 升 `?v=20261225d`。
+4. `hosts/shared/space_mobile_page.js`：登录后 `#who-bar`（头像首字/昵称/空间主人·成员）；登录脚注说明同账号；未授权提示改为「设置 → 账号与同步」；仍只读、textContent、无令牌。
+5. `scripts/prove_space_sync_ui.js`：测试 DOM 增远程控制弹窗骨架，新增 SU-21 7 条 → 81/0；`scripts/prove_space_mobile_read.js`：SMR-09 新增 2 条 → 64/0。
+6. 真机 CDP 复验 + 截图 `artifacts/space-account-walk/246-mobile-control-account-band.png`、`246-after-band-click.png`；手机页部署 ECS（备份 `/root/control-backup-246.tgz`、`/root/space_mobile_page.js.bak-246`，重启 `bitbot-control`，公网 `/m` 含 who-bar，`/healthz` 200）。
+
+### 三、验证结果
+
+| 检查 | 结果 |
+| --- | --- |
+| `prove_space_sync_ui` | **81 pass, 0 fail**（+SU-21 7 条） |
+| `prove_space_mobile_read` | **64 pass, 0 fail**（+2） |
+| `verify_ui.js` | PASS 4/4（audit_style 20 文件 0 违规、copy_contract 16/0、desktop_start 12/0；⚠ AH-05 既有基线红） |
+| 回归 | control 64/0、conversation 50/0、sync_client 69/0、cloud_control 111/0、check_harness 128/0、harness_audit 47/0 |
+| 真机 CDP | 重载无 pageerror；`#mc-account-band` 真实渲染（`Z zfl 空间主人` + 4 台设备 +「（本机）」+ 超 4 台折叠）；点击「账号与同步」弹窗关、设置打开且 `#st-space` 可见 |
+| 真渲染 e2e | `e2e_desktop_mobile_control` **14/1**：MC-09 首跑因账号带撑高 480×720 红 → 窄窗紧凑后通过（sheet 464px）；MC-06 遮罩项在 macOS 为环境红（判据点 (4,4) 命中 `v16-sb-top` 标题栏，改点遮罩底部中心实测可关） |
+| 线上 | `https://api.ai-bot.cc/healthz` 200；`/m` 含 `id="who-bar"` |
+
+### 四、未完成项 / 下一轮建议
+
+1. **【主线候选】owner 侧设备吊销**：真实 App 账号已有 4 台登录设备，弹窗只读展示；下一步服务端 `POST /v1/space/devices/revoke`（owner、不可吊销当前/最后 owner 访问）+ 设置「账号与同步」设备列表。
+2. 远程控制通道与账号的关系仍是「展示对齐」：真正用账号令牌驱动配对/设备（替代/合并本地 `devices.json` 名册、清理已吊销堆积项）是下一步架构题。
+3. 线上 GitHub 读令牌换 fine-grained 只读 Contents PAT（需用户创建）。
+4. 桌面降级拉取（pull 失败复用 `space_github_read.js`）；手机页搜索/分页/折叠、是否支持发消息。
+5. 原 backlog：Cloudflare 面板规则、需求台 #57、pending turn、切片 B2/C、模型 Phase 1 续、A25 Phase 1、驾驶舱 Phase 1b、内联 `<svg>` 迁 `__arkIcon`、三语化、「＋」菜单键盘导航、AH-05 既有红、`prove_gp96_progress` 缺密钥红。

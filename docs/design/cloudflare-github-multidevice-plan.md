@@ -501,3 +501,16 @@ connected ──▶ 显示 @login、仓库 owner/bitbot-space、上次同步时�
 | 真机暴露修复 | ✅ 页面重载后 `space_sync.js` boot 在 `ensureAccountSummary` 抛 `acctPane.children.indexOf is not a function`（真实 DOM 的 HTMLCollection 没有 `indexOf`，门禁桩是数组没暴露）→ `window.__spaceSyncRefresh` 未定义、状态条停在「同步待处理」；改为 `Array.prototype.slice.call(children)` 后真机重载正常（`__spaceSyncRefresh=function`，内容全部渲染） | 真机 CDP 重载 + `pageerror` 监听 |
 | 门禁 | ✅ `prove_space_sync_ui` 65/0 → **74/0**：新增 SU-20 共 9 条（登录后底栏头像/昵称/角色 + title/aria、账号卡挂在账户页签标题下、账号卡内容与未连仓库提示、管理入口跳账号与同步页签、退出后底栏隐藏头像/退回同步时间、未登录账号卡与入口文案；测试 DOM 补 `#st-account`）；`verify_ui.js` 4/4（⚠ AH-05 既有基线红）；回归 `prove_space_control_client` 64/0、`prove_space_conversation_sync` 50/0、`prove_space_sync_client` 69/0、`prove_space_mobile_read` 62/0、`check_harness` 128/0、`harness_audit` 47/0 | 本轮实跑输出 |
 | 边界 | ⏸ 仅桌面端 UI；控制面服务端与手机 `/m` 未改动；手机页仍只读；账号密码/令牌不入 DOM/日志/仓库（沿用既有约束） | — |
+
+## 24. 实施进展（2026-12-20 第 246 轮：移动端远程控制与账号体系对齐）
+
+> 用户反馈：「移动端远程控制的功能怎么感觉和账号体系不对啊」。盘点属实：远程控制弹窗（`#mobile-control-modal`）只讲本机配对状态与 `devices.json` 本地名册，不显示空间账号是谁、也不显示控制面账号下的已登录设备；手机只读页 `/m` 登录后只有「你好，xxx」，没有头像/角色，且未授权提示仍指向旧页签名「设置 → 数据仓库」。
+
+| 事项 | 状态 | 证据 |
+|---|---|---|
+| 远程控制弹窗顶部「多端账号」带 | ✅ `features/space_sync.js` 在 `#mobile-control-modal .bb-sheet` 的 `.mc-grid` 前注入 `#mc-account-band`：已登录显示头像首字 + 昵称 + 角色徽章 + 「已登录设备：…」（取自 `space.control.members` 同一份只读快照的白名单 `devices`，标本机、重名编号、超 4 台折叠、排除已吊销）+ 「账号与同步」按钮（关弹窗并直达页签）；未登录显示「未登录多端账号」+「配对只记在本机」诚实说明 + 「去登录 / 连接」。弹窗打开（`style.display` 变可见）时自动刷新 | 真机 CDP：`#mc-account-band` 文本 `多端账号 / Z / zfl / 空间主人 / 账号与同步 / 已登录设备：桌面 · MacBook 1 / 手机网页 / 桌面 · MacBook 2 / 桌面 · MacBook 3（本机） / 手机用同一个账号打开…`，rect 729×118；点击入口后弹窗关闭且 `#st-space` display:block；截图 `artifacts/space-account-walk/246-mobile-control-account-band.png`、`246-after-band-click.png` |
+| 手机只读页账号身份 | ✅ `space_mobile_page.js`：登录后顶部新增 `#who-bar`（头像首字 / 昵称 / 空间主人·成员徽章，owner 带状态点）；登录页脚注改为「用电脑上同一个账号登录，手机和电脑看的是同一份对话」；`github_not_configured` 文案由旧「设置 → 数据仓库」改为「设置 → 账号与同步」；仍纯只读、textContent 渲染、无令牌 | `prove_space_mobile_read` SMR-09 新增 2 断言；已部署 ECS（备份 `/root/control-backup-246.tgz`、`/root/space_mobile_page.js.bak-246`）并重启 `bitbot-control`，`https://api.ai-bot.cc/m` 含 `id="who-bar"`、`/healthz` 200 |
+| 双语/文案/样式/版本 | ✅ 9 个 `mcAccountBand*` 键 × 三语（`i18n_dict.js`）；`space_sync.css` 账号带全 token，窄窗 ≤640px 只留身份行与入口（避免把「生成配对码」挤出 480×720 首屏）；`index.html` `?v=20261225d` | `audit_style` 0 违规；`prove_copy_contract` 16/0 |
+| 门禁 | ✅ `prove_space_sync_ui` 74/0 → **81/0**（新增 SU-21 共 7 条：注入位置、账号/角色、设备名单（标本机/重名/折叠/去吊销）、跳页签、未登录诚实态）；`prove_space_mobile_read` 62/0 → **64/0**；`verify_ui` 4/4（⚠ AH-05 既有基线红）；回归 control 64/0、conversation 50/0、sync_client 69/0、cloud_control 111/0、check_harness 128/0、harness_audit 47/0 | 本轮实跑输出 |
+| 真渲染 e2e | ⚠ `e2e_desktop_mobile_control` 14/1：**MC-09 已通过**（首跑 13/2，窄窗账号带撑高把生成键挤出首屏 → 加窄窗紧凑样式后 480×720 sheet 464px、按钮在视口内）；**MC-06 遮罩项在 macOS 为环境红**：判据点在弹窗 `(x+4,y+4)`，macOS 隐藏式标题栏下 `elementFromPoint` 命中 `v16-sb-top` 而非弹窗；改为点遮罩底部中心实测可关闭（`closed after mask click: true`），非本轮逻辑 | 实跑输出 + CDP 复核 |
+| 边界 | ⏸ 远程控制通道本身（配对码 / tunnel / `/v1/turn` / 本地 `devices.json` 名册）未改语义；账号仍只做身份与设备展示，不代替配对；手机页仍只读、暂无发消息；服务器未落对话正文 | — |

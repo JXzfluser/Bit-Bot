@@ -35,6 +35,12 @@ button,input{font:inherit;color:inherit}
 .wrap{max-width:640px;margin:0 auto;padding:0 14px 28px;min-height:100vh;display:flex;flex-direction:column}
 .top{display:flex;align-items:center;gap:8px;padding:16px 2px 12px;min-height:52px}
 .top h1{font-size:17px;font-weight:600;margin:0;flex:1;letter-spacing:.01em}
+.who{display:flex;align-items:center;gap:8px;padding:0 2px 12px}
+.who-avatar{flex:none;width:28px;height:28px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:rgb(30 134 252 / .12);color:var(--accent);font-size:12px;font-weight:600;line-height:1}
+.who-name{font-size:15px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.who-role{flex:none;display:inline-flex;align-items:center;gap:5px;height:20px;padding:0 8px;border-radius:999px;background:var(--fill);font-size:11px;font-weight:500;color:var(--muted);white-space:nowrap}
+.who-role.owner{background:rgb(20 193 111 / .12);color:var(--ink)}
+.who-role.owner::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--ok)}
 .pill{display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 9px;border-radius:999px;font-size:11px;font-weight:500;background:var(--fill);color:var(--muted);white-space:nowrap}
 .pill.dot::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--ok)}
 .pill.readonly::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--warn)}
@@ -82,6 +88,11 @@ button,input{font:inherit;color:inherit}
     <span class="pill readonly">只读</span>
     <button type="button" class="ghost hidden" id="b-logout">退出</button>
   </div>
+  <div class="who hidden" id="who-bar">
+    <span class="who-avatar" id="who-avatar" aria-hidden="true">?</span>
+    <span class="who-name" id="who-name"></span>
+    <span class="who-role" id="who-role"></span>
+  </div>
 
   <div id="v-login" class="hidden">
     <div class="card">
@@ -103,7 +114,7 @@ button,input{font:inherit;color:inherit}
       <button type="button" class="link" id="b-mode">还没有账号？用加入码加入</button>
       <div class="msg hidden" id="m-login"></div>
     </div>
-    <p class="foot">对话存在你自己的 GitHub 私有仓里，<br>这里只是只读查看。</p>
+    <p class="foot">用电脑上同一个账号登录，手机和电脑看的是同一份对话。<br>对话存在你的 GitHub 私有仓里，这里只读。</p>
   </div>
 
   <div id="v-list" class="hidden">
@@ -148,7 +159,7 @@ button,input{font:inherit;color:inherit}
       name_taken: "这个昵称已经有人在用，换一个吧",
       name_required: "请先填昵称",
       weak_password: "口令至少需要 10 位",
-      github_not_configured: "空间主人还没开启手机读取：请在电脑上「设置 → 数据仓库」里允许手机读取后再刷新",
+      github_not_configured: "空间主人还没开启手机读取：请在电脑上「设置 → 账号与同步」里确认数据仓库和读取授权后再刷新",
       github_token_invalid: "仓库读取授权失效了，请空间主人在电脑上重新授权后再试",
       github_forbidden: "仓库读取权限不够，请空间主人确认授权能读这个私有仓",
       github_rate_limited: "GitHub 暂时限流，请过一会儿再刷新",
@@ -210,6 +221,16 @@ button,input{font:inherit;color:inherit}
     show("v-list", v === "list");
     show("v-detail", v === "detail");
     show("b-logout", v !== "login");
+    var signedIn = v !== "login" && state.session;
+    show("who-bar", Boolean(signedIn));
+    if (signedIn) {
+      var nm = String(state.session.name || "");
+      var owner = state.session.role === "owner";
+      $("who-avatar").textContent = (nm || "?").slice(0, 1).toUpperCase();
+      $("who-name").textContent = nm;
+      $("who-role").textContent = owner ? "空间主人" : "成员";
+      $("who-role").className = "who-role" + (owner ? " owner" : "");
+    }
     $("h-title").textContent = (state.session && state.session.spaceName) || "BitBot 空间";
   }
   function renderLogin() {
