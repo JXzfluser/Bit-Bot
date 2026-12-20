@@ -9244,3 +9244,9 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 2. 更新源落地：用户创建阿里云 OSS Bucket + `releases.ai-bot.cc` 解析后，上传首版 `latest*.yml` + 安装包；`package.json build.publish` 切 generic；补齐签名/公证。
 3. 隧道保活/配置模板；本地名册与账号设备合并；fine-grained 只读 Contents PAT；桌面降级拉取；手机页增强；原 backlog。
 
+## 第 249 轮补充决策（2026-12-20，用户纠偏更新源）
+
+- 用户问「更新包放到这个仓库的 GitHub 不就好了？」核对结果：代码仓 `JXzfluser/Bit-Bot` 为 public；`hosts/desktop/package.json build.publish` 已为 `{provider:"github", owner:"JXzfluser", repo:"Bit-Bot"}`；`hosts/desktop/ipc/ota.js` 打包态检测 `resources/app-update.yml` 内置 github feed，无需 token/Bucket/域名。
+- 决策调整：更新包默认发 **GitHub Releases**（只发代码仓 `Bit-Bot`，不发私有数据仓 `bitbot-space`）；阿里云 OSS+CDN + `BITBOT_UPDATE_FEED_URL` 保留为国内下载慢时的加速备选；控制面 ECS 不放大文件。
+- 已更新 `docs/desktop-release.md`、设计文档 §26、ADR 0018、backlog 第 249 轮候选②；待办为实际发一版 Release 并用打包版点「检查更新」实测。
+

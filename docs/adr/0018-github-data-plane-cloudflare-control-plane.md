@@ -277,3 +277,9 @@ inbox/<targetDeviceId>/from-<fromDeviceId>-<n>.json  # device:<from>：一次性
 - 门禁：`prove_space_sync_ui` 89/0（+SU-23/24）、`prove_cn_device_roster` 7/0（+EV-7）、`prove_runtime_parity` 15/0、`verify_ui` 4/4（AH-05 既有红）、e2e 14/1（MC-06 环境红）。
 - 未完成：控制面 owner 侧设备移除（`POST /v1/space/devices/revoke`）；OSS 更新源创建与首版上传；隧道保活；fine-grained 只读 PAT；桌面降级拉取。
 
+## 调整（2026-12-20 第 249 轮，更新源按用户决定改走 GitHub Releases）
+
+- 用户提出「更新包放到这个仓库的 GitHub 不就好了？」核对：`JXzfluser/Bit-Bot` 为 public 仓库，`hosts/desktop/package.json` 的 `build.publish` 已是 github provider，`ota.js` 打包后读 `resources/app-update.yml` 直接走 GitHub Releases，无需额外 Bucket/域名/令牌。
+- 结论：更新源以 GitHub Releases 为默认，对话数据仍在私有仓 `JXzfluser/bitbot-space`，两者分离；阿里云 OSS + CDN（`releases.ai-bot.cc` via `BITBOT_UPDATE_FEED_URL`）降级为国内网络下载慢时的加速备选，控制面 ECS 仍不放大文件。
+- 待办：真正发一版 Release 资产并验证打包版「检查更新」；补齐签名/公证。
+

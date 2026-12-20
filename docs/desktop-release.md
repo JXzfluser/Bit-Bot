@@ -164,19 +164,14 @@ APK 现在由桌面进程 `fs.createReadStream` 直发。桌面关机、隧道�
 清单字段已经按这个方向给好（`version/version_code/size/sha256/url/channel/signed`），
 换成远端源时安装页与手机端逻辑不用改，只换 `url` 与 `hosted_by`。
 
-## 更新源放阿里云（第 248 轮决定，先规划不假装已上线）
+## 更新源：GitHub Releases 优先，阿里云 OSS/CDN 作为后续加速备选（第 249 轮按用户决定调整）
 
-**结论：更新包分发走阿里云 OSS + CDN / 自定义域名（如 `https://releases.ai-bot.cc/desktop/`），不要塞进控制面 ECS 的 `bitbot-control`。**
-现有 ECS（`120.79.221.113`）实测 1.87GiB 内存仅约 204MiB 可用、40G 磁盘已用 70%（余 12G），而桌面安装包每个平台约 100–200MB、每次发版还要保留历史版本；控制面只该管账号/设备/配置，不能兼当大文件下载站。小规模过渡可在 ECS 上放一个静态目录经 Cloudflare 暴露 `/updates/`，但必须等完成磁盘清理与容量上限告警，不能当长期方案。
+**结论：当前直接用 GitHub Releases 发桌面更新包，零新增云资源。**
+第 249 轮核对：代码仓 `JXzfluser/Bit-Bot` 是 **public**，`hosts/desktop/package.json` 的 `build.publish` 已是 `{ provider: "github", owner: "JXzfluser", repo: "Bit-Bot" }`，打包时 electron-builder 会生成 `resources/app-update.yml`，`hosts/desktop/ipc/ota.js` 检测到内置 github feed 即直接可用，不需要 token、域名或额外 Bucket。用户对话数据仍在私有仓 `JXzfluser/bitbot-space`，**更新包只发 `Bit-Bot` 的 Releases，不要发到私有数据仓**。
 
-落地步骤（待用户创建 OSS Bucket 与域名记录后执行）：
+落地步骤：
 
-1. **OSS Bucket**：私有写、公共读（或 CDN 回源），目录 `desktop/`；开启 HTTPS，绑定自定义域名（建议 `releases.ai-bot.cc`，走阿里云 CDN 直连，不走 Cloudflare 代理大文件）。
-2. **产物布局**（electron-updater `generic` provider）：
-   - `desktop/latest-mac.yml` + `BitBot-<version>-arm64.dmg` / `.zip` + `latest-mac.yml` 内 sha512/size；
-   - `desktop/latest.yml` + Windows NSIS `.exe` + `.blockmap`；
-   - 历史版本按 `desktop/<version>/` 归档，`latest*.yml` 永远指向最新；禁止覆盖旧版本号。
-3. **应用侧**：已支持 `BITBOT_UPDATE_FEED_URL`（设置 → 更新 → 更新源，generic feed，见 `hosts/desktop/ipc/ota.js`）；feed 就绪后把 `hosts/desktop/package.json` 的 `build.publish` 从 GitHub provider 换成 `{ "provider": "generic", "url": "https://releases.ai-bot.cc/desktop" }` 并重新打包，让新安装包默认走阿里云；旧包仍可用环境变量/设置覆盖。
-4. **验收**：`curl -I https://releases.ai-bot.cc/desktop/latest-mac.yml` 200 + 内容类型 `text/yaml`；打包版点「检查更新」能真实发现新版本并下载；未打包/dev 仍诚实报 `OTA check only in packaged app`，不伪造。
-5. **边界**：更新源不放用户对话/令牌/配置；只放公开安装包与校验文件；签名/公证仍是独立门禁（缺证书不假装已签）。
-
+1. **发版**：版本号与 git tag 对齐（如 `v0.1.x`），`electron-builder --publish always` 或手动把安装包、`.blockmap`、`latest-mac.yml` / `latest.yml` 上传到 `JXzfluser/Bit-Bot` 的 GitHub Release；不要覆盖同版本号资产。
+2. **验收**：`https://github.com/JXzfluser/Bit-Bot/releases/latest` 可见资产；打包版设置 → 更新点「检查更新」能读到新版本并下载；未打包/dev 仍诚实报 `OTA check only in packaged app`。
+3. **风险与备选**：GitHub Releases 在部分国内网络下下载慢/超时。若真实使用出现，再启用已留好的 `BITBOT_UPDATE_FEED_URL`（generic feed）指向阿里云 OSS + CDN 自定义域名（如 `https://releases.ai-bot.cc/desktop/`），或把 `build.publish` 改成 generic 后重新打包；控制面 ECS 内存余约 204MiB、磁盘余约 12G，不拿来当大文件下载站（第 248 轮实测）。
+4. **边界**：更新源只放公开安装包与校验文件，不放用户对话/令牌/配置；签名/公证仍是独立门禁（缺证书不假装已签）。
