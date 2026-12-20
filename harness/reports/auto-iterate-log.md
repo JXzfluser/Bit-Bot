@@ -9456,3 +9456,61 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 2. 网关出口目前仅回环；跨端共享账号池需另立 TLS + 鉴权方案，不默认放开。
 3. 本轮 commit 未 push；安装包仍为 unsigned。
 4. 既有待办：工作台视图复制/重排、手机端只读工作台、GitHub Releases 首版签名/公证、隧道保活/搜索 key 引导。
+
+## 第 254 轮（2026-12-20）：需求卡行为级建单门禁 + 门禁棘轮补登记
+
+- 上一轮完成：第 253 轮三协议网关、`default/cheap/quality` 别名与四个本机 Coding Agent 共享片段已提交（`8553a33b`，未 push），真实 CLI 与安装版 CDP 验收通过。
+- 当前最大阻塞：需求卡既有 D29–D35 偏静态字符串断言，按钮真点下去是否调用 `issue.open`、失败是否假成功，缺一条行为级证据；AH-05 既有巨型文件基线红仍未触碰。
+- 本轮目标：在不扩 UI、不碰 `app_main.js`/`runtime_server.js`/`host_ffi.js` 的前提下，补一条最小 DOM 桩行为门禁，覆盖成功建单、未连接、空标题、薄正文四类路径，并把新门与漏登记的打包闭包门纳入棘轮。
+
+### 一、盘点与需求评审
+
+候选需求按用户价值 / 证据强度 / 实现成本 / 风险 / 可验证性排序：
+
+1. **需求卡行为级建单门禁（P0，本轮做）**：对话内提需求是内容团队闭环入口；旧门禁只验“壳里有代码/文案”，无法证明点击真走内核对接口。backlog 明确标注“现有 D29–D35 是静态断言，容易自我满足”。实现成本低：独立脚本 + vm 最小 DOM 桩，不改产品代码；风险隔离；可验证性强：直接断言 `issue.open` 调用参数、单号挂载、本地记忆形状与拒绝路径。
+2. **对话一句话直接建单（P1，延后）**：价值高，但要接内核工具面与 Host 执行，链路更大；本轮先把卡片入口的行为门禁补齐，避免在未受保护的入口上扩功能。
+3. **搜索 key 配置引导 / 测试连接（P1，延后）**：真机测试 bot 的根因是 `BITBOT_SEARCH_PROVIDER` 已配但 `BITBOT_SEARCH_API_KEY` 为空；设置页已有 provider/base/key 表单。该项涉及可见 UI 状态与凭据引导，需下一轮按设计 skill 单独走查，且真实连通仍依赖用户提供 key。
+
+验收标准：
+- 已连接 + 合法草稿：点「建单」只调用一次 `issue.open(title, body)`；成功后卡片挂单号，本地记忆只存单号与时间；状态胶囊为「已建，等巡检接」。
+- 未连接：不调用 `issue.open`，显示人话未连接提示，草稿卡与输入内容保留。
+- 标题空 / 正文太薄：不调用 `issue.open`。
+- 新门进入 `gate.js` 与 `gate_tiers.json`；棘轮 GR1–GR3 通过；既有相关门禁回归不新增红项。
+
+### 二、本轮做了什么
+
+1. 新增 `scripts/prove_issue_card_behavior.js`：用 Node `vm` + 最小 DOM 桩直接加载 `hosts/desktop/features/issue_card_ui.js`，不依赖 jsdom、不碰真 GitHub；runtime 调用为内存桩。
+2. 行为断言 B-01～B-10：
+   - B-01 成功路径真的调用 `issue.open`；
+   - B-02 `issue.open` 带上标题与正文；
+   - B-03 成功后 `data-has-issue` 挂单号；
+   - B-04 `bitbot.issueCards.v1` 只存 `{num, at}`，不存标题正文；
+   - B-05 状态胶囊显示「已建，等巡检接」；
+   - B-06/B-07/B-08 未连接时不发请求、人话提示、草稿保留；
+   - B-09 空标题不发请求；
+   - B-10 薄正文不发请求。
+3. `scripts/gate.js` 登记 `prove_issue_card_behavior`；`scripts/gate_tiers.json` 登记为 L2 行为级契约门。
+4. 棘轮补登记：`prove_desktop_pack_includes.js` 已在第 250 轮用于打包白名单闭包检查，但漏进门禁归属，导致 GR1 报红；本轮补入 `gate.js` 与 L1 门禁清单。
+
+### 三、验证结果
+
+| 检查 | 结果 |
+| --- | --- |
+| `prove_issue_card_behavior` | **10 pass, 0 fail**（B-01～B-10） |
+| `prove_issue_desk` | **142 pass, 0 fail** |
+| `prove_issue_loop` | **81 pass, 0 fail** |
+| `prove_runtime_async_issue` | **14 pass, 0 fail** |
+| `prove_product_tools` | **44 pass, 0 fail** |
+| `prove_llm_gateway` / `prove_view_coord` | 235/0 / 98/0 |
+| `prove_runtime_parity` / `prove_desktop_pack_includes` | 15/0 / 4/4 |
+| `prove_copy_contract` / `prove_space_sync_ui` | 16/0 / 91/0 |
+| `check_harness` | **128 pass, 0 fail** |
+| `prove_gate_ratchet` | GR1 归属 OK、GR2 认账 OK、GR3 豁免 OK；门禁 88 · CI 11 · 认账 180 · 豁免 1 |
+| `prove_architecture_health` | 22/1；唯一红为既有 AH-05 基线：`runtime_server.js 4479 > 4437`、`app_main.js 25990 > 25932`，本轮未触碰这两个文件 |
+
+### 四、未完成项 / 下一步
+
+1. 对话一句话直接建单：把自然语言需求接成内核 `issue.open` 工具，失败如实回链，不假装建单。
+2. 路由档案可视化编辑：模型中心给 `default / cheap / quality` 配置候选池顺序。
+3. 搜索 key 配置引导 / 测试连接：下一轮先读设计 skill，补“已配/未配”状态与凭据入口；真实天气/新闻仍需用户提供 Tavily/Brave key。
+4. 既有发布与运维：commit 未 push；安装包 unsigned；GitHub Releases 首版签名/公证、隧道保活、手机端只读工作台仍在 backlog。

@@ -2556,6 +2556,14 @@
       "reason": "打包清单门：真按 pack-box.sh 清单摆一份包再 require（死 require / 缺文件在开发机看不出来，包机上开机即炸）；已登记在 scripts/gate.js GATES（第 161 轮门禁减脂：清单补登记）"
     },
     {
+      "file": "prove_desktop_pack_includes.js",
+      "layer": "L1",
+      "blocking": true,
+      "frozen": false,
+      "kind": "契约门",
+      "reason": "桌面打包闭包门：静态扫描主进程 require 闭包、index.html 本地脚本/样式与 ../web 资源块，防止打包白名单漏模块导致安装版开机缺文件"
+    },
+    {
       "file": "prove_card_audit.js",
       "layer": "L1",
       "blocking": true,
@@ -2626,6 +2634,14 @@
       "frozen": false,
       "kind": "契约门",
       "reason": "需求台门：阶段/角色来自真 label、四个动作真走 issue_loop、热加载真热（mock gh + 临时端口）；已登记在 scripts/gate.js GATES（第 161 轮门禁减脂：清单补登记）"
+    },
+    {
+      "file": "prove_issue_card_behavior.js",
+      "layer": "L2",
+      "blocking": true,
+      "frozen": false,
+      "kind": "行为级契约门",
+      "reason": "对话内需求卡真点建单必须走 issue.open；未连接/空标题/薄正文不得假成功；最小 DOM 桩，不依赖 jsdom、不碰真 GitHub"
     },
     {
       "file": "prove_issue_loop.js",

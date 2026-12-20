@@ -128,6 +128,7 @@ const GATES = {
      少拷一个文件在开发机上看不出来。这道门真按清单摆一份包再 require 一遍，
      并检查「包里读得到六张角色卡」。 */
   prove_box_pack_list: "prove_box_pack_list.js",
+  prove_desktop_pack_includes: "prove_desktop_pack_includes.js",
   prove_moon_env: "prove_moon_env.js",
   prove_wechat_tool_payload: "prove_wechat_tool_payload.js",
   /* 进度行（GP-96/97/98）以前没挂进来：脚本存在、没人跑，还因为 HOME 里的老
@@ -140,6 +141,7 @@ const GATES = {
   /* 需求台（第 53 轮）：页面上看到的阶段/角色必须来自真 label，四个动作必须真走到
      issue_loop，热加载必须真热。22 条，mock gh + 临时端口。 */
   prove_issue_desk: "prove_issue_desk.js",
+  prove_issue_card_behavior: "prove_issue_card_behavior.js",
   prove_runtime_async_issue: "prove_runtime_async_issue.js",
   prove_assistant_pack: "prove_assistant_pack.js",
   /* 思考 / 推理热插拔（第 160 轮）：provider 声明 → active.json → env 三层优先级与

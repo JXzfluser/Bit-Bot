@@ -1,6 +1,6 @@
 # BitBot 自主迭代 Backlog
 
-更新：2026-12-20（第 253 轮：模型账号路由 + Coding Agent 共享账号池）
+更新：2026-12-20（第 254 轮：需求卡行为级建单门禁 + 门禁棘轮补登记）
 旧：2026-12-13（第 59 轮：`close --auto-evidence` —— 现跑门禁+三项必查、数字从输出解析、changed 从 commit 读；施工单模板同步；`prove_issue_loop` 61→71；#47。
 旧：2026-12-13（第 58 轮：需求入口改成对话内卡片（原生节点非 iframe），识别 + 提需求两条来路，建单走内核 `issue.open`，状态轮询 `issue.get`；`prove_issue_desk` 55→72、`prove_issue_loop` 57→61；#45/#46。
 旧：2026-12-13（第 57 轮：闭环装进桌面 App —— 左轨「需求台」+ 输入框「提需求」，iframe 复用同源页；`hosts/desktop/` 纳入边界（旧改动先入库 `2b8bf384`）；`prove_issue_desk` 48→55、`prove_issue_loop` 56→57；#44。
@@ -21,7 +21,7 @@
 | P0 | 巡检：单进来自动接（分工→认领→施工单），不自动关单 | done | dry-run 不写 GitHub；apply 真改 label 并落 `harness/reports/issue-queue/<n>.md`（四角色+四闸）；已 building 不重复认领；巡检全程不调 `gh issue close`；运行时挂载即启动 | `scripts/issue_loop.js` `drain`、`scripts/issue_desk.js` `startPatrol`、`hosts/web/issue.html` 巡检条、`prove_issue_loop` 53/0、`prove_issue_desk` 38/0、`D-032`、#41；第 55 轮 | 产品 + Host |
 | P0 | 需求台挂进产品 origin（/issue-desk/ + 本机管理员闸） | done | 页面与 api 同源、一个进程；`/issue-desk` 302 到带斜杠；非本机非管理员 403；网页壳顶栏有入口；`gate --all` 64/64 | `scripts/issue_desk.js` `makeDeskHandler`、`hosts/shared/runtime_server.js`、`hosts/web/index.html`、`prove_issue_desk` 30/0、`D-031`、#40；第 54 轮 | 产品 + Host |
 | P0 | 需求台：在产品里看/提/领/关 issue + 热加载 | done | 页面阶段全由 label 翻出；三个写动作 spawn `issue_loop`；证据不合格 409 且不关单；改 HTML 靠 `/api/version` 自动 reload；`gate --all` 64/64 | `scripts/issue_desk.js`、`hosts/web/issue.html`、`prove_issue_desk` 22/0、`docs/issue-desk.md`、`D-030`、#39；第 53 轮 | 产品 + Harness |
-| P0 | 给需求卡补一条行为级门禁（jsdom 真点一次建单） | next | 在 jsdom 里点「建单」，断言卡从输入态折成状态态、状态行出现单号；不再只靠「壳里有这段字符串」 | 现有 D29–D35 是静态断言，容易自我满足 | 产品 + 质量 |
+| P0 | 给需求卡补一条行为级门禁（真点一次建单） | done（第 254 轮） | 最小 DOM 桩直接加载卡片 UI：点「建单」真调 `issue.open(title, body)`；成功后挂单号、本地记忆只存单号；未连接/空标题/薄正文不发请求不假成功 | `scripts/prove_issue_card_behavior.js` B-01～B-10 10/0；`gate.js`/`gate_tiers.json` 已登记；`prove_issue_desk` 142/0；`prove_gate_ratchet` GR1–GR3 OK | 产品 + 质量 |
 | P0 | 对话里说一句就建单（`issue_loop open` 接成内核工具） | next | 对话里「提个需求：…」→ 真的建出 issue 并回链接；工具失败要如实说，不假装建了 | 要改内核工具面 + Host 执行；本轮只做到草稿进需求台 | 产品 + 内核 |
 | P1 | `hosts/desktop/content_workbench.js` 等未跟踪文件入库 | next | 干净检出能跑通，不再缺模块 | `harness/tracked_gaps.json` 的 known 项 | Harness |
 | P1 | GitHub Projects 看板 | blocked | 建 Project 并把 #37/#39/PR #38 挂进去 | 缺 `project` scope，需人 `gh auth refresh -s project` | 用户 |
