@@ -1,0 +1,141 @@
+# ADR 0018 — 控制面走 Cloudflare + 阿里云，用户数据面走 GitHub 私有仓
+
+- 状态：**Accepted**（2026-12-20 用户拍板方向；实现分期见 [`docs/design/cloudflare-github-multidevice-plan.md`](../design/cloudflare-github-multidevice-plan.md)）
+- 日期：2026-12-20
+- 关联：ADR 0017（自托管空间：账号、多端与数据归属）、ADR 0015（公开章程站 `ai-bot.cc`）、ADR 0008（远端回合鉴权）、`deploy/README.md`、`docs/design/cloudflare-github-multidevice-plan.md`
+- 修订：**取代 ADR 0017 的 D4**（原结论「GitHub 不做对话内容同步」）；ADR 0017 的 D1/D2/D5 继续有效，D3 的「单写者」保留、实现从「服务端 DB 单写」改为「Git 文件级单写者 + 追加日志」
+- 实现（规划中）：`hosts/shared/space_sync_layout.js`（**本轮已落，路径契约**）、`hosts/shared/cloud_control_server.js`（新增）、`hosts/shared/space_sync_client.js`（新增）、`hosts/desktop/features/`（GitHub 引导向导）、`hosts/web/`（PWA 同步）
+
+## 背景
+
+用户 2026-12-20 的新指令（原话要点）：
+
+> 我 cloudflare 已经有 https://www.ai-bot.cc/ 域名和 https://bitbot.ai-bot.cc/ 这些域名，去上 cloudflare 规划好。部分配置数据可以规划放到云服务器，但用户实际数据如果要多端同步那走 github。要引导用户配置 github 规划。如果需要我提供阿里云服务器告诉我。
+
+仓库里的 Cloudflare / 域名现状（不重造，先核对）：
+
+| 域名 | 现在是什么 | 证据 |
+|---|---|---|
+| `ai-bot.cc`、`www.ai-bot.cc` | 公开章程站，Cloudflare Pages 项目 `bitbot-charter`（上传目录只有 `site/`，无脚本无表单） | `site/wrangler.toml`、`scripts/deploy_public_site.sh`、`scripts/prove_public_site.js`、ADR 0015 |
+| `bitbot.ai-bot.cc` | Cloudflare Tunnel 转发到用户自己启动的机器（已配对设备入口 `bitbot.ai-bot.cc/m`）；ADR 0015 明文禁止公开站部署改这条记录 | ADR 0015 第 4 条、`site/index.html:117,144`、`site/boundary.html:58` |
+| 本机 Tunnel 凭据 | `~/.cloudflared/03519cac-f417-41d5-a9cc-4d28882fbffd.json` + `cert.pem`（2026-11-29 生成；无 `config.yml`，路由在云端管理） | 本机 `ls ~/.cloudflared` |
+| Cloudflare 账号 | account id `d271dfd0cff1ca6344ef9414a4ff70ef`；本机 wrangler 已登录（`~/Library/Preferences/.wrangler/config`） | `scripts/deploy_public_site.sh` |
+| 服务端运行时 | `hosts/shared/runtime_server.js`（单写者、HTTP+SSE、`bbd_` 设备令牌、`space` 账号方案见 ADR 0017）；`deploy/` 为 Caddy + systemd 自托管模板 | `deploy/README.md`、`runtime_server.js:3880-3960` |
+
+用户决定改变了 ADR 0017 D4 的结论：「用户实际数据走 GitHub 做多端同步」。本 ADR 不再争论方向，而是回答**怎么让它在 git 上真的不打架、以及怎么引导用户配置**。
+
+## 决策
+
+### D1 · 两个平面，职责写死
+
+| | 控制面（云服务器，配置与身份） | 数据面（用户自己的 GitHub 私有仓，用户实际数据） |
+|---|---|---|
+| 放什么 | 空间注册（space_id ↔ GitHub `owner/repo` 绑定）、成员与设备令牌（只存哈希）、配置（模型路由、连接器凭据、公众号/通道配置、审批策略、定时任务清单）、GitHub OAuth broker、同步存在性日志 | 会话 `meta`、事件片段、快照、收件箱命令、产物、记忆片段 |
+| 不放什么 | 对话正文、事件流、产物内容、记忆 | 任何密钥/令牌/口令（`scanForSecrets` 门禁拦） |
+| 谁写 | 控制面服务进程 | 用户设备 + 用户自己的 GitHub（git） |
+| 归属 | 部署者（阿里云 + Cloudflare 账号） | 用户自己的 GitHub 账号，用户随时可 clone / 导出 / 删仓 |
+| 今天状态 | cloud 控制面**需要新增**；`deploy/` 已有 Caddy+systemd 模板可借 | 路径契约 `hosts/shared/space_sync_layout.js` **本轮已落** |
+
+### D2 · 控制面（阿里云 ECS + Cloudflare Tunnel → `api.ai-bot.cc`）
+
+- 服务：新增 `hosts/shared/cloud_control_server.js`（Node 单进程，监听 `127.0.0.1:18770`，**公网端口 0 个**；只有 JSON API，没有 SSE 长连接要求）。
+- 存储：`/opt/bitbot/control/` 下 `spaces.json`、`devices.json`、`config.json`、`secrets.vault`（加密信封；密钥来自 `/etc/bitbot/control.env`）。
+- 鉴权：沿用 ADR 0017 D2 的「成员 + `bbd_` 设备令牌（仅存 sha256）+ 限速」模型，不新造账号通道。
+- 配置面首版只做**只读下发**：`control.config.get`（返回脱敏配置：模型路由、已配置布尔、通道状态）；写配置留到 P2（`control.config.set`，仅 owner 设备）。
+- 云服务器**不保存用户数据**：不落事件、不落产物、不落会话。要让定时任务在云端跑，只在控制面存「任务清单」，执行仍回用户设备 / GitHub 动作。
+
+### D3 · Cloudflare 规划（域名与隧道）
+
+| 子域 | DNS 目标 | 来源 | 状态 |
+|---|---|---|---|
+| `ai-bot.cc`、`www.ai-bot.cc` | Cloudflare Pages `bitbot-charter`（`site/`） | 现有 | **不动**；仍走 `scripts/deploy_public_site.sh`，`prove_public_site.js` 守门（ADR 0015） |
+| `bitbot.ai-bot.cc` | Cloudflare Tunnel → 用户本机 runtime `127.0.0.1:18768`（个人自托管/已配对入口） | 现有 | **不改记录**（ADR 0015 第 4 条）；本机 `cloudflared` 继续用 `~/.cloudflared/03519…json` |
+| `api.ai-bot.cc` | Cloudflare Tunnel → 阿里云 ECS 控制面 `127.0.0.1:18770` | **新增** | 本 ADR 的新增项 |
+| `app.ai-bot.cc` | 可选：Cloudflare Pages 放 Web/PWA 薄壳（静态，连 `api.ai-bot.cc` + GitHub API） | 新增（P3） | 可后置 |
+
+- 做法：在阿里云 ECS 上装 `cloudflared`，`cloudflared tunnel create bitbot-api`（或复用账号里已有 tunnel 新建一条），`cloudflared tunnel route dns <tunnel> api.ai-bot.cc`，systemd 运行 `cloudflared tunnel run`；ECS 安全组**不需要**开放入站 80/443（Tunnel 是出站 7844），因此 ICP 备案不是阻塞项（仍建议备案，便于将来直连/CDN）。
+- Cloudflare 规则（`api.ai-bot.cc`）：
+  1. Cache Rules：`api.ai-bot.cc/*` 一律 **Bypass cache**（API 绝不缓存）；
+  2. WAF 限速：`/auth/*`、`/space/login` 等认证路径 60s/20 次（与 runtime_server 现有口径一致，`runtime_server.js:3937`）；`/sync/status` 高频路径放宽；
+  3. Speed：关 Rocket Loader、关 Email Obfuscation、Auto Minify 关（API 无 HTML）；
+  4. SSL/TLS：Full (strict)；源站由 Tunnel 终结，无需源站证书；
+  5. 不给 `api.ai-bot.cc` 加 Cloudflare Access（设备令牌就是门禁；Access 会挡 API 客户端）。
+- 凭据：Cloudflare API token / tunnel token / account id 只存 `/etc/bitbot/cloudflare.env`（0600），不进仓库、不进 `docs/`。
+- 现有 `site/` 文案**本轮不改**：`bitbot.ai-bot.cc/m` 的对外口径仍是「已配对转发到本机」。若 P3 要把官方 Web 入口迁到 `app.ai-bot.cc`，届时另开 ADR 改 ADR 0015 与 `prove_public_site.js` 断言，不顺手改。
+
+### D4 · 数据面（GitHub 私有仓）：路径级单写者，结构性不冲突
+
+ADR 0017 D4 列的六条理由里，真正会坏事的只有「冲突 / 权限 / 秘密」三条；本决策逐条给出结构性解法，并以纯模块契约钉住（`hosts/shared/space_sync_layout.js`，`prove_space_sync_layout` 门禁）：
+
+| 0017 的担忧 | 本 ADR 的解法 | 证据 |
+|---|---|---|
+| git 三方合并会冲突 | **路径级单写者**：每台设备只写 `sessions/<sid>/events/<deviceId>.ndjson`（独占、只追加）；跨端**没有共享的可写文件**；快照/收件箱命令/产物不可变（已存在不可再写，新版本换新文件：新 epoch / 新 rev）→ `pull --rebase` 不产生内容冲突 | `space_sync_layout.js` `writerOf/isImmutable/canWrite`；`prove_space_sync_layout` SSL-02/03/05 |
+| 没有单写者原语 | 写者由**函数**决定而不是纪律：`writerOf(path)` 返回 `device:<id>` / `@owner` / `@compactor`；未知路径不可写。门禁静态断言两台设备的事件片段路径必不同、互不可写 | SSL-02/SSL-04 |
+| 合并需定序 | `mergeEvents()`：按 `event_id` 去重 + 全序 `(lamport, device_id, seq)`，结果与输入顺序无关（确定性） | SSL-06 |
+| 权限粒度 | fine-grained PAT（仅 1 个仓库 `bitbot-space`、Contents read/write、90 天过期）或 GitHub App 1h 短期令牌；可单独吊销 | D5 |
+| 秘密进历史 | 用户数据仓禁放凭据：`scanForSecrets()` 键名门禁 + 同步客户端写前扫描；凭据只在控制面/本机 keychain | SSL-07 |
+| 延迟/可达性 | 同步不是实时：桌面用本机 `git` CLI（有 `git` 即可）；PWA 用 GitHub REST Git Data API 单次多文件 commit；轮询 `15–30s` 或切前台触发；界面必须显示「上次同步时间 / 失败原因」，不假装已同步；国内可达性差时提示配代理 | 设计文档 §4.5 |
+| 服务条款 | 私有仓只存用户自己的数据、同步频率低（一轮对话聚合 1 次 commit）、仓库建议 <1GB、单文件 <100MB（大产物放 Release 资产/OSS，仓里放引用） | 设计文档 §4.6 |
+
+仓库布局（`bitbot-space`，私有）：
+
+```
+space.json                                   # @owner：{schema, name, space_id, repo, created_at}
+sessions/<sessionId>/
+  meta.json                                  # @owner：标题/创建时间
+  events/<deviceId>.ndjson                   # device:<deviceId>：只追加
+  snapshots/000001.json                      # @compactor：不可变，新 epoch 换新文件
+  artifacts/<deviceId>/<artifactId>/<rev>.<ext>   # device:<deviceId>：不可变
+inbox/<targetDeviceId>/from-<fromDeviceId>-<n>.json  # device:<from>：一次性命令（发消息/审批/取消）
+```
+
+- 事件行最小字段：`event_id`、`device_id`、`lamport`、`seq`、`type`、`at`、`payload`。
+- 「实时性」由控制面轻量通知补偿（可选）：数据仍只走 GitHub；控制面只发「仓库有新 commit」的触发（不携带内容）。
+- 与 ADR 0017 的托管 runtime 模式共存：`server` 数据根（`data/` 在服务器）保留为「整机托管」选项；`repo` 数据根（GitHub）为默认多端模式。同一空间二选一，不双写。
+
+### D5 · GitHub 引导（必须让用户 3 步内配好，且失败说人话）
+
+入口：**桌面首启向导第 1 步**「连接你的 GitHub 数据仓库」+ 设置 →「数据仓库」；Web/PWA 登录后同页。
+
+| 步骤 | 界面 | 实际动作 |
+|---|---|---|
+| 0 | 说明卡：为什么是 GitHub（数据归你、随时可导出；我们不在云端存对话） | 纯文案（三语） |
+| 1 | 两个按钮：**一键授权（GitHub App / Device Flow，推荐）** ｜ **粘贴 fine-grained PAT（v1 先做）** | PAT 引导页逐项写清：GitHub → Settings → Developer settings → Fine-grained tokens → 选/建仓库 `bitbot-space` → Repository permissions: Contents = Read and write → 过期 90 天 |
+| 2 | 校验进度：`GET /user`（显示 @login）→ 仓库不存在则 `POST /user/repos` 建私有 `bitbot-space`（或让用户选已有仓库）→ 写探针 `space.json` commit → 读回 | 全成功才显示「已连接 · 刚同步」；任何一步失败显示人话原因 + 重试 |
+| 3 | 完成 | token 存本机：桌面 `safeStorage`（keychain）/ PWA `localStorage`（提示风险）；控制面**默认不存** token |
+
+- **未连接 GitHub**：桌面仍是完整「仅本机模式」；Web/PWA 与多端入口显示「多端同步需要先连接 GitHub 私有仓」+「去连接」按钮，不假装已同步。
+- **PAT vs GitHub App**：v1 先做 fine-grained PAT（零注册、当天可跑通）；P2 换 GitHub App Device Flow（用户输 8 位码，端上不再碰长寿命 PAT）。两者共用同一个「连接校验」状态机。
+- 三语文案进 `hosts/desktop/i18n_dict.js`；向导界面按 `harness/skills/botark-design/SKILL.md`（改 UI 前必读，本轮不写 UI）。
+
+### D6 · 红线不破
+
+- `site/`、`scripts/deploy_public_site.sh`、`scripts/prove_public_site.js`、ADR 0015 的 `bitbot.ai-bot.cc` 记录：**本轮不动**，`prove_public_site` 必须仍绿。
+- `runtime_server.js` 行数棘轮（AH-05）不碰：控制面是新模块 `cloud_control_server.js`，不接线现有 runtime。
+- 凭据不复用 `BITBOT_RUNTIME_TOKEN`：控制面用自己的 `CONTROL_TOKEN`（env），与 runtime 的 admin token 隔离。
+- 云服务器绝不保存用户实际数据；数据面文件不得包含秘密（`scanForSecrets`）。
+
+## 拒绝的替代
+
+- **全量用户数据放云服务器 `data/`**（ADR 0017 D1 原方案）：用户已明确否掉；云服务器只留配置。
+- **Cloudflare D1 / R2 / KV 当用户数据面**：用户已选 GitHub；R2 还引入新的存储账单与迁移。
+- **服务端数据库做多端单写者（又回到 0017）**：同上。
+- **把 GitHub 当实时消息总线（每消息一 commit）**：commit 太碎、触发限流；改为「一轮对话聚合一次提交 + 可选控制面触发通知」。
+- **把 PAT 存到服务器再下发**：丢 token 等于丢仓；v1 只存端上，云端不落。
+
+## 后果
+
+- 正面：数据归用户（可 clone/导出/删仓）；云端只存配置，泄露面小；多端一致靠路径契约而非同步算法；`api.ai-bot.cc` 独立子域，不碰现有 `bitbot.ai-bot.cc` 与 `site/` 门禁。
+- 代价：非实时（轮询 15–30s，依赖 GitHub 可达性）；需要用户有 GitHub 账号并完成一次授权；大产物不能进仓；`prove_space_sync_layout` 需长期守住路径契约。
+
+## 验收（本轮已落 / 规划中）
+
+- 本轮：`node scripts/prove_space_sync_layout.js` 全绿（SSL-01..SSL-10）；`node scripts/prove_public_site.js` 仍绿；`scripts/gate.js` 已登记。
+- 规划中：P1 控制面 API + `api.ai-bot.cc` Tunnel 打通（`curl https://api.ai-bot.cc/healthz` 200）；P2 桌面 GitHub 向导（真机连一次私有仓）；P3 PWA 用 GitHub API 读同一仓库。
+
+## 需要用户提供 / 拍板（拿到即可开工 P1）
+
+1. **阿里云 ECS**：公网 IP（或告诉我无需直连、只用 Tunnel）、SSH 用户与登录方式（密钥/密码）、系统与架构（Ubuntu 22/24？x86_64/arm64）、是否已 ICP 备案（Tunnel 方案不阻塞，仅影响将来直连）。
+2. **Cloudflare**：是否允许在本机用现有 wrangler 登录态创建新 Tunnel（`cloudflared tunnel create`）或将 zone `ai-bot.cc` 的 DNS 编辑权限给我（需要 Zone:DNS Edit 的 API Token）；或者你自己在面板按设计文档 §3 建 `api.ai-bot.cc` 的 Tunnel 路由。
+3. **GitHub**：v1 用 fine-grained PAT 先跑通可以吗？（若要 GitHub App Device Flow，需要你注册一个 GitHub App 并提供 Client ID）
+4. 默认私有仓名用 `bitbot-space` 可以吗？

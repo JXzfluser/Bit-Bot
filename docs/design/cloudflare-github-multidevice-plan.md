@@ -1,0 +1,296 @@
+# Cloudflare + 阿里云控制面 + GitHub 数据面：多端落地方案 v1
+
+> 状态：**方案稿**（2026-12-20，第 231 轮；本轮落了路径契约模块与门禁，其余为规划）
+> 关联：[ADR 0018](../adr/0018-github-data-plane-cloudflare-control-plane.md)（决策）、[ADR 0017](../adr/0017-self-hosted-space-and-account.md)（修订对象）、[ADR 0015](../adr/0015-public-charter-site.md)（公开站与 `bitbot.ai-bot.cc` 边界）、[`runtime-server-deploy.md`](../runtime-server-deploy.md)
+> 口径：已有能力标证据（`文件:行号`）；仓库没有的写 **需要新增**。
+
+---
+
+## 0. 一页纸
+
+| # | 结论 | 证据 |
+|---|---|---|
+| 1 | **两个平面**：控制面（阿里云 ECS + Cloudflare Tunnel → `api.ai-bot.cc`）只放**账号/设备/配置**；数据面（用户的 GitHub 私有仓 `bitbot-space`）放**用户实际数据**（会话事件、快照、命令、产物、记忆）。 | ADR 0018 D1/D2；本轮 `hosts/shared/space_sync_layout.js` |
+| 2 | **git 不打架靠路径契约**，不靠纪律：每台设备写自己的 `events/<deviceId>.ndjson`（只追加），快照/收件箱命令/产物不可变（新版本换新文件名）；合并按 `(lamport, device_id, seq)` 全序。本轮已落纯模块 + 门禁。 | `space_sync_layout.js`；`prove_space_sync_layout.js` SSL-01..SSL-10 |
+| 3 | **Cloudflare 域名**：`www.ai-bot.cc`/`ai-bot.cc` = Pages 章程站（现状不动）；`bitbot.ai-bot.cc` = 现有 Tunnel → 本机（不动，ADR 0015 锁）；**新增 `api.ai-bot.cc`** = Tunnel → 阿里云控制面 `127.0.0.1:18770`；`app.ai-bot.cc` 留 P3。 | `site/wrangler.toml`、`scripts/deploy_public_site.sh`、ADR 0015 |
+| 4 | **GitHub 引导**：桌面首启第 1 步 + 设置→数据仓库；v1 粘贴 fine-grained PAT（只授 `bitbot-space` 仓 Contents rw、90 天），校验 = `/user` → 建仓（可选）→ 写探针 `space.json` → 读回；未连接 = 仅本机模式且不假装同步。 | §5；ADR 0018 D5 |
+| 5 | **需要用户给的**：阿里云 ECS（IP/SSH 用户/系统/备案）、Cloudflare zone DNS 编辑权限或自己点 Tunnel 路由、GitHub PAT/App 选择。详见 §8。 | 回复末尾清单 |
+
+---
+
+## 1. 现状核对（2026-12-20）
+
+| 项 | 现状 | 证据 |
+|---|---|---|
+| 公开站 | Pages 项目 `bitbot-charter`，只上传 `site/`；`ai-bot.cc`、`www.ai-bot.cc` 绑定在其上；`_headers` 里 CSP `script-src 'none'` | `site/wrangler.toml`、`site/_headers`、`scripts/deploy_public_site.sh` |
+| `bitbot.ai-bot.cc` | Tunnel 转发到用户自己启动的机器，`/m` 是已配对手机入口；ADR 0015 明文「不得改这条记录」 | ADR 0015 第 4 条；`site/index.html:117,144` |
+| 本机 cloudflared | 凭据 `~/.cloudflared/03519cac-f417-41d5-a9cc-4d28882fbffd.json` + `cert.pem`；无 `config.yml`；PATH 无 `cloudflared` 二进制（`scripts/cn_inbound_tunnel.sh` 按需找 `/tmp/cloudflared` 或 `tools/cloudflared`） | 本机 `ls ~/.cloudflared` |
+| wrangler | 本机已登录：`~/Library/Preferences/.wrangler/config`（account `d271dfd0cff1ca6344ef9414a4ff70ef`） | `scripts/deploy_public_site.sh` |
+| 运行时 | `hosts/shared/runtime_server.js`：`/rpc`、`/events`（SSE，`events.ticket` `bbt_` 一次性票）、`/healthz`、`/methods`（admin）；`authOf` 两角色 admin/device，`bbd_` 令牌只存 sha256 | `runtime_server.js:664, 3880-3960` |
+| 部署模板 | `deploy/README.md` 7 步：Node22+MoonBit、`bitbot` 用户、`/etc/bitbot/runtime.env`、systemd、Caddy（SSE `flush_interval -1`、日日志 discard、只连 `127.0.0.1:18768`）、`runtime_doctor.js`/`deploy_check.js`、`deploy_remote.sh` | `deploy/README.md` |
+| 数据根现状 | 本机 `data/`（会话、产物、凭据等混放）；`.env.local` 放本机 LLM key；`data/runtime/devices.json` 存设备令牌哈希 | `docs/architecture-and-local-data.md`、`hosts/shared/runtime_devices.js:14-15` |
+| 缺 | cloud 控制面服务、GitHub 同步客户端、GitHub 引导 UI、Tunnel→ECS 路由 | **需要新增** |
+
+---
+
+## 2. 目标架构
+
+```
+                         ┌────────────── Cloudflare ──────────────┐
+ 浏览器/手机 ──HTTPS──▶  │ www.ai-bot.cc / ai-bot.cc → Pages(site) │  （不动）
+                         │ bitbot.ai-bot.cc → Tunnel → 本机:18768  │  （不动，ADR 0015）
+                         │ api.ai-bot.cc    → Tunnel → 阿里云ECS   │  （新增）
+                         └────────────────────┬───────────────────┘
+                                              │ cloudflared(出站 7844)
+                                     ┌────────▼─────────┐
+                                     │ 阿里云 ECS        │
+                                     │ control_control  │──配置/空间/设备(git 哈希 token) 仅此
+                                     │ 127.0.0.1:18770  │   ✗ 对话正文  ✗ 产物  ✗ 记忆
+                                     └────────┬─────────┘
+                                              │ 只给凭据/绑定（repo=owner/bitbot-space）
+              ┌──────────────┬────────────────┼─────────────────┐
+              ▼              ▼                ▼                 ▼
+        桌面 Electron    手机 PWA         Web 薄壳          云端任务(可选)
+        git CLI pull/    GitHub REST     GitHub REST        git 镜像
+        commit/push      Git Data API    Git Data API
+              └──────────────┴────────────────┘
+                             │
+                    ┌────────▼─────────┐
+                    │ GitHub 私有仓     │  ← 用户实际数据唯一真相源
+                    │ <user>/bitbot-space │   sessions/events/*.ndjson
+                    └──────────────────┘
+```
+
+---
+
+## 3. 控制面（阿里云 ECS + Cloudflare Tunnel）
+
+### 3.1 服务与存储
+
+- 新模块 `hosts/shared/cloud_control_server.js`（Node 22，零原生依赖，监听 `127.0.0.1:18770`）。
+- 数据目录 `/opt/bitbot/control/`：
+  - `spaces.json`：`{ space_id, owner, repo, created_at, devices:[…] }`
+  - `config.json`：模型路由（`llm_router` 的池/规则只存非密钥部分）、通道开关、审批策略、定时任务清单（只存清单，不跑任务内容）
+  - `secrets.vault`：加密信封（AES-256-GCM，密钥来自 `/etc/bitbot/control.env` 的 `CONTROL_VAULT_KEY`）；LLM key、公众号密钥等
+  - `devices.json`：`bbd_` 令牌哈希（复用 `hosts/shared/runtime_devices.js` 的 `createDeviceStore`，不另写）
+- env：`/etc/bitbot/control.env`（0600）：`CONTROL_TOKEN`（admin，≥32B 随机，与 runtime 的 `BITBOT_RUNTIME_TOKEN` 不同）、`CONTROL_VAULT_KEY`、`CONTROL_PORT=18770`。
+- systemd：`scripts/bitbot-control.service.example`（需要新增，仿 `scripts/bitbot-runtime.service.example`）。
+
+### 3.2 API 首版（JSON，`Authorization: Bearer`）
+
+| 方法/路径 | 权限 | 说明 |
+|---|---|---|
+| `GET /healthz` | 匿名 | `{ ok, version, time }` |
+| `GET /v1/public-info` | 匿名 | `{ name, bootstrapped }`（登录页用） |
+| `POST /v1/space/bootstrap` | 绑定码 | 首次建 owner 成员（口令 scrypt） |
+| `POST /v1/space/login` | 匿名+限速 | 成员名+口令 → 设备令牌 `bbd_` |
+| `POST /v1/space/invite` / `POST /v1/space/redeem` | 已登录/凭码 | 加入码（TTL 10min、一次性） |
+| `POST /v1/space/bind-repo` | owner 设备 | 绑定 GitHub `owner/repo`（校验通过 GitHub API `GET /repos/...`） |
+| `GET /v1/config` | 设备 | 脱敏配置（凭据只回 `configured: true/false`） |
+| `POST /v1/config` | owner 设备 | P2 再开写（白名单字段） |
+| `GET /v1/space/status` | 设备 | 成员/设备列表（脱敏）、绑定仓库、最近同步存在性 |
+
+> 路径与 `/v1/*` 命名沿用 ADR 0008 的口径；控制面不提供 SSE 长连接（同步状态用轮询），故 Cloudflare 不需要 SSE 配置。
+
+### 3.3 Cloudflare Tunnel（在阿里云 ECS 上执行；出站 7844，无需开入站 80/443）
+
+```bash
+# 1) 装 cloudflared（阿里云 ECS，Ubuntu x86_64）
+curl -L https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64.deb -o /tmp/cloudflared.deb
+sudo dpkg -i /tmp/cloudflared.deb
+
+# 2) 登录（浏览器给一次链接，或直接给 API Token：CLOUDFLARE_API_TOKEN 需要 Account:Cloudflare Tunnel:Edit + Zone:DNS:Edit）
+cloudflared tunnel login            # 或 cloudflared tunnel create --token <隧道token>
+
+# 3) 建隧道 + 路由 DNS（api.ai-bot.cc → <tunnel>.cfargotunnel.com，proxied）
+cloudflared tunnel create bitbot-api
+cloudflared tunnel route dns bitbot-api api.ai-bot.cc
+
+# 4) /etc/cloudflared/config.yml
+#    tunnel: <tunnel-id>
+#    credentials-file: /root/.cloudflared/<tunnel-id>.json
+#    ingress:
+#      - hostname: api.ai-bot.cc
+#        service: http://127.0.0.1:18770
+#      - service: http_status:404
+
+# 5) 常驻
+sudo cloudflared service install
+sudo systemctl enable --now cloudflared
+curl -s https://api.ai-bot.cc/healthz
+```
+
+Cloudflare 面板/API 规则（一次性，记录到 `docs/runtime-server-deploy.md` 新增的小节）：
+
+| 规则 | 值 | 理由 |
+|---|---|---|
+| Cache Rule | `api.ai-bot.cc/*` → Bypass cache | API 绝不缓存 |
+| WAF Rate limit | `api.ai-bot.cc/v1/space/login`、`/v1/space/bootstrap`：60s 20 次/IP | 与 runtime_server `AUTH_FAIL_MAX` 口径一致（`runtime_server.js:3937-3960`） |
+| SSL/TLS | Full (strict)，Always Use HTTPS | 端到端 |
+| Speed | Rocket Loader 关 | 不处理 JSON |
+| Access | **不加** | 设备令牌就是门禁；Access 会挡非浏览器客户端 |
+
+> 若 ECS 在境内且将来改为直连（不走 Tunnel）：80/443 绑域名需 ICP 备案；`deploy/README.md` 的 Caddy 模板仍可用于直连模式。
+
+### 3.4 安全组与防火墙
+
+- ECS 安全组入站只留：22（限管理 IP）；不用开 80/443（Tunnel 模式）。
+- 控制面只绑 `127.0.0.1`；`cloudflared` 出站 443/7844。
+
+---
+
+## 4. 数据面（GitHub 私有仓 `bitbot-space`）
+
+### 4.1 仓库布局（与 `hosts/shared/space_sync_layout.js` 一一对应）
+
+```
+space.json                                         # @owner：{schema:1, name, space_id, repo, created_at}
+sessions/<sessionId>/
+  meta.json                                        # @owner：{title, created_at, updated_at}
+  events/<deviceId>.ndjson                         # device:<deviceId>：一行一事件，只追加
+  snapshots/000001.json                            # @compactor：不可变；000002 新文件
+  artifacts/<deviceId>/<artifactId>/<rev>.<ext>    # device:<deviceId>：不可变
+inbox/<targetDeviceId>/from-<fromDeviceId>-<n>.json # device:<from>：一次性命令
+```
+
+事件行：`{"event_id":"…","device_id":"dev-a","lamport":12,"seq":12,"type":"message","at":"ISO","payload":{…}}`
+命令行：`{"cmd_id":"…","from":"dev-a","to":"dev-b","kind":"send|approve|cancel","at":"ISO","body":{…}}`
+
+### 4.2 单写者矩阵（`writerOf` 的返回值）
+
+| 路径 | 唯一写者 | 可变性 | 说明 |
+|---|---|---|---|
+| `space.json` | `@owner` | 可改（owner 设备） | 建空间时写一次；改名走 owner 提交 |
+| `sessions/*/meta.json` | `@owner` | 可改 | 标题等 |
+| `sessions/*/events/<dev>.ndjson` | `device:<dev>` | 可追加 | 每设备独占 |
+| `sessions/*/snapshots/<epoch>.json` | `@compactor` | **不可变** | 新 epoch 新文件，旧文件保留 |
+| `inbox/<target>/from-<from>-<n>.json` | `device:<from>` | **不可变** | 命令一次性 |
+| `sessions/*/artifacts/<dev>/<aid>/<rev>.<ext>` | `device:<dev>` | **不可变** | 产物 |
+| 其它路径 | 无（`null`） | — | 不可写（`canWrite` 恒 false） |
+
+### 4.3 合并与快照
+
+- 读端：拉 `space.json` → 选会话 → 拉 `snapshots/` 最新 epoch → 拉其后所有 `events/*.ndjson` → `mergeEvents()` 去重全序 → 折叠状态。
+- 快照：`@compactor`（默认是 owner 设备；云端任务可选）在事件数 ≥ 50 或端启动时写 `snapshots/<epoch+1>.json`（`{ upto_lamport, state }`），旧片段保留到下一个 10 个 epoch 再归档（可选 `archive/`）。
+- 冲突：按契约不会出现同文件双写；若真发生（外部手改仓）→ 拉取时报「仓库被外部修改」，停写并提示，不自动覆盖。
+- 边界：`mergeEvents` 丢弃非法事件并计数（不是静默吞）。
+
+### 4.4 各端怎么读写 GitHub
+
+| 端 | 机制 | 说明 |
+|---|---|---|
+| 桌面 Electron | 本机 `git` CLI（`git clone/pull --rebase/commit/push` 到 `~/Library/Application Support/BitBot/space-repo/`），或 `simple-git` | 用户机器已有 git；仓库目录与 `data/` 分开 |
+| Web/PWA | GitHub REST **Git Data API**：`GET /repos/{o}/{r}/git/trees/{sha}?recursive=1` 读、`POST /git/trees` + `POST /git/commits` + `PATCH /git/refs/heads/main` 原子提交多文件 | 浏览器可直连 `api.github.com`（CORS 允许）；单次多文件 = 一个 commit，减少限流 |
+| 云端任务（可选） | 控制面持有用户的 sealed PAT 时在服务器建 bare mirror（`git clone --mirror`），任务本身仍须在控制面白名单内 | 默认不存 PAT；开此功能需用户显式勾选 |
+
+### 4.5 同步时序（桌面）
+
+```
+启动/切前台/每 15–30s 或收到控制面触发：
+  1) git fetch origin                    → 若无新 commit，结束
+  2) 有新 commit：git pull --rebase      → 按 §4.3 读取新事件 → mergeEvents → 更新 UI
+  3) 本地有用户动作：追加 events/<self>.ndjson（lamport = 本地 max+1）→ git add → commit（聚合）→ push
+  4) push 被拒（非快进）：pull --rebase 重试一次；再失败则显示「同步冲突：仓库被外部修改」
+  5) 顶部状态条始终显示：上次同步时间 / 正在同步 / 失败原因（不显示"已同步"除非 push 成功且无待发）
+```
+
+- 非实时：对端的新消息最迟在下一次轮询/触发可见（15–30s）；不承诺毫秒级。
+- 离线：本地读缓存，待发事件排队，上线后一次提交。
+- 代理：`git config --global http.proxy` 或环境 `HTTPS_PROXY`，引导页给出提示。
+
+### 4.6 限额与护栏
+
+- 仓库保持 < 1 GB、单文件 < 100 MB；超限产物改存 GitHub Release 资产（仓里放 URL + sha256）或 OSS。
+- 写前 `scanForSecrets()`：命中 `api_key/token/secret/password/authorization/cookie/private_key` 键名即拒绝提交并提示"凭据不随数据同步"。
+- README（首屏说明）：这是 BitBot 数据仓库，请勿手动编辑 `events/`；可在设置里断开（本地保留/删除）。
+
+---
+
+## 5. GitHub 引导（桌面首启 + 设置 → 数据仓库）
+
+### 5.1 状态机
+
+```
+unconfigured ──点「连接 GitHub」──▶ 引导页
+   ├─ A) 粘贴 fine-grained PAT（v1）──▶ 校验中 ──▶ connected
+   └─ B) GitHub App Device Flow（P2，推荐）──▶ 显示 8 位 user code ──▶ 用户在 github.com/login/device 输入 ──▶ 校验中 ──▶ connected
+校验中失败（401/403/无仓库/无权限/网络）──▶ failed(显示人话原因 + 重试 + 换一种方式)
+connected ──▶ 显示 @login、仓库 owner/bitbot-space、上次同步时间；按钮：「立即同步」「断开」「改仓库」
+```
+
+### 5.2 PAT 引导页逐字要点（三语，写 `hosts/desktop/i18n_dict.js`）
+
+1. 打开 GitHub → 右上头像 → **Settings** → **Developer settings** → **Fine-grained tokens** → **Generate new token**。
+2. Token name：`bitbot-space`；Expiration：`90 days`；Repository access：**Only select repositories** → 勾 `bitbot-space`（没有先新建私有仓）。
+3. Permissions → Repository permissions → **Contents: Read and write**（Metadata 自动只读）。
+4. 生成后复制 `github_pat_…` 粘贴到这里 → 「校验并连接」。
+5. 安全提示：令牌只保存在这台电脑的系统钥匙串；你可以随时在 GitHub 撤销。
+
+### 5.3 校验流程（`space.sync.connect`，需要新增）
+
+```
+1) GET https://api.github.com/user                         → { login }（失败：令牌无效/过期）
+2) GET /repos/<owner>/<repo>                              → 不存在 → 询问是否创建私有仓（POST /user/repos {name:"bitbot-space", private:true}）
+3) GET /repos/<owner>/<repo>/contents/space.json          → 不存在 → PUT 初始化 space.json（@owner）
+4) 读回 space.json 校验 validateSpaceManifest()            → 通过 → 写控制面 bind-repo（space_id ↔ repo）
+5) 显示 connected
+```
+
+- 所有错误分支都给**人话**（不回显 GitHub 错误码原文）；401→「令牌无效或已过期，请重新生成」；403→「令牌没有 Contents 读写权限」；404→「找不到仓库或没有权限」；网络超时→「连不上 GitHub，请检查网络或代理」。
+- 桌面端存 token：`safeStorage.encryptString` → 系统钥匙串；不写进 `data/` 仓库、不写进日志。PWA 存 `localStorage["bitbot.gh.token"]` 并提示风险。
+- 退出登录/断开：删本地 token + `space.bind` 解绑（不动 GitHub 仓库本身）。
+
+### 5.4 未连接 GitHub 时的诚实态
+
+- 桌面：显示「仅本机模式」徽标；多端相关入口（设备、邀请、同步状态）禁用并说明「多端同步需要先连接 GitHub 数据仓库」+「去连接」。
+- Web/PWA：登录后首屏引导连接（PAT 或扫码到桌面完成）；没有连接前只能看本机 demo 空态，不显示假对话。
+
+---
+
+## 6. 云服务器上放什么 / 不放什么
+
+| 类别 | 放云服务器（控制面） | 放 GitHub 私有仓 | 放端上 |
+|---|---|---|---|
+| 成员/口令哈希 | ✅ | ✗ | ✗ |
+| 设备令牌哈希 (`bbd_`) | ✅ | ✗ | 只存明文令牌（keychain/localStorage） |
+| GitHub 仓库绑定 `owner/repo` | ✅ | `space.json` 里也有 | ✅ 缓存 |
+| LLM key / 公众号密钥 / 通道 token | ✅ `secrets.vault` | **✗（门禁拦）** | ✗ |
+| 模型路由 / 审批规则 / 定时任务清单 | ✅ | ✗ | 缓存 |
+| 会话事件 / 快照 / 产物 / 记忆 | **✗** | ✅ | 缓存 |
+| GitHub PAT / App token | 默认 ✗（仅用户显式勾选云任务时 sealed 存） | ✗ | ✅ keychain |
+
+---
+
+## 7. 分期与验收
+
+| 阶段 | 内容 | 验收 | 文件 |
+|---|---|---|---|
+| **P0（本轮已做一半）** | 路径契约纯模块 + 门禁 + ADR/方案 | `prove_space_sync_layout` 全绿；`prove_public_site` 仍绿；`gate.js` 登记 | `hosts/shared/space_sync_layout.js`（本轮新）、`scripts/prove_space_sync_layout.js`（本轮新）、ADR 0018、本文件 |
+| **P1** 控制面最小闭环 | `cloud_control_server.js`（`/healthz`、`/v1/public-info`、`/v1/space/login`、`/v1/config` 只读、`/v1/space/status`）+ `control.env` + systemd 模板 + ECS 上 `cloudflared tunnel` → `api.ai-bot.cc` | `curl https://api.ai-bot.cc/healthz` 200 JSON；错误口令 401、20 次/分 → 429；ECS 安全组无 80/443 入站；`runtime_server.js` 行数不变 | `hosts/shared/cloud_control_server.js`、`scripts/bitbot-control.service.example`、`scripts/prove_cloud_control.js`、`docs/runtime-server-deploy.md` |
+| **P2** GitHub 同步与引导 | `space_sync_client.js`（git CLI 封装 + `mergeEvents` + 快照）+ `space.sync.connect`（PAT 校验/建仓/初始化）+ 桌面向导第 1 步 + 设置→数据仓库 + 同步状态条 | 桌面真机：连接一个私有仓 → `space.json` 与 `events/dev-x.ndjson` 上仓 → 第二台设备 pull 后看到同一会话；断开后回到仅本机模式；token 不出现在 `data/` 与 git 仓 | `hosts/shared/space_sync_client.js`、`hosts/desktop/ipc/space_sync.js`、`features/`（向导）、`i18n_dict.js`、`prove_space_sync_client.js` |
+| **P3** Web/PWA 与 Cloudflare | PWA 登录（`api.ai-bot.cc`）+ GitHub REST Git Data API 读写 + `app.ai-bot.cc` Pages（可选）+ 控制面触发通知（可选） | 手机打开 Web 入口，用同一 GitHub 仓库看到桌面刚发的消息（≤30s） | `hosts/web/*`、`site/`（如动 `prove_public_site` 另开 ADR） |
+| **P4** 增强 | GitHub App Device Flow 替换 PAT；端到端加密可选（口令派生密钥）；云任务开 sealed PAT；多成员邀请 | 按需 | — |
+
+---
+
+## 8. 需要用户提供 / 拍板（开工 P1/P2 前）
+
+1. **阿里云 ECS**：公网 IP（若只走 Tunnel 可不用公网入站，但 SSH 需要）、SSH 用户 + 登录方式（密钥/密码）、系统版本与 CPU 架构（如 Ubuntu 24.04 x86_64）、是否已 ICP 备案（仅影响将来直连，不阻塞 Tunnel）。
+2. **Cloudflare**：方案 A：你在本机已登录 wrangler 的基础上，授权我创建新 Tunnel（需要 Zone:DNS Edit + Account:Tunnel Edit 的 API Token）；方案 B：你在面板按 §3.3 自己建 `api.ai-bot.cc` 的 Tunnel 路由，把 tunnel token 放 `/etc/bitbot/cloudflare.env` 即可。
+3. **GitHub**：v1 用 fine-grained PAT 先跑通（零注册），还是直接上 GitHub App（需要你建 App 给 Client ID）？默认仓名 `bitbot-space` 可以吗？
+4. 隐私口径确认：用户实际数据默认**明文**放用户私有仓（GitHub 可见；换取"GitHub 网页能看历史/可 clone"）；如需端到端加密放 P4。
+
+---
+
+## 9. 风险与止损
+
+| 风险 | 信号 | 止损 |
+|---|---|---|
+| PAT 泄露 | 仓库出现非本机 commit | 引导页给撤销路径；PAT 90 天过期；P4 换 GitHub App 短期令牌 |
+| GitHub 不可达 | fetch 超时 | 显示「上次同步时间 + 失败原因」，离线可读；提示配代理；不阻塞本机模式 |
+| 同步冲突（外部手改仓） | pull 时同路径改动 | 停写并提示「仓库被外部修改」，不自动覆盖 |
+| 大文件撑爆仓 | 单文件 >100MB | 同步客户端拦截并提示改存 Release 资产 |
+| Cloudflare 限速/缓存误伤 API | 429/缓存命中 | Cache bypass 规则 + WAF 限速只打认证路径 |
+| 控制面被爆破 | 429 日志 | 与 runtime 同口径限速；强口令；Tunnel 不暴露源站 |
+| 误改 `bitbot.ai-bot.cc` | `prove_public_site` 红 | 部署脚本继续拒绝该域名；新子域单独走 `api.ai-bot.cc` |
+| 红线 | AH-05 / sendSync | 控制面独立模块；不碰 `runtime_server.js` / `preload.js` 的既有计数 |

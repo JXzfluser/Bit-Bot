@@ -1,6 +1,6 @@
 # ADR 0017 — 自托管空间：账号、多端与数据归属
 
-- 状态：**Proposed**（2026-12-20 拟定，待签）
+- 状态：**Proposed → Amended by ADR 0018**（2026-12-20：D4「GitHub 不做对话内容同步」被 [ADR 0018](0018-github-data-plane-cloudflare-control-plane.md) 取代；D1/D2/D5 仍有效，D3 单写者改为 Git 文件级单写者）
 - 日期：2026-12-20
 - 关联：ADR 0014（跨端定调：一个客户端核心，内核自持 loop，云只转发）、ADR 0008（远端回合鉴权与沙箱）、`docs/runtime-server-deploy.md`、`deploy/README.md`、`docs/design/account-and-multidevice-plan.md`（落地方案与分期）、`docs/design/p1-task-axis-and-mobile-command.md`（"不做 Hosted Server"口径）
 - 修订对象：ADR 0014 第 38/58/67/90 行中「不引入 SaaS 账号体系（账号 = 设备密钥对）」与「不做 Hosted Server」两句，**限定范围**放宽；其余决策不变

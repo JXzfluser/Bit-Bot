@@ -8435,3 +8435,51 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 1. 需求台 #57：「正在看进度…」长期 loading（该单来自 GitHub Issues）—— 需查进度接口是否超时/失败无兜底文案（诚实错误态）。
 2. 聊天首屏残留一条未完成的 pending turn（绿头像 B + typing 点 + 排队条「继续做下一步 1/1」跨 reload 仍在）—— 怀疑挂起的生成 turn 重启后未收口，下一轮查重启时 pending/queued 的恢复或失败收口。
 3. 重置边界拍板（relay/pairing/approval-rules/devices/vault）、英文占位截断、切片 B2/C、模型 Phase 1 续、A25 Phase 1、驾驶舱 Phase 1b、内联 `<svg>` 迁 `__arkIcon`、三语化、「＋」菜单键盘导航、AH-05 既有红、`prove_gp96_progress` 缺密钥红。
+
+## 第 231 轮（2026-12-20）Cloudflare + 阿里云控制面 + GitHub 数据面（多端）规划：ADR 0018 + 路径契约纯模块 `space_sync_layout` + 门禁
+
+### 起点（用户新指令，10:0x）
+用户已有 Cloudflare 域名 `https://www.ai-bot.cc/` 与 `https://bitbot.ai-bot.cc/`，要求：域名上 Cloudflare 规划好；**配置数据放云服务器，用户实际数据多端同步走 GitHub，并引导用户配置 GitHub**；需要阿里云服务器信息时会告知。这推翻了 ADR 0017 D4（GitHub 不做对话同步），需要新 ADR + 落地方案 + 可机检的路径契约。
+
+### 1) 盘点未完成
+- 第 229 轮 backlog 候选（需求台 #57 长期 loading、聊天首屏残留 pending turn、切片 B2/C、模型 Phase 1 续等）均未动；第 230 轮（`c679d9ca` 个人实验模式·会话凭据导入）已由并行轮次提交，日志未记，本轮不重复。
+- 上一轮（2dae5082）已交 ADR 0017（自托管空间，D4 = GitHub 不做同步）与 `docs/design/account-and-multidevice-plan.md`；本轮按其"待拍板"收到用户答复并改向。
+
+### 2) 需求评审（产品经理视角；候选按 用户价值 / 证据强度 / 实现成本 / 风险 / 可验证性 排）
+| 候选 | 用户价值 | 证据强度 | 成本 | 风险 | 可验证性 | 取舍 |
+| --- | --- | --- | --- | --- | --- | --- |
+| A 两平面架构决策 + Cloudflare 域名/Tunnel 规划 + GitHub 引导设计（ADR 0018 + 设计文档，修订 0017 D4） | 极高（用户直接指令；决定多端与数据归属） | 强：ADR 0015 已锁 `ai-bot.cc`/`www.ai-bot.cc` Pages 与 `bitbot.ai-bot.cc` 本机 Tunnel；本机有 `~/.cloudflared/03519….json`、wrangler 登录态；`deploy/README.md` 7 步可借 | 低（文档） | 低（不动 site/ 与既有 DNS 记录；新子域 `api.ai-bot.cc` 独立） | 高（文档锚点可断言；`prove_public_site` 仍绿） | **本轮做** |
+| B GitHub 数据面路径契约纯模块（文件级单写者 + 不可变文件 + 全序合并 + 秘密护栏）+ `prove_space_sync_layout` 门禁 + gate 登记 | 高（回答"git 上为什么不打架"，后续 sync 客户端唯一真源） | 强：ADR 0017 D4 六条顾虑需结构性解法；`event_log.js` 已有 seq/幂等思想 | 低（纯函数，不联网不写盘） | 低（不接线 runtime，不碰 AH-05） | 高（61 断言） | **本轮做** |
+| C 直接落控制面服务 `cloud_control_server.js` / GitHub 向导 UI | 高 | 中（无 ECS/Cloudflare 授权，无法真机验收） | 高 | 中（需要 tunnel token/ECS 信息，未拿到） | 低（只能单测，无法端到端） | 后置 P1/P2，等用户提供 §8 清单 |
+
+验收标准（A+B）：
+- A：`docs/adr/0018-...md` 状态 Accepted、含 `api.ai-bot.cc`/`bitbot.ai-bot.cc`/`cloudflared`/fine-grained 引导；`docs/design/cloudflare-github-multidevice-plan.md` 含控制面/数据面划分、Cloudflare Tunnel 操作、GitHub 引导状态机、用户需提供清单；ADR 0017 标注 `Amended by ADR 0018`；`docs/README.md` 登记；`prove_public_site.js` 仍 31/0。
+- B：`hosts/shared/space_sync_layout.js` 纯模块（不碰 fs/网络/Electron）；`prove_space_sync_layout.js` 全绿；`gate.js` 登记 `prove_space_sync_layout`。
+
+### 3) 执行
+1. `docs/adr/0018-github-data-plane-cloudflare-control-plane.md`（新，Accepted）：D1 两平面（控制面=账号/设备/配置，数据面=用户 GitHub 私有仓）；D2 控制面 `127.0.0.1:18770` 走 Tunnel → `api.ai-bot.cc`；D3 域名表（`www/apex` Pages 不动、`bitbot.ai-bot.cc` 本机 Tunnel 不动、新增 `api.ai-bot.cc`、`app.ai-bot.cc` 留 P3）+ Cache bypass/WAF 限速/SSL strict/不加 Access；D4 路径级单写者不冲突机制（对照 0017 六条顾虑逐条回答）；D5 GitHub 引导（v1 fine-grained PAT → 校验/建仓/探针 → 存 keychain；P2 GitHub App Device Flow；未连接=仅本机模式且不假装同步）；D6 红线（site 门禁、AH-05、`prove_public_site` 不动）。
+2. `docs/design/cloudflare-github-multidevice-plan.md`（新）：现状核对（含本机 cloudflared 凭据、wrangler 登录、account id 证据）、目标架构图、控制面 API 表、ECS 上 `cloudflared tunnel` 命令、数据面布局/单写者矩阵/合并快照/各端读写机制（桌面 git CLI、PWA Git Data API、云任务 mirror）、同步时序（15–30s 轮询 + 状态条诚实）、限额护栏、PAT 引导逐字要点、放/不放云服务器对照表、P0–P4 分期验收、用户需提供清单、风险止损。
+3. `docs/adr/0017-self-hosted-space-and-account.md`：状态改为 `Proposed → Amended by ADR 0018`（D4 被取代；D1/D2/D5 有效；D3 改为 Git 文件级单写者）。
+4. `docs/README.md`：ADR 索引加 0018，0017 标 Amended by 0018。
+5. `hosts/shared/space_sync_layout.js`（新，纯模块）：`SPACE_SCHEMA`/`GITHUB_REPO_DEFAULT_NAME="bitbot-space"`/`OWNER="@owner"`/`COMPACTOR="@compactor"`；路径构造 `spaceFile/sessionMeta/eventsSegment/snapshot/inboxCommand/artifact`（id 白名单 `[a-z0-9][a-z0-9_-]{0,63}` 防穿越）；`writerOf/isImmutable/canWrite`（路径级单写者：事件片段=该设备只追加；快照/命令/产物不可变，exists=true 不可写；space.json/meta 仅 @owner；未知路径不可写）；`mergeEvents`（event_id 去重，重复取规范 JSON 字典序较小者，与输入顺序无关；全序 lamport→device_id→seq→event_id；丢弃非法并计数）；`scanForSecrets`（键名 `api_key/token/secret/password/authorization/cookie/private_key` 命中即报，安全键 `max_tokens/session_id/title` 不误报）；`validateSpaceManifest`（schema/name/space_id/repo/created_at）。
+6. `scripts/prove_space_sync_layout.js`（新，61 断言 SSL-01..SSL-10）+ `scripts/gate.js` 登记 `prove_space_sync_layout`。
+7. 真问题修复：首版 `mergeEvents` 重复 event_id「先到先得」导致乱序输入结果不确定（SSL-06 红）→ 改为取规范 JSON 字典序较小者，补断言"胜者与输入顺序无关"，复跑 61/0。
+
+### 验证结果
+| 检查 | 结果 |
+| --- | --- |
+| `node scripts/prove_space_sync_layout.js` | 61 pass / 0 fail（SSL-01 路径构造与非法输入 15；SSL-02 单写者 7；SSL-03 不可变 6；SSL-04 属主 3；SSL-05 收件箱 4；SSL-06 合并 7；SSL-07 秘密护栏 5；SSL-08 清单 4；SSL-09 纯模块 2；SSL-10 文档锚点 8） |
+| `node scripts/gate.js prove_space_sync_layout` | 已登记、可被窄门点名（同一脚本 61/0） |
+| `node scripts/prove_public_site.js` | PASS=31 FAIL=0（ADR 0015 / `site/` 边界未受本轮影响） |
+| `node scripts/harness_audit.js` | PASS=47 FAIL=0 |
+| `node scripts/check_harness.js` | PASS=128 FAIL=0 |
+
+### 产物路径
+`docs/adr/0018-github-data-plane-cloudflare-control-plane.md`、`docs/design/cloudflare-github-multidevice-plan.md`、`docs/adr/0017-self-hosted-space-and-account.md`（状态行）、`docs/README.md`、`hosts/shared/space_sync_layout.js`、`scripts/prove_space_sync_layout.js`、`scripts/gate.js`、本日志、`auto-iterate-backlog.md`。未 stage：`data/**`、`site/**`、`scripts/check_harness.js`、`scripts/north_star.js`、`scripts/review_preview.js`、`harness/reports/2026-12-19-first-run-ui-contract.json`、`.agents/`、`.ma-probe-*`。
+
+### 未完成项 / 下一轮建议
+1. **等用户提供（P1 前置）**：① 阿里云 ECS 公网 IP/SSH 用户+登录方式/系统架构/是否备案；② Cloudflare 权限（Zone DNS Edit + Account Tunnel Edit 的 API Token，或用户自己在面板建 `api.ai-bot.cc` Tunnel 路由）；③ GitHub 选 fine-grained PAT（v1）还是 GitHub App（Client ID）；④ 默认仓名 `bitbot-space` 确认。
+2. **P1 控制面最小闭环**：`hosts/shared/cloud_control_server.js`（`/healthz`、`/v1/public-info`、`/v1/space/login`、`/v1/config` 只读、`/v1/space/status`，`127.0.0.1:18770`，复用 `runtime_devices.js` 设备令牌）+ `scripts/bitbot-control.service.example` + `scripts/prove_cloud_control.js`；随后 ECS 上 `cloudflared tunnel create bitbot-api` → `api.ai-bot.cc`。
+3. **P2 GitHub 同步与引导**：`hosts/shared/space_sync_client.js`（git CLI + `mergeEvents` + `scanForSecrets` 写前拦 + 快照）+ `space.sync.connect`（`/user` → `/repos` → 建私有仓/初始化 `space.json` → 读回）+ 桌面首启向导第 1 步 + 设置→数据仓库 + 同步状态条（按 botark-design，先读 SKILL.md）。
+4. **P3**：PWA 登录（`api.ai-bot.cc`）+ GitHub REST Git Data API 读写 + 可选 `app.ai-bot.cc`（若动 `site/` 文案或 `bitbot.ai-bot.cc` 记录须另开 ADR 改 ADR 0015 与 `prove_public_site`）。
+5. 原 backlog 仍挂着：需求台 #57 长期 loading、聊天首屏残留 pending turn、切片 B2/C、模型 Phase 1 续、A25 Phase 1、驾驶舱 Phase 1b、内联 `<svg>` 迁 `__arkIcon`、三语化、「＋」菜单键盘导航、AH-05 既有红、`prove_gp96_progress` 缺密钥红。
