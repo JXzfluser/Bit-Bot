@@ -5,7 +5,12 @@
  * 备用顺序；回退链 = 当前主选 → 规则内已登录模型（按顺序）→ 其余已登录模型兜底。
  * 跨家回退的执行仍在 Host FFI（llmFallbackConfigs），本模块只持久化用户的优先意图。
  *
- * 页面三段：当前使用 / 账号与密钥 / 模型池与优先规则。
+ * 第 257 轮：从 8 张平铺卡收敛成 3 个页签（接入 / 选用 / 共享）——
+ *   接入：账号与额度（含「当前使用」+ 测试当前模型）/ 模型与凭证 / 本机已登录账号 / 实验功能（折叠）
+ *   选用：模型池与优先规则（三档优先链）
+ *   共享：标准协议出口 + 账号会话 + 共享给本机 Coding Agent（并入本机 Agent 探测一行状态）
+ * 「当前使用」不再单独占卡（与账号额度读的是同一个当前）；「本地 Coding Agent 外援引擎」
+ * 不再单独占卡（与共享区四张接入卡讲的是同一批 CLI）。
  * 只经 window.__bbModelCenter 与 app_main.js 通信，不直接碰内部闭包。
  */
 (function () {
@@ -15,6 +20,8 @@
   let renderSeq = 0;
   let R = null;            // llmRouter 回显：{ routing, pool, profiles, active }
   let profile = "default";
+  let tab = "connect";     // 页签：connect 接入 / use 选用 / share 共享
+  const TABS = ["connect", "use", "share"];
 
   function T(key, vars) {
     if (C && typeof C.t === "function") return C.t(key, vars);
@@ -50,18 +57,6 @@
     h.appendChild(box);
     if (right) h.appendChild(right);
     return h;
-  }
-
-  function activeCurrent() {
-    const a = (R && R.active) || ((C && C.catalog && C.catalog.active) || {});
-    if (!a.provider_id) return T("modelNone");
-    const model = String(a.model || "").trim();
-    return String(a.label || a.provider_id) + (model ? " · " + model : "");
-  }
-
-  function signedCurrent() {
-    const a = (R && R.active) || ((C && C.catalog && C.catalog.active) || {});
-    return Boolean(a.key_configured || a.active || a.provider_id);
   }
 
   /* ===== 模型池 / 规则数据 ============================================== */
@@ -134,11 +129,13 @@
     return (cat.providers || []).find((p) => String(p.id).toLowerCase() === String(id).toLowerCase());
   }
 
-  /* ===== 第 1 段：当前使用 ============================================ */
+  /* ===== 第 1 页「接入」：账号与额度（含「当前使用」） =================
+   *
+   * 第 257 轮：原「当前使用」卡并入本卡。当前生效模型、登录态、额度与「测试当前
+   * 模型」在同一块里给全，不再让用户在两块卡里读同一个「当前」。 */
 
-  function buildCurrent() {
-    const root = el("section", "mc-card mc-current");
-    const test = btn(T("mcTestCurrent"), "mc-btn-quiet", async function () {
+  function buildTestCurrentBtn() {
+    const test = btn(T("mcTestCurrent"), "mc-btn-quiet mc-current-test", async function () {
       test.disabled = true;
       if (C && typeof C.status === "function") C.status("route", T("mcTesting"), "info");
       try {
@@ -152,31 +149,18 @@
         test.disabled = false;
       }
     });
-    root.appendChild(secHead(T("mcCurrentTitle"), T("mcCurrentSub"), test));
-
-    const hero = el("div", "mc-acct-hero");
-    const mark = el("span", "mc-acct-mark", "M");
-    mark.setAttribute("aria-hidden", "true");
-    hero.appendChild(mark);
-    const idbox = el("div", "mc-acct-id");
-    const nameLine = el("div", "mc-acct-name");
-    nameLine.appendChild(document.createTextNode(activeCurrent()));
-    nameLine.appendChild(pill(signedCurrent() ? T("mcAccountSignedIn") : T("mcAccountSignedOut"), signedCurrent() ? "online" : ""));
-    idbox.appendChild(nameLine);
-    idbox.appendChild(el("div", "mc-acct-hint", T("mcCurrentHint")));
-    hero.appendChild(idbox);
-    root.appendChild(hero);
-    root.appendChild(el("div", "mc-note", T("mcCurrentFallback")));
-    return root;
+    return test;
   }
-
-  /* ===== 第 2 段：账号与密钥 ========================================== */
 
   function buildAccount() {
     const root = el("section", "mc-card mc-account");
+    const acts = el("div", "mc-head-acts");
+    acts.appendChild(buildTestCurrentBtn());
     const refresh = btn(T("mcAccountRefresh"), "mc-btn-quiet mc-account-refresh", function () { refreshQuota(); });
-    root.appendChild(secHead(T("mcAccountTitle"), T("mcAccountSubtitle"), refresh));
+    acts.appendChild(refresh);
+    root.appendChild(secHead(T("mcAccountTitle"), T("mcAccountSubtitle"), acts));
     root.appendChild(el("div", "mc-account-body"));
+    root.appendChild(el("div", "mc-note", T("mcCurrentFallback") + " · " + T("mcCurrentHint")));
     return root;
   }
 
@@ -231,25 +215,27 @@
   let LS = null;
   let lsBusy = false;
 
-  /* ===== 第 2c 段：本地 Coding Agent 外援引擎（第 224 轮，Phase 0，只读） =====
+  /* ===== 本机 Coding Agent 探测（第 224 轮只读探测；第 257 轮并入共享区一行状态） =====
    *
    * 只探测本机已安装的命令行 Coding Agent（Claude Code / Pi / Codex / OpenCode），
-   * 回路径 / 版本 / 状态；不读取登录凭据、不在这里执行任务。新建 Bot 时选引擎留到 Phase 1。 */
+   * 回路径 / 版本 / 状态；不读取登录凭据、不在这里执行任务。
+   * 第 257 轮起不再单独占一张卡：它和「共享给本机 Coding Agent」说的是同一批 CLI，
+   * 收成一行只读状态条挂在四张接入卡上方，重新检测按钮也挪到这行。 */
   const LA_NAME = { claude: "laNameClaude", pi: "laNamePi", codex: "laNameCodex", opencode: "laNameOpencode" };
-  const LA_HINT = { claude: "laHintClaude", pi: "laHintPi", codex: "laHintCodex", opencode: "laHintOpencode" };
   const LA_STATE = { ready: "laReady", not_found: "laNotFound", unavailable: "laUnavailable" };
   const LA_TONE = { ready: "online", not_found: "muted", unavailable: "warn" };
   let LA = null;
 
   function buildLocalAgents() {
-    const root = el("section", "mc-card mc-agents");
-    const scan = btn("", "mc-btn-quiet mc-agents-scan", function () { loadLocalAgents(renderSeq); });
+    const bar = el("div", "mc-agents-bar");
+    bar.title = T("laNote");
+    bar.appendChild(el("div", "mc-agents-body", T("laScanning")));
+    const scan = btn("", "mc-btn mc-btn-quiet mc-agents-scan", function () { loadLocalAgents(renderSeq); });
     scan.innerHTML = lsIcon("refresh");
     scan.title = T("laRefresh");
     scan.setAttribute("aria-label", T("laRefresh"));
-    root.appendChild(secHead(T("laTitle"), T("laSub"), scan));
-    root.appendChild(el("div", "mc-local-body mc-agents-body", T("laScanning")));
-    return root;
+    bar.appendChild(scan);
+    return bar;
   }
 
   async function loadLocalAgents(seq) {
@@ -269,36 +255,24 @@
     paintLocalAgents();
   }
 
-  function localAgentRow(a) {
-    const row = el("div", "mc-local-row mc-agent-row");
-    row.dataset.agent = a.id || "";
-    row.dataset.state = a.status || "";
-    const ic = el("span", "mc-local-ic");
-    ic.setAttribute("aria-hidden", "true");
-    ic.innerHTML = lsIcon("code");
-    row.appendChild(ic);
-    const main = el("div", "mc-local-main");
-    const head = el("div", "mc-local-head");
-    head.appendChild(el("span", "mc-local-name", T(LA_NAME[a.id] || "laTitle")));
-    head.appendChild(pill(T(LA_STATE[a.status] || "laNotFound"), LA_TONE[a.status] || "muted"));
-    main.appendChild(head);
-    if (a.version) main.appendChild(el("div", "mc-local-meta", T("laVersion", { v: a.version })));
-    main.appendChild(el("div", "mc-local-hint", T(LA_HINT[a.id] || "laHint")));
-    row.appendChild(main);
-    return row;
-  }
-
   function paintLocalAgents() {
     const body = document.querySelector("#model-body .mc-agents-body");
     if (!body) return;
     body.innerHTML = "";
     if (!LA) { body.appendChild(el("div", "mc-empty", T("laScanning"))); return; }
     if (!LA.ok) { body.appendChild(el("div", "mc-empty", T("laError"))); return; }
-    const list = el("div", "mc-local-list");
-    for (const a of LA.agents) list.appendChild(localAgentRow(a));
-    if (!LA.agents.length) list.appendChild(el("div", "mc-empty", T("laNotFound")));
-    body.appendChild(list);
-    body.appendChild(el("div", "mc-note", T("laNote")));
+    if (!LA.agents.length) { body.appendChild(el("div", "mc-empty", T("laNotFound"))); return; }
+    const strip = el("div", "mc-agents-strip");
+    for (const a of LA.agents) {
+      const chip = el("span", "mc-agent-chip");
+      chip.dataset.agent = a.id || "";
+      chip.dataset.state = a.status || "";
+      chip.appendChild(el("span", "mc-agent-chip-name", T(LA_NAME[a.id] || "laTitle")));
+      const txt = a.status === "ready" && a.version ? T("laVersion", { v: a.version }) : T(LA_STATE[a.status] || "laNotFound");
+      chip.appendChild(pill(txt, LA_TONE[a.status] || "muted"));
+      strip.appendChild(chip);
+    }
+    body.appendChild(strip);
   }
 
   function lsIcon(name) {
@@ -536,6 +510,8 @@
     head.appendChild(el("div", "mc-gw-subtitle", T("mcAgentShareTitle")));
     body.appendChild(head);
     body.appendChild(el("div", "mc-gw-note", T("mcAgentShareSub")));
+    body.appendChild(buildLocalAgents());
+    paintLocalAgents();
     if (!GP) {
       body.appendChild(el("div", "mc-empty", T("mcAgentShareNotRunning")));
       return;
@@ -787,10 +763,25 @@
   const expDraft = { label: "", base_url: "", model: "", token: "" };
 
   function buildExperimental() {
-    const root = el("section", "mc-card mc-exp");
-    root.appendChild(secHead(T("mcExpTitle"), T("mcExpSub"), null));
+    const root = el("section", "mc-card mc-exp mc-exp-card");
     root.appendChild(el("div", "mc-exp-body", T("mcExpLoading")));
     return root;
+  }
+
+  /* 第 257 轮：实验模式默认收起在「接入」页底部，标题与风险说明就在折叠头上；
+     展开后才看到开关、表单与已导入会话，普通配置流程不再被它打断。 */
+  function buildExperimentalFold() {
+    const fold = el("details", "mc-exp-fold");
+    const sum = el("summary", "mc-exp-sum");
+    const titles = el("div", "mc-exp-sum-titles");
+    titles.appendChild(el("span", "mc-exp-sum-title", T("mcExpTitle")));
+    titles.appendChild(el("span", "mc-exp-sum-sub", T("mcExpSub")));
+    sum.appendChild(titles);
+    sum.appendChild(el("span", "mc-exp-mark", ""));
+    sum.lastChild.setAttribute("aria-hidden", "true");
+    fold.appendChild(sum);
+    fold.appendChild(buildExperimental());
+    return fold;
   }
 
   async function loadExperimental(seq) {
@@ -1048,12 +1039,7 @@
       } else if (!e.signed_in) {
         const go = btn(T("mcAccountLogin"), "mc-btn-primary", function () {
           const p = providerById(e.provider_id);
-          if (!p) return;
-          const card = document.querySelector('#model-body .ms-card[data-provider-id="' + String(p.id || "").replace(/"/g, "") + '"]');
-          if (!card) return;
-          card.scrollIntoView({ block: "center", behavior: "smooth" });
-          const input = card.querySelector(".ms-key");
-          if (input) input.focus();
+          focusProviderKey(p ? p.id : e.provider_id);
         });
         acts.appendChild(go);
       } else {
@@ -1205,11 +1191,7 @@
     row.appendChild(miniEl);
     if (!it.signed_in && q.status !== "requires_login") {
       const go = btn(T("mcAccountLogin"), "mc-btn-primary mc-acct-login", function () {
-        const card = document.querySelector('#model-body .ms-card[data-provider-id="' + String(it.provider_id || "").replace(/"/g, "") + '"]');
-        if (!card) return;
-        card.scrollIntoView({ block: "center", behavior: "smooth" });
-        const input = card.querySelector(".ms-key");
-        if (input) input.focus();
+        focusProviderKey(it.provider_id);
       });
       go.title = T("mcAccountLoginHint");
       row.appendChild(go);
@@ -1271,6 +1253,41 @@
     if (C && typeof C.status === "function") C.status("account", qErr ? T("mcAccountRefreshFail") : T("mcAccountRefreshed"), qErr ? "err" : "ok");
   }
 
+  /* 池子里「登录 / 设为当前」在同一页签内找不到密钥行时，先切到「接入」页再滚动聚焦；
+     第 257 轮三页签后，密钥行只在「接入」页。 */
+  function focusProviderKey(providerId) {
+    const id = String(providerId || "").replace(/"/g, "");
+    if (!id) return;
+    if (tab !== "connect") {
+      tab = "connect";
+      render(C);
+    }
+    const card = document.querySelector('#model-body .ms-card[data-provider-id="' + id + '"]');
+    if (!card) return;
+    card.scrollIntoView({ block: "center", behavior: "smooth" });
+    const input = card.querySelector(".ms-key");
+    if (input) input.focus();
+  }
+
+  function buildTabs() {
+    const bar = el("div", "mc-tabs");
+    bar.setAttribute("role", "tablist");
+    bar.setAttribute("aria-label", T("mcTabsAria"));
+    for (const id of TABS) {
+      const key = "mcTab" + id.charAt(0).toUpperCase() + id.slice(1);
+      const b = btn(T(key), "mc-tab" + (id === tab ? " is-on" : ""), function () {
+        if (tab === id) return;
+        tab = id;
+        render(C);
+      });
+      b.dataset.tab = id;
+      b.setAttribute("role", "tab");
+      b.setAttribute("aria-selected", id === tab ? "true" : "false");
+      bar.appendChild(b);
+    }
+    return bar;
+  }
+
   function render(ctx) {
     C = ctx || C;
     const body = document.getElementById("model-body");
@@ -1279,24 +1296,32 @@
     body.innerHTML = "";
     body.classList.add("mc-root");
 
-    body.appendChild(buildCurrent());
-    body.appendChild(buildAccount());
-    body.appendChild(buildLocalSources());
-    body.appendChild(buildLocalAgents());
-    body.appendChild(buildCredentials());
-    const pool = buildPool();
-    body.appendChild(pool.root);
-    body.appendChild(buildGateway());
-    body.appendChild(buildExperimental());
+    body.appendChild(buildTabs());
+    const pane = el("div", "mc-pane");
+    pane.dataset.tab = tab;
 
-    paintAccount();
-    if (!qBusy && (!Q || Date.now() - qAt > 20000)) refreshQuota();
-    loadLocalSources(seq);
-    loadLocalAgents(seq);
-    loadRouter(seq);
-    loadGateway(seq);
-    loadAccounts(false);
-    loadExperimental(seq);
+    if (tab === "connect") {
+      pane.appendChild(buildAccount());
+      pane.appendChild(buildCredentials());
+      pane.appendChild(buildLocalSources());
+      pane.appendChild(buildExperimentalFold());
+      body.appendChild(pane);
+      paintAccount();
+      if (!qBusy && (!Q || Date.now() - qAt > 20000)) refreshQuota();
+      loadLocalSources(seq);
+      loadExperimental(seq);
+    } else if (tab === "use") {
+      const pool = buildPool();
+      pane.appendChild(pool.root);
+      body.appendChild(pane);
+      loadRouter(seq);
+    } else {
+      pane.appendChild(buildGateway());
+      body.appendChild(pane);
+      loadLocalAgents(seq);
+      loadGateway(seq);
+      loadAccounts(false);
+    }
   }
 
   window.__bbModelCenter = { render: render };

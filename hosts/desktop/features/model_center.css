@@ -223,6 +223,65 @@
   font-weight: 600;
 }
 
+/* ---- 第 257 轮：三页签（接入 / 选用 / 共享） -------------------------------- */
+.mc-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--ark-hairline);
+  border-radius: 12px;
+  background: var(--ark-sidebar);
+}
+
+.mc-tab {
+  appearance: none;
+  box-sizing: border-box;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ark-ink-2);
+  padding: 8px 10px;
+  font: inherit;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background var(--ark-dur-fast) var(--ark-ease),
+    color var(--ark-dur-fast) var(--ark-ease);
+}
+
+.mc-tab:hover {
+  color: var(--ark-ink);
+  background: var(--ark-hover);
+}
+
+.mc-tab.is-on {
+  background: var(--ark-surface);
+  border-color: var(--ark-hairline-strong);
+  box-shadow: var(--ark-shadow-card);
+  color: var(--ark-ink);
+  font-weight: 600;
+}
+
+.mc-tab:focus-visible {
+  outline: 2px solid var(--ark-accent);
+  outline-offset: 1px;
+}
+
+.mc-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.mc-head-acts {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 /* ---- 优先顺序链 ---------------------------------------------------------- */
 .mc-chain {
   display: flex;
@@ -1136,4 +1195,130 @@
   overflow-x: auto;
   max-height: 220px;
   overflow-y: auto;
+}
+
+/* ---- 第 257 轮：本机 Agent 探测一行状态（并入「共享」页签） ---------------- */
+.mc-agents-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--ark-hairline);
+  border-radius: 12px;
+  background: var(--ark-sidebar);
+}
+
+.mc-agents-body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.mc-agents-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+
+.mc-agent-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.mc-agent-chip-name {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ark-ink);
+  white-space: nowrap;
+}
+
+.mc-agents-scan {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 999px;
+}
+
+.mc-agents-scan svg {
+  width: 14px;
+  height: 14px;
+  display: block;
+}
+
+/* ---- 第 257 轮：实验功能折叠（接入页底部，默认收起） ---------------------- */
+.mc-exp-fold {
+  border: 1px solid var(--ark-hairline);
+  border-radius: 16px;
+  background: var(--ark-surface);
+  box-shadow: var(--ark-shadow-card);
+}
+
+.mc-exp-sum {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 20px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.mc-exp-sum::-webkit-details-marker {
+  display: none;
+}
+
+.mc-exp-sum-titles {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.mc-exp-sum-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ark-ink);
+}
+
+.mc-exp-sum-sub {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--ark-ink-2);
+}
+
+.mc-exp-mark {
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  margin-right: 2px;
+  border-right: 1.5px solid var(--ark-ink-2);
+  border-bottom: 1.5px solid var(--ark-ink-2);
+  transform: rotate(45deg) translateY(-2px);
+  transition: transform var(--ark-dur-fast) var(--ark-ease);
+}
+
+.mc-exp-fold[open] > .mc-exp-sum {
+  border-bottom: 1px solid var(--ark-hairline);
+}
+
+.mc-exp-fold[open] > .mc-exp-sum .mc-exp-mark {
+  transform: rotate(-135deg) translateY(-2px);
+}
+
+.mc-exp-fold .mc-exp-card {
+  border: 0;
+  border-radius: 0 0 16px 16px;
+  box-shadow: none;
+  background: transparent;
+}
+
+.mc-exp-fold .mc-exp-body {
+  margin-top: 0;
 }

@@ -9643,3 +9643,59 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 3. 第 258 轮：今天屏展示「下一篇建议」与「本周复盘」（改 UI 前读 `botark-design`）。
 4. 第 259–261 轮：账号档案、下游多平台导出包、搜索 key 引导 + AI 热点信号源。
 5. 原 backlog 保留：对话一句话建单、路由档案编辑、未 push 提交、unsigned 安装包、Releases、隧道保活。
+
+---
+
+## 第 257 轮（2026-12-20）：模型中心配置整合（8 卡平铺 → 3 页签 + 去重合并）
+
+**三行结论**：上一轮完成 AI 博主闭环规划（第 256 轮）；当前最大阻塞是模型中心 8 张卡平铺、「当前使用」「账号与额度」「本地 Coding Agent」「共享给本机 Agent」讲同一批账号/模型/CLI，用户找不到入口且存在既有门禁红；本轮把模型中心收敛为「接入 / 选用 / 共享」三个页签，合并重复卡，补一条行为级门禁并修掉既有红。
+
+### 一、盘点（改前）
+
+| 项 | 现状 | 处理 |
+| --- | --- | --- |
+| 模型中心 `model_center.js` | `render()` 平铺 8 块：当前使用 / 账号与额度 / 本机账号授权 / 本地 Agent 外援引擎（独立卡）/ 模型与凭证 / 模型池与优先规则 / 标准协议出口（内含 Agent 共享）/ 实验模式 | 收敛为 3 页签 |
+| 「当前使用」vs「账号与额度」 | 两块都读同一个当前模型；测试当前模型按钮单独一处 | 「当前使用」并入账号卡头，删死键 `mcCurrentTitle`/`mcCurrentSub` |
+| 「本地 Coding Agent 外援引擎」vs「共享给本机 Coding Agent」 | 同一批 CLI（claude/pi/codex/opencode）分两张卡讲 | 探测收成共享区一行 `.mc-agents-bar` chip 条 + 刷新图标钮 |
+| 实验模式（会话凭据导入） | 独立整卡，默认展开打断配置流 | 折进 `<details class="mc-exp-fold">`，标题/风险说明留在折叠头 |
+| 既有红 | `prove_llm_local_sources` L-09 版本正则过期（`20261228b`）；`prove_settings_credentials_zones` CL-02 漏 `sec-llm-temp`/`sec-llm-max-tokens`、CT-01 页签顺序 updates 位置错 | 一并修掉 |
+
+### 二、评审（产品经理视角）
+
+候选：① 模型中心 8 卡整合为 3 页签（用户价值高：配置模型是首启后第一件必做事，8 张卡平铺一次看不完；证据强：本轮用户直接点名「整合和完善好、移除或合并」；成本中：只改 feature + i18n + CSS，不碰 `app_main.js` 新增行；风险低：纯渲染层重排，Host API 不变；可验证性高：最小 DOM 桩可直接断言）。② AI 博主复盘回流（价值高但上一轮刚规划、用户本轮点名模型配置）→ 排后。③ 路由档案可视化编辑（已有）→ 不做。
+选 ①：模型中心三页签整合 + 去重合并 + 行为级门禁。
+
+**验收标准**：默认进「接入」页只出现四块（账号与额度 / 模型与凭证 / 本机账号接入 / 实验折叠，实验默认收起）；「选用」页只有模型池与优先规则；「共享」页只有标准协议出口（含账号会话与 Agent 共享 + 本机 Agent 一行状态条）；选用页未登录模型行点「登录」自动切回接入页并滚动聚焦密钥框；Host 太旧三页签都能渲染不抛错；`prove_model_center_tabs` 28/0，既有 9 条模型相关门禁全绿；AH-05 不新增超基线（`app_main.js` 只做同行重排不增行）。
+
+### 三、施工
+
+- `hosts/desktop/features/model_center.js`：新增 `tab`/`TABS`/`buildTabs()`；`render()` 按页签渲染 `.mc-pane[data-tab]`；删 `buildCurrent`/`activeCurrent`/`signedCurrent` → `buildTestCurrentBtn()` 并入 `buildAccount()` 头部 `.mc-head-acts`；`buildLocalAgents()` 改一行 `.mc-agents-bar`（`.mc-agents-body` 内 chip + `.mc-agents-scan` 刷新），挂到 `paintAgentShare()` 顶部；`buildExperimentalFold()` 用 `<details>` 包实验卡；新增 `focusProviderKey()` 供池行/账号行「登录」跨页聚焦；`paintLocalAgents()` 改填 chip 条。
+- `hosts/desktop/features/model_center.css`：新增 `.mc-tabs/.mc-tab/.mc-pane/.mc-head-acts`、`.mc-agents-bar/.mc-agents-body/.mc-agents-strip/.mc-agent-chip/.mc-agents-scan`、`.mc-exp-fold/.mc-exp-sum/...`，全部 `--ark-*` token，无裸色、无 `!important`、无 `transition: all`。
+- `hosts/desktop/i18n_dict.js` 三语：新增 `mcTabsAria/mcTabConnect/mcTabUse/mcTabShare`；改写 `modelCenterSubtitle` 与 `mcCurrentHint`（指向「选用」页）；删死键 `mcCurrentTitle/mcCurrentSub`。
+- `hosts/desktop/index.html`：`model_center.css` 与 `features/index.js` 版本 `20261228b → 20261229a`。
+- `hosts/desktop/app_main.js`：仅第 171 行 `SETTINGS_TAB_KEYS` 同行重排（`updates` 回到与 DOM 一致的顺序），不增行。
+- 门禁脚本：`prove_llm_gateway.js` G-10/G-15、`prove_space_sync_ui.js` SU-11、`prove_llm_local_sources.js` L-09 版本号同步；`prove_settings_credentials_zones.js` 补 `sec-llm-temp`/`sec-llm-max-tokens` 与页签顺序。
+- 新增 `scripts/prove_model_center_tabs.js`（最小 DOM 桩 + vm 加载 `model_center.js`，T-01a～T-10c 共 28 条），已登记 `scripts/gate.js` 与 `scripts/gate_tiers.json`（L2 行为级契约门）。
+
+### 四、验证结果
+
+| 检查 | 结果 |
+| --- | --- |
+| `node scripts/prove_model_center_tabs.js` | PASS=28 FAIL=0 |
+| `prove_llm_gateway` | 235 pass / 0 fail |
+| `prove_llm_router` | PASS=21 FAIL=0 |
+| `prove_llm_local_sources` | 77 pass / 0 fail（原 1 条版本正则红已修） |
+| `prove_local_agents` | 47 pass / 0 fail |
+| `prove_space_sync_ui` | 91 pass / 0 fail |
+| `prove_settings_credentials_zones` | PASS=24 FAIL=0（原 2 条既有红已修） |
+| `prove_copy_contract` | PASS=16 FAIL=0 |
+| `prove_gate_ratchet` | GR1–GR3 OK（281 条 prove_* 全有归属） |
+| `audit_style hosts/desktop/features/model_center.css` | PASS，0 violation |
+| `verify_ui.js` | audit_style / copy_contract / desktop_start 绿；architecture_health 仅 AH-05 既有红（`runtime_server.js 4479>4437`、`app_main.js 25990>25932`，本轮未增大） |
+| 真机复验 | 未做（运行中的安装版无 9334 调试口）；以 `prove_model_center_tabs` 行为级桩替代，已本轮如实记录 |
+
+### 五、未完成 / 下一步
+
+1. 下一轮主线回 AI 博主闭环：第 256 轮规划中的 ①「复盘回流最小闭环」（`retro` 结论产物 + `planNext` 写回 `topics.json`）。
+2. 模型中心真机复验：下次重启安装版带调试口时顺手核对三页签视觉（tab 高亮 / 折叠头 / Agent chip 条）。
+3. 原 backlog 保留：未 push 提交、GitHub Releases 更新包、隧道保活、对话一句话建单。

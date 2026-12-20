@@ -168,7 +168,7 @@
     };
 
     // M7: Grok-spec tabbed settings (General / Computer / Credentials / Phone / Usage & Billing / Updates).
-    const SETTINGS_TAB_KEYS = ["general", "account", "computer", "credentials", "usage", "prompts", "activity", "keys", "updates"];
+    const SETTINGS_TAB_KEYS = ["general", "account", "computer", "credentials", "usage", "updates", "prompts", "activity", "keys"];
     // Kernel anchor → UI tab (deep links from any entry land on the right tab).
     const SETTINGS_ANCHOR_TAB = {
       "appearance": "general", "language": "general", "accent": "general",

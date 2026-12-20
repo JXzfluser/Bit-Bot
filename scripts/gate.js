@@ -142,6 +142,7 @@ const GATES = {
      issue_loop，热加载必须真热。22 条，mock gh + 临时端口。 */
   prove_issue_desk: "prove_issue_desk.js",
   prove_issue_card_behavior: "prove_issue_card_behavior.js",
+  prove_model_center_tabs: "prove_model_center_tabs.js",
   prove_runtime_async_issue: "prove_runtime_async_issue.js",
   prove_assistant_pack: "prove_assistant_pack.js",
   /* 思考 / 推理热插拔（第 160 轮）：provider 声明 → active.json → env 三层优先级与

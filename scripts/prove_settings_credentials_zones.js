@@ -124,6 +124,9 @@ const ZONES = ["sec-zone-brain", "sec-zone-capability"];
 const MAIN = ["sec-llm-preset", "sec-llm-model", "sec-llm-base", "sec-llm-key"];
 const EXPECT_OUTSIDE = MAIN.concat([
   "sec-search-provider", "sec-search-key", "sec-search-base", "sec-moderation",
+  /* 2026-12 采样两栏（温度 / 最大 token）跟服务商/模型/Base/Key 同属主表单常驻，
+     不在任何折叠里；旧清单漏了这两栏，CL-02 把一份正确的面板判成「栏位变了」。 */
+  "sec-llm-temp", "sec-llm-max-tokens",
 ]);
 const ADV = ["sec-llm-provider", "sec-qwen-key", "sec-moon-key"];
 /* 国内通信渠道的 13 个字段 + 入站地址，全都得在 #ca-cn-box 这一个折叠里。
@@ -143,9 +146,11 @@ const MUST_SEE = ["sec-llm-key", "sec-save", "sec-probe-cn", "sec-model-open", "
 /* 渲染器路由表与页签条按钮必须说同一件事（PH-07 的继任者）。
    手机页下线后这里是 5 个；再加页签就得两处一起改，否则深链落回常规页。 */
 /* 页签表跟着产品走：2026-11 起「账户」单独成页（st-account），页签条与
-   SETTINGS_TAB_KEYS 都是 9 项。旧清单漏了 account ⇒ CT-01 把一份正确的路由表
-   判成「不一致」（恒红）。这里按渲染器路由表的真实顺序重写。 */
-const TABS_EXPECTED = ["general", "account", "computer", "credentials", "usage", "prompts", "activity", "keys", "updates"];
+   SETTINGS_TAB_KEYS 都是 9 项。旧清单把 updates 排在 prompt 之后 ⇒ 和页签条
+   DOM 顺序（常用 6 页含更新在上、高级调试 3 页在下）对不上 ⇒ CT-01 恒红。
+   这里按页签条真实顺序写：general, account, computer, credentials, usage, updates,
+   prompts, activity, keys。 */
+const TABS_EXPECTED = ["general", "account", "computer", "credentials", "usage", "updates", "prompts", "activity", "keys"];
 const ct02 = (cssText) => TABS_EXPECTED.every((k) => cssText.includes(`[data-stab="${k}"]`));
 /* 账户两行不再靠行内 align/margin；输入框要能增宽，否则 placeholder 被切。 */
 const ct03 = (doc) => doc.includes('class="gp-row gp-account-row"')

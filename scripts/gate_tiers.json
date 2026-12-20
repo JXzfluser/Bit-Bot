@@ -2844,6 +2844,14 @@
       "kind": "门",
       "reason": "上下文连续性真链路：换 botId 后同会话读错槽位失忆 + 会话标题纠回（需编译好的 native 内核 BITBOT_KERNEL_BIN + stub 供应商）；已接入矩阵 L3 G-154（内核未编译时诚实 SKIP）；纯函数部分由 prove_session_identity 覆盖（第 161 轮门禁减脂：清单补登记）",
       "wired_in": "G-154"
+    },
+    {
+      "file": "prove_model_center_tabs.js",
+      "layer": "L2",
+      "blocking": true,
+      "frozen": false,
+      "kind": "行为级契约门",
+      "reason": "模型中心三页签整合（第 257 轮）：最小 DOM 桩加载 model_center.js，断言接入/选用/共享各只渲染对应块、当前使用并入账号卡、本机 Agent 收成共享区一行状态、选用页登录自动切回接入并聚焦密钥框、Host 太旧不崩"
     }
   ],
   "frozen": [
