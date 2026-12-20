@@ -9,6 +9,7 @@ const codeTools = require("./code_tools");
 const agentMemory = require("./agent_memory");
 const codeTask = require("./code_task");
 const agentWorkspace = require("./agent_workspace");
+const llmLocalTools = require("./llm_local_tools");
 
 /* GP-96/97 §5.7 进度：AgentLoop 时代的回合不再走「一次批量 effects」，于是
    executeHostEffects 里那个进度发射器**一次都没被喂到** —— 桌面 UI 的 #turn-progress
@@ -1054,18 +1055,47 @@ function createProductSession(ffi, llmOpts) {
         const hopIndex = state.llmHops;
         const hopEffect = { kind: "llm_chat", command: "agent-loop" };
         if (state.hopProgress) state.hopProgress.start(hopIndex, hopEffect);
-        const res = await ffi.executeLlmChat("agent-loop", {
+        const llmBase = {
           ...chatOpts,
           messages: Array.isArray(req.messages) ? req.messages : [],
           // KP-10：技能正文由内核随请求交出（argv --seed-skill → 这一跳）。
           // Host 只负责把它和记忆/群上下文一样拼进 system —— 内容不归 renderer。
           skills: Array.isArray(req.skills) ? req.skills : [],
-          agentLoopTools: true,
           // The kernel owns the tool catalog: it sends the schema the model
           // must see, so the provider payload can never drift from what the
           // kernel can actually dispatch.
           tools: Array.isArray(req.tools) ? req.tools : undefined,
-        });
+        };
+        /* 第 264 轮：本地小模型（本机 Ollama 的 gemma2:2b 只有 completion 能力）
+           带 tools 的请求会被供应商 400（"… does not support tools"），而内核每一跳
+           都带工具清单 ⇒ 这类模型在对话里根本用不了。不假装它支持工具，只降级：
+             · 缓存里已记着这个 provider::model 不支持工具 → 直接不带 tools；
+             · 第一次撞上「不支持工具」原文 → 记缓存 + 同一跳去掉 tools 重试一次；
+             · 其它失败（401/429/500/超时…）原样上报：不重试、不吞错。 */
+        const runLlmHop = (withTools) =>
+          ffi.executeLlmChat("agent-loop", {
+            ...llmBase,
+            agentLoopTools: Boolean(withTools),
+            ...(withTools ? {} : { tools: undefined }),
+          });
+        const activeCfg = typeof ffi.resolveLlmConfig === "function" ? ffi.resolveLlmConfig() : null;
+        const activeProv = String((activeCfg && activeCfg.provider_id) || "");
+        const activeModel = String((activeCfg && activeCfg.model) || "");
+        let toolsOff = Boolean(
+          activeProv && activeModel && !llmLocalTools.toolsAllowedFor(state.dataRoot, activeProv, activeModel),
+        );
+        let res = await runLlmHop(!toolsOff);
+        if (res && !res.ok && !toolsOff) {
+          const why = String(res.error || res.stderr || "");
+          if (llmLocalTools.isToolUnsupportedError(why)) {
+            const prov = String(res.provider_id || activeProv || "");
+            const model = String(res.model || activeModel || "");
+            llmLocalTools.rememberNoTools(state.dataRoot, prov, model, why);
+            state.toolDegraded = { provider_id: prov, model: model };
+            toolsOff = true;
+            res = await runLlmHop(false);
+          }
+        }
         const calls = Array.isArray(res.tool_calls) ? res.tool_calls : [];
         if (!res.ok) {
           // GP-165：上游模型失败不是「模型说的话」。以前把 error 原文塞进

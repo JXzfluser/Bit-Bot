@@ -488,6 +488,10 @@
     if (s.account) metaBits.push(T("mcLocalAccount", { id: s.account }));
     if (Array.isArray(s.models) && s.models.length) metaBits.push(T("mcLocalModels", { n: s.models.length }));
     if (metaBits.length) main.appendChild(el("div", "mc-local-meta", metaBits.join(" · ")));
+    // 第 264 轮：本地小模型（如 gemma2:2b）只声明 completion —— 如实标出「不支持工具调用」，
+    // 对话里会自动降级为纯聊天，不让用户以为是「模型不行」。
+    const noTools = Array.isArray(s.no_tools) ? s.no_tools.filter(Boolean) : [];
+    if (noTools.length) main.appendChild(el("div", "mc-local-hint mc-local-caps", T("mcLocalNoTools", { list: noTools.join(", ") })));
     main.appendChild(el("div", "mc-local-hint", T(LS_HINT[s.id] || "mcLocalTitle")));
     row.appendChild(main);
     if (s.state === "linked") {

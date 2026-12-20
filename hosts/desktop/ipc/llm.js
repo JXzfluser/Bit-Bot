@@ -10,16 +10,33 @@
 const llmQuota = require("../../shared/llm_quota");
 const llmRouter = require("../../shared/llm_router");
 const llmLocalSources = require("../../shared/llm_local_sources");
+const llmLocalTools = require("../../shared/llm_local_tools");
 const fs = require("fs");
 const path = require("path");
 const os = require("os");
 
 /** 本机服务探测：短超时 GET，失败一律 null（不抛、不编）。 */
 async function fetchJsonShort(url, timeoutMs) {
+  return fetchJsonShortOpts(url, { method: "GET" }, timeoutMs);
+}
+
+/** 本机服务 POST（Ollama /api/show 之类）；短超时，失败一律 null（不抛、不编）。 */
+async function fetchJsonPost(url, body, timeoutMs) {
+  return fetchJsonShortOpts(url, {
+    method: "POST",
+    headers: { Accept: "application/json", "Content-Type": "application/json" },
+    body: JSON.stringify(body || {}),
+  }, timeoutMs);
+}
+
+async function fetchJsonShortOpts(url, init, timeoutMs) {
   try {
     const ctl = typeof AbortController === "function" ? new AbortController() : null;
     const timer = ctl ? setTimeout(() => { try { ctl.abort(); } catch (_) { /* ignore */ } }, timeoutMs || 900) : null;
-    const res = await fetch(url, { method: "GET", headers: { Accept: "application/json" }, signal: ctl ? ctl.signal : undefined });
+    const res = await fetch(url, Object.assign({}, init, {
+      headers: Object.assign({ Accept: "application/json" }, (init && init.headers) || {}),
+      signal: ctl ? ctl.signal : undefined,
+    }));
     if (timer) clearTimeout(timer);
     if (!res || !res.ok) return null;
     return await res.json();
@@ -159,18 +176,36 @@ ipcMain.handle("bitbot:llm:localSources", async (_e, payload) => {
   const localCtx = () => ({ home: os.homedir(), env: process.env, platform: process.platform, dataRoot: ctx.dataRoot });
   const probeLocal = async () => {
     const list = llmLocalSources.probeAll(localCtx());
+    const caps = llmLocalTools.loadCaps(ctx.dataRoot);
     for (const item of list) {
-      if (item.kind !== "service") continue;
-      const svc = item.service;
-      delete item.service;
-      if (!svc) { item.state = "not_found"; continue; }
-      item.base_url = svc.base_url;
-      const json = await fetchJsonShort(svc.url, 900);
-      const models = json ? llmLocalSources.parseServiceModels(item.id, json) : [];
-      if (!models.length) { item.state = "down"; continue; }
-      item.models = models;
-      item.model = models[0];
-      item.state = item.link ? "linked" : "available";
+      if (item.kind === "service") {
+        const svc = item.service;
+        delete item.service;
+        if (!svc) { item.state = "not_found"; continue; }
+        item.base_url = svc.base_url;
+        const json = await fetchJsonShort(svc.url, 900);
+        const models = json ? llmLocalSources.parseServiceModels(item.id, json) : [];
+        if (!models.length) { item.state = "down"; continue; }
+        item.models = models;
+        item.model = models[0];
+        item.state = item.link ? "linked" : "available";
+      }
+      /* 第 264 轮：如实标出哪些本地模型「不支持工具调用」（纯对话）——
+         一半来自 wire 撞过 400 后记下的缓存（model_caps.json），Ollama 另用
+         /api/show 的 capabilities 直接问出来，不必等第一次失败才告诉用户。 */
+      const src = llmLocalSources.sourceById(item.id) || {};
+      const noTools = (Array.isArray(item.models) ? item.models : []).filter((m) =>
+        llmLocalTools.isToolsDisabled(caps, src.provider_id, m),
+      );
+      if (item.id === "ollama" && item.models && item.models.length && item.base_url) {
+        const root = String(item.base_url).replace(/\/+$/, "").replace(/\/v1$/, "");
+        for (const m of item.models.slice(0, 8)) {
+          if (noTools.includes(m)) continue;
+          const show = await fetchJsonPost(root + "/api/show", { name: m }, 900);
+          if (llmLocalSources.showSupportsTools(show) === false) noTools.push(m);
+        }
+      }
+      item.no_tools = noTools;
     }
     return list;
   };

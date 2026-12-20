@@ -10045,3 +10045,57 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 1. 264 候选：摘要句带「已在选题池 k 条 / 未入池 n 条」计数（读 `wechat-mp/topics.json`，仍不调模型）；或摘要块上一个「把未入池的最热几条加入选题池」。
 2. 用户侧：`node scripts/hot.js add --name <源名> --url <RSS/JSON 地址>` 配 1–2 个 AI 资讯源，点卡片「抓取热点」后看真热榜 + 摘要块，再逐条「加入选题池」（需要用户给源，产品不预置第三方源）。
 3. 保留：信号 `wechat_signals` 接进 `planNext`、今天屏复盘卡、安装版真机复验、未 push 提交、GitHub Releases 更新包、隧道保活、对话一句话建单。
+
+## 2026-12-20 第 264 轮：本地模型接通（无工具模型降级链 + 能力可见，Ollama gemma2:2b 实测可用）
+
+**三行结论**
+- 上一轮完成情况：第 263 轮已提交 `ba7a361b`（内容视图「今日 AI 热点摘要」确定性摘要块，`prove_hot_digest` 41/0、`gate --all` 94/94 绿，未 push）。
+- 当前最大阻塞：本机唯一本地模型 `gemma2:2b`（Ollama 0.20.6）只声明 `completion`，带 `tools` 的请求必 400；内核每一跳都带工具清单 ⇒ 本地模型在对话里**根本用不了**（用户感知就是「模型不行」）。
+- 本轮目标：把「已有本地模型在对话里真正能用」做实——`llm_local_tools` 纯模块 + wire 同跳降级重试（记 `model_caps.json`）+ 模型中心本地源行如实标「不支持工具调用」+ 新门禁 `prove_local_tool_fallback`；真机 Ollama 端到端实测。
+
+### 一、盘点（改前）
+
+| 项 | 现状（一手证据） | 处理 |
+| --- | --- | --- |
+| 本机 Ollama | 0.20.6 在跑，`/api/tags` 只有 `gemma2:2b`；`/api/show` → `capabilities:["completion"]`（无 tools） | 真机实测，作为验收对象 |
+| 带 tools 请求 | `/v1/chat/completions` + `tools` → HTTP 400 `… does not support tools`；不带 tools → 200（2–3s） | 复现并作为桩的判据 |
+| BitBot 请求路径 | 内核 `llm_chat` → wire 恒传 `agentLoopTools:true` → `host_ffi` 挂工具清单；`llmShouldFailover(400)` 不触发 | 在 wire 层降级（`host_ffi.js` 零改动，行数已贴基线） |
+| 本地源链路 | `local_links.json` 已有 ollama→`ollama-local`；模型中心本地源行只显示「可用模型 N 个」，不告诉用户这个模型不支持工具 | 能力可见：`/api/show` + 缓存 → `no_tools` → 本地源行提示 |
+| 既有资产 | `llm_local_sources` 77/0、`model_center_tabs` 38/0、wire 52/0、gateway 235/0 均绿 | 只增不改语义；新增函数与字段 |
+
+### 二、评审（产品经理视角）
+
+候选：① **无工具本地模型降级链 + 能力可见**——用户价值高（用户原话「把本地能用的模型对接好」；本机唯一本地模型现在对话里必败，修完即用）；证据强（本机 400 原文 + 实际 2–3s 可回话 + `active/turns` 里本地对话为 0）；实现成本低（1 个新纯模块 152 行 + wire 36 行 + ipc 探测 + UI 一行提示）；风险低（只对「原文明确说不支持工具」的失败降级；其它失败不重试不吞错；不影响支持工具的 provider）；可验证性高（真实 host_ffi + 本地 Ollama 式桩；真机端到端）。② 本地模型清单同步（Ollama 新拉模型不自动进池）——价值中，留 265。③ 陈旧 `my-local`（llama3.2 不存在）清理提示——价值中，留 265。选 ①（含能力可见小切片，同属「本地模型对接好」）。
+
+**验收标准**：`isToolUnsupportedError` 认 Ollama 原文 + 兼容说法 + 中文，别的不误判；`model_caps.json` 原子写往返 / 坏 JSON 回空 / 仅按 `provider::model` 命中 / 空 dataRoot 不抛不误伤；wire：已知不支持 → 直接不带 tools；首跳 400 原文 → 写缓存 + 同跳去掉 tools 重试拿到正文；第二跳只打一次；支持工具的模型只打一次且 `tool_calls` 原样回传；500 不重试不吞错；`state.toolDegraded` 留痕；IPC `probeLocal` 给 Ollama 挂 `no_tools`（含缓存复用不重复问 `/api/show`）；本地源行渲染「不支持工具调用」三语键 en 无中文；`index.html` 版本同步且四处版本门禁绿；`pack-box.sh` 补 `llm_local_tools.js`；不增巨型文件、不加同步 IPC。
+
+### 三、施工
+
+- `hosts/shared/llm_local_tools.js`（新）：`isToolUnsupportedError / modelKey / capsPath / loadCaps / saveCaps / isToolsDisabled / toolsAllowedFor / rememberNoTools`（`<dataRoot>/llm/model_caps.json`，原子写，不含密钥，不联网）。
+- `hosts/shared/agent_loop_product_wire.js`：`llm_chat` 跳拆 `runLlmHop(withTools)`；查 `ffi.resolveLlmConfig()` + `caps` 决定首跳是否带 tools；失败且原文命中 → `rememberNoTools` + `state.toolDegraded` + 同跳 `runLlmHop(false)` 重试一次；其它失败路径逐字不变。
+- `hosts/shared/llm_local_sources.js`：新增并导出 `showSupportsTools(json)`（capabilities 含 tools → true；列了不含 → false；认不出 → null）。
+- `hosts/desktop/ipc/llm.js`：`fetchJsonShortOpts` + `fetchJsonPost`（短超时，失败 null）；`probeLocal` 给每个来源附 `no_tools`（caps 缓存 + Ollama `/api/show`，缓存已覆盖不重复问，最多 8 个模型）。
+- `hosts/desktop/features/model_center.js`：`localRow` 在 meta 后追加 `mc-local-hint mc-local-caps` 提示（复用既有样式类，未改 CSS）；`hosts/desktop/i18n_dict.js` 三语键 `mcLocalNoTools`。
+- `hosts/desktop/index.html`：`features/index.js?v=20261230c → 20261230d`；同步 `prove_hot_collect` HC-12、`prove_hot_digest` HD-04、`prove_llm_gateway` G-15、`prove_space_sync_ui` SU-11。
+- `scripts/prove_local_tool_fallback.js`（新，LT-01～LT-05，62 断言）+ `scripts/gate.js` 登记；`scripts/pack-box.sh` 共享清单补 `llm_local_tools.js`。
+- 文档：新建 `docs/product/local-model-tools-fallback.md`（证据表 / 方案 / 验收 / 诚实边界 / 265 候选）。
+- 边界：不改 `host_ffi.js`（余量 2 行）、`runtime_server.js`、`app_main.js`；不新增 IPC / preload / 同步 IPC；`data/` 未跟踪，真机实测写的 `data/llm/model_caps.json`、`data/llm/turns/*` 不入库。
+
+### 四、验证结果
+
+| 检查 | 结果 |
+| --- | --- |
+| `node scripts/prove_local_tool_fallback.js` | **pass=62 fail=0**（LT-01～LT-05） |
+| 真机端到端（Ollama 0.20.6 + gemma2:2b，临时脚本） | 第 1 跳 2.1s：带 tools → 400 → 同跳重试 → 「1 + 1 等于 2 。」；缓存写 `ollama-local::gemma2:2b → tools:false`；第 2 跳 232ms 直连无 tools → 「好的！ 😊」 |
+| 真机 IPC 探测（临时脚本） | ollama `state:"linked"`、`models:["gemma2:2b"]`、`no_tools:["gemma2:2b"]` |
+| 相关回归 | `prove_llm_local_sources` 77/0 · `prove_model_center_tabs` 38/0 · `prove_llm_agent_routes` 68/0 · `prove_llm_gateway` 235/0 · `prove_agent_loop_product_wire` 52/0 · `prove_gp96_progress` 35/0 · `prove_agent_loop_a7_a8` 23/0 · `prove_hot_collect` 64/0 · `prove_hot_digest` 41/0 · `prove_space_sync_ui` 91/0 · `prove_box_pack_list` 25/25 |
+| `node scripts/gate.js --all` | **OK 95/95**（60.2s） |
+| `prove_gate_ratchet` | 287 条 prove_*：门禁 95 · 仅 CI 11 · 认账 180 · 豁免 1，GR1–GR3 OK |
+| `verify_ui.js` | PASS 4/4（audit_style 20 文件 0 违规；AH-05 仅既有红：`runtime_server.js` 4479>4437、`app_main.js` 25990>25932，本轮零改动） |
+| CI-only 既有红（如实记录） | `prove_failure_codes` T2 缺 `synthesis_turn_failed / synthesis_no_reply` 产出（`room_turns.js` 不在 `PRODUCER_FILES`，HEAD 同样；本轮未改相关文件，不在 gate --all 名单）；`prove_production_provider` NEEDS_LIVE（需真 key） |
+
+### 五、未完成 / 下一步
+
+1. 265 候选：本地模型清单同步（Ollama 新拉模型 → linked 后检测差异 → 一键「同步模型」更新 provider models）；「重新检测能力」（清 `model_caps.json` 对应项）；陈旧 `my-local`（llama3.2 不存在）清理提示。
+2. 用户侧：模型中心 → 接入 → 本机来源：「Ollama 本机模型」行现在显示「可用模型 1 个」+「不支持工具调用（gemma2:2b）：对话里自动降级为纯聊天，工具类任务请换模型」；切到该模型即纯聊天可用。
+3. 保留：AIHOT 264 切片顺延（摘要句带「已在选题池 k 条」）、信号 `wechat_signals` 接进 `planNext`、安装版真机复验、未 push 提交、GitHub Releases 更新包、隧道保活。

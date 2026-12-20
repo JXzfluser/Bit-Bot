@@ -193,6 +193,20 @@ function parseServiceModels(id, json) {
   }
 }
 
+/**
+ * Ollama /api/show 回包 → 这个模型支持工具调用吗？
+ *   capabilities 含 "tools" → true；明确列了 capabilities 但不含 → false；认不出 → null（不猜）。
+ * 第 264 轮：gemma2:2b 的 capabilities 只有 ["completion"] ⇒ false，模型中心据此提示
+ * 「不支持工具调用」，wire 侧据此降级为纯对话。
+ */
+function showSupportsTools(json) {
+  const raw = json && Array.isArray(json.capabilities) ? json.capabilities : null;
+  if (!raw) return null;
+  const caps = raw.map((x) => String(x || "").trim().toLowerCase()).filter(Boolean);
+  if (!caps.length) return null;
+  return caps.includes("tools");
+}
+
 /* ── 链接记录（data/llm/local_links.json） ──────────────────────────── */
 
 function linksPath(dataRoot) {
@@ -315,6 +329,7 @@ module.exports = {
   probeCredential,
   serviceProbeUrl,
   parseServiceModels,
+  showSupportsTools,
   buildProvider,
   linksPath,
   emptyLinks,
