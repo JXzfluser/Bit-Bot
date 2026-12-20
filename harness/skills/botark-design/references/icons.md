@@ -49,6 +49,7 @@ function iconButton(name, size, label, extraClass) {
 | 动作 | `eye-off` / `eye` | 隐藏 / 显示 | 编辑态隐藏卡片 |
 | 动作 | `trash` | 删除 | 行尾危险动作 |
 | 动作 | `search` / `settings` / `more` | 搜索 / 设置 / 更多 | 头部、行尾 |
+| 动作 | `grip` | 六点拖拽手柄 | 卡片拖拽排序（第 251 轮） |
 | 动作 | `send` / `stop` / `mic` / `plus` / `clip` | 发送 / 停止生成 / 语音 / 「＋」添加 / 附件项 | 输入条、生成中 |
 | 动作 | `shield` / `link` | 本地执行（电脑权限）/ 连接应用 | 输入条「＋」菜单、设置入口 |
 | 动作 | `copy` / `download` | 复制 / 下载 | 交付物、代码块 |

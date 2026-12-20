@@ -15,18 +15,18 @@ function register(methods, dataRoot) {
     run: async () => {
       const cockpit = require("./cockpit_store");
       const cockpitSources = require("./cockpit_sources");
-      let c = cockpit.loadCockpit(dataRoot);
-      let seeded = false;
-      if (!c.views.length && !c.widgets.length) {
-        c = cockpit.defaultSeed();
-        seeded = true;
-        /* 首读即落盘，后续写以磁盘种子为底，避免种子只活在客户端。 */
+      const r0 = cockpit.loadOrSeed(dataRoot);
+      const c = r0.cockpit;
+      const seeded = Boolean(r0.seeded);
+      const upgraded = Boolean(r0.upgraded);
+      if (seeded || upgraded) {
+        /* 首读 / 旧种子升级即落盘，后续写以磁盘种子为底，避免种子只活在客户端。 */
         cockpit.saveCockpit(dataRoot, c);
       }
       /* 数据源快照现采（第 218 轮）：失败只落 sources[kind].{ok:false,error}，不抛。 */
       let sources = {};
       try { sources = cockpitSources.collectAll(dataRoot); } catch (_) { sources = {}; }
-      return { ok: true, cockpit: c, seeded, sources };
+      return { ok: true, cockpit: c, seeded, upgraded, sources };
     },
   });
 
@@ -34,8 +34,8 @@ function register(methods, dataRoot) {
     write: true,
     run: async (payload) => {
       const cockpit = require("./cockpit_store");
-      let c = cockpit.loadCockpit(dataRoot);
-      if (!c.views.length && !c.widgets.length) c = cockpit.defaultSeed();
+      const c0 = cockpit.loadOrSeed(dataRoot).cockpit;
+      let c = c0;
       const action = payload && payload.action;
       let viewId;
       if (action && typeof action === "object") {

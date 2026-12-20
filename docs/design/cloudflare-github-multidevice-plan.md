@@ -576,3 +576,20 @@ connected ──▶ 显示 @login、仓库 owner/bitbot-space、上次同步时�
 | 安装版数据迁移 | ✅ 打包版按 Electron userData 读 `~/Library/Application Support/Bit Bot/data`，而开发态数据在仓库 `data/`；安装版旧目录仅为 11 月 7 日 1 段「新对话」。停止安装版后备份旧目录为 `data.bak-250`，将当前 `data/`、`space-sync/`、`.env.local` 迁移到 userData；重启后安装版读回 5 段会话、Bot 与账号，`window.bitbot.space.sync.now()` 返回 `ok:true, connected:true, mode:"synced", fullName:"JXzfluser/bitbot-space", role:"owner", encrypted:true, lastError:null`（localSessions 5 / remoteSessions 3） | CDP 实跑输出；`~/Library/Application Support/Bit Bot/data.bak-250` 留备份 |
 | 版本 / 门禁 | ✅ `prove_mobile_console` 22/0、`prove_mobile_console_pairing` 26/0、`prove_message_view` 19/0、`prove_desktop_pack_includes` 4/4、`check_harness` 128/0、`verify_ui` 4/4（⚠ AH-05 既有基线红：`runtime_server.js 4479 > 4437`、`app_main.js 25990 > 25932`） | 本轮实跑输出 |
 | 边界 | ⏸ 本次 macOS 包为 unsigned、未公证（`[notarize] skipped`，无 Apple 凭据），本机可运行；未发 GitHub Release；隧道 `bitbot-desktop` 仍为无保活本机进程；未改 `runtime_server.js`/`app_main.js` 行数；旧安装版数据保留在 `data.bak-250` 不删除 | — |
+
+## 29. 实施进展（2026-12-20 第 251 轮：工作台按场景补齐 + 卡片拖拽排序 + 一句话交给 Bot）
+
+> 用户反馈：「工作台的 tab 和内容没有按之前的目标来做吧，卡片要支持拖拽等。思考下这个工作台的使用场景使用 skill 进行优化好。」
+
+按 `harness/skills/botark-design/SKILL.md` 与 A27 设计（`2026-12-19-workspace-cockpit-design.md`）落地，仍不新增页面 / 不碰巨型文件：
+
+| 事项 | 状态 | 证据 |
+|---|---|---|
+| 五视图按场景补全 | ✅ `hosts/shared/cockpit_store.js` `defaultSeed()` 扩为 9 张卡 + 2 条航道：总览（航道 8 + 待拍板 4 / 自选 4 + 运营漏斗 4 + A股复盘 4 / 经验 8 + 数据源 4）；投资＝自选行情 + A股短线复盘 + 数据源健康 + 经验笔记（不再空态）；内容＝运营漏斗（studio）+ 待拍板（studio）+ 指标磁贴（studio）+ 经验 + 数据源；追踪＝AI 热点追踪 + 待拍板 + 时间线（绑航道）+ 数据源；经验＝经验笔记 + 航道 + 数据源。`w-ops` 接 studio、`w-sources` 接 registry；航道卡标题用航道名（两张航道卡不再同名「航道进展」） | `prove_cockpit` **132/0**（C-06/C-17/C-20）；真机 CDP 各视图卡片数：all 7 / invest 4 / content 5 / track 4 / learn 3 |
+| 旧默认种子自动升级且不覆盖自定义 | ✅ 新增 `isLegacySeed(c)` + `loadOrSeed(dataRoot)`；旧版 4 卡 5 视图（无 `order`、仅 `track-ai-embodied`）首次读取升级为新场景种子并落盘；多过视图/改过卡的用户舱原样保留；`ipc/cockpit.js` 与 `cockpit_methods.js` 两处 read/save 共用同一逻辑 | `prove_cockpit` C-20（旧种子升级 / 自定义不覆盖 / 两处 read 落盘）；安装版 `~/Library/Application Support/Bit Bot/data/desktop/cockpit.json` 已升级为 `widgets 9 / tracks 2 / all:7 invest:4 content:5 track:4 learn:3` |
+| 视图内卡片顺序落盘 | ✅ schema 兼容新增 `views[].order`；`widgetsForView` 按 order 排序、未列出的追加在后；新增纯函数 `setViewOrder`；`applyAction` 新 op `setViewOrder`（纯函数、忽略未知/重复 id）；`applyTemplate` 套模板时同步写好新视图 order | `prove_cockpit` C-20；真机拖拽 `w-track` 到 `w-watchlist` 前：`["w-decide","w-track","w-watchlist","w-ops","w-stock-track","w-learn","w-sources"]`，随即落盘 `cockpit.json`，已恢复默认顺序 |
+| 卡片拖拽 + 键盘/点击可达排序 | ✅ `botark_icons.js` 新增 `grip` 六点图标并同步 `references/icons.md`；卡片头部右侧拖拽手柄（`draggable`），`dragstart/dragover/dragleave/drop` 按目标卡左/右半区调 `setViewOrder`，网格空白处可拖到末尾；落点有左侧/右侧 accent 竖线与 `is-drop-end` 虚线提示；编辑态每张卡底部有前移/后移圆形图标按钮（首尾自动禁用）；编辑态卡片改虚线边 | 真机 CDP：7 卡拖拽后顺序变更并持久化；编辑态 `moveBtns:14 renameBtns:4 foot:7 borderStyle:dashed`；截图 `artifacts/workbench-walk/251-edit.png` |
+| 视图管理补全 | ✅ 编辑态非总览页签出现铅笔（重命名）+ ×（删除）；重命名复用 `newView` 抽屉（带 `drawer.id`，按钮文案改「保存」），`viewLabel` 识别自定义名；页签条 `role=tablist/tab` + `aria-selected`，窄屏横向滚动 | 真机 CDP `renameBtns:4`；`prove_cockpit` C-20 |
+| 一句话交给 Bot | ✅ 非编辑态顶部卡片：输入一句话 +「交给 Bot」主胶囊（唯一主 CTA）+ 四个快捷胶囊（新建航道 / 盘后复盘 / 追热点 / 记经验，点击填入输入框）；提交 `handToBot()` 关闭工作台 → 切回对话 → 160ms 后把文本填入 `#composer #text` 并聚焦（不自动发送，留给用户确认） | 真机 CDP：点「盘后复盘」chip 填入 31 字文案；点「交给 Bot」后 `cockpitOpen:false, textLen:31, focused:text`；无 pageerror；截图 `artifacts/workbench-walk/251-all-after.png`、`251-invest.png` |
+| 门禁 / 安装 | ✅ `index.html` 资源版本升 `20261226a`；`audit_style` 0 违规；`verify_ui` 4/4（⚠ AH-05 既有基线红：`runtime_server.js 4479 > 4437`、`app_main.js 25990 > 25932`）；`check_harness` 128/0；`prove_desktop_pack_includes` 4/4；重新打包安装到 `~/Applications/Bit Bot.app`（EXIT:0，kernel_bundled true），最后按正常无调试端口启动，`18765/health` listening true / turn_api true / device_count 4 | 本轮实跑；`/tmp/bitbot-pack-251b.log` |
+| 边界 | ⏸ 未实现自由坐标画布（仍为 12 列 bento 拖拽换序 + 改宽 + 隐藏）；未加视图复制/重排；未改 `runtime_server.js`/`app_main.js`/`host_ffi.js`；未新增同步 IPC；`app` 仍 unsigned | — |

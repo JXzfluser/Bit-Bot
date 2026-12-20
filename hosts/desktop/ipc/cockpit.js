@@ -21,25 +21,23 @@ function register(ctx) {
   const dataRoot = ctx.dataRoot;
 
   function baseFromDisk() {
-    const c = cockpit.loadCockpit(dataRoot);
-    /* 缺文件 / 空舱：以默认起步舱为底（与 read 回退一致），避免首改丢种子。 */
-    if (!c.views.length && !c.widgets.length) return cockpit.defaultSeed();
-    return c;
+    /* 缺文件 / 空舱 → 默认起步舱；旧版默认种子 → 第 251 轮场景种子（与 read 一致），避免首改丢种子。 */
+    return cockpit.loadOrSeed(dataRoot).cockpit;
   }
 
   ipcMain.handle("bitbot:cockpit:read", async () => {
     try {
-      let c = cockpit.loadCockpit(dataRoot);
-      let seeded = false;
-      if (!c.views.length && !c.widgets.length) {
-        c = cockpit.defaultSeed();
-        seeded = true;
-        /* 首读即把种子落盘，后续写以磁盘种子为底，避免种子只活在客户端。 */
+      const r0 = cockpit.loadOrSeed(dataRoot);
+      const c = r0.cockpit;
+      const seeded = Boolean(r0.seeded);
+      const upgraded = Boolean(r0.upgraded);
+      if (seeded || upgraded) {
+        /* 首读 / 旧种子升级：立即落盘，后续写以磁盘为底，避免种子只活在客户端。 */
         cockpit.saveCockpit(dataRoot, c);
       }
       /* 数据源读数永远现采：读失败也只落到 sources[kind].{ok:false,error}，不让整页读挂。 */
       const sources = cockpitSources.collectAll(dataRoot);
-      return { ok: true, cockpit: c, seeded, sources };
+      return { ok: true, cockpit: c, seeded, upgraded, sources };
     } catch (err) {
       return {
         ok: false,

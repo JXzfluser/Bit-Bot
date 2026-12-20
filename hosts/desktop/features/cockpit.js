@@ -22,6 +22,8 @@
     editing: false,
     drawer: null, // null | {kind:"add"} | {kind:"newView"} | {kind:"edit", id} | {kind:"detail", id}
     newView: { name: "", icon: "layout-grid" },
+    dragId: null,
+    drop: null, // { id: string|null, after: boolean }
     cockpit: null,
     sources: {},
     seq: 0,
@@ -122,9 +124,19 @@
   }
   function widgets() {
     const vid = state.view;
-    return ((state.cockpit && state.cockpit.widgets) || []).filter(
+    const list = ((state.cockpit && state.cockpit.widgets) || []).filter(
       (w) => !w.hidden && w.views.includes(vid)
     );
+    const v = views().find((x) => x.id === vid);
+    const order = v && Array.isArray(v.order) ? v.order : [];
+    if (!order.length) return list;
+    const byId = new Map(list.map((w) => [w.id, w]));
+    const out = [];
+    for (const id of order) {
+      if (byId.has(id)) { out.push(byId.get(id)); byId.delete(id); }
+    }
+    for (const w of list) if (byId.has(w.id)) out.push(w);
+    return out;
   }
   function trackOf(w) {
     if (!w.trackId || !state.cockpit) return null;
@@ -595,7 +607,8 @@
     const create = el("button", "cp-btn-primary");
     create.type = "button";
     create.innerHTML = icon("check", 15);
-    create.appendChild(el("span", null, T("wbCreateView")));
+    const editingView = Boolean(state.drawer && state.drawer.kind === "newView" && state.drawer.id);
+    create.appendChild(el("span", null, T(editingView ? "wbEditSave" : "wbCreateView")));
     create.addEventListener("click", () => createView());
     actions.appendChild(create);
     const cancel = el("button", "cp-btn-text", T("wbEditCancel"));
@@ -712,7 +725,8 @@
     clear(drawer);
     const d = state.drawer;
     if (!d) return;
-    drawerHead(drawer, DRAWER_TITLE[d.kind] || "wbAddCard");
+    const titleKey = d.kind === "newView" && d.id ? "wbEditView" : (DRAWER_TITLE[d.kind] || "wbAddCard");
+    drawerHead(drawer, titleKey);
     if (d.kind === "add") renderAddDrawer(drawer);
     else if (d.kind === "newView") renderNewViewDrawer(drawer);
     else if (d.kind === "edit") renderEditDrawer(drawer, d.id);
@@ -731,7 +745,9 @@
   async function createView() {
     const name = String(state.newView.name || "").trim();
     if (!name) return;
-    const r = await saveAction({ op: "upsertView", view: { name, icon: state.newView.icon } });
+    const editId = state.drawer && state.drawer.kind === "newView" ? state.drawer.id : null;
+    const view = editId ? { id: editId, name, icon: state.newView.icon } : { name, icon: state.newView.icon };
+    const r = await saveAction({ op: "upsertView", view });
     if (r && r.viewId) {
       state.view = r.viewId;
       state.drawer = null;
@@ -783,9 +799,13 @@
     return "wbTpl" + cap(type).replace(/-(.)/g, (_, c) => c.toUpperCase());
   }
 
+  const DEFAULT_VIEW_NAMES = ["总览", "投资", "内容", "追踪", "经验"];
+
   function viewLabel(v) {
     const id = String((v && v.id) || "");
+    const custom = Boolean(v && v.name && !DEFAULT_VIEW_NAMES.includes(v.name));
     if (v && v.template) {
+      if (custom) return v.name;
       const key = "wbCockpit" + cap(v.template);
       const t = T(key);
       const base = t === key ? v.template : t;
@@ -795,7 +815,7 @@
     }
     const key = "wbView" + cap(id);
     const t = T(key);
-    if (t !== key) return t;
+    if (t !== key) return custom ? v.name : t;
     return (v && v.name) || id;
   }
 
@@ -832,7 +852,99 @@
     card.appendChild(btn);
   }
 
-  function renderCard(w) {
+  /* ---------------- 卡片拖拽排序 / 一句话交给 Bot（第 251 轮） ---------------- */
+
+  function clearDropMarks() {
+    document.querySelectorAll(".cp-card.drop-before, .cp-card.drop-after").forEach((n) => {
+      n.classList.remove("drop-before", "drop-after");
+    });
+    document.querySelectorAll(".cp-grid.is-drop-end").forEach((n) => n.classList.remove("is-drop-end"));
+  }
+
+  function orderAfterMove(dragId, targetId, after) {
+    const ids = widgets().map((w) => w.id).filter((id) => id !== dragId);
+    if (!targetId) { ids.push(dragId); return ids; }
+    let idx = ids.indexOf(targetId);
+    if (idx < 0) idx = ids.length - 1;
+    else if (after) idx += 1;
+    ids.splice(idx, 0, dragId);
+    return ids;
+  }
+
+  function finishDrop() {
+    const dragId = state.dragId;
+    const drop = state.drop;
+    state.dragId = null;
+    state.drop = null;
+    clearDropMarks();
+    if (!dragId || !drop || dragId === drop.id) { render(); return; }
+    const order = orderAfterMove(dragId, drop.id, Boolean(drop.after));
+    saveAction({ op: "setViewOrder", viewId: state.view, order });
+  }
+
+  function moveCard(w, dir) {
+    const ids = widgets().map((x) => x.id);
+    const i = ids.indexOf(w.id);
+    const j = i + dir;
+    if (i < 0 || j < 0 || j >= ids.length) return;
+    ids[i] = ids[j];
+    ids[j] = w.id;
+    saveAction({ op: "setViewOrder", viewId: state.view, order: ids });
+  }
+
+  function handToBot(text) {
+    const prompt = String(text || "").trim();
+    if (!prompt) return;
+    close();
+    try {
+      const chat = document.querySelector('#app-rail .app-rail-item[data-app-domain="chat"]');
+      if (chat) chat.click();
+    } catch (_) {}
+    setTimeout(() => {
+      const box = document.querySelector("#composer #text");
+      if (!box) return;
+      box.value = prompt;
+      try { box.dispatchEvent(new Event("input", { bubbles: true })); } catch (_) {}
+      try { box.focus(); box.setSelectionRange(box.value.length, box.value.length); } catch (_) {}
+    }, 160);
+  }
+
+  function renderQuickBar(body) {
+    const quick = el("section", "cp-quick");
+    quick.appendChild(el("div", "cp-quick-title", T("wbQuickTitle")));
+    const row = el("div", "cp-quick-row");
+    const input = el("input", "cp-quick-input");
+    input.type = "text";
+    input.placeholder = T("wbQuickPh");
+    input.setAttribute("aria-label", T("wbQuickTitle"));
+    const send = el("button", "cp-btn-primary cp-quick-send");
+    send.type = "button";
+    send.innerHTML = icon("send", 15);
+    send.appendChild(el("span", null, T("wbQuickSend")));
+    const submit = () => { const v = input.value.trim(); if (v) handToBot(v); };
+    send.addEventListener("click", submit);
+    input.addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); submit(); } });
+    row.appendChild(input);
+    row.appendChild(send);
+    quick.appendChild(row);
+    const chips = el("div", "cp-quick-chips");
+    const presets = [
+      ["wbQuickTrack", "帮我在工作台新建一条航道：先说清要追什么、怎么算有结果，再建卡。"],
+      ["wbQuickReview", "帮我做今天的盘后复盘：按 3 个问题复盘，并把结论记进工作台。"],
+      ["wbQuickHot", "帮我追踪今天的热点：先给我 3 个值得跟的线索，并建一条追踪航道。"],
+      ["wbQuickLearn", "帮我记一条经验：从今天做过的事里提炼一条可复用的结论。"],
+    ];
+    for (const [key, prompt] of presets) {
+      const chip = el("button", "cp-quick-chip", T(key));
+      chip.type = "button";
+      chip.addEventListener("click", () => { input.value = prompt; input.focus(); });
+      chips.appendChild(chip);
+    }
+    quick.appendChild(chips);
+    body.appendChild(quick);
+  }
+
+  function renderCard(w, index, total) {
     const card = el("article", "cp-card");
     card.dataset.widget = w.id;
     card.dataset.type = w.type;
@@ -846,10 +958,11 @@
     const iconWrap = el("span", "cp-card-icon");
     iconWrap.innerHTML = icon(TYPE_ICON[w.type] || "link", 15);
     head.appendChild(iconWrap);
-    head.appendChild(el("span", "cp-card-title", w.title || T(tplKey(w.type))));
+    const track = w.type === "track" ? trackOf(w) : null;
+    /* 航道卡用航道标题（两张航道卡不再同名「航道进展」）；其它卡仍走 title / 类型名。 */
+    head.appendChild(el("span", "cp-card-title", (track && track.title) || w.title || T(tplKey(w.type))));
     if (w.type === "track") {
       /* 航道状态胶囊：点一下切到下一档（active → watching → decided → paused → active），落 cockpit.json。 */
-      const track = trackOf(w);
       if (track) {
         const cur = ST_ORDER.includes(track.status) ? track.status : "active";
         const next = nextStatusOf(cur);
@@ -864,7 +977,50 @@
         head.appendChild(pill);
       }
     }
+    /* 拖拽手柄：按住六点拖到目标卡左/右半区，落 setViewOrder；编辑态外也可用。 */
+    const grip = iconButton("grip", 14, T("wbDragCard"), "cp-drag-handle");
+    grip.draggable = true;
+    grip.addEventListener("dragstart", (ev) => {
+      state.dragId = w.id;
+      state.drop = null;
+      if (ev.dataTransfer) {
+        ev.dataTransfer.effectAllowed = "move";
+        try { ev.dataTransfer.setData("text/plain", w.id); } catch (_) {}
+      }
+      card.classList.add("is-dragging");
+    });
+    grip.addEventListener("dragend", () => {
+      card.classList.remove("is-dragging");
+      state.dragId = null;
+      state.drop = null;
+      clearDropMarks();
+    });
+    head.appendChild(grip);
     card.appendChild(head);
+
+    card.addEventListener("dragover", (ev) => {
+      if (!state.dragId || state.dragId === w.id) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (ev.dataTransfer) ev.dataTransfer.dropEffect = "move";
+      const rect = card.getBoundingClientRect();
+      const after = ev.clientX > rect.left + rect.width / 2;
+      if (state.drop && state.drop.id === w.id && state.drop.after === after) return;
+      clearDropMarks();
+      card.classList.add(after ? "drop-after" : "drop-before");
+      state.drop = { id: w.id, after };
+    });
+    card.addEventListener("dragleave", (ev) => {
+      if (ev.relatedTarget && card.contains(ev.relatedTarget)) return;
+      card.classList.remove("drop-before", "drop-after");
+    });
+    card.addEventListener("drop", (ev) => {
+      if (!state.dragId) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (state.dragId === w.id) { state.dragId = null; state.drop = null; clearDropMarks(); return; }
+      finishDrop();
+    });
 
     const body = el("div", "cp-card-body");
     const renderer = RENDERERS[w.type];
@@ -886,6 +1042,14 @@
 
     if (state.editing) {
       const foot = el("div", "cp-edit-foot");
+      const prevBtn = iconButton("chevron-left", 15, T("wbMovePrev"), "cp-icon-btn-sm cp-move-btn");
+      prevBtn.disabled = index <= 0;
+      prevBtn.addEventListener("click", () => moveCard(w, -1));
+      foot.appendChild(prevBtn);
+      const nextBtn = iconButton("chevron-right", 15, T("wbMoveNext"), "cp-icon-btn-sm cp-move-btn");
+      nextBtn.disabled = index >= total - 1;
+      nextBtn.addEventListener("click", () => moveCard(w, 1));
+      foot.appendChild(nextBtn);
       const nextSpan = nextSpanOf(w.span);
       const spanBtn = el("button", "cp-edit-pill");
       spanBtn.type = "button";
@@ -916,6 +1080,7 @@
   function render() {
     const shell = document.getElementById("cockpit-modal");
     if (!shell) return;
+    shell.classList.toggle("is-editing", Boolean(state.editing));
     state.seq += 1;
     if (views().length && !views().some((v) => v.id === state.view)) state.view = "all";
 
@@ -924,10 +1089,14 @@
     topbar.appendChild(el("span", "cp-title", T("wbTitle")));
 
     const seg = el("div", "cp-seg");
+    seg.setAttribute("role", "tablist");
+    seg.setAttribute("aria-label", T("wbTitle"));
     for (const v of views()) {
       const tab = el("button", "cp-seg-item" + (v.id === state.view ? " is-on" : ""));
       tab.type = "button";
       tab.dataset.view = v.id;
+      tab.setAttribute("role", "tab");
+      tab.setAttribute("aria-selected", v.id === state.view ? "true" : "false");
       /* 段控 = 视图图标 + 文字（文字保留，图标帮着一眼认视图）。 */
       const tabIcon = el("span", "cp-seg-ic");
       tabIcon.innerHTML = icon(v.icon || "layout-grid", 14);
@@ -937,6 +1106,14 @@
       if (state.editing && v.id !== "all") {
         const wrap = el("span", "cp-seg-wrap");
         wrap.appendChild(tab);
+        const rename = iconButton("pencil", 11, T("wbEditView"), "cp-icon-btn-sm cp-seg-x cp-seg-rename");
+        rename.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          state.newView = { name: viewLabel(v), icon: v.icon || "layout-grid" };
+          state.drawer = { kind: "newView", id: v.id };
+          render();
+        });
+        wrap.appendChild(rename);
         const del = iconButton("close", 11, T("wbDelView"), "cp-icon-btn-sm cp-seg-x");
         del.addEventListener("click", (ev) => {
           ev.stopPropagation();
@@ -992,6 +1169,8 @@
     greeting.appendChild(el("p", "cp-greeting-sub", T("wbGreetingSub")));
     body.appendChild(greeting);
 
+    if (!state.editing) renderQuickBar(body);
+
     const capsules = el("div", "cp-capsules");
     const tracks = (state.cockpit && state.cockpit.tracks) || [];
     const activeTracks = tracks.filter((t) => t.status === "active" || t.status === "watching").length;
@@ -1023,7 +1202,22 @@
       empty.appendChild(cta);
       body.appendChild(empty);
     } else {
-      for (const w of list) grid.appendChild(renderCard(w));
+      grid.addEventListener("dragover", (ev) => {
+        if (!state.dragId) return;
+        if (ev.target && ev.target.closest && ev.target.closest(".cp-card")) return;
+        ev.preventDefault();
+        if (ev.dataTransfer) ev.dataTransfer.dropEffect = "move";
+        if (state.drop && state.drop.id == null) return;
+        clearDropMarks();
+        grid.classList.add("is-drop-end");
+        state.drop = { id: null, after: true };
+      });
+      grid.addEventListener("drop", (ev) => {
+        if (!state.dragId) return;
+        ev.preventDefault();
+        finishDrop();
+      });
+      for (let i = 0; i < list.length; i++) grid.appendChild(renderCard(list[i], i, list.length));
       body.appendChild(grid);
     }
 
@@ -1063,11 +1257,13 @@
 
   function close() {
     const shell = document.getElementById("cockpit-modal");
-    if (shell) shell.classList.remove("is-open");
+    if (shell) shell.classList.remove("is-open", "is-editing");
     document.body.classList.remove("ark-cockpit-inline");
     state.open = false;
     state.editing = false;
     state.drawer = null;
+    state.dragId = null;
+    state.drop = null;
   }
 
   async function deleteView(viewId) {

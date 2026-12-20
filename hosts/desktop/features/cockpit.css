@@ -46,7 +46,13 @@ body.ark-cockpit-inline #app-rail-studio {
   padding: 2px;
   border-radius: 10px;
   background: var(--ark-hover);
+  min-width: 0;
+  max-width: min(62vw, 720px);
+  overflow-x: auto;
+  scrollbar-width: none;
 }
+.cp-seg::-webkit-scrollbar { display: none; }
+.cp-seg > * { flex: 0 0 auto; }
 
 .cp-seg-item {
   height: 32px;
@@ -164,6 +170,8 @@ body.ark-cockpit-inline #app-rail-studio {
 .cp-capsule {
   height: 28px;
   padding: 0 12px;
+  display: inline-flex;
+  align-items: center;
   border-radius: 999px;
   background: color-mix(in srgb, var(--ark-ink) 4%, transparent);
   color: var(--ark-ink-2);
@@ -179,6 +187,7 @@ body.ark-cockpit-inline #app-rail-studio {
 }
 
 .cp-card {
+  position: relative;
   grid-column: span var(--span, 6);
   display: flex;
   flex-direction: column;
@@ -188,7 +197,11 @@ body.ark-cockpit-inline #app-rail-studio {
   border-radius: 16px;
   background: var(--ark-surface);
   box-shadow: var(--ark-shadow-card);
+  transition: opacity 0.12s ease, box-shadow 0.12s ease;
 }
+
+#cockpit-modal.is-editing .cp-card { border-style: dashed; }
+.cp-card.is-dragging { opacity: 0.45; }
 
 .cp-card-head {
   display: flex;
@@ -213,6 +226,86 @@ body.ark-cockpit-inline #app-rail-studio {
   font-size: 13.5px;
   font-weight: 600;
 }
+
+/* 拖拽手柄：低调可发现，悬停/聚焦变清晰（第 251 轮）。 */
+.cp-drag-handle {
+  width: 24px;
+  height: 24px;
+  margin-left: auto;
+  color: var(--ark-ink-3);
+  opacity: 0.4;
+  cursor: grab;
+}
+.cp-drag-handle:hover { background: var(--ark-hover); color: var(--ark-ink); opacity: 1; }
+.cp-drag-handle:active { cursor: grabbing; }
+.cp-card:hover .cp-drag-handle,
+.cp-drag-handle:focus-visible { opacity: 1; }
+.cp-card-head .cp-status-pill + .cp-drag-handle { margin-left: 0; }
+
+.cp-card.drop-before::before,
+.cp-card.drop-after::after {
+  content: "";
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--ark-accent);
+  pointer-events: none;
+}
+.cp-card.drop-before::before { left: -7px; }
+.cp-card.drop-after::after { right: -7px; }
+.cp-grid.is-drop-end { outline: 2px dashed var(--ark-accent); outline-offset: 4px; border-radius: 16px; }
+
+/* ---- 一句话交给 Bot（第 251 轮） ----------------------------------------- */
+
+.cp-quick {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--ark-hairline);
+  border-radius: 16px;
+  background: var(--ark-surface);
+  box-shadow: var(--ark-shadow-card);
+}
+
+.cp-quick-title { font-size: 13px; font-weight: 600; }
+
+.cp-quick-row { display: flex; align-items: center; gap: 8px; }
+
+.cp-quick-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--ark-hairline);
+  border-radius: 999px;
+  background: var(--ark-main);
+  color: var(--ark-ink);
+  font-size: 13px;
+  outline: none;
+  transition: border-color 0.12s ease;
+}
+.cp-quick-input::placeholder { color: var(--ark-ink-3); }
+.cp-quick-input:focus { border-color: var(--ark-accent); }
+.cp-quick-send { flex: 0 0 auto; height: 36px; }
+
+.cp-quick-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.cp-quick-chip {
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid var(--ark-hairline);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ark-ink-2);
+  font-size: 12px;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease, transform 0.12s ease;
+}
+.cp-quick-chip:hover { background: var(--ark-hover); color: var(--ark-ink); }
+.cp-quick-chip:active { transform: scale(0.96); }
 
 /* ---- 航道状态胶囊（点一下切下一档） ---------------------------------------- */
 
@@ -479,6 +572,9 @@ body.ark-cockpit-inline #app-rail-studio {
   padding-top: 10px;
   border-top: 1px solid var(--ark-hairline);
 }
+.cp-move-btn:disabled { opacity: 0.3; cursor: default; }
+.cp-move-btn:disabled:hover { background: transparent; color: var(--ark-ink-2); }
+.cp-move-btn:disabled:active { transform: none; }
 
 .cp-edit-pill {
   height: 28px;
@@ -634,6 +730,8 @@ body.ark-cockpit-inline #app-rail-studio {
   margin-left: -4px;
   color: var(--ark-ink-3);
 }
+.cp-seg .cp-seg-rename { margin-left: -2px; }
+.cp-seg .cp-seg-x + .cp-seg-x { margin-left: -6px; }
 
 /* ---- 抽屉表单（新建视图 / 编辑内容） -------------------------------------- */
 
@@ -818,12 +916,17 @@ body.ark-cockpit-inline #app-rail-studio {
 }
 
 @media (max-width: 760px) {
+  .cp-topbar { padding: 0 14px; }
+  .cp-body { padding: 18px 16px 28px; }
+  .cp-seg { max-width: 52vw; }
   .cp-grid { grid-template-columns: 1fr; }
   .cp-card { grid-column: span 1; }
+  .cp-quick-row { flex-wrap: wrap; }
+  .cp-quick-send { width: 100%; justify-content: center; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .cp-drawer { transition: none; }
+  .cp-drawer, .cp-card, .cp-quick-chip { transition: none; }
   .cp-icon-btn.is-busy svg { animation: none; }
 }
 

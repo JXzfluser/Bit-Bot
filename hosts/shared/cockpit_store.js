@@ -12,7 +12,7 @@
  * 不碰网络、不碰 DOM；写坏文件回退空态并保留原文件。
  *
  * schema v1（向后兼容）：
- *   { version:1, views:[{id,name,icon,template}], widgets:[{id,type,title,span,views,trackId,source,hidden,items,tiles}],
+ *   { version:1, views:[{id,name,icon,template,order}], widgets:[{id,type,title,span,views,trackId,source,hidden,items,tiles}],
  *     tracks:[{id,title,goal,status,milestones,logs,next_check,budget}], retros:[{id,text,tags,trackId,confirmed}] }
  */
 
@@ -196,6 +196,8 @@ function normalizeCockpit(raw) {
         name: String((v && v.name) || "").trim(),
         icon: String((v && v.icon) || "layout-grid").trim(),
         template: String((v && v.template) || "").trim(),
+        /* 第 251 轮：视图内卡片顺序（拖拽排序落盘）；空数组 = 沿用 widgets 全局顺序。 */
+        order: idList(v && v.order),
       }))
     : [];
   out.widgets = Array.isArray(raw.widgets) ? raw.widgets.map(normalizeWidget) : [];
@@ -224,10 +226,20 @@ function validateCockpit(c) {
   return { ok: errors.length === 0, errors };
 }
 
-/** 某视图下可见卡片：未隐藏 && 视图子集包含该视图。 */
+/** 某视图下可见卡片：未隐藏 && 视图子集包含该视图；按 view.order 排序，未列出的追加在后。 */
 function widgetsForView(c, viewId) {
   const vid = String(viewId || "all");
-  return (c.widgets || []).filter((w) => !w.hidden && w.views.includes(vid));
+  const visible = (c.widgets || []).filter((w) => !w.hidden && w.views.includes(vid));
+  const v = (c.views || []).find((x) => x.id === vid);
+  const order = v && Array.isArray(v.order) ? v.order : [];
+  if (!order.length) return visible;
+  const byId = new Map(visible.map((w) => [w.id, w]));
+  const out = [];
+  for (const id of order) {
+    if (byId.has(id)) { out.push(byId.get(id)); byId.delete(id); }
+  }
+  for (const w of visible) if (byId.has(w.id)) out.push(w);
+  return out;
 }
 
 function trackById(c, trackId) {
@@ -313,6 +325,24 @@ function nextViewId(c) {
   return `view-custom-${n}`;
 }
 
+/** 视图内卡片排序（第 251 轮拖拽落盘）：只收该视图可见卡片 id，未知/重复 id 忽略，漏掉的追加在后。 */
+function setViewOrder(c, viewId, orderedIds) {
+  const next = clone(c);
+  const vid = String(viewId || "");
+  const v = next.views.find((x) => x.id === vid);
+  if (!v) return next;
+  const visible = next.widgets.filter((w) => !w.hidden && w.views.includes(vid)).map((w) => w.id);
+  const seen = new Set();
+  const order = [];
+  for (const raw of Array.isArray(orderedIds) ? orderedIds : []) {
+    const id = String(raw || "");
+    if (visible.includes(id) && !seen.has(id)) { seen.add(id); order.push(id); }
+  }
+  for (const id of visible) if (!seen.has(id)) order.push(id);
+  v.order = order;
+  return next;
+}
+
 /** 新增或改名/换图标：view.id 缺省由调用方（或 applyAction）生成。 */
 function upsertView(c, view) {
   const next = clone(c);
@@ -330,6 +360,7 @@ function upsertView(c, view) {
       name: String(v.name || "").trim(),
       icon: String(v.icon || "layout-grid").trim(),
       template: String(v.template || "").trim(),
+      order: [],
     });
   }
   return next;
@@ -370,7 +401,7 @@ function applyTemplate(c, templateId) {
     next.tracks.some((t) => t.id === `track-${tpl.id}-${n}`)
   ) n++;
   const viewId = `view-${tpl.id}-${n}`;
-  next.views.push({ id: viewId, name: "", icon: tpl.icon, template: tpl.id });
+  next.views.push({ id: viewId, name: "", icon: tpl.icon, template: tpl.id, order: [] });
   let trackId = null;
   if (tpl.track) {
     trackId = `track-${tpl.id}-${n}`;
@@ -385,7 +416,9 @@ function applyTemplate(c, templateId) {
       budget: tpl.track.budget,
     });
   }
+  const createdIds = [];
   tpl.widgets.forEach((w, i) => {
+    createdIds.push(`w-${tpl.id}-${i + 1}-${n}`);
     next.widgets.push({
       id: `w-${tpl.id}-${i + 1}-${n}`,
       type: w.type,
@@ -400,6 +433,7 @@ function applyTemplate(c, templateId) {
       tiles: [],
     });
   });
+  next.views.find((v) => v.id === viewId).order = createdIds;
   return { cockpit: normalizeCockpit(next), viewId, trackId };
 }
 
@@ -472,6 +506,8 @@ function applyAction(c, action) {
     }
     case "removeView":
       return { ok: true, cockpit: removeView(c, action.id) };
+    case "setViewOrder":
+      return { ok: true, cockpit: setViewOrder(c, action.viewId, action.order), viewId: String(action.viewId || "") };
     case "applyTemplate": {
       const r = applyTemplate(c, action.templateId);
       if (!r) return { ok: false, error: "unknown_template", cockpit: c };
@@ -492,43 +528,81 @@ function applyAction(c, action) {
   }
 }
 
-/** 默认起步舱：五个视图 + 四类占位卡 + 一条示例航道；不含伪造的行情/余额数字。 */
+/** 默认起步舱：五个视图 + 按场景配好的 9 张卡 + 两条示例航道；不含伪造的行情/余额数字。 */
 function defaultSeed() {
-  return normalizeCockpit({
-    version: SCHEMA_VERSION,
-    views: [
-      { id: "all", name: "总览", icon: "layout-grid" },
-      { id: "invest", name: "投资", icon: "trend-up" },
-      { id: "content", name: "内容", icon: "file-text" },
-      { id: "track", name: "追踪", icon: "target" },
-      { id: "learn", name: "经验", icon: "book" },
-    ],
-    widgets: [
-      /* 第 218 轮：内容视图的两张卡接公众号只读源（studio），无数据时按真读数显示 0 / 空。 */
-      { id: "w-decide", type: "decide", span: 6, views: ["all", "content"], source: { kind: "studio" }, items: [] },
-      { id: "w-track", type: "track", span: 6, views: ["all", "track"], trackId: "track-ai-embodied", source: { kind: "manual" }, items: [] },
-      { id: "w-metric", type: "metric", span: 6, views: ["all", "content"], source: { kind: "studio" }, tiles: [] },
-      { id: "w-learn", type: "learn", span: 6, views: ["all", "learn"], source: { kind: "manual" }, items: [] },
-    ],
-    tracks: [
-      {
-        id: "track-ai-embodied",
-        title: "AI 热点追踪",
-        goal: "跟到可写成稿的明确结果（新品 / 融资 / 政策），最长 14 天。",
-        status: "active",
-        milestones: [
-          { label: "立项", state: "done" },
-          { label: "持续观察", state: "now" },
-          { label: "信号确认", state: "todo" },
-          { label: "出结论", state: "todo" },
-        ],
-        logs: [],
-        next_check: null,
-        budget: "14 天 / 12 次巡检",
-      },
-    ],
-    retros: [],
-  });
+  const views = [
+    { id: "all", name: "总览", icon: "layout-grid", order: ["w-track", "w-decide", "w-watchlist", "w-ops", "w-stock-track", "w-learn", "w-sources"] },
+    { id: "invest", name: "投资", icon: "trend-up", order: ["w-watchlist", "w-stock-track", "w-sources", "w-learn"] },
+    { id: "content", name: "内容", icon: "file-text", order: ["w-ops", "w-decide", "w-metric", "w-learn", "w-sources"] },
+    { id: "track", name: "追踪", icon: "target", order: ["w-track", "w-decide", "w-timeline", "w-sources"] },
+    { id: "learn", name: "经验", icon: "book", order: ["w-learn", "w-track", "w-sources"] },
+  ];
+  const widgets = [
+    /* 第 218 轮：内容视图的三张卡接公众号只读源（studio），无数据时按真读数显示 0 / 空。 */
+    { id: "w-decide", type: "decide", span: 4, views: ["all", "content", "track"], source: { kind: "studio" }, items: [] },
+    { id: "w-track", type: "track", span: 8, views: ["all", "track", "learn"], trackId: "track-ai-embodied", source: { kind: "manual" }, items: [] },
+    { id: "w-metric", type: "metric", span: 4, views: ["content"], source: { kind: "studio" }, tiles: [] },
+    { id: "w-ops", type: "ops-funnel", span: 4, views: ["all", "content"], source: { kind: "studio" }, tiles: [], items: [] },
+    { id: "w-watchlist", type: "watchlist", span: 4, views: ["all", "invest"], source: { kind: "manual" }, items: [] },
+    { id: "w-stock-track", type: "track", span: 4, views: ["all", "invest"], trackId: "track-stock", source: { kind: "manual" }, items: [] },
+    { id: "w-learn", type: "learn", span: 8, views: ["all", "invest", "content", "learn"], source: { kind: "manual" }, items: [] },
+    { id: "w-sources", type: "sources", span: 4, views: ["all", "invest", "content", "track", "learn"], source: { kind: "registry" }, items: [] },
+    { id: "w-timeline", type: "timeline", span: 12, views: ["track"], trackId: "track-ai-embodied", source: { kind: "manual" }, items: [] },
+  ];
+  const tracks = [
+    {
+      id: "track-ai-embodied",
+      title: "AI 热点追踪",
+      goal: "跟到可写成稿的明确结果（新品 / 融资 / 政策），最长 14 天。",
+      status: "active",
+      milestones: [
+        { label: "立项", state: "done" },
+        { label: "持续观察", state: "now" },
+        { label: "信号确认", state: "todo" },
+        { label: "出结论", state: "todo" },
+      ],
+      logs: [],
+      next_check: null,
+      budget: "14 天 / 12 次巡检",
+    },
+    {
+      id: "track-stock",
+      title: "A股短线复盘",
+      goal: "每天收盘后记录观察，直到形成一条可写稿、可执行的结论。",
+      status: "watching",
+      milestones: [
+        { label: "建仓纪律", state: "done" },
+        { label: "连续复盘", state: "now" },
+        { label: "月度复盘", state: "todo" },
+      ],
+      logs: [],
+      next_check: null,
+      budget: "20 个交易日 / 每日 1 次",
+    },
+  ];
+  return normalizeCockpit({ version: SCHEMA_VERSION, views, widgets, tracks, retros: [] });
+}
+
+/** 第 250 轮旧版默认种子（未改过的 4 卡 + 5 视图）：第 251 轮首次读取时自动升级为新场景种子。 */
+function isLegacySeed(c) {
+  if (!c || typeof c !== "object") return false;
+  const views = Array.isArray(c.views) ? c.views : [];
+  const widgets = Array.isArray(c.widgets) ? c.widgets : [];
+  const tracks = Array.isArray(c.tracks) ? c.tracks : [];
+  if (views.map((v) => v.id).join(",") !== "all,invest,content,track,learn") return false;
+  if (views.some((v) => Array.isArray(v.order) && v.order.length)) return false;
+  if (widgets.map((w) => w.id).join(",") !== "w-decide,w-track,w-metric,w-learn") return false;
+  if (tracks.length !== 1 || tracks[0].id !== "track-ai-embodied") return false;
+  return true;
+}
+
+/** 读取给界面用的驾驶舱：缺文件/空舱 → seed；旧版默认种子 → 新场景 seed（仅当完全未自定义）。 */
+function loadOrSeed(dataRoot) {
+  const c = loadCockpit(dataRoot);
+  const empty = !c.views.length && !c.widgets.length;
+  const upgraded = !empty && isLegacySeed(c);
+  if (empty || upgraded) return { cockpit: defaultSeed(), seeded: empty, upgraded };
+  return { cockpit: c, seeded: false, upgraded: false };
 }
 
 module.exports = {
@@ -544,9 +618,12 @@ module.exports = {
   normalizeCockpit,
   validateCockpit,
   widgetsForView,
+  setViewOrder,
   trackById,
   normalizeSpan,
   loadCockpit,
+  loadOrSeed,
+  isLegacySeed,
   saveCockpit,
   upsertWidget,
   removeWidget,

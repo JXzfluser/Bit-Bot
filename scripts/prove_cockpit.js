@@ -23,6 +23,7 @@
  *   C-17 studio 源接线：种子内容卡 + 公众号运营模板接 studio；其它模板仍手动；两处 read 都带快照。
  *   C-18 客户端源卡契约：studio 只读、源脚注 + 详情抽屉、失败如实、航道状态胶囊、段控视图图标。
  *   C-19 关闭真隐藏：close() 去 is-open、未开时 display:none（不盖住输入框）。
+ *   C-20 工作台场景化 + 拖拽排序（第 251 轮）：五视图非空、视图内顺序落盘、旧种子升级、拖拽/快速委托契约。
  */
 
 const fs = require("fs");
@@ -106,18 +107,21 @@ const saved = cockpit.saveCockpit(dataRoot, good);
 const reloaded = cockpit.loadCockpit(dataRoot);
 check(JSON.stringify(saved) === JSON.stringify(reloaded), "C-05 save/load 往返一致");
 
-/* C-06 默认起步舱 */
+/* C-06 默认起步舱（第 251 轮：五视图按场景配好 9 张卡 + 两条示例航道） */
 const seed = cockpit.defaultSeed();
 check(seed.views.length === 5, "C-06 五个视图", seed.views.length);
-check(seed.widgets.length === 4, "C-06 四张起步卡", seed.widgets.length);
-check(seed.tracks.length === 1, "C-06 一条示例航道", seed.tracks.length);
+check(seed.widgets.length === 9, "C-06 九张场景起步卡", seed.widgets.length);
+check(seed.tracks.length === 2, "C-06 两条示例航道", seed.tracks.length);
 check(seed.widgets.every((w) => cockpit.SPANS.includes(w.span)), "C-06 span 都在允许集");
+const emptyViews = seed.views.filter((v) => cockpit.widgetsForView(seed, v.id).length === 0).map((v) => v.id);
+check(emptyViews.length === 0, "C-06 五个视图都有场景卡片（投资不再空）", emptyViews.join(","));
+check(seed.views.every((v) => Array.isArray(v.order) && v.order.join() === cockpit.widgetsForView(seed, v.id).map((w) => w.id).join()), "C-06 视图 order 与可见卡片一致");
 
 /* C-08 空盘首改以种子为底：不丢种子卡（回归 215 真机复验发现的种子未落盘问题） */
 let base = cockpit.defaultSeed();
 base = cockpit.setSpan(base, "w-track", 8);
 base = cockpit.upsertWidget(base, { id: "w-x", type: "link", views: ["all"], span: 4 });
-check(base.widgets.length === 5, "C-08 种子卡保留 + 新增卡", base.widgets.map((w) => w.id));
+check(base.widgets.length === 10, "C-08 种子卡保留 + 新增卡", base.widgets.map((w) => w.id));
 check(base.widgets.find((w) => w.id === "w-track").span === 8, "C-08 改宽生效");
 
 /* C-09 共享图标注册表（第 216 轮）：__arkIcon 可用；驾驶舱用到的图标都在册里 */
@@ -189,7 +193,7 @@ check(cockpit.validateCockpit(hot1.cockpit).ok, "C-12 套用后整舱校验通�
 const hot2 = cockpit.applyTemplate(hot1.cockpit, "hot");
 check(hot2.viewId === "view-hot-2" && hot2.trackId === "track-hot-2" && hot2.cockpit.views.length === hot1.cockpit.views.length + 1, "C-12 同模板套两次 id 递增不冲突", hot2.viewId);
 check(new Set(hot2.cockpit.widgets.map((w) => w.id)).size === hot2.cockpit.widgets.length, "C-12 套用两次后卡片 id 不重复");
-check(seedNow.widgets.length === 4 && seedNow.views.length === 5, "C-12 applyTemplate 不改入参");
+check(seedNow.widgets.length === 9 && seedNow.views.length === 5, "C-12 applyTemplate 不改入参");
 const tplBlock = (COCKPIT_JS.match(/const COCKPIT_TPL = \[([\s\S]*?)\];/) || [])[1] || "";
 const clientTplIds = [...tplBlock.matchAll(/id:\s*"([a-z-]+)"/g)].map((m) => m[1]).sort().join();
 check(clientTplIds === cockpit.COCKPIT_TEMPLATES.map((t) => t.id).sort().join(), "C-12 客户端整舱模板镜像与 store 一致", clientTplIds);
@@ -268,7 +272,8 @@ const stockTpl = cockpit.applyTemplate(cockpit.defaultSeed(), "stock");
 check(stockTpl.cockpit.widgets.filter((w) => w.views.includes(stockTpl.viewId)).every((w) => w.source.kind === "manual"), "C-17 股票复盘模板仍手动源");
 check(cockpit.WIDGET_SOURCE_KINDS.includes("studio") && cockpit.WIDGET_SOURCE_KINDS.includes("registry"), "C-17 卡片源种类声明在册");
 check(IPC_JS.includes("collectAll") && METH_JS.includes("collectAll"), "C-17 桌面 IPC 与运行时 read 都带数据源快照（同一 collectAll）");
-check(IPC_JS.includes("return { ok: true, cockpit: c, seeded, sources };") && METH_JS.includes("return { ok: true, cockpit: c, seeded, sources };"), "C-17 两处 read 都回传 sources 字段");
+check(/return \{ ok: true, cockpit: c, seeded, upgraded, sources \};/.test(IPC_JS) && /return \{ ok: true, cockpit: c, seeded, upgraded, sources \};/.test(METH_JS), "C-17 两处 read 都回传 sources 字段（并回 upgraded）");
+check(seedW("w-ops").source.kind === "studio" && seedW("w-sources").source.kind === "registry", "C-17 种子运营漏斗接 studio、数据源卡接 registry");
 
 /* C-18 客户端源卡契约（第 218 轮）：studio 只读 / 源脚注 + 详情抽屉 / 失败如实 / 航道状态胶囊 / 段控视图图标 */
 const CSS_JS = fs.readFileSync(path.resolve(__dirname, "..", "hosts", "desktop", "features", "cockpit.css"), "utf8");
@@ -284,8 +289,69 @@ check(COCKPIT_JS.includes('source: "registry"') && CSS_JS.includes(".cp-src-foot
 
 /* C-19 关闭必须真隐藏（第 218 轮门禁回修）：close() 移掉 is-open，未开时外壳 display:none，不遮输入框 */
 check(/function open\(\) \{\s*const shell = ensureShell\(\);\s*shell\.classList\.add\("is-open"\)/.test(COCKPIT_JS), "C-19 open() 给外壳加 is-open");
-check(COCKPIT_JS.includes('const shell = document.getElementById("cockpit-modal");') && COCKPIT_JS.includes('if (shell) shell.classList.remove("is-open");'), "C-19 close() 去掉外壳 is-open（不再只删 body 类）");
+check(COCKPIT_JS.includes('const shell = document.getElementById("cockpit-modal");') && /if \(shell\) shell\.classList\.remove\("is-open"(?:, "is-editing")?\);/.test(COCKPIT_JS), "C-19 close() 去掉外壳 is-open（不再只删 body 类）");
 check(/#cockpit-modal\.cockpit-inline:not\(\.is-open\)\s*\{\s*display:\s*none;/.test(CSS_JS), "C-19 未开时 #cockpit-modal display:none，不拦截输入框点击");
+
+/* C-20 工作台场景化 + 拖拽排序（第 251 轮）：store 纯函数 + 旧种子升级 + 客户端契约 */
+let ord = cockpit.defaultSeed();
+ord = cockpit.applyAction(ord, { op: "setViewOrder", viewId: "all", order: ["w-learn", "w-track"] });
+check(ord.ok, "C-20 applyAction setViewOrder 成功");
+const ordAll = cockpit.widgetsForView(ord.cockpit, "all").map((w) => w.id);
+check(ordAll[0] === "w-learn" && ordAll[1] === "w-track" && ordAll.length === 7, "C-20 拖拽顺序生效，漏掉的卡片追加在后", ordAll.join(","));
+const ordBad = cockpit.setViewOrder(cockpit.defaultSeed(), "all", ["w-nope", "w-learn", "w-learn"]);
+const ordBadIds = cockpit.widgetsForView(ordBad, "all").map((w) => w.id);
+check(ordBadIds[0] === "w-learn" && ordBadIds.length === 7 && new Set(ordBadIds).size === 7, "C-20 未知/重复 id 被忽略", ordBadIds.join(","));
+check(JSON.stringify(cockpit.widgetsForView(cockpit.defaultSeed(), "invest").map((w) => w.id)) === JSON.stringify(cockpit.defaultSeed().views[1].order), "C-20 默认投资视图按场景顺序");
+const ordUnknownView = cockpit.setViewOrder(cockpit.defaultSeed(), "nope", ["w-learn"]);
+check(JSON.stringify(ordUnknownView) === JSON.stringify(cockpit.defaultSeed()), "C-20 未知视图排序不改数据");
+const tplOrd = cockpit.applyTemplate(cockpit.defaultSeed(), "wechat");
+const tplOrdView = tplOrd.cockpit.views.find((v) => v.id === tplOrd.viewId);
+check(tplOrdView.order.length === 3 && tplOrdView.order.join() === tplOrd.cockpit.widgets.filter((w) => w.views.includes(tplOrd.viewId)).map((w) => w.id).join(), "C-20 套用模板时视图 order 写好");
+
+/* 旧版默认种子自动升级（第 251 轮）；用户自定义过的数据不动 */
+const legacy = {
+  version: 1,
+  views: [
+    { id: "all", name: "总览", icon: "layout-grid" },
+    { id: "invest", name: "投资", icon: "trend-up" },
+    { id: "content", name: "内容", icon: "file-text" },
+    { id: "track", name: "追踪", icon: "target" },
+    { id: "learn", name: "经验", icon: "book" },
+  ],
+  widgets: [
+    { id: "w-decide", type: "decide", span: 6, title: "", views: ["all", "content"], trackId: null, source: { kind: "studio" }, hidden: false, items: [], tiles: [] },
+    { id: "w-track", type: "track", span: 6, title: "", views: ["all", "track"], trackId: "track-ai-embodied", source: { kind: "manual" }, hidden: false, items: [], tiles: [] },
+    { id: "w-metric", type: "metric", span: 6, title: "", views: ["all", "content"], trackId: null, source: { kind: "studio" }, hidden: false, items: [], tiles: [] },
+    { id: "w-learn", type: "learn", span: 6, title: "", views: ["all", "learn"], trackId: null, source: { kind: "manual" }, hidden: false, items: [], tiles: [] },
+  ],
+  tracks: [{ id: "track-ai-embodied", title: "AI 热点追踪", goal: "g", status: "active", milestones: [], logs: [], next_check: null, budget: "" }],
+  retros: [],
+};
+check(cockpit.isLegacySeed(legacy) === true, "C-20 能识别旧版默认种子");
+check(cockpit.isLegacySeed(cockpit.defaultSeed()) === false, "C-20 新版种子不误判为旧种子");
+const legacyRoot = path.join(tmp, "legacy");
+fs.mkdirSync(path.join(legacyRoot, "desktop"), { recursive: true });
+fs.writeFileSync(path.join(legacyRoot, "desktop", "cockpit.json"), JSON.stringify(legacy));
+const upgraded = cockpit.loadOrSeed(legacyRoot);
+check(upgraded.upgraded === true && upgraded.cockpit.widgets.length === 9 && upgraded.cockpit.tracks.length === 2, "C-20 旧种子首次读取升级为场景种子");
+const customRoot = path.join(tmp, "custom");
+const customCockpit = Object.assign({}, legacy, { views: legacy.views.concat([{ id: "view-mine", name: "我的", icon: "target" }]) });
+fs.mkdirSync(path.join(customRoot, "desktop"), { recursive: true });
+fs.writeFileSync(path.join(customRoot, "desktop", "cockpit.json"), JSON.stringify(customCockpit));
+const kept = cockpit.loadOrSeed(customRoot);
+check(kept.upgraded === false && kept.cockpit.views.length === 6 && kept.cockpit.widgets.length === 4, "C-20 用户自定义过的舱不覆盖");
+check(IPC_JS.includes("loadOrSeed") && METH_JS.includes("loadOrSeed") && IPC_JS.includes("cockpit.saveCockpit(dataRoot, c)") && METH_JS.includes("cockpit.saveCockpit(dataRoot, c)"), "C-20 两处 read 升级后落盘并共用 loadOrSeed");
+
+/* 客户端契约：拖拽手柄 / 落盘动作 / 编辑态前移后移 / 视图改名 / 一句话交给 Bot */
+check(iconNames.includes("grip"), "C-20 共享图标注册表含 grip");
+check(/iconButton\("grip",\s*14,\s*T\("wbDragCard"\),\s*"cp-drag-handle"\)/.test(COCKPIT_JS), "C-20 卡片头部有拖拽手柄");
+check(COCKPIT_JS.includes('op: "setViewOrder"') && COCKPIT_JS.includes('addEventListener("dragstart"') && COCKPIT_JS.includes('addEventListener("drop"'), "C-20 拖拽事件调 setViewOrder 落盘");
+check(COCKPIT_JS.includes("cp-card.drop-before") || CSS_JS.includes(".cp-card.drop-before"), "C-20 拖拽落点指示样式在册");
+check(COCKPIT_JS.includes('T("wbMovePrev")') && COCKPIT_JS.includes('T("wbMoveNext")') && COCKPIT_JS.includes("moveCard(w, -1)"), "C-20 编辑态有前移/后移按钮（键盘/点击可达排序）");
+check(COCKPIT_JS.includes('wbEditView') && COCKPIT_JS.includes("cp-seg-rename") && COCKPIT_JS.includes("const editId = state.drawer"), "C-20 编辑态可重命名视图");
+check(COCKPIT_JS.includes("function renderQuickBar") && COCKPIT_JS.includes("function handToBot") && COCKPIT_JS.includes("cp-quick") && COCKPIT_JS.includes("T(\"wbQuickSend\")"), "C-20 工作台有「一句话交给 Bot」快速委托");
+check(CSS_JS.includes(".cp-quick") && CSS_JS.includes(".cp-drag-handle") && CSS_JS.includes("#cockpit-modal.is-editing .cp-card"), "C-20 快速委托 / 拖拽 / 编辑态样式在册");
+check(COCKPIT_JS.includes("(track && track.title) || w.title"), "C-20 航道卡标题用航道名（两张航道卡不同名）");
 
 /* C-07 三语键 */
 const I18N = path.resolve(__dirname, "..", "hosts", "desktop", "i18n_dict.js");
@@ -313,6 +379,8 @@ const WB_KEYS = [
   "wbStudioDecidePill", "wbStudioTileDraftBox", "wbStudioTileReady", "wbStudioTilePublished", "wbStudioTileReads",
   "wbStudioTilePool", "wbStudioFunnel",
   "wbTrackStatus", "wbStActive", "wbStWatching", "wbStDecided", "wbStPaused",
+  "wbEditView", "wbDragCard", "wbMovePrev", "wbMoveNext",
+  "wbQuickTitle", "wbQuickPh", "wbQuickSend", "wbQuickTrack", "wbQuickReview", "wbQuickHot", "wbQuickLearn",
 ];
 const CJK = /[一-鿿]/;
 let keysMissing = [];

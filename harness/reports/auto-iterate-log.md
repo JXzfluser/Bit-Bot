@@ -9320,3 +9320,41 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 1. 控制面 owner 侧设备移除（`POST /v1/space/devices/revoke`）+ 账号与同步里的远端设备列表入口仍为主线。
 2. 本次安装包 unsigned 未公证，未发 GitHub Releases；发版前需补 Apple 签名/公证凭据。
 3. `bitbot-desktop` 隧道仍无保活；搜索 key（`BITBOT_SEARCH_API_KEY`）仍未配置。
+
+## 第 251 轮（2026-12-20）：工作台（驾驶舱）按场景补齐 + 卡片拖拽排序 + 一句话交给 Bot
+
+- 上一轮完成：第 250 轮完成新版 PC 打包安装、全新 BotArk Sand 手机端、白名单补包与数据迁移。
+- 当前最大阻塞：工作台虽已有 5 视图/12 列 bento 骨架，但默认只种了 4 张总览卡，投资为空视图；没有拖拽排序、视图改名与「交给 Bot」入口，和 A27 设计及用户真实使用链路不符。
+- 本轮目标：按 `botark-design` skill 与 A27 设计，把五视图补成场景化驾驶舱（含场景卡与 studio/registry 源接线），卡片支持拖拽换序并落盘，加「一句话交给 Bot」，并升级旧默认种子、真机验证。
+
+### 二、本轮做了什么
+
+1. `hosts/shared/cockpit_store.js`：`defaultSeed()` 扩为 9 卡 + 2 航道（总览 7 卡 8+4 / 4+4+4 / 8+4；投资 4、内容 5、追踪 4、经验 3，全部非空）；`views[]` 增加 `order`；`widgetsForView` 按 order 排序并补漏；新增纯函数 `setViewOrder`、`isLegacySeed`、`loadOrSeed`；`applyAction` 增 `setViewOrder`；`applyTemplate` 写视图 order。
+2. `hosts/desktop/ipc/cockpit.js`、`hosts/shared/cockpit_methods.js`：read/save 改用 `loadOrSeed`，旧默认种子首次读取升级并落盘，用户改过的舱不覆盖；read 响应增加 `upgraded`。
+3. `hosts/desktop/features/cockpit.js`：卡片头部加 `grip` 拖拽手柄 + HTML5 drag 事件（按左/右半区落 `setViewOrder`、网格空白落末尾）；卡片顺序尊重 `views[].order`；编辑态加前移/后移按钮、虚线边框、页签重命名铅笔（复用 newView 抽屉）+ 删除；航道卡标题用航道名；新增快速委托卡（输入 + 「交给 Bot」+ 四个快捷胶囊）与 `handToBot()`（关工作台→切对话→填 `#composer #text` 聚焦，不自动发送）；段控 aria role。
+4. `hosts/desktop/features/cockpit.css`：拖拽手柄/拖拽态/落点指示、快速委托卡、编辑态虚线与前移后移按钮、段控横向滚动、760px 响应式、统计胶囊垂直居中；全 token，audit_style 0 违规。
+5. `hosts/desktop/features/botark_icons.js` + `harness/skills/botark-design/references/icons.md`：新增 `grip` 六点图标。
+6. `hosts/desktop/i18n_dict.js`：新增 11 键 × 三语（重命名视图/拖拽排序/前移后移/一句话交给 Bot/占位/发送/四快捷胶囊）。
+7. `scripts/prove_cockpit.js`：更新 C-06/C-08/C-12/C-17/C-19 并新增 C-20（场景视图非空与 order 一致、setViewOrder 纯函数与未知/重复 id、模板 order、旧种子识别/升级/自定义保留、两处 read 落盘、grip 图标、拖拽/编辑态/快速委托/航道标题契约）。
+8. `hosts/desktop/index.html`：`cockpit.css` 与 `features/index.js` 版本号升 `20261226a`。
+9. 打包安装：`BITBOT_PACK_TARGET=dir bash scripts/pack-desktop.sh` EXIT:0，`~/Applications/Bit Bot.app` 覆盖安装；CDP 走查后正常重启（不带调试端口）。
+
+### 三、验证结果
+
+| 检查 | 结果 |
+| --- | --- |
+| `prove_cockpit` | **132 pass, 0 fail**（含 C-20 新增契约） |
+| `verify_ui` | PASS 4/4（⚠ AH-05 既有基线红：`runtime_server.js 4479 > 4437`、`app_main.js 25990 > 25932`，本轮未触碰） |
+| `audit_style` / `check_harness` / `prove_desktop_pack_includes` | 0 违规 / 128 pass 0 fail / 4/4 |
+| 真机 CDP（安装版 9334） | 总览 7 卡（AI 热点追踪、待我拍板、自选行情、运营漏斗、A股短线复盘、经验笔记、数据源健康），投资 4、内容 5、追踪 4、经验 3，全部非空；快速委托卡与 4 个快捷胶囊在册；pageerror 0 |
+| 拖拽 | 鼠标真实拖拽 `w-track` 到 `w-watchlist` 左半区 → 顺序变为 `w-decide,w-track,w-watchlist,w-ops,w-stock-track,w-learn,w-sources`，保存后 `cockpit.json` 一致；已恢复默认顺序 |
+| 编辑态 | 虚线卡片、前移/后移按钮 14 个、重命名按钮 4 个；截图 `artifacts/workbench-walk/251-edit.png` |
+| 快速委托 | 点「盘后复盘」填入 31 字提示；点「交给 Bot」→ 工作台关闭、对话输入框获得 31 字并聚焦（`focused:text`），未发送；已清空输入 |
+| 安装版数据 | `~/Library/Application Support/Bit Bot/data/desktop/cockpit.json` 从旧种子升级：`widgets 9 / tracks 2`，五视图 order 长度 7/4/5/4/3 |
+| 最终安装版 | 重新打包安装后无调试端口正常启动；`127.0.0.1:18765/health` → `listening:true, turn_api:true, device_count:4`；截图 `251-all-after.png`、`251-invest.png` |
+
+### 四、未完成项 / 下一步
+
+1. 控制面 owner 侧设备吊销（`POST /v1/space/devices/revoke`）仍为主线候选。
+2. 工作台后续可选：视图复制/重排、自由换位卡片跨视图移动、手机端只读工作台。
+3. GitHub Releases 首版发布（Apple 签名/公证凭据未配）；隧道保活；搜索 key 配置引导。
