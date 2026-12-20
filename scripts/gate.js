@@ -70,6 +70,9 @@ const GATES = {
   prove_cockpit: "prove_cockpit.js",
   prove_view_coord: "prove_view_coord.js",
   prove_llm_local_sources: "prove_llm_local_sources.js",
+  /* 第 227 轮：标准协议出口（127.0.0.1 回环 OpenAI 兼容网关）+ 多账号会话保持；
+     真回环端到端（stub 上游）+ 账号冷却切换 + 接线静态契约。 */
+  prove_llm_gateway: "prove_llm_gateway.js",
   prove_local_agents: "prove_local_agents.js",
   prove_local_agent_bot: "prove_local_agent_bot.js",
   prove_local_agent_runner: "prove_local_agent_runner.js",

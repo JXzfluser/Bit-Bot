@@ -2636,6 +2636,14 @@
       "reason": "issue 闭环通道不许两处说谎：计划评论四角色/验收四条/关单方式、关单凭证据（mock gh，不碰真仓库）；已登记在 scripts/gate.js GATES（第 161 轮门禁减脂：清单补登记）"
     },
     {
+      "file": "prove_llm_gateway.js",
+      "layer": "L1",
+      "blocking": true,
+      "frozen": false,
+      "kind": "契约门",
+      "reason": "第 227 轮：标准协议出口 + 多账号会话保持 —— 默认关闭/仅 127.0.0.1 回环 OpenAI 兼容网关（/v1/models、/v1/chat/completions 流式与非流式）、出口密钥只存哈希+尾 4 位、账号会话冷却/切换/待官方授权如实标注、审计脱敏；已登记在 scripts/gate.js GATES"
+    },
+    {
       "file": "prove_llm_thinking.js",
       "layer": "L1",
       "blocking": true,

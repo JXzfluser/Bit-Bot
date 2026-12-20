@@ -209,6 +209,8 @@ const SHELL_ONLY = {
   "onChannelBound": "入站事件，服务端未起入站",
   "onApprovalAlwaysAllow": "由 approvals.decide 的回执替代，不再单播",
   llmLocalSources: "本机账号 / 本机模型授权接入（Magpie 式）读的是桌面本机应用的登录态与本机服务（Ollama / Magpie 网关），服务端不持有这些凭据",
+  llmGateway: "标准协议出口跑在桌面主进程的 127.0.0.1 回环监听上（OpenAI 兼容 /v1）；网关密钥与监听配置只在本机桌面，服务端不持有",
+  llmAccounts: "多账号会话保持读的是桌面本机 .env.local / 本机登录态与冷却记录，服务端不持有这些凭据",
   localAgentsProbe: "本地 Coding Agent（claude/pi/codex/opencode）探测读的是桌面本机可执行文件与版本号，属于桌面工具链；服务端不持有本机 CLI，Phase 0 也不执行任务",
   "grok.scan": "Grok 迁移读本机桌面数据目录（hosts/desktop/grok_import）",
   "grok.apply": "同上",

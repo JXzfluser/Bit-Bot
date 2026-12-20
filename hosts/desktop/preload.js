@@ -805,6 +805,10 @@ contextBridge.exposeInMainWorld("bitbot", {
   llmQuota: () => invoke("bitbot:llm:quota"),
   /* 模型池 + 优先规则：统一模型池、分档位回退链；带 action 时改规则并落盘 routing.json。 */
   llmRouter: (payload) => invoke("bitbot:llm:router", payload || {}),
+  /* 标准协议出口（第 227 轮）：127.0.0.1 回环 OpenAI 兼容网关；密钥只在桌面主进程，列表只回尾 4 位。 */
+  llmGateway: (payload) => invoke("bitbot:llm:gateway", payload || {}),
+  /* 多账号会话保持（第 227 轮）：账号状态 / 冷却 / 会话刷新；只回掩码，不回明文密钥。 */
+  llmAccounts: (payload) => invoke("bitbot:llm:accounts", payload || {}),
   /* 本机账号 / 本机模型授权接入（第 220 轮，Magpie 式）：探测 + 一键接入 / 断开。 */
   llmLocalSources: (payload) => invoke("bitbot:llm:localSources", payload || {}),
   /* 本地 Coding Agent 只读探测（第 224 轮，Phase 0）：只回路径 / 版本 / 状态，不执行任务。 */

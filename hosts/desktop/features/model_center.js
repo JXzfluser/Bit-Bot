@@ -409,6 +409,265 @@
     body.appendChild(el("div", "mc-note", T("mcLocalNote")));
   }
 
+  /* ===== 第 227 轮：标准协议出口 + 多账号会话池（Magpie 式模型总管） =====
+   *
+   * 出口 = 桌面主进程的 127.0.0.1 回环 OpenAI 兼容网关（默认关闭，显式启动）；
+   * 密钥只回尾 4 位，明文只在新建那一次显示在界面上。
+   * 账号会话 = 每家供应商各自的绑定/冷却/待重登状态，失败自动换下一个可用账号。 */
+
+  const GW_STATE = {
+    ready: "mcGwStateReady",
+    cooldown: "mcGwStateCooldown",
+    requires_login: "mcGwStateRequiresLogin",
+    requires_official_login: "mcGwStateOfficial",
+    disabled: "mcGwStateDisabled",
+  };
+  const GW_TONE = {
+    ready: "ok",
+    cooldown: "info",
+    requires_login: "warn",
+    requires_official_login: "warn",
+    disabled: "muted",
+  };
+  let GW = null;
+  let GA = null;
+  let gwBusy = false;
+  let gwNewKey = null;
+
+  function buildGateway() {
+    const root = el("section", "mc-card mc-gateway");
+    const refresh = btn(T("mcGwRefresh"), "mc-btn-quiet mc-gw-refresh", function () {
+      loadGateway(renderSeq);
+      loadAccounts(true);
+    });
+    root.appendChild(secHead(T("mcGwTitle"), T("mcGwSub"), refresh));
+    root.appendChild(el("div", "mc-gw-body", T("mcGwLoading")));
+    return root;
+  }
+
+  async function loadGateway(seq) {
+    const want = seq === undefined ? renderSeq : seq;
+    if (!window.bitbot || typeof window.bitbot.llmGateway !== "function") {
+      GW = { ok: false, error: "host_too_old" };
+      paintGateway();
+      return;
+    }
+    try {
+      const r = await window.bitbot.llmGateway();
+      if (want !== renderSeq) return;
+      GW = r && r.ok ? r : { ok: false, error: (r && (r.error || r.error_code)) || "", keys: [] };
+    } catch (e) {
+      if (want !== renderSeq) return;
+      GW = { ok: false, error: String((e && e.message) || e), keys: [] };
+    }
+    paintGateway();
+  }
+
+  async function loadAccounts(refresh) {
+    if (!window.bitbot || typeof window.bitbot.llmAccounts !== "function") {
+      GA = null;
+      paintGateway();
+      return;
+    }
+    try {
+      const r = await window.bitbot.llmAccounts(refresh ? { action: { op: "refresh" } } : {});
+      if (r && r.ok) {
+        GA = r;
+      } else if (C && typeof C.status === "function") {
+        C.status("gateway", T("mcGwOpFail", { e: String((r && (r.error || r.error_code)) || "") }), "err");
+      }
+    } catch (_) { /* 保留上次回显 */ }
+    paintGateway();
+  }
+
+  async function gwCall(payload, okKey, failKey) {
+    if (gwBusy || !window.bitbot || typeof window.bitbot.llmGateway !== "function") return null;
+    gwBusy = true;
+    paintGateway();
+    let out = null;
+    try {
+      const r = await window.bitbot.llmGateway(payload);
+      if (r && r.ok) {
+        GW = r.status && typeof r.status === "object" ? r.status : r;
+        if (C && typeof C.status === "function") C.status("gateway", T(okKey), "ok");
+        out = r;
+      } else if (C && typeof C.status === "function") {
+        C.status("gateway", T(failKey, { e: String((r && (r.error || r.error_code)) || "") }), "err");
+      }
+    } catch (e) {
+      if (C && typeof C.status === "function") C.status("gateway", T(failKey, { e: String((e && e.message) || e) }), "err");
+    }
+    gwBusy = false;
+    await loadGateway(renderSeq);
+    return out;
+  }
+
+  async function resetAccount(id) {
+    if (gwBusy || !window.bitbot || typeof window.bitbot.llmAccounts !== "function") return;
+    gwBusy = true;
+    paintGateway();
+    try {
+      const r = await window.bitbot.llmAccounts({ action: { op: "reset", id: id } });
+      if (r && r.ok) {
+        GA = r;
+        if (C && typeof C.status === "function") C.status("gateway", T("mcGwResetOk"), "ok");
+      } else if (C && typeof C.status === "function") {
+        C.status("gateway", T("mcGwOpFail", { e: String((r && (r.error || r.error_code)) || "") }), "err");
+      }
+    } catch (e) {
+      if (C && typeof C.status === "function") C.status("gateway", T("mcGwOpFail", { e: String((e && e.message) || e) }), "err");
+    }
+    gwBusy = false;
+    paintGateway();
+  }
+
+  function gwKeyRow(k) {
+    const row = el("div", "mc-gw-key");
+    row.dataset.keyId = k.id || "";
+    row.dataset.revoked = k.revoked_at ? "on" : "off";
+    const main = el("div", "mc-gw-key-main");
+    main.appendChild(el("div", "mc-gw-row-name", k.label || k.id));
+    const meta = [];
+    meta.push("****" + String(k.tail || ""));
+    if (k.requests) meta.push(T("mcGwRequests", { n: k.requests }));
+    if (k.last_used_at) meta.push(T("mcGwLastUsed", { t: hhmm(k.last_used_at) }));
+    main.appendChild(el("div", "mc-gw-row-meta", meta.join(" · ")));
+    row.appendChild(main);
+    if (!k.revoked_at) {
+      const b = btn(T("mcGwRevoke"), "mc-btn mc-btn-quiet mc-gw-act", function () {
+        gwCall({ action: { op: "revokeKey", id: k.id } }, "mcGwKeyRevoked", "mcGwOpFail");
+      });
+      b.disabled = gwBusy;
+      row.appendChild(b);
+    } else {
+      row.appendChild(pill(T("mcGwRevoked"), "muted"));
+    }
+    return row;
+  }
+
+  function gwAccountRow(a) {
+    const row = el("div", "mc-gw-acct");
+    row.dataset.accountId = a.id || "";
+    row.dataset.state = a.state || "";
+    const mark = el("span", "mc-gw-acct-mark", String(a.label || a.provider_id || "?").trim().charAt(0).toUpperCase());
+    mark.setAttribute("aria-hidden", "true");
+    row.appendChild(mark);
+    const main = el("div", "mc-gw-acct-main");
+    const head = el("div", "mc-gw-acct-head");
+    head.appendChild(el("span", "mc-gw-row-name", a.label || a.provider_id));
+    head.appendChild(pill(T(GW_STATE[a.state] || "mcGwStateDisabled"), GW_TONE[a.state] || "muted"));
+    main.appendChild(head);
+    const meta = [];
+    if (a.masked_key) meta.push(a.masked_key);
+    if (Array.isArray(a.models) && a.models.length) meta.push(T("mcGwModels", { n: a.models.length }));
+    if (a.last_used_at) meta.push(T("mcGwLastUsed", { t: hhmm(a.last_used_at) }));
+    if (a.state === "cooldown" && a.cooldown_until) meta.push(T("mcGwCooldownUntil", { t: hhmm(a.cooldown_until) }));
+    if (a.last_error_code) meta.push(String(a.last_error_code).slice(0, 40));
+    if (meta.length) main.appendChild(el("div", "mc-gw-row-meta", meta.join(" · ")));
+    const hintKey = a.state === "ready" ? "mcGwHintReady"
+      : a.state === "cooldown" ? "mcGwHintCooldown"
+        : a.state === "requires_login" ? "mcGwHintRequiresLogin"
+          : a.state === "requires_official_login" ? "mcGwHintOfficial" : "mcGwHintDisabled";
+    main.appendChild(el("div", "mc-gw-row-hint", T(hintKey)));
+    row.appendChild(main);
+    if (a.state === "cooldown" || a.state === "requires_login") {
+      const b = btn(T("mcGwReset"), "mc-btn mc-btn-quiet mc-gw-act", function () { resetAccount(a.id); });
+      b.disabled = gwBusy;
+      row.appendChild(b);
+    }
+    return row;
+  }
+
+  function paintGateway() {
+    const body = document.querySelector("#model-body .mc-gw-body");
+    if (!body) return;
+    body.innerHTML = "";
+    if (!GW) { body.appendChild(el("div", "mc-empty", T("mcGwLoading"))); return; }
+    if (!GW.ok) {
+      body.appendChild(el("div", "mc-empty", T("mcGwOpFail", { e: String(GW.error || "") })));
+      return;
+    }
+
+    const hero = el("div", "mc-gw-hero");
+    const statusBox = el("div", "mc-gw-status");
+    statusBox.appendChild(pill(GW.running ? T("mcGwRunning") : T("mcGwStopped"), GW.running ? "ok" : "muted"));
+    if (GW.running && GW.url) statusBox.appendChild(el("code", "mc-gw-url", GW.url));
+    hero.appendChild(statusBox);
+    const acts = el("div", "mc-gw-hero-acts");
+    if (GW.running) {
+      const stop = btn(T("mcGwStop"), "mc-btn mc-btn-quiet mc-gw-act", function () {
+        gwCall({ action: { op: "stop" } }, "mcGwStoppedOk", "mcGwOpFail");
+      });
+      stop.disabled = gwBusy;
+      acts.appendChild(stop);
+    } else {
+      const start = btn(T("mcGwStart"), "mc-btn mc-btn-primary mc-gw-act", function () {
+        gwCall({ action: { op: "start" } }, "mcGwStartedOk", "mcGwOpFail");
+      });
+      start.disabled = gwBusy;
+      acts.appendChild(start);
+    }
+    hero.appendChild(acts);
+    body.appendChild(hero);
+    body.appendChild(el("div", "mc-gw-note", T("mcGwLoopbackNote")));
+
+    if (gwNewKey && gwNewKey.key) {
+      const box = el("div", "mc-gw-newkey");
+      box.appendChild(el("div", "mc-gw-newkey-title", T("mcGwKeyOnce")));
+      const input = el("input", "mc-gw-newkey-val");
+      input.type = "text";
+      input.readOnly = true;
+      input.spellcheck = false;
+      input.value = gwNewKey.key;
+      box.appendChild(input);
+      const done = btn(T("mcGwKeyOnceDone"), "mc-btn mc-btn-quiet mc-gw-act", function () {
+        gwNewKey = null;
+        paintGateway();
+      });
+      done.disabled = gwBusy;
+      box.appendChild(done);
+      body.appendChild(box);
+    }
+
+    const keyHead = el("div", "mc-gw-subhead");
+    keyHead.appendChild(el("div", "mc-gw-subtitle", T("mcGwKeysTitle")));
+    const add = btn(T("mcGwCreateKey"), "mc-btn mc-btn-quiet mc-gw-act", function () {
+      gwCall({ action: { op: "createKey", label: T("mcGwDefaultKeyLabel") } }, "mcGwKeyCreated", "mcGwOpFail").then(function (r) {
+        if (r && r.key) {
+          gwNewKey = { id: r.id, key: r.key, label: r.label || "" };
+          paintGateway();
+        }
+      });
+    });
+    add.disabled = gwBusy;
+    keyHead.appendChild(add);
+    body.appendChild(keyHead);
+    const keys = Array.isArray(GW.keys) ? GW.keys : [];
+    if (!keys.length) body.appendChild(el("div", "mc-empty", T("mcGwNoKeys")));
+    else {
+      const list = el("div", "mc-gw-key-list");
+      for (const k of keys) list.appendChild(gwKeyRow(k));
+      body.appendChild(list);
+    }
+    body.appendChild(el("div", "mc-gw-note", T("mcGwKeyNote")));
+
+    const acctHead = el("div", "mc-gw-subhead");
+    acctHead.appendChild(el("div", "mc-gw-subtitle", T("mcGwAcctTitle")));
+    const resync = btn(T("mcGwAcctRefresh"), "mc-btn mc-btn-quiet mc-gw-act", function () { loadAccounts(true); });
+    resync.disabled = gwBusy;
+    acctHead.appendChild(resync);
+    body.appendChild(acctHead);
+    body.appendChild(el("div", "mc-gw-note", T("mcGwAcctSub")));
+    const accts = (GA && Array.isArray(GA.accounts)) ? GA.accounts : [];
+    if (!accts.length) body.appendChild(el("div", "mc-empty", T("mcGwAcctEmpty")));
+    else {
+      const list = el("div", "mc-gw-acct-list");
+      for (const a of accts) list.appendChild(gwAccountRow(a));
+      body.appendChild(list);
+    }
+    body.appendChild(el("div", "mc-gw-note", T("mcGwAcctNote")));
+  }
+
   /* ===== 第 3 段：模型池与优先规则 ==================================== */
 
   function buildPool() {
@@ -745,12 +1004,15 @@
     body.appendChild(buildCredentials());
     const pool = buildPool();
     body.appendChild(pool.root);
+    body.appendChild(buildGateway());
 
     paintAccount();
     if (!qBusy && (!Q || Date.now() - qAt > 20000)) refreshQuota();
     loadLocalSources(seq);
     loadLocalAgents(seq);
     loadRouter(seq);
+    loadGateway(seq);
+    loadAccounts(false);
   }
 
   window.__bbModelCenter = { render: render };

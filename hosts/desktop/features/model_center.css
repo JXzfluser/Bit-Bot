@@ -787,3 +787,174 @@
   border-color: color-mix(in srgb, var(--ark-warn) 40%, transparent);
   background: color-mix(in srgb, var(--ark-warn) 12%, transparent);
 }
+
+/* ---- 第 227 轮：标准协议出口 + 多账号会话池 ---------------------------- */
+.mc-gw-refresh {
+  flex: 0 0 auto;
+}
+
+.mc-gw-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.mc-gw-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.mc-gw-status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.mc-gw-url {
+  font-size: 12px;
+  line-height: 18px;
+  padding: 3px 8px;
+  border-radius: 8px;
+  background: var(--ark-sidebar);
+  color: var(--ark-ink-2);
+  overflow-wrap: anywhere;
+}
+
+.mc-gw-hero-acts {
+  display: flex;
+  gap: 8px;
+}
+
+.mc-gw-subhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.mc-gw-subtitle {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ark-ink);
+}
+
+.mc-gw-note {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--ark-ink-2);
+}
+
+.mc-gw-key-list,
+.mc-gw-acct-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mc-gw-key,
+.mc-gw-acct {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--ark-hairline);
+  border-radius: 14px;
+  background: var(--ark-surface);
+  box-shadow: var(--ark-shadow-card);
+}
+
+.mc-gw-key-main,
+.mc-gw-acct-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.mc-gw-row-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ark-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mc-gw-row-meta {
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--ark-ink-3);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.mc-gw-row-hint {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--ark-ink-2);
+}
+
+.mc-gw-acct-mark {
+  flex: 0 0 auto;
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--ark-accent) 10%, transparent);
+  color: var(--ark-accent);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.mc-gw-acct-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.mc-gw-act {
+  flex: 0 0 auto;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 999px;
+  font-size: 12px;
+}
+
+.mc-gw-newkey {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--ark-good) 40%, transparent);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--ark-good) 10%, transparent);
+}
+
+.mc-gw-newkey-title {
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--ark-ink);
+}
+
+.mc-gw-newkey-val {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--ark-hairline-strong);
+  border-radius: 8px;
+  background: var(--ark-main);
+  color: var(--ark-ink);
+  font-size: 12px;
+}
