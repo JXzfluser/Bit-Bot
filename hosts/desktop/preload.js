@@ -408,6 +408,7 @@ contextBridge.exposeInMainWorld("bitbot", {
       status: () => invoke("bitbot:space:control:status"),
       invite: (payload) => invoke("bitbot:space:control:invite", payload || {}),
       join: (payload) => invoke("bitbot:space:control:join", payload || {}),
+      login: (payload) => invoke("bitbot:space:control:login", payload || {}),
       bindRepo: (payload) => invoke("bitbot:space:control:bindRepo", payload || {}),
     },
   },

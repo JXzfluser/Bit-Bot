@@ -7,6 +7,7 @@
  * CSC-01 publicInfo：200 回传空间信息；网络失败归一 network。
  * CSC-02 invite：缺令牌 not_connected；401/403 错误码透传；200 回传加入码/过期时间/TTL；network；ttl_sec 透传。
  * CSC-03 redeem：401 invalid_invite；400 weak_password；409 name_taken；200 回传令牌/成员/设备/空间；body 用 device_name；network。
+ * CSC-03b login：401 invalid_credentials / 429 too_many_auth_failures / 200 回传令牌+成员；body 用 device_name；缺字段原样提交。
  * CSC-04 bindRepo：400 bad_repo；404 repo_not_found + hint；502 github_unreachable；200 verified/changed/space；
  *        allow_private → allow_private:true；缺令牌 not_connected；network。
  * CSC-05 静态与 IPC：零第三方依赖；令牌只进 Authorization 头；preload 暴露四通道；
@@ -101,6 +102,28 @@ async function main() {
     check(rn.ok === false && rn.code === "network", "CSC-03 redeem 网络失败 network", rn);
   }
 
+  /* CSC-03b login */
+  {
+    const f401 = fakeFetch([{ status: 401, json: { ok: false, error: "invalid_credentials" } }]);
+    const c401 = mod.createSpaceControlClient({ fetchImpl: f401.impl });
+    const r401 = await c401.login({ name: "张三", password: "wrong-password-123" });
+    check(r401.ok === false && r401.code === "invalid_credentials" && r401.status === 401, "CSC-03b 登录失败 → invalid_credentials", r401);
+    const f429 = fakeFetch([{ status: 429, json: { ok: false, error: "too_many_auth_failures", retry_after_ms: 30000 } }]);
+    const c429 = mod.createSpaceControlClient({ fetchImpl: f429.impl });
+    const r429 = await c429.login({ name: "张三", password: "x" });
+    check(r429.ok === false && r429.code === "too_many_auth_failures", "CSC-03b 限速 429 → too_many_auth_failures", r429);
+    const fOk = fakeFetch([{ status: 200, json: { ok: true, token: "bbd_owner", member: { id: "mem-0", name: "张三", role: "owner" }, device: { id: "dev-own", name: "桌面 · 测试" }, space: { space_id: "space-1" } } }]);
+    const cOk = mod.createSpaceControlClient({ fetchImpl: fOk.impl });
+    const rOk = await cOk.login({ name: "张三", password: "correct-horse-battery-1", deviceName: "桌面 · 测试" });
+    check(rOk.ok === true && rOk.token === "bbd_owner" && rOk.member.role === "owner" && rOk.device.id === "dev-own", "CSC-03b 登录 200 回传令牌/成员/设备", rOk);
+    const b = JSON.parse(fOk.calls[0].init.body);
+    check(b.name === "张三" && b.password === "correct-horse-battery-1" && b.device_name === "桌面 · 测试" && !/token/i.test(fOk.calls[0].url), "CSC-03b 登录请求体 device_name、URL 不带令牌", b);
+    check(!("authorization" in fOk.calls[0].init.headers), "CSC-03b 登录是匿名请求（不带 Authorization）", fOk.calls[0].init.headers);
+    const net = mod.createSpaceControlClient({ fetchImpl: async () => { throw new Error("down"); } });
+    const rn = await net.login({ name: "张三", password: "x" });
+    check(rn.ok === false && rn.code === "network", "CSC-03b 登录网络失败 network", rn);
+  }
+
   /* CSC-04 bindRepo */
   {
     const c = mod.createSpaceControlClient({ fetchImpl: async () => ({ status: 200, json: { ok: true, repo: "JXzfluser/bitbot-space", changed: false, verified: false, space: { space_id: "space-1" } } }) });
@@ -140,7 +163,7 @@ async function main() {
   check(!SRC.includes("token=") && !/url.*token/.test(SRC), "CSC-05 令牌不进 URL 查询串", "");
 
   const preload = read("hosts/desktop/preload.js");
-  check(["bitbot:space:control:status", "bitbot:space:control:invite", "bitbot:space:control:join", "bitbot:space:control:bindRepo"].every((c) => preload.includes(c)), "CSC-05 preload 暴露四个控制面通道");
+  check(["bitbot:space:control:status", "bitbot:space:control:invite", "bitbot:space:control:join", "bitbot:space:control:bindRepo", "bitbot:space:control:login"].every((c) => preload.includes(c)), "CSC-05 preload 暴露五个控制面通道（含 login）");
 
   const gateSrc = read("scripts/gate.js");
   check(gateSrc.includes("prove_space_control_client"), "CSC-05 gate.js 登记 prove_space_control_client");
@@ -150,14 +173,15 @@ async function main() {
   const fakeIpc = { handle(ch, fn) { handlers.set(ch, fn); } };
   const ipcMod = require(path.join(ROOT, "hosts/desktop/ipc/space_sync.js"));
   check(typeof ipcMod.register === "function", "CSC-05 ipc/space_sync.js 导出 register(ctx)");
-  const calls = { invite: [], bindRepo: [] };
+  const calls = { invite: [], bindRepo: [], login: [] };
   const fakeCtrl = {
     async invite(a) { calls.invite.push(a); return { ok: true, code: "ABCDEFGH", expires_at: "2026-12-20T05:10:00.000Z", ttl_sec: 600 }; },
+    async login(a) { calls.login.push(a); if (a.password !== "correct-horse-battery-1") return { ok: false, code: "invalid_credentials" }; return { ok: true, token: "bbd_owner", member: { id: "mem-0", name: "张三", role: "owner" }, device: { id: "dev-own", name: "桌面 · 测试" }, space: { space_id: "space-1" } }; },
     async redeem(a) { return { ok: true, token: "bbd_new", member: { id: "mem-1", name: "李四", role: "member" }, device: { id: "dev-x", name: "手机 · 李四" }, space: { space_id: "space-1" } }; },
     async bindRepo(a) { calls.bindRepo.push(a); return { ok: true, repo: a.repo, changed: true, verified: false }; },
   };
   ipcMod.register({ ipcMain: fakeIpc, dataRoot: path.join(TMP, "data"), path, controlClient: fakeCtrl });
-  const chan = ["bitbot:space:control:status", "bitbot:space:control:invite", "bitbot:space:control:join", "bitbot:space:control:bindRepo"];
+  const chan = ["bitbot:space:control:status", "bitbot:space:control:invite", "bitbot:space:control:join", "bitbot:space:control:login", "bitbot:space:control:bindRepo"];
   check(chan.every((c) => handlers.has(c)), "CSC-05 四个控制面通道全部注册", [...handlers.keys()]);
 
   const st0 = await handlers.get("bitbot:space:control:status")();
@@ -178,6 +202,14 @@ async function main() {
   check(disc.ok === true && disc.connected === false, "CSC-05 disconnect 返回仅本机模式", disc);
   const st2 = await handlers.get("bitbot:space:control:status")();
   check(st2.connected === false, "CSC-05 disconnect 后控制面令牌已清空", st2);
+
+  const badLogin = await handlers.get("bitbot:space:control:login")(null, { name: "张三", password: "wrong-password-123" });
+  check(badLogin.ok === false && badLogin.code === "invalid_credentials" && (await handlers.get("bitbot:space:control:status")()).connected === false, "CSC-05 登录失败不落令牌、状态仍未连接", badLogin);
+  const goodLogin = await handlers.get("bitbot:space:control:login")(null, { name: "张三", password: "correct-horse-battery-1", deviceName: "桌面 · 测试" });
+  check(goodLogin.ok === true && goodLogin.status.connected === true && goodLogin.status.role === "owner" && goodLogin.status.name === "张三" && goodLogin.status.deviceId === "dev-own", "CSC-05 login 成功落 owner 控制面状态", goodLogin.status);
+  check(calls.login.length === 2 && calls.login[1].deviceName === "桌面 · 测试", "CSC-05 login 透传昵称/口令/设备名", calls.login[1]);
+  const invAgain = await handlers.get("bitbot:space:control:invite")();
+  check(invAgain.ok === true && calls.invite[calls.invite.length - 1].token === "bbd_owner", "CSC-05 owner 登录后 invite 用新令牌", calls.invite[calls.invite.length - 1]);
 
   fs.rmSync(TMP, { recursive: true, force: true });
   console.log(`\nprove_space_control_client: ${pass} pass, ${fail} fail`);

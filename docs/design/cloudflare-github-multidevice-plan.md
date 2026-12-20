@@ -378,3 +378,16 @@ connected ──▶ 显示 @login、仓库 owner/bitbot-space、上次同步时�
 | `preload.js` | ✅ 暴露 `bitbot.space.control.{status,invite,join,bindRepo}`，渲染层不经主进程拿不到令牌 | CSC-05 preload 静态 |
 | 门禁 | ✅ 新增 `scripts/prove_space_control_client.js`（40/0，CSC-01..CSC-05）并登记 `gate.js`；回归 `prove_space_sync_client` 69/0、`prove_space_sync_layout` 61/0、`prove_space_sync_ui` 36/0、`prove_cloud_control` 111/0、`prove_runtime_parity` 15/0、`check_harness` 128/0、`harness_audit` 47/0；`verify_ui` 4/4（⚠ AH-05 既有基线红） | 本轮实跑输出 |
 | 待做（第 238 轮） | ⏸ ① 设置 → 数据仓库页接 UI：「邀请成员（生成加入码 + 倒计时 + 一次性提示）」「加入已有空间（加入码 + 昵称 + 口令 + 设备名）」「绑定仓库（owner/repo + 私有仓确认 `allow_private`）」+ 三语文案；改 UI 前重读 `harness/skills/botark-design/SKILL.md`，跑 `audit_style` / `verify_ui` / `prove_copy_contract`；② 真机 Electron/CDP 走查截图；③ 真机 GitHub 写入验收；④【可选/需用户】Cloudflare 面板规则 | 设计文档 §7 P2 |
+
+---
+
+## 16. 实施进展（2026-12-20 第 238 轮：账号体系 UI + login 通道）
+
+| 事项 | 状态 | 证据 |
+|---|---|---|
+| 登录通道补齐 | ✅ `space_control_client.js` 增 `login({name,password,deviceName})`（匿名 POST `/v1/space/login`，错误码 `invalid_credentials` / `too_many_auth_failures` / `network`）；IPC 增 `bitbot:space:control:login` 与 `acceptControlToken` 共用落盘逻辑（存控制令牌 + `state.control`）；`preload` 暴露 `bitbot.space.control.login` | CSC-03b / CSC-05 |
+| 设置 → 数据仓库「账号与成员」卡 | ✅ `features/space_sync.js`：未连接控制面 = 段控「登录已有账号 / 用加入码加入」+ 昵称/口令/设备名（加入模式多一个加入码框）+ 主按钮；已连接 = 角色徽章（空间主人 / 成员）+ 昵称；owner 多出「邀请成员」（生成 8 位一次性码 + 有效至 HH:MM 提示）与「绑定仓库」（owner/repo 输入 + 「这是私有仓」勾选 → `allowPrivate`，成功显示当前绑定与是否核验）；成员只显示说明；表单值在重绘间保留；密码框只在提交时交给主进程，成功后销毁 | SU-12..SU-17 |
+| 三语文案 | ✅ `i18n_dict.js` 新增 49 键 × zh-CN / zh-TW / en（账号/成员/邀请/绑定/错误人话），并修复既有漏项 `spaceSyncErrGeneric`（此前回退显示原始 key） | SU-11 / SU-17；`prove_copy_contract` 16/0 |
+| 样式（botark-design） | ✅ `features/space_sync.css` 增段控胶囊槽（`--ark-hover` 槽 + 选中白面 `--ark-surface`）、小标题 hairline、加入码虚线框（tabular-nums、`user-select:all`）、复选项 accent；无裸色值 | `audit_style` 0 违规；`verify_ui` 4/4（⚠ AH-05 既有基线红） |
+| 门禁 | ✅ `prove_space_sync_ui` 36 → **57/0**（SU-01..SU-17 + 静态契约）；`prove_space_control_client` 40 → **50/0**；回归 `prove_space_sync_client` 69/0、`prove_space_sync_layout` 61/0、`prove_cloud_control` 111/0、`prove_runtime_parity` 15/0、`check_harness` 128/0、`harness_audit` 47/0 | 本轮实跑输出 |
+| 待做（第 239 轮） | ⏸ ① 真机 Electron/CDP 走查设置 → 数据仓库（账号卡/邀请/绑定/状态条）并截图；② 真机端到端：owner 登录 → 生成加入码 → 第二台（或新实例）加入 → 绑定仓库 → 连接 GitHub → 事件上仓 → 第二台 pull（受本机 `github.com:443` 超时影响的部分需网络/第二台设备）；③ 待设计：控制面退出登录（只清控制令牌、不影响 GitHub 连接）与成员列表展示；④【可选/需用户】Cloudflare 面板规则 | 设计文档 §7 P2 |

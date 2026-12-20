@@ -184,3 +184,11 @@ inbox/<targetDeviceId>/from-<fromDeviceId>-<n>.json  # device:<from>：一次性
 - 桌面 IPC `hosts/desktop/ipc/space_sync.js` 增四通道 `bitbot:space:control:{status,invite,join,bindRepo}`；控制令牌独立加密存储（与 GitHub PAT 分离），`join` 落 `state.control`，`disconnect` 双清；`preload.js` 暴露 `bitbot.space.control.*`。
 - 门禁：`prove_space_control_client` 40/0（CSC-01..CSC-05，注入假控制客户端冒烟）；回归既有门禁不增红。
 - 未完成：设置页 UI 表单与三语；真机 CDP 走查；真机 GitHub 写入验收；Cloudflare 面板规则。
+
+## 实施进展（2026-12-20 第 238 轮，账号体系 UI 闭环）
+
+- 控制面客户端 / IPC / preload 补 `login`（匿名 `/v1/space/login`；成功后与 `join` 共用 `acceptControlToken` 存控制令牌并写 `state.control`）。
+- `hosts/desktop/features/space_sync.js` 在「设置 → 数据仓库」加「账号与成员」卡：未连接 = 登录/加入码双模式表单；已连接 = 角色徽章 + 昵称，owner 可邀请成员（8 位一次性码 + 有效时间）与绑定仓库（私有仓勾选 → `allow_private`），成员仅显示说明。
+- `i18n_dict.js` 新增 49 键 × 三语并补上漏掉的 `spaceSyncErrGeneric`；`space_sync.css` 增段控/加入码/复选样式（仅 token）。
+- 门禁：`prove_space_sync_ui` 57/0、`prove_space_control_client` 50/0；`verify_ui` 4/4（AH-05 既有红未触碰）。
+- 未完成：真机 CDP 走查与端到端（需网络/第二台设备）；控制面「退出登录」与成员列表展示；Cloudflare 面板规则。

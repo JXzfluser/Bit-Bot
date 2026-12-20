@@ -1,6 +1,6 @@
-/* space_sync.js — 多端数据仓库（GitHub 私有仓）连接面：侧栏状态条 + 设置 → 数据仓库（第 235 轮，ADR 0018 P2）。
+/* space_sync.js — 多端数据仓库（GitHub 私有仓）连接面 + 账号/成员/绑定仓库（第 235/238 轮，ADR 0018 P2）。
  *
- * 只经 window.bitbot.space.sync 与主进程通信（第 234 轮 IPC 域）；不改 app_main.js：
+ * 只经 window.bitbot.space.sync / window.bitbot.space.control 与主进程通信；不改 app_main.js：
  *   - 在 #settings-tabs 动态加一个「数据仓库」页签，在 #settings-anchors 后加 #st-space 面板；
  *   - 在侧栏底部（#sidebar-footer 的 .bb-split 前）加同步状态条 #space-sync-strip；
  *   - 其它页签被点时自动收起本面板（capture 监听）；设置面板重新打开时复位（MutationObserver）。
@@ -8,6 +8,7 @@
  */
 (function () {
   const SB = window.bitbot && window.bitbot.space && window.bitbot.space.sync;
+  const CT = window.bitbot && window.bitbot.space && window.bitbot.space.control;
   if (!SB) return;
 
   const T = (k, p) => {
@@ -31,11 +32,32 @@
     if (code === "push_rejected" || code === "pull_conflict") return "spaceSyncConflictHint";
     return "spaceSyncErrGeneric";
   };
+  const ACCT_ERR_KEY = {
+    invalid_invite: "spaceSyncErrInvalidInvite",
+    weak_password: "spaceSyncErrWeakPassword",
+    name_taken: "spaceSyncErrNameTaken",
+    name_required: "spaceSyncErrNameRequired",
+    invalid_credentials: "spaceSyncErrInvalidCredentials",
+    too_many_auth_failures: "spaceSyncErrTooMany",
+    bad_repo: "spaceSyncErrBadRepo",
+    repo_not_found: "spaceSyncErrRepoNotFound",
+    github_unreachable: "spaceSyncErrControlNetwork",
+    owner_only: "spaceSyncErrOwnerOnly",
+    not_connected: "spaceSyncErrNotConnected",
+    network: "spaceSyncErrControlNetwork",
+  };
+  const acctErrKeyOf = (code) => ACCT_ERR_KEY[code] || "spaceSyncErrGeneric";
 
-  let st = null;        // 主进程 status() 结果
-  let busy = "";        // "" | "load" | "connect" | "sync" | "disconnect"
-  let errKeyNow = "";   // i18n key
-  let noticeKey = "";   // i18n key
+  let st = null;        // 主进程 sync.status() 结果
+  let ctl = null;       // 主进程 control.status() 结果
+  let busy = "";        // "" | "load" | "connect" | "sync" | "disconnect" | "join" | "login" | "invite" | "bind"
+  let errKeyNow = "";   // i18n key（数据仓库连接）
+  let noticeKey = "";   // i18n key（数据仓库连接）
+  let acctErrKey = "";  // i18n key（账号）
+  let acctNoticeKey = ""; // i18n key（账号）
+  let acctMode = "login"; // "login" | "join"
+  let inviteInfo = null;  // { code, expiresAt }
+  let boundRepo = "";     // 最近一次绑定成功的仓库
   let wantSpace = false;
 
   function el(tag, cls) {
@@ -163,6 +185,14 @@
       st = { ok: false, connected: false, mode: "local-only" };
       errKeyNow = "spaceSyncErrStatus";
     }
+    if (CT) {
+      try {
+        const r = await CT.status();
+        ctl = r && r.ok ? r : { ok: false, connected: false };
+      } catch (_) {
+        ctl = { ok: false, connected: false };
+      }
+    }
     busy = busy === "load" ? "" : busy;
     render();
   }
@@ -207,6 +237,110 @@
     await refresh();
   }
 
+  function valOf(id) {
+    const n = document.getElementById(id);
+    return n ? String(n.value || "").trim() : "";
+  }
+  function rawOf(id) {
+    const n = document.getElementById(id);
+    return n ? String(n.value || "") : "";
+  }
+
+  async function doAccountSubmit() {
+    if (busy || !CT) return;
+    const isJoin = acctMode === "join";
+    const code = valOf("space-acct-code");
+    const name = valOf("space-acct-name");
+    const password = rawOf("space-acct-pass");
+    const deviceName = valOf("space-acct-device");
+    if (isJoin && !code) { acctErrKey = "spaceSyncErrCodeMissing"; acctNoticeKey = ""; render(); return; }
+    if (!name) { acctErrKey = "spaceSyncErrNameRequired"; acctNoticeKey = ""; render(); return; }
+    if (!password) { acctErrKey = "spaceSyncErrPasswordMissing"; acctNoticeKey = ""; render(); return; }
+    busy = isJoin ? "join" : "login";
+    acctErrKey = "";
+    acctNoticeKey = "";
+    render();
+    let res = null;
+    try {
+      res = isJoin
+        ? await CT.join({ code, name, password, deviceName: deviceName || undefined })
+        : await CT.login({ name, password, deviceName: deviceName || undefined });
+    } catch (_) { res = { ok: false, code: "unknown" }; }
+    busy = "";
+    if (res && res.ok) {
+      acctNoticeKey = isJoin ? "spaceSyncJoinedOk" : "spaceSyncLoggedInOk";
+      acctErrKey = "";
+    } else {
+      acctErrKey = acctErrKeyOf(res && (res.code || res.error));
+      acctNoticeKey = "";
+    }
+    await refresh();
+  }
+
+  async function doInvite() {
+    if (busy || !CT) return;
+    busy = "invite";
+    acctErrKey = "";
+    acctNoticeKey = "";
+    render();
+    let res = null;
+    try { res = await CT.invite({}); } catch (_) { res = { ok: false, code: "unknown" }; }
+    busy = "";
+    if (res && res.ok && res.code) {
+      inviteInfo = { code: String(res.code), expiresAt: res.expires_at || null };
+      acctErrKey = "";
+    } else {
+      acctErrKey = acctErrKeyOf(res && (res.code || res.error));
+      inviteInfo = null;
+    }
+    render();
+  }
+
+  async function doBindRepo() {
+    if (busy || !CT) return;
+    const repo = valOf("space-bind-repo");
+    const cb = document.getElementById("space-bind-private");
+    const allowPrivate = Boolean(cb && cb.checked);
+    if (!repo) { acctErrKey = "spaceSyncErrRepoMissing"; acctNoticeKey = ""; render(); return; }
+    busy = "bind";
+    acctErrKey = "";
+    acctNoticeKey = "";
+    render();
+    let res = null;
+    try { res = await CT.bindRepo({ repo, allowPrivate }); } catch (_) { res = { ok: false, code: "unknown" }; }
+    busy = "";
+    if (res && res.ok) {
+      boundRepo = String(res.repo || repo);
+      acctNoticeKey = res.verified === false ? "spaceSyncBoundPrivateOk" : "spaceSyncBoundOk";
+      acctErrKey = "";
+    } else {
+      acctErrKey = acctErrKeyOf(res && (res.code || res.error));
+      acctNoticeKey = "";
+    }
+    render();
+  }
+
+  /* 设置页里几个输入框在重绘时要保住用户已填的值（密码框等）。 */
+  const FORM_IDS = ["space-sync-token", "space-acct-code", "space-acct-name", "space-acct-pass", "space-acct-device", "space-bind-repo"];
+  function captureForm() {
+    const o = {};
+    for (const id of FORM_IDS) {
+      const n = document.getElementById(id);
+      if (n && n.value) o[id] = n.value;
+    }
+    const cb = document.getElementById("space-bind-private");
+    if (cb && cb.checked) o["space-bind-private"] = true;
+    return o;
+  }
+  function restoreForm(pane, o) {
+    for (const id of Object.keys(o)) {
+      const n = pane.querySelector("#" + id);
+      if (!n) continue;
+      if (id === "space-bind-private") n.checked = true;
+      else n.value = o[id];
+    }
+  }
+
   function stripInfo() {
     if (!st || !st.ok) return { state: "warn", text: T("spaceSyncNeedsAttention") };
     if (!st.connected) return { state: "idle", text: T("spaceSyncLocalOnly") };
@@ -231,6 +365,161 @@
     n.setAttribute("role", "status");
     n.textContent = T(key);
     return n;
+  }
+
+  function inputEl(id, type, phKey, disabled, autocomplete) {
+    const n = el("input", "space-sync-token");
+    n.type = type;
+    n.id = id;
+    n.autocomplete = autocomplete || "off";
+    n.spellcheck = false;
+    n.setAttribute("placeholder", T(phKey));
+    n.disabled = Boolean(disabled);
+    return n;
+  }
+  function labelEl(forId, key) {
+    const n = el("label", "space-sync-label");
+    n.setAttribute("for", forId);
+    n.textContent = T(key);
+    return n;
+  }
+
+  function renderAccountCard() {
+    if (!CT) return null;
+    const cs = ctl && ctl.ok ? ctl : null;
+    const connected = Boolean(cs && cs.connected);
+    const card = el("div", "space-sync-card");
+    const title = el("div", "space-sync-card-title");
+    title.textContent = T("spaceSyncAccountTitle");
+    card.appendChild(title);
+
+    if (!connected) {
+      const hint = el("p", "space-sync-hint");
+      hint.textContent = T("spaceSyncAccountHint");
+      card.appendChild(hint);
+
+      const seg = el("div", "space-sync-seg");
+      seg.setAttribute("role", "tablist");
+      const mkMode = (mode, id, key) => {
+        const b = el("button", "space-sync-seg-btn");
+        b.type = "button";
+        b.id = id;
+        b.setAttribute("data-active", acctMode === mode ? "1" : "0");
+        b.setAttribute("aria-selected", acctMode === mode ? "true" : "false");
+        b.textContent = T(key);
+        b.disabled = Boolean(busy);
+        b.addEventListener("click", () => {
+          if (acctMode === mode || busy) return;
+          acctMode = mode;
+          acctErrKey = "";
+          render();
+        });
+        return b;
+      };
+      seg.appendChild(mkMode("login", "space-acct-mode-login", "spaceSyncModeLogin"));
+      seg.appendChild(mkMode("join", "space-acct-mode-join", "spaceSyncModeJoin"));
+      card.appendChild(seg);
+
+      if (acctMode === "join") {
+        card.appendChild(labelEl("space-acct-code", "spaceSyncCodeLabel"));
+        card.appendChild(inputEl("space-acct-code", "text", "spaceSyncCodePh", busy));
+      }
+      card.appendChild(labelEl("space-acct-name", "spaceSyncNameLabel"));
+      card.appendChild(inputEl("space-acct-name", "text", "spaceSyncNamePh", busy, "username"));
+      card.appendChild(labelEl("space-acct-pass", "spaceSyncPasswordLabel"));
+      card.appendChild(inputEl("space-acct-pass", "password", "spaceSyncPasswordPh", busy, "current-password"));
+      card.appendChild(labelEl("space-acct-device", "spaceSyncDeviceNameLabel"));
+      card.appendChild(inputEl("space-acct-device", "text", "spaceSyncDevicePh", busy));
+      const guard = el("div", "space-sync-guard");
+      guard.textContent = T("spaceSyncAccountGuard");
+      card.appendChild(guard);
+
+      const acts = el("div", "space-sync-actions");
+      const btn = el("button", "bb-btn bb-btn-sm bb-btn-primary");
+      btn.type = "button";
+      btn.id = "space-acct-submit";
+      btn.disabled = Boolean(busy);
+      const isJoin = acctMode === "join";
+      btn.textContent = busy === "join" ? T("spaceSyncJoining") : busy === "login" ? T("spaceSyncLoggingIn") : (isJoin ? T("spaceSyncJoinBtn") : T("spaceSyncLoginBtn"));
+      btn.addEventListener("click", doAccountSubmit);
+      acts.appendChild(btn);
+      card.appendChild(acts);
+    } else {
+      const isOwner = cs.role === "owner";
+      const row = el("div", "space-sync-row");
+      const badge = el("span", "space-sync-badge");
+      badge.setAttribute("data-state", isOwner ? "ok" : "");
+      badge.textContent = isOwner ? T("spaceSyncRoleOwner") : T("spaceSyncRoleMember");
+      row.appendChild(badge);
+      const who = el("span", "space-sync-who");
+      who.textContent = String(cs.name || "");
+      row.appendChild(who);
+      card.appendChild(row);
+
+      if (!isOwner) {
+        const h = el("p", "space-sync-hint");
+        h.textContent = T("spaceSyncMemberHint");
+        card.appendChild(h);
+      } else {
+        const it = el("div", "space-sync-sub-title");
+        it.textContent = T("spaceSyncInviteTitle");
+        card.appendChild(it);
+        const ih = el("p", "space-sync-hint");
+        ih.textContent = T("spaceSyncInviteHint");
+        card.appendChild(ih);
+        const iacts = el("div", "space-sync-actions");
+        const ib = el("button", "bb-btn bb-btn-sm");
+        ib.type = "button";
+        ib.id = "space-invite-btn";
+        ib.disabled = Boolean(busy);
+        ib.textContent = busy === "invite" ? T("spaceSyncInviting") : T("spaceSyncInviteBtn");
+        ib.addEventListener("click", doInvite);
+        iacts.appendChild(ib);
+        card.appendChild(iacts);
+        if (inviteInfo && inviteInfo.code) {
+          const codeBox = el("div", "space-sync-code");
+          codeBox.id = "space-invite-code";
+          codeBox.textContent = inviteInfo.code;
+          card.appendChild(codeBox);
+          const once = el("p", "space-sync-hint");
+          once.textContent = inviteInfo.expiresAt ? T("spaceSyncInviteOnce", { t: timeText(inviteInfo.expiresAt) }) : T("spaceSyncInviteOnceNoTime");
+          card.appendChild(once);
+        }
+
+        const rt = el("div", "space-sync-sub-title");
+        rt.textContent = T("spaceSyncBindRepoTitle");
+        card.appendChild(rt);
+        card.appendChild(labelEl("space-bind-repo", "spaceSyncRepoInputLabel"));
+        card.appendChild(inputEl("space-bind-repo", "text", "spaceSyncRepoInputPh", busy));
+        const privRow = el("label", "space-sync-check");
+        const cb = el("input");
+        cb.type = "checkbox";
+        cb.id = "space-bind-private";
+        cb.disabled = Boolean(busy);
+        privRow.appendChild(cb);
+        const pt = el("span");
+        pt.textContent = T("spaceSyncPrivateCheck");
+        privRow.appendChild(pt);
+        card.appendChild(privRow);
+        const bacts = el("div", "space-sync-actions");
+        const bb = el("button", "bb-btn bb-btn-sm");
+        bb.type = "button";
+        bb.id = "space-bind-repo-btn";
+        bb.disabled = Boolean(busy);
+        bb.textContent = busy === "bind" ? T("spaceSyncBinding") : T("spaceSyncBindRepoBtn");
+        bb.addEventListener("click", doBindRepo);
+        bacts.appendChild(bb);
+        card.appendChild(bacts);
+        if (boundRepo) {
+          const bh = el("p", "space-sync-hint");
+          bh.textContent = T("spaceSyncBoundRepoLabel") + " · " + boundRepo;
+          card.appendChild(bh);
+        }
+      }
+    }
+    if (acctErrKey) card.appendChild(msgNode("err", acctErrKey));
+    else if (acctNoticeKey) card.appendChild(msgNode("ok", acctNoticeKey));
+    return card;
   }
 
   function renderPane() {
@@ -348,13 +637,12 @@
     if (errKeyNow) body.appendChild(msgNode("err", errKeyNow));
     else if (noticeKey) body.appendChild(msgNode("ok", noticeKey));
 
-    const oldInput = pane.querySelector("#space-sync-token");
-    const keepToken = oldInput && !connected ? oldInput.value : "";
+    const acc = renderAccountCard();
+    if (acc) body.appendChild(acc);
+
+    const keep = captureForm();
     pane.replaceChildren(body);
-    if (keepToken) {
-      const ni = pane.querySelector("#space-sync-token");
-      if (ni) ni.value = keepToken;
-    }
+    restoreForm(pane, keep);
   }
 
   function render() {

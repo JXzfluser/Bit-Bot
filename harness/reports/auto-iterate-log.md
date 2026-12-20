@@ -8800,3 +8800,55 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 3. **真机 GitHub 写入验收**：网络/代理可用时或第二台设备走通 connect → 事件上仓 → 第二台 pull 看到同一会话 → 断开回仅本机。
 4. **【可选/需用户】** Cloudflare 面板规则（Cache bypass / WAF 限速 / SSL strict / Rocket Loader 关；或给 Zone API Token）；SWAS 控制台命令 `c-sz076m5hi87jz7k` 可删除。
 5. 原 backlog 未动：需求台 #57 长期 loading、聊天首屏残留 pending turn、切片 B2/C、模型 Phase 1 续、A25 Phase 1、驾驶舱 Phase 1b、内联 `<svg>` 迁 `__arkIcon`、三语化、「＋」菜单键盘导航、AH-05 既有红、`prove_gp96_progress` 缺密钥红。
+
+---
+
+## 第 238 轮（2026-12-20）账号体系 UI + login 通道（设置 → 数据仓库：账号与成员）
+
+### 三行结论
+- 上一轮完成情况：第 237 轮交付控制面客户端与 `bitbot:space:control:{status,invite,join,bindRepo}` 四通道（`prove_space_control_client` 40/0，`8f933962`）。
+- 当前最大阻塞：真机 `github.com:443` 超时（写入验收仍需网络/第二台设备）；桌面端缺 login 通道与账号 UI，主人无法在应用内登录后邀请成员。
+- 本轮目标：补齐 `login` 通道并把「账号与成员」卡接到设置 → 数据仓库（登录 / 加入码加入 / 邀请成员 / 绑定仓库），三语 + 门禁 + 修复途中发现的问题。
+
+### 一、盘点未完成
+- 第 237 轮遗留：① 设置页 UI 接入；② 真机 CDP 走查；③ 真机 GitHub 写入验收；④【可选/需用户】Cloudflare 面板规则；⑤ 原 backlog。
+- 本轮盘点发现：`spaceControlClient` 没有 `login`（owner 已有账号无法在桌面登录，也就拿不到 owner 设备令牌去「邀请成员/绑定仓库」）；`spaceSyncErrGeneric` 在 UI 里被引用但三语词典缺失（回退显示原始 key）。
+
+### 二、需求评审（产品经理 + 架构视角）
+| 候选 | 用户价值 | 证据强度 | 实现成本 | 风险 | 可验证性 |
+|---|---|---|---|---|---|
+| A. 账号体系 UI 闭环（login 通道 + 设置页账号卡 + 三语） | 高（用户日常唯一入口：登录/加入/邀请/绑定仓库） | 高（backlog 第 238 候选；第 237 轮未完成项） | 中（1 个 UI 模块 + 1 个小通道 + 词条） | 中（口令/加入码不能落盘、不能进 DOM 残留） | 高（DOM 桩真跑 + 静态三语契约） |
+| B. 控制面退出登录 / 成员列表 | 中（体验完善，但依赖控制路由 `GET /v1/space/status` 已够用；列表需新路由） | 低 | 中 | 低 | 中 |
+| C. 真机 CDP 走查 | 中 | 中 | 中 | 低 | 中 |
+| D. Cloudflare 面板规则 | 中 | 中 | 需用户 | — | 需用户 |
+
+**结论**：本轮选 A。验收标准：① `login` 匿名调用、错误码透传、IPC 落 owner 状态；② 账号卡四态（登录/加入/owner/成员）与邀请码/绑定仓库交互正确，口令与加入码不写 localStorage、不回显日志、成功后表单销毁；③ 三语键齐全（补上 `ErrGeneric`）且每个键都被用到；④ 样式走 token，门禁全绿不增红。
+
+### 三、规划与实现
+1. `hosts/shared/space_control_client.js`：`login({name,password,deviceName})` → 匿名 POST `/v1/space/login`。
+2. `hosts/desktop/ipc/space_sync.js`：`acceptControlToken(res)` 抽出；`bitbot:space:control:join` 复用；新增 `bitbot:space:control:login`（调 `ctrl.login`，失败不落令牌）。
+3. `hosts/desktop/preload.js`：`space.control.login`。
+4. `hosts/desktop/features/space_sync.js`：「账号与成员」卡（`renderAccountCard`）：未连接 = 段控 `spaceSyncModeLogin/Join` + 字段（加入码条件显示）+ 主按钮 `#space-acct-submit`；已连接 = 角色徽章 + 昵称；owner 显示邀请成员（`#space-invite-btn` → `#space-invite-code` + 有效时间提示）与绑定仓库（`#space-bind-repo` + `#space-bind-private` → `#space-bind-repo-btn`，成功显示当前绑定与核验状态）；成员显示说明；`ACCT_ERR_KEY` 把控制面错误码翻人话；`captureForm/restoreForm` 让输入框在重绘间保活，成功切换视图后自然销毁。
+5. `hosts/desktop/features/space_sync.css`：段控胶囊槽、小标题 hairline、加入码虚线框、复选项（全部 token）。
+6. `hosts/desktop/i18n_dict.js`：新增 49 键 × 三语（含 `spaceSyncErrGeneric` 修复）；`index.html` 的 `space_sync.css` 与 `features/index.js` 版本号升到 `20261223a`。
+7. 门禁：`prove_space_sync_ui.js` 增 SU-12..SU-17（36 → 57）；`prove_space_control_client.js` 增 CSC-03b login 与 IPC login 流程（40 → 50）。
+
+### 四、验证结果（如实记录）
+| 检查 | 结果 |
+| --- | --- |
+| `node scripts/gate.js prove_space_sync_ui` | **57 pass, 0 fail** |
+| `node scripts/gate.js prove_space_control_client` | **50 pass, 0 fail** |
+| `prove_space_sync_client` / `prove_space_sync_layout` / `prove_cloud_control` / `prove_runtime_parity` | 69/0、61/0、111/0、15/0 |
+| `check_harness` / `harness_audit` | 128/0、47/0 |
+| `audit_style`（verify_ui 内） | 20 file(s), 0 violation |
+| `verify_ui.js` | 4/4（⚠ AH-05 既有基线红：`runtime_server.js` 4479>4437、`app_main.js` 25990>25932，本轮未触碰） |
+| 服务器重部署 | 不需要（`/v1/space/login` 第 232 轮已上线且在公网可用；本轮只改桌面端） |
+| 真机 Electron/CDP 走查 | 未做（列第 239 轮） |
+| 真机端到端（登录→邀请→加入→绑定→同步） | 未做：写入侧仍受本机 `github.com:443` 超时阻塞 |
+
+### 五、未完成项 / 下一轮建议
+1. **【主线 · 第 239 轮】真机 Electron/CDP 走查**：打开设置 → 数据仓库，验证账号卡（未连接登录模式 / owner 视图 / 成员视图）与侧栏状态条真实渲染并截图；`verify_ui.js --full`（AH-05 既有基线红如实记录）。
+2. **账号体系小补**：控制面「退出登录」（只清控制令牌、不拆 GitHub 连接）与成员列表展示（需控制面加 `GET /v1/space/members` 只读路由，owner 可见）；退出登录前应评估是否需要同路由服务端吊销设备（`/v1/space/revoke` 已有）。
+3. **真机端到端**：网络/代理可用或第二台设备走通 owner 登录 → 邀请码 → 另一台 join → bind-repo → 连接 GitHub → 事件上仓 → 第二台 pull。
+4. **【可选/需用户】** Cloudflare 面板规则（Cache bypass / WAF 限速 / SSL strict / Rocket Loader 关；或给 Zone API Token）；SWAS 控制台命令 `c-sz076m5hi87jz7k` 可删除。
+5. 原 backlog 未动：需求台 #57 长期 loading、聊天首屏残留 pending turn、切片 B2/C、模型 Phase 1 续、A25 Phase 1、驾驶舱 Phase 1b、内联 `<svg>` 迁 `__arkIcon`、三语化、「＋」菜单键盘导航、AH-05 既有红、`prove_gp96_progress` 缺密钥红。

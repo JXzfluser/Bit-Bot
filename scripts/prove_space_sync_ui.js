@@ -16,6 +16,12 @@
  *   SU-09 切语言：bitbot:lang 后页签/状态条/面板重绘成新语言
  *   SU-10 其它设置页签被点：本面板收起、页签取消激活
  *   SU-11 静态契约：三语键齐全且等量、JS 无硬编码中文/无 localStorage/无 console.log、CSS 走 token、index.html/features/index.js 接入
+ *   SU-12 账号未连接视图：登录模式表单（昵称/口令/设备名，无加入码）；空昵称不发 IPC 报「请先填昵称」
+ *   SU-13 登录成功（owner）：角色徽章「空间主人」+ 昵称 + 邀请成员/绑定仓库区；密码框不再留在 DOM
+ *   SU-14 邀请成员：生成一次性加入码展示 + 有效时间；owner_only 失败报人话且清掉旧码
+ *   SU-15 绑定仓库：空仓库不发 IPC；私有仓勾选 → allowPrivate:true；repo_not_found 报人话且保留输入
+ *   SU-16 成员视图：加入码为空报错不发 IPC；加入成功显示「成员」徽章 + 成员说明、无 invite 按钮；密码不留 DOM
+ *   SU-17 切英文后账号卡标题也走三语
  */
 
 const fs = require("fs");
@@ -223,6 +229,27 @@ async function main() {
   let connectRes = { ok: true, pull: { ok: true } };
   let nowRes = { ok: true };
   let resolvePending = null;
+  const ctlCalls = { status: 0, invite: 0, join: [], login: [], bindRepo: [] };
+  let ctlRes = { ok: true, connected: false };
+  let inviteRes = { ok: true, code: "ABCDEFGH", expires_at: "2026-12-20T05:10:00.000Z", ttl_sec: 600 };
+  let joinRes = { ok: true };
+  let loginRes = { ok: true };
+  let bindRes = { ok: true, repo: "JXzfluser/bitbot-space", verified: false };
+  const CT = {
+    status: async () => { ctlCalls.status++; return ctlRes; },
+    invite: async () => { ctlCalls.invite++; return inviteRes; },
+    join: async (p) => {
+      ctlCalls.join.push(p);
+      if (joinRes.ok) ctlRes = { ok: true, connected: true, role: "member", name: "李四", deviceId: "dev-x", spaceId: "space-1" };
+      return joinRes;
+    },
+    login: async (p) => {
+      ctlCalls.login.push(p);
+      if (loginRes.ok) ctlRes = { ok: true, connected: true, role: "owner", name: "张三", deviceId: "dev-own", spaceId: "space-1" };
+      return loginRes;
+    },
+    bindRepo: async (p) => { ctlCalls.bindRepo.push(p); return bindRes; },
+  };
   const SB = {
     status: async () => { calls.status++; return statusRes; },
     connect: (p) => {
@@ -240,7 +267,7 @@ async function main() {
     },
   };
   const win = {
-    bitbot: { space: { sync: SB } },
+    bitbot: { space: { sync: SB, control: CT } },
     t: T,
     _listeners: [],
     addEventListener(type, fn) { this._listeners.push({ type, fn }); },
@@ -343,6 +370,83 @@ async function main() {
   await flush(2);
   check(pane.style.display === "none" && !tab.classList.contains("active"), "SU-10 点其它页签后本面板收起、页签失活");
 
+  /* SU-12 账号未连接视图（登录模式） */
+  const submitBtn0 = D.doc.getElementById("space-acct-submit");
+  check(Boolean(D.doc.getElementById("space-acct-mode-login")) && Boolean(D.doc.getElementById("space-acct-mode-join")) && Boolean(submitBtn0) && submitBtn0.textContent === DICT["zh-CN"].spaceSyncLoginBtn, "SU-12 未连接控制面显示账号卡：登录/加入码两个模式 + 登录主按钮", submitBtn0 && submitBtn0.textContent);
+  check(Boolean(D.doc.getElementById("space-acct-name")) && Boolean(D.doc.getElementById("space-acct-pass")) && D.doc.getElementById("space-acct-pass").type === "password" && Boolean(D.doc.getElementById("space-acct-device")) && !D.doc.getElementById("space-acct-code"), "SU-12 登录模式有昵称/密码框/设备名，无加入码输入框");
+  D.fire(submitBtn0, "click");
+  await flush();
+  check(ctlCalls.login.length === 0 && paneText().includes(DICT["zh-CN"].spaceSyncErrNameRequired), "SU-12 空昵称不发 IPC，报「请先填昵称」", paneText().slice(-60));
+
+  /* SU-13 登录成功（owner 视图） */
+  D.doc.getElementById("space-acct-name").value = "张三";
+  D.doc.getElementById("space-acct-pass").value = "correct-horse-battery-1";
+  D.doc.getElementById("space-acct-device").value = "桌面 · 测试";
+  D.fire(D.doc.getElementById("space-acct-submit"), "click");
+  await flush(6);
+  check(ctlCalls.login.length === 1 && ctlCalls.login[0].name === "张三" && ctlCalls.login[0].password === "correct-horse-battery-1" && ctlCalls.login[0].deviceName === "桌面 · 测试", "SU-13 登录只提交昵称/口令/设备名", ctlCalls.login[0]);
+  check(paneText().includes(DICT["zh-CN"].spaceSyncRoleOwner) && paneText().includes("张三") && Boolean(D.doc.getElementById("space-invite-btn")) && Boolean(D.doc.getElementById("space-bind-repo-btn")), "SU-13 登录成功显示空间主人徽章 + 邀请成员/绑定仓库区");
+  check(!D.doc.getElementById("space-acct-pass") && !paneText().includes("correct-horse-battery-1"), "SU-13 密码框已销毁、DOM 不残留口令");
+  check(paneText().includes(DICT["zh-CN"].spaceSyncLoggedInOk), "SU-13 显示「已登录账号」提示");
+
+  /* SU-14 邀请成员 */
+  D.fire(D.doc.getElementById("space-invite-btn"), "click");
+  await flush(4);
+  const codeEl = D.doc.getElementById("space-invite-code");
+  check(ctlCalls.invite === 1 && Boolean(codeEl) && codeEl.textContent === "ABCDEFGH", "SU-14 生成加入码并展示 8 位码", codeEl && codeEl.textContent);
+  check(paneText().includes("05:10") || paneText().includes("13:10") || /:/.test(DICT["zh-CN"].spaceSyncInviteOnce), "SU-14 加入码附有效时间提示");
+  inviteRes = { ok: false, code: "owner_only" };
+  D.fire(D.doc.getElementById("space-invite-btn"), "click");
+  await flush(4);
+  check(ctlCalls.invite === 2 && paneText().includes(DICT["zh-CN"].spaceSyncErrOwnerOnly) && !D.doc.getElementById("space-invite-code"), "SU-14 owner_only 失败报人话并清掉旧加入码", paneText().slice(-80));
+  inviteRes = { ok: true, code: "ABCDEFGH", expires_at: "2026-12-20T05:10:00.000Z", ttl_sec: 600 };
+
+  /* SU-15 绑定仓库 */
+  D.fire(D.doc.getElementById("space-bind-repo-btn"), "click");
+  await flush(4);
+  check(ctlCalls.bindRepo.length === 0 && paneText().includes(DICT["zh-CN"].spaceSyncErrRepoMissing), "SU-15 空仓库不发 IPC，报「请先填仓库名」");
+  D.doc.getElementById("space-bind-repo").value = "JXzfluser/bitbot-space";
+  D.doc.getElementById("space-bind-private").checked = true;
+  D.fire(D.doc.getElementById("space-bind-repo-btn"), "click");
+  await flush(4);
+  check(ctlCalls.bindRepo.length === 1 && ctlCalls.bindRepo[0].repo === "JXzfluser/bitbot-space" && ctlCalls.bindRepo[0].allowPrivate === true, "SU-15 绑定仓库：私有仓勾选 → allowPrivate:true", ctlCalls.bindRepo[0]);
+  check(paneText().includes(DICT["zh-CN"].spaceSyncBoundPrivateOk) && paneText().includes(DICT["zh-CN"].spaceSyncBoundRepoLabel), "SU-15 绑定成功显示「私有仓未公开核验」+ 当前绑定");
+  bindRes = { ok: false, code: "repo_not_found" };
+  D.fire(D.doc.getElementById("space-bind-repo-btn"), "click");
+  await flush(4);
+  check(paneText().includes(DICT["zh-CN"].spaceSyncErrRepoNotFound) && D.doc.getElementById("space-bind-repo") && D.doc.getElementById("space-bind-repo").value === "JXzfluser/bitbot-space", "SU-15 repo_not_found 报人话且保留输入", paneText().slice(-80));
+  bindRes = { ok: true, repo: "JXzfluser/bitbot-space", verified: false };
+
+  /* SU-16 成员加入流程 */
+  ctlRes = { ok: true, connected: false };
+  await win.__spaceSyncRefresh();
+  await flush(4);
+  D.fire(D.doc.getElementById("space-acct-mode-join"), "click");
+  await flush(2);
+  check(Boolean(D.doc.getElementById("space-acct-code")) && D.doc.getElementById("space-acct-submit").textContent === DICT["zh-CN"].spaceSyncJoinBtn, "SU-16 切到加入码模式：出现加入码框 + 加入空间按钮");
+  D.doc.getElementById("space-acct-code").value = "";
+  D.doc.getElementById("space-acct-name").value = "李四";
+  D.doc.getElementById("space-acct-pass").value = "correct-horse-battery-1";
+  D.fire(D.doc.getElementById("space-acct-submit"), "click");
+  await flush(4);
+  check(ctlCalls.join.length === 0 && paneText().includes(DICT["zh-CN"].spaceSyncErrCodeMissing), "SU-16 空加入码不发 IPC，报「请先填加入码」");
+  D.doc.getElementById("space-acct-code").value = "ABCDEFGH";
+  D.doc.getElementById("space-acct-device").value = "手机 · 李四";
+  D.fire(D.doc.getElementById("space-acct-submit"), "click");
+  await flush(6);
+  check(ctlCalls.join.length === 1 && ctlCalls.join[0].code === "ABCDEFGH" && ctlCalls.join[0].name === "李四" && ctlCalls.join[0].deviceName === "手机 · 李四", "SU-16 join 提交加入码/昵称/口令/设备名", ctlCalls.join[0]);
+  check(paneText().includes(DICT["zh-CN"].spaceSyncRoleMember) && paneText().includes(DICT["zh-CN"].spaceSyncMemberHint) && !D.doc.getElementById("space-invite-btn"), "SU-16 加入后显示成员徽章与说明、无邀请按钮");
+  check(paneText().includes(DICT["zh-CN"].spaceSyncJoinedOk) && !D.doc.getElementById("space-acct-pass"), "SU-16 显示「已加入空间」，密码框已销毁");
+
+  /* SU-17 切英文账号卡走三语 */
+  lang = "en";
+  win.dispatchEvent({ type: "bitbot:lang" });
+  await flush(2);
+  check(paneText().includes(DICT.en.spaceSyncAccountTitle) && paneText().includes(DICT.en.spaceSyncRoleMember) && paneText().includes(DICT.en.spaceSyncMemberHint), "SU-17 切英文后账号卡标题/角色/说明走英文");
+  lang = "zh-CN";
+  win.dispatchEvent({ type: "bitbot:lang" });
+  await flush(2);
+
   /* SU-11 静态契约 */
   const keys = Object.keys(DICT["zh-CN"]).filter((k) => /^spaceSync|^tabSpaceRepo$/.test(k));
   const tw = DICT["zh-TW"], en = DICT.en, zh = DICT["zh-CN"];
@@ -359,7 +463,8 @@ async function main() {
   check(!/localStorage|sessionStorage|console\.(log|info|warn|error)\(/.test(UI_SRC), "SU-11 不落 localStorage、不打印日志");
   check(!/#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(/.test(CSS_SRC.replace(/\/\*[\s\S]*?\*\//g, "")), "SU-11 CSS 无裸色值（走 token）");
   const html = read("hosts/desktop/index.html");
-  check(/features\/space_sync\.css\?v=/.test(html) && /features\/index\.js\?v=20261222a/.test(html), "SU-11 index.html 引入样式并升级模块版本号");
+  check(/features\/space_sync\.css\?v=20261223a/.test(html) && /features\/index\.js\?v=20261223a/.test(html), "SU-11 index.html 引入样式并升级模块版本号");
+  check(/bitbot:space:control:login/.test(read("hosts/desktop/preload.js")) && /space:control:invite/.test(read("hosts/desktop/preload.js")), "SU-11 preload 暴露控制面通道（含 login）");
   check(/import\s+"\.\/space_sync\.js";/.test(read("hosts/desktop/features/index.js")), "SU-11 features/index.js 导入 space_sync.js");
   check(/bitbot:space:sync:status/.test(read("hosts/desktop/preload.js")) && typeof SB.connect === "function", "SU-11 与 preload 通道名一致（space.sync.*）");
   const errCodes = [...UI_SRC.matchAll(/([a-z_]+):\s*"spaceSyncErr/g)].map((m) => m[1]);

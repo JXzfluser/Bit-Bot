@@ -32,7 +32,7 @@ function fail(code, status, json, extra) {
 
 /**
  * createSpaceControlClient({ base, fetchImpl, now, timeoutMs })
- * 返回 { publicInfo, getStatus, invite, redeem, bindRepo }。
+ * 返回 { publicInfo, getStatus, invite, login, redeem, bindRepo }。
  */
 function createSpaceControlClient(opts) {
   const o = opts || {};
@@ -103,6 +103,17 @@ function createSpaceControlClient(opts) {
       };
       if (a.deviceName) body.device_name = String(a.deviceName).slice(0, 60);
       return normalize("POST", "/v1/space/redeem", { body })();
+    },
+
+    /** POST /v1/space/login（匿名；已注册成员用昵称 + 口令换设备令牌；错误码 invalid_credentials / too_many_auth_failures）。 */
+    login: async (args) => {
+      const a = args || {};
+      const body = {
+        name: String(a.name || "").trim(),
+        password: String(a.password || ""),
+      };
+      if (a.deviceName) body.device_name = String(a.deviceName).slice(0, 60);
+      return normalize("POST", "/v1/space/login", { body })();
     },
 
     /** POST /v1/space/bind-repo（owner 设备；绑定 GitHub owner/repo，私有仓须 allowPrivate）。 */

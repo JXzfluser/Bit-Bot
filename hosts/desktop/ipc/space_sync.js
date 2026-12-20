@@ -270,15 +270,8 @@ function register(ctx) {
     return res;
   });
 
-  ipcMain.handle("bitbot:space:control:join", async (_e, payload) => {
-    const p = payload || {};
-    const res = await ctrl.redeem({
-      code: p.code,
-      name: p.name,
-      password: p.password,
-      deviceName: p.deviceName,
-    });
-    if (!res.ok) return res;
+  /** 控制面登录/兑换成功后：保存设备令牌并把控制面身份写进 state.control。 */
+  function acceptControlToken(res) {
     const token = String(res.token || "");
     if (!token) return { ok: false, code: "no_token", message: "控制面未返回设备令牌" };
     const enc = saveControlToken(token);
@@ -301,6 +294,30 @@ function register(ctx) {
       space,
       status: controlStatusPayload(prev),
     };
+  }
+
+  ipcMain.handle("bitbot:space:control:join", async (_e, payload) => {
+    const p = payload || {};
+    const res = await ctrl.redeem({
+      code: p.code,
+      name: p.name,
+      password: p.password,
+      deviceName: p.deviceName,
+    });
+    if (!res.ok) return res;
+    return acceptControlToken(res);
+  });
+
+  ipcMain.handle("bitbot:space:control:login", async (_e, payload) => {
+    const p = payload || {};
+    if (typeof ctrl.login !== "function") return { ok: false, code: "unsupported", message: "当前控制面客户端不支持登录" };
+    const res = await ctrl.login({
+      name: p.name,
+      password: p.password,
+      deviceName: p.deviceName,
+    });
+    if (!res.ok) return res;
+    return acceptControlToken(res);
   });
 
   ipcMain.handle("bitbot:space:control:bindRepo", async (_e, payload) => {
