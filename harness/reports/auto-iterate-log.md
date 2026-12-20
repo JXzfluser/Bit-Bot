@@ -9050,3 +9050,45 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 4. 手机页增强：搜索、分页（>100 会话截断）、长消息折叠；是否支持手机发消息（需写接口设计，目前只读）。
 5. owner 侧设备吊销（威胁评审后；不得吊销当前设备/最后一名 owner 访问）；Cloudflare 面板规则（Cache Bypass / WAF 限速 / SSL Full strict / Rocket Loader 关，需 Zone Token 或手工点面板）。
 6. 原 backlog：需求台 #57 长期 loading、聊天首屏残留 pending turn、切片 B2/C、模型 Phase 1 续、A25 Phase 1、驾驶舱 Phase 1b、内联 `<svg>` 迁 `__arkIcon`、三语化、「＋」菜单键盘导航、AH-05 既有红、`prove_gp96_progress` 缺密钥红。
+
+## 第 244 轮（2026-12-20）真机联网验收 + 真实 App 接入账号/数据仓库并修掉 3 个真实缺口
+
+- **上一轮完成情况**：第 243 轮（`75e69640`）REST 直推纯模块 `space_github_api_push.js` + IPC 降级链路 + `prove_space_api_push` 28/0，回归全绿；未 push。
+- **当前最大阻塞**：桩门禁不等于真实网络；本机真实运行的桌面 App 是 09:36 启动的旧主进程（早于 space IPC 10:52 落地），账号与数据仓库都没接上。
+- **本轮目标**：真实私有仓 + 真实控制面跑真机验收；让真实 App 接入账号与数据仓库；修掉现场暴露的缺口并回归、回填、只提交本轮文件。
+
+### 一、盘点与需求评审（产品经理视角）
+
+- 盘点未完成：① 真机联网验收兜底链路；② 真实 App 状态确认（旧进程/未连接）；③ 线上令牌换 fine-grained 只读 PAT（需用户手工建，不能闭环）；④ 手机页搜索/分页/发消息；⑤ owner 设备吊销、Cloudflare 面板规则；⑥ 既有 backlog。
+- 候选排序：① **真机联网验收 + 真实 App 接入**（用户价值最高：验证「手机端和 PC 在账号下共享数据、对话放 GitHub 空间」真实链路可用；证据强：真实仓/真实控制面/真实 App；成本中；风险低：临时 userData 验收 + 只读/可清理测试会话；可验证：16 项断言 + CDP 现场状态）；② 换 fine-grained PAT（需用户）；③ 手机页增强（当前量小）；④ owner 设备吊销（非本目标链路）。选 ①。
+- 验收标准：真实网络三条链路（默认 git / REST 兜底 / 推 main → 线上控制面读回）通过且幂等；真机发现的问题修到门禁可回归；真实 App 账号登录 + 连接数据仓库后状态正确；既有门禁全绿。
+
+### 二、本轮做了什么
+
+1. `scripts/space_real_sync_accept.js`（新，手动运行不进 gate）：真实 `gh` 令牌 + 真实 `JXzfluser/bitbot-space` + 临时 userData，三条链路 **16 pass / 0 fail**；验收推 main 的临时会话验完用 GitHub Contents DELETE 清理，不留垃圾。
+2. 修真实缺口 1：`ipc/space_sync.js` 兜底分支 `fr.events===0`（远端已去重 up-to-date）不再虚报 `pushedSessions/pushedMessages/degraded`。
+3. 修真实缺口 2：`space_sync_client.js` 新增 `resetLocalToOrigin()`；`ipc/space_sync.js` 走过 REST 兜底后回退本地镜像（summary 增 `mirrorReset`），避免 git 恢复后 `pull --rebase` 同路径事件片段冲突。`prove_space_api_push` 扩 AP-10/AP-11 → **40/0**。
+4. 重启真实 App（`BITBOT_DESKTOP_DEBUG_PORT=9333 bash scripts/start-desktop.sh`）加载新代码；经 CDP 登录 owner `zfl` + 连接 `JXzfluser/bitbot-space`，现场暴露真实缺口 3：`sync:connect` 重建 state 丢掉 `prev.control` → 账号身份被抹成匿名 member。修复：保留 `prev.control`；`clientLib` 改 `ctx.clientLib` 可注入；`prove_space_control_client` 增 CSC-07 → **64/0**。
+5. 实证开发态 `DATA_ROOT=<repo>/data` → 真实 App 的 `space-sync/`、`space-repo/` 落在仓库根；`.gitignore` 追加 `/space-sync/`、`/space-repo/`。
+6. 真实 App 最终状态：登录 owner `zfl`（控制设备 `dev-15ecc5cd66`）、数据仓库 `JXzfluser/bitbot-space` 已连（数据段设备 `dev-3acb7f03`）、`sync.now` `ok:true,pulled:true,pushedSessions:0,failed:[]`、`lastError:null`，同步后 `control.status` 仍 `role:owner,name:zfl`。
+7. 文档回填：设计文档 §22、ADR 0018 第 244 轮、`deploy/control/README.md` §12、本日志、backlog。
+
+### 三、验证结果（如实记录）
+
+| 检查 | 结果 |
+| --- | --- |
+| `space_real_sync_accept.js`（真实网络） | **16 pass, 0 fail**（G 默认 git / R REST 兜底临时分支幂等 / M 推 main → 控制面读回逐字段一致 → 清理） |
+| `prove_space_api_push` | **40 pass, 0 fail**（AP-01..AP-11） |
+| `prove_space_control_client` | **64 pass, 0 fail**（CSC-01..CSC-07） |
+| 回归 | `prove_space_sync_client` 69/0、`prove_space_conversation_sync` 50/0、`prove_space_sync_ui` 65/0、`prove_space_mobile_read` 62/0、`prove_cloud_control` 111/0、`prove_space_sync_layout` 61/0 |
+| 启动 / 身份 / 工程门禁 | `prove_desktop_start` 12/0、`prove_app_identity` 36/0、`check_harness` 128/0、`harness_audit` 47/0 |
+| 真实 App | CDP 现场：`sync {connected:true,mode:"synced",fullName:"JXzfluser/bitbot-space",lastError:null}`、`control {connected:true,role:"owner",name:"zfl"}` |
+| 既有基线红 | AH-05（`runtime_server.js`/`app_main.js` 行数）本轮未触碰；无服务端改动，无需部署 ECS |
+
+### 四、未完成项 / 下一轮建议
+
+1. **【主线候选】线上 GitHub 读令牌换 fine-grained 只读 Contents PAT**：只授权 `JXzfluser/bitbot-space`（Contents: Read-only），用户创建后 `node scripts/space_set_github_token.js --token <PAT>` 覆盖（需用户授权/操作，不能自动完成）。
+2. 桌面降级拉取：pull 网络失败时目前跳过远端合并；可复用 `space_github_read.js` 做 REST 方向读取（手机只读代理已在控制面做过）。
+3. 手机页增强：搜索、分页（>100 会话截断）、长消息折叠；是否支持手机发消息（需写接口设计）。
+4. owner 侧设备吊销（威胁评审后；真实 App 多次登录留下 `dev-14d0f6b99e` / `dev-fb6ae345de` / `dev-15ecc5cd66` 多台设备，需要可在应用内吊销旧设备）；Cloudflare 面板规则（Cache Bypass / WAF 限速 / SSL Full strict / Rocket Loader 关）。
+5. 原 backlog：需求台 #57 长期 loading、聊天首屏残留 pending turn、切片 B2/C、模型 Phase 1 续、A25 Phase 1、驾驶舱 Phase 1b、内联 `<svg>` 迁 `__arkIcon`、三语化、「＋」菜单键盘导航、AH-05 既有红、`prove_gp96_progress` 缺密钥红。

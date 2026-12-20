@@ -155,3 +155,8 @@ site/.wrangler/
 
 # Harness 报告截图（约 40MB，可再生的运行产物，不进版本库；本地保留）
 /harness/reports/shots/
+
+# 第 244 轮：开发态桌面 App 的本机同步状态与数据仓库镜像（DATA_ROOT=<repo>/data →
+# space-sync/ 存令牌密文与 state.json、space-repo/ 是 GitHub 私有仓镜像）。绝不入库。
+/space-repo/
+/space-sync/

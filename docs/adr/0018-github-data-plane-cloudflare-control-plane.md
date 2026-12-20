@@ -235,3 +235,13 @@ inbox/<targetDeviceId>/from-<fromDeviceId>-<n>.json  # device:<from>：一次性
 - 边界：降级只覆盖推送方向；pull 网络失败时远端合并本轮跳过，git 恢复后自动补齐；生产兜底复用桌面已存 PAT；手机页仍只读。
 - 门禁：新增 `prove_space_api_push` 28/0（AP-01..AP-09）；回归全绿（conversation 50/0、client 69/0、control 60/0、ui 65/0、mobile 62/0、cloud_control 111/0、layout 61/0、desktop_start 12/0、app_identity 36/0）；AH-05 既有基线红未触碰。
 - 未完成：线上令牌换 fine-grained 只读 Contents PAT；手机页搜索/分页/发消息；owner 侧设备吊销；Cloudflare 面板规则。
+
+## 实施进展（2026-12-20 第 244 轮，真机联网验收 + 真实 App 接入修复）
+
+- 新增 `scripts/space_real_sync_accept.js`（手动真机验收，不进 gate）：真实令牌 + 真实私有仓 + 临时 userData，跑默认 git 通道、REST 兜底（临时分支，用完删除）、REST 推真实 main → 线上控制面 `/v1/space/conversations` 读回 → Contents DELETE 清理；16/0 通过。
+- `ipc/space_sync.js`：REST 兜底 up-to-date（`fr.events===0`）不再虚报推送与 degraded；走过兜底后调 `space_sync_client.resetLocalToOrigin()` 回退本地镜像（summary 增 `mirrorReset`），避免 git 恢复后同路径片段冲突；`sync:connect` 重建 state 时保留 `prev.control`（此前会抹掉已登录账号身份，真机现场暴露：zfl/owner → 匿名 member）；`clientLib` 可由 `ctx.clientLib` 注入。
+- `hosts/shared/space_sync_client.js`：新增 `resetLocalToOrigin()`。
+- `scripts/prove_space_api_push.js` 扩 AP-10/AP-11 → 40/0；`prove_space_control_client.js` 增 CSC-07 → 64/0。
+- `.gitignore` 忽略开发态落在仓库根的 `/space-sync/`（state + token.enc）与 `/space-repo/`（镜像）。
+- 真实 App：重启加载新代码后经 CDP 登录 owner `zfl` 并连接 `JXzfluser/bitbot-space`，`sync.now` pulled 成功、0 失败，账号态保持 owner。
+- 未完成：线上读令牌换 fine-grained 只读 Contents PAT；手机页增强/发消息；owner 设备吊销；Cloudflare 面板规则；既有 backlog。

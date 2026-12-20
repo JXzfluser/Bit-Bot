@@ -254,6 +254,18 @@ function createSyncClient(opts) {
       return { ok: true };
     },
 
+    /** 第 244 轮：REST 兜底已把本地待推事件送进远端后，把本地镜像仓回退到最近一次已知的
+        origin/<branch>（丢掉没推成的本地提交），避免下次 git 恢复 pull --rebase 时同路径冲突。 */
+    async resetLocalToOrigin() {
+      const ref = "origin/" + branch;
+      const has = await git(["rev-parse", "--verify", "--quiet", ref]);
+      if (!has.ok) return { ok: false, error: "no_origin_ref" };
+      const rs = await git(["reset", "--hard", ref]);
+      if (!rs.ok) return fail("reset_failed", { detail: rs.stderr });
+      state.conflict = false;
+      return { ok: true, reset: true };
+    },
+
     listSessions() {
       const base = abs("sessions");
       try {

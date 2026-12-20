@@ -194,3 +194,10 @@ node scripts/space_set_github_token.js --show               # 只看 configured 
 **边界**：兜底只覆盖推送方向；生产兜底复用桌面已存 GitHub PAT；手机页仍只读。
 
 **门禁**：`node scripts/gate.js prove_space_api_push`（28/0，AP-01..AP-09：纯模块 + 真 IPC 降级集成）。
+
+## 12. 第 244 轮补记（2026-12-20）：真机 App 接入与开发态数据路径（纯桌面侧，无需 ECS 部署）
+
+- 开发态（`start-desktop.sh`）`DATA_ROOT=<repo>/data`（`paths.js resolveDataRoot`），所以本机同步状态在 `<repo>/space-sync/`（`state.json`、`token.enc`/`control-token.enc` 0600），私有仓镜像在 `<repo>/space-repo/`；两者已加入 `.gitignore`，绝不入库。打包版仍在 `<userData>/space-sync` 与 `<userData>/space-repo`。
+- 真实 App 登录/连接入口仍是 设置 → 数据仓库（或 CDP 调 `window.bitbot.space.control.login` / `window.bitbot.space.sync.connect`）；`sync:connect` 现已原样保留 `state.control`，不会再把已登录账号抹成匿名 member。
+- 手动真机验收：`node scripts/space_real_sync_accept.js`（真实令牌 + 真实私有仓，临时 userData，不碰真实 App 数据；推 main 的临时会话验完会自动删除）。
+- 回归：`prove_space_api_push` 40/0（AP-10 up-to-date 不虚报 / AP-11 兜底后镜像复位不冲突）、`prove_space_control_client` 64/0（CSC-07 connect 保留账号态）。

@@ -472,3 +472,18 @@ connected ──▶ 显示 @login、仓库 owner/bitbot-space、上次同步时�
 | 客户端透传修复 | ✅ `space_sync_client.js` `appendEvents` 失败结果补透传 `detail/message`（此前只回 `error/pending`，上层拿不到 stderr 无法归类网络失败） | AP-07 现场复现 |
 | 门禁 | ✅ 新增 `prove_space_api_push`（**28/0**，AP-01..AP-09：构造校验/直推信封/幂等/跨设备去重/护栏/错误映射/IPC 降级成功/认证失败不降级/兜底也失败）并登记 gate；回归 `prove_space_conversation_sync` 50/0、`prove_space_sync_client` 69/0、`prove_space_control_client` 60/0、`prove_space_sync_ui` 65/0、`prove_space_mobile_read` 62/0、`prove_cloud_control` 111/0、`prove_space_sync_layout` 61/0；`prove_desktop_start` 12/0、`prove_app_identity` 36/0；`check_harness` 128/0、`harness_audit` 47/0；AH-05 既有基线红（`runtime_server.js`/`app_main.js`）本轮未触碰 | 本轮实跑输出 |
 | 边界 | ⏸ ① 降级只覆盖「推送」方向；远端合并在 pull 网络失败时本轮跳过，git 通道恢复后自动补齐；② 生产兜底用桌面已存 GitHub PAT；③ 手机页仍只读；④ 线上令牌待换 fine-grained 只读 PAT；⑤ owner 设备吊销 / Cloudflare 面板规则仍挂账 | — |
+
+## 22. 实施进展（2026-12-20 第 244 轮：真机联网验收 + 真实 App 接入账号/数据仓库暴露并修复两个缺口）
+
+> 第 243 轮把 REST 直推兜底接进桌面链路但只有桩门禁；本轮在真实 GitHub 私有仓 / 真实公网控制面上真机验收，并让本机真实运行的桌面 App 第一次接入账号与数据仓库，现场暴露并修掉 3 个真实问题。
+
+| 事项 | 状态 | 证据 |
+|---|---|---|
+| 真实网络真机验收脚本 | ✅ 新增 `scripts/space_real_sync_accept.js`（手动运行不进 gate；真实 `gh` 令牌 + 真实 `JXzfluser/bitbot-space` + 临时 userData，不碰真实 App）：[G] 默认 git 通道真实 clone/fetch/pull 成功；[R] 临时分支 `e2e-244` 上 git 恒超时 → REST 兜底 degraded 推送 1 会话 2 消息、二跑幂等 0 新增不标 degraded、分支已删；[M] 推真实 main 的临时会话 `sess-2e773753` → 线上 `https://api.ai-bot.cc/v1/space/conversations` 列出 2 条消息、详情逐字段一致、二跑幂等 → 用 Contents DELETE 清理（main 留 `933e126c`/`8e6e1709` 两条验收提交，控制面恢复 2 条） | **16 pass / 0 fail** |
+| 真实缺口 1：兜底 up-to-date 虚报 | ✅ `ipc/space_sync.js`：REST 兜底分支当远端已去重（`fr.events === 0`）不再虚报 `pushedSessions/pushedMessages` 与 `degraded`，直接 `continue` | AP-10 |
+| 真实缺口 2：兜底后本地镜像残留 | ✅ 走过 REST 兜底后调 `space_sync_client.resetLocalToOrigin()`（`git reset --hard origin/<branch>`）回退本地 `space-repo` 镜像，避免 git 通道恢复后 `pull --rebase` 同路径事件片段冲突；summary 增 `mirrorReset` | AP-11（push 超时但 clone/fetch/pull 正常 → 兜底成功 → 镜像干净 HEAD=origin/main → git 恢复后再同步正常 git 推送不冲突不重复） |
+| 真实缺口 3：连接仓库抹掉账号身份 | ✅ 真机重启后先 `control.login` 再 `sync.connect`，`control.status` 变成「已登录但匿名 member（name/deviceId/memberId 全 null）」——`sync:connect` 重建 state 时丢了 `prev.control`。修复：`state.control = prev.control` 原样保留；并把 `clientLib` 改为 `ctx.clientLib` 可注入；`prove_space_control_client` 增 CSC-07（登录 owner → connect → control 仍 owner/张三/dev-own，state.json 同时保留 control 与 owner/repo） | CSC-07，门禁 **64/0** |
+| 开发态路径与仓库卫生 | ✅ 实证 dev 模式 `DATA_ROOT=<repo>/data`（`paths.js resolveDataRoot`），故真实 App 的 `space-sync/`（state.json + token.enc 0600）与 `space-repo/`（私有仓镜像）落在仓库根目录；`.gitignore` 追加 `/space-sync/`、`/space-repo/` 绝不入库 | `git status` 不出现两者 |
+| 真实桌面 App 接入 | ✅ 原进程 65972（09:36 启动）早于 space IPC 代码（10:52 落地），无 handler；用 `BITBOT_DESKTOP_DEBUG_PORT=9333 bash scripts/start-desktop.sh` 重启加载新代码，经 CDP 调用 `window.bitbot.space.control.login`（zfl / owner / device `dev-15ecc5cd66`）+ `sync.connect(JXzfluser/bitbot-space)`（数据段设备 `dev-3acb7f03`）；`sync.now` 结果 `ok:true,pulled:true,pushedSessions:0,pushedMessages:0,failed:[]`，`lastError:null`；之后 `control.status` 仍 `role:owner,name:zfl`（修复生效） | CDP 现场结果；真实 App 当前为已登录 + 已连仓库状态 |
+| 门禁 | ✅ `prove_space_api_push` 扩至 **40/0**（AP-01..AP-11）；`prove_space_control_client` 64/0；回归 `prove_space_sync_client` 69/0、`prove_space_conversation_sync` 50/0、`prove_space_sync_ui` 65/0、`prove_space_mobile_read` 62/0、`prove_cloud_control` 111/0、`prove_space_sync_layout` 61/0；`prove_desktop_start` 12/0、`prove_app_identity` 36/0、`check_harness` 128/0、`harness_audit` 47/0；AH-05 既有基线红本轮未触碰 | 本轮实跑输出 |
+| 边界 | ⏸ 本轮无服务端改动（无需部署 ECS）；手机页仍只读；线上 GitHub 读令牌仍是 `gh` 宽 scope；owner 设备吊销、Cloudflare 面板规则仍挂账 | — |

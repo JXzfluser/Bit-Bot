@@ -251,6 +251,34 @@ async function main() {
   const stAfter = await handlers.get("bitbot:space:control:status")();
   check(stAfter.connected === false && stAfter.memberId === null, "CSC-06 退出后状态未连接、memberId 清空", stAfter);
 
+  /* CSC-07 第 244 轮真机暴露：先登录账号再连接数据仓库，connect 重建 state 不得把 state.control 抹掉。 */
+  {
+    const TMP2 = fs.mkdtempSync(path.join(os.tmpdir(), "bitbot-csc2-"));
+    const handlers2 = new Map();
+    const fakeIpc2 = { handle(ch, fn) { handlers2.set(ch, fn); } };
+    const fakeSyncClient = {
+      pull: async () => ({ ok: true, pulled: 0 }),
+      status: () => ({ connected: true, cloned: true, lastSyncAt: null, lastError: null }),
+      appendEvents: async () => ({ ok: true, events: 0 }),
+      readSession: () => ({ ok: true, events: [] }),
+    };
+    const fakeClientLib = {
+      async connectGithub() { return { ok: true, owner: "JXzfluser", repo: "bitbot-space", fullName: "JXzfluser/bitbot-space", defaultBranch: "main", initialized: false, manifest: {} }; },
+      createSyncClient() { return fakeSyncClient; },
+    };
+    ipcMod.register({ ipcMain: fakeIpc2, dataRoot: path.join(TMP2, "data"), path, controlClient: fakeCtrl, clientLib: fakeClientLib });
+    const login2 = await handlers2.get("bitbot:space:control:login")(null, { name: "张三", password: "correct-horse-battery-1", deviceName: "桌面 · 测试" });
+    check(login2.ok === true && login2.status.role === "owner", "CSC-07 登录 owner 成功", login2.status);
+    const conn2 = await handlers2.get("bitbot:space:sync:connect")(null, { token: "ghp_fake", owner: "JXzfluser", repo: "bitbot-space" });
+    check(conn2.ok === true && conn2.code === "connected" && conn2.status.connected === true, "CSC-07 连接数据仓库成功", { ok: conn2.ok, code: conn2.code });
+    const ctl2 = await handlers2.get("bitbot:space:control:status")();
+    check(ctl2.connected === true && ctl2.role === "owner" && ctl2.name === "张三" && ctl2.memberId === "mem-0" && ctl2.deviceId === "dev-own" && ctl2.spaceId === "space-1", "CSC-07 连接仓库后账号身份不被抹成匿名 member（control 状态原样保留）", ctl2);
+    const stFile2 = JSON.parse(fs.readFileSync(path.join(TMP2, "space-sync", "state.json"), "utf8"));
+    check(stFile2.control && stFile2.control.role === "owner" && stFile2.control.name === "张三" && stFile2.owner === "JXzfluser" && stFile2.repo === "bitbot-space", "CSC-07 state.json 同时留着 control 与 owner/repo", { control: stFile2.control, owner: stFile2.owner, repo: stFile2.repo });
+    await handlers2.get("bitbot:space:sync:disconnect")();
+    fs.rmSync(TMP2, { recursive: true, force: true });
+  }
+
   fs.rmSync(TMP, { recursive: true, force: true });
   console.log(`\nprove_space_control_client: ${pass} pass, ${fail} fail`);
   process.exit(fail ? 1 : 0);

@@ -15,12 +15,13 @@
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
-const clientLib = require("../../shared/space_sync_client");
+const defaultClientLib = require("../../shared/space_sync_client");
 const controlClientLib = require("../../shared/space_control_client");
 const bridge = require("../../shared/space_conversation_bridge");
 const pushApiLib = require("../../shared/space_github_api_push");
 
 function register(ctx) {
+  const clientLib = ctx.clientLib || defaultClientLib;
   const ipcMain = ctx.ipcMain;
   const DATA_ROOT = ctx.dataRoot;
   const P = ctx.path || path;
@@ -245,6 +246,10 @@ function register(ctx) {
       connectedAt: new Date().toISOString(),
       lastSyncAt: null,
     };
+    /* 第 244 轮真机暴露：connect 重建 state 时丢掉 prev.control → 先登录账号再连数据仓库，
+       账号身份（zfl / owner / deviceId）会被抹成「已登录但匿名 member」，设置页显示不出空间主人。
+       连接仓库不得改写账号态，原样保留。 */
+    if (prev.control && typeof prev.control === "object") state.control = prev.control;
     writePrivate(statePath, JSON.stringify(state, null, 2) + "\n");
     const client = buildClient(state);
     const pull = await client.pull();
@@ -323,6 +328,7 @@ function register(ctx) {
       mergedMessages: 0,
       degraded: false,
       fallbackEvents: 0,
+      mirrorReset: false,
       failed: [],
       at: new Date().toISOString(),
     };
@@ -349,6 +355,7 @@ function register(ctx) {
          第 243 轮：git 推送被归为「网络不可达」时，自动改走 REST 直推兜底；
          认证失败 / 冲突 / 普通 git 失败不降级，如实记 failed。 */
       const pusher = buildApiPusher(state);
+      let usedFallback = false;
       for (const sess of local) {
         const sid = String((sess && sess.id) || "");
         if (!SAFE.test(sid)) continue;
@@ -365,14 +372,19 @@ function register(ctx) {
         const gitErr = clientLib.classifyGitError(res.detail || res.message || "");
         const isNetwork = gitErr.code === "network" || res.error === "network";
         if (isNetwork && pusher) {
+          usedFallback = true;
           const fr = await pusher.pushSession(sess);
-          if (fr.ok) {
+          /* 第 244 轮修：本地裸仓可能因 git 网络失败而落后（或还没克隆），拿本地事件算出的草稿
+             在远端可能早就存在——REST 兜底按远端实际事件去重后可能 0 新增（up-to-date）。
+             这种不算「推送成功」也不标降级，避免界面虚报上传条数。 */
+          if (fr.ok && fr.events > 0) {
             summary.pushedSessions++;
             summary.pushedMessages += msgCount;
             summary.degraded = true;
             summary.fallbackEvents = (summary.fallbackEvents || 0) + fr.events;
             continue;
           }
+          if (fr.ok) continue;
           summary.failed.push({ sessionId: sid, error: fr.error || "push_failed", message: fallbackMessage(fr.error), fallback: "api" });
           continue;
         }
@@ -382,6 +394,13 @@ function register(ctx) {
       if (summary.failed.some((f) => f.pending)) {
         const flush = await client.commitPush("bitbot: flush pending events");
         if (flush.ok) summary.failed = summary.failed.filter((f) => !f.pending);
+      }
+      /* 第 244 轮：本轮走过 REST 兜底（成功或 up-to-date）时，本地镜像仓里 appendEvents 留下的
+         未推成提交已被远端同一路径的新内容覆盖——回退镜像到 origin/<branch>，否则 git 恢复后
+         pull --rebase 会因同文件冲突卡住。只动 space-repo 镜像，不碰用户 data/。 */
+      if (usedFallback && typeof client.resetLocalToOrigin === "function") {
+        const rs = await client.resetLocalToOrigin();
+        summary.mirrorReset = Boolean(rs && rs.ok);
       }
       /* ② 拉取并合并：仓库所有会话 → 本机会话存储。pull 网络失败时本地裸仓拿不到新鲜远端数据，
          本轮跳过合并（避免把陈旧本地目录当成远端状态）；下次 git 通道恢复后自动补齐。 */
