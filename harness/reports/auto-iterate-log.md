@@ -9765,3 +9765,66 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 3. Magpie 剩余能力进 backlog（later）：自动写用户 Agent 配置文件、Usage 统计页、路由组模式、Agent 列表只显已安装。
 4. 原 backlog 保留：未 push 提交、GitHub Releases 更新包、隧道保活、对话一句话建单。
 
+---
+
+## 第 259 轮：复盘回流最小闭环（retro 结论 + planNext 写回）
+
+**三行结论**
+- 上一轮完成情况：第 258 轮模型中心 Agent 页已提交 `ed26f166`，模型相关门禁全绿。
+- 当前最大阻塞：运行中的安装版 app.asar 为旧包（12-20 14:11，不含 257 及以后改动）且无调试口，真机复验仍做不到；本轮以确定性夹具门禁替代并如实记录。
+- 本轮目标：B1 复盘空阶段出确定性结论产物 `retro.json`；B2 `planNext` 把 retro 候选幂等写回 `topics.json`（带 evidence、不自动立稿），并经 IPC / CLI 暴露。
+
+### 一、盘点（改前）
+
+| 项 | 现状 | 处理 |
+| --- | --- | --- |
+| 复盘阶段 | `retro` 只在阶段表与判定里出现，没有推进者、没有结论产物（B1） | `wechat_pipeline.js` 新增 `retroArticle(id, opts)`：读 `metrics.json` 末样本 → 无样本回 `no_metrics` 且不写盘；有样本结合 `review.json`/`meta.json` + `evaluate` 出 verdict 与结论 |
+| 计划回灌 | `planNext` 每次现算，建议不落 `topics.json`（B2） | `wechat_insight.js` 增 `writeJson/articleDirs`：retro 结论生成 `source:"retro"` 候选；`persist:true` 时按归一化标题去重写回 `topics.json`，幂等不重复入池，不调 `promoteTopic`、不建稿 |
+| 暴露面 | 只有 CLI/既有 IPC 通道 | IPC `bitbot:wx:run` 新增 `plan/nextPlan`（persist 透传）与 `retro` 动作；CLI `wx.js plan --persist`、新增 `retro` 子命令 |
+| 门禁 | 复盘结论、写回幂等、retro 候选来源三类行为无断言 | `prove_wechat_pipeline.js` 追加 W-34～W-35b；`prove_wx_insight.js` 追加 G1～G4 + F3/F4 接线静态断言 |
+
+### 二、评审（产品经理视角）
+
+候选：① 复盘回流最小闭环（用户价值高：闭环判定标准是「发完一篇的阅读数据自动变成下一篇选题理由」；证据强：`docs/product/ai-blogger-loop.md` B1/B2 断点 + backlog P0 行；成本中：纯模块 + IPC 薄接线，不碰大文件；风险低：只读写本机 `data/wechat-mp`，不写用户配置、不自动立稿；可验证性高：临时 dataRoot 夹具可确定性断言）。② 信号进计划（B3，路线 257 轮，排后）。③ 今天屏「下一篇建议 / 本周复盘」卡（B2 UI，需读 botark-design 全量，本轮不做）。④ 账号档案、多平台导出包、AI 热点源（路线 259/260/261，排后）。选 ①。
+
+**验收标准**：已发且有样本的稿可出 `retro.json`（verdict ∈ pass/partial/fail/pending/no_data；指标视图只认人真填过的键，缺项不补 0；keep 记审稿通过与结构图数；change 列未过指标人话标签 + 审稿 blocker；conclusion 五种 verdict 各一句人话；evidence 指回 metrics/review/meta）；无样本稿不出结论、不写 `retro.json`；`planNext({persist:true})` 把 retro/gap 新候选落 `topics.json`（`source/evidence/why/plan_at` 齐全），池内已存在题计入 `skipped_dup`，二次运行不新增、幂等；写回只产候选不产生 `article_id`；IPC `bitbot:wx:run` 与 CLI 可达；`prove_wechat_pipeline`、`prove_wx_insight` 回归通过；不增大 `runtime_server.js`/`app_main.js`/`host_ffi.js` 行数上限，不新增同步 IPC。
+
+### 三、施工
+
+- `hosts/shared/wechat_pipeline.js`：`evaluate` 之后、`listArticles` 之前新增 `retroArticle(id, opts)` 并导出。verdict 规则：`ev.pending → "pending"`；`known_total===0 → "no_data"`；`passed===total → "pass"`；`passed>0 → "partial"`；否则 `"fail"`。指标视图只认 `knownFieldsOf(last)` 里人真填过的键（read/share/comment/followers 映射 `new_followers`）；`keep` 记审稿通过（带人味分）+ 结构图数；`change` 列未过指标人话标签（`RETRO_CHECK_LABEL`：read48=48 小时阅读 / share_rate=分享率 / new_followers=新增关注 / comments=留言）+ 审稿 blocker 文案 + no_cards_yet 提示补图。产物 `retro.json` 含 `article_id/at/sample_at/verdict/window/metrics/review/meta/conclusion/tags/keep/change/evidence`，`stampStage(id,"retro","复盘结论已出")` 留痕。
+- `hosts/shared/wechat_insight.js`：`readJson` 旁补 `writeJson`（mkdir 递归 + 2 空格落盘）；`scanArticles` 前新增 `articleDirs()`；`planNext` 内建 `existingTitles`（归一化标题去重，含选题池 + 已立稿）；遍历 `articleDirs()` 读 `retro.json`，仅 verdict ∈ {pass, partial, fail} 且有 `conclusion` 且 `change[0]` 非空才生成 `source:"retro"` 候选，标题 `复盘《<state.title|retro.meta.title>》：<change[0]>`，why 含结论句 + 「依据：上一篇阅读/分享/留言样本（见 retro.json）」，evidence 指 `data/wechat-mp/articles/<id>/retro.json`。入队顺序：orphan 池内题 → retro 候选 → gap 缺口题；返回新增 `persisted` 与 `skipped_dup`。`args.persist===true` 时写回 `TOPICS`（`<ROOT>/topics.json`），字段 `id/at/title/kind/form/source/evidence/why/plan_at`，归一化撞标题跳过并计 `skippedDup`，幂等；不调 `promoteTopic`、不建稿。
+- `hosts/desktop/ipc/wx.js`：顶部引 `createWechatInsight`；`bitbot:wx:run` 内新增 `plan/nextPlan`（`planNext({n, persist})`，回 `plan/persisted/skipped_dup/rules/shortfall/hint`）与 `retro`（`retroArticle(id)`，成功附 `board`）。复用既有通道，未新增 preload 桥表项。
+- `scripts/wx.js`：`plan` 命令透传 `persist`（`--persist` 布尔旗标）；`eval` 后新增 `retro` 子命令（id 由 `resolveArticleId` 解析）。
+- `scripts/prove_wechat_pipeline.js`：W-34 pass 结论 + `retro.json` 落盘；W-34c 指标视图只回填已知值；W-34d keep 含审稿通过；W-34e conclusion/evidence 齐全；W-34f 阶段推进 retro 并留痕；W-35/W-35b 无样本 `no_metrics` 且不写盘。
+- `scripts/prove_wx_insight.js`：G1 retro 候选写回带 evidence/plan_at；G2 新候选落池、池内已存在题计入跳过；G3 二次运行幂等不新增；G4 写回不自动立稿；F3 CLI 子命令含 `retro`；F4 IPC 通道接 `plan/nextPlan` 与 `retro`。
+- 施工中修的两处缺陷：① 写回条目 `plan_at` 误取数组 `plan.at`（恒 undefined），改为落盘时间戳；② 无样本空稿留在共享夹具根里会污染漏斗按篇计数（W-55），断言后清理该目录；retro 测试用 `opts.nowMs` 跨过 48h 窗口以脱离 pending。
+- 边界说明：本轮**未**把 `retro`/`plan persist` 接进 `host_ffi.js` 的模型工具分发（避免增大 giant file 行数上限）；模型侧触发复盘回流留待后续切片，如需模型侧可见，应先把薄共享模块拆好再桥到 ffi。
+
+### 四、验证结果
+
+| 检查 | 结果 |
+| --- | --- |
+| `node scripts/prove_wechat_pipeline.js` | PASS=121 FAIL=0 |
+| `node scripts/prove_wx_insight.js` | pass=22 fail=0 |
+| `prove_llm_gateway` | 235 pass / 0 fail |
+| `prove_local_agents` | 47 pass / 0 fail |
+| `prove_llm_local_sources` | 77 pass / 0 fail |
+| `prove_settings_credentials_zones` | PASS=24 FAIL=0 |
+| `prove_copy_contract` | PASS=16 FAIL=0 |
+| `prove_runtime_parity` | PASS=15 FAIL=0 |
+| `prove_space_sync_ui` | 91 pass / 0 fail |
+| `prove_view_coord` | 98 pass / 0 fail |
+| `prove_llm_router` | PASS=21 FAIL=0 |
+| `prove_gate_ratchet` | GR1–GR3 OK（282 条 prove_* 全有归属） |
+| `prove_architecture_health` | 22 pass / 1 fail；AH-05 仅既有红（`runtime_server.js 4479>4437`、`app_main.js 25990>25932`），`host_ffi.js` 本轮无改动、未增大 |
+| CLI 冒烟 | 空临时根 `wx.js plan --json --persist` 返回 `ok:true`、gap 候选与规则行齐全，不写真实数据 |
+| 真机复验 | 未做（旧安装版 + 无调试口）；以夹具行为门禁替代，已如实记录 |
+
+### 五、未完成 / 下一步
+
+1. 下一切片：信号 `wechat_signals` 接进 `planNext`（`source:signal`），与 retro 候选并列进计划。
+2. 今天屏「下一篇建议 / 本周复盘」卡（需读 botark-design 全量后改 UI）。
+3. 账号档案（定位 / 栏目 / 禁区）、下游多平台导出包、AI 热点信号源（等用户搜索 key）。
+4. 模型工具侧（ffi）暴露 retro / plan persist，前提是先拆薄共享模块、不增大 giant file。
+5. 原 backlog 保留：未 push 提交、GitHub Releases 更新包、隧道保活、unsigned 安装包签名公证、对话一句话建单。
+

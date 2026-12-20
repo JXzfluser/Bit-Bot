@@ -203,6 +203,50 @@ const ins = createWechatInsight({ dataRoot: root, mp: null });
   else bad("E4", String(p.history_ready));
 }
 
+/* ---- G 复盘回流：retro 结论进候选 + planNext 写回 topics.json（第 259 轮） ---- */
+{
+  const retroDir = path.join(articles, "a-with-cards");
+  fs.writeFileSync(path.join(retroDir, "retro.json"), JSON.stringify({
+    article_id: "a-with-cards",
+    at: "2026-12-12T00:00:00.000Z",
+    verdict: "partial",
+    conclusion: "部分指标过线：没过的项对照下一篇改，过线的做法保留。",
+    metrics: { read: 320, share: 12, comment: 2, followers: 1 },
+    meta: { title: "带图的那篇", kind: "判断复盘", cards: 4 },
+    keep: ["审稿通过"],
+    change: ["48 小时阅读未到线"],
+    evidence: ["metrics.json", "review.json", "meta.json"],
+  }));
+
+  const before = JSON.parse(fs.readFileSync(path.join(wxmp, "topics.json"), "utf8"));
+  const beforeCount = before.length;
+  const g = createWechatInsight({ dataRoot: root, mp: null });
+  const g1 = g.planNext({ n: 5, persist: true });
+  const after = JSON.parse(fs.readFileSync(path.join(wxmp, "topics.json"), "utf8"));
+
+  const retroItem = g1.plan.find((x) => x.source === "retro");
+  const retroTopic = after.find((t) => t.source === "retro");
+  if (g1.ok && retroItem && /复盘《带图的那篇》/.test(retroItem.title) &&
+    Array.isArray(retroItem.evidence) && /retro\.json$/.test(retroItem.evidence[0]) &&
+    retroTopic && retroTopic.title === retroItem.title && retroTopic.plan_at) {
+    ok("G1 复盘结论生成 retro 候选并写回 topics.json（带 evidence 与 plan_at）");
+  } else bad("G1", JSON.stringify({ plan: g1.plan.map((x) => [x.source, x.title]), topics: after.map((t) => [t.source, t.title]) }));
+
+  if (g1.persisted.length === after.length - beforeCount &&
+    g1.skipped_dup === g1.plan.length - g1.persisted.length) {
+    ok("G2 新候选落池、池内已存在题计入跳过，条数对得上");
+  } else bad("G2", JSON.stringify({ persisted: g1.persisted.length, plan: g1.plan.length, skipped: g1.skipped_dup, after: after.length, before: beforeCount }));
+
+  const g2 = g.planNext({ n: 5, persist: true });
+  const after2 = JSON.parse(fs.readFileSync(path.join(wxmp, "topics.json"), "utf8"));
+  if (g2.persisted.length === 0 && g2.skipped_dup === g2.plan.length && after2.length === after.length) {
+    ok("G3 重复写回幂等：第二次不新增候选，重复项计入 skipped_dup");
+  } else bad("G3", JSON.stringify({ persisted: g2.persisted.length, skipped: g2.skipped_dup, plan: g2.plan.length, after2: after2.length }));
+
+  if (fs.readdirSync(articles).length === 3) ok("G4 写回选题池不自动立稿（articles 仍是 3 篇）");
+  else bad("G4", String(fs.readdirSync(articles).length));
+}
+
 /* ---- F 接线：模型能真的调到这三步（结构 + schema 两侧都钉住） ---- */
 {
   const ffiSrc = fs.readFileSync(path.join(REPO, "hosts/shared/host_ffi.js"), "utf8");
@@ -217,9 +261,15 @@ const ins = createWechatInsight({ dataRoot: root, mp: null });
   else bad("F2", "schema enum missing");
 
   const wxSrc = fs.readFileSync(path.join(REPO, "scripts/wx.js"), "utf8");
-  if (/cmd === "history"/.test(wxSrc) && /cmd === "insight"/.test(wxSrc) && /cmd === "plan"/.test(wxSrc) && /importHistory/.test(wxSrc)) {
-    ok("F3 CLI 三条子命令都在（人也能不经模型直接跑）");
+  if (/cmd === "history"/.test(wxSrc) && /cmd === "insight"/.test(wxSrc) && /cmd === "plan"/.test(wxSrc) && /cmd === "retro"/.test(wxSrc) && /importHistory/.test(wxSrc)) {
+    ok("F3 CLI 子命令都在（history/insight/plan/retro，人也能不经模型直接跑）");
   } else bad("F3", "wx.js subcommands missing");
+
+  /* 桌面 IPC 通道同样把 plan/retro 暴露给前端（第 259 轮）。 */
+  const ipcSrc = fs.readFileSync(path.join(REPO, "hosts/desktop/ipc/wx.js"), "utf8");
+  if (/action === "plan" \|\| action === "nextPlan"/.test(ipcSrc) && /action === "retro"/.test(ipcSrc)) {
+    ok("F4 IPC wx:run 通道已接 plan/nextPlan 与 retro");
+  } else bad("F4", "ipc/wx.js plan/retro missing");
 }
 
 console.log(`prove_wx_insight pass=${pass} fail=${fail}`);

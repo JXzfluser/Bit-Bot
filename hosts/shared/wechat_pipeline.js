@@ -937,6 +937,99 @@ function createWechatPipeline(opts = {}) {
     };
   }
 
+  /* ---- 复盘结论（第 259 轮）：回填阅读后，把这篇「做到了吗、下一篇怎么改」落成 retro.json ---- */
+
+  const RETRO_CHECK_LABEL = {
+    read48: "48 小时阅读",
+    share_rate: "分享率",
+    new_followers: "新增关注",
+    comments: "留言",
+  };
+
+  /**
+   * 复盘结论：只认「人真填过」的观测值，窗口未到给 pending 不死判；
+   * 产物 retro.json = 一句人话结论 + 形态标签 + 保留项 + 下一篇要改的项，
+   * 供 planNext 回流成下一篇候选（不自动建稿、不写用户 Agent 配置）。
+   */
+  function retroArticle(id, opts) {
+    const state = loadArticle(id);
+    const metrics = readJson(path.join(articleDir(id), "metrics.json"), { samples: [] });
+    const samples = Array.isArray(metrics.samples) ? metrics.samples : [];
+    const last = samples[samples.length - 1];
+    if (!last) return { ok: false, code: "no_metrics", hint: "还没数据：先回填阅读，再出复盘结论" };
+
+    const review = readJson(path.join(articleDir(id), "review.json"), null);
+    const meta = readJson(path.join(articleDir(id), "meta.json"), {});
+    const ev = evaluate(id, opts && opts.targets, opts);
+
+    const verdict = ev.pending
+      ? "pending"
+      : ev.known_total === 0
+        ? "no_data"
+        : ev.passed === ev.total ? "pass" : ev.passed > 0 ? "partial" : "fail";
+
+    const known = knownFieldsOf(last);
+    const num = (v) => { const n = Number(v); return Number.isFinite(n) && n >= 0 ? n : null; };
+    const m = (k) => known.has(k) ? num(last[k]) : null;
+    const metricsView = {
+      read: m("read"), share: m("share"), comment: m("comment"), followers: m("new_followers"),
+    };
+
+    const blockers = Array.isArray(review && review.blockers) ? review.blockers : [];
+    const warns = Array.isArray(review && review.warns) ? review.warns : [];
+    const humanness = review && review.humanness ? review.humanness.score : null;
+
+    const failing = ev.checks.filter((c) => c.state === "known" && !c.pass).map((c) => RETRO_CHECK_LABEL[c.key] || c.key);
+
+    const keep = [];
+    if (review && review.ok) keep.push("审稿通过" + (humanness != null ? "，读者感 " + humanness + "/100" : ""));
+    const cards = Array.isArray(meta.cards) ? meta.cards.length : 0;
+    if (cards > 0) keep.push("有 " + cards + " 张结构图");
+
+    const change = failing.slice();
+    for (const b of blockers) if (b && b.msg) change.push("审稿硬伤：" + b.msg);
+    for (const w of warns) if (w && w.code === "no_cards_yet") change.push("补一张结构图");
+
+    const conclusion = verdict === "pending"
+      ? "发出还不到 48 小时：读数仍在涨，先不下死结论，到窗口再复盘。"
+      : verdict === "no_data"
+        ? "回填的项里没有可判断的观测值：先补阅读；其它项缺的不当 0。"
+        : verdict === "pass"
+          ? "已知指标全部过线：这个标题与形态可以保留，下一篇按同结构跑。"
+          : verdict === "partial"
+            ? "部分指标过线：没过的项对照下一篇改，过线的做法保留。"
+            : "已知指标都没过线：下一篇先回到选题与开头，别沿用同一套结构。";
+
+    const tags = [];
+    if (meta.kind) tags.push(meta.kind);
+    if (cards > 0) tags.push("带图");
+    if (humanness != null) tags.push(humanness >= 70 ? "读者感好" : humanness >= 50 ? "读者感一般" : "读者感弱");
+
+    const record = {
+      article_id: id,
+      at: new Date(now()).toISOString(),
+      sample_at: String(last.at || ""),
+      verdict,
+      window: ev.window,
+      metrics: metricsView,
+      review: {
+        ok: review ? Boolean(review.ok) : null,
+        blockers: blockers.map((b) => b && b.code),
+        warns: warns.map((w) => w && w.code),
+        humanness,
+      },
+      meta: { title: state.title, digest: meta.digest || "", kind: meta.kind || "", cards },
+      conclusion,
+      tags,
+      keep,
+      change,
+      evidence: ["metrics.json", "review.json", "meta.json"],
+    };
+    writeJson(path.join(articleDir(id), "retro.json"), record);
+    stampStage(id, "retro", "复盘结论已出");
+    return { ok: true, retro: record };
+  }
+
   function listArticles() {
     let dirs = [];
     try { dirs = fs.readdirSync(articlesDir); } catch (_) { return []; }
@@ -1574,6 +1667,7 @@ function createWechatPipeline(opts = {}) {
     recordLink,
     recordMetrics,
     evaluate,
+    retroArticle,
     dataWindow,
     publishTimeOf,
     DATA_WINDOW_H,

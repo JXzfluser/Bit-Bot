@@ -25,6 +25,11 @@ function readJson(file, fallback) {
   }
 }
 
+function writeJson(file, obj) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify(obj, null, 2));
+}
+
 function pad2(n) {
   return String(n).padStart(2, "0");
 }
@@ -441,6 +446,18 @@ function createWechatInsight(opts) {
 
   /* ---------- 2. 本机每篇的结构证据 ---------- */
 
+  function articleDirs() {
+    let dirs = [];
+    try {
+      dirs = fs.readdirSync(ARTICLES, { withFileTypes: true })
+        .filter((d) => d.isDirectory())
+        .map((d) => path.join(ARTICLES, d.name));
+    } catch (_) {
+      return [];
+    }
+    return dirs;
+  }
+
   function scanArticles() {
     let dirs = [];
     try {
@@ -612,6 +629,30 @@ function createWechatInsight(opts) {
     const pool = list.filter((t) => t && t.title);
     const orphan = pool.filter((t) => !t.article_id).sort((x, y) => (Number(y.score) || 0) - (Number(x.score) || 0));
 
+    /* 复盘回流（第 259 轮）：已发稿的 retro.json 结论里「下一篇要改的项」进候选。
+       没有 retro 结论的稿不编题；标题按归一化去重，避免和池内题、已立稿撞车。 */
+    const existingTitles = new Set();
+    for (const t of pool) if (t.title) existingTitles.add(normalizeTitle(t.title));
+    for (const a of scanArticles()) existingTitles.add(normalizeTitle(a.title));
+
+    const retroCandidates = [];
+    for (const dir of articleDirs()) {
+      const retro = readJson(path.join(dir, "retro.json"), null);
+      if (!retro || !retro.conclusion || !["pass", "partial", "fail"].includes(retro.verdict)) continue;
+      const angle = Array.isArray(retro.change) && retro.change[0] ? String(retro.change[0]) : "";
+      if (!angle) continue;
+      const state = readJson(path.join(dir, "state.json"), null) || {};
+      const title = "复盘《" + (state.title || (retro.meta && retro.meta.title) || "") + "》：" + angle;
+      retroCandidates.push({
+        source: "retro",
+        title,
+        kind: (retro.meta && retro.meta.kind) || state.kind || "判断复盘",
+        form: "arch",
+        why: [retro.conclusion, "依据：上一篇阅读/分享/留言样本（见 retro.json）"],
+        evidence: ["data/wechat-mp/articles/" + (state.id || path.basename(dir)) + "/retro.json"],
+      });
+    }
+
     const plan = [];
     const used = new Set();
     const push = (item) => {
@@ -646,6 +687,9 @@ function createWechatInsight(opts) {
         },
       });
     }
+
+    /* 复盘回流候选排在池内题之后、缺口题之前。 */
+    for (const r of retroCandidates) push(r);
 
     /* 池子空了也不能编题：给出「缺口题」——每一类都指回一个真实缺口。 */
     const gaps = [];
@@ -702,6 +746,34 @@ function createWechatInsight(opts) {
       queueRule = "本机没有待发稿：这一篇写完整条链路再停。";
     }
 
+    /* 写回选题池（第 259 轮）：persist 时把候选落 topics.json，标题归一化去重、幂等；
+       只写候选，不自动立稿。 */
+    let persisted = [];
+    let skippedDup = 0;
+    if (a.persist === true) {
+      const listNow = readJson(TOPICS, []);
+      const poolNow = Array.isArray(listNow) ? listNow : listNow.topics || [];
+      for (const item of plan) {
+        const key = normalizeTitle(item.title);
+        if (!key || existingTitles.has(key)) { skippedDup += 1; continue; }
+        existingTitles.add(key);
+        const topic = {
+          id: "t" + Date.now().toString(36) + (persisted.length + 1),
+          at: new Date().toISOString(),
+          title: item.title,
+          kind: item.kind || "",
+          form: item.form || "",
+          source: item.source,
+          evidence: Array.isArray(item.evidence) ? item.evidence : [],
+          why: Array.isArray(item.why) ? item.why : [],
+          plan_at: new Date().toISOString(),
+        };
+        poolNow.push(topic);
+        persisted.push({ id: topic.id, title: topic.title, source: topic.source });
+      }
+      writeJson(TOPICS, poolNow);
+    }
+
     /* 还不够就如实说：不给凑数的题。 */
     return {
       ok: true,
@@ -718,6 +790,8 @@ function createWechatInsight(opts) {
         "发出去 48 小时内回填阅读/分享，否则这篇等于没做过。",
       ],
       plan,
+      persisted,
+      skipped_dup: skippedDup,
       shortfall: Math.max(0, n - plan.length),
       hint: plan.length < n
         ? "选题池只剩 " + plan.length + " 条能开工的：要么补证据，要么先发已排队的稿。"

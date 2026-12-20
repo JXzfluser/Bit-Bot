@@ -407,6 +407,28 @@ async function main() {
   const ev2 = pipe.evaluate(art.id);
   check(ev2.ok && ev2.passed === 4, "W-32 达标时 4/4", ev2);
 
+  /* ---- 9b. 复盘结论（第 259 轮） ---- */
+  {
+    const futureMs = Date.now() + 49 * 3600 * 1000;
+    const r = pipe.retroArticle(art.id, { nowMs: futureMs });
+    check(r.ok === true && r.retro.verdict === "pass", "W-34 达标稿出复盘结论 verdict=pass", r.retro && r.retro.verdict);
+    const retroFile = path.join(pipe.paths.articlesDir, art.id, "retro.json");
+    check(fs.existsSync(retroFile), "W-34b retro.json 落盘");
+    const rr = JSON.parse(fs.readFileSync(retroFile, "utf8"));
+    check(rr.metrics.read === 360 && rr.metrics.share === 9 && rr.metrics.comment === 3 && rr.metrics.followers === 2, "W-34c 只回填已知观测值，缺项不补 0", JSON.stringify(rr.metrics));
+    check(Array.isArray(rr.keep) && rr.keep.some((k) => k.includes("审稿通过")), "W-34d 保留项记审稿通过", rr.keep);
+    check(Boolean(rr.conclusion) && Array.isArray(rr.evidence) && rr.evidence.includes("metrics.json"), "W-34e 结论与人话证据齐全");
+    const st = pipe.loadArticle(art.id);
+    check(st.stage === "retro" && st.history.some((h) => h.stage === "retro"), "W-34f 阶段推进到 retro 并留痕");
+
+    const art2 = pipe.newArticle({ title: "还没回填的稿" });
+    const r2 = pipe.retroArticle(art2.id);
+    check(r2.ok === false && r2.code === "no_metrics", "W-35 无样本不出结论（no_metrics）", r2);
+    check(!fs.existsSync(path.join(pipe.paths.articlesDir, art2.id, "retro.json")), "W-35b 无样本不写 retro.json");
+    /* 清掉这篇空稿：不污染后面漏斗按篇计数（W-55）。 */
+    fs.rmSync(path.join(pipe.paths.articlesDir, art2.id), { recursive: true, force: true });
+  }
+
   const report = pipe.weeklyReport({ from: "2000-01-01", to: "2099-12-31" });
   check(
     report.markdown.includes("下一批约束") && report.published === 1,

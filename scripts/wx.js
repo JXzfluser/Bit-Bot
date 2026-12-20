@@ -345,7 +345,7 @@ async function main() {
   }
 
   if (cmd === "plan") {
-    const r = insight.planNext({ n: a.n });
+    const r = insight.planNext({ n: a.n, persist: a.persist === true });
     /* --spec：每条计划自带一张图的骨架（结构齐全、内容留洞）。
      * 这样 Bot 不用现编 6 行 JSON 才能出图——照着正文把洞填掉就行。
      * 骨架带 `holes` 与 `（待补）` 标记，所以它天然过不了 `card --check`，不会误发。 */
@@ -680,6 +680,11 @@ async function main() {
 
   if (cmd === "eval") {
     say(pipe.evaluate(id, a.read48 || a.share_rate ? { read48: Number(a.read48), share_rate: Number(a.share_rate) } : null));
+    return;
+  }
+
+  if (cmd === "retro") {
+    say(pipe.retroArticle(id));
     return;
   }
 

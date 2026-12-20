@@ -30,6 +30,7 @@ function register(ctx) {
  * ======================================================================== */
 const wxMpMod = require("../../shared/wechat_mp");
 const wxPipelineMod = require("../../shared/wechat_pipeline");
+const { createWechatInsight } = require("../../shared/wechat_insight");
 
 function wxMpClient() {
   return wxMpMod.createWechatMp({ dataRoot: DATA_ROOT, env: process.env });
@@ -308,6 +309,15 @@ ipcMain.handle("bitbot:wx:run", async (_e, payload) => {
       }
       pipe.recordMetrics(id, metrics);
       return { ok: true, evaluate: pipe.evaluate(id) };
+    }
+    if (action === "plan" || action === "nextPlan") {
+      const insight = createWechatInsight({ dataRoot: DATA_ROOT, mp: wxMpClient() });
+      const r = insight.planNext({ n: Number(p.n) || 3, persist: p.persist === true });
+      return { ok: true, plan: r.plan, persisted: r.persisted, skipped_dup: r.skipped_dup, rules: r.rules, shortfall: r.shortfall, hint: r.hint };
+    }
+    if (action === "retro") {
+      const r = pipe.retroArticle(id);
+      return Object.assign({}, r, { board: r && r.ok ? pipe.statusBoard() : null });
     }
     if (action === "report") {
       const r = pipe.weeklyReport({ from: p.from, to: p.to });
