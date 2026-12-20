@@ -44,6 +44,11 @@
     repo_not_found: "spaceSyncErrRepoNotFound",
     github_unreachable: "spaceSyncErrControlNetwork",
     owner_only: "spaceSyncErrOwnerOnly",
+    device_id_required: "spaceSyncErrDeviceMissing",
+    device_not_found: "spaceSyncErrDeviceMissing",
+    cannot_revoke_current_device: "spaceSyncErrRevokeCurrent",
+    last_owner_device: "spaceSyncErrRevokeLastOwner",
+    scope_required: "spaceSyncErrOwnerOnly",
     not_connected: "spaceSyncErrNotConnected",
     unauthorized: "spaceSyncErrSessionExpired",
     network: "spaceSyncErrControlNetwork",
@@ -368,6 +373,30 @@
     render();
   }
 
+  /* 第 252 轮：owner 移除已登记设备（吊销令牌；当前设备与最后一名 owner 的设备由服务端拒绝）。 */
+  async function doRevokeDevice(deviceId) {
+    if (busy || !CT || !deviceId) return;
+    busy = "revokeDevice";
+    acctErrKey = "";
+    acctNoticeKey = "";
+    render();
+    let res = null;
+    try {
+      res = typeof CT.revokeDevice === "function"
+        ? await CT.revokeDevice({ id: deviceId })
+        : { ok: false, code: "unsupported" };
+    } catch (_) { res = { ok: false, code: "unknown" }; }
+    busy = "";
+    if (res && res.ok) {
+      acctNoticeKey = "spaceSyncDeviceRevokedOk";
+      acctErrKey = "";
+    } else {
+      acctErrKey = acctErrKeyOf(res && (res.code || res.error));
+      acctNoticeKey = "";
+    }
+    await refresh();
+  }
+
   async function doBindRepo() {
     if (busy || !CT) return;
     const repo = valOf("space-bind-repo");
@@ -604,6 +633,56 @@
         const mh = el("p", "space-sync-hint");
         mh.textContent = membersErrKey ? T(membersErrKey) : T("spaceSyncMembersLoading");
         card.appendChild(mh);
+      }
+
+      /* 已登记设备（第 252 轮）：owner 可移除其它设备；本机与已吊销设备只读。 */
+      const dt = el("div", "space-sync-sub-title");
+      dt.textContent = T("spaceSyncDevicesTitle");
+      card.appendChild(dt);
+      if (accountDevices && accountDevices.length) {
+        const dlist = el("div", "space-sync-devices");
+        dlist.id = "space-devices-list";
+        for (const d of accountDevices) {
+          if (!d || !d.id) continue;
+          const drow = el("div", "space-sync-device" + (d.revoked ? " is-revoked" : ""));
+          drow.setAttribute("data-device-id", String(d.id));
+          const dn = el("span", "space-sync-device-name");
+          dn.textContent = String(d.name || d.id);
+          drow.appendChild(dn);
+          if (cs.deviceId && d.id === cs.deviceId) {
+            const cur = el("span", "space-sync-you");
+            cur.textContent = T("spaceSyncDeviceCurrent");
+            drow.appendChild(cur);
+          }
+          if (d.revoked) {
+            const rb = el("span", "space-sync-badge is-revoked");
+            rb.textContent = T("spaceSyncDeviceRevoked");
+            drow.appendChild(rb);
+          } else if (isOwner && d.id !== cs.deviceId) {
+            const vb = el("button", "bb-btn bb-btn-sm bb-btn-danger-soft space-sync-device-act");
+            vb.type = "button";
+            vb.dataset.deviceId = String(d.id);
+            vb.disabled = Boolean(busy);
+            vb.textContent = T("spaceSyncDeviceRevokeBtn");
+            let armed = false;
+            vb.addEventListener("click", () => {
+              if (!armed) {
+                armed = true;
+                vb.textContent = T("spaceSyncDeviceRevokeConfirm");
+                vb.classList.add("is-armed");
+                return;
+              }
+              doRevokeDevice(String(d.id));
+            });
+            drow.appendChild(vb);
+          }
+          dlist.appendChild(drow);
+        }
+        card.appendChild(dlist);
+      } else {
+        const dh = el("p", "space-sync-hint");
+        dh.textContent = T("spaceSyncDevicesEmpty");
+        card.appendChild(dh);
       }
 
       if (!isOwner) {
@@ -1147,6 +1226,7 @@
       render();
     });
     window.__spaceSyncRefresh = refresh;
+    window.__bbOpenSpaceSync = openSpaceTab;
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot, { once: true });

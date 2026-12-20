@@ -62,6 +62,21 @@ const wsFallback = wsNavBlock.indexOf("window.__bbOpenContentStudio(");
 check(wsRailCall > -1 && (wsFallback < 0 || wsRailCall < wsFallback), "V-03 #app-rail-studio 在旧工作台兜底之前", wsRailCall + " vs " + wsFallback);
 check(/onboarding|s3\.action|打开工作台/.test(sidebar) && (sidebar.match(/app-rail-studio/g) || []).length >= 2, "V-03 新手引导「打开工作台」同样走 #app-rail-studio");
 
+/* V-04 第 252 轮：onboarding 四步对齐驾驶舱/账号/多端，状态读真实接口，文案全走三语 */
+const gStart = sidebar.lastIndexOf("/*", sidebar.indexOf("onboarding 四步"));
+const gEnd = sidebar.indexOf('document.addEventListener("keydown"', gStart);
+const guideBlock = gStart >= 0 && gEnd > gStart ? sidebar.slice(gStart, gEnd) : "";
+check(guideBlock.length > 1000 && ["arkGuideLayoutTitle", "arkGuideCockpitTitle", "arkGuideAccountTitle", "arkGuideMobileTitle"].every((k) => guideBlock.includes(k)), "V-04 引导四步覆盖 工作区布局 / 驾驶舱 / 账号与同步 / 手机与多端");
+const guideNoComment = guideBlock.replace(/\/\*[\s\S]*?\*\//g, "");
+check(!/[一-鿿]/.test(guideNoComment), "V-04 引导代码区无硬编码中文（走 i18n）", (guideNoComment.match(/.{0,24}[一-鿿].{0,24}/) || [""])[0]);
+const guideKeys = [...new Set([...guideBlock.matchAll(/"(arkGuide[A-Za-z0-9]+|arkFooter[A-Za-z0-9]+|arkNavWorkbench)"/g)].map((m) => m[1]))];
+const guideMissing = guideKeys.filter((k) => (dict.match(new RegExp("\\b" + k + ":", "g")) || []).length !== 3);
+check(guideKeys.length >= 30 && guideMissing.length === 0, "V-04 引导用到的三语 key 在词典中三语齐全", guideMissing);
+check(/guideLive\.cockpit/.test(guideBlock) && /ct\.members/.test(guideBlock) && /sp\.status/.test(guideBlock), "V-04 引导状态读真实接口（cockpitRead / control.status+members / sync.status）");
+check(/__bbOpenSpaceSync/.test(guideBlock) && /openMobileFrom/.test(guideBlock) && /guideLive\.loaded/.test(guideBlock), "V-04 引导动作直达账号与同步 / 手机同步，加载态诚实展示");
+const guideCss = read("hosts/desktop/features/botark_sidebar.css");
+check(!/--ark-guide-scrim|--ark-guide-shadow/.test(guideCss) && /var\(--ark-scrim\)/.test(guideCss) && /var\(--ark-shadow-dialog\)/.test(guideCss), "V-04 引导遮罩/阴影改用 Sand token（无裸 rgb 变量）");
+
 /* M-01 装饰器行为点 */
 [["arkMedia", "M-01 标注已装饰"], ["ark-sr-only", "M-01 attachment 只留读屏"], ["ark-obj-head", "M-01 对象卡头"],
  ["ark-obj-ic", "M-01 32px 图标块"], ["ark-obj-tx", "M-01 标题单行省略"], ["ark-img-more", "M-01 图集 >4 张 +N 遮罩"],

@@ -571,6 +571,14 @@ function register(ctx) {
     return res;
   });
 
+  /* 第 252 轮：owner 设备移除（吊销），令牌仍只留主进程。 */
+  ipcMain.handle("bitbot:space:control:revokeDevice", async (_e, payload) => {
+    const p = payload || {};
+    const token = loadControlToken();
+    if (!token) return { ok: false, code: "not_connected", message: "还没在控制面登录（当前仅本机模式）" };
+    return ctrl.revokeDevice({ token, id: p.id });
+  });
+
   /* ---- 控制面：成员列表 / 退出账号（第 239 轮） ----
    * 成员列表复用只读路由 GET /v1/space/status（服务端已脱敏：成员无口令哈希、设备无令牌哈希），
    * 这里再白名单挑字段，只把昵称/角色/设备名交给渲染层。 */

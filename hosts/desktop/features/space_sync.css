@@ -737,3 +737,43 @@
     transform: none;
   }
 }
+/* ---------- 第 252 轮：账号与同步 · 已登记设备（owner 可移除其它设备） ---------- */
+#st-space .space-sync-devices {
+  margin-top: 8px;
+  border: 1px solid var(--ark-hairline, var(--line));
+  border-radius: 10px;
+  background: var(--ark-surface, var(--surface));
+  overflow: hidden;
+}
+#st-space .space-sync-device {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0 10px;
+  font-size: var(--fs-12);
+  color: var(--ark-ink, var(--ink));
+}
+#st-space .space-sync-device + .space-sync-device {
+  border-top: 1px solid var(--ark-hairline, var(--line));
+}
+#st-space .space-sync-device-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: var(--fw-500);
+}
+#st-space .space-sync-device.is-revoked .space-sync-device-name {
+  color: var(--ark-ink-3, var(--muted));
+  text-decoration: line-through;
+}
+#st-space .space-sync-device .space-sync-badge.is-revoked {
+  flex: none;
+  color: var(--ark-ink-3, var(--muted));
+}
+#st-space .space-sync-device-act {
+  flex: none;
+  margin-left: auto;
+}

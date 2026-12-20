@@ -88,7 +88,13 @@ curl -s -X POST https://api.ai-bot.cc/v1/space/login -H 'content-type: applicati
 
 - `GET /v1/config`：脱敏配置（密钥只回 `configured: true`）。
 - `GET /v1/space/status`：空间、成员、设备（无令牌哈希）。
-- `POST /v1/space/revoke`（仅 `Authorization: Bearer $CONTROL_TOKEN`）：吊销某台设备。
+- `POST /v1/space/revoke`（仅 `Authorization: Bearer $CONTROL_TOKEN`）：管理员兜底吊销某台设备（保留用于恢复）。
+- `POST /v1/space/devices/revoke`（第 252 轮；owner 设备令牌，`{"id":"dev-…"}`）：应用内移除已登记设备。
+  - 仅 owner 设备（`role=owner` 成员登记过的 `device_ids`）或 admin 令牌；需要 `write` scope；
+  - 不能吊销当前设备（`400 cannot_revoke_current_device`）；不能吊销最后一名 owner 的唯一可用设备（`400 last_owner_device`，需用上面的 admin 路由恢复）；
+  - 幂等：已吊销设备再次调用返回 `200 already_revoked:true` 且 `revoked_at` 不变；
+  - `devices.json` 记录 `revoked_at/revoked_by/revoked_by_role` 审计字段；被吊销设备令牌下一次请求立刻 `401 unauthorized`。
+  - 部署：同步 `cloud_control_server.js`、`runtime_devices.js` 到 `/opt/bitbot/hosts/shared/` → `node --check` → `systemctl restart bitbot-control` → `curl https://api.ai-bot.cc/healthz`。
 
 > 绑定完成后 `bootstrap.txt` 自动删除；之后只能靠成员名 + 口令登录。
 
@@ -201,3 +207,7 @@ node scripts/space_set_github_token.js --show               # 只看 configured 
 - 真实 App 登录/连接入口仍是 设置 → 数据仓库（或 CDP 调 `window.bitbot.space.control.login` / `window.bitbot.space.sync.connect`）；`sync:connect` 现已原样保留 `state.control`，不会再把已登录账号抹成匿名 member。
 - 手动真机验收：`node scripts/space_real_sync_accept.js`（真实令牌 + 真实私有仓，临时 userData，不碰真实 App 数据；推 main 的临时会话验完会自动删除）。
 - 回归：`prove_space_api_push` 40/0（AP-10 up-to-date 不虚报 / AP-11 兜底后镜像复位不冲突）、`prove_space_control_client` 64/0（CSC-07 connect 保留账号态）。
+
+## 8. 部署记录（增量）
+
+- 第 252 轮（2026-12-20）：已部署 `cloud_control_server.js` + `runtime_devices.js` 到 ECS（旧文件备份为 `*.bak-252`），`bitbot-control` active，公网 `/healthz` 200；公网 `POST /v1/space/devices/revoke` 未登录 401 `unauthorized`（未知路由 404），证明新路由已上线。

@@ -32,7 +32,7 @@ function fail(code, status, json, extra) {
 
 /**
  * createSpaceControlClient({ base, fetchImpl, now, timeoutMs })
- * 返回 { publicInfo, getStatus, invite, login, redeem, bindRepo }。
+ * 返回 { publicInfo, getStatus, invite, login, redeem, bindRepo, revokeDevice }。
  */
 function createSpaceControlClient(opts) {
   const o = opts || {};
@@ -124,6 +124,15 @@ function createSpaceControlClient(opts) {
       const body = { repo: String(a.repo || "").trim() };
       if (a.allowPrivate === true) body.allow_private = true;
       return normalize("POST", "/v1/space/bind-repo", { token, body })();
+    },
+
+    /** POST /v1/space/devices/revoke（owner 设备；吊销非当前设备，不能吊销最后一名 owner 的设备）。 */
+    revokeDevice: async (args) => {
+      const a = args || {};
+      const token = String(a.token || "").trim();
+      if (!token) return fail("not_connected", 0, null, { message: "还没在控制面登录（当前仅本机模式）" });
+      const body = { id: String(a.id || "").trim() };
+      return normalize("POST", "/v1/space/devices/revoke", { token, body })();
     },
 
     now,

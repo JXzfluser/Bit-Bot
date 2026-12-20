@@ -113,11 +113,13 @@ function createDeviceStore(opts) {
         last_seen_at: seen.get(d.id) || d.last_seen_at || "",
         revoked_at: d.revoked_at || "",
         revoked: Boolean(d.revoked_at),
+        revoked_by: d.revoked_by || "",
+        revoked_by_role: d.revoked_by_role || "",
       })),
     };
   }
 
-  function revoke(id) {
+  function revoke(id, meta) {
     const target = String(id || "").trim();
     if (!target) return { ok: false, error: "device_id_required" };
     const state = read();
@@ -125,6 +127,9 @@ function createDeviceStore(opts) {
     if (!hit) return { ok: false, error: "device_not_found" };
     if (!hit.revoked_at) {
       hit.revoked_at = nowIso();
+      const m = meta && typeof meta === "object" ? meta : {};
+      hit.revoked_by = String(m.by || "").trim().slice(0, 80);
+      hit.revoked_by_role = String(m.byRole || "").trim().slice(0, 20);
       write(state);
     }
     seen.delete(target);

@@ -28,10 +28,10 @@
     row.type = "button";
     row.id = NAV_ID;
     row.className = "ark-nav-row";
-    row.title = "工作台";
-    row.setAttribute("aria-label", "工作台");
+    row.title = T("arkNavWorkbench");
+    row.setAttribute("aria-label", T("arkNavWorkbench"));
     row.innerHTML = svgGrid()
-      + '<span class="ark-nav-label">工作台</span>'
+      + '<span class="ark-nav-label">' + T("arkNavWorkbench") + '</span>'
       + '<span class="ark-nav-badge" id="' + BADGE_ID + '" hidden></span>';
     row.addEventListener("click", function (ev) {
       ev.preventDefault();
@@ -110,6 +110,14 @@
     return e;
   }
 
+  /* 第 252 轮：可见文案统一走 i18n（zh-CN / zh-TW / en），英文界面不夹中文。 */
+  function T(k, params) {
+    try {
+      if (typeof window.t === "function") return window.t(k, params);
+    } catch (_) { /* ignore */ }
+    return k;
+  }
+
   function guideSeen() {
     try { return localStorage.getItem(GUIDE_KEY) === "1"; } catch (_) { return true; }
   }
@@ -146,11 +154,11 @@
     var set = h("button", "ark-foot-settings");
     set.type = "button";
     set.id = "ark-sb-settings";
-    set.title = "设置与账号";
+    set.title = T("arkFooterSettings");
     var mark = h("span", "ark-foot-mark");
     mark.setAttribute("aria-hidden", "true");
     set.appendChild(mark);
-    set.appendChild(h("span", "ark-foot-label", "设置与账号"));
+    set.appendChild(h("span", "ark-foot-label", T("arkFooterSettings")));
     var gear = h("span", "ark-foot-ico");
     gear.innerHTML = svgGear();
     set.appendChild(gear);
@@ -160,8 +168,8 @@
     var mob = h("button", "ark-foot-icon");
     mob.type = "button";
     mob.id = "ark-sb-mobile";
-    mob.title = "手机同步";
-    mob.setAttribute("aria-label", "手机同步");
+    mob.title = T("arkFooterMobile");
+    mob.setAttribute("aria-label", T("arkFooterMobile"));
     mob.innerHTML = svgPhone();
     mob.addEventListener("click", function () { openMobileFrom(mob); });
     f.appendChild(mob);
@@ -170,8 +178,8 @@
     var guide = h("button", "ark-foot-icon");
     guide.type = "button";
     guide.id = "ark-sb-guide";
-    guide.title = "新手引导";
-    guide.setAttribute("aria-label", "新手引导");
+    guide.title = T("arkFooterGuide");
+    guide.setAttribute("aria-label", T("arkFooterGuide"));
     guide.innerHTML = svgSpark();
     guide.addEventListener("click", function () { openOnboarding(); });
     var dot = h("span", "ark-foot-dot");
@@ -186,16 +194,12 @@
     return f;
   }
 
-  /* ---------- OnboardingGuide：三步（布局 / 账号 / 工作台），状态读真实接口 ---------- */
+  /* ---------- onboarding 四步（第 252 轮）：布局 / 驾驶舱 / 账号与同步 / 手机与多端 ----------
+   * 状态全部读真实接口（cockpitRead / space.control.status+members / space.sync.status），
+   * 读不到就如实说读不到，不假装已连接；文案全走 i18n 三语。 */
   var guideStep = 0;
-
-  function guideData() {
-    var st = (window.__bitbotContentStudio && typeof window.__bitbotContentStudio.state === "function")
-      ? window.__bitbotContentStudio.state() : null;
-    var raw = (st && st.readiness && st.readiness.raw) || null;
-    var inv = (st && st.inv && Array.isArray(st.inv.items)) ? st.inv.items.filter(function (x) { return x.state !== "removed"; }) : null;
-    return { st: st, raw: raw, inv: inv };
-  }
+  var guideLive = { loaded: false, ctrl: null, sync: null, members: null, cockpit: null };
+  var guideLoading = false;
 
   function statusRow(ok, label, detail) {
     var row = h("div", "ark-guide-status-row" + (ok === true ? " is-ok" : ok === false ? " is-gap" : ""));
@@ -205,51 +209,101 @@
     return row;
   }
 
+  function loadGuideLive(onDone) {
+    if (guideLoading) return;
+    guideLoading = true;
+    var api = window.bitbot || {};
+    var ct = api.space && api.space.control;
+    var sp = api.space && api.space.sync;
+    var jobs = [];
+    var settle = function (p) {
+      return Promise.resolve(p).then(function (r) { return r || null; }, function () { return null; });
+    };
+    if (ct && typeof ct.status === "function") {
+      jobs.push(settle(ct.status()).then(function (r) {
+        guideLive.ctrl = r;
+        if (r && r.connected && typeof ct.members === "function") {
+          return settle(ct.members()).then(function (m) { guideLive.members = m; });
+        }
+        guideLive.members = null;
+      }));
+    } else {
+      guideLive.ctrl = null;
+      guideLive.members = null;
+    }
+    if (sp && typeof sp.status === "function") {
+      jobs.push(settle(sp.status()).then(function (r) { guideLive.sync = r; }));
+    } else {
+      guideLive.sync = null;
+    }
+    if (typeof api.cockpitRead === "function") {
+      jobs.push(settle(api.cockpitRead()).then(function (r) { guideLive.cockpit = r; }));
+    } else {
+      guideLive.cockpit = null;
+    }
+    Promise.all(jobs).then(function () {
+      guideLoading = false;
+      guideLive.loaded = true;
+      if (onDone) onDone();
+    }, function () {
+      guideLoading = false;
+      guideLive.loaded = true;
+      if (onDone) onDone();
+    });
+  }
+
+  function guidePoints(list) {
+    return (list || []).map(function (it) {
+      return { t: T(it[0]), d: T(it[1]) };
+    });
+  }
+
   function guideSteps() {
-    var d = guideData();
-    var raw = d.raw || {};
-    var llm = raw.llm || null;
-    var wx = raw.wx || null;
-    var b = guideBoard || {};
-    var needN = Array.isArray(b.need_you) ? b.need_you.length : null;
-    var doingN = Array.isArray(b.bot_doing) ? b.bot_doing.length : null;
-    var invN = d.inv ? d.inv.length : null;
+    var loaded = guideLive.loaded;
+    var ck = guideLive.cockpit && guideLive.cockpit.ok ? guideLive.cockpit.cockpit : null;
+    var viewN = ck && Array.isArray(ck.views) ? ck.views.length : null;
+    var cardN = ck && Array.isArray(ck.widgets) ? ck.widgets.filter(function (w) { return w && !w.hidden; }).length : null;
+    var viewsDetail = !loaded ? T("arkGuideCockpitLoading")
+      : (viewN === null ? T("arkGuideCockpitUnavailable") : T("arkGuideCockpitViewsDetail", { views: viewN, cards: cardN || 0 }));
+
+    var cs = guideLive.ctrl && guideLive.ctrl.ok ? guideLive.ctrl : null;
+    var acctOk = loaded ? (cs ? Boolean(cs.connected) : null) : null;
+    var acctDetail = !loaded ? T("arkGuideAccountLoading")
+      : (cs && cs.connected ? T(cs.role === "owner" ? "arkGuideAccountLoggedInOwner" : "arkGuideAccountLoggedInMember") : T("arkGuideAccountLoggedOut"));
+    var syn = guideLive.sync && guideLive.sync.ok ? guideLive.sync : null;
+    var repoOk = loaded ? (syn ? Boolean(syn.connected) : null) : null;
+    var repoDetail = !loaded ? T("arkGuideAccountLoading")
+      : (syn && syn.connected ? T("arkGuideRepoConnected", { repo: syn.fullName || syn.repo || "" }) : T("arkGuideRepoDisconnected"));
+    var devs = guideLive.members && guideLive.members.ok && Array.isArray(guideLive.members.devices) ? guideLive.members.devices : null;
+    var liveN = devs ? devs.filter(function (d) { return d && !d.revoked; }).length : 0;
+    var devOk = loaded ? (devs ? liveN > 0 : null) : null;
+    var devDetail = !loaded ? T("arkGuideDevicesLoading")
+      : (devs ? T("arkGuideDevicesDetail", { live: liveN, total: devs.length }) : T("arkGuideDevicesUnavailable"));
 
     var s1 = {
-      idx: "01", title: "工作区布局",
-      lead: "左边是导航和会话，右边是主区。今天要做的事交给 Bot，你只做判断。",
+      idx: "01", title: T("arkGuideLayoutTitle"),
+      lead: T("arkGuideLayoutLead"),
       rows: [],
-      points: [
-        ["工作台", "侧栏最上的「工作台」进今天屏：需要你拍板、Bot 正在做、产物。"],
-        ["⌘K", "随时搜会话、命令和对话消息。"],
-        ["底部一行", "设置与账号、手机同步，以及这份引导。"]
-      ]
+      points: guidePoints([
+        ["arkGuideLayoutPoint1T", "arkGuideLayoutPoint1D"],
+        ["arkGuideLayoutPoint2T", "arkGuideLayoutPoint2D"],
+        ["arkGuideLayoutPoint3T", "arkGuideLayoutPoint3D"]
+      ])
     };
 
-    var llmDetail = !llm ? "还没读到模型状态" : (llm.ok ? (llm.provider_id || "已配置") + (llm.model ? " · " + llm.model : "") : "还没配好，去设置里接一个模型");
-    var wxDetail = !wx ? "还没读到公众号状态" : (wx.ok ? "已配置，可推进到草稿箱" : "还没配好，去设置里填 AppID / Secret");
     var s2 = {
-      idx: "02", title: "接入账号",
-      lead: "模型和公众号两项就绪，Bot 才能真正写稿并推进到草稿箱。",
+      idx: "02", title: T("arkGuideCockpitTitle"),
+      lead: T("arkGuideCockpitLead"),
       rows: [
-        statusRow(llm ? !!llm.ok : null, "模型", llmDetail),
-        statusRow(wx ? !!wx.ok : null, "公众号", wxDetail)
+        statusRow(loaded ? (viewN !== null ? viewN > 0 : null) : null, T("arkGuideCockpitViewsLabel"), viewsDetail)
       ],
-      points: [],
-      action: { text: "打开设置与账号", run: function (btn) { closeOnboarding(); openSettingsFrom(btn); } }
-    };
-
-    var s3 = {
-      idx: "03", title: "工作台",
-      lead: "今天屏回答三件事：哪些等你拍板、Bot 现在在做什么、已经产出了什么。",
-      rows: [
-        statusRow(needN === null ? null : needN > 0, "需要你拍板", needN === null ? "正在读看板…" : needN + " 件"),
-        statusRow(doingN === null ? null : doingN > 0, "Bot 正在做", doingN === null ? "正在读看板…" : doingN + " 件"),
-        statusRow(invN === null ? null : invN > 0, "产物", invN === null ? "正在读看板…" : invN + " 篇")
-      ],
-      points: [],
+      points: guidePoints([
+        ["arkGuideCockpitPoint1T", "arkGuideCockpitPoint1D"],
+        ["arkGuideCockpitPoint2T", "arkGuideCockpitPoint2D"],
+        ["arkGuideCockpitPoint3T", "arkGuideCockpitPoint3D"]
+      ]),
       action: {
-        text: "打开工作台", run: function () {
+        text: T("arkGuideOpenWorkbench"), run: function () {
           closeOnboarding();
           var btn = document.getElementById("app-rail-studio");
           if (btn && typeof btn.click === "function") { btn.click(); return; }
@@ -257,7 +311,42 @@
         }
       }
     };
-    return [s1, s2, s3];
+
+    var s3 = {
+      idx: "03", title: T("arkGuideAccountTitle"),
+      lead: T("arkGuideAccountLead"),
+      rows: [
+        statusRow(acctOk, T("arkGuideAccountLabel"), acctDetail),
+        statusRow(repoOk, T("arkGuideRepoLabel"), repoDetail),
+        statusRow(devOk, T("arkGuideDevicesLabel"), devDetail)
+      ],
+      points: [],
+      action: {
+        text: T("arkGuideOpenAccount"), run: function (btn) {
+          closeOnboarding();
+          if (typeof window.__bbOpenSpaceSync === "function") window.__bbOpenSpaceSync();
+          else openSettingsFrom(btn);
+        }
+      }
+    };
+
+    var s4 = {
+      idx: "04", title: T("arkGuideMobileTitle"),
+      lead: T("arkGuideMobileLead"),
+      rows: [],
+      points: guidePoints([
+        ["arkGuideMobilePoint1T", "arkGuideMobilePoint1D"],
+        ["arkGuideMobilePoint2T", "arkGuideMobilePoint2D"],
+        ["arkGuideMobilePoint3T", "arkGuideMobilePoint3D"]
+      ]),
+      action: {
+        text: T("arkGuideOpenMobile"), run: function (btn) {
+          closeOnboarding();
+          openMobileFrom(btn);
+        }
+      }
+    };
+    return [s1, s2, s3, s4];
   }
 
   function ensureGuide() {
@@ -269,7 +358,7 @@
     var card = h("div", "ark-guide-card");
     card.setAttribute("role", "dialog");
     card.setAttribute("aria-modal", "true");
-    card.setAttribute("aria-label", "新手引导");
+    card.setAttribute("aria-label", T("arkFooterGuide"));
     root.appendChild(card);
     root.addEventListener("click", function (ev) { if (ev.target === root) closeOnboarding(); });
     document.body.appendChild(root);
@@ -283,16 +372,17 @@
     if (guideStep < 0) guideStep = 0;
     if (guideStep >= steps.length) guideStep = steps.length - 1;
     var s = steps[guideStep];
+    var last = guideStep === steps.length - 1;
     card.textContent = "";
 
     var head = h("header", "ark-guide-head");
     var ht = h("div", "ark-guide-headtext");
-    ht.appendChild(h("div", "ark-guide-eyebrow", "新手引导 · " + s.idx + " / 0" + steps.length));
+    ht.appendChild(h("div", "ark-guide-eyebrow", T("arkGuideEyebrow", { idx: s.idx, n: "0" + steps.length })));
     ht.appendChild(h("h2", "ark-guide-title", s.title));
     head.appendChild(ht);
     var close = h("button", "ark-foot-icon ark-guide-close", "×");
     close.type = "button";
-    close.setAttribute("aria-label", "关闭引导");
+    close.setAttribute("aria-label", T("arkGuideCloseAria"));
     close.addEventListener("click", closeOnboarding);
     head.appendChild(close);
     card.appendChild(head);
@@ -308,8 +398,8 @@
       var pts = h("div", "ark-guide-points");
       for (var j = 0; j < s.points.length; j++) {
         var p = h("div", "ark-guide-point");
-        p.appendChild(h("div", "ark-guide-point-t", s.points[j][0]));
-        p.appendChild(h("div", "ark-guide-point-d", s.points[j][1]));
+        p.appendChild(h("div", "ark-guide-point-t", s.points[j].t));
+        p.appendChild(h("div", "ark-guide-point-d", s.points[j].d));
         pts.appendChild(p);
       }
       body.appendChild(pts);
@@ -319,13 +409,13 @@
     var foot = h("footer", "ark-guide-foot");
     var left = h("div", "ark-guide-foot-l");
     if (guideStep > 0) {
-      var prev = h("button", "ark-guide-btn is-ghost", "← 上一步");
+      var prev = h("button", "ark-guide-btn is-ghost", T("arkGuidePrev"));
       prev.type = "button";
       prev.id = "ark-guide-prev";
       prev.addEventListener("click", function () { guideStep -= 1; renderGuide(); });
       left.appendChild(prev);
     } else {
-      var skip = h("button", "ark-guide-btn is-ghost", "跳过引导");
+      var skip = h("button", "ark-guide-btn is-ghost", T("arkGuideSkip"));
       skip.type = "button";
       skip.id = "ark-guide-skip";
       skip.addEventListener("click", closeOnboarding);
@@ -340,17 +430,15 @@
       dots.appendChild(dd);
     }
     right.appendChild(dots);
-    if (s.action) {
-      if (guideStep > 0) {
-        var act = h("button", "ark-guide-btn is-ghost", s.action.text);
-        act.type = "button";
-        act.id = "ark-guide-act";
-        act.addEventListener("click", function () { s.action.run(act); });
-        right.appendChild(act);
-      }
+    if (s.action && !last) {
+      var act = h("button", "ark-guide-btn is-ghost", s.action.text);
+      act.type = "button";
+      act.id = "ark-guide-act";
+      act.addEventListener("click", function () { s.action.run(act); });
+      right.appendChild(act);
     }
-    if (guideStep < steps.length - 1) {
-      var next = h("button", "ark-guide-btn is-primary", "下一步：" + steps[guideStep + 1].title + " →");
+    if (!last) {
+      var next = h("button", "ark-guide-btn is-primary", T("arkGuideNext", { title: steps[guideStep + 1].title }));
       next.type = "button";
       next.id = "ark-guide-next";
       next.addEventListener("click", function () { guideStep += 1; renderGuide(); });
@@ -362,8 +450,9 @@
       done.addEventListener("click", function () { s.action.run(done); });
       right.appendChild(done);
     } else {
-      var fin = h("button", "ark-guide-btn is-primary", "完成");
+      var fin = h("button", "ark-guide-btn is-primary", T("arkGuideDone"));
       fin.type = "button";
+      fin.id = "ark-guide-done";
       fin.addEventListener("click", closeOnboarding);
       right.appendChild(fin);
     }
@@ -371,25 +460,15 @@
     card.appendChild(foot);
   }
 
-  var guideBoard = null;
-  var guideLoading = false;
-
   function openOnboarding() {
     var root = ensureGuide();
     guideStep = 0;
-    guideBoard = null;
+    guideLive = { loaded: false, ctrl: null, sync: null, members: null, cockpit: null };
     renderGuide();
     root.hidden = false;
     root.classList.add("is-open");
     document.body.classList.add("ark-guide-open");
-    if (!guideLoading && window.bitbot && window.bitbot.wx && typeof window.bitbot.wx.board === "function") {
-      guideLoading = true;
-      Promise.resolve(window.bitbot.wx.board()).then(function (b) {
-        guideLoading = false;
-        if (b && b.ok !== false) guideBoard = b;
-        if (!root.hidden) renderGuide();
-      }).catch(function () { guideLoading = false; });
-    }
+    loadGuideLive(function () { if (!root.hidden) renderGuide(); });
   }
 
   function closeOnboarding() {

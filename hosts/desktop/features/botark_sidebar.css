@@ -260,8 +260,6 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #app-rail#app-rail#
 
 /* ---- OnboardingGuide：三步引导弹窗 ---- */
 .ark-guide-scrim {
-  --ark-guide-scrim: rgb(0 0 0 / 0.32);
-  --ark-guide-shadow: 0 24px 64px -24px rgb(0 0 0 / 0.38), 0 2px 10px rgb(0 0 0 / 0.08);
   position: fixed;
   inset: 0;
   z-index: 90;
@@ -269,7 +267,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #app-rail#app-rail#
   align-items: center;
   justify-content: center;
   padding: 24px;
-  background: var(--ark-guide-scrim);
+  background: var(--ark-scrim);
   backdrop-filter: blur(2px);
 }
 .ark-guide-scrim[hidden] { display: none; }
@@ -280,15 +278,18 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #app-rail#app-rail#
   flex-direction: column;
   background: var(--ark-main);
   color: var(--ark-ink);
-  border: 1px solid var(--ark-hairline);
-  border-radius: 20px;
-  box-shadow: var(--ark-guide-shadow);
+  border: 0.5px solid var(--ark-hairline-strong);
+  border-radius: 16px;
+  box-shadow: var(--ark-shadow-dialog);
   overflow: hidden;
-  animation: ark-guide-in 200ms var(--ark-ease);
+  animation: ark-guide-in 320ms var(--ark-ease);
 }
 @keyframes ark-guide-in {
   from { opacity: 0; transform: translateY(8px) scale(0.985); }
   to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ark-guide-card, .ark-guide-pip.is-on { animation: none; transition: none; }
 }
 .ark-guide-head {
   display: flex;

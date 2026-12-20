@@ -156,6 +156,18 @@ async function main() {
     const net = mod.createSpaceControlClient({ fetchImpl: async () => { throw new Error("down"); } });
     const rn = await net.bindRepo({ token: "bbd_test", repo: "alice/x" });
     check(rn.ok === false && rn.code === "network", "CSC-04 bindRepo 网络失败 network", rn);
+    /* 第 252 轮：owner 移除设备（POST /v1/space/devices/revoke） */
+    const rvCalls = [];
+    const cRv = mod.createSpaceControlClient({ base: "https://api.example", fetchImpl: async (url, init) => { rvCalls.push({ url, init }); return { status: 200, json: async () => ({ ok: true, id: "dev-old", revoked_at: "2026-12-20T06:00:00.000Z", already_revoked: false }) }; } });
+    const rv = await cRv.revokeDevice({ token: "bbd_test", id: " dev-old " });
+    const rvBody = JSON.parse(rvCalls[0].init.body);
+    check(rv.ok === true && rv.status === 200 && /\/v1\/space\/devices\/revoke$/.test(rvCalls[0].url) && rvCalls[0].init.method === "POST" && rvBody.id === "dev-old", "CSC-04 revokeDevice POST /v1/space/devices/revoke 且 id 去空白", rv);
+    check(rvCalls[0].init.headers.authorization === "Bearer bbd_test" && !JSON.stringify(rvCalls[0].url).includes("bbd_test"), "CSC-04 revokeDevice 令牌只进 Bearer 头、不进 URL");
+    const rvNoTok = await cRv.revokeDevice({ id: "dev-old" });
+    check(rvNoTok.ok === false && rvNoTok.code === "not_connected" && rvCalls.length === 1, "CSC-04 revokeDevice 未登录本地拒绝 not_connected", rvNoTok);
+    const rvDeny = mod.createSpaceControlClient({ fetchImpl: async () => ({ status: 400, json: async () => ({ ok: false, error: "last_owner_device" }) }) });
+    const rvDenyRes = await rvDeny.revokeDevice({ token: "bbd_test", id: "dev-own" });
+    check(rvDenyRes.ok === false && rvDenyRes.code === "last_owner_device" && rvDenyRes.status === 400, "CSC-04 revokeDevice 透传服务端 last_owner_device 错误码", rvDenyRes);
   }
 
   /* CSC-05 静态与 IPC 冒烟 */
@@ -165,7 +177,7 @@ async function main() {
   check(!SRC.includes("token=") && !/url.*token/.test(SRC), "CSC-05 令牌不进 URL 查询串", "");
 
   const preload = read("hosts/desktop/preload.js");
-  check(["bitbot:space:control:status", "bitbot:space:control:invite", "bitbot:space:control:join", "bitbot:space:control:bindRepo", "bitbot:space:control:login", "bitbot:space:control:members", "bitbot:space:control:logout"].every((c) => preload.includes(c)), "CSC-05 preload 暴露七个控制面通道（含 login/members/logout）");
+  check(["bitbot:space:control:status", "bitbot:space:control:invite", "bitbot:space:control:join", "bitbot:space:control:bindRepo", "bitbot:space:control:login", "bitbot:space:control:members", "bitbot:space:control:logout", "bitbot:space:control:revokeDevice"].every((c) => preload.includes(c)), "CSC-05 preload 暴露控制面通道（含 login/members/logout/revokeDevice）");
 
   const gateSrc = read("scripts/gate.js");
   check(gateSrc.includes("prove_space_control_client"), "CSC-05 gate.js 登记 prove_space_control_client");
@@ -175,7 +187,7 @@ async function main() {
   const fakeIpc = { handle(ch, fn) { handlers.set(ch, fn); } };
   const ipcMod = require(path.join(ROOT, "hosts/desktop/ipc/space_sync.js"));
   check(typeof ipcMod.register === "function", "CSC-05 ipc/space_sync.js 导出 register(ctx)");
-  const calls = { invite: [], bindRepo: [], login: [], getStatus: [] };
+  const calls = { invite: [], bindRepo: [], login: [], getStatus: [], revokeDevice: [] };
   let getStatusRes = null;
   const STATUS_OK = {
     ok: true,
@@ -195,6 +207,7 @@ async function main() {
     async login(a) { calls.login.push(a); if (a.password !== "correct-horse-battery-1") return { ok: false, code: "invalid_credentials" }; return { ok: true, token: "bbd_owner", member: { id: "mem-0", name: "张三", role: "owner" }, device: { id: "dev-own", name: "桌面 · 测试" }, space: { space_id: "space-1" } }; },
     async redeem(a) { return { ok: true, token: "bbd_new", member: { id: "mem-1", name: "李四", role: "member" }, device: { id: "dev-x", name: "手机 · 李四" }, space: { space_id: "space-1" } }; },
     async bindRepo(a) { calls.bindRepo.push(a); return { ok: true, repo: a.repo, changed: true, verified: false }; },
+    async revokeDevice(a) { calls.revokeDevice.push(a); return { ok: true, id: a.id, revoked_at: "2026-12-20T06:00:00.000Z", already_revoked: false }; },
   };
   ipcMod.register({ ipcMain: fakeIpc, dataRoot: path.join(TMP, "data"), path, controlClient: fakeCtrl });
   const chan = ["bitbot:space:control:status", "bitbot:space:control:invite", "bitbot:space:control:join", "bitbot:space:control:login", "bitbot:space:control:bindRepo", "bitbot:space:control:members", "bitbot:space:control:logout"];
@@ -226,6 +239,8 @@ async function main() {
   check(calls.login.length === 2 && calls.login[1].deviceName === "桌面 · 测试", "CSC-05 login 透传昵称/口令/设备名", calls.login[1]);
   const invAgain = await handlers.get("bitbot:space:control:invite")();
   check(invAgain.ok === true && calls.invite[calls.invite.length - 1].token === "bbd_owner", "CSC-05 owner 登录后 invite 用新令牌", calls.invite[calls.invite.length - 1]);
+  const revIpc = await handlers.get("bitbot:space:control:revokeDevice")(null, { id: "dev-old" });
+  check(revIpc.ok === true && revIpc.id === "dev-old" && calls.revokeDevice[0] && calls.revokeDevice[0].token === "bbd_owner" && calls.revokeDevice[0].id === "dev-old", "CSC-05 revokeDevice IPC 用已存控制令牌调用控制面", calls.revokeDevice[0]);
 
   /* CSC-06 成员列表与退出账号 */
   const mem = await handlers.get("bitbot:space:control:members")();
@@ -248,6 +263,8 @@ async function main() {
   check(!afterState.control && afterState.owner === "JXzfluser" && afterState.repo === "bitbot-space" && afterState.deviceId === "dev-abcd1234", "CSC-06 logout 后 state 保留 owner/repo/branch/deviceId，仅删 control", afterState);
   const memAfter = await handlers.get("bitbot:space:control:members")();
   check(memAfter.ok === false && memAfter.code === "not_connected", "CSC-06 退出后 members 拒绝 not_connected", memAfter);
+  const revAfter = await handlers.get("bitbot:space:control:revokeDevice")(null, { id: "dev-old" });
+  check(revAfter.ok === false && revAfter.code === "not_connected", "CSC-06 退出后 revokeDevice 拒绝 not_connected", revAfter);
   const stAfter = await handlers.get("bitbot:space:control:status")();
   check(stAfter.connected === false && stAfter.memberId === null, "CSC-06 退出后状态未连接、memberId 清空", stAfter);
 

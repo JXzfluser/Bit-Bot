@@ -9358,3 +9358,52 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 1. 控制面 owner 侧设备吊销（`POST /v1/space/devices/revoke`）仍为主线候选。
 2. 工作台后续可选：视图复制/重排、自由换位卡片跨视图移动、手机端只读工作台。
 3. GitHub Releases 首版发布（Apple 签名/公证凭据未配）；隧道保活；搜索 key 配置引导。
+
+## 第 252 轮（2026-12-20）：owner 侧设备吊销端到端 + 新手引导对齐新驾驶舱/账号/多端
+
+- 上一轮完成：第 251 轮工作台五视图场景化、卡片拖拽排序、视图改名/删除与「一句话交给 Bot」已完成并提交（`9e594e43`，未 push），打包安装并 CDP 走查通过。
+- 当前最大阻塞：应用内 owner 无法移除已登记设备（控制面只有 admin-only `/v1/space/revoke`）；「新手引导」仍是硬编码中文和旧「今天屏/公众号看板」口径，未覆盖驾驶舱拖拽、账号与多端同步等新能力，也未三语化。
+- 本轮目标：补齐控制面 owner 设备吊销端到端（服务端 + 客户端 + IPC/preload + 设置页设备列表与二次确认 + 门禁 + ECS 部署/公网验证），并按 `botark-design` 重做四步指引（三语、真状态、直达入口），真机验证与重新打包安装。
+
+### 一、盘点与需求评审
+
+候选需求按用户价值 / 证据强度 / 实现成本 / 风险 / 可验证性排序：
+1. **owner 侧设备吊销端到端（P0，本轮做）**：真实账号下已有 4 台设备（含旧手机网页/旧桌面），用户无法在应用内移除丢失或不再使用的设备，是账号安全闭环缺口；控制面 `isOwnerDevice`、`deviceStore.revoke`、`/v1/space/status` 已有基础，缺口明确，可门禁 + 公网验证。
+2. **指引对齐新能力并三语化（P1，本轮做，同属上轮未完成）**：新手引导仍在教旧「今天屏/公众号看板」，且中文硬编码；改为四步（布局/驾驶舱/账号与同步/手机与多端），读真实状态并直达对应入口。
+3. 工作台视图复制/重排（P2，延后）：用户价值有但需新增 store op 与 UI，风险高于本轮两件闭环事项。
+
+验收标准：`POST /v1/space/devices/revoke` 仅 owner/admin、不能吊销当前设备与最后 owner 可用设备、幂等并写审计字段；桌面「账号与同步」展示已登记设备且移除需二次确认；指引四步全三语、读真实接口；全部门禁绿、ECS 部署且公网 401 验证、安装版 CDP 走查无 pageerror。
+
+### 二、本轮做了什么
+
+1. `hosts/shared/runtime_devices.js`：`revoke(id, meta)` 记录 `revoked_by/revoked_by_role`，`list()` 返回审计字段。
+2. `hosts/shared/cloud_control_server.js`：新增 `POST /v1/space/devices/revoke`（owner 设备或 admin；设备令牌要 `write`；禁当前设备、禁最后 owner 可用设备；幂等；记日志）；旧 `/v1/space/revoke` 保持 admin-only 作为恢复通道；新路由加入 `PROTECTED`。
+3. `hosts/shared/space_control_client.js`：新增 `revokeDevice({ token, id })`，令牌只进 Bearer 头。
+4. `hosts/desktop/ipc/space_sync.js` + `preload.js`：新增 `bitbot:space:control:revokeDevice` 与 `space.control.revokeDevice`。
+5. `hosts/desktop/features/space_sync.js/.css`：设置「账号与同步」新增「已登记设备」列表（本机/已吊销徽章、owner 对其他设备的「移除」二次确认、错误码人话映射）；全 token 样式；暴露 `__bbOpenSpaceSync`。
+6. `hosts/desktop/features/botark_sidebar.js/.css`：OnboardingGuide 重写为四步（布局/驾驶舱/账号与同步/手机与多端），读取 `cockpitRead`、`space.control.status+members`、`space.sync.status` 真实状态；动作直达工作台/账号与同步/手机同步；导航与底栏/引导文案统一走 `T()` 三语；引导遮罩/卡片与动效改用 Sand token，并尊重 `prefers-reduced-motion`；修复末步动作按钮重复。
+7. `hosts/desktop/i18n_dict.js`：新增设备管理 9 键 + 引导/底栏 56 键 × 三语（共 195 行）；`hosts/desktop/index.html` 资源版本升 `20261227a`。
+8. 门禁：`scripts/prove_cloud_control.js` 扩 CC-18；`scripts/prove_space_control_client.js` 扩 CSC-04/05/06 revokeDevice；`scripts/prove_space_sync_ui.js` 同步版本断言；`scripts/prove_view_coord.js` 新增 V-04 6 条。
+9. 部署：ECS 备份 `*.bak-252` 后同步 `cloud_control_server.js`/`runtime_devices.js`，重启 `bitbot-control` 并验证公网；`deploy/control/README.md` 记录新路由与部署。
+10. 打包安装：`BITBOT_PACK_TARGET=dir bash scripts/pack-desktop.sh` EXIT:0，覆盖安装 `~/Applications/Bit Bot.app`，CDP 9334 走查后正常无调试端口重启。
+
+### 三、验证结果
+
+| 检查 | 结果 |
+| --- | --- |
+| `prove_cloud_control` | **129 pass, 0 fail**（CC-18 19 条） |
+| `prove_space_control_client` | **70 pass, 0 fail**（revokeDevice HTTP/IPC/未登录/退出后） |
+| `prove_space_sync_ui` | **91 pass, 0 fail** |
+| `prove_view_coord` | **98 pass, 0 fail**（V-04 四步引导/三语/真接口/token） |
+| `audit_style` / `verify_ui` | 2 CSS 0 违规 / PASS 4/4（⚠ AH-05 既有基线红：`runtime_server.js 4479 > 4437`、`app_main.js 25990 > 25932`，未触碰） |
+| ECS 部署 / 公网 | `bitbot-control` active；`api.ai-bot.cc/healthz` 200 `bootstrapped:true`；`POST /v1/space/devices/revoke` 无令牌 401 `unauthorized`（未知路由 404） |
+| 真机 CDP（安装版 9334） | 引导四步标题/中文文案正确；实时读数：`5 个视图 · 9 张卡`、`已登录 · 主人`、`已连接 · JXzfluser/bitbot-space`、`4 台可用 · 4 台已登记`；Esc 关闭 `hidden:true`；`pageerror 0`；截图 `artifacts/guide-walk/252-guide-step1..4.png` |
+| 真机设备列表 | 账号与同步显示 4 台真实设备：3 台可移除（移除按钮）、1 台本机胶囊；点「移除」→「再点一次确认」`armed:true`，未实际吊销；截图 `artifacts/guide-walk/252-account-devices.png` |
+| 安装版最终状态 | 正常无调试端口启动；`127.0.0.1:18765/health` → `listening:true, turn_api:true, device_count:4` |
+
+### 四、未完成项 / 下一步
+
+1. 工作台续：视图复制/重排、快捷胶囊直达发送、手机端只读工作台。
+2. 安装版公网手机端发消息闭环；GitHub Releases 首版前置（Apple 签名/公证凭据与 dmg）。
+3. 隧道保活/配置模板；搜索 key 配置引导；本地名册与账号设备合并；桌面降级拉取；手机页增强；Cloudflare 面板规则；原 backlog。
+4. 本轮 commit 未 push；安装包仍为 unsigned。

@@ -617,7 +617,7 @@ function createControlServer(opts) {
       try { convId = decodeURIComponent(p.slice("/v1/space/conversations/".length)); } catch (_) { convId = "\u0000bad"; }
     }
     /* 已知的受保护路由；未知路径直接 404，不先要鉴权（免得把「路不存在」说成 401）。 */
-    const PROTECTED = ["/v1/config", "/v1/space/status", "/v1/space/revoke", "/v1/space/bind-repo", "/v1/space/invite", "/v1/space/github-token", "/v1/space/conversations"];
+    const PROTECTED = ["/v1/config", "/v1/space/status", "/v1/space/revoke", "/v1/space/devices/revoke", "/v1/space/bind-repo", "/v1/space/invite", "/v1/space/github-token", "/v1/space/conversations"];
     if (!PROTECTED.includes(p) && !convId) return send(res, 404, { ok: false, error: "not_found" });
 
     /* 以下都要登录（admin 或 device 均可，除非另注 admin_only）。 */
@@ -664,6 +664,43 @@ function createControlServer(opts) {
       writeJson(files.config, merged, 0o600);
       log("[control] config updated; fields=" + leaves.join(","));
       return send(res, 200, { ok: true, updated: leaves, config: redactConfig(merged) });
+    }
+
+    /* 第 252 轮：owner 设备吊销（旧的 /v1/space/revoke 仍只给 admin 令牌做恢复）。
+       约束：仅 owner 设备/管理员；不能吊销当前设备；不能吊销最后一名 owner 的可用设备。 */
+    if (p === "/v1/space/devices/revoke") {
+      if (method !== "POST") return send(res, 405, { ok: false, error: "method_not_allowed" });
+      if (!isOwnerDevice(who)) return send(res, 403, { ok: false, error: "owner_only" });
+      if (who.role === "device" && !(who.device && who.device.scopes.includes("write"))) {
+        return send(res, 403, { ok: false, error: "scope_required", scope: "write" });
+      }
+      let body;
+      try { body = JSON.parse((await readBody(req)) || "{}"); } catch (err) {
+        return send(res, err && err.message === "body_too_large" ? 413 : 400, { ok: false, error: err && err.message === "body_too_large" ? "body_too_large" : "bad_json" });
+      }
+      const id = String((body && body.id) || "").trim();
+      if (!id) return send(res, 400, { ok: false, error: "device_id_required" });
+      if (who.role === "device" && who.device && who.device.id === id) {
+        return send(res, 400, { ok: false, error: "cannot_revoke_current_device" });
+      }
+      let listed;
+      try { listed = deviceStore.list().devices; } catch (_) { return send(res, 500, { ok: false, error: "devices_unreadable" }); }
+      const target = listed.find((d) => d.id === id);
+      if (!target) return send(res, 404, { ok: false, error: "device_not_found" });
+      if (target.revoked) return send(res, 200, { ok: true, id: target.id, revoked_at: target.revoked_at, already_revoked: true });
+      const owner = readMembers().members.find((m) => m && m.role === "owner");
+      const ownerIds = owner && Array.isArray(owner.device_ids) ? owner.device_ids : [];
+      if (ownerIds.includes(id)) {
+        const activeOwnerDevices = listed.filter((d) => !d.revoked && ownerIds.includes(d.id));
+        if (activeOwnerDevices.length <= 1) return send(res, 400, { ok: false, error: "last_owner_device" });
+      }
+      let out;
+      try {
+        out = deviceStore.revoke(id, { by: who.role === "admin" ? "admin" : (who.device && who.device.id) || "", byRole: who.role });
+      } catch (_) { return send(res, 500, { ok: false, error: "devices_unwritable" }); }
+      if (!out || !out.ok) return send(res, 404, { ok: false, error: (out && out.error) || "device_not_found" });
+      log("[control] device revoked by owner; id=" + id + "; by=" + (who.role === "admin" ? "admin" : "owner-device"));
+      return send(res, 200, { ok: true, id: out.id, revoked_at: out.revoked_at, already_revoked: false });
     }
 
     if (p === "/v1/space/status") {

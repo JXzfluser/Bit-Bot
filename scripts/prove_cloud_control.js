@@ -363,6 +363,54 @@ function req(port, method, p, opts) {
   check(r.status === 200 && r.json.config.llm.model === "deepseek-v3" && r.json.config.llm.api_key.configured === true, "CC-16 成员 GET 配置仍脱敏且看到新值");
   r = await req(P5, "PUT", "/v1/config", { token: ownerTokA, body: { llm: { model: "x" } } });
   check(r.status === 405, "CC-16 PUT /v1/config 405");
+
+  /* CC-18 owner 侧设备吊销（第 252 轮）：非当前设备、不吊销最后一名 owner、写审计字段、幂等 */
+  r = await req(P5, "GET", "/v1/space/status", { token: ownerTokA });
+  const devs5 = (r.json && r.json.devices) || [];
+  const devOf = (name) => devs5.find((d) => d && d.name === name) || {};
+  const ownerADev = devOf("桌面 A");
+  const ownerBDev = devOf("桌面 B");
+  const memberDev = devOf("手机 · 李四");
+  check(Boolean(ownerADev.id) && Boolean(ownerBDev.id) && Boolean(memberDev.id), "CC-18 前置：能按名称找到 owner A / owner B / 成员设备", devs5.map((d) => d.id + ":" + d.name));
+  r = await req(P5, "POST", "/v1/space/devices/revoke", { body: { id: ownerBDev.id } });
+  check(r.status === 401 && r.json.error === "unauthorized", "CC-18 未登录吊销 401", r.text);
+  r = await req(P5, "GET", "/v1/space/devices/revoke", { token: ownerTokA });
+  check(r.status === 405 && r.json.error === "method_not_allowed", "CC-18 错方法 405", r.text);
+  r = await req(P5, "POST", "/v1/space/devices/revoke", { token: ownerTokA, rawBody: "{oops" });
+  check(r.status === 400 && r.json.error === "bad_json", "CC-18 坏 JSON 400", r.text);
+  r = await req(P5, "POST", "/v1/space/devices/revoke", { token: ownerTokA, body: {} });
+  check(r.status === 400 && r.json.error === "device_id_required", "CC-18 缺设备 id 400 device_id_required", r.text);
+  r = await req(P5, "POST", "/v1/space/devices/revoke", { token: ownerTokA, body: { id: "dev-nope" } });
+  check(r.status === 404 && r.json.error === "device_not_found", "CC-18 未知设备 404 device_not_found", r.text);
+  r = await req(P5, "POST", "/v1/space/devices/revoke", { token: ownerTokA, body: { id: ownerADev.id } });
+  check(r.status === 400 && r.json.error === "cannot_revoke_current_device", "CC-18 不能吊销当前设备 400", r.text);
+  r = await req(P5, "POST", "/v1/space/devices/revoke", { token: memberTok, body: { id: ownerBDev.id } });
+  check(r.status === 403 && r.json.error === "owner_only", "CC-18 成员设备吊销 403 owner_only", r.text);
+  r = await req(P5, "POST", "/v1/space/devices/revoke", { token: ownerTokA, body: { id: ownerBDev.id } });
+  const revokedAtB = r.json && r.json.revoked_at;
+  check(r.status === 200 && r.json.ok === true && r.json.already_revoked === false && Boolean(revokedAtB), "CC-18 owner A 吊销 owner B 设备 200", r.text);
+  r = await req(P5, "GET", "/v1/space/status", { token: ownerTokB });
+  check(r.status === 401 && r.json.error === "unauthorized", "CC-18 被吊销的 owner B 令牌立刻 401", r.text);
+  const diskDevices = JSON.parse(fs.readFileSync(app5.files.devices, "utf8")).devices;
+  const diskB = diskDevices.find((d) => d.id === ownerBDev.id) || {};
+  check(diskB.revoked_at === revokedAtB && diskB.revoked_by === ownerADev.id && diskB.revoked_by_role === "device", "CC-18 落盘记录 revoked_at / revoked_by / revoked_by_role", diskB);
+  r = await req(P5, "POST", "/v1/space/devices/revoke", { token: ownerTokA, body: { id: ownerBDev.id } });
+  check(r.status === 200 && r.json.ok === true && r.json.already_revoked === true && r.json.revoked_at === revokedAtB, "CC-18 重复吊销幂等 200 already_revoked:true 且时间不变", r.text);
+  r = await req(P5, "POST", "/v1/space/devices/revoke", { token: ownerTokA, body: { id: memberDev.id } });
+  check(r.status === 200 && r.json.ok === true, "CC-18 owner 吊销成员设备 200", r.text);
+  r = await req(P5, "GET", "/v1/space/status", { token: memberTok });
+  check(r.status === 401 && r.json.error === "unauthorized", "CC-18 被吊销的成员令牌立刻 401", r.text);
+  r = await req(P5, "POST", "/v1/space/devices/revoke", { token: ADMIN, body: { id: ownerADev.id } });
+  check(r.status === 400 && r.json.error === "last_owner_device", "CC-18 新路由拒绝吊销最后一名 owner 的可用设备 400 last_owner_device", r.text);
+  r = await req(P5, "GET", "/v1/space/status", { token: ownerTokA });
+  const finalDevs = (r.json && r.json.devices) || [];
+  const finalA = finalDevs.find((d) => d.id === ownerADev.id) || {};
+  const finalB = finalDevs.find((d) => d.id === ownerBDev.id) || {};
+  check(finalA.revoked === false && finalB.revoked === true && finalB.revoked_by === ownerADev.id, "CC-18 状态接口反映吊销结果且带 revoked_by", { a: finalA.revoked, b: finalB.revoked, by: finalB.revoked_by });
+  const uiSrc252 = read("hosts/desktop/features/space_sync.js");
+  check(uiSrc252.includes("space-devices-list") && uiSrc252.includes("spaceSyncDeviceRevokeConfirm") && uiSrc252.includes("revokeDevice"), "CC-18 桌面「账号与同步」已接入设备列表与二次确认移除");
+  const preloadSrc252 = read("hosts/desktop/preload.js");
+  check(preloadSrc252.includes("bitbot:space:control:revokeDevice") && read("hosts/desktop/ipc/space_sync.js").includes("bitbot:space:control:revokeDevice"), "CC-18 preload 与 IPC 已暴露 revokeDevice");
   await app5.close();
 
   /* CC-17 静态锚点 */
