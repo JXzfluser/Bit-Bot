@@ -8342,3 +8342,49 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 1）切片 B2：真实 spawn 工厂 + 至少一个直连引擎 adapter（Pi 或 Codex）+ model_bridge 注入项目模型 + fake CLI 门禁。
 2）切片 C：新建 Bot 引擎选择 UI 与 bots.json 容错接线。
 3）模型 Phase 1 续 / 「＋」菜单键盘导航 / A25 Phase 1 / 驾驶舱 Phase 1b。
+
+## 第 228 轮（2026-12-20）新用户重置 + 新用户首屏两处裁切修复（欢迎卡「成功标准」贴底 / 搜索胶囊占位裁字）
+
+### 起点（用户指令）
+「把当前项目内所有除配置外的内容想重置一下，现在当新用户来使用这个产品。去发现问题，一步一步的进行深度优化好这个项目」。本轮先做「重置成新用户 → 走查 → 修首屏最硬的两处裁切」。
+
+### 1) 盘点未完成
+- 第 227 轮（并行会话，HEAD 76c1f542）已落 `llm_accounts.js` / `llm_gateway.js`（模型账号会话 + 标准协议出口）；本线第 226 轮留下的切片 B2/C、模型 Phase 1 续、A25 Phase 1、驾驶舱 Phase 1b 等 backlog 均未动。
+- 新用户重置（本轮新增）：备份 → 写 `scripts/reset_new_user.js` → 干跑 → `--yes` 两轮 → 重启 → CDP 走查，**已完成**。
+  备份：`/Users/zfl/Downloads/bitbot-data-backup-20261220-090400.tar.gz`（41M，整 data/）、`/Users/zfl/Downloads/bitbot-appstorage-backup-20261220-090400.tar.gz`（36K，Electron `Bit Bot/Local Storage` + `Session Storage` + 旧 packaged data）。重置前先 `git checkout -- data` 把 tracked 的 data 脏项恢复到 HEAD。
+
+### 2) 需求评审（产品经理视角；候选按 用户价值 / 证据强度 / 实现成本 / 风险 / 可验证性 排）
+| 候选 | 用户价值 | 证据强度 | 成本 | 风险 | 可验证性 | 取舍 |
+| --- | --- | --- | --- | --- | --- | --- |
+| A 新用户首屏两处裁切：① 欢迎卡「成功标准 · 点开看每个场景会做到哪」摘要行贴死卡片底边被 `overflow:hidden` 裁；② 侧栏搜索占位「搜索 Bot / 群组」被 ⌘K 键帽挤掉尾字（截图成「群纟」） | 高（新用户第一屏） | 强：CDP 几何实测 卡 bottom 551 == summary bottom 551（差 0px）；`#sb-search` 82px < 占位实测 85px | 极低：3 处 CSS 值 + 2 个 `?v=` | 低（仅间距/字号） | 高（几何断言可复测） | **本轮做** |
+| B 「视图自跳」异常（重置后首次启动 90s 内 body class 在 studio/issues/cockpit/cmd-view 间自跳 7 次） | 若为缺陷则很高 | 堆栈探针定位：是侧栏导航行收到**真实点击事件** → `botark_shell_nav.js:66 src.click()` → `ui_v16.js:1532 .cmd-tab`；`HTMLElement.prototype.click` / `dispatchEvent` 两处补丁 0 命中（非 JS 合成）；同刻窗口 focus/blur 交替；无外部输入时 24–40s 监控 0 变化 | — | — | — | 不做；记 backlog 待复核（外部输入偶发，非应用自跳） |
+| C 重置边界：`relay.json`/`relay-secret`/`pairing.json`、`approval-rules.json` 测试规则、`host|runtime/devices.json`、`credentials/vault.json` demo cred 是否算「内容」 | 中 | 中（旧机器 relay 指向 127.0.0.1:18766，重置后每 20s 一条 `[relay-box] 仍在失败…` 日志） | 中 | 中（删了要重配远程/设备） | 中 | 留 backlog 待拍板 |
+
+验收标准（A）：卡内 summary 下沿与卡底边间距 > 0（目标 14px，卡片内边距规范）；`#sb-search` 可用宽 ≥ 占位实测宽 + ≥5px 余量；`audit_style` 0；`prove_copy_contract`/`prove_view_coord`/`prove_desktop_start` 不新增红。
+
+### 3) 执行
+1. **新用户重置脚本** `scripts/reset_new_user.js`（新）：默认干跑，`--yes` 才删；`BITBOT_DATA_ROOT` 可指定别的根；被 git 跟踪的 data 种子跳过不删。KEEP_FILES = `llm/{providers,active,local_links,models-cache}`、`desktop/{connections,connection-secrets,settings,approval-rules,bot-secrets,bot-templates,relay,relay-secret,pairing,app-install,mobile-remote.html,runbooks.json,runbooks/,tools/}`、`settings/{local-execution,notify}.json`、`credentials/vault.json`、`host/devices.json`、`host/turn-token`、`runtime/devices.json`、`compliance/content-blocklist.txt`、`secrets/`、任意 `.gitkeep`；删完把 `desktop/settings.json` 的 `unread` 清成 `{}`。干跑：待删 9606 项（agent-context 673 / agents 422 / approvals 330 / box 260 / connectors 1414 / credentials 53 / desktop 20 / host-tools 413 / journal 334 / llm 1631 / machines 522 / routines 556 / settings 1263 / skills 825 / voice 118 / wechat-mp 228 / workspace 22 / workspaces 12 …），`data/` 110M → 40M。另删 Electron userData 的 `Local Storage`/`Session Storage`/`DevToolsActivePort`，让 `bitbot.lastRoom` 等旧会话引用彻底消失。
+2. **修复 ①（`hosts/desktop/index.html`，`bb-chat-v163-css` 的「4) 成功标准」规则）**：`#log #welcome .wc-success { padding: 0 24px }` → `padding: 0 24px 14px`，窄窗兜底同步 `0 16px` → `0 16px 14px`。为什么改这里：`.wc-success` 是 `#welcome-card` 最后一块、卡片 `overflow:hidden`，原 padding-bottom 0 使摘要行下沿正好落在卡底边被裁；`ui_v16.css` 的 `#welcome-card` 规则被 ref-surface 内联层覆盖不生效（试过并已回滚）。修后：卡高 207→221，summary bottom 498 / card bottom 512 → 14px 呼吸位。
+3. **修复 ②（`features/botark_shell_nav.css` + `features/botark_inputs.css`）**：真正生效的搜索胶囊规则是 `#agents#agents #sb-search-row`（双 id 权重压过 botark_inputs 同选择器）—— `padding: 0 10px` → `0 8px`、`gap: 6px` → `4px`；`.ark-input-kbd` `0 5px/10.5px` → `0 4px/10px`（键帽 25→22px）。修后 `#sb-search` 82→93px ≥ 占位实测 85px（+8px 余量，zh-CN/zh-TW 都完整显示）。`index.html` 版本号：`botark_shell_nav.css?v=20261220a`、`botark_inputs.css?v=20261223a`。
+4. **新用户走查事实**（重置后全程 CDP 9333）：首屏欢迎卡（进入内容工作台 / 先跟 Bit Bot 单聊 / 场景包 A 今晚一篇·B 内容周·C 出事故了 / 成功标准折叠条）→「组建内容团队」进内容工作台（今天/稿子/草稿箱）`channel-ip` 配置卡说人话（「出口 IP 不在后台白名单…加白名单只是可选加速，不是发表前置条件」）→ 驾驶舱（待我拍板 / 航道进展 / 指标磁贴 0 / 经验笔记空态）→ 需求台（在办 1 条 #57：数据来自 GitHub Issues，不在 `data/` 里，重置清不掉——属实）→ 单聊空态。启动自动生成 `data/desktop/{bots,sessions,run_state,settings,cockpit}.json` 属正常。
+
+### 验证结果（如实记录）
+| 检查 | 结果 |
+| --- | --- |
+| `audit_style.js`（botark_inputs.css、botark_shell_nav.css） | PASS 2 file, 0 violation |
+| `verify_ui.js`（同两 CSS） | PASS 4/4（⚠ `prove_architecture_health` 22/1 既有 AH-05 基线红：runtime_server.js 4479>4437、app_main.js 25990>25932，本轮未触碰） |
+| `prove_view_coord.js` | 92 pass, 0 fail |
+| `prove_copy_contract` / `prove_desktop_start`（verify_ui 内） | 16/0、12/0 |
+| `harness_audit.js` / `check_harness.js` | 47/0、128/0 |
+| `moon test` | 460/460 |
+| CDP 几何复验 | `#sb-search` 93px ≥ need 85px；kbd 22px；row gap 4px / padding 0 8px；卡 bottom 512 − summary bottom 498 = 14px |
+| 截图 | `/tmp/nu-now.png`（修前：搜索框「群纟」、摘要行贴底）、`/tmp/nu-final.png`（修后：`搜索 Bot / 群组 ⌘K` 完整、摘要行下有 14px 留白） |
+
+### 产物路径
+`scripts/reset_new_user.js`（新）、`hosts/desktop/index.html`、`hosts/desktop/features/botark_shell_nav.css`、`hosts/desktop/features/botark_inputs.css`、本日志、`auto-iterate-backlog.md`；两份 tar.gz 备份在仓库外。未 stage：`data/**`、`site/**`、`scripts/check_harness.js`、`scripts/north_star.js`、`scripts/review_preview.js`、`harness/reports/2026-12-19-first-run-ui-contract.json`、`.agents/`、`.ma-probe-*`。
+
+### 未完成项 / 下一轮建议
+1. 「视图自跳」待复核（已归因为真实点击事件走侧栏行代理 → 指挥台 tab，与窗口 focus/blur 同刻；非 JS 合成），不建议再耗轮追。
+2. 重置边界待拍板：`relay.json`/`relay-secret`/`pairing.json`（旧机器残留；重置后每 20s 一条 `[relay-box] 仍在失败… 127.0.0.1:18766`）、`approval-rules.json` 的测试规则、`host|runtime/devices.json`、`credentials/vault.json` demo cred 算不算「内容」。
+3. 英文占位 `Search Bots / groups`（实测 ~115px）在 93px 输入区仍会截断 → 再收键帽或换短占位（如 `Search…`）。
+4. 既有 backlog 未动：切片 B2/C、模型 Phase 1 续、A25 Phase 1、驾驶舱 Phase 1b、内联 `<svg>` 迁 `__arkIcon`、三语化、「＋」菜单键盘导航、AH-05 既有红、`prove_gp96_progress` 缺密钥红。

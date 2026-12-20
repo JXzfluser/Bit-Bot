@@ -32,11 +32,13 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents .v16-sb-top
   align-items: center !important;
   flex-wrap: nowrap !important;
 }
-/* 搜索：32 高胶囊（hover tint 底），和 BotArk 的圆形搜索钮同位同尺寸 */
+/* 搜索：32 高胶囊（hover tint 底），和 BotArk 的圆形搜索钮同位同尺寸。
+   第 227 轮（新用户首屏）：本选择器 #agents#agents 权重最高，占位尾字被裁的真因就在这——
+   padding 10→8、gap 6→4，把 4px 还给 #sb-search 输入区（见 botark_inputs.css 键帽注释）。 */
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents#agents #sb-search-row {
   height: 32px !important;
-  padding: 0 10px !important;
-  gap: 6px !important;
+  padding: 0 8px !important;
+  gap: 4px !important;
   background: var(--ark-hover) !important;
 }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents#agents #sb-search {

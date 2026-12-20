@@ -21,9 +21,9 @@
   <link rel="stylesheet" href="./features/botark_room_inspector.css?v=20261219d"/>
   <link rel="stylesheet" href="./features/botark_article_card.css?v=20261219b"/>
   <link rel="stylesheet" href="./features/botark_chat_rows.css?v=20261219a"/>
-  <link rel="stylesheet" href="./features/botark_shell_nav.css?v=20261219e"/>
+  <link rel="stylesheet" href="./features/botark_shell_nav.css?v=20261220a"/>
   <link rel="stylesheet" href="./features/botark_composer.css?v=20261222a"/>
-  <link rel="stylesheet" href="./features/botark_inputs.css?v=20261222a"/>
+  <link rel="stylesheet" href="./features/botark_inputs.css?v=20261223a"/>
   <link rel="stylesheet" href="./features/botark_dialogs.css?v=20261219a"/>
   <link rel="stylesheet" href="./features/botark_studio.css?v=20261219a"/>
   <link rel="stylesheet" href="./features/botark_newmenu.css?v=20261220b"/>
@@ -3690,11 +3690,14 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome .wc-o
   white-space: nowrap !important;
 }
 
-/* 4) 成功标准：卡片底部一整行折叠条 */
+/* 4) 成功标准：卡片底部一整行折叠条
+   第 227 轮（新用户首屏）：底内边距原为 0，而它是卡片最后一个块、#welcome-card 又
+   overflow:hidden —— 摘要行「成功标准 · 点开看每个场景会做到哪」下沿贴死卡片底边被裁。
+   补 14px（= 卡片内边距规范），窄窗兜底那条同步。 */
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome #welcome-success.wc-success,
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome .wc-success {
   margin: 0 !important;
-  padding: 0 24px !important;
+  padding: 0 24px 14px !important;
   border-top: 1px solid var(--ref-border) !important;
   color: var(--ref-ink-3) !important;
   font-family: var(--font-ui) !important;
@@ -3734,7 +3737,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome .wc-m
   body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome .wc-secondary-label { padding: 0 16px 8px !important; }
   body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome .wc-options .ws-btn { padding: 0 16px !important; }
   body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome #welcome-success.wc-success,
-  body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome .wc-success { padding: 0 16px !important; }
+  body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome .wc-success { padding: 0 16px 14px !important; }
 }
 </style>
 <style id="bb-agent-v167-css">
