@@ -661,7 +661,7 @@ async function main() {
   check(!/localStorage|sessionStorage|console\.(log|info|warn|error)\(/.test(UI_SRC), "SU-11 不落 localStorage、不打印日志");
   check(!/#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(/.test(CSS_SRC.replace(/\/\*[\s\S]*?\*\//g, "")), "SU-11 CSS 无裸色值（走 token）");
   const html = read("hosts/desktop/index.html");
-  check(/features\/space_sync\.css\?v=20261227a/.test(html) && /features\/index\.js\?v=20261230f/.test(html), "SU-11 index.html 引入样式并升级模块版本号");
+  check(/features\/space_sync\.css\?v=20261227a/.test(html) && /features\/index\.js\?v=20261230g/.test(html), "SU-11 index.html 引入样式并升级模块版本号");
   check(/getElementById\("ark-sb-footer"\)/.test(UI_SRC) && /#ark-sb-footer #space-sync-strip/.test(CSS_SRC), "SU-11 状态条优先挂进可见的 BotArk 侧栏底栏（#ark-sb-footer）");
   const preloadSrc = read("hosts/desktop/preload.js");
   check(/bitbot:space:control:login/.test(preloadSrc) && /bitbot:space:control:members/.test(preloadSrc) && /bitbot:space:control:logout/.test(preloadSrc) && /space:control:invite/.test(preloadSrc), "SU-11 preload 暴露控制面通道（含 login/members/logout）");

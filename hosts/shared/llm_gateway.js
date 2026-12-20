@@ -1164,7 +1164,9 @@ function createGateway(opts) {
     boundPort = srv.address().port;
     stats.started_at = now();
     cfg.enabled = true;
-    cfg.port = port;
+    /* 第 267 轮：端口为 0（临时端口）时把**实际绑定端口**写回配置，下次启动仍用它 ——
+       否则写进本机 Agent（如 WorkBuddy models.json）的网关地址每次重启都失效。 */
+    cfg.port = boundPort;
     cfg.updated_at = now();
     saveConfig(dataRoot, cfg);
     return status();

@@ -10200,3 +10200,54 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 - 修复：`BITBOT_PACK_TARGET=dir bash scripts/pack-desktop.sh` EXIT 0（asar 10.4MB，含五页签 5 个新标记）→ 旧包移 `~/.Trash/Bit Bot.app.old-20261220-1411` → `ditto dist/mac-arm64/Bit Bot.app ~/Applications/Bit Bot.app` → 调试端口 9334 启安装版 CDP 复核：五页签 `选用/供应商/路由/网关/用量` 在屏、`#model-modal` display=flex、`pageerror 0`、截图 `artifacts/model-center-v2/266-installed-dom.png` → 关调试实例后正常重启（无调试端口）。
 - 另：隔离数据副本真窗口走查五页签全部出内容（供应商 10 家 / 路由三组卡+13 成员 / 网关三段 / 用量 DeepSeek ¥38.84），截图 `artifacts/model-center-v2/266-{models,providers,routing,gateway,usage}.png`、`pageerror 0`。
 - 教训：**UI 改完要重新打包并覆盖安装 `~/Applications/Bit Bot.app`**（或换回 `link_dev_app.sh` 软链活代码），否则用户看到的是旧拷贝；已写入 experience `bitbot-model-center-magpie-five-tabs.md`。
+
+## 2026-12-20 第 267 轮：WorkBuddy 接入（Magpie 同款）—— 把本机网关模型写进 ~/.workbuddy/models.json
+
+> 三行结论：上一轮（266）模型中心 v2 五页签已提交（`2be44c70`，66/0、96/96），并按用户反馈重打包覆盖安装；当前最大阻塞：用户追问「为什么没有把 workbuddy 的模型接入呢」——WorkBuddy 自带账号模型是 `$wbEncrypted` 加密信封、无公开兼容端点，不能直接导入；本轮目标：按 Magpie 同款方向把 **BitBot 网关模型写进 WorkBuddy 自己的模型选择器**（`~/.workbuddy/models.json`），模型中心「选用」页 Local Coding Agent 段新增 WorkBuddy 行（接入 / 更新模型 / 取消接入），只增删 BitBot 条目、不碰凭据。
+
+### 一、盘点与评审
+
+- 上一轮遗留候选：模型中心「重新检测能力」/ 陈旧 provider 清理提示 / app_main 死代码清理 / AIHOT 摘要计数；但用户本轮点名 WorkBuddy 接入 → 最高优先。
+- 调研（Magpie 文档 https://usemagpie.ai/docs/zh/workbuddy + 本机核查）：WorkBuddy 5.13.1 已装（`/Applications/WorkBuddy.app`）；`~/.workbuddy/auth/workbuddy-desktop.info` 的 access/refresh token 是 `{$wbEncrypted, envelope}` 加密信封 → **不读不解密**；`~/.workbuddy/models.json` 当前 `[]`（2 字节）；Magpie 的接入是写 `models.json`（或 `$WORKBUDDY_CONFIG_DIR/models.json`），条目为 OpenAI chat completions `{id,name,vendor,apiKey,url,...}`，文件可为数组或 `{models:[],availableModels:[]}`；WorkBuddy 5.6+ 只在启动时监视已存在的 models.json，重写后需重启 WorkBuddy；WorkBuddy 启动后几秒可能重写 models.json（会保留自定义模型并可能加密 apiKey）。
+- 候选排序：① **WorkBuddy 接入（本轮做）**——价值：直接回答用户、补齐 Magpie 同款本机 Coding Agent 接入最后一环；证据：用户原话 + Magpie 文档 + 本机 WorkBuddy 5.13.1；成本：中（共享模块 + IPC + probe + 模型中心行 + 三语 + 门禁）；风险：中（写用户文件 → 备份 + 原子写 + 只增删 BitBot 条目 + 坏 JSON 不覆盖 + 可取消接入）；可验证性：高（模块纯函数 + 真起本机网关 IPC 端到端 + 真窗口走查）。② 重新检测能力（留 268）③ 陈旧 provider 提示（留 268）。
+- 验收标准：`~/.workbuddy/models.json`（或 `$WORKBUDDY_CONFIG_DIR`）写完保留用户自定义模型与其它字段；路由档位 default/cheap/quality 排最前、其后池内 `<provider>/<model>`；写前备份 `.bitbot.bak`、原子写；坏 JSON 不覆盖；取消接入只移除 BitBot 条目；gateway 未启动 / 无可用模型 / 坏 JSON 均说人话不吐 errcode；不读取凭据；WorkBuddy 本机探测为桌面应用（读 Info.plist 版本，不找 bin）；网关 port=0 启动后持久化实际端口（否则写进 WorkBuddy 的地址重启失效）。
+
+### 二、施工
+
+- `hosts/shared/llm_workbuddy_models.js`（新，~330 行）：纯模块 `configDir/modelsPath/normalizeOrigin/chatUrl/parseDoc/isBitbotEntry/buildEntries/mergeDoc/removeFromDoc/apply/remove/status/linkRecordPath/loadLink/saveLink/clearLink`；`vendor: "bitbot"` / name 前缀 `BitBot · ` / url 指向本机网关 origin 三条识别；`availableModels` 里的 BitBot 条目一并清；`MAX_MODELS=40`。
+- `hosts/shared/local_agents_probe.js`：`ENGINES` + `workbuddy`（`kind:"app"`, `app:"WorkBuddy.app"`, `configDir:".workbuddy"`）；`readPlistVersion`（XML 文本 regex + darwin `plutil` 回退）；`probeApp`（`~/Applications` + `/Applications`，或 `appDirs`；找不到包但 `~/.workbuddy` 在也算 ready）。
+- `hosts/shared/llm_gateway.js`：`start()` 里 `cfg.port = boundPort`（端口持久化）。
+- `hosts/desktop/ipc/llm_gateway.js`：`fetchGatewayModels(baseUrl,key)`（http GET `${baseUrl}/models`，5s 超时）；`bitbot:llm:gateway` 新增 `workbuddyStatus` / `workbuddyLink`（未运行 `gateway_not_running` → 签专用 key `label:"WorkBuddy"` → 拉 `/v1/models` → `buildEntries` → `apply` → 失败/空模型/写失败顺手吊销新 key → 成功后吊销旧 key 并写 `<dataRoot>/llm/workbuddy_link.json`；回包只给 key 尾号，不回明文） / `workbuddyUnlink`（`remove` + 吊销 key + 清链接记录）。
+- `hosts/desktop/features/model_center.js`：`WB/wbBusy/inflight.wb`、`loadWorkbuddy`（接入 `loadTab("models")` 与 `refreshAll`）、`wbCall(op)`（错误码映射人话：`gateway_not_running→mcWbNeedsGateway`、`no_models→mcWbNoModels`、`invalid_json/invalid_shape→mcWbBadJson`，其它 `mcWbFail`）、`LA_NAME.workbuddy`、`agentRow` WorkBuddy 专用行（无单模型下拉；未接入=主按钮「接入 WorkBuddy」；已接入=「更新模型」+ quiet「取消接入」；meta 行已接入条数/未接入说明；note 显示写入路径与边界）。
+- `hosts/desktop/features/model_center.css`：`#model-modal .mc-agent-wb-meta`（允许换行）/ `.mc-agent-wb-note`（独占一行）。
+- `hosts/desktop/i18n_dict.js`：三语各 +14 键（`laNameWorkbuddy/mcWbLoading/mcWbLinkedMeta/mcWbNotLinkedMeta/mcWbLink/mcWbUpdate/mcWbUnlink/mcWbLinkedOk/mcWbUnlinkOk/mcWbFail/mcWbNoModels/mcWbBadJson/mcWbNeedsGateway/mcWbNote`）；改写 `laNote` 三语（说明除 WorkBuddy 外只读、WorkBuddy 需点接入才写自己的 models.json）。
+- `hosts/desktop/index.html`：`features/index.js?v=20261230f→g`、`model_center.css?v=20261229c→d`，同步 7 道版本门禁（`prove_hot_collect / prove_hot_digest / prove_llm_gateway / prove_llm_local_sources / prove_local_model_sync / prove_local_tool_fallback / prove_space_sync_ui`）。
+- `scripts/prove_local_agents.js`：五引擎（4 CLI + workbuddy app）、LA-04 假 app bundle Info.plist、LA-06 允许读 Info.plist（仅此一处）。
+- `scripts/prove_workbuddy_agent.js`（新，90 断言）：WB-01 纯函数 / WB-02 合并写盘备份坏 JSON / WB-03 配置目录与链接记录 / WB-04 真起本机网关（port 0）端到端：未启动拒 → start → link 写盘含 9 条（3 档 + 6 池模型）→ status → 再 link 吊销旧 key → unlink 只移除 BitBot 条目并保留用户模型与字段、吊销 key → / WB-05 接线、CSS、三语 en 无中文、版本串、凭据边界；登记 `scripts/gate.js` + `scripts/gate_tiers.json`。
+- 边界：不动 `app_main.js` / `runtime_server.js` / `host_ffi.js`；不新增 IPC 通道（复用 `llmGateway` 桥）；不动用户真实 `~/.workbuddy/models.json`（走查用临时 `WORKBUDDY_CONFIG_DIR`）。
+
+### 三、验证结果
+
+| 检查 | 结果 |
+| --- | --- |
+| `prove_workbuddy_agent`（新） | **90 pass / 0 fail**（含真起网关端到端：link 写入 9 条 + 备份 + 更新吊销旧 key + unlink 保留用户模型） |
+| `prove_local_agents` | 51 pass / 0 fail（五引擎；含假 WorkBuddy.app 读数 1.2.3） |
+| `prove_model_center_tabs` | 66 pass / 0 fail |
+| `prove_llm_gateway` | 235 pass / 0 fail |
+| `prove_llm_agent_routes` | 74 pass / 0 fail |
+| `audit_style hosts/desktop/features/model_center.css` | PASS，0 违规 |
+| `verify_ui.js` | PASS 4/4（audit_style 20 文件 0 违规；`prove_copy_contract` 16/0；AH-05 既有红 `runtime_server.js` 4479>4437、`app_main.js` 25990>25932，本轮零改动） |
+| `node scripts/gate.js --all` | **OK 97/97**（57.6s；新门禁 `prove_workbuddy_agent` 在列，`prove_tracked_tree` 7/7） |
+| 真窗口走查（隔离数据 + 临时 `WORKBUDDY_CONFIG_DIR`，Electron 1440×900） | WorkBuddy 行识别「版本 5.13.1」；点「接入 WorkBuddy」→ 写入 **9 个模型**（default/cheap/quality + deepseek/deepseek-chat、qwen/qwen-plus、moonshot/moonshot-v1-8k、agnes/agnes-3.0-flash、agnes/agnes-3.0-pro、ollama-local/gemma2:2b），指向实际随机端口 `http://127.0.0.1:58386/v1/chat/completions`，apiKey 为 `bbgw_` 网关 key；用户自定义模型 `mine` 与 `ui.keep=1` 原样保留；再点「更新模型」key 尾号 `****d83f→****d74a`（旧 key 吊销）；点「取消接入」后只余 `mine`、`ui.keep=1`、`.bitbot.bak` 存在；`pageerror 0`；截图 `artifacts/model-center-v2/267-models-workbuddy-{before,linked,unlinked}.png` |
+
+### 四、未完成 / 下一步
+
+1. 诚实边界：WorkBuddy 自带账号模型（腾讯积分/套餐）是加密信封、无公开兼容端点，本轮不做也不假装可导入；如用户有官方 API Key（TokenHub/Token Plan）可走「供应商 → 自定义端点」。
+2. WorkBuddy 5.6+ 重写后需重启 WorkBuddy 才生效（UI note 已写明）；WorkBuddy 启动几秒后可能重写 models.json（保留用户模型、可能加密 apiKey），下轮可考虑启动后回读校验「接入是否还在」。
+3. 268 候选：模型中心「重新检测能力」/ 陈旧 provider 清理提示 / app_main 死代码清理 + 下调 AH-05 基线 / AIHOT 摘要计数。
+4. 保留：安装版重新打包覆盖（含本轮 WorkBuddy 行）、未 push 提交、GitHub Releases 更新包、隧道保活。
+
+### 补充（20:52 · 重新打包覆盖安装复核）
+
+- `BITBOT_PACK_TARGET=dir bash scripts/pack-desktop.sh` EXIT 0（app.asar 10,440,939 字节，含 `llm_workbuddy_models.js`）；旧包移到 `~/.Trash/Bit Bot.app.old-20261220-2051` → `ditto dist/mac-arm64/Bit Bot.app ~/Applications/Bit Bot.app` → 调试端口 9334 + 临时 user-data-dir 启安装版 CDP 复核：五页签在屏，WorkBuddy 行显示「版本 5.13.1」、路径 `/Users/zfl/.workbuddy/models.json`、未接入态主按钮「接入 WorkBuddy」、`data-wb="off"`、新 CSS（`model_center.css?v=20261229d`）生效、`pageerror 0`，截图 `artifacts/model-center-v2/267-installed-workbuddy-row.png` → 关调试实例后正常重启安装版。
+- 提交：本轮 267 单提交（未 push）。

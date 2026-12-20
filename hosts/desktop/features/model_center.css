@@ -763,6 +763,16 @@
   flex: 1 1 100%;
 }
 
+/* 第 267 轮：WorkBuddy 接入行（写 ~/.workbuddy/models.json，Magpie 同款）。 */
+#model-modal .mc-agent-wb-meta {
+  white-space: normal;
+  line-height: 1.45;
+}
+
+#model-modal .mc-agent-wb-note {
+  flex: 1 1 100%;
+}
+
 #model-modal .mc-gw-agent {
   display: flex;
   flex-direction: column;

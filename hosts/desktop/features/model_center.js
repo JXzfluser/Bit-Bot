@@ -45,6 +45,7 @@
   let LS = null;           // llmLocalSources：{ ok, sources }
   let EXP = null;          // llmExperimental：{ ok, enabled, imports }
   let LA = null;           // localAgentsProbe：{ ok, agents }
+  let WB = null;           // 第 267 轮：WorkBuddy 接入状态（workbuddyStatus 回显）
   let AR = {};             // llmAgentRoutes：{ claude: "default" | ... }
   let GP = null;           // gateway agentPresets 回显
   let GW = null;           // llmGateway 状态
@@ -58,8 +59,9 @@
   let arBusy = false;
   let lsBusy = false;
   let expBusy = false;
+  let wbBusy = false;
 
-  const inflight = { router: false, ls: false, exp: false, la: false, ar: false, gw: false, gp: false, ga: false, pm: {} };
+  const inflight = { router: false, ls: false, exp: false, la: false, ar: false, gw: false, gp: false, ga: false, wb: false, pm: {} };
 
   const S = {
     profile: "default",
@@ -285,6 +287,24 @@
     paint();
   }
 
+  /* 第 267 轮：WorkBuddy 接入状态（models.json 里有没有 BitBot 的条目）。 */
+  async function loadWorkbuddy() {
+    if (inflight.wb) return;
+    inflight.wb = true;
+    try {
+      if (!window.bitbot || typeof window.bitbot.llmGateway !== "function") {
+        WB = { ok: false, linked: false, count: 0, error: "host_too_old" };
+      } else {
+        const r = await window.bitbot.llmGateway({ action: { op: "workbuddyStatus" } });
+        WB = r && r.ok ? r : { ok: false, linked: false, count: 0, error: (r && (r.error || r.error_code)) || "" };
+      }
+    } catch (e) {
+      WB = { ok: false, linked: false, count: 0, error: String((e && e.message) || e) };
+    }
+    inflight.wb = false;
+    if (TAB === "models") paint();
+  }
+
   async function loadAgentRoutes() {
     if (inflight.ar) return;
     inflight.ar = true;
@@ -503,7 +523,7 @@
   }
 
   /* ---- 本机 Coding Agent（原第 258 轮 Agent 页，第 266 轮并入「选用」） ---- */
-  const LA_NAME = { claude: "laNameClaude", pi: "laNamePi", codex: "laNameCodex", opencode: "laNameOpencode" };
+  const LA_NAME = { claude: "laNameClaude", pi: "laNamePi", codex: "laNameCodex", opencode: "laNameOpencode", workbuddy: "laNameWorkbuddy" };
   const LA_STATE = { ready: "laReady", not_found: "laNotFound", unavailable: "laUnavailable" };
   const LA_TONE = { ready: "ok", not_found: "muted", unavailable: "warn" };
 
@@ -541,6 +561,34 @@
     if (!found) add(select, cur, modelLabel(cur));
     select.value = cur;
     return select;
+  }
+
+  /* 第 267 轮：WorkBuddy 接入 / 取消接入（写入或移出 ~/.workbuddy/models.json）。 */
+  async function wbCall(op) {
+    if (wbBusy || !window.bitbot || typeof window.bitbot.llmGateway !== "function") return;
+    wbBusy = true;
+    paintLocalAgents();
+    try {
+      const r = await window.bitbot.llmGateway({ action: { op: op } });
+      if (r && r.ok) {
+        WB = Object.assign({ ok: true }, r);
+        if (C && typeof C.status === "function") {
+          C.status("wb", op === "workbuddyLink" ? T("mcWbLinkedOk", { n: Number(r.count) || 0 }) : T("mcWbUnlinkOk"), "ok");
+        }
+        if (op === "workbuddyLink") { try { await loadGateway(); } catch (_) { /* ignore */ } }
+      } else {
+        const code = String((r && (r.error_code || r.error)) || "");
+        if (C && typeof C.status === "function") {
+          const key = code === "gateway_not_running" ? "mcWbNeedsGateway" : code === "no_models" ? "mcWbNoModels" : (code === "invalid_json" || code === "invalid_shape") ? "mcWbBadJson" : "mcWbFail";
+          C.status("wb", T(key), code === "gateway_not_running" ? "warn" : "err");
+        }
+      }
+    } catch (e) {
+      if (C && typeof C.status === "function") C.status("wb", T("mcWbFail"), "err");
+    }
+    wbBusy = false;
+    await loadWorkbuddy();
+    paint();
   }
 
   async function setAgentModel(agentId, model) {
@@ -643,6 +691,32 @@
       : T(LA_STATE[a.status] || "laNotFound");
     nameLine.appendChild(pill(stateTxt, LA_TONE[a.status] || "muted"));
     main.appendChild(nameLine);
+    if (id === "workbuddy") {
+      /* 第 267 轮：WorkBuddy 不复制片段，而是把本机网关的模型写进它自己的 models.json
+         （Magpie 同款）；整份模型清单由 BitBot 下发，所以不提供单模型下拉。 */
+      row.dataset.wb = WB && WB.linked ? "linked" : "off";
+      const metaKey = !WB ? "mcWbLoading" : WB.linked ? "mcWbLinkedMeta" : "mcWbNotLinkedMeta";
+      main.appendChild(el("div", "mc-agent-meta mc-agent-wb-meta", installed ? T(metaKey, { n: (WB && WB.count) || 0 }) : T("mcAgentNotInstalled")));
+      row.appendChild(main);
+      if (installed) {
+        const ctl = el("div", "mc-agent-ctl mc-agent-wb-ctl");
+        if (WB && WB.linked) {
+          const upd = btn(T("mcWbUpdate"), "mc-btn mc-agent-wb-link", function () { wbCall("workbuddyLink"); });
+          upd.disabled = wbBusy;
+          const off = btn(T("mcWbUnlink"), "mc-btn mc-btn-quiet mc-agent-wb-unlink", function () { wbCall("workbuddyUnlink"); });
+          off.disabled = wbBusy;
+          ctl.appendChild(upd);
+          ctl.appendChild(off);
+        } else {
+          const on = btn(T("mcWbLink"), "mc-btn mc-btn-primary mc-agent-wb-link", function () { wbCall("workbuddyLink"); });
+          on.disabled = wbBusy;
+          ctl.appendChild(on);
+        }
+        row.appendChild(ctl);
+        row.appendChild(el("div", "mc-gw-note mc-agent-wb-note", T("mcWbNote", { path: (WB && WB.path) || "~/.workbuddy/models.json" })));
+      }
+      return row;
+    }
     const curModel = (AR && AR[id]) || "default";
     main.appendChild(el("div", "mc-agent-meta", installed ? T("mcAgentRouteLine", { m: modelLabel(curModel) }) : T("mcAgentNotInstalled")));
     row.appendChild(main);
@@ -1839,6 +1913,7 @@
     if (tab === "models") {
       loadGateway();
       loadLocalAgents();
+      loadWorkbuddy();
       loadAgentRoutes();
       loadRouter();
     } else if (tab === "providers") {
@@ -1868,6 +1943,7 @@
     LS = null;
     EXP = null;
     LA = null;
+    WB = null;
     GW = null;
     GA = null;
     Q = null;

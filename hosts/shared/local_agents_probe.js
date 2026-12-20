@@ -23,12 +23,17 @@ const path = require("path");
 const os = require("os");
 const { spawnSync } = require("child_process");
 
-/** 引擎目录；id 同时是 UI 的 i18n 后缀（laName<Id> / laHint<Id>）。 */
+/**
+ * 引擎目录；id 同时是 UI 的 i18n 后缀（laName<Id> / laHint<Id>）。
+ * kind: "cli"（默认，找可执行文件跑 --version）/ "app"（桌面应用包，读 Info.plist 版本）。
+ * 第 267 轮：补 WorkBuddy（腾讯 CodeBuddy 桌面应用，Magpie 同款接入：写 ~/.workbuddy/models.json）。
+ */
 const ENGINES = Object.freeze([
   { id: "claude", bin: "claude", pkg: "@anthropic-ai/claude-code", versionArgs: ["--version"] },
   { id: "pi", bin: "pi", pkg: "@earendil-works/pi-coding-agent", versionArgs: ["--version"] },
   { id: "codex", bin: "codex", pkg: "@openai/codex", versionArgs: ["--version"] },
   { id: "opencode", bin: "opencode", pkg: "opencode-ai", versionArgs: ["--version"] },
+  { id: "workbuddy", kind: "app", bin: "", pkg: "", app: "WorkBuddy.app", configDir: ".workbuddy", versionArgs: [] },
 ]);
 
 /** 候选可执行目录（按顺序）；PATH 条目由 resolveBin 追加在后面。 */
@@ -71,6 +76,60 @@ function parseVersion(raw) {
   return m ? m[1] : "";
 }
 
+/** 从 Info.plist（XML 文本或 plutil 回退）读 CFBundleShortVersionString；读不出返回 ""。 */
+function readPlistVersion(plistPath, ctx) {
+  try {
+    const text = fs.readFileSync(plistPath, "utf8");
+    const m = text.match(/<key>\s*CFBundleShortVersionString\s*<\/key>\s*<string>([^<]+)<\/string>/);
+    if (m && m[1]) return parseVersion(m[1]);
+  } catch (_) { /* 二进制 plist → 试 plutil */ }
+  if (process.platform === "darwin") {
+    try {
+      const r = spawnSync("/usr/bin/plutil", ["-extract", "CFBundleShortVersionString", "raw", plistPath], {
+        timeout: 2000, encoding: "utf8", env: (ctx && ctx.env) || process.env, windowsHide: true,
+      });
+      return parseVersion(String((r && r.stdout) || ""));
+    } catch (_) { /* ignore */ }
+  }
+  return "";
+}
+
+/**
+ * 桌面应用型引擎（WorkBuddy）：找 .app 包读版本；包找不到但配置目录在 → 也认「已安装」
+ * （版本留空，UI 显示「就绪」）。只做存在性判断，不读应用里的登录凭据。
+ * 门禁可传 ctx.appDirs / ctx.systemDirs（空数组表示不扫 /Applications）。
+ */
+function probeApp(e, ctx) {
+  const c = ctx || {};
+  const home = c.home || os.homedir();
+  const dirs = [];
+  if (Array.isArray(c.appDirs)) dirs.push(...c.appDirs);
+  else {
+    dirs.push(path.join(home, "Applications"));
+    if (Array.isArray(c.systemDirs)) dirs.push(...c.systemDirs);
+    else dirs.push("/Applications");
+  }
+  for (const dir of dirs) {
+    if (!dir) continue;
+    const bundle = path.join(dir, e.app);
+    try {
+      if (fs.existsSync(bundle) && fs.statSync(bundle).isDirectory()) {
+        const version = readPlistVersion(path.join(bundle, "Contents", "Info.plist"), c);
+        return { id: e.id, bin: "", path: bundle, pkg: e.pkg || "", version, status: "ready" };
+      }
+    } catch (_) { /* 下一个候选 */ }
+  }
+  if (e.configDir) {
+    const cfg = path.join(home, e.configDir);
+    try {
+      if (fs.existsSync(cfg) && fs.statSync(cfg).isDirectory()) {
+        return { id: e.id, bin: "", path: cfg, pkg: e.pkg || "", version: "", status: "ready" };
+      }
+    } catch (_) { /* ignore */ }
+  }
+  return { id: e.id, bin: "", path: "", pkg: e.pkg || "", version: "", status: "not_found" };
+}
+
 /**
  * 探测单个引擎。
  * 返回 `{ id, bin, path, pkg, version, status }`：
@@ -82,6 +141,7 @@ function probeOne(engine, ctx) {
   const e = engineById((engine && engine.id) || engine);
   if (!e) return { id: String(engine && engine.id || ""), bin: "", path: "", pkg: "", version: "", status: "not_found" };
   const ctx2 = ctx || {};
+  if (e.kind === "app") return probeApp(e, ctx2);
   const binPath = resolveBin(e.bin, ctx2);
   if (!binPath) {
     return { id: e.id, bin: e.bin, path: "", pkg: e.pkg, version: "", status: "not_found" };
@@ -127,6 +187,8 @@ module.exports = {
   engineById,
   resolveBin,
   parseVersion,
+  readPlistVersion,
+  probeApp,
   probeOne,
   probeAll,
 };

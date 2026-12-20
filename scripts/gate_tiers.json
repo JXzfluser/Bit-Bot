@@ -2854,6 +2854,14 @@
       "reason": "模型中心三页签 + Magpie 式 Agent 页（第 257/258 轮）：最小 DOM 桩加载 model_center.js，断言接入/选用/Agent 各只渲染对应块、当前使用并入账号卡、Agent 列表每行可按 Agent 选模型并落盘、展开接入片段用各自模型、网关密钥与账号会话默认折叠、选用页登录自动切回接入并聚焦密钥框、Host 太旧不崩"
     },
     {
+      "file": "prove_workbuddy_agent.js",
+      "layer": "L2",
+      "blocking": true,
+      "frozen": false,
+      "kind": "行为级契约门",
+      "reason": "第 267 轮 WorkBuddy 接入（Magpie 同款）：把本机网关模型写进 ~/.workbuddy/models.json（只增删 BitBot 条目、保留用户模型与字段、备份+原子写、坏 JSON 不覆盖、不读登录凭据/加密信封）、网关 key 签发/更新吊销/取消接入吊销、真起本机网关端到端、模型中心 WorkBuddy 行 + 三语键 + 版本串"
+    },
+    {
       "file": "prove_llm_agent_routes.js",
       "layer": "L2",
       "blocking": true,
