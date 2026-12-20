@@ -145,3 +145,36 @@ ssh <user>@120.79.221.113 'sudo systemctl disable --now bitbot-control cloudflar
 - 新增路由：`POST /v1/space/bind-repo`（owner 设备；匿名 GitHub API 校验，私有仓须 `allow_private:true` 并返回 `verified:false`）、`POST /v1/space/invite`（owner 设备；8 位一次性加入码，TTL 默认 600s）、`POST /v1/space/redeem`（匿名 + 限速；凭码建 member 并签发 `bbd_` 设备令牌）、`POST /v1/config`（owner 设备；`CONFIG_WRITE_WHITELIST` 白名单，秘密键名一律拒写）。
 - 新增数据文件：`/opt/bitbot/control/invites.json`（0600，只存邀请码 sha256）。`members.json` 的 owner 行新增 `device_ids`（owner 名下设备 id 列表）。
 - 公网验证：`curl https://api.ai-bot.cc/healthz` → 200 `bootstrapped:true`。
+
+## 10. 第 242 轮补记（2026-12-20）：手机只读代理上线（`/m` 手机页 + `/v1/space/conversations*`）
+
+**做的是什么**：手机浏览器打开 `https://api.ai-bot.cc/m`，用电脑上同一套账号（昵称 + 口令）或空间主人发的加入码登录，就能只读查看空间里的 bot 对话；对话正文不落服务器，每次由控制面用空间主人授权的 GitHub **只读**令牌现读私有仓 `sessions/<id>/events/*.ndjson`，经 `mergeEvents` + `fromEvents` 合成。
+
+**新增/变更文件**（拷到 ECS `/opt/bitbot/hosts/shared/`，再 `systemctl restart bitbot-control`）：
+
+| 文件 | 说明 |
+| --- | --- |
+| `hosts/shared/cloud_control_server.js` | 新路由：`GET /m`（自包含手机只读页，CSP 仅内联脚本/样式 + 同源 fetch）；`GET/POST /v1/space/github-token`（owner 设备 + write scope；POST 先校验再落 `dataDir/github.json` 0600，响应/日志不回显令牌）；`GET /v1/space/conversations`、`GET /v1/space/conversations/<id>`（任意已登录 `bbd_` 读 scope 设备） |
+| `hosts/shared/space_github_read.js` | 新纯模块：GitHub REST Contents + Blob 只读客户端（`verify` / `listConversations` / `getConversation`；只用 GET；8s 超时；错误码 `github_token_invalid` / `github_forbidden` / `github_rate_limited` / `github_unreachable` / `session_not_found` / `bad_session_id`） |
+| `hosts/shared/space_mobile_page.js` | 新纯模块：`renderMobilePage()` 返回自包含手机只读 HTML（登录 / 加入码 / 会话列表 / 对话正文，`localStorage` 存 `bbd_`，全部 `textContent` 渲染，无外部资源，错误文案说人话） |
+
+**依赖**：沿用控制面已有 3 文件（`runtime_devices.js`、`space_sync_layout.js`、`space_conversation_bridge.js`，最后这个第 241 轮起在 ECS 上已有）；零第三方依赖（用 Node 24 内置 `fetch`）。
+
+**配置 GitHub 只读令牌**（空间主人一次性；把 `--from-gh` 或 `--token <fine-grained 只读 PAT>` 二选一）：
+
+```bash
+node scripts/space_set_github_token.js --from-gh            # 用本机 gh CLI 已登录的令牌
+node scripts/space_set_github_token.js --token ghp_xxx      # 或显式给一个只读 PAT
+node scripts/space_set_github_token.js --show               # 只看 configured / repo / configured_at
+```
+
+脚本读本机 `~/.bitbot/space-owner.json` 里的 owner 设备令牌，调 `POST /v1/space/github-token`；令牌只走 HTTPS 到控制面，落盘 `/opt/bitbot/control/github.json`（0600），升级建议：在 GitHub 建一个 **只读 Contents 的 fine-grained PAT**（只授权 `JXzfluser/bitbot-space`，Permissions → Contents: Read-only），再用 `--token` 覆盖。
+
+**数据边界**：`/opt/bitbot/control/` 只有 `space.json` / `members.json` / `devices.json` / `config.json` / `invites.json` / `github.json`，**没有会话正文**；会话正文唯一真源是 GitHub 私有仓。
+
+**门禁**：`node scripts/gate.js prove_space_mobile_read`（本地 GitHub 桩 + 真控制面，53 项）。
+
+**同轮上线时发现并修掉的线上 P0（已写进 `prove_space_mobile_read` SMR-11）**：
+
+1. **owner 设备被误判 403 `owner_only`**：2026-12-20 10:43 在本机做的 bootstrap 发生在第 236 轮（引入 `device_ids`）之前，`/opt/bitbot/control/members.json` 里 owner 行没有 `device_ids` → `isOwnerDevice()` 对真实桌面设备返回 false，`invite` / `bind-repo` / `github-token` / `config` 写接口全 403。修复：控制面启动时 `migrateOwnerDeviceIds()` 幂等回填（取创建时间不晚于 owner+2s 的在用设备），已部署生效。
+2. **Cloudflare 隧道公网慢/超时**：ECS 本机 `https://api.ai-bot.cc/m` 稳定 1.3–1.6s，但本机经公网 HTTPS 偶发 10s+ 超时（隧道 QUIC 日志多次 `failed to dial to edge with quic`）→ `/etc/cloudflared/config.yml` 加 `protocol: http2` 并重启 `cloudflared`（推荐协议由 precheck 变为 `http2`）；`scripts/space_set_github_token.js` 对网络失败重试一次。

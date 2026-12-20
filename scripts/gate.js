@@ -85,6 +85,8 @@ const GATES = {
   prove_space_control_client: "prove_space_control_client.js",
   /* 第 241 轮（ADR 0018 P2）：对话数据 ⇄ GitHub 共享空间 —— 纯映射 + 两会话存储回环 + 双设备真 IPC 同步。 */
   prove_space_conversation_sync: "prove_space_conversation_sync.js",
+  /* 第 242 轮（ADR 0018 P2）：手机只读代理（本地 GitHub 桩 + 真控制面 + /m 自包含手机页）。 */
+  prove_space_mobile_read: "prove_space_mobile_read.js",
   prove_local_agent_runner: "prove_local_agent_runner.js",
   prove_pairing_code: "prove_pairing_code.mjs",
   prove_mobile_approval_client: "prove_mobile_approval_client.js",

@@ -8972,3 +8972,43 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 1. **【主线 · 第 242 轮】真机 GitHub 写入验收 + 手机端可读**：网络可用时用真实 `JXzfluser/bitbot-space` 走 A→仓→B；同时出一个手机可打开的只读页面（通过控制面代取仓库内容，避免把 GitHub PAT 放到手机上）。⚠ 需评估：手机侧鉴权用账号令牌（`bbd_`）+ 控制面新增 `GET /v1/space/conversations`（服务端持 GitHub token 或桌面推送快照），还是手机直接读仓库。
 2. 首轮全量上仓量级评估（当前本机 4 个会话、文字消息为小数据；图片/产物仍只在本地，后续决定是否放进 artifacts/）。
 3. 旧 backlog：owner 侧设备吊销、Cloudflare 面板规则（需授权）、需求台 #57、pending turn、切片 B2/C、模型 Phase 1 续、A25 Phase 1、驾驶舱 Phase 1b、内联 `<svg>` 迁 `__arkIcon`、三语化、「＋」菜单键盘导航、AH-05 既有红、`prove_gp96_progress` 缺密钥红。
+
+
+## 第 242 轮（2026-12-20）手机只读代理 `/m` 上线 + 线上 owner 权限 P0 修复 + 真机端到端（用户目标闭环）
+
+- **上一轮完成情况**：第 241 轮（`1469d259`）对话 ⇄ GitHub 双向同步落地，门禁 50/0；但未部署、手机无读取入口、真机未验。
+- **当前最大阻塞**：手机上没有任何读同一份对话数据的入口；且线上真实 owner 设备调用 owner_only 接口 403（上线时才发现）。
+- **本轮目标**：控制面做 GitHub 只读代理 + `GET /m` 手机只读页；部署到 ECS；配好 GitHub 读令牌；用真实数据 + 真浏览器跑通 E2E。
+
+### 一、盘点与需求评审（产品经理视角）
+- 用户目标不变：「手机端和 PC 可以在账号下共享数据，每一个 bot 的对话数据都可以放到 github 空间来」。桌面同步（241）已完成；缺的是「手机能读到同一份」和「真实链路验证」。
+- 候选：① 控制面只读代理 + 手机只读页 + 真机 E2E（用户价值最高、证据强、成本中、风险低：只读不写；可验证：桩门禁 + 真浏览器 + 真实仓库）；② 桌面 git 失败降级 REST 直推（价值中，但先让手机能读更有用）；③ owner 设备吊销（与当前目标无关）；④ Cloudflare 面板规则（需授权）。选 ①；上线时顺带修掉的线上 P0 纳入本轮。
+
+### 二、本轮做了什么
+1. `hosts/shared/space_github_read.js`（新，纯模块）：GitHub REST Contents + Blob 只读客户端（`verify/id/listConversations/getConversation`；只用 GET；8s 超时；事件合并复用 `mergeEvents` + `fromEvents`；不缓存不落盘）。
+2. `hosts/shared/space_mobile_page.js`（新，纯模块）：`renderMobilePage()` 自包含手机只读页（登录/加入码 → 会话列表 → 对话正文 → 退出；localStorage 存 `bbd_`；textContent 渲染；CSP `default-src 'none'` + 仅内联脚本样式 + 同源 fetch；错误说人话）。
+3. `hosts/shared/cloud_control_server.js`：`GET /m`；`GET|POST /v1/space/github-token`（owner 设备 + write scope；校验后落 `github.json` 0600、不回显）；`GET /v1/space/conversations[/<id>]`（已登录读 scope；`isSafeId` 防路径穿越）；**P0 修复** `migrateOwnerDeviceIds()`：老 bootstrap 的 owner 行缺 `device_ids` → 启动幂等回填。
+4. `scripts/space_set_github_token.js`（新，CLI）：`--from-gh / --token / --show`，网络失败重试一次，令牌不打印。
+5. `scripts/space_push_via_github_api.js`（新）：本机 git 通道不通时的 REST 直推兜底（复用 `planPush` + `mergeEvents` + `scanForSecrets`，幂等）。
+6. `scripts/prove_space_mobile_read.js`（新，62 条）+ `gate.js` 登记；`scripts/walk_space_mobile_page.mjs`（新，真浏览器 390×844 走查线上 `/m`）。
+7. 部署 ECS：`/opt/bitbot/hosts/shared/` 更新 4 文件（含 241 轮漏部署的 `space_conversation_bridge.js`）→ `systemctl restart bitbot-control`；备份 `control/` 到 `/root/control-backup-242.tgz`；`/etc/cloudflared/config.yml` 加 `protocol: http2`。
+8. 线上执行：`node scripts/space_set_github_token.js --from-gh` → `configured:true`（`JXzfluser/bitbot-space` 私有）；`node scripts/space_push_via_github_api.js` 把本机 2 条真实对话（5 条事件）推进私有仓，再跑幂等 0 新增。
+9. `deploy/control/README.md` §10、设计文档 §20、ADR 0018 第 242 轮、本日志、backlog 回填。
+
+### 三、验证结果（如实记录）
+| 检查 | 结果 |
+| --- | --- |
+| `prove_space_mobile_read` | **62 pass, 0 fail**（SMR-01..SMR-10 + SMR-11 线上 P0 回归） |
+| 回归 | `prove_cloud_control` 111/0、`prove_space_conversation_sync` 50/0、`prove_space_sync_client` 69/0、`prove_space_control_client` 60/0、`prove_space_sync_ui` 65/0 |
+| 线上服务 | `bitbot-control` active；日志 `migrated owner.device_ids; count=1`；`/healthz` 200；`/m` 200（16750 B）；`GET /v1/space/github-token` 200 `configured:true`；`GET /v1/space/conversations` 200 2 条 |
+| 真机 E2E | 私有仓新增 `sessions/sess-f969a1b7/events/dev-14d0f6b99e.ndjson`、`sessions/sess-fbbbf693/events/dev-14d0f6b99e.ndjson`；第二次跑 0 新增（幂等）；`sess-fbbbf693` 详情 local vs 控制面 `textEqual true`（2 条 user/assistant） |
+| 真浏览器走查 | `MOBILE WALK PASS`：错口令人话提示 → 登录 → 列表 2 条 → 详情 1 气泡 → 退出 localStorage 清空；截图 `artifacts/space-mobile-walk/{01-login,02-login-error,03-list,04-detail,05-logged-out}.png` |
+| 公网耗时 | ECS 本机 `https://api.ai-bot.cc/m` 1.3–1.6s 全量；本机出口到 Cloudflare 偶发超时（已切 http2，仍未完全消除，属本地网络抖动） |
+| `verify_ui` / `audit_style` | 未触及 `hosts/desktop/` 文件（本轮无桌面 UI 改动，手机页为独立自包含 HTML） |
+
+### 四、未完成项 / 下一轮建议
+1. **【主线 · 第 243 轮】桌面端 git 失败降级 REST 直推**：本机 `github.com:443` 超时导致桌面「自动推送」走不通；API 直推已在 `space_push_via_github_api.js` 验证幂等，可抽纯模块供 `ipc/space_sync.js` 在 git push 失败（超时/连接失败）时降级（需门禁：git 失败 → REST 桩成功；不改变默认 git 路径）。
+2. 线上 GitHub 读令牌目前是 `gh` CLI 宽 scope 令牌 → 建议用户在 GitHub 建 fine-grained PAT（只读 Contents，只选 `bitbot-space`）后用 `node scripts/space_set_github_token.js --token <PAT>` 覆盖。
+3. 手机页增强：搜索、分页（>100 会话）、会话内长消息折叠；是否支持「手机发消息」（需写接口设计，目前只读）。
+4. owner 侧设备吊销（威胁评审后）；Cloudflare 面板规则（需授权）。
+5. 原 backlog：需求台 #57 长期 loading、pending turn、切片 B2/C、模型 Phase 1 续、A25 Phase 1、驾驶舱 Phase 1b、内联 `<svg>` 迁 `__arkIcon`、三语化、「＋」菜单键盘导航、AH-05 既有红、`prove_gp96_progress` 缺密钥红。

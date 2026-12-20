@@ -217,3 +217,12 @@ inbox/<targetDeviceId>/from-<fromDeviceId>-<n>.json  # device:<from>：一次性
 - UI 同步完成提示改为「已同步：上传 X 条，收到 Y 条」（三语）。
 - 门禁：新增 `prove_space_conversation_sync` 50/0（含两台设备真 IPC + 裸仓回环）；回归全绿；`verify_ui` 4/4（AH-05 既有红）。
 - 未完成：真机 GitHub 写入验收（`github.com:443` 超时）；手机端读取同一仓库的页面。
+
+## 实施进展（2026-12-20 第 242 轮，手机只读代理 `/m` + 线上 owner 权限 P0 修复 + GitHub 读令牌）
+
+- 控制面新增 `GET /m`（`space_mobile_page.js` 渲染的自包含只读手机页：账号/加入码登录 → 会话列表 → 对话正文，localStorage 存 `bbd_`，textContent 渲染，CSP 仅内联+同源）、`POST|GET /v1/space/github-token`（owner 设备 + write scope；校验后落 `dataDir/github.json` 0600，永不回显）、`GET /v1/space/conversations[/<id>]`（已登录读 scope 设备；`space_github_read.js` 只用 GET 读 GitHub Contents/Blob → `mergeEvents` + `fromEvents` 现场合成；不缓存不落盘）。
+- 线上 P0：第 233 轮 bootstrap 的 owner 行缺 `device_ids` → 真实 owner 设备 owner_only 全 403。`migrateOwnerDeviceIds()` 启动幂等回填，已部署生效。
+- Cloudflare Tunnel 改 `protocol: http2`（ECS 本机公网路径稳定）；发 `scripts/space_set_github_token.js`（`--from-gh` 已在线上配置：`configured:true`，仓库 `JXzfluser/bitbot-space` 私有）。
+- 真机 E2E：`scripts/space_push_via_github_api.js` 把本机 2 条真实对话推入私有仓（5 条事件，幂等），公网控制面读回一致；`scripts/walk_space_mobile_page.mjs` 真浏览器手机视口走查 `MOBILE WALK PASS`。
+- 门禁：新增 `prove_space_mobile_read` 62/0（SMR-01..SMR-10 + 线上 P0 回归 SMR-11）并登记 gate；回归 `prove_cloud_control` 111/0、`prove_space_conversation_sync` 50/0、`prove_space_sync_client` 69/0、`prove_space_control_client` 60/0、`prove_space_sync_ui` 65/0。
+- 未完成：桌面端 git 失败时降级 REST 直推；线上令牌换 fine-grained 只读 Contents PAT；手机页搜索/分页；owner 侧设备吊销；Cloudflare 面板规则。

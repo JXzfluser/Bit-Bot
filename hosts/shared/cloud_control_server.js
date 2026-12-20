@@ -23,6 +23,8 @@ const crypto = require("crypto");
 const https = require("https");
 const { createDeviceStore } = require("./runtime_devices");
 const layout = require("./space_sync_layout");
+const githubRead = require("./space_github_read");
+const mobilePage = require("./space_mobile_page");
 
 const VERSION = 1;
 const SERVICE = "bitbot-control";
@@ -180,6 +182,9 @@ function createControlServer(opts) {
   const log = typeof o.log === "function" ? o.log : () => {};
   const nowFn = typeof o.now === "function" ? o.now : () => new Date().toISOString();
   const githubRepoCheck = typeof o.githubRepoCheck === "function" ? o.githubRepoCheck : defaultGithubRepoCheck;
+  /* 第 242 轮：手机只读代理读取 GitHub 私有仓（REST 只读）。门禁可注入本地桩：githubApiBase + fetchImpl。 */
+  const githubApiBase = String(o.githubApiBase || githubRead.DEFAULT_API_BASE);
+  const githubFetch = typeof o.fetchImpl === "function" ? o.fetchImpl : undefined;
 
   const files = {
     space: path.join(dataDir, "space.json"),
@@ -188,6 +193,8 @@ function createControlServer(opts) {
     config: path.join(dataDir, "config.json"),
     invites: path.join(dataDir, "invites.json"),
     bootstrap: path.join(dataDir, "bootstrap.txt"),
+    /* 空间主人授权的 GitHub 只读令牌（0600；只读代理用；不回显、不写日志）。 */
+    github: path.join(dataDir, "github.json"),
   };
   const deviceStore = createDeviceStore({ file: files.devices });
 
@@ -240,10 +247,40 @@ function createControlServer(opts) {
   const hasOwner = () => readMembers().members.some((m) => m.role === "owner");
   const isBootstrapped = () => hasOwner() && Boolean(readSpace());
 
+  /**
+   * 第 242 轮修复（线上 P0）：第 233 轮初版 bootstrap 只签发了首台设备、没写 owner.device_ids，
+   * 第 236 轮起 isOwnerDevice 认 device_ids → 真实 owner 设备调 owner_only 接口全 403。
+   * 这里在启动时幂等回填：owner 缺 device_ids 时，取「创建时间不晚于 owner（+2s）」的在用设备
+   * （即当初 bootstrap 那台）；若全空间只有 owner 一个成员且只有一台在用设备，也直接认它。
+   * 不改任何别的数据；已回填过的不会重复动。
+   */
+  function migrateOwnerDeviceIds() {
+    const ms = readMembers();
+    const owner = ms.members.find((m) => m && m.role === "owner");
+    if (!owner) return { ok: true, migrated: false, reason: "no_owner" };
+    if (Array.isArray(owner.device_ids) && owner.device_ids.length > 0) return { ok: true, migrated: false };
+    let list;
+    try { list = deviceStore.list(); } catch (_) { return { ok: false, migrated: false, error: "device_store_unreadable" }; }
+    const usable = ((list && list.devices) || []).filter((d) => d && !d.revoked);
+    const ownerAt = Date.parse(owner.created_at || "") || 0;
+    let pick = usable.filter((d) => {
+      const t = Date.parse(d.created_at || "") || 0;
+      return t > 0 && ownerAt > 0 && t <= ownerAt + 2000;
+    });
+    if (!pick.length && ms.members.length === 1 && usable.length === 1) pick = usable;
+    if (!pick.length) return { ok: true, migrated: false, reason: "no_candidate" };
+    pick.sort((a, b) => String(a.created_at || "").localeCompare(String(b.created_at || "")));
+    owner.device_ids = pick.map((d) => d.id);
+    writeJson(files.members, ms, 0o600);
+    log("[control] migrated owner.device_ids; count=" + owner.device_ids.length);
+    return { ok: true, migrated: true, count: owner.device_ids.length };
+  }
+
   /** 首次启动（没有 owner）时生成一次性绑定码；已有 owner 时清掉残留的 bootstrap.txt。 */
   function ensureBootstrap() {
     fs.mkdirSync(dataDir, { recursive: true });
     if (hasOwner()) {
+      try { migrateOwnerDeviceIds(); } catch (_) { /* 启动不因迁移失败而挂 */ }
       if (fs.existsSync(files.bootstrap)) {
         try { fs.unlinkSync(files.bootstrap); } catch (_) { /* ignore */ }
       }
@@ -366,6 +403,34 @@ function createControlServer(opts) {
     return { id: m.id, name: m.name, role: m.role, created_at: m.created_at || "" };
   }
 
+  /* 第 242 轮：手机只读代理 —— 用空间主人存在 github.json 的只读令牌，现场从 GitHub 私有仓合成会话。
+     服务端不落任何对话内容。 */
+  function readerForSpace(space, rec) {
+    const parts = String((space && space.repo) || "").split("/");
+    return githubRead.createGithubReader({
+      owner: parts[0] || "",
+      repo: parts[1] || "",
+      token: String((rec && rec.token) || ""),
+      branch: String((rec && rec.branch) || ""),
+      apiBase: githubApiBase,
+      fetchImpl: githubFetch,
+    });
+  }
+  function githubReadStatusCode(code) {
+    if (code === "github_rate_limited" || code === "github_unreachable") return 502;
+    if (code === "session_not_found") return 404;
+    if (code === "bad_session_id") return 400;
+    return 409; /* github_not_configured / github_token_invalid / github_forbidden / repo_not_found */
+  }
+  function readGithubRec(space) {
+    let rec = null;
+    try { rec = readJson(files.github, null); } catch (_) { rec = null; }
+    if (!rec || !rec.token) return null;
+    /* 空间改绑了别的仓库 → 旧授权不算数，要空间主人重新授权 */
+    if (rec.repo && space && space.repo && rec.repo !== space.repo) return null;
+    return rec;
+  }
+
   /* ---- 路由 ----------------------------------------------------------------- */
 
   async function handle(req, res) {
@@ -383,6 +448,23 @@ function createControlServer(opts) {
     if (p === "/healthz") {
       if (method !== "GET") return send(res, 405, { ok: false, error: "method_not_allowed" });
       return send(res, 200, { ok: true, service: SERVICE, version: VERSION, time: nowIso(), bootstrapped: isBootstrapped() });
+    }
+
+    /* 手机只读会话页（自包含 HTML；数据仍走下面需要登录的 JSON 接口）。 */
+    if (p === "/m" || p === "/m/") {
+      if (method !== "GET") return send(res, 405, { ok: false, error: "method_not_allowed" });
+      const html = mobilePage.renderMobilePage();
+      res.writeHead(200, {
+        "content-type": "text/html; charset=utf-8",
+        "cache-control": "no-store",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "referrer-policy": "no-referrer",
+        "content-security-policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'",
+        "content-length": Buffer.byteLength(html),
+      });
+      res.end(html);
+      return;
     }
 
     if (p === "/v1/public-info") {
@@ -529,9 +611,14 @@ function createControlServer(opts) {
       });
     }
 
+    /* 会话详情路径 /v1/space/conversations/<id>（id 只允许 layout.isSafeId，先解一层百分号编码）。 */
+    let convId = "";
+    if (p.indexOf("/v1/space/conversations/") === 0) {
+      try { convId = decodeURIComponent(p.slice("/v1/space/conversations/".length)); } catch (_) { convId = "\u0000bad"; }
+    }
     /* 已知的受保护路由；未知路径直接 404，不先要鉴权（免得把「路不存在」说成 401）。 */
-    const PROTECTED = ["/v1/config", "/v1/space/status", "/v1/space/revoke", "/v1/space/bind-repo", "/v1/space/invite"];
-    if (!PROTECTED.includes(p)) return send(res, 404, { ok: false, error: "not_found" });
+    const PROTECTED = ["/v1/config", "/v1/space/status", "/v1/space/revoke", "/v1/space/bind-repo", "/v1/space/invite", "/v1/space/github-token", "/v1/space/conversations"];
+    if (!PROTECTED.includes(p) && !convId) return send(res, 404, { ok: false, error: "not_found" });
 
     /* 以下都要登录（admin 或 device 均可，除非另注 admin_only）。 */
     const who = authOf(req);
@@ -667,6 +754,82 @@ function createControlServer(opts) {
       return send(res, 200, { ok: true, code, expires_at: expiresAt, ttl_sec: ttl, note: "一次性邀请码只显示这一次" });
     }
 
+    /* ---- 第 242 轮：手机只读代理（空间主人授权的 GitHub 只读令牌 + 现场合成会话） ---- */
+
+    if (p === "/v1/space/github-token") {
+      if (!isOwnerDevice(who)) return send(res, 403, { ok: false, error: "owner_only" });
+      if (who.role === "device" && !(who.device && who.device.scopes.includes("write"))) {
+        return send(res, 403, { ok: false, error: "scope_required", scope: "write" });
+      }
+      if (method === "GET") {
+        let rec = null;
+        try { rec = readJson(files.github, null); } catch (_) { rec = null; }
+        const space = readSpace();
+        const sameRepo = Boolean(rec && rec.repo && space && space.repo === rec.repo);
+        return send(res, 200, {
+          ok: true,
+          configured: Boolean(rec && rec.token && sameRepo),
+          repo: (rec && rec.repo) || null,
+          configured_at: (rec && rec.configured_at) || null,
+        });
+      }
+      if (method !== "POST") return send(res, 405, { ok: false, error: "method_not_allowed" });
+      let body;
+      try { body = JSON.parse((await readBody(req)) || "{}"); } catch (err) {
+        return send(res, err && err.message === "body_too_large" ? 413 : 400, { ok: false, error: err && err.message === "body_too_large" ? "body_too_large" : "bad_json" });
+      }
+      const token = String((body && body.token) || "").trim();
+      if (!token) return send(res, 400, { ok: false, error: "token_required" });
+      const space = readSpace();
+      if (!space || !space.repo) return send(res, 409, { ok: false, error: "repo_not_bound" });
+      let v;
+      try { v = await readerForSpace(space, { token }).verify(); } catch (_) { v = { ok: false, error: "github_unreachable" }; }
+      if (!v || !v.ok) {
+        const code = (v && v.error) || "github_unreachable";
+        return send(res, code === "github_unreachable" || code === "github_rate_limited" ? 502 : 400, { ok: false, error: code });
+      }
+      const rec = {
+        token,
+        repo: space.repo,
+        branch: v.default_branch || "",
+        configured_at: nowIso(),
+        configured_by: (who.device && who.device.id) || "admin",
+      };
+      writeJson(files.github, rec, 0o600);
+      log("[control] github reader configured; repo=" + space.repo);
+      /* 永不回显 token */
+      return send(res, 200, { ok: true, configured: true, repo: space.repo, private: v.private, configured_at: rec.configured_at });
+    }
+
+    if (p === "/v1/space/conversations" || convId) {
+      if (method !== "GET") return send(res, 405, { ok: false, error: "method_not_allowed" });
+      if (who.role === "device" && !(who.device && who.device.scopes.includes("read"))) {
+        return send(res, 403, { ok: false, error: "scope_required", scope: "read" });
+      }
+      const space = readSpace();
+      if (!space || !space.repo) return send(res, 409, { ok: false, error: "repo_not_bound" });
+      const rec = readGithubRec(space);
+      if (!rec) return send(res, 409, { ok: false, error: "github_not_configured" });
+      const reader = readerForSpace(space, rec);
+      if (convId) {
+        if (!layout.isSafeId(convId)) return send(res, 400, { ok: false, error: "bad_session_id" });
+        let out;
+        try { out = await reader.getConversation(convId); } catch (_) { out = { ok: false, error: "github_unreachable" }; }
+        if (!out || !out.ok) {
+          const code = (out && out.error) || "github_unreachable";
+          return send(res, githubReadStatusCode(code), { ok: false, error: code });
+        }
+        return send(res, 200, { ok: true, repo: space.repo, conversation: out.conversation });
+      }
+      let out;
+      try { out = await reader.listConversations(); } catch (_) { out = { ok: false, error: "github_unreachable" }; }
+      if (!out || !out.ok) {
+        const code = (out && out.error) || "github_unreachable";
+        return send(res, githubReadStatusCode(code), { ok: false, error: code });
+      }
+      return send(res, 200, { ok: true, repo: space.repo, conversations: out.conversations, read_at: nowIso() });
+    }
+
     if (p === "/v1/space/revoke") {
       if (method !== "POST") return send(res, 405, { ok: false, error: "method_not_allowed" });
       if (who.role !== "admin") return send(res, 403, { ok: false, error: "admin_only" });
@@ -698,6 +861,7 @@ function createControlServer(opts) {
     files,
     deviceStore,
     ensureBootstrap,
+    migrateOwnerDeviceIds,
     isBootstrapped,
     listen() {
       return new Promise((resolve, reject) => {
