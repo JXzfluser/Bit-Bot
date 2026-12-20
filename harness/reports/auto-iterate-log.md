@@ -8591,3 +8591,10 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 3. **P2 GitHub 同步与引导（下一轮主线）**：`hosts/shared/space_sync_client.js`（git CLI + `mergeEvents` + `scanForSecrets` 写前拦 + 快照）+ `space.sync.connect`（`/user` → `/repos` → 读回 `space.json` → `bind-repo`）+ 桌面首启向导第 1 步「连接 GitHub 数据仓库」+ 设置 → 数据仓库 + 同步状态条（改 UI 前先重读 `harness/skills/botark-design/SKILL.md`）。数据仓 `JXzfluser/bitbot-space` 已初始化可作首个目标仓。待拍板：v1 用 fine-grained PAT（仅该仓 Contents 读写、90 天）还是 GitHub App。
 4. **容量观察**：服务器 2 GiB 内存 available ≈ 270 MB、根分区 89%，建议下一轮顺手加一条只读体检（或文档记录阈值）。
 5. 原 backlog 未动：需求台 #57 长期 loading、聊天首屏残留 pending turn、切片 B2/C、模型 Phase 1 续、A25 Phase 1、驾驶舱 Phase 1b、内联 `<svg>` 迁 `__arkIcon`、三语化、「＋」菜单键盘导航、AH-05 既有红、`prove_gp96_progress` 缺密钥红。
+
+### 附：运维清理（2026-12-20，用户授权"磁盘和内存都可以清理"）
+- 清理前：`df -h /` 89%（4.2G 空闲）、`free -m` available 263 MB、journal 1.4G、swap 2348 MB 已用。
+- 已做（服务器）：`journalctl --vacuum-size=200M`（-1.2G）；`dnf clean all`（-251M）；删 `/root/.npm/_cacache`+`_npx`（-1.65G）、`/root/.cache/{pip,go-build,uv,selenium,matplotlib,prisma}`（-约 0.9G）；删无引用、无进程使用的 nvm `v24.14.0`（-3.3G，default 仍 `v24.21.0`）；`pnpm store prune`（0 删除，均被项目引用）；`drop_caches` 1。
+- 清理后：`df -h /` **70%（12G 空闲，+7.8G）**；`free -m` available **364 MB**（free 270 MB）；journal 192M；swap 2474 MB 已用（3G 总）。`bitbot-control`、`cloudflared` 仍 active，`https://api.ai-bot.cc/healthz` 200。
+- 未动（有意保留）：`/root/.cache/ms-playwright` 1.2G（被 `/root/.copaw` Python playwright 引用）、`pnpm/store` 1.4G（被项目引用）、`/tmp/swapfile`+`/swap2`（在用 swap）、/boot 旧内核（当前运行的是 19.1）、hermes/paperclip/akx 数据与 node_modules、/var/lib/{pgsql-17,mongo}。
+- 内存占用 TOP（PSS）：omniroute ≈ 238 MB、streamlit ≈ 209 MB、hermes dashboard ≈ 169 MB、opencode serve ≈ 166 MB、postgres 多进程合计 ≈ 200 MB；如需再腾内存需停用长期运行的服务（未擅自停）。
