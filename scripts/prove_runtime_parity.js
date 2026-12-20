@@ -149,6 +149,9 @@ const BINDINGS = {
   "wx.attest": "wechat.pipeline.attest",
   "wx.metrics": "wechat.pipeline.metrics",
   "wx.link": "wechat.pipeline.link",
+  /* wx.run 是 Electron 主进程的公众号/洞察动作门面（new/draft/plan/retro/topicAdd/hotTopic…），
+     落库的选题动作对齐 wechat.topics.add；其余动作走 wechat.pipeline.*。 */
+  "wx.run": "wechat.topics.add",
   llmUpsertProvider: "llm.upsertProvider",
   llmSaveSampling: "llm.saveSampling",
   llmTest: "llm.test",

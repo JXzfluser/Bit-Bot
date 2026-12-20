@@ -242,6 +242,7 @@
     if (!d || !Array.isArray(d.entries) || !d.entries.length) return null;
     return {
       items: d.entries.slice(0, 6).map((it) => ({
+        id: it.id,
         word: String(it.title || ""),
         heat: T("wbHotHeat", { n: it.heat }),
         signal: T("wbHotSources", { n: it.participants }) + " · " + T(HOT_TREND_KEYS[it.trend] || "wbHotTrendFlat"),
@@ -420,6 +421,18 @@
     render();
   }
 
+  /** 把一条热榜热点加进选题池（第 262 轮）；结果写进热点卡结果行，只入池不立稿。 */
+  async function addHotTopic(id) {
+    if (!id || !window.bitbot || !window.bitbot.wx || typeof window.bitbot.wx.run !== "function") return;
+    state.hotMsg = null;
+    let r = null;
+    try { r = await window.bitbot.wx.run({ action: "hotTopic", hot_id: String(id) }); } catch (_) { r = null; }
+    if (r && r.ok && r.added) state.hotMsg = { key: "wbHotAdded", bad: false };
+    else if (r && r.ok && r.reason === "dup") state.hotMsg = { key: "wbHotAddDup", bad: false };
+    else state.hotMsg = { key: "wbHotAddFail", bad: true };
+    render();
+  }
+
   /** 热点卡的抓取条：一个 ghost 胶囊（复用 cp-quick-chip）+ 一行结果人话；不伪造读数。 */
   function renderHotBar(card) {
     const bar = el("div", "cp-quick-chips cp-hot-bar");
@@ -451,6 +464,12 @@
       row.appendChild(el("span", "cp-heat-word", String(it.word || "")));
       if (it.heat) row.appendChild(el("span", "cp-tag", String(it.heat)));
       if (it.signal) row.appendChild(el("span", "cp-heat-signal", String(it.signal)));
+      /* 第 262 轮：热点条目可一句话收进选题池；手动 heat 卡没有 id，不出现这个钮。 */
+      if (it.id) {
+        const add = iconButton("plus", 13, T("wbHotAddTopic"), "cp-icon-btn-sm");
+        add.addEventListener("click", () => addHotTopic(String(it.id)));
+        row.appendChild(add);
+      }
       body.appendChild(row);
     }
   }

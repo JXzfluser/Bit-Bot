@@ -216,6 +216,8 @@ const CHANNEL_TO_METHOD = {
   "bitbot:wx:attest": "wechat.pipeline.attest",
   "bitbot:wx:metrics": "wechat.pipeline.metrics",
   "bitbot:wx:link": "wechat.pipeline.link",
+  /* wx.run 是主进程公众号/洞察动作门面；选题入池动作对齐 wechat.topics.add（第 262 轮）。 */
+  "bitbot:wx:run": "wechat.topics.add",
   "bitbot:daemon:ensure": "daemon.ensure",
   "bitbot:file:readText": "file.readText",
   "bitbot:webfetch": "webfetch",

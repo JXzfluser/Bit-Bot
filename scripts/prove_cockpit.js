@@ -379,6 +379,7 @@ const WB_KEYS = [
   "wbDisclaimer", "wbSrcOk", "wbSrcWarn", "wbSrcFail", "wbStepDone", "wbStepNow", "wbStepTodo",
   "wbSrcManual", "wbSrcStudio", "wbSrcHot", "wbSrcRegistry", "wbSrcDetail", "wbSourceDetail", "wbDetailEmpty", "wbRegistryEmpty",
   "wbHotEmpty", "wbHotHeat", "wbHotSources", "wbHotTrendNew", "wbHotTrendUp", "wbHotTrendDown", "wbHotTrendFlat",
+  "wbHotAddTopic", "wbHotAdded", "wbHotAddDup", "wbHotAddFail",
   "wbStudioDecidePill", "wbStudioTileDraftBox", "wbStudioTileReady", "wbStudioTilePublished", "wbStudioTileReads",
   "wbStudioTilePool", "wbStudioFunnel",
   "wbTrackStatus", "wbStActive", "wbStWatching", "wbStDecided", "wbStPaused",

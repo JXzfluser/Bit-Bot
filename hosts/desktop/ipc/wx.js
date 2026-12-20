@@ -252,6 +252,11 @@ ipcMain.handle("bitbot:wx:run", async (_e, payload) => {
       if (!String(p.title || "").trim()) return { ok: false, error: "标题不能为空" };
       return { ok: true, topic: pipe.addTopic({ title: String(p.title).trim(), kind: p.kind || "", evidence: p.evidence || "", heat: Number(p.heat) || 0 }) };
     }
+    /* 第 262 轮：热榜里的一条热点 → 选题池（幂等、不立稿）；走 insight.addHotTopic 与 planNext 同一套去重。 */
+    if (action === "hotTopic") {
+      const insight = createWechatInsight({ dataRoot: DATA_ROOT, mp: wxMpClient() });
+      return insight.addHotTopic({ id: p.hot_id || p.hotId || p.id || p.title || "" });
+    }
     if (action === "importPlan") {
       const planFile = p.plan || path.join(REPO_ROOT || "", "docs/wechat-content/2026-12-content-plan.md");
       if (!fs.existsSync(planFile)) return { ok: false, error: "找不到排期文件：" + planFile };

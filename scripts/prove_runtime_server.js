@@ -1029,6 +1029,8 @@ async function main() {
       /* 第 214 轮：模型池优先规则落盘 routing.json（add/remove/move/reset）。 */
       "llm.router",
       "cockpit.save",
+      /* 第 261 轮：热点采集只由点按钮触发，写 events.json；262 轮补登进写方法白名单。 */
+      "cockpit.hotCollect",
       /* 需求通道第 58 轮：对话里的需求卡要能真的建单。只放这一个写方法，
          读侧 issue.get / issue.list 仍是只读，不在这里开口子。 */
       "issue.open",

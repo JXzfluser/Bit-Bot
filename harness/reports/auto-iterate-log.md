@@ -9934,3 +9934,57 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 2. 263 轮：内容视图「今日 AI 热点摘要」确定性摘要卡。
 3. 用户侧：`node scripts/hot.js add --name <源名> --url <RSS/JSON 地址>` 配 1–2 个 AI 资讯源，再点卡片「抓取热点」看真热榜（这一步需要用户给源，产品不预置第三方源）。
 4. 保留：信号 `wechat_signals` 接进 `planNext`、今天屏复盘卡、安装版真机复验、未 push 提交、GitHub Releases 更新包、隧道保活、对话一句话建单。
+
+## 2026-12-20 第 262 轮：热榜条目 → 选题池（source:"hot"）
+
+- 上一轮完成情况：第 261 轮已提交 `d4cd8ef0`（`hot_collect.js` 采集适配 + `hot.js` CLI + `bitbot:cockpit:hotCollect` + `prove_hot_collect` 64/0）；本轮开工前 Mac 曾离线一轮，insight 模块半程改动落盘待续。
+- 当前最大阻塞：仍无安装版真机复验（旧包 + 无调试口）；用户本机还没配热点源，卡片仍是诚实空态，入池按钮要等有热榜数据才看得见。
+- 本轮目标：把成形热点折进选题回路——`planNext` 增 `source:"hot"` 候选（带 evidence/why/heat/hot 快照），单条 `addHotTopic` 幂等入池不立稿，AI 热点卡每条可「加入选题池」。
+
+### 一、盘点（改前）
+
+| 项 | 现状 | 处理 |
+| --- | --- | --- |
+| 热点 → 选题回路 | 260/261 只把热榜读到卡片；`planNext` 候选只有 orphan / retro / gap，热点没有进选题池的入口 | `wechat_insight` 增 `hotRanked / hotToCandidate / hotCandidates / addHotTopic`；候选顺序 orphan → retro → hot → gap |
+| 写回契约 | 259 轮 retro 候选写回 `topics.json` 带 evidence/why/plan_at；热点缺 `heat`/`hot` 快照 | persist 写回时热点候选多带 `heat`（展示热度）与 `hot`（事件快照），供选题分「外部热度」+1 与回查 |
+| 卡片动作 | AI 热点卡只读展示；没有把某条热点收进选题池的动作 | 行尾复用 `.cp-icon-btn-sm` 幽灵钮（plus），调 `wx.run({action:"hotTopic"})`；结果写结果行，三语 4 键 |
+| 既有资产 | `hot_events.rankHot` 成形门槛、`hot` 源四态、261 采集写盘均稳定 | 不改 260/261 逻辑；只在洞察层读同一份 `events.json` |
+
+### 二、评审（产品经理视角）
+
+候选：① **热榜条目进选题池（262 切片）**（用户价值：热点不只是看一眼，能进选题池被排期，内容闭环才闭合；证据强：`aihot-fusion.md` §4 切片表明确 262、`planNext` 现无 hot 候选、261 已产出 events.json；实现成本低：复用 `rankHot` 与既有 persist 去重，纯模块 + 薄接线；风险低：只入池不立稿、标题归一化幂等、不联网；可验证性高：独立夹具 dataRoot 跑 planNext/addHotTopic 五态）。② 日报摘要卡（263，依赖本轮数据落池后再做）。③ 信号 `wechat_signals` 接进 planNext（另一条线，非本轮焦点）。选 ①。
+
+**验收标准**：`planNext` 出的 hot 候选带 `hot_id/title/kind(空)/evidence/why/heat/hot`，`kind` 留空不替人归类；单来源信号不进候选；`persist:true` 写回 `topics.json` 的热点题带 `source:"hot"`、`heat`、`hot.id`、`evidence`、`plan_at`，第二次写回幂等不新增；`addHotTopic` 命中 → `added:true`；重复标题 → `added:false reason:"dup"`；热榜找不到 → `ok:false code:"not_found"`；缺参 → `code:"missing"`；不自动立稿（articles 目录不新增）；IPC `hotTopic`、CLI `hotadd`、卡片按钮接线齐；三语 4 键齐全、en 无中文；不增大 `runtime_server.js`/`app_main.js`/`host_ffi.js`，不新增同步 IPC。
+
+### 三、施工
+
+- `hosts/shared/wechat_insight.js`：require `./hot_events`；`HOT_EVENTS = <dataRoot>/wechat-mp/hot/events.json`；`hotRanked(nowMs, limit)` 读 events 文件（缺/坏文件返空榜，不编数据）→ `rankHot`；`hotToCandidate(e)` 折候选（题面=标题、`kind:""`、evidence=来源链接或 `events.json#id`、heat=展示热度、hot 快照含来源名/来源数/趋势/徽章/最近报道时间，why 三条：热度与来源、趋势与徽章、「热点信号不是结论，先核对原文」）；`hotCandidates()` 前 5；`addHotTopic({id|title})` 按 id 精确→归一化标题匹配，池内/已立稿同标题幂等返 dup，不立稿；`planNext` 在 retro 之后、gap 之前插 hot 候选；persist 写回带 `heat`/`hot`；导出 `hotRanked/addHotTopic` 与 `paths.HOT_EVENTS`。
+- 接线：`hosts/desktop/ipc/wx.js` `bitbot:wx:run` 新增 `hotTopic` action（`createWechatInsight(...).addHotTopic({id})`，与 `plan/retro` 同一通道）；`scripts/wx.js` 新增 `hotadd` 子命令（`--id` 优先，`--title` 按标题匹配，`--json` 回原始形状）；`preload.js` 桥表补 `bitbot:wx:run → wechat.topics.add` 账本条目；`scripts/prove_runtime_parity.js` BINDINGS 登记 `wx.run`。
+- 驾驶舱 UI（按 botark-design skill）：`features/cockpit.js` `hotModel` item 带 `id`；`renderHeat` 对有 id 的热点条目加 `iconButton("plus",13,T("wbHotAddTopic"),"cp-icon-btn-sm")`，点击 `addHotTopic(id)`；`addHotTopic` 走 `window.bitbot.wx.run({action:"hotTopic",hot_id})`，成功/重复/失败分别写 `state.hotMsg`；复用既有 `.cp-icon-btn-sm` 与结果行，**零新增 CSS**；`i18n_dict.js` 三语 4 键（`wbHotAddTopic / wbHotAdded / wbHotAddDup / wbHotAddFail`）；`index.html` bump `features/index.js?v=20261230b`（`cockpit.css` 未改、版本留 `20261230a`），同步 `prove_llm_gateway` G-15、`prove_space_sync_ui` SU-11、`prove_hot_collect` HC-12 版本断言。
+- 门禁：`scripts/prove_hot_topics.js`（新，HT-01～HT-04）+ `scripts/gate.js` 登记 `prove_hot_topics`。
+- 收尾修的三处既有门禁债（全量 `gate --all` 暴露，按规范当场修，不往上叠基线）：① `pack-box.sh` 打包清单补 `hot_events.js`（`wechat_insight` 新依赖，B1a 死簇清零，25/25）；② `prove_runtime_server.js` 写方法白名单补登 `cockpit.hotCollect`（261 轮漏登，runtime 295/0）；③ `runtime_doctor.js` 内核探测先认 `MOON_BIN` 再退 PATH（非交互 shell 没带 `~/.moon/bin` 时 doctor 误报「找不到 moon」）；④ `prove_wx_card_spec.js` V9 去掉对 `data/` 真实稿件的依赖，改内联夹具正文（data 会被重置，门禁不能挂 dev 数据；32/32）。
+- 施工中修的问题（按项目规范，不改口径只修实现/门禁）：① 门禁三语断言误写成 `!missing`/`!cjk`，空数组在 JS 为真值导致恒红 → 改 `length === 0`；② 候选快照 `hot.participants` 是来源数（number）而非数组，门禁断言误按数组 → 改 `Number(...) >= 2`；③ addHotTopic 直接命中用例与 HT-02 persist 落池撞题 → 拆第二个独立夹具 dataRoot 跑 added:true/dup 路径；④ parity 归属检查要求 BINDINGS 方法值进 preload 岔路口表 → 补 `bitbot:wx:run` 账本条目。
+- 边界：不内嵌 AIHOT 引擎；不自动联网；不默认绑第三方热点服务；`runtime_server.js`/`app_main.js`/`host_ffi.js` 零改动；未新增同步 IPC。
+
+### 四、验证结果
+
+| 检查 | 结果 |
+| --- | --- |
+| `node scripts/prove_hot_topics.js` | PASS=15 FAIL=0（HT-01～HT-04） |
+| `node scripts/prove_wx_insight.js` | PASS=22 FAIL=0（G/F 段未受影响） |
+| `node scripts/prove_hot_collect.js` | PASS=64 FAIL=0 |
+| `node scripts/prove_hot_events.js` | PASS=69 FAIL=0 |
+| `node scripts/prove_cockpit.js` | PASS=134 FAIL=0（WB_KEYS 补 4 键） |
+| `node scripts/prove_runtime_parity.js` | PASS=15 FAIL=0（`wx.run` 已入桥表与绑定表） |
+| `node scripts/prove_gate_ratchet.js` | GR1–GR3 OK（285 条 prove_* 全有归属） |
+| `node scripts/prove_llm_gateway.js` / `prove_space_sync_ui.js` / `prove_view_coord.js` | 235/0 · 91/0 · 98/0 |
+| `node scripts/prove_tracked_tree.js` | 7/7 通过 |
+| `node scripts/gate.js --all` | OK 93/93（含 `prove_box_pack_list` 25/25、`prove_runtime_server` 295/0、`prove_wx_card_spec` 32/32、`prove_hot_topics` 15/0） |
+| `node harness/skills/botark-design/scripts/verify_ui.js` | PASS 4/4（audit_style 20 文件 0 违规；AH-05 仅既有红，本轮未动巨型文件） |
+| 真机复验 | 未做（旧安装版 + 无调试口）；以夹具 / 静态契约门禁替代，已如实记录 |
+
+### 五、未完成 / 下一步
+
+1. 263 轮：内容视图「今日 AI 热点摘要」确定性摘要卡（不调模型，有数据才出、无数据不占位）。
+2. 用户侧：`node scripts/hot.js add --name <源名> --url <RSS/JSON 地址>` 配 1–2 个 AI 资讯源，点卡片「抓取热点」后逐条「加入选题池」看真回路（需要用户给源，产品不预置第三方源）。
+3. 保留：信号 `wechat_signals` 接进 `planNext`、今天屏复盘卡、安装版真机复验、未 push 提交、GitHub Releases 更新包、隧道保活、对话一句话建单。

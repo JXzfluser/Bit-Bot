@@ -72,6 +72,8 @@ const GATES = {
   prove_hot_events: "prove_hot_events.js",
   /* 第 261 轮：热点采集适配（sources.json → RSS/JSON 源 → events.json）+ 卡片抓取条 + IPC/CLI。 */
   prove_hot_collect: "prove_hot_collect.js",
+  /* 第 262 轮：热榜条目 → 选题池（source:"hot"）：insight 候选/写回/幂等 + IPC/CLI/卡片按钮接线。 */
+  prove_hot_topics: "prove_hot_topics.js",
   prove_view_coord: "prove_view_coord.js",
   prove_llm_local_sources: "prove_llm_local_sources.js",
   /* 第 227 轮：标准协议出口（127.0.0.1 回环 OpenAI 兼容网关）+ 多账号会话保持；

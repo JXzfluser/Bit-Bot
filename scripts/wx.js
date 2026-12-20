@@ -374,6 +374,16 @@ async function main() {
     return;
   }
 
+  if (cmd === "hotadd") {
+    /* 第 262 轮：把热榜一条热点加进选题池；--id 优先，其次 --title 按标题在热榜里匹配。 */
+    const r = insight.addHotTopic({ id: a.id || a.hot || a.title || "" });
+    if (a.json) { say(r); return; }
+    if (!r.ok) return fail(r.error || "热点没入池", r.code);
+    if (!r.added) { process.stdout.write("选题池里已有这一条：" + (r.title || "") + "\n"); return; }
+    process.stdout.write("已加入选题池：" + r.topic.title + "（" + r.topic.id + "）\n");
+    return;
+  }
+
   if (cmd === "draft-delete") {
     const mid = a.media || a["media-id"] || a.media_id || "";
     if (!mid) return fail("缺 --media <media_id>");

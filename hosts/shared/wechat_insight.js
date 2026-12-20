@@ -16,6 +16,7 @@
 const fs = require("fs");
 const path = require("path");
 const { inspectArticle } = require("./wechat_readiness");
+const hotEventsMod = require("./hot_events");
 
 function readJson(file, fallback) {
   try {
@@ -70,6 +71,8 @@ function createWechatInsight(opts) {
   const ARTICLES = path.join(ROOT, "articles");
   const HISTORY = path.join(ROOT, "history.json");
   const TOPICS = path.join(ROOT, "topics.json");
+  /* 热点事件文件（第 260 轮 hot 源读的同一份；第 261 轮 hot_collect 写） */
+  const HOT_EVENTS = path.join(ROOT, "hot", "events.json");
   const mp = o.mp || null;
 
   /* ---------- 1. 历史：后台发布列表 + 30 天阅读 ---------- */
@@ -617,6 +620,110 @@ function createWechatInsight(opts) {
     };
   }
 
+  /* ---------- 3b. 热点候选（第 262 轮）：热榜条目 → 选题候选 / 进池 ---------- */
+
+  const HOT_TREND_ZH = { new: "新进榜", up: "上升", down: "回落", flat: "平稳" };
+
+  /**
+   * 读 events.json（与 hot 源同一份），按给定时刻出热榜前 limit 条。
+   * 缺文件 / 坏文件 → 空榜（不编数据）；只认 48h 窗口内成形的事件（≥2 独立来源且 ≥1 编辑来源）。
+   */
+  function hotRanked(nowMs, limit) {
+    let parsed = null;
+    try {
+      if (fs.existsSync(HOT_EVENTS)) parsed = JSON.parse(fs.readFileSync(HOT_EVENTS, "utf8"));
+    } catch (_) { parsed = null; }
+    const list = Array.isArray(parsed) ? parsed : (parsed && Array.isArray(parsed.events) ? parsed.events : []);
+    const at = Number.isFinite(Number(nowMs)) ? Number(nowMs) : Date.now();
+    const r = hotEventsMod.rankHot(list, at, { limit: limit == null ? 5 : Number(limit) || 5 });
+    return { entries: r.entries, at: new Date(at).toISOString(), total: list.length };
+  }
+
+  /**
+   * 热点条目 → 选题候选：题面 = 事件标题；kind 留空（类型由人拍板，不替人归类）；
+   * evidence 指回来源链接（没有链接时指回 events.json#事件 id）；heat 记热榜展示热度；
+   * hot 字段留一份快照（来源名 / 来源数 / 趋势 / 徽章 / 最近报道时间），下游可回查。
+   */
+  function hotToCandidate(e) {
+    const names = Array.isArray(e.source_names) ? e.source_names.slice(0, 4) : [];
+    const trendZh = HOT_TREND_ZH[e.trend] || String(e.trend || "");
+    const badges = Array.isArray(e.badges) && e.badges.length ? " · 徽章 " + e.badges.join("/") : "";
+    const latest = String(e.latest_at || "").replace("T", " ").slice(0, 16);
+    return {
+      source: "hot",
+      hot_id: e.id,
+      title: String(e.title || "").trim(),
+      kind: "",
+      form: "arch",
+      heat: Number(e.heat) || 0,
+      hot: {
+        id: e.id,
+        heat: e.heat,
+        heat_raw: e.heat_raw,
+        participants: e.participants,
+        editorial: e.editorial,
+        trend: e.trend,
+        badges: Array.isArray(e.badges) ? e.badges : [],
+        latest_at: e.latest_at,
+        sources: names,
+        url: e.url || "",
+      },
+      why: [
+        "热点：热度 " + e.heat + "，" + e.participants + " 个独立来源报道" + (names.length ? "（" + names.join("、") + "）" : ""),
+        "趋势 " + trendZh + "（对比 6 小时前）" + badges + (latest ? "；最近报道 " + latest + " UTC" : ""),
+        "这是热点信号不是结论：动笔前先点开来源核对原文",
+      ],
+      evidence: [e.url ? String(e.url) : "data/wechat-mp/hot/events.json#" + e.id],
+    };
+  }
+
+  /** 当前热榜前 5 条 → 候选列表（planNext 用）。 */
+  function hotCandidates() {
+    return hotRanked(Date.now(), 5).entries.map(hotToCandidate);
+  }
+
+  /**
+   * 热榜里的一条热点 → 选题池（单条动作，第 262 轮）。
+   * 幂等：池里（或已立稿）已有同归一化标题 → {ok:true, added:false, reason:"dup"}；
+   * 热榜里找不到 → {ok:false, code:"not_found"}；只加进选题池，不立稿、不改状态。
+   */
+  function addHotTopic(args) {
+    const a = args || {};
+    const key = String(a.id || a.hot_id || a.title || "").trim();
+    if (!key) return { ok: false, code: "missing", error: "缺热点 id 或标题" };
+    const ranked = hotRanked(Date.now(), 20);
+    let hit = ranked.entries.find((e) => e.id === key);
+    if (!hit) hit = ranked.entries.find((e) => normalizeTitle(e.title) === normalizeTitle(key));
+    if (!hit) return { ok: false, code: "not_found", error: "热榜里没有这条热点（可能已滑出 48 小时窗口或还没成形）" };
+    const cand = hotToCandidate(hit);
+    if (!cand.title) return { ok: false, code: "not_found", error: "这条热点没有标题，没法入池" };
+    const listNow = readJson(TOPICS, []);
+    const poolNow = Array.isArray(listNow) ? listNow : listNow.topics || [];
+    const existingTitles = new Set();
+    for (const t of poolNow) if (t && t.title) existingTitles.add(normalizeTitle(t.title));
+    for (const ar of scanArticles()) existingTitles.add(normalizeTitle(ar.title));
+    if (existingTitles.has(normalizeTitle(cand.title))) {
+      return { ok: true, added: false, reason: "dup", title: cand.title };
+    }
+    const nowIso = new Date().toISOString();
+    const topic = {
+      id: "t" + Date.now().toString(36) + "h",
+      at: nowIso,
+      title: cand.title,
+      kind: cand.kind,
+      form: cand.form,
+      source: "hot",
+      evidence: cand.evidence,
+      why: cand.why,
+      heat: cand.heat,
+      hot: cand.hot,
+      plan_at: nowIso,
+    };
+    poolNow.push(topic);
+    writeJson(TOPICS, poolNow);
+    return { ok: true, added: true, topic };
+  }
+
   /* ---------- 4. 计划：下一篇做什么、什么形态、依据 ---------- */
 
   function planNext(args) {
@@ -688,8 +795,11 @@ function createWechatInsight(opts) {
       });
     }
 
-    /* 复盘回流候选排在池内题之后、缺口题之前。 */
+    /* 复盘回流候选排在池内题之后、热点候选之前；热点候选（第 262 轮）再由缺口题兜底。 */
     for (const r of retroCandidates) push(r);
+
+    /* 热点候选（第 262 轮）：热榜里的成形事件；标题归一化去重，已存在的不重复入池。 */
+    for (const h of hotCandidates()) push(h);
 
     /* 池子空了也不能编题：给出「缺口题」——每一类都指回一个真实缺口。 */
     const gaps = [];
@@ -768,6 +878,9 @@ function createWechatInsight(opts) {
           why: Array.isArray(item.why) ? item.why : [],
           plan_at: new Date().toISOString(),
         };
+        /* 热点候选多带两份可回查字段（第 262 轮）：热榜展示热度（选题分 +1 的依据）与事件快照。 */
+        if (Number(item.heat) > 0) topic.heat = Number(item.heat);
+        if (item.hot && typeof item.hot === "object") topic.hot = item.hot;
         poolNow.push(topic);
         persisted.push({ id: topic.id, title: topic.title, source: topic.source });
       }
@@ -811,7 +924,7 @@ function createWechatInsight(opts) {
     return L.join("\n");
   }
 
-  return { syncHistory, syncOrImport, importHistory, readHistory, scanArticles, computeInsight, planNext, formatInsight, paths: { HISTORY, TOPICS, ARTICLES } };
+  return { syncHistory, syncOrImport, importHistory, readHistory, scanArticles, computeInsight, planNext, hotRanked, addHotTopic, formatInsight, paths: { HISTORY, TOPICS, ARTICLES, HOT_EVENTS } };
 }
 
 module.exports = { createWechatInsight };

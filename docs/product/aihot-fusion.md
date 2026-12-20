@@ -99,15 +99,28 @@ AIHOT 是一套需要 Node 24 + Fastify + PostgreSQL + pg-boss + Docker Compose 
 
 ---
 
+### 2.6 事件 → 选题池（第 262 轮）：热榜条目一键入池
+
+| 模块 / 入口 | 做什么 |
+| --- | --- |
+| `hosts/shared/wechat_insight.js` | `hotRanked(nowMs, limit)` 读 `<dataRoot>/wechat-mp/hot/events.json`，复用 `hot_events.rankHot` 出成形热榜；`hotToCandidate(e)` 折选题候选：题面=事件标题、`kind` 留空（类型由人拍板，不替人归类）、`evidence` 指回来源链接（无链接指回 `events.json#事件 id`）、`heat` 记展示热度、`hot` 留快照（来源名 / 来源数 / 趋势 / 徽章 / 最近报道时间）；`hotCandidates()` 取前 5 |
+| `planNext` 候选顺序 | 池内 orphan → 复盘回流 retro → **热点 hot** → 缺口题 gap；`persist:true` 写回 `topics.json` 时热点候选带 `heat` / `hot` 快照，标题归一化去重、幂等 |
+| `addHotTopic({id|title})` | 单条入池：先按 id 精确、再按归一化标题在热榜匹配；池内（或已立稿）已有同标题 → `{ok:true, added:false, reason:"dup"}`；热榜找不到 → `{ok:false, code:"not_found"}`；缺参 → `code:"missing"`；只入池不立稿、不改状态 |
+| IPC / CLI | `bitbot:wx:run` 新增 `hotTopic` action（`ipc/wx.js`，与 `plan/retro` 同一通道）；CLI `wx.js hotadd --id <event-id>`（`--title` 按标题匹配）；preload 桥表补 `bitbot:wx:run → wechat.topics.add` 账本条目；`prove_runtime_parity` BINDINGS 同步登记 |
+| 卡片按钮 | AI 热点卡每条热榜条目行尾一枚 28px 幽灵图标钮（`plus`，复用 `.cp-icon-btn-sm`，无新增 CSS）；点一下走 `wx.run({action:"hotTopic"})`；结果写进热点卡结果行（已加入 / 池里已有 / 没加上稍后再试）；手动 heat 卡没有事件 id，不出现这个钮；文案三语 4 键（`wbHotAddTopic / wbHotAdded / wbHotAddDup / wbHotAddFail`） |
+
+---
+
 ## 3. 验证
 
 | 检查 | 结果 |
 | --- | --- |
 | `node scripts/prove_hot_events.js`（第 260 轮门禁） | PASS=69 FAIL=0（H-01～H-12：归一化 / 公式 / 去重 / 门槛 / 展示热度 / 趋势三态 / 徽章三态 / 排序并列 / 四态数据源 / 种子与升级 / 客户端与三语契约 / 纯模块） |
 | `node scripts/prove_hot_collect.js`（第 261 轮新门禁，已登记 `gate.js`） | PASS=64 FAIL=0（HC-01～HC-12：归一化键 / 读源 / 增删幂等 / 五种载荷解析 / 确定性归并 / 合并窗口 / 主流程写盘并与 hot 源对上 / 部分失败与全部失败不覆盖 / 干跑幂等坏文件重建 / 预聚簇 / 本地 HTTP + CLI 端到端 / 接线与三语契约） |
+| `node scripts/prove_hot_topics.js`（第 262 轮新门禁，已登记 `gate.js`） | PASS=15 FAIL=0（HT-01～HT-04：planNext hot 候选字段齐全且 kind 留空、单来源不进候选、persist 写回带 heat/hot 快照且幂等不立稿、addHotTopic 命中/重复/未知/缺参/未成形五态、IPC/CLI/卡片接线与三语契约） |
 | `node scripts/prove_cockpit.js` | PASS=134 FAIL=0 |
 | `node scripts/prove_runtime_parity.js` | PASS=15 FAIL=0（新 IPC 通道已入桥表与绑定表） |
-| `node scripts/prove_gate_ratchet.js` | GR1–GR3 OK（284 条 prove_* 全有归属） |
+| `node scripts/prove_gate_ratchet.js` | GR1–GR3 OK（285 条 prove_* 全有归属） |
 | `node harness/skills/botark-design/scripts/verify_ui.js` | PASS 4/4（audit_style 20 文件 0 违规；AH-05 仅既有红；两轮均未动 `runtime_server.js`/`app_main.js`/`host_ffi.js`） |
 
 ---
@@ -117,7 +130,7 @@ AIHOT 是一套需要 Node 24 + Fastify + PostgreSQL + pg-boss + Docker Compose 
 | 轮次 | 目标 | 产物 | 验收 |
 | --- | --- | --- | --- |
 | ~~261~~（已做） | 热点采集适配：把「一个热点源」落到 `events.json` | `hosts/shared/hot_collect.js` + `scripts/hot.js` + `bitbot:cockpit:hotCollect` / `cockpit.hotCollect` + 卡片抓取条 | 见 §2.5；`prove_hot_collect` 64/0 |
-| 262 | 事件 → 选题：热榜条目一键进选题池 | `wechat_insight.planNext` 增 `source:"hot"` 候选（带 `evidence` 指向热榜条目与来源数）；AI 热点卡每条可「加入选题池」 | 写回 `topics.json` 幂等；不自动立稿 |
+| ~~262~~（已做） | 事件 → 选题：热榜条目一键进选题池 | `wechat_insight` 增 `source:"hot"` 候选 + `addHotTopic`；IPC `hotTopic` / CLI `hotadd`；热点卡行尾「加入选题池」 | 写回 `topics.json` 幂等；不自动立稿；`prove_hot_topics` 15/0 |
 | 263 | 日报摘要卡：内容视图出「今日 AI 热点摘要」 | `text` 卡或 `heat` 卡 + 确定性摘要句（不调模型） | 有数据才出；无数据不占位 |
 
 ---
