@@ -958,3 +958,133 @@
   color: var(--ark-ink);
   font-size: 12px;
 }
+
+/* ---- 第 228 轮：个人实验模式（会话凭据导入，默认关闭） ------------------ */
+.mc-exp-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.mc-exp-warn {
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--ark-warn) 40%, transparent);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--ark-warn) 12%, transparent);
+  color: var(--ark-ink);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.mc-exp-hint {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--ark-ink-2);
+}
+
+.mc-exp-acts {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.mc-exp-form {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--ark-hairline);
+  border-radius: 14px;
+  background: var(--ark-surface);
+}
+
+.mc-exp-form-title {
+  grid-column: 1 / -1;
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--ark-ink);
+}
+
+.mc-exp-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.mc-exp-field.is-wide {
+  grid-column: 1 / -1;
+}
+
+.mc-exp-label {
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--ark-ink-2);
+}
+
+.mc-exp-input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--ark-hairline-strong);
+  border-radius: 8px;
+  background: var(--ark-main);
+  color: var(--ark-ink);
+  font-size: 12px;
+}
+
+.mc-exp-form-acts {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.mc-exp-imports {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mc-exp-import {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--ark-hairline);
+  border-radius: 14px;
+  background: var(--ark-surface);
+  box-shadow: var(--ark-shadow-card);
+}
+
+.mc-exp-import-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.mc-exp-import-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ark-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mc-exp-import-meta {
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--ark-ink-3);
+  overflow-wrap: anywhere;
+}
+
+.mc-exp-note {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--ark-ink-2);
+}

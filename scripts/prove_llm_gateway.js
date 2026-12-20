@@ -33,6 +33,8 @@ const http = require("http");
 const accounts = require("../hosts/shared/llm_accounts");
 const gateway = require("../hosts/shared/llm_gateway");
 const llmRouter = require("../hosts/shared/llm_router");
+const llmSessionImport = require("../hosts/shared/llm_session_import");
+const envLocal = require("../hosts/shared/env_local");
 
 const ROOT = path.join(__dirname, "..");
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), "utf8");
@@ -474,6 +476,74 @@ async function main() {
     let tiers = null;
     try { tiers = JSON.parse(read("scripts/gate_tiers.json")); } catch (_) { tiers = null; }
     check(Boolean(tiers && Array.isArray(tiers.gates) && tiers.gates.some((g) => g && g.file === "prove_llm_gateway.js")), "G-10 gate_tiers.json 已登记本门");
+  }
+
+  /* ================= D. 个人实验模式 · 会话凭据导入 =================== */
+  {
+    const dr = root("exp");
+    check(llmSessionImport.loadExperimental(dr).enabled === false, "G-11 实验模式默认关闭");
+    const noRisk = llmSessionImport.enableExperimental(dr, {});
+    check(noRisk.ok === false && noRisk.error_code === "risk_not_accepted" && llmSessionImport.loadExperimental(dr).enabled === false, "G-11 未确认风险不能启用");
+    const en = llmSessionImport.enableExperimental(dr, { acceptRisk: true, now: 1000 });
+    check(en.ok && llmSessionImport.loadExperimental(dr).enabled === true && llmSessionImport.loadExperimental(dr).risk_accepted_at === 1000, "G-11 显式确认后启用并记风险确认时间");
+
+    const bads = [
+      [{ base_url: "", model: "m", token: "tok-12345" }, "base_url_required"],
+      [{ base_url: "ftp://x/v1", model: "m", token: "tok-12345" }, "invalid_base_url_protocol"],
+      [{ base_url: "https://u:p@x/v1", model: "m", token: "tok-12345" }, "base_url_has_credentials"],
+      [{ base_url: "https://x/v1", model: "", token: "tok-12345" }, "model_required"],
+      [{ base_url: "https://x/v1", model: "m", token: "" }, "token_required"],
+      [{ base_url: "https://x/v1", model: "m", token: "abc" }, "token_too_short"],
+      [{ base_url: "https://x/v1", model: "m", token: "tok-12345\r\nX: y" }, "token_invalid"],
+      [{ base_url: "https://x/v1", model: "m", token: "tok-12345", auth_style: "cookie" }, "unsupported_auth_style"],
+    ];
+    for (const [inp, code] of bads) {
+      const r = llmSessionImport.validateImportInput(inp);
+      check(!r.ok && r.error_code === code, "G-11 拒绝非法输入 " + code, JSON.stringify(r));
+    }
+    const v = llmSessionImport.validateImportInput({ label: "我的 WorkBuddy", base_url: "https://example.test/v1/", model: "m1", models: "m2,m1", token: "tok-abcdef-1234" });
+    check(v.ok && v.value.base_url === "https://example.test/v1" && v.value.models.join(",") === "m1,m2", "G-11 合法输入归一 base_url 与模型去重", JSON.stringify(v));
+
+    const prepared = llmSessionImport.prepareImport(dr, { label: "我的 WorkBuddy", base_url: "https://example.test/v1/", model: "m1", token: "tok-abcdef-1234" }, { existingProviderIds: [], now: 2000 });
+    check(prepared.ok && /^session-/.test(prepared.provider.id), "G-11 导入生成普通 provider id", prepared.provider && prepared.provider.id);
+    check(prepared.provider.env_key === prepared.record.env_key && envLocal.isAllowedSecretKey(prepared.provider.env_key), "G-11 生成 env_key 在白名单命名空间内", prepared.provider.env_key);
+    check(prepared.provider.api_key === "tok-abcdef-1234" && prepared.record.key_tail === "1234" && !("api_key" in prepared.record), "G-11 provider 带 token 但记录只留尾 4 位");
+    check(prepared.record.models.join(",") === "m1" && prepared.provider.base_url === "https://example.test/v1", "G-11 provider 端点/模型就绪");
+
+    llmSessionImport.recordImport(dr, prepared.record);
+    const raw = fs.readFileSync(llmSessionImport.importsPath(dr), "utf8");
+    check(!raw.includes("tok-abcdef-1234") && raw.includes("1234"), "G-11 session_imports.json 不含 token 明文");
+    const list = llmSessionImport.listImports(dr);
+    check(list.length === 1 && list[0].masked_key === "****1234" && !("api_key" in list[0]) && !("token" in list[0]), "G-11 列表只回掩码");
+
+    llmSessionImport.disableExperimental(dr);
+    const blocked = llmSessionImport.prepareImport(dr, { base_url: "https://example.test/v1", model: "m1", token: "tok-abcdef-1234" });
+    check(!blocked.ok && blocked.error_code === "experimental_disabled", "G-11 关闭后不能新增导入");
+
+    const removed = llmSessionImport.removeImport(dr, prepared.record.id);
+    check(removed.ok && llmSessionImport.listImports(dr).length === 0, "G-11 移除导入记录");
+    check(llmSessionImport.removeImport(dr, "nope").ok === false, "G-11 移除不存在记录回 ok:false");
+
+    const ipc = read("hosts/desktop/ipc/llm_session.js");
+    check(ipc.includes('ipcMain.handle("bitbot:llm:experimental"') && ipc.includes("module.exports = { register }"), "G-11 IPC 域注册实验模式通道并可装配");
+    check(ipc.includes("accept_risk === true") && ipc.includes("removeProviderRow") && ipc.includes("upsertEnvLocal"), "G-11 IPC 强制风险确认、移除时清 provider/.env.local");
+    const preload = read("hosts/desktop/preload.js");
+    check(preload.includes('llmExperimental: (payload) => invoke("bitbot:llm:experimental"'), "G-11 preload API 接线");
+    const parity = read("scripts/prove_runtime_parity.js");
+    check(/SHELL_ONLY[\s\S]*llmExperimental:/.test(parity), "G-11 parity 归壳登记");
+    const mc = read("hosts/desktop/features/model_center.js");
+    ["buildExperimental", "loadExperimental", "paintExperimental", "expCall", "mcExpRisk", "llmExperimental", "mcExpImport"].forEach((n) => {
+      check(mc.includes(n), "G-11 模型中心包含 " + n);
+    });
+    const css = read("hosts/desktop/features/model_center.css");
+    check(css.includes(".mc-exp-warn") && css.includes(".mc-exp-form") && css.includes(".mc-exp-import"), "G-11 CSS 含实验模式段");
+    const cssNoC = css.replace(/\/\*[\s\S]*?\*\//g, "");
+    check((cssNoC.match(/#[0-9a-fA-F]{3,8}\b/g) || []).length === 0 && !/!important/.test(cssNoC), "G-11 CSS 仅 token、无 !important");
+    const dict = read("hosts/desktop/i18n_dict.js");
+    ["mcExpTitle", "mcExpRisk", "mcExpEnable", "mcExpImport", "mcExpImportOk", "mcExpImportFail", "mcExpRemove", "mcExpNote"].forEach((k) => {
+      const n = (dict.match(new RegExp("\\b" + k + ":", "g")) || []).length;
+      check(n === 3, "G-11 三语键 " + k + "（3 处）", n);
+    });
   }
 
   console.log("\nprove_llm_gateway: " + pass + " pass, " + fail + " fail");

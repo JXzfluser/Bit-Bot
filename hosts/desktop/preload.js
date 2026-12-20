@@ -809,6 +809,8 @@ contextBridge.exposeInMainWorld("bitbot", {
   llmGateway: (payload) => invoke("bitbot:llm:gateway", payload || {}),
   /* 多账号会话保持（第 227 轮）：账号状态 / 冷却 / 会话刷新；只回掩码，不回明文密钥。 */
   llmAccounts: (payload) => invoke("bitbot:llm:accounts", payload || {}),
+  /* 个人实验模式（第 228 轮，默认关闭）：会话凭据导入；token 只写 .env.local，回包只给掩码。 */
+  llmExperimental: (payload) => invoke("bitbot:llm:experimental", payload || {}),
   /* 本机账号 / 本机模型授权接入（第 220 轮，Magpie 式）：探测 + 一键接入 / 断开。 */
   llmLocalSources: (payload) => invoke("bitbot:llm:localSources", payload || {}),
   /* 本地 Coding Agent 只读探测（第 224 轮，Phase 0）：只回路径 / 版本 / 状态，不执行任务。 */

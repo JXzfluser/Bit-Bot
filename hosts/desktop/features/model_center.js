@@ -668,6 +668,179 @@
     body.appendChild(el("div", "mc-gw-note", T("mcGwAcctNote")));
   }
 
+  /* ===== 第 228 轮：个人实验模式 · 会话凭据导入（默认关闭，风险自担） =====
+   *
+   * 只接受用户自己填的 OpenAI 兼容端点 + 会话 token；不破解加密信封、不读
+   * 应用沙箱 Cookie、不内置平台私有接口。token 只落 .env.local，界面只回掩码。 */
+
+  let EXP = null;
+  let expBusy = false;
+  const expDraft = { label: "", base_url: "", model: "", token: "" };
+
+  function buildExperimental() {
+    const root = el("section", "mc-card mc-exp");
+    root.appendChild(secHead(T("mcExpTitle"), T("mcExpSub"), null));
+    root.appendChild(el("div", "mc-exp-body", T("mcExpLoading")));
+    return root;
+  }
+
+  async function loadExperimental(seq) {
+    const want = seq === undefined ? renderSeq : seq;
+    if (!window.bitbot || typeof window.bitbot.llmExperimental !== "function") {
+      EXP = { ok: false, error: "host_too_old", imports: [] };
+      paintExperimental();
+      return;
+    }
+    try {
+      const r = await window.bitbot.llmExperimental();
+      if (want !== renderSeq) return;
+      EXP = r && r.ok ? r : { ok: false, error: (r && (r.error || r.error_code)) || "", imports: [] };
+    } catch (e) {
+      if (want !== renderSeq) return;
+      EXP = { ok: false, error: String((e && e.message) || e), imports: [] };
+    }
+    paintExperimental();
+  }
+
+  async function expCall(payload, okKey, failKey) {
+    if (expBusy || !window.bitbot || typeof window.bitbot.llmExperimental !== "function") return null;
+    expBusy = true;
+    paintExperimental();
+    let out = null;
+    try {
+      const r = await window.bitbot.llmExperimental(payload);
+      if (r && r.ok) {
+        EXP = r;
+        out = r;
+        if (C && typeof C.status === "function") C.status("experimental", T(okKey), "ok");
+        if (C && typeof C.refresh === "function") {
+          try { await C.refresh(); } catch (_) { /* 目录刷新失败不打断 */ }
+        }
+        await loadRouter(renderSeq);
+      } else {
+        if (r && Array.isArray(r.imports)) EXP = Object.assign({}, r, { ok: true });
+        if (C && typeof C.status === "function") {
+          C.status("experimental", T(failKey, { e: String((r && (r.error || r.error_code)) || "") }), "err");
+        }
+      }
+    } catch (e) {
+      if (C && typeof C.status === "function") {
+        C.status("experimental", T(failKey, { e: String((e && e.message) || e) }), "err");
+      }
+    }
+    expBusy = false;
+    await loadExperimental(renderSeq);
+    return out;
+  }
+
+  function expField(labelKey, placeholderKey, draftKey, type, wide) {
+    const wrap = el("div", "mc-exp-field" + (wide ? " is-wide" : ""));
+    const lab = el("label", "mc-exp-label", T(labelKey));
+    const inp = el("input", "mc-exp-input");
+    inp.type = type || "text";
+    inp.placeholder = T(placeholderKey);
+    inp.value = expDraft[draftKey] || "";
+    inp.autocomplete = "off";
+    inp.spellcheck = false;
+    inp.setAttribute("aria-label", T(labelKey));
+    inp.addEventListener("input", function () { expDraft[draftKey] = inp.value; });
+    wrap.appendChild(lab);
+    wrap.appendChild(inp);
+    return wrap;
+  }
+
+  function expImportRow(it) {
+    const row = el("div", "mc-exp-import");
+    row.dataset.importId = it.id || "";
+    const main = el("div", "mc-exp-import-main");
+    main.appendChild(el("div", "mc-exp-import-name", it.label || it.provider_id));
+    const meta = [];
+    if (it.masked_key) meta.push(it.masked_key);
+    if (it.model) meta.push(it.model);
+    if (it.base_url) meta.push(it.base_url);
+    main.appendChild(el("div", "mc-exp-import-meta", meta.join(" · ")));
+    row.appendChild(main);
+    const rm = btn(T("mcExpRemove"), "mc-btn mc-btn-quiet mc-gw-act", function () {
+      expCall({ action: { op: "remove", id: it.id } }, "mcExpRemoved", "mcExpOpFail");
+    });
+    rm.disabled = expBusy;
+    row.appendChild(rm);
+    return row;
+  }
+
+  function paintExperimental() {
+    const body = document.querySelector("#model-body .mc-exp-body");
+    if (!body) return;
+    body.innerHTML = "";
+    if (!EXP) { body.appendChild(el("div", "mc-empty", T("mcExpLoading"))); return; }
+    if (!EXP.ok) {
+      body.appendChild(el("div", "mc-empty", T("mcExpOpFail", { e: String(EXP.error || "") })));
+      return;
+    }
+    body.appendChild(el("div", "mc-exp-warn", T("mcExpRisk")));
+
+    if (!EXP.enabled) {
+      body.appendChild(el("div", "mc-exp-hint", T("mcExpDisabledHint")));
+      const acts = el("div", "mc-exp-acts");
+      const on = btn(T("mcExpEnable"), "mc-btn mc-btn-primary mc-gw-act", function () {
+        expCall({ action: { op: "enable", accept_risk: true } }, "mcExpEnableOk", "mcExpOpFail");
+      });
+      on.disabled = expBusy;
+      acts.appendChild(on);
+      body.appendChild(acts);
+      body.appendChild(el("div", "mc-exp-note", T("mcExpNote")));
+      return;
+    }
+
+    const acts = el("div", "mc-exp-acts");
+    const off = btn(T("mcExpDisable"), "mc-btn mc-btn-quiet mc-gw-act", function () {
+      expCall({ action: { op: "disable" } }, "mcExpDisabledOk", "mcExpOpFail");
+    });
+    off.disabled = expBusy;
+    acts.appendChild(off);
+    body.appendChild(acts);
+
+    const form = el("div", "mc-exp-form");
+    form.appendChild(el("div", "mc-exp-form-title", T("mcExpFormTitle")));
+    form.appendChild(expField("mcExpLabel", "mcExpLabelPh", "label", "text", false));
+    form.appendChild(expField("mcExpModel", "mcExpModelPh", "model", "text", false));
+    form.appendChild(expField("mcExpUrl", "mcExpUrlPh", "base_url", "text", true));
+    form.appendChild(expField("mcExpToken", "mcExpTokenPh", "token", "password", true));
+    const formActs = el("div", "mc-exp-form-acts");
+    const imp = btn(T("mcExpImport"), "mc-btn mc-btn-primary mc-gw-act", function () {
+      const payload = {
+        action: {
+          op: "import",
+          label: expDraft.label,
+          base_url: expDraft.base_url,
+          model: expDraft.model,
+          token: expDraft.token,
+        },
+      };
+      expCall(payload, "mcExpImportOk", "mcExpImportFail").then(function (r) {
+        expDraft.token = "";
+        if (r && r.ok) expDraft.model = "";
+        paintExperimental();
+      });
+    });
+    imp.disabled = expBusy;
+    formActs.appendChild(imp);
+    form.appendChild(formActs);
+    body.appendChild(form);
+
+    const head = el("div", "mc-gw-subhead");
+    head.appendChild(el("div", "mc-gw-subtitle", T("mcExpImportsTitle")));
+    body.appendChild(head);
+    const imports = Array.isArray(EXP.imports) ? EXP.imports : [];
+    if (!imports.length) body.appendChild(el("div", "mc-empty", T("mcExpNoImports")));
+    else {
+      const list = el("div", "mc-exp-imports");
+      for (const it of imports) list.appendChild(expImportRow(it));
+      body.appendChild(list);
+    }
+    body.appendChild(el("div", "mc-exp-note", T("mcExpNote")));
+  }
+
   /* ===== 第 3 段：模型池与优先规则 ==================================== */
 
   function buildPool() {
@@ -1005,6 +1178,7 @@
     const pool = buildPool();
     body.appendChild(pool.root);
     body.appendChild(buildGateway());
+    body.appendChild(buildExperimental());
 
     paintAccount();
     if (!qBusy && (!Q || Date.now() - qAt > 20000)) refreshQuota();
@@ -1013,6 +1187,7 @@
     loadRouter(seq);
     loadGateway(seq);
     loadAccounts(false);
+    loadExperimental(seq);
   }
 
   window.__bbModelCenter = { render: render };
