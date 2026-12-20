@@ -1,0 +1,242 @@
+/* space_sync.css — 多端数据仓库（GitHub 私有仓）连接面样式（第 235 轮，ADR 0018 P2）
+   作用域只限：设置 → 数据仓库（#st-space）与侧栏底部同步状态条（#space-sync-strip）。
+   颜色/圆角/阴影/动效只走 token（--ark-* / --accent / --line），亮暗由 botark-theme.css 两套 token 驱动。 */
+
+/* ---------- 侧栏底部：同步状态条 ---------- */
+#space-sync-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  margin-bottom: 8px;
+  box-sizing: border-box;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--ark-surface, var(--surface));
+  color: var(--ark-ink-2, var(--muted));
+  font-size: var(--fs-12);
+  font-weight: var(--fw-500);
+  line-height: 1;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.12s ease, border-color 0.12s ease, transform var(--ark-dur-fast, 0.12s) var(--ark-ease-spring, ease);
+}
+#space-sync-strip:hover {
+  background: var(--ark-hover, var(--fill));
+  color: var(--ark-ink, var(--ink));
+}
+#space-sync-strip:active {
+  transform: scale(0.96);
+}
+#space-sync-strip:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent);
+}
+#space-sync-strip .space-sync-strip-tx {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#space-sync-strip .space-sync-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ark-ink-3, var(--muted));
+}
+#space-sync-strip[data-state="ok"] .space-sync-dot {
+  background: var(--ark-good, var(--accent));
+}
+#space-sync-strip[data-state="ok"] {
+  color: var(--ark-ink, var(--ink));
+}
+#space-sync-strip[data-state="warn"] .space-sync-dot {
+  background: var(--ark-warn, var(--accent));
+}
+#space-sync-strip[data-state="warn"] {
+  color: var(--ark-ink, var(--ink));
+}
+
+/* ---------- 设置 → 数据仓库 ---------- */
+#st-space {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  max-width: 640px;
+}
+#st-space .space-sync-lead {
+  margin: 6px 0 12px;
+  font-size: var(--fs-13);
+  line-height: 20px;
+  color: var(--ark-ink-2, var(--muted));
+}
+#st-space .space-sync-card {
+  border: 1px solid var(--ark-hairline, var(--line));
+  border-radius: 16px;
+  background: var(--ark-surface, var(--surface));
+  box-shadow: var(--ark-shadow-card, none);
+  padding: 14px;
+  margin-bottom: 10px;
+}
+#st-space .space-sync-card.space-sync-card-guide {
+  border-style: dashed;
+  box-shadow: none;
+}
+#st-space .space-sync-card-title {
+  font-size: var(--fs-13);
+  font-weight: var(--fw-600);
+  color: var(--ark-ink, var(--ink));
+  margin-bottom: 8px;
+}
+#st-space .space-sync-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+#st-space .space-sync-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--ark-hover, var(--fill));
+  color: var(--ark-ink-2, var(--muted));
+  font-size: var(--fs-11);
+  font-weight: var(--fw-600);
+  line-height: 1;
+}
+#st-space .space-sync-badge::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ark-ink-3, var(--muted));
+}
+#st-space .space-sync-badge[data-state="ok"] {
+  background: color-mix(in srgb, var(--ark-good, var(--accent)) 12%, transparent);
+  color: var(--ark-ink, var(--ink));
+}
+#st-space .space-sync-badge[data-state="ok"]::before {
+  background: var(--ark-good, var(--accent));
+}
+#st-space .space-sync-badge[data-state="warn"] {
+  background: color-mix(in srgb, var(--ark-warn, var(--accent)) 14%, transparent);
+  color: var(--ark-ink, var(--ink));
+}
+#st-space .space-sync-badge[data-state="warn"]::before {
+  background: var(--ark-warn, var(--accent));
+}
+#st-space .space-sync-hint {
+  margin: 8px 0 0;
+  font-size: var(--fs-12);
+  line-height: 18px;
+  color: var(--ark-ink-2, var(--muted));
+}
+#st-space .space-sync-meta {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 12px;
+  margin: 10px 0 0;
+  font-size: var(--fs-12);
+  line-height: 18px;
+}
+#st-space .space-sync-meta dt {
+  color: var(--ark-ink-3, var(--muted));
+  margin: 0;
+}
+#st-space .space-sync-meta dd {
+  margin: 0;
+  color: var(--ark-ink, var(--ink));
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+#st-space .space-sync-steps {
+  margin: 0 0 8px;
+  padding-left: 18px;
+  font-size: var(--fs-12);
+  line-height: 19px;
+  color: var(--ark-ink-2, var(--muted));
+}
+#st-space .space-sync-steps li {
+  margin-bottom: 4px;
+}
+#st-space .space-sync-link {
+  display: inline-block;
+  margin-bottom: 10px;
+  font-size: var(--fs-12);
+  color: var(--accent);
+  text-decoration: none;
+}
+#st-space .space-sync-link:hover {
+  text-decoration: underline;
+}
+#st-space .space-sync-label {
+  display: block;
+  margin: 8px 0 4px;
+  font-size: var(--fs-12);
+  font-weight: var(--fw-500);
+  color: var(--ark-ink, var(--ink));
+}
+#st-space .space-sync-token {
+  width: 100%;
+  height: 36px;
+  padding: 0 10px;
+  box-sizing: border-box;
+  border: 1px solid var(--ark-hairline-strong, var(--line));
+  border-radius: 10px;
+  background: var(--ark-surface, var(--surface));
+  color: var(--ark-ink, var(--ink));
+  font-size: var(--fs-13);
+  outline: none;
+  transition: border-color 0.12s ease, box-shadow 0.12s ease;
+}
+#st-space .space-sync-token:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent);
+}
+#st-space .space-sync-guard {
+  margin-top: 6px;
+  font-size: var(--fs-11);
+  line-height: 16px;
+  color: var(--ark-ink-3, var(--muted));
+}
+#st-space .space-sync-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  flex-wrap: wrap;
+}
+#st-space .space-sync-msg {
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  font-size: var(--fs-12);
+  line-height: 18px;
+  background: var(--ark-hover, var(--fill));
+  color: var(--ark-ink, var(--ink));
+}
+#st-space .space-sync-msg[data-kind="err"] {
+  background: color-mix(in srgb, var(--ark-bad, var(--danger)) 10%, transparent);
+  color: var(--ark-ink, var(--ink));
+}
+#st-space .space-sync-msg[data-kind="ok"] {
+  background: color-mix(in srgb, var(--ark-good, var(--accent)) 12%, transparent);
+  color: var(--ark-ink, var(--ink));
+}
+@media (prefers-reduced-motion: reduce) {
+  #space-sync-strip,
+  #st-space .space-sync-token {
+    transition: none;
+  }
+  #space-sync-strip:active {
+    transform: none;
+  }
+}

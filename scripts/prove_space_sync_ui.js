@@ -1,0 +1,374 @@
+#!/usr/bin/env node
+"use strict";
+
+/**
+ * prove_space_sync_ui.js — 第 235 轮：设置 → 数据仓库 + 侧栏同步状态条（ADR 0018 P2 桌面 UI）。
+ *
+ * 用自带的最小 DOM 桩真跑 features/space_sync.js（不引第三方依赖）：
+ *   SU-01 挂载：侧栏状态条在 .bb-split 前；设置多出「数据仓库」页签与 #st-space 面板（默认隐藏）
+ *   SU-02 未连接：状态条「仅本机模式」(idle)；面板显示引导卡 5 步 + 密码框 + 连接主按钮
+ *   SU-03 空令牌点连接：不发 IPC，直接报「请先粘贴令牌」
+ *   SU-04 连接中：按钮禁用并显示「正在校验令牌并连接…」
+ *   SU-05 连接成功：清空令牌输入、切到已连接视图（仓库/设备/上次同步 + 立即同步/断开），DOM 里不残留令牌
+ *   SU-06 立即同步：成功给 ok 提示；network 失败给「连不上 GitHub」人话
+ *   SU-07 连接失败 token_invalid：报「令牌无效或已过期」，输入框保留以便重试
+ *   SU-08 断开：调 disconnect 回到仅本机模式（引导卡回来）
+ *   SU-09 切语言：bitbot:lang 后页签/状态条/面板重绘成新语言
+ *   SU-10 其它设置页签被点：本面板收起、页签取消激活
+ *   SU-11 静态契约：三语键齐全且等量、JS 无硬编码中文/无 localStorage/无 console.log、CSS 走 token、index.html/features/index.js 接入
+ */
+
+const fs = require("fs");
+const path = require("path");
+
+const ROOT = path.join(__dirname, "..");
+const read = (rel) => fs.readFileSync(path.join(ROOT, rel), "utf8");
+const UI_SRC = read("hosts/desktop/features/space_sync.js");
+const CSS_SRC = read("hosts/desktop/features/space_sync.css");
+const dictSrc = read("hosts/desktop/i18n_dict.js");
+const DICT = new Function("window", dictSrc + "\nreturn window.__bitbotI18nDict;")({});
+
+let pass = 0, fail = 0;
+const ok = (m) => { pass++; console.log("  ✓ " + m); };
+const bad = (m, d) => { fail++; console.log("  ✗ " + m + (d ? " — " + String(d).slice(0, 300) : "")); };
+const check = (cond, m, d) => { if (cond) ok(m); else bad(m, d); };
+const tick = () => new Promise((r) => setImmediate(r));
+const flush = async (n = 4) => { for (let i = 0; i < n; i++) await tick(); };
+
+/* ---------- 最小 DOM 桩 ---------- */
+function makeDom() {
+  const observers = [];
+  class Node {
+    constructor(tag) {
+      this.tagName = String(tag).toUpperCase();
+      this.children = [];
+      this.parentElement = null;
+      this.style = {};
+      this.dataset = {};
+      this.attrs = {};
+      this._text = "";
+      this._listeners = [];
+      this.value = "";
+      this.className = "";
+      this.id = "";
+      this.disabled = false;
+      this.hidden = false;
+    }
+    get textContent() { return this._text; }
+    set textContent(v) { this._text = String(v); }
+    appendChild(c) { if (c.parentElement) c.parentElement.removeChild(c); c.parentElement = this; this.children.push(c); return c; }
+    removeChild(c) { const i = this.children.indexOf(c); if (i >= 0) this.children.splice(i, 1); c.parentElement = null; return c; }
+    insertBefore(c, ref) {
+      if (c.parentElement) c.parentElement.removeChild(c);
+      c.parentElement = this;
+      const i = ref ? this.children.indexOf(ref) : -1;
+      if (i < 0) this.children.push(c); else this.children.splice(i, 0, c);
+      return c;
+    }
+    replaceChildren(...nodes) { for (const c of this.children) c.parentElement = null; this.children = []; for (const n of nodes) this.appendChild(n); }
+    setAttribute(k, v) {
+      v = String(v);
+      this.attrs[k] = v;
+      if (k === "id") this.id = v;
+      else if (k === "class") this.className = v;
+      else if (k.startsWith("data-")) {
+        const d = k.slice(5).replace(/-([a-z])/g, (_m, c) => c.toUpperCase());
+        this.dataset[d] = v;
+      }
+    }
+    getAttribute(k) { return Object.prototype.hasOwnProperty.call(this.attrs, k) ? this.attrs[k] : null; }
+    querySelectorAll(sel) { return selectAll(this, sel); }
+    querySelector(sel) { return selectAll(this, sel)[0] || null; }
+    closest(sel) { return closestNode(this, sel); }
+    get classList() {
+      const self = this;
+      const list = () => self.className.split(/\s+/).filter(Boolean);
+      return {
+        contains: (c) => list().includes(c),
+        add: (c) => { const s = new Set(list()); s.add(c); self.className = [...s].join(" "); },
+        remove: (c) => { self.className = list().filter((x) => x !== c).join(" "); },
+        toggle: (c, on) => {
+          const want = on === undefined ? !list().includes(c) : Boolean(on);
+          if (want) self.classList.add(c); else self.classList.remove(c);
+          return want;
+        },
+      };
+    }
+    addEventListener(type, fn, opts) {
+      const capture = opts === true || (opts && opts.capture === true);
+      const once = Boolean(opts && opts.once);
+      this._listeners.push({ type, fn, capture, once });
+    }
+    removeEventListener(type, fn) {
+      this._listeners = this._listeners.filter((l) => !(l.type === type && l.fn === fn));
+    }
+  }
+  function matchSimple(n, part) {
+    if (!n || !part) return false;
+    if (part.startsWith("#")) {
+      const rest = part.slice(1);
+      const bits = rest.split(".");
+      if (n.id !== bits[0]) return false;
+      return bits.slice(1).every((c) => c === "" || n.classList.contains(c));
+    }
+    if (part.startsWith(".")) return part.slice(1).split(".").every((c) => c && n.classList.contains(c));
+    if (/^[a-zA-Z]+$/.test(part)) return n.tagName === part.toUpperCase();
+    return false;
+  }
+  function matchChain(n, parts) {
+    if (!matchSimple(n, parts[parts.length - 1])) return false;
+    let cur = n.parentElement;
+    for (let i = parts.length - 2; i >= 0; i--) {
+      while (cur && !matchSimple(cur, parts[i])) cur = cur.parentElement;
+      if (!cur) return false;
+      cur = cur.parentElement;
+    }
+    return true;
+  }
+  function walk(node, fn) {
+    fn(node);
+    for (const c of node.children) walk(c, fn);
+  }
+  function selectAll(root, sel) {
+    const out = [];
+    for (const group of String(sel).split(",")) {
+      const parts = group.trim().split(/\s+/).filter(Boolean);
+      if (!parts.length) continue;
+      walk(root, (n) => {
+        if (n === root) return;
+        if (matchChain(n, parts) && !out.includes(n)) out.push(n);
+      });
+    }
+    return out;
+  }
+  const doc = {
+    readyState: "complete",
+    createElement: (tag) => new Node(tag),
+    getElementById: (id) => {
+      let hit = null;
+      walk(doc.body, (n) => { if (!hit && n.id === id) hit = n; });
+      return hit;
+    },
+    querySelectorAll: (sel) => selectAll(doc.body, sel),
+    querySelector: (sel) => selectAll(doc.body, sel)[0] || null,
+    addEventListener: () => {},
+  };
+  doc.body = new Node("body");
+  doc.body.doc = doc;
+
+  function pathOf(n) { const p = []; let cur = n; while (cur) { p.unshift(cur); cur = cur.parentElement; } return p; }
+  function fire(node, type, ev) {
+    const e = Object.assign({ target: node, currentTarget: node }, ev || {});
+    const p = pathOf(node);
+    for (const n of p) {
+      for (const l of [...n._listeners]) if (l.type === type && l.capture) { l.fn(e); if (l.once) n.removeEventListener(type, l.fn); }
+    }
+    for (const n of [...p].reverse()) {
+      for (const l of [...n._listeners]) if (l.type === type && !l.capture) { l.fn(e); if (l.once) n.removeEventListener(type, l.fn); }
+    }
+  }
+  function closestNode(node, sel) {
+    let cur = node;
+    while (cur) { if (matchChain(cur, sel.trim().split(/\s+/))) return cur; cur = cur.parentElement; }
+    return null;
+  }
+  class MutationObserver {
+    constructor(cb) { this.cb = cb; }
+    observe(el) { observers.push({ el, cb: this.cb }); }
+    disconnect() {}
+  }
+  return { doc, Node, fire, closest: closestNode, observers, fireObservers: () => observers.forEach((o) => o.cb([], o)) };
+}
+
+function buildDom(D) {
+  const body = D.doc.body;
+  const footer = body.appendChild(new D.Node("div"));
+  footer.id = "sidebar-footer";
+  const split = footer.appendChild(new D.Node("div"));
+  split.className = "bb-split";
+  const sbtn = split.appendChild(new D.Node("button"));
+  sbtn.id = "sidebar-settings-btn";
+
+  const panel = body.appendChild(new D.Node("div"));
+  panel.id = "settings-panel";
+  panel.style.display = "none";
+  const tabs = panel.appendChild(new D.Node("div"));
+  tabs.id = "settings-tabs";
+  const gtab = tabs.appendChild(new D.Node("button"));
+  gtab.className = "settings-tab-btn";
+  gtab.setAttribute("data-stab", "general");
+  gtab.textContent = "GENERAL";
+  const adv = tabs.appendChild(new D.Node("button"));
+  adv.id = "settings-adv-toggle";
+  const anchors = panel.appendChild(new D.Node("div"));
+  anchors.id = "settings-anchors";
+  const gpane = panel.appendChild(new D.Node("div"));
+  gpane.id = "st-general";
+  gpane.className = "settings-tab";
+  gpane.style.display = "block";
+  return { panel, tabs, gtab, adv, anchors, footer, split, gpane, sbtn };
+}
+
+async function main() {
+  const D = makeDom();
+  const nodes = buildDom(D);
+  let lang = "zh-CN";
+  const T = (k, p) => {
+    let s = (DICT[lang] && DICT[lang][k]) || (DICT["zh-CN"] && DICT["zh-CN"][k]) || k;
+    if (p) s = s.replace(/\{(\w+)\}/g, (m, key) => (Object.prototype.hasOwnProperty.call(p, key) ? String(p[key]) : m));
+    return s;
+  };
+  const calls = { connect: [], now: 0, disconnect: 0, status: 0 };
+  let statusRes = { ok: true, connected: false, mode: "local-only", dir: "/tmp/x" };
+  let connectRes = { ok: true, pull: { ok: true } };
+  let nowRes = { ok: true };
+  let resolvePending = null;
+  const SB = {
+    status: async () => { calls.status++; return statusRes; },
+    connect: (p) => {
+      calls.connect.push(p);
+      if (connectRes && connectRes._deferred) {
+        return new Promise((res) => { resolvePending = () => res(connectRes); });
+      }
+      return Promise.resolve(connectRes);
+    },
+    now: async () => { calls.now++; return nowRes; },
+    disconnect: async () => {
+      calls.disconnect++;
+      statusRes = { ok: true, connected: false, mode: "local-only", dir: "/tmp/x" };
+      return { ok: true, connected: false, mode: "local-only" };
+    },
+  };
+  const win = {
+    bitbot: { space: { sync: SB } },
+    t: T,
+    _listeners: [],
+    addEventListener(type, fn) { this._listeners.push({ type, fn }); },
+    dispatchEvent(ev) { (this._listeners || []).filter((l) => l.type === ev.type).forEach((l) => l.fn(ev)); },
+    __bitbotOpenSettings() { nodes.panel.style.display = "flex"; nodes.gpane.style.display = "block"; },
+  };
+  const run = new Function("window", "document", "MutationObserver", UI_SRC);
+  run(win, D.doc, D.MutationObserver);
+  await flush();
+
+  /* SU-01 */
+  const strip = D.doc.getElementById("space-sync-strip");
+  check(Boolean(strip) && strip.parentElement === nodes.footer && nodes.footer.children.indexOf(strip) < nodes.footer.children.indexOf(nodes.split), "SU-01 状态条挂在侧栏底部、位于设置按钮组之前");
+  const tab = D.doc.getElementById("settings-tab-space");
+  check(Boolean(tab) && tab.parentElement === nodes.tabs && tab.dataset.stab === "space" && nodes.tabs.children.indexOf(tab) < nodes.tabs.children.indexOf(nodes.adv), "SU-01 「数据仓库」页签插在高级折叠开关之前");
+  const pane = D.doc.getElementById("st-space");
+  check(Boolean(pane) && pane.parentElement === nodes.panel && pane.style.display === "none" && Boolean(pane.classList.contains("settings-tab")), "SU-01 #st-space 面板已挂且默认隐藏");
+
+  /* SU-02 */
+  check(strip.dataset.state === "idle" && strip.textContent === "" && D.doc.getElementById("space-sync-strip-tx").textContent === DICT["zh-CN"].spaceSyncLocalOnly, "SU-02 未连接时状态条显示「仅本机模式」(idle)", D.doc.getElementById("space-sync-strip-tx").textContent);
+  const input0 = D.doc.getElementById("space-sync-token");
+  const connectBtn0 = D.doc.getElementById("space-sync-connect");
+  check(Boolean(input0) && input0.type === "password" && input0.id === "space-sync-token", "SU-02 令牌输入框是 password 类型");
+  check(Boolean(connectBtn0) && pane.textContent === "" && pane.children.length > 0, "SU-02 未连接视图有引导卡与连接主按钮");
+  const steps = pane.queryAll ? pane.queryAll("li") : null;
+  const lis = [];
+  (function walkL(n) { n.children.forEach((c) => { if (c.tagName === "LI") lis.push(c); walkL(c); }); })(pane);
+  check(lis.length === 5, "SU-02 引导卡列出 5 步（PAT 指引）", lis.length);
+  const txtOf = (n) => (n.textContent || "") + n.children.map(txtOf).join(" ");
+  const paneText = () => txtOf(pane);
+  check(paneText().includes(DICT["zh-CN"].spaceSyncGuideTitle) && paneText().includes(DICT["zh-CN"].spaceSyncTokenGuard), "SU-02 面板含引导标题与安全提示");
+  const linkEl = (function findLink(n) { for (const c of n.children) { if (c.tagName === "A") return c; const r = findLink(c); if (r) return r; } return null; })(pane);
+  check(Boolean(linkEl && /^https:\/\/github\.com\/settings\/personal-access-tokens\/new$/.test(linkEl.href) && linkEl.target === "_blank" && linkEl.rel.includes("noopener")), "SU-02 GitHub 令牌页链接外开且带 noopener");
+
+  /* SU-03 */
+  const beforeCalls = calls.connect.length;
+  D.fire(connectBtn0, "click");
+  await flush();
+  check(calls.connect.length === beforeCalls, "SU-03 空令牌不调用 IPC");
+  check(paneText().includes(DICT["zh-CN"].spaceSyncErrTokenMissing), "SU-03 空令牌报「请先粘贴令牌」", paneText().slice(0, 120));
+
+  /* SU-04 / SU-05 */
+  const input1 = D.doc.getElementById("space-sync-token");
+  input1.value = "github_pat_supersecret_value";
+  connectRes = { ok: true, pull: { ok: true }, _deferred: true };
+  D.fire(D.doc.getElementById("space-sync-connect"), "click");
+  await flush();
+  const pendingBtn = D.doc.getElementById("space-sync-connect");
+  check(Boolean(pendingBtn) && pendingBtn.disabled === true && pendingBtn.textContent === DICT["zh-CN"].spaceSyncConnecting, "SU-04 连接中按钮禁用并显示「正在校验…」", pendingBtn && pendingBtn.textContent);
+  check(calls.connect.length === 1 && calls.connect[0].token === "github_pat_supersecret_value", "SU-04 connect 只提交 token 字段");
+  statusRes = { ok: true, connected: true, configured: true, mode: "synced", owner: "alice", repo: "bitbot-space", fullName: "alice/bitbot-space", deviceId: "dev-abcd1234", role: "owner", lastSyncAt: "2026-12-20T04:05:00.000Z", lastError: null, conflict: false };
+  resolvePending();
+  await flush(6);
+  const d05 = new Date("2026-12-20T04:05:00.000Z"); const hm05 = String(d05.getHours()).padStart(2, "0") + ":" + String(d05.getMinutes()).padStart(2, "0");
+  check(strip.dataset.state === "ok" && D.doc.getElementById("space-sync-strip-tx").textContent.includes(hm05), "SU-05 连接成功后状态条变 ok 并显示同步时间", D.doc.getElementById("space-sync-strip-tx").textContent);
+  check(!D.doc.getElementById("space-sync-token") && Boolean(D.doc.getElementById("space-sync-now")) && Boolean(D.doc.getElementById("space-sync-disconnect")), "SU-05 切到已连接视图：令牌输入框消失，出现立即同步/断开");
+  const pText5 = paneText();
+  check(pText5.includes("alice/bitbot-space") && pText5.includes("dev-abcd1234") && pText5.includes(DICT["zh-CN"].spaceSyncLastSyncLabel), "SU-05 已连接视图展示仓库/设备/上次同步");
+  check(!pText5.includes("github_pat_supersecret_value") && !strip._text.includes("github_pat"), "SU-05 令牌不进 DOM/状态条");
+  check(pText5.includes(DICT["zh-CN"].spaceSyncConnectedOk), "SU-05 显示「已连接数据仓库」成功提示");
+
+  /* SU-06 */
+  nowRes = { ok: true };
+  D.fire(D.doc.getElementById("space-sync-now"), "click");
+  await flush(6);
+  check(calls.now === 1 && !paneText().includes(DICT["zh-CN"].spaceSyncErrNetwork), "SU-06 立即同步成功");
+  nowRes = { ok: false, error: "network" };
+  D.fire(D.doc.getElementById("space-sync-now"), "click");
+  await flush(6);
+  check(calls.now === 2 && paneText().includes(DICT["zh-CN"].spaceSyncErrNetwork), "SU-06 同步网络失败给「连不上 GitHub」人话", paneText().slice(-80));
+
+  /* SU-07 */
+  // 断开后连接失败（token_invalid）
+  D.fire(D.doc.getElementById("space-sync-disconnect"), "click");
+  await flush(6);
+  check(calls.disconnect === 1 && strip.dataset.state === "idle" && Boolean(D.doc.getElementById("space-sync-token")), "SU-08 断开后回到仅本机模式（引导卡回来）");
+  const input2 = D.doc.getElementById("space-sync-token");
+  input2.value = "github_pat_bad_token";
+  connectRes = { ok: false, code: "token_invalid" };
+  D.fire(D.doc.getElementById("space-sync-connect"), "click");
+  await flush(6);
+  check(statusRes.connected === false && paneText().includes(DICT["zh-CN"].spaceSyncErrTokenInvalid), "SU-07 令牌无效报「令牌无效或已过期」");
+  const input3 = D.doc.getElementById("space-sync-token");
+  check(Boolean(input3) && input3.value === "github_pat_bad_token", "SU-07 失败后保留输入方便重试");
+
+  /* SU-09 切语言 */
+  lang = "en";
+  win.dispatchEvent({ type: "bitbot:lang" });
+  await flush(2);
+  check(tab.textContent === DICT.en.tabSpaceRepo && D.doc.getElementById("space-sync-strip-tx").textContent === DICT.en.spaceSyncLocalOnly && paneText().includes(DICT.en.spaceSyncConnectBtn), "SU-09 切语言后页签/状态条/面板重绘为英文", [tab.textContent, D.doc.getElementById("space-sync-strip-tx").textContent]);
+  lang = "zh-CN";
+  win.dispatchEvent({ type: "bitbot:lang" });
+  await flush(2);
+
+  /* SU-10 其它页签被点 → 收起本面板 */
+  D.fire(strip, "click");
+  await flush(4);
+  check(pane.style.display === "block" && tab.classList.contains("active") && nodes.panel.style.display === "flex", "SU-10 点状态条打开设置并落到「数据仓库」页签");
+  D.fire(nodes.gtab, "click");
+  await flush(2);
+  check(pane.style.display === "none" && !tab.classList.contains("active"), "SU-10 点其它页签后本面板收起、页签失活");
+
+  /* SU-11 静态契约 */
+  const keys = Object.keys(DICT["zh-CN"]).filter((k) => /^spaceSync|^tabSpaceRepo$/.test(k));
+  const tw = DICT["zh-TW"], en = DICT.en, zh = DICT["zh-CN"];
+  const miss = keys.filter((k) => !(k in tw) || !(k in en) || !String(zh[k] || "").trim() || !String(tw[k] || "").trim() || !String(en[k] || "").trim());
+  check(keys.length >= 38 && miss.length === 0, "SU-11 数据仓库三语词条齐全且无空串", miss);
+  const cjkTw = keys.filter((k) => /[一-鿿]/.test(String(en[k] || "")));
+  check(cjkTw.length === 0, "SU-11 en 词条不含中文", cjkTw);
+  const referenced = new Set([...UI_SRC.matchAll(/T\("([A-Za-z0-9_]+)"/g)].map((m) => m[1]));
+  for (const m of UI_SRC.matchAll(/"([a-z][A-Za-z0-9]*spaceSync[A-Za-z0-9]*|spaceSync[A-Za-z0-9]+)"/g)) referenced.add(m[1]);
+  const unused = keys.filter((k) => !referenced.has(k) && !new RegExp('"' + k + '"').test(UI_SRC));
+  check(unused.length === 0, "SU-11 每个词条都在 space_sync.js 里被用到", unused);
+  const codeOnly = UI_SRC.replace(/\/\*[\s\S]*?\*\//g, "").split("\n").map((l) => l.replace(/(^|[^:])\/\/.*$/, "$1")).join("\n");
+  check(!/[一-鿿]/.test(codeOnly), "SU-11 space_sync.js 代码里没有硬编码中文（注释除外）", (codeOnly.match(/.{0,20}[一-鿿].{0,20}/) || [""])[0]);
+  check(!/localStorage|sessionStorage|console\.(log|info|warn|error)\(/.test(UI_SRC), "SU-11 不落 localStorage、不打印日志");
+  check(!/#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(/.test(CSS_SRC.replace(/\/\*[\s\S]*?\*\//g, "")), "SU-11 CSS 无裸色值（走 token）");
+  const html = read("hosts/desktop/index.html");
+  check(/features\/space_sync\.css\?v=/.test(html) && /features\/index\.js\?v=20261222a/.test(html), "SU-11 index.html 引入样式并升级模块版本号");
+  check(/import\s+"\.\/space_sync\.js";/.test(read("hosts/desktop/features/index.js")), "SU-11 features/index.js 导入 space_sync.js");
+  check(/bitbot:space:sync:status/.test(read("hosts/desktop/preload.js")) && typeof SB.connect === "function", "SU-11 与 preload 通道名一致（space.sync.*）");
+  const errCodes = [...UI_SRC.matchAll(/([a-z_]+):\s*"spaceSyncErr/g)].map((m) => m[1]);
+  const syncSrc = read("hosts/shared/space_sync_client.js");
+  const missingCodes = ["token_missing", "token_invalid", "forbidden", "no_write", "network", "manifest_invalid"].filter((c) => !syncSrc.includes('"' + c + '"') || !errCodes.includes(c));
+  check(missingCodes.length === 0, "SU-11 UI 错误码映射与客户端 code 对齐", missingCodes);
+
+  console.log(`\nprove_space_sync_ui: ${pass} pass, ${fail} fail`);
+  process.exit(fail ? 1 : 0);
+}
+
+main().catch((e) => { console.error("prove_space_sync_ui crashed:", e); process.exit(2); });

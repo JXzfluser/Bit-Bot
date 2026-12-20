@@ -162,3 +162,11 @@ inbox/<targetDeviceId>/from-<fromDeviceId>-<n>.json  # device:<from>：一次性
 - 桌面：`hosts/desktop/ipc/space_sync.js` 四通道（`bitbot:space:sync:{status,connect,now,disconnect}`），`preload.js` 暴露 `bitbot.space.sync.*`；本地仓 `<userData>/space-repo`，状态/令牌在 `<userData>/space-sync/`（`safeStorage` 加密 0600，不支持加密时明示降级）；未连接如实显示 `local-only`。
 - 门禁：`scripts/prove_space_sync_client.js` 69/0（含本机裸仓两设备回环：克隆/追加/合并/快照/写者边界/收件箱/推送冲突/connectGithub 九态/IPC 冒烟），已登记 `gate.js`；关联门禁 `prove_cloud_control` 63/0、`prove_space_sync_layout` 61/0。
 - 未完成：桌面向导/设置页 UI 与三语文案（第 235 轮）；控制面 `bind-repo`/`invite`/`redeem`/`POST /v1/config`；本机直连 `github.com:443` 超时，真机 git 写入验收待网络可用或第二台设备。
+
+## 实施进展（2026-12-20 第 235 轮，桌面 UI：设置 → 数据仓库 + 侧栏同步状态条）
+
+- `hosts/desktop/features/space_sync.js`（新）：只经 `window.bitbot.space.sync` 通信、不改 `app_main.js`——动态挂「数据仓库」页签（在高级折叠开关前）、`#st-space` 面板（在 `#settings-anchors` 后）、侧栏底部 `#space-sync-strip`；未连接展示 PAT 五步引导 + 密码框 + 校验并连接；已连接展示仓库/设备/上次同步 + 立即同步/断开；其它页签被点或设置重开自动复位本面板；`bitbot:lang` 重绘。
+- `hosts/desktop/features/space_sync.css`（新）：只用 Sand token（`--ark-*` / `--accent` / `--line`），`audit_style` 0 违规。
+- `hosts/desktop/i18n_dict.js`：新增 40 键 × 三语（zh-CN / zh-TW / en）；`index.html` 引入 CSS 并升 `features/index.js?v=20261222a`；`features/index.js` 加 `import "./space_sync.js"`。
+- 门禁：`scripts/prove_space_sync_ui.js` 36/0（自带最小 DOM 桩真跑模块：挂载/未连接/空令牌/连接中/成功/同步成功与网络失败/令牌无效/断开/切语言/其它页签收起/静态与三语契约），已登记 `gate.js`；`prove_copy_contract` 16/0、`verify_ui` 4/4（AH-05 为既有基线红，本轮未触碰 runtime_server.js / app_main.js）。
+- 未完成：真机 Electron/CDP 走查截图；控制面 `bind-repo` / `invite|redeem` / `POST /v1/config`；真机 GitHub 写入验收；Cloudflare 面板规则。

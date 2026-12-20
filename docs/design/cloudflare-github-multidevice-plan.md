@@ -338,3 +338,17 @@ connected ──▶ 显示 @login、仓库 owner/bitbot-space、上次同步时�
 | 门禁 | ✅ `scripts/gate.js` 登记 `prove_space_sync_client`；`prove_cloud_control` 63/0、`prove_space_sync_layout` 61/0、`prove_runtime_parity` 15/0、`check_harness` 128/0、`harness_audit` 47/0 | 本轮实跑输出 |
 | 真机写入验收（本机网络） | ⚠ 部分受阻：`api.github.com` 可达（`connectGithub` 成功），但本机直连 `github.com:443` 超时（`git ls-remote` 75s `Failed to connect`），本机做不了 git fetch/push 真机回环；需网络/代理可用时或换第二台设备复验 | 本机 `git ls-remote https://github.com/JXzfluser/bitbot-space.git` 超时；`connectGithub` 真仓只读 OK |
 | 待做（第 235 轮） | ⏸ ① 桌面 UI：首启向导第 1 步「连接 GitHub 数据仓库」（PAT 粘贴 → 连接 → 成功/错误态）+ 设置 → 数据仓库（连接状态/立即同步/断开）+ 同步状态条 + `i18n_dict.js` 三语文案（改 UI 前先重读 `harness/skills/botark-design/SKILL.md`，走 `audit_style.js`）；② 控制面 `POST /v1/space/bind-repo`、`POST /v1/space/invite|redeem`、`POST /v1/config`；③ Cloudflare 面板规则（Zone Token 或用户面板） | 设计文档 §5 / §7 P2 |
+
+---
+
+## 13. 实施进展（2026-12-20 第 235 轮）
+
+| 事项 | 状态 | 证据 |
+|---|---|---|
+| 设置 → 数据仓库（`#st-space` 页签） | ✅ `features/space_sync.js` 动态挂载「数据仓库」页签与 `#st-space` 面板（不改 `app_main.js`）；未连接 = 状态徽章 + 引导卡（PAT 五步 + GitHub 令牌页外链 + 密码框 + 校验并连接主按钮 + 安全提示）；已连接 = 仓库 / 本设备 / 上次同步 + 「立即同步」「断开」+ 冲突提示；失败给状态条 `role=status` 人话 | `node scripts/prove_space_sync_ui.js` 36/0（SU-01..SU-11） |
+| 侧栏同步状态条 | ✅ `#space-sync-strip` 挂在 `#sidebar-footer` 的 `.bb-split` 前：仅本机模式（idle）/ 多端同步 · HH:MM（ok）/ 同步待处理（warn）；点击打开设置并落到「数据仓库」页签 | SU-01 / SU-02 / SU-05 / SU-10 |
+| 三语文案 | ✅ `i18n_dict.js` 新增 40 键 × zh-CN / zh-TW / en（`tabSpaceRepo` + `spaceSync*`）；切语言时 `bitbot:lang` 重绘页签 / 状态条 / 面板；英文无中文 | SU-09 / SU-11；`prove_copy_contract` 16/0 |
+| 样式（botark-design） | ✅ `features/space_sync.css` 只用 token（`--ark-*` / `--accent` / `--line` / `--fs-12/13`），胶囊状态条、16px 卡片 + hairline、虚线引导卡、主按钮唯一、`prefers-reduced-motion` 关闭动效 | `audit_style.js` 0 违规；`verify_ui.js` 4/4（⚠ AH-05 既有基线红：`runtime_server.js` / `app_main.js`，本轮未触碰） |
+| 安全 / 诚实态 | ✅ 令牌输入框 `type=password`，只经 `bitbot.space.sync.connect` 交主进程；成功进已连接视图时输入框销毁且不在 DOM/状态条残留；失败保留输入方便重试；不写 localStorage、不打日志；未连接如实「仅本机模式」 | SU-04 / SU-05 / SU-07 / SU-11 |
+| 门禁 | ✅ `scripts/gate.js` 登记 `prove_space_sync_ui`；`prove_space_sync_client` 69/0、`prove_runtime_parity` 15/0、`check_harness` 128/0、`harness_audit` 47/0 | 本轮实跑输出 |
+| 待做（第 236 轮） | ⏸ ① 真机（Electron + CDP）走查设置 → 数据仓库与侧栏状态条并截图；② 控制面 `POST /v1/space/bind-repo` / `invite|redeem` / `POST /v1/config` + 部署服务器；③ 真机 GitHub 写入验收（网络/代理可用或第二台设备）；④【可选/需用户】Cloudflare 面板规则 | 设计文档 §5 / §7 P2 |

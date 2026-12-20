@@ -8647,3 +8647,50 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 3. **真机写入验收**：网络/代理可用时（或第二台设备）走一遍 `connect` → 写入 `sessions/<id>/events/<dev>.ndjson` + `space.json` 上仓 → 第二台 pull 看到同一会话 → 断开回仅本机。
 4. **【需用户/可选】** Cloudflare 面板规则（Cache bypass / WAF 限速 / SSL strict / Rocket Loader 关；或给 Zone API Token）；SWAS 控制台命令 `c-sz076m5hi87jz7k` 可删除。
 5. 原 backlog 未动：需求台 #57 长期 loading、聊天首屏残留 pending turn、切片 B2/C、模型 Phase 1 续、A25 Phase 1、驾驶舱 Phase 1b、内联 `<svg>` 迁 `__arkIcon`、三语化、「＋」菜单键盘导航、AH-05 既有红、`prove_gp96_progress` 缺密钥红。
+
+## 第 235 轮（2026-12-20）P2 桌面 UI：设置 → 数据仓库（PAT 引导/连通态/同步/断开）+ 侧栏同步状态条 + 三语
+
+### 起点（用户一句话）
+"继续下一轮" —— 接第 234 轮「未完成项 1」：桌面 UI 接入 + 控制面补路由 / 真机写入验收（本轮先收 UI，控制面与真机验收列第 236 轮）。
+
+### 1) 盘点未完成
+- 第 234 轮遗留：桌面 UI（首启向导第 1 步 / 设置→数据仓库 / 同步状态条 / 三语）、控制面 `bind-repo`/`invite|redeem`/`POST /v1/config`、真机写入验收（本机 `github.com:443` 超时）、Cloudflare 面板规则。
+- 本机网络复核（承接第 234 轮）：未变化，本机直连 `github.com:443` 仍不通；UI 层不依赖网络可独立门禁。
+
+### 2) 需求评审（按 用户价值 / 证据强度 / 实现成本 / 风险 / 可验证性 排）
+| 候选 | 用户价值 | 证据强度 | 成本 | 风险 | 可验证性 | 取舍 |
+| --- | --- | --- | --- | --- | --- | --- |
+| A 设置 → 数据仓库 + 侧栏状态条 + 三语（`features/space_sync.js/css`） | 极高（用户唯一可见入口，否则 P2 引擎不可达） | 强：设计文档 §5.2 步骤/§5.4 诚实态逐条可抄；`bitbot.space.sync.*` IPC 已就位；`__bitbotOpenSettings` 可复用 | 中（1 JS + 1 CSS + 40 键×3） | 中：不改 `app_main.js`（避免 AH-05 棘轮）+ 三语/文案契约 → 全部 `window.t()`；令牌只在 password 框 → 主进程 | 极高：自带 DOM 桩真跑模块（无 jsdom 依赖）+ `audit_style` + `verify_ui` | **本轮做** |
+| B 控制面 `bind-repo` / `invite|redeem` / `POST /v1/config` | 中（多成员/远端配置） | 中：设计文档 §3.2 有规划 | 中 | 低 | 高（补 `prove_cloud_control` + 部署） | 下轮 |
+| C 真机 Electron/CDP 走查 + 截图 | 中（视觉验收） | 中：需拉起真实窗口；上轮起桌面门禁可跑 | 中 | 中：窗口环境不稳定 | 中 | 下轮（与 B 同轮） |
+| D 真机 GitHub 写入验收 | 高（P2 最终验收） | 强：阻塞在环境网络，非代码 | 低 | — | 待网络/第二台设备 | 受阻，不选 |
+
+验收标准（A）：`#st-space` 页签/面板与 `#space-sync-strip` 正确挂载；未连接 = 仅本机模式 + 五步 PAT 引导 + 密码框；空令牌不发 IPC 并报错；连接中禁用 + 文案；成功清空输入并切已连接视图（仓库/设备/上次同步/立即同步/断开）、DOM 无令牌残留；失败保留输入 + 人话；同步失败给「连不上 GitHub」；断开回仅本机；切语言重绘；其它页签点击自动收起；三语词条齐全、JS 无硬编码中文、CSS 无裸色值。
+
+### 3) 执行
+1. `hosts/desktop/features/space_sync.js`（新）：进入即挂载 `#space-sync-strip`（`#sidebar-footer` 的 `.bb-split` 前）、设置页签 `#settings-tab-space`（`#settings-adv-toggle` 前）、面板 `#st-space`（`#settings-anchors` 后）；`window.__bitbotOpenSettings` + 自管 `activateSpaceTab`（隐藏同级 `.settings-tab*`）；`#settings-tabs` capture 监听其它页签点击收起；`MutationObserver` 监听 `#settings-panel` 重开复位（`wantSpace` 标志避免自触发误收起）；`bitbot:lang` 重绘全部文案；错误码映射 `token_missing/token_invalid/forbidden/no_write/network/manifest_invalid/not_connected` + git 错误码→人话键。
+2. `hosts/desktop/features/space_sync.css`（新）：状态条胶囊（32px、hairline、圆点 idle/ok/warn）、状态徽章（6px 圆点 + 状态色 12% 底）、meta 两列（tabular-nums）、虚线引导卡、36px 输入框（focus accent 环）、`prefers-reduced-motion` 关闭动效；全部 token，无裸色值。
+3. `hosts/desktop/i18n_dict.js`：三个语言块各插 40 键（`tabSpaceRepo` + `spaceSync*`），放在 `recoveryResume` 之后；`index.html` 加 `<link ... space_sync.css?v=20261222a>` 并把 `features/index.js?v=` 升到 `20261222a`；`features/index.js` 末尾 `import "./space_sync.js"`。
+4. `scripts/prove_space_sync_ui.js`（新，36 断言）：不引 jsdom（仓库无此依赖），自带最小 DOM 桩（createElement/appendChild/insertBefore/replaceChildren/classList/dataset/事件捕获冒泡/closest/querySelectorAll 后代选择器/MutationObserver 桩）+ 真 `i18n_dict.js` 的 `t()`；用 `new Function("window","document","MutationObserver", src)` 真跑 `space_sync.js`，覆盖 SU-01..SU-11（含挂载顺序、未连接态、空令牌、连接中、成功（清令牌、DOM 无令牌）、同步成功/网络失败、令牌无效保留输入、断开、切语言、其它页签收起、静态/三语/对齐 preload 与客户端错误码）。
+   - 途中修复：DOM 桩补 `Node.prototype.querySelector/closest`；SU-05 时间断言按本地时区换算（04:05Z → 12:05 CST）；CJK 静态扫描剥离行内 `//` 注释（跳过 `://`）。
+5. `scripts/gate.js` 登记 `prove_space_sync_ui`。
+6. 文档回填：设计文档 §13、ADR 0018 实施进展（第 235 轮）、本日志、backlog 第 235 done + 第 236 候选。
+
+### 验证结果（如实记录）
+| 检查 | 结果 |
+| --- | --- |
+| `node scripts/prove_space_sync_ui.js` | **36 pass, 0 fail** |
+| `node scripts/gate.js prove_space_sync_ui` | 36/0 |
+| `node harness/skills/botark-design/scripts/audit_style.js hosts/desktop/features/space_sync.css` | 0 violation |
+| `node harness/skills/botark-design/scripts/verify_ui.js hosts/desktop/features/space_sync.css` | 4/4（audit_style / prove_copy_contract 16/0 / prove_desktop_start 12/0；⚠ `prove_architecture_health` 既有基线红：`runtime_server.js` 4479>4437、`app_main.js` 25990>25932 —— 本轮未改这两个文件） |
+| `prove_runtime_parity` / `check_harness` / `harness_audit` | 15/0、128/0、47/0 |
+| `node --check hosts/desktop/features/space_sync.js` | 通过 |
+| 真机 Electron/CDP 截图 | 未做（列第 236 轮） |
+| 真机 GitHub 写入 | 仍受本机 `github.com:443` 超时阻塞（同第 234 轮） |
+
+### 未完成项 / 下一轮建议
+1. **【主线 · 第 236 轮】控制面补路由**：`POST /v1/space/bind-repo`（owner 设备绑定 `owner/repo` 到 space）、`POST /v1/space/invite|redeem`（成员邀请码）、`POST /v1/config`（白名单字段）；补 `prove_cloud_control` 断言，部署到 120.79.221.113 并公网验证。
+2. **真机 UI 走查**：Electron + CDP 打开设置 → 数据仓库、看侧栏状态条、模拟 connect 失败/成功态并截图（`verify_ui.js --full` 一并跑，AH-05 既有基线红如实记录）。
+3. **真机写入验收**：网络/代理可用时或第二台设备：connect → 事件上仓 → 第二台 pull 看到同一会话 → 断开回仅本机。
+4. **【可选/需用户】** Cloudflare 面板规则（Cache bypass / WAF 限速 / SSL strict / Rocket Loader 关；或给 Zone API Token）；SWAS 控制台命令 `c-sz076m5hi87jz7k` 可删除。
+5. 原 backlog 未动：需求台 #57 长期 loading、聊天首屏残留 pending turn、切片 B2/C、模型 Phase 1 续、A25 Phase 1、驾驶舱 Phase 1b、内联 `<svg>` 迁 `__arkIcon`、三语化、「＋」菜单键盘导航、AH-05 既有红、`prove_gp96_progress` 缺密钥红。

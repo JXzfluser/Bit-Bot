@@ -79,6 +79,8 @@ const GATES = {
   prove_cloud_control: "prove_cloud_control.js",
   /* 第 234 轮（ADR 0018 P2）：GitHub 私有仓数据面同步客户端 —— 本机 git 两设备回环 + 合序/护栏/冲突/connectGithub。 */
   prove_space_sync_client: "prove_space_sync_client.js",
+  /* 第 235 轮：设置 → 数据仓库 + 侧栏同步状态条（DOM 桩真跑 features/space_sync.js + 三语/样式契约）。 */
+  prove_space_sync_ui: "prove_space_sync_ui.js",
   prove_local_agent_runner: "prove_local_agent_runner.js",
   prove_pairing_code: "prove_pairing_code.mjs",
   prove_mobile_approval_client: "prove_mobile_approval_client.js",
