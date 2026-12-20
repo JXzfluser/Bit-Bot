@@ -9210,3 +9210,37 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 4. 线上 GitHub 读令牌换 fine-grained 只读 Contents PAT（需用户创建）。
 5. 桌面降级拉取（pull 网络失败复用 `space_github_read.js`）；手机页搜索/分页/折叠、是否支持发消息；Cloudflare 面板规则；原 backlog（需求台 #57、pending turn、切片 B2/C、模型 Phase 1 续、A25 Phase 1、驾驶舱 Phase 1b、内联 `<svg>` 迁 `__arkIcon`、三语化、「＋」菜单键盘导航、AH-05 既有红、`prove_gp96_progress` 缺密钥红）。
 
+## 第 248 轮（2026-12-20）账户页去冗余「本机配置档案」+ 已吊销设备可移除 + 更新源阿里云规划
+
+### 一、盘点与需求评审
+
+- 上一轮：247 轮让移动端控制走 `bitbot.ai-bot.cc` 并按 botark-design 修弹窗布局，提交 `db07b5e0`。
+- 本轮用户三问：① 账号下「本机配置档案」还有必要？②「已登记的设备」应支持移除？③ 设置里的更新是否也放阿里云？
+- 评审结论：① 多档案不是多端账号，UI 退场；但邮箱仍被定时任务「发我邮箱」依赖，降级为「通知邮箱（仅本机）」；② 本地名册已吊销行无法清理，补「移除」（有效行仍先吊销防误删）；③ 更新包分发建议阿里云 OSS+CDN，不占控制面 ECS（实测内存余 204MiB、磁盘余 12G）；控制面账号设备移除列为下一轮主线。
+
+### 二、本轮做了什么
+
+1. `hosts/desktop/features/space_sync.js`：`applyAccountEmailOnly`（标题改「通知邮箱（仅本机）」、隐藏多档案行/状态、保留邮箱 + 注入三语说明）；`ensureLocalEmailProfile`（无 active local profile 时自动建默认「本机」）；`enhanceRosterRemove`（已吊销设备行补「移除」按钮，调用 `devices.remove` 成功后删行/空态）；`watchRosterOrder` 重排后同时补移除键。
+2. `hosts/shared/device_roster.js`：新增 `removeFromRoster`（仅已吊销可移除）；新增 `hosts/desktop/ipc/device_roster.js`（`bitbot:devices:remove`，自动装配，刷新入站 deviceStore）；`hosts/desktop/preload.js` 补 `devices.remove`。
+3. `hosts/desktop/features/space_sync.css`：账户旧表单隐藏类、邮箱说明样式、已吊销行隐藏旧吊销键 + 移除键网格定位（全 token）。
+4. `i18n_dict.js` 新增 5 个键 × 三语（`spaceSyncLocalEmailTitle/Hint/Profile`、`mcRosterRemove/Fail`）；`index.html` 给旧标题 span 加 `id=gp-account-section-label` 并升 `?v=20261225f`。
+5. `scripts/prove_space_sync_ui.js`：测试 DOM 补账户旧表单/邮箱行 fixture，新增 SU-23（3 条）+ SU-24（2 条）→ 89/0；`scripts/prove_cn_device_roster.js` 新增 EV-7 → 7/0。
+6. `docs/desktop-release.md` 增「更新源放阿里云」规划（OSS/CDN、产物布局、`BITBOT_UPDATE_FEED_URL`、验收与边界）。
+7. 重启开发态 App（加载新 preload/IPC），真机 CDP 验证并截图归档（`248-account-email-only.png`、`248-roster-remove.png`）。
+
+### 三、验证结果
+
+| 检查 | 结果 |
+| --- | --- |
+| `prove_space_sync_ui` | **89 pass, 0 fail**（+SU-23 3 / SU-24 2） |
+| `prove_cn_device_roster` | **7 pass, 0 fail**（+EV-7 移除边界） |
+| 回归 | `prove_runtime_parity` 15/0、`prove_copy_contract` 16/0、`check_harness` 128/0、`harness_audit` 47/0、`verify_ui` 4/4（⚠ AH-05 既有红） |
+| 真机 CDP | 账户页：标题「通知邮箱（仅本机）」、多档案行/状态 none、邮箱行 704×36、`dataset.accountLabel=本机`、无 pageerror；弹窗：14 行中 10 行已吊销出现「移除」50×28、有效行无移除键；`devices.remove('dev-definitely-missing')` → `device_not_found`（新 IPC 已装配） |
+| 真渲染 e2e | `e2e_desktop_mobile_control` **14/1**（MC-06 macOS 标题栏环境红；首跑 MC-11 偶发，复跑通过） |
+
+### 四、未完成项 / 下一轮建议
+
+1. **【主线】控制面 owner 侧设备移除**：`POST /v1/space/devices/revoke`（owner 令牌、仅非当前设备、不得吊销最后 owner，留 admin 恢复）+ `space_control_client.revokeDevice` + IPC/preload + 弹窗账号带/设置「账号与同步」设备列表移除入口 + 门禁 + 部署 ECS。
+2. 更新源落地：用户创建阿里云 OSS Bucket + `releases.ai-bot.cc` 解析后，上传首版 `latest*.yml` + 安装包；`package.json build.publish` 切 generic；补齐签名/公证。
+3. 隧道保活/配置模板；本地名册与账号设备合并；fine-grained 只读 Contents PAT；桌面降级拉取；手机页增强；原 backlog。
+

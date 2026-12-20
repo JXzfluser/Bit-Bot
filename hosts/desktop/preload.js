@@ -879,6 +879,7 @@ contextBridge.exposeInMainWorld("bitbot", {
   devices: {
     list: () => invoke("bitbot:devices:list"),
     revoke: (deviceId) => invoke("bitbot:devices:revoke", deviceId),
+    remove: (deviceId) => invoke("bitbot:devices:remove", deviceId),
   },
   productStatus: () => invoke("bitbot:product:status"),
   ota: {

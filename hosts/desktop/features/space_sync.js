@@ -977,10 +977,118 @@
     for (const k of ordered) list.appendChild(k);
   }
 
+  /* 第 248 轮：已吊销设备行补「移除」按钮（移除记录，不删可用凭证；未吊销设备仍先走吊销） */
+  function enhanceRosterRemove() {
+    const list = document.getElementById("mc-roster-list");
+    if (!list || typeof list.querySelectorAll !== "function") return;
+    const rows = Array.prototype.slice.call(list.querySelectorAll(".mc-roster-row.is-revoked"));
+    for (const li of rows) {
+      if (!li || li.dataset.bbRemoveReady === "1") continue;
+      const id = li.dataset.deviceId;
+      if (!id) continue;
+      li.dataset.bbRemoveReady = "1";
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "bb-btn bb-btn-sm bb-btn-danger-soft mc-roster-remove";
+      btn.textContent = T("mcRosterRemove");
+      btn.addEventListener("click", async () => {
+        btn.disabled = true;
+        try {
+          const api = window.bitbot && window.bitbot.devices;
+          const rr = api && typeof api.remove === "function"
+            ? await api.remove(id)
+            : { ok: false, error: "devices_remove_unavailable" };
+          if (!rr || !rr.ok) {
+            btn.disabled = false;
+            const err = document.getElementById("mc-roster-error");
+            if (err) {
+              err.textContent = T("mcRosterRemoveFail", { err: (rr && rr.error) || "unknown" });
+              err.hidden = false;
+            }
+            return;
+          }
+          if (li.parentElement) li.parentElement.removeChild(li);
+          const left = list.querySelectorAll(".mc-roster-row").length;
+          if (!left) {
+            const empty = document.getElementById("mc-roster-empty");
+            if (empty) empty.hidden = false;
+          }
+        } catch (e) {
+          btn.disabled = false;
+          const err = document.getElementById("mc-roster-error");
+          if (err) {
+            err.textContent = T("mcRosterRemoveFail", { err: String((e && e.message) || e) });
+            err.hidden = false;
+          }
+        }
+      });
+      li.appendChild(btn);
+    }
+  }
+
   function watchRosterOrder() {
     const list = document.getElementById("mc-roster-list");
     if (!list || typeof MutationObserver !== "function") return;
-    new MutationObserver(() => sortRosterActiveFirst()).observe(list, { childList: true });
+    new MutationObserver(() => {
+      sortRosterActiveFirst();
+      enhanceRosterRemove();
+    }).observe(list, { childList: true });
+  }
+
+  /* 第 248 轮：设置 → 账户页签里的旧「本机配置档案」多档案表单退场；只保留
+     「通知邮箱（仅本机）」（定时任务说「发我邮箱」时的收件人），并保证本机有
+     一条默认资料可承载邮箱。多端账号身份已由上方「多端账号」卡承担。 */
+  function applyAccountEmailOnly() {
+    const pane = document.getElementById("st-account");
+    if (!pane) return;
+    const label = document.getElementById("gp-account-section-label");
+    if (label) {
+      if (typeof label.removeAttribute === "function") label.removeAttribute("data-i18n");
+      label.textContent = T("spaceSyncLocalEmailTitle");
+    }
+    const profileRow = pane.querySelector(".gp-account-row");
+    const state = document.getElementById("gp-account-state");
+    for (const el of [profileRow, state]) {
+      if (el && el.classList) el.classList.add("space-account-legacy-hidden");
+    }
+    if (!pane.querySelector(".space-account-email-hint")) {
+      const emailRow = pane.querySelector(".gp-account-email-row");
+      if (emailRow && emailRow.parentElement) {
+        const hint = document.createElement("div");
+        hint.className = "gp-hint space-account-email-hint";
+        hint.textContent = T("spaceSyncLocalEmailHint");
+        if (emailRow.nextSibling && emailRow.nextSibling.parentElement === emailRow.parentElement) {
+          emailRow.parentElement.insertBefore(hint, emailRow.nextSibling);
+        } else {
+          emailRow.parentElement.appendChild(hint);
+        }
+      }
+    } else {
+      const hint = pane.querySelector(".space-account-email-hint");
+      if (hint) hint.textContent = T("spaceSyncLocalEmailHint");
+    }
+  }
+
+  let localEmailProfileTried = false;
+  async function ensureLocalEmailProfile() {
+    if (localEmailProfileTried) return;
+    const api = window.bitbot && window.bitbot.account;
+    if (!api || typeof api.status !== "function") return;
+    localEmailProfileTried = true;
+    try {
+      const st = await api.status();
+      const p = (st && st.payload) || {};
+      if (p.signed_in && p.active) return;
+      const accounts = Array.isArray(p.accounts) ? p.accounts : [];
+      const label = accounts.length && accounts[0] && accounts[0].label
+        ? String(accounts[0].label)
+        : T("spaceSyncLocalEmailProfile");
+      const r = typeof api.signIn === "function" ? await api.signIn(label) : null;
+      if (r && r.ok) {
+        const emailEl = document.getElementById("gp-account-email");
+        if (emailEl && !emailEl.dataset.accountLabel) emailEl.dataset.accountLabel = label;
+      }
+    } catch (_) { /* 本机档案不可用时保持原样，不阻塞设置页 */ }
   }
 
   /* 弹窗打开时（style.display 由 none 变可见）刷新账号带与数据；弹层关闭不改任何状态。 */
@@ -1003,6 +1111,7 @@
     renderStrip();
     renderPane();
     renderAccountSummary();
+    applyAccountEmailOnly();
     renderRemoteAccountBand();
   }
 
@@ -1013,6 +1122,7 @@
     watchRemoteAccountBand();
     watchRosterOrder();
     render();
+    ensureLocalEmailProfile();
     refresh();
     window.addEventListener("bitbot:lang", () => {
       const tab = document.getElementById("settings-tab-space");

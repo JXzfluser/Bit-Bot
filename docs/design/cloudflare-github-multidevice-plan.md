@@ -527,3 +527,16 @@ connected ──▶ 显示 @login、仓库 owner/bitbot-space、上次同步时�
 | 版本 / 门禁 | ✅ `index.html` `?v=20261225e`（两处，SU-11 同步）；`prove_space_sync_ui` 测试桩补导出 `MutationObserver`，新增 SU-22 共 3 条（状态行 scoped reset、920px+网格、名册排序不丢行）→ **84/0**；`e2e_desktop_mobile_control` 14/1（MC-09 窄窗通过；唯一红 MC-06 为 macOS 标题栏环境红）；`verify_ui` 4/4（⚠ AH-05 既有红）；回归 control 64/0、mobile 64/0、conversation 50/0、sync_client 69/0、cloud_control 111/0、check_harness 128/0、harness_audit 47/0 | 本轮实跑输出 |
 | 边界 | ⏸ 隧道为本机后台进程，重启/退出后需再跑 `bash scripts/start_mobile_remote.sh`（后续可沉淀配置模板/保活）；远程控制通道语义（配对码/设备密钥/本地 `devices.json` 名册）未改；账号设备与本地名册仍两套；不改 `bitbot.ai-bot.cc` 的 DNS/不改 Pages；不新增 IPC/sendSync | — |
 
+## 26. 实施进展（2026-12-20 第 248 轮：账户页去冗余「本机配置档案」→ 仅通知邮箱；已吊销设备可移除；更新源阿里云规划）
+
+> 用户三问：①「账号下的本机配置档案还有必要？」②「已登记的设备应该支持移除吧」③「设置中的更新是否应该也放到阿里云服务器？」
+
+| 事项 | 状态 | 证据 |
+|---|---|---|
+| 本机配置档案降级 | ✅ 产品结论：多档案不是多端账号，留着只会与上方「多端账号」卡打架；但其中「我的邮箱」仍被定时任务「发我邮箱」依赖（`product_surface.js accountSetEmail` 按当前 local profile 存）。本轮 `space_sync.js` `applyAccountEmailOnly` 隐掉多档案输入/切换/停用/状态行，把标题改为「通知邮箱（仅本机）」+ 三语说明，只保留邮箱输入与「保存邮箱」；`ensureLocalEmailProfile` 在本机无 active local profile 时自动建默认「本机」承载邮箱，避免「保存邮箱」报先输入配置名 | 真机 CDP：`#gp-account-section-label`=「通知邮箱（仅本机）」，`.gp-account-row`/`#gp-account-state` display:none，邮箱行 704×36、`dataset.accountLabel=本机`、提示「只保存在这台电脑…不随多端账号同步」，无 pageerror；截图 `artifacts/space-account-walk/248-account-email-only.png` |
+| 已吊销设备移除 | ✅ `hosts/shared/device_roster.js` 新增 `removeFromRoster(file,id)`（仅允许移除已吊销记录；未吊销未存在/空 id 分别拒绝，避免误删可用凭证）；新增自动装配 IPC 域 `hosts/desktop/ipc/device_roster.js`（`bitbot:devices:remove`，成功后刷新入站 deviceStore TTL）；`preload.js` 暴露 `devices.remove`；`space_sync.js` `enhanceRosterRemove` 在已吊销行追加「移除」按钮（调用 remove，成功后删除该行、空则显示空态），原 disabled 吊销键在已吊销行隐藏但保留 DOM 兼容 MC-13；未吊销行仍只有「吊销」，吊销后再移除 | 真机 CDP：14 行名册中 10 行已吊销均出现「移除」50×28，原吊销键 display:none；有效行无移除键；`window.bitbot.devices.remove('dev-definitely-missing')` 返回 `{ok:false,error:'device_not_found'}`（新 IPC 已生效）；截图 `artifacts/space-account-walk/248-roster-remove.png` |
+| 账下已登录设备（控制面）移除 | ⏸ 本轮只做本地名册清理；控制面设备列表（弹窗账号带 / 账号与同步）仍只读，owner 侧 `POST /v1/space/devices/revoke` + 桌面入口仍为下一轮主线 | — |
+| 更新源阿里云规划 | ✅ 建议更新包分发走阿里云 OSS + CDN/自定义域名（`releases.ai-bot.cc`），不走控制面 ECS（实测 1.87GiB 内存仅 204MiB 可用、磁盘 70% 已用余 12G）；`ota.js` 已支持 `BITBOT_UPDATE_FEED_URL` generic feed，待 feed 上线后把 `hosts/desktop/package.json build.publish` 换 generic 并重新打包。流程见 `docs/desktop-release.md`「更新源放阿里云」 | `docs/desktop-release.md` 新增节；ECS `free -m` / `df -h` 只读实测 |
+| 版本 / 门禁 | ✅ `index.html` `?v=20261225f`（SU-11 同步）；`prove_space_sync_ui` 84/0 → **89/0**（新增 SU-23 3 条 + SU-24 2 条）；`prove_cn_device_roster` 6/0 → **7/0**（EV-7 移除边界）；`prove_runtime_parity` 15/0、`prove_copy_contract` 16/0、`check_harness` 128/0、`harness_audit` 47/0、`verify_ui` 4/4（⚠ AH-05 既有红）、`e2e_desktop_mobile_control` 14/1（MC-06 macOS 标题栏环境红）；真机重启 dev App（新 preload/IPC 生效）无 pageerror | 本轮实跑输出 |
+| 边界 | ⏸ 旧 `accountSection` 后端接口与 local profile JSON 未删除（兼容定时任务邮箱与旧数据）；未吊销设备不能直接移除（必须先吊销）；未改 `app_main.js` 行数；控制面 ECS 未改；更新包尚未上传 OSS | — |
+

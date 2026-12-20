@@ -222,6 +222,21 @@ function buildDom(D) {
   const acctTitle = acctPane.appendChild(new D.Node("div"));
   acctTitle.className = "st-title";
   acctTitle.textContent = "ACCOUNT";
+  /* 第 248 轮：账户页旧「本机配置档案」表单与通知邮箱行（验证多档案退场、只保留邮箱） */
+  const acctLocalLabel = acctPane.appendChild(new D.Node("div"));
+  acctLocalLabel.className = "gp-label";
+  const acctLocalLabelTx = acctLocalLabel.appendChild(new D.Node("span"));
+  acctLocalLabelTx.id = "gp-account-section-label";
+  acctLocalLabelTx.setAttribute("data-i18n", "accountSection");
+  acctLocalLabelTx.textContent = "LOCAL";
+  const acctProfileRow = acctPane.appendChild(new D.Node("div"));
+  acctProfileRow.className = "gp-row gp-account-row";
+  const acctState = acctPane.appendChild(new D.Node("div"));
+  acctState.id = "gp-account-state";
+  const acctEmailRow = acctPane.appendChild(new D.Node("div"));
+  acctEmailRow.className = "gp-row gp-account-email-row";
+  const acctEmail = acctEmailRow.appendChild(new D.Node("input"));
+  acctEmail.id = "gp-account-email";
   /* 第 246 轮：移动端远程控制弹窗（多端账号带注入点） */
   const mcModal = body.appendChild(new D.Node("div"));
   mcModal.id = "mobile-control-modal";
@@ -232,7 +247,7 @@ function buildDom(D) {
   mcGrid.className = "mc-grid";
   const mcRoster = mcSheet.appendChild(new D.Node("ul"));
   mcRoster.id = "mc-roster-list";
-  return { panel, tabs, gtab, adv, anchors, footer, split, gpane, acctPane, acctTitle, sbtn, mcModal, mcSheet, mcGrid, mcRoster };
+  return { panel, tabs, gtab, adv, anchors, footer, split, gpane, acctPane, acctTitle, acctProfileRow, acctState, acctEmailRow, acctEmail, sbtn, mcModal, mcSheet, mcGrid, mcRoster };
 }
 
 async function main() {
@@ -599,6 +614,34 @@ async function main() {
     check(order.length === 3 && order[0] === active && order[1] === rev1 && order[2] === rev2, "SU-22 设备名册把未吊销的排前、已吊销的排后，行数不变（不丢行）", order.map((n) => n.className));
   }
 
+  /* SU-23 第 248 轮：账户页签旧「本机配置档案」多档案表单退场，只保留通知邮箱（仅本机） */
+  {
+    const label = D.doc.getElementById("gp-account-section-label");
+    check(Boolean(label) && label.textContent === DICT["zh-CN"].spaceSyncLocalEmailTitle, "SU-23 账户页旧「本机配置档案」标题改为「通知邮箱（仅本机）」", label && label.textContent);
+    check(Boolean(nodes.acctProfileRow) && nodes.acctProfileRow.classList.contains("space-account-legacy-hidden") && Boolean(nodes.acctState) && nodes.acctState.classList.contains("space-account-legacy-hidden"), "SU-23 多档案切换行与档案状态行隐藏（旧档案表单退场）");
+    const hint = nodes.acctPane.querySelector(".space-account-email-hint");
+    check(Boolean(hint) && hint.textContent === DICT["zh-CN"].spaceSyncLocalEmailHint && Boolean(D.doc.getElementById("gp-account-email")), "SU-23 保留邮箱输入并写明「仅本机、不随账号同步」", hint && hint.textContent);
+  }
+
+  /* SU-24 第 248 轮：已吊销设备行出现「移除」按钮，点击调用 devices.remove 并移除该行 */
+  {
+    const removedIds = [];
+    win.bitbot.devices = { remove: async (id) => { removedIds.push(id); return { ok: true, removed: id }; } };
+    const list = nodes.mcRoster;
+    while (list.children.length) list.removeChild(list.children[0]);
+    const r1 = list.appendChild(new D.Node("li")); r1.className = "mc-roster-row is-revoked"; r1.dataset.deviceId = "dev-old-1";
+    const r2 = list.appendChild(new D.Node("li")); r2.className = "mc-roster-row"; r2.dataset.deviceId = "dev-live-1";
+    D.observers.filter((o) => o.el === list).forEach((o) => o.cb([], o));
+    const removeBtn = r1.querySelector(".mc-roster-remove");
+    const liveBtn = r2.querySelector(".mc-roster-remove");
+    check(Boolean(removeBtn) && removeBtn.textContent === DICT["zh-CN"].mcRosterRemove && !liveBtn, "SU-24 只有已吊销设备行出现「移除」按钮（有效设备仍走吊销）");
+    if (removeBtn) {
+      D.fire(removeBtn, "click");
+      await flush(4);
+      check(removedIds.length === 1 && removedIds[0] === "dev-old-1" && list.children.length === 1 && list.children[0] === r2, "SU-24 点「移除」调用 devices.remove 并删除该行，保留有效设备行", { removedIds, left: list.children.length });
+    }
+  }
+
   /* SU-11 静态契约 */
   const keys = Object.keys(DICT["zh-CN"]).filter((k) => /^spaceSync|^tabSpaceRepo$/.test(k));
   const tw = DICT["zh-TW"], en = DICT.en, zh = DICT["zh-CN"];
@@ -615,7 +658,7 @@ async function main() {
   check(!/localStorage|sessionStorage|console\.(log|info|warn|error)\(/.test(UI_SRC), "SU-11 不落 localStorage、不打印日志");
   check(!/#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(/.test(CSS_SRC.replace(/\/\*[\s\S]*?\*\//g, "")), "SU-11 CSS 无裸色值（走 token）");
   const html = read("hosts/desktop/index.html");
-  check(/features\/space_sync\.css\?v=20261225e/.test(html) && /features\/index\.js\?v=20261225e/.test(html), "SU-11 index.html 引入样式并升级模块版本号");
+  check(/features\/space_sync\.css\?v=20261225f/.test(html) && /features\/index\.js\?v=20261225f/.test(html), "SU-11 index.html 引入样式并升级模块版本号");
   check(/getElementById\("ark-sb-footer"\)/.test(UI_SRC) && /#ark-sb-footer #space-sync-strip/.test(CSS_SRC), "SU-11 状态条优先挂进可见的 BotArk 侧栏底栏（#ark-sb-footer）");
   const preloadSrc = read("hosts/desktop/preload.js");
   check(/bitbot:space:control:login/.test(preloadSrc) && /bitbot:space:control:members/.test(preloadSrc) && /bitbot:space:control:logout/.test(preloadSrc) && /space:control:invite/.test(preloadSrc), "SU-11 preload 暴露控制面通道（含 login/members/logout）");

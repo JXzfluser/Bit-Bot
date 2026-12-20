@@ -169,6 +169,23 @@ function seed() {
       else ok("EV-6 touchDevice 对已吊销/不存在设备返回 null 且不抛");
     }
 
+    /* EV-7 第 248 轮：移除仅限已吊销设备（先吊销再清理，不误删可用凭证） */
+    if (typeof roster.removeFromRoster !== "function") {
+      bad("EV-7 removeFromRoster 存在且只移除已吊销设备记录", "红：方法未实现");
+    } else {
+      const live = roster.removeFromRoster(file, "dev-ios-bbb");
+      const badId = roster.removeFromRoster(file, "dev-no-such");
+      const noId = roster.removeFromRoster(file, "");
+      const gone = roster.removeFromRoster(file, "dev-mob-aaa");
+      const list = roster.listRoster(file);
+      if (!live || live.ok || live.error !== "device_not_revoked") bad("EV-7 未吊销设备应拒绝移除（device_not_revoked）", JSON.stringify(live));
+      else if (!badId || badId.ok || badId.error !== "device_not_found") bad("EV-7 不存在设备应返回 device_not_found", JSON.stringify(badId));
+      else if (!noId || noId.ok || noId.error !== "device_id_required") bad("EV-7 空 id 应返回 device_id_required", JSON.stringify(noId));
+      else if (!gone || !gone.ok || gone.removed !== "dev-mob-aaa") bad("EV-7 已吊销设备应可移除", JSON.stringify(gone));
+      else if (list.length !== 2 || list.some((d) => d.id === "dev-mob-aaa")) bad("EV-7 移除后花名册不应再有该设备", JSON.stringify(list.map((d) => d.id)));
+      else ok("EV-7 removeFromRoster 只移除已吊销设备记录（未吊销/不存在/空 id 均拒绝）");
+    }
+
     done();
   } finally {
     try {

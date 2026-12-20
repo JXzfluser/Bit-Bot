@@ -269,3 +269,11 @@ inbox/<targetDeviceId>/from-<fromDeviceId>-<n>.json  # device:<from>：一次性
 - `index.html` 升 `?v=20261225e`；`prove_space_sync_ui` 84/0（新增 SU-22 3 条，测试桩导出 `MutationObserver`）；`e2e_desktop_mobile_control` 14/1（MC-09 通过；MC-06 macOS 标题栏环境红）；`verify_ui` 4/4（AH-05 既有红）。
 - 未完成：隧道保活/配置模板；owner 侧设备吊销；本地名册与账号设备合并；fine-grained 只读 Contents PAT；桌面降级拉取；手机页增强。
 
+## 实施进展（2026-12-20 第 248 轮，账户页去冗余 + 已吊销设备移除 + 更新源阿里云规划）
+
+- 账户：`space_sync.js` 隐藏设置 → 账户里的旧「本机配置档案」多档案表单（不是多端账号，不再占主位），标题改「通知邮箱（仅本机）」只保留邮箱 + 保存；无 active local profile 时自动建默认「本机」承载定时任务「发我邮箱」的收件地址。后端 `accountSignIn/accountSetEmail` 保留兼容。
+- 设备移除：`device_roster.js` 新增 `removeFromRoster`（仅已吊销记录可移除），新增 IPC 域 `ipc/device_roster.js`（`bitbot:devices:remove`，自动装配）与 `preload.devices.remove`；`space_sync.js` 在已吊销行补「移除」按钮（有效行仍需先吊销），移除后同步删行/空态并刷新入站设备表。
+- 更新源：建议走阿里云 OSS + CDN 自定义域名，不放控制面 ECS（内存 204MiB 可用、磁盘余 12G）；`ota.js` 已有 generic feed 环境变量，待 feed 上线切 `build.publish` 为 generic 重新打包，详见 `docs/desktop-release.md`。
+- 门禁：`prove_space_sync_ui` 89/0（+SU-23/24）、`prove_cn_device_roster` 7/0（+EV-7）、`prove_runtime_parity` 15/0、`verify_ui` 4/4（AH-05 既有红）、e2e 14/1（MC-06 环境红）。
+- 未完成：控制面 owner 侧设备移除（`POST /v1/space/devices/revoke`）；OSS 更新源创建与首版上传；隧道保活；fine-grained 只读 PAT；桌面降级拉取。
+

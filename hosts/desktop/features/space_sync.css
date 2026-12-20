@@ -703,6 +703,27 @@
   white-space: nowrap;
 }
 
+
+/* 第 248 轮：账户页签里的旧多档案表单退场（只保留通知邮箱），已吊销设备补「移除」入口 */
+#st-account .space-account-legacy-hidden {
+  display: none !important;
+}
+#st-account .space-account-email-hint {
+  margin: 4px 0 10px;
+  font-size: var(--text-xs, 11px);
+  line-height: var(--lh-16, 16px);
+  color: var(--muted);
+}
+#mobile-control-modal .mc-roster-row.is-revoked .mc-roster-revoke {
+  display: none;
+}
+#mobile-control-modal .mc-roster-remove {
+  grid-area: action;
+  margin: 0;
+  flex: none;
+  white-space: nowrap;
+}
+
 @media (prefers-reduced-motion: reduce) {
   #space-sync-strip,
   #st-space .space-sync-token,

@@ -163,3 +163,20 @@ APK 现在由桌面进程 `fs.createReadStream` 直发。桌面关机、隧道�
 
 清单字段已经按这个方向给好（`version/version_code/size/sha256/url/channel/signed`），
 换成远端源时安装页与手机端逻辑不用改，只换 `url` 与 `hosted_by`。
+
+## 更新源放阿里云（第 248 轮决定，先规划不假装已上线）
+
+**结论：更新包分发走阿里云 OSS + CDN / 自定义域名（如 `https://releases.ai-bot.cc/desktop/`），不要塞进控制面 ECS 的 `bitbot-control`。**
+现有 ECS（`120.79.221.113`）实测 1.87GiB 内存仅约 204MiB 可用、40G 磁盘已用 70%（余 12G），而桌面安装包每个平台约 100–200MB、每次发版还要保留历史版本；控制面只该管账号/设备/配置，不能兼当大文件下载站。小规模过渡可在 ECS 上放一个静态目录经 Cloudflare 暴露 `/updates/`，但必须等完成磁盘清理与容量上限告警，不能当长期方案。
+
+落地步骤（待用户创建 OSS Bucket 与域名记录后执行）：
+
+1. **OSS Bucket**：私有写、公共读（或 CDN 回源），目录 `desktop/`；开启 HTTPS，绑定自定义域名（建议 `releases.ai-bot.cc`，走阿里云 CDN 直连，不走 Cloudflare 代理大文件）。
+2. **产物布局**（electron-updater `generic` provider）：
+   - `desktop/latest-mac.yml` + `BitBot-<version>-arm64.dmg` / `.zip` + `latest-mac.yml` 内 sha512/size；
+   - `desktop/latest.yml` + Windows NSIS `.exe` + `.blockmap`；
+   - 历史版本按 `desktop/<version>/` 归档，`latest*.yml` 永远指向最新；禁止覆盖旧版本号。
+3. **应用侧**：已支持 `BITBOT_UPDATE_FEED_URL`（设置 → 更新 → 更新源，generic feed，见 `hosts/desktop/ipc/ota.js`）；feed 就绪后把 `hosts/desktop/package.json` 的 `build.publish` 从 GitHub provider 换成 `{ "provider": "generic", "url": "https://releases.ai-bot.cc/desktop" }` 并重新打包，让新安装包默认走阿里云；旧包仍可用环境变量/设置覆盖。
+4. **验收**：`curl -I https://releases.ai-bot.cc/desktop/latest-mac.yml` 200 + 内容类型 `text/yaml`；打包版点「检查更新」能真实发现新版本并下载；未打包/dev 仍诚实报 `OTA check only in packaged app`，不伪造。
+5. **边界**：更新源不放用户对话/令牌/配置；只放公开安装包与校验文件；签名/公证仍是独立门禁（缺证书不假装已签）。
+
