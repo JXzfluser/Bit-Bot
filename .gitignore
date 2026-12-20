@@ -140,6 +140,8 @@ deliverable.md
 .negative_control_*
 # 同样：prove_llm_provider_catalog 的 host_ffi 变异副本（写在 hosts/shared 同目录，跑完即删）
 .tmp_pc_mutant*
+# prove_relay_bootstrap 的负向对照副本（跑完即删；残留也不能盖住源文件）
+.inj_*
 
 # Harness 的每次运行快照：可重跑，不入库
 /harness/evals/wechat/last-run.json

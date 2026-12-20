@@ -11,7 +11,7 @@ const path = require("path");
 const { spawnSync } = require("child_process");
 const { grade } = require("../harness/evals/wechat/grader");
 const { decide, reportPathFor, confirmDecision, confirmReportPathFor, confirmMarkdown } = require("../scripts/eval_generate");
-const { isReadyRecord, readinessIssue, sha1Text } = require("../scripts/north_star");
+const { isReadyRecord, readinessIssue, sha1Text } = require("../hosts/shared/wechat_readiness");
 const { judgeCurrentReview, nextAction } = require("../scripts/review_preview");
 const { classifyFailure, evidenceForRun, summarizeRun, gateFeasibility, diagnose } = require("../scripts/eval_diagnose");
 const {

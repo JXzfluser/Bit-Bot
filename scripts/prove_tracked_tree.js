@@ -148,6 +148,25 @@ ok("T5 登记过的洞仍然存在（修好就删登记）", stale.length === 0,
   stale.map((g) => g.from + " → " + g.spec + "（已能解析，请从 tracked_gaps.json 删掉）").join("; "));
 ok("T6 白名单只准变短", (gaps.known || []).length <= 6, "known=" + (gaps.known || []).length);
 
+const gateSrc = readHead("scripts/gate.js");
+const gateFiles = [...gateSrc.matchAll(/^\s*[A-Za-z0-9_]+:\s*"([^"]+\.js)"/gm)].map((m) => m[1]);
+const missingGate = gateFiles.filter((f) => !trackedSet.has(path.join("scripts", f)));
+ok("T7 gate.js 登记脚本都在跟踪树里", missingGate.length === 0, missingGate.join(", "));
+
+const tierPath = path.join(ROOT, "scripts", "gate_tiers.json");
+let tierItems = [];
+try {
+  const tier = JSON.parse(fs.readFileSync(tierPath, "utf8"));
+  tierItems = [...(tier.gates || []), ...(tier.frozen || [])];
+} catch (err) {
+  ok("T8 gate_tiers.json 可读", false, String((err && err.message) || err));
+}
+const missingTier = tierItems
+  .filter((x) => x && x.file && !x.retired)
+  .filter((x) => !trackedSet.has(path.join("scripts", x.file)))
+  .map((x) => x.file);
+ok("T8 gate_tiers 登记脚本都在跟踪树里", missingTier.length === 0, missingTier.join(", "));
+
 const pass = results.filter((r) => r.ok).length;
 const fail = results.length - pass;
 if (fail) {

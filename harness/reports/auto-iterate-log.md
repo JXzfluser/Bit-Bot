@@ -9514,3 +9514,77 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 2. 路由档案可视化编辑：模型中心给 `default / cheap / quality` 配置候选池顺序。
 3. 搜索 key 配置引导 / 测试连接：下一轮先读设计 skill，补“已配/未配”状态与凭据入口；真实天气/新闻仍需用户提供 Tavily/Brave key。
 4. 既有发布与运维：commit 未 push；安装包 unsigned；GitHub Releases 首版签名/公证、隧道保活、手机端只读工作台仍在 backlog。
+
+---
+
+## 第 255 轮：闭合跟踪树缺失模块与已登记门禁脚本
+
+### 一、三行结论
+
+- **上一轮完成**：第 254 轮需求卡行为级建单门禁完成，提交 `ae0cc7dd`；旧 AH-05 巨型文件基线红未触碰。
+- **当前最大阻塞**：HEAD 跟踪树里仍缺内容工作台、共享 readiness/草稿箱判定，以及 `gate.js` 已登记但未入库的脚本；干净检出会在入口或门禁处报 `Cannot find module`。
+- **本轮目标**：把干净检出必需的模块、门禁脚本与辅助 CLI 纳入跟踪树；补跟踪树闭包检查，避免“脚本存在但门禁体系不认账”。
+
+### 二、盘点与需求评审
+
+**盘点证据**：
+
+1. `prove_tracked_tree.js` 旧 T2/T4 发现 `wechat_pipeline.js` 依赖 `./wechat_draft_box`、`./wechat_readiness`，但 HEAD 未跟踪。
+2. `gate.js` 登记了 `prove_agency_activation.js`、`prove_chat_type_surface.js`、`prove_self_drive_seed.js`、`prove_sim_user_wait.js`；`gate_tiers.json` 也把它们列为 L1/L2 阻塞门，但 HEAD 未跟踪。
+3. 这些门禁/辅助脚本又依赖 `self_drive_day.js`、`sim_user.mjs`、`prune_room_worktrees.js`；干净检出时链路同样不完整。
+4. `prove_self_drive_seed.js` 原先假设本机 `data/wechat-mp` 存在；非数据机或干净检出会在 `readdirSync` 处 ENOENT，不能作为稳定门禁。
+
+**候选需求排序**：
+
+| 候选 | 用户价值 | 证据强度 | 实现成本 | 风险 | 可验证性 | 结论 |
+| --- | --- | --- | --- | --- | --- | --- |
+| A. 闭合跟踪树缺口 | 高：干净检出可复现、可打包，多端安装不再缺模块 | 强：git 跟踪状态 + 门禁清单 + 依赖链可复核 | 中：纳入既有本地文件并补闭包检查 | 中低：不改变运行时业务逻辑；需隔离临时数据与变异副本 | 高：跟踪树门禁 + 相关既有门禁可直接复核 | **本轮做** |
+| B. 对话一句话直接建单 | 高：需求闭环更短 | 中：已有需求卡 UI，内核工具面尚未接 | 高：要改内核工具面、Host 执行与失败回链 | 中：误建单/假成功风险 | 中：需要行为级门禁与真机链路 | 延后，避免本轮铺大链路 |
+| C. 搜索 key 配置引导 / 测试连接 | 中高：真机天气、新闻回答不再被无 key 卡住 | 中：已知 `BITBOT_SEARCH_API_KEY` 为空，真实连通仍需用户提供 key | 中：UI 状态、凭据入口与测试连接 | 中：凭据泄露/误报风险 | 中：需设计 skill 走查与真实 key 复验 | 延后，等凭据与设计走查 |
+
+**本轮验收标准**：
+
+1. `harness/tracked_gaps.json` 已知缺失项清空；跟踪树门禁能证明 `gate.js` 与活跃 `gate_tiers` 登记脚本都在 HEAD 跟踪树内。
+2. 纳入跟踪树的文件只含源码、门禁脚本、辅助 CLI 与门禁元数据；不提交用户数据、站点目录、探针目录、截图/临时报告或凭据。
+3. `prove_self_drive_seed.js` 不依赖本机 `data/wechat-mp`；缺数据时用临时夹具构造一篇待发稿，证明“有待发时只种人发闸，不种重复立稿”。
+4. 相关既有门禁回归通过；AH-05 既有巨型文件基线不上涨。
+
+### 三、施工边界与子任务
+
+1. **纳入共享与桌面模块**
+   - 输入：`hosts/shared/wechat_pipeline.js`、`hosts/desktop/index.html` 既有依赖引用。
+   - 输出：`hosts/shared/wechat_draft_box.js`、`hosts/shared/wechat_readiness.js`、`hosts/desktop/content_workbench.js`。
+   - 验收：`prove_content_workbench`、`prove_wechat_pipeline`、`prove_wx_insight` 回归通过。
+   - 边界：不改 `runtime_server.js`、`app_main.js`、`host_ffi.js`；不扩大内容工作台业务功能。
+
+2. **纳入已登记门禁与辅助 CLI**
+   - 输入：`scripts/gate.js`、`scripts/gate_tiers.json` 登记清单。
+   - 输出：四个 `prove_*` 门禁脚本、`self_drive_day.js`、`sim_user.mjs`、`prune_room_worktrees.js`。
+   - 验收：跟踪树 T7/T8 证明登记文件已跟踪；脚本可语法检查并在隔离环境运行。
+   - 边界：`reset_bots.js`、`check_runbooks.js` 未被门禁/源码引用，本轮不纳入；`.inj_*` 负向变异副本由 `.gitignore` 拦截。
+
+3. **补跟踪树闭包检查**
+   - 输入：`scripts/prove_tracked_tree.js`。
+   - 输出：T7 检查 `gate.js` 登记脚本；T8 检查活跃 `gates`/`frozen` 分层登记脚本；退役脚本不要求本地留存。
+   - 验收：新门禁在提交后通过；已知缺口白名单清空。
+
+### 四、验证结果
+
+| 检查 | 结果 |
+| --- | --- |
+| `prove_wechat_pipeline` | **113 pass, 0 fail** |
+| `prove_wx_insight` | **17 pass, 0 fail** |
+| `check_harness` | **128 pass, 0 fail** |
+| `prove_content_workbench` | **156 pass, 0 fail** |
+| `prove_agency_activation` | **5 pass, 0 fail** |
+| `prove_chat_type_surface` | **8 pass, 0 fail** |
+| `prove_sim_user_wait` | **3 pass, 0 fail**；L1 CDP 因无 9333 端口按既有规则跳过 |
+| `prove_self_drive_seed` | **2 pass, 0 fail**；临时夹具覆盖缺数据路径 |
+| 语法检查 | `check_harness`、`north_star`、`review_preview`、`self_drive_day`、`prove_self_drive_seed`、`prove_tracked_tree` 全部 `node --check` 通过 |
+
+### 五、未完成项 / 下一步
+
+1. 对话一句话直接建单：自然语言需求接成内核 `issue.open` 工具，失败如实回链，不假装建单。
+2. 路由档案可视化编辑：模型中心给 `default / cheap / quality` 配置候选池顺序。
+3. 搜索 key 配置引导 / 测试连接：先读设计 skill，补“已配/未配”状态与凭据入口；真实天气/新闻仍需用户提供 Tavily/Brave key。
+4. 发布与运维：既有本地提交未 push；安装包 unsigned；GitHub Releases 签名/公证、隧道保活、手机端只读工作台仍在 backlog。

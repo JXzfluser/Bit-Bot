@@ -20,7 +20,7 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const { createWechatPipeline, reviewContent } = require("../hosts/shared/wechat_pipeline");
-const { isReadyRecord, readinessIssue } = require("./north_star");
+const { isReadyRecord, readinessIssue } = require("../hosts/shared/wechat_readiness");
 
 const ROOT = path.resolve(__dirname, "..");
 const REPORT_DIR = path.join(ROOT, "harness/reports");

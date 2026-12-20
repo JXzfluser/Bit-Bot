@@ -1,18 +1,5 @@
 {
-  "updated": "2026-12-13",
-  "why": "以下模块在工作区存在、从没提交过：HEAD 上的公众号 CLI 一加载 wechat_pipeline 就报 Cannot find module。修法只有一条——把 hosts/shared 这两个文件入库（属 hosts/，第 47 轮按提交边界没动，等允许）。白名单只准变短：谁补上，就把对应那条删掉，否则 prove_tracked_tree T5 红。",
-  "known": [
-    {
-      "from": "hosts/shared/wechat_pipeline.js",
-      "spec": "./wechat_draft_box",
-      "owner": "hosts/shared",
-      "blocker": "需允许提交 hosts/（第 47 轮提交边界只含 scripts/ harness/ docs/）"
-    },
-    {
-      "from": "hosts/shared/wechat_pipeline.js",
-      "spec": "./wechat_readiness",
-      "owner": "hosts/shared",
-      "blocker": "同上"
-    }
-  ]
+  "updated": "2026-12-20",
+  "why": "第 255 轮闭合跟踪树缺口：共享 readiness/草稿箱判定、内容工作台模块，以及 gate.js 已登记的脚本与辅助 CLI 已纳入跟踪树。",
+  "known": []
 }

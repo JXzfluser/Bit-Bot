@@ -13,11 +13,18 @@
  *   node scripts/north_star.js --write
  */
 
-const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
 const { createWechatPipeline } = require("../hosts/shared/wechat_pipeline");
 const { createGoalStore } = require("../hosts/shared/goal_store");
+const {
+  sha1Text,
+  isReadyRecord,
+  readinessIssue,
+  ISSUE_LABELS,
+  inspectArticle,
+} = require("../hosts/shared/wechat_readiness");
+const { humanBoardView, publishHandoffTitle, feltLoopView } = require("../hosts/shared/wechat_human_board");
 
 const ROOT = path.resolve(__dirname, "..");
 const DATA_ROOT = process.env.BITBOT_DATA_ROOT
@@ -55,58 +62,6 @@ function inWindow(value, start, end) {
   const t = Date.parse(value || "");
   return Number.isFinite(t) && t >= start && t <= end;
 }
-
-function sha1Text(text) {
-  return crypto.createHash("sha1").update(String(text || "")).digest("hex");
-}
-
-function jsonOrNull(text) {
-  try {
-    return JSON.parse(text);
-  } catch (_) {
-    return null;
-  }
-}
-
-/**
- * 「待发」不是阶段名，而是可以被人直接审批的状态：
- * 阶段已经到了 design/publish，但当前 draft 必须有一份匹配的 review，
- * 且排版 HTML 已生成。否则改稿后残留的 design 会被误报成待发。
- */
-function isReadyRecord({ stage, draft, html, review }) {
-  if (!["design", "publish"].includes(stage)) return false;
-  if (!String(draft || "").trim()) return false;
-  if (!String(html || "").trim()) return false;
-  if (!review || review.ok !== true) return false;
-  return review.draft_sha1 === sha1Text(draft);
-}
-
-function readinessIssue({ stage, draft, html, review }) {
-  if (!["design", "publish"].includes(stage)) return "stage_not_ready";
-  if (!String(draft || "").trim()) return "draft_missing";
-  if (!String(html || "").trim()) return "html_missing";
-  if (!review) return "review_missing";
-  if (review.ok !== true) return "review_not_ok";
-  if (review.draft_sha1 !== sha1Text(draft)) return "review_stale";
-  return "";
-}
-
-function inspectArticle(pipeline, article) {
-  const draft = pipeline.readFileOr(article.id, "draft.md", "");
-  const html = pipeline.readFileOr(article.id, "article.html", "");
-  const review = jsonOrNull(pipeline.readFileOr(article.id, "review.json", ""));
-  const record = { stage: article.stage, draft, html, review };
-  return { ready: isReadyRecord(record), issue: readinessIssue(record) };
-}
-
-const ISSUE_LABELS = {
-  draft_missing: "缺当前 draft",
-  html_missing: "缺排版 HTML",
-  review_missing: "缺当前 review",
-  review_not_ok: "当前 review 未通过",
-  review_stale: "review 与当前 draft 不一致",
-  stage_not_ready: "阶段不在 design/publish",
-};
 
 function countTransitions(articles, stages, start, end) {
   const ids = new Set();
@@ -161,6 +116,38 @@ function main() {
   const publishedThisWeek = countTransitions(articles, ["track", "retro"], start, end);
   const createdThisWeek = articles.filter((a) => inWindow(a.created_at, start, end)).length;
   const readyTopics = topics.filter((t) => Boolean(t.evidence) && Boolean(t.kind));
+  const topicsLinked = topics.filter((t) => Boolean(t.article_id));
+  const topicsOrphan = topics.filter((t) => !t.article_id);
+  const titleCounts = new Map();
+  for (const a of articles) {
+    const key = String(a.title || "").trim();
+    if (!key) continue;
+    titleCounts.set(key, (titleCounts.get(key) || 0) + 1);
+  }
+  const duplicateTitles = [...titleCounts.entries()]
+    .filter(([, n]) => n > 1)
+    .map(([title, n]) => ({ title, n }));
+  const board = typeof pipeline.statusBoard === "function" ? pipeline.statusBoard() : { ok: false };
+  const readsN = funnel && funnel.reads ? Number(funnel.reads.n) || 0 : 0;
+  const feltNorth = { published_this_week: publishedThisWeek, reads_n: readsN };
+  const handoffView = humanBoardView(board, feltNorth);
+  const felt = feltLoopView(board, feltNorth);
+  const copyTitle = publishHandoffTitle(board) || handoffView.copy_title || felt.copy_title || "";
+  const publishHandoff = {
+    need_you: Array.isArray(handoffView.need_you) ? handoffView.need_you.length : 0,
+    copy_title: copyTitle,
+    you_do: handoffView.you_do || felt.you_do || "",
+    track_hint: copyTitle
+      ? `发表后：node scripts/wx.js track --title ${JSON.stringify(copyTitle)} --read <n> --share <n> --comment <n> --followers <n>`
+      : "发表后：node scripts/wx.js track --id <id> --read <n> …",
+    topics_linked: topicsLinked.length,
+    topics_orphan: topicsOrphan.length,
+    duplicate_title_groups: duplicateTitles.length,
+    felt_level: felt.level,
+    felt_level_label: felt.level_label,
+    primary_cta: felt.primary_cta,
+    noise_line: felt.noise_line || "",
+  };
 
   const blockedGoals = goals.filter((g) => g.state === "blocked");
   const openGoals = goals.filter((g) => g.state === "open");
@@ -169,6 +156,8 @@ function main() {
   const gaps = [];
   if (!topics.length) gaps.push("选题池为 0：Bot 没有带证据的题可挑，内容链路第一步就停住。");
   else if (!readyTopics.length) gaps.push(`选题池有 ${topics.length} 条，但没有一条同时具备 kind + evidence，不能进 Brief。`);
+  if (topicsOrphan.length) gaps.push(`选题池 ${topicsOrphan.length} 条尚未挂 article_id（交接度量缺口）。`);
+  if (duplicateTitles.length) gaps.push(`稿件标题重复 ${duplicateTitles.length} 组，草稿箱去重后仍需盯标题碰撞。`);
   if (notReady.length) {
     const detail = notReady
       .map((a) => `《${a.title}》${ISSUE_LABELS[a.issue] || a.issue}`)
@@ -193,9 +182,15 @@ function main() {
       published_now: publishedNow.length,
       target_ready_per_week: 1,
     },
+    publish_handoff: publishHandoff,
+    felt_loop: felt,
     content: {
       topics_total: topics.length,
       topics_ready: readyTopics.length,
+      topics_linked: topicsLinked.length,
+      topics_orphan: topicsOrphan.length,
+      duplicate_title_groups: duplicateTitles.length,
+      duplicate_titles: duplicateTitles,
       articles_total: articles.length,
       funnel,
     },
@@ -249,11 +244,28 @@ function main() {
   lines.push("");
   lines.push("| 指标 | 本周 | 当前存量 | 说明 |");
   lines.push("| --- | ---: | ---: | --- |");
-  lines.push(`| 推进到待发 | ${readyThisWeek} | ${readyNow.length} | design/publish，且当前审稿匹配 + 有排版 |`);
+  lines.push(`| 本机可推箱（machine_ready） | ${readyThisWeek} | ${readyNow.length} | design/publish + 审稿匹配 + HTML，未撤箱 |`);
   lines.push(`| 进入已发/跟踪 | ${publishedThisWeek} | ${publishedNow.length} | track/retro |`);
   lines.push(`| 新建稿 | ${createdThisWeek} | ${articles.length} | 按 created_at |`);
   lines.push(`| 选题池 | — | ${topics.length} | 可进 Brief：${readyTopics.length} |`);
   lines.push(`| 阅读样本 | — | ${funnel.reads ? funnel.reads.n : 0} | 中位数：${funnel.reads ? funnel.reads.median : 0} |`);
+  lines.push(`| 选题已挂稿 | — | ${topicsLinked.length}/${topics.length} | orphan ${topicsOrphan.length}；标题重复组 ${duplicateTitles.length} |`);
+  lines.push(`| 草稿箱等人（human_draft_box） | — | ${publishHandoff.need_you} | 微信侧仍有稿，等人点发表 |`);
+  lines.push("");
+  lines.push("## 可感环（L1→L2→L3）");
+  lines.push("");
+  lines.push(`- 当前：${felt.level_label}`);
+  lines.push(`- 主 CTA：${felt.primary_cta}`);
+  if (felt.noise_line) lines.push(`- 噪声：${felt.noise_line}`);
+  lines.push(`- 下一解锁：${felt.next_unlock}`);
+  lines.push("");
+  lines.push("## 人发交接");
+  lines.push("");
+  lines.push(`- human_draft_box：${publishHandoff.need_you} 篇`);
+  lines.push(`- machine_ready 存量：${readyNow.length} 篇`);
+  lines.push(`- 优先标题：${copyTitle ? `「${copyTitle}」` : "（无）"}`);
+  if (publishHandoff.you_do) lines.push(`- 你要做的：${publishHandoff.you_do}`);
+  lines.push(`- 回填命令：\`${publishHandoff.track_hint}\``);
   lines.push("");
   lines.push("## 待发核验");
   lines.push("");
@@ -308,14 +320,22 @@ function main() {
   lines.push("");
   lines.push("## 下一步");
   lines.push("");
-  if (notReady.length) {
-    lines.push(`- 先处理 ${notReady.length} 篇“阶段到了 design/publish 但没有当前审稿”的稿：重审到与 draft 一致，或回退阶段；不要把 design 当成待发。`);
+  const removedOnly = notReady.filter((a) => a.issue === "draft_box_removed");
+  const otherNotReady = notReady.filter((a) => a.issue !== "draft_box_removed");
+  if (otherNotReady.length) {
+    lines.push(`- 先处理 ${otherNotReady.length} 篇“阶段到了 design/publish 但审稿/排版未齐”的稿：重审到与 draft 一致，或回退阶段；不要把 design 当成待发。`);
+  }
+  if (removedOnly.length) {
+    lines.push(`- ${removedOnly.length} 篇已从微信草稿箱移除：保持不催发；勿再 publishDraft 同名副本。`);
+  }
+  if (copyTitle && !publishedThisWeek) {
+    lines.push(`- 人闸最小动作：公众号后台草稿箱搜索「${copyTitle}」→ 点发表 → 回来跑 track --title。`);
   }
   if (!topics.length) {
     lines.push("- 先补 3 条带一手证据的选题进池；没有题，后面的稿/审/排版都不会发生。");
-  } else if (blockedGoals.length) {
+  } else if (blockedGoals.length && publishedThisWeek) {
     lines.push("- 先解除 blocked 目标的最小卡点，再派下一轮 goal_tick。");
-  } else {
+  } else if (!blockedGoals.length && readyNow.length === 0) {
     lines.push("- 让 Bot 从选题池挑一条立稿，推进到 design/publish，再记一次本周闭环。");
   }
   lines.push("");

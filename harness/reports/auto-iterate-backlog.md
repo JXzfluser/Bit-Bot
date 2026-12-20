@@ -1,6 +1,6 @@
 # BitBot 自主迭代 Backlog
 
-更新：2026-12-20（第 254 轮：需求卡行为级建单门禁 + 门禁棘轮补登记）
+更新：2026-12-20（第 255 轮：闭合跟踪树缺失模块与已登记门禁脚本）
 旧：2026-12-13（第 59 轮：`close --auto-evidence` —— 现跑门禁+三项必查、数字从输出解析、changed 从 commit 读；施工单模板同步；`prove_issue_loop` 61→71；#47。
 旧：2026-12-13（第 58 轮：需求入口改成对话内卡片（原生节点非 iframe），识别 + 提需求两条来路，建单走内核 `issue.open`，状态轮询 `issue.get`；`prove_issue_desk` 55→72、`prove_issue_loop` 57→61；#45/#46。
 旧：2026-12-13（第 57 轮：闭环装进桌面 App —— 左轨「需求台」+ 输入框「提需求」，iframe 复用同源页；`hosts/desktop/` 纳入边界（旧改动先入库 `2b8bf384`）；`prove_issue_desk` 48→55、`prove_issue_loop` 56→57；#44。
@@ -23,7 +23,7 @@
 | P0 | 需求台：在产品里看/提/领/关 issue + 热加载 | done | 页面阶段全由 label 翻出；三个写动作 spawn `issue_loop`；证据不合格 409 且不关单；改 HTML 靠 `/api/version` 自动 reload；`gate --all` 64/64 | `scripts/issue_desk.js`、`hosts/web/issue.html`、`prove_issue_desk` 22/0、`docs/issue-desk.md`、`D-030`、#39；第 53 轮 | 产品 + Harness |
 | P0 | 给需求卡补一条行为级门禁（真点一次建单） | done（第 254 轮） | 最小 DOM 桩直接加载卡片 UI：点「建单」真调 `issue.open(title, body)`；成功后挂单号、本地记忆只存单号；未连接/空标题/薄正文不发请求不假成功 | `scripts/prove_issue_card_behavior.js` B-01～B-10 10/0；`gate.js`/`gate_tiers.json` 已登记；`prove_issue_desk` 142/0；`prove_gate_ratchet` GR1–GR3 OK | 产品 + 质量 |
 | P0 | 对话里说一句就建单（`issue_loop open` 接成内核工具） | next | 对话里「提个需求：…」→ 真的建出 issue 并回链接；工具失败要如实说，不假装建了 | 要改内核工具面 + Host 执行；本轮只做到草稿进需求台 | 产品 + 内核 |
-| P1 | `hosts/desktop/content_workbench.js` 等未跟踪文件入库 | next | 干净检出能跑通，不再缺模块 | `harness/tracked_gaps.json` 的 known 项 | Harness |
+| P1 | `hosts/desktop/content_workbench.js` 等未跟踪文件入库 | done（第 255 轮） | 干净检出能跑通，不再缺模块；gate.js/gate_tiers 登记脚本与辅助 CLI 纳入跟踪树；`.inj_*` 变异副本不入库 | `hosts/desktop/content_workbench.js`、`hosts/shared/wechat_draft_box.js`、`hosts/shared/wechat_readiness.js`、`scripts/sim_user.mjs`、`scripts/self_drive_day.js`、`scripts/prune_room_worktrees.js`、`scripts/prove_tracked_tree.js` T7/T8 | Harness |
 | P1 | GitHub Projects 看板 | blocked | 建 Project 并把 #37/#39/PR #38 挂进去 | 缺 `project` scope，需人 `gh auth refresh -s project` | 用户 |
 | P0 | 需求入口：issue 闭环（建单/分工/认领/带证据关单） | done | `open` 打 `req`+`bot:queued`+角色；`tick` 出四角色计划且幂等；`close` 证据不全 `rc=2` 且不调 `gh issue close`；`gate --all` 63/63 | `scripts/issue_loop.js`、`scripts/prove_issue_loop.js` 40/0、`docs/issue-loop.md`、`D-029`、#37 已关闭；第 52 轮 | 产品 + Harness |
 | P0 | `close` 自己跑门禁生成证据（不再手填 JSON） | done | `--auto-evidence` 现跑 `gate --all`+三项必查，`FAIL 60/64` 解析成 4 红、解析不出就留空；`changed` 从 commit 读；不合格 rc=2 且不调 close；施工单模板同步 | `scripts/issue_loop.js`、`prove_issue_loop` 71/0（P33–P37b）、`D-036`；#47；第 59 轮 | 产品 + Harness |
