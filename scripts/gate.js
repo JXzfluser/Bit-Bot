@@ -81,6 +81,8 @@ const GATES = {
   prove_space_sync_client: "prove_space_sync_client.js",
   /* 第 235 轮：设置 → 数据仓库 + 侧栏同步状态条（DOM 桩真跑 features/space_sync.js + 三语/样式契约）。 */
   prove_space_sync_ui: "prove_space_sync_ui.js",
+  /* 第 237 轮：控制面客户端 + 桌面控制面 IPC 通道（join/invite/bindRepo，注入假控制客户端冒烟）。 */
+  prove_space_control_client: "prove_space_control_client.js",
   prove_local_agent_runner: "prove_local_agent_runner.js",
   prove_pairing_code: "prove_pairing_code.mjs",
   prove_mobile_approval_client: "prove_mobile_approval_client.js",

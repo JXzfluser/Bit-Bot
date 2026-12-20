@@ -403,6 +403,13 @@ contextBridge.exposeInMainWorld("bitbot", {
       now: () => invoke("bitbot:space:sync:now"),
       disconnect: () => invoke("bitbot:space:sync:disconnect"),
     },
+    // 控制面（账号/成员/绑定仓库）；控制令牌与 GitHub PAT 分开两把，只存主进程。
+    control: {
+      status: () => invoke("bitbot:space:control:status"),
+      invite: (payload) => invoke("bitbot:space:control:invite", payload || {}),
+      join: (payload) => invoke("bitbot:space:control:join", payload || {}),
+      bindRepo: (payload) => invoke("bitbot:space:control:bindRepo", payload || {}),
+    },
   },
   // Wave M14 — Account panel (GP-74, local profile only).
   account: {

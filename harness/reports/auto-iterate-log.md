@@ -8752,3 +8752,51 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 3. **真机 GitHub 写入验收**：网络/代理可用时或第二台设备走通 connect → 事件上仓 → 第二台 pull 看到同一会话 → 断开回仅本机。
 4. **【可选/需用户】** Cloudflare 面板规则（Cache bypass / WAF 限速 / SSL strict / Rocket Loader 关；或给 Zone API Token）；SWAS 控制台命令 `c-sz076m5hi87jz7k` 可删除；`invites.json` 里本轮实测留下的 1 条 60s 邀请已随 TTL 失效。
 5. 原 backlog 未动：需求台 #57 长期 loading、聊天首屏残留 pending turn、切片 B2/C、模型 Phase 1 续、A25 Phase 1、驾驶舱 Phase 1b、内联 `<svg>` 迁 `__arkIcon`、三语化、「＋」菜单键盘导航、AH-05 既有红、`prove_gp96_progress` 缺密钥红。
+
+---
+
+## 第 237 轮（2026-12-20）桌面控制面客户端 + IPC 通道（join / invite / bindRepo）
+
+### 三行结论
+- 上一轮完成情况：第 236 轮控制面四条路由上线（`bind-repo`/`invite`/`redeem`/`POST config`），`prove_cloud_control` 111/0，已部署公网 200，提交 `89097447`。
+- 当前最大阻塞：本机 `github.com:443` 超时，真机 git 写入验收仍挂起；桌面端还没有控制面令牌与 UI 入口。
+- 本轮目标：桌面后端层打通「加入空间 / 邀请成员 / 绑定仓库」通道，控制令牌与 GitHub PAT 分离存储，配纯模块门禁。
+
+### 一、盘点未完成
+- 第 236 轮遗留：① 桌面 UI 接邀请/成员/绑定仓库；② 真机 CDP 走查；③ 真机 GitHub 写入验收；④【可选/需用户】Cloudflare 面板规则；⑤ 原 backlog。
+- 既有基线红（未触碰）：AH-05 `runtime_server.js` / `app_main.js` 行数；`prove_gp96_progress` 缺密钥红。
+
+### 二、需求评审（产品经理 + 架构视角）
+| 候选 | 用户价值 | 证据强度 | 实现成本 | 风险 | 可验证性 |
+|---|---|---|---|---|---|
+| A. 共享控制面客户端 + 桌面 IPC 通道（后端层） | 高（多端加入空间、成员管理、仓库绑定的桌面前提） | 高（服务端路由已上线；backlog 第 237 候选） | 中（单模块 + IPC + 测试） | 中（两把令牌不能混用；令牌不回渲染层） | 高（假 fetch/假 IPC 冒烟） |
+| B. 设置页 UI 表单 + 三语 | 中高（依赖后端通道；当前桌面尚无控制令牌，盲态做表单易返工） | 中 | 中 | 低 | 中（DOM 桩测试 + CDP） |
+| C. 真机 GitHub 写入验收 | 高 | 中 | 受网络阻塞 | — | 需网络/第二台设备 |
+| D. Cloudflare 面板规则 | 中 | 中 | 需用户 | — | 需用户 |
+
+**结论**：本轮选 A（后端先行，B 排第 238 轮）。关键架构决策：控制令牌 `bbd_` 与 GitHub PAT 是两把凭证，分别存 `space-sync/control-token.enc` 与 `token.enc`；`join` 成功才落控制面状态；`disconnect` 双清。验收标准：① 客户端零第三方依赖、令牌只进头；② 四通道注册、状态诚实、join 落状态、disconnect 清令牌；③ 新门禁全绿、回归不增红。
+
+### 三、规划与实现
+1. `hosts/shared/space_control_client.js`（新）：`createSpaceControlClient`；`req()` 统一发请求（Bearer 头、JSON body、15s 超时）；`normalize()` 归一 2xx 回传 / 失败透传错误码与 hint；`invite` 缺令牌 `not_connected`、`redeem` 匿名、`bindRepo` 缺令牌 `not_connected` + `allowPrivate` 映射 `allow_private:true`。
+2. `hosts/desktop/ipc/space_sync.js`：控制令牌 `save/load/clearControlToken`（safeStorage 0600）；`controlStatusPayload`（connected/role/deviceId/spaceId/name/encrypted）；四通道；`join` 保存令牌并写 `state.control`；`disconnect` 调 `clearControlToken`；`ctx.controlClient` 注入点。
+3. `preload.js`：`space.control.{status,invite,join,bindRepo}`。
+4. `scripts/prove_space_control_client.js`（新）：CSC-01..CSC-05；`gate.js` 登记。
+5. 途中自查修复：① `normalize` 少一层调用（返回了函数而非结果）→ 改为 `normalize(...)(...)`；② 测试假 fetch 的 `res.json` 是对象被当函数调用 → 客户端兼容对象/函数两种 json。
+
+### 四、验证结果（如实记录）
+| 检查 | 结果 |
+| --- | --- |
+| `node scripts/prove_space_control_client.js` / `gate.js` | **40 pass, 0 fail** |
+| `prove_space_sync_client` / `prove_space_sync_layout` / `prove_space_sync_ui` / `prove_cloud_control` / `prove_runtime_parity` | 69/0、61/0、36/0、111/0、15/0 |
+| `check_harness` / `harness_audit` | 128/0、47/0 |
+| `verify_ui.js` | 4/4（⚠ AH-05 既有基线红：`runtime_server.js` 4479>4437、`app_main.js` 25990>25932，本轮未触碰） |
+| 服务器重部署 | 不需要（本轮只动桌面侧共享模块与 IPC，服务端路由第 236 轮已上线） |
+| 真机 Electron/CDP 走查 | 未做（列第 238 轮） |
+| 真机 GitHub 写入 | 仍受本机 `github.com:443` 超时阻塞 |
+
+### 五、未完成项 / 下一轮建议
+1. **【主线 · 第 238 轮】设置页 UI 接入**：在「设置 → 数据仓库」面板加「邀请成员」（调 `control.invite`，展示加入码 + 过期倒计时 + 一次性提示）、「加入已有空间」（加入码/昵称/口令/设备名 → `control.join`）、「绑定仓库」（owner/repo + 私有仓确认 → `control.bindRepo`）；文案进 `i18n_dict.js` 三语；改 UI 前重读 `harness/skills/botark-design/SKILL.md`，跑 `audit_style` / `verify_ui` / `prove_copy_contract`。
+2. **真机 Electron/CDP 走查**：设置 → 数据仓库 + 侧栏状态条截图；`verify_ui.js --full`（AH-05 既有基线红如实记录）。
+3. **真机 GitHub 写入验收**：网络/代理可用时或第二台设备走通 connect → 事件上仓 → 第二台 pull 看到同一会话 → 断开回仅本机。
+4. **【可选/需用户】** Cloudflare 面板规则（Cache bypass / WAF 限速 / SSL strict / Rocket Loader 关；或给 Zone API Token）；SWAS 控制台命令 `c-sz076m5hi87jz7k` 可删除。
+5. 原 backlog 未动：需求台 #57 长期 loading、聊天首屏残留 pending turn、切片 B2/C、模型 Phase 1 续、A25 Phase 1、驾驶舱 Phase 1b、内联 `<svg>` 迁 `__arkIcon`、三语化、「＋」菜单键盘导航、AH-05 既有红、`prove_gp96_progress` 缺密钥红。

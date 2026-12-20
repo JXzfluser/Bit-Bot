@@ -366,3 +366,15 @@ connected ──▶ 显示 @login、仓库 owner/bitbot-space、上次同步时�
 | 部署与公网验证 | ✅ 已 scp 到 120.79.221.113 `/opt/bitbot/hosts/shared/cloud_control_server.js` 并重启 `bitbot-control`（active）；公网 `https://api.ai-bot.cc/healthz` 200、`/v1/public-info` `bootstrapped:true`；服务器本机实测：`/v1/space/invite` 无令牌 401、`/v1/space/redeem` 错码 401、`POST /v1/config` 非白名单 400 / 秘密键 400、`bind-repo` 严格 404（ECS 可达 api.github.com，私有仓匿名 404）+ `allow_private:true` 200 `verified:false`、`changed:false`；`invites.json` 0600 | 本机 ssh 实测输出（本轮日志） |
 | 门禁 | ✅ `prove_cloud_control` 63 → **111/0**（CC-01..CC-17，CC-13 依赖白名单加 `https`）；回归 `prove_space_sync_client` 69/0、`prove_space_sync_layout` 61/0、`prove_space_sync_ui` 36/0、`prove_runtime_parity` 15/0 | 本轮实跑输出 |
 | 待做（第 237 轮） | ⏸ ① 桌面 UI：设置 → 数据仓库页接「成员邀请（生成加入码 + 复制/倒计时）」与「配置写入」（或对 `bind-repo`/`invite` 暴露到 IPC 四通道之外的新通道，需同步 `preload.js` 与三语）；② 真机 Electron/CDP 走查设置 → 数据仓库 + 侧栏状态条并截图；③ 真机 GitHub 写入验收（本机 `github.com:443` 超时待网络/第二台设备）；④【可选/需用户】Cloudflare 面板规则；⑤ 客户端 `connectGithub` 可回填调 `bind-repo`（当前为独立两步） | 设计文档 §7 P2 |
+
+---
+
+## 15. 实施进展（2026-12-20 第 237 轮：桌面控制面客户端 + IPC 通道）
+
+| 事项 | 状态 | 证据 |
+|---|---|---|
+| 共享客户端 `hosts/shared/space_control_client.js` | ✅ 零第三方依赖；`createSpaceControlClient({ base, fetchImpl, now, timeoutMs })` = `publicInfo` / `getStatus` / `invite` / `redeem` / `bindRepo`；控制令牌只进 `Authorization: Bearer` 头，不进 URL/body/日志；网络失败归一 `network`，服务端错误码原样透传（`owner_only` / `invalid_invite` / `field_not_writable` / `repo_not_found` / `github_unreachable` …）；默认 base `https://api.ai-bot.cc`，可用 `BITBOT_CONTROL_URL` 覆盖；fetch 可注入 | CSC-01..CSC-04 |
+| 桌面 IPC `hosts/desktop/ipc/space_sync.js` | ✅ 四通道 `bitbot:space:control:{status,invite,join,bindRepo}`；控制令牌（`bbd_`）独立存 `<userData>/space-sync/control-token.enc`（safeStorage 0600，降级 plain 0600 并标 `encrypted:false`），与 GitHub PAT 分开两把；`join` 兑换成功落 `state.control`（role/deviceId/spaceId/name/connectedAt/encrypted）；`disconnect` 同时清空 GitHub PAT 与控制令牌；`ctx.controlClient` 可注入（测试冒烟用） | CSC-05 IPC 冒烟 |
+| `preload.js` | ✅ 暴露 `bitbot.space.control.{status,invite,join,bindRepo}`，渲染层不经主进程拿不到令牌 | CSC-05 preload 静态 |
+| 门禁 | ✅ 新增 `scripts/prove_space_control_client.js`（40/0，CSC-01..CSC-05）并登记 `gate.js`；回归 `prove_space_sync_client` 69/0、`prove_space_sync_layout` 61/0、`prove_space_sync_ui` 36/0、`prove_cloud_control` 111/0、`prove_runtime_parity` 15/0、`check_harness` 128/0、`harness_audit` 47/0；`verify_ui` 4/4（⚠ AH-05 既有基线红） | 本轮实跑输出 |
+| 待做（第 238 轮） | ⏸ ① 设置 → 数据仓库页接 UI：「邀请成员（生成加入码 + 倒计时 + 一次性提示）」「加入已有空间（加入码 + 昵称 + 口令 + 设备名）」「绑定仓库（owner/repo + 私有仓确认 `allow_private`）」+ 三语文案；改 UI 前重读 `harness/skills/botark-design/SKILL.md`，跑 `audit_style` / `verify_ui` / `prove_copy_contract`；② 真机 Electron/CDP 走查截图；③ 真机 GitHub 写入验收；④【可选/需用户】Cloudflare 面板规则 | 设计文档 §7 P2 |

@@ -177,3 +177,10 @@ inbox/<targetDeviceId>/from-<fromDeviceId>-<n>.json  # device:<from>：一次性
 - `scripts/prove_cloud_control.js`：63 → 111 断言（CC-14..CC-17），CC-13 依赖白名单补 `https`。
 - 部署：已同步服务器并重启，公网 `https://api.ai-bot.cc/healthz` 200；服务器本机实测新路由鉴权/白名单/私有仓绑定均符合预期。
 - 未完成：桌面 UI 对邀请/成员/配置写入的入口；真机 CDP 走查；真机 GitHub 写入验收（本机 `github.com:443` 超时）；Cloudflare 面板规则。
+
+## 实施进展（2026-12-20 第 237 轮，桌面控制面客户端 + IPC 通道）
+
+- 新增 `hosts/shared/space_control_client.js`：零依赖控制面客户端，封装 `publicInfo` / `getStatus` / `invite` / `redeem` / `bindRepo`；`bbd_` 控制令牌只进 Authorization 头；网络失败归一 `network`，服务端错误码透传；fetch 可注入。
+- 桌面 IPC `hosts/desktop/ipc/space_sync.js` 增四通道 `bitbot:space:control:{status,invite,join,bindRepo}`；控制令牌独立加密存储（与 GitHub PAT 分离），`join` 落 `state.control`，`disconnect` 双清；`preload.js` 暴露 `bitbot.space.control.*`。
+- 门禁：`prove_space_control_client` 40/0（CSC-01..CSC-05，注入假控制客户端冒烟）；回归既有门禁不增红。
+- 未完成：设置页 UI 表单与三语；真机 CDP 走查；真机 GitHub 写入验收；Cloudflare 面板规则。

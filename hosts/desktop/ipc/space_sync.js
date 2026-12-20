@@ -16,6 +16,7 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const clientLib = require("../../shared/space_sync_client");
+const controlClientLib = require("../../shared/space_control_client");
 
 function register(ctx) {
   const ipcMain = ctx.ipcMain;
@@ -26,6 +27,12 @@ function register(ctx) {
   const statePath = P.join(root, "state.json");
   const tokenEncPath = P.join(root, "token.enc");
   const tokenPlainPath = P.join(root, "token.plain");
+  const controlTokenEncPath = P.join(root, "control-token.enc");
+  const controlTokenPlainPath = P.join(root, "control-token.plain");
+  /* 控制面客户端可在测试里注入；默认指向公网控制面（可用 BITBOT_CONTROL_URL 覆盖）。 */
+  const ctrl = ctx.controlClient || controlClientLib.createSpaceControlClient({
+    base: process.env.BITBOT_CONTROL_URL || undefined,
+  });
 
   function safeStorageOrNull() {
     try {
@@ -79,6 +86,52 @@ function register(ctx) {
     for (const p of [tokenEncPath, tokenPlainPath]) {
       try { fs.rmSync(p, { force: true }); } catch (_) {}
     }
+  }
+
+  function saveControlToken(token) {
+    const ss = safeStorageOrNull();
+    if (ss && ss.isEncryptionAvailable && ss.isEncryptionAvailable()) {
+      writePrivate(controlTokenEncPath, ss.encryptString(String(token)).toString("base64"));
+      try { fs.rmSync(controlTokenPlainPath, { force: true }); } catch (_) {}
+      return { encrypted: true };
+    }
+    writePrivate(controlTokenPlainPath, String(token));
+    try { fs.rmSync(controlTokenEncPath, { force: true }); } catch (_) {}
+    return { encrypted: false };
+  }
+
+  function loadControlToken() {
+    try {
+      if (fs.existsSync(controlTokenEncPath)) {
+        const ss = safeStorageOrNull();
+        if (!ss) return "";
+        return ss.decryptString(Buffer.from(fs.readFileSync(controlTokenEncPath, "utf8").trim(), "base64"));
+      }
+    } catch (_) { return ""; }
+    try {
+      if (fs.existsSync(controlTokenPlainPath)) return fs.readFileSync(controlTokenPlainPath, "utf8");
+    } catch (_) {}
+    return "";
+  }
+
+  function clearControlToken() {
+    for (const p of [controlTokenEncPath, controlTokenPlainPath]) {
+      try { fs.rmSync(p, { force: true }); } catch (_) {}
+    }
+  }
+
+  function controlStatusPayload(state) {
+    const hasToken = Boolean(loadControlToken());
+    const c = (state && state.control) || {};
+    return {
+      ok: true,
+      connected: hasToken,
+      role: c.role || (hasToken ? "member" : null),
+      deviceId: c.deviceId || null,
+      spaceId: c.spaceId || null,
+      name: c.name || null,
+      encrypted: c.encrypted !== false,
+    };
   }
 
   function ensureDeviceId(state) {
@@ -194,8 +247,68 @@ function register(ctx) {
 
   ipcMain.handle("bitbot:space:sync:disconnect", async () => {
     clearToken();
+    clearControlToken();
     try { fs.rmSync(statePath, { force: true }); } catch (_) {}
     return { ok: true, connected: false, mode: "local-only", dir: repoDir };
+  });
+
+  /* ---- 控制面：加入空间 / 邀请成员 / 绑定仓库（第 237 轮） ---- */
+
+  ipcMain.handle("bitbot:space:control:status", async () => {
+    try {
+      return controlStatusPayload(readState());
+    } catch (e) {
+      return { ok: false, code: "status_failed", message: "读取控制面状态失败：" + String((e && e.message) || e) };
+    }
+  });
+
+  ipcMain.handle("bitbot:space:control:invite", async (_e, payload) => {
+    const p = payload || {};
+    const token = loadControlToken();
+    if (!token) return { ok: false, code: "not_connected", message: "还没在控制面登录（当前仅本机模式）" };
+    const res = await ctrl.invite({ token, ttlSec: p.ttlSec });
+    return res;
+  });
+
+  ipcMain.handle("bitbot:space:control:join", async (_e, payload) => {
+    const p = payload || {};
+    const res = await ctrl.redeem({
+      code: p.code,
+      name: p.name,
+      password: p.password,
+      deviceName: p.deviceName,
+    });
+    if (!res.ok) return res;
+    const token = String(res.token || "");
+    if (!token) return { ok: false, code: "no_token", message: "控制面未返回设备令牌" };
+    const enc = saveControlToken(token);
+    const prev = readState() || {};
+    const space = res.space || {};
+    const member = res.member || {};
+    prev.control = {
+      role: member.role || "member",
+      deviceId: res.device && res.device.id ? res.device.id : null,
+      spaceId: space.space_id || null,
+      name: member.name || null,
+      connectedAt: new Date().toISOString(),
+      encrypted: enc.encrypted,
+    };
+    writePrivate(statePath, JSON.stringify(prev, null, 2) + "\n");
+    return {
+      ok: true,
+      member,
+      device: res.device || null,
+      space,
+      status: controlStatusPayload(prev),
+    };
+  });
+
+  ipcMain.handle("bitbot:space:control:bindRepo", async (_e, payload) => {
+    const p = payload || {};
+    const token = loadControlToken();
+    if (!token) return { ok: false, code: "not_connected", message: "还没在控制面登录（当前仅本机模式）" };
+    const res = await ctrl.bindRepo({ token, repo: p.repo, allowPrivate: Boolean(p.allowPrivate) });
+    return res;
   });
 }
 
