@@ -9588,3 +9588,58 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 2. 路由档案可视化编辑：模型中心给 `default / cheap / quality` 配置候选池顺序。
 3. 搜索 key 配置引导 / 测试连接：先读设计 skill，补“已配/未配”状态与凭据入口；真实天气/新闻仍需用户提供 Tavily/Brave key。
 4. 发布与运维：既有本地提交未 push；安装包 unsigned；GitHub Releases 签名/公证、隧道保活、手机端只读工作台仍在 backlog。
+
+## 第 256 轮（2026-12-20）：AI 博主闭环规划（思考 + 路线，不铺新功能代码）
+
+### 一、三行结论
+
+- **上一轮完成**：第 255 轮闭合跟踪树缺口并提交 `2bbfc2f0`；跟踪树 7/7、门禁棘轮 GR1–GR3 OK；既有 AH-05 基线红未触碰。
+- **当前最大阻塞**：用 BitBot 做 AI 博主只闭了「生产段」——`retro` 是空阶段、`planNext` 不写回选题池、对标信号未接计划、三屏不显示下一篇与复盘。
+- **本轮目标**：用产品视角把「AI 博主如何闭环」讲清并排好迭代路线，产出规划文档与下一轮候选；本轮只出文档与 backlog，不动运行时代码。
+
+### 二、盘点与需求评审
+
+**盘点证据（代码级）**：
+
+1. `hosts/shared/wechat_pipeline.js`：`STAGES = topic → brief → draft → review → design → publish → track → retro`；`publishDraft/goLive/attestPublished` 能进 `track`，但没有任何函数推进到 `retro`。
+2. `hosts/shared/wechat_insight.js`：`computeInsight/planNext` 存在，`planNext` 只读 `topics.json` 与历史数据、返回 plan，不写回；文件内没有引用 `wechat_signals`。
+3. `hosts/shared/wechat_signals.js`：`signals.json` 记倍率与标题特征，未接入计划。
+4. `hosts/desktop/features/content_studio.js`：三屏只消费 `wx.board/wx.article/wx.metrics`，不显示 `insight/planNext/signals`。
+5. `hosts/desktop/ipc/wx.js`：有 `topicAdd/importPlan/new/draft/review/design/publish/live/attest/track/report`，无「写回候选」「复盘结论」动作。
+6. 外部 skill 可借力的部分：`wechat-writer` 已内化为审稿/人味判据；`doubao-headlines-calendar` 对应周选题日历，`doubao-human-signal` 对应账号语气，`doubao-multiplatform-rewrite` 对应下游导出包。
+
+**候选需求排序**：
+
+| 候选 | 用户价值 | 证据强度 | 实现成本 | 风险 | 可验证性 | 结论 |
+| --- | --- | --- | --- | --- | --- | --- |
+| A. 复盘回流最小闭环（retro 结论 + planNext 写回选题池） | 高：阅数据变下一篇理由，闭环真正合上 | 强：断点在代码里可直接指认 | 中：流水线 + 洞察两处纯函数扩展 | 中低：只追加产物与候选，不自动建稿 | 高：夹具 + 既有门禁可复核 | **第 256 轮做** |
+| B. 今天屏显示「下一篇建议 / 本周复盘」 | 高：不用回终端 | 强：三屏现状清楚 | 中：需读 botark-design、三语、门禁 | 中：改 UI 需走查 | 高：`prove_content_workbench` + CDP | 排 258（依赖 A） |
+| C. 下游多平台导出包 | 中：一鱼多吃 | 中：skill 有口径，产品未接 | 中 | 中：容易滑向自动发布 | 中 | 排 260 |
+
+**验收标准（规划交付）**：
+
+1. `docs/product/ai-blogger-loop.md` 写清闭环六环、现状证据、五个断点、skill 用法、第 256–261 轮路线与 4 周验收数字。
+2. backlog 新增第 256 轮候选项（主线：复盘回流最小闭环）并标明边界。
+3. 不承诺未验证能力：不宣称已闭环比实际更进一步；不自动发布、不抄爆款。
+
+### 三、施工边界与子任务
+
+1. **闭环建模**：信号 → 选题 → 生产 → 闸门 → 发布 → 复盘 → 回灌选题；验收：每环有代码证据与产物路径。
+2. **路线拆分**：第 256–261 轮每轮一个可验收增量；256–258 不需新凭据、不碰 `runtime_server.js`/`app_main.js`/`host_ffi.js` 行数上限。
+3. **记录**：更新 `auto-iterate-backlog.md` 与本日志；不动运行时代码。
+
+### 四、验证结果
+
+| 检查 | 结果 |
+| --- | --- |
+| 文档落盘 | `docs/product/ai-blogger-loop.md` 已创建 |
+| backlog | 新增第 256 轮候选行，主线指向复盘回流最小闭环 |
+| 代码边界 | 本轮未改 `hosts/`、`scripts/`；AH-05 基线未触碰 |
+
+### 五、未完成项 / 下一步
+
+1. 第 256 轮施工：`retro` 结论产物（metrics + review + meta）→ 回填后自动进 retro → `planNext` 写回 `topics.json`（去重、带 evidence、不自动建稿）→ board/IPC 暴露 `nextPlan`。
+2. 第 257 轮：对标信号（`signals.json`）接入 `planNext`，给出标题/形态建议与依据。
+3. 第 258 轮：今天屏展示「下一篇建议」与「本周复盘」（改 UI 前读 `botark-design`）。
+4. 第 259–261 轮：账号档案、下游多平台导出包、搜索 key 引导 + AI 热点信号源。
+5. 原 backlog 保留：对话一句话建单、路由档案编辑、未 push 提交、unsigned 安装包、Releases、隧道保活。

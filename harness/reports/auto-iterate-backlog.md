@@ -1,6 +1,7 @@
 # BitBot 自主迭代 Backlog
 
-更新：2026-12-20（第 255 轮：闭合跟踪树缺失模块与已登记门禁脚本）
+更新：2026-12-20（第 256 轮规划：AI 博主闭环路线 `docs/product/ai-blogger-loop.md`）
+旧：2026-12-20（第 255 轮：闭合跟踪树缺失模块与已登记门禁脚本）
 旧：2026-12-13（第 59 轮：`close --auto-evidence` —— 现跑门禁+三项必查、数字从输出解析、changed 从 commit 读；施工单模板同步；`prove_issue_loop` 61→71；#47。
 旧：2026-12-13（第 58 轮：需求入口改成对话内卡片（原生节点非 iframe），识别 + 提需求两条来路，建单走内核 `issue.open`，状态轮询 `issue.get`；`prove_issue_desk` 55→72、`prove_issue_loop` 57→61；#45/#46。
 旧：2026-12-13（第 57 轮：闭环装进桌面 App —— 左轨「需求台」+ 输入框「提需求」，iframe 复用同源页；`hosts/desktop/` 纳入边界（旧改动先入库 `2b8bf384`）；`prove_issue_desk` 48→55、`prove_issue_loop` 56→57；#44。
@@ -13,6 +14,7 @@
 
 | 优先级 | 任务 | 状态 | 验收标准 | 证据 / 产物 | 负责人 |
 | --- | --- | --- | --- | --- | --- |
+| P0 | 第 256 轮候选：① **复盘回流最小闭环（主线）**：`retro` 结论产物（metrics+review+meta）+ 回填后自动进 retro + `planNext` 写回 `topics.json`（source retro/gap、带 evidence、去重、不自动建稿）+ board/IPC 暴露 `nextPlan`；② 信号进计划（`wechat_signals` → planNext 建议）；③ 今天屏看见「下一篇建议 / 本周复盘」（改 UI 先读 botark-design）；④ 账号档案（定位/栏目/禁区）；⑤ 下游多平台导出包；⑥ 搜索 key 配置引导 + AI 热点信号源；⑦ 原 backlog：对话一句话建单、路由档案编辑、发布运维（未 push、unsigned、Releases、隧道保活） | next | 路线与验收见 `docs/product/ai-blogger-loop.md` §5–§6；本轮先做 ①：夹具 3 篇已发+回填 → 3 条 retro 结论，`planNext` 写回候选且幂等，`prove_wechat_pipeline`/`prove_wx_insight` 回归通过；不改 `runtime_server.js`/`app_main.js`/`host_ffi.js` 行数上限，不新增 `sendSync`；不自动发布、不抄爆款、不存密钥 | `docs/product/ai-blogger-loop.md`、`hosts/shared/wechat_pipeline.js`、`hosts/shared/wechat_insight.js`、`hosts/shared/wechat_signals.js`、`hosts/desktop/features/content_studio.js`、`hosts/desktop/ipc/wx.js` | 产品 + Host |
 | P0 | 模型账号路由完善 + 本机 Coding Agent 共享账号池 | done（第 253 轮） | 三协议出口（Chat/Anthropic/Responses）+ `default/cheap/quality` 别名；四 Agent 真实 CLI 经网关输出 OK；模型中心四卡可复制、不泄 key | `llm_gateway.js`、`llm_anthropic_bridge.js`、`llm_responses_bridge.js`、`llm_agent_presets.js`、`model_center.js`、`prove_llm_gateway` 235/0、`docs/design/model-account-routing-agent-share.md` | 产品 + Host |
 | P0 | 需求入口改成对话里的卡片（不是一页） | done | 卡是 `#log` 原生节点；发送时识别不拦发送；「提需求」拿草稿出卡；建单走 `issue.open`；建完折起、`issue.get` 轮询、关了停；没连上不建单 | `hosts/shared/issue_card.js`、`prove_issue_desk` 72/0、`D-035`；#46；第 58 轮 | 产品 + Host |
 | P0 | 桌面 App 里能进需求台、能从对话草稿提需求 | done | 左轨有入口、点开整屏面板装同源 `/issue-desk/`；输入框「提需求」把草稿 postMessage 过去只填表单；没连运行时说实话；真 App + CDP 截图 | `hosts/desktop/index.html`、`hosts/web/issue.html`、`prove_issue_desk` 55/0、`D-034`；#44；第 57 轮 | 产品 + Host |
