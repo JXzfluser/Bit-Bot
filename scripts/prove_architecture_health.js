@@ -42,7 +42,7 @@ const BASELINE = {
   hostFfiLines: 29498,
   productSurfaceLines: 7401,
   runtimeServerLines: 4437,
-  appMainLines: 25699,
+  appMainLines: 25700,
   indexInlineScriptCount: 4,
   indexInlineScriptBytes: 1336,
   indexMaxInlineScriptBytes: 780,

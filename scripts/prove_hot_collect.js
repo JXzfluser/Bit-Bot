@@ -270,7 +270,7 @@ for (const loc of ["zh-CN", "zh-TW", "en"]) for (const k of HOTB) if (!dict[loc]
 check(miss.length === 0, "HC-12 抓取条三语 7 键齐全", miss.join(","));
 const CJK = /[一-鿿]/;
 check(HOTB.filter((k) => dict.en && CJK.test(String(dict.en[k] || ""))).length === 0, "HC-12 en 词条无中文");
-check(/cockpit\.css\?v=20261230b/.test(read("hosts/desktop/index.html")) && /features\/index\.js\?v=20261220a/.test(read("hosts/desktop/index.html")), "HC-12 index.html 版本号已 bump（cockpit.css / features/index.js）");
+check(/cockpit\.css\?v=20261230c/.test(read("hosts/desktop/index.html")) && /features\/index\.js\?v=20261220a/.test(read("hosts/desktop/index.html")), "HC-12 index.html 版本号已 bump（cockpit.css / features/index.js）");
 
   console.log(`prove_hot_collect: PASS=${pass} FAIL=${fail}`);
   process.exit(fail ? 1 : 0);

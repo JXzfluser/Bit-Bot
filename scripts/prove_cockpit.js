@@ -147,9 +147,10 @@ check(unknownCalls.length === 0, "C-09 直接调用的图标都在注册表里",
 check(COCKPIT_JS.indexOf("<svg") === -1, "C-09 cockpit.js 不内联 svg 字符串");
 
 /* C-10 图标优先：顶栏动作走图标按钮（不再把 wbEditLayout/wbAddCard 当按钮文字） */
-check(/iconButton\("plus",\s*17,\s*T\("wbAddCard"\),\s*"cp-icon-btn-primary"\)/.test(COCKPIT_JS), "C-10 主 CTA 为圆形图标按钮");
+check(/iconButton\("plus",\s*17,\s*T\("wbAddCard"\)\)/.test(COCKPIT_JS), "C-10 加卡片为圆形图标按钮");
+check(!COCKPIT_JS.includes('cp-icon-btn-primary'), "C-10 顶栏不再堆第二颗实心强调色按钮（一屏唯一主 CTA 留给「交给 Bot」/空态 CTA）");
 check(/iconButton\(state\.editing \? "check" : "layout"/.test(COCKPIT_JS), "C-10 编辑布局为图标按钮（切换勾选态）");
-check(COCKPIT_JS.indexOf('cp-btn-ghost') === -1 && COCKPIT_JS.indexOf('cp-btn-danger') === -1, "C-10 已移除顶栏/卡片文字按钮类");
+check(COCKPIT_JS.indexOf('cp-btn-ghost') === -1, "C-10 无幽灵文字按钮类（危险确认用 cp-btn-danger）");
 
 /* C-11 视图增删（第 217 轮：自定义视图）：新增/改名；all 与最后一个视图不可删；专属卡随视图移除、共享卡只摘子集；不改入参 */
 let st = cockpit.defaultSeed();
@@ -355,6 +356,20 @@ check(COCKPIT_JS.includes("function renderQuickBar") && COCKPIT_JS.includes("fun
 check(CSS_JS.includes(".cp-quick") && CSS_JS.includes(".cp-drag-handle") && CSS_JS.includes("#cockpit-modal.is-editing .cp-card"), "C-20 快速委托 / 拖拽 / 编辑态样式在册");
 check(COCKPIT_JS.includes("(track && track.title) || w.title"), "C-20 航道卡标题用航道名（两张航道卡不同名）");
 
+/* C-21 工作台全面优化（第 269 轮）：修复 studioModel 残留分支导致整屏 0 卡；布局/安全/可访问性契约 */
+const studioFnSrc = (COCKPIT_JS.match(/function studioModel\(w\) \{[\s\S]*?\n  \}\n/) || [""])[0];
+check(studioFnSrc.length > 0, "C-21 能定位 studioModel 函数源码", studioFnSrc.length);
+check(!/\bif \(kind === "hot"\)/.test(studioFnSrc) && !/\brows\.push\(/.test(studioFnSrc), "C-21 studioModel 不再引用未定义的 kind/rows（曾导致真机 pageerror 0 卡）");
+check(/if \(w\.type === "metric"\)/.test(studioFnSrc) && /if \(w\.type === "ops-funnel"\)/.test(studioFnSrc) && /if \(w\.type === "decide"\)/.test(studioFnSrc), "C-21 studioModel 三种内容卡映射都在");
+check(/\.cp-body \{[\s\S]*?max-width:\s*1080px;/.test(CSS_JS) && /\.cp-body \{[\s\S]*?margin:\s*0 auto;/.test(CSS_JS), "C-21 工作台内容列按 Sand 规范居中 max-width 1080");
+check(/gap:\s*10px;/.test((CSS_JS.match(/\.cp-grid \{[\s\S]*?\}/) || [""])[0]), "C-21 卡片网格间距 10px");
+check(COCKPIT_JS.includes("function switchView") && COCKPIT_JS.includes("body.scrollTop = 0"), "C-21 切视图回到内容顶部");
+check(COCKPIT_JS.includes('kind: "confirmDelView"') && COCKPIT_JS.includes("function renderDelViewDrawer") && CSS_JS.includes(".cp-btn-danger"), "C-21 删除视图先弹抽屉二次确认（危险动作有 danger 样式）");
+check(COCKPIT_JS.includes("ev.isComposing"), "C-21 快速委托回车发送避开中文输入法组字");
+check(COCKPIT_JS.includes('T("wbSrcFailHint")') && !COCKPIT_JS.includes('T("wbSrcFail") + (e && e.error'), "C-21 数据源失败文案说人话，不在卡片里甩原始 error/路径");
+check(/\.cp-quick-input:focus \{[\s\S]*?box-shadow: 0 0 0 3px/.test(CSS_JS), "C-21 快速委托输入框聚焦有 accent 环");
+check(/width:\s*300px;/.test((CSS_JS.match(/\.cp-drawer \{[\s\S]*?\}/) || [""])[0]), "C-21 右侧抽屉 300px（与 Sand 壳一致）");
+
 /* C-07 三语键 */
 const I18N = path.resolve(__dirname, "..", "hosts", "desktop", "i18n_dict.js");
 const sandbox = { window: {} };
@@ -386,6 +401,7 @@ const WB_KEYS = [
   "wbTrackStatus", "wbStActive", "wbStWatching", "wbStDecided", "wbStPaused",
   "wbEditView", "wbDragCard", "wbMovePrev", "wbMoveNext",
   "wbQuickTitle", "wbQuickPh", "wbQuickSend", "wbQuickTrack", "wbQuickReview", "wbQuickHot", "wbQuickLearn",
+  "wbDelViewConfirmDesc", "wbDelViewConfirmBtn", "wbSrcFailHint",
 ];
 const CJK = /[一-鿿]/;
 let keysMissing = [];

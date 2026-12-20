@@ -10270,3 +10270,20 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 **验证**：`node scripts/gate.js --all` 97/97 OK（57.7s）；`audit_style model_center.css` PASS 0 违规；`verify_ui.js` PASS 4/4（⚠ AH-05 既有红 `runtime_server.js 4479>4437`，`app_main.js` 本轮已降基线至 25699 转绿）；`e2e_desktop_llm_key_paste_guard` PASS=7 FAIL=0；`e2e_desktop_shell_v2` PASS=5 FAIL=2（失败为 `#rail-more-btn` 旧壳路径超时，与本轮凭证页无关；S-MODEL 未执行到）；重打包 `BITBOT_PACK_TARGET=dir bash scripts/pack-desktop.sh` EXIT 0，覆盖安装 `~/Applications/Bit Bot.app`（旧包移 `~/.Trash/Bit Bot 267.app`）后 CDP 复核：页签标题「凭证与渠道」、2 卡 `sec-zone-model/sec-zone-capability`、旧 id 全无、`#sec-model-open` 打开模型中心五页签、采样卡显示「温度 0.3 · 最大 token 默认」、新 CSS `model_center.css?v=20261220a` 生效、`pageerror 0`，截图 `artifacts/model-center-v2/268-credentials-installed.png`、`268-model-center-sampling.png`。
 
 **未完成 / 下一步**：`e2e_desktop_shell_v2` 旧壳 `#rail-more-btn` 路径已过时留待下轮；`e2e_desktop_user_journeys` 未全量实跑；安装包未 push、未更新 Releases；模型中心采样卡仅静态结构+CDP 验证，未新增独立 prove 覆盖采样保存写入 active.json。
+
+---
+
+### 第 269 轮：工作台全面优化（botark-design）—— 修复整屏 0 卡 + Sand 居中/交互/危险确认/人话错误
+
+**结论**：真机打开工作台整屏 0 卡的根因是 `cockpit.js` `studioModel(w)` 里残留从 hotModel 串入的 `if (kind === "hot") { … rows.push … }` 损坏分支（`kind/rows` 未定义 → `pageerror: kind is not defined`，`render()` 中断）。删除后工作台总览恢复 7 卡，并按 botark-design Sand 规范补齐布局、危险确认与错误文案。
+
+- `hosts/desktop/features/cockpit.js`：删 `studioModel` 损坏分支；找回热点卡详情抽屉行（`kind === "hot"` 用 `hotModel` 列条目，空态走 `wbHotEmpty`）；新增 `switchView(id)`（切视图后重置 `.cp-body.scrollTop=0`）替换 4 处直接 `state.view=…;render()`；删除视图改二次确认抽屉（`confirmDelView` + `renderDelViewDrawer` + `.cp-btn-danger.cp-delview-confirm`，危险动作不再一点就没）；快速委托 Enter 加 `!ev.isComposing` 防中文输入法组字误发；顶栏加卡按钮去掉 `cp-icon-btn-primary`（一屏唯一实心主 CTA 留给「交给 Bot」/空态）；studio/hot 失败卡与详情失败子项统一 `wbSrcFailHint` 人话，不把原始 `error/路径` 甩给用户。
+- `hosts/desktop/features/cockpit.css`：`.cp-body` 加 `width:100%;max-width:1080px;margin:0 auto;box-sizing:border-box`（Sand 居中内容列）；`.cp-grid` gap 12→10px；`.cp-card` 加 `min-width:0` 与 hover 边框 `--ark-hairline-strong`；`.cp-quick-input:focus` 加 accent 3px 环；`.cp-btn-primary` hover/disabled；新增 `.cp-btn-danger`；`.cp-drawer` 340→300px + `max-width:88vw`；`.cp-confirm-text`；`.cp-heat-word` ellipsis。
+- `hosts/desktop/i18n_dict.js`：三语各 +3 键（`wbDelViewConfirmDesc` / `wbDelViewConfirmBtn` / `wbSrcFailHint`）。
+- `hosts/desktop/index.html`：`cockpit.css?v=20261230b`→`20261230c`，同步 `prove_hot_collect` HC-12 / `prove_hot_digest` HD-04 版本断言。
+- `scripts/prove_cockpit.js`：C-10 适配图标按钮与唯一主 CTA；新增 C-21 共 12 条（studioModel 无 `kind === "hot"`/`rows.push`、三类内容卡映射、1080 居中、gap 10、切视图回顶、删除确认抽屉 + danger 样式、`ev.isComposing`、`wbSrcFailHint` 且无原始 error 拼接、输入 focus 环、抽屉 300px）；WB_KEYS +3。`prove_cockpit` PASS=146 FAIL=0；`prove_hot_events` 69/0（H-11 热点详情行恢复）。
+- `scripts/prove_architecture_health.js`：修正 AH-05 `appMainLines` 计数口径 25699→25700（`lines()` 为 `split("\n").length`，含末尾空段，实测 25700；仍低于 268 之前的 25932）。
+
+**验证**：`node scripts/gate.js --all` 97/97 OK（58.1s）；`audit_style cockpit.css` PASS 0 违规；`verify_ui` 4/4（⚠ 仅剩既有 AH-05 `runtime_server.js 4479>4437`）；重打包 `BITBOT_PACK_TARGET=dir bash scripts/pack-desktop.sh` EXIT 0，覆盖安装 `~/Applications/Bit Bot.app`（旧包移 `~/.Trash/`）后调试实例 CDP 复核：总览 7 卡、页面标题「工作台」、五页签总览/投资/内容/追踪/经验、`.cp-body` maxWidth 1080 / 左右 39.5px 居中 / `overflowX 0`、内容视图 6 卡含 heat、新建「验收视图」→ 删除弹 300px 抽屉（危险确认文案 + 确认删除按钮、tab 仍在）→ 点确认后 tab 移除、`pageerror 0`；截图 `artifacts/workbench-walk/269-before.png`、`269-after-overview.png`、`269-after-content.png`、`269-after-delconfirm.png`；收尾关闭调试实例并正常重启安装版。
+
+**未完成 / 下一步**：安装包未 push/未发 Releases；`e2e_desktop_shell_v2` 旧壳 `#rail-more-btn` 用例仍待修；工作台卡片级控件（详情抽屉内「加入选题池」等）尚未补真机交互断言；采样卡保存独立 prove 仍是候选。

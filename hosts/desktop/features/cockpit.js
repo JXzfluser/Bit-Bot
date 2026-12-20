@@ -147,6 +147,13 @@
   function widgetById(id) {
     return ((state.cockpit && state.cockpit.widgets) || []).find((w) => w.id === String(id)) || null;
   }
+  /** 切换视图后回到内容顶部（不然从长列表底部切过去会停在半截）。 */
+  function switchView(id) {
+    state.view = String(id || "all");
+    render();
+    const body = document.querySelector("#cockpit-modal .cp-body");
+    if (body) body.scrollTop = 0;
+  }
 
   /* ---------------- 数据源（第 218 轮：只读快照，现采于主进程 cockpit_sources.js） ---------------- */
 
@@ -183,17 +190,6 @@
     const e = srcEntry("studio");
     const d = e && e.ok && e.data ? e.data : null;
     if (!d) return null;
-    if (kind === "hot") {
-      for (const it of Array.isArray(d.entries) ? d.entries : []) {
-        rows.push({
-          label: String(it.title || ""),
-          value: T("wbHotHeat", { n: it.heat }),
-          sub: T("wbHotSources", { n: it.participants }) + " · " + T(HOT_TREND_KEYS[it.trend] || "wbHotTrendFlat")
-            + (it.url ? " · " + String(it.url) : ""),
-        });
-      }
-      return rows;
-    }
     const c = d.counts || {};
     if (w.type === "metric") {
       const reads = c.reads_n ? (c.reads_value != null ? c.reads_value : c.reads_n) : "–";
@@ -289,7 +285,7 @@
       out.push({
         name: srcLabel(kind),
         state: st,
-        detail: st === "fail" ? String(e.error || T("wbSrcFail")) : fmtClock(e.updatedAt),
+        detail: st === "fail" ? T("wbSrcFailHint") : fmtClock(e.updatedAt),
       });
     }
     return out;
@@ -792,7 +788,7 @@
     drawer.appendChild(body);
   }
 
-  const DRAWER_TITLE = { add: "wbAddCard", newView: "wbNewView", edit: "wbEditContent", detail: "wbSourceDetail" };
+  const DRAWER_TITLE = { add: "wbAddCard", newView: "wbNewView", edit: "wbEditContent", detail: "wbSourceDetail", confirmDelView: "wbDelView" };
 
   /** 详情抽屉的行（第 218 轮）：studio 源卡把真读数摊开；registry 卡列出各源健康；失败如实写错误。 */
   function detailRows(w) {
@@ -802,24 +798,13 @@
     }
     const e = srcEntry(kind);
     if (!e || !e.ok || !e.data) {
-      return [{ label: srcLabel(kind) + " · " + T("wbSrcFail"), value: "", sub: e && e.error ? String(e.error) : "" }];
+      return [{ label: srcLabel(kind) + " · " + T("wbSrcFail"), value: "", sub: T("wbSrcFailHint") }];
     }
     const d = e.data;
     const rows = [];
     if (w.type === "decide") {
       for (const it of d.need_you || []) {
         rows.push({ label: String(it.title || it.id || ""), value: String(it.status || ""), sub: String(it.brief || it.you_do || "") });
-      }
-      return rows;
-    }
-    if (kind === "hot") {
-      for (const it of Array.isArray(d.entries) ? d.entries : []) {
-        rows.push({
-          label: String(it.title || ""),
-          value: T("wbHotHeat", { n: it.heat }),
-          sub: T("wbHotSources", { n: it.participants }) + " · " + T(HOT_TREND_KEYS[it.trend] || "wbHotTrendFlat")
-            + (it.url ? " · " + String(it.url) : ""),
-        });
       }
       return rows;
     }
@@ -843,7 +828,38 @@
       }
       return rows;
     }
+    if (kind === "hot") {
+      const m = hotModel(w);
+      if (!m) rows.push({ label: T("wbHotEmpty"), value: "", sub: "" });
+      else for (const it of m.items || []) rows.push({ label: it.word, value: it.heat, sub: it.signal });
+      return rows;
+    }
     return rows;
+  }
+
+  function renderDelViewDrawer(drawer) {
+    const v = views().find((x) => x.id === (state.drawer && state.drawer.id));
+    const body = el("div", "cp-drawer-body");
+    if (!v) {
+      body.appendChild(el("div", "cp-empty-line", T("wbPlaceholder")));
+      drawer.appendChild(body);
+      return;
+    }
+    const name = viewLabel(v);
+    body.appendChild(el("p", "cp-confirm-text", T("wbDelViewConfirmDesc", { name })));
+    const actions = el("div", "cp-form-actions");
+    const del = el("button", "cp-btn-danger cp-delview-confirm");
+    del.type = "button";
+    del.innerHTML = icon("trash", 14);
+    del.appendChild(el("span", null, T("wbDelViewConfirmBtn")));
+    del.addEventListener("click", () => { deleteView(v.id); });
+    actions.appendChild(del);
+    const cancel = el("button", "cp-btn-text", T("wbEditCancel"));
+    cancel.type = "button";
+    cancel.addEventListener("click", () => { state.drawer = null; render(); });
+    actions.appendChild(cancel);
+    body.appendChild(actions);
+    drawer.appendChild(body);
   }
 
   function renderDetailDrawer(drawer, widgetId) {
@@ -878,14 +894,14 @@
     else if (d.kind === "newView") renderNewViewDrawer(drawer);
     else if (d.kind === "edit") renderEditDrawer(drawer, d.id);
     else if (d.kind === "detail") renderDetailDrawer(drawer, d.id);
+    else if (d.kind === "confirmDelView") renderDelViewDrawer(drawer);
   }
 
   async function applyCockpit(tplId) {
     const r = await saveAction({ op: "applyTemplate", templateId: tplId });
     if (r && r.viewId) {
-      state.view = r.viewId;
       state.drawer = null;
-      render();
+      switchView(r.viewId);
     }
   }
 
@@ -896,10 +912,9 @@
     const view = editId ? { id: editId, name, icon: state.newView.icon } : { name, icon: state.newView.icon };
     const r = await saveAction({ op: "upsertView", view });
     if (r && r.viewId) {
-      state.view = r.viewId;
       state.drawer = null;
       state.newView = { name: "", icon: "layout-grid" };
-      render();
+      switchView(r.viewId);
     }
   }
 
@@ -1070,7 +1085,7 @@
     send.appendChild(el("span", null, T("wbQuickSend")));
     const submit = () => { const v = input.value.trim(); if (v) handToBot(v); };
     send.addEventListener("click", submit);
-    input.addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); submit(); } });
+    input.addEventListener("keydown", (ev) => { if (ev.key === "Enter" && !ev.isComposing) { ev.preventDefault(); submit(); } });
     row.appendChild(input);
     row.appendChild(send);
     quick.appendChild(row);
@@ -1177,14 +1192,13 @@
       registry: kind === "registry" ? registryRows() : null,
     };
     if (studioCapable && !ctx.model) {
-      /* 源失败 / 无读数：如实说，不拿「还没有内容」冒充。 */
-      const e = srcEntry("studio");
-      body.appendChild(el("div", "cp-empty-line cp-src-err", T("wbSrcFail") + (e && e.error ? " · " + String(e.error) : "")));
+      /* 源失败 / 无读数：如实说，不拿「还没有内容」冒充；技术原因只留在详情抽屉，不把路径/错误码甩给用户。 */
+      body.appendChild(el("div", "cp-empty-line cp-src-err", T("wbSrcFailHint")));
     } else if (hotCapable && !ctx.model) {
       /* 热点源没读数（没接入 / 窗口内没有成形事件）：说人话，不伪造热榜。 */
       const e = srcEntry("hot");
-      if (e && !e.ok) body.appendChild(el("div", "cp-empty-line cp-src-err", T("wbSrcFail") + (e.error ? " · " + String(e.error) : "")));
-      else body.appendChild(el("div", "cp-empty-line", e && e.error ? String(e.error) : T("wbHotEmpty")));
+      if (e && !e.ok) body.appendChild(el("div", "cp-empty-line cp-src-err", T("wbSrcFailHint")));
+      else body.appendChild(el("div", "cp-empty-line", T("wbHotEmpty")));
     } else if (renderer) {
       renderer(w, body, ctx);
     } else {
@@ -1256,7 +1270,7 @@
       tabIcon.innerHTML = icon(v.icon || "layout-grid", 14);
       tab.appendChild(tabIcon);
       tab.appendChild(el("span", "cp-seg-tx", viewLabel(v)));
-      tab.addEventListener("click", () => { state.view = v.id; render(); });
+      tab.addEventListener("click", () => { switchView(v.id); });
       if (state.editing && v.id !== "all") {
         const wrap = el("span", "cp-seg-wrap");
         wrap.appendChild(tab);
@@ -1271,7 +1285,8 @@
         const del = iconButton("close", 11, T("wbDelView"), "cp-icon-btn-sm cp-seg-x");
         del.addEventListener("click", (ev) => {
           ev.stopPropagation();
-          deleteView(v.id);
+          state.drawer = { kind: "confirmDelView", id: v.id };
+          render();
         });
         wrap.appendChild(del);
         seg.appendChild(wrap);
@@ -1305,7 +1320,7 @@
     actions.appendChild(editBtn);
 
     const addOpen = !!state.drawer && state.drawer.kind === "add";
-    const addBtn = iconButton("plus", 17, T("wbAddCard"), "cp-icon-btn-primary");
+    const addBtn = iconButton("plus", 17, T("wbAddCard"));
     addBtn.setAttribute("aria-expanded", addOpen ? "true" : "false");
     if (addOpen) addBtn.classList.add("is-on");
     addBtn.addEventListener("click", () => {
@@ -1423,7 +1438,7 @@
   async function deleteView(viewId) {
     const r = await saveAction({ op: "removeView", id: viewId });
     if (!r) return;
-    if (state.view === viewId) { state.view = "all"; render(); }
+    if (state.view === viewId) switchView("all");
   }
 
   function wire() {
