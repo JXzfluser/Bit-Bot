@@ -128,6 +128,7 @@ function register(ctx) {
       connected: hasToken,
       role: c.role || (hasToken ? "member" : null),
       deviceId: c.deviceId || null,
+      memberId: c.memberId || null,
       spaceId: c.spaceId || null,
       name: c.name || null,
       encrypted: c.encrypted !== false,
@@ -280,6 +281,7 @@ function register(ctx) {
     const member = res.member || {};
     prev.control = {
       role: member.role || "member",
+      memberId: member.id || null,
       deviceId: res.device && res.device.id ? res.device.id : null,
       spaceId: space.space_id || null,
       name: member.name || null,
@@ -326,6 +328,49 @@ function register(ctx) {
     if (!token) return { ok: false, code: "not_connected", message: "还没在控制面登录（当前仅本机模式）" };
     const res = await ctrl.bindRepo({ token, repo: p.repo, allowPrivate: Boolean(p.allowPrivate) });
     return res;
+  });
+
+  /* ---- 控制面：成员列表 / 退出账号（第 239 轮） ----
+   * 成员列表复用只读路由 GET /v1/space/status（服务端已脱敏：成员无口令哈希、设备无令牌哈希），
+   * 这里再白名单挑字段，只把昵称/角色/设备名交给渲染层。 */
+
+  ipcMain.handle("bitbot:space:control:members", async () => {
+    const token = loadControlToken();
+    if (!token) return { ok: false, code: "not_connected", message: "还没在控制面登录（当前仅本机模式）" };
+    if (typeof ctrl.getStatus !== "function") return { ok: false, code: "unsupported", message: "当前控制面客户端不支持读取成员" };
+    let res = null;
+    try { res = await ctrl.getStatus(token); } catch (_) { res = { ok: false, code: "network" }; }
+    if (!res || !res.ok) return res && typeof res === "object" ? res : { ok: false, code: "unknown" };
+    const members = (Array.isArray(res.members) ? res.members : []).map((m) => ({
+      id: String((m && m.id) || ""),
+      name: String((m && m.name) || ""),
+      role: m && m.role === "owner" ? "owner" : "member",
+      createdAt: String((m && m.created_at) || ""),
+    }));
+    const devices = (Array.isArray(res.devices) ? res.devices : []).map((d) => ({
+      id: String((d && d.id) || ""),
+      name: String((d && d.name) || ""),
+      revoked: Boolean(d && (d.revoked || d.revoked_at)),
+      lastSeenAt: String((d && d.last_seen_at) || ""),
+    }));
+    return { ok: true, role: res.role || "", members, devices };
+  });
+
+  /* 退出账号：只清控制令牌与 state.control，不碰 GitHub 令牌 / 仓库 / 分支（数据仓库连接保持）。 */
+  ipcMain.handle("bitbot:space:control:logout", async () => {
+    clearControlToken();
+    const prev = readState();
+    if (prev && prev.control) {
+      delete prev.control;
+      writePrivate(statePath, JSON.stringify(prev, null, 2) + "\n");
+    }
+    const after = readState();
+    return {
+      ok: true,
+      connected: false,
+      repoStillConnected: Boolean(after && after.owner && after.repo),
+      status: controlStatusPayload(after),
+    };
   });
 }
 

@@ -8852,3 +8852,56 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 3. **真机端到端**：网络/代理可用或第二台设备走通 owner 登录 → 邀请码 → 另一台 join → bind-repo → 连接 GitHub → 事件上仓 → 第二台 pull。
 4. **【可选/需用户】** Cloudflare 面板规则（Cache bypass / WAF 限速 / SSL strict / Rocket Loader 关；或给 Zone API Token）；SWAS 控制台命令 `c-sz076m5hi87jz7k` 可删除。
 5. 原 backlog 未动：需求台 #57 长期 loading、聊天首屏残留 pending turn、切片 B2/C、模型 Phase 1 续、A25 Phase 1、驾驶舱 Phase 1b、内联 `<svg>` 迁 `__arkIcon`、三语化、「＋」菜单键盘导航、AH-05 既有红、`prove_gp96_progress` 缺密钥红。
+
+---
+
+## 第 239 轮（2026-12-20）账号体系收尾：空间成员列表 + 退出账号
+
+### 三行结论
+- 上一轮完成情况：第 238 轮交付「账号与成员」卡（登录 / 加入码 / 邀请成员 / 绑定仓库）与 `login` 通道（`prove_space_sync_ui` 57/0、`prove_space_control_client` 50/0，`f2226355`）。
+- 当前最大阻塞：本机 `github.com:443` 超时（真机 GitHub 写入与端到端仍待网络或第二台设备）；真机 Electron/CDP 走查未做。
+- 本轮目标：账号体系最后两块 —— 已登录后看见「空间成员」并标出「你」，以及在应用内「退出账号」（只清控制面登录，不断开数据仓库）。
+
+### 一、盘点未完成
+- 第 238 轮遗留：① 真机 CDP 走查；② 账号体系小补：退出登录 + 成员列表；③ 真机端到端；④【可选/需用户】Cloudflare 面板规则；⑤ 原 backlog。
+- 本轮核查服务端：第 232 轮上线的 `GET /v1/space/status` 已对已认证设备返回脱敏后的 `members`（`id/name/role/created_at`）与 `devices`（`id/name/scopes/last_seen_at/revoked`），公网实测 200 → **成员列表无需新路由、无需重部署**。
+
+### 二、需求评审（产品经理 + 架构视角）
+| 候选 | 用户价值 | 证据强度 | 实现成本 | 风险 | 可验证性 |
+|---|---|---|---|---|---|
+| A. 成员列表 + 退出账号（复用 status；IPC 白名单映射；UI 两处） | 高（用户核心目标「把账号体系完善好」的最后闭环：看得见谁在空间里、能安全退出） | 高（backlog 第 239 候选②；第 238 轮已列出） | 低-中（服务端零改动；2 个 IPC + UI + 词条） | 低（退出只清控制令牌，须确保不误删 GitHub 数据面字段） | 高（DOM 桩 + IPC 冒烟 + 公网真实 status 实测） |
+| B. 真机 Electron/CDP 走查 | 中 | 中 | 中（需启动窗口/定位设置面板） | 低 | 中 |
+| C. owner 侧设备吊销路由 | 中（丢设备时可止血） | 低（尚无真实诉求） | 中（服务端改动 + 重部署） | 中（越权风险需单独评审） | 中 |
+| D. Cloudflare 面板规则 | 中 | 中 | 需用户 | — | 需用户 |
+
+**结论**：本轮选 A。验收标准：① 已连接控制面后显示成员列表（昵称 + 角色徽章 + 自己那行标「你」），读取失败不显示旧列表并给人话；② 「退出账号」后回到登录表单并提示，数据仓库连接（`owner/repo/branch`、GitHub 令牌）保持不变；③ 三语键齐全且都被用到；④ 样式仅 token；⑤ 公网真实 `GET /v1/space/status` 返回结构核对与客户端实测。
+
+### 三、规划与实现
+1. `hosts/desktop/ipc/space_sync.js`：`state.control` 增记 `memberId`（`controlStatusPayload` 回传）；新增 `bitbot:space:control:members`（调 `ctrl.getStatus(token)`，按白名单映射成员 `{id,name,role,createdAt}` 与设备 `{id,name,revoked,lastSeenAt}`）；新增 `bitbot:space:control:logout`（清控制令牌 + 删 `state.control`，保留其它字段，回 `repoStillConnected`）。
+2. `hosts/desktop/preload.js`：`space.control.members`、`space.control.logout`。
+3. `hosts/desktop/features/space_sync.js`：`refresh()` 在控制面已连接时顺手拉成员列表（失败只记 `membersErrKey`）；`doLogout()`；`renderAccountCard()` 已连接态加「空间成员」列表与「本机登录 → 退出账号」区；`ACCT_ERR_KEY` 增 `unauthorized → spaceSyncErrSessionExpired`。
+4. `hosts/desktop/features/space_sync.css`：`.space-sync-members` / `.space-sync-member` / `.space-sync-member-name` / `.space-sync-you`（仅 token）。
+5. `hosts/desktop/i18n_dict.js`：新增 10 键 × zh-CN / zh-TW / en；`index.html` 的 `space_sync.css` 与 `features/index.js` 版本号升到 `20261224a`。
+6. 门禁：`prove_space_sync_ui.js` 增 SU-18（成员列表 + 失败态）与 SU-19（退出账号保持数据仓库连接）；`prove_space_control_client.js` 增 CSC-06（字段白名单、无哈希泄露、退出保留 owner/repo/branch/deviceId、退出后 not_connected）。
+7. 公网实测：用 `space_control_client.getStatus`（Node fetch）访问真实 `https://api.ai-bot.cc/v1/space/status`（令牌来自 `/Users/zfl/.bitbot/space-owner.json`，未打印）→ 200、`role:"device"`、members `zfl/owner`、devices `桌面 · MacBook`；无效令牌 → 401 `unauthorized`。
+
+### 四、验证结果（如实记录）
+| 检查 | 结果 |
+| --- | --- |
+| `node scripts/gate.js prove_space_sync_ui` | **64 pass, 0 fail** |
+| `node scripts/gate.js prove_space_control_client` | **60 pass, 0 fail** |
+| `prove_space_sync_client` / `prove_space_sync_layout` / `prove_cloud_control` / `prove_runtime_parity` | 69/0、61/0、111/0、15/0 |
+| `prove_copy_contract` / `check_harness` / `harness_audit` | 16/0、128/0、47/0 |
+| `audit_style`（verify_ui 内） | 20 file(s), 0 violation |
+| `verify_ui.js` | 4/4（⚠ AH-05 既有基线红：`runtime_server.js` 4479>4437、`app_main.js` 25990>25932，本轮未触碰） |
+| 公网真实 `/v1/space/status`（客户端实测） | 200，成员/设备结构脱敏正确；无效令牌 401 `unauthorized` |
+| Cloudflare 备注 | `Python-urllib` UA 触发 1010 拦截；curl（UA=node/Electron/BitBot）与 Node `fetch` 均 200，不影响桌面客户端 |
+| 服务器重部署 | 不需要（复用已上线路由） |
+| 真机 Electron/CDP 走查 | 未做（列第 240 轮） |
+
+### 五、未完成项 / 下一轮建议
+1. **【主线 · 第 240 轮】真机 Electron/CDP 走查**：`verify_ui.js --full`；打开设置 → 数据仓库，核对未连接登录表单 / owner（成员列表 + 邀请 + 绑定仓库 + 退出账号）/ 成员三态与侧栏状态条并截图。
+2. **owner 侧设备吊销**（需先做威胁评审）：目前 `/v1/space/revoke` 仅 admin 令牌可用，丢设备时 owner 无法在应用内吊销；可考虑 `POST /v1/space/devices/revoke`（owner 设备，只能吊销非当前设备或本人名下设备）。
+3. **真机端到端**：网络/代理可用或第二台设备走通 owner 登录 → 加入码 → 另一台加入 → 绑定仓库 → 连接 GitHub → 事件上仓 → 第二台 pull。
+4. **【可选/需用户】** Cloudflare 面板规则（Cache bypass / WAF 限速 / SSL strict / Rocket Loader 关；或给 Zone API Token）；SWAS 控制台命令 `c-sz076m5hi87jz7k` 可删除。
+5. 原 backlog 未动：需求台 #57 长期 loading、聊天首屏残留 pending turn、切片 B2/C、模型 Phase 1 续、A25 Phase 1、驾驶舱 Phase 1b、内联 `<svg>` 迁 `__arkIcon`、三语化、「＋」菜单键盘导航、AH-05 既有红、`prove_gp96_progress` 缺密钥红。

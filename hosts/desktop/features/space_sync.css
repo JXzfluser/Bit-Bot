@@ -279,6 +279,44 @@
   font-weight: var(--fw-500);
   color: var(--ark-ink, var(--ink));
 }
+#st-space .space-sync-members {
+  margin-top: 8px;
+  border: 1px solid var(--ark-hairline, var(--line));
+  border-radius: 10px;
+  background: var(--ark-surface, var(--surface));
+  overflow: hidden;
+}
+#st-space .space-sync-member {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0 10px;
+  font-size: var(--fs-12);
+  color: var(--ark-ink, var(--ink));
+}
+#st-space .space-sync-member + .space-sync-member {
+  border-top: 1px solid var(--ark-hairline, var(--line));
+}
+#st-space .space-sync-member-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: var(--fw-500);
+}
+#st-space .space-sync-you {
+  flex: none;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
+  font-size: var(--fs-11);
+  font-weight: var(--fw-600);
+  line-height: 20px;
+}
 #st-space .space-sync-code {
   margin: 10px 0 0;
   padding: 10px 12px;

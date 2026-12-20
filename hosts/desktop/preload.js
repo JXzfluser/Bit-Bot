@@ -410,6 +410,8 @@ contextBridge.exposeInMainWorld("bitbot", {
       join: (payload) => invoke("bitbot:space:control:join", payload || {}),
       login: (payload) => invoke("bitbot:space:control:login", payload || {}),
       bindRepo: (payload) => invoke("bitbot:space:control:bindRepo", payload || {}),
+      members: () => invoke("bitbot:space:control:members"),
+      logout: () => invoke("bitbot:space:control:logout"),
     },
   },
   // Wave M14 — Account panel (GP-74, local profile only).

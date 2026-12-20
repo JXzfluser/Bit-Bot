@@ -22,6 +22,8 @@
  *   SU-15 绑定仓库：空仓库不发 IPC；私有仓勾选 → allowPrivate:true；repo_not_found 报人话且保留输入
  *   SU-16 成员视图：加入码为空报错不发 IPC；加入成功显示「成员」徽章 + 成员说明、无 invite 按钮；密码不留 DOM
  *   SU-17 切英文后账号卡标题也走三语
+ *   SU-18 空间成员列表：owner 登录后显示成员（角色徽章 + 「你」标记）；成员列表读取失败给一句人话且不显示旧列表
+ *   SU-19 退出账号：只清控制面登录（回到登录表单 + 提示），数据仓库连接保持不变
  */
 
 const fs = require("fs");
@@ -229,23 +231,41 @@ async function main() {
   let connectRes = { ok: true, pull: { ok: true } };
   let nowRes = { ok: true };
   let resolvePending = null;
-  const ctlCalls = { status: 0, invite: 0, join: [], login: [], bindRepo: [] };
+  const ctlCalls = { status: 0, invite: 0, join: [], login: [], bindRepo: [], members: 0, logout: 0 };
   let ctlRes = { ok: true, connected: false };
   let inviteRes = { ok: true, code: "ABCDEFGH", expires_at: "2026-12-20T05:10:00.000Z", ttl_sec: 600 };
   let joinRes = { ok: true };
   let loginRes = { ok: true };
   let bindRes = { ok: true, repo: "JXzfluser/bitbot-space", verified: false };
+  const MEMBERS = [
+    { id: "mem-0", name: "张三", role: "owner", createdAt: "2026-12-20T01:00:00.000Z" },
+    { id: "mem-1", name: "李四", role: "member", createdAt: "2026-12-20T02:00:00.000Z" },
+  ];
+  let membersRes = { ok: false, code: "not_connected" };
   const CT = {
     status: async () => { ctlCalls.status++; return ctlRes; },
     invite: async () => { ctlCalls.invite++; return inviteRes; },
+    members: async () => { ctlCalls.members++; return membersRes; },
+    logout: async () => {
+      ctlCalls.logout++;
+      ctlRes = { ok: true, connected: false };
+      membersRes = { ok: false, code: "not_connected" };
+      return { ok: true, connected: false, repoStillConnected: true };
+    },
     join: async (p) => {
       ctlCalls.join.push(p);
-      if (joinRes.ok) ctlRes = { ok: true, connected: true, role: "member", name: "李四", deviceId: "dev-x", spaceId: "space-1" };
+      if (joinRes.ok) {
+        ctlRes = { ok: true, connected: true, role: "member", name: "李四", memberId: "mem-1", deviceId: "dev-x", spaceId: "space-1" };
+        membersRes = { ok: true, members: MEMBERS, devices: [] };
+      }
       return joinRes;
     },
     login: async (p) => {
       ctlCalls.login.push(p);
-      if (loginRes.ok) ctlRes = { ok: true, connected: true, role: "owner", name: "张三", deviceId: "dev-own", spaceId: "space-1" };
+      if (loginRes.ok) {
+        ctlRes = { ok: true, connected: true, role: "owner", name: "张三", memberId: "mem-0", deviceId: "dev-own", spaceId: "space-1" };
+        membersRes = { ok: true, members: MEMBERS, devices: [] };
+      }
       return loginRes;
     },
     bindRepo: async (p) => { ctlCalls.bindRepo.push(p); return bindRes; },
@@ -447,6 +467,41 @@ async function main() {
   win.dispatchEvent({ type: "bitbot:lang" });
   await flush(2);
 
+  /* SU-18 空间成员列表（owner 登录后） */
+  ctlRes = { ok: true, connected: false };
+  membersRes = { ok: false, code: "not_connected" };
+  await win.__spaceSyncRefresh();
+  await flush(4);
+  D.fire(D.doc.getElementById("space-acct-mode-login"), "click");
+  await flush(2);
+  D.doc.getElementById("space-acct-name").value = "张三";
+  D.doc.getElementById("space-acct-pass").value = "correct-horse-battery-1";
+  D.doc.getElementById("space-acct-device").value = "桌面 · 测试";
+  D.fire(D.doc.getElementById("space-acct-submit"), "click");
+  await flush(8);
+  const mlist = D.doc.getElementById("space-members-list");
+  const mrows = [];
+  (function walkM(n) { n.children.forEach((c) => { if (c.classList && c.classList.contains("space-sync-member")) mrows.push(c); walkM(c); }); })(pane);
+  check(Boolean(mlist) && mrows.length === 2 && ctlCalls.members >= 1, "SU-18 owner 登录后显示空间成员列表（2 人）", mrows.length);
+  const rowTxt = (n) => (n.textContent || "") + n.children.map(rowTxt).join(" ");
+  check(Boolean(mrows[0]) && mrows[0].getAttribute("data-role") === "owner" && rowTxt(mrows[0]).includes("张三") && rowTxt(mrows[0]).includes(DICT["zh-CN"].spaceSyncYouTag) && rowTxt(mrows[0]).includes(DICT["zh-CN"].spaceSyncRoleOwner), "SU-18 自己那一行带「你」标记 + 空间主人徽章", mrows[0] && rowTxt(mrows[0]));
+  check(Boolean(mrows[1]) && mrows[1].getAttribute("data-role") === "member" && rowTxt(mrows[1]).includes("李四") && !rowTxt(mrows[1]).includes(DICT["zh-CN"].spaceSyncYouTag) && rowTxt(mrows[1]).includes(DICT["zh-CN"].spaceSyncRoleMember), "SU-18 其他成员行不带「你」、显示成员徽章", mrows[1] && rowTxt(mrows[1]));
+  membersRes = { ok: false, code: "network" };
+  await win.__spaceSyncRefresh();
+  await flush(4);
+  check(!D.doc.getElementById("space-members-list") && paneText().includes(DICT["zh-CN"].spaceSyncMembersFail), "SU-18 成员列表读取失败：不显示旧列表，给「取不到成员列表」人话", paneText().slice(-120));
+  membersRes = { ok: true, members: MEMBERS, devices: [] };
+
+  /* SU-19 退出账号：只清控制面登录，数据仓库连接保持 */
+  statusRes = { ok: true, connected: true, configured: true, mode: "synced", owner: "alice", repo: "bitbot-space", fullName: "alice/bitbot-space", deviceId: "dev-abcd1234", role: "owner", lastSyncAt: "2026-12-20T04:05:00.000Z", lastError: null, conflict: false };
+  await win.__spaceSyncRefresh();
+  await flush(4);
+  D.fire(D.doc.getElementById("space-acct-logout"), "click");
+  await flush(8);
+  check(ctlCalls.logout === 1 && Boolean(D.doc.getElementById("space-acct-submit")) && !D.doc.getElementById("space-acct-logout") && !D.doc.getElementById("space-members-list"), "SU-19 退出账号后回到登录表单，成员列表/退出按钮消失");
+  check(paneText().includes(DICT["zh-CN"].spaceSyncLoggedOutOk), "SU-19 退出账号后显示「已退出账号」提示");
+  check(Boolean(D.doc.getElementById("space-sync-now")) && Boolean(D.doc.getElementById("space-sync-disconnect")) && strip.dataset.state === "ok", "SU-19 退出账号不影响数据仓库连接（仍显示立即同步/断开，状态条 ok）");
+
   /* SU-11 静态契约 */
   const keys = Object.keys(DICT["zh-CN"]).filter((k) => /^spaceSync|^tabSpaceRepo$/.test(k));
   const tw = DICT["zh-TW"], en = DICT.en, zh = DICT["zh-CN"];
@@ -463,8 +518,9 @@ async function main() {
   check(!/localStorage|sessionStorage|console\.(log|info|warn|error)\(/.test(UI_SRC), "SU-11 不落 localStorage、不打印日志");
   check(!/#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(/.test(CSS_SRC.replace(/\/\*[\s\S]*?\*\//g, "")), "SU-11 CSS 无裸色值（走 token）");
   const html = read("hosts/desktop/index.html");
-  check(/features\/space_sync\.css\?v=20261223a/.test(html) && /features\/index\.js\?v=20261223a/.test(html), "SU-11 index.html 引入样式并升级模块版本号");
-  check(/bitbot:space:control:login/.test(read("hosts/desktop/preload.js")) && /space:control:invite/.test(read("hosts/desktop/preload.js")), "SU-11 preload 暴露控制面通道（含 login）");
+  check(/features\/space_sync\.css\?v=20261224a/.test(html) && /features\/index\.js\?v=20261224a/.test(html), "SU-11 index.html 引入样式并升级模块版本号");
+  const preloadSrc = read("hosts/desktop/preload.js");
+  check(/bitbot:space:control:login/.test(preloadSrc) && /bitbot:space:control:members/.test(preloadSrc) && /bitbot:space:control:logout/.test(preloadSrc) && /space:control:invite/.test(preloadSrc), "SU-11 preload 暴露控制面通道（含 login/members/logout）");
   check(/import\s+"\.\/space_sync\.js";/.test(read("hosts/desktop/features/index.js")), "SU-11 features/index.js 导入 space_sync.js");
   check(/bitbot:space:sync:status/.test(read("hosts/desktop/preload.js")) && typeof SB.connect === "function", "SU-11 与 preload 通道名一致（space.sync.*）");
   const errCodes = [...UI_SRC.matchAll(/([a-z_]+):\s*"spaceSyncErr/g)].map((m) => m[1]);

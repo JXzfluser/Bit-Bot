@@ -192,3 +192,11 @@ inbox/<targetDeviceId>/from-<fromDeviceId>-<n>.json  # device:<from>：一次性
 - `i18n_dict.js` 新增 49 键 × 三语并补上漏掉的 `spaceSyncErrGeneric`；`space_sync.css` 增段控/加入码/复选样式（仅 token）。
 - 门禁：`prove_space_sync_ui` 57/0、`prove_space_control_client` 50/0；`verify_ui` 4/4（AH-05 既有红未触碰）。
 - 未完成：真机 CDP 走查与端到端（需网络/第二台设备）；控制面「退出登录」与成员列表展示；Cloudflare 面板规则。
+
+## 实施进展（2026-12-20 第 239 轮，账号体系收尾：成员列表 + 退出账号）
+
+- 成员列表**复用** `GET /v1/space/status`（已认证设备可读、服务端已脱敏），不新开 `/v1/space/members`，服务器零改动零重部署；桌面 IPC `bitbot:space:control:members` 做字段白名单映射。
+- `bitbot:space:control:logout`：只清控制令牌与 `state.control`，保留 GitHub 数据面字段（`owner/repo/branch/deviceId`）；控制面不提供设备自助吊销，服务端令牌吊销仍走 admin 的 `/v1/space/revoke`（owner 侧吊销留待评估）。
+- UI：设置 → 数据仓库「账号与成员」卡增「空间成员」列表（`memberId` 标「你」+ 角色徽章）与「本机登录 → 退出账号」；新增 10 键 × 三语；`space_sync.css` 仅 token。
+- 门禁：`prove_space_sync_ui` 64/0、`prove_space_control_client` 60/0；`verify_ui` 4/4（AH-05 既有红未触碰）；公网真实 `/v1/space/status` 实测 200。
+- 未完成：真机 CDP 走查与端到端；owner 侧设备吊销；Cloudflare 面板规则。

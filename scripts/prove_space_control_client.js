@@ -10,8 +10,10 @@
  * CSC-03b login：401 invalid_credentials / 429 too_many_auth_failures / 200 回传令牌+成员；body 用 device_name；缺字段原样提交。
  * CSC-04 bindRepo：400 bad_repo；404 repo_not_found + hint；502 github_unreachable；200 verified/changed/space；
  *        allow_private → allow_private:true；缺令牌 not_connected；network。
- * CSC-05 静态与 IPC：零第三方依赖；令牌只进 Authorization 头；preload 暴露四通道；
+ * CSC-05 静态与 IPC：零第三方依赖；令牌只进 Authorization 头；preload 暴露控制面通道；
  *        IPC 注册冒烟（注入假控制客户端：join 落控制面状态、invite/bindRepo 透传、disconnect 清令牌）。
+ * CSC-06 成员列表与退出账号（第 239 轮）：members 走 GET /v1/space/status 并白名单挑字段（不带口令哈希/令牌哈希）；
+ *        未登录 not_connected；失败码透传；logout 只清控制令牌与 state.control、保留数据仓库字段（owner/repo/branch）。
  */
 
 const fs = require("fs");
@@ -163,7 +165,7 @@ async function main() {
   check(!SRC.includes("token=") && !/url.*token/.test(SRC), "CSC-05 令牌不进 URL 查询串", "");
 
   const preload = read("hosts/desktop/preload.js");
-  check(["bitbot:space:control:status", "bitbot:space:control:invite", "bitbot:space:control:join", "bitbot:space:control:bindRepo", "bitbot:space:control:login"].every((c) => preload.includes(c)), "CSC-05 preload 暴露五个控制面通道（含 login）");
+  check(["bitbot:space:control:status", "bitbot:space:control:invite", "bitbot:space:control:join", "bitbot:space:control:bindRepo", "bitbot:space:control:login", "bitbot:space:control:members", "bitbot:space:control:logout"].every((c) => preload.includes(c)), "CSC-05 preload 暴露七个控制面通道（含 login/members/logout）");
 
   const gateSrc = read("scripts/gate.js");
   check(gateSrc.includes("prove_space_control_client"), "CSC-05 gate.js 登记 prove_space_control_client");
@@ -173,16 +175,30 @@ async function main() {
   const fakeIpc = { handle(ch, fn) { handlers.set(ch, fn); } };
   const ipcMod = require(path.join(ROOT, "hosts/desktop/ipc/space_sync.js"));
   check(typeof ipcMod.register === "function", "CSC-05 ipc/space_sync.js 导出 register(ctx)");
-  const calls = { invite: [], bindRepo: [], login: [] };
+  const calls = { invite: [], bindRepo: [], login: [], getStatus: [] };
+  let getStatusRes = null;
+  const STATUS_OK = {
+    ok: true,
+    role: "device",
+    members: [
+      { id: "mem-0", name: "张三", role: "owner", created_at: "2026-12-20T01:00:00.000Z", pw_hash: "SECRET_HASH", pw_salt: "SECRET_SALT" },
+      { id: "mem-1", name: "李四", role: "member", created_at: "2026-12-20T02:00:00.000Z", pw_hash: "SECRET_HASH2", pw_salt: "SECRET_SALT2" },
+    ],
+    devices: [
+      { id: "dev-own", name: "桌面 · 测试", scopes: ["read", "write"], token_hash: "SECRET_TOKEN_HASH", revoked: false, last_seen_at: "2026-12-20T03:00:00.000Z" },
+      { id: "dev-old", name: "旧手机", scopes: ["read"], revoked: true, revoked_at: "2026-12-19T00:00:00.000Z" },
+    ],
+  };
   const fakeCtrl = {
+    async getStatus(token) { calls.getStatus.push(token); return getStatusRes || STATUS_OK; },
     async invite(a) { calls.invite.push(a); return { ok: true, code: "ABCDEFGH", expires_at: "2026-12-20T05:10:00.000Z", ttl_sec: 600 }; },
     async login(a) { calls.login.push(a); if (a.password !== "correct-horse-battery-1") return { ok: false, code: "invalid_credentials" }; return { ok: true, token: "bbd_owner", member: { id: "mem-0", name: "张三", role: "owner" }, device: { id: "dev-own", name: "桌面 · 测试" }, space: { space_id: "space-1" } }; },
     async redeem(a) { return { ok: true, token: "bbd_new", member: { id: "mem-1", name: "李四", role: "member" }, device: { id: "dev-x", name: "手机 · 李四" }, space: { space_id: "space-1" } }; },
     async bindRepo(a) { calls.bindRepo.push(a); return { ok: true, repo: a.repo, changed: true, verified: false }; },
   };
   ipcMod.register({ ipcMain: fakeIpc, dataRoot: path.join(TMP, "data"), path, controlClient: fakeCtrl });
-  const chan = ["bitbot:space:control:status", "bitbot:space:control:invite", "bitbot:space:control:join", "bitbot:space:control:login", "bitbot:space:control:bindRepo"];
-  check(chan.every((c) => handlers.has(c)), "CSC-05 四个控制面通道全部注册", [...handlers.keys()]);
+  const chan = ["bitbot:space:control:status", "bitbot:space:control:invite", "bitbot:space:control:join", "bitbot:space:control:login", "bitbot:space:control:bindRepo", "bitbot:space:control:members", "bitbot:space:control:logout"];
+  check(chan.every((c) => handlers.has(c)), "CSC-05 七个控制面通道全部注册", [...handlers.keys()]);
 
   const st0 = await handlers.get("bitbot:space:control:status")();
   check(st0.ok === true && st0.connected === false, "CSC-05 未连接控制面如实 connected:false", st0);
@@ -210,6 +226,30 @@ async function main() {
   check(calls.login.length === 2 && calls.login[1].deviceName === "桌面 · 测试", "CSC-05 login 透传昵称/口令/设备名", calls.login[1]);
   const invAgain = await handlers.get("bitbot:space:control:invite")();
   check(invAgain.ok === true && calls.invite[calls.invite.length - 1].token === "bbd_owner", "CSC-05 owner 登录后 invite 用新令牌", calls.invite[calls.invite.length - 1]);
+
+  /* CSC-06 成员列表与退出账号 */
+  const mem = await handlers.get("bitbot:space:control:members")();
+  check(mem.ok === true && mem.role === "device" && mem.members.length === 2 && mem.members[0].name === "张三" && mem.members[0].role === "owner" && mem.members[1].role === "member", "CSC-06 members 返回会员列表与角色", mem);
+  check(calls.getStatus[calls.getStatus.length - 1] === "bbd_owner", "CSC-06 members 用已存控制令牌调 getStatus");
+  check(Object.keys(mem.members[0]).sort().join(",") === "createdAt,id,name,role", "CSC-06 成员字段白名单（无口令哈希）", Object.keys(mem.members[0]));
+  check(!/SECRET/.test(JSON.stringify(mem)), "CSC-06 响应不含口令哈希/令牌哈希", JSON.stringify(mem).slice(0, 120));
+  check(mem.devices.length === 2 && mem.devices[0].revoked === false && mem.devices[1].revoked === true && Object.keys(mem.devices[0]).sort().join(",") === "id,lastSeenAt,name,revoked", "CSC-06 设备字段白名单（含吊销态）", mem.devices);
+  getStatusRes = { ok: false, code: "network" };
+  const memNet = await handlers.get("bitbot:space:control:members")();
+  check(memNet.ok === false && memNet.code === "network", "CSC-06 控制面网络失败原样透传", memNet);
+  getStatusRes = null;
+  const stPath = path.join(TMP, "space-sync", "state.json");
+  const withRepo = JSON.parse(fs.readFileSync(stPath, "utf8"));
+  withRepo.owner = "JXzfluser"; withRepo.repo = "bitbot-space"; withRepo.branch = "main"; withRepo.deviceId = "dev-abcd1234"; withRepo.role = "owner";
+  fs.writeFileSync(stPath, JSON.stringify(withRepo, null, 2));
+  const out = await handlers.get("bitbot:space:control:logout")();
+  check(out.ok === true && out.connected === false && out.repoStillConnected === true && out.status.connected === false, "CSC-06 logout 只清控制面登录、标记数据仓库仍连接", out);
+  const afterState = JSON.parse(fs.readFileSync(stPath, "utf8"));
+  check(!afterState.control && afterState.owner === "JXzfluser" && afterState.repo === "bitbot-space" && afterState.deviceId === "dev-abcd1234", "CSC-06 logout 后 state 保留 owner/repo/branch/deviceId，仅删 control", afterState);
+  const memAfter = await handlers.get("bitbot:space:control:members")();
+  check(memAfter.ok === false && memAfter.code === "not_connected", "CSC-06 退出后 members 拒绝 not_connected", memAfter);
+  const stAfter = await handlers.get("bitbot:space:control:status")();
+  check(stAfter.connected === false && stAfter.memberId === null, "CSC-06 退出后状态未连接、memberId 清空", stAfter);
 
   fs.rmSync(TMP, { recursive: true, force: true });
   console.log(`\nprove_space_control_client: ${pass} pass, ${fail} fail`);

@@ -391,3 +391,19 @@ connected ──▶ 显示 @login、仓库 owner/bitbot-space、上次同步时�
 | 样式（botark-design） | ✅ `features/space_sync.css` 增段控胶囊槽（`--ark-hover` 槽 + 选中白面 `--ark-surface`）、小标题 hairline、加入码虚线框（tabular-nums、`user-select:all`）、复选项 accent；无裸色值 | `audit_style` 0 违规；`verify_ui` 4/4（⚠ AH-05 既有基线红） |
 | 门禁 | ✅ `prove_space_sync_ui` 36 → **57/0**（SU-01..SU-17 + 静态契约）；`prove_space_control_client` 40 → **50/0**；回归 `prove_space_sync_client` 69/0、`prove_space_sync_layout` 61/0、`prove_cloud_control` 111/0、`prove_runtime_parity` 15/0、`check_harness` 128/0、`harness_audit` 47/0 | 本轮实跑输出 |
 | 待做（第 239 轮） | ⏸ ① 真机 Electron/CDP 走查设置 → 数据仓库（账号卡/邀请/绑定/状态条）并截图；② 真机端到端：owner 登录 → 生成加入码 → 第二台（或新实例）加入 → 绑定仓库 → 连接 GitHub → 事件上仓 → 第二台 pull（受本机 `github.com:443` 超时影响的部分需网络/第二台设备）；③ 待设计：控制面退出登录（只清控制令牌、不影响 GitHub 连接）与成员列表展示；④【可选/需用户】Cloudflare 面板规则 | 设计文档 §7 P2 |
+
+---
+
+## 17. 实施进展（2026-12-20 第 239 轮：空间成员列表 + 退出账号）
+
+| 事项 | 状态 | 证据 |
+|---|---|---|
+| 成员列表（不新开路由） | ✅ 复用第 232 轮已上线的 `GET /v1/space/status`（已认证设备可读；服务端已脱敏：成员只有 `id/name/role/created_at`，设备只有 `id/name/scopes/last_seen_at/revoked`）；**无需重部署服务器**。桌面 IPC `bitbot:space:control:members` 再按白名单挑字段（`{id,name,role,createdAt}` / `{id,name,revoked,lastSeenAt}`），以后服务端加字段不会直漏渲染层 | CSC-06 |
+| 退出账号 | ✅ IPC `bitbot:space:control:logout`：只清控制令牌（`control-token.enc/.plain`）与 `state.control`，**保留 `owner/repo/branch/deviceId`**（数据仓库连接与 GitHub 令牌不动）；返回 `repoStillConnected` 供 UI 诚实告知 | CSC-06 |
+| 身份标识 | ✅ `state.control` 增记 `memberId`（`acceptControlToken` 写入、`control:status` 回传），成员列表里用 `memberId` 精确标出「你」（旧状态无 `memberId` 时按昵称兜底） | CSC-06 / SU-18 |
+| UI（设置 → 数据仓库「账号与成员」卡） | ✅ 已连接后先显示「空间成员」列表（头像位=昵称 + 「你」胶囊 + 角色徽章 owner/member；读取失败不显示旧列表，给一句人话）；卡片底部「本机登录」区：`#space-acct-logout`「退出账号」+ 说明「只清这台电脑上的登录，不会断开已连接的数据仓库」 | SU-18 / SU-19 |
+| 三语文案 | ✅ `i18n_dict.js` 新增 10 键 × zh-CN / zh-TW / en（成员标题/加载/失败/你/本机登录/退出按钮/退出中/已退出/退出说明/登录过期） | SU-11 / SU-18 / SU-19 |
+| 样式（botark-design） | ✅ `space_sync.css` 增 `.space-sync-members`（hairline 列表卡）/`.space-sync-member`（36px 行、行间 hairline）/`.space-sync-member-name`/`.space-sync-you`（accent 12% 底胶囊）；仅 token | `audit_style` 0 违规；`verify_ui` 4/4（⚠ AH-05 既有红） |
+| 门禁 | ✅ `prove_space_sync_ui` 57 → **64/0**（SU-18/SU-19）；`prove_space_control_client` 50 → **60/0**（CSC-06）；回归 `prove_space_sync_client` 69/0、`prove_space_sync_layout` 61/0、`prove_cloud_control` 111/0、`prove_runtime_parity` 15/0、`prove_copy_contract` 16/0、`check_harness` 128/0、`harness_audit` 47/0 | 本轮实跑输出 |
+| 真机公网实测 | ✅ Node `fetch` 经 `space_control_client.getStatus` 访问 `https://api.ai-bot.cc/v1/space/status`（真实 owner 设备令牌，未打印）：200、`role:"device"`、members `[{name:"zfl",role:"owner"}]`、devices `[{name:"桌面 · MacBook",revoked:false}]`；无效令牌 → 401 `unauthorized` 透传。⚠ 运维备注：Cloudflare 1010 会拦 `Python-urllib` UA（curl / Node fetch 均 200），脚本请用 curl 或浏览器 UA | 本轮终端输出 |
+| 待做（第 240 轮） | ⏸ ① 真机 Electron/CDP 走查（`verify_ui --full` + 设置 → 数据仓库三态截图）；② 真机端到端（受本机 `github.com:443` 超时影响）；③ owner 设备吊销丢失设备（`/v1/space/revoke` 目前仅 admin 令牌可用，需评估 owner 侧吊销路由）；④【可选/需用户】Cloudflare 面板规则 | 设计文档 §7 P2 |

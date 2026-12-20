@@ -1,4 +1,4 @@
-/* space_sync.js — 多端数据仓库（GitHub 私有仓）连接面 + 账号/成员/绑定仓库（第 235/238 轮，ADR 0018 P2）。
+/* space_sync.js — 多端数据仓库（GitHub 私有仓）连接面 + 账号/成员/绑定仓库（第 235/238/239 轮，ADR 0018 P2）。
  *
  * 只经 window.bitbot.space.sync / window.bitbot.space.control 与主进程通信；不改 app_main.js：
  *   - 在 #settings-tabs 动态加一个「数据仓库」页签，在 #settings-anchors 后加 #st-space 面板；
@@ -44,6 +44,7 @@
     github_unreachable: "spaceSyncErrControlNetwork",
     owner_only: "spaceSyncErrOwnerOnly",
     not_connected: "spaceSyncErrNotConnected",
+    unauthorized: "spaceSyncErrSessionExpired",
     network: "spaceSyncErrControlNetwork",
   };
   const acctErrKeyOf = (code) => ACCT_ERR_KEY[code] || "spaceSyncErrGeneric";
@@ -58,6 +59,8 @@
   let acctMode = "login"; // "login" | "join"
   let inviteInfo = null;  // { code, expiresAt }
   let boundRepo = "";     // 最近一次绑定成功的仓库
+  let membersList = null; // 远端成员列表（null = 尚未取到）
+  let membersErrKey = ""; // 成员列表读取失败时的 i18n key
   let wantSpace = false;
 
   function el(tag, cls) {
@@ -193,6 +196,26 @@
         ctl = { ok: false, connected: false };
       }
     }
+    /* 已登录控制面时顺手取远端成员列表（只读；失败不阻塞主流程，只在卡片里给一句人话）。 */
+    if (ctl && ctl.connected && CT && typeof CT.members === "function") {
+      try {
+        const mr = await CT.members();
+        if (mr && mr.ok) {
+          membersList = Array.isArray(mr.members) ? mr.members : [];
+          membersErrKey = "";
+        } else {
+          membersList = null;
+          const mc = mr && (mr.code || mr.error);
+          membersErrKey = mc === "unauthorized" ? "spaceSyncErrSessionExpired" : mc === "not_connected" ? "spaceSyncErrNotConnected" : "spaceSyncMembersFail";
+        }
+      } catch (_) {
+        membersList = null;
+        membersErrKey = "spaceSyncMembersFail";
+      }
+    } else {
+      membersList = null;
+      membersErrKey = "";
+    }
     busy = busy === "load" ? "" : busy;
     render();
   }
@@ -318,6 +341,32 @@
       acctNoticeKey = "";
     }
     render();
+  }
+
+  /* 退出账号：只清这台电脑上的控制面登录，不动已连接的数据仓库（GitHub 令牌/仓库/分支保持）。 */
+  async function doLogout() {
+    if (busy || !CT) return;
+    busy = "logout";
+    acctErrKey = "";
+    acctNoticeKey = "";
+    render();
+    let res = null;
+    try {
+      res = typeof CT.logout === "function" ? await CT.logout() : { ok: false, code: "unsupported" };
+    } catch (_) { res = { ok: false, code: "unknown" }; }
+    busy = "";
+    if (res && res.ok) {
+      inviteInfo = null;
+      boundRepo = "";
+      membersList = null;
+      membersErrKey = "";
+      acctNoticeKey = "spaceSyncLoggedOutOk";
+      acctErrKey = "";
+    } else {
+      acctErrKey = acctErrKeyOf(res && (res.code || res.error));
+      acctNoticeKey = "";
+    }
+    await refresh();
   }
 
   /* 设置页里几个输入框在重绘时要保住用户已填的值（密码框等）。 */
@@ -456,6 +505,39 @@
       row.appendChild(who);
       card.appendChild(row);
 
+      /* 空间成员（远端只读；哪个是自己用「你」标出，角色用徽章） */
+      const mt = el("div", "space-sync-sub-title");
+      mt.textContent = T("spaceSyncMembersTitle");
+      card.appendChild(mt);
+      if (membersList && membersList.length) {
+        const list = el("div", "space-sync-members");
+        list.id = "space-members-list";
+        for (const m of membersList) {
+          const mrow = el("div", "space-sync-member");
+          const mrole = m && m.role === "owner" ? "owner" : "member";
+          mrow.setAttribute("data-role", mrole);
+          const nm = el("span", "space-sync-member-name");
+          nm.textContent = String((m && m.name) || "");
+          mrow.appendChild(nm);
+          const isMe = cs.memberId ? Boolean(m && m.id === cs.memberId) : Boolean(cs.name && m && m.name === cs.name);
+          if (isMe) {
+            const you = el("span", "space-sync-you");
+            you.textContent = T("spaceSyncYouTag");
+            mrow.appendChild(you);
+          }
+          const rb = el("span", "space-sync-badge");
+          rb.setAttribute("data-state", mrole === "owner" ? "ok" : "");
+          rb.textContent = mrole === "owner" ? T("spaceSyncRoleOwner") : T("spaceSyncRoleMember");
+          mrow.appendChild(rb);
+          list.appendChild(mrow);
+        }
+        card.appendChild(list);
+      } else {
+        const mh = el("p", "space-sync-hint");
+        mh.textContent = membersErrKey ? T(membersErrKey) : T("spaceSyncMembersLoading");
+        card.appendChild(mh);
+      }
+
       if (!isOwner) {
         const h = el("p", "space-sync-hint");
         h.textContent = T("spaceSyncMemberHint");
@@ -516,6 +598,23 @@
           card.appendChild(bh);
         }
       }
+
+      /* 本机登录（退出账号只清控制面登录，不动数据仓库连接） */
+      const lt = el("div", "space-sync-sub-title");
+      lt.textContent = T("spaceSyncSessionTitle");
+      card.appendChild(lt);
+      const lacts = el("div", "space-sync-actions");
+      const lb = el("button", "bb-btn bb-btn-sm");
+      lb.type = "button";
+      lb.id = "space-acct-logout";
+      lb.disabled = Boolean(busy);
+      lb.textContent = busy === "logout" ? T("spaceSyncLoggingOut") : T("spaceSyncLogoutBtn");
+      lb.addEventListener("click", doLogout);
+      lacts.appendChild(lb);
+      card.appendChild(lacts);
+      const lh = el("p", "space-sync-hint");
+      lh.textContent = T("spaceSyncLogoutHint");
+      card.appendChild(lh);
     }
     if (acctErrKey) card.appendChild(msgNode("err", acctErrKey));
     else if (acctNoticeKey) card.appendChild(msgNode("ok", acctNoticeKey));
