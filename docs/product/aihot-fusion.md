@@ -111,6 +111,22 @@ AIHOT 是一套需要 Node 24 + Fastify + PostgreSQL + pg-boss + Docker Compose 
 
 ---
 
+### 2.7 今日 AI 热点摘要（第 263 轮）：内容视图的确定性摘要块
+
+| 模块 / 入口 | 做什么 |
+| --- | --- |
+| `hosts/shared/hot_events.js` `digestHot(entries)` | 纯函数，只数事实、不写观点、不读时钟、不联网：入参是 `rankHot(...).entries`（已按热度降序），返回 `{count, lead, trends}`——`count` 成形事件数；`lead` 最热那一条快照 `{id,title,heat,participants,trend}`（没成形事件为 `null`）；`trends` 趋势分布 `{new,up,down,flat}`（四项之和恒等 `count`）。缺标题的条目不进摘要，未知趋势记 `flat`；不改入参 |
+| `hosts/shared/cockpit_sources.js` `collectHot` | 快照 `data` 增两字段：`digest: digestHot(entries)`（空态也给 `{count:0, lead:null, trends:{…0}}`）与 `window_hours`（摘要句的「近 {h} 小时」读快照，不写死） |
+| `hosts/desktop/features/cockpit.js` `hotDigest(d)` | 只把快照里算好的事实折成句子（不调模型、不发请求、不拼中文）：`asOf` = 快照时间（`fmtClock`）；`lead` 句 = `wbHotDigestLead` 填 `{h,n,title,heat,src,trend}`（趋势词复用既有 `wbHotTrend*`）；`moves` = 只列非零的趋势项（新进榜 / 上升 / 回落，`·` 连接）；`d.digest` 缺 / `count` 0 / 缺 `lead` → `null` |
+| 卡片渲染 `renderHotDigest(body, dg)` | 放在 `w-aihot`（及任何接 `hot` 源的 `heat` 卡）列表**上方**：标题行「今日 AI 热点摘要 · 截至 HH:MM」+ 主句 + 趋势行（可空）+ 脚注「只按来源数和时间衰减算，不调模型；先核对原文再动笔」。`renderHeat` 先走空态 `return` 再出摘要 → **有数据才出、无数据不占位**；手动 `heat` 卡没 model，不出摘要 |
+| 样式 `cockpit.css` | 新增 `.cp-hot-digest` 组 6 条规则：只用 `var(--ark-ink*)` / `var(--ark-hairline)` token，底部一根 hairline 分隔，无底块填色、无裸色值；`audit_style` 0 违规 |
+| 文案 `i18n_dict.js` | 三语 7 键：`wbHotDigestTitle / wbHotDigestAsOf / wbHotDigestLead / wbHotDigestNew / wbHotDigestUp / wbHotDigestDown / wbHotDigestNote`；en 无中文、zh-TW 繁体 |
+| 版本 | `index.html`：`cockpit.css?v=20261230b`、`features/index.js?v=20261230c`（同步 `prove_hot_collect` HC-12 / `prove_llm_gateway` G-15 / `prove_space_sync_ui` SU-11） |
+
+**为什么不新建 `text` 卡**：`WIDGET_TYPES` 没有 `text` 类型，新加一种卡就要动默认种子 / 种子指纹 / 加卡抽屉 / 编辑表单，而「无数据不占位」对一张常驻卡反而不成立（卡位永远在）；折进已有 `heat` 卡的摘要块，无数据时整块不渲染，与「有数据才出、无数据不占位」逐字对齐。
+
+---
+
 ## 3. 验证
 
 | 检查 | 结果 |
@@ -118,10 +134,12 @@ AIHOT 是一套需要 Node 24 + Fastify + PostgreSQL + pg-boss + Docker Compose 
 | `node scripts/prove_hot_events.js`（第 260 轮门禁） | PASS=69 FAIL=0（H-01～H-12：归一化 / 公式 / 去重 / 门槛 / 展示热度 / 趋势三态 / 徽章三态 / 排序并列 / 四态数据源 / 种子与升级 / 客户端与三语契约 / 纯模块） |
 | `node scripts/prove_hot_collect.js`（第 261 轮新门禁，已登记 `gate.js`） | PASS=64 FAIL=0（HC-01～HC-12：归一化键 / 读源 / 增删幂等 / 五种载荷解析 / 确定性归并 / 合并窗口 / 主流程写盘并与 hot 源对上 / 部分失败与全部失败不覆盖 / 干跑幂等坏文件重建 / 预聚簇 / 本地 HTTP + CLI 端到端 / 接线与三语契约） |
 | `node scripts/prove_hot_topics.js`（第 262 轮新门禁，已登记 `gate.js`） | PASS=15 FAIL=0（HT-01～HT-04：planNext hot 候选字段齐全且 kind 留空、单来源不进候选、persist 写回带 heat/hot 快照且幂等不立稿、addHotTopic 命中/重复/未知/缺参/未成形五态、IPC/CLI/卡片接线与三语契约） |
-| `node scripts/prove_cockpit.js` | PASS=134 FAIL=0 |
+| `node scripts/prove_hot_digest.js`（第 263 轮新门禁，已登记 `gate.js`） | PASS=41 FAIL=0（HD-01～HD-05：digestHot 空/坏输入与事实计数、不改入参、不读时钟、不联网；collectHot 快照带 digest 与 entries 对账、坏 JSON 不出摘要；客户端契约 + 空态 return 先于摘要 + CSS 只用 token + 三语 7 键；抽 hotDigest 真跑：没摘要/count 0/缺 lead → null，有数据折句只列非零趋势） |
+| `node scripts/prove_cockpit.js` | PASS=134 FAIL=0（WB_KEYS 补 7 键） |
 | `node scripts/prove_runtime_parity.js` | PASS=15 FAIL=0（新 IPC 通道已入桥表与绑定表） |
-| `node scripts/prove_gate_ratchet.js` | GR1–GR3 OK（285 条 prove_* 全有归属） |
-| `node harness/skills/botark-design/scripts/verify_ui.js` | PASS 4/4（audit_style 20 文件 0 违规；AH-05 仅既有红；两轮均未动 `runtime_server.js`/`app_main.js`/`host_ffi.js`） |
+| `node scripts/prove_gate_ratchet.js` | GR1–GR3 OK（286 条 prove_* 全有归属） |
+| `node scripts/gate.js --all` | OK 94/94（57.5s，含本轮新增 `prove_hot_digest` 41/0） |
+| `node harness/skills/botark-design/scripts/verify_ui.js` | PASS 4/4（audit_style 20 文件 0 违规；AH-05 仅既有红；三轮均未动 `runtime_server.js`/`app_main.js`/`host_ffi.js`） |
 
 ---
 
@@ -131,7 +149,8 @@ AIHOT 是一套需要 Node 24 + Fastify + PostgreSQL + pg-boss + Docker Compose 
 | --- | --- | --- | --- |
 | ~~261~~（已做） | 热点采集适配：把「一个热点源」落到 `events.json` | `hosts/shared/hot_collect.js` + `scripts/hot.js` + `bitbot:cockpit:hotCollect` / `cockpit.hotCollect` + 卡片抓取条 | 见 §2.5；`prove_hot_collect` 64/0 |
 | ~~262~~（已做） | 事件 → 选题：热榜条目一键进选题池 | `wechat_insight` 增 `source:"hot"` 候选 + `addHotTopic`；IPC `hotTopic` / CLI `hotadd`；热点卡行尾「加入选题池」 | 写回 `topics.json` 幂等；不自动立稿；`prove_hot_topics` 15/0 |
-| 263 | 日报摘要卡：内容视图出「今日 AI 热点摘要」 | `text` 卡或 `heat` 卡 + 确定性摘要句（不调模型） | 有数据才出；无数据不占位 |
+| ~~263~~（已做） | 今日 AI 热点摘要：内容视图确定性摘要块（不调模型） | `hot_events.digestHot` + `collectHot` 快照 `digest`/`window_hours` + `cockpit.js` `hotDigest`/`renderHotDigest`（`heat` 卡 `hot` 源内）+ 三语 7 键 | 见 §2.7；有数据才出、无数据不占位；`prove_hot_digest` 41/0 |
+| 264（候选） | 摘要再往前一步：① 摘要句带「已在选题池 k 条 / 未入池 n 条」计数（读 `wechat-mp/topics.json`，仍不调模型）；② 摘要块上一个「把未入池的最热几条加入选题池」 | 待评审 | 待定 |
 
 ---
 

@@ -141,13 +141,14 @@ function hotFilePath(dataRoot) {
 /**
  * hot 源（第 260 轮）：热点事件热榜只读快照。
  * 读 <dataRoot>/wechat-mp/hot/events.json → hot_events.rankHot（48h 窗口 / 24h 半衰期 / 独立来源各算一次）。
+ * 第 263 轮：data.digest = hot_events.digestHot(entries)，给内容视图「今日 AI 热点摘要」用（确定性，不调模型）。
  * 没有文件或窗口内没有成形事件 → ok:true + state:"warn" + 一句人话（界面诚实空态，不拿失败冒充）；
  * 文件读坏 / 解析失败 → ok:false + state:"fail"。
  */
 function collectHot(dataRoot) {
   const updatedAt = new Date().toISOString();
   if (!dataRoot) return failResult("hot", updatedAt, "dataRoot 缺失");
-  const { rankHot } = require("./hot_events");
+  const { rankHot, digestHot } = require("./hot_events");
   let parsed = null;
   try {
     const file = hotFilePath(dataRoot);
@@ -166,7 +167,7 @@ function collectHot(dataRoot) {
       error: list.length
         ? "热点窗口里还没有成形的事件（同一件事至少 2 个独立来源报道）"
         : "还没有热点数据；接入一个热点源后，这里会按热度列出",
-      data: { rule: ranked.rule, at: ranked.at, entries: [], counts: { events: list.length, qualified: 0 } },
+      data: { rule: ranked.rule, at: ranked.at, window_hours: ranked.window_hours, entries: [], counts: { events: list.length, qualified: 0 }, digest: digestHot([]) },
     };
   }
   return {
@@ -178,8 +179,10 @@ function collectHot(dataRoot) {
     data: {
       rule: ranked.rule,
       at: ranked.at,
+      window_hours: ranked.window_hours,
       entries: ranked.entries,
       counts: { events: list.length, qualified: ranked.entries.length },
+      digest: digestHot(ranked.entries),
     },
   };
 }

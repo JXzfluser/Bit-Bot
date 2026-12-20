@@ -234,19 +234,47 @@
     return null;
   }
 
-  /** hot 源 → 热点卡展示模型（第 260 轮）：热榜条目折成 heat 卡的 word / heat / signal 三列；无读数返 null（走诚实空态）。 */
+  /** hot 源 → 热点卡展示模型（第 260 轮）：热榜条目折成 heat 卡的 word / heat / signal 三列；无读数返 null（走诚实空态）。
+      第 263 轮：多带 digest（今日 AI 热点摘要，确定性、不调模型；没成形事件时为 null，摘要块不占位）。 */
   function hotModel(w) {
     if (!w || !HOT_TYPES.includes(w.type)) return null;
     const e = srcEntry("hot");
     const d = e && e.ok && e.data ? e.data : null;
     if (!d || !Array.isArray(d.entries) || !d.entries.length) return null;
     return {
+      digest: hotDigest(d),
       items: d.entries.slice(0, 6).map((it) => ({
         id: it.id,
         word: String(it.title || ""),
         heat: T("wbHotHeat", { n: it.heat }),
         signal: T("wbHotSources", { n: it.participants }) + " · " + T(HOT_TREND_KEYS[it.trend] || "wbHotTrendFlat"),
       })),
+    };
+  }
+
+  /** 今日 AI 热点摘要（第 263 轮）：只把 hot 快照里 digestHot 算好的事实折成句子（不调模型、不写观点、不读时钟）；
+      没有成形事件 → null（摘要块不出现、不占位）。 */
+  function hotDigest(d) {
+    const g = d && d.digest && typeof d.digest === "object" ? d.digest : null;
+    if (!g || !(Number(g.count) > 0) || !g.lead) return null;
+    const lead = g.lead;
+    const t = g.trends || {};
+    const moves = [];
+    if (Number(t.new) > 0) moves.push(T("wbHotDigestNew", { n: Number(t.new) }));
+    if (Number(t.up) > 0) moves.push(T("wbHotDigestUp", { n: Number(t.up) }));
+    if (Number(t.down) > 0) moves.push(T("wbHotDigestDown", { n: Number(t.down) }));
+    const hours = Number(d.window_hours) > 0 ? Number(d.window_hours) : 48;
+    return {
+      asOf: fmtClock(d.at),
+      lead: T("wbHotDigestLead", {
+        h: hours,
+        n: Number(g.count),
+        title: String(lead.title || ""),
+        heat: lead.heat != null ? lead.heat : "–",
+        src: Number(lead.participants) || 0,
+        trend: T(HOT_TREND_KEYS[lead.trend] || "wbHotTrendFlat"),
+      }),
+      moves: moves.join(" · "),
     };
   }
 
@@ -453,12 +481,28 @@
     card.appendChild(bar);
   }
 
+  /** 第 263 轮：今日 AI 热点摘要块——确定性事实句（不调模型），有数据才出、没数据不占位。 */
+  function renderHotDigest(body, dg) {
+    if (!dg) return;
+    const box = el("div", "cp-hot-digest");
+    const head = el("div", "cp-hot-digest-head");
+    head.appendChild(el("span", "cp-hot-digest-title", T("wbHotDigestTitle")));
+    if (dg.asOf) head.appendChild(el("span", "cp-hot-digest-at", T("wbHotDigestAsOf", { time: dg.asOf })));
+    box.appendChild(head);
+    box.appendChild(el("p", "cp-hot-digest-lead", dg.lead));
+    if (dg.moves) box.appendChild(el("div", "cp-hot-digest-moves", dg.moves));
+    box.appendChild(el("div", "cp-hot-digest-note", T("wbHotDigestNote")));
+    body.appendChild(box);
+  }
+
   function renderHeat(w, body, ctx) {
     const items = ctx && ctx.model ? (ctx.model.items || []) : (Array.isArray(w.items) ? w.items : []);
     if (!items.length) {
       body.appendChild(el("div", "cp-empty-line", T("wbEmptyHeat")));
       return;
     }
+    /* 第 263 轮：摘要只跟着成形热榜一起出（上面已 return 空态，无数据不占位）。 */
+    if (ctx && ctx.model && ctx.model.digest) renderHotDigest(body, ctx.model.digest);
     for (const it of items) {
       const row = el("div", "cp-heat-row");
       row.appendChild(el("span", "cp-heat-word", String(it.word || "")));

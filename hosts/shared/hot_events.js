@@ -176,6 +176,30 @@ function rankHot(events, atMs, opts) {
   };
 }
 
+/**
+ * 今日热点摘要（第 263 轮）：确定性摘要句的「事实部分」，不调模型、不写观点、不读时钟。
+ * 输入 rankHot(…).entries（已按热度降序）；空 / 坏输入返 count 0 + lead null（界面据此不占位）。
+ * 返回 { count, lead, trends }：
+ *   count   成形事件数（本次入榜）
+ *   lead    最热那一条的快照 {id,title,heat,participants,trend}；没有成形事件时为 null
+ *   trends  趋势分布 {new,up,down,flat}，四项之和恒等于 count
+ * 纯函数：只数输入里的既有事实，不改入参、不联网、不写盘。
+ */
+function digestHot(entries) {
+  const list = (Array.isArray(entries) ? entries : []).filter((e) => e && typeof e === "object" && String(e.title || "").trim());
+  const trends = { new: 0, up: 0, down: 0, flat: 0 };
+  for (const e of list) trends[["new", "up", "down", "flat"].includes(e.trend) ? e.trend : "flat"] += 1;
+  const first = list[0] || null;
+  const lead = first ? {
+    id: String(first.id || ""),
+    title: String(first.title).trim(),
+    heat: Number.isFinite(Number(first.heat)) ? Number(first.heat) : 0,
+    participants: Number(first.participants) || 0,
+    trend: ["new", "up", "down", "flat"].includes(first.trend) ? first.trend : "flat",
+  } : null;
+  return { count: list.length, lead, trends };
+}
+
 module.exports = {
   HEAT_WINDOW_HOURS,
   HALF_LIFE_HOURS,
@@ -191,4 +215,5 @@ module.exports = {
   trendOf,
   badgesOf,
   rankHot,
+  digestHot,
 };

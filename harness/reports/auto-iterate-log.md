@@ -9988,3 +9988,60 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 1. 263 轮：内容视图「今日 AI 热点摘要」确定性摘要卡（不调模型，有数据才出、无数据不占位）。
 2. 用户侧：`node scripts/hot.js add --name <源名> --url <RSS/JSON 地址>` 配 1–2 个 AI 资讯源，点卡片「抓取热点」后逐条「加入选题池」看真回路（需要用户给源，产品不预置第三方源）。
 3. 保留：信号 `wechat_signals` 接进 `planNext`、今天屏复盘卡、安装版真机复验、未 push 提交、GitHub Releases 更新包、隧道保活、对话一句话建单。
+
+## 2026-12-20 第 263 轮：内容视图「今日 AI 热点摘要」确定性摘要块（不调模型，有数据才出、无数据不占位）
+
+**三行结论**
+- 上一轮完成情况：第 262 轮已提交 `1f5af26c`（热榜条目→选题池：`source:"hot"` 候选 + `addHotTopic` 幂等入池 + 卡片「加入选题池」，`prove_hot_topics` 15/0、`gate --all` 93/93 绿，未 push）。
+- 当前最大阻塞：仍无安装版真机复验（旧包 + 无调试口）；用户本机还没配热点源，「今日 AI 热点摘要」块要等 `events.json` 里有成形事件才出现（空态下不占位，按设计）。
+- 本轮目标：把 AIHOT 融合第 3 片收口——内容视图 AI 热点卡顶部出「今日 AI 热点摘要」确定性摘要块：`hot_events.digestHot` 纯函数 + `collectHot` 快照带 `digest`/`window_hours` + `cockpit.js` 折句子（不调模型）；有数据才出、无数据不占位。
+
+### 一、盘点（改前）
+
+| 项 | 现状 | 处理 |
+| --- | --- | --- |
+| 热点→选题闭环 | 260 热榜 / 261 采集 / 262 入池已通；内容视图只有逐条热榜，没有「今天整体什么样」的摘要 | 在 `w-aihot`（及任何接 `hot` 源的 `heat` 卡）列表上方加确定性摘要块 |
+| 摘要口径 | 不能调模型（本轮红线），也不能编观点 | `digestHot(entries)` 只数事实：成形条数 / 最热一条快照 / 趋势分布（new·up·down·flat 四项之和 = count） |
+| 「不占位」 | `WIDGET_TYPES` 没有 `text` 卡种；新建常驻卡永远占一个卡位，与「无数据不占位」相反 | 不新建卡种：折进 `heat` 卡；`renderHeat` 空态 `return` 在摘要调用之前，没数据整块不渲染、不写占位文案 |
+| 既有资产 | 260/261/262 模块与门禁稳定（`hot_events` 69/0、`hot_collect` 64/0、`hot_topics` 15/0、`cockpit` 134/0） | 不改既有逻辑；只在纯模块加一个函数、快照加两个字段、客户端加两个函数 |
+
+### 二、评审（产品经理视角）
+
+候选：① **今日 AI 热点摘要块（263 切片）**——用户价值：AI 博主早上打开内容视图先看「今天成形几件事、最热是哪条、在升温还是回落」，再决定把哪条放进选题池；证据强：`aihot-fusion.md` §4 切片表明确 263、`hot_events` 已算出 entries/badges/trend；实现成本低：纯函数 + 快照字段 + 7 条 CSS；风险低：不调模型、不联网、只读快照、无新 IPC、空态不占位；可验证性高：纯函数断言 + 抽客户端函数沙箱真跑 + 静态契约门禁。② 摘要句带「已在选题池 k 条」（要读 `topics.json`，跨模块，留 264 评审）。③ 信号 `wechat_signals` 接进 `planNext`（另一条线，非本轮焦点）。选 ①。
+
+**验收标准**：`digestHot` 空/坏输入 → `{count:0, lead:null, trends 全 0}`；成形事件 → `count = entries.length`、`lead = 第一名快照（id/title/heat/participants/trend）`、趋势四项之和 = count、缺标题不进摘要、未知趋势记 flat、不改入参、不读时钟/随机数/不联网；`collectHot` 快照带 `digest` 与 `window_hours`（空态 count 0；坏 JSON fail 无摘要）；`hotModel` 带 digest；`hotDigest` 没摘要 / count 0 / 缺 lead → null；有数据 → 主句填齐 `{h,n,title,heat,src,trend}`，趋势行只列非零项；`renderHeat` 空态 return 先于摘要调用；CSS 只用 token；三语 7 键 en 无中文 zh-TW 繁体；`index.html` 版本同步且三处版本门禁绿；不增大 `runtime_server.js`/`app_main.js`/`host_ffi.js`，不新增同步 IPC。
+
+### 三、施工
+
+- `hosts/shared/hot_events.js`：新增并导出 `digestHot(entries)`（纯函数：`{count, lead, trends}`；`lead` 为 `null` 或 `{id,title,heat,participants,trend}`）。
+- `hosts/shared/cockpit_sources.js`：`collectHot` 两处 `data` 增 `window_hours` 与 `digest: digestHot(...)`（空态 `digestHot([])`；坏文件仍直接 fail、`data:null`）。
+- `hosts/desktop/features/cockpit.js`：`hotModel` 增 `digest: hotDigest(d)`；新增 `hotDigest(d)`（折 `asOf` / `lead` 句 / `moves` 趋势行；缺 / 0 / 缺 lead → `null`）与 `renderHotDigest(body, dg)`（标题行 + 主句 + 趋势行 + 脚注）；`renderHeat` 在空态 `return` 之后、列表循环之前调用。
+- `hosts/desktop/features/cockpit.css`：新增 `.cp-hot-digest` 组 7 条规则（仅 `var(--ark-ink*)` / `var(--ark-hairline)` / `var(--ark-bad)` 已有 token 系；hairline 分隔、无底色块）。
+- `hosts/desktop/i18n_dict.js`：三语 7 键（`wbHotDigestTitle / AsOf / Lead / New / Up / Down / Note`）；主句占位符 `{h}{n}{title}{heat}{src}{trend}`，趋势词复用既有 `wbHotTrend*`。
+- `hosts/desktop/index.html`：`cockpit.css?v=20261230a → 20261230b`；`features/index.js?v=20261230b → 20261230c`；同步 `prove_hot_collect` HC-12、`prove_llm_gateway` G-15、`prove_space_sync_ui` SU-11。
+- 门禁：新建 `scripts/prove_hot_digest.js`（HD-01～HD-05，41 断言，含「从 cockpit.js 抽 `hotDigest` 源码进沙箱真跑」）+ `scripts/gate.js` 登记 `prove_hot_digest`；`scripts/prove_cockpit.js` WB_KEYS 补 7 键。
+- 文档：`docs/product/aihot-fusion.md` 新增 §2.7、§3 验证表补 `prove_hot_digest` / `gate --all 94/94` / 棘轮 286、§4 切片表 263 划 done + 264 候选。
+- 边界：不调模型、不联网、不加 IPC / preload 桥；`runtime_server.js`/`app_main.js`/`host_ffi.js` 零改动；未新增同步 IPC；未新建卡种（不改默认种子 / 种子指纹）。
+
+### 四、验证结果
+
+| 检查 | 结果 |
+| --- | --- |
+| `node scripts/prove_hot_digest.js` | PASS=41 FAIL=0（HD-01～HD-05） |
+| `node scripts/prove_hot_events.js` | PASS=69 FAIL=0 |
+| `node scripts/prove_hot_collect.js` | PASS=64 FAIL=0（HC-12 已同步新版本串） |
+| `node scripts/prove_hot_topics.js` | PASS=15 FAIL=0 |
+| `node scripts/prove_cockpit.js` | PASS=134 FAIL=0（WB_KEYS +7） |
+| `node scripts/prove_view_coord.js` / `prove_runtime_parity.js` | 98/0 · 15/0 |
+| `node scripts/prove_llm_gateway.js` / `prove_space_sync_ui.js` | 235/0 · 91/0（G-15 / SU-11 已同步新版本串） |
+| `node scripts/prove_gate_ratchet.js` | GR1–GR3 OK（286 条 prove_*：门禁 94 · 仅 CI 11 · 认账 180 · 豁免 1） |
+| `node scripts/gate.js --all` | **OK 94/94**（57.5s） |
+| `audit_style.js hosts/desktop/features/cockpit.css` | 1 file，0 violation |
+| `node harness/skills/botark-design/scripts/verify_ui.js` | PASS 4/4（audit_style 20 文件 0 违规；AH-05 仅既有红：`runtime_server.js` 4479>4437、`app_main.js` 25990>25932，本轮未动这两个巨型文件） |
+| 真机复验 | 未做（旧安装版 + 无调试口）；摘要块以夹具 + 沙箱行为门禁 + 静态契约替代，已如实记录 |
+
+### 五、未完成 / 下一步
+
+1. 264 候选：摘要句带「已在选题池 k 条 / 未入池 n 条」计数（读 `wechat-mp/topics.json`，仍不调模型）；或摘要块上一个「把未入池的最热几条加入选题池」。
+2. 用户侧：`node scripts/hot.js add --name <源名> --url <RSS/JSON 地址>` 配 1–2 个 AI 资讯源，点卡片「抓取热点」后看真热榜 + 摘要块，再逐条「加入选题池」（需要用户给源，产品不预置第三方源）。
+3. 保留：信号 `wechat_signals` 接进 `planNext`、今天屏复盘卡、安装版真机复验、未 push 提交、GitHub Releases 更新包、隧道保活、对话一句话建单。
