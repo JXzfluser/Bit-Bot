@@ -487,3 +487,17 @@ connected ──▶ 显示 @login、仓库 owner/bitbot-space、上次同步时�
 | 真实桌面 App 接入 | ✅ 原进程 65972（09:36 启动）早于 space IPC 代码（10:52 落地），无 handler；用 `BITBOT_DESKTOP_DEBUG_PORT=9333 bash scripts/start-desktop.sh` 重启加载新代码，经 CDP 调用 `window.bitbot.space.control.login`（zfl / owner / device `dev-15ecc5cd66`）+ `sync.connect(JXzfluser/bitbot-space)`（数据段设备 `dev-3acb7f03`）；`sync.now` 结果 `ok:true,pulled:true,pushedSessions:0,pushedMessages:0,failed:[]`，`lastError:null`；之后 `control.status` 仍 `role:owner,name:zfl`（修复生效） | CDP 现场结果；真实 App 当前为已登录 + 已连仓库状态 |
 | 门禁 | ✅ `prove_space_api_push` 扩至 **40/0**（AP-01..AP-11）；`prove_space_control_client` 64/0；回归 `prove_space_sync_client` 69/0、`prove_space_conversation_sync` 50/0、`prove_space_sync_ui` 65/0、`prove_space_mobile_read` 62/0、`prove_cloud_control` 111/0、`prove_space_sync_layout` 61/0；`prove_desktop_start` 12/0、`prove_app_identity` 36/0、`check_harness` 128/0、`harness_audit` 47/0；AH-05 既有基线红本轮未触碰 | 本轮实跑输出 |
 | 边界 | ⏸ 本轮无服务端改动（无需部署 ECS）；手机页仍只读；线上 GitHub 读令牌仍是 `gh` 宽 scope；owner 设备吊销、Cloudflare 面板规则仍挂账 | — |
+
+## 23. 实施进展（2026-12-20 第 245 轮：账号体系在桌面端真正「看得见」——底栏账号胶囊 + 账户页签多端账号卡）
+
+> 用户反馈：「那现在有账号系统？我看账号都没有体现啊」——后台账号/设备/令牌都在，但主界面只显示「多端同步 · 12:29」，设置「账户」页签里只有本机配置档案（本地 profile），BotArk 外壳下旧 `#account-bar` 是 0×0 隐藏的；空间账号被藏在「数据仓库」页签里。本轮按 `botark-design` skill 把账号身份放到用户看得见的位置。
+
+| 事项 | 状态 | 证据 |
+|---|---|---|
+| 侧栏底栏账号胶囊 | ✅ `features/space_sync.js` strip：控制面已登录时显示 18px 头像首字（accent 14% 底）+ 昵称（`zfl`）+ 角色文字（`空间主人` / `成员`）；状态点/颜色仍表达同步态；`title`/`aria-label` 带「昵称 · 角色 · 同步状态（时间）」。未登录时头像/角色隐藏，退回原同步状态文案（仅本机模式 / 多端同步 · 时间） | 真机 CDP：strip `Z / zfl / 空间主人`，title `zfl · 空间主人 · 多端同步 · 12:37`；截图 `artifacts/space-account-walk/245-main-strip.png` |
+| 设置 → 账户页签「多端账号」卡 | ✅ 在 `#st-account` 标题下注入 `#space-account-summary`：已登录=28px 头像首字 + 昵称 + 角色徽章 + 「已登录 · 已连接 {repo} · 最近同步 {t}」（未连仓库/未同步各有诚实文案）+ 次按钮「管理账号与同步」直达页签；未登录=「未登录多端账号」+ 说明 + 「去登录 / 连接」 | 真机 CDP：卡 640×152，文案含 `zfl / 空间主人 / 已连接 JXzfluser/bitbot-space · 最近同步 12:37`；截图 `artifacts/space-account-walk/245-account-tab.png` |
+| 页签更名 | ✅ `tabSpaceRepo` / `spaceSyncTitle` 三语由「数据仓库」改为「账号与同步」/「帳號與同步」/「Account & sync」，让账号入口可被发现（页签内结构不变） | 真机截图 `245-sync-tab.png` |
+| 文案 / 样式 / 版本 | ✅ 新增 8 个 `spaceSyncAcct*` 键 × 三语（`i18n_dict.js`，共 46+ 键）；`space_sync.css` 新增头像/角色/账号卡样式全部走 token（`audit_style` 0 违规）；`index.html` 资源版本 `20261225b` → `20261225c` | `audit_style` PASS；`prove_copy_contract` 16/0 |
+| 真机暴露修复 | ✅ 页面重载后 `space_sync.js` boot 在 `ensureAccountSummary` 抛 `acctPane.children.indexOf is not a function`（真实 DOM 的 HTMLCollection 没有 `indexOf`，门禁桩是数组没暴露）→ `window.__spaceSyncRefresh` 未定义、状态条停在「同步待处理」；改为 `Array.prototype.slice.call(children)` 后真机重载正常（`__spaceSyncRefresh=function`，内容全部渲染） | 真机 CDP 重载 + `pageerror` 监听 |
+| 门禁 | ✅ `prove_space_sync_ui` 65/0 → **74/0**：新增 SU-20 共 9 条（登录后底栏头像/昵称/角色 + title/aria、账号卡挂在账户页签标题下、账号卡内容与未连仓库提示、管理入口跳账号与同步页签、退出后底栏隐藏头像/退回同步时间、未登录账号卡与入口文案；测试 DOM 补 `#st-account`）；`verify_ui.js` 4/4（⚠ AH-05 既有基线红）；回归 `prove_space_control_client` 64/0、`prove_space_conversation_sync` 50/0、`prove_space_sync_client` 69/0、`prove_space_mobile_read` 62/0、`check_harness` 128/0、`harness_audit` 47/0 | 本轮实跑输出 |
+| 边界 | ⏸ 仅桌面端 UI；控制面服务端与手机 `/m` 未改动；手机页仍只读；账号密码/令牌不入 DOM/日志/仓库（沿用既有约束） | — |

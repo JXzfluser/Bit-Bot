@@ -245,3 +245,11 @@ inbox/<targetDeviceId>/from-<fromDeviceId>-<n>.json  # device:<from>：一次性
 - `.gitignore` 忽略开发态落在仓库根的 `/space-sync/`（state + token.enc）与 `/space-repo/`（镜像）。
 - 真实 App：重启加载新代码后经 CDP 登录 owner `zfl` 并连接 `JXzfluser/bitbot-space`，`sync.now` pulled 成功、0 失败，账号态保持 owner。
 - 未完成：线上读令牌换 fine-grained 只读 Contents PAT；手机页增强/发消息；owner 设备吊销；Cloudflare 面板规则；既有 backlog。
+
+## 实施进展（2026-12-20 第 245 轮，桌面端账号体现）
+
+- `features/space_sync.js`：侧栏底栏状态条在控制面已登录时显示头像首字 + 昵称 + 角色（`title/aria` 带角色与同步时间），未登录退回同步状态文案；设置「账户」页签标题下注入 `#space-account-summary` 多端账号卡（头像/昵称/角色徽章/已连接仓库与最近同步/「管理账号与同步」→ 账号与同步页签；未登录显示「未登录多端账号」+「去登录 / 连接」）。
+- `i18n_dict.js`：`tabSpaceRepo`/`spaceSyncTitle` 更名「账号与同步」；新增 8 个 `spaceSyncAcct*` 键 × 三语。`space_sync.css` 头像/角色/账号卡样式全 token。`index.html` 版本 `20261225c`。
+- 真机重载暴露 `HTMLCollection.indexOf` 不存在导致 boot 中断（门禁桩为数组未覆盖），改 `Array.prototype.slice.call` 修复。
+- 门禁：`prove_space_sync_ui` 74/0（新增 SU-20 9 条）；`verify_ui` 4/4（AH-05 既有红）；回归全绿；真机截图 `artifacts/space-account-walk/245-*.png`。
+- 未完成：线上 GitHub 读令牌换 fine-grained 只读 PAT；owner 多设备吊销；手机页增强；桌面 REST 降级拉取；既有 backlog。

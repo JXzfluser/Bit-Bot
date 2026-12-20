@@ -118,10 +118,21 @@
     btn.setAttribute("data-state", "idle");
     const dot = el("span", "space-sync-dot");
     dot.setAttribute("aria-hidden", "true");
+    const av = el("span", "space-sync-avatar");
+    av.id = "space-sync-avatar";
+    av.setAttribute("aria-hidden", "true");
+    av.hidden = true;
     const tx = el("span", "space-sync-strip-tx");
     tx.id = "space-sync-strip-tx";
+    /* 第 245 轮：已登录多端账号时，底栏直接显示头像首字 + 昵称 + 角色（此前只有「多端同步 · 时间」，
+       用户看不出账号是谁）。未登录时这些节点隐藏，退回同步状态文案。 */
+    const role = el("span", "space-sync-strip-role");
+    role.id = "space-sync-strip-role";
+    role.hidden = true;
     btn.appendChild(dot);
+    btn.appendChild(av);
     btn.appendChild(tx);
+    btn.appendChild(role);
     btn.addEventListener("click", () => openSpaceTab());
     mountStrip(btn);
   }
@@ -417,10 +428,25 @@
   }
 
   function stripInfo() {
-    if (!st || !st.ok) return { state: "warn", text: T("spaceSyncNeedsAttention") };
-    if (!st.connected) return { state: "idle", text: T("spaceSyncLocalOnly") };
-    if (st.conflict || st.lastError) return { state: "warn", text: T("spaceSyncNeedsAttention") };
-    return { state: "ok", text: st.lastSyncAt ? T("spaceSyncSyncedAt", { t: timeText(st.lastSyncAt) }) : T("spaceSyncConnectedBadge") };
+    const cs = ctl && ctl.ok && ctl.connected ? ctl : null;
+    let state = "ok";
+    let syncText = "";
+    if (!st || !st.ok) { state = "warn"; syncText = T("spaceSyncNeedsAttention"); }
+    else if (st.conflict || st.lastError) { state = "warn"; syncText = T("spaceSyncNeedsAttention"); }
+    else if (!st.connected) { state = "idle"; syncText = T("spaceSyncLocalOnly"); }
+    else syncText = st.lastSyncAt ? T("spaceSyncSyncedAt", { t: timeText(st.lastSyncAt) }) : T("spaceSyncConnectedBadge");
+    if (cs) {
+      const name = String(cs.name || "").trim();
+      const role = T(cs.role === "owner" ? "spaceSyncRoleOwner" : "spaceSyncRoleMember");
+      return {
+        state,
+        text: name || role,
+        avatar: name ? name.slice(0, 1).toUpperCase() : "",
+        role,
+        title: (name ? name + " · " : "") + role + " · " + syncText,
+      };
+    }
+    return { state, text: syncText, avatar: "", role: "", title: syncText };
   }
 
   function renderStrip() {
@@ -428,10 +454,14 @@
     const tx = document.getElementById("space-sync-strip-tx");
     if (!btn || !tx) return;
     const info = stripInfo();
+    const av = document.getElementById("space-sync-avatar");
+    const role = document.getElementById("space-sync-strip-role");
+    if (av) { av.hidden = !info.avatar; av.textContent = info.avatar; }
+    if (role) { role.hidden = !info.role; role.textContent = info.role; }
     btn.setAttribute("data-state", info.state);
     tx.textContent = info.text;
-    btn.setAttribute("title", info.text);
-    btn.setAttribute("aria-label", T("tabSpaceRepo") + " · " + info.text);
+    btn.setAttribute("title", info.title);
+    btn.setAttribute("aria-label", T("tabSpaceRepo") + " · " + info.title);
   }
 
   function msgNode(kind, key, params) {
@@ -770,11 +800,86 @@
     restoreForm(pane, keep);
   }
 
+  /* 第 245 轮：设置 → 账户页签里的「多端账号」摘要卡。原来该页签只有「本机配置档案」，
+     用户登录了空间账号也看不到自己是谁；这里给出头像/昵称/角色/仓库同步状态 + 管理入口。 */
+  function ensureAccountSummary() {
+    const acctPane = document.getElementById("st-account");
+    if (!acctPane) return null;
+    const existing = document.getElementById("space-account-summary");
+    if (existing) return existing;
+    const box = el("div", "space-account-summary");
+    box.id = "space-account-summary";
+    const title = acctPane.querySelector ? acctPane.querySelector(".st-title") : null;
+    let ref = acctPane.firstChild || null;
+    if (title && title.parentElement === acctPane) {
+      const kids = Array.prototype.slice.call(acctPane.children || []);
+      const idx = kids.indexOf(title);
+      ref = idx >= 0 ? kids[idx + 1] || null : null;
+    }
+    acctPane.insertBefore(box, ref);
+    return box;
+  }
+
+  function renderAccountSummary() {
+    if (!CT) return;
+    const box = ensureAccountSummary();
+    if (!box) return;
+    const cs = ctl && ctl.ok && ctl.connected ? ctl : null;
+    const card = el("div", "space-account-card");
+    const label = el("div", "space-account-title");
+    label.textContent = T("spaceSyncAcctSummaryTitle");
+    card.appendChild(label);
+    const row = el("div", "space-account-row");
+    const av = el("span", "space-account-avatar");
+    av.setAttribute("aria-hidden", "true");
+    const badge = el("span", "space-account-badge");
+    const who = el("span", "space-account-name");
+    if (cs) {
+      const name = String(cs.name || "").trim();
+      const isOwner = cs.role === "owner";
+      av.textContent = (name || "?").slice(0, 1).toUpperCase();
+      who.textContent = name || T(isOwner ? "spaceSyncRoleOwner" : "spaceSyncRoleMember");
+      badge.setAttribute("data-state", isOwner ? "ok" : "");
+      badge.textContent = T(isOwner ? "spaceSyncRoleOwner" : "spaceSyncRoleMember");
+      row.appendChild(av);
+      row.appendChild(who);
+      row.appendChild(badge);
+    } else {
+      av.textContent = "?";
+      who.textContent = T("spaceSyncAcctNotLoggedIn");
+      row.appendChild(av);
+      row.appendChild(who);
+    }
+    card.appendChild(row);
+    const hint = el("p", "space-account-hint");
+    if (!cs) {
+      hint.textContent = T("spaceSyncAcctNoLoginHint");
+    } else if (st && st.ok && st.connected) {
+      const repo = String(st.fullName || "");
+      hint.textContent = st.lastSyncAt
+        ? T("spaceSyncAcctSyncedHint", { repo, t: timeText(st.lastSyncAt) })
+        : T("spaceSyncAcctConnectedHint", { repo });
+    } else {
+      hint.textContent = T("spaceSyncAcctNoRepoHint");
+    }
+    card.appendChild(hint);
+    const acts = el("div", "space-account-actions");
+    const btn = el("button", "bb-btn bb-btn-sm");
+    btn.type = "button";
+    btn.id = "space-account-manage";
+    btn.textContent = T(cs ? "spaceSyncAcctManage" : "spaceSyncAcctGoConnect");
+    btn.addEventListener("click", openSpaceTab);
+    acts.appendChild(btn);
+    card.appendChild(acts);
+    box.replaceChildren(card);
+  }
+
   function render() {
     ensureStrip();
     ensureTabAndPane();
     renderStrip();
     renderPane();
+    renderAccountSummary();
   }
 
   function boot() {

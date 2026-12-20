@@ -9092,3 +9092,43 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 3. 手机页增强：搜索、分页（>100 会话截断）、长消息折叠；是否支持手机发消息（需写接口设计）。
 4. owner 侧设备吊销（威胁评审后；真实 App 多次登录留下 `dev-14d0f6b99e` / `dev-fb6ae345de` / `dev-15ecc5cd66` 多台设备，需要可在应用内吊销旧设备）；Cloudflare 面板规则（Cache Bypass / WAF 限速 / SSL Full strict / Rocket Loader 关）。
 5. 原 backlog：需求台 #57 长期 loading、聊天首屏残留 pending turn、切片 B2/C、模型 Phase 1 续、A25 Phase 1、驾驶舱 Phase 1b、内联 `<svg>` 迁 `__arkIcon`、三语化、「＋」菜单键盘导航、AH-05 既有红、`prove_gp96_progress` 缺密钥红。
+
+## 第 245 轮（2026-12-20）账号体系在桌面端真正「看得见」——底栏账号胶囊 + 账户页签多端账号卡
+
+- **上一轮完成情况**：第 244 轮（`a5485383`）真机联网验收 16/0、真实 App 已登录 `zfl`（owner）并连上 `JXzfluser/bitbot-space`，修掉 3 个真实缺口，门禁全绿；未 push。
+- **当前最大阻塞**：后台账号已可用，但界面不体现——侧栏底栏只有「多端同步 · 12:29」，设置「账户」页签只有本机配置档案，旧 `#account-bar` 在 BotArk 外壳下 0×0 隐藏，用户找不到账号。
+- **本轮目标**：按 `botark-design` skill 把账号身份（头像/昵称/角色/仓库同步态）体现到主界面底栏与设置「账户」页签，页签更名「账号与同步」，补 UI 门禁、真机复验、回填记录并只提交本轮文件。
+
+### 一、盘点与需求评审（产品经理视角）
+
+- 盘点未完成：① 账号 UI 不体现（本轮用户点名）；② 线上令牌换 fine-grained 只读 PAT（需用户手工）；③ owner 多设备吊销（真实 App 已积累 3 台登录设备）；④ 手机页搜索/分页/发消息；⑤ 桌面 REST 降级拉取；⑥ 既有 backlog。
+- 候选排序：① **账号可见性（底栏胶囊 + 账户页签多端账号卡 + 页签更名）**（用户价值最高：直接回应「账号都没有体现」；证据强：真机截图/DOM 实测；成本低：只改渲染层 feature + i18n + CSS；风险低：不动 IPC/数据；可验证：SU-20 断言 + CDP 真机截图）；② owner 设备吊销（需要服务端新路由，成本中）；③ 手机页增强（当前量小）；④ 换 fine-grained PAT（需用户）。选 ①。
+- 验收标准：登录后主界面底栏可见头像/昵称/角色且 title 带完整账号与同步态；设置「账户」页签顶部显示多端账号卡并可一键到「账号与同步」；未登录/退出有诚实态；三语齐全、样式全 token、审计与 UI 门禁全绿；真机重载后实际可见。
+
+### 二、本轮做了什么
+
+1. `hosts/desktop/features/space_sync.js`：状态条增头像首字 + 昵称 + 角色（已登录时），`title/aria` 拼「昵称 · 角色 · 同步状态」；未登录隐藏头像/退回原本文案；`render()` 增 `renderAccountSummary()`，在 `#st-account` 标题下注入 `#space-account-summary` 多端账号卡（已登录：头像/昵称/角色徽章/已连接仓库+最近同步/「管理账号与同步」；未登录：「未登录多端账号」+说明+「去登录 / 连接」）。
+2. `hosts/desktop/i18n_dict.js`：`tabSpaceRepo`/`spaceSyncTitle` →「账号与同步」（三语）；新增 `spaceSyncAcctSummaryTitle/NotLoggedIn/NoLoginHint/SyncedHint/ConnectedHint/NoRepoHint/Manage/GoConnect` 8 键 × 三语。
+3. `hosts/desktop/features/space_sync.css`：底栏头像/角色、账号卡样式（全 token，无裸色；`audit_style` 0 违规）；`hosts/desktop/index.html` 资源版本 `20261225c`。
+4. `scripts/prove_space_sync_ui.js`：测试 DOM 补 `#st-account`，新增 SU-20 共 9 条断言（底栏头像/昵称/角色 + title/aria、账号卡位置与内容、入口跳转、退出后隐藏/未登录态）；版本断言同步 `20261225c`。
+5. 真机重载暴露并修复：真实 DOM `HTMLCollection` 没有 `indexOf` → `ensureAccountSummary` 抛错导致 boot 中断、`window.__spaceSyncRefresh` 未定义、状态条卡在「同步待处理」；改 `Array.prototype.slice.call(children)` 后真机重载恢复正常。
+6. 真机 CDP 复验 + 截图归档 `artifacts/space-account-walk/245-{main-strip,account-tab,sync-tab}.png`。
+7. 文档回填：设计文档 §23、ADR 0018 第 245 轮、本日志、backlog。
+
+### 三、验证结果（如实记录）
+
+| 检查 | 结果 |
+| --- | --- |
+| `prove_space_sync_ui` | **74 pass, 0 fail**（新增 SU-20 9 条） |
+| `verify_ui.js`（公共校验） | PASS 4/4（`audit_style` 20 文件 0 违规、`prove_copy_contract` 16/0、`prove_desktop_start` 12/0；⚠ `prove_architecture_health` 22/1 为既有 AH-05 基线红） |
+| 回归 | `prove_space_control_client` 64/0、`prove_space_conversation_sync` 50/0、`prove_space_sync_client` 69/0、`prove_space_mobile_read` 62/0、`check_harness` 128/0、`harness_audit` 47/0 |
+| 真机 CDP | 重载后 `__spaceSyncRefresh=function`；strip `Z / zfl / 空间主人`（title `zfl · 空间主人 · 多端同步 · 12:37`）；账户页签 `#space-account-summary` 640×152 文本含 `zfl / 空间主人 / 已连接 JXzfluser/bitbot-space · 最近同步 12:37 / 管理账号与同步`；页签显示「账号与同步」 |
+| 截图 | `artifacts/space-account-walk/245-main-strip.png`、`245-account-tab.png`、`245-sync-tab.png` |
+
+### 四、未完成项 / 下一轮建议
+
+1. **【主线候选】owner 侧设备吊销**：真实 App 已积累多台登录设备（`dev-14d0f6b99e` / `dev-fb6ae345de` / `dev-15ecc5cd66`），应用内设备列表 + 吊销非当前设备（服务端 `POST /v1/space/devices/revoke`，owner 令牌，不能吊销当前设备/最后 owner 访问；需部署 ECS + 文档）。
+2. 线上 GitHub 读令牌换 fine-grained 只读 Contents PAT（需用户在 GitHub 创建后 `node scripts/set_github_token.js --token <PAT>` / `space_set_github_token.js`）。
+3. 桌面降级拉取（pull 网络失败时复用 `space_github_read.js` 读远端会话合并）。
+4. 手机页增强：搜索/分页/长消息折叠、是否支持发消息。
+5. Cloudflare 面板规则；原 backlog：需求台 #57、pending turn、切片 B2/C、模型 Phase 1 续、A25 Phase 1、驾驶舱 Phase 1b、内联 `<svg>` 迁 `__arkIcon`、三语化、「＋」菜单键盘导航、AH-05 既有红、`prove_gp96_progress` 缺密钥红。

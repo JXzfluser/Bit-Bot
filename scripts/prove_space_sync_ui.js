@@ -214,7 +214,15 @@ function buildDom(D) {
   gpane.id = "st-general";
   gpane.className = "settings-tab";
   gpane.style.display = "block";
-  return { panel, tabs, gtab, adv, anchors, footer, split, gpane, sbtn };
+  /* 第 245 轮：设置 → 账户页签（多端账号摘要卡注入处） */
+  const acctPane = panel.appendChild(new D.Node("div"));
+  acctPane.id = "st-account";
+  acctPane.className = "settings-tab settings-tab-pane";
+  acctPane.style.display = "none";
+  const acctTitle = acctPane.appendChild(new D.Node("div"));
+  acctTitle.className = "st-title";
+  acctTitle.textContent = "ACCOUNT";
+  return { panel, tabs, gtab, adv, anchors, footer, split, gpane, acctPane, acctTitle, sbtn };
 }
 
 async function main() {
@@ -409,6 +417,25 @@ async function main() {
   check(!D.doc.getElementById("space-acct-pass") && !paneText().includes("correct-horse-battery-1"), "SU-13 密码框已销毁、DOM 不残留口令");
   check(paneText().includes(DICT["zh-CN"].spaceSyncLoggedInOk), "SU-13 显示「已登录账号」提示");
 
+  /* SU-20 账号体现：侧栏底栏头像首字+昵称+角色；设置 → 账户页签顶部多端账号摘要卡 */
+  {
+    const av = D.doc.getElementById("space-sync-avatar");
+    const role = D.doc.getElementById("space-sync-strip-role");
+    check(strip.dataset.state === "idle" && D.doc.getElementById("space-sync-strip-tx").textContent === "张三" && Boolean(av) && av.hidden === false && av.textContent === "张" && Boolean(role) && role.hidden === false && role.textContent === DICT["zh-CN"].spaceSyncRoleOwner, "SU-20 登录后侧栏底栏显示头像首字+昵称+空间主人", { state: strip.dataset.state, tx: D.doc.getElementById("space-sync-strip-tx").textContent, av: av && av.textContent, role: role && role.textContent });
+    check(strip.getAttribute("title").includes("张三") && strip.getAttribute("title").includes(DICT["zh-CN"].spaceSyncRoleOwner) && strip.getAttribute("aria-label").includes(DICT["zh-CN"].tabSpaceRepo), "SU-20 状态条 title/aria 带账号与角色", strip.getAttribute("title"));
+    const box = D.doc.getElementById("space-account-summary");
+    const boxTxt = box ? (box.textContent || "") + box.children.map(txtOf).join(" ") : "";
+    check(Boolean(box) && box.parentElement === nodes.acctPane && box.previousElementSibling === undefined && nodes.acctPane.children.indexOf(box) === nodes.acctPane.children.indexOf(nodes.acctTitle) + 1, "SU-20 多端账号卡挂在设置「账户」页签标题下方");
+    check(boxTxt.includes(DICT["zh-CN"].spaceSyncAcctSummaryTitle) && boxTxt.includes("张三") && boxTxt.includes(DICT["zh-CN"].spaceSyncRoleOwner) && boxTxt.includes(DICT["zh-CN"].spaceSyncAcctNoRepoHint), "SU-20 账户页签显示多端账号：头像/昵称/空间主人/未连仓库提示", boxTxt.slice(0, 160));
+    const mg = D.doc.getElementById("space-account-manage");
+    check(Boolean(mg) && mg.textContent === DICT["zh-CN"].spaceSyncAcctManage, "SU-20 账号卡提供「管理账号与同步」入口", mg && mg.textContent);
+    D.fire(mg, "click");
+    await flush(4);
+    check(pane.style.display === "block" && tab.classList.contains("active"), "SU-20 点「管理账号与同步」打开账号与同步页签");
+    D.fire(nodes.gtab, "click");
+    await flush(2);
+  }
+
   /* SU-14 邀请成员 */
   D.fire(D.doc.getElementById("space-invite-btn"), "click");
   await flush(4);
@@ -501,12 +528,22 @@ async function main() {
   check(ctlCalls.logout === 1 && Boolean(D.doc.getElementById("space-acct-submit")) && !D.doc.getElementById("space-acct-logout") && !D.doc.getElementById("space-members-list"), "SU-19 退出账号后回到登录表单，成员列表/退出按钮消失");
   check(paneText().includes(DICT["zh-CN"].spaceSyncLoggedOutOk), "SU-19 退出账号后显示「已退出账号」提示");
   check(Boolean(D.doc.getElementById("space-sync-now")) && Boolean(D.doc.getElementById("space-sync-disconnect")) && strip.dataset.state === "ok", "SU-19 退出账号不影响数据仓库连接（仍显示立即同步/断开，状态条 ok）");
+  {
+    const av = D.doc.getElementById("space-sync-avatar");
+    const role = D.doc.getElementById("space-sync-strip-role");
+    check(av && av.hidden === true && role && role.hidden === true && D.doc.getElementById("space-sync-strip-tx").textContent.includes(":"), "SU-20 退出账号后底栏隐藏头像/角色，退回同步时间文案", { tx: D.doc.getElementById("space-sync-strip-tx").textContent });
+    const box = D.doc.getElementById("space-account-summary");
+    const boxTxt = box ? (box.textContent || "") + box.children.map(txtOf).join(" ") : "";
+    check(boxTxt.includes(DICT["zh-CN"].spaceSyncAcctNotLoggedIn) && boxTxt.includes(DICT["zh-CN"].spaceSyncAcctNoLoginHint), "SU-20 退出账号后账户页签显示「未登录多端账号」+ 说明", boxTxt.slice(0, 160));
+    const mg = D.doc.getElementById("space-account-manage");
+    check(Boolean(mg) && mg.textContent === DICT["zh-CN"].spaceSyncAcctGoConnect, "SU-20 未登录时入口文案为「去登录 / 连接」", mg && mg.textContent);
+  }
 
   /* SU-11 静态契约 */
   const keys = Object.keys(DICT["zh-CN"]).filter((k) => /^spaceSync|^tabSpaceRepo$/.test(k));
   const tw = DICT["zh-TW"], en = DICT.en, zh = DICT["zh-CN"];
   const miss = keys.filter((k) => !(k in tw) || !(k in en) || !String(zh[k] || "").trim() || !String(tw[k] || "").trim() || !String(en[k] || "").trim());
-  check(keys.length >= 38 && miss.length === 0, "SU-11 数据仓库三语词条齐全且无空串", miss);
+  check(keys.length >= 46 && miss.length === 0, "SU-11 账号与同步三语词条齐全且无空串", miss);
   const cjkTw = keys.filter((k) => /[一-鿿]/.test(String(en[k] || "")));
   check(cjkTw.length === 0, "SU-11 en 词条不含中文", cjkTw);
   const referenced = new Set([...UI_SRC.matchAll(/T\("([A-Za-z0-9_]+)"/g)].map((m) => m[1]));
@@ -518,7 +555,7 @@ async function main() {
   check(!/localStorage|sessionStorage|console\.(log|info|warn|error)\(/.test(UI_SRC), "SU-11 不落 localStorage、不打印日志");
   check(!/#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(/.test(CSS_SRC.replace(/\/\*[\s\S]*?\*\//g, "")), "SU-11 CSS 无裸色值（走 token）");
   const html = read("hosts/desktop/index.html");
-  check(/features\/space_sync\.css\?v=20261225b/.test(html) && /features\/index\.js\?v=20261225b/.test(html), "SU-11 index.html 引入样式并升级模块版本号");
+  check(/features\/space_sync\.css\?v=20261225c/.test(html) && /features\/index\.js\?v=20261225c/.test(html), "SU-11 index.html 引入样式并升级模块版本号");
   check(/getElementById\("ark-sb-footer"\)/.test(UI_SRC) && /#ark-sb-footer #space-sync-strip/.test(CSS_SRC), "SU-11 状态条优先挂进可见的 BotArk 侧栏底栏（#ark-sb-footer）");
   const preloadSrc = read("hosts/desktop/preload.js");
   check(/bitbot:space:control:login/.test(preloadSrc) && /bitbot:space:control:members/.test(preloadSrc) && /bitbot:space:control:logout/.test(preloadSrc) && /space:control:invite/.test(preloadSrc), "SU-11 preload 暴露控制面通道（含 login/members/logout）");

@@ -356,6 +356,116 @@
   margin: 0;
   accent-color: var(--accent);
 }
+
+/* ---------- 第 245 轮：账号体现（侧栏底栏头像首字 + 角色；账户页签多端账号卡） ---------- */
+#space-sync-strip .space-sync-avatar {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+  font-size: 10px;
+  font-weight: var(--fw-600);
+  line-height: 1;
+}
+#space-sync-strip .space-sync-avatar[hidden],
+#space-sync-strip .space-sync-strip-role[hidden] {
+  display: none;
+}
+#space-sync-strip .space-sync-strip-role {
+  flex: none;
+  font-size: 10px;
+  font-weight: var(--fw-500);
+  color: var(--ark-ink-3, var(--muted));
+  white-space: nowrap;
+}
+#space-account-summary {
+  margin: 12px 0 14px;
+  max-width: 640px;
+}
+#space-account-summary .space-account-card {
+  border: 1px solid var(--ark-hairline, var(--line));
+  border-radius: 16px;
+  background: var(--ark-surface, var(--surface));
+  box-shadow: var(--ark-shadow-card, none);
+  padding: 14px;
+}
+#space-account-summary .space-account-title {
+  margin-bottom: 8px;
+  font-size: var(--fs-11);
+  font-weight: var(--fw-600);
+  color: var(--ark-ink-3, var(--muted));
+}
+#space-account-summary .space-account-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+#space-account-summary .space-account-avatar {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+  font-size: var(--fs-12);
+  font-weight: var(--fw-600);
+  line-height: 1;
+}
+#space-account-summary .space-account-name {
+  font-size: 15px;
+  font-weight: var(--fw-600);
+  color: var(--ark-ink, var(--ink));
+}
+#space-account-summary .space-account-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--ark-hover, var(--fill));
+  color: var(--ark-ink-2, var(--muted));
+  font-size: var(--fs-11);
+  font-weight: var(--fw-600);
+  line-height: 1;
+}
+#space-account-summary .space-account-badge::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ark-ink-3, var(--muted));
+}
+#space-account-summary .space-account-badge[data-state="ok"] {
+  background: color-mix(in srgb, var(--ark-good, var(--accent)) 12%, transparent);
+  color: var(--ark-ink, var(--ink));
+}
+#space-account-summary .space-account-badge[data-state="ok"]::before {
+  background: var(--ark-good, var(--accent));
+}
+#space-account-summary .space-account-hint {
+  margin: 8px 0 0;
+  font-size: var(--fs-12);
+  line-height: 18px;
+  color: var(--ark-ink-2, var(--muted));
+}
+#space-account-summary .space-account-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  flex-wrap: wrap;
+}
+
 @media (prefers-reduced-motion: reduce) {
   #space-sync-strip,
   #st-space .space-sync-token,
