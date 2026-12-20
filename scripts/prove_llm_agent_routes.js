@@ -176,7 +176,7 @@ function root(name) {
     const mc = read("hosts/desktop/features/model_center.js");
     check(mc.includes("llmAgentRoutes") && mc.includes("agentPresets") && /mc-agent-model/.test(mc), "AR-03 模型中心接入 Agent 模型下拉与 agentRoutes 通道");
     const dict = read("hosts/desktop/i18n_dict.js");
-    for (const k of ["mcTabAgents", "mcAgentModelDefault", "mcAgentModelCheap", "mcAgentModelQuality", "mcAgentModelPoolGroup", "mcAgentModelAria", "mcAgentRouteLine", "mcAgentNotInstalled", "mcAgentModelSaved", "mcAgentModelFail", "mcAgentSnippetShow", "mcAgentSnippetHide", "mcGwCount"]) {
+    for (const k of ["mcTabModels", "mcTabProviders", "mcTabRouting", "mcTabGateway", "mcTabUsage", "mcChangeModel", "mcPickerTitle", "mcAgentModelDefault", "mcAgentModelCheap", "mcAgentModelQuality", "mcAgentModelPoolGroup", "mcAgentModelAria", "mcAgentRouteLine", "mcAgentNotInstalled", "mcAgentModelSaved", "mcAgentModelFail", "mcAgentSnippetShow", "mcAgentSnippetHide", "mcGwCount"]) {
       const n = dict.split(k + ":").length - 1;
       check(n >= 3, "AR-03 三语键 " + k + " 三处就位", n);
     }

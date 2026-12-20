@@ -10150,3 +10150,46 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 1. 266 候选：模型中心「重新检测能力」（清 `model_caps.json` 对应项 + 重探 `/api/show`）；陈旧 provider 清理提示（`my-local` llama3.2 / `magpie` 空清单，注意服务临时不可达不误报）。
 2. AIHOT 顺延：摘要句「已在选题池 k 条 / 未入池 n 条」计数；摘要块「把未入池最热几条加入选题池」。
 3. 保留：信号 `wechat_signals` 接进 `planNext`、安装版真机复验、未 push 提交、GitHub Releases 更新包、隧道保活。
+
+## 2026-12-20 第 266 轮：模型中心 v2 —— 按 Magpie 五个页签推翻重写（选用 / 供应商 / 路由 / 网关 / 用量）
+
+> 三行结论：上一轮（265）本地模型清单同步已提交（`ffe7b652`，40/0、96/96）；当前最大阻塞：用户连续反馈模型中心「乱 / 拉胯」——根因是三页签 IA 缺位 + CSS 全局裸类；本轮目标：按 Magpie 一级 IA 把模型中心整屏推翻重写（`model_center.js` + `model_center.css` + 三语 + 行为门禁重写），零能力回退、全量门禁绿。
+
+### 一、盘点与评审
+
+- 未完成项（265 → 266 候选）：模型中心「重新检测能力」/ 陈旧 provider 提示 / AIHOT 摘要计数；但用户本轮**直接点名**「模型中心太拉胯，按 Magpie 方式全新改造，必须推翻重新设计」——最高优先。
+- 旧模型中心现状：`model_center.js` 1474 行、三页签（接入 / 选用 / Agent）；凭证行回调 `app_main.legacyRow`；本机账号 / 实验模式 / 网关密钥 / 账号会话全部塞在 `<details>` 折叠里；`model_center.css` 1498 行里 144 个全局裸 `mc-*` 类（与 `#mobile-control-modal` 撞名，被迫写反向覆盖）。
+- 候选需求排序：① **五页签重写（本轮做）**——价值：直接回应用户不满，IA 一次立住；证据：用户三次点名 + 旧 CSS 撞名实测；成本：中（两文件 + 三语 + 门禁重写）；风险：中（一次性大改，靠行为门禁 66 断言 + 96/96 全量守住）；可验证性：高（DOM 桩行为门禁 + audit_style + gate）。② 重新检测能力（清 caps 缓存）——留 267；③ 陈旧 provider 清理提示——误报边界未清，留 267。
+- 验收标准：五页签 `models/providers/routing/gateway/usage` 可切且互不串台；选用页 hero（当前模型/状态/meta/测试/更换）+ 内联搜索选择器（未登录行跳供应商页聚焦密钥、已登录行真调 switchTo）；Agent 行/片段/换模型不回退；供应商行展开=模型 chips+密钥+实时清单，保存/移除密钥真调 secrets；添加供应商三组（本机服务 / 本机账号 / 自定义端点）含 264 no_tools 与 265 stale 同步；路由三组卡+顺序链↑↓✕+模型池按钮真调 llmRouter；网关三段平铺（启停 / 出口密钥一次性明文 + 吊销 / 多账号会话重试）；用量 hero+账号行+登录跳转；Host 太旧五页签不炸；**CSS 每条选择器以 `#model-modal` 起头**；三语新键三处等数、en 无中文；版本串 bump 且相关门禁同步；不增巨型文件、不加同步 IPC。
+
+### 二、施工
+
+- `hosts/desktop/features/model_center.js`：整文件重写（~1290 行）。模块态 `TAB / R / LS / EXP / LA / AR / GP / GW / GA / Q / PROVM / inflight / S`；`render(ctx)` 建 `.mc-tabbar` + `.mc-pane`，`paint()` 按当前页签整块重画并保留焦点（`data-fk`）；loader `inflight` 去重后统一 `paint()`；保留全部既有能力标识符（gateway / experimental / agentPresets / localSources / localAgents / `mc-agent-model` / `s.no_tools` / `s.stale`）供既有门禁静态断言。本轮修掉的三处重写期问题：`paint()` 未同步 `PANE.dataset.tab`；选择器里点「未登录」后 `S.pickerOpen` 没复位；`buildAddProvider()` 在追加进文档前调 `paintLocalSources()` 找不到容器（改到 `buildPane` 追加后再填）。
+- `hosts/desktop/features/model_center.css`：整文件重写（~1500 行），**所有选择器 `#model-modal` 前缀化**；Sand 语言（胶囊按钮 / 32px 图标钮 / h20 徽章 / 16px 卡片 hairline / 空态 dashed / 输入 h36 accent 环 / tabular-nums / 字号 13-12-11）；只用 `--ark-*` token + `color-mix`；窄屏 640 折柱。
+- `hosts/desktop/i18n_dict.js`：三语各 +35 键（新页签键 / hero / 选择器 / 供应商 / 路由 / 网关统计）；删 `mcTabConnect / mcTabUse / mcTabAgents`；改写 `modelCenterSubtitle / mcGwTitle / mcGwSub / mcAgentShareNotRunning / mcCurrentHint` 指向新页签。
+- `hosts/desktop/index.html`：`features/index.js?v=20261230e→f`、`model_center.css?v=20261229b→c`。
+- 门禁同步：`prove_model_center_tabs.js` 整体重写（66 断言 T-01～T-15，DOM 桩补 `document.activeElement`）；`prove_llm_agent_routes.js` 键列表换新页签键；版本串同步 `prove_hot_collect / prove_hot_digest / prove_llm_gateway / prove_llm_local_sources / prove_local_model_sync / prove_local_tool_fallback / prove_space_sync_ui`。
+- 文档：`docs/design/model-center-v2-five-tabs.md`。
+- 边界：不动 `app_main.js` / `runtime_server.js` / `host_ffi.js`；不新增 IPC / preload；`C.legacyRow` 本轮起不再被调用（app_main 侧死代码清理留后续轮）；核对 `index.html` 移动端弹窗不依赖被清掉的全局 `mc-*` 类（`ui_chrome.css` 自带一套，orphan=0）。
+
+### 三、验证结果
+
+| 检查 | 结果 |
+| --- | --- |
+| `prove_model_center_tabs`（重写） | **66 pass / 0 fail**（T-01～T-15：五页签 / 选择器 / Agent 片段 / 供应商密钥 / 本机源同步 / 实验模式 / 路由链与池 / 网关三段 / 用量 / Host 太旧 / 旧串反例 / CSS 作用域） |
+| `prove_llm_gateway` | 235 pass / 0 fail |
+| `prove_llm_agent_routes` | 74 pass / 0 fail |
+| `prove_llm_local_sources` | 77 pass / 0 fail |
+| `prove_local_agents` | 47 pass / 0 fail |
+| `prove_local_model_sync` | 40 pass / 0 fail |
+| `prove_local_tool_fallback` | 62 pass / 0 fail |
+| `audit_style hosts/desktop/features/model_center.css` | PASS，0 违规 |
+| `verify_ui.js` | PASS 4/4（audit_style 20 文件 0 违规；`prove_copy_contract` 16/0；AH-05 既有红 `runtime_server.js` 4479>4437、`app_main.js` 25990>25932，本轮零改动） |
+| `node scripts/gate.js --all` | **OK 96/96**（58.2s） |
+
+### 四、未完成 / 下一步
+
+1. 267 候选：模型中心「重新检测能力」（清 `model_caps.json` 对应项 + 重探 `/api/show`）；陈旧 provider 清理提示（`my-local` llama3.2 / `magpie` 空清单）。
+2. app_main 侧 `modelProviderRow / modelFillSelect / modelActiveModel / modelSourceLabel / modelStatusBadge` + `C.legacyRow` 已成死代码：下轮可删并同步下调 AH-05 基线（`app_main.js` 25990→更低）。
+3. AIHOT 顺延：摘要句「已在选题池 k 条 / 未入池 n 条」计数；摘要块「把未入池最热几条加入选题池」。
+4. 保留：未 push 提交、安装版真机复验、GitHub Releases 更新包、隧道保活。
