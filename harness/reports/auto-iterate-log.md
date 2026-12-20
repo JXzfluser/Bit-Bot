@@ -10359,3 +10359,30 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
   - after：用户 msg 子节点 `[]`、`white-space: pre-wrap`、`textContent` 与原文逐字一致；文章卡行 class `msg assistant ark-row--article ark-row`、host w=674 / bg transparent / padding 0 / radius 0、card w=674 h=815（短报告完整展开）；h1 16/24 mt12 mb6、h2 15/20 mt10 mb4、p 4px + pre-wrap、整行加粗 mt12；table 12.5/20 tabular-nums、th bg 4% + 仅底边 hairline、单元格 padding 6 12；pre 12.5/1.55 padding 36 12 10 radius 12、copy 钮 11px/22px；blockquote 14px 斜体 3px hairline-strong；截图 `artifacts/chat-layout/272-before.png`、`272-after.png`、`272-after-tall.png`（gitignore）。
 - **门禁**：新增 `scripts/prove_chat_prose_layout.js`（23/0：CP-01~04 模块行为、CP-05~08 app_main 接线与 25700 红线、CP-09~11 版本串与载入顺序、CP-12~18 CSS 契约、CP-19~22 文章卡、CP-23 无裸色/transition:all）；登记进 `scripts/gate.js` GATES 与 `scripts/gate_tiers.json`（L1 blocking 契约门）。`audit_style.js` 20 文件 0 违规；`verify_ui` PASS 4/4（仅 ⚠ 既有 AH-05 `runtime_server.js 4479 > 4437`）；`prove_gate_ratchet` 293 条 prove_* 全有归属；`gate --all` 提交后应为 101/101。
 - **遗留**：安装版 `~/Applications/Bit Bot.app` 尚未重打包，本轮截图证据来自开发源码（隔离实例）；`#log .bb-md` 的旧规则仍散在 `ui_v16.css`（本轮用同权 `!important` 覆盖，未清理旧规则以控制风险，建议后续单独一轮做「对话样式收敛，只留 features 模块一层」）；公众号 IP 白名单 120.79.221.113 仍待用户侧添加；`e2e_desktop_shell_v2` 旧壳路径仍待修；未 push。
+
+---
+
+### 第 273 轮：工作台顶部页签/按钮点击无反应 — 拖动带 no-drag 修复（根因 + 回归门禁）
+
+**结论**：用户反馈「工作台顶部的 tab 怎么点击都没有反应，包括顶部一些其他按钮」。隔离开发实例 + CDP 量测定位到根因：驾驶舱 `#cockpit-modal` 盖在 `#v16-chat-head` 上，而聊天头是窗口拖动带（`-webkit-app-region: drag`，矩形 `[281,0,1159,54]`）；Chromium 计算拖动区是把所有 drag 矩形并起来再减 no-drag 矩形，**不看谁盖在上面**——驾驶舱整壳没有声明 `no-drag`（`computed app-region: none`），于是顶栏 52px 条内的「总览/投资/内容/追踪/经验/股票复盘」页签、新建视图 `+`、刷新/编辑布局/加卡片三按钮，在真实鼠标下按下就被系统当成拖窗口吞掉，`click` 不触发（CDP 合成点击反而不受影响，所以前一轮探查误判为"有效"）。`ui_ref_shell.css` 早有同款注释与覆盖层 no-drag 名单（`.bb-modal / #gp-panel / #room-rail / #computer-rail / #mention-pop`），第 215 轮新增的驾驶舱和第 207 轮的内容工作台 `#studio-modal` 漏登记。
+
+**需求评审**（用户价值 / 证据强度 / 实现成本 / 风险 / 可验证性）：
+1. **覆盖层拖动带 no-drag 登记 + 驾驶舱顶栏保留拖窗落点**（选定）：价值最高（工作台全部顶部入口在真机点不动）；证据强（`#v16-chat-head` computed `drag` rect `[281,0,1119,54]` 与 `.cp-topbar` `[281,0,1119,52]` 完全重叠；`.cp-seg / .cp-seg-item / .cp-seg-add / .cp-top-actions button` 修复前 `app-region: none`，`#cockpit-modal` 也被同一 rect 的 drag 覆盖；`ui_ref_shell.css` 第 704–709 行已有同因注释与名单）；成本低（`ui_ref_shell.css` 名单加 2 个 id + `cockpit.css` 3 条规则 + 6 条静态契约断言）；风险低（只动 app-region，无布局/交互逻辑改动；`.v16-sb-top` `[0,0,279,54]` 仍是拖窗落点）；可验证（prove_cockpit C-22 静态断言 + 隔离实例 computed `app-region` 量测 + 六页签/四按钮行为矩阵）。
+2. 安装版重打包交付（同轮收尾执行，见下）：用户实际点的是 `~/Applications/Bit Bot.app`（21:24 构建、含 271 前代码），不重打包修复到不了用户手上；第 272 轮遗留项一并兑现。
+
+**验收标准**：`ui_ref_shell.css` 覆盖层 no-drag 名单包含 `#cockpit-modal` 与 `#studio-modal`；驾驶舱打开时 `#cockpit-modal` computed `app-region: no-drag`、`.cp-topbar` `drag`、`.cp-seg`/`.cp-seg-item`/`.cp-seg-add`/`.cp-top-actions button` 全部 `no-drag`；`.v16-sb-top` 仍为 `drag`；六个视图页签逐个点击后 `.is-on`/`aria-selected` 与卡片数正确切换；新建视图 `+`、刷新、编辑布局、加卡片四按钮均有可观测响应；`prove_cockpit` 152/0；`gate --all` 101/101。
+
+- **改哪屏**：桌面端工作台（驾驶舱 `#cockpit-modal`，右侧主区整屏覆盖层）；内容工作台 `#studio-modal` 同步登记（同一拖动带，低窗高时头部会落入 y<54）。
+- **UX 决策 / 改动**：
+  - `hosts/desktop/ui_ref_shell.css`：覆盖层 no-drag `:is(.bb-modal, #gp-panel, #room-rail, #computer-rail, #mention-pop, #cockpit-modal, #studio-modal)`，并在注释写明第 273 轮补登记原因与「后续新增覆盖层也加进这个列表」。
+  - `hosts/desktop/features/cockpit.css` 尾部追加「第 273 轮：顶栏点击修复（拖动带 no-drag）」：`.cp-topbar` 留给拖窗（同 `#v16-chat-head`），`.cp-topbar :is(button, a, input, select, textarea, [role="button"], [role="tab"], .cp-seg, .cp-seg-wrap, .cp-top-actions)` 显式 `no-drag`（`.cp-drawer` 在 `#cockpit-modal` 内，整壳 no-drag 一并覆盖）。
+  - `hosts/desktop/index.html`：`ui_ref_shell.css?v=20261212u`、`cockpit.css?v=20261230d`；同步 `prove_hot_collect.js`（HC-12）与 `prove_hot_digest.js`（HD-04）里的 `cockpit.css` 版本断言。
+  - `scripts/prove_cockpit.js`：新增 C-22 六条（覆盖层名单含两个 id、顶栏 drag、控件 no-drag、index.html 两个新版本串）。
+- **用了哪些 token**：本轮只动 `-webkit-app-region`，无新增颜色/尺寸。
+- **CDP / 量测证据**（隔离开发实例，`/tmp/probe_drag.mjs`、`/tmp/probe_drag3.mjs`、`/tmp/probe_tabs.mjs`，数据来自安装版小 json 拷贝、不碰真实数据）：
+  - before：`#v16-chat-head drag [281,0,1119,54]`；`.cp-topbar [281,0,1119,52]`、`.cp-seg [362,8,482,36]`、`.cp-seg-item [364,10,69,32]`、`.cp-seg-add [817,10,24,24]`、`.cp-top-actions button [1264,10,32,32]` 的 `app-region` 全为 `none`，且 `elementsFromPoint` 叠层含 `#v16-chat-head`。
+  - after：`#cockpit-modal no-drag [281,0,1159,858]`、`.cp-topbar drag [281,0,1159,52]`、`.cp-seg no-drag [362,8,482,36]`、`.cp-seg-item no-drag [364,10,69,32]`、`.cp-seg-add no-drag [817,10,24,24]`、`.cp-top-actions button no-drag [1304,10,32,32]`、`.cp-body none [321,52,1080,806]`、`.v16-sb-top drag [0,0,279,54]`、`#v16-chat-head drag [281,0,1159,54]`。
+  - 行为矩阵：六页签逐个点 → `all 7卡 / invest 4卡 / content 5卡 / track 4卡 / learn 3卡 / view-stock-1 2卡`，`aria-selected="true"` 全程唯一；`.cp-seg-add` → 抽屉 `is-open: true`；刷新 → 7 卡；编辑布局 → `#cockpit-modal.is-editing: true`；加卡片 → 抽屉 `is-open: true`；截图 `artifacts/workbench-walk/273-before.png`、`273-after.png`（gitignore）。
+- **门禁**：`audit_style cockpit.css` PASS 0 违规（`ui_ref_shell.css` 为历史遗留文件，41 条既有 raw-color 不在 verify_ui 审计集，本轮新增行 0 违规）；`verify_ui` PASS 4/4（仅 ⚠ 既有 AH-05 `runtime_server.js 4479 > 4437`）；`prove_cockpit` 152/0、`prove_hot_collect` 64/0、`prove_hot_digest` 41/0；`gate --all` 101/101。
+- **打包安装（兑现 272 遗留 + 让 273 到用户手上）**：提交 `e33af7fc` 后 `BITBOT_PACK_TARGET=dir bash scripts/pack-desktop.sh` EXIT 0（app.asar 22:09:28，含 `chat_user_text.js`、`ui_ref_shell.css?v=20261212u`、`cockpit.css?v=20261230d`）→ 旧包移 `~/.Trash/Bit Bot.app.old-273-220945` → `ditto hosts/desktop/dist/mac-arm64/Bit Bot.app ~/Applications/Bit Bot.app` → 9334 端口 + 临时 user-data-dir + 隔离数据根启安装版 CDP 复核：`#cockpit-modal no-drag`、`.cp-topbar drag`、`.cp-seg/.cp-seg-item/.cp-seg-add/.cp-top-actions button no-drag`、`.v16-sb-top drag`、`#v16-chat-head drag`，点「内容」页签 → `is-on=content aria-selected=true`，截图 `artifacts/workbench-walk/273-installed.png` → 收尾关调试实例并以正常数据重启安装版（pid 85873）。
+- **遗留**：`ui_ref_shell.css` 历史 41 条裸色待收敛；公众号白名单 120.79.221.113 待用户侧添加；`e2e_desktop_shell_v2` 旧壳路径待修；`#log .bb-md` 旧规则收敛；未 push。

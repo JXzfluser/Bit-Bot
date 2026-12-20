@@ -1,5 +1,6 @@
 # BitBot 自主迭代 Backlog
 
+更新：2026-12-20（第 273 轮：工作台顶部页签/按钮点击无反应根因修复 —— 驾驶舱/内容工作台盖在 #v16-chat-head 54px 拖动带上却未声明 no-drag，真机鼠标被系统当拖窗口吞掉（CDP 合成点击测不出）；ui_ref_shell.css 覆盖层 no-drag 名单补 #cockpit-modal/#studio-modal，cockpit.css 顶栏留拖窗落点+控件 no-drag，prove_cockpit 增 C-22（152/0），gate --all 101/101；重打包安装版、未 push）
 更新：2026-12-20（第 272 轮：对话输入/输出排版校正 —— 用户输入原样展示（`features/chat_user_text.js` + `addMsg` user 分支，不再走 Markdown）；长回复文章卡去外层 6% 气泡（`ark-row--article`）并固定 82%/720 宽；仅 >720 字才限高（短报告不再被裁）；正文块级排版对齐 BotArk MarkdownText（p pre-wrap、整行加粗小标题留白、h1 16/24 · h2 15/20、圆角表格只留横线、代码块 28px 顶条）；新增 prove_chat_prose_layout 23/0、gate --all 101/101、verify_ui 4/4（AH-05 既有红）；未打包/未 push）
 更新：2026-12-20（第 271 轮：会话归属统一 + 公众号固定出口 —— `sessionOwnerBotId/sessionsForBot/pickBotSession` 唯一口径（assistant.id 优先，旧 DM 标题兜底）+ `sessions.list()` 带 assistant + 侧栏「「X」的对话」；控制面 `/v1/wx/proxy` + `/v1/wx/egress` 已部署 ECS（固定出口 120.79.221.113，实测微信回包），桌面端 `wechat_mp` 有设备令牌自动 relay；新增 prove_bot_session_scope 23/0、prove_wx_fixed_egress 29/0；`gate --all` 99/100，未打包/未 push）
 旧：2026-12-20（第 270 轮：模型中心采样参数保存契约门 —— 新增 prove_llm_sampling 21/0，覆盖表单校验/payload/active.json 落盘/resolve 回读；修 resolveLlmConfig 用 `||` 导致 temperature:0 被默认 0.3 吞掉的缺陷；前端最大 token 拦截非整数；preload/IPC/runtime 接线与三语校验；moon test 460/460、verify_ui 4/4；未 push）

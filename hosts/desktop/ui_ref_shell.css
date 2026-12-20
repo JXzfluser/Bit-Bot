@@ -704,8 +704,11 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-chat-head :is(
    来，再减掉 no-drag 的矩形」，跟谁盖在上面无关：于是设置面板顶部的 ×、
    以及任何浮层落在这一条里的按钮，鼠标按下被系统当成「拖窗口」，压根没进
    页面（用 CDP 发合成事件反而是通的，所以这个坑只能靠真机点才现形）。
-   所有浮在正文之上的面必须自己声明 no-drag，把这段矩形从拖动区里挖掉。 */
-body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) :is(.bb-modal, #gp-panel, #room-rail, #computer-rail, #mention-pop) {
+   所有浮在正文之上的面必须自己声明 no-drag，把这段矩形从拖动区里挖掉。
+   第 273 轮：驾驶舱 #cockpit-modal（顶部「总览/投资/内容…」页签 + 刷新/编辑布局/加卡片）
+   与内容工作台 #studio-modal 是后加的正文覆盖层，漏登记 → 顶栏整条点不动；
+   一并登记，后续新增覆盖层也加进这个列表。 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) :is(.bb-modal, #gp-panel, #room-rail, #computer-rail, #mention-pop, #cockpit-modal, #studio-modal) {
   -webkit-app-region: no-drag;
 }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-chat-head .v16-model-chip {

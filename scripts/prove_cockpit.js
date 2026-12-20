@@ -414,5 +414,17 @@ check(keysMissing.length === 0, "C-07 wb* 三语齐全", keysMissing.join(","));
 const enCjk = WB_KEYS.filter((k) => dict.en && CJK.test(String(dict.en[k] || "")));
 check(enCjk.length === 0, "C-07 en 词条无中文", enCjk.join(","));
 
+/* C-22 顶栏拖动带（第 273 轮）：驾驶舱/内容工作台盖在 #v16-chat-head 的 54px drag 区上，
+   必须在 ui_ref_shell.css 覆盖层 no-drag 名单里登记；顶栏可点控件显式 no-drag。 */
+const REF_SHELL = fs.readFileSync(path.resolve(__dirname, "..", "hosts", "desktop", "ui_ref_shell.css"), "utf8");
+const nodragList = (REF_SHELL.match(/:is\(([^)]*)\)\s*\{\s*-webkit-app-region:\s*no-drag;/g) || []).join("\n");
+check(/#cockpit-modal/.test(nodragList), "C-22 驾驶舱 #cockpit-modal 已登记覆盖层 no-drag 名单", nodragList);
+check(/#studio-modal/.test(nodragList), "C-22 内容工作台 #studio-modal 已登记覆盖层 no-drag 名单", nodragList);
+check(/#cockpit-modal\.cockpit-inline \.cp-topbar \{\s*-webkit-app-region:\s*drag;/.test(CSS_JS), "C-22 驾驶舱顶栏空白区保留拖窗落点（drag）");
+check(/#cockpit-modal\.cockpit-inline \.cp-topbar :is\([^)]*button[^)]*\)\s*\{\s*-webkit-app-region:\s*no-drag;/.test(CSS_JS), "C-22 驾驶舱顶栏页签/按钮显式 no-drag");
+const INDEX_HTML = fs.readFileSync(path.resolve(__dirname, "..", "hosts", "desktop", "index.html"), "utf8");
+check(INDEX_HTML.includes("./ui_ref_shell.css?v=20261212u"), "C-22 index.html 引用了新版 ui_ref_shell.css");
+check(INDEX_HTML.includes("./features/cockpit.css?v=20261230d"), "C-22 index.html 引用了新版 cockpit.css");
+
 console.log(`prove_cockpit: PASS=${pass} FAIL=${fail}`);
 process.exit(fail ? 1 : 0);

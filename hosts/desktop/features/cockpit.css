@@ -989,3 +989,17 @@ body.ark-cockpit-inline #app-rail-studio {
   font-size: 12.5px;
   line-height: 1.55;
 }
+
+/* ---- 第 273 轮：顶栏点击修复（拖动带 no-drag） ----------------------------
+   驾驶舱整壳盖在 #v16-chat-head（高 54px、-webkit-app-region: drag）之上，
+   Chromium 算窗口拖动区把这些 drag 矩形并起来、再减 no-drag 矩形，不看谁盖在
+   上面：整壳不声明 no-drag 时，顶栏「总览/投资/内容…」页签、新建视图 +、
+   刷新/编辑布局/加卡片 在真机鼠标下全被系统当成拖窗口吞掉（CDP 合成点击反而正常）。
+   ui_ref_shell.css 的覆盖层 no-drag 列表已登记 #cockpit-modal；这里再把顶栏空白
+   留回拖窗落点（同 #v16-chat-head），可点控件显式挖成 no-drag。 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #cockpit-modal.cockpit-inline .cp-topbar {
+  -webkit-app-region: drag;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #cockpit-modal.cockpit-inline .cp-topbar :is(button, a, input, select, textarea, [role="button"], [role="tab"], .cp-seg, .cp-seg-wrap, .cp-top-actions) {
+  -webkit-app-region: no-drag;
+}
