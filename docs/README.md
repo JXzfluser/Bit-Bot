@@ -10,6 +10,7 @@
 
 1. [CHARTER.md](CHARTER.md) — 使命与硬性约束  
 2. [architecture.md](architecture.md) — 总体架构入口  
+2b. [architecture-and-local-data.md](architecture-and-local-data.md) — 架构与本地数据 README（分层、一次对话怎么走、`data/` 落盘地图、密钥边界、备份与可清理项）  
 3. [modules.md](modules.md) — 包目录约定入口  
 4. [interfaces.md](interfaces.md) — 核心接口入口  
 4b. [host-ui-contract.md](host-ui-contract.md) — Host UI（CM-1901/1902/1907）  
