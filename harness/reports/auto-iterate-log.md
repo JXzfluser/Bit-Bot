@@ -9012,3 +9012,41 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 3. 手机页增强：搜索、分页（>100 会话）、会话内长消息折叠；是否支持「手机发消息」（需写接口设计，目前只读）。
 4. owner 侧设备吊销（威胁评审后）；Cloudflare 面板规则（需授权）。
 5. 原 backlog：需求台 #57 长期 loading、pending turn、切片 B2/C、模型 Phase 1 续、A25 Phase 1、驾驶舱 Phase 1b、内联 `<svg>` 迁 `__arkIcon`、三语化、「＋」菜单键盘导航、AH-05 既有红、`prove_gp96_progress` 缺密钥红。
+
+## 第 243 轮（2026-12-20）git 通道网络失败时 REST 直推兜底接入桌面同步链路
+
+- **上一轮完成情况**：第 242 轮（`d7af9090`）手机只读代理 `/m` 上线、线上 owner 权限 P0 迁移修复、真实仓库 + 真浏览器 E2E 全通，门禁 62/0；未 push。
+- **当前最大阻塞**：本机 `github.com:443` 直连超时，桌面 git 通道整体不可达；REST 直推此前只在独立运维脚本里，没接进桌面同步链路。
+- **本轮目标**：把 REST 直推抽成可注入纯模块，桌面同步在 git 明确网络失败时自动降级 REST 直推，补门禁并回归，回填记录后只提交本轮文件。
+
+### 一、盘点与需求评审（产品经理视角）
+
+- 盘点未完成：① 桌面自动推送依赖 git 通道（本机超时走不通）；② 线上读令牌仍是 `gh` 宽 scope 令牌；③ 手机页只读、无搜索/分页/发消息；④ owner 设备吊销、Cloudflare 面板规则挂账；⑤ 既有 backlog 未动。
+- 候选排序：① **git 失败降级 REST 直推**（用户价值最高：本机网络现状下 PC 对话仍能上仓、手机能看到；证据强：`github.com:443` 超时实测；成本中；风险低：仅明确网络失败才降级，默认 git 路径不变；可验证：桩门禁 + 真 IPC 集成）；② 换 fine-grained 只读 PAT（需用户在 GitHub 手工建令牌，本轮不能闭环）；③ 手机页搜索/分页（当前会话量小，价值次）；④ owner 设备吊销（威胁评审，非本目标链路）。选 ①。
+- 验收标准：git 推送被归为 `network` 时自动走 REST 兜底且幂等；`auth/conflict/普通 git 失败`不降级；降级成功计入推送数并带 `degraded` 标记；桩门禁覆盖纯模块与 IPC 降级两条链路；回归既有同步门禁全绿。
+
+### 二、本轮做了什么
+
+1. `hosts/shared/space_github_api_push.js`（新，纯模块）：`createApiPusher({owner,repo,branch,token,deviceId,apiBase,fetchImpl,now,newId,timeoutMs})`，`pushSession(localSession)` 复用 `bridge.planPush` 去重、`layout.mergeEvents` 合序、`layout.scanForSecrets` 护栏；先列事件目录读各设备片段合并去重，再只追加本设备片段（存在带 sha 覆盖）；fetch 可注入；错误码 `network/auth/not_found/rate_limited/api_failed/secret_blocked/unsafe_session_id/no_token/bad_repo`。
+2. `hosts/desktop/ipc/space_sync.js`：`buildApiPusher(state)`（缺令牌/缺仓库返回 null，不假装兜底；`ctx.apiPusherFactory` 供门禁注入）；push 循环 git 失败先 `classifyGitError` 归类，仅 `network` 且有 pusher 时走 REST 兜底；`auth/conflict/普通 git 失败`不降级；`pull` 网络失败记 `pullNetwork`，本轮跳过远端合并（避免拿陈旧本地目录当远端状态），继续兜底推送；降级成功清掉 git 通道陈旧 `lastError`；summary 增 `degraded/fallbackEvents/pullNetwork` 标记。
+3. `hosts/shared/space_sync_client.js`：`appendEvents` 失败结果补透传 `detail/message`（此前只回 `error/pending`，上层拿不到 stderr 无法归类网络失败——AP-07 现场复现定位）。
+4. `scripts/prove_space_api_push.js`（新，28 项 AP-01..AP-09）+ `gate.js` 登记：构造校验 / 直推信封 / 幂等 / 跨设备去重 / 护栏 / 错误映射 / IPC 降级成功 / 认证失败不降级 / 兜底也失败。
+5. 文档回填：设计文档 §21、ADR 0018 第 243 轮、`deploy/control/README.md` §11、本日志、backlog。
+
+### 三、验证结果（如实记录）
+
+| 检查 | 结果 |
+| --- | --- |
+| `prove_space_api_push` | **28 pass, 0 fail**（AP-01..AP-09） |
+| 回归 | `prove_space_conversation_sync` 50/0、`prove_space_sync_client` 69/0、`prove_space_control_client` 60/0、`prove_space_sync_ui` 65/0、`prove_space_mobile_read` 62/0、`prove_cloud_control` 111/0、`prove_space_sync_layout` 61/0 |
+| 启动 / 身份 / 工程门禁 | `prove_desktop_start` 12/0、`prove_app_identity` 36/0、`check_harness` 128/0、`harness_audit` 47/0 |
+| 既有基线红 | AH-05（`runtime_server.js` 4479>4437、`app_main.js` 25990>25932）本轮未触碰，如实挂账；未新增 `sendSync`、未碰 `hosts/desktop/` UI 表面 |
+
+### 四、未完成项 / 下一轮建议
+
+1. **【主线候选】真机联网验收兜底链路**：本机 `github.com:443` 仍超时，REST 兜底走 `api.github.com`（本机可达）；待桌面端实跑一次真实 `sync:now`，确认降级路径把真实对话推进私有仓、手机页可读。
+2. 线上 GitHub 读令牌换 fine-grained 只读 Contents PAT（只授权 `JXzfluser/bitbot-space`，Contents: Read-only），再用 `node scripts/space_set_github_token.js --token <PAT>` 覆盖。
+3. 降级只覆盖推送方向：pull 网络失败时远端合并本轮跳过，git 通道恢复后自动补齐；后续可评估 REST 方向的远端会话读取（手机只读代理已在控制面做过，桌面降级拉取可复用只读模块）。
+4. 手机页增强：搜索、分页（>100 会话截断）、长消息折叠；是否支持手机发消息（需写接口设计，目前只读）。
+5. owner 侧设备吊销（威胁评审后；不得吊销当前设备/最后一名 owner 访问）；Cloudflare 面板规则（Cache Bypass / WAF 限速 / SSL Full strict / Rocket Loader 关，需 Zone Token 或手工点面板）。
+6. 原 backlog：需求台 #57 长期 loading、聊天首屏残留 pending turn、切片 B2/C、模型 Phase 1 续、A25 Phase 1、驾驶舱 Phase 1b、内联 `<svg>` 迁 `__arkIcon`、三语化、「＋」菜单键盘导航、AH-05 既有红、`prove_gp96_progress` 缺密钥红。

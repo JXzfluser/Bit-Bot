@@ -226,3 +226,12 @@ inbox/<targetDeviceId>/from-<fromDeviceId>-<n>.json  # device:<from>：一次性
 - 真机 E2E：`scripts/space_push_via_github_api.js` 把本机 2 条真实对话推入私有仓（5 条事件，幂等），公网控制面读回一致；`scripts/walk_space_mobile_page.mjs` 真浏览器手机视口走查 `MOBILE WALK PASS`。
 - 门禁：新增 `prove_space_mobile_read` 62/0（SMR-01..SMR-10 + 线上 P0 回归 SMR-11）并登记 gate；回归 `prove_cloud_control` 111/0、`prove_space_conversation_sync` 50/0、`prove_space_sync_client` 69/0、`prove_space_control_client` 60/0、`prove_space_sync_ui` 65/0。
 - 未完成：桌面端 git 失败时降级 REST 直推；线上令牌换 fine-grained 只读 Contents PAT；手机页搜索/分页；owner 侧设备吊销；Cloudflare 面板规则。
+
+## 实施进展（2026-12-20 第 243 轮，git 通道网络失败时 REST 直推兜底接入桌面同步链路）
+
+- 新增 `hosts/shared/space_github_api_push.js`（纯模块）：GitHub REST Contents/Blob 直推 `sessions/<id>/events/<deviceId>.ndjson`，复用 `bridge.planPush` 去重 + `layout.mergeEvents` 合序 + `scanForSecrets` 护栏；fetch 可注入；幂等只追加本设备片段；错误码归一（network/auth/not_found/rate_limited/api_failed/secret_blocked/…）。
+- `ipc/space_sync.js`：git 失败按 `classifyGitError` 归类，仅 `network` 且 pusher 可用时降级 REST 直推；auth/conflict/普通 git 失败不降级；pull 网络失败记 `pullNetwork` 跳过本轮远端合并，继续兜底推送；降级成功清陈旧 `lastError`；summary 带 `degraded/fallbackEvents/pullNetwork`。
+- `space_sync_client.js`：`appendEvents` 失败结果补透传 `detail/message`，使上层能拿 stderr 做网络归类。
+- 边界：降级只覆盖推送方向；pull 网络失败时远端合并本轮跳过，git 恢复后自动补齐；生产兜底复用桌面已存 PAT；手机页仍只读。
+- 门禁：新增 `prove_space_api_push` 28/0（AP-01..AP-09）；回归全绿（conversation 50/0、client 69/0、control 60/0、ui 65/0、mobile 62/0、cloud_control 111/0、layout 61/0、desktop_start 12/0、app_identity 36/0）；AH-05 既有基线红未触碰。
+- 未完成：线上令牌换 fine-grained 只读 Contents PAT；手机页搜索/分页/发消息；owner 侧设备吊销；Cloudflare 面板规则。

@@ -178,3 +178,19 @@ node scripts/space_set_github_token.js --show               # 只看 configured 
 
 1. **owner 设备被误判 403 `owner_only`**：2026-12-20 10:43 在本机做的 bootstrap 发生在第 236 轮（引入 `device_ids`）之前，`/opt/bitbot/control/members.json` 里 owner 行没有 `device_ids` → `isOwnerDevice()` 对真实桌面设备返回 false，`invite` / `bind-repo` / `github-token` / `config` 写接口全 403。修复：控制面启动时 `migrateOwnerDeviceIds()` 幂等回填（取创建时间不晚于 owner+2s 的在用设备），已部署生效。
 2. **Cloudflare 隧道公网慢/超时**：ECS 本机 `https://api.ai-bot.cc/m` 稳定 1.3–1.6s，但本机经公网 HTTPS 偶发 10s+ 超时（隧道 QUIC 日志多次 `failed to dial to edge with quic`）→ `/etc/cloudflared/config.yml` 加 `protocol: http2` 并重启 `cloudflared`（推荐协议由 precheck 变为 `http2`）；`scripts/space_set_github_token.js` 对网络失败重试一次。
+
+## 11. 第 243 轮补记（2026-12-20）：桌面端 git 通道网络失败时 REST 直推兜底（纯桌面侧，无需 ECS 部署）
+
+**做的是什么**：桌面同步默认仍走 git 通道；当 `clone/fetch/push` 被归为「网络不可达」（超时 / 连接失败）时，自动改走 GitHub REST Contents/Blob API 把本设备事件片段直推私有仓；认证失败 / 冲突 / 普通 git 失败不降级，如实记失败。pull 也网络失败时本轮跳过远端合并（git 恢复后自动补齐），不拿陈旧本地目录当远端状态。
+
+**变更文件（桌面侧，不进 ECS）**：
+
+| 文件 | 说明 |
+| --- | --- |
+| `hosts/shared/space_github_api_push.js` | 新纯模块：`createApiPusher(...)` 直推 `sessions/<id>/events/<deviceId>.ndjson`，复用 `planPush` 去重 / `mergeEvents` 合序 / `scanForSecrets` 护栏；fetch 可注入；幂等；错误码归一 |
+| `hosts/desktop/ipc/space_sync.js` | 降级链路：`buildApiPusher(state)`（缺令牌/缺仓库返回 null）；仅 `network` 失败走 REST 兜底；summary 带 `degraded/fallbackEvents/pullNetwork`；降级成功清陈旧 `lastError` |
+| `hosts/shared/space_sync_client.js` | `appendEvents` 失败结果补透传 `detail/message`，供上层按 stderr 归类网络失败 |
+
+**边界**：兜底只覆盖推送方向；生产兜底复用桌面已存 GitHub PAT；手机页仍只读。
+
+**门禁**：`node scripts/gate.js prove_space_api_push`（28/0，AP-01..AP-09：纯模块 + 真 IPC 降级集成）。

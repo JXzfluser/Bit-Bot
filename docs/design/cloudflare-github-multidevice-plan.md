@@ -460,3 +460,15 @@ connected ──▶ 显示 @login、仓库 owner/bitbot-space、上次同步时�
 | 门禁 | ✅ 新增 `prove_space_mobile_read`（**62/0**，SMR-01..SMR-11，本地 GitHub 桩 + 真控制面）；`gate.js` 登记；回归 `prove_cloud_control` 111/0、`prove_space_conversation_sync` 50/0、`prove_space_sync_client` 69/0、`prove_space_control_client` 60/0、`prove_space_sync_ui` 65/0 | 本轮实跑输出 |
 | 部署 | ✅ ECS `/opt/bitbot/hosts/shared/` 更新 4 文件（`cloud_control_server.js`、`space_conversation_bridge.js`〔241 轮未部署的依赖，本轮补上〕、`space_github_read.js`、`space_mobile_page.js`）0600 + `systemctl restart bitbot-control` active；前先 `tar` 备份 `control/` 到 `/root/control-backup-242.tgz`（0600） | 服务器输出 |
 | 仍待做（第 243 轮） | ⏸ ① 桌面端「自动推送」仍依赖 git 通道（本机 `github.com:443` 超时）→ 可评估在 `ipc/space_sync.js` 里当 git 失败时降级走 REST 直推（与 `space_push_via_github_api.js` 同逻辑）；② 线上 GitHub 读令牌目前是 `gh` CLI 的宽 scope 令牌（repo/gist/workflow/read:org）→ 建 fine-grained 只读 Contents PAT 用 `--token` 覆盖；③ 手机页只读，暂不支持发消息/搜索/分页（会话 > 100 截断）；④ owner 侧设备吊销（威胁评审后）；⑤ Cloudflare 面板规则（Zone Token 或面板手工）；⑥ 原 backlog：需求台 #57、pending turn、切片 B2/C、模型 Phase 1 续、A25 Phase 1、驾驶舱 Phase 1b、内联 `<svg>` 迁 `__arkIcon`、三语化、「＋」菜单键盘导航、AH-05 既有红、`prove_gp96_progress` 缺密钥红 | — |
+
+## 21. 实施进展（2026-12-20 第 243 轮：git 通道网络失败时 REST 直推兜底接入桌面同步链路）
+
+> 背景：本机 `github.com:443` 直连超时，桌面端 git 通道整体不可达；此前 REST 直推只在独立运维脚本里。本轮把直推抽成纯模块并接进桌面同步链路，git 明确网络失败时自动降级，默认 git 路径不变。
+
+| 事项 | 状态 | 证据 |
+|---|---|---|
+| REST 直推纯模块 | ✅ 新增 `hosts/shared/space_github_api_push.js`：`createApiPusher({owner,repo,branch,token,deviceId,apiBase,fetchImpl,now,newId,timeoutMs})`，`pushSession(localSession)` 复用 `bridge.planPush` / `layout.mergeEvents` / `scanForSecrets`；先列事件目录、读各设备片段合并去重，再只追加本设备片段（存在带 sha 覆盖）；fetch 可注入；错误码 `network/auth/not_found/rate_limited/api_failed/secret_blocked/unsafe_session_id/no_token/bad_repo` | AP-01..AP-06 |
+| IPC 降级链路 | ✅ `ipc/space_sync.js`：`buildApiPusher(state)`（缺令牌/缺仓库返回 null，不假装兜底；`ctx.apiPusherFactory` 供门禁注入）；push 循环里 git 失败先 `classifyGitError` 归类——仅 `network` 且有 pusher 时走 REST 兜底；`auth/conflict/普通 git 失败`不降级；`pull` 网络失败记 `pullNetwork`，本轮跳过远端合并（避免拿陈旧本地目录当远端状态），继续兜底推送；降级成功清掉 git 通道陈旧 `lastError`；summary 带 `degraded/fallbackEvents/pullNetwork` 标记 | AP-07/08/09 |
+| 客户端透传修复 | ✅ `space_sync_client.js` `appendEvents` 失败结果补透传 `detail/message`（此前只回 `error/pending`，上层拿不到 stderr 无法归类网络失败） | AP-07 现场复现 |
+| 门禁 | ✅ 新增 `prove_space_api_push`（**28/0**，AP-01..AP-09：构造校验/直推信封/幂等/跨设备去重/护栏/错误映射/IPC 降级成功/认证失败不降级/兜底也失败）并登记 gate；回归 `prove_space_conversation_sync` 50/0、`prove_space_sync_client` 69/0、`prove_space_control_client` 60/0、`prove_space_sync_ui` 65/0、`prove_space_mobile_read` 62/0、`prove_cloud_control` 111/0、`prove_space_sync_layout` 61/0；`prove_desktop_start` 12/0、`prove_app_identity` 36/0；`check_harness` 128/0、`harness_audit` 47/0；AH-05 既有基线红（`runtime_server.js`/`app_main.js`）本轮未触碰 | 本轮实跑输出 |
+| 边界 | ⏸ ① 降级只覆盖「推送」方向；远端合并在 pull 网络失败时本轮跳过，git 通道恢复后自动补齐；② 生产兜底用桌面已存 GitHub PAT；③ 手机页仍只读；④ 线上令牌待换 fine-grained 只读 PAT；⑤ owner 设备吊销 / Cloudflare 面板规则仍挂账 | — |

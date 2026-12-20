@@ -18,6 +18,7 @@ const crypto = require("crypto");
 const clientLib = require("../../shared/space_sync_client");
 const controlClientLib = require("../../shared/space_control_client");
 const bridge = require("../../shared/space_conversation_bridge");
+const pushApiLib = require("../../shared/space_github_api_push");
 
 function register(ctx) {
   const ipcMain = ctx.ipcMain;
@@ -150,6 +151,38 @@ function register(ctx) {
       token: loadToken(),
       branch: state.branch || "main",
     });
+  }
+
+  /* 第 243 轮：git 通道连不上时的 REST 直推兜底。门禁可经 ctx.apiPusherFactory 注入桩；
+     生产按 state + 已存 GitHub 令牌构造；缺令牌/缺仓库配置时返回 null（不假装兜底）。 */
+  function buildApiPusher(state) {
+    if (typeof ctx.apiPusherFactory === "function") return ctx.apiPusherFactory(state);
+    if (!state || !state.owner || !state.repo) return null;
+    const token = loadToken();
+    if (!token) return null;
+    try {
+      return pushApiLib.createApiPusher({
+        owner: state.owner,
+        repo: state.repo,
+        branch: state.branch || "main",
+        token,
+        deviceId: ensureDeviceId(state),
+      });
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function fallbackMessage(error) {
+    switch (error) {
+      case "network": return "连不上 GitHub，REST 兜底也失败：网络不可达";
+      case "auth": return "令牌无效或缺少仓库写入权限，请重新连接";
+      case "not_found": return "仓库或会话不存在";
+      case "rate_limited": return "GitHub 访问限流，请稍后重试";
+      case "secret_blocked": return "内容里像是包含密钥或令牌，已拦截，没有写入仓库";
+      case "no_token": return "还没有 GitHub 令牌，无法 REST 兜底推送";
+      default: return "REST 兜底推送失败，请稍后重试";
+    }
   }
 
   function statusPayload(state) {
@@ -288,6 +321,8 @@ function register(ctx) {
       pushedMessages: 0,
       mergedSessions: 0,
       mergedMessages: 0,
+      degraded: false,
+      fallbackEvents: 0,
       failed: [],
       at: new Date().toISOString(),
     };
@@ -296,14 +331,24 @@ function register(ctx) {
       const client = typeof ctx.syncClientFactory === "function" ? ctx.syncClientFactory(state) : buildClient(state);
       const pull = await client.pull();
       if (!pull.ok) {
-        state.lastError = pull.error || "pull_failed";
-        writePrivate(statePath, JSON.stringify(state, null, 2) + "\n");
-        return Object.assign(summary, { code: pull.error || "pull_failed", error: pull.error || "pull_failed", message: pull.message });
+        const pullErr = clientLib.classifyGitError(pull.detail || pull.message || "");
+        /* 网络失败（git 通道整体不可达）：不提前返回，继续走 REST 兜底推送；远端合并本轮跳过。
+           认证 / 冲突 / 普通 git 失败仍如实提前返回，不假装同步。 */
+        if (pullErr.code !== "network" && pull.error !== "network") {
+          state.lastError = pull.error || "pull_failed";
+          writePrivate(statePath, JSON.stringify(state, null, 2) + "\n");
+          return Object.assign(summary, { code: pull.error || "pull_failed", error: pull.error || "pull_failed", message: pull.message });
+        }
+        summary.pullNetwork = true;
+      } else {
+        summary.pulled = true;
       }
-      summary.pulled = true;
       const SAFE = /^[a-z0-9][a-z0-9_-]{0,63}$/;
       const local = readLocalSessions();
-      /* ① 推送：本机会话 → 仓库（只追加仓库里还没有的） */
+      /* ① 推送：本机会话 → 仓库（只追加仓库里还没有的）。
+         第 243 轮：git 推送被归为「网络不可达」时，自动改走 REST 直推兜底；
+         认证失败 / 冲突 / 普通 git 失败不降级，如实记 failed。 */
+      const pusher = buildApiPusher(state);
       for (const sess of local) {
         const sid = String((sess && sess.id) || "");
         if (!SAFE.test(sid)) continue;
@@ -315,19 +360,34 @@ function register(ctx) {
         if (res.ok) {
           summary.pushedSessions++;
           summary.pushedMessages += msgCount;
-        } else {
-          summary.failed.push({ sessionId: sid, error: res.error || "push_failed", message: res.message || "", pending: Boolean(res.pending) });
+          continue;
         }
+        const gitErr = clientLib.classifyGitError(res.detail || res.message || "");
+        const isNetwork = gitErr.code === "network" || res.error === "network";
+        if (isNetwork && pusher) {
+          const fr = await pusher.pushSession(sess);
+          if (fr.ok) {
+            summary.pushedSessions++;
+            summary.pushedMessages += msgCount;
+            summary.degraded = true;
+            summary.fallbackEvents = (summary.fallbackEvents || 0) + fr.events;
+            continue;
+          }
+          summary.failed.push({ sessionId: sid, error: fr.error || "push_failed", message: fallbackMessage(fr.error), fallback: "api" });
+          continue;
+        }
+        summary.failed.push({ sessionId: sid, error: res.error || "push_failed", message: res.message || "", pending: Boolean(res.pending) });
       }
       /* 上一次写进工作区但没推成的（pending），这次顺手再提交一次，不留半截 */
       if (summary.failed.some((f) => f.pending)) {
         const flush = await client.commitPush("bitbot: flush pending events");
         if (flush.ok) summary.failed = summary.failed.filter((f) => !f.pending);
       }
-      /* ② 拉取并合并：仓库所有会话 → 本机会话存储 */
+      /* ② 拉取并合并：仓库所有会话 → 本机会话存储。pull 网络失败时本地裸仓拿不到新鲜远端数据，
+         本轮跳过合并（避免把陈旧本地目录当成远端状态）；下次 git 通道恢复后自动补齐。 */
       const incoming = [];
       const nowIso = new Date().toISOString();
-      for (const sid of client.listSessions()) {
+      if (!summary.pullNetwork) for (const sid of client.listSessions()) {
         if (!SAFE.test(sid)) continue;
         const remote = client.readSession(sid);
         if (!remote || !remote.ok) continue;
@@ -353,7 +413,8 @@ function register(ctx) {
       }
       const st = client.status();
       state.lastSyncAt = st.lastSyncAt || state.lastSyncAt || summary.at;
-      state.lastError = st.lastError || null;
+      /* 降级兜底成功且没有遗留失败时，清掉 git 通道留下的陈旧 lastError（否则界面会一直报同步失败）。 */
+      state.lastError = summary.degraded && summary.failed.length === 0 ? null : (st.lastError || null);
       writePrivate(statePath, JSON.stringify(state, null, 2) + "\n");
       summary.lastSyncAt = state.lastSyncAt;
       summary.ok = summary.failed.length === 0;

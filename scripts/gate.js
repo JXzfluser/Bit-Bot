@@ -87,6 +87,8 @@ const GATES = {
   prove_space_conversation_sync: "prove_space_conversation_sync.js",
   /* 第 242 轮（ADR 0018 P2）：手机只读代理（本地 GitHub 桩 + 真控制面 + /m 自包含手机页）。 */
   prove_space_mobile_read: "prove_space_mobile_read.js",
+  /* 第 243 轮（ADR 0018 P2）：git 通道网络失败时 GitHub REST 直推兜底（纯模块 + IPC 降级集成）。 */
+  prove_space_api_push: "prove_space_api_push.js",
   prove_local_agent_runner: "prove_local_agent_runner.js",
   prove_pairing_code: "prove_pairing_code.mjs",
   prove_mobile_approval_client: "prove_mobile_approval_client.js",

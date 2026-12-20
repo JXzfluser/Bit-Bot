@@ -352,7 +352,7 @@ function createSyncClient(opts) {
       fs.mkdirSync(path.dirname(p), { recursive: true });
       fs.appendFileSync(p, events.map((e) => JSON.stringify(e)).join("\n") + "\n", "utf8");
       const push = await api.commitPush((extra && extra.message) || "events: " + sessionId + " +" + events.length);
-      if (!push.ok) return { ok: false, error: push.error, events, pending: true };
+      if (!push.ok) return { ok: false, error: push.error, events, pending: true, detail: push.detail, message: push.message };
       return { ok: true, events };
     },
 
