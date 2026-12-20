@@ -110,7 +110,7 @@ check(JSON.stringify(saved) === JSON.stringify(reloaded), "C-05 save/load 往返
 /* C-06 默认起步舱（第 251 轮：五视图按场景配好 9 张卡 + 两条示例航道） */
 const seed = cockpit.defaultSeed();
 check(seed.views.length === 5, "C-06 五个视图", seed.views.length);
-check(seed.widgets.length === 9, "C-06 九张场景起步卡", seed.widgets.length);
+check(seed.widgets.length === 10, "C-06 十张场景起步卡（第 260 轮加 AI 热点卡 w-aihot）", seed.widgets.length);
 check(seed.tracks.length === 2, "C-06 两条示例航道", seed.tracks.length);
 check(seed.widgets.every((w) => cockpit.SPANS.includes(w.span)), "C-06 span 都在允许集");
 const emptyViews = seed.views.filter((v) => cockpit.widgetsForView(seed, v.id).length === 0).map((v) => v.id);
@@ -121,7 +121,7 @@ check(seed.views.every((v) => Array.isArray(v.order) && v.order.join() === cockp
 let base = cockpit.defaultSeed();
 base = cockpit.setSpan(base, "w-track", 8);
 base = cockpit.upsertWidget(base, { id: "w-x", type: "link", views: ["all"], span: 4 });
-check(base.widgets.length === 10, "C-08 种子卡保留 + 新增卡", base.widgets.map((w) => w.id));
+check(base.widgets.length === 11, "C-08 种子卡保留 + 新增卡", base.widgets.map((w) => w.id));
 check(base.widgets.find((w) => w.id === "w-track").span === 8, "C-08 改宽生效");
 
 /* C-09 共享图标注册表（第 216 轮）：__arkIcon 可用；驾驶舱用到的图标都在册里 */
@@ -193,7 +193,7 @@ check(cockpit.validateCockpit(hot1.cockpit).ok, "C-12 套用后整舱校验通�
 const hot2 = cockpit.applyTemplate(hot1.cockpit, "hot");
 check(hot2.viewId === "view-hot-2" && hot2.trackId === "track-hot-2" && hot2.cockpit.views.length === hot1.cockpit.views.length + 1, "C-12 同模板套两次 id 递增不冲突", hot2.viewId);
 check(new Set(hot2.cockpit.widgets.map((w) => w.id)).size === hot2.cockpit.widgets.length, "C-12 套用两次后卡片 id 不重复");
-check(seedNow.widgets.length === 9 && seedNow.views.length === 5, "C-12 applyTemplate 不改入参");
+check(seedNow.widgets.length === 10 && seedNow.views.length === 5, "C-12 applyTemplate 不改入参");
 const tplBlock = (COCKPIT_JS.match(/const COCKPIT_TPL = \[([\s\S]*?)\];/) || [])[1] || "";
 const clientTplIds = [...tplBlock.matchAll(/id:\s*"([a-z-]+)"/g)].map((m) => m[1]).sort().join();
 check(clientTplIds === cockpit.COCKPIT_TEMPLATES.map((t) => t.id).sort().join(), "C-12 客户端整舱模板镜像与 store 一致", clientTplIds);
@@ -274,6 +274,8 @@ check(cockpit.WIDGET_SOURCE_KINDS.includes("studio") && cockpit.WIDGET_SOURCE_KI
 check(IPC_JS.includes("collectAll") && METH_JS.includes("collectAll"), "C-17 桌面 IPC 与运行时 read 都带数据源快照（同一 collectAll）");
 check(/return \{ ok: true, cockpit: c, seeded, upgraded, sources \};/.test(IPC_JS) && /return \{ ok: true, cockpit: c, seeded, upgraded, sources \};/.test(METH_JS), "C-17 两处 read 都回传 sources 字段（并回 upgraded）");
 check(seedW("w-ops").source.kind === "studio" && seedW("w-sources").source.kind === "registry", "C-17 种子运营漏斗接 studio、数据源卡接 registry");
+check(seedW("w-aihot").type === "heat" && seedW("w-aihot").source.kind === "hot" && seedW("w-aihot").views.join() === "content", "C-17 第 260 轮：内容视图 AI 热点卡（heat / hot 源）");
+check(cockpit.WIDGET_SOURCE_KINDS.includes("hot") && cockpitSources.listSources().includes("hot"), "C-17 第 260 轮：卡片源与采集注册表都声明 hot");
 
 /* C-18 客户端源卡契约（第 218 轮）：studio 只读 / 源脚注 + 详情抽屉 / 失败如实 / 航道状态胶囊 / 段控视图图标 */
 const CSS_JS = fs.readFileSync(path.resolve(__dirname, "..", "hosts", "desktop", "features", "cockpit.css"), "utf8");
@@ -333,7 +335,7 @@ const legacyRoot = path.join(tmp, "legacy");
 fs.mkdirSync(path.join(legacyRoot, "desktop"), { recursive: true });
 fs.writeFileSync(path.join(legacyRoot, "desktop", "cockpit.json"), JSON.stringify(legacy));
 const upgraded = cockpit.loadOrSeed(legacyRoot);
-check(upgraded.upgraded === true && upgraded.cockpit.widgets.length === 9 && upgraded.cockpit.tracks.length === 2, "C-20 旧种子首次读取升级为场景种子");
+check(upgraded.upgraded === true && upgraded.cockpit.widgets.length === 10 && upgraded.cockpit.tracks.length === 2, "C-20 旧种子首次读取升级为场景种子（第 260 轮：10 卡含 AI 热点）");
 const customRoot = path.join(tmp, "custom");
 const customCockpit = Object.assign({}, legacy, { views: legacy.views.concat([{ id: "view-mine", name: "我的", icon: "target" }]) });
 fs.mkdirSync(path.join(customRoot, "desktop"), { recursive: true });
@@ -375,7 +377,8 @@ const WB_KEYS = [
   "wbPhMetric", "wbPhOpsTiles", "wbPhOpsSteps", "wbPhTimeline", "wbPhTrackLogs",
   "wbEmptyMetric", "wbEmptyWatchlist", "wbEmptyHeat", "wbEmptyOps", "wbEmptySources", "wbEmptyLinks", "wbEmptyTimeline",
   "wbDisclaimer", "wbSrcOk", "wbSrcWarn", "wbSrcFail", "wbStepDone", "wbStepNow", "wbStepTodo",
-  "wbSrcManual", "wbSrcStudio", "wbSrcRegistry", "wbSrcDetail", "wbSourceDetail", "wbDetailEmpty", "wbRegistryEmpty",
+  "wbSrcManual", "wbSrcStudio", "wbSrcHot", "wbSrcRegistry", "wbSrcDetail", "wbSourceDetail", "wbDetailEmpty", "wbRegistryEmpty",
+  "wbHotEmpty", "wbHotHeat", "wbHotSources", "wbHotTrendNew", "wbHotTrendUp", "wbHotTrendDown", "wbHotTrendFlat",
   "wbStudioDecidePill", "wbStudioTileDraftBox", "wbStudioTileReady", "wbStudioTilePublished", "wbStudioTileReads",
   "wbStudioTilePool", "wbStudioFunnel",
   "wbTrackStatus", "wbStActive", "wbStWatching", "wbStDecided", "wbStPaused",

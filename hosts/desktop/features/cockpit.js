@@ -150,12 +150,15 @@
 
   /* 能直接吃 studio 源（公众号）的卡片类型；新卡种要吃新源 = 在这里补一个映射分支。 */
   const STUDIO_TYPES = ["metric", "ops-funnel", "decide"];
-  const SOURCE_KEYS = { manual: "wbSrcManual", studio: "wbSrcStudio", registry: "wbSrcRegistry" };
+  /* 第 260 轮：能直接吃 hot 源（热点事件热榜）的卡片类型。 */
+  const HOT_TYPES = ["heat"];
+  const HOT_TREND_KEYS = { new: "wbHotTrendNew", up: "wbHotTrendUp", down: "wbHotTrendDown", flat: "wbHotTrendFlat" };
+  const SOURCE_KEYS = { manual: "wbSrcManual", studio: "wbSrcStudio", hot: "wbSrcHot", registry: "wbSrcRegistry" };
 
   function srcKind(w) {
     const s = w && w.source && typeof w.source === "object" ? w.source : null;
     const k = String((s && s.kind) || "manual");
-    return ["manual", "studio", "registry"].includes(k) ? k : "manual";
+    return ["manual", "studio", "hot", "registry"].includes(k) ? k : "manual";
   }
   function srcEntry(kind) {
     const e = (state.sources || {})[kind];
@@ -178,6 +181,17 @@
     const e = srcEntry("studio");
     const d = e && e.ok && e.data ? e.data : null;
     if (!d) return null;
+    if (kind === "hot") {
+      for (const it of Array.isArray(d.entries) ? d.entries : []) {
+        rows.push({
+          label: String(it.title || ""),
+          value: T("wbHotHeat", { n: it.heat }),
+          sub: T("wbHotSources", { n: it.participants }) + " · " + T(HOT_TREND_KEYS[it.trend] || "wbHotTrendFlat")
+            + (it.url ? " · " + String(it.url) : ""),
+        });
+      }
+      return rows;
+    }
     const c = d.counts || {};
     if (w.type === "metric") {
       const reads = c.reads_n ? (c.reads_value != null ? c.reads_value : c.reads_n) : "–";
@@ -216,6 +230,21 @@
       };
     }
     return null;
+  }
+
+  /** hot 源 → 热点卡展示模型（第 260 轮）：热榜条目折成 heat 卡的 word / heat / signal 三列；无读数返 null（走诚实空态）。 */
+  function hotModel(w) {
+    if (!w || !HOT_TYPES.includes(w.type)) return null;
+    const e = srcEntry("hot");
+    const d = e && e.ok && e.data ? e.data : null;
+    if (!d || !Array.isArray(d.entries) || !d.entries.length) return null;
+    return {
+      items: d.entries.slice(0, 6).map((it) => ({
+        word: String(it.title || ""),
+        heat: T("wbHotHeat", { n: it.heat }),
+        signal: T("wbHotSources", { n: it.participants }) + " · " + T(HOT_TREND_KEYS[it.trend] || "wbHotTrendFlat"),
+      })),
+    };
   }
 
   /** 数据源健康卡：读注册表本身（collectAll 的读数）→ [{name, state, detail}]。 */
@@ -367,8 +396,8 @@
     body.appendChild(el("div", "cp-disclaimer", T("wbDisclaimer")));
   }
 
-  function renderHeat(w, body) {
-    const items = Array.isArray(w.items) ? w.items : [];
+  function renderHeat(w, body, ctx) {
+    const items = ctx && ctx.model ? (ctx.model.items || []) : (Array.isArray(w.items) ? w.items : []);
     if (!items.length) {
       body.appendChild(el("div", "cp-empty-line", T("wbEmptyHeat")));
       return;
@@ -676,6 +705,17 @@
       }
       return rows;
     }
+    if (kind === "hot") {
+      for (const it of Array.isArray(d.entries) ? d.entries : []) {
+        rows.push({
+          label: String(it.title || ""),
+          value: T("wbHotHeat", { n: it.heat }),
+          sub: T("wbHotSources", { n: it.participants }) + " · " + T(HOT_TREND_KEYS[it.trend] || "wbHotTrendFlat")
+            + (it.url ? " · " + String(it.url) : ""),
+        });
+      }
+      return rows;
+    }
     const c = d.counts || {};
     if (w.type === "metric") {
       rows.push({ label: T("wbStudioTileDraftBox"), value: String(c.need_you != null ? c.need_you : 0) });
@@ -953,6 +993,7 @@
 
     const kind = srcKind(w);
     const studioCapable = kind === "studio" && STUDIO_TYPES.includes(w.type);
+    const hotCapable = kind === "hot" && HOT_TYPES.includes(w.type);
 
     const head = el("div", "cp-card-head");
     const iconWrap = el("span", "cp-card-icon");
@@ -1025,20 +1066,25 @@
     const body = el("div", "cp-card-body");
     const renderer = RENDERERS[w.type];
     const ctx = {
-      model: studioCapable ? studioModel(w) : null,
+      model: studioCapable ? studioModel(w) : hotCapable ? hotModel(w) : null,
       registry: kind === "registry" ? registryRows() : null,
     };
     if (studioCapable && !ctx.model) {
       /* 源失败 / 无读数：如实说，不拿「还没有内容」冒充。 */
       const e = srcEntry("studio");
       body.appendChild(el("div", "cp-empty-line cp-src-err", T("wbSrcFail") + (e && e.error ? " · " + String(e.error) : "")));
+    } else if (hotCapable && !ctx.model) {
+      /* 热点源没读数（没接入 / 窗口内没有成形事件）：说人话，不伪造热榜。 */
+      const e = srcEntry("hot");
+      if (e && !e.ok) body.appendChild(el("div", "cp-empty-line cp-src-err", T("wbSrcFail") + (e.error ? " · " + String(e.error) : "")));
+      else body.appendChild(el("div", "cp-empty-line", e && e.error ? String(e.error) : T("wbHotEmpty")));
     } else if (renderer) {
       renderer(w, body, ctx);
     } else {
       body.appendChild(el("div", "cp-empty-line", T("wbPlaceholder")));
     }
     card.appendChild(body);
-    if (studioCapable || kind === "registry") renderSourceFoot(card, w);
+    if (studioCapable || hotCapable || kind === "registry") renderSourceFoot(card, w);
 
     if (state.editing) {
       const foot = el("div", "cp-edit-foot");

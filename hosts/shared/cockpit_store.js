@@ -44,10 +44,11 @@ const WIDGET_TYPES = [
 const TRACK_STATES = ["active", "watching", "decided", "paused"];
 
 /**
- * 卡片数据源种类（第 218 轮）：manual 手动记录 / studio 公众号只读源（cockpit_sources.js）/
- * registry 数据源健康（读注册表本身的读数）。新源 = 往 cockpit_sources.registerSource 加一项。
+ * 卡片数据源种类（第 218 轮；第 260 轮加 hot）：manual 手动记录 / studio 公众号只读源 /
+ * hot 热点事件热榜只读源（cockpit_sources.js）/ registry 数据源健康（读注册表本身的读数）。
+ * 新源 = 往 cockpit_sources.registerSource 加一项。
  */
-const WIDGET_SOURCE_KINDS = ["manual", "studio", "registry"];
+const WIDGET_SOURCE_KINDS = ["manual", "studio", "hot", "registry"];
 
 /**
  * 整舱模板（第 217 轮）：把一个领域的「视图 + 预设卡片 + 预设航道」打包成一次点击。
@@ -88,7 +89,7 @@ const COCKPIT_TEMPLATES = [
       budget: "14 天 / 12 次巡检",
     },
     widgets: [
-      { type: "heat", span: 6 },
+      { type: "heat", span: 6, source: "hot" },
       { type: "track", span: 6, bind: "track" },
       { type: "timeline", span: 12, bind: "track" },
     ],
@@ -426,8 +427,8 @@ function applyTemplate(c, templateId) {
       span: w.span,
       views: [viewId],
       trackId: w.bind === "track" ? trackId : null,
-      /* 第 218 轮：模板卡可声明数据源（"studio" = 公众号只读源），缺省手动记录。 */
-      source: { kind: w.source === "studio" ? "studio" : "manual" },
+      /* 第 218 轮：模板卡可声明数据源（"studio" = 公众号只读源）；第 260 轮加 "hot" = 热点热榜源。缺省手动记录。 */
+      source: { kind: w.source === "studio" || w.source === "hot" ? w.source : "manual" },
       hidden: false,
       items: [],
       tiles: [],
@@ -528,12 +529,12 @@ function applyAction(c, action) {
   }
 }
 
-/** 默认起步舱：五个视图 + 按场景配好的 9 张卡 + 两条示例航道；不含伪造的行情/余额数字。 */
+/** 默认起步舱：五个视图 + 按场景配好的 10 张卡 + 两条示例航道；不含伪造的行情/余额数字。 */
 function defaultSeed() {
   const views = [
     { id: "all", name: "总览", icon: "layout-grid", order: ["w-track", "w-decide", "w-watchlist", "w-ops", "w-stock-track", "w-learn", "w-sources"] },
     { id: "invest", name: "投资", icon: "trend-up", order: ["w-watchlist", "w-stock-track", "w-sources", "w-learn"] },
-    { id: "content", name: "内容", icon: "file-text", order: ["w-ops", "w-decide", "w-metric", "w-learn", "w-sources"] },
+    { id: "content", name: "内容", icon: "file-text", order: ["w-ops", "w-decide", "w-metric", "w-aihot", "w-learn", "w-sources"] },
     { id: "track", name: "追踪", icon: "target", order: ["w-track", "w-decide", "w-timeline", "w-sources"] },
     { id: "learn", name: "经验", icon: "book", order: ["w-learn", "w-track", "w-sources"] },
   ];
@@ -543,6 +544,8 @@ function defaultSeed() {
     { id: "w-track", type: "track", span: 8, views: ["all", "track", "learn"], trackId: "track-ai-embodied", source: { kind: "manual" }, items: [] },
     { id: "w-metric", type: "metric", span: 4, views: ["content"], source: { kind: "studio" }, tiles: [] },
     { id: "w-ops", type: "ops-funnel", span: 4, views: ["all", "content"], source: { kind: "studio" }, tiles: [], items: [] },
+    /* 第 260 轮：内容视图加「AI 热点」卡（热点事件热榜，只读 hot 源；热度口径对齐 AIHOT，见 hot_events.js）。 */
+    { id: "w-aihot", type: "heat", span: 4, views: ["content"], source: { kind: "hot" }, items: [] },
     { id: "w-watchlist", type: "watchlist", span: 4, views: ["all", "invest"], source: { kind: "manual" }, items: [] },
     { id: "w-stock-track", type: "track", span: 4, views: ["all", "invest"], trackId: "track-stock", source: { kind: "manual" }, items: [] },
     { id: "w-learn", type: "learn", span: 8, views: ["all", "invest", "content", "learn"], source: { kind: "manual" }, items: [] },
@@ -596,11 +599,38 @@ function isLegacySeed(c) {
   return true;
 }
 
-/** 读取给界面用的驾驶舱：缺文件/空舱 → seed；旧版默认种子 → 新场景 seed（仅当完全未自定义）。 */
+/** 第 251 轮场景种子（9 卡）的指纹：只有完全没动过它的舱才升级到第 260 轮新种子（多了 AI 热点卡 w-aihot）。 */
+const SCENE_SEED_251 = {
+  viewOrders: {
+    all: "w-track,w-decide,w-watchlist,w-ops,w-stock-track,w-learn,w-sources",
+    invest: "w-watchlist,w-stock-track,w-sources,w-learn",
+    content: "w-ops,w-decide,w-metric,w-learn,w-sources",
+    track: "w-track,w-decide,w-timeline,w-sources",
+    learn: "w-learn,w-track,w-sources",
+  },
+  widgetIds: "w-decide,w-track,w-metric,w-ops,w-watchlist,w-stock-track,w-learn,w-sources,w-timeline",
+};
+
+/** 第 260 轮：识别「第 251 轮默认场景种子」—— 视图顺序 / 卡片 id 列表 / 航道 id 全与当轮默认一致才算未自定义。 */
+function isSceneSeed251(c) {
+  if (!c || typeof c !== "object") return false;
+  const views = Array.isArray(c.views) ? c.views : [];
+  const widgets = Array.isArray(c.widgets) ? c.widgets : [];
+  const tracks = Array.isArray(c.tracks) ? c.tracks : [];
+  if (views.map((v) => v.id).join(",") !== "all,invest,content,track,learn") return false;
+  for (const v of views) {
+    if (!Array.isArray(v.order) || v.order.join(",") !== (SCENE_SEED_251.viewOrders[v.id] || "")) return false;
+  }
+  if (widgets.map((w) => w.id).join(",") !== SCENE_SEED_251.widgetIds) return false;
+  if (tracks.map((t) => t.id).join(",") !== "track-ai-embodied,track-stock") return false;
+  return true;
+}
+
+/** 读取给界面用的驾驶舱：缺文件/空舱 → seed；旧版默认种子 / 第 251 轮场景种子 → 新 seed（仅当完全未自定义）。 */
 function loadOrSeed(dataRoot) {
   const c = loadCockpit(dataRoot);
   const empty = !c.views.length && !c.widgets.length;
-  const upgraded = !empty && isLegacySeed(c);
+  const upgraded = !empty && (isLegacySeed(c) || isSceneSeed251(c));
   if (empty || upgraded) return { cockpit: defaultSeed(), seeded: empty, upgraded };
   return { cockpit: c, seeded: false, upgraded: false };
 }
@@ -624,6 +654,7 @@ module.exports = {
   loadCockpit,
   loadOrSeed,
   isLegacySeed,
+  isSceneSeed251,
   saveCockpit,
   upsertWidget,
   removeWidget,

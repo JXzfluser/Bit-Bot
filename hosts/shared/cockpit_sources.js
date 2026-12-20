@@ -15,11 +15,16 @@
  *
  * 内置：
  *   studio   公众号内容流水线只读快照（草稿箱待发 / 本周已发 / 阅读样本 / 近 7 天漏斗 / 等你拍板）
+ *   hot      热点事件热榜只读快照（第 260 轮：读 <dataRoot>/wechat-mp/hot/events.json，
+ *            热度口径对齐 AIHOT：48h 窗口 / 24h 半衰期 / 独立来源各算一次，见 hot_events.js）
  *   manual   手动记录：不采集（客户端自己读 widget.items / tiles）
  *   registry 不是采集源：数据源健康卡按 collectAll 的读数自己渲染
  */
 
-const SOURCE_KINDS = ["manual", "studio"];
+const fs = require("fs");
+const path = require("path");
+
+const SOURCE_KINDS = ["manual", "studio", "hot"];
 const STATES = ["ok", "warn", "fail"];
 
 const registry = new Map();
@@ -128,6 +133,59 @@ function collectStudio(dataRoot) {
 
 registerSource("studio", { collect: collectStudio });
 
+/** 热点源文件：<dataRoot>/wechat-mp/hot/events.json（数组，或 { events: [] }）。 */
+function hotFilePath(dataRoot) {
+  return path.join(String(dataRoot), "wechat-mp", "hot", "events.json");
+}
+
+/**
+ * hot 源（第 260 轮）：热点事件热榜只读快照。
+ * 读 <dataRoot>/wechat-mp/hot/events.json → hot_events.rankHot（48h 窗口 / 24h 半衰期 / 独立来源各算一次）。
+ * 没有文件或窗口内没有成形事件 → ok:true + state:"warn" + 一句人话（界面诚实空态，不拿失败冒充）；
+ * 文件读坏 / 解析失败 → ok:false + state:"fail"。
+ */
+function collectHot(dataRoot) {
+  const updatedAt = new Date().toISOString();
+  if (!dataRoot) return failResult("hot", updatedAt, "dataRoot 缺失");
+  const { rankHot } = require("./hot_events");
+  let parsed = null;
+  try {
+    const file = hotFilePath(dataRoot);
+    if (fs.existsSync(file)) parsed = JSON.parse(fs.readFileSync(file, "utf8"));
+  } catch (err) {
+    return failResult("hot", updatedAt, err);
+  }
+  const list = Array.isArray(parsed) ? parsed : (parsed && Array.isArray(parsed.events) ? parsed.events : []);
+  const ranked = rankHot(list, Date.now(), { limit: 20 });
+  if (!ranked.entries.length) {
+    return {
+      kind: "hot",
+      ok: true,
+      state: "warn",
+      updatedAt,
+      error: list.length
+        ? "热点窗口里还没有成形的事件（同一件事至少 2 个独立来源报道）"
+        : "还没有热点数据；接入一个热点源后，这里会按热度列出",
+      data: { rule: ranked.rule, at: ranked.at, entries: [], counts: { events: list.length, qualified: 0 } },
+    };
+  }
+  return {
+    kind: "hot",
+    ok: true,
+    state: "ok",
+    updatedAt,
+    error: null,
+    data: {
+      rule: ranked.rule,
+      at: ranked.at,
+      entries: ranked.entries,
+      counts: { events: list.length, qualified: ranked.entries.length },
+    },
+  };
+}
+
+registerSource("hot", { collect: collectHot });
+
 /**
  * 采集全部（或指定）数据源：永不抛异常；每个源都返回统一形状。
  * kinds 省略 = 已注册的全部采集源（manual / registry 不在采集表里）。
@@ -165,5 +223,7 @@ module.exports = {
   getSource,
   listSources,
   collectStudio,
+  collectHot,
+  hotFilePath,
   collectAll,
 };

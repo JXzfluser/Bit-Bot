@@ -9828,3 +9828,55 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 4. 模型工具侧（ffi）暴露 retro / plan persist，前提是先拆薄共享模块、不增大 giant file。
 5. 原 backlog 保留：未 push 提交、GitHub Releases 更新包、隧道保活、unsigned 安装包签名公证、对话一句话建单。
 
+
+## 第 260 轮（2026-12-20）：工作台·内容板块融合 AIHOT —— 热点事件热榜纯模块 + hot 数据源 + AI 热点卡
+
+**三行结论**
+- 上一轮完成情况：第 259 轮复盘回流闭环已提交 `d9a93331`（`prove_wechat_pipeline` 121/0、`prove_wx_insight` 22/0、棘轮绿）；其后一轮 vm 环境阻塞只写了环境侧报告，仓库无改动。
+- 当前最大阻塞：运行中的安装版仍为旧包、无调试口，真机复验做不了；`data/desktop/cockpit.json` 仍是 250 版 4 卡旧种子，本轮靠 `isLegacySeed || isSceneSeed251` 在用户下次打开时自动升级。
+- 本轮目标：按用户指令把 <https://github.com/KKKKhazix/AIHOT> 的「事件热度 + 热点信号」口径落进工作台·内容板块——热榜纯模块 `hot_events.js` + 驾驶舱 `hot` 数据源 + 内容视图 `w-aihot`（heat 卡）+ 三语文案 + 融合方案文档。
+
+### 一、盘点（改前）
+
+| 项 | 现状 | 处理 |
+| --- | --- | --- |
+| AI 热点源（B4） | `docs/product/ai-blogger-loop.md` 写明「AI 领域热点没有接进选题」；驾驶舱源注册表只有 `manual` / `studio` 两类 | 本轮只补「热榜计算 + hot 源 + 卡片」，采集适配 / 进选题池 / 摘要卡排 261–263 |
+| 既有 heat 卡 | 驾驶舱已有 `heat` 卡类型（渲染 事件/热度/信号 三列），但只能手工填 `items`，不能接实时源 | `renderHeat` 改吃 `ctx.model`，手动卡无 model 时行为不变；新增 `HOT_TYPES` 让 `hot` 源喂给 heat 卡 |
+| 内容视图种子 | 默认 9 卡，内容视图 5 卡（`w-ops/w-decide/w-metric/w-learn/w-sources`） | 加第 10 卡 `w-aihot`（heat / hot 源 / 只进 content / 宽 4），排序在 `w-metric` 之后；补 `isSceneSeed251` 识别旧种子升级、不覆盖用户自定义 |
+| 门禁 | 无热点模块断言 | 新建 `scripts/prove_hot_events.js`（H-01～H-12）并登记 `gate.js`；`prove_cockpit.js` 同步计数与 8 个新键 |
+
+### 二、评审（产品经理视角）
+
+候选：① **热点事件热榜纯模块 + hot 数据源 + 内容视图 AI 热点卡**（用户价值高：直接回应「工作台·内容板块融合 AIHOT」，补 B4 断点第一步；证据强：AIHOT 源码 `packages/backend/src/events/hot.ts` 口径明确 + `ai-blogger-loop.md` B4；实现成本低：纯函数 + 源注册 + 一张既有类型卡，不碰大文件；风险低：零依赖、不联网、不默认绑第三方服务、用户自定义舱不覆盖；可验证性高：临时 dataRoot 夹具 + 纯函数断言）。② 热点采集适配（261 轮，需要先定采集源与合规边界）。③ 事件→选题（262 轮，依赖 ① 的数据源）。④ 日报摘要卡（263 轮，依赖 ①）。选 ①。
+
+**验收标准**：`hot_events.js` 零 require、纯函数；`heatAt` 24h 半衰期（1 → 0.5 → 0.25）、48h 外与未来不计、同源只算最新一条；入榜需 ≥ 2 独立来源且 ≥ 1 编辑来源；趋势 `new/up/down/flat` 与徽章 `surge/new/rising` 按 AIHOT 口径；`rankHot` 热度降序、并列看最近时间、排名连续、limit 只截条目不截 candidates；`hot` 源四态诚实（缺文件 / 空 / 坏 JSON / 有数据），文案无路径；默认种子 10 卡、内容视图含 `w-aihot` 且不挤进总览；251 场景种子升级出 `w-aihot`、用户改过的不覆盖；三语 8 键齐、en 无中文；`prove_hot_events` 全绿并进 `gate.js`，`prove_cockpit` 与棘轮、UI 校验通过，不增大 `runtime_server.js`/`app_main.js`/`host_ffi.js`，不新增同步 IPC。
+
+### 三、施工
+
+- `hosts/shared/hot_events.js`（新）：`HEAT_WINDOW_HOURS=48 / HALF_LIFE_HOURS=24 / MIN_PARTICIPANTS=2 / MIN_EDITORIAL=1 / TREND_LOOKBACK_HOURS=6 / HOT_RULE_VERSION="heat-v1-48h-halflife24h"`；导出 `toMs / normalizeEvent / activeSources / heatAt / heatIndex / trendOf / badgesOf / rankHot`。`activeSources` 同源取最新一条、同刻 `editorial` 优先；`trendOf` 与 `badgesOf` 只用 48h 窗口内参与者；`rankHot` 条目含 `rank/id/title/url/heat(×10 一位小数)/heat_raw/trend/trend_pct/badges/participants/editorial/source_names/first_at/latest_at`。
+- `hosts/shared/cockpit_sources.js`：`SOURCE_KINDS` 加 `hot`（不新增外部 kinds，避免挂空壳）；新增 `collectHot(dataRoot)` 读 `<dataRoot>/wechat-mp/hot/events.json`（数组或 `{events:[]}`）→ `rankHot(limit 20)`；四态返回见 `docs/product/aihot-fusion.md` §2.2；导出 `collectHot`、`hotFilePath`。
+- `hosts/shared/cockpit_store.js`：`WIDGET_SOURCE_KINDS` 加 `hot`；`defaultSeed` 10 卡（`w-aihot` 插在 `w-metric` 后）；`COCKPIT_TEMPLATES.hot` 的 heat 卡接 `source:"hot"`，`applyTemplate` 认 studio/hot；新增 `SCENE_SEED_251` 指纹 + `isSceneSeed251`（五视图 order、9 卡 id、2 条 track 全等旧种子才算），`loadOrSeed` 升级条件改为 `isLegacySeed(c) || isSceneSeed251(c)`，导出 `isSceneSeed251`。
+- `hosts/desktop/features/cockpit.js`：`HOT_TYPES=["heat"]`、`HOT_TREND_KEYS`、`SOURCE_KEYS.hot="wbSrcHot"`、`srcKind` 认 `hot`；`hotModel(w)` 读 hot 快照前 6 条；`renderHeat(w, body, ctx)` 吃 `ctx.model`；卡片渲染 `hotCapable` 分支：有 model 用 hotModel，否则 `!e.ok → cp-empty-line cp-src-err`，再否则 `cp-empty-line` 显示 `e.error || T("wbHotEmpty")`；脚注与 `detailRows` 加 hot 分支。未改 CSS（复用 `.cp-heat-row`/`.cp-empty-line`/`.cp-src-err`）。
+- `hosts/desktop/i18n_dict.js`：三语新增 8 键 `wbSrcHot / wbHotEmpty / wbHotHeat / wbHotSources / wbHotTrendNew / wbHotTrendUp / wbHotTrendDown / wbHotTrendFlat`。
+- `scripts/prove_cockpit.js`：C-06/C-08/C-12/C-20 计数 9→10（base 10→11）；C-17 加两条（`w-aihot` heat/hot，`WIDGET_SOURCE_KINDS` 与源注册表含 hot）；C-07 `WB_KEYS` 补 8 键。
+- `scripts/prove_hot_events.js`（新，H-01～H-12）+ `scripts/gate.js` 登记 `prove_hot_events`。
+- `docs/product/aihot-fusion.md`（新）：AIHOT 实现拆解表、许可边界（MIT 代码 / 条款仅个人非商业与内部免费 / 商业对外需授权 / 不用其名与 Logo / 不默认绑 `aihot.news`）、本轮落地、`events.json` 输入契约、四态、261–263 切片、红线。
+- 边界：AIHOT 的 PostgreSQL/pg-boss/Fastify/Docker Compose 不内嵌；不新增网络请求；`runtime_server.js`/`app_main.js`/`host_ffi.js` 零改动。
+
+### 四、验证结果
+
+| 检查 | 结果 |
+| --- | --- |
+| `node scripts/prove_hot_events.js` | PASS=69 FAIL=0 |
+| `node scripts/prove_cockpit.js` | PASS=134 FAIL=0 |
+| `node scripts/prove_gate_ratchet.js` | GR1–GR3 OK（283 条 prove_* 全有归属：门禁 91 · 仅 CI 11 · 认账 180 · 豁免 1） |
+| `node harness/skills/botark-design/scripts/verify_ui.js` | PASS 4/4（AH-05 仅既有红 `runtime_server.js 4479>4437`、`app_main.js 25990>25932`，本轮未动） |
+| 纯函数冒烟 | 1h 前 + 2h 前两源 → heat 19.2，trend new，badges ["new"]；单源事件被滤掉 |
+| 真机复验 | 未做（旧安装版 + 无调试口）；以夹具与静态契约门禁替代，已如实记录 |
+
+### 五、未完成 / 下一步
+
+1. 261 轮：热点采集适配（RSS / JSON 列表 → `events.json`，含同事件归并；不自动联网，用户显式触发）。
+2. 262 轮：热榜条目 → 选题池（`planNext` 增 `source:"hot"` 候选带 evidence，幂等不立稿）。
+3. 263 轮：内容视图「今日 AI 热点摘要」确定性摘要卡。
+4. 保留：信号 `wechat_signals` 接进 `planNext`、今天屏复盘卡、安装版真机复验、未 push 提交、GitHub Releases 更新包、隧道保活、对话一句话建单。

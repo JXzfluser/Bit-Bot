@@ -1,0 +1,117 @@
+# 工作台·内容板块 × AIHOT 融合方案
+
+> 2026-12-20（第 260 轮）。
+> 关联：[`ai-blogger-loop.md`](ai-blogger-loop.md)（B4：AI 热点无源）、
+> `hosts/shared/hot_events.js`、`hosts/shared/cockpit_sources.js`、`hosts/shared/cockpit_store.js`、
+> `hosts/desktop/features/cockpit.js`、`scripts/prove_hot_events.js`
+> 参考实现：<https://github.com/KKKKhazix/AIHOT>（MIT 代码，线上 `aihot.news`）
+
+---
+
+## 0. 一句话结论
+
+**借 AIHOT 的「事件热度 + 热点信号」算法，不搬它的引擎。**
+
+AIHOT 是一套需要 Node 24 + Fastify + PostgreSQL + pg-boss + Docker Compose 的服务端系统，桌面端内嵌它既跑不动也不划算；真正对 BitBot 有用的是它已经把「多源报道同一件事 → 按热度排序 → 标趋势/徽章」的口径验证清楚了。本轮把这套口径收成一个零依赖纯模块 `hosts/shared/hot_events.js`，挂成驾驶舱的第三个数据源 `hot`，在「工作台 · 内容」视图里落一张 **AI 热点** 卡（`w-aihot`，`heat` 卡类型），补上 AI 博主闭环里「信号段没有 AI 热点源」的 B4 断点第一步。
+
+---
+
+## 1. AIHOT 的实现拆解（读源码后的结论）
+
+| 段 | AIHOT 怎么做的 | 对 BitBot 的取舍 |
+| --- | --- | --- |
+| 采集 | 六种信源（RSS / 网页列表 / JSON / X / 外部推送 / 公众号），分 T1、T1.5、T2 三级 | **不搬**：桌面端不做爬虫与调度；本轮只定义 `events.json` 输入契约，采集适配放 261 轮 |
+| 预筛 + 双评分 | 0–100 两次独立打分取平均，按分级门槛（T1 ≥ 60 / T1.5 ≥ 65 / T2 ≥ 76）决定是否可当「编辑精选来源」 | **只留字段**：参与者保留 `tier` 与 `kind: "editorial" | "signal"`，门槛判断留给采集侧 |
+| 事件聚簇 | 向量 + 模型判断「同一件事 / 后续 / 两件事」 | **不搬**：聚类发生在采集侧，进 `events.json` 的已经是「一个事件 + 多个参与者」 |
+| 热度与热榜 | `heat-v1-48h-halflife24h`：48 小时窗口、24 小时半衰期、每独立来源只算一次、入榜需 ≥ 2 个独立来源且 ≥ 1 个编辑来源；趋势对比 6 小时前；徽章 `surge / new / rising` | **照搬口径**，落地为 `hot_events.js` 纯函数 |
+| 日报 / 周报 / 月报 | 每天 08:00 规则编排、不调模型；周月报由日报汇编 | 放 263 轮：先在内容视图出一张摘要卡，不新建编排器 |
+
+**许可边界（写死）**：AIHOT 代码 MIT，条款允许个人非商业 / 公益 / 组织内部免费；面向外部商业产品、代理或再分发须书面授权，且不得使用 AIHOT 名字与 Logo。因此 BitBot 的融合方式只能是「口径参考 + 自实现」，**不默认绑定 `aihot.news` 的任何接口或数据**；如用户日后自行接入其开放 API（`/api/v1/agent`，匿名 GET、每 IP 每小时 150 次），属于用户自担合规的采集适配，产品默认不开启。
+
+---
+
+## 2. 本轮（260）落地内容
+
+### 2.1 纯模块 `hosts/shared/hot_events.js`（零 require、不联网、不写盘）
+
+常量：`HEAT_WINDOW_HOURS = 48`、`HALF_LIFE_HOURS = 24`、`MIN_PARTICIPANTS = 2`、`MIN_EDITORIAL = 1`、`TREND_LOOKBACK_HOURS = 6`、`HOT_RULE_VERSION = "heat-v1-48h-halflife24h"`。
+
+| 函数 | 口径 |
+| --- | --- |
+| `normalizeEvent(raw)` | 缺标题返回 `null`；参与者丢缺 `source` / 坏时间项；`publishedAt` 别名可用；`name` 回落 `source` |
+| `activeSources(parts, atMs)` | 48 小时窗口内、每个独立来源只取**最新一条**（重复抓取不多算）；同刻 `editorial` 优先 `signal` |
+| `heatAt(parts, atMs)` | `Σ 0.5 ^ (age_h / 24)`；窗口外与未来时间不计 |
+| `heatIndex(heat)` | `round(heat * 100) / 10`，展示量表 = `heat × 10`（一位小数） |
+| `trendOf(parts, atMs)` | 与 6 小时前各用各的 48 小时窗口比：之前为 0 → `new`；涨 > 10% → `up`；跌 > 10% → `down`；否则 `flat` |
+| `badgesOf(parts, atMs)` | `surge`：近 6 小时 ≥ 3 个来源且占在窗来源过半；`new`：首次报道 < 6 小时；`rising`：非 surge 且涨幅 > 15% |
+| `rankHot(events, atMs, {limit})` | 只留「≥ 2 个独立来源且 ≥ 1 个编辑来源」且窗内有来源的事件；按热度降序、并列看最近报道时间、再按 id；返回 `{rule, at, window_hours, half_life_hours, min_participants, candidates, entries[]}` |
+
+### 2.2 数据源 `hot`（`hosts/shared/cockpit_sources.js`）
+
+- 文件：`<dataRoot>/wechat-mp/hot/events.json`，接受裸数组或 `{ "events": [...] }`。
+- 四态都诚实，错误文案说人话、不回显路径：
+
+| 情况 | 返回 |
+| --- | --- |
+| 没有文件 | `ok:true, state:"warn"` + 「还没有热点数据；接入一个热点源后，这里会按热度列出」 |
+| 空数组 / 窗口里没有成形事件 | `ok:true, state:"warn"` + 「热点窗口里还没有成形的事件（同一件事至少 2 个独立来源报道）」 |
+| 坏 JSON | `ok:false, state:"fail"` |
+| 有成形事件 | `ok:true, state:"ok"` + `entries`（前 20 条）+ `counts:{events, qualified}` |
+
+### 2.3 输入契约（采集侧只需要产出这个）
+
+```json
+{
+  "events": [
+    {
+      "id": "gpt-next-launch",
+      "title": "某模型发布",
+      "url": "https://example.com/story",
+      "participants": [
+        { "source": "量子位", "publishedAt": "2026-12-20T08:00:00Z", "kind": "editorial", "tier": "T1" },
+        { "source": "机器之心", "publishedAt": "2026-12-20T09:10:00Z", "kind": "signal", "tier": "T1_5" }
+      ]
+    }
+  ]
+}
+```
+
+- `id` 可省，缺省回落 `url` 再回落标题；`kind` 缺省按 `editorial`；`tier` 仅留痕不参与本轮计算。
+- 「同一件事」由采集侧完成聚簇后写进同一个 `participants` 数组；BitBot 不猜。
+
+### 2.4 驾驶舱接线
+
+- `cockpit_store.js`：`WIDGET_SOURCE_KINDS` 加 `hot`；默认种子 10 卡，内容视图 `order = w-ops, w-decide, w-metric, w-aihot, w-learn, w-sources`——先看生产指标，再看 AI 热点，再回选题学习与数据源；`w-aihot` 只进 `content` 视图、宽 4；「热点追踪」整舱模板的 `heat` 卡改接 `hot` 源；新增 `isSceneSeed251` 指纹让既有 9 卡场景种子首次读取时升级出 AI 热点卡，**用户动过顺序/卡片的舱不覆盖**。
+- `cockpit.js`：`HOT_TYPES = ["heat"]`；`hotModel(w)` 读 `hot` 快照前 6 条 → 三列（事件 / 热度 / 来源数 · 趋势）；`renderHeat` 吃 `ctx.model`（手动 `heat` 卡无 model 时照旧读 `w.items`）；`hot` 源没读数时走诚实空态（`cp-src-err` / `cp-empty-line`），底部有源脚注，点开详情出标题 / 热度 / 来源 · 趋势 · 链接三行。
+- `i18n_dict.js`：三语 8 键（`wbSrcHot`、`wbHotEmpty`、`wbHotHeat`、`wbHotSources`、`wbHotTrendNew/Up/Down/Flat`），en 无中文，zh-TW 用繁体。
+- 未改 CSS：复用既有 `.cp-heat-row` / `.cp-empty-line` / `.cp-src-err` 等类，`audit_style` 0 违规。
+
+---
+
+## 3. 验证
+
+| 检查 | 结果 |
+| --- | --- |
+| `node scripts/prove_hot_events.js`（新门禁，已登记 `gate.js`） | PASS=69 FAIL=0（H-01～H-12：归一化 / 公式 / 去重 / 门槛 / 展示热度 / 趋势三态 / 徽章三态 / 排序并列 / 四态数据源 / 种子与升级 / 客户端与三语契约 / 纯模块） |
+| `node scripts/prove_cockpit.js`（同步到 10 卡 + 新键） | PASS=134 FAIL=0 |
+| `node scripts/prove_gate_ratchet.js` | GR1–GR3 OK（283 条 prove_* 全有归属） |
+| `node harness/skills/botark-design/scripts/verify_ui.js` | PASS 4/4（AH-05 仅既有红；本轮未动 `runtime_server.js`/`app_main.js`/`host_ffi.js`） |
+
+---
+
+## 4. 后续切片
+
+| 轮次 | 目标 | 产物 | 验收 |
+| --- | --- | --- | --- |
+| 261 | 热点采集适配：把「一个热点源」落到 `events.json` | `hosts/shared/hot_sources.js`（RSS / JSON 列表 → 规范化参与者，含按 URL/标题归并到同一事件）+ IPC/CLI 触发 | 临时夹具可产出 `events.json`；无网络/无数据时诚实空态；不改默认行为（不自动联网） |
+| 262 | 事件 → 选题：热榜条目一键进选题池 | `wechat_insight.planNext` 增 `source:"hot"` 候选（带 `evidence` 指向热榜条目与来源数） | 写回 `topics.json` 幂等；不自动立稿 |
+| 263 | 日报摘要卡：内容视图出「今日 AI 热点摘要」 | `text` 卡或 `heat` 卡 + 确定性摘要句（不调模型） | 有数据才出；无数据不占位 |
+
+---
+
+## 5. 不做什么（红线）
+
+- 不内嵌 AIHOT 的 PostgreSQL / pg-boss / Fastify / Docker Compose，不在桌面端起第二个服务。
+- 不默认请求 `aihot.news` 或任何第三方热点接口；不代用户同意第三方条款。
+- 不改 `runtime_server.js` / `app_main.js` / `host_ffi.js`（本轮零改动），不新增同步 IPC。
+- 不在热榜里做「AI 判断相关度」：进榜只认来源数、编辑来源、时间衰减三个确定性因子。

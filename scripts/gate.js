@@ -68,6 +68,8 @@ const GATES = {
   prove_runtime_parity: "prove_runtime_parity.js",
   prove_llm_router: "prove_llm_router.js",
   prove_cockpit: "prove_cockpit.js",
+  /* 第 260 轮：热点事件热榜纯模块 + hot 数据源 + 内容视图 AI 热点卡（口径对齐 AIHOT）。 */
+  prove_hot_events: "prove_hot_events.js",
   prove_view_coord: "prove_view_coord.js",
   prove_llm_local_sources: "prove_llm_local_sources.js",
   /* 第 227 轮：标准协议出口（127.0.0.1 回环 OpenAI 兼容网关）+ 多账号会话保持；
