@@ -34,6 +34,9 @@ const accounts = require("../hosts/shared/llm_accounts");
 const gateway = require("../hosts/shared/llm_gateway");
 const llmRouter = require("../hosts/shared/llm_router");
 const llmSessionImport = require("../hosts/shared/llm_session_import");
+const llmAnthropicBridge = require("../hosts/shared/llm_anthropic_bridge");
+const llmAgentPresets = require("../hosts/shared/llm_agent_presets");
+const llmResponsesBridge = require("../hosts/shared/llm_responses_bridge");
 const envLocal = require("../hosts/shared/env_local");
 
 const ROOT = path.join(__dirname, "..");
@@ -77,6 +80,15 @@ function startStub(initialMode) {
       if (mode === "empty") {
         res.writeHead(200, { "Content-Type": "application/json" });
         res.end(JSON.stringify({ id: "chatcmpl-empty", object: "chat.completion", model: body && body.model, choices: [] }));
+        return;
+      }
+      if (mode === "tool") {
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({
+          id: "chatcmpl-tool", object: "chat.completion", created: 1, model: body && body.model,
+          choices: [{ index: 0, message: { role: "assistant", content: null, tool_calls: [{ id: "call_1", type: "function", function: { name: "get_weather", arguments: "{\"city\":\"深圳\"}" } }] }, finish_reason: "tool_calls" }],
+          usage: { prompt_tokens: 5, completion_tokens: 3, total_tokens: 8 },
+        }));
         return;
       }
       if (body && body.stream) {
@@ -436,6 +448,109 @@ async function main() {
       check(acct.status === 200, "G-09 限流后其它 key 仍可正常调用");
       await gw.stop();
     }
+
+    /* ---- B4 第 253 轮：Anthropic /v1/messages + 路由别名 + 账号路由降级 ---- */
+    {
+      const dr = root("gw-anthropic");
+      const gw = makeGw(dr);
+      const k = gateway.createKey(dr, { label: "agent-share", rate_limit_per_min: 100 });
+      const st = await gw.start({});
+      const port = st.port;
+      const aauth = { "x-api-key": k.key, "anthropic-version": "2023-06-01" };
+
+      const models = await request(port, { path: "/v1/models", headers: aauth });
+      const ids = ((models.json && models.json.data) || []).map((m) => m.id);
+      check(ids.includes("default") && ids.includes("cheap") && ids.includes("quality"), "G-13 /v1/models 暴露账号路由别名 default/cheap/quality", ids.join(","));
+      const alias = ((models.json && models.json.data) || []).find((m) => m.id === "default");
+      check(alias && alias.owned_by === "bitbot" && alias.routing_profile === "default", "G-13 别名标明 owned_by=bitbot 与 routing_profile");
+
+      const un = await request(port, { method: "POST", path: "/v1/messages", body: { model: "default", messages: [{ role: "user", content: "hi" }] } });
+      check(un.status === 401 && un.json && un.json.type === "error" && un.json.error.type === "authentication_error", "G-13 /v1/messages 未带 key → Anthropic 错误体 401", JSON.stringify(un.json));
+      const bad = await request(port, { method: "POST", path: "/v1/messages", headers: aauth, body: { model: "default", messages: [] } });
+      check(bad.status === 400 && bad.json && bad.json.type === "error" && bad.json.error.type === "invalid_request_error", "G-13 空 messages → Anthropic 400 invalid_request_error", JSON.stringify(bad.json));
+
+      const before = stubA.log.length;
+      const msg = await request(port, {
+        method: "POST", path: "/v1/messages", headers: aauth,
+        body: {
+          model: "default", max_tokens: 64, system: [{ type: "text", text: "be brief" }],
+          messages: [{ role: "user", content: [{ type: "text", text: "你好" }] }],
+        },
+      });
+      check(msg.status === 200 && msg.json && msg.json.type === "message" && msg.json.role === "assistant", "G-13 /v1/messages 非流式返回 Anthropic message", JSON.stringify(msg.json && msg.json.error));
+      check(msg.json.model === "default" && msg.json.content[0].type === "text" && msg.json.content[0].text === "ok-from-deepseek-chat" && msg.json.stop_reason === "end_turn", "G-13 Anthropic 回包模型回显别名/文本/end_turn", JSON.stringify(msg.json));
+      check(msg.json.usage && msg.json.usage.input_tokens === 2 && msg.json.usage.output_tokens === 2, "G-13 usage 映射 input_tokens/output_tokens");
+      check(String(msg.headers["x-bitbot-provider"] || "") === "deepseek" && String(msg.headers["x-bitbot-model"] || "") === "deepseek-chat", "G-13 路由别名 default 走账号池当前账号并标响应头");
+      const up = stubA.log[before];
+      check(up && up.body.messages[0].role === "system" && up.body.messages[0].content === "be brief" && up.body.messages[1].content === "你好" && up.body.max_tokens === 64, "G-13 上游收到转译后的 system/user/max_tokens", JSON.stringify(up && up.body));
+
+      const streamR = await request(port, {
+        method: "POST", path: "/v1/messages", headers: aauth,
+        body: { model: "default", max_tokens: 32, stream: true, messages: [{ role: "user", content: "hi stream" }] },
+      });
+      check(streamR.status === 200 && /text\/event-stream/.test(String(streamR.headers["content-type"] || "")), "G-13 /v1/messages stream 返回 SSE");
+      check(streamR.text.includes("event: message_start") && streamR.text.includes("event: content_block_delta") && streamR.text.includes('"type":"text_delta","text":"流"') && streamR.text.includes("event: message_stop"), "G-13 Anthropic SSE 事件链完整（message_start → text_delta → message_stop）", streamR.text.slice(0, 260));
+      check(streamR.text.includes('"stop_reason":"end_turn"') && !streamR.text.includes("[DONE]"), "G-13 Anthropic 流以 message_delta end_turn 收尾、不混入 OpenAI [DONE]");
+
+      stubA.mode = "tool";
+      const toolR = await request(port, {
+        method: "POST", path: "/v1/messages", headers: aauth,
+        body: {
+          model: "deepseek/deepseek-chat", max_tokens: 64,
+          tools: [{ name: "get_weather", description: "查询天气", input_schema: { type: "object", properties: { city: { type: "string" } } } }],
+          tool_choice: { type: "auto" },
+          messages: [{ role: "user", content: "深圳天气？" }],
+        },
+      });
+      stubA.mode = "ok";
+      const tu = toolR.json && Array.isArray(toolR.json.content) ? toolR.json.content.find((b) => b.type === "tool_use") : null;
+      check(toolR.status === 200 && toolR.json.stop_reason === "tool_use" && tu && tu.name === "get_weather" && tu.input.city === "深圳", "G-13 OpenAI tool_calls 转回 Anthropic tool_use（含 input）", JSON.stringify(toolR.json));
+      const upTool = stubA.log[stubA.log.length - 1];
+      check(upTool && Array.isArray(upTool.body.tools) && upTool.body.tools[0].function.name === "get_weather" && upTool.body.tool_choice === "auto", "G-13 Anthropic tools/tool_choice 转成 OpenAI function 工具");
+
+      const cnt = await request(port, { method: "POST", path: "/v1/messages/count_tokens", headers: aauth, body: { model: "default", messages: [{ role: "user", content: "你好" }] } });
+      check(cnt.status === 200 && cnt.json && cnt.json.input_tokens > 0, "G-13 /v1/messages/count_tokens 回估算 input_tokens");
+      const cntBad = await request(port, { method: "POST", path: "/v1/messages/count_tokens", headers: aauth, body: { model: "default", messages: [] } });
+      check(cntBad.status === 400 && cntBad.json && cntBad.json.type === "error", "G-13 count_tokens 空 messages → Anthropic 400");
+
+      const auditText = fs.existsSync(gateway.auditPath(dr)) ? fs.readFileSync(gateway.auditPath(dr), "utf8") : "";
+      check(auditText.includes('"model":"default"') && !auditText.includes(k.key) && !auditText.includes("深圳天气"), "G-13 /v1/messages 走同一审计且不含明文 key/prompt");
+
+      /* Codex CLI 需要的 Responses API：非流式 / 流式 / 工具调用 */
+      const oauth = { Authorization: "Bearer " + k.key };
+      const beforeR = stubA.log.length;
+      const rresp = await request(port, {
+        method: "POST", path: "/v1/responses", headers: oauth,
+        body: {
+          model: "default", instructions: "be brief",
+          input: [{ type: "message", role: "user", content: [{ type: "input_text", text: "hello codex" }] }],
+          tools: [{ type: "function", name: "exec_command", description: "run", parameters: { type: "object", properties: { cmd: { type: "string" } } } }],
+          tool_choice: "auto", max_output_tokens: 77, stream: false,
+        },
+      });
+      check(rresp.status === 200 && rresp.json && rresp.json.object === "response" && rresp.json.status === "completed", "G-16 /v1/responses 非流式返回 Responses 对象", JSON.stringify(rresp.json && rresp.json.error));
+      const rmsg = rresp.json && Array.isArray(rresp.json.output) ? rresp.json.output.find((o) => o.type === "message") : null;
+      check(rmsg && rmsg.content[0].type === "output_text" && rmsg.content[0].text === "ok-from-deepseek-chat" && rresp.json.usage.input_tokens === 2, "G-16 Responses output_text 与 usage 映射", JSON.stringify(rresp.json));
+      const upR = stubA.log[beforeR];
+      check(upR && upR.body.messages[0].role === "system" && upR.body.messages[0].content === "be brief" && upR.body.messages[1].content === "hello codex" && upR.body.tools[0].function.name === "exec_command" && upR.body.max_tokens === 77, "G-16 Responses instructions/input/tools/max_output_tokens 转成 Chat 请求", JSON.stringify(upR && upR.body));
+
+      const rstream = await request(port, {
+        method: "POST", path: "/v1/responses", headers: oauth,
+        body: { model: "default", input: "hi stream", stream: true },
+      });
+      check(rstream.status === 200 && rstream.text.includes("event: response.created") && rstream.text.includes("event: response.output_text.delta") && rstream.text.includes('"delta":"流"') && rstream.text.includes("event: response.completed"), "G-16 Responses SSE 事件链完整（created → output_text.delta → completed）", rstream.text.slice(0, 260));
+
+      stubA.mode = "tool";
+      const rtool = await request(port, {
+        method: "POST", path: "/v1/responses", headers: oauth,
+        body: { model: "deepseek/deepseek-chat", input: "run ls", tools: [{ type: "function", name: "exec_command", parameters: { type: "object", properties: {} } }] },
+      });
+      stubA.mode = "ok";
+      const fcall = rtool.json && Array.isArray(rtool.json.output) ? rtool.json.output.find((o) => o.type === "function_call") : null;
+      check(rtool.status === 200 && fcall && fcall.call_id === "call_1" && fcall.name === "get_weather" && JSON.parse(fcall.arguments).city === "深圳", "G-16 Chat tool_calls 转回 Responses function_call", JSON.stringify(rtool.json));
+      check((await request(port, { method: "POST", path: "/v1/responses", headers: oauth, body: { input: "hi" } })).status === 400, "G-16 Responses 缺 model 拒绝");
+      await gw.stop();
+    }
   } finally {
     await stubA.close();
     await stubB.close();
@@ -470,7 +585,7 @@ async function main() {
       const n = (dict.match(new RegExp("\\b" + key + ":", "g")) || []).length;
       check(n === 3, "G-10 三语键 " + key + "（3 处）", n);
     });
-    check(/model_center\.css\?v=20261220[b-z]/.test(read("hosts/desktop/index.html")), "G-10 index.html 已 bump model_center.css 版本");
+    check(/model_center\.css\?v=20261228b/.test(read("hosts/desktop/index.html")), "G-10 index.html 已 bump model_center.css 版本");
 
     check(/prove_llm_gateway:\s*"prove_llm_gateway\.js"/.test(read("scripts/gate.js")), "G-10 gate.js 已登记 prove_llm_gateway");
     let tiers = null;
@@ -578,6 +693,102 @@ async function main() {
     } finally {
       for (const k of keys) { if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k]; }
     }
+  }
+
+  /* ================= F. 第 253 轮：协议转译单元 + 本地 Agent 接入预设 ======== */
+  {
+    const conv = llmAnthropicBridge.toOpenAIRequest({
+      model: "default", max_tokens: 64, system: [{ type: "text", text: "be brief" }],
+      stop_sequences: ["END"], temperature: 0.2,
+      tools: [{ name: "get_weather", description: "w", input_schema: { type: "object", properties: { city: { type: "string" } } } }],
+      tool_choice: { type: "tool", name: "get_weather" },
+      messages: [
+        { role: "user", content: "hi" },
+        { role: "assistant", content: [{ type: "text", text: "checking" }, { type: "tool_use", id: "toolu_1", name: "get_weather", input: { city: "深圳" } }] },
+        { role: "user", content: [{ type: "tool_result", tool_use_id: "toolu_1", content: [{ type: "text", text: "sunny" }] }, { type: "text", text: "thanks" }] },
+      ],
+    });
+    check(conv.ok && conv.model === "default", "G-14 toOpenAIRequest 合法请求通过并回显模型");
+    const ms = conv.body && conv.body.messages;
+    check(conv.body.max_tokens === 64 && conv.body.stop[0] === "END" && conv.body.temperature === 0.2, "G-14 max_tokens/stop_sequences/temperature 透传");
+    check(ms && ms[0].role === "system" && ms[0].content === "be brief" && ms[1].role === "user" && ms[1].content === "hi", "G-14 system 块与首条 user 映射");
+    check(ms && ms[2].role === "assistant" && ms[2].tool_calls[0].id === "toolu_1" && ms[2].tool_calls[0].function.name === "get_weather" && JSON.parse(ms[2].tool_calls[0].function.arguments).city === "深圳", "G-14 assistant tool_use → OpenAI tool_calls");
+    check(ms && ms[3].role === "tool" && ms[3].tool_call_id === "toolu_1" && ms[3].content === "sunny" && ms[4].role === "user" && ms[4].content === "thanks", "G-14 user tool_result → role:tool，后随文本仍为 user");
+    check(conv.body.tools[0].type === "function" && conv.body.tools[0].function.parameters.properties.city.type === "string" && conv.body.tool_choice.function.name === "get_weather", "G-14 tools/input_schema/tool_choice 映射");
+    check(!llmAnthropicBridge.toOpenAIRequest({ model: "", messages: [{ role: "user", content: "x" }] }).ok && !llmAnthropicBridge.toOpenAIRequest({ model: "default", messages: [] }).ok, "G-14 缺 model / 空 messages 拒绝");
+
+    const msg = llmAnthropicBridge.toAnthropicResponse({ id: "chatcmpl-abc", choices: [{ message: { role: "assistant", content: "你好" }, finish_reason: "stop" }], usage: { prompt_tokens: 5, completion_tokens: 3 } }, "default");
+    check(msg.type === "message" && msg.role === "assistant" && msg.model === "default" && msg.id === "msg_abc" && msg.content[0].text === "你好" && msg.stop_reason === "end_turn" && msg.usage.input_tokens === 5 && msg.usage.output_tokens === 3, "G-14 toAnthropicResponse 文本/usage/stop_reason 映射", JSON.stringify(msg));
+    const toolMsg = llmAnthropicBridge.toAnthropicResponse({ id: "x", choices: [{ message: { role: "assistant", content: null, tool_calls: [{ id: "call_1", type: "function", function: { name: "get_weather", arguments: "{\"city\":\"深圳\"}" } }] }, finish_reason: "tool_calls" }] }, "default");
+    check(toolMsg.stop_reason === "tool_use" && toolMsg.content[0].type === "tool_use" && toolMsg.content[0].id === "call_1" && toolMsg.content[0].input.city === "深圳", "G-14 toAnthropicResponse tool_calls → tool_use 块");
+
+    const enc = llmAnthropicBridge.createStreamEncoder("default");
+    let ev = enc.start();
+    ev += enc.onChunk({ choices: [{ delta: { content: "你" } }] });
+    ev += enc.onChunk({ choices: [{ delta: { content: "好" } }] });
+    ev += enc.onChunk({ choices: [{ delta: {}, finish_reason: "stop" }], usage: { completion_tokens: 2 } });
+    ev += enc.finish("stop", { completion_tokens: 2 });
+    check(ev.includes("event: message_start") && ev.includes('"type":"text_delta","text":"你"') && ev.includes('"type":"text_delta","text":"好"') && ev.includes("event: content_block_stop") && ev.includes('"stop_reason":"end_turn"') && ev.includes("event: message_stop"), "G-14 流式编码器输出完整 Anthropic 事件链");
+    const tenc = llmAnthropicBridge.createStreamEncoder("default");
+    let tev = tenc.start();
+    tev += tenc.onChunk({ choices: [{ delta: { tool_calls: [{ index: 0, id: "call_1", function: { name: "get_weather", arguments: "{\"city\"" } }] } }] });
+    tev += tenc.onChunk({ choices: [{ delta: { tool_calls: [{ index: 0, function: { arguments: ":\"深圳\"}" } }] } }] });
+    tev += tenc.finish("tool_calls", { completion_tokens: 4 });
+    check(tev.includes('"type":"tool_use"') && tev.includes('"type":"input_json_delta"') && tev.includes('city') && tev.includes('深圳') && tev.includes('"stop_reason":"tool_use"'), "G-14 流式编码器支持 tool_calls → input_json_delta");
+
+    const rc = llmResponsesBridge.toChatRequest({
+      model: "default", instructions: "sys", stream: true, max_output_tokens: 99, tool_choice: "auto",
+      tools: [{ type: "function", name: "exec_command", description: "run", parameters: { type: "object", properties: { cmd: { type: "string" } } } }],
+      input: [
+        { type: "message", role: "developer", content: [{ type: "input_text", text: "dev" }] },
+        { type: "message", role: "user", content: [{ type: "input_text", text: "hi" }] },
+        { type: "function_call", call_id: "c1", name: "exec_command", arguments: "{\"cmd\":\"ls\"}" },
+        { type: "function_call_output", call_id: "c1", output: "out" },
+      ],
+    });
+    check(rc.ok && rc.body.stream === true && rc.body.max_tokens === 99 && rc.body.tools[0].function.name === "exec_command" && rc.body.tool_choice === "auto", "G-16 toChatRequest 解析 Responses 基础字段与工具");
+    check(rc.body.messages[0].role === "system" && rc.body.messages[0].content === "sys" && rc.body.messages[1].role === "system" && rc.body.messages[2].content === "hi", "G-16 instructions 与 developer 消息映射 system/user");
+    check(rc.body.messages[3].role === "assistant" && rc.body.messages[3].tool_calls[0].id === "c1" && rc.body.messages[4].role === "tool" && rc.body.messages[4].content === "out", "G-16 function_call / function_call_output 映射 tool_calls / role:tool");
+    check(!llmResponsesBridge.toChatRequest({ model: "", input: "x" }).ok && !llmResponsesBridge.toChatRequest({ model: "default", input: [] }).ok, "G-16 缺 model / 空 input 拒绝");
+    const rres = llmResponsesBridge.toResponse({ id: "chatcmpl-zz", choices: [{ message: { role: "assistant", content: "OK" }, finish_reason: "stop" }], usage: { prompt_tokens: 4, completion_tokens: 2 } }, "default");
+    check(rres.object === "response" && rres.status === "completed" && rres.model === "default" && rres.output[0].type === "message" && rres.output[0].content[0].text === "OK" && rres.usage.input_tokens === 4, "G-16 toResponse 文本与 usage 映射");
+    const re = llmResponsesBridge.createStreamEncoder("default");
+    let rev = re.start();
+    rev += re.onChunk({ choices: [{ delta: { content: "O" } }] });
+    rev += re.onChunk({ choices: [{ delta: { content: "K" }, finish_reason: "stop" }], usage: { completion_tokens: 2 } });
+    rev += re.finish("stop", { completion_tokens: 2 });
+    check(rev.includes("event: response.created") && rev.includes('"delta":"O"') && rev.includes("event: response.output_item.done") && rev.includes("event: response.completed") && rev.includes('"text":"OK"'), "G-16 Responses 流式编码器事件链完整");
+
+    const pv = llmAgentPresets.buildPresets({ baseUrl: "http://127.0.0.1:1234/v1", model: "default" });
+    check(pv.ok && pv.presets.length === 4 && pv.presets.map((x) => x.id).join(",") === "claude,codex,pi,opencode", "G-15 buildPresets 生成四个主流 Agent 接入片段");
+    check(pv.key_included === false && !pv.presets.some((x) => /bbgw_[0-9a-f]{48}/.test(x.snippet)) && pv.presets.every((x) => x.snippet.includes("<GATEWAY_KEY>")), "G-15 未传 key 时只放占位符，不伪造密钥");
+    const c = pv.presets.find((x) => x.id === "claude"), cx = pv.presets.find((x) => x.id === "codex"), pi = pv.presets.find((x) => x.id === "pi"), oc = pv.presets.find((x) => x.id === "opencode");
+    check(c.protocol === "anthropic" && c.setup.includes('ANTHROPIC_BASE_URL="http://127.0.0.1:1234"') && c.setup.includes('ANTHROPIC_MODEL="default"') && c.setup.includes("CLAUDE_CODE_DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT=1"), "G-15 Claude Code 片段走 Anthropic origin + default 别名并关闭未知模型窗口拦截");
+    check(cx.endpoint === "http://127.0.0.1:1234/v1/responses" && cx.setup.includes("BITBOT_GATEWAY_KEY") && cx.command.includes("--skip-git-repo-check") && cx.command.includes('base_url="http://127.0.0.1:1234/v1"') && cx.command.includes('wire_api="responses"') && !cx.command.includes("bbgw_"), "G-15 Codex 片段用 responses 协议与临时 -c 覆盖 provider，不改全局配置");
+    const piCfg = JSON.parse(pi.config), ocCfg = JSON.parse(oc.config);
+    check(piCfg.providers.bitbot.baseUrl === "http://127.0.0.1:1234/v1" && piCfg.providers.bitbot.api === "openai-completions" && piCfg.providers.bitbot.apiKey === "$BITBOT_GATEWAY_KEY" && pi.command.includes("--provider bitbot --model default"), "G-15 Pi 片段给 providers.bitbot 且从环境读 key");
+    check(ocCfg.provider.bitbot.options.baseURL === "http://127.0.0.1:1234/v1" && ocCfg.provider.bitbot.options.apiKey === "{env:BITBOT_GATEWAY_KEY}" && ocCfg.provider.bitbot.models.default && oc.command.includes("-m bitbot/default"), "G-15 OpenCode 片段用 openai-compatible provider + 别名模型");
+    const pvk = llmAgentPresets.buildPresets({ baseUrl: "http://127.0.0.1:1234/v1", model: "default", key: "bbgw_testkey123" });
+    check(pvk.key_included === true && pvk.presets[0].setup.includes("bbgw_testkey123") && pvk.presets.every((x) => !x.config || !x.config.includes("bbgw_testkey123")), "G-15 传入新 key 只进 shell 环境变量，不进配置文件 JSON");
+    check(llmAgentPresets.buildPresets({ baseUrl: "not-a-url" }).ok === false, "G-15 非 http(s) baseUrl 拒绝");
+
+    const ipc = read("hosts/desktop/ipc/llm_gateway.js");
+    check(ipc.includes('action.op === "agentPresets"') && ipc.includes("llmAgentPresets.buildPresets") && ipc.includes("gateway_not_running"), "G-15 IPC 新增 agentPresets 动作（未运行如实拒绝）");
+    const mc = read("hosts/desktop/features/model_center.js");
+    ["loadAgentPresets", "paintAgentShare", "copyAgentSnippet", "agentPresets", "mcAgentShareTitle", "mcGwAgentCopy"].forEach((n) => {
+      check(mc.includes(n), "G-15 模型中心包含 " + n);
+    });
+    const css = read("hosts/desktop/features/model_center.css");
+    check(mc.includes("clipboardWriteRich") && mc.includes("execCommand") && mc.includes("copyAgentSnippet"), "G-15 复制片段优先走主进程剪贴板桥并有降级反馈");
+    check(css.includes(".mc-gw-agent") && css.includes(".mc-gw-agent-snippet"), "G-15 CSS 含本地 Agent 接入段");
+    const cssNoC = css.replace(/\/\*[\s\S]*?\*\//g, "");
+    check((cssNoC.match(/#[0-9a-fA-F]{3,8}\b/g) || []).length === 0 && !/!important/.test(cssNoC), "G-15 CSS 仅 token、无 !important");
+    check(/features\/index\.js\?v=20261228b/.test(read("hosts/desktop/index.html")) && /model_center\.css\?v=20261228b/.test(read("hosts/desktop/index.html")), "G-15 index.html 版本已 bump（model_center.css / features/index.js）");
+    const dict = read("hosts/desktop/i18n_dict.js");
+    ["mcAgentShareTitle", "mcAgentShareSub", "mcAgentShareNotRunning", "mcAgentShareNoKey", "mcAgentShareAlias", "mcAgentProtoAnthropic", "mcAgentProtoOpenAI", "mcGwAgentCopy", "mcGwAgentCopied", "mcGwAgentCopiedShort", "mcGwAgentCopyFail", "mcAgentShareNote"].forEach((k) => {
+      const n = (dict.match(new RegExp("\\b" + k + ":", "g")) || []).length;
+      check(n === 3, "G-15 三语键 " + k + "（3 处）", n);
+    });
   }
 
   console.log("\nprove_llm_gateway: " + pass + " pass, " + fail + " fail");

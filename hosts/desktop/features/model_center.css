@@ -1088,3 +1088,52 @@
   line-height: 18px;
   color: var(--ark-ink-2);
 }
+
+/* 第 253 轮：本地 Agent 共享接入片段（Claude Code / Codex / Pi / OpenCode） */
+.mc-gw-agent-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mc-gw-agent {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--ark-hairline);
+  border-radius: 14px;
+  background: var(--ark-surface);
+  box-shadow: var(--ark-shadow-card);
+}
+
+.mc-gw-agent-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.mc-gw-agent-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ark-ink);
+  margin-right: auto;
+}
+
+.mc-gw-agent-snippet {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--ark-hairline);
+  background: var(--ark-bg-2);
+  color: var(--ark-ink-2);
+  font-family: var(--ark-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 11px;
+  line-height: 17px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-x: auto;
+  max-height: 220px;
+  overflow-y: auto;
+}

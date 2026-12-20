@@ -9,7 +9,7 @@
  * 所以这条通道跟 llmLocalSources 一样归桌面壳，不桥到远程运行时（服务端不持有本机凭据）。
  *
  * 通道：
- *   bitbot:llm:gateway   无 action → 网关状态；action {op:"start"|"stop"|"createKey"|"revokeKey"}
+ *   bitbot:llm:gateway   无 action → 网关状态；action {op:"start"|"stop"|"createKey"|"revokeKey"|"agentPresets"}
  *   bitbot:llm:accounts  无 action → 账号会话清单；action {op:"refresh"|"reset", id}
  * 所有回包只含密钥尾 4 位；新建 key 的明文只在 createKey 那一次回包里出现。
  */
@@ -17,6 +17,7 @@
 const llmGateway = require("../../shared/llm_gateway");
 const llmAccounts = require("../../shared/llm_accounts");
 const llmLocalSources = require("../../shared/llm_local_sources");
+const llmAgentPresets = require("../../shared/llm_agent_presets");
 
 let gateway = null;
 let gatewayRoot = "";
@@ -83,6 +84,16 @@ function register(ctx) {
       if (action.op === "revokeKey") {
         const r = llmGateway.revokeKey(ctx.dataRoot, action.id);
         return Object.assign({}, r, { status: gw.status() });
+      }
+      if (action.op === "agentPresets") {
+        const st = gw.status();
+        if (!st.running || !st.url) return { ok: false, error: "gateway_not_running", error_code: "gateway_not_running", status: st };
+        const built = llmAgentPresets.buildPresets({
+          baseUrl: st.url,
+          model: action.model || "default",
+          key: action.key || "",
+        });
+        return Object.assign({}, built, { status: st, aliases: ["default", "cheap", "quality"] });
       }
       return { ok: false, error: "unknown_action", error_code: "unknown_action" };
     } catch (err) {

@@ -9407,3 +9407,52 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 2. 安装版公网手机端发消息闭环；GitHub Releases 首版前置（Apple 签名/公证凭据与 dmg）。
 3. 隧道保活/配置模板；搜索 key 配置引导；本地名册与账号设备合并；桌面降级拉取；手机页增强；Cloudflare 面板规则；原 backlog。
 4. 本轮 commit 未 push；安装包仍为 unsigned。
+
+
+## 第 253 轮（2026-12-20）：模型账号路由完善 + 本机主流 Coding Agent 共享账号池
+
+- 上一轮完成：第 252 轮 owner 侧设备吊销端到端 + 新手引导四步三语对齐驾驶舱/账号/多端已提交（`fd6eaeea`，未 push），打包安装并 CDP 走查通过。
+- 当前最大阻塞：网关只支持 OpenAI Chat Completions，`/v1/models` 不暴露路由别名，也没有 Claude Code / Codex CLI / Pi / OpenCode 的一键接入方式，本机 Agent 无法共用 BitBot 的账号池与路由。
+- 本轮目标：补齐 Anthropic Messages / OpenAI Responses 协议出口与 `default/cheap/quality` 路由别名，模型中心提供四个本机 Coding Agent 的接入片段（不写全局配置、不泄露旧 key），并用真实 CLI + 安装版真机验收。
+
+### 一、盘点与需求评审
+
+候选需求按用户价值 / 证据强度 / 实现成本 / 风险 / 可验证性排序：
+1. **三个标准协议出口 + 路由别名（P0，本轮做）**：账号池与自动冷却/切换已有，但仅 OpenAI Chat 一种协议；本机 Claude Code（Anthropic）与 Codex CLI（Responses）无法接入，`/v1/models` 也看不到 `default/cheap/quality`。
+2. **本机 Coding Agent 一键接入片段（P0，本轮做）**：模型中心直接给出四引擎环境变量/配置片段与复制按钮，避免用户手写 provider 配置；不读旧 key、不改用户全局登录态。
+3. **网关跨端/局域网开放（P2，延后）**：涉及 TLS 与新的鉴权面，安全风险高，暂不放开；继续只监听 `127.0.0.1`。
+
+验收标准：三协议（非流式/流式/工具/错误体/审计）门禁通过；`/v1/models` 含三个别名；四个真实 CLI 经网关到 stub 上游能输出 `OK`；安装版模型中心四张卡片可渲染、复制成功、无明文 key 入配置/日志。
+
+### 二、本轮做了什么
+
+1. 新增 `hosts/shared/llm_anthropic_bridge.js`：Anthropic Messages ⇄ OpenAI Chat 转译（system、文本/图片、`tool_use`/`tool_result`、tools、stop_sequences、max_tokens、usage、stop_reason）与有状态 SSE 编码器；`approxInputTokens` 供 `count_tokens`。
+2. 新增 `hosts/shared/llm_responses_bridge.js`：Responses API ⇄ Chat Completions 转译（instructions/input、function_call/output、flat tools、max_output_tokens、tool_choice）与流式事件编码；跳过 namespace 工具/reasoning 不伪造。
+3. 新增 `hosts/shared/llm_agent_presets.js`：纯函数生成 Claude Code / Codex CLI / Pi / OpenCode 片段；不传 key 只放 `<GATEWAY_KEY>` 占位；Codex 命令含 `--skip-git-repo-check` 以适配任意目录。
+4. `hosts/shared/llm_gateway.js`：新增 `POST /v1/messages`、`/v1/messages/count_tokens`、`/v1/responses`；`GET /v1/models` 追加 `default/cheap/quality`（`owned_by:"bitbot"`、`routing_profile`）；三协议共用账号计划、冷却切换、限流与审计；`completeChat`/`pipeStream` 按 format 输出。
+5. `hosts/desktop/ipc/llm_gateway.js`：新增 `agentPresets` 动作，网关未运行如实返回 `gateway_not_running`；不落盘 key。
+6. `hosts/desktop/features/model_center.js/.css`：新增「共享给本机 Coding Agent」四卡 + 复制按钮 + 别名/占位提示；复制优先走主进程已有剪贴板桥 `clipboardWriteRich`（修安装版 `navigator.clipboard` 被拒问题），再降级 `execCommand`；全 token 样式。
+7. `hosts/desktop/i18n_dict.js`：新增 12 键 × 三语，并修正网关/Agent 共享说明（三协议端点、Codex 走 `/v1/responses`、「启动本机网关」按钮名一致）。
+8. `docs/design/model-account-routing-agent-share.md`：架构、协议契约、安全边界、四引擎接入与验收记录。
+9. 门禁：`scripts/prove_llm_gateway.js` 扩到 235 pass / 0 fail（G-13/G-14/G-15/G-16）；`scripts/prove_space_sync_ui.js` 同步资源版本；`scripts/prove_runtime_parity.js` 把 `clipboardWriteRich` 归入桌面壳白名单；`hosts/desktop/index.html` 资源版本升 `20261228b`。
+10. 打包安装：`BITBOT_PACK_TARGET=dir bash scripts/pack-desktop.sh` EXIT 0，覆盖安装 `~/Applications/Bit Bot.app`。
+
+### 三、验证结果
+
+| 检查 | 结果 |
+| --- | --- |
+| `prove_llm_gateway` | **235 pass, 0 fail**（含 Anthropic/Responses 非流式、流式、工具、错误体、别名、审计、presets） |
+| `prove_view_coord` / `prove_space_sync_ui` | 98/0 / 91/0 |
+| `prove_runtime_parity` / `prove_desktop_pack_includes` | 15/0 / 4/4 |
+| `prove_copy_contract` / `check_harness` | 16/0 / 128/0 |
+| `audit_style` / `verify_ui` | `model_center.css` 0 违规 / PASS 4/4（⚠ AH-05 既有基线红：`runtime_server.js 4479 > 4437`、`app_main.js 25990 > 25932`，本轮未触碰） |
+| 真实 CLI（隔离 HOME 后经网关 → stub 上游） | Claude Code `ok=true code=0 out="OK"` ≈1s；Codex CLI `ok=true code=0 out="OK"` ≈10s；Pi `ok=true code=0 out="OK"` ≈0.4s；OpenCode `ok=true code=0 out="OK"` ≈2s；stub 收到 6 次 `/v1/chat/completions`，审计 6 条 `true:default` |
+| 安装版 CDP（9334） | 模型中心 → 启动本机网关（`运行中`，回环地址）；共享区四卡 `claude,codex,pi,opencode`；别名行 `default / cheap / quality`；说明行正确写 Claude `/v1/messages`、Codex `/v1/responses`、Pi/OpenCode `/v1/chat/completions`；点「复制接入片段」→ 状态「已复制接入片段」、按钮「已复制」、系统剪贴板拿到 240 字节占位片段；截图 `artifacts/agent-share-walk/253-agent-share.png`、`253-gateway-overview.png` |
+| 安装版最终状态 | 正常无调试端口重启；`127.0.0.1:18765/health` → `listening:true, turn_api:true, device_count:4` |
+
+### 四、未完成项 / 下一步
+
+1. 路由档案可视化编辑：模型中心给 `default / cheap / quality` 配置候选池顺序。
+2. 网关出口目前仅回环；跨端共享账号池需另立 TLS + 鉴权方案，不默认放开。
+3. 本轮 commit 未 push；安装包仍为 unsigned。
+4. 既有待办：工作台视图复制/重排、手机端只读工作台、GitHub Releases 首版签名/公证、隧道保活/搜索 key 引导。

@@ -433,6 +433,7 @@
   let GA = null;
   let gwBusy = false;
   let gwNewKey = null;
+  let GP = null;
 
   function buildGateway() {
     const root = el("section", "mc-card mc-gateway");
@@ -460,7 +461,114 @@
       if (want !== renderSeq) return;
       GW = { ok: false, error: String((e && e.message) || e), keys: [] };
     }
+    if (GW.ok && GW.running) await loadAgentPresets(want);
+    else GP = null;
+    if (want !== renderSeq) return;
     paintGateway();
+  }
+
+  /* 第 253 轮：把账号池/路由别名拼成 Claude Code / Codex / Pi / OpenCode 的接入片段。
+     只在网关运行时取；key 明文只来自本次新建（gwNewKey），不落盘、不读旧 key。 */
+  async function loadAgentPresets(seq) {
+    const want = seq === undefined ? renderSeq : seq;
+    if (!window.bitbot || typeof window.bitbot.llmGateway !== "function") {
+      GP = { ok: false, error: "host_too_old", presets: [] };
+      return;
+    }
+    try {
+      const r = await window.bitbot.llmGateway({ action: { op: "agentPresets", model: "default", key: gwNewKey && gwNewKey.key ? gwNewKey.key : "" } });
+      if (want !== renderSeq) return;
+      GP = r && r.ok ? r : { ok: false, error: (r && (r.error || r.error_code)) || "", presets: [] };
+    } catch (e) {
+      if (want !== renderSeq) return;
+      GP = { ok: false, error: String((e && e.message) || e), presets: [] };
+    }
+  }
+
+  function copyAgentSnippet(text, button) {
+    const val = String(text || "");
+    const done = function (ok) {
+      if (C && typeof C.status === "function") {
+        C.status("gateway", T(ok ? "mcGwAgentCopied" : "mcGwAgentCopyFail"), ok ? "ok" : "err");
+      }
+      if (button && ok) {
+        const old = button.textContent;
+        button.textContent = T("mcGwAgentCopiedShort");
+        setTimeout(function () { try { button.textContent = old; } catch (_) { /* ignore */ } }, 1400);
+      }
+    };
+    const legacy = function () {
+      try {
+        const ta = document.createElement("textarea");
+        ta.value = val;
+        ta.setAttribute("readonly", "");
+        ta.style.position = "fixed";
+        ta.style.left = "-9999px";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand("copy");
+        ta.remove();
+        return !!ok;
+      } catch (_) {
+        return false;
+      }
+    };
+    /* Electron 自定义协议下渲染端 navigator.clipboard 会拒绝写入；优先走主进程已暴露的剪贴板桥，失败再降级。 */
+    try {
+      if (window.bitbot && typeof window.bitbot.clipboardWriteRich === "function") {
+        window.bitbot.clipboardWriteRich({ text: val }).then(function (r) {
+          if (r && r.ok) done(true);
+          else done(legacy());
+        }, function () { done(legacy()); });
+        return;
+      }
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+        navigator.clipboard.writeText(val).then(function () { done(true); }, function () { done(legacy()); });
+        return;
+      }
+    } catch (_) { /* fall through */ }
+    done(legacy());
+  }
+
+  function paintAgentShare(body) {
+    const head = el("div", "mc-gw-subhead");
+    head.appendChild(el("div", "mc-gw-subtitle", T("mcAgentShareTitle")));
+    body.appendChild(head);
+    body.appendChild(el("div", "mc-gw-note", T("mcAgentShareSub")));
+    if (!GP) {
+      body.appendChild(el("div", "mc-empty", T("mcAgentShareNotRunning")));
+      return;
+    }
+    if (!GP.ok) {
+      body.appendChild(el("div", "mc-empty", T("mcGwOpFail", { e: String(GP.error || "") })));
+      return;
+    }
+    if (!GP.key_included) body.appendChild(el("div", "mc-gw-note", T("mcAgentShareNoKey")));
+    if (Array.isArray(GP.aliases) && GP.aliases.length) {
+      body.appendChild(el("div", "mc-gw-note", T("mcAgentShareAlias", { list: GP.aliases.join(" / ") })));
+    }
+    const list = el("div", "mc-gw-agent-list");
+    for (const pr of (Array.isArray(GP.presets) ? GP.presets : [])) {
+      const row = el("div", "mc-gw-agent");
+      row.dataset.agentId = pr.id || "";
+      row.dataset.protocol = pr.protocol || "";
+      const top = el("div", "mc-gw-agent-head");
+      top.appendChild(el("span", "mc-gw-agent-name", T(LA_NAME[pr.id] || "laNameClaude")));
+      top.appendChild(pill(pr.protocol === "anthropic" ? T("mcAgentProtoAnthropic") : T("mcAgentProtoOpenAI"), pr.protocol === "anthropic" ? "info" : "muted"));
+      const copy = btn(T("mcGwAgentCopy"), "mc-btn mc-btn-quiet mc-gw-agent-copy", function () {
+        copyAgentSnippet(pr.snippet, copy);
+      });
+      copy.disabled = gwBusy;
+      top.appendChild(copy);
+      row.appendChild(top);
+      const pre = el("pre", "mc-gw-agent-snippet");
+      pre.textContent = String(pr.snippet || "");
+      row.appendChild(pre);
+      list.appendChild(row);
+    }
+    body.appendChild(list);
+    body.appendChild(el("div", "mc-gw-note", T("mcAgentShareNote")));
   }
 
   async function loadAccounts(refresh) {
@@ -622,7 +730,7 @@
       box.appendChild(input);
       const done = btn(T("mcGwKeyOnceDone"), "mc-btn mc-btn-quiet mc-gw-act", function () {
         gwNewKey = null;
-        paintGateway();
+        loadAgentPresets(renderSeq).then(paintGateway);
       });
       done.disabled = gwBusy;
       box.appendChild(done);
@@ -635,7 +743,7 @@
       gwCall({ action: { op: "createKey", label: T("mcGwDefaultKeyLabel") } }, "mcGwKeyCreated", "mcGwOpFail").then(function (r) {
         if (r && r.key) {
           gwNewKey = { id: r.id, key: r.key, label: r.label || "" };
-          paintGateway();
+          loadAgentPresets(renderSeq).then(paintGateway);
         }
       });
     });
@@ -666,6 +774,7 @@
       body.appendChild(list);
     }
     body.appendChild(el("div", "mc-gw-note", T("mcGwAcctNote")));
+    paintAgentShare(body);
   }
 
   /* ===== 第 228 轮：个人实验模式 · 会话凭据导入（默认关闭，风险自担） =====

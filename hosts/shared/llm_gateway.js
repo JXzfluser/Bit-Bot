@@ -32,6 +32,8 @@ const http = require("http");
 const https = require("https");
 const llmAccounts = require("./llm_accounts");
 const llmRouter = require("./llm_router");
+const llmAnthropicBridge = require("./llm_anthropic_bridge");
+const llmResponsesBridge = require("./llm_responses_bridge");
 
 const LOOPBACK_HOST = "127.0.0.1";
 const GATEWAY_VERSION = 1;
@@ -603,6 +605,7 @@ function createGateway(opts) {
     const providers = Array.isArray(catalog.providers) ? catalog.providers : [];
     const data = [];
     const seen = new Set();
+    const createdAt = Math.floor((stats.started_at || now()) / 1000);
     for (const p of providers) {
       if (!providerUsable(p)) continue;
       const acct = accountsDoc.accounts[String(p.id).toLowerCase()];
@@ -614,12 +617,27 @@ function createGateway(opts) {
         data.push({
           id,
           object: "model",
-          created: Math.floor((stats.started_at || now()) / 1000),
+          created: createdAt,
           owned_by: String(p.id),
           provider_id: String(p.id),
           model: m,
         });
       }
+    }
+    /* 路由别名：把账号池的优先规则链也作为可选项暴露给本地 Agent；
+       只有真能派发出候选时才出现，不展示空链。 */
+    for (const profile of llmRouter.PROFILE_IDS) {
+      if (seen.has(profile)) continue;
+      const plan = planCandidates(catalog, profile, accountsDoc, now());
+      if (!plan.candidates.length) continue;
+      seen.add(profile);
+      data.push({
+        id: profile,
+        object: "model",
+        created: createdAt,
+        owned_by: "bitbot",
+        routing_profile: profile,
+      });
     }
     touchKey(keyRecord.id, now());
     writeAudit(Object.assign(auditBase(keyRecord, "*", false), {
@@ -627,6 +645,13 @@ function createGateway(opts) {
       ms: now() - t0, error_code: "",
     }));
     sendJson(res, 200, { object: "list", data });
+  }
+
+  function sendFormatErr(res, format, status, code, message, type, extraHeaders) {
+    if (format === "anthropic") {
+      return sendJson(res, status, llmAnthropicBridge.errorBody(llmAnthropicBridge.anthropicErrorType(status), sanitizeText(message || code)), extraHeaders);
+    }
+    return sendErr(res, status, code, message, type, extraHeaders);
   }
 
   async function handleChat(req, res, keyRecord, t0) {
@@ -674,7 +699,89 @@ function createGateway(opts) {
         return;
       }
     }
+    await completeChat(body, keyRecord, t0, res, { format: "openai", requested, t });
+  }
 
+  async function handleAnthropicMessages(req, res, keyRecord, t0) {
+    const t = now();
+    stats.requests += 1;
+    touchKey(keyRecord.id, t);
+    let body = null;
+    try {
+      const raw = await readBody(req, MAX_BODY_BYTES);
+      body = JSON.parse(raw);
+    } catch (e) {
+      stats.failed += 1;
+      const tooBig = e && e.code === "body_too_large";
+      const code = tooBig ? "body_too_large" : "invalid_json";
+      const msg = tooBig ? "request body too large" : "request body must be valid JSON";
+      writeAudit(Object.assign(auditBase(keyRecord, "", false), { provider_id: "", upstream_model: "", account_id: "", ok: false, status: tooBig ? 413 : 400, ms: now() - t0, error_code: code }));
+      sendFormatErr(res, "anthropic", tooBig ? 413 : 400, code, msg);
+      return;
+    }
+    const conv = llmAnthropicBridge.toOpenAIRequest(body);
+    if (!conv.ok) {
+      stats.failed += 1;
+      const stream = Boolean(body && body.stream === true);
+      writeAudit(Object.assign(auditBase(keyRecord, body && body.model, stream), { provider_id: "", upstream_model: "", account_id: "", ok: false, status: 400, ms: now() - t0, error_code: conv.error_code }));
+      sendFormatErr(res, "anthropic", 400, conv.error_code, conv.error_message);
+      return;
+    }
+    await completeChat(conv.body, keyRecord, t0, res, { format: "anthropic", requested: conv.model, originalBody: body, t });
+  }
+
+  async function handleResponses(req, res, keyRecord, t0) {
+    const t = now();
+    stats.requests += 1;
+    touchKey(keyRecord.id, t);
+    let body = null;
+    try {
+      body = JSON.parse(await readBody(req, MAX_BODY_BYTES));
+    } catch (e) {
+      stats.failed += 1;
+      const tooBig = e && e.code === "body_too_large";
+      const code = tooBig ? "body_too_large" : "invalid_json";
+      const msg = tooBig ? "request body too large" : "request body must be valid JSON";
+      writeAudit(Object.assign(auditBase(keyRecord, "", false), { provider_id: "", upstream_model: "", account_id: "", ok: false, status: tooBig ? 413 : 400, ms: now() - t0, error_code: code }));
+      sendErr(res, tooBig ? 413 : 400, code, msg);
+      return;
+    }
+    const conv = llmResponsesBridge.toChatRequest(body);
+    if (!conv.ok) {
+      stats.failed += 1;
+      const stream = Boolean(body && body.stream === true);
+      writeAudit(Object.assign(auditBase(keyRecord, body && body.model, stream), { provider_id: "", upstream_model: "", account_id: "", ok: false, status: 400, ms: now() - t0, error_code: conv.error_code }));
+      sendErr(res, 400, conv.error_code, conv.error_message, "invalid_request_error");
+      return;
+    }
+    await completeChat(conv.body, keyRecord, t0, res, { format: "responses", requested: conv.model, originalBody: body, t });
+  }
+
+  async function handleAnthropicCountTokens(req, res, keyRecord, t0) {
+    let body = null;
+    try {
+      body = JSON.parse(await readBody(req, MAX_BODY_BYTES));
+    } catch (_) {
+      return sendFormatErr(res, "anthropic", 400, "invalid_json", "request body must be valid JSON");
+    }
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return sendFormatErr(res, "anthropic", 400, "invalid_request", "request body must be a JSON object");
+    }
+    if (!Array.isArray(body.messages) || !body.messages.length) {
+      return sendFormatErr(res, "anthropic", 400, "messages_required", "messages must be a non-empty array");
+    }
+    touchKey(keyRecord.id, now());
+    const model = String(body.model || "").trim();
+    writeAudit(Object.assign(auditBase(keyRecord, model || "*", false), { provider_id: "*", upstream_model: "", account_id: "", ok: true, status: 200, ms: now() - t0, error_code: "" }));
+    sendJson(res, 200, { input_tokens: llmAnthropicBridge.approxInputTokens(body) });
+  }
+
+  async function completeChat(body, keyRecord, t0, res, opts) {
+    const o = opts || {};
+    const format = o.format === "anthropic" ? "anthropic" : o.format === "responses" ? "responses" : "openai";
+    const requested = String(o.requested || body.model || "").trim();
+    const stream = body.stream === true;
+    const t = o.t !== undefined ? Number(o.t) : now();
     const catalog = catalogSafe();
     const accountsDoc = accountDocOf(catalog, true);
     const plan = planCandidates(catalog, requested, accountsDoc, t);
@@ -702,7 +809,7 @@ function createGateway(opts) {
         message = "no configured key/account can serve " + requested;
       }
       writeAudit(Object.assign(auditBase(keyRecord, requested, stream), { provider_id: "", upstream_model: "", account_id: "", ok: false, status, ms: now() - t0, error_code: code }));
-      sendErr(res, status, code, message, status >= 500 ? "service_unavailable" : "invalid_request_error", extra);
+      sendFormatErr(res, format, status, code, message, status >= 500 ? "service_unavailable" : "invalid_request_error", extra);
       return;
     }
 
@@ -728,7 +835,7 @@ function createGateway(opts) {
           if (isRetryableStatus(up.status)) continue;
           break;
         }
-        await pipeStream(res, up, cand, requested, keyRecord, t0);
+        await pipeStream(res, up, cand, requested, keyRecord, t0, { format, body });
         return;
       }
 
@@ -761,14 +868,21 @@ function createGateway(opts) {
         lastErr = { status: 502, code: "upstream_empty_response", message: "upstream returned no choices" };
         continue;
       }
-      json.model = requested;
       llmAccounts.recordSuccess(dataRoot, cand.account_id, { now: now() });
       stats.ok += 1;
       writeAudit(Object.assign(auditBase(keyRecord, requested, false), {
         provider_id: cand.provider_id, upstream_model: cand.model, account_id: cand.account_id,
         ok: true, status: 200, ms: now() - t0, error_code: "",
       }));
-      sendJson(res, 200, json, { "X-BitBot-Provider": cand.provider_id, "X-BitBot-Model": cand.model });
+      const headers = { "X-BitBot-Provider": cand.provider_id, "X-BitBot-Model": cand.model };
+      if (format === "anthropic") {
+        sendJson(res, 200, llmAnthropicBridge.toAnthropicResponse(json, requested), headers);
+      } else if (format === "responses") {
+        sendJson(res, 200, llmResponsesBridge.toResponse(json, requested), headers);
+      } else {
+        json.model = requested;
+        sendJson(res, 200, json, headers);
+      }
       return;
     }
 
@@ -779,11 +893,14 @@ function createGateway(opts) {
     writeAudit(Object.assign(auditBase(keyRecord, requested, stream), {
       provider_id: "", upstream_model: "", account_id: "", ok: false, status, ms: now() - t0, error_code: code,
     }));
-    sendErr(res, status, code, message, status >= 500 ? "upstream_error" : "invalid_request_error");
+    sendFormatErr(res, format, status, code, message, status >= 500 ? "upstream_error" : "invalid_request_error");
   }
 
-  function pipeStream(res, up, cand, requested, keyRecord, t0) {
+  function pipeStream(res, up, cand, requested, keyRecord, t0, opts) {
     return new Promise((resolve) => {
+      const format = opts && opts.format === "anthropic" ? "anthropic" : opts && opts.format === "responses" ? "responses" : "openai";
+      const encoder = format === "anthropic" ? llmAnthropicBridge.createStreamEncoder(requested) : format === "responses" ? llmResponsesBridge.createStreamEncoder(requested) : null;
+      let streamUsage = {};
       let headersSent = false;
       let buffer = "";
       let done = false;
@@ -803,6 +920,10 @@ function createGateway(opts) {
           "X-BitBot-Provider": cand.provider_id,
           "X-BitBot-Model": cand.model,
         });
+        if (encoder) {
+          const hello = encoder.start();
+          if (hello && !res.writableEnded) res.write(hello);
+        }
       };
       const writeLine = (line) => {
         if (!res.writableEnded) res.write(line + "\n");
@@ -812,8 +933,10 @@ function createGateway(opts) {
         if (!p) return;
         if (p === "[DONE]") {
           if (!headersSent) start();
-          writeLine("data: [DONE]");
-          writeLine("");
+          if (!encoder) {
+            writeLine("data: [DONE]");
+            writeLine("");
+          }
           sawDone = true;
           return;
         }
@@ -826,6 +949,11 @@ function createGateway(opts) {
         if (!headersSent) start();
         if (j && j.error) {
           failedCode = String(j.error.code || j.error.type || "upstream_stream_error");
+          if (encoder) {
+            const badText = encoder.error(format === "anthropic" ? "api_error" : "server_error", sanitizeText(j.error.message || "upstream stream error"));
+            if (badText && !res.writableEnded) res.write(badText);
+            return;
+          }
           writeLine("data: " + JSON.stringify({
             error: { message: sanitizeText(j.error.message || "upstream stream error"), type: "upstream_error", code: failedCode },
           }));
@@ -833,13 +961,19 @@ function createGateway(opts) {
           return;
         }
         if (j && typeof j === "object") {
-          j.model = requested;
+          if (encoder && j.usage && typeof j.usage === "object") streamUsage = j.usage;
           const ch = Array.isArray(j.choices) ? j.choices[0] : null;
           if (ch) {
             if (ch.finish_reason) finishReason = String(ch.finish_reason);
             const d = ch.delta;
             if (d && typeof d.content === "string") contentChars += d.content.length;
           }
+          if (encoder) {
+            const outText = encoder.onChunk(j);
+            if (outText && !res.writableEnded) res.write(outText);
+            return;
+          }
+          j.model = requested;
         }
         writeLine("data: " + JSON.stringify(j));
         writeLine("");
@@ -862,6 +996,12 @@ function createGateway(opts) {
         if (done) return;
         done = true;
         if (!headersSent) start();
+        if (encoder && !res.writableEnded) {
+          const tail = failedCode && contentChars === 0
+            ? encoder.error(format === "anthropic" ? "api_error" : "server_error", sanitizeText(failedCode))
+            : encoder.finish(finishReason, streamUsage);
+          if (tail) res.write(tail);
+        }
         if (!res.writableEnded) res.end();
         const ms = now() - t0;
         if (clientClosed) {
@@ -938,14 +1078,16 @@ function createGateway(opts) {
       if (!url.pathname.startsWith("/v1/")) {
         return sendErr(res, 404, "not_found", "route not found");
       }
+      const anthropicPath = url.pathname === "/v1/messages" || url.pathname === "/v1/messages/count_tokens";
+      const fail = (status, code, message, type, extra) => sendFormatErr(res, anthropicPath ? "anthropic" : "openai", status, code, message, type, extra);
       const cfg = loadConfig(dataRoot);
       const keyRecord = verifyKey(cfg, bearerOf(req));
       if (!keyRecord) {
-        return sendErr(res, 401, "invalid_api_key", "missing or invalid gateway key", "authentication_error");
+        return fail(401, "invalid_api_key", "missing or invalid gateway key", "authentication_error");
       }
       const rl = rateAllow(keyRecord, now());
       if (!rl.ok) {
-        return sendErr(res, 429, "rate_limit_exceeded", "too many requests for this gateway key", "rate_limit_error", { "Retry-After": String(rl.retry_after_s) });
+        return fail(429, "rate_limit_exceeded", "too many requests for this gateway key", "rate_limit_error", { "Retry-After": String(rl.retry_after_s) });
       }
       if (req.method === "GET" && url.pathname === "/v1/models") {
         return handleModels(res, keyRecord, t0);
@@ -953,7 +1095,16 @@ function createGateway(opts) {
       if (req.method === "POST" && url.pathname === "/v1/chat/completions") {
         return await handleChat(req, res, keyRecord, t0);
       }
-      return sendErr(res, 404, "not_found", "route not found");
+      if (req.method === "POST" && url.pathname === "/v1/messages") {
+        return await handleAnthropicMessages(req, res, keyRecord, t0);
+      }
+      if (req.method === "POST" && url.pathname === "/v1/messages/count_tokens") {
+        return await handleAnthropicCountTokens(req, res, keyRecord, t0);
+      }
+      if (req.method === "POST" && url.pathname === "/v1/responses") {
+        return await handleResponses(req, res, keyRecord, t0);
+      }
+      return fail(404, "not_found", "route not found", "invalid_request_error");
     } catch (err) {
       if (!res.headersSent) {
         sendErr(res, 500, "gateway_error", sanitizeText((err && err.message) || err), "server_error");
