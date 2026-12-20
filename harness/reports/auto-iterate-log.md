@@ -10099,3 +10099,54 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 1. 265 候选：本地模型清单同步（Ollama 新拉模型 → linked 后检测差异 → 一键「同步模型」更新 provider models）；「重新检测能力」（清 `model_caps.json` 对应项）；陈旧 `my-local`（llama3.2 不存在）清理提示。
 2. 用户侧：模型中心 → 接入 → 本机来源：「Ollama 本机模型」行现在显示「可用模型 1 个」+「不支持工具调用（gemma2:2b）：对话里自动降级为纯聊天，工具类任务请换模型」；切到该模型即纯聊天可用。
 3. 保留：AIHOT 264 切片顺延（摘要句带「已在选题池 k 条」）、信号 `wechat_signals` 接进 `planNext`、安装版真机复验、未 push 提交、GitHub Releases 更新包、隧道保活。
+
+## 2026-12-20 第 265 轮：本地模型清单同步（stale 检测 + 一键同步模型）
+
+**三行结论**
+- 上一轮完成情况：第 264 轮已提交 `904fd571`（无工具本地模型降级链 + 能力可见，`prove_local_tool_fallback` 62/0、`gate --all` 95/95 绿，未 push）。
+- 当前最大阻塞：接入时记下的 `models` 清单是静态的——Ollama 新拉模型不自动进模型池，旧模型被删后仍留在池里（点进去 model not found）；264 只接通了对话链路，没补清单同步。
+- 本轮目标：`diffModels` 纯函数出 stale 差异 → probeLocal 挂 `stale/stale_added/stale_removed` → IPC `op:"sync"` 一键刷新 provider models 并写回 `local_links.json`（保留 label/env_key）→ 模型中心本地源行「同步模型」按钮 + 新增/下线计数；新门禁 `prove_local_model_sync` 40/0，真机复验。
+
+### 一、盘点（改前）
+
+| 项 | 现状（一手证据） | 处理 |
+| --- | --- | --- |
+| 本机 Ollama | 0.20.6，`/api/tags` 仅 `gemma2:2b`；`local_links.json` 与 `ollama-local` provider models 同为 `[gemma2:2b]` | 作为真机验收对象 |
+| 清单同步缺口 | 接入后没有任何路径重拉 `/api/tags`；池内条目来自 `provider.models`（`poolEntries` / `llmCatalogModels`），新模型看不到、旧模型还在 | 纯函数 diff + sync 动作 |
+| 陈旧项 | `my-local`（llama3.2 不存在）、`magpie`（3425 未监听、空模型清单）仍在 providers.json | 本轮不做（误报边界：服务临时不可达不能判死），留 266 |
+| 既有资产 | `prove_llm_local_sources` 77/0、`model_center_tabs` 38/0、`local_tool_fallback` 62/0、`gateway` 235/0 绿 | 只增不改语义 |
+
+### 二、评审（产品经理视角）
+
+候选：① **本地模型清单同步**——用户价值高（264「把本地能用的模型对接好」的闭环：新拉即用，旧删即清；池内清单与本机现状一致）；证据强（`poolEntries` 只读 `provider.models`，probeLocal 已能拿 `/api/tags`，缺的是对比与写回）；成本低（1 个纯函数 + probe 标注 + 一个 sync action + UI 按钮）；风险低（只读探测；写走既有 upsert/links 路径，保留 label/env_key，不重置密钥；服务无模型不写）；可验证性高（本地桩四态 + fake ffi 断言 + 真机探）。② 重新检测能力（清 caps 对应项）——价值中，留 266。③ 陈旧 provider 清理提示——误报边界未清，留 266。选 ①。
+
+**验收标准**：diffModels 去重 / 顺序无关 / trim / 空与非数组不抛；probeLocal 仅对 linked 服务出 stale，down / available 不挂；sync 刷新 provider model/models、保留 label 与 env_key、写回 links；再探 stale 消失；无模型 → no_models 不写 provider；三语 4 键 en 无中文；index.html 版本 bump 且版本门禁绿；不增巨型文件、不加同步 IPC。
+
+### 三、施工
+
+- `hosts/shared/llm_local_sources.js`：新增导出 `diffModels(linked, live)`（added / removed / stale，纯函数不写盘）。
+- `hosts/desktop/ipc/llm.js`：probeLocal linked 服务对比接入清单与当前清单挂 `stale/stale_added/stale_removed`；新增 `op:"sync"` action：读既有 provider label（缺 / 坏退回 id）→ `ffi.upsertLlmProvider`（只刷模型清单）→ 写回 `local_links.json` models/model/base_url；`provPath` 提到 action 顶层复用。
+- `hosts/desktop/features/model_center.js`：localRow 元信息追加新增 / 下线计数；linked 且 stale 时出 quiet「同步模型」按钮（复用 `mc-btn mc-btn-quiet mc-local-act`，未改 CSS）；`mutateLocal` 成功态分支补 sync 文案。
+- `hosts/desktop/i18n_dict.js`：三语 `mcLocalSync / mcLocalSyncAdded / mcLocalSyncRemoved / mcLocalSyncOk`。
+- `hosts/desktop/index.html`：`features/index.js?v=20261230d → 20261230e`；同步 prove_hot_collect HC-12、prove_hot_digest HD-04、prove_llm_gateway G-15、prove_space_sync_ui SU-11、prove_local_tool_fallback LT-04。
+- `scripts/prove_local_model_sync.js`（新，MS-01～MS-05，40 断言）+ `scripts/gate.js` 登记。
+- 文档：`docs/product/local-model-tools-fallback.md` §5 标记 265 done，遗留 266 候选。
+- 边界：不改 `host_ffi.js`（余量 2 行）、`runtime_server.js`、`app_main.js`；不新增 IPC / preload / 同步 IPC；`llm_local_sources.js` 为桌面 ipc-only，不进 pack-box 清单；`data/` 未跟踪。
+
+### 四、验证结果
+
+| 检查 | 结果 |
+| --- | --- |
+| `prove_local_model_sync` | **pass=40 fail=0**（MS-01～MS-05） |
+| 真机探测（Ollama 0.20.6 + gemma2:2b，临时脚本） | `state:"linked"`、`models:["gemma2:2b"]`、`stale:false`、`stale_added:[]`、`stale_removed:[]`、`no_tools:["gemma2:2b"]` |
+| 相关回归 | prove_llm_local_sources 77/0 · prove_local_tool_fallback 62/0 · prove_model_center_tabs 38/0 · prove_llm_gateway 235/0 · prove_hot_collect 64/0 · prove_hot_digest 41/0 · prove_space_sync_ui 91/0 |
+| `node scripts/gate.js --all` | **OK 96/96**（57.7s） |
+| `prove_gate_ratchet` | 288 条 prove_*：门禁 96 · 仅 CI 11 · 认账 180 · 豁免 1，GR1–GR3 OK |
+| `verify_ui.js` | PASS 4/4（audit_style 20 文件 0 违规；AH-05 仅既有红：`runtime_server.js` 4479>4437、`app_main.js` 25990>25932，本轮零改动） |
+| CI-only 既有红 | `prove_failure_codes` T2 缺 `synthesis_turn_failed / synthesis_no_reply`（HEAD 同样，不在 gate --all 名单）；`prove_production_provider` NEEDS_LIVE（需真 key） |
+
+### 五、未完成 / 下一步
+
+1. 266 候选：模型中心「重新检测能力」（清 `model_caps.json` 对应项 + 重探 `/api/show`）；陈旧 provider 清理提示（`my-local` llama3.2 / `magpie` 空清单，注意服务临时不可达不误报）。
+2. AIHOT 顺延：摘要句「已在选题池 k 条 / 未入池 n 条」计数；摘要块「把未入池最热几条加入选题池」。
+3. 保留：信号 `wechat_signals` 接进 `planNext`、安装版真机复验、未 push 提交、GitHub Releases 更新包、隧道保活。

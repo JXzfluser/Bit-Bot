@@ -189,6 +189,14 @@ ipcMain.handle("bitbot:llm:localSources", async (_e, payload) => {
         item.models = models;
         item.model = models[0];
         item.state = item.link ? "linked" : "available";
+        /* 第 265 轮：linked 服务对比「接入时记下的清单」与当前清单，出 stale 差异；
+           服务 down 时上面已 continue，available 时没有 link 记录，都不算 stale。 */
+        if (item.link) {
+          const diff = llmLocalSources.diffModels(item.link.models || [], item.models);
+          item.stale = diff.stale;
+          item.stale_added = diff.added;
+          item.stale_removed = diff.removed;
+        }
       }
       /* 第 264 轮：如实标出哪些本地模型「不支持工具调用」（纯对话）——
          一半来自 wire 撞过 400 后记下的缓存（model_caps.json），Ollama 另用
@@ -213,6 +221,7 @@ ipcMain.handle("bitbot:llm:localSources", async (_e, payload) => {
     const p = payload && typeof payload === "object" ? payload : {};
     const action = p.action || null;
     const links = llmLocalSources.loadLinks(ctx.dataRoot);
+    const provPath = path.join(ctx.dataRoot, "llm", "providers.json");
     if (action && action.op === "link") {
       const id = String(action.source || "").trim().toLowerCase();
       const src = llmLocalSources.sourceById(id);
@@ -244,11 +253,42 @@ ipcMain.handle("bitbot:llm:localSources", async (_e, payload) => {
       llmLocalSources.saveLinks(ctx.dataRoot, links);
       return { ok: true, source: id, provider: prov, sources: await probeLocal() };
     }
+    if (action && action.op === "sync") {
+      const id = String(action.source || "").trim().toLowerCase();
+      const src = llmLocalSources.sourceById(id);
+      if (!src) return { ok: false, error_code: "unknown_source", sources: await probeLocal() };
+      const probed = (await probeLocal()).find((x) => x.id === id) || {};
+      if (!Array.isArray(probed.models) || !probed.models.length) {
+        return { ok: false, error_code: "no_models", sources: await probeLocal() };
+      }
+      /* 只刷新模型清单：保留既有 provider 的 label / env_key，不重置密钥。 */
+      let prevLabel = probed.label || id;
+      try {
+        const prevCat = JSON.parse(fs.readFileSync(provPath, "utf8"));
+        const prev = (prevCat && Array.isArray(prevCat.providers) ? prevCat.providers : [])
+          .find((x) => String((x && x.id) || "").toLowerCase() === src.provider_id);
+        if (prev && prev.label) prevLabel = prev.label;
+      } catch (_) { /* 目录文件缺失/损坏：标签退回 id，不写环境密钥 */ }
+      if (typeof ffi.upsertLlmProvider !== "function") return { ok: false, error_code: "host_too_old", sources: await probeLocal() };
+      const upserted = ffi.upsertLlmProvider({
+        id: src.provider_id, label: prevLabel, base_url: probed.base_url || "",
+        model: probed.model, models: probed.models,
+      });
+      if (!upserted || upserted.ok === false) {
+        return { ok: false, error_code: "upsert_failed", error: (upserted && upserted.error) || "", sources: await probeLocal() };
+      }
+      if (links.links[id]) {
+        links.links[id].models = probed.models;
+        links.links[id].model = probed.model;
+        links.links[id].base_url = probed.base_url || links.links[id].base_url;
+        llmLocalSources.saveLinks(ctx.dataRoot, links);
+      }
+      return { ok: true, source: id, sources: await probeLocal() };
+    }
     if (action && action.op === "unlink") {
       const id = String(action.source || "").trim().toLowerCase();
       const src = llmLocalSources.sourceById(id);
       if (!src) return { ok: false, error_code: "unknown_source", sources: await probeLocal() };
-      const provPath = path.join(ctx.dataRoot, "llm", "providers.json");
       try {
         if (fs.existsSync(provPath)) {
           const cat = JSON.parse(fs.readFileSync(provPath, "utf8"));

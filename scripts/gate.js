@@ -81,6 +81,9 @@ const GATES = {
   /* 第 264 轮：本地模型「不支持工具调用」降级链 —— wire 撞 400 原文 → 记 model_caps.json →
      同跳去掉 tools 重试；Ollama /api/show capabilities → 模型中心标「不支持工具调用」。 */
   prove_local_tool_fallback: "prove_local_tool_fallback.js",
+  /* 第 265 轮：本地模型清单同步 —— probeLocal 对比接入清单与 /api/tags 出 stale；
+     IPC op:"sync" 刷新 provider models + 写回 local_links.json（保留 label/env_key）。 */
+  prove_local_model_sync: "prove_local_model_sync.js",
   /* 第 227 轮：标准协议出口（127.0.0.1 回环 OpenAI 兼容网关）+ 多账号会话保持；
      真回环端到端（stub 上游）+ 账号冷却切换 + 接线静态契约。 */
   prove_llm_gateway: "prove_llm_gateway.js",

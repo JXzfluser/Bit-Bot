@@ -65,7 +65,7 @@
 
 ## 5. 下一步候选（265 评审）
 
-1. **本地模型清单同步**：Ollama 新拉模型（如 `qwen2.5:3b`，有 `tools`）不会自动进 `ollama-local` 的 `models` —— linked 后检测清单变化 → 提示「同步模型（+N）」，一键刷新 provider models。
+1. ~~**本地模型清单同步**~~（265 done）：`llm_local_sources.diffModels` 纯函数对比接入清单与 `/api/tags` 当前清单，probeLocal 挂 `stale / stale_added / stale_removed`；IPC `op:"sync"` 刷新 provider 的 `model/models`（保留 label / env_key）并写回 `local_links.json`；模型中心本地源行出「同步模型」按钮与新增/下线计数。门禁 `prove_local_model_sync` 40/0；真机 Ollama `gemma2:2b` 清单一致 → `stale:false`。
 2. **模型中心「重新检测能力」**：清 `model_caps.json` 对应项 + 重探 `/api/show`；pull 到带工具的新模型时不用手动删文件。
-3. **陈旧自定义 provider 清理提示**：`data/llm/providers.json` 里躺着 `my-local`（`llama3.2`，Ollama 里没有这个模型 → model not found），对这类「base 指向本机服务但模型不在清单里」的行给一句提示 + 一键删除。
+3. **陈旧自定义 provider 清理提示**：`data/llm/providers.json` 里躺着 `my-local`（`llama3.2`，Ollama 里没有这个模型 → model not found），对这类「base 指向本机服务但模型不在清单里」的行给一句提示 + 一键删除。注意误报边界：服务临时不可达不能判死。
 4. AIHOT 后续切片（摘要句带「已在选题池 k 条」）顺延。

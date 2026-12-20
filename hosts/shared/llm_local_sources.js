@@ -207,6 +207,22 @@ function showSupportsTools(json) {
   return caps.includes("tools");
 }
 
+/**
+ * 对比「接入时记下的模型清单」与「本机服务当前清单」，出差异（纯函数、去重、顺序无关）。
+ * added = 当前有、旧清单没有；removed = 旧清单有、当前没有；stale = 任一非空。
+ * 第 265 轮：Ollama 新拉模型 / 旧模型被删后，linked provider 的 models 不会自动变，
+ * 这里只出差异，不写盘；同步动作由 IPC `op:"sync"` 落盘。
+ */
+function diffModels(linked, live) {
+  const l = (Array.isArray(linked) ? linked : []).map((m) => String(m || "").trim()).filter(Boolean);
+  const v = (Array.isArray(live) ? live : []).map((m) => String(m || "").trim()).filter(Boolean);
+  const lSet = new Set(l);
+  const vSet = new Set(v);
+  const added = v.filter((m) => !lSet.has(m));
+  const removed = l.filter((m) => !vSet.has(m));
+  return { added, removed, stale: added.length > 0 || removed.length > 0 };
+}
+
 /* ── 链接记录（data/llm/local_links.json） ──────────────────────────── */
 
 function linksPath(dataRoot) {
@@ -330,6 +346,7 @@ module.exports = {
   serviceProbeUrl,
   parseServiceModels,
   showSupportsTools,
+  diffModels,
   buildProvider,
   linksPath,
   emptyLinks,

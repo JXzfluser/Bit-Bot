@@ -453,7 +453,7 @@
         }
         await loadRouter(seqNow());
         if (C && typeof C.status === "function") {
-          C.status("local", op === "link" ? T("mcLocalLinkedOk", { name: name }) : T("mcLocalUnlinkedOk", { name: name }), "ok");
+          C.status("local", op === "link" ? T("mcLocalLinkedOk", { name: name }) : op === "sync" ? T("mcLocalSyncOk") : T("mcLocalUnlinkedOk", { name: name }), "ok");
         }
       } else {
         LS = { ok: true, sources: (r && r.sources) || (LS && LS.sources) || [] };
@@ -487,6 +487,11 @@
     const metaBits = [];
     if (s.account) metaBits.push(T("mcLocalAccount", { id: s.account }));
     if (Array.isArray(s.models) && s.models.length) metaBits.push(T("mcLocalModels", { n: s.models.length }));
+    /* 第 265 轮：linked 服务模型清单与本机现状有差异时，在元信息里点出新增/下线数量。 */
+    if (s.state === "linked" && s.stale) {
+      if (Array.isArray(s.stale_added) && s.stale_added.length) metaBits.push(T("mcLocalSyncAdded", { n: s.stale_added.length }));
+      if (Array.isArray(s.stale_removed) && s.stale_removed.length) metaBits.push(T("mcLocalSyncRemoved", { n: s.stale_removed.length }));
+    }
     if (metaBits.length) main.appendChild(el("div", "mc-local-meta", metaBits.join(" · ")));
     // 第 264 轮：本地小模型（如 gemma2:2b）只声明 completion —— 如实标出「不支持工具调用」，
     // 对话里会自动降级为纯聊天，不让用户以为是「模型不行」。
@@ -495,6 +500,11 @@
     main.appendChild(el("div", "mc-local-hint", T(LS_HINT[s.id] || "mcLocalTitle")));
     row.appendChild(main);
     if (s.state === "linked") {
+      if (s.stale) {
+        const bSync = btn(T("mcLocalSync"), "mc-btn mc-btn-quiet mc-local-act", function () { mutateLocal("sync", s); });
+        bSync.title = T("mcLocalSync");
+        row.appendChild(bSync);
+      }
       const b = btn(T("mcLocalUnlink"), "mc-btn mc-btn-quiet mc-local-act", function () { mutateLocal("unlink", s); });
       row.appendChild(b);
     } else if (s.state === "available") {
