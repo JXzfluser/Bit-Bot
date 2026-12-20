@@ -2668,6 +2668,14 @@
       "reason": "思考 / 推理热插拔（第 160 轮）：provider 行 thinking 声明 → active.json → env 三层优先级 + payload 形状（enable_thinking / reasoning_effort / reasoning / thinking / payload），纯函数 + 临时 dataRoot；已登记在 scripts/gate.js GATES（第 161 轮门禁减脂：清单补登记）"
     },
     {
+      "file": "prove_llm_sampling.js",
+      "layer": "L1",
+      "blocking": true,
+      "frozen": false,
+      "kind": "契约门",
+      "reason": "模型中心采样参数保存（第 270 轮）：表单校验 → 前端 payload → saveLlmSampling 写 active.json → resolveLlmConfig 回读；覆盖温度钳制、最大 token 取整/落 0、缺字段保留、0 温度不被默认值吞掉、preload/IPC/runtime 接线与三语文案；临时 dataRoot，不碰真用户数据。"
+    },
+    {
       "file": "prove_freefall_computer_use.mjs",
       "layer": "L1",
       "blocking": true,

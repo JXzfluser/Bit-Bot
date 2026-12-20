@@ -10287,3 +10287,26 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 **验证**：`node scripts/gate.js --all` 97/97 OK（58.1s）；`audit_style cockpit.css` PASS 0 违规；`verify_ui` 4/4（⚠ 仅剩既有 AH-05 `runtime_server.js 4479>4437`）；重打包 `BITBOT_PACK_TARGET=dir bash scripts/pack-desktop.sh` EXIT 0，覆盖安装 `~/Applications/Bit Bot.app`（旧包移 `~/.Trash/`）后调试实例 CDP 复核：总览 7 卡、页面标题「工作台」、五页签总览/投资/内容/追踪/经验、`.cp-body` maxWidth 1080 / 左右 39.5px 居中 / `overflowX 0`、内容视图 6 卡含 heat、新建「验收视图」→ 删除弹 300px 抽屉（危险确认文案 + 确认删除按钮、tab 仍在）→ 点确认后 tab 移除、`pageerror 0`；截图 `artifacts/workbench-walk/269-before.png`、`269-after-overview.png`、`269-after-content.png`、`269-after-delconfirm.png`；收尾关闭调试实例并正常重启安装版。
 
 **未完成 / 下一步**：安装包未 push/未发 Releases；`e2e_desktop_shell_v2` 旧壳 `#rail-more-btn` 用例仍待修；工作台卡片级控件（详情抽屉内「加入选题池」等）尚未补真机交互断言；采样卡保存独立 prove 仍是候选。
+
+---
+
+### 第 270 轮：模型中心采样参数保存契约门（补 268 遗留验证缺口）+ 修 0 温度被默认值吞掉
+
+**结论**：268 轮把采样参数折叠卡迁到模型中心后，只做了静态结构与 CDP 复核；本轮补行为级门禁，覆盖「表单校验 → 前端 payload → Host 写 active.json → resolveLlmConfig 回读」。新门在临时 dataRoot 上发现并修复一个真实缺陷：`resolveLlmConfig` 用 `||` 回退默认值，导致 active.json 里合法的 `temperature: 0` 被当作空值吞掉，回读成默认 0.3。
+
+**需求评审**：
+1. **采样保存独立契约门（选定）**：用户价值高——温度/最大 token 必须真落盘并生效；证据强——268 日志明确遗留「采样保存未独立 prove」，新门实测复现 0 温度被吞；成本低；风险低；可验证——临时 dataRoot + 确定性断言。
+2. 修 `e2e_desktop_shell_v2` 旧 `#rail-more-btn` 路径：价值中（测试债），证据中，成本中高，风险中，留待下轮。
+3. 工作台卡片内控件补真机交互断言：价值中，证据中，成本中，风险低，留待下轮。
+
+**验收标准**：采样保存返回 ok 且 active.json 落盘；温度钳到 [0,2]；最大 token 取整/非正数落 0；缺字段保留既有值；`temperature: 0` 能被 resolveLlmConfig 保留；前端拦截非整数最大 token；preload/IPC/runtime 接线与三语文案齐全；新门进入 `gate.js` 与 `gate_tiers.json`。
+
+- `scripts/prove_llm_sampling.js`（新增，21 断言）：SS-01 持久化/回读；SS-02 温度钳制、最大 token 取整/落 0、缺字段保留；SS-03 前端表单边界、payload 归一、响应回填草稿、Enter 保存、摘要默认值；SS-04 preload/IPC/runtime 接线 + 12 条采样文案三语齐全且 en 无中文。
+- `hosts/shared/host_ffi.js`：`resolveLlmConfig` 采样参数回退改为显式 active/provider 选择；active 同 provider 时 `temperature: 0` 不再被 provider 默认 0.3 覆盖；`max_tokens` 0 仍按服务商默认走，不改变既有语义。
+- `hosts/desktop/features/model_center.js`：`samplingProblem` 最大 token 增加 `Number.isInteger(m)` 校验，与「0 或正整数」文案一致；非整数草稿在保存前拦截。
+- `scripts/gate.js`：注册 `prove_llm_sampling`；`scripts/gate_tiers.json`：补 L1 阻塞契约门条目。
+- `hosts/desktop/index.html`：`features/index.js?v=20261220a→b` 刷新前端入口缓存；同步 7 道既有 prove 的入口版本断言。
+
+**验证**：`prove_llm_sampling` PASS=21 FAIL=0；`prove_llm_thinking` 39/0、`prove_model_center_tabs` 66/0、`prove_runtime_parity` 15/0 回归通过；`moon test` 460/460；`verify_ui` 4/4（⚠ 仅剩既有 AH-05 `runtime_server.js 4479>4437`）；提交后 `gate --all` 98/98 OK（55.6s）。重打包 `BITBOT_PACK_TARGET=dir bash scripts/pack-desktop.sh` EXIT 0，覆盖安装 `~/Applications/Bit Bot.app`（旧包移 `~/.Trash/`）后调试实例 CDP 复核：模型中心「采样参数」卡标题/摘要「温度 0.3 · 最大 token 默认」、温度输入 min 0/max 2、最大 token 输入 min 0/max 1000000；最大 token 填 `3.7` 点保存被拦截，提示「最大 token 需要是 0 或正整数」，未写盘；`pageerror 0`；截图 `artifacts/model-center-v2/270-sampling-validation.png`；收尾关闭调试实例并正常重启安装版。
+
+**未完成 / 下一步**：`e2e_desktop_shell_v2` 旧外壳路径仍待修；工作台卡片内「加入选题池」等控件还缺真机交互断言；安装包未 push/未发 Releases。

@@ -1,6 +1,6 @@
 # BitBot 自主迭代 Backlog
 
-更新：2026-12-20（第 269 轮：工作台全面优化 —— 修 `studioModel` 残留损坏分支导致真机整屏 0 卡/pageerror；恢复热点详情行；切视图回顶；删视图二次确认抽屉（danger 300px）；快速委托 IME 防误发；顶栏加卡去实心强调色；失败文案统一人话 `wbSrcFailHint`；`.cp-body` 1080 居中 + grid gap 10 + card hover/focus 环；三语 +3 键；`prove_cockpit` 146/0 + C-21、`prove_hot_events` 69/0、`gate --all` 97/97、重打包安装 + CDP 7 卡复核；未 push）
+更新：2026-12-20（第 270 轮：模型中心采样参数保存契约门 —— 新增 prove_llm_sampling 21/0，覆盖表单校验/payload/active.json 落盘/resolve 回读；修 resolveLlmConfig 用 `||` 导致 temperature:0 被默认 0.3 吞掉的缺陷；前端最大 token 拦截非整数；preload/IPC/runtime 接线与三语校验；moon test 460/460、verify_ui 4/4；未 push）
 旧：2026-12-20（第 266 轮：模型中心 v2 —— 按 Magpie 五页签推翻重写：`models 选用 / providers 供应商 / routing 路由 / gateway 网关 / usage 用量`；整屏重写 `model_center.js`（hero+内联搜索选择器 / 供应商行展开 chips+密钥+实时清单 / 添加供应商三组（本机服务·本机账号·自定义端点）含 264 no_tools 与 265 stale 同步 / 路由三组卡+链↑↓✕+池按钮 / 网关三段平铺 / 用量 hero+账号行）/ `model_center.css` 全量 `#model-modal` 作用域化（清 144 个全局裸 mc-* 类，不再撞移动端弹窗）；三语 +35 键删 3 旧页签键；`prove_model_center_tabs` 重写 66/0、`gate --all` 96/96、`verify_ui` PASS 4/4（AH-05 既有红）；设计见 `docs/design/model-center-v2-five-tabs.md`；未 push）
 旧：2026-12-20（第 265 轮：本地模型清单同步 —— `llm_local_sources.diffModels` 纯函数（added/removed/stale，去重/顺序无关/trim/不抛）+ probeLocal linked 服务挂 `stale/stale_added/stale_removed`（down/available 不挂）+ IPC `op:"sync"` 刷新 provider model/models、保留 label/env_key、写回 `local_links.json`；模型中心本地源行「同步模型」按钮 + 新增/下线计数三语 4 键；`prove_local_model_sync` 40/0、真机 Ollama gemma2:2b 清单一致 `stale:false`、`gate --all` 96/96、棘轮 288；未 push）
 

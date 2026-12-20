@@ -441,7 +441,7 @@
     }
     if (mRaw !== "") {
       const m = Number(mRaw);
-      if (!Number.isFinite(m) || m < 0) return T("mcSamplingBadMax");
+      if (!Number.isFinite(m) || m < 0 || !Number.isInteger(m)) return T("mcSamplingBadMax");
     }
     return "";
   }

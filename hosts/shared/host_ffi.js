@@ -6407,21 +6407,15 @@ function createHostFfi(repoRoot, opts = {}) {
 
     /* 采样参数：Cursor / Continue / Cline 都把 temperature / max_tokens
        做成可配项；默认仍 0.3，避免改坏既有门禁。 */
-    const rawTemp = Number(
-      process.env.BITBOT_LLM_TEMPERATURE ||
-        (activeMatches && active.temperature != null ? active.temperature : "") ||
-        (provider && provider.temperature != null ? provider.temperature : "") ||
-        0.3,
-    );
+    const providerTemp = provider && provider.temperature != null ? provider.temperature : 0.3;
+    const activeTemp = activeMatches && active.temperature != null ? active.temperature : providerTemp;
+    const rawTemp = Number(process.env.BITBOT_LLM_TEMPERATURE || activeTemp);
     const temperature = Number.isFinite(rawTemp)
       ? Math.min(2, Math.max(0, rawTemp))
       : 0.3;
-    const rawMax = Number(
-      process.env.BITBOT_LLM_MAX_TOKENS ||
-        (activeMatches && active.max_tokens != null ? active.max_tokens : "") ||
-        (provider && provider.max_tokens != null ? provider.max_tokens : "") ||
-        0,
-    );
+    const providerMax = provider && provider.max_tokens != null ? provider.max_tokens : 0;
+    const activeMax = activeMatches && active.max_tokens != null ? active.max_tokens : providerMax;
+    const rawMax = Number(process.env.BITBOT_LLM_MAX_TOKENS || activeMax);
     const max_tokens = Number.isFinite(rawMax) && rawMax > 0 ? Math.floor(rawMax) : 0;
 
     /* 思考/推理热插拔（第 160 轮）：provider.thinking → active.thinking（同一
