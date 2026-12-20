@@ -214,6 +214,7 @@ const SHELL_ONLY = {
   llmAccounts: "多账号会话保持读的是桌面本机 .env.local / 本机登录态与冷却记录，服务端不持有这些凭据",
   llmExperimental: "个人实验模式（会话凭据导入）写的是桌面本机 .env.local 与 providers.json，服务端不持有本机会话凭据",
   localAgentsProbe: "本地 Coding Agent（claude/pi/codex/opencode）探测读的是桌面本机可执行文件与版本号，属于桌面工具链；服务端不持有本机 CLI，Phase 0 也不执行任务",
+  llmAgentRoutes: "本机 Coding Agent 的模型选择存桌面本机 data/llm/agent_routes.json，只驱动 127.0.0.1 网关给本机 CLI 的接入片段；服务端不持有本机 Agent 配置",
   "grok.scan": "Grok 迁移读本机桌面数据目录（hosts/desktop/grok_import）",
   "grok.apply": "同上",
   "github.status": "读本机 gh CLI 的登录态（工具链，不是服务状态）",

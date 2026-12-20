@@ -18,6 +18,7 @@ const llmGateway = require("../../shared/llm_gateway");
 const llmAccounts = require("../../shared/llm_accounts");
 const llmLocalSources = require("../../shared/llm_local_sources");
 const llmAgentPresets = require("../../shared/llm_agent_presets");
+const llmAgentRoutes = require("../../shared/llm_agent_routes");
 
 let gateway = null;
 let gatewayRoot = "";
@@ -88,16 +89,53 @@ function register(ctx) {
       if (action.op === "agentPresets") {
         const st = gw.status();
         if (!st.running || !st.url) return { ok: false, error: "gateway_not_running", error_code: "gateway_not_running", status: st };
+        /* 第 258 轮：每个 Agent 用自己在 agent_routes.json 里选的模型（没选过 → default 档）；
+           action.model 仍可整体覆盖（兼容老调用方）。 */
+        const routesDoc = llmAgentRoutes.loadRoutes(ctx.dataRoot);
+        const models = llmAgentRoutes.modelsFor(routesDoc);
+        if (action.model) for (const id of llmAgentRoutes.AGENT_IDS) models[id] = String(action.model);
         const built = llmAgentPresets.buildPresets({
           baseUrl: st.url,
-          model: action.model || "default",
+          model: "default",
+          models: models,
           key: action.key || "",
         });
-        return Object.assign({}, built, { status: st, aliases: ["default", "cheap", "quality"] });
+        if (action.agent) built.presets = (built.presets || []).filter((pr) => pr.id === action.agent);
+        return Object.assign({}, built, { status: st, aliases: ["default", "cheap", "quality"], routes: llmAgentRoutes.modelsFor(routesDoc) });
       }
       return { ok: false, error: "unknown_action", error_code: "unknown_action" };
     } catch (err) {
       return { ok: false, error: String((err && err.message) || err) };
+    }
+  });
+
+  /* 第 258 轮：Agents 页 —— 每个本机 Coding Agent 从统一模型池选一个模型（Magpie 式）。
+     通道：bitbot:llm:agentRoutes
+       无 action                → 四个 Agent 的当前模型
+       action {op:"set", agent, model}   → 设定并原子落盘（档位 default/cheap/quality 或 池 key provider::model）
+       action {op:"reset", agent}        → 恢复跟随默认档
+     只落本机 data/llm/agent_routes.json，不写用户 Agent 配置、不存密钥。 */
+  ipcMain.handle("bitbot:llm:agentRoutes", async (_e, payload) => {
+    try {
+      const p = payload && typeof payload === "object" ? payload : {};
+      const action = p.action || null;
+      let doc = llmAgentRoutes.loadRoutes(ctx.dataRoot);
+      if (action && action.op === "set") {
+        const r = llmAgentRoutes.setRoute(doc, action.agent, action.model);
+        if (!r.ok) return { ok: false, error_code: r.error_code, error: r.error_code, routes: llmAgentRoutes.modelsFor(doc) };
+        doc = llmAgentRoutes.saveRoutes(ctx.dataRoot, r.doc);
+        return { ok: true, routes: llmAgentRoutes.modelsFor(doc), agents: doc.agents };
+      }
+      if (action && action.op === "reset") {
+        const r = llmAgentRoutes.resetRoute(doc, action.agent);
+        if (!r.ok) return { ok: false, error_code: r.error_code, error: r.error_code, routes: llmAgentRoutes.modelsFor(doc) };
+        doc = llmAgentRoutes.saveRoutes(ctx.dataRoot, r.doc);
+        return { ok: true, routes: llmAgentRoutes.modelsFor(doc), agents: doc.agents };
+      }
+      if (action) return { ok: false, error_code: "unknown_action", error: "unknown_action", routes: llmAgentRoutes.modelsFor(doc) };
+      return { ok: true, routes: llmAgentRoutes.modelsFor(doc), agents: doc.agents };
+    } catch (err) {
+      return { ok: false, error: String((err && err.message) || err), routes: {} };
     }
   });
 

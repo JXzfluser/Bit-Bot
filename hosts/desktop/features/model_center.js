@@ -5,12 +5,13 @@
  * 备用顺序；回退链 = 当前主选 → 规则内已登录模型（按顺序）→ 其余已登录模型兜底。
  * 跨家回退的执行仍在 Host FFI（llmFallbackConfigs），本模块只持久化用户的优先意图。
  *
- * 第 257 轮：从 8 张平铺卡收敛成 3 个页签（接入 / 选用 / 共享）——
- *   接入：账号与额度（含「当前使用」+ 测试当前模型）/ 模型与凭证 / 本机已登录账号 / 实验功能（折叠）
+ * 第 257 轮：从 8 张平铺卡收敛成 3 个页签（接入 / 选用 / Agent）——
+ *   接入：账号与额度（含「当前使用」+ 测试当前模型）/ 模型与凭证 / 本机已登录账号（折叠）/ 实验功能（折叠）
  *   选用：模型池与优先规则（三档优先链）
- *   共享：标准协议出口 + 账号会话 + 共享给本机 Coding Agent（并入本机 Agent 探测一行状态）
+ *   Agent（第 258 轮，Magpie 式）：一行网关状态 + 每个本机 Coding Agent 一行（状态 / 模型下拉 / 接入片段）；
+ *         网关密钥与账号会话收进折叠区，不再整屏铺开
  * 「当前使用」不再单独占卡（与账号额度读的是同一个当前）；「本地 Coding Agent 外援引擎」
- * 不再单独占卡（与共享区四张接入卡讲的是同一批 CLI）。
+ * 不再单独占卡（与 Agent 页讲的是同一批 CLI）。
  * 只经 window.__bbModelCenter 与 app_main.js 通信，不直接碰内部闭包。
  */
 (function () {
@@ -21,7 +22,7 @@
   let R = null;            // llmRouter 回显：{ routing, pool, profiles, active }
   let profile = "default";
   let tab = "connect";     // 页签：connect 接入 / use 选用 / share 共享
-  const TABS = ["connect", "use", "share"];
+  const TABS = ["connect", "use", "agents"];
 
   function T(key, vars) {
     if (C && typeof C.t === "function") return C.t(key, vars);
@@ -226,16 +227,16 @@
   const LA_TONE = { ready: "online", not_found: "muted", unavailable: "warn" };
   let LA = null;
 
+  /* 第 258 轮（Magpie 式 Agent 页）：每个本机 Coding Agent 一行 —— 安装态 + 模型下拉 + 可展开的接入片段。
+     「模型」是统一模型池里的一项：路由档位 default/cheap/quality，或池内具体模型 provider::model。
+     只渲染三份真回显：LA（安装探测）、AR（每个 Agent 选的模型）、GP（网关按模型拼的接入片段）。 */
+  let AR = null;
+  let arBusy = false;
+  const AG_OPEN = {};
+  const GW_OPEN = { keys: false, acct: false };
+
   function buildLocalAgents() {
-    const bar = el("div", "mc-agents-bar");
-    bar.title = T("laNote");
-    bar.appendChild(el("div", "mc-agents-body", T("laScanning")));
-    const scan = btn("", "mc-btn mc-btn-quiet mc-agents-scan", function () { loadLocalAgents(renderSeq); });
-    scan.innerHTML = lsIcon("refresh");
-    scan.title = T("laRefresh");
-    scan.setAttribute("aria-label", T("laRefresh"));
-    bar.appendChild(scan);
-    return bar;
+    return el("div", "mc-agent-list mc-agents-body");
   }
 
   async function loadLocalAgents(seq) {
@@ -252,7 +253,142 @@
     } catch (e) {
       LA = { ok: false, agents: [], error: String((e && e.message) || e) };
     }
-    paintLocalAgents();
+    paintAgents();
+  }
+
+  async function loadAgentRoutes(seq) {
+    const want = seq === undefined ? renderSeq : seq;
+    if (!window.bitbot || typeof window.bitbot.llmAgentRoutes !== "function") {
+      AR = {};
+      paintAgents();
+      return;
+    }
+    try {
+      const r = await window.bitbot.llmAgentRoutes();
+      if (want !== renderSeq) return;
+      AR = r && r.ok && r.routes ? r.routes : {};
+    } catch (_) {
+      AR = {};
+    }
+    paintAgents();
+  }
+
+  function modelLabel(m) {
+    const v = String(m || "default");
+    if (v === "default") return T("mcAgentModelDefault");
+    if (v === "cheap") return T("mcAgentModelCheap");
+    if (v === "quality") return T("mcAgentModelQuality");
+    return v;
+  }
+
+  function fillAgentModels(select, agentId) {
+    const cur = (AR && AR[agentId]) || "default";
+    let found = false;
+    const add = (parent, value, label) => {
+      const o = el("option", "", label);
+      o.value = value;
+      if (value === cur) { o.selected = true; o.setAttribute("selected", "selected"); found = true; }
+      parent.appendChild(o);
+    };
+    add(select, "default", T("mcAgentModelDefault"));
+    add(select, "cheap", T("mcAgentModelCheap"));
+    add(select, "quality", T("mcAgentModelQuality"));
+    const signed = poolEntries().filter((e) => e && e.signed_in && e.key);
+    if (signed.length) {
+      const grp = el("optgroup");
+      grp.setAttribute("label", T("mcAgentModelPoolGroup"));
+      for (const e of signed) add(grp, e.key, (e.label || e.provider_id || "") + " · " + (e.model || ""));
+      select.appendChild(grp);
+    }
+    if (!found) add(select, cur, cur);
+    select.value = cur;
+    return select;
+  }
+
+  async function setAgentModel(agentId, model) {
+    if (arBusy || !window.bitbot || typeof window.bitbot.llmAgentRoutes !== "function") return;
+    arBusy = true;
+    try {
+      const r = await window.bitbot.llmAgentRoutes({ action: { op: "set", agent: agentId, model: model } });
+      if (r && r.ok) {
+        AR = r.routes || AR || {};
+        if (C && typeof C.status === "function") C.status("gateway", T("mcAgentModelSaved"), "ok");
+        await loadAgentPresets(renderSeq);
+      } else if (C && typeof C.status === "function") {
+        C.status("gateway", T("mcAgentModelFail"), "err");
+      }
+    } catch (_) {
+      if (C && typeof C.status === "function") C.status("gateway", T("mcAgentModelFail"), "err");
+    }
+    arBusy = false;
+    paintAgents();
+  }
+
+  /* 在 Agent 页就整块重画网关卡（含 Agent 列表）；别的页签只画列表本身。 */
+  function paintAgents() {
+    if (document.querySelector("#model-body .mc-gw-body")) paintGateway();
+    else paintLocalAgents();
+  }
+
+  function agentSnippetBlock(id) {
+    const box = el("div", "mc-agent-snippet");
+    if (!GP) { box.appendChild(el("div", "mc-empty", T("mcAgentShareNotRunning"))); return box; }
+    if (!GP.ok) { box.appendChild(el("div", "mc-empty", T("mcGwOpFail", { e: String(GP.error || "") }))); return box; }
+    const pr = (Array.isArray(GP.presets) ? GP.presets : []).find((x) => x && x.id === id);
+    if (!pr) { box.appendChild(el("div", "mc-empty", T("mcAgentShareNotRunning"))); return box; }
+    if (!GP.key_included) box.appendChild(el("div", "mc-gw-note", T("mcAgentShareNoKey")));
+    const top = el("div", "mc-gw-agent-head");
+    top.appendChild(pill(pr.protocol === "anthropic" ? T("mcAgentProtoAnthropic") : T("mcAgentProtoOpenAI"), pr.protocol === "anthropic" ? "info" : "muted"));
+    const copy = btn(T("mcGwAgentCopy"), "mc-btn mc-btn-quiet mc-gw-agent-copy", function () {
+      copyAgentSnippet(pr.snippet, copy);
+    });
+    copy.disabled = gwBusy;
+    top.appendChild(copy);
+    box.appendChild(top);
+    box.appendChild(el("pre", "mc-gw-agent-snippet", String(pr.snippet || "")));
+    box.appendChild(el("div", "mc-gw-note", T("mcAgentShareNote")));
+    return box;
+  }
+
+  function agentRow(a) {
+    const id = a.id || "";
+    const installed = a.status === "ready";
+    const row = el("div", "mc-agent-row");
+    row.dataset.agent = id;
+    row.dataset.state = a.status || "";
+    row.dataset.installed = installed ? "on" : "off";
+    const ic = el("span", "mc-agent-ic", String(T(LA_NAME[id] || "laTitle")).trim().slice(0, 1).toUpperCase());
+    ic.setAttribute("aria-hidden", "true");
+    row.appendChild(ic);
+    const main = el("div", "mc-agent-main");
+    const nameLine = el("div", "mc-agent-name-line");
+    nameLine.appendChild(el("span", "mc-agent-name", T(LA_NAME[id] || "laTitle")));
+    const stateTxt = installed
+      ? (a.version ? T("laVersion", { v: a.version }) : T("laReady"))
+      : T(LA_STATE[a.status] || "laNotFound");
+    nameLine.appendChild(pill(stateTxt, LA_TONE[a.status] || "muted"));
+    main.appendChild(nameLine);
+    const curModel = (AR && AR[id]) || "default";
+    main.appendChild(el("div", "mc-agent-meta", installed ? T("mcAgentRouteLine", { m: modelLabel(curModel) }) : T("mcAgentNotInstalled")));
+    row.appendChild(main);
+    if (installed) {
+      const ctl = el("div", "mc-agent-ctl");
+      const select = el("select", "mc-agent-model bb-field");
+      select.setAttribute("aria-label", T("mcAgentModelAria") + " · " + T(LA_NAME[id] || "laTitle"));
+      select.addEventListener("change", function () { setAgentModel(id, select.value); });
+      fillAgentModels(select, id);
+      ctl.appendChild(select);
+      const open = Boolean(AG_OPEN[id]);
+      const more = btn(T(open ? "mcAgentSnippetHide" : "mcAgentSnippetShow"), "mc-btn mc-btn-quiet mc-agent-more", function () {
+        AG_OPEN[id] = !AG_OPEN[id];
+        paintAgents();
+      });
+      more.setAttribute("aria-expanded", open ? "true" : "false");
+      ctl.appendChild(more);
+      row.appendChild(ctl);
+      if (open) row.appendChild(agentSnippetBlock(id));
+    }
+    return row;
   }
 
   function paintLocalAgents() {
@@ -262,17 +398,7 @@
     if (!LA) { body.appendChild(el("div", "mc-empty", T("laScanning"))); return; }
     if (!LA.ok) { body.appendChild(el("div", "mc-empty", T("laError"))); return; }
     if (!LA.agents.length) { body.appendChild(el("div", "mc-empty", T("laNotFound"))); return; }
-    const strip = el("div", "mc-agents-strip");
-    for (const a of LA.agents) {
-      const chip = el("span", "mc-agent-chip");
-      chip.dataset.agent = a.id || "";
-      chip.dataset.state = a.status || "";
-      chip.appendChild(el("span", "mc-agent-chip-name", T(LA_NAME[a.id] || "laTitle")));
-      const txt = a.status === "ready" && a.version ? T("laVersion", { v: a.version }) : T(LA_STATE[a.status] || "laNotFound");
-      chip.appendChild(pill(txt, LA_TONE[a.status] || "muted"));
-      strip.appendChild(chip);
-    }
-    body.appendChild(strip);
+    for (const a of LA.agents) body.appendChild(agentRow(a));
   }
 
   function lsIcon(name) {
@@ -280,13 +406,17 @@
   }
 
   function buildLocalSources() {
+    /* 第 258 轮：本机已登录账号是可选接入方式，默认折起，首屏只剩「账号与额度 / 模型与凭证」两件事。 */
     const root = el("section", "mc-card mc-local");
-    const scan = btn("", "mc-btn-quiet mc-local-scan", function () { loadLocalSources(renderSeq); });
-    scan.innerHTML = lsIcon("refresh");
-    scan.title = T("mcLocalRescan");
-    scan.setAttribute("aria-label", T("mcLocalRescan"));
-    root.appendChild(secHead(T("mcLocalTitle"), T("mcLocalSub"), scan));
-    root.appendChild(el("div", "mc-local-body", T("mcLocalScanning")));
+    const fold = el("details", "mc-fold mc-local-fold");
+    const sum = el("summary", "mc-fold-sum");
+    const titles = el("div", "mc-fold-titles");
+    titles.appendChild(el("span", "mc-fold-title", T("mcLocalTitle")));
+    titles.appendChild(el("span", "mc-fold-sub", T("mcLocalSub")));
+    sum.appendChild(titles);
+    fold.appendChild(sum);
+    fold.appendChild(el("div", "mc-local-body", T("mcLocalScanning")));
+    root.appendChild(fold);
     return root;
   }
 
@@ -411,11 +541,18 @@
 
   function buildGateway() {
     const root = el("section", "mc-card mc-gateway");
-    const refresh = btn(T("mcGwRefresh"), "mc-btn-quiet mc-gw-refresh", function () {
+    const acts = el("div", "mc-head-acts");
+    const refresh = btn("", "mc-btn mc-btn-quiet mc-gw-refresh", function () {
       loadGateway(renderSeq);
       loadAccounts(true);
+      loadLocalAgents(renderSeq);
+      loadAgentRoutes(renderSeq);
     });
-    root.appendChild(secHead(T("mcGwTitle"), T("mcGwSub"), refresh));
+    refresh.innerHTML = lsIcon("refresh");
+    refresh.title = T("mcGwRefresh");
+    refresh.setAttribute("aria-label", T("mcGwRefresh"));
+    acts.appendChild(refresh);
+    root.appendChild(secHead(T("mcGwTitle"), T("mcGwSub"), acts));
     root.appendChild(el("div", "mc-gw-body", T("mcGwLoading")));
     return root;
   }
@@ -450,7 +587,7 @@
       return;
     }
     try {
-      const r = await window.bitbot.llmGateway({ action: { op: "agentPresets", model: "default", key: gwNewKey && gwNewKey.key ? gwNewKey.key : "" } });
+      const r = await window.bitbot.llmGateway({ action: { op: "agentPresets", key: gwNewKey && gwNewKey.key ? gwNewKey.key : "" } });
       if (want !== renderSeq) return;
       GP = r && r.ok ? r : { ok: false, error: (r && (r.error || r.error_code)) || "", presets: [] };
     } catch (e) {
@@ -508,43 +645,16 @@
   function paintAgentShare(body) {
     const head = el("div", "mc-gw-subhead");
     head.appendChild(el("div", "mc-gw-subtitle", T("mcAgentShareTitle")));
+    const rescan = btn("", "mc-btn mc-btn-quiet mc-agents-scan", function () { loadLocalAgents(renderSeq); });
+    rescan.innerHTML = lsIcon("refresh");
+    rescan.title = T("laRefresh");
+    rescan.setAttribute("aria-label", T("laRefresh"));
+    head.appendChild(rescan);
     body.appendChild(head);
     body.appendChild(el("div", "mc-gw-note", T("mcAgentShareSub")));
     body.appendChild(buildLocalAgents());
     paintLocalAgents();
-    if (!GP) {
-      body.appendChild(el("div", "mc-empty", T("mcAgentShareNotRunning")));
-      return;
-    }
-    if (!GP.ok) {
-      body.appendChild(el("div", "mc-empty", T("mcGwOpFail", { e: String(GP.error || "") })));
-      return;
-    }
-    if (!GP.key_included) body.appendChild(el("div", "mc-gw-note", T("mcAgentShareNoKey")));
-    if (Array.isArray(GP.aliases) && GP.aliases.length) {
-      body.appendChild(el("div", "mc-gw-note", T("mcAgentShareAlias", { list: GP.aliases.join(" / ") })));
-    }
-    const list = el("div", "mc-gw-agent-list");
-    for (const pr of (Array.isArray(GP.presets) ? GP.presets : [])) {
-      const row = el("div", "mc-gw-agent");
-      row.dataset.agentId = pr.id || "";
-      row.dataset.protocol = pr.protocol || "";
-      const top = el("div", "mc-gw-agent-head");
-      top.appendChild(el("span", "mc-gw-agent-name", T(LA_NAME[pr.id] || "laNameClaude")));
-      top.appendChild(pill(pr.protocol === "anthropic" ? T("mcAgentProtoAnthropic") : T("mcAgentProtoOpenAI"), pr.protocol === "anthropic" ? "info" : "muted"));
-      const copy = btn(T("mcGwAgentCopy"), "mc-btn mc-btn-quiet mc-gw-agent-copy", function () {
-        copyAgentSnippet(pr.snippet, copy);
-      });
-      copy.disabled = gwBusy;
-      top.appendChild(copy);
-      row.appendChild(top);
-      const pre = el("pre", "mc-gw-agent-snippet");
-      pre.textContent = String(pr.snippet || "");
-      row.appendChild(pre);
-      list.appendChild(row);
-    }
-    body.appendChild(list);
-    body.appendChild(el("div", "mc-gw-note", T("mcAgentShareNote")));
+    body.appendChild(el("div", "mc-gw-note", T("laNote")));
   }
 
   async function loadAccounts(refresh) {
@@ -662,6 +772,13 @@
     return row;
   }
 
+  function gwFoldSummary(titleKey, count) {
+    const sum = el("summary", "mc-gw-fold-sum");
+    sum.appendChild(el("span", "mc-gw-fold-title", T(titleKey)));
+    if (count !== undefined) sum.appendChild(pill(T("mcGwCount", { n: count }), "count"));
+    return sum;
+  }
+
   function paintGateway() {
     const body = document.querySelector("#model-body .mc-gw-body");
     if (!body) return;
@@ -672,11 +789,12 @@
       return;
     }
 
-    const hero = el("div", "mc-gw-hero");
+    /* 一行网关状态：运行中 / 未启动 + 地址 + 启停；密钥与账号会话收进下面的折叠区，不占首屏。 */
+    const strip = el("div", "mc-gw-strip");
     const statusBox = el("div", "mc-gw-status");
     statusBox.appendChild(pill(GW.running ? T("mcGwRunning") : T("mcGwStopped"), GW.running ? "ok" : "muted"));
     if (GW.running && GW.url) statusBox.appendChild(el("code", "mc-gw-url", GW.url));
-    hero.appendChild(statusBox);
+    strip.appendChild(statusBox);
     const acts = el("div", "mc-gw-hero-acts");
     if (GW.running) {
       const stop = btn(T("mcGwStop"), "mc-btn mc-btn-quiet mc-gw-act", function () {
@@ -691,10 +809,30 @@
       start.disabled = gwBusy;
       acts.appendChild(start);
     }
-    hero.appendChild(acts);
-    body.appendChild(hero);
-    body.appendChild(el("div", "mc-gw-note", T("mcGwLoopbackNote")));
+    strip.appendChild(acts);
+    body.appendChild(strip);
+    if (!GW.running) body.appendChild(el("div", "mc-gw-note", T("mcGwLoopbackNote")));
 
+    paintAgentShare(body);
+
+    /* 网关密钥（折叠） */
+    const keys = Array.isArray(GW.keys) ? GW.keys : [];
+    const keysFold = el("details", "mc-gw-fold");
+    keysFold.open = Boolean(GW_OPEN.keys);
+    keysFold.addEventListener("toggle", function () { GW_OPEN.keys = Boolean(keysFold.open); });
+    keysFold.appendChild(gwFoldSummary("mcGwKeysTitle", keys.filter((k) => !k.revoked_at).length));
+    const keysBody = el("div", "mc-gw-fold-body");
+    const add = btn(T("mcGwCreateKey"), "mc-btn mc-btn-quiet mc-gw-act mc-gw-addkey", function () {
+      gwCall({ action: { op: "createKey", label: T("mcGwDefaultKeyLabel") } }, "mcGwKeyCreated", "mcGwOpFail").then(function (r) {
+        if (r && r.key) {
+          gwNewKey = { id: r.id, key: r.key, label: r.label || "" };
+          GW_OPEN.keys = true;
+          loadAgentPresets(renderSeq).then(paintGateway);
+        }
+      });
+    });
+    add.disabled = gwBusy;
+    keysBody.appendChild(add);
     if (gwNewKey && gwNewKey.key) {
       const box = el("div", "mc-gw-newkey");
       box.appendChild(el("div", "mc-gw-newkey-title", T("mcGwKeyOnce")));
@@ -710,47 +848,38 @@
       });
       done.disabled = gwBusy;
       box.appendChild(done);
-      body.appendChild(box);
+      keysBody.appendChild(box);
     }
-
-    const keyHead = el("div", "mc-gw-subhead");
-    keyHead.appendChild(el("div", "mc-gw-subtitle", T("mcGwKeysTitle")));
-    const add = btn(T("mcGwCreateKey"), "mc-btn mc-btn-quiet mc-gw-act", function () {
-      gwCall({ action: { op: "createKey", label: T("mcGwDefaultKeyLabel") } }, "mcGwKeyCreated", "mcGwOpFail").then(function (r) {
-        if (r && r.key) {
-          gwNewKey = { id: r.id, key: r.key, label: r.label || "" };
-          loadAgentPresets(renderSeq).then(paintGateway);
-        }
-      });
-    });
-    add.disabled = gwBusy;
-    keyHead.appendChild(add);
-    body.appendChild(keyHead);
-    const keys = Array.isArray(GW.keys) ? GW.keys : [];
-    if (!keys.length) body.appendChild(el("div", "mc-empty", T("mcGwNoKeys")));
+    if (!keys.length) keysBody.appendChild(el("div", "mc-empty", T("mcGwNoKeys")));
     else {
       const list = el("div", "mc-gw-key-list");
       for (const k of keys) list.appendChild(gwKeyRow(k));
-      body.appendChild(list);
+      keysBody.appendChild(list);
     }
-    body.appendChild(el("div", "mc-gw-note", T("mcGwKeyNote")));
+    keysBody.appendChild(el("div", "mc-gw-note", T("mcGwKeyNote")));
+    keysFold.appendChild(keysBody);
+    body.appendChild(keysFold);
 
-    const acctHead = el("div", "mc-gw-subhead");
-    acctHead.appendChild(el("div", "mc-gw-subtitle", T("mcGwAcctTitle")));
-    const resync = btn(T("mcGwAcctRefresh"), "mc-btn mc-btn-quiet mc-gw-act", function () { loadAccounts(true); });
-    resync.disabled = gwBusy;
-    acctHead.appendChild(resync);
-    body.appendChild(acctHead);
-    body.appendChild(el("div", "mc-gw-note", T("mcGwAcctSub")));
+    /* 账号会话（折叠） */
     const accts = (GA && Array.isArray(GA.accounts)) ? GA.accounts : [];
-    if (!accts.length) body.appendChild(el("div", "mc-empty", T("mcGwAcctEmpty")));
+    const acctFold = el("details", "mc-gw-fold");
+    acctFold.open = Boolean(GW_OPEN.acct);
+    acctFold.addEventListener("toggle", function () { GW_OPEN.acct = Boolean(acctFold.open); });
+    acctFold.appendChild(gwFoldSummary("mcGwAcctTitle", accts.length));
+    const acctBody = el("div", "mc-gw-fold-body");
+    const resync = btn(T("mcGwAcctRefresh"), "mc-btn mc-btn-quiet mc-gw-act mc-gw-acct-refresh", function () { loadAccounts(true); });
+    resync.disabled = gwBusy;
+    acctBody.appendChild(resync);
+    acctBody.appendChild(el("div", "mc-gw-note", T("mcGwAcctSub")));
+    if (!accts.length) acctBody.appendChild(el("div", "mc-empty", T("mcGwAcctEmpty")));
     else {
       const list = el("div", "mc-gw-acct-list");
       for (const a of accts) list.appendChild(gwAccountRow(a));
-      body.appendChild(list);
+      acctBody.appendChild(list);
     }
-    body.appendChild(el("div", "mc-gw-note", T("mcGwAcctNote")));
-    paintAgentShare(body);
+    acctBody.appendChild(el("div", "mc-gw-note", T("mcGwAcctNote")));
+    acctFold.appendChild(acctBody);
+    body.appendChild(acctFold);
   }
 
   /* ===== 第 228 轮：个人实验模式 · 会话凭据导入（默认关闭，风险自担） =====
@@ -1071,6 +1200,7 @@
     const list = document.querySelector("#model-body .mc-pool-list");
     if (chain) paintChain(chain);
     if (list) paintPool(list);
+    if (tab === "agents" && GW) paintGateway();
   }
 
   function sourceLabel(source) {
@@ -1319,6 +1449,8 @@
       pane.appendChild(buildGateway());
       body.appendChild(pane);
       loadLocalAgents(seq);
+      loadAgentRoutes(seq);
+      loadRouter(seq);
       loadGateway(seq);
       loadAccounts(false);
     }

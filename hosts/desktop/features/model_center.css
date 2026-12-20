@@ -223,7 +223,7 @@
   font-weight: 600;
 }
 
-/* ---- 第 257 轮：三页签（接入 / 选用 / 共享） -------------------------------- */
+/* ---- 第 257 轮：三页签（接入 / 选用 / Agent，第 258 轮改名） ---------------- */
 .mc-tabs {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1197,42 +1197,131 @@
   overflow-y: auto;
 }
 
-/* ---- 第 257 轮：本机 Agent 探测一行状态（并入「共享」页签） ---------------- */
-.mc-agents-bar {
+/* ---- 第 258 轮：Magpie 式 Agent 页（每个 Agent 一行：状态 / 模型下拉 / 接入片段） ---- */
+.mc-gw-strip {
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin-top: 12px;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
   padding: 10px 12px;
   border: 1px solid var(--ark-hairline);
   border-radius: 12px;
   background: var(--ark-sidebar);
 }
 
-.mc-agents-body {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-.mc-agents-strip {
+.mc-agent-list.mc-agents-body {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 12px;
+  flex-direction: column;
+  gap: 8px;
 }
 
-.mc-agent-chip {
+.mc-agent-row {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--ark-hairline);
+  border-radius: 14px;
+  background: var(--ark-surface);
+}
+
+.mc-agent-row[data-installed="off"] {
+  background: var(--ark-sidebar);
+}
+
+.mc-agent-ic {
+  width: 32px;
+  height: 32px;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  justify-content: center;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--ark-accent) 10%, transparent);
+  color: var(--ark-accent);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.mc-agent-row[data-installed="off"] .mc-agent-ic {
+  background: var(--ark-hover);
+  color: var(--ark-ink-3);
+}
+
+.mc-agent-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.mc-agent-name-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   min-width: 0;
 }
 
-.mc-agent-chip-name {
-  font-size: 12px;
+.mc-agent-name {
+  font-size: 13px;
   font-weight: 600;
   color: var(--ark-ink);
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mc-agent-meta {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--ark-ink-2);
+  overflow-wrap: anywhere;
+}
+
+.mc-agent-ctl {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.mc-agent-model {
+  height: 32px;
+  max-width: 240px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-family: inherit;
+  color: var(--ark-ink);
+  background: var(--ark-surface);
+  border: 1px solid var(--ark-hairline-strong);
+  padding: 0 8px;
+}
+
+.mc-agent-model:focus-visible {
+  outline: 2px solid var(--ark-accent);
+  outline-offset: 1px;
+}
+
+.mc-agent-more {
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.mc-agent-snippet {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--ark-hairline);
+}
+
+.mc-agent-snippet .mc-gw-agent-snippet {
+  max-height: 180px;
 }
 
 .mc-agents-scan {
@@ -1250,6 +1339,91 @@
   width: 14px;
   height: 14px;
   display: block;
+}
+
+/* ---- 第 258 轮：网关密钥 / 账号会话折叠区、本机账号折叠 -------------------- */
+.mc-gw-fold,
+.mc-fold {
+  border: 1px solid var(--ark-hairline);
+  border-radius: 12px;
+  background: var(--ark-surface);
+}
+
+.mc-gw-fold-sum,
+.mc-fold-sum {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.mc-gw-fold-sum::-webkit-details-marker,
+.mc-fold-sum::-webkit-details-marker {
+  display: none;
+}
+
+.mc-gw-fold-sum::after,
+.mc-fold-sum::after {
+  content: "";
+  margin-left: auto;
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid var(--ark-ink-2);
+  border-bottom: 1.5px solid var(--ark-ink-2);
+  transform: rotate(45deg) translateY(-2px);
+  transition: transform var(--ark-dur-fast) var(--ark-ease);
+}
+
+.mc-gw-fold[open] > .mc-gw-fold-sum::after,
+.mc-fold[open] > .mc-fold-sum::after {
+  transform: rotate(-135deg) translateY(-2px);
+}
+
+.mc-gw-fold-title,
+.mc-fold-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ark-ink);
+}
+
+.mc-fold-titles {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.mc-fold-sub {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--ark-ink-2);
+}
+
+.mc-gw-fold-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 12px 12px;
+}
+
+.mc-gw-addkey,
+.mc-gw-acct-refresh {
+  align-self: flex-start;
+}
+
+.mc-local-fold {
+  border: 0;
+  background: transparent;
+}
+
+.mc-local-fold > .mc-fold-sum {
+  padding: 14px 20px;
+}
+
+.mc-local-fold .mc-local-body {
+  padding: 0 20px 14px;
 }
 
 /* ---- 第 257 轮：实验功能折叠（接入页底部，默认收起） ---------------------- */

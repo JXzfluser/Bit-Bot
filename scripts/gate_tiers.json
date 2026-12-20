@@ -2851,7 +2851,15 @@
       "blocking": true,
       "frozen": false,
       "kind": "行为级契约门",
-      "reason": "模型中心三页签整合（第 257 轮）：最小 DOM 桩加载 model_center.js，断言接入/选用/共享各只渲染对应块、当前使用并入账号卡、本机 Agent 收成共享区一行状态、选用页登录自动切回接入并聚焦密钥框、Host 太旧不崩"
+      "reason": "模型中心三页签 + Magpie 式 Agent 页（第 257/258 轮）：最小 DOM 桩加载 model_center.js，断言接入/选用/Agent 各只渲染对应块、当前使用并入账号卡、Agent 列表每行可按 Agent 选模型并落盘、展开接入片段用各自模型、网关密钥与账号会话默认折叠、选用页登录自动切回接入并聚焦密钥框、Host 太旧不崩"
+    },
+    {
+      "file": "prove_llm_agent_routes.js",
+      "layer": "L2",
+      "blocking": true,
+      "frozen": false,
+      "kind": "行为级契约门",
+      "reason": "第 258 轮 Magpie 式每 Agent 选模型：llm_agent_routes 纯数据/原子落盘、buildPresets 每引擎模型与旧调用兼容、IPC bitbot:llm:agentRoutes set/reset 与 agentPresets 按 routes 输出并支持 model 覆盖/agent 过滤"
     }
   ],
   "frozen": [

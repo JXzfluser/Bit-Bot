@@ -40,6 +40,14 @@ function buildPresets(opts) {
   const key = typeof o.key === "string" ? o.key.trim() : "";
   const keyText = key || KEY_PLACEHOLDER;
   const setup = "export BITBOT_GATEWAY_KEY=" + shellDoubleQuote(keyText);
+  /* 第 258 轮：每个 Agent 可以各选各的模型（路由档位 default/cheap/quality 或池 key）。
+     没给 models 时全部回落成 model，老调用方行为不变。 */
+  const modelsIn = o.models && typeof o.models === "object" ? o.models : {};
+  const pick = (id) => {
+    const m = String(modelsIn[id] == null ? "" : modelsIn[id]).trim();
+    return m || model;
+  };
+  const modelOf = { claude: pick("claude"), codex: pick("codex"), pi: pick("pi"), opencode: pick("opencode") };
 
   const claude = {
     id: "claude",
@@ -48,8 +56,8 @@ function buildPresets(opts) {
     setup: [
       "export ANTHROPIC_BASE_URL=" + shellDoubleQuote(origin),
       "export ANTHROPIC_AUTH_TOKEN=" + shellDoubleQuote(keyText),
-      "export ANTHROPIC_MODEL=" + shellDoubleQuote(model),
-      "export ANTHROPIC_SMALL_FAST_MODEL=" + shellDoubleQuote(model),
+      "export ANTHROPIC_MODEL=" + shellDoubleQuote(modelOf.claude),
+      "export ANTHROPIC_SMALL_FAST_MODEL=" + shellDoubleQuote(modelOf.claude),
       "export CLAUDE_CODE_DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT=1",
     ].join("\n"),
     command: "claude",
@@ -64,7 +72,7 @@ function buildPresets(opts) {
     command: [
       "codex exec",
       "--skip-git-repo-check",
-      "-m " + model,
+      "-m " + modelOf.codex,
       "-c model_provider=bitbot",
       "-c 'model_providers.bitbot.name=\"BitBot\"'",
       "-c 'model_providers.bitbot.base_url=\"" + baseUrl + "\"'",
@@ -83,7 +91,7 @@ function buildPresets(opts) {
         baseUrl: baseUrl,
         api: "openai-completions",
         apiKey: "$BITBOT_GATEWAY_KEY",
-        models: [{ id: model, name: "BitBot routed model" }],
+        models: [{ id: modelOf.pi, name: "BitBot routed model" }],
       },
     },
   };
@@ -94,7 +102,7 @@ function buildPresets(opts) {
     setup: setup,
     configPath: "~/.pi/agent/models.json",
     config: JSON.stringify(piConfig, null, 2),
-    command: "pi --provider bitbot --model " + model + ' -p "你好"',
+    command: "pi --provider bitbot --model " + modelOf.pi + ' -p "你好"',
   };
   pi.snippet = pi.setup + "\n\n# 合并到 " + pi.configPath + " 的 providers.bitbot\n" + pi.config + "\n\n" + pi.command;
 
@@ -109,7 +117,7 @@ function buildPresets(opts) {
           apiKey: "{env:BITBOT_GATEWAY_KEY}",
         },
         models: {
-          [model]: { name: "BitBot routed model" },
+          [modelOf.opencode]: { name: "BitBot routed model" },
         },
       },
     },
@@ -121,13 +129,14 @@ function buildPresets(opts) {
     setup: setup,
     configPath: "opencode.json",
     config: JSON.stringify(opencodeConfig, null, 2),
-    command: 'opencode run -m bitbot/' + model + ' "你好"',
+    command: 'opencode run -m bitbot/' + modelOf.opencode + ' "你好"',
   };
   opencode.snippet = opencode.setup + "\n\n# 合并到项目 opencode.json 的 provider.bitbot\n" + opencode.config + "\n\n" + opencode.command;
 
   return {
     ok: true,
     model,
+    models: modelOf,
     baseUrl,
     key_included: Boolean(key),
     key_placeholder: KEY_PLACEHOLDER,

@@ -833,6 +833,8 @@ contextBridge.exposeInMainWorld("bitbot", {
   llmExperimental: (payload) => invoke("bitbot:llm:experimental", payload || {}),
   /* 本机账号 / 本机模型授权接入（第 220 轮，Magpie 式）：探测 + 一键接入 / 断开。 */
   llmLocalSources: (payload) => invoke("bitbot:llm:localSources", payload || {}),
+  /* 每个本机 Coding Agent 选哪个模型（第 258 轮，Magpie 式 Agents 页）：档位或池 key，落 data/llm/agent_routes.json。 */
+  llmAgentRoutes: (payload) => invoke("bitbot:llm:agentRoutes", payload || {}),
   /* 本地 Coding Agent 只读探测（第 224 轮，Phase 0）：只回路径 / 版本 / 状态，不执行任务。 */
   localAgentsProbe: () => invoke("bitbot:localAgents:probe"),
   /* 驾驶舱：读起步舱/当前布局；带 action 时 mutate 并原子落盘 cockpit.json。 */

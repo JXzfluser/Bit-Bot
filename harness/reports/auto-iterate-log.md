@@ -9699,3 +9699,69 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 1. 下一轮主线回 AI 博主闭环：第 256 轮规划中的 ①「复盘回流最小闭环」（`retro` 结论产物 + `planNext` 写回 `topics.json`）。
 2. 模型中心真机复验：下次重启安装版带调试口时顺手核对三页签视觉（tab 高亮 / 折叠头 / Agent chip 条）。
 3. 原 backlog 保留：未 push 提交、GitHub Releases 更新包、隧道保活、对话一句话建单。
+
+---
+
+## 第 258 轮（2026-12-20）：模型中心 Magpie 化（Agent 页 + 每 Agent 选模型）
+
+**三行结论**：上一轮完成模型中心 8 卡 → 三页签（第 257 轮）；当前最大阻塞是用户仍觉得模型中心乱、「共享」页把网关/密钥/账号/Agent 探测堆在一屏，且没有 Magpie 那种「每个本机 Agent 各自挑一个模型」的能力；本轮把第三页签改成 Magpie 式「Agent」页（每 Agent 一行 + 模型下拉 + 展开接入片段），网关密钥/账号会话/本机账号接入全部默认折叠，新增 per-Agent 路由数据层与 IPC 通道并补齐行为级门禁。
+
+### 一、盘点（改前）
+
+| 项 | 现状 | 处理 |
+| --- | --- | --- |
+| 「共享」页 | 网关状态、密钥管理、账号会话、4 Agent 接入片段全部平铺 | 改名「Agent」页：一行网关状态 strip → Agent 列表 → 密钥/账号会话两个默认折起 details |
+| 每个本机 Agent 的模型 | 4 个 Agent 片段共用同一个 `--model default` | 新增 `llm_agent_routes.js`（`<DATA_ROOT>/llm/agent_routes.json`）+ IPC `bitbot:llm:agentRoutes`，每个 Agent 可选三档路由或池内 `provider::model` |
+| 接入片段 | 固定 `default`，无按 Agent 区分 | `buildPresets` 增 `models` 入参，片段按各自模型生成；`agentPresets` 读 routes、`action.model` 仍可整体覆盖、`action.agent` 可只取一个 |
+| 本机账号接入 | 接入页整卡展开 | 收进 `<details class="mc-local-fold">` 默认折起 |
+| i18n | 新 UI 引用的 `mcTabAgents`/`mcAgentModel*`/`mcAgentRouteLine` 等键缺失，`mcTabShare` 残留 | 三语补齐 13 个新键，旧键删净 |
+| 门禁 | `prove_model_center_tabs` 仍断言旧「共享」结构 | 按第 258 轮结构重写并扩到 38 条；另建 `prove_llm_agent_routes`（68 条）并登记 gate.js/gate_tiers.json |
+
+### 二、评审（产品经理视角）
+
+候选：① 模型中心 Magpie 化 Agent 页（价值高：用户两次反馈模型中心乱并点名「类似 Magpie」，本机 Coding Agent 共用账号池是其核心卖点；证据强：用户原话 + Magpie 产品形态调研；成本中：1 个新纯模块 + 1 个 IPC 通道 + 1 个页签重构；风险低：只读写 `<DATA_ROOT>/llm/agent_routes.json`，不写用户 Agent 配置、不动网关转发逻辑；可验证性高：纯模块 + IPC + DOM 桩三层可测）。② Magpie「自动写用户本地 Agent 配置文件」：价值高但需改写用户 `~/.claude` 等配置，风险高、本轮不做（backlog）。③ Usage 统计页：需网关审计先补 tokens，成本中高 → backlog。④ 回到 AI 博主复盘回流：主线但用户本轮点名模型中心 → 排后。
+选 ①。
+
+**验收标准**：第三页签显示「Agent」且只渲染 1 张卡；首屏一行网关状态（运行中/已停止 + 地址 + 启停按钮）；四个 Agent 各一行，已安装行有模型下拉（default/cheap/quality + 池内已登录模型）与「接入片段」，未安装行无下拉无片段钮；改下拉调用 `llmAgentRoutes set` 成功后下拉与说明行跟随变化且重新拉 `agentPresets`；展开片段看到该 Agent 自己的模型；网关密钥、账号会话、本机账号接入默认折起；Host 太旧三页签不崩；`prove_llm_agent_routes` 68/0、`prove_model_center_tabs` 38/0、`prove_llm_gateway` 235/0、`prove_local_agents` 47/0、`prove_llm_local_sources` 77/0、`prove_runtime_parity` 15/0、`audit_style` 0 违规、`verify_ui` 绿（仅 AH-05 既有红且未增大）。
+
+### 三、施工
+
+- `hosts/shared/llm_agent_routes.js`（新）：`AGENT_ROUTES_VERSION/AGENT_IDS/ALIASES/DEFAULT_MODEL/routesPath/normalizeModel/isValidModel/normalizeAgentId/emptyDoc/normalizeDoc/loadRoutes/saveRoutes/modelFor/modelsFor/setRoute/resetRoute`；合法模型=`default|cheap|quality` 或 `provider::model`（provider≤48、model≤121、总长≤160）；tmp+rename 原子写；坏文件/坏值回落 default；不联网不读凭据。
+- `hosts/shared/llm_agent_presets.js`：`buildPresets` 增 `models` 入参（按 claude/codex/pi/opencode 各取模型，缺省回落 `model`），返回值带 `models` 表；旧调用兼容。
+- `hosts/desktop/ipc/llm_gateway.js`：`agentPresets` 读 routes → `modelsFor` → 传给 `buildPresets`（`action.model` 仍整体覆盖、`action.agent` 只回一个）；新增 `ipcMain.handle("bitbot:llm:agentRoutes")` 支持 get / `{op:"set"}` / `{op:"reset"}`，验参失败回 `unknown_agent`/`invalid_model`，未知 op 回 `unknown_action`。
+- `hosts/desktop/preload.js`：新增 `llmAgentRoutes` 桥（不进桥表，避免 parity 误判为服务端方法）；`scripts/prove_runtime_parity.js` SHELL_ONLY 登记说明。
+- `hosts/desktop/features/model_center.js`：`TABS=["connect","use","agents"]`；新增状态 `AR/arBusy/AG_OPEN/GW_OPEN`；`paintLocalAgents` 改写 `.mc-agent-row`（图标圈+名称+状态 pill+`select.mc-agent-model`+`button.mc-agent-more`+展开片段区）；新增 `agentRow/agentSnippetBlock/fillAgentModels/modelLabel/loadAgentRoutes/setAgentModel/paintAgents`；`buildGateway` 卡头改图标刷新钮，`paintGateway` 改为「一行网关状态 strip + Agent 列表 + 两个默认折起 details（网关密钥 / 账号会话）」；`loadAgentPresets` 不再传 `model:"default"`；`paintAgentShare` 改为 `.mc-gw-subhead`（标题+重扫图标钮）+ 说明 + Agent 列表；`buildLocalSources` 改 `<details class="mc-local-fold">` 默认折起；`repaintPool` 在 agents 页触发 `paintGateway`。
+- `hosts/desktop/features/model_center.css`：删旧 `.mc-agents-bar/.mc-agent-chip/...`，新增 `.mc-gw-strip/.mc-gw-status/.mc-gw-hero-acts`、`.mc-agent-list.mc-agents-body/.mc-agent-row[data-installed="off"]/.mc-agent-ic/.mc-agent-main/.mc-agent-name-line/.mc-agent-ctl/.mc-agent-model/.mc-agent-more/.mc-agent-snippet`、`.mc-gw-fold/.mc-fold`（details 无 marker + ::after 箭头 + open 旋转）、`.mc-gw-fold-sum/.mc-fold-sum/.mc-gw-fold-title/.mc-fold-title/.mc-fold-titles/.mc-fold-sub/.mc-gw-fold-body/.mc-gw-addkey/.mc-gw-acct-refresh/.mc-local-fold`；全部 `--ark-*` token，无裸色/无 `!important`/无 `transition: all`。
+- `hosts/desktop/i18n_dict.js` 三语：新增 `mcTabAgents`（删 `mcTabShare`）、`mcAgentModelDefault/Cheap/Quality/PoolGroup/Aria`、`mcAgentRouteLine`、`mcAgentNotInstalled`、`mcAgentModelSaved/Fail`、`mcAgentSnippetShow/Hide`、`mcGwCount`；改写 `modelCenterSubtitle`、`mcGwTitle`、`mcAgentShareTitle/Sub` 为 Agent 页口径；en 无中文。
+- `hosts/desktop/index.html`：`model_center.css` 与 `features/index.js` 版本 `20261229a → 20261229b`；同步 `prove_llm_gateway.js` G-10/G-15、`prove_llm_local_sources.js` L-09、`prove_space_sync_ui.js` SU-11 正则。
+- `scripts/prove_model_center_tabs.js`：按 Agent 页重写场景（T-01～T-14，38 条）：三页签 connect/use/agents、接入页四块+两个折叠默认收起、选用页登录回切聚焦、Agent 页一行网关 strip、四行 Agent（claude on / 其余 off）、下拉选项 default/cheap/quality+池内已登录模型、改下拉真调 `llmAgentRoutes set` 并刷新片段、展开片段为 `claude::cheap`、未安装行无下拉无片段、两个 details 默认折起、Host 全缺不崩、旧卡/旧页签反例。
+- `scripts/prove_llm_agent_routes.js`（新，68 条）：AR-01 纯模块（合法模型/归一化/原子落盘/读回/重置/坏文件坏值/不联网）、AR-02 `buildPresets` 每引擎模型与旧调用兼容+不回落密钥、AR-03 IPC `agentRoutes` get/set/reset/坏参 + `agentPresets` 按 routes、`action.agent` 过滤、`action.model` 覆盖、网关未起 `gateway_not_running` + 静态接线与三语键。
+- `scripts/gate.js`、`scripts/gate_tiers.json`：登记 `prove_llm_agent_routes`（L2 阻塞门），更新 `prove_model_center_tabs` 说明。
+
+### 四、验证结果
+
+| 检查 | 结果 |
+| --- | --- |
+| `node scripts/prove_llm_agent_routes.js` | 68 pass / 0 fail |
+| `node scripts/prove_model_center_tabs.js` | PASS=38 FAIL=0 |
+| `prove_llm_gateway` | 235 pass / 0 fail |
+| `prove_local_agents` | 47 pass / 0 fail |
+| `prove_llm_local_sources` | 77 pass / 0 fail |
+| `prove_settings_credentials_zones` | PASS=24 FAIL=0 |
+| `prove_copy_contract` | PASS=16 FAIL=0 |
+| `prove_runtime_parity` | PASS=15 FAIL=0 |
+| `prove_space_sync_ui` | 91 pass / 0 fail |
+| `prove_view_coord` | 98 pass / 0 fail |
+| `prove_llm_router` | PASS=21 FAIL=0 |
+| `prove_gate_ratchet` | GR1–GR3 OK（282 条 prove_* 全有归属） |
+| `audit_style hosts/desktop/features/model_center.css` | PASS，0 violation |
+| `verify_ui.js` | audit_style / copy_contract / desktop_start 绿；architecture_health 仅 AH-05 既有红（`runtime_server.js 4479>4437`、`app_main.js 25990>25932`，本轮未增大这两个文件） |
+| 真机复验 | 未做（运行中的安装版 app.asar 为 12-20 14:11、不含第 257/258 轮改动，且无调试口）；以 DOM 桩行为门禁替代，已如实记录 |
+
+### 五、未完成 / 下一步
+
+1. 下一轮主线回 AI 博主闭环：第 256 轮规划中的 ①「复盘回流最小闭环」（`retro` 结论 + `planNext` 写回 `topics.json`）。
+2. 模型中心真机复验：重新打包安装版或起开发实例后核对 Agent 页视觉与交互。
+3. Magpie 剩余能力进 backlog（later）：自动写用户 Agent 配置文件、Usage 统计页、路由组模式、Agent 列表只显已安装。
+4. 原 backlog 保留：未 push 提交、GitHub Releases 更新包、隧道保活、对话一句话建单。
+
