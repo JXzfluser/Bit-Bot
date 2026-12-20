@@ -291,12 +291,20 @@
     toastLine("", "info");
   }
 
+  /* 第 229 轮（新用户走查）：凭据已配齐后（模型 + 公众号 appid/secret），只有两类情况还该占满整屏
+     「首启配置」卡：真缺配置（setup-model / setup-channel / unavailable）或通道彻底不可用（channel-blocked）。
+     出口 IP 白名单（channel-ip）、dry-run（channel-dry）只是「不能直接推箱」，写稿链路照常；
+     没有稿件（empty-content）更是正常空态。这三种都回「今天」页，受限态用顶部非打断提示条说明。 */
+  const SOFT_READINESS_STATES = { "channel-ip": true, "channel-dry": true, "empty-content": true };
+
   function render() {
     const body = document.getElementById("cs-body");
     if (!body) return;
     syncTabs();
     clear(body);
-    if (!state.board || !state.inv || !state.readiness || !state.readiness.ready) {
+    const r = state.readiness;
+    const soft = Boolean(r && SOFT_READINESS_STATES[r.state]);
+    if (!state.board || !state.inv || !r || (!r.ready && !soft)) {
       renderSetup(body);
       return;
     }
@@ -398,7 +406,9 @@
 
   /* ---------- 今天 ---------- */
   function restrictedNotice(r) {
-    if (!r || !r.restricted || r.state !== "ready") return null;
+    /* 第 229 轮：channel-ip / channel-dry 的空稿件态也回「今天」页了，受限提示条要跟着出现（不再只认 ready）。 */
+    const soft = Boolean(r && (r.state === "channel-ip" || r.state === "channel-dry"));
+    if (!r || !r.restricted || (r.state !== "ready" && !soft)) return null;
     const condition = r.condition === "dry_run" ? "dry_run" : r.condition === "ip_whitelist" ? "ip_whitelist" : "blocked";
     const textKey = condition === "dry_run" ? "csTodayRestrictedDry"
       : condition === "ip_whitelist" ? "csTodayRestrictedIp" : "csTodayRestrictedBlocked";
@@ -624,7 +634,16 @@
     const llmOk = Boolean(llm.ok !== false && llm.key_configured && llm.model);
     hrow("模型", llmOk, llmOk ? [(llm.provider_id || ""), llm.model].filter(Boolean).join(" · ") : "还没配好模型，写稿前先去设置里填上");
     const wxOk = Boolean(wxc.appid_set && wxc.secret_set);
-    hrow("公众号", wxOk, wxOk ? (wxc.dry_run ? "已配置 · 干跑模式（不会真发）" : "已配置 · 可进草稿箱") : "还没配公众号，进草稿箱前先连上");
+    /* 第 229 轮：账号健康说的是「当前能不能推箱」，不能只认凭据在不在 ——
+       ip_whitelist / blocked 时写「已配置」但要点出受限，别和顶部「连接受限」提示条打架。 */
+    const rcond = state.readiness && state.readiness.condition;
+    const wxRestricted = rcond === "ip_whitelist" || rcond === "blocked";
+    const wxDetail = !wxOk ? "还没配公众号，进草稿箱前先连上"
+      : wxc.dry_run ? "已配置 · 干跑模式（不会真发）"
+      : rcond === "ip_whitelist" ? "已配置 · 出口 IP 不在白名单，暂不能直接推箱"
+      : rcond === "blocked" ? "已配置 · 通道受限，暂不能直接推箱"
+      : "已配置 · 可进草稿箱";
+    hrow("公众号", wxOk && !wxRestricted, wxDetail);
     health.appendChild(hlist);
     wrap.appendChild(health);
 

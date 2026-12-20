@@ -8388,3 +8388,50 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 2. 重置边界待拍板：`relay.json`/`relay-secret`/`pairing.json`（旧机器残留；重置后每 20s 一条 `[relay-box] 仍在失败… 127.0.0.1:18766`）、`approval-rules.json` 的测试规则、`host|runtime/devices.json`、`credentials/vault.json` demo cred 算不算「内容」。
 3. 英文占位 `Search Bots / groups`（实测 ~115px）在 93px 输入区仍会截断 → 再收键帽或换短占位（如 `Search…`）。
 4. 既有 backlog 未动：切片 B2/C、模型 Phase 1 续、A25 Phase 1、驾驶舱 Phase 1b、内联 `<svg>` 迁 `__arkIcon`、三语化、「＋」菜单键盘导航、AH-05 既有红、`prove_gp96_progress` 缺密钥红。
+
+## 第 229 轮（2026-12-20）新用户走查三条指令：内容工作台受限态不再整页首启卡 / 欢迎首屏按 botark-design 优化 / 需求台侧栏去重
+
+### 起点（用户三条指令 + 3 张截图，09:25–09:28 重置后旧状态）
+① 图1 内容工作台整页「首启配置 · 凭据已配，Bot 暂不能直接推箱」→「页面应该不要了吧」；② 图2 欢迎首屏 →「用 skill 优化一下」；③ 图3 需求台左栏 Bot 区多出一个无文字 ✦ 头像 →「页面左侧显示的不对吧」。
+
+### 1) 盘点未完成
+- 第 228 轮（HEAD 5dcadc9b）已落 `scripts/reset_new_user.js` + 首屏两处裁切；本轮用户三条指令均为新起点，上一轮遗留（重置边界拍板、英文占位截断、切片 B2/C 等）未动。
+
+### 2) 需求评审（产品经理视角；候选按 用户价值 / 证据强度 / 实现成本 / 风险 / 可验证性 排）
+| 候选 | 用户价值 | 证据强度 | 成本 | 风险 | 可验证性 | 取舍 |
+| --- | --- | --- | --- | --- | --- | --- |
+| A 内容工作台：凭据已配齐（模型 + 公众号 appid/secret）但出口 IP 不在白名单 / dry-run / 还没稿件时，整页被「首启配置」卡顶掉，用户点「组建内容团队」进来看不到今天页 | 极高（新用户主链路第一步） | 强：CDP `classifyReadiness` 返回 `channel-ip/ready:false` → `render()` 直接 `renderSetup`；截图 09:25；契约里 `channel-ip/channel-dry/empty-content` 本就是「可写稿的受限/空态」 | 低：`render()` 放行三类软态 + `restrictedNotice` 认软态 + 账号健康文案诚实化 | 低（真缺配置 setup-model/setup-channel/unavailable 与 channel-blocked 仍走首启卡） | 高（B118 静态断言 + CDP 复验今天/稿子/草稿箱三 tab） | **本轮做** |
+| B 需求台左栏多一颗无文字 ✦ 头像：第 212 轮 A26 把作废的 `#bot-strip`（ui_v16.css:305 恒 display:none）与 `#room-list` 在 v16-issues-view 下强制 `display:block !important` | 高（侧栏出现看不懂的重复 Bot） | 强：截图 09:28；CDP 复现 `#bot-strip` display:block 263×48 + `.strip-av` 36×36（title="Bit Bot"）；e2e spec 明言「折叠头像条 affordance 已作废」 | 极低：删两行选择器 | 极低 | 高（CDP 断言 strip/room-list display none，Bot 区只剩 Bit Bot 行） | **本轮做** |
+| C 欢迎首屏按 botark-design 优化：主 CTA 是 12px 描边幽灵胶囊（无主次）；「今天想做什么？」14px 灰字比正文还弱；问候 24px 超阶梯；场景包卡 14px 圆角无按压；块间距 18 ≠ 20；CTA 与说明、场景包标签与卡片、成功标准与卡底贴死 | 高（新用户第一屏） | 强：CDP 量出 `#welcome-workbench-cta` 12px/500 透明底 h34、`.wc-title` ink-2 14px、`.ws-btn` 14px 圆角、`.wc-secondary-label` 与卡片间距 0 | 低：index.html v168 欢迎块数值改写（不改 DOM/文案） | 低（只动欢迎页规则；独立 token 全走 `--accent/--ref-*/--ark-*`） | 高（CDP 几何 + 截图 + audit/verify_ui） | **本轮做** |
+
+验收标准（A+B+C）：
+- A：`readiness.state ∈ {channel-ip, channel-dry, empty-content}` 时「今天」页正常渲染且带 `.cs-restricted-note`（受限时）；稿子/草稿箱 tab 可点；账号健康在 ip_whitelist/blocked 时不再写「可进草稿箱」；`classifyReadiness` 返回值不变（B114 夹具不破）。
+- B：需求台视图 `#bot-strip`、`#room-list` computed display 为 none；`#bot-list` 仍 block 且含 Bit Bot 一行。
+- C：主 CTA 实心胶囊 h36/px18 13px/600（`--accent/--accent-ink`）；次按钮同高 36 胶囊 ghost；`.wc-title` 15px/600 ink；问候 20px/600 + 36px 头像；场景包卡 16px 圆角 + 极浅阴影 + 按压 scale(.96)；内间距 14/8、块间距 20、成功标准上边距 14。
+
+### 3) 执行
+1. `hosts/desktop/features/content_studio.js`：新增 `SOFT_READINESS_STATES = { "channel-ip": true, "channel-dry": true, "empty-content": true }`；`render()` 条件改为 `(!r.ready && !soft)` 才 `renderSetup`；`restrictedNotice()` 除 `ready` 外也认 `channel-ip/channel-dry`（空稿件受限时顶部提示条上屏）；`renderToday` 账号健康公众号行按 `state.readiness.condition` 写实：ip_whitelist →「已配置 · 出口 IP 不在白名单，暂不能直接推箱」（警告色点）、blocked →「已配置 · 通道受限，暂不能直接推箱」。`classifyReadiness` 语义不变。
+2. `hosts/desktop/features/botark_issue_desk.css`：第 212 轮 A26 覆盖列表去掉 `#agents #bot-strip` 与 `#agents #room-list`（只留 `#bot-list` 与 `#sb-bots-rooms > .panel-title`），并注明原因（折叠头像条作废；room-list 只在房间视图）。
+3. `hosts/desktop/index.html`（`bb-agent-v168-css` 欢迎块 + 两处 `?v=`）：问候 24→20px/600、头像 40→36px/10px 圆角 16px 字；`.wc-title` ink-2 14px → ink 15px/600 lh22；`.wc-sub` ink-3 → ink-2；`#welcome` gap 18→20；`.wc-primary` margin 14px 0 0 / gap 8；`#welcome-workbench-cta` 幽灵描边 → accent 实心胶囊 h36 px18 13/600、hover opacity .9、按压 scale .96、focus-visible accent 环；`.wc-link` h36 胶囊 13px；`.wc-secondary-label` margin 14px 0 8px；`.ws-btn` 圆角 14→16 + `--ark-shadow-bubble` 极浅影 + 按压 scale .96 + focus-visible 环 + min-height 92→84；`.wc-success-d > summary` hover 变 ink-2；v163 的 `#welcome-success.wc-success` 上边距 0→14。`?v=`：`botark_issue_desk.css?v=20261221a`、`features/index.js?v=20261221a`（content_studio.js 走 ESM 父模块版本）。
+4. `scripts/prove_content_workbench.js`：新增 B118 确定性断言（软态三键 + `render()` 放行 + `restrictedNotice` 软态 + 账号健康 honest + issues 覆盖不含 bot-strip/room-list + 欢迎 CTA accent 胶囊）。
+
+### 验证结果（如实记录）
+| 检查 | 结果 |
+| --- | --- |
+| `audit_style.js`（botark_issue_desk.css） | PASS 1 file, 0 violation |
+| `verify_ui.js`（botark_issue_desk.css） | PASS 4/4（⚠ `prove_architecture_health` 22/1 既有 AH-05：runtime_server.js 4479>4437、app_main.js 25990>25932 未触碰；`prove_copy_contract` 16/0、`prove_desktop_start` 12/0） |
+| `prove_content_workbench.js` | 158 pass / 0 fail（含新 B118） |
+| `harness_audit.js` / `check_harness.js` | 47/0、128/0 |
+| `moon test` | 460/460 |
+| CDP 9333 复验 · 欢迎首屏 | 问候 20px/600 h36；`.wc-title` 15px/600 rgb(28,28,28)；CTA h36 bg rgb(28,28,28)/字 rgb(252,252,252) 13/600 radius 999；次按钮 h36 radius 999；场景包卡 radius 16 + shadow；间隙 头→CTA 14 / CTA→标签 14 / 标签→卡 8 / 卡→成功标准 14 / 底内边距 14 |
+| CDP 9333 复验 · 内容工作台 | 点欢迎 CTA → 「今天」页：顶部「连接受限」提示条 + 今天写下一篇 + 4 格 0 磁贴 + 一句话交给 Bot（交给 Bot 实心胶囊）+ 账号健康（模型 agnes · agnes-2.5-pro ✓、公众号「已配置 · 出口 IP 不在白名单，暂不能直接推箱」琥珀点）+ 产物 0 空态；稿子/草稿箱 tab 可切（不再回配置卡） |
+| CDP 9333 复验 · 需求台侧栏 | body `v16-issues-view`：`#bot-strip` display none 0×0、`#room-list` display none、`#bot-list` display block 263×74 仅「Bit Bot 通用助手 · 本机运行 09:36」一行 |
+| 截图 | `/tmp/w3.png`（欢迎首屏修后）、`/tmp/studio-2.png`（内容工作台今天+受限提示条+诚实账号健康）、`/tmp/issue-1.png`（需求台侧栏去重后） |
+
+### 产物路径
+`hosts/desktop/features/content_studio.js`、`hosts/desktop/features/botark_issue_desk.css`、`hosts/desktop/index.html`、`scripts/prove_content_workbench.js`、本日志、`auto-iterate-backlog.md`。未 stage：`data/**`、`site/**`、`scripts/check_harness.js`、`scripts/north_star.js`、`scripts/review_preview.js`、`harness/reports/2026-12-19-first-run-ui-contract.json`、`.agents/`、`.ma-probe-*`。
+
+### 未完成项 / 下一轮建议
+1. 需求台 #57：「正在看进度…」长期 loading（该单来自 GitHub Issues）—— 需查进度接口是否超时/失败无兜底文案（诚实错误态）。
+2. 聊天首屏残留一条未完成的 pending turn（绿头像 B + typing 点 + 排队条「继续做下一步 1/1」跨 reload 仍在）—— 怀疑挂起的生成 turn 重启后未收口，下一轮查重启时 pending/queued 的恢复或失败收口。
+3. 重置边界拍板（relay/pairing/approval-rules/devices/vault）、英文占位截断、切片 B2/C、模型 Phase 1 续、A25 Phase 1、驾驶舱 Phase 1b、内联 `<svg>` 迁 `__arkIcon`、三语化、「＋」菜单键盘导航、AH-05 既有红、`prove_gp96_progress` 缺密钥红。

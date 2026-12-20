@@ -613,11 +613,12 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).v16-issues-view #bo
 
 /* ---------- 需求视图下侧栏保持「会话栏」（第 212 轮 A26）
    需求台只占主区；之前进需求台会把侧栏整块换成 #sb-issues，搜索 / 新建 / Bot / 群组 / 会话全被顶掉。
-   房间态残留的 v16-view-rooms 规则会藏起 Bot 列表，这里在需求视图下把会话栏两块都补回来。 ---------- */
+   房间态残留的 v16-view-rooms 规则会藏起 Bot 列表，这里在需求视图下把会话栏两块都补回来。
+   第 229 轮：不再强制显示 #bot-strip 与 #room-list —— ui_v16.css:305 的「折叠头像条」affordance
+   已作废（恒 display:none），room-list 也只在房间视图才有；这两个补回来会在 Bot 区多出一颗
+   无文字的 ✦ 头像（与 Bit Bot 行重复）。只补回具名 Bot 列表与分组标题。 ---------- */
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).v16-issues-view #agents #bot-list,
-body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).v16-issues-view #agents #bot-strip,
-body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).v16-issues-view #agents #sb-bots-rooms > .panel-title,
-body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).v16-issues-view #agents #room-list {
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y).v16-issues-view #agents #sb-bots-rooms > .panel-title {
   display: block !important;
 }
 

@@ -2046,6 +2046,30 @@ function cdpUp() {
   }
 }
 
+/* ── B118 · 第 229 轮：凭据已配的受限态回「今天」页 + 需求台侧栏不重复 Bot 条 ─────────
+   新用户走查：模型和公众号凭据都配好、只是出口 IP 不在白名单（或 dry-run / 还没稿件）时，
+   内容工作台整页被「首启配置」卡顶掉，用户说这页不该有。现在这三种状态回正常「今天」页，
+   受限态用顶部非打断提示条；账号健康也不能在受限时写「可进草稿箱」。
+   需求台左栏曾把作废的 #bot-strip 强制显示，Bot 区多出一颗无文字 ✦ 头像。 */
+{
+  const studio = fs.readFileSync(path.join(REPO, "hosts/desktop/features/content_studio.js"), "utf8");
+  const issueCss = fs.readFileSync(path.join(REPO, "hosts/desktop/features/botark_issue_desk.css"), "utf8");
+  const html = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const softStates = /SOFT_READINESS_STATES\s*=\s*\{[^}]*"channel-ip":\s*true[^}]*"channel-dry":\s*true[^}]*"empty-content":\s*true/.test(studio);
+  const renderSoft = /const soft = Boolean\(r && SOFT_READINESS_STATES\[r\.state\]\)/.test(studio)
+    && /!r\.ready && !soft/.test(studio);
+  const noticeSoft = /r\.state === "channel-ip" \|\| r\.state === "channel-dry"/.test(studio);
+  const healthHonest = /wxRestricted/.test(studio) && /出口 IP 不在白名单，暂不能直接推箱/.test(studio);
+  const issueBlock = (/v16-issues-view #agents #bot-list,[\s\S]{0,260}?display: block !important;/.exec(issueCss) || [""])[0];
+  const noStripInIssues = Boolean(issueBlock) && !/#bot-strip/.test(issueBlock) && !/#room-list/.test(issueBlock);
+  const ctaPill = /#welcome-workbench-cta \{[^}]*height: 36px !important;[^}]*background: var\(--accent\) !important;/.test(html);
+  if (softStates && renderSoft && noticeSoft && healthHonest && noStripInIssues && ctaPill) {
+    ok("B118 第 229 轮：channel-ip/channel-dry/empty-content 回「今天」页 + 非打断受限提示条（不再整页首启配置卡）；账号健康不冒充可推箱；需求台侧栏不强制显示 #bot-strip/#room-list；欢迎主 CTA 为 accent 胶囊");
+  } else {
+    bad("B118", JSON.stringify({ softStates, renderSoft, noticeSoft, healthHonest, noStripInIssues, ctaPill }));
+  }
+}
+
 console.log(`prove_content_workbench pass=${pass} fail=${fail}`);
   process.exit(fail ? 1 : 0);
 })().catch((e) => {

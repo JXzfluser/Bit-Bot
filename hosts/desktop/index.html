@@ -27,7 +27,7 @@
   <link rel="stylesheet" href="./features/botark_dialogs.css?v=20261219a"/>
   <link rel="stylesheet" href="./features/botark_studio.css?v=20261219a"/>
   <link rel="stylesheet" href="./features/botark_newmenu.css?v=20261220b"/>
-  <link rel="stylesheet" href="./features/botark_issue_desk.css?v=20261220d"/>
+  <link rel="stylesheet" href="./features/botark_issue_desk.css?v=20261221a"/>
   <link rel="stylesheet" href="./features/model_center.css?v=20261220c"/>
   <link rel="stylesheet" href="./features/cockpit.css?v=20261220f"/>
   <link rel="stylesheet" href="./features/botark_chat_media.css?v=20261219a"/>
@@ -2615,7 +2615,7 @@
   <!-- 第 152 轮（模块化）：原内联在页面里的三个功能块 —— 需求台视图 / 对话需求卡 / 恢复提示条 ——
        拆成 features/ 下的原生 ESM 模块，统一由 features/index.js import。
        以后新增界面功能：加一个 features/<name>.js + 在 index.js 里加一行 import，不再改 index.html。 -->
-  <script type="module" src="./features/index.js?v=20261220b"></script>
+  <script type="module" src="./features/index.js?v=20261221a"></script>
   <script src="./ui_v16.js?v=20261205c"></script>
 
 <!-- ── 需求台面板 ────────────────────────────────────────────────
@@ -3693,10 +3693,11 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome .wc-o
 /* 4) 成功标准：卡片底部一整行折叠条
    第 227 轮（新用户首屏）：底内边距原为 0，而它是卡片最后一个块、#welcome-card 又
    overflow:hidden —— 摘要行「成功标准 · 点开看每个场景会做到哪」下沿贴死卡片底边被裁。
-   补 14px（= 卡片内边距规范），窄窗兜底那条同步。 */
+   补 14px（= 卡片内边距规范），窄窗兜底那条同步。
+   第 229 轮：上边距 0 → 14px，折叠条不再贴着场景包卡底沿（分隔线前留 14 呼吸）。 */
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome #welcome-success.wc-success,
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome .wc-success {
-  margin: 0 !important;
+  margin: 14px 0 0 !important;
   padding: 0 24px 14px !important;
   border-top: 1px solid var(--ref-border) !important;
   color: var(--ref-ink-3) !important;
@@ -4103,9 +4104,11 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents #sb-recent-
   background: var(--ref-hover) !important;
 }
 
-/* ── 欢迎页：品牌标题 + 建议卡，去掉大块黑色主按钮 ─────────── */
+/* ── 欢迎页：品牌标题 + 建议卡（第 229 轮按 botark-design 收敛：块间距 20、问候 20/600、
+      面板标题 15/600 ink、一屏一个实心胶囊主 CTA（h36/px18 13/600 走 --accent）、
+      场景包卡 16px 圆角 + 按压 scale(.96)、次按钮同高 36 胶囊 ghost） ─────────── */
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log > #welcome {
-  gap: 18px !important;
+  gap: 20px !important;
   padding: 18px 0 !important;
 }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome .w-greeting {
@@ -4115,22 +4118,22 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome .w-gr
   align-self: stretch !important;
   margin: 0 !important;
   color: var(--ref-ink) !important;
-  font-size: 24px !important;
+  font-size: 20px !important;
   font-weight: var(--fw-600) !important;
-  line-height: 32px !important;
+  line-height: 28px !important;
 }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome .w-greeting::before {
   content: "B";
-  width: 40px;
-  height: 40px;
-  flex: 0 0 40px;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 12px;
+  border-radius: 10px;
   background: var(--ref-solid);
   color: var(--ref-on-solid);
-  font: var(--fw-600) 18px/1 var(--font-ui);
+  font: var(--fw-600) 16px/1 var(--font-ui);
 }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome #welcome-card {
   border: 0 !important;
@@ -4142,13 +4145,14 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome .wc-h
   padding: 0 !important;
 }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome .wc-title {
-  color: var(--ref-ink-2) !important;
-  font-size: var(--fs-14) !important;
-  line-height: var(--lh-20) !important;
+  color: var(--ref-ink) !important;
+  font-size: var(--fs-15) !important;
+  font-weight: var(--fw-600) !important;
+  line-height: 22px !important;
 }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome .wc-sub {
   margin-top: 4px !important;
-  color: var(--ref-ink-3) !important;
+  color: var(--ref-ink-2) !important;
   font-size: var(--fs-13) !important;
 }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome .wc-sub.wc-sub-step {
@@ -4160,38 +4164,56 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome .wc-x
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome .wc-primary {
   flex-direction: row !important;
   align-items: center !important;
-  gap: 10px !important;
-  margin: 0 !important;
+  gap: 8px !important;
+  margin: 14px 0 0 !important;
   padding: 0 !important;
 }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome #welcome-workbench-cta {
   width: auto !important;
-  height: 34px !important;
-  min-height: 34px !important;
-  padding: 0 14px !important;
-  border: 1px solid var(--ref-border) !important;
+  height: 36px !important;
+  min-height: 36px !important;
+  padding: 0 18px !important;
+  border: 0 !important;
   border-radius: 999px !important;
-  background: transparent !important;
-  color: var(--ref-ink-2) !important;
-  font-size: var(--fs-12) !important;
-  font-weight: var(--fw-500) !important;
+  background: var(--accent) !important;
+  color: var(--accent-ink) !important;
+  font-size: var(--fs-13) !important;
+  font-weight: var(--fw-600) !important;
+  line-height: 1 !important;
   box-shadow: none !important;
+  transition: opacity var(--ark-dur-fast) var(--ark-ease), scale var(--ark-dur-fast) var(--ark-ease) !important;
 }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome #welcome-workbench-cta:hover {
-  background: var(--ref-hover) !important;
-  color: var(--ref-ink) !important;
+  background: var(--accent) !important;
+  color: var(--accent-ink) !important;
   box-shadow: none !important;
-  opacity: 1 !important;
+  opacity: .9 !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome #welcome-workbench-cta:active {
+  scale: .96 !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome #welcome-workbench-cta:focus-visible {
+  outline: 2px solid var(--ark-accent) !important;
+  outline-offset: 2px !important;
 }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome .wc-primary .wc-link {
   align-self: center !important;
-  height: 34px !important;
-  padding: 0 8px !important;
-  color: var(--ref-ink-3) !important;
-  font-size: var(--fs-12) !important;
+  height: 36px !important;
+  padding: 0 12px !important;
+  border-radius: 999px !important;
+  color: var(--ref-ink-2) !important;
+  font-size: var(--fs-13) !important;
+  line-height: 36px !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome .wc-primary .wc-link:active {
+  scale: .96 !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome .wc-primary .wc-link:focus-visible {
+  outline: 2px solid var(--ark-accent) !important;
+  outline-offset: 2px !important;
 }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome .wc-secondary-label {
-  margin: 4px 0 0 !important;
+  margin: 14px 0 8px !important;
   padding: 0 !important;
   color: var(--ref-ink-3) !important;
   font-size: var(--fs-12) !important;
@@ -4207,7 +4229,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome #welc
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome .wc-options .ws-btn {
   box-sizing: border-box !important;
   height: auto !important;
-  min-height: 92px !important;
+  min-height: 84px !important;
   flex-direction: column !important;
   align-items: flex-start !important;
   justify-content: flex-start !important;
@@ -4215,13 +4237,21 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome .wc-o
   margin: 0 !important;
   padding: 14px !important;
   border: 1px solid var(--ref-border) !important;
-  border-radius: 14px !important;
+  border-radius: 16px !important;
   background: var(--ref-surface-strong) !important;
-  transition: background .12s ease, border-color .12s ease !important;
+  box-shadow: var(--ark-shadow-bubble) !important;
+  transition: background .12s ease, border-color .12s ease, scale var(--ark-dur-fast) var(--ark-ease) !important;
 }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome .wc-options .ws-btn:hover {
   background: var(--ref-panel) !important;
   border-color: var(--ref-border-strong) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome .wc-options .ws-btn:active {
+  scale: .96 !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome .wc-options .ws-btn:focus-visible {
+  outline: 2px solid var(--ark-accent) !important;
+  outline-offset: 2px !important;
 }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome .wc-options .wc-key {
   width: 24px !important;
@@ -4247,6 +4277,10 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome .wc-s
   padding: 0 !important;
   color: var(--ref-ink-3) !important;
   font-size: var(--fs-12) !important;
+  transition: color .12s ease !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome .wc-success-d > summary:hover {
+  color: var(--ref-ink-2) !important;
 }
 @media (max-width: 720px) {
   body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log #welcome #welcome-starters.wc-options {
