@@ -84,10 +84,32 @@
   }
 
   /* ---------- 挂载 ---------- */
-  function ensureStrip() {
-    if (document.getElementById("space-sync-strip")) return;
+  /* 第 240 轮真机走查修复：grok-ui 外壳下旧 #sidebar-footer 整块 display:none，挂在里面的状态条不可见（0×0）。
+     现在优先挂进真实可见的 BotArk 侧栏底栏 #ark-sb-footer（齿轮右侧、手机/引导图标左侧）；旧外壳仍回退旧位置。 */
+  function mountStrip(btn) {
+    const ark = document.getElementById("ark-sb-footer");
+    if (ark) {
+      const settings = document.getElementById("ark-sb-settings");
+      if (settings && settings.parentElement === ark) ark.insertBefore(btn, settings.nextSibling);
+      else ark.insertBefore(btn, ark.firstChild);
+      return true;
+    }
     const footer = document.getElementById("sidebar-footer");
-    if (!footer) return;
+    if (!footer) return false;
+    const split = footer.querySelector(".bb-split");
+    if (split && split.parentElement === footer) footer.insertBefore(btn, split);
+    else footer.appendChild(btn);
+    return true;
+  }
+
+  function ensureStrip() {
+    const ark = document.getElementById("ark-sb-footer");
+    const existing = document.getElementById("space-sync-strip");
+    if (existing) {
+      /* 若启动时先落进旧底栏、后来 BotArk 底栏才出现，就搬过去（同一节点，监听不丢）。 */
+      if (ark && existing.parentElement !== ark) mountStrip(existing);
+      return;
+    }
     const btn = el("button", "space-sync-strip");
     btn.type = "button";
     btn.id = "space-sync-strip";
@@ -99,9 +121,7 @@
     btn.appendChild(dot);
     btn.appendChild(tx);
     btn.addEventListener("click", () => openSpaceTab());
-    const split = footer.querySelector(".bb-split");
-    if (split && split.parentElement === footer) footer.insertBefore(btn, split);
-    else footer.appendChild(btn);
+    mountStrip(btn);
   }
 
   function ensureTabAndPane() {

@@ -8905,3 +8905,41 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 3. **真机端到端**：网络/代理可用或第二台设备走通 owner 登录 → 加入码 → 另一台加入 → 绑定仓库 → 连接 GitHub → 事件上仓 → 第二台 pull。
 4. **【可选/需用户】** Cloudflare 面板规则（Cache bypass / WAF 限速 / SSL strict / Rocket Loader 关；或给 Zone API Token）；SWAS 控制台命令 `c-sz076m5hi87jz7k` 可删除。
 5. 原 backlog 未动：需求台 #57 长期 loading、聊天首屏残留 pending turn、切片 B2/C、模型 Phase 1 续、A25 Phase 1、驾驶舱 Phase 1b、内联 `<svg>` 迁 `__arkIcon`、三语化、「＋」菜单键盘导航、AH-05 既有红、`prove_gp96_progress` 缺密钥红。
+
+
+## 第 240 轮（2026-12-20）真机 Electron/CDP 走查 + 侧栏状态条挂载修复
+
+### 一、盘点与需求评审（产品经理视角）
+- 上一轮（第 239 轮）挂账：真机走查连续两轮未做 → 本轮主线。
+- 候选：① 真机走查（用户价值高：此前 UI 从未在真实外壳里跑过；证据强：门禁只用 DOM 桩；成本中；风险低；可验证：截图+断言）；② owner 侧设备吊销（价值中，需先威胁评审，服务端改动+重部署，风险中）；③ Cloudflare 面板规则（需用户 Zone Token/面板操作，阻塞在授权）；④ 原 backlog。选 ① 突破。
+
+### 二、走查暴露的真实缺陷（P0）与修复
+1. 现象：走查脚本点 `#account-avatar-btn` 超时不可见；诊断：`body.grok-ui ref-surface` 下 `#sidebar-footer` 为 `display:none`，第 235 轮挂进去的 `#space-sync-strip` 宽高 0——**用户完全看不到「仅本机模式」状态条**；真实可见的底栏是 `#ark-sb-footer`（⚙ `#ark-sb-settings` + 📱 `#ark-sb-mobile` + ✨ `#ark-sb-guide`）。
+2. 修复（`hosts/desktop/features/space_sync.js`）：抽 `mountStrip()`，优先插到 `#ark-sb-footer` 中 `#ark-sb-settings` 之后（⚙ 有 `margin-right:auto`，胶囊占中间剩余宽，151px 可见）；无 `#ark-sb-footer` 回退旧 `#sidebar-footer`（旧外壳与 SU-01 测试桩仍绿）；若启动时先落旧底栏、`#ark-sb-footer` 后才出现，会搬移同一节点（监听不丢）。
+3. 样式（`hosts/desktop/features/space_sync.css`）：`#ark-sb-footer #space-sync-strip { flex:1 1 auto; width:auto; min-width:0; height:30px; padding:0 10px; margin:0 2px 0 4px; gap:6px; font-size:var(--fs-11); }`（仅 token，复用原胶囊底色/hover）。
+4. 走查脚本改真实入口：`openSpaceTab()` 走 ⚙ `#ark-sb-settings` → 设置面板 → 「数据仓库」；01 态改**点状态条**打开（顺带验证 `openSpaceTab` 链路）；新增状态条几何/相邻节点断言；`cardText` 截断 400→6000（此前成员说明被截断导致误报）；`index.html` 升 `20261225a`；`prove_space_sync_ui` SU-11 增静态挂载断言。
+
+### 三、真机走查结果（WALK PASS）
+- 01 未连接：`strip {parent:"ark-sb-footer", w:151, h:30, prevSib:"ark-sb-settings", nextSib:"ark-sb-mobile", text:"仅本机模式"}`；点状态条 → 设置打开且 `#st-space` 可见；登录/加入码段控、登录主按钮、无成员列表、无横向溢出。
+- 02 owner（真实公网 `api.ai-bot.cc/v1/space/status`）：成员列表 1 人 `zfl`（你 + 空间主人）；有生成加入码/绑定仓库/退出账号；无报错条。
+- 03 退出账号：回登录表单、提示「已退出账号，数据仓库连接不受影响」、`state.json` 无 `control`、`control-token.plain` 已删。
+- 04 成员（桩控制面）：李四（你 + 成员）、zfl（空间主人）；无邀请/绑定入口、有成员说明、有退出账号。
+- 人工核对截图：`artifacts/space-account-walk/02-owner.png` 侧栏底栏 ⚙ 与 📱 之间「● 仅本机模式」胶囊可见；`04-member-pane.png` 成员视图文案完整。
+
+### 四、验证结果（如实记录）
+| 检查 | 结果 |
+| --- | --- |
+| `node scripts/walk_space_account_ui.mjs` | **WALK PASS**（19 条断言全过，截图 8 张 + 4 份 facts JSON） |
+| `node scripts/gate.js prove_space_sync_ui` | **65 pass, 0 fail**（SU-11 增挂载静态断言） |
+| `prove_space_control_client` / `prove_space_sync_client` / `prove_space_sync_layout` / `prove_cloud_control` | 60/0、69/0、61/0、111/0 |
+| `prove_copy_contract` / `check_harness` / `harness_audit` | 16/0、128/0、47/0 |
+| `audit_style`（`space_sync.css`） | 0 violation |
+| `verify_ui.js` | 4/4（⚠ AH-05 既有基线红：`runtime_server.js` 4479>4437、`app_main.js` 25990>25932，本轮未触碰） |
+| 服务器 | 无需改动（本轮纯桌面端） |
+
+### 五、未完成项 / 下一轮建议
+1. **【主线 · 第 241 轮】owner 侧设备吊销**：先威胁评审（丢失设备场景），再决定 `POST /v1/space/devices/revoke`（owner 设备令牌可吊销非当前设备/本人名下设备）与 UI（成员与设备列表 → 吊销），涉及服务端改动需同步 `prove_cloud_control` + 重部署。
+2. 真机端到端（owner 登录 → 加入码 → 第二台加入 → 绑定仓库 → 连接 GitHub → 事件上仓 → 第二台 pull；受本机 `github.com:443` 超时制约）。
+3. 【可选/需用户】Cloudflare 面板规则（Cache Bypass / WAF 限速 / SSL Full strict / Rocket Loader 关；需 Zone Token 或用户手工点）。
+4. 状态条语义：数据仓库未连时即便控制面已登录也显示「仅本机模式」——可评估已登录控制面时补账号态（如「已登录 · zfl · 未连仓库」）。
+5. 原 backlog 未动：需求台 #57 长期 loading、聊天首屏残留 pending turn、切片 B2/C、模型 Phase 1 续、A25 Phase 1、驾驶舱 Phase 1b、内联 `<svg>` 迁 `__arkIcon`、三语化、「＋」菜单键盘导航、AH-05 既有红、`prove_gp96_progress` 缺密钥红。

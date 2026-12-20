@@ -200,3 +200,11 @@ inbox/<targetDeviceId>/from-<fromDeviceId>-<n>.json  # device:<from>：一次性
 - UI：设置 → 数据仓库「账号与成员」卡增「空间成员」列表（`memberId` 标「你」+ 角色徽章）与「本机登录 → 退出账号」；新增 10 键 × 三语；`space_sync.css` 仅 token。
 - 门禁：`prove_space_sync_ui` 64/0、`prove_space_control_client` 60/0；`verify_ui` 4/4（AH-05 既有红未触碰）；公网真实 `/v1/space/status` 实测 200。
 - 未完成：真机 CDP 走查与端到端；owner 侧设备吊销；Cloudflare 面板规则。
+
+## 实施进展（2026-12-20 第 240 轮，真机 Electron/CDP 走查 + 侧栏状态条挂载修复）
+
+- 新增真机走查脚本 `scripts/walk_space_account_ui.mjs`（隔离 user-data-dir / repo 根；01 未连接 → 02 owner 真实公网 status → 03 退出账号 → 04 成员态桩控制面），`WALK PASS`，截图落 `artifacts/space-account-walk/`。
+- 真机发现并修复 P0：`grok-ui` 外壳下旧 `#sidebar-footer` 整块 `display:none`，`#space-sync-strip` 不可见；`features/space_sync.js` `mountStrip()` 优先挂进可见的 `#ark-sb-footer`（⚙ 之后、📱 之前），无则回退旧底栏；`space_sync.css` 只加紧凑胶囊覆盖（仅 token）。
+- 真实入口：⚙ `#ark-sb-settings` → 设置 → 「数据仓库」；点状态条直接打开该页签。
+- 门禁：`prove_space_sync_ui` 65/0（SU-11 增挂载静态断言）；其余回归全绿；`verify_ui` 4/4（AH-05 既有红未触碰）。
+- 未完成：owner 侧设备吊销；真机端到端（受 `github.com:443` 超时制约）；Cloudflare 面板规则（需用户授权）。

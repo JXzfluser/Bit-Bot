@@ -274,6 +274,18 @@
   font-weight: var(--fw-600);
   color: var(--ark-ink, var(--ink));
 }
+/* BotArk 侧栏底栏（第 240 轮真机走查修复）：旧 #sidebar-footer 在 grok-ui 外壳下整块隐藏，
+   状态条改挂进可见的 #ark-sb-footer（⚙ 设置与账号 右侧、📱/✨ 左侧），胶囊紧凑化、只占剩余宽。 */
+#ark-sb-footer #space-sync-strip {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+  height: 30px;
+  padding: 0 10px;
+  margin: 0 2px 0 4px;
+  gap: 6px;
+  font-size: var(--fs-11);
+}
 #st-space .space-sync-who {
   font-size: var(--fs-12);
   font-weight: var(--fw-500);
