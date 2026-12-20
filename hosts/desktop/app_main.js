@@ -3943,7 +3943,7 @@
     /* DM 会话变了 → 侧栏对应 Bot 的摘要行。口径与 refreshBotsNow 完全一致：
        取最后一条非告警消息，不是拿 preview 直接糊上去。 */
     function refreshBotLineForSession(sessRow) {
-      const botId = botIdForDmTitle(sessRow && sessRow.title);
+      const botId = sessionOwnerId(sessRow);
       if (!botId || !window.bitbot || !window.bitbot.sessions) return;
       window.bitbot.sessions
         .get(String(sessRow.id))
@@ -4063,63 +4063,19 @@
       renderUnreadMarks();
     }
 
-    /* 第 116 轮（走查 NU-10）：Bot 视图里直接给一小段「最近对话」，
-       新建的会话（不是 DM）在侧栏就能看到、点得回来。群组视图下 CSS 隐藏它。 */
+    /* 第 271 轮：这块挪到 features/session_recent.js，按「会话归属」收口 ——
+       选中哪个 Bot 就列它名下的会话（含场景包建的会话），不再只认「最近 4 条非 DM」。
+       这里只把渲染层状态递进去。 */
     function renderRecentSessions(rows) {
-      const botList = document.getElementById("bot-list");
-      if (!botList || !botList.parentNode) return;
-      let box = document.getElementById("sb-recent-sessions");
-      const agentsEl = document.getElementById("agents");
-      if (!box) {
-        box = document.createElement("div");
-        box.id = "sb-recent-sessions";
-        box.className = "sb-recent";
-        botList.parentNode.insertBefore(box, botList.nextSibling);
-      }
-      /* 第 168 轮：最近对话是「你现在能回到哪里」，比 Bot 目录更该靠前。
-         它原本被建在 Bot 列表所在的 <details> 里、排在几十行 Bot 之后，
-         实测 y=1441 —— 首次打开根本看不到。挪到侧栏顶层、紧跟搜索行。 */
-      if (agentsEl && box.parentNode !== agentsEl) {
-        const groups = document.getElementById("sb-bots-rooms");
-        agentsEl.insertBefore(box, groups || null);
-      }
-      const list = (Array.isArray(rows) ? rows : [])
-        .filter((s) => s && s.id && !/\s·\s*DM\s*$/i.test(String(s.title || "")))
-        /* 空白测试会话不占侧栏；当前刚新建的那条（哪怕 0 条消息）留着。 */
-        .filter((s) => String(s.id) === String(activeSessionId || "") || Number(s.message_count || 0) > 0)
-        .slice()
-        .sort((a, b) => String(b.updated_at || "").localeCompare(String(a.updated_at || "")))
-        .slice(0, 4);
-      box.textContent = "";
-      box.hidden = !list.length;
-      if (!list.length) return;
-      const head = document.createElement("div");
-      head.className = "sb-recent-head";
-      head.textContent = wavegT("sbRecentChats");
-      box.appendChild(head);
-      for (const s of list) {
-        const row = document.createElement("button");
-        row.type = "button";
-        row.className = "sb-recent-row" + (String(s.id) === String(activeSessionId || "") ? " active" : "");
-        row.dataset.sessionId = String(s.id);
-        const nm = document.createElement("span");
-        nm.className = "sb-recent-name";
-        const rawTitle = String(s.title || wavegT("newChat"));
-        const isDefault = /^(新建对话|新對話|New chat)$/i.test(rawTitle.trim());
-        const pv = String(s.preview || "").replace(/\s+/g, " ").trim();
-        nm.textContent = (isDefault && pv) ? (pv.length > 20 ? pv.slice(0, 20) + "…" : pv) : rawTitle;
-        row.appendChild(nm);
-        const tm = document.createElement("span");
-        tm.className = "sb-recent-time";
-        const when = String(s.updated_at || "");
-        const d = when ? new Date(when) : null;
-        tm.textContent = d && !Number.isNaN(d.getTime())
-          ? (d.getMonth() + 1) + "/" + d.getDate()
-          : "";
-        row.appendChild(tm);
-        row.addEventListener("click", () => { activateSessionById(String(s.id)).catch(() => {}); });
-        box.appendChild(row);
-      }
+      const fn = window.__bbRenderRecentSessions;
+      if (typeof fn !== "function") return;
+      fn(rows, {
+        activeBotId,
+        activeSessionId,
+        bots: botsForOwner(),
+        t,
+        open: (id) => { activateSessionById(String(id)).catch(() => {}); },
+      });
     }
 
     /* KP-07 · 会话行只有一个画法：新建走这里，复用也走这里，两条路画出来的
@@ -10318,28 +10274,29 @@
       const freshTitle = opts && opts.freshTitle ? String(opts.freshTitle) : "";
       const assistantMeta = opts && opts.assistantMeta && opts.assistantMeta.id && opts.assistantMeta.name
         ? opts.assistantMeta
-        : null;
+        : { id: String(b.id || ""), name: String(b.name || b.id), job: String(b.job || "") };
       const dmTitle = freshTitle || ((b.name || b.id) + " · DM");
       if (freshTitle) {
-        const created = await window.bitbot.sessions.create(
-          freshTitle,
-          assistantMeta ? { assistant: assistantMeta } : null
-        ).catch(() => null);
+        const created = await window.bitbot.sessions.create(freshTitle, assistantMeta ? { assistant: assistantMeta } : null).catch(() => null);
         if (created && created.ok && created.session) {
           activeSessionId = created.session.id;
           activeSessionTitle = String(created.session.title || freshTitle);
         }
       } else {
         const list = await window.bitbot.sessions.list().catch(() => null);
-        const existing = ((list && list.sessions) || []).find((s) => s.title === dmTitle);
-        if (existing) {
-          const r = await window.bitbot.sessions.setActive(existing.id);
+        const allRows = (list && list.sessions) || [];
+        const idApi = window.__bbSessionIdentity;
+        const picked = idApi && typeof idApi.pickBotSession === "function"
+          ? idApi.pickBotSession(allRows, b.id, botsForOwner(), activeSessionId)
+          : allRows.find((s) => s.title === dmTitle);
+        if (picked) {
+          const r = await window.bitbot.sessions.setActive(picked.id);
           if (r && r.ok) {
-            activeSessionId = existing.id;
-            activeSessionTitle = String(existing.title || dmTitle);
+            activeSessionId = picked.id;
+            activeSessionTitle = String(picked.title || dmTitle);
           }
         } else {
-          const created = await window.bitbot.sessions.create(dmTitle).catch(() => null);
+          const created = await window.bitbot.sessions.create(dmTitle, assistantMeta ? { assistant: assistantMeta } : null).catch(() => null);
           if (created && created.ok && created.session) {
             activeSessionId = created.session.id;
             activeSessionTitle = String(created.session.title || dmTitle);
@@ -17569,21 +17526,26 @@
       for (const b of bots) botInfoById[b.id] = { id: b.id, name: b.name || b.id, avatar: b.avatar_data_url || "" };
       // G-28 · 对齐 Grok Bot 侧栏：Grok 的 Bot 行次要行是「该 Bot 最近一次
       // 对话的摘要」（例如 "要把 PR #9 合并进 cursor/grok…"），不是职责标签。
-      // 关联方式沿用 selectBotForChat 的既有规则：DM 会话 title ===
-      // "<Bot 名> · DM"。sessions.list() 只带元数据，正文要按 id 再 get 一次，
-      // 所以只对实际存在的 Bot 逐个取（通常 2-5 个），不做全表扫描。
+      // 第 271 轮：归属统一走 session_identity（assistant.id 优先、旧 DM 标题兜底），
+      // 场景包建的会话也算这个 Bot 的；每个 Bot 取它名下最近有内容的那条会话。
       let botLast = {};
       try {
         const sv = await window.bitbot.sessions.list();
         const arr = (sv && sv.sessions) || [];
+        const idApi = window.__bbSessionIdentity;
         for (const b of bots) {
           const dmTitle = dmTitleFor(b);
-          const hit = (Array.isArray(arr) ? arr : []).find((s) => s && s.title === dmTitle);
-          if (!hit) continue;
           dmBotByTitle[dmTitle] = b.id;
-          const got = await window.bitbot.sessions.get(hit.id).catch(() => null);
-          const msgs = (got && got.ok && got.session && got.session.messages) || [];
-          const line = botLastTextFromMessages(msgs);
+          const owned = (idApi && typeof idApi.sessionsForBot === "function")
+            ? idApi.sessionsForBot(arr, b.id, bots)
+            : arr.filter((s) => s && s.title === dmTitle);
+          let line = "";
+          for (const hit of owned.slice(0, 3)) {
+            const got = await window.bitbot.sessions.get(hit.id).catch(() => null);
+            const msgs = (got && got.ok && got.session && got.session.messages) || [];
+            line = botLastTextFromMessages(msgs);
+            if (line) break;
+          }
           if (line) botLast[b.id] = line;
         }
       } catch (_) {
@@ -17628,34 +17590,55 @@
       return dmBotByTitle[String(title || "")] || "";
     }
 
+    function botsForOwner() {
+      return Object.keys(botInfoById || {}).map((k) => botInfoById[k]).filter((v) => v && v.id);
+    }
+
+    /* 第 271 轮：会话归属唯一判定（hosts/shared/session_identity.js 的 sessionOwnerBotId）：
+       assistant.id 命中 Bot 优先（场景包 / 点 Bot 新建的会话都写它），旧「· DM / · 对话」
+       标题只作兼容兜底。渲染层不再各处自己拆标题。 */
+    function sessionOwnerId(row) {
+      if (!row) return "";
+      const api = window.__bbSessionIdentity;
+      if (api && typeof api.sessionOwnerBotId === "function") {
+        const hit = api.sessionOwnerBotId(row, botsForOwner());
+        if (hit) return hit;
+      }
+      return botIdForDmTitle(row.title);
+    }
+
     /* 会话自己带身份：标题是 `<Bot 名> · DM` 时，当前对话的 Bot 就是那个
        Bot。以前只有“点 Bot 行”会切 activeBotId，直接点侧栏的会话行、或者
        重启后恢复会话，Bot 还停在上一个 —— 于是同一段历史被算进另一个
        上下文槽位，模型看起来就“失忆”了。 */
     async function applySessionChatIdentity(session) {
       if (!session) return;
-      /* 第 128 轮：助理包会话 —— 顶部胶囊与副标题用助理自己的名字/角色，不冒充某个 Bot。 */
+      /* 第 128 轮：助理包会话 —— 顶部胶囊与副标题用助理自己的名字/角色，不冒充某个 Bot。
+         第 271 轮：assistant.id 命中 Bot 的会话（场景包 / 点 Bot 新建）先按 Bot 归属处理：
+         不挂「助理包」胶囊，activeBotId 也落到这个 Bot（之前会先挂助理再被 asBot 改回来）。 */
       if (session.assistant && session.assistant.name) {
         const a = session.assistant;
+        let list = (botState && Array.isArray(botState.bots) && botState.bots) || [];
+        if (!list.length) {
+          try {
+            const view = await window.bitbot.bots.list().catch(() => null);
+            list = (view && Array.isArray(view.bots) && view.bots) || [];
+          } catch (_) { list = []; }
+        }
+        const asBot = list.find((b) => b && String(b.id || "") === String(a.id || ""));
+        if (asBot) {
+          window.__activeAssistant = null;
+          activeBotId = String(asBot.id);
+          try {
+            updateBotPill(String(asBot.name || a.name), asBot.id, asBot.avatar_data_url || "");
+            markPillBot(asBot.id);
+          } catch (_) { /* 胶囊是表现层 */ }
+          return;
+        }
         window.__activeAssistant = { id: String(a.id || ""), name: String(a.name), job: String(a.job || "") };
         try {
           updateBotPill(String(a.name), "assistant:" + String(a.id || a.name), "");
           markPillBot("assistant:" + String(a.id || a.name));
-          let list = (botState && Array.isArray(botState.bots) && botState.bots) || [];
-          if (!list.length) {
-            const view = await window.bitbot.bots.list().catch(() => null);
-            list = (view && Array.isArray(view.bots) && view.bots) || [];
-          }
-          /* H-05：场景包会话把某个 Bot 作为 assistant 绑定（assistant.id == bot.id）。
-             这类会话的头部/占位用助理名，但回合仍要回到这个 Bot 的上下文槽位，
-             不能像助理包会话那样退回默认 Bit Bot。 */
-          const asBot = list.find((b) => b && String(b.id || "") === String(a.id || ""));
-          if (asBot) {
-            activeBotId = String(asBot.id);
-            updateBotPill(String(asBot.name || a.name), asBot.id, asBot.avatar_data_url || "");
-            markPillBot(asBot.id);
-            return;
-          }
           const defBot = list.find((b) => b && /^Bit Bot$/i.test(String(b.name || ""))) || null;
           if (defBot && defBot.id) activeBotId = String(defBot.id);
         } catch (_) { /* 胶囊是表现层 */ }
@@ -17664,7 +17647,7 @@
       const hadAssistant = !!window.__activeAssistant;
       window.__activeAssistant = null;
       const title = String(session.title || "");
-      let botId = botIdForDmTitle(title);
+      let botId = sessionOwnerId(session);
       let botName = String(title.match(/^(.*?)\s*·\s*(?:DM|对话)\s*$/i)?.[1] || "").trim();
       if (!botName && /^(新建对话|新對話|New chat)$/i.test(title.trim())) botName = "Bit Bot";
       if (!botName) {
@@ -18198,12 +18181,25 @@
          信息面板），没有数据副作用，所以走静默通道就够：面板照开，零气泡。 */
       const openInfoPanel = () => void silentKernel("open agent info agent=" + b.id);
       const dmTitle = (b.name || b.id) + " · DM";
+      const assistantMeta = { id: String(b.id || ""), name: String(b.name || b.id), job: String(b.job || "") };
       (async () => {
         const list = await window.bitbot.sessions.list().catch(() => null);
         const allRows = (list && list.sessions) || [];
         const map = readBotSessionMap();
+        const idApi = window.__bbSessionIdentity;
+        /* 第 271 轮：点 Bot 看它名下的会话（assistant.id 优先、旧 DM 标题兜底）：
+           正在看的那条属于它就留在原地，否则取最近更新的一条；不再只认 `<Bot> · DM`，
+           也不再每次点 Bot 都开一个新的孤立 DM 会话。 */
+        const owned = (idApi && typeof idApi.sessionsForBot === "function")
+          ? idApi.sessionsForBot(allRows, b.id, botsForOwner())
+          : allRows.filter((s) => s && s.title === dmTitle);
         const remembered = map[String(b.id)] ? allRows.find((s) => String(s.id) === String(map[String(b.id)])) : null;
-        const existing = remembered || allRows.find((s) => s.title === dmTitle);
+        const picked = (idApi && typeof idApi.pickBotSession === "function")
+          ? idApi.pickBotSession(allRows, b.id, botsForOwner(), activeSessionId)
+          : null;
+        const existing = picked
+          || (remembered && owned.some((s) => String(s.id) === String(remembered.id)) ? remembered : null)
+          || owned[0];
         if (existing) {
           rememberBotSession(b.id, existing.id);
           const r = await window.bitbot.sessions.setActive(existing.id);
@@ -18212,7 +18208,7 @@
             activeSessionTitle = String(existing.title || dmTitle);
           }
         } else {
-          const created = await window.bitbot.sessions.create(dmTitle).catch(() => null);
+          const created = await window.bitbot.sessions.create(dmTitle, { assistant: assistantMeta }).catch(() => null);
           if (!created || !created.ok) {
             openInfoPanel();
             return;
@@ -22990,7 +22986,7 @@
       coldHome = false;
       activeSessionId = sid;
       const srow = (list0 && list0.sessions || []).find((x) => x && String(x.id) === String(sid));
-      const bId = (srow && (botIdForDmTitle(srow.title) || (/^(新建对话|新對話|New chat)$/i.test(String(srow.title||"").trim()) ? activeBotId || "agent-bit" : ""))) || "";
+      const bId = (srow && (sessionOwnerId(srow) || (/^(新建对话|新對話|New chat)$/i.test(String(srow.title||"").trim()) ? activeBotId || "agent-bit" : ""))) || "";
       if (bId) rememberBotSession(bId, sid);
       delete unreadBySession[sid];
       const total = Object.values(unreadBySession).reduce((a, b) => a + b, 0);

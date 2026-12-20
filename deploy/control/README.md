@@ -211,3 +211,20 @@ node scripts/space_set_github_token.js --show               # 只看 configured 
 ## 8. 部署记录（增量）
 
 - 第 252 轮（2026-12-20）：已部署 `cloud_control_server.js` + `runtime_devices.js` 到 ECS（旧文件备份为 `*.bak-252`），`bitbot-control` active，公网 `/healthz` 200；公网 `POST /v1/space/devices/revoke` 未登录 401 `unauthorized`（未知路由 404），证明新路由已上线。
+
+## 13. 第 271 轮补记（2026-12-20）：公众号 API 固定出口中转（ECS 侧）
+
+**做的是什么**：桌面端本机出口 IP 会变（12-11/14/15 三天三个 IP），公众号后台的 IP 白名单永远追不上。在既有控制面加两条受保护路由，让公众号 API 从阿里云固定出口（120.79.221.113）打出去：
+
+| 路由 | 鉴权 | 说明 |
+| --- | --- | --- |
+| `POST /v1/wx/proxy` | 登录 + owner 设备/管理员 + `write` scope | body `{path, method, query, body}` 或 `{path, method, query, raw_base64, content_type}`；只放行 `^/cgi-bin/[A-Za-z0-9_/]+$`、禁 `//` `..`、GET/POST；query 键名 `[A-Za-z0-9_]+` ≤30 键、值 ≤512；上游 20s 超时；请求体上限 12MB（仅此路由，其余仍 64KB）；回 `{ok:true,data:<微信原始 JSON>}`，中转层失败 502 `wx_unreachable` / `wx_bad_response` |
+| `GET /v1/wx/egress` | 登录 + `read` scope | 回 `{ok:true,egress_ip}`（来自 `WX_EGRESS_IP`） |
+
+**新增环境变量**：`/etc/bitbot/control.env` 增 `WX_EGRESS_IP=120.79.221.113`；可选 `WX_API_BASE`（默认 `https://api.weixin.qq.com`，仅测试用）。
+
+**部署与实测（第 271 轮）**：`cloud_control_server.js` 覆盖到 `/opt/bitbot/hosts/shared/`（旧文件 `*.bak-271`）→ `node --check` → `systemctl restart bitbot-control` active → 公网 `/healthz` 200 → 未登录 `/v1/wx/proxy`、`/v1/wx/egress` 均 401 → 用管理员令牌经本地控制面调 `/cgi-bin/stable_token`（假 appid 只读探测）拿到微信真实回包 `{"errcode":40013,"errmsg":"invalid appid …"}`（证明固定出口可达微信）→ `/v1/wx/egress` 回 `120.79.221.113`。桌面端：有控制面设备令牌自动走 `/v1/wx/proxy`，无令牌或 `BITBOT_WX_MP_EGRESS=direct` 保持本机直连。
+
+**边界**：中转只代理 `/cgi-bin/*`，不是开放代理；`appsecret` 只在设备 → 控制面的 TLS 请求体里过，不落 ECS 日志（只记 path 与 status）。**公众号后台还需把 120.79.221.113 加进 IP 白名单一次**（用户侧操作）。
+
+**门禁**：`node scripts/gate.js prove_wx_fixed_egress`（29/0）。

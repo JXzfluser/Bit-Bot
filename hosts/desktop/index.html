@@ -2454,6 +2454,8 @@
   <!-- 产物文档渲染的统一入口：一种类型一个渲染器，调用方只认 MdDoc.render -->
   <script src="./md_doc.js?v=20261205b"></script>
   <script src="./avatar_palette.js"></script>
+  <!-- 第 271 轮：会话归属唯一口径（assistant.id 优先，旧「· DM」标题兜底）。Host 与渲染层同一份纯函数。 -->
+  <script src="../shared/session_identity.js?v=20261220a"></script>
   <script>
     if (!window.__bitbotUntrusted) {
       document.write('<script src="./shared/untrusted_fence.js"><\/script>');
@@ -2461,7 +2463,7 @@
   </script>
   <!-- 第 151 轮（ADR 0016 P1）：原内联在这里的 ~25,900 行主脚本已外移到 app_main.js。
        同位置同步经典脚本，求值顺序 / 全局作用域 / DOM 可见性与内联一致。 -->
-  <script src="./app_main.js?v=20261220a"></script>
+  <script src="./app_main.js?v=20261220b"></script>
   <!-- G-28 #12：命令回执。控制命令不进消息流，但「生效了」必须看得见 ——
        回执落在这里，一行胶囊，2.6s 自己走（失败 4.6s）。 -->
   <div id="cmd-toast" class="cmd-toast" role="status" aria-live="polite" hidden></div>
@@ -2475,7 +2477,7 @@
   <!-- 第 152 轮（模块化）：原内联在页面里的三个功能块 —— 需求台视图 / 对话需求卡 / 恢复提示条 ——
        拆成 features/ 下的原生 ESM 模块，统一由 features/index.js import。
        以后新增界面功能：加一个 features/<name>.js + 在 index.js 里加一行 import，不再改 index.html。 -->
-  <script type="module" src="./features/index.js?v=20261220b"></script>
+  <script type="module" src="./features/index.js?v=20261220c"></script>
   <script src="./ui_v16.js?v=20261205c"></script>
 
 <!-- ── 需求台面板 ────────────────────────────────────────────────

@@ -195,7 +195,7 @@ async function main() {
     check(lines.length === 3, "MS-04 " + k + " 三语键齐（3 处）", String(lines.length));
     check(lines.length === 3 && !/[\u4e00-\u9fff]/.test(lines[2]), "MS-04 " + k + " en 译文无中文", lines[2]);
   });
-  check(/features\/index\.js\?v=20261220b/.test(read("hosts/desktop/index.html")), "MS-04 index.html 已 bump features/index.js 版本");
+  check(/features\/index\.js\?v=20261220c/.test(read("hosts/desktop/index.html")), "MS-04 index.html 已 bump features/index.js 版本");
 
   /* MS-05 接线：门禁登记 */
   check(/prove_local_model_sync\s*:/.test(read("scripts/gate.js")), "MS-05 gate.js 已登记本门禁");

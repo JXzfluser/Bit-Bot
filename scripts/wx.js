@@ -127,6 +127,22 @@ function resolveArticleId(pipe, opts) {
   return { ok: false, error: "title_not_found", title };
 }
 
+/** 第 271 轮：问控制面「阿里云主机的固定出口 IP 是多少」（GET /v1/wx/egress；失败返回空串，不编）。 */
+async function relayEgressIp(e) {
+  const { resolveControlToken, DEFAULT_CONTROL_URL } = require(path.join(REPO, "hosts/shared/wechat_mp.js"));
+  const token = resolveControlToken(e || {}, dataRoot());
+  if (!token) return "";
+  const base = String((e && e.BITBOT_CONTROL_URL) || DEFAULT_CONTROL_URL).replace(/\/+$/, "");
+  try {
+    const res = await fetch(base + "/v1/wx/egress", {
+      headers: { Authorization: "Bearer " + token },
+      signal: typeof AbortSignal !== "undefined" && AbortSignal.timeout ? AbortSignal.timeout(5000) : undefined,
+    });
+    const j = await res.json();
+    return String((j && j.ok && j.egress_ip) || "");
+  } catch (_) { return ""; }
+}
+
 async function main() {
   const argv = process.argv.slice(2);
   const cmd = argv[0] || "status";
@@ -137,8 +153,12 @@ async function main() {
     const caps = await mp.capabilities();
     const account = require(path.join(REPO, "hosts/shared/wechat_account.js"));
     /* 40164 时把当前出口 IP 现查出来：白名单是唯一还得人动手的格子，
-       别让人先自己去查 IP 才敢动手。查不到就空着，doctorLine 会说人话。 */
-    const egress = Number(caps && caps.errcode) === 40164 ? await account.egressIp() : "";
+       别让人先自己去查 IP 才敢动手。查不到就空着，doctorLine 会说人话。
+       第 271 轮：走阿里云固定出口（relay）时，出口 IP 是主机的固定 IP（由控制面回传），不是本机 IP。 */
+    const egressMode = typeof mp.egress === "function" ? mp.egress().mode : "direct";
+    const egress = Number(caps && caps.errcode) === 40164
+      ? (egressMode === "relay" ? await relayEgressIp(e) : await account.egressIp())
+      : "";
     const hasEnv = Boolean(e.BITBOT_WX_MP_APPID && e.BITBOT_WX_MP_SECRET);
     const label = hasEnv
       ? "环境变量已配置"
@@ -153,10 +173,11 @@ async function main() {
       secret: label,
       capabilities: caps,
       data: pipe.paths.root,
+      egress_mode: egressMode,
       ...(Number(caps && caps.errcode) === 40164
-        ? { egress_ip: egress || "（没查到）", do_now: account.doctorLine({ errcode: 40164, ip: egress }) }
+        ? { egress_ip: egress || "（没查到）", do_now: account.doctorLine({ errcode: 40164, ip: egress, egress: egressMode }) }
         : {}),
-      hint: account.capsLine({ can_draft: caps.can_draft, errcode: caps.errcode }),
+      hint: account.capsLine({ can_draft: caps.can_draft, errcode: caps.errcode, egress: egressMode }),
     });
     return;
   }

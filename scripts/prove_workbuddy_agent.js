@@ -239,7 +239,7 @@ check(mod.clearLink(dA) === true && mod.loadLink(dA) === null, "WB-03 clearLink 
 
   const indexSrc = read("hosts/desktop/index.html");
   check(indexSrc.includes("model_center.css?v=20261220a"), "WB-05 index.html 模型中心 CSS 版本串已 bump");
-  check(indexSrc.includes("features/index.js?v=20261220b"), "WB-05 index.html 前端入口版本串已 bump");
+  check(indexSrc.includes("features/index.js?v=20261220c"), "WB-05 index.html 前端入口版本串已 bump");
 
   /* 诚实边界：不读 WorkBuddy 凭据 / 不解密信封 */
   const stripComments = (t) => String(t).replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");

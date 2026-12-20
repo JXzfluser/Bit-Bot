@@ -539,12 +539,16 @@ function createSessionStore(repoRoot, opts = {}) {
           const t = String((msgs[i] && msgs[i].text) || "").replace(/\s+/g, " ").trim();
           if (t) { preview = t.slice(0, 40); break; }
         }
+        const assistant = cleanAssistantMeta(s.assistant);
         return {
           id: s.id,
           title: s.title || "对话",
           updated_at: s.updated_at,
           message_count: msgs.length,
           preview,
+          /* 第 271 轮：会话归属的权威元数据（只有 id/name/job）。之前 list() 把它丢了，
+             侧栏只能按「<Bot> · DM」标题猜，场景包绑到 Bot 的会话就认不出来。 */
+          ...(assistant ? { assistant } : {}),
         };
       }),
       path: storePath,

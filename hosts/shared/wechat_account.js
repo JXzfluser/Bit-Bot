@@ -75,6 +75,15 @@ function doctorLine(opts) {
   const errcode = Number((opts && opts.errcode) || 0);
   const ip = String((opts && opts.ip) || "").trim();
   if (errcode !== 40164) return "";
+  /* 第 271 轮：走阿里云固定出口时另说 —— 本机 IP 怎么变都不影响，只需把固定出口 IP 加一次。 */
+  if (opts && opts.egress === "relay") {
+    const notNeededR = "发表不需要它：箱里已有的稿子去后台点发表，本机没进箱的跑 node scripts/wx.js handoff 出包再粘。";
+    const menuR = "「设置与开发 → 基本配置 → IP 白名单」";
+    const head = ip ? ("固定出口 IP 不在白名单：" + ip + "。") : "固定出口 IP 不在白名单（没查到固定出口 IP）。";
+    return head + notNeededR
+      + "想让 Bot 直接推箱（可选）：现在走的是阿里云固定出口，把" + (ip ? "上面这个 IP" : "阿里云的出口 IP")
+      + "加进" + menuR + "一次就长期有效，以后本机 IP 怎么变都不受影响（加完跑 node scripts/wx.js doctor 复验）。";
+  }
   const notNeeded = "发表不需要它：箱里已有的稿子去后台点发表，本机没进箱的跑 node scripts/wx.js handoff 出包再粘。";
   const tail = "（加完跑 node scripts/wx.js doctor 复验；出口 IP 会变，变了要重加）";
   const menu = "「设置与开发 → 基本配置 → IP 白名单」";
@@ -98,6 +107,9 @@ function capsLine(opts) {
   const errcode = Number((opts && opts.errcode) || 0);
   if (canDraft) return "凭据已通：先 publish 到草稿箱，人看过再 --live";
   if (errcode === 40164) {
+    if (opts && opts.egress === "relay") {
+      return "凭据是通的，卡在阿里云固定出口 IP 不在白名单：把它加进白名单一次就长期有效；Bot 现在推不了草稿箱，但发表不用 API（箱里那篇去后台点发表）";
+    }
     return "凭据是通的，卡在出口 IP 不在白名单：Bot 推不了草稿箱，但发表不用 API（箱里那篇去后台点发表）";
   }
   return "没有可用凭据：全链路可以干跑（选题/写稿/审稿/排版/复盘都不受影响）";

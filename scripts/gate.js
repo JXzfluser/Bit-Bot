@@ -170,6 +170,11 @@ const GATES = {
   /* Freefall 电脑操控内核集成（第 165 轮）：macOS AX/Quartz 后端 + 安全闸 +
      dry-run 宿主契约 + MCP 握手 + 单测；红线是不注入、不假装、不碰骨架基线。 */
   prove_freefall_computer_use: "prove_freefall_computer_use.mjs",
+  /* Bot 会话归属（第 271 轮）：assistant.id 唯一归属口径 + 侧栏「这个 Bot 的对话」，
+     点「公号主理人」进去就是它名下真聊过的会话。 */
+  prove_bot_session_scope: "prove_bot_session_scope.js",
+  /* 公众号固定出口（第 271 轮）：阿里云控制面 /v1/wx/proxy 中转 + 桌面端自动 relay。 */
+  prove_wx_fixed_egress: "prove_wx_fixed_egress.js",
 };
 
 function main() {

@@ -2676,6 +2676,22 @@
       "reason": "模型中心采样参数保存（第 270 轮）：表单校验 → 前端 payload → saveLlmSampling 写 active.json → resolveLlmConfig 回读；覆盖温度钳制、最大 token 取整/落 0、缺字段保留、0 温度不被默认值吞掉、preload/IPC/runtime 接线与三语文案；临时 dataRoot，不碰真用户数据。"
     },
     {
+      "file": "prove_bot_session_scope.js",
+      "layer": "L1",
+      "blocking": true,
+      "frozen": false,
+      "kind": "契约门",
+      "reason": "Bot 会话归属（第 271 轮）：sessions.list 带 assistant 元数据 → sessionOwnerBotId / sessionsForBot / pickBotSession 唯一归属口径 → 侧栏按选中 Bot 收口（非默认 Bot 只列它名下会话）→ app_main / i18n 接线；已登记在 scripts/gate.js GATES"
+    },
+    {
+      "file": "prove_wx_fixed_egress.js",
+      "layer": "L1",
+      "blocking": true,
+      "frozen": false,
+      "kind": "契约门",
+      "reason": "公众号 API 固定出口（第 271 轮）：控制面 /v1/wx/proxy 鉴权与 /cgi-bin/* 白名单、JSON/multipart 转发、上游失败映射；桌面端 wechat_mp 有设备令牌自动 relay、无令牌/显式直连回退；固定出口 40164 文案；已登记在 scripts/gate.js GATES"
+    },
+    {
       "file": "prove_freefall_computer_use.mjs",
       "layer": "L1",
       "blocking": true,

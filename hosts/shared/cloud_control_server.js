@@ -29,6 +29,16 @@ const mobilePage = require("./space_mobile_page");
 const VERSION = 1;
 const SERVICE = "bitbot-control";
 const MAX_BODY_BYTES = 64 * 1024;
+/* 第 271 轮：公众号 API 固定出口中转 —— 桌面端本机出口 IP 会变（12-11 113.80.x / 12-15 112.97.x），
+   公众号后台的 IP 白名单永远追不上；改由这台阿里云主机（固定出口）代为调用 /cgi-bin/*，
+   白名单只配一次。只放行 /cgi-bin/ 下字母数字下划线路径，别的接口一律不进。 */
+const WX_API_BASE_DEFAULT = "https://api.weixin.qq.com";
+const WX_PROXY_MAX_BYTES = 12 * 1024 * 1024; /* 素材 / 图文图片上传（multipart）上限 */
+const WX_PROXY_PATH_RE = /^\/cgi-bin\/[A-Za-z0-9_\/]+$/;
+const WX_PROXY_QUERY_KEY_RE = /^[A-Za-z0-9_]+$/;
+const WX_PROXY_QUERY_MAX_KEYS = 30;
+const WX_PROXY_QUERY_VALUE_MAX = 512;
+const WX_PROXY_TIMEOUT_MS = 20000;
 const MIN_PASSWORD_LEN = 10;
 const MAX_NAME_LEN = 40;
 const BOOTSTRAP_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // 去掉 0/O/1/I
@@ -185,6 +195,12 @@ function createControlServer(opts) {
   /* 第 242 轮：手机只读代理读取 GitHub 私有仓（REST 只读）。门禁可注入本地桩：githubApiBase + fetchImpl。 */
   const githubApiBase = String(o.githubApiBase || githubRead.DEFAULT_API_BASE);
   const githubFetch = typeof o.fetchImpl === "function" ? o.fetchImpl : undefined;
+  /* 第 271 轮：公众号 API 固定出口中转。门禁注入 wxApiBase + wxFetchImpl（本地桩），生产用真 https://api.weixin.qq.com。 */
+  const wxApiBase = String(o.wxApiBase || WX_API_BASE_DEFAULT).replace(/\/+$/, "");
+  const wxEgressIp = String(o.wxEgressIp || "");
+  const wxFetch = typeof o.wxFetchImpl === "function"
+    ? o.wxFetchImpl
+    : (typeof fetch === "function" ? fetch.bind(globalThis) : undefined);
 
   const files = {
     space: path.join(dataDir, "space.json"),
@@ -366,7 +382,8 @@ function createControlServer(opts) {
     res.end(body);
   }
 
-  function readBody(req) {
+  function readBody(req, limit) {
+    const cap = Number.isFinite(limit) && limit > 0 ? limit : MAX_BODY_BYTES;
     return new Promise((resolve, reject) => {
       let size = 0;
       let failed = false;
@@ -374,7 +391,7 @@ function createControlServer(opts) {
       req.on("data", (c) => {
         if (failed) return; /* 超限后继续把剩余字节读掉，不 destroy，否则客户端看到的是 socket hang up 而不是 413 */
         size += c.length;
-        if (size > MAX_BODY_BYTES) {
+        if (size > cap) {
           failed = true;
           chunks.length = 0;
           reject(new Error("body_too_large"));
@@ -429,6 +446,52 @@ function createControlServer(opts) {
     /* 空间改绑了别的仓库 → 旧授权不算数，要空间主人重新授权 */
     if (rec.repo && space && space.repo && rec.repo !== space.repo) return null;
     return rec;
+  }
+
+  /* 第 271 轮：把桌面端发来的「要调哪个公众号接口」翻译成固定出口上的真实请求。
+     只认 POST + {path, method, query, body | raw_base64, content_type}；返回 {ok, error} 或 {ok:true, url, method, headers, payload, path}。 */
+  function wxProxyTarget(body) {
+    if (!isPlainObject(body)) return { ok: false, error: "bad_request" };
+    const pathname = String(body.path || "").trim();
+    if (!pathname || pathname.length > 160) return { ok: false, error: "bad_path" };
+    if (pathname.indexOf("//") >= 0 || pathname.indexOf("..") >= 0 || !WX_PROXY_PATH_RE.test(pathname)) {
+      return { ok: false, error: "bad_path" };
+    }
+    const m = String(body.method || "GET").toUpperCase() === "POST" ? "POST" : "GET";
+    if (body.method && String(body.method).toUpperCase() !== m) return { ok: false, error: "bad_method" };
+    const q = new URLSearchParams();
+    const rawQ = body.query && typeof body.query === "object" && !Array.isArray(body.query) ? body.query : {};
+    const keys = Object.keys(rawQ);
+    if (keys.length > WX_PROXY_QUERY_MAX_KEYS) return { ok: false, error: "bad_query" };
+    for (const k of keys) {
+      if (!WX_PROXY_QUERY_KEY_RE.test(k)) return { ok: false, error: "bad_query" };
+      const v = rawQ[k];
+      const arr = Array.isArray(v) ? v : [v];
+      for (const item of arr) {
+        const sv = String(item == null ? "" : item);
+        if (sv.length > WX_PROXY_QUERY_VALUE_MAX) return { ok: false, error: "bad_query" };
+        q.append(k, sv);
+      }
+    }
+    const qs = q.toString();
+    const url = wxApiBase + pathname + (qs ? "?" + qs : "");
+    const headers = {};
+    let payload;
+    if (m === "POST") {
+      if (typeof body.raw_base64 === "string" && body.raw_base64.length) {
+        const ct = String(body.content_type || body.contentType || "").trim();
+        if (!ct) return { ok: false, error: "content_type_required" };
+        try { payload = Buffer.from(body.raw_base64, "base64"); } catch (_) { return { ok: false, error: "bad_raw_base64" }; }
+        if (payload.length > WX_PROXY_MAX_BYTES) return { ok: false, error: "body_too_large" };
+        headers["content-type"] = ct;
+      } else if (body.body !== undefined) {
+        payload = Buffer.from(JSON.stringify(body.body), "utf8");
+        headers["content-type"] = "application/json";
+      } else {
+        payload = Buffer.alloc(0);
+      }
+    }
+    return { ok: true, path: pathname, url, method: m, headers, payload };
   }
 
   /* ---- 路由 ----------------------------------------------------------------- */
@@ -617,7 +680,7 @@ function createControlServer(opts) {
       try { convId = decodeURIComponent(p.slice("/v1/space/conversations/".length)); } catch (_) { convId = "\u0000bad"; }
     }
     /* 已知的受保护路由；未知路径直接 404，不先要鉴权（免得把「路不存在」说成 401）。 */
-    const PROTECTED = ["/v1/config", "/v1/space/status", "/v1/space/revoke", "/v1/space/devices/revoke", "/v1/space/bind-repo", "/v1/space/invite", "/v1/space/github-token", "/v1/space/conversations"];
+    const PROTECTED = ["/v1/config", "/v1/space/status", "/v1/space/revoke", "/v1/space/devices/revoke", "/v1/space/bind-repo", "/v1/space/invite", "/v1/space/github-token", "/v1/space/conversations", "/v1/wx/proxy", "/v1/wx/egress"];
     if (!PROTECTED.includes(p) && !convId) return send(res, 404, { ok: false, error: "not_found" });
 
     /* 以下都要登录（admin 或 device 均可，除非另注 admin_only）。 */
@@ -628,6 +691,54 @@ function createControlServer(opts) {
       const wait = authLockRemaining(ip);
       if (wait) return send(res, 429, { ok: false, error: "too_many_auth_failures", retry_after_ms: wait });
       return send(res, 401, { ok: false, error: "unauthorized" });
+    }
+
+    /* 第 271 轮：公众号 API 固定出口（阿里云主机出口 IP 固定，公众号后台白名单只配一次）。 */
+    if (p === "/v1/wx/egress") {
+      if (method !== "GET") return send(res, 405, { ok: false, error: "method_not_allowed" });
+      if (who.role === "device" && !(who.device && who.device.scopes.includes("read"))) {
+        return send(res, 403, { ok: false, error: "scope_required", scope: "read" });
+      }
+      return send(res, 200, { ok: true, egress_ip: wxEgressIp });
+    }
+    if (p === "/v1/wx/proxy") {
+      if (method !== "POST") return send(res, 405, { ok: false, error: "method_not_allowed" });
+      /* 只给空间主人的设备：这条中继会用公众号凭据（appsecret 在请求体里），成员设备不放行。 */
+      if (!isOwnerDevice(who)) return send(res, 403, { ok: false, error: "owner_only" });
+      if (who.role === "device" && !(who.device && who.device.scopes.includes("write"))) {
+        return send(res, 403, { ok: false, error: "scope_required", scope: "write" });
+      }
+      let body;
+      try { body = JSON.parse((await readBody(req, WX_PROXY_MAX_BYTES)) || "{}"); } catch (err) {
+        const too = err && err.message === "body_too_large";
+        return send(res, too ? 413 : 400, { ok: false, error: too ? "body_too_large" : "bad_json" });
+      }
+      const tgt = wxProxyTarget(body);
+      if (!tgt.ok) return send(res, 400, { ok: false, error: tgt.error });
+      if (typeof wxFetch !== "function") return send(res, 502, { ok: false, error: "wx_unreachable" });
+      const ctl = typeof AbortController === "function" ? new AbortController() : null;
+      const timer = ctl ? setTimeout(() => { try { ctl.abort(); } catch (_) {} }, WX_PROXY_TIMEOUT_MS) : null;
+      let upstream = null;
+      try {
+        const init = { method: tgt.method, headers: tgt.headers };
+        if (ctl) init.signal = ctl.signal;
+        if (tgt.method === "POST") init.body = tgt.payload;
+        upstream = await wxFetch(tgt.url, init);
+      } catch (err) {
+        if (timer) clearTimeout(timer);
+        log("[control] wx proxy failed; path=" + tgt.path + " err=" + String((err && err.name) || err));
+        return send(res, 502, { ok: false, error: "wx_unreachable" });
+      }
+      if (timer) clearTimeout(timer);
+      let text = "";
+      try { text = await upstream.text(); } catch (_) { text = ""; }
+      log("[control] wx proxy; path=" + tgt.path + " status=" + upstream.status);
+      let parsed = null;
+      try { parsed = JSON.parse(text); } catch (_) { parsed = null; }
+      if (!parsed || typeof parsed !== "object") {
+        return send(res, 502, { ok: false, error: "wx_bad_response", upstream_status: upstream.status });
+      }
+      return send(res, 200, { ok: true, data: parsed });
     }
 
     if (p === "/v1/config") {
@@ -937,6 +1048,8 @@ function runCli() {
     repo: env.CONTROL_GITHUB_REPO || "",
     spaceId: env.CONTROL_SPACE_ID || "",
     corsOrigins,
+    wxApiBase: env.WX_API_BASE || undefined,
+    wxEgressIp: env.WX_EGRESS_IP || "",
     log: (line) => console.log(line),
   });
   const code = app.ensureBootstrap();
@@ -962,6 +1075,8 @@ if (require.main === module) runCli();
 module.exports = {
   VERSION,
   SERVICE,
+  WX_API_BASE_DEFAULT,
+  WX_PROXY_MAX_BYTES,
   CONFIG_WRITE_WHITELIST,
   REPO_RE,
   defaultGithubRepoCheck,

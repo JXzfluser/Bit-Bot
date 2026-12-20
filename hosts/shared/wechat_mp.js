@@ -25,7 +25,7 @@ const ERR_HINTS = {
   40001: "access_token 无效或已过期（会自动重取一次）",
   40014: "access_token 不合法（会自动重取一次）",
   42001: "access_token 过期（会自动重取一次）",
-  40164: "当前出口 IP 不在公众号后台的 IP 白名单里：设置与开发 → 基本配置 → IP 白名单",
+  40164: "当前出口 IP 不在公众号后台的 IP 白名单里：设置与开发 → 基本配置 → IP 白名单（走阿里云固定出口时加一次即可长期有效）",
   48001: "这个接口没有授权给当前账号：未认证订阅号不支持草稿/发布接口",
   45009: "接口调用超过当日上限，明天再试或降低频率",
   44002: "提交的内容为空",
@@ -84,6 +84,43 @@ function resolveCredentials(env, dataRoot) {
   return { appid: appidEnv || appid, secret: secretEnv || secret, source };
 }
 
+const DEFAULT_CONTROL_URL = "https://api.ai-bot.cc";
+
+function defaultDecryptToken(enc) {
+  try {
+    const el = require("electron");
+    if (el && el.safeStorage && typeof el.safeStorage.decryptString === "function") {
+      return el.safeStorage.decryptString(Buffer.from(String(enc).trim(), "base64"));
+    }
+  } catch (_) { /* 非 Electron 进程（脚本 / 单测）：解不了就算没有 */ }
+  return "";
+}
+
+/**
+ * 第 271 轮：控制面设备令牌（空间同步登录后落在 <userData>/space-sync/control-token.*）。
+ * 有它就能走阿里云主机的固定出口中转公众号 API；没有就照旧本机直连。
+ */
+function resolveControlToken(env, dataRoot, opts) {
+  const e = env || {};
+  const fromEnv = String(e.BITBOT_CONTROL_TOKEN || "").trim();
+  if (fromEnv) return fromEnv;
+  if (opts && String(opts.controlToken || "").trim()) return String(opts.controlToken).trim();
+  const dir = (opts && opts.controlTokenDir) || path.join(path.dirname(path.resolve(dataRoot || ".")), "space-sync");
+  try {
+    const plain = fs.readFileSync(path.join(dir, "control-token.plain"), "utf8").trim();
+    if (plain) return plain;
+  } catch (_) { /* 没有明文令牌文件 */ }
+  try {
+    const enc = fs.readFileSync(path.join(dir, "control-token.enc"), "utf8").trim();
+    if (enc) {
+      const dec = opts && typeof opts.decryptToken === "function" ? opts.decryptToken : defaultDecryptToken;
+      const tok = String(dec(enc) || "").trim();
+      if (tok) return tok;
+    }
+  } catch (_) { /* 没有密文令牌文件 / 解不开 */ }
+  return "";
+}
+
 function createWechatMp(opts = {}) {
   const dataRoot = opts.dataRoot;
   if (!dataRoot) throw new Error("wechat_mp: dataRoot 必填");
@@ -92,6 +129,15 @@ function createWechatMp(opts = {}) {
   const now = opts.now || (() => Date.now());
 
   const base = String(env.BITBOT_WX_MP_API_BASE || DEFAULT_BASE).replace(/\/+$/, "");
+  /* 第 271 轮：固定出口。桌面端本机出口 IP 会变（12-11 113.80.x / 12-15 112.97.x），公众号后台的
+     IP 白名单永远追不上；有控制面设备令牌时自动走阿里云主机中转（POST <control>/v1/wx/proxy），
+     本机直连保留作回退。显式 BITBOT_WX_MP_API_BASE（本地桩）或 BITBOT_WX_MP_EGRESS=direct 时一律直连。 */
+  const egressPref = String((opts && opts.egress) || env.BITBOT_WX_MP_EGRESS || "").trim().toLowerCase();
+  const customBase = Boolean(env.BITBOT_WX_MP_API_BASE);
+  const controlUrl = String((opts && opts.controlUrl) || env.BITBOT_CONTROL_URL || DEFAULT_CONTROL_URL).replace(/\/+$/, "");
+  const controlToken = resolveControlToken(env, dataRoot, opts);
+  const relayOn = egressPref === "direct" || customBase ? false : Boolean(controlToken);
+  const egressMode = relayOn ? "relay" : "direct";
   const resolved = resolveCredentials(env, dataRoot);
   const appid = resolved.appid;
   const secret = resolved.secret;
@@ -169,6 +215,85 @@ function createWechatMp(opts = {}) {
     return body;
   }
 
+  /* 固定出口中转：把「调哪个公众号接口」交给阿里云主机去调，微信看到的出口 IP 就是主机的固定 IP。
+     返回微信原始 JSON（与直连同形）；中转层自身出错映射成 errcode -2，和「请求微信失败」同一类。 */
+  async function relayFetch(pathname, a = {}) {
+    const json = {
+      path: pathname,
+      method: a.method || (a.body !== undefined || a.form ? "POST" : "GET"),
+    };
+    if (a.query && typeof a.query === "object" && Object.keys(a.query).length) json.query = a.query;
+    if (a.form) {
+      try {
+        /* multipart 交给 Request 编码（boundary 与文件名都由它处理），把字节原样带上主机 */
+        const req = new Request("http://relay.local/", { method: "POST", body: a.form });
+        const ct = req.headers.get("content-type") || "";
+        const ab = await req.arrayBuffer();
+        json.raw_base64 = Buffer.from(ab).toString("base64");
+        json.content_type = ct;
+      } catch (err) {
+        return { errcode: -2, errmsg: "固定出口中转：整理上传内容失败：" + String((err && err.message) || err).slice(0, 120) };
+      }
+    } else if (a.body !== undefined) {
+      json.body = a.body;
+    }
+    let res;
+    try {
+      const init = {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + controlToken },
+        body: JSON.stringify(json),
+      };
+      if (typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function") {
+        init.signal = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+      }
+      res = await doFetch(controlUrl + "/v1/wx/proxy", init);
+    } catch (err) {
+      const timedOut = Boolean(err && (err.name === "TimeoutError" || /aborted|timeout/i.test(String(err.message || ""))));
+      return {
+        errcode: -2,
+        timeout: timedOut,
+        errmsg: timedOut
+          ? "固定出口中转（阿里云）超过 " + Math.round(REQUEST_TIMEOUT_MS / 1000) + " 秒没返回"
+          : "固定出口中转（阿里云）连不上：" + String((err && err.message) || err).slice(0, 120),
+      };
+    }
+    let text = "";
+    try { text = await res.text(); } catch (_) { return { errcode: -2, errmsg: "读取固定出口中转响应失败" }; }
+    let wrap = null;
+    try { wrap = JSON.parse(text); } catch (_) { wrap = null; }
+    if (!wrap || typeof wrap !== "object") {
+      return { errcode: -2, errmsg: "固定出口中转返回非 JSON（HTTP " + res.status + "）" };
+    }
+    if (!wrap.ok) {
+      const code = String(wrap.error || "relay_error");
+      const authFail = res.status === 401 || code === "unauthorized";
+      return {
+        errcode: -2,
+        relay_error: code,
+        errmsg: authFail
+          ? "固定出口中转拒绝了设备令牌（请到设置 → 空间同步重新登录后再试）"
+          : "固定出口中转失败：" + code,
+      };
+    }
+    return wrap.data && typeof wrap.data === "object" ? wrap.data : { errcode: -1, errmsg: "固定出口中转返回空数据" };
+  }
+
+  /** 调公众号接口的唯一出口：固定出口中转 or 本机直连。 */
+  async function sendWx(pathname, a = {}) {
+    if (relayOn) return relayFetch(pathname, a);
+    const qs = new URLSearchParams(a.query || {}).toString();
+    const url = base + pathname + (qs ? "?" + qs : "");
+    const init = { method: a.method || (a.body !== undefined || a.form ? "POST" : "GET") };
+    if (a.form) {
+      init.body = a.form;
+    } else if (a.body !== undefined) {
+      init.headers = { "Content-Type": "application/json" };
+      init.body = JSON.stringify(a.body);
+    }
+    return httpJson(url, init);
+  }
+
   /** 取 token：优先缓存，过期前 5 分钟强制换新。force=true 直接走 force_refresh。 */
   async function token(opts2 = {}) {
     if (!hasCredentials()) {
@@ -182,16 +307,14 @@ function createWechatMp(opts = {}) {
         return { ok: true, access_token: mem.access_token, cached: true };
       }
     }
-    const url = base + "/cgi-bin/stable_token";
-    const body = await httpJson(url, {
+    const body = await sendWx("/cgi-bin/stable_token", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
+      body: {
         grant_type: "client_credential",
         appid,
         secret,
         force_refresh: force,
-      }),
+      },
     });
     if (body && body.access_token) {
       const tok = {
@@ -209,7 +332,7 @@ function createWechatMp(opts = {}) {
       code: code || "token_failed",
       errcode: code,
       errmsg: (body && body.errmsg) || "",
-      hint: hintFor(code) || (body && body.timeout ? String(body.errmsg || "请求微信接口超时，稍后再试") : "取 access_token 失败"),
+      hint: hintFor(code) || (body && (body.timeout || body.relay_error) ? String(body.errmsg || "请求微信接口超时，稍后再试") : "取 access_token 失败"),
     };
   }
 
@@ -241,14 +364,11 @@ function createWechatMp(opts = {}) {
     if (!first.ok) return first;
 
     const run = async (accessToken) => {
-      const qs = new URLSearchParams(Object.assign({ access_token: accessToken }, a.query || {}));
-      const url = base + pathname + "?" + qs.toString();
-      const init = { method: a.method || (a.body ? "POST" : "GET") };
-      if (a.body !== undefined) {
-        init.headers = { "Content-Type": "application/json" };
-        init.body = JSON.stringify(a.body);
-      }
-      const body = await httpJson(url, init);
+      const body = await sendWx(pathname, {
+        method: a.method || (a.body ? "POST" : "GET"),
+        query: Object.assign({ access_token: accessToken }, a.query || {}),
+        body: a.body,
+      });
       return body || { errcode: -1, errmsg: "空响应" };
     };
 
@@ -269,7 +389,7 @@ function createWechatMp(opts = {}) {
       errcode: code,
       errmsg: body.errmsg || "",
       code,
-      hint: hintFor(code) || "接口返回错误，原始 errmsg 见 errmsg",
+      hint: hintFor(code) || (body.relay_error ? String(body.errmsg || "") : "") || "接口返回错误，原始 errmsg 见 errmsg",
     };
   }
 
@@ -432,9 +552,11 @@ function createWechatMp(opts = {}) {
     const buf = fs.readFileSync(filePath);
     const form = new FormData();
     form.append("media", new Blob([buf]), name);
-    const url =
-      base + "/cgi-bin/material/add_material?type=image&access_token=" + encodeURIComponent(t.access_token);
-    const body = await httpJson(url, { method: "POST", body: form });
+    const body = await sendWx("/cgi-bin/material/add_material", {
+      method: "POST",
+      query: { type: "image", access_token: t.access_token },
+      form,
+    });
     const code = Number((body && body.errcode) || 0);
     if (code !== 0) {
       return { ok: false, errcode: code, errmsg: (body && body.errmsg) || "", hint: hintFor(code) };
@@ -457,8 +579,11 @@ function createWechatMp(opts = {}) {
     const buf = fs.readFileSync(filePath);
     const form = new FormData();
     form.append("media", new Blob([buf]), name);
-    const url = base + "/cgi-bin/media/uploadimg?access_token=" + encodeURIComponent(t.access_token);
-    const body = await httpJson(url, { method: "POST", body: form });
+    const body = await sendWx("/cgi-bin/media/uploadimg", {
+      method: "POST",
+      query: { access_token: t.access_token },
+      form,
+    });
     const code = Number((body && body.errcode) || 0);
     if (code !== 0 || !body.url) {
       return { ok: false, errcode: code, errmsg: (body && body.errmsg) || "", hint: hintFor(code) || "正文图没拿到 URL" };
@@ -521,7 +646,11 @@ function createWechatMp(opts = {}) {
     freepublishList,
     paths: { cacheDir, tokenFile },
     base,
+    /* 第 271 轮：给 doctor / 设置页看「现在走哪条出口」：{ mode: "relay"|"direct", control_url, egress_ip } */
+    egress() {
+      return { mode: egressMode, control_url: controlUrl, has_token: Boolean(controlToken) };
+    },
   };
 }
 
-module.exports = { createWechatMp, resolveCredentials, ERR_HINTS, TOKEN_ERRCODES };
+module.exports = { createWechatMp, resolveCredentials, resolveControlToken, ERR_HINTS, TOKEN_ERRCODES, DEFAULT_CONTROL_URL };

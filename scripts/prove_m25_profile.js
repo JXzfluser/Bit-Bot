@@ -152,7 +152,7 @@ readUiSource(REPO);
     : bad("multiline description", "bc-desc is not a textarea");
 
   /* ---------- GP-122: avatar picker + real rendering ---------- */
-  /bitbot:bots:pickAvatar/.test(mainSrc) && /pickAvatar: \(\) => ipcRenderer\.invoke\("bitbot:bots:pickAvatar"\)/.test(preload)
+  /bitbot:bots:pickAvatar/.test(mainSrc) && /pickAvatar: \(\) => (?:ipcRenderer\.)?invoke\("bitbot:bots:pickAvatar"\)/.test(preload)
     ? ok("头像选择走真实 OS 文件对话框（main + preload）")
     : bad("avatar picker ipc", "missing");
   /avatarDataUrl\(bot\)/.test(readText(SURFACE_PATH)) && /avatar_data_url/.test(readText(SURFACE_PATH))

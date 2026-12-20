@@ -12,6 +12,9 @@ const path = require("path");
 const {
   dmTitleBotName,
   botIdForSessionTitle,
+  sessionOwnerBotId,
+  sessionsForBot,
+  pickBotSession,
   resolveTurnBotId,
   resolveSessionTurnBotId,
   nextActiveSessionId,
@@ -109,6 +112,32 @@ const hostMissing = resolveSessionTurnBotId({
   defaultBotId: "agent-bit",
 });
 check("SI17 会话读不到时退回默认 Bot", hostMissing === "agent-bit", hostMissing);
+
+// 3c) 第 271 轮：会话归属唯一口径 —— assistant.id 优先，旧 DM 标题兜底
+const sceneSession = {
+  id: "sess-scene",
+  title: "公众号主笔 · 今晚一篇 12-20 21:16",
+  updated_at: "2026-12-20T13:16:59.970Z",
+  assistant: { id: "bot-0e5363", name: "公众号主笔", job: "主笔" },
+};
+const legacyDm = { id: "sess-dm", title: "公众号主笔 · DM", updated_at: "2026-12-20T13:27:40.515Z" };
+const packSession = { id: "sess-pack", title: "每日复盘", assistant: { id: "example.daily-review", name: "复盘教练", job: "复盘教练" } };
+check("SI18 assistant.id 命中的场景会话归属于该 Bot（标题不带 · DM 也算）", sessionOwnerBotId(sceneSession, bots) === "bot-0e5363", sessionOwnerBotId(sceneSession, bots));
+check("SI19 没有 assistant 的旧 DM 会话按标题兜底归属", sessionOwnerBotId(legacyDm, bots) === "bot-0e5363", sessionOwnerBotId(legacyDm, bots));
+check("SI20 助理包会话（assistant.id 不是 Bot）不属于任何 Bot，不回退标题", sessionOwnerBotId(packSession, bots) === "", sessionOwnerBotId(packSession, bots));
+const ownedList = sessionsForBot([sceneSession, legacyDm, { id: "sess-other", title: "帮我把这周的稿子过一遍", updated_at: "2026-12-20T14:00:00Z" }], "bot-0e5363", bots);
+check("SI21 Bot 名下会话 = assistant 命中的 + 旧 DM，按更新时间新→旧", ownedList.map((x) => x.id).join(",") === "sess-dm,sess-scene", ownedList.map((x) => x.id).join(","));
+check("SI22 点 Bot 取它最近更新的会话（不再只认 · DM）", (pickBotSession([sceneSession], "bot-0e5363", bots, "") || {}).id === "sess-scene");
+check("SI23 正在看的会话属于这个 Bot 就留在原地", (pickBotSession([sceneSession, legacyDm], "bot-0e5363", bots, "sess-scene") || {}).id === "sess-scene");
+check("SI24 没有该 Bot 的会话返回 null（由调用方新建带 assistant 的会话）", pickBotSession([{ id: "sess-x", title: "别的" }], "bot-0e5363", bots, "") === null);
+const hostScene = resolveSessionTurnBotId({
+  sessionId: "sess-scene",
+  requestedBotId: "agent-bit",
+  getSession: () => ({ ok: true, session: sceneSession }),
+  listBots: () => ({ ok: true, bots }),
+  defaultBotId: "agent-bit",
+});
+check("SI25 Host 回合入口认会话 assistant.id 归属（场景会话不被当成 Bit Bot）", hostScene === "bot-0e5363", hostScene);
 
 // 4) 迟到的列表不能把用户正在看的会话弹走
 const ids = ["sess-a", "sess-b", "sess-c"];

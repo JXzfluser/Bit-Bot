@@ -35,13 +35,65 @@ function botIdForSessionTitle(title, bots) {
 }
 
 /**
+ * 第 271 轮：会话归哪个 Bot —— **唯一口径**。
+ *
+ * 以前「归属」散在 8 处：渲染层按 `title === "<Bot> · DM"` 猜、Host 按标题正则猜，
+ * 而场景包建的会话只写了 `assistant: { id: bot.id, name, job }`（标题是「今晚一篇…」），
+ * 于是它既不算公号主理人的对话、点 Bot 也进不去 —— 用户看到的是「点了公号主理人
+ * 进的是另一条 DM，真聊的那条只能去最近对话里找」。
+ *
+ * 现在的顺序：会话自己带的 `assistant.id` 命中某个 Bot 就以它为准（权威字段，
+ * 场景包 / 点 Bot 新建的会话都写它）；没有 assistant 的旧会话才退回 `· DM / · 对话` 标题兜底。
+ * 有 assistant 但不是 Bot（助理包）→ 不属于任何 Bot，不猜。
+ */
+function sessionOwnerBotId(session, bots) {
+  if (!session || typeof session !== "object") return "";
+  const list = Array.isArray(bots) ? bots : [];
+  const a = session.assistant && typeof session.assistant === "object" ? session.assistant : null;
+  if (a && a.id) {
+    const hit = list.find((b) => b && String(b.id || "") === String(a.id));
+    return hit && hit.id ? String(hit.id) : "";
+  }
+  return botIdForSessionTitle(session.title, list);
+}
+
+/** 某 Bot 名下的会话（新 → 旧）。 */
+function sessionsForBot(sessions, botId, bots) {
+  const id = String(botId || "");
+  if (!id) return [];
+  return (Array.isArray(sessions) ? sessions : [])
+    .filter((s) => s && s.id && sessionOwnerBotId(s, bots) === id)
+    .slice()
+    .sort((a, b) => String(b.updated_at || "").localeCompare(String(a.updated_at || "")));
+}
+
+/** 点 Bot 打开哪条会话：正在看的属于它就留在原地，否则取它最近更新的一条；没有返回 null。 */
+function pickBotSession(sessions, botId, bots, activeSessionId) {
+  const owned = sessionsForBot(sessions, botId, bots);
+  if (!owned.length) return null;
+  const cur = String(activeSessionId || "");
+  if (cur) {
+    const hit = owned.find((s) => String(s.id) === cur);
+    if (hit) return hit;
+  }
+  return owned[0];
+}
+
+/**
  * 这一回合该用哪个 Bot。
  *
+ * - 带 assistant.id 且命中某个 Bot 的会话：以 assistant 为准（权威字段）；
  * - DM 会话：以标题为准（修复“切了会话没切 Bot”）；
  * - 其他会话：尊重调用方给的 requestedBotId；
  * - 都没有：交给内核默认值（空串）。
  */
-function resolveTurnBotId({ sessionTitle, requestedBotId, bots, defaultBotId } = {}) {
+function resolveTurnBotId({ sessionTitle, sessionAssistant, requestedBotId, bots, defaultBotId } = {}) {
+  const a = sessionAssistant && typeof sessionAssistant === "object" ? sessionAssistant : null;
+  if (a && a.id) {
+    const list = Array.isArray(bots) ? bots : [];
+    const hit = list.find((b) => b && String(b.id || "") === String(a.id));
+    if (hit && hit.id) return String(hit.id);
+  }
   const fromTitle = botIdForSessionTitle(sessionTitle, bots);
   if (fromTitle) return fromTitle;
   const requested = String(requestedBotId || "").trim();
@@ -69,11 +121,13 @@ function resolveSessionTurnBotId({
   defaultBotId,
 } = {}) {
   let sessionTitle = "";
+  let sessionAssistant = null;
   try {
     const got = typeof getSession === "function" ? getSession(sessionId) : null;
     const session = got && got.session ? got.session : got;
     if (session && String(session.id || sessionId) === String(sessionId)) {
       sessionTitle = String(session.title || "");
+      sessionAssistant = session.assistant || null;
     }
   } catch (_) {
     /* 读不到会话就退回调用方给的 botId */
@@ -87,13 +141,15 @@ function resolveSessionTurnBotId({
   }
   return resolveTurnBotId({
     sessionTitle,
+    sessionAssistant,
     requestedBotId,
     bots,
     defaultBotId,
   });
 }
 
-function nextActiveSessionId(current, sessionIds, fallbackActiveId) {  const cur = String(current || "");
+function nextActiveSessionId(current, sessionIds, fallbackActiveId) {
+  const cur = String(current || "");
   const ids = Array.isArray(sessionIds) ? sessionIds.map((x) => String(x || "")) : [];
   if (cur && (ids.length === 0 || ids.includes(cur))) return cur;
   const fallback = String(fallbackActiveId || "");
@@ -101,10 +157,18 @@ function nextActiveSessionId(current, sessionIds, fallbackActiveId) {  const cur
   return cur;
 }
 
-module.exports = {
+const BB_SESSION_IDENTITY_API = {
   dmTitleBotName,
   botIdForSessionTitle,
+  sessionOwnerBotId,
+  sessionsForBot,
+  pickBotSession,
   resolveTurnBotId,
   resolveSessionTurnBotId,
   nextActiveSessionId,
 };
+
+/* 渲染层（index.html 经典脚本）与 Host（Node require）共用同一份纯函数：
+   归属判定只能有一份实现，免得两边又各猜各的。 */
+if (typeof window !== "undefined") window.__bbSessionIdentity = BB_SESSION_IDENTITY_API;
+if (typeof module !== "undefined" && module.exports) module.exports = BB_SESSION_IDENTITY_API;
