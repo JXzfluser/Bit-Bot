@@ -46,6 +46,7 @@ ADR（决策记录，各自独立成立，不互相引用）：
 - [adr/0013-room-dispatch-and-delivery-idempotency.md](adr/0013-room-dispatch-and-delivery-idempotency.md) — 房间派投与投递幂等
 - [adr/0015-public-charter-site.md](adr/0015-public-charter-site.md) — 公开章程站（`site/`，`ai-bot.cc`）
 - [adr/0016-startup-performance-and-architecture-ratchet.md](adr/0016-startup-performance-and-architecture-ratchet.md) — 启动性能与架构棘轮
+- [adr/0017-self-hosted-space-and-account.md](adr/0017-self-hosted-space-and-account.md) — 自托管空间：账号、多端与数据归属（Proposed；配套方案见 [design/account-and-multidevice-plan.md](design/account-and-multidevice-plan.md)）
 
 选型调研：
 
