@@ -563,6 +563,146 @@
   }
 }
 
+
+/* 第 247 轮（botark-design 走查）：model_center.css 的通用 .mc-card/.mc-note/.mc-state 与
+   移动端远程控制弹窗同名类撞车（.mc-state 被压成 nowrap 胶囊 → 状态文字叠到按钮上；
+   .mc-card padding 18/20、.mc-note 变灰块）。这里在 #mobile-control-modal 下按 Sand 口径收回：
+   surface + hairline + 圆角 token，状态行可换行，不叠字；弹窗加宽到 920 让双列有呼吸。 */
+#mobile-control-modal .mc-sheet {
+  --sheet-w: 920px;
+}
+#mobile-control-modal .mc-subtitle {
+  max-width: none;
+}
+#mobile-control-modal .mc-card {
+  gap: var(--space-2);
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: none;
+  min-width: 0;
+}
+#mobile-control-modal .mc-note {
+  margin: 0;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  font-size: var(--text-sm);
+  line-height: var(--lh-20);
+  color: var(--muted);
+}
+#mobile-control-modal .mc-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}
+#mobile-control-modal .mc-state {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: var(--text-sm);
+  line-height: var(--lh-20);
+  white-space: normal;
+}
+#mobile-control-modal .mc-state::before {
+  display: none;
+}
+#mobile-control-modal .mc-state .mc-status {
+  flex: 1 1 220px;
+  min-width: 0;
+  line-height: var(--lh-20);
+  overflow-wrap: anywhere;
+}
+#mobile-control-modal .mc-state .mc-state-btn {
+  flex: none;
+  margin-left: auto;
+  white-space: nowrap;
+}
+#mobile-control-modal .mc-console {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+#mobile-control-modal .mc-console-url {
+  background: var(--bg0);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 4px 8px;
+}
+/* 已登记的设备：两行网格（名称/元信息 + 右侧吊销键），徽标不换行；列表限高滚动，
+   不让 10 条已吊销记录把整张弹窗撑到出视口 */
+#mobile-control-modal .mc-roster {
+  max-height: 360px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+#mobile-control-modal .mc-roster-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "name action" "meta action";
+  align-items: center;
+  gap: 2px 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+#mobile-control-modal .mc-roster-name {
+  grid-area: name;
+  min-width: 0;
+  font-size: var(--text-sm);
+  font-weight: var(--fw-600);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#mobile-control-modal .mc-roster-meta {
+  grid-area: meta;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+  flex: none;
+  font-size: var(--text-xs, 11px);
+  line-height: var(--lh-16, 16px);
+  color: var(--muted);
+}
+#mobile-control-modal .mc-roster-kind,
+#mobile-control-modal .mc-roster-badge.revoked {
+  flex: none;
+  white-space: nowrap;
+}
+#mobile-control-modal .mc-roster-seen {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#mobile-control-modal .mc-roster-badge.revoked {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 999px;
+}
+#mobile-control-modal .mc-roster-revoke {
+  grid-area: action;
+  margin: 0;
+  flex: none;
+  white-space: nowrap;
+}
+
 @media (prefers-reduced-motion: reduce) {
   #space-sync-strip,
   #st-space .space-sync-token,

@@ -185,7 +185,7 @@ function makeDom() {
     observe(el) { observers.push({ el, cb: this.cb }); }
     disconnect() {}
   }
-  return { doc, Node, fire, closest: closestNode, observers, fireObservers: () => observers.forEach((o) => o.cb([], o)) };
+  return { doc, Node, MutationObserver, fire, closest: closestNode, observers, fireObservers: () => observers.forEach((o) => o.cb([], o)) };
 }
 
 function buildDom(D) {
@@ -230,7 +230,9 @@ function buildDom(D) {
   mcSheet.className = "bb-sheet";
   const mcGrid = mcSheet.appendChild(new D.Node("div"));
   mcGrid.className = "mc-grid";
-  return { panel, tabs, gtab, adv, anchors, footer, split, gpane, acctPane, acctTitle, sbtn, mcModal, mcSheet, mcGrid };
+  const mcRoster = mcSheet.appendChild(new D.Node("ul"));
+  mcRoster.id = "mc-roster-list";
+  return { panel, tabs, gtab, adv, anchors, footer, split, gpane, acctPane, acctTitle, sbtn, mcModal, mcSheet, mcGrid, mcRoster };
 }
 
 async function main() {
@@ -583,6 +585,20 @@ async function main() {
     check(Boolean(bandBtn2) && bandBtn2.textContent === DICT["zh-CN"].mcAccountBandLogin, "SU-21 未登录时入口文案为「去登录 / 连接」", bandBtn2 && bandBtn2.textContent);
   }
 
+  /* SU-22 第 247 轮：远程控制弹窗同名类碰撞修复 + 设备名册有效设备前置（不丢行） */
+  {
+    const css = CSS_SRC.replace(/\/\*[\s\S]*?\*\//g, "");
+    check(/#mobile-control-modal \.mc-state\s*\{[^}]*white-space: normal/s.test(css) && /#mobile-control-modal \.mc-state::before\s*\{[^}]*display: none/s.test(css), "SU-22 弹窗状态行收回 Sand 口径（可换行、去 model_center 胶囊圆点），不与按钮重叠");
+    check(/#mobile-control-modal \.mc-sheet\s*\{[^}]*--sheet-w: 920px/s.test(css) && /#mobile-control-modal \.mc-roster-row\s*\{[^}]*display: grid/s.test(css), "SU-22 弹窗加宽到 920px，设备行改两行网格（名称+元信息 / 右侧吊销键）");
+    const before = nodes.mcRoster.children.length;
+    const rev1 = nodes.mcRoster.appendChild(new D.Node("li")); rev1.className = "mc-roster-row is-revoked";
+    const active = nodes.mcRoster.appendChild(new D.Node("li")); active.className = "mc-roster-row";
+    const rev2 = nodes.mcRoster.appendChild(new D.Node("li")); rev2.className = "mc-roster-row is-revoked";
+    D.observers.filter((o) => o.el === nodes.mcRoster).forEach((o) => o.cb([], o));
+    const order = nodes.mcRoster.children.slice(before);
+    check(order.length === 3 && order[0] === active && order[1] === rev1 && order[2] === rev2, "SU-22 设备名册把未吊销的排前、已吊销的排后，行数不变（不丢行）", order.map((n) => n.className));
+  }
+
   /* SU-11 静态契约 */
   const keys = Object.keys(DICT["zh-CN"]).filter((k) => /^spaceSync|^tabSpaceRepo$/.test(k));
   const tw = DICT["zh-TW"], en = DICT.en, zh = DICT["zh-CN"];
@@ -599,7 +615,7 @@ async function main() {
   check(!/localStorage|sessionStorage|console\.(log|info|warn|error)\(/.test(UI_SRC), "SU-11 不落 localStorage、不打印日志");
   check(!/#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(/.test(CSS_SRC.replace(/\/\*[\s\S]*?\*\//g, "")), "SU-11 CSS 无裸色值（走 token）");
   const html = read("hosts/desktop/index.html");
-  check(/features\/space_sync\.css\?v=20261225d/.test(html) && /features\/index\.js\?v=20261225d/.test(html), "SU-11 index.html 引入样式并升级模块版本号");
+  check(/features\/space_sync\.css\?v=20261225e/.test(html) && /features\/index\.js\?v=20261225e/.test(html), "SU-11 index.html 引入样式并升级模块版本号");
   check(/getElementById\("ark-sb-footer"\)/.test(UI_SRC) && /#ark-sb-footer #space-sync-strip/.test(CSS_SRC), "SU-11 状态条优先挂进可见的 BotArk 侧栏底栏（#ark-sb-footer）");
   const preloadSrc = read("hosts/desktop/preload.js");
   check(/bitbot:space:control:login/.test(preloadSrc) && /bitbot:space:control:members/.test(preloadSrc) && /bitbot:space:control:logout/.test(preloadSrc) && /space:control:invite/.test(preloadSrc), "SU-11 preload 暴露控制面通道（含 login/members/logout）");

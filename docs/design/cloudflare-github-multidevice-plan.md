@@ -514,3 +514,16 @@ connected ──▶ 显示 @login、仓库 owner/bitbot-space、上次同步时�
 | 门禁 | ✅ `prove_space_sync_ui` 74/0 → **81/0**（新增 SU-21 共 7 条：注入位置、账号/角色、设备名单（标本机/重名/折叠/去吊销）、跳页签、未登录诚实态）；`prove_space_mobile_read` 62/0 → **64/0**；`verify_ui` 4/4（⚠ AH-05 既有基线红）；回归 control 64/0、conversation 50/0、sync_client 69/0、cloud_control 111/0、check_harness 128/0、harness_audit 47/0 | 本轮实跑输出 |
 | 真渲染 e2e | ⚠ `e2e_desktop_mobile_control` 14/1：**MC-09 已通过**（首跑 13/2，窄窗账号带撑高把生成键挤出首屏 → 加窄窗紧凑样式后 480×720 sheet 464px、按钮在视口内）；**MC-06 遮罩项在 macOS 为环境红**：判据点在弹窗 `(x+4,y+4)`，macOS 隐藏式标题栏下 `elementFromPoint` 命中 `v16-sb-top` 而非弹窗；改为点遮罩底部中心实测可关闭（`closed after mask click: true`），非本轮逻辑 | 实跑输出 + CDP 复核 |
 | 边界 | ⏸ 远程控制通道本身（配对码 / tunnel / `/v1/turn` / 本地 `devices.json` 名册）未改语义；账号仍只做身份与设备展示，不代替配对；手机页仍只读、暂无发消息；服务器未落对话正文 | — |
+
+## 25. 实施进展（2026-12-20 第 247 轮：移动端控制走域名生效 + 远程控制弹窗按 botark-design 优化）
+
+> 用户反馈：「不对啊，移动端控制不是走域名？还有这个页面的布局用 skill 优化好」。本轮先让远程控制域名真通（`bitbot.ai-bot.cc` 由 530 → 200），再按 `botark-design` skill 修弹窗真实布局缺陷。
+
+| 事项 | 状态 | 证据 |
+|---|---|---|
+| 移动端远程控制走域名 | ✅ 本机具名隧道 `bitbot-desktop`（`03519cac-f417-41d5-a9cc-4d28882fbffd`）此前无活跃连接故 `bitbot.ai-bot.cc` 返回 530；本轮写本机 `data/desktop/cloudflared/config.yml`（tunnel → `http://127.0.0.1:18765`，`protocol: http2`，未入仓）并运行 `bash scripts/start_mobile_remote.sh` 启动；`https://bitbot.ai-bot.cc/health` 200，`data/routines/webhooks/cn-inbound/public-url.txt` = `https://bitbot.ai-bot.cc`；真机弹窗 `#mc-status` = 「公网可用：https://bitbot.ai-bot.cc（手机不必同 Wi-Fi）」，`#mc-console-row` = `https://bitbot.ai-bot.cc/m` | 真机 CDP + curl 200；截图 `artifacts/space-account-walk/247-before-layout.png` |
+| 布局根因（同名类碰撞） | ✅ `features/model_center.css` 的全局 `.mc-state`（inline-flex + nowrap 胶囊 + `::before` 圆点）、`.mc-card`（18/20 padding + shadow）、`.mc-note`（灰底块）与远程控制弹窗同名类撞车，导致状态文字被 nowrap 撑出盒外压到「允许手机连接」按钮上；在 `features/space_sync.css` 用 `#mobile-control-modal` 作用域按 Sand token 收回（state 可换行、去圆点、按钮 `flex:none`；card/note 回 surface+hairline；副标题放开 52ch 限宽不拆「复制」） | 截图对照 `247-before-layout.png` → `247-mobile-control-domain-layout.png`；`audit_style` 0 违规 |
+| 弹窗信息架构与设备名册 | ✅ 弹窗宽度 `--sheet-w` 780 → 920px 双列更舒展；`.mc-roster-row` 改两行网格（名称+机器类/已吊销徽标 / 右侧吊销键，徽标不换行不竖排）；`.mc-roster` 限高 360px 内部滚动；`space_sync.js` 新增 `watchRosterOrder` 只重排 `#mc-roster-list` 子节点（未吊销排前、已吊销排后，不丢行、不改 `app_main.js` 不涨 AH-05） | 真机 CDP：4 台有效设备排前、8 台已吊销排后；状态行 rect 不重叠；sheet 920×699，scrollHeight 772；截图 `247-mobile-control-domain-layout.png` |
+| 版本 / 门禁 | ✅ `index.html` `?v=20261225e`（两处，SU-11 同步）；`prove_space_sync_ui` 测试桩补导出 `MutationObserver`，新增 SU-22 共 3 条（状态行 scoped reset、920px+网格、名册排序不丢行）→ **84/0**；`e2e_desktop_mobile_control` 14/1（MC-09 窄窗通过；唯一红 MC-06 为 macOS 标题栏环境红）；`verify_ui` 4/4（⚠ AH-05 既有红）；回归 control 64/0、mobile 64/0、conversation 50/0、sync_client 69/0、cloud_control 111/0、check_harness 128/0、harness_audit 47/0 | 本轮实跑输出 |
+| 边界 | ⏸ 隧道为本机后台进程，重启/退出后需再跑 `bash scripts/start_mobile_remote.sh`（后续可沉淀配置模板/保活）；远程控制通道语义（配对码/设备密钥/本地 `devices.json` 名册）未改；账号设备与本地名册仍两套；不改 `bitbot.ai-bot.cc` 的 DNS/不改 Pages；不新增 IPC/sendSync | — |
+

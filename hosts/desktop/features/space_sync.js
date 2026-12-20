@@ -965,6 +965,24 @@
     band.appendChild(hint);
   }
 
+  /* 第 247 轮：本地设备名册把未吊销的排前面，已吊销的落在后面（只重排节点，不丢行、不改 app_main） */
+  function sortRosterActiveFirst() {
+    const list = document.getElementById("mc-roster-list");
+    if (!list || !list.children) return;
+    const kids = Array.prototype.slice.call(list.children);
+    if (kids.length < 2) return;
+    const isRevoked = (k) => Boolean(k && k.classList && k.classList.contains("is-revoked"));
+    const ordered = kids.filter((k) => !isRevoked(k)).concat(kids.filter(isRevoked));
+    if (ordered.every((k, i) => k === kids[i])) return;
+    for (const k of ordered) list.appendChild(k);
+  }
+
+  function watchRosterOrder() {
+    const list = document.getElementById("mc-roster-list");
+    if (!list || typeof MutationObserver !== "function") return;
+    new MutationObserver(() => sortRosterActiveFirst()).observe(list, { childList: true });
+  }
+
   /* 弹窗打开时（style.display 由 none 变可见）刷新账号带与数据；弹层关闭不改任何状态。 */
   function watchRemoteAccountBand() {
     const modal = document.getElementById("mobile-control-modal");
@@ -993,6 +1011,7 @@
     ensureTabAndPane();
     watchPanel();
     watchRemoteAccountBand();
+    watchRosterOrder();
     render();
     refresh();
     window.addEventListener("bitbot:lang", () => {

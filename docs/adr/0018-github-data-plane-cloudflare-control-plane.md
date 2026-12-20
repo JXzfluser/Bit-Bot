@@ -261,3 +261,11 @@ inbox/<targetDeviceId>/from-<fromDeviceId>-<n>.json  # device:<from>：一次性
 - `space_mobile_page.js`：登录后顶部 `#who-bar` 显示头像/昵称/空间主人·成员；登录页与未授权提示对齐当前页签「账号与同步」；仍只读、textContent、无令牌。已备份并部署 ECS `/opt/bitbot/hosts/shared/space_mobile_page.js`，重启 `bitbot-control`，公网 `/m` 验证含 `id="who-bar"`。
 - 门禁：`prove_space_sync_ui` 81/0（+SU-21 7 条）、`prove_space_mobile_read` 64/0（+2），`verify_ui` 4/4（AH-05 既有红），回归全绿；`e2e_desktop_mobile_control` 14/1（MC-09 窄窗回归已修；MC-06 遮罩为 macOS 标题栏点 (4,4) 环境红，底部遮罩实测可关）。
 - 未完成：远程控制通道与账号令牌尚未打通（手机远程控制仍走配对码/本地设备名册）；本地名册里已吊销项堆积；owner 设备吊销；fine-grained 只读 PAT；手机页增强。
+
+## 实施进展（2026-12-20 第 247 轮，远程控制域名生效 + 弹窗布局按 botark-design 修复）
+
+- 域名链路：`bitbot.ai-bot.cc` 走本机具名隧道 `bitbot-desktop` → `http://127.0.0.1:18765`（桌面 `cn_inbound_server`，仍遵守 ADR 0015「只转发用户自己启动的机器」）；本轮启动隧道后 `/health` 200、弹窗「公网可用 / 浏览器远程页」显示 `https://bitbot.ai-bot.cc/m`。隧道配置 `data/desktop/cloudflared/config.yml` 含本机路径，不入仓。
+- 根因与修复：`features/model_center.css` 通用 `.mc-card/.mc-state/.mc-note` 与远程控制弹窗同名类碰撞（`.mc-state` 被压成 nowrap 胶囊，状态文字与按钮重叠）；在 `features/space_sync.css` 以 `#mobile-control-modal` 作用域按 Sand token 收回，弹窗 `--sheet-w: 920px`、副标题不限宽；设备名册行改两行网格、列表限高 360px 滚动；`space_sync.js` `watchRosterOrder` 仅重排 `#mc-roster-list` 子节点让有效设备在前（不丢行、不改 `app_main.js`）。
+- `index.html` 升 `?v=20261225e`；`prove_space_sync_ui` 84/0（新增 SU-22 3 条，测试桩导出 `MutationObserver`）；`e2e_desktop_mobile_control` 14/1（MC-09 通过；MC-06 macOS 标题栏环境红）；`verify_ui` 4/4（AH-05 既有红）。
+- 未完成：隧道保活/配置模板；owner 侧设备吊销；本地名册与账号设备合并；fine-grained 只读 Contents PAT；桌面降级拉取；手机页增强。
+

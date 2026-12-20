@@ -9173,3 +9173,40 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 3. 线上 GitHub 读令牌换 fine-grained 只读 Contents PAT（需用户创建）。
 4. 桌面降级拉取（pull 失败复用 `space_github_read.js`）；手机页搜索/分页/折叠、是否支持发消息。
 5. 原 backlog：Cloudflare 面板规则、需求台 #57、pending turn、切片 B2/C、模型 Phase 1 续、A25 Phase 1、驾驶舱 Phase 1b、内联 `<svg>` 迁 `__arkIcon`、三语化、「＋」菜单键盘导航、AH-05 既有红、`prove_gp96_progress` 缺密钥红。
+
+## 第 247 轮（2026-12-20）移动端控制走域名生效 + 远程控制弹窗按 botark-design 优化布局
+
+### 一、盘点与需求评审
+
+- 上一轮：246 轮已给远程控制弹窗注入账号带、手机只读页 `/m` 加身份条并部署 ECS。
+- 阻塞：用户指出「移动端控制不是走域名？」——核查发现 `bitbot.ai-bot.cc` 的具名隧道 `bitbot-desktop` 无活跃连接（530）；且域名生效后弹窗真实布局有肉眼缺陷（状态文字压按钮、已吊销设备 9+ 条堆满右卡、底部裁切）。
+- 本轮目标（按「用户价值 / 证据强度 / 成本 / 风险 / 可验证性」排序，选最小闭环）：① 启动既有 `bitbot-desktop` 隧道并写 `public-url.txt`，让弹窗/配对链接走 `https://bitbot.ai-bot.cc`；② 按 `botark-design` skill 修弹窗布局（不动 `app_main.js`/`ui_chrome.css` 不涨 AH-05）。验收：`/health` 200、弹窗显示 `https://bitbot.ai-bot.cc` 与 `/m`、状态行不重叠、设备行不竖排不溢出、有效设备在前、SU-22 + e2e 不回归。
+
+### 二、本轮做了什么
+
+1. 启动移动端远程控制域名：新建未入仓 `data/desktop/cloudflared/config.yml`（`bitbot-desktop` → `http://127.0.0.1:18765`，`protocol: http2`），运行 `bash scripts/start_mobile_remote.sh`；`https://bitbot.ai-bot.cc/health` 200，`data/routines/webhooks/cn-inbound/public-url.txt` 写 `https://bitbot.ai-bot.cc`；真机 CDP 确认弹窗状态与远程页已走域名。
+2. 定位布局根因：`features/model_center.css` 全局 `.mc-state/.mc-card/.mc-note` 与远程控制弹窗同名类碰撞（`.mc-state` 被压成 nowrap 胶囊并带 `::before` 圆点）。在 `features/space_sync.css` 用 `#mobile-control-modal` 作用域收回 Sand 口径：状态行 flex-wrap + 状态文本 `flex:1 1 220px; overflow-wrap:anywhere` + 按钮 `flex:none`；card/note 回 surface+hairline；副标题 `max-width:none` 不拆词；`--sheet-w:920px`；设备名册行两行网格、徽标 nowrap、列表 `max-height:360px` 滚动。
+3. `hosts/desktop/features/space_sync.js`：新增 `sortRosterActiveFirst/watchRosterOrder`，只重排 `#mc-roster-list` 现有子节点（有效设备在前、已吊销在后，不丢行，不改 `app_main.js`）。
+4. `index.html` 版本 `20261225d` → `20261225e`（样式与 features/index.js 两处）；`scripts/prove_space_sync_ui.js` 测试桩导出 `MutationObserver`、新增 SU-22 3 条。
+5. 真机 CDP 重载复验 + 截图归档（`247-before-layout.png`、`247-mobile-control-domain-layout.png`）。
+
+### 三、验证结果
+
+| 检查 | 结果 |
+| --- | --- |
+| 公网域名 | `https://bitbot.ai-bot.cc/health` 200；`/m` 返回远程控制页；弹窗 `#mc-status` = 公网可用 `https://bitbot.ai-bot.cc`，`#mc-console-url` = `https://bitbot.ai-bot.cc/m` |
+| `prove_space_sync_ui` | **84 pass, 0 fail**（+SU-22 3 条） |
+| `audit_style` | `space_sync.css` 0 违规 |
+| `verify_ui` | PASS 4/4（⚠ AH-05 既有基线红未触碰） |
+| 回归 | control 64/0、mobile 64/0、conversation 50/0、sync_client 69/0、cloud_control 111/0、check_harness 128/0、harness_audit 47/0 |
+| 真机 CDP | 状态行 w=400、状态文本 rect 不重叠按钮（btn x=586，status 右缘 579）；弹窗 920×699；名册 4 台有效排前 + 8 台已吊销排后、内部滚动；截图归档 |
+| 真渲染 e2e | `e2e_desktop_mobile_control` **14/1**：MC-09 窄窗通过；唯一红 MC-06 为 macOS 标题栏环境红（非本轮逻辑） |
+
+### 四、未完成项 / 下一轮建议
+
+1. **【主线候选】owner 侧设备吊销**：服务端 `POST /v1/space/devices/revoke`（owner、仅非当前设备、不得吊销最后 owner，留 admin 恢复）+ `space_control_client.revokeDevice` + IPC/preload + 设置「账号与同步」设备列表（徽章 + 二次确认）+ 门禁 + 部署 ECS。
+2. 隧道保活与配置模板：`bitbot-desktop` 为后台进程，机器重启/进程退出后会再 530；后续把 `config.yml` 模板沉淀到仓库文档并给一键检查/保活提示（不把凭据/本机路径入仓）。
+3. 本地 `devices.json` 名册与控制面账号设备合并（架构题；当前只是 UI 并排展示 + 排序）。
+4. 线上 GitHub 读令牌换 fine-grained 只读 Contents PAT（需用户创建）。
+5. 桌面降级拉取（pull 网络失败复用 `space_github_read.js`）；手机页搜索/分页/折叠、是否支持发消息；Cloudflare 面板规则；原 backlog（需求台 #57、pending turn、切片 B2/C、模型 Phase 1 续、A25 Phase 1、驾驶舱 Phase 1b、内联 `<svg>` 迁 `__arkIcon`、三语化、「＋」菜单键盘导航、AH-05 既有红、`prove_gp96_progress` 缺密钥红）。
+
