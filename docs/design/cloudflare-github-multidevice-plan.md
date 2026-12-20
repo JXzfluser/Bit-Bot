@@ -562,3 +562,17 @@ connected ──▶ 显示 @login、仓库 owner/bitbot-space、上次同步时�
 - 要真正回答「今天深圳天气 / 国外热门新闻」，需在 `hosts/desktop/.env.local` 配置 `BITBOT_SEARCH_API_KEY`（Tavily 或 Brave，免费额度即可），provider 已有 `BITBOT_SEARCH_PROVIDER=tavily`；配置后重启 App 生效。未配前机器人会诚实说未配置联网搜索 key，不再给无关科技新闻。
 - 控制面 owner 侧设备移除（`POST /v1/space/devices/revoke`）仍为下一轮主线；GitHub Releases 首版仍待发布。
 
+
+## 28. 实施进展（2026-12-20 第 250 轮：新版 PC 端打包安装 + 全新 BotArk Sand 手机端）
+
+> 用户要求：「现在用 skill 安装新版 pc 端打造全新的一个移动端。」
+
+| 事项 | 状态 | 证据 |
+|---|---|---|
+| 全新移动端远程页 | ✅ 按 `botark-design` skill 重写 `hosts/shared/mobile_console.js` 模板/CSS：浅/深双套 Sand token（`--bg:#f5f5f5/#0e0e0e`、`--surface:#ffffff/#1f1f1f`、`--ink:#1c1c1c/#f5f5f5`、单强调色 `#1680f3/#4d9bff`、hairline、16px 卡片、胶囊 CTA、34px 圆形图标按钮、safe-area、`prefers-reduced-motion`）；去掉旧渐变/毛玻璃；保留全部既有 DOM ID 与 `.row/.msg/.typing/.srow/.arow/.trow` 客户端契约；修 `.approve-bar{display:flex}` 覆盖 `hidden` 导致空态显示「0 条操作在等批准」→ `[hidden]{display:none!important}` | `scripts/prove_mobile_console.js` **22/0**（M6/M11 深色 token 断言更新为 Sand）；配对门 **26/0**、消息视图 **19/0**；390×844 走查图 `artifacts/mobile-v2-walk/mobile-{gate,chat}-{light,dark}.png`、`mobile-sheet-light.png` |
+| 公网手机入口真机验收 | ✅ 重启安装版后 `https://bitbot.ai-bot.cc/m` 返回新页：`<title>Bit Bot · 手机端</title>`、`--bg:#f5f5f5`、`prefers-color-scheme`；本地 `127.0.0.1:18765/health` = `listening:true, turn_api:true, device_count:4, requires_device_credential:true` | `curl` 200 + headless Chrome 390×844 截图 `artifacts/mobile-v2-walk/250-public-m.png` |
+| 新版 PC 端打包安装 | ✅ `BITBOT_PACK_TARGET=dir bash scripts/pack-desktop.sh` 成功（`EXIT:0`、`kernel_bundled:true`、48 evidence entries），产出 `hosts/desktop/dist/mac-arm64/Bit Bot.app`（220M，Dec 20 13:27），覆盖安装到 `~/Applications/Bit Bot.app`；启动后 CDP 9334 桌面首屏正常、5 段会话可见（含「测试bot」）、左下 `zfl 空间主人` | `/tmp/bitbot-pack-250c.log`、`artifacts/mobile-v2-walk/250-installed-pc.png`；`defaults read Info.plist CFBundleShortVersionString` 0.1.0 |
+| 打包白名单根因修复 | ✅ 真机安装首启暴露 electron-builder `build.files` 白名单长期漏项：① `../web → web` 未带，打包版 `runtime_server.js` 读 `../web/mobile.html` 会 500；② 主进程 `event_mirror_ref.js` 等 4 个模块漏包 → 启动 `Cannot find module '/event_mirror_ref'` 模态框卡死；③ 渲染进程 `avatar_palette.js`、`content_workbench.js`、`md_doc.js` 漏包 → `avatarColorFor is not defined`；另漏 `ui_ref_shell.css`、`ui_chat.css`、`fonts/**/*`。全部补进白名单；新增 `scripts/prove_desktop_pack_includes.js` 静态扫描主进程 require 闭包 + index.html 本地脚本/样式引用 + ../web 资源块，防再漏 | `prove_desktop_pack_includes` **4/4**；asar 清单确认 `/desktop/avatar_palette.js`、`event_mirror_ref.js`、`fonts/fonts.css`、`ui_chat.css` 均在包内；安装版 CDP 无 pageerror |
+| 安装版数据迁移 | ✅ 打包版按 Electron userData 读 `~/Library/Application Support/Bit Bot/data`，而开发态数据在仓库 `data/`；安装版旧目录仅为 11 月 7 日 1 段「新对话」。停止安装版后备份旧目录为 `data.bak-250`，将当前 `data/`、`space-sync/`、`.env.local` 迁移到 userData；重启后安装版读回 5 段会话、Bot 与账号，`window.bitbot.space.sync.now()` 返回 `ok:true, connected:true, mode:"synced", fullName:"JXzfluser/bitbot-space", role:"owner", encrypted:true, lastError:null`（localSessions 5 / remoteSessions 3） | CDP 实跑输出；`~/Library/Application Support/Bit Bot/data.bak-250` 留备份 |
+| 版本 / 门禁 | ✅ `prove_mobile_console` 22/0、`prove_mobile_console_pairing` 26/0、`prove_message_view` 19/0、`prove_desktop_pack_includes` 4/4、`check_harness` 128/0、`verify_ui` 4/4（⚠ AH-05 既有基线红：`runtime_server.js 4479 > 4437`、`app_main.js 25990 > 25932`） | 本轮实跑输出 |
+| 边界 | ⏸ 本次 macOS 包为 unsigned、未公证（`[notarize] skipped`，无 Apple 凭据），本机可运行；未发 GitHub Release；隧道 `bitbot-desktop` 仍为无保活本机进程；未改 `runtime_server.js`/`app_main.js` 行数；旧安装版数据保留在 `data.bak-250` 不删除 | — |

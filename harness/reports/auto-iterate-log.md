@@ -9285,3 +9285,38 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 2. 控制面 owner 侧设备移除（`POST /v1/space/devices/revoke`）仍为主线。
 3. GitHub Releases 发首版安装包并实测「检查更新」；签名/公证待补。
 
+
+## 第 250 轮（2026-12-20）：新版 PC 端打包安装 + 全新 BotArk Sand 手机端
+
+- 上一轮完成：第 249 轮完成搜索降级修复与「立即同步」反馈清晰化，`prove_space_sync_ui` 91/0。
+- 当前最大阻塞：真机安装版首次启动发现 `build.files` 白名单漏包（主进程 `event_mirror_ref.js` / 渲染进程 `avatar_palette.js` 等），启动报错卡死；已补全并以 `prove_desktop_pack_includes.js` 4/4 锁住。
+- 本轮目标：按 `botark-design` skill 重做真实手机入口 `https://bitbot.ai-bot.cc/m`（`hosts/shared/mobile_console.js`），并完成新版 PC 端打包、安装、数据迁移与真机验收。
+- 评审结论：移动端远程页此前仍是旧渐变深色模板；PC 安装包白名单长期靠手写枚举且漂移，导致包体缺模块/缺样式；安装版数据目录与开发态分离会让用户升级后看不到已有会话。三项合并为本轮交付。
+
+### 二、本轮做了什么
+
+1. `hosts/shared/mobile_console.js`：重写 `renderMobileConsole` 模板/CSS 为 BotArk Sand 浅/深双主题（无渐变、token 化、hairline、胶囊 CTA、34px 圆形图标按钮、移动端 safe-area、减动效），保留全部既有 ID 与客户端行为；修 `.approve-bar` 覆盖 `hidden` 的显示 bug（`[hidden]{display:none!important}`）。
+2. `scripts/prove_mobile_console.js`：M6/M11 深色 token 断言更新为 Sand 值（`#0e0e0e/#1f1f1f/#f5f5f5`、`--danger-ink:#ff6463`）。
+3. `hosts/desktop/package.json` `build.files`：补 `../web → web`；补主进程顶层模块 `event_mirror_ref.js`、`turn_artifacts.js`、`reload_policy.js`、`broadcast_diff.js`；补渲染脚本 `avatar_palette.js`、`content_workbench.js`、`md_doc.js`、`task_settle.js`；补 `ui_ref_shell.css`、`ui_chat.css`、`fonts/**/*`。
+4. `scripts/prove_desktop_pack_includes.js`（新增）：扫描 `main.js` 静态 require 闭包、`index.html` 本地脚本/样式引用、`../web` 资源块，防打包白名单再漏。
+5. 打包安装：`BITBOT_PACK_TARGET=dir bash scripts/pack-desktop.sh` 连续修到 `EXIT:0`；安装到 `~/Applications/Bit Bot.app`；迁移开发态 `data/`、`space-sync/`、`.env.local` 到 `~/Library/Application Support/Bit Bot`（旧目录备份 `data.bak-250`）。
+
+### 三、验证结果
+
+| 检查 | 结果 |
+| --- | --- |
+| `prove_mobile_console` | **22 pass, 0 fail** |
+| `prove_mobile_console_pairing` | **26 pass, 0 fail** |
+| `prove_message_view` | **19 pass, 0 fail** |
+| `prove_desktop_pack_includes` | **4/4 pass** |
+| `check_harness` | 128 pass, 0 fail |
+| `verify_ui` | PASS 4/4（⚠ AH-05 既有基线红） |
+| 公网手机页 | `https://bitbot.ai-bot.cc/m` 200；`<title>Bit Bot · 手机端</title>`、`--bg:#f5f5f5`；390×844 截图 `artifacts/mobile-v2-walk/250-public-m.png` |
+| 安装版真机 | CDP 9334：桌面首屏无报错，5 段会话（含「测试bot」），左下 `zfl 空间主人`；`18765/health` device_count 4、requires_device_credential true；截图 `250-installed-pc.png` |
+| 安装版同步 | `window.bitbot.space.sync.now()` → `ok:true, connected:true, mode:"synced", repo:"JXzfluser/bitbot-space", role:"owner", encrypted:true, lastError:null`（local 5 / remote 3） |
+
+### 四、未完成项 / 下一步
+
+1. 控制面 owner 侧设备移除（`POST /v1/space/devices/revoke`）+ 账号与同步里的远端设备列表入口仍为主线。
+2. 本次安装包 unsigned 未公证，未发 GitHub Releases；发版前需补 Apple 签名/公证凭据。
+3. `bitbot-desktop` 隧道仍无保活；搜索 key（`BITBOT_SEARCH_API_KEY`）仍未配置。

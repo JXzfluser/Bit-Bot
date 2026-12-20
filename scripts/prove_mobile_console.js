@@ -67,9 +67,9 @@ check("M5 消息结构与 PC 同款",
 const botBody = (html.match(/\.body\{[^}]*\}/) || [""])[0];
 check("M5b Bot 正文不套气泡边框", !/border:/.test(botBody) && !/background:/.test(botBody), botBody);
 
-check("M6 深色 token 与 PC 一致",
-  /prefers-color-scheme:dark/.test(html) && /--bg:#0f0f10/.test(html) &&
-  /--surface:#171719/.test(html) && /--ink:#f2f2f3/.test(html));
+check("M6 深色 token 与 BotArk Sand 一致",
+  /prefers-color-scheme:dark/.test(html) && /--bg:#0e0e0e/.test(html) &&
+  /--surface:#1f1f1f/.test(html) && /--ink:#f5f5f5/.test(html));
 
 check("M7 主机名转义", !/<img src=x/.test(evil) && /&lt;img/.test(evil));
 
@@ -99,7 +99,8 @@ check("M10 长文清洗不吞代码块", tidyKeepsCode);
 
 check("M11 错误卡可重试、深色有配色",
   /\.msg\.err \.retry\{/.test(html) &&
-  /prefers-color-scheme:dark[\s\S]{0,400}\.msg\.err\{color:#e0918a/.test(html) &&
+  /prefers-color-scheme:dark[\s\S]{0,600}--danger-ink:#ff6463/.test(html) &&
+  /\.msg\.err\{[^}]*color:var\(--danger-ink\)/.test(html) &&
   /retry: cmd/.test(client) && /send\(m\.retry, \{ retry: m \}\)/.test(client));
 
 check("M12 一屏壳、滚动只在阅读列",

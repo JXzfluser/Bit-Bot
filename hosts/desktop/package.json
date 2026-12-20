@@ -40,11 +40,22 @@
           "bridge_server.js",
           "ui_chrome.css",
           "ui_components.css",
+          "ui_ref_shell.css",
+          "ui_chat.css",
+          "fonts/**/*",
           "ui_v16.js",
           "ui_v16.css",
           "command_center.js",
           "vendor/**/*",
           "sessions.js",
+          "event_mirror_ref.js",
+          "turn_artifacts.js",
+          "reload_policy.js",
+          "broadcast_diff.js",
+          "avatar_palette.js",
+          "content_workbench.js",
+          "md_doc.js",
+          "task_settle.js",
           "paths.js",
           "product_surface.js",
           "grok_import.js",
@@ -67,6 +78,13 @@
           "**/*",
           "!**/*.map",
           "!cu_freefall/bin/**"
+        ]
+      },
+      {
+        "from": "../web",
+        "to": "web",
+        "filter": [
+          "**/*"
         ]
       }
     ],
