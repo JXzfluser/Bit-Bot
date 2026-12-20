@@ -326,6 +326,8 @@ function register(ctx) {
       pushedMessages: 0,
       mergedSessions: 0,
       mergedMessages: 0,
+      localSessions: 0,
+      remoteSessions: 0,
       degraded: false,
       fallbackEvents: 0,
       mirrorReset: false,
@@ -351,6 +353,7 @@ function register(ctx) {
       }
       const SAFE = /^[a-z0-9][a-z0-9_-]{0,63}$/;
       const local = readLocalSessions();
+      summary.localSessions = local.length;
       /* ① 推送：本机会话 → 仓库（只追加仓库里还没有的）。
          第 243 轮：git 推送被归为「网络不可达」时，自动改走 REST 直推兜底；
          认证失败 / 冲突 / 普通 git 失败不降级，如实记 failed。 */
@@ -406,8 +409,9 @@ function register(ctx) {
          本轮跳过合并（避免把陈旧本地目录当成远端状态）；下次 git 通道恢复后自动补齐。 */
       const incoming = [];
       const nowIso = new Date().toISOString();
-      if (!summary.pullNetwork) for (const sid of client.listSessions()) {
-        if (!SAFE.test(sid)) continue;
+      const remoteIds = client.listSessions().filter((sid) => SAFE.test(sid));
+      if (!summary.pullNetwork) summary.remoteSessions = remoteIds.length;
+      if (!summary.pullNetwork) for (const sid of remoteIds) {
         const remote = client.readSession(sid);
         if (!remote || !remote.ok) continue;
         const view = bridge.fromEvents(sid, remote.events);

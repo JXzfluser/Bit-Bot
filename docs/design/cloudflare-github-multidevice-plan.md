@@ -540,3 +540,25 @@ connected ──▶ 显示 @login、仓库 owner/bitbot-space、上次同步时�
 | 版本 / 门禁 | ✅ `index.html` `?v=20261225f`（SU-11 同步）；`prove_space_sync_ui` 84/0 → **89/0**（新增 SU-23 3 条 + SU-24 2 条）；`prove_cn_device_roster` 6/0 → **7/0**（EV-7 移除边界）；`prove_runtime_parity` 15/0、`prove_copy_contract` 16/0、`check_harness` 128/0、`harness_audit` 47/0、`verify_ui` 4/4（⚠ AH-05 既有红）、`e2e_desktop_mobile_control` 14/1（MC-06 macOS 标题栏环境红）；真机重启 dev App（新 preload/IPC 生效）无 pageerror | 本轮实跑输出 |
 | 边界 | ⏸ 旧 `accountSection` 后端接口与 local profile JSON 未删除（兼容定时任务邮箱与旧数据）；未吊销设备不能直接移除（必须先吊销）；未改 `app_main.js` 行数；控制面 ECS 未改；更新包尚未上传 OSS | — |
 
+## 27. 实施进展（2026-12-20 第 249 轮：排查测试 bot 回答异常 + 「立即同步」反馈清晰化）
+
+> 用户反馈：① 本地「测试bot」对话回答都不对；② 点「账号与同步 → 立即同步」感觉内容没同步上去。
+
+**排查结论**
+
+1. **对话回答不对 = 联网搜索未配 API key，降级到固定公开 RSS**：`hosts/desktop/.env.local` 只写了 `BITBOT_SEARCH_PROVIDER=tavily`，没有 `BITBOT_SEARCH_API_KEY`。`host_ffi.js` 的 `webSearch` 在无 key 时对中文 query 直接抓固定公开源（量子位/雷峰/HN/TechCrunch/Verge）并按 2-gram 弱相关排序；「今天深圳的天气怎么样」「政治新闻」被塞进量子位 GPT 文章等无关科技旧闻，模型只能拒答。这不是回答逻辑错，是**搜索源脏 + 降级把无关条目当结果返回**。
+2. **内容其实已同步**：本地 `data/desktop/sessions.json` 的「测试bot · DM」`sess-7146473f` 共 7 条消息；GitHub 私有仓 `JXzfluser/bitbot-space` 已在 `6a953867`（05:03:40Z）包含 `sessions/sess-7146473f/events/dev-3acb7f03.ndjson`（7 行），本地镜像仓 `space-repo` 同步在 `6a95386`；`window.bitbot.space.sync.now()` 实测 `ok:true, pushedSessions:0, pushedMessages:0, mergedMessages:0, pulled:true`（自动同步在消息落盘 4 秒后已推完；手动点「立即同步」自然 0/0，旧提示「上传 0 条，收到 0 条」让用户误以为没传上去）。05:05 一次 `lastError: fetch_failed` 是瞬时 git 网络失败，05:09 复测已恢复 `lastError:null`。
+
+**本轮改动**
+
+| 事项 | 结果 | 证据 |
+|---|---|---|
+| 联网搜索降级不再塞无关源 | `hosts/shared/host_ffi.js` `webSearch` 无 key 公开源分支：相关度阈值提高到 `max(2, ceil(kws*0.25))`，只返回真正相关的条目；全部不相关时返回 `ok:false, error:"search_key_not_configured"` + 明确 note（告诉模型直接说明缺搜索 key，不要编造/重试），不再把科技头条当搜索结果 | 直调 `createHostFfi(...).webSearch`：深圳天气/国外热门新闻/政治新闻/AI 热点 → 均 `ok:false search_key_not_configured sources:0`；「大模型 推理成本 降价」仍 `public_feed partial`；`prove_host_research_materials` 19/0、`prove_product_tools` 44/0；行数 29496 ≤ 基线 29498 |
+| 立即同步反馈不再误导 | `ipc/space_sync.js` 同步摘要增加 `localSessions/remoteSessions`；`features/space_sync.js` `doSync` 在 0/0 时显示「已是最新：本机 N 段对话都在 GitHub 空间里，没有新增内容」；已连接卡片增加「在 GitHub 查看空间仓库」外链 `#space-sync-open-repo`（`https://github.com/<fullName>`）；`i18n_dict.js` 新增 2 键×三语；`index.html` `?v=20261225g` | 真机 CDP（重启开发态 App 加载新 main/preload）：打开设置→账号与同步点「立即同步」，面板显示「已是最新：本机 5 段对话都在 GitHub 空间里，没有新增内容」，链接 href `https://github.com/JXzfluser/bitbot-space` target `_blank`；截图 `artifacts/space-account-walk/249-sync-latest.png` |
+| 门禁 | `prove_space_sync_ui` **91/0**（新增 SU-06a/06b）、`prove_space_conversation_sync` 50/0、`prove_host_research_materials` 19/0、`prove_product_tools` 44/0、`audit_style` 0、`verify_ui` 4/4（⚠ AH-05 既有基线红） | 本轮实跑 |
+
+**未完成 / 用户动作**
+
+- 要真正回答「今天深圳天气 / 国外热门新闻」，需在 `hosts/desktop/.env.local` 配置 `BITBOT_SEARCH_API_KEY`（Tavily 或 Brave，免费额度即可），provider 已有 `BITBOT_SEARCH_PROVIDER=tavily`；配置后重启 App 生效。未配前机器人会诚实说未配置联网搜索 key，不再给无关科技新闻。
+- 控制面 owner 侧设备移除（`POST /v1/space/devices/revoke`）仍为下一轮主线；GitHub Releases 首版仍待发布。
+

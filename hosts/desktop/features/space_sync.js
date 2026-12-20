@@ -284,9 +284,17 @@
     try { res = await SB.now(); } catch (_) { res = { ok: false, error: "unknown" }; }
     busy = "";
     if (res && res.ok) {
-      /* 第 241 轮：同步现在是双向的（本机对话 ⇄ 私有仓），完成时直说传了几条、收到几条。 */
-      noticeKey = "spaceSyncSyncedCounts";
-      noticeParams = { up: Number(res.pushedMessages) || 0, down: Number(res.mergedMessages) || 0 };
+      /* 第 241 轮：同步现在是双向的（本机对话 ⇄ 私有仓），完成时直说传了几条、收到几条。
+         第 249 轮：0/0 时不再让人误以为「什么都没发生」，改为说明本机对话已全部在空间里。 */
+      const up = Number(res.pushedMessages) || 0;
+      const down = Number(res.mergedMessages) || 0;
+      if (up === 0 && down === 0) {
+        noticeKey = "spaceSyncSyncedUpToDate";
+        noticeParams = { local: Number(res.localSessions) || 0 };
+      } else {
+        noticeKey = "spaceSyncSyncedCounts";
+        noticeParams = { up, down };
+      }
       errKeyNow = "";
     } else { errKeyNow = errKey(res && (res.error || res.code)); noticeKey = ""; noticeParams = null; }
     await refresh();
@@ -720,6 +728,15 @@
       add("spaceSyncDeviceLabel", String(st.deviceId || ""));
       add("spaceSyncLastSyncLabel", st.lastSyncAt ? timeText(st.lastSyncAt) : T("spaceSyncNever"));
       card.appendChild(dl);
+      if (st.fullName) {
+        const repoLink = el("a", "space-sync-link");
+        repoLink.id = "space-sync-open-repo";
+        repoLink.href = "https://github.com/" + encodeURI(String(st.fullName));
+        repoLink.target = "_blank";
+        repoLink.rel = "noopener noreferrer";
+        repoLink.textContent = T("spaceSyncOpenRepo");
+        card.appendChild(repoLink);
+      }
       if (st.conflict || st.lastError) {
         const ch = el("p", "space-sync-hint");
         ch.textContent = T(st.conflict ? "spaceSyncConflictHint" : "spaceSyncErrNetwork");

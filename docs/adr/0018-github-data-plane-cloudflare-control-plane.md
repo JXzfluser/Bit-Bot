@@ -283,3 +283,9 @@ inbox/<targetDeviceId>/from-<fromDeviceId>-<n>.json  # device:<from>：一次性
 - 结论：更新源以 GitHub Releases 为默认，对话数据仍在私有仓 `JXzfluser/bitbot-space`，两者分离；阿里云 OSS + CDN（`releases.ai-bot.cc` via `BITBOT_UPDATE_FEED_URL`）降级为国内网络下载慢时的加速备选，控制面 ECS 仍不放大文件。
 - 待办：真正发一版 Release 资产并验证打包版「检查更新」；补齐签名/公证。
 
+## 实施记录（2026-12-20 第 249 轮，测试 bot 搜索降级修复 + 同步反馈）
+
+- 测试 bot 回答异常根因：`BITBOT_SEARCH_PROVIDER=tavily` 但缺 `BITBOT_SEARCH_API_KEY`，`webSearch` 中文 query 降级到固定科技 RSS 并把无关条目当搜索结果；已把无 key 公共源分支改为相关度阈值过滤，无相关时诚实返回 `search_key_not_configured`（不返回空 sources 假成功）。
+- 「立即同步」其实已同步：测试 bot 会话 7 条事件已在 `JXzfluser/bitbot-space` `6a953867`；UI 改为 0/0 时提示「已是最新：本机 N 段对话都在 GitHub 空间里」，并给 GitHub 仓库外链；同步摘要新增 `localSessions/remoteSessions`。
+- 待用户动作：配置搜索 API key 才能得到实时天气/新闻；后续主线仍是 owner 侧控制面设备移除与 GitHub Releases 首版。
+

@@ -383,10 +383,13 @@ async function main() {
   check(pText5.includes(DICT["zh-CN"].spaceSyncConnectedOk), "SU-05 显示「已连接数据仓库」成功提示");
 
   /* SU-06 */
-  nowRes = { ok: true };
+  nowRes = { ok: true, pushedMessages: 0, mergedMessages: 0, localSessions: 4 };
   D.fire(D.doc.getElementById("space-sync-now"), "click");
   await flush(6);
   check(calls.now === 1 && !paneText().includes(DICT["zh-CN"].spaceSyncErrNetwork), "SU-06 立即同步成功");
+  check(paneText().includes("本机 4 段对话都在 GitHub 空间里"), "SU-06a 立即同步 0/0 时明说已是最新，不让用户以为没同步", paneText().slice(-160));
+  const repoLink = D.doc.getElementById("space-sync-open-repo");
+  check(Boolean(repoLink) && repoLink.href === "https://github.com/alice/bitbot-space" && repoLink.target === "_blank" && repoLink.rel.includes("noopener"), "SU-06b 已连接视图给 GitHub 空间仓库链接，方便直接核对", repoLink && repoLink.href);
   nowRes = { ok: false, error: "network" };
   D.fire(D.doc.getElementById("space-sync-now"), "click");
   await flush(6);
@@ -658,7 +661,7 @@ async function main() {
   check(!/localStorage|sessionStorage|console\.(log|info|warn|error)\(/.test(UI_SRC), "SU-11 不落 localStorage、不打印日志");
   check(!/#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(/.test(CSS_SRC.replace(/\/\*[\s\S]*?\*\//g, "")), "SU-11 CSS 无裸色值（走 token）");
   const html = read("hosts/desktop/index.html");
-  check(/features\/space_sync\.css\?v=20261225f/.test(html) && /features\/index\.js\?v=20261225f/.test(html), "SU-11 index.html 引入样式并升级模块版本号");
+  check(/features\/space_sync\.css\?v=20261225g/.test(html) && /features\/index\.js\?v=20261225g/.test(html), "SU-11 index.html 引入样式并升级模块版本号");
   check(/getElementById\("ark-sb-footer"\)/.test(UI_SRC) && /#ark-sb-footer #space-sync-strip/.test(CSS_SRC), "SU-11 状态条优先挂进可见的 BotArk 侧栏底栏（#ark-sb-footer）");
   const preloadSrc = read("hosts/desktop/preload.js");
   check(/bitbot:space:control:login/.test(preloadSrc) && /bitbot:space:control:members/.test(preloadSrc) && /bitbot:space:control:logout/.test(preloadSrc) && /space:control:invite/.test(preloadSrc), "SU-11 preload 暴露控制面通道（含 login/members/logout）");

@@ -7547,22 +7547,27 @@ function createHostFfi(repoRoot, opts = {}) {
       }
       if (sources.length) {
         /* 按 query 相关度排序（标题权重更高）—— 不相关的排后面，
-           让成员先看最像的（批次 10：RSS 兜底天然不相关，不排序就是纯噪声）。 */
+           让成员先看最像的（批次 10：RSS 兜底天然不相关，不排序就是纯噪声）。
+           第 249 轮：全不相关时不再把科技头条当搜索结果交出去（真机查深圳天气/新闻
+           被塞一堆科技旧闻，模型只能拒答）；直接诚实报缺搜索 key。 */
         for (const src of sources) {
           src.relevance =
             relevanceScore(src.title, kws) * 3 + relevanceScore(src.snippet, kws);
         }
         sources.sort((a, b) => (b.relevance - a.relevance));
-        const anyHit = sources.some((x) => x.relevance > 0);
+        const minRel = Math.max(2, Math.ceil(kws.length * 0.25));
+        const relevant = sources.filter((x) => x.relevance >= minRel);
+        if (!relevant.length) {
+          return {
+            ok: false, provider: "public_feed", degraded: true, error: "search_key_not_configured", relevance: "none",
+            note: "没有配联网搜索凭据，固定公开源里没有与「" + q + "」相关的条目。不要编造答案，也不要反复重试；请直接告诉用户：联网搜索还没配置搜索 key（Tavily 或 Brave），配好后才能查实时信息，或请用户提供具体来源链接。",
+            sources: [],
+          };
+        }
         return {
-          ok: true,
-          provider: "public_feed",
-          degraded: true,
-          relevance: anyHit ? "partial" : "none",
-          note: anyHit
-            ? "没有配搜索凭据，下面是公开源里与主题**部分相关**的条目（已按相关度排序；要更准请在设置里配搜索 key）"
-            : "没有配搜索凭据，公开源里**没有与这个主题相关的条目**——下面是科技源最新头条，别据此编造与主题相关的内容",
-          sources,
+          ok: true, provider: "public_feed", degraded: true, relevance: "partial",
+          note: "没有配搜索凭据，下面是公开源里与主题**部分相关**的条目（已按相关度排序；要更准请配搜索 key）",
+          sources: relevant,
         };
       }
       return {

@@ -9250,3 +9250,38 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 - 决策调整：更新包默认发 **GitHub Releases**（只发代码仓 `Bit-Bot`，不发私有数据仓 `bitbot-space`）；阿里云 OSS+CDN + `BITBOT_UPDATE_FEED_URL` 保留为国内下载慢时的加速备选；控制面 ECS 不放大文件。
 - 已更新 `docs/desktop-release.md`、设计文档 §26、ADR 0018、backlog 第 249 轮候选②；待办为实际发一版 Release 并用打包版点「检查更新」实测。
 
+## 第 249 轮（2026-12-20）测试 bot 回答异常排查 + 「立即同步」反馈清晰化 + 更新源改 GitHub Releases
+
+### 一、盘点与需求评审
+
+- 用户反馈：本地「测试bot」对话回答不对；设置里点「立即同步」感觉内容没同步。
+- 排查证据：
+  - 搜索：`hosts/desktop/.env.local` 有 `BITBOT_SEARCH_PROVIDER=tavily` 无 `BITBOT_SEARCH_API_KEY`；无 key 时中文 query 走固定公开源（量子位/雷峰/HN/TechCrunch/Verge）且相关性阈值仅 >0，深圳天气/政治新闻被塞进量子位 GPT 文章等无关条目 → 模型只能拒答。
+  - 同步：`sessions.json` 的 `sess-7146473f`（7 条消息）已在 `JXzfluser/bitbot-space` commit `6a953867`，本地镜像 `space-repo` `6a95386`；CDP 调 `space.sync.now()` 返回 `ok:true, pushedMessages:0, mergedMessages:0, pulled:true`，自动同步已在 4 秒后推完；旧 UI 的「上传 0 条，收到 0 条」造成误解。
+- 评审结论：① 修搜索降级（不返回无关条目、诚实报缺 key）；② 改同步反馈（0/0 说「已是最新」+ GitHub 仓库外链）；③ 更新源按用户决定从阿里云 OSS 改为 GitHub Releases 优先。
+
+### 二、本轮做了什么
+
+1. 更新源决策：`docs/desktop-release.md`、设计文档 §26、ADR 0018、backlog 记录 GitHub Releases 优先（`JXzfluser/Bit-Bot` public、`package.json build.publish` 已是 github provider、`ota.js` 读 `app-update.yml`）；提交 `acde41d5`。
+2. `hosts/shared/host_ffi.js` `webSearch`：无 key 公开源分支相关度阈值 `max(2, ceil(kws*0.25))`，只返回相关条目；全不相关时 `ok:false, error:"search_key_not_configured"` + 明确 note（告诉模型直接说缺搜索 key，不要编造/重试）；行数 29496 ≤ 基线 29498。
+3. `hosts/desktop/ipc/space_sync.js`：同步摘要加 `localSessions/remoteSessions`；`features/space_sync.js`：0/0 时提示 `spaceSyncSyncedUpToDate`，已连接卡片加 `space-sync-open-repo` 外链；`i18n_dict.js` 新增 `spaceSyncSyncedUpToDate`/`spaceSyncOpenRepo` × 三语；`index.html` 升 `?v=20261225g`。
+4. `scripts/prove_space_sync_ui.js`：SU-06 扩 SU-06a（0/0 明说已是最新）+ SU-06b（仓库外链），版本号同步 → 91/0。
+
+### 三、验证结果
+
+| 检查 | 结果 |
+| --- | --- |
+| `prove_space_sync_ui` | **91 pass, 0 fail**（SU-06a/06b） |
+| `prove_space_conversation_sync` | 50 pass, 0 fail |
+| `prove_host_research_materials` | 19 pass, 0 fail（`webSearch` 深圳天气/政治新闻/热门新闻 → `search_key_not_configured`，sources 0；「大模型 推理成本 降价」仍 partial） |
+| `prove_product_tools` | pass=44, fail=0 |
+| UI | `audit_style` 0；`verify_ui` 4/4（⚠ AH-05 既有基线红） |
+| 真机 CDP | 重启开发态 App（新 IPC/host_ffi）；设置 → 账号与同步 → 立即同步：面板显示「已是最新：本机 5 段对话都在 GitHub 空间里，没有新增内容」；`#space-sync-open-repo` href `https://github.com/JXzfluser/bitbot-space` target `_blank`；截图 `artifacts/space-account-walk/249-sync-latest.png` |
+| 远端核对 | `gh api repos/JXzfluser/bitbot-space/contents/sessions/sess-7146473f/events/dev-3acb7f03.ndjson` 7 行；commit `6a953867` |
+
+### 四、未完成项 / 下一步
+
+1. 用户配置 `BITBOT_SEARCH_API_KEY`（Tavily/Brave）后重启 App，实时天气/新闻才能真答；未配时机器人会诚实提示未配置搜索 key。
+2. 控制面 owner 侧设备移除（`POST /v1/space/devices/revoke`）仍为主线。
+3. GitHub Releases 发首版安装包并实测「检查更新」；签名/公证待补。
+
