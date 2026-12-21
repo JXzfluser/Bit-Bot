@@ -10407,3 +10407,27 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
   - 重写 `marketplacePass`：先清空 `#mk-grid` 再点开市场（规避异步刷新导致 waitForSelector 命中旧卡片）；agents/teams/runbooks 三族各自切页签、各自校验按钮词典；预填 evaluate 用真实模态 `#bot-edit-modal`（旧断言里的 `#bf-modal` 在产品中不存在），校验 `formVisible / marketClosed / descCount==descLen / avatar==name 首字母大写`。
 - **门禁**：`e2e_desktop_shell_v2.mjs` 全量 PASS=131 FAIL=0 SKIP=0；`gate --all` 101/101；`verify_ui` PASS 4/4（仅 ⚠ 既有 AH-05 `runtime_server.js 4479 > 4437`）；`audit_style` 20 文件 0 违规（本轮无 CSS 改动）。
 - **遗留**：runbook 场景包标题/摘要未走界面词典三语本地化（数据目录驱动，见 backlog）；`ui_ref_shell.css` 41 条历史裸色待收敛；公众号白名单 `120.79.221.113` 待用户侧添加；`#log .bb-md` 旧规则在 `ui_v16.css` 待收敛；AH-05 `runtime_server.js` 拆模块；安装包未重打包、未 push。
+
+---
+
+### 第 285 轮：AI 热点卡加回入口（「加卡片」独立模板绑 hot 源）+ 交付安装版
+
+**三行结论**：上一轮（284）只在 vm 落盘离线阻塞记录，Mac 侧最新基线仍是 274 轮 `7d03c5a9`；用户点名确认 AIHOT 是否已整合进工作台——核查结论是代码已在（260–263 轮、安装版 asar 内含 `w-aihot`/`wbHotDigestTitle`），但用户自定义驾驶舱布局未触发种子升级、且 `data/wechat-mp/hot/` 无数据，手动加卡抽屉的 heat 模板只绑 manual 源，导致没有任何入口能把 AI 热点卡加回来。本轮目标：给「加卡片」抽屉加独立「AI 热点」模板绑 hot 源（只追加到当前视图、不动用户其他卡），hot 源 heat 卡标题/三语对齐，补门禁并重打包安装版。
+
+**需求评审**（用户价值 / 证据强度 / 实现成本 / 风险 / 可验证性）：
+1. **加卡片抽屉独立「AI 热点」模板 + addTemplate 按模板落源**（选定）：用户价值最高（用户自己工作台看不到 AIHOT 整合成果，自定义布局下无入口）；证据强（实读用户 `cockpit.json`：`has w-aihot=False`，`content` 视图顺序 `w-ops,w-decide,w-metric,w-learn,w-sources`；`cockpit.js` TEMPLATES 只有 `{type:"heat",key:"wbTplHeat"}`，`addTemplate` 只认 registry 其余落 manual，`hotCapable = kind === "hot"`）；成本低（TEMPLATES +1 条、drawer 传整条模板、`addTemplate` 认 `def.source`、标题派生、三语 1 键 + 版本串）；风险低（只多一个模板，不改种子/不覆盖用户布局/不默认联网）；可验证（prove_cockpit C-23 静态 + 抽出 addTemplate 沙箱真跑）。
+2. 给用户直接种 hot 源 / 默认拉 aihot.news（不做）：`docs/product/aihot-fusion.md` 红线写明不默认绑定第三方接口；源由用户经 `node scripts/hot.js add` 自配，不代用户同意条款。
+
+**验收标准**：加卡片抽屉模板列表出现「AI 热点」（zh-CN）/「AI 熱點」（zh-TW）/「AI hot topics」（en），点它 → `upsertWidget` 落 `type:"heat"`、`source:{kind:"hot"}`、`views:[当前视图]`、新 id 不覆盖既有卡；手动「热点追踪」模板仍落 manual 源、数据源健康模板仍落 registry 源、旧字符串调用兼容；hot 源 heat 卡（种子 `w-aihot` 与手动加的）标题显示「AI 热点」，手动 heat 卡仍是「热点追踪」；`prove_cockpit` 164/0、`gate --all` 101/101、`verify_ui` 4/4（仅 ⚠ 既有 AH-05）。
+
+- **改哪屏**：桌面端工作台（驾驶舱）「加卡片」右侧抽屉的卡片模板列表；驾驶舱 heat 卡标题。
+- **UX 决策 / 改动**：
+  - `hosts/desktop/features/cockpit.js`：`TEMPLATES` 增 `{ type: "heat", key: "wbTplAihot", source: "hot" }`（紧随手动「热点追踪」）；抽屉模板行改 `addTemplate(tpl)` 传整条模板；`addTemplate(tpl)` 兼容旧字符串、按 `def.source === "registry" || def.source === "hot"` 落源，默认 manual；`renderCard` 标题对 `srcKind(w)==="hot" && w.type==="heat"` 派生 `T("wbTplAihot")`（不存本地化 title，切语言仍对）。
+  - `hosts/desktop/i18n_dict.js`：三语补 `wbTplAihot`（`AI 热点` / `AI 熱點` / `AI hot topics`）。
+  - `hosts/desktop/index.html`：`features/index.js?v=20261220d → 20261221a`；同步 9 个门禁里写死的旧版本串（prove_hot_collect / hot_digest / bot_session_scope / chat_prose_layout / llm_gateway / local_model_sync / local_tool_fallback / space_sync_ui / workbuddy_agent）。
+  - `scripts/prove_cockpit.js`：WB_KEYS 补 `wbTplAihot`；新增 C-23 共 12 条（模板条/抽屉传参/落源分支/只进当前视图/标题派生 + 抽出 `addTemplate` 沙箱真跑：AI 热点→hot、link 旧调用→manual、registry→registry、手动热点追踪→manual）。
+- **用了哪些 token**：零 CSS 改动（复用既有抽屉模板行与卡片标题样式），`audit_style` 20 文件 0 违规。
+- **门禁**：`prove_cockpit` 164/0；`prove_hot_events` 69/0、`prove_hot_collect` 64/0、`prove_hot_topics` 15/0、`prove_hot_digest` 41/0、`prove_runtime_parity` 15/0；`gate --all` 101/101（167.1s）；`verify_ui` PASS 4/4（仅 ⚠ 既有 AH-05 `runtime_server.js 4479 > 4437`）；verify_ui 刷脏的 `harness/reports/2026-12-19-first-run-ui-contract.json` 已 `git checkout --` 回退。
+- **CDP / 真机证据**（`/tmp/verify_aihot_285.mjs`：安装版 `~/Applications/Bit Bot.app` + 临时 `--user-data-dir` + 拷贝用户 `data/desktop` 副本，只读真实数据、不碰）：工作台切「内容」→ 加卡片抽屉模板名 `股票复盘 / 热点追踪 / 公众号运营 / 学习研究 / 航道进展 / 指标磁贴 / 时间线 / 自选行情 / 热点追踪 / AI 热点 / 运营漏斗 / 待我拍板 / 经验笔记 / 数据源健康 / 外链`；点「AI 热点」行 `+` → DOM 增 `w-heat-mxx7xwxq`（`data-type=heat`，标题「AI 热点」，源脚注「AI 热点」，空态「还没有热点事件；接入热点源后，这里会按热度列出」）；落盘 `cockpit.json` 新卡 `{type:"heat", span:6, views:["content"], source:{kind:"hot"}}`，原有 5 张内容卡（w-ops/w-decide/w-metric/w-learn/w-sources）原样保留、其他视图 6 张卡未动；截图 `artifacts/workbench-walk/285-aihot-added.png`（gitignore）。安装版 asar 12-21 19:53（`wbTplAihot`×5、`20261221a`×2），旧包移 `~/.Trash/Bit Bot.app.old-285-*`，已 `ditto` 覆盖并重启。
+- **交付/使用路径**：用户在安装版工作台 → 切到「内容」视图（或任意视图）→ 编辑布局 → 加卡片 → 「AI 热点」 → 新卡落当前视图，其它卡不动；卡片空态显示「还没有热点事件；接入热点源后，这里会按热度列出」+「抓取热点」按钮；要真有数据需先 `node scripts/hot.js add --name <源名> --url <RSS/JSON> [--kind signal] [--tier T1]` 再点「抓取热点」或 `node scripts/hot.js collect`（不默认绑定 aihot.news）。
+- **遗留**：用户真实数据 `~/Library/Application Support/Bit Bot/data/wechat-mp/hot/` 仍无 `sources.json` / `events.json`（未替用户改数据目录）；`ui_ref_shell.css` 41 条历史裸色；`#log .bb-md` 旧规则；AH-05 `runtime_server.js` 拆模块；公众号白名单 `120.79.221.113` 待用户侧添加；未 push。

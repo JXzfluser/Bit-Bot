@@ -49,6 +49,8 @@
     { type: "timeline", key: "wbTplTimeline" },
     { type: "watchlist", key: "wbTplWatchlist" },
     { type: "heat", key: "wbTplHeat" },
+    /* 第 285 轮：AI 热点卡可手动加回（绑定 hot 源；与手动「热点追踪」模板分开，不动用户已排好的其他卡）。 */
+    { type: "heat", key: "wbTplAihot", source: "hot" },
     { type: "ops-funnel", key: "wbTplOpsFunnel" },
     { type: "decide", key: "wbTplDecide" },
     { type: "learn", key: "wbTplLearn" },
@@ -702,7 +704,7 @@
       add.innerHTML = icon("plus", 15);
       add.title = T("wbAddCard") + " · " + T(tpl.key);
       add.setAttribute("aria-label", add.title);
-      add.addEventListener("click", () => addTemplate(tpl.type));
+      add.addEventListener("click", () => addTemplate(tpl));
       row.appendChild(add);
       list.appendChild(row);
     }
@@ -938,9 +940,13 @@
     if (form && !form.querySelector(".cp-form-error")) form.appendChild(el("div", "cp-form-error", T("wbSaveFail")));
   }
 
-  function addTemplate(type) {
+  /* 第 285 轮：模板自带源（registry / hot）要跟着落到新卡上；默认 manual。
+     模板对象直接传入（旧调用传 type 字符串仍兼容），这样同类型的「热点追踪」与「AI 热点」各自绑各的源。 */
+  function addTemplate(tpl) {
+    const def = tpl && typeof tpl === "object" ? tpl : TEMPLATES.find((t) => t.type === String(tpl));
+    const type = String((def && def.type) || tpl || "");
+    const kind = def && (def.source === "registry" || def.source === "hot") ? def.source : "manual";
     const id = "w-" + type + "-" + Date.now().toString(36);
-    const def = TEMPLATES.find((t) => t.type === type);
     saveAction({
       op: "upsertWidget",
       widget: {
@@ -948,7 +954,7 @@
         type,
         span: 6,
         views: [state.view],
-        source: { kind: def && def.source === "registry" ? "registry" : "manual" },
+        source: { kind },
         items: [],
         tiles: [],
       },
@@ -1123,7 +1129,9 @@
     head.appendChild(iconWrap);
     const track = w.type === "track" ? trackOf(w) : null;
     /* 航道卡用航道标题（两张航道卡不再同名「航道进展」）；其它卡仍走 title / 类型名。 */
-    head.appendChild(el("span", "cp-card-title", (track && track.title) || w.title || T(tplKey(w.type))));
+    /* 第 285 轮：hot 源的 heat 卡（种子 w-aihot 与手动加的 AI 热点）统一叫「AI 热点」；手动 heat 卡仍是「热点追踪」。 */
+    const cardTitle = (track && track.title) || w.title || (srcKind(w) === "hot" && w.type === "heat" ? T("wbTplAihot") : T(tplKey(w.type)));
+    head.appendChild(el("span", "cp-card-title", cardTitle));
     if (w.type === "track") {
       /* 航道状态胶囊：点一下切到下一档（active → watching → decided → paused → active），落 cockpit.json。 */
       if (track) {

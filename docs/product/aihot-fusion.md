@@ -125,6 +125,20 @@ AIHOT 是一套需要 Node 24 + Fastify + PostgreSQL + pg-boss + Docker Compose 
 
 **为什么不新建 `text` 卡**：`WIDGET_TYPES` 没有 `text` 类型，新加一种卡就要动默认种子 / 种子指纹 / 加卡抽屉 / 编辑表单，而「无数据不占位」对一张常驻卡反而不成立（卡位永远在）；折进已有 `heat` 卡的摘要块，无数据时整块不渲染，与「有数据才出、无数据不占位」逐字对齐。
 
+### 2.8 自定义布局下的「AI 热点」卡加回入口（第 285 轮）
+
+背景：第 260 轮把 `w-aihot` 放进默认种子，但种子升级指纹 `isSceneSeed251` 只对「完全没动过」的舱生效；用户自定义过的驾驶舱（含股票卡等）不会自动插入 `w-aihot`。而「加卡片」抽屉里只有手动「热点追踪」模板（`{type:"heat", key:"wbTplHeat"}`），`addTemplate` 只认 registry、其余一律落 `manual`，`hotCapable = kind === "hot"` 永远不成立——自定义布局下没有任何入口能把 AI 热点卡加回来。
+
+| 模块 / 入口 | 做什么 |
+| --- | --- |
+| `hosts/desktop/features/cockpit.js` `TEMPLATES` | 增 `{ type: "heat", key: "wbTplAihot", source: "hot" }`（紧随手动「热点追踪」），抽屉多一行「AI 热点」模板 |
+| `addTemplate(tpl)` | 抽屉模板行改传整条模板；`addTemplate` 兼容旧字符串调用，按 `def.source === "registry" \|\| def.source === "hot"` 落源，默认 `manual`；新卡 `views:[state.view]`、新 id `w-heat-<ts>`，只追加到当前视图、不动用户已排好的其他卡 |
+| `renderCard` 标题 | `srcKind(w)==="hot" && w.type==="heat"` 派生 `T("wbTplAihot")`（种子 `w-aihot` 与手动加的 AI 热点卡同名；手动 heat 卡仍是「热点追踪」）；不存本地化 title，切语言仍对 |
+| `hosts/desktop/i18n_dict.js` | 三语 1 键 `wbTplAihot`（`AI 热点` / `AI 熱點` / `AI hot topics`）；`index.html` `features/index.js?v=20261221a`（同步 9 个门禁版本串） |
+| 门禁 | `prove_cockpit` 新增 C-23 共 12 条（静态契约 + 抽 `addTemplate` 沙箱真跑四路落源）；`prove_cockpit` 164/0、`gate --all` 101/101、`verify_ui` 4/4（AH-05 既有红） |
+
+使用路径：工作台 → 「内容」（或任意视图）→ 编辑布局 → 加卡片 → 「AI 热点」。有数据仍须用户自配热点源（`node scripts/hot.js add …` 后点「抓取热点」），不默认绑定 `aihot.news`。
+
 ---
 
 ## 3. 验证
@@ -150,6 +164,7 @@ AIHOT 是一套需要 Node 24 + Fastify + PostgreSQL + pg-boss + Docker Compose 
 | ~~261~~（已做） | 热点采集适配：把「一个热点源」落到 `events.json` | `hosts/shared/hot_collect.js` + `scripts/hot.js` + `bitbot:cockpit:hotCollect` / `cockpit.hotCollect` + 卡片抓取条 | 见 §2.5；`prove_hot_collect` 64/0 |
 | ~~262~~（已做） | 事件 → 选题：热榜条目一键进选题池 | `wechat_insight` 增 `source:"hot"` 候选 + `addHotTopic`；IPC `hotTopic` / CLI `hotadd`；热点卡行尾「加入选题池」 | 写回 `topics.json` 幂等；不自动立稿；`prove_hot_topics` 15/0 |
 | ~~263~~（已做） | 今日 AI 热点摘要：内容视图确定性摘要块（不调模型） | `hot_events.digestHot` + `collectHot` 快照 `digest`/`window_hours` + `cockpit.js` `hotDigest`/`renderHotDigest`（`heat` 卡 `hot` 源内）+ 三语 7 键 | 见 §2.7；有数据才出、无数据不占位；`prove_hot_digest` 41/0 |
+| 285（已做：加回入口） | 自定义布局下把 AI 热点卡加回来（加卡片抽屉独立模板绑 hot 源） | `cockpit.js` TEMPLATES / `addTemplate` / 标题派生 + 三语 `wbTplAihot` | 见 §2.8；`prove_cockpit` 164/0 |
 | 264（候选） | 摘要再往前一步：① 摘要句带「已在选题池 k 条 / 未入池 n 条」计数（读 `wechat-mp/topics.json`，仍不调模型）；② 摘要块上一个「把未入池的最热几条加入选题池」 | 待评审 | 待定 |
 
 ---

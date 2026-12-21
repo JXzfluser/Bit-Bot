@@ -381,7 +381,7 @@ const WB_KEYS = [
   "wbEditLayout", "wbEditDone", "wbAddCard", "wbSpan", "wbSpanNext", "wbHideCard",
   "wbEmptyTitle", "wbEmptyDesc", "wbEmptyCta", "wbPlaceholder",
   "wbTrackGoal", "wbTrackNextCheck", "wbTrackBudget", "wbNoLogs", "wbDecideEmpty", "wbLearnEmpty",
-  "wbTplTrack", "wbTplMetric", "wbTplTimeline", "wbTplWatchlist", "wbTplHeat", "wbTplOpsFunnel",
+  "wbTplTrack", "wbTplMetric", "wbTplTimeline", "wbTplWatchlist", "wbTplHeat", "wbTplAihot", "wbTplOpsFunnel",
   "wbTplDecide", "wbTplLearn", "wbTplSources", "wbTplLink",
   "wbTplSectionCockpit", "wbTplSectionCards",
   "wbCockpitStock", "wbCockpitStockDesc", "wbCockpitHot", "wbCockpitHotDesc",
@@ -425,6 +425,67 @@ check(/#cockpit-modal\.cockpit-inline \.cp-topbar :is\([^)]*button[^)]*\)\s*\{\s
 const INDEX_HTML = fs.readFileSync(path.resolve(__dirname, "..", "hosts", "desktop", "index.html"), "utf8");
 check(INDEX_HTML.includes("./ui_ref_shell.css?v=20261212u"), "C-22 index.html 引用了新版 ui_ref_shell.css");
 check(INDEX_HTML.includes("./features/cockpit.css?v=20261230d"), "C-22 index.html 引用了新版 cockpit.css");
+
+/* C-23 第 285 轮：AI 热点卡加回入口——「加卡片」抽屉里独立「AI 热点」模板绑 hot 源（手动「热点追踪」仍 manual），
+   只在当前视图追加一张卡，不动用户已排好的其它卡；hot 源 heat 卡标题走 wbTplAihot。 */
+check(COCKPIT_JS.includes('{ type: "heat", key: "wbTplAihot", source: "hot" }'), "C-23 模板表有 AI 热点（heat + hot 源）");
+check(COCKPIT_JS.includes('add.addEventListener("click", () => addTemplate(tpl));'), "C-23 抽屉模板行把整条模板传给 addTemplate");
+check(COCKPIT_JS.includes('def.source === "registry" || def.source === "hot"') && COCKPIT_JS.includes("source: { kind },"), "C-23 addTemplate 按模板落 registry/hot 源");
+check(COCKPIT_JS.includes('views: [state.view],') && COCKPIT_JS.includes('const id = "w-" + type + "-" + Date.now().toString(36);'), "C-23 加卡只进当前视图、新 id 不覆盖既有卡");
+check(COCKPIT_JS.includes('srcKind(w) === "hot" && w.type === "heat" ? T("wbTplAihot")'), "C-23 hot 源 heat 卡标题走 wbTplAihot");
+
+/* C-23 行为：从 cockpit.js 抽出 addTemplate 真跑——AI 热点模板落 hot 源、只进当前视图；旧字符串调用与 registry 模板不退化。 */
+function extractFnC23(src, name) {
+  const start = src.indexOf("function " + name + "(");
+  if (start < 0) return "";
+  let i = src.indexOf("{", start);
+  let depth = 0;
+  let inStr = "";
+  for (; i < src.length; i++) {
+    const c = src[i];
+    if (inStr) {
+      if (c === "\\") { i++; continue; }
+      if (c === inStr) inStr = "";
+      continue;
+    }
+    if (c === '"' || c === "'" || c === "`") { inStr = c; continue; }
+    if (c === "{") depth++;
+    else if (c === "}") { depth--; if (depth === 0) return src.slice(start, i + 1); }
+  }
+  return "";
+}
+const addTplSrc = extractFnC23(COCKPIT_JS, "addTemplate");
+check(addTplSrc.length > 100, "C-23 能从 cockpit.js 抽出 addTemplate 函数体");
+const tplsC23 = [
+  { type: "heat", key: "wbTplHeat" },
+  { type: "heat", key: "wbTplAihot", source: "hot" },
+  { type: "sources", key: "wbTplSources", source: "registry" },
+  { type: "link", key: "wbTplLink" },
+];
+let addTpl = null;
+try {
+  addTpl = new Function("TEMPLATES", "saveAction", "state", addTplSrc + "\nreturn addTemplate;")(tplsC23, (a) => callsC23.push(a), { view: "content" });
+} catch (err) {
+  check(false, "C-23 addTemplate 可在沙箱里求值", err && err.message);
+}
+var callsC23 = [];
+if (typeof addTpl === "function") {
+  ok("C-23 addTemplate 可在沙箱里求值");
+  addTpl(tplsC23[1]);
+  const a = callsC23[0] || {};
+  const w = a.widget || {};
+  check(a.op === "upsertWidget" && w.type === "heat" && w.source && w.source.kind === "hot", "C-23 点「AI 热点」模板 → heat 卡绑 hot 源", JSON.stringify(a));
+  check(Array.isArray(w.views) && w.views.length === 1 && w.views[0] === "content" && /^w-heat-/.test(String(w.id)), "C-23 新卡只进当前视图，id 新起不覆盖既有卡", JSON.stringify(w));
+  addTpl("link");
+  const b = callsC23[1] || {};
+  check(b.widget && b.widget.source && b.widget.source.kind === "manual" && b.widget.type === "link", "C-23 旧字符串调用（link）仍落 manual 源", JSON.stringify(b));
+  addTpl(tplsC23[2]);
+  const c = callsC23[2] || {};
+  check(c.widget && c.widget.source && c.widget.source.kind === "registry", "C-23 数据源健康模板仍落 registry 源", JSON.stringify(c));
+  addTpl(tplsC23[0]);
+  const d = callsC23[3] || {};
+  check(d.widget && d.widget.source && d.widget.source.kind === "manual", "C-23 手动「热点追踪」模板仍是 manual 源（不偷绑 hot）", JSON.stringify(d));
+}
 
 console.log(`prove_cockpit: PASS=${pass} FAIL=${fail}`);
 process.exit(fail ? 1 : 0);

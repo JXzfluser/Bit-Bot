@@ -66,7 +66,7 @@ check("CP-09", /import "\.\/chat_user_text\.js";/.test(feIndex), "features/index
 check("CP-10",
   /features\/botark_chat_rows\.css\?v=20261220a/.test(html) &&
   /features\/botark_article_card\.css\?v=20261220a/.test(html) &&
-  /features\/index\.js\?v=20261220d/.test(html),
+  /features\/index\.js\?v=20261221a/.test(html),
   "index.html 版本串已 bump（botark_chat_rows.css / botark_article_card.css / features/index.js）");
 check("CP-11", /features\/botark_article_card\.css[^>]*>\s*[\s\S]{0,200}features\/botark_chat_rows\.css/.test(html),
   "载入顺序：botark_article_card.css 在 botark_chat_rows.css 之前（第 272 轮覆盖写在 rows）");
