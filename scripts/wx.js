@@ -150,7 +150,7 @@ async function main() {
   const { e, mp, pipe, insight } = build();
 
   if (cmd === "doctor") {
-    const caps = await mp.capabilities();
+    const caps = await mp.capabilities({ probe: true });
     const account = require(path.join(REPO, "hosts/shared/wechat_account.js"));
     /* 40164 时把当前出口 IP 现查出来：白名单是唯一还得人动手的格子，
        别让人先自己去查 IP 才敢动手。查不到就空着，doctorLine 会说人话。

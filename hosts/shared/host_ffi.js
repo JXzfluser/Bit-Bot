@@ -11387,7 +11387,7 @@ function createHostFfi(repoRoot, opts = {}) {
       }
     };
     if (action === "status") {
-      const caps = await mp.capabilities();
+      const caps = await mp.capabilities({ probe: true });
       return {
         ok: true,
         action,

@@ -218,6 +218,7 @@ const CHANNEL_TO_METHOD = {
   "bitbot:wx:link": "wechat.pipeline.link",
   /* wx.run 是主进程公众号/洞察动作门面；选题入池动作对齐 wechat.topics.add（第 262 轮）。 */
   "bitbot:wx:run": "wechat.topics.add",
+  "bitbot:wx:sync": "wechat.pipeline.sync",
   "bitbot:daemon:ensure": "daemon.ensure",
   "bitbot:file:readText": "file.readText",
   "bitbot:webfetch": "webfetch",
@@ -923,6 +924,7 @@ contextBridge.exposeInMainWorld("bitbot", {
   },
   wx: {
     status: () => invoke("bitbot:wx:status"),
+    sync: () => invoke("bitbot:wx:sync"),
     save: (patch) => invoke("bitbot:wx:save", patch || {}),
     list: () => invoke("bitbot:wx:list"),
     board: () => invoke("bitbot:wx:board"),

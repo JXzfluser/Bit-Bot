@@ -33,7 +33,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-room
 /* 头像槽：28px 圆（BotArk w-7 rounded-full 头像位），连续同 Bot 消息不重复露 */
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.assistant.ark-row > .ark-row-av {
   grid-column: 1;
-  grid-row: 1 / span 4;
+  grid-row: 1 / span 5;
   width: 28px;
   height: 28px;
   margin-top: 2px;
@@ -504,4 +504,85 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-room
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .bb-md pre.bb-codeblock .bb-codeblock-copy:hover {
   background: var(--ark-hover);
   color: var(--ark-ink);
+}
+
+
+/* ── 第 296 轮：对话内容阅读增强 ────────────────────────────────────────
+   依据注脚从气泡里挪到独立一行（与 BotArk 正文/元信息分层一致）；Markdown 图片降级为安全外链卡片，
+   不加载远端图，点开仍走 .msg-link 的 Host 链接政策。 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.assistant.ark-row > .msg-evidence {
+  grid-column: 2;
+  grid-row: 2;
+  justify-self: start;
+  max-width: min(78%, 640px);
+  margin: 0 !important;
+  padding: 0 2px;
+  color: var(--ark-ink-3);
+  font-size: 11px;
+  line-height: 16px;
+  text-align: left;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.assistant.ark-row > .msg-evidence summary {
+  cursor: pointer;
+  color: var(--ark-ink-3);
+  font-size: 11px;
+  line-height: 16px;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.assistant.ark-row > .msg-evidence .msg-evidence-list {
+  margin-top: 5px;
+  padding: 6px 8px;
+  border: 1px solid var(--ark-hairline);
+  border-radius: 10px;
+  background: var(--ark-surface);
+  color: var(--ark-ink-2);
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.assistant.ark-row:has(> .msg-evidence) > .msg-actions.ark-row-meta { grid-row: 3; }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.assistant.ark-row:has(> .msg-evidence) > .msg-reactions { grid-row: 4; }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.assistant.ark-row:has(> .msg-reply-quote) > .msg-evidence { grid-row: 3; }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.assistant.ark-row:has(> .msg-reply-quote) > .msg-actions.ark-row-meta { grid-row: 4; }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.assistant.ark-row:has(> .msg-reply-quote) > .msg-reactions { grid-row: 5; }
+
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .md-extimg {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 100%;
+  margin: 3px 2px;
+  padding: 5px 10px 5px 8px;
+  border: 1px solid var(--ark-hairline);
+  border-radius: 12px;
+  background: var(--ark-surface);
+  color: var(--ark-ink) !important;
+  font-size: 12.5px;
+  line-height: 18px;
+  text-decoration: none !important;
+  vertical-align: top;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .md-extimg:hover {
+  border-color: var(--ark-hairline-strong);
+  background: var(--ark-hover);
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .md-extimg-ic {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  color: var(--ark-ink-2);
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .md-extimg-ic:empty { display: none; }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .md-extimg-alt {
+  min-width: 0;
+  max-width: 360px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .md-extimg-host {
+  flex: 0 0 auto;
+  color: var(--ark-ink-3);
+  font-size: 11px;
+  white-space: nowrap;
 }

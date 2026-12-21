@@ -2049,7 +2049,7 @@ ipcMain.handle("bitbot:conn:test", async (_e, payload) => {
     }),
   });
   try {
-    const caps = await mp.capabilities();
+    const caps = await mp.capabilities({ probe: true });
     return { ok: true, dry_run: cfg.dry_run, capabilities: caps };
   } catch (err) {
     return { ok: false, error: String((err && err.message) || err) };

@@ -1093,3 +1093,46 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #cockpit-modal.cock
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #cockpit-modal.cockpit-inline .cp-topbar :is(button, a, input, select, textarea, [role="button"], [role="tab"], .cp-seg, .cp-seg-wrap, .cp-top-actions) {
   -webkit-app-region: no-drag;
 }
+
+/* ---- 第 296 轮：工作台运营卡 · 同步公众号（草稿箱真数据 + 未开放接口说明） ---- */
+.cp-ops-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.cp-ops-sync {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--ark-hairline);
+  border-radius: 999px;
+  background: var(--ark-surface);
+  color: var(--ark-ink-2);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  transition: background var(--ark-dur-fast) ease, color var(--ark-dur-fast) ease, border-color var(--ark-dur-fast) ease;
+}
+.cp-ops-sync:hover {
+  background: var(--ark-hover);
+  border-color: var(--ark-hairline-strong);
+  color: var(--ark-ink);
+}
+.cp-ops-sync:disabled { opacity: 0.6; cursor: default; }
+.cp-ops-sync svg { width: 13px; height: 13px; }
+.cp-ops-sync-at {
+  font-size: 11.5px;
+  color: var(--ark-ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.cp-ops-note {
+  margin-top: 6px;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--ark-ink-3);
+}

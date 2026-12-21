@@ -20,7 +20,7 @@
  *   - 全程只用 createElement / createTextNode 建节点，**不拼 HTML 字符串**，
  *     所以模型输出里的 `<script>`、`<img onerror>` 永远只是文本；
  *   - 链接只认 http(s)（也认 mailto），其余（javascript:、data:、相对路径）退化成文字；
- *   - 图片语法不渲染成 <img>（会触发渲染进程去拉远端），保留成「说明：地址」；
+ *   - 图片语法不渲染成 <img>（会触发渲染进程去拉远端），合法 http(s) 地址降级成外链卡片（.md-extimg），其余保留文本；
  *   - 围栏/行内代码里的字符原样保留，不再解析。
  *
  * 测试口径：renderInto(container, text, doc) 的 doc 可注入，`prove_message_view.js`
@@ -89,7 +89,26 @@
         }
         var img = p.match(/^!\[([^\]\n]+)\]\(([^)\s]*)\)$/);
         if (img) {
-          parent.appendChild(doc.createTextNode(img[1] + "：" + img[2]));
+          /* 第 296 轮：Markdown 图片仍不生成 <img>（不触发远端拉取 / 不泄露访问行为），
+             但把「说明：地址」的裸文本升级成安全的外链卡片：alt + 站点 + 点击交给 Host 用系统浏览器打开。 */
+          var imgSrc = String(img[2] || "");
+          if (safeHref(imgSrc)) {
+            var card = node("a", "md-extimg");
+            card.setAttribute("href", imgSrc);
+            card.setAttribute("rel", "noopener noreferrer");
+            var ic = node("span", "md-extimg-ic");
+            ic.setAttribute("aria-hidden", "true");
+            card.appendChild(ic);
+            card.appendChild(node("span", "md-extimg-alt")).appendChild(doc.createTextNode(img[1]));
+            var host = "";
+            try {
+              host = imgSrc.replace(/^https?:\/\//i, "").split(/[/?#]/)[0] || "";
+            } catch (_) { host = ""; }
+            if (host) card.appendChild(node("span", "md-extimg-host")).appendChild(doc.createTextNode(host));
+            parent.appendChild(card);
+          } else {
+            parent.appendChild(doc.createTextNode(img[1] + "：" + img[2]));
+          }
           continue;
         }
         var m = p.match(/^\[([^\]\n]+)\]\(([^)\s]*)\)$/);

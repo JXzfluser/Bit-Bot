@@ -232,7 +232,7 @@ async function main() {
   const i18n = read("hosts/desktop/i18n_dict.js");
   check((i18n.match(/mcWbGatewayLabel:/g) || []).length === 3 && /mcWbGatewayLabel: "WorkBuddy available models"/.test(i18n), "WG-05 三语键 mcWbGatewayLabel 齐全");
   const html = read("hosts/desktop/index.html");
-  check(/features\/index\.js\?v=20261221h/.test(html), "WG-05 index.html 版本串已 bump 到 20261221h");
+  check(/features\/index\.js\?v=20261221i/.test(html), "WG-05 index.html 版本串已 bump 到 20261221h");
   const quota = read("hosts/shared/llm_quota.js");
   check(quota.includes("!p.workbuddy_gateway"), "WG-05 额度列表不列虚拟 provider");
   const gwSrc = read("hosts/shared/llm_gateway.js");

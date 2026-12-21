@@ -393,8 +393,11 @@ function createWechatMp(opts = {}) {
     };
   }
 
-  /** 这个账号现在到底能干什么。只做只读探测，不产生任何写副作用。 */
-  async function capabilities() {
+  /** 这个账号现在到底能干什么。只做只读探测，不产生任何写副作用。
+   *  默认只看 token（快、兼容旧调用方）；传 { probe: true } 时并发探一次草稿箱 / 发布历史 / 阅读统计，
+   *  按真实接口回包报 can_draft / can_publish / can_read_stats（未认证订阅号常见：草稿箱可用，后两项 48001）。 */
+  async function capabilities(opts2) {
+    if (opts2 && opts2.probe === true) return probeCapabilities();
     if (!hasCredentials()) {
       return {
         level: "none",
@@ -438,6 +441,85 @@ function createWechatMp(opts = {}) {
       hint: explicitlyDry
         ? "BITBOT_WX_MP_DRY_RUN 已打开：能取 token，但写操作一律干跑"
         : "草稿/发布/统计是否真的可用取决于账号认证状态与 IP 白名单；第一次先只发草稿",
+    };
+  }
+
+  async function probeCapabilities() {
+    if (!hasCredentials()) {
+      return {
+        level: "none",
+        can_draft: false,
+        can_publish: false,
+        can_read_stats: false,
+        dry_run: true,
+        hint: "没配 BITBOT_WX_MP_APPID / BITBOT_WX_MP_SECRET",
+      };
+    }
+    if (explicitlyDry) {
+      return {
+        level: "configured",
+        can_draft: false,
+        can_publish: false,
+        can_read_stats: false,
+        dry_run: true,
+        hint: "干跑中：AppID/AppSecret 已填但未验证；关掉干跑后点「测试连接」才会真的取 token",
+      };
+    }
+    const t = await token({});
+    if (!t.ok) {
+      return {
+        level: "none",
+        can_draft: false,
+        can_publish: false,
+        can_read_stats: false,
+        dry_run: false,
+        errcode: t.errcode,
+        hint: t.hint,
+      };
+    }
+    const safe = (fn) => Promise.resolve()
+      .then(fn)
+      .catch((err) => ({ ok: false, errcode: 0, errmsg: String((err && err.message) || err) }));
+    const d = new Date();
+    const p2 = (n) => (n < 10 ? "0" + n : String(n));
+    const day = d.getFullYear() + "-" + p2(d.getMonth() + 1) + "-" + p2(d.getDate());
+    const [draft, pub, stats] = await Promise.all([
+      safe(() => draftList(0, 1, 1)),
+      safe(() => freepublishList(0, 1, 1)),
+      safe(() => articleTotal(day, day)),
+    ]);
+    const canDraft = Boolean(draft && draft.ok);
+    const canPublish = Boolean(pub && pub.ok);
+    const canRead = Boolean(stats && stats.ok);
+    const firstFail = [draft, pub, stats].find((x) => !x || !x.ok) || null;
+    const errcode = firstFail ? Number(firstFail.errcode || 0) : 0;
+    let hint = "";
+    if (canDraft && !canPublish && !canRead) {
+      hint = "草稿箱可用；发布历史与阅读数据接口未开放（未认证订阅号常见）";
+    } else if (canDraft && !canRead) {
+      hint = "草稿箱可用；阅读数据接口未开放";
+    } else if (canDraft && !canPublish) {
+      hint = "草稿箱可用；发布历史接口未开放";
+    } else if (canDraft && canPublish && canRead) {
+      hint = "草稿箱、发布历史与阅读数据接口都可用";
+    } else {
+      hint = (firstFail && hintFor(Number(firstFail.errcode || 0))) || "公众号接口暂时不可用";
+    }
+    return {
+      level: canDraft && canPublish && canRead ? "full" : (canDraft ? "draft" : "token"),
+      can_draft: canDraft,
+      can_publish: canPublish,
+      can_read_stats: canRead,
+      dry_run: false,
+      probed: true,
+      probed_at: new Date(now()).toISOString(),
+      errcode,
+      hint,
+      probe: {
+        draft: draft && draft.ok ? "ok" : "fail",
+        publish: pub && pub.ok ? "ok" : "fail",
+        stats: stats && stats.ok ? "ok" : "fail",
+      },
     };
   }
 

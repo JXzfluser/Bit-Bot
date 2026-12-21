@@ -71,16 +71,51 @@ function slimRow(r) {
   };
 }
 
-/** studio 源：公众号内容流水线只读快照（只读 listArticles / statusBoard / funnel，不写盘）。 */
+function normTitle(t) {
+  return String(t || "").replace(/\s+/g, "").toLowerCase();
+}
+function draftKey(id) {
+  const s = String(id || "");
+  let h = 0;
+  for (let i = 0; i < s.length; i += 1) h = ((h << 5) - h + s.charCodeAt(i)) | 0;
+  return "wx-draft-" + Math.abs(h).toString(36);
+}
+
+/** studio 源：公众号内容流水线只读快照（只读 listArticles / statusBoard / funnel / remote-sync.json，不写盘）。 */
 function collectStudio(dataRoot) {
   const updatedAt = new Date().toISOString();
   try {
     const { createWechatPipeline } = require("./wechat_pipeline");
+    const { readRemoteSync } = require("./wechat_remote_sync");
     const p = createWechatPipeline({ dataRoot });
     const board = p.statusBoard();
     const north = board.north || {};
     const fn = typeof p.funnel === "function" ? p.funnel({ days: 7 }) : { steps: [] };
-    const needYou = (board.need_you || []).map((r) => Object.assign(slimRow(r), { you_do: String(r.you_do || "") }));
+    const needYouLocal = (board.need_you || []).map((r) => Object.assign(slimRow(r), { you_do: String(r.you_do || "") }));
+    /* 第 296 轮：未认证订阅号的发布/阅读接口 48001，但草稿箱接口通。把 remote-sync.json 里的
+       草稿箱真数据补进「等你发表」，本地流水线仍保留为 need_you_local / funnel；同标题不重复计数。 */
+    const remote = readRemoteSync(dataRoot);
+    const remoteDrafts = remote && remote.drafts && remote.drafts.ok && Array.isArray(remote.drafts.items)
+      ? remote.drafts.items
+      : [];
+    const needYou = needYouLocal.slice();
+    if (remoteDrafts.length) {
+      const seen = new Set(needYou.map((r) => normTitle(r.title)));
+      for (const d of remoteDrafts) {
+        const title = String(d && d.title || "").trim();
+        if (!title || seen.has(normTitle(title))) continue;
+        seen.add(normTitle(title));
+        needYou.push({
+          id: draftKey(d.media_id),
+          title,
+          status: "等你发表",
+          detail: "微信草稿箱里，等你在公众号后台点发表",
+          brief: String(d.digest || "").trim(),
+          you_do: "open_wechat",
+          source: "wechat_remote",
+        });
+      }
+    }
     const botDoing = (board.bot_doing || []).map(slimRow);
     const done = (board.done || []).map(slimRow);
     const steps = (fn.steps || []).map((s) => ({
@@ -103,7 +138,10 @@ function collectStudio(dataRoot) {
         bot_doing: botDoing,
         done,
         counts: {
-          need_you: num(board.human_draft_box_count != null ? board.human_draft_box_count : needYou.length),
+          need_you: remoteDrafts.length ? needYou.length : num(board.human_draft_box_count != null ? board.human_draft_box_count : needYou.length),
+          need_you_local: needYouLocal.length,
+          drafts_remote: remoteDrafts.length,
+          drafts_synced_at: remote && remote.synced_at ? String(remote.synced_at) : "",
           machine_ready: num(board.machine_ready_count),
           published_week: num(north.published_this_week),
           reads_n: num(north.reads_n),
@@ -124,6 +162,15 @@ function collectStudio(dataRoot) {
         latest_published: latest ? { id: String(latest.id || ""), title: String(latest.title || "") } : null,
         new_ready_this_week: newReady ? { id: String(newReady.id || ""), title: String(newReady.title || "") } : null,
         headline: String(board.headline || ""),
+        remote: remote ? {
+          synced_at: String(remote.synced_at || ""),
+          drafts_ok: Boolean(remote.drafts && remote.drafts.ok),
+          drafts_total: num(remote.drafts && remote.drafts.ok ? remote.drafts.total : 0),
+          published_ok: Boolean(remote.published_list && remote.published_list.ok),
+          stats_ok: Boolean(remote.stats && remote.stats.ok),
+          stats_kind: String((remote.stats && remote.stats.kind) || ""),
+          published_kind: String((remote.published_list && remote.published_list.kind) || ""),
+        } : null,
       },
     };
   } catch (err) {

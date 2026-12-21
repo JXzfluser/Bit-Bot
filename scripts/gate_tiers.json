@@ -2498,6 +2498,14 @@
       "reason": "矩阵里已有字面调用（本轮清单自检发现 gate_tiers.json 漏登记，补上）。"
     },
     {
+      "file": "prove_wechat_remote_sync.js",
+      "layer": "L1",
+      "blocking": true,
+      "frozen": false,
+      "kind": "契约门",
+      "reason": "第 296 轮公众号真实数据门：probe 能力按接口如实报（草稿可用 / 发布与统计未授权不吹牛）、syncRemote 落 remote-sync.json 且不写临时链接/密钥、collectStudio 合并草稿箱并同标题去重、失败与无凭证不伪造成功；已登记在 scripts/gate.js GATES"
+    },
+    {
       "file": "prove_window_bridge.js",
       "layer": "L1",
       "blocking": true,

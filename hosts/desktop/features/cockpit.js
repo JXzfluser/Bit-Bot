@@ -28,6 +28,8 @@
     sources: {},
     hotBusy: false, // 第 261 轮：正在抓取热点源
     hotMsg: null, // {key, n?, m?, k?, bad} 抓取结果那行人话
+    wxBusy: false, // 第 296 轮：正在同步公众号远程数据
+    wxErr: "", // 同步失败的人话
     seq: 0,
   };
 
@@ -224,12 +226,21 @@
       return {
         items: (d.need_you || []).map((r) => ({
           text: String(r.title || r.id || ""),
-          sub: String(r.brief || ""),
+          sub: r.source === "wechat_remote"
+            ? T("wbWxDraftSub") + (r.brief ? " · " + r.brief : "")
+            : String(r.brief || ""),
           action: T("wbStudioDecidePill"),
         })),
       };
     }
     return null;
+  }
+
+  /** 第 296 轮：studio 源里的公众号远程同步信息（草稿箱真数据 / 接口是否开放）。 */
+  function studioRemote() {
+    const e = srcEntry("studio");
+    const d = e && e.ok && e.data ? e.data : null;
+    return d && d.remote ? d.remote : null;
   }
 
   /** hot 源 → 热点卡展示模型（第 260 轮）：热榜条目折成 heat 卡的 word / heat / signal 三列；无读数返 null（走诚实空态）。
@@ -588,6 +599,56 @@
     }
     if (tiles.length) body.appendChild(tilesGrid(tiles));
     renderSteps(steps, body);
+    if (srcKind(w) === "studio") renderStudioSync(body);
+  }
+
+  /** 第 296 轮：工作台「同步公众号」——拉草稿箱真数据并刷新 studio 源；读不到的接口如实说。 */
+  function renderStudioSync(body) {
+    const remote = studioRemote();
+    const row = el("div", "cp-ops-actions");
+    const btn = el("button", "cp-ops-sync");
+    btn.type = "button";
+    btn.disabled = !!state.wxBusy;
+    btn.innerHTML = icon("refresh", 13);
+    btn.appendChild(el("span", null, T(state.wxBusy ? "wbWxSyncing" : "wbWxSync")));
+    btn.addEventListener("click", syncWechat);
+    row.appendChild(btn);
+    if (remote && remote.synced_at) {
+      row.appendChild(el("span", "cp-ops-sync-at", T("wbWxSyncedAt", { t: fmtClock(remote.synced_at) })));
+    }
+    body.appendChild(row);
+    let note = "";
+    if (remote && remote.synced_at) {
+      const bits = [];
+      if (remote.drafts_ok) bits.push(T("wbWxSyncDone", { n: remote.drafts_total || 0 }));
+      if (!remote.stats_ok) bits.push(T("wbWxSyncStatsHint"));
+      note = bits.join(" · ");
+    }
+    if (state.wxErr) note = state.wxErr;
+    if (note) body.appendChild(el("div", "cp-ops-note" + (state.wxErr ? " cp-src-err" : ""), note));
+  }
+
+  async function syncWechat() {
+    if (state.wxBusy) return;
+    if (!window.bitbot || !window.bitbot.wx || typeof window.bitbot.wx.sync !== "function") {
+      state.wxErr = T("wbWxSyncUnavailable");
+      render();
+      return;
+    }
+    state.wxBusy = true;
+    state.wxErr = "";
+    render();
+    try {
+      const r = await window.bitbot.wx.sync();
+      if (!(r && r.ok)) {
+        state.wxErr = T("wbWxSyncFailMsg", { msg: String((r && (r.hint || r.error)) || T("wbWxSyncFail")) });
+      }
+      await load();
+    } catch (err) {
+      state.wxErr = T("wbWxSyncFailMsg", { msg: String((err && err.message) || T("wbWxSyncFail")) });
+    }
+    state.wxBusy = false;
+    render();
   }
 
   function renderSources(w, body, ctx) {
@@ -856,7 +917,12 @@
     const rows = [];
     if (w.type === "decide") {
       for (const it of d.need_you || []) {
-        rows.push({ label: String(it.title || it.id || ""), value: String(it.status || ""), sub: String(it.brief || it.you_do || "") });
+        const remoteDraft = it.source === "wechat_remote";
+        rows.push({
+          label: String(it.title || it.id || ""),
+          value: remoteDraft ? T("wbStudioDecidePill") : String(it.status || ""),
+          sub: remoteDraft ? (T("wbWxDraftSub") + (it.brief ? " · " + it.brief : "")) : String(it.brief || it.you_do || ""),
+        });
       }
       return rows;
     }
@@ -876,6 +942,14 @@
         rows.push({
           label: String(s.label || s.key || ""),
           value: String(s.n != null ? s.n : 0) + (s.rate == null ? "" : " · " + s.rate + "%"),
+        });
+      }
+      const rm = d.remote;
+      if (rm && rm.synced_at) {
+        rows.push({
+          label: T("wbWxRemoteDetail"),
+          value: T("wbWxSyncDone", { n: rm.drafts_total || 0 }),
+          sub: T("wbWxSyncedAt", { t: fmtClock(rm.synced_at) }) + (rm.stats_ok ? "" : " · " + T("wbWxSyncStatsHint")),
         });
       }
       return rows;

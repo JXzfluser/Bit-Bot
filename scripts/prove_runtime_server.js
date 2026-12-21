@@ -1015,6 +1015,7 @@ async function main() {
       "wechat.pipeline.advance",
       "wechat.publish.draft",
       "wechat.pipeline.metrics",
+      "wechat.pipeline.sync", // 第 296 轮：同步公众号草稿箱快照（只写 remote-sync.json，失败如实返回）
       "wechat.cover.upload",
       /* I3：选题池两个写动作（入池 / 立稿），都不动已发布的稿。 */
       "wechat.topics.add",

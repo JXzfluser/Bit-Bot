@@ -1056,7 +1056,7 @@ const { createDeviceStore } = require("./runtime_devices");
     run: async () => ({ ok: false, sources: [], residual: "desktop_local_sources_only", error: "desktop_local_sources_only" }),
   });
 
-  require("./cockpit_methods").register(methods, DATA_ROOT);
+  require("./cockpit_methods").register(methods, DATA_ROOT); require("./wechat_remote_methods").register(methods, DATA_ROOT);
 
   methods.set("cn.status", {
     write: false,
@@ -1598,7 +1598,7 @@ const { createDeviceStore } = require("./runtime_devices");
             BITBOT_WX_MP_API_BASE: cfg.api_base,
           }),
         });
-        const caps = await mp.capabilities();
+        const caps = await mp.capabilities({ probe: true });
         return { ok: true, dry_run: cfg.dry_run, capabilities: caps };
       } catch (err) {
         return { ok: false, error: String((err && err.message) || err) };

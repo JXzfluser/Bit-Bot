@@ -57,15 +57,35 @@ function wxConfigView() {
   };
 }
 
+let wxCapsCache = null; /* { at, fingerprint, caps }：60s 内复用，避免每次打开内容工作台都打 3 个探测接口 */
 ipcMain.handle("bitbot:wx:status", async () => {
+  const cfg = wxConfigView();
   const mp = wxMpClient();
   let caps = null;
   try {
-    caps = await mp.capabilities();
+    const fp = [cfg.appid, cfg.secret_set, cfg.dry_run, cfg.source].join("|");
+    if (wxCapsCache && wxCapsCache.fingerprint === fp && Date.now() - wxCapsCache.at < 60000) {
+      caps = wxCapsCache.caps;
+    } else {
+      caps = await mp.capabilities({ probe: true });
+      wxCapsCache = { at: Date.now(), fingerprint: fp, caps };
+    }
   } catch (err) {
     caps = { level: "none", can_draft: false, can_publish: false, can_read_stats: false, hint: String(err && err.message ? err.message : err) };
   }
-  return { ok: true, config: wxConfigView(), capabilities: caps, data_root: DATA_ROOT };
+  return { ok: true, config: cfg, capabilities: caps, data_root: DATA_ROOT };
+});
+
+/* 第 296 轮：把公众号后台真实可达的数据拉进工作台快照（草稿箱真数据；未开放接口如实记）。 */
+ipcMain.handle("bitbot:wx:sync", async () => {
+  try {
+    const remoteSync = require("../../shared/wechat_remote_sync");
+    const r = await remoteSync.syncRemote({ mp: wxMpClient(), dataRoot: DATA_ROOT });
+    wxCapsCache = null;
+    return r;
+  } catch (err) {
+    return { ok: false, code: "sync_failed", error: String(err && err.message ? err.message : err), hint: "公众号同步没成功，稍后再试" };
+  }
 });
 
 ipcMain.handle("bitbot:wx:save", async (_e, patch) => {

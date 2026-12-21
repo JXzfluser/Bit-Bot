@@ -94,7 +94,7 @@ for f in agent_loop_ffi.js agent_loop_product_wire.js agent_loop_stream_stub.js 
          agent_activity.js agent_state.js agent_workspace.js artifact_graph.js artifact_review.js \
          code_tools.js code_task.js llm_budget.js llm_providers.js llm_adapters.js llm_router.js llm_quota.js llm_thinking.js llm_local_tools.js llm_workbuddy_models.js llm_workbuddy_gateway.js llm_catalog_store.js plugin_manifest.js assistant_pack.js task_dag.js agent_memory.js prompt_registry.js \
          room_delivery.js room_worktree.js bot_abilities.js connections.js wechat_mp.js \
-         wechat_pipeline.js wx_card_render.js wx_card.js feed_ingest.js \
+         wechat_pipeline.js wechat_remote_sync.js wechat_remote_methods.js wx_card_render.js wx_card.js feed_ingest.js \
          wechat_insight.js hot_events.js wechat_review.js wechat_readiness.js wechat_human_board.js \
          wechat_handoff.js wechat_face.js wechat_cover.js wechat_pick.js wechat_account.js \
          wechat_wip.js wechat_reads.js wechat_link.js \

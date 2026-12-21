@@ -122,6 +122,7 @@ const GATES = {
      fixture 没跟上），却不在 gate 里，于是一直没人发现。红着的门禁不进 gate，
      等于没有这条门禁。 */
   prove_wechat_pipeline: "prove_wechat_pipeline.js",
+  prove_wechat_remote_sync: "prove_wechat_remote_sync.js",
   prove_felt_loop: "prove_felt_loop.js",
   prove_publish_handoff_ops: "prove_publish_handoff_ops.js",
   prove_self_drive_seed: "prove_self_drive_seed.js",

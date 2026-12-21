@@ -64,9 +64,9 @@ const html = read("hosts/desktop/index.html");
 const feIndex = read("hosts/desktop/features/index.js");
 check("CP-09", /import "\.\/chat_user_text\.js";/.test(feIndex), "features/index.js 导入 chat_user_text.js");
 check("CP-10",
-  /features\/botark_chat_rows\.css\?v=20261220a/.test(html) &&
+  /features\/botark_chat_rows\.css\?v=20261221a/.test(html) &&
   /features\/botark_article_card\.css\?v=20261220a/.test(html) &&
-  /features\/index\.js\?v=20261221h/.test(html),
+  /features\/index\.js\?v=20261221i/.test(html),
   "index.html 版本串已 bump（botark_chat_rows.css / botark_article_card.css / features/index.js）");
 check("CP-11", /features\/botark_article_card\.css[^>]*>\s*[\s\S]{0,200}features\/botark_chat_rows\.css/.test(html),
   "载入顺序：botark_article_card.css 在 botark_chat_rows.css 之前（第 272 轮覆盖写在 rows）");
@@ -147,6 +147,25 @@ const badRows = rawColorViolations(rowsCss);
 const badAc = rawColorViolations(read("hosts/desktop/features/botark_article_card.css"));
 check("CP-23", badRows.length === 0 && badAc.length === 0,
   "botark_chat_rows.css / botark_article_card.css 无裸色值、无 transition:all（违规行：" + JSON.stringify([badRows, badAc]) + "）");
+
+/* ── CP-08 第 296 轮：依据注脚独立行 + Markdown 图片外链卡片 ── */
+const chatMedia = read("hosts/desktop/features/botark_chat_media.js");
+check("CP-24",
+  /function decorateEvidence\(sc\)/.test(chatMedia) &&
+  /querySelectorAll\("\.msg\.assistant\.ark-row > \.body > \.msg-evidence"\)/.test(chatMedia) &&
+  /msg\.insertBefore\(ev, meta\)/.test(chatMedia) &&
+  /decorateEvidence\(sc\)/.test(chatMedia) &&
+  /> \.msg\.assistant\.ark-row > \.msg-evidence \{[^}]*grid-row:\s*2/.test(rowsCss) &&
+  /:has\(> \.msg-evidence\) > \.msg-actions\.ark-row-meta \{ grid-row: 3; \}/.test(rowsCss),
+  "依据注脚从气泡内移到 .msg 独立行（grid-row 2），meta 顺延到第 3 行");
+check("CP-25",
+  /\.md-extimg \{[^}]*border:\s*1px solid var\(--ark-hairline\)/.test(rowsCss) &&
+  /\.md-extimg-alt \{[^}]*text-overflow:\s*ellipsis/.test(rowsCss) &&
+  /\.md-extimg-host \{/.test(rowsCss) &&
+  /function decorateExtimg\(sc\)/.test(chatMedia) &&
+  /querySelectorAll\("a\.md-extimg"\)/.test(chatMedia) &&
+  /\.md-extimg-ic/.test(chatMedia) && /icon\("image", 14\)/.test(chatMedia),
+  "Markdown 图片降级为 Sand 外链卡片（alt 截断 + host 提示 + registry 图标）");
 
 console.log(`prove_chat_prose_layout: PASS=${PASS} FAIL=${FAIL}`);
 process.exit(FAIL === 0 ? 0 : 1);

@@ -245,10 +245,27 @@ function tags(node) {
   );
 }
 
-/* M13 图片语法不生成 <img>（会触发远端拉取） */
+/* M13 图片语法不生成 <img>（会触发远端拉取）；合法 http(s) 降级成外链卡片 */
 {
   const root = render("![图](https://example.com/a.png)");
-  check("M13 图片降级成文字，不发 <img>", !tags(root).includes("IMG") && texts(root).includes("https://example.com/a.png"));
+  const card = walk(root).find((n) => n.tagName === "A" && String(n.className || "").includes("md-extimg"));
+  check(
+    "M13 图片降级成外链卡片，不发 <img>",
+    !tags(root).includes("IMG") &&
+      !!card &&
+      card.attrs.href === "https://example.com/a.png" &&
+      texts(card).includes("图") &&
+      texts(card).includes("example.com"),
+    JSON.stringify({ tags: tags(root), card: card && card.attrs, text: texts(root) }),
+  );
+}
+{
+  const root = render("![坏图](javascript:alert(1))");
+  check(
+    "M13b 非 http(s) 图片地址仍退化成文字，不生成可点卡片",
+    !tags(root).includes("IMG") && !walk(root).some((n) => n.tagName === "A"),
+    JSON.stringify(walk(root).map((n) => n.tagName)),
+  );
 }
 
 /* M14 未闭合代码块也要收尾，别把后面的正文吞掉 */
