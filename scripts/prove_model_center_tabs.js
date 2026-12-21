@@ -12,7 +12,7 @@
  *   T-04 Agent 列表：已安装行 = 模型下拉 + 「接入片段」；未安装行没有控件；
  *   T-05 展开接入片段 → pre.mc-gw-agent-snippet + 复制按钮 + 协议徽章；
  *   T-06 给 Agent 换模型 → 真调 llmAgentRoutes set，回来后下拉值跟着变；
- *   T-07 供应商页：一行一家、展开看模型 chip / 填密钥、保存真调 secrets.set；
+ *   T-07 供应商页：默认只列已配置家 + 未配置收进「更多」、展开看模型 chip / 填密钥、保存真调 secrets.set；
  *   T-08 添加供应商：分「本机服务 / 本机账号」两组渲染本机源；同步按钮真调 llmLocalSources sync，
  *        no_tools / stale 差异如实上屏；
  *   T-09 自定义端点：默认关闭只给启用按钮；启用后出现风险条 + 表单 + 导入列表；
@@ -20,6 +20,7 @@
  *        模型池给未登录行「登录」、给已登录非当前行「设为当前 / 加为备用」；
  *   T-11 网关页：状态条 + 出口密钥（新建密钥一次性明文）+ 多账号会话，一段卡内三段不折叠；
  *   T-12 用量页：hero 显示额度、账号行列表、未登录行「登录」跳供应商页并聚焦密钥框；
+ *        WorkBuddy 额度卡读本机账号/模型清单（含积分倍率）；
  *   T-13 Host 太旧（window.bitbot = {}）时五个页签都能渲染不抛错；
  *   T-14 静态反例：旧三页签键 / legacyRow / ms-card / details 折叠不再回来；
  *   T-15 CSS 全量收在 #model-modal 作用域内（不再与 #mobile-control-modal 的 .mc-* 撞名）。
@@ -342,6 +343,16 @@ function makeSandbox(hostOverrides) {
     llmGateway: (req) => {
       const op = req && req.action && req.action.op;
       calls.push(op ? "llmGateway:" + op : "llmGateway");
+      if (op === "workbuddyAccount") return Promise.resolve({
+        ok: true, installed: true, logged_in: true, expired: false,
+        account: { uid_tail: "9f3a", uin_tail: "1234", nickname: "", nickname_encrypted: true, expires_at: Date.now() + 86400000 },
+        models: [
+          { id: "fast-model", name: "快速", credits: "x0.15", context_tokens: 300000 },
+          { id: "pro-model", name: "专业", credits: "x1.00", context_tokens: 300000 },
+          { id: "max-model", name: "旗舰", credits: "x0.53", context_tokens: 1000000 },
+        ],
+        models_at: Date.now(), quota: { status: "local_only", balance: null },
+      });
       if (op === "agentPresets") return Promise.resolve(presetsFor());
       if (op === "createKey") {
         gwState.keys.push({ id: "k1", label: "默认", tail: "1234", requests: 0 });
@@ -533,9 +544,15 @@ async function run() {
   clickTab(s3.body, "providers");
   await flush();
   s1 = s3; ctx1 = ctx3;
-  ok("T-07a 供应商页：一行一家（2 家）+ 「＋ 添加供应商」主按钮", paneTab(s1.body) === "providers" &&
-    s1.body.querySelectorAll(".mc-prov-list .mc-prov").length === 2 &&
+  ok("T-07a 供应商页：默认只列已配置的 1 家 + 未配置收进「更多」折叠钮 + 「＋ 添加供应商」主按钮", paneTab(s1.body) === "providers" &&
+    s1.body.querySelectorAll(".mc-prov-list .mc-prov").length === 1 &&
+    Boolean(s1.body.querySelector(".mc-prov-more")) && s1.body.querySelector(".mc-prov-more").textContent.includes("mcProvMoreUnconfigured") &&
     s1.body.textContent.includes("mcProvAdd") && Boolean(s1.body.querySelector(".mc-btn-primary.mc-prov-add")));
+  s1.body.querySelector(".mc-prov-more").click();
+  await flush();
+  ok("T-07a2 点「更多未配置的供应商」→ qwen 行出现，折叠文案切到 mcProvLessUnconfigured", s1.body.querySelectorAll(".mc-prov-list .mc-prov").length === 2 &&
+    Boolean(s1.body.querySelector('.mc-prov[data-provider-id="qwen"]')) &&
+    s1.body.querySelector(".mc-prov-more").textContent.includes("mcProvLessUnconfigured"));
   const qwenHead = s1.body.querySelector('.mc-prov[data-provider-id="qwen"] .mc-prov-head');
   qwenHead.click();
   ok("T-07b 展开 qwen（展开瞬间先用声明清单）→ 2 个模型 chips + 密钥输入 + 保存按钮", Boolean(s1.body.querySelector('.mc-prov[data-provider-id="qwen"][data-open="on"]')) &&
@@ -675,8 +692,10 @@ async function run() {
     s1.body.querySelectorAll(".mc-gw-key").length === 1 && Boolean(s1.body.querySelector(".mc-gw-key .mc-btn")));
   s1.body.querySelector(".mc-gw-key .mc-btn").click();
   await flush();
-  ok("T-11f 吊销密钥 → 真调 revokeKey，行变已吊销徽章", s1.calls.includes("llmGateway:revokeKey") &&
-    Boolean(s1.body.querySelector('.mc-gw-key[data-revoked="on"]')));
+  ok("T-11f 吊销密钥 → 真调 revokeKey，已吊销行不再占列表，只留一行隐藏计数", s1.calls.includes("llmGateway:revokeKey") &&
+    s1.body.querySelectorAll(".mc-gw-key").length === 0 &&
+    Boolean(s1.body.querySelector(".mc-gw-key-sec .mc-gw-hidden")) &&
+    s1.body.querySelector(".mc-gw-key-sec .mc-gw-hidden").textContent.includes("mcGwRevokedHidden"));
   s1.body.querySelector(".mc-gw-hero-acts .mc-gw-act").click();
   await flush();
   ok("T-11g 停网关后状态变未运行，按钮切回「启动本机网关」(primary)", s1.calls.includes("llmGateway:stop") &&
@@ -694,6 +713,12 @@ async function run() {
   ok("T-12b 账号行列表 2 行，未登录行有「登录」按钮", s1.body.querySelectorAll(".mc-acct-row").length === 2 &&
     Boolean(s1.body.querySelector('.mc-acct-row[data-signed="off"] .mc-acct-login')) &&
     !s1.body.querySelector('.mc-acct-row[data-signed="on"] .mc-acct-login'));
+  const wbCard = s1.body.querySelector(".mc-card.mc-wb-usage");
+  ok("T-12d 用量页 WorkBuddy 额度卡：已登录 + 账号尾号 + 3 个模型（带积分倍率）+ 本地额度说明", Boolean(wbCard) &&
+    s1.calls.includes("llmGateway:workbuddyAccount") &&
+    wbCard.textContent.includes("mcAccountSignedIn") && wbCard.textContent.includes("mcWbUidTail") &&
+    wbCard.querySelectorAll(".mc-wb-chips .mc-pill").length === 3 &&
+    wbCard.textContent.includes("x0.15") && wbCard.textContent.includes("mcWbLocalOnly"));
   s1.body.querySelector('.mc-acct-row[data-signed="off"] .mc-acct-login').click();
   await flush();
   ok("T-12c 点未登录行「登录」→ 跳供应商页、展开 qwen 并聚焦密钥框", paneTab(s1.body) === "providers" &&
@@ -743,6 +768,41 @@ async function run() {
   const cno = css;
   ok("T-15b CSS 无裸 hex / !important / transition: all", (cno.match(/#[0-9a-fA-F]{3,8}\b/g) || []).length === 0 &&
     !/!important/.test(cno) && !/transition\s*:\s*all/.test(cno));
+
+  /* ===== 场景 9：WorkBuddy 账号只读模块（第 292 轮） ===== */
+  const os = require("os");
+  const llmWorkbuddyAccount = require(path.join(REPO, "hosts/shared/llm_workbuddy_account.js"));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "wb-acc-"));
+  fs.mkdirSync(path.join(tmp, "auth"), { recursive: true });
+  fs.mkdirSync(path.join(tmp, "cache"), { recursive: true });
+  const future = Date.now() + 86400000;
+  fs.writeFileSync(path.join(tmp, "auth", "workbuddy-desktop.info"), JSON.stringify({
+    account: { uid: "u-123456789f3a", uin: "o-998877", nickname: { $wbEncrypted: 1, envelope: "SECRET_ENVELOPE" } },
+    auth: { accessToken: { $wbEncrypted: 1, envelope: "SECRET_TOKEN" }, sessionState: "s1", expiresAt: future },
+  }));
+  fs.writeFileSync(path.join(tmp, "cache", "acc-product-config-v3-1.json"), JSON.stringify({
+    models: [
+      { id: "fast-model", name: "快速", credits: "x0.15", maxInputTokens: 300000, supportsImages: true, supportsToolCall: true },
+      { id: "pro-model", name: "专业", credits: "x1.00", maxInputTokens: 300000, supportsReasoning: true },
+    ],
+  }));
+  const wb1 = llmWorkbuddyAccount.readStatus({ home: tmp, now: Date.now() });
+  const wbJson = JSON.stringify(wb1);
+  ok("T-16a WorkBuddy 只读模块：读到已登录账号尾号与 2 个模型（含积分倍率）", wb1.ok && wb1.logged_in &&
+    wb1.account && wb1.account.uid_tail === "9f3a" && wb1.account.nickname_encrypted === true &&
+    wb1.models.length === 2 && wb1.models[0].credits === "x0.15" && wb1.models[0].context_tokens === 300000 &&
+    wb1.quota.status === "local_only" && wb1.quota.balance === null);
+  ok("T-16b WorkBuddy 只读模块：加密信封信密文/令牌绝不回传", !wbJson.includes("SECRET_ENVELOPE") && !wbJson.includes("SECRET_TOKEN") &&
+    !/accessToken|refreshToken|envelope/.test(wbJson));
+  fs.writeFileSync(path.join(tmp, "auth", "workbuddy-desktop.info"), JSON.stringify({
+    account: { uid: "u-123456789f3a" },
+    auth: { accessToken: { $wbEncrypted: 1, envelope: "x" }, sessionState: "s1", expiresAt: Date.now() - 1000 },
+  }));
+  const wb2 = llmWorkbuddyAccount.readStatus({ home: tmp, now: Date.now() });
+  ok("T-16c WorkBuddy 只读模块：登录过期 → logged_in=false、expired=true、仍然列出模型", wb2.logged_in === false && wb2.expired === true && wb2.models.length === 2);
+  const wb3 = llmWorkbuddyAccount.readStatus({ home: path.join(tmp, "nope"), now: Date.now() });
+  ok("T-16d WorkBuddy 只读模块：缺目录不抛错，login=false / models=[]", wb3.ok === true && wb3.logged_in === false && wb3.models.length === 0);
+  try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (_) { /* ignore */ }
 
   console.log("\nprove_model_center_tabs: " + pass + " pass, " + fail + " fail");
   process.exit(fail ? 1 : 0);

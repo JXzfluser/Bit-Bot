@@ -1893,3 +1893,30 @@
     transition: none;
   }
 }
+
+/* 第 292 轮：模型中心去噪 + WorkBuddy 额度卡 */
+#model-modal .mc-prov-more {
+  margin-top: 10px;
+  align-self: flex-start;
+}
+
+#model-modal .mc-prov-list-idle {
+  margin-top: 10px;
+}
+
+#model-modal .mc-wb-models {
+  margin-top: 12px;
+}
+
+#model-modal .mc-wb-chips {
+  margin-top: 6px;
+}
+
+#model-modal .mc-wb-body .mc-note {
+  margin-top: 10px;
+}
+
+#model-modal .mc-gw-hidden {
+  margin-top: 8px;
+  color: var(--muted);
+}

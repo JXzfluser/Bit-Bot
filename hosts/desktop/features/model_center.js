@@ -46,6 +46,7 @@
   let EXP = null;          // llmExperimental：{ ok, enabled, imports }
   let LA = null;           // localAgentsProbe：{ ok, agents }
   let WB = null;           // 第 267 轮：WorkBuddy 接入状态（workbuddyStatus 回显）
+  let WBACC = null;        // 第 292 轮：本机 WorkBuddy 账号与模型清单（workbuddyAccount 回显）
   let AR = {};             // llmAgentRoutes：{ claude: "default" | ... }
   let GP = null;           // gateway agentPresets 回显
   let GW = null;           // llmGateway 状态
@@ -65,7 +66,7 @@
   let SM = { loaded: false, temperature: "", max_tokens: 0, tempDraft: "", maxDraft: "", busy: false, note: null };
   let smInflight = false;
 
-  const inflight = { router: false, ls: false, exp: false, la: false, ar: false, gw: false, gp: false, ga: false, wb: false, pm: {} };
+  const inflight = { router: false, ls: false, exp: false, la: false, ar: false, gw: false, gp: false, ga: false, wb: false, wba: false, pm: {} };
 
   const S = {
     profile: "default",
@@ -81,6 +82,7 @@
     testState: null,        // { text, kind }
     testBusy: false,
     samplingOpen: false,    // 采样参数折叠区展开态（paint 重建 DOM 时保留）
+    showUnconfigured: false, // 第 292 轮：供应商页默认只列已配置，未配置的收进「更多」
     expDraft: { label: "", base_url: "", model: "", token: "" },
   };
 
@@ -308,6 +310,23 @@
     }
     inflight.wb = false;
     if (TAB === "models") paint();
+  }
+
+  async function loadWorkbuddyAccount() {
+    if (inflight.wba) return;
+    inflight.wba = true;
+    try {
+      if (!window.bitbot || typeof window.bitbot.llmGateway !== "function") {
+        WBACC = { ok: false, installed: false, logged_in: false, models: [], error: "host_too_old" };
+      } else {
+        const r = await window.bitbot.llmGateway({ action: { op: "workbuddyAccount" } });
+        WBACC = r && r.ok ? r : { ok: false, installed: false, logged_in: false, models: [], error: (r && (r.error || r.error_code)) || "" };
+      }
+    } catch (e) {
+      WBACC = { ok: false, installed: false, logged_in: false, models: [], error: String((e && e.message) || e) };
+    }
+    inflight.wba = false;
+    if (TAB === "usage") paint();
   }
 
   async function loadAgentRoutes() {
@@ -1226,9 +1245,26 @@
       card.appendChild(el("div", "mc-empty", T("modelEmpty")));
       return card;
     }
+    /* 第 292 轮：默认只列已配置（或当前在用）的供应商，未配置的收进「更多」，
+       避免 6 家空供应商占满首屏；展开态由 S.showUnconfigured 保留。 */
+    const ready = providers.filter((p) => p && (p.key_configured || p.active || p.auth_mode === "workbuddy_account"));
+    const idle = providers.filter((p) => ready.indexOf(p) < 0);
     const list = el("div", "mc-prov-list");
-    for (const p of providers) list.appendChild(providerRow(p));
+    for (const p of ready) list.appendChild(providerRow(p));
     card.appendChild(list);
+    if (idle.length) {
+      const more = btn(T(S.showUnconfigured ? "mcProvLessUnconfigured" : "mcProvMoreUnconfigured", { n: idle.length }), "mc-btn mc-btn-quiet mc-prov-more", function () {
+        S.showUnconfigured = !S.showUnconfigured;
+        paint();
+      });
+      more.setAttribute("aria-expanded", S.showUnconfigured ? "true" : "false");
+      card.appendChild(more);
+      if (S.showUnconfigured) {
+        const idleList = el("div", "mc-prov-list mc-prov-list-idle");
+        for (const p of idle) idleList.appendChild(providerRow(p));
+        card.appendChild(idleList);
+      }
+    }
     return card;
   }
 
@@ -1894,34 +1930,42 @@
       keysSec.appendChild(box);
     }
 
-    if (!keys.length) {
+    const liveKeys = keys.filter((k) => !k.revoked_at);
+    const revokedCount = keys.length - liveKeys.length;
+    if (!liveKeys.length) {
       keysSec.appendChild(el("div", "mc-empty", T("mcGwNoKeys")));
     } else {
       const list = el("div", "mc-gw-key-list");
-      for (const k of keys) list.appendChild(gwKeyRow(k));
+      for (const k of liveKeys) list.appendChild(gwKeyRow(k));
       keysSec.appendChild(list);
     }
+    /* 第 292 轮：已吊销的旧密钥不再逐条占位，只留一行数量提示。 */
+    if (revokedCount > 0) keysSec.appendChild(el("div", "mc-note mc-gw-hidden", T("mcGwRevokedHidden", { n: revokedCount })));
     keysSec.appendChild(el("div", "mc-note", T("mcGwKeyNote")));
     body.appendChild(keysSec);
 
     /* 3) 多账号会话 */
     const accts = (GA && Array.isArray(GA.accounts)) ? GA.accounts : [];
+    /* 第 292 轮：多账号会话默认只列可用 / 冷却中的账号；未登录 / 待绑定的收成一行计数。 */
+    const liveAccts = accts.filter((a) => a && (a.state === "ready" || a.state === "cooldown"));
+    const idleAccts = accts.filter((a) => liveAccts.indexOf(a) < 0);
     const acctSec = el("div", "mc-gw-sec mc-gw-acct-sec");
     const ahead = el("div", "mc-gw-sec-head");
     ahead.appendChild(el("div", "mc-gw-sec-title", T("mcGwAcctTitle")));
-    ahead.appendChild(pill(T("mcGwCount", { n: accts.length }), "count"));
+    ahead.appendChild(pill(T("mcGwCount", { n: liveAccts.length }), "count"));
     const resync = btn(T("mcGwAcctRefresh"), "mc-btn mc-gw-act mc-gw-acct-refresh", function () { loadAccounts(true); });
     resync.disabled = gwBusy;
     ahead.appendChild(resync);
     acctSec.appendChild(ahead);
     acctSec.appendChild(el("div", "mc-note", T("mcGwAcctSub")));
-    if (!accts.length) {
+    if (!liveAccts.length) {
       acctSec.appendChild(el("div", "mc-empty", T("mcGwAcctEmpty")));
     } else {
       const list = el("div", "mc-gw-acct-list");
-      for (const a of accts) list.appendChild(gwAccountRow(a));
+      for (const a of liveAccts) list.appendChild(gwAccountRow(a));
       acctSec.appendChild(list);
     }
+    if (idleAccts.length) acctSec.appendChild(el("div", "mc-note mc-gw-hidden", T("mcGwIdleHidden", { n: idleAccts.length })));
     acctSec.appendChild(el("div", "mc-note", T("mcGwAcctNote")));
     body.appendChild(acctSec);
   }
@@ -2067,6 +2111,76 @@
     return card;
   }
 
+  /* 第 292 轮：用量页的 WorkBuddy 区块 —— 读本机 WorkBuddy 登录态 + 缓存的模型清单
+     （含每个模型的积分倍率）；剩余积分不落本机也不解密凭据，只如实指出到客户端查看。 */
+  function wbDay(ts) {
+    const n = Number(ts);
+    if (!Number.isFinite(n) || n <= 0) return "";
+    const d = new Date(n);
+    const p = (x) => (x < 10 ? "0" + x : String(x));
+    return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate());
+  }
+
+  function buildWorkbuddyUsageCard() {
+    const card = el("section", "mc-card mc-wb-usage");
+    card.appendChild(secHead(T("mcWbUsageTitle"), T("mcWbUsageSub"), null));
+    card.appendChild(el("div", "mc-wb-body"));
+    return card;
+  }
+
+  function paintWorkbuddyUsage() {
+    const body = document.querySelector("#model-body .mc-wb-body");
+    if (!body) return;
+    body.innerHTML = "";
+    if (!WBACC) { body.appendChild(el("div", "mc-empty", T("mcAccountRefreshing"))); return; }
+    if (!WBACC.ok) { body.appendChild(el("div", "mc-empty", T("mcWbNotInstalled"))); return; }
+    if (!WBACC.installed) { body.appendChild(el("div", "mc-empty", T("mcWbNotInstalled"))); return; }
+    const logged = Boolean(WBACC.logged_in);
+    const acct = WBACC.account && typeof WBACC.account === "object" ? WBACC.account : null;
+    const wrap = el("div", "mc-acct-hero mc-wb-hero");
+    const mark = el("span", "mc-acct-mark", "W");
+    mark.setAttribute("aria-hidden", "true");
+    wrap.appendChild(mark);
+    const idbox = el("div", "mc-acct-id");
+    idbox.appendChild(el("div", "mc-acct-eyebrow", "WorkBuddy"));
+    const nameLine = el("div", "mc-acct-name");
+    nameLine.appendChild(document.createTextNode(T("mcWbAccountName")));
+    nameLine.appendChild(pill(logged ? T("mcAccountSignedIn") : T("mcAccountSignedOut"), logged ? "ok" : "muted"));
+    idbox.appendChild(nameLine);
+    const hintBits = [];
+    if (logged && acct) {
+      if (acct.nickname) hintBits.push(String(acct.nickname));
+      if (acct.uid_tail) hintBits.push(T("mcWbUidTail", { id: acct.uid_tail }));
+      if (acct.expires_at) hintBits.push(T("mcWbExpiresAt", { d: wbDay(acct.expires_at) }));
+    }
+    idbox.appendChild(el("div", "mc-acct-hint", hintBits.length ? hintBits.join(" · ") : T("mcWbNotLoggedIn")));
+    wrap.appendChild(idbox);
+    const qbox = el("div", "mc-quota");
+    qbox.appendChild(el("div", "mc-quota-label", T("mcWbQuotaTitle")));
+    const num = el("div", "mc-quota-num", T("mcWbQuotaClient"));
+    num.dataset.state = "muted";
+    qbox.appendChild(num);
+    if (WBACC.quota && WBACC.quota.status === "local_only") qbox.appendChild(el("div", "mc-quota-sub", T("mcWbQuotaClientHint")));
+    wrap.appendChild(qbox);
+    body.appendChild(wrap);
+
+    const models = Array.isArray(WBACC.models) ? WBACC.models : [];
+    if (models.length) {
+      const list = el("div", "mc-wb-models");
+      list.appendChild(el("div", "mc-acct-list-title", T("mcWbModelsN", { n: models.length })));
+      const chips = el("div", "mc-tags mc-wb-chips");
+      const shown = models.slice(0, 8);
+      for (const m of shown) {
+        const label = String(m.name || m.id || "") + (m.credits ? " · " + String(m.credits) : "");
+        chips.appendChild(pill(label, "muted"));
+      }
+      if (models.length > shown.length) chips.appendChild(pill("+" + (models.length - shown.length), "count"));
+      list.appendChild(chips);
+      body.appendChild(list);
+    }
+    body.appendChild(el("div", "mc-note", logged ? T("mcWbLocalOnly") : T("mcWbNotLoggedIn")));
+  }
+
   /* ======================================================================
    * 壳：页签条 / 整块重画 / 渲染入口
    * ==================================================================== */
@@ -2132,6 +2246,7 @@
       loadGateway();
       loadAccounts(false);
     } else if (tab === "usage") {
+      if (!WBACC && !inflight.wba) loadWorkbuddyAccount();
       if (qBusy) return;
       if (!Q || Date.now() - qAt > 20000) refreshQuota();
     }
@@ -2146,6 +2261,7 @@
     WB = null;
     GW = null;
     GA = null;
+    WBACC = null;
     Q = null;
     qAt = 0;
     SM.loaded = false;
@@ -2165,6 +2281,8 @@
     const p = providerById(id);
     const pid = (p && p.id) || id;
     S.openProv[pid] = true;
+    /* 第 292 轮：未配置供应商默认收在「更多」里，聚焦密钥框前自动展开，否则找不到行。 */
+    if (p && !(p.key_configured || p.active || p.auth_mode === "workbuddy_account")) S.showUnconfigured = true;
     S.addOpen = false;
     S.pickerOpen = false;
     S.pickerQ = "";
@@ -2205,7 +2323,9 @@
       paintGateway();
     } else if (TAB === "usage") {
       pane.appendChild(buildUsageCard());
+      pane.appendChild(buildWorkbuddyUsageCard());
       paintAccount();
+      paintWorkbuddyUsage();
     }
   }
 

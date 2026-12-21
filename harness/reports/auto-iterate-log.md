@@ -10595,3 +10595,26 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 - **真机证据**（`/tmp/verify_real291.mjs`，安装版 + 临时 profile，首启自动落工作台 8 卡）：`bootEnv.platform=darwin`、`html[data-platform=darwin]`、`body.is-darwin`；点设置后 `display:flex`，面板 1440×858 `rgba(0,0,0,0.3)` 遮罩居中，sheet `x=260 y=89 w=920 h=680`、`border-radius:16px`、`box-shadow: rgba(0,0,0,0.24) 0 24px 80px`，背后仍见 8 张卡；Esc 后 `display:none`；macOS `#app-rail` padding-top 38px、`.v16-sb-top` `0 10px 0 78px`；注入 `is-win32` 后读回 12px / `0 12px 10px`；截图 `artifacts/workbench-walk/291-settings-modal.png`、`291-win32-emulated.png`。旧包移 `~/.Trash/Bit Bot.app.old-291-*`。
 - **遗留**：真实 Windows 实机安装尚未验证（本轮仅平台分支 + CSS 模拟）；`ui_ref_shell.css` 41 条历史裸色；AH-05 `runtime_server.js` 拆模块；未 push。
 
+
+### 第 292 轮：模型中心去噪 + WorkBuddy 额度接入
+
+**三行结论**：上一轮（291）设置居中弹窗 + Windows 外壳修正已打包安装并真机验证；当前最大阻塞是模型中心信息噪音（5 家空供应商 / 5 条已吊销密钥 / 4 个待绑定会话全量铺开，用户用不到）且 WorkBuddy 额度只有一句「未授权」占位；本轮目标：供应商 / 网关默认收噪，并把本机 WorkBuddy 账号状态 + 67 个可用模型（含积分倍率）真实接入用量页（只读明文安全字段，不碰加密凭据、不伪造余额）。
+
+**需求评审**（用户价值 / 证据强度 / 实现成本 / 风险 / 可验证性）：
+1. **模型中心去噪 + WorkBuddy 额度接入（选定，合并一组小任务）**：用户本轮点名；证据明确（真机截图 `292-mc-providers/gateway/usage.png`：10 家供应商 5 家空、6 条密钥 5 条吊销、9 个会话 4 个待绑定；`~/.workbuddy` 本机已登录且缓存 67 个模型带 credits 倍率）；成本中（新只读模块 160 行 + IPC 1 op + UI 1 卡 + 3 处折叠）；风险低（只读安全字段，不读密文/不请求私有接口，余额不伪造）；可验证（门禁 72/0 + 真机 CDP IPC 实测 + 截图）。
+2. **删除路由页/网关页整页签（不做，本轮范围外）**：会拆掉 66 条门禁与 5 个页签 IA，动作过大；先收噪，观察用户反馈再决定是否收敛页签。
+3. **破解 WorkBuddy 加密凭据/私有接口查余额（拒绝）**：违反项目边界（不读不解密），且不可验证/易失效；采用本机密码学安全边界 + 客户端查看引导。
+
+**验收标准**：供应商页默认只列已配置（真机 5 家）+「更多未配置的供应商（5）」可展开/收起；网关页已吊销密钥只留计数、会话只列 ready/cooldown；用量页出现「WorkBuddy 额度」卡：已登录 + 账号尾号 + 有效期 + 67 个模型（前 8 个带 credits + +59）+ 诚实说明；`prove_model_center_tabs` ≥72/0、`gate --all` 101/101。
+
+- **改哪屏**：模型中心 → 供应商 / 网关 / 用量 三页签；共享层新模块 + IPC。
+- **UX 决策**：默认只露「在用」与「可用」，其余用一行计数 + 可展开；WorkBuddy 卡复用账号 hero 的视觉语言（`.mc-acct-hero` / `.mc-acct-mark` / `.mc-pill`），只在 `model_center.css` 增 6 条 token 规则（`--muted` / 间距）。
+- **改动**：
+  - 新增 `hosts/shared/llm_workbuddy_account.js`（`readStatus` / `readAuth` / `readModels`，永抛错保护）；`hosts/desktop/ipc/llm_gateway.js` 增 `workbuddyAccount`。
+  - `hosts/desktop/features/model_center.js`：`WBACC` / `loadWorkbuddyAccount()`；供应商 ready/idle 分组 + `.mc-prov-more` + `focusProviderKey` 自动展开；网关密钥/会话过滤 + `.mc-gw-hidden`；用量页 `buildWorkbuddyUsageCard()` / `paintWorkbuddyUsage()`。
+  - `hosts/desktop/features/model_center.css`：6 条 `#model-modal` 作用域 token 规则；`hosts/desktop/i18n_dict.js` 三语新增 17 键（含改写 `mcAccountWorkbuddyNote`）。
+  - 版本串 `features/index.js?v=20261221f`、`model_center.css?v=20261221a` + 9 个门禁同步（含转义正则写法修正，此前 sed 漏了 `\?` 形式）。
+  - `scripts/prove_model_center_tabs.js` 66→72（T-07a/T-07a2、T-11f、T-12d、T-16a–d）。
+- **门禁**：`prove_model_center_tabs` 72/0；`prove_workbuddy_agent` 90/0；`prove_llm_gateway` 235/0；`audit_style` 0；`verify_ui` 4/4（⚠ 既有 AH-05 `runtime_server.js 4479>4437`）；`gate --all` 101/101。
+- **真机证据**（`/tmp/verify_real292.mjs`，安装版 + 真实数据根；旧包移 `~/.Trash/Bit Bot.app.old-292-*` 与 `old-292b-*`）：IPC `workbuddyAccount` → `installed:true, logged_in:true, uid_tail:"03c8", expires_at:1800147575624, models:67, 快速 x0.15`，加密 `nickname_encrypted:true` 不回传；供应商 `ready:5, more:"更多未配置的供应商（5）"`；网关 `keys:1, accts:5, hidden:["已吊销的密钥 5 条已隐藏","未登录 / 待绑定的会话 4 个已隐藏"]`；用量页 `WorkBuddy 额度 | 本机账号 已登录 | 账号尾号 03c8 · 登录有效期至 2027-01-17 | 剩余积分 客户端查看 | 67 个模型可用 | 快速 x0.15 … +59`；截图 `artifacts/workbench-walk/292-mc-{providers,gateway,usage}-after.png`。
+- **遗留**：路由页三张组卡 + 13 项链/模型池尚未去噪；用量页未登录供应商行仍全列（9 行）；WorkBuddy 剩余积分需其私有接口（不破解凭据）；未 push。

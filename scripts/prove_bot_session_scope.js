@@ -206,7 +206,7 @@ try {
     const appMain = read("hosts/desktop/app_main.js");
     check("BS-17", /<script src="\.\.\/shared\/session_identity\.js\?v=20261220a"><\/script>/.test(html),
       "index.html 在 app_main 之前载入 shared/session_identity.js");
-    check("BS-18", /<script src="\.\/app_main\.js\?v=20261220b"><\/script>/.test(html) && /features\/index\.js\?v=20261221e/.test(html),
+    check("BS-18", /<script src="\.\/app_main\.js\?v=20261220b"><\/script>/.test(html) && /features\/index\.js\?v=20261221f/.test(html),
       "index.html 版本串已 bump（app_main.js / features/index.js）");
     check("BS-19", /import "\.\/session_recent\.js";/.test(feIndex), "features/index.js 导入 session_recent.js");
     check("BS-20",

@@ -24,6 +24,7 @@ const llmLocalSources = require("../../shared/llm_local_sources");
 const llmAgentPresets = require("../../shared/llm_agent_presets");
 const llmAgentRoutes = require("../../shared/llm_agent_routes");
 const llmWorkbuddyModels = require("../../shared/llm_workbuddy_models");
+const llmWorkbuddyAccount = require("../../shared/llm_workbuddy_account");
 
 let gateway = null;
 let gatewayRoot = "";
@@ -153,6 +154,10 @@ function register(ctx) {
         return Object.assign({}, built, { status: st, aliases: ["default", "cheap", "quality"], routes: llmAgentRoutes.modelsFor(routesDoc) });
       }
       /* 第 267 轮：WorkBuddy 接入（Magpie 同款）—— 把本机网关的模型写进 ~/.workbuddy/models.json。 */
+      /* 第 292 轮：本机 WorkBuddy 账号状态与可用模型清单（只读明文安全字段，不碰加密凭据）。 */
+      if (action.op === "workbuddyAccount") {
+        return llmWorkbuddyAccount.readStatus({ env: process.env });
+      }
       if (action.op === "workbuddyStatus") {
         const st = gw.status();
         const origin = workbuddyOrigin(ctx, gw);

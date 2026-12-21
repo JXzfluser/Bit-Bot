@@ -65,3 +65,14 @@
 
 - 不改 `app_main.js` / `runtime_server.js` / `host_ffi.js`（AH-05 基线红保持原样）；`C.legacyRow` 本轮起不再被调用（app_main 侧死代码清理留后续轮次，需同步下调 AH-05 基线）。
 - 不做：路由组策略模式（smart/rotate/usage）、Usage token/费用统计（需网关 audit 补 usage）、精准改用户本地 Agent 配置文件。
+## 7. 第 292 轮：模型中心去噪 + WorkBuddy 额度接入
+
+- **供应商页去噪**：默认只列已配置 / 当前在用 / 账号型供应商（`S.showUnconfigured=false`）；未配置的收进 `.mc-prov-more` 折叠钮（`mcProvMoreUnconfigured` / `mcProvLessUnconfigured`），点「登录」跳供应商页时自动展开（`focusProviderKey`）。真机：5 家已配置可见，另 5 家收进「更多未配置的供应商（5）」。
+- **网关页去噪**：已吊销出口密钥不再逐条占位，只留 `.mc-gw-hidden` 一行「已吊销的密钥 N 条已隐藏」；多账号会话只列 `ready` / `cooldown`，未登录 / 待绑定收成一行「未登录 / 待绑定的会话 N 个已隐藏」。真机：密钥 1 行 + 隐藏 5 条，会话 5 行 + 隐藏 4 个。
+- **WorkBuddy 额度接入（只读、诚实）**：
+  - 新增 `hosts/shared/llm_workbuddy_account.js`：读 `~/.workbuddy/auth/workbuddy-desktop.info` 的明文安全字段（uid / uin 尾号、登录有效期）与 `~/.workbuddy/cache/acc-product-config-v3-*.json` 的 `models`（id / name / credits 积分倍率 / 上下文 / 能力位）；**绝不读取或回传 accessToken / refreshToken / 加密信封**；余额不落本机，`quota.status="local_only"`，UI 引导去 WorkBuddy 客户端查看。
+  - `hosts/desktop/ipc/llm_gateway.js` 增 `workbuddyAccount` op；`model_center.js` 用量页新增 `buildWorkbuddyUsageCard()` + `paintWorkbuddyUsage()`：登录态徽章、账号尾号、登录有效期、67 个模型（前 8 个带积分倍率 chip + `+59`）、诚实说明。
+  - 真机结果：`installed=true, logged_in=true, uid_tail=03c8, expires_at=2027-01-17, models=67, 快速 x0.15 / 均衡 x0.50 / 极致 x1.00`。
+- **门禁**：`prove_model_center_tabs.js` 66→72 断言（新增 T-07a2 折叠展开、T-12d WorkBuddy 额度卡、T-16a–d 只读模块，含加密字段不回传 / 过期 / 缺目录）；`audit_style` 0；`verify_ui` 4/4（⚠ 既有 AH-05）；`gate --all` 101/101。
+- **版本串**：`features/index.js?v=20261221f`、`model_center.css?v=20261221a`（同步 9 个门禁与 `prove_workbuddy_agent` WB-05）。
+- **遗留**：路由页三张组卡与 13 项链/模型池尚未去噪；剩余积分走 WorkBuddy 私有接口不接入（不破解加密凭据）；`usage` 页未登录供应商行仍全列。
