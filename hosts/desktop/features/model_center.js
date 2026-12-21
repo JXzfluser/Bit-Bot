@@ -89,6 +89,8 @@
     testBusy: false,
     samplingOpen: false,    // 采样参数折叠区展开态（paint 重建 DOM 时保留）
     showUnconfigured: false, // 第 292 轮：供应商页默认只列已配置，未配置的收进「更多」
+    chainExpanded: {},       // 第 297 轮：长顺序链按路由组折叠，默认只露主选 + 3 条
+    poolExpanded: false,     // 第 297 轮：长模型池默认只露前 5 条
     expDraft: { label: "", base_url: "", model: "", token: "" },
   };
 
@@ -1619,11 +1621,13 @@
       b.dataset.profile = pid;
       b.setAttribute("role", "tab");
       b.setAttribute("aria-selected", on ? "true" : "false");
-      b.appendChild(el("span", "mc-group-name", profileLabel(pid)));
-      b.appendChild(el("code", "mc-group-id", "profile/" + pid));
+      const head = el("span", "mc-group-head");
+      head.appendChild(el("span", "mc-group-name", profileLabel(pid)));
+      head.appendChild(el("span", "mc-group-count", T("mcGroupMembers", { n: ch.length })));
+      b.appendChild(head);
       const preview = ch.length ? (ch[0].model || "") + (ch.length > 1 ? " → +" + (ch.length - 1) : "") : "—";
       b.appendChild(el("span", "mc-group-preview", preview));
-      b.appendChild(el("span", "mc-group-count", T("mcGroupMembers", { n: ch.length })));
+      b.appendChild(el("code", "mc-group-id", "profile/" + pid));
       b.addEventListener("click", function () {
         if (S.profile === pid) return;
         S.profile = pid;
@@ -1648,11 +1652,14 @@
 
     const chain = chainEntriesFor(S.profile);
     const box = el("div", "mc-chain");
+    const chainLimit = 4;
+    const chainExpanded = Boolean(S.chainExpanded[S.profile]);
+    const visibleChain = chainExpanded ? chain : chain.slice(0, chainLimit);
     if (!chain.length) {
       box.appendChild(el("div", "mc-empty", T("mcChainEmpty")));
     } else {
       const rules = ruleKeys();
-      chain.forEach(function (e, i) {
+      visibleChain.forEach(function (e, i) {
         const row = el("div", "mc-chain-row" + (e.role === "primary" ? " is-current" : ""));
         row.dataset.key = e.key || "";
         row.dataset.role = e.role || "";
@@ -1679,6 +1686,14 @@
       });
     }
     card.appendChild(box);
+    if (chain.length > chainLimit) {
+      const more = btn(chainExpanded ? T("mcShowLess") : T("mcShowMoreN", { n: chain.length - chainLimit }), "mc-btn mc-btn-quiet mc-list-more mc-chain-more", function () {
+        S.chainExpanded[S.profile] = !chainExpanded;
+        paint();
+      });
+      more.setAttribute("aria-expanded", chainExpanded ? "true" : "false");
+      card.appendChild(more);
+    }
     return card;
   }
 
@@ -1690,11 +1705,13 @@
 
     const list = el("div", "mc-model-list mc-pool-list");
     const rows = poolEntries();
+    const poolLimit = 5;
+    const visibleRows = S.poolExpanded ? rows : rows.slice(0, poolLimit);
     if (!rows.length) {
       list.appendChild(el("div", "mc-empty", T("mcPoolEmpty")));
     } else {
       const rules = ruleKeys();
-      for (const e of rows) {
+      for (const e of visibleRows) {
         const row = el("div", "mc-model-row mc-pool-row" + (e.current ? " is-current" : ""));
         row.dataset.key = e.key || "";
         const mark = el("span", "mc-row-mark", String(e.model || "M").split(/[/.:-]/).pop().charAt(0).toUpperCase() || "M");
@@ -1739,6 +1756,14 @@
       }
     }
     card.appendChild(list);
+    if (rows.length > poolLimit) {
+      const more = btn(S.poolExpanded ? T("mcShowLess") : T("mcShowMoreN", { n: rows.length - poolLimit }), "mc-btn mc-btn-quiet mc-list-more mc-pool-more", function () {
+        S.poolExpanded = !S.poolExpanded;
+        paint();
+      });
+      more.setAttribute("aria-expanded", S.poolExpanded ? "true" : "false");
+      card.appendChild(more);
+    }
     return card;
   }
 
@@ -1959,7 +1984,6 @@
     /* 第 292 轮：已吊销的旧密钥不再逐条占位，只留一行数量提示。 */
     if (revokedCount > 0) keysSec.appendChild(el("div", "mc-note mc-gw-hidden", T("mcGwRevokedHidden", { n: revokedCount })));
     keysSec.appendChild(el("div", "mc-note", T("mcGwKeyNote")));
-    body.appendChild(keysSec);
 
     /* 3) 多账号会话 */
     const accts = (GA && Array.isArray(GA.accounts)) ? GA.accounts : [];
@@ -1984,7 +2008,12 @@
     }
     if (idleAccts.length) acctSec.appendChild(el("div", "mc-note mc-gw-hidden", T("mcGwIdleHidden", { n: idleAccts.length })));
     acctSec.appendChild(el("div", "mc-note", T("mcGwAcctNote")));
-    body.appendChild(acctSec);
+
+    /* 第 297 轮：网关状态作为顶部概览，下面两栏并排（密钥 / 会话），不再纵向拉长。 */
+    const grid = el("div", "mc-gw-grid");
+    grid.appendChild(keysSec);
+    grid.appendChild(acctSec);
+    body.appendChild(grid);
   }
 
   /* ======================================================================
@@ -2085,8 +2114,8 @@
     const cur = items.find((i) => i.provider_id === activeId) || items.find((i) => i.signed_in) || items[0];
     body.appendChild(heroRow(cur));
     if (qErr) body.appendChild(noteEl(T("mcQuotaError", { e: qErr }), "err"));
+    body.appendChild(el("div", "mc-acct-list-title", T("mcAccountAll")));
     const list = el("div", "mc-acct-list");
-    list.appendChild(el("div", "mc-acct-list-title", T("mcAccountAll")));
     for (const it of items) list.appendChild(accountRow(it));
     body.appendChild(list);
   }
@@ -2186,7 +2215,7 @@
       const list = el("div", "mc-wb-models");
       list.appendChild(el("div", "mc-acct-list-title", T("mcWbModelsN", { n: models.length })));
       const chips = el("div", "mc-tags mc-wb-chips");
-      const shown = models.slice(0, 8);
+      const shown = models.slice(0, 6);
       for (const m of shown) {
         const label = String(m.name || m.id || "") + (m.credits ? " · " + String(m.credits) : "");
         chips.appendChild(pill(label, "muted"));

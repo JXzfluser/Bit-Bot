@@ -1,9 +1,9 @@
 /* space_sync.js — 多端数据仓库（GitHub 私有仓）连接面 + 账号/成员/绑定仓库（第 235/238/239 轮，ADR 0018 P2）。
  *
  * 只经 window.bitbot.space.sync / window.bitbot.space.control 与主进程通信；不改 app_main.js：
- *   - 在 #settings-tabs 动态加一个「数据仓库」页签，在 #settings-anchors 后加 #st-space 面板；
+ *   - 第 297 轮：不再另起「账号与同步」页签；#st-space 作为「设置 → 账户」页内的区块（多端账号摘要卡之后）；
  *   - 在侧栏底部（#sidebar-footer 的 .bb-split 前）加同步状态条 #space-sync-strip；
- *   - 其它页签被点时自动收起本面板（capture 监听）；设置面板重新打开时复位（MutationObserver）。
+ *   - 点状态条直接切到「账户」页签并滚动到同步区块；其它页签被点时只由设置壳隐藏账户页。
  * 文案全部走 window.t() + i18n_dict.js 三语；令牌输入框只提交给主进程，不在本地保存、不回显。
  */
 (function () {
@@ -145,50 +145,52 @@
 
   function ensureTabAndPane() {
     if (document.getElementById("st-space")) return;
-    const tabs = document.getElementById("settings-tabs");
-    const panel = document.getElementById("settings-panel");
-    if (!tabs || !panel) return;
-    const tab = el("button", "settings-tab-btn");
-    tab.type = "button";
-    tab.setAttribute("data-stab", "space");
-    tab.id = "settings-tab-space";
-    tab.textContent = T("tabSpaceRepo");
-    tab.addEventListener("click", () => activateSpaceTab());
-    const adv = document.getElementById("settings-adv-toggle");
-    tabs.insertBefore(tab, adv && adv.parentElement === tabs ? adv : null);
-    const pane = el("div", "settings-tab settings-tab-pane");
+    const acctPane = document.getElementById("st-account");
+    if (!acctPane) return;
+    /* 第 297 轮：账户与同步合并为一页。同步区块直接挂在「账户」页内，
+       由账户页签统一承载，不再单独创建 settings-tab-space / 隐藏页签。 */
+    const pane = document.createElement("section");
+    pane.className = "space-sync-section";
     pane.id = "st-space";
-    pane.style.display = "none";
-    const anchors = document.getElementById("settings-anchors");
-    if (anchors && anchors.parentElement) anchors.parentElement.insertBefore(pane, anchors.nextSibling);
-    else panel.appendChild(pane);
-    tabs.addEventListener("click", (ev) => {
-      const b = ev.target && ev.target.closest ? ev.target.closest(".settings-tab-btn") : null;
-      if (b && b.dataset && b.dataset.stab !== "space") {
-        pane.style.display = "none";
-        tab.classList.remove("active");
-      }
-    }, true);
-  }
-
-  function setTabActive(on) {
-    const tab = document.getElementById("settings-tab-space");
-    if (tab) tab.classList.toggle("active", Boolean(on));
-    if (!on) {
-      const pane = document.getElementById("st-space");
-      if (pane) pane.style.display = "none";
+    const title = acctPane.querySelector ? acctPane.querySelector(".st-title") : null;
+    let ref = acctPane.firstChild || null;
+    if (title && title.parentElement === acctPane) {
+      const kids = Array.prototype.slice.call(acctPane.children || []);
+      const idx = kids.indexOf(title);
+      ref = idx >= 0 ? kids[idx + 1] || null : null;
+    }
+    acctPane.insertBefore(pane, ref);
+    const tabs = document.getElementById("settings-tabs");
+    if (tabs) {
+      tabs.addEventListener("click", (ev) => {
+        const b = ev.target && ev.target.closest ? ev.target.closest(".settings-tab-btn") : null;
+        if (b && b.dataset && b.dataset.stab !== "account") acctPane.style.display = "none";
+      }, true);
     }
   }
 
   function activateSpaceTab() {
     const pane = document.getElementById("st-space");
-    if (!pane) return;
-    const panel = document.getElementById("settings-panel");
-    if (panel) panel.querySelectorAll(".settings-tab, .settings-tab-pane").forEach((n) => { n.style.display = "none"; });
-    pane.style.display = "block";
-    document.querySelectorAll("#settings-tabs .settings-tab-btn").forEach((b) => b.classList.toggle("active", b.dataset && b.dataset.stab === "space"));
+    const acctPane = document.getElementById("st-account");
+    if (!pane || !acctPane) return;
+    let tab = null;
+    document.querySelectorAll("#settings-tabs .settings-tab-btn").forEach((b) => {
+      if (b.dataset && b.dataset.stab === "account") tab = b;
+    });
+    if (tab && typeof tab.click === "function") tab.click();
+    /* 单测/旧壳没有设置页签切换器时，兜底直接把账户页显示出来。 */
+    if (acctPane.style.display === "none") {
+      const panel = document.getElementById("settings-panel");
+      if (panel) panel.querySelectorAll(".settings-tab, .settings-tab-pane").forEach((n) => { n.style.display = "none"; });
+      acctPane.style.display = "block";
+      document.querySelectorAll("#settings-tabs .settings-tab-btn").forEach((b) => b.classList.toggle("active", b.dataset && b.dataset.stab === "account"));
+    }
+    acctPane.style.display = "block";
     render();
     refresh();
+    try {
+      if (typeof pane.scrollIntoView === "function") pane.scrollIntoView({ block: "nearest" });
+    } catch (_) { /* ignore */ }
   }
 
   function openSpaceTab() {
@@ -210,7 +212,6 @@
       const open = panel.style.display && panel.style.display !== "none";
       if (!open) return;
       if (wantSpace) { wantSpace = false; return; }
-      setTabActive(false);
       render();
       refresh();
     }).observe(panel, { attributes: true, attributeFilter: ["style"] });
@@ -772,8 +773,8 @@
     const pane = document.getElementById("st-space");
     if (!pane) return;
     const body = el("div", "space-sync-body");
-    const title = el("div", "st-title");
-    title.textContent = T("spaceSyncTitle");
+    const title = el("div", "space-sync-section-title");
+    title.textContent = T("spaceSyncSectionTitle");
     body.appendChild(title);
     const lead = el("p", "space-sync-lead");
     lead.textContent = T("spaceSyncLead");
@@ -963,14 +964,7 @@
       hint.textContent = T("spaceSyncAcctNoRepoHint");
     }
     card.appendChild(hint);
-    const acts = el("div", "space-account-actions");
-    const btn = el("button", "bb-btn bb-btn-sm");
-    btn.type = "button";
-    btn.id = "space-account-manage";
-    btn.textContent = T(cs ? "spaceSyncAcctManage" : "spaceSyncAcctGoConnect");
-    btn.addEventListener("click", openSpaceTab);
-    acts.appendChild(btn);
-    card.appendChild(acts);
+    /* 第 297 轮：同步管理区块就在本卡下方，去掉重复的「管理账号与同步」按钮。 */
     box.replaceChildren(card);
   }
 
@@ -1221,8 +1215,6 @@
     ensureLocalEmailProfile();
     refresh();
     window.addEventListener("bitbot:lang", () => {
-      const tab = document.getElementById("settings-tab-space");
-      if (tab) tab.textContent = T("tabSpaceRepo");
       render();
     });
     window.__spaceSyncRefresh = refresh;

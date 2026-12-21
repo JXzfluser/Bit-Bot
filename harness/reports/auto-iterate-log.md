@@ -10699,3 +10699,30 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 - **门禁**：`prove_wechat_remote_sync` 12/0；`prove_chat_prose_layout` 25/0；`prove_message_view` 20/0；`prove_wechat_pipeline` 121/0；`prove_cockpit` 187/0；`prove_runtime_parity` 15/0（补 `wx.sync` 绑定 + `wechat_remote_methods.js` 服务端方法）；`prove_runtime_server` 295/0；`audit_style` 21 文件 0 违规；`verify_ui` 4/4（⚠ 既有 AH-05 `runtime_server.js 4479>4437`）；`gate --all` **103/103 全绿**。
 - **真机证据**（`/tmp/verify_real296.mjs`，安装版 `~/Applications/Bit Bot.app`，旧包移 `~/.Trash/Bit Bot-295.app`）：真实同步 `drafts.ok=true, total=10`，快照 `~/Library/Application Support/Bit Bot/data/wechat-mp/remote-sync.json`；`collectAll(studio)` → `counts.need_you=10, drafts_remote=10`，首条「一篇稿只让我做 2 次判断：六步走到待发」；工作台内容视图 `w-ops` 显示「10 草稿箱待发 · 同步公众号 · 上次同步 22:48 · 草稿箱 10 篇已同步 · 阅读数据需后台导出表后导入」，点击同步按钮真实经 IPC `wx.sync`（egress=relay）约 3s 返回并恢复「同步公众号」可点；`w-decide` 显示 10 条远程草稿项（文案「微信草稿箱 · 等你发表」）；对话「盘后复盘」助手消息 `.msg-evidence` 已为 `.msg` 直接子节点（`inMsg=true, inBody=false`，bodyBottom=685 < evTop=689 < metaTop=709）；浏览器内用共享 `BitBotMessageView` 渲染 `![架构总览](https://example.com/a.png)` 经 `decorateExtimg` 得到 `a.md-extimg`（href 正确、alt 架构总览、host example.com、有 image 图标、无 `<img>`）。截图：`artifacts/workbench-walk/296-workbench-studio.png`、`296-workbench-synced.png`、`296-chat-evidence.png`。
 - **遗留**：阅读统计需公众号后台导出 Excel 导入（UI 上传入口待做）；未认证订阅号发布历史/阅读统计接口 48001 属平台限制；本地流水线漏斗仍统计本地 articles（与远程草稿箱并排展示需真机看文案）；真实 Windows 实机、AH-05 `runtime_server.js` 拆模块、未 push。
+
+---
+
+### 第 297 轮：设置「账户 / 账号与同步」去重合并 + 模型中心路由/网关/用量布局收敛
+
+**三行结论**：上一轮（296）公众号草稿箱真数据进工作台 + 诚实能力探测 + 对话依据/外链图阅读增强已提交、103/103 全绿并安装；当前最大阻塞是设置里「账户」与「账号与同步」两个页签信息重叠，模型中心路由 13 条链/池全铺开、网关纵向拉长、用量账号单列占屏且 WorkBuddy chips 偏多；本轮目标：按 `botark-design` 把同步管理区块并入「账户」页签并去掉重复入口，模型中心五页签保持但在路由/网关/用量三页做紧凑化与两栏布局，真机验收。
+
+**需求评审**（用户价值 / 证据强度 / 实现成本 / 风险 / 可验证性）：
+1. **设置账户与账号与同步合并（选定）**：用户直接指出「账户 和 账号与同步 是不是重叠了」；证据强（真机 DOM 两个页签同时存在，账户页摘要卡按钮只跳到第二个页签；同步区块本身完整可管理）；成本低（只改 `space_sync.js/.css` 注入位置 + i18n + 门禁）；风险低（同步区块仍在账户页内，侧栏状态条/移动端账号带入口保持可用，只是落到账户页并滚动定位）；可验证（`prove_space_sync_ui` 改写 SU-01/09/10/20/21 并保持 91/0；真机 DOM 探针）。
+2. **模型中心路由/网关/用量布局简洁化（选定同轮小改）**：用户点名「路由 网关 用量 需要更加合理的设计，同时兼顾简洁」；证据强（真机截图：路由三卡组+13 条链+13 行池极长；网关两个分区上下拉长且长链接溢出；用量 8 行单列 + WorkBuddy 8 chips；页签条滚动后不可见）；成本中低（保持既有选择器与 T-10/11/12 交互，只做头部合并、长列表默认折叠+展开、网关两栏、用量两列网格、WorkBuddy chips 6+余量、页签条 sticky、modal 860→920）；风险低中（fold 阈值保证小 fixture 仍全显，窄屏媒体查询退回单列；CSS 改后 bump 并同步门禁）；可验证（`prove_model_center_tabs` 72→75/0；真机 CDP DOM 计数/screenshots）。
+3. **模型中心「设置」再做独立偏好面板（拒绝）**：当前用户需要的是布局更合理与少冗余，不是新增配置面；再拆会回到旧「多入口」问题，违背「简洁」与既有五页签 IA。
+
+**验收标准**：设置页签仅保留 `general/account/computer/credentials/usage/updates/prompts/activity/keys`，无 `settings-tab-space`；`#st-space` 位于 `#st-account` 内且紧跟在多端账号摘要卡之后；账号摘要卡无重复「管理账号与同步」按钮；侧栏同步状态条与移动端账号带点击后落到「账户」页签同步区块；路由默认显示 4 条链（其余展开按钮）+ 5 行模型池（其余展开按钮），小 fixture 全显；网关状态条 + `.mc-gw-grid` 两栏（左密钥/右会话），长 URL/端点说明换行不溢出；用量账号列表两列网格且标题不占格，WorkBuddy chips 最多 6 + 余量；`prove_space_sync_ui` 91/0、`prove_model_center_tabs` 75/0、`gate --all` 全绿；真机截图验收。
+
+- **改哪屏**：设置 → 账户（并入数据仓库与设备区块）；模型中心 → 路由 / 网关 / 用量（含页签条与弹窗宽度）。
+- **UX 决策**：账户页只留一个身份摘要卡 + 下方完整同步管理区块，删除重复入口按钮；同步区块用新标题「数据仓库与设备」并保留下方通知邮箱/隐私模式；侧栏状态条仍直达账户页并尝试 `scrollIntoView`。路由长顺序链/模型池采用「主选 + 前 3/5 项 + 展开其余 N 项」而非分页/弹窗；网关改为「顶部状态概览 + 下方两栏」，窄屏回落单列；用量账号变两列紧凑卡片，WorkBuddy 只展示前 6 个模型 + `+N`；页签条 sticky 让长列表滚动时仍可切页。
+- **改动**：
+  - `hosts/desktop/features/space_sync.js`：`ensureTabAndPane()` 不再创建页签/隐藏面板，改为把 `<section id="st-space" class="space-sync-section">` 插入 `#st-account`（标题后）；`activateSpaceTab()` 改为点 `account` 页签/兜底显示账户页后滚动到同步区块；移除 `setTabActive` 与重复的 `space-account-manage` 按钮；`renderPane` 标题改新键 `spaceSyncSectionTitle`；保留其它页签点击时隐藏账户页的语义。
+  - `hosts/desktop/features/space_sync.css`：新增 `.space-sync-section-title` 样式；`#st-space` 保留 hairline 分隔。
+  - `hosts/desktop/features/model_center.js`：`S.chainExpanded / S.poolExpanded`；路由组卡头部合并 `.mc-group-head`；链默认 4 条、池默认 5 条，超出给 `.mc-chain-more/.mc-pool-more`（`mcShowMoreN/mcShowLess`）；网关 `paintGateway` 把 `keysSec/acctSec` 收进 `.mc-gw-grid`；用量标题移出 `.mc-acct-list`，账号行改网格；WorkBuddy chips 8→6。
+  - `hosts/desktop/features/model_center.css`：弹窗宽度 `860→920px`；`.mc-tabbar` sticky；路由组/链行/池行密度收紧；`.mc-list-more`；`.mc-gw-grid` 两栏 + 720px 以下单列；`.mc-acct-hero`/`.mc-acct-list` 两列网格 + `.mc-acct-row` hairline 小卡；`.mc-note` 加 `overflow-wrap: anywhere` 修长端点说明溢出。
+  - `hosts/desktop/i18n_dict.js`：三语新增 `mcShowMoreN / mcShowLess / spaceSyncSectionTitle`；删除已无引用的 `spaceSyncTitle / spaceSyncAcctManage / spaceSyncAcctGoConnect` 三语 9 行。
+  - 版本串：`features/index.js?v=20261221j`、`model_center.css?v=20261221c`、`space_sync.css?v=20261227b`（同步 10+ 钉死门禁脚本）。
+  - 门禁：`prove_space_sync_ui.js` 改 SU-01/09/10/20/21 为合并后结构（91/0）；`prove_model_center_tabs.js` 新增 T-10b2 / T-11b2 / T-12b2（75/0）。
+- **门禁**：`audit_style`（model_center/space_sync）0 违规；`prove_model_center_tabs` 75/0；`prove_space_sync_ui` 91/0；`prove_workbuddy_agent` 95/0；`verify_ui` 4/4（仅既有 ⚠ AH-05 `runtime_server.js 4479>4437`）；`gate --all` 103/103。
+- **真机证据**（`/tmp/probe_mc_settings297.mjs`，安装版 `~/Applications/Bit Bot.app`，旧包依次移 `~/.Trash/Bit Bot-296.app` / `Bit Bot-297a.app`）：设置页签为 `general,account,computer,credentials,usage,updates,prompts,activity,keys`（无 `space`）；`#st-space.parentElement = #st-account`，摘要卡后紧跟同步区块，`#space-account-manage` 不存在；账户页文本含「账户 | 多端账号 | zfl | 空间主人 | 数据仓库与设备 | 多端同步已连接 | 仓库 JXzfluser/bitbot-space | … | 通知邮箱（仅本机）」；路由真机 `chainRows=4, chainMore=true, poolRows=5, poolMore=true`（展开按钮「展开其余 9 项 / 展开其余 12 项」）；网关 `gwGrid=true`，两栏并排且长端点说明已换行；用量 `acctCols=400.5px 400.5px`（两列），WorkBuddy 6 chips + `+61`。截图：`artifacts/workbench-walk/298-mc-routing.png`、`298-mc-gateway.png`、`298-mc-usage.png`、`298-settings-account.png`。
+- **遗留**：公众号后台导出表 UI 上传入口、真实 Windows 实机验证、AH-05 `runtime_server.js` 拆模块、未 push；路由链折叠展开按钮为安静按钮（无边框），真机上视觉留白轻微偏左可接受。

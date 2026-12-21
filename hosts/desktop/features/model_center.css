@@ -5,7 +5,7 @@
 
 /* ---- 弹窗壳 ------------------------------------------------------------- */
 #model-modal.bb-modal--right .bb-sheet {
-  width: min(860px, 100vw);
+  width: min(920px, 100vw);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -234,6 +234,7 @@
   border-radius: 12px;
   font-size: 12px;
   line-height: 1.5;
+  overflow-wrap: anywhere;
   color: var(--ark-ink-2);
   background: color-mix(in srgb, var(--ark-ink) 4%, transparent);
 }
@@ -408,10 +409,16 @@
 
 /* ---- 页签条：胶囊分段槽 + 右侧刷新钮 ------------------------------------ */
 #model-modal .mc-tabbar {
+  position: sticky;
+  top: 0;
+  z-index: 4;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  padding: 6px 0 8px;
+  border-bottom: 1px solid var(--ark-hairline);
+  background: var(--ark-main);
 }
 
 #model-modal .mc-tabs {
@@ -1234,15 +1241,15 @@
 #model-modal .mc-groups {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
+  gap: 10px;
 }
 
 #model-modal .mc-group {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
   min-width: 0;
-  padding: 12px 14px;
+  padding: 10px 12px;
   border: 1px solid var(--ark-hairline);
   border-radius: 16px;
   text-align: left;
@@ -1262,14 +1269,26 @@
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--ark-accent) 10%, transparent);
 }
 
+#model-modal .mc-group-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
 #model-modal .mc-group-name {
+  overflow: hidden;
   font-size: 14px;
   font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--ark-ink);
 }
 
 #model-modal .mc-group-id {
   align-self: flex-start;
+  margin-top: 1px;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 10px;
   color: var(--ark-ink-3);
@@ -1277,7 +1296,7 @@
 
 #model-modal .mc-group-preview {
   overflow: hidden;
-  margin-top: 2px;
+  margin-top: 3px;
   font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1285,14 +1304,17 @@
 }
 
 #model-modal .mc-group-count {
+  flex: 0 0 auto;
   font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
   color: var(--ark-ink-3);
 }
 
 #model-modal .mc-chain {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
 }
 
 #model-modal .mc-chain-row,
@@ -1300,7 +1322,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 10px 12px;
+  padding: 8px 12px;
   border: 1px solid var(--ark-hairline);
   border-radius: 12px;
   background: var(--ark-main);
@@ -1377,7 +1399,12 @@
 #model-modal .mc-model-list {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
+}
+
+#model-modal .mc-list-more {
+  align-self: flex-start;
+  margin-top: 8px;
 }
 
 #model-modal .mc-tags {
@@ -1411,10 +1438,28 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 10px;
-  padding: 12px 14px;
+  padding: 14px 16px;
   border: 1px solid var(--ark-hairline);
-  border-radius: 12px;
-  background: var(--ark-main);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--ark-ink) 3%, var(--ark-main));
+}
+
+#model-modal .mc-gw-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.3fr);
+  gap: 18px;
+  align-items: start;
+}
+
+#model-modal .mc-gw-grid .mc-gw-sec {
+  min-width: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+#model-modal .mc-gw-grid .mc-gw-acct-sec {
+  padding-left: 18px;
+  border-left: 1px solid var(--ark-hairline);
 }
 
 #model-modal .mc-gw-status {
@@ -1514,7 +1559,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 10px 12px;
+  padding: 8px 10px;
   border: 1px solid var(--ark-hairline);
   border-radius: 12px;
   background: var(--ark-main);
@@ -1567,7 +1612,7 @@
 #model-modal .mc-account-body {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
 }
 
 #model-modal .mc-account-loading {
@@ -1582,10 +1627,10 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 14px;
-  padding: 14px 16px;
+  padding: 12px 14px;
   border: 1px solid var(--ark-hairline);
   border-radius: 14px;
-  background: var(--ark-main);
+  background: color-mix(in srgb, var(--ark-ink) 3%, var(--ark-main));
 }
 
 #model-modal .mc-acct-mark {
@@ -1671,13 +1716,13 @@
 }
 
 #model-modal .mc-acct-list {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 10px;
 }
 
 #model-modal .mc-acct-list-title {
-  padding: 2px 2px 4px;
+  padding: 2px 2px 0;
   font-size: 11px;
   font-weight: 500;
   letter-spacing: 0.02em;
@@ -1687,14 +1732,18 @@
 #model-modal .mc-acct-row {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
+  min-width: 0;
   padding: 8px 10px;
-  border-radius: 10px;
-  transition: background-color var(--ark-dur-fast, 160ms) var(--ark-ease, ease);
+  border: 1px solid var(--ark-hairline);
+  border-radius: 12px;
+  background: var(--ark-main);
+  transition: background-color var(--ark-dur-fast, 160ms) var(--ark-ease, ease), border-color var(--ark-dur-fast, 160ms) var(--ark-ease, ease);
 }
 
 #model-modal .mc-acct-row:hover {
   background: var(--ark-hover);
+  border-color: color-mix(in srgb, var(--ark-ink) 14%, transparent);
 }
 
 #model-modal .mc-acct-dot {
@@ -1887,9 +1936,28 @@
   flex: 1 1 100%;
 }
 
+@media (max-width: 720px) {
+  #model-modal .mc-gw-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+
+  #model-modal .mc-gw-grid .mc-gw-acct-sec {
+    padding-top: 14px;
+    padding-left: 0;
+    border-top: 1px solid var(--ark-hairline);
+    border-left: 0;
+  }
+
+  #model-modal .mc-acct-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   #model-modal .mc-sampling-chev,
-  #model-modal .mc-sampling-head {
+  #model-modal .mc-sampling-head,
+  #model-modal .mc-tab {
     transition: none;
   }
 }

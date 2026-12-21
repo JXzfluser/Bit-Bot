@@ -206,6 +206,11 @@ function buildDom(D) {
   gtab.className = "settings-tab-btn";
   gtab.setAttribute("data-stab", "general");
   gtab.textContent = "GENERAL";
+  const atab = tabs.appendChild(new D.Node("button"));
+  atab.className = "settings-tab-btn";
+  atab.setAttribute("data-stab", "account");
+  atab.id = "settings-tab-account";
+  atab.textContent = "ACCOUNT";
   const adv = tabs.appendChild(new D.Node("button"));
   adv.id = "settings-adv-toggle";
   const anchors = panel.appendChild(new D.Node("div"));
@@ -247,7 +252,7 @@ function buildDom(D) {
   mcGrid.className = "mc-grid";
   const mcRoster = mcSheet.appendChild(new D.Node("ul"));
   mcRoster.id = "mc-roster-list";
-  return { panel, tabs, gtab, adv, anchors, footer, split, gpane, acctPane, acctTitle, acctProfileRow, acctState, acctEmailRow, acctEmail, sbtn, mcModal, mcSheet, mcGrid, mcRoster };
+  return { panel, tabs, gtab, atab, adv, anchors, footer, split, gpane, acctPane, acctTitle, acctProfileRow, acctState, acctEmailRow, acctEmail, sbtn, mcModal, mcSheet, mcGrid, mcRoster };
 }
 
 async function main() {
@@ -335,9 +340,9 @@ async function main() {
   const strip = D.doc.getElementById("space-sync-strip");
   check(Boolean(strip) && strip.parentElement === nodes.footer && nodes.footer.children.indexOf(strip) < nodes.footer.children.indexOf(nodes.split), "SU-01 状态条挂在侧栏底部、位于设置按钮组之前");
   const tab = D.doc.getElementById("settings-tab-space");
-  check(Boolean(tab) && tab.parentElement === nodes.tabs && tab.dataset.stab === "space" && nodes.tabs.children.indexOf(tab) < nodes.tabs.children.indexOf(nodes.adv), "SU-01 「数据仓库」页签插在高级折叠开关之前");
+  check(!tab, "SU-01 不再另起独立「账号与同步」页签（与账户页去重合并）");
   const pane = D.doc.getElementById("st-space");
-  check(Boolean(pane) && pane.parentElement === nodes.panel && pane.style.display === "none" && Boolean(pane.classList.contains("settings-tab")), "SU-01 #st-space 面板已挂且默认隐藏");
+  check(Boolean(pane) && pane.parentElement === nodes.acctPane && Boolean(pane.classList.contains("space-sync-section")) && pane.style.display !== "none", "SU-01 #st-space 已并入「账户」页签成为同步区块");
 
   /* SU-02 */
   check(strip.dataset.state === "idle" && strip.textContent === "" && D.doc.getElementById("space-sync-strip-tx").textContent === DICT["zh-CN"].spaceSyncLocalOnly, "SU-02 未连接时状态条显示「仅本机模式」(idle)", D.doc.getElementById("space-sync-strip-tx").textContent);
@@ -413,18 +418,18 @@ async function main() {
   lang = "en";
   win.dispatchEvent({ type: "bitbot:lang" });
   await flush(2);
-  check(tab.textContent === DICT.en.tabSpaceRepo && D.doc.getElementById("space-sync-strip-tx").textContent === DICT.en.spaceSyncLocalOnly && paneText().includes(DICT.en.spaceSyncConnectBtn), "SU-09 切语言后页签/状态条/面板重绘为英文", [tab.textContent, D.doc.getElementById("space-sync-strip-tx").textContent]);
+  check(!D.doc.getElementById("settings-tab-space") && D.doc.getElementById("space-sync-strip-tx").textContent === DICT.en.spaceSyncLocalOnly && paneText().includes(DICT.en.spaceSyncConnectBtn) && paneText().includes(DICT.en.spaceSyncSectionTitle), "SU-09 切语言后状态条/合并区块重绘为英文（无独立页签）", [D.doc.getElementById("space-sync-strip-tx").textContent]);
   lang = "zh-CN";
   win.dispatchEvent({ type: "bitbot:lang" });
   await flush(2);
 
-  /* SU-10 其它页签被点 → 收起本面板 */
+  /* SU-10 其它页签被点 → 只由账户页承载，切换后账户页隐藏；点状态条直接回账户页 */
   D.fire(strip, "click");
   await flush(4);
-  check(pane.style.display === "block" && tab.classList.contains("active") && nodes.panel.style.display === "flex", "SU-10 点状态条打开设置并落到「数据仓库」页签");
+  check(nodes.acctPane.style.display === "block" && nodes.atab.classList.contains("active") && nodes.panel.style.display === "flex" && pane.style.display !== "none", "SU-10 点状态条打开设置并落到「账户」页签的同步区块");
   D.fire(nodes.gtab, "click");
   await flush(2);
-  check(pane.style.display === "none" && !tab.classList.contains("active"), "SU-10 点其它页签后本面板收起、页签失活");
+  check(nodes.acctPane.style.display === "none", "SU-10 点其它页签后账户页隐藏");
 
   /* SU-12 账号未连接视图（登录模式） */
   const submitBtn0 = D.doc.getElementById("space-acct-submit");
@@ -456,12 +461,8 @@ async function main() {
     check(Boolean(box) && box.parentElement === nodes.acctPane && box.previousElementSibling === undefined && nodes.acctPane.children.indexOf(box) === nodes.acctPane.children.indexOf(nodes.acctTitle) + 1, "SU-20 多端账号卡挂在设置「账户」页签标题下方");
     check(boxTxt.includes(DICT["zh-CN"].spaceSyncAcctSummaryTitle) && boxTxt.includes("张三") && boxTxt.includes(DICT["zh-CN"].spaceSyncRoleOwner) && boxTxt.includes(DICT["zh-CN"].spaceSyncAcctNoRepoHint), "SU-20 账户页签显示多端账号：头像/昵称/空间主人/未连仓库提示", boxTxt.slice(0, 160));
     const mg = D.doc.getElementById("space-account-manage");
-    check(Boolean(mg) && mg.textContent === DICT["zh-CN"].spaceSyncAcctManage, "SU-20 账号卡提供「管理账号与同步」入口", mg && mg.textContent);
-    D.fire(mg, "click");
-    await flush(4);
-    check(pane.style.display === "block" && tab.classList.contains("active"), "SU-20 点「管理账号与同步」打开账号与同步页签");
-    D.fire(nodes.gtab, "click");
-    await flush(2);
+    check(!mg, "SU-20 账号摘要卡不再重复放「管理账号与同步」按钮");
+    check(pane.parentElement === nodes.acctPane && nodes.acctPane.children.indexOf(pane) === nodes.acctPane.children.indexOf(box) + 1, "SU-20 同步区块紧跟在多端账号摘要卡下方，同页可管理");
   }
 
   /* SU-14 邀请成员 */
@@ -564,7 +565,7 @@ async function main() {
     const boxTxt = box ? (box.textContent || "") + box.children.map(txtOf).join(" ") : "";
     check(boxTxt.includes(DICT["zh-CN"].spaceSyncAcctNotLoggedIn) && boxTxt.includes(DICT["zh-CN"].spaceSyncAcctNoLoginHint), "SU-20 退出账号后账户页签显示「未登录多端账号」+ 说明", boxTxt.slice(0, 160));
     const mg = D.doc.getElementById("space-account-manage");
-    check(Boolean(mg) && mg.textContent === DICT["zh-CN"].spaceSyncAcctGoConnect, "SU-20 未登录时入口文案为「去登录 / 连接」", mg && mg.textContent);
+    check(!mg, "SU-20 未登录时同样不重复放入口按钮，直接本页登录/连接");
   }
 
   /* SU-21 移动端远程控制弹窗与账号体系同一身份 */
@@ -592,7 +593,7 @@ async function main() {
     D.fire(bandBtn, "click");
     await flush(4);
     const sp = D.doc.getElementById("st-space");
-    check(Boolean(sp) && sp.style.display === "block", "SU-21 点账号带入口直接跳到「账号与同步」页签", sp && sp.style.display);
+    check(Boolean(sp) && sp.style.display !== "none" && nodes.acctPane.style.display === "block" && nodes.atab.classList.contains("active"), "SU-21 点账号带入口直接跳到「账户」页签的同步区块", sp && sp.style.display);
     ctlRes = { ok: true, connected: false };
     membersRes = { ok: false, code: "not_connected" };
     await win.__spaceSyncRefresh();
@@ -661,7 +662,7 @@ async function main() {
   check(!/localStorage|sessionStorage|console\.(log|info|warn|error)\(/.test(UI_SRC), "SU-11 不落 localStorage、不打印日志");
   check(!/#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(/.test(CSS_SRC.replace(/\/\*[\s\S]*?\*\//g, "")), "SU-11 CSS 无裸色值（走 token）");
   const html = read("hosts/desktop/index.html");
-  check(/features\/space_sync\.css\?v=20261227a/.test(html) && /features\/index\.js\?v=20261221i/.test(html), "SU-11 index.html 引入样式并升级模块版本号");
+  check(/features\/space_sync\.css\?v=20261227b/.test(html) && /features\/index\.js\?v=20261221j/.test(html), "SU-11 index.html 引入样式并升级模块版本号");
   check(/getElementById\("ark-sb-footer"\)/.test(UI_SRC) && /#ark-sb-footer #space-sync-strip/.test(CSS_SRC), "SU-11 状态条优先挂进可见的 BotArk 侧栏底栏（#ark-sb-footer）");
   const preloadSrc = read("hosts/desktop/preload.js");
   check(/bitbot:space:control:login/.test(preloadSrc) && /bitbot:space:control:members/.test(preloadSrc) && /bitbot:space:control:logout/.test(preloadSrc) && /space:control:invite/.test(preloadSrc), "SU-11 preload 暴露控制面通道（含 login/members/logout）");

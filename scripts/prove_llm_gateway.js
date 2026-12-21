@@ -585,7 +585,7 @@ async function main() {
       const n = (dict.match(new RegExp("\\b" + key + ":", "g")) || []).length;
       check(n === 3, "G-10 三语键 " + key + "（3 处）", n);
     });
-    check(/model_center\.css\?v=20261221a/.test(read("hosts/desktop/index.html")), "G-10 index.html 已 bump model_center.css 版本");
+    check(/model_center\.css\?v=20261221c/.test(read("hosts/desktop/index.html")), "G-10 index.html 已 bump model_center.css 版本");
 
     check(/prove_llm_gateway:\s*"prove_llm_gateway\.js"/.test(read("scripts/gate.js")), "G-10 gate.js 已登记 prove_llm_gateway");
     let tiers = null;
@@ -783,7 +783,7 @@ async function main() {
     check(css.includes(".mc-gw-agent") && css.includes(".mc-gw-agent-snippet"), "G-15 CSS 含本地 Agent 接入段");
     const cssNoC = css.replace(/\/\*[\s\S]*?\*\//g, "");
     check((cssNoC.match(/#[0-9a-fA-F]{3,8}\b/g) || []).length === 0 && !/!important/.test(cssNoC), "G-15 CSS 仅 token、无 !important");
-    check(/features\/index\.js\?v=20261221i/.test(read("hosts/desktop/index.html")) && /model_center\.css\?v=20261221a/.test(read("hosts/desktop/index.html")), "G-15 index.html 版本已 bump（model_center.css / features/index.js）");
+    check(/features\/index\.js\?v=20261221j/.test(read("hosts/desktop/index.html")) && /model_center\.css\?v=20261221c/.test(read("hosts/desktop/index.html")), "G-15 index.html 版本已 bump（model_center.css / features/index.js）");
     const dict = read("hosts/desktop/i18n_dict.js");
     ["mcAgentShareTitle", "mcAgentShareSub", "mcAgentShareNotRunning", "mcAgentShareNoKey", "mcAgentShareAlias", "mcAgentProtoAnthropic", "mcAgentProtoOpenAI", "mcGwAgentCopy", "mcGwAgentCopied", "mcGwAgentCopiedShort", "mcGwAgentCopyFail", "mcAgentShareNote"].forEach((k) => {
       const n = (dict.match(new RegExp("\\b" + k + ":", "g")) || []).length;

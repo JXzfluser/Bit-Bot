@@ -628,6 +628,8 @@ async function run() {
   ok("T-10b 默认选中 default 组，三卡含成员数 / 策略 / 当前回退说明", activeTab(s1.body) === "routing" &&
     s1.body.querySelector('.mc-group[data-profile="default"]').classList.contains("is-on") &&
     s1.body.querySelector(".mc-sec-sub").textContent === "mcCurrentFallback");
+  ok("T-10b2 路由组卡头部把名称与成员数收在同一行，减少大卡留白", Boolean(s1.body.querySelector(".mc-group .mc-group-head .mc-group-name")) &&
+    Boolean(s1.body.querySelector(".mc-group .mc-group-head .mc-group-count")));
   s1.body.querySelector('.mc-group[data-profile="cheap"]').click();
   await flush();
   ok("T-10c 点 cheap 组 → 选中态切过去", s1.body.querySelector('.mc-group[data-profile="cheap"]').classList.contains("is-on") &&
@@ -679,6 +681,8 @@ async function run() {
     Boolean(s1.body.querySelector(".mc-gw-key-sec .mc-gw-addkey")) &&
     Boolean(s1.body.querySelector(".mc-gw-acct-sec .mc-gw-acct-list")) &&
     s1.body.querySelectorAll(".mc-gw-acct").length === 2);
+  ok("T-11b2 网关两个分区收进 .mc-gw-grid 两栏布局，不再上下拉长", Boolean(s1.body.querySelector(".mc-gw-grid .mc-gw-key-sec")) &&
+    Boolean(s1.body.querySelector(".mc-gw-grid .mc-gw-acct-sec")));
   ok("T-11c 账号会话：cooldown 行挂「重试」、ready 行无按钮", Boolean(s1.body.querySelector('.mc-gw-acct[data-state="cooldown"] .mc-btn')) &&
     !s1.body.querySelector('.mc-gw-acct[data-state="ready"] .mc-btn'));
   s1.body.querySelector(".mc-gw-addkey").click();
@@ -713,6 +717,8 @@ async function run() {
   ok("T-12b 账号行列表 2 行，未登录行有「登录」按钮", s1.body.querySelectorAll(".mc-acct-row").length === 2 &&
     Boolean(s1.body.querySelector('.mc-acct-row[data-signed="off"] .mc-acct-login')) &&
     !s1.body.querySelector('.mc-acct-row[data-signed="on"] .mc-acct-login'));
+  ok("T-12b2 账号列表改用 .mc-acct-list 网格，标题不占网格单元", Boolean(s1.body.querySelector(".mc-account-body .mc-acct-list-title")) &&
+    s1.body.querySelectorAll(".mc-acct-list .mc-acct-row").length === 2);
   const wbCard = s1.body.querySelector(".mc-card.mc-wb-usage");
   ok("T-12d 用量页 WorkBuddy 额度卡：已登录 + 账号尾号 + 3 个模型（带积分倍率）+ 本地额度说明", Boolean(wbCard) &&
     s1.calls.includes("llmGateway:workbuddyAccount") &&
