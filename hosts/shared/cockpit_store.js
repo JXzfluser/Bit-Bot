@@ -532,7 +532,7 @@ function applyAction(c, action) {
 /** 默认起步舱：五个视图 + 按场景配好的 10 张卡 + 两条示例航道；不含伪造的行情/余额数字。 */
 function defaultSeed() {
   const views = [
-    { id: "all", name: "总览", icon: "layout-grid", order: ["w-track", "w-decide", "w-watchlist", "w-ops", "w-stock-track", "w-learn", "w-sources"] },
+    { id: "all", name: "总览", icon: "layout-grid", order: ["w-track", "w-decide", "w-watchlist", "w-ops", "w-aihot", "w-stock-track", "w-learn", "w-sources"] },
     { id: "invest", name: "投资", icon: "trend-up", order: ["w-watchlist", "w-stock-track", "w-sources", "w-learn"] },
     { id: "content", name: "内容", icon: "file-text", order: ["w-ops", "w-decide", "w-metric", "w-aihot", "w-learn", "w-sources"] },
     { id: "track", name: "追踪", icon: "target", order: ["w-track", "w-decide", "w-timeline", "w-sources"] },
@@ -544,8 +544,9 @@ function defaultSeed() {
     { id: "w-track", type: "track", span: 8, views: ["all", "track", "learn"], trackId: "track-ai-embodied", source: { kind: "manual" }, items: [] },
     { id: "w-metric", type: "metric", span: 4, views: ["content"], source: { kind: "studio" }, tiles: [] },
     { id: "w-ops", type: "ops-funnel", span: 4, views: ["all", "content"], source: { kind: "studio" }, tiles: [], items: [] },
-    /* 第 260 轮：内容视图加「AI 热点」卡（热点事件热榜，只读 hot 源；热度口径对齐 AIHOT，见 hot_events.js）。 */
-    { id: "w-aihot", type: "heat", span: 4, views: ["content"], source: { kind: "hot" }, items: [] },
+    /* 第 260 轮：内容视图加「AI 热点」卡（热点事件热榜，只读 hot 源；热度口径对齐 AIHOT，见 hot_events.js）。
+       第 288 轮：用户反馈默认工作台落在「总览」却看不到 AI 热点，改为总览 + 内容都出（总览里排在运营漏斗之后）。 */
+    { id: "w-aihot", type: "heat", span: 4, views: ["all", "content"], source: { kind: "hot" }, items: [] },
     { id: "w-watchlist", type: "watchlist", span: 4, views: ["all", "invest"], source: { kind: "manual" }, items: [] },
     { id: "w-stock-track", type: "track", span: 4, views: ["all", "invest"], trackId: "track-stock", source: { kind: "manual" }, items: [] },
     { id: "w-learn", type: "learn", span: 8, views: ["all", "invest", "content", "learn"], source: { kind: "manual" }, items: [] },
@@ -626,11 +627,38 @@ function isSceneSeed251(c) {
   return true;
 }
 
-/** 读取给界面用的驾驶舱：缺文件/空舱 → seed；旧版默认种子 / 第 251 轮场景种子 → 新 seed（仅当完全未自定义）。 */
+/** 第 288 轮：第 260 轮默认种子（10 卡，w-aihot 只在内容视图）的指纹：完全没动过的舱升级到「总览也出 AI 热点」的新种子。 */
+const SCENE_SEED_260 = {
+  viewOrders: {
+    all: "w-track,w-decide,w-watchlist,w-ops,w-stock-track,w-learn,w-sources",
+    invest: "w-watchlist,w-stock-track,w-sources,w-learn",
+    content: "w-ops,w-decide,w-metric,w-aihot,w-learn,w-sources",
+    track: "w-track,w-decide,w-timeline,w-sources",
+    learn: "w-learn,w-track,w-sources",
+  },
+  widgetIds: "w-decide,w-track,w-metric,w-ops,w-aihot,w-watchlist,w-stock-track,w-learn,w-sources,w-timeline",
+};
+
+/** 第 288 轮：识别「第 260 轮默认种子」（10 卡、总览无 w-aihot、视图顺序/卡片顺序/航道全一致才算未自定义）。 */
+function isSceneSeed260(c) {
+  if (!c || typeof c !== "object") return false;
+  const views = Array.isArray(c.views) ? c.views : [];
+  const widgets = Array.isArray(c.widgets) ? c.widgets : [];
+  const tracks = Array.isArray(c.tracks) ? c.tracks : [];
+  if (views.map((v) => v.id).join(",") !== "all,invest,content,track,learn") return false;
+  for (const v of views) {
+    if (!Array.isArray(v.order) || v.order.join(",") !== (SCENE_SEED_260.viewOrders[v.id] || "")) return false;
+  }
+  if (widgets.map((w) => w.id).join(",") !== SCENE_SEED_260.widgetIds) return false;
+  if (tracks.map((t) => t.id).join(",") !== "track-ai-embodied,track-stock") return false;
+  return true;
+}
+
+/** 读取给界面用的驾驶舱：缺文件/空舱 → seed；旧版默认种子 / 第 251 轮 / 第 260 轮场景种子 → 新 seed（仅当完全未自定义）。 */
 function loadOrSeed(dataRoot) {
   const c = loadCockpit(dataRoot);
   const empty = !c.views.length && !c.widgets.length;
-  const upgraded = !empty && (isLegacySeed(c) || isSceneSeed251(c));
+  const upgraded = !empty && (isLegacySeed(c) || isSceneSeed251(c) || isSceneSeed260(c));
   if (empty || upgraded) return { cockpit: defaultSeed(), seeded: empty, upgraded };
   return { cockpit: c, seeded: false, upgraded: false };
 }
@@ -655,6 +683,7 @@ module.exports = {
   loadOrSeed,
   isLegacySeed,
   isSceneSeed251,
+  isSceneSeed260,
   saveCockpit,
   upsertWidget,
   removeWidget,

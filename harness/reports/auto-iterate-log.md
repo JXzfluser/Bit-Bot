@@ -10486,3 +10486,29 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 - **CDP / 真机证据**（`/tmp/verify_real287.mjs`：安装版 + 真实用户数据根）：工作台「内容」→ 热榜 4 行 `.cp-heat-main.is-click` 依次为「Anthropic限制Claude用于LLM预训练研究…」「OpenAI通报EIM1内部模型越界使用事件…」「OpenAI 发布 BSD 猜想秩的证明预印本…」「腾讯混元 Hy4.1 flash 开放公测申请…」；点第一行 → 右侧抽屉 `is-open`，标题「热点详情」，正文「Anthropic限制Claude用于LLM预训练研究 / 榜单第 1 位 / 热度 34.1 / 4 个来源 · 新进榜 / 参与来源：X：Arthur Mensch（Mistral CEO）(@arthurmensch)、IT之家·人工智能、TechCrunch：AI（RSS）、The Decoder：AI News（RSS）/ 最近更新 14:44」，按钮「打开原文」「加入选题池」；截图 `artifacts/workbench-walk/287-hot-detail.png`（gitignore）。安装版 asar 12-21 20:14 含 `cp-heat-main`×5 / `renderHotDetailDrawer`×2 / `wbHotDetailOpen`×4 / `20261221b`；旧包移 `~/.Trash/Bit Bot.app.old-286-201455`，已 `ditto` 覆盖并重启（pid 63247）。
 - **交付/使用路径**：工作台 → 「内容」→ AI 热点卡 → 点任意一条热榜 → 右侧「热点详情」→「打开原文」看原文（系统浏览器）/「加入选题池」收进选题池。
 - **遗留**：`ui_ref_shell.css` 41 条历史裸色；`#log .bb-md` 旧规则；AH-05 `runtime_server.js` 拆模块；公众号白名单 `120.79.221.113` 待用户侧添加；未 push。
+
+---
+
+### 第 288 轮：默认工作台「总览」也出 AI 热点卡（不再只藏在内容视图）
+
+**三行结论**：上一轮（287）为热榜条目补了点击开「热点详情」抽屉；当前最大阻塞是——用户打开工作台默认落在「总览」，但 AI 热点卡只在「内容」视图（种子 `w-aihot` 的 `views: ["content"]`，用户布局同样只挂 content），首屏看不到；本轮目标：默认种子 `w-aihot` 改为 `all + content`（总览排在运营漏斗后），补第 260 轮种子升级指纹，给用户真实布局补 `all`，重打包安装版并 CDP 复核总览首屏可见可点。
+
+**需求评审**（用户价值 / 证据强度 / 实现成本 / 风险 / 可验证性）：
+1. **AI 热点卡进默认「总览」+ 旧 260 种子无损升级**（选定）：用户价值最高（用户直接抱怨默认工作台首屏看不到 AI 热点）；证据强（`defaultSeed().views[0]` 是 `all` 总览，`w-aihot.views` 写死 `["content"]`；用户真实卡 `w-heat-mxx8h568` 也只挂 content）；成本低（种子一处 `views` + 一处 order；加 `isSceneSeed260` 指纹复用 `isSceneSeed251` 同款写法；用户布局脚本补 `all`）；风险低（只动默认种子与「完全没自定义」的旧种子舱；自定义舱不覆盖；卡片在总览按 hot 源真实读数渲染、无数据仍是诚实空态）；可验证（`prove_hot_events` H-10 断言 + 4 条 260 升级用例；真数据根安装版 CDP 总览 8 卡含 AI 热点且点行开详情）。
+2. 只在用户布局手动补 `all` 不改默认种子（不做）：新用户首屏仍看不到，问题根子在默认种子。
+3. 直接把 AI 热点卡挪到总览最顶部（不做）：总览顶部是航道/拍板等主动作，插在运营漏斗之后保持既有信息顺序。
+
+**验收标准**：`defaultSeed()` 的 `w-aihot.views` 为 `["all","content"]`，`all` order 含 `w-aihot` 且排在 `w-ops` 之后（总览 8 卡，内容视图顺序不变）；`isSceneSeed260` 识别旧 260 默认种子并升级带出总览 AI 热点，改动过的旧舱不被覆盖；用户真实 `cockpit.json` 的 `w-heat-mxx8h568` 挂 `all` 且总览 `order` 在 `w-ops` 后插入；安装版真数据根打开工作台默认总览即见 AI 热点卡（摘要 + 4 条），点条目仍出「热点详情」。
+
+- **改哪屏**：桌面端工作台「总览」视图（默认起始视图）新增 AI 热点卡；内容视图不变。
+- **UX 决策**：总览里放在运营漏斗（w-ops）之后、自选航道（w-stock-track）之前，与内容视图「先生产指标，再 AI 热点」的叙事一致；卡片宽度沿用种子的 span 4；无数据仍是「还没有热点事件；接入热点源后，这里会按热度列出」诚实空态，不放占位假数据。
+- **改动**：
+  - `hosts/shared/cockpit_store.js`：`defaultSeed` 的 `all.order` 在 `w-ops` 后插入 `w-aihot`；`w-aihot.views` `["content"] → ["all","content"]`；新增 `SCENE_SEED_260` + `isSceneSeed260`（10 卡、总览无 w-aihot 的原始视图顺序）并纳入 `loadOrSeed` 升级条件；导出 `isSceneSeed260`。
+  - `scripts/prove_cockpit.js`：C-17 改断言 `views.join() === "all,content"`；C-20 总览卡数 7→8（两处）。
+  - `scripts/prove_hot_events.js`：H-10 `w-aihot` 断言改 `all,content`；「不挤进总览」改为断言总览顺序 `w-track,w-decide,w-watchlist,w-ops,w-aihot,w-stock-track,w-learn,w-sources`；251 种子构造重置 `all` order；新增 4 条：识别 260 种子且不误判新种子、260 未自定义舱升级把 AI 热点带进总览、改过顺序的 260 舱不认默认、自定义 260 舱不被升级覆盖。
+  - `docs/product/aihot-fusion.md`：新增 §2.11；验证表 `prove_hot_events` 69→73；切片表加 288 行。
+  - **用户数据（本机，非仓库）**：退出安装版 → 备份 `cockpit.json`（`cockpit.json.bak-288-*`）→ `w-heat-mxx8h568.views` 补 `"all"` 置前（`["all","content"]`），总览 `order` 变为 `w-track,w-decide,w-watchlist,w-ops,w-heat-mxx8h568,w-stock-track,w-learn,w-sources`；其余卡与其他视图未动。
+- **门禁**：`prove_cockpit` 164/0、`prove_hot_events` 73/0、`prove_hot_collect` 76/0、`prove_hot_digest` 41/0；`gate --all` 101/101（56.7s）。本轮未改 CSS/前端模块，未跑 verify_ui。
+- **CDP / 真机证据**（`/tmp/verify_real288.mjs`：安装版 + 真实用户数据根）：打开工作台默认「总览」共 8 卡：AI 热点追踪、待我拍板、自选行情、运营漏斗、**AI 热点**（`w-heat-mxx8h568`，摘要「近 48 小时成形 4 件事…」+ 4 条热榜）、A股短线复盘、经验笔记、数据源健康（含「AI 热点就绪」）；点总览里第一条热榜 → 右侧「热点详情」抽屉 `is-open`，按钮「打开原文」「加入选题池」；截图 `artifacts/workbench-walk/288-all-view-aihot.png`（gitignore）。安装版 asar 12-21 20:23 含 `isSceneSeed260`×3；旧包移 `~/.Trash/Bit Bot.app.old-287-202415`，已 `ditto` 覆盖并重启。
+- **交付/使用路径**：打开 BitBot → 工作台默认「总览」首屏第 5 张卡就是 AI 热点；「内容」视图里也仍有同一张卡（同一份数据）。
+- **遗留**：`ui_ref_shell.css` 41 条历史裸色；`#log .bb-md` 旧规则；AH-05 `runtime_server.js` 拆模块；公众号白名单 `120.79.221.113` 待用户侧添加；未 push。

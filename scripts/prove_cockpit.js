@@ -275,7 +275,7 @@ check(cockpit.WIDGET_SOURCE_KINDS.includes("studio") && cockpit.WIDGET_SOURCE_KI
 check(IPC_JS.includes("collectAll") && METH_JS.includes("collectAll"), "C-17 桌面 IPC 与运行时 read 都带数据源快照（同一 collectAll）");
 check(/return \{ ok: true, cockpit: c, seeded, upgraded, sources \};/.test(IPC_JS) && /return \{ ok: true, cockpit: c, seeded, upgraded, sources \};/.test(METH_JS), "C-17 两处 read 都回传 sources 字段（并回 upgraded）");
 check(seedW("w-ops").source.kind === "studio" && seedW("w-sources").source.kind === "registry", "C-17 种子运营漏斗接 studio、数据源卡接 registry");
-check(seedW("w-aihot").type === "heat" && seedW("w-aihot").source.kind === "hot" && seedW("w-aihot").views.join() === "content", "C-17 第 260 轮：内容视图 AI 热点卡（heat / hot 源）");
+check(seedW("w-aihot").type === "heat" && seedW("w-aihot").source.kind === "hot" && seedW("w-aihot").views.join() === "all,content", "C-17 第 288 轮：AI 热点卡在总览 + 内容都出（heat / hot 源）");
 check(cockpit.WIDGET_SOURCE_KINDS.includes("hot") && cockpitSources.listSources().includes("hot"), "C-17 第 260 轮：卡片源与采集注册表都声明 hot");
 
 /* C-18 客户端源卡契约（第 218 轮）：studio 只读 / 源脚注 + 详情抽屉 / 失败如实 / 航道状态胶囊 / 段控视图图标 */
@@ -300,10 +300,10 @@ let ord = cockpit.defaultSeed();
 ord = cockpit.applyAction(ord, { op: "setViewOrder", viewId: "all", order: ["w-learn", "w-track"] });
 check(ord.ok, "C-20 applyAction setViewOrder 成功");
 const ordAll = cockpit.widgetsForView(ord.cockpit, "all").map((w) => w.id);
-check(ordAll[0] === "w-learn" && ordAll[1] === "w-track" && ordAll.length === 7, "C-20 拖拽顺序生效，漏掉的卡片追加在后", ordAll.join(","));
+check(ordAll[0] === "w-learn" && ordAll[1] === "w-track" && ordAll.length === 8, "C-20 拖拽顺序生效，漏掉的卡片追加在后", ordAll.join(","));
 const ordBad = cockpit.setViewOrder(cockpit.defaultSeed(), "all", ["w-nope", "w-learn", "w-learn"]);
 const ordBadIds = cockpit.widgetsForView(ordBad, "all").map((w) => w.id);
-check(ordBadIds[0] === "w-learn" && ordBadIds.length === 7 && new Set(ordBadIds).size === 7, "C-20 未知/重复 id 被忽略", ordBadIds.join(","));
+check(ordBadIds[0] === "w-learn" && ordBadIds.length === 8 && new Set(ordBadIds).size === 8, "C-20 未知/重复 id 被忽略", ordBadIds.join(","));
 check(JSON.stringify(cockpit.widgetsForView(cockpit.defaultSeed(), "invest").map((w) => w.id)) === JSON.stringify(cockpit.defaultSeed().views[1].order), "C-20 默认投资视图按场景顺序");
 const ordUnknownView = cockpit.setViewOrder(cockpit.defaultSeed(), "nope", ["w-learn"]);
 check(JSON.stringify(ordUnknownView) === JSON.stringify(cockpit.defaultSeed()), "C-20 未知视图排序不改数据");

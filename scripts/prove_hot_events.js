@@ -188,11 +188,11 @@ check(store.WIDGET_SOURCE_KINDS.includes("hot"), "H-10 卡片源白名单含 hot
 const seed = store.defaultSeed();
 check(seed.widgets.length === 10, "H-10 默认种子 10 张卡", seed.widgets.length);
 const aihot = seed.widgets.find((w) => w.id === "w-aihot");
-check(aihot && aihot.type === "heat" && aihot.source.kind === "hot" && aihot.views.join() === "content" && aihot.span === 4, "H-10 内容视图有 w-aihot：heat 卡 / hot 源 / 只进内容视图 / 宽 4");
+check(aihot && aihot.type === "heat" && aihot.source.kind === "hot" && aihot.views.join() === "all,content" && aihot.span === 4, "H-10 第 288 轮：w-aihot 进总览 + 内容（heat 卡 / hot 源 / 宽 4）");
 const contentView = seed.views.find((v) => v.id === "content");
 check(contentView.order.join(",") === "w-ops,w-decide,w-metric,w-aihot,w-learn,w-sources", "H-10 内容视图卡片顺序：先生产指标，再 AI 热点", contentView.order.join(","));
 check(contentView.order.join() === store.widgetsForView(seed, "content").map((w) => w.id).join(), "H-10 内容视图 order 与可见卡一致");
-check(!store.widgetsForView(seed, "all").some((w) => w.id === "w-aihot"), "H-10 AI 热点卡不挤进总览（只在内容视图）");
+check(store.widgetsForView(seed, "all").map((w) => w.id).join(",") === "w-track,w-decide,w-watchlist,w-ops,w-aihot,w-stock-track,w-learn,w-sources", "H-10 第 288 轮：默认总览也出 AI 热点卡（排在运营漏斗 w-ops 之后）", store.widgetsForView(seed, "all").map((w) => w.id).join(","));
 const hotTpl = store.applyTemplate(store.defaultSeed(), "hot");
 const tplHeat = hotTpl.cockpit.widgets.find((w) => w.views.includes(hotTpl.viewId) && w.type === "heat");
 check(tplHeat && tplHeat.source.kind === "hot", "H-10 热点追踪整舱模板的 heat 卡接 hot 源", tplHeat && JSON.stringify(tplHeat.source));
@@ -202,6 +202,7 @@ check(wchatTpl.cockpit.widgets.filter((w) => w.views.includes(wchatTpl.viewId)).
 const seed251 = JSON.parse(JSON.stringify(store.defaultSeed()));
 seed251.widgets = seed251.widgets.filter((w) => w.id !== "w-aihot");
 seed251.views.find((v) => v.id === "content").order = ["w-ops", "w-decide", "w-metric", "w-learn", "w-sources"];
+seed251.views.find((v) => v.id === "all").order = ["w-track", "w-decide", "w-watchlist", "w-ops", "w-stock-track", "w-learn", "w-sources"];
 check(store.isSceneSeed251(seed251) === true && store.isSceneSeed251(store.defaultSeed()) === false, "H-10 能识别第 251 轮场景种子，不误判新种子");
 const upRoot = path.join(tmp, "up251");
 fs.mkdirSync(path.join(upRoot, "desktop"), { recursive: true });
@@ -216,6 +217,24 @@ fs.mkdirSync(path.join(keepRoot, "desktop"), { recursive: true });
 fs.writeFileSync(path.join(keepRoot, "desktop", "cockpit.json"), JSON.stringify(seed251Edited));
 const kept = store.loadOrSeed(keepRoot);
 check(kept.upgraded === false && kept.cockpit.widgets.length === 9, "H-10 用户自定义舱保持原样");
+/* 第 288 轮：第 260 轮默认种子（10 卡，w-aihot 只在内容）→ 未自定义的舱升级到「总览也出 AI 热点」；改过的舱不覆盖 */
+const seed260 = JSON.parse(JSON.stringify(store.defaultSeed()));
+seed260.views.find((v) => v.id === "all").order = ["w-track", "w-decide", "w-watchlist", "w-ops", "w-stock-track", "w-learn", "w-sources"];
+seed260.widgets.find((w) => w.id === "w-aihot").views = ["content"];
+check(store.isSceneSeed260(seed260) === true && store.isSceneSeed260(store.defaultSeed()) === false, "H-10 第 288 轮：能识别第 260 轮默认种子，不误判新种子");
+const up260Root = path.join(tmp, "up260");
+fs.mkdirSync(path.join(up260Root, "desktop"), { recursive: true });
+fs.writeFileSync(path.join(up260Root, "desktop", "cockpit.json"), JSON.stringify(seed260));
+const up260 = store.loadOrSeed(up260Root);
+check(up260.upgraded === true && store.widgetsForView(up260.cockpit, "all").some((w) => w.id === "w-aihot") && up260.cockpit.widgets.find((w) => w.id === "w-aihot").views.join() === "all,content", "H-10 第 288 轮：260 场景种子升级并把 AI 热点卡带进总览");
+const seed260Edited = JSON.parse(JSON.stringify(seed260));
+seed260Edited.views.find((v) => v.id === "all").order = ["w-learn", "w-track", "w-decide", "w-watchlist", "w-ops", "w-stock-track", "w-sources"];
+check(store.isSceneSeed260(seed260Edited) === false, "H-10 第 288 轮：改过顺序的 260 舱不认作默认种子");
+const keep260Root = path.join(tmp, "keep260");
+fs.mkdirSync(path.join(keep260Root, "desktop"), { recursive: true });
+fs.writeFileSync(path.join(keep260Root, "desktop", "cockpit.json"), JSON.stringify(seed260Edited));
+const kept260 = store.loadOrSeed(keep260Root);
+check(kept260.upgraded === false && !kept260.cockpit.widgets.find((w) => w.id === "w-aihot").views.includes("all"), "H-10 第 288 轮：用户自定义舱不被 260 升级覆盖");
 
 /* H-11 客户端契约 + 三语 */
 const COCKPIT_JS = fs.readFileSync(path.join(ROOT, "hosts", "desktop", "features", "cockpit.js"), "utf8");

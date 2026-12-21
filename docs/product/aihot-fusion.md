@@ -167,13 +167,25 @@ AIHOT 是一套需要 Node 24 + Fastify + PostgreSQL + pg-boss + Docker Compose 
 | `i18n_dict.js` | 三语 6 键：`wbHotDetailTitle / wbHotDetailRank / wbHotDetailSources / wbHotDetailTime / wbHotDetailOpen / wbHotDetailGone`；`index.html` `cockpit.css?v=20261231a`、`features/index.js?v=20261221b`（同步 10 个门禁版本串） |
 | 门禁 | `prove_hot_collect` 新增 HC-14 共 7 条（抽屉接线、整行按钮 + 不嵌套、links.open 仅在有 url 时、来源清单/i18n、三语 6 键、en 无中文、token-only 样式）；`prove_hot_collect` 76/0 |
 
+
+### 2.11 默认工作台「总览」也出 AI 热点卡（第 288 轮）
+
+背景：用户反馈「默认工作台落在总览，为什么总览看不到 AI 热点，要切到内容才看到」。根因：第 260 轮把种子卡 `w-aihot` 的 `views` 写死成 `["content"]`，默认起始视图是 `all`（总览），所以新用户首屏看不到；用户自定义布局的那张卡同样只在内容视图。
+
+| 模块 / 入口 | 做什么 |
+| --- | --- |
+| `hosts/shared/cockpit_store.js` `defaultSeed` | `w-aihot` 的 `views` 改为 `["all", "content"]`；总览 `all` 的 `order` 在 `w-ops`（运营漏斗）之后插入 `w-aihot`：`w-track,w-decide,w-watchlist,w-ops,w-aihot,w-stock-track,w-learn,w-sources` |
+| `cockpit_store.js` `isSceneSeed260` + `loadOrSeed` | 新增第 260 轮默认种子指纹（10 卡、总览无 w-aihot 的原始顺序）；只有完全没自定义过的旧 260 种子舱自动升级到新种子（总览带出 AI 热点）；自定义过的舱保持原样不覆盖 |
+| 用户自定义布局（本机） | 退出安装版 → 备份 `cockpit.json`（`cockpit.json.bak-288-*`）→ 该用户卡 `w-heat-mxx8h568` 的 `views` 补 `all`（`["all","content"]`），总览 `order` 在 `w-ops` 后插入该卡；其他卡一张没动 |
+| 门禁 | `prove_cockpit` C-17/C-20 与 `prove_hot_events` H-10 断言同步（总览 8 卡 / 内容视图不变），H-10 新增 4 条 260 种子升级用例；`prove_hot_events` 73/0、`prove_cockpit` 164/0 |
+
 ---
 
 ## 3. 验证
 
 | 检查 | 结果 |
 | --- | --- |
-| `node scripts/prove_hot_events.js`（第 260 轮门禁） | PASS=69 FAIL=0（H-01～H-12：归一化 / 公式 / 去重 / 门槛 / 展示热度 / 趋势三态 / 徽章三态 / 排序并列 / 四态数据源 / 种子与升级 / 客户端与三语契约 / 纯模块） |
+| `node scripts/prove_hot_events.js`（第 260 轮门禁） | PASS=73 FAIL=0（H-01～H-12：归一化 / 公式 / 去重 / 门槛 / 展示热度 / 趋势三态 / 徽章三态 / 排序并列 / 四态数据源 / 种子与升级 / 客户端与三语契约 / 纯模块） |
 | `node scripts/prove_hot_collect.js`（第 261 轮新门禁，已登记 `gate.js`） | PASS=76 FAIL=0（HC-01～HC-14：归一化键 / 读源 / 增删幂等 / 五种载荷解析 / 确定性归并 / 合并窗口 / 主流程写盘并与 hot 源对上 / 部分失败与全部失败不覆盖 / 干跑幂等坏文件重建 / 预聚簇 / 本地 HTTP + CLI 端到端 / 接线与三语契约 / 预聚簇热点条目 JSON（AIHOT 形状）展开 + gzip 响应 CLI 端到端 / 热榜条目点击开「热点详情」抽屉接线 + 三语 6 键 + token-only 样式） |
 | `node scripts/prove_hot_topics.js`（第 262 轮新门禁，已登记 `gate.js`） | PASS=15 FAIL=0（HT-01～HT-04：planNext hot 候选字段齐全且 kind 留空、单来源不进候选、persist 写回带 heat/hot 快照且幂等不立稿、addHotTopic 命中/重复/未知/缺参/未成形五态、IPC/CLI/卡片接线与三语契约） |
 | `node scripts/prove_hot_digest.js`（第 263 轮新门禁，已登记 `gate.js`） | PASS=41 FAIL=0（HD-01～HD-05：digestHot 空/坏输入与事实计数、不改入参、不读时钟、不联网；collectHot 快照带 digest 与 entries 对账、坏 JSON 不出摘要；客户端契约 + 空态 return 先于摘要 + CSS 只用 token + 三语 7 键；抽 hotDigest 真跑：没摘要/count 0/缺 lead → null，有数据折句只列非零趋势） |
@@ -195,6 +207,7 @@ AIHOT 是一套需要 Node 24 + Fastify + PostgreSQL + pg-boss + Docker Compose 
 | 285（已做：加回入口） | 自定义布局下把 AI 热点卡加回来（加卡片抽屉独立模板绑 hot 源） | `cockpit.js` TEMPLATES / `addTemplate` / 标题派生 + 三语 `wbTplAihot` | 见 §2.8；`prove_cockpit` 164/0 |
 | 286（已做：接源适配） | AI 热点卡真有数据：采集层支持预聚簇热点条目 JSON + gzip 响应，用户数据根接入 AIHOT hot-topics | `feed_ingest.js` httpGetText gzip；`hot_collect.js` itemsFromJson 预聚簇；`prove_hot_collect` HC-13 | 见 §2.9；`prove_hot_collect` 69/0；用户本机 collect 实测 10 事件 / 4 入榜 |
 | 287（已做：点击详情） | 热榜条目点开「热点详情」抽屉：排名/热度/趋势/参与来源清单/更新时间 + 打开原文 + 加入选题池 | `cockpit.js` `renderHeat` 整行按钮 + `renderHotDetailDrawer` + 三语 6 键 + `.cp-heat-main` 等 token 样式 | 见 §2.10；`prove_hot_collect` HC-14（76/0） |
+| 288（已做：默认总览可见） | 默认工作台首屏「总览」就能看到 AI 热点卡（不再只藏在内容视图） | `cockpit_store.js` `defaultSeed` w-aihot views `all,content` + all order 插在 w-ops 后；`isSceneSeed260` 升级指纹；用户布局补 all | 见 §2.11；`prove_hot_events` 73/0、`prove_cockpit` 164/0 |
 | 264（候选） | 摘要再往前一步：① 摘要句带「已在选题池 k 条 / 未入池 n 条」计数（读 `wechat-mp/topics.json`，仍不调模型）；② 摘要块上一个「把未入池的最热几条加入选题池」 | 待评审 | 待定 |
 
 ---
