@@ -1,4 +1,6 @@
 # BitBot 自主迭代 Backlog
+AIHOT286：更新：2026-12-21（第 286 轮：AI 热点源接上首版 —— 采集层支持预聚簇热点条目 JSON（`{items:[{title,sourceNames,latestAt,links}]}` 展开去重参与者，event=storyPublicId、url=links.original）与 gzip 响应（`httpGetText` 发 `Accept-Encoding: gzip` + `gunzipSync`）；用户本机数据根配 `AIHOT 热榜` 源 `https://aihot.news/api/v1/hot-topics` 并 collect 得 10 事件 / 4 入榜；`prove_hot_collect` 增 HC-13 共 5 条（69/0）、`gate --all` 全绿、重打包安装版并 CDP 验卡片出 4 条+点抓取「已抓到 10 个事件，4 个成形」；不放宽 rankHot 门槛、仓库不内置第三方源；未 push）
+
 
 更新：2026-12-21（第 285 轮：AI 热点卡加回入口 —— 用户自定义驾驶舱布局不触发种子升级、且加卡片抽屉 heat 模板只绑 manual 源导致无入口；`cockpit.js` TEMPLATES 增 `{type:"heat",key:"wbTplAihot",source:"hot"}`、抽屉传整条模板、`addTemplate` 认 `def.source` 落 registry/hot/manual、hot 源 heat 卡标题走 `wbTplAihot`；三语 +1 键、features/index.js 版本串 20261221a（同步 9 个门禁）；prove_cockpit 164/0、gate --all 101/101、verify_ui 4/4（AH-05 既有红）；只追加当前视图卡、不动用户其他卡、不默认绑定 aihot.news；未 push）
 旧：2026-12-20（第 274 轮：e2e shell_v2 测试可信度债修复 —— `openSettingsFromRail` 三级入口优先（`#sidebar-settings-btn` → `#v16-rail-settings` → 旧 rail 兜底且 catch 不超时）；市场段按真实三族页签重写断言：agents 单 Bot 卡 `mkCreate` + TPL_COPY 三语 CJK 严检 + 预填表单自洽，teams 卡 `mkCreateTeam`，runbooks 场景包 `runbookRunBtn`（目录标题/摘要不做严检）；e2e PASS=131 FAIL=0、gate --all 101/101、verify_ui 4/4（AH-05 既有红）；未打包/未 push）

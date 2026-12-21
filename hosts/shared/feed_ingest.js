@@ -22,6 +22,7 @@ const path = require("path");
 const crypto = require("crypto");
 const http = require("http");
 const https = require("https");
+const zlib = require("zlib");
 
 const DEFAULT_LIMIT = { max_items: 12, max_chars: 3000 };
 const FETCH_LIMITS = { timeout_ms: 8000, max_bytes: 2 * 1024 * 1024 };
@@ -119,6 +120,8 @@ function httpGetText(url, opts) {
         headers: {
           "User-Agent": "BitBotFeed/1.0 (+local)",
           Accept: "application/rss+xml, application/atom+xml, application/json, text/xml, */*",
+          /* 第 286 轮：部分源（如 AIHOT 开放接口）只发压缩内容，不声明 Accept-Encoding 会 406。 */
+          "Accept-Encoding": "gzip",
         },
         timeout: Number(o.timeout_ms || FETCH_LIMITS.timeout_ms),
       },
@@ -141,7 +144,14 @@ function httpGetText(url, opts) {
           }
           chunks.push(c);
         });
-        res.on("end", () => resolve({ ok: true, text: Buffer.concat(chunks).toString("utf8"), status: res.statusCode }));
+        res.on("end", () => {
+          let buf = Buffer.concat(chunks);
+          const enc = String(res.headers["content-encoding"] || "").toLowerCase();
+          if (enc.includes("gzip")) {
+            try { buf = zlib.gunzipSync(buf); } catch (_) { return resolve({ ok: false, error: "bad_gzip", status: res.statusCode }); }
+          }
+          resolve({ ok: true, text: buf.toString("utf8"), status: res.statusCode });
+        });
       },
     );
     req.on("timeout", () => { req.destroy(); resolve({ ok: false, error: "timeout" }); });

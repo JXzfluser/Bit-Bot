@@ -212,6 +212,27 @@ function itemsFromJson(j, base) {
     }
     return out.slice(0, MAX_ITEMS_PER_SOURCE);
   }
+  /* 第 286 轮：预聚簇「热点条目」JSON —— {items:[{title, sourceNames:[…], latestAt, links:{original}}]}
+     （如 AIHOT /api/v1/hot-topics 形状）。每条 item 已是「一个事件 + 多来源」，展开成参与者；
+     事件键优先 storyPublicId → id → title；来源名取 sourceNames（去重），kind/tier 沿用源配置。 */
+  const preClustered = (it) => it && typeof it === "object" && Array.isArray(it.sourceNames) && it.sourceNames.length > 0 && String(it.title || "").trim();
+  if (j && typeof j === "object" && !Array.isArray(j) && Array.isArray(j.items) && j.items.some(preClustered)) {
+    const out = [];
+    for (const it of j.items) {
+      if (!preClustered(it)) continue;
+      const names = [...new Set(it.sourceNames.map((x) => String(x || "").trim()).filter(Boolean))];
+      if (!names.length) continue;
+      const evKey = String(it.storyPublicId || it.id || it.title || "").trim();
+      const link = it.links && typeof it.links === "object" ? it.links : {};
+      const url = String(link.original || link.story || link.aihot || it.url || "").trim();
+      const at = it.latestAt != null ? it.latestAt : (it.at != null ? it.at : (it.publishedAt != null ? it.publishedAt : ""));
+      for (const nm of names) {
+        const c = cleanItem({ title: it.title, url, at, event: evKey, source: nm }, base);
+        if (c) out.push(c);
+      }
+    }
+    return out.slice(0, MAX_ITEMS_PER_SOURCE);
+  }
   const list = Array.isArray(j) ? j : (j && Array.isArray(j.items) ? j.items : []);
   const out = [];
   for (const it of list) {

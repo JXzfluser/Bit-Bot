@@ -10431,3 +10431,28 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 - **CDP / 真机证据**（`/tmp/verify_aihot_285.mjs`：安装版 `~/Applications/Bit Bot.app` + 临时 `--user-data-dir` + 拷贝用户 `data/desktop` 副本，只读真实数据、不碰）：工作台切「内容」→ 加卡片抽屉模板名 `股票复盘 / 热点追踪 / 公众号运营 / 学习研究 / 航道进展 / 指标磁贴 / 时间线 / 自选行情 / 热点追踪 / AI 热点 / 运营漏斗 / 待我拍板 / 经验笔记 / 数据源健康 / 外链`；点「AI 热点」行 `+` → DOM 增 `w-heat-mxx7xwxq`（`data-type=heat`，标题「AI 热点」，源脚注「AI 热点」，空态「还没有热点事件；接入热点源后，这里会按热度列出」）；落盘 `cockpit.json` 新卡 `{type:"heat", span:6, views:["content"], source:{kind:"hot"}}`，原有 5 张内容卡（w-ops/w-decide/w-metric/w-learn/w-sources）原样保留、其他视图 6 张卡未动；截图 `artifacts/workbench-walk/285-aihot-added.png`（gitignore）。安装版 asar 12-21 19:53（`wbTplAihot`×5、`20261221a`×2），旧包移 `~/.Trash/Bit Bot.app.old-285-*`，已 `ditto` 覆盖并重启。
 - **交付/使用路径**：用户在安装版工作台 → 切到「内容」视图（或任意视图）→ 编辑布局 → 加卡片 → 「AI 热点」 → 新卡落当前视图，其它卡不动；卡片空态显示「还没有热点事件；接入热点源后，这里会按热度列出」+「抓取热点」按钮；要真有数据需先 `node scripts/hot.js add --name <源名> --url <RSS/JSON> [--kind signal] [--tier T1]` 再点「抓取热点」或 `node scripts/hot.js collect`（不默认绑定 aihot.news）。
 - **遗留**：用户真实数据 `~/Library/Application Support/Bit Bot/data/wechat-mp/hot/` 仍无 `sources.json` / `events.json`（未替用户改数据目录）；`ui_ref_shell.css` 41 条历史裸色；`#log .bb-md` 旧规则；AH-05 `runtime_server.js` 拆模块；公众号白名单 `120.79.221.113` 待用户侧添加；未 push。
+
+---
+
+### 第 286 轮：AI 热点源接上首版——采集层适配预聚簇热点条目 JSON + gzip 响应，用户数据根接入 AIHOT hot-topics
+
+**三行结论**：上一轮（285）把「AI 热点」卡加回自定义布局并交付安装版，但 `data/wechat-mp/hot/` 无源无数据；当前最大阻塞是——归并门槛要求 ≥2 个独立来源，而普通 RSS 只按归一化标题归并、跨媒体几乎不会撞成同一事件，配多少 RSS 都出不了榜，且 AIHOT 开放接口强制要求压缩响应（不带 `Accept-Encoding` 返回 406），现有 `httpGetText` 既不发压缩头也不解 gzip；本轮目标：采集层做两处通用适配（gzip 响应 + 预聚簇 `{items:[{title,sourceNames,latestAt,links}]}` 形状），在用户本机数据根配上 `AIHOT 热榜` 源并 `collect` 出真数据，补 HC-13 门禁、重打包安装版并 CDP 复核卡片有数据。
+
+**需求评审**（用户价值 / 证据强度 / 实现成本 / 风险 / 可验证性）：
+1. **采集层适配 AIHOT hot-topics（预聚簇 JSON + gzip）并给用户接上**（选定）：用户价值最高（用户已答「要」——直接接上能看到数据的 AI 源）；证据强（实测 `https://aihot.news/api/v1/hot-topics` 返回 `{items:[{title,sourceNames:[…],latestAt,links:{original,story,aihot},storyPublicId,…}]}` 自带多源聚簇；不带压缩头 406、带 `--compressed` 或 `Accept-Encoding: gzip` 200；普通 RSS 候选 `qbitai/techcrunch/theverge/arstechnica` 虽 200 但确定性归并下几乎不出 ≥2 源事件；`jiqizhixin` 302 到 data-service、`venturebeat` 429）；成本低（`feed_ingest.js` 加头 + 解 gzip 约 10 行；`hot_collect.js` `itemsFromJson` 认形状、展开 `sourceNames` 约 20 行，不写死 AIHOT）；风险低（gzip 只影响响应解压，普通 items 源按原路径走、不放宽 `rankHot` 门槛、不改默认种子/不内置第三方源）；可验证（HC-13 5 条 + 用户本机真实 collect + 安装版 CDP 点「抓取热点」看到 4 条）。
+2. 放宽归并门槛或以「AI 判断相关度」把普通 RSS 凑进榜（不做）：违背 `docs/product/aihot-fusion.md` 确定性口径，且会引入模型依赖。
+3. 把 AIHOT 源写进默认种子（不做）：条款边界写在文档红线里——个人非商业/公益/组织内部免费、商业需书面授权、IP 每小时 ≤150 次；只在用户本机数据根写一条自配源。
+
+**验收标准**：`httpGetText` 发 `Accept-Encoding: gzip`，遇 `Content-Encoding: gzip` 正常解压（坏流 `bad_gzip`）；`hot_collect.itemsFromJson` 认带 `sourceNames` 的 items 并展开为去重参与者（event=storyPublicId、url=links.original、at=latestAt、kind/tier 继承源配置），普通 `{items:[{title,url}]}` 不误判；用户数据根 `collect` 成功写 `wechat-mp/hot/{sources.json,events.json}` 且有 ≥1 条入榜；`prove_hot_collect` 69/0、`gate --all` 全绿；安装版重打包后 CDP：加卡片「AI 热点」→ 卡片显示摘要与 4 条 → 点「抓取热点」→「已抓到 10 个事件，4 个成形」。
+
+- **改哪屏**：无界面改动（采集层 + 门禁 + 用户数据源）。桌面端「内容」视图 AI 热点卡由此有真数据（截图 `artifacts/workbench-walk/286-aihot-data.png`）。
+- **改动**：
+  - `hosts/shared/feed_ingest.js`：顶部 `const zlib = require("zlib")`；`httpGetText` 请求头加 `"Accept-Encoding": "gzip"`；响应 `end` 时若 `content-encoding` 含 gzip 则 `zlib.gunzipSync`（失败返回 `{ok:false,error:"bad_gzip"}`）。
+  - `hosts/shared/hot_collect.js` `itemsFromJson`：识别 `{items:[{title,sourceNames:[…]}]}` 预聚簇形状（`preClustered` 判定）；每条展开成 `sourceNames` 去重后的参与者（`at=latestAt`、`url=links.original||links.story||links.aihot||it.url`、`event=storyPublicId||id||title`、`kind/tier` 沿用源配置，默认 editorial）；`return out.slice(0, MAX_ITEMS_PER_SOURCE)`。
+  - `scripts/prove_hot_collect.js`：新增 HC-13 共 5 条（预聚簇展开/去重/storyPublicId 事件键、继承源配置与链接/时间、collectHot 成形 1 条热榜且单源留档、普通 items 不误判、本地 HTTP 发 gzip 响应走 CLI `collect` 全链路）；文档头注补 HC-13。
+  - `docs/product/aihot-fusion.md`：新增 §2.9；验证表 `prove_hot_collect` 64→69；切片表加 286 行；许可边界与红线补「仅用户本机自配一条源，仓库不内置」。
+  - **用户数据（本机，非仓库）**：`node scripts/hot.js add --root "$HOME/Library/Application Support/Bit Bot/data" --name "AIHOT 热榜" --url "https://aihot.news/api/v1/hot-topics" --tier T1`（不加 `--kind signal`）→ `collect --root …`：20 参与者 → 10 事件 → 4 入榜（Top1「Anthropic限制Claude用于LLM预训练研究」4 源 heat 34.3；2「OpenAI通报EIM1内部模型越界使用事件」32.6；3「OpenAI 发布 BSD 猜想秩的证明预印本」19.9；4「腾讯混元 Hy4.1 flash 开放公测申请」18.8）。
+- **门禁**：`prove_hot_collect` 69/0、`prove_hot_events` 69/0、`prove_hot_topics` 15/0、`prove_hot_digest` 41/0、`prove_feed_ingest` 15/0、`prove_feishu_feed` 10/0、`prove_wechat_feed` 10/0、`prove_cockpit` 164/0；`gate --all` 101/101（162.0s）；`verify_ui` 本轮无 UI 改动未跑（未刷脏 `2026-12-19-first-run-ui-contract.json`）。
+- **CDP / 真机证据**（`/tmp/verify_aihot_286.mjs`：安装版 + 临时 `--user-data-dir` 拷用户 `data/desktop` 与 `data/wechat-mp/hot` 副本）：工作台「内容」→ 加卡片「AI 热点」→ 新卡 `w-heat-mxx8agpd` 渲染出摘要（「近 48 小时成形 4 件事，最热的是…」）与 4 条热榜；点卡片「抓取热点」→ 走真运行时 + 真 HTTP 抓 gzip 响应 → 卡片提示「已抓到 10 个事件，4 个成形」，`ud/data/wechat-mp/hot/events.json` `updated_at` 刷到 20:05；截图 `artifacts/workbench-walk/286-aihot-data.png`（gitignore）。安装版 asar 12-21 20:01 含 `bad_gzip`/`sourceNames`/`Accept-Encoding`/`wbTplAihot`；旧包移 `~/.Trash/Bit Bot.app.old-285-200456`，已 `ditto` 覆盖并重启。
+- **交付/使用路径**：用户安装版已在跑新代码；工作台 → 「内容」→ 加卡片 → 「AI 热点」即可看到 4 条真数据（卡片按 `events.json` 渲染）；以后点卡片「抓取热点」或 `node scripts/hot.js collect --root "$HOME/Library/Application Support/Bit Bot/data"` 再抓。AIHOT 条款：个人非商业/公益/组织内部免费，对外商业需书面授权；同一 IP 每小时 ≤150 次。
+- **遗留**：用户真实 `cockpit.json` 仍无 AI 热点卡（本轮不替用户改布局，用户加卡片一次即可）；`ui_ref_shell.css` 41 条历史裸色；`#log .bb-md` 旧规则；AH-05 `runtime_server.js` 拆模块；公众号白名单 `120.79.221.113` 待用户侧添加；未 push。

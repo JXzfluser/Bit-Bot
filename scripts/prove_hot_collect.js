@@ -19,6 +19,7 @@
  *   HC-10 JSON 预聚簇 {events:[{participants}]}：保留各自来源与 kind，source 配置名不覆盖参与者自带的。
  *   HC-11 CLI 端到端：本地 HTTP 服务发 RSS → hot.js add/sources/collect/top 全链路（真走 httpGetText）。
  *   HC-12 接线契约：cockpit_methods / ipc/cockpit / preload / runtime_parity BINDINGS / cockpit.js 抓取条 / 三语 7 键。
+ *   HC-13 第 286 轮：预聚簇热点条目 JSON（{items:[{title, sourceNames, latestAt, links.original}]}，AIHOT hot-topics 形状）展开参与者；httpGetText 支持 gzip 响应。
  */
 
 const fs = require("fs");
@@ -245,6 +246,49 @@ try {
   bad("HC-11 CLI 端到端", String((err && err.message) || err));
 } finally {
   srv.close();
+}
+
+/* HC-13 第 286 轮：预聚簇「热点条目」JSON（AIHOT /api/v1/hot-topics 形状）+ gzip 压缩响应 */
+const AIHOT_SHAPE = { schemaVersion: 1, count: 2, items: [
+  { rank: 1, id: "i1", storyPublicId: "st-1", title: "某模型发布", source: { name: "甲媒体" }, links: { aihot: "https://aihot.news/items/i1", original: "https://ex.com/a", story: "https://aihot.news/story/st-1" }, sourceCount: 2, signalCount: 3, participantCount: 3, sourceNames: ["甲媒体", "乙媒体", "甲媒体"], latestAt: new Date(NOW - H).toISOString() },
+  { rank: 2, id: "i2", storyPublicId: "st-2", title: "单源条目", source: { name: "丙媒体" }, links: { original: "https://ex.com/b" }, sourceCount: 1, signalCount: 0, participantCount: 1, sourceNames: ["丙媒体"], latestAt: new Date(NOW - 2 * H).toISOString() },
+] };
+const aihotItems = hc.parseHotPayload(JSON.stringify(AIHOT_SHAPE), { name: "AIHOT 热榜", kind: "editorial", tier: "T1" });
+const aihotEv1 = aihotItems.filter((x) => x.event === "st-1");
+check(aihotItems.length === 3 && aihotEv1.length === 2 && aihotEv1.map((x) => x.source).sort().join(",") === "乙媒体,甲媒体", "HC-13 预聚簇 items 展开参与者：sourceNames 去重、事件键取 storyPublicId", JSON.stringify(aihotItems.map((x) => x.source + ":" + x.event)));
+const aihotEv2 = aihotItems.filter((x) => x.event === "st-2");
+check(aihotItems.every((x) => x.kind === "editorial" && x.tier === "T1") && aihotEv1.every((x) => x.url === "https://ex.com/a") && aihotEv2.length === 1 && aihotEv2[0].url === "https://ex.com/b" && aihotEv1.every((x) => Date.parse(x.at) === NOW - H) && Date.parse(aihotEv2[0].at) === NOW - 2 * H, "HC-13 参与者继承源配置 kind/tier，链接取 links.original、时间取 latestAt", JSON.stringify(aihotItems[0]));
+const r13 = newRoot();
+writeSources(r13, [{ name: "AIHOT 热榜", url: "https://aihot.example.com/api/v1/hot-topics", kind: "editorial", tier: "T1" }]);
+const c13 = await hc.collectHot({ dataRoot: r13, nowMs: NOW, fetchText: async () => ({ ok: true, text: JSON.stringify(AIHOT_SHAPE) }) });
+const ev13 = readEvents(r13);
+const top13 = ev13.events.find((e) => e.title === "某模型发布");
+check(c13.ok && c13.qualified === 1 && ev13.events.length === 2 && top13 && top13.participants.length === 2 && ev13.events.some((e) => e.title === "单源条目"), "HC-13 预聚簇源经 collectHot 直接成形 1 条热榜（≥2 独立来源；单源条目不进榜但留档）", JSON.stringify({ q: c13.qualified, ev: ev13.events.length, p: top13 && top13.participants.length }));
+/* 普通 {items:[{标题…}]} 源不受影响（无 sourceNames 仍按文章条目看） */
+const plain13 = hc.parseHotPayload(JSON.stringify({ items: [{ title: "普通条目", url: "https://ex.com/n", at: new Date(NOW - H).toISOString() }] }), { name: "普通源", kind: "editorial", tier: "" });
+check(plain13.length === 1 && plain13[0].source === "普通源" && plain13[0].event === "", "HC-13 没有 sourceNames 的 items 仍按单条文章解析（不误当预聚簇）", JSON.stringify(plain13));
+/* gzip：本地 HTTP 服务发 Content-Encoding: gzip 的 JSON，走真 httpGetText（CLI collect） */
+const zlib13 = require("zlib");
+const r13b = newRoot();
+const srv13 = http.createServer((req, res) => {
+  if (req.url === "/hot.json") {
+    const body = zlib13.gzipSync(Buffer.from(JSON.stringify(AIHOT_SHAPE)));
+    res.writeHead(200, { "Content-Type": "application/json", "Content-Encoding": "gzip" });
+    res.end(body);
+    return;
+  }
+  res.writeHead(404); res.end("nope");
+});
+await new Promise((resolve) => srv13.listen(0, "127.0.0.1", resolve));
+const port13 = srv13.address().port;
+try {
+  await run(["add", "--name", "本地热榜", "--url", "http://127.0.0.1:" + port13 + "/hot.json", "--root", r13b]);
+  const out13 = JSON.parse(await run(["collect", "--root", r13b, "--json"]));
+  check(out13.ok === true && out13.qualified === 1 && out13.written === true, "HC-13 CLI collect 真走 httpGetText 能解 gzip 响应并成形热榜", JSON.stringify(out13).slice(0, 240));
+} catch (err) {
+  bad("HC-13 gzip CLI 端到端", String((err && err.message) || err));
+} finally {
+  srv13.close();
 }
 
 /* HC-12 接线契约 */

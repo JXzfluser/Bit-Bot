@@ -26,7 +26,7 @@ AIHOT 是一套需要 Node 24 + Fastify + PostgreSQL + pg-boss + Docker Compose 
 | 热度与热榜 | `heat-v1-48h-halflife24h`：48 小时窗口、24 小时半衰期、每独立来源只算一次、入榜需 ≥ 2 个独立来源且 ≥ 1 个编辑来源；趋势对比 6 小时前；徽章 `surge / new / rising` | **照搬口径**，落地为 `hot_events.js` 纯函数 |
 | 日报 / 周报 / 月报 | 每天 08:00 规则编排、不调模型；周月报由日报汇编 | 放 263 轮：先在内容视图出一张摘要卡，不新建编排器 |
 
-**许可边界（写死）**：AIHOT 代码 MIT，条款允许个人非商业 / 公益 / 组织内部免费；面向外部商业产品、代理或再分发须书面授权，且不得使用 AIHOT 名字与 Logo。因此 BitBot 的融合方式只能是「口径参考 + 自实现」，**不默认绑定 `aihot.news` 的任何接口或数据**；如用户日后自行接入其开放 API（`/api/v1/agent`，匿名 GET、每 IP 每小时 150 次），属于用户自担合规的采集适配，产品默认不开启。
+**许可边界（写死）**：AIHOT 代码 MIT，条款允许个人非商业 / 公益 / 组织内部免费；面向外部商业产品、代理或再分发须书面授权，且不得使用 AIHOT 名字与 Logo。因此 BitBot 的融合方式只能是「口径参考 + 自实现」，**不默认绑定 `aihot.news` 的任何接口或数据**；如用户日后自行接入其开放 API（`/api/v1/agent`，匿名 GET、每 IP 每小时 150 次），属于用户自担合规的采集适配，产品默认不开启。（第 286 轮经用户确认，仅在其本机数据根 `data/wechat-mp/hot/sources.json` 自行配置 `https://aihot.news/api/v1/hot-topics`；仓库与默认种子仍不内置任何第三方源。）
 
 ---
 
@@ -139,6 +139,21 @@ AIHOT 是一套需要 Node 24 + Fastify + PostgreSQL + pg-boss + Docker Compose 
 
 使用路径：工作台 → 「内容」（或任意视图）→ 编辑布局 → 加卡片 → 「AI 热点」。有数据仍须用户自配热点源（`node scripts/hot.js add …` 后点「抓取热点」），不默认绑定 `aihot.news`。
 
+
+### 2.9 接入 AI 热点源第一版：AIHOT 预聚簇 JSON + gzip 响应（第 286 轮）
+
+背景：第 285 轮把「AI 热点」卡加回了自定义布局，但卡片需要至少 2 个独立来源才能进榜（`rankHot` 门槛），普通 RSS 源只归一化标题、跨媒体几乎不会撞成同一事件，配一堆 RSS 也出不了榜。AIHOT 开放接口 `https://aihot.news/api/v1/hot-topics`（说明见 `https://aihot.news/api/v1/agent`，机器可读 `https://aihot.news/openapi-v1.json`）返回自带多源聚簇的热点条目 JSON：`{items:[{title, sourceNames:[…], latestAt, links:{original,story,aihot}, storyPublicId, sourceCount, …}]}`，且**必须带 `Accept-Encoding` 压缩头（否则 406）**。故本轮在采集层做两处通用适配，不写死 AIHOT：
+
+| 模块 / 入口 | 做什么 |
+| --- | --- |
+| `hosts/shared/feed_ingest.js` `httpGetText` | 请求头加 `Accept-Encoding: gzip`；响应带 `Content-Encoding: gzip` 时 `zlib.gunzipSync` 解压，坏流返回 `{ok:false, error:"bad_gzip"}`（其余调用方不受影响） |
+| `hosts/shared/hot_collect.js` `itemsFromJson` | 识别「预聚簇热点条目」形状：`items[]` 每项带非空 `sourceNames` 数组；把一条展开成 `sourceNames` 去重后的多个参与者（同 `at=latestAt`、`event=storyPublicId||id||title`、`url=links.original||links.story||links.aihot||it.url`、`kind/tier` 沿用源配置），普通 `{items:[{title,url}]}` 源不受影响 |
+| 归并口径 | 不放宽 `rankHot` 门槛：同一事件自带 ≥2 个独立来源即自然过线，单源条目不进榜但留档；不做「AI 判断相关度」 |
+| 用户侧接入（非默认） | `node scripts/hot.js add --root "<用户数据根>" --name "AIHOT 热榜" --url "https://aihot.news/api/v1/hot-topics" --tier T1` → `collect --root …`。本机实测：20 个参与者 → 10 个事件 → 4 条入榜（Top1「Anthropic限制Claude用于LLM预训练研究」4 源 heat 34.3）。**不加 `--kind signal`**（signal 源不参与 editorial 门槛）；条款：个人非商业/公益/组织内部免费，对外商业需书面授权；同一 IP 每小时 ≤150 次 |
+| 门禁 | `prove_hot_collect` 新增 HC-13 共 5 条（预聚簇展开/去重/继承源配置、collectHot 成形与单源留档、普通 items 不误判、本地 HTTP 服务发 gzip 响应走 CLI 全链路）；`prove_hot_collect` 69/0 |
+
+放置建议：`hosts/shared/feed_ingest.js` 的 gzip 支持是通用能力（RSS/Atom/JSON 源都受益），未来若接其他需压缩的源无需再改采集器。
+
 ---
 
 ## 3. 验证
@@ -146,7 +161,7 @@ AIHOT 是一套需要 Node 24 + Fastify + PostgreSQL + pg-boss + Docker Compose 
 | 检查 | 结果 |
 | --- | --- |
 | `node scripts/prove_hot_events.js`（第 260 轮门禁） | PASS=69 FAIL=0（H-01～H-12：归一化 / 公式 / 去重 / 门槛 / 展示热度 / 趋势三态 / 徽章三态 / 排序并列 / 四态数据源 / 种子与升级 / 客户端与三语契约 / 纯模块） |
-| `node scripts/prove_hot_collect.js`（第 261 轮新门禁，已登记 `gate.js`） | PASS=64 FAIL=0（HC-01～HC-12：归一化键 / 读源 / 增删幂等 / 五种载荷解析 / 确定性归并 / 合并窗口 / 主流程写盘并与 hot 源对上 / 部分失败与全部失败不覆盖 / 干跑幂等坏文件重建 / 预聚簇 / 本地 HTTP + CLI 端到端 / 接线与三语契约） |
+| `node scripts/prove_hot_collect.js`（第 261 轮新门禁，已登记 `gate.js`） | PASS=69 FAIL=0（HC-01～HC-13：归一化键 / 读源 / 增删幂等 / 五种载荷解析 / 确定性归并 / 合并窗口 / 主流程写盘并与 hot 源对上 / 部分失败与全部失败不覆盖 / 干跑幂等坏文件重建 / 预聚簇 / 本地 HTTP + CLI 端到端 / 接线与三语契约 / 预聚簇热点条目 JSON（AIHOT 形状）展开 + gzip 响应 CLI 端到端） |
 | `node scripts/prove_hot_topics.js`（第 262 轮新门禁，已登记 `gate.js`） | PASS=15 FAIL=0（HT-01～HT-04：planNext hot 候选字段齐全且 kind 留空、单来源不进候选、persist 写回带 heat/hot 快照且幂等不立稿、addHotTopic 命中/重复/未知/缺参/未成形五态、IPC/CLI/卡片接线与三语契约） |
 | `node scripts/prove_hot_digest.js`（第 263 轮新门禁，已登记 `gate.js`） | PASS=41 FAIL=0（HD-01～HD-05：digestHot 空/坏输入与事实计数、不改入参、不读时钟、不联网；collectHot 快照带 digest 与 entries 对账、坏 JSON 不出摘要；客户端契约 + 空态 return 先于摘要 + CSS 只用 token + 三语 7 键；抽 hotDigest 真跑：没摘要/count 0/缺 lead → null，有数据折句只列非零趋势） |
 | `node scripts/prove_cockpit.js` | PASS=134 FAIL=0（WB_KEYS 补 7 键） |
@@ -165,6 +180,7 @@ AIHOT 是一套需要 Node 24 + Fastify + PostgreSQL + pg-boss + Docker Compose 
 | ~~262~~（已做） | 事件 → 选题：热榜条目一键进选题池 | `wechat_insight` 增 `source:"hot"` 候选 + `addHotTopic`；IPC `hotTopic` / CLI `hotadd`；热点卡行尾「加入选题池」 | 写回 `topics.json` 幂等；不自动立稿；`prove_hot_topics` 15/0 |
 | ~~263~~（已做） | 今日 AI 热点摘要：内容视图确定性摘要块（不调模型） | `hot_events.digestHot` + `collectHot` 快照 `digest`/`window_hours` + `cockpit.js` `hotDigest`/`renderHotDigest`（`heat` 卡 `hot` 源内）+ 三语 7 键 | 见 §2.7；有数据才出、无数据不占位；`prove_hot_digest` 41/0 |
 | 285（已做：加回入口） | 自定义布局下把 AI 热点卡加回来（加卡片抽屉独立模板绑 hot 源） | `cockpit.js` TEMPLATES / `addTemplate` / 标题派生 + 三语 `wbTplAihot` | 见 §2.8；`prove_cockpit` 164/0 |
+| 286（已做：接源适配） | AI 热点卡真有数据：采集层支持预聚簇热点条目 JSON + gzip 响应，用户数据根接入 AIHOT hot-topics | `feed_ingest.js` httpGetText gzip；`hot_collect.js` itemsFromJson 预聚簇；`prove_hot_collect` HC-13 | 见 §2.9；`prove_hot_collect` 69/0；用户本机 collect 实测 10 事件 / 4 入榜 |
 | 264（候选） | 摘要再往前一步：① 摘要句带「已在选题池 k 条 / 未入池 n 条」计数（读 `wechat-mp/topics.json`，仍不调模型）；② 摘要块上一个「把未入池的最热几条加入选题池」 | 待评审 | 待定 |
 
 ---
@@ -172,6 +188,6 @@ AIHOT 是一套需要 Node 24 + Fastify + PostgreSQL + pg-boss + Docker Compose 
 ## 5. 不做什么（红线）
 
 - 不内嵌 AIHOT 的 PostgreSQL / pg-boss / Fastify / Docker Compose，不在桌面端起第二个服务。
-- 不默认请求 `aihot.news` 或任何第三方热点接口；不代用户同意第三方条款。
+- 不默认请求 `aihot.news` 或任何第三方热点接口；不代用户同意第三方条款（第 286 轮仅经用户确认在其本机数据根写了一条 `AIHOT 热榜` 源）。
 - 不改 `runtime_server.js` / `app_main.js` / `host_ffi.js`（本轮零改动），不新增同步 IPC。
 - 不在热榜里做「AI 判断相关度」：进榜只认来源数、编辑来源、时间衰减三个确定性因子。
