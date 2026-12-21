@@ -1,4 +1,5 @@
 # BitBot 自主迭代 Backlog
+AIHOT287：更新：2026-12-21（第 287 轮：热榜条目点开「热点详情」抽屉 —— `cockpit.js` `renderHeat` 热榜行内主区改整行按钮（`.cp-heat-main.is-click`，无 id 手动模板不可点）→ `state.drawer={kind:"hotItem",id}` → 新增 `hotEntryById` / `renderHotDetailDrawer`（标题、榜单第 n 位、热度、来源数·趋势、`参与来源` 逐源清单、最近更新时间；「打开原文」走 `window.bitbot.links.open` 仅在有 url 时，「加入选题池」复用 `addHotTopic`，条目不在榜出失效空态）；三语 6 键；`cockpit.css` 新增 `.cp-heat-main` 等 token 样式；`index.html` cockpit.css 20261231a / features/index.js 20261221b（同步 10 个门禁）；`prove_hot_collect` 增 HC-14（76/0）、gate --all 101/101（首跑 parity 红：SHELL_ONLY 补登记 links.open）、verify_ui 4/4（AH-05 既有红）、重打包安装版并真数据根 CDP 点行验证抽屉；未 push）
 AIHOT286：更新：2026-12-21（第 286 轮：AI 热点源接上首版 —— 采集层支持预聚簇热点条目 JSON（`{items:[{title,sourceNames,latestAt,links}]}` 展开去重参与者，event=storyPublicId、url=links.original）与 gzip 响应（`httpGetText` 发 `Accept-Encoding: gzip` + `gunzipSync`）；用户本机数据根配 `AIHOT 热榜` 源 `https://aihot.news/api/v1/hot-topics` 并 collect 得 10 事件 / 4 入榜；`prove_hot_collect` 增 HC-13 共 5 条（69/0）、`gate --all` 全绿、重打包安装版并 CDP 验卡片出 4 条+点抓取「已抓到 10 个事件，4 个成形」；不放宽 rankHot 门槛、仓库不内置第三方源；未 push）
 
 

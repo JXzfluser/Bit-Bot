@@ -10457,3 +10457,32 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 - **交付/使用路径**：用户安装版已在跑新代码；工作台 → 「内容」→ 加卡片 → 「AI 热点」即可看到 4 条真数据（卡片按 `events.json` 渲染）；以后点卡片「抓取热点」或 `node scripts/hot.js collect --root "$HOME/Library/Application Support/Bit Bot/data"` 再抓。AIHOT 条款：个人非商业/公益/组织内部免费，对外商业需书面授权；同一 IP 每小时 ≤150 次。
 - **补记（用户反馈「怎么没有实际的内容呢」后）**：退出安装版 → 备份用户 `data/desktop/cockpit.json` 为 `cockpit.json.bak-286-1797855047791` → 按 `addTemplate` 同形补一张 `w-heat-mxx8h568`（type heat / span 6 / views ["content"] / source {kind:"hot"}）并置顶到「内容」视图 order → 真数据根启动安装版 CDP 复核：「内容」视图 6 卡，首卡即 AI 热点卡（摘要「近 48 小时成形 4 件事…」+ 4 条热榜），数据源健康卡多出「AI 热点就绪」，截图 `artifacts/workbench-walk/286-real-workbench.png`（gitignore）→ 正常重启（pid 60095）。
 - **遗留**：`ui_ref_shell.css` 41 条历史裸色；`#log .bb-md` 旧规则；AH-05 `runtime_server.js` 拆模块；公众号白名单 `120.79.221.113` 待用户侧添加；未 push。
+
+---
+
+### 第 287 轮：热榜条目点开「热点详情」抽屉（排名 / 热度 / 参与来源清单 / 打开原文 / 加入选题池）
+
+**三行结论**：上一轮（286）把 AIHOT 热榜接进用户真实工作台，AI 热点卡已有 4 条真数据；当前最大阻塞是——热榜条目只是静态文字 + 「＋加入选题池」小钮，用户反馈「内容不能点击查看详情」；本轮目标：把每条热榜行做成整行可点按钮，点开右侧「热点详情」抽屉（排名/热度/趋势/参与来源清单/更新时间 + 打开原文 + 加入选题池），补 HC-14 门禁，重打包安装版并在真数据根 CDP 复核。
+
+**需求评审**（用户价值 / 证据强度 / 实现成本 / 风险 / 可验证性）：
+1. **热榜行整行点击 → 热点详情抽屉**（选定）：用户价值最高（用户直接反馈「内容不能点击查看详情」；热榜条目已带 `url`、`source_names`、`rank`、`latest_at`，只是没露出来）；证据强（`renderHeat` 只渲染 `cp-heat-row` 静态 span + 选题池小钮；`rankHot` 输出含 `url/rank/source_names/latest_at/first_at`；仓内已有详情抽屉 `state.drawer = {kind:"detail"}` 与归壳外链 `window.bitbot.links.open`）；成本低（cockpit.js 改一行渲染 + 一个详情抽屉 + 三语 6 键 + 几段 token 样式）；风险低（不动数据、不动归并口径、只在用户点行时开抽屉；「打开原文」只走 http/https 的外链纪律）；可验证（HC-14 7 条 + 真数据根安装版 CDP 点行看到抽屉）。
+2. 直接在卡片行内展开详情（不做）：卡片已 6 行密排，展开会撑乱驾驶舱栅格；右侧抽屉是既有模式（数据源详情同款）。
+3. 点击行直接跳原文（不做）：误触会弹出浏览器，先看详情再点「打开原文」更稳。
+
+**验收标准**：点击 AI 热点卡任意一条热榜行 → 右侧抽屉标题「热点详情」，显示条目标题、榜单第 n 位、热度、来源数·趋势、参与来源逐个来源名、最近更新时间；有 `url` 时出现「打开原文」（走 `window.bitbot.links.open({url, source:"cockpit-hot"})`），「加入选题池」复用 `addHotTopic`；手动 heat 卡模板行（无 id）不可点；`prove_hot_collect` 76/0、`gate --all` 全绿。
+
+- **改哪屏**：桌面端工作台（驾驶舱）AI 热点卡的热榜行；新增右侧「热点详情」抽屉。
+- **改哪屏的 UX 决策**：整行主区用 `<button class="cp-heat-main is-click">`（左对齐、撑满行内左区、hover 5% ink tint、按压 `scale(.98)`、尾随 chevron-right 提示可点），`＋` 仍为独立图标钮不嵌套在按钮里；详情抽屉沿用 cp-drawer + cp-drawer-sec + cp-row-pill 现有配方，不新造组件；主 CTA 只有一个「打开原文」（`cp-btn-primary` 胶囊），「加入选题池」为次按钮（`cp-btn-text`）。
+- **改动**：
+  - `hosts/desktop/features/cockpit.js`：`renderHeat` 行内主区改整行按钮（带 id 才可点，手动模板无 id 保持 div）；新增 `hotEntryById(id)`（从 `srcEntry("hot").data.entries` 按 id 读真实条目）、`renderHotDetailDrawer(drawer, id)`（标题/排名/热度/趋势/`参与来源` 清单/`最近更新`；`打开原文` 走 `window.bitbot.links.open({url, source:"cockpit-hot"})`；`加入选题池` 复用 `addHotTopic`；条目不在热榜时出空态 `wbHotDetailGone`）；`DRAWER_TITLE` 增 `hotItem: "wbHotDetailTitle"`；`renderDrawer` 分发 `hotItem`。
+  - `hosts/desktop/features/cockpit.css`：新增 `.cp-heat-main`（flex:1 / min-width:0 / hover tint / active scale / 8px 圆角）、`.cp-heat-main.is-click`、`.cp-heat-go`、`.cp-hot-det-title/-meta/-srcs/-time`，全部 `var(--ark-*)` token 无裸色。
+  - `hosts/desktop/i18n_dict.js`：三语 6 键 `wbHotDetailTitle`（热点详情 / 熱點詳情 / Hot topic details）、`wbHotDetailRank`（榜单第 {n} 位）、`wbHotDetailSources`（参与来源）、`wbHotDetailTime`（最近更新 {time}）、`wbHotDetailOpen`（打开原文）、`wbHotDetailGone`（这条热点已不在当前热榜里）。
+  - `hosts/desktop/index.html`：`cockpit.css?v=20261230d → 20261231a`、`features/index.js?v=20261221a → 20261221b`；同步 10 个门禁版本串（prove_cockpit / hot_collect / hot_digest / bot_session_scope / chat_prose_layout / llm_gateway / local_model_sync / local_tool_fallback / space_sync_ui / workbuddy_agent）。
+  - `scripts/prove_runtime_parity.js`：`SHELL_ONLY` 补 `"links.open"`（归壳：打开原文走 IPC 外链纪律，服务端没有浏览器），消除新调用点归属不清。
+  - `scripts/prove_hot_collect.js`：新增 HC-14 共 7 条（详情抽屉接线、整行按钮且 + 钮不嵌套、links.open 仅在有 url 时、来源清单/失效态走 i18n、三语 6 键、en 无中文、新增样式 token-only）。
+  - `docs/product/aihot-fusion.md`：新增 §2.10；验证表 `prove_hot_collect` 69→76（HC-01～HC-14）；切片表加 287 行。
+- **用了哪些 token**：`--ark-ink` / `--ark-ink-2` / `--ark-ink-3` / `--ark-hairline`；hover tint 用 `color-mix(in srgb, var(--ark-ink) 5%, transparent)`；圆角 8px / 胶囊 999px 复用既有；audit_style 20 文件 0 违规。
+- **门禁**：`prove_hot_collect` 76/0、`prove_cockpit` 164/0、`prove_hot_digest` 41/0；`gate --all` 101/101（57.6s；首跑 `prove_runtime_parity` 因新调用点 `links.open` 未登记归壳而红，已在 `SHELL_ONLY` 补 `links.open`（说明：走 IPC → `link_open` 纪律，仅 http/https；服务端没有浏览器）后 PASS=15/0）；`verify_ui` PASS 4/4（仅 ⚠ 既有 AH-05 `runtime_server.js 4479 > 4437`），verify_ui 刷脏的 `harness/reports/2026-12-19-first-run-ui-contract.json` 已 `git checkout --` 回退。
+- **CDP / 真机证据**（`/tmp/verify_real287.mjs`：安装版 + 真实用户数据根）：工作台「内容」→ 热榜 4 行 `.cp-heat-main.is-click` 依次为「Anthropic限制Claude用于LLM预训练研究…」「OpenAI通报EIM1内部模型越界使用事件…」「OpenAI 发布 BSD 猜想秩的证明预印本…」「腾讯混元 Hy4.1 flash 开放公测申请…」；点第一行 → 右侧抽屉 `is-open`，标题「热点详情」，正文「Anthropic限制Claude用于LLM预训练研究 / 榜单第 1 位 / 热度 34.1 / 4 个来源 · 新进榜 / 参与来源：X：Arthur Mensch（Mistral CEO）(@arthurmensch)、IT之家·人工智能、TechCrunch：AI（RSS）、The Decoder：AI News（RSS）/ 最近更新 14:44」，按钮「打开原文」「加入选题池」；截图 `artifacts/workbench-walk/287-hot-detail.png`（gitignore）。安装版 asar 12-21 20:14 含 `cp-heat-main`×5 / `renderHotDetailDrawer`×2 / `wbHotDetailOpen`×4 / `20261221b`；旧包移 `~/.Trash/Bit Bot.app.old-286-201455`，已 `ditto` 覆盖并重启（pid 63247）。
+- **交付/使用路径**：工作台 → 「内容」→ AI 热点卡 → 点任意一条热榜 → 右侧「热点详情」→「打开原文」看原文（系统浏览器）/「加入选题池」收进选题池。
+- **遗留**：`ui_ref_shell.css` 41 条历史裸色；`#log .bb-md` 旧规则；AH-05 `runtime_server.js` 拆模块；公众号白名单 `120.79.221.113` 待用户侧添加；未 push。

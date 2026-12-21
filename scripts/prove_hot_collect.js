@@ -20,6 +20,7 @@
  *   HC-11 CLI 端到端：本地 HTTP 服务发 RSS → hot.js add/sources/collect/top 全链路（真走 httpGetText）。
  *   HC-12 接线契约：cockpit_methods / ipc/cockpit / preload / runtime_parity BINDINGS / cockpit.js 抓取条 / 三语 7 键。
  *   HC-13 第 286 轮：预聚簇热点条目 JSON（{items:[{title, sourceNames, latestAt, links.original}]}，AIHOT hot-topics 形状）展开参与者；httpGetText 支持 gzip 响应。
+ *   HC-14 第 287 轮：热榜条目点击 → 「热点详情」抽屉（renderHotDetailDrawer / hotItem / links.open / 来源清单 / 三语 6 键 / token-only 样式）。
  */
 
 const fs = require("fs");
@@ -314,7 +315,20 @@ for (const loc of ["zh-CN", "zh-TW", "en"]) for (const k of HOTB) if (!dict[loc]
 check(miss.length === 0, "HC-12 抓取条三语 7 键齐全", miss.join(","));
 const CJK = /[一-鿿]/;
 check(HOTB.filter((k) => dict.en && CJK.test(String(dict.en[k] || ""))).length === 0, "HC-12 en 词条无中文");
-check(/cockpit\.css\?v=20261230d/.test(read("hosts/desktop/index.html")) && /features\/index\.js\?v=20261221a/.test(read("hosts/desktop/index.html")), "HC-12 index.html 版本号已 bump（cockpit.css / features/index.js）");
+check(/cockpit\.css\?v=20261231a/.test(read("hosts/desktop/index.html")) && /features\/index\.js\?v=20261221b/.test(read("hosts/desktop/index.html")), "HC-12 index.html 版本号已 bump（cockpit.css / features/index.js）");
+
+/* HC-14 第 287 轮：热榜条目点击 → 「热点详情」抽屉（排名/热度/来源清单/打开原文/加入选题池）接线与三语 */
+check(ui.includes("function renderHotDetailDrawer") && ui.includes("function hotEntryById") && ui.includes('kind: "hotItem"') && ui.includes("renderHotDetailDrawer(drawer, d.id)") && ui.includes("hotItem: \"wbHotDetailTitle\""), "HC-14 热点详情抽屉：按 id 读真实热榜条目，DRAWER_TITLE 与分发接线齐全");
+check(ui.includes('cp-heat-main') && ui.includes('main.addEventListener("click", () => { state.drawer = { kind: "hotItem", id: String(it.id) }; render(); })') && !/cp-heat-row[^]*?row\.addEventListener\("click"/.test(ui), "HC-14 热榜条目整行按钮（.cp-heat-main）点开详情抽屉，+ 加选题池按钮独立不嵌套");
+check(ui.includes('window.bitbot.links.open({ url: String(it.url), source: "cockpit-hot" })') && /if \(it\.url\)/.test(ui), "HC-14 打开原文走归壳 links.open（仅当有条目 url），不直接碰 shell");
+check(ui.includes("T(\"wbHotDetailRank\"") && ui.includes("T(\"wbHotDetailSources\"") && ui.includes("T(\"wbHotDetailTime\"") && ui.includes("T(\"wbHotDetailOpen\"") && ui.includes("T(\"wbHotDetailGone\"") && ui.includes("source_names"), "HC-14 详情抽屉展示排名/热度/趋势/参与来源清单/更新时间与失效空态，全部走 i18n");
+const DET = ["wbHotDetailTitle", "wbHotDetailRank", "wbHotDetailSources", "wbHotDetailTime", "wbHotDetailOpen", "wbHotDetailGone"];
+const missDet = [];
+for (const loc of ["zh-CN", "zh-TW", "en"]) for (const k of DET) if (!dict[loc] || !(k in dict[loc])) missDet.push(loc + ":" + k);
+check(missDet.length === 0, "HC-14 热点详情三语 6 键齐全", missDet.join(","));
+check(DET.filter((k) => dict.en && CJK.test(String(dict.en[k] || ""))).length === 0, "HC-14 en 详情词条无中文");
+const detCss = css.slice(css.indexOf(".cp-heat-main"), css.indexOf(".cp-hot-det-time") + 160);
+check(css.includes(".cp-heat-main") && css.includes(".cp-hot-det-title") && css.includes(".cp-hot-det-srcs") && !/#[0-9a-fA-F]{3,6}\b|rgba?\(/.test(detCss), "HC-14 热点行可点样式 + 详情抽屉样式只用 token（无裸色值）");
 
   console.log(`prove_hot_collect: PASS=${pass} FAIL=${fail}`);
   process.exit(fail ? 1 : 0);

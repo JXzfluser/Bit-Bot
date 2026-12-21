@@ -502,12 +502,27 @@
     /* 第 263 轮：摘要只跟着成形热榜一起出（上面已 return 空态，无数据不占位）。 */
     if (ctx && ctx.model && ctx.model.digest) renderHotDigest(body, ctx.model.digest);
     for (const it of items) {
+      /* 第 287 轮：热榜条目整行可点开「热点详情」抽屉（排名 / 热度 / 来源清单 / 打开原文 / 加入选题池）。 */
+      const hasId = Boolean(it.id);
       const row = el("div", "cp-heat-row");
-      row.appendChild(el("span", "cp-heat-word", String(it.word || "")));
-      if (it.heat) row.appendChild(el("span", "cp-tag", String(it.heat)));
-      if (it.signal) row.appendChild(el("span", "cp-heat-signal", String(it.signal)));
+      const main = el(hasId ? "button" : "div", "cp-heat-main" + (hasId ? " is-click" : ""));
+      if (hasId) {
+        main.type = "button";
+        main.title = T("wbHotDetailTitle");
+        main.setAttribute("aria-label", T("wbHotDetailTitle") + " · " + String(it.word || ""));
+        main.addEventListener("click", () => { state.drawer = { kind: "hotItem", id: String(it.id) }; render(); });
+      }
+      main.appendChild(el("span", "cp-heat-word", String(it.word || "")));
+      if (it.heat) main.appendChild(el("span", "cp-tag", String(it.heat)));
+      if (it.signal) main.appendChild(el("span", "cp-heat-signal", String(it.signal)));
+      if (hasId) {
+        const go = el("span", "cp-heat-go");
+        go.innerHTML = icon("chevron-right", 13);
+        main.appendChild(go);
+      }
+      row.appendChild(main);
       /* 第 262 轮：热点条目可一句话收进选题池；手动 heat 卡没有 id，不出现这个钮。 */
-      if (it.id) {
+      if (hasId) {
         const add = iconButton("plus", 13, T("wbHotAddTopic"), "cp-icon-btn-sm");
         add.addEventListener("click", () => addHotTopic(String(it.id)));
         row.appendChild(add);
@@ -790,7 +805,7 @@
     drawer.appendChild(body);
   }
 
-  const DRAWER_TITLE = { add: "wbAddCard", newView: "wbNewView", edit: "wbEditContent", detail: "wbSourceDetail", confirmDelView: "wbDelView" };
+  const DRAWER_TITLE = { add: "wbAddCard", newView: "wbNewView", edit: "wbEditContent", detail: "wbSourceDetail", hotItem: "wbHotDetailTitle", confirmDelView: "wbDelView" };
 
   /** 详情抽屉的行（第 218 轮）：studio 源卡把真读数摊开；registry 卡列出各源健康；失败如实写错误。 */
   function detailRows(w) {
@@ -884,6 +899,70 @@
     drawer.appendChild(body);
   }
 
+  /** 第 287 轮：按事件 id 取当前热榜条目（真实读数，不从卡片 DOM 反推）。 */
+  function hotEntryById(id) {
+    const e = srcEntry("hot");
+    const d = e && e.ok && e.data ? e.data : null;
+    const list = d && Array.isArray(d.entries) ? d.entries : [];
+    return list.find((x) => String(x && x.id) === String(id)) || null;
+  }
+
+  /** 第 287 轮：热点详情抽屉——标题、排名/热度/趋势、参与来源清单、最近更新时间；主 CTA 打开原文，次按钮加入选题池。 */
+  function renderHotDetailDrawer(drawer, id) {
+    const body = el("div", "cp-drawer-body");
+    const it = hotEntryById(id);
+    if (!it) {
+      body.appendChild(el("div", "cp-empty-line", T("wbHotDetailGone")));
+      drawer.appendChild(body);
+      return;
+    }
+    const box = el("div", "cp-hot-det");
+    box.appendChild(el("div", "cp-hot-det-title", String(it.title || "")));
+    const meta = el("div", "cp-hot-det-meta");
+    if (it.rank) meta.appendChild(el("span", "cp-tag", T("wbHotDetailRank", { n: it.rank })));
+    meta.appendChild(el("span", "cp-tag", T("wbHotHeat", { n: it.heat })));
+    meta.appendChild(el("span", "cp-tag", T("wbHotSources", { n: it.participants || 0 }) + " · " + T(HOT_TREND_KEYS[it.trend] || "wbHotTrendFlat")));
+    box.appendChild(meta);
+    const names = Array.isArray(it.source_names) ? it.source_names : [];
+    if (names.length) {
+      box.appendChild(el("div", "cp-drawer-sec", T("wbHotDetailSources")));
+      const srcs = el("div", "cp-hot-det-srcs");
+      for (const nm of names) srcs.appendChild(el("span", "cp-row-pill", String(nm)));
+      box.appendChild(srcs);
+    }
+    if (it.latest_at) box.appendChild(el("div", "cp-hot-det-time", T("wbHotDetailTime", { time: fmtClock(it.latest_at) })));
+    body.appendChild(box);
+    const msg = state.hotMsg;
+    if (msg && msg.key) {
+      const text = String(msg.key).startsWith("wbHotFetchDone")
+        ? T(msg.key, { n: msg.n || 0, m: msg.m || 0, k: msg.k || 0 })
+        : T(msg.key);
+      body.appendChild(el("div", "cp-hot-msg" + (msg.bad ? " cp-src-err" : ""), text));
+    }
+    const actions = el("div", "cp-form-actions");
+    if (it.url) {
+      const open = el("button", "cp-btn-primary");
+      open.type = "button";
+      open.innerHTML = icon("link", 14);
+      open.appendChild(el("span", null, T("wbHotDetailOpen")));
+      open.addEventListener("click", () => {
+        try {
+          if (window.bitbot && window.bitbot.links && typeof window.bitbot.links.open === "function") {
+            window.bitbot.links.open({ url: String(it.url), source: "cockpit-hot" });
+          }
+        } catch (_) {}
+      });
+      actions.appendChild(open);
+    }
+    const add = el("button", "cp-btn-text");
+    add.type = "button";
+    add.textContent = T("wbHotAddTopic");
+    add.addEventListener("click", () => addHotTopic(String(id)));
+    actions.appendChild(add);
+    body.appendChild(actions);
+    drawer.appendChild(body);
+  }
+
   function renderDrawer() {
     const drawer = document.getElementById("cockpit-drawer");
     if (!drawer) return;
@@ -896,6 +975,7 @@
     else if (d.kind === "newView") renderNewViewDrawer(drawer);
     else if (d.kind === "edit") renderEditDrawer(drawer, d.id);
     else if (d.kind === "detail") renderDetailDrawer(drawer, d.id);
+    else if (d.kind === "hotItem") renderHotDetailDrawer(drawer, d.id);
     else if (d.kind === "confirmDelView") renderDelViewDrawer(drawer);
   }
 

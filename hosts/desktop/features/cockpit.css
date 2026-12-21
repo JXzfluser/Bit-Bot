@@ -911,8 +911,32 @@ body.ark-cockpit-inline #app-rail-studio {
   gap: 8px;
   padding: 4px 0;
 }
+/* 第 287 轮：热榜条目整行可点开「热点详情」抽屉（hover tint，按压缩放） */
+.cp-heat-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 4px;
+  margin: -2px -4px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+.cp-heat-main.is-click { cursor: pointer; transition: background 0.12s; }
+.cp-heat-main.is-click:hover { background: color-mix(in srgb, var(--ark-ink) 5%, transparent); }
+.cp-heat-main.is-click:active { transform: scale(0.98); }
 .cp-heat-word { min-width: 0; font-size: 12.5px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cp-heat-signal { margin-left: auto; color: var(--ark-ink-2); font-size: 11.5px; text-align: right; }
+.cp-heat-go { flex: 0 0 auto; display: inline-flex; color: var(--ark-ink-3); }
+.cp-hot-det-title { font-size: 14px; font-weight: 600; line-height: 1.45; color: var(--ark-ink); }
+.cp-hot-det-meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.cp-hot-det-srcs { display: flex; flex-wrap: wrap; gap: 6px; }
+.cp-hot-det-time { margin-top: 10px; color: var(--ark-ink-3); font-size: 11.5px; font-variant-numeric: tabular-nums; }
 
 .cp-steps {
   display: flex;

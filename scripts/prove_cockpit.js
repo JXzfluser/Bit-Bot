@@ -424,7 +424,7 @@ check(/#cockpit-modal\.cockpit-inline \.cp-topbar \{\s*-webkit-app-region:\s*dra
 check(/#cockpit-modal\.cockpit-inline \.cp-topbar :is\([^)]*button[^)]*\)\s*\{\s*-webkit-app-region:\s*no-drag;/.test(CSS_JS), "C-22 驾驶舱顶栏页签/按钮显式 no-drag");
 const INDEX_HTML = fs.readFileSync(path.resolve(__dirname, "..", "hosts", "desktop", "index.html"), "utf8");
 check(INDEX_HTML.includes("./ui_ref_shell.css?v=20261212u"), "C-22 index.html 引用了新版 ui_ref_shell.css");
-check(INDEX_HTML.includes("./features/cockpit.css?v=20261230d"), "C-22 index.html 引用了新版 cockpit.css");
+check(INDEX_HTML.includes("./features/cockpit.css?v=20261231a"), "C-22 index.html 引用了新版 cockpit.css");
 
 /* C-23 第 285 轮：AI 热点卡加回入口——「加卡片」抽屉里独立「AI 热点」模板绑 hot 源（手动「热点追踪」仍 manual），
    只在当前视图追加一张卡，不动用户已排好的其它卡；hot 源 heat 卡标题走 wbTplAihot。 */

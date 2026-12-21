@@ -154,6 +154,19 @@ AIHOT 是一套需要 Node 24 + Fastify + PostgreSQL + pg-boss + Docker Compose 
 
 放置建议：`hosts/shared/feed_ingest.js` 的 gzip 支持是通用能力（RSS/Atom/JSON 源都受益），未来若接其他需压缩的源无需再改采集器。
 
+
+### 2.10 热点条目点开「热点详情」抽屉（第 287 轮）
+
+背景：第 286 轮接上真数据后，AI 热点卡里的热榜条目只是静态文字 +「＋加入选题池」小钮，用户反馈「内容不能点击查看详情」。本轮把每条热榜行做成整行按钮：点开右侧「热点详情」抽屉，看得到排名、热度、趋势、参与来源清单、最近更新时间，并能「打开原文」或「加入选题池」。
+
+| 模块 / 入口 | 做什么 |
+| --- | --- |
+| `cockpit.js` `renderHeat` | 每条带 `id` 的热榜行内核换成 `<button class="cp-heat-main is-click">`（标题/热度/来源趋势 + 尾随 chevron），点击 `state.drawer = { kind:"hotItem", id }` 开详情抽屉；手动模板/无 id 的 heat 条目保持纯文本不可点（不放假入口）；`＋加入选题池` 仍为独立按钮，不嵌套在行按钮里 |
+| `cockpit.js` `hotEntryById` / `renderHotDetailDrawer` / `DRAWER_TITLE.hotItem` | 按事件 id 从 `srcEntry("hot").data.entries` 读真实读数（不从 DOM 反推）；抽屉标题「热点详情」；正文：条目标题、`榜单第 n 位` + `热度 n` + `n 个来源 · 趋势` 胶囊、`参与来源` 清单（`source_names` 逐源胶囊）、`最近更新 HH:MM`；主 CTA「打开原文」仅在条目有 `url` 时出现，走 `window.bitbot.links.open({url, source:"cockpit-hot"})`（归壳外链纪律）；次按钮「加入选题池」复用 `addHotTopic`；条目已不在热榜时出空态「这条热点已不在当前热榜里」 |
+| `cockpit.css` | 新增 `.cp-heat-main`（撑满行内左区、hover `color-mix(--ark-ink 5%)` tint、按压 `scale(.98)`、`border-radius:8px`）、`.cp-heat-go`、`.cp-hot-det-title/-meta/-srcs/-time`；全部 token，无裸色值 |
+| `i18n_dict.js` | 三语 6 键：`wbHotDetailTitle / wbHotDetailRank / wbHotDetailSources / wbHotDetailTime / wbHotDetailOpen / wbHotDetailGone`；`index.html` `cockpit.css?v=20261231a`、`features/index.js?v=20261221b`（同步 10 个门禁版本串） |
+| 门禁 | `prove_hot_collect` 新增 HC-14 共 7 条（抽屉接线、整行按钮 + 不嵌套、links.open 仅在有 url 时、来源清单/i18n、三语 6 键、en 无中文、token-only 样式）；`prove_hot_collect` 76/0 |
+
 ---
 
 ## 3. 验证
@@ -161,7 +174,7 @@ AIHOT 是一套需要 Node 24 + Fastify + PostgreSQL + pg-boss + Docker Compose 
 | 检查 | 结果 |
 | --- | --- |
 | `node scripts/prove_hot_events.js`（第 260 轮门禁） | PASS=69 FAIL=0（H-01～H-12：归一化 / 公式 / 去重 / 门槛 / 展示热度 / 趋势三态 / 徽章三态 / 排序并列 / 四态数据源 / 种子与升级 / 客户端与三语契约 / 纯模块） |
-| `node scripts/prove_hot_collect.js`（第 261 轮新门禁，已登记 `gate.js`） | PASS=69 FAIL=0（HC-01～HC-13：归一化键 / 读源 / 增删幂等 / 五种载荷解析 / 确定性归并 / 合并窗口 / 主流程写盘并与 hot 源对上 / 部分失败与全部失败不覆盖 / 干跑幂等坏文件重建 / 预聚簇 / 本地 HTTP + CLI 端到端 / 接线与三语契约 / 预聚簇热点条目 JSON（AIHOT 形状）展开 + gzip 响应 CLI 端到端） |
+| `node scripts/prove_hot_collect.js`（第 261 轮新门禁，已登记 `gate.js`） | PASS=76 FAIL=0（HC-01～HC-14：归一化键 / 读源 / 增删幂等 / 五种载荷解析 / 确定性归并 / 合并窗口 / 主流程写盘并与 hot 源对上 / 部分失败与全部失败不覆盖 / 干跑幂等坏文件重建 / 预聚簇 / 本地 HTTP + CLI 端到端 / 接线与三语契约 / 预聚簇热点条目 JSON（AIHOT 形状）展开 + gzip 响应 CLI 端到端 / 热榜条目点击开「热点详情」抽屉接线 + 三语 6 键 + token-only 样式） |
 | `node scripts/prove_hot_topics.js`（第 262 轮新门禁，已登记 `gate.js`） | PASS=15 FAIL=0（HT-01～HT-04：planNext hot 候选字段齐全且 kind 留空、单来源不进候选、persist 写回带 heat/hot 快照且幂等不立稿、addHotTopic 命中/重复/未知/缺参/未成形五态、IPC/CLI/卡片接线与三语契约） |
 | `node scripts/prove_hot_digest.js`（第 263 轮新门禁，已登记 `gate.js`） | PASS=41 FAIL=0（HD-01～HD-05：digestHot 空/坏输入与事实计数、不改入参、不读时钟、不联网；collectHot 快照带 digest 与 entries 对账、坏 JSON 不出摘要；客户端契约 + 空态 return 先于摘要 + CSS 只用 token + 三语 7 键；抽 hotDigest 真跑：没摘要/count 0/缺 lead → null，有数据折句只列非零趋势） |
 | `node scripts/prove_cockpit.js` | PASS=134 FAIL=0（WB_KEYS 补 7 键） |
@@ -181,6 +194,7 @@ AIHOT 是一套需要 Node 24 + Fastify + PostgreSQL + pg-boss + Docker Compose 
 | ~~263~~（已做） | 今日 AI 热点摘要：内容视图确定性摘要块（不调模型） | `hot_events.digestHot` + `collectHot` 快照 `digest`/`window_hours` + `cockpit.js` `hotDigest`/`renderHotDigest`（`heat` 卡 `hot` 源内）+ 三语 7 键 | 见 §2.7；有数据才出、无数据不占位；`prove_hot_digest` 41/0 |
 | 285（已做：加回入口） | 自定义布局下把 AI 热点卡加回来（加卡片抽屉独立模板绑 hot 源） | `cockpit.js` TEMPLATES / `addTemplate` / 标题派生 + 三语 `wbTplAihot` | 见 §2.8；`prove_cockpit` 164/0 |
 | 286（已做：接源适配） | AI 热点卡真有数据：采集层支持预聚簇热点条目 JSON + gzip 响应，用户数据根接入 AIHOT hot-topics | `feed_ingest.js` httpGetText gzip；`hot_collect.js` itemsFromJson 预聚簇；`prove_hot_collect` HC-13 | 见 §2.9；`prove_hot_collect` 69/0；用户本机 collect 实测 10 事件 / 4 入榜 |
+| 287（已做：点击详情） | 热榜条目点开「热点详情」抽屉：排名/热度/趋势/参与来源清单/更新时间 + 打开原文 + 加入选题池 | `cockpit.js` `renderHeat` 整行按钮 + `renderHotDetailDrawer` + 三语 6 键 + `.cp-heat-main` 等 token 样式 | 见 §2.10；`prove_hot_collect` HC-14（76/0） |
 | 264（候选） | 摘要再往前一步：① 摘要句带「已在选题池 k 条 / 未入池 n 条」计数（读 `wechat-mp/topics.json`，仍不调模型）；② 摘要块上一个「把未入池的最热几条加入选题池」 | 待评审 | 待定 |
 
 ---
