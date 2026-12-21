@@ -933,6 +933,72 @@ body.ark-cockpit-inline #app-rail-studio {
 .cp-heat-word { min-width: 0; font-size: 12.5px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cp-heat-signal { margin-left: auto; color: var(--ark-ink-2); font-size: 11.5px; text-align: right; }
 .cp-heat-go { flex: 0 0 auto; display: inline-flex; color: var(--ark-ink-3); }
+/* 第 290 轮：热点卡左侧日历线（仿 AIHOT 日报往期日期栏）——日期大字 + 星期小字 + 贯穿竖线，只用 token。 */
+.cp-heat-list.is-cal { display: flex; flex-direction: column; gap: 2px; }
+.cp-heat-list.is-cal .cp-heat-row { padding: 2px 0; }
+.cp-heat-cal {
+  position: relative;
+  flex: 0 0 auto;
+  align-self: stretch;
+  width: 34px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+}
+.cp-heat-cal::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  transform: translateX(-50%);
+  background: var(--ark-hairline);
+}
+.cp-heat-list .cp-heat-row:first-child .cp-heat-cal::before { top: 50%; }
+.cp-heat-list .cp-heat-row:last-child .cp-heat-cal::before { bottom: 50%; }
+.cp-heat-cal-d {
+  position: relative;
+  z-index: 1;
+  padding: 0 3px;
+  border-radius: 6px;
+  background: var(--ark-surface);
+  color: var(--ark-ink);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 17px;
+  font-variant-numeric: tabular-nums;
+}
+.cp-heat-cal-d.cp-heat-cal-na { color: var(--ark-ink-3); font-weight: 400; }
+.cp-heat-cal-w {
+  position: relative;
+  z-index: 1;
+  padding: 0 2px;
+  border-radius: 4px;
+  background: var(--ark-surface);
+  color: var(--ark-ink-3);
+  font-size: 9.5px;
+  line-height: 12px;
+  white-space: nowrap;
+}
+.cp-heat-list.is-cal .cp-heat-row { align-items: center; }
+.cp-heat-list.is-cal .cp-heat-main { flex-direction: column; align-items: stretch; gap: 3px; padding: 6px 4px; margin: -6px -4px; }
+.cp-heat-top { display: flex; align-items: flex-start; gap: 6px; min-width: 0; }
+.cp-heat-list.is-cal .cp-heat-word {
+  flex: 1;
+  white-space: normal;
+  font-size: 13px;
+  line-height: 18px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.cp-heat-list.is-cal .cp-heat-go { margin-top: 2px; }
+.cp-heat-meta { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.cp-heat-meta .cp-heat-signal { margin-left: 0; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cp-hot-det-title { font-size: 14px; font-weight: 600; line-height: 1.45; color: var(--ark-ink); }
 .cp-hot-det-meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .cp-hot-det-srcs { display: flex; flex-wrap: wrap; gap: 6px; }

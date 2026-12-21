@@ -424,7 +424,7 @@ check(/#cockpit-modal\.cockpit-inline \.cp-topbar \{\s*-webkit-app-region:\s*dra
 check(/#cockpit-modal\.cockpit-inline \.cp-topbar :is\([^)]*button[^)]*\)\s*\{\s*-webkit-app-region:\s*no-drag;/.test(CSS_JS), "C-22 驾驶舱顶栏页签/按钮显式 no-drag");
 const INDEX_HTML = fs.readFileSync(path.resolve(__dirname, "..", "hosts", "desktop", "index.html"), "utf8");
 check(INDEX_HTML.includes("./ui_ref_shell.css?v=20261212u"), "C-22 index.html 引用了新版 ui_ref_shell.css");
-check(INDEX_HTML.includes("./features/cockpit.css?v=20261231a"), "C-22 index.html 引用了新版 cockpit.css");
+check(INDEX_HTML.includes("./features/cockpit.css?v=20261231b"), "C-22 index.html 引用了新版 cockpit.css");
 
 /* C-23 第 285 轮：AI 热点卡加回入口——「加卡片」抽屉里独立「AI 热点」模板绑 hot 源（手动「热点追踪」仍 manual），
    只在当前视图追加一张卡，不动用户已排好的其它卡；hot 源 heat 卡标题走 wbTplAihot。 */
@@ -516,6 +516,16 @@ try {
 check(/if \(document\.readyState === "loading"\) document\.addEventListener\("DOMContentLoaded", scheduleLandHome\);\s*else scheduleLandHome\(\);/.test(COCKPIT_JS), "C-24 模块加载/就绪时挂上首次落地");
 check(COCKPIT_JS.includes("window.bitbot.bootEnv && window.bitbot.bootEnv.skipHomeLanding"), "C-24 门禁/e2e 可用 skipHomeLanding 跳过自动落地");
 check(fs.readFileSync("hosts/desktop/preload.js", "utf8").includes("bootEnv: { skipHomeLanding:") && fs.readFileSync("scripts/electron_env.mjs", "utf8").includes('BITBOT_SKIP_HOME_LANDING: "1"'), "C-24 preload 下发隔离开关且 gateAppEnv 默认跳过");
+
+/* C-25（第 290 轮）：AI 热点卡左侧日历线（仿 AIHOT 日报往期日期栏）——只有真实时间才画，手动卡保持旧样式。 */
+check(COCKPIT_JS.includes("at: String(it.latest_at || it.first_at || \"\")\n") || /at: String\(it\.latest_at \|\| it\.first_at \|\| ""\)/.test(COCKPIT_JS), "C-25 热榜条目模型带真实 latest_at/first_at");
+check(COCKPIT_JS.includes('const hasCal = items.some((x) => x && x.at);') && COCKPIT_JS.includes('"cp-heat-list" + (hasCal ? " is-cal" : "")'), "C-25 无时间的手动热榜卡不画日历列");
+check(COCKPIT_JS.includes('el("span", "cp-heat-cal-d"') && COCKPIT_JS.includes('T("wbDow" + dt.getDay())'), "C-25 日历列渲染日期大字 + 星期小字");
+const CSS290 = fs.readFileSync("hosts/desktop/features/cockpit.css", "utf8");
+check(/\.cp-heat-cal::before \{[^}]*width: 1px;[^}]*background: var\(--ark-hairline\);/.test(CSS290), "C-25 日历竖线只用 hairline token");
+check(/\.cp-heat-list \.cp-heat-row:first-child \.cp-heat-cal::before \{ top: 50%; \}/.test(CSS290) && /\.cp-heat-list \.cp-heat-row:last-child \.cp-heat-cal::before \{ bottom: 50%; \}/.test(CSS290), "C-25 首尾行竖线收半截，不伸出列表");
+const I18N290 = fs.readFileSync("hosts/desktop/i18n_dict.js", "utf8");
+check((I18N290.match(/wbDow0: /g) || []).length === 3 && (I18N290.match(/wbDow6: /g) || []).length === 3, "C-25 星期键 wbDow0..6 三语齐全");
 
 console.log(`prove_cockpit: PASS=${pass} FAIL=${fail}`);
 process.exit(fail ? 1 : 0);

@@ -10541,3 +10541,30 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 - **打包安装**：`pack-desktop.sh` 重打包（asar 12-21 20:37 含 `bb.home.workbench.v1`），旧包移 `~/.Trash/Bit Bot.app.old-289a-*`，`ditto` 覆盖 `~/Applications/Bit Bot.app`。
 - **交付/使用路径**：安装版首次进入 → 直接落在工作台「总览」（8 卡，含 AI 热点）；关掉/切去对话后再启动回对话，不再被强拉。
 - **遗留**：`ui_ref_shell.css` 41 条历史裸色；`#log .bb-md` 旧规则；AH-05 `runtime_server.js` 拆模块；公众号白名单 `120.79.221.113` 待用户侧添加；未 push。
+
+
+---
+
+### 第 290 轮：AI 热点卡左侧「日历线」（仿 AIHOT 日报往期日期栏）
+
+**三行结论**：上一轮（289）首启默认落工作台已打包安装；当前最大阻塞是——AI 热点卡的热榜行只有「标题 + 热度 + 来源·趋势」三列并排，窄卡里信息平铺、缺时间线索；本轮目标：照 `aihot.news/daily` 往期列表的日期栏给热榜条目加左侧日历线（大号日期 + 星期小字 + 贯穿竖线），带真实时间才画，改两行排版，重打包真机复核。
+
+**需求评审**（用户价值 / 证据强度 / 实现成本 / 风险 / 可验证性）：
+1. **热点卡日历线（选定）**：用户价值高（用户主动提议「类似日历的线条会不会更好」；日期能一眼看出哪条是今天、哪条是昨天的回落）；证据强（`aihot.news/daily` 往期列表结构：`.w-8` 列内 `num 大号日 + 星期 micro`，热榜条目本身已带 `latest_at/first_at`）；成本低（`hotModel` 补一个 `at` 字段；`renderHeat` 条件分支 + 两行排版；CSS 一组 `.cp-heat-*` token 样式；三语 7 键）；风险低（只改 hot 源渲染，手动 heat 卡无时间不画；不读时钟，空/坏时间显示「·」占位不造假）；可验证（`prove_cockpit` C-25 6 条 + 真数据根 CDP 读 4 行日期/星期与截图）。
+2. 做成独立日历卡/月历网格（不做）：用户说的是「线条」——往期日期栏的竖线；月历网格占整卡、对 48 小时窗口信息量过大。
+3. 只加日期文字不画线（不做）：少了 AIHOT 往期那种纵向时间轴感，且两行排版本身已让行更高，线把整列串成时间轴。
+
+**验收标准**：AI 热点卡（hot 源）4 条热榜每行左侧显示两位日期 + 中文星期（如 `21 周一`、`20 周日`）+ 行间 hairline 竖线（首尾半截）；标题最多两行不截成省略号、第二行「热度 / n 个来源 · 趋势」；点行仍开「热点详情」抽屉；手动 heat 卡（无时间）样式不变；`audit_style` 0 违规、`prove_cockpit` 178/0、`gate --all` 101/101、`verify_ui` 4/4。
+
+- **改哪屏**：桌面端工作台 AI 热点卡（`type:"heat"` + `source.kind:"hot"`）热榜条目排版，不改摘要块、卡片框架与其它卡。
+- **UX 决策**：仿 AIHOT 日报往期左列（日期大字/粗 + 星期小字/弱）；带日历列后条目改两行（标题 + 元数据），避免窄卡三列并排折行；竖线用 hairline 且首尾半截；日期底用 `--ark-surface` 压住竖线。
+- **改动**：
+  - `hosts/desktop/features/cockpit.js`：`hotModel` 增 `at: String(it.latest_at || it.first_at || "")`；`renderHeat` 增 `hasCal` / `.cp-heat-list.is-cal` 与 `.cp-heat-cal`（`.` 占位）、两行 `cp-heat-top`/`cp-heat-meta` 分支。
+  - `hosts/desktop/features/cockpit.css`：`.cp-heat-list.is-cal`、`.cp-heat-cal`（含 `::before` 竖线、首尾半截）、`.cp-heat-cal-d/-w`、`.cp-heat-top/-meta` 等，全部 `--ark-*` token。
+  - `hosts/desktop/i18n_dict.js`：三语 `wbDow0..6`。
+  - `hosts/desktop/index.html` + 10 门禁：`cockpit.css?v=20261231b`、`features/index.js?v=20261221d`。
+  - `scripts/prove_cockpit.js`：C-25 共 6 条。
+  - `docs/product/aihot-fusion.md`：§2.13 + 验证表/切片表。
+- **门禁**：`audit_style` cockpit.css 0 违规；`prove_cockpit` 178/0；`verify_ui` 4/4（仅既有 ⚠ AH-05）；`gate --all` 101/101（55.8s）。
+- **真机证据**（`/tmp/verify_real290.mjs`，安装版 + 真实数据根）：`.cp-heat-list.is-cal=true`、`.cp-heat-cal` 4 个；行日期/星期：`21 周一 / 21 周一 / 20 周日 / 21 周一` 对应 4 条热榜；点第一行 → 抽屉 `is-open`、标题「热点详情」；截图 `artifacts/workbench-walk/290-heat-calendar.png`。安装版 asar 含 `cp-heat-cal-w`×2；旧包移 `~/.Trash/Bit Bot.app.old-290*`。
+- **遗留**：`ui_ref_shell.css` 41 条历史裸色；`#log .bb-md` 旧规则；AH-05 `runtime_server.js` 拆模块；公众号白名单 `120.79.221.113`；未 push。

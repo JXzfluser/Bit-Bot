@@ -246,6 +246,8 @@
         word: String(it.title || ""),
         heat: T("wbHotHeat", { n: it.heat }),
         signal: T("wbHotSources", { n: it.participants }) + " · " + T(HOT_TREND_KEYS[it.trend] || "wbHotTrendFlat"),
+        /* 第 290 轮：热点卡左侧日历线（日期 + 星期），时间只取真实 latest_at/first_at；没有就不画日历列。 */
+        at: String(it.latest_at || it.first_at || ""),
       })),
     };
   }
@@ -501,10 +503,26 @@
     }
     /* 第 263 轮：摘要只跟着成形热榜一起出（上面已 return 空态，无数据不占位）。 */
     if (ctx && ctx.model && ctx.model.digest) renderHotDigest(body, ctx.model.digest);
+    /* 第 290 轮：只要有任意条目带真实时间，就整列画「日历线」（日期大字 + 星期小字 + 竖向连线），
+       仿 AIHOT 日报往期的日期栏；手动 heat 卡没有时间，整列不画，保持旧样式。 */
+    const hasCal = items.some((x) => x && x.at);
+    const list = el("div", "cp-heat-list" + (hasCal ? " is-cal" : ""));
     for (const it of items) {
       /* 第 287 轮：热榜条目整行可点开「热点详情」抽屉（排名 / 热度 / 来源清单 / 打开原文 / 加入选题池）。 */
       const hasId = Boolean(it.id);
       const row = el("div", "cp-heat-row");
+      if (hasCal) {
+        const cal = el("span", "cp-heat-cal");
+        const dt = it.at ? new Date(it.at) : null;
+        if (dt && !isNaN(dt.getTime())) {
+          cal.appendChild(el("span", "cp-heat-cal-d", String(dt.getDate()).padStart(2, "0")));
+          cal.appendChild(el("span", "cp-heat-cal-w", T("wbDow" + dt.getDay())));
+          cal.title = it.at;
+        } else {
+          cal.appendChild(el("span", "cp-heat-cal-d cp-heat-cal-na", "·"));
+        }
+        row.appendChild(cal);
+      }
       const main = el(hasId ? "button" : "div", "cp-heat-main" + (hasId ? " is-click" : ""));
       if (hasId) {
         main.type = "button";
@@ -512,13 +530,29 @@
         main.setAttribute("aria-label", T("wbHotDetailTitle") + " · " + String(it.word || ""));
         main.addEventListener("click", () => { state.drawer = { kind: "hotItem", id: String(it.id) }; render(); });
       }
-      main.appendChild(el("span", "cp-heat-word", String(it.word || "")));
-      if (it.heat) main.appendChild(el("span", "cp-tag", String(it.heat)));
-      if (it.signal) main.appendChild(el("span", "cp-heat-signal", String(it.signal)));
-      if (hasId) {
-        const go = el("span", "cp-heat-go");
-        go.innerHTML = icon("chevron-right", 13);
-        main.appendChild(go);
+      if (hasCal) {
+        /* 第 290 轮：带日历线时改两行——第一行标题（最多两行）+ 右箭头，第二行热度/来源/趋势，避免窄卡里挤成一团。 */
+        const top = el("span", "cp-heat-top");
+        top.appendChild(el("span", "cp-heat-word", String(it.word || "")));
+        if (hasId) {
+          const go = el("span", "cp-heat-go");
+          go.innerHTML = icon("chevron-right", 13);
+          top.appendChild(go);
+        }
+        main.appendChild(top);
+        const meta = el("span", "cp-heat-meta");
+        if (it.heat) meta.appendChild(el("span", "cp-tag", String(it.heat)));
+        if (it.signal) meta.appendChild(el("span", "cp-heat-signal", String(it.signal)));
+        if (meta.childNodes.length) main.appendChild(meta);
+      } else {
+        main.appendChild(el("span", "cp-heat-word", String(it.word || "")));
+        if (it.heat) main.appendChild(el("span", "cp-tag", String(it.heat)));
+        if (it.signal) main.appendChild(el("span", "cp-heat-signal", String(it.signal)));
+        if (hasId) {
+          const go = el("span", "cp-heat-go");
+          go.innerHTML = icon("chevron-right", 13);
+          main.appendChild(go);
+        }
       }
       row.appendChild(main);
       /* 第 262 轮：热点条目可一句话收进选题池；手动 heat 卡没有 id，不出现这个钮。 */
@@ -527,8 +561,9 @@
         add.addEventListener("click", () => addHotTopic(String(it.id)));
         row.appendChild(add);
       }
-      body.appendChild(row);
+      list.appendChild(row);
     }
+    body.appendChild(list);
   }
 
   function renderSteps(steps, body) {
