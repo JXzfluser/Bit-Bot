@@ -202,6 +202,19 @@ AIHOT 是一套需要 Node 24 + Fastify + PostgreSQL + pg-boss + Docker Compose 
 | 版本串 | `cockpit.css?v=20261231a → 20261231b`、`features/index.js?v=20261221c → 20261221d`，同步 10 个门禁 |
 | 门禁 | `prove_cockpit` 新增 C-25 共 6 条（真实时间字段 / 无时间不画 / 日期+星期渲染 / 竖线 hairline token / 首尾收半截 / 星期键三语齐）；`prove_cockpit` 178/0 |
 
+### 2.14 设置回到居中弹窗 + Windows 外壳修正（第 291 轮）
+
+背景：用户反馈两点——①「设置改为弹窗的方式会更好用」：第 194 轮把 `#settings-panel` 改成了主区整页视图，切到设置会把当前页面整个顶掉；②「整个界面需要考虑 Windows 的展示时有菜单这些问题」：窗口选项写死 macOS `hiddenInset` + 交通灯坐标，CSS 里 `#app-rail` 顶部 38px、`#agents .v16-sb-top` 左侧 78px 都是给红绿灯留的，Windows 没灯却白留一截，且 Windows 原生菜单栏默认会显示出来。
+
+| 模块 / 入口 | 做什么 |
+| --- | --- |
+| `hosts/desktop/features/botark_chat_layout.css` | 设置恢复为居中 Sand Dialog：`#settings-panel.bb-modal` 居中 + `--ark-scrim` 遮罩；`#settings-sheet` `min(920px,100vw-48px) × min(680px,100vh-48px)`、208px 侧签 + 内容区、`--ark-radius-dialog` 16px 圆角、hairline 强线、`--ark-shadow-dialog`；背景页保留在遮罩后 |
+| `hosts/desktop/features/platform_chrome.js/.css` | 新模块：读 `window.bitbot.bootEnv.platform` 写 `html[data-platform]` + `body.is-<platform>`；`is-win32`/`is-linux` 时把 `#app-rail` 顶部 38→12px、`#agents .v16-sb-top` 内边距换成 `0 12px 10px`（收回红绿灯安全带）；macOS 不变 |
+| `hosts/desktop/main.js` | `titleBarStyle` 按平台分支（darwin `hiddenInset`，其它 `default` 原生标题栏）+ `autoHideMenuBar: true`；win32 创建窗口后 `setMenuBarVisibility(false)`（与 `setTitle` 合行，行数仍 4927 ≤ 4928 基线） |
+| `hosts/desktop/preload.js` | `bootEnv` 增 `platform` 字段（`typeof process` 保护，兼容门禁 sandbox）；保留 `skipHomeLanding` 原字段名与 C-24 断言 |
+| 版本串 | `botark_chat_layout.css?v=20261219g → 20261221a`、新增 `platform_chrome.css?v=20261221a`、`features/index.js?v=20261221d → 20261221e`，同步 9 个断言版本串的门禁 |
+| 门禁 | `prove_cockpit` 新增 C-26 共 10 条（弹窗居中/token/尺寸、平台模块接入、preload platform、主进程窗口选项、菜单栏隐藏）；`prove_cockpit` 187/0；顺带修复 `prove_architecture_health` 的 preload 沙箱 `process is not defined` 回归 |
+
 ---
 
 ## 3. 验证
@@ -212,7 +225,7 @@ AIHOT 是一套需要 Node 24 + Fastify + PostgreSQL + pg-boss + Docker Compose 
 | `node scripts/prove_hot_collect.js`（第 261 轮新门禁，已登记 `gate.js`） | PASS=76 FAIL=0（HC-01～HC-14：归一化键 / 读源 / 增删幂等 / 五种载荷解析 / 确定性归并 / 合并窗口 / 主流程写盘并与 hot 源对上 / 部分失败与全部失败不覆盖 / 干跑幂等坏文件重建 / 预聚簇 / 本地 HTTP + CLI 端到端 / 接线与三语契约 / 预聚簇热点条目 JSON（AIHOT 形状）展开 + gzip 响应 CLI 端到端 / 热榜条目点击开「热点详情」抽屉接线 + 三语 6 键 + token-only 样式） |
 | `node scripts/prove_hot_topics.js`（第 262 轮新门禁，已登记 `gate.js`） | PASS=15 FAIL=0（HT-01～HT-04：planNext hot 候选字段齐全且 kind 留空、单来源不进候选、persist 写回带 heat/hot 快照且幂等不立稿、addHotTopic 命中/重复/未知/缺参/未成形五态、IPC/CLI/卡片接线与三语契约） |
 | `node scripts/prove_hot_digest.js`（第 263 轮新门禁，已登记 `gate.js`） | PASS=41 FAIL=0（HD-01～HD-05：digestHot 空/坏输入与事实计数、不改入参、不读时钟、不联网；collectHot 快照带 digest 与 entries 对账、坏 JSON 不出摘要；客户端契约 + 空态 return 先于摘要 + CSS 只用 token + 三语 7 键；抽 hotDigest 真跑：没摘要/count 0/缺 lead → null，有数据折句只列非零趋势） |
-| `node scripts/prove_cockpit.js` | PASS=178 FAIL=0（WB_KEYS 补 7 键；C-24 首启落工作台 8 条；C-25 热点卡日历线 6 条） |
+| `node scripts/prove_cockpit.js` | PASS=187 FAIL=0（WB_KEYS 补 7 键；C-24 首启落工作台 8 条；C-25 热点卡日历线 6 条；C-26 设置弹窗 + Windows 外壳 10 条） |
 | `node scripts/prove_runtime_parity.js` | PASS=15 FAIL=0（新 IPC 通道已入桥表与绑定表） |
 | `node scripts/prove_gate_ratchet.js` | GR1–GR3 OK（286 条 prove_* 全有归属） |
 | `node scripts/gate.js --all` | OK 101/101（55.8s，第 290 轮复跑） |
@@ -232,6 +245,7 @@ AIHOT 是一套需要 Node 24 + Fastify + PostgreSQL + pg-boss + Docker Compose 
 | 287（已做：点击详情） | 热榜条目点开「热点详情」抽屉：排名/热度/趋势/参与来源清单/更新时间 + 打开原文 + 加入选题池 | `cockpit.js` `renderHeat` 整行按钮 + `renderHotDetailDrawer` + 三语 6 键 + `.cp-heat-main` 等 token 样式 | 见 §2.10；`prove_hot_collect` HC-14（76/0） |
 | 288（已做：默认总览可见） | 默认工作台首屏「总览」就能看到 AI 热点卡（不再只藏在内容视图） | `cockpit_store.js` `defaultSeed` w-aihot views `all,content` + all order 插在 w-ops 后；`isSceneSeed260` 升级指纹；用户布局补 all | 见 §2.11；`prove_hot_events` 73/0、`prove_cockpit` 164/0 |
 | 290（已做：热点卡日历线） | AI 热点卡热榜条目左侧加日期 + 星期 + 竖线（仿 AIHOT 日报往期），带真实时间才画 | `cockpit.js` `hotModel.at` + `renderHeat` `.cp-heat-list.is-cal` 两行排版；`cockpit.css` `.cp-heat-cal`；`i18n_dict.js` `wbDow0..6`；`prove_cockpit` C-25 | 见 §2.13；`prove_cockpit` 178/0；真数据根 CDP 4 条热榜各带「21 周一 / 20 周日」日历列且点行仍开详情 |
+| 291（已做：设置弹窗 + Windows 外壳） | 设置从主区整页改回居中 Sand Dialog；Windows 隐藏菜单栏、改原生标题栏并去掉 macOS 红绿灯留白 | `botark_chat_layout.css` 弹窗样式；新增 `features/platform_chrome.js/.css`；`preload.js` `bootEnv.platform`；`main.js` 平台分支窗口选项；`prove_cockpit` C-26 | 见 §2.14；`prove_cockpit` 187/0；安装版 CDP 弹窗 920×680 居中 / 16px 圆角 / Esc 关闭，`is-win32` 模拟下 `#app-rail` 38→12px、`.v16-sb-top` padding 归位 |
 | 289（已做：首启落工作台） | 首次进入项目默认落在工作台（首页），不再先落对话/欢迎页 | `cockpit.js` `scheduleLandHome`/`landHomeOnce` + `bb.home.workbench.v1`；preload `bootEnv.skipHomeLanding` + `gateAppEnv` 隔离；`index.html` 版本串同步 9 门禁 | 见 §2.12；`prove_cockpit` C-24（172/0）；安装版首启 CDP 无点击即工作台总览 8 卡、二次启动不强拉 |
 | 264（候选） | 摘要再往前一步：① 摘要句带「已在选题池 k 条 / 未入池 n 条」计数（读 `wechat-mp/topics.json`，仍不调模型）；② 摘要块上一个「把未入池的最热几条加入选题池」 | 待评审 | 待定 |
 

@@ -783,7 +783,7 @@ async function main() {
     check(css.includes(".mc-gw-agent") && css.includes(".mc-gw-agent-snippet"), "G-15 CSS 含本地 Agent 接入段");
     const cssNoC = css.replace(/\/\*[\s\S]*?\*\//g, "");
     check((cssNoC.match(/#[0-9a-fA-F]{3,8}\b/g) || []).length === 0 && !/!important/.test(cssNoC), "G-15 CSS 仅 token、无 !important");
-    check(/features\/index\.js\?v=20261221d/.test(read("hosts/desktop/index.html")) && /model_center\.css\?v=20261220a/.test(read("hosts/desktop/index.html")), "G-15 index.html 版本已 bump（model_center.css / features/index.js）");
+    check(/features\/index\.js\?v=20261221e/.test(read("hosts/desktop/index.html")) && /model_center\.css\?v=20261220a/.test(read("hosts/desktop/index.html")), "G-15 index.html 版本已 bump（model_center.css / features/index.js）");
     const dict = read("hosts/desktop/i18n_dict.js");
     ["mcAgentShareTitle", "mcAgentShareSub", "mcAgentShareNotRunning", "mcAgentShareNoKey", "mcAgentShareAlias", "mcAgentProtoAnthropic", "mcAgentProtoOpenAI", "mcGwAgentCopy", "mcGwAgentCopied", "mcGwAgentCopiedShort", "mcGwAgentCopyFail", "mcAgentShareNote"].forEach((k) => {
       const n = (dict.match(new RegExp("\\b" + k + ":", "g")) || []).length;

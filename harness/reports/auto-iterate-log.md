@@ -10568,3 +10568,30 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 - **门禁**：`audit_style` cockpit.css 0 违规；`prove_cockpit` 178/0；`verify_ui` 4/4（仅既有 ⚠ AH-05）；`gate --all` 101/101（55.8s）。
 - **真机证据**（`/tmp/verify_real290.mjs`，安装版 + 真实数据根）：`.cp-heat-list.is-cal=true`、`.cp-heat-cal` 4 个；行日期/星期：`21 周一 / 21 周一 / 20 周日 / 21 周一` 对应 4 条热榜；点第一行 → 抽屉 `is-open`、标题「热点详情」；截图 `artifacts/workbench-walk/290-heat-calendar.png`。安装版 asar 含 `cp-heat-cal-w`×2；旧包移 `~/.Trash/Bit Bot.app.old-290*`。
 - **遗留**：`ui_ref_shell.css` 41 条历史裸色；`#log .bb-md` 旧规则；AH-05 `runtime_server.js` 拆模块；公众号白名单 `120.79.221.113`；未 push。
+
+---
+
+### 第 291 轮：设置回到居中弹窗 + Windows 菜单/窗口装饰修正
+
+**三行结论**：上一轮（290）AI 热点卡日历线已打包安装并真机验证；当前最大阻塞是——设置被 194 轮做成占满主区的整页视图，且外壳写死 macOS `hiddenInset`/红绿灯留白、Windows 菜单栏默认显示；本轮目标：设置恢复居中 Sand Dialog（遮罩 + 16px 圆角 + shadow-dialog，背景页保留），并加平台识别模块收掉 Windows 的 macOS 专属留白与菜单栏（`main.js` 行数仍守 4928 基线）。
+
+**需求评审**（用户价值 / 证据强度 / 实现成本 / 风险 / 可验证性）：
+1. **设置改居中弹窗 + Windows 外壳修正（选定，合并一组小任务）**：用户本轮直接点名两条；证据明确（`botark_chat_layout.css` 194 轮整页覆写；`main.js:1477/1490` 写死 `hiddenInset`/`trafficLightPosition`、无 `autoHideMenuBar`；`ui_ref_shell.css:156` 38px、`botark_shell_nav.css:29` 78px 注释写明给红绿灯）；成本低-中（一个 CSS 段回退 + 两个小文件 + main/preload 各一处）；风险低（macOS 行为不变，仅 `darwin` 保留原选项，`win32` 分支用原生标题栏 + 隐藏菜单栏；CSS 只按 `body.is-win32/is-linux` 生效）；可验证（`prove_cockpit` C-26 10 条 + 安装版 CDP 实测弹窗矩形/圆角/遮罩/Esc + 模拟 `is-win32` 读回 padding）。
+2. 把设置做成独立窗口（不做）：用户要弹窗不是新窗口；独立窗口要过 preload/状态同步，成本高收益低。
+3. 做完整 Windows 打包/CI 验证（不做，本轮范围外）：本机 macOS 无法真跑 Windows 二进制，本轮给出平台分支与 CSS 模拟证据，真实 Windows 安装仍需实机验收，已在 backlog 标注。
+
+**验收标准**：点设置入口 → 居中弹窗 920×680（视口够时）、16px 圆角、hairline、`shadow-dialog`、`--ark-scrim` 遮罩、背景页面保留、Esc 关闭；macOS `#app-rail` 38px / `#agents .v16-sb-top` `0 10px 0 78px` 不变；`is-win32` 下分别变 12px / `0 12px 10px`；`main.js` 非 darwin 用 `default` 标题栏 + `autoHideMenuBar` + win32 隐藏菜单栏；`prove_cockpit` 187/0、`audit_style` 0、`verify_ui` 4/4（⚠ AH-05）、`gate --all` 101/101。
+
+- **改哪屏**：全局外壳（窗口菜单/标题栏/左侧栏顶部留白）+ 设置弹窗（`#settings-panel`）。
+- **UX 决策**：设置是「临时改配置」的模态任务，居中弹窗比占满主区更符合用户心智，且关闭后回到原画面；Windows 用系统原生标题栏与隐藏菜单栏（按 Alt 仍可唤出菜单），没有红绿灯就不留 38/78px 空带。
+- **改动**：
+  - `hosts/desktop/features/botark_chat_layout.css`：删 194 轮整页覆写，改为 `#settings-panel.bb-modal` 居中（flex + `--ark-scrim` + 24px 内边距），`#settings-sheet` `min(920px,100vw-48px)×min(680px,100vh-48px)` + 208px 侧签 + `--ark-radius-dialog` + `--ark-hairline-strong` + `--ark-shadow-dialog`。
+  - 新增 `hosts/desktop/features/platform_chrome.js`（读 `bootEnv.platform` 写 `data-platform`/`is-<platform>`）与 `platform_chrome.css`（win32/linux 回收 `#app-rail`/`.v16-sb-top` 顶部安全带），在 `features/index.js` import 并在 `index.html` 最后引入样式。
+  - `hosts/desktop/preload.js`：`bootEnv` 加 `platform`（`typeof process` 保护，修掉 `prove_architecture_health` preload 沙箱 `process is not defined` 回归）。
+  - `hosts/desktop/main.js`：`titleBarStyle` 平台分支 + `autoHideMenuBar: true`；win32 `win.setMenuBarVisibility(false)` 与 `setTitle` 合行（4927 行不变）。
+  - `hosts/desktop/index.html` + 9 门禁：`features/index.js?v=20261221e`、`botark_chat_layout.css?v=20261221a`。
+  - `scripts/prove_cockpit.js`：C-26 共 10 条（187/0）。
+- **门禁**：`audit_style` 2 文件 0 违规；`prove_cockpit` 187/0；`prove_architecture_health` 22/1（仅既有 AH-05）；`verify_ui` 4/4（⚠ AH-05）；`gate --all` 101/101；`prove_workbuddy_agent` 90/0。
+- **真机证据**（`/tmp/verify_real291.mjs`，安装版 + 临时 profile，首启自动落工作台 8 卡）：`bootEnv.platform=darwin`、`html[data-platform=darwin]`、`body.is-darwin`；点设置后 `display:flex`，面板 1440×858 `rgba(0,0,0,0.3)` 遮罩居中，sheet `x=260 y=89 w=920 h=680`、`border-radius:16px`、`box-shadow: rgba(0,0,0,0.24) 0 24px 80px`，背后仍见 8 张卡；Esc 后 `display:none`；macOS `#app-rail` padding-top 38px、`.v16-sb-top` `0 10px 0 78px`；注入 `is-win32` 后读回 12px / `0 12px 10px`；截图 `artifacts/workbench-walk/291-settings-modal.png`、`291-win32-emulated.png`。旧包移 `~/.Trash/Bit Bot.app.old-291-*`。
+- **遗留**：真实 Windows 实机安装尚未验证（本轮仅平台分支 + CSS 模拟）；`ui_ref_shell.css` 41 条历史裸色；AH-05 `runtime_server.js` 拆模块；未 push。
+

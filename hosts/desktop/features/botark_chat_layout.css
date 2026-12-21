@@ -1,30 +1,28 @@
 /* 第 194 轮：按 BotArk AppShell / ChatHeader / MessageBubble / SettingsView 源码对齐
-   - 设置不再是盖住整屏的弹窗，而是主区内的整页视图（侧栏与左轨保留）
    - 聊天头改为居中的胶囊（头像 + 名称），右侧动作靠右
    - 对话气泡：助手 6% 墨底 + 18px 圆角；用户墨色/深色胶囊（深色主题自动反相）
    规范来源：harness/skills/botark-design/；颜色全部走 --ark-* token。 */
 
-/* ── 1. 设置 = 主区整页视图（BotArk SettingsView） ─────────────────────── */
+/* ── 1. 设置 = 居中弹窗（第 291 轮：用户反馈弹窗比占满主区整页更好用）───
+   弹窗浮在当前页面上（对话 / 工作台 / 指挥台都保留在背后），遮罩用 --ark-scrim，
+   卡片 16px 圆角 + hairline + shadow-dialog；内部仍是 208px 左侧页签 + 右侧内容。 */
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #settings-panel.bb-modal {
-  left: calc(var(--ref-rail-w, 64px) + var(--ref-sidebar-w, 280px)) !important;
-  top: 0 !important;
-  right: 0 !important;
-  bottom: 0 !important;
-  padding: 0 !important;
-  background: var(--ark-main) !important;
-  align-items: stretch !important;
-  justify-content: stretch !important;
+  padding: 24px !important;
+  background: var(--ark-scrim) !important;
+  align-items: center !important;
+  justify-content: center !important;
 }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #settings-panel #settings-sheet {
-  width: 100% !important;
-  height: 100% !important;
+  width: min(920px, calc(100vw - 48px)) !important;
+  height: min(680px, calc(100vh - 48px)) !important;
+  max-width: none !important;
   max-height: none !important;
   grid-template-columns: 208px minmax(0, 1fr) !important;
   grid-template-rows: 54px minmax(0, 1fr) !important;
   padding: 0 !important;
-  border: 0 !important;
-  border-radius: 0 !important;
-  box-shadow: none !important;
+  border: 0.5px solid var(--ark-hairline-strong) !important;
+  border-radius: var(--ark-radius-dialog) !important;
+  box-shadow: var(--ark-shadow-dialog) !important;
   background: var(--ark-main) !important;
   color: var(--ark-ink) !important;
   overflow: hidden !important;

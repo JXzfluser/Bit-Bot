@@ -1474,7 +1474,7 @@ function createWindow() {
     icon: path.join(__dirname, "build", "icon.png"),
     // Grok-parity chrome: no native title bar; traffic lights float inset over
     // the top strip (the in-app header stays as the drag region).
-    titleBarStyle: "hiddenInset",
+    titleBarStyle: process.platform === "darwin" ? "hiddenInset" : "default", autoHideMenuBar: true,
     /* 交通灯的位置显式给定，不再吃系统默认值。
        为什么必须钉：并栏后左上角是 52px 的导航栏，第一格就是品牌块。
        实测（screencapture 抓真窗口）：默认 inset 下灯组落在 y≈14..26，
@@ -1506,7 +1506,7 @@ function createWindow() {
   // <title> ("Bit Bot 桌面版") is a document label, not a title-bar owner.
   // Without this, Chromium's page-title-updated overwrite made win.title()
   // locale-dependent (real-render e2e caught it on first live boot).
-  win.setTitle("Bit Bot Desktop");
+  win.setTitle("Bit Bot Desktop"); if (process.platform === "win32") win.setMenuBarVisibility(false);
   win.webContents.on("page-title-updated", (e) => {
     e.preventDefault();
     win.setTitle("Bit Bot Desktop");

@@ -33,3 +33,4 @@ import "./main_view_coord.js";
 import "./botark_chat_media.js";
 import "./space_sync.js";
 import "./session_recent.js";
+import "./platform_chrome.js";

@@ -527,5 +527,24 @@ check(/\.cp-heat-list \.cp-heat-row:first-child \.cp-heat-cal::before \{ top: 50
 const I18N290 = fs.readFileSync("hosts/desktop/i18n_dict.js", "utf8");
 check((I18N290.match(/wbDow0: /g) || []).length === 3 && (I18N290.match(/wbDow6: /g) || []).length === 3, "C-25 星期键 wbDow0..6 三语齐全");
 
+/* C-26（第 291 轮）：设置回居中弹窗（Sand Dialog）+ Windows 平台外壳修正（菜单栏隐藏、去掉红绿灯留白）。 */
+{
+  const layoutCss = fs.readFileSync("hosts/desktop/features/botark_chat_layout.css", "utf8");
+  const settingsBlock = layoutCss.slice(layoutCss.indexOf("#settings-panel.bb-modal"), layoutCss.indexOf("/* ── 2."));
+  check(!settingsBlock.includes("left: calc(var(--ref-rail-w"), "C-26 设置不再是主区整页视图（不再偏移左轨+侧栏）");
+  check(settingsBlock.includes("align-items: center !important;") && settingsBlock.includes("justify-content: center !important;") && settingsBlock.includes("background: var(--ark-scrim) !important;"), "C-26 设置弹窗居中 + 遮罩走 --ark-scrim token");
+  check(settingsBlock.includes("width: min(920px, calc(100vw - 48px)) !important;") && settingsBlock.includes("border-radius: var(--ark-radius-dialog) !important;") && settingsBlock.includes("box-shadow: var(--ark-shadow-dialog) !important;"), "C-26 设置弹窗 920 宽上限 + 16px 圆角 + shadow-dialog");
+  check(fs.readFileSync("hosts/desktop/index.html", "utf8").includes("features/platform_chrome.css?v=20261221a") && fs.readFileSync("hosts/desktop/features/index.js", "utf8").includes('import "./platform_chrome.js"'), "C-26 平台识别模块与样式已接入入口");
+  const pcJs = fs.readFileSync("hosts/desktop/features/platform_chrome.js", "utf8");
+  check(pcJs.includes('document.documentElement.setAttribute("data-platform", p)') && pcJs.includes('classList.add("is-" + p)'), "C-26 platform_chrome 把平台写进 html/body");
+  const pcCss = fs.readFileSync("hosts/desktop/features/platform_chrome.css", "utf8");
+  check(pcCss.includes('body.is-win32.grok-ui.ref-surface') && pcCss.includes("#app-rail") && pcCss.includes("#agents .v16-sb-top") && pcCss.includes("padding: 12px 0 12px !important;"), "C-26 Windows/Linux 收回红绿灯顶部安全带");
+  const preloadSrc291 = fs.readFileSync("hosts/desktop/preload.js", "utf8");
+  check(preloadSrc291.includes("platform: String((typeof process"), "C-26 preload bootEnv 暴露 platform（兼容门禁沙箱无 process）");
+  const mainSrc291 = fs.readFileSync("hosts/desktop/main.js", "utf8");
+  check(mainSrc291.includes('titleBarStyle: process.platform === "darwin" ? "hiddenInset" : "default"'), "C-26 非 macOS 用系统原生标题栏（不套 hiddenInset）");
+  check(mainSrc291.includes("autoHideMenuBar: true") && mainSrc291.includes('process.platform === "win32") win.setMenuBarVisibility(false)'), "C-26 Windows 默认隐藏菜单栏");
+}
+
 console.log(`prove_cockpit: PASS=${pass} FAIL=${fail}`);
 process.exit(fail ? 1 : 0);
