@@ -26,12 +26,6 @@
   "use strict";
 
   const TABS = ["models", "providers", "routing", "gateway", "usage"];
-  /* 第 294 轮：WorkBuddy 可用模型是「指向本机网关」的虚拟 provider，只进选择器，
-     不进供应商管理/用量账号（避免出现清钥匙、查额度这类做不了的按钮）。 */
-  const WB_GATEWAY_ID = "workbuddy-gateway";
-  function provLabel(id, label) {
-    return String(id || "").toLowerCase() === WB_GATEWAY_ID ? T("mcWbGatewayLabel") : (label || id || "");
-  }
   const TAB_KEY = {
     models: "mcTabModels",
     providers: "mcTabProviders",
@@ -51,8 +45,7 @@
   let LS = null;           // llmLocalSources：{ ok, sources }
   let EXP = null;          // llmExperimental：{ ok, enabled, imports }
   let LA = null;           // localAgentsProbe：{ ok, agents }
-  let WB = null;           // 第 267 轮：WorkBuddy 接入状态（workbuddyStatus 回显）
-  let WBACC = null;        // 第 292 轮：本机 WorkBuddy 账号与模型清单（workbuddyAccount 回显）
+  let WBACC = null;        // 本机 WorkBuddy 账号与内置模型清单（workbuddyAccount 回显，只读）
   let AR = {};             // llmAgentRoutes：{ claude: "default" | ... }
   let GP = null;           // gateway agentPresets 回显
   let GW = null;           // llmGateway 状态
@@ -66,18 +59,18 @@
   let arBusy = false;
   let lsBusy = false;
   let expBusy = false;
-  let wbBusy = false;
   /* 第 268 轮：采样参数（温度 / 最大 token）从设置页迁到这里 —— 模型配置只留
      模型中心一个入口。SM.temperature / SM.max_tokens 是盘上值，draft* 是输入框草稿。 */
   let SM = { loaded: false, temperature: "", max_tokens: 0, tempDraft: "", maxDraft: "", busy: false, note: null };
   let smInflight = false;
 
-  const inflight = { router: false, ls: false, exp: false, la: false, ar: false, gw: false, gp: false, ga: false, wb: false, wba: false, pm: {} };
+  const inflight = { router: false, ls: false, exp: false, la: false, ar: false, gw: false, gp: false, ga: false, wba: false, pm: {} };
 
   const S = {
     profile: "default",
     pickerOpen: false,
     pickerQ: "",
+    wbModelsOpen: false,
     openProv: {},           // providerId -> bool
     provDraft: {},          // providerId -> 正在输入的密钥
     provNote: {},           // providerId -> { text, kind }
@@ -302,24 +295,6 @@
     paint();
   }
 
-  /* 第 267 轮：WorkBuddy 接入状态（models.json 里有没有 BitBot 的条目）。 */
-  async function loadWorkbuddy() {
-    if (inflight.wb) return;
-    inflight.wb = true;
-    try {
-      if (!window.bitbot || typeof window.bitbot.llmGateway !== "function") {
-        WB = { ok: false, linked: false, count: 0, error: "host_too_old" };
-      } else {
-        const r = await window.bitbot.llmGateway({ action: { op: "workbuddyStatus" } });
-        WB = r && r.ok ? r : { ok: false, linked: false, count: 0, error: (r && (r.error || r.error_code)) || "" };
-      }
-    } catch (e) {
-      WB = { ok: false, linked: false, count: 0, error: String((e && e.message) || e) };
-    }
-    inflight.wb = false;
-    if (TAB === "models") paint();
-  }
-
   async function loadWorkbuddyAccount() {
     if (inflight.wba) return;
     inflight.wba = true;
@@ -334,7 +309,7 @@
       WBACC = { ok: false, installed: false, logged_in: false, models: [], error: String((e && e.message) || e) };
     }
     inflight.wba = false;
-    if (TAB === "usage") paint();
+    if (TAB === "usage" || TAB === "models") paint();
   }
 
   async function loadAgentRoutes() {
@@ -618,7 +593,7 @@
     }
     box.appendChild(nameLine);
     const bits = [];
-    if (a.label) bits.push(provLabel(a.provider_id, a.label));
+    if (a.label) bits.push(a.label);
     if (a.provider_id) bits.push(String(a.provider_id) + (a.model ? "::" + a.model : ""));
     if (!a.provider_id) bits.push(T("mcProvNoKeyHint"));
     box.appendChild(el("div", "mc-hero-meta", bits.join(" · ")));
@@ -677,22 +652,17 @@
         || String(e.provider_id || "").toLowerCase().indexOf(q) >= 0;
     });
 
-    /* 第 294 轮：WorkBuddy 可用模型钉在选择器最上面 —— 用户刚把 WorkBuddy 接进来，
-       第一眼就要能看到并选到，不用滚到列表底部找。 */
-    const ordered = rows.slice().sort(function (a, b) {
-      return (String(a.provider_id || "") === WB_GATEWAY_ID ? 0 : 1) - (String(b.provider_id || "") === WB_GATEWAY_ID ? 0 : 1);
-    });
     const list = el("div", "mc-picker-list");
-    if (!ordered.length) {
+    if (!rows.length) {
       list.appendChild(el("div", "mc-empty", T("mcPickerEmpty")));
     } else {
       let curPid = null;
       let curGrp = null;
-      for (const e of ordered) {
+      for (const e of rows) {
         if (e.provider_id !== curPid) {
           curPid = e.provider_id;
           curGrp = el("div", "mc-pick-group");
-          curGrp.appendChild(el("div", "mc-pick-group-head", provLabel(e.provider_id, e.label || e.provider_id || "")));
+          curGrp.appendChild(el("div", "mc-pick-group-head", e.label || e.provider_id || ""));
           list.appendChild(curGrp);
         }
         const row = el("button", "mc-pick-row" + (e.current ? " is-on" : ""));
@@ -756,37 +726,6 @@
     if (!found) add(select, cur, modelLabel(cur));
     select.value = cur;
     return select;
-  }
-
-  /* 第 267 轮：WorkBuddy 接入 / 取消接入（写入或移出 ~/.workbuddy/models.json）。 */
-  async function wbCall(op) {
-    if (wbBusy || !window.bitbot || typeof window.bitbot.llmGateway !== "function") return;
-    wbBusy = true;
-    paintLocalAgents();
-    try {
-      const r = await window.bitbot.llmGateway({ action: { op: op } });
-      if (r && r.ok) {
-        WB = Object.assign({ ok: true }, r);
-        if (C && typeof C.status === "function") {
-          C.status("wb", op === "workbuddyLink" ? T("mcWbLinkedOk", { n: Number(r.count) || 0 }) : T("mcWbUnlinkOk"), "ok");
-        }
-        if (op === "workbuddyLink") {
-          try { await loadWorkbuddy(); } catch (_) { /* ignore */ }
-          try { await loadGateway(); } catch (_) { /* ignore */ }
-        }
-      } else {
-        const code = String((r && (r.error_code || r.error)) || "");
-        if (C && typeof C.status === "function") {
-          const key = code === "gateway_not_running" ? "mcWbNeedsGateway" : code === "no_models" ? "mcWbNoModels" : (code === "invalid_json" || code === "invalid_shape") ? "mcWbBadJson" : "mcWbFail";
-          C.status("wb", T(key), code === "gateway_not_running" ? "warn" : "err");
-        }
-      }
-    } catch (e) {
-      if (C && typeof C.status === "function") C.status("wb", T("mcWbFail"), "err");
-    }
-    wbBusy = false;
-    await loadWorkbuddy();
-    paint();
   }
 
   async function setAgentModel(agentId, model) {
@@ -890,31 +829,26 @@
     nameLine.appendChild(pill(stateTxt, LA_TONE[a.status] || "muted"));
     main.appendChild(nameLine);
     if (id === "workbuddy") {
-      /* 第 267 轮：WorkBuddy 不复制片段，而是把本机网关的模型写进它自己的 models.json
-         （Magpie 同款）；整份模型清单由 BitBot 下发，所以不提供单模型下拉。 */
-      row.dataset.wb = WB && WB.linked ? "linked" : "off";
-      /* 第 293 轮：WorkBuddy 实际识别（product-snapshots 里有 BitBot 条目）与仅写入待重启分开显示。 */
-      const picked = Boolean(WB && WB.picked_up);
-      const metaKey = !WB ? "mcWbLoading" : WB.linked ? (picked ? "mcWbPickedMeta" : "mcWbLinkedMeta") : "mcWbNotLinkedMeta";
-      const metaN = (WB && (picked ? WB.picked_count : WB.count)) || 0;
-      main.appendChild(el("div", "mc-agent-meta mc-agent-wb-meta", installed ? T(metaKey, { n: metaN }) : T("mcAgentNotInstalled")));
+      /* 第 298 轮：只读展示 WorkBuddy 内置模型，不再把 BitBot 模型写进 WorkBuddy。 */
+      row.dataset.wb = "builtin";
+      const acc = WBACC;
+      const models = acc && Array.isArray(acc.models) ? acc.models : [];
+      let meta = T("mcWbLoading");
+      if (acc) {
+        if (!acc.ok || !acc.installed) meta = T("mcWbNotInstalled");
+        else if (models.length) meta = T("mcWbBuiltinMeta", { n: models.length });
+        else meta = T("mcWbNotLoggedIn");
+      }
+      main.appendChild(el("div", "mc-agent-meta mc-agent-wb-meta", installed ? meta : T("mcAgentNotInstalled")));
       row.appendChild(main);
-      if (installed) {
+      if (installed && acc && acc.ok && acc.installed) {
         const ctl = el("div", "mc-agent-ctl mc-agent-wb-ctl");
-        if (WB && WB.linked) {
-          const upd = btn(T("mcWbUpdate"), "mc-btn mc-agent-wb-link", function () { wbCall("workbuddyLink"); });
-          upd.disabled = wbBusy;
-          const off = btn(T("mcWbUnlink"), "mc-btn mc-btn-quiet mc-agent-wb-unlink", function () { wbCall("workbuddyUnlink"); });
-          off.disabled = wbBusy;
-          ctl.appendChild(upd);
-          ctl.appendChild(off);
-        } else {
-          const on = btn(T("mcWbLink"), "mc-btn mc-btn-primary mc-agent-wb-link", function () { wbCall("workbuddyLink"); });
-          on.disabled = wbBusy;
-          ctl.appendChild(on);
+        if (models.length) {
+          const view = btn(T("mcWbViewBuiltin"), "mc-btn mc-agent-wb-view", function () { switchTab("usage"); });
+          ctl.appendChild(view);
+          row.appendChild(ctl);
         }
-        row.appendChild(ctl);
-        row.appendChild(el("div", "mc-gw-note mc-agent-wb-note", T("mcWbNote", { path: (WB && WB.path) || "~/.workbuddy/models.json" })));
+        row.appendChild(el("div", "mc-gw-note mc-agent-wb-note", T("mcWbReadOnlyNote")));
       }
       return row;
     }
@@ -1244,7 +1178,7 @@
   }
 
   function buildProvidersCard() {
-    const providers = catalogProviders().filter((p) => p && String(p.id || "").toLowerCase() !== WB_GATEWAY_ID);
+    const providers = catalogProviders().filter(Boolean);
     const card = el("section", "mc-card mc-providers");
     const right = el("div", "mc-head-acts");
     right.appendChild(pill(T("mcProviderCount", { n: providers.length }), "count"));
@@ -1596,7 +1530,7 @@
 
   /** 已配密钥的供应商才去拉实时清单；目录/缓存清单始终留着，不因断网清空。 */
   async function refreshLiveModels() {
-    const usable = poolEntries().filter((e) => e.signed_in && !e.gateway && String(e.provider_id || "") !== WB_GATEWAY_ID).slice(0, 6);
+    const usable = poolEntries().filter((e) => e.signed_in && !e.gateway).slice(0, 6);
     if (usable.length && C && typeof C.loadModels === "function") {
       const byProvider = new Map();
       for (const e of usable) {
@@ -1666,7 +1600,7 @@
         row.appendChild(el("span", "mc-chain-order", String(i + 1)));
         const meta = el("div", "mc-row-meta");
         meta.appendChild(el("div", "mc-row-name", e.model));
-        meta.appendChild(el("code", "mc-row-id", provLabel(e.provider_id, e.label || e.provider_id || "") + " · " + (e.key || "")));
+        meta.appendChild(el("code", "mc-row-id", (e.label || e.provider_id || "") + " · " + (e.key || "")));
         row.appendChild(meta);
         row.appendChild(rolePill(e.role));
         const acts = el("div", "mc-chain-acts");
@@ -2213,15 +2147,36 @@
     const models = Array.isArray(WBACC.models) ? WBACC.models : [];
     if (models.length) {
       const list = el("div", "mc-wb-models");
-      list.appendChild(el("div", "mc-acct-list-title", T("mcWbModelsN", { n: models.length })));
-      const chips = el("div", "mc-tags mc-wb-chips");
-      const shown = models.slice(0, 6);
-      for (const m of shown) {
-        const label = String(m.name || m.id || "") + (m.credits ? " · " + String(m.credits) : "");
-        chips.appendChild(pill(label, "muted"));
+      const head = el("div", "mc-wb-models-head");
+      head.appendChild(el("div", "mc-acct-list-title", T("mcWbModelsN", { n: models.length })));
+      if (models.length > 6) {
+        const more = btn(S.wbModelsOpen ? T("mcShowLess") : T("mcWbShowAll", { n: models.length }), "mc-btn mc-btn-quiet mc-wb-more", function () {
+          S.wbModelsOpen = !S.wbModelsOpen;
+          paint();
+        });
+        more.setAttribute("aria-expanded", S.wbModelsOpen ? "true" : "false");
+        head.appendChild(more);
       }
-      if (models.length > shown.length) chips.appendChild(pill("+" + (models.length - shown.length), "count"));
-      list.appendChild(chips);
+      list.appendChild(head);
+      if (S.wbModelsOpen) {
+        const grid = el("div", "mc-wb-model-list");
+        for (const m of models) {
+          const row = el("div", "mc-wb-model-row");
+          row.appendChild(el("span", "mc-wb-model-name", String(m.name || m.id || "")));
+          if (m.credits) row.appendChild(el("span", "mc-wb-model-meta", String(m.credits)));
+          grid.appendChild(row);
+        }
+        list.appendChild(grid);
+      } else {
+        const chips = el("div", "mc-tags mc-wb-chips");
+        const shown = models.slice(0, 6);
+        for (const m of shown) {
+          const label = String(m.name || m.id || "") + (m.credits ? " · " + String(m.credits) : "");
+          chips.appendChild(pill(label, "muted"));
+        }
+        if (models.length > shown.length) chips.appendChild(pill("+" + (models.length - shown.length), "count"));
+        list.appendChild(chips);
+      }
       body.appendChild(list);
     }
     body.appendChild(el("div", "mc-note", logged ? T("mcWbLocalOnly") : T("mcWbNotLoggedIn")));
@@ -2272,7 +2227,7 @@
     if (tab === "models") {
       loadGateway();
       loadLocalAgents();
-      loadWorkbuddy();
+      if (!WBACC && !inflight.wba) loadWorkbuddyAccount();
       loadAgentRoutes();
       loadRouter();
       loadSampling(false);
@@ -2304,10 +2259,10 @@
     LS = null;
     EXP = null;
     LA = null;
-    WB = null;
     GW = null;
     GA = null;
     WBACC = null;
+    S.wbModelsOpen = false;
     Q = null;
     qAt = 0;
     SM.loaded = false;

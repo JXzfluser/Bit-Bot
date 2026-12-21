@@ -247,7 +247,7 @@ function keyForProvider(provider, activeCfg) {
  * 本机网关（gateway）不是供应商账号，不在这里出现。
  */
 async function listQuota(providers, activeCfg, opts) {
-  const list = (Array.isArray(providers) ? providers : []).filter((p) => p && p.id && !p.gateway && !p.workbuddy_gateway);
+  const list = (Array.isArray(providers) ? providers : []).filter((p) => p && p.id && !p.gateway);
   const items = await Promise.all(
     list.map((p) => queryQuota(p, keyForProvider(p, activeCfg), opts)),
   );

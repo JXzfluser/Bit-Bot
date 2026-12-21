@@ -2,30 +2,27 @@
 "use strict";
 
 /**
- * prove_workbuddy_dialog_models.js — 第 294 轮：WorkBuddy 可用模型直接出现在 BitBot 对话模型选择器。
+ * prove_workbuddy_dialog_models.js — 第 298 轮：纠正 WorkBuddy 方向。
  *
- * 用户原话：「WorkBuddy 显示接入了，为什么对话框没有出现相关的模型呢」。
+ * 用户原话：「模型中心 我是要用 workbuddy 内置的模型，而不是我这边的模型加到 workbuddy 去哦。」
  *
- * WG-01 纯函数：只接受回环地址 + BitBot 条目；base_url 去 /chat/completions；别名排前、去重。
- * WG-02 读取：models.json 缺失/坏 JSON/空/无 key/移动宿主 → null；用户自定义条目与远端地址忽略；
- *       读取器不把 key 写进 catalog IPC、不写回 providers.json。
- * WG-03 Host 端到端：临时 dataRoot + WORKBUDDY_CONFIG_DIR → listLlmCatalog 出现 workbuddy-gateway
- *       （key_configured=true、9→3 模型、pool signed_in=true）→ 内核 llm_set_model 切到它 →
- *       resolveLlmConfig 用 models.json 里的回环 base_url + 网关 key → executeLlmChat 真打 HTTP 桩
- *       （校验 Authorization 与 model 是路由别名）→ 写 providers.json 不落虚拟行。
- * WG-04 网关不自循环：本机网关目录过滤 workbuddy-gateway，/v1/models 不列它；派发 alias 不选它。
- * WG-05 UI 契约：模型选择器分组用 provLabel 三语（mcWbGatewayLabel）；供应商页/用量列表排除
- *       虚拟 provider；index.html 版本串已 bump；三语键齐全。
+ * 合同：
+ *   WG-01 只读 WorkBuddy 内置模型：从本机 WorkBuddy 缓存读取自带模型表，过滤 BitBot 自定义条目，
+ *         不返回 picked_up / token / 密文；缺文件 / 坏文件安全降级。
+ *   WG-02 目录隔离：listLlmCatalog 不再合成 workbuddy-gateway 虚拟 provider；BitBot 不把模型
+ *         写进 WorkBuddy；providers.json 不落虚拟行 / 明文网关 key。
+ *   WG-03 IPC 边界：只保留只读 workbuddyAccount；workbuddyStatus / Link / Unlink 已删除；
+ *         调用删除的动作不会改动 models.json。
+ *   WG-04 反向下线：llm_workbuddy_models.js / llm_workbuddy_gateway.js 不再存在；模型中心
+ *         无接入 / 取消接入 / 虚拟 provider 代码；三语只读文案与版本串就位。
  */
 
 const fs = require("fs");
-const http = require("http");
 const os = require("os");
 const path = require("path");
 const { createHostFfi } = require(path.resolve(__dirname, "../hosts/shared/host_ffi"));
-const wbGw = require(path.resolve(__dirname, "../hosts/shared/llm_workbuddy_gateway"));
-const llmRouter = require(path.resolve(__dirname, "../hosts/shared/llm_router"));
-const gateway = require(path.resolve(__dirname, "../hosts/shared/llm_gateway"));
+const wbAccount = require(path.resolve(__dirname, "../hosts/shared/llm_workbuddy_account"));
+const ipcGw = require(path.resolve(__dirname, "../hosts/desktop/ipc/llm_gateway"));
 
 let pass = 0;
 let fail = 0;
@@ -34,212 +31,142 @@ const bad = (m, d) => { fail++; console.log("  ✗ " + m + (d ? " — " + String
 const check = (cond, m, d) => { if (cond) ok(m); else bad(m, d); };
 const ROOT = path.join(__dirname, "..");
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), "utf8");
+const exists = (rel) => fs.existsSync(path.join(ROOT, rel));
 
-function wbFixture(over) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "wb294-"));
-  const rows = Array.isArray(over) ? over : [
-    { id: "deepseek/deepseek-chat", name: "BitBot · deepseek · deepseek-chat", vendor: "bitbot", apiKey: "bbgw_test_key", url: "http://127.0.0.1:60770/v1/chat/completions" },
-    { id: "default", name: "BitBot · 默认路由", vendor: "bitbot", apiKey: "bbgw_test_key", url: "http://127.0.0.1:60770/v1/chat/completions" },
-    { id: "cheap", name: "BitBot · 省钱路由", vendor: "bitbot", apiKey: "bbgw_test_key", url: "http://127.0.0.1:60770/v1/chat/completions" },
-  ];
-  fs.writeFileSync(path.join(dir, "models.json"), JSON.stringify(rows));
+function makeWbDir(models) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "wb298-"));
+  fs.mkdirSync(path.join(dir, "cache"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "cache", "acc-product-config-v3-fixture.json"), JSON.stringify({
+    models: Array.isArray(models) ? models : [
+      { id: "deepseek-v4-pro", name: "DeepSeek-V4-Pro", credits: "1x", maxInputTokens: 1000000, supportsToolCall: true },
+      { id: "glm-5.4", name: "GLM-5.4", credits: "0.5x", maxInputTokens: 200000, supportsReasoning: true },
+      { id: "custom-local:default", name: "BitBot · 默认路由", vendor: "bitbot", credits: "1x" },
+    ],
+  }));
+  fs.writeFileSync(path.join(dir, "models.json"), JSON.stringify([
+    { id: "default", name: "BitBot · 默认路由", vendor: "bitbot", apiKey: "bbgw_should_not_leak", url: "http://127.0.0.1:60770/v1/chat/completions" },
+  ]));
   return dir;
 }
 
-function stubLlm() {
-  const seen = [];
-  const server = http.createServer((req, res) => {
-    let body = "";
-    req.on("data", (c) => { body += c; });
-    req.on("end", () => {
-      let parsed = {};
-      try { parsed = JSON.parse(body || "{}"); } catch (_) { parsed = {}; }
-      seen.push({ url: req.url, auth: String(req.headers.authorization || ""), model: parsed.model || "" });
-      res.writeHead(200, { "Content-Type": "application/json" });
-      res.end(JSON.stringify({
-        choices: [{ message: { content: "workbuddy gateway ok" }, finish_reason: "stop" }],
-        usage: { prompt_tokens: 3, completion_tokens: 4 },
-      }));
-    });
-  });
-  return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve({
-    server, seen: () => seen.slice(), port: server.address().port,
-  })));
-}
-
-function request(port, opts) {
-  return new Promise((resolve, reject) => {
-    const req = http.request(Object.assign({ host: "127.0.0.1", port, method: "GET" }, opts), (res) => {
-      let text = "";
-      res.on("data", (c) => { text += c; });
-      res.on("end", () => {
-        let json = null;
-        try { json = JSON.parse(text); } catch (_) { json = null; }
-        resolve({ status: res.statusCode, json, text });
-      });
-    });
-    req.on("error", reject);
-    if (opts && opts.body) req.write(opts.body);
-    req.end();
-  });
-}
-
 async function main() {
-  /* ── WG-01 纯函数 ───────────────────────────────────────── */
-  check(wbGw.isLoopbackChatUrl("http://127.0.0.1:60770/v1/chat/completions"), "WG-01 回环 127.0.0.1 接受");
-  check(wbGw.isLoopbackChatUrl("http://localhost:60770/v1/chat/completions"), "WG-01 localhost 接受");
-  check(!wbGw.isLoopbackChatUrl("http://10.0.0.8:60770/v1/chat/completions"), "WG-01 非回环地址拒绝");
-  check(!wbGw.isLoopbackChatUrl("https://api.example.com/v1/chat/completions"), "WG-01 公网地址拒绝");
-  check(!wbGw.isLoopbackChatUrl("file:///tmp/x") && !wbGw.isLoopbackChatUrl(""), "WG-01 非 http/空值拒绝");
-  check(wbGw.baseUrlOfChatUrl("http://127.0.0.1:60770/v1/chat/completions") === "http://127.0.0.1:60770/v1", "WG-01 base_url 去掉 /chat/completions");
-  check(JSON.stringify(wbGw.orderModels(["x/y", "quality", "default", "x/y", "a::b", "cheap"])) === JSON.stringify(["default", "cheap", "quality", "x/y"]),
-    "WG-01 orderModels 别名在前 + 去重 + 跳 ::", JSON.stringify(wbGw.orderModels(["x/y", "quality", "default", "x/y", "a::b", "cheap"])));
-  check(wbGw.isBitbotCustomEntry({ vendor: "bitbot" }) && wbGw.isBitbotCustomEntry({ name: "BitBot · X" }) && !wbGw.isBitbotCustomEntry({ vendor: "other", name: "自定义" }),
-    "WG-01 只认 BitBot 写入的条目");
+  /* ── WG-01 只读内置模型 ─────────────────────────────────── */
+  const wbDir = makeWbDir();
+  const models = wbAccount.readModels(wbDir).models;
+  check(models.length === 2, "WG-01 只读取 WorkBuddy 内置模型（过滤 BitBot 自定义条目）", JSON.stringify(models));
+  check(models[0].id === "deepseek-v4-pro" && models[0].name === "DeepSeek-V4-Pro" && models[0].credits === "1x", "WG-01 保留内置模型名称与积分倍率", JSON.stringify(models[0]));
+  check(models[1].id === "glm-5.4" && models[1].supports_reasoning === true && models[1].context_tokens === 200000, "WG-01 保留上下文与能力位", JSON.stringify(models[1]));
+  check(!models.some((m) => /bitbot/i.test(String(m.id || m.name || ""))), "WG-01 内置模型清单不含 BitBot 写入的条目");
 
-  /* ── WG-02 读取边界 ─────────────────────────────────────── */
-  const empty = fs.mkdtempSync(path.join(os.tmpdir(), "wb294-empty-"));
-  check(wbGw.readProvider({ env: { WORKBUDDY_CONFIG_DIR: empty } }) === null, "WG-02 没有 models.json → null");
-  fs.writeFileSync(path.join(empty, "models.json"), "{bad");
-  check(wbGw.readProvider({ env: { WORKBUDDY_CONFIG_DIR: empty } }) === null, "WG-02 坏 JSON → null（不抛错）");
-  fs.writeFileSync(path.join(empty, "models.json"), "[]");
-  check(wbGw.readProvider({ env: { WORKBUDDY_CONFIG_DIR: empty } }) === null, "WG-02 空数组（已取消接入）→ null");
-  const mixed = wbFixture([
-    { id: "mine", name: "我的自定义", vendor: "custom", apiKey: "sk-user", url: "https://example.com/v1/chat/completions" },
-    { id: "remote", name: "BitBot · 远端", vendor: "bitbot", apiKey: "bbgw_bad", url: "https://evil.example.com/v1/chat/completions" },
-    { id: "nokey", name: "BitBot · 无钥", vendor: "bitbot", url: "http://127.0.0.1:60770/v1/chat/completions" },
-    { id: "default", name: "BitBot · 默认路由", vendor: "bitbot", apiKey: "bbgw_mixed", url: "http://127.0.0.1:60770/v1/chat/completions" },
-  ]);
-  const mixedP = wbGw.readProvider({ env: { WORKBUDDY_CONFIG_DIR: mixed } });
-  check(mixedP && mixedP.id === "workbuddy-gateway" && mixedP.base_url === "http://127.0.0.1:60770/v1" && mixedP.api_key === "bbgw_mixed",
-    "WG-02 只取 BitBot + 回环条目，用户自定义/远端地址忽略", mixedP && JSON.stringify({ b: mixedP.base_url, m: mixedP.models }));
-  check(mixedP && JSON.stringify(mixedP.models) === JSON.stringify(["default", "nokey"]), "WG-02 模型只含回环 BitBot 条目（key 取其中一条即可）", mixedP && JSON.stringify(mixedP.models));
-  check(wbGw.readProvider({ env: { WORKBUDDY_CONFIG_DIR: mixed, BITBOT_MOBILE_HOST: "1" } }) === null, "WG-02 移动宿主不暴露本机网关 key");
-  const wbObj = fs.mkdtempSync(path.join(os.tmpdir(), "wb294-obj-"));
-  fs.writeFileSync(path.join(wbObj, "models.json"), JSON.stringify({ version: 2, models: [
-    { id: "quality", name: "BitBot · 高质量路由", vendor: "bitbot", apiKey: "bbgw_obj", url: "http://127.0.0.1:60770/v1/chat/completions" },
-  ] }));
-  const objP = wbGw.readProvider({ env: { WORKBUDDY_CONFIG_DIR: wbObj } });
-  check(objP && objP.model === "quality" && objP.models.length === 1, "WG-02 兼容对象形态 models.json");
+  fs.mkdirSync(path.join(wbDir, "auth"), { recursive: true });
+  fs.writeFileSync(path.join(wbDir, "auth", "workbuddy-desktop.info"), JSON.stringify({
+    account: { uid: "user-1234", nickname: { $wbEncrypted: "cipher" } },
+    auth: { accessToken: "super-secret-token", expiresAt: Date.now() + 3600000 },
+  }));
+  const status = wbAccount.readStatus({ env: { WORKBUDDY_CONFIG_DIR: wbDir } });
+  check(status.ok === true && status.logged_in === true && status.models.length === 2, "WG-01 readStatus 返回登录态与内置模型清单", JSON.stringify({ ok: status.ok, login: status.logged_in, n: status.models.length }));
+  check(!Object.prototype.hasOwnProperty.call(status, "picked_up") && !Object.prototype.hasOwnProperty.call(status, "picked_count"), "WG-01 不再返回 picked_up / picked_count（无反向接入语义）");
+  check(!JSON.stringify(status).includes("super-secret-token") && !JSON.stringify(status).includes("cipher"), "WG-01 回包不泄露 token / 密文");
+  check(status.quota && status.quota.status === "local_only" && status.quota.balance === null, "WG-01 余额诚实保持 local_only，不伪造");
+  const emptyDir = fs.mkdtempSync(path.join(os.tmpdir(), "wb298-empty-"));
+  check(wbAccount.readModels(emptyDir).models.length === 0, "WG-01 无缓存时返回空清单（不抛错）");
 
-  /* ── WG-03 Host 端到端 ─────────────────────────────────── */
-  const stub = await stubLlm();
-  const wbDir = wbFixture([
-    { id: "default", name: "BitBot · 默认路由", vendor: "bitbot", apiKey: "bbgw_e2e_key", url: "http://127.0.0.1:" + stub.port + "/v1/chat/completions" },
-    { id: "cheap", name: "BitBot · 省钱路由", vendor: "bitbot", apiKey: "bbgw_e2e_key", url: "http://127.0.0.1:" + stub.port + "/v1/chat/completions" },
-    { id: "deepseek/deepseek-chat", name: "BitBot · deepseek · deepseek-chat", vendor: "bitbot", apiKey: "bbgw_e2e_key", url: "http://127.0.0.1:" + stub.port + "/v1/chat/completions" },
-  ]);
-  const dataRoot = path.join(wbDir, "data");
-  fs.mkdirSync(dataRoot, { recursive: true });
-  const saved = { WB: process.env.WORKBUDDY_CONFIG_DIR, P: process.env.BITBOT_LLM_PROVIDER, S: process.env.BITBOT_LLM_STREAM, K: process.env.BITBOT_LLM_API_KEY, B: process.env.BITBOT_LLM_BASE_URL, M: process.env.BITBOT_LLM_MODEL };
-  process.env.WORKBUDDY_CONFIG_DIR = wbDir;
+  /* ── WG-02 目录隔离：不出现 workbuddy-gateway ──────────── */
+  const wbDir2 = makeWbDir();
+  const dataRoot = fs.mkdtempSync(path.join(os.tmpdir(), "wb298-data-"));
+  const prevEnv = process.env.WORKBUDDY_CONFIG_DIR;
+  const prevProvider = process.env.BITBOT_LLM_PROVIDER;
+  process.env.WORKBUDDY_CONFIG_DIR = wbDir2;
   delete process.env.BITBOT_LLM_PROVIDER;
-  delete process.env.BITBOT_LLM_API_KEY;
-  delete process.env.BITBOT_LLM_BASE_URL;
-  delete process.env.BITBOT_LLM_MODEL;
-  process.env.BITBOT_LLM_STREAM = "0";
   try {
-    const ffi = createHostFfi(process.cwd(), { dataRoot });
+    const ffi = createHostFfi(ROOT, { dataRoot });
     const cat = ffi.listLlmCatalog();
-    const hit = cat.providers.find((p) => p.id === "workbuddy-gateway");
-    check(Boolean(hit), "WG-03 catalog 出现 workbuddy-gateway");
-    check(hit && hit.label === "WorkBuddy 可用模型" && hit.key_configured === true && hit.workbuddy_gateway === true && hit.adapter_kind === "openai_compatible",
-      "WG-03 虚拟 provider 字段正确", hit && JSON.stringify({ l: hit.label, k: hit.key_configured, w: hit.workbuddy_gateway, a: hit.adapter_kind }));
-    check(hit && JSON.stringify(hit.models) === JSON.stringify(["default", "cheap", "deepseek/deepseek-chat"]), "WG-03 模型顺序别名在前", hit && JSON.stringify(hit.models));
-    check(!JSON.stringify(cat).includes("bbgw_e2e_key"), "WG-03 listLlmCatalog 不泄露网关 key");
-    const catNoSecret = cat.providers.find((p) => p.id === "workbuddy-gateway");
-    check(catNoSecret && !Object.prototype.hasOwnProperty.call(catNoSecret, "api_key"), "WG-03 目录行不带 api_key 字段");
-    const pool = llmRouter.poolFromCatalog(cat);
-    const poolHit = pool.filter((e) => e.provider_id === "workbuddy-gateway");
-    check(poolHit.length === 3 && poolHit.every((e) => e.signed_in === true), "WG-03 模型池包含 3 个 WorkBuddy 行且 signed_in", JSON.stringify(poolHit.map((e) => e.key)));
-    const setRes = await ffi.executeHostEffects([{ kind: "llm_set_model", command: "workbuddy-gateway|model=default" }]);
-    check(Array.isArray(setRes) && setRes[0] && setRes[0].ok === true && setRes[0].provider_id === "workbuddy-gateway",
-      "WG-03 内核切模型命令成功", JSON.stringify(setRes).slice(0, 260));
+    check(cat && cat.ok === true && Array.isArray(cat.providers), "WG-02 listLlmCatalog 正常返回");
+    check(!cat.providers.some((p) => String(p.id || "").toLowerCase() === "workbuddy-gateway"), "WG-02 目录不再合成 workbuddy-gateway 虚拟 provider");
+    check(!cat.providers.some((p) => p && p.workbuddy_gateway), "WG-02 目录行没有 workbuddy_gateway 标记");
+    check(!JSON.stringify(cat).includes("bbgw_should_not_leak"), "WG-02 目录不泄露 WorkBuddy models.json 里的网关 key");
+    const flat = cat.providers.flatMap((p) => Array.isArray(p.models) ? p.models : []).map(String);
+    check(!flat.some((m) => m === "default" || m === "cheap" || m === "quality" || /bitbot/i.test(m)), "WG-02 目录不把 BitBot 模型改名为「WorkBuddy 可用模型」", JSON.stringify(flat));
     const cfg = ffi.resolveLlmConfig();
-    check(cfg.provider_id === "workbuddy-gateway" && cfg.model === "default" && cfg.base_url === "http://127.0.0.1:" + stub.port + "/v1" && cfg.api_key === "bbgw_e2e_key" && cfg.key_source === "workbuddy_gateway",
-      "WG-03 resolveLlmConfig 取回环 base_url 与网关 key", JSON.stringify({ p: cfg.provider_id, m: cfg.model, b: cfg.base_url, ks: cfg.key_source, ko: cfg.key_configured }));
-    const cat2 = ffi.listLlmCatalog();
-    check(cat2.active.provider_id === "workbuddy-gateway" && cat2.active.model === "default" && cat2.active.key_configured === true,
-      "WG-03 active 显示虚拟 provider 已连接", JSON.stringify({ p: cat2.active.provider_id, m: cat2.active.model, k: cat2.active.key_configured }));
-    const chat = await ffi.executeLlmChat("只回复OK", { botId: "wb294", turnId: "wb294-t1" });
-    check(chat && chat.ok === true && String(chat.stdout || "").includes("workbuddy gateway ok"),
-      "WG-03 对话请求经虚拟 provider 打到桩成功", JSON.stringify(chat).slice(0, 300));
-    const reqs = stub.seen();
-    check(reqs.length >= 1 && reqs[reqs.length - 1].auth === "Bearer bbgw_e2e_key" && reqs[reqs.length - 1].model === "default" && /\/v1\/chat\/completions$/.test(reqs[reqs.length - 1].url),
-      "WG-03 发往桩的请求带网关 key + 路由别名 + /v1/chat/completions", JSON.stringify(reqs));
-    /* 写盘保险：保存另一家供应商后 providers.json 不得出现虚拟行/明文 key。 */
-    ffi.upsertLlmProvider({ id: "custom-x", label: "Custom X", base_url: "http://127.0.0.1:9/v1", model: "m" });
+    check(String((cfg && cfg.provider_id) || "").toLowerCase() !== "workbuddy-gateway", "WG-02 resolveLlmConfig 不会解析到虚拟 WorkBuddy provider");
+    ffi.upsertLlmProvider({ id: "custom-298", label: "Custom 298", base_url: "http://127.0.0.1:9/v1", model: "m" });
     const stored = JSON.parse(fs.readFileSync(path.join(dataRoot, "llm", "providers.json"), "utf8"));
-    check(!stored.providers.some((p) => p.id === "workbuddy-gateway" || p.workbuddy_gateway), "WG-03 providers.json 不落虚拟 provider");
-    check(!JSON.stringify(stored).includes("bbgw_e2e_key"), "WG-03 providers.json 不含明文网关 key");
+    check(!stored.providers.some((p) => String(p.id || "").toLowerCase() === "workbuddy-gateway" || p.workbuddy_gateway), "WG-02 providers.json 不落 workbuddy-gateway");
+    check(!JSON.stringify(stored).includes("bbgw_should_not_leak"), "WG-02 providers.json 不含 models.json 的网关 key");
   } finally {
-    if (saved.WB === undefined) delete process.env.WORKBUDDY_CONFIG_DIR; else process.env.WORKBUDDY_CONFIG_DIR = saved.WB;
-    if (saved.P === undefined) delete process.env.BITBOT_LLM_PROVIDER; else process.env.BITBOT_LLM_PROVIDER = saved.P;
-    if (saved.S === undefined) delete process.env.BITBOT_LLM_STREAM; else process.env.BITBOT_LLM_STREAM = saved.S;
-    if (saved.K === undefined) delete process.env.BITBOT_LLM_API_KEY; else process.env.BITBOT_LLM_API_KEY = saved.K;
-    if (saved.B === undefined) delete process.env.BITBOT_LLM_BASE_URL; else process.env.BITBOT_LLM_BASE_URL = saved.B;
-    if (saved.M === undefined) delete process.env.BITBOT_LLM_MODEL; else process.env.BITBOT_LLM_MODEL = saved.M;
+    if (prevEnv === undefined) delete process.env.WORKBUDDY_CONFIG_DIR; else process.env.WORKBUDDY_CONFIG_DIR = prevEnv;
+    if (prevProvider === undefined) delete process.env.BITBOT_LLM_PROVIDER; else process.env.BITBOT_LLM_PROVIDER = prevProvider;
   }
 
-  /* ── WG-04 本机网关不自循环 ─────────────────────────────── */
-  {
-    const up = await stubLlm();
-    const dr = fs.mkdtempSync(path.join(os.tmpdir(), "wb294-gw-"));
-    const catalog = {
-      ok: true,
-      active: { provider_id: "deepseek", model: "deepseek-chat", base_url: "http://127.0.0.1:" + up.port + "/v1", key_configured: true },
-      providers: [
-        { id: "deepseek", label: "DeepSeek", base_url: "http://127.0.0.1:" + up.port + "/v1", model: "deepseek-chat", models: ["deepseek-chat"], key_configured: true, adapter_kind: "openai_compatible" },
-        { id: "workbuddy-gateway", label: "WorkBuddy 可用模型", base_url: "http://127.0.0.1:9/v1", model: "default", models: ["default", "cheap"], key_configured: true, adapter_kind: "openai_compatible", workbuddy_gateway: true },
-      ],
-    };
-    const gw = gateway.createGateway({
-      dataRoot: dr,
-      catalog: () => catalog,
-      authFor: (p) => p.id === "workbuddy-gateway"
-        ? { api_key: "bbgw_self", base_url: p.base_url }
-        : { api_key: "sk-deepseek", base_url: p.base_url },
-      sourceOf: () => "catalog",
-    });
-    const k = gateway.createKey(dr, { label: "wg", rate_limit_per_min: 100 });
-    const st = await gw.start({});
-    try {
-      const models = await request(st.port, { path: "/v1/models", headers: { Authorization: "Bearer " + k.key } });
-      const ids = ((models.json && models.json.data) || []).map((m) => m.id);
-      check(models.status === 200 && ids.some((id) => id.includes("deepseek-chat")) && !ids.some((id) => id.includes("workbuddy-gateway")),
-        "WG-04 /v1/models 不暴露 workbuddy-gateway", JSON.stringify(ids));
-      const chat = await request(st.port, {
-        method: "POST",
-        path: "/v1/chat/completions",
-        headers: { Authorization: "Bearer " + k.key, "Content-Type": "application/json" },
-        body: JSON.stringify({ model: "default", stream: false, messages: [{ role: "user", content: "hi" }] }),
-      });
-      const audit = fs.existsSync(gateway.auditPath(dr)) ? fs.readFileSync(gateway.auditPath(dr), "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)) : [];
-      const last = audit[audit.length - 1] || {};
-      check(chat.status === 200 && up.seen().length >= 1 && last.provider_id !== "workbuddy-gateway",
-        "WG-04 路由别名 default 只派给真供应商，不递归回虚拟 provider", JSON.stringify({ st: chat.status, last, up: up.seen().length }));
-    } finally {
-      await gw.stop();
-    }
+  /* ── WG-03 IPC 边界：只读，删除写入动作 ───────────────── */
+  const wbDir3 = makeWbDir();
+  const beforeModels = fs.readFileSync(path.join(wbDir3, "models.json"), "utf8");
+  const handlers = {};
+  const ctx = {
+    dataRoot: fs.mkdtempSync(path.join(os.tmpdir(), "wb298-ipc-")),
+    env: Object.assign({}, process.env, { WORKBUDDY_CONFIG_DIR: wbDir3 }),
+    ipcMain: { handle: (name, fn) => { handlers[name] = fn; } },
+    ffi: { listLlmCatalog: () => ({ ok: true, providers: [], active: {} }), resolveLlmConfig: () => ({}) },
+  };
+  ipcGw.register(ctx);
+  const h = handlers["bitbot:llm:gateway"];
+  check(typeof h === "function", "WG-03 register 挂上 bitbot:llm:gateway");
+  const acc = await h(null, { action: { op: "workbuddyAccount" } });
+  check(acc && acc.ok === true && acc.models.length === 2 && acc.models[0].id === "deepseek-v4-pro", "WG-03 workbuddyAccount 返回 WorkBuddy 内置模型", JSON.stringify(acc && { ok: acc.ok, n: acc.models && acc.models.length }));
+  check(acc && !Object.prototype.hasOwnProperty.call(acc, "picked_up"), "WG-03 workbuddyAccount 不带 picked_up 字段");
+  for (const op of ["workbuddyStatus", "workbuddyLink", "workbuddyUnlink"]) {
+    const r = await h(null, { action: { op } });
+    check(r && r.ok === false && (r.error_code === "unknown_action" || r.error === "unknown_action"), `WG-03 ${op} 已删除（unknown_action）`, JSON.stringify(r));
   }
+  check(fs.readFileSync(path.join(wbDir3, "models.json"), "utf8") === beforeModels, "WG-03 调用删除动作后 WorkBuddy models.json 一字节未改");
 
-  /* ── WG-05 UI 契约 ─────────────────────────────────────── */
-  const mc = read("hosts/desktop/features/model_center.js");
-  check(mc.includes("WB_GATEWAY_ID") && /provLabel\(e\.provider_id/.test(mc), "WG-05 选择器分组使用三语 provLabel");
-  check(/const ordered = rows\.slice\(\)\.sort[\s\S]{0,240}WB_GATEWAY_ID/.test(mc) && /for \(const e of ordered\)/.test(mc), "WG-05 选择器把 WorkBuddy 可用模型排在最上面");
-  check(/buildProvidersCard\(\) \{\s*const providers = catalogProviders\(\)\.filter/.test(mc), "WG-05 供应商页排除虚拟 provider");
-  check(/usable = poolEntries\(\)\.filter\(\(e\) => e\.signed_in && !e\.gateway && String\(e\.provider_id \|\| ""\) !== WB_GATEWAY_ID\)/.test(mc), "WG-05 实时清单刷新跳过虚拟 provider");
-  const i18n = read("hosts/desktop/i18n_dict.js");
-  check((i18n.match(/mcWbGatewayLabel:/g) || []).length === 3 && /mcWbGatewayLabel: "WorkBuddy available models"/.test(i18n), "WG-05 三语键 mcWbGatewayLabel 齐全");
-  const html = read("hosts/desktop/index.html");
-  check(/features\/index\.js\?v=20261221j/.test(html), "WG-05 index.html 版本串已 bump 到 20261221h");
-  const quota = read("hosts/shared/llm_quota.js");
-  check(quota.includes("!p.workbuddy_gateway"), "WG-05 额度列表不列虚拟 provider");
+  /* ── WG-04 反向下线与 UI 契约 ──────────────────────────── */
+  check(!exists("hosts/shared/llm_workbuddy_models.js"), "WG-04 llm_workbuddy_models.js（写 WorkBuddy）已删除");
+  check(!exists("hosts/shared/llm_workbuddy_gateway.js"), "WG-04 llm_workbuddy_gateway.js（反向虚拟 provider）已删除");
+  const pack = read("scripts/pack-box.sh");
+  check(!pack.includes("llm_workbuddy_models.js") && !pack.includes("llm_workbuddy_gateway.js"), "WG-04 打包清单不再包含已删除模块");
+  const catalogSrc = read("hosts/shared/llm_catalog_store.js");
+  check(!catalogSrc.includes("llm_workbuddy_gateway") && !catalogSrc.includes("mergeIntoCatalog"), "WG-04 目录存储不再合并虚拟 WorkBuddy provider");
+  const hostSrc = read("hosts/shared/host_ffi.js");
+  check(!hostSrc.includes("llmWorkbuddyGateway") && !hostSrc.includes("workbuddy_gateway"), "WG-04 host_ffi 清除 WorkBuddy 虚拟层残留");
   const gwSrc = read("hosts/shared/llm_gateway.js");
-  check(/catalogSafe[\s\S]{0,900}!p\.workbuddy_gateway/.test(gwSrc), "WG-05 网关目录过滤虚拟 provider");
+  check(!gwSrc.includes("workbuddy_gateway") && !gwSrc.includes("workbuddy-gateway"), "WG-04 llm_gateway 清除 workbuddy-gateway 过滤残留");
+  const quotaSrc = read("hosts/shared/llm_quota.js");
+  check(!quotaSrc.includes("workbuddy_gateway"), "WG-04 llm_quota 清除 workbuddy_gateway 残留");
 
-  console.log(`\n${pass} passed, ${fail} failed`);
+  const mc = read("hosts/desktop/features/model_center.js");
+  check(!mc.includes("WB_GATEWAY_ID") && !mc.includes("workbuddy-gateway") && !mc.includes("mcWbGatewayLabel"), "WG-04 模型中心删除 WorkBuddy 虚拟 provider / 顶部分组逻辑");
+  check(!mc.includes("workbuddyLink") && !mc.includes("workbuddyUnlink") && !mc.includes("workbuddyStatus") && !mc.includes("wbCall"), "WG-04 模型中心删除接入 / 取消接入 / picked 状态代码");
+  check(mc.includes("workbuddyAccount") && mc.includes("mcWbBuiltinMeta") && mc.includes("mcWbViewBuiltin") && mc.includes("mc-wb-model-list"), "WG-04 模型中心改为只读展示内置模型（数量 + 展开全部）");
+  check(mc.includes("switchTab(\"usage\")"), "WG-04 WorkBuddy 行可跳到用量页查看内置模型清单");
+
+  const css = read("hosts/desktop/features/model_center.css");
+  for (const sel of [".mc-agent-wb-note", ".mc-agent-wb-meta", ".mc-wb-model-list", ".mc-wb-model-row", ".mc-wb-models-head"]) {
+    check(css.includes("#model-modal " + sel), `WG-04 样式 ${sel} 以 #model-modal 作用域就位`);
+  }
+
+  const dictSrc = read("hosts/desktop/i18n_dict.js");
+  const KEYS = ["mcWbBuiltinMeta", "mcWbViewBuiltin", "mcWbReadOnlyNote", "mcWbUsageTitle", "mcWbUsageSub", "mcWbModelsN", "mcWbShowAll", "mcWbLocalOnly"];
+  for (const k of KEYS) {
+    const n = (dictSrc.match(new RegExp("\\b" + k + ":", "g")) || []).length;
+    check(n >= 3, `WG-04 三语词典键 ${k} 就位（${n}/3）`);
+  }
+  const vm = require("vm");
+  const sandbox = { window: {} };
+  vm.runInNewContext(dictSrc, sandbox);
+  const dict = sandbox.window.__bitbotI18nDict || null;
+  if (dict && dict.en) {
+    const leaked = KEYS.filter((k) => typeof dict.en[k] === "string" && /[\u4e00-\u9fff]/.test(dict.en[k]));
+    check(leaked.length === 0, "WG-04 英文 WorkBuddy 内置模型文案不含中文", leaked.join(","));
+  } else {
+    bad("WG-04 无法解析 i18n 词典（en）");
+  }
+  const index = read("hosts/desktop/index.html");
+  check(index.includes("features/index.js?v=20261221k"), "WG-04 index.html 入口版本串已 bump 到 20261221k");
+  check(index.includes("model_center.css?v=20261221d"), "WG-04 index.html 模型中心样式版本串已 bump 到 20261221d");
+
+  console.log(`\nprove_workbuddy_dialog_models: ${pass} pass, ${fail} fail`);
   process.exit(fail ? 1 : 0);
 }
 
-main().catch((e) => { console.error(e); process.exit(1); });
+main().catch((e) => { console.error("prove_workbuddy_dialog_models crashed:", e && e.stack || e); process.exit(1); });

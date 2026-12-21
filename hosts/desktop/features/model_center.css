@@ -770,7 +770,7 @@
   flex: 1 1 100%;
 }
 
-/* 第 267 轮：WorkBuddy 接入行（写 ~/.workbuddy/models.json，Magpie 同款）。 */
+/* 第 298 轮：WorkBuddy 行只读展示内置模型，不再写入 WorkBuddy 模型配置。 */
 #model-modal .mc-agent-wb-meta {
   white-space: normal;
   line-height: 1.45;
@@ -778,6 +778,12 @@
 
 #model-modal .mc-agent-wb-note {
   flex: 1 1 100%;
+}
+
+#model-modal .mc-agent-wb-view {
+  padding: 0 12px;
+  height: 30px;
+  font-size: 12px;
 }
 
 #model-modal .mc-gw-agent {
@@ -1976,8 +1982,69 @@
   margin-top: 12px;
 }
 
+#model-modal .mc-wb-models-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+#model-modal .mc-wb-models-head .mc-acct-list-title {
+  padding: 0 2px;
+}
+
+#model-modal .mc-wb-more {
+  padding: 0 10px;
+  height: 28px;
+  font-size: 11px;
+}
+
 #model-modal .mc-wb-chips {
   margin-top: 6px;
+}
+
+#model-modal .mc-wb-model-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 10px;
+  margin-top: 6px;
+  max-height: 280px;
+  overflow: auto;
+  padding-right: 2px;
+}
+
+#model-modal .mc-wb-model-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  padding: 5px 8px;
+  border: 1px solid var(--ark-hairline);
+  border-radius: 10px;
+  background: var(--ark-main);
+}
+
+#model-modal .mc-wb-model-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--ark-ink);
+}
+
+#model-modal .mc-wb-model-meta {
+  flex: none;
+  font-size: 11px;
+  color: var(--ark-ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 720px) {
+  #model-modal .mc-wb-model-list {
+    grid-template-columns: 1fr;
+  }
 }
 
 #model-modal .mc-wb-body .mc-note {

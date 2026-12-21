@@ -10726,3 +10726,30 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 - **门禁**：`audit_style`（model_center/space_sync）0 违规；`prove_model_center_tabs` 75/0；`prove_space_sync_ui` 91/0；`prove_workbuddy_agent` 95/0；`verify_ui` 4/4（仅既有 ⚠ AH-05 `runtime_server.js 4479>4437`）；`gate --all` 103/103。
 - **真机证据**（`/tmp/probe_mc_settings297.mjs`，安装版 `~/Applications/Bit Bot.app`，旧包依次移 `~/.Trash/Bit Bot-296.app` / `Bit Bot-297a.app`）：设置页签为 `general,account,computer,credentials,usage,updates,prompts,activity,keys`（无 `space`）；`#st-space.parentElement = #st-account`，摘要卡后紧跟同步区块，`#space-account-manage` 不存在；账户页文本含「账户 | 多端账号 | zfl | 空间主人 | 数据仓库与设备 | 多端同步已连接 | 仓库 JXzfluser/bitbot-space | … | 通知邮箱（仅本机）」；路由真机 `chainRows=4, chainMore=true, poolRows=5, poolMore=true`（展开按钮「展开其余 9 项 / 展开其余 12 项」）；网关 `gwGrid=true`，两栏并排且长端点说明已换行；用量 `acctCols=400.5px 400.5px`（两列），WorkBuddy 6 chips + `+61`。截图：`artifacts/workbench-walk/298-mc-routing.png`、`298-mc-gateway.png`、`298-mc-usage.png`、`298-settings-account.png`。
 - **遗留**：公众号后台导出表 UI 上传入口、真实 Windows 实机验证、AH-05 `runtime_server.js` 拆模块、未 push；路由链折叠展开按钮为安静按钮（无边框），真机上视觉留白轻微偏左可接受。
+
+---
+
+### 第 298 轮：纠正 WorkBuddy 方向——拆除反向写入，模型中心只读展示 WorkBuddy 内置模型
+
+**三行结论**：上一轮（297）设置账户/账号与同步合并、模型中心路由/网关/用量紧凑化已提交并安装，103/103 全绿；当前最大阻塞是第 267/293/294 轮把 BitBot 网关模型反向写进 `~/.workbuddy/models.json` 再合成虚拟 provider，方向与用户要求「用 WorkBuddy 内置模型，而不是把 BitBot 模型加到 WorkBuddy」相反；本轮目标：彻底拆除反向写入与 `workbuddy-gateway` 虚拟供应商，模型中心改为只读展示 WorkBuddy 自带的 67 个内置模型清单，并如实说明调用边界。
+
+**需求评审**（用户价值 / 证据强度 / 实现成本 / 风险 / 可验证性）：
+1. **纠正方向：拆除反向写入 + 只读展示 WorkBuddy 内置模型（选定）**：用户原话明确纠正方向；证据强（`~/.workbuddy/models.json` 仍被写成 BitBot 条目、`~/.workbuddy/cache/acc-product-config-v3-*.json` 实有 67 个内置模型、WorkBuddy app 内部分析显示内置模型只走私有 loopback proxy 与 `$wbEncrypted` 凭据）；成本中（拆 2 个模块 + 清理 5 处合并/过滤 + 模型中心 WorkBuddy 行改为只读 + 重写 2 个门禁）；风险低中（旧 providers.json 残留虚拟行由 `catalogSafe`/UI 过滤兜底；不碰任何加密凭据）；可验证（WG 51/0、WB 40/0、本机真实数据 67 个模型、安装版 CDP）。
+2. **让 BitBot 对话直接调用 WorkBuddy 内置云模型（本轮不做，阻塞）**：WorkBuddy 客户端把内置模型封在内部 `BuddyModelLoopbackProxy` + `wbbm_` 临时 token 后，token 仅存在主进程内存，落盘 auth 为 `$wbEncrypted` 信封；无公开 API，不碰加密凭据/私有接口就无法安全调用，需 WorkBuddy 官方授权通道或用户提供 API key。
+3. **保留旧「WorkBuddy 可用模型」置顶分组（拒绝）**：该分组本质是 BitBot 自己的网关模型换名回显，正是用户否定的路径，继续保留会误导用户。
+
+**验收标准**：`~/.workbuddy/models.json` 不再被 BitBot 创建/改写，`listLlmCatalog` 与 `providers.json` 无 `workbuddy-gateway` 与网关密钥；`readStatus` 只返回 `ok/installed/home/logged_in/expired/account/models/models_at/quota`，不泄露 token/密文；模型中心「选用」页 WorkBuddy 行显示内置模型数量与只读说明，点击「查看内置模型」切到用量页并可展开全部内置模型清单（名称 + 积分倍率）；三语键与版本串同步；`prove_workbuddy_dialog_models` 51/0、`prove_workbuddy_agent` 40/0、`gate --all` 103/103、`audit_style` 0 违规；安装版真机 CDP 复核。
+
+- **改哪屏**：模型中心 → 选用（本机 Coding Agent 的 WorkBuddy 行）/ 用量（WorkBuddy 内置模型卡片可展开清单）。
+- **UX 决策**：WorkBuddy 行不再有「更新模型 / 取消接入 / 接入 BitBot」按钮，改为「内置模型 67 个 · 只读展示，不会写入你的模型」+「查看内置模型」入口；用量页默认展示前 6 个模型 chip + `+61`，点击「展开全部 67 个内置模型」在卡片内两列滚动清单查看全部名称与积分倍率；文案三语明确「不写入你的模型，也不读取登录凭据」。
+- **改动**：
+  - 删除 `hosts/shared/llm_workbuddy_models.js`（写 WorkBuddy models.json）与 `hosts/shared/llm_workbuddy_gateway.js`（反向虚拟 provider）；`scripts/pack-box.sh` 同步移除。
+  - `hosts/shared/llm_catalog_store.js`：移除 `llm_workbuddy_gateway` 合并；`hosts/shared/host_ffi.js`：移除虚拟层与 `providerKey="workbuddy_gateway"` 特判，`listLlmCatalog` 不再回传 `workbuddy_gateway`；`hosts/shared/llm_gateway.js` / `llm_quota.js`：移除虚拟 provider 过滤（`catalogSafe` 仍剥 `api_key` 兼容旧数据）。
+  - `hosts/shared/llm_workbuddy_account.js`：删除 `readPickedUp` 与 `picked_*` 字段；只读 auth 安全字段与 `models`（过滤 `vendor=bitbot` / `BitBot · ` 条目，返回 id/name/credits/context_tokens/能力位）。
+  - `hosts/desktop/ipc/llm_gateway.js`：删除 `workbuddyStatus / workbuddyLink / workbuddyUnlink` 与 `fetchGatewayModels`，只保留只读 `workbuddyAccount`；清理未用 `http` 引用。
+  - `hosts/desktop/features/model_center.js`：移除 `WB_GATEWAY_ID` / `workbuddy-gateway` 特殊逻辑；WorkBuddy 行改为 `dataset.wb="builtin"` + 只读说明 + 「查看内置模型」；`paintWorkbuddyUsage()` 支持展开/收起全部 67 个内置模型；`hosts/desktop/features/model_center.css` 新增 `#model-modal` 作用域下 `.mc-wb-model-list` / `.mc-wb-model-row` 等样式，720px 以下单列。
+  - `hosts/desktop/i18n_dict.js`：三语更新 WorkBuddy 只读文案，新增 `mcWbShowAll / mcWbBuiltinMeta / mcWbViewBuiltin / mcWbReadOnlyNote`，删除旧反向接入键；`hosts/desktop/index.html` 版本串 bump `features/index.js?v=20261221k`、`model_center.css?v=20261221d`，同步 9 个钉死门禁。
+  - 门禁：`scripts/prove_workbuddy_dialog_models.js` 重写为第 298 轮只读契约（WG-01～04，51/0）；`scripts/prove_workbuddy_agent.js` 重写为只读契约（WB-01～04，40/0；修复测试自身 `a+` 读取误判与注释误判）。
+- **门禁**：`audit_style`（model_center.css）0 违规；`prove_workbuddy_dialog_models` 51/0；`prove_workbuddy_agent` 40/0；`prove_model_center_tabs` 75/0；`prove_llm_gateway` 235/0；`prove_llm_adapters` 26/0；`prove_llm_thinking` 39/0；`prove_space_sync_ui` 91/0；`gate --all` **103/103 全绿**。
+- **真机证据**（`/tmp/probe_mc_wb298.mjs`，重打包并安装 `~/Applications/Bit Bot.app`，旧包移 `~/.Trash/Bit Bot.app.old-298-*`）：本机真实 `readStatus` → `installed=true, logged_in=true, models=67`；模型中心「选用」页 WorkBuddy 行文案 `WorkBuddy 内置模型 67 个 · 只读展示，不会写入你的模型 · 查看内置模型 · BitBot 只读取 WorkBuddy 内置模型清单，不向 WorkBuddy 写入你的模型，也不读取登录凭据`，页面无 `workbuddy-gateway` / `WorkBuddy 可用模型`；点击「查看内置模型」切到用量页，WorkBuddy 卡片显示「67 个内置模型 / 展开全部 67 个内置模型」与 6 个 chips + `+61`，点击后展开 67 行（`快速 x0.15 / 均衡 x0.50 / 极致 x1.00 / Hy4 x0.29 ...`），DOM 中无 `wbbm_` / token / 密文。截图：`artifacts/workbench-walk/298-mc-workbuddy-models.png`、`298-mc-workbuddy-builtin.png`。
+- **遗留 / 边界**：本轮只完成「不再反向注入 + 只读展示 WorkBuddy 内置模型」；BitBot 对话直接调用 WorkBuddy 内置云模型仍需官方授权通道/API key（客户端内置模型只走私有 loopback 代理，落盘凭据为 `$wbEncrypted`，不碰加密凭据无法安全调用）；`~/.workbuddy/models.json` 当前为 `[]`，保持用户环境原样；公众号后台导出表 UI 上传入口、真实 Windows 实机验证、AH-05 `runtime_server.js` 拆模块、未 push。

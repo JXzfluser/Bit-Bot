@@ -30,7 +30,7 @@ const effectKinds = require("./effect_kinds");
 const { getEffectGate } = require("./effect_gate");
 const { sanitizeTeamDir } = require("./team_paths");
 const remoteTurn = require("./remote_turn");
-const { DEFAULT_LLM_PROVIDERS, RETIRED_LLM_PROVIDER_IDS } = require("./llm_providers"); const llmAdapters = require("./llm_adapters"); const llmRouter = require("./llm_router"); const llmWorkbuddyGateway = require("./llm_workbuddy_gateway"); const llmCatalogStore = require("./llm_catalog_store");
+const { DEFAULT_LLM_PROVIDERS, RETIRED_LLM_PROVIDER_IDS } = require("./llm_providers"); const llmAdapters = require("./llm_adapters"); const llmRouter = require("./llm_router"); const llmCatalogStore = require("./llm_catalog_store");
 const { resolveLlmThinking, normalizeLlmThinking, llmThinkingPayload } = require("./llm_thinking");
 
 /* 「什么形状算密钥」是一份合同:内核(core/secret_shapes.mbt)、
@@ -6367,10 +6367,8 @@ function createHostFfi(repoRoot, opts = {}) {
     // ADR 0008 / SK-D7: the mobile host process does not hold or spend the
     // Desktop model key, even if env or active.json still has a copy.
     const mobileHost = String(process.env.BITBOT_MOBILE_HOST || "") === "1";
-    /* 第 294 轮：虚拟 provider（WorkBuddy 可用模型）的 key 来自 models.json 的
-       BitBot 条目，只随内存目录传入；普通 provider 行没有 api_key 字段，行为不变。 */
-    const providerKey = String((provider && provider.api_key) || "").trim();
-    const api_key = mobileHost ? "" : (envKey || providerKey || String(active.api_key || "").trim());
+    /* 兼容老 providers.json 中可能残留的 api_key 字段；普通 provider 行为不变。 */
+    const api_key = mobileHost ? "" : (envKey || String(active.api_key || "").trim());
 
     /* 采样参数：Cursor / Continue / Cline 都把 temperature / max_tokens
        做成可配项；默认仍 0.3，避免改坏既有门禁。 */
@@ -6402,9 +6400,7 @@ function createHostFfi(repoRoot, opts = {}) {
       max_tokens,
       thinking,
       key_configured: Boolean(api_key),
-      key_source: adapterKind === "openai_compatible" && providerKey && !envKey
-        ? "workbuddy_gateway"
-        : llmAdapters.keySource(adapterKind, { mobileHost, envKey, activeKey: active.api_key }),
+      key_source: llmAdapters.keySource(adapterKind, { mobileHost, envKey, activeKey: active.api_key }),
       catalog_path: llmProvidersPath(),
       active_path: llmActivePath(),
     };
@@ -6446,9 +6442,7 @@ function createHostFfi(repoRoot, opts = {}) {
     if (!base_url) return { ok: false, error: "base_url_required" };
     if (!model) return { ok: false, error: "model_required" };
     const catalog = loadLlmProviders();
-    const providers = Array.isArray(catalog.providers)
-      ? llmWorkbuddyGateway.withoutVirtual(catalog).providers.slice()
-      : [];
+    const providers = Array.isArray(catalog.providers) ? catalog.providers.slice() : [];
     const idx = providers.findIndex((p) => String(p.id || "").toLowerCase() === id);
     const prev = idx >= 0 ? providers[idx] : null;
     const models = Array.isArray(o.models)
@@ -29362,7 +29356,6 @@ publish / publishDraft 成功后，回复里**必须单独一行**写出工具�
         : Boolean(String((p && p.api_key) || "").trim() || String(process.env[keyEnv] || "").trim());
       return {
         id, label: p.label || id, gateway: Boolean(p.gateway),
-        workbuddy_gateway: Boolean(p && p.workbuddy_gateway),
         ...llmAdapters.configFields(p.adapter_kind),
         model: p.model || "",
         models: llmCatalogModels(p),

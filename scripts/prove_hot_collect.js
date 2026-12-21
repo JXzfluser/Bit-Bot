@@ -315,7 +315,7 @@ for (const loc of ["zh-CN", "zh-TW", "en"]) for (const k of HOTB) if (!dict[loc]
 check(miss.length === 0, "HC-12 抓取条三语 7 键齐全", miss.join(","));
 const CJK = /[一-鿿]/;
 check(HOTB.filter((k) => dict.en && CJK.test(String(dict.en[k] || ""))).length === 0, "HC-12 en 词条无中文");
-check(/cockpit\.css\?v=20261231c/.test(read("hosts/desktop/index.html")) && /features\/index\.js\?v=20261221j/.test(read("hosts/desktop/index.html")), "HC-12 index.html 版本号已 bump（cockpit.css / features/index.js）");
+check(/cockpit\.css\?v=20261231c/.test(read("hosts/desktop/index.html")) && /features\/index\.js\?v=20261221k/.test(read("hosts/desktop/index.html")), "HC-12 index.html 版本号已 bump（cockpit.css / features/index.js）");
 
 /* HC-14 第 287 轮：热榜条目点击 → 「热点详情」抽屉（排名/热度/来源清单/打开原文/加入选题池）接线与三语 */
 check(ui.includes("function renderHotDetailDrawer") && ui.includes("function hotEntryById") && ui.includes('kind: "hotItem"') && ui.includes("renderHotDetailDrawer(drawer, d.id)") && ui.includes("hotItem: \"wbHotDetailTitle\""), "HC-14 热点详情抽屉：按 id 读真实热榜条目，DRAWER_TITLE 与分发接线齐全");

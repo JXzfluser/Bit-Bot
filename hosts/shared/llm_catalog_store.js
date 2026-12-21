@@ -1,23 +1,20 @@
 "use strict";
 
 /**
- * llm_catalog_store.js — 第 294 轮：providers.json 读取/种子/基础合并抽离出 host_ffi。
+ * llm_catalog_store.js — providers.json 读取/种子/基础合并（第 294 轮从 host_ffi 外移）。
  *
- * 为什么从 host_ffi.js 外移：ADR 0016 架构棘轮规定巨型文件只许下降；第 294 轮
- * 要把 WorkBuddy 可用模型合成虚拟 provider 接进目录，顺带把目录文件读取这段
- * 纯数据逻辑抽成独立模块（host_ffi 净减行，基线同步收紧）。
- *
- * 语义与原 host_ffi.loadLlmProviders 完全一致：
+ * 语义：
  *   - 文件不存在 → 写种子（version 1 / deepseek / 内置 DEFAULT_LLM_PROVIDERS）；
  *   - 坏 JSON / 空 providers → 回内置目录；
  *   - 已淘汰 provider（RETIRED_LLM_PROVIDER_IDS，如 openrouter）读取时过滤；
- *   - 内置 provider 保证在场（用户同名条目优先）；
- *   - 最后合并 WorkBuddy 可用模型虚拟 provider（只在内存，不写回文件）。
+ *   - 内置 provider 保证在场（用户同名条目优先）。
+ *
+ * 第 298 轮纠正：不再把 BitBot 模型写进 WorkBuddy 再合成 workbuddy-gateway
+ * 虚拟 provider；目录只包含 BitBot 自己能调用且有密钥/授权的供应商。
  */
 
 const fs = require("fs");
 const path = require("path");
-const wbGw = require("./llm_workbuddy_gateway");
 
 function loadStored(dir, defaults, retiredIds) {
   const file = path.join(dir, "providers.json");
@@ -48,9 +45,7 @@ function load(opts) {
   const o = opts || {};
   const dir = String(o.dir || "");
   const defaults = Array.isArray(o.defaults) ? o.defaults : [];
-  const stored = loadStored(dir, defaults, o.retiredIds);
-  const wb = wbGw.readProvider(o.wbCtx);
-  return wbGw.mergeIntoCatalog(stored, wb);
+  return loadStored(dir, defaults, o.retiredIds);
 }
 
 module.exports = { load, loadStored };

@@ -153,7 +153,7 @@ const dict = read("hosts/desktop/i18n_dict.js");
   const n = (dict.match(new RegExp("\\b" + k + ":", "g")) || []).length;
   check(n >= 3, "L-09 三语键 " + k + "（3 处）", n);
 });
-check(/model_center\.css\?v=20261221c/.test(read("hosts/desktop/index.html")), "L-09 index.html 已 bump model_center.css 版本");
+check(/model_center\.css\?v=20261221d/.test(read("hosts/desktop/index.html")), "L-09 index.html 已 bump model_center.css 版本");
 
 /* L-10 动态 provider 环境键放行（.env.local 白名单按命名空间，无关键仍拒） */
 const envLocal = require("../hosts/shared/env_local");
