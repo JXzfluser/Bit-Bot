@@ -99,18 +99,6 @@ const DEFAULT_LLM_PROVIDERS = [
     thinking: { enabled: false, mode: "enable_thinking" },
   },
   {
-    id: "openrouter",
-    label: "OpenRouter",
-    base_url: "https://openrouter.ai/api/v1",
-    model: "openai/gpt-4o-mini",
-    models: ["openai/gpt-4o-mini", "anthropic/claude-3.5-sonnet", "google/gemini-2.0-flash-001"],
-    env_key: "BITBOT_LLM_OPENROUTER_API_KEY",
-    env_base: "BITBOT_LLM_OPENROUTER_BASE_URL",
-    env_model: "BITBOT_LLM_OPENROUTER_MODEL",
-    adapter_kind: "openai_compatible",
-    thinking: { enabled: false, mode: "reasoning" },
-  },
-  {
     /* Magpie 本机网关：Bit Bot 只做 OpenAI 兼容客户端。供应商登录、密钥、
        协议转换和模型路由都在 Magpie 侧；这里不放任何厂商密钥，也不假装
        WorkBuddy 已经接通。模型清单以 /v1/models 实时返回为准。 */
@@ -128,4 +116,8 @@ const DEFAULT_LLM_PROVIDERS = [
   },
 ];
 
-module.exports = { DEFAULT_LLM_PROVIDERS };
+/* 第 293 轮：已下线的内置供应商 id —— 老用户 providers.json / accounts.json 里残留的条目
+   在读取时过滤掉，不迁移、不删除用户文件本身。 */
+const RETIRED_LLM_PROVIDER_IDS = Object.freeze(["openrouter"]);
+
+module.exports = { DEFAULT_LLM_PROVIDERS, RETIRED_LLM_PROVIDER_IDS };

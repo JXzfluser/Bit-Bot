@@ -4,7 +4,7 @@
  * llm_adapters.js — provider 接入方式的薄注册层。
  *
  * 背景：现有 catalog 已经能描述 DeepSeek / Qwen / Kimi / MiniMax / Agnes /
- * OpenRouter 这些 OpenAI 兼容端点，但「接入方式」本身没有类型：所有 provider
+ * 各类 OpenAI 兼容聚合端点，但「接入方式」本身没有类型：所有 provider
  * 都被当成 Bearer key + /chat/completions。再接 WorkBuddy 账号模型、豆包方舟、
  * 企业网关时，差异会散落在 resolve / models / test / chat / error 五处。
  *

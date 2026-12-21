@@ -2,7 +2,7 @@
 "use strict";
 
 /**
- * prove_llm_adapters.js — provider 接入方式薄注册层（LA-01..LA-12）+ 账号与额度（LA-13..LA-23）。
+ * prove_llm_adapters.js — provider 接入方式薄注册层（LA-01..LA-12）+ 账号与额度（LA-13..LA-25）。
  *
  * 钉住两件事：
  *   1. 新 provider 靠目录/适配器扩展，不再把「接入方式」散落在 resolve/models/test/chat/error；
@@ -62,23 +62,20 @@ async function main() {
     const llmQuota = require(path.join(REPO, "hosts/shared/llm_quota.js"));
     const dsSpec = llmQuota.specFor("deepseek");
     const msSpec = llmQuota.specFor("moonshot");
-    const orSpec = llmQuota.specFor("openrouter");
-    check(Boolean(dsSpec && msSpec && orSpec) && llmQuota.specFor("qwen") === null && llmQuota.specFor("doubao") === null,
-      "LA-13 只有真有余额接口的三家进规格表；其余如实 unsupported，不编额度");
+    check(Boolean(dsSpec && msSpec) && llmQuota.specFor("qwen") === null && llmQuota.specFor("doubao") === null &&
+      llmQuota.specFor("openrouter") === null,
+      "LA-13 只有真有余额接口的 DeepSeek / Moonshot 进规格表；其余如实 unsupported，不编额度");
 
     check(llmQuota.quotaUrl({ id: "deepseek", base_url: "https://api.deepseek.com/v1" }, dsSpec) === "https://api.deepseek.com/user/balance" &&
-      llmQuota.quotaUrl({ id: "moonshot", base_url: "https://api.moonshot.cn/v1" }, msSpec) === "https://api.moonshot.cn/v1/users/me/balance" &&
-      llmQuota.quotaUrl({ id: "openrouter", base_url: "https://openrouter.ai/api/v1" }, orSpec) === "https://openrouter.ai/api/v1/credits",
+      llmQuota.quotaUrl({ id: "moonshot", base_url: "https://api.moonshot.cn/v1" }, msSpec) === "https://api.moonshot.cn/v1/users/me/balance",
       "LA-14 余额地址由 provider 自己的 base_url 推出来（尊重用户改过的端点）");
 
     const dsParsed = dsSpec.parse({ is_available: true, balance_infos: [{ currency: "CNY", total_balance: "12.34", granted_balance: "0.00", topped_up_balance: "12.34" }] });
     check(dsParsed && dsParsed.currency === "CNY" && dsParsed.total === 12.34 && dsParsed.topped_up === 12.34 && dsParsed.available === true,
       "LA-15 DeepSeek 余额按 balance_infos 解析（总额/充值/赠金/是否可用）");
     const msParsed = msSpec.parse({ data: { available_balance: 3.5, voucher_balance: 1.5, cash_balance: 2 } });
-    const orParsed = orSpec.parse({ data: { total_credits: 10, total_usage: 2.25 } });
-    check(msParsed && msParsed.total === 3.5 && msParsed.voucher === 1.5 && msParsed.cash === 2 &&
-      orParsed && orParsed.currency === "USD" && orParsed.total === 7.75 && orParsed.used === 2.25,
-      "LA-16 Moonshot / OpenRouter 各自形状解析正确（OpenRouter 余额 = 授信 - 已用）");
+    check(msParsed && msParsed.total === 3.5 && msParsed.voucher === 1.5 && msParsed.cash === 2,
+      "LA-16 Moonshot 余额按 available/voucher/cash 解析");
 
     const dsProvider = { id: "deepseek", label: "DeepSeek", base_url: "https://api.deepseek.com/v1", env_key: "BITBOT_TEST_QUOTA_DS" };
     let httpCalls = 0;
@@ -137,6 +134,38 @@ async function main() {
     const shapedKey = llmQuota.keyForProvider(catalogShaped, { provider_id: "deepseek", api_key: "sk-other" });
     delete process.env.BITBOT_LLM_API_KEY;
     check(shapedKey === "", "LA-24 目录形状（key_env）按各自变量解析，没配就是未登录，不借全局 key");
+
+    /* 第 293 轮：OpenRouter 彻底移出模型中心（目录 / 额度规格都不再出现）。 */
+    const providersSrc293 = fs.readFileSync(path.join(REPO, "hosts/shared/llm_providers.js"), "utf8");
+    const quotaSrc293 = fs.readFileSync(path.join(REPO, "hosts/shared/llm_quota.js"), "utf8");
+    check(!DEFAULT_LLM_PROVIDERS.some((p) => p.id === "openrouter") && /RETIRED_LLM_PROVIDER_IDS/.test(providersSrc293) && !/\bopenrouter\s*:/.test(quotaSrc293),
+      "LA-25 OpenRouter 已从供应商目录与额度规格移除");
+
+    /* 老用户 providers.json / accounts.json 里残留的 OpenRouter 在读取时过滤，不迁移用户文件。 */
+    const legacyDir = fs.mkdtempSync(path.join(os.tmpdir(), "bitbot-retired-"));
+    fs.mkdirSync(path.join(legacyDir, "llm"), { recursive: true });
+    fs.writeFileSync(path.join(legacyDir, "llm", "providers.json"), JSON.stringify({
+      version: 1,
+      default_provider: "deepseek",
+      providers: [
+        { id: "deepseek", label: "DeepSeek", base_url: "https://api.deepseek.com/v1", model: "deepseek-chat", env_key: "BITBOT_TEST_LEGACY_DS" },
+        { id: "openrouter", label: "OpenRouter", base_url: "https://openrouter.ai/api/v1", model: "openai/gpt-4o-mini", env_key: "BITBOT_TEST_LEGACY_OR" },
+      ],
+    }));
+    const legacyFfi = createHostFfi(REPO, { dataRoot: legacyDir });
+    const legacyCat = legacyFfi.listLlmCatalog();
+    const llmAccounts = require(path.join(REPO, "hosts/shared/llm_accounts.js"));
+    fs.writeFileSync(path.join(legacyDir, "llm", "accounts.json"), JSON.stringify({
+      version: 1,
+      accounts: {
+        deepseek: { id: "deepseek", provider_id: "deepseek", label: "DeepSeek" },
+        openrouter: { id: "openrouter", provider_id: "openrouter", label: "OpenRouter" },
+      },
+    }));
+    const legacyAccts = llmAccounts.loadAccounts(legacyDir);
+    check(!legacyCat.providers.some((p) => p.id === "openrouter") && legacyCat.providers.some((p) => p.id === "deepseek") &&
+      !Object.prototype.hasOwnProperty.call(legacyAccts.accounts, "openrouter") && Boolean(legacyAccts.accounts.deepseek),
+      "LA-26 老用户 providers.json / accounts.json 残留 OpenRouter 读取时被过滤（文件不删除）");
   } finally {
     if (saved === undefined) delete process.env.BITBOT_LLM_PROVIDER;
     else process.env.BITBOT_LLM_PROVIDER = saved;

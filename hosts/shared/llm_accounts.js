@@ -21,6 +21,7 @@
 
 const fs = require("fs");
 const path = require("path");
+const { RETIRED_LLM_PROVIDER_IDS } = require("./llm_providers");
 
 const ACCOUNTS_VERSION = 1;
 const RATE_COOLDOWN_MS = 60 * 1000;
@@ -88,9 +89,10 @@ function normalizeAccount(raw, fallbackId, now) {
 function normalizeAccounts(raw) {
   const out = emptyAccounts();
   const src = raw && typeof raw === "object" && raw.accounts && typeof raw.accounts === "object" ? raw.accounts : {};
+  const retired = new Set(RETIRED_LLM_PROVIDER_IDS.map((x) => String(x || "").toLowerCase()));
   for (const [k, v] of Object.entries(src)) {
     const a = normalizeAccount(v, k, 0);
-    if (a) out.accounts[a.id] = a;
+    if (a && !retired.has(a.id)) out.accounts[a.id] = a;
   }
   out.updated_at = Number(raw && raw.updated_at) || 0;
   return out;

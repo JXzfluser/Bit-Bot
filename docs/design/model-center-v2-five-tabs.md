@@ -76,3 +76,12 @@
 - **门禁**：`prove_model_center_tabs.js` 66→72 断言（新增 T-07a2 折叠展开、T-12d WorkBuddy 额度卡、T-16a–d 只读模块，含加密字段不回传 / 过期 / 缺目录）；`audit_style` 0；`verify_ui` 4/4（⚠ 既有 AH-05）；`gate --all` 101/101。
 - **版本串**：`features/index.js?v=20261221f`、`model_center.css?v=20261221a`（同步 9 个门禁与 `prove_workbuddy_agent` WB-05）。
 - **遗留**：路由页三张组卡与 13 项链/模型池尚未去噪；剩余积分走 WorkBuddy 私有接口不接入（不破解加密凭据）；`usage` 页未登录供应商行仍全列。
+
+## 8. 第 293 轮：WorkBuddy 接入生效可验证 + 移除 OpenRouter
+
+- **WorkBuddy 生效状态（只读）**：`hosts/shared/llm_workbuddy_account.js` 增 `readPickedUp(home)`，读 `~/.workbuddy/product-snapshots/acc-product-config-v3-*.json`（缺失时降级 `cache/`），按 `vendor=bitbot` 或 `name` 以 `BitBot · ` 开头识别 BitBot 条目，返回 `picked_up / picked_count / picked_at / picked_custom`。`readModels()` 过滤掉 BitBot 自定义条目，额度卡仍只统计 WorkBuddy 自家 67 个模型。
+- **IPC / UI**：`workbuddyStatus` / `workbuddyLink` / `workbuddyUnlink` 回包合并已识别字段；模型中心 WorkBuddy 行已接入时区分「WorkBuddy 已识别 {n} 个 BitBot 模型」（`mcWbPickedMeta`）与「已写入 {n} 个模型 · 重启 WorkBuddy 后生效」（`mcWbLinkedMeta`），接入成功后重新拉取状态。真实本机数据：`picked_up=true, picked_count=9, picked_custom=true`（WorkBuddy 已把条目改写为 `custom-local:*` 并加 `tags:["custom"]`，满足其 `isLocalCustomModel` / `selectConversationModels` 条件）。
+- **移除 OpenRouter**：`llm_providers.js` 删目录项并导出 `RETIRED_LLM_PROVIDER_IDS=["openrouter"]`；`llm_quota.js` 删额度规格；`app_main.js` 删设置映射；`i18n_dict.js` 删三语 3 键（共 9 行）；`host_ffi.js` 的 `loadLlmProviders()` 与 `llm_accounts.js` 的 `normalizeAccounts()` 读取时过滤老用户 `providers.json` / `accounts.json` 里的残留条目（不删用户文件）；同步 `prove_llm_adapters.js`（LA-13/14/16 改写 + LA-25 反例 + LA-26 老数据过滤）、`prove_llm_thinking.js`（TT-01 目录 8→7）与文档注释。真机：供应商页 `ready=5, more=4`、`hasOpenRouter=false`；用量页 8 行账号、`hasOpenRouter=false`。
+- **版本串**：`features/index.js?v=20261221g`（同步 9 个门禁与 `prove_workbuddy_agent` WB-05）；`model_center.css` 未改。
+- **门禁**：`prove_workbuddy_agent` 90→95；`prove_llm_adapters` 24→26；`prove_model_center_tabs` 72/0；`prove_llm_gateway` 235/0；`prove_llm_thinking` 39/0；`audit_style` 0；`verify_ui` 4/4（既有 ⚠ AH-05）；`gate --all` 101/101。
+- **遗留**：WorkBuddy 模型选择器里自定义分组的最终展示由 WorkBuddy 客户端决定（本机产品配置已确认识别）；BitBot 对话模型选择器仍只列 BitBot 已配置供应商，不直连 WorkBuddy 加密凭据。

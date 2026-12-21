@@ -757,7 +757,10 @@
         if (C && typeof C.status === "function") {
           C.status("wb", op === "workbuddyLink" ? T("mcWbLinkedOk", { n: Number(r.count) || 0 }) : T("mcWbUnlinkOk"), "ok");
         }
-        if (op === "workbuddyLink") { try { await loadGateway(); } catch (_) { /* ignore */ } }
+        if (op === "workbuddyLink") {
+          try { await loadWorkbuddy(); } catch (_) { /* ignore */ }
+          try { await loadGateway(); } catch (_) { /* ignore */ }
+        }
       } else {
         const code = String((r && (r.error_code || r.error)) || "");
         if (C && typeof C.status === "function") {
@@ -877,8 +880,11 @@
       /* 第 267 轮：WorkBuddy 不复制片段，而是把本机网关的模型写进它自己的 models.json
          （Magpie 同款）；整份模型清单由 BitBot 下发，所以不提供单模型下拉。 */
       row.dataset.wb = WB && WB.linked ? "linked" : "off";
-      const metaKey = !WB ? "mcWbLoading" : WB.linked ? "mcWbLinkedMeta" : "mcWbNotLinkedMeta";
-      main.appendChild(el("div", "mc-agent-meta mc-agent-wb-meta", installed ? T(metaKey, { n: (WB && WB.count) || 0 }) : T("mcAgentNotInstalled")));
+      /* 第 293 轮：WorkBuddy 实际识别（product-snapshots 里有 BitBot 条目）与仅写入待重启分开显示。 */
+      const picked = Boolean(WB && WB.picked_up);
+      const metaKey = !WB ? "mcWbLoading" : WB.linked ? (picked ? "mcWbPickedMeta" : "mcWbLinkedMeta") : "mcWbNotLinkedMeta";
+      const metaN = (WB && (picked ? WB.picked_count : WB.count)) || 0;
+      main.appendChild(el("div", "mc-agent-meta mc-agent-wb-meta", installed ? T(metaKey, { n: metaN }) : T("mcAgentNotInstalled")));
       row.appendChild(main);
       if (installed) {
         const ctl = el("div", "mc-agent-ctl mc-agent-wb-ctl");

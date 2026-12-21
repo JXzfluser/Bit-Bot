@@ -10618,3 +10618,30 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 - **门禁**：`prove_model_center_tabs` 72/0；`prove_workbuddy_agent` 90/0；`prove_llm_gateway` 235/0；`audit_style` 0；`verify_ui` 4/4（⚠ 既有 AH-05 `runtime_server.js 4479>4437`）；`gate --all` 101/101。
 - **真机证据**（`/tmp/verify_real292.mjs`，安装版 + 真实数据根；旧包移 `~/.Trash/Bit Bot.app.old-292-*` 与 `old-292b-*`）：IPC `workbuddyAccount` → `installed:true, logged_in:true, uid_tail:"03c8", expires_at:1800147575624, models:67, 快速 x0.15`，加密 `nickname_encrypted:true` 不回传；供应商 `ready:5, more:"更多未配置的供应商（5）"`；网关 `keys:1, accts:5, hidden:["已吊销的密钥 5 条已隐藏","未登录 / 待绑定的会话 4 个已隐藏"]`；用量页 `WorkBuddy 额度 | 本机账号 已登录 | 账号尾号 03c8 · 登录有效期至 2027-01-17 | 剩余积分 客户端查看 | 67 个模型可用 | 快速 x0.15 … +59`；截图 `artifacts/workbench-walk/292-mc-{providers,gateway,usage}-after.png`。
 - **遗留**：路由页三张组卡 + 13 项链/模型池尚未去噪；用量页未登录供应商行仍全列（9 行）；WorkBuddy 剩余积分需其私有接口（不破解凭据）；未 push。
+
+---
+
+### 第 293 轮：WorkBuddy 接入生效可验证 + 移除 OpenRouter
+
+**三行结论**：上一轮（292）模型中心去噪 + WorkBuddy 额度卡已提交安装；当前最大阻塞是——用户反馈「WorkBuddy 显示接入了，但对话框没有相关模型」，而 BitBot 只报「已写入 models.json」，无法区分「WorkBuddy 尚未重启识别」与「已识别但客户端选择器未展示」，同时 OpenRouter 还残留在目录 / 额度规格 / 老用户数据文件中；本轮目标：把 WorkBuddy 是否已识别 BitBot 模型做成可验证状态并上屏，并彻底移除 OpenRouter。
+
+**需求评审**（用户价值 / 证据强度 / 实现成本 / 风险 / 可验证性）：
+1. **WorkBuddy 已识别状态 + 移除 OpenRouter（选定，合并一组小任务）**：用户本轮直接点名；证据明确（WorkBuddy 产品配置快照 `product-snapshots/acc-product-config-v3-*.json` 已含 9 条 `custom-local:*` + `tags:["custom"]` + `vendor=bitbot` 条目；真实数据根 `data/llm/providers.json` 与 `accounts.json` 仍残留 openrouter，导致真机供应商折叠数仍 5、用量页 9 行）；成本低（只读检测 + 1 个 i18n 键 + 目录/数据过滤）；风险低（不读加密凭据、不删用户文件）；可验证（IPC 字段 + CDP 真机文本 + 门禁断言）。
+2. **在 WorkBuddy 客户端内强行改 UI/重启（不做）**：腾讯客户端 GUI 不在自动化边界内，且 WorkBuddy 已通过产品配置识别 9 个模型；BitBot 只负责写入与状态诚实展示。
+3. **让 BitBot 对话选择器直接使用 WorkBuddy 账号模型（拒绝，范围外）**：需解密 WorkBuddy 加密凭据或走私有接口，违反项目诚实边界；BitBot 对话模型仍来自 BitBot 自身已配置供应商。
+
+**验收标准**：`workbuddyStatus` 返回 `picked_up / picked_count / picked_at / picked_custom`，真实本机 `picked_up=true, picked_count=9, picked_custom=true`；模型中心选用页 WorkBuddy 行显示「WorkBuddy 已识别 9 个 BitBot 模型…」；用量页 WorkBuddy 卡片仍 67 个模型（排除 BitBot 自定义条目）；供应商页无 OpenRouter（`more=4`）、用量页无 OpenRouter 行；`prove_llm_adapters` 26/0、`prove_workbuddy_agent` ≥95/0、`gate --all` 101/101。
+
+- **改哪屏**：模型中心 → 选用（本地 Agent）/ 供应商 / 用量。
+- **UX 决策**：WorkBuddy 行在已接入时按「已识别」与「仅写入待重启」两种真实状态给不同文案；已识别时直接告诉用户去 WorkBuddy 模型选择器的自定义分组选 `BitBot ·` 开头的模型；不虚构「BitBot 对话框里出现 WorkBuddy 模型」。
+- **改动**：
+  - `hosts/shared/llm_workbuddy_account.js`：新增 `readPickedUp(home)`（读 product-snapshots 优先、cache 降级；按 vendor=bitbot / `BitBot · ` 识别）；`readStatus` 增 `picked_up/picked_count/picked_at/picked_custom`；`readModels` 过滤 BitBot 自定义条目（额度卡仍 67 模型）。
+  - `hosts/desktop/ipc/llm_gateway.js`：`wbPickup(ctx)` 合并到 `workbuddyStatus / workbuddyLink / workbuddyUnlink` 回包（尊重 `WORKBUDDY_CONFIG_DIR`）。
+  - `hosts/desktop/features/model_center.js`：WorkBuddy 行区分 `mcWbPickedMeta` / `mcWbLinkedMeta`；link 成功后刷新 `loadWorkbuddy()`。
+  - `hosts/desktop/i18n_dict.js`：三语新增 `mcWbPickedMeta`，改写 `mcWbLinkedMeta`（明确「已写入 · 重启 WorkBuddy 后生效」）。
+  - OpenRouter 移除：`llm_providers.js` 删目录项 + 导出 `RETIRED_LLM_PROVIDER_IDS=["openrouter"]`；`llm_quota.js` 删 `openrouter` 规格；`app_main.js` 删设置映射；`i18n_dict.js` 删三语 3 键；`host_ffi.js` `loadLlmProviders()` 与 `llm_accounts.js` `normalizeAccounts()` 读取时过滤残留 openrouter（不删用户文件）；文档/注释同步。
+  - 版本串 `features/index.js?v=20261221g`（同步 9 个门禁 + `prove_workbuddy_agent` WB-05）；`model_center.css` 未改。
+  - 门禁：`prove_workbuddy_agent.js` 90→95 断言（快照识别 / readPickedUp / 已识别文案）；`prove_llm_adapters.js` 24→26（LA-13/14/16 改写、LA-25 目录与额度反例、LA-26 老用户残留过滤）；`prove_llm_thinking.js` TT-01 内置目录 8→7。
+- **门禁**：`prove_workbuddy_agent` 95/0；`prove_llm_adapters` 26/0；`prove_model_center_tabs` 72/0；`prove_llm_gateway` 235/0；`prove_llm_thinking` 39/0；`audit_style` 0；`verify_ui` 4/4（仅既有 ⚠ AH-05 `runtime_server.js 4479>4437`）；`gate --all` 101/101。
+- **真机证据**（`/tmp/verify_real293.mjs`，安装版 `~/Applications/Bit Bot.app` + 真实数据根；旧包移 `~/.Trash/Bit Bot.app.old-293-*` / `old-293b-*`）：IPC `workbuddyStatus` → `linked=true, count=9, picked_up=true, picked_count=9, picked_custom=true, picked_at=1797860217579`；选用页 `WorkBuddy | 版本 5.13.2 | WorkBuddy 已识别 9 个 BitBot 模型 · 在模型选择器的自定义分组里选「BitBot ·」开头的模型 | 更新模型 | 取消接入`；供应商页 `ready=5, more="更多未配置的供应商（4）", hasOpenRouter=false`；用量页 `WorkBuddy 额度 … 67 个模型可用 … hasOpenRouter=false, acctRows=8`；截图 `artifacts/workbench-walk/293-mc-{models,providers,usage}-after.png`。
+- **遗留**：WorkBuddy 客户端模型选择器的最终展示（自定义分组）由 WorkBuddy 自身决定；BitBot 对话模型选择器不接 WorkBuddy 账号模型（不碰加密凭据）；公众号白名单复验 / 运营数据刷新仍待处理；真实 Windows 实机、AH-05 拆模块、未 push。

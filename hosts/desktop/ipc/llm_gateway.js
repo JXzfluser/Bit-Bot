@@ -66,6 +66,16 @@ function originOf(url) {
   return llmWorkbuddyModels.normalizeOrigin(url);
 }
 
+function wbPickup(ctx) {
+  try {
+    const env = (ctx && ctx.env) || process.env;
+    const p = llmWorkbuddyAccount.readPickedUp(llmWorkbuddyAccount.workbuddyHome(env, {}));
+    return { picked_up: Boolean(p.picked_up), picked_count: Number(p.picked_count) || 0, picked_at: p.picked_at || null, picked_custom: Boolean(p.picked_custom) };
+  } catch (_) {
+    return { picked_up: false, picked_count: 0, picked_at: null, picked_custom: false };
+  }
+}
+
 function workbuddyOrigin(ctx, gw) {
   const link = llmWorkbuddyModels.loadLink(ctx.dataRoot);
   if (link && link.origin) return link.origin;
@@ -164,7 +174,8 @@ function register(ctx) {
         const link = llmWorkbuddyModels.loadLink(ctx.dataRoot);
         return Object.assign(
           { ok: true, running: Boolean(st.running), gateway_url: st.url || "", link: link ? { key_tail: link.key_tail, at: link.at, count: link.count } : null },
-          llmWorkbuddyModels.status(ctx, { origin })
+          llmWorkbuddyModels.status(ctx, { origin }),
+          wbPickup(ctx)
         );
       }
       if (action.op === "workbuddyLink") {
@@ -195,6 +206,7 @@ function register(ctx) {
         return Object.assign(
           { ok: true, running: true, gateway_url: st.url, link: { key_tail: created.key_tail, count: entries.length }, ids: wrote.ids, preserved: wrote.preserved, backed_up: wrote.backed_up },
           llmWorkbuddyModels.status(ctx, { origin }),
+          wbPickup(ctx),
           { status: gw.status() }
         );
       }
@@ -210,6 +222,7 @@ function register(ctx) {
           { ok: Boolean(r.ok), running: Boolean(gw.status().running), gateway_url: gw.status().url || "", link: null, removed: r.removed || 0 },
           r.ok ? {} : { error: r.error || "write_failed", error_code: r.error_code || "write_failed" },
           llmWorkbuddyModels.status(ctx, { origin }),
+          wbPickup(ctx),
           { status: gw.status() }
         );
       }

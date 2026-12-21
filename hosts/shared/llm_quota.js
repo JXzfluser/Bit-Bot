@@ -64,26 +64,6 @@ const QUOTA_SPECS = Object.freeze({
       };
     },
   },
-  openrouter: {
-    target: "origin",
-    path: "/api/v1/credits",
-    console_url: "https://openrouter.ai/settings/credits",
-    parse(json) {
-      const d = json && json.data;
-      if (!d) return null;
-      const credits = num(d.total_credits);
-      const used = num(d.total_usage);
-      if (credits == null && used == null) return null;
-      const left = credits == null ? null : round2(credits - (used || 0));
-      return {
-        currency: "USD",
-        total: left,
-        credits,
-        used,
-        available: left == null ? null : left > 0,
-      };
-    },
-  },
 });
 
 /** 没有余额接口的供应商：只给「去哪儿看」，不编数字。 */

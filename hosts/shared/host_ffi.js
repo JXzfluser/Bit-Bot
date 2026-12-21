@@ -30,7 +30,7 @@ const effectKinds = require("./effect_kinds");
 const { getEffectGate } = require("./effect_gate");
 const { sanitizeTeamDir } = require("./team_paths");
 const remoteTurn = require("./remote_turn");
-const { DEFAULT_LLM_PROVIDERS } = require("./llm_providers"); const llmAdapters = require("./llm_adapters"); const llmRouter = require("./llm_router");
+const { DEFAULT_LLM_PROVIDERS, RETIRED_LLM_PROVIDER_IDS } = require("./llm_providers"); const llmAdapters = require("./llm_adapters"); const llmRouter = require("./llm_router");
 const { resolveLlmThinking, normalizeLlmThinking, llmThinkingPayload } = require("./llm_thinking");
 
 /* 「什么形状算密钥」是一份合同:内核(core/secret_shapes.mbt)、
@@ -6293,7 +6293,8 @@ function createHostFfi(repoRoot, opts = {}) {
        * 用户可能自己改过）⇒ 只在文件不存在时才写种子 ⇒ 新加的 provider
        * （比如 MiniMax）老用户永远看不到 ⇒ 用户以为「不支持」。
        * 与「内置团队模板保证在场」同一套做法（见 loadBotTemplates）。 */
-      const kept = raw.providers.filter((x) => x && x.id);
+      const retired = new Set(RETIRED_LLM_PROVIDER_IDS.map((x) => String(x || "").toLowerCase()));
+      const kept = raw.providers.filter((x) => x && x.id && !retired.has(String(x.id).toLowerCase()));
       const merged = kept.length ? kept.slice() : DEFAULT_LLM_PROVIDERS.slice();
       for (const def of DEFAULT_LLM_PROVIDERS) {
         if (!merged.some((x) => x && x.id === def.id)) merged.push(def);

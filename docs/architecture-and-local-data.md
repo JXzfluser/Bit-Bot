@@ -135,7 +135,7 @@
 | `llm/budget.json`、`llm/prices.json` | 预算阈值、可选价格表 | `llm_budget.js` | JSON |
 | `llm/local_links.json` | 本机模型来源探测结果 | `llm_local_sources.js` | JSON |
 | `desktop/llm-usage.json` | 按周的用量汇总（供用量页读取） | `host_ffi.js` | JSON |
-| 账号额度 | **不落盘**：每次打开模型中心经 `bitbot:llm:quota` 实时向供应商余额接口查（DeepSeek / Moonshot / OpenRouter；其余如实"不可查"） | `llm_quota.js` | — |
+| 账号额度 | **不落盘**：每次打开模型中心经 `bitbot:llm:quota` 实时向供应商余额接口查（DeepSeek / Moonshot；其余如实"不可查"） | `llm_quota.js` | — |
 
 #### 例程、技能、插件、连接器
 
@@ -240,7 +240,7 @@ Chromium 的 localStorage 只放**纯视图态**，丢了不影响数据：
 - **供应商目录**：`hosts/shared/llm_providers.js`（内置目录，不存密钥）+ `data/llm/providers.json`（可自定义端点）。
 - **适配器注册**：`hosts/shared/llm_adapters.js` — `openai_compatible`（API Key）与 `workbuddy_cloud`（账号型，需要公开配置，未授权即 `requires_login`，不假装接通）。
 - **路由与回退**：`hosts/shared/llm_router.js` 用目录 + 6 小时模型缓存同步汇总统一路由表；`llmFallbackConfigs` 做同家换模型与跨家回退（各家用自己的 key）。
-- **账号与额度**：`hosts/shared/llm_quota.js` —— 账号 = 供应商 + 凭据（绑定密钥即已登录）；额度只向供应商余额接口真实查询（DeepSeek `/user/balance`、Moonshot `/v1/users/me/balance`、OpenRouter `/api/v1/credits`），其余供应商如实标注不可查；返回值只带密钥尾 4 位。
+- **账号与额度**：`hosts/shared/llm_quota.js` —— 账号 = 供应商 + 凭据（绑定密钥即已登录）；额度只向供应商余额接口真实查询（DeepSeek `/user/balance`、Moonshot `/v1/users/me/balance`），其余供应商如实标注不可查；返回值只带密钥尾 4 位。
 - **预算**：`llm_budget.js` 读 `data/llm/chats.jsonl` 账本与可选价格表，超阈值在下一次调用前硬停（不编造花费）。
 
 ---

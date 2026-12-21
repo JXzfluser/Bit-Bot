@@ -106,6 +106,8 @@ function readModels(home) {
     if (!arr || !arr.length) continue;
     const models = arr
       .filter((m) => m && typeof m === "object" && (m.id || m.name))
+      /* 第 293 轮：WorkBuddy 合并后的缓存可能已含 BitBot 写入的自定义模型，额度卡只统计它自家的模型。 */
+      .filter((m) => String(m.vendor || "").toLowerCase() !== "bitbot" && !(typeof m.name === "string" && m.name.startsWith("BitBot · ")))
       .map((m) => ({
         id: String(m.id || m.name || "").trim(),
         name: String(m.name || m.id || "").trim(),
@@ -122,6 +124,46 @@ function readModels(home) {
 }
 
 /**
+ * WorkBuddy 是否已经把 BitBot 写入的 models.json 条目吃进产品配置（只读）。
+ * WorkBuddy 启动/监听 models.json 后会把合并结果写到 product-snapshots/（缓存目录同形状），
+ * 条目会被加上 tags:["custom"] 并改写成 custom-local:<id>；这里按 vendor/name 认 BitBot 条目。
+ */
+function readPickedUp(home) {
+  const dirs = [path.join(home, "product-snapshots"), path.join(home, "cache")];
+  let files = [];
+  for (const dir of dirs) {
+    try {
+      for (const n of fs.readdirSync(dir)) {
+        if (!/^acc-product-config-v3-.*\.json$/i.test(n)) continue;
+        const p = path.join(dir, n);
+        let mtime = 0;
+        try { mtime = fs.statSync(p).mtimeMs; } catch (_) { /* ignore */ }
+        files.push({ p, mtime });
+      }
+    } catch (_) { /* ignore */ }
+  }
+  files.sort((a, b) => b.mtime - a.mtime);
+  for (const f of files) {
+    const doc = readJson(f.p);
+    const arr = doc && Array.isArray(doc.models) ? doc.models : null;
+    if (!arr || !arr.length) continue;
+    const mine = arr.filter((m) => m && typeof m === "object" &&
+      (String(m.vendor || "").toLowerCase() === "bitbot" ||
+       (typeof m.name === "string" && m.name.startsWith("BitBot · ")))); 
+    if (mine.length) {
+      return {
+        picked_up: true,
+        picked_count: mine.length,
+        picked_at: Math.round(f.mtime || Date.now()),
+        picked_custom: mine.every((m) => Array.isArray(m.tags) && m.tags.includes("custom")),
+      };
+    }
+    return { picked_up: false, picked_count: 0, picked_at: Math.round(f.mtime || Date.now()), picked_custom: false };
+  }
+  return { picked_up: false, picked_count: 0, picked_at: null, picked_custom: false };
+}
+
+/**
  * 读本机 WorkBuddy 状态。永不抛错；缺文件时给出明确空态字段。
  * @param {{home?: string, env?: object, now?: number}} opts
  */
@@ -132,6 +174,7 @@ function readStatus(opts) {
     const installed = isInstalled(home);
     const auth = readAuth(home, o.now);
     const list = readModels(home);
+    const picked = readPickedUp(home);
     return {
       ok: true,
       installed,
@@ -141,6 +184,10 @@ function readStatus(opts) {
       account: auth.account,
       models: list.models,
       models_at: list.at,
+      picked_up: Boolean(picked.picked_up),
+      picked_count: picked.picked_count,
+      picked_at: picked.picked_at,
+      picked_custom: Boolean(picked.picked_custom),
       quota: { status: "local_only", balance: null },
     };
   } catch (_) {
@@ -153,6 +200,10 @@ function readStatus(opts) {
       account: null,
       models: [],
       models_at: null,
+      picked_up: false,
+      picked_count: 0,
+      picked_at: null,
+      picked_custom: false,
       quota: { status: "local_only", balance: null },
     };
   }
@@ -160,6 +211,7 @@ function readStatus(opts) {
 
 module.exports = {
   readStatus,
+  readPickedUp,
   workbuddyHome,
   readAuth,
   readModels,

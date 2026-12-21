@@ -16116,7 +16116,6 @@
       doubao: "providerDoubaoLabel",
       moonshot: "providerMoonshotLabel",
       minimax: "providerMiniMaxLabel",
-      openrouter: "providerOpenRouterLabel",
       custom: "providerCustomLabel",
       gateway: "providerGatewayLabel",
     };

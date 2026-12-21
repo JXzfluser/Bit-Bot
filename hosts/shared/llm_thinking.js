@@ -5,7 +5,7 @@
  *
  * 为什么单开模块：思考参数的差异全在厂商的 OpenAI 兼容扩展字段上
  * （通义/Kimi 用 `enable_thinking`，OpenAI/部分网关用 `reasoning_effort`，
- * OpenRouter 用 `reasoning.effort`，DeepSeek/Anthropic 风格用 `thinking.type`）。
+ * OpenAI 兼容聚合端点用 `reasoning.effort`，DeepSeek/Anthropic 风格用 `thinking.type`）。
  * 与其在请求体里硬编码某一家，不如让 provider 行自己声明 `thinking`：
  *
  *   provider / active.json / env `BITBOT_LLM_THINKING` 都接受同一形状：

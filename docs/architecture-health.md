@@ -343,7 +343,7 @@ scripts/start-desktop.sh
 35. 新增 `hosts/shared/llm_thinking.js`（172 行）：`thinking` 归一 / 合并 / wire payload，
     独立于巨型文件，后续加新厂商字段只动这个模块或 provider 行：
     - 支持 `enable_thinking`（通义/Kimi，发 `enable_thinking:true`）、`reasoning_effort`
-      （`reasoning_effort:"low|medium|high"`）、`reasoning`（OpenRouter，`reasoning:{effort}`）、
+      （`reasoning_effort:"low|medium|high"`）、`reasoning`（OpenAI 兼容聚合端点，`reasoning:{effort}`）、
       `thinking`（DeepSeek/Anthropic 风格 `thinking:{type:"enabled",budget_tokens?}`）、
       `payload`（任意原始对象，零代码适配）；`param` 可改字段名，`always:true` 让关闭态显式发 off 值。
     - 简写：boolean / number（budget）/ string（on/off/effort）都归一。

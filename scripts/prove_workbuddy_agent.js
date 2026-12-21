@@ -177,8 +177,22 @@ check(mod.clearLink(dA) === true && mod.loadLink(dA) === null, "WB-03 clearLink 
   const key1 = keysCfg1.keys.find((k) => k.id === rec1.key_id);
   check(Boolean(key1) && !key1.revoked_at, "WB-04 链接签发的 key 处于活跃状态");
 
+  /* 第 293 轮：WorkBuddy 已识别的产品配置快照（WorkBuddy 会把 BitBot 条目加上 custom-local: 前缀 + tags:["custom"]）。 */
+  fs.mkdirSync(path.join(wbDir, "product-snapshots"), { recursive: true });
+  fs.writeFileSync(path.join(wbDir, "product-snapshots", "acc-product-config-v3-test.json"), JSON.stringify({
+    models: [
+      { id: "custom-local:default", name: "BitBot · 默认路由", vendor: "bitbot", tags: ["custom"] },
+      { id: "custom-local:mine", name: "我的自定义模型", vendor: "custom" },
+    ],
+  }));
   const st1 = await h(null, { action: { op: "workbuddyStatus" } });
   check(st1.ok && st1.running === true && st1.linked === true && st1.count === mine.length && st1.link && st1.link.key_tail, "WB-04 workbuddyStatus 报告已接入", JSON.stringify(st1));
+  check(st1.picked_up === true && st1.picked_count === 1 && st1.picked_custom === true, "WB-04 workbuddyStatus 报告 WorkBuddy 已识别 1 个 BitBot 模型（custom-local + custom 标签）", JSON.stringify(st1));
+  const wbAcc = require("../hosts/shared/llm_workbuddy_account");
+  const pickedPure = wbAcc.readPickedUp(wbDir);
+  check(pickedPure.picked_up === true && pickedPure.picked_count === 1 && pickedPure.picked_custom === true, "WB-04 readPickedUp 纯函数从产品快照认 BitBot 条目");
+  const pickedEmpty = wbAcc.readPickedUp(tmp("emptywb"));
+  check(pickedEmpty.picked_up === false && pickedEmpty.picked_count === 0, "WB-04 readPickedUp 无快照时如实 false");
 
   const relinked = await h(null, { action: { op: "workbuddyLink" } });
   check(relinked.ok === true, "WB-04 再次 link（更新模型）成功");
@@ -213,13 +227,14 @@ check(mod.clearLink(dA) === true && mod.loadLink(dA) === null, "WB-03 clearLink 
   check(mcSrc.includes("loadWorkbuddy") && mcSrc.includes("wbCall") && mcSrc.includes('id === "workbuddy"'), "WB-05 模型中心有 WorkBuddy 加载与行渲染");
   check(mcSrc.includes('wbCall("workbuddyLink")') && mcSrc.includes('wbCall("workbuddyUnlink")'), "WB-05 模型中心接入 / 取消接入按钮接线");
   check(mcSrc.includes("mc-agent-wb-link") && mcSrc.includes("mc-agent-wb-unlink") && mcSrc.includes("mc-agent-wb-note"), "WB-05 模型中心 WorkBuddy 行类名就位");
+  check(mcSrc.includes("mcWbPickedMeta") && mcSrc.includes("picked_up"), "WB-05 模型中心区分「已识别」与「待重启」状态");
   check(mcSrc.includes('laName: "laNameWorkbuddy"') || mcSrc.includes("workbuddy: \"laNameWorkbuddy\""), "WB-05 LA_NAME 含 workbuddy");
 
   const cssSrc = read("hosts/desktop/features/model_center.css");
   check(cssSrc.includes("#model-modal .mc-agent-wb-note") && cssSrc.includes("#model-modal .mc-agent-wb-meta"), "WB-05 样式规则（#model-modal 作用域）就位");
 
   const dictSrc = read("hosts/desktop/i18n_dict.js");
-  const WB_KEYS = ["laNameWorkbuddy", "mcWbLoading", "mcWbLinkedMeta", "mcWbNotLinkedMeta", "mcWbLink", "mcWbUpdate", "mcWbUnlink", "mcWbLinkedOk", "mcWbUnlinkOk", "mcWbFail", "mcWbNoModels", "mcWbBadJson", "mcWbNeedsGateway", "mcWbNote"];
+  const WB_KEYS = ["laNameWorkbuddy", "mcWbLoading", "mcWbLinkedMeta", "mcWbPickedMeta", "mcWbNotLinkedMeta", "mcWbLink", "mcWbUpdate", "mcWbUnlink", "mcWbLinkedOk", "mcWbUnlinkOk", "mcWbFail", "mcWbNoModels", "mcWbBadJson", "mcWbNeedsGateway", "mcWbNote"];
   for (const k of WB_KEYS) {
     const n = (dictSrc.match(new RegExp("\\b" + k + ":", "g")) || []).length;
     check(n >= 3, `WB-05 三语词典键 ${k} 就位（${n}/3）`);
@@ -239,7 +254,7 @@ check(mod.clearLink(dA) === true && mod.loadLink(dA) === null, "WB-03 clearLink 
 
   const indexSrc = read("hosts/desktop/index.html");
   check(indexSrc.includes("model_center.css?v=20261221a"), "WB-05 index.html 模型中心 CSS 版本串已 bump");
-  check(indexSrc.includes("features/index.js?v=20261221f"), "WB-05 index.html 前端入口版本串已 bump");
+  check(indexSrc.includes("features/index.js?v=20261221g"), "WB-05 index.html 前端入口版本串已 bump");
 
   /* 诚实边界：不读 WorkBuddy 凭据 / 不解密信封 */
   const stripComments = (t) => String(t).replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
