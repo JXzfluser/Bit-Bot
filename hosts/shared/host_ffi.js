@@ -30,7 +30,7 @@ const effectKinds = require("./effect_kinds");
 const { getEffectGate } = require("./effect_gate");
 const { sanitizeTeamDir } = require("./team_paths");
 const remoteTurn = require("./remote_turn");
-const { DEFAULT_LLM_PROVIDERS, RETIRED_LLM_PROVIDER_IDS } = require("./llm_providers"); const llmAdapters = require("./llm_adapters"); const llmRouter = require("./llm_router");
+const { DEFAULT_LLM_PROVIDERS, RETIRED_LLM_PROVIDER_IDS } = require("./llm_providers"); const llmAdapters = require("./llm_adapters"); const llmRouter = require("./llm_router"); const llmWorkbuddyGateway = require("./llm_workbuddy_gateway"); const llmCatalogStore = require("./llm_catalog_store");
 const { resolveLlmThinking, normalizeLlmThinking, llmThinkingPayload } = require("./llm_thinking");
 
 /* 「什么形状算密钥」是一份合同:内核(core/secret_shapes.mbt)、
@@ -6268,45 +6268,8 @@ function createHostFfi(repoRoot, opts = {}) {
   }
 
   function loadLlmProviders() {
-    fs.mkdirSync(llmDir(), { recursive: true });
-    const p = llmProvidersPath();
-    if (!fs.existsSync(p)) {
-      const seed = {
-        version: 1,
-        default_provider: "deepseek",
-        providers: DEFAULT_LLM_PROVIDERS,
-      };
-      fs.writeFileSync(p, JSON.stringify(seed, null, 2));
-      return seed;
-    }
-    try {
-      const raw = JSON.parse(fs.readFileSync(p, "utf8"));
-      if (!raw || !Array.isArray(raw.providers) || !raw.providers.length) {
-        return {
-          version: 1,
-          default_provider: "deepseek",
-          providers: DEFAULT_LLM_PROVIDERS,
-        };
-      }
-      /* 内置 provider 目录保证在场（用户自己的同名条目优先）。
-       * 为什么必须：providers.json 是**用户数据**（第一次启动时落盘，之后
-       * 用户可能自己改过）⇒ 只在文件不存在时才写种子 ⇒ 新加的 provider
-       * （比如 MiniMax）老用户永远看不到 ⇒ 用户以为「不支持」。
-       * 与「内置团队模板保证在场」同一套做法（见 loadBotTemplates）。 */
-      const retired = new Set(RETIRED_LLM_PROVIDER_IDS.map((x) => String(x || "").toLowerCase()));
-      const kept = raw.providers.filter((x) => x && x.id && !retired.has(String(x.id).toLowerCase()));
-      const merged = kept.length ? kept.slice() : DEFAULT_LLM_PROVIDERS.slice();
-      for (const def of DEFAULT_LLM_PROVIDERS) {
-        if (!merged.some((x) => x && x.id === def.id)) merged.push(def);
-      }
-      return Object.assign({}, raw, { providers: merged });
-    } catch {
-      return {
-        version: 1,
-        default_provider: "deepseek",
-        providers: DEFAULT_LLM_PROVIDERS,
-      };
-    }
+    /* 第 294 轮：目录读取外移到 llm_catalog_store.js（含 WorkBuddy 可用模型虚拟 provider 合并）。 */
+    return llmCatalogStore.load({ dir: llmDir(), defaults: DEFAULT_LLM_PROVIDERS, retiredIds: RETIRED_LLM_PROVIDER_IDS });
   }
 
   function loadLlmActive() {
@@ -6404,7 +6367,10 @@ function createHostFfi(repoRoot, opts = {}) {
     // ADR 0008 / SK-D7: the mobile host process does not hold or spend the
     // Desktop model key, even if env or active.json still has a copy.
     const mobileHost = String(process.env.BITBOT_MOBILE_HOST || "") === "1";
-    const api_key = mobileHost ? "" : (envKey || String(active.api_key || "").trim());
+    /* 第 294 轮：虚拟 provider（WorkBuddy 可用模型）的 key 来自 models.json 的
+       BitBot 条目，只随内存目录传入；普通 provider 行没有 api_key 字段，行为不变。 */
+    const providerKey = String((provider && provider.api_key) || "").trim();
+    const api_key = mobileHost ? "" : (envKey || providerKey || String(active.api_key || "").trim());
 
     /* 采样参数：Cursor / Continue / Cline 都把 temperature / max_tokens
        做成可配项；默认仍 0.3，避免改坏既有门禁。 */
@@ -6436,7 +6402,9 @@ function createHostFfi(repoRoot, opts = {}) {
       max_tokens,
       thinking,
       key_configured: Boolean(api_key),
-      key_source: llmAdapters.keySource(adapterKind, { mobileHost, envKey, activeKey: active.api_key }),
+      key_source: adapterKind === "openai_compatible" && providerKey && !envKey
+        ? "workbuddy_gateway"
+        : llmAdapters.keySource(adapterKind, { mobileHost, envKey, activeKey: active.api_key }),
       catalog_path: llmProvidersPath(),
       active_path: llmActivePath(),
     };
@@ -6478,7 +6446,9 @@ function createHostFfi(repoRoot, opts = {}) {
     if (!base_url) return { ok: false, error: "base_url_required" };
     if (!model) return { ok: false, error: "model_required" };
     const catalog = loadLlmProviders();
-    const providers = Array.isArray(catalog.providers) ? catalog.providers.slice() : [];
+    const providers = Array.isArray(catalog.providers)
+      ? llmWorkbuddyGateway.withoutVirtual(catalog).providers.slice()
+      : [];
     const idx = providers.findIndex((p) => String(p.id || "").toLowerCase() === id);
     const prev = idx >= 0 ? providers[idx] : null;
     const models = Array.isArray(o.models)
@@ -6769,6 +6739,7 @@ function createHostFfi(repoRoot, opts = {}) {
       (isActive ? cfg.base_url : envBase || (p && p.base_url)) || "",
     ).replace(/\/$/, "");
     const key =
+      String((p && p.api_key) || "").trim() ||
       String(process.env[(p && p.env_key) || "BITBOT_LLM_API_KEY"] || "").trim() ||
       (isActive ? cfg.api_key : "");
     const shape = (ids, meta) =>
@@ -8294,7 +8265,8 @@ function createHostFfi(repoRoot, opts = {}) {
       const keyed = String(process.env.BITBOT_MOBILE_HOST || "") === "1"
         ? false
         : Boolean(
-            String(process.env[keyEnv] || "").trim() ||
+            String((p && p.api_key) || "").trim() ||
+              String(process.env[keyEnv] || "").trim() ||
               (id === cfg.provider_id && cfg.key_configured),
           );
       return {
@@ -29387,9 +29359,11 @@ publish / publishDraft 成功后，回复里**必须单独一行**写出工具�
       const keyEnv = p.env_key || "BITBOT_LLM_API_KEY";
       const keyed = String(process.env.BITBOT_MOBILE_HOST || "") === "1"
         ? false
-        : Boolean(String(process.env[keyEnv] || "").trim());
+        : Boolean(String((p && p.api_key) || "").trim() || String(process.env[keyEnv] || "").trim());
       return {
-        id, label: p.label || id, gateway: Boolean(p.gateway), ...llmAdapters.configFields(p.adapter_kind),
+        id, label: p.label || id, gateway: Boolean(p.gateway),
+        workbuddy_gateway: Boolean(p && p.workbuddy_gateway),
+        ...llmAdapters.configFields(p.adapter_kind),
         model: p.model || "",
         models: llmCatalogModels(p),
         base_url: p.base_url || "",

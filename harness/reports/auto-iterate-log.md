@@ -10645,3 +10645,31 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 - **门禁**：`prove_workbuddy_agent` 95/0；`prove_llm_adapters` 26/0；`prove_model_center_tabs` 72/0；`prove_llm_gateway` 235/0；`prove_llm_thinking` 39/0；`audit_style` 0；`verify_ui` 4/4（仅既有 ⚠ AH-05 `runtime_server.js 4479>4437`）；`gate --all` 101/101。
 - **真机证据**（`/tmp/verify_real293.mjs`，安装版 `~/Applications/Bit Bot.app` + 真实数据根；旧包移 `~/.Trash/Bit Bot.app.old-293-*` / `old-293b-*`）：IPC `workbuddyStatus` → `linked=true, count=9, picked_up=true, picked_count=9, picked_custom=true, picked_at=1797860217579`；选用页 `WorkBuddy | 版本 5.13.2 | WorkBuddy 已识别 9 个 BitBot 模型 · 在模型选择器的自定义分组里选「BitBot ·」开头的模型 | 更新模型 | 取消接入`；供应商页 `ready=5, more="更多未配置的供应商（4）", hasOpenRouter=false`；用量页 `WorkBuddy 额度 … 67 个模型可用 … hasOpenRouter=false, acctRows=8`；截图 `artifacts/workbench-walk/293-mc-{models,providers,usage}-after.png`。
 - **遗留**：WorkBuddy 客户端模型选择器的最终展示（自定义分组）由 WorkBuddy 自身决定；BitBot 对话模型选择器不接 WorkBuddy 账号模型（不碰加密凭据）；公众号白名单复验 / 运营数据刷新仍待处理；真实 Windows 实机、AH-05 拆模块、未 push。
+
+---
+
+### 第 294 轮：WorkBuddy 可用模型直接进 BitBot 对话模型选择器
+
+**三行结论**：上一轮（293）WorkBuddy 已识别状态 + OpenRouter 移除已提交并安装，但 BitBot 自己「更换模型」里没有任何 WorkBuddy 分组，用户明确不满「怎么搞的这么麻烦」；当前最大阻塞是 BitBot 对话选择器只读 `listLlmCatalog()` 里的 BitBot 供应商目录，与 WorkBuddy 已接入的 9 个本机网关模型两套体系；本轮目标：把 `~/.workbuddy/models.json` 里 BitBot 写入的 9 个回环网关模型作为「WorkBuddy 可用模型」分组置顶暴露进 BitBot 对话模型选择器，端到端可用、不碰 WorkBuddy 加密凭据、不写回/不递归。
+
+**需求评审**（用户价值 / 证据强度 / 实现成本 / 风险 / 可验证性）：
+1. **WorkBuddy 可用模型进 BitBot 选择器（选定）**：用户点名且不接受绕路；证据强（`~/.workbuddy/models.json` 9 条 BitBot 条目明文指向 `http://127.0.0.1:60770/v1/chat/completions`，`/v1/models` 与 `/v1/chat/completions` 实测 200；真机 `listLlmCatalog` 原先 0 条 WorkBuddy 分组）；成本低（1 个纯读取模块 150 行 + 目录合并 + UI 3 处小改 + 1 个新门禁）；风险中低（key 仅内存解析、只收回环地址、移动端不暴露、网关过滤防自循环、写盘剥虚拟行）；可验证（临时 dataRoot 真发 HTTP 桩校验 Authorization/model + 真机 CDP 检查分组置顶）。
+2. **直连 WorkBuddy 账号云模型（拒绝）**：需解密 `$wbEncrypted` token 或走私有 `/v2/chat/completions`，README 自述上游已限制非官方客户端，违反项目诚实边界且不可验证。
+3. **改 WorkBuddy 客户端 UI / 让其选择器显示更直观（不做）**：腾讯客户端不在 GUI 自动化边界；本机产品配置快照已证认 9 条 `custom-local:*`，剩余属于其自身渲染。
+
+**验收标准**：真机打开模型中心「更换模型」，列表首组为「WorkBuddy 可用模型」，含 9 个模型（`default/cheap/quality` 在前）且可选；`workbuddy-gateway` 不出现在供应商管理页 / 用量账号列表；`listLlmCatalog` 不泄露 key；内核 `llm_set_model workbuddy-gateway|model=default` 后 `resolveLlmConfig` 用回环 base_url + 网关 key，`executeLlmChat` 实际请求打到桩（Bearer 为网关 key、model=default）；`providers.json` 不落虚拟行/明文 key；本机网关 `/v1/models` 不列虚拟 provider；`prove_workbuddy_dialog_models` ≥38/0、`gate --all` 全绿。
+
+- **改哪屏**：模型中心 → 选用 →「更换模型」选择器（置顶分组）；供应商 / 用量页排除虚拟 provider。
+- **UX 决策**：WorkBuddy 分组置顶（用户刚接入就要一眼看到，不滚到底部）；label 走三语 `mcWbGatewayLabel`；虚拟 provider 不露管理入口（无清钥匙/查额度工作流）。
+- **改动**：
+  - 新增 `hosts/shared/llm_workbuddy_gateway.js`（读 models.json BitBot 条目、只收回环 URL、别名排序、`withoutVirtual` / `mergeIntoCatalog`、移动宿主不暴露）；新增 `hosts/shared/llm_catalog_store.js`（承接 providers.json 读取/种子/合并，host_ffi 净减）。
+  - `hosts/shared/host_ffi.js`：`loadLlmProviders()` 改调 `llmCatalogStore.load`；`resolveLlmConfig` 用 `provider.api_key` + `key_source="workbuddy_gateway"`；`listLlmCatalog` / `executeLlmListModels` 计入 provider key 并回传 `workbuddy_gateway`；`upsertLlmProvider` 写盘前 `withoutVirtual`；`llmProviderModels` 计入 provider key；29498 → 29466 行（基线收紧）。
+  - `hosts/shared/llm_gateway.js`：`catalogSafe()` 过滤 `workbuddy_gateway` 并剥 `api_key`，防 `/v1/models` 泄露/自循环/回写 WorkBuddy。
+  - `hosts/shared/llm_quota.js`：额度列表排除 `workbuddy_gateway`。
+  - `hosts/desktop/features/model_center.js`：`WB_GATEWAY_ID` + `provLabel()` 三语；`buildPicker()` 把 WorkBuddy 行排最上；供应商页 / `refreshLiveModels` 排除虚拟 provider。
+  - `hosts/desktop/i18n_dict.js`：三语新增 `mcWbGatewayLabel`；`hosts/desktop/index.html`：`features/index.js?v=20261221h`（同步 9 个门禁 + `prove_workbuddy_agent` WB-05）。
+  - `scripts/pack-box.sh`：共享清单补 `llm_workbuddy_models.js`、`llm_workbuddy_gateway.js`、`llm_catalog_store.js`；`scripts/prove_architecture_health.js`：`hostFfiLines 29498→29466`（同步 `docs/architecture-health.md`）。
+  - 新增 `scripts/prove_workbuddy_dialog_models.js`（WG-01～05，38 断言）；注册 `scripts/gate.js` 与 `scripts/gate_tiers.json`。
+- **门禁**：`prove_workbuddy_dialog_models` 38/0；`prove_workbuddy_agent` 95/0；`prove_llm_thinking` 39/0；`prove_box_pack_list` 25/25；`prove_llm_adapters` 26/0；`prove_llm_gateway` 235/0；`prove_model_center_tabs` 72/0；`prove_llm_router` 21/0；`audit_style` 21 文件 0 违规；`verify_ui` 4/4（⚠ 既有 AH-05 `runtime_server.js 4479>4437`）；`gate --all` 102/102。
+- **真机证据**（`/tmp/verify_real294.mjs`，安装版 `~/Applications/Bit Bot.app` + 真实数据根；旧包移 `~/.Trash/Bit Bot-293/294a/294b*.app`）：`listLlmCatalog` providers=10，`workbuddy-gateway` 含 9 模型、`key_configured=true`、回包 `hasKey=false`；打开模型中心「更换模型」分组头 `["WorkBuddy 可用模型","DeepSeek","通义千问",…]`，首组 9 行 `workbuddy-gateway::default/cheap/quality/deepseek...`；供应商页 `hasVirtualText=false`；用量页 `hasVirtualText=false, acctRows=8`；截图 `artifacts/workbench-walk/294-picker-wb.png`。
+- **遗留**：WorkBuddy 自身客户端对话框内最终展示仍由其渲染层决定（不自动化腾讯客户端）；用户当前已选模型保持 `agnes-2.5-pro-beta` 未擅自切换；公众号白名单复验 / 运营数据刷新、真实 Windows 实机、AH-05 `runtime_server.js` 拆模块、未 push。

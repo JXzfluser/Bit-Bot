@@ -158,6 +158,7 @@ const GATES = {
   prove_issue_card_behavior: "prove_issue_card_behavior.js",
   prove_model_center_tabs: "prove_model_center_tabs.js",
   prove_workbuddy_agent: "prove_workbuddy_agent.js",
+  prove_workbuddy_dialog_models: "prove_workbuddy_dialog_models.js",
   prove_llm_agent_routes: "prove_llm_agent_routes.js",
   prove_runtime_async_issue: "prove_runtime_async_issue.js",
   prove_assistant_pack: "prove_assistant_pack.js",

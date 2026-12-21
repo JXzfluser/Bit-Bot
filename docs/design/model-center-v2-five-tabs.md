@@ -85,3 +85,14 @@
 - **版本串**：`features/index.js?v=20261221g`（同步 9 个门禁与 `prove_workbuddy_agent` WB-05）；`model_center.css` 未改。
 - **门禁**：`prove_workbuddy_agent` 90→95；`prove_llm_adapters` 24→26；`prove_model_center_tabs` 72/0；`prove_llm_gateway` 235/0；`prove_llm_thinking` 39/0；`audit_style` 0；`verify_ui` 4/4（既有 ⚠ AH-05）；`gate --all` 101/101。
 - **遗留**：WorkBuddy 模型选择器里自定义分组的最终展示由 WorkBuddy 客户端决定（本机产品配置已确认识别）；BitBot 对话模型选择器仍只列 BitBot 已配置供应商，不直连 WorkBuddy 加密凭据。
+
+## 9. 第 294 轮：WorkBuddy 可用模型直接进入 BitBot 对话模型选择器
+
+- **问题**：WorkBuddy 已识别 9 个 BitBot 模型，但 BitBot 自己「更换模型」选择器来自 `listLlmCatalog()` 目录，没有任何 WorkBuddy 相关分组；用户不想切去 WorkBuddy 客户端找。
+- **方案（只读 + 回环，不碰凭据）**：新增 `hosts/shared/llm_workbuddy_gateway.js`，读取 `~/.workbuddy/models.json` 中 BitBot 写入的条目（`vendor=bitbot` / `name` 以 `BitBot · ` 开头），只接受 `127.0.0.1 / localhost / ::1` 的 `/v1/chat/completions` 地址，合成内存虚拟 provider `workbuddy-gateway`（label「WorkBuddy 可用模型」，`thinking` 默认关闭，模型别名 `default/cheap/quality` 排前，其余 6 个池模型跟随）。
+  - key 取条目里的 `apiKey`（仅 Host 内存解析用，不进 `listLlmCatalog` / providers.json / 日志）；移动宿主（`BITBOT_MOBILE_HOST=1`）不暴露。
+  - `hosts/shared/llm_catalog_store.js` 承接 `providers.json` 读取/种子/合并并附加虚拟 provider；`host_ffi.js` 29498 → **29466** 行（AH-05 基线同步收紧），`upsertLlmProvider` 写盘前 `withoutVirtual()` 剥掉虚拟行与明文 key。
+  - 本机网关 `llm_gateway.js` 的 `catalogSafe()` 过滤 `workbuddy_gateway`：`/v1/models` 不列它、路由别名派发不选它，避免「alias → 本机网关 → 自己」递归或把虚拟模型再写回 WorkBuddy。
+- **UI**：`features/model_center.js` 的 `buildPicker()` 把 `workbuddy-gateway` 行排到最上面，分组名走 `provLabel()` + 新三语键 `mcWbGatewayLabel`；供应商管理页 / 实时清单刷新 / 额度账号列表排除该虚拟 provider（避免出现清钥匙、查额度等做不了的按钮）。
+- **真机**：`listLlmCatalog` providers 10 家，`workbuddy-gateway`：9 个模型、`key_configured=true`、`hasKey=false`；打开模型中心「更换模型」首组即「WorkBuddy 可用模型」（`default` / `cheap` / `quality` / `deepseek/deepseek-chat` / `qwen/qwen-plus` / `moonshot/moonshot-v1-8k` / `agnes/agnes-3.0-flash` / `agnes/agnes-3.0-pro` / `ollama-local/gemma2:2b`）；供应商页 / 用量页不含虚拟文本。截图 `artifacts/workbench-walk/294-picker-wb.png`。
+- **门禁**：新增 `prove_workbuddy_dialog_models.js`（38 断言：纯函数边界 / readProvider / 临时 dataRoot 切模型 + resolveLlmConfig 回环 key + executeLlmChat 打桩校验 Authorization 与 model / providers.json 不落盘 / 网关不自循环 / UI 三语与排除）。`prove_workbuddy_agent` 95/0、`prove_llm_thinking` 39/0、`prove_box_pack_list` 25/25、`prove_llm_adapters` 26/0、`prove_llm_gateway` 235/0、`verify_ui` 4/4（⚠ 既有 AH-05 `runtime_server.js 4479>4437`）。

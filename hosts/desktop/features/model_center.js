@@ -26,6 +26,12 @@
   "use strict";
 
   const TABS = ["models", "providers", "routing", "gateway", "usage"];
+  /* 第 294 轮：WorkBuddy 可用模型是「指向本机网关」的虚拟 provider，只进选择器，
+     不进供应商管理/用量账号（避免出现清钥匙、查额度这类做不了的按钮）。 */
+  const WB_GATEWAY_ID = "workbuddy-gateway";
+  function provLabel(id, label) {
+    return String(id || "").toLowerCase() === WB_GATEWAY_ID ? T("mcWbGatewayLabel") : (label || id || "");
+  }
   const TAB_KEY = {
     models: "mcTabModels",
     providers: "mcTabProviders",
@@ -610,7 +616,7 @@
     }
     box.appendChild(nameLine);
     const bits = [];
-    if (a.label) bits.push(String(a.label));
+    if (a.label) bits.push(provLabel(a.provider_id, a.label));
     if (a.provider_id) bits.push(String(a.provider_id) + (a.model ? "::" + a.model : ""));
     if (!a.provider_id) bits.push(T("mcProvNoKeyHint"));
     box.appendChild(el("div", "mc-hero-meta", bits.join(" · ")));
@@ -669,17 +675,22 @@
         || String(e.provider_id || "").toLowerCase().indexOf(q) >= 0;
     });
 
+    /* 第 294 轮：WorkBuddy 可用模型钉在选择器最上面 —— 用户刚把 WorkBuddy 接进来，
+       第一眼就要能看到并选到，不用滚到列表底部找。 */
+    const ordered = rows.slice().sort(function (a, b) {
+      return (String(a.provider_id || "") === WB_GATEWAY_ID ? 0 : 1) - (String(b.provider_id || "") === WB_GATEWAY_ID ? 0 : 1);
+    });
     const list = el("div", "mc-picker-list");
-    if (!rows.length) {
+    if (!ordered.length) {
       list.appendChild(el("div", "mc-empty", T("mcPickerEmpty")));
     } else {
       let curPid = null;
       let curGrp = null;
-      for (const e of rows) {
+      for (const e of ordered) {
         if (e.provider_id !== curPid) {
           curPid = e.provider_id;
           curGrp = el("div", "mc-pick-group");
-          curGrp.appendChild(el("div", "mc-pick-group-head", e.label || e.provider_id || ""));
+          curGrp.appendChild(el("div", "mc-pick-group-head", provLabel(e.provider_id, e.label || e.provider_id || "")));
           list.appendChild(curGrp);
         }
         const row = el("button", "mc-pick-row" + (e.current ? " is-on" : ""));
@@ -1231,7 +1242,7 @@
   }
 
   function buildProvidersCard() {
-    const providers = catalogProviders();
+    const providers = catalogProviders().filter((p) => p && String(p.id || "").toLowerCase() !== WB_GATEWAY_ID);
     const card = el("section", "mc-card mc-providers");
     const right = el("div", "mc-head-acts");
     right.appendChild(pill(T("mcProviderCount", { n: providers.length }), "count"));
@@ -1583,7 +1594,7 @@
 
   /** 已配密钥的供应商才去拉实时清单；目录/缓存清单始终留着，不因断网清空。 */
   async function refreshLiveModels() {
-    const usable = poolEntries().filter((e) => e.signed_in && !e.gateway).slice(0, 6);
+    const usable = poolEntries().filter((e) => e.signed_in && !e.gateway && String(e.provider_id || "") !== WB_GATEWAY_ID).slice(0, 6);
     if (usable.length && C && typeof C.loadModels === "function") {
       const byProvider = new Map();
       for (const e of usable) {
@@ -1648,7 +1659,7 @@
         row.appendChild(el("span", "mc-chain-order", String(i + 1)));
         const meta = el("div", "mc-row-meta");
         meta.appendChild(el("div", "mc-row-name", e.model));
-        meta.appendChild(el("code", "mc-row-id", (e.label || e.provider_id || "") + " · " + (e.key || "")));
+        meta.appendChild(el("code", "mc-row-id", provLabel(e.provider_id, e.label || e.provider_id || "") + " · " + (e.key || "")));
         row.appendChild(meta);
         row.appendChild(rolePill(e.role));
         const acts = el("div", "mc-chain-acts");

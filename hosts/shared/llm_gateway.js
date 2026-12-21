@@ -392,7 +392,19 @@ function createGateway(opts) {
   function catalogSafe() {
     try {
       const c = getCatalog();
-      return c && typeof c === "object" ? c : { ok: false, providers: [], active: {} };
+      if (!c || typeof c !== "object") return { ok: false, providers: [], active: {} };
+      /* 第 294 轮：WorkBuddy 可用模型是「指向本机网关自己」的虚拟 provider，
+         不能进网关自己的派发候选 / /v1/models 出口，否则 alias → 自己 → 自己
+         会递归，也会把虚拟模型再写回 WorkBuddy。 */
+      const providers = (Array.isArray(c.providers) ? c.providers : [])
+        .filter((p) => p && !p.workbuddy_gateway && String(p.id || "").toLowerCase() !== "workbuddy-gateway")
+        .map((p) => {
+          if (!p || !Object.prototype.hasOwnProperty.call(p, "api_key")) return p;
+          const copy = Object.assign({}, p);
+          delete copy.api_key;
+          return copy;
+        });
+      return Object.assign({}, c, { providers });
     } catch (_) {
       return { ok: false, providers: [], active: {} };
     }

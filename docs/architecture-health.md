@@ -339,7 +339,7 @@ scripts/start-desktop.sh
 34. 新增 `hosts/shared/llm_providers.js`（94 行）：内置 6 家 provider 目录从 `host_ffi.js`
     外移到纯数据模块，每家加可选 `thinking` 声明（默认 `{ enabled:false, mode:... }`，
     默认关闭 ⇒ 现有 chat 请求体一个字段不增加）。`host_ffi.js` 29,515 → **29,498 行**，
-    AH-05 基线同步收紧到 29498。
+    AH-05 基线同步收紧到 29498（第 294 轮目录读取外移到 `llm_catalog_store.js` 后进一步收紧到 **29466**）。
 35. 新增 `hosts/shared/llm_thinking.js`（172 行）：`thinking` 归一 / 合并 / wire payload，
     独立于巨型文件，后续加新厂商字段只动这个模块或 provider 行：
     - 支持 `enable_thinking`（通义/Kimi，发 `enable_thinking:true`）、`reasoning_effort`
