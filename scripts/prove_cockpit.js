@@ -487,5 +487,35 @@ if (typeof addTpl === "function") {
   check(d.widget && d.widget.source && d.widget.source.kind === "manual", "C-23 手动「热点追踪」模板仍是 manual 源（不偷绑 hot）", JSON.stringify(d));
 }
 
+/* C-24（第 289 轮）：首次进入项目默认落地就是工作台（首页）——只自动落一次，之后重启不强拉。 */
+const homeBlock = COCKPIT_JS.slice(COCKPIT_JS.indexOf("const HOME_SEEN_KEY"), COCKPIT_JS.indexOf("window.__bbCockpit = { open, close"));
+check(homeBlock.length > 200 && !homeBlock.includes("window.__bbCockpit"), "C-24 能从 cockpit.js 抽出首次落地代码块");
+check(COCKPIT_JS.includes('const HOME_SEEN_KEY = "bb.home.workbench.v1"'), "C-24 localStorage 记首次落地标记键");
+check(COCKPIT_JS.includes('typeof window.bitbot.cockpitRead === "function"'), "C-24 等 preload 桥 cockpitRead 就绪再开");
+function runHomeC24(store) {
+  let opened = 0;
+  const fakeLs = {
+    getItem: (k) => (Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null),
+    setItem: (k, v) => { store[k] = String(v); },
+  };
+  const doc = { readyState: "complete", getElementById: (id) => (id === "agents" || id === "main" ? {} : null) };
+  const win = { bitbot: { cockpitRead: () => {} } };
+  const fn = new Function("localStorage", "document", "window", "state", "open", "setTimeout", homeBlock
+    + "\nreturn { scheduleLandHome };");
+  const api = fn(fakeLs, doc, win, { open: false }, () => { opened += 1; }, (cb) => cb());
+  api.scheduleLandHome();
+  return opened;
+}
+try {
+  const storeA = {};
+  check(runHomeC24(storeA) === 1 && storeA["bb.home.workbench.v1"] === "1", "C-24 首次进入自动打开工作台一次并落标记", JSON.stringify(storeA));
+  check(runHomeC24(storeA) === 0, "C-24 已落过标记后重启不再强拉工作台");
+} catch (err) {
+  check(false, "C-24 首次落地代码可在沙箱里求值", err && err.message);
+}
+check(/if \(document\.readyState === "loading"\) document\.addEventListener\("DOMContentLoaded", scheduleLandHome\);\s*else scheduleLandHome\(\);/.test(COCKPIT_JS), "C-24 模块加载/就绪时挂上首次落地");
+check(COCKPIT_JS.includes("window.bitbot.bootEnv && window.bitbot.bootEnv.skipHomeLanding"), "C-24 门禁/e2e 可用 skipHomeLanding 跳过自动落地");
+check(fs.readFileSync("hosts/desktop/preload.js", "utf8").includes("bootEnv: { skipHomeLanding:") && fs.readFileSync("scripts/electron_env.mjs", "utf8").includes('BITBOT_SKIP_HOME_LANDING: "1"'), "C-24 preload 下发隔离开关且 gateAppEnv 默认跳过");
+
 console.log(`prove_cockpit: PASS=${pass} FAIL=${fail}`);
 process.exit(fail ? 1 : 0);

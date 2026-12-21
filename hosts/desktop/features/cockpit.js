@@ -1562,5 +1562,40 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", wire);
   else wire();
 
+  /* 第 289 轮：首次进入项目默认落地就是工作台（首页）。
+     只自动落一次（localStorage 记一笔）；之后用户自己关掉/切去对话，重启不再强拉；
+     点侧栏工作台 / 左轨工作台照旧随时能开。等壳节点和 preload 桥都就绪再开，最多等 10s。 */
+  const HOME_SEEN_KEY = "bb.home.workbench.v1";
+  function homeSeen() {
+    try { return localStorage.getItem(HOME_SEEN_KEY) === "1"; } catch (_) { return true; }
+  }
+  function markHomeSeen() {
+    try { localStorage.setItem(HOME_SEEN_KEY, "1"); } catch (_) { /* 隐私模式忽略 */ }
+  }
+  function landHomeOnce() {
+    if (homeSeen()) return;
+    markHomeSeen();
+    if (!state.open) open();
+  }
+  function scheduleLandHome() {
+    if (homeSeen()) return;
+    let tries = 0;
+    const tick = () => {
+      tries += 1;
+      const skip = window.bitbot && window.bitbot.bootEnv && window.bitbot.bootEnv.skipHomeLanding;
+      const ready = document.getElementById("agents") && document.getElementById("main")
+        && window.bitbot && typeof window.bitbot.cockpitRead === "function";
+      if (skip) return;
+      if (!ready) {
+        if (tries < 40) setTimeout(tick, 250);
+        return;
+      }
+      landHomeOnce();
+    };
+    setTimeout(tick, 300);
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", scheduleLandHome);
+  else scheduleLandHome();
+
   window.__bbCockpit = { open, close, render: render };
 })();

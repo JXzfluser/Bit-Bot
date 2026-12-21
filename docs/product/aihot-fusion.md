@@ -179,6 +179,17 @@ AIHOT 是一套需要 Node 24 + Fastify + PostgreSQL + pg-boss + Docker Compose 
 | 用户自定义布局（本机） | 退出安装版 → 备份 `cockpit.json`（`cockpit.json.bak-288-*`）→ 该用户卡 `w-heat-mxx8h568` 的 `views` 补 `all`（`["all","content"]`），总览 `order` 在 `w-ops` 后插入该卡；其他卡一张没动 |
 | 门禁 | `prove_cockpit` C-17/C-20 与 `prove_hot_events` H-10 断言同步（总览 8 卡 / 内容视图不变），H-10 新增 4 条 260 种子升级用例；`prove_hot_events` 73/0、`prove_cockpit` 164/0 |
 
+### 2.12 首次进入项目默认落地工作台（第 289 轮）
+
+背景：用户要求「首次进入项目 默认 是 工作台页面 为首页」。此前启动只落在对话/欢迎页，工作台要手动点侧栏工作台或左轨工作台。
+
+| 模块 / 入口 | 做什么 |
+| --- | --- |
+| `hosts/desktop/features/cockpit.js` | 模块加载后 `scheduleLandHome()` 等壳节点（`#agents`/`#main`）和 preload 桥 `cockpitRead` 就绪（最多等 10s）→ `landHomeOnce()`：没落过就调 `open()` 并把 `localStorage["bb.home.workbench.v1"]="1"` 记一笔；之后重启不再强拉，用户自己关掉/切去对话不受影响，侧栏工作台随时可再开 |
+| 门禁隔离（`preload.js` + `scripts/electron_env.mjs`） | preload 暴露 `window.bitbot.bootEnv.skipHomeLanding`（读 `BITBOT_SKIP_HOME_LANDING=1`）；`gateAppEnv` 默认设该变量，e2e/门禁仍以对话面为首屏做断言，不受首启自动落地影响；真实用户启动不设，照常落工作台 |
+| `hosts/desktop/index.html` + 9 个门禁脚本 | `features/index.js?v=20261221b → 20261221c`，同步 `prove_workbuddy_agent`/`prove_hot_collect`/`prove_hot_digest`/`prove_local_tool_fallback`/`prove_local_model_sync`/`prove_llm_gateway`/`prove_space_sync_ui`/`prove_bot_session_scope`/`prove_chat_prose_layout` 版本串 |
+| 门禁 | `prove_cockpit` 新增 C-24 共 8 条：静态契约 + 沙箱真跑（首次自动开并落标记、二次启动不再开）+ preload/gateAppEnv 隔离开关；`prove_cockpit` 172/0 |
+
 ---
 
 ## 3. 验证
@@ -189,10 +200,10 @@ AIHOT 是一套需要 Node 24 + Fastify + PostgreSQL + pg-boss + Docker Compose 
 | `node scripts/prove_hot_collect.js`（第 261 轮新门禁，已登记 `gate.js`） | PASS=76 FAIL=0（HC-01～HC-14：归一化键 / 读源 / 增删幂等 / 五种载荷解析 / 确定性归并 / 合并窗口 / 主流程写盘并与 hot 源对上 / 部分失败与全部失败不覆盖 / 干跑幂等坏文件重建 / 预聚簇 / 本地 HTTP + CLI 端到端 / 接线与三语契约 / 预聚簇热点条目 JSON（AIHOT 形状）展开 + gzip 响应 CLI 端到端 / 热榜条目点击开「热点详情」抽屉接线 + 三语 6 键 + token-only 样式） |
 | `node scripts/prove_hot_topics.js`（第 262 轮新门禁，已登记 `gate.js`） | PASS=15 FAIL=0（HT-01～HT-04：planNext hot 候选字段齐全且 kind 留空、单来源不进候选、persist 写回带 heat/hot 快照且幂等不立稿、addHotTopic 命中/重复/未知/缺参/未成形五态、IPC/CLI/卡片接线与三语契约） |
 | `node scripts/prove_hot_digest.js`（第 263 轮新门禁，已登记 `gate.js`） | PASS=41 FAIL=0（HD-01～HD-05：digestHot 空/坏输入与事实计数、不改入参、不读时钟、不联网；collectHot 快照带 digest 与 entries 对账、坏 JSON 不出摘要；客户端契约 + 空态 return 先于摘要 + CSS 只用 token + 三语 7 键；抽 hotDigest 真跑：没摘要/count 0/缺 lead → null，有数据折句只列非零趋势） |
-| `node scripts/prove_cockpit.js` | PASS=134 FAIL=0（WB_KEYS 补 7 键） |
+| `node scripts/prove_cockpit.js` | PASS=172 FAIL=0（WB_KEYS 补 7 键；C-24 首启落工作台 8 条） |
 | `node scripts/prove_runtime_parity.js` | PASS=15 FAIL=0（新 IPC 通道已入桥表与绑定表） |
 | `node scripts/prove_gate_ratchet.js` | GR1–GR3 OK（286 条 prove_* 全有归属） |
-| `node scripts/gate.js --all` | OK 94/94（57.5s，含本轮新增 `prove_hot_digest` 41/0） |
+| `node scripts/gate.js --all` | OK 101/101（54.9s，第 289 轮复跑） |
 | `node harness/skills/botark-design/scripts/verify_ui.js` | PASS 4/4（audit_style 20 文件 0 违规；AH-05 仅既有红；三轮均未动 `runtime_server.js`/`app_main.js`/`host_ffi.js`） |
 
 ---
@@ -208,6 +219,7 @@ AIHOT 是一套需要 Node 24 + Fastify + PostgreSQL + pg-boss + Docker Compose 
 | 286（已做：接源适配） | AI 热点卡真有数据：采集层支持预聚簇热点条目 JSON + gzip 响应，用户数据根接入 AIHOT hot-topics | `feed_ingest.js` httpGetText gzip；`hot_collect.js` itemsFromJson 预聚簇；`prove_hot_collect` HC-13 | 见 §2.9；`prove_hot_collect` 69/0；用户本机 collect 实测 10 事件 / 4 入榜 |
 | 287（已做：点击详情） | 热榜条目点开「热点详情」抽屉：排名/热度/趋势/参与来源清单/更新时间 + 打开原文 + 加入选题池 | `cockpit.js` `renderHeat` 整行按钮 + `renderHotDetailDrawer` + 三语 6 键 + `.cp-heat-main` 等 token 样式 | 见 §2.10；`prove_hot_collect` HC-14（76/0） |
 | 288（已做：默认总览可见） | 默认工作台首屏「总览」就能看到 AI 热点卡（不再只藏在内容视图） | `cockpit_store.js` `defaultSeed` w-aihot views `all,content` + all order 插在 w-ops 后；`isSceneSeed260` 升级指纹；用户布局补 all | 见 §2.11；`prove_hot_events` 73/0、`prove_cockpit` 164/0 |
+| 289（已做：首启落工作台） | 首次进入项目默认落在工作台（首页），不再先落对话/欢迎页 | `cockpit.js` `scheduleLandHome`/`landHomeOnce` + `bb.home.workbench.v1`；preload `bootEnv.skipHomeLanding` + `gateAppEnv` 隔离；`index.html` 版本串同步 9 门禁 | 见 §2.12；`prove_cockpit` C-24（172/0）；安装版首启 CDP 无点击即工作台总览 8 卡、二次启动不强拉 |
 | 264（候选） | 摘要再往前一步：① 摘要句带「已在选题池 k 条 / 未入池 n 条」计数（读 `wechat-mp/topics.json`，仍不调模型）；② 摘要块上一个「把未入池的最热几条加入选题池」 | 待评审 | 待定 |
 
 ---

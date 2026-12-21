@@ -10512,3 +10512,32 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 - **CDP / 真机证据**（`/tmp/verify_real288.mjs`：安装版 + 真实用户数据根）：打开工作台默认「总览」共 8 卡：AI 热点追踪、待我拍板、自选行情、运营漏斗、**AI 热点**（`w-heat-mxx8h568`，摘要「近 48 小时成形 4 件事…」+ 4 条热榜）、A股短线复盘、经验笔记、数据源健康（含「AI 热点就绪」）；点总览里第一条热榜 → 右侧「热点详情」抽屉 `is-open`，按钮「打开原文」「加入选题池」；截图 `artifacts/workbench-walk/288-all-view-aihot.png`（gitignore）。安装版 asar 12-21 20:23 含 `isSceneSeed260`×3；旧包移 `~/.Trash/Bit Bot.app.old-287-202415`，已 `ditto` 覆盖并重启。
 - **交付/使用路径**：打开 BitBot → 工作台默认「总览」首屏第 5 张卡就是 AI 热点；「内容」视图里也仍有同一张卡（同一份数据）。
 - **遗留**：`ui_ref_shell.css` 41 条历史裸色；`#log .bb-md` 旧规则；AH-05 `runtime_server.js` 拆模块；公众号白名单 `120.79.221.113` 待用户侧添加；未 push。
+
+
+---
+
+### 第 289 轮：首次进入项目默认落地工作台（首页）
+
+**三行结论**：上一轮（288）AI 热点卡已进默认「总览」，用户真实布局总览 8 卡可见可点；当前最大阻塞是——启动仍先落对话/欢迎页，工作台要手动点侧栏，与用户「首次进入项目默认工作台为首页」的期望不符；本轮目标：cockpit.js 启动时在壳节点与 preload 桥就绪后自动落一次工作台（localStorage 记一笔，之后不强拉），同步版本串与门禁、重打包安装并真机复核。
+
+**需求评审**（用户价值 / 证据强度 / 实现成本 / 风险 / 可验证性）：
+1. **首次进入项目默认落工作台（选定）**：用户价值高（用户直接点名「首次进入项目 默认 是 工作台页面 为首页」）；证据强（`cockpit.js` 只在点 `#app-rail-studio`/`#ark-ws-nav` 时 `open()`，启动无任何默认打开逻辑；198 轮 A11 旧决定是「启动不自动弹旧内容工作台」，如今工作台已是默认首页主角，口径按用户最新要求更新）；成本低（cockpit.js 一处 `scheduleLandHome`/`landHomeOnce` + 标记键；不改 app_main.js/runtime_server.js）；风险中→已控（门禁/e2e 默认以对话面断言首屏 → preload 暴露 `bootEnv.skipHomeLanding`，`electron_env.mjs` 的 `gateAppEnv` 统一设 `BITBOT_SKIP_HOME_LANDING=1`，真实启动不设）；可验证（`prove_cockpit` C-24 静态 + 沙箱真跑；安装版临时数据目录两轮 CDP：首轮无点击落工作台总览 8 卡、次轮不自动开）。
+2. 每次启动都强拉工作台（不做）：用户已手动关掉/切对话后重启又被拉回，打断使用；落一次符合「首次进入」。
+3. 改欢迎页 CTA 文案或去掉欢迎页（不做）：没动首屏默认落点，用户仍先看到对话。
+
+**验收标准**：全新数据目录启动安装版，不点任何按钮 3.5s 内 `body.ark-cockpit-inline`、`#cockpit-modal.is-open`、默认「总览」8 卡（含 AI 热点）；`localStorage["bb.home.workbench.v1"]==="1"`；同一 profile 二次启动不再自动开工作台；门禁/e2e 启动（`BITBOT_SKIP_HOME_LANDING=1`）保持对话面首屏；`gate --all` 101/101、`verify_ui` 4/4。
+
+- **改哪屏**：应用启动首屏落点（工作台驾驶舱 vs 对话/欢迎页），不改工作台内部布局与卡片。
+- **UX 决策**：只自动落一次；之后尊重用户操作（关掉/切去对话不再强拉）；侧栏「工作台」与左轨工作台入口不变，随时可再开；沿用 `main_view_coord` 既有互斥（body class 驱动 dock 高亮与右栏收起），不另起一套。
+- **改动**：
+  - `hosts/desktop/features/cockpit.js`：末尾新增 `HOME_SEEN_KEY="bb.home.workbench.v1"`、`homeSeen`/`markHomeSeen`/`landHomeOnce`/`scheduleLandHome`；等 `#agents`/`#main`/`window.bitbot.cockpitRead`（≤10s）且非 `skipHomeLanding` 时打开工作台并落标记。
+  - `hosts/desktop/preload.js`：`window.bitbot.bootEnv = { skipHomeLanding: process.env.BITBOT_SKIP_HOME_LANDING === "1" }`。
+  - `scripts/electron_env.mjs`：`gateAppEnv` 增 `BITBOT_SKIP_HOME_LANDING: "1"`（门禁/e2e 仍验对话面）。
+  - `hosts/desktop/index.html` + 9 个门禁脚本：`features/index.js?v=20261221b → 20261221c`（prove_workbuddy_agent / prove_hot_collect / prove_hot_digest / prove_local_tool_fallback / prove_local_model_sync / prove_llm_gateway / prove_space_sync_ui / prove_bot_session_scope / prove_chat_prose_layout）。
+  - `scripts/prove_cockpit.js`：新增 C-24 共 8 条（抽取代码块、键名、桥就绪、沙箱首轮开一次并落标记、次轮不开、DOMContentLoaded 挂载、skip 开关、preload+gateAppEnv 契约）。
+  - `docs/product/aihot-fusion.md`：§2.12；验证表与切片表补 289。
+- **门禁**：`prove_cockpit` 172/0；`verify_ui` 4/4（audit_style 20 文件 0 违规；仅既有 ⚠ AH-05 `runtime_server.js 4479 > 4437`）；`gate --all` 101/101（54.9s；首跑 8 个版本串门禁红已同步修复）。
+- **CDP / 真机证据**（`/tmp/verify_real289.mjs`，安装版 + 全新临时 `--user-data-dir`，不设 skip 开关）：第一次启动无任何点击 → `bodyCls="grok-ui ref-surface ark-cockpit-inline"`、`cockpitOpen=true`、总览 8 卡（AI 热点追踪/待我拍板/自选行情/运营漏斗/**AI 热点**/A股短线复盘/经验笔记/数据源健康）、`flag="1"`，截图 `artifacts/workbench-walk/289-first-entry-workbench.png`；同 profile 第二次启动 → `cockpitOpen=false`、`bodyCls="grok-ui ref-surface"`（不强拉）。
+- **打包安装**：`pack-desktop.sh` 重打包（asar 12-21 20:37 含 `bb.home.workbench.v1`），旧包移 `~/.Trash/Bit Bot.app.old-289a-*`，`ditto` 覆盖 `~/Applications/Bit Bot.app`。
+- **交付/使用路径**：安装版首次进入 → 直接落在工作台「总览」（8 卡，含 AI 热点）；关掉/切去对话后再启动回对话，不再被强拉。
+- **遗留**：`ui_ref_shell.css` 41 条历史裸色；`#log .bb-md` 旧规则；AH-05 `runtime_server.js` 拆模块；公众号白名单 `120.79.221.113` 待用户侧添加；未 push。

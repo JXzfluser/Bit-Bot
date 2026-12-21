@@ -259,6 +259,9 @@ function invoke(channel, ...args) {
 
 
 contextBridge.exposeInMainWorld("bitbot", {
+  /* 第 289 轮：门禁隔离开关 —— 门禁起 app 时 BITBOT_SKIP_HOME_LANDING=1，
+     首次落地不自动开工作台（e2e 默认要看对话面）；真实用户启动不设，照常落工作台。 */
+  bootEnv: { skipHomeLanding: String(process.env.BITBOT_SKIP_HOME_LANDING || "") === "1" },
   boot: () => invoke("bitbot:boot"),
   turn: (text, opts) => invoke("bitbot:turn", text, opts || {}),
   cancelTurn: () => invoke("bitbot:turn:cancel"),
