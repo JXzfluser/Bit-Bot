@@ -345,14 +345,23 @@
       paint();
       return;
     }
-    var openExt = window.bitbot && window.bitbot.openExternal;
-    if (typeof openExt === "function") {
-      try { await openExt.call(window.bitbot, r.auth_url); } catch (e) {
-        wbAuthBusy = false;
-        S.provNote[pid] = { text: T("mcWbOpenAuthFail", { e: String((e && e.message) || e).slice(0, 120) }), kind: "err" };
-        paint();
-        return;
+    /* 第 300 轮：preload 暴露的是 window.bitbot.links.open（统一外链 IPC，
+       会记录 links 审计并只允许 http/https）。此前误调不存在的
+       window.bitbot.openExternal，判断存在性失败后静默跳过，浏览器根本没打开，
+       界面却一直显示「请在浏览器完成登录」，用户看到的是一直等待。 */
+    var opened = { ok: false, error: "open_link_unavailable" };
+    try {
+      if (window.bitbot && window.bitbot.links && typeof window.bitbot.links.open === "function") {
+        opened = await window.bitbot.links.open({ url: r.auth_url, source: "workbuddy-auth" });
       }
+    } catch (e) {
+      opened = { ok: false, error: String((e && e.message) || e) };
+    }
+    if (!opened || (!opened.ok && !opened.recorded)) {
+      wbAuthBusy = false;
+      S.provNote[pid] = { text: T("mcWbOpenAuthFail", { e: String((opened && opened.error) || "open_failed").slice(0, 120) }), kind: "err" };
+      paint();
+      return;
     }
     wbAuthPollState = r.state;
     S.provNote[pid] = { text: T("mcWbLoginWaiting"), kind: "info" };

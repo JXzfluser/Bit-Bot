@@ -10807,3 +10807,6 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 - `node scripts/prove_session_identity.js` → `pass=35 fail=0`。
 - `node scripts/gate.js --all` → **104/104 全绿**；`prove_architecture_health` 仅剩既有 AH-05 `runtime_server.js 4479>4437`（本轮 `host_ffi/main/app_main` 均未超基线）。
 - 真机安装版未重新打包（本轮改动为 host 会话存储 + 首回合绑定 + 渲染层身份同步；若要真机点击回归需重新打包）。
+
+
+**第 300 轮补记（WorkBuddy 登录入口修复）**：用户反馈点击「登录 WorkBuddy」后浏览器没有跳转。定位到 `features/model_center.js` 调用了 preload 并不存在的 `window.bitbot.openExternal`，存在性判断失败后静默跳过打开浏览器，界面却继续显示「请在浏览器完成 WorkBuddy 登录」。改为走统一外链 IPC `window.bitbot.links.open({url, source:"workbuddy-auth"})`，打开失败时退出等待态并显示 `mcWbOpenAuthFail` 允许重试；`features/index.js?v=` 升到 `20261222b` 并同步 8 个门禁脚本的版本串钉死；`prove_workbuddy_oauth.js` 增加 WO-17。重启开发版后模型中心显示「已授权：F龙 / 22 个模型」；真实凭证由轮询保存到 `data/llm/workbuddy-auth.json`（0600）。说明：WorkBuddy 登录页本身不会浏览器跳回，授权由 BitBot 轮询 `auth/token` 完成，属于设计行为。

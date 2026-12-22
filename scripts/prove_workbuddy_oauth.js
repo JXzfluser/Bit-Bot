@@ -100,6 +100,8 @@ const check = (cond, id, msg) => (cond ? ok(id, msg) : bad(id, msg));
   check(mcSrc.includes("mc-wb-login") && mcSrc.includes("mc-wb-logout") &&
     mcSrc.includes("startWorkbuddyLogin") && mcSrc.includes("workbuddyAuthPoll"),
     "WO-14 模型中心供应商页有登录/轮询/退出入口");
+  check(mcSrc.includes("window.bitbot.links.open({ url: r.auth_url") && mcSrc.includes("mcWbOpenAuthFail"),
+    "WO-17 登录入口通过 preload links.open 打开系统浏览器，失败时退出等待态");
   const zh = (i18nSrc.match(/mcWbLogin:/g) || []).length;
   check(zh === 3 && i18nSrc.includes("mcWbLoginHint") && i18nSrc.includes("mcWbLoginOk") && i18nSrc.includes("mcWbLogout"),
     "WO-15 登录相关文案三语齐全");
