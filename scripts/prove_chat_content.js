@@ -27,7 +27,7 @@ const SCOPE = "body\\.grok-ui\\.ref-surface:not\\(#ref-scope-x\\):not\\(#ref-sco
 
 ok("CH-01 index.html 在 chat_rows 之后加载 botark_chat_content.css", (() => {
   const a = html.indexOf("botark_chat_rows.css?v=20261222a");
-  const b = html.indexOf("botark_chat_content.css?v=20261222b");
+  const b = html.indexOf("botark_chat_content.css?v=20261222c");
   return a > 0 && b > a;
 })());
 ok("CH-02 样式只作用单聊 #log（排除群聊 .v16-rooms-scope）", new RegExp(SCOPE).test(css) && !/#room|\.room-/.test(css));
@@ -52,6 +52,9 @@ ok("CH-19 分日线为两条 hairline 夹住日期", /\.msg-day-sep::before, .*?
 ok("CH-20 样式无裸色值 / 含 reduced-motion 与窄窗兜底", !/#[0-9a-fA-F]{3,8}\b/.test(css) && !/rgba?\(/.test(css) && /prefers-reduced-motion: reduce/.test(css) && /@media \(max-width: 760px\)/.test(css));
 ok("CH-21 媒体/附件卡与正文列左边缘对齐：缩进 --ark-chat-indent + 卡片 fit-content + 紧跟助手行收紧 -10px", /#log > \.msg\.media\.ark-media \{[^}]*max-width: var\(--ark-chat-col\) !important/.test(flat) && /#log > \.msg\.assistant\.ark-row \+ \.msg\.media\.ark-media \{ margin-top: -10px !important; \}/.test(flat) && /#log > \.msg\.media\.ark-media > \.body \{[^}]*width: fit-content;[^}]*max-width: min\(calc\(100% - var\(--ark-chat-indent\)\), var\(--ark-chat-body\), 520px\) !important;[^}]*margin: 0 0 0 var\(--ark-chat-indent\) !important;/.test(flat));
 ok("CH-22 行内代码换行不撑破列：box-decoration-break clone + 正常断行", /-webkit-box-decoration-break: clone;[^}]*box-decoration-break: clone;/.test(flat) && /#log \.bb-md :not\(pre\) > code \{[^}]*white-space: normal !important;/.test(flat));
+
+ok("CH-23 非 ark-row 助手（失败/通知）也走正文列：含 .body.bb-md 透明正文 + 行宽 --ark-chat-col", /#log > \.msg\.assistant > \.body\.bb-md/.test(flat) && /#log > \.msg\.assistant\.turn-failed \{[^}]*max-width: var\(--ark-chat-col\) !important/.test(flat));
+ok("CH-24 失败卡与失败收尾对齐：卡片缩进 --ark-chat-indent / 760 宽 + 技术详情与重试行同列、标题与按钮轻量", /#log > \.msg\.assistant\.turn-failed > \.body,[^{}]*\{[^}]*width: calc\(100% - var\(--ark-chat-indent\)\) !important;[^}]*max-width: var\(--ark-chat-body\) !important;[^}]*margin: 0 0 0 var\(--ark-chat-indent\) !important;[^}]*border-left: 3px solid color-mix\(in srgb, var\(--ark-warn\) 62%, transparent\) !important/.test(flat) && /turn-failed > \.msg-tech-note,[^{}]*\{[^}]*margin: 8px 0 0 var\(--ark-chat-indent\) !important;/.test(flat) && /#log > \.turn-recovery \{[^}]*max-width: var\(--ark-chat-col\) !important;[^}]*padding: 0 0 0 var\(--ark-chat-indent\) !important;/.test(flat));
 
 console.log(`\nprove_chat_content: PASS=${pass} FAIL=${fail}`);
 process.exit(fail ? 1 : 0);

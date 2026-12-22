@@ -11010,3 +11010,21 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 - 真机重载开发版（测试bot 会话）：助手头像与正文首行对齐、正文/依据/媒体卡左缘同在 548px 视觉线，用户气泡右缘与正文列右缘齐平；图片卡贴近上一段回复不再顶到整列最左、不再与正文脱节；长路径行内码换行两块都带圆角芯片。
 
 **遗留 / 边界**：`botark_chat_media.css` 旧 860/520 规则保留由新文件后加载覆盖（旧门禁 `prove_view_coord` 仍锁其头部规则）；未动群聊与 `#doc-pane` 阅读面；前两轮提交仍未推送（网络超时）。
+
+---
+
+### 第 309 轮：失败轮收尾接入同一正文列（卡/技术详情/重试行不再散落）
+
+**三行结论**：用户截图指出失败轮仍没对齐——`.msg.assistant.turn-failed` 没有 `.ark-row`，被旧规则压回 768 窄行与 6% 灰气泡，`.msg-tech-note`/`details.msg-tech` 贴在行左 323px，`.turn-recovery` 单独居中；本轮把失败卡、技术详情、重试行全部收进 806 列 / 46 正文缩进，并把失败卡改成轻 surface + 3px warn 左线（不再旧灰气泡）。
+
+**改动**：
+- `hosts/desktop/features/botark_chat_content.css`（`?v=20261222c`）：主正文透明规则补上非 `ark-row` 的 `.msg.assistant > .body.bb-md`（解决旧 `botark_chat_layout.css` `.body.bb-md` 多一 class 压回 6% 灰底/`min(78%,640px)` 的层叠问题）；新增 4c 失败轮段：失败行 `max-width:var(--ark-chat-col)` + 居中；失败卡缩进 `--ark-chat-indent`、宽 `calc(100% - indent)`/上限 `--ark-chat-body`、surface 底 + hairline + warn 左边线 + 14px 圆角 + 14.5/1.68；`.msg-tech-note` / `.msg-tech` / summary 与展开的 steps/raw 面板都在正文列左缘 46px；`.turn-recovery` 同列且 `.tr-line` 左缘对齐 46px，重试钮轻盈描边胶囊。
+- `hosts/desktop/index.html`：`botark_chat_content.css?v=20261222b → c`。
+- `scripts/prove_chat_content.js`：CH-01 锁 `20261222c`，新增 CH-23（非 ark-row 助手进正文列）、CH-24（失败卡/技术详情/重试行对齐）→ 25/0。
+
+**验证**：
+- `prove_chat_content` 25/0；`prove_chat_prose_layout` 25/0；`prove_view_coord` 109/0；`prove_image_lightbox` 17/0；`audit_style` 0 违规；`verify_ui` 4/4（仅既有 ⚠ AH-05 `runtime_server.js 4479>4437`）。
+- CDP 真机实测：正常助手行 `[458,1264]` 806、正文 `[504,1264]` 760；失败行 `[458,1264]`、失败卡 `[504,1264]`、技术备注/技术详情左缘 504、重试行 `[458,1264]` 内 `.tr-line` 左缘 504——三条边线完全同列；展开技术详情面板 `[504,985]` 不溢出。
+- 真机截图确认失败卡不再灰气泡、不再缩在左侧，重试按钮与正文同一左缘。
+
+**遗留 / 边界**：失败轮历史里的「依据」注脚仍在失败卡内（因为 `botark_chat_media.js decorateEvidence` 只搬 `.ark-row`），未改 JS 以避免 bump `features/index.js` 与旧 CP 钉版本；如需外置可下一轮在独立 feature 里补；第 307/308/309 轮提交均未 push（GitHub 443 超时）。

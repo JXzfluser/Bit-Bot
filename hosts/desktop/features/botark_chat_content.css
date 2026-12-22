@@ -51,6 +51,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-room
 
 /* ── 2. 助手消息：无气泡，直接白面正文 ──────────────────────────────── */
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.assistant > .body,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.assistant > .body.bb-md,
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.assistant.ark-row > .body,
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.assistant.ark-row > .body.bb-md,
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.assistant.ark-row.ark-row--article > .body.ark-ac-host,
@@ -312,6 +313,106 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-room
 /* 媒体卡里的图片不再把卡片撑到文字列之外 */
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.media.ark-media > .body img.delivery-media {
   max-width: 100% !important;
+}
+
+/* ── 4c. 失败轮收尾：同样落在正文列，技术详情与重试行不再漂到列外 ───────── */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.assistant.turn-failed {
+  display: flex !important;
+  flex-direction: column;
+  align-items: flex-start;
+  align-self: stretch !important;
+  width: 100% !important;
+  max-width: var(--ark-chat-col) !important;
+  margin: 0 auto 12px !important;
+  padding: 0 !important;
+  background: transparent !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.assistant.turn-failed > .body,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.assistant.turn-failed > .body.bb-md {
+  width: calc(100% - var(--ark-chat-indent)) !important;
+  max-width: var(--ark-chat-body) !important;
+  margin: 0 0 0 var(--ark-chat-indent) !important;
+  padding: 13px 16px !important;
+  border: 1px solid var(--ark-hairline) !important;
+  border-left: 3px solid color-mix(in srgb, var(--ark-warn) 62%, transparent) !important;
+  border-radius: 14px !important;
+  background: color-mix(in srgb, var(--ark-ink) 3%, var(--ark-surface)) !important;
+  color: var(--ark-ink) !important;
+  font-family: var(--font-ui) !important;
+  font-size: 14.5px !important;
+  line-height: 1.68 !important;
+  letter-spacing: 0.004em;
+  box-sizing: border-box;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.assistant.turn-failed > .body.bb-md p {
+  margin: 0 !important;
+  color: var(--ark-ink) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.assistant.turn-failed > .msg-actions {
+  margin: 4px 0 0 var(--ark-chat-indent) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.assistant.turn-failed > .msg-tech-note,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.assistant.turn-failed > .msg-tech {
+  margin: 8px 0 0 var(--ark-chat-indent) !important;
+  max-width: var(--ark-chat-body);
+  color: var(--ark-ink-3) !important;
+  font-family: var(--font-ui) !important;
+  font-size: 12px !important;
+  line-height: 18px !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.assistant.turn-failed > .msg-tech {
+  margin-top: 6px !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.assistant.turn-failed > .msg-tech > summary {
+  color: var(--ark-ink-3) !important;
+  font-size: 12px !important;
+  line-height: 18px !important;
+  cursor: pointer;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.assistant.turn-failed > .msg-tech > summary:hover {
+  color: var(--ark-ink-2) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.assistant.turn-failed > .msg-tech .msg-tech-steps,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.assistant.turn-failed > .msg-tech .msg-tech-raw {
+  margin-top: 8px !important;
+  padding: 9px 12px !important;
+  border: 1px solid var(--ark-hairline) !important;
+  border-radius: 10px !important;
+  background: color-mix(in srgb, var(--ark-ink) 2.5%, var(--ark-surface)) !important;
+  color: var(--ark-ink-2) !important;
+  font-family: var(--font-mono) !important;
+  font-size: 11.5px !important;
+  line-height: 1.6 !important;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  box-sizing: border-box;
+  max-width: 100%;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .turn-recovery {
+  width: 100% !important;
+  max-width: var(--ark-chat-col) !important;
+  margin: -2px auto 22px !important;
+  padding: 0 0 0 var(--ark-chat-indent) !important;
+  box-sizing: border-box;
+  color: var(--ark-ink-2) !important;
+  font-family: var(--font-ui) !important;
+  font-size: 12.5px !important;
+  line-height: 20px !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .turn-recovery .tr-btn {
+  height: 28px;
+  padding: 0 12px !important;
+  border: 1px solid var(--ark-hairline-strong) !important;
+  border-radius: 999px !important;
+  background: var(--ark-surface) !important;
+  color: var(--ark-ink) !important;
+  font-family: var(--font-ui) !important;
+  font-size: 12px !important;
+  line-height: 1 !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .turn-recovery .tr-btn:hover {
+  background: var(--ark-hover) !important;
+  border-color: var(--ark-hairline-strong) !important;
 }
 
 /* ── 5. 依据注脚：独立轻行，摘要前带小圆点，展开成 surface 卡 ──────────── */
