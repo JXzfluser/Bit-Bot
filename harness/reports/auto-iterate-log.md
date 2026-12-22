@@ -10951,3 +10951,25 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 - 真机（重启开发版，真实数据根）：打开「测试bot」贴图，头部单行显示 `‹ 返回 / 公众号贴图 / cover-…png · 1080 × 1440 · 152 KB / − 100% + | 适配 / 保存`；图片完整落在画布内不再被裁；点 `+` 百分比变 125% 且画布出现滚动条；点适配窗口恢复 100%；点返回图标回到对话且头部工具条清理干净。
 
 **遗留 / 边界**：仅覆盖图片（`img`）查看器；视频/音频仍沿用原 controls 布局未改；`runtime_server.js` AH-05 既有红未触碰。
+
+
+---
+
+### 第 306 轮：图片预览改主流 Agent 灯箱弹层（不再整页接管对话）
+
+**三行结论**：第 305 轮把图片阅读面头部一体化已提交 `01096bf6` 并推送；但用户指出「这个交互方式不好」——图片塞进 `#doc-pane` 会整列替换掉对话，看一张图要先离开对话再返回；本轮按 `botark-design` Skill 与主流 Agent 查看器习惯，把 `mime=image/*` 改为覆盖在对话上的模态灯箱（点遮罩 / Esc / 关闭按钮退出，焦点回触发点，对话滚动位置不变），文档/文章阅读仍留在 `#doc-pane`。
+
+**需求评审**：用户价值高（打开贴图不再丢对话上下文，符合 ChatGPT/Claude/Gemini 图片查看习惯）；证据强（用户指出交互不好 + 305 真机差异）；成本低（新增独立 feature 模块 + `app_main` 仅 1 行入口拦截，文档面零改动）；风险可控（灯箱只处理 image/*，保留原 lightbox 作为回退；`app_main` 维持 25700 行基线）；可验证（新增 `prove_image_lightbox` 17 条 + 真机打开/缩放/关闭截图）。
+
+**改动**：
+- 新增 `hosts/desktop/features/botark_image_lightbox.js`（导出 `window.__bbImageLightbox.{open,close}`）：居中圆角 16px 面板 + `--ark-scrim` 遮罩/背景模糊；头栏“关闭圆钮 + 标题/文件名·尺寸·大小 + 缩放胶囊（−/%/+ /适配）+ 保存图标主按钮（唯一 accent）”；`img` 按舞台可用区适配（`fitImage` + `ResizeObserver`，不超原图尺寸），滚轮/双击缩放（0.5–4x，指针锚点）、放大后拖拽平移并夹紧边界、`+/-/0` 键、左右键/底栏上一张·计数·缩略图、保存走 `bitbot.saveArtifact` 并复用 `lbSaved/lbSaveFailed`、Toast 提示；点遮罩/Esc 关闭、Tab 焦点环、关闭后焦点回触发点；单图隐藏底栏。
+- 新增 `hosts/desktop/features/botark_image_lightbox.css`：全部 `--ark-*` token / `color-mix`，无裸色值；弹层进场 `imgLbFade` + `imgLbPanelIn`（420ms spring）、`prefers-reduced-motion` 兜底；`body.img-lb-open` 锁滚动；窄屏自适应。
+- `hosts/desktop/app_main.js`（保持 25700 行）：`openArtifactLightbox` 开头拦截 `art.mime.startsWith("image/")` 调 `window.__bbImageLightbox.open(art, titleText, gallery)`，未加载/失败则回退原逻辑；视频/音频/文本/文章均不变。
+- `hosts/desktop/i18n_dict.js`：三语新增 `lbZoomHint`（作为舞台提示/无障碍 title）；`hosts/desktop/index.html` 引 `botark_image_lightbox.css?v=20261222a`、`features/index.js?v=20261222f`；`features/index.js` import 新模块；同步 10 个钉 `features/index.js?v` 门禁脚本到 `20261222f`。
+- 新增 `scripts/prove_image_lightbox.js`（IL-01..17：入口拦截顺序、模态语义、锁滚动、遮罩/Esc/焦点回退、滚轮/双击/拖拽、切图/缩略图、保存、图标注册表、无裸色值、reduced-motion、三语、不写 `dp-body`/`bb-doc-open`）。
+
+**验证**：
+- `node scripts/prove_image_lightbox.js` → 17/0；`prove_view_coord` 109/0；`prove_chat_prose_layout` 25/0；`prove_bot_session_scope` 23/0；`prove_copy_contract` 16/0；`prove_workbuddy_agent` 46/0；`prove_llm_gateway` 235/0；`prove_hot_collect` 76/0；`prove_hot_digest` 41/0；`prove_local_tool_fallback` 62/0；`prove_local_model_sync` 40/0；`prove_space_sync_ui` 91/0；`prove_workbuddy_dialog_models` 51/0；`audit_style` 新 CSS 0 违规；`verify_ui` PASS 4/4（仅既有 ⚠ AH-05 `runtime_server.js 4479>4437`）。
+- 真机（重载开发版，真实数据根，测试bot 贴图会话）：点图打开覆盖层而非整页阅读面，头栏显示关闭 / 公众号贴图 / `cover-…png · 1080 × 1440 · 152 KB` / `− 100% + | 适配` / 保存；图片完整适配在画布内带画框圆角；点两次 `+` → 150% 且图片放大可平移；按 Esc 关闭回到原对话，滚动位置与气泡未变；未出现 `#doc-pane` 接管。
+
+**遗留 / 边界**：仅 `mime=image/*` 走灯箱；视频/音频仍沿用原 `#doc-pane` controls，文档/文章阅读仍走 `#doc-pane`；未做多图会话外的跨消息真实多图验收（模块路径已接 gallery/箭头/缩略图，单图真机已验）；`runtime_server.js` AH-05 既有红未触碰。

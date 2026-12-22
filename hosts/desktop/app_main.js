@@ -3067,8 +3067,8 @@
        看完第一张只能先返回对话再点第二张（用户原话：「要返回在看第二张」）。
        lbGallery 记住这一组和当前位置，左右键、按钮、缩略图三条路都改同一份状态。 */
     let lbGallery = null;
-
     function openArtifactLightbox(art, titleText, gallery) {
+      if (art && String(art.mime || "").startsWith("image/") && window.__bbImageLightbox && window.__bbImageLightbox.open && window.__bbImageLightbox.open(art, titleText, gallery)) return;
       if (gallery && gallery !== "keep") {
         lbGallery = {
           items: Array.isArray(gallery.items) ? gallery.items : [],

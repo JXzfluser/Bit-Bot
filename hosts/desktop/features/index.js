@@ -31,6 +31,7 @@ import "./model_center.js";
 import "./cockpit.js";
 import "./main_view_coord.js";
 import "./botark_chat_media.js";
+import "./botark_image_lightbox.js";
 import "./space_sync.js";
 import "./session_recent.js";
 import "./platform_chrome.js";
