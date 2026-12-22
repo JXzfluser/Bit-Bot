@@ -7903,14 +7903,14 @@ function createHostFfi(repoRoot, opts = {}) {
           for (const c of m.tool_calls) {
             if (!c || typeof c !== "object") continue;
             const fn = (c.function && typeof c.function === "object") ? c.function : {};
-            const id = String(c.id || "");
+            const id = String(c.id || ""), argsRaw = fn.arguments != null ? fn.arguments : (c.arguments != null ? c.arguments : c.arguments_json);
             if (!id) continue;
             calls.push({
               id,
               type: "function",
               function: {
-                name: String(fn.name || ""),
-                arguments: String(fn.arguments == null ? "" : fn.arguments),
+                name: String(fn.name || c.name || ""),
+                arguments: String(argsRaw == null ? "" : argsRaw),
               },
             });
           }
@@ -8165,7 +8165,7 @@ function createHostFfi(repoRoot, opts = {}) {
       reply_chars: text.length,
       reply_prefix: text.slice(0, 240),
       tool_call_count: toolCalls.length,
-      tool_names: toolCalls.map((c) => c && c.name).filter(Boolean),
+      tool_names: toolCalls.map((c) => c && (c.name || (c.function && c.function.name))).filter(Boolean),
       error: ok ? null : error,
       /* 人话 + 指路（批次 6）：机器码给程序判，这句给用户看。
        * 真实体验实测：余额不足时群里显示的是「llm_http_402」——

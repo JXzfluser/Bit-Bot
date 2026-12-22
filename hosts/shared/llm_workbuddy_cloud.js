@@ -383,6 +383,28 @@ function extractContent(c) {
   return "";
 }
 
+/* WorkBuddy's SSE deltas use OpenAI's nested tool_call shape
+   ({id, type:"function", function:{name, arguments}}). The agent loop wire
+   consumes the flat shape {id, name, arguments} (same as the OpenAI-compatible
+   accumulator). Returning nested objects made every WorkBuddy tool call arrive
+   with an empty name, so the turn ended with no reply. Normalize at the edge. */
+function normalizeToolCalls(raw) {
+  const list = raw && typeof raw.values === "function" ? Array.from(raw.values()) : (Array.isArray(raw) ? raw : []);
+  const out = [];
+  for (const c of list) {
+    if (!c || typeof c !== "object") continue;
+    const fn = c.function && typeof c.function === "object" ? c.function : {};
+    const id = String(c.id || "");
+    const name = String(c.name || fn.name || "");
+    const argsRaw = c.arguments != null ? c.arguments : (c.arguments_json != null ? c.arguments_json : fn.arguments);
+    const args = argsRaw == null ? "" : (typeof argsRaw === "string" ? argsRaw : JSON.stringify(argsRaw));
+    if (!id && !name && !args) continue;
+    if (!name) continue;
+    out.push({ id, name, arguments: args });
+  }
+  return out;
+}
+
 function chat(dataRoot, payload, opts) {
   const o = opts || {};
   return new Promise(async (resolve) => {
@@ -450,8 +472,12 @@ function chat(dataRoot, payload, opts) {
               if (!row) { row = { id: "", type: "function", function: { name: "", arguments: "" } }; tcMap.set(idx, row); }
               if (tc.id) row.id = String(tc.id);
               const fn = tc.function || {};
-              if (fn.name) row.function.name += String(fn.name);
-              if (fn.arguments) row.function.arguments += typeof fn.arguments === "string" ? fn.arguments : JSON.stringify(fn.arguments);
+              if (fn.name) row.function.name = String(fn.name);
+              else if (tc.name) row.function.name = String(tc.name);
+              const argsDelta = fn.arguments != null ? fn.arguments : tc.arguments;
+              if (argsDelta != null && argsDelta !== "") {
+                row.function.arguments += typeof argsDelta === "string" ? argsDelta : JSON.stringify(argsDelta);
+              }
             }
           }
         };
@@ -468,7 +494,7 @@ function chat(dataRoot, payload, opts) {
         res.on("end", () => {
           const t = buf.trim();
           if (t.startsWith("data:")) consume(t.slice(5).trim());
-          toolCalls = Array.from(tcMap.values());
+          toolCalls = normalizeToolCalls(tcMap);
           if (status === 401 && attempts < 2 && a.refresh) {
             refreshAuth(dataRoot, a).then((next) => { a = next; run(); }).catch((e) => finish({ ok: false, status, text, tool_calls: [], usage, error: String((e && e.message) || e) }));
             return;
@@ -579,5 +605,6 @@ module.exports = {
   signOut,
   modelIdsOfConfig,
   authState, providerRow, withProvider, catalogOverride, testConnection, providerModels, runTurn,
+  normalizeToolCalls,
   __pending: PENDING,
 };

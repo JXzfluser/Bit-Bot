@@ -18,6 +18,7 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const wbAccount = require("../hosts/shared/llm_workbuddy_account");
+const wbCloud = require("../hosts/shared/llm_workbuddy_cloud");
 const ipcGw = require("../hosts/desktop/ipc/llm_gateway");
 
 const ROOT = path.join(__dirname, "..");
@@ -131,6 +132,28 @@ function fixture() {
   const indexSrc = read("hosts/desktop/index.html");
   check(indexSrc.includes("model_center.css?v=20261222a"), "WB-04 index.html 模型中心 CSS 版本串已 bump 到 20261222b");
   check(indexSrc.includes("features/index.js?v=20261222d"), "WB-04 index.html 前端入口版本串已 bump 到 20261222d");
+
+  /* ── WB-05 WorkBuddy SSE tool_calls 归一化 ─────────────── */
+  /* 真机故障：hy4flash 返回 OpenAI 嵌套 tool_calls（function.name），Host/内核读
+     顶层 c.name 得到空字符串，于是 ok=true / reply_chars=0 / tool_names=[]，对话无回复。 */
+  const nested = wbCloud.normalizeToolCalls([
+    { id: "call_1", type: "function", function: { name: "wechat_mp", arguments: "{\"action\":\"status\"}" } },
+  ]);
+  check(nested.length === 1 && nested[0].id === "call_1" && nested[0].name === "wechat_mp" && nested[0].arguments === "{\"action\":\"status\"}",
+    "WB-05 WorkBuddy 嵌套 tool_calls 归一化为扁平 {id,name,arguments}", JSON.stringify(nested));
+  check(wbCloud.normalizeToolCalls([{ id: "call_x", function: { name: "", arguments: "{}" } }]).length === 0,
+    "WB-05 空名 tool_call 被丢弃（不再让 ok=true 却无回复）");
+  const wbCloudSrc = read("hosts/shared/llm_workbuddy_cloud.js");
+  check(wbCloudSrc.includes("toolCalls = normalizeToolCalls(tcMap)") && wbCloudSrc.includes("row.function.name = String(fn.name)") && !wbCloudSrc.includes("row.function.name += String(fn.name)"),
+    "WB-05 WorkBuddy 流式聚合后走 normalizeToolCalls，name 覆盖不重复拼接");
+  const wireSrc = read("hosts/shared/agent_loop_product_wire.js");
+  check(wireSrc.includes("const fn = c && c.function && typeof c.function === \"object\"") && wireSrc.includes("name: String((c && c.name) || fn.name || \"\")"),
+    "WB-05 agent-loop wire 兼容嵌套与扁平两种 tool_call 形状");
+  const hostFfiSrc = read("hosts/shared/host_ffi.js");
+  check(hostFfiSrc.includes("tool_names: toolCalls.map((c) => c && (c.name || (c.function && c.function.name)))"),
+    "WB-05 轮次 artifact 的 tool_names 兼容嵌套 tool_call");
+  check(hostFfiSrc.includes("name: String(fn.name || c.name || \"\")") && hostFfiSrc.includes("c.arguments != null ? c.arguments : c.arguments_json"),
+    "WB-05 下一跳重放历史时，扁平 tool_calls 也转成 OpenAI 嵌套形状（不再发空 name）");
 
   console.log(`\nprove_workbuddy_agent: ${pass} pass, ${fail} fail`);
   process.exit(fail ? 1 : 0);

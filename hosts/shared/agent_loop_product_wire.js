@@ -1115,11 +1115,15 @@ function createProductSession(ffi, llmOpts) {
           state.hopProgress.done(hopIndex, hopEffect, { ok: true });
         return {
           content: String(res.stdout || ""),
-          calls: calls.map((c) => ({
-            id: String((c && c.id) || ""),
-            name: String((c && c.name) || ""),
-            arguments: String((c && (c.arguments || c.arguments_json)) || ""),
-          })),
+          calls: calls.map((c) => {
+            const fn = c && c.function && typeof c.function === "object" ? c.function : {};
+            const argsRaw = c && (c.arguments != null ? c.arguments : (c.arguments_json != null ? c.arguments_json : fn.arguments));
+            return {
+              id: String((c && c.id) || ""),
+              name: String((c && c.name) || fn.name || ""),
+              arguments: String(argsRaw == null ? "" : argsRaw),
+            };
+          }),
         };
       }
       if (op === "exec_tool") return execProductTool(req, state);

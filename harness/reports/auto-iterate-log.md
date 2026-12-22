@@ -10880,3 +10880,26 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 - 真机（开发版 PID 84653，真实数据根，`super+r` 重载加载新模块）：在「测试bot」会话发送「帮我去制作一个公众号贴图」，AX 与截图中**未出现需求卡**，只有用户气泡与助手思考；再发送「提需求：对话框里的需求卡挡住输入了」，需求卡以紧凑样式出现在该用户消息正下方、助手回复之上（标题标签胶囊 + 单行「需求卡 需求：… × 修改」+ 建单/忽略胶囊按钮，无整行 hint），随后点 × 收起，测试会话无残留卡。
 
 **遗留 / 边界**：普通任务误弹需求卡的主场景已修复；自动挂卡仍只在「产品/界面/功能/需求词」命中时触发，显式 `＋ → 提需求` 与 `#48` 跟进始终可用。既有遗留：`runtime_server.js` AH-05、`prove_gp96_progress` 环境性红、真实 Windows 实机未验证；第 301 轮提交 `109c7968` 与本轮提交仍需 push（GitHub 网络恢复后执行）。
+
+---
+
+### 第 303 轮（紧急修复）：WorkBuddy 工具调用形状错位导致对话框无回复
+
+**三行结论**：上一轮（302）对话需求卡优化已提交 `8aa6a723` 并推送成功；当前最大阻塞是用户反馈「对话没反应」，查 `data/llm/turns` 发现 20:58–21:23 多次 `WorkBuddy · hy4flash` 轮次 `ok=true / reply_chars=0 / tool_call_count>0 / tool_names=[]`；本轮目标：修正 WorkBuddy SSE `tool_calls` 与 Host/内核之间两种形状的错位，让工具调用能真正执行并把最终回复送到对话框。
+
+**根因（两条）**：
+1. `hosts/shared/llm_workbuddy_cloud.js` 的 `chat()` 按 OpenAI 嵌套形状收集 `{function:{name,arguments}}` 后原样返回；`agent_loop_product_wire.js` 与 `host_ffi.js` 按扁平 `{id,name,arguments}` 读取，导致 `name` 永远为空；`ok` 因为「有 toolCalls」仍为 true，但没有文本输出，界面表现为「思考完什么都没回」。
+2. `host_ffi.js` 把内核回传的 `tool_calls` 历史重放给下一跳模型时，反过来只读嵌套 `c.function.name`；内核回传扁平形状时被改写成空 name 的 OpenAI tool_call，模型下一跳看到坏历史后会吐出 `wechat_mp {...}</tool_call:...>` 这类原文。
+
+**改动**：
+- `hosts/shared/llm_workbuddy_cloud.js`：新增并导出 `normalizeToolCalls(raw)`（兼容 Map / 数组，输出扁平 `{id,name,arguments}`，丢弃空 name 调用）；流式聚合 `function.name` 改为覆盖赋值不重复拼接，兼容顶层 `tc.name` / `tc.arguments`，结束后统一走 `normalizeToolCalls(tcMap)`。
+- `hosts/shared/agent_loop_product_wire.js`：读取 LLM 返回 `tool_calls` 时兼容 `c.name` 与 `c.function.name`、`c.arguments` / `c.arguments_json` / `c.function.arguments`。
+- `hosts/shared/host_ffi.js`：轮次 artifact 的 `tool_names` 兼容嵌套形状；重放历史时同时接受扁平与嵌套 `tool_calls`，输出合法 OpenAI 嵌套 `function.name/arguments`（文件行数保持 29466，未扩大基线）。
+- `scripts/prove_workbuddy_agent.js`：新增 WB-05（46/0）覆盖归一化、空名丢弃、流式 name 覆盖、wire 兼容、重放兼容。
+
+**验证**：
+- `prove_workbuddy_agent` 46/0、`prove_workbuddy_dialog_models` 51/0、`prove_workbuddy_oauth` 17/0、`prove_agent_loop_product_wire` 52/0、`prove_llm_gateway` 235/0；`prove_architecture_health` 仍只剩既有 AH-05 `runtime_server.js`。
+- 新起干净对话（Bit Bot 默认）发送「帮我去制作一个公众号贴图」：第一跳 `tool_names=["wechat_mp","wechat_mp"]`（不再为空），第二跳 `reply_chars=492`，界面正常显示回复（列出 4 个候选热点并追问贴图类型），已恢复对话响应。
+- 开发版已重启加载修复（新主进程 PID 25011）；旧会话里已卡住的空回复不会自动重试，新发一条即可正常回复。
+
+**备注**：测试产生的「去制作一个公众号贴图」新会话留在最近对话（未动用户数据）；旧 `测试bot` 会话里 21:22 的空回复属于修复前遗留，不影响新消息。
