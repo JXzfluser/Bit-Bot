@@ -1758,38 +1758,35 @@
       request_approval: "agentStepApproval",
       deliver: "agentStepDeliver",
     };
+    let agentStepCount = 0;
+    function paintAgentStepItem(el) {
+      const stepKey = el.dataset.agentStepKey || "agentStepTool";
+      el.textContent = wavegT(stepKey);
+      if (agentStepCount > 1) {
+        const c = document.createElement("span"); c.className = "as-count";
+        c.textContent = " · " + wavegT("agentStepCount").replace("{n}", String(agentStepCount));
+        el.appendChild(c);
+      }
+    }
     function resetAgentStepRow() {
-      const prev = document.getElementById("agent-step-live");
-      if (prev && prev.parentNode) prev.parentNode.removeChild(prev);
+      agentStepCount = 0;
+      const prev = document.getElementById("agent-step-live"); if (prev) prev.remove();
     }
     function projectAgentStepRow(step) {
       if (!step || (step.kind !== "entry" && step.kind !== "op")) return;
       let row = document.getElementById("agent-step-live");
       if (!row) {
         row = document.createElement("div");
-        row.id = "agent-step-live";
-        row.dataset.agentSteps = "live";
-        /* 以前每一步都是独立一行灰色小字（「开始处理 / 思考中 / 执行工具 …」），
-           六步就是左边缘竖着一列小字，既占高度又跟正文抢视觉。现在收成一条
-           横向的进度带：同一行、用 · 分隔，和 turn-progress 同一套样式。 */
-        row.className = "turn-progress agent-steps";
+        row.id = "agent-step-live"; row.dataset.agentSteps = "live";
+        row.className = "turn-progress agent-steps"; row.setAttribute("aria-live", "polite");
         log.appendChild(row);
       }
-      const el = document.createElement("span");
-      el.className = "as-item";
+      agentStepCount += 1; let el = row.querySelector(".as-item");
+      if (!el) { el = document.createElement("span"); el.className = "as-item"; row.appendChild(el); }
       el.dataset.agentStep = step.kind === "entry" ? "entry" : String(step.op || "");
-      // 措辞走词条，**不**直出内核符号：上一版把 "AgentLoop::run" 和
-      // llm_chat / exec_tool 这些 op 名原样写进对话记录，用户读到的是实现细节。
-      // dataset.agentStep 保留原始 op —— 门和排障要的是它，人读的是那句话；
-      // dataset.agentStepKey 让 wavegLangApply 能在切语言时就地重刷这一行。
-      const stepKey = step.kind === "entry"
-        ? "agentStepEntry"
+      el.dataset.agentStepKey = step.kind === "entry" ? "agentStepEntry"
         : (AGENT_STEP_LABEL[String(step.op || "")] || "agentStepTool");
-      el.dataset.agentStepKey = stepKey;
-      el.textContent = wavegT(stepKey);
-      row.appendChild(el);
-      /* 长回合别无限长：超过 8 段就丢最早的，留下的永远贴着「刚发生了什么」。 */
-      while (row.children.length > 8) row.removeChild(row.firstChild);
+      paintAgentStepItem(el);
     }
     if (window.bitbot && window.bitbot.onAgentLoop) {
       window.bitbot.onAgentLoop((step) => projectAgentStepRow(step));
@@ -13155,7 +13152,9 @@
             // Auto-approved turns shouldn't show a stale "Approval required" line.
             if (r.auto_approved === true && /^Approval required/i.test(String(m.text || "")))
               continue;
-            const locText = wavegLocalizeReply(m.text || "");
+            const clean = window.__bbToolLeak ? window.__bbToolLeak.sanitizeAssistantText(m.text || "") : { text: String(m.text || ""), leaked: false };
+            if (clean.leaked && !clean.text) continue;
+            const locText = wavegLocalizeReply(clean.text);
             // G-28: the final reply render is the one that sticks (the streaming
             // bubble is removed right after the turn). So the Grok-style avatar +
             // sender-name header goes here, on every assistant reply — except
@@ -21995,8 +21994,8 @@
         // "Kernel continuing" 就是这么来的（真机见过）。
         if (typeof renderProgressRow === "function") renderProgressRow();
         document.querySelectorAll("#agent-step-live [data-agent-step-key]").forEach((el) => {
-          const k = el.getAttribute("data-agent-step-key");
-          if (k) el.textContent = wavegT(k);
+          if (typeof paintAgentStepItem === "function") paintAgentStepItem(el);
+          else el.textContent = wavegT(el.getAttribute("data-agent-step-key") || "agentStepTool");
         });
         // P1 批 1 D-15:指挥台的面板是**渲染层取词**的(tab 标签 / 分区标题 /
         // 状态徽标 / 卡片文案都在渲染那一刻取词),不吃 [data-i18n] 扫描 ——
@@ -23663,15 +23662,16 @@
                 if (canPaintStream) log.appendChild(streamEl);
               }
               const sbody = streamEl.querySelector(".body");
-              sbody.textContent =
-                chunk.partial || sbody.textContent + (chunk.text || "");
+              const shown = chunk.partial || sbody.textContent + (chunk.text || "");
+              sbody.textContent = (window.__bbToolLeak && window.__bbToolLeak.looksLikeLeakStream(shown)) ? "" : shown;
               log.scrollTop = log.scrollHeight;
               return;
             }
             if (chunk.phase === "end") {
               if (streamEl) {
                 streamEl.dataset.streaming = "0";
-                if (chunk.partial) applyLinkBodyTo(streamEl.querySelector(".body"), chunk.partial);
+                const doneText = chunk.partial || "";
+                if (doneText && !(window.__bbToolLeak && window.__bbToolLeak.looksLikeLeakStream(doneText))) applyLinkBodyTo(streamEl.querySelector(".body"), doneText);
                 /* 这一轮是在群里「隐身」收完的（从没画进 #log）：把它丢掉，
                    否则下一轮私聊会命中 `if (!streamEl)` 而不新建占位气泡，
                    回复就永远画不出来了。 */

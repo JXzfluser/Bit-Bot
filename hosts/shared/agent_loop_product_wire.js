@@ -10,6 +10,7 @@ const agentMemory = require("./agent_memory");
 const codeTask = require("./code_task");
 const agentWorkspace = require("./agent_workspace");
 const llmLocalTools = require("./llm_local_tools");
+const toolCallLeak = require("./tool_call_leak");
 
 /* GP-96/97 §5.7 进度：AgentLoop 时代的回合不再走「一次批量 effects」，于是
    executeHostEffects 里那个进度发射器**一次都没被喂到** —— 桌面 UI 的 #turn-progress
@@ -198,12 +199,18 @@ function readAgentContext(ffi, slot, machineId, opts) {
   return out;
 }
 
+function cleanContextForRead(text, slot) {
+  if (staleRoomContext(text, slot)) return "";
+  const s = toolCallLeak.sanitizeAgentContext(text);
+  return s.cleaned ? s.text : text;
+}
+
 function readAgentContextRaw(ffi, slot, machineId) {
   const { file, legacyFile } = agentContextPath(ffi, slot, machineId);
   try {
     if (fs.existsSync(file)) {
       const text = fs.readFileSync(file, "utf8");
-      return staleRoomContext(text, slot) ? "" : text;
+      return cleanContextForRead(text, slot);
     }
     // 迁移:老槽位**没有机器归属**(那时候根本没记是谁写的),所以规则是
     // 「谁先读谁继承」—— 读完就搬走,第二台机器就看不到了。
@@ -217,7 +224,7 @@ function readAgentContextRaw(ffi, slot, machineId) {
       } catch (_) {
         /* 搬不动就还是读老的 —— 宁可继续用旧槽位,也不能把历史弄丢 */
       }
-      return staleRoomContext(text, slot) ? "" : text;
+      return cleanContextForRead(text, slot);
     }
     return "";
   } catch (_) {
@@ -229,7 +236,8 @@ function writeAgentContext(ffi, slot, text, machineId) {
   const { file } = agentContextPath(ffi, slot, machineId);
   try {
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, String(text || ""), "utf8");
+    const s = toolCallLeak.sanitizeAgentContext(text);
+    fs.writeFileSync(file, s.cleaned ? s.text : String(text || ""), "utf8");
     return true;
   } catch (_) {
     /* a context that cannot be persisted must not fail the turn */

@@ -10903,3 +10903,27 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 - 开发版已重启加载修复（新主进程 PID 25011）；旧会话里已卡住的空回复不会自动重试，新发一条即可正常回复。
 
 **备注**：测试产生的「去制作一个公众号贴图」新会话留在最近对话（未动用户数据）；旧 `测试bot` 会话里 21:22 的空回复属于修复前遗留，不影响新消息。
+
+---
+
+### 第 304 轮：清理旧版 tool_call 残渣 + 压缩实时步骤条
+
+**三行结论**：上一轮（303）已修复 WorkBuddy 工具调用解析并提交 `1737c108`；当前最大阻塞是旧「测试bot」会话里残留修复前的 `wechat_mp {...}</tool_call:...>` 气泡、重复「执行工具/思考中」步骤带与 `web_fetch {...}` 突兀气泡，且旧 `.ctx` 中的残渣让模型继续输出原始工具文本；本轮目标：用 `botark-design` Skill 在展示层/会话存储/Agent 上下文三层清洗残渣，并把实时步骤条收成只显示当前一步的轻量胶囊。
+
+**需求评审**：用户价值高（旧会话仍可见突兀布局、且会复现脏回复）；证据强（用户 21:39 截图 + 真实 `.ctx`/sessions 记录）；成本低（纯函数模块 + 三处接入）；风险可控（仅识别明确 tool_call 残渣，正常文本不误杀，原会话文件不就地重写）；可验证（`prove_chat_tool_leak` + 真机旧会话复测）。结论：本轮做这一组小任务。
+
+**改动**：
+- 新增 `hosts/shared/tool_call_leak.js`：`isToolCallLeak` / `looksLikeLeakStream` / `sanitizeAssistantText` / `sanitizeAgentContext` 纯函数，识别 `</tool_call:...>`、`</arg_value:...>`、裸 `wechat_mp {...}` / `web_fetch {...}` 等旧版残渣，流式阶段也隐藏工具名前缀。
+- `hosts/desktop/sessions.js`：`get()` 返回前过滤残渣消息（不改写原文件）、`list()` 侧栏 preview 跳过残渣、`appendMessages()` 对助手消息清洗后落盘（纯残渣不再入库）。
+- `hosts/shared/agent_loop_product_wire.js`：读取/写回 Agent `.ctx` 时裁掉泄漏所在的最后一轮事件并保留更早历史与尾部 `t` 工具摘要，避免模型照着残渣继续循环。
+- `hosts/desktop/app_main.js`（保持 25700 行基线内）：最终回复渲染与流式 delta/end 前接入清洗；`projectAgentStepRow` 改为单个 `.as-item` 只显示当前步骤 + ` · 已进行 N 步`，切换语言仍就地重刷。
+- `hosts/desktop/features/botark_chat_rows.css`（`?v=20261222a`）：步骤条改居中轻量胶囊 + 6px 脉冲点，`.as-count` 弱化 + 等宽数字；`hosts/desktop/i18n_dict.js` 增 `agentStepCount` 三语；`index.html` 引入共享清洗模块并把 `app_main.js?v` 升到 `20261222c`。
+- 新增 `scripts/prove_chat_tool_leak.js`（28 条）覆盖识别、混合清洗、流式前缀、上下文裁剪、sessions 读写与三语接入。
+
+**验证**：
+- `node scripts/prove_chat_tool_leak.js` → 28 通过 / 0 失败；`prove_agent_context` 16/0；`prove_app_identity` 36/0；`prove_issue_desk` 145/0；`prove_workbuddy_agent` 46/0。
+- `audit_style.js`（botark_chat_rows.css）→ 0 violation；`verify_ui.js` → PASS 4/4（仅既有 ⚠ AH-05 `runtime_server.js 4479>4437`，app_main 25700 已守线）。
+- `prove_session_context_continuity` 受本机 `desktop_turn` 运行环境 `No such file or directory` 影响未能判定（既有环境问题）；`prove_architecture_health` 仅剩既有 AH-05。
+- 真机（开发版 PID 39746，真实数据根）：旧「测试bot」会话重开不再显示 `wechat_mp {...}</tool_call:...>` 气泡，侧栏预览回到「帮我去制作一个公众号贴图」；在该旧会话再发「帮我去制作一个公众号贴图」，实时步骤只显示单行「思考中 · 已进行 2 步」→「执行工具 · 已进行 3 步」，批准「仅这一次」后正常返回 1080×1440 封面贴图卡与说明，未再出现 `web_fetch {...}` 突兀气泡或循环搜索；旧 `.ctx` 已被清洗（无 `</tool_call`）。
+
+**遗留 / 边界**：原始 `sessions.json` 中历史残渣行未删除（只在读/写路径清洗，保留取证数据）；`prove_gp96_progress`、`prove_m42_stream` 等既有红未触碰。

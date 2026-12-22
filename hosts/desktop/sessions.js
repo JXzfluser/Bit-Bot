@@ -10,6 +10,7 @@ const path = require("path");
 const crypto = require("crypto");
 const eventMirror = require("./event_mirror_ref").loadEventMirror();
 const eventReadModel = require("./event_mirror_ref").loadEventReadModel();
+const toolLeak = require("../shared/tool_call_leak");
 
 function createSessionStore(repoRoot, opts = {}) {
   const root = path.resolve(repoRoot);
@@ -536,7 +537,11 @@ function createSessionStore(repoRoot, opts = {}) {
         const msgs = Array.isArray(s.messages) ? s.messages : [];
         let preview = "";
         for (let i = msgs.length - 1; i >= 0; i--) {
-          const t = String((msgs[i] && msgs[i].text) || "").replace(/\s+/g, " ").trim();
+          const raw = String((msgs[i] && msgs[i].text) || "");
+          const clean = msgs[i] && msgs[i].role === "assistant"
+            ? toolLeak.sanitizeAssistantText(raw).text
+            : raw;
+          const t = clean.replace(/\s+/g, " ").trim();
           if (t) { preview = t.slice(0, 40); break; }
         }
         const assistant = cleanAssistantMeta(s.assistant);
@@ -561,9 +566,22 @@ function createSessionStore(repoRoot, opts = {}) {
     const state = load();
     const want = String(id || state.active_id || "");
     const hit = state.sessions.find((s) => s.id === want) || state.sessions[0];
+    let session = hit || null;
+    if (hit && Array.isArray(hit.messages)) {
+      let changed = false;
+      const msgs = [];
+      for (const m of hit.messages) {
+        if (!m || m.role === "user") { msgs.push(m); continue; }
+        const s = toolLeak.sanitizeAssistantText(m.text);
+        if (!s.leaked) { msgs.push(m); continue; }
+        changed = true;
+        if (s.text) msgs.push(Object.assign({}, m, { text: s.text }));
+      }
+      if (changed) session = Object.assign({}, hit, { messages: msgs });
+    }
     return {
       ok: Boolean(hit),
-      session: hit || null,
+      session: session,
       active_id: state.active_id,
     };
   }
@@ -641,6 +659,14 @@ function createSessionStore(repoRoot, opts = {}) {
     const now = new Date().toISOString();
     for (const m of messages || []) {
       if (!m || !m.role) continue;
+      let msgText = String(m.text || "");
+      if (String(m.role) !== "user") {
+        const s = toolLeak.sanitizeAssistantText(msgText);
+        if (s.leaked) {
+          if (!s.text) continue;
+          msgText = s.text;
+        }
+      }
       // 迁移/回放要保留原来的时间。之前这里无条件写 now，于是
       // import_grok_bot 算出来的历史时间被静默丢掉 —— 参数存在却不生效，
       // 比没有这个参数更坏：调用方以为自己保留了时间。
@@ -655,7 +681,7 @@ function createSessionStore(repoRoot, opts = {}) {
       const row = {
         id: wanted && !taken ? wanted : newMessageId(),
         role: String(m.role),
-        text: String(m.text || ""),
+        text: msgText,
         at: atRow,
       };
       // GP-14: keep the replied-to id in the transcript row so the quote

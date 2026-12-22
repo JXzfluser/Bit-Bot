@@ -20,7 +20,7 @@
   <link rel="stylesheet" href="./features/botark_info_panel.css?v=20261219d"/>
   <link rel="stylesheet" href="./features/botark_room_inspector.css?v=20261219d"/>
   <link rel="stylesheet" href="./features/botark_article_card.css?v=20261220a"/>
-  <link rel="stylesheet" href="./features/botark_chat_rows.css?v=20261221a"/>
+  <link rel="stylesheet" href="./features/botark_chat_rows.css?v=20261222a"/>
   <link rel="stylesheet" href="./features/botark_shell_nav.css?v=20261220a"/>
   <link rel="stylesheet" href="./features/botark_composer.css?v=20261222a"/>
   <link rel="stylesheet" href="./features/botark_inputs.css?v=20261223a"/>
@@ -2457,6 +2457,7 @@
   <script src="./avatar_palette.js"></script>
   <!-- 第 271 轮：会话归属唯一口径（assistant.id 优先，旧「· DM」标题兜底）。Host 与渲染层同一份纯函数。 -->
   <script src="../shared/session_identity.js?v=20261220a"></script>
+  <script src="../shared/tool_call_leak.js?v=20261222a"></script>
   <script>
     if (!window.__bitbotUntrusted) {
       document.write('<script src="./shared/untrusted_fence.js"><\/script>');
@@ -2464,7 +2465,7 @@
   </script>
   <!-- 第 151 轮（ADR 0016 P1）：原内联在这里的 ~25,900 行主脚本已外移到 app_main.js。
        同位置同步经典脚本，求值顺序 / 全局作用域 / DOM 可见性与内联一致。 -->
-  <script src="./app_main.js?v=20261222b"></script>
+  <script src="./app_main.js?v=20261222c"></script>
   <!-- G-28 #12：命令回执。控制命令不进消息流，但「生效了」必须看得见 ——
        回执落在这里，一行胶囊，2.6s 自己走（失败 4.6s）。 -->
   <div id="cmd-toast" class="cmd-toast" role="status" aria-live="polite" hidden></div>

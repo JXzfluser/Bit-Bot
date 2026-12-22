@@ -64,7 +64,7 @@ const html = read("hosts/desktop/index.html");
 const feIndex = read("hosts/desktop/features/index.js");
 check("CP-09", /import "\.\/chat_user_text\.js";/.test(feIndex), "features/index.js 导入 chat_user_text.js");
 check("CP-10",
-  /features\/botark_chat_rows\.css\?v=20261221a/.test(html) &&
+  /features\/botark_chat_rows\.css\?v=20261222a/.test(html) &&
   /features\/botark_article_card\.css\?v=20261220a/.test(html) &&
   /features\/index\.js\?v=20261222d/.test(html),
   "index.html 版本串已 bump（botark_chat_rows.css / botark_article_card.css / features/index.js）");

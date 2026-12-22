@@ -586,3 +586,33 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-room
   font-size: 11px;
   white-space: nowrap;
 }
+
+/* 第 304 轮：实时步骤只留当前一步（+ 已进行步数），收成轻量胶囊，不再堆一串重复标签。 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > #agent-step-live.agent-steps {
+  align-self: center;
+  width: fit-content;
+  max-width: 860px;
+  margin: 0 auto 12px;
+  padding: 5px 12px;
+  border: 1px solid var(--ark-hairline);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ark-ink) 3%, transparent);
+  color: var(--ark-ink-2);
+  font-size: 12px;
+  line-height: 18px;
+}
+#agent-step-live .as-item { display: inline-flex; align-items: baseline; gap: 2px; white-space: nowrap; }
+#agent-step-live .as-item::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  align-self: center;
+  animation: tpPulse 1s ease-in-out infinite;
+}
+#agent-step-live .as-count { color: var(--ark-ink-3); font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) {
+  #agent-step-live .as-item::before { animation: none; }
+}
