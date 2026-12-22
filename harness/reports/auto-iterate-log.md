@@ -10848,3 +10848,35 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 - 本轮真机空态与文件选择器已实拍验证（未把任何演示/伪造数据写入真实数据根）。
 
 **遗留 / 边界**：真实运营数字仍需用户从公众号后台导出「图文分析」Excel（勾选阅读次数）后在工作台点「导入后台导出表」；或待后台白名单/接口权限恢复后走 API。公众号 Bot 已带「无数据禁编造 + 导入引导」；导入第一张真表后，工作台会自动出中位数/最高最低/带图对比/建议，写稿上下文同口径自动接入。既有遗留：AH-05 `runtime_server.js` 拆模块、真实 Windows 实机验证、`prove_gp96_progress` 环境性红。
+
+---
+
+### 第 302 轮：对话展示优化——普通 Bot 任务不再误弹需求卡，需求卡只跟明确产品需求走
+
+**三行结论**：上一轮（301）公众号运营数据 / 导出表导入 / 写稿上下文已落地并本地提交 `109c7968`（push 因 GitHub 超时未完成）；当前最大阻塞是对话里的「需求卡」在用户给 Bot 发普通任务（如「帮我去制作一个公众号贴图」）时也会自动弹出，且落在助手「思考中」下方、占一整块高度、抢在回复链路前面；本轮目标：按 `botark-design` 收窄自动挂卡条件、把自动卡贴到用户消息后、压缩折叠态卡片视觉，并同步显式「＋ → 提需求」文案与门禁。
+
+**盘点（未完成项）**：
+1. 用户贴图：公号主理人会话里「帮我去制作一个公众号贴图」发出后，助手还在思考，底部却出现「需求卡 · 需求：帮我去制作一个公众号贴图 / 建单 / 忽略 / 修改」；根因是 `issue_card.js` 的 `looksLikeRequest` 仅凭「帮我」就命中，`issue_card_ui.js` 的 `maybeFromComposer` 无条件自动 `appendCard`，并追加到 `#log` 末尾（助手思考占位之后）。
+2. 折叠态卡片仍显示一整行 `bic-hint` 说明，`padding 12px 14px`、`gap 8px`，在对话流里像一块独立弹层；用户明确要求用 skill 优化对话展示。
+3. 本轮开始时工作树有既有未提交的 `site/*` 改动（非本轮产物，未动）；上一轮提交仍在本地未 push（GitHub 连接超时）。
+
+**需求评审（用户价值 / 证据强度 / 实现成本 / 风险 / 可验证性）**：
+1. **收窄自动需求卡 + 贴用户消息后 + 压缩卡片（选定）**：用户贴图与连续两轮「对话框展示用skill优化」直接指向该痛点；证据强（截图 + `looksLikeRequest` 仅「帮我」命中 + `appendCard` 落末尾）；成本小（共享纯函数 + 需求卡 UI 样式/锚点 + 三语空态引导 + 门禁）；风险低（显式 `＋ → 提需求` 与 `#48` 跟进路径保留，普通任务不再打断）；可验证（纯函数单测 + `prove_issue_desk` 145/0 + 真机 AX/截图验证）。
+2. **大改助手气泡/消息流布局（暂缓）**：当前消息列已按第 203/272 轮 BotArk 布局落地，截图痛点是需求卡而非气泡宽度；本轮不扩大改动面，避免技术债与回归。
+3. **关闭需求卡能力（拒绝）**：需求台是产品主线之一，保留「提需求 / 建单 / 跟进」能力，只去掉误触发与打断感。
+
+**验收标准**：`looksLikeRequest("帮我去制作一个公众号贴图")` 仍为 true（保持识别口径），但 `looksLikeProductRequest` 为 false；普通内容/写作任务（贴图、写稿、改稿）不自动弹卡；只有明确指向 BitBot 页面/功能/体验或显式「提需求 / 需求：」才自动挂卡；自动挂出的卡插在最近一条用户消息之后，不落到助手思考占位下方；折叠态隐藏 `bic-hint`（说明移到「需求卡」标签 title），标题标签改胶囊、按钮改胶囊、内边距/间距收紧；显式入口 `＋ → 提需求` 与 `#48` 跟进不变；需求台/侧栏空态文案三语改为「点输入框 ＋ →『提需求』，确认后建单」；`features/index.js?v=` 升至 `20261222d` 并同步门禁。
+
+**改动**：
+- `hosts/shared/issue_card.js`：新增 `PRODUCT_SIGNALS` 与 `looksLikeProductRequest(text)`（先过 `looksLikeRequest`，再要求产品/界面/功能/体验/需求词），导出；保留 `looksLikeRequest` 原口径兼容老门禁。
+- `hosts/desktop/features/issue_card_ui.js`：`maybeFromComposer` 在 `looksLikeRequest` 后增加 `looksLikeProductRequest` 守卫；自动挂卡 `appendCard(..., { afterUser: true })` 插入最近一条直接子级 `.msg.user` 之后；`appendCard` 支持 `opts.afterUser`（restore/focus 仍挂末尾）；折叠态 `.bic-hint` 隐藏、`.bic-title-tag` 改胶囊并挂 title 说明、`.bic-btn` 改胶囊、卡片 padding 10/12、gap 6。
+- `hosts/desktop/i18n_dict.js` + `hosts/desktop/index.html`：需求台/侧栏空态三语与静态中文改为引导显式「＋ → 提需求」；入口版本 `20261222c → 20261222d`。
+- 门禁：`scripts/prove_issue_desk.js` 增 D28h/D28i/D31b（普通任务不弹卡、产品需求仍识别、自动卡守卫+插用户消息后+折叠隐藏 hint+标签 title），D44b 静态文案同步；同步 10 个钉版本脚本到 `20261222d`。
+
+**验证**：
+- `node scripts/prove_issue_desk.js` → PASS=145 FAIL=0；`prove_issue_card_behavior` 10/0；`prove_agency_qa_verdict` 41/0；`prove_copy_contract` 16/0；`prove_sidebar_summary` 50/0。
+- `node harness/skills/botark-design/scripts/audit_style.js` → 21 files 0 violation；`verify_ui.js` → PASS 4/4（仅既有 ⚠ AH-05 `runtime_server.js 4479>4437`）。
+- `node scripts/gate.js --all` → 104/105；唯一未通过为既有环境性 `prove_gp96_progress`（32 pass / 4 fail，非本轮改动）；`prove_m42_stream` 独立跑有 3 条旧版 Grok 气泡契约红（历史遗留，不在 `gate --all` 汇总内，本轮未改该契约）。
+- 真机（开发版 PID 84653，真实数据根，`super+r` 重载加载新模块）：在「测试bot」会话发送「帮我去制作一个公众号贴图」，AX 与截图中**未出现需求卡**，只有用户气泡与助手思考；再发送「提需求：对话框里的需求卡挡住输入了」，需求卡以紧凑样式出现在该用户消息正下方、助手回复之上（标题标签胶囊 + 单行「需求卡 需求：… × 修改」+ 建单/忽略胶囊按钮，无整行 hint），随后点 × 收起，测试会话无残留卡。
+
+**遗留 / 边界**：普通任务误弹需求卡的主场景已修复；自动挂卡仍只在「产品/界面/功能/需求词」命中时触发，显式 `＋ → 提需求` 与 `#48` 跟进始终可用。既有遗留：`runtime_server.js` AH-05、`prove_gp96_progress` 环境性红、真实 Windows 实机未验证；第 301 轮提交 `109c7968` 与本轮提交仍需 push（GitHub 网络恢复后执行）。

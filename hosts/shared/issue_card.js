@@ -47,6 +47,18 @@
     return true;
   }
 
+  /* 对话里还有真正的 Bot 在接活：用户说「帮我做一个公众号贴图」「帮我写篇稿」是
+     给当前 Bot 的任务，不该被识别成产品需求再弹一张需求卡。只有在话里明确指向
+     BitBot 自身的页面 / 功能 / 体验，或用户显式说「提需求 / 需求：」时，才自动挂卡；
+     其余情况仍可走输入框 ＋ →「提需求」显式入口。 */
+  const PRODUCT_SIGNALS = /(页面|界面|按钮|入口|卡片|工作台|对话框|对话界面|设置|菜单|侧栏|侧边栏|导航|弹窗|输入框|列表|筛选|搜索|功能|体验|布局|样式|排版|显示|不生效|点了没反应|报错|崩溃|bug|修复|需求|建单|提需求)/i;
+
+  function looksLikeProductRequest(text) {
+    const raw = String(text || "").trim();
+    if (!raw || !looksLikeRequest(raw)) return false;
+    return PRODUCT_SIGNALS.test(raw);
+  }
+
   /* 只搬用户原话：标题取第一个非空行（去掉列表符号，压成一句短标题 ≤24 字），正文是全文（≤4000）。
      大段提问直接当标题会被 GitHub / 侧栏截成半句话；标题只留首句，细节留在正文里。
      不替人扩写验收标准 —— 那是分工那一棒的事。 */
@@ -165,10 +177,12 @@
 
   return {
     REQ_SIGNALS,
+    PRODUCT_SIGNALS,
     BOT_STATE,
     ROLE_CN,
     GROUPS,
     looksLikeRequest,
+    looksLikeProductRequest,
     draftFromText,
     stateOf,
     groupsOf,

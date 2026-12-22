@@ -373,6 +373,15 @@ function req(method, p, body) {
   ok("D28f 摘要只写有出处的行（状态/分工/施工单）",
     sum[0].indexOf("施工中") !== -1 && sum[1].indexOf("产品") !== -1 && sum.some((l) => l.indexOf("issue-queue/45.md") !== -1));
   ok("D28g 没有证据就不编证据行", card.summary({ number: 45, labels: ["bot:queued"] }).every((l) => l.indexOf("证据") === -1));
+  /* 第 302 轮：普通 Bot 任务不再被当成产品需求弹卡（用户贴图：「帮我去制作一个公众号贴图」） */
+  ok("D28h 普通 Bot 任务不弹需求卡（帮我去制作一个公众号贴图）",
+    card.looksLikeRequest("帮我去制作一个公众号贴图") === true
+      && card.looksLikeProductRequest("帮我去制作一个公众号贴图") === false
+      && card.looksLikeProductRequest("帮我把这篇稿子改成口语风格") === false);
+  ok("D28i 明确指向 BitBot 界面/功能的需求仍自动识别",
+    card.looksLikeProductRequest("帮我加一个只看我的筛选，列表太长") === true
+      && card.looksLikeProductRequest("对话框里的需求卡挡住输入了") === true
+      && card.looksLikeProductRequest("提需求：设置里的账户和账号与同步重叠了") === true);
 
   ok("D29 桌面壳加载的是同一份口径（../shared/issue_card.js）",
     /<script src="\.\.\/shared\/issue_card\.js"><\/script>/.test(shellHtml) && /window\.__bitbotIssueCardUi/.test(shellHtml));
@@ -380,6 +389,11 @@ function req(method, p, body) {
     /ui\.fromDraft\(text\)/.test(shellHtml) && !/openIssueDesk/.test(shellHtml));
   ok("D31 发送时识别只读输入框、不拦发送（捕获阶段 + setTimeout）",
     /closest\("#send"\)/.test(shellHtml) && /setTimeout\(\(\) => appendCard/.test(shellHtml) && /e\.isComposing/.test(shellHtml));
+  ok("D31b 自动挂卡前先过产品需求判定，且插在用户消息后（不落到思考中下方）",
+    /if \(typeof I\.looksLikeProductRequest === "function" && !I\.looksLikeProductRequest\(raw\)\) return;/.test(shellHtml)
+      && /log\.insertBefore\(card, lastUser\.nextSibling\)/.test(shellHtml)
+      && /\.bb-icard\[data-open='0'\] \.bic-hint\{display:none\}/.test(shellHtml)
+      && /const tag = node\("span", "bic-title-tag", "需求卡"\);\s*tag\.title = tr\("issueCardChoiceHint"\);/.test(shellHtml));
   ok("D32 建单走内核对接口 issue.open，不另开 HTTP 面",
     /call\("issue\.open", title, body\)/.test(shellHtml) && !/\/api\/open/.test(shellHtml));
   ok("D33 没连上运行时就不建单、且把话说清",
@@ -461,7 +475,7 @@ function req(method, p, body) {
      只挂 data-i18n 会让这一栏在未连运行时整块空白（上一轮改两行时踩到）。 */
   ok("D44b 空态两行带静态中文（i18n 未跑也有字）",
     />还没有交给 Bot 做的事</.test(shellHtml) &&
-    />在对话里说要什么，点需求卡上的「建单」</.test(shellHtml));
+    />点输入框 ＋ →「提需求」，确认后建单</.test(shellHtml));
 
   ok("D40b 三语都带 {why} 插值（不许英文漏占位）",
     (shellHtml.match(/issueCardCloseRejected: "[^"]*\{why\}/g) || []).length === 3);

@@ -12,7 +12,7 @@
   style.textContent = [
     /* 第 94 轮：卡和消息列、输入卡同一条 704px 中轴（原来 margin 左右 0 ⇒ 贴左：
        1126 的主区里卡在 334、消息在 522、输入卡在 525 —— 同一个对话三种左边）。 */
-    ".bb-icard{width:100%;max-width:var(--content-max,720px);margin:10px auto 14px;border:1px solid var(--line);border-radius: var(--radius-md,12px);background:var(--surface);padding:12px 14px;display:flex;flex-direction:column;gap:8px}",
+    ".bb-icard{width:100%;max-width:var(--content-max,720px);margin:10px auto 14px;border:1px solid var(--line);border-radius: var(--radius-md,12px);background:var(--surface);padding:10px 12px;display:flex;flex-direction:column;gap:6px}",
     ".bb-icard[data-open='0'] .bic-input{display:none}",
     ".bb-icard[data-open='0'] .bic-label{display:none}",
     /* 第 116 轮（新用户走查 NU-03）：默认收成一行，但「建单 / 忽略」留在原地可点；
@@ -24,17 +24,20 @@
     ".bb-icard[data-has-issue]:not([data-has-issue='0']) .bic-input{display:none}",
     ".bb-icard[data-has-issue]:not([data-has-issue='0']) .bic-label{display:none}",
     ".bic-head{display:flex;align-items:center;gap:8px;font-size:var(--text-sm,13px);color:var(--muted)}",
-    ".bic-title-tag{flex:0 0 auto;white-space:nowrap;font-weight: var(--fw-600);color:var(--ink)}",
+    ".bic-title-tag{flex:0 0 auto;white-space:nowrap;font-weight: var(--fw-600);color:var(--ink);background:var(--hover,var(--input-bg));border-radius:var(--radius-pill,999px);padding:2px 8px;font-size:var(--fs-12);line-height:var(--lh-16)}",
     ".bic-head .bic-head-info{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}",
     ".bic-x{margin-left:0;border:0;background:transparent;color:var(--muted);cursor:pointer;font-size: var(--fs-13);line-height: 1}",
     ".bic-label{font-size:var(--text-sm,13px);color:var(--muted)}",
     ".bb-icard input.bic-title{width:100%;border:1px solid var(--line);border-radius: var(--radius-md);background:var(--input-bg);color:var(--ink);padding:7px 9px;font-size:var(--text-sm,13px)}",
     ".bb-icard textarea.bic-body{width:100%;min-height:74px;resize:vertical;border:1px solid var(--line);border-radius: var(--radius-md);background:var(--input-bg);color:var(--ink);padding:7px 9px;font-size:var(--text-sm,13px);font-family:inherit}",
     ".bic-foot{display:flex;align-items:center;gap:8px;flex-wrap:wrap}",
-    ".bic-btn{border:1px solid var(--line);background:var(--bg0);color:var(--ink);border-radius: var(--radius-md);padding:5px 11px;font-size:var(--text-sm,13px);cursor:pointer}",
+    ".bic-btn{border:1px solid var(--line);background:var(--bg0);color:var(--ink);border-radius:var(--radius-pill,999px);padding:4px 12px;font-size:var(--text-sm,13px);cursor:pointer}",
     ".bic-btn.bic-primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}",
     ".bic-state{font-size:var(--text-sm,13px);color:var(--muted)}",
     ".bic-hint{flex-basis:100%;font-size:var(--fs-12);color:var(--muted);line-height:var(--lh-16)}",
+    /* 第 302 轮：折叠态只留一行信息 + 两个动作，说明收进「需求卡」标签的 title；
+       点「修改」展开表单后才显示这行解释，减少对话里的卡片占位。 */
+    ".bb-icard[data-open='0'] .bic-hint{display:none}",
     ".bic-state.is-bad{color:var(--danger)}",
     ".bic-detail{font-size:var(--text-sm,13px);color:var(--ink);display:flex;flex-direction:column;gap:3px}",
     ".bic-detail code{background:var(--code-bg);border-radius: var(--radius-md);padding:0 4px;font-size: var(--fs-12)}",
@@ -154,7 +157,9 @@
     wrap.dataset.hasIssue = "0";
 
     const head = node("div", "bic-head");
-    head.appendChild(node("span", "bic-title-tag", "需求卡"));
+    const tag = node("span", "bic-title-tag", "需求卡");
+    tag.title = tr("issueCardChoiceHint");
+    head.appendChild(tag);
     const draftTitle = String((draft && draft.title) || "").trim();
     const headInfo = node("span", "bic-head-info", draftTitle ? "需求：" + draftTitle : "识别到一条需求 · 确认后建单（不代你点）");
     if (draft && draft.body) headInfo.title = String(draft.body);
@@ -443,11 +448,16 @@
     return wrap;
   }
 
-  function appendCard(draft) {
+  function appendCard(draft, opts) {
     const log = logEl();
     if (!log) return null;
     const card = buildCard(draft);
-    log.appendChild(card);
+    /* 第 302 轮：自动挂出的需求卡跟着用户这句话走（贴在其后），不再落到助手
+       「思考中」下面，看起来像另一个 Bot 插进回复链路；restore/focus 仍挂末尾。 */
+    const users = opts && opts.afterUser && log.querySelectorAll ? log.querySelectorAll(":scope > .msg.user") : [];
+    const lastUser = users.length ? users[users.length - 1] : null;
+    if (lastUser && lastUser.parentNode === log) log.insertBefore(card, lastUser.nextSibling);
+    else log.appendChild(card);
     log.scrollTop = log.scrollHeight;
     return card;
   }
@@ -548,6 +558,9 @@
       return;
     }
     if (!I.looksLikeRequest(raw)) return;
+    /* 第 302 轮：普通 Bot 任务（如「帮我制作一个公众号贴图」「帮我写篇稿」）不自动弹需求卡；
+       只有明确指向 BitBot 自身页面/功能/体验或显式提需求时才自动挂卡。 */
+    if (typeof I.looksLikeProductRequest === "function" && !I.looksLikeProductRequest(raw)) return;
     /* 第 116 轮（走查 NU-03）：一次对话里已经有未处理的草稿卡 ⇒ 只更新它，不再叠第二张；
        已经有建好的卡（上一轮刚建单）而这句只是继续追问/要全文 ⇒ 不再自动弹新卡。 */
     const pending = document.querySelector('.bb-icard[data-has-issue="0"]');
@@ -564,7 +577,7 @@
       pending.scrollIntoView({ block: "nearest", behavior: "smooth" });
       return;
     }
-    setTimeout(() => appendCard(I.draftFromText(raw)), 80);
+    setTimeout(() => appendCard(I.draftFromText(raw), { afterUser: true }), 80);
   }
   document.addEventListener("click", (e) => {
     const hit = e.target && e.target.closest ? e.target.closest("#send") : null;

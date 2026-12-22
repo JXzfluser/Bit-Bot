@@ -328,7 +328,7 @@
            光挂 data-i18n 会让这一栏在「没连上运行时」时整块空白。 -->
       <div id="sbi-empty" class="sbi-empty" hidden>
         <div class="sbi-empty-t" data-i18n="sbiEmptyTitle">还没有交给 Bot 做的事</div>
-        <div class="sbi-empty-d" data-i18n="sbiEmptyDesc">在对话里说要什么，点需求卡上的「建单」</div>
+        <div class="sbi-empty-d" data-i18n="sbiEmptyDesc">点输入框 ＋ →「提需求」，确认后建单</div>
       </div>
     </div>
     <div id="sidebar-footer">
@@ -1694,7 +1694,7 @@
             <!-- 在办几条写在标题右边：有单在跑时不用数卡片，没单时连位置都不占 -->
             <span id="im-count" class="im-count" hidden></span>
           </div>
-          <div class="im-d" data-i18n="imDesc">这里是你交给 Bot 做的事：在对话里说要什么 → 点需求卡上的「建单」→ Bot 接单去做 → 做完拿证据给你确认，你点头才关单。</div>
+          <div class="im-d" data-i18n="imDesc">这里是你交给 Bot 做的事：点输入框 ＋ →「提需求」→ 在需求卡点「建单」→ Bot 接单去做 → 做完拿证据给你确认，你点头才关单。</div>
           <div class="im-actions">
             <button type="button" id="im-go-chat" class="bb-btn bb-btn-primary bb-btn-sm" data-i18n="imGoChat">去对话提一个需求</button>
           </div>
@@ -1706,7 +1706,7 @@
         </div>
         <div id="im-empty" class="im-empty" hidden>
           <div class="im-empty-t" data-i18n="imEmptyTitle">还没有交给 Bot 做的事</div>
-          <div class="im-empty-d" data-i18n="imEmptyDesc">在对话里说一句你想做什么，Bot 会回一张需求卡；点卡上的「建单」，这件事就会出现在这里，能看到谁在做、做到哪一步。</div>
+          <div class="im-empty-d" data-i18n="imEmptyDesc">点输入框 ＋ →「提需求」，把想做的事写成需求卡；点卡上的「建单」，这件事就会出现在这里，能看到谁在做、做到哪一步。</div>
         </div>
         <div id="im-loading" class="im-empty" hidden>
           <div class="im-empty-t" data-i18n="sbiLoading">读取中…</div>
@@ -2478,7 +2478,7 @@
   <!-- 第 152 轮（模块化）：原内联在页面里的三个功能块 —— 需求台视图 / 对话需求卡 / 恢复提示条 ——
        拆成 features/ 下的原生 ESM 模块，统一由 features/index.js import。
        以后新增界面功能：加一个 features/<name>.js + 在 index.js 里加一行 import，不再改 index.html。 -->
-  <script type="module" src="./features/index.js?v=20261222c"></script>
+  <script type="module" src="./features/index.js?v=20261222d"></script>
   <script src="./ui_v16.js?v=20261205c"></script>
 
 <!-- ── 需求台面板 ────────────────────────────────────────────────
