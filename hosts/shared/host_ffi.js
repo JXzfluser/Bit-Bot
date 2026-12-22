@@ -30,7 +30,7 @@ const effectKinds = require("./effect_kinds");
 const { getEffectGate } = require("./effect_gate");
 const { sanitizeTeamDir } = require("./team_paths");
 const remoteTurn = require("./remote_turn");
-const { DEFAULT_LLM_PROVIDERS, RETIRED_LLM_PROVIDER_IDS } = require("./llm_providers"); const llmAdapters = require("./llm_adapters"); const llmRouter = require("./llm_router"); const llmCatalogStore = require("./llm_catalog_store");
+const { DEFAULT_LLM_PROVIDERS, RETIRED_LLM_PROVIDER_IDS } = require("./llm_providers"); const llmAdapters = require("./llm_adapters"); const llmRouter = require("./llm_router"); const llmCatalogStore = require("./llm_catalog_store"); const llmWorkbuddyCloud = require("./llm_workbuddy_cloud");
 const { resolveLlmThinking, normalizeLlmThinking, llmThinkingPayload } = require("./llm_thinking");
 
 /* 「什么形状算密钥」是一份合同:内核(core/secret_shapes.mbt)、
@@ -6268,8 +6268,8 @@ function createHostFfi(repoRoot, opts = {}) {
   }
 
   function loadLlmProviders() {
-    /* 第 294 轮：目录读取外移到 llm_catalog_store.js（含 WorkBuddy 可用模型虚拟 provider 合并）。 */
-    return llmCatalogStore.load({ dir: llmDir(), defaults: DEFAULT_LLM_PROVIDERS, retiredIds: RETIRED_LLM_PROVIDER_IDS });
+    /* 第 294 轮：目录读取外移到 llm_catalog_store.js；第 299 轮再挂上 WorkBuddy 账号授权行（不落盘）。 */
+    return llmWorkbuddyCloud.withProvider(llmCatalogStore.load({ dir: llmDir(), defaults: DEFAULT_LLM_PROVIDERS, retiredIds: RETIRED_LLM_PROVIDER_IDS }), DATA_ROOT);
   }
 
   function loadLlmActive() {
@@ -6343,6 +6343,7 @@ function createHostFfi(repoRoot, opts = {}) {
       return String(process.env[globalName] || "").trim();
     };
     const adapterKind = llmAdapters.normalizeAdapterKind(provider && provider.adapter_kind), adapter = llmAdapters.resolveAdapter(adapterKind);
+    const isWbCloud = adapterKind === llmAdapters.ADAPTER_KINDS.workbuddy_cloud, wb = isWbCloud ? llmWorkbuddyCloud.authState(DATA_ROOT) : null, wbSigned = Boolean(wb && wb.signed);
     const envBase = scopedEnv("env_base", "BITBOT_LLM_BASE_URL");
     const envKey = scopedEnv("env_key", "BITBOT_LLM_API_KEY");
     const envModel = scopedEnv("env_model", "BITBOT_LLM_MODEL");
@@ -6362,13 +6363,13 @@ function createHostFfi(repoRoot, opts = {}) {
       provider.base_url ||
       "https://api.deepseek.com/v1"
     ).replace(/\/$/, "");
-    const model =
-      envModel || (activeMatches ? active.model : "") || provider.model || "deepseek-chat";
+    const model = (isWbCloud ? (activeMatches ? active.model : "") || envModel : envModel || (activeMatches ? active.model : "")) ||
+      provider.model || (isWbCloud ? (wb && wb.models[0] || "") : "deepseek-chat");
     // ADR 0008 / SK-D7: the mobile host process does not hold or spend the
     // Desktop model key, even if env or active.json still has a copy.
     const mobileHost = String(process.env.BITBOT_MOBILE_HOST || "") === "1";
-    /* 兼容老 providers.json 中可能残留的 api_key 字段；普通 provider 行为不变。 */
-    const api_key = mobileHost ? "" : (envKey || String(active.api_key || "").trim());
+    /* 兼容老 providers.json 中可能残留的 api_key 字段；普通 provider 行为不变；WorkBuddy 走 OAuth access token。 */
+    const api_key = mobileHost ? "" : (isWbCloud ? (wbSigned ? String(wb.auth.access || "") : "") : (envKey || String(active.api_key || "").trim()));
 
     /* 采样参数：Cursor / Continue / Cline 都把 temperature / max_tokens
        做成可配项；默认仍 0.3，避免改坏既有门禁。 */
@@ -6392,15 +6393,14 @@ function createHostFfi(repoRoot, opts = {}) {
     );
 
     return {
-      provider_id: provider.id || wantId || "deepseek", label: provider.label || provider.id || "LLM", ...llmAdapters.configFields(adapterKind),
+      provider_id: provider.id || wantId || "deepseek", label: provider.label || provider.id || "LLM", ...llmAdapters.configFields(adapterKind, { workbuddyCloudSignedIn: wbSigned }),
       base_url,
       model,
       api_key,
       temperature,
       max_tokens,
       thinking,
-      key_configured: Boolean(api_key),
-      key_source: llmAdapters.keySource(adapterKind, { mobileHost, envKey, activeKey: active.api_key }),
+      key_configured: isWbCloud ? wbSigned : Boolean(api_key), workbuddy_signed_in: wbSigned, key_source: isWbCloud ? (wbSigned ? "workbuddy_account" : "workbuddy_account_not_configured") : llmAdapters.keySource(adapterKind, { mobileHost, envKey, activeKey: active.api_key }),
       catalog_path: llmProvidersPath(),
       active_path: llmActivePath(),
     };
@@ -6544,7 +6544,8 @@ function createHostFfi(repoRoot, opts = {}) {
 
   /** 测连通：打 /models（OpenAI 兼容通用做法），不花 completion 额度。 */
   async function testLlmConnection(opts) {
-    const cfg = resolveLlmConfig(); if (llmAdapters.resolveAdapter(cfg.adapter_kind).requiresPublicConfig) return llmAdapters.testResult(cfg.adapter_kind);
+    const cfg = resolveLlmConfig();
+    if (cfg.adapter_kind === llmAdapters.ADAPTER_KINDS.workbuddy_cloud) return llmWorkbuddyCloud.testConnection(DATA_ROOT, cfg, llmAdapters.testResult(cfg.adapter_kind)); if (llmAdapters.resolveAdapter(cfg.adapter_kind).requiresPublicConfig) return llmAdapters.testResult(cfg.adapter_kind);
     const base = String((opts && opts.base_url) || cfg.base_url || "").replace(/\/$/, "");
     const key = String((opts && opts.api_key) || cfg.api_key || "").trim();
     if (!base) return { ok: false, error: "no_base_url" };
@@ -6724,6 +6725,7 @@ function createHostFfi(repoRoot, opts = {}) {
       DEFAULT_LLM_PROVIDERS[0];
     const id = String((p && p.id) || want || "");
     const declared = llmCatalogModels(p), cfg = resolveLlmConfig();
+    if (llmAdapters.normalizeAdapterKind(p && p.adapter_kind) === llmAdapters.ADAPTER_KINDS.workbuddy_cloud) return llmWorkbuddyCloud.providerModels(DATA_ROOT, { force, id, declared, current: cfg.provider_id === id ? cfg.model : p.model || "", writeCache: llmWriteModelsCache });
     if (llmAdapters.resolveAdapter(p && p.adapter_kind).requiresPublicConfig) return llmAdapters.modelsResult(llmAdapters.normalizeAdapterKind(p && p.adapter_kind), id);
     /* base_url 必须和真正发请求时同一套解析（env → active → 目录），否则
        「列出来的模型」和「实际调用的端点」可能是两家人。 */
@@ -7685,7 +7687,8 @@ function createHostFfi(repoRoot, opts = {}) {
     const replyToId = String((llmOpts && llmOpts.replyTo) || "").trim();
     const replyQuote = String((llmOpts && llmOpts.replyQuote) || "").trim();
     const replyRole = String((llmOpts && llmOpts.replyRole) || "assistant").trim();
-    let cfg = resolveLlmConfig(); if (llmAdapters.resolveAdapter(cfg.adapter_kind).requiresPublicConfig) return llmAdapters.chatResult(cfg.adapter_kind, cfg, userText, replyToId);
+    let cfg = resolveLlmConfig();
+    if (cfg.adapter_kind === llmAdapters.ADAPTER_KINDS.workbuddy_cloud && !cfg.workbuddy_signed_in) return llmAdapters.chatResult(cfg.adapter_kind, cfg, userText, replyToId);
     /* 成员回合的 provider 调用预算（批次 6）：同一成员在滑动窗口里
        调用模型太多次 ⇒ 停下这一棒。实测案例：真网上一个成员一棒里
        web_fetch 调了 111 次 ⇒ 单棒跑满 900 秒 ⇒ 整轮撞闸、零产物。
@@ -7932,7 +7935,9 @@ function createHostFfi(repoRoot, opts = {}) {
       appendProviderHttpTrace(providerHttp);
     };
 
-    if (wantStream) {
+    if (cfg.adapter_kind === llmAdapters.ADAPTER_KINDS.workbuddy_cloud) { streamed = Boolean(wantStream);
+      const wr = await llmWorkbuddyCloud.runTurn(DATA_ROOT, { cfg, messages, sampling: llmSamplingPayload(cfg), useTools: Boolean(llmOpts && llmOpts.agentLoopTools === true), tools: llmOpts && llmOpts.tools, toolSchema: agentLoopToolSchema, wantStream, timeoutMs, noteHttp: noteProviderHttp, emit: emitLlmStream });
+      text = wr.text; toolCalls = wr.toolCalls; httpStatus = wr.httpStatus; error = wr.error; if (wr.streamUsage) streamUsage = wr.streamUsage; } else if (wantStream) {
       streamed = true;
       emitLlmStream({
         phase: "provider",
@@ -29351,17 +29356,19 @@ publish / publishDraft 成功后，回复里**必须单独一行**写出工具�
     const providers = (catalog.providers || []).map((p) => {
       const id = String(p.id || "");
       const keyEnv = p.env_key || "BITBOT_LLM_API_KEY";
-      const keyed = String(process.env.BITBOT_MOBILE_HOST || "") === "1"
+      const wb = llmWorkbuddyCloud.catalogOverride(DATA_ROOT, p, llmAdapters, llmCatalogModels);
+      const keyed = wb.isWb ? wb.keyed : String(process.env.BITBOT_MOBILE_HOST || "") === "1"
         ? false
         : Boolean(String((p && p.api_key) || "").trim() || String(process.env[keyEnv] || "").trim());
       return {
         id, label: p.label || id, gateway: Boolean(p.gateway),
-        ...llmAdapters.configFields(p.adapter_kind),
-        model: p.model || "",
-        models: llmCatalogModels(p),
+        ...llmAdapters.configFields(p.adapter_kind, { workbuddyCloudSignedIn: wb.signed }),
+        model: wb.isWb ? wb.model : (p.model || ""),
+        models: wb.models,
         base_url: p.base_url || "",
-        key_env: keyEnv,
+        key_env: keyEnv, auth_mode: p.auth_mode || "",
         key_configured: keyed,
+        requires_public_config: Boolean(llmAdapters.resolveAdapter(p.adapter_kind).requiresPublicConfig),
         active: id === cfg.provider_id,
         thinking: p.thinking != null ? normalizeLlmThinking(p.thinking) : null,
       };

@@ -129,8 +129,8 @@ function fixture() {
     bad("WB-04 无法解析 en 词典");
   }
   const indexSrc = read("hosts/desktop/index.html");
-  check(indexSrc.includes("model_center.css?v=20261221d"), "WB-04 index.html 模型中心 CSS 版本串已 bump 到 20261221d");
-  check(indexSrc.includes("features/index.js?v=20261221k"), "WB-04 index.html 前端入口版本串已 bump 到 20261221k");
+  check(indexSrc.includes("model_center.css?v=20261222a"), "WB-04 index.html 模型中心 CSS 版本串已 bump 到 20261222a");
+  check(indexSrc.includes("features/index.js?v=20261222a"), "WB-04 index.html 前端入口版本串已 bump 到 20261222a");
 
   console.log(`\nprove_workbuddy_agent: ${pass} pass, ${fail} fail`);
   process.exit(fail ? 1 : 0);

@@ -219,26 +219,30 @@ function writeActive(dir, obj) {
 
 /* ---------- D. 负向对照（变异）：判据必须有牙 ---------- */
 {
-  /* D1：把「内置目录合并」短路成「只认用户文件」 ⇒ PC-02 必须翻红 */
-  const src = fs.readFileSync(path.join(REPO, "hosts/shared/host_ffi.js"), "utf8");
-  const anchor = 'for (const def of DEFAULT_LLM_PROVIDERS) {';
-  if (!src.includes(anchor)) {
+  /* D1：把「内置目录合并」短路成「只认用户文件」 ⇒ PC-02 必须翻红。
+     第 299 轮：合并逻辑已在 llm_catalog_store.js，变异对照直接针对该模块。 */
+  const catalogSrc = fs.readFileSync(path.join(REPO, "hosts/shared/llm_catalog_store.js"), "utf8");
+  const anchor = 'for (const def of defaults) {';
+  if (!catalogSrc.includes(anchor)) {
     bad("PC-08", "找不到内置目录合并的锚点（变异对照做不了 ⇒ 判据可能没牙）");
   } else {
-    const mutant = src.replace(anchor, "for (const def of []) {");
-    if (mutant === src) {
+    const mutant = catalogSrc.replace(anchor, "for (const def of []) {");
+    if (mutant === catalogSrc) {
       bad("PC-08", "变异没生效（源码没变）");
     } else {
       const dir = path.join(TMP, "d-mutant");
       fs.mkdirSync(dir, { recursive: true });
       writeProviders(dir, [{ id: "deepseek", label: "DeepSeek", base_url: "https://api.deepseek.com/v1", model: "deepseek-chat", env_key: "BITBOT_LLM_API_KEY" }], "deepseek");
-      /* 把变异体放进 hosts/shared 同一目录（相对 require 路径才成立），跑完即删 */
       const tmpFile = path.join(REPO, "hosts/shared", ".tmp_pc_mutant_" + process.pid + ".js");
       try {
         fs.writeFileSync(tmpFile, mutant, "utf8");
         MUTANT_TEMPS.add(tmpFile);
-        const { createHostFfi: mutantFfi } = require(tmpFile);
-        const cat = mutantFfi(REPO, { dataRoot: dir }).listLlmCatalog();
+        const store = require(tmpFile);
+        const defs = [
+          { id: "deepseek", label: "DeepSeek", base_url: "https://api.deepseek.com/v1", model: "deepseek-chat", env_key: "BITBOT_LLM_API_KEY" },
+          { id: "minimax", label: "MiniMax", base_url: "https://api.minimax.chat/v1", model: "MiniMax-M3.1-Flash", env_key: "BITBOT_LLM_MINIMAX_API_KEY" },
+        ];
+        const cat = store.load({ dir: path.join(dir, "llm"), defaults: defs, retiredIds: [] });
         const ids = (cat.providers || []).map((p) => p.id);
         if (!ids.includes("minimax")) {
           ok("PC-08", "变异对照：短路内置合并后 minimax 消失 ⇒ PC-02 的判据有牙");

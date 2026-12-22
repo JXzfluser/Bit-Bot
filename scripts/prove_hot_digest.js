@@ -134,7 +134,7 @@ const leadVars = ["{h}", "{n}", "{title}", "{heat}", "{src}", "{trend}"];
 check(["zh-CN", "zh-TW", "en"].every((loc) => leadVars.every((v) => String((dict[loc] || {}).wbHotDigestLead || "").includes(v))), "HD-04 摘要主句三语占位符齐全（h/n/title/heat/src/trend）");
 check(String(dict["zh-TW"].wbHotDigestLead).includes("熱度") && String(dict["zh-CN"].wbHotDigestLead).includes("热度"), "HD-04 zh-TW 用繁体（熱度）");
 const html = read("hosts/desktop/index.html");
-check(/cockpit\.css\?v=20261231c/.test(html) && /features\/index\.js\?v=20261221k/.test(html), "HD-04 index.html 版本号已 bump（cockpit.css 20261230d / features/index.js 20261220b）");
+check(/cockpit\.css\?v=20261231c/.test(html) && /features\/index\.js\?v=20261222a/.test(html), "HD-04 index.html 版本号已 bump（cockpit.css 20261230d / features/index.js 20261220b）");
 
 /* HD-05 行为：抽出 hotDigest 真跑 */
 function extractFn(src, name) {

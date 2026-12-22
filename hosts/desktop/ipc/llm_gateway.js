@@ -10,7 +10,8 @@
  *
  * 通道：
  *   bitbot:llm:gateway   无 action → 网关状态；action {op:"start"|"stop"|"createKey"|"revokeKey"|"agentPresets"
- *                                                      |"workbuddyAccount"}
+ *                                                      |"workbuddyAccount"|"workbuddyAuthStatus"
+ *                                                      |"workbuddyAuthStart"|"workbuddyAuthPoll"|"workbuddySignOut"}
  *   bitbot:llm:accounts  无 action → 账号会话清单；action {op:"refresh"|"reset", id}
  * 所有回包只含密钥尾 4 位；新建 key 的明文只在 createKey 那一次回包里出现。
  *
@@ -25,6 +26,7 @@ const llmLocalSources = require("../../shared/llm_local_sources");
 const llmAgentPresets = require("../../shared/llm_agent_presets");
 const llmAgentRoutes = require("../../shared/llm_agent_routes");
 const llmWorkbuddyAccount = require("../../shared/llm_workbuddy_account");
+const llmWorkbuddyCloud = require("../../shared/llm_workbuddy_cloud");
 
 let gateway = null;
 let gatewayRoot = "";
@@ -109,9 +111,36 @@ function register(ctx) {
         if (action.agent) built.presets = (built.presets || []).filter((pr) => pr.id === action.agent);
         return Object.assign({}, built, { status: st, aliases: ["default", "cheap", "quality"], routes: llmAgentRoutes.modelsFor(routesDoc) });
       }
-      /* 第 298 轮：只读 WorkBuddy 内置模型清单（不写 ~/.workbuddy/models.json，不读加密凭据）。 */
+      /* 第 298 轮：只读 WorkBuddy 客户端内置模型清单（不写 ~/.workbuddy/models.json，不读加密凭据）。 */
       if (action.op === "workbuddyAccount") {
         return llmWorkbuddyAccount.readStatus({ env: (ctx && ctx.env) || process.env });
+      }
+      /* 第 299 轮：WorkBuddy 官方账号授权（浏览器 OAuth）。凭证只存 BitBot data/llm/workbuddy-auth.json，
+         返回给渲染层的内容永远不含 access/refresh token。 */
+      if (action.op === "workbuddyAuthStatus") {
+        return llmWorkbuddyCloud.status(ctx.dataRoot);
+      }
+      if (action.op === "workbuddyAuthStart") {
+        try {
+          return await llmWorkbuddyCloud.startAuth();
+        } catch (err) {
+          return { ok: false, error: String((err && err.message) || err), error_code: "workbuddy_auth_start_failed" };
+        }
+      }
+      if (action.op === "workbuddyAuthPoll") {
+        try {
+          return await llmWorkbuddyCloud.pollAuth(ctx.dataRoot, action.state);
+        } catch (err) {
+          return { ok: false, error: String((err && err.message) || err), error_code: "workbuddy_auth_poll_failed" };
+        }
+      }
+      if (action.op === "workbuddySignOut") {
+        try {
+          llmWorkbuddyCloud.signOut(ctx.dataRoot);
+          return { ok: true };
+        } catch (err) {
+          return { ok: false, error: String((err && err.message) || err) };
+        }
       }
       return { ok: false, error: "unknown_action", error_code: "unknown_action" };
     } catch (err) {

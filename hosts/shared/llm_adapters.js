@@ -104,8 +104,8 @@ function resolveAdapter(value) {
 /** 没有 publicConfig 时，WorkBuddy 适配器只能显示「待授权」，不能进入聊天链路。 */
 function adapterStatus(value, ctx) {
   const adapter = resolveAdapter(value);
-  if (adapter.requiresPublicConfig && !(ctx && ctx.workbuddyCloudPublicConfig)) {
-    return "requires_activation";
+  if (adapter.requiresPublicConfig) {
+    return ctx && (ctx.workbuddyCloudPublicConfig || ctx.workbuddyCloudSignedIn) ? "ready" : "requires_activation";
   }
   return adapter.availability;
 }
@@ -117,9 +117,9 @@ function unconfiguredMessage(value) {
 }
 
 /** resolveLlmConfig / listLlmCatalog 共用的三个字段，避免多处手写漂移。 */
-function configFields(value) {
+function configFields(value, ctx) {
   const adapter = resolveAdapter(value);
-  return { adapter_kind: adapter.id, adapter_status: adapterStatus(adapter.id), auth_mode: adapter.auth_mode };
+  return { adapter_kind: adapter.id, adapter_status: adapterStatus(adapter.id, ctx), auth_mode: adapter.auth_mode };
 }
 
 /** key_source 的单一判据：账号型 provider 不把「缺 API key」误报成配置错误。 */

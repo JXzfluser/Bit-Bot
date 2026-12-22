@@ -46,6 +46,10 @@
   let EXP = null;          // llmExperimental：{ ok, enabled, imports }
   let LA = null;           // localAgentsProbe：{ ok, agents }
   let WBACC = null;        // 本机 WorkBuddy 账号与内置模型清单（workbuddyAccount 回显，只读）
+  let WBCLOUD = null;      // BitBot 自己的 WorkBuddy 官方 OAuth 授权状态（不含 token）
+  let wbAuthPollTimer = null;
+  let wbAuthPollState = "";
+  let wbAuthBusy = false;
   let AR = {};             // llmAgentRoutes：{ claude: "default" | ... }
   let GP = null;           // gateway agentPresets 回显
   let GW = null;           // llmGateway 状态
@@ -310,6 +314,103 @@
     }
     inflight.wba = false;
     if (TAB === "usage" || TAB === "models") paint();
+  }
+
+  async function loadWorkbuddyCloudAuth() {
+    try {
+      if (!window.bitbot || typeof window.bitbot.llmGateway !== "function") { WBCLOUD = null; }
+      else {
+        const r = await window.bitbot.llmGateway({ action: { op: "workbuddyAuthStatus" } });
+        WBCLOUD = r && r.ok ? r : null;
+      }
+    } catch (_) { WBCLOUD = null; }
+    if (TAB === "providers") paint();
+  }
+
+  async function startWorkbuddyLogin(providerId) {
+    const pid = String(providerId || "workbuddy-cloud");
+    if (wbAuthBusy) return;
+    wbAuthBusy = true;
+    S.provNote[pid] = { text: T("mcWbLoginStarting"), kind: "info" };
+    paint();
+    let r = null;
+    try {
+      r = await window.bitbot.llmGateway({ action: { op: "workbuddyAuthStart" } });
+    } catch (e) {
+      r = { ok: false, error: String((e && e.message) || e) };
+    }
+    if (!r || !r.ok || !r.state || !r.auth_url) {
+      wbAuthBusy = false;
+      S.provNote[pid] = { text: T("mcWbLoginFail", { e: String((r && r.error) || "auth_start_failed").slice(0, 120) }), kind: "err" };
+      paint();
+      return;
+    }
+    var openExt = window.bitbot && window.bitbot.openExternal;
+    if (typeof openExt === "function") {
+      try { await openExt.call(window.bitbot, r.auth_url); } catch (e) {
+        wbAuthBusy = false;
+        S.provNote[pid] = { text: T("mcWbOpenAuthFail", { e: String((e && e.message) || e).slice(0, 120) }), kind: "err" };
+        paint();
+        return;
+      }
+    }
+    wbAuthPollState = r.state;
+    S.provNote[pid] = { text: T("mcWbLoginWaiting"), kind: "info" };
+    paint();
+    const state = r.state;
+    const pollOnce = async function () {
+      if (wbAuthPollState !== state) return;
+      let pr = null;
+      try {
+        pr = await window.bitbot.llmGateway({ action: { op: "workbuddyAuthPoll", state: state } });
+      } catch (e) {
+        pr = { ok: false, error: String((e && e.message) || e) };
+      }
+      if (wbAuthPollState !== state) return;
+      if (pr && pr.ok && pr.pending) {
+        wbAuthPollTimer = setTimeout(pollOnce, 1200);
+        return;
+      }
+      wbAuthPollTimer = null;
+      wbAuthPollState = "";
+      wbAuthBusy = false;
+      if (pr && pr.ok && pr.pending === false) {
+        S.provNote[pid] = { text: T("mcWbLoginOk", { account: pr.account || "" }), kind: "ok" };
+        PROVM = {};
+        if (C && typeof C.refresh === "function") { try { await C.refresh(); } catch (_) { /* ignore */ } }
+        await loadWorkbuddyCloudAuth();
+        await loadRouter();
+        await loadProvModels(pid, true);
+        paint();
+      } else {
+        S.provNote[pid] = { text: T("mcWbLoginFail", { e: String((pr && (pr.error || pr.error_code)) || "unknown").slice(0, 120) }), kind: "err" };
+        paint();
+      }
+    };
+    wbAuthPollTimer = setTimeout(pollOnce, 1000);
+  }
+
+  async function signOutWorkbuddy(providerId) {
+    const pid = String(providerId || "workbuddy-cloud");
+    if (S.provBusy[pid]) return;
+    S.provBusy[pid] = true;
+    paint();
+    try {
+      const r = await window.bitbot.llmGateway({ action: { op: "workbuddySignOut" } });
+      if (r && r.ok) {
+        S.provNote[pid] = { text: T("mcWbLogout"), kind: "ok" };
+        PROVM[pid] = null;
+        if (C && typeof C.refresh === "function") { try { await C.refresh(); } catch (_) { /* ignore */ } }
+        await loadWorkbuddyCloudAuth();
+        await loadRouter();
+      } else {
+        S.provNote[pid] = { text: T("mcWbLoginFail", { e: String((r && r.error) || "sign_out_failed") }), kind: "err" };
+      }
+    } catch (e) {
+      S.provNote[pid] = { text: T("mcWbLoginFail", { e: String((e && e.message) || e) }), kind: "err" };
+    }
+    S.provBusy[pid] = false;
+    paint();
   }
 
   async function loadAgentRoutes() {
@@ -1028,11 +1129,17 @@
     paint();
   }
 
+  function isWbLocked(p) {
+    return Boolean(p && p.auth_mode === "workbuddy_account" && !p.key_configured);
+  }
+
   function providerBody(p, decl) {
     const id = String(p.id || "");
     const box = el("div", "mc-prov-body");
+    const wbLocked = isWbLocked(p);
 
-    /* --- 模型（声明清单 + 展开时拉的实时清单） --- */
+    /* --- 模型（声明清单 + 展开时拉的实时清单；WorkBuddy 未登录先不刷清单，避免噪音报错） --- */
+    if (!wbLocked) {
     const pm = PROVM[id];
     const models = pm && Array.isArray(pm.models) && pm.models.length ? pm.models : decl;
     const src = pm ? pm.source : "catalog";
@@ -1069,11 +1176,24 @@
 
     const host = providerHost(p);
     if (host) box.appendChild(el("code", "mc-prov-url", host));
+    }
 
     /* --- 密钥 / 账号授权 --- */
     const keyBox = el("div", "mc-prov-key");
     if (p.auth_mode === "workbuddy_account") {
       keyBox.appendChild(el("div", "mc-prov-note", T("mcProvWorkbuddyNote")));
+      if (p.key_configured) {
+        const acc = WBCLOUD && WBCLOUD.account ? String(WBCLOUD.account) : "";
+        if (acc) keyBox.appendChild(el("div", "mc-prov-note", T("mcWbSignedInAs", { account: acc })));
+        const outBtn = btn(T("mcWbLogout"), "mc-btn mc-btn-quiet mc-wb-logout", function () { signOutWorkbuddy(id); });
+        outBtn.disabled = Boolean(S.provBusy[id]);
+        keyBox.appendChild(outBtn);
+      } else {
+        const inBtn = btn(T("mcWbLogin"), "mc-btn mc-btn-primary mc-wb-login", function () { startWorkbuddyLogin(id); });
+        inBtn.disabled = Boolean(wbAuthBusy);
+        keyBox.appendChild(inBtn);
+        keyBox.appendChild(el("div", "mc-prov-note", T("mcWbLoginHint")));
+      }
     } else if (!p.key_configured) {
       const input = el("input", "mc-input mc-prov-key-in");
       input.type = "password";
@@ -1142,7 +1262,7 @@
     head.setAttribute("aria-expanded", open ? "true" : "false");
     head.addEventListener("click", function () {
       S.openProv[id] = !S.openProv[id];
-      if (S.openProv[id] && !PROVM[id] && !inflight.pm[id]) loadProvModels(id, false);
+      if (S.openProv[id] && !PROVM[id] && !inflight.pm[id] && !isWbLocked(p)) loadProvModels(id, false);
       paint();
     });
     const mark = el("span", "mc-prov-mark", String(p.label || id || "?").trim().charAt(0).toUpperCase());
@@ -2232,6 +2352,7 @@
       loadRouter();
       loadSampling(false);
     } else if (tab === "providers") {
+      if (!WBCLOUD) loadWorkbuddyCloudAuth();
       if (S.addOpen) {
         if (!LS) loadLocalSources();
         if (!EXP) loadExperimental();
@@ -2239,7 +2360,7 @@
       /* 已展开的行（例如从「选用」/「用量」页跳过来聚焦密钥）补拉一次实时清单。 */
       for (const p of catalogProviders()) {
         const id = String(p.id || "");
-        if (S.openProv[id] && !PROVM[id] && !inflight.pm[id]) loadProvModels(id, false);
+        if (S.openProv[id] && !PROVM[id] && !inflight.pm[id] && !isWbLocked(p)) loadProvModels(id, false);
       }
     } else if (tab === "routing") {
       loadRouter();
@@ -2262,6 +2383,7 @@
     GW = null;
     GA = null;
     WBACC = null;
+    WBCLOUD = null;
     S.wbModelsOpen = false;
     Q = null;
     qAt = 0;
@@ -2291,12 +2413,16 @@
     TAB = "providers";
     if (was !== "providers") updateTabs();
     paint();
-    if (!PROVM[pid] && !inflight.pm[pid]) loadProvModels(pid, false);
+    if (!PROVM[pid] && !inflight.pm[pid] && !isWbLocked(p)) loadProvModels(pid, false);
     const row = document.querySelector('#model-body .mc-prov[data-provider-id="' + pid.replace(/"/g, "") + '"]');
     if (!row) return;
     if (typeof row.scrollIntoView === "function") row.scrollIntoView({ block: "center", behavior: "smooth" });
     const input = row.querySelector(".mc-prov-key-in");
     if (input && typeof input.focus === "function") input.focus();
+    else {
+      const login = row.querySelector(".mc-wb-login");
+      if (login && typeof login.focus === "function") login.focus();
+    }
   }
 
   function buildPane(pane) {

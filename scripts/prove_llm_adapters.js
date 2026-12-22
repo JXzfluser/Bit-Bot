@@ -49,7 +49,7 @@ async function main() {
     const cfg = ffi.resolveLlmConfig();
     check(cfg.adapter_kind === "openai_compatible" && cfg.adapter_status === "ready", "LA-09 resolveLlmConfig 回显 adapter_kind/adapter_status");
     const cat = ffi.listLlmCatalog();
-    check(cat.providers.every((p) => p.adapter_kind === "openai_compatible") && cat.active.adapter_kind === "openai_compatible", "LA-10 catalog 回显 adapter_kind（桌面模型选择器可读）");
+    check(cat.providers.every((p) => p.adapter_kind === "openai_compatible" || p.adapter_kind === "workbuddy_cloud") && cat.active.adapter_kind === "openai_compatible", "LA-10 catalog 回显 adapter_kind（桌面模型选择器可读；WorkBuddy 账号授权供应商单独声明）");
 
     ffi.upsertLlmProvider({ id: "workbuddy", label: "WorkBuddy", base_url: "https://example.invalid", model: "not-used", adapter_kind: "workbuddy_cloud", activate: true });
     process.env.BITBOT_LLM_PROVIDER = "workbuddy";

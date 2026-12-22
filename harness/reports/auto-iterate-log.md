@@ -10753,3 +10753,31 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 - **门禁**：`audit_style`（model_center.css）0 违规；`prove_workbuddy_dialog_models` 51/0；`prove_workbuddy_agent` 40/0；`prove_model_center_tabs` 75/0；`prove_llm_gateway` 235/0；`prove_llm_adapters` 26/0；`prove_llm_thinking` 39/0；`prove_space_sync_ui` 91/0；`gate --all` **103/103 全绿**。
 - **真机证据**（`/tmp/probe_mc_wb298.mjs`，重打包并安装 `~/Applications/Bit Bot.app`，旧包移 `~/.Trash/Bit Bot.app.old-298-*`）：本机真实 `readStatus` → `installed=true, logged_in=true, models=67`；模型中心「选用」页 WorkBuddy 行文案 `WorkBuddy 内置模型 67 个 · 只读展示，不会写入你的模型 · 查看内置模型 · BitBot 只读取 WorkBuddy 内置模型清单，不向 WorkBuddy 写入你的模型，也不读取登录凭据`，页面无 `workbuddy-gateway` / `WorkBuddy 可用模型`；点击「查看内置模型」切到用量页，WorkBuddy 卡片显示「67 个内置模型 / 展开全部 67 个内置模型」与 6 个 chips + `+61`，点击后展开 67 行（`快速 x0.15 / 均衡 x0.50 / 极致 x1.00 / Hy4 x0.29 ...`），DOM 中无 `wbbm_` / token / 密文。截图：`artifacts/workbench-walk/298-mc-workbuddy-models.png`、`298-mc-workbuddy-builtin.png`。
 - **遗留 / 边界**：本轮只完成「不再反向注入 + 只读展示 WorkBuddy 内置模型」；BitBot 对话直接调用 WorkBuddy 内置云模型仍需官方授权通道/API key（客户端内置模型只走私有 loopback 代理，落盘凭据为 `$wbEncrypted`，不碰加密凭据无法安全调用）；`~/.workbuddy/models.json` 当前为 `[]`，保持用户环境原样；公众号后台导出表 UI 上传入口、真实 Windows 实机验证、AH-05 `runtime_server.js` 拆模块、未 push。
+
+---
+
+### 第 299 轮：WorkBuddy 官方账号授权（浏览器 OAuth）接入 —— 让 WorkBuddy 内置模型真正进入「更换模型」并可对话
+
+**三行结论**：上一轮（298）已拆除反向写入，模型中心只读展示 WorkBuddy 67 个内置模型并推送；当前最大阻塞是「只读展示≠可调用」——BitBot 缺 WorkBuddy 官方来源授权，注册表无法把订阅模型挂进更换模型选择器；本轮目标：实现 WorkBuddy 官方浏览器 OAuth（对齐 Magpie `@magpie-community/opencode-workbuddy-auth` 端点协议），授权后拉取 `/v3/config` 模型清单进入目录/路由池，并接通 `/v2/chat/completions` 流式调用；凭证只落 BitBot 自己的 `data/llm/workbuddy-auth.json`（0600），不碰客户端 `$wbEncrypted`。
+
+**需求评审**（用户价值 / 证据强度 / 实现成本 / 风险 / 可验证性）：
+1. **官方 OAuth 账号授权 + 可调用供应商（选定）**：用户明确说“我也可以走授权的模式啊”，并追问“为什么 Magpie 可以代理出来给其他 Agent 使用”；证据强（Magpie 插件源码实锤：`POST /v2/plugin/auth/state?platform=workbuddy` → 浏览器登录 → 轮询 `/v2/plugin/auth/token` → `/v2/plugin/login/account`，`/v3/config` 取 cli 模型，`/v2/chat/completions` 流式对话）；成本中（新增独立云授权模块 + host_ffi 委托 + 模型中心供应商登录/退出 + IPC 4 个动作 + 新门禁）；风险中低（不改 `~/.workbuddy` 任何文件，不回传 token，未登录明确失败不假装完成）；可验证（WO 16/0 合同门禁 + 真机登录按钮 + 真实 OAuth 端点可达 + `gate --all` 104/104）。
+2. **继续只读展示 / 抄客户端加密凭据（拒绝）**：只读无法满足“更换模型里选到并对话”；解密 `$wbEncrypted` 违反官方边界且有凭据风险。
+3. **Anthropic Claude 模型走 `/v1/messages` 分支（本轮不做，记录边界）**：需要按模型协议分流，等真机 OAuth 后再按实际账号模型补齐；当前统一走 OpenAI 兼容 `/v2/chat/completions`。
+
+**验收标准**：未登录时目录存在 `workbuddy-cloud` 行（`auth_mode=workbuddy_account`、`requires_public_config=true`、`adapter_status=requires_activation`、`models=[]`），对话调用明确失败且 `pretend_completion=false`；已登录（auth 文件存在且未过期）时 `models` 进入目录与路由池、`adapter_status=ready`、`resolveLlmConfig` 返回 `workbuddy_signed_in=true / key_source=workbuddy_account`、`llmProviderModels` 可列出模型；IPC 只返回账号摘要与轮询结果，不回传 access/refresh token；凭证文件权限 0600；模型中心供应商页 WorkBuddy 展开后只显示登录说明 + 「登录 WorkBuddy」+ 提示，不出现空模型刷新报错；真实登录入口可生成 `www.workbuddy.cn/login?...version=5.13.2` 授权地址；全量门禁与 `audit_style` 全绿；安装版真机复核。
+
+- **改哪屏**：模型中心 → 供应商（WorkBuddy 账号授权卡：登录按钮 / 退出按钮 / 轮询状态文案）；目录/路由池与「更换模型」选择器随授权状态出现 WorkBuddy 订阅模型。
+- **UX 决策**：未登录 WorkBuddy 不做「空模型 + 刷新失败」噪音展示，直接给一句“走账号授权登录，不在这里填密钥”+ 唯一主 CTA「登录 WorkBuddy」+ 结果说明；登录中点按钮禁用并每 1.2s 轮询，成功后重拉目录/路由/模型清单并提示账号名；已登录显示账号摘要 + 退出按钮；三语文案齐（zh-CN / zh-TW / en）。
+- **改动**：
+  - 新增 `hosts/shared/llm_workbuddy_cloud.js`：官方 OAuth `startAuth/pollAuth/refreshAuth`、`/v3/config` 模型清单解析 `modelIdsOfConfig/listModels`、`/v2/chat/completions` 流式 SSE 解析与 401 自动刷新重试 `chat`、凭证文件 0600 与摘要 `status`；并集中 `providerRow/withProvider/catalogOverride/testConnection/providerModels/runTurn` 供 host_ffi 委托，避免巨型文件继续膨胀。
+  - `hosts/shared/host_ffi.js`：`loadLlmProviders` 挂 `workbuddy-cloud` 动态供应商行（不落盘）；`resolveLlmConfig`、`listLlmCatalog`、`testLlmConnection`、`llmProviderModels`、`executeLlmChat` 接入账号授权路径（行数守回 29465 ≤ 基线 29466）。
+  - `hosts/shared/llm_adapters.js`：`workbuddy_cloud` 适配器 `adapterStatus/configFields` 接受 `ctx.workbuddyCloudSignedIn`，未授权 `requires_activation`，已授权 `ready`。
+  - `hosts/desktop/ipc/llm_gateway.js`：新增 `workbuddyAuthStatus / workbuddyAuthStart / workbuddyAuthPoll / workbuddySignOut`，回显不包含 token。
+  - `hosts/desktop/features/model_center.js`：供应商页 WorkBuddy 未登录只显示授权说明 + 登录 CTA（`isWbLocked` 跳过空模型区与自动刷新）；`startWorkbuddyLogin` 打开系统浏览器并轮询授权结果；`signOutWorkbuddy` 退出；`loadTab("providers")` 拉授权状态。
+  - `hosts/desktop/i18n_dict.js`：三语新增 9 个 WorkBuddy 登录/退出键。
+  - `scripts/pack-box.sh`：打包清单补入 `llm_workbuddy_cloud.js`、`llm_workbuddy_account.js`。
+  - 门禁：新增 `scripts/prove_workbuddy_oauth.js`（WO-01～16：端点、不碰客户端加密/不写 models.json、0600、未授权失败不假装、已授权入目录/路由池、不泄露 token、状态/配置文件权限、IPC/UI/三语）；`scripts/gate.js` 登记；`scripts/prove_llm_adapters.js` LA-10 允许 `workbuddy_cloud`；`scripts/prove_llm_provider_catalog.js` PC-08 变异对照迁移到 `llm_catalog_store.js`；`hosts/desktop/index.html` 与 11 个钉死版本串门禁 bump 为 `20261222a`。
+- **门禁**：`audit_style`（model_center.css）0 违规；`verify_ui` 4/4（仅既有 ⚠ AH-05 `runtime_server.js 4479>4437`）；`prove_workbuddy_oauth` 16/0；`prove_model_center_tabs` 75/0；`prove_workbuddy_agent` 40/0；`prove_workbuddy_dialog_models` 51/0；`prove_llm_adapters` 26/0；`prove_llm_provider_catalog` 19/0；`gate --all` **104/104 全绿**。
+- **真机证据**（`/tmp/probe_mc_wb299.mjs`，重打包安装 `~/Applications/Bit Bot.app`，旧包移 `~/.Trash/Bit Bot.app.old-299-*`）：安装版模型中心 → 供应商 → 展开 WorkBuddy 显示「需账号授权 | WorkBuddy 走账号授权登录，不在这里填密钥 | 登录 WorkBuddy | 登录后 WorkBuddy 订阅模型会出现在「更换模型」选择器 | 请在浏览器完成 WorkBuddy 登录，完成后会自动返回」，无空模型区/刷新失败噪音；`workbuddyAuthStatus` 返回 `{ok:true,signed_in:false,account:"",models_count:0}`；`startAuth` 实测返回 `www.workbuddy.cn/login?...version=5.13.2`。截图：`artifacts/workbench-walk/299-mc-providers-wb-login.png`。
+- **遗留 / 边界**：真实账号扫码/登录授权与授权后 `/v3/config`、`/v2/chat/completions` 真机联调需用户在浏览器完成一次 WorkBuddy 登录后验证（代码与端点已就绪，安装版登录按钮已上屏）；Claude 模型走 `/v1/messages` 分支、多企业账号 `/v2/plugin/accounts` 补全留待真机联调；既有遗留：公众号后台导出表 UI 上传入口、真实 Windows 实机验证、AH-05 `runtime_server.js` 拆模块。
