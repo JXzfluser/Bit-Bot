@@ -42,13 +42,19 @@ function botIdForSessionTitle(title, bots) {
  * 于是它既不算公号主理人的对话、点 Bot 也进不去 —— 用户看到的是「点了公号主理人
  * 进的是另一条 DM，真聊的那条只能去最近对话里找」。
  *
- * 现在的顺序：会话自己带的 `assistant.id` 命中某个 Bot 就以它为准（权威字段，
- * 场景包 / 点 Bot 新建的会话都写它）；没有 assistant 的旧会话才退回 `· DM / · 对话` 标题兜底。
+ * 现在的顺序：会话自己带的 `bot_id` 命中某个 Bot 就以它为准（第 300 轮：
+ * 普通会话第一回合落库的权威身份）；其次 `assistant.id` 命中某个 Bot（场景包 /
+ * 点 Bot 新建的会话）；最后没有身份字段的旧会话才退回 `· DM / · 对话` 标题兜底。
  * 有 assistant 但不是 Bot（助理包）→ 不属于任何 Bot，不猜。
  */
 function sessionOwnerBotId(session, bots) {
   if (!session || typeof session !== "object") return "";
   const list = Array.isArray(bots) ? bots : [];
+  const stored = String(session.bot_id || "").trim();
+  if (stored) {
+    const hit = list.find((b) => b && String(b.id || "") === stored);
+    if (hit && hit.id) return String(hit.id);
+  }
   const a = session.assistant && typeof session.assistant === "object" ? session.assistant : null;
   if (a && a.id) {
     const hit = list.find((b) => b && String(b.id || "") === String(a.id));
@@ -82,12 +88,19 @@ function pickBotSession(sessions, botId, bots, activeSessionId) {
 /**
  * 这一回合该用哪个 Bot。
  *
+ * - 会话落库了 bot_id 且命中某个 Bot：以 bot_id 为准（普通会话第一回合绑定）；
  * - 带 assistant.id 且命中某个 Bot 的会话：以 assistant 为准（权威字段）；
  * - DM 会话：以标题为准（修复“切了会话没切 Bot”）；
  * - 其他会话：尊重调用方给的 requestedBotId；
  * - 都没有：交给内核默认值（空串）。
  */
-function resolveTurnBotId({ sessionTitle, sessionAssistant, requestedBotId, bots, defaultBotId } = {}) {
+function resolveTurnBotId({ sessionTitle, sessionAssistant, sessionBotId, requestedBotId, bots, defaultBotId } = {}) {
+  const list = Array.isArray(bots) ? bots : [];
+  const stored = String(sessionBotId || "").trim();
+  if (stored) {
+    const hit = list.find((b) => b && String(b.id || "") === stored);
+    if (hit && hit.id) return String(hit.id);
+  }
   const a = sessionAssistant && typeof sessionAssistant === "object" ? sessionAssistant : null;
   if (a && a.id) {
     const list = Array.isArray(bots) ? bots : [];
@@ -122,12 +135,14 @@ function resolveSessionTurnBotId({
 } = {}) {
   let sessionTitle = "";
   let sessionAssistant = null;
+  let sessionBotId = "";
   try {
     const got = typeof getSession === "function" ? getSession(sessionId) : null;
     const session = got && got.session ? got.session : got;
     if (session && String(session.id || sessionId) === String(sessionId)) {
       sessionTitle = String(session.title || "");
       sessionAssistant = session.assistant || null;
+      sessionBotId = String(session.bot_id || "");
     }
   } catch (_) {
     /* 读不到会话就退回调用方给的 botId */
@@ -142,10 +157,25 @@ function resolveSessionTurnBotId({
   return resolveTurnBotId({
     sessionTitle,
     sessionAssistant,
+    sessionBotId,
     requestedBotId,
     bots,
     defaultBotId,
   });
+}
+
+/**
+ * 第 300 轮：Host 回合入口的「解析 + 首回合绑定」。普通会话第一回合把解析出的
+ * Bot 身份落库（只填空），之后 UI 的 activeBotId / 重启默认值再漂，上下文槽位也
+ * 不会跟着换文件。绑定失败不挡回合。依赖以对象注入，便于门禁验证。
+ */
+function resolveAndBindSessionTurnBotId({ sessionId, requestedBotId, sessions, listBots, defaultBotId } = {}) {
+  const getSession = (id) => (sessions && typeof sessions.get === "function" ? sessions.get(id) : null);
+  const botId = resolveSessionTurnBotId({ sessionId, requestedBotId, getSession, listBots, defaultBotId });
+  try {
+    if (botId && sessions && typeof sessions.bindBot === "function") sessions.bindBot(sessionId, botId);
+  } catch (_) { /* 绑定失败不能挡住回合 */ }
+  return botId;
 }
 
 function nextActiveSessionId(current, sessionIds, fallbackActiveId) {
@@ -165,6 +195,7 @@ const BB_SESSION_IDENTITY_API = {
   pickBotSession,
   resolveTurnBotId,
   resolveSessionTurnBotId,
+  resolveAndBindSessionTurnBotId,
   nextActiveSessionId,
 };
 

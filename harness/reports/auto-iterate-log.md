@@ -10781,3 +10781,29 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 - **门禁**：`audit_style`（model_center.css）0 违规；`verify_ui` 4/4（仅既有 ⚠ AH-05 `runtime_server.js 4479>4437`）；`prove_workbuddy_oauth` 16/0；`prove_model_center_tabs` 75/0；`prove_workbuddy_agent` 40/0；`prove_workbuddy_dialog_models` 51/0；`prove_llm_adapters` 26/0；`prove_llm_provider_catalog` 19/0；`gate --all` **104/104 全绿**。
 - **真机证据**（`/tmp/probe_mc_wb299.mjs`，重打包安装 `~/Applications/Bit Bot.app`，旧包移 `~/.Trash/Bit Bot.app.old-299-*`）：安装版模型中心 → 供应商 → 展开 WorkBuddy 显示「需账号授权 | WorkBuddy 走账号授权登录，不在这里填密钥 | 登录 WorkBuddy | 登录后 WorkBuddy 订阅模型会出现在「更换模型」选择器 | 请在浏览器完成 WorkBuddy 登录，完成后会自动返回」，无空模型区/刷新失败噪音；`workbuddyAuthStatus` 返回 `{ok:true,signed_in:false,account:"",models_count:0}`；`startAuth` 实测返回 `www.workbuddy.cn/login?...version=5.13.2`。截图：`artifacts/workbench-walk/299-mc-providers-wb-login.png`。
 - **遗留 / 边界**：真实账号扫码/登录授权与授权后 `/v3/config`、`/v2/chat/completions` 真机联调需用户在浏览器完成一次 WorkBuddy 登录后验证（代码与端点已就绪，安装版登录按钮已上屏）；Claude 模型走 `/v1/messages` 分支、多企业账号 `/v2/plugin/accounts` 补全留待真机联调；既有遗留：公众号后台导出表 UI 上传入口、真实 Windows 实机验证、AH-05 `runtime_server.js` 拆模块。
+
+
+---
+
+### 第 300 轮：Bot 上下文审计——普通会话首回合绑定 `bot_id`，堵住槽位漂移失忆
+
+**三行结论**：上一轮（299）WorkBuddy OAuth 已接入并推送，104/104 全绿；当前最大阻塞是「上下文持久化是通的，但普通会话（标题是首句）没有落库 Bot 身份」——回合入口每轮信渲染层 `activeBotId`，UI 状态一漂（重启/切 Bot/迟到同步）同一 session 就换 `<bot>__<session>` 槽位，界面历史在、模型失忆；本轮目标：把 ADR 0011「身份以会话为准」补到普通会话（`bot_id` 持久化 + 首回合绑定 + 渲染层胶囊对齐），并用真内核证明连续两轮记得历史。
+
+**审计发现**（context 链路）：
+1. **P1 确认**：`sessions.create` 只写 `assistant` 不写 `bot_id`，`list()` 不回传；`resolveTurnBotId` 对非 DM 直接回退 `requestedBotId`。本机真实 `sessions.json` 中普通会话 `sess-f969a1b7` / `sess-fbbbf693` 均无 `assistant`/`bot_id`，上下文只在 `agent-bit__<session>.ctx`；换 Bot 或重启默认值即可分裂到另一个槽位。空间同步（`space_conversation_bridge` / `mergeRemote`）早已认 `bot_id`，本地口径没接上。
+2. **中**：旧 DM 无 `assistant`，只靠标题 `<Bot 名> · DM` 匹配；Bot 改名后会漂。首回合绑定 `bot_id` 一并覆盖。
+3. **边界（未改）**：`agentContextPath` 对槽位 64 字符截断（超长 id 理论碰撞）；上下文明文落盘、无显式「清空记忆」路径（ADR 0011 已知）；私聊长上下文靠内核 compact/预算。
+
+**改动**：
+- `hosts/desktop/sessions.js`：`create()` 支持 `opts.bot_id`（正则清洗、64 上限）；`list()` 回传 `bot_id`；新增 `bindBot(id, botId)` 只填空不覆盖、助理包会话（assistant.id 非该 Bot）不绑、非法 id 拒绝；纳入只读面包装。
+- `hosts/shared/session_identity.js`：`sessionOwnerBotId / resolveTurnBotId / resolveSessionTurnBotId` 以 `bot_id` 为最高优先级（不命中已删 Bot 时回退）；新增 `resolveAndBindSessionTurnBotId`。
+- `hosts/desktop/main.js`：`turnBotIdForSession` 走 `resolveAndBindSessionTurnBotId`，普通会话第一回合绑定，绑定失败不挡回合；行数守回 4925 ≤ 4928。
+- `hosts/desktop/app_main.js`：`applySessionChatIdentity` 对带 `bot_id` 的会话也同步 `activeBotId` + 顶部胶囊；`index.html` 的 `app_main.js?v=20261222b`。
+- 门禁：`prove_session_identity.js` 增至 SI1–SI35（35/0）；`prove_session_context_continuity.js` 增至 SC1–SC9（9/0，真 native 内核，新增普通会话 `bot_id` 两轮记忆场景）。
+- 文档：`harness/reports/2026-12-22-bot-context-audit.md`；ADR 0011 补记「普通会话首回合绑定 bot_id」；backlog 该 P1 行改 done。
+
+**验证**：
+- `BITBOT_KERNEL_BIN=hosts/desktop/resources/kernel/bin/desktop_turn node scripts/prove_session_context_continuity.js` → `pass=9 fail=0`（SC6–SC9：普通会话标题是首句，UI 仍给 `agent-bit`，按落库 `bot_id=bot-writer` 纠回后第二轮 `REMEMBERED`，上下文落 `bot-writer__sess-plain.ctx`）。
+- `node scripts/prove_session_identity.js` → `pass=35 fail=0`。
+- `node scripts/gate.js --all` → **104/104 全绿**；`prove_architecture_health` 仅剩既有 AH-05 `runtime_server.js 4479>4437`（本轮 `host_ffi/main/app_main` 均未超基线）。
+- 真机安装版未重新打包（本轮改动为 host 会话存储 + 首回合绑定 + 渲染层身份同步；若要真机点击回归需重新打包）。

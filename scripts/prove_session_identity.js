@@ -9,6 +9,9 @@
  */
 
 const path = require("path");
+const fs = require("fs");
+const os = require("os");
+const { createSessionStore } = require(path.join(__dirname, "..", "hosts", "desktop", "sessions.js"));
 const {
   dmTitleBotName,
   botIdForSessionTitle,
@@ -17,6 +20,7 @@ const {
   pickBotSession,
   resolveTurnBotId,
   resolveSessionTurnBotId,
+  resolveAndBindSessionTurnBotId,
   nextActiveSessionId,
 } = require(path.join(__dirname, "..", "hosts", "shared", "session_identity.js"));
 
@@ -138,6 +142,49 @@ const hostScene = resolveSessionTurnBotId({
   defaultBotId: "agent-bit",
 });
 check("SI25 Host 回合入口认会话 assistant.id 归属（场景会话不被当成 Bit Bot）", hostScene === "bot-0e5363", hostScene);
+
+// 3d) 第 300 轮：普通会话 bot_id 落库后成为权威，不再随 activeBotId / 重启分槽
+const boundPlain = { id: "sess-bound", title: "@Bit Bot #57需求到哪一步", bot_id: "bot-0e5363", updated_at: "2026-12-20T15:00:00Z" };
+const hostBound = resolveSessionTurnBotId({
+  sessionId: "sess-bound",
+  requestedBotId: "agent-bit",
+  getSession: () => ({ ok: true, session: boundPlain }),
+  listBots: () => ({ ok: true, bots }),
+  defaultBotId: "agent-bit",
+});
+check("SI26 落库 bot_id 压过过期的 requestedBotId", hostBound === "bot-0e5363", hostBound);
+check("SI27 会话归属也认 bot_id（标题是首句也能归到 Bot）", sessionOwnerBotId(boundPlain, bots) === "bot-0e5363", sessionOwnerBotId(boundPlain, bots));
+const botIdNoMatch = resolveTurnBotId({ sessionBotId: "bot-deleted", sessionTitle: "公众号主笔 · DM", requestedBotId: "agent-bit", bots });
+check("SI28 bot_id 指向已删除 Bot 时回退后续判定，不吞成空", botIdNoMatch === "bot-0e5363", botIdNoMatch);
+
+const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "bitbot-sess-300-"));
+const store = createSessionStore(path.join(__dirname, ".."), { dataRoot: tmpRoot });
+const createdPlain = store.create("@Bit Bot #57需求到哪一步");
+const plainId = createdPlain.session.id;
+const bound1 = store.bindBot(plainId, "bot-0e5363");
+check("SI29 store.bindBot 首次给普通会话落 bot_id", bound1.ok && bound1.bound && bound1.bot_id === "bot-0e5363", JSON.stringify(bound1).slice(0, 80));
+const bound2 = store.bindBot(plainId, "agent-bit");
+check("SI30 bindBot 只填空不覆盖：第二次换 UI Bot 不改归属", bound2.ok && bound2.bound === false && bound2.bot_id === "bot-0e5363", JSON.stringify(bound2).slice(0, 80));
+const listed = store.list().sessions.find((x) => x.id === plainId);
+check("SI31 list() 回传 bot_id，重启后前端/同步仍拿得到", listed && listed.bot_id === "bot-0e5363", JSON.stringify(listed));
+const packCreated = store.create("每日复盘", { assistant: { id: "example.daily-review", name: "复盘教练" } });
+const packBind = store.bindBot(packCreated.session.id, "agent-bit");
+check("SI32 助理包会话不被打上 Bot bot_id（不抢归属）", packBind.ok && packBind.bound === false && !packBind.session.bot_id, JSON.stringify(packBind).slice(0, 80));
+const createdBound = store.create("新对话", { bot_id: "bot-27ce3c" });
+check("SI33 create(opts.bot_id) 直接落库（新会话开局即有身份）", createdBound.session.bot_id === "bot-27ce3c", JSON.stringify(createdBound.session).slice(0, 80));
+const rejectedBind = store.bindBot(plainId, "../escape");
+check("SI34 bindBot 拒绝非法 bot_id，不写危险值", rejectedBind.ok === false && rejectedBind.error === "invalid_bot_id", JSON.stringify(rejectedBind));
+let bindCalls = [];
+const fakeBindSessions = {
+  get: (id) => ({ ok: true, session: { id, title: "帮我把这周稿子过一遍" } }),
+  bindBot: (id, bot) => { bindCalls.push([id, bot]); return { ok: true, bound: true, bot_id: bot }; },
+};
+const andBind = resolveAndBindSessionTurnBotId({
+  sessionId: "sess-first", requestedBotId: "bot-0e5363", sessions: fakeBindSessions,
+  listBots: () => ({ ok: true, bots }), defaultBotId: "agent-bit",
+});
+check("SI35 Host 入口整合器解析后首回合绑定 bot_id", andBind === "bot-0e5363" && bindCalls.length === 1 && bindCalls[0][0] === "sess-first" && bindCalls[0][1] === "bot-0e5363", JSON.stringify(bindCalls));
+try { fs.rmSync(tmpRoot, { recursive: true, force: true }); } catch (_) { /* ignore */ }
 
 // 4) 迟到的列表不能把用户正在看的会话弹走
 const ids = ["sess-a", "sess-b", "sess-c"];

@@ -547,8 +547,10 @@ function createSessionStore(repoRoot, opts = {}) {
           message_count: msgs.length,
           preview,
           /* 第 271 轮：会话归属的权威元数据（只有 id/name/job）。之前 list() 把它丢了，
-             侧栏只能按「<Bot> · DM」标题猜，场景包绑到 Bot 的会话就认不出来。 */
+             侧栏只能按「<Bot> · DM」标题猜，场景包绑到 Bot 的会话就认不出来。
+             第 300 轮：普通会话的 bot_id 也必须回传，否则重启/切 Bot 后槽位会漂。 */
           ...(assistant ? { assistant } : {}),
+          ...(s.bot_id ? { bot_id: String(s.bot_id) } : {}),
         };
       }),
       path: storePath,
@@ -575,11 +577,37 @@ function createSessionStore(repoRoot, opts = {}) {
     return { id, name, job: String(meta.job || "").trim().slice(0, 80) };
   }
 
+  function cleanBotId(value) {
+    const id = String(value || "").trim().slice(0, 64);
+    return /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(id) ? id : "";
+  }
+
+  /**
+   * 第 300 轮：把会话的 Bot 身份在第一回合落库，之后不再受 UI activeBotId 漂移影响。
+   * 只填空、不覆盖：会话已经有 bot_id 就保持原样；助理包会话（assistant.id 不是这个
+   * Bot）不绑，免得把助理包会话抢成某个 Bot 的归属。返回最新会话（若有改动）。
+   */
+  function bindBot(id, botId) {
+    const want = cleanBotId(botId);
+    if (!want) return { ok: false, error: "invalid_bot_id" };
+    const state = load();
+    const hit = state.sessions.find((s) => s && s.id === String(id || ""));
+    if (!hit) return { ok: false, error: "unknown session" };
+    if (hit.bot_id) return { ok: true, bound: hit.bot_id === want, bot_id: hit.bot_id, session: hit };
+    if (hit.assistant && hit.assistant.id && String(hit.assistant.id) !== want) {
+      return { ok: true, bound: false, bot_id: "", session: hit };
+    }
+    hit.bot_id = want;
+    save(state);
+    return { ok: true, bound: true, bot_id: want, session: hit };
+  }
+
   function create(title, opts) {
     const state = load();
     const at = new Date().toISOString();
     const id = "sess-" + crypto.randomBytes(4).toString("hex");
     const assistant = cleanAssistantMeta(opts && opts.assistant);
+    const botId = cleanBotId(opts && (opts.bot_id || opts.botId));
     const sess = {
       id,
       title: String(title || "新对话").trim() || "新对话",
@@ -587,6 +615,7 @@ function createSessionStore(repoRoot, opts = {}) {
       updated_at: at,
       messages: [],
       ...(assistant ? { assistant } : {}),
+      ...(botId ? { bot_id: botId } : {}),
     };
     state.sessions.unshift(sess);
     state.active_id = id;
@@ -889,6 +918,7 @@ function createSessionStore(repoRoot, opts = {}) {
     list,
     get,
     create,
+    bindBot,
     subscribe,
     mergeRemote,
     setActive,
@@ -902,7 +932,7 @@ function createSessionStore(repoRoot, opts = {}) {
   };
   /* KP-09 片10：面被拦成只读时，写方法给的是回执而不是异常 ——
      调用方看得见「这条没写进去」，界面才不会把拒绝画成成功。 */
-  for (const name of ["create", "setActive", "appendMessages", "rename", "remove", "react", "removeMessage", "mergeRemote"]) {
+  for (const name of ["create", "bindBot", "setActive", "appendMessages", "rename", "remove", "react", "removeMessage", "mergeRemote"]) {
     const fn = api[name];
     api[name] = (...args) => {
       try {

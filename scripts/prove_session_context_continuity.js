@@ -74,11 +74,11 @@ function check(name, cond, detail) {
   let lastLine = "";
   runner.ffi.setLlmStreamHandler(() => {});
 
-  const run = async (text, botId, turnId) => {
+  const run = async (text, botId, turnId, sessionId) => {
     const r = await runner.runTurn(text, {
       turnId,
       botId,
-      sessionId: SESSION.id,
+      sessionId: sessionId || SESSION.id,
       machineId: "desk-1",
       timeoutMs: 120000,
       onLoop: (line) => { lastLine = String(line || ""); },
@@ -106,6 +106,24 @@ function check(name, cond, detail) {
 
   const t3 = await run("我叫什么", resolved, "sc3");
   check("SC5 纠回后同一句话读到历史", t3.reply === "REMEMBERED", t3.reply);
+
+  /* 第 300 轮：非 DM 普通会话（标题是首句）第一回合绑定 bot_id 后，
+     即使 UI activeBotId 回到默认 agent-bit，下一回合仍读自己原来的槽位。 */
+  const PLAIN = { id: "sess-plain", title: "帮我把这周稿子过一遍", bot_id: "bot-writer" };
+  const resolvedPlain = resolveSessionTurnBotId({
+    sessionId: PLAIN.id,
+    requestedBotId: "agent-bit",
+    getSession: () => ({ ok: true, session: PLAIN }),
+    listBots: () => ({ ok: true, bots: BOTS }),
+    defaultBotId: "agent-bit",
+  });
+  check("SC6 普通会话按落库 bot_id 纠回 writer bot（不被默认 agent-bit 带偏）", resolvedPlain === "bot-writer", resolvedPlain);
+  const p1 = await run("你好，我叫小林", resolvedPlain, "sc6", PLAIN.id);
+  check("SC7 普通会话第一轮在 writer bot 下跑通", p1.ok && p1.reply === "OK", p1.reply);
+  const plainCtx = path.join(dataRoot, "agent-context", "desk-1", "bot-writer__sess-plain.ctx");
+  check("SC8 普通会话上下文落在 bot-writer 自己的槽位", fs.existsSync(plainCtx), path.relative(dataRoot, plainCtx));
+  const p2 = await run("我叫什么", resolvedPlain, "sc7", PLAIN.id);
+  check("SC9 下一轮 UI 仍给错 bot 但会话 bot_id 纠回后记得历史", p2.reply === "REMEMBERED", p2.reply);
 
   let pass = 0;
   for (const r of rows) {

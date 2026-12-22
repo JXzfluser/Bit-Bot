@@ -17650,8 +17650,26 @@
       const title = String(session.title || "");
       let botId = sessionOwnerId(session);
       let botName = String(title.match(/^(.*?)\s*·\s*(?:DM|对话)\s*$/i)?.[1] || "").trim();
+      const ownerInfo = botId ? (botInfoById[botId] || {}) : {};
+      /* 第 300 轮：普通会话也有落库的 bot_id。标题不是 DM 时名字从 Bot 列表取，
+         切回这类会话要把 activeBotId 与顶部胶囊一起对齐，不能退回默认 Bit Bot。 */
+      if (!botName && botId) botName = String(ownerInfo.name || "");
       if (!botName && /^(新建对话|新對話|New chat)$/i.test(title.trim())) botName = "Bit Bot";
-      if (!botName) {
+      if (!botId && botName) {
+        let list = (botState && Array.isArray(botState.bots) && botState.bots) || [];
+        if (!list.length) {
+          const view = await window.bitbot.bots.list().catch(() => null);
+          list = (view && Array.isArray(view.bots) && view.bots) || [];
+        }
+        const hit = list.find(
+          (b) => b && (String(b.name || "") === botName || String(b.id || "") === botName),
+        );
+        if (hit && hit.id) {
+          botId = String(hit.id);
+          if (hit.name) botName = String(hit.name);
+        }
+      }
+      if (!botId) {
         /* 从助理会话切回没有 Bot 归属的普通会话：胶囊别停在助理身上，退回默认 Bit Bot。 */
         if (hadAssistant) {
           try {
@@ -17670,27 +17688,12 @@
         }
         return;
       }
-      if (!botId) {
-        let list = (botState && Array.isArray(botState.bots) && botState.bots) || [];
-        if (!list.length) {
-          const view = await window.bitbot.bots.list().catch(() => null);
-          list = (view && Array.isArray(view.bots) && view.bots) || [];
-        }
-        const hit = list.find(
-          (b) => b && (String(b.name || "") === botName || String(b.id || "") === botName),
-        );
-        if (hit && hit.id) {
-          botId = String(hit.id);
-          if (hit.name) botName = String(hit.name);
-        }
-      }
-      if (!botId) return;
       /* 即使 activeBotId 已经是它，也要把头部胶囊对齐：reload 后变量可能是默认值，
          显示层还停在上一轮点开的 Bot（新用户走查 NU-01/10 的头像/标题错位）。 */
       activeBotId = botId;
-      const info = botInfoById[botId] || {};
+      const info = botInfoById[botId] || ownerInfo;
       try {
-        updateBotPill(botName || info.name || botId, botId, info.avatar || "");
+        updateBotPill(botName || info.name || botId, botId, info.avatar_data_url || info.avatar || "");
         markPillBot(botId);
       } catch (_) { /* 胶囊是表现层，身份先于它 */ }
     }

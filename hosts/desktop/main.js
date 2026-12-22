@@ -171,7 +171,7 @@ try {
   } = require("../shared/host_approval_gate"));
 }
 const { getSessionStore } = require("./sessions");
-const { resolveSessionTurnBotId } = require("../shared/session_identity");
+const { resolveSessionTurnBotId, resolveAndBindSessionTurnBotId } = require("../shared/session_identity");
 // M52b: 一轮结束把真正落盘的产物挑出来存进消息行（否则刷新就丢图片/ics/eml 卡）。
 const { collectTurnArtifacts } = require("./turn_artifacts");
 const { buildRoomContextForSurface } = require("../shared/room_context");
@@ -803,10 +803,8 @@ const surface = createProductSurface(REPO_ROOT, { dataRoot: DATA_ROOT, sessions 
  * 一次；非 DM 会话仍尊重渲染层给的 botId。
  */
 function turnBotIdForSession(sessionId, requestedBotId) {
-  return resolveSessionTurnBotId({
-    sessionId,
-    requestedBotId,
-    getSession: (id) => sessions.get(id),
+  return resolveAndBindSessionTurnBotId({
+    sessionId, requestedBotId, sessions,
     listBots: () => surface.listBotsView(),
     defaultBotId: "agent-bit",
   });
